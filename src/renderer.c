@@ -316,6 +316,72 @@ static int silk_create_particle_buffers(SilkRenderer *r, const SilkSceneData *sc
 	return 1;
 }
 
+static int silk_create_structured_srv(SilkRenderer *r,
+										   uint32_t count,
+										   UINT stride,
+										   const void *initial,
+										   ID3D11Buffer **buffer,
+										   ID3D11ShaderResourceView **srv)
+{
+	D3D11_BUFFER_DESC desc;
+	D3D11_SUBRESOURCE_DATA data;
+	D3D11_SHADER_RESOURCE_VIEW_DESC view;
+
+	if (count == 0u || stride == 0u || initial == NULL || buffer == NULL || srv == NULL ||
+		(uint64_t)count * stride > UINT_MAX)
+		return 0;
+	memset(&desc, 0, sizeof(desc));
+	memset(&data, 0, sizeof(data));
+	memset(&view, 0, sizeof(view));
+	desc.ByteWidth = (UINT)(count * stride);
+	desc.Usage = D3D11_USAGE_DEFAULT;
+	desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+	desc.StructureByteStride = stride;
+	data.pSysMem = initial;
+	view.Format = DXGI_FORMAT_UNKNOWN;
+	view.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
+	view.Buffer.FirstElement = 0u;
+	view.Buffer.NumElements = count;
+	if (FAILED(ID3D11Device_CreateBuffer(r->device, &desc, &data, buffer)))
+		return 0;
+	if (FAILED(ID3D11Device_CreateShaderResourceView(
+			r->device, (ID3D11Resource *)*buffer, &view, srv)))
+	{
+		SAFE_RELEASE(*buffer);
+		return 0;
+	}
+	return 1;
+}
+
+static int silk_create_stitch_buffers(SilkRenderer *r, const SilkSceneData *scene)
+{
+	return silk_create_structured_srv(r,
+									  scene->stitch_node_count,
+									  (UINT)sizeof(SilkStitchNode),
+									  scene->stitch_nodes,
+									  &r->stitch_node_buffer,
+									  &r->stitch_node_srv) &&
+		   silk_create_structured_srv(r,
+									  scene->stock_vertex_count,
+									  (UINT)sizeof(uint32_t),
+									  scene->stock_stitch_ids,
+									  &r->stitch_particle_node_buffer,
+									  &r->stitch_particle_node_srv) &&
+		   silk_create_structured_srv(r,
+									  scene->stitch_adjacency_count,
+									  (UINT)sizeof(uint32_t),
+									  scene->stitch_adjacency,
+									  &r->stitch_adjacency_buffer,
+									  &r->stitch_adjacency_srv) &&
+		   silk_create_structured_srv(r,
+									  scene->stitch_face_count,
+									  (UINT)sizeof(SilkStitchFace),
+									  scene->stitch_faces,
+									  &r->stitch_face_buffer,
+									  &r->stitch_face_srv);
+}
+
 static int silk_create_targets(SilkRenderer *r)
 {
 	ID3D11Texture2D *back = NULL;
@@ -575,7 +641,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 							0u,
 							scene->stock_indices,
 							&r->stock_ib) ||
-		!silk_create_particle_buffers(r, scene) || !silk_create_states(r))
+		!silk_create_particle_buffers(r, scene) || !silk_create_stitch_buffers(r, scene) || !silk_create_states(r))
 		goto fail;
 	r->stock_index_count = scene->stock_index_count;
 
@@ -629,7 +695,7 @@ void silk_renderer_resize(SilkRenderer *r, UINT width, UINT height)
 }
 
 static void silk_dispatch_cloth(SilkRenderer *r,
-								const SilkSceneData *scene,
+								SilkSceneData *scene,
 								float dt,
 								float elapsed,
 								uint32_t drag_index,
@@ -659,7 +725,19 @@ static void silk_dispatch_cloth(SilkRenderer *r,
 	cb.drag_y = drag_point.y;
 	cb.drag_z = drag_point.z;
 	cb.stiffness = drag_enabled == 1 ? 760.0f : 245.0f;
-	if (drag_enabled != 0 && scene != NULL && drag_index < SILK_LEG_PARTICLE_COUNT)
+	cb.stitch_patch_enabled = scene->stitch_patch_active != 0;
+	if (scene->stitch_weights_dirty)
+	{
+		ID3D11DeviceContext_UpdateSubresource(r->context,
+											  (ID3D11Resource *)r->stitch_node_buffer,
+											  0u,
+											  NULL,
+											  scene->stitch_nodes,
+											  0u,
+											  0u);
+		scene->stitch_weights_dirty = 0;
+	}
+	if (drag_enabled != 0 && scene != NULL && drag_index < scene->stock_vertex_count)
 	{
 		const SilkParticle *anchor = &scene->particles[drag_index];
 		const uint32_t local = drag_index % SILK_GRID_VERTS;
@@ -668,6 +746,8 @@ static void silk_dispatch_cloth(SilkRenderer *r,
 		cb.drag_origin_x = anchor->rest[0];
 		cb.drag_origin_y = anchor->rest[1];
 		cb.drag_origin_z = anchor->rest[2];
+		if (drag_index < SILK_LEG_PARTICLE_COUNT)
+		{
 		const uint32_t chart_column = column == SILK_SOCK_U ? 0u : column;
 		const uint32_t leg_base = (drag_index / SILK_GRID_VERTS) * SILK_GRID_VERTS;
 		const uint32_t row_base = leg_base + row * (SILK_SOCK_U + 1u);
@@ -681,6 +761,7 @@ static void silk_dispatch_cloth(SilkRenderer *r,
 		cb.drag_u = (float)chart_column / (float)SILK_SOCK_U;
 		cb.drag_v = (float)row / (float)SILK_SOCK_V;
 		cb.drag_radius = sqrtf(dx * dx + dy * dy + dz * dz) * (float)SILK_SOCK_U / (4.0f * SILK_PI);
+		}
 	}
 
 	ID3D11DeviceContext_CSSetShader(r->context, r->cloth_cs, NULL, 0u);
@@ -689,13 +770,20 @@ static void silk_dispatch_cloth(SilkRenderer *r,
 	for (substep = 0u; substep < 2u; ++substep)
 	{
 		UINT initial_count = 0u;
+		ID3D11ShaderResourceView *srvs[5];
+		ID3D11ShaderResourceView *null_srvs[5] = {NULL, NULL, NULL, NULL, NULL};
 		src = r->particle_srv[r->current_particle_buffer];
+		srvs[0] = src;
+		srvs[1] = r->stitch_node_srv;
+		srvs[2] = r->stitch_particle_node_srv;
+		srvs[3] = r->stitch_adjacency_srv;
+		srvs[4] = r->stitch_face_srv;
 		dst = r->particle_uav[1u - r->current_particle_buffer];
 		ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->cloth_cb, 0u, NULL, &cb, 0u, 0u);
-		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 1u, &src);
+		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 5u, srvs);
 		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 1u, &dst, &initial_count);
 		ID3D11DeviceContext_Dispatch(r->context, (SILK_PARTICLE_COUNT + 63u) / 64u, 1u, 1u);
-		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 1u, &null_srv);
+		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 5u, null_srvs);
 		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 1u, &null_uav, NULL);
 		r->current_particle_buffer = 1u - r->current_particle_buffer;
 	}
@@ -782,7 +870,6 @@ void silk_renderer_draw(SilkRenderer *r,
 	ID3D11DeviceContext_OMSetDepthStencilState(r->context, r->stock_depth, 0u);
 	ID3D11DeviceContext_DrawIndexed(r->context, r->stock_index_count, 0u, 0);
 	{
-		ID3D11ShaderResourceView *null_srv = NULL;
 		ID3D11DeviceContext_VSSetShaderResources(r->context, 0u, 1u, &null_srv);
 	}
 	IDXGISwapChain_Present(r->swap_chain, 0u, 0u);
@@ -993,7 +1080,7 @@ int silk_renderer_pick_surface(
 			const SilkParticle *pa, *pb, *pc;
 			SilkVec3 a, b, c;
 			float distance, u, v, w;
-			if (ia >= SILK_LEG_PARTICLE_COUNT || ib >= SILK_LEG_PARTICLE_COUNT || ic >= SILK_LEG_PARTICLE_COUNT)
+			if (ia >= scene->stock_vertex_count || ib >= scene->stock_vertex_count || ic >= scene->stock_vertex_count)
 				continue;
 			pa = &scene->particles[ia];
 			pb = &scene->particles[ib];
@@ -1126,6 +1213,14 @@ void silk_renderer_destroy(SilkRenderer *r)
 	SAFE_RELEASE(r->hem_ib);
 	SAFE_RELEASE(r->waistband_vb);
 	SAFE_RELEASE(r->waistband_ib);
+	SAFE_RELEASE(r->stitch_node_srv);
+	SAFE_RELEASE(r->stitch_particle_node_srv);
+	SAFE_RELEASE(r->stitch_adjacency_srv);
+	SAFE_RELEASE(r->stitch_face_srv);
+	SAFE_RELEASE(r->stitch_node_buffer);
+	SAFE_RELEASE(r->stitch_particle_node_buffer);
+	SAFE_RELEASE(r->stitch_adjacency_buffer);
+	SAFE_RELEASE(r->stitch_face_buffer);
 	SAFE_RELEASE(r->stock_uv_vb);
 	SAFE_RELEASE(r->stock_ib);
 	SAFE_RELEASE(r->particle_srv[0]);
