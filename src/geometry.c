@@ -843,12 +843,12 @@ void silk_scene_build(SilkSceneData *scene)
 		if(!b)silk_build_stockings(scene);
 		silk_build_skirt(scene);
 	}
-	silk_jobs_shutdown();
 }
 void silk_scene_destroy(SilkSceneData *scene)
 {
 	if(!scene)
 		return;
+	silk_jobs_shutdown();
 	silk_skirt_destroy(scene);
 	free(scene->body.vertices);
 	free(scene->body.indices);

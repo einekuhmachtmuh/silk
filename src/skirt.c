@@ -533,13 +533,19 @@ static void skirt_update_hem_mesh(SilkSkirtSim *sim, const SilkMesh *outer, Silk
 	skirt_compute_normals(inner);
 }
 
-static void skirt_flush(SilkSkirtSim *sim, SilkSceneData *scene)
+typedef struct SilkSkirtFlushJob {
+	SilkSkirtSim *sim;
+	SilkVertex *vertices;
+	uint32_t begin;
+	uint32_t end;
+} SilkSkirtFlushJob;
+
+static void skirt_flush_range(void *opaque)
 {
+	SilkSkirtFlushJob *job = (SilkSkirtFlushJob *)opaque;
+	SilkSkirtSim *sim = job->sim;
 	uint32_t a;
-	SilkVertex *vertices = scene->skirt.vertices;
-	if (!sim->dirty)
-		return;
-	for (a = 0u; a < scene->skirt.vertex_count; ++a) {
+	for (a = job->begin; a < job->end; ++a) {
 		uint32_t q;
 		SilkVec3 p = sim->render_rest[a];
 		for (q = 0u; q < 4u; ++q) {
@@ -547,14 +553,37 @@ static void skirt_flush(SilkSkirtSim *sim, SilkSceneData *scene)
 			float w = sim->render_weights[4u*a + q];
 			p = skirt_add(p, skirt_scale(skirt_sub(sim->position[id], sim->rest[id]), w));
 		}
-		skirt_write_vertex(&vertices[a], p);
+		skirt_write_vertex(&job->vertices[a], p);
 	}
+}
+
+static void skirt_flush(SilkSkirtSim *sim, SilkSceneData *scene)
+{
+	enum { PARTITIONS = 4 };
+	SilkSkirtFlushJob jobs[PARTITIONS];
+	SilkVertex *vertices = scene->skirt.vertices;
+	uint32_t i, submitted = 0u;
+	if (!sim->dirty)
+		return;
+	for (i = 0u; i < PARTITIONS; ++i) {
+		jobs[i].sim = sim;
+		jobs[i].vertices = vertices;
+		jobs[i].begin = scene->skirt.vertex_count * i / PARTITIONS;
+		jobs[i].end = scene->skirt.vertex_count * (i + 1u) / PARTITIONS;
+		if (silk_jobs_submit(skirt_flush_range, &jobs[i]))
+			++submitted;
+		else
+			skirt_flush_range(&jobs[i]);
+	}
+	if (submitted != 0u)
+		silk_jobs_wait();
 	skirt_separate_panels(sim, &scene->skirt);
 	skirt_compute_normals(&scene->skirt);
 	skirt_update_hem_mesh(sim, &scene->skirt, &scene->hem_facing);
 	sim->dirty = 0;
 	sim->gpu_dirty = 1;
 }
+
 
 static int skirt_update_air(SilkSkirtSim *sim, float time, float strength)
 {
