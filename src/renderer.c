@@ -507,22 +507,27 @@ static void silk_dispatch_cloth(SilkRenderer *r, const SilkSceneData *scene,
 	cb.dt = dt * 0.5f;
 	cb.time = elapsed;
 	cb.wind_strength = 0.0f;
-	cb.drag_strength = 48.0f;
+	cb.drag_strength = drag_enabled == 1 ? 70.0f : 110.0f;
 	cb.particle_count = SILK_PARTICLE_COUNT;
 	cb.grid_u = SILK_SOCK_U;
 	cb.grid_v = SILK_SOCK_V;
 	cb.grid_stride = SILK_GRID_VERTS;
-	cb.drag_enabled = drag_enabled ? 1u : 0u;
+	cb.drag_enabled = (uint32_t)drag_enabled;
 	cb.drag_index = drag_index;
 	cb.drag_x = drag_point.x;
 	cb.drag_y = drag_point.y;
 	cb.drag_z = drag_point.z;
-	cb.stiffness = 74.0f;
-	if(drag_enabled&&scene!=NULL&&drag_index<SILK_LEG_PARTICLE_COUNT){
+	cb.stiffness = drag_enabled == 1 ? 760.0f : 245.0f;
+	if(drag_enabled!=0&&scene!=NULL&&drag_index<SILK_LEG_PARTICLE_COUNT){
 		const SilkParticle *anchor=&scene->particles[drag_index];
+		const uint32_t local=drag_index%SILK_GRID_VERTS;
+		const uint32_t row=local/(SILK_SOCK_U+1u);
+		const uint32_t column=local-row*(SILK_SOCK_U+1u);
 		cb.drag_origin_x=anchor->rest[0];
 		cb.drag_origin_y=anchor->rest[1];
 		cb.drag_origin_z=anchor->rest[2];
+		cb.drag_u=column==SILK_SOCK_U?0.0f:(float)column/(float)SILK_SOCK_U;
+		cb.drag_v=(float)row/(float)SILK_SOCK_V;
 	}
 
 	ID3D11DeviceContext_CSSetShader(r->context, r->cloth_cs, NULL, 0u);
@@ -662,18 +667,24 @@ SilkVec3 silk_renderer_drag_target(const SilkRenderer *r,
 	const SilkSceneData *scene, uint32_t particle_index, int dx, int dy)
 {
 	SilkVec3 target = { 0.0f, 1.0f, 0.0f };
+	const float cp=cosf(r->pitch),sp=sinf(r->pitch),sy=sinf(r->yaw),cy=cosf(r->yaw);
 	const float scale = 2.0f * r->distance * tanf(0.72f * 0.5f) /
 		(float)(r->height ? r->height : 1u);
-	/* D3D's LH look-at basis points screen-right along cross(up,forward).
-	 * At yaw=0 the camera looks toward -Z, so screen-right is world -X. */
-	const float right_x = -cosf(r->yaw);
-	const float right_z = sinf(r->yaw);
+	/* D3D left-handed camera basis: screen-right, screen-up and camera-to-eye. */
+	const float right_x=-cy,right_z=sy;
+	const float up_x=-sy*sp,up_y=cp,up_z=-cy*sp;
+	const float eye_x=sy*cp,eye_y=sp,eye_z=cy*cp;
 	if (scene == NULL || particle_index >= scene->stock_vertex_count)
 		return target;
 
-	target.x = scene->particles[particle_index].rest[0] + right_x * (float)dx * scale;
-	target.y = scene->particles[particle_index].rest[1] - (float)dy * scale;
-	target.z = scene->particles[particle_index].rest[2] + right_z * (float)dx * scale;
+	{
+		const float move_x=(float)dx*scale,move_y=-(float)dy*scale;
+		const float distance=hypotf(move_x,move_y);
+		const float depth=distance>0.0f?.016f+fminf(.40f,distance*.57f):0.0f;
+		target.x=scene->particles[particle_index].rest[0]+right_x*move_x+up_x*move_y+eye_x*depth;
+		target.y=scene->particles[particle_index].rest[1]+up_y*move_y+eye_y*depth;
+		target.z=scene->particles[particle_index].rest[2]+right_z*move_x+up_z*move_y+eye_z*depth;
+	}
 	return target;
 }
 
