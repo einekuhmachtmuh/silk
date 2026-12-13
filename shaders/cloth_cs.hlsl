@@ -102,17 +102,53 @@ float PatchWeight(uint id, uint anchorLeg)
 	return pow(saturate(1.0 - normalizedDistance), 2.35);
 }
 
-float3 StitchNodeNormal(uint nodeId)
+float3 StitchNodeNormal(uint nodeId, uint particleId)
 {
 	StitchNode node = StitchNodes[nodeId];
-	float3 normal = 0.0;
-	for (uint i = 0u; i < node.faceCount; i++)
+	float3 across;
+	float3 vertical;
+	float3 normal;
+	if (node.copyCount > 1 && node.faceCount > 0)
 	{
-		StitchFace face = StitchFaces[node.faceOffset + i];
-		float3 a = SourceParticles[face.a].position.xyz;
-		float3 b = SourceParticles[face.b].position.xyz;
-		float3 c = SourceParticles[face.c].position.xyz;
-		normal += cross(b - a, c - a);
+		normal = 0.0;
+		for (uint i = 0u; i < node.faceCount; i++)
+		{
+			StitchFace face = StitchFaces[node.faceOffset + i];
+			float3 a = SourceParticles[face.a].position.xyz;
+			float3 b = SourceParticles[face.b].position.xyz;
+			float3 c = SourceParticles[face.c].position.xyz;
+			normal += cross(b - a, c - a);
+		}
+	}
+	else if (particleId < 2 * gGridStride)
+	{
+		uint local = particleId % gGridStride;
+		uint row = local / (gGridU + 1);
+		uint column = local - row * (gGridU + 1);
+		uint base = (particleId / gGridStride) * gGridStride;
+		uint leftColumn = column == 0 ? gGridU - 1 : column - 1;
+		uint rightColumn = column == gGridU ? 1 : column + 1;
+		uint left = base + row * (gGridU + 1) + leftColumn;
+		uint right = base + row * (gGridU + 1) + rightColumn;
+		uint down = row > 0 ? particleId - (gGridU + 1) : particleId;
+		uint up = row < gGridV ? particleId + (gGridU + 1) : particleId;
+		across = SourceParticles[right].position.xyz - SourceParticles[left].position.xyz;
+		vertical = SourceParticles[up].position.xyz - SourceParticles[down].position.xyz;
+		normal = cross(across, vertical);
+	}
+	else
+	{
+		uint local = particleId - 2 * gGridStride;
+		uint row = local / (SADDLE_U + 1);
+		uint column = local - row * (SADDLE_U + 1);
+		uint base = 2 * gGridStride;
+		uint left = base + row * (SADDLE_U + 1) + (column > 0 ? column - 1 : column);
+		uint right = base + row * (SADDLE_U + 1) + (column < SADDLE_U ? column + 1 : column);
+		uint down = row > 0 ? particleId - (SADDLE_U + 1) : particleId;
+		uint up = row < SADDLE_V ? particleId + (SADDLE_U + 1) : particleId;
+		across = SourceParticles[right].position.xyz - SourceParticles[left].position.xyz;
+		vertical = SourceParticles[up].position.xyz - SourceParticles[down].position.xyz;
+		normal = cross(across, vertical);
 	}
 	float lengthSquared = dot(normal, normal);
 	return lengthSquared > 1.0e-16 ? normal * rsqrt(lengthSquared) : float3(0.0, 1.0, 0.0);
@@ -165,7 +201,7 @@ float3 StitchNodeNormal(uint nodeId)
 		float3 target = 0.0;
 		if (gDragEnabled == 1)
 			target = float3(gDragX - gDragOriginX, gDragY - gDragOriginY, gDragZ - gDragOriginZ);
-		float3 normal = StitchNodeNormal(nodeId);
+		float3 normal = StitchNodeNormal(nodeId, node.representative);
 		float normalLoad = dot(target, normal);
 		float lift = max(0.0, normalLoad);
 		float slide = 0.08 + 0.60 * smoothstep(0.09, 0.44, lift);
