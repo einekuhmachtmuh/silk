@@ -974,6 +974,7 @@ static int silk_mesh_append(SilkMesh *mesh, uint32_t uc, uint32_t vc, SilkPointF
 			o->normal[0] = o->normal[1] = o->normal[2] = 0;
 			o->uv[0] = u;
 			o->uv[1] = v;
+			o->detail = 0.0f;
 		}
 	for (j = 0; j < vc; j++)
 		for (i = 0; i < uc; i++)
