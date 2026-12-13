@@ -642,17 +642,17 @@ static int silk_ray_triangle(SilkVec3 origin,SilkVec3 direction,
 int silk_renderer_pick_particle(const SilkRenderer *r,const SilkSceneData *scene,
 	int mouse_x,int mouse_y,uint32_t *particle_index)
 {
-	const float cp=cosf(r->pitch),sp=sinf(r->pitch),sy=sinf(r->yaw),cy=cosf(r->yaw);
-	const float aspect=(float)r->width/(float)(r->height?r->height:1u);
-	const float tangent=tanf(.72f*.5f);
-	const float ndc_x=2.0f*(float)mouse_x/(float)r->width-1.0f;
-	const float ndc_y=1.0f-2.0f*(float)mouse_y/(float)r->height;
+	float cp,sp,sy,cy,aspect,tangent,ndc_x,ndc_y;
 	SilkVec3 origin,forward,right,up,direction;
 	float best=1.0e30f;
 	uint32_t i,found=UINT32_MAX;
 	if(r==NULL||scene==NULL||particle_index==NULL||!r->initialized||
-		scene->particles==NULL||scene->stock_indices==NULL)return 0;
-
+		r->width==0u||r->height==0u||scene->particles==NULL||scene->stock_indices==NULL)return 0;
+	cp=cosf(r->pitch);sp=sinf(r->pitch);sy=sinf(r->yaw);cy=cosf(r->yaw);
+	aspect=(float)r->width/(float)r->height;
+	tangent=tanf(.72f*.5f);
+	ndc_x=2.0f*(float)mouse_x/(float)r->width-1.0f;
+	ndc_y=1.0f-2.0f*(float)mouse_y/(float)r->height;
 	origin=v3(sy*r->distance*cp,1.72f+sp*r->distance,cy*r->distance*cp);
 	forward=v3(-sy*cp,-sp,-cy*cp);
 	right=v3(-cy,0.0f,sy);
