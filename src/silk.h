@@ -38,6 +38,24 @@ typedef struct SilkMesh {
 	uint32_t index_count;
 } SilkMesh;
 
+typedef struct SilkSkirtSim SilkSkirtSim;
+
+typedef enum SilkPickSurface {
+	SILK_PICK_NONE = 0,
+	SILK_PICK_STOCKING = 1,
+	SILK_PICK_SKIRT = 2,
+	SILK_PICK_BLOCKED = 3
+} SilkPickSurface;
+
+typedef struct SilkPickHit {
+	SilkPickSurface surface;
+	uint32_t particle_index;
+	uint32_t triangle[3];
+	float barycentric[3];
+	SilkVec3 point;
+	float distance;
+} SilkPickHit;
+
 /* Three float4 values keep the C/HLSL structured-buffer stride identical. */
 typedef struct SilkParticle {
 	float position[4];
@@ -48,6 +66,8 @@ typedef struct SilkParticle {
 typedef struct SilkSceneData {
 	SilkMesh body;
 	SilkMesh skirt;
+	SilkMesh hem_facing;
+	SilkSkirtSim *skirt_sim;
 	SilkParticle *particles;
 	float *stock_uv;
 	uint32_t *stock_indices;
@@ -116,6 +136,9 @@ typedef struct SilkRenderer {
 	ID3D11Buffer *skirt_vb;
 	ID3D11Buffer *skirt_ib;
 	uint32_t skirt_index_count;
+	ID3D11Buffer *hem_vb;
+	ID3D11Buffer *hem_ib;
+	uint32_t hem_index_count;
 	ID3D11Buffer *stock_uv_vb;
 	ID3D11Buffer *stock_ib;
 	uint32_t stock_index_count;
@@ -149,12 +172,26 @@ void silk_jobs_shutdown(void);
 
 void silk_scene_build(SilkSceneData *scene);
 void silk_scene_destroy(SilkSceneData *scene);
+int silk_skirt_init(SilkSceneData *scene, const float *hull_radii, const float *hull_hanging);
+void silk_skirt_destroy(SilkSceneData *scene);
+void silk_skirt_update(SilkSceneData *scene, float dt, float wind_time,
+	float wind_strength, int stocking_held, SilkVec3 stocking_origin,
+	SilkVec3 stocking_target);
+int silk_skirt_begin_drag(SilkSceneData *scene, const uint32_t triangle[3],
+	const float barycentric[3]);
+void silk_skirt_move_drag(SilkSceneData *scene, SilkVec3 delta);
+void silk_skirt_release_drag(SilkSceneData *scene);
+int silk_skirt_take_dirty(SilkSceneData *scene);
 
 int silk_renderer_init(SilkRenderer *renderer, HWND window, const SilkSceneData *scene);
 void silk_renderer_destroy(SilkRenderer *renderer);
 void silk_renderer_resize(SilkRenderer *renderer, UINT width, UINT height);
-void silk_renderer_draw(SilkRenderer *renderer, const SilkSceneData *scene,
+void silk_renderer_draw(SilkRenderer *renderer, SilkSceneData *scene,
 	float dt, float elapsed, uint32_t drag_index, SilkVec3 drag_point, int drag_enabled);
+int silk_renderer_pick_surface(const SilkRenderer *renderer,
+	const SilkSceneData *scene, int mouse_x, int mouse_y, SilkPickHit *hit);
+SilkVec3 silk_renderer_skirt_drag_delta(const SilkRenderer *renderer,
+	int dx, int dy);
 int silk_renderer_pick_particle(const SilkRenderer *renderer, const SilkSceneData *scene,
 	int mouse_x, int mouse_y, uint32_t *particle_index);
 SilkVec3 silk_renderer_drag_target(const SilkRenderer *renderer,

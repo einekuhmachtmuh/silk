@@ -688,6 +688,8 @@ static void silk_build_skirt(void *arg)
 	if(ctx.radii&&ctx.hanging){
 		silk_mesh_append(&scene->skirt,576,36,silk_skirt_point,&ctx);
 		silk_mesh_compute_normals(&scene->skirt);
+		if(scene->skirt.vertex_count&&scene->skirt.index_count)
+			silk_skirt_init(scene,ctx.radii,ctx.hanging);
 	}
 	free(ctx.radii);free(ctx.hanging);
 }
@@ -795,6 +797,7 @@ void silk_scene_destroy(SilkSceneData *scene)
 {
 	if(!scene)
 		return;
+	silk_skirt_destroy(scene);
 	free(scene->body.vertices);
 	free(scene->body.indices);
 	free(scene->skirt.vertices);

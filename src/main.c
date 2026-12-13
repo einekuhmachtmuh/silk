@@ -9,7 +9,10 @@ typedef struct SilkApp {
 	SilkSceneData scene;
 	uint32_t drag_index;
 	int drag_enabled;
+	int skirt_drag;
 	int camera_drag;
+	SilkPickHit drag_hit;
+	SilkVec3 drag_delta;
 	int drag_origin_x;
 	int drag_origin_y;
 	float drag_yaw;
@@ -49,22 +52,26 @@ static LRESULT CALLBACK silk_window_proc(HWND window, UINT message,
 		if (app != NULL && app->renderer.initialized) {
 			const int x = GET_X_LPARAM(lparam);
 			const int y = GET_Y_LPARAM(lparam);
-			uint32_t picked;
 			SetCapture(window);
 			app->drag_enabled = 0;
 			app->drag_index = UINT32_MAX;
+			app->skirt_drag = 0;
+			app->drag_delta = (SilkVec3){0.0f, 0.0f, 0.0f};
 			app->drag_settle_time = 0.0f;
 			app->camera_drag = 0;
 			app->drag_origin_x = x;
 			app->drag_origin_y = y;
-			if (silk_renderer_pick_particle(&app->renderer, &app->scene, x, y, &picked)) {
-				app->drag_index = picked;
-				app->drag_enabled = 1;
-				app->drag_point = silk_renderer_drag_target(&app->renderer,
-					&app->scene, picked, 0, 0);
+			if (silk_renderer_pick_surface(&app->renderer, &app->scene, x, y, &app->drag_hit)) {
+				if (app->drag_hit.surface == SILK_PICK_STOCKING) {
+					app->drag_index = app->drag_hit.particle_index;
+					app->drag_enabled = 1;
+					app->drag_point = silk_renderer_drag_target(&app->renderer,
+						&app->scene, app->drag_index, 0, 0);
+				} else if (app->drag_hit.surface == SILK_PICK_SKIRT) {
+					app->skirt_drag = silk_skirt_begin_drag(&app->scene,
+						app->drag_hit.triangle, app->drag_hit.barycentric);
+				}
 			} else {
-				app->drag_index = UINT32_MAX;
-				app->drag_enabled = 0;
 				app->camera_drag = 1;
 				app->drag_yaw = app->renderer.yaw;
 				app->drag_pitch = app->renderer.pitch;
@@ -76,10 +83,17 @@ static LRESULT CALLBACK silk_window_proc(HWND window, UINT message,
 			const int x = GET_X_LPARAM(lparam);
 			const int y = GET_Y_LPARAM(lparam);
 			if (app->drag_enabled == 1 && app->drag_index != UINT32_MAX) {
-				/* Only the drag anchor crosses the CPU/GPU boundary. */
+				/* Only the stocking grab anchor crosses the CPU/GPU boundary. */
 				app->drag_point = silk_renderer_drag_target(&app->renderer,
 					&app->scene, app->drag_index, x - app->drag_origin_x,
 					y - app->drag_origin_y);
+				app->drag_delta.x = app->drag_point.x - app->scene.particles[app->drag_index].rest[0];
+				app->drag_delta.y = app->drag_point.y - app->scene.particles[app->drag_index].rest[1];
+				app->drag_delta.z = app->drag_point.z - app->scene.particles[app->drag_index].rest[2];
+			} else if (app->skirt_drag) {
+				app->drag_delta = silk_renderer_skirt_drag_delta(&app->renderer,
+					x - app->drag_origin_x, y - app->drag_origin_y);
+				silk_skirt_move_drag(&app->scene, app->drag_delta);
 			} else if (app->camera_drag) {
 				app->renderer.yaw = app->drag_yaw + (float)(x - app->drag_origin_x) * 0.008f;
 				app->renderer.pitch = silk_clampf(app->drag_pitch +
@@ -96,6 +110,9 @@ static LRESULT CALLBACK silk_window_proc(HWND window, UINT message,
 				app->drag_enabled = 0;
 				app->drag_index = UINT32_MAX;
 			}
+			if (app->skirt_drag)
+				silk_skirt_release_drag(&app->scene);
+			app->skirt_drag = 0;
 			app->camera_drag = 0;
 			ReleaseCapture();
 		}
@@ -177,7 +194,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 
 	silk_scene_build(&g_app.scene);
 	if (g_app.scene.particles == NULL || g_app.scene.stock_vertex_count == 0u ||
-		g_app.scene.body.index_count == 0u || g_app.scene.skirt.index_count == 0u) {
+		g_app.scene.body.index_count == 0u || g_app.scene.skirt.index_count == 0u ||
+		g_app.scene.skirt_sim == NULL || g_app.scene.hem_facing.index_count == 0u) {
 		MessageBoxW(NULL, L"無法配置布料網格。", L"Filament Native", MB_OK | MB_ICONERROR);
 		silk_scene_destroy(&g_app.scene);
 		return 1;
@@ -234,6 +252,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 					g_app.drag_index=UINT32_MAX;
 				}
 			}
+			silk_skirt_update(&g_app.scene, dt, elapsed, 1.0f,
+				g_app.drag_enabled == 1, g_app.drag_hit.point, g_app.drag_delta);
 			silk_renderer_draw(&g_app.renderer, &g_app.scene, dt, elapsed,
 				g_app.drag_index, g_app.drag_point, g_app.drag_enabled);
 		}

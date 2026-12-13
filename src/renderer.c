@@ -200,6 +200,38 @@ static int silk_create_mesh_buffers(SilkRenderer *r, const SilkMesh *mesh,
 	return 1;
 }
 
+static int silk_create_dynamic_mesh_buffers(SilkRenderer *r, const SilkMesh *mesh,
+	ID3D11Buffer **vb, ID3D11Buffer **ib)
+{
+	if (mesh->vertex_count == 0u || mesh->index_count == 0u)
+		return 0;
+	if (!silk_create_buffer(r, mesh->vertex_count * (UINT)sizeof(SilkVertex),
+		D3D11_BIND_VERTEX_BUFFER, D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE,
+		mesh->vertices, vb))
+		return 0;
+	if (!silk_create_buffer(r, mesh->index_count * (UINT)sizeof(uint32_t),
+		D3D11_BIND_INDEX_BUFFER, D3D11_USAGE_IMMUTABLE, 0u, mesh->indices, ib))
+		return 0;
+	return 1;
+}
+
+static int silk_upload_dynamic_mesh(ID3D11DeviceContext *context,
+	ID3D11Buffer *buffer, const SilkMesh *mesh)
+{
+	D3D11_MAPPED_SUBRESOURCE mapped;
+	HRESULT hr;
+	if (context == NULL || buffer == NULL || mesh == NULL || mesh->vertices == NULL)
+		return 0;
+	hr = ID3D11DeviceContext_Map(context, (ID3D11Resource *)buffer, 0u,
+		D3D11_MAP_WRITE_DISCARD, 0u, &mapped);
+	if (FAILED(hr))
+		return 0;
+	memcpy(mapped.pData, mesh->vertices,
+		(size_t)mesh->vertex_count * sizeof(SilkVertex));
+	ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)buffer, 0u);
+	return 1;
+}
+
 static int silk_create_particle_buffers(SilkRenderer *r, const SilkSceneData *scene)
 {
 	D3D11_BUFFER_DESC desc;
@@ -461,10 +493,12 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 		goto fail;
 
 	if (!silk_create_mesh_buffers(r, &scene->body, &r->body_vb, &r->body_ib) ||
-		!silk_create_mesh_buffers(r, &scene->skirt, &r->skirt_vb, &r->skirt_ib))
+		!silk_create_dynamic_mesh_buffers(r, &scene->skirt, &r->skirt_vb, &r->skirt_ib) ||
+		!silk_create_dynamic_mesh_buffers(r, &scene->hem_facing, &r->hem_vb, &r->hem_ib))
 		goto fail;
 	r->body_index_count = scene->body.index_count;
 	r->skirt_index_count = scene->skirt.index_count;
+	r->hem_index_count = scene->hem_facing.index_count;
 
 	if (!silk_create_buffer(r, scene->stock_vertex_count * 2u * (UINT)sizeof(float),
 		D3D11_BIND_VERTEX_BUFFER, D3D11_USAGE_IMMUTABLE, 0u, scene->stock_uv, &r->stock_uv_vb) ||
@@ -603,7 +637,7 @@ static void silk_draw_solid(SilkRenderer *r, ID3D11Buffer *vb, ID3D11Buffer *ib,
 	ID3D11DeviceContext_DrawIndexed(r->context, index_count, 0u, 0);
 }
 
-void silk_renderer_draw(SilkRenderer *r, const SilkSceneData *scene,
+void silk_renderer_draw(SilkRenderer *r, SilkSceneData *scene,
 	float dt, float elapsed, uint32_t drag_index, SilkVec3 drag_point, int drag_enabled)
 {
 	const float body_tint[4] = { 0.64f, 0.43f, 0.36f, 1.0f };
@@ -630,8 +664,15 @@ void silk_renderer_draw(SilkRenderer *r, const SilkSceneData *scene,
 	ID3D11DeviceContext_RSSetState(r->context, r->rasterizer);
 	ID3D11DeviceContext_IASetPrimitiveTopology(r->context, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
+	if (silk_skirt_take_dirty(scene)) {
+		if (!silk_upload_dynamic_mesh(r->context, r->skirt_vb, &scene->skirt)
+			|| !silk_upload_dynamic_mesh(r->context, r->hem_vb, &scene->hem_facing))
+			OutputDebugStringA("Silk: dynamic skirt vertex upload failed.\\n");
+	}
 	silk_draw_solid(r, r->body_vb, r->body_ib, r->body_index_count, body_tint);
 	silk_draw_solid(r, r->skirt_vb, r->skirt_ib, r->skirt_index_count, skirt_tint);
+	silk_draw_solid(r, r->hem_vb, r->hem_ib, r->hem_index_count,
+		(const float[4]){0.147f, 0.155f, 0.181f, 1.0f});
 
 	silk_update_camera(r, &cb, hosiery_tint);
 	ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->camera_cb,
@@ -676,15 +717,20 @@ static int silk_ray_triangle(SilkVec3 origin,SilkVec3 direction,
 	return 1;
 }
 
-int silk_renderer_pick_particle(const SilkRenderer *r,const SilkSceneData *scene,
-	int mouse_x,int mouse_y,uint32_t *particle_index)
+int silk_renderer_pick_surface(const SilkRenderer *r, const SilkSceneData *scene,
+	int mouse_x, int mouse_y, SilkPickHit *hit)
 {
 	float cp,sp,sy,cy,aspect,ortho_height,ndc_x,ndc_y;
 	SilkVec3 origin,forward,right,up,direction;
 	float best=1.0e30f;
-	uint32_t i,found=UINT32_MAX;
-	if(r==NULL||scene==NULL||particle_index==NULL||!r->initialized||
-		r->width==0u||r->height==0u||scene->particles==NULL||scene->stock_indices==NULL)return 0;
+	uint32_t i;
+	if (hit == NULL)
+		return 0;
+	memset(hit, 0, sizeof(*hit));
+	hit->surface = SILK_PICK_NONE;
+	if (r == NULL || scene == NULL || !r->initialized || r->width == 0u
+		|| r->height == 0u)
+		return 0;
 	cp=cosf(r->pitch);sp=sinf(r->pitch);sy=sinf(r->yaw);cy=cosf(r->yaw);
 	aspect=(float)r->width/(float)r->height;
 	ortho_height=silk_camera_height(r);
@@ -705,27 +751,95 @@ int silk_renderer_pick_particle(const SilkRenderer *r,const SilkSceneData *scene
 	}
 	direction=forward;
 
-	/* Match the source Raycaster's nearest visible stocking-surface hit.
-	 * The hit triangle chooses its dominant barycentric vertex as the GPU patch anchor. */
-	for(i=0u;i+2u<scene->stock_index_count;i+=3u){
-		uint32_t ia=scene->stock_indices[i],ib=scene->stock_indices[i+1u],ic=scene->stock_indices[i+2u];
-		const SilkParticle *pa,*pb,*pc;
+	/* Opaque body surfaces block the interaction just as they do in the source scene. */
+	for (i=0u;i+2u<scene->body.index_count;i+=3u) {
+		uint32_t ia=scene->body.indices[i],ib=scene->body.indices[i+1u],ic=scene->body.indices[i+2u];
 		SilkVec3 a,b,c;
-		float distance,u,v,w;
-		if(ia>=SILK_LEG_PARTICLE_COUNT||ib>=SILK_LEG_PARTICLE_COUNT||ic>=SILK_LEG_PARTICLE_COUNT)continue;
-		pa=&scene->particles[ia];pb=&scene->particles[ib];pc=&scene->particles[ic];
-		a=(SilkVec3){pa->rest[0],pa->rest[1],pa->rest[2]};
-		b=(SilkVec3){pb->rest[0],pb->rest[1],pb->rest[2]};
-		c=(SilkVec3){pc->rest[0],pc->rest[1],pc->rest[2]};
+		float distance,u,v;
+		if (ia>=scene->body.vertex_count||ib>=scene->body.vertex_count||ic>=scene->body.vertex_count)
+			continue;
+		a=(SilkVec3){scene->body.vertices[ia].position[0],scene->body.vertices[ia].position[1],scene->body.vertices[ia].position[2]};
+		b=(SilkVec3){scene->body.vertices[ib].position[0],scene->body.vertices[ib].position[1],scene->body.vertices[ib].position[2]};
+		c=(SilkVec3){scene->body.vertices[ic].position[0],scene->body.vertices[ic].position[1],scene->body.vertices[ic].position[2]};
 		if(silk_ray_triangle(origin,direction,a,b,c,&distance,&u,&v)&&distance<best){
-			best=distance;
-			w=1.0f-u-v;
-			found=w>=u&&w>=v?ia:(u>=v?ib:ic);
+			best=distance;hit->surface=SILK_PICK_BLOCKED;
+			hit->triangle[0]=ia;hit->triangle[1]=ib;hit->triangle[2]=ic;
+			hit->barycentric[0]=1.0f-u-v;hit->barycentric[1]=u;hit->barycentric[2]=v;
 		}
 	}
-	if(found==UINT32_MAX)return 0;
-	*particle_index=found;
+	for (i=0u;i+2u<scene->skirt.index_count;i+=3u) {
+		uint32_t ia=scene->skirt.indices[i],ib=scene->skirt.indices[i+1u],ic=scene->skirt.indices[i+2u];
+		SilkVec3 a,b,c;
+		float distance,u,v;
+		if (ia>=scene->skirt.vertex_count||ib>=scene->skirt.vertex_count||ic>=scene->skirt.vertex_count)
+			continue;
+		a=(SilkVec3){scene->skirt.vertices[ia].position[0],scene->skirt.vertices[ia].position[1],scene->skirt.vertices[ia].position[2]};
+		b=(SilkVec3){scene->skirt.vertices[ib].position[0],scene->skirt.vertices[ib].position[1],scene->skirt.vertices[ib].position[2]};
+		c=(SilkVec3){scene->skirt.vertices[ic].position[0],scene->skirt.vertices[ic].position[1],scene->skirt.vertices[ic].position[2]};
+		if(silk_ray_triangle(origin,direction,a,b,c,&distance,&u,&v)&&distance<best){
+			best=distance;hit->surface=SILK_PICK_SKIRT;
+			hit->triangle[0]=ia;hit->triangle[1]=ib;hit->triangle[2]=ic;
+			hit->barycentric[0]=1.0f-u-v;hit->barycentric[1]=u;hit->barycentric[2]=v;
+		}
+	}
+	if (scene->particles != NULL && scene->stock_indices != NULL) {
+		for(i=0u;i+2u<scene->stock_index_count;i+=3u){
+			uint32_t ia=scene->stock_indices[i],ib=scene->stock_indices[i+1u],ic=scene->stock_indices[i+2u];
+			const SilkParticle *pa,*pb,*pc;
+			SilkVec3 a,b,c;
+			float distance,u,v,w;
+			if(ia>=SILK_LEG_PARTICLE_COUNT||ib>=SILK_LEG_PARTICLE_COUNT||ic>=SILK_LEG_PARTICLE_COUNT)continue;
+			pa=&scene->particles[ia];pb=&scene->particles[ib];pc=&scene->particles[ic];
+			a=(SilkVec3){pa->rest[0],pa->rest[1],pa->rest[2]};
+			b=(SilkVec3){pb->rest[0],pb->rest[1],pb->rest[2]};
+			c=(SilkVec3){pc->rest[0],pc->rest[1],pc->rest[2]};
+			if(silk_ray_triangle(origin,direction,a,b,c,&distance,&u,&v)&&distance<best){
+				best=distance;hit->surface=SILK_PICK_STOCKING;
+				hit->triangle[0]=ia;hit->triangle[1]=ib;hit->triangle[2]=ic;
+				w=1.0f-u-v;
+				hit->barycentric[0]=w;hit->barycentric[1]=u;hit->barycentric[2]=v;
+				hit->particle_index=w>=u&&w>=v?ia:(u>=v?ib:ic);
+			}
+		}
+	}
+	if (hit->surface == SILK_PICK_NONE)
+		return 0;
+	hit->distance=best;
+	hit->point=(SilkVec3){origin.x+direction.x*best,
+		origin.y+direction.y*best,origin.z+direction.z*best};
 	return 1;
+}
+
+int silk_renderer_pick_particle(const SilkRenderer *r,const SilkSceneData *scene,
+	int mouse_x,int mouse_y,uint32_t *particle_index)
+{
+	SilkPickHit hit;
+	if (particle_index == NULL || !silk_renderer_pick_surface(r,scene,mouse_x,mouse_y,&hit)
+		|| hit.surface != SILK_PICK_STOCKING)
+		return 0;
+	*particle_index=hit.particle_index;
+	return 1;
+}
+
+SilkVec3 silk_renderer_skirt_drag_delta(const SilkRenderer *r, int dx, int dy)
+{
+	SilkVec3 result={0.0f,0.0f,0.0f},forward,right,up;
+	float cp,sp,sy,cy,scale,move_x,move_y,distance,depth,length;
+	if(r==NULL||r->height==0u)return result;
+	cp=cosf(r->pitch);sp=sinf(r->pitch);sy=sinf(r->yaw);cy=cosf(r->yaw);
+	forward=(SilkVec3){-sy*cp,-sp,-cy*cp};
+	right=(SilkVec3){-cy,0.0f,sy};
+	up=silk_cross3(forward,right);
+	scale=silk_camera_height(r)/(float)r->height;
+	move_x=(float)dx*scale;move_y=-(float)dy*scale;
+	distance=hypotf(move_x,move_y);
+	depth=fminf(.30f,distance*.48f);
+	result.x=right.x*move_x+up.x*move_y-forward.x*depth;
+	result.y=right.y*move_x+up.y*move_y-forward.y*depth;
+	result.z=right.z*move_x+up.z*move_y-forward.z*depth;
+	length=sqrtf(result.x*result.x+result.y*result.y+result.z*result.z);
+	if(length>.78f){float inv=.78f/length;result.x*=inv;result.y*=inv;result.z*=inv;}
+	return result;
 }
 
 SilkVec3 silk_renderer_drag_target(const SilkRenderer *r,
@@ -778,6 +892,8 @@ void silk_renderer_destroy(SilkRenderer *r)
 	SAFE_RELEASE(r->body_ib);
 	SAFE_RELEASE(r->skirt_vb);
 	SAFE_RELEASE(r->skirt_ib);
+	SAFE_RELEASE(r->hem_vb);
+	SAFE_RELEASE(r->hem_ib);
 	SAFE_RELEASE(r->stock_uv_vb);
 	SAFE_RELEASE(r->stock_ib);
 	SAFE_RELEASE(r->particle_srv[0]);

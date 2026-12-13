@@ -2,7 +2,7 @@ CC = gcc
 TARGET := silk_native.exe
 BUILD_DIR := build
 DIST_DIR := dist
-SOURCES := src/main.c src/renderer.c src/geometry.c src/jobs.c
+SOURCES := src/main.c src/renderer.c src/geometry.c src/skirt.c src/jobs.c
 OBJECTS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES))
 SHADERS := shaders/solid.hlsl shaders/cloth_cs.hlsl shaders/stocking.hlsl
 CPPFLAGS := -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602
