@@ -808,14 +808,17 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	silk_blob_release(stock_vs_blob);
 	stock_vs_blob = NULL;
 
+	failure_stage = "skirt HLSL compilation";
 	if (!silk_create_shader_blob(L"shader\\skirt.hlsl", "SkirtVSMain", "vs_5_0", &skirt_vs_blob) ||
 		!silk_create_shader_blob(L"shader\\skirt.hlsl", "SkirtPSMain", "ps_5_0", &blob))
 		goto fail;
-	if (FAILED(ID3D11Device_CreateVertexShader(
-			r->device, silk_blob_pointer(skirt_vs_blob), silk_blob_size(skirt_vs_blob), NULL, &r->skirt_vs)))
+	if (!silk_hresult_ok("create skirt vertex shader",
+						 ID3D11Device_CreateVertexShader(
+							 r->device, silk_blob_pointer(skirt_vs_blob), silk_blob_size(skirt_vs_blob), NULL, &r->skirt_vs)))
 		goto fail;
-	if (FAILED(ID3D11Device_CreatePixelShader(
-			r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->skirt_ps)))
+	if (!silk_hresult_ok("create skirt pixel shader",
+						 ID3D11Device_CreatePixelShader(
+							 r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->skirt_ps)))
 		goto fail;
 	memset(skirt_elements, 0, sizeof(skirt_elements));
 	skirt_elements[0].SemanticName = "POSITION";
@@ -829,26 +832,31 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	skirt_elements[2].Format = DXGI_FORMAT_R32G32_FLOAT;
 	skirt_elements[2].AlignedByteOffset = 24u;
 	skirt_elements[2].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
-	if (FAILED(ID3D11Device_CreateInputLayout(r->device,
-											  skirt_elements,
-											  3u,
-											  silk_blob_pointer(skirt_vs_blob),
-											  silk_blob_size(skirt_vs_blob),
-											  &r->skirt_layout)))
+	failure_stage = "skirt input layout";
+	if (!silk_hresult_ok("create skirt input layout",
+						 ID3D11Device_CreateInputLayout(r->device,
+												skirt_elements,
+												3u,
+												silk_blob_pointer(skirt_vs_blob),
+												silk_blob_size(skirt_vs_blob),
+												&r->skirt_layout)))
 		goto fail;
 	silk_blob_release(skirt_vs_blob);
 	skirt_vs_blob = NULL;
 	silk_blob_release(blob);
 	blob = NULL;
 
+	failure_stage = "skirt pile HLSL compilation";
 	if (!silk_create_shader_blob(L"shader\\skirt.hlsl", "PileVSMain", "vs_5_0", &pile_vs_blob) ||
 		!silk_create_shader_blob(L"shader\\skirt.hlsl", "PilePSMain", "ps_5_0", &blob))
 		goto fail;
-	if (FAILED(ID3D11Device_CreateVertexShader(
-			r->device, silk_blob_pointer(pile_vs_blob), silk_blob_size(pile_vs_blob), NULL, &r->skirt_pile_vs)))
+	if (!silk_hresult_ok("create skirt pile vertex shader",
+						 ID3D11Device_CreateVertexShader(
+							 r->device, silk_blob_pointer(pile_vs_blob), silk_blob_size(pile_vs_blob), NULL, &r->skirt_pile_vs)))
 		goto fail;
-	if (FAILED(ID3D11Device_CreatePixelShader(
-			r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->skirt_pile_ps)))
+	if (!silk_hresult_ok("create skirt pile pixel shader",
+						 ID3D11Device_CreatePixelShader(
+							 r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->skirt_pile_ps)))
 		goto fail;
 	silk_blob_release(pile_vs_blob);
 	pile_vs_blob = NULL;
@@ -857,27 +865,30 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 
 	if (!silk_create_shader_blob(L"shader\\skirt.hlsl", "HemPSMain", "ps_5_0", &blob))
 		goto fail;
+	failure_stage = "hem pixel shader object";
 	hr = ID3D11Device_CreatePixelShader(r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->hem_ps);
 	silk_blob_release(blob);
 	blob = NULL;
-	if (FAILED(hr))
+	if (!silk_hresult_ok("create hem pixel shader", hr))
 		goto fail;
 
 	if (!silk_create_shader_blob(L"shader\\skirt.hlsl", "WaistbandPSMain", "ps_5_0", &blob))
 		goto fail;
+	failure_stage = "waistband pixel shader object";
 	hr = ID3D11Device_CreatePixelShader(
 		r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->waistband_ps);
 	silk_blob_release(blob);
 	blob = NULL;
-	if (FAILED(hr))
+	if (!silk_hresult_ok("create waistband pixel shader", hr))
 		goto fail;
 
 	if (!silk_create_shader_blob(L"shader\\cloth_cs.hlsl", "CSMain", "cs_5_0", &blob))
 		goto fail;
+	failure_stage = "cloth compute shader object";
 	hr = ID3D11Device_CreateComputeShader(r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->cloth_cs);
 	silk_blob_release(blob);
 	blob = NULL;
-	if (FAILED(hr))
+	if (!silk_hresult_ok("create cloth compute shader", hr))
 		goto fail;
 
 	memset(&cb_desc, 0, sizeof(cb_desc));
