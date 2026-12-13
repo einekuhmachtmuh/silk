@@ -740,7 +740,7 @@ static void silk_build_skirt(void *arg)
 				float v=(float)row/(float)SILK_SKIRT_SIM_V;
 				sim_rest[row*SILK_SKIRT_SIM_U+col]=silk_skirt_point(&ctx,u,v);
 			}
-			silk_skirt_init(scene,ctx.radii,ctx.hanging,sim_rest);
+			silk_skirt_init(scene,ctx.radii,sim_rest);
 		}
 	}
 	free(ctx.radii);free(ctx.hanging);

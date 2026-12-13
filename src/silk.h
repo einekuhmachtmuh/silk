@@ -177,7 +177,7 @@ void silk_jobs_shutdown(void);
 void silk_scene_build(SilkSceneData *scene);
 void silk_scene_destroy(SilkSceneData *scene);
 int silk_skirt_init(SilkSceneData *scene, const float *hull_radii,
-	const float *hull_hanging, const SilkVec3 *rest_positions);
+	const SilkVec3 *rest_positions);
 void silk_skirt_destroy(SilkSceneData *scene);
 void silk_skirt_update(SilkSceneData *scene, float dt, float wind_time,
 	float wind_strength, int stocking_active, int stocking_held, SilkVec3 stocking_origin,

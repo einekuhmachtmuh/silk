@@ -53,7 +53,6 @@ struct SilkSkirtSim {
 	SilkVec3 *render_rest;
 	float *hull_radii;
 	float *hull_contact;
-	float *hull_hanging;
 	SilkSkirtPin *pins;
 	uint32_t pin_count;
 	double *hem_angles;
@@ -747,7 +746,6 @@ static int skirt_allocate(SilkSkirtSim *sim)
 	sim->render_rest = (SilkVec3 *)calloc(render_count, sizeof(SilkVec3));
 	sim->hull_radii = (float *)calloc(hull_count, sizeof(float));
 	sim->hull_contact = (float *)calloc(hull_count, sizeof(float));
-	sim->hull_hanging = (float *)calloc(hull_count, sizeof(float));
 	sim->pins = (SilkSkirtPin *)calloc(SKIRT_SIM_COUNT, sizeof(SilkSkirtPin));
 	sim->hem_angles = (double *)calloc(SKIRT_RENDER_STRIDE, sizeof(double));
 	sim->waist_angles = (double *)calloc(SKIRT_RENDER_STRIDE, sizeof(double));
@@ -755,7 +753,7 @@ static int skirt_allocate(SilkSkirtSim *sim)
 		&& sim->clearance && sim->air_response && sim->air_speed && sim->flow_delay
 		&& sim->exposure && sim->links && sim->render_ids && sim->render_weights
 		&& sim->render_clearance && sim->render_rest && sim->hull_radii
-		&& sim->hull_contact && sim->hull_hanging && sim->pins
+		&& sim->hull_contact && sim->pins
 		&& sim->hem_angles && sim->waist_angles;
 }
 
@@ -813,13 +811,13 @@ static void skirt_create_render_map(SilkSkirtSim *sim, const SilkMesh *mesh)
 }
 
 int silk_skirt_init(SilkSceneData *scene, const float *hull_radii,
-	const float *hull_hanging, const SilkVec3 *rest_positions)
+	const SilkVec3 *rest_positions)
 {
 	SilkSkirtSim *sim;
 	uint32_t j, i, a;
 	float total_area = 0.0f;
-	if (scene == NULL || hull_radii == NULL || hull_hanging == NULL
-		|| rest_positions == NULL || scene->skirt.vertices == NULL
+	if (scene == NULL || hull_radii == NULL || rest_positions == NULL
+		|| scene->skirt.vertices == NULL
 		|| scene->skirt.vertex_count != SKIRT_RENDER_STRIDE * (SKIRT_RENDER_V + 1u))
 		return 0;
 	sim = (SilkSkirtSim *)calloc(1u, sizeof(*sim));
@@ -831,7 +829,6 @@ int silk_skirt_init(SilkSceneData *scene, const float *hull_radii,
 	{
 		size_t hull_count = (size_t)(SKIRT_HULL_Y + 1u) * SKIRT_HULL_STRIDE;
 		memcpy(sim->hull_radii, hull_radii, hull_count * sizeof(float));
-		memcpy(sim->hull_hanging, hull_hanging, hull_count * sizeof(float));
 	}
 	for (j = 0u; j <= SKIRT_SIM_V; ++j) {
 		for (i = 0u; i < SKIRT_SIM_U; ++i) {
@@ -922,7 +919,6 @@ void silk_skirt_destroy(SilkSceneData *scene)
 		free(sim->render_rest);
 		free(sim->hull_radii);
 		free(sim->hull_contact);
-		free(sim->hull_hanging);
 		free(sim->pins);
 		free(sim->hem_angles);
 		free(sim->waist_angles);
