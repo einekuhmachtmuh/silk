@@ -230,6 +230,7 @@ void silk_jobs_shutdown(void);
 
 void silk_scene_build(SilkSceneData *scene);
 void silk_scene_destroy(SilkSceneData *scene);
+uint8_t *silk_wool_generate(void);
 int silk_stitch_build(SilkSceneData *scene);
 int silk_stitch_begin_patch(SilkSceneData *scene, uint32_t particle_index, SilkVec3 contact);
 void silk_stitch_end_patch(SilkSceneData *scene);
