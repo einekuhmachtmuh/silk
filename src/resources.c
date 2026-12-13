@@ -7,14 +7,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define SAFE_RELEASE(p) \
-	do \
-	{ \
-		if ((p) != NULL) \
-		{ \
-			(p)->lpVtbl->Release((p)); \
-			(p) = NULL; \
-		} \
+#define SAFE_RELEASE(p)                                                                                                \
+	do                                                                                                                 \
+	{                                                                                                                  \
+		if ((p) != NULL)                                                                                               \
+		{                                                                                                              \
+			(p)->lpVtbl->Release((p));                                                                                 \
+			(p) = NULL;                                                                                                \
+		}                                                                                                              \
 	} while (0)
 
 static int silk_resource_hresult_ok(const char *operation, HRESULT hr)
@@ -77,11 +77,7 @@ static int silk_base64_decode(const char *source, size_t source_size, uint8_t **
 	return 1;
 }
 
-static void silk_wic_set_failure(char *error,
-								size_t error_capacity,
-								const char *name,
-								const char *step,
-								HRESULT hr)
+static void silk_wic_set_failure(char *error, size_t error_capacity, const char *name, const char *step, HRESULT hr)
 {
 	if (error == NULL || error_capacity == 0u)
 		return;
@@ -100,11 +96,7 @@ static void silk_wic_set_failure(char *error,
 				 step != NULL ? step : "unknown operation");
 }
 
-static int silk_wic_check(char *error,
-						  size_t error_capacity,
-						  const char *name,
-						  const char *step,
-						  HRESULT hr)
+static int silk_wic_check(char *error, size_t error_capacity, const char *name, const char *step, HRESULT hr)
 {
 	if (SUCCEEDED(hr))
 		return 1;
@@ -137,8 +129,8 @@ static int silk_create_wic_texture(SilkRenderer *r,
 	int success = 0;
 	int generate_mips;
 
-	if (r == NULL || r->device == NULL || r->context == NULL || factory == NULL || name == NULL ||
-		base64 == NULL || texture == NULL || srv == NULL)
+	if (r == NULL || r->device == NULL || r->context == NULL || factory == NULL || name == NULL || base64 == NULL ||
+		texture == NULL || srv == NULL)
 	{
 		silk_resource_log_invalid("embedded WIC texture");
 		silk_wic_set_failure(error, error_capacity, name, "validate loader arguments", E_INVALIDARG);
@@ -234,8 +226,8 @@ static int silk_create_wic_texture(SilkRenderer *r,
 		goto done;
 	}
 
-	generate_mips = (support & D3D11_FORMAT_SUPPORT_MIP_AUTOGEN) != 0u &&
-					(support & D3D11_FORMAT_SUPPORT_RENDER_TARGET) != 0u;
+	generate_mips =
+		(support & D3D11_FORMAT_SUPPORT_MIP_AUTOGEN) != 0u && (support & D3D11_FORMAT_SUPPORT_RENDER_TARGET) != 0u;
 	memset(&desc, 0, sizeof(desc));
 	desc.Width = width;
 	desc.Height = height;
@@ -377,7 +369,6 @@ int silk_load_skin_textures(SilkRenderer *r, char *error, size_t error_capacity)
 		CoUninitialize();
 	return result;
 }
-
 
 void silk_release_skin_textures(SilkRenderer *r)
 {
