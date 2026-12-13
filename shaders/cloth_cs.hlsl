@@ -9,6 +9,7 @@ cbuffer ClothParameters : register(b0)
 	uint gDragEnabled; uint gDragIndex;
 	float gDragX; float gDragY; float gDragZ; float gStiffness;
 	float gPad0; float gPad1;
+	float gDragOriginX; float gDragOriginY; float gDragOriginZ; float gPad2;
 };
 
 float3 SpringForce(uint neighborIndex,float3 p,float3 restP)
@@ -62,17 +63,19 @@ void CSMain(uint3 dispatchId : SV_DispatchThreadID)
 	float3 acceleration=force*gStiffness+(restP-p)*18.0;
 	float3 velocity=(particle.velocity.xyz+acceleration*gDt)*exp(-5.2*gDt);
 	float3 nextPosition=p+velocity*gDt;
-	if(id==gDragIndex){
-		nextPosition=float3(gDragX,gDragY,gDragZ);
-		velocity=0.0;
-	}else{
-		float3 target=float3(gDragX,gDragY,gDragZ);
-		float3 offset=target-p;
-		float influence=exp(-dot(offset,offset)*16.0);
-		acceleration=offset*(gDragStrength*influence);
-		velocity=(velocity+acceleration*gDt)*exp(-2.0*gDt);
-		nextPosition=p+velocity*gDt;
-	}
+	/* silk.html applies a Gaussian force to a local patch around the
+	 * grabbed rest point. It does not pin one vertex to the cursor. */
+	float3 dragDelta=float3(gDragX-gDragOriginX,gDragY-gDragOriginY,gDragZ-gDragOriginZ);
+	float2 localOffset=restP.xz-float2(gDragOriginX,gDragOriginZ);
+	float reach=smoothstep(2.08,max(2.45,restP.y-.12),gDragOriginY);
+	float influence=reach*exp(-dot(localOffset,localOffset)/.52);
+	float3 dragForce=float3(
+		gDragStrength*.8333333*influence*dragDelta.x,
+		influence*(.5*gDragStrength*dragDelta.y+.1875*gDragStrength*length(dragDelta.xz)),
+		gDragStrength*.8333333*influence*dragDelta.z);
+	acceleration+=dragForce;
+	velocity=(velocity+acceleration*gDt)*exp(-2.0*gDt);
+	nextPosition=p+velocity*gDt;
 	/* Contact is resolved against the actual rest-surface tangent plane,
 	 * not the old fixed-radius cylinders centered at +/-0.158. */
 	float3 restAcross=SourceParticles[right].rest.xyz-SourceParticles[left].rest.xyz;
