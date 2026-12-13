@@ -260,9 +260,9 @@ static void skirt_deposit(SilkSkirtSim *sim, float x, float y, float z)
 		return;
 	radial = sqrtf(x*x + (z - SKIRT_CENTER_Z)*(z - SKIRT_CENTER_Z));
 	az = atan2f(x, z - SKIRT_CENTER_Z) / SKIRT_TAU;
-	ix = (int)lrintf((az - floorf(az)) * (float)SKIRT_HULL_A);
-	jy = (int)lrintf((y - SKIRT_HULL_MIN_Y) /
-		(SKIRT_HULL_MAX_Y - SKIRT_HULL_MIN_Y) * (float)SKIRT_HULL_Y);
+	ix = (int)floorf((az - floorf(az)) * (float)SKIRT_HULL_A + .5f);
+	jy = (int)floorf((y - SKIRT_HULL_MIN_Y) /
+		(SKIRT_HULL_MAX_Y - SKIRT_HULL_MIN_Y) * (float)SKIRT_HULL_Y + .5f);
 	if (ix == (int)SKIRT_HULL_A)
 		ix = 0;
 	if (jy < 0 || jy > (int)SKIRT_HULL_Y)
@@ -368,7 +368,7 @@ static void skirt_compute_normals(SilkMesh *mesh)
 
 static void skirt_unwrap(double *value, double near_value)
 {
-	*value += (double)SKIRT_TAU * nearbyint((near_value - *value) / (double)SKIRT_TAU);
+	*value += (double)SKIRT_TAU * floor((near_value - *value) / (double)SKIRT_TAU + .5);
 }
 
 static void skirt_separate_panels(SilkSkirtSim *sim, SilkMesh *mesh)
