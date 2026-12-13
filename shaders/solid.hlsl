@@ -39,7 +39,7 @@ float4 PSMain(VSOutput input) : SV_TARGET
 	float3 V = normalize(gCamera.xyz - input.worldPosition);
 	float diffuse = saturate(dot(N, L));
 	float rim = pow(1.0 - saturate(dot(N, V)), 2.2);
-	float pleat = 0.5 + 0.5 * cos(input.uv.x * 100.53096);
+	float pleat = 0.5 + 0.5 * cos(input.uv.x * 113.097336);
 	float fabric = 0.985 + 0.015 * pleat * smoothstep(0.0, 0.18, 1.0 - input.uv.y);
 	float3 color = gTint.rgb * (0.40 + 0.60 * diffuse) * fabric;
 	color += gTint.rgb * (0.08 * rim);
