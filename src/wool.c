@@ -117,14 +117,8 @@ static void silk_wool_stroke_copy(uint8_t *pixels,
 	}
 }
 
-static void silk_wool_draw_fibre(uint8_t *pixels,
-								 double x,
-								 double y,
-								 double dx,
-								 double dy,
-								 double bend,
-								 double width,
-								 const uint8_t color[3])
+static void silk_wool_draw_fibre(
+	uint8_t *pixels, double x, double y, double dx, double dy, double bend, double width, const uint8_t color[3])
 {
 	SilkWoolPoint points[SILK_WOOL_CURVE_STEPS + 1u];
 	int offsets_x[2] = {0, 0}, offsets_y[2] = {0, 0};
@@ -191,8 +185,8 @@ uint8_t *silk_wool_generate(void)
 	{
 		double px = silk_wool_random(&random) * SILK_WOOL_SIZE;
 		double py = silk_wool_random(&random) * SILK_WOOL_SIZE;
-		double swirl = 0.45 * sin(tau * (2.0 * px + py) / SILK_WOOL_SIZE) +
-					   0.35 * sin(tau * (px - 3.0 * py) / SILK_WOOL_SIZE);
+		double swirl =
+			0.45 * sin(tau * (2.0 * px + py) / SILK_WOOL_SIZE) + 0.35 * sin(tau * (px - 3.0 * py) / SILK_WOOL_SIZE);
 		double angle = -1.12 + swirl + (silk_wool_random(&random) - 0.5) * 2.4;
 		int proud = n >= 16250u;
 		double random_length = silk_wool_random(&random);
