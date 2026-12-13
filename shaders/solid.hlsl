@@ -57,13 +57,15 @@ float4 PSMain(VSOutput input) : SV_TARGET
 		float dy = input.worldPosition.y - 4.187;
 		float dx = input.worldPosition.x - 0.085 * dy;
 		float pocketWidth = 0.015 + 0.008 * smoothstep(-0.026, 0.021, dy);
-		float hollow = 0.026 * exp(-pow(dx / 0.032, 2.0) - pow(dy / 0.049, 2.0))
-			+ 0.023 * exp(-pow(dx / pocketWidth, 2.0) - pow((dy - 0.005) / 0.029, 4.0));
+		float hollow = exp(-pow(dx / 0.021, 2.0) - pow((dy - 0.004) / 0.031, 2.0));
 		float lidY = 0.026 - 0.009 * pow(dx / 0.030, 2.0) + 0.07 * dx;
 		float innerFold = exp(-pow((dx - 0.001) / 0.022, 2.0)
 			- pow((dy - lidY + 0.010) / 0.0065, 2.0));
-		color -= float3(0.034, 0.056, 0.049) * (12.0 * hollow * front);
-		color *= 1.0 - 0.08 * innerFold * front;
+		float warmth = 0.13 * front * exp(-pow((dy - 0.005) / 0.27, 2.0))
+			+ 0.26 * hollow - 0.15 * (1.0 - front);
+		color += float3(0.012, 0.006, 0.003) * warmth;
+		color -= float3(0.034, 0.056, 0.049) * hollow;
+		color *= 1.0 - 0.18 * innerFold * front;
 	}
 	return float4(color, gTint.a);
 }
