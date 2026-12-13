@@ -31,6 +31,29 @@ static void silk_blob_release(ID3DBlob *blob)
 		blob->lpVtbl->Release(blob);
 }
 
+static int silk_hresult_ok(const char *operation, HRESULT hr)
+{
+	if (FAILED(hr))
+	{
+		char message[320];
+		snprintf(message,
+				 sizeof(message),
+				 "Silk D3D11: %s failed (HRESULT=0x%08lx).\n",
+				 operation,
+				 (unsigned long)hr);
+		OutputDebugStringA(message);
+		return 0;
+	}
+	return 1;
+}
+
+static void silk_log_invalid(const char *operation)
+{
+	char message[256];
+	snprintf(message, sizeof(message), "Silk D3D11: invalid parameters for %s.\n", operation);
+	OutputDebugStringA(message);
+}
+
 static void silk_mat_identity(float m[16])
 {
 	memset(m, 0, 16u * sizeof(float));
@@ -200,6 +223,7 @@ static int silk_create_shader_blob(const wchar_t *file, const char *entry, const
 }
 
 static int silk_create_buffer(SilkRenderer *r,
+							  const char *label,
 							  UINT bytes,
 							  UINT bind_flags,
 							  D3D11_USAGE usage,
@@ -209,6 +233,14 @@ static int silk_create_buffer(SilkRenderer *r,
 {
 	D3D11_BUFFER_DESC desc;
 	D3D11_SUBRESOURCE_DATA data;
+	HRESULT hr;
+
+	if (r == NULL || r->device == NULL || bytes == 0u || out == NULL ||
+		(usage == D3D11_USAGE_IMMUTABLE && initial == NULL))
+	{
+		silk_log_invalid(label);
+		return 0;
+	}
 	memset(&desc, 0, sizeof(desc));
 	memset(&data, 0, sizeof(data));
 	desc.ByteWidth = bytes;
@@ -217,14 +249,27 @@ static int silk_create_buffer(SilkRenderer *r,
 	desc.CPUAccessFlags = cpu_access;
 	if (initial != NULL)
 		data.pSysMem = initial;
-	return SUCCEEDED(ID3D11Device_CreateBuffer(r->device, &desc, initial != NULL ? &data : NULL, out));
+	hr = ID3D11Device_CreateBuffer(r->device, &desc, initial != NULL ? &data : NULL, out);
+	return silk_hresult_ok(label, hr);
 }
 
-static int silk_create_mesh_buffers(SilkRenderer *r, const SilkMesh *mesh, ID3D11Buffer **vb, ID3D11Buffer **ib)
+static int silk_create_mesh_buffers(SilkRenderer *r,
+									const char *label,
+									const SilkMesh *mesh,
+									ID3D11Buffer **vb,
+									ID3D11Buffer **ib)
 {
-	if (mesh->vertex_count == 0u || mesh->index_count == 0u)
+	char operation[128];
+
+	if (mesh == NULL || mesh->vertices == NULL || mesh->indices == NULL ||
+		mesh->vertex_count == 0u || mesh->index_count == 0u)
+	{
+		silk_log_invalid(label);
 		return 0;
+	}
+	snprintf(operation, sizeof(operation), "%s vertex buffer", label);
 	if (!silk_create_buffer(r,
+							operation,
 							mesh->vertex_count * (UINT)sizeof(SilkVertex),
 							D3D11_BIND_VERTEX_BUFFER,
 							D3D11_USAGE_IMMUTABLE,
@@ -232,7 +277,9 @@ static int silk_create_mesh_buffers(SilkRenderer *r, const SilkMesh *mesh, ID3D1
 							mesh->vertices,
 							vb))
 		return 0;
+	snprintf(operation, sizeof(operation), "%s index buffer", label);
 	if (!silk_create_buffer(r,
+							operation,
 							mesh->index_count * (UINT)sizeof(uint32_t),
 							D3D11_BIND_INDEX_BUFFER,
 							D3D11_USAGE_IMMUTABLE,
@@ -243,11 +290,23 @@ static int silk_create_mesh_buffers(SilkRenderer *r, const SilkMesh *mesh, ID3D1
 	return 1;
 }
 
-static int silk_create_dynamic_mesh_buffers(SilkRenderer *r, const SilkMesh *mesh, ID3D11Buffer **vb, ID3D11Buffer **ib)
+static int silk_create_dynamic_mesh_buffers(SilkRenderer *r,
+											const char *label,
+											const SilkMesh *mesh,
+											ID3D11Buffer **vb,
+											ID3D11Buffer **ib)
 {
-	if (mesh->vertex_count == 0u || mesh->index_count == 0u)
+	char operation[128];
+
+	if (mesh == NULL || mesh->vertices == NULL || mesh->indices == NULL ||
+		mesh->vertex_count == 0u || mesh->index_count == 0u)
+	{
+		silk_log_invalid(label);
 		return 0;
+	}
+	snprintf(operation, sizeof(operation), "%s dynamic vertex buffer", label);
 	if (!silk_create_buffer(r,
+							operation,
 							mesh->vertex_count * (UINT)sizeof(SilkVertex),
 							D3D11_BIND_VERTEX_BUFFER,
 							D3D11_USAGE_DYNAMIC,
@@ -255,7 +314,9 @@ static int silk_create_dynamic_mesh_buffers(SilkRenderer *r, const SilkMesh *mes
 							mesh->vertices,
 							vb))
 		return 0;
+	snprintf(operation, sizeof(operation), "%s index buffer", label);
 	if (!silk_create_buffer(r,
+							operation,
 							mesh->index_count * (UINT)sizeof(uint32_t),
 							D3D11_BIND_INDEX_BUFFER,
 							D3D11_USAGE_IMMUTABLE,
@@ -326,6 +387,7 @@ static int silk_create_particle_buffers(SilkRenderer *r, const SilkSceneData *sc
 }
 
 static int silk_create_structured_srv(SilkRenderer *r,
+									  const char *label,
 									  uint32_t count,
 									  UINT stride,
 									  const void *initial,
@@ -336,9 +398,12 @@ static int silk_create_structured_srv(SilkRenderer *r,
 	D3D11_SUBRESOURCE_DATA data;
 	D3D11_SHADER_RESOURCE_VIEW_DESC view;
 
-	if (count == 0u || stride == 0u || initial == NULL || buffer == NULL || srv == NULL ||
-		(uint64_t)count * stride > UINT_MAX)
+	if (r == NULL || r->device == NULL || count == 0u || stride == 0u || initial == NULL || buffer == NULL ||
+		srv == NULL || (uint64_t)count * stride > UINT_MAX || stride % sizeof(uint32_t) != 0u)
+	{
+		silk_log_invalid(label);
 		return 0;
+	}
 	memset(&desc, 0, sizeof(desc));
 	memset(&data, 0, sizeof(data));
 	memset(&view, 0, sizeof(view));
@@ -352,9 +417,10 @@ static int silk_create_structured_srv(SilkRenderer *r,
 	view.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
 	view.Buffer.FirstElement = 0u;
 	view.Buffer.NumElements = count;
-	if (FAILED(ID3D11Device_CreateBuffer(r->device, &desc, &data, buffer)))
+	if (!silk_hresult_ok(label, ID3D11Device_CreateBuffer(r->device, &desc, &data, buffer)))
 		return 0;
-	if (FAILED(ID3D11Device_CreateShaderResourceView(r->device, (ID3D11Resource *)*buffer, &view, srv)))
+	if (!silk_hresult_ok(label,
+						 ID3D11Device_CreateShaderResourceView(r->device, (ID3D11Resource *)*buffer, &view, srv)))
 	{
 		SAFE_RELEASE(*buffer);
 		return 0;
@@ -365,24 +431,28 @@ static int silk_create_structured_srv(SilkRenderer *r,
 static int silk_create_stitch_buffers(SilkRenderer *r, const SilkSceneData *scene)
 {
 	return silk_create_structured_srv(r,
+									  "stitch node structured buffer",
 									  scene->stitch_node_count,
 									  (UINT)sizeof(SilkStitchNode),
 									  scene->stitch_nodes,
 									  &r->stitch_node_buffer,
 									  &r->stitch_node_srv) &&
 		   silk_create_structured_srv(r,
+									  "particle-to-stitch lookup buffer",
 									  scene->stock_vertex_count,
 									  (UINT)sizeof(uint32_t),
 									  scene->stock_stitch_ids,
 									  &r->stitch_particle_node_buffer,
 									  &r->stitch_particle_node_srv) &&
 		   silk_create_structured_srv(r,
+									  "stitch adjacency buffer",
 									  scene->stitch_adjacency_count,
 									  (UINT)sizeof(uint32_t),
 									  scene->stitch_adjacency,
 									  &r->stitch_adjacency_buffer,
 									  &r->stitch_adjacency_srv) &&
 		   silk_create_structured_srv(r,
+									  "stitch face buffer",
 									  scene->stitch_face_count,
 									  (UINT)sizeof(SilkStitchFace),
 									  scene->stitch_faces,
