@@ -216,7 +216,6 @@ def main() -> int:
     check_only = "--check" in sys.argv[1:]
     original_bytes = HTML_PATH.read_bytes()
     original = original_bytes.decode("utf-8")
-    newline = "\r\n" if b"\r\n" in original_bytes else "\n"
     normalized = original.replace("\r\n", "\n").replace("\r", "\n")
 
     formatted = format_html(normalized)
@@ -237,7 +236,9 @@ def main() -> int:
         return 0
 
     if formatted != normalized:
-        HTML_PATH.write_bytes(formatted.replace("\n", newline).encode("utf-8"))
+        # Repository policy is LF on every platform; avoid Windows CRLF being
+        # interpreted as trailing whitespace by Git diff checks.
+        HTML_PATH.write_bytes(formatted.encode("utf-8"))
         print("Formatted silk.html, including inline JavaScript and literal GLSL chunks.")
     else:
         print("silk.html is already formatted.")
