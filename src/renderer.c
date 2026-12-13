@@ -160,7 +160,7 @@ static void silk_update_camera(SilkRenderer *r, SilkCameraCB *cb, const float ti
 	cb->camera[0] = eye.x;
 	cb->camera[1] = eye.y;
 	cb->camera[2] = eye.z;
-	cb->camera[3] = 120.0f;
+	cb->camera[3] = target.y;
 	memcpy(cb->tint, tint, sizeof(cb->tint));
 }
 
@@ -522,6 +522,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	ID3DBlob *blob = NULL;
 	D3D11_INPUT_ELEMENT_DESC solid_elements[4];
 	D3D11_INPUT_ELEMENT_DESC stock_element;
+	D3D11_INPUT_ELEMENT_DESC skirt_elements[3];
 	D3D11_BUFFER_DESC cb_desc;
 	HRESULT hr;
 	UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
@@ -657,6 +658,25 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 		goto fail;
 	if (FAILED(ID3D11Device_CreatePixelShader(
 			r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->skirt_ps)))
+		goto fail;
+	memset(skirt_elements, 0, sizeof(skirt_elements));
+	skirt_elements[0].SemanticName = "POSITION";
+	skirt_elements[0].Format = DXGI_FORMAT_R32G32B32_FLOAT;
+	skirt_elements[0].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
+	skirt_elements[1].SemanticName = "NORMAL";
+	skirt_elements[1].Format = DXGI_FORMAT_R32G32B32_FLOAT;
+	skirt_elements[1].AlignedByteOffset = 12u;
+	skirt_elements[1].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
+	skirt_elements[2].SemanticName = "TEXCOORD";
+	skirt_elements[2].Format = DXGI_FORMAT_R32G32_FLOAT;
+	skirt_elements[2].AlignedByteOffset = 24u;
+	skirt_elements[2].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
+	if (FAILED(ID3D11Device_CreateInputLayout(r->device,
+										  skirt_elements,
+										  3u,
+										  silk_blob_pointer(skirt_vs_blob),
+										  silk_blob_size(skirt_vs_blob),
+										  &r->skirt_layout)))
 		goto fail;
 	silk_blob_release(skirt_vs_blob);
 	skirt_vs_blob = NULL;
@@ -900,7 +920,7 @@ static void silk_draw_textile(SilkRenderer *r,
 
 	silk_update_camera(r, &cb, tint);
 	ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->camera_cb, 0u, NULL, &cb, 0u, 0u);
-	ID3D11DeviceContext_IASetInputLayout(r->context, r->solid_layout);
+	ID3D11DeviceContext_IASetInputLayout(r->context, r->skirt_layout);
 	ID3D11DeviceContext_IASetVertexBuffers(r->context, 0u, 1u, &vb, &stride, &offset);
 	ID3D11DeviceContext_IASetIndexBuffer(r->context, ib, DXGI_FORMAT_R32_UINT, 0u);
 	ID3D11DeviceContext_VSSetShader(r->context, vertex_shader, NULL, 0u);
@@ -1382,6 +1402,7 @@ void silk_renderer_destroy(SilkRenderer *r)
 	SAFE_RELEASE(r->waistband_ps);
 	SAFE_RELEASE(r->cloth_cs);
 	SAFE_RELEASE(r->solid_layout);
+	SAFE_RELEASE(r->skirt_layout);
 	SAFE_RELEASE(r->stock_layout);
 	SAFE_RELEASE(r->camera_cb);
 	SAFE_RELEASE(r->cloth_cb);
