@@ -51,22 +51,71 @@ static int compile_one(const ShaderCase *test)
 	return 1;
 }
 
+static int shader_directory_from_executable(wchar_t directory[MAX_PATH])
+{
+	wchar_t executable[MAX_PATH];
+	wchar_t *separator;
+	DWORD length = GetModuleFileNameW(NULL, executable, MAX_PATH);
+	DWORD resolved;
+
+	if (length == 0u || length >= MAX_PATH)
+		return 0;
+
+	separator = wcsrchr(executable, L'\\');
+	if (separator == NULL)
+		separator = wcsrchr(executable, L'/');
+	if (separator == NULL)
+		return 0;
+	*separator = L'\\0';
+
+	if (swprintf(directory, MAX_PATH, L"%ls\\..\\shaders", executable) < 0)
+		return 0;
+	resolved = GetFullPathNameW(directory, MAX_PATH, directory, NULL);
+	return resolved > 0u && resolved < MAX_PATH;
+}
+
 int main(void)
 {
-	static const ShaderCase tests[] = {{L"shaders\\solid.hlsl", "VSMain", "vs_5_0"},
-									   {L"shaders\\solid.hlsl", "PSMain", "ps_5_0"},
-									   {L"shaders\\stocking.hlsl", "VSMain", "vs_5_0"},
-									   {L"shaders\\stocking.hlsl", "PSMain", "ps_5_0"},
-									   {L"shaders\\cloth_cs.hlsl", "CSMain", "cs_5_0"},
-									   {L"shaders\\skirt.hlsl", "SkirtVSMain", "vs_5_0"},
-									   {L"shaders\\skirt.hlsl", "SkirtPSMain", "ps_5_0"},
-									   {L"shaders\\skirt.hlsl", "PileVSMain", "vs_5_0"},
-									   {L"shaders\\skirt.hlsl", "HemPSMain", "ps_5_0"},
-									   {L"shaders\\skirt.hlsl", "WaistbandPSMain", "ps_5_0"},
-									   {L"shaders\\skirt.hlsl", "PilePSMain", "ps_5_0"}};
+	static const ShaderCase tests[] = {
+		{L"solid.hlsl", "VSMain", "vs_5_0"},
+		{L"solid.hlsl", "PSMain", "ps_5_0"},
+		{L"stocking.hlsl", "VSMain", "vs_5_0"},
+		{L"stocking.hlsl", "PSMain", "ps_5_0"},
+		{L"cloth_cs.hlsl", "CSMain", "cs_5_0"},
+		{L"skirt.hlsl", "SkirtVSMain", "vs_5_0"},
+		{L"skirt.hlsl", "SkirtPSMain", "ps_5_0"},
+		{L"skirt.hlsl", "PileVSMain", "vs_5_0"},
+		{L"skirt.hlsl", "HemPSMain", "ps_5_0"},
+		{L"skirt.hlsl", "WaistbandPSMain", "ps_5_0"},
+		{L"skirt.hlsl", "PilePSMain", "ps_5_0"}};
+	wchar_t directory[MAX_PATH];
+	wchar_t path[MAX_PATH];
+	ShaderCase test;
 	size_t i;
+
+	if (!shader_directory_from_executable(directory))
+	{
+		fprintf(stderr, "Unable to resolve the source shader directory relative to shadercheck.exe.\n");
+		return 1;
+	}
+
+	if (GetFileAttributesW(directory) == INVALID_FILE_ATTRIBUTES)
+	{
+		fwprintf(stderr, L"Shader source directory not found: %ls\n", directory);
+		return 1;
+	}
+
 	for (i = 0u; i < sizeof(tests) / sizeof(tests[0]); ++i)
-		if (!compile_one(&tests[i]))
+	{
+		if (swprintf(path, MAX_PATH, L"%ls\\%ls", directory, tests[i].file) < 0)
+		{
+			fprintf(stderr, "Shader path exceeds MAX_PATH.\n");
 			return 1;
+		}
+		test = tests[i];
+		test.file = path;
+		if (!compile_one(&test))
+			return 1;
+	}
 	return 0;
 }
