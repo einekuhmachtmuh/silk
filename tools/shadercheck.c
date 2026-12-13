@@ -112,7 +112,7 @@ static int compile_one(const ShaderCase *test)
 		   test->entry,
 		   test->target,
 		   code->lpVtbl->GetBufferSize(code));
-	if (strcmp(test->file, L"skirt.hlsl") == 0 &&
+	if (wcscmp(test->file, L"skirt.hlsl") == 0 &&
 		(strcmp(test->entry, "SkirtVSMain") == 0 || strcmp(test->entry, "PileVSMain") == 0) &&
 		!validate_skirt_input_layout(test, code))
 	{
