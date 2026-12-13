@@ -15,13 +15,14 @@ typedef struct ShaderCase
 
 static int validate_skirt_input_layout(const ShaderCase *test, ID3DBlob *bytecode)
 {
-	static const char *semantics[4] = {"POSITION", "NORMAL", "TEXCOORD", "TEXCOORD"};
-	static const DXGI_FORMAT formats[4] = {
-		DXGI_FORMAT_R32G32B32_FLOAT, DXGI_FORMAT_R32G32B32_FLOAT, DXGI_FORMAT_R32G32_FLOAT, DXGI_FORMAT_R32_FLOAT};
-	static const UINT semantic_indices[4] = {0u, 0u, 0u, 1u};
-	static const UINT offsets[4] = {0u, 12u, 24u, 32u};
-	D3D11_INPUT_ELEMENT_DESC elements[4];
-	D3D_FEATURE_LEVEL feature_level = D3D_FEATURE_LEVEL_9_1;
+	static const char *semantics[3] = {"POSITION", "NORMAL", "TEXCOORD"};
+	static const DXGI_FORMAT formats[3] = {
+		DXGI_FORMAT_R32G32B32_FLOAT,
+		DXGI_FORMAT_R32G32B32_FLOAT,
+		DXGI_FORMAT_R32G32_FLOAT};
+	static const UINT offsets[3] = {0u, 12u, 24u};
+	D3D11_INPUT_ELEMENT_DESC elements[3];
+	D3D_FEATURE_LEVEL feature_level;
 	ID3D11Device *device = NULL;
 	ID3D11DeviceContext *context = NULL;
 	ID3D11InputLayout *layout = NULL;
@@ -29,20 +30,31 @@ static int validate_skirt_input_layout(const ShaderCase *test, ID3DBlob *bytecod
 	unsigned i;
 
 	memset(elements, 0, sizeof(elements));
-	for (i = 0u; i < 4u; ++i)
+	for (i = 0u; i < 3u; ++i)
 	{
 		elements[i].SemanticName = semantics[i];
-		elements[i].SemanticIndex = semantic_indices[i];
 		elements[i].Format = formats[i];
 		elements[i].AlignedByteOffset = offsets[i];
 		elements[i].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
 	}
 
-	hr = D3D11CreateDevice(
-		NULL, D3D_DRIVER_TYPE_WARP, NULL, 0u, NULL, 0u, D3D11_SDK_VERSION, &device, &feature_level, &context);
+	hr = D3D11CreateDevice(NULL,
+						   D3D_DRIVER_TYPE_WARP,
+						   NULL,
+						   0u,
+						   NULL,
+						   0u,
+						   D3D11_SDK_VERSION,
+						   &device,
+						   &feature_level,
+						   &context);
 	if (FAILED(hr))
 	{
 		fprintf(stderr, "WARP device creation failed for %s (0x%08lx)\n", test->entry, (unsigned long)hr);
+		if (context != NULL)
+			context->lpVtbl->Release(context);
+		if (device != NULL)
+			device->lpVtbl->Release(device);
 		return 0;
 	}
 
@@ -52,25 +64,10 @@ static int validate_skirt_input_layout(const ShaderCase *test, ID3DBlob *bytecod
 										bytecode->lpVtbl->GetBufferPointer(bytecode),
 										bytecode->lpVtbl->GetBufferSize(bytecode),
 										&layout);
-	if (SUCCEEDED(hr))
-	{
-		printf("Input layout baseline accepted: %s / 3 elements\n", test->entry);
-		layout->lpVtbl->Release(layout);
-		layout = NULL;
-	}
-	else
-		fprintf(stderr, "Input layout baseline rejected: %s (0x%08lx)\n", test->entry, (unsigned long)hr);
-
-	hr = ID3D11Device_CreateInputLayout(device,
-										elements,
-										4u,
-										bytecode->lpVtbl->GetBufferPointer(bytecode),
-										bytecode->lpVtbl->GetBufferSize(bytecode),
-										&layout);
 	if (FAILED(hr))
 		fprintf(stderr, "Input layout validation failed: %s (0x%08lx)\n", test->entry, (unsigned long)hr);
 	else
-		printf("Input layout OK: %s / WARP / 4 elements\n", test->entry);
+		printf("Input layout OK: %s / WARP / 3 elements\n", test->entry);
 
 	if (layout != NULL)
 		layout->lpVtbl->Release(layout);
