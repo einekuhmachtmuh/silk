@@ -863,6 +863,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	silk_blob_release(blob);
 	blob = NULL;
 
+	failure_stage = "hem pixel shader compilation";
 	if (!silk_create_shader_blob(L"shader\\skirt.hlsl", "HemPSMain", "ps_5_0", &blob))
 		goto fail;
 	failure_stage = "hem pixel shader object";
@@ -872,6 +873,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	if (!silk_hresult_ok("create hem pixel shader", hr))
 		goto fail;
 
+	failure_stage = "waistband pixel shader compilation";
 	if (!silk_create_shader_blob(L"shader\\skirt.hlsl", "WaistbandPSMain", "ps_5_0", &blob))
 		goto fail;
 	failure_stage = "waistband pixel shader object";
@@ -882,6 +884,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	if (!silk_hresult_ok("create waistband pixel shader", hr))
 		goto fail;
 
+	failure_stage = "cloth compute shader compilation";
 	if (!silk_create_shader_blob(L"shader\\cloth_cs.hlsl", "CSMain", "cs_5_0", &blob))
 		goto fail;
 	failure_stage = "cloth compute shader object";
@@ -934,20 +937,33 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 							D3D11_USAGE_IMMUTABLE,
 							0u,
 							scene->stock_uv,
-							&r->stock_uv_vb) ||
-		!silk_create_buffer(r,
+							&r->stock_uv_vb))
+		goto fail;
+	if (!silk_create_buffer(r,
 							"stocking index buffer",
 							scene->stock_index_count * (UINT)sizeof(uint32_t),
 							D3D11_BIND_INDEX_BUFFER,
 							D3D11_USAGE_IMMUTABLE,
 							0u,
 							scene->stock_indices,
-							&r->stock_ib) ||
-		!silk_create_particle_buffers(r, scene) || !silk_create_stitch_buffers(r, scene) || !silk_create_states(r))
+							&r->stock_ib))
+		goto fail;
+	failure_stage = "stocking particle buffers";
+	if (!silk_create_particle_buffers(r, scene))
+		goto fail;
+	failure_stage = "shared stocking stitch buffers";
+	if (!silk_create_stitch_buffers(r, scene))
+		goto fail;
+	failure_stage = "D3D11 render states";
+	if (!silk_create_states(r))
 		goto fail;
 	r->stock_index_count = scene->stock_index_count;
 
-	if (!silk_create_wool_texture(r) || !silk_create_targets(r))
+	failure_stage = "wool texture and sampler";
+	if (!silk_create_wool_texture(r))
+		goto fail;
+	failure_stage = "swap-chain and depth targets";
+	if (!silk_create_targets(r))
 		goto fail;
 
 	r->initialized = 1;
@@ -964,6 +980,8 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	return 1;
 
 fail:
+	snprintf(diagnostic, sizeof(diagnostic), "Silk D3D11: renderer initialization failed at %s.\\n", failure_stage);
+	OutputDebugStringA(diagnostic);
 	if (blob != NULL)
 		silk_blob_release(blob);
 	if (solid_vs_blob != NULL)
