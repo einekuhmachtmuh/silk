@@ -93,36 +93,33 @@ float3 tailoredDye(float2 uv, float3 original)
 float2 pileUV(float2 cloth)
 {
 	return cloth * float2(14.0, 2.6) +
-		0.058 * float2(sin(TAU * (cloth.x * 3.0 + cloth.y * 0.71)),
-					  cos(TAU * (cloth.x * 4.0 - cloth.y * 0.67)));
+		   0.058 * float2(sin(TAU * (cloth.x * 3.0 + cloth.y * 0.71)), cos(TAU * (cloth.x * 4.0 - cloth.y * 0.67)));
 }
 
 float3 flannel(float3 dye, float2 chart, float3 normal, float3 worldPosition, float pile, float occlusion)
 {
 	float2 uv = pileUV(chart);
 	float3 fibres = gWool.Sample(gWoolSampler, uv).rgb;
-	float2 slope = float2(
-		gWool.Sample(gWoolSampler, uv + float2(1.0 / 512.0, 0.0)).g,
-		gWool.Sample(gWoolSampler, uv + float2(0.0, 1.0 / 512.0)).g) - fibres.gg;
+	float2 slope = float2(gWool.Sample(gWoolSampler, uv + float2(1.0 / 512.0, 0.0)).g,
+						  gWool.Sample(gWoolSampler, uv + float2(0.0, 1.0 / 512.0)).g) -
+				   fibres.gg;
 	float3 across = normalize(cross(float3(0.0, 1.0, 0.0), normal) + float3(0.00001, 0.0, 0.0));
 	float3 along = normalize(cross(normal, across));
 	float3 n = normalize(normal - pile * 0.46 * (slope.x * across + slope.y * along));
 	float loft = gWool.Sample(gWoolSampler, uv * float2(0.5, 0.53) + float2(0.37, 0.21)).r - 0.45;
 	float marl = (fibres.r - 0.45) * 1.60 + loft * 0.68;
 	float azimuth = TAU * chart.x;
-	float tufts = noise(float2(cos(azimuth) * 32.0 + sin(azimuth) * 8.0,
-							 sin(azimuth) * 30.0 + chart.y * 22.0)) - 0.5;
+	float tufts = noise(float2(cos(azimuth) * 32.0 + sin(azimuth) * 8.0, sin(azimuth) * 30.0 + chart.y * 22.0)) - 0.5;
 	float lambert = dot(n, keyLight());
 	float facing = abs(dot(n, sightLine(worldPosition)));
-	float light = 0.48 + 0.49 * max((lambert + 0.18) / 1.18, 0.0) +
-				  0.11 * max(dot(n, normalize(float3(0.71, 0.48, 0.42))), 0.0);
+	float light =
+		0.48 + 0.49 * max((lambert + 0.18) / 1.18, 0.0) + 0.11 * max(dot(n, normalize(float3(0.71, 0.48, 0.42))), 0.0);
 	float grazing = pow(1.0 - saturate(facing), 2.0) * (0.27 + 0.73 * max(lambert, 0.0));
 	float pale = smoothstep(0.18, 0.80, dot(dye, float3(0.24, 0.63, 0.13)));
-	float3 wool = dye * (1.0 + pile * (marl * lerp(0.70, 0.23, pale) +
-									 tufts * lerp(0.13, 0.047, pale)));
+	float3 wool = dye * (1.0 + pile * (marl * lerp(0.70, 0.23, pale) + tufts * lerp(0.13, 0.047, pale)));
 	wool += float3(0.063, 0.061, 0.057) * pile * (marl + 0.82 * fibres.b) * (1.0 - 0.65 * pale);
-	return (wool * light + pile * grazing * (0.64 + dye * 0.35) *
-			(0.050 + 0.13 * fibres.b + 0.033 * tufts)) * occlusion;
+	return (wool * light + pile * grazing * (0.64 + dye * 0.35) * (0.050 + 0.13 * fibres.b + 0.033 * tufts)) *
+		   occlusion;
 }
 
 float4 SkirtPSMain(VSOutput input, bool frontFace : SV_IsFrontFace) : SV_TARGET
@@ -133,17 +130,15 @@ float4 SkirtPSMain(VSOutput input, bool frontFace : SV_IsFrontFace) : SV_TARGET
 	float d = input.uv.y * 1.36;
 	float p = frac(input.uv.x * 18.0);
 	float width = fwidth(d) * 0.8;
-	float ribbon = (smoothstep(0.034 - width, 0.034 + width, d) -
-					smoothstep(0.058 - width, 0.058 + width, d)) +
-				   (smoothstep(0.078 - width, 0.078 + width, d) -
-					smoothstep(0.111 - width, 0.111 + width, d));
+	float ribbon = (smoothstep(0.034 - width, 0.034 + width, d) - smoothstep(0.058 - width, 0.058 + width, d)) +
+				   (smoothstep(0.078 - width, 0.078 + width, d) - smoothstep(0.111 - width, 0.111 + width, d));
 	float selvage = bell(d, 0.012, 0.004) + bell(d, 0.119, 0.0025);
 	float groove = bell(p, 0.27, 0.128) + 0.24 * bell(p, 0.43, 0.14);
 	float ao = 1.0 - 0.36 * groove * (1.0 - smoothstep(0.78, 1.0, input.uv.y));
 	float3 base = lerp(DARK_YARN, LIGHT_RIBBON, ribbon);
 	float trim = 0.0;
-	float3 color = flannel(base, input.uv, normal, input.worldPosition,
-						   (1.0 - 0.40 * trim) * (1.0 - 0.24 * groove), ao);
+	float3 color =
+		flannel(base, input.uv, normal, input.worldPosition, (1.0 - 0.40 * trim) * (1.0 - 0.24 * groove), ao);
 	float ribbonEdge = bell(d, 0.034, 0.003) + bell(d, 0.079, 0.003);
 	color += 0.019 * ribbonEdge;
 	color *= 1.0 - 0.09 * (bell(d, 0.060, 0.0035) + bell(d, 0.114, 0.0035));
@@ -161,13 +156,11 @@ float4 PilePSMain(VSOutput input, bool frontFace : SV_IsFrontFace) : SV_TARGET
 	float3 fibre = gWool.Sample(gWoolSampler, uv).rgb;
 	float width = max(fwidth(uv.x), fwidth(uv.y)) * 512.0;
 	float edge = 1.0 - abs(dot(normal, sightLine(input.worldPosition)));
-	float alpha = smoothstep(0.10, 0.72, fibre.b) * (0.23 + 0.65 * edge * edge) *
-				  (1.0 - smoothstep(2.0, 5.5, width));
+	float alpha = smoothstep(0.10, 0.72, fibre.b) * (0.23 + 0.65 * edge * edge) * (1.0 - smoothstep(2.0, 5.5, width));
 	if (alpha < 0.015)
 		discard;
 	float d = input.uv.y * 1.36;
-	float ribbon = step(0.034, d) * (1.0 - step(0.058, d)) +
-				   step(0.078, d) * (1.0 - step(0.111, d));
+	float ribbon = step(0.034, d) * (1.0 - step(0.058, d)) + step(0.078, d) * (1.0 - step(0.111, d));
 	float3 dye = lerp(DARK_YARN, LIGHT_RIBBON, ribbon);
 	float diffuse = 0.62 + 0.34 * max(dot(normal, keyLight()), 0.0);
 	return float4(dye * diffuse + float3(0.070, 0.068, 0.064) * (0.35 + fibre.r), alpha);
