@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,8 @@ GLSL_SIGNAL = re.compile(
 
 
 def run_formatter(command: list[str], source: str) -> str:
+    if sys.platform == "win32" and command[0].lower().endswith((".cmd", ".bat")):
+        command = ["cmd.exe", "/d", "/s", "/c", subprocess.list2cmdline(command)]
     result = subprocess.run(
         command,
         cwd=ROOT,
@@ -40,7 +43,7 @@ def run_formatter(command: list[str], source: str) -> str:
 def format_html(source: str) -> str:
     return run_formatter(
         [
-            "prettier",
+            shutil.which("prettier.cmd") or shutil.which("prettier") or "prettier",
             "--parser",
             "html",
             "--stdin-filepath",
@@ -124,7 +127,7 @@ def validate_scripts(source: str) -> None:
             path = Path(temp_dir) / f"inline-{index}.js"
             path.write_text(body, encoding="utf-8", newline="\n")
             result = subprocess.run(
-                ["node", "--check", str(path)],
+                [shutil.which("node.exe") or shutil.which("node") or "node", "--check", str(path)],
                 cwd=ROOT,
                 text=True,
                 stdout=subprocess.PIPE,
