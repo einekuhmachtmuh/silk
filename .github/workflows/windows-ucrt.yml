@@ -35,14 +35,20 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install --disable-pip-version-check clang-format==19.1.7
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm install --global prettier@3.6.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Format and verify source style
         if: github.event_name == 'push' && github.ref == 'refs/heads/native-d3d11-foundation'
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           clang-format --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           prettier --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/format_html.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $files = @(
             Get-ChildItem -Path src\*.c
             Get-ChildItem -Path src\*.h
@@ -50,9 +56,13 @@ jobs:
             Get-ChildItem -Path shaders\*.hlsl
           )
           clang-format -i $files.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/format_html.py --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           clang-format --dry-run --Werror $files.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git diff --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build and package
         run: bash scripts/build.sh release
       - name: Upload portable folder
@@ -62,11 +72,17 @@ jobs:
           path: dist/
       - name: Commit formatting changes
         if: github.event_name == 'push' && github.ref == 'refs/heads/native-d3d11-foundation'
+        shell: pwsh
         run: |
           git config user.name "github-actions[bot]"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git add .clang-format scripts/format_html.py silk.html src/*.c src/*.h tools/*.c shaders/*.hlsl
-          if ! git diff --cached --quiet; then
-            git commit -m "Apply Allman formatting to source files [skip ci]"
-            git push
-          fi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) { exit 0 }
+          git commit -m "Apply Allman formatting to source files [skip ci]"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git push
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
