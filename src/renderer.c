@@ -172,7 +172,7 @@ static int silk_create_shader_blob(const wchar_t *file, const char *entry, const
 									D3D_COMPILE_STANDARD_FILE_INCLUDE,
 									entry,
 									target,
-									D3DCOMPILE_OPTIMIZATION_LEVEL3,
+									D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3,
 									0u,
 									blob,
 									&errors);
@@ -184,9 +184,15 @@ static int silk_create_shader_blob(const wchar_t *file, const char *entry, const
 	}
 	if (FAILED(hr))
 	{
-		char message[256];
-		snprintf(message, sizeof(message), "HLSL compile failed: %s / %s (0x%08lx)", entry, target, (unsigned long)hr);
-		OutputDebugStringA(message);
+		wchar_t message[512];
+		swprintf(message,
+				 sizeof(message) / sizeof(message[0]),
+				 L"HLSL compile failed: %ls / %hs / %hs (0x%08lx)\\n",
+				 file,
+				 entry,
+				 target,
+				 (unsigned long)hr);
+		OutputDebugStringW(message);
 		return 0;
 	}
 	return 1;
