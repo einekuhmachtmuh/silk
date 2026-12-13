@@ -1,0 +1,174 @@
+cbuffer Camera : register(b0)
+{
+	row_major float4x4 gMvp;
+	row_major float4x4 gWorld;
+	float4 gCamera;
+	float4 gTint;
+};
+
+Texture2D<float4> gWool : register(t0);
+SamplerState gWoolSampler : register(s0);
+
+struct VSInput
+{
+	float3 position : POSITION;
+	float3 normal : NORMAL;
+	float2 uv : TEXCOORD0;
+	float detail : TEXCOORD1;
+};
+
+struct VSOutput
+{
+	float4 position : SV_POSITION;
+	float3 worldPosition : TEXCOORD0;
+	float3 normal : TEXCOORD1;
+	float2 uv : TEXCOORD2;
+};
+
+VSOutput SkirtVSMain(VSInput input)
+{
+	VSOutput output;
+	float4 worldPosition = mul(float4(input.position, 1.0), gWorld);
+	output.position = mul(float4(input.position, 1.0), gMvp);
+	output.worldPosition = worldPosition.xyz;
+	output.normal = normalize(mul(float4(input.normal, 0.0), gWorld).xyz);
+	output.uv = input.uv;
+	return output;
+}
+
+VSOutput PileVSMain(VSInput input)
+{
+	input.position += input.normal * 0.0048;
+	return SkirtVSMain(input);
+}
+
+static const float TAU = 6.28318530718;
+static const float3 DARK_YARN = float3(0.163, 0.170, 0.189);
+static const float3 LIGHT_RIBBON = float3(0.750, 0.735, 0.700);
+
+float band(float phase)
+{
+	float width = fwidth(phase);
+	return cos(phase * TAU) * exp(-3.2 * width * width);
+}
+
+float hash(float2 p)
+{
+	p = frac(p * float2(0.1031, 0.11369));
+	p += dot(p, p.yx + 19.19);
+	return frac((p.x + p.y) * p.x);
+}
+
+float noise(float2 p)
+{
+	float2 i = floor(p);
+	float2 f = frac(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = lerp(hash(i), hash(i + float2(1.0, 0.0)), f.x);
+	float b = lerp(hash(i + float2(0.0, 1.0)), hash(i + 1.0), f.x);
+	return lerp(a, b, f.y);
+}
+
+float bell(float x, float center, float radius)
+{
+	float t = (x - center) / radius;
+	return exp(-t * t);
+}
+
+float3 keyLight()
+{
+	return normalize(float3(-0.72, 0.64, 0.91));
+}
+
+float3 sightLine(float3 worldPosition)
+{
+	return normalize(gCamera.xyz - worldPosition);
+}
+
+float3 tailoredDye(float2 uv, float3 original)
+{
+	return original;
+}
+
+float2 pileUV(float2 cloth)
+{
+	return cloth * float2(14.0, 2.6) +
+		0.058 * float2(sin(TAU * (cloth.x * 3.0 + cloth.y * 0.71)),
+					  cos(TAU * (cloth.x * 4.0 - cloth.y * 0.67)));
+}
+
+float3 flannel(float3 dye, float2 chart, float3 normal, float pile, float occlusion)
+{
+	float2 uv = pileUV(chart);
+	float3 fibres = gWool.Sample(gWoolSampler, uv).rgb;
+	float2 slope = float2(
+		gWool.Sample(gWoolSampler, uv + float2(1.0 / 512.0, 0.0)).g,
+		gWool.Sample(gWoolSampler, uv + float2(0.0, 1.0 / 512.0)).g) - fibres.gg;
+	float3 across = normalize(cross(float3(0.0, 1.0, 0.0), normal) + float3(0.00001, 0.0, 0.0));
+	float3 along = normalize(cross(normal, across));
+	float3 n = normalize(normal - pile * 0.46 * (slope.x * across + slope.y * along));
+	float loft = gWool.Sample(gWoolSampler, uv * float2(0.5, 0.53) + float2(0.37, 0.21)).r - 0.45;
+	float marl = (fibres.r - 0.45) * 1.60 + loft * 0.68;
+	float azimuth = TAU * chart.x;
+	float tufts = noise(float2(cos(azimuth) * 32.0 + sin(azimuth) * 8.0,
+							 sin(azimuth) * 30.0 + chart.y * 22.0)) - 0.5;
+	float lambert = dot(n, keyLight());
+	float facing = abs(dot(n, sightLine(float3(0.0, 0.0, 0.0))));
+	float light = 0.48 + 0.49 * max((lambert + 0.18) / 1.18, 0.0) +
+				  0.11 * max(dot(n, normalize(float3(0.71, 0.48, 0.42))), 0.0);
+	float grazing = pow(1.0 - saturate(facing), 2.0) * (0.27 + 0.73 * max(lambert, 0.0));
+	float pale = smoothstep(0.18, 0.80, dot(dye, float3(0.24, 0.63, 0.13)));
+	float3 wool = dye * (1.0 + pile * (marl * lerp(0.70, 0.23, pale) +
+									 tufts * lerp(0.13, 0.047, pale)));
+	wool += float3(0.063, 0.061, 0.057) * pile * (marl + 0.82 * fibres.b) * (1.0 - 0.65 * pale);
+	return (wool * light + pile * grazing * (0.64 + dye * 0.35) *
+			(0.050 + 0.13 * fibres.b + 0.033 * tufts)) * occlusion;
+}
+
+float4 SkirtPSMain(VSOutput input, bool frontFace : SV_IsFrontFace) : SV_TARGET
+{
+	float3 normal = normalize(input.normal);
+	if (!frontFace)
+		normal = -normal;
+	float d = input.uv.y * 1.36;
+	float p = frac(input.uv.x * 18.0);
+	float width = fwidth(d) * 0.8;
+	float ribbon = (smoothstep(0.034 - width, 0.034 + width, d) -
+					smoothstep(0.058 - width, 0.058 + width, d)) +
+				   (smoothstep(0.078 - width, 0.078 + width, d) -
+					smoothstep(0.111 - width, 0.111 + width, d));
+	float selvage = bell(d, 0.012, 0.004) + bell(d, 0.119, 0.0025);
+	float groove = bell(p, 0.27, 0.128) + 0.24 * bell(p, 0.43, 0.14);
+	float ao = 1.0 - 0.36 * groove * (1.0 - smoothstep(0.78, 1.0, input.uv.y));
+	float3 base = lerp(DARK_YARN, LIGHT_RIBBON, ribbon);
+	float trim = 0.0;
+	float3 color = flannel(base, input.uv, normal,
+						   (1.0 - 0.40 * trim) * (1.0 - 0.24 * groove), ao);
+	float ribbonEdge = bell(d, 0.034, 0.003) + bell(d, 0.079, 0.003);
+	color += 0.019 * ribbonEdge;
+	color *= 1.0 - 0.09 * (bell(d, 0.060, 0.0035) + bell(d, 0.114, 0.0035));
+	color += selvage * (0.021 + 0.013 * band(input.uv.x * 460.0));
+	color *= 1.0 - 0.075 * bell(d, 0.018, 0.0055);
+	return float4(color, 1.0);
+}
+
+float4 PilePSMain(VSOutput input, bool frontFace : SV_IsFrontFace) : SV_TARGET
+{
+	float3 normal = normalize(input.normal);
+	if (!frontFace)
+		normal = -normal;
+	float2 uv = pileUV(input.uv);
+	float3 fibre = gWool.Sample(gWoolSampler, uv).rgb;
+	float width = max(fwidth(uv.x), fwidth(uv.y)) * 512.0;
+	float edge = 1.0 - abs(dot(normal, sightLine(input.worldPosition)));
+	float alpha = smoothstep(0.10, 0.72, fibre.b) * (0.23 + 0.65 * edge * edge) *
+				  (1.0 - smoothstep(2.0, 5.5, width));
+	if (alpha < 0.015)
+		discard;
+	float d = input.uv.y * 1.36;
+	float ribbon = step(0.034, d) * (1.0 - step(0.058, d)) +
+				   step(0.078, d) * (1.0 - step(0.111, d));
+	float3 dye = lerp(DARK_YARN, LIGHT_RIBBON, ribbon);
+	float diffuse = 0.62 + 0.34 * max(dot(normal, keyLight()), 0.0);
+	return float4(dye * diffuse + float3(0.070, 0.068, 0.064) * (0.35 + fibre.r), alpha);
+}
