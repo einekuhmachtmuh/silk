@@ -97,7 +97,7 @@ float2 pileUV(float2 cloth)
 					  cos(TAU * (cloth.x * 4.0 - cloth.y * 0.67)));
 }
 
-float3 flannel(float3 dye, float2 chart, float3 normal, float pile, float occlusion)
+float3 flannel(float3 dye, float2 chart, float3 normal, float3 worldPosition, float pile, float occlusion)
 {
 	float2 uv = pileUV(chart);
 	float3 fibres = gWool.Sample(gWoolSampler, uv).rgb;
@@ -113,7 +113,7 @@ float3 flannel(float3 dye, float2 chart, float3 normal, float pile, float occlus
 	float tufts = noise(float2(cos(azimuth) * 32.0 + sin(azimuth) * 8.0,
 							 sin(azimuth) * 30.0 + chart.y * 22.0)) - 0.5;
 	float lambert = dot(n, keyLight());
-	float facing = abs(dot(n, sightLine(float3(0.0, 0.0, 0.0))));
+	float facing = abs(dot(n, sightLine(worldPosition)));
 	float light = 0.48 + 0.49 * max((lambert + 0.18) / 1.18, 0.0) +
 				  0.11 * max(dot(n, normalize(float3(0.71, 0.48, 0.42))), 0.0);
 	float grazing = pow(1.0 - saturate(facing), 2.0) * (0.27 + 0.73 * max(lambert, 0.0));
@@ -143,7 +143,7 @@ float4 SkirtPSMain(VSOutput input, bool frontFace : SV_IsFrontFace) : SV_TARGET
 	float3 base = lerp(DARK_YARN, LIGHT_RIBBON, ribbon);
 	float trim = 0.0;
 	float3 color = flannel(base, input.uv, normal,
-						   (1.0 - 0.40 * trim) * (1.0 - 0.24 * groove), ao);
+						   (1.0 - 0.40 * trim) * (1.0 - 0.24 * groove), input.worldPosition, ao);
 	float ribbonEdge = bell(d, 0.034, 0.003) + bell(d, 0.079, 0.003);
 	color += 0.019 * ribbonEdge;
 	color *= 1.0 - 0.09 * (bell(d, 0.060, 0.0035) + bell(d, 0.114, 0.0035));
