@@ -175,6 +175,7 @@ typedef struct SilkRenderer
 	ID3D11PixelShader *waistband_ps;
 	ID3D11ComputeShader *cloth_cs;
 	ID3D11InputLayout *solid_layout;
+	ID3D11InputLayout *skirt_layout;
 	ID3D11InputLayout *stock_layout;
 	ID3D11Buffer *camera_cb;
 	ID3D11Buffer *cloth_cb;
