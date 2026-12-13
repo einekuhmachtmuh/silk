@@ -690,16 +690,25 @@ SilkVec3 silk_renderer_drag_target(const SilkRenderer *r,
 	const SilkSceneData *scene, uint32_t particle_index, int dx, int dy)
 {
 	SilkVec3 target = { 0.0f, 1.0f, 0.0f };
-	const float cp=cosf(r->pitch),sp=sinf(r->pitch),sy=sinf(r->yaw),cy=cosf(r->yaw);
-	const float scale = 2.0f * r->distance * tanf(0.72f * 0.5f) /
-		(float)(r->height ? r->height : 1u);
+	float cp,sp,sy,cy,right_x,right_z,up_x,up_y,up_z,eye_x,eye_y,eye_z;
+	float scale,view_depth;
+	if(r==NULL||scene==NULL||particle_index>=scene->stock_vertex_count||
+		r->height==0u)return target;
+	cp=cosf(r->pitch);sp=sinf(r->pitch);sy=sinf(r->yaw);cy=cosf(r->yaw);
 	/* D3D left-handed camera basis: screen-right, screen-up and camera-to-eye. */
-	const float right_x=-cy,right_z=sy;
-	const float up_x=-sy*sp,up_y=cp,up_z=-cy*sp;
-	const float eye_x=sy*cp,eye_y=sp,eye_z=cy*cp;
-	if (scene == NULL || particle_index >= scene->stock_vertex_count)
-		return target;
-
+	right_x=-cy;right_z=sy;
+	up_x=-sy*sp;up_y=cp;up_z=-cy*sp;
+	eye_x=sy*cp;eye_y=sp;eye_z=cy*cp;
+	{
+		const SilkParticle *anchor=&scene->particles[particle_index];
+		const float eye_px=sy*r->distance*cp;
+		const float eye_py=1.72f+sp*r->distance;
+		const float eye_pz=cy*r->distance*cp;
+		const float forward_x=-eye_x,forward_y=-eye_y,forward_z=-eye_z;
+		view_depth=(anchor->rest[0]-eye_px)*forward_x
+			+(anchor->rest[1]-eye_py)*forward_y+(anchor->rest[2]-eye_pz)*forward_z;
+	}
+	scale=2.0f*fmaxf(.08f,view_depth)*tanf(.72f*.5f)/(float)r->height;
 	{
 		const float move_x=(float)dx*scale,move_y=-(float)dy*scale;
 		const float distance=hypotf(move_x,move_y);
