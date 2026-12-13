@@ -208,7 +208,6 @@ static void silk_prepare_arch_offsets(void)
 {
 	SilkArchSample contour[323];
 	unsigned count=0u,i,k=0u;
-	int n;
 	if(arch_offsets_ready)return;
 	for(i=0;i<=80u;i++){
 		float theta=-SILK_SADDLE_ANGLE;
