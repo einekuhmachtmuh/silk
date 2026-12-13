@@ -62,11 +62,8 @@ static int silk_stitch_face_compare(const void *left, const void *right)
 	return (a->face.c > b->face.c) - (a->face.c < b->face.c);
 }
 
-static uint32_t silk_stitch_vertex(SilkSceneData *scene,
-								   SilkStitchHashEntry *table,
-								   uint32_t mask,
-								   uint32_t particle,
-								   uint32_t *node_count)
+static uint32_t silk_stitch_vertex(
+	SilkSceneData *scene, SilkStitchHashEntry *table, uint32_t mask, uint32_t particle, uint32_t *node_count)
 {
 	const SilkParticle *p = &scene->particles[particle];
 	const int32_t x = (int32_t)lrintf(p->rest[0] * SILK_STITCH_POSITION_SCALE);
@@ -209,11 +206,9 @@ static int silk_stitch_build_topology(SilkSceneData *scene)
 		const uint32_t a = scene->stock_indices[i];
 		const uint32_t b = scene->stock_indices[i + 1u];
 		const uint32_t c = scene->stock_indices[i + 2u];
-		const uint32_t ids[3] = {
-			a < vertex_count ? scene->stock_stitch_ids[a] : SILK_STITCH_INVALID,
-			b < vertex_count ? scene->stock_stitch_ids[b] : SILK_STITCH_INVALID,
-			c < vertex_count ? scene->stock_stitch_ids[c] : SILK_STITCH_INVALID
-		};
+		const uint32_t ids[3] = {a < vertex_count ? scene->stock_stitch_ids[a] : SILK_STITCH_INVALID,
+								 b < vertex_count ? scene->stock_stitch_ids[b] : SILK_STITCH_INVALID,
+								 c < vertex_count ? scene->stock_stitch_ids[c] : SILK_STITCH_INVALID};
 		if (a >= vertex_count || b >= vertex_count || c >= vertex_count)
 			continue;
 		for (uint32_t k = 0u; k < 3u; k++)
@@ -232,10 +227,8 @@ static int silk_stitch_build_topology(SilkSceneData *scene)
 	qsort(face_refs, face_ref_count, sizeof(*face_refs), silk_stitch_face_compare);
 	for (i = 0u; i < face_ref_count; i++)
 	{
-		if (i != 0u && face_refs[i].node == face_refs[i - 1u].node &&
-			face_refs[i].face.a == face_refs[i - 1u].face.a &&
-			face_refs[i].face.b == face_refs[i - 1u].face.b &&
-			face_refs[i].face.c == face_refs[i - 1u].face.c)
+		if (i != 0u && face_refs[i].node == face_refs[i - 1u].node && face_refs[i].face.a == face_refs[i - 1u].face.a &&
+			face_refs[i].face.b == face_refs[i - 1u].face.b && face_refs[i].face.c == face_refs[i - 1u].face.c)
 			continue;
 		scene->stitch_nodes[face_refs[i].node].face_count++;
 	}
@@ -254,10 +247,8 @@ static int silk_stitch_build_topology(SilkSceneData *scene)
 		write[i] = scene->stitch_nodes[i].face_offset;
 	for (i = 0u; i < face_ref_count; i++)
 	{
-		if (i != 0u && face_refs[i].node == face_refs[i - 1u].node &&
-			face_refs[i].face.a == face_refs[i - 1u].face.a &&
-			face_refs[i].face.b == face_refs[i - 1u].face.b &&
-			face_refs[i].face.c == face_refs[i - 1u].face.c)
+		if (i != 0u && face_refs[i].node == face_refs[i - 1u].node && face_refs[i].face.a == face_refs[i - 1u].face.a &&
+			face_refs[i].face.b == face_refs[i - 1u].face.b && face_refs[i].face.c == face_refs[i - 1u].face.c)
 			continue;
 		scene->stitch_faces[write[face_refs[i].node]++] = face_refs[i].face;
 	}
