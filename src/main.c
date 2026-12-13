@@ -253,7 +253,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 				}
 			}
 			silk_skirt_update(&g_app.scene, dt, elapsed, 1.0f,
-				g_app.drag_enabled == 1, g_app.drag_hit.point, g_app.drag_delta);
+				g_app.drag_enabled != 0, g_app.drag_enabled == 1,
+				g_app.drag_hit.point, g_app.drag_delta);
 			silk_renderer_draw(&g_app.renderer, &g_app.scene, dt, elapsed,
 				g_app.drag_index, g_app.drag_point, g_app.drag_enabled);
 		}

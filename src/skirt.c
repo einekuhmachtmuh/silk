@@ -598,14 +598,14 @@ static int skirt_update_air(SilkSkirtSim *sim, float time, float strength)
 }
 
 static void skirt_step_fixed(SilkSkirtSim *sim, float dt, float wind_time,
-	float wind_strength, int stocking_held, SilkVec3 stocking_origin,
+	float wind_strength, int stocking_active, int stocking_held, SilkVec3 stocking_origin,
 	SilkVec3 stocking_target)
 {
 	int windy = skirt_update_air(sim, wind_time, wind_strength);
-	int forced = windy || sim->pinch || stocking_held;
+	int forced = windy || sim->pinch || stocking_active;
 	uint32_t a, iteration, q;
 	float damping;
-	if (sim->pinch || stocking_held)
+	if (sim->pinch || stocking_active)
 		sim->awake = 3.10f;
 	else if (windy)
 		sim->awake = fmaxf(sim->awake, .80f);
@@ -904,7 +904,7 @@ int silk_skirt_init(SilkSceneData *scene, const float *hull_radii, const float *
 	if (!skirt_create_hem_mesh(sim, &scene->hem_facing))
 		return 0;
 	for (i = 0u; i < 208u; ++i)
-		skirt_step_fixed(sim, SKIRT_FIXED_DT, 0.0f, 0.0f, 0,
+		skirt_step_fixed(sim, SKIRT_FIXED_DT, 0.0f, 0.0f, 0, 0,
 			(SilkVec3){0.0f,0.0f,0.0f}, (SilkVec3){0.0f,0.0f,0.0f});
 	sim->calm_pose = (SilkVec3 *)malloc(SKIRT_SIM_COUNT * sizeof(SilkVec3));
 	if (sim->calm_pose == NULL)
@@ -1034,7 +1034,7 @@ void silk_skirt_release_drag(SilkSceneData *scene)
 }
 
 void silk_skirt_update(SilkSceneData *scene, float dt, float wind_time,
-	float wind_strength, int stocking_held, SilkVec3 stocking_origin,
+	float wind_strength, int stocking_active, int stocking_held, SilkVec3 stocking_origin,
 	SilkVec3 stocking_target)
 {
 	SilkSkirtSim *sim = scene ? scene->skirt_sim : NULL;
@@ -1045,7 +1045,7 @@ void silk_skirt_update(SilkSceneData *scene, float dt, float wind_time,
 	while (sim->accumulator >= SKIRT_FIXED_DT) {
 		float t;
 		skirt_clear_contact(sim);
-		if (stocking_held) {
+		if (stocking_active) {
 			for (t = 0.0f; t <= 1.0f; t += .25f) {
 				SilkVec3 p = skirt_add(stocking_origin, skirt_scale(stocking_target, t));
 				if (p.y > 2.54f)
@@ -1054,7 +1054,8 @@ void silk_skirt_update(SilkSceneData *scene, float dt, float wind_time,
 		}
 		skirt_step_fixed(sim, SKIRT_FIXED_DT,
 			fmaxf(0.0f, wind_time - sim->accumulator + SKIRT_FIXED_DT),
-			wind_strength, stocking_held, stocking_origin, stocking_target);
+			wind_strength, stocking_active, stocking_held,
+			stocking_origin, stocking_target);
 		sim->accumulator -= SKIRT_FIXED_DT;
 	}
 	skirt_flush(sim, scene);
