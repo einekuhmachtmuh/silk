@@ -222,7 +222,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 	silk_scene_build(&g_app.scene);
 	if (g_app.scene.particles == NULL || g_app.scene.stock_vertex_count == 0u || g_app.scene.body.index_count == 0u ||
 		g_app.scene.skirt.index_count == 0u || g_app.scene.skirt_sim == NULL ||
-		g_app.scene.hem_facing.index_count == 0u)
+		g_app.scene.hem_facing.index_count == 0u || g_app.scene.waistband.index_count == 0u)
 	{
 		MessageBoxW(NULL, L"無法配置布料網格。", L"Filament Native", MB_OK | MB_ICONERROR);
 		silk_scene_destroy(&g_app.scene);
