@@ -31,7 +31,7 @@ The Makefile compiles C with -O3 -ffast-math, statically links GCC support runti
         cloth_cs.hlsl
         stocking.hlsl
 
-Windows UCRT64 CI has successfully built and packaged the current source; see [the successful build run](https://github.com/einekuhmachtmuh/silk/actions/runs/49086440135). Download the silk-native-windows-ucrt64 artifact from that run. Copy the entire dist folder to the target Windows PC. MSYS2 does not need to be installed there or added to PATH. Keep the shaders directory beside the executable because HLSL is compiled when the application starts.
+Windows UCRT64 CI has successfully built and packaged the current source; see [the successful build run](https://github.com/einekuhmachtmuh/silk/actions/runs/49090930391). Download the silk-native-windows-ucrt64 artifact from that run. Copy the entire dist folder to the target Windows PC. MSYS2 does not need to be installed there or added to PATH. Keep the shaders directory beside the executable because HLSL is compiled when the application starts.
 
 The executable still uses Windows system components: UCRT API sets, Direct3D 11, DXGI, D3DCompiler and a compatible Feature Level 11_1 driver. Removing the MSYS2/MinGW runtime dependency does not remove Windows system dependencies.
 
