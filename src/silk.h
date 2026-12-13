@@ -1,0 +1,149 @@
+#ifndef SILK_H
+#define SILK_H
+
+#define COBJMACROS
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <d3d11.h>
+#include <dxgi.h>
+#include <d3dcompiler.h>
+#include <stdint.h>
+#include <stddef.h>
+
+#define SILK_SOCK_U 64u
+#define SILK_SOCK_V 88u
+#define SILK_GRID_VERTS ((SILK_SOCK_U + 1u) * (SILK_SOCK_V + 1u))
+#define SILK_PARTICLE_COUNT (2u * SILK_GRID_VERTS)
+#define SILK_PI 3.14159265358979323846f
+
+typedef struct SilkVec3 {
+	float x, y, z;
+} SilkVec3;
+
+typedef struct SilkVertex {
+	float position[3];
+	float normal[3];
+	float uv[2];
+} SilkVertex;
+
+typedef struct SilkMesh {
+	SilkVertex *vertices;
+	uint32_t *indices;
+	uint32_t vertex_count;
+	uint32_t index_count;
+} SilkMesh;
+
+/* Three float4 values keep the C/HLSL structured-buffer stride identical. */
+typedef struct SilkParticle {
+	float position[4];
+	float velocity[4];
+	float rest[4];
+} SilkParticle;
+
+typedef struct SilkSceneData {
+	SilkMesh body;
+	SilkMesh skirt;
+	SilkParticle *particles;
+	float *stock_uv;
+	uint32_t *stock_indices;
+	uint32_t stock_vertex_count;
+	uint32_t stock_index_count;
+} SilkSceneData;
+
+typedef struct SilkCameraCB {
+	float mvp[16];
+	float world[16];
+	float camera[4];
+	float tint[4];
+} SilkCameraCB;
+
+typedef struct SilkClothCB {
+	float dt;
+	float time;
+	float wind_strength;
+	float drag_strength;
+	uint32_t particle_count;
+	uint32_t grid_u;
+	uint32_t grid_v;
+	uint32_t grid_stride;
+	uint32_t drag_enabled;
+	uint32_t drag_index;
+	float drag_x;
+	float drag_y;
+	float drag_z;
+	float stiffness;
+	float pad0;
+	float pad1;
+} SilkClothCB;
+
+typedef struct SilkRenderer {
+	ID3D11Device *device;
+	ID3D11DeviceContext *context;
+	IDXGISwapChain *swap_chain;
+	ID3D11RenderTargetView *rtv;
+	ID3D11Texture2D *depth_texture;
+	ID3D11DepthStencilView *dsv;
+
+	ID3D11VertexShader *solid_vs;
+	ID3D11PixelShader *solid_ps;
+	ID3D11VertexShader *stock_vs;
+	ID3D11PixelShader *stock_ps;
+	ID3D11ComputeShader *cloth_cs;
+	ID3D11InputLayout *solid_layout;
+	ID3D11InputLayout *stock_layout;
+	ID3D11Buffer *camera_cb;
+	ID3D11Buffer *cloth_cb;
+	ID3D11BlendState *stock_blend;
+	ID3D11DepthStencilState *stock_depth;
+	ID3D11RasterizerState *rasterizer;
+
+	ID3D11Buffer *body_vb;
+	ID3D11Buffer *body_ib;
+	uint32_t body_index_count;
+	ID3D11Buffer *skirt_vb;
+	ID3D11Buffer *skirt_ib;
+	uint32_t skirt_index_count;
+	ID3D11Buffer *stock_uv_vb;
+	ID3D11Buffer *stock_ib;
+	uint32_t stock_index_count;
+
+	ID3D11Buffer *particle_buffer[2];
+	ID3D11ShaderResourceView *particle_srv[2];
+	ID3D11UnorderedAccessView *particle_uav[2];
+	uint32_t current_particle_buffer;
+
+	HWND window;
+	UINT width;
+	UINT height;
+	float yaw;
+	float pitch;
+	float distance;
+	float view_projection[16];
+	float world[16];
+	int initialized;
+	int driver_command_lists;
+	int driver_concurrent_creates;
+} SilkRenderer;
+
+typedef struct SilkJobPool SilkJobPool;
+typedef void (*SilkJobFn)(void *argument);
+
+int silk_jobs_init(unsigned worker_count);
+int silk_jobs_submit(SilkJobFn fn, void *argument);
+void silk_jobs_wait(void);
+void silk_jobs_shutdown(void);
+
+void silk_scene_build(SilkSceneData *scene);
+void silk_scene_destroy(SilkSceneData *scene);
+
+int silk_renderer_init(SilkRenderer *renderer, HWND window, const SilkSceneData *scene);
+void silk_renderer_destroy(SilkRenderer *renderer);
+void silk_renderer_resize(SilkRenderer *renderer, UINT width, UINT height);
+void silk_renderer_draw(SilkRenderer *renderer, const SilkSceneData *scene,
+	float dt, float elapsed, uint32_t drag_index, SilkVec3 drag_point, int drag_enabled);
+int silk_renderer_pick_particle(const SilkRenderer *renderer, const SilkSceneData *scene,
+	int mouse_x, int mouse_y, uint32_t *particle_index);
+SilkVec3 silk_renderer_drag_target(const SilkRenderer *renderer,
+	const SilkSceneData *scene, uint32_t particle_index, int dx, int dy);
+
+#endif

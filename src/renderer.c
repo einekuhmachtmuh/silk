@@ -1,0 +1,704 @@
+#include "silk.h"
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#define SAFE_RELEASE(p) do { if ((p) != NULL) { (p)->lpVtbl->Release((p)); (p) = NULL; } } while (0)
+
+static void *silk_blob_pointer(ID3DBlob *blob)
+{
+	return blob->lpVtbl->GetBufferPointer(blob);
+}
+
+static SIZE_T silk_blob_size(ID3DBlob *blob)
+{
+	return blob->lpVtbl->GetBufferSize(blob);
+}
+
+static void silk_blob_release(ID3DBlob *blob)
+{
+	if (blob != NULL)
+		blob->lpVtbl->Release(blob);
+}
+
+static void silk_mat_identity(float m[16])
+{
+	memset(m, 0, 16u * sizeof(float));
+	m[0] = m[5] = m[10] = m[15] = 1.0f;
+}
+
+static void silk_mat_mul(float out[16], const float a[16], const float b[16])
+{
+	float t[16];
+	unsigned r, c, k;
+	for (r = 0u; r < 4u; ++r) {
+		for (c = 0u; c < 4u; ++c) {
+			float v = 0.0f;
+			for (k = 0u; k < 4u; ++k)
+				v += a[r * 4u + k] * b[k * 4u + c];
+			t[r * 4u + c] = v;
+		}
+	}
+	memcpy(out, t, sizeof(t));
+}
+
+static float silk_dot3(SilkVec3 a, SilkVec3 b)
+{
+	return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+static SilkVec3 silk_sub3(SilkVec3 a, SilkVec3 b)
+{
+	SilkVec3 r = { a.x - b.x, a.y - b.y, a.z - b.z };
+	return r;
+}
+
+static SilkVec3 silk_cross3(SilkVec3 a, SilkVec3 b)
+{
+	SilkVec3 r = {
+		a.y * b.z - a.z * b.y,
+		a.z * b.x - a.x * b.z,
+		a.x * b.y - a.y * b.x
+	};
+	return r;
+}
+
+static SilkVec3 silk_normalize3(SilkVec3 v)
+{
+	float q = sqrtf(silk_dot3(v, v));
+	if (q > 1.0e-8f) {
+		v.x /= q; v.y /= q; v.z /= q;
+	}
+	return v;
+}
+
+static void silk_mat_look_at_lh(float out[16], SilkVec3 eye, SilkVec3 target)
+{
+	const SilkVec3 up = { 0.0f, 1.0f, 0.0f };
+	SilkVec3 z = silk_normalize3(silk_sub3(target, eye));
+	SilkVec3 x = silk_normalize3(silk_cross3(up, z));
+	SilkVec3 y = silk_cross3(z, x);
+
+	out[0] = x.x; out[1] = y.x; out[2] = z.x; out[3] = 0.0f;
+	out[4] = x.y; out[5] = y.y; out[6] = z.y; out[7] = 0.0f;
+	out[8] = x.z; out[9] = y.z; out[10] = z.z; out[11] = 0.0f;
+	out[12] = -silk_dot3(x, eye);
+	out[13] = -silk_dot3(y, eye);
+	out[14] = -silk_dot3(z, eye);
+	out[15] = 1.0f;
+}
+
+static void silk_mat_perspective_lh(float out[16], float fov_y, float aspect,
+	float near_z, float far_z)
+{
+	const float y = 1.0f / tanf(fov_y * 0.5f);
+	memset(out, 0, 16u * sizeof(float));
+	out[0] = y / aspect;
+	out[5] = y;
+	out[10] = far_z / (far_z - near_z);
+	out[11] = 1.0f;
+	out[14] = -near_z * far_z / (far_z - near_z);
+}
+
+static void silk_update_camera(SilkRenderer *r, SilkCameraCB *cb, const float tint[4])
+{
+	float view[16], projection[16], world_view[16];
+	const float cp = cosf(r->pitch);
+	const SilkVec3 eye = {
+		sinf(r->yaw) * r->distance * cp,
+		1.72f + sinf(r->pitch) * r->distance,
+		cosf(r->yaw) * r->distance * cp
+	};
+	const SilkVec3 target = { 0.0f, 1.72f, 0.0f };
+	const float aspect = (float)r->width / (float)(r->height ? r->height : 1u);
+
+	silk_mat_identity(r->world);
+	silk_mat_look_at_lh(view, eye, target);
+	silk_mat_perspective_lh(projection, 0.72f, aspect > 0.0f ? aspect : 1.0f, 0.08f, 40.0f);
+	silk_mat_mul(world_view, r->world, view);
+	silk_mat_mul(r->view_projection, view, projection);
+	silk_mat_mul(cb->mvp, world_view, projection);
+	memcpy(cb->world, r->world, sizeof(cb->world));
+	cb->camera[0] = eye.x;
+	cb->camera[1] = eye.y;
+	cb->camera[2] = eye.z;
+	cb->camera[3] = 120.0f;
+	memcpy(cb->tint, tint, sizeof(cb->tint));
+}
+
+static int silk_create_shader_blob(const wchar_t *file, const char *entry,
+	const char *target, ID3DBlob **blob)
+{
+	ID3DBlob *errors = NULL;
+	HRESULT hr = D3DCompileFromFile(file, NULL, D3D_COMPILE_STANDARD_FILE_INCLUDE,
+		entry, target, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0u, blob, &errors);
+	if (errors != NULL) {
+		if (FAILED(hr))
+			OutputDebugStringA((const char *)silk_blob_pointer(errors));
+		silk_blob_release(errors);
+	}
+	if (FAILED(hr)) {
+		char message[256];
+		snprintf(message, sizeof(message), "HLSL compile failed: %s / %s (0x%08lx)",
+			entry, target, (unsigned long)hr);
+		OutputDebugStringA(message);
+		return 0;
+	}
+	return 1;
+}
+
+static int silk_create_buffer(SilkRenderer *r, UINT bytes, UINT bind_flags,
+	D3D11_USAGE usage, UINT cpu_access, const void *initial, ID3D11Buffer **out)
+{
+	D3D11_BUFFER_DESC desc;
+	D3D11_SUBRESOURCE_DATA data;
+	memset(&desc, 0, sizeof(desc));
+	memset(&data, 0, sizeof(data));
+	desc.ByteWidth = bytes;
+	desc.Usage = usage;
+	desc.BindFlags = bind_flags;
+	desc.CPUAccessFlags = cpu_access;
+	if (initial != NULL)
+		data.pSysMem = initial;
+	return SUCCEEDED(ID3D11Device_CreateBuffer(r->device, &desc,
+		initial != NULL ? &data : NULL, out));
+}
+
+static int silk_create_mesh_buffers(SilkRenderer *r, const SilkMesh *mesh,
+	ID3D11Buffer **vb, ID3D11Buffer **ib)
+{
+	if (mesh->vertex_count == 0u || mesh->index_count == 0u)
+		return 0;
+	if (!silk_create_buffer(r, mesh->vertex_count * (UINT)sizeof(SilkVertex),
+		D3D11_BIND_VERTEX_BUFFER, D3D11_USAGE_IMMUTABLE, 0u, mesh->vertices, vb))
+		return 0;
+	if (!silk_create_buffer(r, mesh->index_count * (UINT)sizeof(uint32_t),
+		D3D11_BIND_INDEX_BUFFER, D3D11_USAGE_IMMUTABLE, 0u, mesh->indices, ib))
+		return 0;
+	return 1;
+}
+
+static int silk_create_particle_buffers(SilkRenderer *r, const SilkSceneData *scene)
+{
+	D3D11_BUFFER_DESC desc;
+	D3D11_SUBRESOURCE_DATA data;
+	D3D11_SHADER_RESOURCE_VIEW_DESC srv;
+	D3D11_UNORDERED_ACCESS_VIEW_DESC uav;
+	unsigned i;
+
+	memset(&desc, 0, sizeof(desc));
+	memset(&data, 0, sizeof(data));
+	desc.ByteWidth = scene->stock_vertex_count * (UINT)sizeof(SilkParticle);
+	desc.Usage = D3D11_USAGE_DEFAULT;
+	desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
+	desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+	desc.StructureByteStride = (UINT)sizeof(SilkParticle);
+	data.pSysMem = scene->particles;
+
+	memset(&srv, 0, sizeof(srv));
+	srv.Format = DXGI_FORMAT_UNKNOWN;
+	srv.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
+	srv.Buffer.FirstElement = 0u;
+	srv.Buffer.NumElements = scene->stock_vertex_count;
+
+	memset(&uav, 0, sizeof(uav));
+	uav.Format = DXGI_FORMAT_UNKNOWN;
+	uav.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
+	uav.Buffer.FirstElement = 0u;
+	uav.Buffer.NumElements = scene->stock_vertex_count;
+
+	for (i = 0u; i < 2u; ++i) {
+		if (FAILED(ID3D11Device_CreateBuffer(r->device, &desc, &data, &r->particle_buffer[i])))
+			return 0;
+		if (FAILED(ID3D11Device_CreateShaderResourceView(r->device,
+			(ID3D11Resource *)r->particle_buffer[i], &srv, &r->particle_srv[i])))
+			return 0;
+		if (FAILED(ID3D11Device_CreateUnorderedAccessView(r->device,
+			(ID3D11Resource *)r->particle_buffer[i], &uav, &r->particle_uav[i])))
+			return 0;
+	}
+	r->current_particle_buffer = 0u;
+	return 1;
+}
+
+static int silk_create_targets(SilkRenderer *r)
+{
+	ID3D11Texture2D *back = NULL;
+	D3D11_TEXTURE2D_DESC depth_desc;
+	D3D11_DEPTH_STENCIL_VIEW_DESC dsv_desc;
+	HRESULT hr;
+
+	hr = IDXGISwapChain_GetBuffer(r->swap_chain, 0u, &IID_ID3D11Texture2D, (void **)&back);
+	if (FAILED(hr))
+		return 0;
+	hr = ID3D11Device_CreateRenderTargetView(r->device, (ID3D11Resource *)back,
+		NULL, &r->rtv);
+	ID3D11Texture2D_Release(back);
+	if (FAILED(hr))
+		return 0;
+
+	memset(&depth_desc, 0, sizeof(depth_desc));
+	depth_desc.Width = r->width;
+	depth_desc.Height = r->height;
+	depth_desc.MipLevels = 1u;
+	depth_desc.ArraySize = 1u;
+	depth_desc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+	depth_desc.SampleDesc.Count = 1u;
+	depth_desc.Usage = D3D11_USAGE_DEFAULT;
+	depth_desc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+	if (FAILED(ID3D11Device_CreateTexture2D(r->device, &depth_desc, NULL, &r->depth_texture)))
+		return 0;
+
+	memset(&dsv_desc, 0, sizeof(dsv_desc));
+	dsv_desc.Format = depth_desc.Format;
+	dsv_desc.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+	if (FAILED(ID3D11Device_CreateDepthStencilView(r->device,
+		(ID3D11Resource *)r->depth_texture, &dsv_desc, &r->dsv)))
+		return 0;
+
+	{
+		D3D11_VIEWPORT vp;
+		vp.TopLeftX = 0.0f;
+		vp.TopLeftY = 0.0f;
+		vp.Width = (float)r->width;
+		vp.Height = (float)r->height;
+		vp.MinDepth = 0.0f;
+		vp.MaxDepth = 1.0f;
+		ID3D11DeviceContext_RSSetViewports(r->context, 1u, &vp);
+	}
+	return 1;
+}
+
+static int silk_create_states(SilkRenderer *r)
+{
+	D3D11_BLEND_DESC blend;
+	D3D11_DEPTH_STENCIL_DESC depth;
+	D3D11_RASTERIZER_DESC raster;
+
+	memset(&blend, 0, sizeof(blend));
+	blend.RenderTarget[0].BlendEnable = TRUE;
+	blend.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
+	blend.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+	blend.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+	blend.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+	blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+	blend.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+	blend.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+	if (FAILED(ID3D11Device_CreateBlendState(r->device, &blend, &r->stock_blend)))
+		return 0;
+
+	memset(&depth, 0, sizeof(depth));
+	depth.DepthEnable = TRUE;
+	depth.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+	depth.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+	if (FAILED(ID3D11Device_CreateDepthStencilState(r->device, &depth, &r->stock_depth)))
+		return 0;
+
+	memset(&raster, 0, sizeof(raster));
+	raster.FillMode = D3D11_FILL_SOLID;
+	raster.CullMode = D3D11_CULL_NONE;
+	raster.DepthClipEnable = TRUE;
+	if (FAILED(ID3D11Device_CreateRasterizerState(r->device, &raster, &r->rasterizer)))
+		return 0;
+	return 1;
+}
+
+int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
+{
+	D3D_FEATURE_LEVEL requested = D3D_FEATURE_LEVEL_11_1;
+	D3D_FEATURE_LEVEL obtained = 0;
+	DXGI_SWAP_CHAIN_DESC swap_desc;
+	D3D11_FEATURE_DATA_THREADING threading;
+	ID3DBlob *solid_vs_blob = NULL, *stock_vs_blob = NULL;
+	ID3DBlob *blob = NULL;
+	D3D11_INPUT_ELEMENT_DESC solid_elements[3];
+	D3D11_INPUT_ELEMENT_DESC stock_element;
+	D3D11_BUFFER_DESC cb_desc;
+	HRESULT hr;
+	UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+
+	if (r == NULL || scene == NULL || window == NULL)
+		return 0;
+	ZeroMemory(r, sizeof(*r));
+	r->window = window;
+	r->yaw = 0.0f;
+	r->pitch = 0.04f;
+	r->distance = 8.2f;
+	{
+		RECT rc;
+		GetClientRect(window, &rc);
+		r->width = (UINT)(rc.right - rc.left);
+		r->height = (UINT)(rc.bottom - rc.top);
+		if (r->width == 0u) r->width = 1280u;
+		if (r->height == 0u) r->height = 900u;
+	}
+
+	memset(&swap_desc, 0, sizeof(swap_desc));
+	swap_desc.BufferDesc.Width = r->width;
+	swap_desc.BufferDesc.Height = r->height;
+	swap_desc.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	swap_desc.SampleDesc.Count = 1u;
+	swap_desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+	swap_desc.BufferCount = 2u;
+	swap_desc.OutputWindow = window;
+	swap_desc.Windowed = TRUE;
+	swap_desc.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
+
+	hr = D3D11CreateDeviceAndSwapChain(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL,
+		flags, &requested, 1u, D3D11_SDK_VERSION, &swap_desc,
+		&r->swap_chain, &r->device, &obtained, &r->context);
+	if (FAILED(hr) || obtained != D3D_FEATURE_LEVEL_11_1) {
+		MessageBoxW(window,
+			L"無法建立 Direct3D Feature Level 11_1 裝置。請確認 Windows 8+、WDDM 1.2 以上驅動程式及相容 GPU。",
+			L"Filament Native - Direct3D 初始化失敗", MB_OK | MB_ICONERROR);
+		silk_renderer_destroy(r);
+		return 0;
+	}
+
+	memset(&threading, 0, sizeof(threading));
+	if (SUCCEEDED(ID3D11Device_CheckFeatureSupport(r->device,
+		D3D11_FEATURE_THREADING, &threading, sizeof(threading)))) {
+		r->driver_command_lists = threading.DriverCommandLists != FALSE;
+		r->driver_concurrent_creates = threading.DriverConcurrentCreates != FALSE;
+	}
+
+	if (!silk_create_shader_blob(L"shaders\\solid.hlsl", "VSMain", "vs_5_0", &solid_vs_blob) ||
+		!silk_create_shader_blob(L"shaders\\solid.hlsl", "PSMain", "ps_5_0", &blob))
+		goto fail;
+	if (FAILED(ID3D11Device_CreateVertexShader(r->device,
+		silk_blob_pointer(solid_vs_blob), silk_blob_size(solid_vs_blob),
+		NULL, &r->solid_vs)))
+		goto fail;
+	if (FAILED(ID3D11Device_CreatePixelShader(r->device,
+		silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->solid_ps)))
+		goto fail;
+	silk_blob_release(blob); blob = NULL;
+
+	memset(solid_elements, 0, sizeof(solid_elements));
+	solid_elements[0].SemanticName = "POSITION";
+	solid_elements[0].Format = DXGI_FORMAT_R32G32B32_FLOAT;
+	solid_elements[0].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
+	solid_elements[1].SemanticName = "NORMAL";
+	solid_elements[1].Format = DXGI_FORMAT_R32G32B32_FLOAT;
+	solid_elements[1].AlignedByteOffset = 12u;
+	solid_elements[1].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
+	solid_elements[2].SemanticName = "TEXCOORD";
+	solid_elements[2].Format = DXGI_FORMAT_R32G32_FLOAT;
+	solid_elements[2].AlignedByteOffset = 24u;
+	solid_elements[2].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
+	if (FAILED(ID3D11Device_CreateInputLayout(r->device, solid_elements, 3u,
+		silk_blob_pointer(solid_vs_blob), silk_blob_size(solid_vs_blob),
+		&r->solid_layout)))
+		goto fail;
+	silk_blob_release(solid_vs_blob); solid_vs_blob = NULL;
+
+	if (!silk_create_shader_blob(L"shaders\\stocking.hlsl", "VSMain", "vs_5_0", &stock_vs_blob) ||
+		!silk_create_shader_blob(L"shaders\\stocking.hlsl", "PSMain", "ps_5_0", &blob))
+		goto fail;
+	if (FAILED(ID3D11Device_CreateVertexShader(r->device,
+		silk_blob_pointer(stock_vs_blob), silk_blob_size(stock_vs_blob),
+		NULL, &r->stock_vs)))
+		goto fail;
+	if (FAILED(ID3D11Device_CreatePixelShader(r->device,
+		silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->stock_ps)))
+		goto fail;
+	silk_blob_release(blob); blob = NULL;
+
+	memset(&stock_element, 0, sizeof(stock_element));
+	stock_element.SemanticName = "TEXCOORD";
+	stock_element.Format = DXGI_FORMAT_R32G32_FLOAT;
+	stock_element.InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
+	if (FAILED(ID3D11Device_CreateInputLayout(r->device, &stock_element, 1u,
+		silk_blob_pointer(stock_vs_blob), silk_blob_size(stock_vs_blob),
+		&r->stock_layout)))
+		goto fail;
+	silk_blob_release(stock_vs_blob); stock_vs_blob = NULL;
+
+	if (!silk_create_shader_blob(L"shaders\\cloth_cs.hlsl", "CSMain", "cs_5_0", &blob))
+		goto fail;
+	hr = ID3D11Device_CreateComputeShader(r->device, silk_blob_pointer(blob),
+		silk_blob_size(blob), NULL, &r->cloth_cs);
+	silk_blob_release(blob); blob = NULL;
+	if (FAILED(hr))
+		goto fail;
+
+	memset(&cb_desc, 0, sizeof(cb_desc));
+	cb_desc.ByteWidth = (UINT)sizeof(SilkCameraCB);
+	cb_desc.Usage = D3D11_USAGE_DEFAULT;
+	cb_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+	if (FAILED(ID3D11Device_CreateBuffer(r->device, &cb_desc, NULL, &r->camera_cb)))
+		goto fail;
+	cb_desc.ByteWidth = (UINT)sizeof(SilkClothCB);
+	if (FAILED(ID3D11Device_CreateBuffer(r->device, &cb_desc, NULL, &r->cloth_cb)))
+		goto fail;
+
+	if (!silk_create_mesh_buffers(r, &scene->body, &r->body_vb, &r->body_ib) ||
+		!silk_create_mesh_buffers(r, &scene->skirt, &r->skirt_vb, &r->skirt_ib))
+		goto fail;
+	r->body_index_count = scene->body.index_count;
+	r->skirt_index_count = scene->skirt.index_count;
+
+	if (!silk_create_buffer(r, scene->stock_vertex_count * 2u * (UINT)sizeof(float),
+		D3D11_BIND_VERTEX_BUFFER, D3D11_USAGE_IMMUTABLE, 0u, scene->stock_uv, &r->stock_uv_vb) ||
+		!silk_create_buffer(r, scene->stock_index_count * (UINT)sizeof(uint32_t),
+		D3D11_BIND_INDEX_BUFFER, D3D11_USAGE_IMMUTABLE, 0u, scene->stock_indices, &r->stock_ib) ||
+		!silk_create_particle_buffers(r, scene) || !silk_create_states(r))
+		goto fail;
+	r->stock_index_count = scene->stock_index_count;
+
+	if (!silk_create_targets(r))
+		goto fail;
+
+	r->initialized = 1;
+	{
+		char diagnostic[192];
+		snprintf(diagnostic, sizeof(diagnostic),
+			"Silk D3D11.1: FL=11_1, commandLists=%d, concurrentCreates=%d, particles=%u\n",
+			r->driver_command_lists, r->driver_concurrent_creates, scene->stock_vertex_count);
+		OutputDebugStringA(diagnostic);
+	}
+	return 1;
+
+fail:
+	if (blob != NULL) silk_blob_release(blob);
+	if (solid_vs_blob != NULL) silk_blob_release(solid_vs_blob);
+	if (stock_vs_blob != NULL) silk_blob_release(stock_vs_blob);
+	MessageBoxW(window, L"建立 D3D11 資源或編譯 HLSL 失敗。請查看 DebugView 的診斷訊息。",
+		L"Filament Native - 初始化失敗", MB_OK | MB_ICONERROR);
+	silk_renderer_destroy(r);
+	return 0;
+}
+
+void silk_renderer_resize(SilkRenderer *r, UINT width, UINT height)
+{
+	if (r == NULL || r->swap_chain == NULL || width == 0u || height == 0u)
+		return;
+	ID3D11DeviceContext_OMSetRenderTargets(r->context, 0u, NULL, NULL);
+	SAFE_RELEASE(r->rtv);
+	SAFE_RELEASE(r->dsv);
+	SAFE_RELEASE(r->depth_texture);
+
+	if (SUCCEEDED(IDXGISwapChain_ResizeBuffers(r->swap_chain, 0u, width, height,
+		DXGI_FORMAT_UNKNOWN, 0u))) {
+		r->width = width;
+		r->height = height;
+		if (!silk_create_targets(r))
+			OutputDebugStringA("Silk: resize target creation failed.\n");
+	}
+}
+
+static void silk_dispatch_cloth(SilkRenderer *r, float dt, float elapsed,
+	uint32_t drag_index, SilkVec3 drag_point, int drag_enabled)
+{
+	SilkClothCB cb;
+	ID3D11ShaderResourceView *src;
+	ID3D11UnorderedAccessView *dst;
+	ID3D11Buffer *cbuffer = r->cloth_cb;
+	ID3D11ShaderResourceView *null_srv = NULL;
+	ID3D11UnorderedAccessView *null_uav = NULL;
+	unsigned substep;
+
+	ZeroMemory(&cb, sizeof(cb));
+	cb.dt = dt * 0.5f;
+	cb.time = elapsed;
+	cb.wind_strength = 0.22f;
+	cb.drag_strength = 48.0f;
+	cb.particle_count = SILK_PARTICLE_COUNT;
+	cb.grid_u = SILK_SOCK_U;
+	cb.grid_v = SILK_SOCK_V;
+	cb.grid_stride = SILK_GRID_VERTS;
+	cb.drag_enabled = drag_enabled ? 1u : 0u;
+	cb.drag_index = drag_index;
+	cb.drag_x = drag_point.x;
+	cb.drag_y = drag_point.y;
+	cb.drag_z = drag_point.z;
+	cb.stiffness = 74.0f;
+
+	ID3D11DeviceContext_CSSetShader(r->context, r->cloth_cs, NULL, 0u);
+	ID3D11DeviceContext_CSSetConstantBuffers(r->context, 0u, 1u, &cbuffer);
+
+	for (substep = 0u; substep < 2u; ++substep) {
+		UINT initial_count = 0u;
+		src = r->particle_srv[r->current_particle_buffer];
+		dst = r->particle_uav[1u - r->current_particle_buffer];
+		ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->cloth_cb,
+			0u, NULL, &cb, 0u, 0u);
+		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 1u, &src);
+		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 1u, &dst, &initial_count);
+		ID3D11DeviceContext_Dispatch(r->context, (SILK_PARTICLE_COUNT + 63u) / 64u, 1u, 1u);
+		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 1u, &null_srv);
+		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 1u, &null_uav, NULL);
+		r->current_particle_buffer = 1u - r->current_particle_buffer;
+	}
+	ID3D11DeviceContext_CSSetShader(r->context, NULL, NULL, 0u);
+}
+
+static void silk_draw_solid(SilkRenderer *r, ID3D11Buffer *vb, ID3D11Buffer *ib,
+	uint32_t index_count, const float tint[4])
+{
+	UINT stride = (UINT)sizeof(SilkVertex), offset = 0u;
+	SilkCameraCB cb;
+	silk_update_camera(r, &cb, tint);
+	ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->camera_cb,
+		0u, NULL, &cb, 0u, 0u);
+	ID3D11DeviceContext_IASetInputLayout(r->context, r->solid_layout);
+	ID3D11DeviceContext_IASetVertexBuffers(r->context, 0u, 1u, &vb, &stride, &offset);
+	ID3D11DeviceContext_IASetIndexBuffer(r->context, ib, DXGI_FORMAT_R32_UINT, 0u);
+	ID3D11DeviceContext_VSSetShader(r->context, r->solid_vs, NULL, 0u);
+	ID3D11DeviceContext_PSSetShader(r->context, r->solid_ps, NULL, 0u);
+	ID3D11DeviceContext_VSSetConstantBuffers(r->context, 0u, 1u, &r->camera_cb);
+	ID3D11DeviceContext_PSSetConstantBuffers(r->context, 0u, 1u, &r->camera_cb);
+	ID3D11DeviceContext_OMSetBlendState(r->context, NULL, NULL, 0xffffffffu);
+	ID3D11DeviceContext_OMSetDepthStencilState(r->context, NULL, 0u);
+	ID3D11DeviceContext_DrawIndexed(r->context, index_count, 0u, 0);
+}
+
+void silk_renderer_draw(SilkRenderer *r, const SilkSceneData *scene,
+	float dt, float elapsed, uint32_t drag_index, SilkVec3 drag_point, int drag_enabled)
+{
+	const float body_tint[4] = { 0.64f, 0.43f, 0.36f, 1.0f };
+	const float skirt_tint[4] = { 0.105f, 0.125f, 0.115f, 1.0f };
+	const float hosiery_tint[4] = { 0.010f, 0.009f, 0.013f, 0.69f };
+	const float clear[4] = { 0.105f, 0.165f, 0.185f, 1.0f };
+	SilkCameraCB cb;
+	UINT stride, offset = 0u;
+	ID3D11ShaderResourceView *particles;
+
+	if (r == NULL || !r->initialized || scene == NULL || r->width == 0u || r->height == 0u)
+		return;
+
+	dt = dt < 0.0f ? 0.0f : (dt > 1.0f / 30.0f ? 1.0f / 30.0f : dt);
+	silk_dispatch_cloth(r, dt, elapsed, drag_index, drag_point, drag_enabled);
+
+	ID3D11DeviceContext_OMSetRenderTargets(r->context, 1u, &r->rtv, r->dsv);
+	ID3D11DeviceContext_ClearRenderTargetView(r->context, r->rtv, clear);
+	ID3D11DeviceContext_ClearDepthStencilView(r->context, r->dsv,
+		D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0u);
+	ID3D11DeviceContext_RSSetState(r->context, r->rasterizer);
+	ID3D11DeviceContext_IASetPrimitiveTopology(r->context, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+
+	silk_draw_solid(r, r->body_vb, r->body_ib, r->body_index_count, body_tint);
+	silk_draw_solid(r, r->skirt_vb, r->skirt_ib, r->skirt_index_count, skirt_tint);
+
+	silk_update_camera(r, &cb, hosiery_tint);
+	ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->camera_cb,
+		0u, NULL, &cb, 0u, 0u);
+	stride = 2u * (UINT)sizeof(float);
+	ID3D11DeviceContext_IASetInputLayout(r->context, r->stock_layout);
+	ID3D11DeviceContext_IASetVertexBuffers(r->context, 0u, 1u, &r->stock_uv_vb, &stride, &offset);
+	ID3D11DeviceContext_IASetIndexBuffer(r->context, r->stock_ib, DXGI_FORMAT_R32_UINT, 0u);
+	ID3D11DeviceContext_VSSetShader(r->context, r->stock_vs, NULL, 0u);
+	ID3D11DeviceContext_PSSetShader(r->context, r->stock_ps, NULL, 0u);
+	ID3D11DeviceContext_VSSetConstantBuffers(r->context, 0u, 1u, &r->camera_cb);
+	ID3D11DeviceContext_PSSetConstantBuffers(r->context, 0u, 1u, &r->camera_cb);
+	particles = r->particle_srv[r->current_particle_buffer];
+	ID3D11DeviceContext_VSSetShaderResources(r->context, 0u, 1u, &particles);
+	ID3D11DeviceContext_OMSetBlendState(r->context, r->stock_blend, NULL, 0xffffffffu);
+	ID3D11DeviceContext_OMSetDepthStencilState(r->context, r->stock_depth, 0u);
+	ID3D11DeviceContext_DrawIndexed(r->context, r->stock_index_count, 0u, 0);
+	{
+		ID3D11ShaderResourceView *null_srv = NULL;
+		ID3D11DeviceContext_VSSetShaderResources(r->context, 0u, 1u, &null_srv);
+	}
+	IDXGISwapChain_Present(r->swap_chain, 0u, 0u);
+}
+
+static int silk_project(const SilkRenderer *r, SilkVec3 p, float *sx, float *sy, float *depth)
+{
+	const float v[4] = { p.x, p.y, p.z, 1.0f };
+	float clip[4] = { 0, 0, 0, 0 };
+	unsigned i, j;
+	for (j = 0u; j < 4u; ++j)
+		for (i = 0u; i < 4u; ++i)
+			clip[j] += v[i] * r->view_projection[i * 4u + j];
+	if (clip[3] <= 0.001f)
+		return 0;
+	*sx = (clip[0] / clip[3] * 0.5f + 0.5f) * (float)r->width;
+	*sy = (0.5f - clip[1] / clip[3] * 0.5f) * (float)r->height;
+	*depth = clip[2] / clip[3];
+	return 1;
+}
+
+int silk_renderer_pick_particle(const SilkRenderer *r, const SilkSceneData *scene,
+	int mouse_x, int mouse_y, uint32_t *particle_index)
+{
+	float best = 26.0f * 26.0f;
+	uint32_t i, found = UINT32_MAX;
+	if (r == NULL || scene == NULL || particle_index == NULL || !r->initialized)
+		return 0;
+
+	for (i = 0u; i < scene->stock_vertex_count; ++i) {
+		const SilkParticle *p = &scene->particles[i];
+		SilkVec3 pos = { p->rest[0], p->rest[1], p->rest[2] };
+		float x, y, z, dx, dy, d2;
+		if (!silk_project(r, pos, &x, &y, &z) || z < 0.0f || z > 1.0f)
+			continue;
+		dx = x - (float)mouse_x;
+		dy = y - (float)mouse_y;
+		d2 = dx * dx + dy * dy;
+		if (d2 < best) {
+			best = d2;
+			found = i;
+		}
+	}
+	if (found == UINT32_MAX)
+		return 0;
+	*particle_index = found;
+	return 1;
+}
+
+SilkVec3 silk_renderer_drag_target(const SilkRenderer *r,
+	const SilkSceneData *scene, uint32_t particle_index, int dx, int dy)
+{
+	SilkVec3 target = { 0.0f, 1.0f, 0.0f };
+	const float scale = 2.0f * r->distance * tanf(0.72f * 0.5f) /
+		(float)(r->height ? r->height : 1u);
+	const float right_x = cosf(r->yaw);
+	const float right_z = -sinf(r->yaw);
+	if (scene == NULL || particle_index >= scene->stock_vertex_count)
+		return target;
+
+	target.x = scene->particles[particle_index].rest[0] + right_x * (float)dx * scale;
+	target.y = scene->particles[particle_index].rest[1] - (float)dy * scale;
+	target.z = scene->particles[particle_index].rest[2] + right_z * (float)dx * scale;
+	return target;
+}
+
+void silk_renderer_destroy(SilkRenderer *r)
+{
+	if (r == NULL)
+		return;
+	if (r->context != NULL)
+		ID3D11DeviceContext_ClearState(r->context);
+	SAFE_RELEASE(r->rtv);
+	SAFE_RELEASE(r->dsv);
+	SAFE_RELEASE(r->depth_texture);
+	SAFE_RELEASE(r->solid_vs);
+	SAFE_RELEASE(r->solid_ps);
+	SAFE_RELEASE(r->stock_vs);
+	SAFE_RELEASE(r->stock_ps);
+	SAFE_RELEASE(r->cloth_cs);
+	SAFE_RELEASE(r->solid_layout);
+	SAFE_RELEASE(r->stock_layout);
+	SAFE_RELEASE(r->camera_cb);
+	SAFE_RELEASE(r->cloth_cb);
+	SAFE_RELEASE(r->stock_blend);
+	SAFE_RELEASE(r->stock_depth);
+	SAFE_RELEASE(r->rasterizer);
+	SAFE_RELEASE(r->body_vb);
+	SAFE_RELEASE(r->body_ib);
+	SAFE_RELEASE(r->skirt_vb);
+	SAFE_RELEASE(r->skirt_ib);
+	SAFE_RELEASE(r->stock_uv_vb);
+	SAFE_RELEASE(r->stock_ib);
+	SAFE_RELEASE(r->particle_srv[0]);
+	SAFE_RELEASE(r->particle_srv[1]);
+	SAFE_RELEASE(r->particle_uav[0]);
+	SAFE_RELEASE(r->particle_uav[1]);
+	SAFE_RELEASE(r->particle_buffer[0]);
+	SAFE_RELEASE(r->particle_buffer[1]);
+	SAFE_RELEASE(r->swap_chain);
+	SAFE_RELEASE(r->context);
+	SAFE_RELEASE(r->device);
+	ZeroMemory(r, sizeof(*r));
+}

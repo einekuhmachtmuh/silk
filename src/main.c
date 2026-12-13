@@ -1,0 +1,227 @@
+#include "silk.h"
+#include <windowsx.h>
+#include <math.h>
+
+typedef struct SilkApp {
+	HINSTANCE instance;
+	HWND window;
+	SilkRenderer renderer;
+	SilkSceneData scene;
+	uint32_t drag_index;
+	int drag_enabled;
+	int camera_drag;
+	int drag_origin_x;
+	int drag_origin_y;
+	float drag_yaw;
+	float drag_pitch;
+	SilkVec3 drag_point;
+	int running;
+} SilkApp;
+
+static SilkApp g_app;
+
+static float silk_clampf(float value, float lo, float hi)
+{
+	return value < lo ? lo : (value > hi ? hi : value);
+}
+
+static LRESULT CALLBACK silk_window_proc(HWND window, UINT message,
+	WPARAM wparam, LPARAM lparam)
+{
+	SilkApp *app = (SilkApp *)GetWindowLongPtrW(window, GWLP_USERDATA);
+
+	if (message == WM_NCCREATE) {
+		CREATESTRUCTW *create = (CREATESTRUCTW *)lparam;
+		app = (SilkApp *)create->lpCreateParams;
+		SetWindowLongPtrW(window, GWLP_USERDATA, (LONG_PTR)app);
+	}
+
+	switch (message) {
+	case WM_ERASEBKGND:
+		return 1;
+	case WM_SIZE:
+		if (app != NULL && app->renderer.initialized && wparam != SIZE_MINIMIZED)
+			silk_renderer_resize(&app->renderer,
+				(UINT)LOWORD(lparam), (UINT)HIWORD(lparam));
+		return 0;
+	case WM_LBUTTONDOWN:
+		if (app != NULL && app->renderer.initialized) {
+			const int x = GET_X_LPARAM(lparam);
+			const int y = GET_Y_LPARAM(lparam);
+			uint32_t picked;
+			SetCapture(window);
+			app->drag_origin_x = x;
+			app->drag_origin_y = y;
+			if (silk_renderer_pick_particle(&app->renderer, &app->scene, x, y, &picked)) {
+				app->drag_index = picked;
+				app->drag_enabled = 1;
+				app->drag_point = silk_renderer_drag_target(&app->renderer,
+					&app->scene, picked, 0, 0);
+			} else {
+				app->drag_index = UINT32_MAX;
+				app->drag_enabled = 0;
+				app->camera_drag = 1;
+				app->drag_yaw = app->renderer.yaw;
+				app->drag_pitch = app->renderer.pitch;
+			}
+		}
+		return 0;
+	case WM_MOUSEMOVE:
+		if (app != NULL && (wparam & MK_LBUTTON) != 0) {
+			const int x = GET_X_LPARAM(lparam);
+			const int y = GET_Y_LPARAM(lparam);
+			if (app->drag_enabled && app->drag_index != UINT32_MAX) {
+				/* Only the drag anchor crosses the CPU/GPU boundary. */
+				app->drag_point = silk_renderer_drag_target(&app->renderer,
+					&app->scene, app->drag_index, x - app->drag_origin_x,
+					y - app->drag_origin_y);
+			} else if (app->camera_drag) {
+				app->renderer.yaw = app->drag_yaw + (float)(x - app->drag_origin_x) * 0.008f;
+				app->renderer.pitch = silk_clampf(app->drag_pitch +
+					(float)(y - app->drag_origin_y) * 0.006f, -0.58f, 0.58f);
+			}
+		}
+		return 0;
+	case WM_LBUTTONUP:
+		if (app != NULL) {
+			app->drag_enabled = 0;
+			app->camera_drag = 0;
+			app->drag_index = UINT32_MAX;
+			ReleaseCapture();
+		}
+		return 0;
+	case WM_MOUSEWHEEL:
+		if (app != NULL) {
+			const short delta = (short)HIWORD(wparam);
+			app->renderer.distance = silk_clampf(app->renderer.distance *
+				(delta > 0 ? 0.90f : 1.11f), 4.4f, 15.0f);
+		}
+		return 0;
+	case WM_KEYDOWN:
+		if (wparam == VK_ESCAPE) {
+			DestroyWindow(window);
+			return 0;
+		}
+		return 0;
+	case WM_DESTROY:
+		PostQuitMessage(0);
+		return 0;
+	default:
+		return DefWindowProcW(window, message, wparam, lparam);
+	}
+}
+
+static int silk_create_window(SilkApp *app)
+{
+	WNDCLASSEXW wc;
+	RECT rect = { 0, 0, 1280, 900 };
+	DWORD style = WS_OVERLAPPEDWINDOW;
+	const wchar_t *class_name = L"SilkNativeD3D11Window";
+
+	ZeroMemory(&wc, sizeof(wc));
+	wc.cbSize = sizeof(wc);
+	wc.style = CS_HREDRAW | CS_VREDRAW;
+	wc.lpfnWndProc = silk_window_proc;
+	wc.hInstance = app->instance;
+	wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
+	wc.hbrBackground = NULL;
+	wc.lpszClassName = class_name;
+	if (!RegisterClassExW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+		return 0;
+
+	AdjustWindowRect(&rect, style, FALSE);
+	app->window = CreateWindowExW(0u, class_name, L"Filament Native - 墨黑 120D",
+		style, CW_USEDEFAULT, CW_USEDEFAULT,
+		rect.right - rect.left, rect.bottom - rect.top,
+		NULL, NULL, app->instance, app);
+	return app->window != NULL;
+}
+
+static void silk_set_executable_directory(void)
+{
+	wchar_t path[MAX_PATH];
+	DWORD length = GetModuleFileNameW(NULL, path, MAX_PATH);
+	DWORD i;
+	if (length == 0u || length >= MAX_PATH)
+		return;
+	for (i = length; i > 0u; --i) {
+		if (path[i - 1u] == L'\\' || path[i - 1u] == L'/') {
+			path[i - 1u] = L'\0';
+			SetCurrentDirectoryW(path);
+			return;
+		}
+	}
+}
+
+int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, int show)
+{
+	LARGE_INTEGER frequency, previous_time, current_time;
+	MSG message;
+	(void)previous;
+	(void)command_line;
+
+	ZeroMemory(&g_app, sizeof(g_app));
+	silk_set_executable_directory();
+	g_app.instance = instance;
+	g_app.drag_index = UINT32_MAX;
+
+	silk_scene_build(&g_app.scene);
+	if (g_app.scene.particles == NULL || g_app.scene.stock_vertex_count == 0u ||
+		g_app.scene.body.index_count == 0u || g_app.scene.skirt.index_count == 0u) {
+		MessageBoxW(NULL, L"無法配置布料網格。", L"Filament Native", MB_OK | MB_ICONERROR);
+		silk_scene_destroy(&g_app.scene);
+		return 1;
+	}
+
+	if (!silk_create_window(&g_app)) {
+		MessageBoxW(NULL, L"無法建立 Win32 視窗。", L"Filament Native", MB_OK | MB_ICONERROR);
+		silk_scene_destroy(&g_app.scene);
+		return 1;
+	}
+	ShowWindow(g_app.window, show);
+	UpdateWindow(g_app.window);
+
+	if (!silk_renderer_init(&g_app.renderer, g_app.window, &g_app.scene)) {
+		DestroyWindow(g_app.window);
+		silk_scene_destroy(&g_app.scene);
+		return 2;
+	}
+
+	QueryPerformanceFrequency(&frequency);
+	QueryPerformanceCounter(&previous_time);
+	g_app.running = 1;
+
+	while (g_app.running) {
+		while (PeekMessageW(&message, NULL, 0u, 0u, PM_REMOVE)) {
+			if (message.message == WM_QUIT) {
+				g_app.running = 0;
+				break;
+			}
+			TranslateMessage(&message);
+			DispatchMessageW(&message);
+		}
+		if (!g_app.running)
+			break;
+
+		if (IsIconic(g_app.window)) {
+			WaitMessage();
+			QueryPerformanceCounter(&previous_time);
+			continue;
+		}
+
+		QueryPerformanceCounter(&current_time);
+		{
+			const float dt = (float)((double)(current_time.QuadPart - previous_time.QuadPart) /
+				(double)frequency.QuadPart);
+			static float elapsed = 0.0f;
+			elapsed += dt;
+			silk_renderer_draw(&g_app.renderer, &g_app.scene, dt, elapsed,
+				g_app.drag_index, g_app.drag_point, g_app.drag_enabled);
+		}
+		previous_time = current_time;
+	}
+
+	silk_renderer_destroy(&g_app.renderer);
+	silk_scene_destroy(&g_app.scene);
+	return 0;
+}
