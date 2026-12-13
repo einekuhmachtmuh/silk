@@ -503,7 +503,7 @@ static void silk_dispatch_cloth(SilkRenderer *r, float dt, float elapsed,
 	cb.time = elapsed;
 	cb.wind_strength = 0.0f;
 	cb.drag_strength = 48.0f;
-	cb.particle_count = scene->stock_vertex_count;
+	cb.particle_count = SILK_PARTICLE_COUNT;
 	cb.grid_u = SILK_SOCK_U;
 	cb.grid_v = SILK_SOCK_V;
 	cb.grid_stride = SILK_GRID_VERTS;
