@@ -180,6 +180,7 @@ static float silk_saddle_floor(float f)
 {
 	return silk_cut_height(SILK_SADDLE_ANGLE+(2.0f*PI_F-2.0f*SILK_SADDLE_ANGLE)*f);
 }
+static float silk_inguinal_recess(float x,float y);
 #define ARCH_SAMPLES 256u
 static const float arch_center_y=3.55f,arch_center_z=-.035f;
 static float arch_offsets[ARCH_SAMPLES+1u];
@@ -475,7 +476,7 @@ static float silk_skirt_sample(const float *field,float x,float y,float z)
 static void silk_build_skirt_hull(SilkSkirtContext *ctx)
 {
 	const unsigned stride=SKIRT_HULL_A+1u;
-	SilkVec3 points[2u*SKIRT_HULL_A];
+	SilkVec3 points[4u*SKIRT_HULL_A];
 	float supports[SKIRT_HULL_A],sn[SKIRT_HULL_A],cs[SKIRT_HULL_A];
 	unsigned j,a,k,i;
 	float dy=(SKIRT_MAX_Y-SKIRT_MIN_Y)/(float)SKIRT_HULL_Y;
