@@ -4,7 +4,28 @@ struct Particle
 	float4 velocity;
 	float4 rest;
 };
+struct StitchNode
+{
+	uint representative;
+	uint adjacentOffset;
+	uint adjacentCount;
+	uint faceOffset;
+	uint faceCount;
+	uint copyCount;
+	float weight;
+	float loadWeight;
+};
+struct StitchFace
+{
+	uint a;
+	uint b;
+	uint c;
+};
 StructuredBuffer<Particle> SourceParticles : register(t0);
+StructuredBuffer<StitchNode> StitchNodes : register(t1);
+StructuredBuffer<uint> StitchParticleNode : register(t2);
+StructuredBuffer<uint> StitchAdjacency : register(t3);
+StructuredBuffer<StitchFace> StitchFaces : register(t4);
 RWStructuredBuffer<Particle> DestinationParticles : register(u0);
 
 cbuffer ClothParameters : register(b0)
@@ -33,6 +54,8 @@ cbuffer ClothParameters : register(b0)
 	float gDragV;
 	float gDragRadius;
 	float gPad4;
+	uint gStitchPatchEnabled;
+	uint3 gStitchPad;
 };
 
 static const float TAU = 6.28318530718;
@@ -79,25 +102,91 @@ float PatchWeight(uint id, uint anchorLeg)
 	return pow(saturate(1.0 - normalizedDistance), 2.35);
 }
 
+float3 StitchNodeNormal(uint nodeId)
+{
+	StitchNode node = StitchNodes[nodeId];
+	float3 normal = 0.0;
+	for (uint i = 0u; i < node.faceCount; i++)
+	{
+		StitchFace face = StitchFaces[node.faceOffset + i];
+		float3 a = SourceParticles[face.a].position.xyz;
+		float3 b = SourceParticles[face.b].position.xyz;
+		float3 c = SourceParticles[face.c].position.xyz;
+		normal += cross(b - a, c - a);
+	}
+	float lengthSquared = dot(normal, normal);
+	return lengthSquared > 1.0e-16 ? normal * rsqrt(lengthSquared) : float3(0.0, 1.0, 0.0);
+}
+
 [numthreads(64, 1, 1)] void CSMain(uint3 dispatchId : SV_DispatchThreadID)
 {
 	uint id = dispatchId.x;
 	if (id >= gParticleCount)
 		return;
 	Particle particle = SourceParticles[id];
-	uint legParticleCount = 2 * gGridStride;
-	/* The sewn saddle remains on the fitted source surface. */
-	if (id >= legParticleCount)
-	{
-		DestinationParticles[id] = particle;
-		return;
-	}
-
-	/* No source cloth interaction is active: preserve the fitted rest geometry. */
 	if (gDragEnabled == 0)
 	{
 		particle.position = particle.rest;
 		particle.velocity = 0.0;
+		DestinationParticles[id] = particle;
+		return;
+	}
+
+	if (gStitchPatchEnabled != 0)
+	{
+		uint nodeId = StitchParticleNode[id];
+		if (nodeId == 0xffffffff)
+		{
+			particle.position = particle.rest;
+			particle.velocity = 0.0;
+			DestinationParticles[id] = particle;
+			return;
+		}
+		StitchNode node = StitchNodes[nodeId];
+		if (node.weight <= 0.0)
+		{
+			particle.position = particle.rest;
+			particle.velocity = 0.0;
+			DestinationParticles[id] = particle;
+			return;
+		}
+
+		Particle representative = SourceParticles[node.representative];
+		float3 displacement = representative.position.xyz - representative.rest.xyz;
+		float3 neighbourCoupling = 0.0;
+		for (uint k = 0u; k < node.adjacentCount; k++)
+		{
+			uint adjacentId = StitchAdjacency[node.adjacentOffset + k];
+			StitchNode adjacentNode = StitchNodes[adjacentId];
+			Particle adjacent = SourceParticles[adjacentNode.representative];
+			neighbourCoupling += adjacent.position.xyz - adjacent.rest.xyz - displacement;
+		}
+
+		float3 target = 0.0;
+		if (gDragEnabled == 1)
+			target = float3(gDragX - gDragOriginX, gDragY - gDragOriginY, gDragZ - gDragOriginZ);
+		float3 normal = StitchNodeNormal(nodeId);
+		float normalLoad = dot(target, normal);
+		float lift = max(0.0, normalLoad);
+		float slide = 0.08 + 0.60 * smoothstep(0.09, 0.44, lift);
+		float shear = length(target - normalLoad * normal);
+		float outward = (1.0 - slide) * lift + 0.25 * shear;
+		target = slide * target + outward * normal;
+
+		float damping = gDragEnabled == 1 ? 34.0 : 2.0 * sqrt(gStiffness);
+		float3 force = (target * node.weight - displacement) * gStiffness +
+			neighbourCoupling * gDragStrength;
+		float3 velocity = (representative.velocity.xyz + force * gDt) * exp(-damping * gDt);
+		float3 nextPosition = representative.rest.xyz + displacement + velocity * gDt;
+		particle.position = float4(nextPosition, 1.0);
+		particle.velocity = float4(velocity, 0.0);
+		DestinationParticles[id] = particle;
+		return;
+	}
+
+	uint legParticleCount = 2 * gGridStride;
+	if (id >= legParticleCount)
+	{
 		DestinationParticles[id] = particle;
 		return;
 	}
@@ -156,8 +245,6 @@ float PatchWeight(uint id, uint anchorLeg)
 		neighbourCoupling += otherDisplacement - displacement;
 	}
 
-	/* Match silk.html physics(): local target spring, neighbour coupling,
-	 * and the original held/released damping constants. */
 	float3 target = 0.0;
 	if (gDragEnabled == 1)
 		target = float3(gDragX - gDragOriginX, gDragY - gDragOriginY, gDragZ - gDragOriginZ);
@@ -166,7 +253,6 @@ float PatchWeight(uint id, uint anchorLeg)
 	float3 velocity = (particle.velocity.xyz + force * gDt) * exp(-damping * gDt);
 	float3 nextPosition = restP + displacement + velocity * gDt;
 
-	/* Preserve contact against the actual fitted rest surface. */
 	float3 restAcross = SourceParticles[right].rest.xyz - SourceParticles[left].rest.xyz;
 	float3 restVertical = SourceParticles[up].rest.xyz - SourceParticles[down].rest.xyz;
 	float3 surfaceNormal = normalize(cross(restAcross, restVertical));
