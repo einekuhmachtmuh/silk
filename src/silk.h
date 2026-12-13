@@ -78,6 +78,10 @@ typedef struct SilkClothCB {
 	float stiffness;
 	float pad0;
 	float pad1;
+	float drag_origin_x;
+	float drag_origin_y;
+	float drag_origin_z;
+	float pad2;
 } SilkClothCB;
 
 typedef struct SilkRenderer {
