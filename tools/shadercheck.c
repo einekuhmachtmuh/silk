@@ -13,15 +13,11 @@ typedef struct ShaderCase
 	const char *target;
 } ShaderCase;
 
-
 static int validate_skirt_input_layout(const ShaderCase *test, ID3DBlob *bytecode)
 {
 	static const char *semantics[4] = {"POSITION", "NORMAL", "TEXCOORD", "TEXCOORD"};
 	static const DXGI_FORMAT formats[4] = {
-		DXGI_FORMAT_R32G32B32_FLOAT,
-		DXGI_FORMAT_R32G32B32_FLOAT,
-		DXGI_FORMAT_R32G32_FLOAT,
-		DXGI_FORMAT_R32_FLOAT};
+		DXGI_FORMAT_R32G32B32_FLOAT, DXGI_FORMAT_R32G32B32_FLOAT, DXGI_FORMAT_R32G32_FLOAT, DXGI_FORMAT_R32_FLOAT};
 	static const UINT semantic_indices[4] = {0u, 0u, 0u, 1u};
 	static const UINT offsets[4] = {0u, 12u, 24u, 32u};
 	D3D11_INPUT_ELEMENT_DESC elements[4];
@@ -42,16 +38,8 @@ static int validate_skirt_input_layout(const ShaderCase *test, ID3DBlob *bytecod
 		elements[i].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
 	}
 
-	hr = D3D11CreateDevice(NULL,
-						   D3D_DRIVER_TYPE_WARP,
-						   NULL,
-						   0u,
-						   NULL,
-						   0u,
-						   D3D11_SDK_VERSION,
-						   &device,
-						   &feature_level,
-						   &context);
+	hr = D3D11CreateDevice(
+		NULL, D3D_DRIVER_TYPE_WARP, NULL, 0u, NULL, 0u, D3D11_SDK_VERSION, &device, &feature_level, &context);
 	if (FAILED(hr))
 	{
 		fprintf(stderr, "WARP device creation failed for %s (0x%08lx)\n", test->entry, (unsigned long)hr);
