@@ -487,7 +487,10 @@ static SilkVec3 silk_body_point(void *opaque,float u,float v)
 	SilkPointContext *ctx=(SilkPointContext *)opaque;
 	if(ctx->kind==0)return silk_leg_point(u,v,ctx->side,0);
 	if(ctx->kind==1){
-		float a=u*2.0f*PI_F,y=TORSO_HEIGHT+(LOWER_ABDOMEN_Y-TORSO_HEIGHT)*v;
+		float start=(u-.5f)*2.0f*PI_F;
+		float finish=silk_abdomen_azimuth(u);
+		float a=start+(finish-start)*v;
+		float y=TORSO_HEIGHT+(LOWER_ABDOMEN_Y-TORSO_HEIGHT)*v;
 		return pelvic_surface(y,sinf(a),cosf(a));
 	}
 	return silk_abdomen_point(u,v);
