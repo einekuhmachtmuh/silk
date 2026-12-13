@@ -23,6 +23,7 @@ $(BUILD_DIR)/shadercheck.exe: tools/shadercheck.c | $(BUILD_DIR)
 
 check-shaders: $(BUILD_DIR)/shadercheck.exe
 	./$(BUILD_DIR)/shadercheck.exe
+	cd $(BUILD_DIR) && ./shadercheck.exe
 
 $(BUILD_DIR)/stitch_test.exe: tests/stitch_test.c src/stitch.c src/silk.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -static -static-libgcc -o $@ tests/stitch_test.c src/stitch.c -lm
