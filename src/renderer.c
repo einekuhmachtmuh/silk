@@ -311,7 +311,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	D3D11_FEATURE_DATA_THREADING threading;
 	ID3DBlob *solid_vs_blob = NULL, *stock_vs_blob = NULL;
 	ID3DBlob *blob = NULL;
-	D3D11_INPUT_ELEMENT_DESC solid_elements[3];
+	D3D11_INPUT_ELEMENT_DESC solid_elements[4];
 	D3D11_INPUT_ELEMENT_DESC stock_element;
 	D3D11_BUFFER_DESC cb_desc;
 	HRESULT hr;
@@ -386,7 +386,12 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	solid_elements[2].Format = DXGI_FORMAT_R32G32_FLOAT;
 	solid_elements[2].AlignedByteOffset = 24u;
 	solid_elements[2].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
-	if (FAILED(ID3D11Device_CreateInputLayout(r->device, solid_elements, 3u,
+	solid_elements[3].SemanticName = "TEXCOORD";
+	solid_elements[3].SemanticIndex = 1u;
+	solid_elements[3].Format = DXGI_FORMAT_R32_FLOAT;
+	solid_elements[3].AlignedByteOffset = 32u;
+	solid_elements[3].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
+	if (FAILED(ID3D11Device_CreateInputLayout(r->device, solid_elements, 4u,
 		silk_blob_pointer(solid_vs_blob), silk_blob_size(solid_vs_blob),
 		&r->solid_layout)))
 		goto fail;
