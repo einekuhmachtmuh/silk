@@ -252,6 +252,7 @@ static SilkVec3 silk_tights_support(float theta,int side,float y)
 	SilkVec3 across=sub3(silk_tights_form(theta+d,side,y),silk_tights_form(theta-d,side,y));
 	SilkVec3 up=sub3(silk_tights_form(theta,side,y+d),silk_tights_form(theta,side,y-d));
 	SilkVec3 n=cross3(across,up);
+	n.x*=-(float)side;n.y*=-(float)side;n.z*=-(float)side;
 	float medial=-cosf(theta),ax=fabsf(p.x),cut=silk_cut_height(theta),ny,nz;
 	float seam=smooth_s(.48f,SQRT_HALF,medial)*smooth_s(cut-.10f,cut,y);
 	if(seam>0.0f&&y<3.444f){
