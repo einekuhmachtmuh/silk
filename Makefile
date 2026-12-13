@@ -21,7 +21,7 @@ $(BUILD_DIR)/$(TARGET): $(OBJECTS) $(SHADERS)
 verify: $(BUILD_DIR)/$(TARGET)
 	@echo "Checking imported DLLs..."
 	@objdump -p $(BUILD_DIR)/$(TARGET) | grep "DLL Name" || true
-	@if objdump -p $(BUILD_DIR)/$(TARGET) | grep -Ei 'DLL Name:.*(msys-|libgcc|libwinpthread|lib[^ ]*\\.dll|mingw)' ; then \
+	@if objdump -p $(BUILD_DIR)/$(TARGET) | grep -Ei 'DLL Name:.*(msys-|libgcc|libwinpthread|lib[^ ]*[.]dll|mingw)' ; then \
 		echo "ERROR: executable still imports a MinGW/MSYS2 runtime DLL."; exit 1; \
 	else echo "No MinGW/MSYS2 runtime DLL imports detected."; fi
 package: all
