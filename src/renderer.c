@@ -1220,14 +1220,6 @@ void silk_renderer_destroy(SilkRenderer *r)
 	SAFE_RELEASE(r->stitch_particle_node_buffer);
 	SAFE_RELEASE(r->stitch_adjacency_buffer);
 	SAFE_RELEASE(r->stitch_face_buffer);
-	SAFE_RELEASE(r->stitch_node_srv);
-	SAFE_RELEASE(r->stitch_particle_node_srv);
-	SAFE_RELEASE(r->stitch_adjacency_srv);
-	SAFE_RELEASE(r->stitch_face_srv);
-	SAFE_RELEASE(r->stitch_node_buffer);
-	SAFE_RELEASE(r->stitch_particle_node_buffer);
-	SAFE_RELEASE(r->stitch_adjacency_buffer);
-	SAFE_RELEASE(r->stitch_face_buffer);
 	SAFE_RELEASE(r->stock_uv_vb);
 	SAFE_RELEASE(r->stock_ib);
 	SAFE_RELEASE(r->particle_srv[0]);
