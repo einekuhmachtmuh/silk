@@ -29,10 +29,16 @@ struct StitchFace
 	uint b;
 	uint c;
 };
+struct StockAttribute
+{
+	float3 restWale;
+	float3 riseWeave;
+};
 StructuredBuffer<Particle> gParticles : register(t0);
 StructuredBuffer<uint> gParticleStitchNodes : register(t1);
 StructuredBuffer<StitchNode> gStitchNodes : register(t2);
 StructuredBuffer<StitchFace> gStitchFaces : register(t3);
+StructuredBuffer<StockAttribute> gStockAttributes : register(t4);
 
 float3 ResolveStitchNormal(uint particleId, float3 fallback)
 {
@@ -80,6 +86,7 @@ struct VSOutput
 	float3 wale : TEXCOORD2;
 	float2 uv : TEXCOORD3;
 	float elongation : TEXCOORD4;
+	float3 riseChart : TEXCOORD5;
 };
 
 VSOutput VSMain(VSInput input)
@@ -99,13 +106,16 @@ VSOutput VSMain(VSInput input)
 		float3 across = gParticles[rightId].position.xyz - gParticles[leftId].position.xyz;
 		float3 vertical = gParticles[upId].position.xyz - gParticles[downId].position.xyz;
 		float3 normal = ResolveStitchNormal(id, normalize(cross(across, vertical)));
+		StockAttribute attribute = gStockAttributes[id];
+
 		float4 wp = mul(float4(p.position.xyz, 1), gWorld);
 		o.position = mul(float4(p.position.xyz, 1), gMvp);
 		o.worldPosition = wp.xyz;
 		o.normal = normalize(mul(float4(normal, 0), gWorld).xyz);
-		o.wale = normalize(mul(float4(normalize(vertical), 0), gWorld).xyz);
+		o.wale = normalize(mul(float4(attribute.restWale, 0), gWorld).xyz);
 		o.uv = input.uv;
 		o.elongation = 0.0;
+		o.riseChart = attribute.riseWeave;
 		return o;
 	}
 	uint local = id % GRID_STRIDE;
@@ -134,15 +144,17 @@ VSOutput VSMain(VSInput input)
 	float3 restVertical = restUp - restDown;
 	float stretchU = length(across) / max(length(restAcross), 1.e-5) - 1.0;
 	float stretchV = length(vertical) / max(length(restVertical), 1.e-5) - 1.0;
-	float3 wale = normalize(vertical);
 	float3 normal = ResolveStitchNormal(id, normalize(cross(across, vertical)));
+	StockAttribute attribute = gStockAttributes[id];
+
 	float4 wp = mul(float4(pos, 1), gWorld);
 	o.position = mul(float4(pos, 1), gMvp);
 	o.worldPosition = wp.xyz;
 	o.normal = normalize(mul(float4(normal, 0), gWorld).xyz);
-	o.wale = normalize(mul(float4(wale, 0), gWorld).xyz);
+o.wale = normalize(mul(float4(attribute.restWale, 0), gWorld).xyz);
 	o.uv = input.uv;
 	o.elongation = clamp(max(stretchU, stretchV), 0.0, 5.0);
+	o.riseChart = attribute.riseWeave;
 	return o;
 }
 float hash21(float2 p)
@@ -217,6 +229,8 @@ float4 PSMain(VSOutput input) : SV_TARGET
 	float3 V = sightLine(input.worldPosition);
 	float facing = abs(dot(N, V));
 	float4 detail = knitDetail(input.uv);
+	if (input.riseChart.z > 0.0)
+		detail = lerp(detail, knitDetail(input.riseChart.xy), input.riseChart.z);
 	float knit = detail.x, loops = detail.y, slub = detail.z, wale = detail.w;
 	float pull = clamp(input.elongation, 0.0, 5.0);
 	float retained = 1.0 / (1.0 + 2.65 * pull);
@@ -249,6 +263,10 @@ float4 PSMain(VSOutput input) : SV_TARGET
 	C += float3(.023, .023, .026) * pow(1.0 - facing, 3.6);
 	C += float3(.032, .049, .050) * min(pull, 1.4);
 	float rib = band(input.uv.x * 189.0 + .13 * cos(TAU * input.uv.y * 82.0));
+	if (input.riseChart.z > 0.0)
+		rib = lerp(rib,
+				band(input.riseChart.x * 189.0 + .13 * cos(TAU * input.riseChart.y * 82.0)),
+				input.riseChart.z);
 	float stretchedKnit = lerp(.53 * knit + .47 * rib, rib, .55 * smoothstep(.65, 1.8, pull));
 	float thinSheet = 1.0 - pow(1.0 - clamp(density, .001, .992), retained);
 	density = thinSheet;

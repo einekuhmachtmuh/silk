@@ -73,6 +73,12 @@ typedef struct SilkParticle
 	float rest[4];
 } SilkParticle;
 
+typedef struct SilkStockAttribute
+{
+	float rest_wale[3];
+	float rise_weave[3];
+} SilkStockAttribute;
+
 typedef struct SilkStitchNode
 {
 	uint32_t representative;
@@ -101,6 +107,7 @@ typedef struct SilkSceneData
 	SilkSkirtSim *skirt_sim;
 	SilkParticle *particles;
 	float *stock_uv;
+	SilkStockAttribute *stock_attributes;
 	uint32_t *stock_indices;
 	uint32_t stock_vertex_count;
 	uint32_t stock_index_count;
@@ -184,6 +191,12 @@ typedef struct SilkRenderer
 	ID3D11RasterizerState *rasterizer;
 	ID3D11Texture2D *wool_texture;
 	ID3D11ShaderResourceView *wool_srv;
+	ID3D11Texture2D *skin_photo_texture;
+	ID3D11Texture2D *skin_grain_texture;
+	ID3D11Texture2D *skin_dermis_texture;
+	ID3D11ShaderResourceView *skin_photo_srv;
+	ID3D11ShaderResourceView *skin_grain_srv;
+	ID3D11ShaderResourceView *skin_dermis_srv;
 	ID3D11SamplerState *fabric_sampler;
 
 	ID3D11Buffer *body_vb;
@@ -199,6 +212,8 @@ typedef struct SilkRenderer
 	ID3D11Buffer *waistband_ib;
 	uint32_t waistband_index_count;
 	ID3D11Buffer *stock_uv_vb;
+	ID3D11Buffer *stock_attribute_buffer;
+	ID3D11ShaderResourceView *stock_attribute_srv;
 	ID3D11Buffer *stock_ib;
 	uint32_t stock_index_count;
 
@@ -228,6 +243,7 @@ typedef struct SilkRenderer
 	int initialized;
 	int driver_command_lists;
 	int driver_concurrent_creates;
+	int com_initialized;
 } SilkRenderer;
 
 typedef struct SilkJobPool SilkJobPool;
@@ -269,6 +285,7 @@ void silk_renderer_draw(SilkRenderer *renderer,
 						float dt,
 						float elapsed,
 						uint32_t drag_index,
+						SilkVec3 drag_origin,
 						SilkVec3 drag_point,
 						int drag_enabled);
 int silk_renderer_pick_surface(
@@ -277,6 +294,6 @@ SilkVec3 silk_renderer_skirt_drag_delta(const SilkRenderer *renderer, int dx, in
 int silk_renderer_pick_particle(
 	const SilkRenderer *renderer, const SilkSceneData *scene, int mouse_x, int mouse_y, uint32_t *particle_index);
 SilkVec3 silk_renderer_drag_target(
-	const SilkRenderer *renderer, const SilkSceneData *scene, uint32_t particle_index, int dx, int dy);
+	const SilkRenderer *renderer, SilkVec3 origin, int dx, int dy);
 
 #endif

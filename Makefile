@@ -8,12 +8,12 @@ SHADERS := shaders/solid.hlsl shaders/cloth_cs.hlsl shaders/stocking.hlsl shader
 CPPFLAGS := -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602
 CFLAGS := -std=c11 -O3 -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections
 LDFLAGS := -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va
-LDLIBS := -ld3d11 -ldxgi -ld3dcompiler -luser32 -lgdi32 -lkernel32 -luuid
+LDLIBS := -ld3d11 -ldxgi -ld3dcompiler -lwindowscodecs -lole32 -luser32 -lgdi32 -lkernel32 -luuid
 .PHONY: all clean package verify stage-shaders check-shaders check-stitch check-wool
 all: $(BUILD_DIR)/$(TARGET) stage-shaders check-shaders check-stitch check-wool
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
-$(BUILD_DIR)/%.o: src/%.c src/silk.h | $(BUILD_DIR)
+$(BUILD_DIR)/%.o: src/%.c src/silk.h src/resource.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 stage-shaders: $(SHADERS) | $(BUILD_DIR)
 	mkdir -p $(BUILD_DIR)/shader

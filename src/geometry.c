@@ -96,6 +96,19 @@ static void normalize3(SilkVec3 *v)
 	else
 		*v = v3(0, 0, 1);
 }
+static void normalize3_zero(SilkVec3 *v)
+{
+	float q = sqrtf(v->x * v->x + v->y * v->y + v->z * v->z);
+	if (q > 1e-12f)
+	{
+		v->x /= q;
+		v->y /= q;
+		v->z /= q;
+	}
+	else
+		*v = v3(0.0f, 0.0f, 0.0f);
+}
+
 
 static float curve_sample(const float rows[][5], unsigned count, float x, unsigned column)
 {
@@ -1026,14 +1039,43 @@ static void silk_build_body(void *arg)
 {
 	SilkSceneData *scene = (SilkSceneData *)arg;
 	SilkPointContext left = {0, -1}, right = {0, 1}, yoke = {1, 0}, abdomen = {2, 0};
-	uint32_t first, i;
-	silk_mesh_append(&scene->body, 128, 140, silk_body_point, &left);
-	silk_mesh_append(&scene->body, 128, 140, silk_body_point, &right);
-	silk_mesh_append(&scene->body, 168, 22, silk_body_point, &yoke);
+	uint32_t first, i, j;
+
 	first = scene->body.vertex_count;
-	silk_mesh_append(&scene->body, 168, 100, silk_body_point, &abdomen);
+	silk_mesh_append(&scene->body, 128, 140, silk_body_point, &left);
+	for (i = first; i < scene->body.vertex_count; i++)
+		scene->body.vertices[i].detail = -1.0f;
+
+	first = scene->body.vertex_count;
+	silk_mesh_append(&scene->body, 128, 140, silk_body_point, &right);
 	for (i = first; i < scene->body.vertex_count; i++)
 		scene->body.vertices[i].detail = 1.0f;
+
+	first = scene->body.vertex_count;
+	silk_mesh_append(&scene->body, 168, 22, silk_body_point, &yoke);
+	for (j = 0u; j <= 22u; j++)
+		for (i = 0u; i <= 168u; i++)
+		{
+			const float u = (float)i / 168.0f;
+			const float v = (float)j / 22.0f;
+			const float start = (u - 0.5f) * 2.0f * PI_F;
+			const float finish = silk_abdomen_azimuth(u);
+			SilkVertex *vertex = &scene->body.vertices[first + j * 169u + i];
+			vertex->uv[0] = 0.5f + (start + (finish - start) * v) / (2.0f * PI_F);
+			vertex->detail = 2.0f;
+		}
+
+	first = scene->body.vertex_count;
+	silk_mesh_append(&scene->body, 168, 100, silk_body_point, &abdomen);
+	for (j = 0u; j <= 100u; j++)
+		for (i = 0u; i <= 168u; i++)
+		{
+			const float u = (float)i / 168.0f;
+			SilkVertex *vertex = &scene->body.vertices[first + j * 169u + i];
+			vertex->uv[0] = 0.5f + silk_abdomen_azimuth(u) / (2.0f * PI_F);
+			vertex->uv[1] = (vertex->position[1] - LOWER_ABDOMEN_Y) / 1.72f;
+			vertex->detail = 3.0f;
+		}
 	silk_mesh_compute_normals(&scene->body);
 }
 static void silk_build_skirt(void *arg)
@@ -1064,6 +1106,151 @@ static void silk_build_skirt(void *arg)
 	free(ctx.radii);
 	free(ctx.hanging);
 }
+static void silk_build_stock_attributes(SilkSceneData *scene)
+{
+	const uint32_t cols = SILK_SOCK_U + 1u;
+	const uint32_t grid = cols * (SILK_SOCK_V + 1u);
+	const uint32_t saddle_cols = SILK_SADDLE_U + 1u;
+	SilkVec3 *vertex_normals;
+	uint32_t id, index;
+
+	if (scene == NULL || scene->particles == NULL || scene->stock_attributes == NULL)
+		return;
+	vertex_normals = (SilkVec3 *)calloc(scene->stock_vertex_count, sizeof(*vertex_normals));
+	if (vertex_normals != NULL)
+	{
+		for (index = 0u; index + 2u < scene->stock_index_count; index += 3u)
+		{
+			const uint32_t ia = scene->stock_indices[index];
+			const uint32_t ib = scene->stock_indices[index + 1u];
+			const uint32_t ic = scene->stock_indices[index + 2u];
+			const SilkParticle *a, *b, *c;
+			SilkVec3 pa, pb, pc, face_normal;
+			if (ia >= scene->stock_vertex_count || ib >= scene->stock_vertex_count || ic >= scene->stock_vertex_count)
+				continue;
+			a = &scene->particles[ia];
+			b = &scene->particles[ib];
+			c = &scene->particles[ic];
+			pa = v3(a->rest[0], a->rest[1], a->rest[2]);
+			pb = v3(b->rest[0], b->rest[1], b->rest[2]);
+			pc = v3(c->rest[0], c->rest[1], c->rest[2]);
+			face_normal = cross3(sub3(pb, pa), sub3(pc, pa));
+			vertex_normals[ia].x += face_normal.x;
+			vertex_normals[ia].y += face_normal.y;
+			vertex_normals[ia].z += face_normal.z;
+			vertex_normals[ib].x += face_normal.x;
+			vertex_normals[ib].y += face_normal.y;
+			vertex_normals[ib].z += face_normal.z;
+			vertex_normals[ic].x += face_normal.x;
+			vertex_normals[ic].y += face_normal.y;
+			vertex_normals[ic].z += face_normal.z;
+		}
+	}
+	else
+		OutputDebugStringA("Silk: unable to allocate rest-normal workspace; using finite-difference normals.\n");
+
+	for (id = 0u; id < scene->stock_vertex_count; id++)
+	{
+		uint32_t left, right, down, up;
+		SilkVec3 p, across, vertical, normal, axis, wale;
+		SilkStockAttribute *attribute = &scene->stock_attributes[id];
+		float blend;
+
+		if (id < SILK_LEG_PARTICLE_COUNT)
+		{
+			const uint32_t leg = id / grid;
+			const uint32_t local = id - leg * grid;
+			const uint32_t row = local / cols;
+			const uint32_t column = local - row * cols;
+			const uint32_t left_column = column == 0u ? SILK_SOCK_U - 1u : column - 1u;
+			const uint32_t right_column = column == SILK_SOCK_U ? 1u : column + 1u;
+			const uint32_t base = leg * grid + row * cols;
+
+			left = base + left_column;
+			right = base + right_column;
+			down = row > 0u ? id - cols : id;
+			up = row < SILK_SOCK_V ? id + cols : id;
+		}
+		else
+		{
+			const uint32_t local = id - SILK_LEG_PARTICLE_COUNT;
+			const uint32_t row = local / saddle_cols;
+			const uint32_t column = local - row * saddle_cols;
+			const uint32_t base = SILK_LEG_PARTICLE_COUNT + row * saddle_cols;
+
+			left = base + (column > 0u ? column - 1u : column);
+			right = base + (column < SILK_SADDLE_U ? column + 1u : column);
+			down = row > 0u ? id - saddle_cols : id;
+			up = row < SILK_SADDLE_V ? id + saddle_cols : id;
+		}
+
+		p = v3(scene->particles[id].rest[0], scene->particles[id].rest[1], scene->particles[id].rest[2]);
+		across = sub3(v3(scene->particles[right].rest[0],
+							 scene->particles[right].rest[1],
+							 scene->particles[right].rest[2]),
+					  v3(scene->particles[left].rest[0],
+							 scene->particles[left].rest[1],
+							 scene->particles[left].rest[2]));
+		vertical = sub3(v3(scene->particles[up].rest[0],
+							   scene->particles[up].rest[1],
+							   scene->particles[up].rest[2]),
+						 v3(scene->particles[down].rest[0],
+							   scene->particles[down].rest[1],
+							   scene->particles[down].rest[2]));
+		normal = vertex_normals != NULL ? vertex_normals[id] : cross3(across, vertical);
+		if (scene->stock_stitch_ids != NULL && scene->stitch_nodes != NULL && scene->stitch_faces != NULL)
+		{
+			const uint32_t node_id = scene->stock_stitch_ids[id];
+			if (node_id < scene->stitch_node_count)
+			{
+				const SilkStitchNode *node = &scene->stitch_nodes[node_id];
+				if (node->copy_count > 1u && node->face_count > 0u)
+				{
+					uint32_t face_index;
+					normal = v3(0.0f, 0.0f, 0.0f);
+					for (face_index = 0u; face_index < node->face_count; face_index++)
+					{
+						const SilkStitchFace *face = &scene->stitch_faces[node->face_offset + face_index];
+						const SilkParticle *a = &scene->particles[face->a];
+						const SilkParticle *b = &scene->particles[face->b];
+						const SilkParticle *c = &scene->particles[face->c];
+						SilkVec3 pa = v3(a->rest[0], a->rest[1], a->rest[2]);
+						SilkVec3 pb = v3(b->rest[0], b->rest[1], b->rest[2]);
+						SilkVec3 pc = v3(c->rest[0], c->rest[1], c->rest[2]);
+						SilkVec3 face_normal = cross3(sub3(pb, pa), sub3(pc, pa));
+						normal.x += face_normal.x;
+						normal.y += face_normal.y;
+						normal.z += face_normal.z;
+					}
+				}
+			}
+		}
+		normalize3_zero(&normal);
+		wale = vertical;
+		normalize3_zero(&wale);
+
+		blend = smooth_s(2.96f, 3.15f, p.y);
+		axis = v3(0.0f, normal.z, -normal.y);
+		if (axis.x * axis.x + axis.y * axis.y + axis.z * axis.z < 0.05f)
+			axis = v3(-normal.x * normal.y, 1.0f - normal.y * normal.y, -normal.z * normal.y);
+		normalize3_zero(&axis);
+		if (axis.x * wale.x + axis.y * wale.y + axis.z * wale.z < 0.0f)
+			axis = v3(-axis.x, -axis.y, -axis.z);
+		wale = v3(wale.x + (axis.x - wale.x) * blend,
+				  wale.y + (axis.y - wale.y) * blend,
+				  wale.z + (axis.z - wale.z) * blend);
+		normalize3_zero(&wale);
+
+		attribute->rest_wale[0] = wale.x;
+		attribute->rest_wale[1] = wale.y;
+		attribute->rest_wale[2] = wale.z;
+		attribute->rise_weave[0] = 0.5f + 0.43f * p.x;
+		attribute->rise_weave[1] = 0.84f + 0.13f * atan2f(p.z + 0.055f, 3.65f - p.y);
+		attribute->rise_weave[2] = blend * (1.0f - smooth_s(.13f, .31f, fabsf(p.x)));
+	}
+	free(vertex_normals);
+}
+
 static void silk_build_stockings(void *arg)
 {
 	SilkSceneData *scene = (SilkSceneData *)arg;
@@ -1079,8 +1266,9 @@ static void silk_build_stockings(void *arg)
 	uint32_t leg, j, i, cursor = 0u, row = 0u;
 	scene->particles = (SilkParticle *)calloc(total, sizeof(SilkParticle));
 	scene->stock_uv = (float *)malloc((size_t)total * 2u * sizeof(float));
+	scene->stock_attributes = (SilkStockAttribute *)calloc(total, sizeof(*scene->stock_attributes));
 	scene->stock_indices = (uint32_t *)malloc((size_t)index_capacity * sizeof(uint32_t));
-	if (!scene->particles || !scene->stock_uv || !scene->stock_indices)
+	if (!scene->particles || !scene->stock_uv || !scene->stock_attributes || !scene->stock_indices)
 		return;
 	scene->stock_vertex_count = total;
 	for (leg = 0; leg < 2u; leg++)
@@ -1186,6 +1374,7 @@ void silk_scene_build(SilkSceneData *scene)
 		silk_build_skirt(scene);
 		if (!silk_stitch_build(scene))
 			OutputDebugStringA("Silk: shared stocking topology could not be constructed.\n");
+		silk_build_stock_attributes(scene);
 		return;
 	}
 	{
@@ -1199,6 +1388,7 @@ void silk_scene_build(SilkSceneData *scene)
 		silk_build_skirt(scene);
 		if (!silk_stitch_build(scene))
 			OutputDebugStringA("Silk: shared stocking topology could not be constructed.\n");
+		silk_build_stock_attributes(scene);
 	}
 }
 void silk_scene_destroy(SilkSceneData *scene)
@@ -1214,6 +1404,7 @@ void silk_scene_destroy(SilkSceneData *scene)
 	free(scene->skirt.indices);
 	free(scene->particles);
 	free(scene->stock_uv);
+	free(scene->stock_attributes);
 	free(scene->stock_indices);
 	ZeroMemory(scene, sizeof(*scene));
 }

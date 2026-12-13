@@ -71,7 +71,7 @@ static LRESULT CALLBACK silk_window_proc(HWND window, UINT message, WPARAM wpara
 						app->drag_index = app->drag_hit.particle_index;
 						app->drag_enabled = 1;
 						silk_stitch_begin_patch(&app->scene, app->drag_index, app->drag_hit.point);
-						app->drag_point = silk_renderer_drag_target(&app->renderer, &app->scene, app->drag_index, 0, 0);
+						app->drag_point = silk_renderer_drag_target(&app->renderer, app->drag_hit.point, 0, 0);
 					}
 					else if (app->drag_hit.surface == SILK_PICK_SKIRT)
 					{
@@ -96,10 +96,10 @@ static LRESULT CALLBACK silk_window_proc(HWND window, UINT message, WPARAM wpara
 				{
 					/* Only the stocking grab anchor crosses the CPU/GPU boundary. */
 					app->drag_point = silk_renderer_drag_target(
-						&app->renderer, &app->scene, app->drag_index, x - app->drag_origin_x, y - app->drag_origin_y);
-					app->drag_delta.x = app->drag_point.x - app->scene.particles[app->drag_index].rest[0];
-					app->drag_delta.y = app->drag_point.y - app->scene.particles[app->drag_index].rest[1];
-					app->drag_delta.z = app->drag_point.z - app->scene.particles[app->drag_index].rest[2];
+						&app->renderer, app->drag_hit.point, x - app->drag_origin_x, y - app->drag_origin_y);
+					app->drag_delta.x = app->drag_point.x - app->drag_hit.point.x;
+					app->drag_delta.y = app->drag_point.y - app->drag_hit.point.y;
+					app->drag_delta.z = app->drag_point.z - app->drag_hit.point.z;
 				}
 				else if (app->skirt_drag)
 				{
@@ -235,7 +235,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 	g_app.drag_index = UINT32_MAX;
 
 	silk_scene_build(&g_app.scene);
-	if (g_app.scene.particles == NULL || g_app.scene.stock_vertex_count == 0u || g_app.scene.stitch_node_count == 0u ||
+	if (g_app.scene.particles == NULL || g_app.scene.stock_attributes == NULL ||
+		g_app.scene.stock_vertex_count == 0u || g_app.scene.stitch_node_count == 0u ||
 		g_app.scene.stitch_shared_node_count == 0u || g_app.scene.body.index_count == 0u ||
 		g_app.scene.skirt.index_count == 0u || g_app.scene.skirt_sim == NULL ||
 		g_app.scene.hem_facing.index_count == 0u || g_app.scene.waistband.index_count == 0u)
@@ -315,7 +316,14 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 							  g_app.drag_hit.point,
 							  g_app.drag_delta);
 			silk_renderer_draw(
-				&g_app.renderer, &g_app.scene, dt, elapsed, g_app.drag_index, g_app.drag_point, g_app.drag_enabled);
+				&g_app.renderer,
+				&g_app.scene,
+				dt,
+				elapsed,
+				g_app.drag_index,
+				g_app.drag_hit.point,
+				g_app.drag_point,
+				g_app.drag_enabled);
 		}
 		previous_time = current_time;
 	}

@@ -1,4 +1,7 @@
 #include "silk.h"
+#include "resource.h"
+#include <wincodec.h>
+#include <objbase.h>
 #include <math.h>
 #include <limits.h>
 #include <float.h>
@@ -470,7 +473,227 @@ static int silk_create_stitch_buffers(SilkRenderer *r, const SilkSceneData *scen
 									  (UINT)sizeof(SilkStitchFace),
 									  scene->stitch_faces,
 									  &r->stitch_face_buffer,
-									  &r->stitch_face_srv);
+									  &r->stitch_face_srv) &&
+		   silk_create_structured_srv(r,
+									  "stocking material chart buffer",
+									  scene->stock_vertex_count,
+									  (UINT)sizeof(SilkStockAttribute),
+									  scene->stock_attributes,
+									  &r->stock_attribute_buffer,
+									  &r->stock_attribute_srv);
+}
+
+
+static int silk_base64_decode(const char *source, size_t source_size, uint8_t **data, size_t *data_size)
+{
+	static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	uint8_t table[256];
+	uint8_t *output;
+	size_t capacity, used = 0u, i;
+
+	if (source == NULL || data == NULL || data_size == NULL || (source_size & 3u) != 0u)
+		return 0;
+	memset(table, 0xff, sizeof(table));
+	for (i = 0u; i < sizeof(alphabet) - 1u; i++)
+		table[(uint8_t)alphabet[i]] = (uint8_t)i;
+	capacity = (source_size / 4u) * 3u;
+	output = (uint8_t *)malloc(capacity ? capacity : 1u);
+	if (output == NULL)
+		return 0;
+	for (i = 0u; i < source_size; i += 4u)
+	{
+		uint8_t a = table[(uint8_t)source[i]], b = table[(uint8_t)source[i + 1u]], c = 0u, d = 0u;
+		int last = i + 4u == source_size, pad_c = source[i + 2u] == '=', pad_d = source[i + 3u] == '=';
+		if (a == 0xffu || b == 0xffu || (!pad_c && table[(uint8_t)source[i + 2u]] == 0xffu) ||
+			(!pad_d && table[(uint8_t)source[i + 3u]] == 0xffu) || (pad_c && !pad_d) ||
+			((pad_c || pad_d) && !last))
+		{
+			free(output);
+			return 0;
+		}
+		if (!pad_c)
+			c = table[(uint8_t)source[i + 2u]];
+		if (!pad_d)
+			d = table[(uint8_t)source[i + 3u]];
+		output[used++] = (uint8_t)((a << 2u) | (b >> 4u));
+		if (!pad_c)
+			output[used++] = (uint8_t)((b << 4u) | (c >> 2u));
+		if (!pad_d)
+			output[used++] = (uint8_t)((c << 6u) | d);
+	}
+	*data = output;
+	*data_size = used;
+	return 1;
+}
+
+static int silk_create_wic_texture(SilkRenderer *r,
+								   IWICImagingFactory *factory,
+								   const char *name,
+								   const char *base64,
+								   size_t base64_size,
+								   ID3D11Texture2D **texture,
+								   ID3D11ShaderResourceView **srv)
+{
+	IWICStream *stream = NULL;
+	IWICBitmapDecoder *decoder = NULL;
+	IWICBitmapFrameDecode *frame = NULL;
+	IWICFormatConverter *converter = NULL;
+	uint8_t *encoded = NULL, *pixels = NULL;
+	size_t encoded_size = 0u;
+	UINT width = 0u, height = 0u, support = 0u;
+	uint64_t bytes;
+	D3D11_TEXTURE2D_DESC desc;
+	D3D11_SUBRESOURCE_DATA initial;
+	HRESULT hr;
+	int success = 0;
+
+	if (r == NULL || r->device == NULL || r->context == NULL || factory == NULL || texture == NULL || srv == NULL)
+	{
+		silk_log_invalid(name);
+		return 0;
+	}
+	*texture = NULL;
+	*srv = NULL;
+	if (!silk_base64_decode(base64, base64_size, &encoded, &encoded_size) || encoded_size > UINT_MAX)
+		goto done;
+	hr = IWICImagingFactory_CreateStream(factory, &stream);
+	if (!silk_hresult_ok("create WIC memory stream", hr))
+		goto done;
+	hr = IWICStream_InitializeFromMemory(stream, encoded, (DWORD)encoded_size);
+	if (!silk_hresult_ok("initialize WIC memory stream", hr))
+		goto done;
+	hr = IWICImagingFactory_CreateDecoderFromStream(
+		factory, (IStream *)stream, NULL, WICDecodeMetadataCacheOnLoad, &decoder);
+	if (!silk_hresult_ok("decode embedded image", hr))
+		goto done;
+	hr = IWICBitmapDecoder_GetFrame(decoder, 0u, &frame);
+	if (!silk_hresult_ok("read embedded image frame", hr))
+		goto done;
+	hr = IWICImagingFactory_CreateFormatConverter(factory, &converter);
+	if (!silk_hresult_ok("create WIC format converter", hr))
+		goto done;
+	hr = IWICFormatConverter_Initialize(converter,
+										(IWICBitmapSource *)frame,
+										&GUID_WICPixelFormat32bppRGBA,
+										WICBitmapDitherTypeNone,
+										NULL,
+										0.0,
+										WICBitmapPaletteTypeCustom);
+	if (!silk_hresult_ok("convert embedded image to RGBA8", hr))
+		goto done;
+	hr = IWICBitmapSource_GetSize((IWICBitmapSource *)converter, &width, &height);
+	if (!silk_hresult_ok("get embedded image dimensions", hr))
+		goto done;
+	bytes = (uint64_t)width * height * 4u;
+	if (width == 0u || height == 0u || (uint64_t)width * 4u > UINT_MAX || bytes > UINT_MAX)
+		goto done;
+	pixels = (uint8_t *)malloc((size_t)bytes);
+	if (pixels == NULL)
+		goto done;
+	hr = IWICBitmapSource_CopyPixels((IWICBitmapSource *)converter, NULL, width * 4u, (UINT)bytes, pixels);
+	if (!silk_hresult_ok("copy embedded image pixels", hr))
+		goto done;
+	{
+		const size_t row_bytes = (size_t)width * 4u;
+		uint8_t *flipped = (uint8_t *)malloc((size_t)bytes);
+		UINT row;
+		if (flipped == NULL)
+			goto done;
+		for (row = 0u; row < height; row++)
+			memcpy(flipped + (size_t)row * row_bytes,
+				   pixels + (size_t)(height - 1u - row) * row_bytes,
+				   row_bytes);
+		free(pixels);
+		pixels = flipped;
+	}
+	hr = ID3D11Device_CheckFormatSupport(r->device, DXGI_FORMAT_R8G8B8A8_UNORM, &support);
+	if (!silk_hresult_ok("check embedded image format", hr))
+		goto done;
+	if ((support & (D3D11_FORMAT_SUPPORT_TEXTURE2D | D3D11_FORMAT_SUPPORT_SHADER_SAMPLE)) !=
+		(D3D11_FORMAT_SUPPORT_TEXTURE2D | D3D11_FORMAT_SUPPORT_SHADER_SAMPLE))
+		goto done;
+
+	memset(&desc, 0, sizeof(desc));
+	memset(&initial, 0, sizeof(initial));
+	desc.Width = width;
+	desc.Height = height;
+	desc.ArraySize = 1u;
+	desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	desc.SampleDesc.Count = 1u;
+	desc.Usage = D3D11_USAGE_DEFAULT;
+	desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	if ((support & D3D11_FORMAT_SUPPORT_MIP_AUTOGEN) && (support & D3D11_FORMAT_SUPPORT_RENDER_TARGET))
+	{
+		desc.MipLevels = 0u;
+		desc.BindFlags |= D3D11_BIND_RENDER_TARGET;
+		desc.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+	}
+	else
+	{
+		desc.MipLevels = 1u;
+		OutputDebugStringA("Silk WIC: mip autogeneration unavailable; using base level.\n");
+	}
+	initial.pSysMem = pixels;
+	initial.SysMemPitch = width * 4u;
+	hr = ID3D11Device_CreateTexture2D(r->device, &desc, &initial, texture);
+	if (!silk_hresult_ok(name, hr))
+		goto done;
+	hr = ID3D11Device_CreateShaderResourceView(r->device, (ID3D11Resource *)*texture, NULL, srv);
+	if (!silk_hresult_ok("create embedded image SRV", hr))
+		goto done;
+	if (desc.MiscFlags & D3D11_RESOURCE_MISC_GENERATE_MIPS)
+		ID3D11DeviceContext_GenerateMips(r->context, *srv);
+	success = 1;
+
+done:
+	if (!success)
+	{
+		SAFE_RELEASE(*srv);
+		SAFE_RELEASE(*texture);
+		OutputDebugStringA("Silk WIC: embedded image loading failed.\n");
+	}
+	free(encoded);
+	free(pixels);
+	SAFE_RELEASE(converter);
+	SAFE_RELEASE(frame);
+	SAFE_RELEASE(decoder);
+	SAFE_RELEASE(stream);
+	return success;
+}
+
+static int silk_create_skin_textures(SilkRenderer *r)
+{
+	IWICImagingFactory *factory = NULL;
+	HRESULT hr;
+	int result;
+
+	hr = CoCreateInstance(
+		&CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER, &IID_IWICImagingFactory, (void **)&factory);
+	if (!silk_hresult_ok("create WIC imaging factory", hr))
+		return 0;
+	result = silk_create_wic_texture(r,
+									 factory,
+									 "skin dermis",
+									 SILK_RESOURCE_SKIN_DERMIS,
+									 SILK_RESOURCE_SKIN_DERMIS_SIZE,
+									 &r->skin_dermis_texture,
+									 &r->skin_dermis_srv) &&
+			 silk_create_wic_texture(r,
+									 factory,
+									 "skin grain",
+									 SILK_RESOURCE_SKIN_GRAIN,
+									 SILK_RESOURCE_SKIN_GRAIN_SIZE,
+									 &r->skin_grain_texture,
+									 &r->skin_grain_srv) &&
+			 silk_create_wic_texture(r,
+									 factory,
+									 "skin photo",
+									 SILK_RESOURCE_SKIN_PHOTO,
+									 SILK_RESOURCE_SKIN_PHOTO_SIZE,
+									 &r->skin_photo_texture,
+									 &r->skin_photo_srv);
+	SAFE_RELEASE(factory);
+	return result;
 }
 
 static int silk_create_wool_texture(SilkRenderer *r)
@@ -963,8 +1186,20 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 		goto fail;
 	r->stock_index_count = scene->stock_index_count;
 
+	failure_stage = "COM initialization for embedded skin maps";
+	hr = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+	if (SUCCEEDED(hr))
+		r->com_initialized = 1;
+	else if (hr != RPC_E_CHANGED_MODE)
+	{
+		silk_hresult_ok("initialize COM for embedded skin maps", hr);
+		goto fail;
+	}
 	failure_stage = "wool texture and sampler";
 	if (!silk_create_wool_texture(r))
+		goto fail;
+	failure_stage = "embedded skin maps";
+	if (!silk_create_skin_textures(r))
 		goto fail;
 	failure_stage = "swap-chain and depth targets";
 	if (!silk_create_targets(r))
@@ -1031,6 +1266,7 @@ static void silk_dispatch_cloth(SilkRenderer *r,
 								float dt,
 								float elapsed,
 								uint32_t drag_index,
+								SilkVec3 drag_origin,
 								SilkVec3 drag_point,
 								int drag_enabled)
 {
@@ -1069,9 +1305,9 @@ static void silk_dispatch_cloth(SilkRenderer *r,
 		const uint32_t local = drag_index % SILK_GRID_VERTS;
 		const uint32_t row = local / (SILK_SOCK_U + 1u);
 		const uint32_t column = local - row * (SILK_SOCK_U + 1u);
-		cb.drag_origin_x = anchor->rest[0];
-		cb.drag_origin_y = anchor->rest[1];
-		cb.drag_origin_z = anchor->rest[2];
+		cb.drag_origin_x = drag_origin.x;
+		cb.drag_origin_y = drag_origin.y;
+		cb.drag_origin_z = drag_origin.z;
 		if (drag_index < SILK_LEG_PARTICLE_COUNT)
 		{
 			const uint32_t chart_column = column == SILK_SOCK_U ? 0u : column;
@@ -1175,6 +1411,11 @@ silk_draw_solid(SilkRenderer *r, ID3D11Buffer *vb, ID3D11Buffer *ib, uint32_t in
 {
 	UINT stride = (UINT)sizeof(SilkVertex), offset = 0u;
 	SilkCameraCB cb;
+	ID3D11ShaderResourceView *skin_srvs[3] = {
+		r->skin_dermis_srv, r->skin_grain_srv, r->skin_photo_srv};
+	ID3D11ShaderResourceView *null_srvs[3] = {NULL, NULL, NULL};
+	ID3D11SamplerState *sampler = r->fabric_sampler;
+	ID3D11SamplerState *null_sampler = NULL;
 	silk_update_camera(r, &cb, tint);
 	ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->camera_cb, 0u, NULL, &cb, 0u, 0u);
 	ID3D11DeviceContext_IASetInputLayout(r->context, r->solid_layout);
@@ -1184,9 +1425,13 @@ silk_draw_solid(SilkRenderer *r, ID3D11Buffer *vb, ID3D11Buffer *ib, uint32_t in
 	ID3D11DeviceContext_PSSetShader(r->context, r->solid_ps, NULL, 0u);
 	ID3D11DeviceContext_VSSetConstantBuffers(r->context, 0u, 1u, &r->camera_cb);
 	ID3D11DeviceContext_PSSetConstantBuffers(r->context, 0u, 1u, &r->camera_cb);
+	ID3D11DeviceContext_PSSetShaderResources(r->context, 1u, 3u, skin_srvs);
+	ID3D11DeviceContext_PSSetSamplers(r->context, 1u, 1u, &sampler);
 	ID3D11DeviceContext_OMSetBlendState(r->context, NULL, NULL, 0xffffffffu);
 	ID3D11DeviceContext_OMSetDepthStencilState(r->context, NULL, 0u);
 	ID3D11DeviceContext_DrawIndexed(r->context, index_count, 0u, 0);
+	ID3D11DeviceContext_PSSetShaderResources(r->context, 1u, 3u, null_srvs);
+	ID3D11DeviceContext_PSSetSamplers(r->context, 1u, 1u, &null_sampler);
 }
 
 void silk_renderer_draw(SilkRenderer *r,
@@ -1194,6 +1439,7 @@ void silk_renderer_draw(SilkRenderer *r,
 						float dt,
 						float elapsed,
 						uint32_t drag_index,
+						SilkVec3 drag_origin,
 						SilkVec3 drag_point,
 						int drag_enabled)
 {
@@ -1211,7 +1457,7 @@ void silk_renderer_draw(SilkRenderer *r,
 	dt = dt < 0.0f ? 0.0f : (dt > 1.0f / 30.0f ? 1.0f / 30.0f : dt);
 	if (drag_enabled != 0 || !r->cloth_is_rest)
 	{
-		silk_dispatch_cloth(r, scene, dt, elapsed, drag_index, drag_point, drag_enabled);
+		silk_dispatch_cloth(r, scene, dt, elapsed, drag_index, drag_origin, drag_point, drag_enabled);
 		r->cloth_is_rest = drag_enabled == 0;
 	}
 
@@ -1245,16 +1491,16 @@ void silk_renderer_draw(SilkRenderer *r,
 	ID3D11DeviceContext_PSSetConstantBuffers(r->context, 0u, 1u, &r->camera_cb);
 	particles = r->particle_srv[r->current_particle_buffer];
 	{
-		ID3D11ShaderResourceView *stock_srvs[4] = {
-			particles, r->stitch_particle_node_srv, r->stitch_node_srv, r->stitch_face_srv};
-		ID3D11DeviceContext_VSSetShaderResources(r->context, 0u, 4u, stock_srvs);
+		ID3D11ShaderResourceView *stock_srvs[5] = {
+			particles, r->stitch_particle_node_srv, r->stitch_node_srv, r->stitch_face_srv, r->stock_attribute_srv};
+		ID3D11DeviceContext_VSSetShaderResources(r->context, 0u, 5u, stock_srvs);
 	}
 	ID3D11DeviceContext_OMSetBlendState(r->context, r->stock_blend, NULL, 0xffffffffu);
 	ID3D11DeviceContext_OMSetDepthStencilState(r->context, r->stock_depth, 0u);
 	ID3D11DeviceContext_DrawIndexed(r->context, r->stock_index_count, 0u, 0);
 	{
-		ID3D11ShaderResourceView *null_srvs[4] = {NULL, NULL, NULL, NULL};
-		ID3D11DeviceContext_VSSetShaderResources(r->context, 0u, 4u, null_srvs);
+		ID3D11ShaderResourceView *null_srvs[5] = {NULL, NULL, NULL, NULL, NULL};
+		ID3D11DeviceContext_VSSetShaderResources(r->context, 0u, 5u, null_srvs);
 	}
 	IDXGISwapChain_Present(r->swap_chain, 0u, 0u);
 }
@@ -1535,13 +1781,12 @@ SilkVec3 silk_renderer_skirt_drag_delta(const SilkRenderer *r, int dx, int dy)
 	return result;
 }
 
-SilkVec3
-silk_renderer_drag_target(const SilkRenderer *r, const SilkSceneData *scene, uint32_t particle_index, int dx, int dy)
+SilkVec3 silk_renderer_drag_target(const SilkRenderer *r, SilkVec3 origin, int dx, int dy)
 {
-	SilkVec3 target = {0.0f, 1.0f, 0.0f};
+	SilkVec3 target = origin;
 	float cp, sp, sy, cy, right_x, right_z, up_x, up_y, up_z, eye_x, eye_y, eye_z;
 	float scale;
-	if (r == NULL || scene == NULL || particle_index >= scene->stock_vertex_count || r->height == 0u)
+	if (r == NULL || r->height == 0u)
 		return target;
 	cp = cosf(r->pitch);
 	sp = sinf(r->pitch);
@@ -1561,9 +1806,9 @@ silk_renderer_drag_target(const SilkRenderer *r, const SilkSceneData *scene, uin
 		const float move_x = (float)dx * scale, move_y = -(float)dy * scale;
 		const float distance = hypotf(move_x, move_y);
 		const float depth = distance > 0.0f ? .016f + fminf(.40f, distance * .57f) : 0.0f;
-		target.x = scene->particles[particle_index].rest[0] + right_x * move_x + up_x * move_y + eye_x * depth;
-		target.y = scene->particles[particle_index].rest[1] + up_y * move_y + eye_y * depth;
-		target.z = scene->particles[particle_index].rest[2] + right_z * move_x + up_z * move_y + eye_z * depth;
+		target.x += right_x * move_x + up_x * move_y + eye_x * depth;
+		target.y += up_y * move_y + eye_y * depth;
+		target.z += right_z * move_x + up_z * move_y + eye_z * depth;
 	}
 	return target;
 }
@@ -1598,6 +1843,14 @@ void silk_renderer_destroy(SilkRenderer *r)
 	SAFE_RELEASE(r->rasterizer);
 	SAFE_RELEASE(r->wool_srv);
 	SAFE_RELEASE(r->wool_texture);
+	SAFE_RELEASE(r->skin_photo_srv);
+	SAFE_RELEASE(r->skin_grain_srv);
+	SAFE_RELEASE(r->skin_dermis_srv);
+	SAFE_RELEASE(r->skin_photo_texture);
+	SAFE_RELEASE(r->skin_grain_texture);
+	SAFE_RELEASE(r->skin_dermis_texture);
+	SAFE_RELEASE(r->stock_attribute_srv);
+	SAFE_RELEASE(r->stock_attribute_buffer);
 	SAFE_RELEASE(r->fabric_sampler);
 	SAFE_RELEASE(r->body_vb);
 	SAFE_RELEASE(r->body_ib);
@@ -1626,5 +1879,7 @@ void silk_renderer_destroy(SilkRenderer *r)
 	SAFE_RELEASE(r->swap_chain);
 	SAFE_RELEASE(r->context);
 	SAFE_RELEASE(r->device);
+	if (r->com_initialized)
+		CoUninitialize();
 	ZeroMemory(r, sizeof(*r));
 }
