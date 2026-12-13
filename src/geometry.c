@@ -521,7 +521,7 @@ static float silk_skirt_sample(const float *field,float x,float y,float z)
 static void silk_build_skirt_hull(SilkSkirtContext *ctx)
 {
 	const unsigned stride=SKIRT_HULL_A+1u;
-	SilkVec3 points[4u*SKIRT_HULL_A];
+	SilkVec3 points[4u*SKIRT_HULL_A],rings[2u][SKIRT_HULL_A];
 	float supports[SKIRT_HULL_A],sn[SKIRT_HULL_A],cs[SKIRT_HULL_A];
 	unsigned j,a,k,i;
 	float dy=(SKIRT_MAX_Y-SKIRT_MIN_Y)/(float)SKIRT_HULL_Y;
@@ -534,12 +534,13 @@ static void silk_build_skirt_hull(SilkSkirtContext *ctx)
 	}
 	for(j=0;j<=SKIRT_HULL_Y;j++){
 		float y=SKIRT_MIN_Y+dy*(float)j;
-		unsigned point_count=0u;
-		for(a=0;a<SKIRT_HULL_A;a++){
-			float u=(float)a/(float)SKIRT_HULL_A;
-			if(y<=TORSO_HEIGHT){
-				int side;
-				for(side=-1;side<=1;side+=2){
+		unsigned point_count=0u,ring_count;
+		if(y<=TORSO_HEIGHT){
+			int side,leg=0;
+			ring_count=2u;
+			for(side=-1;side<=1;side+=2,leg++){
+				for(a=0;a<SKIRT_HULL_A;a++){
+					float u=(float)a/(float)SKIRT_HULL_A;
 					float h=clampf_s(y-stance_height(y,side),0.0f,TORSO_HEIGHT);
 					SilkVec3 p;
 					unsigned iter;
@@ -548,14 +549,17 @@ static void silk_build_skirt_hull(SilkSkirtContext *ctx)
 						if(fabsf(y-p.y)<.0001f)break;
 						h=clampf_s(h+y-p.y,0.0f,TORSO_HEIGHT);
 					}
+					rings[leg][a]=p;
 					points[point_count++]=p;
-					{
-						float theta=silk_leg_azimuth(u,side);
-						points[point_count++]=silk_tights_support(theta,side,y);
-					}
+					points[point_count++]=silk_tights_support(silk_leg_azimuth(u,side),side,y);
 				}
-			}else{
-				points[point_count++]=pelvic_surface(y,sn[a],cs[a]);
+			}
+		}else{
+			ring_count=1u;
+			for(a=0;a<SKIRT_HULL_A;a++){
+				SilkVec3 p=pelvic_surface(y,sn[a],cs[a]);
+				rings[0][a]=p;
+				points[point_count++]=p;
 			}
 		}
 		for(k=0;k<SKIRT_HULL_A;k++){
@@ -567,12 +571,33 @@ static void silk_build_skirt_hull(SilkSkirtContext *ctx)
 			supports[k]=best;
 		}
 		for(a=0;a<SKIRT_HULL_A;a++){
-			float hull=1.0e20f;
+			float hull=1.0e20f,surface=0.0f;
 			for(k=0;k<SKIRT_HULL_A;k++){
 				float dot=sn[a]*sn[k]+cs[a]*cs[k];
 				if(dot>.05f)hull=fminf(hull,supports[k]/dot);
 			}
-			ctx->radii[j*stride+a]=hull+.012f-.011f*silk_waist_fit(y);
+			/* Preserve the true section where the convex support hull bridges
+			 * the central hollow between the legs. */
+			for(i=0;i<ring_count;i++){
+				unsigned edge;
+				for(edge=0;edge<SKIRT_HULL_A;edge++){
+					SilkVec3 p=rings[i][edge],q=rings[i][(edge+1u)%SKIRT_HULL_A];
+					float px=p.x,pz=p.z+.048f;
+					float dx=q.x-p.x,dz=q.z-p.z;
+					float det=sn[a]*dz-cs[a]*dx;
+					if(fabsf(det)>1.0e-8f){
+						float t=(px*cs[a]-pz*sn[a])/det;
+						if(t>=0.0f&&t<=1.0f)
+							surface=fmaxf(surface,(px*dz-pz*dx)/det);
+					}
+				}
+			}
+			{
+				float bridge=.046f*fmaxf(-cs[a],0.0f)
+					*smooth_s(3.01f,3.31f,y)*(1.0f-smooth_s(3.77f,4.18f,y));
+				float padding=.012f-.011f*silk_waist_fit(y);
+				ctx->radii[j*stride+a]=fmaxf(surface,hull-bridge)+padding;
+			}
 		}
 		ctx->radii[j*stride+SKIRT_HULL_A]=ctx->radii[j*stride];
 	}
