@@ -487,8 +487,8 @@ void silk_renderer_resize(SilkRenderer *r, UINT width, UINT height)
 	}
 }
 
-static void silk_dispatch_cloth(SilkRenderer *r, float dt, float elapsed,
-	uint32_t drag_index, SilkVec3 drag_point, int drag_enabled)
+static void silk_dispatch_cloth(SilkRenderer *r, const SilkSceneData *scene,
+	float dt, float elapsed, uint32_t drag_index, SilkVec3 drag_point, int drag_enabled)
 {
 	SilkClothCB cb;
 	ID3D11ShaderResourceView *src;
@@ -513,6 +513,12 @@ static void silk_dispatch_cloth(SilkRenderer *r, float dt, float elapsed,
 	cb.drag_y = drag_point.y;
 	cb.drag_z = drag_point.z;
 	cb.stiffness = 74.0f;
+	if(drag_enabled&&scene!=NULL&&drag_index<SILK_LEG_PARTICLE_COUNT){
+		const SilkParticle *anchor=&scene->particles[drag_index];
+		cb.drag_origin_x=anchor->rest[0];
+		cb.drag_origin_y=anchor->rest[1];
+		cb.drag_origin_z=anchor->rest[2];
+	}
 
 	ID3D11DeviceContext_CSSetShader(r->context, r->cloth_cs, NULL, 0u);
 	ID3D11DeviceContext_CSSetConstantBuffers(r->context, 0u, 1u, &cbuffer);
@@ -568,7 +574,7 @@ void silk_renderer_draw(SilkRenderer *r, const SilkSceneData *scene,
 		return;
 
 	dt = dt < 0.0f ? 0.0f : (dt > 1.0f / 30.0f ? 1.0f / 30.0f : dt);
-	silk_dispatch_cloth(r, dt, elapsed, drag_index, drag_point, drag_enabled);
+	silk_dispatch_cloth(r, scene, dt, elapsed, drag_index, drag_point, drag_enabled);
 
 	ID3D11DeviceContext_OMSetRenderTargets(r->context, 1u, &r->rtv, r->dsv);
 	ID3D11DeviceContext_ClearRenderTargetView(r->context, r->rtv, clear);
@@ -653,8 +659,10 @@ SilkVec3 silk_renderer_drag_target(const SilkRenderer *r,
 	SilkVec3 target = { 0.0f, 1.0f, 0.0f };
 	const float scale = 2.0f * r->distance * tanf(0.72f * 0.5f) /
 		(float)(r->height ? r->height : 1u);
-	const float right_x = cosf(r->yaw);
-	const float right_z = -sinf(r->yaw);
+	/* D3D's LH look-at basis points screen-right along cross(up,forward).
+	 * At yaw=0 the camera looks toward -Z, so screen-right is world -X. */
+	const float right_x = -cosf(r->yaw);
+	const float right_z = sinf(r->yaw);
 	if (scene == NULL || particle_index >= scene->stock_vertex_count)
 		return target;
 
