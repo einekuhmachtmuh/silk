@@ -4,7 +4,6 @@
 #include <string.h>
 
 #define SILK_STITCH_INVALID UINT32_MAX
-#define SILK_STITCH_POSITION_SCALE 100000.0f
 #define SILK_STITCH_PATCH_RADIUS_X 0.68f
 #define SILK_STITCH_PATCH_RADIUS_Y 0.73f
 #define SILK_STITCH_PATCH_TOP 4.003f
@@ -66,9 +65,9 @@ static uint32_t silk_stitch_vertex(
 	SilkSceneData *scene, SilkStitchHashEntry *table, uint32_t mask, uint32_t particle, uint32_t *node_count)
 {
 	const SilkParticle *p = &scene->particles[particle];
-	const int32_t x = (int32_t)lrintf(p->rest[0] * SILK_STITCH_POSITION_SCALE);
-	const int32_t y = (int32_t)lrintf(p->rest[1] * SILK_STITCH_POSITION_SCALE);
-	const int32_t z = (int32_t)lrintf(p->rest[2] * SILK_STITCH_POSITION_SCALE);
+	const int32_t x = (int32_t)floor((double)p->rest[0] * 100000.0 + 0.5);
+	const int32_t y = (int32_t)floor((double)p->rest[1] * 100000.0 + 0.5);
+	const int32_t z = (int32_t)floor((double)p->rest[2] * 100000.0 + 0.5);
 	uint32_t slot = silk_stitch_hash(x, y, z) & mask;
 
 	if (p->rest[1] < 2.0f)
@@ -239,6 +238,8 @@ static int silk_stitch_build_topology(SilkSceneData *scene)
 		cursor += scene->stitch_nodes[i].face_count;
 	}
 	scene->stitch_face_count = cursor;
+	free(write);
+	write = NULL;
 	scene->stitch_faces = (SilkStitchFace *)malloc((size_t)cursor * sizeof(*scene->stitch_faces));
 	write = (uint32_t *)malloc((size_t)node_count * sizeof(*write));
 	if (scene->stitch_faces == NULL || write == NULL)
