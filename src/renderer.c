@@ -895,23 +895,40 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	cb_desc.ByteWidth = (UINT)sizeof(SilkCameraCB);
 	cb_desc.Usage = D3D11_USAGE_DEFAULT;
 	cb_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-	if (FAILED(ID3D11Device_CreateBuffer(r->device, &cb_desc, NULL, &r->camera_cb)))
+	failure_stage = "constant buffers";
+	if ((sizeof(SilkCameraCB) & 15u) != 0u || (sizeof(SilkClothCB) & 15u) != 0u)
+	{
+		OutputDebugStringA("Silk D3D11: constant-buffer structure size is not 16-byte aligned.\\n");
+		goto fail;
+	}
+	if (!silk_hresult_ok("create camera constant buffer",
+						 ID3D11Device_CreateBuffer(r->device, &cb_desc, NULL, &r->camera_cb)))
 		goto fail;
 	cb_desc.ByteWidth = (UINT)sizeof(SilkClothCB);
-	if (FAILED(ID3D11Device_CreateBuffer(r->device, &cb_desc, NULL, &r->cloth_cb)))
+	if (!silk_hresult_ok("create cloth constant buffer",
+						 ID3D11Device_CreateBuffer(r->device, &cb_desc, NULL, &r->cloth_cb)))
 		goto fail;
 
-	if (!silk_create_mesh_buffers(r, &scene->body, &r->body_vb, &r->body_ib) ||
-		!silk_create_dynamic_mesh_buffers(r, &scene->skirt, &r->skirt_vb, &r->skirt_ib) ||
-		!silk_create_dynamic_mesh_buffers(r, &scene->hem_facing, &r->hem_vb, &r->hem_ib) ||
-		!silk_create_dynamic_mesh_buffers(r, &scene->waistband, &r->waistband_vb, &r->waistband_ib))
+	failure_stage = "body mesh buffers";
+	if (!silk_create_mesh_buffers(r, "body mesh", &scene->body, &r->body_vb, &r->body_ib))
+		goto fail;
+	failure_stage = "skirt mesh buffers";
+	if (!silk_create_dynamic_mesh_buffers(r, "skirt mesh", &scene->skirt, &r->skirt_vb, &r->skirt_ib))
+		goto fail;
+	failure_stage = "hem mesh buffers";
+	if (!silk_create_dynamic_mesh_buffers(r, "hem mesh", &scene->hem_facing, &r->hem_vb, &r->hem_ib))
+		goto fail;
+	failure_stage = "waistband mesh buffers";
+	if (!silk_create_dynamic_mesh_buffers(r, "waistband mesh", &scene->waistband, &r->waistband_vb, &r->waistband_ib))
 		goto fail;
 	r->body_index_count = scene->body.index_count;
 	r->skirt_index_count = scene->skirt.index_count;
 	r->hem_index_count = scene->hem_facing.index_count;
 	r->waistband_index_count = scene->waistband.index_count;
 
+	failure_stage = "stocking static buffers";
 	if (!silk_create_buffer(r,
+							"stocking UV vertex buffer",
 							scene->stock_vertex_count * 2u * (UINT)sizeof(float),
 							D3D11_BIND_VERTEX_BUFFER,
 							D3D11_USAGE_IMMUTABLE,
@@ -919,6 +936,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 							scene->stock_uv,
 							&r->stock_uv_vb) ||
 		!silk_create_buffer(r,
+							"stocking index buffer",
 							scene->stock_index_count * (UINT)sizeof(uint32_t),
 							D3D11_BIND_INDEX_BUFFER,
 							D3D11_USAGE_IMMUTABLE,
