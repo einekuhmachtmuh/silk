@@ -733,14 +733,17 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 		r->driver_concurrent_creates = threading.DriverConcurrentCreates != FALSE;
 	}
 
+	failure_stage = "solid HLSL compilation";
 	if (!silk_create_shader_blob(L"shader\\solid.hlsl", "VSMain", "vs_5_0", &solid_vs_blob) ||
 		!silk_create_shader_blob(L"shader\\solid.hlsl", "PSMain", "ps_5_0", &blob))
 		goto fail;
-	if (FAILED(ID3D11Device_CreateVertexShader(
-			r->device, silk_blob_pointer(solid_vs_blob), silk_blob_size(solid_vs_blob), NULL, &r->solid_vs)))
+	if (!silk_hresult_ok("create solid vertex shader",
+						 ID3D11Device_CreateVertexShader(
+							 r->device, silk_blob_pointer(solid_vs_blob), silk_blob_size(solid_vs_blob), NULL, &r->solid_vs)))
 		goto fail;
-	if (FAILED(ID3D11Device_CreatePixelShader(
-			r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->solid_ps)))
+	if (!silk_hresult_ok("create solid pixel shader",
+						 ID3D11Device_CreatePixelShader(
+							 r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->solid_ps)))
 		goto fail;
 	silk_blob_release(blob);
 	blob = NULL;
@@ -762,24 +765,29 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	solid_elements[3].Format = DXGI_FORMAT_R32_FLOAT;
 	solid_elements[3].AlignedByteOffset = 32u;
 	solid_elements[3].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
-	if (FAILED(ID3D11Device_CreateInputLayout(r->device,
-											  solid_elements,
-											  4u,
-											  silk_blob_pointer(solid_vs_blob),
-											  silk_blob_size(solid_vs_blob),
-											  &r->solid_layout)))
+	failure_stage = "solid input layout";
+	if (!silk_hresult_ok("create solid input layout",
+						 ID3D11Device_CreateInputLayout(r->device,
+												solid_elements,
+												4u,
+												silk_blob_pointer(solid_vs_blob),
+												silk_blob_size(solid_vs_blob),
+												&r->solid_layout)))
 		goto fail;
 	silk_blob_release(solid_vs_blob);
 	solid_vs_blob = NULL;
 
+	failure_stage = "stocking HLSL compilation";
 	if (!silk_create_shader_blob(L"shader\\stocking.hlsl", "VSMain", "vs_5_0", &stock_vs_blob) ||
 		!silk_create_shader_blob(L"shader\\stocking.hlsl", "PSMain", "ps_5_0", &blob))
 		goto fail;
-	if (FAILED(ID3D11Device_CreateVertexShader(
-			r->device, silk_blob_pointer(stock_vs_blob), silk_blob_size(stock_vs_blob), NULL, &r->stock_vs)))
+	if (!silk_hresult_ok("create stocking vertex shader",
+						 ID3D11Device_CreateVertexShader(
+							 r->device, silk_blob_pointer(stock_vs_blob), silk_blob_size(stock_vs_blob), NULL, &r->stock_vs)))
 		goto fail;
-	if (FAILED(ID3D11Device_CreatePixelShader(
-			r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->stock_ps)))
+	if (!silk_hresult_ok("create stocking pixel shader",
+						 ID3D11Device_CreatePixelShader(
+							 r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->stock_ps)))
 		goto fail;
 	silk_blob_release(blob);
 	blob = NULL;
@@ -788,12 +796,14 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	stock_element.SemanticName = "TEXCOORD";
 	stock_element.Format = DXGI_FORMAT_R32G32_FLOAT;
 	stock_element.InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
-	if (FAILED(ID3D11Device_CreateInputLayout(r->device,
-											  &stock_element,
-											  1u,
-											  silk_blob_pointer(stock_vs_blob),
-											  silk_blob_size(stock_vs_blob),
-											  &r->stock_layout)))
+	failure_stage = "stocking input layout";
+	if (!silk_hresult_ok("create stocking input layout",
+						 ID3D11Device_CreateInputLayout(r->device,
+												&stock_element,
+												1u,
+												silk_blob_pointer(stock_vs_blob),
+												silk_blob_size(stock_vs_blob),
+												&r->stock_layout)))
 		goto fail;
 	silk_blob_release(stock_vs_blob);
 	stock_vs_blob = NULL;
