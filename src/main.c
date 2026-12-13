@@ -123,7 +123,7 @@ static int silk_create_window(SilkApp *app)
 	wc.style = CS_HREDRAW | CS_VREDRAW;
 	wc.lpfnWndProc = silk_window_proc;
 	wc.hInstance = app->instance;
-	wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
+	wc.hCursor = LoadCursorW(NULL, MAKEINTRESOURCEW(32512));
 	wc.hbrBackground = NULL;
 	wc.lpszClassName = class_name;
 	if (!RegisterClassExW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
