@@ -12,7 +12,48 @@ struct Particle
 	float4 velocity;
 	float4 rest;
 };
+struct StitchNode
+{
+	uint representative;
+	uint adjacentOffset;
+	uint adjacentCount;
+	uint faceOffset;
+	uint faceCount;
+	uint copyCount;
+	float weight;
+	float loadWeight;
+};
+struct StitchFace
+{
+	uint a;
+	uint b;
+	uint c;
+};
 StructuredBuffer<Particle> gParticles : register(t0);
+StructuredBuffer<uint> gParticleStitchNodes : register(t1);
+StructuredBuffer<StitchNode> gStitchNodes : register(t2);
+StructuredBuffer<StitchFace> gStitchFaces : register(t3);
+
+float3 ResolveStitchNormal(uint particleId, float3 fallback)
+{
+	uint nodeId = gParticleStitchNodes[particleId];
+	if (nodeId == 0xffffffff)
+		return fallback;
+	StitchNode node = gStitchNodes[nodeId];
+	if (node.copyCount <= 1 || node.faceCount == 0)
+		return fallback;
+	float3 normal = 0.0;
+	for (uint i = 0u; i < node.faceCount; i++)
+	{
+		StitchFace face = gStitchFaces[node.faceOffset + i];
+		float3 a = gParticles[face.a].position.xyz;
+		float3 b = gParticles[face.b].position.xyz;
+		float3 c = gParticles[face.c].position.xyz;
+		normal += cross(b - a, c - a);
+	}
+	float lengthSquared = dot(normal, normal);
+	return lengthSquared > 1.0e-16 ? normal * rsqrt(lengthSquared) : fallback;
+}
 
 static const uint GRID_U = 128;
 static const uint GRID_V = 140;
@@ -57,7 +98,7 @@ VSOutput VSMain(VSInput input)
 		Particle p = gParticles[id];
 		float3 across = gParticles[rightId].position.xyz - gParticles[leftId].position.xyz;
 		float3 vertical = gParticles[upId].position.xyz - gParticles[downId].position.xyz;
-		float3 normal = normalize(cross(across, vertical));
+		float3 normal = ResolveStitchNormal(id, normalize(cross(across, vertical)));
 		float4 wp = mul(float4(p.position.xyz, 1), gWorld);
 		o.position = mul(float4(p.position.xyz, 1), gMvp);
 		o.worldPosition = wp.xyz;
@@ -94,7 +135,7 @@ VSOutput VSMain(VSInput input)
 	float stretchU = length(across) / max(length(restAcross), 1.e-5) - 1.0;
 	float stretchV = length(vertical) / max(length(restVertical), 1.e-5) - 1.0;
 	float3 wale = normalize(vertical);
-	float3 normal = normalize(cross(across, vertical));
+	float3 normal = ResolveStitchNormal(id, normalize(cross(across, vertical)));
 	float4 wp = mul(float4(pos, 1), gWorld);
 	o.position = mul(float4(pos, 1), gMvp);
 	o.worldPosition = wp.xyz;
