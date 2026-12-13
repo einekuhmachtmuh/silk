@@ -29,7 +29,7 @@ The GPU computes an approximate local extension from the current and rest neighb
 
 ## Build and runtime deployment
 
-The project now uses a hand-written Makefile; CMake is no longer required. scripts/build.sh enforces MSYS2 UCRT64 and calls make. The link uses -static -static-libgcc and the build verifies the PE import table for MinGW/MSYS2 runtime DLLs.
+The project now uses a hand-written Makefile; CMake is no longer required. The Make build also compiles every HLSL entry point with D3DCompileFromFile in a small C shader-check executable, so shader syntax/profile errors are caught in CI without creating a graphics device. scripts/build.sh enforces MSYS2 UCRT64 and calls make. The link uses -static -static-libgcc and the build verifies the PE import table for MinGW/MSYS2 runtime DLLs.
 
 This is intended to remove the requirement to install or put MSYS2 on PATH on the target Windows machine. It does not remove Windows system dependencies such as UCRT API sets, Direct3D, DXGI, D3DCompiler, or a compatible GPU driver. The shader source directory is shipped beside the executable because HLSL compilation occurs at startup.
 

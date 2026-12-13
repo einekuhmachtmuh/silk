@@ -9,8 +9,8 @@ CPPFLAGS := -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602
 CFLAGS := -std=c11 -O3 -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections
 LDFLAGS := -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va
 LDLIBS := -ld3d11 -ldxgi -ld3dcompiler -luser32 -lgdi32 -lkernel32 -luuid
-.PHONY: all clean package verify
-all: $(BUILD_DIR)/$(TARGET)
+.PHONY: all clean package verify check-shaders
+all: $(BUILD_DIR)/$(TARGET) check-shaders
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 $(BUILD_DIR)/%.o: src/%.c src/silk.h | $(BUILD_DIR)
@@ -18,6 +18,12 @@ $(BUILD_DIR)/%.o: src/%.c src/silk.h | $(BUILD_DIR)
 $(BUILD_DIR)/$(TARGET): $(OBJECTS) $(SHADERS)
 	$(CC) $(LDFLAGS) -o $@ $(OBJECTS) $(LDLIBS)
 	$(MAKE) verify
+$(BUILD_DIR)/shadercheck.exe: tools/shadercheck.c | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -static -static-libgcc -o $@ $< -ld3dcompiler
+
+check-shaders: $(BUILD_DIR)/shadercheck.exe
+	./$(BUILD_DIR)/shadercheck.exe
+
 verify: $(BUILD_DIR)/$(TARGET)
 	@echo "Checking imported DLLs..."
 	@objdump -p $(BUILD_DIR)/$(TARGET) | grep "DLL Name" || true
