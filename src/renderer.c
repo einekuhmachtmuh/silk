@@ -1301,7 +1301,6 @@ static void silk_dispatch_cloth(SilkRenderer *r,
 	}
 	if (drag_enabled != 0 && scene != NULL && drag_index < scene->stock_vertex_count)
 	{
-		const SilkParticle *anchor = &scene->particles[drag_index];
 		const uint32_t local = drag_index % SILK_GRID_VERTS;
 		const uint32_t row = local / (SILK_SOCK_U + 1u);
 		const uint32_t column = local - row * (SILK_SOCK_U + 1u);
