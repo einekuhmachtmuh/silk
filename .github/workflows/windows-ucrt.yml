@@ -47,6 +47,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           prettier --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $npmRoot = npm root -g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:PRETTIER_JS = Join-Path $npmRoot "prettier/bin/prettier.cjs"
+          if (!(Test-Path $env:PRETTIER_JS)) { throw "Prettier JavaScript entry point was not found: $env:PRETTIER_JS" }
           python scripts/format_html.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $files = @(
