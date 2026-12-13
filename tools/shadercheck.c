@@ -66,12 +66,12 @@ static int validate_skirt_input_layout(const ShaderCase *test, ID3DBlob *bytecod
 										&layout);
 	if (SUCCEEDED(hr))
 	{
-		printf("Input layout baseline accepted: %s / 3 elements\\n", test->entry);
+		printf("Input layout baseline accepted: %s / 3 elements\n", test->entry);
 		layout->lpVtbl->Release(layout);
 		layout = NULL;
 	}
 	else
-		fprintf(stderr, "Input layout baseline rejected: %s (0x%08lx)\\n", test->entry, (unsigned long)hr);
+		fprintf(stderr, "Input layout baseline rejected: %s (0x%08lx)\n", test->entry, (unsigned long)hr);
 
 	hr = ID3D11Device_CreateInputLayout(device,
 										elements,
