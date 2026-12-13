@@ -11,13 +11,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 HTML_PATH = ROOT / "silk.html"
-STYLE_RE = re.compile(r"(<style\\b[^>]*>)(.*?)(</style\\s*>)", re.IGNORECASE | re.DOTALL)
-SCRIPT_RE = re.compile(r"(<script\\b[^>]*>)(.*?)(</script\\s*>)", re.IGNORECASE | re.DOTALL)
+STYLE_RE = re.compile(r"(<style\b[^>]*>)(.*?)(</style\s*>)", re.IGNORECASE | re.DOTALL)
+SCRIPT_RE = re.compile(r"(<script\b[^>]*>)(.*?)(</script\s*>)", re.IGNORECASE | re.DOTALL)
 GLSL_SIGNAL = re.compile(
-    r"(?m)^\\s*(?:#(?:include|define|ifdef|ifndef|endif|pragma)\\b|"
-    r"precision\\s+(?:lowp|mediump|highp)\\b|uniform\\s+\\w+|"
-    r"varying\\s+\\w+|attribute\\s+\\w+|void\\s+main\\s*\\(|"
-    r"(?:gl_Position|gl_FragColor)\\s*=)"
+    r"(?m)^\s*(?:#(?:include|define|ifdef|ifndef|endif|pragma)\b|"
+    r"precision\s+(?:lowp|mediump|highp)\b|uniform\s+\w+|"
+    r"varying\s+\w+|attribute\s+\w+|void\s+main\s*\(|"
+    r"(?:gl_Position|gl_FragColor)\s*=)"
 )
 
 
@@ -80,11 +80,11 @@ def format_css(source: str) -> str:
 def format_glsl_literals(source: str) -> str:
     # Three.js keeps its GLSL chunks in template literals. Format only literal
     # shader chunks; strings containing JavaScript interpolation are left intact.
-    template = re.compile(r"`((?:\\.|[^`])*)`", re.DOTALL)
+    template = re.compile(r"\`((?:\\.|[^\`])*)\`", re.DOTALL)
     matches = list(template.finditer(source))
     for match in reversed(matches):
         shader = match.group(1)
-        if "${" in shader or not GLSL_SIGNAL.search(shader):
+        if "$" + "{" in shader or not GLSL_SIGNAL.search(shader):
             continue
         formatted = run_formatter(
             [
@@ -139,8 +139,8 @@ def main() -> int:
     check_only = "--check" in sys.argv[1:]
     original_bytes = HTML_PATH.read_bytes()
     original = original_bytes.decode("utf-8")
-    newline = "\\r\\n" if b"\\r\\n" in original_bytes else "\\n"
-    normalized = original.replace("\\r\\n", "\\n").replace("\\r", "\\n")
+    newline = "\r\n" if b"\r\n" in original_bytes else "\n"
+    normalized = original.replace("\r\n", "\n").replace("\r", "\n")
 
     formatted = format_html(normalized)
     formatted = format_css(formatted)
@@ -155,7 +155,7 @@ def main() -> int:
         return 0
 
     if formatted != normalized:
-        HTML_PATH.write_bytes(formatted.replace("\\n", newline).encode("utf-8"))
+        HTML_PATH.write_bytes(formatted.replace("\n", newline).encode("utf-8"))
         print("Formatted silk.html, including inline JavaScript and literal GLSL chunks.")
     else:
         print("silk.html is already formatted.")
