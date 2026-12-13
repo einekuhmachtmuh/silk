@@ -53,7 +53,21 @@ def prettier_command() -> list[str]:
 
 
 def format_html(source: str) -> str:
-    return run_formatter(
+    preserved: dict[str, str] = {}
+
+    def hide(pattern: re.Pattern[str], value: str) -> str:
+        def replace(match: re.Match[str]) -> str:
+            marker = f"SILK_PRESERVED_BLOCK_{len(preserved):04d}_END"
+            preserved[marker] = match.group(2)
+            return match.group(1) + marker + match.group(3)
+
+        return pattern.sub(replace, value)
+
+    # HTML formatters may re-indent raw-text elements on every pass. Keep
+    # script and style bodies opaque while formatting the surrounding markup.
+    source = hide(SCRIPT_RE, source)
+    source = hide(STYLE_RE, source)
+    formatted = run_formatter(
         [
             *prettier_command(),
             "--parser",
@@ -70,6 +84,13 @@ def format_html(source: str) -> str:
         ],
         source,
     )
+
+    for marker, body in preserved.items():
+        if formatted.count(marker) != 1:
+            raise RuntimeError(f"HTML formatter altered a preserved raw-text marker: {marker}")
+        formatted = formatted.replace(marker, body, 1)
+
+    return formatted
 
 
 def format_css(source: str) -> str:
