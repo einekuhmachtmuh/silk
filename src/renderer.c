@@ -993,7 +993,7 @@ fail:
 		wchar_t message[512];
 		swprintf(message,
 				 sizeof(message) / sizeof(message[0]),
-				 L"初始化在階段「%hs」失敗。\\n請查看 DebugView 中的 API 與 HRESULT 訊息。",
+				 L"初始化在階段「%hs」失敗。\n請查看 DebugView 中的 API 與 HRESULT 訊息。",
 				 failure_stage);
 		MessageBoxW(window, message, L"Filament Native - 初始化失敗", MB_OK | MB_ICONERROR);
 	}
