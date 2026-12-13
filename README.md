@@ -22,7 +22,7 @@ Then run:
 
     bash scripts/build.sh release
 
-The script invokes the repository Makefile, statically links GCC support runtime where available, checks the PE import table for MinGW/MSYS2 runtime DLL dependencies, and creates a portable folder:
+The script invokes the repository Makefile, statically links GCC support runtime where available, compiles all five HLSL entry points through D3DCompiler, checks the PE import table for MinGW/MSYS2 runtime DLL dependencies, and creates a portable folder:
 
     dist/
       silk_native.exe
@@ -31,7 +31,7 @@ The script invokes the repository Makefile, statically links GCC support runtime
         cloth_cs.hlsl
         stocking.hlsl
 
-Windows UCRT64 CI has successfully built and packaged the application; see [the successful build run](https://github.com/einekuhmachtmuh/silk/actions/runs/49084048293). The workflow artifact is named silk-native-windows-ucrt64. Copy the entire dist folder to a Windows machine and run silk_native.exe. The target does not need MSYS2 installed or on PATH. Keep the shaders directory next to the executable because HLSL is compiled at application startup.
+Windows UCRT64 CI has successfully built and packaged the application; see [the successful build run](https://github.com/einekuhmachtmuh/silk/actions/runs/49084282415). The workflow artifact is named silk-native-windows-ucrt64. Copy the entire dist folder to a Windows machine and run silk_native.exe. The target does not need MSYS2 installed or on PATH. Keep the shaders directory next to the executable because HLSL is compiled at application startup.
 
 The application still relies on Windows system components: Direct3D 11, DXGI, the Windows Universal CRT (on supported Windows versions), and D3DCompiler. It also requires a compatible FL 11_1 GPU/driver. No MSYS2 runtime dependency does not mean no Windows DLL dependencies or no graphics driver requirement.
 
