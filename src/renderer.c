@@ -347,11 +347,25 @@ static int silk_create_particle_buffers(SilkRenderer *r, const SilkSceneData *sc
 	D3D11_SUBRESOURCE_DATA data;
 	D3D11_SHADER_RESOURCE_VIEW_DESC srv;
 	D3D11_UNORDERED_ACCESS_VIEW_DESC uav;
+	char operation[96];
 	unsigned i;
+
+	if (r == NULL || r->device == NULL || scene == NULL || scene->particles == NULL ||
+		scene->stock_vertex_count == 0u ||
+		(uint64_t)scene->stock_vertex_count * sizeof(SilkParticle) > UINT_MAX)
+	{
+		silk_log_invalid("particle structured buffers");
+		return 0;
+	}
+	if (sizeof(SilkParticle) != 3u * 4u * sizeof(float))
+	{
+		OutputDebugStringA("Silk D3D11: C/HLSL particle stride mismatch.\\n");
+		return 0;
+	}
 
 	memset(&desc, 0, sizeof(desc));
 	memset(&data, 0, sizeof(data));
-	desc.ByteWidth = scene->stock_vertex_count * (UINT)sizeof(SilkParticle);
+	desc.ByteWidth = (UINT)((uint64_t)scene->stock_vertex_count * sizeof(SilkParticle));
 	desc.Usage = D3D11_USAGE_DEFAULT;
 	desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
 	desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
@@ -361,24 +375,27 @@ static int silk_create_particle_buffers(SilkRenderer *r, const SilkSceneData *sc
 	memset(&srv, 0, sizeof(srv));
 	srv.Format = DXGI_FORMAT_UNKNOWN;
 	srv.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
-	srv.Buffer.FirstElement = 0u;
 	srv.Buffer.NumElements = scene->stock_vertex_count;
 
 	memset(&uav, 0, sizeof(uav));
 	uav.Format = DXGI_FORMAT_UNKNOWN;
 	uav.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
-	uav.Buffer.FirstElement = 0u;
 	uav.Buffer.NumElements = scene->stock_vertex_count;
 
 	for (i = 0u; i < 2u; ++i)
 	{
-		if (FAILED(ID3D11Device_CreateBuffer(r->device, &desc, &data, &r->particle_buffer[i])))
+		snprintf(operation, sizeof(operation), "particle buffer %u", i);
+		if (!silk_hresult_ok(operation, ID3D11Device_CreateBuffer(r->device, &desc, &data, &r->particle_buffer[i])))
 			return 0;
-		if (FAILED(ID3D11Device_CreateShaderResourceView(
-				r->device, (ID3D11Resource *)r->particle_buffer[i], &srv, &r->particle_srv[i])))
+		snprintf(operation, sizeof(operation), "particle SRV %u", i);
+		if (!silk_hresult_ok(operation,
+							 ID3D11Device_CreateShaderResourceView(
+								 r->device, (ID3D11Resource *)r->particle_buffer[i], &srv, &r->particle_srv[i])))
 			return 0;
-		if (FAILED(ID3D11Device_CreateUnorderedAccessView(
-				r->device, (ID3D11Resource *)r->particle_buffer[i], &uav, &r->particle_uav[i])))
+		snprintf(operation, sizeof(operation), "particle UAV %u", i);
+		if (!silk_hresult_ok(operation,
+							 ID3D11Device_CreateUnorderedAccessView(
+								 r->device, (ID3D11Resource *)r->particle_buffer[i], &uav, &r->particle_uav[i])))
 			return 0;
 	}
 	r->current_particle_buffer = 0u;
@@ -464,29 +481,66 @@ static int silk_create_wool_texture(SilkRenderer *r)
 {
 	D3D11_TEXTURE2D_DESC texture_desc;
 	D3D11_SAMPLER_DESC sampler_desc;
-	uint8_t *pixels = silk_wool_generate();
+	UINT format_support = 0u;
+	uint8_t *pixels;
 	HRESULT hr;
 
-	if (pixels == NULL)
+	if (r == NULL || r->device == NULL || r->context == NULL)
+	{
+		silk_log_invalid("wool texture");
 		return 0;
-	memset(&texture_desc, 0, sizeof(texture_desc));
-	texture_desc.Width = 512u;
-	texture_desc.Height = 512u;
-	texture_desc.MipLevels = 0u;
-	texture_desc.ArraySize = 1u;
-	texture_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-	texture_desc.SampleDesc.Count = 1u;
-	texture_desc.Usage = D3D11_USAGE_DEFAULT;
-	texture_desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-	texture_desc.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
-	hr = ID3D11Device_CreateTexture2D(r->device, &texture_desc, NULL, &r->wool_texture);
-	if (FAILED(hr))
+	}
+	pixels = silk_wool_generate();
+	if (pixels == NULL)
+	{
+		OutputDebugStringA("Silk D3D11: wool texture generation failed.\\n");
+		return 0;
+	}
+
+	hr = ID3D11Device_CheckFormatSupport(r->device, DXGI_FORMAT_R8G8B8A8_UNORM, &format_support);
+	if (!silk_hresult_ok("check wool texture format support", hr))
 	{
 		free(pixels);
 		return 0;
 	}
-	hr = ID3D11Device_CreateShaderResourceView(r->device, (ID3D11Resource *)r->wool_texture, NULL, &r->wool_srv);
-	if (FAILED(hr))
+	if ((format_support & (D3D11_FORMAT_SUPPORT_TEXTURE2D | D3D11_FORMAT_SUPPORT_SHADER_SAMPLE)) !=
+		(D3D11_FORMAT_SUPPORT_TEXTURE2D | D3D11_FORMAT_SUPPORT_SHADER_SAMPLE))
+	{
+		OutputDebugStringA("Silk D3D11: R8G8B8A8_UNORM cannot be used as a sampled 2D texture.\\n");
+		free(pixels);
+		return 0;
+	}
+
+	memset(&texture_desc, 0, sizeof(texture_desc));
+	texture_desc.Width = 512u;
+	texture_desc.Height = 512u;
+	texture_desc.ArraySize = 1u;
+	texture_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	texture_desc.SampleDesc.Count = 1u;
+	texture_desc.Usage = D3D11_USAGE_DEFAULT;
+	texture_desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	if ((format_support & D3D11_FORMAT_SUPPORT_MIP_AUTOGEN) != 0u &&
+		(format_support & D3D11_FORMAT_SUPPORT_RENDER_TARGET) != 0u)
+	{
+		texture_desc.MipLevels = 0u;
+		texture_desc.BindFlags |= D3D11_BIND_RENDER_TARGET;
+		texture_desc.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+	}
+	else
+	{
+		texture_desc.MipLevels = 1u;
+		OutputDebugStringA("Silk D3D11: wool texture mip autogeneration unsupported; using one mip level.\\n");
+	}
+
+	hr = ID3D11Device_CreateTexture2D(r->device, &texture_desc, NULL, &r->wool_texture);
+	if (!silk_hresult_ok("create wool texture", hr))
+	{
+		free(pixels);
+		return 0;
+	}
+	if (!silk_hresult_ok("create wool texture SRV",
+						 ID3D11Device_CreateShaderResourceView(
+							 r->device, (ID3D11Resource *)r->wool_texture, NULL, &r->wool_srv)))
 	{
 		free(pixels);
 		return 0;
@@ -494,7 +548,8 @@ static int silk_create_wool_texture(SilkRenderer *r)
 	ID3D11DeviceContext_UpdateSubresource(
 		r->context, (ID3D11Resource *)r->wool_texture, 0u, NULL, pixels, 512u * 4u, 0u);
 	free(pixels);
-	ID3D11DeviceContext_GenerateMips(r->context, r->wool_srv);
+	if ((texture_desc.MiscFlags & D3D11_RESOURCE_MISC_GENERATE_MIPS) != 0u)
+		ID3D11DeviceContext_GenerateMips(r->context, r->wool_srv);
 
 	memset(&sampler_desc, 0, sizeof(sampler_desc));
 	sampler_desc.Filter = D3D11_FILTER_ANISOTROPIC;
@@ -505,7 +560,8 @@ static int silk_create_wool_texture(SilkRenderer *r)
 	sampler_desc.ComparisonFunc = D3D11_COMPARISON_ALWAYS;
 	sampler_desc.MinLOD = 0.0f;
 	sampler_desc.MaxLOD = FLT_MAX;
-	return SUCCEEDED(ID3D11Device_CreateSamplerState(r->device, &sampler_desc, &r->fabric_sampler));
+	return silk_hresult_ok("create fabric sampler",
+						   ID3D11Device_CreateSamplerState(r->device, &sampler_desc, &r->fabric_sampler));
 }
 
 static int silk_create_targets(SilkRenderer *r)
@@ -515,12 +571,18 @@ static int silk_create_targets(SilkRenderer *r)
 	D3D11_DEPTH_STENCIL_VIEW_DESC dsv_desc;
 	HRESULT hr;
 
+	if (r == NULL || r->device == NULL || r->swap_chain == NULL || r->context == NULL ||
+		r->width == 0u || r->height == 0u)
+	{
+		silk_log_invalid("render targets");
+		return 0;
+	}
 	hr = IDXGISwapChain_GetBuffer(r->swap_chain, 0u, &IID_ID3D11Texture2D, (void **)&back);
-	if (FAILED(hr))
+	if (!silk_hresult_ok("get swap-chain back buffer", hr))
 		return 0;
 	hr = ID3D11Device_CreateRenderTargetView(r->device, (ID3D11Resource *)back, NULL, &r->rtv);
 	ID3D11Texture2D_Release(back);
-	if (FAILED(hr))
+	if (!silk_hresult_ok("create back-buffer render target view", hr))
 		return 0;
 
 	memset(&depth_desc, 0, sizeof(depth_desc));
@@ -532,13 +594,16 @@ static int silk_create_targets(SilkRenderer *r)
 	depth_desc.SampleDesc.Count = 1u;
 	depth_desc.Usage = D3D11_USAGE_DEFAULT;
 	depth_desc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
-	if (FAILED(ID3D11Device_CreateTexture2D(r->device, &depth_desc, NULL, &r->depth_texture)))
+	if (!silk_hresult_ok("create depth texture",
+						 ID3D11Device_CreateTexture2D(r->device, &depth_desc, NULL, &r->depth_texture)))
 		return 0;
 
 	memset(&dsv_desc, 0, sizeof(dsv_desc));
 	dsv_desc.Format = depth_desc.Format;
 	dsv_desc.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
-	if (FAILED(ID3D11Device_CreateDepthStencilView(r->device, (ID3D11Resource *)r->depth_texture, &dsv_desc, &r->dsv)))
+	if (!silk_hresult_ok("create depth-stencil view",
+						 ID3D11Device_CreateDepthStencilView(
+							 r->device, (ID3D11Resource *)r->depth_texture, &dsv_desc, &r->dsv)))
 		return 0;
 
 	{
@@ -569,23 +634,24 @@ static int silk_create_states(SilkRenderer *r)
 	blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
 	blend.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
 	blend.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-	if (FAILED(ID3D11Device_CreateBlendState(r->device, &blend, &r->stock_blend)))
+	if (!silk_hresult_ok("create stocking blend state",
+						 ID3D11Device_CreateBlendState(r->device, &blend, &r->stock_blend)))
 		return 0;
 
 	memset(&depth, 0, sizeof(depth));
 	depth.DepthEnable = TRUE;
 	depth.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
 	depth.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
-	if (FAILED(ID3D11Device_CreateDepthStencilState(r->device, &depth, &r->stock_depth)))
+	if (!silk_hresult_ok("create stocking depth state",
+						 ID3D11Device_CreateDepthStencilState(r->device, &depth, &r->stock_depth)))
 		return 0;
 
 	memset(&raster, 0, sizeof(raster));
 	raster.FillMode = D3D11_FILL_SOLID;
 	raster.CullMode = D3D11_CULL_NONE;
 	raster.DepthClipEnable = TRUE;
-	if (FAILED(ID3D11Device_CreateRasterizerState(r->device, &raster, &r->rasterizer)))
-		return 0;
-	return 1;
+	return silk_hresult_ok("create rasterizer state",
+						   ID3D11Device_CreateRasterizerState(r->device, &raster, &r->rasterizer));
 }
 
 int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
