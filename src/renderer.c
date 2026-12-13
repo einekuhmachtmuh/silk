@@ -185,14 +185,15 @@ static int silk_create_shader_blob(const wchar_t *file, const char *entry, const
 	if (FAILED(hr))
 	{
 		wchar_t message[512];
+		char details[256];
 		swprintf(message,
 				 sizeof(message) / sizeof(message[0]),
-				 L"HLSL compile failed: %ls / %hs / %hs (0x%08lx)\\n",
+				 L"HLSL compile failed: %ls (0x%08lx)\n",
 				 file,
-				 entry,
-				 target,
 				 (unsigned long)hr);
+		snprintf(details, sizeof(details), "%s / %s\n", entry, target);
 		OutputDebugStringW(message);
+		OutputDebugStringA(details);
 		return 0;
 	}
 	return 1;
