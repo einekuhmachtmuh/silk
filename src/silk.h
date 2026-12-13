@@ -10,8 +10,8 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define SILK_SOCK_U 64u
-#define SILK_SOCK_V 88u
+#define SILK_SOCK_U 128u
+#define SILK_SOCK_V 140u
 #define SILK_GRID_VERTS ((SILK_SOCK_U + 1u) * (SILK_SOCK_V + 1u))
 #define SILK_PARTICLE_COUNT (2u * SILK_GRID_VERTS)
 #define SILK_PI 3.14159265358979323846f

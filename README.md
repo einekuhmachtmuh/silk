@@ -7,7 +7,7 @@ Native Windows C11 port foundation for the single-file browser source in silk.ht
 - Original source body landmarks and shape parameters are now used for the lower body: shape-preserving Hermite interpolation of the measured sagittal profile, separate front/back contours, pelvis cross-sections, leg centre tracking, patellar/calf/hamstring shaping, and inner-thigh convergence.
 - Original stocking shader's analytic knit-loop pattern, denier-dependent coverage, extension-dependent fibre retention, grazing transmission, and wale/course-oriented softbox highlights have been ported to HLSL 5.0. The fixed target is black 120D.
 - One fixed short skirt is retained. No music or wardrobe/material selector is included.
-- The original source uses 128 × 140 leg charts; the native body uses that resolution. The live GPU stocking solver remains 64 × 88 per leg in this iteration.
+- The original source uses 128 × 140 leg charts; the native body uses that resolution. The GPU stocking mesh and solver now use the source chart resolution of 128 × 140 per leg.
 - Win32 worker threads build body, skirt, and stocking meshes independently. GPU simulation remains in ping-pong structured buffers; the vertex shader computes local stretch from current/rest neighbor distances.
 
 This is still a staged port, not full parity. The original has additional arch fairing, rise sewing/stitch topology, detailed skin material maps, tear/integrity masks, projected yarn shadow maps, and other contact/drape behavior not all implemented. See docs/PORTING.md.

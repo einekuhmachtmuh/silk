@@ -17,7 +17,7 @@ The native first-stage port does not yet include the source's full 256-sample ar
 
 The source stocking shader uses an analytic knit pattern with 242 wale-scale and 660 course-scale frequencies, footprint filtering through screen derivatives, yarn filament loops, slub noise, and a separate wale band. The shader derives fibre retention from extension and computes view-angle-dependent coverage from denier. It uses a projected yarn direction to form elongated softbox highlights and a narrower silk highlight, plus grazing transmission and edge/rim light.
 
-The native HLSL now ports the core black 120D path:
+The native stocking grid is 128 × 140 per leg, matching the source chart resolution. The native HLSL now ports the core black 120D path:
 - analytic knit/loop/slub/wale signals;
 - derivative-aware filtering;
 - denier-dependent density with denier fixed at 120;

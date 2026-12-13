@@ -14,8 +14,8 @@ struct Particle
 };
 StructuredBuffer<Particle> gParticles : register(t0);
 
-static const uint GRID_U = 64;
-static const uint GRID_V = 88;
+static const uint GRID_U = 128;
+static const uint GRID_V = 140;
 static const uint GRID_COLS = GRID_U + 1;
 static const uint GRID_STRIDE = GRID_COLS * (GRID_V + 1);
 static const float TAU = 6.28318530718;
