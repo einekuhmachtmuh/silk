@@ -18,14 +18,15 @@ static const uint GRID_U = 128;
 static const uint GRID_V = 140;
 static const uint GRID_COLS = GRID_U + 1;
 static const uint GRID_STRIDE = GRID_COLS * (GRID_V + 1);
+static const uint LEG_PARTICLE_COUNT = 2 * GRID_STRIDE;
+static const uint SADDLE_U = 16;
+static const uint SADDLE_V = 50;
+static const uint SADDLE_COLS = SADDLE_U + 1;
+static const uint SADDLE_STRIDE = SADDLE_COLS * (SADDLE_V + 1);
 static const float TAU = 6.28318530718;
 static const float DENIER = 120.0;
 
-struct VSInput
-{
-	float2 uv : TEXCOORD0;
-	uint vertexId : SV_VertexID;
-};
+struct VSInput { float2 uv : TEXCOORD0; uint vertexId : SV_VertexID; };
 struct VSOutput
 {
 	float4 position : SV_POSITION;
@@ -40,6 +41,28 @@ VSOutput VSMain(VSInput input)
 {
 	VSOutput o;
 	uint id=input.vertexId;
+	if(id>=LEG_PARTICLE_COUNT)
+	{
+		uint local=id-LEG_PARTICLE_COUNT;
+		uint row=local/SADDLE_COLS;
+		uint col=local-row*SADDLE_COLS;
+		uint leftId=row*SADDLE_COLS+(col>0?col-1:col);
+		uint rightId=row*SADDLE_COLS+(col<SADDLE_U?col+1:col);
+		uint downId=row>0?id-SADDLE_COLS:id;
+		uint upId=row<SADDLE_V?id+SADDLE_COLS:id;
+		Particle p=gParticles[id];
+		float3 across=gParticles[rightId].position.xyz-gParticles[leftId].position.xyz;
+		float3 vertical=gParticles[upId].position.xyz-gParticles[downId].position.xyz;
+		float3 normal=normalize(cross(across,vertical));
+		float4 wp=mul(float4(p.position.xyz,1),gWorld);
+		o.position=mul(float4(p.position.xyz,1),gMvp);
+		o.worldPosition=wp.xyz;
+		o.normal=normalize(mul(float4(normal,0),gWorld).xyz);
+		o.wale=normalize(mul(float4(normalize(vertical),0),gWorld).xyz);
+		o.uv=input.uv;
+		o.elongation=0.0;
+		return o;
+	}
 	uint local=id%GRID_STRIDE;
 	uint row=local/GRID_COLS;
 	uint col=local-row*GRID_COLS;
@@ -77,7 +100,6 @@ VSOutput VSMain(VSInput input)
 	o.elongation=clamp(max(stretchU,stretchV),0.0,5.0);
 	return o;
 }
-
 float hash21(float2 p)
 {
 	p=frac(p*float2(.1031,.11369));

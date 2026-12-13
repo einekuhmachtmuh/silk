@@ -501,9 +501,9 @@ static void silk_dispatch_cloth(SilkRenderer *r, float dt, float elapsed,
 	ZeroMemory(&cb, sizeof(cb));
 	cb.dt = dt * 0.5f;
 	cb.time = elapsed;
-	cb.wind_strength = 0.22f;
+	cb.wind_strength = 0.0f;
 	cb.drag_strength = 48.0f;
-	cb.particle_count = SILK_PARTICLE_COUNT;
+	cb.particle_count = scene->stock_vertex_count;
 	cb.grid_u = SILK_SOCK_U;
 	cb.grid_v = SILK_SOCK_V;
 	cb.grid_stride = SILK_GRID_VERTS;
@@ -627,7 +627,7 @@ int silk_renderer_pick_particle(const SilkRenderer *r, const SilkSceneData *scen
 	if (r == NULL || scene == NULL || particle_index == NULL || !r->initialized)
 		return 0;
 
-	for (i = 0u; i < scene->stock_vertex_count; ++i) {
+	for (i = 0u; i < SILK_LEG_PARTICLE_COUNT; ++i) {
 		const SilkParticle *p = &scene->particles[i];
 		SilkVec3 pos = { p->rest[0], p->rest[1], p->rest[2] };
 		float x, y, z, dx, dy, d2;
