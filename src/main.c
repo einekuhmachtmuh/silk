@@ -191,22 +191,28 @@ static int silk_create_window(SilkApp *app)
 	return app->window != NULL;
 }
 
-static void silk_set_executable_directory(void)
+static int silk_set_executable_directory(void)
 {
 	wchar_t path[MAX_PATH];
 	DWORD length = GetModuleFileNameW(NULL, path, MAX_PATH);
+	DWORD attributes;
 	DWORD i;
+
 	if (length == 0u || length >= MAX_PATH)
-		return;
+		return 0;
 	for (i = length; i > 0u; --i)
 	{
 		if (path[i - 1u] == L'\\' || path[i - 1u] == L'/')
 		{
 			path[i - 1u] = L'\0';
-			SetCurrentDirectoryW(path);
-			return;
+			break;
 		}
 	}
+	if (i == 0u || !SetCurrentDirectoryW(path))
+		return 0;
+
+	attributes = GetFileAttributesW(L"shader");
+	return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0u;
 }
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, int show)
@@ -217,7 +223,14 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 	(void)command_line;
 
 	ZeroMemory(&g_app, sizeof(g_app));
-	silk_set_executable_directory();
+	if (!silk_set_executable_directory())
+	{
+		MessageBoxW(NULL,
+					L"找不到執行檔同目錄下的 shader 資料夾。",
+					L"Filament Native - Shader 路徑錯誤",
+					MB_OK | MB_ICONERROR);
+		return 1;
+	}
 	g_app.instance = instance;
 	g_app.drag_index = UINT32_MAX;
 
