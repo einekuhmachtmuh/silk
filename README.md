@@ -1,42 +1,53 @@
 # Filament Native (C / Direct3D 11.1)
 
-This branch begins a native Windows port of the single-file silk.html source in this repository.
+Native Windows C11 port foundation for the single-file browser source in silk.html.
 
-## Implemented in this first pass
+## Current porting scope
 
-- Native Win32 window and a Direct3D device that requires D3D_FEATURE_LEVEL_11_1. The application does not silently fall back to 11_0.
-- C11 application code. The executable does not embed a browser, WebView, JavaScript, Three.js, or a C++ runtime.
-- Procedurally generated lower-body, one fixed short-skirt mesh, and two stocking meshes.
-- GPU stocking simulation through an SM5 compute shader and ping-pong structured buffers. The vertex shader reads the current particle buffer directly; the per-frame simulation does not copy its particle state back to the CPU.
-- Independent body, skirt, and stocking mesh generation tasks on a Win32 worker pool.
-- Fixed material target: 墨黑 · 120D. Background music and sound effects are not included. The skirt has one fixed shape and no wardrobe selector.
+- Original source body landmarks and shape parameters are now used for the lower body: shape-preserving Hermite interpolation of the measured sagittal profile, separate front/back contours, pelvis cross-sections, leg centre tracking, patellar/calf/hamstring shaping, and inner-thigh convergence.
+- Original stocking shader's analytic knit-loop pattern, denier-dependent coverage, extension-dependent fibre retention, grazing transmission, and wale/course-oriented softbox highlights have been ported to HLSL 5.0. The fixed target is black 120D.
+- One fixed short skirt is retained. No music or wardrobe/material selector is included.
+- The original source uses 128 × 140 leg charts; the native body uses that resolution. The live GPU stocking solver remains 64 × 88 per leg in this iteration.
+- Win32 worker threads build body, skirt, and stocking meshes independently. GPU simulation remains in ping-pong structured buffers; the vertex shader computes local stretch from current/rest neighbor distances.
 
-This is an initial code foundation, not a build-verified release or a completed visual/physical parity port of the browser version. The Windows UCRT64 CI build passed with MinGW-w64 GCC 16.2 and successfully linked silk_native.exe. HLSL shader compilation happens at application startup, so shader compilation and rendering on a real Feature Level 11_1 GPU still need an on-device run. The current body, skirt, and stocking shapes are procedural approximations. The original's detailed geometry, weave/texture maps, yarn lighting, contact/tear/repair mechanics, and complete drape model have not yet been ported. See docs/PORTING.md.
+This is still a staged port, not full parity. The original has additional arch fairing, rise sewing/stitch topology, detailed skin material maps, tear/integrity masks, projected yarn shadow maps, and other contact/drape behavior not all implemented. See docs/PORTING.md.
 
-## Build with MSYS2 UCRT64
+## Build without CMake
 
-Open the MSYS2 UCRT64 terminal, then install the x86_64 UCRT toolchain and build tools:
+Use the MSYS2 UCRT64 terminal. Install only the compiler, make, and binutils:
 
-    pacman -S --needed mingw-w64-ucrt-x86_64-toolchain mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
-    cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-    cmake --build build
-    ./build/silk_native.exe
+    pacman -S --needed mingw-w64-ucrt-x86_64-toolchain mingw-w64-ucrt-x86_64-make
 
-Run from the build directory or from the directory containing both silk_native.exe and the copied shaders folder.
+Then run:
 
-The target toolchain must provide the Direct3D 11.1 headers and import libraries used by MinGW-w64. Feature Level 11_1 also requires a compatible GPU and a WDDM 1.2-or-newer driver. A device that only supports Feature Level 11_0 is intentionally rejected.
+    bash scripts/build.sh release
+
+The script invokes the repository Makefile, statically links GCC support runtime where available, checks the PE import table for MinGW/MSYS2 runtime DLL dependencies, and creates a portable folder:
+
+    dist/
+      silk_native.exe
+      shaders/
+        solid.hlsl
+        cloth_cs.hlsl
+        stocking.hlsl
+
+Copy the entire dist folder to a Windows machine and run silk_native.exe. The target does not need MSYS2 installed or on PATH. Keep the shaders directory next to the executable because HLSL is compiled at application startup.
+
+The application still relies on Windows system components: Direct3D 11, DXGI, the Windows Universal CRT (on supported Windows versions), and D3DCompiler. It also requires a compatible FL 11_1 GPU/driver. No MSYS2 runtime dependency does not mean no Windows DLL dependencies or no graphics driver requirement.
+
+Verify imports manually:
+
+    objdump -p dist/silk_native.exe | grep "DLL Name"
+
+The build fails if it detects imports such as libgcc, libwinpthread, libstdc++, or MSYS2 DLLs. UCRT API-set imports and Windows graphics/system DLLs are expected.
 
 ## Input
 
-- Left-drag a visible stocking vertex to pull the simulated fabric.
-- Left-drag empty space to orbit the camera.
+- Left-drag a stocking vertex to pull the fabric.
+- Left-drag empty space to orbit.
 - Mouse wheel zooms.
 - Escape exits.
 
-## Performance design
+## Performance
 
-The render loop uses two GPU compute substeps per rendered frame, structured-buffer ping-pong, GPU-side cloth integration, and direct vertex-shader access to the current particle buffer. The CPU sends a compact constant buffer for each substep. It does not read back the cloth mesh every frame.
-
-CPU worker threads parallelize independent mesh construction tasks at startup. The renderer queries D3D11_FEATURE_THREADING and logs the driver capabilities. Deferred command lists are deliberately not forced on: this scene currently has few draw calls, so recording and replay overhead can exceed the work being parallelized. More D3D11 contexts should be introduced only after profiling demonstrates a benefit.
-
-Present(0, 0) avoids a VSync wait and prioritizes throughput/latency; tearing may be visible. Presentation policy can be refined separately after measured frame-time data is available.
+CPU worker threads are used for independent startup mesh generation. Per-frame cloth state remains on the GPU. Compute Shader passes alternate structured-buffer SRV/UAV bindings, and the vertex shader reads the active state without per-frame CPU readback. Deferred contexts are not forced; their usefulness depends on profiling and driver behavior.

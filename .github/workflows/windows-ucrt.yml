@@ -1,4 +1,4 @@
-name: Windows UCRT64 build
+name: Windows UCRT64 Make build
 
 on:
   push:
@@ -20,9 +20,11 @@ jobs:
           update: true
           install: >-
             mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-cmake
-            mingw-w64-ucrt-x86_64-ninja
-      - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-      - name: Build
-        run: cmake --build build --verbose
+            mingw-w64-ucrt-x86_64-make
+      - name: Build and package
+        run: bash scripts/build.sh release
+      - name: Upload portable folder
+        uses: actions/upload-artifact@v4
+        with:
+          name: silk-native-windows-ucrt64
+          path: dist/

@@ -1,0 +1,33 @@
+CC = gcc
+TARGET := silk_native.exe
+BUILD_DIR := build
+DIST_DIR := dist
+SOURCES := src/main.c src/renderer.c src/geometry.c src/jobs.c
+OBJECTS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES))
+SHADERS := shaders/solid.hlsl shaders/cloth_cs.hlsl shaders/stocking.hlsl
+CPPFLAGS := -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602
+CFLAGS := -std=c11 -O3 -Wall -Wextra -Wno-unused-parameter -ffunction-sections -fdata-sections
+LDFLAGS := -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va
+LDLIBS := -ld3d11 -ldxgi -ld3dcompiler -luser32 -lgdi32 -lkernel32 -luuid
+.PHONY: all clean package verify
+all: $(BUILD_DIR)/$(TARGET)
+$(BUILD_DIR):
+	mkdir -p $(BUILD_DIR)
+$(BUILD_DIR)/%.o: src/%.c src/silk.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+$(BUILD_DIR)/$(TARGET): $(OBJECTS) $(SHADERS)
+	$(CC) $(LDFLAGS) -o $@ $(OBJECTS) $(LDLIBS)
+	$(MAKE) verify
+verify: $(BUILD_DIR)/$(TARGET)
+	@echo "Checking imported DLLs..."
+	@objdump -p $(BUILD_DIR)/$(TARGET) | grep "DLL Name" || true
+	@if objdump -p $(BUILD_DIR)/$(TARGET) | grep -Ei 'DLL Name:.*(msys-|libgcc|libwinpthread|libstdc[+][+]|mingw)' ; then \
+		echo "ERROR: executable still imports a MinGW/MSYS2 runtime DLL."; exit 1; \
+	else echo "No MinGW/MSYS2 runtime DLL imports detected."; fi
+package: all
+	rm -rf $(DIST_DIR)
+	mkdir -p $(DIST_DIR)/shaders
+	cp $(BUILD_DIR)/$(TARGET) $(DIST_DIR)/$(TARGET)
+	cp $(SHADERS) $(DIST_DIR)/shaders/
+clean:
+	rm -rf $(BUILD_DIR) $(DIST_DIR)

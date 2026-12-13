@@ -1,42 +1,38 @@
 # Porting notes
 
-## Contents of the browser source
+## Original body geometry
 
-silk.html is a self-contained HTML document. It includes Three.js r174, procedural textile/material shaders, procedural body and garment meshes, a multi-part cloth interaction/solver, and embedded image/audio payloads. The canvas identifies Three.js r174 as its rendering engine. The file does not simply reference one standalone rigged character model that can be converted directly to a Direct3D mesh.
+The browser source does not model the legs as constant-radius cylinders. It defines a sagittal profile with landmarks from the ankle through the calf, knee, thigh, and hip. Each channel is interpolated using a shape-preserving cubic Hermite curve. The profile stores height, half-width, anterior depth, horizontal centre, and posterior depth.
 
-The browser script initializes the fabric denier as 20, while the visible HTML label/control presentation shows 墨黑 · 120 D. The requested native target is fixed explicitly at black 120D rather than copying the inconsistent startup state.
+The native geometry now ports those source landmarks and the shape-preserving interpolation, including:
+- front/back sagittal profile;
+- asymmetrical leg centre and stance-height curves;
+- patellar cap, condyle, tibial ridge, quadriceps plane, calf heads, hamstrings, and popliteal recess;
+- separate pelvic section contours and gluteal/sacral/belly shaping;
+- upper thigh-to-pelvis blending and inner-thigh arch convergence.
 
-## Native subsystem mapping
+The native first-stage port does not yet include the source's full 256-sample arch-offset fairing, complete posterior seat fairing, exact U-shaped saddle opening, two-chart rise sewing, or shared stitch-normal construction. These are the next geometry-fidelity items.
 
-| Browser subsystem | Native counterpart |
-|---|---|
-| Three.js renderer and canvas | Win32 window + D3D11 swap chain |
-| BufferGeometry | C-generated vertex/index buffers |
-| ShaderMaterial | HLSL 5.0 vertex and pixel shaders |
-| Animated stocking surface | Structured particle buffers + compute shader |
-| Animation loop | Win32 message pump + D3D11 immediate context |
-| Initial wardrobe state | Fixed black 120D shader and one default short skirt |
-| Audio player and embedded sound samples | Omitted |
+## Original stocking yarn model
 
-## CPU/GPU ownership
+The source stocking shader uses an analytic knit pattern with 242 wale-scale and 660 course-scale frequencies, footprint filtering through screen derivatives, yarn filament loops, slub noise, and a separate wale band. The shader derives fibre retention from extension and computes view-angle-dependent coverage from denier. It uses a projected yarn direction to form elongated softbox highlights and a narrower silk highlight, plus grazing transmission and edge/rim light.
 
-1. Startup geometry generation is split into worker jobs. Body, skirt, and stocking meshes are generated independently.
-2. The initial stocking particle state is uploaded into two GPU structured buffers.
-3. Every rendered frame performs two compute substeps. Each pass reads one particle SRV and writes the other particle UAV, then swaps the roles.
-4. The stocking vertex shader reads the active structured buffer using SV_VertexID. The solver does not map or read back the simulated positions every frame.
-5. The CPU updates camera and simulation constant buffers, as well as the user drag anchor. The GPU owns the live particle positions and velocities.
+The native HLSL now ports the core black 120D path:
+- analytic knit/loop/slub/wale signals;
+- derivative-aware filtering;
+- denier-dependent density with denier fixed at 120;
+- extension-dependent fibre retention;
+- wale/course-oriented elongated highlights;
+- grazing transmission and edge/rim contribution.
 
-The current compute solver is a compact spring-force approximation with radial leg collision and fixed ankle/top rows. It is not a translation of the original solver. The source also contains stitch-neighbor topology, lift/contact state, frictional support, tearing, strain, reflex motion, and a separate skirt drape simulation.
+The GPU computes an approximate local extension from the current and rest neighbor distances. This is not yet identical to the source's CPU-generated stretch attribute. The native path also does not yet port the integrity/tear mask, frayed yarn lips, yarn texture map for patterned stockings, projected yarn shadow map, or the original hem edge/contact texture.
 
-## Fidelity work still required
+## Build and runtime deployment
 
-- Port the original body loft, pelvis, thigh, and seam parameterizations rather than relying on the initial approximate shape.
-- Port the stocking yarn shader, UV weave, denier-dependent coverage/transmission, tear mask, frayed edges, and corresponding shadow coverage.
-- Port the fitted skirt pleats and dynamic drape/hem constraints while keeping the default skirt style fixed.
-- Add deformed-surface picking, tension feedback, pin/unpin, tearing, undo, and repair.
-- Add the original camera pan/zoom, view presets, fullscreen mode, help/settings UI, and lighting controls.
-- Profile CPU submission, GPU execution, and memory traffic before introducing deferred contexts, more compute passes, or separate simulation queues.
+The project now uses a hand-written Makefile; CMake is no longer required. scripts/build.sh enforces MSYS2 UCRT64 and calls make. The link uses -static -static-libgcc and the build verifies the PE import table for MinGW/MSYS2 runtime DLLs.
 
-## Feature-level constraint
+This is intended to remove the requirement to install or put MSYS2 on PATH on the target Windows machine. It does not remove Windows system dependencies such as UCRT API sets, Direct3D, DXGI, D3DCompiler, or a compatible GPU driver. The shader source directory is shipped beside the executable because HLSL compilation occurs at startup.
 
-D3D_FEATURE_LEVEL_11_1 is the only feature level requested by this program. This is a hardware, driver, and runtime requirement; support for Feature Level 11_0 alone is insufficient. The renderer queries D3D11_FEATURE_THREADING but does not assume that deferred command lists improve performance on every driver.
+## Feature level
+
+The renderer explicitly requests D3D_FEATURE_LEVEL_11_1 and rejects fallback to 11_0.
