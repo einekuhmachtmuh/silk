@@ -10,7 +10,7 @@ cbuffer ClothParameters : register(b0)
 	float gDragX; float gDragY; float gDragZ; float gStiffness;
 	float gPad0; float gPad1;
 	float gDragOriginX; float gDragOriginY; float gDragOriginZ; float gPad2;
-	float gDragU; float gDragV; float gPad3; float gPad4;
+	float gDragU; float gDragV; float gDragRadius; float gPad4;
 };
 
 static const float TAU = 6.28318530718;
@@ -33,14 +33,10 @@ float PatchWeight(uint id,uint anchorLeg)
 	float deltaU=abs(u-gDragU);
 	deltaU=min(deltaU,1.0-deltaU);
 
-	uint base=leg*gGridStride+row*cols;
-	uint leftColumn=chartColumn==0?gGridU-1:chartColumn-1;
-	uint rightColumn=chartColumn==gGridU-1?0:chartColumn+1;
-	float3 across=SourceParticles[base+rightColumn].rest.xyz
-		-SourceParticles[base+leftColumn].rest.xyz;
-	/* Estimate the local circumference from the two-neighbour chord. */
-	float circumference=length(across)*(float)gGridU*.5;
-	float radius=circumference/TAU;
+	/* Radius is measured once at the grabbed row on the CPU and shared
+	 * by every particle in this patch, matching source legPatch(). */
+	float radius=gDragRadius;
+	float circumference=TAU*radius;
 	float reach=min(.68,2.6*radius);
 	if(reach<1.0e-5)return 0.0;
 
