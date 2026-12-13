@@ -124,6 +124,7 @@ typedef struct SilkRenderer {
 	ID3D11ShaderResourceView *particle_srv[2];
 	ID3D11UnorderedAccessView *particle_uav[2];
 	uint32_t current_particle_buffer;
+	int cloth_is_rest;
 
 	HWND window;
 	UINT width;

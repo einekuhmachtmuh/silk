@@ -91,9 +91,21 @@ static void silk_mat_look_at_lh(float out[16], SilkVec3 eye, SilkVec3 target)
 #define SILK_CAMERA_BASE_DISTANCE 7.0f
 #define SILK_CAMERA_BASE_HEIGHT 3.96f
 
+static float silk_camera_overview_height(const SilkRenderer *r)
+{
+	const float aspect = (float)r->width / (float)(r->height ? r->height : 1u);
+	const float height = 2.28f / (aspect > 0.0f ? aspect : 1.0f);
+	return fminf(4.197f, fmaxf(SILK_CAMERA_BASE_HEIGHT, height));
+}
+
 static float silk_camera_height(const SilkRenderer *r)
 {
-	return SILK_CAMERA_BASE_HEIGHT * (r->distance / SILK_CAMERA_BASE_DISTANCE);
+	return silk_camera_overview_height(r) * (r->distance / SILK_CAMERA_BASE_DISTANCE);
+}
+
+static float silk_camera_target_y(const SilkRenderer *r)
+{
+	return 4.357f - silk_camera_overview_height(r) * 0.5f;
 }
 
 static void silk_mat_orthographic_lh(float out[16], float width, float height,
@@ -113,11 +125,12 @@ static void silk_update_camera(SilkRenderer *r, SilkCameraCB *cb, const float ti
 	const float cp = cosf(r->pitch);
 	const float height = silk_camera_height(r);
 	const float aspect = (float)r->width / (float)(r->height ? r->height : 1u);
-	const SilkVec3 target = { 0.0f, 2.377f, 0.0f };
+	const float camera_distance = SILK_CAMERA_BASE_DISTANCE;
+	const SilkVec3 target = { 0.0f, silk_camera_target_y(r), 0.0f };
 	const SilkVec3 eye = {
-		target.x + sinf(r->yaw) * r->distance * cp,
-		target.y + sinf(r->pitch) * r->distance,
-		target.z + cosf(r->yaw) * r->distance * cp
+		target.x + sinf(r->yaw) * camera_distance * cp,
+		target.y + sinf(r->pitch) * camera_distance,
+		target.z + cosf(r->yaw) * camera_distance * cp
 	};
 
 	silk_mat_identity(r->world);
@@ -227,6 +240,7 @@ static int silk_create_particle_buffers(SilkRenderer *r, const SilkSceneData *sc
 			return 0;
 	}
 	r->current_particle_buffer = 0u;
+	r->cloth_is_rest = 1;
 	return 1;
 }
 
@@ -604,7 +618,10 @@ void silk_renderer_draw(SilkRenderer *r, const SilkSceneData *scene,
 		return;
 
 	dt = dt < 0.0f ? 0.0f : (dt > 1.0f / 30.0f ? 1.0f / 30.0f : dt);
-	silk_dispatch_cloth(r, scene, dt, elapsed, drag_index, drag_point, drag_enabled);
+	if (drag_enabled != 0 || !r->cloth_is_rest) {
+		silk_dispatch_cloth(r, scene, dt, elapsed, drag_index, drag_point, drag_enabled);
+		r->cloth_is_rest = drag_enabled == 0;
+	}
 
 	ID3D11DeviceContext_OMSetRenderTargets(r->context, 1u, &r->rtv, r->dsv);
 	ID3D11DeviceContext_ClearRenderTargetView(r->context, r->rtv, clear);
@@ -673,7 +690,9 @@ int silk_renderer_pick_particle(const SilkRenderer *r,const SilkSceneData *scene
 	ortho_height=silk_camera_height(r);
 	ndc_x=2.0f*(float)mouse_x/(float)r->width-1.0f;
 	ndc_y=1.0f-2.0f*(float)mouse_y/(float)r->height;
-	origin=(SilkVec3){sy*r->distance*cp,2.377f+sp*r->distance,cy*r->distance*cp};
+	origin=(SilkVec3){sy*SILK_CAMERA_BASE_DISTANCE*cp,
+		silk_camera_target_y(r)+sp*SILK_CAMERA_BASE_DISTANCE,
+		cy*SILK_CAMERA_BASE_DISTANCE*cp};
 	forward=(SilkVec3){-sy*cp,-sp,-cy*cp};
 	right=(SilkVec3){-cy,0.0f,sy};
 	up=silk_cross3(forward,right);
