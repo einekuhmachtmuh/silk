@@ -209,12 +209,23 @@ static void silk_build_stockings(void *arg)
 }
 void silk_scene_build(SilkSceneData *scene)
 {
-	if(!scene)return;ZeroMemory(scene,sizeof(*scene));
+	if(!scene)
+		return;
+	ZeroMemory(scene,sizeof(*scene));
 	if(!silk_jobs_init(0)){silk_build_body(scene);silk_build_skirt(scene);silk_build_stockings(scene);return;}
 	{int a=silk_jobs_submit(silk_build_body,scene),b=silk_jobs_submit(silk_build_skirt,scene),c=silk_jobs_submit(silk_build_stockings,scene);silk_jobs_wait();if(!a)silk_build_body(scene);if(!b)silk_build_skirt(scene);if(!c)silk_build_stockings(scene);}
 	silk_jobs_shutdown();
 }
 void silk_scene_destroy(SilkSceneData *scene)
 {
-	if(!scene)return;free(scene->body.vertices);free(scene->body.indices);free(scene->skirt.vertices);free(scene->skirt.indices);free(scene->particles);free(scene->stock_uv);free(scene->stock_indices);ZeroMemory(scene,sizeof(*scene));
+	if(!scene)
+		return;
+	free(scene->body.vertices);
+	free(scene->body.indices);
+	free(scene->skirt.vertices);
+	free(scene->skirt.indices);
+	free(scene->particles);
+	free(scene->stock_uv);
+	free(scene->stock_indices);
+	ZeroMemory(scene,sizeof(*scene));
 }
