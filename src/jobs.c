@@ -5,12 +5,14 @@
 #define SILK_JOB_QUEUE_CAPACITY 128u
 #define SILK_MAX_WORKERS 8u
 
-typedef struct SilkJob {
+typedef struct SilkJob
+{
 	SilkJobFn fn;
 	void *argument;
 } SilkJob;
 
-struct SilkJobPool {
+struct SilkJobPool
+{
 	CRITICAL_SECTION lock;
 	CONDITION_VARIABLE wake;
 	CONDITION_VARIABLE idle;
@@ -31,14 +33,16 @@ static unsigned __stdcall silk_worker_main(void *opaque)
 {
 	SilkJobPool *pool = (SilkJobPool *)opaque;
 
-	for (;;) {
+	for (;;)
+	{
 		SilkJob job;
 
 		EnterCriticalSection(&pool->lock);
 		while (pool->queued == 0u && !pool->stopping)
 			SleepConditionVariableCS(&pool->wake, &pool->lock, INFINITE);
 
-		if (pool->stopping && pool->queued == 0u) {
+		if (pool->stopping && pool->queued == 0u)
+		{
 			LeaveCriticalSection(&pool->lock);
 			break;
 		}
@@ -80,7 +84,8 @@ int silk_jobs_init(unsigned worker_count)
 	InitializeConditionVariable(&g_pool.wake);
 	InitializeConditionVariable(&g_pool.idle);
 
-	for (i = 0u; i < worker_count; ++i) {
+	for (i = 0u; i < worker_count; ++i)
+	{
 		uintptr_t handle = _beginthreadex(NULL, 0u, silk_worker_main, &g_pool, 0u, NULL);
 		if (handle == 0u)
 			break;
@@ -89,7 +94,8 @@ int silk_jobs_init(unsigned worker_count)
 	}
 
 	g_pool_ready = g_pool.worker_count != 0u;
-	if (!g_pool_ready) {
+	if (!g_pool_ready)
+	{
 		DeleteCriticalSection(&g_pool.lock);
 		return 0;
 	}
@@ -102,7 +108,8 @@ int silk_jobs_submit(SilkJobFn fn, void *argument)
 		return 0;
 
 	EnterCriticalSection(&g_pool.lock);
-	if (g_pool.stopping || g_pool.queued == SILK_JOB_QUEUE_CAPACITY) {
+	if (g_pool.stopping || g_pool.queued == SILK_JOB_QUEUE_CAPACITY)
+	{
 		LeaveCriticalSection(&g_pool.lock);
 		return 0;
 	}
