@@ -174,8 +174,7 @@ float3 StitchNodeNormal(uint nodeId)
 		target = slide * target + outward * normal;
 
 		float damping = gDragEnabled == 1 ? 34.0 : 2.0 * sqrt(gStiffness);
-		float3 force = (target * node.weight - displacement) * gStiffness +
-			neighbourCoupling * gDragStrength;
+		float3 force = (target * node.weight - displacement) * gStiffness + neighbourCoupling * gDragStrength;
 		float3 velocity = (representative.velocity.xyz + force * gDt) * exp(-damping * gDt);
 		float3 nextPosition = representative.rest.xyz + displacement + velocity * gDt;
 		particle.position = float4(nextPosition, 1.0);
