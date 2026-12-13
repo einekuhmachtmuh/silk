@@ -14,6 +14,7 @@ typedef struct SilkApp {
 	int drag_origin_y;
 	float drag_yaw;
 	float drag_pitch;
+	float drag_settle_time;
 	SilkVec3 drag_point;
 	int running;
 } SilkApp;
@@ -50,6 +51,10 @@ static LRESULT CALLBACK silk_window_proc(HWND window, UINT message,
 			const int y = GET_Y_LPARAM(lparam);
 			uint32_t picked;
 			SetCapture(window);
+			app->drag_enabled = 0;
+			app->drag_index = UINT32_MAX;
+			app->drag_settle_time = 0.0f;
+			app->camera_drag = 0;
 			app->drag_origin_x = x;
 			app->drag_origin_y = y;
 			if (silk_renderer_pick_particle(&app->renderer, &app->scene, x, y, &picked)) {
@@ -70,7 +75,7 @@ static LRESULT CALLBACK silk_window_proc(HWND window, UINT message,
 		if (app != NULL && (wparam & MK_LBUTTON) != 0) {
 			const int x = GET_X_LPARAM(lparam);
 			const int y = GET_Y_LPARAM(lparam);
-			if (app->drag_enabled && app->drag_index != UINT32_MAX) {
+			if (app->drag_enabled == 1 && app->drag_index != UINT32_MAX) {
 				/* Only the drag anchor crosses the CPU/GPU boundary. */
 				app->drag_point = silk_renderer_drag_target(&app->renderer,
 					&app->scene, app->drag_index, x - app->drag_origin_x,
@@ -84,9 +89,14 @@ static LRESULT CALLBACK silk_window_proc(HWND window, UINT message,
 		return 0;
 	case WM_LBUTTONUP:
 		if (app != NULL) {
-			app->drag_enabled = 0;
+			if (app->drag_enabled == 1) {
+				app->drag_enabled = 2;
+				app->drag_settle_time = 0.0f;
+			} else {
+				app->drag_enabled = 0;
+				app->drag_index = UINT32_MAX;
+			}
 			app->camera_drag = 0;
-			app->drag_index = UINT32_MAX;
 			ReleaseCapture();
 		}
 		return 0;
@@ -94,7 +104,7 @@ static LRESULT CALLBACK silk_window_proc(HWND window, UINT message,
 		if (app != NULL) {
 			const short delta = (short)HIWORD(wparam);
 			app->renderer.distance = silk_clampf(app->renderer.distance *
-				(delta > 0 ? 0.90f : 1.11f), 4.4f, 15.0f);
+				(delta > 0 ? 0.90f : 1.11f), 1.0f, 15.0f);
 		}
 		return 0;
 	case WM_KEYDOWN:
@@ -211,10 +221,19 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 
 		QueryPerformanceCounter(&current_time);
 		{
-			const float dt = (float)((double)(current_time.QuadPart - previous_time.QuadPart) /
+			float dt = (float)((double)(current_time.QuadPart - previous_time.QuadPart) /
 				(double)frequency.QuadPart);
 			static float elapsed = 0.0f;
+			if(dt<0.0f)dt=0.0f;
+			if(dt>1.0f/30.0f)dt=1.0f/30.0f;
 			elapsed += dt;
+			if(g_app.drag_enabled==2){
+				g_app.drag_settle_time+=dt;
+				if(g_app.drag_settle_time>=.98f){
+					g_app.drag_enabled=0;
+					g_app.drag_index=UINT32_MAX;
+				}
+			}
 			silk_renderer_draw(&g_app.renderer, &g_app.scene, dt, elapsed,
 				g_app.drag_index, g_app.drag_point, g_app.drag_enabled);
 		}
