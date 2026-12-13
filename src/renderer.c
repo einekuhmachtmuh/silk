@@ -866,6 +866,43 @@ static void silk_dispatch_cloth(SilkRenderer *r,
 	ID3D11DeviceContext_CSSetShader(r->context, NULL, NULL, 0u);
 }
 
+static void silk_draw_skirt(SilkRenderer *r, const float tint[4])
+{
+	UINT stride = (UINT)sizeof(SilkVertex), offset = 0u;
+	SilkCameraCB cb;
+	ID3D11ShaderResourceView *wool = r->wool_srv;
+	ID3D11SamplerState *sampler = r->fabric_sampler;
+	ID3D11ShaderResourceView *null_srv = NULL;
+	ID3D11SamplerState *null_sampler = NULL;
+
+	silk_update_camera(r, &cb, tint);
+	ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->camera_cb, 0u, NULL, &cb, 0u, 0u);
+	ID3D11DeviceContext_IASetInputLayout(r->context, r->solid_layout);
+	ID3D11DeviceContext_IASetVertexBuffers(r->context, 0u, 1u, &r->skirt_vb, &stride, &offset);
+	ID3D11DeviceContext_IASetIndexBuffer(r->context, r->skirt_ib, DXGI_FORMAT_R32_UINT, 0u);
+	ID3D11DeviceContext_VSSetConstantBuffers(r->context, 0u, 1u, &r->camera_cb);
+	ID3D11DeviceContext_PSSetConstantBuffers(r->context, 0u, 1u, &r->camera_cb);
+	ID3D11DeviceContext_PSSetShaderResources(r->context, 0u, 1u, &wool);
+	ID3D11DeviceContext_PSSetSamplers(r->context, 0u, 1u, &sampler);
+	ID3D11DeviceContext_OMSetBlendState(r->context, NULL, NULL, 0xffffffffu);
+	ID3D11DeviceContext_OMSetDepthStencilState(r->context, NULL, 0u);
+
+	ID3D11DeviceContext_VSSetShader(r->context, r->skirt_vs, NULL, 0u);
+	ID3D11DeviceContext_PSSetShader(r->context, r->skirt_ps, NULL, 0u);
+	ID3D11DeviceContext_DrawIndexed(r->context, r->skirt_index_count, 0u, 0);
+
+	ID3D11DeviceContext_VSSetShader(r->context, r->skirt_pile_vs, NULL, 0u);
+	ID3D11DeviceContext_PSSetShader(r->context, r->skirt_pile_ps, NULL, 0u);
+	ID3D11DeviceContext_OMSetBlendState(r->context, r->stock_blend, NULL, 0xffffffffu);
+	ID3D11DeviceContext_OMSetDepthStencilState(r->context, r->stock_depth, 0u);
+	ID3D11DeviceContext_DrawIndexed(r->context, r->skirt_index_count, 0u, 0);
+
+	ID3D11DeviceContext_PSSetShaderResources(r->context, 0u, 1u, &null_srv);
+	ID3D11DeviceContext_PSSetSamplers(r->context, 0u, 1u, &null_sampler);
+	ID3D11DeviceContext_OMSetBlendState(r->context, NULL, NULL, 0xffffffffu);
+	ID3D11DeviceContext_OMSetDepthStencilState(r->context, NULL, 0u);
+}
+
 static void
 silk_draw_solid(SilkRenderer *r, ID3D11Buffer *vb, ID3D11Buffer *ib, uint32_t index_count, const float tint[4])
 {
@@ -925,7 +962,7 @@ void silk_renderer_draw(SilkRenderer *r,
 			OutputDebugStringA("Silk: dynamic skirt vertex upload failed.\\n");
 	}
 	silk_draw_solid(r, r->body_vb, r->body_ib, r->body_index_count, body_tint);
-	silk_draw_solid(r, r->skirt_vb, r->skirt_ib, r->skirt_index_count, skirt_tint);
+	silk_draw_skirt(r, skirt_tint);
 	silk_draw_solid(
 		r, r->waistband_vb, r->waistband_ib, r->waistband_index_count, (const float[4]){0.112f, 0.119f, 0.137f, 1.0f});
 	silk_draw_solid(r, r->hem_vb, r->hem_ib, r->hem_index_count, (const float[4]){0.147f, 0.155f, 0.181f, 1.0f});
@@ -1278,6 +1315,10 @@ void silk_renderer_destroy(SilkRenderer *r)
 	SAFE_RELEASE(r->solid_ps);
 	SAFE_RELEASE(r->stock_vs);
 	SAFE_RELEASE(r->stock_ps);
+	SAFE_RELEASE(r->skirt_vs);
+	SAFE_RELEASE(r->skirt_pile_vs);
+	SAFE_RELEASE(r->skirt_ps);
+	SAFE_RELEASE(r->skirt_pile_ps);
 	SAFE_RELEASE(r->cloth_cs);
 	SAFE_RELEASE(r->solid_layout);
 	SAFE_RELEASE(r->stock_layout);
@@ -1286,6 +1327,9 @@ void silk_renderer_destroy(SilkRenderer *r)
 	SAFE_RELEASE(r->stock_blend);
 	SAFE_RELEASE(r->stock_depth);
 	SAFE_RELEASE(r->rasterizer);
+	SAFE_RELEASE(r->wool_srv);
+	SAFE_RELEASE(r->wool_texture);
+	SAFE_RELEASE(r->fabric_sampler);
 	SAFE_RELEASE(r->body_vb);
 	SAFE_RELEASE(r->body_ib);
 	SAFE_RELEASE(r->skirt_vb);
