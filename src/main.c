@@ -55,6 +55,7 @@ static LRESULT CALLBACK silk_window_proc(HWND window, UINT message, WPARAM wpara
 				const int x = GET_X_LPARAM(lparam);
 				const int y = GET_Y_LPARAM(lparam);
 				SetCapture(window);
+				silk_stitch_end_patch(&app->scene);
 				app->drag_enabled = 0;
 				app->drag_index = UINT32_MAX;
 				app->skirt_drag = 0;
@@ -69,6 +70,7 @@ static LRESULT CALLBACK silk_window_proc(HWND window, UINT message, WPARAM wpara
 					{
 						app->drag_index = app->drag_hit.particle_index;
 						app->drag_enabled = 1;
+						silk_stitch_begin_patch(&app->scene, app->drag_index, app->drag_hit.point);
 						app->drag_point = silk_renderer_drag_target(&app->renderer, &app->scene, app->drag_index, 0, 0);
 					}
 					else if (app->drag_hit.surface == SILK_PICK_SKIRT)
@@ -220,7 +222,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 	g_app.drag_index = UINT32_MAX;
 
 	silk_scene_build(&g_app.scene);
-	if (g_app.scene.particles == NULL || g_app.scene.stock_vertex_count == 0u || g_app.scene.body.index_count == 0u ||
+	if (g_app.scene.particles == NULL || g_app.scene.stock_vertex_count == 0u || g_app.scene.stitch_node_count == 0u ||
+		g_app.scene.stitch_shared_node_count == 0u || g_app.scene.body.index_count == 0u ||
 		g_app.scene.skirt.index_count == 0u || g_app.scene.skirt_sim == NULL ||
 		g_app.scene.hem_facing.index_count == 0u || g_app.scene.waistband.index_count == 0u)
 	{
@@ -287,6 +290,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 				{
 					g_app.drag_enabled = 0;
 					g_app.drag_index = UINT32_MAX;
+					silk_stitch_end_patch(&g_app.scene);
 				}
 			}
 			silk_skirt_update(&g_app.scene,
