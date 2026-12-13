@@ -199,8 +199,8 @@ uint8_t *silk_wool_generate(void)
 
 		color[0] = (uint8_t)floor(49.0 + 158.0 * silk_wool_random(&random) + 0.5);
 		color[1] = (uint8_t)floor(112.0 + 117.0 * silk_wool_random(&random) + 0.5);
-		width = 0.55 + silk_wool_random(&random) * (proud ? 1.05 : 1.40);
 		color[2] = proud ? (uint8_t)floor(145.0 + 110.0 * silk_wool_random(&random) + 0.5) : 0u;
+		width = 0.55 + silk_wool_random(&random) * (proud ? 1.05 : 1.40);
 		silk_wool_draw_fibre(pixels, px, py, dx, dy, bend, width, color);
 	}
 	return pixels;
