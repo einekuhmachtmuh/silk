@@ -65,6 +65,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           clang-format --dry-run --Werror $files.FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bash -n scripts/build.sh
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git diff --check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build and package
@@ -82,7 +84,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git add .clang-format scripts/format_html.py silk.html src/*.c src/*.h tools/*.c shaders/*.hlsl
+          git add .clang-format scripts/format_html.py scripts/build.sh silk.html src/*.c src/*.h tools/*.c shaders/*.hlsl
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git diff --cached --quiet
           if ($LASTEXITCODE -eq 0) { exit 0 }
