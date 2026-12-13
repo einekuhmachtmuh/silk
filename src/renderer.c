@@ -672,11 +672,11 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	skirt_elements[2].AlignedByteOffset = 24u;
 	skirt_elements[2].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
 	if (FAILED(ID3D11Device_CreateInputLayout(r->device,
-										  skirt_elements,
-										  3u,
-										  silk_blob_pointer(skirt_vs_blob),
-										  silk_blob_size(skirt_vs_blob),
-										  &r->skirt_layout)))
+											  skirt_elements,
+											  3u,
+											  silk_blob_pointer(skirt_vs_blob),
+											  silk_blob_size(skirt_vs_blob),
+											  &r->skirt_layout)))
 		goto fail;
 	silk_blob_release(skirt_vs_blob);
 	skirt_vs_blob = NULL;
@@ -707,7 +707,8 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 
 	if (!silk_create_shader_blob(L"shaders\\skirt.hlsl", "WaistbandPSMain", "ps_5_0", &blob))
 		goto fail;
-	hr = ID3D11Device_CreatePixelShader(r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->waistband_ps);
+	hr = ID3D11Device_CreatePixelShader(
+		r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->waistband_ps);
 	silk_blob_release(blob);
 	blob = NULL;
 	if (FAILED(hr))
@@ -903,13 +904,13 @@ static void silk_dispatch_cloth(SilkRenderer *r,
 }
 
 static void silk_draw_textile(SilkRenderer *r,
-								ID3D11Buffer *vb,
-								ID3D11Buffer *ib,
-								uint32_t index_count,
-								ID3D11VertexShader *vertex_shader,
-								ID3D11PixelShader *pixel_shader,
-								const float tint[4],
-								int transparent)
+							  ID3D11Buffer *vb,
+							  ID3D11Buffer *ib,
+							  uint32_t index_count,
+							  ID3D11VertexShader *vertex_shader,
+							  ID3D11PixelShader *pixel_shader,
+							  const float tint[4],
+							  int transparent)
 {
 	UINT stride = (UINT)sizeof(SilkVertex), offset = 0u;
 	SilkCameraCB cb;
@@ -941,46 +942,19 @@ static void silk_draw_textile(SilkRenderer *r,
 
 static void silk_draw_skirt(SilkRenderer *r, const float tint[4])
 {
-	silk_draw_textile(r,
-					  r->skirt_vb,
-					  r->skirt_ib,
-					  r->skirt_index_count,
-					  r->skirt_vs,
-					  r->skirt_ps,
-					  tint,
-					  0);
-	silk_draw_textile(r,
-					  r->skirt_vb,
-					  r->skirt_ib,
-					  r->skirt_index_count,
-					  r->skirt_pile_vs,
-					  r->skirt_pile_ps,
-					  tint,
-					  1);
+	silk_draw_textile(r, r->skirt_vb, r->skirt_ib, r->skirt_index_count, r->skirt_vs, r->skirt_ps, tint, 0);
+	silk_draw_textile(r, r->skirt_vb, r->skirt_ib, r->skirt_index_count, r->skirt_pile_vs, r->skirt_pile_ps, tint, 1);
 }
 
 static void silk_draw_hem(SilkRenderer *r, const float tint[4])
 {
-	silk_draw_textile(r,
-					  r->hem_vb,
-					  r->hem_ib,
-					  r->hem_index_count,
-					  r->skirt_vs,
-					  r->hem_ps,
-					  tint,
-					  0);
+	silk_draw_textile(r, r->hem_vb, r->hem_ib, r->hem_index_count, r->skirt_vs, r->hem_ps, tint, 0);
 }
 
 static void silk_draw_waistband(SilkRenderer *r, const float tint[4])
 {
-	silk_draw_textile(r,
-					  r->waistband_vb,
-					  r->waistband_ib,
-					  r->waistband_index_count,
-					  r->skirt_vs,
-					  r->waistband_ps,
-					  tint,
-					  0);
+	silk_draw_textile(
+		r, r->waistband_vb, r->waistband_ib, r->waistband_index_count, r->skirt_vs, r->waistband_ps, tint, 0);
 }
 
 static void

@@ -137,8 +137,7 @@ float4 SkirtPSMain(VSOutput input, bool frontFace : SV_IsFrontFace) : SV_TARGET
 	float ao = 1.0 - 0.36 * groove * (1.0 - smoothstep(0.78, 1.0, input.uv.y));
 	float3 base = lerp(DARK_YARN, LIGHT_RIBBON, ribbon);
 	float trim = ribbon;
-	float3 color =
-		flannel(base, input.uv, normal, (1.0 - 0.40 * trim) * (1.0 - 0.24 * groove), ao);
+	float3 color = flannel(base, input.uv, normal, (1.0 - 0.40 * trim) * (1.0 - 0.24 * groove), ao);
 	float ribbonEdge = bell(d, 0.034, 0.003) + bell(d, 0.079, 0.003);
 	color += 0.019 * ribbonEdge;
 	color *= 1.0 - 0.09 * (bell(d, 0.060, 0.0035) + bell(d, 0.114, 0.0035));
@@ -155,8 +154,7 @@ float4 HemPSMain(VSOutput input, bool frontFace : SV_IsFrontFace) : SV_TARGET
 	float3 dye = float3(0.147, 0.155, 0.181);
 	float bound = bell(input.uv.y, 0.056, 0.0023) * (0.63 + 0.37 * band(input.uv.x * 340.0));
 	float turn = 1.0 - smoothstep(0.008, 0.074, input.uv.y);
-	float3 color = flannel(dye, input.uv, normal, 0.55, 0.78 + 0.13 * turn) +
-				   0.022 * bound;
+	float3 color = flannel(dye, input.uv, normal, 0.55, 0.78 + 0.13 * turn) + 0.022 * bound;
 	return float4(color, 1.0);
 }
 
@@ -168,11 +166,7 @@ float4 WaistbandPSMain(VSOutput input, bool frontFace : SV_IsFrontFace) : SV_TAR
 	if (!frontFace)
 		normal = -normal;
 	float3 dye = float3(0.139, 0.145, 0.162);
-	float3 cloth = flannel(dye,
-						   float2(input.uv.x, 1.0 + y * 0.15),
-						   normal,
-						   0.69,
-						   1.0);
+	float3 cloth = flannel(dye, float2(input.uv.x, 1.0 + y * 0.15), normal, 0.69, 1.0);
 	cloth += 0.018 * stitch * (0.65 + 0.35 * band(input.uv.x * 420.0));
 	cloth *= 1.0 - 0.18 * smoothstep(14.0 / 16.0, 1.0, input.uv.y);
 	return float4(cloth, 1.0);
