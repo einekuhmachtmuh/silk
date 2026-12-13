@@ -57,6 +57,12 @@ def format_html(source: str) -> str:
 
     def hide(pattern: re.Pattern[str], value: str) -> str:
         def replace(match: re.Match[str]) -> str:
+            # Empty external script/style elements are normalized by Prettier.
+            # Replacing an empty body with a marker leaves formatter whitespace
+            # behind after restoration and breaks idempotence.
+            if not match.group(2).strip():
+                return match.group(0)
+
             marker = f"SILK_PRESERVED_BLOCK_{len(preserved):04d}_END"
             preserved[marker] = match.group(2)
             return match.group(1) + marker + match.group(3)
