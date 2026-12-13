@@ -54,6 +54,7 @@ static int compile_one(const ShaderCase *test)
 static int shader_directory_from_executable(wchar_t directory[MAX_PATH])
 {
 	wchar_t executable[MAX_PATH];
+	wchar_t candidate[MAX_PATH];
 	wchar_t *separator;
 	DWORD length = GetModuleFileNameW(NULL, executable, MAX_PATH);
 	DWORD resolved;
@@ -66,11 +67,11 @@ static int shader_directory_from_executable(wchar_t directory[MAX_PATH])
 		separator = wcsrchr(executable, L'/');
 	if (separator == NULL)
 		return 0;
-	*separator = L'\\0';
+	*separator = 0;
 
-	if (swprintf(directory, MAX_PATH, L"%ls\\..\\shaders", executable) < 0)
+	if (swprintf(candidate, MAX_PATH, L"%ls\\..\\shaders", executable) < 0)
 		return 0;
-	resolved = GetFullPathNameW(directory, MAX_PATH, directory, NULL);
+	resolved = GetFullPathNameW(candidate, MAX_PATH, directory, NULL);
 	return resolved > 0u && resolved < MAX_PATH;
 }
 
