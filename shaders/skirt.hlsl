@@ -147,6 +147,38 @@ float4 SkirtPSMain(VSOutput input, bool frontFace : SV_IsFrontFace) : SV_TARGET
 	return float4(color, 1.0);
 }
 
+float4 HemPSMain(VSOutput input, bool frontFace : SV_IsFrontFace) : SV_TARGET
+{
+	float3 normal = normalize(input.normal);
+	if (!frontFace)
+		normal = -normal;
+	float3 dye = float3(0.147, 0.155, 0.181);
+	float bound = bell(input.uv.y, 0.056, 0.0023) * (0.63 + 0.37 * band(input.uv.x * 340.0));
+	float turn = 1.0 - smoothstep(0.008, 0.074, input.uv.y);
+	float3 color = flannel(dye, input.uv, normal, input.worldPosition, 0.55, 0.78 + 0.13 * turn) +
+				   0.022 * bound;
+	return float4(color, 1.0);
+}
+
+float4 WaistbandPSMain(VSOutput input, bool frontFace : SV_IsFrontFace) : SV_TARGET
+{
+	float y = min(1.0, input.uv.y * 16.0 / 13.0);
+	float stitch = bell(y, 0.09, 0.013) + 0.58 * bell(y, 0.92, 0.014);
+	float3 normal = normalize(input.normal);
+	if (!frontFace)
+		normal = -normal;
+	float3 dye = float3(0.139, 0.145, 0.162);
+	float3 cloth = flannel(dye,
+						   float2(input.uv.x, 1.0 + y * 0.15),
+						   normal,
+						   input.worldPosition,
+						   0.69,
+						   1.0);
+	cloth += 0.018 * stitch * (0.65 + 0.35 * band(input.uv.x * 420.0));
+	cloth *= 1.0 - 0.18 * smoothstep(14.0 / 16.0, 1.0, input.uv.y);
+	return float4(cloth, 1.0);
+}
+
 float4 PilePSMain(VSOutput input, bool frontFace : SV_IsFrontFace) : SV_TARGET
 {
 	float3 normal = normalize(input.normal);
