@@ -73,6 +73,25 @@ typedef struct SilkParticle
 	float rest[4];
 } SilkParticle;
 
+typedef struct SilkStitchNode
+{
+	uint32_t representative;
+	uint32_t adjacent_offset;
+	uint32_t adjacent_count;
+	uint32_t face_offset;
+	uint32_t face_count;
+	uint32_t copy_count;
+	float weight;
+	float load_weight;
+} SilkStitchNode;
+
+typedef struct SilkStitchFace
+{
+	uint32_t a;
+	uint32_t b;
+	uint32_t c;
+} SilkStitchFace;
+
 typedef struct SilkSceneData
 {
 	SilkMesh body;
@@ -85,6 +104,16 @@ typedef struct SilkSceneData
 	uint32_t *stock_indices;
 	uint32_t stock_vertex_count;
 	uint32_t stock_index_count;
+	uint32_t *stock_stitch_ids;
+	SilkStitchNode *stitch_nodes;
+	uint32_t *stitch_adjacency;
+	SilkStitchFace *stitch_faces;
+	uint32_t stitch_node_count;
+	uint32_t stitch_adjacency_count;
+	uint32_t stitch_face_count;
+	uint32_t stitch_shared_node_count;
+	int stitch_patch_active;
+	int stitch_weights_dirty;
 } SilkSceneData;
 
 typedef struct SilkCameraCB
@@ -121,6 +150,8 @@ typedef struct SilkClothCB
 	float drag_v;
 	float drag_radius;
 	float pad4;
+	uint32_t stitch_patch_enabled;
+	uint32_t stitch_pad[3];
 } SilkClothCB;
 
 typedef struct SilkRenderer
@@ -190,6 +221,10 @@ void silk_jobs_shutdown(void);
 
 void silk_scene_build(SilkSceneData *scene);
 void silk_scene_destroy(SilkSceneData *scene);
+int silk_stitch_build(SilkSceneData *scene);
+int silk_stitch_begin_patch(SilkSceneData *scene, uint32_t particle_index, SilkVec3 contact);
+void silk_stitch_end_patch(SilkSceneData *scene);
+void silk_stitch_destroy(SilkSceneData *scene);
 int silk_skirt_init(SilkSceneData *scene, const float *hull_radii, const SilkVec3 *rest_positions);
 void silk_skirt_destroy(SilkSceneData *scene);
 float silk_waist_radius(float y, float nx, float nz);
