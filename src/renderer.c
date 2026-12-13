@@ -737,6 +737,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	if (!silk_create_shader_blob(L"shader\\solid.hlsl", "VSMain", "vs_5_0", &solid_vs_blob) ||
 		!silk_create_shader_blob(L"shader\\solid.hlsl", "PSMain", "ps_5_0", &blob))
 		goto fail;
+	failure_stage = "solid shader objects";
 	if (!silk_hresult_ok("create solid vertex shader",
 						 ID3D11Device_CreateVertexShader(
 							 r->device, silk_blob_pointer(solid_vs_blob), silk_blob_size(solid_vs_blob), NULL, &r->solid_vs)))
@@ -781,6 +782,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	if (!silk_create_shader_blob(L"shader\\stocking.hlsl", "VSMain", "vs_5_0", &stock_vs_blob) ||
 		!silk_create_shader_blob(L"shader\\stocking.hlsl", "PSMain", "ps_5_0", &blob))
 		goto fail;
+	failure_stage = "stocking shader objects";
 	if (!silk_hresult_ok("create stocking vertex shader",
 						 ID3D11Device_CreateVertexShader(
 							 r->device, silk_blob_pointer(stock_vs_blob), silk_blob_size(stock_vs_blob), NULL, &r->stock_vs)))
@@ -812,6 +814,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	if (!silk_create_shader_blob(L"shader\\skirt.hlsl", "SkirtVSMain", "vs_5_0", &skirt_vs_blob) ||
 		!silk_create_shader_blob(L"shader\\skirt.hlsl", "SkirtPSMain", "ps_5_0", &blob))
 		goto fail;
+	failure_stage = "skirt shader objects";
 	if (!silk_hresult_ok("create skirt vertex shader",
 						 ID3D11Device_CreateVertexShader(
 							 r->device, silk_blob_pointer(skirt_vs_blob), silk_blob_size(skirt_vs_blob), NULL, &r->skirt_vs)))
@@ -850,6 +853,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	if (!silk_create_shader_blob(L"shader\\skirt.hlsl", "PileVSMain", "vs_5_0", &pile_vs_blob) ||
 		!silk_create_shader_blob(L"shader\\skirt.hlsl", "PilePSMain", "ps_5_0", &blob))
 		goto fail;
+	failure_stage = "skirt pile shader objects";
 	if (!silk_hresult_ok("create skirt pile vertex shader",
 						 ID3D11Device_CreateVertexShader(
 							 r->device, silk_blob_pointer(pile_vs_blob), silk_blob_size(pile_vs_blob), NULL, &r->skirt_pile_vs)))
