@@ -177,9 +177,9 @@ def format_scripts(source: str) -> str:
         # clang-format and Prettier differ in how many blank lines they emit
         # at script boundaries; normalizing them makes the operation idempotent.
         original = match.group(2)
-        leading_newline = "\\n" if original.startswith(("\\n", "\\r")) else ""
-        trailing_newline = "\\n" if original.endswith(("\\n", "\\r")) else ""
-        body = body.strip("\\r\\n")
+        leading_newline = "\n" if original.startswith(("\n", "\r")) else ""
+        trailing_newline = "\n" if original.endswith(("\n", "\r")) else ""
+        body = body.strip("\r\n")
         body = leading_newline + body + trailing_newline
         return match.group(1) + body + match.group(3)
 
