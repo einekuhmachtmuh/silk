@@ -843,7 +843,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	if (!silk_hresult_ok("create skirt input layout",
 						 ID3D11Device_CreateInputLayout(r->device,
 														skirt_elements,
-														3u,
+														4u,
 														silk_blob_pointer(skirt_vs_blob),
 														silk_blob_size(skirt_vs_blob),
 														&r->skirt_layout)))
