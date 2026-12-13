@@ -92,7 +92,6 @@ void CSMain(uint3 dispatchId : SV_DispatchThreadID)
 	uint base=(id/gGridStride)*gGridStride;
 	uint leftColumn=chartColumn==0?gGridU-1:chartColumn-1;
 	uint rightColumn=chartColumn==gGridU-1?0:chartColumn+1;
-	uint current=base+row*cols+chartColumn;
 	uint left=base+row*cols+leftColumn;
 	uint right=base+row*cols+rightColumn;
 	uint down=base+(row-1)*cols+chartColumn;
