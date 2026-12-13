@@ -167,6 +167,10 @@ typedef struct SilkRenderer
 	ID3D11PixelShader *solid_ps;
 	ID3D11VertexShader *stock_vs;
 	ID3D11PixelShader *stock_ps;
+	ID3D11VertexShader *skirt_vs;
+	ID3D11VertexShader *skirt_pile_vs;
+	ID3D11PixelShader *skirt_ps;
+	ID3D11PixelShader *skirt_pile_ps;
 	ID3D11ComputeShader *cloth_cs;
 	ID3D11InputLayout *solid_layout;
 	ID3D11InputLayout *stock_layout;
@@ -175,6 +179,9 @@ typedef struct SilkRenderer
 	ID3D11BlendState *stock_blend;
 	ID3D11DepthStencilState *stock_depth;
 	ID3D11RasterizerState *rasterizer;
+	ID3D11Texture2D *wool_texture;
+	ID3D11ShaderResourceView *wool_srv;
+	ID3D11SamplerState *fabric_sampler;
 
 	ID3D11Buffer *body_vb;
 	ID3D11Buffer *body_ib;
