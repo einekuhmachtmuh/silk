@@ -619,47 +619,70 @@ void silk_renderer_draw(SilkRenderer *r, const SilkSceneData *scene,
 	IDXGISwapChain_Present(r->swap_chain, 0u, 0u);
 }
 
-static int silk_project(const SilkRenderer *r, SilkVec3 p, float *sx, float *sy, float *depth)
+static int silk_ray_triangle(SilkVec3 origin,SilkVec3 direction,
+	SilkVec3 a,SilkVec3 b,SilkVec3 c,float *distance,float *bary_u,float *bary_v)
 {
-	const float v[4] = { p.x, p.y, p.z, 1.0f };
-	float clip[4] = { 0, 0, 0, 0 };
-	unsigned i, j;
-	for (j = 0u; j < 4u; ++j)
-		for (i = 0u; i < 4u; ++i)
-			clip[j] += v[i] * r->view_projection[i * 4u + j];
-	if (clip[3] <= 0.001f)
-		return 0;
-	*sx = (clip[0] / clip[3] * 0.5f + 0.5f) * (float)r->width;
-	*sy = (0.5f - clip[1] / clip[3] * 0.5f) * (float)r->height;
-	*depth = clip[2] / clip[3];
+	SilkVec3 edge1=silk_sub3(b,a),edge2=silk_sub3(c,a);
+	SilkVec3 pvec=silk_cross3(direction,edge2),tvec,qvec;
+	float determinant=silk_dot3(edge1,pvec),inverse,u,v,t;
+	if(fabsf(determinant)<1.0e-8f)return 0;
+	inverse=1.0f/determinant;
+	tvec=silk_sub3(origin,a);
+	u=silk_dot3(tvec,pvec)*inverse;
+	if(u<0.0f||u>1.0f)return 0;
+	qvec=silk_cross3(tvec,edge1);
+	v=silk_dot3(direction,qvec)*inverse;
+	if(v<0.0f||u+v>1.0f)return 0;
+	t=silk_dot3(edge2,qvec)*inverse;
+	if(t<=0.0f)return 0;
+	*distance=t;*bary_u=u;*bary_v=v;
 	return 1;
 }
 
-int silk_renderer_pick_particle(const SilkRenderer *r, const SilkSceneData *scene,
-	int mouse_x, int mouse_y, uint32_t *particle_index)
+int silk_renderer_pick_particle(const SilkRenderer *r,const SilkSceneData *scene,
+	int mouse_x,int mouse_y,uint32_t *particle_index)
 {
-	float best = 26.0f * 26.0f;
-	uint32_t i, found = UINT32_MAX;
-	if (r == NULL || scene == NULL || particle_index == NULL || !r->initialized)
-		return 0;
+	const float cp=cosf(r->pitch),sp=sinf(r->pitch),sy=sinf(r->yaw),cy=cosf(r->yaw);
+	const float aspect=(float)r->width/(float)(r->height?r->height:1u);
+	const float tangent=tanf(.72f*.5f);
+	const float ndc_x=2.0f*(float)mouse_x/(float)r->width-1.0f;
+	const float ndc_y=1.0f-2.0f*(float)mouse_y/(float)r->height;
+	SilkVec3 origin,forward,right,up,direction;
+	float best=1.0e30f;
+	uint32_t i,found=UINT32_MAX;
+	if(r==NULL||scene==NULL||particle_index==NULL||!r->initialized||
+		scene->particles==NULL||scene->stock_indices==NULL)return 0;
 
-	for (i = 0u; i < SILK_LEG_PARTICLE_COUNT; ++i) {
-		const SilkParticle *p = &scene->particles[i];
-		SilkVec3 pos = { p->rest[0], p->rest[1], p->rest[2] };
-		float x, y, z, dx, dy, d2;
-		if (!silk_project(r, pos, &x, &y, &z) || z < 0.0f || z > 1.0f)
-			continue;
-		dx = x - (float)mouse_x;
-		dy = y - (float)mouse_y;
-		d2 = dx * dx + dy * dy;
-		if (d2 < best) {
-			best = d2;
-			found = i;
+	origin=v3(sy*r->distance*cp,1.72f+sp*r->distance,cy*r->distance*cp);
+	forward=v3(-sy*cp,-sp,-cy*cp);
+	right=v3(-cy,0.0f,sy);
+	up=silk_cross3(forward,right);
+	direction=v3(
+		forward.x+right.x*ndc_x*aspect*tangent+up.x*ndc_y*tangent,
+		forward.y+right.y*ndc_x*aspect*tangent+up.y*ndc_y*tangent,
+		forward.z+right.z*ndc_x*aspect*tangent+up.z*ndc_y*tangent);
+	normalize3(&direction);
+
+	/* Match the source Raycaster's nearest visible stocking-surface hit.
+	 * The hit triangle chooses its dominant barycentric vertex as the GPU patch anchor. */
+	for(i=0u;i+2u<scene->stock_index_count;i+=3u){
+		uint32_t ia=scene->stock_indices[i],ib=scene->stock_indices[i+1u],ic=scene->stock_indices[i+2u];
+		const SilkParticle *pa,*pb,*pc;
+		SilkVec3 a,b,c;
+		float distance,u,v,w;
+		if(ia>=SILK_LEG_PARTICLE_COUNT||ib>=SILK_LEG_PARTICLE_COUNT||ic>=SILK_LEG_PARTICLE_COUNT)continue;
+		pa=&scene->particles[ia];pb=&scene->particles[ib];pc=&scene->particles[ic];
+		a=v3(pa->rest[0],pa->rest[1],pa->rest[2]);
+		b=v3(pb->rest[0],pb->rest[1],pb->rest[2]);
+		c=v3(pc->rest[0],pc->rest[1],pc->rest[2]);
+		if(silk_ray_triangle(origin,direction,a,b,c,&distance,&u,&v)&&distance<best){
+			best=distance;
+			w=1.0f-u-v;
+			found=w>=u&&w>=v?ia:(u>=v?ib:ic);
 		}
 	}
-	if (found == UINT32_MAX)
-		return 0;
-	*particle_index = found;
+	if(found==UINT32_MAX)return 0;
+	*particle_index=found;
 	return 1;
 }
 
