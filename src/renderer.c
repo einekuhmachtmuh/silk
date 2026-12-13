@@ -1,6 +1,7 @@
 #include "silk.h"
 #include <math.h>
 #include <limits.h>
+#include <float.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -382,6 +383,54 @@ static int silk_create_stitch_buffers(SilkRenderer *r, const SilkSceneData *scen
 									  &r->stitch_face_srv);
 }
 
+static int silk_create_wool_texture(SilkRenderer *r)
+{
+	D3D11_TEXTURE2D_DESC texture_desc;
+	D3D11_SAMPLER_DESC sampler_desc;
+	uint8_t *pixels = silk_wool_generate();
+	HRESULT hr;
+
+	if (pixels == NULL)
+		return 0;
+	memset(&texture_desc, 0, sizeof(texture_desc));
+	texture_desc.Width = 512u;
+	texture_desc.Height = 512u;
+	texture_desc.MipLevels = 0u;
+	texture_desc.ArraySize = 1u;
+	texture_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	texture_desc.SampleDesc.Count = 1u;
+	texture_desc.Usage = D3D11_USAGE_DEFAULT;
+	texture_desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+	texture_desc.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+	hr = ID3D11Device_CreateTexture2D(r->device, &texture_desc, NULL, &r->wool_texture);
+	if (FAILED(hr))
+	{
+		free(pixels);
+		return 0;
+	}
+	hr = ID3D11Device_CreateShaderResourceView(r->device, (ID3D11Resource *)r->wool_texture, NULL, &r->wool_srv);
+	if (FAILED(hr))
+	{
+		free(pixels);
+		return 0;
+	}
+	ID3D11DeviceContext_UpdateSubresource(
+		r->context, (ID3D11Resource *)r->wool_texture, 0u, NULL, pixels, 512u * 4u, 0u);
+	free(pixels);
+	ID3D11DeviceContext_GenerateMips(r->context, r->wool_srv);
+
+	memset(&sampler_desc, 0, sizeof(sampler_desc));
+	sampler_desc.Filter = D3D11_FILTER_ANISOTROPIC;
+	sampler_desc.AddressU = D3D11_TEXTURE_ADDRESS_WRAP;
+	sampler_desc.AddressV = D3D11_TEXTURE_ADDRESS_WRAP;
+	sampler_desc.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
+	sampler_desc.MaxAnisotropy = 8u;
+	sampler_desc.ComparisonFunc = D3D11_COMPARISON_ALWAYS;
+	sampler_desc.MinLOD = 0.0f;
+	sampler_desc.MaxLOD = FLT_MAX;
+	return SUCCEEDED(ID3D11Device_CreateSamplerState(r->device, &sampler_desc, &r->fabric_sampler));
+}
+
 static int silk_create_targets(SilkRenderer *r)
 {
 	ID3D11Texture2D *back = NULL;
@@ -469,6 +518,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	DXGI_SWAP_CHAIN_DESC swap_desc;
 	D3D11_FEATURE_DATA_THREADING threading;
 	ID3DBlob *solid_vs_blob = NULL, *stock_vs_blob = NULL;
+	ID3DBlob *skirt_vs_blob = NULL, *pile_vs_blob = NULL;
 	ID3DBlob *blob = NULL;
 	D3D11_INPUT_ELEMENT_DESC solid_elements[4];
 	D3D11_INPUT_ELEMENT_DESC stock_element;
@@ -599,6 +649,34 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	silk_blob_release(stock_vs_blob);
 	stock_vs_blob = NULL;
 
+	if (!silk_create_shader_blob(L"shaders\\skirt.hlsl", "SkirtVSMain", "vs_5_0", &skirt_vs_blob) ||
+		!silk_create_shader_blob(L"shaders\\skirt.hlsl", "SkirtPSMain", "ps_5_0", &blob))
+		goto fail;
+	if (FAILED(ID3D11Device_CreateVertexShader(
+			r->device, silk_blob_pointer(skirt_vs_blob), silk_blob_size(skirt_vs_blob), NULL, &r->skirt_vs)))
+		goto fail;
+	if (FAILED(ID3D11Device_CreatePixelShader(
+			r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->skirt_ps)))
+		goto fail;
+	silk_blob_release(skirt_vs_blob);
+	skirt_vs_blob = NULL;
+	silk_blob_release(blob);
+	blob = NULL;
+
+	if (!silk_create_shader_blob(L"shaders\\skirt.hlsl", "PileVSMain", "vs_5_0", &pile_vs_blob) ||
+		!silk_create_shader_blob(L"shaders\\skirt.hlsl", "PilePSMain", "ps_5_0", &blob))
+		goto fail;
+	if (FAILED(ID3D11Device_CreateVertexShader(
+			r->device, silk_blob_pointer(pile_vs_blob), silk_blob_size(pile_vs_blob), NULL, &r->skirt_pile_vs)))
+		goto fail;
+	if (FAILED(ID3D11Device_CreatePixelShader(
+			r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->skirt_pile_ps)))
+		goto fail;
+	silk_blob_release(pile_vs_blob);
+	pile_vs_blob = NULL;
+	silk_blob_release(blob);
+	blob = NULL;
+
 	if (!silk_create_shader_blob(L"shaders\\cloth_cs.hlsl", "CSMain", "cs_5_0", &blob))
 		goto fail;
 	hr = ID3D11Device_CreateComputeShader(r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->cloth_cs);
@@ -645,7 +723,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 		goto fail;
 	r->stock_index_count = scene->stock_index_count;
 
-	if (!silk_create_targets(r))
+	if (!silk_create_wool_texture(r) || !silk_create_targets(r))
 		goto fail;
 
 	r->initialized = 1;
@@ -668,6 +746,10 @@ fail:
 		silk_blob_release(solid_vs_blob);
 	if (stock_vs_blob != NULL)
 		silk_blob_release(stock_vs_blob);
+	if (skirt_vs_blob != NULL)
+		silk_blob_release(skirt_vs_blob);
+	if (pile_vs_blob != NULL)
+		silk_blob_release(pile_vs_blob);
 	MessageBoxW(window,
 				L"建立 D3D11 資源或編譯 HLSL 失敗。請查看 DebugView 的診斷訊息。",
 				L"Filament Native - 初始化失敗",
