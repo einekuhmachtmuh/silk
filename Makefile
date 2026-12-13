@@ -10,11 +10,14 @@ CFLAGS := -std=c11 -O3 -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-se
 LDFLAGS := -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va
 LDLIBS := -ld3d11 -ldxgi -ld3dcompiler -luser32 -lgdi32 -lkernel32 -luuid
 .PHONY: all clean package verify check-shaders check-stitch check-wool
-all: $(BUILD_DIR)/$(TARGET) check-shaders check-stitch check-wool
+all: $(BUILD_DIR)/$(TARGET) $(BUILD_DIR)/shader check-shaders check-stitch check-wool
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 $(BUILD_DIR)/%.o: src/%.c src/silk.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+$(BUILD_DIR)/shader: $(SHADERS) | $(BUILD_DIR)
+	mkdir -p $@
+	cp $(SHADERS) $@/
 $(BUILD_DIR)/$(TARGET): $(OBJECTS) $(SHADERS)
 	$(CC) $(LDFLAGS) -o $@ $(OBJECTS) $(LDLIBS)
 	$(MAKE) verify
@@ -47,6 +50,6 @@ package: all
 	rm -rf $(DIST_DIR)
 	mkdir -p $(DIST_DIR)/shader
 	cp $(BUILD_DIR)/$(TARGET) $(DIST_DIR)/$(TARGET)
-	cp $(SHADERS) $(DIST_DIR)/shader/
+	cp $(BUILD_DIR)/shader/*.hlsl $(DIST_DIR)/shader/
 clean:
 	rm -rf $(BUILD_DIR) $(DIST_DIR)
