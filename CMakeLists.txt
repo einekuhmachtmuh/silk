@@ -18,8 +18,6 @@ add_executable(silk_native WIN32
 
 target_include_directories(silk_native PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_definitions(silk_native PRIVATE
-	COBJMACROS
-	WIN32_LEAN_AND_MEAN
 	_WIN32_WINNT=0x0602
 	WINVER=0x0602
 )
