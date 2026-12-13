@@ -677,6 +677,22 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	silk_blob_release(blob);
 	blob = NULL;
 
+	if (!silk_create_shader_blob(L"shaders\\skirt.hlsl", "HemPSMain", "ps_5_0", &blob))
+		goto fail;
+	hr = ID3D11Device_CreatePixelShader(r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->hem_ps);
+	silk_blob_release(blob);
+	blob = NULL;
+	if (FAILED(hr))
+		goto fail;
+
+	if (!silk_create_shader_blob(L"shaders\\skirt.hlsl", "WaistbandPSMain", "ps_5_0", &blob))
+		goto fail;
+	hr = ID3D11Device_CreatePixelShader(r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->waistband_ps);
+	silk_blob_release(blob);
+	blob = NULL;
+	if (FAILED(hr))
+		goto fail;
+
 	if (!silk_create_shader_blob(L"shaders\\cloth_cs.hlsl", "CSMain", "cs_5_0", &blob))
 		goto fail;
 	hr = ID3D11Device_CreateComputeShader(r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->cloth_cs);
@@ -1319,6 +1335,8 @@ void silk_renderer_destroy(SilkRenderer *r)
 	SAFE_RELEASE(r->skirt_pile_vs);
 	SAFE_RELEASE(r->skirt_ps);
 	SAFE_RELEASE(r->skirt_pile_ps);
+	SAFE_RELEASE(r->hem_ps);
+	SAFE_RELEASE(r->waistband_ps);
 	SAFE_RELEASE(r->cloth_cs);
 	SAFE_RELEASE(r->solid_layout);
 	SAFE_RELEASE(r->stock_layout);
