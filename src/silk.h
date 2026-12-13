@@ -28,6 +28,7 @@ typedef struct SilkVertex {
 	float position[3];
 	float normal[3];
 	float uv[2];
+	float detail;
 } SilkVertex;
 
 typedef struct SilkMesh {
@@ -82,6 +83,10 @@ typedef struct SilkClothCB {
 	float drag_origin_y;
 	float drag_origin_z;
 	float pad2;
+	float drag_u;
+	float drag_v;
+	float pad3;
+	float pad4;
 } SilkClothCB;
 
 typedef struct SilkRenderer {
