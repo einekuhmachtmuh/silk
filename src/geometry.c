@@ -730,8 +730,18 @@ static void silk_build_skirt(void *arg)
 	if(ctx.radii&&ctx.hanging){
 		silk_mesh_append(&scene->skirt,576,36,silk_skirt_point,&ctx);
 		silk_mesh_compute_normals(&scene->skirt);
-		if(scene->skirt.vertex_count&&scene->skirt.index_count)
-			silk_skirt_init(scene,ctx.radii,ctx.hanging);
+		if(scene->skirt.vertex_count&&scene->skirt.index_count){
+			static const float sim_phases[9] = {0.0f,.065f,.14f,.24f,.30f,.40f,.50f,.67f,.86f};
+			SilkVec3 sim_rest[SILK_SKIRT_SIM_U*(SILK_SKIRT_SIM_V+1u)];
+			unsigned row,col;
+			/* Sample the analytic skirt surface at the original solver nodes. */
+			for(row=0u;row<=SILK_SKIRT_SIM_V;row++)for(col=0u;col<SILK_SKIRT_SIM_U;col++){
+				float u=((float)(col/9u)+sim_phases[col%9u])/18.0f;
+				float v=(float)row/(float)SILK_SKIRT_SIM_V;
+				sim_rest[row*SILK_SKIRT_SIM_U+col]=silk_skirt_point(&ctx,u,v);
+			}
+			silk_skirt_init(scene,ctx.radii,ctx.hanging,sim_rest);
+		}
 	}
 	free(ctx.radii);free(ctx.hanging);
 }

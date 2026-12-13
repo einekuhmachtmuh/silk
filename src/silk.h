@@ -13,6 +13,8 @@
 #define SILK_SOCK_U 128u
 #define SILK_SKIRT_RENDER_U 576u
 #define SILK_SKIRT_RENDER_V 36u
+#define SILK_SKIRT_SIM_U 162u
+#define SILK_SKIRT_SIM_V 18u
 #define SILK_SOCK_V 140u
 #define SILK_GRID_VERTS ((SILK_SOCK_U + 1u) * (SILK_SOCK_V + 1u))
 #define SILK_LEG_PARTICLE_COUNT (2u * SILK_GRID_VERTS)
@@ -174,7 +176,8 @@ void silk_jobs_shutdown(void);
 
 void silk_scene_build(SilkSceneData *scene);
 void silk_scene_destroy(SilkSceneData *scene);
-int silk_skirt_init(SilkSceneData *scene, const float *hull_radii, const float *hull_hanging);
+int silk_skirt_init(SilkSceneData *scene, const float *hull_radii,
+	const float *hull_hanging, const SilkVec3 *rest_positions);
 void silk_skirt_destroy(SilkSceneData *scene);
 void silk_skirt_update(SilkSceneData *scene, float dt, float wind_time,
 	float wind_strength, int stocking_active, int stocking_held, SilkVec3 stocking_origin,

@@ -812,14 +812,15 @@ static void skirt_create_render_map(SilkSkirtSim *sim, const SilkMesh *mesh)
 	}
 }
 
-int silk_skirt_init(SilkSceneData *scene, const float *hull_radii, const float *hull_hanging)
+int silk_skirt_init(SilkSceneData *scene, const float *hull_radii,
+	const float *hull_hanging, const SilkVec3 *rest_positions)
 {
 	SilkSkirtSim *sim;
 	uint32_t j, i, a;
 	float total_area = 0.0f;
 	if (scene == NULL || hull_radii == NULL || hull_hanging == NULL
-		|| scene->skirt.vertices == NULL || scene->skirt.vertex_count
-		!= SKIRT_RENDER_STRIDE * (SKIRT_RENDER_V + 1u))
+		|| rest_positions == NULL || scene->skirt.vertices == NULL
+		|| scene->skirt.vertex_count != SKIRT_RENDER_STRIDE * (SKIRT_RENDER_V + 1u))
 		return 0;
 	sim = (SilkSkirtSim *)calloc(1u, sizeof(*sim));
 	if (sim == NULL)
@@ -835,30 +836,8 @@ int silk_skirt_init(SilkSceneData *scene, const float *hull_radii, const float *
 	for (j = 0u; j <= SKIRT_SIM_V; ++j) {
 		for (i = 0u; i < SKIRT_SIM_U; ++i) {
 			uint32_t id = skirt_node(i, j);
-			float u = ((float)(i / SKIRT_PHASES) + skirt_phases[i % SKIRT_PHASES])
-				/ (float)SKIRT_SECTORS;
 			float v = (float)j / (float)SKIRT_SIM_V;
-			float x = u * (float)SKIRT_RENDER_U;
-			float y = v * (float)SKIRT_RENDER_V;
-			uint32_t x0 = (uint32_t)floorf(x);
-			uint32_t y0 = (uint32_t)floorf(y);
-			uint32_t x1 = x0 < SKIRT_RENDER_U ? x0 + 1u : x0;
-			uint32_t y1 = y0 < SKIRT_RENDER_V ? y0 + 1u : y0;
-			float fx = x - (float)x0, fy = y - (float)y0;
-			uint32_t ids[4] = {
-				y0 * SKIRT_RENDER_STRIDE + x0,
-				y0 * SKIRT_RENDER_STRIDE + x1,
-				y1 * SKIRT_RENDER_STRIDE + x0,
-				y1 * SKIRT_RENDER_STRIDE + x1
-			};
-			float weights[4] = {
-				(1.0f-fx)*(1.0f-fy), fx*(1.0f-fy),
-				(1.0f-fx)*fy, fx*fy
-			};
-			SilkVec3 p = {0.0f, 0.0f, 0.0f};
-			unsigned q;
-			for (q = 0u; q < 4u; ++q)
-				p = skirt_add(p, skirt_scale(skirt_read_vertex(&scene->skirt.vertices[ids[q]]), weights[q]));
+			SilkVec3 p = rest_positions[id];
 			sim->rest[id] = p;
 			sim->position[id] = p;
 			sim->previous[id] = p;
