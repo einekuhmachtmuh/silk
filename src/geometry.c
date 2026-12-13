@@ -888,7 +888,7 @@ float silk_waist_radius(float y, float nx, float nz)
 }
 static float silk_waist_support(const SilkSkirtContext *ctx, float y, float nx, float nz)
 {
-	float skin = silk_torso_waist_radius(y, nx, nz);
+	float skin = silk_waist_radius(y, nx, nz);
 	float layers = silk_skirt_sample(ctx->radii, nx, y, -.048f + nz);
 	float top = 4.015f;
 	return skin + fmaxf(0.0f, layers - skin) * (1.0f - smooth_s(top + .006f, top + .065f, y));
