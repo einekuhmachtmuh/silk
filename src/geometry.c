@@ -421,21 +421,12 @@ static void silk_build_stockings(void *arg)
 			silk_set_particle(&scene->particles[id],p);
 			scene->stock_uv[2u*id]=f;scene->stock_uv[2u*id+1u]=(float)j/(float)SILK_SADDLE_V;
 		}
-		for(j=0;j<SILK_SADDLE_V;j++)for(i=0;i<SILK_SADDLE_U;i++){
-			uint32_t a=base+j*saddle_cols+i,b=a+saddle_cols;
-			scene->stock_indices[cursor++]=a;scene->stock_indices[cursor++]=a+1u;
-			scene->stock_indices[cursor++]=b+1u;scene->stock_indices[cursor++]=a;
-			scene->stock_indices[cursor++]=b+1u;scene->stock_indices[cursor++]=b;
-		}
 		/* The original pelvic saddle chart reverses the regular grid winding. */
 		for(j=0;j<SILK_SADDLE_V;j++)for(i=0;i<SILK_SADDLE_U;i++){
-			uint32_t a=leg_count+j*saddle_cols+i,b=a+saddle_cols;
-			scene->stock_indices[cursor-6u]=a;
-			scene->stock_indices[cursor-5u]=b+1u;
-			scene->stock_indices[cursor-4u]=a+1u;
-			scene->stock_indices[cursor-3u]=a;
-			scene->stock_indices[cursor-2u]=b;
-			scene->stock_indices[cursor-1u]=b+1u;
+			uint32_t a=base+j*saddle_cols+i,b=a+saddle_cols;
+			scene->stock_indices[cursor++]=a;scene->stock_indices[cursor++]=b+1u;
+			scene->stock_indices[cursor++]=a+1u;scene->stock_indices[cursor++]=a;
+			scene->stock_indices[cursor++]=b;scene->stock_indices[cursor++]=b+1u;
 		}
 	}
 	scene->stock_index_count=cursor;
