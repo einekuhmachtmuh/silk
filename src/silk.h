@@ -192,6 +192,15 @@ typedef struct SilkRenderer
 	ID3D11Buffer *stock_ib;
 	uint32_t stock_index_count;
 
+	ID3D11Buffer *stitch_node_buffer;
+	ID3D11ShaderResourceView *stitch_node_srv;
+	ID3D11Buffer *stitch_particle_node_buffer;
+	ID3D11ShaderResourceView *stitch_particle_node_srv;
+	ID3D11Buffer *stitch_adjacency_buffer;
+	ID3D11ShaderResourceView *stitch_adjacency_srv;
+	ID3D11Buffer *stitch_face_buffer;
+	ID3D11ShaderResourceView *stitch_face_srv;
+
 	ID3D11Buffer *particle_buffer[2];
 	ID3D11ShaderResourceView *particle_srv[2];
 	ID3D11UnorderedAccessView *particle_uav[2];
