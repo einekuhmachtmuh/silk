@@ -1,5 +1,6 @@
 #include "silk.h"
 #include <math.h>
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -706,7 +707,6 @@ static void silk_dispatch_cloth(SilkRenderer *r,
 	ID3D11ShaderResourceView *src;
 	ID3D11UnorderedAccessView *dst;
 	ID3D11Buffer *cbuffer = r->cloth_cb;
-	ID3D11ShaderResourceView *null_srv = NULL;
 	ID3D11UnorderedAccessView *null_uav = NULL;
 	unsigned substep;
 
@@ -865,12 +865,17 @@ void silk_renderer_draw(SilkRenderer *r,
 	ID3D11DeviceContext_VSSetConstantBuffers(r->context, 0u, 1u, &r->camera_cb);
 	ID3D11DeviceContext_PSSetConstantBuffers(r->context, 0u, 1u, &r->camera_cb);
 	particles = r->particle_srv[r->current_particle_buffer];
-	ID3D11DeviceContext_VSSetShaderResources(r->context, 0u, 1u, &particles);
+	{
+		ID3D11ShaderResourceView *stock_srvs[4] = {
+			particles, r->stitch_particle_node_srv, r->stitch_node_srv, r->stitch_face_srv};
+		ID3D11DeviceContext_VSSetShaderResources(r->context, 0u, 4u, stock_srvs);
+	}
 	ID3D11DeviceContext_OMSetBlendState(r->context, r->stock_blend, NULL, 0xffffffffu);
 	ID3D11DeviceContext_OMSetDepthStencilState(r->context, r->stock_depth, 0u);
 	ID3D11DeviceContext_DrawIndexed(r->context, r->stock_index_count, 0u, 0);
 	{
-		ID3D11DeviceContext_VSSetShaderResources(r->context, 0u, 1u, &null_srv);
+		ID3D11ShaderResourceView *null_srvs[4] = {NULL, NULL, NULL, NULL};
+		ID3D11DeviceContext_VSSetShaderResources(r->context, 0u, 4u, null_srvs);
 	}
 	IDXGISwapChain_Present(r->swap_chain, 0u, 0u);
 }
@@ -1213,6 +1218,14 @@ void silk_renderer_destroy(SilkRenderer *r)
 	SAFE_RELEASE(r->hem_ib);
 	SAFE_RELEASE(r->waistband_vb);
 	SAFE_RELEASE(r->waistband_ib);
+	SAFE_RELEASE(r->stitch_node_srv);
+	SAFE_RELEASE(r->stitch_particle_node_srv);
+	SAFE_RELEASE(r->stitch_adjacency_srv);
+	SAFE_RELEASE(r->stitch_face_srv);
+	SAFE_RELEASE(r->stitch_node_buffer);
+	SAFE_RELEASE(r->stitch_particle_node_buffer);
+	SAFE_RELEASE(r->stitch_adjacency_buffer);
+	SAFE_RELEASE(r->stitch_face_buffer);
 	SAFE_RELEASE(r->stitch_node_srv);
 	SAFE_RELEASE(r->stitch_particle_node_srv);
 	SAFE_RELEASE(r->stitch_adjacency_srv);
