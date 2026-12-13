@@ -172,6 +172,15 @@ def format_scripts(source: str) -> str:
         # Format literal GLSL after JavaScript. This order is important:
         # JavaScript formatters may re-indent template literals.
         body = format_glsl_literals(body)
+
+        # Keep only the original presence/absence of boundary line breaks.
+        # clang-format and Prettier differ in how many blank lines they emit
+        # at script boundaries; normalizing them makes the operation idempotent.
+        original = match.group(2)
+        leading_newline = "\\n" if original.startswith(("\\n", "\\r")) else ""
+        trailing_newline = "\\n" if original.endswith(("\\n", "\\r")) else ""
+        body = body.strip("\\r\\n")
+        body = leading_newline + body + trailing_newline
         return match.group(1) + body + match.group(3)
 
     return SCRIPT_RE.sub(replace, source)
