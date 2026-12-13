@@ -78,6 +78,8 @@ typedef struct SilkSceneData
 	SilkMesh body;
 	SilkMesh skirt;
 	SilkMesh hem_facing;
+	SilkMesh waistband;
+	SilkMesh briefs;
 	SilkSkirtSim *skirt_sim;
 	SilkParticle *particles;
 	float *stock_uv;
@@ -133,6 +135,15 @@ typedef struct SilkRenderer
 
 	ID3D11VertexShader *solid_vs;
 	ID3D11PixelShader *solid_ps;
+	ID3D11VertexShader *skirt_vs;
+	ID3D11VertexShader *pile_vs;
+	ID3D11PixelShader *skirt_ps;
+	ID3D11PixelShader *pile_ps;
+	ID3D11PixelShader *hem_ps;
+	ID3D11PixelShader *waistband_ps;
+	ID3D11PixelShader *briefs_ps;
+	ID3D11ShaderResourceView *wool_srv;
+	ID3D11SamplerState *wool_sampler;
 	ID3D11VertexShader *stock_vs;
 	ID3D11PixelShader *stock_ps;
 	ID3D11ComputeShader *cloth_cs;
@@ -153,6 +164,12 @@ typedef struct SilkRenderer
 	ID3D11Buffer *hem_vb;
 	ID3D11Buffer *hem_ib;
 	uint32_t hem_index_count;
+	ID3D11Buffer *waistband_vb;
+	ID3D11Buffer *waistband_ib;
+	uint32_t waistband_index_count;
+	ID3D11Buffer *briefs_vb;
+	ID3D11Buffer *briefs_ib;
+	uint32_t briefs_index_count;
 	ID3D11Buffer *stock_uv_vb;
 	ID3D11Buffer *stock_ib;
 	uint32_t stock_index_count;
@@ -188,6 +205,7 @@ void silk_scene_build(SilkSceneData *scene);
 void silk_scene_destroy(SilkSceneData *scene);
 int silk_skirt_init(SilkSceneData *scene, const float *hull_radii, const SilkVec3 *rest_positions);
 void silk_skirt_destroy(SilkSceneData *scene);
+float silk_waist_radius(float y, float nx, float nz);
 void silk_skirt_update(SilkSceneData *scene,
 					   float dt,
 					   float wind_time,
