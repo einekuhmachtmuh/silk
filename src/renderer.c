@@ -775,7 +775,7 @@ int silk_renderer_pick_surface(const SilkRenderer *r, const SilkSceneData *scene
 		SilkVec3 a,b,c;
 		float distance,u,v,w,uvx,uvy;
 		float across,down,fx,fy;
-		uint32_t col,row,stride=SKIRT_RENDER_STRIDE,oa,ob;
+		uint32_t col,row,stride=SILK_SKIRT_RENDER_U+1u,oa,ob;
 		if (ha>=scene->hem_facing.vertex_count||hb>=scene->hem_facing.vertex_count||hc>=scene->hem_facing.vertex_count)
 			continue;
 		a=(SilkVec3){scene->hem_facing.vertices[ha].position[0],scene->hem_facing.vertices[ha].position[1],scene->hem_facing.vertices[ha].position[2]};
@@ -790,8 +790,8 @@ int silk_renderer_pick_surface(const SilkRenderer *r, const SilkSceneData *scene
 		uvy=scene->hem_facing.vertices[ha].uv[1]*w
 			+scene->hem_facing.vertices[hb].uv[1]*u
 			+scene->hem_facing.vertices[hc].uv[1]*v;
-		across=skirt_clamp(uvx,0.0f,1.0f)*(float)SILK_SKIRT_RENDER_U;
-		down=skirt_clamp(uvy,0.0f,1.0f)*(float)SILK_SKIRT_RENDER_V;
+		across=fminf(1.0f,fmaxf(0.0f,uvx))*(float)SILK_SKIRT_RENDER_U;
+		down=fminf(1.0f,fmaxf(0.0f,uvy))*(float)SILK_SKIRT_RENDER_V;
 		col=(uint32_t)fminf((float)(SILK_SKIRT_RENDER_U-1u),floorf(across));
 		row=(uint32_t)fminf((float)(SILK_SKIRT_RENDER_V-1u),floorf(down));
 		fx=across-(float)col;fy=down-(float)row;
