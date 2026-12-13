@@ -144,12 +144,7 @@ static SilkVec3 thigh_surface(float u,float v,int side)
 	if(y>2.96f&&y<3.62f){float turn=smooth_s(2.96f,3.13f,y)*(1-smooth_s(3.15f,3.61f,y));point.z-=(point.z+.034f)*turn*gauss_s(point.x,0,.19f)*.33f;}
 	return point;
 }
-static SilkVec3 silk_leg_point(float u,float v,int side,float gap)
-{
-	SilkVec3 p=thigh_surface(u,v,side);float y=v*TORSO_HEIGHT;
-	if(gap!=0){float cx,cz,medial=-sinf((u-.5f)*2*PI_F)*(float)side,sewn=fmaxf(smooth_s(3.18f,3.68f,y),smooth_s(3.03f,3.31f,y)*smooth_s(.70f,.96f,medial)),dx,dz,r;leg_center(y,side,&cx,&cz);dx=p.x-cx*(1-sewn);dz=p.z-cz;r=hypotf(dx,dz);if(r>1e-8f){p.x+=gap*dx/r;p.z+=gap*dz/r;}}
-	return p;
-}
+static SilkVec3 silk_leg_point(float u,float v,int side,float gap);
 
 /* Original silk.html tights chart: the two leg panels are cut at the
  * U-shaped opening and joined by a separate knitted saddle strip. */
@@ -180,6 +175,145 @@ static float silk_cut_height(float theta)
 {
 	float degrees=atan2f(sinf(theta),cosf(theta))*180.0f/PI_F;
 	return curve_sample(leg_opening,OPENING_COUNT,degrees,1u);
+}
+static float silk_saddle_floor(float f)
+{
+	return silk_cut_height(SILK_SADDLE_ANGLE+(2.0f*PI_F-2.0f*SILK_SADDLE_ANGLE)*f);
+}
+#define ARCH_SAMPLES 256u
+static const float arch_center_y=3.55f,arch_center_z=-.035f;
+static float arch_offsets[ARCH_SAMPLES+1u];
+static int arch_offsets_ready;
+typedef struct SilkArchSample { float angle, radius; } SilkArchSample;
+static int silk_arch_compare(const void *a,const void *b)
+{
+	const SilkArchSample *x=(const SilkArchSample *)a,*y=(const SilkArchSample *)b;
+	return (x->angle>y->angle)-(x->angle<y->angle);
+}
+static const float seat_sections[][5] = {
+	{2.94f,.441f,.214f,.159f,0},{3.00f,.456f,.236f,.156f,0},
+	{3.065f,.508f,.267f,.151f,0},{3.16f,.568f,.279f,.146f,0},
+	{3.28f,.620f,.242f,.136f,0},{3.40f,.650f,.202f,.123f,0},
+	{3.47f,.654f,.180f,.119f,0},{3.56f,.644f,.152f,.122f,0},
+	{3.68f,.605f,.112f,.133f,0},{3.81f,.536f,.078f,.148f,0},
+	{3.92f,.476f,.052f,.159f,0}
+};
+#define SEAT_COUNT ((unsigned)(sizeof(seat_sections)/sizeof(seat_sections[0])))
+static float silk_gluteal_fold(float ax)
+{
+	return 3.008f+.72f*(ax-.275f)*(ax-.275f)+.035f*gauss_s(ax,0.0f,.11f);
+}
+static void silk_prepare_arch_offsets(void)
+{
+	SilkArchSample contour[323];
+	unsigned count=0u,i,k=0u;
+	int n;
+	if(arch_offsets_ready)return;
+	for(i=0;i<=80u;i++){
+		float theta=-SILK_SADDLE_ANGLE;
+		float y=3.63f+(silk_saddle_floor(1.0f)-3.63f)*(float)i/80.0f;
+		float u=.5f+atan2f(cosf(theta),sinf(theta))/(2.0f*PI_F);
+		SilkVec3 p=thigh_surface(u,y/TORSO_HEIGHT,1);
+		float z=p.z-arch_center_z,h=arch_center_y-p.y;
+		contour[count].angle=atan2f(z,h);contour[count].radius=hypotf(z,h);++count;
+	}
+	for(i=1;i<=160u;i++){
+		float f=1.0f-(float)i/160.0f;
+		float theta=SILK_SADDLE_ANGLE+(2.0f*PI_F-2.0f*SILK_SADDLE_ANGLE)*f;
+		float y=silk_saddle_floor(f);
+		float u=.5f+atan2f(cosf(theta),sinf(theta))/(2.0f*PI_F);
+		SilkVec3 p=thigh_surface(u,y/TORSO_HEIGHT,1);
+		float z=p.z-arch_center_z,h=arch_center_y-p.y;
+		contour[count].angle=atan2f(z,h);contour[count].radius=hypotf(z,h);++count;
+	}
+	for(i=1;i<=80u;i++){
+		float theta=SILK_SADDLE_ANGLE;
+		float y=silk_saddle_floor(0.0f)+(3.63f-silk_saddle_floor(0.0f))*(float)i/80.0f;
+		float u=.5f+atan2f(cosf(theta),sinf(theta))/(2.0f*PI_F);
+		SilkVec3 p=thigh_surface(u,y/TORSO_HEIGHT,1);
+		float z=p.z-arch_center_z,h=arch_center_y-p.y;
+		contour[count].angle=atan2f(z,h);contour[count].radius=hypotf(z,h);++count;
+	}
+	qsort(contour,count,sizeof(contour[0]),silk_arch_compare);
+	for(i=0;i<=ARCH_SAMPLES;i++){
+		float angle=PI_F*((float)i/(float)ARCH_SAMPLES-.5f),old,depth,radius;
+		while(k+1u<count-1u&&angle>contour[k+1u].angle)++k;
+		if(angle<=contour[0].angle)old=contour[0].radius;
+		else if(angle>=contour[count-1u].angle)old=contour[count-1u].radius;
+		else{
+			float span=contour[k+1u].angle-contour[k].angle;
+			float t=span>1.0e-8f?(angle-contour[k].angle)/span:0.0f;
+			old=contour[k].radius+(contour[k+1u].radius-contour[k].radius)*t;
+		}
+		depth=angle>=0.0f?.454f:.496f;
+		radius=1.0f/sqrtf((cosf(angle)/.396f)*(cosf(angle)/.396f)
+			+(sinf(angle)/depth)*(sinf(angle)/depth));
+		arch_offsets[i]=radius-old;
+	}
+	arch_offsets_ready=1;
+}
+static SilkVec3 silk_leg_point(float u,float v,int side,float gap)
+{
+	SilkVec3 p=thigh_surface(u,v,side);
+	float y=v*TORSO_HEIGHT;
+	if(fabsf(p.x)<.33f&&y>2.96f&&y<arch_center_y){
+		float h=arch_center_y-p.y,z=p.z-arch_center_z,r=hypotf(h,z);
+		if(r>1.0e-8f){
+			float coord=clampf_s((atan2f(z,h)/PI_F+.5f)*(float)ARCH_SAMPLES,0.0f,(float)ARCH_SAMPLES-.00001f);
+			unsigned i=(unsigned)floorf(coord);
+			float offset=arch_offsets[i]+(arch_offsets[i+1u]-arch_offsets[i])*(coord-(float)i);
+			float influence=(1.0f-smooth_s(.085f,.33f,fabsf(p.x)))
+				*smooth_s(2.96f,3.12f,y)*(1.0f-smooth_s(3.43f,arch_center_y,y));
+			p.y-=offset*influence*h/r;p.z+=offset*influence*z/r;
+		}
+	}
+	if(y>2.94f&&y<TORSO_HEIGHT){
+		float cosine=cosf((u-.5f)*2.0f*PI_F),ax=fabsf(p.x),h=p.y;
+		float front=smooth_s(.20f,.68f,cosine)*smooth_s(.043f,.12f,ax)
+			*(1.0f-smooth_s(.34f,.55f,ax))*smooth_s(3.04f,3.18f,h)
+			*(1.0f-smooth_s(3.38f,3.60f,h));
+		if(front>0.0f){
+			float cx,cz,dx,dh,thigh,belly,overlap,skin;
+			leg_center(y,side,&cx,&cz);
+			dx=(p.x-cx)/sample_profile(y,1u);dh=(h-arch_center_y)/.396f;
+			thigh=cz+half_depth(y)*sqrtf(fmaxf(0.0f,1.0f-dx*dx));
+			belly=arch_center_z+.454f*sqrtf(fmaxf(0.0f,1.0f-dh*dh))-.13f*ax*ax;
+			overlap=fmaxf(0.0f,.072f-fabsf(thigh-belly));
+			skin=fmaxf(thigh,belly)+overlap*overlap/(4.0f*.072f);
+			p.z+=.82f*front*(skin-p.z);
+		}
+		p.z-=smooth_s(.045f,.27f,p.z)*silk_inguinal_recess(p.x,h);
+		{
+			float under_seam=(1.0f-smooth_s(.060f,.205f,ax))*(1.0f-smooth_s(3.28f,3.50f,h));
+			float rear=(1.0f-under_seam)*smooth_s(.23f,.68f,-cosine)*smooth_s(2.99f,3.19f,h)
+				*(1.0f-smooth_s(3.79f,TORSO_HEIGHT,h))*(1.0f-smooth_s(.47f,.69f,ax));
+			if(rear>0.0f){
+				float section_y=h-(silk_gluteal_fold(ax)-3.008f)*(1.0f-smooth_s(3.18f,3.49f,h));
+				float peak=curve_sample(seat_sections,SEAT_COUNT,section_y,1u);
+				float inset=curve_sample(seat_sections,SEAT_COUNT,section_y,2u);
+				float breadth=curve_sample(seat_sections,SEAT_COUNT,section_y,3u);
+				float medial=.60f*expf(-powf(ax/(.64f*breadth),1.55f))
+					+.40f*powf(fmaxf(0.0f,1.0f-ax/.33f),2.0f);
+				float target=-peak+inset*medial+.91f*fmaxf(0.0f,ax-.30f)*fmaxf(0.0f,ax-.30f);
+				p.z+=rear*(target-p.z);
+			}
+		}
+	}
+	if(y>2.84f&&y<3.42f&&p.z<-.12f){
+		float ax=fabsf(p.x),fold_y=silk_gluteal_fold(ax);
+		float span=smooth_s(.004f,.08f,ax)*(1.0f-smooth_s(.44f,.72f,ax));
+		float back=smooth_s(.18f,.76f,-cosf((u-.5f)*2.0f*PI_F));
+		float turn=.016f*gauss_s(p.y,fold_y-.007f,.050f)-.009f*gauss_s(p.y,fold_y+.095f,.112f);
+		p.z+=span*back*turn*smooth_s(2.84f,2.96f,y)*(1.0f-smooth_s(3.23f,3.42f,y));
+	}
+	if(gap!=0.0f){
+		float cx,cz,medial=-sinf((u-.5f)*2.0f*PI_F)*(float)side;
+		float sewn=fmaxf(smooth_s(3.18f,3.68f,y),smooth_s(3.03f,3.31f,y)*smooth_s(.70f,.96f,medial));
+		float dx,dz,r;
+		leg_center(y,side,&cx,&cz);dx=p.x-cx*(1.0f-sewn);dz=p.z-cz;r=hypotf(dx,dz);
+		if(r>1.0e-8f){p.x+=gap*dx/r;p.z+=gap*dz/r;}
+	}
+	return p;
 }
 static float silk_course_offset(float theta)
 {
@@ -315,10 +449,159 @@ static SilkVec3 silk_body_point(void *opaque,float u,float v)
 	if(ctx->kind==0)return silk_leg_point(u,v,ctx->side,0);
 	{float a=u*2*PI_F,y=3.92f+.475f*v;return pelvic_surface(y,sinf(a),cosf(a));}
 }
+#define SKIRT_HULL_Y 144u
+#define SKIRT_HULL_A 128u
+#define SKIRT_MIN_Y 2.39f
+#define SKIRT_MAX_Y 4.39f
+typedef struct SilkSkirtContext { float *radii,*hanging; } SilkSkirtContext;
+static float silk_waist_fit(float y)
+{
+	return smooth_s(3.626f,3.875f,y);
+}
+static float silk_skirt_sample(const float *field,float x,float y,float z)
+{
+	const float center_z=-.048f;
+	float fy=clampf_s((y-SKIRT_MIN_Y)/(SKIRT_MAX_Y-SKIRT_MIN_Y)*(float)SKIRT_HULL_Y,
+		0.0f,(float)SKIRT_HULL_Y-.0001f);
+	float az=atan2f(x,z-center_z)/(2.0f*PI_F);
+	float fa=(az-floorf(az))*(float)SKIRT_HULL_A;
+	unsigned j=(unsigned)floorf(fy),i=(unsigned)floorf(fa);
+	float u=fa-(float)i,v=fy-(float)j;
+	unsigned o=j*(SKIRT_HULL_A+1u)+i,k=o+SKIRT_HULL_A+1u;
+	float lo=field[o]+(field[o+1u]-field[o])*u;
+	float hi=field[k]+(field[k+1u]-field[k])*u;
+	return lo+(hi-lo)*v;
+}
+static void silk_build_skirt_hull(SilkSkirtContext *ctx)
+{
+	const unsigned stride=SKIRT_HULL_A+1u;
+	SilkVec3 points[2u*SKIRT_HULL_A];
+	float supports[SKIRT_HULL_A],sn[SKIRT_HULL_A],cs[SKIRT_HULL_A];
+	unsigned j,a,k,i;
+	float dy=(SKIRT_MAX_Y-SKIRT_MIN_Y)/(float)SKIRT_HULL_Y;
+	ctx->radii=(float *)calloc((SKIRT_HULL_Y+1u)*stride,sizeof(float));
+	ctx->hanging=(float *)calloc((SKIRT_HULL_Y+1u)*stride,sizeof(float));
+	if(!ctx->radii||!ctx->hanging)return;
+	for(a=0;a<SKIRT_HULL_A;a++){
+		float angle=(float)a/(float)SKIRT_HULL_A*2.0f*PI_F;
+		sn[a]=sinf(angle);cs[a]=cosf(angle);
+	}
+	for(j=0;j<=SKIRT_HULL_Y;j++){
+		float y=SKIRT_MIN_Y+dy*(float)j;
+		unsigned point_count=0u;
+		for(a=0;a<SKIRT_HULL_A;a++){
+			float u=(float)a/(float)SKIRT_HULL_A;
+			if(y<=TORSO_HEIGHT){
+				int side;
+				for(side=-1;side<=1;side+=2){
+					float h=clampf_s(y-stance_height(y,side),0.0f,TORSO_HEIGHT);
+					SilkVec3 p;
+					unsigned iter;
+					for(iter=0;iter<6u;iter++){
+						p=silk_leg_point(u,h/TORSO_HEIGHT,side,.006f);
+						if(fabsf(y-p.y)<.0001f)break;
+						h=clampf_s(h+y-p.y,0.0f,TORSO_HEIGHT);
+					}
+					points[point_count++]=p;
+					{
+						float theta=silk_leg_azimuth(u,side);
+						points[point_count++]=silk_tights_support(theta,side,y);
+					}
+				}
+			}else{
+				points[point_count++]=pelvic_surface(y,sn[a],cs[a]);
+			}
+		}
+		for(k=0;k<SKIRT_HULL_A;k++){
+			float best=-1.0e20f;
+			for(i=0;i<point_count;i++){
+				float q=sn[k]*points[i].x+cs[k]*(points[i].z+.048f);
+				if(q>best)best=q;
+			}
+			supports[k]=best;
+		}
+		for(a=0;a<SKIRT_HULL_A;a++){
+			float hull=1.0e20f;
+			for(k=0;k<SKIRT_HULL_A;k++){
+				float dot=sn[a]*sn[k]+cs[a]*cs[k];
+				if(dot>.05f)hull=fminf(hull,supports[k]/dot);
+			}
+			ctx->radii[j*stride+a]=hull+.012f-.011f*silk_waist_fit(y);
+		}
+		ctx->radii[j*stride+SKIRT_HULL_A]=ctx->radii[j*stride];
+	}
+	memcpy(ctx->hanging,ctx->radii,(SKIRT_HULL_Y+1u)*stride*sizeof(float));
+	for(j=SKIRT_HULL_Y;j>0u;j--){
+		unsigned row=j-1u;
+		for(a=0;a<SKIRT_HULL_A;a++){
+			unsigned id=row*stride+a;
+			float slope=.052f+.036f*fabsf(sn[a]);
+			ctx->hanging[id]=fmaxf(ctx->radii[id],ctx->hanging[id+stride]+slope*dy);
+		}
+		ctx->hanging[row*stride+SKIRT_HULL_A]=ctx->hanging[row*stride];
+	}
+}
+static float silk_torso_waist_radius(float y,float nx,float nz)
+{
+	float width,front,back,depth,offset,a,b,disc;
+	torso_section(y,&width,&front,&back);
+	depth=.5f*(front-back);offset=-.048f-.5f*(front+back);
+	a=(nx/width)*(nx/width)+(nz/depth)*(nz/depth);
+	b=nz*offset/(depth*depth);
+	disc=b*b+a*(1.0f-(offset/depth)*(offset/depth));
+	return (-b+sqrtf(fmaxf(0.0f,disc)))/a;
+}
+static float silk_waist_support(const SilkSkirtContext *ctx,float y,float nx,float nz)
+{
+	float skin=silk_torso_waist_radius(y,nx,nz);
+	float layers=silk_skirt_sample(ctx->radii,nx,y,-.048f+nz);
+	float top=4.015f;
+	return skin+fmaxf(0.0f,layers-skin)*(1.0f-smooth_s(top+.006f,top+.065f,y));
+}
+static float silk_fitted_waist_radius(const SilkSkirtContext *ctx,float y,float nx,float nz)
+{
+	float r=silk_waist_support(ctx,y,nx,nz),span=.021f;
+	float chord=.5f*(silk_waist_support(ctx,y-span,nx,nz)+silk_waist_support(ctx,y+span,nx,nz));
+	return r+clampf_s((chord-r)*.82f,-.001f,.0028f);
+}
+static float silk_fold_pleat(float phase,unsigned column)
+{
+	static const float folds[][5] = {
+		{0,0,.035f,0,0},{.065f,.061f,.027f,0,0},{.14f,.108f,.002f,0,0},
+		{.24f,.151f,-.095f,0,0},{.30f,.196f,-.109f,0,0},{.40f,.29f,-.045f,0,0},
+		{.50f,.40f,-.012f,0,0},{.67f,.56f,.008f,0,0},{.86f,.82f,.021f,0,0},
+		{1,1,.035f,0,0}
+	};
+	return curve_sample(folds,(unsigned)(sizeof(folds)/sizeof(folds[0])),phase,column);
+}
 static SilkVec3 silk_skirt_point(void *opaque,float u,float v)
 {
-	float a=u*2*PI_F,pleat=cosf(16*a+.18f*sinf(3*a)),flare=1-v,rx=.286f+.126f*flare+.010f*pleat*flare,rz=.188f+.095f*flare+.008f*pleat*flare;
-	(void)opaque;return v3(sinf(a)*rx,2.98f+.61f*v+.012f*pleat*flare,cosf(a)*rz);
+	SilkSkirtContext *ctx=(SilkSkirtContext *)opaque;
+	float sector=fminf(17.0f,floorf(u*18.0f)),f=u*18.0f-sector;
+	float amount=(.99f-.42f*smooth_s(.36f,1.0f,v))*(1.0f-smooth_s(.82f,1.0f,v));
+	float phase=f+amount*(silk_fold_pleat(f,1u)-f);
+	float base=(sector+phase)/18.0f*(2.0f*PI_F),drop=1.0f-v,layer=(silk_fold_pleat(f,2u)+.109f)/.144f;
+	float a=base+.130f+.050f*v+.030f*drop*sinf(3.0f*base+.62f)+.017f*drop*cosf(5.0f*base+v);
+	float sx=sinf(a),cz=cosf(a),arc=.047f*sinf(3.0f*a+.45f)+.024f*sinf(5.0f*a-1.1f)+.013f*cosf(8.0f*a);
+	float panel_sag=-.032f*powf(sinf(PI_F*clampf_s((f-.29f)/.71f,0.0f,1.0f)),2.0f);
+	float hip_curve=sinf(PI_F*v),width=1.123f-.353f*v-.077f*v*v+.032f*hip_curve;
+	float depth=.700f-.272f*v-.071f*v*v+.053f*hip_curve;
+	float radius=hypotf(width*sx,depth*cz),nx=width*sx/radius,nz=depth*cz/radius;
+	float front=nz/sqrtf(.55f*.55f*nx*nx+nz*nz);
+	float waist_top=4.038f+.066f*(1.0f-front*front)+.023f*(1.0f-front);
+	float seam_y=3.893f+.86f*(waist_top-4.038f);
+	float hem_balance=-.054f+.015f*(1.0f-cz)+.008f*sx*sx;
+	float y=2.978f+(seam_y-2.978f)*v+powf(drop,1.35f)*(.56f*arc+.68f*panel_sag+.012f*(1.0f-layer)+hem_balance);
+	float support=silk_skirt_sample(ctx->hanging,nx,y,-.048f+nz)+.023f;
+	float lip=.128f*amount*(.94f+.06f*sinf(base*3.0f+.4f));
+	float gutter=radius-.099f*amount;
+	float valley=.5f*(gutter+support+sqrtf((gutter-support)*(gutter-support)+.035f*.035f));
+	float available=radius+.023f*amount-valley;
+	float separation=clampf_s(available,.034f*amount,lip);
+	float r=valley+separation*layer;
+	float fitted=silk_waist_fit(y);
+	if(fitted>0.0f)r+=(silk_fitted_waist_radius(ctx,y,nx,nz)+.006f-r)*fitted;
+	return v3(nx*r,y,-.048f+nz*r);
 }
 static int silk_mesh_append(SilkMesh *mesh,uint32_t uc,uint32_t vc,SilkPointFn point,void *context)
 {
@@ -349,7 +632,13 @@ static void silk_build_body(void *arg)
 static void silk_build_skirt(void *arg)
 {
 	SilkSceneData *scene=(SilkSceneData *)arg;
-	silk_mesh_append(&scene->skirt,128,16,silk_skirt_point,NULL);silk_mesh_compute_normals(&scene->skirt);
+	SilkSkirtContext ctx={0};
+	silk_build_skirt_hull(&ctx);
+	if(ctx.radii&&ctx.hanging){
+		silk_mesh_append(&scene->skirt,576,36,silk_skirt_point,&ctx);
+		silk_mesh_compute_normals(&scene->skirt);
+	}
+	free(ctx.radii);free(ctx.hanging);
 }
 static void silk_build_stockings(void *arg)
 {
@@ -437,8 +726,18 @@ void silk_scene_build(SilkSceneData *scene)
 	if(!scene)
 		return;
 	ZeroMemory(scene,sizeof(*scene));
-	if(!silk_jobs_init(0)){silk_build_body(scene);silk_build_skirt(scene);silk_build_stockings(scene);return;}
-	{int a=silk_jobs_submit(silk_build_body,scene),b=silk_jobs_submit(silk_build_skirt,scene),c=silk_jobs_submit(silk_build_stockings,scene);silk_jobs_wait();if(!a)silk_build_body(scene);if(!b)silk_build_skirt(scene);if(!c)silk_build_stockings(scene);}
+	silk_prepare_arch_offsets();
+	if(!silk_jobs_init(0)){
+		silk_build_body(scene);silk_build_stockings(scene);silk_build_skirt(scene);return;
+	}
+	{
+		int a=silk_jobs_submit(silk_build_body,scene);
+		int b=silk_jobs_submit(silk_build_stockings,scene);
+		silk_jobs_wait();
+		if(!a)silk_build_body(scene);
+		if(!b)silk_build_stockings(scene);
+		silk_build_skirt(scene);
+	}
 	silk_jobs_shutdown();
 }
 void silk_scene_destroy(SilkSceneData *scene)
