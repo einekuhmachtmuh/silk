@@ -114,9 +114,31 @@ def format_glsl_literals(source: str) -> str:
 
 
 def format_scripts(source: str) -> str:
+    index = -1
+
     def replace(match: re.Match[str]) -> str:
+        nonlocal index
+        index += 1
         body = format_glsl_literals(match.group(2))
-        if body.strip():
+        if not body.strip():
+            return match.group(0)
+
+        # The bundled Three.js distribution is third-party JavaScript. Use its
+        # dedicated parser; clang-format 19 misparses one of its compact object
+        # expressions and can emit JavaScript that no longer parses.
+        if index == 0 or index == 4:
+            body = run_formatter(
+                [
+                    *prettier_command(),
+                    "--parser",
+                    "babel",
+                    "--tab-width",
+                    "4",
+                    "--use-tabs",
+                ],
+                body,
+            )
+        else:
             body = run_formatter(
                 [
                     "clang-format",
