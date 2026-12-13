@@ -41,6 +41,10 @@ static const float thigh_arch[][5] = {
 #define TORSO_COUNT ((unsigned)(sizeof(torso_sections)/sizeof(torso_sections[0])))
 #define ARCH_COUNT ((unsigned)(sizeof(thigh_arch)/sizeof(thigh_arch[0])))
 #define TORSO_HEIGHT 3.92f
+#define LOWER_ABDOMEN_Y 4.004f
+#define NAVEL_HEIGHT 4.187f
+#define TORSO_FRAME_TOP (NAVEL_HEIGHT + .170f)
+#define TORSO_MESH_TOP (TORSO_FRAME_TOP + .038f)
 #define PI_F 3.14159265358979323846f
 #define SQRT_HALF 0.7071067811865475f
 
@@ -443,11 +447,50 @@ static void silk_set_particle(SilkParticle *p,SilkVec3 v)
 	p->position[3]=p->rest[3]=1.0f;
 	p->velocity[0]=p->velocity[1]=p->velocity[2]=p->velocity[3]=0.0f;
 }
+static float silk_abdomen_azimuth(float u)
+{
+	float signed_u=u*2.0f-1.0f,absolute=fabsf(signed_u);
+	float angle=absolute<.32f?absolute/.32f*.26f:.26f+(absolute-.32f)/.68f*(PI_F-.26f);
+	return copysignf(angle,signed_u);
+}
+static SilkVec3 silk_abdomen_point(float u,float v)
+{
+	float angle=silk_abdomen_azimuth(u),sn=sinf(angle),cs=cosf(angle),y;
+	float width,front,back,x,pz,dy,dx,front_weight,relief,ax,rise,belly;
+	float rectus,midline,tendinous,oblique,furrow,abdominal_plane,pocket_width;
+	float hollow,lid_y,hood,lower_fold;
+	if(v<.23f)y=LOWER_ABDOMEN_Y+(NAVEL_HEIGHT-.095f-LOWER_ABDOMEN_Y)*(v/.23f);
+	else if(v<.64f)y=(NAVEL_HEIGHT-.095f)+(NAVEL_HEIGHT+.115f-(NAVEL_HEIGHT-.095f))*((v-.23f)/.41f);
+	else y=(NAVEL_HEIGHT+.115f)+(TORSO_MESH_TOP-(NAVEL_HEIGHT+.115f))*((v-.64f)/.36f);
+	torso_section(y,&width,&front,&back);
+	x=width*sn;pz=.5f*((front+back)+(front-back)*cs);
+	dy=y-NAVEL_HEIGHT;dx=x-.085f*dy;
+	front_weight=smooth_s(.06f,.89f,cs);
+	relief=smooth_s(LOWER_ABDOMEN_Y,NAVEL_HEIGHT+.06f,y);
+	ax=fabsf(x);rise=smooth_s(-.115f,.755f,dy);belly=gauss_s(dy,.315f,.48f);
+	rectus=.025f*gauss_s(ax,.12f+.052f*rise,.125f+.030f*rise)*belly;
+	midline=.0065f*gauss_s(x,.004f*sinf(5.0f*y),.043f)*gauss_s(dy,.365f,.37f);
+	tendinous=.007f*gauss_s(dy,.475f+.13f*ax,.040f)*gauss_s(ax,.16f,.12f);
+	oblique=.021f*gauss_s(ax,.34f+.12f*rise,.128f)*gauss_s(dy,.275f,.39f);
+	furrow=.009f*gauss_s(ax,.265f+.074f*rise,.060f)*gauss_s(dy,.325f,.35f);
+	abdominal_plane=.016f*gauss_s(dy,.025f,.29f)*gauss_s(x,0,.28f)+rectus-midline-tendinous+oblique-furrow;
+	pocket_width=.015f+.008f*smooth_s(-.026f,.021f,dy);
+	hollow=.026f*gauss_s(dx,0,.032f)*gauss_s(dy,0,.049f)
+		+.023f*gauss_s(dx,0,pocket_width)*expf(-powf((dy-.005f)/.029f,4.0f));
+	lid_y=.026f-.009f*(dx/.030f)*(dx/.030f)+.07f*dx;
+	hood=.010f*gauss_s(dx,.001f,.031f)*gauss_s(dy,lid_y,.0085f);
+	lower_fold=.010f*gauss_s(dx,-.002f,.012f)*gauss_s(dy,-.014f,.014f);
+	return v3(x,y,pz+front_weight*(relief*abdominal_plane-hollow+hood+lower_fold));
+}
 static SilkVec3 silk_body_point(void *opaque,float u,float v)
 {
 	SilkPointContext *ctx=(SilkPointContext *)opaque;
 	if(ctx->kind==0)return silk_leg_point(u,v,ctx->side,0);
-	{float a=u*2*PI_F,y=3.92f+.475f*v;return pelvic_surface(y,sinf(a),cosf(a));}
+	if(ctx->kind==1){
+		float a=u*2.0f*PI_F,y=TORSO_HEIGHT+(LOWER_ABDOMEN_Y-TORSO_HEIGHT)*v;
+		return pelvic_surface(y,sinf(a),cosf(a));
+	}
+	return silk_abdomen_point(u,v);
 }
 #define SKIRT_HULL_Y 144u
 #define SKIRT_HULL_A 128u
@@ -623,10 +666,15 @@ static void silk_mesh_compute_normals(SilkMesh *mesh)
 }
 static void silk_build_body(void *arg)
 {
-	SilkSceneData *scene=(SilkSceneData *)arg;SilkPointContext left={0,-1},right={0,1},yoke={1,0};
+	SilkSceneData *scene=(SilkSceneData *)arg;
+	SilkPointContext left={0,-1},right={0,1},yoke={1,0},abdomen={2,0};
+	uint32_t first,i;
 	silk_mesh_append(&scene->body,128,140,silk_body_point,&left);
 	silk_mesh_append(&scene->body,128,140,silk_body_point,&right);
 	silk_mesh_append(&scene->body,168,22,silk_body_point,&yoke);
+	first=scene->body.vertex_count;
+	silk_mesh_append(&scene->body,168,100,silk_body_point,&abdomen);
+	for(i=first;i<scene->body.vertex_count;i++)scene->body.vertices[i].detail=1.0f;
 	silk_mesh_compute_normals(&scene->body);
 }
 static void silk_build_skirt(void *arg)
