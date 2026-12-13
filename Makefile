@@ -2,9 +2,9 @@ CC = gcc
 TARGET := silk_native.exe
 BUILD_DIR := build
 DIST_DIR := dist
-SOURCES := src/main.c src/renderer.c src/geometry.c src/stitch.c src/skirt.c src/jobs.c
+SOURCES := src/main.c src/renderer.c src/geometry.c src/stitch.c src/skirt.c src/wool.c src/jobs.c
 OBJECTS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES))
-SHADERS := shaders/solid.hlsl shaders/cloth_cs.hlsl shaders/stocking.hlsl
+SHADERS := shaders/solid.hlsl shaders/cloth_cs.hlsl shaders/stocking.hlsl shaders/skirt.hlsl
 CPPFLAGS := -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602
 CFLAGS := -std=c11 -O3 -ffast-math -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections
 LDFLAGS := -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va
