@@ -1,20 +1,20 @@
 # Filament Native (C / Direct3D 11.1)
 
-Native Windows C11 port foundation for the single-file browser source in silk.html.
+Native Windows C11 port of the single-file browser source in silk.html.
 
 ## Current porting scope
 
-- Original source body landmarks and shape parameters are now used for the lower body: shape-preserving Hermite interpolation of the measured sagittal profile, separate front/back contours, pelvis cross-sections, leg centre tracking, patellar/calf/hamstring shaping, and inner-thigh convergence.
-- Original stocking shader's analytic knit-loop pattern, denier-dependent coverage, extension-dependent fibre retention, grazing transmission, and wale/course-oriented softbox highlights have been ported to HLSL 5.0. The fixed target is black 120D.
-- One fixed short skirt is retained. No music or wardrobe/material selector is included.
-- The original source uses 128 × 140 leg charts; the native body uses that resolution. The GPU stocking mesh and solver now use the source chart resolution of 128 × 140 per leg.
-- Win32 worker threads build body, skirt, and stocking meshes independently. GPU simulation remains in ping-pong structured buffers; the vertex shader computes local stretch from current/rest neighbor distances.
+- Lower-body geometry uses the source sagittal profile, shape-preserving Hermite interpolation, pelvic sections, asymmetric leg-centre curves, and anatomical shaping around the patella, calf, hamstrings and thigh roots.
+- Hosiery uses the source-style U-shaped leg opening, course offset, fitted normal support, and a separate 16 × 50 saddle strip joining the two 128 × 140 leg charts.
+- The black 120D HLSL path includes analytic knit loops, wale/course structure, filament and slub detail, denier-dependent coverage, extension-dependent fibre retention, grazing transmission and yarn-direction highlights.
+- A single fixed short skirt remains. Audio and wardrobe/material selectors are omitted.
+- Idle hosiery is held on its fitted rest surface. GPU deformation is enabled for an explicit drag; the old continuous gravity/wind drift and mismatched fixed-radius cylinder collision have been removed.
 
-This is still a staged port, not full parity. The original has additional arch fairing, rise sewing/stitch topology, detailed skin material maps, tear/integrity masks, projected yarn shadow maps, and other contact/drape behavior not all implemented. See docs/PORTING.md.
+This is a staged port, not full parity. The saddle is an initial native reconstruction of the source's joined charts, not yet its complete shared-stitch graph and all fairing/contact details. Yarn tear/integrity masks, frayed lips, projected yarn shadowing and detailed skin maps are also incomplete. See docs/PORTING.md.
 
 ## Build without CMake
 
-Use the MSYS2 UCRT64 terminal. Install the compiler, GNU make, and binutils:
+Use the MSYS2 UCRT64 terminal. Install the compiler, GNU make and binutils:
 
     pacman -S --needed mingw-w64-ucrt-x86_64-toolchain make
 
@@ -22,7 +22,7 @@ Then run:
 
     bash scripts/build.sh release
 
-The script invokes the repository Makefile, statically links GCC support runtime where available, compiles all five HLSL entry points through D3DCompiler, checks the PE import table for MinGW/MSYS2 runtime DLL dependencies, and creates a portable folder:
+The Makefile compiles C with -O3 -ffast-math, statically links GCC support runtime where available, compiles all five HLSL entry points through D3DCompiler, checks the executable's PE import table, and creates:
 
     dist/
       silk_native.exe
@@ -31,15 +31,15 @@ The script invokes the repository Makefile, statically links GCC support runtime
         cloth_cs.hlsl
         stocking.hlsl
 
-Windows UCRT64 CI has successfully built and packaged the application; see [the successful build run](https://github.com/einekuhmachtmuh/silk/actions/runs/49084378307). The workflow artifact is named silk-native-windows-ucrt64. Copy the entire dist folder to a Windows machine and run silk_native.exe. The target does not need MSYS2 installed or on PATH. Keep the shaders directory next to the executable because HLSL is compiled at application startup.
+Windows UCRT64 CI has successfully built and packaged the current source; see [the successful build run](https://github.com/einekuhmachtmuh/silk/actions/runs/49086440135). Download the silk-native-windows-ucrt64 artifact from that run. Copy the entire dist folder to the target Windows PC. MSYS2 does not need to be installed there or added to PATH. Keep the shaders directory beside the executable because HLSL is compiled when the application starts.
 
-The application still relies on Windows system components: Direct3D 11, DXGI, the Windows Universal CRT (on supported Windows versions), and D3DCompiler. It also requires a compatible FL 11_1 GPU/driver. No MSYS2 runtime dependency does not mean no Windows DLL dependencies or no graphics driver requirement.
+The executable still uses Windows system components: UCRT API sets, Direct3D 11, DXGI, D3DCompiler and a compatible Feature Level 11_1 driver. Removing the MSYS2/MinGW runtime dependency does not remove Windows system dependencies.
 
 Verify imports manually:
 
     objdump -p dist/silk_native.exe | grep "DLL Name"
 
-The build fails if it detects imports such as libgcc, libwinpthread, libstdc++, or MSYS2 DLLs. UCRT API-set imports and Windows graphics/system DLLs are expected.
+The build fails if it detects MinGW/MSYS2 runtime imports such as libgcc, libwinpthread or libstdc++. Windows graphics/system DLLs and UCRT API sets are expected.
 
 ## Input
 
@@ -50,4 +50,6 @@ The build fails if it detects imports such as libgcc, libwinpthread, libstdc++, 
 
 ## Performance
 
-CPU worker threads are used for independent startup mesh generation. Per-frame cloth state remains on the GPU. Compute Shader passes alternate structured-buffer SRV/UAV bindings, and the vertex shader reads the active state without per-frame CPU readback. Deferred contexts are not forced; their usefulness depends on profiling and driver behavior.
+Win32 worker threads generate the startup meshes independently. The GPU owns the particle buffers and performs the drag deformation without per-frame CPU readback. The idle shader path restores the fitted rest surface instead of integrating gravity or wind. Deferred contexts are not forced; their benefit must be measured on target drivers.
+
+Note: -ffast-math permits floating-point transformations that are not strictly IEEE-preserving. The current CI validates compilation and shader bytecode, not numerical equivalence or a performance speedup.

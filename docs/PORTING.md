@@ -1,37 +1,34 @@
 # Porting notes
 
-## Original body geometry
+## Original body and fitted hosiery geometry
 
-The browser source does not model the legs as constant-radius cylinders. It defines a sagittal profile with landmarks from the ankle through the calf, knee, thigh, and hip. Each channel is interpolated using a shape-preserving cubic Hermite curve. The profile stores height, half-width, anterior depth, horizontal centre, and posterior depth.
+The browser source defines a sagittal body profile and pelvis sections. The native body retains those landmarks, shape-preserving Hermite interpolation, leg-centre curves and the major local anatomical shaping functions.
 
-The native geometry now ports those source landmarks and the shape-preserving interpolation, including:
-- front/back sagittal profile;
-- asymmetrical leg centre and stance-height curves;
-- patellar cap, condyle, tibial ridge, quadriceps plane, calf heads, hamstrings, and popliteal recess;
-- separate pelvic section contours and gluteal/sacral/belly shaping;
-- upper thigh-to-pelvis blending and inner-thigh arch convergence.
+The original hosiery is not a pair of free cylindrical tubes. Its two 128 × 140 leg charts are cut using the periodic U-shaped leg-opening curve (`legOpening` / `cutHeight`). A course offset aligns the chart rows with that opening. The upper rise transitions onto pelvic sections. A separate transverse saddle surface joins the two chart boundaries.
 
-The native first-stage port does not yet include the source's full 256-sample arch-offset fairing, complete posterior seat fairing, exact U-shaped saddle opening, two-chart rise sewing, or shared stitch-normal construction. These are the next geometry-fidelity items.
+The native port now implements the source-style opening curve, per-course offset, fitted surface support and a separate 16 × 50 saddle strip. It also follows the source's reversed triangle winding for the saddle and side-dependent tights support normals. This repairs the previous topology in which both leg charts were complete closed tubes with no saddle bridge.
 
-## Original stocking yarn model
+The saddle is still a native approximation. It does not yet reproduce every source detail: the full 256-sample arch-offset fairing, complete posterior seat fairing, exact chart-to-chart shared-stitch graph, full rise UV mapping and all seam-normal averaging are not complete. The skin's pelvic bridge is also less detailed than the source.
 
-The source stocking shader uses an analytic knit pattern with 242 wale-scale and 660 course-scale frequencies, footprint filtering through screen derivatives, yarn filament loops, slub noise, and a separate wale band. The shader derives fibre retention from extension and computes view-angle-dependent coverage from denier. It uses a projected yarn direction to form elongated softbox highlights and a narrower silk highlight, plus grazing transmission and edge/rim light.
+## Why the previous rendering detached
 
-The native stocking grid is 128 × 140 per leg, matching the source chart resolution. The native HLSL now ports the core black 120D path:
-- analytic knit/loop/slub/wale signals;
-- derivative-aware filtering;
-- denier-dependent density with denier fixed at 120;
-- extension-dependent fibre retention;
-- wale/course-oriented elongated highlights;
-- grazing transmission and edge/rim contribution.
+The previous native compute shader continuously integrated gravity and wind into the fitted stockings and collided particles against simple cylinders centered around x = ±0.158. The native body legs instead follow height-dependent centres near x = ±0.407 and non-circular cross-sections. The collision primitive therefore did not describe the actual body surface. Continuous free-cloth motion also contradicted the original source's fitted rest geometry, which is only deformed during explicit fabric interaction.
 
-The GPU computes an approximate local extension from the current and rest neighbor distances. This is not yet identical to the source's CPU-generated stretch attribute. The native path also does not yet port the integrity/tear mask, frayed yarn lips, yarn texture map for patterned stockings, projected yarn shadow map, or the original hem edge/contact texture.
+The current solver holds the rest surface when idle. During an explicit drag, it applies local spring/tether deformation and constrains penetration using a normal estimated from the actual rest-surface neighbours. This is safer than the old mismatched cylinder, but it remains a simplified interaction solver rather than a full port of the browser's deformation and contact pipeline.
+
+## Original stocking Yarn model
+
+The source shader uses an analytic knit pattern at 242 wale-scale and 660 course-scale frequencies, footprint filtering, filament loops, slub noise and wale bands. It derives fibre retention from extension and coverage from viewing angle and denier. Yarn direction drives elongated softbox and silk highlights; grazing transmission and edge/rim terms contribute to the dark nylon appearance.
+
+The native HLSL ports the core black 120D path: knit/loop/slub/wale signals, derivative-aware filtering, denier-dependent density, extension-dependent fibre retention, wale/course-oriented highlights, grazing transmission and edge/rim lighting.
+
+Still missing are the original integrity/tear mask, frayed yarn lips, patterned yarn map path, projected yarn shadow map, exact CPU-side strain calculation and full hem/contact texture response. The GPU currently estimates local stretch from current/rest neighbouring particles.
 
 ## Build and runtime deployment
 
-The project now uses a hand-written Makefile; CMake is no longer required. The Make build also compiles every HLSL entry point with D3DCompileFromFile in a small C shader-check executable, so shader syntax/profile errors are caught in CI without creating a graphics device. scripts/build.sh enforces MSYS2 UCRT64 and calls make. The link uses -static -static-libgcc and the build verifies the PE import table for MinGW/MSYS2 runtime DLLs.
+The project uses a hand-written Makefile; CMake is not required. `scripts/build.sh` enforces MSYS2 UCRT64 and invokes `make`. The Makefile compiles C using `-O3 -ffast-math -Wall -Wextra -Werror`, statically links GCC support runtime where available, compiles every HLSL entry point with D3DCompiler, audits PE DLL imports and packages the executable with its shader sources.
 
-This is intended to remove the requirement to install or put MSYS2 on PATH on the target Windows machine. It does not remove Windows system dependencies such as UCRT API sets, Direct3D, DXGI, D3DCompiler, or a compatible GPU driver. The shader source directory is shipped beside the executable because HLSL compilation occurs at startup.
+The current Windows UCRT64 CI run builds the executable and shader-check utility, verifies no MinGW/MSYS2 runtime DLL imports, and uploads the portable folder. This does not prove visual parity or actual D3D device creation on a physical GPU. The app still needs Windows system DLLs and a compatible FL 11_1 graphics driver.
 
 ## Feature level
 
