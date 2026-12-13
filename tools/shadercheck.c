@@ -61,6 +61,8 @@ int main(void)
 								   {L"shaders\\skirt.hlsl", "SkirtVSMain", "vs_5_0"},
 								   {L"shaders\\skirt.hlsl", "SkirtPSMain", "ps_5_0"},
 								   {L"shaders\\skirt.hlsl", "PileVSMain", "vs_5_0"},
+								   {L"shaders\\skirt.hlsl", "HemPSMain", "ps_5_0"},
+								   {L"shaders\\skirt.hlsl", "WaistbandPSMain", "ps_5_0"},
 								   {L"shaders\\skirt.hlsl", "PilePSMain", "ps_5_0"}};
 	size_t i;
 	for (i = 0u; i < sizeof(tests) / sizeof(tests[0]); ++i)
