@@ -11,7 +11,7 @@ This branch begins a native Windows port of the single-file silk.html source in 
 - Independent body, skirt, and stocking mesh generation tasks on a Win32 worker pool.
 - Fixed material target: 墨黑 · 120D. Background music and sound effects are not included. The skirt has one fixed shape and no wardrobe selector.
 
-This is a working-code foundation, not a completed visual or physical parity port of the browser version. The current body, skirt, and stocking shapes are procedural approximations. The original's detailed geometry, weave/texture maps, yarn lighting, contact/tear/repair mechanics, and complete drape model have not yet been ported. See docs/PORTING.md.
+This is an initial code foundation, not a build-verified release or a completed visual/physical parity port of the browser version. The first Windows UCRT64 CI build is the next compilation check; runtime shader compilation and real Feature Level 11_1 GPU behavior still require execution on Windows. The current body, skirt, and stocking shapes are procedural approximations. The original's detailed geometry, weave/texture maps, yarn lighting, contact/tear/repair mechanics, and complete drape model have not yet been ported. See docs/PORTING.md.
 
 ## Build with MSYS2 UCRT64
 
