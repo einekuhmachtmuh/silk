@@ -757,12 +757,13 @@ void silk_renderer_draw(SilkRenderer *r,
 	{
 		if (!silk_upload_dynamic_mesh(r->context, r->skirt_vb, &scene->skirt) ||
 			!silk_upload_dynamic_mesh(r->context, r->hem_vb, &scene->hem_facing) ||
-		!silk_upload_dynamic_mesh(r->context, r->waistband_vb, &scene->waistband))
+			!silk_upload_dynamic_mesh(r->context, r->waistband_vb, &scene->waistband))
 			OutputDebugStringA("Silk: dynamic skirt vertex upload failed.\\n");
 	}
 	silk_draw_solid(r, r->body_vb, r->body_ib, r->body_index_count, body_tint);
 	silk_draw_solid(r, r->skirt_vb, r->skirt_ib, r->skirt_index_count, skirt_tint);
-	silk_draw_solid(r, r->waistband_vb, r->waistband_ib, r->waistband_index_count, (const float[4]){0.112f, 0.119f, 0.137f, 1.0f});
+	silk_draw_solid(
+		r, r->waistband_vb, r->waistband_ib, r->waistband_index_count, (const float[4]){0.112f, 0.119f, 0.137f, 1.0f});
 	silk_draw_solid(r, r->hem_vb, r->hem_ib, r->hem_index_count, (const float[4]){0.147f, 0.155f, 0.181f, 1.0f});
 
 	silk_update_camera(r, &cb, hosiery_tint);

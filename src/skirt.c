@@ -552,7 +552,6 @@ typedef struct SilkSkirtFlushJob
 	uint32_t end;
 } SilkSkirtFlushJob;
 
-
 static int skirt_create_waistband(SilkMesh *mesh)
 {
 	uint32_t i, j, cursor = 0u;
@@ -604,8 +603,7 @@ static float skirt_waist_support(const SilkSkirtSim *sim, float y, float nx, flo
 static float skirt_fitted_waist_radius(const SilkSkirtSim *sim, float y, float nx, float nz)
 {
 	float radius = skirt_waist_support(sim, y, nx, nz);
-	float chord = .5f * (skirt_waist_support(sim, y - .021f, nx, nz) +
-						 skirt_waist_support(sim, y + .021f, nx, nz));
+	float chord = .5f * (skirt_waist_support(sim, y - .021f, nx, nz) + skirt_waist_support(sim, y + .021f, nx, nz));
 	return radius + skirt_clamp((chord - radius) * .82f, -.001f, .0028f);
 }
 
@@ -642,8 +640,7 @@ static void skirt_update_waistband(const SilkSkirtSim *sim, const SilkMesh *oute
 			support = skirt_fitted_waist_radius(sim, y, nx, nz);
 			along = fmaxf(skirt_waist_support(sim, y, nx, nz) - .003f, continued);
 			along += (support - along) * skirt_smooth(.010f, .051f, y - p.y);
-			ease = (.003f + .008f * fmaxf(0.0f, nz) * fmaxf(0.0f, nz) + .004f * nx * nx) *
-				   skirt_smooth(0.0f, 1.0f, v);
+			ease = (.003f + .008f * fmaxf(0.0f, nz) * fmaxf(0.0f, nz) + .004f * nx * nx) * skirt_smooth(0.0f, 1.0f, v);
 			thickness = .006f + .005f * powf(sinf(3.14159265358979323846f * v), 2.0f);
 			fitted = along + ease + thickness - .006f * turn;
 			result = j * SKIRT_WAIST_STRIDE + i;

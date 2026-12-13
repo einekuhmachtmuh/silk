@@ -134,7 +134,7 @@ typedef struct SilkRenderer
 
 	ID3D11VertexShader *solid_vs;
 	ID3D11PixelShader *solid_ps;
-		ID3D11VertexShader *stock_vs;
+	ID3D11VertexShader *stock_vs;
 	ID3D11PixelShader *stock_ps;
 	ID3D11ComputeShader *cloth_cs;
 	ID3D11InputLayout *solid_layout;
