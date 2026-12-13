@@ -527,11 +527,12 @@ static void silk_dispatch_cloth(SilkRenderer *r, const SilkSceneData *scene,
 		cb.drag_origin_y=anchor->rest[1];
 		cb.drag_origin_z=anchor->rest[2];
 		const uint32_t chart_column=column==SILK_SOCK_U?0u:column;
-		const uint32_t base=drag_index-row*(SILK_SOCK_U+1u)-column+row*(SILK_SOCK_U+1u);
+		const uint32_t leg_base=(drag_index/SILK_GRID_VERTS)*SILK_GRID_VERTS;
+		const uint32_t row_base=leg_base+row*(SILK_SOCK_U+1u);
 		const uint32_t left_column=chart_column==0u?SILK_SOCK_U-1u:chart_column-1u;
 		const uint32_t right_column=chart_column==SILK_SOCK_U-1u?0u:chart_column+1u;
-		const SilkParticle *left=&scene->particles[base-row*(SILK_SOCK_U+1u)+row*(SILK_SOCK_U+1u)+left_column];
-		const SilkParticle *right=&scene->particles[base-row*(SILK_SOCK_U+1u)+row*(SILK_SOCK_U+1u)+right_column];
+		const SilkParticle *left=&scene->particles[row_base+left_column];
+		const SilkParticle *right=&scene->particles[row_base+right_column];
 		const float dx=right->rest[0]-left->rest[0];
 		const float dy=right->rest[1]-left->rest[1];
 		const float dz=right->rest[2]-left->rest[2];
