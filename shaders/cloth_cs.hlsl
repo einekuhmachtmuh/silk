@@ -61,6 +61,8 @@ cbuffer ClothParameters : register(b0)
 static const float TAU = 6.28318530718;
 static const float SADDLE_ANGLE = 4.71238898038;
 static const uint SADDLE_START_ROW = 114;
+static const uint SADDLE_U = 16;
+static const uint SADDLE_V = 50;
 static const float TORSO_HEIGHT = 3.92;
 
 float PatchWeight(uint id, uint anchorLeg)
