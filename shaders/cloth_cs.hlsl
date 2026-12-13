@@ -10,16 +10,51 @@ cbuffer ClothParameters : register(b0)
 	float gDragX; float gDragY; float gDragZ; float gStiffness;
 	float gPad0; float gPad1;
 	float gDragOriginX; float gDragOriginY; float gDragOriginZ; float gPad2;
+	float gDragU; float gDragV; float gPad3; float gPad4;
 };
 
-float3 SpringForce(uint neighborIndex,float3 p,float3 restP)
+static const float TAU = 6.28318530718;
+static const float SADDLE_ANGLE = 4.71238898038;
+static const uint SADDLE_START_ROW = 114;
+static const float TORSO_HEIGHT = 3.92;
+
+float PatchWeight(uint id,uint anchorLeg)
 {
-	Particle other=SourceParticles[neighborIndex];
-	float3 delta=other.position.xyz-p;
-	float3 restDelta=other.rest.xyz-restP;
-	float currentLength=max(length(delta),1.0e-5);
-	float restLength=length(restDelta);
-	return (delta/currentLength)*(currentLength-restLength);
+	uint leg=id/gGridStride;
+	uint local=id-leg*gGridStride;
+	uint cols=gGridU+1;
+	uint row=local/cols;
+	uint column=local-row*cols;
+	if(leg!=anchorLeg||row==0||row==gGridV)return 0.0;
+
+	/* The source legPatch chart identifies the duplicate U seam with column 0. */
+	uint chartColumn=column==gGridU?0:column;
+	float u=(float)chartColumn/(float)gGridU;
+	float deltaU=abs(u-gDragU);
+	deltaU=min(deltaU,1.0-deltaU);
+
+	uint base=leg*gGridStride+row*cols;
+	uint leftColumn=chartColumn==0?gGridU-1:chartColumn-1;
+	uint rightColumn=chartColumn==gGridU-1?0:chartColumn+1;
+	float3 across=SourceParticles[base+rightColumn].rest.xyz
+		-SourceParticles[base+leftColumn].rest.xyz;
+	/* Estimate the local circumference from the two-neighbour chord. */
+	float circumference=length(across)*(float)gGridU*.5;
+	float radius=circumference/TAU;
+	float reach=min(.68,2.6*radius);
+	if(reach<1.0e-5)return 0.0;
+
+	float dx=deltaU*circumference;
+	float dy=abs((float)row/(float)gGridV-gDragV)*TORSO_HEIGHT;
+	float normalizedDistance=length(float2(dx/reach,dy/.73));
+	if(normalizedDistance>=1.0)return 0.0;
+
+	float a=((float)chartColumn/(float)gGridU-.5)*TAU;
+	float side=leg==0?-1.0:1.0;
+	float theta=atan2(cos(a),side*sin(a));
+	if(row>SADDLE_START_ROW&&abs(theta)>SADDLE_ANGLE)return 0.0;
+
+	return pow(saturate(1.0-normalizedDistance),2.35);
 }
 
 [numthreads(64,1,1)]
@@ -29,53 +64,79 @@ void CSMain(uint3 dispatchId : SV_DispatchThreadID)
 	if(id>=gParticleCount)return;
 	Particle particle=SourceParticles[id];
 	uint legParticleCount=2*gGridStride;
-	/* The source saddle is a sewn fitted patch, not a free rectangular cloth.
-	 * Its particles remain on the source rest surface in this solver pass. */
+	/* The sewn saddle remains on the fitted source surface. */
 	if(id>=legParticleCount){DestinationParticles[id]=particle;return;}
-	/* No gravity/wind integration is applied to fitted hosiery when idle.
-	 * silk.html changes its stretch field during an explicit fabric interaction. */
+
+	/* No source cloth interaction is active: preserve the fitted rest geometry. */
 	if(gDragEnabled==0){
 		particle.position=particle.rest;
 		particle.velocity=0.0;
 		DestinationParticles[id]=particle;
 		return;
 	}
-	uint local=id%gGridStride;
-	uint leg=id/gGridStride;
+
+	uint anchorLeg=gDragIndex/gGridStride;
+	float weight=PatchWeight(id,anchorLeg);
+	if(weight<=0.0){
+		particle.position=particle.rest;
+		particle.velocity=0.0;
+		DestinationParticles[id]=particle;
+		return;
+	}
+
+	uint local=id-(id/gGridStride)*gGridStride;
 	uint cols=gGridU+1;
 	uint row=local/cols;
 	uint column=local-row*cols;
-	uint base=leg*gGridStride;
-	uint leftColumn=column==0?gGridU-1:column-1;
-	uint rightColumn=column==gGridU?1:column+1;
+	uint chartColumn=column==gGridU?0:column;
+	uint base=(id/gGridStride)*gGridStride;
+	uint leftColumn=chartColumn==0?gGridU-1:chartColumn-1;
+	uint rightColumn=chartColumn==gGridU-1?0:chartColumn+1;
+	uint current=base+row*cols+chartColumn;
 	uint left=base+row*cols+leftColumn;
 	uint right=base+row*cols+rightColumn;
-	uint down=row>0?id-cols:id;
-	uint up=row<gGridV?id+cols:id;
-	float3 p=particle.position.xyz;
+	uint down=base+(row-1)*cols+chartColumn;
+	uint up=base+(row+1)*cols+chartColumn;
+
 	float3 restP=particle.rest.xyz;
-	if(row==0||row==gGridV){
-		particle.position=particle.rest;particle.velocity=0.0;
-		DestinationParticles[id]=particle;return;
+	float3 displacement=particle.position.xyz-restP;
+	float3 neighbourCoupling=0.0;
+	Particle other;
+	float3 otherDisplacement;
+
+	if(PatchWeight(left,anchorLeg)>0.0){
+		other=SourceParticles[left];
+		otherDisplacement=other.position.xyz-other.rest.xyz;
+		neighbourCoupling+=otherDisplacement-displacement;
 	}
-	float3 force=SpringForce(left,p,restP)+SpringForce(right,p,restP)
-		+SpringForce(down,p,restP)+SpringForce(up,p,restP);
-	float3 acceleration=force*gStiffness+(restP-p)*18.0;
-	/* silk.html applies a Gaussian force to a local patch around the
-	 * grabbed rest point. It does not pin one vertex to the cursor. */
-	float3 dragDelta=float3(gDragX-gDragOriginX,gDragY-gDragOriginY,gDragZ-gDragOriginZ);
-	float2 localOffset=restP.xz-float2(gDragOriginX,gDragOriginZ);
-	float reach=smoothstep(2.08,max(2.45,restP.y-.12),gDragOriginY);
-	float influence=reach*exp(-dot(localOffset,localOffset)/.52);
-	float3 dragForce=float3(
-		gDragStrength*.8333333*influence*dragDelta.x,
-		influence*(.5*gDragStrength*dragDelta.y+.1875*gDragStrength*length(dragDelta.xz)),
-		gDragStrength*.8333333*influence*dragDelta.z);
-	acceleration+=dragForce;
-	float3 velocity=(particle.velocity.xyz+acceleration*gDt)*exp(-2.0*gDt);
-	float3 nextPosition=p+velocity*gDt;
-	/* Contact is resolved against the actual rest-surface tangent plane,
-	 * not the old fixed-radius cylinders centered at +/-0.158. */
+	if(PatchWeight(right,anchorLeg)>0.0){
+		other=SourceParticles[right];
+		otherDisplacement=other.position.xyz-other.rest.xyz;
+		neighbourCoupling+=otherDisplacement-displacement;
+	}
+	if(PatchWeight(down,anchorLeg)>0.0){
+		other=SourceParticles[down];
+		otherDisplacement=other.position.xyz-other.rest.xyz;
+		neighbourCoupling+=otherDisplacement-displacement;
+	}
+	if(PatchWeight(up,anchorLeg)>0.0){
+		other=SourceParticles[up];
+		otherDisplacement=other.position.xyz-other.rest.xyz;
+		neighbourCoupling+=otherDisplacement-displacement;
+	}
+
+	/* Match silk.html physics(): local target spring, neighbour coupling,
+	 * and the original held/released damping constants. */
+	float3 target=0.0;
+	if(gDragEnabled==1)
+		target=float3(gDragX-gDragOriginX,gDragY-gDragOriginY,gDragZ-gDragOriginZ);
+	float damping=gDragEnabled==1?34.0:12.55;
+	float3 force=(target*weight-displacement)*gStiffness
+		+neighbourCoupling*gDragStrength;
+	float3 velocity=(particle.velocity.xyz+force*gDt)*exp(-damping*gDt);
+	float3 nextPosition=restP+displacement+velocity*gDt;
+
+	/* Preserve contact against the actual fitted rest surface. */
 	float3 restAcross=SourceParticles[right].rest.xyz-SourceParticles[left].rest.xyz;
 	float3 restVertical=SourceParticles[up].rest.xyz-SourceParticles[down].rest.xyz;
 	float3 surfaceNormal=normalize(cross(restAcross,restVertical));
@@ -85,6 +146,7 @@ void CSMain(uint3 dispatchId : SV_DispatchThreadID)
 		float inward=dot(velocity,surfaceNormal);
 		if(inward<0.0)velocity-=surfaceNormal*inward;
 	}
+
 	particle.position=float4(nextPosition,1.0);
 	particle.velocity=float4(velocity,0.0);
 	DestinationParticles[id]=particle;
