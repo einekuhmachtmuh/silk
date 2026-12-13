@@ -563,7 +563,7 @@ void silk_renderer_draw(SilkRenderer *r, const SilkSceneData *scene,
 	float dt, float elapsed, uint32_t drag_index, SilkVec3 drag_point, int drag_enabled)
 {
 	const float body_tint[4] = { 0.64f, 0.43f, 0.36f, 1.0f };
-	const float skirt_tint[4] = { 0.105f, 0.125f, 0.115f, 1.0f };
+	const float skirt_tint[4] = { 0.163f, 0.170f, 0.189f, 1.0f };
 	const float hosiery_tint[4] = { 0.010f, 0.009f, 0.013f, 0.69f };
 	const float clear[4] = { 0.105f, 0.165f, 0.185f, 1.0f };
 	SilkCameraCB cb;
