@@ -53,17 +53,17 @@ static int compile_one(const ShaderCase *test)
 
 int main(void)
 {
-	static const ShaderCase tests[] = {{L"shaders\\solid.hlsl", "VSMain", "vs_5_0"},
-									   {L"shaders\\solid.hlsl", "PSMain", "ps_5_0"},
-									   {L"shaders\\stocking.hlsl", "VSMain", "vs_5_0"},
-									   {L"shaders\\stocking.hlsl", "PSMain", "ps_5_0"},
-									   {L"shaders\\cloth_cs.hlsl", "CSMain", "cs_5_0"},
-									   {L"shaders\\skirt.hlsl", "SkirtVSMain", "vs_5_0"},
-									   {L"shaders\\skirt.hlsl", "SkirtPSMain", "ps_5_0"},
-									   {L"shaders\\skirt.hlsl", "PileVSMain", "vs_5_0"},
-									   {L"shaders\\skirt.hlsl", "HemPSMain", "ps_5_0"},
-									   {L"shaders\\skirt.hlsl", "WaistbandPSMain", "ps_5_0"},
-									   {L"shaders\\skirt.hlsl", "PilePSMain", "ps_5_0"}};
+	static const ShaderCase tests[] = {{L"shader\\solid.hlsl", "VSMain", "vs_5_0"},
+									   {L"shader\\solid.hlsl", "PSMain", "ps_5_0"},
+									   {L"shader\\stocking.hlsl", "VSMain", "vs_5_0"},
+									   {L"shader\\stocking.hlsl", "PSMain", "ps_5_0"},
+									   {L"shader\\cloth_cs.hlsl", "CSMain", "cs_5_0"},
+									   {L"shader\\skirt.hlsl", "SkirtVSMain", "vs_5_0"},
+									   {L"shader\\skirt.hlsl", "SkirtPSMain", "ps_5_0"},
+									   {L"shader\\skirt.hlsl", "PileVSMain", "vs_5_0"},
+									   {L"shader\\skirt.hlsl", "HemPSMain", "ps_5_0"},
+									   {L"shader\\skirt.hlsl", "WaistbandPSMain", "ps_5_0"},
+									   {L"shader\\skirt.hlsl", "PilePSMain", "ps_5_0"}};
 	size_t i;
 	for (i = 0u; i < sizeof(tests) / sizeof(tests[0]); ++i)
 		if (!compile_one(&tests[i]))

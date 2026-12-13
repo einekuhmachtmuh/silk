@@ -44,8 +44,8 @@ verify: $(BUILD_DIR)/$(TARGET)
 	else echo "No MinGW/MSYS2 runtime DLL imports detected."; fi
 package: all
 	rm -rf $(DIST_DIR)
-	mkdir -p $(DIST_DIR)/shaders
+	mkdir -p $(DIST_DIR)/shader
 	cp $(BUILD_DIR)/$(TARGET) $(DIST_DIR)/$(TARGET)
-	cp $(SHADERS) $(DIST_DIR)/shaders/
+	cp $(SHADERS) $(DIST_DIR)/shader/
 clean:
 	rm -rf $(BUILD_DIR) $(DIST_DIR)

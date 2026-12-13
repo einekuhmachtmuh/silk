@@ -585,8 +585,8 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 		r->driver_concurrent_creates = threading.DriverConcurrentCreates != FALSE;
 	}
 
-	if (!silk_create_shader_blob(L"shaders\\solid.hlsl", "VSMain", "vs_5_0", &solid_vs_blob) ||
-		!silk_create_shader_blob(L"shaders\\solid.hlsl", "PSMain", "ps_5_0", &blob))
+	if (!silk_create_shader_blob(L"shader\\solid.hlsl", "VSMain", "vs_5_0", &solid_vs_blob) ||
+		!silk_create_shader_blob(L"shader\\solid.hlsl", "PSMain", "ps_5_0", &blob))
 		goto fail;
 	if (FAILED(ID3D11Device_CreateVertexShader(
 			r->device, silk_blob_pointer(solid_vs_blob), silk_blob_size(solid_vs_blob), NULL, &r->solid_vs)))
@@ -624,8 +624,8 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	silk_blob_release(solid_vs_blob);
 	solid_vs_blob = NULL;
 
-	if (!silk_create_shader_blob(L"shaders\\stocking.hlsl", "VSMain", "vs_5_0", &stock_vs_blob) ||
-		!silk_create_shader_blob(L"shaders\\stocking.hlsl", "PSMain", "ps_5_0", &blob))
+	if (!silk_create_shader_blob(L"shader\\stocking.hlsl", "VSMain", "vs_5_0", &stock_vs_blob) ||
+		!silk_create_shader_blob(L"shader\\stocking.hlsl", "PSMain", "ps_5_0", &blob))
 		goto fail;
 	if (FAILED(ID3D11Device_CreateVertexShader(
 			r->device, silk_blob_pointer(stock_vs_blob), silk_blob_size(stock_vs_blob), NULL, &r->stock_vs)))
@@ -650,8 +650,8 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	silk_blob_release(stock_vs_blob);
 	stock_vs_blob = NULL;
 
-	if (!silk_create_shader_blob(L"shaders\\skirt.hlsl", "SkirtVSMain", "vs_5_0", &skirt_vs_blob) ||
-		!silk_create_shader_blob(L"shaders\\skirt.hlsl", "SkirtPSMain", "ps_5_0", &blob))
+	if (!silk_create_shader_blob(L"shader\\skirt.hlsl", "SkirtVSMain", "vs_5_0", &skirt_vs_blob) ||
+		!silk_create_shader_blob(L"shader\\skirt.hlsl", "SkirtPSMain", "ps_5_0", &blob))
 		goto fail;
 	if (FAILED(ID3D11Device_CreateVertexShader(
 			r->device, silk_blob_pointer(skirt_vs_blob), silk_blob_size(skirt_vs_blob), NULL, &r->skirt_vs)))
@@ -683,8 +683,8 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	silk_blob_release(blob);
 	blob = NULL;
 
-	if (!silk_create_shader_blob(L"shaders\\skirt.hlsl", "PileVSMain", "vs_5_0", &pile_vs_blob) ||
-		!silk_create_shader_blob(L"shaders\\skirt.hlsl", "PilePSMain", "ps_5_0", &blob))
+	if (!silk_create_shader_blob(L"shader\\skirt.hlsl", "PileVSMain", "vs_5_0", &pile_vs_blob) ||
+		!silk_create_shader_blob(L"shader\\skirt.hlsl", "PilePSMain", "ps_5_0", &blob))
 		goto fail;
 	if (FAILED(ID3D11Device_CreateVertexShader(
 			r->device, silk_blob_pointer(pile_vs_blob), silk_blob_size(pile_vs_blob), NULL, &r->skirt_pile_vs)))
@@ -697,7 +697,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	silk_blob_release(blob);
 	blob = NULL;
 
-	if (!silk_create_shader_blob(L"shaders\\skirt.hlsl", "HemPSMain", "ps_5_0", &blob))
+	if (!silk_create_shader_blob(L"shader\\skirt.hlsl", "HemPSMain", "ps_5_0", &blob))
 		goto fail;
 	hr = ID3D11Device_CreatePixelShader(r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->hem_ps);
 	silk_blob_release(blob);
@@ -705,7 +705,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	if (FAILED(hr))
 		goto fail;
 
-	if (!silk_create_shader_blob(L"shaders\\skirt.hlsl", "WaistbandPSMain", "ps_5_0", &blob))
+	if (!silk_create_shader_blob(L"shader\\skirt.hlsl", "WaistbandPSMain", "ps_5_0", &blob))
 		goto fail;
 	hr = ID3D11Device_CreatePixelShader(
 		r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->waistband_ps);
@@ -714,7 +714,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	if (FAILED(hr))
 		goto fail;
 
-	if (!silk_create_shader_blob(L"shaders\\cloth_cs.hlsl", "CSMain", "cs_5_0", &blob))
+	if (!silk_create_shader_blob(L"shader\\cloth_cs.hlsl", "CSMain", "cs_5_0", &blob))
 		goto fail;
 	hr = ID3D11Device_CreateComputeShader(r->device, silk_blob_pointer(blob), silk_blob_size(blob), NULL, &r->cloth_cs);
 	silk_blob_release(blob);
