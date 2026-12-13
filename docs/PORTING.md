@@ -34,7 +34,7 @@ Still missing are the original integrity/tear mask, frayed yarn lips, patterned 
 
 ## Build and runtime deployment
 
-The project uses a hand-written Makefile; CMake is not required. `scripts/build.sh` enforces MSYS2 UCRT64 and invokes `make`. The Makefile compiles C using `-O3 -ffast-math -Wall -Wextra -Werror`, statically links GCC support runtime where available, compiles every HLSL entry point with D3DCompiler, audits PE DLL imports and packages the executable with its shader sources.
+The project uses a hand-written Makefile; CMake is not required. `scripts/build.sh` enforces MSYS2 UCRT64 and invokes `make`. The Makefile compiles C using `-O3 -Wall -Wextra -Werror`, statically links GCC support runtime where available, compiles every HLSL entry point with D3DCompiler, audits PE DLL imports and packages the executable with its shader sources.
 
 The Windows UCRT64 CI validates C compilation/linking, shader bytecode compilation and absence of MinGW/MSYS2 runtime DLL imports. It does not establish visual parity or device creation on a physical GPU. The app still needs Windows system DLLs and a compatible FL 11_1 graphics driver.
 

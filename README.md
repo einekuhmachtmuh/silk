@@ -22,7 +22,7 @@ Then run:
 
     bash scripts/build.sh release
 
-The Makefile compiles C with -O3 -ffast-math, statically links GCC support runtime where available, compiles all five HLSL entry points through D3DCompiler, checks the executable's PE import table, and creates:
+The Makefile compiles C with -O3, statically links GCC support runtime where available, compiles all five HLSL entry points through D3DCompiler, checks the executable's PE import table, and creates:
 
     dist/
       silk_native.exe
@@ -52,4 +52,4 @@ The build fails if it detects MinGW/MSYS2 runtime imports such as libgcc, libwin
 
 Win32 worker threads generate the startup meshes independently. The GPU owns the particle buffers and performs patch deformation without per-frame CPU readback. CPU work at drag start is limited to the one-time ray/triangle query and anchor selection. The idle shader path restores the fitted rest surface instead of integrating gravity or wind. Deferred contexts are not forced; their benefit must be measured on target drivers.
 
-Note: -ffast-math permits floating-point transformations that are not strictly IEEE-preserving. The current CI validates compilation and shader bytecode, not numerical equivalence or a performance speedup.
+The C build retains standard floating-point semantics rather than enabling unverified fast-math transformations. CI validates compilation and shader bytecode, but does not establish visual parity or a performance speedup.
