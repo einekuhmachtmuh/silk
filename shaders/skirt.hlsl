@@ -136,7 +136,7 @@ float4 SkirtPSMain(VSOutput input, bool frontFace : SV_IsFrontFace) : SV_TARGET
 	float groove = bell(p, 0.27, 0.128) + 0.24 * bell(p, 0.43, 0.14);
 	float ao = 1.0 - 0.36 * groove * (1.0 - smoothstep(0.78, 1.0, input.uv.y));
 	float3 base = lerp(DARK_YARN, LIGHT_RIBBON, ribbon);
-	float trim = 0.0;
+	float trim = ribbon;
 	float3 color =
 		flannel(base, input.uv, normal, input.worldPosition, (1.0 - 0.40 * trim) * (1.0 - 0.24 * groove), ao);
 	float ribbonEdge = bell(d, 0.034, 0.003) + bell(d, 0.079, 0.003);
