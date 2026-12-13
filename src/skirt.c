@@ -1040,7 +1040,7 @@ void silk_skirt_update(SilkSceneData *scene, float dt, float wind_time,
 	SilkSkirtSim *sim = scene ? scene->skirt_sim : NULL;
 	if (sim == NULL || !sim->initialized)
 		return;
-	dt = skirt_clamp(dt, 0.0f, 1.0f/30.0f);
+	dt = skirt_clamp(dt, 0.0f, .055f);
 	sim->accumulator += dt;
 	while (sim->accumulator >= SKIRT_FIXED_DT) {
 		float t;
