@@ -721,7 +721,7 @@ int silk_renderer_pick_surface(const SilkRenderer *r, const SilkSceneData *scene
 	int mouse_x, int mouse_y, SilkPickHit *hit)
 {
 	float cp,sp,sy,cy,aspect,ortho_height,ndc_x,ndc_y;
-	SilkVec3 origin,forward,right,up,direction;
+	SilkVec3 origin,forward,right,up,direction,hit_point;
 	float best=1.0e30f;
 	uint32_t i;
 	if (hit == NULL)
@@ -765,7 +765,54 @@ int silk_renderer_pick_surface(const SilkRenderer *r, const SilkSceneData *scene
 			best=distance;hit->surface=SILK_PICK_BLOCKED;
 			hit->triangle[0]=ia;hit->triangle[1]=ib;hit->triangle[2]=ic;
 			hit->barycentric[0]=1.0f-u-v;hit->barycentric[1]=u;hit->barycentric[2]=v;
+			hit_point=(SilkVec3){origin.x+direction.x*distance,
+				origin.y+direction.y*distance,origin.z+direction.z*distance};
 		}
+	}
+	/* The folded return maps back to the driving triangle on the outer skirt. */
+	for (i=0u;i+2u<scene->hem_facing.index_count;i+=3u) {
+		uint32_t ha=scene->hem_facing.indices[i],hb=scene->hem_facing.indices[i+1u],hc=scene->hem_facing.indices[i+2u];
+		SilkVec3 a,b,c;
+		float distance,u,v,w,uvx,uvy;
+		float across,down,fx,fy;
+		uint32_t col,row,stride=SKIRT_RENDER_STRIDE,oa,ob;
+		if (ha>=scene->hem_facing.vertex_count||hb>=scene->hem_facing.vertex_count||hc>=scene->hem_facing.vertex_count)
+			continue;
+		a=(SilkVec3){scene->hem_facing.vertices[ha].position[0],scene->hem_facing.vertices[ha].position[1],scene->hem_facing.vertices[ha].position[2]};
+		b=(SilkVec3){scene->hem_facing.vertices[hb].position[0],scene->hem_facing.vertices[hb].position[1],scene->hem_facing.vertices[hb].position[2]};
+		c=(SilkVec3){scene->hem_facing.vertices[hc].position[0],scene->hem_facing.vertices[hc].position[1],scene->hem_facing.vertices[hc].position[2]};
+		if (!silk_ray_triangle(origin,direction,a,b,c,&distance,&u,&v)||distance>=best)
+			continue;
+		w=1.0f-u-v;
+		uvx=scene->hem_facing.vertices[ha].uv[0]*w
+			+scene->hem_facing.vertices[hb].uv[0]*u
+			+scene->hem_facing.vertices[hc].uv[0]*v;
+		uvy=scene->hem_facing.vertices[ha].uv[1]*w
+			+scene->hem_facing.vertices[hb].uv[1]*u
+			+scene->hem_facing.vertices[hc].uv[1]*v;
+		across=skirt_clamp(uvx,0.0f,1.0f)*(float)SILK_SKIRT_RENDER_U;
+		down=skirt_clamp(uvy,0.0f,1.0f)*(float)SILK_SKIRT_RENDER_V;
+		col=(uint32_t)fminf((float)(SILK_SKIRT_RENDER_U-1u),floorf(across));
+		row=(uint32_t)fminf((float)(SILK_SKIRT_RENDER_V-1u),floorf(down));
+		fx=across-(float)col;fy=down-(float)row;
+		oa=row*stride+col;ob=oa+stride;
+		if (fx>=fy) {
+			hit->triangle[0]=oa;hit->triangle[1]=oa+1u;hit->triangle[2]=ob+1u;
+			hit->barycentric[0]=1.0f-fx;hit->barycentric[1]=fx-fy;hit->barycentric[2]=fy;
+		} else {
+			hit->triangle[0]=oa;hit->triangle[1]=ob+1u;hit->triangle[2]=ob;
+			hit->barycentric[0]=1.0f-fy;hit->barycentric[1]=fx;hit->barycentric[2]=fy-fx;
+		}
+		hit->surface=SILK_PICK_SKIRT;
+		hit_point=(SilkVec3){0.0f,0.0f,0.0f};
+		for (row=0u;row<3u;++row) {
+			const SilkVertex *outer=&scene->skirt.vertices[hit->triangle[row]];
+			float weight=hit->barycentric[row];
+			hit_point.x+=outer->position[0]*weight;
+			hit_point.y+=outer->position[1]*weight;
+			hit_point.z+=outer->position[2]*weight;
+		}
+		best=distance;
 	}
 	for (i=0u;i+2u<scene->skirt.index_count;i+=3u) {
 		uint32_t ia=scene->skirt.indices[i],ib=scene->skirt.indices[i+1u],ic=scene->skirt.indices[i+2u];
@@ -780,6 +827,8 @@ int silk_renderer_pick_surface(const SilkRenderer *r, const SilkSceneData *scene
 			best=distance;hit->surface=SILK_PICK_SKIRT;
 			hit->triangle[0]=ia;hit->triangle[1]=ib;hit->triangle[2]=ic;
 			hit->barycentric[0]=1.0f-u-v;hit->barycentric[1]=u;hit->barycentric[2]=v;
+			hit_point=(SilkVec3){origin.x+direction.x*distance,
+				origin.y+direction.y*distance,origin.z+direction.z*distance};
 		}
 	}
 	if (scene->particles != NULL && scene->stock_indices != NULL) {
@@ -799,14 +848,15 @@ int silk_renderer_pick_surface(const SilkRenderer *r, const SilkSceneData *scene
 				w=1.0f-u-v;
 				hit->barycentric[0]=w;hit->barycentric[1]=u;hit->barycentric[2]=v;
 				hit->particle_index=w>=u&&w>=v?ia:(u>=v?ib:ic);
+				hit_point=(SilkVec3){origin.x+direction.x*distance,
+					origin.y+direction.y*distance,origin.z+direction.z*distance};
 			}
 		}
 	}
 	if (hit->surface == SILK_PICK_NONE)
 		return 0;
 	hit->distance=best;
-	hit->point=(SilkVec3){origin.x+direction.x*best,
-		origin.y+direction.y*best,origin.z+direction.z*best};
+	hit->point=hit_point;
 	return 1;
 }
 
@@ -824,7 +874,7 @@ int silk_renderer_pick_particle(const SilkRenderer *r,const SilkSceneData *scene
 SilkVec3 silk_renderer_skirt_drag_delta(const SilkRenderer *r, int dx, int dy)
 {
 	SilkVec3 result={0.0f,0.0f,0.0f},forward,right,up;
-	float cp,sp,sy,cy,scale,move_x,move_y,distance,depth,length;
+	float cp,sp,sy,cy,scale,move_x,move_y,distance,depth,clamp_scale;
 	if(r==NULL||r->height==0u)return result;
 	cp=cosf(r->pitch);sp=sinf(r->pitch);sy=sinf(r->yaw);cy=cosf(r->yaw);
 	forward=(SilkVec3){-sy*cp,-sp,-cy*cp};
@@ -833,12 +883,13 @@ SilkVec3 silk_renderer_skirt_drag_delta(const SilkRenderer *r, int dx, int dy)
 	scale=silk_camera_height(r)/(float)r->height;
 	move_x=(float)dx*scale;move_y=-(float)dy*scale;
 	distance=hypotf(move_x,move_y);
+	clamp_scale=distance>.78f?.78f/distance:1.0f;
+	move_x*=clamp_scale;
+	move_y*=clamp_scale;
 	depth=fminf(.30f,distance*.48f);
 	result.x=right.x*move_x+up.x*move_y-forward.x*depth;
 	result.y=right.y*move_x+up.y*move_y-forward.y*depth;
 	result.z=right.z*move_x+up.z*move_y-forward.z*depth;
-	length=sqrtf(result.x*result.x+result.y*result.y+result.z*result.z);
-	if(length>.78f){float inv=.78f/length;result.x*=inv;result.y*=inv;result.z*=inv;}
 	return result;
 }
 

@@ -243,7 +243,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 				(double)frequency.QuadPart);
 			static float elapsed = 0.0f;
 			if(dt<0.0f)dt=0.0f;
-			if(dt>1.0f/30.0f)dt=1.0f/30.0f;
+			if(dt>.055f)dt=.055f;
 			elapsed += dt;
 			if(g_app.drag_enabled==2){
 				g_app.drag_settle_time+=dt;
