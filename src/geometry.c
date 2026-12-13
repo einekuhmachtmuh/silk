@@ -1183,6 +1183,8 @@ void silk_scene_build(SilkSceneData *scene)
 		silk_build_body(scene);
 		silk_build_stockings(scene);
 		silk_build_skirt(scene);
+		if (!silk_stitch_build(scene))
+			OutputDebugStringA("Silk: shared stocking topology could not be constructed.\n");
 		return;
 	}
 	{
@@ -1194,6 +1196,8 @@ void silk_scene_build(SilkSceneData *scene)
 		if (!b)
 			silk_build_stockings(scene);
 		silk_build_skirt(scene);
+		if (!silk_stitch_build(scene))
+			OutputDebugStringA("Silk: shared stocking topology could not be constructed.\n");
 	}
 }
 void silk_scene_destroy(SilkSceneData *scene)
@@ -1202,6 +1206,7 @@ void silk_scene_destroy(SilkSceneData *scene)
 		return;
 	silk_jobs_shutdown();
 	silk_skirt_destroy(scene);
+	silk_stitch_destroy(scene);
 	free(scene->body.vertices);
 	free(scene->body.indices);
 	free(scene->skirt.vertices);
