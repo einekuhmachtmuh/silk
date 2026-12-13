@@ -76,8 +76,8 @@ float3 safeNormalize(float3 value, float3 fallback)
 	return lengthSquared > 1.0e-10 ? value * rsqrt(lengthSquared) : fallback;
 }
 
-SkinLayer skinAtUV(float3 outward, float warmth, float golden, float dryness, float u, float tiles, float2 offset,
-				   float worldY)
+SkinLayer
+skinAtUV(float3 outward, float warmth, float golden, float dryness, float u, float tiles, float2 offset, float worldY)
 {
 	uint width, height;
 	float azimuth = u * TAU;
@@ -122,8 +122,7 @@ float skinReflection(float3 N, float3 V, float3 L, float roughness)
 	float a2 = pow(roughness, 4.0) + 0.017;
 	float d = nh * nh * (a2 - 1.0) + 1.0;
 	float distribution = a2 / (3.14159265 * d * d);
-	float visibility = 0.5 / max(0.001, nv * sqrt(nl * nl * (1.0 - a2) + a2) +
-										 nl * sqrt(nv * nv * (1.0 - a2) + a2));
+	float visibility = 0.5 / max(0.001, nv * sqrt(nl * nl * (1.0 - a2) + a2) + nl * sqrt(nv * nv * (1.0 - a2) + a2));
 	float fresnel = 0.031 + 0.969 * pow(1.0 - clamp(dot(V, H), 0.0, 1.0), 5.0);
 	return distribution * visibility * fresnel * nl;
 }
@@ -144,16 +143,15 @@ float3 illuminateSkin(SkinLayer skin, float3 worldPosition, float contact, float
 	color += float3(1.0, 0.954, 0.905) * specular * (1.0 - contact);
 	color += float3(0.79, 0.86, 0.95) * 0.80 *
 			 skinReflection(N, V, normalize(float3(0.76, 0.25, 0.79)), skin.roughness + 0.055) * (1.0 - contact);
-	color += float3(0.045, 0.048, 0.052) * pow(max(dot(N, edgeLight()), 0.0), 3.0) *
-			 (0.55 + 0.45 * pow(1.0 - facing, 2.0));
+	color +=
+		float3(0.045, 0.048, 0.052) * pow(max(dot(N, edgeLight()), 0.0), 3.0) * (0.55 + 0.45 * pow(1.0 - facing, 2.0));
 	float fill = max(dot(N, normalize(float3(0.59, 0.62, -0.70))), 0.0);
 	color += skin.color * 0.22 * fill * fill * smoothstep(2.70, 3.24, worldPosition.y) *
 			 (1.0 - smoothstep(4.24, 4.60, worldPosition.y));
 	float3 backLamp = normalize(float3(-0.24, 0.86, -0.88));
 	float wrap = clamp((dot(N, backLamp) + 0.13) / 1.13, 0.0, 1.0);
 	float reflected = pow(max(dot(N, normalize(backLamp + V)), 0.0), 10.0);
-	color += (skin.color * 0.196 * wrap + 0.050 * reflected * wrap) *
-			 smoothstep(2.54, 3.05, worldPosition.y);
+	color += (skin.color * 0.196 * wrap + 0.050 * reflected * wrap) * smoothstep(2.54, 3.05, worldPosition.y);
 	return color * cavity;
 }
 
@@ -181,16 +179,13 @@ float4 PSMain(VSOutput input) : SV_TARGET
 		float kneeY = side > 0.0 ? 1.608 : 1.63;
 		float dy = y - kneeY;
 		float blushWidth = 0.67 + 0.09 * smoothstep(-0.12, 0.13, dy);
-		float blush = exp(-pow((dy + 0.024 * medial) / 0.205, 2.0) -
-						  pow((medial - 0.055) / blushWidth, 2.0)) * front;
+		float blush = exp(-pow((dy + 0.024 * medial) / 0.205, 2.0) - pow((medial - 0.055) / blushWidth, 2.0)) * front;
 		float innerThigh = smoothstep(-0.10, 0.85, medial) * bell(y, 2.65, 0.61);
 		float backKnee = bell(dy, 0.0, 0.22) * smoothstep(0.05, 0.88, -cos(angle));
-		float warmth = 0.87 * blush + 0.20 * innerThigh + 0.15 * backKnee -
-					   0.13 * bell(y, 1.02, 0.39) * front;
+		float warmth = 0.87 * blush + 0.20 * innerThigh + 0.15 * backKnee - 0.13 * bell(y, 1.02, 0.39) * front;
 		float golden = 0.36 + 0.28 * cos(angle - 0.85) * bell(y, 2.22, 1.13);
 		float2 skinOffset = input.detail < 0.0 ? float2(0.23, 0.64) : float2(0.78, 0.17);
-		SkinLayer skin = skinAtUV(N, warmth, golden, 0.02 * front - 0.029 * blush,
-								  input.uv.x, 3.0, skinOffset, y);
+		SkinLayer skin = skinAtUV(N, warmth, golden, 0.02 * front - 0.029 * blush, input.uv.x, 3.0, skinOffset, y);
 		float2 photoUV = float2(0.5 + 0.5 * side * sin(angle), saturate((y - 1.10) / 1.70));
 		float photoDetail = gPhoto.Sample(gSkinSampler, photoUV).r - 0.502;
 		skin.color += 0.25 * photoDetail * smoothstep(1.10, 1.29, y) * (1.0 - smoothstep(2.68, 2.80, y));
@@ -198,13 +193,13 @@ float4 PSMain(VSOutput input) : SV_TARGET
 					   0.72 * bell(y, kneeY - 0.065, 0.104) * bell(medial, 0.56, 0.23);
 		float highThigh = smoothstep(2.72, 3.20, y);
 		float innerContact = 0.13 * highThigh * smoothstep(0.60, 0.97, medial) * (0.58 + 0.42 * front);
-		color = illuminateSkin(skin, input.worldPosition, 0.0,
-							   (1.0 - 0.078 * hollow * front) * (1.0 - innerContact));
+		color = illuminateSkin(skin, input.worldPosition, 0.0, (1.0 - 0.078 * hollow * front) * (1.0 - innerContact));
 		if (y > 3.48)
 		{
 			float pelvicU = 0.5 + atan2(input.worldPosition.x, input.worldPosition.z + 0.05) / TAU;
 			SkinLayer hip = skinAtUV(N, 0.04, 0.22, 0.0, pelvicU, 5.0, float2(0.51, 0.31), y);
-			color = lerp(color, lightTorso(illuminateSkin(hip, input.worldPosition, 0.0, 1.0), hip.normal),
+			color = lerp(color,
+						 lightTorso(illuminateSkin(hip, input.worldPosition, 0.0, 1.0), hip.normal),
 						 smoothstep(3.48, 3.82, y));
 		}
 	}
@@ -216,7 +211,8 @@ float4 PSMain(VSOutput input) : SV_TARGET
 		if (y > 3.93)
 		{
 			SkinLayer waist = skinAtUV(N, 0.04, 0.22, 0.0, input.uv.x, 5.0, float2(0.51, 0.31), y);
-			color = lerp(color, lightTorso(illuminateSkin(waist, input.worldPosition, 0.0, 1.0), waist.normal),
+			color = lerp(color,
+						 lightTorso(illuminateSkin(waist, input.worldPosition, 0.0, 1.0), waist.normal),
 						 smoothstep(3.93, 4.00, y));
 		}
 	}

@@ -450,8 +450,7 @@ static const char SILK_RESOURCE_SKIN_PHOTO[] =
 	"p449zy1X2E9Pt6ujYw/XNBYLjI009l2t9d0ozEru/YYOYDtFGxDEc/y/RwuDbtOwwgEBphhT+QKcvXoxB/OXoDh7oWX20eUFQht3"
 	"8c8wpwmrmK/DuY4HLkaZhoq20XFS01Bd0p69EGg+cJKmHm0OcnkMzyaX37c5TGeyzx96D7p5mFNCZJj7GL1/bylYksIhJNXanhm/"
 	"dVGvljXirAzkwuBOAQsVqr3QwtzKUZfIfwnNSyWZ5IjvSKy+oO6mW3cUpZ43psyQ7mt6m4sA2f85E/zcn7+ulwbYFA6yGi+SlNQG"
-	"BySgXYlxJVkULajMxwrq9922TKPyc2l63CZq69GRpGG3vREpnNUHYn75v+/XftZC30pOAAAAAElFTkSuQmCC"
-;
+	"BySgXYlxJVkULajMxwrq9922TKPyc2l63CZq69GRpGG3vREpnNUHYn75v+/XftZC30pOAAAAAElFTkSuQmCC";
 
 /* grain: original PNG texture; Base64 avoids generated binary artifacts. */
 static const char SILK_RESOURCE_SKIN_GRAIN[] =
@@ -1469,8 +1468,7 @@ static const char SILK_RESOURCE_SKIN_GRAIN[] =
 	"/B6ygfRn3IYAkQSTjbPL8qBs9ossRFOH5F7bZGQZ1xzjnpmGILNc1qixxqCIG1nlSdA5zpFnLW02jUzrXPrzh7HZ73RkR5r3fqwK"
 	"9wEk5dp0FHJbyY5XqKnIDhixYbFsJPwNrOzl85/8EwWbZfbacFovacGzExcOS2pCMmpilrTg/4ngjIGhwPjAmMzLZCrVtE6FtlxC"
 	"DrEqwwELcrwAkEbKGThyTXJVjDfwzVD9sxefEtXE/F5dVh72Nf9x3f/A6pZLL7p31QSfNCphYyqU85qT0EIotwhKetomYsviXmO2"
-	"CV8lqFRMC/FHJrJS1pn1Tc0/+puRPswrfTw7Afv/A0CWoCbd+qI8AAAAAElFTkSuQmCC"
-;
+	"CV8lqFRMC/FHJrJS1pn1Tc0/+puRPswrfTw7Afv/A0CWoCbd+qI8AAAAAElFTkSuQmCC";
 
 /* dermis: original JPEG texture; Base64 avoids generated binary artifacts. */
 static const char SILK_RESOURCE_SKIN_DERMIS[] =
@@ -4504,8 +4502,7 @@ static const char SILK_RESOURCE_SKIN_DERMIS[] =
 	"toDlNtli27toJMEmk75S02isTTnsN0trGkpWEkJKYM9DzS/KyHSbQHltG+O/t1T5sbqorpdYdNg2SUwBWzZy8rJumukPAQh7OtWa"
 	"jHRB96LZD4zfM3j39k/wfw1I49EV1rbzc3QTzkfzQuVhbW3Sq4vwyWNuk43zyXcfykeJpJG0h62xsExvqlP9iuRzVE+ao8MWAaVf"
 	"iDbVoZrV05cXpKQftVx8+a8x5InjeSK2uLfpXKoDMxreVW9OtXrllIIMQKmdQIp2zr2SybNjHIRvatcbTiVqCQVR1+aXRZb2vPh8"
-	"1090Hj57nyVa/9k="
-;
+	"1090Hj57nyVa/9k=";
 
 #define SILK_RESOURCE_SKIN_PHOTO_SIZE (sizeof(SILK_RESOURCE_SKIN_PHOTO) - 1u)
 #define SILK_RESOURCE_SKIN_GRAIN_SIZE (sizeof(SILK_RESOURCE_SKIN_GRAIN) - 1u)

@@ -293,7 +293,6 @@ int silk_renderer_pick_surface(
 SilkVec3 silk_renderer_skirt_drag_delta(const SilkRenderer *renderer, int dx, int dy);
 int silk_renderer_pick_particle(
 	const SilkRenderer *renderer, const SilkSceneData *scene, int mouse_x, int mouse_y, uint32_t *particle_index);
-SilkVec3 silk_renderer_drag_target(
-	const SilkRenderer *renderer, SilkVec3 origin, int dx, int dy);
+SilkVec3 silk_renderer_drag_target(const SilkRenderer *renderer, SilkVec3 origin, int dx, int dy);
 
 #endif

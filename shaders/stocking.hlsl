@@ -151,7 +151,7 @@ VSOutput VSMain(VSInput input)
 	o.position = mul(float4(pos, 1), gMvp);
 	o.worldPosition = wp.xyz;
 	o.normal = normalize(mul(float4(normal, 0), gWorld).xyz);
-o.wale = normalize(mul(float4(attribute.restWale, 0), gWorld).xyz);
+	o.wale = normalize(mul(float4(attribute.restWale, 0), gWorld).xyz);
 	o.uv = input.uv;
 	o.elongation = clamp(max(stretchU, stretchV), 0.0, 5.0);
 	o.riseChart = attribute.riseWeave;
@@ -264,9 +264,7 @@ float4 PSMain(VSOutput input) : SV_TARGET
 	C += float3(.032, .049, .050) * min(pull, 1.4);
 	float rib = band(input.uv.x * 189.0 + .13 * cos(TAU * input.uv.y * 82.0));
 	if (input.riseChart.z > 0.0)
-		rib = lerp(rib,
-				band(input.riseChart.x * 189.0 + .13 * cos(TAU * input.riseChart.y * 82.0)),
-				input.riseChart.z);
+		rib = lerp(rib, band(input.riseChart.x * 189.0 + .13 * cos(TAU * input.riseChart.y * 82.0)), input.riseChart.z);
 	float stretchedKnit = lerp(.53 * knit + .47 * rib, rib, .55 * smoothstep(.65, 1.8, pull));
 	float thinSheet = 1.0 - pow(1.0 - clamp(density, .001, .992), retained);
 	density = thinSheet;

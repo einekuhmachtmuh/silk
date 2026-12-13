@@ -109,7 +109,6 @@ static void normalize3_zero(SilkVec3 *v)
 		*v = v3(0.0f, 0.0f, 0.0f);
 }
 
-
 static float curve_sample(const float rows[][5], unsigned count, float x, unsigned column)
 {
 	unsigned i = 0;
@@ -1185,18 +1184,12 @@ static void silk_build_stock_attributes(SilkSceneData *scene)
 		}
 
 		p = v3(scene->particles[id].rest[0], scene->particles[id].rest[1], scene->particles[id].rest[2]);
-		across = sub3(v3(scene->particles[right].rest[0],
-							 scene->particles[right].rest[1],
-							 scene->particles[right].rest[2]),
-					  v3(scene->particles[left].rest[0],
-							 scene->particles[left].rest[1],
-							 scene->particles[left].rest[2]));
-		vertical = sub3(v3(scene->particles[up].rest[0],
-							   scene->particles[up].rest[1],
-							   scene->particles[up].rest[2]),
-						 v3(scene->particles[down].rest[0],
-							   scene->particles[down].rest[1],
-							   scene->particles[down].rest[2]));
+		across =
+			sub3(v3(scene->particles[right].rest[0], scene->particles[right].rest[1], scene->particles[right].rest[2]),
+				 v3(scene->particles[left].rest[0], scene->particles[left].rest[1], scene->particles[left].rest[2]));
+		vertical =
+			sub3(v3(scene->particles[up].rest[0], scene->particles[up].rest[1], scene->particles[up].rest[2]),
+				 v3(scene->particles[down].rest[0], scene->particles[down].rest[1], scene->particles[down].rest[2]));
 		normal = vertex_normals != NULL ? vertex_normals[id] : cross3(across, vertical);
 		if (scene->stock_stitch_ids != NULL && scene->stitch_nodes != NULL && scene->stitch_faces != NULL)
 		{
@@ -1236,9 +1229,8 @@ static void silk_build_stock_attributes(SilkSceneData *scene)
 		normalize3_zero(&axis);
 		if (axis.x * wale.x + axis.y * wale.y + axis.z * wale.z < 0.0f)
 			axis = v3(-axis.x, -axis.y, -axis.z);
-		wale = v3(wale.x + (axis.x - wale.x) * blend,
-				  wale.y + (axis.y - wale.y) * blend,
-				  wale.z + (axis.z - wale.z) * blend);
+		wale = v3(
+			wale.x + (axis.x - wale.x) * blend, wale.y + (axis.y - wale.y) * blend, wale.z + (axis.z - wale.z) * blend);
 		normalize3_zero(&wale);
 
 		attribute->rest_wale[0] = wale.x;

@@ -483,7 +483,6 @@ static int silk_create_stitch_buffers(SilkRenderer *r, const SilkSceneData *scen
 									  &r->stock_attribute_srv);
 }
 
-
 static int silk_base64_decode(const char *source, size_t source_size, uint8_t **data, size_t *data_size)
 {
 	static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -505,8 +504,7 @@ static int silk_base64_decode(const char *source, size_t source_size, uint8_t **
 		uint8_t a = table[(uint8_t)source[i]], b = table[(uint8_t)source[i + 1u]], c = 0u, d = 0u;
 		int last = i + 4u == source_size, pad_c = source[i + 2u] == '=', pad_d = source[i + 3u] == '=';
 		if (a == 0xffu || b == 0xffu || (!pad_c && table[(uint8_t)source[i + 2u]] == 0xffu) ||
-			(!pad_d && table[(uint8_t)source[i + 3u]] == 0xffu) || (pad_c && !pad_d) ||
-			((pad_c || pad_d) && !last))
+			(!pad_d && table[(uint8_t)source[i + 3u]] == 0xffu) || (pad_c && !pad_d) || ((pad_c || pad_d) && !last))
 		{
 			free(output);
 			return 0;
@@ -600,9 +598,7 @@ static int silk_create_wic_texture(SilkRenderer *r,
 		if (flipped == NULL)
 			goto done;
 		for (row = 0u; row < height; row++)
-			memcpy(flipped + (size_t)row * row_bytes,
-				   pixels + (size_t)(height - 1u - row) * row_bytes,
-				   row_bytes);
+			memcpy(flipped + (size_t)row * row_bytes, pixels + (size_t)(height - 1u - row) * row_bytes, row_bytes);
 		free(pixels);
 		pixels = flipped;
 	}
@@ -1410,8 +1406,7 @@ silk_draw_solid(SilkRenderer *r, ID3D11Buffer *vb, ID3D11Buffer *ib, uint32_t in
 {
 	UINT stride = (UINT)sizeof(SilkVertex), offset = 0u;
 	SilkCameraCB cb;
-	ID3D11ShaderResourceView *skin_srvs[3] = {
-		r->skin_dermis_srv, r->skin_grain_srv, r->skin_photo_srv};
+	ID3D11ShaderResourceView *skin_srvs[3] = {r->skin_dermis_srv, r->skin_grain_srv, r->skin_photo_srv};
 	ID3D11ShaderResourceView *null_srvs[3] = {NULL, NULL, NULL};
 	ID3D11SamplerState *sampler = r->fabric_sampler;
 	ID3D11SamplerState *null_sampler = NULL;

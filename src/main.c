@@ -235,10 +235,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 	g_app.drag_index = UINT32_MAX;
 
 	silk_scene_build(&g_app.scene);
-	if (g_app.scene.particles == NULL || g_app.scene.stock_attributes == NULL ||
-		g_app.scene.stock_vertex_count == 0u || g_app.scene.stitch_node_count == 0u ||
-		g_app.scene.stitch_shared_node_count == 0u || g_app.scene.body.index_count == 0u ||
-		g_app.scene.skirt.index_count == 0u || g_app.scene.skirt_sim == NULL ||
+	if (g_app.scene.particles == NULL || g_app.scene.stock_attributes == NULL || g_app.scene.stock_vertex_count == 0u ||
+		g_app.scene.stitch_node_count == 0u || g_app.scene.stitch_shared_node_count == 0u ||
+		g_app.scene.body.index_count == 0u || g_app.scene.skirt.index_count == 0u || g_app.scene.skirt_sim == NULL ||
 		g_app.scene.hem_facing.index_count == 0u || g_app.scene.waistband.index_count == 0u)
 	{
 		MessageBoxW(NULL, L"無法配置布料網格。", L"Filament Native", MB_OK | MB_ICONERROR);
@@ -315,15 +314,14 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 							  g_app.drag_enabled == 1,
 							  g_app.drag_hit.point,
 							  g_app.drag_delta);
-			silk_renderer_draw(
-				&g_app.renderer,
-				&g_app.scene,
-				dt,
-				elapsed,
-				g_app.drag_index,
-				g_app.drag_hit.point,
-				g_app.drag_point,
-				g_app.drag_enabled);
+			silk_renderer_draw(&g_app.renderer,
+							   &g_app.scene,
+							   dt,
+							   elapsed,
+							   g_app.drag_index,
+							   g_app.drag_hit.point,
+							   g_app.drag_point,
+							   g_app.drag_enabled);
 		}
 		previous_time = current_time;
 	}
