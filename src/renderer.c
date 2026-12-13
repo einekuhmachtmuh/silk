@@ -661,7 +661,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	ID3DBlob *blob = NULL;
 	D3D11_INPUT_ELEMENT_DESC solid_elements[4];
 	D3D11_INPUT_ELEMENT_DESC stock_element;
-	D3D11_INPUT_ELEMENT_DESC skirt_elements[4];
+	D3D11_INPUT_ELEMENT_DESC skirt_elements[3];
 	D3D11_BUFFER_DESC cb_desc;
 	HRESULT hr;
 	const char *failure_stage = "Direct3D device creation";
@@ -834,16 +834,11 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	skirt_elements[2].Format = DXGI_FORMAT_R32G32_FLOAT;
 	skirt_elements[2].AlignedByteOffset = 24u;
 	skirt_elements[2].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
-	skirt_elements[3].SemanticName = "TEXCOORD";
-	skirt_elements[3].SemanticIndex = 1u;
-	skirt_elements[3].Format = DXGI_FORMAT_R32_FLOAT;
-	skirt_elements[3].AlignedByteOffset = 32u;
-	skirt_elements[3].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
 	failure_stage = "skirt input layout";
 	if (!silk_hresult_ok("create skirt input layout",
 						 ID3D11Device_CreateInputLayout(r->device,
 														skirt_elements,
-														4u,
+														3u,
 														silk_blob_pointer(skirt_vs_blob),
 														silk_blob_size(skirt_vs_blob),
 														&r->skirt_layout)))
