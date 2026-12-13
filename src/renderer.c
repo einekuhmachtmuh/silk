@@ -653,15 +653,15 @@ int silk_renderer_pick_particle(const SilkRenderer *r,const SilkSceneData *scene
 	tangent=tanf(.72f*.5f);
 	ndc_x=2.0f*(float)mouse_x/(float)r->width-1.0f;
 	ndc_y=1.0f-2.0f*(float)mouse_y/(float)r->height;
-	origin=v3(sy*r->distance*cp,1.72f+sp*r->distance,cy*r->distance*cp);
-	forward=v3(-sy*cp,-sp,-cy*cp);
-	right=v3(-cy,0.0f,sy);
+	origin=(SilkVec3){sy*r->distance*cp,1.72f+sp*r->distance,cy*r->distance*cp};
+	forward=(SilkVec3){-sy*cp,-sp,-cy*cp};
+	right=(SilkVec3){-cy,0.0f,sy};
 	up=silk_cross3(forward,right);
-	direction=v3(
+	direction=(SilkVec3){
 		forward.x+right.x*ndc_x*aspect*tangent+up.x*ndc_y*tangent,
 		forward.y+right.y*ndc_x*aspect*tangent+up.y*ndc_y*tangent,
-		forward.z+right.z*ndc_x*aspect*tangent+up.z*ndc_y*tangent);
-	normalize3(&direction);
+		forward.z+right.z*ndc_x*aspect*tangent+up.z*ndc_y*tangent};
+	direction=silk_normalize3(direction);
 
 	/* Match the source Raycaster's nearest visible stocking-surface hit.
 	 * The hit triangle chooses its dominant barycentric vertex as the GPU patch anchor. */
