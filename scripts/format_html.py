@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -40,10 +41,21 @@ def run_formatter(command: list[str], source: str) -> str:
     return result.stdout
 
 
+def prettier_command() -> list[str]:
+    script = os.environ.get("PRETTIER_JS")
+    if script:
+        node = shutil.which("node.exe") or shutil.which("node") or "node"
+        return [node, script]
+    executable = shutil.which("prettier.cmd") or shutil.which("prettier")
+    if executable is None:
+        raise RuntimeError("Prettier was not found. Install it or set PRETTIER_JS.")
+    return [executable]
+
+
 def format_html(source: str) -> str:
     return run_formatter(
         [
-            shutil.which("prettier.cmd") or shutil.which("prettier") or "prettier",
+            *prettier_command(),
             "--parser",
             "html",
             "--stdin-filepath",
@@ -64,7 +76,7 @@ def format_css(source: str) -> str:
     def replace(match: re.Match[str]) -> str:
         body = run_formatter(
             [
-                "prettier",
+                *prettier_command(),
                 "--parser",
                 "css",
                 "--stdin-filepath",
