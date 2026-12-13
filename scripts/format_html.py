@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Format project-owned HTML, CSS and inline JavaScript without rewriting vendor scripts."""
+"""Format the complete inline HTML source while preserving its runtime behavior."""
 
 from __future__ import annotations
 
@@ -13,7 +13,12 @@ ROOT = Path(__file__).resolve().parents[1]
 HTML_PATH = ROOT / "silk.html"
 STYLE_RE = re.compile(r"(<style\\b[^>]*>)(.*?)(</style\\s*>)", re.IGNORECASE | re.DOTALL)
 SCRIPT_RE = re.compile(r"(<script\\b[^>]*>)(.*?)(</script\\s*>)", re.IGNORECASE | re.DOTALL)
-APP_SCRIPT_INDICES = {1, 2, 3}  # textile setup, scene/application logic, interaction logic
+GLSL_SIGNAL = re.compile(
+    r"(?m)^\\s*(?:#(?:include|define|ifdef|ifndef|endif|pragma)\\b|"
+    r"precision\\s+(?:lowp|mediump|highp)\\b|uniform\\s+\\w+|"
+    r"varying\\s+\\w+|attribute\\s+\\w+|void\\s+main\\s*\\(|"
+    r"(?:gl_Position|gl_FragColor)\\s*=)"
+)
 
 
 def run_formatter(command: list[str], source: str) -> str:
@@ -72,38 +77,52 @@ def format_css(source: str) -> str:
     return STYLE_RE.sub(replace, source, count=1)
 
 
-def format_app_scripts(source: str) -> str:
-    index = -1
-
-    def replace(match: re.Match[str]) -> str:
-        nonlocal index
-        index += 1
-        body = match.group(2)
-        if index not in APP_SCRIPT_INDICES:
-            return match.group(0)
-
+def format_glsl_literals(source: str) -> str:
+    # Three.js keeps its GLSL chunks in template literals. Format only literal
+    # shader chunks; strings containing JavaScript interpolation are left intact.
+    template = re.compile(r"`((?:\\.|[^`])*)`", re.DOTALL)
+    matches = list(template.finditer(source))
+    for match in reversed(matches):
+        shader = match.group(1)
+        if "${" in shader or not GLSL_SIGNAL.search(shader):
+            continue
         formatted = run_formatter(
             [
                 "clang-format",
                 "--style=file",
-                "--assume-filename=scripts/inline-app.js",
+                "--assume-filename=shaders/inline.glsl.h",
             ],
-            body,
-        )
-        return match.group(1) + formatted + match.group(3)
+            shader,
+        ).rstrip("\n")
+        source = source[: match.start(1)] + formatted + source[match.end(1) :]
+    return source
+
+
+def format_scripts(source: str) -> str:
+    def replace(match: re.Match[str]) -> str:
+        body = format_glsl_literals(match.group(2))
+        if body.strip():
+            body = run_formatter(
+                [
+                    "clang-format",
+                    "--style=file",
+                    "--assume-filename=scripts/inline-app.js",
+                ],
+                body,
+            )
+        return match.group(1) + body + match.group(3)
 
     return SCRIPT_RE.sub(replace, source)
 
 
-def validate_app_scripts(source: str) -> None:
-    index = -1
+def validate_scripts(source: str) -> None:
     with tempfile.TemporaryDirectory(prefix="silk-inline-js-") as temp_dir:
-        for match in SCRIPT_RE.finditer(source):
-            index += 1
-            if index not in APP_SCRIPT_INDICES:
+        for index, match in enumerate(SCRIPT_RE.finditer(source)):
+            body = match.group(2)
+            if not body.strip():
                 continue
             path = Path(temp_dir) / f"inline-{index}.js"
-            path.write_text(match.group(2), encoding="utf-8", newline="\n")
+            path.write_text(body, encoding="utf-8", newline="\n")
             result = subprocess.run(
                 ["node", "--check", str(path)],
                 cwd=ROOT,
@@ -120,24 +139,24 @@ def main() -> int:
     check_only = "--check" in sys.argv[1:]
     original_bytes = HTML_PATH.read_bytes()
     original = original_bytes.decode("utf-8")
-    newline = "\r\n" if b"\r\n" in original_bytes else "\n"
-    normalized = original.replace("\r\n", "\n").replace("\r", "\n")
+    newline = "\\r\\n" if b"\\r\\n" in original_bytes else "\\n"
+    normalized = original.replace("\\r\\n", "\\n").replace("\\r", "\\n")
 
     formatted = format_html(normalized)
     formatted = format_css(formatted)
-    formatted = format_app_scripts(formatted)
-    validate_app_scripts(formatted)
+    formatted = format_scripts(formatted)
+    validate_scripts(formatted)
 
     if check_only:
         if formatted != normalized:
             print("silk.html is not consistently formatted.", file=sys.stderr)
             return 1
-        print("silk.html formatting and inline JavaScript syntax: OK")
+        print("silk.html HTML/CSS/JavaScript/GLSL formatting and JavaScript syntax: OK")
         return 0
 
     if formatted != normalized:
-        HTML_PATH.write_bytes(formatted.replace("\n", newline).encode("utf-8"))
-        print("Formatted silk.html (project scripts; vendor and injected scripts preserved).")
+        HTML_PATH.write_bytes(formatted.replace("\\n", newline).encode("utf-8"))
+        print("Formatted silk.html, including inline JavaScript and literal GLSL chunks.")
     else:
         print("silk.html is already formatted.")
     return 0
