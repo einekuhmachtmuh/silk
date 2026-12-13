@@ -88,33 +88,42 @@ static void silk_mat_look_at_lh(float out[16], SilkVec3 eye, SilkVec3 target)
 	out[15] = 1.0f;
 }
 
-static void silk_mat_perspective_lh(float out[16], float fov_y, float aspect,
+#define SILK_CAMERA_BASE_DISTANCE 7.0f
+#define SILK_CAMERA_BASE_HEIGHT 3.96f
+
+static float silk_camera_height(const SilkRenderer *r)
+{
+	return SILK_CAMERA_BASE_HEIGHT * (r->distance / SILK_CAMERA_BASE_DISTANCE);
+}
+
+static void silk_mat_orthographic_lh(float out[16], float width, float height,
 	float near_z, float far_z)
 {
-	const float y = 1.0f / tanf(fov_y * 0.5f);
 	memset(out, 0, 16u * sizeof(float));
-	out[0] = y / aspect;
-	out[5] = y;
-	out[10] = far_z / (far_z - near_z);
-	out[11] = 1.0f;
-	out[14] = -near_z * far_z / (far_z - near_z);
+	out[0] = 2.0f / width;
+	out[5] = 2.0f / height;
+	out[10] = 1.0f / (far_z - near_z);
+	out[14] = -near_z / (far_z - near_z);
+	out[15] = 1.0f;
 }
 
 static void silk_update_camera(SilkRenderer *r, SilkCameraCB *cb, const float tint[4])
 {
 	float view[16], projection[16], world_view[16];
 	const float cp = cosf(r->pitch);
-	const SilkVec3 eye = {
-		sinf(r->yaw) * r->distance * cp,
-		1.72f + sinf(r->pitch) * r->distance,
-		cosf(r->yaw) * r->distance * cp
-	};
-	const SilkVec3 target = { 0.0f, 1.72f, 0.0f };
+	const float height = silk_camera_height(r);
 	const float aspect = (float)r->width / (float)(r->height ? r->height : 1u);
+	const SilkVec3 target = { 0.0f, 2.377f, 0.0f };
+	const SilkVec3 eye = {
+		target.x + sinf(r->yaw) * r->distance * cp,
+		target.y + sinf(r->pitch) * r->distance,
+		target.z + cosf(r->yaw) * r->distance * cp
+	};
 
 	silk_mat_identity(r->world);
 	silk_mat_look_at_lh(view, eye, target);
-	silk_mat_perspective_lh(projection, 0.72f, aspect > 0.0f ? aspect : 1.0f, 0.08f, 40.0f);
+	silk_mat_orthographic_lh(projection, height * (aspect > 0.0f ? aspect : 1.0f),
+		height, 0.03f, 25.0f);
 	silk_mat_mul(world_view, r->world, view);
 	silk_mat_mul(r->view_projection, view, projection);
 	silk_mat_mul(cb->mvp, world_view, projection);
@@ -322,8 +331,8 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	ZeroMemory(r, sizeof(*r));
 	r->window = window;
 	r->yaw = 0.0f;
-	r->pitch = 0.04f;
-	r->distance = 8.2f;
+	r->pitch = 0.01f;
+	r->distance = SILK_CAMERA_BASE_DISTANCE;
 	{
 		RECT rc;
 		GetClientRect(window, &rc);
@@ -653,7 +662,7 @@ static int silk_ray_triangle(SilkVec3 origin,SilkVec3 direction,
 int silk_renderer_pick_particle(const SilkRenderer *r,const SilkSceneData *scene,
 	int mouse_x,int mouse_y,uint32_t *particle_index)
 {
-	float cp,sp,sy,cy,aspect,tangent,ndc_x,ndc_y;
+	float cp,sp,sy,cy,aspect,ortho_height,ndc_x,ndc_y;
 	SilkVec3 origin,forward,right,up,direction;
 	float best=1.0e30f;
 	uint32_t i,found=UINT32_MAX;
@@ -661,18 +670,21 @@ int silk_renderer_pick_particle(const SilkRenderer *r,const SilkSceneData *scene
 		r->width==0u||r->height==0u||scene->particles==NULL||scene->stock_indices==NULL)return 0;
 	cp=cosf(r->pitch);sp=sinf(r->pitch);sy=sinf(r->yaw);cy=cosf(r->yaw);
 	aspect=(float)r->width/(float)r->height;
-	tangent=tanf(.72f*.5f);
+	ortho_height=silk_camera_height(r);
 	ndc_x=2.0f*(float)mouse_x/(float)r->width-1.0f;
 	ndc_y=1.0f-2.0f*(float)mouse_y/(float)r->height;
-	origin=(SilkVec3){sy*r->distance*cp,1.72f+sp*r->distance,cy*r->distance*cp};
+	origin=(SilkVec3){sy*r->distance*cp,2.377f+sp*r->distance,cy*r->distance*cp};
 	forward=(SilkVec3){-sy*cp,-sp,-cy*cp};
 	right=(SilkVec3){-cy,0.0f,sy};
 	up=silk_cross3(forward,right);
-	direction=(SilkVec3){
-		forward.x+right.x*ndc_x*aspect*tangent+up.x*ndc_y*tangent,
-		forward.y+right.y*ndc_x*aspect*tangent+up.y*ndc_y*tangent,
-		forward.z+right.z*ndc_x*aspect*tangent+up.z*ndc_y*tangent};
-	direction=silk_normalize3(direction);
+	{
+		const float horizontal=ndc_x*aspect*ortho_height*.5f;
+		const float vertical=ndc_y*ortho_height*.5f;
+		origin.x+=right.x*horizontal+up.x*vertical;
+		origin.y+=right.y*horizontal+up.y*vertical;
+		origin.z+=right.z*horizontal+up.z*vertical;
+	}
+	direction=forward;
 
 	/* Match the source Raycaster's nearest visible stocking-surface hit.
 	 * The hit triangle chooses its dominant barycentric vertex as the GPU patch anchor. */
@@ -702,7 +714,7 @@ SilkVec3 silk_renderer_drag_target(const SilkRenderer *r,
 {
 	SilkVec3 target = { 0.0f, 1.0f, 0.0f };
 	float cp,sp,sy,cy,right_x,right_z,up_x,up_y,up_z,eye_x,eye_y,eye_z;
-	float scale,view_depth;
+	float scale;
 	if(r==NULL||scene==NULL||particle_index>=scene->stock_vertex_count||
 		r->height==0u)return target;
 	cp=cosf(r->pitch);sp=sinf(r->pitch);sy=sinf(r->yaw);cy=cosf(r->yaw);
@@ -710,16 +722,7 @@ SilkVec3 silk_renderer_drag_target(const SilkRenderer *r,
 	right_x=-cy;right_z=sy;
 	up_x=-sy*sp;up_y=cp;up_z=-cy*sp;
 	eye_x=sy*cp;eye_y=sp;eye_z=cy*cp;
-	{
-		const SilkParticle *anchor=&scene->particles[particle_index];
-		const float eye_px=sy*r->distance*cp;
-		const float eye_py=1.72f+sp*r->distance;
-		const float eye_pz=cy*r->distance*cp;
-		const float forward_x=-eye_x,forward_y=-eye_y,forward_z=-eye_z;
-		view_depth=(anchor->rest[0]-eye_px)*forward_x
-			+(anchor->rest[1]-eye_py)*forward_y+(anchor->rest[2]-eye_pz)*forward_z;
-	}
-	scale=2.0f*fmaxf(.08f,view_depth)*tanf(.72f*.5f)/(float)r->height;
+	scale=silk_camera_height(r)/(float)r->height;
 	{
 		const float move_x=(float)dx*scale,move_y=-(float)dy*scale;
 		const float distance=hypotf(move_x,move_y);
