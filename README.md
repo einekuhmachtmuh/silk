@@ -4,11 +4,11 @@ Native Windows C11 port of the single-file browser source in silk.html.
 
 ## Current porting scope
 
-- Lower-body geometry uses the source sagittal profile, shape-preserving Hermite interpolation, pelvic sections, asymmetric leg-centre curves, and anatomical shaping around the patella, calf, hamstrings and thigh roots.
+- Body geometry uses the source sagittal profile and pelvic sections, plus the source anterior/posterior thigh-root and inguinal fairing. The abdominal chart is a separate 168 × 100 mesh with the source navel recess, hood and lower-fold geometry.
 - Hosiery uses the source-style U-shaped leg opening, course offset, fitted normal support, and a separate 16 × 50 saddle strip joining the two 128 × 140 leg charts.
 - The black 120D HLSL path includes analytic knit loops, wale/course structure, filament and slub detail, denier-dependent coverage, extension-dependent fibre retention, grazing transmission and yarn-direction highlights.
 - A single fixed short skirt remains. Audio and wardrobe/material selectors are omitted.
-- Idle hosiery is held on its fitted rest surface. GPU deformation is enabled for an explicit drag; the old continuous gravity/wind drift and mismatched fixed-radius cylinder collision have been removed.
+- Idle hosiery stays on its fitted rest surface. A screen ray selects the nearest stocking triangle; the GPU applies the source-sized local leg patch, its weighted spring/coupling response, and a short release recovery. No free-cloth gravity/wind drift is applied to the fitted stockings.
 
 This is a staged port, not full parity. The saddle is an initial native reconstruction of the source's joined charts, not yet its complete shared-stitch graph and all fairing/contact details. Yarn tear/integrity masks, frayed lips, projected yarn shadowing and detailed skin maps are also incomplete. See docs/PORTING.md.
 
@@ -43,13 +43,13 @@ The build fails if it detects MinGW/MSYS2 runtime imports such as libgcc, libwin
 
 ## Input
 
-- Left-drag a stocking vertex to pull the fabric.
+- Left-drag the visible stocking surface to pull a local fabric patch.
 - Left-drag empty space to orbit.
-- Mouse wheel zooms.
+- Mouse wheel zooms in/out; close inspection can bring one thigh to near full-frame.
 - Escape exits.
 
 ## Performance
 
-Win32 worker threads generate the startup meshes independently. The GPU owns the particle buffers and performs the drag deformation without per-frame CPU readback. The idle shader path restores the fitted rest surface instead of integrating gravity or wind. Deferred contexts are not forced; their benefit must be measured on target drivers.
+Win32 worker threads generate the startup meshes independently. The GPU owns the particle buffers and performs patch deformation without per-frame CPU readback. CPU work at drag start is limited to the one-time ray/triangle query and anchor selection. The idle shader path restores the fitted rest surface instead of integrating gravity or wind. Deferred contexts are not forced; their benefit must be measured on target drivers.
 
 Note: -ffast-math permits floating-point transformations that are not strictly IEEE-preserving. The current CI validates compilation and shader bytecode, not numerical equivalence or a performance speedup.
