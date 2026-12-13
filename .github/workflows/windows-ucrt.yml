@@ -20,7 +20,7 @@ jobs:
           update: true
           install: >-
             mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-make
+            make
       - name: Build and package
         run: bash scripts/build.sh release
       - name: Upload portable folder

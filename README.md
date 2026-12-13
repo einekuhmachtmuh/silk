@@ -14,9 +14,9 @@ This is still a staged port, not full parity. The original has additional arch f
 
 ## Build without CMake
 
-Use the MSYS2 UCRT64 terminal. Install only the compiler, make, and binutils:
+Use the MSYS2 UCRT64 terminal. Install the compiler, GNU make, and binutils:
 
-    pacman -S --needed mingw-w64-ucrt-x86_64-toolchain mingw-w64-ucrt-x86_64-make
+    pacman -S --needed mingw-w64-ucrt-x86_64-toolchain make
 
 Then run:
 
