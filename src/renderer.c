@@ -359,7 +359,7 @@ static int silk_create_particle_buffers(SilkRenderer *r, const SilkSceneData *sc
 	}
 	if (sizeof(SilkParticle) != 3u * 4u * sizeof(float))
 	{
-		OutputDebugStringA("Silk D3D11: C/HLSL particle stride mismatch.\\n");
+		OutputDebugStringA("Silk D3D11: C/HLSL particle stride mismatch.\n");
 		return 0;
 	}
 
@@ -493,7 +493,7 @@ static int silk_create_wool_texture(SilkRenderer *r)
 	pixels = silk_wool_generate();
 	if (pixels == NULL)
 	{
-		OutputDebugStringA("Silk D3D11: wool texture generation failed.\\n");
+		OutputDebugStringA("Silk D3D11: wool texture generation failed.\n");
 		return 0;
 	}
 
@@ -506,7 +506,7 @@ static int silk_create_wool_texture(SilkRenderer *r)
 	if ((format_support & (D3D11_FORMAT_SUPPORT_TEXTURE2D | D3D11_FORMAT_SUPPORT_SHADER_SAMPLE)) !=
 		(D3D11_FORMAT_SUPPORT_TEXTURE2D | D3D11_FORMAT_SUPPORT_SHADER_SAMPLE))
 	{
-		OutputDebugStringA("Silk D3D11: R8G8B8A8_UNORM cannot be used as a sampled 2D texture.\\n");
+		OutputDebugStringA("Silk D3D11: R8G8B8A8_UNORM cannot be used as a sampled 2D texture.\n");
 		free(pixels);
 		return 0;
 	}
@@ -529,7 +529,7 @@ static int silk_create_wool_texture(SilkRenderer *r)
 	else
 	{
 		texture_desc.MipLevels = 1u;
-		OutputDebugStringA("Silk D3D11: wool texture mip autogeneration unsupported; using one mip level.\\n");
+		OutputDebugStringA("Silk D3D11: wool texture mip autogeneration unsupported; using one mip level.\n");
 	}
 
 	hr = ID3D11Device_CreateTexture2D(r->device, &texture_desc, NULL, &r->wool_texture);
@@ -717,7 +717,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	{
 		silk_hresult_ok("create Direct3D 11.1 hardware device and swap chain", hr);
 		if (SUCCEEDED(hr))
-			OutputDebugStringA("Silk D3D11: required feature level 11_1 was not obtained.\\n");
+			OutputDebugStringA("Silk D3D11: required feature level 11_1 was not obtained.\n");
 		MessageBoxW(window,
 					L"無法建立 Direct3D Feature Level 11_1 裝置。請確認 Windows 8+、WDDM 1.2 以上驅動程式及相容 GPU。",
 					L"Filament Native - Direct3D 初始化失敗",
@@ -901,7 +901,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	failure_stage = "constant buffers";
 	if ((sizeof(SilkCameraCB) & 15u) != 0u || (sizeof(SilkClothCB) & 15u) != 0u)
 	{
-		OutputDebugStringA("Silk D3D11: constant-buffer structure size is not 16-byte aligned.\\n");
+		OutputDebugStringA("Silk D3D11: constant-buffer structure size is not 16-byte aligned.\n");
 		goto fail;
 	}
 	if (!silk_hresult_ok("create camera constant buffer",
@@ -980,7 +980,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	return 1;
 
 fail:
-	snprintf(diagnostic, sizeof(diagnostic), "Silk D3D11: renderer initialization failed at %s.\\n", failure_stage);
+	snprintf(diagnostic, sizeof(diagnostic), "Silk D3D11: renderer initialization failed at %s.\n", failure_stage);
 	OutputDebugStringA(diagnostic);
 	if (blob != NULL)
 		silk_blob_release(blob);
@@ -1218,7 +1218,7 @@ void silk_renderer_draw(SilkRenderer *r,
 		if (!silk_upload_dynamic_mesh(r->context, r->skirt_vb, &scene->skirt) ||
 			!silk_upload_dynamic_mesh(r->context, r->hem_vb, &scene->hem_facing) ||
 			!silk_upload_dynamic_mesh(r->context, r->waistband_vb, &scene->waistband))
-			OutputDebugStringA("Silk: dynamic skirt vertex upload failed.\\n");
+			OutputDebugStringA("Silk: dynamic skirt vertex upload failed.\n");
 	}
 	silk_draw_solid(r, r->body_vb, r->body_ib, r->body_index_count, body_tint);
 	silk_draw_skirt(r, skirt_tint);
