@@ -9,8 +9,8 @@ CPPFLAGS := -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602
 CFLAGS := -std=c11 -O3 -ffast-math -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections
 LDFLAGS := -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va
 LDLIBS := -ld3d11 -ldxgi -ld3dcompiler -luser32 -lgdi32 -lkernel32 -luuid
-.PHONY: all clean package verify check-shaders check-stitch
-all: $(BUILD_DIR)/$(TARGET) check-shaders check-stitch
+.PHONY: all clean package verify check-shaders check-stitch check-wool
+all: $(BUILD_DIR)/$(TARGET) check-shaders check-stitch check-wool
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 $(BUILD_DIR)/%.o: src/%.c src/silk.h | $(BUILD_DIR)
@@ -29,6 +29,12 @@ $(BUILD_DIR)/stitch_test.exe: tests/stitch_test.c src/stitch.c src/silk.h | $(BU
 
 check-stitch: $(BUILD_DIR)/stitch_test.exe
 	./$(BUILD_DIR)/stitch_test.exe
+
+$(BUILD_DIR)/wool_test.exe: tests/wool_test.c src/wool.c src/silk.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -static -static-libgcc -o $@ tests/wool_test.c src/wool.c -lm
+
+check-wool: $(BUILD_DIR)/wool_test.exe
+	./$(BUILD_DIR)/wool_test.exe
 
 verify: $(BUILD_DIR)/$(TARGET)
 	@echo "Checking imported DLLs..."
