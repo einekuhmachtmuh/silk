@@ -875,7 +875,7 @@ static void silk_build_skirt_hull(SilkSkirtContext *ctx)
 		ctx->hanging[row * stride + SKIRT_HULL_A] = ctx->hanging[row * stride];
 	}
 }
-static float silk_torso_waist_radius(float y, float nx, float nz)
+float silk_waist_radius(float y, float nx, float nz)
 {
 	float width, front, back, depth, offset, a, b, disc;
 	torso_section(y, &width, &front, &back);
