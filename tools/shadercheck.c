@@ -1,7 +1,10 @@
 #define COBJMACROS
+#define COBJMACROS
 #include <windows.h>
+#include <d3d11.h>
 #include <d3dcompiler.h>
 #include <stdio.h>
+#include <string.h>
 #include <wchar.h>
 
 typedef struct ShaderCase
@@ -10,6 +13,71 @@ typedef struct ShaderCase
 	const char *entry;
 	const char *target;
 } ShaderCase;
+
+
+static int validate_skirt_input_layout(const ShaderCase *test, ID3DBlob *bytecode)
+{
+	static const char *semantics[4] = {"POSITION", "NORMAL", "TEXCOORD", "TEXCOORD"};
+	static const DXGI_FORMAT formats[4] = {
+		DXGI_FORMAT_R32G32B32_FLOAT,
+		DXGI_FORMAT_R32G32B32_FLOAT,
+		DXGI_FORMAT_R32G32_FLOAT,
+		DXGI_FORMAT_R32_FLOAT};
+	static const UINT semantic_indices[4] = {0u, 0u, 0u, 1u};
+	static const UINT offsets[4] = {0u, 12u, 24u, 32u};
+	D3D11_INPUT_ELEMENT_DESC elements[4];
+	D3D_FEATURE_LEVEL feature_level = D3D_FEATURE_LEVEL_9_1;
+	ID3D11Device *device = NULL;
+	ID3D11DeviceContext *context = NULL;
+	ID3D11InputLayout *layout = NULL;
+	HRESULT hr;
+	unsigned i;
+
+	memset(elements, 0, sizeof(elements));
+	for (i = 0u; i < 4u; ++i)
+	{
+		elements[i].SemanticName = semantics[i];
+		elements[i].SemanticIndex = semantic_indices[i];
+		elements[i].Format = formats[i];
+		elements[i].AlignedByteOffset = offsets[i];
+		elements[i].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
+	}
+
+	hr = D3D11CreateDevice(NULL,
+						   D3D_DRIVER_TYPE_WARP,
+						   NULL,
+						   0u,
+						   NULL,
+						   0u,
+						   D3D11_SDK_VERSION,
+						   &device,
+						   &feature_level,
+						   &context);
+	if (FAILED(hr))
+	{
+		fprintf(stderr, "WARP device creation failed for %s (0x%08lx)\n", test->entry, (unsigned long)hr);
+		return 0;
+	}
+
+	hr = ID3D11Device_CreateInputLayout(device,
+										elements,
+										4u,
+										bytecode->lpVtbl->GetBufferPointer(bytecode),
+										bytecode->lpVtbl->GetBufferSize(bytecode),
+										&layout);
+	if (FAILED(hr))
+		fprintf(stderr, "Input layout validation failed: %s (0x%08lx)\n", test->entry, (unsigned long)hr);
+	else
+		printf("Input layout OK: %s / WARP / 4 elements\n", test->entry);
+
+	if (layout != NULL)
+		layout->lpVtbl->Release(layout);
+	if (context != NULL)
+		context->lpVtbl->Release(context);
+	if (device != NULL)
+		device->lpVtbl->Release(device);
+	return SUCCEEDED(hr);
+}
 
 static int compile_one(const ShaderCase *test)
 {
@@ -45,6 +113,15 @@ static int compile_one(const ShaderCase *test)
 		   test->entry,
 		   test->target,
 		   code->lpVtbl->GetBufferSize(code));
+	if (strcmp(test->file, L"skirt.hlsl") == 0 &&
+		(strcmp(test->entry, "SkirtVSMain") == 0 || strcmp(test->entry, "PileVSMain") == 0) &&
+		!validate_skirt_input_layout(test, code))
+	{
+		code->lpVtbl->Release(code);
+		if (errors != NULL)
+			errors->lpVtbl->Release(errors);
+		return 0;
+	}
 	code->lpVtbl->Release(code);
 	if (errors != NULL)
 		errors->lpVtbl->Release(errors);
