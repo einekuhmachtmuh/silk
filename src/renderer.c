@@ -1,11 +1,9 @@
 #include "silk.h"
-#include "resource.h"
-#include <wincodec.h>
-#include <objbase.h>
 #include <math.h>
 #include <limits.h>
 #include <float.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <stddef.h>
 
@@ -483,215 +481,6 @@ static int silk_create_stitch_buffers(SilkRenderer *r, const SilkSceneData *scen
 									  &r->stock_attribute_srv);
 }
 
-static int silk_base64_decode(const char *source, size_t source_size, uint8_t **data, size_t *data_size)
-{
-	static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-	uint8_t table[256];
-	uint8_t *output;
-	size_t capacity, used = 0u, i;
-
-	if (source == NULL || data == NULL || data_size == NULL || (source_size & 3u) != 0u)
-		return 0;
-	memset(table, 0xff, sizeof(table));
-	for (i = 0u; i < sizeof(alphabet) - 1u; i++)
-		table[(uint8_t)alphabet[i]] = (uint8_t)i;
-	capacity = (source_size / 4u) * 3u;
-	output = (uint8_t *)malloc(capacity ? capacity : 1u);
-	if (output == NULL)
-		return 0;
-	for (i = 0u; i < source_size; i += 4u)
-	{
-		uint8_t a = table[(uint8_t)source[i]], b = table[(uint8_t)source[i + 1u]], c = 0u, d = 0u;
-		int last = i + 4u == source_size, pad_c = source[i + 2u] == '=', pad_d = source[i + 3u] == '=';
-		if (a == 0xffu || b == 0xffu || (!pad_c && table[(uint8_t)source[i + 2u]] == 0xffu) ||
-			(!pad_d && table[(uint8_t)source[i + 3u]] == 0xffu) || (pad_c && !pad_d) || ((pad_c || pad_d) && !last))
-		{
-			free(output);
-			return 0;
-		}
-		if (!pad_c)
-			c = table[(uint8_t)source[i + 2u]];
-		if (!pad_d)
-			d = table[(uint8_t)source[i + 3u]];
-		output[used++] = (uint8_t)((a << 2u) | (b >> 4u));
-		if (!pad_c)
-			output[used++] = (uint8_t)((b << 4u) | (c >> 2u));
-		if (!pad_d)
-			output[used++] = (uint8_t)((c << 6u) | d);
-	}
-	*data = output;
-	*data_size = used;
-	return 1;
-}
-
-static int silk_create_wic_texture(SilkRenderer *r,
-								   IWICImagingFactory *factory,
-								   const char *name,
-								   const char *base64,
-								   size_t base64_size,
-								   ID3D11Texture2D **texture,
-								   ID3D11ShaderResourceView **srv)
-{
-	IWICStream *stream = NULL;
-	IWICBitmapDecoder *decoder = NULL;
-	IWICBitmapFrameDecode *frame = NULL;
-	IWICFormatConverter *converter = NULL;
-	uint8_t *encoded = NULL, *pixels = NULL;
-	size_t encoded_size = 0u;
-	UINT width = 0u, height = 0u, support = 0u;
-	uint64_t bytes;
-	D3D11_TEXTURE2D_DESC desc;
-	D3D11_SUBRESOURCE_DATA initial;
-	HRESULT hr;
-	int success = 0;
-
-	if (r == NULL || r->device == NULL || r->context == NULL || factory == NULL || texture == NULL || srv == NULL)
-	{
-		silk_log_invalid(name);
-		return 0;
-	}
-	*texture = NULL;
-	*srv = NULL;
-	if (!silk_base64_decode(base64, base64_size, &encoded, &encoded_size) || encoded_size > UINT_MAX)
-		goto done;
-	hr = IWICImagingFactory_CreateStream(factory, &stream);
-	if (!silk_hresult_ok("create WIC memory stream", hr))
-		goto done;
-	hr = IWICStream_InitializeFromMemory(stream, encoded, (DWORD)encoded_size);
-	if (!silk_hresult_ok("initialize WIC memory stream", hr))
-		goto done;
-	hr = IWICImagingFactory_CreateDecoderFromStream(
-		factory, (IStream *)stream, NULL, WICDecodeMetadataCacheOnLoad, &decoder);
-	if (!silk_hresult_ok("decode embedded image", hr))
-		goto done;
-	hr = IWICBitmapDecoder_GetFrame(decoder, 0u, &frame);
-	if (!silk_hresult_ok("read embedded image frame", hr))
-		goto done;
-	hr = IWICImagingFactory_CreateFormatConverter(factory, &converter);
-	if (!silk_hresult_ok("create WIC format converter", hr))
-		goto done;
-	hr = IWICFormatConverter_Initialize(converter,
-										(IWICBitmapSource *)frame,
-										&GUID_WICPixelFormat32bppRGBA,
-										WICBitmapDitherTypeNone,
-										NULL,
-										0.0,
-										WICBitmapPaletteTypeCustom);
-	if (!silk_hresult_ok("convert embedded image to RGBA8", hr))
-		goto done;
-	hr = IWICBitmapSource_GetSize((IWICBitmapSource *)converter, &width, &height);
-	if (!silk_hresult_ok("get embedded image dimensions", hr))
-		goto done;
-	bytes = (uint64_t)width * height * 4u;
-	if (width == 0u || height == 0u || (uint64_t)width * 4u > UINT_MAX || bytes > UINT_MAX)
-		goto done;
-	pixels = (uint8_t *)malloc((size_t)bytes);
-	if (pixels == NULL)
-		goto done;
-	hr = IWICBitmapSource_CopyPixels((IWICBitmapSource *)converter, NULL, width * 4u, (UINT)bytes, pixels);
-	if (!silk_hresult_ok("copy embedded image pixels", hr))
-		goto done;
-	{
-		const size_t row_bytes = (size_t)width * 4u;
-		uint8_t *flipped = (uint8_t *)malloc((size_t)bytes);
-		UINT row;
-		if (flipped == NULL)
-			goto done;
-		for (row = 0u; row < height; row++)
-			memcpy(flipped + (size_t)row * row_bytes, pixels + (size_t)(height - 1u - row) * row_bytes, row_bytes);
-		free(pixels);
-		pixels = flipped;
-	}
-	hr = ID3D11Device_CheckFormatSupport(r->device, DXGI_FORMAT_R8G8B8A8_UNORM, &support);
-	if (!silk_hresult_ok("check embedded image format", hr))
-		goto done;
-	if ((support & (D3D11_FORMAT_SUPPORT_TEXTURE2D | D3D11_FORMAT_SUPPORT_SHADER_SAMPLE)) !=
-		(D3D11_FORMAT_SUPPORT_TEXTURE2D | D3D11_FORMAT_SUPPORT_SHADER_SAMPLE))
-		goto done;
-
-	memset(&desc, 0, sizeof(desc));
-	memset(&initial, 0, sizeof(initial));
-	desc.Width = width;
-	desc.Height = height;
-	desc.ArraySize = 1u;
-	desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-	desc.SampleDesc.Count = 1u;
-	desc.Usage = D3D11_USAGE_DEFAULT;
-	desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-	if ((support & D3D11_FORMAT_SUPPORT_MIP_AUTOGEN) && (support & D3D11_FORMAT_SUPPORT_RENDER_TARGET))
-	{
-		desc.MipLevels = 0u;
-		desc.BindFlags |= D3D11_BIND_RENDER_TARGET;
-		desc.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
-	}
-	else
-	{
-		desc.MipLevels = 1u;
-		OutputDebugStringA("Silk WIC: mip autogeneration unavailable; using base level.\n");
-	}
-	initial.pSysMem = pixels;
-	initial.SysMemPitch = width * 4u;
-	hr = ID3D11Device_CreateTexture2D(r->device, &desc, &initial, texture);
-	if (!silk_hresult_ok(name, hr))
-		goto done;
-	hr = ID3D11Device_CreateShaderResourceView(r->device, (ID3D11Resource *)*texture, NULL, srv);
-	if (!silk_hresult_ok("create embedded image SRV", hr))
-		goto done;
-	if (desc.MiscFlags & D3D11_RESOURCE_MISC_GENERATE_MIPS)
-		ID3D11DeviceContext_GenerateMips(r->context, *srv);
-	success = 1;
-
-done:
-	if (!success)
-	{
-		SAFE_RELEASE(*srv);
-		SAFE_RELEASE(*texture);
-		OutputDebugStringA("Silk WIC: embedded image loading failed.\n");
-	}
-	free(encoded);
-	free(pixels);
-	SAFE_RELEASE(converter);
-	SAFE_RELEASE(frame);
-	SAFE_RELEASE(decoder);
-	SAFE_RELEASE(stream);
-	return success;
-}
-
-static int silk_create_skin_textures(SilkRenderer *r)
-{
-	IWICImagingFactory *factory = NULL;
-	HRESULT hr;
-	int result;
-
-	hr = CoCreateInstance(
-		&CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER, &IID_IWICImagingFactory, (void **)&factory);
-	if (!silk_hresult_ok("create WIC imaging factory", hr))
-		return 0;
-	result = silk_create_wic_texture(r,
-									 factory,
-									 "skin dermis",
-									 SILK_RESOURCE_SKIN_DERMIS,
-									 SILK_RESOURCE_SKIN_DERMIS_SIZE,
-									 &r->skin_dermis_texture,
-									 &r->skin_dermis_srv) &&
-			 silk_create_wic_texture(r,
-									 factory,
-									 "skin grain",
-									 SILK_RESOURCE_SKIN_GRAIN,
-									 SILK_RESOURCE_SKIN_GRAIN_SIZE,
-									 &r->skin_grain_texture,
-									 &r->skin_grain_srv) &&
-			 silk_create_wic_texture(r,
-									 factory,
-									 "skin photo",
-									 SILK_RESOURCE_SKIN_PHOTO,
-									 SILK_RESOURCE_SKIN_PHOTO_SIZE,
-									 &r->skin_photo_texture,
-									 &r->skin_photo_srv);
-	SAFE_RELEASE(factory);
-	return result;
-}
-
 static int silk_create_wool_texture(SilkRenderer *r)
 {
 	D3D11_TEXTURE2D_DESC texture_desc;
@@ -885,6 +674,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	HRESULT hr;
 	const char *failure_stage = "Direct3D device creation";
 	char diagnostic[256];
+	char failure_detail[320] = {0};
 	UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
 
 	if (r == NULL || scene == NULL || window == NULL)
@@ -1182,20 +972,11 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 		goto fail;
 	r->stock_index_count = scene->stock_index_count;
 
-	failure_stage = "COM initialization for embedded skin maps";
-	hr = CoInitializeEx(NULL, COINIT_MULTITHREADED);
-	if (SUCCEEDED(hr))
-		r->com_initialized = 1;
-	else if (hr != RPC_E_CHANGED_MODE)
-	{
-		silk_hresult_ok("initialize COM for embedded skin maps", hr);
-		goto fail;
-	}
 	failure_stage = "wool texture and sampler";
 	if (!silk_create_wool_texture(r))
 		goto fail;
 	failure_stage = "embedded skin maps";
-	if (!silk_create_skin_textures(r))
+	if (!silk_load_skin_textures(r, failure_detail, sizeof(failure_detail)))
 		goto fail;
 	failure_stage = "swap-chain and depth targets";
 	if (!silk_create_targets(r))
@@ -1215,7 +996,14 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	return 1;
 
 fail:
-	snprintf(diagnostic, sizeof(diagnostic), "Silk D3D11: renderer initialization failed at %s.\n", failure_stage);
+	if (failure_detail[0] != '\0')
+		snprintf(diagnostic,
+				 sizeof(diagnostic),
+				 "Silk D3D11: renderer initialization failed at %s: %s\n",
+				 failure_stage,
+				 failure_detail);
+	else
+		snprintf(diagnostic, sizeof(diagnostic), "Silk D3D11: renderer initialization failed at %s.\n", failure_stage);
 	OutputDebugStringA(diagnostic);
 	if (blob != NULL)
 		silk_blob_release(blob);
@@ -1231,8 +1019,11 @@ fail:
 		wchar_t message[512];
 		swprintf(message,
 				 sizeof(message) / sizeof(message[0]),
-				 L"初始化在階段「%hs」失敗。\n請查看 DebugView 中的 API 與 HRESULT 訊息。",
-				 failure_stage);
+				 failure_detail[0] != '\0'
+					 ? L"初始化在階段「%hs」失敗。\n原因：%hs"
+					 : L"初始化在階段「%hs」失敗。\n請查看 DebugView 中的 API 與 HRESULT 訊息。",
+				 failure_stage,
+				 failure_detail);
 		MessageBoxW(window, message, L"Filament Native - 初始化失敗", MB_OK | MB_ICONERROR);
 	}
 	silk_renderer_destroy(r);
@@ -1837,12 +1628,7 @@ void silk_renderer_destroy(SilkRenderer *r)
 	SAFE_RELEASE(r->rasterizer);
 	SAFE_RELEASE(r->wool_srv);
 	SAFE_RELEASE(r->wool_texture);
-	SAFE_RELEASE(r->skin_photo_srv);
-	SAFE_RELEASE(r->skin_grain_srv);
-	SAFE_RELEASE(r->skin_dermis_srv);
-	SAFE_RELEASE(r->skin_photo_texture);
-	SAFE_RELEASE(r->skin_grain_texture);
-	SAFE_RELEASE(r->skin_dermis_texture);
+	silk_release_skin_textures(r);
 	SAFE_RELEASE(r->stock_attribute_srv);
 	SAFE_RELEASE(r->stock_attribute_buffer);
 	SAFE_RELEASE(r->fabric_sampler);
@@ -1873,7 +1659,5 @@ void silk_renderer_destroy(SilkRenderer *r)
 	SAFE_RELEASE(r->swap_chain);
 	SAFE_RELEASE(r->context);
 	SAFE_RELEASE(r->device);
-	if (r->com_initialized)
-		CoUninitialize();
 	ZeroMemory(r, sizeof(*r));
 }

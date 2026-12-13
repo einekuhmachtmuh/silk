@@ -243,7 +243,6 @@ typedef struct SilkRenderer
 	int initialized;
 	int driver_command_lists;
 	int driver_concurrent_creates;
-	int com_initialized;
 } SilkRenderer;
 
 typedef struct SilkJobPool SilkJobPool;
@@ -277,6 +276,8 @@ void silk_skirt_move_drag(SilkSceneData *scene, SilkVec3 delta);
 void silk_skirt_release_drag(SilkSceneData *scene);
 int silk_skirt_take_dirty(SilkSceneData *scene);
 
+int silk_load_skin_textures(SilkRenderer *renderer, char *error, size_t error_capacity);
+void silk_release_skin_textures(SilkRenderer *renderer);
 int silk_renderer_init(SilkRenderer *renderer, HWND window, const SilkSceneData *scene);
 void silk_renderer_destroy(SilkRenderer *renderer);
 void silk_renderer_resize(SilkRenderer *renderer, UINT width, UINT height);

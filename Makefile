@@ -2,15 +2,15 @@ CC = gcc
 TARGET := silk_native.exe
 BUILD_DIR := build
 DIST_DIR := dist
-SOURCES := src/main.c src/renderer.c src/geometry.c src/stitch.c src/skirt.c src/wool.c src/jobs.c
+SOURCES := src/main.c src/renderer.c src/resources.c src/geometry.c src/stitch.c src/skirt.c src/wool.c src/jobs.c
 OBJECTS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES))
 SHADERS := shaders/solid.hlsl shaders/cloth_cs.hlsl shaders/stocking.hlsl shaders/skirt.hlsl
 CPPFLAGS := -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602
 CFLAGS := -std=c11 -O3 -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections
 LDFLAGS := -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va
 LDLIBS := -ld3d11 -ldxgi -ld3dcompiler -lwindowscodecs -lole32 -luser32 -lgdi32 -lkernel32 -luuid
-.PHONY: all clean package verify stage-shaders check-shaders check-stitch check-wool
-all: $(BUILD_DIR)/$(TARGET) stage-shaders check-shaders check-stitch check-wool
+.PHONY: all clean package verify stage-shaders check-shaders check-stitch check-wool check-resources
+all: $(BUILD_DIR)/$(TARGET) stage-shaders check-shaders check-stitch check-wool check-resources
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 $(BUILD_DIR)/%.o: src/%.c src/silk.h src/resource.h | $(BUILD_DIR)
@@ -39,6 +39,12 @@ $(BUILD_DIR)/wool_test.exe: tests/wool_test.c src/wool.c src/silk.h | $(BUILD_DI
 
 check-wool: $(BUILD_DIR)/wool_test.exe
 	./$(BUILD_DIR)/wool_test.exe
+
+$(BUILD_DIR)/resource_test.exe: tests/resource_test.c src/resources.c src/silk.h src/resource.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -static -static-libgcc -o $@ tests/resource_test.c src/resources.c -ld3d11 -ldxgi -lwindowscodecs -lole32 -luuid
+
+check-resources: $(BUILD_DIR)/resource_test.exe
+	./$(BUILD_DIR)/resource_test.exe
 
 verify: $(BUILD_DIR)/$(TARGET)
 	@echo "Checking imported DLLs..."
