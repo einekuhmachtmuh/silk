@@ -85,7 +85,7 @@ typedef struct SilkClothCB {
 	float pad2;
 	float drag_u;
 	float drag_v;
-	float pad3;
+	float drag_radius;
 	float pad4;
 } SilkClothCB;
 
