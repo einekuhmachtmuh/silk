@@ -22,7 +22,7 @@ $(BUILD_DIR)/$(TARGET): $(OBJECTS) $(SHADERS)
 	$(CC) $(LDFLAGS) -o $@ $(OBJECTS) $(LDLIBS)
 	$(MAKE) verify
 $(BUILD_DIR)/shadercheck.exe: tools/shadercheck.c | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -static -static-libgcc -o $@ $< -ld3dcompiler
+	$(CC) $(CPPFLAGS) $(CFLAGS) -static -static-libgcc -o $@ $< -ld3d11 -ld3dcompiler
 
 check-shaders: $(BUILD_DIR)/shadercheck.exe
 	./$(BUILD_DIR)/shadercheck.exe
