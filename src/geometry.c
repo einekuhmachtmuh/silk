@@ -150,6 +150,164 @@ static SilkVec3 silk_leg_point(float u,float v,int side,float gap)
 	if(gap!=0){float cx,cz,medial=-sinf((u-.5f)*2*PI_F)*(float)side,sewn=fmaxf(smooth_s(3.18f,3.68f,y),smooth_s(3.03f,3.31f,y)*smooth_s(.70f,.96f,medial)),dx,dz,r;leg_center(y,side,&cx,&cz);dx=p.x-cx*(1-sewn);dz=p.z-cz;r=hypotf(dx,dz);if(r>1e-8f){p.x+=gap*dx/r;p.z+=gap*dz/r;}}
 	return p;
 }
+
+/* Original silk.html tights chart: the two leg panels are cut at the
+ * U-shaped opening and joined by a separate knitted saddle strip. */
+#define SILK_SADDLE_ANGLE (0.75f * PI_F)
+#define SILK_TIGHTS_TOP 4.015f
+#define SILK_SADDLE_COURSE (114.0f * TORSO_HEIGHT / 140.0f)
+static const float leg_opening[][5] = {
+	{-180,3.154f,0,0,0},{-163,3.158f,0,0,0},{-151,3.168f,0,0,0},
+	{-142,3.186f,0,0,0},{-135,3.211f,0,0,0},{-132.5f,3.244f,0,0,0},
+	{-132.36f,3.320f,0,0,0},{-131.75f,3.428f,0,0,0},{-131.3f,3.485f,0,0,0},
+	{-130.25f,3.532f,0,0,0},{-128.7f,3.570f,0,0,0},{-125.3f,3.640f,0,0,0},
+	{-120.5f,3.700f,0,0,0},{-114.5f,3.750f,0,0,0},{-103.8f,3.800f,0,0,0},
+	{-90,3.840f,0,0,0},{-76.6f,3.860f,0,0,0},{-48,3.881f,0,0,0},
+	{-22,3.887f,0,0,0},{0,3.879f,0,0,0},{24,3.862f,0,0,0},
+	{42.5f,3.838f,0,0,0},{53.6f,3.800f,0,0,0},{70.1f,3.750f,0,0,0},
+	{83,3.700f,0,0,0},{93.8f,3.640f,0,0,0},{105.3f,3.550f,0,0,0},
+	{115,3.440f,0,0,0},{120.2f,3.345f,0,0,0},{123.9f,3.290f,0,0,0},
+	{128,3.245f,0,0,0},{135,3.211f,0,0,0},{143,3.178f,0,0,0},
+	{154,3.162f,0,0,0},{168,3.155f,0,0,0},{180,3.154f,0,0,0}
+};
+#define OPENING_COUNT ((unsigned)(sizeof(leg_opening)/sizeof(leg_opening[0])))
+static float silk_leg_azimuth(float u,int side)
+{
+	float a=(u-.5f)*2.0f*PI_F;
+	return atan2f(cosf(a),(float)side*sinf(a));
+}
+static float silk_cut_height(float theta)
+{
+	float degrees=atan2f(sinf(theta),cosf(theta))*180.0f/PI_F;
+	return curve_sample(leg_opening,OPENING_COUNT,degrees,1u);
+}
+static float silk_course_offset(float theta)
+{
+	float angle=fabsf(theta),end=theta<0.0f?-SILK_SADDLE_ANGLE:SILK_SADDLE_ANGLE;
+	float cut=silk_cut_height(angle<SILK_SADDLE_ANGLE?end:theta);
+	return smooth_s(SILK_SADDLE_ANGLE-.30f,SILK_SADDLE_ANGLE,angle)*(cut-SILK_SADDLE_COURSE);
+}
+static float silk_course_height(float h,float offset)
+{
+	return h+offset*(1.0f-smooth_s(0.0f,.19f,fabsf(h-SILK_SADDLE_COURSE)));
+}
+static float silk_rise_height(float h)
+{
+	return h+(SILK_TIGHTS_TOP-TORSO_HEIGHT)*smooth_s(3.49f,TORSO_HEIGHT,h);
+}
+static float silk_brief_waist(float theta)
+{
+	float t=clampf_s(theta,-SILK_SADDLE_ANGLE,SILK_SADDLE_ANGLE)*2.0f/3.0f;
+	float f=sinf(t),front=fmaxf(f,0.0f),back=fmaxf(-f,0.0f);
+	return 3.914f-.302f*front*front-.092f*back*back*back
+		+.015f*(4.0f*back*back*(1.0f-back*back));
+}
+static float silk_inguinal_recess(float x,float y)
+{
+	float ax=fabsf(x),height=3.14f+1.34f*ax-.52f*ax*ax;
+	float reach=smooth_s(.042f,.17f,ax)*(1.0f-smooth_s(.53f,.76f,ax));
+	float width=.080f+.044f*ax;
+	return .048f*reach*gauss_s(y,height,width)*(1.0f-smooth_s(3.83f,3.916f,y));
+}
+static SilkVec3 silk_saddle_rail(float theta,int side,float y)
+{
+	if(y<=TORSO_HEIGHT){
+		float u=.5f+atan2f((float)side*cosf(theta),sinf(theta))/(2.0f*PI_F);
+		return silk_leg_point(u,y/TORSO_HEIGHT,side,0.0f);
+	}
+	{
+		float phi=clampf_s(theta,-SILK_SADDLE_ANGLE,SILK_SADDLE_ANGLE)*2.0f/3.0f;
+		return pelvic_surface(y,(float)side*cosf(phi),sinf(phi));
+	}
+}
+static SilkVec3 silk_tights_form(float theta,int side,float y)
+{
+	return silk_saddle_rail(theta,side,y);
+}
+static void silk_saddle_normal(float theta,float y,float *ny,float *nz)
+{
+	const float d=.0015f;
+	float front=sinf(theta)>0.0f?1.0f:-1.0f;
+	float angle=fabsf(atan2f(sinf(theta),cosf(theta)));
+	SilkVec3 along;
+	if(angle>=SILK_SADDLE_ANGLE-.00001f&&fabsf(y-silk_cut_height(theta))<.0002f){
+		SilkVec3 a=silk_saddle_rail(theta+d,1,silk_cut_height(theta+d));
+		SilkVec3 b=silk_saddle_rail(theta-d,1,silk_cut_height(theta-d));
+		along=sub3(a,b);
+	}else{
+		SilkVec3 a=silk_saddle_rail(theta,y-d*front,1);
+		SilkVec3 b=silk_saddle_rail(theta,y+d*front,1);
+		along=sub3(a,b);
+	}
+	{
+		float len=hypotf(along.y,along.z);
+		if(len<1.0e-8f){*ny=0.0f;*nz=1.0f;}
+		else {*ny=along.z/len;*nz=-along.y/len;}
+	}
+}
+static SilkVec3 silk_tights_support(float theta,int side,float y)
+{
+	const float d=.002f;
+	SilkVec3 p=silk_tights_form(theta,side,y);
+	SilkVec3 across=sub3(silk_tights_form(theta+d,side,y),silk_tights_form(theta-d,side,y));
+	SilkVec3 up=sub3(silk_tights_form(theta,side,y+d),silk_tights_form(theta,side,y-d));
+	SilkVec3 n=cross3(across,up);
+	float medial=-cosf(theta),ax=fabsf(p.x),cut=silk_cut_height(theta),ny,nz;
+	float seam=smooth_s(.48f,SQRT_HALF,medial)*smooth_s(cut-.10f,cut,y);
+	if(seam>0.0f&&y<3.444f){
+		silk_saddle_normal(theta,y,&ny,&nz);
+		n=v3(n.x*(1.0f-.87f*seam),n.y*(1.0f-.87f*seam)+ny*.87f*seam,
+			n.z*(1.0f-.87f*seam)+nz*.87f*seam);
+	}
+	n.x*=smooth_s(.0001f,.073f,ax);normalize3(&n);
+	{
+		float anterior=smooth_s(.06f,.29f,p.z)*(1.0f-smooth_s(.46f,.68f,ax))*smooth_s(2.97f,3.17f,p.y);
+		float over=smooth_s(-.16f,.012f,y-cut)*(1.0f-smooth_s(-.020f,.075f,y-silk_brief_waist(theta)));
+		n=v3(n.x*(1.0f-.82f*anterior),n.y*(1.0f-.82f*anterior),n.z*(1.0f-.82f*anterior)+.82f*anterior);normalize3(&n);
+		p.x+=n.x*(.004f+.019f*over);p.y+=n.y*(.004f+.019f*over);p.z+=n.z*(.004f+.019f*over);
+		p.z+=anterior*silk_inguinal_recess(p.x,p.y)
+			-over*.039f*gauss_s(p.x,0.0f,.13f)*gauss_s(p.y,3.48f,.30f)*smooth_s(.17f,.43f,-p.z);
+	}
+	return p;
+}
+static SilkVec3 silk_tights_point(float u,float v,int side)
+{
+	float theta=silk_leg_azimuth(u,side);
+	float h=v*TORSO_HEIGHT;
+	float y=silk_rise_height(silk_course_height(h,silk_course_offset(theta)));
+	if(y<2.94f)return silk_leg_point(u,y/TORSO_HEIGHT,side,.004f);
+	return silk_tights_support(theta,side,y);
+}
+typedef struct SilkSaddleSection {
+	SilkVec3 a,b;
+	float ny,nz,bow,relief,width;
+} SilkSaddleSection;
+static SilkSaddleSection silk_saddle_section(float theta,float y)
+{
+	SilkSaddleSection s;
+	float ny,nz,d=.001f,u=.5f+atan2f(cosf(theta),sinf(theta))/(2.0f*PI_F);
+	SilkVec3 across,up,n;
+	silk_saddle_normal(theta,y,&ny,&nz);
+	s.a=silk_saddle_rail(theta,-1,y);s.b=silk_saddle_rail(theta,1,y);
+	s.width=s.b.x-s.a.x;
+	across=sub3(silk_leg_point(u+d,y/TORSO_HEIGHT,1,0.0f),silk_leg_point(u-d,y/TORSO_HEIGHT,1,0.0f));
+	up=sub3(silk_leg_point(u,(y+d)/TORSO_HEIGHT,1,0.0f),silk_leg_point(u,(y-d)/TORSO_HEIGHT,1,0.0f));
+	n=cross3(across,up);normalize3(&n);
+	{
+		float slope=n.x/fmaxf(.20f,n.y*ny+n.z*nz);
+		float limit=.62f+(.24f-.62f)*smooth_s(-.58f,.48f,nz)+.56f*gauss_s(nz,0.0f,.43f);
+		s.bow=.25f*s.width*limit*tanhf(slope/limit);
+	}
+	s.ny=ny;s.nz=nz;
+	s.relief=.008f*smooth_s(.022f,.087f,s.width)*smooth_s(-.17f,-.030f,s.a.z)*(1.0f-smooth_s(3.29f,3.51f,s.a.y));
+	return s;
+}
+static void silk_set_particle(SilkParticle *p,SilkVec3 v)
+{
+	p->position[0]=p->rest[0]=v.x;p->position[1]=p->rest[1]=v.y;p->position[2]=p->rest[2]=v.z;
+	p->position[3]=p->rest[3]=1.0f;
+	p->velocity[0]=p->velocity[1]=p->velocity[2]=p->velocity[3]=0.0f;
+}
 static SilkVec3 silk_body_point(void *opaque,float u,float v)
 {
 	SilkPointContext *ctx=(SilkPointContext *)opaque;
@@ -194,16 +352,81 @@ static void silk_build_skirt(void *arg)
 }
 static void silk_build_stockings(void *arg)
 {
-	SilkSceneData *scene=(SilkSceneData *)arg;const uint32_t cols=SILK_SOCK_U+1,grid=cols*(SILK_SOCK_V+1),count=2*grid;
-	uint32_t leg,j,i,cursor=0;
-	scene->particles=(SilkParticle *)calloc(count,sizeof(SilkParticle));
-	scene->stock_uv=(float *)malloc((size_t)count*2*sizeof(float));
-	scene->stock_indices=(uint32_t *)malloc((size_t)(2*SILK_SOCK_U*SILK_SOCK_V*6)*sizeof(uint32_t));
+	SilkSceneData *scene=(SilkSceneData *)arg;
+	const uint32_t cols=SILK_SOCK_U+1u,rows=SILK_SOCK_V+1u;
+	const uint32_t grid=cols*rows,leg_count=2u*grid;
+	const uint32_t saddle_cols=SILK_SADDLE_U+1u,saddle_rows=SILK_SADDLE_V+1u;
+	const uint32_t saddle_count=saddle_cols*saddle_rows,total=leg_count+saddle_count;
+	const uint32_t index_capacity=2u*SILK_SOCK_U*SILK_SOCK_V*6u+SILK_SADDLE_U*SILK_SADDLE_V*6u;
+	const uint32_t saddle_start=(uint32_t)floorf(3.18f/TORSO_HEIGHT*(float)SILK_SOCK_V+.5f);
+	const uint32_t saddle_end=(uint32_t)ceilf(3.42f/TORSO_HEIGHT*(float)SILK_SOCK_V);
+	SilkSaddleSection sections[SILK_SADDLE_V+1u];
+	float section_theta[SILK_SADDLE_V+1u],section_y[SILK_SADDLE_V+1u];
+	uint32_t leg,j,i,cursor=0u,row=0u;
+	scene->particles=(SilkParticle *)calloc(total,sizeof(SilkParticle));
+	scene->stock_uv=(float *)malloc((size_t)total*2u*sizeof(float));
+	scene->stock_indices=(uint32_t *)malloc((size_t)index_capacity*sizeof(uint32_t));
 	if(!scene->particles||!scene->stock_uv||!scene->stock_indices)return;
-	scene->stock_vertex_count=count;
-	for(leg=0;leg<2;leg++){int side=leg==0?-1:1;uint32_t base=leg*grid;
-		for(j=0;j<=SILK_SOCK_V;j++)for(i=0;i<=SILK_SOCK_U;i++){uint32_t id=base+j*cols+i;float u=(float)i/SILK_SOCK_U,v=(float)j/SILK_SOCK_V;SilkVec3 p=silk_leg_point(u,v,side,.004f);SilkParticle *q=&scene->particles[id];q->position[0]=q->rest[0]=p.x;q->position[1]=q->rest[1]=p.y;q->position[2]=q->rest[2]=p.z;q->position[3]=q->rest[3]=1;scene->stock_uv[id*2]=u;scene->stock_uv[id*2+1]=v;}
-		for(j=0;j<SILK_SOCK_V;j++)for(i=0;i<SILK_SOCK_U;i++){uint32_t a=base+j*cols+i,b=a+cols;scene->stock_indices[cursor++]=a;scene->stock_indices[cursor++]=a+1;scene->stock_indices[cursor++]=b+1;scene->stock_indices[cursor++]=a;scene->stock_indices[cursor++]=b+1;scene->stock_indices[cursor++]=b;}
+	scene->stock_vertex_count=total;
+	for(leg=0;leg<2u;leg++){
+		int side=leg==0u?-1:1;uint32_t base=leg*grid;
+		for(j=0;j<rows;j++)for(i=0;i<cols;i++){
+			uint32_t id=base+j*cols+i;
+			float u=(float)i/(float)SILK_SOCK_U,v=(float)j/(float)SILK_SOCK_V;
+			SilkVec3 p=silk_tights_point(u,v,side);
+			silk_set_particle(&scene->particles[id],p);
+			scene->stock_uv[2u*id]=u;scene->stock_uv[2u*id+1u]=v;
+		}
+		for(j=0;j<SILK_SOCK_V;j++)for(i=0;i<SILK_SOCK_U;i++){
+			float u=((float)i+.5f)/(float)SILK_SOCK_U;
+			float theta=silk_leg_azimuth(u,side);
+			uint32_t a=base+j*cols+i,b=a+cols;
+			if(j>=saddle_start&&fabsf(theta)>SILK_SADDLE_ANGLE)continue;
+			scene->stock_indices[cursor++]=a;scene->stock_indices[cursor++]=a+1u;
+			scene->stock_indices[cursor++]=b+1u;scene->stock_indices[cursor++]=a;
+			scene->stock_indices[cursor++]=b+1u;scene->stock_indices[cursor++]=b;
+		}
+	}
+	/* Build the same U-shaped saddle course path as silk.html:
+	 * down one medial rail, across the curved leg opening, then up the other. */
+	for(j=saddle_end;j>saddle_start;j--){
+		float theta=SILK_SADDLE_ANGLE;
+		section_theta[row]=theta;
+		section_y[row]=silk_course_height((float)j*TORSO_HEIGHT/(float)SILK_SOCK_V,silk_course_offset(theta));
+		sections[row]=silk_saddle_section(section_theta[row],section_y[row]);row++;
+	}
+	for(j=0;j<=2u*SILK_SADDLE_U;j++){
+		float f=(float)j/(float)(2u*SILK_SADDLE_U);
+		float theta=SILK_SADDLE_ANGLE+(2.0f*PI_F-2.0f*SILK_SADDLE_ANGLE)*f;
+		section_theta[row]=theta;section_y[row]=silk_cut_height(theta);
+		sections[row]=silk_saddle_section(theta,section_y[row]);row++;
+	}
+	for(j=saddle_start+1u;j<=saddle_end;j++){
+		float theta=-SILK_SADDLE_ANGLE;
+		section_theta[row]=theta;
+		section_y[row]=silk_course_height((float)j*TORSO_HEIGHT/(float)SILK_SOCK_V,silk_course_offset(theta));
+		sections[row]=silk_saddle_section(theta,section_y[row]);row++;
+	}
+	if(row!=saddle_rows)return;
+	{
+		uint32_t base=leg_count;
+		for(j=0;j<saddle_rows;j++)for(i=0;i<saddle_cols;i++){
+			uint32_t id=base+j*saddle_cols+i;
+			float f=(float)i/(float)SILK_SADDLE_U,arch=4.0f*f*(1.0f-f);
+			float x=(f-.5f)*sections[j].width;
+			float lift=arch*(sections[j].bow-sections[j].relief*arch*gauss_s(x,0.0f,.029f));
+			SilkVec3 p=v3(sections[j].a.x+(sections[j].b.x-sections[j].a.x)*f,
+				sections[j].a.y+(sections[j].b.y-sections[j].a.y)*f+sections[j].ny*lift,
+				sections[j].a.z+(sections[j].b.z-sections[j].a.z)*f+sections[j].nz*lift);
+			silk_set_particle(&scene->particles[id],p);
+			scene->stock_uv[2u*id]=f;scene->stock_uv[2u*id+1u]=(float)j/(float)SILK_SADDLE_V;
+		}
+		for(j=0;j<SILK_SADDLE_V;j++)for(i=0;i<SILK_SADDLE_U;i++){
+			uint32_t a=base+j*saddle_cols+i,b=a+saddle_cols;
+			scene->stock_indices[cursor++]=a;scene->stock_indices[cursor++]=a+1u;
+			scene->stock_indices[cursor++]=b+1u;scene->stock_indices[cursor++]=a;
+			scene->stock_indices[cursor++]=b+1u;scene->stock_indices[cursor++]=b;
+		}
 	}
 	scene->stock_index_count=cursor;
 }
