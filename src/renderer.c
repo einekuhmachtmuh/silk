@@ -672,9 +672,9 @@ int silk_renderer_pick_particle(const SilkRenderer *r,const SilkSceneData *scene
 		float distance,u,v,w;
 		if(ia>=SILK_LEG_PARTICLE_COUNT||ib>=SILK_LEG_PARTICLE_COUNT||ic>=SILK_LEG_PARTICLE_COUNT)continue;
 		pa=&scene->particles[ia];pb=&scene->particles[ib];pc=&scene->particles[ic];
-		a=v3(pa->rest[0],pa->rest[1],pa->rest[2]);
-		b=v3(pb->rest[0],pb->rest[1],pb->rest[2]);
-		c=v3(pc->rest[0],pc->rest[1],pc->rest[2]);
+		a=(SilkVec3){pa->rest[0],pa->rest[1],pa->rest[2]};
+		b=(SilkVec3){pb->rest[0],pb->rest[1],pb->rest[2]};
+		c=(SilkVec3){pc->rest[0],pc->rest[1],pc->rest[2]};
 		if(silk_ray_triangle(origin,direction,a,b,c,&distance,&u,&v)&&distance<best){
 			best=distance;
 			w=1.0f-u-v;
