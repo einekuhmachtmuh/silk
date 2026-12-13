@@ -119,7 +119,7 @@ def format_scripts(source: str) -> str:
     def replace(match: re.Match[str]) -> str:
         nonlocal index
         index += 1
-        body = format_glsl_literals(match.group(2))
+        body = match.group(2)
         if not body.strip():
             return match.group(0)
 
@@ -147,6 +147,10 @@ def format_scripts(source: str) -> str:
                 ],
                 body,
             )
+
+        # Format literal GLSL after JavaScript. This order is important:
+        # JavaScript formatters may re-indent template literals.
+        body = format_glsl_literals(body)
         return match.group(1) + body + match.group(3)
 
     return SCRIPT_RE.sub(replace, source)
@@ -186,7 +190,12 @@ def main() -> int:
 
     if check_only:
         if formatted != normalized:
-            print("silk.html is not consistently formatted.", file=sys.stderr)
+            offset = next((i for i, pair in enumerate(zip(formatted, normalized)) if pair[0] != pair[1]), min(len(formatted), len(normalized)))
+            start = max(0, offset - 120)
+            end = offset + 240
+            print(f"silk.html is not consistently formatted near character {offset}.", file=sys.stderr)
+            print("Expected:", repr(normalized[start:end]), file=sys.stderr)
+            print("Produced:", repr(formatted[start:end]), file=sys.stderr)
             return 1
         print("silk.html HTML/CSS/JavaScript/GLSL formatting and JavaScript syntax: OK")
         return 0
