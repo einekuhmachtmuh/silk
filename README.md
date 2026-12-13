@@ -22,7 +22,7 @@ Then run:
 
     bash scripts/build.sh release
 
-The Makefile compiles C with -O3, statically links GCC support runtime where available, compiles all five HLSL entry points through D3DCompiler, checks the executable's PE import table, and creates:
+The Makefile compiles C with -O3, statically links GCC support runtime where available, compiles all eleven HLSL entry points through D3DCompiler, checks the executable's PE import table, and creates:
 
     dist/
       silk_native.exe
@@ -30,6 +30,7 @@ The Makefile compiles C with -O3, statically links GCC support runtime where ava
         solid.hlsl
         cloth_cs.hlsl
         stocking.hlsl
+        skirt.hlsl
 
 Windows UCRT64 CI has successfully built and packaged the current source; see [the successful build run](https://github.com/einekuhmachtmuh/silk/actions/runs/49091459718). Download the silk-native-windows-ucrt64 artifact from that run. Copy the entire dist folder to the target Windows PC. MSYS2 does not need to be installed there or added to PATH. Keep the shader directory beside the executable because HLSL is compiled when the application starts.
 
