@@ -427,6 +427,16 @@ static void silk_build_stockings(void *arg)
 			scene->stock_indices[cursor++]=b+1u;scene->stock_indices[cursor++]=a;
 			scene->stock_indices[cursor++]=b+1u;scene->stock_indices[cursor++]=b;
 		}
+		/* The original pelvic saddle chart reverses the regular grid winding. */
+		for(j=0;j<SILK_SADDLE_V;j++)for(i=0;i<SILK_SADDLE_U;i++){
+			uint32_t a=leg_count+j*saddle_cols+i,b=a+saddle_cols;
+			scene->stock_indices[cursor-6u]=a;
+			scene->stock_indices[cursor-5u]=b+1u;
+			scene->stock_indices[cursor-4u]=a+1u;
+			scene->stock_indices[cursor-3u]=a;
+			scene->stock_indices[cursor-2u]=b;
+			scene->stock_indices[cursor-1u]=b+1u;
+		}
 	}
 	scene->stock_index_count=cursor;
 }
