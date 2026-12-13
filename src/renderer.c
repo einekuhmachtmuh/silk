@@ -668,6 +668,8 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	D3D11_INPUT_ELEMENT_DESC skirt_elements[3];
 	D3D11_BUFFER_DESC cb_desc;
 	HRESULT hr;
+	const char *failure_stage = "Direct3D device creation";
+	char diagnostic[256];
 	UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
 
 	if (r == NULL || scene == NULL || window == NULL)
@@ -713,6 +715,9 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 									   &r->context);
 	if (FAILED(hr) || obtained != D3D_FEATURE_LEVEL_11_1)
 	{
+		silk_hresult_ok("create Direct3D 11.1 hardware device and swap chain", hr);
+		if (SUCCEEDED(hr))
+			OutputDebugStringA("Silk D3D11: required feature level 11_1 was not obtained.\\n");
 		MessageBoxW(window,
 					L"無法建立 Direct3D Feature Level 11_1 裝置。請確認 Windows 8+、WDDM 1.2 以上驅動程式及相容 GPU。",
 					L"Filament Native - Direct3D 初始化失敗",
@@ -931,7 +936,7 @@ fail:
 	if (pile_vs_blob != NULL)
 		silk_blob_release(pile_vs_blob);
 	MessageBoxW(window,
-				L"建立 D3D11 資源或編譯 HLSL 失敗。請查看 DebugView 的診斷訊息。",
+				L"建立 D3D11 資源或編譯 HLSL 失敗。詳細階段與 HRESULT 已輸出至 DebugView。",
 				L"Filament Native - 初始化失敗",
 				MB_OK | MB_ICONERROR);
 	silk_renderer_destroy(r);
