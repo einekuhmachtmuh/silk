@@ -13,3 +13,8 @@ tests/stitch_test.c
 tools/shadercheck.c
 src/renderer_pick.c
 src/stitch.c
+src/geometry.c
+src/geometry.h
+src/scene_internal.h
+src/scene.c
+src/skirt.c
