@@ -1,308 +1,308 @@
-struct Particle
+struct SilkParticle
 {
 	float4 position;
 	float4 velocity;
 	float4 rest;
 };
-struct StitchNode
+struct SilkStitchNode
 {
 	uint representative;
-	uint adjacentOffset;
-	uint adjacentCount;
-	uint faceOffset;
-	uint faceCount;
-	uint copyCount;
+	uint adjacent_offset;
+	uint adjacent_count;
+	uint face_offset;
+	uint face_count;
+	uint copy_count;
 	float weight;
-	float loadWeight;
+	float load_weight;
 };
-struct StitchFace
+struct SilkStitchFace
 {
 	uint a;
 	uint b;
 	uint c;
 };
-StructuredBuffer<Particle> SourceParticles : register(t0);
-StructuredBuffer<StitchNode> StitchNodes : register(t1);
-StructuredBuffer<uint> StitchParticleNode : register(t2);
-StructuredBuffer<uint> StitchAdjacency : register(t3);
-StructuredBuffer<StitchFace> StitchFaces : register(t4);
-RWStructuredBuffer<Particle> DestinationParticles : register(u0);
+StructuredBuffer<SilkParticle> source_particles : register(t0);
+StructuredBuffer<SilkStitchNode> stitch_nodes : register(t1);
+StructuredBuffer<uint> stitch_particle_nodes : register(t2);
+StructuredBuffer<uint> stitch_adjacency : register(t3);
+StructuredBuffer<SilkStitchFace> stitch_faces : register(t4);
+RWStructuredBuffer<SilkParticle> destination_particles : register(u0);
 
-cbuffer ClothParameters : register(b0)
+cbuffer SilkClothCB : register(b0)
 {
-	float gDt;
-	float gTime;
-	float gWindStrength;
-	float gDragStrength;
-	uint gParticleCount;
-	uint gGridU;
-	uint gGridV;
-	uint gGridStride;
-	uint gDragEnabled;
-	uint gDragIndex;
-	float gDragX;
-	float gDragY;
-	float gDragZ;
-	float gStiffness;
-	float gPad0;
-	float gPad1;
-	float gDragOriginX;
-	float gDragOriginY;
-	float gDragOriginZ;
-	float gPad2;
-	float gDragU;
-	float gDragV;
-	float gDragRadius;
-	float gPad4;
-	uint gStitchPatchEnabled;
-	uint3 gStitchPad;
+	float dt;
+	float time;
+	float wind_strength;
+	float drag_strength;
+	uint particle_count;
+	uint grid_u;
+	uint grid_v;
+	uint grid_stride;
+	uint drag_enabled;
+	uint drag_index;
+	float drag_x;
+	float drag_y;
+	float drag_z;
+	float stiffness;
+	float pad0;
+	float pad1;
+	float drag_origin_x;
+	float drag_origin_y;
+	float drag_origin_z;
+	float pad2;
+	float drag_u;
+	float drag_v;
+	float drag_radius;
+	float pad4;
+	uint stitch_patch_enabled;
+	uint3 stitch_pad;
 };
 
-static const float TAU = 6.28318530718;
-static const float SADDLE_ANGLE = 4.71238898038;
-static const uint SADDLE_START_ROW = 114;
-static const uint SADDLE_U = 16;
-static const uint SADDLE_V = 50;
-static const float TORSO_HEIGHT = 3.92;
+static const float tau = 6.28318530718;
+static const float saddle_angle = 4.71238898038;
+static const uint saddle_start_row = 114;
+static const uint saddle_u = 16;
+static const uint saddle_v = 50;
+static const float torso_height = 3.92;
 
-float PatchWeight(uint id, uint anchorLeg)
+float patch_weight(uint id, uint anchor_leg)
 {
-	uint leg = id / gGridStride;
-	uint local = id - leg * gGridStride;
-	uint cols = gGridU + 1;
+	uint leg = id / grid_stride;
+	uint local = id - leg * grid_stride;
+	uint cols = grid_u + 1;
 	uint row = local / cols;
 	uint column = local - row * cols;
-	if (leg != anchorLeg || row == 0 || row == gGridV)
+	if (leg != anchor_leg || row == 0 || row == grid_v)
 		return 0.0;
 
 	/* The source legPatch chart identifies the duplicate U seam with column 0. */
-	uint chartColumn = column == gGridU ? 0 : column;
-	float u = (float)chartColumn / (float)gGridU;
-	float deltaU = abs(u - gDragU);
-	deltaU = min(deltaU, 1.0 - deltaU);
+	uint chart_column = column == grid_u ? 0 : column;
+	float u = (float)chart_column / (float)grid_u;
+	float delta_u = abs(u - drag_u);
+	delta_u = min(delta_u, 1.0 - delta_u);
 
 	/* Radius is measured once at the grabbed row on the CPU and shared
 	 * by every particle in this patch, matching source legPatch(). */
-	float radius = gDragRadius;
-	float circumference = TAU * radius;
+	float radius = drag_radius;
+	float circumference = tau * radius;
 	float reach = min(.68, 2.6 * radius);
 	if (reach < 1.0e-5)
 		return 0.0;
 
-	float dx = deltaU * circumference;
-	float dy = abs((float)row / (float)gGridV - gDragV) * TORSO_HEIGHT;
-	float normalizedDistance = length(float2(dx / reach, dy / .73));
-	if (normalizedDistance >= 1.0)
+	float dx = delta_u * circumference;
+	float dy = abs((float)row / (float)grid_v - drag_v) * torso_height;
+	float normalized_distance = length(float2(dx / reach, dy / .73));
+	if (normalized_distance >= 1.0)
 		return 0.0;
 
-	float a = ((float)chartColumn / (float)gGridU - .5) * TAU;
+	float a = ((float)chart_column / (float)grid_u - .5) * tau;
 	float side = leg == 0 ? -1.0 : 1.0;
 	float theta = atan2(cos(a), side * sin(a));
-	if (row > SADDLE_START_ROW && abs(theta) > SADDLE_ANGLE)
+	if (row > saddle_start_row && abs(theta) > saddle_angle)
 		return 0.0;
 
-	return pow(saturate(1.0 - normalizedDistance), 2.35);
+	return pow(saturate(1.0 - normalized_distance), 2.35);
 }
 
-float3 StitchNodeNormal(uint nodeId, uint particleId)
+float3 stitch_node_normal(uint node_id, uint particle_id)
 {
-	StitchNode node = StitchNodes[nodeId];
+	SilkStitchNode node = stitch_nodes[node_id];
 	float3 across;
 	float3 vertical;
 	float3 normal;
-	if (node.copyCount > 1 && node.faceCount > 0)
+	if (node.copy_count > 1 && node.face_count > 0)
 	{
 		normal = 0.0;
-		for (uint i = 0u; i < node.faceCount; i++)
+		for (uint i = 0u; i < node.face_count; i++)
 		{
-			StitchFace face = StitchFaces[node.faceOffset + i];
-			float3 a = SourceParticles[face.a].position.xyz;
-			float3 b = SourceParticles[face.b].position.xyz;
-			float3 c = SourceParticles[face.c].position.xyz;
+			SilkStitchFace face = stitch_faces[node.face_offset + i];
+			float3 a = source_particles[face.a].position.xyz;
+			float3 b = source_particles[face.b].position.xyz;
+			float3 c = source_particles[face.c].position.xyz;
 			normal += cross(b - a, c - a);
 		}
 	}
-	else if (particleId < 2 * gGridStride)
+	else if (particle_id < 2 * grid_stride)
 	{
-		uint local = particleId % gGridStride;
-		uint row = local / (gGridU + 1);
-		uint column = local - row * (gGridU + 1);
-		uint base = (particleId / gGridStride) * gGridStride;
-		uint leftColumn = column == 0 ? gGridU - 1 : column - 1;
-		uint rightColumn = column == gGridU ? 1 : column + 1;
-		uint left = base + row * (gGridU + 1) + leftColumn;
-		uint right = base + row * (gGridU + 1) + rightColumn;
-		uint down = row > 0 ? particleId - (gGridU + 1) : particleId;
-		uint up = row < gGridV ? particleId + (gGridU + 1) : particleId;
-		across = SourceParticles[right].position.xyz - SourceParticles[left].position.xyz;
-		vertical = SourceParticles[up].position.xyz - SourceParticles[down].position.xyz;
+		uint local = particle_id % grid_stride;
+		uint row = local / (grid_u + 1);
+		uint column = local - row * (grid_u + 1);
+		uint base = (particle_id / grid_stride) * grid_stride;
+		uint left_column = column == 0 ? grid_u - 1 : column - 1;
+		uint right_column = column == grid_u ? 1 : column + 1;
+		uint left = base + row * (grid_u + 1) + left_column;
+		uint right = base + row * (grid_u + 1) + right_column;
+		uint down = row > 0 ? particle_id - (grid_u + 1) : particle_id;
+		uint up = row < grid_v ? particle_id + (grid_u + 1) : particle_id;
+		across = source_particles[right].position.xyz - source_particles[left].position.xyz;
+		vertical = source_particles[up].position.xyz - source_particles[down].position.xyz;
 		normal = cross(across, vertical);
 	}
 	else
 	{
-		uint local = particleId - 2 * gGridStride;
-		uint row = local / (SADDLE_U + 1);
-		uint column = local - row * (SADDLE_U + 1);
-		uint base = 2 * gGridStride;
-		uint left = base + row * (SADDLE_U + 1) + (column > 0 ? column - 1 : column);
-		uint right = base + row * (SADDLE_U + 1) + (column < SADDLE_U ? column + 1 : column);
-		uint down = row > 0 ? particleId - (SADDLE_U + 1) : particleId;
-		uint up = row < SADDLE_V ? particleId + (SADDLE_U + 1) : particleId;
-		across = SourceParticles[right].position.xyz - SourceParticles[left].position.xyz;
-		vertical = SourceParticles[up].position.xyz - SourceParticles[down].position.xyz;
+		uint local = particle_id - 2 * grid_stride;
+		uint row = local / (saddle_u + 1);
+		uint column = local - row * (saddle_u + 1);
+		uint base = 2 * grid_stride;
+		uint left = base + row * (saddle_u + 1) + (column > 0 ? column - 1 : column);
+		uint right = base + row * (saddle_u + 1) + (column < saddle_u ? column + 1 : column);
+		uint down = row > 0 ? particle_id - (saddle_u + 1) : particle_id;
+		uint up = row < saddle_v ? particle_id + (saddle_u + 1) : particle_id;
+		across = source_particles[right].position.xyz - source_particles[left].position.xyz;
+		vertical = source_particles[up].position.xyz - source_particles[down].position.xyz;
 		normal = cross(across, vertical);
 	}
-	float lengthSquared = dot(normal, normal);
-	return lengthSquared > 1.0e-16 ? normal * rsqrt(lengthSquared) : float3(0.0, 1.0, 0.0);
+	float length_squared = dot(normal, normal);
+	return length_squared > 1.0e-16 ? normal * rsqrt(length_squared) : float3(0.0, 1.0, 0.0);
 }
 
-[numthreads(64, 1, 1)] void CSMain(uint3 dispatchId : SV_DispatchThreadID)
+[numthreads(64, 1, 1)] void cloth_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
 {
-	uint id = dispatchId.x;
-	if (id >= gParticleCount)
+	uint id = dispatch_id.x;
+	if (id >= particle_count)
 		return;
-	Particle particle = SourceParticles[id];
-	if (gDragEnabled == 0)
+	SilkParticle particle = source_particles[id];
+	if (drag_enabled == 0)
 	{
 		particle.position = particle.rest;
 		particle.velocity = 0.0;
-		DestinationParticles[id] = particle;
+		destination_particles[id] = particle;
 		return;
 	}
 
-	if (gStitchPatchEnabled != 0)
+	if (stitch_patch_enabled != 0)
 	{
-		uint nodeId = StitchParticleNode[id];
-		if (nodeId == 0xffffffff)
+		uint node_id = stitch_particle_nodes[id];
+		if (node_id == 0xffffffff)
 		{
 			particle.position = particle.rest;
 			particle.velocity = 0.0;
-			DestinationParticles[id] = particle;
+			destination_particles[id] = particle;
 			return;
 		}
-		StitchNode node = StitchNodes[nodeId];
+		SilkStitchNode node = stitch_nodes[node_id];
 		if (node.weight <= 0.0)
 		{
 			particle.position = particle.rest;
 			particle.velocity = 0.0;
-			DestinationParticles[id] = particle;
+			destination_particles[id] = particle;
 			return;
 		}
 
-		Particle representative = SourceParticles[node.representative];
+		SilkParticle representative = source_particles[node.representative];
 		float3 displacement = representative.position.xyz - representative.rest.xyz;
-		float3 neighbourCoupling = 0.0;
-		for (uint k = 0u; k < node.adjacentCount; k++)
+		float3 neighbour_coupling = 0.0;
+		for (uint k = 0u; k < node.adjacent_count; k++)
 		{
-			uint adjacentId = StitchAdjacency[node.adjacentOffset + k];
-			StitchNode adjacentNode = StitchNodes[adjacentId];
-			Particle adjacent = SourceParticles[adjacentNode.representative];
-			neighbourCoupling += adjacent.position.xyz - adjacent.rest.xyz - displacement;
+			uint adjacent_id = stitch_adjacency[node.adjacent_offset + k];
+			SilkStitchNode adjacent_node = stitch_nodes[adjacent_id];
+			SilkParticle adjacent = source_particles[adjacent_node.representative];
+			neighbour_coupling += adjacent.position.xyz - adjacent.rest.xyz - displacement;
 		}
 
 		float3 target = 0.0;
-		if (gDragEnabled == 1)
-			target = float3(gDragX - gDragOriginX, gDragY - gDragOriginY, gDragZ - gDragOriginZ);
-		float3 normal = StitchNodeNormal(nodeId, node.representative);
-		float normalLoad = dot(target, normal);
-		float lift = max(0.0, normalLoad);
+		if (drag_enabled == 1)
+			target = float3(drag_x - drag_origin_x, drag_y - drag_origin_y, drag_z - drag_origin_z);
+		float3 normal = stitch_node_normal(node_id, node.representative);
+		float normal_load = dot(target, normal);
+		float lift = max(0.0, normal_load);
 		float slide = 0.08 + 0.60 * smoothstep(0.09, 0.44, lift);
-		float shear = length(target - normalLoad * normal);
+		float shear = length(target - normal_load * normal);
 		float outward = (1.0 - slide) * lift + 0.25 * shear;
 		target = slide * target + outward * normal;
 
-		float damping = gDragEnabled == 1 ? 34.0 : 2.0 * sqrt(gStiffness);
-		float3 force = (target * node.weight - displacement) * gStiffness + neighbourCoupling * gDragStrength;
-		float3 velocity = (representative.velocity.xyz + force * gDt) * exp(-damping * gDt);
-		float3 nextPosition = representative.rest.xyz + displacement + velocity * gDt;
-		particle.position = float4(nextPosition, 1.0);
+		float damping = drag_enabled == 1 ? 34.0 : 2.0 * sqrt(stiffness);
+		float3 force = (target * node.weight - displacement) * stiffness + neighbour_coupling * drag_strength;
+		float3 velocity = (representative.velocity.xyz + force * dt) * exp(-damping * dt);
+		float3 next_position = representative.rest.xyz + displacement + velocity * dt;
+		particle.position = float4(next_position, 1.0);
 		particle.velocity = float4(velocity, 0.0);
-		DestinationParticles[id] = particle;
+		destination_particles[id] = particle;
 		return;
 	}
 
-	uint legParticleCount = 2 * gGridStride;
-	if (id >= legParticleCount)
+	uint leg_particle_count = 2 * grid_stride;
+	if (id >= leg_particle_count)
 	{
-		DestinationParticles[id] = particle;
+		destination_particles[id] = particle;
 		return;
 	}
 
-	uint anchorLeg = gDragIndex / gGridStride;
-	float weight = PatchWeight(id, anchorLeg);
+	uint anchor_leg = drag_index / grid_stride;
+	float weight = patch_weight(id, anchor_leg);
 	if (weight <= 0.0)
 	{
 		particle.position = particle.rest;
 		particle.velocity = 0.0;
-		DestinationParticles[id] = particle;
+		destination_particles[id] = particle;
 		return;
 	}
 
-	uint local = id - (id / gGridStride) * gGridStride;
-	uint cols = gGridU + 1;
+	uint local = id - (id / grid_stride) * grid_stride;
+	uint cols = grid_u + 1;
 	uint row = local / cols;
 	uint column = local - row * cols;
-	uint chartColumn = column == gGridU ? 0 : column;
-	uint base = (id / gGridStride) * gGridStride;
-	uint leftColumn = chartColumn == 0 ? gGridU - 1 : chartColumn - 1;
-	uint rightColumn = chartColumn == gGridU - 1 ? 0 : chartColumn + 1;
-	uint left = base + row * cols + leftColumn;
-	uint right = base + row * cols + rightColumn;
-	uint down = base + (row - 1) * cols + chartColumn;
-	uint up = base + (row + 1) * cols + chartColumn;
+	uint chart_column = column == grid_u ? 0 : column;
+	uint base = (id / grid_stride) * grid_stride;
+	uint left_column = chart_column == 0 ? grid_u - 1 : chart_column - 1;
+	uint right_column = chart_column == grid_u - 1 ? 0 : chart_column + 1;
+	uint left = base + row * cols + left_column;
+	uint right = base + row * cols + right_column;
+	uint down = base + (row - 1) * cols + chart_column;
+	uint up = base + (row + 1) * cols + chart_column;
 
-	float3 restP = particle.rest.xyz;
-	float3 displacement = particle.position.xyz - restP;
-	float3 neighbourCoupling = 0.0;
-	Particle other;
-	float3 otherDisplacement;
+	float3 rest_position = particle.rest.xyz;
+	float3 displacement = particle.position.xyz - rest_position;
+	float3 neighbour_coupling = 0.0;
+	SilkParticle other;
+	float3 other_displacement;
 
-	if (PatchWeight(left, anchorLeg) > 0.0)
+	if (patch_weight(left, anchor_leg) > 0.0)
 	{
-		other = SourceParticles[left];
-		otherDisplacement = other.position.xyz - other.rest.xyz;
-		neighbourCoupling += otherDisplacement - displacement;
+		other = source_particles[left];
+		other_displacement = other.position.xyz - other.rest.xyz;
+		neighbour_coupling += other_displacement - displacement;
 	}
-	if (PatchWeight(right, anchorLeg) > 0.0)
+	if (patch_weight(right, anchor_leg) > 0.0)
 	{
-		other = SourceParticles[right];
-		otherDisplacement = other.position.xyz - other.rest.xyz;
-		neighbourCoupling += otherDisplacement - displacement;
+		other = source_particles[right];
+		other_displacement = other.position.xyz - other.rest.xyz;
+		neighbour_coupling += other_displacement - displacement;
 	}
-	if (PatchWeight(down, anchorLeg) > 0.0)
+	if (patch_weight(down, anchor_leg) > 0.0)
 	{
-		other = SourceParticles[down];
-		otherDisplacement = other.position.xyz - other.rest.xyz;
-		neighbourCoupling += otherDisplacement - displacement;
+		other = source_particles[down];
+		other_displacement = other.position.xyz - other.rest.xyz;
+		neighbour_coupling += other_displacement - displacement;
 	}
-	if (PatchWeight(up, anchorLeg) > 0.0)
+	if (patch_weight(up, anchor_leg) > 0.0)
 	{
-		other = SourceParticles[up];
-		otherDisplacement = other.position.xyz - other.rest.xyz;
-		neighbourCoupling += otherDisplacement - displacement;
+		other = source_particles[up];
+		other_displacement = other.position.xyz - other.rest.xyz;
+		neighbour_coupling += other_displacement - displacement;
 	}
 
 	float3 target = 0.0;
-	if (gDragEnabled == 1)
-		target = float3(gDragX - gDragOriginX, gDragY - gDragOriginY, gDragZ - gDragOriginZ);
-	float damping = gDragEnabled == 1 ? 34.0 : 12.55;
-	float3 force = (target * weight - displacement) * gStiffness + neighbourCoupling * gDragStrength;
-	float3 velocity = (particle.velocity.xyz + force * gDt) * exp(-damping * gDt);
-	float3 nextPosition = restP + displacement + velocity * gDt;
+	if (drag_enabled == 1)
+		target = float3(drag_x - drag_origin_x, drag_y - drag_origin_y, drag_z - drag_origin_z);
+	float damping = drag_enabled == 1 ? 34.0 : 12.55;
+	float3 force = (target * weight - displacement) * stiffness + neighbour_coupling * drag_strength;
+	float3 velocity = (particle.velocity.xyz + force * dt) * exp(-damping * dt);
+	float3 next_position = rest_position + displacement + velocity * dt;
 
-	float3 restAcross = SourceParticles[right].rest.xyz - SourceParticles[left].rest.xyz;
-	float3 restVertical = SourceParticles[up].rest.xyz - SourceParticles[down].rest.xyz;
-	float3 surfaceNormal = normalize(cross(restAcross, restVertical));
-	float signedOffset = dot(nextPosition - restP, surfaceNormal);
-	if (signedOffset < -.003)
+	float3 rest_across = source_particles[right].rest.xyz - source_particles[left].rest.xyz;
+	float3 rest_vertical = source_particles[up].rest.xyz - source_particles[down].rest.xyz;
+	float3 surface_normal = normalize(cross(rest_across, rest_vertical));
+	float signed_offset = dot(next_position - rest_position, surface_normal);
+	if (signed_offset < -.003)
 	{
-		nextPosition += surfaceNormal * (-.003 - signedOffset);
-		float inward = dot(velocity, surfaceNormal);
+		next_position += surface_normal * (-.003 - signed_offset);
+		float inward = dot(velocity, surface_normal);
 		if (inward < 0.0)
-			velocity -= surfaceNormal * inward;
+			velocity -= surface_normal * inward;
 	}
 
-	particle.position = float4(nextPosition, 1.0);
+	particle.position = float4(next_position, 1.0);
 	particle.velocity = float4(velocity, 0.0);
-	DestinationParticles[id] = particle;
+	destination_particles[id] = particle;
 }
