@@ -1011,8 +1011,8 @@ static SilkVec3 silk_geometry_sample_body_point(void *opaque, float u, float v)
 	if (ctx->kind == 0)
 	{
 		const float theta = silk_geometry_calculate_leg_azimuth(u, ctx->side);
-		const float height = silk_geometry_calculate_course_height(
-			v * SILK_GEOMETRY_TORSO_HEIGHT, silk_geometry_calculate_course_offset(theta));
+		const float height = silk_geometry_calculate_course_height(v * SILK_GEOMETRY_TORSO_HEIGHT,
+																   silk_geometry_calculate_course_offset(theta));
 		return silk_geometry_sample_leg_point(u, height / SILK_GEOMETRY_TORSO_HEIGHT, ctx->side, 0.0f);
 	}
 	if (ctx->kind == 1)
@@ -1397,8 +1397,8 @@ static int silk_geometry_append_mesh(
 	const uint32_t base = mesh->vertex_count;
 	const uint32_t saddle_start_row = (uint32_t)floorf(3.18f / SILK_GEOMETRY_TORSO_HEIGHT * (float)vc + 0.5f);
 	SilkVertex *vertices = (SilkVertex *)realloc(mesh->vertices, (size_t)(base + count) * sizeof(SilkVertex));
-	uint32_t *indices = (uint32_t *)realloc(
-		mesh->indices, (size_t)(mesh->index_count + index_capacity) * sizeof(uint32_t));
+	uint32_t *indices =
+		(uint32_t *)realloc(mesh->indices, (size_t)(mesh->index_count + index_capacity) * sizeof(uint32_t));
 	uint32_t i, j, k = 0u;
 	if (!vertices || !indices)
 	{
