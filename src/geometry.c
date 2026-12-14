@@ -1433,8 +1433,10 @@ void silk_geometry_build_stockings(void *arg)
 	const uint32_t grid = cols * rows, leg_count = 2u * grid;
 	const uint32_t saddle_cols = SILK_STOCKING_SADDLE_GRID_U + 1u, saddle_rows = SILK_STOCKING_SADDLE_GRID_V + 1u;
 	const uint32_t saddle_count = saddle_cols * saddle_rows, total = leg_count + saddle_count;
-	const uint32_t index_capacity = 2u * SILK_STOCKING_GRID_U * SILK_STOCKING_GRID_V * 6u + SILK_STOCKING_SADDLE_GRID_U * SILK_STOCKING_SADDLE_GRID_V * 6u;
-	const uint32_t saddle_start = (uint32_t)floorf(3.18f / SILK_GEOMETRY_TORSO_HEIGHT * (float)SILK_STOCKING_GRID_V + .5f);
+	const uint32_t index_capacity = 2u * SILK_STOCKING_GRID_U * SILK_STOCKING_GRID_V * 6u +
+									SILK_STOCKING_SADDLE_GRID_U * SILK_STOCKING_SADDLE_GRID_V * 6u;
+	const uint32_t saddle_start =
+		(uint32_t)floorf(3.18f / SILK_GEOMETRY_TORSO_HEIGHT * (float)SILK_STOCKING_GRID_V + .5f);
 	const uint32_t saddle_end = (uint32_t)ceilf(3.42f / SILK_GEOMETRY_TORSO_HEIGHT * (float)SILK_STOCKING_GRID_V);
 	SilkSaddleSection sections[SILK_STOCKING_SADDLE_GRID_V + 1u];
 	float section_theta[SILK_STOCKING_SADDLE_GRID_V + 1u], section_y[SILK_STOCKING_SADDLE_GRID_V + 1u];
@@ -1482,8 +1484,9 @@ void silk_geometry_build_stockings(void *arg)
 	{
 		float theta = SILK_GEOMETRY_SADDLE_ANGLE;
 		section_theta[row] = theta;
-		section_y[row] = silk_geometry_calculate_course_height(
-			(float)j * SILK_GEOMETRY_TORSO_HEIGHT / (float)SILK_STOCKING_GRID_V, silk_geometry_calculate_course_offset(theta));
+		section_y[row] =
+			silk_geometry_calculate_course_height((float)j * SILK_GEOMETRY_TORSO_HEIGHT / (float)SILK_STOCKING_GRID_V,
+												  silk_geometry_calculate_course_offset(theta));
 		sections[row] = silk_geometry_sample_saddle_section(section_theta[row], section_y[row]);
 		row++;
 	}
@@ -1500,8 +1503,9 @@ void silk_geometry_build_stockings(void *arg)
 	{
 		float theta = -SILK_GEOMETRY_SADDLE_ANGLE;
 		section_theta[row] = theta;
-		section_y[row] = silk_geometry_calculate_course_height(
-			(float)j * SILK_GEOMETRY_TORSO_HEIGHT / (float)SILK_STOCKING_GRID_V, silk_geometry_calculate_course_offset(theta));
+		section_y[row] =
+			silk_geometry_calculate_course_height((float)j * SILK_GEOMETRY_TORSO_HEIGHT / (float)SILK_STOCKING_GRID_V,
+												  silk_geometry_calculate_course_offset(theta));
 		sections[row] = silk_geometry_sample_saddle_section(theta, section_y[row]);
 		row++;
 	}

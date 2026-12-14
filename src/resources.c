@@ -101,7 +101,8 @@ silk_resources_wic_set_failure(char *error, size_t error_capacity, const char *n
 				 step != NULL ? step : "unknown operation");
 }
 
-static int silk_resources_check_wic_result(char *error, size_t error_capacity, const char *name, const char *step, HRESULT hr)
+static int
+silk_resources_check_wic_result(char *error, size_t error_capacity, const char *name, const char *step, HRESULT hr)
 {
 	if (SUCCEEDED(hr))
 		return 1;
