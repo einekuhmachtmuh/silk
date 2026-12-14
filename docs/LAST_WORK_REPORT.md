@@ -1,115 +1,126 @@
 # LAST WORK REPORT
 
 日期：2026-12-14  
-專案分支：`native-d3d11-foundation`  
-本次起始 HEAD：`f3492ba6f57a85d32c471b3b3044a37772c5dc0f`  
-功能修改 commit：`7c64b5b73f2ea98c37202a2511e558af7f5a9f0b`  
-CI Allman formatting commit：`ac9fb02de2167028c4d4f169101fb284bc1333ee`  
-本次報告更新前程式碼 HEAD：`ac9fb02de2167028c4d4f169101fb284bc1333ee`
+專案分支：\`native-d3d11-foundation\`  
+本次起始 HEAD：\`47ee088fb2cbeb62ac7c74d566a2628ef0764215\`  
+本次最終程式碼 HEAD：\`536b71fe39519e7555c711b56672a7aa6e9581bc\`
 
-## 1. 工作前檢查
+## 1. 工作前檢查與範圍
 
-- 工作開始前已完整讀取前一份 `docs/LAST_WORK_REPORT.md`（blob `2e7d957de62d74dec260a1b17e2946deec29d588`）。
-- 已讀取 `docs/NAMING_CONVENTIONS.md`（blob `39151c985d9222d0b7d24af0a917091797d6956c`）及 `.clang-format`。自有 C 識別字遵循模組前綴／snake_case，型別遵循 `SilkPascalCase`，縮排使用 Tab，大括號使用 Allman style。
-- 已完整取得本分支 `silk.html`，blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`，大小約 1.94 MB、43,937 lines；區分 Three.js bundled library 與應用程式程式碼，檢查相機、輸入、picking、衣物互動及動畫更新流程。
-- 已讀取並視覺檢查 `test10_1.png`、`test10_2.png`、`test10_3.png`。三者 SHA 分別為 `066e390b56d4d124e2a0c712b17abdcf6bbfcd17`、`f402f6f4afccb8b8fcf51d68ca1cdc67ed316200`、`6a3b74708241e967af8efa7ee606ed7518bb1ad7`。
+- 工作前重新完整讀取本文件（原 blob：\`63c2b2dbe2777fa5f30dcc7319d6fa7ba2e29b39\`）及 \`docs/NAMING_CONVENTIONS.md\`。
+- 取得完整 \`silk.html\`（43,937 lines，blob：\`3d303ec2fd11c47990f9ad715b72a2d09ec246ec\`），並追查與本次現象直接相關的 body／tights geometry、stitch topology、drag physics、collision hull、skirt simulation 及動畫更新順序。
+- 視覺檢查 \`test10_1.png\`、\`test10_2.png\`、\`test10_3.png\`。三張圖的 blob SHA 依序為 \`066e390b56d4d124e2a0c712b17abdcf6bbfcd17\`、\`f402f6f4afccb8b8fcf51d68ca1cdc67ed316200\`、\`6a3b74708241e967af8efa7ee606ed7518bb1ad7\`。
+- C 源碼遵循命名規範；CI 的 pinned clang-format 與格式檢查已驗證 Allman formatting。未修改原始 HTML、裙子模擬或相機輸入。
 
-## 2. 原始 silk.html 與 native 相機流程比較
+## 2. test10 現象與原始流程比較
 
-### 原始 silk.html
+| 測試圖 | 實際現象 | 分析 |
+|---|---|---|
+| test10_1 | 臀溝附近內褲輪廓穿出，局部皮膚可見 | 上襠／臀部接合處的覆蓋與 outward constraint 需要檢查。 |
+| test10_2 | 大腿內側皮膚裸露並延伸至前側 | 除上襠以外，還涉及腿部布料與身體表面的碰撞；不能只靠材質不透明度處理。 |
+| test10_3 | 裙內出現大量交錯三角形，裙子整體輪廓仍正常 | 外觀不像一般裙褶；可能涉及絲襪動態三角形拉伸、自交或裙子 collision-hull 接觸資料，單張畫面不足以判定唯一根因。 |
 
-1. `cameraFocus` 保存相機注視點；`positionCamera()` 依 yaw、pitch 設定 camera position，呼叫 `lookAt(cameraFocus)` 並更新 world matrix。
-2. `zoomAnchor()` 透過 raycaster 對可檢視物件或相機平面取樣，取得縮放／平移錨點。
-3. `placeZoom()` 從 `camera.matrixWorld` 取出 screen-right 與 screen-up，依滑鼠位移和視野高度／畫布高度更新 `cameraFocus`，再更新 projection。
-4. 原始頁面的右鍵在 `capturePointer()` 中屬於 orbit/rotation；中鍵或 Alt+左鍵則使用 anchor-based camera gesture。雙指手勢另負責縮放及平移。
-5. `animate()` 每幀平滑更新 yaw/pitch，再呼叫 `positionCamera()`，最後執行布料模擬、變形更新及 render。
+原始 silk.html 的相關流程：
 
-### native 原有流程
+1. 上襠由兩側 tights chart 經八段 rise bands 和 stitch topology 接合；\`risePatch()\` 透過 stitched adjacency 把拖曳作用傳遞至共縫粒子。
+2. 上襠 \`physics()\` 以 rest-surface normal 限制位移不得進入布料內側；下腿另外使用 \`clearLegSurface()\` 及 \`clearPatchFaces()\` 處理身體表面與拉長三角形的穿透。
+3. 動畫固定步進先更新 tights physics 並把變形後的實際粒子位置 deposit 到 \`dressHull\`，再更新 \`drape.step()\` 的裙子模擬。
+4. C 版上襠 stitch patch 原本未完整執行相同的 outward-only 位移限制；C 版 tights support 的 seam normal blend 也比 HTML 提早終止。
+5. C 版下腿碰撞尚未完整等價於 HTML 的 \`clearLegSurface()\`／\`clearPatchFaces()\`。另外，native GPU tights 與 CPU skirt 分開更新；目前裙子接觸以拖曳路徑的取樣點近似，並非從 GPU 取得每粒子變形後的位置。這仍是 test10_3 的一項重要待查差異。
 
-- `silk_renderer_update_camera()` 以固定基準 target、yaw、pitch 建立 left-handed view matrix 及 orthographic projection。
-- `silk_win32_window_proc()` 的左鍵負責絲襪抓取、裙子拖曳，或在未命中可互動表面時旋轉相機；滾輪控制 distance。
-- `silk_renderer_pick_surface()` 另行重建相機射線，因此相機視圖改變時，CPU picking 必須同步使用相同 camera transform。
-- 原本沒有 camera pan offset，也沒有右鍵平移的 Win32 message handling。
+## 3. 本次實作
 
-### 本次差異修正
+### 3.1 上襠 outward constraint 與 rest normal
 
-使用者明確要求 native 右鍵平移，因此本次不照搬原始頁面「右鍵旋轉」的配置，而是把右鍵指定為平移，左鍵既有功能及滾輪縮放維持不變。
+修改 \`shaders/cloth_cs.hlsl\`：
 
-- `SilkRenderer.camera_pan_world` 保存世界座標平移量。
-- `silk_renderer_pan_camera()` 依目前 yaw/pitch 計算 camera basis：
-  - screen-right = `(-cos(yaw), 0, sin(yaw))`
-  - screen-up = `(-sin(yaw)sin(pitch), cos(pitch), -cos(yaw)sin(pitch))`
-  - 每像素世界位移 = orthographic camera height / viewport pixel height。
-- 滑鼠增量沿 screen-right 與 screen-down 方向平移 camera target；eye 與 target 同步平移，故不改變 yaw/pitch。沒有加入額外邊界限制，以保留視覺偵錯所需的自由移動。
-- `silk_renderer_update_camera()` 將同一 offset 套用於 target 和 eye。
-- `silk_renderer_pick_surface()` 的 ray origin 使用相同平移後的 target，避免畫面平移後 picking 仍對準舊視角。drag delta 的 basis 原本就是 camera-relative，僅計算相對位移，不需要額外套用 world offset。
-- Win32 端以 `WM_RBUTTONDOWN`、`WM_MOUSEMOVE`、`WM_RBUTTONUP` 和 mouse capture 實作連續拖曳；capture 遺失、取消模式或失去焦點時清除平移狀態。右鍵平移期間忽略左鍵操作，避免兩種互動同時修改狀態；左鍵已在操作絲襪／裙子／旋轉時不啟動右鍵平移。
+- stitched face normal 和 fallback finite-difference normal 改由 rest positions 計算，避免投影方向隨每輪變形網格而漂移。
+- upper rise patch 算出 next position 後，計算其相對 rest position 沿法線的 inward component；若小於零，便移除該 inward component。這對應原始 HTML 上襠 physics 的 outward-only projection。
+- 下腿 chart 的 collision normal 由 rest mesh 的 U/V finite differences 計算，再正規化並保留退化 fallback。
+- **沒有保留額外的左右腿 \`±side\` 法線乘數。** 實際 UV／grid 參數化已包含鏡像方向；額外翻轉會令其中一側與實際 triangle winding 相反。
 
-這是 O(1) 的 CPU camera-state 更新，不增加 GPU buffer、shader、draw call 或 cloth simulation 工作。視野縮放與解析度改變時，移動速度仍按實際每像素世界尺度調整。
+### 3.2 上襠 seam normal blend 範圍
 
-## 3. 程式修改
+修改 \`src/geometry.c\`：
 
-功能 commit `7c64b5b` 修改：
+- 原本 seam normal blend 使用固定的 \`y < 3.444f\`。
+- 改為依 \`SILK_GEOMETRY_TORSO_HEIGHT\` 及 \`SILK_STOCKING_GRID_V\` 計算 welded height，再延伸至 \`welded_height + 0.05f\`，與 \`silk.html\` 的 \`weldedHeight + 0.05\` 規則一致。
 
-- `src/app.h`：新增 camera-pan 狀態及滑鼠位置。
-- `src/win32_app.c`：加入右鍵拖曳、mouse capture 與取消／失焦清理。
-- `src/renderer.h`：加入 camera pan world offset 及函式宣告。
-- `src/renderer.c`：加入 camera-relative 平移計算，並將 offset 套用到 view matrix。
-- `src/renderer_pick.c`：讓 CPU picking 射線跟隨平移後的 camera。
+### 3.3 材質規格
 
-CI 自動依專案 `.clang-format` 執行格式化，另產生 commit `ac9fb02`；該 commit 只調整 `renderer.c`、`renderer_pick.c` 的 initializer 換行，沒有演算法變更。
+修改 \`shaders/stocking.hlsl\`：
 
-沒有修改 `silk.html`、geometry、cloth/skirt simulation、HLSL、材質參數或貼圖。
+- denier 常數由暫時比較用的 \`50.0\` 改為專案指定的 \`120.0\`。
+- 保留墨黑材質及預設彈性；沒有新增設定選項。
 
-## 4. 驗證
+原始 HTML 有一項資料不一致：畫面文字標示 120D，但其 JavaScript \`fabric.denier\` 及滑桿初值仍為 20。本次遵循 native 專案明確規格設定 120D，未擅自修改 \`silk.html\`。
 
-GitHub Actions Windows UCRT64 workflow：
+### 3.4 Regression test
 
-- Run：49314998653  
-  https://github.com/einekuhmachtmuh/silk/actions/runs/49314998653
-- 結果：success。
-- `silk.html` formatting 及 JavaScript syntax 檢查通過。
-- clang-format 19.1.7 dry-run／Werror、HTML/CSS/JavaScript/GLSL formatting、shell syntax 與 `git diff --check` 通過。
-- MinGW UCRT64 Release build 使用 `-std=c11 -O3 -Wall -Wextra -Werror`，編譯及連結成功。
-- 所有 HLSL entry points 編譯成功：solid、stocking、cloth compute、skirt、pile、hem、waistband。
-- `stitch_test`：shared stocking topology tests passed。
-- `wool_test`：512x512 brushed wool texture test passed。
-- `resource_test`：三張 skin textures 載入及 mip levels 檢查通過。
-- `geometry_test`：native scene geometry tests passed（body=58201、briefs=43937、stocking=36378/209856、skirt=21349）。
-- PE import audit 通過，沒有 MinGW/MSYS2 runtime DLL imports。
-- Windows UCRT64 portable artifact 已上傳：`silk-native-windows-ucrt64`，artifact ID `16766461965`，511,667 bytes，SHA-256 `52b5ecc589c0af8b7854fa1fba197b645c9ec0da573fa1ecec641ea4b5207883`。
+修改 \`tests/geometry_test.c\`：
 
-CI 證明編譯、shader、既有 CPU tests 及 package 流程通過；**尚未在實體 Direct3D 11 GPU 上執行程式並驗證右鍵手勢，也沒有新視角截圖**，不可把 CI 成功等同於實機互動已確認。
+- 新增左右 tights chart 的 collision-normal orientation test。
+- 從實際 \`stock_indices\` 三角面計算 area-weighted face normals，再與 GPU 所用 rest-grid finite-difference normals 比較方向。
+- 取樣兩側各 75 個內側／前側網格點；檢查退化 normal、索引越界及方向相反。
+- 測試不增加執行時 GPU 工作、GPU readback 或 draw calls。
 
-## 5. test10 現象與後續待辦
+## 4. CI 與測試
 
-- `test10_1.png`：可見臀部中線附近內褲局部穿出，以及大腿內側皮膚裸露。
-- `test10_2.png`：內側裸露區延伸至較前方。
-- `test10_3.png`：紅圈附近可見不規則、呈多邊形／三角片狀的視覺異常；單張畫面不足以判定是 skirt collision、動態幾何、自交、normal 或其他渲染問題。
+最終成功 workflow：
 
-這些問題本次均未修正。前次 `geometry.c` 對 body leg chart 的 course-height mapping 與 medial-cell culling 修正仍在分支上，但 test10 的新畫面表示「實際裸露已解決」尚未獲得證明；後續應用右鍵平移從正面、內側、後側及裙內視角重新檢查，再沿原始 `silk.html` 的幾何建立、brief fitting、stocking topology、skirt collision 與 draw order 逐項比較，不應直接以提高 opacity 或更改 denier 掩蓋幾何問題。
+- Run：49328161288  
+  https://github.com/einekuhmachtmuh/silk/actions/runs/49328161288
+- 結果：Windows UCRT64 workflow 全部成功，包括 formatter／syntax、MinGW release build、HLSL compile、tests、PE audit 及 portable artifact upload。
+- HLSL Shader Model 5.0 編譯成功：solid VS/PS、stocking VS/PS、cloth compute CS、skirt VS/PS、pile VS/PS、hem PS、waistband PS。
+- Shared stocking topology test passed。
+- 512x512 brushed wool texture test passed。
+- WIC 外部 skin texture tests passed。
+- Native scene geometry tests passed：body=58201、briefs=43937、stocking=36378 vertices／209856 indices、skirt=21349。
+- PE import audit：沒有 MinGW／MSYS2 runtime DLL imports。
+- Portable artifact：\`silk-native-windows-ucrt64\`，ID \`16776345999\`，511,652 bytes；SHA-256 \`5efc0993b4b0887cc520b881171619178e6c1037477686268f955562daebe1b0\`。可從上述 Actions run 的 Artifacts 下載。
 
-前次報告中的 50D 暫時比較設定本次保持不動。它不是本次平移功能的修改項目，也不作為裸露問題的修正；專案原定材質目標仍是墨黑 120D、預設彈性。
+本輪 regression test 開發期間曾有測試失敗，均已依 log 修正，沒有隱去：
 
-## 6. 保留的專案限制
+- 初版誤用 \`stitch_faces\` 作為整條腿的 face normal 來源，低位粒子依原設計沒有 incident stitch faces。
+- 第二版再以錯誤高度條件篩選，仍取不到有效 stitching samples。
+- 改用 \`stock_indices\` 後，測試揭露舊版 \`-side\` 預期與 chart 1 實際 triangle winding 相反；已移除 shader 中錯誤的額外 side sign，並同步修正測試公式。
+- 最終版測試與 shader 使用相同的 grid winding 計算，CI 完整通過。
 
-本次未加入背景音樂、tear/hole/repair、獨立拉絲襪手模型、設置列表、額外絲襪彈性或裙款選項；未改變 shader 與 textures 的執行檔相鄰目錄部署規則。未修改既有 GPU／CPU 工作分配及多執行緒流程。
+**驗證界線：**CI 的 Windows runner 證明了 UCRT 編譯、shader compilation、WARP input-layout validation、幾何／資源測試及封裝成功；本次沒有在使用者的實體 D3D11 GPU 上操作程式，也沒有產生 test10 修正後的新截圖。因此不能宣稱 test10_1／10_2 的視覺穿透已由實機證實消失，也不能宣稱 test10_3 已解決。
 
-## 7. 相關來源
+## 5. 尚未完成與下一輪應驗證項目
 
-- 分支：https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-foundation
-- 原始頁面：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
-- 命名規範：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md
-- 本次測試圖：
+1. **內側及前側裸露：**native 尚未完整移植 HTML 的 \`clearLegSurface()\` 和 \`clearPatchFaces()\`。若本輪 outward constraint 與 seam 修正後仍有裸露，下一步應補齊 body／peer-thigh surface collision 及 stretched-face edge/center checks，而不是改 denier 或 opacity。
+2. **裙內三角形異常：**本次沒有修改裙子 mesh、skirt collision hull 或 skirt shader。應用同一拉動路徑重新實測；若裙面異常仍存在，須追查 native 以 drag-path samples 近似 HTML 逐粒子 deposit 的差異。直接每幀 GPU readback 可能造成 CPU/GPU synchronization stall，未證明必要前不應加入。
+3. **外觀確認：**請以本次 artifact 在實際目標 GPU 重做 test10_1、test10_2、test10_3，視角與拉動位置盡量保持一致，才能判定覆蓋與裙面效果是否等價或更好。
+
+## 6. 既有相機功能狀態
+
+前次已完成的右鍵 camera pan 保留在本分支：camera offset 同時套用於 view matrix 與 CPU picking；Win32 mouse capture、失焦／取消清理及左鍵互動互斥狀態均未在本次修改。本次沒有改相機、滑鼠操作、裙款或 renderer draw order。
+
+## 7. 本次修改檔案
+
+- \`shaders/cloth_cs.hlsl\`
+- \`src/geometry.c\`
+- \`shaders/stocking.hlsl\`
+- \`tests/geometry_test.c\`
+
+未修改 \`silk.html\`、裙子模擬與 shader、textures、Win32 input、renderer 或既有 camera pan。
+
+## 8. 來源與檔案
+
+- Branch：https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-foundation
+- Original reference：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
+- Naming conventions：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md
+- Test images：
   - https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/tests/result/test10_1.png
   - https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/tests/result/test10_2.png
   - https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/tests/result/test10_3.png
-- 本次修改：
-  - https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/win32_app.c
-  - https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer.c
-  - https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer_pick.c
-  - https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer.h
-  - https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/app.h
-- 功能 commit：https://github.com/einekuhmachtmuh/silk/commit/7c64b5b73f2ea98c37202a2511e558af7f5a9f0b
-- Allman formatting commit：https://github.com/einekuhmachtmuh/silk/commit/ac9fb02de2167028c4d4f169101fb284bc1333ee
-- CI：https://github.com/einekuhmachtmuh/silk/actions/runs/49314998653
+- Changed files：
+  - https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/cloth_cs.hlsl
+  - https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/geometry.c
+  - https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/stocking.hlsl
+  - https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/tests/geometry_test.c
+  - https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/LAST_WORK_REPORT.md
+- Final code commit：https://github.com/einekuhmachtmuh/silk/commit/536b71fe39519e7555c711b56672a7aa6e9581bc
+- Final successful CI：https://github.com/einekuhmachtmuh/silk/actions/runs/49328161288
