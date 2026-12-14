@@ -300,6 +300,111 @@ cleanup:
 	return success;
 }
 
+
+static int silk_test_stocking_collision_normal_orientation(const SilkSceneData *scene)
+{
+	const uint32_t columns = SILK_STOCKING_GRID_U + 1u;
+	const uint32_t stride = SILK_STOCKING_GRID_VERTEX_COUNT;
+	uint32_t leg, row, column, tested = 0u;
+
+	if (scene == NULL || scene->particles == NULL || scene->stock_stitch_ids == NULL ||
+		scene->stitch_nodes == NULL || scene->stitch_faces == NULL)
+	{
+		fprintf(stderr, "Stocking collision-normal test has incomplete topology.\n");
+		return 0;
+	}
+
+	for (leg = 0u; leg < 2u; leg++)
+	{
+		const uint32_t base = leg * stride;
+		const float normal_sign = leg == 0u ? 1.0f : -1.0f;
+
+		for (row = 76u; row <= 104u; row += 7u)
+		{
+			for (column = 0u; column < SILK_STOCKING_GRID_U; column += 8u)
+			{
+				const uint32_t id = base + row * columns + column;
+				const uint32_t left_column = column == 0u ? SILK_STOCKING_GRID_U - 1u : column - 1u;
+				const uint32_t right_column = column + 1u == SILK_STOCKING_GRID_U ? 0u : column + 1u;
+				const SilkParticle *left = &scene->particles[base + row * columns + left_column];
+				const SilkParticle *right = &scene->particles[base + row * columns + right_column];
+				const SilkParticle *down = &scene->particles[id - columns];
+				const SilkParticle *up = &scene->particles[id + columns];
+				const uint32_t node_id = scene->stock_stitch_ids[id];
+				SilkVec3 across, vertical, grid_normal = {0.0f, 0.0f, 0.0f};
+				SilkVec3 face_normal = {0.0f, 0.0f, 0.0f};
+				float grid_length_squared, face_length_squared, alignment;
+				uint32_t face_index;
+
+				if (node_id == UINT32_MAX || node_id >= scene->stitch_node_count ||
+					scene->stitch_nodes[node_id].face_count == 0u ||
+					scene->stitch_nodes[node_id].face_offset > scene->stitch_face_count ||
+					scene->stitch_nodes[node_id].face_count >
+						scene->stitch_face_count - scene->stitch_nodes[node_id].face_offset)
+				{
+					fprintf(stderr, "Stocking particle %u has no valid incident-face normal.\n", id);
+					return 0;
+				}
+
+				across = (SilkVec3){right->rest[0] - left->rest[0],
+									right->rest[1] - left->rest[1],
+									right->rest[2] - left->rest[2]};
+				vertical = (SilkVec3){up->rest[0] - down->rest[0],
+									  up->rest[1] - down->rest[1],
+									  up->rest[2] - down->rest[2]};
+				grid_normal = (SilkVec3){(across.y * vertical.z - across.z * vertical.y) * normal_sign,
+										 (across.z * vertical.x - across.x * vertical.z) * normal_sign,
+										 (across.x * vertical.y - across.y * vertical.x) * normal_sign};
+
+				for (face_index = 0u; face_index < scene->stitch_nodes[node_id].face_count; face_index++)
+				{
+					const SilkStitchFace *face =
+						&scene->stitch_faces[scene->stitch_nodes[node_id].face_offset + face_index];
+					const SilkParticle *a = &scene->particles[face->a];
+					const SilkParticle *b = &scene->particles[face->b];
+					const SilkParticle *c = &scene->particles[face->c];
+					const SilkVec3 ab = {b->rest[0] - a->rest[0], b->rest[1] - a->rest[1], b->rest[2] - a->rest[2]};
+					const SilkVec3 ac = {c->rest[0] - a->rest[0], c->rest[1] - a->rest[1], c->rest[2] - a->rest[2]};
+
+					face_normal.x += ab.y * ac.z - ab.z * ac.y;
+					face_normal.y += ab.z * ac.x - ab.x * ac.z;
+					face_normal.z += ab.x * ac.y - ab.y * ac.x;
+				}
+
+				grid_length_squared = grid_normal.x * grid_normal.x + grid_normal.y * grid_normal.y +
+									  grid_normal.z * grid_normal.z;
+				face_length_squared = face_normal.x * face_normal.x + face_normal.y * face_normal.y +
+									  face_normal.z * face_normal.z;
+				if (grid_length_squared < 1.0e-16f || face_length_squared < 1.0e-16f)
+				{
+					fprintf(stderr, "Stocking particle %u has a degenerate collision normal.\n", id);
+					return 0;
+				}
+				alignment = (grid_normal.x * face_normal.x + grid_normal.y * face_normal.y +
+							 grid_normal.z * face_normal.z) /
+							(sqrtf(grid_length_squared) * sqrtf(face_length_squared));
+				if (!isfinite(alignment) || alignment <= 0.0f)
+				{
+					fprintf(stderr,
+							"Stocking chart %u collision normal is inverted at particle %u (alignment=%g).\n",
+							leg,
+							id,
+							alignment);
+					return 0;
+				}
+				tested++;
+			}
+		}
+	}
+
+	if (tested == 0u)
+	{
+		fprintf(stderr, "No stocking collision normals were checked.\n");
+		return 0;
+	}
+	return 1;
+}
+
 int main(void)
 {
 	SilkSceneData scene = {0};
@@ -340,7 +445,8 @@ int main(void)
 	if (!silk_geometry_test_mesh("body", &scene.body) || !silk_geometry_test_mesh("briefs", &scene.briefs) ||
 		!silk_geometry_test_body_registration(&scene) || !silk_geometry_test_mesh("skirt", &scene.skirt) ||
 		!silk_geometry_test_mesh("hem facing", &scene.hem_facing) ||
-		!silk_geometry_test_mesh("waistband", &scene.waistband) || !silk_geometry_test_stocking(&scene))
+		!silk_geometry_test_mesh("waistband", &scene.waistband) || !silk_geometry_test_stocking(&scene) ||
+		!silk_test_stocking_collision_normal_orientation(&scene))
 		goto cleanup;
 
 	printf("native scene geometry tests passed: body=%u briefs=%u stocking=%u/%u skirt=%u\n",
