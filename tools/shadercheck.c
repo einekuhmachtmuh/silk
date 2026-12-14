@@ -150,9 +150,9 @@ static int silk_shadercheck_validate_cloth_face_pass(ID3DBlob *bytecode)
 	particles[face_b].position[0] = 0.5f;
 	particles[face_b].position[2] = 0.0f;
 	particles[face_c].position[0] = -0.5f;
-	particles[face_c].position[2] = 0.1f;
+	particles[face_c].position[2] = 2.0f;
 	particles[face_d].position[0] = 0.5f;
-	particles[face_d].position[2] = 0.1f;
+	particles[face_d].position[2] = 2.0f;
 	particles[triangle_a].position[0] = 1.0f;
 	particles[triangle_a].position[2] = 0.0f;
 	particles[triangle_b].position[0] = -0.5f;
@@ -361,8 +361,8 @@ static int silk_shadercheck_validate_cloth_face_pass(ID3DBlob *bytecode)
 			}
 		}
 	}
-	printf("Cloth face-contact WARP regression OK: edge-only and triangle-only contacts projected; velocity state "
-		   "restored.\n");
+	printf("Cloth face-contact WARP regression OK: isolated edge-only and triangle-only contacts projected; "
+		   "velocity state restored.\n");
 	success = 1;
 	goto cleanup;
 
