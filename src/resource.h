@@ -3,7 +3,7 @@
 #define SILK_RESOURCE_H
 
 /* photo: archived PNG Base64 fallback; active runtime loads textures/skin_photo.png. */
-static const char SILK_RESOURCE_SKIN_PHOTO[] =
+static const char silk_resource_skin_photo[] =
 	"iVBORw0KGgoAAAANSUhEUgAAAQAAAAIACAAAAABI8e0nAACCsElEQVR4nJ29i4orS5IlqjkKEjbUj9/PvdCwQRAwuK2nhfJ0N6Oq"
 	"kztTCkW4m9tj2cPN/8//d9/3/fq88Hq/f+7363Xfr9ef9/vz+Xuft17v1/26X+/X+32/3/frfON9Prn5wf1+/cx93j/vz/n6ufjc"
 	"bT55vV736/M+b9/vn9d9f+779fOe59w/5/6f1+s/c+PPfO91fp6PP+cb59f3++/7/frMY8/tbj/77/v18/4zl89zfl73+z5jeJ+v"
@@ -453,7 +453,7 @@ static const char SILK_RESOURCE_SKIN_PHOTO[] =
 	"BySgXYlxJVkULajMxwrq9922TKPyc2l63CZq69GRpGG3vREpnNUHYn75v+/XftZC30pOAAAAAElFTkSuQmCC";
 
 /* grain: archived PNG Base64 fallback; active runtime loads textures/skin_grain.png. */
-static const char SILK_RESOURCE_SKIN_GRAIN[] =
+static const char silk_resource_skin_grain[] =
 	"iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAEAAElEQVR4nCT9WY8mWbaeia21521m3+QePsWUkZFTjWciD88hKRI8"
 	"DRCCBvSNrhpoXQj6IQ3pP0j/QrpqtW4kqJsgODR5eIaqU1VZlUNkxuARPn2Tme15L2FH3yUQ6e7fYLZtrfW+77Pw//p/+b8B0Ymm"
 	"+Rf3r+6sfrX4KWIHb/9h8O/71SO5Moectkpatjmi/G7/TZfh+dkly0FnOIjAClfW3qXcYTKVCSVdzhotA9B+DpAKk7O0qqRlhokV"
@@ -1471,7 +1471,7 @@ static const char SILK_RESOURCE_SKIN_GRAIN[] =
 	"CV8lqFRMC/FHJrJS1pn1Tc0/+puRPswrfTw7Afv/A0CWoCbd+qI8AAAAAElFTkSuQmCC";
 
 /* dermis: archived JPEG Base64 fallback; active runtime loads textures/skin_dermis.jpg. */
-static const char SILK_RESOURCE_SKIN_DERMIS[] =
+static const char silk_resource_skin_dermis[] =
 	"/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAIBAQIBAQICAgICAgICAwUDAwMDAwYEBAMFBwYHBwcGBwcICQsJCAgKCAcHCg0KCgsM"
 	"DAwMBwkODw0MDgsMDAz/2wBDAQICAgMDAwYDAwYMCAcIDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
 	"DAwMDAwMDAz/wAARCAMAAwADAREAAhEBAxEB/8QAHAAAAwEBAQEBAQAAAAAAAAAABQYHBAMCAQAI/8QAPRAAAQMEAgEDAwMDBAED"
@@ -4504,8 +4504,8 @@ static const char SILK_RESOURCE_SKIN_DERMIS[] =
 	"iDbVoZrV05cXpKQftVx8+a8x5InjeSK2uLfpXKoDMxreVW9OtXrllIIMQKmdQIp2zr2SybNjHIRvatcbTiVqCQVR1+aXRZb2vPh8"
 	"1090Hj57nyVa/9k=";
 
-#define SILK_RESOURCE_SKIN_PHOTO_SIZE (sizeof(SILK_RESOURCE_SKIN_PHOTO) - 1u)
-#define SILK_RESOURCE_SKIN_GRAIN_SIZE (sizeof(SILK_RESOURCE_SKIN_GRAIN) - 1u)
-#define SILK_RESOURCE_SKIN_DERMIS_SIZE (sizeof(SILK_RESOURCE_SKIN_DERMIS) - 1u)
+#define SILK_RESOURCE_SKIN_PHOTO_SIZE (sizeof(silk_resource_skin_photo) - 1u)
+#define SILK_RESOURCE_SKIN_GRAIN_SIZE (sizeof(silk_resource_skin_grain) - 1u)
+#define SILK_RESOURCE_SKIN_DERMIS_SIZE (sizeof(silk_resource_skin_dermis) - 1u)
 
 #endif
