@@ -1590,7 +1590,6 @@ static float silk_geometry_brief_distance_squared(SilkVec3 a, SilkVec3 b)
 	return x * x + y * y + z * z;
 }
 
-
 #define SILK_GEOMETRY_BRIEF_NORMAL_BUCKET_COUNT 65536u
 #define SILK_GEOMETRY_BRIEF_NORMAL_RADIUS .054f
 
@@ -1628,8 +1627,7 @@ static int silk_geometry_brief_average_neighbour_normals(SilkMesh *mesh)
 	if (face_bytes / sizeof(*faces) != (size_t)face_capacity)
 		return 0;
 	faces = (SilkBriefFaceSample *)malloc(face_bytes);
-	bucket_heads = (uint32_t *)malloc(
-		(size_t)SILK_GEOMETRY_BRIEF_NORMAL_BUCKET_COUNT * sizeof(*bucket_heads));
+	bucket_heads = (uint32_t *)malloc((size_t)SILK_GEOMETRY_BRIEF_NORMAL_BUCKET_COUNT * sizeof(*bucket_heads));
 	if (faces == NULL || bucket_heads == NULL)
 	{
 		free(faces);
@@ -1660,15 +1658,14 @@ static int silk_geometry_brief_average_neighbour_normals(SilkMesh *mesh)
 		b = silk_geometry_brief_position(mesh, ib);
 		c = silk_geometry_brief_position(mesh, ic);
 		face = &faces[face_count];
-		face->center = silk_geometry_make_vec3(
-			(a.x + b.x + c.x) / 3.0f, (a.y + b.y + c.y) / 3.0f, (a.z + b.z + c.z) / 3.0f);
+		face->center =
+			silk_geometry_make_vec3((a.x + b.x + c.x) / 3.0f, (a.y + b.y + c.y) / 3.0f, (a.z + b.z + c.z) / 3.0f);
 		if (fabsf(face->center.x) > .32f || face->center.y > 3.66f)
 			continue;
 		ab = silk_geometry_subtract_vec3(b, a);
 		ac = silk_geometry_subtract_vec3(c, a);
 		face->normal = silk_geometry_cross_vec3(ab, ac);
-		if (silk_geometry_brief_distance_squared(face->normal, silk_geometry_make_vec3(0.0f, 0.0f, 0.0f)) <
-			1.0e-16f)
+		if (silk_geometry_brief_distance_squared(face->normal, silk_geometry_make_vec3(0.0f, 0.0f, 0.0f)) < 1.0e-16f)
 			continue;
 		face->cell_x = (int)floorf(face->center.x / SILK_GEOMETRY_BRIEF_NORMAL_RADIUS);
 		face->cell_y = (int)floorf(face->center.y / SILK_GEOMETRY_BRIEF_NORMAL_RADIUS);
@@ -1682,9 +1679,8 @@ static int silk_geometry_brief_average_neighbour_normals(SilkMesh *mesh)
 	{
 		SilkVertex *vertex = &mesh->vertices[vertex_index];
 		const SilkVec3 point = silk_geometry_brief_position(mesh, vertex_index);
-		const float weight =
-			(1.0f - silk_geometry_smoothstep(.19f, .27f, fabsf(point.x))) *
-			(1.0f - silk_geometry_smoothstep(3.52f, 3.60f, point.y));
+		const float weight = (1.0f - silk_geometry_smoothstep(.19f, .27f, fabsf(point.x))) *
+							 (1.0f - silk_geometry_smoothstep(3.52f, 3.60f, point.y));
 		const int cell_x = (int)floorf(point.x / SILK_GEOMETRY_BRIEF_NORMAL_RADIUS);
 		const int cell_y = (int)floorf(point.y / SILK_GEOMETRY_BRIEF_NORMAL_RADIUS);
 		const int cell_z = (int)floorf(point.z / SILK_GEOMETRY_BRIEF_NORMAL_RADIUS);
@@ -2290,10 +2286,15 @@ cleanup:
 	if (!success)
 	{
 		char diagnostic[256];
-		snprintf(diagnostic, sizeof(diagnostic),
+		snprintf(diagnostic,
+				 sizeof(diagnostic),
 				 "Silk geometry: fitted brief construction failed during %s (%s; vertices=%u/%u indices=%u/%u).\n",
-				 failure_stage, builder.failure_reason, scene->briefs.vertex_count, builder.vertex_capacity,
-				 scene->briefs.index_count, builder.index_capacity);
+				 failure_stage,
+				 builder.failure_reason,
+				 scene->briefs.vertex_count,
+				 builder.vertex_capacity,
+				 scene->briefs.index_count,
+				 builder.index_capacity);
 		OutputDebugStringA(diagnostic);
 		fprintf(stderr, "%s", diagnostic);
 		free(scene->briefs.vertices);
