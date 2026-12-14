@@ -970,8 +970,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 			r, "waistband mesh", &scene->waistband, &r->waistband_vb, &r->waistband_ib))
 		goto fail;
 	failure_stage = "fitted brief mesh buffers";
-	if (!silk_renderer_create_mesh_buffers(
-			r, "fitted brief mesh", &scene->briefs, &r->briefs_vb, &r->briefs_ib))
+	if (!silk_renderer_create_mesh_buffers(r, "fitted brief mesh", &scene->briefs, &r->briefs_vb, &r->briefs_ib))
 		goto fail;
 	r->body_index_count = scene->body.index_count;
 	r->briefs_index_count = scene->briefs.index_count;

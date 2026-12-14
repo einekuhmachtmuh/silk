@@ -70,7 +70,8 @@ int silk_scene_build(SilkSceneData *scene)
 		silk_geometry_build_body(scene);
 		silk_geometry_build_stockings(scene);
 		if (!silk_geometry_build_briefs(scene))
-			OutputDebugStringA("Silk scene: fitted brief construction failed; skirt collision build will be rejected.\n");
+			OutputDebugStringA(
+				"Silk scene: fitted brief construction failed; skirt collision build will be rejected.\n");
 		silk_geometry_build_skirt(scene);
 	}
 	else
@@ -89,7 +90,8 @@ int silk_scene_build(SilkSceneData *scene)
 			silk_geometry_build_stockings(scene);
 		}
 		if (!silk_geometry_build_briefs(scene))
-			OutputDebugStringA("Silk scene: fitted brief construction failed; skirt collision build will be rejected.\n");
+			OutputDebugStringA(
+				"Silk scene: fitted brief construction failed; skirt collision build will be rejected.\n");
 		silk_geometry_build_skirt(scene);
 	}
 	if (!silk_stitch_build(scene))
