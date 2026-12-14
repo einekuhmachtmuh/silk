@@ -173,3 +173,64 @@
 3. 針對 test10_1 分開核對 briefs 幾何、rise-band/stitch adjacency、粒子 rest/position 初值及 draw/depth 狀態；不要把內褲穿出與腿內側裸露先驗地當成同一根因。
 4. 只有在確認差異及受影響索引／粒子範圍後才修改；新增針對幾何覆蓋、碰撞投影與 index validity 的 regression tests，並遞迴檢查所有呼叫者、GPU buffer layout、dispatch 次序及效能影響。
 5. 執行 branch workflow 的 UCRT release build、shader compile、tests、format checks；最後仍需使用者以實體 D3D11 GPU 重做 test10_1／10_2，才能確認視覺結果。
+
+
+## 11. 2026-12-15 test10_1／test10_2 radial collision 修正
+
+### 11.1 工作基準
+
+- 本次從 branch HEAD a7edeeae51339375e014658c5d54f262318ea5b7 開始；工作前重新讀取本報告、docs/NAMING_CONVENTIONS.md，並完整取得 silk.html（43,937 lines）。C/HLSL 依專案 snake_case、Allman style 與 SilkPascalCase 型別規則。
+- 重新直接檢視 tests/result/test10_1.png、test10_2.png。test10_1 可辨識出臀溝附近深色布料邊界露出及下方局部膚色缺口；test10_2 是大腿內側延伸向前側的連續膚色區。兩者不能先驗地當成同一幾何問題。
+- 實作 commit：bd1b5b30f3ed7967b45b22a8a89928753ecae20d（Add source-equivalent per-height leg collision to cloth compute）。
+- CI 自動執行 Allman formatting 後，branch 最新 HEAD 為 cca2269c9794877732685c07c70e2ef0f9219f3f（Apply Allman formatting to source files [skip ci]）。該 formatting commit 僅調整 src/geometry.c 與 shaders/cloth_cs.hlsl 的排版，沒有改變碰撞邏輯。
+
+### 11.2 原始 HTML 與 native 差異
+
+- 原始 silk.html 的 clearLegSurface() 建立在每側腿部的 257 個高度 row × 129 個角向 sample。每 row 包含 legCenter、radial surface 和 max-radius + 0.032 的 broad-phase bound；建表使用 stanceHeight() 與 legSectionPoint()，後者會以最多六次修正把取樣點收斂至指定 skin y。
+- clearLegSurface() 依粒子 y 對相鄰兩 row 的中心及 radial 半徑作雙線性（角向、垂直）插值，內部點沿原 entry direction 推出；own-leg clearance 為 0.005，peer-leg clearance 為 0.010。peer leg 方向還使用前一位置處理穿越中心或反向進入的情況。
+- native 原本只有 tights rest-surface normal 的單側限制，沒有這組 per-height body／peer-thigh radial collider。裙子的 CPU collision hull 並非 tights 自身的 body collider，不能替代 clearLegSurface()。
+- clearPatchFaces() 是另一個步驟：只對一般 legPatch 的 contactFaces，檢查 long-quad 的邊中點及三角形中心，最多三輪平移接觸面，再重新做節點 own/peer collision。HTML 不對 risePatch 套用這個 face pass；risePatch 的節點 body collision 另受 rest height <= 3.00 的限制。
+- 因此 test10_2 的確有一項明確的 native collision parity gap；但僅憑截圖尚不能證明裸露完全由這個差異造成。test10_1 的臀溝／briefs 穿出更不能由下腿 radial collision 單獨解釋。
+
+### 11.3 本次實作內容
+
+- src/silk_types.h、src/geometry.h、src/geometry.c：新增 SilkLegColliderRow 與場景建表函式。每側 257 rows，每 row 129 radial samples，共 514 rows；取樣的 stance 修正、angle unwrap、uniform-angle resampling、radial interpolation 及 bound 計算依 HTML leg collider 流程實作。資料約 273,448 bytes，在 scene construction 時建立一次。
+- src/scene.c：於 body／tights 幾何建構後建立 collider，scene completeness 檢查 row 數，destroy 時釋放記憶體；失敗時透過 OutputDebugStringA 回報。
+- src/renderer.h、src/renderer.c：建立 D3D11 structured buffer 與 SRV，並在 renderer destroy 釋放 SRV／buffer。
+- src/renderer_draw.c、shaders/cloth_cs.hlsl：新增 t5 StructuredBuffer，compute dispatch 改綁定六個 SRV。一般 legPatch 針對 own leg 與符合高度條件的 peer leg 做 radial projection；rise stitch patch 僅對 representative rest.y <= 3.00 的節點執行 own-leg projection，並在位置 y < 3.23 時檢查 peer leg。兩個分支沿用 HTML 的 0.005／0.010 clearance 與 peer entry-direction fallback。
+- collision table 在場景初始化時 CPU 建立，之後由 GPU 直接讀取；每個模擬步驟沒有 CPU/GPU readback，也沒有增加 draw call。
+- tests/geometry_test.c：新增 collider regression test，驗證 514 rows、C/HLSL row stride 532 bytes、中心／bound／radial 值有限、radial 正值、bound=max(radial)+0.032 及左右腿中心方向。
+
+### 11.4 CI 與可重現驗證
+
+- Windows UCRT workflow run 49341854379：https://github.com/einekuhmachtmuh/silk/actions/runs/49341854379，conclusion success。
+- 同一 push 的 run 49341867139：https://github.com/einekuhmachtmuh/silk/actions/runs/49341867139，conclusion success。
+- 完整 formatter run 的 pinned formatter 與 Format and verify source style 成功；release build、PE import audit、HLSL shadercheck、stitch／wool／resource／geometry tests、portable artifact upload 及自動格式化提交全部成功。
+- shadercheck 確認 cloth_cs_main 的 cs_5_0 編譯成功；另有 solid、stocking、skirt shaders 全部編譯成功。
+- 幾何測試輸出：native scene geometry tests passed；body=58,201、briefs=43,937、stocking=36,378 vertices／209,856 indices、colliders=514、skirt=21,349。
+- PE audit 輸出 No MinGW/MSYS2 runtime DLL imports detected。
+- Portable artifact：silk-native-windows-ucrt64，ID 16785386210，513,701 bytes；SHA-256 27457eedc65b81b2a71330a04ac45d22bf30fe57cf887710a25c2998447c8b12。下載入口：https://github.com/einekuhmachtmuh/silk/actions/runs/49341854379/artifacts/16785386210
+
+### 11.5 尚未完成與驗證界線
+
+- clearPatchFaces() 尚未移植。它不是單純逐頂點投影，而是對共享 patch face 的邊與三角中心作測試，並將修正位移施加到多個頂點；若直接塞進目前 one-thread-per-particle kernel，會產生多執行緒對共享頂點的寫入競爭。要保持 GPU 正確性，應另行設計明確的 face pass／資料配置與同步順序，不能以未驗證的 atomics 或逐頂點近似冒充等價實作。
+- test10_2：本次已補上最主要的逐粒子 radial own/peer collision 缺口，幾何資料與 shader 編譯、CPU regression test 均通過；但 clearPatchFaces 尚缺，且沒有實體目標 GPU 的新截圖，故只能稱為有針對性的修正，不能宣稱視覺問題已解決。
+- test10_1：尚未證明修正。risePatch 對 rest.y > 3.00 的節點依原始 HTML 本來就不套用 leg radial collision；目前沒有證據支持額外加入 briefs collider、改變上襠厚度或更動深度排序。下一步須逐點核對 briefs 表面、tights rise-band／stitch nodes 的 rest 與 current positions、有效 triangle coverage 和 depth 狀態，確認根因後才可修改。
+- CI 的 shadercheck 與 geometry tests 證明 UCRT release build、SM5 shader compile、collider data、測試與封裝成功；它不等於在實體 D3D11 GPU 執行完整互動，也不證明畫面穿透消失。本次沒有完成實機效能 benchmark。
+
+### 11.6 下一步
+
+1. 使用本次 portable artifact 在目標 D3D11 GPU 重做 test10_1／test10_2，盡量保持原先拉動點、拉動方向和相機視角一致，回傳新截圖。
+2. 若 test10_2 仍有拉長面穿透，先設計無 write race 的 GPU face-contact pass，對照 HTML clearPatchFaces() 的每個 quad edge／triangle center 及三輪迭代順序。
+3. 獨立追查 test10_1 的 briefs／rise-band 覆蓋幾何及 stitch displacement；在沒有數據證明前，不增加原始 HTML 沒有的材質或碰撞規則。
+
+### 11.7 本次檔案與來源
+
+- 實作 commit：https://github.com/einekuhmachtmuh/silk/commit/bd1b5b30f3ed7967b45b22a8a89928753ecae20d
+- 最新 branch：https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-foundation
+- 最新 HEAD：cca2269c9794877732685c07c70e2ef0f9219f3f
+- 原始參考：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
+- 命名規範：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md
+- 測試圖：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/tests/result/test10_1.png 、https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/tests/result/test10_2.png
+- 變更檔案：src/silk_types.h、src/geometry.h、src/geometry.c、src/scene.c、src/renderer.h、src/renderer.c、src/renderer_draw.c、shaders/cloth_cs.hlsl、tests/geometry_test.c
+- CI：https://github.com/einekuhmachtmuh/silk/actions/runs/49341854379 、https://github.com/einekuhmachtmuh/silk/actions/runs/49341867139
