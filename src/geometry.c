@@ -1371,6 +1371,7 @@ typedef struct SilkBriefBuilder
 	SilkSceneData *scene;
 	uint32_t vertex_capacity;
 	uint32_t index_capacity;
+	const char *failure_reason;
 	int failed;
 } SilkBriefBuilder;
 
@@ -1396,6 +1397,7 @@ silk_geometry_brief_append_vertex(SilkBriefBuilder *builder, SilkVec3 point, flo
 
 	if (mesh->vertex_count >= builder->vertex_capacity)
 	{
+		builder->failure_reason = "vertex capacity exceeded";
 		builder->failed = 1;
 		return UINT32_MAX;
 	}
@@ -1419,9 +1421,17 @@ silk_geometry_brief_append_quad(SilkBriefBuilder *builder, uint32_t a, uint32_t 
 	SilkMesh *mesh = &builder->scene->briefs;
 	uint32_t *indices;
 
-	if (builder->failed || a >= mesh->vertex_count || b >= mesh->vertex_count || c >= mesh->vertex_count ||
-		d >= mesh->vertex_count || mesh->index_count > builder->index_capacity - 6u)
+	if (builder->failed)
+		return;
+	if (a >= mesh->vertex_count || b >= mesh->vertex_count || c >= mesh->vertex_count || d >= mesh->vertex_count)
 	{
+		builder->failure_reason = "quad references an invalid vertex";
+		builder->failed = 1;
+		return;
+	}
+	if (mesh->index_count > builder->index_capacity || builder->index_capacity - mesh->index_count < 6u)
+	{
+		builder->failure_reason = "index capacity exceeded";
 		builder->failed = 1;
 		return;
 	}
@@ -1830,6 +1840,7 @@ static void silk_geometry_build_brief_binding(
 	{
 		free(ring);
 		free(frames);
+		builder->failure_reason = "binding workspace allocation failed";
 		builder->failed = 1;
 		return;
 	}
@@ -1837,6 +1848,7 @@ static void silk_geometry_build_brief_binding(
 	{
 		if (route[i].vertex >= mesh->vertex_count || route[i].inside >= mesh->vertex_count)
 		{
+			builder->failure_reason = "binding route references an invalid vertex";
 			builder->failed = 1;
 			break;
 		}
@@ -1847,6 +1859,8 @@ static void silk_geometry_build_brief_binding(
 	}
 	if (builder->failed || ring_count < 3u)
 	{
+		if (!builder->failed)
+			builder->failure_reason = "binding route collapsed below three unique vertices";
 		builder->failed = 1;
 		free(ring);
 		free(frames);
@@ -1996,6 +2010,7 @@ int silk_geometry_build_briefs(SilkSceneData *scene)
 
 	memset(&builder, 0, sizeof(builder));
 	builder.scene = scene;
+	builder.failure_reason = "unspecified builder failure";
 	builder.vertex_capacity = max_vertex_count;
 	builder.index_capacity = (uint32_t)max_index_count;
 	scene->briefs.vertices = (SilkVertex *)calloc(max_vertex_count, sizeof(SilkVertex));
@@ -2165,7 +2180,7 @@ int silk_geometry_build_briefs(SilkSceneData *scene)
 				cloth_normals[i].z = scene->briefs.vertices[i].normal[2];
 			}
 			{
-				failure_stage = "edge binding construction";
+				failure_stage = "waist binding construction";
 				SilkBriefRoutePoint *waist_route =
 					(SilkBriefRoutePoint *)malloc((size_t)waist_route_count * sizeof(*waist_route));
 				uint32_t route_count = 0u;
@@ -2194,6 +2209,11 @@ int silk_geometry_build_briefs(SilkSceneData *scene)
 				}
 				silk_geometry_build_brief_binding(&builder, waist_route, route_count, .021f, 0);
 				free(waist_route);
+				if (builder.failed)
+				{
+					free(cloth_normals);
+					goto cleanup;
+				}
 			}
 			for (side_index = 0u; side_index < 2u; side_index++)
 			{
@@ -2212,9 +2232,14 @@ int silk_geometry_build_briefs(SilkSceneData *scene)
 				for (i = 0u; i < edge_loop_count; i++)
 					leg_route[route_count++] =
 						(SilkBriefRoutePoint){edge_loop[side_index][i][0], edge_loop[side_index][i][1]};
+				failure_stage = side_index == 0u ? "left leg binding construction" : "right leg binding construction";
 				silk_geometry_build_brief_binding(&builder, leg_route, route_count, .012f, 1);
 				free(leg_route);
-			}
+				if (builder.failed)
+				{
+					free(cloth_normals);
+					goto cleanup;
+				}
 			/* Rebuild the turned binding normals, then restore the fitted cloth normals. */
 			for (i = 0u; i < scene->briefs.vertex_count; i++)
 			{
@@ -2258,8 +2283,10 @@ cleanup:
 		memset(&scene->briefs, 0, sizeof(scene->briefs));
 		{
 			char diagnostic[192];
-			snprintf(diagnostic, sizeof(diagnostic), "Silk geometry: fitted brief construction failed during %s.\n",
-					 failure_stage);
+			snprintf(diagnostic, sizeof(diagnostic),
+					 "Silk geometry: fitted brief construction failed during %s (%s; vertices=%u/%u indices=%u/%u).\n",
+					 failure_stage, builder.failure_reason, scene->briefs.vertex_count, builder.vertex_capacity,
+					 scene->briefs.index_count, builder.index_capacity);
 			OutputDebugStringA(diagnostic);
 			fprintf(stderr, "%s", diagnostic);
 		}
