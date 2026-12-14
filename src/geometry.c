@@ -1508,15 +1508,6 @@ static float silk_geometry_calculate_course_at_height(float y, float offset)
 	return height / SILK_GEOMETRY_TORSO_HEIGHT;
 }
 
-static float silk_geometry_calculate_brief_waist(float theta)
-{
-	const float t = silk_geometry_clamp_float(theta, -.75f * SILK_GEOMETRY_PI_F, .75f * SILK_GEOMETRY_PI_F) *
-					(2.0f / 3.0f);
-	const float f = sinf(t), front = fmaxf(f, 0.0f), back = fmaxf(-f, 0.0f);
-	return 3.914f - .302f * front * front - .092f * back * back * back +
-		   .015f * (4.0f * back * back * (1.0f - back * back));
-}
-
 static SilkVec3 silk_geometry_sample_brief_surface(const SilkSceneData *scene, float theta, int side, float t)
 {
 	const float lower = silk_geometry_calculate_cut_height(theta);
