@@ -1431,8 +1431,51 @@
 ### `src/skirt.c`
 
 **函數定義（原始檔行號）**
-- 無
-
+- 106 `skirt_clamp(x, a, b)`
+- 111 `skirt_smooth(a, b, x)`
+- 117 `skirt_add(a, b)`
+- 123 `skirt_sub(a, b)`
+- 129 `skirt_scale(a, s)`
+- 135 `skirt_dot(a, b)`
+- 140 `skirt_length(a)`
+- 145 `skirt_cross(a, b)`
+- 151 `skirt_normalize(v)`
+- 164 `skirt_fold_slope(i, column)`
+- 185 `skirt_fold_sample(x, column)`
+- 204 `skirt_fold_depth(phase)`
+- 209 `skirt_pleating(v)`
+- 214 `skirt_node(column, row)`
+- 219 `skirt_read_vertex(v)`
+- 225 `skirt_write_vertex(v, p)`
+- 232 `skirt_hull_sample(sim, x, y, z)`
+- 253 `skirt_clear_contact(sim)`
+- 258 `skirt_deposit(sim, x, y, z)`
+- 293 `skirt_collide(sim, p, pad)`
+- 309 `skirt_add_link(sim, a, b, stiffness)`
+- 323 `skirt_compute_normals(mesh)`
+- 375 `skirt_unwrap(value, near_value)`
+- 380 `skirt_separate_panels(sim, mesh)`
+- 450 `skirt_create_hem_mesh(sim, mesh)`
+- 501 `skirt_update_hem_mesh(sim, outer, inner)`
+- 557 `skirt_create_waistband(mesh)`
+- 592 `skirt_waistband_top(nx, nz)`
+- 598 `skirt_waist_support(sim, y, nx, nz)`
+- 605 `skirt_fitted_waist_radius(sim, y, nx, nz)`
+- 612 `skirt_update_waistband(sim, outer, band)`
+- 656 `skirt_flush_range(opaque)`
+- 675 `skirt_flush(sim, scene)`
+- 707 `skirt_update_air(sim, time, strength)`
+- 747 `skirt_step_fixed(sim, dt, wind_time, wind_strength, stocking_active, stocking_held, stocking_origin, stocking_target)`
+- 886 `skirt_allocate(sim)`
+- 917 `skirt_create_links(sim)`
+- 940 `skirt_create_render_map(sim, mesh)`
+- 972 `silk_skirt_init(scene, hull_radii, rest_positions)`
+- 1056 `silk_skirt_destroy(scene)`
+- 1097 `silk_skirt_begin_drag(scene, triangle, barycentric)`
+- 1161 `silk_skirt_move_drag(scene, delta)`
+- 1171 `silk_skirt_release_drag(scene)`
+- 1181 `silk_skirt_update(scene, dt, wind_time, wind_strength, stocking_active, stocking_held, stocking_origin, stocking_target)`
+- 1221 `silk_skirt_take_dirty(scene)`
 **變數宣告（原始檔行號：識別字）**
 - 30: a
 - 31: b
@@ -1881,7 +1924,6 @@
 
 **函數定義（原始檔行號）**
 - 無
-
 **變數宣告（原始檔行號：識別字）**
 - 7: dt
 - 8: wind_time
@@ -1896,8 +1938,15 @@
 ### `src/stitch.c`
 
 **函數定義（原始檔行號）**
-- 無
-
+- 31 `silk_stitch_hash(x, y, z)`
+- 40 `silk_stitch_edge_compare(left, right)`
+- 50 `silk_stitch_face_compare(left, right)`
+- 64 `silk_stitch_vertex(scene, table, mask, particle, node_count)`
+- 103 `silk_stitch_build_topology(scene)`
+- 290 `silk_stitch_build(scene)`
+- 297 `silk_stitch_end_patch(scene)`
+- 312 `silk_stitch_begin_patch(scene, particle_index, contact)`
+- 371 `silk_stitch_destroy(scene)`
 **變數宣告（原始檔行號：識別字）**
 - 13: x
 - 14: y
@@ -2016,7 +2065,6 @@
 
 **函數定義（原始檔行號）**
 - 無
-
 **變數宣告（原始檔行號：識別字）**
 - 無
 
@@ -2026,8 +2074,10 @@
 ### `src/win32_app.c`
 
 **函數定義（原始檔行號）**
-- 無
-
+- 6 `silk_clampf(value, lo, hi)`
+- 11 `silk_window_proc(window, message, wparam, lparam)`
+- 138 `silk_create_window(app)`
+- 172 `silk_set_executable_directory()`
 **變數宣告（原始檔行號：識別字）**
 - 13: app
 - 17: create
@@ -2090,8 +2140,11 @@
 ### `src/wool.c`
 
 **函數定義（原始檔行號）**
-- 無
-
+- 21 `silk_wool_random(random)`
+- 27 `silk_wool_channel(value)`
+- 36 `silk_wool_blend(pixels, x, y, coverage, color)`
+- 51 `silk_wool_stroke_copy(pixels, points, radius, offset_x, offset_y, color)`
+- 120 `silk_wool_draw_fibre(pixels, x, y, dx, dy, bend, width, color)`
 **變數宣告（原始檔行號：識別字）**
 - 12: x
 - 13: y
@@ -2162,7 +2215,6 @@
 
 **函數定義（原始檔行號）**
 - 無
-
 **變數宣告（原始檔行號：識別字）**
 - 無
 
@@ -2172,8 +2224,8 @@
 ### `tests/resource_test.c`
 
 **函數定義（原始檔行號）**
-- 無
-
+- 4 `silk_test_texture(name, texture, srv, expected_width, expected_height)`
+- 31 `main()`
 **變數宣告（原始檔行號：識別字）**
 - 5: texture
 - 6: srv
@@ -2194,8 +2246,8 @@
 ### `tests/stitch_test.c`
 
 **函數定義（原始檔行號）**
-- 無
-
+- 5 `fail(message)`
+- 11 `main()`
 **變數宣告（原始檔行號：識別字）**
 - 13: scene
 - 14: contact
@@ -2228,8 +2280,7 @@
 ### `tests/wool_test.c`
 
 **函數定義（原始檔行號）**
-- 無
-
+- 10 `main()`
 **變數宣告（原始檔行號：識別字）**
 - 12: first
 - 13: second
@@ -2243,8 +2294,10 @@
 ### `tools/shadercheck.c`
 
 **函數定義（原始檔行號）**
-- 無
-
+- 16 `validate_skirt_input_layout(test, bytecode)`
+- 71 `compile_one(test)`
+- 119 `shader_directory_from_executable(directory)`
+- 143 `main()`
 **變數宣告（原始檔行號：識別字）**
 - 11: file
 - 12: entry
