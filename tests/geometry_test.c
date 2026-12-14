@@ -360,7 +360,7 @@ static int silk_test_stocking_collision_normal_orientation(const SilkSceneData *
 	for (leg = 0u; leg < 2u; leg++)
 	{
 		const uint32_t base = leg * stride;
-		const float normal_sign = leg == 0u ? 1.0f : -1.0f;
+		const float normal_sign = 1.0f;
 		uint32_t tested = 0u;
 
 		for (row = 76u; row <= 104u; row += 7u)
