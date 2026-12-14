@@ -287,7 +287,7 @@ done:
 	SAFE_RELEASE(converter);
 	SAFE_RELEASE(frame);
 	SAFE_RELEASE(decoder);
-		return success;
+	return success;
 }
 
 int silk_load_skin_textures(SilkRenderer *r, char *error, size_t error_capacity)
