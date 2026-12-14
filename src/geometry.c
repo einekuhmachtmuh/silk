@@ -1009,7 +1009,12 @@ static SilkVec3 silk_geometry_sample_body_point(void *opaque, float u, float v)
 {
 	SilkPointContext *ctx = (SilkPointContext *)opaque;
 	if (ctx->kind == 0)
-		return silk_geometry_sample_leg_point(u, v, ctx->side, 0);
+	{
+		const float theta = silk_geometry_calculate_leg_azimuth(u, ctx->side);
+		const float height = silk_geometry_calculate_course_height(
+			v * SILK_GEOMETRY_TORSO_HEIGHT, silk_geometry_calculate_course_offset(theta));
+		return silk_geometry_sample_leg_point(u, height / SILK_GEOMETRY_TORSO_HEIGHT, ctx->side, 0.0f);
+	}
 	if (ctx->kind == 1)
 	{
 		float start = (u - .5f) * 2.0f * SILK_GEOMETRY_PI_F;
@@ -1385,13 +1390,16 @@ static SilkVec3 silk_geometry_sample_skirt_point(void *opaque, float u, float v)
 		r += (silk_geometry_calculate_fitted_waist_radius(ctx, y, nx, nz) + .006f - r) * fitted;
 	return silk_geometry_make_vec3(nx * r, y, -.048f + nz * r);
 }
-static int
-silk_geometry_append_mesh(SilkMesh *mesh, uint32_t uc, uint32_t vc, SilkGeometryPointCallback point, void *context)
+static int silk_geometry_append_mesh(
+	SilkMesh *mesh, uint32_t uc, uint32_t vc, SilkGeometryPointCallback point, void *context, int leg_side)
 {
-	uint32_t rows = vc + 1, cols = uc + 1, count = rows * cols, ic = uc * vc * 6, base = mesh->vertex_count;
+	const uint32_t rows = vc + 1u, cols = uc + 1u, count = rows * cols, index_capacity = uc * vc * 6u;
+	const uint32_t base = mesh->vertex_count;
+	const uint32_t saddle_start_row = (uint32_t)floorf(3.18f / SILK_GEOMETRY_TORSO_HEIGHT * (float)vc + 0.5f);
 	SilkVertex *vertices = (SilkVertex *)realloc(mesh->vertices, (size_t)(base + count) * sizeof(SilkVertex));
-	uint32_t *indices = (uint32_t *)realloc(mesh->indices, (size_t)(mesh->index_count + ic) * sizeof(uint32_t));
-	uint32_t i, j, k = 0;
+	uint32_t *indices = (uint32_t *)realloc(
+		mesh->indices, (size_t)(mesh->index_count + index_capacity) * sizeof(uint32_t));
+	uint32_t i, j, k = 0u;
 	if (!vertices || !indices)
 	{
 		if (vertices)
@@ -1416,20 +1424,29 @@ silk_geometry_append_mesh(SilkMesh *mesh, uint32_t uc, uint32_t vc, SilkGeometry
 			o->uv[1] = v;
 			o->detail = 0.0f;
 		}
-	for (j = 0; j < vc; j++)
-		for (i = 0; i < uc; i++)
+	for (j = 0u; j < vc; j++)
+		for (i = 0u; i < uc; i++)
 		{
-			uint32_t a = base + j * cols + i, b = a + cols, *q = &mesh->indices[mesh->index_count + k];
-			q[0] = a;
-			q[1] = a + 1;
-			q[2] = b + 1;
-			q[3] = a;
-			q[4] = b + 1;
-			q[5] = b;
-			k += 6;
+			const float chart_angle = (((float)i + 0.5f) / (float)uc - 0.5f) * 2.0f * SILK_GEOMETRY_PI_F;
+			uint32_t a, b, *triangle;
+
+			if (leg_side != 0 && j >= saddle_start_row &&
+				(float)leg_side * sinf(chart_angle) < -SILK_GEOMETRY_SQRT_HALF)
+				continue;
+
+			a = base + j * cols + i;
+			b = a + cols;
+			triangle = &mesh->indices[mesh->index_count + k];
+			triangle[0] = a;
+			triangle[1] = a + 1u;
+			triangle[2] = b + 1u;
+			triangle[3] = a;
+			triangle[4] = b + 1u;
+			triangle[5] = b;
+			k += 6u;
 		}
 	mesh->vertex_count += count;
-	mesh->index_count += ic;
+	mesh->index_count += k;
 	return 1;
 }
 static void silk_geometry_compute_mesh_normals(SilkMesh *mesh)
@@ -1472,17 +1489,17 @@ void silk_geometry_build_body(void *arg)
 	uint32_t first, index_start, i, j;
 
 	first = scene->body.vertex_count;
-	silk_geometry_append_mesh(&scene->body, 128, 140, silk_geometry_sample_body_point, &left);
+	silk_geometry_append_mesh(&scene->body, 128, 140, silk_geometry_sample_body_point, &left, -1);
 	for (i = first; i < scene->body.vertex_count; i++)
 		scene->body.vertices[i].detail = -1.0f;
 
 	first = scene->body.vertex_count;
-	silk_geometry_append_mesh(&scene->body, 128, 140, silk_geometry_sample_body_point, &right);
+	silk_geometry_append_mesh(&scene->body, 128, 140, silk_geometry_sample_body_point, &right, 1);
 	for (i = first; i < scene->body.vertex_count; i++)
 		scene->body.vertices[i].detail = 1.0f;
 
 	first = scene->body.vertex_count;
-	silk_geometry_append_mesh(&scene->body, 168, 22, silk_geometry_sample_body_point, &yoke);
+	silk_geometry_append_mesh(&scene->body, 168, 22, silk_geometry_sample_body_point, &yoke, 0);
 	for (j = 0u; j <= 22u; j++)
 		for (i = 0u; i <= 168u; i++)
 		{
@@ -1496,7 +1513,7 @@ void silk_geometry_build_body(void *arg)
 		}
 
 	first = scene->body.vertex_count;
-	silk_geometry_append_mesh(&scene->body, 168, 100, silk_geometry_sample_body_point, &abdomen);
+	silk_geometry_append_mesh(&scene->body, 168, 100, silk_geometry_sample_body_point, &abdomen, 0);
 	for (j = 0u; j <= 100u; j++)
 		for (i = 0u; i <= 168u; i++)
 		{
@@ -1515,7 +1532,8 @@ void silk_geometry_build_body(void *arg)
 								  SILK_PELVIC_SADDLE_GRID_U,
 								  SILK_PELVIC_SADDLE_GRID_V,
 								  silk_geometry_sample_pelvic_saddle_point,
-								  &saddle_context))
+								  &saddle_context,
+								  0))
 	{
 		scene->pelvic_saddle_vertex_offset = first;
 		scene->pelvic_saddle_vertex_count = scene->body.vertex_count - first;
@@ -2480,7 +2498,7 @@ void silk_geometry_build_skirt(void *arg)
 	silk_geometry_build_skirt_hull(&ctx, scene);
 	if (ctx.radii && ctx.hanging)
 	{
-		silk_geometry_append_mesh(&scene->skirt, 576, 36, silk_geometry_sample_skirt_point, &ctx);
+		silk_geometry_append_mesh(&scene->skirt, 576, 36, silk_geometry_sample_skirt_point, &ctx, 0);
 		silk_geometry_compute_mesh_normals(&scene->skirt);
 		if (scene->skirt.vertex_count && scene->skirt.index_count)
 		{

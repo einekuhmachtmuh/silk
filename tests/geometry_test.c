@@ -48,6 +48,97 @@ static int silk_geometry_test_mesh(const char *name, const SilkMesh *mesh)
 	return 1;
 }
 
+static int silk_geometry_test_body_leg_chart(
+	const SilkSceneData *scene, uint32_t base, int side, uint32_t *index_cursor)
+{
+	const uint32_t columns = SILK_STOCKING_GRID_U + 1u;
+	const uint32_t saddle_start_row = (uint32_t)floorf(3.18f / 3.92f * (float)SILK_STOCKING_GRID_V + 0.5f);
+	uint32_t row, column;
+
+	for (row = 0u; row < SILK_STOCKING_GRID_V; row++)
+		for (column = 0u; column < SILK_STOCKING_GRID_U; column++)
+		{
+			const float angle = (((float)column + 0.5f) / (float)SILK_STOCKING_GRID_U - 0.5f) *
+							2.0f * SILK_MATH_PI;
+			const uint32_t a = base + row * columns + column;
+			const uint32_t b = a + columns;
+			const uint32_t expected[6] = {a, a + 1u, b + 1u, a, b + 1u, b};
+			uint32_t corner;
+
+			if (row >= saddle_start_row && (float)side * sinf(angle) < -0.70710678118654752440f)
+				continue;
+			if (*index_cursor > scene->body.index_count || scene->body.index_count - *index_cursor < 6u)
+			{
+				fprintf(stderr, "Body leg chart %d is missing expected triangles at row %u, column %u.\\n", side, row, column);
+				return 0;
+			}
+			for (corner = 0u; corner < 6u; corner++)
+				if (scene->body.indices[*index_cursor + corner] != expected[corner])
+				{
+					fprintf(stderr,
+							"Body leg chart %d topology differs from the source grid at row %u, column %u.\\n",
+							side,
+							row,
+							column);
+					return 0;
+				}
+			*index_cursor += 6u;
+		}
+	return 1;
+}
+
+static int silk_geometry_test_body_registration(const SilkSceneData *scene)
+{
+	const uint32_t grid = SILK_STOCKING_GRID_VERTEX_COUNT;
+	const uint32_t saddle_start_row = (uint32_t)floorf(3.18f / 3.92f * (float)SILK_STOCKING_GRID_V + 0.5f);
+	const uint32_t saddle_end_row = (uint32_t)ceilf(3.42f / 3.92f * (float)SILK_STOCKING_GRID_V);
+	const uint32_t saddle_side_rows = saddle_end_row - saddle_start_row;
+	const float saddle_angle = 0.75f * SILK_MATH_PI;
+	uint32_t index_cursor = 0u;
+	int side;
+
+	if (scene == NULL || scene->body.vertices == NULL || scene->body.indices == NULL ||
+		scene->body.vertex_count < 2u * grid || scene->pelvic_saddle_vertex_count != SILK_PELVIC_SADDLE_VERTEX_COUNT)
+	{
+		fprintf(stderr, "Body leg-chart registration test has incomplete geometry.\\n");
+		return 0;
+	}
+	if (!silk_geometry_test_body_leg_chart(scene, 0u, -1, &index_cursor) ||
+		!silk_geometry_test_body_leg_chart(scene, grid, 1, &index_cursor))
+		return 0;
+
+	for (side = -1; side <= 1; side += 2)
+	{
+		const float u = 0.5f + atan2f((float)side * cosf(saddle_angle), sinf(saddle_angle)) /
+								  (2.0f * SILK_MATH_PI);
+		const uint32_t column = (uint32_t)floorf(u * (float)SILK_STOCKING_GRID_U + 0.5f);
+		const uint32_t leg_base = side < 0 ? 0u : grid;
+		const uint32_t leg_id = leg_base + saddle_start_row * (SILK_STOCKING_GRID_U + 1u) + column;
+		const uint32_t saddle_column = side < 0 ? 0u : SILK_PELVIC_SADDLE_GRID_U;
+		const uint32_t saddle_id = scene->pelvic_saddle_vertex_offset +
+								  saddle_side_rows * (SILK_PELVIC_SADDLE_GRID_U + 1u) + saddle_column;
+		const SilkVertex *leg_vertex = &scene->body.vertices[leg_id];
+		const SilkVertex *saddle_vertex = &scene->body.vertices[saddle_id];
+		float distance_squared = 0.0f;
+		unsigned component;
+
+		for (component = 0u; component < 3u; component++)
+		{
+			const float difference = leg_vertex->position[component] - saddle_vertex->position[component];
+			distance_squared += difference * difference;
+		}
+		if (distance_squared > 1.0e-10f)
+		{
+			fprintf(stderr,
+					"Body leg chart %d is not registered to the pelvic saddle edge (distance=%g).\\n",
+					side,
+					sqrtf(distance_squared));
+			return 0;
+		}
+	}
+	return 1;
+}
+
 static int silk_geometry_test_stocking(const SilkSceneData *scene)
 {
 	uint8_t *referenced = NULL;
@@ -232,7 +323,7 @@ int main(void)
 		goto cleanup;
 	}
 	if (!silk_geometry_test_mesh("body", &scene.body) || !silk_geometry_test_mesh("briefs", &scene.briefs) ||
-		!silk_geometry_test_mesh("skirt", &scene.skirt) ||
+		!silk_geometry_test_body_registration(&scene) || !silk_geometry_test_mesh("skirt", &scene.skirt) ||
 		!silk_geometry_test_mesh("hem facing", &scene.hem_facing) ||
 		!silk_geometry_test_mesh("waistband", &scene.waistband) || !silk_geometry_test_stocking(&scene))
 		goto cleanup;

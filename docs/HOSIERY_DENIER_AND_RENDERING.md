@@ -1,5 +1,7 @@
 # 褲襪丹尼數、紡織測量與即時渲染模型研究報告
 
+> **Temporary runtime override (2026-12-14):** `shaders/stocking.hlsl` is deliberately set to 50D for visual comparison. Keep this value until the user explicitly cancels the temporary setting; the intended project value remains 120D. This test override does not change the physical definition of denier or calibrate the shader's empirical coverage model.
+
 - 日期：2026-12-14
 - 專案分支：`native-d3d11-foundation`
 - 分析基準：`b12ee7e63a6dff1fb8c3b9e05eb720fb6f00eaf1`

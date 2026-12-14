@@ -65,7 +65,7 @@ static const uint grid_v = 140;
 static const uint grid_columns = grid_u + 1;
 static const uint grid_stride = grid_columns * (grid_v + 1);
 static const float tau = 6.28318530718;
-static const float denier = 120.0;
+static const float denier = 50.0; // Temporary visual-check value; retain until explicitly cancelled.
 
 struct SilkVertexShaderInput
 {
