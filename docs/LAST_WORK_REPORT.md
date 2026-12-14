@@ -2,98 +2,120 @@
 
 日期：2026-12-14  
 專案分支：`native-d3d11-foundation`  
-本次程式碼 HEAD：`27851331b746d9aa5afb0eb78e4ee597d47b950d`
+本次工作基準 HEAD：`b7f3f3d015b852175f86874d49a67b0b57bb6b9c`  
+本次程式碼最終 HEAD（工作報告更新前）：`97bc28d9215da5599a722ef043eae9ea2753a0e5`
 
-## 1. 本次檢查範圍
+## 1. 工作前檢查與輸入版本
 
-工作開始前已重新閱讀本檔、`docs/NAMING_CONVENTIONS.md`，並完整讀取目前分支的 `silk.html`；另檢查 `test7.png`、C 幾何生成、stitch topology、stocking HLSL、briefs 建構、透明繪製設定、幾何測試及 Windows UCRT64 workflow。
+工作開始前重新讀取本報告、`docs/NAMING_CONVENTIONS.md`，並取得目前 branch 的完整 `silk.html`。本次取得的原始頁面為 1,935,711 bytes、2 lines，blob SHA：
 
-本次不是從舊報告的 HEAD 開始。開始檢查時，branch HEAD 已是 `f8150d80931fabce024e497e6f2daff1c2a272a4`，較舊報告記錄的 `a0a872cc5d70323aebbbf543b08a862741a501f5` 更新。
+`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`
 
-## 2. test7.png 的版本與根因判讀
+同時讀取 `tests/result/test8.png`；PNG blob SHA 為 `404ada02ab9e906571a35b4e55503089bbdf5247`。開始時 branch HEAD 為 `b7f3f3d015b852175f86874d49a67b0b57bb6b9c`，相較前一份報告記錄的程式碼 HEAD `27851331b746d9aa5afb0eb78e4ee597d47b950d` 多了三個 commits；這些差異只有工作報告與 `test8.png`，沒有新增幾何程式碼。
 
-`tests/result/test7.png` 的檔案 SHA：
-`eed9e3b8bcd2881264a64e4266ecb49c10aa227f`
+本次遵循 `docs/NAMING_CONVENTIONS.md` 的 C/HLSL 命名與 Allman 排版規則。沒有改變專案已排除的項目：背景音樂、tear/hole/repair、獨立拉絲襪手模型、設置列表或新增裙款選項。
 
-Git history 顯示 `tests/result/test7.png` 路徑下最後一次檔案變更是 commit `b4ba1c829e62cfae42e19f75099f1f160ff7b160`（2026-12-14 12:40:36 UTC，訊息為 `change path of test image`）；該路徑在此後沒有新的 PNG commit。褲襪八層 rise topology 的修正 `bfd551aa063bb37173f756465c4acb756acb5a31` 則於 13:32:38 UTC 才提交；其後 `f8150d80931fabce024e497e6f2daff1c2a272a4` 又調整過 regular hosiery normal 的 fast path。
+## 2. test8.png 的現象與根因
 
-這個時間線能確認目前保存的 `test7.png` blob 不是已提交的 post-fix 截圖；但由於 `b4ba1c8` 的訊息是路徑變更，不能單憑 commit 時間嚴格推斷 PNG 最初 render 的執行檔版本或生成時間。因此，該圖不能證明目前 HEAD 的實際畫面。紅框覆蓋中斷與缺少 source-matched rise bands 相符，但仍須用目前 HEAD 重新執行並截圖驗證；不能直接據此判定目前 HEAD 的 briefs 形狀錯誤。
+截圖中紅框位置仍可看到局部皮膚露出，但先前的彩條已消失。僅憑該截圖不能把問題簡化為絲襪透明度；本次對照原始 `silk.html` 與 native C 的幾何建立、取樣及繪製順序後，定位到 body leg charts 與 briefs sampler 的座標／拓撲不一致。
 
-### 已存在的 rise topology 修正
+### 原始 silk.html 的流程
 
-commit `bfd551a` 已將原始 `silk.html` 的八層 rise bands 移植至 C 版：左右兩側褲襪 chart 重用預留頂點，依照 source station/band 的位置、UV 插值及 side-dependent triangle winding 連接襠部。獨立的 `16 × 50` pelvic saddle 是 body skin mesh，不是第三片褲襪布料。
+- `createLeg()` 建立左右皮膚 chart 時，使用每一個 U column 對應的 `courseOffset(legAzimuth(u, side))`，並以 `courseHeight(v * torsoHeight, offset)` 轉換實際高度。
+- 原始 `grid(U, V, point, side)` 在 `j >= saddleStartRow` 後，依 `side * sin(chartAngle) < -Math.SQRT1_2` 刪除內側不需要的 cells；缺少的內側區域由獨立的 `pelvicSaddle` skin chart 接合。
+- `modalBriefs.surface()` 在取樣大腿 skin triangles 時使用 `courseAtHeight()` 反解高度。這項取樣預設 skin chart 本身已經套用相同的 `courseHeight` 映射。
+- 襠部 transverse joins 與 gusset/saddle 接合仍由原始 briefs 裁片流程完成。
 
-目前 `silk_geometry_build_stockings()` 會建立雙側八層 rise bands；其計數在本次補上的幾何測試中驗證為 816 個 rise vertices、1,600 個 rise triangles。
+### 原生 C 版原先的差異
 
-### briefs 與褲襪包覆關係
+- `silk_geometry_sample_body_point()` 先前直接把原始 `v` 傳給 `silk_geometry_sample_leg_point()`，沒有套用 `courseHeight`。
+- `silk_geometry_append_mesh()` 對左右大腿 skin charts 無條件建立完整 grid，沒有依原始 `grid()` 規則裁掉 medial cells。
+- 但 `silk_geometry_sample_brief_surface()` 已使用 `course_at_height()` 反解座標，故 briefs sampler 所假定的 body chart 與實際 body mesh 並非同一套映射；完整內側 skin cells 亦會保留原始流程刻意移除的重疊面。
 
-原始 `silk.html` 的 `modalBriefs` 使用左右 fitted panels、centre joins、gusset/saddle rows 及腰部／腿口包邊。C 版 `silk_geometry_build_briefs()` 也具備對應的左右裁片、中心接合、襠部 row 及包邊流程；`silk_geometry_sample_brief_surface()` 使用相同的主要 cut-height、brief-waist、course/rib、edge-ease 等構造。這只能說明主要幾何流程已對應，並不代表已由 GPU 畫面證明逐像素相同。
+這是可由程式碼直接確認的幾何實作差異，足以造成 briefs、皮膚及 pelvic saddle 的相對位置／遮蔽不一致，與紅框的殘留裸露相符。原本的 opaque draw order（body、briefs、skirt，之後才是透明 hosiery）並無證據需要改動；單純調整絲襪 alpha 或 50D/120D 也不能修復這個幾何座標不一致。
 
-原始 `tightsSupport()` 與 C 版 `silk_geometry_sample_tights_support()` 都有 anterior normal adjustment、over-brief offset（`0.004 + 0.019 × over`）及 inguinal recess。現有程式碼沒有顯示必須先任意改變 briefs 輪廓的充分證據，因此本次沒有改動 briefs 形狀。
+## 3. 本次程式修改
 
-渲染路徑是先畫 opaque body/briefs，再畫透明 tights；絲襪使用 alpha blending 與不寫入 depth 的狀態。現有資料沒有證明 draw order 是這張舊圖的首要根因。
+### `src/geometry.c`
 
-## 3. 本次新增修正：上襠裁切區的法線
+1. `silk_geometry_sample_body_point()` 對左右 leg charts 改為：
+   - 由 `silk_geometry_calculate_leg_azimuth(u, side)` 求出每欄角度；
+   - 用 `silk_geometry_calculate_course_offset()` 取得 offset；
+   - 將 `v * SILK_GEOMETRY_TORSO_HEIGHT` 經 `silk_geometry_calculate_course_height()` 映射後，再取樣 leg surface。
 
-檢查發現 `f8150d8` 的效能調整只為 shared seam nodes 及 UV 標記的非矩形 rise vertices 保留 incident-face records。其餘 referenced vertices 使用 regular-grid finite-difference fallback。
+   這與原始 `createLeg()` 的 per-column height mapping 相符。
 
-上襠 chart 已裁掉部分 grid triangles；在該處使用完整矩形鄰點差分，可能把沒有有效 incident triangles 的零填充鄰點納入法線估計。這與原始 `tightsGeometry()` 建立完整 index 後執行 `computeVertexNormals()` 的面積加權 incident-face normal 不等價，可能造成透明絲襪在裁切邊界附近的明暗／織紋方向不連續。
+2. `silk_geometry_append_mesh()` 增加 `leg_side` 參數。左右大腿 skin chart 分別傳入 `-1`、`+1`，並依原始 `grid()` 的 `saddleStartRow` 與 medial-cell 判斷略過 triangles；yoke、abdomen、pelvic saddle 及 skirt 傳入 `0`，保持原本完整 grid。
+3. index buffer 仍按最壞情況配置容量，但 `mesh->index_count` 僅增加實際寫入的 index 數量，避免把已裁切的 cells 計入 draw range。
 
-本次修改：
+### `tests/geometry_test.c`
 
-- `src/silk_types.h`：新增 `SILK_STOCKING_FACE_NORMAL_MINIMUM_HEIGHT 3.0f`，作為上襠法線區域界線；其值低於 source chart 的約 3.18 高度裁切起點，讓邊界差分 stencil 不會落回零填充區。
-- `src/stitch.c`：以 `silk_stitch_needs_face_normal()` 判斷 referenced particle 是否位於上襠區。shared seams 照舊保留 incident faces；所有高度高於 3.0 的 referenced vertices 也保留其 incident-face records。
-- `shaders/stocking.hlsl` 的 `resolve_stitch_normal()` 已使用這些 face records，依目前 particle positions 累加 triangle cross products，得到 area-weighted normal；下腿 regular grid 仍使用較便宜的 finite-difference fallback。
-- `tests/geometry_test.c`：除原有索引檢查外，新增 rise vertices/triangles 的預期數量，以及每個上襠 referenced vertex 都必須有有效 stitch node 和 incident face 的斷言。
-- `tests/stitch_test.c`：將測試 fixture 的高度安排調整為明確落在 3.0 閾值兩側，避免「UV rise 標記」與「高度 fast-path 分區」使用互相矛盾的測試資料。
-- `docs/PORTING.md`：同步記錄上襠完整面法線與下腿 fast path 的分工。
+新增 body leg-chart regression checks：
 
-修改保留低處規則網格的快速路徑，不對整張 tights chart 無差別建立／查詢所有 incident faces。這是針對上襠裁切區的局部成本增加；目前尚未取得 GPU frame-time benchmark，故不宣稱已量得效能提升或無回歸。
+- 逐 cell 比對左右兩張 skin chart 的 index stream，確認裁切條件及 triangle winding 與原始 source grid 一致。
+- 比對左右 leg chart 在 saddle 起始接縫的頂點，確認與 pelvic saddle 對應端點重合。
+- mesh validation 仍檢查所有頂點位置／attributes 的有限性；normal 長度要求套用於實際被 index 引用的頂點。未被任何 triangle 引用的裁切區頂點不參與 rasterization，不能把它們的零法線誤判成可見表面錯誤。
 
-## 4. 提交紀錄
+### 50D 暫時比較值
 
-- `0814b754fab74570b4950fdc1c31dee9c19e10c4` — Use face normals at the cropped hosiery rise boundary
-- `27851331b746d9aa5afb0eb78e4ee597d47b950d` — Align stitch fixture with upper-rise normal threshold
+`shaders/stocking.hlsl` 的 `denier` 常數由 `120.0` 改為 `50.0`，shader 仍以原有 coverage／lighting 方程運作，沒有另加透明度補丁。這是使用者要求的暫時視覺比較設定，**必須保持 50D，直到使用者明確要求取消**；專案原定材質仍是黑色 120D，並未永久改變。
 
-最終程式碼 HEAD：`27851331b746d9aa5afb0eb78e4ee597d47b950d`。
+`docs/PORTING.md` 已記錄 body leg-chart 對齊要求；`docs/HOSIERY_DENIER_AND_RENDERING.md` 已註明暫時 50D override 及 120D 原定目標。
 
-## 5. 驗證結果
+## 4. 驗證結果
 
-GitHub Actions push run `49303759563` 與 PR run `49303773206` 均成功：
+程式與測試修改 commits：
 
-- Windows Server 2025 / MSYS2 UCRT64 環境。
-- Allman/clang-format、HTML formatting、shell syntax 及 `git diff --check` 驗證通過。
-- MinGW UCRT64 Release C 程式編譯、連結成功（`-O3 -Wall -Wextra -Werror`）。
-- PE import 檢查通過：沒有 MinGW/MSYS2 runtime DLL imports。
-- `shadercheck` 通過 solid、stocking、cloth compute、skirt 全部既有 HLSL entry points；skirt input layout 的 WARP checks 亦通過。
-- `stitch_test` 輸出：`shared stocking topology tests passed`。
-- 完整場景幾何測試輸出：`native scene geometry tests passed: body=58201 briefs=43937 stocking=36378/209856 skirt=21349`。
-- portable package 上傳成功。
+- `535a523edf62a14af96c7ef646c579cfb1def1f1` — Align native body and brief chart registration
+- `6126d34375e1af1d84a5a4e65cf3202940126987` — Validate referenced normals for clipped body charts
+- `97bc28d9215da5599a722ef043eae9ea2753a0e5` — workflow 自動套用 Allman formatting；相較前一 commit 只改動 `src/geometry.c` 的排版，沒有幾何邏輯變更。
 
-Artifact：`silk-native-windows-ucrt64`，ID `16761190107`，SHA-256：
-`9c50a75984756876ec4c67b9cc46ef460331429cac328935d9b7fe6143faa5eb`
+兩個 Windows UCRT64 push workflows 均成功：
 
-CI：
-- https://github.com/einekuhmachtmuh/silk/actions/runs/49303759563
-- https://github.com/einekuhmachtmuh/silk/actions/runs/49303773206
+- [Run 49309162440](https://github.com/einekuhmachtmuh/silk/actions/runs/49309162440)
+- [Run 49309486377](https://github.com/einekuhmachtmuh/silk/actions/runs/49309486377)
 
-第一個修正 commit `0814b75` 的 CI 曾因舊 `stitch_test` fixture 將 3.0/3.1 高度分配成與新閾值不相容而失敗；我依照日誌修正 fixture，之後上述 push/PR runs 均通過。失敗紀錄未被隱藏。
+成功項目包含：
 
-## 6. 尚未能宣稱完成的部分
+- MSYS2 UCRT64 Release C build，使用 `-std=c11 -O3 -Wall -Wextra -Werror`，編譯及連結通過。
+- clang-format／HTML formatting、shell syntax 及 `git diff --check` 通過。
+- solid、stocking（包含 50D 參數）、cloth compute、skirt 等 HLSL entry points 編譯檢查通過。
+- `stitch_test`：`shared stocking topology tests passed`。
+- `wool_test`：`512x512 brushed wool texture test passed`。
+- `resource_test`：外部 skin textures 載入測試通過。
+- `geometry_test`：`native scene geometry tests passed: body=58201 briefs=43937 stocking=36378/209856 skirt=21349`。
+- PE import audit 通過，沒有 MinGW/MSYS2 runtime DLL imports。
+- portable package 上傳成功。Run 49309486377 的 artifact：`silk-native-windows-ucrt64`，ID `16760894573`，大小 510,759 bytes。
 
-本次沒有在實體 Direct3D 11 GPU 上啟動應用程式並擷取修正後畫面。CI 證明 UCRT64 編譯、HLSL 編譯檢查、CPU stitch/geometry tests 及 portable packaging 通過；它不等於已驗證真實 GPU 的透明褲襪覆蓋、畫面條紋、briefs 輪廓或互動效果。
+以上是 Windows CI 的實際結果；沒有把它描述成實體 GPU 視覺測試。
 
-所以本次的結論是：
+## 5. 既有專案狀態（保留）
 
-1. `test7.png` 來自八層 rise topology 修正之前，不能用它判斷目前 HEAD。
-2. 目前 branch 已有 source-matched eight-band rise。
-3. 本次已修補上襠裁切區使用零填充 grid neighbours 導致法線不一致的風險，並通過 UCRT64 CI。
-4. 尚需用目前 HEAD 的 executable 在目標 Windows GPU 重新產生同視角畫面，才能判定紅框覆蓋與彩條問題是否真正消失。若新畫面仍有異常，再針對 tights/briefs 局部表面距離、UV 與透明層深度進一步定位；在取得新畫面前，不應憑舊圖任意改變 briefs 輪廓。
+本次沒有回退前次已完成的實作：
 
-相關來源：
-- 原始實作：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
-- 舊畫面：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/tests/result/test7.png
-- rise topology 修正：https://github.com/einekuhmachtmuh/silk/commit/bfd551aa063bb37173f756465c4acb756acb5a31
-- 本次法線修正：https://github.com/einekuhmachtmuh/silk/commit/0814b754fab74570b4950fdc1c31dee9c19e10c4
-- 測試 fixture 修正：https://github.com/einekuhmachtmuh/silk/commit/27851331b746d9aa5afb0eb78e4ee597d47b950d
+- 原始褲襪兩側 128 × 140 leg charts 與八層 rise bands 仍使用預留頂點構成連續 rise；pelvic saddle 仍是 body skin mesh，不是第三片絲襪 mesh。
+- 上襠裁切區 referenced particles 的 incident-face area-weighted normals、shared stitch topology 與下腿 regular-grid fast path 保持不變。
+- briefs 仍是靜態 opaque mesh，沒有加入獨立 cloth simulation；裙子的 collision-envelope liner 仍取用 briefs 與 hosiery 幾何。
+- C runtime、D3D11 renderer、shader/textures 相鄰目錄部署、靜態 MinGW runtime link 及 portable package 流程均未改變。
+
+上一份報告中記錄的先前驗證仍作為歷史紀錄保留：Windows UCRT64 runs `49303759563`、`49303773206` 曾通過；當時 artifact SHA-256 為 `9c50a75984756876ec4c67b9cc46ef460331429cac328935d9b7fe6143faa5eb`。該歷史 artifact 不應與本次新 artifact 混為一談。
+
+## 6. 尚未驗證及限制
+
+1. **尚未在實體 Direct3D 11 GPU 上執行新 build 並擷取同視角畫面。** CI 成功只能證明 Windows UCRT64 build、shader compilation、CPU geometry regression tests 與 package 流程通過，不能單獨證明紅框裸露已在畫面上消失。
+2. 本次沒有 GPU frame-time／CPU frame-time benchmark；雖然增加的是場景初始化時的 chart mapping/culling，不能據此宣稱量測到效能改善。
+3. 因此目前可確定的是原始 source/native 的幾何映射和裁切差異已修正，且程式測試通過；「畫面問題已完全消失」仍須由目前 branch 的 executable 在目標 GPU 重新截圖確認。若新圖仍有殘留，下一步應檢查 briefs 與 body 在紅框位置的實際 world-space depth/triangle coverage，而不是先用顏色或透明度遮掩。
+
+## 7. 相關來源
+
+- 原始完整頁面：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
+- 本次使用者截圖：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/tests/result/test8.png
+- 命名規範：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md
+- 幾何修改：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/geometry.c
+- 幾何回歸測試：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/tests/geometry_test.c
+- 50D shader 設定：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/stocking.hlsl
 - 移植差異紀錄：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/PORTING.md
+- denier 研究與暫時 override 註記：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/HOSIERY_DENIER_AND_RENDERING.md
+- 幾何修正 commit：https://github.com/einekuhmachtmuh/silk/commit/535a523edf62a14af96c7ef646c579cfb1def1f1
+- regression test commit：https://github.com/einekuhmachtmuh/silk/commit/6126d34375e1af1d84a5a4e65cf3202940126987
+- 最終程式碼 formatting commit：https://github.com/einekuhmachtmuh/silk/commit/97bc28d9215da5599a722ef043eae9ea2753a0e5
