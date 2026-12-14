@@ -54,7 +54,27 @@ int main(void)
 
 	if (!silk_scene_build(&scene))
 	{
-		fprintf(stderr, "Full native scene construction failed.\n");
+		fprintf(stderr,
+				"Full native scene construction failed: body=%u/%u saddle=%u+%u briefs=%u/%u "
+				"stock=%u/%u particles=%p stitch=%u/%u skirt=%u/%u sim=%p hem=%u/%u waistband=%u/%u.\n",
+				scene.body.vertex_count,
+				scene.body.index_count,
+				scene.pelvic_saddle_vertex_offset,
+				scene.pelvic_saddle_vertex_count,
+				scene.briefs.vertex_count,
+				scene.briefs.index_count,
+				scene.stock_vertex_count,
+				scene.stock_index_count,
+				(void *)scene.particles,
+				scene.stitch_node_count,
+				scene.stitch_shared_node_count,
+				scene.skirt.vertex_count,
+				scene.skirt.index_count,
+				(void *)scene.skirt_sim,
+				scene.hem_facing.vertex_count,
+				scene.hem_facing.index_count,
+				scene.waistband.vertex_count,
+				scene.waistband.index_count);
 		goto cleanup;
 	}
 	if (scene.pelvic_saddle_vertex_count != SILK_STOCKING_SADDLE_VERTEX_COUNT ||
