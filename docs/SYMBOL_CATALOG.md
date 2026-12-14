@@ -674,12 +674,12 @@
 ### `src/renderer_draw.c`
 
 **函數定義（原始檔行號；參數列於簽章）**
-- 8 `silk_dispatch_cloth(r, scene, dt, elapsed, drag_index, drag_origin, drag_point, drag_enabled)`
-- 98 `silk_draw_textile(r, vb, ib, index_count, vertex_shader, pixel_shader, tint, transparent)`
-- 135 `silk_draw_skirt(r, tint)`
-- 141 `silk_draw_hem(r, tint)`
-- 146 `silk_draw_waistband(r, tint)`
-- 153 `silk_draw_solid(r, vb, ib, index_count, tint)`
+- 8 `silk_renderer_dispatch_cloth(r, scene, dt, elapsed, drag_index, drag_origin, drag_point, drag_enabled)`
+- 98 `silk_renderer_draw_textile(r, vb, ib, index_count, vertex_shader, pixel_shader, tint, transparent)`
+- 135 `silk_renderer_draw_skirt(r, tint)`
+- 141 `silk_renderer_draw_hem(r, tint)`
+- 146 `silk_renderer_draw_waistband(r, tint)`
+- 153 `silk_renderer_draw_solid(r, vb, ib, index_count, tint)`
 - 179 `silk_renderer_draw(r, scene, dt, elapsed, drag_index, drag_origin, drag_point, drag_enabled)`
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 17: cb
@@ -744,20 +744,20 @@
 ### `src/renderer_pick.c`
 
 **函數定義（原始檔行號；參數列於簽章）**
-- 6 `silk_dot3(a, b)`
-- 10 `silk_sub3(a, b)`
-- 15 `silk_cross3(a, b)`
-- 20 `silk_camera_overview_height(r)`
-- 26 `silk_camera_height(r)`
-- 30 `silk_camera_target_y(r)`
-- 34 `silk_ray_triangle(origin, direction, a, b, c, distance, bary_u, bary_v)`
+- 6 `silk_renderer_dot_vec3(a, b)`
+- 10 `silk_renderer_subtract_vec3(a, b)`
+- 15 `silk_renderer_cross_vec3(a, b)`
+- 20 `silk_renderer_get_camera_overview_height(r)`
+- 26 `silk_renderer_get_camera_height(r)`
+- 30 `silk_renderer_get_camera_target_y(r)`
+- 34 `silk_renderer_intersect_ray_triangle(origin, direction, a, b, c, distance, bary_u, bary_v)`
 - 66 `silk_renderer_pick_surface(r, scene, mouse_x, mouse_y, hit)`
 - 272 `silk_renderer_pick_particle(r, scene, mouse_x, mouse_y, particle_index)`
 - 283 `silk_renderer_skirt_drag_delta(r, dx, dy)`
 - 310 `silk_renderer_drag_target(r, origin, dx, dy)`
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
-- 12: r
-- 17: r
+- 12: result
+- 17: result
 - 22: aspect
 - 23: height
 - 43: edge1, edge2

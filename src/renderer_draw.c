@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static void silk_dispatch_cloth(SilkRenderer *r,
+static void silk_renderer_dispatch_cloth(SilkRenderer *r,
 								SilkSceneData *scene,
 								float dt,
 								float elapsed,
@@ -95,7 +95,7 @@ static void silk_dispatch_cloth(SilkRenderer *r,
 	ID3D11DeviceContext_CSSetShader(r->context, NULL, NULL, 0u);
 }
 
-static void silk_draw_textile(SilkRenderer *r,
+static void silk_renderer_draw_textile(SilkRenderer *r,
 							  ID3D11Buffer *vb,
 							  ID3D11Buffer *ib,
 							  uint32_t index_count,
@@ -132,25 +132,25 @@ static void silk_draw_textile(SilkRenderer *r,
 	ID3D11DeviceContext_OMSetDepthStencilState(r->context, NULL, 0u);
 }
 
-static void silk_draw_skirt(SilkRenderer *r, const float tint[4])
+static void silk_renderer_draw_skirt(SilkRenderer *r, const float tint[4])
 {
-	silk_draw_textile(r, r->skirt_vb, r->skirt_ib, r->skirt_index_count, r->skirt_vs, r->skirt_ps, tint, 0);
-	silk_draw_textile(r, r->skirt_vb, r->skirt_ib, r->skirt_index_count, r->skirt_pile_vs, r->skirt_pile_ps, tint, 1);
+	silk_renderer_draw_textile(r, r->skirt_vb, r->skirt_ib, r->skirt_index_count, r->skirt_vs, r->skirt_ps, tint, 0);
+	silk_renderer_draw_textile(r, r->skirt_vb, r->skirt_ib, r->skirt_index_count, r->skirt_pile_vs, r->skirt_pile_ps, tint, 1);
 }
 
-static void silk_draw_hem(SilkRenderer *r, const float tint[4])
+static void silk_renderer_draw_hem(SilkRenderer *r, const float tint[4])
 {
-	silk_draw_textile(r, r->hem_vb, r->hem_ib, r->hem_index_count, r->skirt_vs, r->hem_ps, tint, 0);
+	silk_renderer_draw_textile(r, r->hem_vb, r->hem_ib, r->hem_index_count, r->skirt_vs, r->hem_ps, tint, 0);
 }
 
-static void silk_draw_waistband(SilkRenderer *r, const float tint[4])
+static void silk_renderer_draw_waistband(SilkRenderer *r, const float tint[4])
 {
-	silk_draw_textile(
+	silk_renderer_draw_textile(
 		r, r->waistband_vb, r->waistband_ib, r->waistband_index_count, r->skirt_vs, r->waistband_ps, tint, 0);
 }
 
 static void
-silk_draw_solid(SilkRenderer *r, ID3D11Buffer *vb, ID3D11Buffer *ib, uint32_t index_count, const float tint[4])
+silk_renderer_draw_solid(SilkRenderer *r, ID3D11Buffer *vb, ID3D11Buffer *ib, uint32_t index_count, const float tint[4])
 {
 	UINT stride = (UINT)sizeof(SilkVertex), offset = 0u;
 	SilkCameraCB cb;
@@ -204,14 +204,14 @@ int silk_renderer_draw(SilkRenderer *r,
 		r->cloth_accumulator += dt;
 		while (r->cloth_accumulator + 1.0e-7f >= fixed_dt)
 		{
-			silk_dispatch_cloth(r, scene, fixed_dt, elapsed, drag_index, drag_origin, drag_point, drag_enabled);
+			silk_renderer_dispatch_cloth(r, scene, fixed_dt, elapsed, drag_index, drag_origin, drag_point, drag_enabled);
 			r->cloth_accumulator -= fixed_dt;
 		}
 		r->cloth_is_rest = 0;
 	}
 	else if (!r->cloth_is_rest)
 	{
-		silk_dispatch_cloth(r, scene, fixed_dt, elapsed, drag_index, drag_origin, drag_point, 0);
+		silk_renderer_dispatch_cloth(r, scene, fixed_dt, elapsed, drag_index, drag_origin, drag_point, 0);
 		r->cloth_accumulator = 0.0f;
 		r->cloth_is_rest = 1;
 	}
@@ -229,10 +229,10 @@ int silk_renderer_draw(SilkRenderer *r,
 			!silk_upload_dynamic_mesh(r->context, r->waistband_vb, &scene->waistband))
 			OutputDebugStringA("Silk: dynamic skirt vertex upload failed.\n");
 	}
-	silk_draw_solid(r, r->body_vb, r->body_ib, r->body_index_count, body_tint);
-	silk_draw_skirt(r, skirt_tint);
-	silk_draw_hem(r, (const float[4]){0.147f, 0.155f, 0.181f, 1.0f});
-	silk_draw_waistband(r, (const float[4]){0.139f, 0.145f, 0.162f, 1.0f});
+	silk_renderer_draw_solid(r, r->body_vb, r->body_ib, r->body_index_count, body_tint);
+	silk_renderer_draw_skirt(r, skirt_tint);
+	silk_renderer_draw_hem(r, (const float[4]){0.147f, 0.155f, 0.181f, 1.0f});
+	silk_renderer_draw_waistband(r, (const float[4]){0.139f, 0.145f, 0.162f, 1.0f});
 
 	silk_update_camera(r, &cb, hosiery_tint);
 	ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->camera_cb, 0u, NULL, &cb, 0u, 0u);

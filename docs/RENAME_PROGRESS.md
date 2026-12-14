@@ -7,3 +7,5 @@ src/resources.c
 src/resources.h
 src/renderer.c
 tests/resource_test.c
+src/renderer_draw.c
+src/renderer_pick.c
