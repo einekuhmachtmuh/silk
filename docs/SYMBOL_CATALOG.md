@@ -45,7 +45,6 @@
 - 22: drag_settle_time
 - 23: drag_point
 - 24: running
-
 **巨集／enum 常數／typedef 結構型別**
 `SILK_APP_H`、`SilkApp`
 
@@ -119,8 +118,6 @@
 - 103: q
 - 117: slope0, slope1, h, t, q, da, db, w0, w1, h0, h1, left, right
 - 184: width, frontZ, backZ, x, ax, mid, depth, front, back, shaped, height, seat, cheek, groove, sacrum, backArc
-- 185: iliac
-- 206: y
 - 210: theta
 - 213: phi
 - 217: z, anterior
@@ -130,7 +127,6 @@
 - 241: y, a, s, c, medial
 - 242: rx, rz, cx, cz, anterior, posterior
 - 243: joint, height, halfFace, capRadius, facet, recess, quad, tibialRidge, thighPlane
-- 244: calfHeads, hamstrings, popliteal, calf, condyle
 - 245: point, upper
 - 246: blend, saddle, medialJoin, toSeat, toBelly, depthBlend, upperVolume, front, apron, underturn
 - 296: influence
@@ -152,23 +148,17 @@
 - 380: u
 - 381: p
 - 382: z, h
-- 383: angle
-- 384: radius
 - 389: f
 - 390: theta
 - 391: y
 - 392: u
 - 393: p
 - 394: z, h
-- 395: angle
-- 396: radius
 - 401: theta
 - 402: y
 - 403: u
 - 404: p
 - 405: z, h
-- 406: angle
-- 407: radius
 - 413: angle, old, depth, radius
 - 422: span
 - 423: t
@@ -221,7 +211,6 @@
 - 594: n
 - 598: medial, ax, cut, ny, nz
 - 599: seam
-- 604: seam
 - 610: anterior
 - 611: over
 - 626: theta
@@ -232,20 +221,8 @@
 - 640: s
 - 641: ny, nz, d, u
 - 642: across, up, n
-- 644: a
-- 645: b
-- 646: width
 - 652: slope
 - 653: limit
-- 654: bow
-- 656: ny
-- 657: nz
-- 658: relief
-- 664: position
-- 665: position
-- 666: position
-- 667: position
-- 668: velocity
 - 672: signed_u, absolute
 - 673: angle
 - 678: angle, sn, cs, y
@@ -269,41 +246,35 @@
 - 751: hi
 - 757: rings, liners
 - 758: supports, sn, cs
-- 759: a, k, i
+- 759: j, a, k, i
 - 760: dy
-- 761: radii
-- 762: hanging
 - 767: angle
 - 773: y
-- 774: t
+- 774: ring_count
 - 777: side, leg
 - 783: u
 - 784: h
-- 785: r
+- 785: iter
 - 788: p
 - 810: best
-- 813: e
+- 813: edge
 - 816: p
 - 817: q
 - 826: hull, surface, liner
 - 829: dot
-- 836: e
+- 836: edge
 - 839: p, q
 - 840: px, pz, dx, dz
 - 841: det
 - 844: t
-- 855: e
+- 855: edge
 - 858: p, q
 - 859: px, pz, dx, dz
 - 860: det
 - 863: t
 - 871: bridge
 - 873: padding
-- 874: radii
-- 877: radii
 - 886: slope
-- 887: hanging
-- 889: hanging
 - 894: width, front, back, depth, offset, a, b, disc
 - 905: skin
 - 906: layers
@@ -339,20 +310,9 @@
 - 966: vertices
 - 967: indices
 - 968: i, j, k
-- 972: vertices
-- 974: indices
-- 977: vertices
-- 978: indices
 - 982: u, v
 - 983: p
 - 984: o
-- 985: position
-- 986: position
-- 987: position
-- 988: normal
-- 989: uv
-- 990: uv
-- 991: detail
 - 996: a, b, q
 - 1011: i
 - 1014: ia, ib, ic
@@ -361,31 +321,21 @@
 - 1018: n
 - 1031: v
 - 1032: n
-- 1034: normal
-- 1035: normal
-- 1036: normal
 - 1041: scene
 - 1042: left, right, yoke, abdomen
 - 1043: first, i, j
-- 1048: detail
-- 1053: detail
 - 1060: u
 - 1061: v
 - 1062: start
 - 1063: finish
 - 1064: vertex
-- 1065: uv
-- 1066: detail
 - 1074: u
 - 1075: vertex
-- 1076: uv
-- 1077: uv
-- 1078: detail
 - 1084: scene
 - 1085: ctx
 - 1093: sim_phases
 - 1094: sim_rest
-- 1095: col
+- 1095: row, col
 - 1100: u
 - 1101: v
 - 1112: cols
@@ -424,13 +374,6 @@
 - 1213: pb
 - 1214: pc
 - 1215: face_normal
-- 1235: blend
-- 1238: rest_wale
-- 1239: rest_wale
-- 1240: rest_wale
-- 1241: rise_weave
-- 1242: rise_weave
-- 1243: rise_weave
 - 1250: scene
 - 1251: cols, rows
 - 1252: grid, leg_count
@@ -442,27 +385,14 @@
 - 1258: sections
 - 1259: section_theta, section_y
 - 1260: leg, j, i, cursor, row
-- 1261: particles
-- 1262: stock_uv
-- 1263: stock_attributes
-- 1264: stock_indices
-- 1267: stock_vertex_count
 - 1270: side
 - 1271: base
 - 1275: id
 - 1276: u, v
 - 1277: p
-- 1279: stock_uv
-- 1280: stock_uv
 - 1285: u
 - 1286: theta
 - 1287: a, b
-- 1290: stock_indices
-- 1291: stock_indices
-- 1292: stock_indices
-- 1293: stock_indices
-- 1294: stock_indices
-- 1295: stock_indices
 - 1302: theta
 - 1310: f
 - 1311: theta
@@ -473,18 +403,7 @@
 - 1334: x
 - 1335: lift
 - 1336: p
-- 1337: lift
-- 1340: stock_uv
-- 1341: stock_uv
 - 1347: a, b
-- 1348: stock_indices
-- 1349: stock_indices
-- 1350: stock_indices
-- 1351: stock_indices
-- 1352: stock_indices
-- 1353: stock_indices
-- 1356: stock_index_count
-
 **巨集／enum 常數／typedef 結構型別**
 `PROFILE_COUNT ((unsigned)`、`TORSO_COUNT ((unsigned)`、`ARCH_COUNT ((unsigned)`、`TORSO_HEIGHT`、`LOWER_ABDOMEN_Y`、`NAVEL_HEIGHT`、`TORSO_FRAME_TOP (NAVEL_HEIGHT + .170f)`、`TORSO_MESH_TOP (TORSO_FRAME_TOP + .038f)`、`PI_F`、`SQRT_HALF`、`SILK_SADDLE_ANGLE (0.75f * PI_F)`、`SILK_TIGHTS_TOP`、`SILK_SADDLE_COURSE (114.0f * TORSO_HEIGHT / 140.0f)`、`OPENING_COUNT ((unsigned)`、`ARCH_SAMPLES`、`SEAT_COUNT ((unsigned)`、`SKIRT_HULL_Y`、`SKIRT_HULL_A`、`SKIRT_MIN_Y`、`SKIRT_MAX_Y`、`SilkPointContext`、`SilkArchSample`、`SilkSaddleSection`、`SilkSkirtContext`
 
@@ -494,7 +413,6 @@
 - 無
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 無
-
 **巨集／enum 常數／typedef 結構型別**
 `SILK_GEOMETRY_H`
 
@@ -509,33 +427,26 @@
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 11: fn
 - 12: argument
-- 15: l
+- 15: SilkJobPool
 - 17: lock
 - 18: wake
 - 19: idle
 - 20: workers
-- 21: t
-- 22: x
-- 23: x
-- 24: d
-- 25: g
+- 21: worker_count
+- 22: read_index
+- 23: write_index
+- 24: queued
+- 25: running
 - 26: stopping
 - 27: queue
 - 30: g_pool
 - 31: g_pool_ready
 - 35: pool
 - 39: job
-- 52: read_index
 - 71: info
 - 72: i
 - 90: handle
-- 93: workers
-- 118: fn
-- 119: argument
-- 120: write_index
 - 140: i
-- 147: stopping
-
 **巨集／enum 常數／typedef 結構型別**
 `SILK_JOB_QUEUE_CAPACITY`、`SILK_MAX_WORKERS`、`SilkJob`
 
@@ -545,7 +456,6 @@
 - 無
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 無
-
 **巨集／enum 常數／typedef 結構型別**
 `SILK_JOBS_H`、`SilkJobPool`
 
@@ -557,24 +467,8 @@
 - 3: g_app
 - 7: frequency, previous_time, current_time
 - 8: message
-- 21: instance
-- 22: drag_index
-- 27: L
-- 57: running
-- 65: running
-- 80: running
-- 90: running
 - 94: dt
 - 95: elapsed
-- 106: drag_enabled
-- 107: drag_index
-- 116: drag_enabled
-- 117: point
-- 123: drag_index
-- 124: point
-- 125: drag_point
-- 132: running
-
 **巨集／enum 常數／typedef 結構型別**
 無
 
@@ -615,7 +509,7 @@
 - 50: message
 - 60: message
 - 73: t
-- 74: c, k
+- 74: r, c, k
 - 79: v
 - 95: r
 - 101: r
@@ -633,11 +527,6 @@
 - 178: camera_distance
 - 179: target
 - 180: eye
-- 181: camera_distance
-- 191: camera
-- 192: camera
-- 193: camera
-- 194: camera
 - 200: errors
 - 201: hr
 - 206: D3DCOMPILE_OPTIMIZATION_LEVEL3
@@ -652,21 +541,10 @@
 - 242: desc
 - 243: data
 - 244: hr
-- 254: ByteWidth
-- 255: Usage
-- 256: BindFlags
-- 257: CPUAccessFlags
-- 259: pSysMem
-- 264: t
+- 264: int
 - 267: operation
-- 270: index_count
-- 282: vertices
-- 292: indices
 - 299: r, label, mesh, vb
 - 301: operation
-- 304: index_count
-- 316: vertices
-- 326: indices
 - 334: mapped
 - 335: hr
 - 348: desc
@@ -675,23 +553,6 @@
 - 351: uav
 - 352: operation
 - 353: i
-- 356: stock_vertex_count
-- 369: ByteWidth
-- 370: Usage
-- 371: BindFlags
-- 372: MiscFlags
-- 373: StructureByteStride
-- 374: pSysMem
-- 377: Format
-- 378: ViewDimension
-- 379: NumElements
-- 382: Format
-- 383: ViewDimension
-- 384: NumElements
-- 394: device, particle_buffer, srv
-- 399: device, particle_buffer, uav
-- 402: current_particle_buffer
-- 403: cloth_is_rest
 - 408: label
 - 409: count
 - 410: stride
@@ -700,89 +561,19 @@
 - 415: desc
 - 416: data
 - 417: view
-- 428: ByteWidth
-- 429: Usage
-- 430: BindFlags
-- 431: MiscFlags
-- 432: StructureByteStride
-- 433: pSysMem
-- 434: Format
-- 435: ViewDimension
-- 436: FirstElement
-- 437: NumElements
-- 453: stitch_node_count
-- 455: stitch_nodes
-- 460: stock_vertex_count
-- 462: stock_stitch_ids
-- 467: stitch_adjacency_count
-- 469: stitch_adjacency
-- 474: stitch_face_count
-- 476: stitch_faces
-- 481: stock_vertex_count
-- 483: stock_attributes
 - 490: texture_desc
 - 491: sampler_desc
 - 492: format_support
 - 493: pixels
 - 494: hr
-- 523: Width
-- 524: Height
-- 525: ArraySize
-- 526: Format
-- 527: Count
-- 528: Usage
-- 529: BindFlags
-- 533: MipLevels
-- 535: MiscFlags
-- 539: MipLevels
-- 557: context, wool_texture, u, NULL, pixels
-- 563: Filter
-- 564: AddressU
-- 565: AddressV
-- 566: AddressW
-- 567: MaxAnisotropy
-- 568: ComparisonFunc
-- 569: MinLOD
-- 570: MaxLOD
 - 577: back
 - 578: depth_desc
 - 579: dsv_desc
 - 580: hr
-- 583: height
-- 597: Width
-- 598: Height
-- 599: MipLevels
-- 600: ArraySize
-- 601: Format
-- 602: Count
-- 603: Usage
-- 604: BindFlags
-- 610: Format
-- 611: ViewDimension
 - 618: vp
-- 619: TopLeftX
-- 620: TopLeftY
-- 621: Width
-- 622: Height
-- 623: MinDepth
-- 624: MaxDepth
 - 632: blend
 - 633: depth
 - 634: raster
-- 637: BlendEnable
-- 638: SrcBlend
-- 639: DestBlend
-- 640: BlendOp
-- 641: SrcBlendAlpha
-- 642: DestBlendAlpha
-- 643: BlendOpAlpha
-- 644: RenderTargetWriteMask
-- 650: DepthEnable
-- 651: DepthWriteMask
-- 652: DepthFunc
-- 658: FillMode
-- 659: CullMode
-- 660: DepthClipEnable
 - 667: requested
 - 668: obtained
 - 669: swap_desc
@@ -799,87 +590,10 @@
 - 680: diagnostic
 - 681: failure_detail
 - 682: flags
-- 687: window
-- 688: yaw
-- 689: pitch
-- 690: distance
 - 692: rc
-- 694: width
-- 695: height
-- 697: width
-- 699: height
-- 703: Width
-- 704: Height
-- 705: Format
-- 706: Count
-- 707: BufferUsage
-- 708: BufferCount
-- 709: OutputWindow
-- 710: Windowed
-- 711: SwapEffect
-- 741: driver_command_lists
-- 742: driver_concurrent_creates
-- 753: device, NULL
-- 757: device, NULL
-- 763: SemanticName
-- 764: Format
-- 765: InputSlotClass
-- 766: SemanticName
-- 767: Format
-- 768: AlignedByteOffset
-- 769: InputSlotClass
-- 770: SemanticName
-- 771: Format
-- 772: AlignedByteOffset
-- 773: InputSlotClass
-- 774: SemanticName
-- 775: SemanticIndex
-- 776: Format
-- 777: AlignedByteOffset
-- 778: InputSlotClass
-- 799: device, NULL
-- 803: device, NULL
-- 809: SemanticName
-- 810: Format
-- 811: InputSlotClass
-- 832: device, NULL
-- 836: device, NULL
-- 839: SemanticName
-- 840: Format
-- 841: InputSlotClass
-- 842: SemanticName
-- 843: Format
-- 844: AlignedByteOffset
-- 845: InputSlotClass
-- 846: SemanticName
-- 847: Format
-- 848: AlignedByteOffset
-- 849: InputSlotClass
-- 872: device, NULL
-- 876: device, NULL
-- 898: device, NULL
-- 915: ByteWidth
-- 916: Usage
-- 917: BindFlags
-- 927: ByteWidth
-- 944: body_index_count
-- 945: skirt_index_count
-- 946: hem_index_count
-- 947: waistband_index_count
-- 956: stock_uv
-- 965: stock_indices
-- 977: stock_index_count
-- 989: initialized
 - 991: diagnostic
-- 995: driver_command_lists
-- 996: driver_concurrent_creates
 - 1023: message
 - 1046: hr
-- 1049: fatal_error
-- 1052: width
-- 1053: height
-- 1057: fatal_error
-
 **巨集／enum 常數／typedef 結構型別**
 `SAFE_RELEASE(p)`、`SILK_CAMERA_BASE_DISTANCE`、`SILK_CAMERA_BASE_HEIGHT`
 
@@ -1003,7 +717,6 @@
 - 144: drag_point
 - 147: renderer, scene, mouse_x, mouse_y
 - 150: renderer, scene, mouse_x, mouse_y
-
 **巨集／enum 常數／typedef 結構型別**
 `SILK_RENDERER_H`、`COBJMACROS`、`WIN32_LEAN_AND_MEAN`、`SilkCameraCB`、`SilkClothCB`、`SilkRenderer`
 
@@ -1029,30 +742,10 @@
 - 19: dst
 - 20: cbuffer
 - 21: null_uav
-- 22: p
-- 25: dt
-- 26: time
-- 27: wind_strength
-- 28: drag_strength
-- 29: particle_count
-- 30: grid_u
-- 31: grid_v
-- 32: grid_stride
-- 33: drag_enabled
-- 34: drag_index
-- 35: drag_x
-- 36: drag_y
-- 37: drag_z
-- 38: stiffness
-- 39: stitch_patch_enabled
-- 43: context, stitch_node_buffer, u, NULL, stitch_nodes
-- 44: stitch_weights_dirty
+- 22: substep
 - 48: local
 - 49: row
 - 50: column
-- 51: drag_origin_x
-- 52: drag_origin_y
-- 53: drag_origin_z
 - 56: chart_column
 - 57: leg_base
 - 58: row_base
@@ -1063,13 +756,9 @@
 - 63: dx
 - 64: dy
 - 65: dz
-- 66: drag_u
-- 67: drag_v
-- 68: drag_radius
 - 77: initial_count
 - 78: srvs
 - 79: null_srvs
-- 93: current_particle_buffer
 - 99: vb
 - 100: ib
 - 101: index_count
@@ -1082,8 +771,7 @@
 - 110: null_srv
 - 111: sampler
 - 112: null_sampler
-- 149: waistband_vb, waistband_ib, waistband_index_count, skirt_vs, waistband_ps, tint
-- 152: d
+- 152: void
 - 155: stride, offset
 - 156: cb
 - 157: skin_srvs
@@ -1105,16 +793,10 @@
 - 194: present_result
 - 195: fixed_dt
 - 196: particles
-- 210: cloth_is_rest
-- 215: cloth_accumulator
-- 216: cloth_is_rest
 - 249: stock_srvs
-- 250: stitch_particle_node_srv, stitch_node_srv, stitch_face_srv
 - 257: null_srvs
 - 263: message
 - 271: removed_reason
-- 281: fatal_error
-
 **巨集／enum 常數／typedef 結構型別**
 無
 
@@ -1124,7 +806,6 @@
 - 無
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 無
-
 **巨集／enum 常數／typedef 結構型別**
 `SILK_RENDERER_INTERNAL_H`
 
@@ -1161,92 +842,35 @@
 - 70: origin, forward, right, up, direction, hit_point
 - 71: best
 - 72: i
-- 76: surface
-- 88: SILK_CAMERA_BASE_DISTANCE
 - 94: horizontal
 - 95: vertical
 - 105: ia, ib, ic
 - 106: a, b, c
 - 107: distance, u, v
-- 111: position
-- 114: position
-- 117: position
-- 122: surface
-- 123: triangle
-- 124: triangle
-- 125: triangle
-- 126: barycentric
-- 127: barycentric
-- 128: barycentric
-- 130: distance
 - 137: ha, hb
 - 139: a, b, c
 - 140: distance, u, v, w, uvx, uvy
 - 141: across, down, fx, fy
 - 142: col, row, stride, oa, ob
-- 147: position
-- 150: position
-- 153: position
-- 159: v
-- 161: v
-- 172: triangle
-- 173: triangle
-- 174: triangle
-- 175: barycentric
-- 176: barycentric
-- 177: barycentric
-- 181: triangle
-- 182: triangle
-- 183: triangle
-- 184: barycentric
-- 185: barycentric
-- 186: barycentric
-- 188: surface
 - 192: outer
 - 193: weight
 - 202: ia, ib, ic
 - 203: a, b, c
 - 204: distance, u, v
-- 208: position
-- 211: position
-- 214: position
-- 219: surface
-- 220: triangle
-- 221: triangle
-- 222: triangle
-- 223: barycentric
-- 224: barycentric
-- 225: barycentric
-- 227: distance
 - 235: ia, ib, ic
 - 236: pa, pb, pc
 - 237: a, b, c
 - 238: distance, u, v, w
-- 250: surface
-- 251: triangle
-- 252: triangle
-- 253: triangle
-- 255: barycentric
-- 256: barycentric
-- 257: barycentric
-- 258: particle_index
-- 260: distance
-- 267: distance
-- 268: point
 - 273: r, scene, mouse_x, mouse_y
 - 275: hit
 - 285: result, forward, right, up
 - 286: cp, sp, sy, cy, scale, move_x, move_y, distance, depth, clamp_scale
-- 304: x
-- 305: y
-- 306: z
 - 312: target
 - 313: cp, sp, sy, cy, right_x, right_z, up_x, up_y, up_z, eye_x, eye_y, eye_z
 - 314: scale
 - 332: move_x, move_y
 - 333: distance
 - 334: depth
-
 **巨集／enum 常數／typedef 結構型別**
 `SILK_CAMERA_BASE_DISTANCE`、`SILK_CAMERA_BASE_HEIGHT`
 
@@ -1258,7 +882,6 @@
 - 6: SILK_RESOURCE_SKIN_PHOTO
 - 456: SILK_RESOURCE_SKIN_GRAIN
 - 1474: SILK_RESOURCE_SKIN_DERMIS
-
 **巨集／enum 常數／typedef 結構型別**
 `SILK_RESOURCE_H`、`SILK_RESOURCE_SKIN_PHOTO_SIZE (sizeof(SILK_RESOURCE_SKIN_PHOTO)`、`SILK_RESOURCE_SKIN_GRAIN_SIZE (sizeof(SILK_RESOURCE_SKIN_GRAIN)`、`SILK_RESOURCE_SKIN_DERMIS_SIZE (sizeof(SILK_RESOURCE_SKIN_DERMIS)`
 
@@ -1293,29 +916,14 @@
 - 130: hr
 - 131: success
 - 132: generate_mips
-- 147: filename, NULL, GENERIC_READ, WICDecodeMetadataCacheOnLoad
 - 200: top
 - 201: bottom
-- 222: Width
-- 223: Height
-- 224: ArraySize
-- 225: Format
-- 226: Count
-- 227: Usage
-- 228: BindFlags
-- 229: MipLevels
-- 232: MipLevels
-- 234: MiscFlags
-- 240: pSysMem
-- 241: SysMemPitch
-- 252: context, texture, u, NULL, pixels, row_bytes
 - 261: diagnostic
 - 280: diagnostic
 - 295: factory
 - 296: hr
 - 297: result
 - 298: com_initialized
-
 **巨集／enum 常數／typedef 結構型別**
 `SAFE_RELEASE(p)`
 
@@ -1325,7 +933,6 @@
 - 無
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 無
-
 **巨集／enum 常數／typedef 結構型別**
 `SILK_RESOURCES_H`
 
@@ -1336,12 +943,7 @@
 - 44 `silk_scene_build(scene)`
 - 84 `silk_scene_destroy(scene)`
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
-- 13: vertex_count
-- 19: stock_indices
-- 30: index_count
-- 36: indices
 - 46: body_submitted, hosiery_submitted
-
 **巨集／enum 常數／typedef 結構型別**
 無
 
@@ -1351,7 +953,6 @@
 - 無
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 無
-
 **巨集／enum 常數／typedef 結構型別**
 `SILK_SCENE_INTERNAL_H`
 
@@ -1361,7 +962,6 @@
 - 無
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 無
-
 **巨集／enum 常數／typedef 結構型別**
 `SILK_H`
 
@@ -1422,7 +1022,6 @@
 - 113: stitch_shared_node_count
 - 114: stitch_patch_active
 - 115: stitch_weights_dirty
-
 **巨集／enum 常數／typedef 結構型別**
 `SILK_TYPES_H`、`SILK_SOCK_U`、`SILK_SKIRT_RENDER_U`、`SILK_SKIRT_RENDER_V`、`SILK_SKIRT_SIM_U`、`SILK_SKIRT_SIM_V`、`SILK_SOCK_V`、`SILK_GRID_VERTS ((SILK_SOCK_U + 1u)`、`SILK_LEG_PARTICLE_COUNT (2u * SILK_GRID_VERTS)`、`SILK_SADDLE_U`、`SILK_SADDLE_V`、`SILK_SADDLE_VERTS ((SILK_SADDLE_U + 1u)`、`SILK_PARTICLE_COUNT (SILK_LEG_PARTICLE_COUNT + SILK_SADDLE_VERTS)`、`SILK_PI`、`SILK_PICK_NONE`、`SILK_PICK_STOCKING`、`SILK_PICK_SKIRT`、`SILK_PICK_BLOCKED`、`SilkVec3`、`SilkVertex`、`SilkMesh`、`SilkSkirtSim`、`SilkPickSurface`、`SilkPickHit`、`SilkParticle`、`SilkStockAttribute`、`SilkStitchNode`、`SilkStitchFace`、`SilkSceneData`
 
