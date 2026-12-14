@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 static int silk_geometry_test_mesh(const char *name, const SilkMesh *mesh)
 {
