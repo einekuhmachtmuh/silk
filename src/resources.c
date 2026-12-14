@@ -38,7 +38,7 @@ static void silk_resources_log_invalid(const char *operation)
 /*
  * Legacy fallback decoder retained for the archived resource.h payloads.
  * The runtime file loader below must not call this function.
-static int silk_base64_decode(const char *source, size_t source_size, uint8_t **data, size_t *data_size)
+static int silk_resources_base64_decode(const char *source, size_t source_size, uint8_t **data, size_t *data_size)
 {
 	static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 	uint8_t table[256];
