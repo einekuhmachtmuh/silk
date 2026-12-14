@@ -349,7 +349,14 @@ static int silk_shadercheck_validate_cloth_face_pass(ID3DBlob *bytecode)
 				3.0f;
 			if (midpoint_x * midpoint_x + midpoint_z * midpoint_z < 0.409f * 0.409f)
 			{
-				fprintf(stderr, "Cloth face-contact WARP regression left the tested edge inside the peer collider.\n");
+				fprintf(stderr,
+						"Cloth face-contact WARP regression left the tested edge inside the peer collider "
+						"(A=%.6f, B=%.6f, midpoint=%.6f/%.6f, distance=%.6f).\n",
+						result[face_a].position[0],
+						result[face_b].position[0],
+						midpoint_x,
+						midpoint_z,
+						sqrtf(midpoint_x * midpoint_x + midpoint_z * midpoint_z));
 				goto cleanup;
 			}
 			if (triangle_center_x * triangle_center_x + triangle_center_z * triangle_center_z < 0.409f * 0.409f)
