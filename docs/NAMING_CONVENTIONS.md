@@ -310,7 +310,7 @@ struct SilkParticle
 - HLSL system-value semantic、vertex input semantic、register slot。
 - 編譯器、標準函式庫、系統標頭及第三方程式庫公開識別字。
 
-本專案自有的 Win32 callback（例如目前的 `silk_window_proc`）可在不改變簽章與 calling convention 的前提下，按模組規則改為 `silk_win32_window_proc`。
+本專案自有的 Win32 callback 應在不改變簽章與 calling convention 的前提下，採用模組前綴，例如 `silk_win32_window_proc`。
 
 ## 8. 遷移與驗收
 
