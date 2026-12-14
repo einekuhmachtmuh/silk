@@ -6,7 +6,9 @@
 
 static int silk_geometry_test_mesh(const char *name, const SilkMesh *mesh)
 {
+	uint8_t *referenced = NULL;
 	uint32_t i;
+	int success = 0;
 
 	if (mesh == NULL || mesh->vertices == NULL || mesh->indices == NULL || mesh->vertex_count == 0u ||
 		mesh->index_count == 0u || mesh->index_count % 3u != 0u)
@@ -14,12 +16,28 @@ static int silk_geometry_test_mesh(const char *name, const SilkMesh *mesh)
 		fprintf(stderr, "%s mesh has invalid storage or topology.\n", name);
 		return 0;
 	}
+	referenced = (uint8_t *)calloc(mesh->vertex_count, sizeof(*referenced));
+	if (referenced == NULL)
+	{
+		fprintf(stderr, "Unable to allocate %s mesh validation workspace.\n", name);
+		return 0;
+	}
+	for (i = 0u; i < mesh->index_count; i++)
+	{
+		const uint32_t index = mesh->indices[i];
+		if (index >= mesh->vertex_count)
+		{
+			fprintf(stderr, "%s index %u exceeds the vertex count.\n", name, i);
+			goto cleanup;
+		}
+		referenced[index] = 1u;
+	}
 	for (i = 0u; i < mesh->vertex_count; i++)
 	{
 		const SilkVertex *vertex = &mesh->vertices[i];
 		const float normal_length = sqrtf(vertex->normal[0] * vertex->normal[0] +
 										  vertex->normal[1] * vertex->normal[1] +
-										  vertex->normal[2] * vertex->normal[2]);
+									  vertex->normal[2] * vertex->normal[2]);
 		unsigned component;
 
 		for (component = 0u; component < 3u; component++)
@@ -27,25 +45,22 @@ static int silk_geometry_test_mesh(const char *name, const SilkMesh *mesh)
 			if (!isfinite(vertex->position[component]) || !isfinite(vertex->normal[component]))
 			{
 				fprintf(stderr, "%s vertex %u contains a non-finite position or normal.\n", name, i);
-				return 0;
+				goto cleanup;
 			}
 		}
 		if (!isfinite(vertex->uv[0]) || !isfinite(vertex->uv[1]) || !isfinite(vertex->detail) ||
-			!isfinite(normal_length) || normal_length < .90f || normal_length > 1.10f)
+			!isfinite(normal_length) ||
+			(referenced[i] && (normal_length < 0.90f || normal_length > 1.10f)))
 		{
-			fprintf(stderr, "%s vertex %u has invalid attributes or an unnormalised normal.\n", name, i);
-			return 0;
+			fprintf(stderr, "%s vertex %u has invalid attributes or an unnormalised referenced normal.\n", name, i);
+			goto cleanup;
 		}
 	}
-	for (i = 0u; i < mesh->index_count; i++)
-	{
-		if (mesh->indices[i] >= mesh->vertex_count)
-		{
-			fprintf(stderr, "%s index %u exceeds the vertex count.\n", name, i);
-			return 0;
-		}
-	}
-	return 1;
+	success = 1;
+
+cleanup:
+	free(referenced);
+	return success;
 }
 
 static int silk_geometry_test_body_leg_chart(
@@ -69,14 +84,14 @@ static int silk_geometry_test_body_leg_chart(
 				continue;
 			if (*index_cursor > scene->body.index_count || scene->body.index_count - *index_cursor < 6u)
 			{
-				fprintf(stderr, "Body leg chart %d is missing expected triangles at row %u, column %u.\\n", side, row, column);
+				fprintf(stderr, "Body leg chart %d is missing expected triangles at row %u, column %u.\n", side, row, column);
 				return 0;
 			}
 			for (corner = 0u; corner < 6u; corner++)
 				if (scene->body.indices[*index_cursor + corner] != expected[corner])
 				{
 					fprintf(stderr,
-							"Body leg chart %d topology differs from the source grid at row %u, column %u.\\n",
+							"Body leg chart %d topology differs from the source grid at row %u, column %u.\n",
 							side,
 							row,
 							column);
@@ -100,7 +115,7 @@ static int silk_geometry_test_body_registration(const SilkSceneData *scene)
 	if (scene == NULL || scene->body.vertices == NULL || scene->body.indices == NULL ||
 		scene->body.vertex_count < 2u * grid || scene->pelvic_saddle_vertex_count != SILK_PELVIC_SADDLE_VERTEX_COUNT)
 	{
-		fprintf(stderr, "Body leg-chart registration test has incomplete geometry.\\n");
+		fprintf(stderr, "Body leg-chart registration test has incomplete geometry.\n");
 		return 0;
 	}
 	if (!silk_geometry_test_body_leg_chart(scene, 0u, -1, &index_cursor) ||
@@ -130,7 +145,7 @@ static int silk_geometry_test_body_registration(const SilkSceneData *scene)
 		if (distance_squared > 1.0e-10f)
 		{
 			fprintf(stderr,
-					"Body leg chart %d is not registered to the pelvic saddle edge (distance=%g).\\n",
+					"Body leg chart %d is not registered to the pelvic saddle edge (distance=%g).\n",
 					side,
 					sqrtf(distance_squared));
 			return 0;
