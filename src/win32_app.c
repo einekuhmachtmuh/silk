@@ -88,8 +88,8 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 				else if (app->camera_drag)
 				{
 					app->renderer.yaw = app->drag_yaw + (float)(x - app->drag_origin_x) * 0.008f;
-					app->renderer.pitch =
-						silk_win32_clamp_float(app->drag_pitch + (float)(y - app->drag_origin_y) * 0.006f, -0.58f, 0.58f);
+					app->renderer.pitch = silk_win32_clamp_float(
+						app->drag_pitch + (float)(y - app->drag_origin_y) * 0.006f, -0.58f, 0.58f);
 				}
 			}
 			return 0;
@@ -117,7 +117,8 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 			if (app != NULL)
 			{
 				const short delta = (short)HIWORD(wparam);
-				app->renderer.distance = silk_win32_clamp_float(app->renderer.distance * (delta > 0 ? 0.90f : 1.11f), 1.0f, 15.0f);
+				app->renderer.distance =
+					silk_win32_clamp_float(app->renderer.distance * (delta > 0 ? 0.90f : 1.11f), 1.0f, 15.0f);
 			}
 			return 0;
 		case WM_KEYDOWN:
