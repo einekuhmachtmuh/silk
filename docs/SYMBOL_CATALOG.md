@@ -4474,3 +4474,219 @@
 - `src/scene_internal.h`：`silk_prepare_arch_offsets`、`silk_build_body`、`silk_build_stockings`、`silk_build_skirt`、`silk_build_stock_attributes`
 - `src/skirt.h`：`silk_skirt_init`、`silk_skirt_destroy`、`silk_skirt_update`、`silk_skirt_begin_drag`、`silk_skirt_move_drag`、`silk_skirt_release_drag`、`silk_skirt_take_dirty`
 - `src/stitch.h`：`silk_stitch_build`、`silk_stitch_begin_patch`、`silk_stitch_end_patch`、`silk_stitch_destroy`
+
+## Python
+
+### `scripts/format_html.py`
+
+**函數定義（行號）**
+- 24 `run_formatter(command, source)`
+- 42 `prettier_command()`
+- 53 `format_html(source)`
+- 57 `hide(pattern, value)`
+- 59 `replace(match)`
+- 100 `format_css(source)`
+- 103 `replace(match)`
+- 120 `format_glsl_literals(source)`
+- 141 `format_scripts(source)`
+- 145 `replace(match)`
+- 193 `validate_scripts(source)`
+- 213 `main()`
+
+**變數宣告／賦值目標（行號）**
+- 14: ROOT
+- 15: HTML_PATH
+- 16: STYLE_RE
+- 17: SCRIPT_RE
+- 18: GLSL_SIGNAL
+- 28: command
+- 29: result
+- 31: cwd
+- 32: input
+- 33: text
+- 34: encoding
+- 35: stdout
+- 36: stderr
+- 37: check
+- 45: script
+- 47: node
+- 49: executable
+- 56: preserved
+- 66: marker
+- 74: source
+- 75: source
+- 76: formatted
+- 97: formatted
+- 104: body
+- 125: template
+- 126: matches
+- 127: match
+- 128: shader
+- 131: formatted
+- 139: source
+- 144: index
+- 149: body
+- 157: body
+- 169: body
+- 180: body
+- 185: original
+- 186: leading_newline
+- 187: trailing_newline
+- 188: body
+- 189: body
+- 198: body
+- 201: path
+- 203: result
+- 205: cwd
+- 206: text
+- 207: stdout
+- 208: stderr
+- 209: check
+- 216: check_only
+- 217: original_bytes
+- 218: original
+- 219: normalized
+- 221: formatted
+- 222: formatted
+- 223: formatted
+- 228: offset
+- 229: start
+- 230: end
+
+**匯入**
+- `__future__ → annotations`
+- `os`
+- `re`
+- `shutil`
+- `subprocess`
+- `sys`
+- `tempfile`
+- `pathlib → Path`
+
+## Shell
+
+### `scripts/build.sh`
+
+**函數定義**
+- 無函數定義
+
+**變數**
+- 14: target
+- 21: mode
+- 24: mode
+
+**參數／外部環境輸入**
+- positional parameter：`$1`（build mode）
+- `gcc -dumpmachine` 的輸出寫入 `target`
+- 編譯旗標由 Makefile 與 MinGW UCRT 工具鏈提供
+
+## Makefile
+
+### `Makefile`
+
+**Make 變數**
+- 1: CC
+- 2: TARGET
+- 3: BUILD_DIR
+- 4: DIST_DIR
+- 5: SOURCES
+- 6: OBJECTS
+- 7: DEPFILES
+- 8: HEADERS
+- 9: SHADERS
+- 10: TEXTURES
+- 11: CPPFLAGS
+- 12: CFLAGS
+- 13: LDFLAGS
+- 14: LDLIBS
+
+**規則／目標（不是函數）**
+- 15: .PHONY
+- 17: all
+- 22: stage-shaders
+- 26: stage-textures
+- 35: check-shaders
+- 41: check-stitch
+- 47: check-wool
+- 53: check-resources
+- 56: verify
+- 62: package
+- 68: clean
+
+## YAML
+
+### `.github/workflows/windows-ucrt.yml`
+
+**工作流程欄位與設定（行號）**
+- 1: name = Windows UCRT64 Make build
+- 2: on = push:
+- 5: branches = [main, native-d3d11-foundation]
+- 6: pull_request = branches: [main]
+- 8: permissions = contents: write
+- 11: jobs = build:
+- 15: defaults = run:
+- 17: shell = msys2 {0}
+- 18: steps = - uses: actions/checkout@v4
+- 21: with = python-version: "3.12"
+- 24: with = node-version: "22"
+- 27: with = msystem: UCRT64
+- 29: update = true
+- 30: install = >-
+- 34: if = github.event_name == 'push' && github.ref == 'refs/heads/native-d3d11-foundation'
+- 35: shell = pwsh
+- 36: run = |
+- 42: if = github.event_name == 'push' && github.ref == 'refs/heads/native-d3d11-foundation'
+- 43: shell = pwsh
+- 44: run = |
+- 73: run = bash scripts/build.sh release
+- 75: uses = actions/upload-artifact@v4
+- 76: with = name: silk-native-windows-ucrt64
+- 78: path = dist/
+- 80: if = github.event_name == 'push' && github.ref == 'refs/heads/native-d3d11-foundation'
+- 81: shell = pwsh
+- 82: run = |
+
+**GitHub Actions expression**
+
+
+> YAML 本身沒有一般函數定義；`steps`、`env`、`matrix`、`with` 等是工作流程結構／參數欄位，不列作程式函數。
+
+## 原始頁面與原生專案流程對照（本次清冊基準）
+
+### `silk.html` 的完整頁面結構
+
+本次讀取的檔案 blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`（1,935,711 bytes；43,937 行）。頁面包含 6 個 script 區塊：
+
+1. 第 0 個 inline script 約 956 KB：打包的 Three.js 函式庫，識別字高度壓縮，不當作產品邏輯或命名範本。
+2. 第 1 個 inline script 約 8 KB：`createTextiles(renderer)` 與多個 canvas 生成器，程序化產生織物／花紋材質。
+3. 第 2 個 inline script 約 573 KB：身體與服裝幾何、曲線取樣、腿部／絲襪網格、針織法線、腰頭／裙裝結構，以及裙裝布料的接觸、風場與固定時間步進。
+4. 第 3 個 inline script 約 367 KB：使用者輸入、相機與 ray picking、手部姿態、抓取／拖曳、絲襪和裙裝物理、顯示更新與 `animate` 主迴圈；也包含本專案明確排除的撕裂／破洞／修補和音樂流程。
+5. 第 4 個 inline script 是 Cloudflare challenge iframe 注入程式，不是應用程式邏輯。
+6. 第 5 個 script 是 Cloudflare Web Analytics beacon，屬外部遙測，不是應用程式邏輯。
+
+DOM 由 `stage`／`scene` 等畫布與互動區域構成，另有材料面板、裙裝／絲襪頁籤、縮放、沉浸模式、提示及互動按鈕。介面中存在 denier／elastic／condition 等顯示元素；專案要求已將材質固定為墨黑 120D 預設彈性、短裙維持預設樣式，故不能把原頁面完整材料選項直接移植為可調設定。
+
+### 原始頁面主要資料流程
+
+- **材質建立**：`createTextiles` 以 canvas 2D 繪製並產生織物紋理，供 Three.js 材質使用。
+- **人體／服裝形狀**：`sampleCurve`／`sampleProfile` 對 profile rows 做分段曲線取樣；`tightsGeometry` 用腿部參數化網格建立絲襪形狀，`createLeg` 建立腿部皮膚與布料 mesh；另有軀幹、骨盆、saddle／rise 與裙裝幾何流程。
+- **互動定位**：`hitCloth` 依射線與多個 mesh 的交集選取最近表面；`beginGrab`／`legPatch`／`risePatch` 根據三角形命中與 barycentric 權重定位抓取／補丁區域；手部姿態由 `poseHand` 更新。
+- **動態更新**：`physics` 更新絲襪抓取／張力狀態；裙裝以 `step`、`collide`、`updateAir` 等流程處理布料步進、碰撞和風；`setLegPose`、`tickReflex`、`settleReflex` 更新腿部形變反應；`updateMeshStrain` 計算網格局部伸長／張力狀態。
+- **畫面循環**：`animate` 由 requestAnimationFrame 驅動畫面，整合時間步進、互動狀態、姿態與渲染更新；`positionCamera` 將相機限制在原頁面設定的視野範圍。
+
+### 與 native D3D11 專案目前的對應關係
+
+| 原頁面責任 | native 專案位置／實作責任 | 本階段判讀 |
+|---|---|---|
+| 三維場景與 mesh 建立 | `src/geometry.c`、`src/scene.c` | CPU 建立身體、絲襪、裙裝及 stitch 衍生資料；不是直接複製 Three.js mesh 建構方式 |
+| 人體／絲襪 profile 與幾何 | `silk_*_point`、`silk_build_body`、`silk_build_stockings` 等 | 幾何流程有對應責任，細節等價仍須按取樣、網格拓撲、法線與尺寸逐項比對 |
+| 相機與場景渲染 | `src/renderer.c`、`src/renderer_draw.c` | 改由 D3D11 device/context、buffer、shader 與 draw/dispatch 流程承擔 |
+| 原頁面 picking／拖曳 | `src/renderer_pick.c`、`src/main.c`、`src/win32_app.c` | 原生射線三角形拾取並將輸入狀態傳至模擬／renderer |
+| 物理／裙裝 | `src/skirt.c`、`src/jobs.c` | CPU skirt simulation 與工作佇列；須驗證步長、約束、碰撞、風場及拖曳行為 |
+| GPU 布料／絲襪更新 | `shaders/cloth_cs.hlsl`、`src/renderer_draw.c` | D3D11 compute shader 更新粒子資料；需以 dispatch、buffer ping-pong、同步和數值規則核驗 |
+| 材質／貼圖 | `src/resources.c`、`shaders/*.hlsl`、`textures/` | WIC 載入貼圖並由 HLSL 著色；不是原頁面 canvas 材質系統的一比一移植 |
+| 多執行緒 | `src/jobs.c`、`src/scene.c`、`src/skirt.c` | CPU 工作佇列服務建構／更新工作；GPU command 執行仍由 D3D11 context 所有權與 driver threading capability 限制 |
+
+### 專案範圍限制（不從原頁面回灌）
+
+本分支清冊中雖會列出目前原始碼仍存在的 stitch／patch／skirt 功能，但不能因此增加使用者已排除的功能。尤其原頁面中的 `tear`、`undoTear`、`repair`、`drawLadders`、`playMusic`、設置列表及可調彈性／denier UI，不構成本專案的移植目標。絲襪拉動手模型亦非必要；保留抓取／拖曳能力即可。
