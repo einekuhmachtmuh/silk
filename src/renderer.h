@@ -88,6 +88,9 @@ typedef struct SilkRenderer
 	ID3D11Buffer *body_vb;
 	ID3D11Buffer *body_ib;
 	uint32_t body_index_count;
+	ID3D11Buffer *briefs_vb;
+	ID3D11Buffer *briefs_ib;
+	uint32_t briefs_index_count;
 	ID3D11Buffer *skirt_vb;
 	ID3D11Buffer *skirt_ib;
 	uint32_t skirt_index_count;

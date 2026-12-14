@@ -93,6 +93,9 @@ typedef struct SilkStitchFace
 typedef struct SilkSceneData
 {
 	SilkMesh body;
+	SilkMesh briefs;
+	uint32_t pelvic_saddle_vertex_offset;
+	uint32_t pelvic_saddle_vertex_count;
 	SilkMesh skirt;
 	SilkMesh hem_facing;
 	SilkMesh waistband;

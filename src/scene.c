@@ -15,6 +15,19 @@ static int silk_scene_is_complete(const SilkSceneData *scene)
 		OutputDebugStringA("Silk scene: body geometry is incomplete.\n");
 		return 0;
 	}
+	if (scene->pelvic_saddle_vertex_count != SILK_STOCKING_SADDLE_VERTEX_COUNT ||
+		scene->pelvic_saddle_vertex_offset > scene->body.vertex_count ||
+		scene->pelvic_saddle_vertex_count > scene->body.vertex_count - scene->pelvic_saddle_vertex_offset)
+	{
+		OutputDebugStringA("Silk scene: source pelvic saddle skin chart is incomplete.\n");
+		return 0;
+	}
+	if (scene->briefs.vertices == NULL || scene->briefs.indices == NULL || scene->briefs.vertex_count == 0u ||
+		scene->briefs.index_count == 0u)
+	{
+		OutputDebugStringA("Silk scene: fitted brief geometry is incomplete.\n");
+		return 0;
+	}
 	if (scene->particles == NULL || scene->stock_uv == NULL || scene->stock_attributes == NULL ||
 		scene->stock_indices == NULL || scene->stock_vertex_count == 0u || scene->stock_index_count == 0u)
 	{
@@ -56,6 +69,8 @@ int silk_scene_build(SilkSceneData *scene)
 		OutputDebugStringA("Silk scene: worker pool unavailable; using sequential geometry construction.\n");
 		silk_geometry_build_body(scene);
 		silk_geometry_build_stockings(scene);
+		if (!silk_geometry_build_briefs(scene))
+			OutputDebugStringA("Silk scene: fitted brief construction failed; skirt collision build will be rejected.\n");
 		silk_geometry_build_skirt(scene);
 	}
 	else
@@ -73,6 +88,8 @@ int silk_scene_build(SilkSceneData *scene)
 			OutputDebugStringA("Silk scene: hosiery build job was not queued; running it on the caller thread.\n");
 			silk_geometry_build_stockings(scene);
 		}
+		if (!silk_geometry_build_briefs(scene))
+			OutputDebugStringA("Silk scene: fitted brief construction failed; skirt collision build will be rejected.\n");
 		silk_geometry_build_skirt(scene);
 	}
 	if (!silk_stitch_build(scene))
@@ -90,6 +107,8 @@ void silk_scene_destroy(SilkSceneData *scene)
 	silk_stitch_destroy(scene);
 	free(scene->body.vertices);
 	free(scene->body.indices);
+	free(scene->briefs.vertices);
+	free(scene->briefs.indices);
 	free(scene->skirt.vertices);
 	free(scene->skirt.indices);
 	free(scene->particles);

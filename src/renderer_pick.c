@@ -131,6 +131,43 @@ int silk_renderer_pick_surface(
 								   origin.z + direction.z * distance};
 		}
 	}
+
+	/* The fitted brief is opaque and blocks picking of the hosiery underneath. */
+	for (i = 0u; i + 2u < scene->briefs.index_count; i += 3u)
+	{
+		const uint32_t ia = scene->briefs.indices[i];
+		const uint32_t ib = scene->briefs.indices[i + 1u];
+		const uint32_t ic = scene->briefs.indices[i + 2u];
+		SilkVec3 a, b, c;
+		float distance, u, v;
+
+		if (ia >= scene->briefs.vertex_count || ib >= scene->briefs.vertex_count || ic >= scene->briefs.vertex_count)
+			continue;
+		a = (SilkVec3){scene->briefs.vertices[ia].position[0],
+					   scene->briefs.vertices[ia].position[1],
+					   scene->briefs.vertices[ia].position[2]};
+		b = (SilkVec3){scene->briefs.vertices[ib].position[0],
+					   scene->briefs.vertices[ib].position[1],
+					   scene->briefs.vertices[ib].position[2]};
+		c = (SilkVec3){scene->briefs.vertices[ic].position[0],
+					   scene->briefs.vertices[ic].position[1],
+					   scene->briefs.vertices[ic].position[2]};
+		if (silk_renderer_intersect_ray_triangle(origin, direction, a, b, c, &distance, &u, &v) && distance < best)
+		{
+			best = distance;
+			hit->surface = SILK_PICK_SURFACE_BLOCKED;
+			hit->triangle[0] = ia;
+			hit->triangle[1] = ib;
+			hit->triangle[2] = ic;
+			hit->barycentric[0] = 1.0f - u - v;
+			hit->barycentric[1] = u;
+			hit->barycentric[2] = v;
+			hit_point = (SilkVec3){origin.x + direction.x * distance,
+								   origin.y + direction.y * distance,
+								   origin.z + direction.z * distance};
+		}
+	}
+
 	/* The folded return maps back to the driving triangle on the outer skirt. */
 	for (i = 0u; i + 2u < scene->hem_facing.index_count; i += 3u)
 	{

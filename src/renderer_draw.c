@@ -232,6 +232,7 @@ int silk_renderer_draw(SilkRenderer *r,
 			OutputDebugStringA("Silk: dynamic skirt vertex upload failed.\n");
 	}
 	silk_renderer_draw_solid(r, r->body_vb, r->body_ib, r->body_index_count, body_tint);
+	silk_renderer_draw_solid(r, r->briefs_vb, r->briefs_ib, r->briefs_index_count, body_tint);
 	silk_renderer_draw_skirt(r, skirt_tint);
 	silk_renderer_draw_hem(r, (const float[4]){0.147f, 0.155f, 0.181f, 1.0f});
 	silk_renderer_draw_waistband(r, (const float[4]){0.139f, 0.145f, 0.162f, 1.0f});

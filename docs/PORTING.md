@@ -8,6 +8,16 @@ The native body now has a corresponding 168 × 100 abdomen chart. Its point func
 
 This is a geometry and analytic-shading recreation, not a port of the complete source skin material stack, photo/edge textures or full skin-lighting functions. Visual parity still needs a real-device comparison.
 
+## Pelvic skin, fitted brief and hosiery layering
+
+The source has a separate 16 × 50 `pelvicSaddle` skin chart that closes the bifurcation between the two body-leg charts. This is distinct from the 16 × 50 hosiery saddle. The native body appends the skin saddle to its existing body mesh, reusing the body vertex/index buffers and solid draw call.
+
+The source `modalBriefs` is a separate opaque garment mesh: two fitted hip panels, transverse joins across the skin saddle, a curved underside/gusset, a waist binding and two leg-opening bindings. It samples the same posed-neutral body triangles as the skin and uses the source brief-waist/cut-height relationship. Native geometry stores it as a static `SilkMesh briefs`; the solid shader selects its procedural knit shading through the per-vertex detail channel. It is drawn after skin and before the skirt and translucent hosiery. No brief particles or per-frame CPU/GPU simulation are introduced.
+
+The skirt collision-envelope liner now measures both hosiery and brief triangles, matching the source `dressHull` input set. CPU picking also treats the brief as an opaque blocker. This is garment/body fitting and skirt support, not bidirectional brief-to-hosiery cloth simulation.
+
+The remaining comparison risk is visual registration on a real D3D11 device. Native geometry follows the source charts, panel/saddle joins and binding profiles, while the material is reconstructed in the existing HLSL solid path. The source's spatial neighbourhood area-weighted seam-normal averaging and its `hemLight` term are not yet ported; fine seam shading therefore remains an acknowledged visual difference.
+
 ## Fitted hosiery geometry
 
 The original hosiery is not a pair of free cylindrical tubes. Its two 128 × 140 leg charts are cut using the periodic U-shaped leg-opening curve (`legOpening` / `cutHeight`). A course offset aligns chart rows with the opening. The upper rise transitions onto pelvic sections. A separate transverse saddle surface joins the two chart boundaries.

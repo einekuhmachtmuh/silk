@@ -4,7 +4,8 @@ Native Windows C11 port of the single-file browser source in silk.html.
 
 ## Current porting scope
 
-- Body geometry uses the source sagittal profile and pelvic sections, plus the source anterior/posterior thigh-root and inguinal fairing. The abdominal chart is a separate 168 × 100 mesh with the source navel recess, hood and lower-fold geometry.
+- Body geometry uses the source sagittal profile and pelvic sections, plus the source anterior/posterior thigh-root and inguinal fairing. A 16 × 50 pelvic skin saddle closes the thigh-chart bifurcation; the abdomen remains a separate 168 × 100 chart with the source navel recess, hood and lower-fold geometry.
+- The opaque fitted brief uses the source two-panel, gusset, waist/leg bindings and body support. It is a static mesh with procedural knit shading; the skirt support envelope and CPU picking include it.
 - Hosiery uses the source-style U-shaped leg opening, course offset, fitted normal support, and a separate 16 × 50 saddle strip joining the two 128 × 140 leg charts.
 - The black 120D HLSL path includes analytic knit loops, wale/course structure, filament and slub detail, denier-dependent coverage, extension-dependent fibre retention, grazing transmission and yarn-direction highlights.
 - A single fixed short skirt remains. Audio and wardrobe/material selectors are omitted.

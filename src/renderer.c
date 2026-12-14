@@ -969,7 +969,12 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	if (!silk_renderer_create_dynamic_mesh_buffers(
 			r, "waistband mesh", &scene->waistband, &r->waistband_vb, &r->waistband_ib))
 		goto fail;
+	failure_stage = "fitted brief mesh buffers";
+	if (!silk_renderer_create_mesh_buffers(
+			r, "fitted brief mesh", &scene->briefs, &r->briefs_vb, &r->briefs_ib))
+		goto fail;
 	r->body_index_count = scene->body.index_count;
+	r->briefs_index_count = scene->briefs.index_count;
 	r->skirt_index_count = scene->skirt.index_count;
 	r->hem_index_count = scene->hem_facing.index_count;
 	r->waistband_index_count = scene->waistband.index_count;
@@ -1123,6 +1128,8 @@ void silk_renderer_destroy(SilkRenderer *r)
 	SILK_RENDERER_SAFE_RELEASE(r->fabric_sampler);
 	SILK_RENDERER_SAFE_RELEASE(r->body_vb);
 	SILK_RENDERER_SAFE_RELEASE(r->body_ib);
+	SILK_RENDERER_SAFE_RELEASE(r->briefs_vb);
+	SILK_RENDERER_SAFE_RELEASE(r->briefs_ib);
 	SILK_RENDERER_SAFE_RELEASE(r->skirt_vb);
 	SILK_RENDERER_SAFE_RELEASE(r->skirt_ib);
 	SILK_RENDERER_SAFE_RELEASE(r->hem_vb);

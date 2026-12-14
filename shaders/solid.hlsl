@@ -165,6 +165,36 @@ float3 light_torso(float3 color, float3 normal)
 	return color + float3(0.036, 0.040, 0.047) * pow(max(dot(normal, edge_light()), 0.0), 4.0);
 }
 
+
+float brief_band(float phase)
+{
+	float width = fwidth(phase);
+	return cos(phase * tau) * exp(-3.2 * width * width);
+}
+
+float brief_hash(float2 point)
+{
+	point = frac(point * float2(0.1031, 0.11369));
+	point += dot(point, point.yx + 19.19);
+	return frac((point.x + point.y) * point.x);
+}
+
+float brief_noise(float2 point)
+{
+	float2 cell = floor(point), fraction = frac(point);
+	fraction = fraction * fraction * (3.0 - 2.0 * fraction);
+	return lerp(
+		lerp(brief_hash(cell), brief_hash(cell + float2(1.0, 0.0)), fraction.x),
+		lerp(brief_hash(cell + float2(0.0, 1.0)), brief_hash(cell + 1.0), fraction.x),
+		fraction.y);
+}
+
+float brief_seat_cavity(float3 point)
+{
+	return smoothstep(0.14, 0.39, -point.z) * exp(-pow(point.x / 0.092, 2.0)) *
+		   smoothstep(3.02, 3.21, point.y) * (1.0 - smoothstep(3.38, 3.78, point.y));
+}
+
 float4 solid_ps_main(SilkVertexShaderOutput input) : SV_TARGET
 {
 	float3 normal = normalize(input.normal);
@@ -220,7 +250,7 @@ float4 solid_ps_main(SilkVertexShaderOutput input) : SV_TARGET
 						 smoothstep(3.93, 4.00, y));
 		}
 	}
-	else
+	else if (input.detail < 3.5)
 	{
 		float dy = y - 4.187;
 		float dx = input.world_position.x - 0.085 * dy;
@@ -233,6 +263,44 @@ float4 solid_ps_main(SilkVertexShaderOutput input) : SV_TARGET
 		SilkSkinLayer skin = skin_at_uv(normal, warmth, golden, -0.016, input.uv.x, 5.0, float2(0.51, 0.31), y);
 		color = illuminate_skin(skin, input.world_position, 0.0, 1.0 - 0.26 * hollow - 0.18 * inner_fold);
 		color = light_torso(color, skin.normal);
+	}
+	else
+	{
+		float azimuth = atan2(input.world_position.x, input.world_position.z + 0.052) / tau;
+		float2 yarn = float2(azimuth * 708.0, y * 297.0);
+		float wale = brief_band(yarn.x + 0.19 * cos(tau * yarn.y));
+		float course = brief_band(yarn.y + 0.23 * cos(tau * yarn.x));
+		float fiber = 0.60 * wale + 0.40 * course;
+		float2 tex = float2(azimuth * 150.0, y * 46.0);
+		float marl = 0.55 * (brief_noise(tex * float2(2.0, 4.0)) - 0.5) +
+					 0.45 * (brief_noise(tex * float2(1.5, 11.0)) - 0.5);
+		if (dot(normal, view_direction) < 0.0)
+			normal = -normal;
+		float3 tangent = normalize(float3(normal.z, 0.0, -normal.x) + float3(0.0001, 0.0, 0.0));
+		float3 bitangent = normalize(cross(normal, tangent));
+		normal = normalize(normal + 0.048 * wale * tangent + 0.030 * course * bitangent);
+		float binding = 1.0 - smoothstep(0.010, 0.019, input.uv.y);
+		float stitch = exp(-pow((input.uv.y - 0.0125) / 0.0017, 2.0)) *
+					   (0.5 + 0.5 * brief_band(azimuth * 390.0 + y * 210.0));
+		float3 dye = float3(0.794, 0.676, 0.819) *
+					 (0.98 + 0.038 * marl + 0.021 * fiber - 0.031 * binding);
+		dye += binding * float3(0.013, 0.010, 0.022);
+		float3 key = normalize(float3(-0.81, 0.70, 0.65));
+		float3 fill = normalize(float3(0.67, 0.58, -0.84));
+		float key_light = smoothstep(-0.35, 0.90, dot(normal, key));
+		float fill_light = smoothstep(-0.18, 0.94, dot(normal, fill));
+		float3 view_normal = dot(normal, view_direction) >= 0.0 ? normal : -normal;
+		float facing = saturate(dot(view_normal, view_direction));
+		float silk = 0.60 * pow(max(dot(view_normal, normalize(key + view_direction)), 0.0), 18.0) +
+					 0.35 * pow(max(dot(view_normal, normalize(fill + view_direction)), 0.0), 13.0);
+		color = dye * (0.47 + 0.54 * key_light + 0.34 * fill_light);
+		color += float3(0.116, 0.113, 0.109) * silk +
+				 0.033 * pow(1.0 - facing, 2.5) * (0.28 + 0.72 * max(key_light, fill_light));
+		color += (0.023 * fiber + 0.017 * marl) * (0.55 + 0.45 * key_light) + 0.032 * stitch;
+		float enclosure = exp(-pow(input.world_position.x / 0.16, 2.0)) *
+						  (1.0 - smoothstep(3.12, 3.46, y));
+		color *= 1.0 - 0.25 * enclosure * (0.33 + 0.67 * smoothstep(-0.2, 0.87, -normal.y));
+		color *= 1.0 - 0.30 * brief_seat_cavity(input.world_position);
 	}
 	return float4(color, 1.0);
 }

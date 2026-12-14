@@ -14,6 +14,7 @@ typedef struct SilkPointContext
 	int side;
 } SilkPointContext;
 
+#define SILK_GEOMETRY_BRIEF_ANGLE_CAPACITY 1024u
 static const float silk_geometry_profile[][5] = {
 	{0, .150f, .095f, .540f, -.245f},	  {.22f, .154f, .101f, .538f, -.258f},	{.48f, .184f, .142f, .528f, -.273f},
 	{.69f, .228f, .195f, .502f, -.307f},  {.87f, .253f, .222f, .466f, -.326f},	{1.08f, .250f, .241f, .422f, -.313f},
@@ -719,6 +720,65 @@ static SilkSaddleSection silk_geometry_sample_saddle_section(float theta, float 
 			   silk_geometry_smoothstep(-.17f, -.030f, s.a.z) * (1.0f - silk_geometry_smoothstep(3.29f, 3.51f, s.a.y));
 	return s;
 }
+
+static int silk_geometry_build_saddle_sections(SilkSaddleSection *sections)
+{
+	const uint32_t saddle_start_row =
+		(uint32_t)floorf(3.18f / SILK_GEOMETRY_TORSO_HEIGHT * (float)SILK_STOCKING_GRID_V + .5f);
+	const uint32_t saddle_end_row =
+		(uint32_t)ceilf(3.42f / SILK_GEOMETRY_TORSO_HEIGHT * (float)SILK_STOCKING_GRID_V);
+	const uint32_t saddle_intervals = SILK_STOCKING_GRID_U / 4u;
+	uint32_t row = 0u, j;
+
+	if (sections == NULL || saddle_end_row <= saddle_start_row ||
+		2u * (saddle_end_row - saddle_start_row) + saddle_intervals != SILK_STOCKING_SADDLE_GRID_V)
+		return 0;
+
+	for (j = saddle_end_row; j > saddle_start_row; j--)
+	{
+		const float theta = 0.75f * SILK_GEOMETRY_PI_F;
+		const float y = silk_geometry_calculate_course_height(
+			(float)j * SILK_GEOMETRY_TORSO_HEIGHT / (float)SILK_STOCKING_GRID_V,
+			silk_geometry_calculate_course_offset(theta));
+		sections[row++] = silk_geometry_sample_saddle_section(theta, y);
+	}
+	for (j = 0u; j <= saddle_intervals; j++)
+	{
+		const float f = (float)j / (float)saddle_intervals;
+		const float theta = 0.75f * SILK_GEOMETRY_PI_F + 0.5f * SILK_GEOMETRY_PI_F * f;
+		sections[row++] = silk_geometry_sample_saddle_section(theta, silk_geometry_calculate_cut_height(theta));
+	}
+	for (j = saddle_start_row + 1u; j <= saddle_end_row; j++)
+	{
+		const float theta = -0.75f * SILK_GEOMETRY_PI_F;
+		const float y = silk_geometry_calculate_course_height(
+			(float)j * SILK_GEOMETRY_TORSO_HEIGHT / (float)SILK_STOCKING_GRID_V,
+			silk_geometry_calculate_course_offset(theta));
+		sections[row++] = silk_geometry_sample_saddle_section(theta, y);
+	}
+	return row == SILK_STOCKING_SADDLE_GRID_V + 1u;
+}
+
+typedef struct SilkPelvicSaddleContext
+{
+	const SilkSaddleSection *sections;
+} SilkPelvicSaddleContext;
+
+static SilkVec3 silk_geometry_sample_pelvic_saddle_point(void *opaque, float u, float v)
+{
+	const SilkPelvicSaddleContext *context = (SilkPelvicSaddleContext *)opaque;
+	const uint32_t row = (uint32_t)floorf(v * (float)SILK_STOCKING_SADDLE_GRID_V + .5f);
+	const SilkSaddleSection *section = &context->sections[row];
+	const float arch = 4.0f * u * (1.0f - u);
+	const float x = (u - .5f) * section->width;
+	const float lift = arch * (section->bow -
+							   section->relief * arch * silk_geometry_gaussian_weight(x, 0.0f, .029f));
+	return silk_geometry_make_vec3(
+		section->a.x + (section->b.x - section->a.x) * u,
+		section->a.y + (section->b.y - section->a.y) * u + section->ny * lift,
+		section->a.z + (section->b.z - section->a.z) * u + section->nz * lift);
+}
+
 static void silk_geometry_set_particle(SilkParticle *p, SilkVec3 v)
 {
 	p->position[0] = p->rest[0] = v.x;
@@ -824,100 +884,125 @@ static float silk_geometry_sample_skirt_field(const float *field, float x, float
 	float hi = field[k] + (field[k + 1u] - field[k]) * u;
 	return lo + (hi - lo) * v;
 }
-static int
-silk_geometry_build_skirt_liners(float *liners, const SilkSceneData *scene, const float *sine, const float *cosine)
+
+static void silk_geometry_accumulate_skirt_liner_triangle(
+	float *liners, const float *sine, const float *cosine, const SilkVec3 points[3])
 {
 	const uint32_t stride = SILK_GEOMETRY_SKIRT_HULL_A + 1u;
-	const float dy = (SILK_GEOMETRY_SKIRT_MAX_Y - SILK_GEOMETRY_SKIRT_MIN_Y) / (float)SILK_GEOMETRY_SKIRT_HULL_Y;
-	uint32_t triangle_index, row;
+	const float dy =
+		(SILK_GEOMETRY_SKIRT_MAX_Y - SILK_GEOMETRY_SKIRT_MIN_Y) / (float)SILK_GEOMETRY_SKIRT_HULL_Y;
+	float heights[3], min_height, max_height, low;
+	uint32_t edge, first_row, last_row, row;
 
-	if (liners == NULL || scene == NULL || scene->particles == NULL || scene->stock_indices == NULL)
-		return 0;
+	for (edge = 0u; edge < 3u; edge++)
+		heights[edge] = points[edge].y;
+	min_height = fminf(heights[0], fminf(heights[1], heights[2]));
+	max_height = fmaxf(heights[0], fmaxf(heights[1], heights[2]));
+	low = fmaxf(3.45f, min_height);
+	if (max_height <= low || max_height < SILK_GEOMETRY_SKIRT_MIN_Y)
+		return;
 
-	for (triangle_index = 0u; triangle_index + 2u < scene->stock_index_count; triangle_index += 3u)
+	first_row = (uint32_t)fmaxf(0.0f, ceilf((low - SILK_GEOMETRY_SKIRT_MIN_Y) / dy));
+	last_row =
+		(uint32_t)fminf((float)SILK_GEOMETRY_SKIRT_HULL_Y, floorf((max_height - SILK_GEOMETRY_SKIRT_MIN_Y) / dy));
+	if (first_row > last_row || first_row > SILK_GEOMETRY_SKIRT_HULL_Y)
+		return;
+
+	for (row = first_row; row <= last_row; row++)
 	{
-		uint32_t vertex_ids[3] = {scene->stock_indices[triangle_index],
-								  scene->stock_indices[triangle_index + 1u],
-								  scene->stock_indices[triangle_index + 2u]};
-		SilkVec3 points[3];
-		float heights[3], min_height, max_height, low;
-		uint32_t edge, first_row, last_row;
+		SilkVec3 section[2];
+		uint32_t section_count = 0u;
+		const float y = SILK_GEOMETRY_SKIRT_MIN_Y + dy * (float)row;
 
-		for (edge = 0u; edge < 3u; ++edge)
+		for (edge = 0u; edge < 3u; edge++)
 		{
-			const SilkParticle *particle = &scene->particles[vertex_ids[edge]];
-			points[edge] = silk_geometry_make_vec3(particle->rest[0], particle->rest[1], particle->rest[2]);
-			heights[edge] = points[edge].y;
-		}
-
-		min_height = fminf(heights[0], fminf(heights[1], heights[2]));
-		max_height = fmaxf(heights[0], fmaxf(heights[1], heights[2]));
-		low = fmaxf(3.45f, min_height);
-		if (max_height <= low || max_height < SILK_GEOMETRY_SKIRT_MIN_Y)
-			continue;
-
-		first_row = (uint32_t)fmaxf(0.0f, ceilf((low - SILK_GEOMETRY_SKIRT_MIN_Y) / dy));
-		last_row =
-			(uint32_t)fminf((float)SILK_GEOMETRY_SKIRT_HULL_Y, floorf((max_height - SILK_GEOMETRY_SKIRT_MIN_Y) / dy));
-		if (first_row > last_row || first_row > SILK_GEOMETRY_SKIRT_HULL_Y)
-			continue;
-
-		for (row = first_row; row <= last_row; ++row)
-		{
-			SilkVec3 section[2];
-			uint32_t section_count = 0u;
-			const float y = SILK_GEOMETRY_SKIRT_MIN_Y + dy * (float)row;
-
-			for (edge = 0u; edge < 3u; ++edge)
-			{
-				const uint32_t next = (edge + 1u) % 3u;
-				float t;
-
-				if ((heights[edge] > y) == (heights[next] > y))
-					continue;
-				t = (y - heights[edge]) / (heights[next] - heights[edge]);
-				section[section_count].x = points[edge].x + (points[next].x - points[edge].x) * t;
-				section[section_count].z = points[edge].z + (points[next].z - points[edge].z) * t;
-				++section_count;
-			}
-			if (section_count != 2u)
+			const uint32_t next = (edge + 1u) % 3u;
+			float t;
+			if ((heights[edge] > y) == (heights[next] > y))
 				continue;
-
-			{
-				const float x = section[0].x;
-				const float z = section[0].z + .048f;
-				const float qx = section[1].x;
-				const float qz = section[1].z + .048f;
-				const float dx = qx - x;
-				const float dz = qz - z;
-				const float cross = x * dz - z * dx;
-				const float angle = atan2f(x, z) * (float)SILK_GEOMETRY_SKIRT_HULL_A / (2.0f * SILK_GEOMETRY_PI_F);
-				const float end = angle + atan2f(-cross, x * qx + z * qz) * (float)SILK_GEOMETRY_SKIRT_HULL_A /
+			t = (y - heights[edge]) / (heights[next] - heights[edge]);
+			section[section_count].x = points[edge].x + (points[next].x - points[edge].x) * t;
+			section[section_count].z = points[edge].z + (points[next].z - points[edge].z) * t;
+			section_count++;
+		}
+		if (section_count != 2u)
+			continue;
+		{
+			const float x = section[0].x, z = section[0].z + .048f;
+			const float qx = section[1].x, qz = section[1].z + .048f;
+			const float dx = qx - x, dz = qz - z, cross = x * dz - z * dx;
+			const float angle = atan2f(x, z) * (float)SILK_GEOMETRY_SKIRT_HULL_A / (2.0f * SILK_GEOMETRY_PI_F);
+			const float end = angle + atan2f(-cross, x * qx + z * qz) * (float)SILK_GEOMETRY_SKIRT_HULL_A /
 											  (2.0f * SILK_GEOMETRY_PI_F);
-				const int first_column = (int)ceilf(fminf(angle, end));
-				const int last_column = (int)floorf(fmaxf(angle, end));
-				int column;
-
-				for (column = first_column; column <= last_column; ++column)
+			const int first_column = (int)ceilf(fminf(angle, end));
+			const int last_column = (int)floorf(fmaxf(angle, end));
+			int column;
+			for (column = first_column; column <= last_column; column++)
+			{
+				const uint32_t azimuth_index =
+					(uint32_t)((column + (int)SILK_GEOMETRY_SKIRT_HULL_A) % (int)SILK_GEOMETRY_SKIRT_HULL_A);
+				const float determinant = sine[azimuth_index] * dz - cosine[azimuth_index] * dx;
+				if (fabsf(determinant) > 1.0e-9f)
 				{
-					const uint32_t azimuth_index =
-						(uint32_t)((column + (int)SILK_GEOMETRY_SKIRT_HULL_A) % (int)SILK_GEOMETRY_SKIRT_HULL_A);
-					const float determinant = sine[azimuth_index] * dz - cosine[azimuth_index] * dx;
-
-					if (fabsf(determinant) > 1.0e-9f)
-					{
-						const uint32_t index = row * stride + azimuth_index;
-						liners[index] = fmaxf(liners[index], cross / determinant);
-					}
+					const uint32_t index = row * stride + azimuth_index;
+					liners[index] = fmaxf(liners[index], cross / determinant);
 				}
 			}
 		}
 	}
+}
 
-	for (row = 0u; row <= SILK_GEOMETRY_SKIRT_HULL_Y; ++row)
+static int silk_geometry_build_skirt_liners(
+	float *liners, const SilkSceneData *scene, const float *sine, const float *cosine)
+{
+	const uint32_t stride = SILK_GEOMETRY_SKIRT_HULL_A + 1u;
+	uint32_t triangle_index, row;
+
+	if (liners == NULL || scene == NULL || scene->particles == NULL || scene->stock_indices == NULL ||
+		scene->briefs.vertices == NULL || scene->briefs.indices == NULL)
+		return 0;
+
+	for (triangle_index = 0u; triangle_index + 2u < scene->stock_index_count; triangle_index += 3u)
+	{
+		const uint32_t a = scene->stock_indices[triangle_index];
+		const uint32_t b = scene->stock_indices[triangle_index + 1u];
+		const uint32_t c = scene->stock_indices[triangle_index + 2u];
+		SilkVec3 points[3];
+
+		if (a >= scene->stock_vertex_count || b >= scene->stock_vertex_count || c >= scene->stock_vertex_count)
+			continue;
+		points[0] = silk_geometry_make_vec3(
+			scene->particles[a].rest[0], scene->particles[a].rest[1], scene->particles[a].rest[2]);
+		points[1] = silk_geometry_make_vec3(
+			scene->particles[b].rest[0], scene->particles[b].rest[1], scene->particles[b].rest[2]);
+		points[2] = silk_geometry_make_vec3(
+			scene->particles[c].rest[0], scene->particles[c].rest[1], scene->particles[c].rest[2]);
+		silk_geometry_accumulate_skirt_liner_triangle(liners, sine, cosine, points);
+	}
+
+	for (triangle_index = 0u; triangle_index + 2u < scene->briefs.index_count; triangle_index += 3u)
+	{
+		const uint32_t a = scene->briefs.indices[triangle_index];
+		const uint32_t b = scene->briefs.indices[triangle_index + 1u];
+		const uint32_t c = scene->briefs.indices[triangle_index + 2u];
+		SilkVec3 points[3];
+
+		if (a >= scene->briefs.vertex_count || b >= scene->briefs.vertex_count || c >= scene->briefs.vertex_count)
+			continue;
+		points[0] = silk_geometry_make_vec3(
+			scene->briefs.vertices[a].position[0], scene->briefs.vertices[a].position[1], scene->briefs.vertices[a].position[2]);
+		points[1] = silk_geometry_make_vec3(
+			scene->briefs.vertices[b].position[0], scene->briefs.vertices[b].position[1], scene->briefs.vertices[b].position[2]);
+		points[2] = silk_geometry_make_vec3(
+			scene->briefs.vertices[c].position[0], scene->briefs.vertices[c].position[1], scene->briefs.vertices[c].position[2]);
+		silk_geometry_accumulate_skirt_liner_triangle(liners, sine, cosine, points);
+	}
+
+	for (row = 0u; row <= SILK_GEOMETRY_SKIRT_HULL_Y; row++)
 		liners[row * stride + SILK_GEOMETRY_SKIRT_HULL_A] = liners[row * stride];
 	return 1;
 }
+
 
 static void silk_geometry_build_skirt_hull(SilkSkirtContext *ctx, const SilkSceneData *scene)
 {
@@ -1214,7 +1299,9 @@ void silk_geometry_build_body(void *arg)
 {
 	SilkSceneData *scene = (SilkSceneData *)arg;
 	SilkPointContext left = {0, -1}, right = {0, 1}, yoke = {1, 0}, abdomen = {2, 0};
-	uint32_t first, i, j;
+	SilkSaddleSection saddle_sections[SILK_STOCKING_SADDLE_GRID_V + 1u];
+	SilkPelvicSaddleContext saddle_context = {saddle_sections};
+	uint32_t first, index_start, i, j;
 
 	first = scene->body.vertex_count;
 	silk_geometry_append_mesh(&scene->body, 128, 140, silk_geometry_sample_body_point, &left);
@@ -1251,8 +1338,797 @@ void silk_geometry_build_body(void *arg)
 			vertex->uv[1] = (vertex->position[1] - SILK_GEOMETRY_LOWER_ABDOMEN_Y) / 1.72f;
 			vertex->detail = 3.0f;
 		}
+
+	/* The source pelvicSaddle is skin, not the separate hosiery saddle chart. */
+	first = scene->body.vertex_count;
+	index_start = scene->body.index_count;
+	if (silk_geometry_build_saddle_sections(saddle_sections) &&
+		silk_geometry_append_mesh(
+			&scene->body,
+			SILK_STOCKING_SADDLE_GRID_U,
+			SILK_STOCKING_SADDLE_GRID_V,
+			silk_geometry_sample_pelvic_saddle_point,
+			&saddle_context))
+	{
+		scene->pelvic_saddle_vertex_offset = first;
+		scene->pelvic_saddle_vertex_count = scene->body.vertex_count - first;
+		for (i = first; i < scene->body.vertex_count; i++)
+			scene->body.vertices[i].detail = 2.0f;
+		for (i = index_start; i + 2u < scene->body.index_count; i += 3u)
+		{
+			const uint32_t swap = scene->body.indices[i + 1u];
+			scene->body.indices[i + 1u] = scene->body.indices[i + 2u];
+			scene->body.indices[i + 2u] = swap;
+		}
+	}
+	else
+		OutputDebugStringA("Silk geometry: unable to build the source pelvic saddle skin chart.\n");
 	silk_geometry_compute_mesh_normals(&scene->body);
 }
+
+typedef struct SilkBriefBuilder
+{
+	SilkSceneData *scene;
+	uint32_t vertex_capacity;
+	uint32_t index_capacity;
+	int failed;
+} SilkBriefBuilder;
+
+typedef struct SilkBriefRoutePoint
+{
+	uint32_t vertex;
+	uint32_t inside;
+} SilkBriefRoutePoint;
+
+typedef struct SilkBriefFrame
+{
+	SilkVec3 point;
+	SilkVec3 normal;
+	SilkVec3 inward;
+} SilkBriefFrame;
+
+static uint32_t silk_geometry_brief_append_vertex(
+	SilkBriefBuilder *builder, SilkVec3 point, float course, float binding)
+{
+	SilkMesh *mesh = &builder->scene->briefs;
+	SilkVertex *vertex;
+	uint32_t id;
+
+	if (mesh->vertex_count >= builder->vertex_capacity)
+	{
+		builder->failed = 1;
+		return UINT32_MAX;
+	}
+	id = mesh->vertex_count++;
+	vertex = &mesh->vertices[id];
+	vertex->position[0] = point.x;
+	vertex->position[1] = point.y;
+	vertex->position[2] = point.z;
+	vertex->normal[0] = 0.0f;
+	vertex->normal[1] = 0.0f;
+	vertex->normal[2] = 0.0f;
+	vertex->uv[0] = course;
+	vertex->uv[1] = binding;
+	vertex->detail = 4.0f;
+	return id;
+}
+
+static void silk_geometry_brief_append_quad(
+	SilkBriefBuilder *builder, uint32_t a, uint32_t b, uint32_t c, uint32_t d, int flip)
+{
+	SilkMesh *mesh = &builder->scene->briefs;
+	uint32_t *indices;
+
+	if (builder->failed || a >= mesh->vertex_count || b >= mesh->vertex_count || c >= mesh->vertex_count ||
+		d >= mesh->vertex_count || mesh->index_count > builder->index_capacity - 6u)
+	{
+		builder->failed = 1;
+		return;
+	}
+	indices = &mesh->indices[mesh->index_count];
+	if (flip)
+	{
+		indices[0] = a;
+		indices[1] = d;
+		indices[2] = b;
+		indices[3] = a;
+		indices[4] = c;
+		indices[5] = d;
+	}
+	else
+	{
+		indices[0] = a;
+		indices[1] = b;
+		indices[2] = d;
+		indices[3] = a;
+		indices[4] = d;
+		indices[5] = c;
+	}
+	mesh->index_count += 6u;
+}
+
+static SilkVec3 silk_geometry_sample_mesh_triangle(
+	const SilkMesh *mesh, uint32_t base, uint32_t columns, uint32_t rows, float u, float v, float ease, int welded)
+{
+	const uint32_t stride = columns + 1u;
+	const float grid_u = silk_geometry_clamp_float(u, 0.0f, .99999994f) * (float)columns;
+	const float grid_v = silk_geometry_clamp_float(v, 0.0f, .99999994f) * (float)rows;
+	const uint32_t column = (uint32_t)fminf((float)(columns - 1u), floorf(grid_u));
+	const uint32_t row = (uint32_t)fminf((float)(rows - 1u), floorf(grid_v));
+	const float du = grid_u - (float)column, dv = grid_v - (float)row;
+	const uint32_t k = base + row * stride + column;
+	uint32_t triangle[3];
+	float weights[3];
+	SilkVec3 point = {0.0f, 0.0f, 0.0f}, normal = {0.0f, 0.0f, 0.0f};
+	uint32_t i;
+
+	if (du >= dv)
+	{
+		triangle[0] = k;
+		triangle[1] = k + 1u;
+		triangle[2] = k + stride + 1u;
+	}
+	else
+	{
+		triangle[0] = k;
+		triangle[1] = k + stride;
+		triangle[2] = k + stride + 1u;
+	}
+	weights[0] = 1.0f - fmaxf(du, dv);
+	weights[1] = fabsf(du - dv);
+	weights[2] = fminf(du, dv);
+	for (i = 0u; i < 3u; i++)
+	{
+		const SilkVertex *vertex = &mesh->vertices[triangle[i]];
+		point.x += vertex->position[0] * weights[i];
+		point.y += vertex->position[1] * weights[i];
+		point.z += vertex->position[2] * weights[i];
+		normal.x += vertex->normal[0] * weights[i];
+		normal.y += vertex->normal[1] * weights[i];
+		normal.z += vertex->normal[2] * weights[i];
+	}
+	if (welded)
+		normal.x *= silk_geometry_smoothstep(.0001f, .026f, fabsf(point.x));
+	silk_geometry_normalize_vec3(&normal);
+	point.x += normal.x * ease;
+	point.y += normal.y * ease;
+	point.z += normal.z * ease;
+	return point;
+}
+
+static float silk_geometry_calculate_course_at_height(float y, float offset)
+{
+	float height = y;
+	unsigned iteration;
+
+	if (offset == 0.0f)
+		return y / SILK_GEOMETRY_TORSO_HEIGHT;
+	for (iteration = 0u; iteration < 5u; iteration++)
+		height += y - silk_geometry_calculate_course_height(height, offset);
+	return height / SILK_GEOMETRY_TORSO_HEIGHT;
+}
+
+static float silk_geometry_calculate_brief_waist(float theta)
+{
+	const float t = silk_geometry_clamp_float(theta, -.75f * SILK_GEOMETRY_PI_F, .75f * SILK_GEOMETRY_PI_F) *
+					(2.0f / 3.0f);
+	const float f = sinf(t), front = fmaxf(f, 0.0f), back = fmaxf(-f, 0.0f);
+	return 3.914f - .302f * front * front - .092f * back * back * back +
+		   .015f * (4.0f * back * back * (1.0f - back * back));
+}
+
+static SilkVec3 silk_geometry_sample_brief_surface(const SilkSceneData *scene, float theta, int side, float t)
+{
+	const float lower = silk_geometry_calculate_cut_height(theta);
+	const float upper = silk_geometry_calculate_brief_waist(theta);
+	const float y = lower + (upper - lower) * t;
+	const float distance = fminf(t, 1.0f - t) * (upper - lower);
+	const float arc = fabsf(theta) / (.75f * SILK_GEOMETRY_PI_F);
+	const float under_band = upper - y;
+	const float stress = silk_geometry_gaussian_weight(arc, .73f, .22f) *
+						 silk_geometry_smoothstep(.015f, .065f, distance);
+	const float course = .036f + .235f * arc * arc + .013f * (float)side +
+						 .013f * sinf(4.5f * arc + (float)side);
+	const float ribs = silk_geometry_gaussian_weight(under_band, course, .029f) +
+					   .41f * silk_geometry_gaussian_weight(under_band, course + .070f, .031f);
+	const float spine = silk_geometry_gaussian_weight(1.0f - arc, 0.0f, .039f) *
+						silk_geometry_smoothstep(.022f, .080f, distance);
+	const float back_seam = theta < 0.0f
+								? spine * (.0018f + .0009f * cosf(under_band * 66.0f) *
+												 silk_geometry_gaussian_weight(under_band, .17f, .11f))
+								: 0.0f;
+	const float edge_ease = .009f + .0012f * silk_geometry_gaussian_weight(distance, 0.0f, .011f) -
+							.0062f * silk_geometry_gaussian_weight(under_band, 0.0f, .011f);
+	const float ease = edge_ease + .0026f * (side > 0 ? 1.0f : .73f) * stress * ribs + back_seam;
+
+	if (y <= SILK_GEOMETRY_TORSO_HEIGHT)
+	{
+		const float u = .5f + atan2f((float)side * cosf(theta), sinf(theta)) / (2.0f * SILK_GEOMETRY_PI_F);
+		const float signed_theta = atan2f(sinf(theta), cosf(theta));
+		const uint32_t leg_base = side < 0 ? 0u : SILK_STOCKING_GRID_VERTEX_COUNT;
+		SilkVec3 point = silk_geometry_sample_mesh_triangle(
+			&scene->body,
+			leg_base,
+			SILK_STOCKING_GRID_U,
+			SILK_STOCKING_GRID_V,
+			u,
+			silk_geometry_calculate_course_at_height(y, silk_geometry_calculate_course_offset(signed_theta)),
+			ease,
+			1);
+		point.z += .105f * silk_geometry_calculate_inguinal_recess(point.x, point.y) *
+				   silk_geometry_smoothstep(.02f, .24f, point.z) *
+				   silk_geometry_smoothstep(.006f, .055f, distance);
+		return point;
+	}
+	{
+		const float angle = (float)side * (SILK_GEOMETRY_PI_F * .5f - theta * (2.0f / 3.0f));
+		const SilkVec3 point = silk_geometry_sample_pelvic_surface(y, sinf(angle), cosf(angle));
+		const SilkVec3 around = silk_geometry_subtract_vec3(
+			silk_geometry_sample_pelvic_surface(y, sinf(angle + .001f), cosf(angle + .001f)),
+			silk_geometry_sample_pelvic_surface(y, sinf(angle - .001f), cosf(angle - .001f)));
+		const SilkVec3 up = silk_geometry_subtract_vec3(
+			silk_geometry_sample_pelvic_surface(y + .001f, sinf(angle), cosf(angle)),
+			silk_geometry_sample_pelvic_surface(y - .001f, sinf(angle), cosf(angle)));
+		SilkVec3 normal = silk_geometry_cross_vec3(around, up);
+		SilkVec3 result = point;
+		silk_geometry_normalize_vec3(&normal);
+		result.x += normal.x * ease;
+		result.y += normal.y * ease;
+		result.z += normal.z * ease;
+		return result;
+	}
+}
+
+static SilkVec3 silk_geometry_brief_position(const SilkMesh *mesh, uint32_t id)
+{
+	return silk_geometry_make_vec3(
+		mesh->vertices[id].position[0], mesh->vertices[id].position[1], mesh->vertices[id].position[2]);
+}
+
+static float silk_geometry_brief_distance_squared(SilkVec3 a, SilkVec3 b)
+{
+	const float x = a.x - b.x, y = a.y - b.y, z = a.z - b.z;
+	return x * x + y * y + z * z;
+}
+
+static void silk_geometry_brief_saddle_row(
+	SilkBriefBuilder *builder, uint32_t left_id, uint32_t right_id, float theta, float y, float binding, uint32_t *row)
+{
+	const SilkSceneData *scene = builder->scene;
+	const SilkMesh *body = &scene->body;
+	const float edge_angle = .75f * SILK_GEOMETRY_PI_F;
+	const uint32_t saddle_intervals = SILK_STOCKING_GRID_U / 4u;
+	const uint32_t saddle_start_row =
+		(uint32_t)floorf(3.18f / SILK_GEOMETRY_TORSO_HEIGHT * (float)SILK_STOCKING_GRID_V + .5f);
+	const uint32_t saddle_end_row =
+		(uint32_t)ceilf(3.42f / SILK_GEOMETRY_TORSO_HEIGHT * (float)SILK_STOCKING_GRID_V);
+	const uint32_t saddle_sides = saddle_end_row - saddle_start_row;
+	const uint32_t across = SILK_STOCKING_SADDLE_GRID_U;
+	const SilkVec3 a = silk_geometry_brief_position(&scene->briefs, left_id);
+	const SilkVec3 b = silk_geometry_brief_position(&scene->briefs, right_id);
+	const float width = sqrtf(silk_geometry_brief_distance_squared(a, b));
+	float station, v, active;
+	SilkVec3 sample_left, sample_right, left, right;
+	uint32_t k;
+
+	if (theta > edge_angle)
+		station = (float)saddle_sides + (float)saddle_intervals * (theta - edge_angle) /
+											 (2.0f * SILK_GEOMETRY_PI_F - 2.0f * edge_angle);
+	else
+	{
+		const float course = silk_geometry_calculate_course_at_height(
+								 y, silk_geometry_calculate_course_offset(theta)) *
+							 (float)SILK_STOCKING_GRID_V;
+		station = theta > 0.0f ? (float)saddle_end_row - course
+							   : (float)saddle_sides + (float)saddle_intervals + course - (float)saddle_start_row;
+	}
+	v = silk_geometry_clamp_float(station / (float)SILK_STOCKING_SADDLE_GRID_V, 0.0f, 1.0f);
+	active = silk_geometry_smoothstep(.0003f, .022f, width);
+	sample_left = silk_geometry_sample_mesh_triangle(
+		body, scene->pelvic_saddle_vertex_offset, SILK_STOCKING_SADDLE_GRID_U, SILK_STOCKING_SADDLE_GRID_V, 0.0f, v,
+		.010f, 0);
+	sample_right = silk_geometry_sample_mesh_triangle(
+		body, scene->pelvic_saddle_vertex_offset, SILK_STOCKING_SADDLE_GRID_U, SILK_STOCKING_SADDLE_GRID_V, 1.0f, v,
+		.010f, 0);
+	left = silk_geometry_subtract_vec3(a, sample_left);
+	right = silk_geometry_subtract_vec3(b, sample_right);
+	row[0] = left_id;
+	for (k = 1u; k < across; k++)
+	{
+		const float f = (float)k / (float)across;
+		SilkVec3 point = silk_geometry_make_vec3(
+			a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, a.z + (b.z - a.z) * f);
+		if (active > 0.0f)
+		{
+			SilkVec3 skin = silk_geometry_sample_mesh_triangle(
+				body,
+				scene->pelvic_saddle_vertex_offset,
+				SILK_STOCKING_SADDLE_GRID_U,
+				SILK_STOCKING_SADDLE_GRID_V,
+				f,
+				v,
+				.010f,
+				0);
+			const float left_weight = 1.0f - silk_geometry_smoothstep(0.0f, .32f, f);
+			const float right_weight = silk_geometry_smoothstep(.68f, 1.0f, f);
+			skin.x += left.x * left_weight + right.x * right_weight;
+			skin.y += left.y * left_weight + right.y * right_weight;
+			skin.z += left.z * left_weight + right.z * right_weight;
+			point.x += (skin.x - point.x) * active;
+			point.y += (skin.y - point.y) * active;
+			point.z += (skin.z - point.z) * active;
+		}
+		row[k] = silk_geometry_brief_append_vertex(builder, point, f, binding + fminf(f, 1.0f - f) * width);
+	}
+	row[across] = right_id;
+}
+
+static void silk_geometry_brief_sew(
+	SilkBriefBuilder *builder, const uint32_t *previous, const uint32_t *row, int flip)
+{
+	uint32_t column;
+	for (column = 0u; column < SILK_STOCKING_SADDLE_GRID_U; column++)
+		silk_geometry_brief_append_quad(
+			builder, previous[column], previous[column + 1u], row[column], row[column + 1u], flip);
+}
+
+static void silk_geometry_build_brief_binding(
+	SilkBriefBuilder *builder, const SilkBriefRoutePoint *route, uint32_t route_count, float width, int leg_opening)
+{
+	static const float profile[7][2] = {
+		{-.10f, -.12f}, {-.15f, .03f}, {-.05f, .19f}, {.14f, .26f}, {.57f, .21f}, {.89f, .13f}, {1.03f, -.05f}};
+	SilkMesh *mesh = &builder->scene->briefs;
+	SilkBriefRoutePoint *ring;
+	SilkBriefFrame *frames;
+	uint32_t ring_count = 0u, i, j, first;
+	float orientation = 0.0f;
+	int flip;
+
+	ring = (SilkBriefRoutePoint *)malloc((size_t)route_count * sizeof(*ring));
+	frames = (SilkBriefFrame *)malloc((size_t)route_count * sizeof(*frames));
+	if (ring == NULL || frames == NULL)
+	{
+		free(ring);
+		free(frames);
+		builder->failed = 1;
+		return;
+	}
+	for (i = 0u; i < route_count; i++)
+	{
+		if (route[i].vertex >= mesh->vertex_count || route[i].inside >= mesh->vertex_count)
+		{
+			builder->failed = 1;
+			break;
+		}
+		if (ring_count == 0u ||
+			silk_geometry_brief_distance_squared(
+				silk_geometry_brief_position(mesh, route[i].vertex),
+				silk_geometry_brief_position(mesh, ring[ring_count - 1u].vertex)) > 1.0e-7f)
+			ring[ring_count++] = route[i];
+	}
+	if (builder->failed || ring_count < 3u)
+	{
+		builder->failed = 1;
+		free(ring);
+		free(frames);
+		return;
+	}
+	if (silk_geometry_brief_distance_squared(
+			silk_geometry_brief_position(mesh, ring[ring_count - 1u].vertex),
+			silk_geometry_brief_position(mesh, ring[0].vertex)) < 1.0e-7f)
+		ring_count--;
+
+	for (i = 0u; i < ring_count; i++)
+	{
+		const SilkVec3 point = silk_geometry_brief_position(mesh, ring[i].vertex);
+		SilkVec3 normal = silk_geometry_make_vec3(
+			mesh->vertices[ring[i].vertex].normal[0],
+			mesh->vertices[ring[i].vertex].normal[1],
+			mesh->vertices[ring[i].vertex].normal[2]);
+		const SilkVec3 next = silk_geometry_brief_position(mesh, ring[(i + 1u) % ring_count].vertex);
+		const SilkVec3 previous = silk_geometry_brief_position(mesh, ring[(i + ring_count - 1u) % ring_count].vertex);
+		const SilkVec3 chord = silk_geometry_subtract_vec3(next, previous);
+		SilkVec3 inward, toward_inside = silk_geometry_subtract_vec3(
+			silk_geometry_brief_position(mesh, ring[i].inside), point);
+		silk_geometry_normalize_vec3(&normal);
+		inward = silk_geometry_cross_vec3(normal, chord);
+		silk_geometry_normalize_vec3(&toward_inside);
+		orientation += inward.x * toward_inside.x + inward.y * toward_inside.y + inward.z * toward_inside.z;
+		silk_geometry_normalize_vec3(&inward);
+		frames[i].point = point;
+		frames[i].normal = normal;
+		frames[i].inward = inward;
+	}
+	flip = orientation < 0.0f;
+	first = mesh->vertex_count;
+	for (i = 0u; i < ring_count; i++)
+	{
+		SilkVec3 inward = frames[i].inward;
+		const SilkVec3 point = frames[i].point, normal = frames[i].normal;
+		const float local_width =
+			leg_opening ? width * (.35f + .65f * silk_geometry_smoothstep(3.20f, 3.46f, point.y)) : width;
+		if (flip)
+		{
+			inward.x = -inward.x;
+			inward.y = -inward.y;
+			inward.z = -inward.z;
+		}
+		for (j = 0u; j < 7u; j++)
+		{
+			const float u = profile[j][0], h = profile[j][1];
+			SilkVec3 p = point;
+			p.x += inward.x * (local_width * u) + normal.x * (local_width * h);
+			p.y += inward.y * (local_width * u) + normal.y * (local_width * h);
+			p.z += inward.z * (local_width * u) + normal.z * (local_width * h);
+			silk_geometry_brief_append_vertex(
+				builder, p, mesh->vertices[ring[i].vertex].uv[0], fmaxf(0.0f, u) * local_width);
+			if (j != 0u)
+			{
+				const uint32_t k = first + i * 7u + j - 1u;
+				const uint32_t next = first + ((i + 1u) % ring_count) * 7u + j - 1u;
+				silk_geometry_brief_append_quad(builder, k, next, k + 1u, next + 1u, flip);
+			}
+		}
+	}
+	free(ring);
+	free(frames);
+}
+
+int silk_geometry_build_briefs(SilkSceneData *scene)
+{
+	const uint32_t rows = 64u;
+	const uint32_t across = SILK_STOCKING_SADDLE_GRID_U;
+	const uint32_t under_rows = 2u * (SILK_STOCKING_GRID_U / 4u);
+	const float edge_angle = .75f * SILK_GEOMETRY_PI_F;
+	const uint32_t saddle_start_row =
+		(uint32_t)floorf(3.18f / SILK_GEOMETRY_TORSO_HEIGHT * (float)SILK_STOCKING_GRID_V + .5f);
+	const uint32_t saddle_end_row =
+		(uint32_t)ceilf(3.42f / SILK_GEOMETRY_TORSO_HEIGHT * (float)SILK_STOCKING_GRID_V);
+	const uint32_t saddle_sides = saddle_end_row - saddle_start_row;
+	const uint32_t saddle_intervals = SILK_STOCKING_GRID_U / 4u;
+	const uint32_t saddle_rows = saddle_sides * 2u + saddle_intervals;
+	const uint32_t stations_count = SILK_GEOMETRY_OPENING_COUNT;
+	float angles[SILK_GEOMETRY_BRIEF_ANGLE_CAPACITY];
+	SilkBriefBuilder builder;
+	uint32_t *panel_ids = NULL, *join_ids = NULL;
+	uint32_t angle_count = 1u, station_start = UINT32_MAX, station_end = UINT32_MAX;
+	uint32_t columns, panel_vertex_count, join_vertex_count, under_vertex_count;
+	uint32_t waist_route_count, leg_route_count, max_vertex_count;
+	uint64_t max_index_count;
+	uint32_t i, j, side_index;
+	int success = 0;
+
+	if (scene == NULL || scene->body.vertices == NULL || scene->body.indices == NULL ||
+		scene->pelvic_saddle_vertex_count != SILK_STOCKING_SADDLE_VERTEX_COUNT)
+	{
+		OutputDebugStringA("Silk geometry: brief construction requires the body and pelvic saddle meshes.\n");
+		return 0;
+	}
+	for (i = 0u; i < stations_count; i++)
+	{
+		if (fabsf(silk_geometry_leg_opening[i][0]) <= 135.0f)
+		{
+			if (station_start == UINT32_MAX)
+				station_start = i;
+			station_end = i;
+		}
+	}
+	if (station_start == UINT32_MAX || station_end <= station_start || saddle_rows != SILK_STOCKING_SADDLE_GRID_V)
+	{
+		OutputDebugStringA("Silk geometry: brief chart dimensions do not match the source pattern.\n");
+		return 0;
+	}
+	angles[0] = -edge_angle;
+	for (i = station_start + 1u; i <= station_end; i++)
+	{
+		const float from = silk_geometry_leg_opening[i - 1u][0];
+		const float to = silk_geometry_leg_opening[i][0];
+		const float from_height = silk_geometry_leg_opening[i - 1u][1];
+		const float to_height = silk_geometry_leg_opening[i][1];
+		const uint32_t steps =
+			(uint32_t)ceilf(fmaxf((to - from) / 1.6f, fabsf(to_height - from_height) / .009f));
+		uint32_t k;
+
+		if (steps == 0u || angle_count + steps > SILK_GEOMETRY_BRIEF_ANGLE_CAPACITY)
+		{
+			OutputDebugStringA("Silk geometry: brief angular chart exceeds its validated capacity.\n");
+			return 0;
+		}
+		for (k = 1u; k <= steps; k++)
+		{
+			const float degrees = from + (to - from) * (float)k / (float)steps;
+			angles[angle_count++] = degrees * (SILK_GEOMETRY_PI_F / 180.0f);
+		}
+	}
+	if (angle_count < 4u)
+		return 0;
+	columns = angle_count - 1u;
+	panel_vertex_count = 2u * (rows + 1u) * (columns + 1u);
+	join_vertex_count = 2u * (rows + 1u) * (across + 1u);
+	under_vertex_count = (under_rows - 1u) * (across + 1u);
+	waist_route_count = 2u * (columns + 1u) + 2u * (across + 1u);
+	leg_route_count = columns + 1u + under_rows - 1u;
+	if (panel_vertex_count > UINT32_MAX - join_vertex_count ||
+		panel_vertex_count + join_vertex_count > UINT32_MAX - under_vertex_count)
+		return 0;
+	max_vertex_count = panel_vertex_count + join_vertex_count + under_vertex_count +
+					   7u * (waist_route_count + 2u * leg_route_count);
+	max_index_count = 12ull * rows * columns + 12ull * rows * across + 6ull * under_rows * across +
+					  42ull * (waist_route_count + 2ull * leg_route_count);
+	if (max_vertex_count == 0u || max_index_count == 0u || max_index_count > UINT32_MAX)
+		return 0;
+
+	memset(&builder, 0, sizeof(builder));
+	builder.scene = scene;
+	builder.vertex_capacity = max_vertex_count;
+	builder.index_capacity = (uint32_t)max_index_count;
+	scene->briefs.vertices = (SilkVertex *)calloc(max_vertex_count, sizeof(SilkVertex));
+	scene->briefs.indices = (uint32_t *)malloc((size_t)builder.index_capacity * sizeof(uint32_t));
+	panel_ids = (uint32_t *)malloc((size_t)2u * (rows + 1u) * (columns + 1u) * sizeof(uint32_t));
+	join_ids = (uint32_t *)malloc((size_t)2u * (rows + 1u) * (across + 1u) * sizeof(uint32_t));
+	if (scene->briefs.vertices == NULL || scene->briefs.indices == NULL || panel_ids == NULL || join_ids == NULL)
+	{
+		OutputDebugStringA("Silk geometry: fitted brief mesh allocation failed.\n");
+		goto cleanup;
+	}
+#define SILK_GEOMETRY_BRIEF_PANEL_ID(side, row, column) \
+	(panel_ids[((size_t)(side) * (rows + 1u) + (row)) * (columns + 1u) + (column)])
+#define SILK_GEOMETRY_BRIEF_JOIN_ID(join, row, column) \
+	(join_ids[((size_t)(join) * (rows + 1u) + (row)) * (across + 1u) + (column)])
+	for (side_index = 0u; side_index < 2u; side_index++)
+	{
+		const int side = side_index == 0u ? -1 : 1;
+		for (j = 0u; j <= rows; j++)
+		{
+			const float t = (float)j / (float)rows;
+			for (i = 0u; i <= columns; i++)
+			{
+				const float theta = angles[i];
+				const float height = silk_geometry_calculate_brief_waist(theta) -
+									 silk_geometry_calculate_cut_height(theta);
+				const SilkVec3 point = silk_geometry_sample_brief_surface(scene, theta, side, t);
+				const uint32_t id = silk_geometry_brief_append_vertex(
+					&builder, point, (float)i / (float)columns, fminf(t, 1.0f - t) * height);
+				SILK_GEOMETRY_BRIEF_PANEL_ID(side_index, j, i) = id;
+				if (j > 0u && i > 0u)
+				{
+					silk_geometry_brief_append_quad(
+						&builder,
+						SILK_GEOMETRY_BRIEF_PANEL_ID(side_index, j - 1u, i - 1u),
+						SILK_GEOMETRY_BRIEF_PANEL_ID(side_index, j - 1u, i),
+						SILK_GEOMETRY_BRIEF_PANEL_ID(side_index, j, i - 1u),
+						id,
+						side > 0);
+				}
+			}
+		}
+	}
+
+	for (side_index = 0u; side_index < 2u; side_index++)
+	{
+		const uint32_t column = side_index == 0u ? columns : 0u;
+		const float theta = side_index == 0u ? edge_angle : -edge_angle;
+		uint32_t previous[SILK_STOCKING_SADDLE_GRID_U + 1u];
+
+		for (j = 0u; j <= rows; j++)
+		{
+			uint32_t row[SILK_STOCKING_SADDLE_GRID_U + 1u];
+			const uint32_t left_id = SILK_GEOMETRY_BRIEF_PANEL_ID(0u, j, column);
+			const uint32_t right_id = SILK_GEOMETRY_BRIEF_PANEL_ID(1u, j, column);
+			const float lower = silk_geometry_calculate_cut_height(theta);
+			const float y = lower + (silk_geometry_calculate_brief_waist(theta) - lower) * (float)j / (float)rows;
+			const float binding = scene->briefs.vertices[left_id].uv[1];
+
+			silk_geometry_brief_saddle_row(&builder, left_id, right_id, theta, y, binding, row);
+			for (i = 0u; i <= across; i++)
+				SILK_GEOMETRY_BRIEF_JOIN_ID(side_index, j, i) = row[i];
+			if (j > 0u)
+			{
+				for (i = 0u; i <= across; i++)
+					previous[i] = SILK_GEOMETRY_BRIEF_JOIN_ID(side_index, j - 1u, i);
+				silk_geometry_brief_sew(&builder, previous, row, side_index != 0u);
+			}
+		}
+	}
+
+	{
+		uint32_t previous[SILK_STOCKING_SADDLE_GRID_U + 1u];
+		uint32_t edge_loop[2][SILK_STOCKING_GRID_U / 4u * 2u][2];
+		uint32_t edge_loop_count = 0u;
+
+		for (i = 0u; i <= across; i++)
+			previous[i] = SILK_GEOMETRY_BRIEF_JOIN_ID(0u, 0u, i);
+		for (j = 1u; j <= under_rows; j++)
+		{
+			const float f = (float)j / (float)under_rows;
+			const float theta = edge_angle + (2.0f * SILK_GEOMETRY_PI_F - 2.0f * edge_angle) * f;
+			uint32_t row[SILK_STOCKING_SADDLE_GRID_U + 1u];
+
+			if (j < under_rows)
+			{
+				const uint32_t left_id = silk_geometry_brief_append_vertex(
+					&builder, silk_geometry_sample_brief_surface(scene, theta, -1, 0.0f), 0.0f, 0.0f);
+				const uint32_t right_id = silk_geometry_brief_append_vertex(
+					&builder, silk_geometry_sample_brief_surface(scene, theta, 1, 0.0f), 1.0f, 0.0f);
+				silk_geometry_brief_saddle_row(
+					&builder, left_id, right_id, theta, silk_geometry_calculate_saddle_floor(f), 0.0f, row);
+				edge_loop[0][edge_loop_count][0] = row[0];
+				edge_loop[0][edge_loop_count][1] = row[1];
+				edge_loop[1][edge_loop_count][0] = row[across];
+				edge_loop[1][edge_loop_count][1] = row[across - 1u];
+				edge_loop_count++;
+			}
+			else
+				for (i = 0u; i <= across; i++)
+					row[i] = SILK_GEOMETRY_BRIEF_JOIN_ID(1u, 0u, i);
+			silk_geometry_brief_sew(&builder, previous, row, 1);
+			for (i = 0u; i <= across; i++)
+				previous[i] = row[i];
+		}
+		if (builder.failed)
+			goto cleanup;
+
+		silk_geometry_compute_mesh_normals(&scene->briefs);
+		{
+			SilkVec3 *cloth_normals;
+			const uint32_t base_count = scene->briefs.vertex_count;
+			uint32_t join_index;
+
+			cloth_normals = (SilkVec3 *)malloc((size_t)base_count * sizeof(*cloth_normals));
+			if (cloth_normals == NULL)
+			{
+				OutputDebugStringA("Silk geometry: brief seam-normal workspace allocation failed.\n");
+				goto cleanup;
+			}
+			for (join_index = 0u; join_index < 2u; join_index++)
+				for (j = 0u; j <= rows; j++)
+				{
+					const uint32_t col = join_index != 0u ? 2u : columns - 2u;
+					const uint32_t left_id = SILK_GEOMETRY_BRIEF_PANEL_ID(0u, j, col);
+					const uint32_t right_id = SILK_GEOMETRY_BRIEF_PANEL_ID(1u, j, col);
+					const uint32_t row_id = SILK_GEOMETRY_BRIEF_JOIN_ID(join_index, j, 0u);
+					const SilkVec3 a_normal = silk_geometry_make_vec3(
+						scene->briefs.vertices[left_id].normal[0],
+						scene->briefs.vertices[left_id].normal[1],
+						scene->briefs.vertices[left_id].normal[2]);
+					const SilkVec3 b_normal = silk_geometry_make_vec3(
+						scene->briefs.vertices[right_id].normal[0],
+						scene->briefs.vertices[right_id].normal[1],
+						scene->briefs.vertices[right_id].normal[2]);
+					const SilkVec3 first_point = silk_geometry_brief_position(&scene->briefs, row_id);
+					const SilkVec3 last_point =
+						silk_geometry_brief_position(&scene->briefs, SILK_GEOMETRY_BRIEF_JOIN_ID(join_index, j, across));
+					const float spread = silk_geometry_smoothstep(
+						.0001f, .072f, sqrtf(silk_geometry_brief_distance_squared(first_point, last_point)));
+					for (i = 0u; i <= across; i++)
+					{
+						const float t = .5f + ((float)i / (float)across - .5f) * spread;
+						SilkVec3 normal = silk_geometry_make_vec3(
+							a_normal.x + (b_normal.x - a_normal.x) * t,
+							a_normal.y + (b_normal.y - a_normal.y) * t,
+							a_normal.z + (b_normal.z - a_normal.z) * t);
+						const uint32_t id = SILK_GEOMETRY_BRIEF_JOIN_ID(join_index, j, i);
+						const SilkVec3 local = silk_geometry_make_vec3(
+							scene->briefs.vertices[id].normal[0],
+							scene->briefs.vertices[id].normal[1],
+							scene->briefs.vertices[id].normal[2]);
+						normal.x += (local.x - normal.x) * spread;
+						normal.y += (local.y - normal.y) * spread;
+						normal.z += (local.z - normal.z) * spread;
+						silk_geometry_normalize_vec3(&normal);
+						scene->briefs.vertices[id].normal[0] = normal.x;
+						scene->briefs.vertices[id].normal[1] = normal.y;
+						scene->briefs.vertices[id].normal[2] = normal.z;
+					}
+				}
+			for (i = 0u; i < base_count; i++)
+			{
+				cloth_normals[i].x = scene->briefs.vertices[i].normal[0];
+				cloth_normals[i].y = scene->briefs.vertices[i].normal[1];
+				cloth_normals[i].z = scene->briefs.vertices[i].normal[2];
+			}
+			{
+				SilkBriefRoutePoint *waist_route =
+					(SilkBriefRoutePoint *)malloc((size_t)waist_route_count * sizeof(*waist_route));
+				uint32_t route_count = 0u;
+				if (waist_route == NULL)
+				{
+					free(cloth_normals);
+					goto cleanup;
+				}
+				for (i = 0u; i <= columns; i++)
+					waist_route[route_count++] = (SilkBriefRoutePoint){
+						SILK_GEOMETRY_BRIEF_PANEL_ID(0u, rows, i),
+						SILK_GEOMETRY_BRIEF_PANEL_ID(0u, rows - 1u, i)};
+				for (i = 0u; i <= across; i++)
+					waist_route[route_count++] = (SilkBriefRoutePoint){
+						SILK_GEOMETRY_BRIEF_JOIN_ID(0u, rows, i),
+						SILK_GEOMETRY_BRIEF_JOIN_ID(0u, rows - 1u, i)};
+				for (i = columns + 1u; i > 0u; i--)
+				{
+					const uint32_t col = i - 1u;
+					waist_route[route_count++] = (SilkBriefRoutePoint){
+						SILK_GEOMETRY_BRIEF_PANEL_ID(1u, rows, col),
+						SILK_GEOMETRY_BRIEF_PANEL_ID(1u, rows - 1u, col)};
+				}
+				for (i = across + 1u; i > 0u; i--)
+				{
+					const uint32_t col = i - 1u;
+					waist_route[route_count++] = (SilkBriefRoutePoint){
+						SILK_GEOMETRY_BRIEF_JOIN_ID(1u, rows, col),
+						SILK_GEOMETRY_BRIEF_JOIN_ID(1u, rows - 1u, col)};
+				}
+				silk_geometry_build_brief_binding(&builder, waist_route, route_count, .021f, 0);
+				free(waist_route);
+			}
+			for (side_index = 0u; side_index < 2u; side_index++)
+			{
+				const uint32_t leg_capacity = columns + 1u + edge_loop_count;
+				SilkBriefRoutePoint *leg_route =
+					(SilkBriefRoutePoint *)malloc((size_t)leg_capacity * sizeof(*leg_route));
+				uint32_t route_count = 0u;
+				if (leg_route == NULL)
+				{
+					free(cloth_normals);
+					goto cleanup;
+				}
+				for (i = 0u; i <= columns; i++)
+					leg_route[route_count++] = (SilkBriefRoutePoint){
+						SILK_GEOMETRY_BRIEF_PANEL_ID(side_index, 0u, i),
+						SILK_GEOMETRY_BRIEF_PANEL_ID(side_index, 1u, i)};
+				for (i = 0u; i < edge_loop_count; i++)
+					leg_route[route_count++] = (SilkBriefRoutePoint){
+						edge_loop[side_index][i][0], edge_loop[side_index][i][1]};
+				silk_geometry_build_brief_binding(&builder, leg_route, route_count, .012f, 1);
+				free(leg_route);
+			}
+			/* Rebuild the turned binding normals, then restore the fitted cloth normals. */
+			for (i = 0u; i < scene->briefs.vertex_count; i++)
+			{
+				scene->briefs.vertices[i].normal[0] = 0.0f;
+				scene->briefs.vertices[i].normal[1] = 0.0f;
+				scene->briefs.vertices[i].normal[2] = 0.0f;
+			}
+			silk_geometry_compute_mesh_normals(&scene->briefs);
+			for (i = 0u; i < base_count; i++)
+			{
+				scene->briefs.vertices[i].normal[0] = cloth_normals[i].x;
+				scene->briefs.vertices[i].normal[1] = cloth_normals[i].y;
+				scene->briefs.vertices[i].normal[2] = cloth_normals[i].z;
+			}
+			free(cloth_normals);
+		}
+	}
+
+	if (builder.failed || scene->briefs.vertex_count == 0u || scene->briefs.index_count == 0u)
+		goto cleanup;
+	{
+		SilkVertex *vertices =
+			(SilkVertex *)realloc(scene->briefs.vertices, (size_t)scene->briefs.vertex_count * sizeof(SilkVertex));
+		uint32_t *indices =
+			(uint32_t *)realloc(scene->briefs.indices, (size_t)scene->briefs.index_count * sizeof(uint32_t));
+		if (vertices != NULL)
+			scene->briefs.vertices = vertices;
+		if (indices != NULL)
+			scene->briefs.indices = indices;
+	}
+	success = 1;
+
+cleanup:
+	free(panel_ids);
+	free(join_ids);
+	if (!success)
+	{
+		free(scene->briefs.vertices);
+		free(scene->briefs.indices);
+		memset(&scene->briefs, 0, sizeof(scene->briefs));
+		OutputDebugStringA("Silk geometry: fitted brief geometry construction failed.\n");
+	}
+#undef SILK_GEOMETRY_BRIEF_PANEL_ID
+#undef SILK_GEOMETRY_BRIEF_JOIN_ID
+	return success;
+}
+
 void silk_geometry_build_skirt(void *arg)
 {
 	SilkSceneData *scene = (SilkSceneData *)arg;
