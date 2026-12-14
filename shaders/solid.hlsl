@@ -76,8 +76,8 @@ float3 safe_normalize(float3 value, float3 fallback)
 	return length_squared > 1.0e-10 ? value * rsqrt(length_squared) : fallback;
 }
 
-SilkSkinLayer
-skin_at_uv(float3 outward, float warmth, float golden, float dryness, float u, float tiles, float2 offset, float world_y)
+SilkSkinLayer skin_at_uv(
+	float3 outward, float warmth, float golden, float dryness, float u, float tiles, float2 offset, float world_y)
 {
 	uint width, height;
 	float azimuth = u * tau;
@@ -139,12 +139,14 @@ float3 illuminate_skin(SilkSkinLayer skin, float3 world_position, float contact,
 	float3 scatter = float3(0.030, 0.013, 0.007) * (1.0 - direct);
 	float3 color = skin.color * (0.54 + 0.40 * direct * (1.0 - contact) + 0.06 * facing) + scatter;
 	float nh = max(dot(normal, half_vector), 0.0);
-	float specular = 0.044 * pow(nh, 7.0) + 2.25 * skin_reflection(normal, view_direction, light_direction, skin.roughness);
+	float specular =
+		0.044 * pow(nh, 7.0) + 2.25 * skin_reflection(normal, view_direction, light_direction, skin.roughness);
 	color += float3(1.0, 0.954, 0.905) * specular * (1.0 - contact);
 	color += float3(0.79, 0.86, 0.95) * 0.80 *
-			 skin_reflection(normal, view_direction, normalize(float3(0.76, 0.25, 0.79)), skin.roughness + 0.055) * (1.0 - contact);
-	color +=
-		float3(0.045, 0.048, 0.052) * pow(max(dot(normal, edge_light()), 0.0), 3.0) * (0.55 + 0.45 * pow(1.0 - facing, 2.0));
+			 skin_reflection(normal, view_direction, normalize(float3(0.76, 0.25, 0.79)), skin.roughness + 0.055) *
+			 (1.0 - contact);
+	color += float3(0.045, 0.048, 0.052) * pow(max(dot(normal, edge_light()), 0.0), 3.0) *
+			 (0.55 + 0.45 * pow(1.0 - facing, 2.0));
 	float fill = max(dot(normal, normalize(float3(0.59, 0.62, -0.70))), 0.0);
 	color += skin.color * 0.22 * fill * fill * smoothstep(2.70, 3.24, world_position.y) *
 			 (1.0 - smoothstep(4.24, 4.60, world_position.y));
@@ -185,7 +187,8 @@ float4 solid_ps_main(SilkVertexShaderOutput input) : SV_TARGET
 		float warmth = 0.87 * blush + 0.20 * inner_thigh + 0.15 * back_knee - 0.13 * skin_bell(y, 1.02, 0.39) * front;
 		float golden = 0.36 + 0.28 * cos(angle - 0.85) * skin_bell(y, 2.22, 1.13);
 		float2 skin_offset = input.detail < 0.0 ? float2(0.23, 0.64) : float2(0.78, 0.17);
-		SilkSkinLayer skin = skin_at_uv(normal, warmth, golden, 0.02 * front - 0.029 * blush, input.uv.x, 3.0, skin_offset, y);
+		SilkSkinLayer skin =
+			skin_at_uv(normal, warmth, golden, 0.02 * front - 0.029 * blush, input.uv.x, 3.0, skin_offset, y);
 		float2 photo_uv = float2(0.5 + 0.5 * side * sin(angle), saturate((y - 1.10) / 1.70));
 		float photo_detail = photo_texture.Sample(skin_sampler, photo_uv).r - 0.502;
 		skin.color += 0.25 * photo_detail * smoothstep(1.10, 1.29, y) * (1.0 - smoothstep(2.68, 2.80, y));
@@ -193,7 +196,8 @@ float4 solid_ps_main(SilkVertexShaderOutput input) : SV_TARGET
 					   0.72 * skin_bell(y, knee_y - 0.065, 0.104) * skin_bell(medial, 0.56, 0.23);
 		float high_thigh = smoothstep(2.72, 3.20, y);
 		float inner_contact = 0.13 * high_thigh * smoothstep(0.60, 0.97, medial) * (0.58 + 0.42 * front);
-		color = illuminate_skin(skin, input.world_position, 0.0, (1.0 - 0.078 * hollow * front) * (1.0 - inner_contact));
+		color =
+			illuminate_skin(skin, input.world_position, 0.0, (1.0 - 0.078 * hollow * front) * (1.0 - inner_contact));
 		if (y > 3.48)
 		{
 			float pelvic_u = 0.5 + atan2(input.world_position.x, input.world_position.z + 0.05) / tau;

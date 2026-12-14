@@ -188,11 +188,18 @@ float4 knit_detail(float2 uv)
 	float wale = band(uv.x * 157.0 + .10 * sin(tau * uv.y * 12.0));
 	return float4(knit, resolved * (filament - .30), slub, wale);
 }
-float strip_reflection(float3 light_direction, float3 view_direction, float3 normal, float3 wale, float3 course, float width, float lengthwise)
+float strip_reflection(float3 light_direction,
+					   float3 view_direction,
+					   float3 normal,
+					   float3 wale,
+					   float3 course,
+					   float width,
+					   float lengthwise)
 {
 	float3 half_vector = normalize(light_direction + view_direction);
 	float2 slope = float2(dot(half_vector, course) / width, dot(half_vector, wale) / lengthwise);
-	return exp(-dot(slope, slope)) * smoothstep(-.15, .30, dot(normal, light_direction)) * smoothstep(.16, .70, dot(normal, half_vector));
+	return exp(-dot(slope, slope)) * smoothstep(-.15, .30, dot(normal, light_direction)) *
+		   smoothstep(.16, .70, dot(normal, half_vector));
 }
 float3 key_light()
 {
@@ -246,7 +253,8 @@ float4 stocking_ps_main(SilkVertexShaderOutput input) : SV_TARGET
 	float3 rest_axis = input.wale - normal_light * dot(input.wale, normal_light);
 	float relaxed = smoothstep(2.85, 3.12, input.world_position.y) * (1.0 - smoothstep(.03, .30, pull));
 	if (length(rest_axis) > .1)
-		wale_direction = normalize(lerp(wale_direction, normalize(rest_axis) * (dot(rest_axis, wale_direction) < 0.0 ? -1.0 : 1.0), relaxed));
+		wale_direction = normalize(
+			lerp(wale_direction, normalize(rest_axis) * (dot(rest_axis, wale_direction) < 0.0 ? -1.0 : 1.0), relaxed));
 	float3 tangent_direction = normalize(cross(wale_direction, normal_light));
 	float3 softbox = normalize(float3(-.57, .44, .96));
 	float3 rim_box = normalize(float3(.92, .24, -.58));
@@ -263,7 +271,8 @@ float4 stocking_ps_main(SilkVertexShaderOutput input) : SV_TARGET
 	color += float3(.032, .049, .050) * min(pull, 1.4);
 	float rib = band(input.uv.x * 189.0 + .13 * cos(tau * input.uv.y * 82.0));
 	if (input.rise_chart.z > 0.0)
-		rib = lerp(rib, band(input.rise_chart.x * 189.0 + .13 * cos(tau * input.rise_chart.y * 82.0)), input.rise_chart.z);
+		rib = lerp(
+			rib, band(input.rise_chart.x * 189.0 + .13 * cos(tau * input.rise_chart.y * 82.0)), input.rise_chart.z);
 	float stretched_knit = lerp(.53 * knit + .47 * rib, rib, .55 * smoothstep(.65, 1.8, pull));
 	float thin_sheet = 1.0 - pow(1.0 - clamp(density, .001, .992), retained);
 	density = thin_sheet;
@@ -272,8 +281,8 @@ float4 stocking_ps_main(SilkVertexShaderOutput input) : SV_TARGET
 	float glints = clamp(1.0 + .40 * knit + .85 * loops + .34 * slub, .52, 1.55);
 	float gloss = 1.0;
 	color += gloss * ((1.0 - .48 * smoothstep(2.77, 3.26, input.world_position.y) * smoothstep(.18, .80, normal.z)) *
-					  (float3(.213, .201, .207) * soft + float3(.154, .147, .148) * silk) * glints +
-				  float3(.10, .26, .29) * rim);
+						  (float3(.213, .201, .207) * soft + float3(.154, .147, .148) * silk) * glints +
+					  float3(.10, .26, .29) * rim);
 	float hem = smoothstep(2.1, 2.35, input.world_position.y);
 	color *= lerp(1.0, seat_contact(input.world_position, normal), hem);
 	return float4(color, saturate(density));

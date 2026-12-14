@@ -108,7 +108,8 @@ float3 skirt_flannel(float3 dye, float2 chart, float3 normal, float pile, float 
 	float loft = wool_texture.Sample(wool_sampler, uv * float2(0.5, 0.53) + float2(0.37, 0.21)).r - 0.45;
 	float marl = (fibres.r - 0.45) * 1.60 + loft * 0.68;
 	float azimuth = tau * chart.x;
-	float tufts = skirt_noise(float2(cos(azimuth) * 32.0 + sin(azimuth) * 8.0, sin(azimuth) * 30.0 + chart.y * 22.0)) - 0.5;
+	float tufts =
+		skirt_noise(float2(cos(azimuth) * 32.0 + sin(azimuth) * 8.0, sin(azimuth) * 30.0 + chart.y * 22.0)) - 0.5;
 	float lambert = dot(n, key_light());
 	float facing = abs(dot(n, sight_line()));
 	float light =

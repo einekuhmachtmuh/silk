@@ -17,7 +17,7 @@ _Static_assert(offsetof(SilkVertex, uv) == 24u, "SilkVertex TEXCOORD0 offset mis
 _Static_assert(offsetof(SilkVertex, detail) == 32u, "SilkVertex TEXCOORD1 offset mismatch");
 _Static_assert(sizeof(SilkVertex) == 36u, "SilkVertex stride mismatch");
 
-#define SILK_RENDERER_SAFE_RELEASE(p)                                                                                                \
+#define SILK_RENDERER_SAFE_RELEASE(p)                                                                                  \
 	do                                                                                                                 \
 	{                                                                                                                  \
 		if ((p) != NULL)                                                                                               \
