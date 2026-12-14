@@ -1423,9 +1423,10 @@ silk_geometry_brief_append_quad(SilkBriefBuilder *builder, uint32_t a, uint32_t 
 
 	if (builder->failed)
 		return;
-	if (a >= mesh->vertex_count || b >= mesh->vertex_count || c >= mesh->vertex_count || d >= mesh->vertex_count)
+	if (a >= builder->vertex_capacity || b >= builder->vertex_capacity || c >= builder->vertex_capacity ||
+		d >= builder->vertex_capacity)
 	{
-		builder->failure_reason = "quad references an invalid vertex";
+		builder->failure_reason = "quad references a vertex outside mesh capacity";
 		builder->failed = 1;
 		return;
 	}
@@ -2260,6 +2261,15 @@ int silk_geometry_build_briefs(SilkSceneData *scene)
 	}
 
 	failure_stage = "mesh finalization";
+	for (i = 0u; i < scene->briefs.index_count; i++)
+	{
+		if (scene->briefs.indices[i] >= scene->briefs.vertex_count)
+		{
+			builder.failure_reason = "final index references a vertex that was never emitted";
+			builder.failed = 1;
+			break;
+		}
+	}
 	if (builder.failed || scene->briefs.vertex_count == 0u || scene->briefs.index_count == 0u)
 		goto cleanup;
 	{
