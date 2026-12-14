@@ -13,6 +13,7 @@ int main(void)
 	SilkSceneData scene = {0};
 	SilkVec3 contact = {0.0f, 3.0f, 0.0f};
 	uint32_t indices[6] = {0u, 1u, 2u, 3u, 4u, 5u};
+	float stock_uv[12] = {0.0f};
 	SilkParticle particles[6] = {0};
 	uint32_t shared;
 
@@ -33,7 +34,9 @@ int main(void)
 	particles[5].rest[1] = 3.1f;
 	particles[5].rest[2] = -0.1f;
 
+	stock_uv[3] = 0.1f;
 	scene.particles = particles;
+	scene.stock_uv = stock_uv;
 	scene.stock_indices = indices;
 	scene.stock_vertex_count = 6u;
 	scene.stock_index_count = 6u;
@@ -55,7 +58,10 @@ int main(void)
 		return silk_test_stitch_report_failure("area-weighted normal does not include both chart faces");
 	if (scene.stitch_nodes[scene.stock_stitch_ids[1]].copy_count != 1u ||
 		scene.stitch_nodes[scene.stock_stitch_ids[1]].face_count != 1u)
-		return silk_test_stitch_report_failure("single-chart vertex is missing its incident face for GPU normals");
+		return silk_test_stitch_report_failure("rise-band vertex is missing its incident face for GPU normals");
+	if (scene.stitch_nodes[scene.stock_stitch_ids[2]].copy_count != 1u ||
+		scene.stitch_nodes[scene.stock_stitch_ids[2]].face_count != 0u)
+		return silk_test_stitch_report_failure("regular chart vertex did not retain the finite-difference normal path");
 
 	if (!silk_stitch_begin_patch(&scene, 0u, contact))
 		return silk_test_stitch_report_failure("rise patch traversal failed");

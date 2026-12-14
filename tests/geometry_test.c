@@ -51,7 +51,9 @@ static int silk_geometry_test_mesh(const char *name, const SilkMesh *mesh)
 static int silk_geometry_test_stocking(const SilkSceneData *scene)
 {
 	uint8_t *referenced = NULL;
-	uint32_t i;
+	uint32_t i, rise_vertex_count = 0u;
+	const uint32_t columns = SILK_STOCKING_GRID_U + 1u;
+	const uint32_t stride = columns * (SILK_STOCKING_GRID_V + 1u);
 	int success = 0;
 
 	if (scene == NULL || scene->particles == NULL || scene->stock_uv == NULL ||
@@ -114,15 +116,27 @@ static int silk_geometry_test_stocking(const SilkSceneData *scene)
 
 	for (i = 0u; i < scene->stock_vertex_count; ++i)
 	{
+		const uint32_t local = i % stride;
+		const uint32_t row = local / columns;
+		const float chart_v = (float)row / (float)SILK_STOCKING_GRID_V;
+		const int is_rise_vertex = scene->stock_uv[2u * i + 1u] > chart_v + 1.0e-5f;
 		const uint32_t node_id = scene->stock_stitch_ids[i];
 
-		if (referenced[i] && scene->particles[i].rest[1] > 2.72f &&
-			(node_id == UINT32_MAX || node_id >= scene->stitch_node_count ||
-			 scene->stitch_nodes[node_id].face_count == 0u))
+		if (referenced[i] && is_rise_vertex)
 		{
-			fprintf(stderr, "Stocking rise particle %u has no incident-face stitch normal.\n", i);
-			goto cleanup;
+			++rise_vertex_count;
+			if (node_id == UINT32_MAX || node_id >= scene->stitch_node_count ||
+				scene->stitch_nodes[node_id].face_count == 0u)
+			{
+				fprintf(stderr, "Stocking rise particle %u has no incident-face stitch normal.\n", i);
+				goto cleanup;
+			}
 		}
+	}
+	if (rise_vertex_count == 0u)
+	{
+		fprintf(stderr, "No non-rectangular stocking rise vertices were generated.\n");
+		goto cleanup;
 	}
 	if (scene->stitch_shared_node_count < SILK_PELVIC_SADDLE_GRID_V + 1u)
 	{
