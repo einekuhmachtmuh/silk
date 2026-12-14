@@ -26,10 +26,10 @@ static void silk_renderer_dispatch_cloth(SilkRenderer *r,
 	cb.time = elapsed;
 	cb.wind_strength = 0.0f;
 	cb.drag_strength = drag_enabled == 1 ? 70.0f : 110.0f;
-	cb.particle_count = SILK_PARTICLE_COUNT;
-	cb.grid_u = SILK_SOCK_U;
-	cb.grid_v = SILK_SOCK_V;
-	cb.grid_stride = SILK_GRID_VERTS;
+	cb.particle_count = SILK_STOCKING_PARTICLE_COUNT;
+	cb.grid_u = SILK_STOCKING_GRID_U;
+	cb.grid_v = SILK_STOCKING_GRID_V;
+	cb.grid_stride = SILK_STOCKING_GRID_VERTEX_COUNT;
 	cb.drag_enabled = (uint32_t)drag_enabled;
 	cb.drag_index = drag_index;
 	cb.drag_x = drag_point.x;
@@ -45,27 +45,27 @@ static void silk_renderer_dispatch_cloth(SilkRenderer *r,
 	}
 	if (drag_enabled != 0 && scene != NULL && drag_index < scene->stock_vertex_count)
 	{
-		const uint32_t local = drag_index % SILK_GRID_VERTS;
-		const uint32_t row = local / (SILK_SOCK_U + 1u);
-		const uint32_t column = local - row * (SILK_SOCK_U + 1u);
+		const uint32_t local = drag_index % SILK_STOCKING_GRID_VERTEX_COUNT;
+		const uint32_t row = local / (SILK_STOCKING_GRID_U + 1u);
+		const uint32_t column = local - row * (SILK_STOCKING_GRID_U + 1u);
 		cb.drag_origin_x = drag_origin.x;
 		cb.drag_origin_y = drag_origin.y;
 		cb.drag_origin_z = drag_origin.z;
-		if (drag_index < SILK_LEG_PARTICLE_COUNT)
+		if (drag_index < SILK_STOCKING_LEG_PARTICLE_COUNT)
 		{
-			const uint32_t chart_column = column == SILK_SOCK_U ? 0u : column;
-			const uint32_t leg_base = (drag_index / SILK_GRID_VERTS) * SILK_GRID_VERTS;
-			const uint32_t row_base = leg_base + row * (SILK_SOCK_U + 1u);
-			const uint32_t left_column = chart_column == 0u ? SILK_SOCK_U - 1u : chart_column - 1u;
-			const uint32_t right_column = chart_column == SILK_SOCK_U - 1u ? 0u : chart_column + 1u;
+			const uint32_t chart_column = column == SILK_STOCKING_GRID_U ? 0u : column;
+			const uint32_t leg_base = (drag_index / SILK_STOCKING_GRID_VERTEX_COUNT) * SILK_STOCKING_GRID_VERTEX_COUNT;
+			const uint32_t row_base = leg_base + row * (SILK_STOCKING_GRID_U + 1u);
+			const uint32_t left_column = chart_column == 0u ? SILK_STOCKING_GRID_U - 1u : chart_column - 1u;
+			const uint32_t right_column = chart_column == SILK_STOCKING_GRID_U - 1u ? 0u : chart_column + 1u;
 			const SilkParticle *left = &scene->particles[row_base + left_column];
 			const SilkParticle *right = &scene->particles[row_base + right_column];
 			const float dx = right->rest[0] - left->rest[0];
 			const float dy = right->rest[1] - left->rest[1];
 			const float dz = right->rest[2] - left->rest[2];
-			cb.drag_u = (float)chart_column / (float)SILK_SOCK_U;
-			cb.drag_v = (float)row / (float)SILK_SOCK_V;
-			cb.drag_radius = sqrtf(dx * dx + dy * dy + dz * dz) * (float)SILK_SOCK_U / (4.0f * SILK_PI);
+			cb.drag_u = (float)chart_column / (float)SILK_STOCKING_GRID_U;
+			cb.drag_v = (float)row / (float)SILK_STOCKING_GRID_V;
+			cb.drag_radius = sqrtf(dx * dx + dy * dy + dz * dz) * (float)SILK_STOCKING_GRID_U / (4.0f * SILK_MATH_PI);
 		}
 	}
 
@@ -87,7 +87,7 @@ static void silk_renderer_dispatch_cloth(SilkRenderer *r,
 		ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->cloth_cb, 0u, NULL, &cb, 0u, 0u);
 		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 5u, srvs);
 		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 1u, &dst, &initial_count);
-		ID3D11DeviceContext_Dispatch(r->context, (SILK_PARTICLE_COUNT + 63u) / 64u, 1u, 1u);
+		ID3D11DeviceContext_Dispatch(r->context, (SILK_STOCKING_PARTICLE_COUNT + 63u) / 64u, 1u, 1u);
 		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 5u, null_srvs);
 		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 1u, &null_uav, NULL);
 		r->current_particle_buffer = 1u - r->current_particle_buffer;
