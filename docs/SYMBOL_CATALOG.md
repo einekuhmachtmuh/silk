@@ -2833,6 +2833,105 @@
 
 > 關鍵字參數（例如 `subprocess.run` 的 `cwd=`、`stdout=`、`check=`）不列為變數；函數參數已列於函數簽章。
 
+
+## Shell
+
+### `scripts/build.sh`
+
+**函數定義**
+- 無（Shell 使用條件分支與命令流程，未定義 shell function）
+
+**變數（原始檔行號）**
+- 14: target
+- 21: mode
+- 24: mode
+
+**其他輸入**
+- `MSYSTEM`：環境變數，用來確認 UCRT64 執行環境。
+- `$1`：可選 build mode；`$#`：參數數量。
+- `gcc -dumpmachine`：輸出寫入 `target`，確認 MinGW-w64 triple。
+
+## Makefile
+
+### `Makefile`
+
+**Make 變數（原始檔行號）**
+- 1: CC
+- 2: TARGET
+- 3: BUILD_DIR
+- 4: DIST_DIR
+- 5: SOURCES
+- 6: OBJECTS
+- 7: DEPFILES
+- 8: HEADERS
+- 9: SHADERS
+- 10: TEXTURES
+- 11: CPPFLAGS
+- 12: CFLAGS
+- 13: LDFLAGS
+- 14: LDLIBS
+
+**規則／目標（原始檔行號；非函數）**
+- 15: .PHONY
+- 17: all
+- 22: stage-shaders
+- 26: stage-textures
+- 35: check-shaders
+- 41: check-stitch
+- 47: check-wool
+- 53: check-resources
+- 56: verify
+- 62: package
+- 68: clean
+
+## YAML
+
+### `.github/workflows/windows-ucrt.yml`
+
+**工作流程欄位與設定（原始檔行號）**
+- 1: name = Windows UCRT64 Make build
+- 3: on
+- 4: push
+- 5: branches = [main, native-d3d11-foundation]
+- 6: pull_request
+- 7: branches = [main]
+- 9: permissions
+- 10: contents = write
+- 12: jobs
+- 13: build
+- 14: runs-on = windows-latest
+- 15: defaults
+- 16: run
+- 17: shell = msys2 {0}
+- 18: steps
+- 21: with
+- 22: python-version = "3.12"
+- 24: with
+- 25: node-version = "22"
+- 27: with
+- 28: msystem = UCRT64
+- 29: update = true
+- 30: install = >-
+- 34: if = github.event_name == 'push' && github.ref == 'refs/heads/native-d3d11-foundation'
+- 35: shell = pwsh
+- 36: run = |
+- 42: if = github.event_name == 'push' && github.ref == 'refs/heads/native-d3d11-foundation'
+- 43: shell = pwsh
+- 44: run = |
+- 73: run = bash scripts/build.sh release
+- 75: uses = actions/upload-artifact@v4
+- 76: with
+- 77: name = silk-native-windows-ucrt64
+- 78: path = dist/
+- 80: if = github.event_name == 'push' && github.ref == 'refs/heads/native-d3d11-foundation'
+- 81: shell = pwsh
+- 82: run = |
+
+**GitHub Actions expression**
+- 無
+
+> YAML 本身沒有一般函數定義；`jobs`、`steps`、`env`、`with` 等是工作流程結構／設定欄位，不應誤當成程式函數。
+
 ## 原始頁面與原生專案流程對照（本次清冊基準）
 
 ### `silk.html` 的完整頁面結構
