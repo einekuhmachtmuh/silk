@@ -15,9 +15,9 @@
 `tests/result/test7.png` 的檔案 SHA：
 `eed9e3b8bcd2881264a64e4266ecb49c10aa227f`
 
-該圖隨 commit `b4ba1c829e62cfae42e19f75099f1f160ff7b160` 於 2026-12-14 12:40:36 UTC 提交。褲襪八層 rise topology 的修正 `bfd551aa063bb37173f756465c4acb756acb5a31` 則於 13:32:38 UTC 才提交；其後 `f8150d80931fabce024e497e6f2daff1c2a272a4` 又調整過 regular hosiery normal 的 fast path。
+Git history 顯示 `tests/result/test7.png` 路徑下最後一次檔案變更是 commit `b4ba1c829e62cfae42e19f75099f1f160ff7b160`（2026-12-14 12:40:36 UTC，訊息為 `change path of test image`）；該路徑在此後沒有新的 PNG commit。褲襪八層 rise topology 的修正 `bfd551aa063bb37173f756465c4acb756acb5a31` 則於 13:32:38 UTC 才提交；其後 `f8150d80931fabce024e497e6f2daff1c2a272a4` 又調整過 regular hosiery normal 的 fast path。
 
-因此，`test7.png` 是八層 rise 修正之前的舊畫面。紅框內的絲襪覆蓋中斷，首先應歸因於該舊版本缺少與原始頁面一致的 rise bands，而不能直接歸因於目前 HEAD 的 briefs 形狀。
+這個時間線能確認目前保存的 `test7.png` blob 不是已提交的 post-fix 截圖；但由於 `b4ba1c8` 的訊息是路徑變更，不能單憑 commit 時間嚴格推斷 PNG 最初 render 的執行檔版本或生成時間。因此，該圖不能證明目前 HEAD 的實際畫面。紅框覆蓋中斷與缺少 source-matched rise bands 相符，但仍須用目前 HEAD 重新執行並截圖驗證；不能直接據此判定目前 HEAD 的 briefs 形狀錯誤。
 
 ### 已存在的 rise topology 修正
 
