@@ -9,3 +9,5 @@ src/renderer.c
 tests/resource_test.c
 src/renderer_draw.c
 src/wool.c
+tests/stitch_test.c
+tools/shadercheck.c

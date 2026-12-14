@@ -1471,7 +1471,7 @@
 ### `tests/stitch_test.c`
 
 **函數定義（原始檔行號）**
-- 5 `fail(message)`
+- 5 `silk_test_stitch_report_failure(message)`
 - 11 `main()`
 **變數宣告（原始檔行號：識別字）**
 - 13: scene
@@ -1498,9 +1498,9 @@
 ### `tools/shadercheck.c`
 
 **函數定義（原始檔行號）**
-- 16 `validate_skirt_input_layout(test, bytecode)`
-- 71 `compile_one(test)`
-- 119 `shader_directory_from_executable(directory)`
+- 16 `silk_shadercheck_validate_skirt_input_layout(test, bytecode)`
+- 71 `silk_shadercheck_compile_shader_case(test)`
+- 119 `silk_shadercheck_resolve_shader_directory(directory)`
 - 143 `main()`
 **變數宣告（原始檔行號：識別字）**
 - 11: file
@@ -1528,7 +1528,7 @@
 - 158: test
 - 159: i
 **巨集／enum 常數／結構或 cbuffer 型別**
-`COBJMACROS`、`ShaderCase`
+`COBJMACROS`、`SilkShaderCase`
 
 ### `shaders/cloth_cs.hlsl`
 

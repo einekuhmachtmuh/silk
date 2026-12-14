@@ -6,14 +6,14 @@
 #include <string.h>
 #include <wchar.h>
 
-typedef struct ShaderCase
+typedef struct SilkShaderCase
 {
 	const wchar_t *file;
 	const char *entry;
 	const char *target;
-} ShaderCase;
+} SilkShaderCase;
 
-static int validate_skirt_input_layout(const ShaderCase *test, ID3DBlob *bytecode)
+static int silk_shadercheck_validate_skirt_input_layout(const SilkShaderCase *test, ID3DBlob *bytecode)
 {
 	static const char *semantics[3] = {"POSITION", "NORMAL", "TEXCOORD"};
 	static const DXGI_FORMAT formats[3] = {
@@ -68,7 +68,7 @@ static int validate_skirt_input_layout(const ShaderCase *test, ID3DBlob *bytecod
 	return SUCCEEDED(hr);
 }
 
-static int compile_one(const ShaderCase *test)
+static int silk_shadercheck_compile_shader_case(const SilkShaderCase *test)
 {
 	ID3DBlob *code = NULL;
 	ID3DBlob *errors = NULL;
@@ -103,7 +103,7 @@ static int compile_one(const ShaderCase *test)
 		   test->target,
 		   code->lpVtbl->GetBufferSize(code));
 	if ((strcmp(test->entry, "SkirtVSMain") == 0 || strcmp(test->entry, "PileVSMain") == 0) &&
-		!validate_skirt_input_layout(test, code))
+		!silk_shadercheck_validate_skirt_input_layout(test, code))
 	{
 		code->lpVtbl->Release(code);
 		if (errors != NULL)
@@ -116,7 +116,7 @@ static int compile_one(const ShaderCase *test)
 	return 1;
 }
 
-static int shader_directory_from_executable(wchar_t directory[MAX_PATH])
+static int silk_shadercheck_resolve_shader_directory(wchar_t directory[MAX_PATH])
 {
 	wchar_t executable[MAX_PATH];
 	wchar_t candidate[MAX_PATH];
@@ -142,7 +142,7 @@ static int shader_directory_from_executable(wchar_t directory[MAX_PATH])
 
 int main(void)
 {
-	static const ShaderCase tests[] = {{L"solid.hlsl", "VSMain", "vs_5_0"},
+	static const SilkShaderCase tests[] = {{L"solid.hlsl", "VSMain", "vs_5_0"},
 									   {L"solid.hlsl", "PSMain", "ps_5_0"},
 									   {L"stocking.hlsl", "VSMain", "vs_5_0"},
 									   {L"stocking.hlsl", "PSMain", "ps_5_0"},
@@ -155,10 +155,10 @@ int main(void)
 									   {L"skirt.hlsl", "PilePSMain", "ps_5_0"}};
 	wchar_t directory[MAX_PATH];
 	wchar_t path[MAX_PATH];
-	ShaderCase test;
+	SilkShaderCase test;
 	size_t i;
 
-	if (!shader_directory_from_executable(directory))
+	if (!silk_shadercheck_resolve_shader_directory(directory))
 	{
 		fprintf(stderr, "Unable to resolve the source shader directory relative to shadercheck.exe.\n");
 		return 1;
@@ -179,7 +179,7 @@ int main(void)
 		}
 		test = tests[i];
 		test.file = path;
-		if (!compile_one(&test))
+		if (!silk_shadercheck_compile_shader_case(&test))
 			return 1;
 	}
 	return 0;

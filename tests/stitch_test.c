@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-static int fail(const char *message)
+static int silk_test_stitch_report_failure(const char *message)
 {
 	fprintf(stderr, "stitch test failed: %s\n", message);
 	return 1;
@@ -38,41 +38,41 @@ int main(void)
 	scene.stock_vertex_count = 6u;
 	scene.stock_index_count = 6u;
 	if (!silk_stitch_build(&scene))
-		return fail("topology construction returned false");
+		return silk_test_stitch_report_failure("topology construction returned false");
 	if (scene.stitch_node_count != 5u)
-		return fail("coincident chart vertices were not merged");
+		return silk_test_stitch_report_failure("coincident chart vertices were not merged");
 	if (scene.stitch_shared_node_count != 1u)
-		return fail("shared node count does not match the two-chart fixture");
+		return silk_test_stitch_report_failure("shared node count does not match the two-chart fixture");
 	if (scene.stock_stitch_ids[0] != scene.stock_stitch_ids[3])
-		return fail("two chart copies do not point at one shared node");
+		return silk_test_stitch_report_failure("two chart copies do not point at one shared node");
 
 	shared = scene.stock_stitch_ids[0];
 	if (scene.stitch_nodes[shared].copy_count != 2u)
-		return fail("shared node copy count is incorrect");
+		return silk_test_stitch_report_failure("shared node copy count is incorrect");
 	if (scene.stitch_nodes[shared].adjacent_count != 4u)
-		return fail("cross-chart adjacency was not merged");
+		return silk_test_stitch_report_failure("cross-chart adjacency was not merged");
 	if (scene.stitch_nodes[shared].face_count != 2u)
-		return fail("area-weighted normal does not include both chart faces");
+		return silk_test_stitch_report_failure("area-weighted normal does not include both chart faces");
 
 	if (!silk_stitch_begin_patch(&scene, 0u, contact))
-		return fail("rise patch traversal failed");
+		return silk_test_stitch_report_failure("rise patch traversal failed");
 	if (!scene.stitch_patch_active || !scene.stitch_weights_dirty)
-		return fail("patch state was not activated");
+		return silk_test_stitch_report_failure("patch state was not activated");
 	if (scene.stitch_nodes[shared].weight <= 0.0f)
-		return fail("anchor node has no influence weight");
+		return silk_test_stitch_report_failure("anchor node has no influence weight");
 	if (scene.stitch_nodes[shared].load_weight <= 0.0f)
-		return fail("anchor node has no load weight");
+		return silk_test_stitch_report_failure("anchor node has no load weight");
 
 	silk_stitch_end_patch(&scene);
 	if (scene.stitch_patch_active)
-		return fail("patch state was not cleared");
+		return silk_test_stitch_report_failure("patch state was not cleared");
 	if (scene.stitch_nodes[shared].weight != 0.0f ||
 		scene.stitch_nodes[shared].load_weight != 0.0f)
-		return fail("patch weights were not cleared");
+		return silk_test_stitch_report_failure("patch weights were not cleared");
 	silk_stitch_destroy(&scene);
 	if (scene.stock_stitch_ids != NULL || scene.stitch_nodes != NULL ||
 		scene.stitch_adjacency != NULL || scene.stitch_faces != NULL)
-		return fail("topology buffers were not released");
+		return silk_test_stitch_report_failure("topology buffers were not released");
 
 	puts("shared stocking topology tests passed");
 	return 0;
