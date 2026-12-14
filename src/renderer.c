@@ -490,7 +490,6 @@ static int silk_renderer_create_stitch_buffers(SilkRenderer *r, const SilkSceneD
 											   &r->stock_attribute_srv);
 }
 
-
 #define SILK_RENDERER_EDGE_SHADOW_BINS 192u
 
 static void silk_renderer_build_edge_shadow_pixels(const SilkMesh *skirt, uint8_t *pixels)
@@ -522,14 +521,13 @@ static void silk_renderer_build_edge_shadow_pixels(const SilkMesh *skirt, uint8_
 			angle_b -= (float)SILK_RENDERER_EDGE_SHADOW_BINS;
 		if (angle_b - angle_a < -(float)SILK_RENDERER_EDGE_SHADOW_BINS * .5f)
 			angle_b += (float)SILK_RENDERER_EDGE_SHADOW_BINS;
-		for (column = (int)ceilf(fminf(angle_a, angle_b) - .5f);
-			 column <= (int)floorf(fmaxf(angle_a, angle_b) - .5f);
+		for (column = (int)ceilf(fminf(angle_a, angle_b) - .5f); column <= (int)floorf(fmaxf(angle_a, angle_b) - .5f);
 			 column++)
 		{
 			const float delta = angle_b - angle_a;
 			const float t = ((float)column + .5f - angle_a) / (fabsf(delta) < 1.0e-12f ? 1.0f : delta);
-			const uint32_t index = (uint32_t)((column + (int)SILK_RENDERER_EDGE_SHADOW_BINS) %
-											  (int)SILK_RENDERER_EDGE_SHADOW_BINS);
+			const uint32_t index =
+				(uint32_t)((column + (int)SILK_RENDERER_EDGE_SHADOW_BINS) % (int)SILK_RENDERER_EDGE_SHADOW_BINS);
 			const float height = height_a + (height_b - height_a) * t;
 
 			if (height < edge_height[index])
@@ -557,16 +555,20 @@ int silk_renderer_update_edge_shadow(SilkRenderer *renderer, const SilkMesh *ski
 {
 	uint8_t pixels[SILK_RENDERER_EDGE_SHADOW_BINS * 4u];
 
-	if (renderer == NULL || renderer->context == NULL || renderer->edge_shadow_texture == NULL ||
-		skirt == NULL || skirt->vertices == NULL || skirt->vertex_count < SILK_SKIRT_RENDER_GRID_U + 1u)
+	if (renderer == NULL || renderer->context == NULL || renderer->edge_shadow_texture == NULL || skirt == NULL ||
+		skirt->vertices == NULL || skirt->vertex_count < SILK_SKIRT_RENDER_GRID_U + 1u)
 	{
 		OutputDebugStringA("Silk D3D11: cannot update skirt edge-shadow texture from an incomplete mesh.\n");
 		return 0;
 	}
 	silk_renderer_build_edge_shadow_pixels(skirt, pixels);
-	ID3D11DeviceContext_UpdateSubresource(
-		renderer->context, (ID3D11Resource *)renderer->edge_shadow_texture, 0u, NULL,
-		pixels, SILK_RENDERER_EDGE_SHADOW_BINS * 4u, 0u);
+	ID3D11DeviceContext_UpdateSubresource(renderer->context,
+										  (ID3D11Resource *)renderer->edge_shadow_texture,
+										  0u,
+										  NULL,
+										  pixels,
+										  SILK_RENDERER_EDGE_SHADOW_BINS * 4u,
+										  0u);
 	return 1;
 }
 
@@ -598,14 +600,13 @@ static int silk_renderer_create_edge_shadow_resources(SilkRenderer *renderer, co
 	initial_data.SysMemPitch = SILK_RENDERER_EDGE_SHADOW_BINS * 4u;
 	if (!silk_renderer_is_hresult_ok(
 			"create skirt edge-shadow texture",
-			ID3D11Device_CreateTexture2D(renderer->device, &texture_desc, &initial_data,
-										 &renderer->edge_shadow_texture)))
+			ID3D11Device_CreateTexture2D(
+				renderer->device, &texture_desc, &initial_data, &renderer->edge_shadow_texture)))
 		return 0;
 	if (!silk_renderer_is_hresult_ok(
 			"create skirt edge-shadow SRV",
-			ID3D11Device_CreateShaderResourceView(renderer->device,
-												 (ID3D11Resource *)renderer->edge_shadow_texture,
-												 NULL, &renderer->edge_shadow_srv)))
+			ID3D11Device_CreateShaderResourceView(
+				renderer->device, (ID3D11Resource *)renderer->edge_shadow_texture, NULL, &renderer->edge_shadow_srv)))
 		return 0;
 	memset(&sampler_desc, 0, sizeof(sampler_desc));
 	sampler_desc.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
