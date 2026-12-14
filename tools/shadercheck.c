@@ -144,8 +144,8 @@ int main(void)
 {
 	static const SilkShaderCase tests[] = {{L"solid.hlsl", "solid_vs_main", "vs_5_0"},
 										   {L"solid.hlsl", "solid_ps_main", "ps_5_0"},
-										   {L"stocking.hlsl", "solid_vs_main", "vs_5_0"},
-										   {L"stocking.hlsl", "solid_ps_main", "ps_5_0"},
+										   {L"stocking.hlsl", "stocking_vs_main", "vs_5_0"},
+										   {L"stocking.hlsl", "stocking_ps_main", "ps_5_0"},
 										   {L"cloth_cs.hlsl", "cloth_cs_main", "cs_5_0"},
 										   {L"skirt.hlsl", "skirt_vs_main", "vs_5_0"},
 										   {L"skirt.hlsl", "skirt_ps_main", "ps_5_0"},
