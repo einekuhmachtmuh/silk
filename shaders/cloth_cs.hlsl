@@ -112,9 +112,9 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 		for (uint i = 0u; i < node.face_count; i++)
 		{
 			SilkStitchFace face = stitch_faces[node.face_offset + i];
-			float3 a = source_particles[face.a].position.xyz;
-			float3 b = source_particles[face.b].position.xyz;
-			float3 c = source_particles[face.c].position.xyz;
+			float3 a = source_particles[face.a].rest.xyz;
+			float3 b = source_particles[face.b].rest.xyz;
+			float3 c = source_particles[face.c].rest.xyz;
 			normal += cross(b - a, c - a);
 		}
 	}
@@ -130,8 +130,8 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 		uint right = base + row * (grid_u + 1) + right_column;
 		uint down = row > 0 ? particle_id - (grid_u + 1) : particle_id;
 		uint up = row < grid_v ? particle_id + (grid_u + 1) : particle_id;
-		float3 across = source_particles[right].position.xyz - source_particles[left].position.xyz;
-		float3 vertical = source_particles[up].position.xyz - source_particles[down].position.xyz;
+		float3 across = source_particles[right].rest.xyz - source_particles[left].rest.xyz;
+		float3 vertical = source_particles[up].rest.xyz - source_particles[down].rest.xyz;
 		normal = cross(across, vertical);
 	}
 
@@ -198,6 +198,9 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 		float3 force = (target * node.weight - displacement) * stiffness + neighbour_coupling * drag_strength;
 		float3 velocity = (representative.velocity.xyz + force * dt) * exp(-damping * dt);
 		float3 next_position = representative.rest.xyz + displacement + velocity * dt;
+		float inward = dot(next_position - representative.rest.xyz, normal);
+		if (inward < 0.0)
+			next_position -= inward * normal;
 		particle.position = float4(next_position, 1.0);
 		particle.velocity = float4(velocity, 0.0);
 		destination_particles[id] = particle;
@@ -268,7 +271,12 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 
 	float3 rest_across = source_particles[right].rest.xyz - source_particles[left].rest.xyz;
 	float3 rest_vertical = source_particles[up].rest.xyz - source_particles[down].rest.xyz;
-	float3 surface_normal = normalize(cross(rest_across, rest_vertical));
+	float normal_sign = id / grid_stride == 0u ? 1.0 : -1.0;
+	float3 surface_normal = cross(rest_across, rest_vertical) * normal_sign;
+	float normal_length_squared = dot(surface_normal, surface_normal);
+	surface_normal = normal_length_squared > 1.0e-16
+						 ? surface_normal * rsqrt(normal_length_squared)
+						 : float3(0.0, 0.0, 1.0);
 	float signed_offset = dot(next_position - rest_position, surface_normal);
 	if (signed_offset < -.003)
 	{
