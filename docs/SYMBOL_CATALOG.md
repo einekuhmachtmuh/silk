@@ -47,64 +47,64 @@
 ### `src/geometry.c`
 
 **函數定義（原始檔行號；參數列於簽章）**
-- 62 `clampf_s(x, a, b)`
-- 66 `smooth_s(a, b, x)`
-- 71 `gauss_s(x, c, w)`
-- 76 `v3(x, y, z)`
-- 81 `sub3(a, b)`
-- 85 `cross3(a, b)`
-- 89 `normalize3(v)`
-- 101 `normalize3_zero(v)`
-- 114 `curve_sample(rows, count, x, column)`
-- 168 `sample_profile(y, c)`
-- 172 `half_depth(y)`
-- 176 `torso_section(y, width, front, back)`
-- 182 `pelvic_surface(y, sn, cs)`
-- 208 `half_pelvis(y, side, sn, cs)`
-- 221 `stance_height(y, side)`
-- 225 `adductor_width(y, medial, c)`
-- 231 `leg_center(y, side, x, z)`
-- 239 `thigh_surface(u, v, side)`
-- 326 `silk_leg_azimuth(u, side)`
-- 331 `silk_cut_height(theta)`
-- 336 `silk_saddle_floor(f)`
-- 349 `silk_arch_compare(a, b)`
-- 366 `silk_gluteal_fold(ax)`
-- 370 `silk_prepare_arch_offsets()`
-- 433 `silk_leg_point(u, v, side, gap)`
-- 512 `silk_course_offset(theta)`
-- 518 `silk_course_height(h, offset)`
-- 522 `silk_rise_height(h)`
-- 526 `silk_brief_waist(theta)`
-- 533 `silk_inguinal_recess(x, y)`
-- 540 `silk_saddle_rail(theta, side, y)`
-- 552 `silk_tights_form(theta, side, y)`
-- 556 `silk_saddle_normal(theta, y, ny, nz)`
-- 588 `silk_tights_support(theta, side, y)`
-- 624 `silk_tights_point(u, v, side)`
-- 638 `silk_saddle_section(theta, y)`
-- 662 `silk_set_particle(p, v)`
-- 670 `silk_abdomen_azimuth(u)`
-- 676 `silk_abdomen_point(u, v)`
-- 713 `silk_body_point(opaque, u, v)`
-- 736 `silk_waist_fit(y)`
-- 740 `silk_skirt_sample(field, x, y, z)`
-- 754 `silk_build_skirt_hull(ctx)`
-- 892 `silk_waist_radius(y, nx, nz)`
-- 903 `silk_waist_support(ctx, y, nx, nz)`
-- 910 `silk_fitted_waist_radius(ctx, y, nx, nz)`
-- 916 `silk_fold_pleat(phase, column)`
-- 930 `silk_skirt_point(opaque, u, v)`
-- 963 `silk_mesh_append(mesh, uc, vc, point, context)`
-- 1009 `silk_mesh_compute_normals(mesh)`
-- 1039 `silk_build_body(arg)`
-- 1082 `silk_build_skirt(arg)`
-- 1110 `silk_build_stock_attributes(scene)`
-- 1248 `silk_build_stockings(arg)`
+- 62 `silk_geometry_clamp_float(x, a, b)`
+- 66 `silk_geometry_smoothstep(a, b, x)`
+- 71 `silk_geometry_gaussian_weight(x, c, w)`
+- 76 `silk_geometry_make_vec3(x, y, z)`
+- 81 `silk_geometry_subtract_vec3(a, b)`
+- 85 `silk_geometry_cross_vec3(a, b)`
+- 89 `silk_geometry_normalize_vec3(v)`
+- 101 `silk_geometry_normalize_vec3_or_zero(v)`
+- 114 `silk_geometry_sample_curve(rows, count, x, column)`
+- 168 `silk_geometry_sample_profile(y, c)`
+- 172 `silk_geometry_calculate_half_depth(y)`
+- 176 `silk_geometry_sample_torso_section(y, width, front, back)`
+- 182 `silk_geometry_sample_pelvic_surface(y, sn, cs)`
+- 208 `silk_geometry_sample_half_pelvis(y, side, sn, cs)`
+- 221 `silk_geometry_calculate_stance_height(y, side)`
+- 225 `silk_geometry_calculate_adductor_width(y, medial, c)`
+- 231 `silk_geometry_calculate_leg_center(y, side, x, z)`
+- 239 `silk_geometry_sample_thigh_surface(u, v, side)`
+- 326 `silk_geometry_calculate_leg_azimuth(u, side)`
+- 331 `silk_geometry_calculate_cut_height(theta)`
+- 336 `silk_geometry_calculate_saddle_floor(f)`
+- 349 `silk_geometry_compare_arch_samples(a, b)`
+- 366 `silk_geometry_calculate_gluteal_fold(ax)`
+- 370 `silk_geometry_prepare_arch_offsets()`
+- 433 `silk_geometry_sample_leg_point(u, v, side, gap)`
+- 512 `silk_geometry_calculate_course_offset(theta)`
+- 518 `silk_geometry_calculate_course_height(h, offset)`
+- 522 `silk_geometry_calculate_rise_height(h)`
+- 526 `silk_geometry_calculate_brief_waist(theta)`
+- 533 `silk_geometry_calculate_inguinal_recess(x, y)`
+- 540 `silk_geometry_sample_saddle_rail(theta, side, y)`
+- 552 `silk_geometry_sample_tights_form(theta, side, y)`
+- 556 `silk_geometry_calculate_saddle_normal(theta, y, ny, nz)`
+- 588 `silk_geometry_sample_tights_support(theta, side, y)`
+- 624 `silk_geometry_sample_tights_point(u, v, side)`
+- 638 `silk_geometry_sample_saddle_section(theta, y)`
+- 662 `silk_geometry_set_particle(p, v)`
+- 670 `silk_geometry_calculate_abdomen_azimuth(u)`
+- 676 `silk_geometry_sample_abdomen_point(u, v)`
+- 713 `silk_geometry_sample_body_point(opaque, u, v)`
+- 736 `silk_geometry_calculate_waist_fit(y)`
+- 740 `silk_geometry_sample_skirt_field(field, x, y, z)`
+- 754 `silk_geometry_build_skirt_hull(ctx)`
+- 892 `silk_geometry_calculate_waist_radius(y, nx, nz)`
+- 903 `silk_geometry_calculate_waist_support(ctx, y, nx, nz)`
+- 910 `silk_geometry_calculate_fitted_waist_radius(ctx, y, nx, nz)`
+- 916 `silk_geometry_sample_fold_pleat(phase, column)`
+- 930 `silk_geometry_sample_skirt_point(opaque, u, v)`
+- 963 `silk_geometry_append_mesh(mesh, uc, vc, point, context)`
+- 1009 `silk_geometry_compute_mesh_normals(mesh)`
+- 1039 `silk_geometry_build_body(arg)`
+- 1082 `silk_geometry_build_skirt(arg)`
+- 1110 `silk_geometry_build_stock_attributes(scene)`
+- 1248 `silk_geometry_build_stockings(arg)`
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 13: kind
 - 14: side
-- 17: profile
+- 17: silk_geometry_profile
 - 68: t
 - 73: q
 - 78: p
@@ -118,14 +118,14 @@
 - 241: y, a, s, c, medial
 - 242: rx, rz, cx, cz, anterior, posterior
 - 245: point, upper
-- 246: blend, saddle, medialJoin, toSeat, toBelly, depthBlend, upperVolume, front, apron, underturn
+- 246: blend, saddle, medial_join, to_seat, to_belly, depth_blend, upper_volume, front, apron, underturn
 - 303: turn
-- 315: leg_opening
+- 315: silk_geometry_leg_opening
 - 328: a
 - 333: degrees
-- 342: arch_center_y, arch_center_z
-- 343: arch_offsets
-- 344: arch_offsets_ready
+- 342: silk_geometry_arch_center_y, silk_geometry_arch_center_z
+- 343: silk_geometry_arch_offsets
+- 344: silk_geometry_arch_offsets_ready
 - 347: angle, radius
 - 351: x, y
 - 372: contour
@@ -379,7 +379,7 @@
 - 1335: lift
 - 1347: a, b
 **巨集／enum 常數／typedef 結構型別**
-`PROFILE_COUNT ((unsigned)`、`TORSO_COUNT ((unsigned)`、`ARCH_COUNT ((unsigned)`、`TORSO_HEIGHT`、`LOWER_ABDOMEN_Y`、`NAVEL_HEIGHT`、`TORSO_FRAME_TOP (NAVEL_HEIGHT + .170f)`、`TORSO_MESH_TOP (TORSO_FRAME_TOP + .038f)`、`PI_F`、`SQRT_HALF`、`SILK_SADDLE_ANGLE (0.75f * PI_F)`、`SILK_TIGHTS_TOP`、`SILK_SADDLE_COURSE (114.0f * TORSO_HEIGHT / 140.0f)`、`OPENING_COUNT ((unsigned)`、`ARCH_SAMPLES`、`SEAT_COUNT ((unsigned)`、`SKIRT_HULL_Y`、`SKIRT_HULL_A`、`SKIRT_MIN_Y`、`SKIRT_MAX_Y`、`SilkPointContext`、`SilkArchSample`、`SilkSaddleSection`、`SilkSkirtContext`
+`SILK_GEOMETRY_PROFILE_COUNT ((unsigned)`、`SILK_GEOMETRY_TORSO_COUNT ((unsigned)`、`SILK_GEOMETRY_ARCH_COUNT ((unsigned)`、`SILK_GEOMETRY_TORSO_HEIGHT`、`SILK_GEOMETRY_LOWER_ABDOMEN_Y`、`SILK_GEOMETRY_NAVEL_HEIGHT`、`SILK_GEOMETRY_TORSO_FRAME_TOP (SILK_GEOMETRY_NAVEL_HEIGHT + .170f)`、`SILK_GEOMETRY_TORSO_MESH_TOP (SILK_GEOMETRY_TORSO_FRAME_TOP + .038f)`、`SILK_GEOMETRY_PI_F`、`SILK_GEOMETRY_SQRT_HALF`、`SILK_GEOMETRY_SADDLE_ANGLE (0.75f * SILK_GEOMETRY_PI_F)`、`SILK_GEOMETRY_TIGHTS_TOP`、`SILK_GEOMETRY_SADDLE_COURSE (114.0f * SILK_GEOMETRY_TORSO_HEIGHT / 140.0f)`、`SILK_GEOMETRY_OPENING_COUNT ((unsigned)`、`SILK_GEOMETRY_ARCH_SAMPLES`、`SILK_GEOMETRY_SEAT_COUNT ((unsigned)`、`SILK_GEOMETRY_SKIRT_HULL_Y`、`SILK_GEOMETRY_SKIRT_HULL_A`、`SILK_GEOMETRY_SKIRT_MIN_Y`、`SILK_GEOMETRY_SKIRT_MAX_Y`、`SilkPointContext`、`SilkArchSample`、`SilkSaddleSection`、`SilkSkirtContext`
 
 ### `src/geometry.h`
 
@@ -947,44 +947,44 @@
 ### `src/skirt.c`
 
 **函數定義（原始檔行號）**
-- 106 `skirt_clamp(x, a, b)`
-- 111 `skirt_smooth(a, b, x)`
-- 117 `skirt_add(a, b)`
-- 123 `skirt_sub(a, b)`
-- 129 `skirt_scale(a, s)`
-- 135 `skirt_dot(a, b)`
-- 140 `skirt_length(a)`
-- 145 `skirt_cross(a, b)`
-- 151 `skirt_normalize(v)`
-- 164 `skirt_fold_slope(i, column)`
-- 185 `skirt_fold_sample(x, column)`
-- 204 `skirt_fold_depth(phase)`
-- 209 `skirt_pleating(v)`
-- 214 `skirt_node(column, row)`
-- 219 `skirt_read_vertex(v)`
-- 225 `skirt_write_vertex(v, p)`
-- 232 `skirt_hull_sample(sim, x, y, z)`
-- 253 `skirt_clear_contact(sim)`
-- 258 `skirt_deposit(sim, x, y, z)`
-- 293 `skirt_collide(sim, p, pad)`
-- 309 `skirt_add_link(sim, a, b, stiffness)`
-- 323 `skirt_compute_normals(mesh)`
-- 375 `skirt_unwrap(value, near_value)`
-- 380 `skirt_separate_panels(sim, mesh)`
-- 450 `skirt_create_hem_mesh(sim, mesh)`
-- 501 `skirt_update_hem_mesh(sim, outer, inner)`
-- 557 `skirt_create_waistband(mesh)`
-- 592 `skirt_waistband_top(nx, nz)`
-- 598 `skirt_waist_support(sim, y, nx, nz)`
-- 605 `skirt_fitted_waist_radius(sim, y, nx, nz)`
-- 612 `skirt_update_waistband(sim, outer, band)`
-- 656 `skirt_flush_range(opaque)`
-- 675 `skirt_flush(sim, scene)`
-- 707 `skirt_update_air(sim, time, strength)`
-- 747 `skirt_step_fixed(sim, dt, wind_time, wind_strength, stocking_active, stocking_held, stocking_origin, stocking_target)`
-- 886 `skirt_allocate(sim)`
-- 917 `skirt_create_links(sim)`
-- 940 `skirt_create_render_map(sim, mesh)`
+- 106 `silk_skirt_clamp_value(x, a, b)`
+- 111 `silk_skirt_smoothstep(a, b, x)`
+- 117 `silk_skirt_add_vec3(a, b)`
+- 123 `silk_skirt_subtract_vec3(a, b)`
+- 129 `silk_skirt_scale_vec3(a, s)`
+- 135 `silk_skirt_dot_vec3(a, b)`
+- 140 `silk_skirt_length_vec3(a)`
+- 145 `silk_skirt_cross_vec3(a, b)`
+- 151 `silk_skirt_normalize_vec3(v)`
+- 164 `silk_skirt_calculate_fold_slope(i, column)`
+- 185 `silk_skirt_sample_fold_profile(x, column)`
+- 204 `silk_skirt_calculate_fold_depth(phase)`
+- 209 `silk_skirt_calculate_pleat_factor(v)`
+- 214 `silk_skirt_get_node_index(column, row)`
+- 219 `silk_skirt_read_vertex_position(v)`
+- 225 `silk_skirt_write_vertex_position(v, p)`
+- 232 `silk_skirt_sample_collision_hull(sim, x, y, z)`
+- 253 `silk_skirt_clear_collision_contact(sim)`
+- 258 `silk_skirt_deposit_collision_contact(sim, x, y, z)`
+- 293 `silk_skirt_resolve_collision(sim, p, pad)`
+- 309 `silk_skirt_add_constraint_link(sim, a, b, stiffness)`
+- 323 `silk_skirt_compute_mesh_normals(mesh)`
+- 375 `silk_skirt_unwrap_angle(value, near_value)`
+- 380 `silk_skirt_separate_panels(sim, mesh)`
+- 450 `silk_skirt_create_hem_mesh(sim, mesh)`
+- 501 `silk_skirt_update_hem_mesh(sim, outer, inner)`
+- 557 `silk_skirt_create_waistband(mesh)`
+- 592 `silk_skirt_calculate_waistband_top(nx, nz)`
+- 598 `silk_skirt_calculate_waist_support(sim, y, nx, nz)`
+- 605 `silk_skirt_calculate_fitted_waist_radius(sim, y, nx, nz)`
+- 612 `silk_skirt_update_waistband(sim, outer, band)`
+- 656 `silk_skirt_flush_vertex_range(opaque)`
+- 675 `silk_skirt_flush_mesh(sim, scene)`
+- 707 `silk_skirt_update_airflow(sim, time, strength)`
+- 747 `silk_skirt_simulate_fixed_step(sim, dt, wind_time, wind_strength, stocking_active, stocking_held, stocking_origin, stocking_target)`
+- 886 `silk_skirt_allocate_buffers(sim)`
+- 917 `silk_skirt_create_constraint_links(sim)`
+- 940 `silk_skirt_create_render_map(sim, mesh)`
 - 972 `silk_skirt_init(scene, hull_radii, rest_positions)`
 - 1056 `silk_skirt_destroy(scene)`
 - 1097 `silk_skirt_begin_drag(scene, triangle, barycentric)`
@@ -1035,7 +1035,7 @@
 - 77: dirty
 - 78: gpu_dirty
 - 79: initialized
-- 82: skirt_phases
+- 82: silk_skirt_phases
 - 113: t
 - 119: r
 - 125: r
@@ -1263,7 +1263,7 @@
 - 1223: sim
 - 1224: dirty
 **巨集／enum 常數／結構或 cbuffer 型別**
-`SKIRT_SECTORS`、`SKIRT_PHASES`、`SKIRT_SIM_U (SKIRT_SECTORS * SKIRT_PHASES)`、`SKIRT_SIM_V`、`SKIRT_SIM_COUNT (SKIRT_SIM_U * (SKIRT_SIM_V + 1u)`、`SKIRT_RENDER_U`、`SKIRT_RENDER_V`、`SKIRT_RENDER_STRIDE (SKIRT_RENDER_U + 1u)`、`SKIRT_HULL_Y`、`SKIRT_HULL_A`、`SKIRT_HULL_STRIDE (SKIRT_HULL_A + 1u)`、`SKIRT_HULL_MIN_Y`、`SKIRT_HULL_MAX_Y`、`SKIRT_CENTER_Z (-.048f)`、`SKIRT_TAU`、`SKIRT_FIXED_DT (1.0f / 90.0f)`、`SKIRT_WAIST_ROWS`、`SKIRT_WAIST_STRIDE`、`SilkSkirtLink`、`SilkSkirtPin`、`SilkSkirtSim`、`SilkSkirtFlushJob`、`(anonymous)`
+`SILK_SKIRT_SECTORS`、`SILK_SKIRT_PHASES`、`SILK_SKIRT_SIMULATION_U (SILK_SKIRT_SECTORS * SILK_SKIRT_PHASES)`、`SILK_SKIRT_SIMULATION_V`、`SILK_SKIRT_SIMULATION_NODE_COUNT (SILK_SKIRT_SIMULATION_U * (SILK_SKIRT_SIMULATION_V + 1u)`、`SILK_SKIRT_RENDER_MESH_U`、`SILK_SKIRT_RENDER_MESH_V`、`SILK_SKIRT_RENDER_MESH_STRIDE (SILK_SKIRT_RENDER_MESH_U + 1u)`、`SILK_SKIRT_COLLISION_HULL_Y`、`SILK_SKIRT_COLLISION_HULL_A`、`SILK_SKIRT_COLLISION_HULL_STRIDE (SILK_SKIRT_COLLISION_HULL_A + 1u)`、`SILK_SKIRT_COLLISION_HULL_MIN_Y`、`SILK_SKIRT_COLLISION_HULL_MAX_Y`、`SILK_SKIRT_CENTER_Z (-.048f)`、`SILK_SKIRT_TAU`、`SILK_SKIRT_FIXED_TIME_STEP (1.0f / 90.0f)`、`SILK_SKIRT_WAISTBAND_ROWS`、`SILK_SKIRT_WAISTBAND_STRIDE`、`SilkSkirtLink`、`SilkSkirtPin`、`SilkSkirtSim`、`SilkSkirtFlushJob`、`(anonymous)`
 
 ### `src/skirt.h`
 
