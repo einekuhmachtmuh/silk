@@ -1578,6 +1578,151 @@ static float silk_geometry_brief_distance_squared(SilkVec3 a, SilkVec3 b)
 	return x * x + y * y + z * z;
 }
 
+
+#define SILK_GEOMETRY_BRIEF_NORMAL_BUCKET_COUNT 65536u
+#define SILK_GEOMETRY_BRIEF_NORMAL_RADIUS .054f
+
+typedef struct SilkBriefFaceSample
+{
+	SilkVec3 center;
+	SilkVec3 normal;
+	int cell_x;
+	int cell_y;
+	int cell_z;
+	uint32_t next;
+} SilkBriefFaceSample;
+
+static uint32_t silk_geometry_brief_hash_cell(int x, int y, int z)
+{
+	const uint32_t hash = (uint32_t)x * 73856093u ^ (uint32_t)y * 19349663u ^ (uint32_t)z * 83492791u;
+	return hash & (SILK_GEOMETRY_BRIEF_NORMAL_BUCKET_COUNT - 1u);
+}
+
+static int silk_geometry_brief_average_neighbour_normals(SilkMesh *mesh)
+{
+	uint32_t face_capacity;
+	const float radius_squared = SILK_GEOMETRY_BRIEF_NORMAL_RADIUS * SILK_GEOMETRY_BRIEF_NORMAL_RADIUS;
+	SilkBriefFaceSample *faces;
+	uint32_t *bucket_heads;
+	uint32_t face_count = 0u, index, vertex_index;
+
+	if (mesh == NULL || mesh->vertices == NULL || mesh->indices == NULL)
+		return 0;
+	face_capacity = mesh->index_count / 3u;
+	if (face_capacity == 0u)
+		return 0;
+	if ((size_t)face_capacity > SIZE_MAX / sizeof(*faces))
+		return 0;
+	faces = (SilkBriefFaceSample *)malloc((size_t)face_capacity * sizeof(*faces));
+	bucket_heads = (uint32_t *)malloc(
+		(size_t)SILK_GEOMETRY_BRIEF_NORMAL_BUCKET_COUNT * sizeof(*bucket_heads));
+	if (faces == NULL || bucket_heads == NULL)
+	{
+		free(faces);
+		free(bucket_heads);
+		OutputDebugStringA("Silk geometry: brief neighbourhood-normal workspace allocation failed.\n");
+		return 0;
+	}
+	for (index = 0u; index < SILK_GEOMETRY_BRIEF_NORMAL_BUCKET_COUNT; index++)
+		bucket_heads[index] = UINT32_MAX;
+
+	for (index = 0u; index + 2u < mesh->index_count; index += 3u)
+	{
+		const uint32_t ia = mesh->indices[index];
+		const uint32_t ib = mesh->indices[index + 1u];
+		const uint32_t ic = mesh->indices[index + 2u];
+		SilkBriefFaceSample *face;
+		SilkVec3 a, b, c, ab, ac;
+		uint32_t bucket;
+
+		if (ia >= mesh->vertex_count || ib >= mesh->vertex_count || ic >= mesh->vertex_count)
+		{
+			OutputDebugStringA("Silk geometry: brief normal averaging found an out-of-range face index.\n");
+			free(faces);
+			free(bucket_heads);
+			return 0;
+		}
+		a = silk_geometry_brief_position(mesh, ia);
+		b = silk_geometry_brief_position(mesh, ib);
+		c = silk_geometry_brief_position(mesh, ic);
+		face = &faces[face_count];
+		face->center = silk_geometry_make_vec3(
+			(a.x + b.x + c.x) / 3.0f, (a.y + b.y + c.y) / 3.0f, (a.z + b.z + c.z) / 3.0f);
+		if (fabsf(face->center.x) > .32f || face->center.y > 3.66f)
+			continue;
+		ab = silk_geometry_subtract_vec3(b, a);
+		ac = silk_geometry_subtract_vec3(c, a);
+		face->normal = silk_geometry_cross_vec3(ab, ac);
+		if (silk_geometry_brief_distance_squared(face->normal, silk_geometry_make_vec3(0.0f, 0.0f, 0.0f)) <
+			1.0e-16f)
+			continue;
+		face->cell_x = (int)floorf(face->center.x / SILK_GEOMETRY_BRIEF_NORMAL_RADIUS);
+		face->cell_y = (int)floorf(face->center.y / SILK_GEOMETRY_BRIEF_NORMAL_RADIUS);
+		face->cell_z = (int)floorf(face->center.z / SILK_GEOMETRY_BRIEF_NORMAL_RADIUS);
+		bucket = silk_geometry_brief_hash_cell(face->cell_x, face->cell_y, face->cell_z);
+		face->next = bucket_heads[bucket];
+		bucket_heads[bucket] = face_count++;
+	}
+
+	for (vertex_index = 0u; vertex_index < mesh->vertex_count; vertex_index++)
+	{
+		SilkVertex *vertex = &mesh->vertices[vertex_index];
+		const SilkVec3 point = silk_geometry_brief_position(mesh, vertex_index);
+		const float weight =
+			(1.0f - silk_geometry_smoothstep(.19f, .27f, fabsf(point.x))) *
+			(1.0f - silk_geometry_smoothstep(3.52f, 3.60f, point.y));
+		const int cell_x = (int)floorf(point.x / SILK_GEOMETRY_BRIEF_NORMAL_RADIUS);
+		const int cell_y = (int)floorf(point.y / SILK_GEOMETRY_BRIEF_NORMAL_RADIUS);
+		const int cell_z = (int)floorf(point.z / SILK_GEOMETRY_BRIEF_NORMAL_RADIUS);
+		SilkVec3 mean = {0.0f, 0.0f, 0.0f};
+		int dx, dy, dz;
+
+		if (weight <= 0.0f)
+			continue;
+		for (dx = -1; dx <= 1; dx++)
+			for (dy = -1; dy <= 1; dy++)
+				for (dz = -1; dz <= 1; dz++)
+				{
+					const int target_x = cell_x + dx, target_y = cell_y + dy, target_z = cell_z + dz;
+					const uint32_t bucket = silk_geometry_brief_hash_cell(target_x, target_y, target_z);
+					uint32_t face_index = bucket_heads[bucket];
+
+					while (face_index != UINT32_MAX)
+					{
+						const SilkBriefFaceSample *face = &faces[face_index];
+						if (face->cell_x == target_x && face->cell_y == target_y && face->cell_z == target_z)
+						{
+							const float distance_squared = silk_geometry_brief_distance_squared(point, face->center);
+							const float proximity = 1.0f - distance_squared / radius_squared;
+							if (proximity > 0.0f)
+							{
+								const float contribution = proximity * proximity;
+								mean.x += face->normal.x * contribution;
+								mean.y += face->normal.y * contribution;
+								mean.z += face->normal.z * contribution;
+							}
+						}
+						face_index = face->next;
+					}
+				}
+		if (mean.x * mean.x + mean.y * mean.y + mean.z * mean.z > 1.0e-16f)
+		{
+			SilkVec3 normal = silk_geometry_make_vec3(vertex->normal[0], vertex->normal[1], vertex->normal[2]);
+			silk_geometry_normalize_vec3(&mean);
+			normal.x += (mean.x - normal.x) * weight;
+			normal.y += (mean.y - normal.y) * weight;
+			normal.z += (mean.z - normal.z) * weight;
+			silk_geometry_normalize_vec3(&normal);
+			vertex->normal[0] = normal.x;
+			vertex->normal[1] = normal.y;
+			vertex->normal[2] = normal.z;
+		}
+	}
+	free(faces);
+	free(bucket_heads);
+	return 1;
+}
+
 static void silk_geometry_brief_saddle_row(
 	SilkBriefBuilder *builder, uint32_t left_id, uint32_t right_id, float theta, float y, float binding, uint32_t *row)
 {
@@ -2003,6 +2148,11 @@ int silk_geometry_build_briefs(SilkSceneData *scene)
 						scene->briefs.vertices[id].normal[2] = normal.z;
 					}
 				}
+			if (!silk_geometry_brief_average_neighbour_normals(&scene->briefs))
+			{
+				free(cloth_normals);
+				goto cleanup;
+			}
 			for (i = 0u; i < base_count; i++)
 			{
 				cloth_normals[i].x = scene->briefs.vertices[i].normal[0];
