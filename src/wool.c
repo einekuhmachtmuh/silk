@@ -174,7 +174,8 @@ uint8_t *silk_wool_generate(void)
 			double mottle = sin(tau * (3.0 * u - 2.0 * v) + sin(tau * 4.0 * v));
 			size_t index = ((size_t)y * SILK_WOOL_SIZE + x) * 4u;
 
-			pixels[index] = silk_wool_clamp_channel(105.0 + 12.0 * crown + 6.0 * mottle + 13.0 * silk_wool_generate_random(&random));
+			pixels[index] = silk_wool_clamp_channel(105.0 + 12.0 * crown + 6.0 * mottle +
+													13.0 * silk_wool_generate_random(&random));
 			pixels[index + 1u] = silk_wool_clamp_channel(93.0 + 21.0 * crown);
 			pixels[index + 2u] = 0u;
 			pixels[index + 3u] = 255u;
