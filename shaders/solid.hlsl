@@ -172,16 +172,16 @@ float brief_band(float phase)
 	return cos(phase * tau) * exp(-3.2 * width * width);
 }
 
-float brief_hash(float2 point)
+float brief_hash(float2 position)
 {
-	point = frac(point * float2(0.1031, 0.11369));
-	point += dot(point, point.yx + 19.19);
-	return frac((point.x + point.y) * point.x);
+	position = frac(position * float2(0.1031, 0.11369));
+	position += dot(position, position.yx + 19.19);
+	return frac((position.x + position.y) * position.x);
 }
 
-float brief_noise(float2 point)
+float brief_noise(float2 position)
 {
-	float2 cell = floor(point), fraction = frac(point);
+	float2 cell = floor(position), fraction = frac(position);
 	fraction = fraction * fraction * (3.0 - 2.0 * fraction);
 	return lerp(
 		lerp(brief_hash(cell), brief_hash(cell + float2(1.0, 0.0)), fraction.x),
@@ -189,10 +189,10 @@ float brief_noise(float2 point)
 		fraction.y);
 }
 
-float brief_seat_cavity(float3 point)
+float brief_seat_cavity(float3 position)
 {
-	return smoothstep(0.14, 0.39, -point.z) * exp(-pow(point.x / 0.092, 2.0)) *
-		   smoothstep(3.02, 3.21, point.y) * (1.0 - smoothstep(3.38, 3.78, point.y));
+	return smoothstep(0.14, 0.39, -position.z) * exp(-pow(position.x / 0.092, 2.0)) *
+		   smoothstep(3.02, 3.21, position.y) * (1.0 - smoothstep(3.38, 3.78, position.y));
 }
 
 float4 solid_ps_main(SilkVertexShaderOutput input) : SV_TARGET
