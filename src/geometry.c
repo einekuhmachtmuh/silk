@@ -645,13 +645,15 @@ static SilkVec3 silk_geometry_sample_tights_support(float theta, int side, float
 	SilkVec3 up = silk_geometry_subtract_vec3(silk_geometry_sample_tights_form(theta, side, y + d),
 											  silk_geometry_sample_tights_form(theta, side, y - d));
 	SilkVec3 n = silk_geometry_cross_vec3(across, up);
+	const float welded_height = ceilf(3.42f / SILK_GEOMETRY_TORSO_HEIGHT * (float)SILK_STOCKING_GRID_V) *
+								SILK_GEOMETRY_TORSO_HEIGHT / (float)SILK_STOCKING_GRID_V;
 	n.x *= -(float)side;
 	n.y *= -(float)side;
 	n.z *= -(float)side;
 	float medial = -cosf(theta), ax = fabsf(p.x), cut = silk_geometry_calculate_cut_height(theta), ny, nz;
 	float seam =
 		silk_geometry_smoothstep(.48f, SILK_GEOMETRY_SQRT_HALF, medial) * silk_geometry_smoothstep(cut - .10f, cut, y);
-	if (seam > 0.0f && y < 3.444f)
+	if (seam > 0.0f && y < welded_height + 0.05f)
 	{
 		silk_geometry_calculate_saddle_normal(theta, y, &ny, &nz);
 		n = silk_geometry_make_vec3(n.x * (1.0f - .87f * seam),
