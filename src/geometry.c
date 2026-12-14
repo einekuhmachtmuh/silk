@@ -7,7 +7,7 @@
 
 /* The following profile and shape functions are ported from silk.html.
  * Coordinates and landmarks are in the source model's world-space units. */
-typedef SilkVec3 (*SilkPointFn)(void *, float, float);
+typedef SilkVec3 (*SilkGeometryPointCallback)(void *, float, float);
 typedef struct SilkPointContext
 {
 	int kind;
@@ -1140,7 +1140,7 @@ static SilkVec3 silk_geometry_sample_skirt_point(void *opaque, float u, float v)
 		r += (silk_geometry_calculate_fitted_waist_radius(ctx, y, nx, nz) + .006f - r) * fitted;
 	return silk_geometry_make_vec3(nx * r, y, -.048f + nz * r);
 }
-static int silk_geometry_append_mesh(SilkMesh *mesh, uint32_t uc, uint32_t vc, SilkPointFn point, void *context)
+static int silk_geometry_append_mesh(SilkMesh *mesh, uint32_t uc, uint32_t vc, SilkGeometryPointCallback point, void *context)
 {
 	uint32_t rows = vc + 1, cols = uc + 1, count = rows * cols, ic = uc * vc * 6, base = mesh->vertex_count;
 	SilkVertex *vertices = (SilkVertex *)realloc(mesh->vertices, (size_t)(base + count) * sizeof(SilkVertex));
