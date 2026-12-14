@@ -558,9 +558,8 @@ static SilkVec3 silk_geometry_sample_leg_point(float u, float v, int side, float
 }
 static SilkVec3 silk_geometry_sample_leg_section_point(float u, float y, int side)
 {
-	float h = silk_geometry_clamp_float(y - silk_geometry_calculate_stance_height(y, side),
-										0.0f,
-										SILK_GEOMETRY_TORSO_HEIGHT);
+	float h =
+		silk_geometry_clamp_float(y - silk_geometry_calculate_stance_height(y, side), 0.0f, SILK_GEOMETRY_TORSO_HEIGHT);
 	SilkVec3 point = silk_geometry_sample_leg_point(u, h / SILK_GEOMETRY_TORSO_HEIGHT, side, 0.0f);
 	unsigned iteration;
 
@@ -643,8 +642,7 @@ int silk_geometry_build_leg_colliders(SilkSceneData *scene)
 					lower++;
 				blend = silk_geometry_clamp_float(
 					(target - angles[lower]) / fmaxf(1.0e-7f, angles[lower + 1u] - angles[lower]), 0.0f, 1.0f);
-				row->radial[radial_index] =
-					radii[lower] + (radii[lower + 1u] - radii[lower]) * blend;
+				row->radial[radial_index] = radii[lower] + (radii[lower + 1u] - radii[lower]) * blend;
 				maximum_radius = fmaxf(maximum_radius, row->radial[radial_index]);
 				if (!isfinite(row->radial[radial_index]) || row->radial[radial_index] <= 0.0f)
 				{

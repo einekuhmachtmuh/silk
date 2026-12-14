@@ -118,9 +118,8 @@ float silk_leg_collider_radius(uint row_index, float dx, float dz)
 	float angle = saturate((atan2(dx, dz) / tau + 0.5) * 128.0);
 	uint sample_index = min(127u, (uint)floor(angle));
 	float blend = angle - (float)sample_index;
-	return lerp(leg_colliders[row_index].radial[sample_index],
-				leg_colliders[row_index].radial[sample_index + 1u],
-				blend);
+	return lerp(
+		leg_colliders[row_index].radial[sample_index], leg_colliders[row_index].radial[sample_index + 1u], blend);
 }
 
 bool silk_resolve_leg_surface(inout float3 position, float2 previous_xz, uint leg, bool peer)
@@ -144,20 +143,20 @@ bool silk_resolve_leg_surface(inout float3 position, float2 previous_xz, uint le
 	distance_value = length(float2(dx, dz));
 	if (distance_value > max(leg_colliders[lower_index].center.z, leg_colliders[upper_index].center.z))
 		return false;
-	surface = lerp(silk_leg_collider_radius(lower_index, dx, dz),
-				 silk_leg_collider_radius(upper_index, dx, dz),
-				 vertical) + (peer ? 0.010 : 0.005);
+	surface =
+		lerp(silk_leg_collider_radius(lower_index, dx, dz), silk_leg_collider_radius(upper_index, dx, dz), vertical) +
+		(peer ? 0.010 : 0.005);
 	if (distance_value >= surface)
 		return false;
-	if (peer && (distance_value < 0.0001 ||
-				 dot(previous_xz - float2(center_x, center_z), float2(dx, dz)) <= 0.0))
+	if (peer && (distance_value < 0.0001 || dot(previous_xz - float2(center_x, center_z), float2(dx, dz)) <= 0.0))
 	{
 		dx = previous_xz.x - center_x;
 		dz = previous_xz.y - center_z;
 		distance_value = length(float2(dx, dz));
 		surface = lerp(silk_leg_collider_radius(lower_index, dx, dz),
-					 silk_leg_collider_radius(upper_index, dx, dz),
-					 vertical) + 0.010;
+					   silk_leg_collider_radius(upper_index, dx, dz),
+					   vertical) +
+				  0.010;
 	}
 	if (distance_value < 1.0e-7)
 	{
@@ -274,11 +273,10 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 		{
 			uint owner_leg = node.representative / grid_stride;
 			uint peer_leg = 1u - owner_leg;
-			bool corrected = silk_resolve_leg_surface(
-				next_position, representative.position.xz, owner_leg, false);
+			bool corrected = silk_resolve_leg_surface(next_position, representative.position.xz, owner_leg, false);
 			if (next_position.y < 3.23)
-				corrected = silk_resolve_leg_surface(
-					next_position, representative.position.xz, peer_leg, true) || corrected;
+				corrected =
+					silk_resolve_leg_surface(next_position, representative.position.xz, peer_leg, true) || corrected;
 			if (corrected)
 			{
 				velocity.x = clamp((next_position.x - representative.position.x) / dt, -4.0, 4.0);
