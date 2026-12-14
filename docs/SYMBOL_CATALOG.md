@@ -1266,8 +1266,8 @@
 - 無
 
 **變數宣告（行號：識別字）**
-- 9: `silk_resource_skin_photo`
-- 2,000+（實際宣告行見檔案）：`silk_resource_skin_grain`、`silk_resource_skin_dermis`
+- 6: `SILK_RESOURCE_SKIN_PHOTO`
+- 456：`silk_resource_skin_grain`、`SILK_RESOURCE_SKIN_DERMIS`
 
 **巨集／enum 常數**
 `SILK_RESOURCE_SKIN_PHOTO_SIZE`、`SILK_RESOURCE_SKIN_GRAIN_SIZE`、`SILK_RESOURCE_SKIN_DERMIS_SIZE`
@@ -3021,3 +3021,1456 @@
 
 **巨集／enum 常數／HLSL 結構型別**
 `Camera`、`Particle`、`StitchNode`、`StitchFace`、`StockAttribute`、`VSInput`、`VSOutput`
+
+## C（續）：裙裝／針織／測試／工具與 HLSL
+
+### `src/skirt.c`
+
+**函數定義（行號）**
+- 104 `skirt_clamp(x, a, b)`
+- 109 `skirt_smooth(a, b, x)`
+- 115 `skirt_add(a, b)`
+- 121 `skirt_sub(a, b)`
+- 127 `skirt_scale(a, s)`
+- 133 `skirt_dot(a, b)`
+- 138 `skirt_length(a)`
+- 143 `skirt_cross(a, b)`
+- 149 `skirt_normalize(v)`
+- 162 `skirt_fold_slope(i, column)`
+- 183 `skirt_fold_sample(x, column)`
+- 202 `skirt_fold_depth(phase)`
+- 207 `skirt_pleating(v)`
+- 212 `skirt_node(column, row)`
+- 217 `skirt_read_vertex(v)`
+- 223 `skirt_write_vertex(v, p)`
+- 230 `skirt_hull_sample(sim, x, y, z)`
+- 251 `skirt_clear_contact(sim)`
+- 256 `skirt_deposit(sim, x, y, z)`
+- 291 `skirt_collide(sim, p, pad)`
+- 307 `skirt_add_link(sim, a, b, stiffness)`
+- 321 `skirt_compute_normals(mesh)`
+- 373 `skirt_unwrap(value, near_value)`
+- 378 `skirt_separate_panels(sim, mesh)`
+- 448 `skirt_create_hem_mesh(sim, mesh)`
+- 499 `skirt_update_hem_mesh(sim, outer, inner)`
+- 555 `skirt_create_waistband(mesh)`
+- 590 `skirt_waistband_top(nx, nz)`
+- 596 `skirt_waist_support(sim, y, nx, nz)`
+- 603 `skirt_fitted_waist_radius(sim, y, nx, nz)`
+- 610 `skirt_update_waistband(sim, outer, band)`
+- 654 `skirt_flush_range(opaque)`
+- 673 `skirt_flush(sim, scene)`
+- 705 `skirt_update_air(sim, time, strength)`
+- 745 `skirt_step_fixed(sim, dt, wind_time, wind_strength, stocking_active, stocking_held, stocking_origin, stocking_target)`
+- 884 `skirt_allocate(sim)`
+- 915 `skirt_create_links(sim)`
+- 938 `skirt_create_render_map(sim, mesh)`
+- 970 `silk_skirt_init(scene, hull_radii, rest_positions)`
+- 1054 `silk_skirt_destroy(scene)`
+- 1095 `silk_skirt_begin_drag(scene, triangle, barycentric)`
+- 1159 `silk_skirt_move_drag(scene, delta)`
+- 1169 `silk_skirt_release_drag(scene)`
+- 1179 `silk_skirt_update(scene, dt, wind_time, wind_strength, stocking_active, stocking_held, stocking_origin, stocking_target)`
+- 1219 `silk_skirt_take_dirty(scene)`
+
+**變數宣告（行號：識別字）**
+- 30: a
+- 31: b
+- 32: rest_length
+- 33: stiffness
+- 38: index
+- 39: origin
+- 40: weight
+- 43: m
+- 45: rest
+- 46: position
+- 47: previous
+- 48: calm_pose
+- 49: mobility
+- 50: hem
+- 51: clearance
+- 52: air_response
+- 53: air_speed
+- 54: flow_delay
+- 55: exposure
+- 56: links
+- 57: link_count
+- 58: render_ids
+- 59: render_weights
+- 60: render_clearance
+- 61: render_rest
+- 62: hull_radii
+- 63: hull_contact
+- 64: pins
+- 65: pin_count
+- 66: hem_angles
+- 67: waist_angles
+- 68: hem_turn
+- 69: hem_rows
+- 70: wind_x
+- 71: wind_z
+- 72: awake
+- 73: accumulator
+- 74: last_gust
+- 75: grab_delta
+- 76: pinch
+- 77: dirty
+- 78: gpu_dirty
+- 79: initialized
+- 82: skirt_phases
+- 84: skirt_folds
+- 95: hem_initial
+- 113: t
+- 119: r
+- 125: r
+- 131: r
+- 147: r
+- 153: length
+- 158: x
+- 159: y
+- 160: z
+- 167: h0, h1, left, right, a, b, w0, w1
+- 188: h, t, q, m0, m1
+- 221: p
+- 227: position
+- 228: position
+- 229: position
+- 234: fy
+- 237: az
+- 238: fa
+- 243: u, v
+- 244: r00
+- 245: r10
+- 246: r01
+- 247: r11
+- 248: lo
+- 249: hi
+- 260: radial, az, r
+- 261: ix, jy, j, i
+- 262: m
+- 286: hull_contact
+- 288: hull_contact
+- 295: x
+- 296: z
+- 297: y
+- 298: radial
+- 299: padding
+- 300: support
+- 303: scale
+- 304: x
+- 305: z
+- 311: link
+- 312: d
+- 316: a
+- 317: b
+- 319: rest_length
+- 320: stiffness
+- 325: i
+- 328: normal
+- 329: normal
+- 330: normal
+- 334: ia, ib, ic
+- 335: a
+- 336: b
+- 337: c
+- 338: n
+- 351: n
+- 353: normal
+- 354: normal
+- 355: normal
+- 359: rows
+- 362: a
+- 363: b
+- 364: n0
+- 365: n1
+- 366: n
+- 368: normal
+- 369: normal
+- 370: normal
+- 382: col, pass
+- 383: hem_segments
+- 384: row_width
+- 385: v
+- 388: p
+- 389: angle
+- 391: waist_angles
+- 395: p
+- 396: angle
+- 398: hem_angles
+- 404: next
+- 405: turn
+- 406: space
+- 407: overlap
+- 416: end
+- 419: lo
+- 420: hi
+- 421: hem_angles
+- 423: hem_angles
+- 427: seam
+- 428: top
+- 429: seam_y
+- 430: ceiling
+- 433: k
+- 436: id
+- 437: y
+- 438: w
+- 439: angle
+- 440: radius
+- 441: p
+- 452: j, i, cursor
+- 453: initial_count
+- 454: appended_count
+- 455: hem_rows
+- 456: hem_turn
+- 457: vertex_count
+- 458: index_count
+- 459: vertices
+- 460: indices
+- 467: v
+- 468: hem_turn
+- 469: hem_turn
+- 472: hem_turn
+- 473: hem_turn
+- 474: hem_turn
+- 479: id
+- 480: uv
+- 481: uv
+- 488: a
+- 489: b
+- 490: indices
+- 491: indices
+- 492: indices
+- 493: indices
+- 494: indices
+- 495: indices
+- 503: j, i
+- 504: shell
+- 507: v
+- 508: inset
+- 509: drop
+- 510: row
+- 511: lo
+- 512: f
+- 515: a
+- 516: b
+- 517: pa
+- 518: pb
+- 519: p
+- 520: na
+- 521: nb
+- 522: n
+- 523: rz, radial, turn, len, down
+- 539: q
+- 551: sim
+- 552: vertices
+- 553: begin
+- 554: end
+- 559: i, j, cursor
+- 560: vertex_count
+- 561: index_count
+- 562: vertices
+- 563: indices
+- 570: v
+- 571: uv
+- 572: uv
+- 579: a
+- 580: b
+- 581: indices
+- 582: indices
+- 583: indices
+- 584: indices
+- 585: indices
+- 586: indices
+- 594: front
+- 600: skin
+- 601: layers
+- 607: radius
+- 608: chord
+- 614: i, j
+- 617: source
+- 618: p
+- 623: t
+- 624: v
+- 625: turn
+- 626: inside
+- 629: source
+- 630: p, q
+- 631: z
+- 632: radius
+- 633: nx, nz, y, cut, below, continued, support, along, ease, thickness, fitted, result
+- 658: job
+- 659: sim
+- 660: a
+- 663: q
+- 664: p
+- 667: id
+- 668: w
+- 677: m
+- 681: jobs
+- 682: vertices
+- 683: i, submitted
+- 688: sim
+- 689: vertices
+- 690: begin
+- 691: end
+- 703: dirty
+- 704: gpu_dirty
+- 709: phase
+- 710: cycle
+- 711: i
+- 712: peak
+- 719: heading
+- 720: last_gust
+- 722: wind_x
+- 723: wind_z
+- 726: x
+- 727: z
+- 728: along
+- 729: radius
+- 730: flow_delay
+- 731: exposure
+- 736: t
+- 737: envelope
+- 738: variation
+- 740: speed
+- 741: air_speed
+- 748: dt
+- 749: wind_time
+- 750: wind_strength
+- 751: stocking_active
+- 752: stocking_held
+- 753: stocking_origin
+- 756: windy
+- 757: forced
+- 758: a, iteration, q
+- 759: damping
+- 761: awake
+- 763: awake
+- 771: h, memory, fx, fy, fz
+- 772: speed
+- 773: p, previous, velocity, acceleration
+- 774: row, col, left, right, up, down
+- 790: tx
+- 791: sy
+- 792: normal
+- 793: relative
+- 794: normal_speed, pressure, drag, inverse_density, lift, rx, rz, outward
+- 796: x
+- 797: y
+- 798: z
+- 813: dx
+- 814: dz
+- 815: reach
+- 816: influence
+- 825: k
+- 831: position
+- 832: previous
+- 836: reverse
+- 839: e
+- 840: link
+- 841: a0, b0
+- 842: wa, wb, w
+- 843: delta
+- 844: len, correction
+- 852: position
+- 853: position
+- 859: pin
+- 860: id
+- 861: w
+- 862: target
+- 863: position
+- 872: remaining
+- 873: previous
+- 874: mix
+- 877: position
+- 879: previous
+- 883: dirty
+- 888: hull_count
+- 889: render_count
+- 890: rest
+- 891: position
+- 892: previous
+- 893: calm_pose
+- 894: mobility
+- 895: hem
+- 896: clearance
+- 897: air_response
+- 898: air_speed
+- 899: flow_delay
+- 900: exposure
+- 901: links
+- 902: render_ids
+- 903: render_weights
+- 904: render_clearance
+- 905: render_rest
+- 906: hull_radii
+- 907: hull_contact
+- 908: pins
+- 909: hem_angles
+- 910: waist_angles
+- 914: waist_angles
+- 919: j, i
+- 924: a
+- 942: id
+- 945: vertex
+- 946: across
+- 947: sector
+- 948: phase
+- 949: k
+- 950: fx, fy, t
+- 951: j, col
+- 959: render_ids
+- 960: render_ids
+- 961: render_ids
+- 962: render_ids
+- 963: render_weights
+- 964: render_weights
+- 965: render_weights
+- 966: render_weights
+- 967: render_clearance
+- 968: render_rest
+- 974: sim
+- 975: j, i, a
+- 976: total_area
+- 983: skirt_sim
+- 987: hull_count
+- 994: id
+- 995: v
+- 996: p
+- 997: rest
+- 998: position
+- 999: previous
+- 1000: mobility
+- 1001: hem
+- 1002: clearance
+- 1007: row
+- 1008: col
+- 1009: left
+- 1010: right
+- 1011: up
+- 1012: down
+- 1013: tx
+- 1014: sy
+- 1015: air_response
+- 1019: mean_area
+- 1022: row, col
+- 1023: left
+- 1024: right
+- 1025: up
+- 1026: down
+- 1027: tx
+- 1028: sy
+- 1029: area
+- 1035: wind_x
+- 1036: wind_z
+- 1037: last_gust
+- 1038: awake
+- 1043: SKIRT_FIXED_DT, f
+- 1044: calm_pose
+- 1048: awake
+- 1049: dirty
+- 1051: gpu_dirty
+- 1052: initialized
+- 1058: sim
+- 1088: skirt_sim
+- 1099: sim
+- 1100: attachment
+- 1101: anchor
+- 1102: total, best
+- 1103: nearest, a, k, q
+- 1112: vertex
+- 1117: id
+- 1133: d2
+- 1141: pin
+- 1142: index
+- 1143: origin
+- 1144: weight
+- 1149: pin
+- 1150: index
+- 1151: origin
+- 1152: weight
+- 1154: pinch
+- 1155: grab_delta
+- 1156: awake
+- 1157: dirty
+- 1163: sim
+- 1166: grab_delta
+- 1167: awake
+- 1168: dirty
+- 1173: sim
+- 1176: pinch
+- 1177: pin_count
+- 1178: awake
+- 1182: dt
+- 1183: wind_time
+- 1184: wind_strength
+- 1185: stocking_active
+- 1186: stocking_held
+- 1187: stocking_origin
+- 1190: sim
+- 1197: t
+- 1203: p
+- 1223: sim
+- 1224: dirty
+- 1228: gpu_dirty
+
+**巨集／enum 常數／結構型別**
+`SKIRT_SECTORS`、`SKIRT_PHASES`、`SKIRT_SIM_U (SKIRT_SECTORS * SKIRT_PHASES)`、`SKIRT_SIM_V`、`SKIRT_SIM_COUNT (SKIRT_SIM_U * (SKIRT_SIM_V + 1u)`、`SKIRT_RENDER_U`、`SKIRT_RENDER_V`、`SKIRT_RENDER_STRIDE (SKIRT_RENDER_U + 1u)`、`SKIRT_HULL_Y`、`SKIRT_HULL_A`、`SKIRT_HULL_STRIDE (SKIRT_HULL_A + 1u)`、`SKIRT_HULL_MIN_Y`、`SKIRT_HULL_MAX_Y`、`SKIRT_CENTER_Z (-.048f)`、`SKIRT_TAU`、`SKIRT_FIXED_DT (1.0f / 90.0f)`、`SKIRT_WAIST_ROWS`、`SKIRT_WAIST_STRIDE`、`SilkSkirtLink`、`SilkSkirtPin`、`SilkSkirtSim`、`SilkSkirtFlushJob`、`(anonymous)`
+
+### `src/skirt.h`
+
+**函數定義（行號）**
+- 無
+
+**變數宣告（行號：識別字）**
+- 7: dt
+- 8: wind_time
+- 9: wind_strength
+- 10: stocking_active
+- 11: stocking_held
+- 12: stocking_origin
+
+**巨集／enum 常數／結構型別**
+`SILK_SKIRT_H`
+
+### `src/stitch.c`
+
+**函數定義（行號）**
+- 29 `silk_stitch_hash(x, y, z)`
+- 38 `silk_stitch_edge_compare(left, right)`
+- 48 `silk_stitch_face_compare(left, right)`
+- 62 `silk_stitch_vertex(scene, table, mask, particle, node_count)`
+- 101 `silk_stitch_build_topology(scene)`
+- 288 `silk_stitch_build(scene)`
+- 295 `silk_stitch_end_patch(scene)`
+- 310 `silk_stitch_begin_patch(scene, particle_index, contact)`
+- 369 `silk_stitch_destroy(scene)`
+
+**變數宣告（行號：識別字）**
+- 13: x
+- 14: y
+- 15: z
+- 16: node
+- 21: a
+- 22: b
+- 27: node
+- 28: face
+- 33: h
+- 42: a
+- 43: b
+- 52: a
+- 53: b
+- 65: scene, table, mask, particle
+- 67: p
+- 68: x
+- 69: y
+- 70: z
+- 71: slot
+- 82: id
+- 83: stock_stitch_ids
+- 92: x
+- 93: y
+- 94: z
+- 95: node
+- 96: stock_stitch_ids
+- 97: representative
+- 98: copy_count
+- 105: vertex_count
+- 106: index_count
+- 107: hash_capacity, mask, node_count, edge_count, unique_edges
+- 108: face_ref_count, i, cursor
+- 109: table
+- 110: edges
+- 111: face_refs
+- 112: degree, write
+- 124: stock_stitch_ids
+- 125: stitch_nodes
+- 133: node
+- 135: stock_stitch_ids
+- 139: a
+- 140: b
+- 141: c
+- 142: na, nb, nc
+- 143: pair
+- 156: k
+- 158: x, y
+- 163: temp
+- 182: stitch_adjacency_count
+- 183: stitch_adjacency
+- 190: adjacent_offset
+- 191: adjacent_count
+- 205: a
+- 206: b
+- 207: c
+- 208: ids
+- 209: SILK_STITCH_INVALID
+- 213: k
+- 215: id
+- 218: node
+- 219: face
+- 230: b
+- 237: face_offset
+- 240: stitch_face_count
+- 243: stitch_faces
+- 252: b
+- 256: stitch_node_count
+- 279: stock_stitch_ids
+- 280: stitch_nodes
+- 281: stitch_adjacency
+- 282: stitch_faces
+- 283: stitch_node_count
+- 284: stitch_adjacency_count
+- 285: stitch_face_count
+- 286: stitch_shared_node_count
+- 299: i
+- 305: weight
+- 306: load_weight
+- 308: stitch_patch_active
+- 309: stitch_weights_dirty
+- 314: seen
+- 315: queue
+- 316: head, tail, anchor
+- 317: result
+- 320: stitch_node_count
+- 334: id
+- 335: node
+- 336: sample
+- 337: dx
+- 338: dy
+- 339: dz
+- 340: distance
+- 341: k
+- 347: remain
+- 348: weight
+- 349: load_weight
+- 353: other
+- 361: stitch_patch_active
+- 362: stitch_weights_dirty
+- 379: stock_stitch_ids
+- 380: stitch_nodes
+- 381: stitch_adjacency
+- 382: stitch_faces
+- 383: stitch_node_count
+- 384: stitch_adjacency_count
+- 385: stitch_face_count
+- 386: stitch_shared_node_count
+- 387: stitch_patch_active
+- 388: stitch_weights_dirty
+
+**巨集／enum 常數／結構型別**
+`SILK_STITCH_INVALID`、`SILK_STITCH_PATCH_RADIUS_X`、`SILK_STITCH_PATCH_RADIUS_Y`、`SILK_STITCH_PATCH_TOP`、`SilkStitchHashEntry`、`SilkStitchEdge`、`SilkStitchFaceRef`
+
+### `src/stitch.h`
+
+**函數定義（行號）**
+- 無
+
+**變數宣告（行號：識別字）**
+- 無
+
+**巨集／enum 常數／結構型別**
+`SILK_STITCH_H`
+
+### `src/win32_app.c`
+
+**函數定義（行號）**
+- 4 `silk_clampf(value, lo, hi)`
+- 9 `silk_window_proc(window, message, wparam, lparam)`
+- 136 `silk_create_window(app)`
+- 170 `silk_set_executable_directory()`
+
+**變數宣告（行號：識別字）**
+- 13: app
+- 17: create
+- 33: x
+- 34: y
+- 37: drag_enabled
+- 38: drag_index
+- 39: skirt_drag
+- 40: drag_delta
+- 41: drag_settle_time
+- 42: camera_drag
+- 43: drag_origin_x
+- 44: drag_origin_y
+- 49: drag_index
+- 50: drag_enabled
+- 52: drag_point
+- 56: skirt_drag
+- 62: camera_drag
+- 63: drag_yaw
+- 64: drag_pitch
+- 71: x
+- 72: y
+- 76: drag_point
+- 78: x
+- 79: y
+- 80: z
+- 84: drag_delta
+- 90: yaw
+- 91: pitch
+- 101: drag_enabled
+- 102: drag_settle_time
+- 106: drag_enabled
+- 107: drag_index
+- 111: skirt_drag
+- 112: camera_drag
+- 120: distance
+- 140: wc
+- 141: rect
+- 142: style
+- 143: class_name
+- 146: cbSize
+- 147: style
+- 148: lpfnWndProc
+- 149: hInstance
+- 150: hCursor
+- 151: hbrBackground
+- 152: lpszClassName
+- 157: window
+- 163: left
+- 164: top
+- 167: instance
+- 174: path
+- 175: length
+- 176: attributes
+- 177: i
+
+**巨集／enum 常數／結構型別**
+無
+
+### `src/wool.c`
+
+**函數定義（行號）**
+- 19 `silk_wool_random(random)`
+- 25 `silk_wool_channel(value)`
+- 34 `silk_wool_blend(pixels, x, y, coverage, color)`
+- 49 `silk_wool_stroke_copy(pixels, u, radius, offset_x, offset_y, color)`
+- 118 `silk_wool_draw_fibre(pixels, x, y, dx, dy, bend, width, color)`
+
+**變數宣告（行號：識別字）**
+- 12: x
+- 13: y
+- 18: state
+- 23: state
+- 38: pixel
+- 39: c
+- 52: points
+- 53: radius
+- 54: offset_x
+- 55: offset_y
+- 58: min_x, max_x
+- 59: min_y, max_y
+- 60: left, right, top, bottom, x, y
+- 61: i
+- 87: nearest
+- 88: px
+- 89: py
+- 92: ax, ay
+- 93: dx, dy
+- 94: length_squared
+- 95: t
+- 96: qx, qy, ex, ey, distance_squared
+- 111: distance
+- 112: coverage
+- 121: pixels, x, y, dx, dy, bend, width
+- 123: points
+- 124: offsets_x, offsets_y
+- 125: count_x, count_y
+- 126: margin
+- 127: control_x
+- 128: control_y
+- 129: i
+- 133: t
+- 134: inverse
+- 135: x
+- 136: y
+- 149: j
+- 157: pixels
+- 158: random
+- 159: tau
+- 160: x, y, n
+- 168: u
+- 169: v
+- 170: warp
+- 171: weft
+- 172: over
+- 173: crown
+- 174: mottle
+- 175: index
+- 186: px
+- 187: py
+- 188: swirl
+- 190: angle
+- 191: proud
+- 192: random_length
+- 193: length
+- 194: dx
+- 195: dy
+- 196: bend
+- 197: color
+- 198: width
+
+**巨集／enum 常數／結構型別**
+`SILK_WOOL_SIZE`、`SILK_WOOL_BYTES (SILK_WOOL_SIZE * SILK_WOOL_SIZE * 4u)`、`SILK_WOOL_CURVE_STEPS`、`SilkWoolPoint`、`SilkWoolRandom`
+
+### `src/wool.h`
+
+**函數定義（行號）**
+- 無
+
+**變數宣告（行號：識別字）**
+- 無
+
+**巨集／enum 常數／結構型別**
+`SILK_WOOL_H`
+
+### `tests/resource_test.c`
+
+**函數定義（行號）**
+- 2 `silk_test_texture(name, texture, srv, expected_width, expected_height)`
+- 29 `main()`
+
+**變數宣告（行號：識別字）**
+- 5: texture
+- 6: srv
+- 7: expected_width
+- 10: desc
+- 25: Width
+- 26: Height
+- 33: renderer
+- 34: requested
+- 35: obtained
+- 36: hr
+- 37: error
+- 38: success
+
+**巨集／enum 常數／結構型別**
+無
+
+### `tests/stitch_test.c`
+
+**函數定義（行號）**
+- 3 `fail(message)`
+- 9 `main()`
+
+**變數宣告（行號：識別字）**
+- 13: scene
+- 14: contact
+- 15: indices
+- 16: particles
+- 17: shared
+- 19: rest
+- 20: rest
+- 21: rest
+- 22: rest
+- 23: rest
+- 24: rest
+- 25: rest
+- 26: rest
+- 27: rest
+- 29: rest
+- 30: rest
+- 31: rest
+- 32: rest
+- 33: rest
+- 34: rest
+- 36: particles
+- 37: stock_indices
+- 38: stock_vertex_count
+- 39: stock_index_count
+
+**巨集／enum 常數／結構型別**
+無
+
+### `tests/wool_test.c`
+
+**函數定義（行號）**
+- 8 `main()`
+
+**變數宣告（行號：識別字）**
+- 12: first
+- 13: second
+- 14: i
+- 15: proud_pixels
+- 33: pixel
+
+**巨集／enum 常數／結構型別**
+`WOOL_SIZE`、`WOOL_CHANNELS`、`WOOL_BYTES (WOOL_SIZE * WOOL_SIZE * WOOL_CHANNELS)`
+
+### `tools/shadercheck.c`
+
+**函數定義（行號）**
+- 14 `validate_skirt_input_layout(test, bytecode)`
+- 69 `compile_one(test)`
+- 117 `shader_directory_from_executable(MAX_PATH)`
+- 141 `main()`
+
+**變數宣告（行號：識別字）**
+- 11: file
+- 12: entry
+- 13: target
+- 18: semantics
+- 19: formats
+- 20: DXGI_FORMAT_R32G32B32_FLOAT
+- 21: offsets
+- 22: elements
+- 23: feature_level
+- 24: device
+- 25: context
+- 26: layout
+- 27: hr
+- 28: i
+- 33: SemanticName
+- 34: Format
+- 35: AlignedByteOffset
+- 36: InputSlotClass
+- 40: D3D_DRIVER_TYPE_WARP, NULL, u, D3D11_SDK_VERSION, device, feature_level
+- 73: code
+- 74: errors
+- 75: hr
+- 78: entry
+- 79: target
+- 80: D3DCOMPILE_OPTIMIZATION_LEVEL3
+- 88: file
+- 89: entry
+- 90: target
+- 101: file
+- 102: entry
+- 103: target
+- 121: executable
+- 122: candidate
+- 123: separator
+- 124: length
+- 125: resolved
+- 145: tests
+- 156: directory
+- 157: path
+- 158: test
+- 159: i
+- 181: file
+
+**巨集／enum 常數／結構型別**
+`COBJMACROS`、`ShaderCase`
+
+### `shaders/cloth_cs.hlsl`
+
+**函數定義（行號）**
+- 66 `PatchWeight(id, anchorLeg)`
+- 104 `StitchNodeNormal(nodeId, particleId)`
+
+**變數宣告（行號：識別字）**
+- 3: position
+- 4: velocity
+- 5: rest
+- 9: representative
+- 10: adjacentOffset
+- 11: adjacentCount
+- 12: faceOffset
+- 13: faceCount
+- 14: copyCount
+- 15: weight
+- 16: loadWeight
+- 20: a
+- 21: b
+- 22: c
+- 33: gDt
+- 34: gTime
+- 35: gWindStrength
+- 36: gDragStrength
+- 37: gParticleCount
+- 38: gGridU
+- 39: gGridV
+- 40: gGridStride
+- 41: gDragEnabled
+- 42: gDragIndex
+- 43: gDragX
+- 44: gDragY
+- 45: gDragZ
+- 46: gStiffness
+- 47: gPad0
+- 48: gPad1
+- 49: gDragOriginX
+- 50: gDragOriginY
+- 51: gDragOriginZ
+- 52: gPad2
+- 53: gDragU
+- 54: gDragV
+- 55: gDragRadius
+- 56: gPad4
+- 57: gStitchPatchEnabled
+- 58: gStitchPad
+- 61: TAU
+- 62: SADDLE_ANGLE
+- 63: SADDLE_START_ROW
+- 64: SADDLE_U
+- 65: SADDLE_V
+- 66: TORSO_HEIGHT
+- 70: leg
+- 71: local
+- 72: cols
+- 73: row
+- 74: column
+- 79: chartColumn
+- 80: u
+- 81: deltaU
+- 85: radius
+- 86: circumference
+- 87: reach
+- 91: dx
+- 92: dy
+- 93: normalizedDistance
+- 97: a
+- 98: side
+- 99: theta
+- 109: across
+- 110: vertical
+- 111: normal
+- 115: i
+- 118: a
+- 119: b
+- 120: c
+- 126: local
+- 127: row
+- 128: column
+- 129: base
+- 130: leftColumn
+- 131: rightColumn
+- 132: left
+- 133: right
+- 134: down
+- 135: up
+- 142: local
+- 143: row
+- 144: column
+- 145: base
+- 146: left
+- 147: right
+- 148: down
+- 149: up
+- 154: lengthSquared
+- 160: id
+- 174: nodeId
+- 192: displacement
+- 193: neighbourCoupling
+- 194: k
+- 196: adjacentId
+- 202: target
+- 205: normal
+- 206: normalLoad
+- 207: lift
+- 208: slide
+- 209: shear
+- 210: outward
+- 213: damping
+- 214: force
+- 215: velocity
+- 216: nextPosition
+- 223: legParticleCount
+- 230: anchorLeg
+- 231: weight
+- 240: local
+- 241: cols
+- 242: row
+- 243: column
+- 244: chartColumn
+- 245: base
+- 246: leftColumn
+- 247: rightColumn
+- 248: left
+- 249: right
+- 250: down
+- 251: up
+- 253: restP
+- 254: displacement
+- 255: neighbourCoupling
+- 257: otherDisplacement
+- 284: target
+- 287: damping
+- 288: force
+- 289: velocity
+- 290: nextPosition
+- 292: restAcross
+- 293: restVertical
+- 294: surfaceNormal
+- 295: signedOffset
+- 299: inward
+
+**巨集／enum 常數／結構型別**
+`Particle`、`StitchNode`、`StitchFace`、`ClothParameters`
+
+### `shaders/skirt.hlsl`
+
+**函數定義（行號）**
+- 25 `SkirtVSMain(input)`
+- 36 `PileVSMain(input)`
+- 46 `band(phase)`
+- 52 `hash(p)`
+- 59 `noise(p)`
+- 69 `bell(x, center, radius)`
+- 75 `keyLight()`
+- 80 `sightLine()`
+- 85 `tailoredDye(uv, original)`
+- 90 `pileUV(cloth)`
+- 96 `flannel(dye, chart, normal, pile, occlusion)`
+- 122 `SkirtPSMain(input, SV_IsFrontFace)`
+- 146 `HemPSMain(input, SV_IsFrontFace)`
+- 158 `WaistbandPSMain(input, SV_IsFrontFace)`
+- 172 `PilePSMain(input, SV_IsFrontFace)`
+
+**變數宣告（行號：識別字）**
+- 3: gMvp
+- 4: gWorld
+- 5: gCamera
+- 6: gTint
+- 14: position
+- 15: normal
+- 16: uv
+- 21: position
+- 22: worldPosition
+- 23: normal
+- 24: uv
+- 29: output
+- 30: worldPosition
+- 44: TAU
+- 45: DARK_YARN
+- 46: LIGHT_RIBBON
+- 50: width
+- 63: i
+- 64: f
+- 66: a
+- 67: b
+- 73: t
+- 100: uv
+- 101: fibres
+- 102: slope
+- 105: across
+- 106: along
+- 107: n
+- 108: loft
+- 109: marl
+- 110: azimuth
+- 111: tufts
+- 112: lambert
+- 113: facing
+- 114: light
+- 116: grazing
+- 117: pale
+- 118: wool
+- 126: normal
+- 129: d
+- 130: p
+- 131: width
+- 132: ribbon
+- 134: selvage
+- 135: groove
+- 136: ao
+- 137: base
+- 138: trim
+- 139: color
+- 140: ribbonEdge
+- 150: normal
+- 153: dye
+- 154: bound
+- 155: turn
+- 156: color
+- 162: y
+- 163: stitch
+- 164: normal
+- 167: dye
+- 168: cloth
+- 176: normal
+- 179: uv
+- 180: fibre
+- 181: width
+- 182: edge
+- 183: alpha
+- 186: d
+- 187: ribbon
+- 188: dye
+- 189: diffuse
+
+**巨集／enum 常數／結構型別**
+`Camera`、`VSInput`、`VSOutput`
+
+### `shaders/solid.hlsl`
+
+**函數定義（行號）**
+- 38 `VSMain(input)`
+- 50 `keyLight()`
+- 55 `edgeLight()`
+- 60 `sightLine(worldPosition)`
+- 65 `bell(x, center, width)`
+- 71 `safeNormalize(value, fallback)`
+- 77 `skinAtUV(outward, warmth, golden, dryness, u, tiles, offset, worldY)`
+- 114 `skinReflection(N, V, L, roughness)`
+- 128 `illuminateSkin(skin, worldPosition, contact, cavity)`
+- 156 `lightTorso(color, N)`
+- 164 `PSMain(input)`
+
+**變數宣告（行號：識別字）**
+- 3: gMvp
+- 4: gWorld
+- 5: gCamera
+- 6: gTint
+- 16: position
+- 17: normal
+- 18: uv
+- 19: detail
+- 24: position
+- 25: worldPosition
+- 26: normal
+- 27: uv
+- 28: detail
+- 33: color
+- 34: normal
+- 35: roughness
+- 38: TAU
+- 42: output
+- 43: worldPosition
+- 69: q
+- 75: lengthSquared
+- 82: width, height
+- 83: azimuth
+- 84: coord
+- 85: wide
+- 86: field, broad, grainSample
+- 87: ridge, slope, texel
+- 88: blood, pigment, follicle
+- 89: albedo, tangent, bitangent
+- 90: skin
+- 118: H
+- 119: nl
+- 120: nv
+- 121: nh
+- 122: a2
+- 123: d
+- 124: distribution
+- 125: visibility
+- 126: fresnel
+- 132: N
+- 133: V
+- 134: L
+- 135: H
+- 136: nl
+- 137: direct
+- 138: facing
+- 139: scatter
+- 140: color
+- 141: nh
+- 142: specular
+- 148: fill
+- 151: backLamp
+- 152: wrap
+- 153: reflected
+- 160: windowLight
+- 168: N
+- 169: V
+- 170: y
+- 171: angle
+- 172: front
+- 173: color
+- 177: side
+- 178: medial
+- 179: kneeY
+- 180: dy
+- 181: blushWidth
+- 182: blush
+- 183: innerThigh
+- 184: backKnee
+- 185: warmth
+- 186: golden
+- 187: skinOffset
+- 188: skin
+- 189: photoUV
+- 190: photoDetail
+- 192: hollow
+- 194: highThigh
+- 195: innerContact
+- 199: pelvicU
+- 200: hip
+- 208: pelvicU
+- 209: hip
+- 213: waist
+- 221: dy
+- 222: dx
+- 223: frontNavel
+- 224: hollow
+- 225: lidY
+- 226: innerFold
+- 227: warmth
+- 228: golden
+- 229: skin
+
+**巨集／enum 常數／結構型別**
+`Camera`、`VSInput`、`VSOutput`、`SkinLayer`
+
+### `shaders/stocking.hlsl`
+
+**函數定義（行號）**
+- 40 `ResolveStitchNormal(particleId, fallback)`
+- 89 `VSMain(input)`
+- 158 `hash21(p)`
+- 164 `noise2(p)`
+- 171 `band(phase)`
+- 176 `knitDetail(uv)`
+- 190 `stripReflection(L, V, N, wale, course, width, lengthwise)`
+- 196 `keyLight()`
+- 200 `edgeLight()`
+- 204 `sightLine(worldPosition)`
+- 208 `seatCavity(p)`
+- 213 `seatContact(p, normal)`
+- 223 `PSMain(input)`
+
+**變數宣告（行號：識別字）**
+- 3: gMvp
+- 4: gWorld
+- 5: gCamera
+- 10: position
+- 11: velocity
+- 12: rest
+- 16: representative
+- 17: adjacentOffset
+- 18: adjacentCount
+- 19: faceOffset
+- 20: faceCount
+- 21: copyCount
+- 22: weight
+- 23: loadWeight
+- 27: a
+- 28: b
+- 29: c
+- 33: restWale
+- 34: riseWeave
+- 44: nodeId
+- 50: normal
+- 51: i
+- 54: a
+- 55: b
+- 56: c
+- 59: lengthSquared
+- 63: GRID_U
+- 64: GRID_V
+- 65: GRID_COLS
+- 66: GRID_STRIDE
+- 67: LEG_PARTICLE_COUNT
+- 68: SADDLE_U
+- 69: SADDLE_V
+- 70: SADDLE_COLS
+- 71: SADDLE_STRIDE
+- 72: TAU
+- 73: DENIER
+- 77: uv
+- 78: vertexId
+- 82: position
+- 83: worldPosition
+- 84: normal
+- 85: wale
+- 86: uv
+- 87: elongation
+- 88: riseChart
+- 93: o
+- 94: id
+- 97: local
+- 98: row
+- 99: col
+- 100: leftId
+- 101: rightId
+- 102: downId
+- 103: upId
+- 105: across
+- 106: vertical
+- 107: normal
+- 110: wp
+- 120: local
+- 121: row
+- 122: col
+- 123: base
+- 124: leftCol
+- 125: rightCol
+- 126: leftId
+- 127: rightId
+- 128: downId
+- 129: upId
+- 131: pos
+- 132: left
+- 133: right
+- 134: down
+- 135: up
+- 136: restLeft
+- 137: restRight
+- 138: restDown
+- 139: restUp
+- 140: across
+- 141: vertical
+- 142: restAcross
+- 143: restVertical
+- 144: stretchU
+- 145: stretchV
+- 146: normal
+- 149: wp
+- 167: i, f
+- 174: width
+- 179: yarn
+- 180: knit
+- 181: footprint
+- 182: resolved
+- 183: course
+- 184: needle
+- 185: yarnPath
+- 186: filament
+- 187: slub
+- 188: wale
+- 193: H
+- 194: slope
+- 216: ax
+- 217: foldY
+- 218: span
+- 219: contact
+- 227: N
+- 228: V
+- 229: facing
+- 230: detail
+- 233: knit, loops, slub, wale
+- 234: pull
+- 235: retained
+- 236: base
+- 237: density
+- 239: Nlight
+- 240: dpdx, dpdy
+- 241: du, dv
+- 242: tangent
+- 245: W
+- 246: restAxis
+- 247: relaxed
+- 250: T
+- 251: softbox
+- 252: rimBox
+- 253: soft
+- 254: silk
+- 255: rim
+- 256: grazing
+- 257: dye
+- 258: C
+- 264: rib
+- 267: stretchedKnit
+- 268: thinSheet
+- 272: glints
+- 273: gloss
+- 277: hem
+
+**巨集／enum 常數／結構型別**
+`Camera`、`Particle`、`StitchNode`、`StitchFace`、`StockAttribute`、`VSInput`、`VSOutput`
+
+## C 公開／模組標頭的函數宣告
+
+下列為標頭原型（定義位置另見各 `.c` 清單），以利由介面追蹤實作：
+
+- `src/app.h`：`silk_create_window`、`silk_set_executable_directory`
+- `src/geometry.h`：`silk_scene_build`、`silk_scene_destroy`、`silk_waist_radius`
+- `src/jobs.h`：`silk_jobs_init`、`silk_jobs_submit`、`silk_jobs_wait`、`silk_jobs_shutdown`
+- `src/renderer.h`：`silk_renderer_init`、`silk_renderer_destroy`、`silk_renderer_resize`、`silk_renderer_draw`、`silk_renderer_pick_surface`、`silk_renderer_skirt_drag_delta`、`silk_renderer_pick_particle`、`silk_renderer_drag_target`
+- `src/renderer_internal.h`：`silk_update_camera`、`silk_upload_dynamic_mesh`
+- `src/resources.h`：`silk_load_skin_textures`、`silk_release_skin_textures`
+- `src/scene_internal.h`：`silk_prepare_arch_offsets`、`silk_build_body`、`silk_build_stockings`、`silk_build_skirt`、`silk_build_stock_attributes`
+- `src/skirt.h`：`silk_skirt_init`、`silk_skirt_destroy`、`silk_skirt_update`、`silk_skirt_begin_drag`、`silk_skirt_move_drag`、`silk_skirt_release_drag`、`silk_skirt_take_dirty`
+- `src/stitch.h`：`silk_stitch_build`、`silk_stitch_begin_patch`、`silk_stitch_end_patch`、`silk_stitch_destroy`
