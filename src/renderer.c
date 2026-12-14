@@ -795,8 +795,8 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	solid_vs_blob = NULL;
 
 	failure_stage = "stocking HLSL compilation";
-	if (!silk_renderer_create_shader_blob(L"shader\\stocking.hlsl", "solid_vs_main", "vs_5_0", &stock_vs_blob) ||
-		!silk_renderer_create_shader_blob(L"shader\\stocking.hlsl", "solid_ps_main", "ps_5_0", &blob))
+	if (!silk_renderer_create_shader_blob(L"shader\\stocking.hlsl", "stocking_vs_main", "vs_5_0", &stock_vs_blob) ||
+		!silk_renderer_create_shader_blob(L"shader\\stocking.hlsl", "stocking_ps_main", "ps_5_0", &blob))
 		goto fail;
 	failure_stage = "stocking shader objects";
 	if (!silk_renderer_hresult_ok("create stocking vertex shader",
