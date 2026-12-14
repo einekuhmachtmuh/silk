@@ -6,13 +6,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define SILK_RESOURCES_SAFE_RELEASE(interface_pointer)                                                                                                \
+#define SILK_RESOURCES_SAFE_RELEASE(interface_pointer)                                                                 \
 	do                                                                                                                 \
 	{                                                                                                                  \
-		if ((interface_pointer) != NULL)                                                                                               \
+		if ((interface_pointer) != NULL)                                                                               \
 		{                                                                                                              \
-			(interface_pointer)->lpVtbl->Release((interface_pointer));                                                                                 \
-			(interface_pointer) = NULL;                                                                                                \
+			(interface_pointer)->lpVtbl->Release((interface_pointer));                                                 \
+			(interface_pointer) = NULL;                                                                                \
 		}                                                                                                              \
 	} while (0)
 
@@ -81,7 +81,8 @@ static int silk_base64_decode(const char *source, size_t source_size, uint8_t **
 
 */
 
-static void silk_resources_wic_set_failure(char *error, size_t error_capacity, const char *name, const char *step, HRESULT hr)
+static void
+silk_resources_wic_set_failure(char *error, size_t error_capacity, const char *name, const char *step, HRESULT hr)
 {
 	if (error == NULL || error_capacity == 0u)
 		return;
@@ -110,13 +111,13 @@ static int silk_resources_wic_check(char *error, size_t error_capacity, const ch
 }
 
 static int silk_resources_create_wic_texture(SilkRenderer *renderer,
-								   IWICImagingFactory *factory,
-								   const char *name,
-								   const wchar_t *filename,
-								   ID3D11Texture2D **texture,
-								   ID3D11ShaderResourceView **srv,
-								   char *error,
-								   size_t error_capacity)
+											 IWICImagingFactory *factory,
+											 const char *name,
+											 const wchar_t *filename,
+											 ID3D11Texture2D **texture,
+											 ID3D11ShaderResourceView **srv,
+											 char *error,
+											 size_t error_capacity)
 {
 	IWICBitmapDecoder *decoder = NULL;
 	IWICBitmapFrameDecode *frame = NULL;
@@ -131,8 +132,8 @@ static int silk_resources_create_wic_texture(SilkRenderer *renderer,
 	int success = 0;
 	int generate_mips;
 
-	if (renderer == NULL || renderer->device == NULL || renderer->context == NULL || factory == NULL || name == NULL || filename == NULL ||
-		texture == NULL || srv == NULL)
+	if (renderer == NULL || renderer->device == NULL || renderer->context == NULL || factory == NULL || name == NULL ||
+		filename == NULL || texture == NULL || srv == NULL)
 	{
 		silk_resources_log_invalid("external WIC texture");
 		silk_resources_wic_set_failure(error, error_capacity, name, "validate loader arguments", E_INVALIDARG);
@@ -326,29 +327,29 @@ int silk_resources_load_skin_textures(SilkRenderer *renderer, char *error, size_
 	}
 
 	result = silk_resources_create_wic_texture(renderer,
-									 factory,
-									 "skin dermis",
-									 L"textures/skin_dermis.jpg",
-									 &renderer->skin_dermis_texture,
-									 &renderer->skin_dermis_srv,
-									 error,
-									 error_capacity) &&
+											   factory,
+											   "skin dermis",
+											   L"textures/skin_dermis.jpg",
+											   &renderer->skin_dermis_texture,
+											   &renderer->skin_dermis_srv,
+											   error,
+											   error_capacity) &&
 			 silk_resources_create_wic_texture(renderer,
-									 factory,
-									 "skin grain",
-									 L"textures/skin_grain.png",
-									 &renderer->skin_grain_texture,
-									 &renderer->skin_grain_srv,
-									 error,
-									 error_capacity) &&
+											   factory,
+											   "skin grain",
+											   L"textures/skin_grain.png",
+											   &renderer->skin_grain_texture,
+											   &renderer->skin_grain_srv,
+											   error,
+											   error_capacity) &&
 			 silk_resources_create_wic_texture(renderer,
-									 factory,
-									 "skin photo",
-									 L"textures/skin_photo.png",
-									 &renderer->skin_photo_texture,
-									 &renderer->skin_photo_srv,
-									 error,
-									 error_capacity);
+											   factory,
+											   "skin photo",
+											   L"textures/skin_photo.png",
+											   &renderer->skin_photo_texture,
+											   &renderer->skin_photo_srv,
+											   error,
+											   error_capacity);
 	SILK_RESOURCES_SAFE_RELEASE(factory);
 	if (com_initialized)
 		CoUninitialize();
