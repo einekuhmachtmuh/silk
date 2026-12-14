@@ -205,6 +205,7 @@ static int silk_stitch_build_topology(SilkSceneData *scene)
 		const uint32_t a = scene->stock_indices[i];
 		const uint32_t b = scene->stock_indices[i + 1u];
 		const uint32_t c = scene->stock_indices[i + 2u];
+		/* Rise-band vertices are not a rectangular grid; retain incident faces for every node. */
 		const uint32_t ids[3] = {a < vertex_count ? scene->stock_stitch_ids[a] : SILK_STITCH_INVALID,
 								 b < vertex_count ? scene->stock_stitch_ids[b] : SILK_STITCH_INVALID,
 								 c < vertex_count ? scene->stock_stitch_ids[c] : SILK_STITCH_INVALID};
@@ -213,8 +214,10 @@ static int silk_stitch_build_topology(SilkSceneData *scene)
 		for (uint32_t k = 0u; k < 3u; k++)
 		{
 			uint32_t id = ids[k];
-			if (id != SILK_STITCH_INVALID && scene->stitch_nodes[id].copy_count > 1u)
+			if (id != SILK_STITCH_INVALID)
 			{
+				if (face_ref_count >= index_count)
+					goto fail;
 				face_refs[face_ref_count].node = id;
 				face_refs[face_ref_count].face = (SilkStitchFace){a, b, c};
 				face_ref_count++;

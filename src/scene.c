@@ -15,7 +15,7 @@ static int silk_scene_is_complete(const SilkSceneData *scene)
 		OutputDebugStringA("Silk scene: body geometry is incomplete.\n");
 		return 0;
 	}
-	if (scene->pelvic_saddle_vertex_count != SILK_STOCKING_SADDLE_VERTEX_COUNT ||
+	if (scene->pelvic_saddle_vertex_count != SILK_PELVIC_SADDLE_VERTEX_COUNT ||
 		scene->pelvic_saddle_vertex_offset > scene->body.vertex_count ||
 		scene->pelvic_saddle_vertex_count > scene->body.vertex_count - scene->pelvic_saddle_vertex_offset)
 	{
@@ -29,7 +29,8 @@ static int silk_scene_is_complete(const SilkSceneData *scene)
 		return 0;
 	}
 	if (scene->particles == NULL || scene->stock_uv == NULL || scene->stock_attributes == NULL ||
-		scene->stock_indices == NULL || scene->stock_vertex_count == 0u || scene->stock_index_count == 0u)
+		scene->stock_indices == NULL || scene->stock_vertex_count != SILK_STOCKING_PARTICLE_COUNT ||
+		scene->stock_index_count == 0u || scene->stock_index_count % 3u != 0u)
 	{
 		OutputDebugStringA("Silk scene: hosiery geometry or particle data is incomplete.\n");
 		return 0;

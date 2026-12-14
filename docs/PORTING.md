@@ -10,7 +10,7 @@ This is a geometry and analytic-shading recreation, not a port of the complete s
 
 ## Pelvic skin, fitted brief and hosiery layering
 
-The source has a separate 16 × 50 `pelvicSaddle` skin chart that closes the bifurcation between the two body-leg charts. This is distinct from the 16 × 50 hosiery saddle. The native body appends the skin saddle to its existing body mesh, reusing the body vertex/index buffers and solid draw call.
+The source has a separate 16 × 50 `pelvicSaddle` skin chart that closes the bifurcation between the two body-leg charts. This is a body-skin surface, not a hosiery particle chart. The native body appends the skin saddle to its existing body mesh, reusing the body vertex/index buffers and solid draw call.
 
 The source `modalBriefs` is a separate opaque garment mesh: two fitted hip panels, transverse joins across the skin saddle, a curved underside/gusset, a waist binding and two leg-opening bindings. It samples the same posed-neutral body triangles as the skin and uses the source brief-waist/cut-height relationship. Native geometry stores it as a static `SilkMesh briefs`; the solid shader selects its procedural knit shading through the per-vertex detail channel. It is drawn after skin and before the skirt and translucent hosiery. No brief particles or per-frame CPU/GPU simulation are introduced.
 
@@ -20,9 +20,9 @@ The source's dynamic 192-bin `edgeTexture` / `hemLight` contact shadow is mirror
 
 ## Fitted hosiery geometry
 
-The original hosiery is not a pair of free cylindrical tubes. Its two 128 × 140 leg charts are cut using the periodic U-shaped leg-opening curve (`legOpening` / `cutHeight`). A course offset aligns chart rows with the opening. The upper rise transitions onto pelvic sections. A separate transverse saddle surface joins the two chart boundaries.
+The original hosiery is not a pair of free cylindrical tubes. Its two 128 × 140 leg charts are cut using the periodic U-shaped leg-opening curve (`legOpening` / `cutHeight`). A course offset aligns chart rows with the opening. The upper rise transitions onto pelvic sections. Each leg chart reserves unused grid cells for eight successive bands that extend its U-shaped inner boundary toward the centreline; the two sets of bands meet to form the continuous rise without a third hosiery chart.
 
-The native port implements the source-style opening curve, per-course offset, fitted surface support and a separate 16 × 50 saddle strip. It also follows the source's reversed triangle winding for the saddle and side-dependent tights support normals. The body and tights share the source arch, anterior inguinal and posterior seat fairing.
+The native port now follows that source topology: it reuses the two leg charts' reserved vertices, builds the same eight rise bands per side, reproduces the source station-to-band position and UV interpolation, and applies the source side-dependent triangle winding. The 16 × 50 pelvic saddle remains only in the opaque body-skin mesh. Shared-stitch face lists retain each upper-rise vertex's incident triangles, so the GPU calculates area-weighted normals on the curved bands instead of applying rectangular-grid finite differences to their non-rectangular topology. The body and tights share the source arch, anterior inguinal and posterior seat fairing.
 
 The native implementation now builds a shared stitch-node graph, adjacency and face records for the rise and uploads these structures for GPU use. This is not yet a byte-for-byte or behaviourally complete port: the source's complete rise UV mapping, all seam-normal averaging cases, every arch/posterior fairing sample and the full source contact pipeline still differ.
 

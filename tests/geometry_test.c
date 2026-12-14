@@ -47,6 +47,95 @@ static int silk_geometry_test_mesh(const char *name, const SilkMesh *mesh)
 	return 1;
 }
 
+static int silk_geometry_test_stocking(const SilkSceneData *scene)
+{
+	uint8_t *referenced = NULL;
+	uint32_t i;
+	int success = 0;
+
+	if (scene == NULL || scene->particles == NULL || scene->stock_uv == NULL ||
+		scene->stock_attributes == NULL || scene->stock_indices == NULL ||
+		scene->stock_vertex_count != SILK_STOCKING_PARTICLE_COUNT ||
+		scene->stock_index_count == 0u || scene->stock_index_count % 3u != 0u ||
+		scene->stock_stitch_ids == NULL || scene->stitch_nodes == NULL)
+	{
+		fprintf(stderr, "Stocking rise particle storage or topology is invalid.\n");
+		return 0;
+	}
+
+	referenced = (uint8_t *)calloc(scene->stock_vertex_count, sizeof(*referenced));
+	if (referenced == NULL)
+	{
+		fprintf(stderr, "Unable to allocate stocking topology test workspace.\n");
+		return 0;
+	}
+
+	for (i = 0u; i < scene->stock_vertex_count; ++i)
+	{
+		const SilkParticle *particle = &scene->particles[i];
+		const SilkStockAttribute *attribute = &scene->stock_attributes[i];
+		unsigned component;
+
+		for (component = 0u; component < 4u; ++component)
+		{
+			if (!isfinite(particle->position[component]) || !isfinite(particle->rest[component]) ||
+				!isfinite(particle->velocity[component]))
+			{
+				fprintf(stderr, "Stocking particle %u contains a non-finite component.\n", i);
+				goto cleanup;
+			}
+		}
+		for (component = 0u; component < 3u; ++component)
+		{
+			if (!isfinite(attribute->rest_wale[component]) || !isfinite(attribute->rise_weave[component]))
+			{
+				fprintf(stderr, "Stocking material attribute %u contains a non-finite component.\n", i);
+				goto cleanup;
+			}
+		}
+		if (!isfinite(scene->stock_uv[2u * i]) || !isfinite(scene->stock_uv[2u * i + 1u]))
+		{
+			fprintf(stderr, "Stocking UV %u contains a non-finite component.\n", i);
+			goto cleanup;
+		}
+	}
+
+	for (i = 0u; i < scene->stock_index_count; ++i)
+	{
+		const uint32_t index = scene->stock_indices[i];
+		if (index >= scene->stock_vertex_count)
+		{
+			fprintf(stderr, "Stocking index %u references a missing particle.\n", i);
+			goto cleanup;
+		}
+		referenced[index] = 1u;
+	}
+
+	for (i = 0u; i < scene->stock_vertex_count; ++i)
+	{
+		const uint32_t node_id = scene->stock_stitch_ids[i];
+
+		if (referenced[i] && scene->particles[i].rest[1] > 2.72f &&
+			(node_id == UINT32_MAX || node_id >= scene->stitch_node_count ||
+			 scene->stitch_nodes[node_id].face_count == 0u))
+		{
+			fprintf(stderr, "Stocking rise particle %u has no incident-face stitch normal.\n", i);
+			goto cleanup;
+		}
+	}
+	if (scene->stitch_shared_node_count < SILK_PELVIC_SADDLE_GRID_V + 1u)
+	{
+		fprintf(stderr, "The two stocking rise charts are not joined along all saddle stations.\n");
+		goto cleanup;
+	}
+
+	success = 1;
+
+cleanup:
+	free(referenced);
+	return success;
+}
+
 int main(void)
 {
 	SilkSceneData scene = {0};
@@ -77,7 +166,7 @@ int main(void)
 				scene.waistband.index_count);
 		goto cleanup;
 	}
-	if (scene.pelvic_saddle_vertex_count != SILK_STOCKING_SADDLE_VERTEX_COUNT ||
+	if (scene.pelvic_saddle_vertex_count != SILK_PELVIC_SADDLE_VERTEX_COUNT ||
 		scene.pelvic_saddle_vertex_offset > scene.body.vertex_count ||
 		scene.pelvic_saddle_vertex_count > scene.body.vertex_count - scene.pelvic_saddle_vertex_offset)
 	{
@@ -87,11 +176,12 @@ int main(void)
 	if (!silk_geometry_test_mesh("body", &scene.body) || !silk_geometry_test_mesh("briefs", &scene.briefs) ||
 		!silk_geometry_test_mesh("skirt", &scene.skirt) ||
 		!silk_geometry_test_mesh("hem facing", &scene.hem_facing) ||
-		!silk_geometry_test_mesh("waistband", &scene.waistband))
+		!silk_geometry_test_mesh("waistband", &scene.waistband) || !silk_geometry_test_stocking(&scene))
 		goto cleanup;
 
-	printf("native scene geometry tests passed: body=%u briefs=%u skirt=%u\n",
-		   scene.body.vertex_count, scene.briefs.vertex_count, scene.skirt.vertex_count);
+	printf("native scene geometry tests passed: body=%u briefs=%u stocking=%u/%u skirt=%u\n",
+		   scene.body.vertex_count, scene.briefs.vertex_count, scene.stock_vertex_count, scene.stock_index_count,
+		   scene.skirt.vertex_count);
 	success = 1;
 
 cleanup:

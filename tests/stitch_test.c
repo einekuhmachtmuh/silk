@@ -53,6 +53,9 @@ int main(void)
 		return silk_test_stitch_report_failure("cross-chart adjacency was not merged");
 	if (scene.stitch_nodes[shared].face_count != 2u)
 		return silk_test_stitch_report_failure("area-weighted normal does not include both chart faces");
+	if (scene.stitch_nodes[scene.stock_stitch_ids[1]].copy_count != 1u ||
+		scene.stitch_nodes[scene.stock_stitch_ids[1]].face_count != 1u)
+		return silk_test_stitch_report_failure("single-chart vertex is missing its incident face for GPU normals");
 
 	if (!silk_stitch_begin_patch(&scene, 0u, contact))
 		return silk_test_stitch_report_failure("rise patch traversal failed");

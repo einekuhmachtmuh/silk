@@ -45,7 +45,7 @@ float3 resolve_stitch_normal(uint particle_id, float3 fallback)
 	if (node_id == 0xffffffff)
 		return fallback;
 	SilkStitchNode node = stitch_nodes[node_id];
-	if (node.copy_count <= 1 || node.face_count == 0)
+	if (node.face_count == 0)
 		return fallback;
 	float3 normal = 0.0;
 	for (uint i = 0u; i < node.face_count; i++)
@@ -64,11 +64,6 @@ static const uint grid_u = 128;
 static const uint grid_v = 140;
 static const uint grid_columns = grid_u + 1;
 static const uint grid_stride = grid_columns * (grid_v + 1);
-static const uint leg_particle_count = 2 * grid_stride;
-static const uint saddle_u = 16;
-static const uint saddle_v = 50;
-static const uint saddle_columns = saddle_u + 1;
-static const uint saddle_stride = saddle_columns * (saddle_v + 1);
 static const float tau = 6.28318530718;
 static const float denier = 120.0;
 
@@ -92,31 +87,6 @@ SilkVertexShaderOutput stocking_vs_main(SilkVertexShaderInput input)
 {
 	SilkVertexShaderOutput o;
 	uint id = input.vertex_id;
-	if (id >= leg_particle_count)
-	{
-		uint local = id - leg_particle_count;
-		uint row = local / saddle_columns;
-		uint col = local - row * saddle_columns;
-		uint left_id = row * saddle_columns + (col > 0 ? col - 1 : col);
-		uint right_id = row * saddle_columns + (col < saddle_u ? col + 1 : col);
-		uint down_id = row > 0 ? id - saddle_columns : id;
-		uint up_id = row < saddle_v ? id + saddle_columns : id;
-		SilkParticle p = source_particles[id];
-		float3 across = source_particles[right_id].position.xyz - source_particles[left_id].position.xyz;
-		float3 vertical = source_particles[up_id].position.xyz - source_particles[down_id].position.xyz;
-		float3 normal = resolve_stitch_normal(id, normalize(cross(across, vertical)));
-		SilkStockAttribute attribute = stock_attributes[id];
-
-		float4 wp = mul(float4(p.position.xyz, 1), world);
-		o.position = mul(float4(p.position.xyz, 1), mvp);
-		o.world_position = wp.xyz;
-		o.normal = normalize(mul(float4(normal, 0), world).xyz);
-		o.wale = normalize(mul(float4(attribute.rest_wale, 0), world).xyz);
-		o.uv = input.uv;
-		o.elongation = 0.0;
-		o.rise_chart = attribute.rise_weave;
-		return o;
-	}
 	uint local = id % grid_stride;
 	uint row = local / grid_columns;
 	uint col = local - row * grid_columns;
@@ -156,6 +126,8 @@ SilkVertexShaderOutput stocking_vs_main(SilkVertexShaderInput input)
 	o.rise_chart = attribute.rise_weave;
 	return o;
 }
+
+
 float hash_21(float2 p)
 {
 	p = frac(p * float2(.1031, .11369));

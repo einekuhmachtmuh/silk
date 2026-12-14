@@ -61,8 +61,6 @@ cbuffer SilkClothCB : register(b0)
 static const float tau = 6.28318530718;
 static const float saddle_angle = 4.71238898038;
 static const uint saddle_start_row = 114;
-static const uint saddle_u = 16;
-static const uint saddle_v = 50;
 static const float torso_height = 3.92;
 
 float patch_weight(uint id, uint anchor_leg)
@@ -107,12 +105,10 @@ float patch_weight(uint id, uint anchor_leg)
 float3 stitch_node_normal(uint node_id, uint particle_id)
 {
 	SilkStitchNode node = stitch_nodes[node_id];
-	float3 across;
-	float3 vertical;
-	float3 normal;
-	if (node.copy_count > 1 && node.face_count > 0)
+	float3 normal = 0.0;
+
+	if (node.face_count > 0)
 	{
-		normal = 0.0;
 		for (uint i = 0u; i < node.face_count; i++)
 		{
 			SilkStitchFace face = stitch_faces[node.face_offset + i];
@@ -122,7 +118,7 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 			normal += cross(b - a, c - a);
 		}
 	}
-	else if (particle_id < 2 * grid_stride)
+	else
 	{
 		uint local = particle_id % grid_stride;
 		uint row = local / (grid_u + 1);
@@ -134,27 +130,15 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 		uint right = base + row * (grid_u + 1) + right_column;
 		uint down = row > 0 ? particle_id - (grid_u + 1) : particle_id;
 		uint up = row < grid_v ? particle_id + (grid_u + 1) : particle_id;
-		across = source_particles[right].position.xyz - source_particles[left].position.xyz;
-		vertical = source_particles[up].position.xyz - source_particles[down].position.xyz;
+		float3 across = source_particles[right].position.xyz - source_particles[left].position.xyz;
+		float3 vertical = source_particles[up].position.xyz - source_particles[down].position.xyz;
 		normal = cross(across, vertical);
 	}
-	else
-	{
-		uint local = particle_id - 2 * grid_stride;
-		uint row = local / (saddle_u + 1);
-		uint column = local - row * (saddle_u + 1);
-		uint base = 2 * grid_stride;
-		uint left = base + row * (saddle_u + 1) + (column > 0 ? column - 1 : column);
-		uint right = base + row * (saddle_u + 1) + (column < saddle_u ? column + 1 : column);
-		uint down = row > 0 ? particle_id - (saddle_u + 1) : particle_id;
-		uint up = row < saddle_v ? particle_id + (saddle_u + 1) : particle_id;
-		across = source_particles[right].position.xyz - source_particles[left].position.xyz;
-		vertical = source_particles[up].position.xyz - source_particles[down].position.xyz;
-		normal = cross(across, vertical);
-	}
+
 	float length_squared = dot(normal, normal);
 	return length_squared > 1.0e-16 ? normal * rsqrt(length_squared) : float3(0.0, 1.0, 0.0);
 }
+
 
 [numthreads(64, 1, 1)] void cloth_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
 {
@@ -217,13 +201,6 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 		float3 next_position = representative.rest.xyz + displacement + velocity * dt;
 		particle.position = float4(next_position, 1.0);
 		particle.velocity = float4(velocity, 0.0);
-		destination_particles[id] = particle;
-		return;
-	}
-
-	uint leg_particle_count = 2 * grid_stride;
-	if (id >= leg_particle_count)
-	{
 		destination_particles[id] = particle;
 		return;
 	}
