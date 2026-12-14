@@ -1601,6 +1601,7 @@ static uint32_t silk_geometry_brief_hash_cell(int x, int y, int z)
 static int silk_geometry_brief_average_neighbour_normals(SilkMesh *mesh)
 {
 	uint32_t face_capacity;
+	size_t face_bytes;
 	const float radius_squared = SILK_GEOMETRY_BRIEF_NORMAL_RADIUS * SILK_GEOMETRY_BRIEF_NORMAL_RADIUS;
 	SilkBriefFaceSample *faces;
 	uint32_t *bucket_heads;
@@ -1611,9 +1612,10 @@ static int silk_geometry_brief_average_neighbour_normals(SilkMesh *mesh)
 	face_capacity = mesh->index_count / 3u;
 	if (face_capacity == 0u)
 		return 0;
-	if ((size_t)face_capacity > SIZE_MAX / sizeof(*faces))
+	face_bytes = (size_t)face_capacity * sizeof(*faces);
+	if (face_bytes / sizeof(*faces) != (size_t)face_capacity)
 		return 0;
-	faces = (SilkBriefFaceSample *)malloc((size_t)face_capacity * sizeof(*faces));
+	faces = (SilkBriefFaceSample *)malloc(face_bytes);
 	bucket_heads = (uint32_t *)malloc(
 		(size_t)SILK_GEOMETRY_BRIEF_NORMAL_BUCKET_COUNT * sizeof(*bucket_heads));
 	if (faces == NULL || bucket_heads == NULL)
