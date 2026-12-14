@@ -3,58 +3,58 @@
 #include <string.h>
 #define SILK_CAMERA_BASE_DISTANCE 7.0f
 #define SILK_CAMERA_BASE_HEIGHT 3.96f
-static float silk_renderer_dot_vec3(SilkVec3 a, SilkVec3 b)
+static float silk_dot3(SilkVec3 a, SilkVec3 b)
 {
 	return a.x * b.x + a.y * b.y + a.z * b.z;
 }
-static SilkVec3 silk_renderer_subtract_vec3(SilkVec3 a, SilkVec3 b)
+static SilkVec3 silk_sub3(SilkVec3 a, SilkVec3 b)
 {
-	SilkVec3 result = {a.x - b.x, a.y - b.y, a.z - b.z};
-	return result;
+	SilkVec3 r = {a.x - b.x, a.y - b.y, a.z - b.z};
+	return r;
 }
-static SilkVec3 silk_renderer_cross_vec3(SilkVec3 a, SilkVec3 b)
+static SilkVec3 silk_cross3(SilkVec3 a, SilkVec3 b)
 {
-	SilkVec3 result = {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
-	return result;
+	SilkVec3 r = {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+	return r;
 }
-static float silk_renderer_get_camera_overview_height(const SilkRenderer *r)
+static float silk_camera_overview_height(const SilkRenderer *r)
 {
 	const float aspect = (float)r->width / (float)(r->height ? r->height : 1u);
 	const float height = 2.28f / (aspect > 0.0f ? aspect : 1.0f);
 	return fminf(4.197f, fmaxf(SILK_CAMERA_BASE_HEIGHT, height));
 }
-static float silk_renderer_get_camera_height(const SilkRenderer *r)
+static float silk_camera_height(const SilkRenderer *r)
 {
-	return silk_renderer_get_camera_overview_height(r) * (r->distance / SILK_CAMERA_BASE_DISTANCE);
+	return silk_camera_overview_height(r) * (r->distance / SILK_CAMERA_BASE_DISTANCE);
 }
-static float silk_renderer_get_camera_target_y(const SilkRenderer *r)
+static float silk_camera_target_y(const SilkRenderer *r)
 {
-	return 4.357f - silk_renderer_get_camera_overview_height(r) * 0.5f;
+	return 4.357f - silk_camera_overview_height(r) * 0.5f;
 }
-static int silk_renderer_intersect_ray_triangle(SilkVec3 origin,
-												SilkVec3 direction,
-												SilkVec3 a,
-												SilkVec3 b,
-												SilkVec3 c,
-												float *distance,
-												float *bary_u,
-												float *bary_v)
+static int silk_ray_triangle(SilkVec3 origin,
+							 SilkVec3 direction,
+							 SilkVec3 a,
+							 SilkVec3 b,
+							 SilkVec3 c,
+							 float *distance,
+							 float *bary_u,
+							 float *bary_v)
 {
-	SilkVec3 edge1 = silk_renderer_subtract_vec3(b, a), edge2 = silk_renderer_subtract_vec3(c, a);
-	SilkVec3 pvec = silk_renderer_cross_vec3(direction, edge2), tvec, qvec;
-	float determinant = silk_renderer_dot_vec3(edge1, pvec), inverse, u, v, t;
+	SilkVec3 edge1 = silk_sub3(b, a), edge2 = silk_sub3(c, a);
+	SilkVec3 pvec = silk_cross3(direction, edge2), tvec, qvec;
+	float determinant = silk_dot3(edge1, pvec), inverse, u, v, t;
 	if (fabsf(determinant) < 1.0e-8f)
 		return 0;
 	inverse = 1.0f / determinant;
-	tvec = silk_renderer_subtract_vec3(origin, a);
-	u = silk_renderer_dot_vec3(tvec, pvec) * inverse;
+	tvec = silk_sub3(origin, a);
+	u = silk_dot3(tvec, pvec) * inverse;
 	if (u < 0.0f || u > 1.0f)
 		return 0;
-	qvec = silk_renderer_cross_vec3(tvec, edge1);
-	v = silk_renderer_dot_vec3(direction, qvec) * inverse;
+	qvec = silk_cross3(tvec, edge1);
+	v = silk_dot3(direction, qvec) * inverse;
 	if (v < 0.0f || u + v > 1.0f)
 		return 0;
-	t = silk_renderer_dot_vec3(edge2, qvec) * inverse;
+	t = silk_dot3(edge2, qvec) * inverse;
 	if (t <= 0.0f)
 		return 0;
 	*distance = t;
@@ -81,15 +81,15 @@ int silk_renderer_pick_surface(
 	sy = sinf(r->yaw);
 	cy = cosf(r->yaw);
 	aspect = (float)r->width / (float)r->height;
-	ortho_height = silk_renderer_get_camera_height(r);
+	ortho_height = silk_camera_height(r);
 	ndc_x = 2.0f * (float)mouse_x / (float)r->width - 1.0f;
 	ndc_y = 1.0f - 2.0f * (float)mouse_y / (float)r->height;
 	origin = (SilkVec3){sy * SILK_CAMERA_BASE_DISTANCE * cp,
-						silk_renderer_get_camera_target_y(r) + sp * SILK_CAMERA_BASE_DISTANCE,
+						silk_camera_target_y(r) + sp * SILK_CAMERA_BASE_DISTANCE,
 						cy * SILK_CAMERA_BASE_DISTANCE * cp};
 	forward = (SilkVec3){-sy * cp, -sp, -cy * cp};
 	right = (SilkVec3){-cy, 0.0f, sy};
-	up = silk_renderer_cross_vec3(forward, right);
+	up = silk_cross3(forward, right);
 	{
 		const float horizontal = ndc_x * aspect * ortho_height * .5f;
 		const float vertical = ndc_y * ortho_height * .5f;
@@ -116,7 +116,7 @@ int silk_renderer_pick_surface(
 		c = (SilkVec3){scene->body.vertices[ic].position[0],
 					   scene->body.vertices[ic].position[1],
 					   scene->body.vertices[ic].position[2]};
-		if (silk_renderer_intersect_ray_triangle(origin, direction, a, b, c, &distance, &u, &v) && distance < best)
+		if (silk_ray_triangle(origin, direction, a, b, c, &distance, &u, &v) && distance < best)
 		{
 			best = distance;
 			hit->surface = SILK_PICK_BLOCKED;
@@ -152,7 +152,7 @@ int silk_renderer_pick_surface(
 		c = (SilkVec3){scene->hem_facing.vertices[hc].position[0],
 					   scene->hem_facing.vertices[hc].position[1],
 					   scene->hem_facing.vertices[hc].position[2]};
-		if (!silk_renderer_intersect_ray_triangle(origin, direction, a, b, c, &distance, &u, &v) || distance >= best)
+		if (!silk_ray_triangle(origin, direction, a, b, c, &distance, &u, &v) || distance >= best)
 			continue;
 		w = 1.0f - u - v;
 		uvx = scene->hem_facing.vertices[ha].uv[0] * w + scene->hem_facing.vertices[hb].uv[0] * u +
@@ -213,7 +213,7 @@ int silk_renderer_pick_surface(
 		c = (SilkVec3){scene->skirt.vertices[ic].position[0],
 					   scene->skirt.vertices[ic].position[1],
 					   scene->skirt.vertices[ic].position[2]};
-		if (silk_renderer_intersect_ray_triangle(origin, direction, a, b, c, &distance, &u, &v) && distance < best)
+		if (silk_ray_triangle(origin, direction, a, b, c, &distance, &u, &v) && distance < best)
 		{
 			best = distance;
 			hit->surface = SILK_PICK_SKIRT;
@@ -244,7 +244,7 @@ int silk_renderer_pick_surface(
 			a = (SilkVec3){pa->rest[0], pa->rest[1], pa->rest[2]};
 			b = (SilkVec3){pb->rest[0], pb->rest[1], pb->rest[2]};
 			c = (SilkVec3){pc->rest[0], pc->rest[1], pc->rest[2]};
-			if (silk_renderer_intersect_ray_triangle(origin, direction, a, b, c, &distance, &u, &v) && distance < best)
+			if (silk_ray_triangle(origin, direction, a, b, c, &distance, &u, &v) && distance < best)
 			{
 				best = distance;
 				hit->surface = SILK_PICK_STOCKING;
@@ -292,8 +292,8 @@ SilkVec3 silk_renderer_skirt_drag_delta(const SilkRenderer *r, int dx, int dy)
 	cy = cosf(r->yaw);
 	forward = (SilkVec3){-sy * cp, -sp, -cy * cp};
 	right = (SilkVec3){-cy, 0.0f, sy};
-	up = silk_renderer_cross_vec3(forward, right);
-	scale = silk_renderer_get_camera_height(r) / (float)r->height;
+	up = silk_cross3(forward, right);
+	scale = silk_camera_height(r) / (float)r->height;
 	move_x = (float)dx * scale;
 	move_y = -(float)dy * scale;
 	distance = hypotf(move_x, move_y);
@@ -327,7 +327,7 @@ SilkVec3 silk_renderer_drag_target(const SilkRenderer *r, SilkVec3 origin, int d
 	eye_x = sy * cp;
 	eye_y = sp;
 	eye_z = cy * cp;
-	scale = silk_renderer_get_camera_height(r) / (float)r->height;
+	scale = silk_camera_height(r) / (float)r->height;
 	{
 		const float move_x = (float)dx * scale, move_y = -(float)dy * scale;
 		const float distance = hypotf(move_x, move_y);

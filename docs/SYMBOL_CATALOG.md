@@ -744,20 +744,20 @@
 ### `src/renderer_pick.c`
 
 **函數定義（原始檔行號；參數列於簽章）**
-- 6 `silk_renderer_dot_vec3(a, b)`
-- 10 `silk_renderer_subtract_vec3(a, b)`
-- 15 `silk_renderer_cross_vec3(a, b)`
-- 20 `silk_renderer_get_camera_overview_height(r)`
-- 26 `silk_renderer_get_camera_height(r)`
-- 30 `silk_renderer_get_camera_target_y(r)`
-- 34 `silk_renderer_intersect_ray_triangle(origin, direction, a, b, c, distance, bary_u, bary_v)`
+- 6 `silk_dot3(a, b)`
+- 10 `silk_sub3(a, b)`
+- 15 `silk_cross3(a, b)`
+- 20 `silk_camera_overview_height(r)`
+- 26 `silk_camera_height(r)`
+- 30 `silk_camera_target_y(r)`
+- 34 `silk_ray_triangle(origin, direction, a, b, c, distance, bary_u, bary_v)`
 - 66 `silk_renderer_pick_surface(r, scene, mouse_x, mouse_y, hit)`
 - 272 `silk_renderer_pick_particle(r, scene, mouse_x, mouse_y, particle_index)`
 - 283 `silk_renderer_skirt_drag_delta(r, dx, dy)`
 - 310 `silk_renderer_drag_target(r, origin, dx, dy)`
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
-- 12: result
-- 17: result
+- 12: r
+- 17: r
 - 22: aspect
 - 23: height
 - 43: edge1, edge2
@@ -1382,10 +1382,10 @@
 ### `src/wool.c`
 
 **函數定義（原始檔行號）**
-- 21 `silk_wool_random(random)`
-- 27 `silk_wool_channel(value)`
-- 36 `silk_wool_blend(pixels, x, y, coverage, color)`
-- 51 `silk_wool_stroke_copy(pixels, points, radius, offset_x, offset_y, color)`
+- 21 `silk_wool_generate_random(random)`
+- 27 `silk_wool_clamp_channel(value)`
+- 36 `silk_wool_blend_pixel(pixels, x, y, coverage, color)`
+- 51 `silk_wool_copy_stroke(pixels, points, radius, offset_x, offset_y, color)`
 - 120 `silk_wool_draw_fibre(pixels, x, y, dx, dy, bend, width, color)`
 **變數宣告（原始檔行號：識別字）**
 - 12: x
