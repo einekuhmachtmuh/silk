@@ -1043,11 +1043,17 @@ void silk_renderer_resize(SilkRenderer *r, UINT width, UINT height)
 	{
 		const HRESULT hr = IDXGISwapChain_ResizeBuffers(r->swap_chain, 0u, width, height, DXGI_FORMAT_UNKNOWN, 0u);
 		if (!silk_hresult_ok("resize swap-chain buffers", hr))
+		{
+			r->fatal_error = 1;
 			return;
+		}
 		r->width = width;
 		r->height = height;
 		if (!silk_create_targets(r))
+		{
 			OutputDebugStringA("Silk: resize target creation failed.\n");
+			r->fatal_error = 1;
+		}
 	}
 }
 
@@ -1307,14 +1313,14 @@ int silk_renderer_draw(SilkRenderer *r,
 	if (FAILED(present_result))
 	{
 		char message[256];
-		snprintf(message, sizeof(message), "Silk D3D11: swap-chain Present failed (HRESULT=0x%08lx).\\n", (unsigned long)present_result);
+		snprintf(message, sizeof(message), "Silk D3D11: swap-chain Present failed (HRESULT=0x%08lx).\n", (unsigned long)present_result);
 		OutputDebugStringA(message);
 		if (r->device != NULL)
 		{
 			const HRESULT removed_reason = ID3D11Device_GetDeviceRemovedReason(r->device);
 			if (FAILED(removed_reason))
 			{
-				snprintf(message, sizeof(message), "Silk D3D11: device removed reason (HRESULT=0x%08lx).\\n", (unsigned long)removed_reason);
+				snprintf(message, sizeof(message), "Silk D3D11: device removed reason (HRESULT=0x%08lx).\n", (unsigned long)removed_reason);
 				OutputDebugStringA(message);
 			}
 		}

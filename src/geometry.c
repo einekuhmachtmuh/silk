@@ -4,7 +4,6 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
-#include <string.h>
 
 /* The following profile and shape functions are ported from silk.html.
  * Coordinates and landmarks are in the source model's world-space units. */

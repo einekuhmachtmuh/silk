@@ -259,9 +259,10 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 
 	if (!QueryPerformanceFrequency(&frequency) || frequency.QuadPart <= 0 || !QueryPerformanceCounter(&previous_time))
 	{
-		OutputDebugStringA("Silk: QueryPerformanceCounter initialization failed.\\n");
+		OutputDebugStringA("Silk: QueryPerformanceCounter initialization failed.\n");
 		MessageBoxW(g_app.window, L"無法初始化高精度計時器。", L"Filament Native - 計時器錯誤", MB_OK | MB_ICONERROR);
 		silk_renderer_destroy(&g_app.renderer);
+		DestroyWindow(g_app.window);
 		silk_scene_destroy(&g_app.scene);
 		return 2;
 	}
@@ -287,7 +288,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 			WaitMessage();
 			if (!QueryPerformanceCounter(&previous_time))
 			{
-				OutputDebugStringA("Silk: QueryPerformanceCounter failed while minimized.\\n");
+				OutputDebugStringA("Silk: QueryPerformanceCounter failed while minimized.\n");
 				g_app.running = 0;
 				break;
 			}
@@ -296,7 +297,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 
 		if (!QueryPerformanceCounter(&current_time))
 		{
-			OutputDebugStringA("Silk: QueryPerformanceCounter failed during frame timing.\\n");
+			OutputDebugStringA("Silk: QueryPerformanceCounter failed during frame timing.\n");
 			MessageBoxW(g_app.window, L"讀取高精度計時器失敗。", L"Filament Native - 計時器錯誤", MB_OK | MB_ICONERROR);
 			g_app.running = 0;
 			break;

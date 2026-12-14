@@ -5,7 +5,7 @@ DIST_DIR := dist
 SOURCES := src/main.c src/renderer.c src/renderer_pick.c src/resources.c src/geometry.c src/scene.c src/stitch.c src/skirt.c src/wool.c src/jobs.c
 OBJECTS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES))
 DEPFILES := $(OBJECTS:.o=.d)
-HEADERS := $(wildcard src/*.h)
+HEADERS := $(filter-out src/resource.h,$(wildcard src/*.h))
 SHADERS := shaders/solid.hlsl shaders/cloth_cs.hlsl shaders/stocking.hlsl shaders/skirt.hlsl
 CPPFLAGS := -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602
 CFLAGS := -std=c11 -O3 -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections
