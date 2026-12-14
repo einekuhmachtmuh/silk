@@ -82,26 +82,26 @@ struct SilkSkirtSim
 static const float silk_skirt_phases[SILK_SKIRT_PHASES] = {0.0f, .065f, .14f, .24f, .30f, .40f, .50f, .67f, .86f};
 
 static const float silk_skirt_fold_profile[10][3] = {{0.0f, 0.0f, .035f},
-										 {.065f, .061f, .027f},
-										 {.14f, .108f, .002f},
-										 {.24f, .151f, -.095f},
-										 {.30f, .196f, -.109f},
-										 {.40f, .29f, -.045f},
-										 {.50f, .40f, -.012f},
-										 {.67f, .56f, .008f},
-										 {.86f, .82f, .021f},
-										 {1.0f, 1.0f, .035f}};
+													 {.065f, .061f, .027f},
+													 {.14f, .108f, .002f},
+													 {.24f, .151f, -.095f},
+													 {.30f, .196f, -.109f},
+													 {.40f, .29f, -.045f},
+													 {.50f, .40f, -.012f},
+													 {.67f, .56f, .008f},
+													 {.86f, .82f, .021f},
+													 {1.0f, 1.0f, .035f}};
 
 static const float silk_skirt_initial_hem_profile[10][3] = {{0.0f, 0.0f, 0.0f},
-										 {0.0f, .003f, .0055f},
-										 {0.0f, .009f, .0095f},
-										 {0.0f, .016f, .0105f},
-										 {0.0f, .023f, .0078f},
-										 {0.0f, .026f, .002f},
-										 {.009f, .025f, 0.0f},
-										 {.034f, .023f, 0.0f},
-										 {.057f, .021f, 0.0f},
-										 {.069f, .012f, 0.0f}};
+															{0.0f, .003f, .0055f},
+															{0.0f, .009f, .0095f},
+															{0.0f, .016f, .0105f},
+															{0.0f, .023f, .0078f},
+															{0.0f, .026f, .002f},
+															{.009f, .025f, 0.0f},
+															{.034f, .023f, 0.0f},
+															{.057f, .021f, 0.0f},
+															{.069f, .012f, 0.0f}};
 
 static float silk_skirt_clamp_value(float x, float a, float b)
 {
@@ -166,9 +166,11 @@ static float silk_skirt_calculate_fold_slope(unsigned i, unsigned column)
 	const unsigned count = 10u;
 	float h0, h1, left, right, a, b, w0, w1;
 	if (i == 0u)
-		return (silk_skirt_fold_profile[1][column] - silk_skirt_fold_profile[0][column]) / (silk_skirt_fold_profile[1][0] - silk_skirt_fold_profile[0][0]);
+		return (silk_skirt_fold_profile[1][column] - silk_skirt_fold_profile[0][column]) /
+			   (silk_skirt_fold_profile[1][0] - silk_skirt_fold_profile[0][0]);
 	if (i + 1u == count)
-		return (silk_skirt_fold_profile[i][column] - silk_skirt_fold_profile[i - 1u][column]) / (silk_skirt_fold_profile[i][0] - silk_skirt_fold_profile[i - 1u][0]);
+		return (silk_skirt_fold_profile[i][column] - silk_skirt_fold_profile[i - 1u][column]) /
+			   (silk_skirt_fold_profile[i][0] - silk_skirt_fold_profile[i - 1u][0]);
 	h0 = silk_skirt_fold_profile[i][0] - silk_skirt_fold_profile[i - 1u][0];
 	h1 = silk_skirt_fold_profile[i + 1u][0] - silk_skirt_fold_profile[i][0];
 	left = silk_skirt_fold_profile[i][column] - silk_skirt_fold_profile[i - 1u][column];
@@ -231,9 +233,11 @@ static void silk_skirt_write_vertex_position(SilkVertex *v, SilkVec3 p)
 
 static float silk_skirt_sample_collision_hull(const SilkSkirtSim *sim, float x, float y, float z)
 {
-	float fy = silk_skirt_clamp_value((y - SILK_SKIRT_COLLISION_HULL_MIN_Y) / (SILK_SKIRT_COLLISION_HULL_MAX_Y - SILK_SKIRT_COLLISION_HULL_MIN_Y) * (float)SILK_SKIRT_COLLISION_HULL_Y,
-						   0.0f,
-						   (float)SILK_SKIRT_COLLISION_HULL_Y - .00001f);
+	float fy = silk_skirt_clamp_value((y - SILK_SKIRT_COLLISION_HULL_MIN_Y) /
+										  (SILK_SKIRT_COLLISION_HULL_MAX_Y - SILK_SKIRT_COLLISION_HULL_MIN_Y) *
+										  (float)SILK_SKIRT_COLLISION_HULL_Y,
+									  0.0f,
+									  (float)SILK_SKIRT_COLLISION_HULL_Y - .00001f);
 	float az = atan2f(x, z - SILK_SKIRT_CENTER_Z) / SILK_SKIRT_TAU;
 	float fa = (az - floorf(az)) * (float)SILK_SKIRT_COLLISION_HULL_A;
 	unsigned j = (unsigned)floorf(fy);
@@ -265,7 +269,10 @@ static void silk_skirt_deposit_collision_contact(SilkSkirtSim *sim, float x, flo
 	radial = sqrtf(x * x + (z - SILK_SKIRT_CENTER_Z) * (z - SILK_SKIRT_CENTER_Z));
 	az = atan2f(x, z - SILK_SKIRT_CENTER_Z) / SILK_SKIRT_TAU;
 	ix = (int)floorf((az - floorf(az)) * (float)SILK_SKIRT_COLLISION_HULL_A + .5f);
-	jy = (int)floorf((y - SILK_SKIRT_COLLISION_HULL_MIN_Y) / (SILK_SKIRT_COLLISION_HULL_MAX_Y - SILK_SKIRT_COLLISION_HULL_MIN_Y) * (float)SILK_SKIRT_COLLISION_HULL_Y + .5f);
+	jy = (int)floorf((y - SILK_SKIRT_COLLISION_HULL_MIN_Y) /
+						 (SILK_SKIRT_COLLISION_HULL_MAX_Y - SILK_SKIRT_COLLISION_HULL_MIN_Y) *
+						 (float)SILK_SKIRT_COLLISION_HULL_Y +
+					 .5f);
 	if (ix == (int)SILK_SKIRT_COLLISION_HULL_A)
 		ix = 0;
 	if (jy < 0 || jy > (int)SILK_SKIRT_COLLISION_HULL_Y)
@@ -605,7 +612,8 @@ static float silk_skirt_calculate_waist_support(const SilkSkirtSim *sim, float y
 static float silk_skirt_calculate_fitted_waist_radius(const SilkSkirtSim *sim, float y, float nx, float nz)
 {
 	float radius = silk_skirt_calculate_waist_support(sim, y, nx, nz);
-	float chord = .5f * (silk_skirt_calculate_waist_support(sim, y - .021f, nx, nz) + silk_skirt_calculate_waist_support(sim, y + .021f, nx, nz));
+	float chord = .5f * (silk_skirt_calculate_waist_support(sim, y - .021f, nx, nz) +
+						 silk_skirt_calculate_waist_support(sim, y + .021f, nx, nz));
 	return radius + silk_skirt_clamp_value((chord - radius) * .82f, -.001f, .0028f);
 }
 
@@ -642,7 +650,8 @@ static void silk_skirt_update_waistband(const SilkSkirtSim *sim, const SilkMesh 
 			support = silk_skirt_calculate_fitted_waist_radius(sim, y, nx, nz);
 			along = fmaxf(silk_skirt_calculate_waist_support(sim, y, nx, nz) - .003f, continued);
 			along += (support - along) * silk_skirt_smoothstep(.010f, .051f, y - p.y);
-			ease = (.003f + .008f * fmaxf(0.0f, nz) * fmaxf(0.0f, nz) + .004f * nx * nx) * silk_skirt_smoothstep(0.0f, 1.0f, v);
+			ease = (.003f + .008f * fmaxf(0.0f, nz) * fmaxf(0.0f, nz) + .004f * nx * nx) *
+				   silk_skirt_smoothstep(0.0f, 1.0f, v);
 			thickness = .006f + .005f * powf(sinf(3.14159265358979323846f * v), 2.0f);
 			fitted = along + ease + thickness - .006f * turn;
 			result = j * SILK_SKIRT_WAISTBAND_STRIDE + i;
@@ -666,7 +675,8 @@ static void silk_skirt_flush_vertex_range(void *opaque)
 		{
 			uint32_t id = sim->render_ids[4u * a + q];
 			float w = sim->render_weights[4u * a + q];
-			p = silk_skirt_add_vec3(p, silk_skirt_scale_vec3(silk_skirt_subtract_vec3(sim->position[id], sim->rest[id]), w));
+			p = silk_skirt_add_vec3(
+				p, silk_skirt_scale_vec3(silk_skirt_subtract_vec3(sim->position[id], sim->rest[id]), w));
 		}
 		silk_skirt_write_vertex_position(&job->vertices[a], p);
 	}
@@ -735,8 +745,9 @@ static int silk_skirt_update_airflow(SilkSkirtSim *sim, float time, float streng
 	{
 		float t = phase - sim->flow_delay[i];
 		float envelope = silk_skirt_smoothstep(0.0f, .20f, t) * (1.0f - silk_skirt_smoothstep(.51f, .94f, t));
-		float variation = 1.0f + .115f * sinf(4.9f * t + .65f * cosf((float)i / (float)SILK_SKIRT_SIMULATION_U * SILK_SKIRT_TAU)) +
-						  .055f * sinf(8.3f * t + (float)i / (float)SILK_SKIRT_SIMULATION_U * SILK_SKIRT_TAU * 2.0f);
+		float variation =
+			1.0f + .115f * sinf(4.9f * t + .65f * cosf((float)i / (float)SILK_SKIRT_SIMULATION_U * SILK_SKIRT_TAU)) +
+			.055f * sinf(8.3f * t + (float)i / (float)SILK_SKIRT_SIMULATION_U * SILK_SKIRT_TAU * 2.0f);
 		float speed = (4.58f + .12f * sinf((float)cycle * 1.37f)) * strength * envelope * variation * sim->exposure[i];
 		sim->air_speed[i] = speed;
 		peak = fmaxf(peak, speed);
@@ -745,13 +756,13 @@ static int silk_skirt_update_airflow(SilkSkirtSim *sim, float time, float streng
 }
 
 static void silk_skirt_simulate_fixed_step(SilkSkirtSim *sim,
-							 float dt,
-							 float wind_time,
-							 float wind_strength,
-							 int stocking_active,
-							 int stocking_held,
-							 SilkVec3 stocking_origin,
-							 SilkVec3 stocking_target)
+										   float dt,
+										   float wind_time,
+										   float wind_strength,
+										   int stocking_active,
+										   int stocking_held,
+										   SilkVec3 stocking_origin,
+										   SilkVec3 stocking_target)
 {
 	int windy = silk_skirt_update_airflow(sim, wind_time, wind_strength);
 	int forced = windy || sim->pinch || stocking_active;
@@ -823,12 +834,14 @@ static void silk_skirt_simulate_fixed_step(SilkSkirtSim *sim,
 		if (sim->calm_pose != NULL)
 		{
 			float k = 4.5f + 2.5f * (1.0f - h);
-			acceleration = silk_skirt_add_vec3(acceleration, silk_skirt_scale_vec3(silk_skirt_subtract_vec3(sim->calm_pose[a], p), k));
+			acceleration = silk_skirt_add_vec3(
+				acceleration, silk_skirt_scale_vec3(silk_skirt_subtract_vec3(sim->calm_pose[a], p), k));
 		}
 		acceleration.x += fx;
 		acceleration.y += fy;
 		acceleration.z += fz;
-		sim->position[a] = silk_skirt_add_vec3(p, silk_skirt_add_vec3(velocity, silk_skirt_scale_vec3(acceleration, dt * dt)));
+		sim->position[a] =
+			silk_skirt_add_vec3(p, silk_skirt_add_vec3(velocity, silk_skirt_scale_vec3(acceleration, dt * dt)));
 		sim->previous[a] = p;
 	}
 	for (iteration = 0u; iteration < 3u; ++iteration)
@@ -850,7 +863,8 @@ static void silk_skirt_simulate_fixed_step(SilkSkirtSim *sim,
 				continue;
 			correction = (len - link->rest_length) / len * link->stiffness / w;
 			sim->position[a0] = silk_skirt_add_vec3(sim->position[a0], silk_skirt_scale_vec3(delta, correction * wa));
-			sim->position[b0] = silk_skirt_subtract_vec3(sim->position[b0], silk_skirt_scale_vec3(delta, correction * wb));
+			sim->position[b0] =
+				silk_skirt_subtract_vec3(sim->position[b0], silk_skirt_scale_vec3(delta, correction * wb));
 		}
 		if (sim->pinch)
 		{
@@ -860,7 +874,8 @@ static void silk_skirt_simulate_fixed_step(SilkSkirtSim *sim,
 				uint32_t id = pin->index;
 				float w = pin->weight * sim->mobility[id];
 				SilkVec3 target = silk_skirt_add_vec3(pin->origin, sim->grab_delta);
-				sim->position[id] = silk_skirt_add_vec3(sim->position[id], silk_skirt_scale_vec3(silk_skirt_subtract_vec3(target, sim->position[id]), w));
+				sim->position[id] = silk_skirt_add_vec3(
+					sim->position[id], silk_skirt_scale_vec3(silk_skirt_subtract_vec3(target, sim->position[id]), w));
 			}
 		}
 		for (a = 0u; a < SILK_SKIRT_SIMULATION_NODE_COUNT; ++a)
@@ -874,10 +889,12 @@ static void silk_skirt_simulate_fixed_step(SilkSkirtSim *sim,
 		float mix = 1.0f - remaining / fmaxf(1.0e-9f, previous);
 		for (a = 0u; a < SILK_SKIRT_SIMULATION_NODE_COUNT; ++a)
 		{
-			sim->position[a] =
-				silk_skirt_add_vec3(sim->position[a], silk_skirt_scale_vec3(silk_skirt_subtract_vec3(sim->calm_pose[a], sim->position[a]), mix));
-			sim->previous[a] =
-				silk_skirt_add_vec3(sim->previous[a], silk_skirt_scale_vec3(silk_skirt_subtract_vec3(sim->calm_pose[a], sim->previous[a]), mix));
+			sim->position[a] = silk_skirt_add_vec3(
+				sim->position[a],
+				silk_skirt_scale_vec3(silk_skirt_subtract_vec3(sim->calm_pose[a], sim->position[a]), mix));
+			sim->previous[a] = silk_skirt_add_vec3(
+				sim->previous[a],
+				silk_skirt_scale_vec3(silk_skirt_subtract_vec3(sim->calm_pose[a], sim->previous[a]), mix));
 		}
 	}
 	sim->dirty = 1;
@@ -929,7 +946,8 @@ static void silk_skirt_create_constraint_links(SilkSkirtSim *sim)
 			{
 				silk_skirt_add_constraint_link(sim, a, silk_skirt_get_node_index(i, j + 1u), .95f);
 				silk_skirt_add_constraint_link(sim, a, silk_skirt_get_node_index(i + 1u, j + 1u), .38f);
-				silk_skirt_add_constraint_link(sim, a, silk_skirt_get_node_index(i + SILK_SKIRT_SIMULATION_U - 1u, j + 1u), .38f);
+				silk_skirt_add_constraint_link(
+					sim, a, silk_skirt_get_node_index(i + SILK_SKIRT_SIMULATION_U - 1u, j + 1u), .38f);
 			}
 			if (j + 1u < SILK_SKIRT_SIMULATION_V)
 				silk_skirt_add_constraint_link(sim, a, silk_skirt_get_node_index(i, j + 2u), .35f);
@@ -951,7 +969,8 @@ static void silk_skirt_create_render_map(SilkSkirtSim *sim, const SilkMesh *mesh
 		uint32_t j, col;
 		while (k + 1u < SILK_SKIRT_PHASES && silk_skirt_phases[k + 1u] < phase)
 			++k;
-		fx = (phase - silk_skirt_phases[k]) / ((k + 1u < SILK_SKIRT_PHASES ? silk_skirt_phases[k + 1u] : 1.0f) - silk_skirt_phases[k]);
+		fx = (phase - silk_skirt_phases[k]) /
+			 ((k + 1u < SILK_SKIRT_PHASES ? silk_skirt_phases[k + 1u] : 1.0f) - silk_skirt_phases[k]);
 		fy = vertex->uv[1] * (float)SILK_SKIRT_SIMULATION_V;
 		j = (uint32_t)fminf((float)(SILK_SKIRT_SIMULATION_V - 1u), floorf(fy));
 		t = fy - (float)j;
@@ -964,7 +983,8 @@ static void silk_skirt_create_render_map(SilkSkirtSim *sim, const SilkMesh *mesh
 		sim->render_weights[4u * id + 1u] = fx * (1.0f - t);
 		sim->render_weights[4u * id + 2u] = (1.0f - fx) * t;
 		sim->render_weights[4u * id + 3u] = fx * t;
-		sim->render_clearance[id] = .016f * silk_skirt_calculate_fold_depth(phase) * silk_skirt_calculate_pleat_factor(vertex->uv[1]);
+		sim->render_clearance[id] =
+			.016f * silk_skirt_calculate_fold_depth(phase) * silk_skirt_calculate_pleat_factor(vertex->uv[1]);
 		sim->render_rest[id] = silk_skirt_read_vertex_position(vertex);
 	}
 }
@@ -999,7 +1019,8 @@ int silk_skirt_init(SilkSceneData *scene, const float *hull_radii, const SilkVec
 			sim->previous[id] = p;
 			sim->mobility[id] = silk_skirt_clamp_value((.97f - v) * 7.0f, 0.0f, 1.0f);
 			sim->hem[id] = powf(1.0f - v, 1.27f);
-			sim->clearance[id] = .016f * silk_skirt_calculate_fold_depth(silk_skirt_phases[i % SILK_SKIRT_PHASES]) * silk_skirt_calculate_pleat_factor(v);
+			sim->clearance[id] = .016f * silk_skirt_calculate_fold_depth(silk_skirt_phases[i % SILK_SKIRT_PHASES]) *
+								 silk_skirt_calculate_pleat_factor(v);
 		}
 	}
 	for (a = 0u; a < SILK_SKIRT_SIMULATION_NODE_COUNT; ++a)
@@ -1020,14 +1041,16 @@ int silk_skirt_init(SilkSceneData *scene, const float *hull_radii, const SilkVec
 		for (a = 0u; a < SILK_SKIRT_SIMULATION_NODE_COUNT; ++a)
 		{
 			uint32_t row = a / SILK_SKIRT_SIMULATION_U, col = a % SILK_SKIRT_SIMULATION_U;
-			uint32_t left = silk_skirt_get_node_index((col + SILK_SKIRT_SIMULATION_U - 1u) % SILK_SKIRT_SIMULATION_U, row);
+			uint32_t left =
+				silk_skirt_get_node_index((col + SILK_SKIRT_SIMULATION_U - 1u) % SILK_SKIRT_SIMULATION_U, row);
 			uint32_t right = silk_skirt_get_node_index(col + 1u, row);
 			uint32_t up = silk_skirt_get_node_index(col, row < SILK_SKIRT_SIMULATION_V ? row + 1u : row);
 			uint32_t down = silk_skirt_get_node_index(col, row ? row - 1u : row);
 			SilkVec3 tx = silk_skirt_subtract_vec3(sim->rest[right], sim->rest[left]);
 			SilkVec3 sy = silk_skirt_subtract_vec3(sim->rest[up], sim->rest[down]);
 			float area = .25f * silk_skirt_length_vec3(silk_skirt_cross_vec3(tx, sy));
-			sim->mobility[a] *= silk_skirt_clamp_value(mean_area / fmaxf(.00001f, area), .55f, 1.32f) * sim->air_response[a];
+			sim->mobility[a] *=
+				silk_skirt_clamp_value(mean_area / fmaxf(.00001f, area), .55f, 1.32f) * sim->air_response[a];
 		}
 	}
 	silk_skirt_create_constraint_links(sim);
@@ -1039,8 +1062,14 @@ int silk_skirt_init(SilkSceneData *scene, const float *hull_radii, const SilkVec
 	if (!silk_skirt_create_hem_mesh(sim, &scene->hem_facing) || !silk_skirt_create_waistband(&scene->waistband))
 		return 0;
 	for (i = 0u; i < 208u; ++i)
-		silk_skirt_simulate_fixed_step(
-			sim, SILK_SKIRT_FIXED_TIME_STEP, 0.0f, 0.0f, 0, 0, (SilkVec3){0.0f, 0.0f, 0.0f}, (SilkVec3){0.0f, 0.0f, 0.0f});
+		silk_skirt_simulate_fixed_step(sim,
+									   SILK_SKIRT_FIXED_TIME_STEP,
+									   0.0f,
+									   0.0f,
+									   0,
+									   0,
+									   (SilkVec3){0.0f, 0.0f, 0.0f},
+									   (SilkVec3){0.0f, 0.0f, 0.0f});
 	sim->calm_pose = (SilkVec3 *)malloc(SILK_SKIRT_SIMULATION_NODE_COUNT * sizeof(SilkVec3));
 	if (sim->calm_pose == NULL)
 		return 0;
@@ -1130,7 +1159,8 @@ int silk_skirt_begin_drag(SilkSceneData *scene, const uint32_t triangle[3], cons
 		anchor = silk_skirt_scale_vec3(anchor, 1.0f / total);
 	for (a = 0u; a < SILK_SKIRT_SIMULATION_NODE_COUNT; ++a)
 	{
-		float d2 = silk_skirt_dot_vec3(silk_skirt_subtract_vec3(sim->position[a], anchor), silk_skirt_subtract_vec3(sim->position[a], anchor));
+		float d2 = silk_skirt_dot_vec3(silk_skirt_subtract_vec3(sim->position[a], anchor),
+									   silk_skirt_subtract_vec3(sim->position[a], anchor));
 		if (d2 < best)
 		{
 			best = d2;
@@ -1206,13 +1236,13 @@ void silk_skirt_update(SilkSceneData *scene,
 			}
 		}
 		silk_skirt_simulate_fixed_step(sim,
-						 SILK_SKIRT_FIXED_TIME_STEP,
-						 fmaxf(0.0f, wind_time - sim->accumulator + SILK_SKIRT_FIXED_TIME_STEP),
-						 wind_strength,
-						 stocking_active,
-						 stocking_held,
-						 stocking_origin,
-						 stocking_target);
+									   SILK_SKIRT_FIXED_TIME_STEP,
+									   fmaxf(0.0f, wind_time - sim->accumulator + SILK_SKIRT_FIXED_TIME_STEP),
+									   wind_strength,
+									   stocking_active,
+									   stocking_held,
+									   stocking_origin,
+									   stocking_target);
 		sim->accumulator -= SILK_SKIRT_FIXED_TIME_STEP;
 	}
 	silk_skirt_flush_mesh(sim, scene);
