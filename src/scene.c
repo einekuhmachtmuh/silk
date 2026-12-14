@@ -50,34 +50,34 @@ int silk_scene_build(SilkSceneData *scene)
 		return 0;
 	}
 	memset(scene, 0, sizeof(*scene));
-	silk_prepare_arch_offsets();
+	silk_geometry_prepare_arch_offsets();
 	if (!silk_jobs_init(0u))
 	{
 		OutputDebugStringA("Silk scene: worker pool unavailable; using sequential geometry construction.\n");
-		silk_build_body(scene);
-		silk_build_stockings(scene);
-		silk_build_skirt(scene);
+		silk_geometry_build_body(scene);
+		silk_geometry_build_stockings(scene);
+		silk_geometry_build_skirt(scene);
 	}
 	else
 	{
-		body_submitted = silk_jobs_submit(silk_build_body, scene);
-		hosiery_submitted = silk_jobs_submit(silk_build_stockings, scene);
+		body_submitted = silk_jobs_submit(silk_geometry_build_body, scene);
+		hosiery_submitted = silk_jobs_submit(silk_geometry_build_stockings, scene);
 		silk_jobs_wait();
 		if (!body_submitted)
 		{
 			OutputDebugStringA("Silk scene: body build job was not queued; running it on the caller thread.\n");
-			silk_build_body(scene);
+			silk_geometry_build_body(scene);
 		}
 		if (!hosiery_submitted)
 		{
 			OutputDebugStringA("Silk scene: hosiery build job was not queued; running it on the caller thread.\n");
-			silk_build_stockings(scene);
+			silk_geometry_build_stockings(scene);
 		}
-		silk_build_skirt(scene);
+		silk_geometry_build_skirt(scene);
 	}
 	if (!silk_stitch_build(scene))
 		OutputDebugStringA("Silk scene: shared stitch topology construction failed.\n");
-	silk_build_stock_attributes(scene);
+	silk_geometry_build_stock_attributes(scene);
 	return silk_scene_is_complete(scene);
 }
 
