@@ -1083,7 +1083,7 @@
 - 38: index
 - 39: origin
 - 40: weight
-- 43: m
+- 43: SilkSkirtSim
 - 45: rest
 - 46: position
 - 47: previous
@@ -1128,15 +1128,9 @@
 - 131: r
 - 147: r
 - 153: length
-- 158: x
-- 159: y
-- 160: z
 - 167: h0, h1, left, right, a, b, w0, w1
 - 188: h, t, q, m0, m1
 - 221: p
-- 227: position
-- 228: position
-- 229: position
 - 234: fy
 - 237: az
 - 238: fa
@@ -1149,9 +1143,7 @@
 - 249: hi
 - 260: radial, az, r
 - 261: ix, jy, j, i
-- 262: m
-- 286: hull_contact
-- 288: hull_contact
+- 262: norm
 - 295: x
 - 296: z
 - 297: y
@@ -1159,46 +1151,29 @@
 - 299: padding
 - 300: support
 - 303: scale
-- 304: x
-- 305: z
 - 311: link
 - 312: d
-- 316: a
-- 317: b
-- 319: rest_length
-- 320: stiffness
 - 325: i
-- 328: normal
-- 329: normal
-- 330: normal
 - 334: ia, ib, ic
 - 335: a
 - 336: b
 - 337: c
 - 338: n
 - 351: n
-- 353: normal
-- 354: normal
-- 355: normal
 - 359: rows
 - 362: a
 - 363: b
 - 364: n0
 - 365: n1
 - 366: n
-- 368: normal
-- 369: normal
-- 370: normal
 - 382: col, pass
 - 383: hem_segments
 - 384: row_width
 - 385: v
 - 388: p
 - 389: angle
-- 391: waist_angles
 - 395: p
 - 396: angle
-- 398: hem_angles
 - 404: next
 - 405: turn
 - 406: space
@@ -1206,8 +1181,6 @@
 - 416: end
 - 419: lo
 - 420: hi
-- 421: hem_angles
-- 423: hem_angles
 - 427: seam
 - 428: top
 - 429: seam_y
@@ -1222,29 +1195,10 @@
 - 452: j, i, cursor
 - 453: initial_count
 - 454: appended_count
-- 455: hem_rows
-- 456: hem_turn
-- 457: vertex_count
-- 458: index_count
-- 459: vertices
-- 460: indices
 - 467: v
-- 468: hem_turn
-- 469: hem_turn
-- 472: hem_turn
-- 473: hem_turn
-- 474: hem_turn
 - 479: id
-- 480: uv
-- 481: uv
 - 488: a
 - 489: b
-- 490: indices
-- 491: indices
-- 492: indices
-- 493: indices
-- 494: indices
-- 495: indices
 - 503: j, i
 - 504: shell
 - 507: v
@@ -1268,21 +1222,9 @@
 - 553: begin
 - 554: end
 - 559: i, j, cursor
-- 560: vertex_count
-- 561: index_count
-- 562: vertices
-- 563: indices
 - 570: v
-- 571: uv
-- 572: uv
 - 579: a
 - 580: b
-- 581: indices
-- 582: indices
-- 583: indices
-- 584: indices
-- 585: indices
-- 586: indices
 - 594: front
 - 600: skin
 - 601: layers
@@ -1307,35 +1249,22 @@
 - 664: p
 - 667: id
 - 668: w
-- 677: m
 - 681: jobs
 - 682: vertices
 - 683: i, submitted
-- 688: sim
-- 689: vertices
-- 690: begin
-- 691: end
-- 703: dirty
-- 704: gpu_dirty
 - 709: phase
 - 710: cycle
 - 711: i
 - 712: peak
 - 719: heading
-- 720: last_gust
-- 722: wind_x
-- 723: wind_z
 - 726: x
 - 727: z
 - 728: along
 - 729: radius
-- 730: flow_delay
-- 731: exposure
 - 736: t
 - 737: envelope
 - 738: variation
 - 740: speed
-- 741: air_speed
 - 748: dt
 - 749: wind_time
 - 750: wind_strength
@@ -1346,8 +1275,6 @@
 - 757: forced
 - 758: a, iteration, q
 - 759: damping
-- 761: awake
-- 763: awake
 - 771: h, memory, fx, fy, fz
 - 772: speed
 - 773: p, previous, velocity, acceleration
@@ -1357,16 +1284,11 @@
 - 792: normal
 - 793: relative
 - 794: normal_speed, pressure, drag, inverse_density, lift, rx, rz, outward
-- 796: x
-- 797: y
-- 798: z
 - 813: dx
 - 814: dz
 - 815: reach
 - 816: influence
 - 825: k
-- 831: position
-- 832: previous
 - 836: reverse
 - 839: e
 - 840: link
@@ -1374,43 +1296,15 @@
 - 842: wa, wb, w
 - 843: delta
 - 844: len, correction
-- 852: position
-- 853: position
 - 859: pin
 - 860: id
 - 861: w
 - 862: target
-- 863: position
 - 872: remaining
 - 873: previous
 - 874: mix
-- 877: position
-- 879: previous
-- 883: dirty
 - 888: hull_count
 - 889: render_count
-- 890: rest
-- 891: position
-- 892: previous
-- 893: calm_pose
-- 894: mobility
-- 895: hem
-- 896: clearance
-- 897: air_response
-- 898: air_speed
-- 899: flow_delay
-- 900: exposure
-- 901: links
-- 902: render_ids
-- 903: render_weights
-- 904: render_clearance
-- 905: render_rest
-- 906: hull_radii
-- 907: hull_contact
-- 908: pins
-- 909: hem_angles
-- 910: waist_angles
-- 914: waist_angles
 - 919: j, i
 - 924: a
 - 942: id
@@ -1421,30 +1315,13 @@
 - 949: k
 - 950: fx, fy, t
 - 951: j, col
-- 959: render_ids
-- 960: render_ids
-- 961: render_ids
-- 962: render_ids
-- 963: render_weights
-- 964: render_weights
-- 965: render_weights
-- 966: render_weights
-- 967: render_clearance
-- 968: render_rest
 - 974: sim
 - 975: j, i, a
 - 976: total_area
-- 983: skirt_sim
 - 987: hull_count
 - 994: id
 - 995: v
 - 996: p
-- 997: rest
-- 998: position
-- 999: previous
-- 1000: mobility
-- 1001: hem
-- 1002: clearance
 - 1007: row
 - 1008: col
 - 1009: left
@@ -1453,7 +1330,6 @@
 - 1012: down
 - 1013: tx
 - 1014: sy
-- 1015: air_response
 - 1019: mean_area
 - 1022: row, col
 - 1023: left
@@ -1463,18 +1339,7 @@
 - 1027: tx
 - 1028: sy
 - 1029: area
-- 1035: wind_x
-- 1036: wind_z
-- 1037: last_gust
-- 1038: awake
-- 1043: SKIRT_FIXED_DT, f
-- 1044: calm_pose
-- 1048: awake
-- 1049: dirty
-- 1051: gpu_dirty
-- 1052: initialized
 - 1058: sim
-- 1088: skirt_sim
 - 1099: sim
 - 1100: attachment
 - 1101: anchor
@@ -1484,25 +1349,9 @@
 - 1117: id
 - 1133: d2
 - 1141: pin
-- 1142: index
-- 1143: origin
-- 1144: weight
 - 1149: pin
-- 1150: index
-- 1151: origin
-- 1152: weight
-- 1154: pinch
-- 1155: grab_delta
-- 1156: awake
-- 1157: dirty
 - 1163: sim
-- 1166: grab_delta
-- 1167: awake
-- 1168: dirty
 - 1173: sim
-- 1176: pinch
-- 1177: pin_count
-- 1178: awake
 - 1182: dt
 - 1183: wind_time
 - 1184: wind_strength
@@ -1514,8 +1363,6 @@
 - 1203: p
 - 1223: sim
 - 1224: dirty
-- 1228: gpu_dirty
-
 **巨集／enum 常數／結構或 cbuffer 型別**
 `SKIRT_SECTORS`、`SKIRT_PHASES`、`SKIRT_SIM_U (SKIRT_SECTORS * SKIRT_PHASES)`、`SKIRT_SIM_V`、`SKIRT_SIM_COUNT (SKIRT_SIM_U * (SKIRT_SIM_V + 1u)`、`SKIRT_RENDER_U`、`SKIRT_RENDER_V`、`SKIRT_RENDER_STRIDE (SKIRT_RENDER_U + 1u)`、`SKIRT_HULL_Y`、`SKIRT_HULL_A`、`SKIRT_HULL_STRIDE (SKIRT_HULL_A + 1u)`、`SKIRT_HULL_MIN_Y`、`SKIRT_HULL_MAX_Y`、`SKIRT_CENTER_Z (-.048f)`、`SKIRT_TAU`、`SKIRT_FIXED_DT (1.0f / 90.0f)`、`SKIRT_WAIST_ROWS`、`SKIRT_WAIST_STRIDE`、`SilkSkirtLink`、`SilkSkirtPin`、`SilkSkirtSim`、`SilkSkirtFlushJob`、`(anonymous)`
 
@@ -1530,7 +1377,6 @@
 - 10: stocking_active
 - 11: stocking_held
 - 12: stocking_origin
-
 **巨集／enum 常數／結構或 cbuffer 型別**
 `SILK_SKIRT_H`
 
@@ -1567,14 +1413,6 @@
 - 70: z
 - 71: slot
 - 82: id
-- 83: stock_stitch_ids
-- 92: x
-- 93: y
-- 94: z
-- 95: node
-- 96: stock_stitch_ids
-- 97: representative
-- 98: copy_count
 - 105: vertex_count
 - 106: index_count
 - 107: hash_capacity, mask, node_count, edge_count, unique_edges
@@ -1583,10 +1421,6 @@
 - 110: edges
 - 111: face_refs
 - 112: degree, write
-- 124: stock_stitch_ids
-- 125: stitch_nodes
-- 133: node
-- 135: stock_stitch_ids
 - 139: a
 - 140: b
 - 141: c
@@ -1595,10 +1429,6 @@
 - 156: k
 - 158: x, y
 - 163: temp
-- 182: stitch_adjacency_count
-- 183: stitch_adjacency
-- 190: adjacent_offset
-- 191: adjacent_count
 - 205: a
 - 206: b
 - 207: c
@@ -1606,32 +1436,11 @@
 - 209: SILK_STITCH_INVALID
 - 213: k
 - 215: id
-- 218: node
-- 219: face
-- 230: b
-- 237: face_offset
-- 240: stitch_face_count
-- 243: stitch_faces
-- 252: b
-- 256: stitch_node_count
-- 279: stock_stitch_ids
-- 280: stitch_nodes
-- 281: stitch_adjacency
-- 282: stitch_faces
-- 283: stitch_node_count
-- 284: stitch_adjacency_count
-- 285: stitch_face_count
-- 286: stitch_shared_node_count
 - 299: i
-- 305: weight
-- 306: load_weight
-- 308: stitch_patch_active
-- 309: stitch_weights_dirty
 - 314: seen
 - 315: queue
 - 316: head, tail, anchor
 - 317: result
-- 320: stitch_node_count
 - 334: id
 - 335: node
 - 336: sample
@@ -1641,22 +1450,7 @@
 - 340: distance
 - 341: k
 - 347: remain
-- 348: weight
-- 349: load_weight
 - 353: other
-- 361: stitch_patch_active
-- 362: stitch_weights_dirty
-- 379: stock_stitch_ids
-- 380: stitch_nodes
-- 381: stitch_adjacency
-- 382: stitch_faces
-- 383: stitch_node_count
-- 384: stitch_adjacency_count
-- 385: stitch_face_count
-- 386: stitch_shared_node_count
-- 387: stitch_patch_active
-- 388: stitch_weights_dirty
-
 **巨集／enum 常數／結構或 cbuffer 型別**
 `SILK_STITCH_INVALID`、`SILK_STITCH_PATCH_RADIUS_X`、`SILK_STITCH_PATCH_RADIUS_Y`、`SILK_STITCH_PATCH_TOP`、`SilkStitchHashEntry`、`SilkStitchEdge`、`SilkStitchFaceRef`
 
@@ -1666,7 +1460,6 @@
 - 無
 **變數宣告（原始檔行號：識別字）**
 - 無
-
 **巨集／enum 常數／結構或 cbuffer 型別**
 `SILK_STITCH_H`
 
@@ -1682,57 +1475,16 @@
 - 17: create
 - 33: x
 - 34: y
-- 37: drag_enabled
-- 38: drag_index
-- 39: skirt_drag
-- 40: drag_delta
-- 41: drag_settle_time
-- 42: camera_drag
-- 43: drag_origin_x
-- 44: drag_origin_y
-- 49: drag_index
-- 50: drag_enabled
-- 52: drag_point
-- 56: skirt_drag
-- 62: camera_drag
-- 63: drag_yaw
-- 64: drag_pitch
 - 71: x
 - 72: y
-- 76: drag_point
-- 78: x
-- 79: y
-- 80: z
-- 84: drag_delta
-- 90: yaw
-- 91: pitch
-- 101: drag_enabled
-- 102: drag_settle_time
-- 106: drag_enabled
-- 107: drag_index
-- 111: skirt_drag
-- 112: camera_drag
-- 120: distance
 - 140: wc
 - 141: rect
 - 142: style
 - 143: class_name
-- 146: cbSize
-- 147: style
-- 148: lpfnWndProc
-- 149: hInstance
-- 150: hCursor
-- 151: hbrBackground
-- 152: lpszClassName
-- 157: window
-- 163: left
-- 164: top
-- 167: instance
 - 174: path
 - 175: length
 - 176: attributes
 - 177: i
-
 **巨集／enum 常數／結構或 cbuffer 型別**
 無
 
@@ -1748,7 +1500,6 @@
 - 12: x
 - 13: y
 - 18: state
-- 23: state
 - 38: pixel
 - 39: c
 - 52: points
@@ -1779,8 +1530,6 @@
 - 129: i
 - 133: t
 - 134: inverse
-- 135: x
-- 136: y
 - 149: j
 - 157: pixels
 - 158: random
@@ -1806,7 +1555,6 @@
 - 196: bend
 - 197: color
 - 198: width
-
 **巨集／enum 常數／結構或 cbuffer 型別**
 `SILK_WOOL_SIZE`、`SILK_WOOL_BYTES (SILK_WOOL_SIZE * SILK_WOOL_SIZE * 4u)`、`SILK_WOOL_CURVE_STEPS`、`SilkWoolPoint`、`SilkWoolRandom`
 
@@ -1816,7 +1564,6 @@
 - 無
 **變數宣告（原始檔行號：識別字）**
 - 無
-
 **巨集／enum 常數／結構或 cbuffer 型別**
 `SILK_WOOL_H`
 
@@ -1830,15 +1577,12 @@
 - 6: srv
 - 7: expected_width
 - 10: desc
-- 25: Width
-- 26: Height
 - 33: renderer
 - 34: requested
 - 35: obtained
 - 36: hr
 - 37: error
 - 38: success
-
 **巨集／enum 常數／結構或 cbuffer 型別**
 無
 
@@ -1853,26 +1597,6 @@
 - 15: indices
 - 16: particles
 - 17: shared
-- 19: rest
-- 20: rest
-- 21: rest
-- 22: rest
-- 23: rest
-- 24: rest
-- 25: rest
-- 26: rest
-- 27: rest
-- 29: rest
-- 30: rest
-- 31: rest
-- 32: rest
-- 33: rest
-- 34: rest
-- 36: particles
-- 37: stock_indices
-- 38: stock_vertex_count
-- 39: stock_index_count
-
 **巨集／enum 常數／結構或 cbuffer 型別**
 無
 
@@ -1886,7 +1610,6 @@
 - 14: i
 - 15: proud_pixels
 - 33: pixel
-
 **巨集／enum 常數／結構或 cbuffer 型別**
 `WOOL_SIZE`、`WOOL_CHANNELS`、`WOOL_BYTES (WOOL_SIZE * WOOL_SIZE * WOOL_CHANNELS)`
 
@@ -1903,7 +1626,6 @@
 - 13: target
 - 18: semantics
 - 19: formats
-- 20: DXGI_FORMAT_R32G32B32_FLOAT
 - 21: offsets
 - 22: elements
 - 23: feature_level
@@ -1912,23 +1634,10 @@
 - 26: layout
 - 27: hr
 - 28: i
-- 33: SemanticName
-- 34: Format
-- 35: AlignedByteOffset
-- 36: InputSlotClass
-- 40: D3D_DRIVER_TYPE_WARP, NULL, u, D3D11_SDK_VERSION, device, feature_level
 - 73: code
 - 74: errors
 - 75: hr
-- 78: entry
-- 79: target
 - 80: D3DCOMPILE_OPTIMIZATION_LEVEL3
-- 88: file
-- 89: entry
-- 90: target
-- 101: file
-- 102: entry
-- 103: target
 - 121: executable
 - 122: candidate
 - 123: separator
@@ -1939,8 +1648,6 @@
 - 157: path
 - 158: test
 - 159: i
-- 181: file
-
 **巨集／enum 常數／結構或 cbuffer 型別**
 `COBJMACROS`、`ShaderCase`
 
