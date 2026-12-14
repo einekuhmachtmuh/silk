@@ -750,7 +750,7 @@
 - 20 `silk_camera_overview_height(r)`
 - 26 `silk_camera_height(r)`
 - 30 `silk_camera_target_y(r)`
-- 34 `silk_ray_triangle(origin, direction, a, b, c, distance, bary_u, bary_v)`
+- 34 `silk_renderer_intersect_ray_triangle(origin, direction, a, b, c, distance, bary_u, bary_v)`
 - 66 `silk_renderer_pick_surface(r, scene, mouse_x, mouse_y, hit)`
 - 272 `silk_renderer_pick_particle(r, scene, mouse_x, mouse_y, particle_index)`
 - 283 `silk_renderer_skirt_drag_delta(r, dx, dy)`
@@ -1277,10 +1277,10 @@
 ### `src/stitch.c`
 
 **函數定義（原始檔行號）**
-- 31 `silk_stitch_hash(x, y, z)`
-- 40 `silk_stitch_edge_compare(left, right)`
-- 50 `silk_stitch_face_compare(left, right)`
-- 64 `silk_stitch_vertex(scene, table, mask, particle, node_count)`
+- 31 `silk_stitch_compute_hash(x, y, z)`
+- 40 `silk_stitch_compare_edges(left, right)`
+- 50 `silk_stitch_compare_faces(left, right)`
+- 64 `silk_stitch_get_or_create_node(scene, table, mask, particle, node_count)`
 - 103 `silk_stitch_build_topology(scene)`
 - 290 `silk_stitch_build(scene)`
 - 297 `silk_stitch_end_patch(scene)`

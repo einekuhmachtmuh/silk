@@ -31,7 +31,7 @@ static float silk_camera_target_y(const SilkRenderer *r)
 {
 	return 4.357f - silk_camera_overview_height(r) * 0.5f;
 }
-static int silk_ray_triangle(SilkVec3 origin,
+static int silk_renderer_intersect_ray_triangle(SilkVec3 origin,
 							 SilkVec3 direction,
 							 SilkVec3 a,
 							 SilkVec3 b,
@@ -116,7 +116,7 @@ int silk_renderer_pick_surface(
 		c = (SilkVec3){scene->body.vertices[ic].position[0],
 					   scene->body.vertices[ic].position[1],
 					   scene->body.vertices[ic].position[2]};
-		if (silk_ray_triangle(origin, direction, a, b, c, &distance, &u, &v) && distance < best)
+		if (silk_renderer_intersect_ray_triangle(origin, direction, a, b, c, &distance, &u, &v) && distance < best)
 		{
 			best = distance;
 			hit->surface = SILK_PICK_BLOCKED;
@@ -152,7 +152,7 @@ int silk_renderer_pick_surface(
 		c = (SilkVec3){scene->hem_facing.vertices[hc].position[0],
 					   scene->hem_facing.vertices[hc].position[1],
 					   scene->hem_facing.vertices[hc].position[2]};
-		if (!silk_ray_triangle(origin, direction, a, b, c, &distance, &u, &v) || distance >= best)
+		if (!silk_renderer_intersect_ray_triangle(origin, direction, a, b, c, &distance, &u, &v) || distance >= best)
 			continue;
 		w = 1.0f - u - v;
 		uvx = scene->hem_facing.vertices[ha].uv[0] * w + scene->hem_facing.vertices[hb].uv[0] * u +
@@ -213,7 +213,7 @@ int silk_renderer_pick_surface(
 		c = (SilkVec3){scene->skirt.vertices[ic].position[0],
 					   scene->skirt.vertices[ic].position[1],
 					   scene->skirt.vertices[ic].position[2]};
-		if (silk_ray_triangle(origin, direction, a, b, c, &distance, &u, &v) && distance < best)
+		if (silk_renderer_intersect_ray_triangle(origin, direction, a, b, c, &distance, &u, &v) && distance < best)
 		{
 			best = distance;
 			hit->surface = SILK_PICK_SKIRT;
@@ -244,7 +244,7 @@ int silk_renderer_pick_surface(
 			a = (SilkVec3){pa->rest[0], pa->rest[1], pa->rest[2]};
 			b = (SilkVec3){pb->rest[0], pb->rest[1], pb->rest[2]};
 			c = (SilkVec3){pc->rest[0], pc->rest[1], pc->rest[2]};
-			if (silk_ray_triangle(origin, direction, a, b, c, &distance, &u, &v) && distance < best)
+			if (silk_renderer_intersect_ray_triangle(origin, direction, a, b, c, &distance, &u, &v) && distance < best)
 			{
 				best = distance;
 				hit->surface = SILK_PICK_STOCKING;

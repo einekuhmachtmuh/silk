@@ -28,7 +28,7 @@ typedef struct SilkStitchFaceRef
 	SilkStitchFace face;
 } SilkStitchFaceRef;
 
-static uint32_t silk_stitch_hash(int32_t x, int32_t y, int32_t z)
+static uint32_t silk_stitch_compute_hash(int32_t x, int32_t y, int32_t z)
 {
 	uint32_t h = (uint32_t)x * 0x8da6b343u;
 	h ^= (uint32_t)y * 0xd8163841u;
@@ -37,7 +37,7 @@ static uint32_t silk_stitch_hash(int32_t x, int32_t y, int32_t z)
 	return h;
 }
 
-static int silk_stitch_edge_compare(const void *left, const void *right)
+static int silk_stitch_compare_edges(const void *left, const void *right)
 {
 	const SilkStitchEdge *a = (const SilkStitchEdge *)left;
 	const SilkStitchEdge *b = (const SilkStitchEdge *)right;
@@ -47,7 +47,7 @@ static int silk_stitch_edge_compare(const void *left, const void *right)
 	return (a->b > b->b) - (a->b < b->b);
 }
 
-static int silk_stitch_face_compare(const void *left, const void *right)
+static int silk_stitch_compare_faces(const void *left, const void *right)
 {
 	const SilkStitchFaceRef *a = (const SilkStitchFaceRef *)left;
 	const SilkStitchFaceRef *b = (const SilkStitchFaceRef *)right;
@@ -61,14 +61,14 @@ static int silk_stitch_face_compare(const void *left, const void *right)
 	return (a->face.c > b->face.c) - (a->face.c < b->face.c);
 }
 
-static uint32_t silk_stitch_vertex(
+static uint32_t silk_stitch_get_or_create_node(
 	SilkSceneData *scene, SilkStitchHashEntry *table, uint32_t mask, uint32_t particle, uint32_t *node_count)
 {
 	const SilkParticle *p = &scene->particles[particle];
 	const int32_t x = (int32_t)floor((double)p->rest[0] * 100000.0 + 0.5);
 	const int32_t y = (int32_t)floor((double)p->rest[1] * 100000.0 + 0.5);
 	const int32_t z = (int32_t)floor((double)p->rest[2] * 100000.0 + 0.5);
-	uint32_t slot = silk_stitch_hash(x, y, z) & mask;
+	uint32_t slot = silk_stitch_compute_hash(x, y, z) & mask;
 
 	if (p->rest[1] < 2.0f)
 		return SILK_STITCH_INVALID;
@@ -144,9 +144,9 @@ static int silk_stitch_build_topology(SilkSceneData *scene)
 
 		if (a >= vertex_count || b >= vertex_count || c >= vertex_count || scene->particles[a].rest[1] < 1.95f)
 			continue;
-		na = silk_stitch_vertex(scene, table, mask, a, &node_count);
-		nb = silk_stitch_vertex(scene, table, mask, b, &node_count);
-		nc = silk_stitch_vertex(scene, table, mask, c, &node_count);
+		na = silk_stitch_get_or_create_node(scene, table, mask, a, &node_count);
+		nb = silk_stitch_get_or_create_node(scene, table, mask, b, &node_count);
+		nc = silk_stitch_get_or_create_node(scene, table, mask, c, &node_count);
 		pair[0][0] = na;
 		pair[0][1] = nb;
 		pair[1][0] = nb;
@@ -170,7 +170,7 @@ static int silk_stitch_build_topology(SilkSceneData *scene)
 
 	if (node_count == 0u || edge_count == 0u)
 		goto fail;
-	qsort(edges, edge_count, sizeof(*edges), silk_stitch_edge_compare);
+	qsort(edges, edge_count, sizeof(*edges), silk_stitch_compare_edges);
 	for (i = 0u; i < edge_count; i++)
 	{
 		if (i != 0u && edges[i].a == edges[i - 1u].a && edges[i].b == edges[i - 1u].b)
@@ -223,7 +223,7 @@ static int silk_stitch_build_topology(SilkSceneData *scene)
 	}
 	if (face_ref_count == 0u)
 		goto fail;
-	qsort(face_refs, face_ref_count, sizeof(*face_refs), silk_stitch_face_compare);
+	qsort(face_refs, face_ref_count, sizeof(*face_refs), silk_stitch_compare_faces);
 	for (i = 0u; i < face_ref_count; i++)
 	{
 		if (i != 0u && face_refs[i].node == face_refs[i - 1u].node && face_refs[i].face.a == face_refs[i - 1u].face.a &&

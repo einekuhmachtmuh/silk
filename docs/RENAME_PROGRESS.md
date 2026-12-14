@@ -11,3 +11,5 @@ src/renderer_draw.c
 src/wool.c
 tests/stitch_test.c
 tools/shadercheck.c
+src/renderer_pick.c
+src/stitch.c
