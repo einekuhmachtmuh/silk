@@ -143,16 +143,16 @@ static int silk_shadercheck_resolve_shader_directory(wchar_t directory[MAX_PATH]
 int main(void)
 {
 	static const SilkShaderCase tests[] = {{L"solid.hlsl", "VSMain", "vs_5_0"},
-									   {L"solid.hlsl", "PSMain", "ps_5_0"},
-									   {L"stocking.hlsl", "VSMain", "vs_5_0"},
-									   {L"stocking.hlsl", "PSMain", "ps_5_0"},
-									   {L"cloth_cs.hlsl", "CSMain", "cs_5_0"},
-									   {L"skirt.hlsl", "SkirtVSMain", "vs_5_0"},
-									   {L"skirt.hlsl", "SkirtPSMain", "ps_5_0"},
-									   {L"skirt.hlsl", "PileVSMain", "vs_5_0"},
-									   {L"skirt.hlsl", "HemPSMain", "ps_5_0"},
-									   {L"skirt.hlsl", "WaistbandPSMain", "ps_5_0"},
-									   {L"skirt.hlsl", "PilePSMain", "ps_5_0"}};
+										   {L"solid.hlsl", "PSMain", "ps_5_0"},
+										   {L"stocking.hlsl", "VSMain", "vs_5_0"},
+										   {L"stocking.hlsl", "PSMain", "ps_5_0"},
+										   {L"cloth_cs.hlsl", "CSMain", "cs_5_0"},
+										   {L"skirt.hlsl", "SkirtVSMain", "vs_5_0"},
+										   {L"skirt.hlsl", "SkirtPSMain", "ps_5_0"},
+										   {L"skirt.hlsl", "PileVSMain", "vs_5_0"},
+										   {L"skirt.hlsl", "HemPSMain", "ps_5_0"},
+										   {L"skirt.hlsl", "WaistbandPSMain", "ps_5_0"},
+										   {L"skirt.hlsl", "PilePSMain", "ps_5_0"}};
 	wchar_t directory[MAX_PATH];
 	wchar_t path[MAX_PATH];
 	SilkShaderCase test;
