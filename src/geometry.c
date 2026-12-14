@@ -2,6 +2,7 @@
 #include "skirt.h"
 #include <windows.h>
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -1931,6 +1932,7 @@ int silk_geometry_build_briefs(SilkSceneData *scene)
 	uint32_t waist_route_count, leg_route_count, max_vertex_count;
 	uint64_t max_index_count;
 	uint32_t i, j, side_index;
+	const char *failure_stage = "surface construction";
 	int success = 0;
 
 	if (scene == NULL || scene->body.vertices == NULL || scene->body.indices == NULL ||
@@ -2150,6 +2152,7 @@ int silk_geometry_build_briefs(SilkSceneData *scene)
 						scene->briefs.vertices[id].normal[2] = normal.z;
 					}
 				}
+			failure_stage = "neighbourhood normal averaging";
 			if (!silk_geometry_brief_average_neighbour_normals(&scene->briefs))
 			{
 				free(cloth_normals);
@@ -2162,6 +2165,7 @@ int silk_geometry_build_briefs(SilkSceneData *scene)
 				cloth_normals[i].z = scene->briefs.vertices[i].normal[2];
 			}
 			{
+				failure_stage = "edge binding construction";
 				SilkBriefRoutePoint *waist_route =
 					(SilkBriefRoutePoint *)malloc((size_t)waist_route_count * sizeof(*waist_route));
 				uint32_t route_count = 0u;
@@ -2229,6 +2233,7 @@ int silk_geometry_build_briefs(SilkSceneData *scene)
 		}
 	}
 
+	failure_stage = "mesh finalization";
 	if (builder.failed || scene->briefs.vertex_count == 0u || scene->briefs.index_count == 0u)
 		goto cleanup;
 	{
@@ -2251,7 +2256,13 @@ cleanup:
 		free(scene->briefs.vertices);
 		free(scene->briefs.indices);
 		memset(&scene->briefs, 0, sizeof(scene->briefs));
-		OutputDebugStringA("Silk geometry: fitted brief geometry construction failed.\n");
+		{
+			char diagnostic[192];
+			snprintf(diagnostic, sizeof(diagnostic), "Silk geometry: fitted brief construction failed during %s.\n",
+					 failure_stage);
+			OutputDebugStringA(diagnostic);
+			fprintf(stderr, "%s", diagnostic);
+		}
 	}
 #undef SILK_GEOMETRY_BRIEF_PANEL_ID
 #undef SILK_GEOMETRY_BRIEF_JOIN_ID
