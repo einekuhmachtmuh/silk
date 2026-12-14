@@ -3,9 +3,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define WOOL_SIZE 512u
-#define WOOL_CHANNELS 4u
-#define WOOL_BYTES (WOOL_SIZE * WOOL_SIZE * WOOL_CHANNELS)
+#define SILK_TEST_WOOL_SIZE 512u
+#define SILK_TEST_WOOL_CHANNELS 4u
+#define SILK_TEST_WOOL_BYTES (SILK_TEST_WOOL_SIZE * SILK_TEST_WOOL_SIZE * SILK_TEST_WOOL_CHANNELS)
 
 int main(void)
 {
@@ -21,16 +21,16 @@ int main(void)
 		fprintf(stderr, "wool generator allocation failed\n");
 		return 1;
 	}
-	if (memcmp(first, second, WOOL_BYTES) != 0)
+	if (memcmp(first, second, SILK_TEST_WOOL_BYTES) != 0)
 	{
 		free(first);
 		free(second);
 		fprintf(stderr, "wool generator is not deterministic\n");
 		return 1;
 	}
-	for (i = 0u; i < WOOL_SIZE * WOOL_SIZE; i++)
+	for (i = 0u; i < SILK_TEST_WOOL_SIZE * SILK_TEST_WOOL_SIZE; i++)
 	{
-		const uint8_t *pixel = first + i * WOOL_CHANNELS;
+		const uint8_t *pixel = first + i * SILK_TEST_WOOL_CHANNELS;
 		if (pixel[3] != 255u)
 		{
 			free(first);
