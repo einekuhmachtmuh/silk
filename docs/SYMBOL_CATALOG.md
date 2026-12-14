@@ -814,33 +814,33 @@
 - 19 `silk_resources_hresult_ok(operation, hr)`
 - 31 `silk_resources_log_invalid(operation)`
 - 84 `silk_resources_wic_set_failure(error, error_capacity, name, step, hr)`
-- 103 `silk_resources_wic_check(error, error_capacity, name, step, hr)`
-- 112 `silk_resources_create_wic_texture(renderer, factory, name, filename, texture, srv, error, error_capacity)`
-- 293 `silk_resources_load_skin_textures(renderer, error, error_capacity)`
-- 358 `silk_resources_release_skin_textures(renderer)`
+- 104 `silk_resources_wic_check(error, error_capacity, name, step, hr)`
+- 113 `silk_resources_create_wic_texture(renderer, factory, name, filename, texture, srv, error, error_capacity)`
+- 294 `silk_resources_load_skin_textures(renderer, error, error_capacity)`
+- 359 `silk_resources_release_skin_textures(renderer)`
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 23: message
 - 33: message
-- 121: decoder
-- 122: frame
-- 123: converter
-- 124: pixels, row_buffer
-- 125: row_bytes
-- 126: width, height, support, row
-- 127: pixel_bytes
-- 128: desc
-- 129: initial
-- 130: hr
-- 131: success
-- 132: generate_mips
-- 200: top
-- 201: bottom
-- 261: diagnostic
-- 280: diagnostic
-- 295: factory
-- 296: hr
-- 297: result
-- 298: com_initialized
+- 122: decoder
+- 123: frame
+- 124: converter
+- 125: pixels, row_buffer
+- 126: row_bytes
+- 127: width, height, support, row
+- 128: pixel_bytes
+- 129: desc
+- 130: initial
+- 131: hr
+- 132: success
+- 133: generate_mips
+- 201: top
+- 202: bottom
+- 262: diagnostic
+- 281: diagnostic
+- 296: factory
+- 297: hr
+- 298: result
+- 299: com_initialized
 **巨集／enum 常數／typedef 結構型別**
 `SILK_RESOURCES_SAFE_RELEASE(interface_pointer)`
 
