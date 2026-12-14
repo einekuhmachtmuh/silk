@@ -1,4 +1,4 @@
-#include "silk.h"
+#include "resources.h"
 #include "resource.h"
 #include <wincodec.h>
 #include <objbase.h>

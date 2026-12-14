@@ -1,6 +1,9 @@
-#include "silk.h"
+#include "scene_internal.h"
+#include "skirt.h"
+#include <windows.h>
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 #include <string.h>
 
 /* The following profile and shape functions are ported from silk.html.
@@ -365,7 +368,7 @@ static float silk_gluteal_fold(float ax)
 {
 	return 3.008f + .72f * (ax - .275f) * (ax - .275f) + .035f * gauss_s(ax, 0.0f, .11f);
 }
-static void silk_prepare_arch_offsets(void)
+void silk_prepare_arch_offsets(void)
 {
 	SilkArchSample contour[323];
 	unsigned count = 0u, i, k = 0u;
@@ -1034,7 +1037,7 @@ static void silk_mesh_compute_normals(SilkMesh *mesh)
 		v->normal[2] = n.z;
 	}
 }
-static void silk_build_body(void *arg)
+void silk_build_body(void *arg)
 {
 	SilkSceneData *scene = (SilkSceneData *)arg;
 	SilkPointContext left = {0, -1}, right = {0, 1}, yoke = {1, 0}, abdomen = {2, 0};
@@ -1077,7 +1080,7 @@ static void silk_build_body(void *arg)
 		}
 	silk_mesh_compute_normals(&scene->body);
 }
-static void silk_build_skirt(void *arg)
+void silk_build_skirt(void *arg)
 {
 	SilkSceneData *scene = (SilkSceneData *)arg;
 	SilkSkirtContext ctx = {0};
@@ -1105,7 +1108,7 @@ static void silk_build_skirt(void *arg)
 	free(ctx.radii);
 	free(ctx.hanging);
 }
-static void silk_build_stock_attributes(SilkSceneData *scene)
+void silk_build_stock_attributes(SilkSceneData *scene)
 {
 	const uint32_t cols = SILK_SOCK_U + 1u;
 	const uint32_t grid = cols * (SILK_SOCK_V + 1u);
@@ -1243,7 +1246,7 @@ static void silk_build_stock_attributes(SilkSceneData *scene)
 	free(vertex_normals);
 }
 
-static void silk_build_stockings(void *arg)
+void silk_build_stockings(void *arg)
 {
 	SilkSceneData *scene = (SilkSceneData *)arg;
 	const uint32_t cols = SILK_SOCK_U + 1u, rows = SILK_SOCK_V + 1u;
@@ -1352,51 +1355,4 @@ static void silk_build_stockings(void *arg)
 			}
 	}
 	scene->stock_index_count = cursor;
-}
-void silk_scene_build(SilkSceneData *scene)
-{
-	if (!scene)
-		return;
-	ZeroMemory(scene, sizeof(*scene));
-	silk_prepare_arch_offsets();
-	if (!silk_jobs_init(0))
-	{
-		silk_build_body(scene);
-		silk_build_stockings(scene);
-		silk_build_skirt(scene);
-		if (!silk_stitch_build(scene))
-			OutputDebugStringA("Silk: shared stocking topology could not be constructed.\n");
-		silk_build_stock_attributes(scene);
-		return;
-	}
-	{
-		int a = silk_jobs_submit(silk_build_body, scene);
-		int b = silk_jobs_submit(silk_build_stockings, scene);
-		silk_jobs_wait();
-		if (!a)
-			silk_build_body(scene);
-		if (!b)
-			silk_build_stockings(scene);
-		silk_build_skirt(scene);
-		if (!silk_stitch_build(scene))
-			OutputDebugStringA("Silk: shared stocking topology could not be constructed.\n");
-		silk_build_stock_attributes(scene);
-	}
-}
-void silk_scene_destroy(SilkSceneData *scene)
-{
-	if (!scene)
-		return;
-	silk_jobs_shutdown();
-	silk_skirt_destroy(scene);
-	silk_stitch_destroy(scene);
-	free(scene->body.vertices);
-	free(scene->body.indices);
-	free(scene->skirt.vertices);
-	free(scene->skirt.indices);
-	free(scene->particles);
-	free(scene->stock_uv);
-	free(scene->stock_attributes);
-	free(scene->stock_indices);
-	ZeroMemory(scene, sizeof(*scene));
 }

@@ -3,7 +3,6 @@ cbuffer Camera : register(b0)
 	row_major float4x4 gMvp;
 	row_major float4x4 gWorld;
 	float4 gCamera;
-	float4 gTint;
 };
 
 struct Particle

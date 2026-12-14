@@ -134,7 +134,7 @@ static int shader_directory_from_executable(wchar_t directory[MAX_PATH])
 		return 0;
 	*separator = 0;
 
-	if (swprintf(candidate, MAX_PATH, L"%ls\\..\\shaders", executable) < 0)
+	if (swprintf(candidate, MAX_PATH, L"%ls\\shader", executable) < 0)
 		return 0;
 	resolved = GetFullPathNameW(candidate, MAX_PATH, directory, NULL);
 	return resolved > 0u && resolved < MAX_PATH;

@@ -234,13 +234,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 	g_app.instance = instance;
 	g_app.drag_index = UINT32_MAX;
 
-	silk_scene_build(&g_app.scene);
-	if (g_app.scene.particles == NULL || g_app.scene.stock_attributes == NULL || g_app.scene.stock_vertex_count == 0u ||
-		g_app.scene.stitch_node_count == 0u || g_app.scene.stitch_shared_node_count == 0u ||
-		g_app.scene.body.index_count == 0u || g_app.scene.skirt.index_count == 0u || g_app.scene.skirt_sim == NULL ||
-		g_app.scene.hem_facing.index_count == 0u || g_app.scene.waistband.index_count == 0u)
+	if (!silk_scene_build(&g_app.scene))
 	{
-		MessageBoxW(NULL, L"無法配置布料網格。", L"Filament Native", MB_OK | MB_ICONERROR);
+		MessageBoxW(NULL, L"場景建立失敗。請查看 DebugView 中的具體模組錯誤訊息。", L"Filament Native", MB_OK | MB_ICONERROR);
 		silk_scene_destroy(&g_app.scene);
 		return 1;
 	}
@@ -261,8 +257,14 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 		return 2;
 	}
 
-	QueryPerformanceFrequency(&frequency);
-	QueryPerformanceCounter(&previous_time);
+	if (!QueryPerformanceFrequency(&frequency) || frequency.QuadPart <= 0 || !QueryPerformanceCounter(&previous_time))
+	{
+		OutputDebugStringA("Silk: QueryPerformanceCounter initialization failed.\\n");
+		MessageBoxW(g_app.window, L"無法初始化高精度計時器。", L"Filament Native - 計時器錯誤", MB_OK | MB_ICONERROR);
+		silk_renderer_destroy(&g_app.renderer);
+		silk_scene_destroy(&g_app.scene);
+		return 2;
+	}
 	g_app.running = 1;
 
 	while (g_app.running)
@@ -283,11 +285,22 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 		if (IsIconic(g_app.window))
 		{
 			WaitMessage();
-			QueryPerformanceCounter(&previous_time);
+			if (!QueryPerformanceCounter(&previous_time))
+			{
+				OutputDebugStringA("Silk: QueryPerformanceCounter failed while minimized.\\n");
+				g_app.running = 0;
+				break;
+			}
 			continue;
 		}
 
-		QueryPerformanceCounter(&current_time);
+		if (!QueryPerformanceCounter(&current_time))
+		{
+			OutputDebugStringA("Silk: QueryPerformanceCounter failed during frame timing.\\n");
+			MessageBoxW(g_app.window, L"讀取高精度計時器失敗。", L"Filament Native - 計時器錯誤", MB_OK | MB_ICONERROR);
+			g_app.running = 0;
+			break;
+		}
 		{
 			float dt = (float)((double)(current_time.QuadPart - previous_time.QuadPart) / (double)frequency.QuadPart);
 			static float elapsed = 0.0f;
@@ -314,14 +327,18 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 							  g_app.drag_enabled == 1,
 							  g_app.drag_hit.point,
 							  g_app.drag_delta);
-			silk_renderer_draw(&g_app.renderer,
-							   &g_app.scene,
-							   dt,
-							   elapsed,
-							   g_app.drag_index,
-							   g_app.drag_hit.point,
-							   g_app.drag_point,
-							   g_app.drag_enabled);
+			if (!silk_renderer_draw(&g_app.renderer,
+								&g_app.scene,
+								dt,
+								elapsed,
+								g_app.drag_index,
+								g_app.drag_hit.point,
+								g_app.drag_point,
+								g_app.drag_enabled))
+			{
+				MessageBoxW(g_app.window, L"圖形裝置或 Swap Chain 發生錯誤。請查看 DebugView 中的 HRESULT 與裝置移除原因。", L"Filament Native - 繪製失敗", MB_OK | MB_ICONERROR);
+				g_app.running = 0;
+			}
 		}
 		previous_time = current_time;
 	}

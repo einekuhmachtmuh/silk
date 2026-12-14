@@ -1,4 +1,4 @@
-#include "silk.h"
+#include "stitch.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>

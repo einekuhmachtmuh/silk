@@ -1,0 +1,117 @@
+#ifndef SILK_TYPES_H
+#define SILK_TYPES_H
+#include <stdint.h>
+#include <stddef.h>
+#define SILK_SOCK_U 128u
+#define SILK_SKIRT_RENDER_U 576u
+#define SILK_SKIRT_RENDER_V 36u
+#define SILK_SKIRT_SIM_U 162u
+#define SILK_SKIRT_SIM_V 18u
+#define SILK_SOCK_V 140u
+#define SILK_GRID_VERTS ((SILK_SOCK_U + 1u) * (SILK_SOCK_V + 1u))
+#define SILK_LEG_PARTICLE_COUNT (2u * SILK_GRID_VERTS)
+#define SILK_SADDLE_U 16u
+#define SILK_SADDLE_V 50u
+#define SILK_SADDLE_VERTS ((SILK_SADDLE_U + 1u) * (SILK_SADDLE_V + 1u))
+#define SILK_PARTICLE_COUNT (SILK_LEG_PARTICLE_COUNT + SILK_SADDLE_VERTS)
+#define SILK_PI 3.14159265358979323846f
+
+typedef struct SilkVec3
+{
+	float x, y, z;
+} SilkVec3;
+
+typedef struct SilkVertex
+{
+	float position[3];
+	float normal[3];
+	float uv[2];
+	float detail;
+} SilkVertex;
+
+typedef struct SilkMesh
+{
+	SilkVertex *vertices;
+	uint32_t *indices;
+	uint32_t vertex_count;
+	uint32_t index_count;
+} SilkMesh;
+
+typedef struct SilkSkirtSim SilkSkirtSim;
+
+typedef enum SilkPickSurface
+{
+	SILK_PICK_NONE = 0,
+	SILK_PICK_STOCKING = 1,
+	SILK_PICK_SKIRT = 2,
+	SILK_PICK_BLOCKED = 3
+} SilkPickSurface;
+
+typedef struct SilkPickHit
+{
+	SilkPickSurface surface;
+	uint32_t particle_index;
+	uint32_t triangle[3];
+	float barycentric[3];
+	SilkVec3 point;
+	float distance;
+} SilkPickHit;
+
+/* Three float4 values keep the C/HLSL structured-buffer stride identical. */
+typedef struct SilkParticle
+{
+	float position[4];
+	float velocity[4];
+	float rest[4];
+} SilkParticle;
+
+typedef struct SilkStockAttribute
+{
+	float rest_wale[3];
+	float rise_weave[3];
+} SilkStockAttribute;
+
+typedef struct SilkStitchNode
+{
+	uint32_t representative;
+	uint32_t adjacent_offset;
+	uint32_t adjacent_count;
+	uint32_t face_offset;
+	uint32_t face_count;
+	uint32_t copy_count;
+	float weight;
+	float load_weight;
+} SilkStitchNode;
+
+typedef struct SilkStitchFace
+{
+	uint32_t a;
+	uint32_t b;
+	uint32_t c;
+} SilkStitchFace;
+
+typedef struct SilkSceneData
+{
+	SilkMesh body;
+	SilkMesh skirt;
+	SilkMesh hem_facing;
+	SilkMesh waistband;
+	SilkSkirtSim *skirt_sim;
+	SilkParticle *particles;
+	float *stock_uv;
+	SilkStockAttribute *stock_attributes;
+	uint32_t *stock_indices;
+	uint32_t stock_vertex_count;
+	uint32_t stock_index_count;
+	uint32_t *stock_stitch_ids;
+	SilkStitchNode *stitch_nodes;
+	uint32_t *stitch_adjacency;
+	SilkStitchFace *stitch_faces;
+	uint32_t stitch_node_count;
+	uint32_t stitch_adjacency_count;
+	uint32_t stitch_face_count;
+	uint32_t stitch_shared_node_count;
+	int stitch_patch_active;
+	int stitch_weights_dirty;
+} SilkSceneData;
+#endif

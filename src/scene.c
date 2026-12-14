@@ -1,0 +1,101 @@
+#include "geometry.h"
+#include "scene_internal.h"
+#include "jobs.h"
+#include "stitch.h"
+#include "skirt.h"
+#include <windows.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int silk_scene_is_complete(const SilkSceneData *scene)
+{
+	if (scene == NULL || scene->body.vertices == NULL || scene->body.indices == NULL ||
+		scene->body.vertex_count == 0u || scene->body.index_count == 0u)
+	{
+		OutputDebugStringA("Silk scene: body geometry is incomplete.\n");
+		return 0;
+	}
+	if (scene->particles == NULL || scene->stock_uv == NULL || scene->stock_attributes == NULL ||
+		scene->stock_indices == NULL || scene->stock_vertex_count == 0u || scene->stock_index_count == 0u)
+	{
+		OutputDebugStringA("Silk scene: hosiery geometry or particle data is incomplete.\n");
+		return 0;
+	}
+	if (scene->stitch_nodes == NULL || scene->stitch_node_count == 0u || scene->stitch_shared_node_count == 0u)
+	{
+		OutputDebugStringA("Silk scene: shared stitch topology is incomplete.\n");
+		return 0;
+	}
+	if (scene->skirt.vertices == NULL || scene->skirt.indices == NULL ||
+		scene->skirt.vertex_count == 0u || scene->skirt.index_count == 0u || scene->skirt_sim == NULL)
+	{
+		OutputDebugStringA("Silk scene: skirt geometry or simulation is incomplete.\n");
+		return 0;
+	}
+	if (scene->hem_facing.vertices == NULL || scene->hem_facing.indices == NULL ||
+		scene->waistband.vertices == NULL || scene->waistband.indices == NULL ||
+		scene->hem_facing.index_count == 0u || scene->waistband.index_count == 0u)
+	{
+		OutputDebugStringA("Silk scene: hem-facing or waistband geometry is incomplete.\n");
+		return 0;
+	}
+	return 1;
+}
+
+int silk_scene_build(SilkSceneData *scene)
+{
+	int body_submitted, hosiery_submitted;
+	if (scene == NULL)
+	{
+		OutputDebugStringA("Silk scene: null scene passed to silk_scene_build.\n");
+		return 0;
+	}
+	memset(scene, 0, sizeof(*scene));
+	silk_prepare_arch_offsets();
+	if (!silk_jobs_init(0u))
+	{
+		OutputDebugStringA("Silk scene: worker pool unavailable; using sequential geometry construction.\n");
+		silk_build_body(scene);
+		silk_build_stockings(scene);
+		silk_build_skirt(scene);
+	}
+	else
+	{
+		body_submitted = silk_jobs_submit(silk_build_body, scene);
+		hosiery_submitted = silk_jobs_submit(silk_build_stockings, scene);
+		silk_jobs_wait();
+		if (!body_submitted)
+		{
+			OutputDebugStringA("Silk scene: body build job was not queued; running it on the caller thread.\n");
+			silk_build_body(scene);
+		}
+		if (!hosiery_submitted)
+		{
+			OutputDebugStringA("Silk scene: hosiery build job was not queued; running it on the caller thread.\n");
+			silk_build_stockings(scene);
+		}
+		silk_build_skirt(scene);
+	}
+	if (!silk_stitch_build(scene))
+		OutputDebugStringA("Silk scene: shared stitch topology construction failed.\n");
+	silk_build_stock_attributes(scene);
+	return silk_scene_is_complete(scene);
+}
+
+void silk_scene_destroy(SilkSceneData *scene)
+{
+	if (scene == NULL)
+		return;
+	silk_jobs_shutdown();
+	silk_skirt_destroy(scene);
+	silk_stitch_destroy(scene);
+	free(scene->body.vertices);
+	free(scene->body.indices);
+	free(scene->skirt.vertices);
+	free(scene->skirt.indices);
+	free(scene->particles);
+	free(scene->stock_uv);
+	free(scene->stock_attributes);
+	free(scene->stock_indices);
+	memset(scene, 0, sizeof(*scene));
+}

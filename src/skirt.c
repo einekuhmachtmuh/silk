@@ -1,4 +1,6 @@
-#include "silk.h"
+#include "skirt.h"
+#include "geometry.h"
+#include "jobs.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>

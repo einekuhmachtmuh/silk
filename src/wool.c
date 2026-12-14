@@ -1,4 +1,4 @@
-#include "silk.h"
+#include "wool.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>

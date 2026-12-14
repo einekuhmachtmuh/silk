@@ -1,0 +1,7 @@
+#ifndef SILK_GEOMETRY_H
+#define SILK_GEOMETRY_H
+#include "silk_types.h"
+int silk_scene_build(SilkSceneData *scene);
+void silk_scene_destroy(SilkSceneData *scene);
+float silk_waist_radius(float y, float nx, float nz);
+#endif

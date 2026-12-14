@@ -14,15 +14,15 @@ The original hosiery is not a pair of free cylindrical tubes. Its two 128 × 140
 
 The native port implements the source-style opening curve, per-course offset, fitted surface support and a separate 16 × 50 saddle strip. It also follows the source's reversed triangle winding for the saddle and side-dependent tights support normals. The body and tights share the source arch, anterior inguinal and posterior seat fairing.
 
-The saddle remains a native reconstruction. It does not yet reproduce the complete shared-stitch graph, all rise UV mapping, full seam-normal averaging, every arch/posterior fairing sample or the complete source contact pipeline.
+The native implementation now builds a shared stitch-node graph, adjacency and face records for the rise and uploads these structures for GPU use. This is not yet a byte-for-byte or behaviourally complete port: the source's complete rise UV mapping, all seam-normal averaging cases, every arch/posterior fairing sample and the full source contact pipeline still differ.
 
 ## Drag selection and local patch physics
 
 The original browser uses a raycaster to find the nearest visible cloth triangle. `beginGrab()` converts the hit point to local coordinates, builds `legPatch()` around the contact UV, and drives only nearby nodes. The source patch uses a circumferential reach of `min(0.68, 2.6 × local radius)`, a vertical scale of 0.73 model units, and node weights `(1-d)^2.35`. Its four-neighbour coupling is constrained to that patch.
 
-The native renderer now ray-tests the stocking index triangles and uses the nearest hit triangle's dominant barycentric vertex as a GPU patch anchor. The compute shader reconstructs the source-sized patch from its chart coordinates. It applies the source held spring/damping (760 / 34), local neighbour coupling (70), and release recovery (spring 245 / damping 12.55), corresponding to the source's default elastic value 65. A rest-surface tangent constraint prevents the sheet from crossing into the body. Idle particles remain on the fitted rest geometry.
+The native renderer ray-tests the stocking index triangles and uses the nearest hit triangle's dominant barycentric vertex as a GPU patch anchor. The compute shader reconstructs a source-sized patch from its chart coordinates. It applies the source held spring/damping (760 / 34), local neighbour coupling (70), and release recovery (spring 245 / damping 12.55), corresponding to the source's default elastic value 65. A rest-surface tangent constraint prevents the sheet from crossing into the body. Idle particles remain on the fitted rest geometry. GPU simulation dispatch is now driven by a fixed 1/90-second accumulator; each simulation tick retains the existing pair of 1/180-second compute substeps. This makes the sampling cadence independent of display FPS, but it is not proof of numerical equivalence with the browser's CPU integrator.
 
-There are still differences from the browser: the native anchor is the hit triangle's dominant vertex rather than the full barycentric point; CPU picking intersects the rest-pose particle positions because no per-frame GPU readback is used; the separate shared-rise stitch graph, contact skin correction, tear integrity, strain/reflex and full collision/tear pipeline are not ported. Thus this is a local-patch port, not a claim of exact interaction parity.
+There are still differences from the browser: the native anchor is the hit triangle's dominant vertex rather than the full barycentric point; CPU picking intersects the rest-pose particle positions because no per-frame GPU readback is used. The separate contact-skin correction and full collision/strain/reflex pipeline are not ported. Tear integrity, repair and frayed-yarn workflows are intentionally excluded by project requirements. Thus this is a local-patch port, not a claim of exact interaction parity.
 
 ## Original stocking yarn model
 
@@ -34,10 +34,17 @@ Still missing are the original integrity/tear mask, frayed yarn lips, patterned 
 
 ## Build and runtime deployment
 
-The project uses a hand-written Makefile; CMake is not required. `scripts/build.sh` enforces MSYS2 UCRT64 and invokes `make`. The Makefile compiles C using `-O3 -Wall -Wextra -Werror`, statically links GCC support runtime where available, compiles every HLSL entry point with D3DCompiler, audits PE DLL imports and packages the executable with its shader sources.
+The project uses a hand-written Makefile; CMake is not required. `scripts/build.sh` enforces MSYS2 UCRT64 and invokes `make`. The Makefile compiles C using `-O3 -Wall -Wextra -Werror`, statically links GCC support runtime where available, generates per-translation-unit `.d` dependency files, audits PE DLL imports and packages the executable with its shader sources. The large embedded `resource.h` is now discovered as a dependency only by `resources.c`, rather than forcing every C file to rebuild. Shader validation runs once against the staged `build/shader` directory, matching the runtime executable-adjacent `shader` path.
 
 The Windows UCRT64 CI validates C compilation/linking, shader bytecode compilation and absence of MinGW/MSYS2 runtime DLL imports. It does not establish visual parity or device creation on a physical GPU. The app still needs Windows system DLLs and a compatible FL 11_1 graphics driver.
 
 ## Feature level
 
 The renderer explicitly requests `D3D_FEATURE_LEVEL_11_1` and rejects fallback to 11_0.
+
+
+## Native code organization
+
+The scene orchestration and ownership path is isolated in `scene.c`; geometric construction remains in `geometry.c`. CPU ray tests and drag-coordinate conversion are isolated in `renderer_pick.c`, separate from D3D11 resource creation and draw submission. Shared CPU data types, renderer types, and module APIs are separated into `silk_types.h`, `renderer.h`, `geometry.h`, `stitch.h`, `skirt.h`, `jobs.h`, `wool.h` and `resources.h`. `silk.h` remains a compatibility umbrella for application code and tests.
+
+This partition is intentional rather than an arbitrary line-count split. The skirt solver and its output-mesh update still share substantial private state and ordering constraints, so they remain in one translation unit until a verified private interface can be extracted without changing the simulation.

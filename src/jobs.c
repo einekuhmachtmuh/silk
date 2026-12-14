@@ -1,4 +1,5 @@
-#include "silk.h"
+#include "jobs.h"
+#include <windows.h>
 #include <process.h>
 #include <stdlib.h>
 
