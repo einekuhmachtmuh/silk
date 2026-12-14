@@ -1,54 +1,99 @@
-程式碼核對顯示，mesh finalization 本身沒有做會改變幾何的操作；它只是檢查 builder.failed。因此目前的錯誤訊息把真正出錯的子流程藏掉了。原始 JavaScript 與 C 的網格結構、頂點路徑和綁邊方式大致一致，但 C builder 在綁邊階段可能因頂點／索引容量或閉合路徑檢查而標記失敗。我會把失敗原因和當下容量計數納入診斷，再根據 Actions 的實際結果修正根因。
+# LAST WORK REPORT
 
-已修復，完整場景幾何測試及最新 Windows UCRT64 Actions 均已通過。
-1. 錯誤根因
-問題不在網格容量，也不在法線平均，而是 C 版對索引的檢查時機與原始 JavaScript 不等價。
+日期：2026-12-14  
+專案分支：`native-d3d11-foundation`  
+本次程式碼 HEAD：`27851331b746d9aa5afb0eb78e4ee597d47b950d`
 
-原始 silk.html 建構包邊時，會先為目前環點寫入頂點，再寫入連接下一環點的 quad 索引；但下一環點的頂點此時尚未加入。JavaScript 的 BufferGeometry 允許這種 forward reference，因為真正繪製前，全部頂點都會完成建立。
+## 1. 本次檢查範圍
 
-C 版卻在每次加入 quad 時，就要求索引小於當下的 mesh->vertex_count，因此錯誤地拒絕合法索引。
-2. 修復方式
-修改 src/geometry.c：
-- 建構期間，檢查 quad 索引是否超出已配置的 vertex_capacity，允許指向稍後才建立的頂點。
-- 所有頂點建立完成後，再逐一檢查索引是否小於最終 vertex_count。
-- 保留索引容量檢查，並補上失敗階段、原因及實際頂點／索引計數的診斷資訊。
-這沒有改變幾何座標、UV、法線、包邊截面或索引排列，只修正了建構期間的驗證時機。
-3. 完整場景與前次工作
-幾何測試通過
-最新 geometry_test.exe 輸出：
-native scene geometry tests passed:
-body=58201 briefs=43937 skirt=21349
-測試也逐一驗證 body、briefs、skirt、hem facing、waistband 的頂點資料、UV、法線有限性與長度，以及所有索引均在頂點範圍內。
+工作開始前已重新閱讀本檔、`docs/NAMING_CONVENTIONS.md`，並完整讀取目前分支的 `silk.html`；另檢查 `test7.png`、C 幾何生成、stitch topology、stocking HLSL、briefs 建構、透明繪製設定、幾何測試及 Windows UCRT64 workflow。
 
-前次尚待完成的 briefs 整合已完成，包含：
-- 將 pelvicSaddle 皮膚幾何併入 body mesh。
-- 建立獨立、不透明的 modalBriefs 靜態網格，包含左右髖部、中央接縫、襠部及腰部／腿口包邊。
-- 移植半徑 0.054 的區域面積加權法線平均。
-- 移植 192-bin 動態 edgeTexture／hemLight 陰影。
-- 將 briefs 納入裙襬碰撞包絡線，並納入拾取遮擋。
-- 建立及釋放對應的靜態 D3D11 vertex/index buffers，不另外增加 briefs 動態模擬。
-對應原始實作：silk.html 的 modalBriefs、裙襬碰撞範圍。
-4. Actions 驗證與交付
-Windows UCRT64 CI 全部成功
-GitHub Actions Run #49283406550
+本次不是從舊報告的 HEAD 開始。開始檢查時，branch HEAD 已是 `f8150d80931fabce024e497e6f2daff1c2a272a4`，較舊報告記錄的 `a0a872cc5d70323aebbbf543b08a862741a501f5` 更新。
 
-同一輪工作流程通過：
-- Allman／格式檢查。
-- MinGW UCRT64 Release 編譯及連結。
-- PE 匯入檢查：沒有 MinGW／MSYS2 runtime DLL 依賴。
-- 全部 HLSL shader 編譯及 input layout 檢查。
-- Stitch、wool、WIC resource 測試。
-- 完整場景 geometry 測試。
-- Portable package 建置及上傳。
-Windows UCRT64 建置產物
-下載 silk-native-windows-ucrt64.zip
+## 2. test7.png 的版本與根因判讀
 
-目前分支最新 HEAD 為 a0a872cc5d70323aebbbf543b08a862741a501f5；幾何修正提交是 fdb3a15c09c93ddc9f6f252734ab2dc165a3376b。Actions 隨後自動提交的 a0a872c 只有格式調整。
-5. 尚未完成的驗證
-目前不能宣稱已完成實際 GPU 畫面等價性驗證。 Actions 證實了 UCRT64 建置、shader 編譯及 CPU 幾何建置正確，但沒有在實體 Feature Level 11_1 GPU 上，對照瀏覽器版畫面、裙襬動態接觸及拉絲襪互動。
+`tests/result/test7.png` 的檔案 SHA：
+`eed9e3b8bcd2881264a64e4266ecb49c10aa227f`
 
-此外，docs/PORTING.md 已記錄較大範圍仍存在的差異，例如完整絲襪接觸／碰撞流程、部分 rise UV 與法線處理，以及原始皮膚材質堆疊。它們不能因這次 briefs 測試通過就視為已完成。
+該圖隨 commit `b4ba1c829e62cfae42e19f75099f1f160ff7b160` 於 2026-12-14 12:40:36 UTC 提交。褲襪八層 rise topology 的修正 `bfd551aa063bb37173f756465c4acb756acb5a31` 則於 13:32:38 UTC 才提交；其後 `f8150d80931fabce024e497e6f2daff1c2a272a4` 又調整過 regular hosiery normal 的 fast path。
 
-另作一項過程說明：中途診斷提交曾因我漏掉一個迴圈結束括號而造成編譯失敗，已修正；目前分支的最終版本及上述 Actions 均已通過。
+因此，`test7.png` 是八層 rise 修正之前的舊畫面。紅框內的絲襪覆蓋中斷，首先應歸因於該舊版本缺少與原始頁面一致的 rise bands，而不能直接歸因於目前 HEAD 的 briefs 形狀。
 
-本次 briefs／pelvic saddle 整合工作已完成程式建置與幾何驗證；下一個必要工作是實際 D3D11 畫面與互動效果的對照，而不是再調整這次已通過的幾何索引檢查。
+### 已存在的 rise topology 修正
+
+commit `bfd551a` 已將原始 `silk.html` 的八層 rise bands 移植至 C 版：左右兩側褲襪 chart 重用預留頂點，依照 source station/band 的位置、UV 插值及 side-dependent triangle winding 連接襠部。獨立的 `16 × 50` pelvic saddle 是 body skin mesh，不是第三片褲襪布料。
+
+目前 `silk_geometry_build_stockings()` 會建立雙側八層 rise bands；其計數在本次補上的幾何測試中驗證為 816 個 rise vertices、1,600 個 rise triangles。
+
+### briefs 與褲襪包覆關係
+
+原始 `silk.html` 的 `modalBriefs` 使用左右 fitted panels、centre joins、gusset/saddle rows 及腰部／腿口包邊。C 版 `silk_geometry_build_briefs()` 也具備對應的左右裁片、中心接合、襠部 row 及包邊流程；`silk_geometry_sample_brief_surface()` 使用相同的主要 cut-height、brief-waist、course/rib、edge-ease 等構造。這只能說明主要幾何流程已對應，並不代表已由 GPU 畫面證明逐像素相同。
+
+原始 `tightsSupport()` 與 C 版 `silk_geometry_sample_tights_support()` 都有 anterior normal adjustment、over-brief offset（`0.004 + 0.019 × over`）及 inguinal recess。現有程式碼沒有顯示必須先任意改變 briefs 輪廓的充分證據，因此本次沒有改動 briefs 形狀。
+
+渲染路徑是先畫 opaque body/briefs，再畫透明 tights；絲襪使用 alpha blending 與不寫入 depth 的狀態。現有資料沒有證明 draw order 是這張舊圖的首要根因。
+
+## 3. 本次新增修正：上襠裁切區的法線
+
+檢查發現 `f8150d8` 的效能調整只為 shared seam nodes 及 UV 標記的非矩形 rise vertices 保留 incident-face records。其餘 referenced vertices 使用 regular-grid finite-difference fallback。
+
+上襠 chart 已裁掉部分 grid triangles；在該處使用完整矩形鄰點差分，可能把沒有有效 incident triangles 的零填充鄰點納入法線估計。這與原始 `tightsGeometry()` 建立完整 index 後執行 `computeVertexNormals()` 的面積加權 incident-face normal 不等價，可能造成透明絲襪在裁切邊界附近的明暗／織紋方向不連續。
+
+本次修改：
+
+- `src/silk_types.h`：新增 `SILK_STOCKING_FACE_NORMAL_MINIMUM_HEIGHT 3.0f`，作為上襠法線區域界線；其值低於 source chart 的約 3.18 高度裁切起點，讓邊界差分 stencil 不會落回零填充區。
+- `src/stitch.c`：以 `silk_stitch_needs_face_normal()` 判斷 referenced particle 是否位於上襠區。shared seams 照舊保留 incident faces；所有高度高於 3.0 的 referenced vertices 也保留其 incident-face records。
+- `shaders/stocking.hlsl` 的 `resolve_stitch_normal()` 已使用這些 face records，依目前 particle positions 累加 triangle cross products，得到 area-weighted normal；下腿 regular grid 仍使用較便宜的 finite-difference fallback。
+- `tests/geometry_test.c`：除原有索引檢查外，新增 rise vertices/triangles 的預期數量，以及每個上襠 referenced vertex 都必須有有效 stitch node 和 incident face 的斷言。
+- `tests/stitch_test.c`：將測試 fixture 的高度安排調整為明確落在 3.0 閾值兩側，避免「UV rise 標記」與「高度 fast-path 分區」使用互相矛盾的測試資料。
+- `docs/PORTING.md`：同步記錄上襠完整面法線與下腿 fast path 的分工。
+
+修改保留低處規則網格的快速路徑，不對整張 tights chart 無差別建立／查詢所有 incident faces。這是針對上襠裁切區的局部成本增加；目前尚未取得 GPU frame-time benchmark，故不宣稱已量得效能提升或無回歸。
+
+## 4. 提交紀錄
+
+- `0814b754fab74570b4950fdc1c31dee9c19e10c4` — Use face normals at the cropped hosiery rise boundary
+- `27851331b746d9aa5afb0eb78e4ee597d47b950d` — Align stitch fixture with upper-rise normal threshold
+
+最終程式碼 HEAD：`27851331b746d9aa5afb0eb78e4ee597d47b950d`。
+
+## 5. 驗證結果
+
+GitHub Actions push run `49303759563` 與 PR run `49303773206` 均成功：
+
+- Windows Server 2025 / MSYS2 UCRT64 環境。
+- Allman/clang-format、HTML formatting、shell syntax 及 `git diff --check` 驗證通過。
+- MinGW UCRT64 Release C 程式編譯、連結成功（`-O3 -Wall -Wextra -Werror`）。
+- PE import 檢查通過：沒有 MinGW/MSYS2 runtime DLL imports。
+- `shadercheck` 通過 solid、stocking、cloth compute、skirt 全部既有 HLSL entry points；skirt input layout 的 WARP checks 亦通過。
+- `stitch_test` 輸出：`shared stocking topology tests passed`。
+- 完整場景幾何測試輸出：`native scene geometry tests passed: body=58201 briefs=43937 stocking=36378/209856 skirt=21349`。
+- portable package 上傳成功。
+
+Artifact：`silk-native-windows-ucrt64`，ID `16761190107`，SHA-256：
+`9c50a75984756876ec4c67b9cc46ef460331429cac328935d9b7fe6143faa5eb`
+
+CI：
+- https://github.com/einekuhmachtmuh/silk/actions/runs/49303759563
+- https://github.com/einekuhmachtmuh/silk/actions/runs/49303773206
+
+第一個修正 commit `0814b75` 的 CI 曾因舊 `stitch_test` fixture 將 3.0/3.1 高度分配成與新閾值不相容而失敗；我依照日誌修正 fixture，之後上述 push/PR runs 均通過。失敗紀錄未被隱藏。
+
+## 6. 尚未能宣稱完成的部分
+
+本次沒有在實體 Direct3D 11 GPU 上啟動應用程式並擷取修正後畫面。CI 證明 UCRT64 編譯、HLSL 編譯檢查、CPU stitch/geometry tests 及 portable packaging 通過；它不等於已驗證真實 GPU 的透明褲襪覆蓋、畫面條紋、briefs 輪廓或互動效果。
+
+所以本次的結論是：
+
+1. `test7.png` 來自八層 rise topology 修正之前，不能用它判斷目前 HEAD。
+2. 目前 branch 已有 source-matched eight-band rise。
+3. 本次已修補上襠裁切區使用零填充 grid neighbours 導致法線不一致的風險，並通過 UCRT64 CI。
+4. 尚需用目前 HEAD 的 executable 在目標 Windows GPU 重新產生同視角畫面，才能判定紅框覆蓋與彩條問題是否真正消失。若新畫面仍有異常，再針對 tights/briefs 局部表面距離、UV 與透明層深度進一步定位；在取得新畫面前，不應憑舊圖任意改變 briefs 輪廓。
+
+相關來源：
+- 原始實作：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
+- 舊畫面：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/tests/result/test7.png
+- rise topology 修正：https://github.com/einekuhmachtmuh/silk/commit/bfd551aa063bb37173f756465c4acb756acb5a31
+- 本次法線修正：https://github.com/einekuhmachtmuh/silk/commit/0814b754fab74570b4950fdc1c31dee9c19e10c4
+- 測試 fixture 修正：https://github.com/einekuhmachtmuh/silk/commit/27851331b746d9aa5afb0eb78e4ee597d47b950d
+- 移植差異紀錄：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/PORTING.md
