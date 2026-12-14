@@ -16,7 +16,7 @@
 		}                                                                                                              \
 	} while (0)
 
-static int silk_resources_hresult_ok(const char *operation, HRESULT hr)
+static int silk_resources_is_hresult_ok(const char *operation, HRESULT hr)
 {
 	if (FAILED(hr))
 	{
@@ -28,7 +28,7 @@ static int silk_resources_hresult_ok(const char *operation, HRESULT hr)
 	return 1;
 }
 
-static void silk_resources_log_invalid(const char *operation)
+static void silk_resources_log_invalid_parameters(const char *operation)
 {
 	char message[256];
 	snprintf(message, sizeof(message), "Silk WIC: invalid parameters for %s.\n", operation);
@@ -101,11 +101,11 @@ silk_resources_wic_set_failure(char *error, size_t error_capacity, const char *n
 				 step != NULL ? step : "unknown operation");
 }
 
-static int silk_resources_wic_check(char *error, size_t error_capacity, const char *name, const char *step, HRESULT hr)
+static int silk_resources_check_wic_result(char *error, size_t error_capacity, const char *name, const char *step, HRESULT hr)
 {
 	if (SUCCEEDED(hr))
 		return 1;
-	silk_resources_hresult_ok(step, hr);
+	silk_resources_is_hresult_ok(step, hr);
 	silk_resources_wic_set_failure(error, error_capacity, name, step, hr);
 	return 0;
 }
@@ -135,7 +135,7 @@ static int silk_resources_create_wic_texture(SilkRenderer *renderer,
 	if (renderer == NULL || renderer->device == NULL || renderer->context == NULL || factory == NULL || name == NULL ||
 		filename == NULL || texture == NULL || srv == NULL)
 	{
-		silk_resources_log_invalid("external WIC texture");
+		silk_resources_log_invalid_parameters("external WIC texture");
 		silk_resources_wic_set_failure(error, error_capacity, name, "validate loader arguments", E_INVALIDARG);
 		return 0;
 	}
@@ -146,13 +146,13 @@ static int silk_resources_create_wic_texture(SilkRenderer *renderer,
 
 	hr = IWICImagingFactory_CreateDecoderFromFilename(
 		factory, filename, NULL, GENERIC_READ, WICDecodeMetadataCacheOnLoad, &decoder);
-	if (!silk_resources_wic_check(error, error_capacity, name, "open and decode image file", hr))
+	if (!silk_resources_check_wic_result(error, error_capacity, name, "open and decode image file", hr))
 		goto done;
 	hr = IWICBitmapDecoder_GetFrame(decoder, 0u, &frame);
-	if (!silk_resources_wic_check(error, error_capacity, name, "read image file frame", hr))
+	if (!silk_resources_check_wic_result(error, error_capacity, name, "read image file frame", hr))
 		goto done;
 	hr = IWICImagingFactory_CreateFormatConverter(factory, &converter);
-	if (!silk_resources_wic_check(error, error_capacity, name, "create WIC format converter", hr))
+	if (!silk_resources_check_wic_result(error, error_capacity, name, "create WIC format converter", hr))
 		goto done;
 	hr = IWICFormatConverter_Initialize(converter,
 										(IWICBitmapSource *)frame,
@@ -161,10 +161,10 @@ static int silk_resources_create_wic_texture(SilkRenderer *renderer,
 										NULL,
 										0.0,
 										WICBitmapPaletteTypeCustom);
-	if (!silk_resources_wic_check(error, error_capacity, name, "convert image file to RGBA8", hr))
+	if (!silk_resources_check_wic_result(error, error_capacity, name, "convert image file to RGBA8", hr))
 		goto done;
 	hr = IWICBitmapSource_GetSize((IWICBitmapSource *)converter, &width, &height);
-	if (!silk_resources_wic_check(error, error_capacity, name, "get image file dimensions", hr))
+	if (!silk_resources_check_wic_result(error, error_capacity, name, "get image file dimensions", hr))
 		goto done;
 
 	if (width == 0u || height == 0u || width > UINT_MAX / 4u)
@@ -186,7 +186,7 @@ static int silk_resources_create_wic_texture(SilkRenderer *renderer,
 		goto done;
 	}
 	hr = IWICBitmapSource_CopyPixels((IWICBitmapSource *)converter, NULL, (UINT)row_bytes, (UINT)pixel_bytes, pixels);
-	if (!silk_resources_wic_check(error, error_capacity, name, "copy decoded image pixels", hr))
+	if (!silk_resources_check_wic_result(error, error_capacity, name, "copy decoded image pixels", hr))
 		goto done;
 
 	/* Flip in place with one scanline of scratch memory; avoid a second full image allocation. */
@@ -208,7 +208,7 @@ static int silk_resources_create_wic_texture(SilkRenderer *renderer,
 	row_buffer = NULL;
 
 	hr = ID3D11Device_CheckFormatSupport(renderer->device, DXGI_FORMAT_R8G8B8A8_UNORM, &support);
-	if (!silk_resources_wic_check(error, error_capacity, name, "check image file format support", hr))
+	if (!silk_resources_check_wic_result(error, error_capacity, name, "check image file format support", hr))
 		goto done;
 	if ((support & (D3D11_FORMAT_SUPPORT_TEXTURE2D | D3D11_FORMAT_SUPPORT_SHADER_SAMPLE)) !=
 		(D3D11_FORMAT_SUPPORT_TEXTURE2D | D3D11_FORMAT_SUPPORT_SHADER_SAMPLE))
@@ -246,14 +246,14 @@ static int silk_resources_create_wic_texture(SilkRenderer *renderer,
 	 * one initial-data entry per mip level, so upload only mip 0 after creation.
 	 */
 	hr = ID3D11Device_CreateTexture2D(renderer->device, &desc, generate_mips ? NULL : &initial, texture);
-	if (!silk_resources_wic_check(error, error_capacity, name, "create D3D11 texture", hr))
+	if (!silk_resources_check_wic_result(error, error_capacity, name, "create D3D11 texture", hr))
 		goto done;
 	if (generate_mips)
 		ID3D11DeviceContext_UpdateSubresource(
 			renderer->context, (ID3D11Resource *)*texture, 0u, NULL, pixels, (UINT)row_bytes, 0u);
 
 	hr = ID3D11Device_CreateShaderResourceView(renderer->device, (ID3D11Resource *)*texture, NULL, srv);
-	if (!silk_resources_wic_check(error, error_capacity, name, "create D3D11 texture SRV", hr))
+	if (!silk_resources_check_wic_result(error, error_capacity, name, "create D3D11 texture SRV", hr))
 		goto done;
 	if (generate_mips)
 		ID3D11DeviceContext_GenerateMips(renderer->context, *srv);
@@ -300,7 +300,7 @@ int silk_resources_load_skin_textures(SilkRenderer *renderer, char *error, size_
 
 	if (renderer == NULL || renderer->device == NULL || renderer->context == NULL)
 	{
-		silk_resources_log_invalid("external skin texture files");
+		silk_resources_log_invalid_parameters("external skin texture files");
 		silk_resources_wic_set_failure(error, error_capacity, "skin maps", "validate renderer", E_INVALIDARG);
 		return 0;
 	}
@@ -312,13 +312,13 @@ int silk_resources_load_skin_textures(SilkRenderer *renderer, char *error, size_
 		com_initialized = 1;
 	else if (hr != RPC_E_CHANGED_MODE)
 	{
-		silk_resources_wic_check(error, error_capacity, "skin maps", "initialize COM apartment", hr);
+		silk_resources_check_wic_result(error, error_capacity, "skin maps", "initialize COM apartment", hr);
 		return 0;
 	}
 
 	hr = CoCreateInstance(
 		&CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER, &IID_IWICImagingFactory, (void **)&factory);
-	if (!silk_resources_wic_check(error, error_capacity, "skin maps", "create WIC imaging factory", hr))
+	if (!silk_resources_check_wic_result(error, error_capacity, "skin maps", "create WIC imaging factory", hr))
 	{
 		SILK_RESOURCES_SAFE_RELEASE(factory);
 		if (com_initialized)
