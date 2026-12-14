@@ -14,7 +14,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 	{
 		MessageBoxW(NULL,
 					L"找不到執行檔同目錄下的 shader 或 textures 資料夾。",
-					L"Filament Native - Shader 路徑錯誤",
+					L"Filament Native - 資源路徑錯誤",
 					MB_OK | MB_ICONERROR);
 		return 1;
 	}
