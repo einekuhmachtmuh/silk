@@ -24,7 +24,7 @@ typedef struct SilkApp
 	int running;
 } SilkApp;
 
-int silk_create_window(SilkApp *app);
-int silk_set_executable_directory(void);
+int silk_win32_create_window(SilkApp *app);
+int silk_win32_set_executable_directory(void);
 
 #endif

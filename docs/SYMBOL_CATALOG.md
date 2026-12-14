@@ -437,7 +437,7 @@
 **函數定義（原始檔行號；參數列於簽章）**
 - 5 `WinMain(instance, previous, command_line, show)`
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
-- 3: g_app
+- 3: silk_main_app
 - 7: frequency, previous_time, current_time
 - 8: message
 - 94: dt
@@ -1357,10 +1357,10 @@
 ### `src/win32_app.c`
 
 **函數定義（原始檔行號）**
-- 6 `silk_clampf(value, lo, hi)`
-- 11 `silk_window_proc(window, message, wparam, lparam)`
-- 138 `silk_create_window(app)`
-- 172 `silk_set_executable_directory()`
+- 6 `silk_win32_clamp_float(value, lo, hi)`
+- 11 `silk_win32_window_proc(window, message, wparam, lparam)`
+- 138 `silk_win32_create_window(app)`
+- 172 `silk_win32_set_executable_directory()`
 **變數宣告（原始檔行號：識別字）**
 - 13: app
 - 17: create
@@ -2060,7 +2060,7 @@
 
 下列為標頭原型（定義位置另見各 `.c` 清單），以利由介面追蹤實作：
 
-- `src/app.h`：`silk_create_window`、`silk_set_executable_directory`
+- `src/app.h`：`silk_win32_create_window`、`silk_win32_set_executable_directory`
 - `src/geometry.h`：`silk_scene_build`、`silk_scene_destroy`、`silk_waist_radius`
 - `src/jobs.h`：`silk_jobs_init`、`silk_jobs_submit`、`silk_jobs_wait`、`silk_jobs_shutdown`
 - `src/renderer.h`：`silk_renderer_init`、`silk_renderer_destroy`、`silk_renderer_resize`、`silk_renderer_draw`、`silk_renderer_pick_surface`、`silk_renderer_skirt_drag_delta`、`silk_renderer_pick_particle`、`silk_renderer_drag_target`

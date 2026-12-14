@@ -3,12 +3,12 @@
 #include <windowsx.h>
 #include <math.h>
 
-static float silk_clampf(float value, float lo, float hi)
+static float silk_win32_clamp_float(float value, float lo, float hi)
 {
 	return value < lo ? lo : (value > hi ? hi : value);
 }
 
-static LRESULT CALLBACK silk_window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
 	SilkApp *app = (SilkApp *)GetWindowLongPtrW(window, GWLP_USERDATA);
 
@@ -89,7 +89,7 @@ static LRESULT CALLBACK silk_window_proc(HWND window, UINT message, WPARAM wpara
 				{
 					app->renderer.yaw = app->drag_yaw + (float)(x - app->drag_origin_x) * 0.008f;
 					app->renderer.pitch =
-						silk_clampf(app->drag_pitch + (float)(y - app->drag_origin_y) * 0.006f, -0.58f, 0.58f);
+						silk_win32_clamp_float(app->drag_pitch + (float)(y - app->drag_origin_y) * 0.006f, -0.58f, 0.58f);
 				}
 			}
 			return 0;
@@ -117,7 +117,7 @@ static LRESULT CALLBACK silk_window_proc(HWND window, UINT message, WPARAM wpara
 			if (app != NULL)
 			{
 				const short delta = (short)HIWORD(wparam);
-				app->renderer.distance = silk_clampf(app->renderer.distance * (delta > 0 ? 0.90f : 1.11f), 1.0f, 15.0f);
+				app->renderer.distance = silk_win32_clamp_float(app->renderer.distance * (delta > 0 ? 0.90f : 1.11f), 1.0f, 15.0f);
 			}
 			return 0;
 		case WM_KEYDOWN:
@@ -135,7 +135,7 @@ static LRESULT CALLBACK silk_window_proc(HWND window, UINT message, WPARAM wpara
 	}
 }
 
-int silk_create_window(SilkApp *app)
+int silk_win32_create_window(SilkApp *app)
 {
 	WNDCLASSEXW wc;
 	RECT rect = {0, 0, 1280, 900};
@@ -145,7 +145,7 @@ int silk_create_window(SilkApp *app)
 	ZeroMemory(&wc, sizeof(wc));
 	wc.cbSize = sizeof(wc);
 	wc.style = CS_HREDRAW | CS_VREDRAW;
-	wc.lpfnWndProc = silk_window_proc;
+	wc.lpfnWndProc = silk_win32_window_proc;
 	wc.hInstance = app->instance;
 	wc.hCursor = LoadCursorW(NULL, MAKEINTRESOURCEW(32512));
 	wc.hbrBackground = NULL;
@@ -169,7 +169,7 @@ int silk_create_window(SilkApp *app)
 	return app->window != NULL;
 }
 
-int silk_set_executable_directory(void)
+int silk_win32_set_executable_directory(void)
 {
 	wchar_t path[MAX_PATH];
 	DWORD length = GetModuleFileNameW(NULL, path, MAX_PATH);
