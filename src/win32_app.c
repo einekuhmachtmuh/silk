@@ -49,7 +49,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 						app->drag_index = app->drag_hit.particle_index;
 						app->drag_enabled = 1;
 						silk_stitch_begin_patch(&app->scene, app->drag_index, app->drag_hit.point);
-						app->drag_point = silk_renderer_drag_target(&app->renderer, app->drag_hit.point, 0, 0);
+						app->drag_point = silk_renderer_calculate_drag_target(&app->renderer, app->drag_hit.point, 0, 0);
 					}
 					else if (app->drag_hit.surface == SILK_PICK_SURFACE_SKIRT)
 					{
@@ -73,7 +73,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 				if (app->drag_enabled == 1 && app->drag_index != UINT32_MAX)
 				{
 					/* Only the stocking grab anchor crosses the CPU/GPU boundary. */
-					app->drag_point = silk_renderer_drag_target(
+					app->drag_point = silk_renderer_calculate_drag_target(
 						&app->renderer, app->drag_hit.point, x - app->drag_origin_x, y - app->drag_origin_y);
 					app->drag_delta.x = app->drag_point.x - app->drag_hit.point.x;
 					app->drag_delta.y = app->drag_point.y - app->drag_hit.point.y;
@@ -82,7 +82,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 				else if (app->skirt_drag)
 				{
 					app->drag_delta =
-						silk_renderer_skirt_drag_delta(&app->renderer, x - app->drag_origin_x, y - app->drag_origin_y);
+						silk_renderer_calculate_skirt_drag_delta(&app->renderer, x - app->drag_origin_x, y - app->drag_origin_y);
 					silk_skirt_move_drag(&app->scene, app->drag_delta);
 				}
 				else if (app->camera_drag)
