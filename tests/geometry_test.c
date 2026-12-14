@@ -360,7 +360,6 @@ static int silk_test_stocking_collision_normal_orientation(const SilkSceneData *
 	for (leg = 0u; leg < 2u; leg++)
 	{
 		const uint32_t base = leg * stride;
-		const float normal_sign = 1.0f;
 		uint32_t tested = 0u;
 
 		for (row = 76u; row <= 104u; row += 7u)
@@ -382,9 +381,9 @@ static int silk_test_stocking_collision_normal_orientation(const SilkSceneData *
 				vertical = (SilkVec3){up->rest[0] - down->rest[0],
 									  up->rest[1] - down->rest[1],
 									  up->rest[2] - down->rest[2]};
-				grid_normal = (SilkVec3){(across.y * vertical.z - across.z * vertical.y) * normal_sign,
-										 (across.z * vertical.x - across.x * vertical.z) * normal_sign,
-										 (across.x * vertical.y - across.y * vertical.x) * normal_sign};
+				grid_normal = (SilkVec3){across.y * vertical.z - across.z * vertical.y,
+										 across.z * vertical.x - across.x * vertical.z,
+										 across.x * vertical.y - across.y * vertical.x};
 
 				grid_length_squared = grid_normal.x * grid_normal.x + grid_normal.y * grid_normal.y +
 									  grid_normal.z * grid_normal.z;
