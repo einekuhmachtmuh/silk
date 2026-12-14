@@ -13,6 +13,9 @@ typedef struct SilkApp
 	int drag_enabled;
 	int skirt_drag;
 	int camera_drag;
+	int camera_pan_active;
+	int camera_pan_origin_x;
+	int camera_pan_origin_y;
 	SilkPickHit drag_hit;
 	SilkVec3 drag_delta;
 	int drag_origin_x;

@@ -132,6 +132,7 @@ typedef struct SilkRenderer
 	float yaw;
 	float pitch;
 	float distance;
+	SilkVec3 camera_pan_world;
 	float view_projection[16];
 	float world[16];
 	int initialized;
@@ -141,6 +142,7 @@ typedef struct SilkRenderer
 int silk_renderer_init(SilkRenderer *renderer, HWND window, const SilkSceneData *scene);
 void silk_renderer_destroy(SilkRenderer *renderer);
 void silk_renderer_resize(SilkRenderer *renderer, UINT width, UINT height);
+void silk_renderer_pan_camera(SilkRenderer *renderer, int delta_x, int delta_y);
 int silk_renderer_draw(SilkRenderer *renderer,
 					   SilkSceneData *scene,
 					   float dt,

@@ -67,7 +67,7 @@ int silk_renderer_pick_surface(
 	const SilkRenderer *r, const SilkSceneData *scene, int mouse_x, int mouse_y, SilkPickHit *hit)
 {
 	float cp, sp, sy, cy, aspect, ortho_height, ndc_x, ndc_y;
-	SilkVec3 origin, forward, right, up, direction, hit_point;
+	SilkVec3 origin, target, forward, right, up, direction, hit_point;
 	float best = 1.0e30f;
 	uint32_t i;
 	if (hit == NULL)
@@ -84,9 +84,12 @@ int silk_renderer_pick_surface(
 	ortho_height = silk_renderer_get_camera_height(r);
 	ndc_x = 2.0f * (float)mouse_x / (float)r->width - 1.0f;
 	ndc_y = 1.0f - 2.0f * (float)mouse_y / (float)r->height;
-	origin = (SilkVec3){sy * SILK_RENDERER_CAMERA_BASE_DISTANCE * cp,
-						silk_renderer_get_camera_target_y(r) + sp * SILK_RENDERER_CAMERA_BASE_DISTANCE,
-						cy * SILK_RENDERER_CAMERA_BASE_DISTANCE * cp};
+	target = (SilkVec3){r->camera_pan_world.x,
+					 silk_renderer_get_camera_target_y(r) + r->camera_pan_world.y,
+					 r->camera_pan_world.z};
+	origin = (SilkVec3){target.x + sy * SILK_RENDERER_CAMERA_BASE_DISTANCE * cp,
+						target.y + sp * SILK_RENDERER_CAMERA_BASE_DISTANCE,
+						target.z + cy * SILK_RENDERER_CAMERA_BASE_DISTANCE * cp};
 	forward = (SilkVec3){-sy * cp, -sp, -cy * cp};
 	right = (SilkVec3){-cy, 0.0f, sy};
 	up = silk_renderer_cross_vec3(forward, right);

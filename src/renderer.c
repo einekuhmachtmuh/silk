@@ -159,6 +159,29 @@ static float silk_renderer_get_camera_target_y(const SilkRenderer *r)
 	return 4.357f - silk_renderer_get_camera_overview_height(r) * 0.5f;
 }
 
+void silk_renderer_pan_camera(SilkRenderer *r, int delta_x, int delta_y)
+{
+	float cp, sp, sy, cy, scale;
+	SilkVec3 right, up;
+
+	if (r == NULL || !r->initialized || r->height == 0u || (delta_x == 0 && delta_y == 0))
+		return;
+
+	cp = cosf(r->pitch);
+	sp = sinf(r->pitch);
+	sy = sinf(r->yaw);
+	cy = cosf(r->yaw);
+	right = (SilkVec3){-cy, 0.0f, sy};
+	up = (SilkVec3){-sy * sp, cp, -cy * sp};
+	scale = silk_renderer_get_camera_height(r) / (float)r->height;
+	if (!isfinite(scale) || scale <= 0.0f)
+		return;
+
+	r->camera_pan_world.x += (right.x * (float)delta_x - up.x * (float)delta_y) * scale;
+	r->camera_pan_world.y += (right.y * (float)delta_x - up.y * (float)delta_y) * scale;
+	r->camera_pan_world.z += (right.z * (float)delta_x - up.z * (float)delta_y) * scale;
+}
+
 static void
 silk_renderer_build_orthographic_matrix_lh(float out[16], float width, float height, float near_z, float far_z)
 {
@@ -177,7 +200,9 @@ void silk_renderer_update_camera(SilkRenderer *r, SilkCameraCB *cb, const float 
 	const float height = silk_renderer_get_camera_height(r);
 	const float aspect = (float)r->width / (float)(r->height ? r->height : 1u);
 	const float camera_distance = SILK_RENDERER_CAMERA_BASE_DISTANCE;
-	const SilkVec3 target = {0.0f, silk_renderer_get_camera_target_y(r), 0.0f};
+	const SilkVec3 target = {r->camera_pan_world.x,
+						 silk_renderer_get_camera_target_y(r) + r->camera_pan_world.y,
+						 r->camera_pan_world.z};
 	const SilkVec3 eye = {target.x + sinf(r->yaw) * camera_distance * cp,
 						  target.y + sinf(r->pitch) * camera_distance,
 						  target.z + cosf(r->yaw) * camera_distance * cp};

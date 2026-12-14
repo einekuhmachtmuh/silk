@@ -28,6 +28,8 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 				silk_renderer_resize(&app->renderer, (UINT)LOWORD(lparam), (UINT)HIWORD(lparam));
 			return 0;
 		case WM_LBUTTONDOWN:
+			if (app != NULL && app->camera_pan_active)
+				return 0;
 			if (app != NULL && app->renderer.initialized)
 			{
 				const int x = GET_X_LPARAM(lparam);
@@ -67,7 +69,18 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 			}
 			return 0;
 		case WM_MOUSEMOVE:
-			if (app != NULL && (wparam & MK_LBUTTON) != 0)
+			if (app != NULL && app->camera_pan_active)
+			{
+				const int x = GET_X_LPARAM(lparam);
+				const int y = GET_Y_LPARAM(lparam);
+				const int delta_x = x - app->camera_pan_origin_x;
+				const int delta_y = y - app->camera_pan_origin_y;
+
+				app->camera_pan_origin_x = x;
+				app->camera_pan_origin_y = y;
+				silk_renderer_pan_camera(&app->renderer, delta_x, delta_y);
+			}
+			else if (app != NULL && (wparam & MK_LBUTTON) != 0)
 			{
 				const int x = GET_X_LPARAM(lparam);
 				const int y = GET_Y_LPARAM(lparam);
@@ -95,6 +108,8 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 			}
 			return 0;
 		case WM_LBUTTONUP:
+			if (app != NULL && app->camera_pan_active)
+				return 0;
 			if (app != NULL)
 			{
 				if (app->drag_enabled == 1)
@@ -112,6 +127,42 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 				app->skirt_drag = 0;
 				app->camera_drag = 0;
 				ReleaseCapture();
+			}
+			return 0;
+		case WM_RBUTTONDOWN:
+			if (app != NULL && app->renderer.initialized && !app->camera_pan_active && app->drag_enabled != 1 &&
+				!app->skirt_drag && !app->camera_drag)
+			{
+				SetCapture(window);
+				if (GetCapture() == window)
+				{
+					app->camera_pan_active = 1;
+					app->camera_pan_origin_x = GET_X_LPARAM(lparam);
+					app->camera_pan_origin_y = GET_Y_LPARAM(lparam);
+				}
+				else
+					OutputDebugStringA("Silk input: mouse capture failed; camera pan was not started.\n");
+			}
+			return 0;
+		case WM_RBUTTONUP:
+			if (app != NULL && app->camera_pan_active)
+			{
+				app->camera_pan_active = 0;
+				if (GetCapture() == window)
+					ReleaseCapture();
+			}
+			return 0;
+		case WM_CAPTURECHANGED:
+			if (app != NULL)
+				app->camera_pan_active = 0;
+			return 0;
+		case WM_CANCELMODE:
+		case WM_KILLFOCUS:
+			if (app != NULL && app->camera_pan_active)
+			{
+				app->camera_pan_active = 0;
+				if (GetCapture() == window)
+					ReleaseCapture();
 			}
 			return 0;
 		case WM_MOUSEWHEEL:
