@@ -22,7 +22,7 @@
 - [x] 重新讀取 `silk.html`，確認原頁面流程與本次命名修改無功能關聯。
 - [x] 掃描 C、標頭、測試、工具與目前文件中的舊名稱引用。
 - [x] 更新 C 宣告、定義、callback 指標指定、呼叫點及相依標頭。
-- [ ] 全 repository 搜尋舊名稱，並確認未誤改外部 API 名稱。
+- [x] 全 repository 搜尋程式碼舊名稱：src／tests／tools／HLSL、README、Makefile、scripts、workflow 與其餘 docs 均已掃描；活動程式碼沒有舊識別字殘留，進度表及規範反例保留歷史名稱。
 - [x] 同步更新符號清冊。
 - [ ] 執行 Windows UCRT64 build、shader validation 及既有測試（CI 驗收中）。
 - [x] 檢查最終 diff、錯誤處理與資源釋放路徑。
@@ -33,3 +33,5 @@
 
 
 目前狀態：程式碼與清冊改名已完成；Windows UCRT64 CI 尚未回報結論，故本批次尚未作最終驗收。
+
+格式化補充：CI 自動套用既有 clang-format 後，只有 `src/main.c` 與 `src/win32_app.c` 的四處長行換行調整；符號清冊行號已按最終原始碼更新。CI run `49233749590`（改名程式碼提交）已成功；run `49233976289`（同步後分支）仍在驗收中。

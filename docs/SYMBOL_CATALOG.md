@@ -440,8 +440,8 @@
 - 3: silk_main_app
 - 7: frequency, previous_time, current_time
 - 8: message
-- 94: dt
-- 95: elapsed
+- 96: dt
+- 97: elapsed
 **巨集／enum 常數／typedef 結構型別**
 無
 
@@ -1359,8 +1359,8 @@
 **函數定義（原始檔行號）**
 - 6 `silk_win32_clamp_float(value, lo, hi)`
 - 11 `silk_win32_window_proc(window, message, wparam, lparam)`
-- 138 `silk_win32_create_window(app)`
-- 172 `silk_win32_set_executable_directory()`
+- 139 `silk_win32_create_window(app)`
+- 173 `silk_win32_set_executable_directory()`
 **變數宣告（原始檔行號：識別字）**
 - 13: app
 - 17: create
@@ -1368,14 +1368,14 @@
 - 34: y
 - 71: x
 - 72: y
-- 140: wc
-- 141: rect
-- 142: style
-- 143: class_name
-- 174: path
-- 175: length
-- 176: attributes
-- 177: i
+- 141: wc
+- 142: rect
+- 143: style
+- 144: class_name
+- 176: path
+- 177: length
+- 178: attributes
+- 179: i
 **巨集／enum 常數／結構或 cbuffer 型別**
 無
 
