@@ -32,13 +32,13 @@ static float silk_camera_target_y(const SilkRenderer *r)
 	return 4.357f - silk_camera_overview_height(r) * 0.5f;
 }
 static int silk_renderer_intersect_ray_triangle(SilkVec3 origin,
-							 SilkVec3 direction,
-							 SilkVec3 a,
-							 SilkVec3 b,
-							 SilkVec3 c,
-							 float *distance,
-							 float *bary_u,
-							 float *bary_v)
+												SilkVec3 direction,
+												SilkVec3 a,
+												SilkVec3 b,
+												SilkVec3 c,
+												float *distance,
+												float *bary_u,
+												float *bary_v)
 {
 	SilkVec3 edge1 = silk_sub3(b, a), edge2 = silk_sub3(c, a);
 	SilkVec3 pvec = silk_cross3(direction, edge2), tvec, qvec;
