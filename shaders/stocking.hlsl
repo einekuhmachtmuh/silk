@@ -243,10 +243,10 @@ float4 stocking_ps_main(SilkVertexShaderOutput input) : SV_TARGET
 	tangent *= sign(du.x * dv.y - du.y * dv.x);
 	tangent -= normal_light * dot(tangent, normal_light);
 	float3 wale_direction = normalize(tangent);
-	float3 restAxis = input.wale - normal_light * dot(input.wale, normal_light);
+	float3 rest_axis = input.wale - normal_light * dot(input.wale, normal_light);
 	float relaxed = smoothstep(2.85, 3.12, input.world_position.y) * (1.0 - smoothstep(.03, .30, pull));
-	if (length(restAxis) > .1)
-		wale_direction = normalize(lerp(wale_direction, normalize(restAxis) * (dot(restAxis, wale_direction) < 0.0 ? -1.0 : 1.0), relaxed));
+	if (length(rest_axis) > .1)
+		wale_direction = normalize(lerp(wale_direction, normalize(rest_axis) * (dot(rest_axis, wale_direction) < 0.0 ? -1.0 : 1.0), relaxed));
 	float3 tangent_direction = normalize(cross(wale_direction, normal_light));
 	float3 softbox = normalize(float3(-.57, .44, .96));
 	float3 rim_box = normalize(float3(.92, .24, -.58));
