@@ -1,7 +1,7 @@
 #include "silk.h"
 #include <stdio.h>
 
-static int silk_test_resources_texture(const char *name,
+static int silk_test_resources_create_texture(const char *name,
 								 ID3D11Texture2D *texture,
 								 ID3D11ShaderResourceView *srv,
 								 UINT expected_width,
@@ -64,9 +64,9 @@ int main(void)
 		fprintf(stderr, "WIC resource test: %s\n", error[0] != '\0' ? error : "skin texture loading failed.");
 		goto done;
 	}
-	success = silk_test_resources_texture("dermis", renderer.skin_dermis_texture, renderer.skin_dermis_srv, 768u, 768u) &&
-			  silk_test_resources_texture("grain", renderer.skin_grain_texture, renderer.skin_grain_srv, 192u, 192u) &&
-			  silk_test_resources_texture("photo", renderer.skin_photo_texture, renderer.skin_photo_srv, 256u, 512u);
+	success = silk_test_resources_create_texture("dermis", renderer.skin_dermis_texture, renderer.skin_dermis_srv, 768u, 768u) &&
+			  silk_test_resources_create_texture("grain", renderer.skin_grain_texture, renderer.skin_grain_srv, 192u, 192u) &&
+			  silk_test_resources_create_texture("photo", renderer.skin_photo_texture, renderer.skin_photo_srv, 256u, 512u);
 
 done:
 	silk_resources_release_skin_textures(&renderer);
