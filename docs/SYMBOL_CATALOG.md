@@ -52,7 +52,60 @@
 ### `src/geometry.c`
 
 **函數定義（原始檔行號；參數列於簽章）**
-- 無
+- 62 `clampf_s(x, a, b)`
+- 66 `smooth_s(a, b, x)`
+- 71 `gauss_s(x, c, w)`
+- 76 `v3(x, y, z)`
+- 81 `sub3(a, b)`
+- 85 `cross3(a, b)`
+- 89 `normalize3(v)`
+- 101 `normalize3_zero(v)`
+- 114 `curve_sample(rows, count, x, column)`
+- 168 `sample_profile(y, c)`
+- 172 `half_depth(y)`
+- 176 `torso_section(y, width, front, back)`
+- 182 `pelvic_surface(y, sn, cs)`
+- 208 `half_pelvis(y, side, sn, cs)`
+- 221 `stance_height(y, side)`
+- 225 `adductor_width(y, medial, c)`
+- 231 `leg_center(y, side, x, z)`
+- 239 `thigh_surface(u, v, side)`
+- 326 `silk_leg_azimuth(u, side)`
+- 331 `silk_cut_height(theta)`
+- 336 `silk_saddle_floor(f)`
+- 349 `silk_arch_compare(a, b)`
+- 366 `silk_gluteal_fold(ax)`
+- 370 `silk_prepare_arch_offsets()`
+- 433 `silk_leg_point(u, v, side, gap)`
+- 512 `silk_course_offset(theta)`
+- 518 `silk_course_height(h, offset)`
+- 522 `silk_rise_height(h)`
+- 526 `silk_brief_waist(theta)`
+- 533 `silk_inguinal_recess(x, y)`
+- 540 `silk_saddle_rail(theta, side, y)`
+- 552 `silk_tights_form(theta, side, y)`
+- 556 `silk_saddle_normal(theta, y, ny, nz)`
+- 588 `silk_tights_support(theta, side, y)`
+- 624 `silk_tights_point(u, v, side)`
+- 638 `silk_saddle_section(theta, y)`
+- 662 `silk_set_particle(p, v)`
+- 670 `silk_abdomen_azimuth(u)`
+- 676 `silk_abdomen_point(u, v)`
+- 713 `silk_body_point(opaque, u, v)`
+- 736 `silk_waist_fit(y)`
+- 740 `silk_skirt_sample(field, x, y, z)`
+- 754 `silk_build_skirt_hull(ctx)`
+- 892 `silk_waist_radius(y, nx, nz)`
+- 903 `silk_waist_support(ctx, y, nx, nz)`
+- 910 `silk_fitted_waist_radius(ctx, y, nx, nz)`
+- 916 `silk_fold_pleat(phase, column)`
+- 930 `silk_skirt_point(opaque, u, v)`
+- 963 `silk_mesh_append(mesh, uc, vc, point, context)`
+- 1009 `silk_mesh_compute_normals(mesh)`
+- 1039 `silk_build_body(arg)`
+- 1082 `silk_build_skirt(arg)`
+- 1110 `silk_build_stock_attributes(scene)`
+- 1248 `silk_build_stockings(arg)`
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 13: kind
 - 14: side
@@ -448,7 +501,11 @@
 ### `src/jobs.c`
 
 **函數定義（原始檔行號；參數列於簽章）**
-- 無
+- 33 `silk_worker_main(opaque)`
+- 69 `silk_jobs_init(worker_count)`
+- 106 `silk_jobs_submit(fn, argument)`
+- 127 `silk_jobs_wait()`
+- 138 `silk_jobs_shutdown()`
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 11: fn
 - 12: argument
@@ -495,7 +552,7 @@
 ### `src/main.c`
 
 **函數定義（原始檔行號；參數列於簽章）**
-- 無
+- 5 `WinMain(instance, previous, command_line, show)`
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 3: g_app
 - 7: frequency, previous_time, current_time
@@ -524,7 +581,36 @@
 ### `src/renderer.c`
 
 **函數定義（原始檔行號；參數列於簽章）**
-- 無
+- 35 `silk_blob_size(blob)`
+- 40 `silk_blob_release(blob)`
+- 46 `silk_hresult_ok(operation, hr)`
+- 58 `silk_log_invalid(operation)`
+- 65 `silk_mat_identity(m)`
+- 71 `silk_mat_mul(out, a, b)`
+- 88 `silk_dot3(a, b)`
+- 93 `silk_sub3(a, b)`
+- 99 `silk_cross3(a, b)`
+- 105 `silk_normalize3(v)`
+- 117 `silk_mat_look_at_lh(out, eye, target)`
+- 145 `silk_camera_overview_height(r)`
+- 152 `silk_camera_height(r)`
+- 157 `silk_camera_target_y(r)`
+- 162 `silk_mat_orthographic_lh(out, width, height, near_z, far_z)`
+- 172 `silk_update_camera(r, cb, tint)`
+- 198 `silk_create_shader_blob(file, entry, target, blob)`
+- 233 `silk_create_buffer(r, label, bytes, bind_flags, usage, cpu_access, initial, out)`
+- 265 `silk_create_mesh_buffers(r, label, mesh, vb, ib)`
+- 298 `silk_create_dynamic_mesh_buffers(r, label, mesh, vb, ib)`
+- 332 `silk_upload_dynamic_mesh(context, buffer, mesh)`
+- 346 `silk_create_particle_buffers(r, scene)`
+- 407 `silk_create_structured_srv(r, label, count, stride, initial, buffer, srv)`
+- 449 `silk_create_stitch_buffers(r, scene)`
+- 488 `silk_create_wool_texture(r)`
+- 575 `silk_create_targets(r)`
+- 630 `silk_create_states(r)`
+- 665 `silk_renderer_init(r, window, scene)`
+- 1036 `silk_renderer_resize(r, width, height)`
+- 1062 `silk_renderer_destroy(r)`
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 50: message
 - 60: message
@@ -924,7 +1010,13 @@
 ### `src/renderer_draw.c`
 
 **函數定義（原始檔行號；參數列於簽章）**
-- 無
+- 8 `silk_dispatch_cloth(r, scene, dt, elapsed, drag_index, drag_origin, drag_point, drag_enabled)`
+- 98 `silk_draw_textile(r, vb, ib, index_count, vertex_shader, pixel_shader, tint, transparent)`
+- 135 `silk_draw_skirt(r, tint)`
+- 141 `silk_draw_hem(r, tint)`
+- 146 `silk_draw_waistband(r, tint)`
+- 153 `silk_draw_solid(r, vb, ib, index_count, tint)`
+- 179 `silk_renderer_draw(r, scene, dt, elapsed, drag_index, drag_origin, drag_point, drag_enabled)`
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 9: scene
 - 10: dt
@@ -1039,7 +1131,17 @@
 ### `src/renderer_pick.c`
 
 **函數定義（原始檔行號；參數列於簽章）**
-- 無
+- 6 `silk_dot3(a, b)`
+- 10 `silk_sub3(a, b)`
+- 15 `silk_cross3(a, b)`
+- 20 `silk_camera_overview_height(r)`
+- 26 `silk_camera_height(r)`
+- 30 `silk_camera_target_y(r)`
+- 34 `silk_ray_triangle(origin, direction, a, b, c, distance, bary_u, bary_v)`
+- 66 `silk_renderer_pick_surface(r, scene, mouse_x, mouse_y, hit)`
+- 272 `silk_renderer_pick_particle(r, scene, mouse_x, mouse_y, particle_index)`
+- 283 `silk_renderer_skirt_drag_delta(r, dx, dy)`
+- 310 `silk_renderer_drag_target(r, origin, dx, dy)`
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 12: r
 - 17: r
@@ -1163,7 +1265,13 @@
 ### `src/resources.c`
 
 **函數定義（原始檔行號；參數列於簽章）**
-- 無
+- 19 `silk_resource_hresult_ok(operation, hr)`
+- 31 `silk_resource_log_invalid(operation)`
+- 84 `silk_wic_set_failure(error, error_capacity, name, step, hr)`
+- 103 `silk_wic_check(error, error_capacity, name, step, hr)`
+- 112 `silk_create_wic_texture(r, factory, name, filename, texture, srv, error, error_capacity)`
+- 293 `silk_load_skin_textures(r, error, error_capacity)`
+- 358 `silk_release_skin_textures(r)`
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 23: message
 - 33: message
@@ -1224,7 +1332,9 @@
 ### `src/scene.c`
 
 **函數定義（原始檔行號；參數列於簽章）**
-- 無
+- 10 `silk_scene_is_complete(scene)`
+- 44 `silk_scene_build(scene)`
+- 84 `silk_scene_destroy(scene)`
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 13: vertex_count
 - 19: stock_indices
