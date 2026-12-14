@@ -305,7 +305,7 @@ static int silk_test_stocking_collision_normal_orientation(const SilkSceneData *
 {
 	const uint32_t columns = SILK_STOCKING_GRID_U + 1u;
 	const uint32_t stride = SILK_STOCKING_GRID_VERTEX_COUNT;
-	uint32_t leg, row, column, tested = 0u;
+	uint32_t leg, row, column, tested[2] = {0u, 0u};
 
 	if (scene == NULL || scene->particles == NULL || scene->stock_stitch_ids == NULL ||
 		scene->stitch_nodes == NULL || scene->stitch_faces == NULL)
@@ -336,6 +336,8 @@ static int silk_test_stocking_collision_normal_orientation(const SilkSceneData *
 				float grid_length_squared, face_length_squared, alignment;
 				uint32_t face_index;
 
+				if (scene->particles[id].rest[1] <= SILK_STOCKING_FACE_NORMAL_MINIMUM_HEIGHT)
+					continue;
 				if (node_id == UINT32_MAX || node_id >= scene->stitch_node_count ||
 					scene->stitch_nodes[node_id].face_count == 0u ||
 					scene->stitch_nodes[node_id].face_offset > scene->stitch_face_count ||
@@ -392,15 +394,17 @@ static int silk_test_stocking_collision_normal_orientation(const SilkSceneData *
 							alignment);
 					return 0;
 				}
-				tested++;
+				tested[leg]++;
 			}
 		}
-	}
-
-	if (tested == 0u)
-	{
-		fprintf(stderr, "No stocking collision normals were checked.\n");
-		return 0;
+		if (tested[leg] < 4u)
+		{
+			fprintf(stderr,
+					"Stocking chart %u has too few valid collision-normal samples (%u).\n",
+					leg,
+					tested[leg]);
+			return 0;
+		}
 	}
 	return 1;
 }
