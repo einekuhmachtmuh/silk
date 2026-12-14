@@ -1,6 +1,7 @@
 #include "renderer.h"
 #include "resources.h"
 #include "skirt.h"
+#include "wool.h"
 #include <math.h>
 #include <limits.h>
 #include <float.h>
