@@ -200,9 +200,8 @@ void silk_renderer_update_camera(SilkRenderer *r, SilkCameraCB *cb, const float 
 	const float height = silk_renderer_get_camera_height(r);
 	const float aspect = (float)r->width / (float)(r->height ? r->height : 1u);
 	const float camera_distance = SILK_RENDERER_CAMERA_BASE_DISTANCE;
-	const SilkVec3 target = {r->camera_pan_world.x,
-						 silk_renderer_get_camera_target_y(r) + r->camera_pan_world.y,
-						 r->camera_pan_world.z};
+	const SilkVec3 target = {
+		r->camera_pan_world.x, silk_renderer_get_camera_target_y(r) + r->camera_pan_world.y, r->camera_pan_world.z};
 	const SilkVec3 eye = {target.x + sinf(r->yaw) * camera_distance * cp,
 						  target.y + sinf(r->pitch) * camera_distance,
 						  target.z + cosf(r->yaw) * camera_distance * cp};

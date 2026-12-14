@@ -84,9 +84,8 @@ int silk_renderer_pick_surface(
 	ortho_height = silk_renderer_get_camera_height(r);
 	ndc_x = 2.0f * (float)mouse_x / (float)r->width - 1.0f;
 	ndc_y = 1.0f - 2.0f * (float)mouse_y / (float)r->height;
-	target = (SilkVec3){r->camera_pan_world.x,
-					 silk_renderer_get_camera_target_y(r) + r->camera_pan_world.y,
-					 r->camera_pan_world.z};
+	target = (SilkVec3){
+		r->camera_pan_world.x, silk_renderer_get_camera_target_y(r) + r->camera_pan_world.y, r->camera_pan_world.z};
 	origin = (SilkVec3){target.x + sy * SILK_RENDERER_CAMERA_BASE_DISTANCE * cp,
 						target.y + sp * SILK_RENDERER_CAMERA_BASE_DISTANCE,
 						target.z + cy * SILK_RENDERER_CAMERA_BASE_DISTANCE * cp};
