@@ -134,3 +134,42 @@
 - 本次連線中斷前，尚未修改 `src/geometry.c`、`tests/geometry_test.c` 或任何 shader；先前訊息所述「補齊裁切頂點歸零並新增測試」是待驗證方案，不是已完成的修改。
 - 重新核對既有報告後，現階段優先根因方向應以尚未完整移植的 `clearLegSurface()`、`clearPatchFaces()`（下腿 body／peer-thigh surface collision 與 stretched-face checks），以及 upper rise outward constraint／seam normal 為主。先前發現的內側裁切頂點清零差異仍是待驗證的 source-parity 細節，不能在尚未確認它對有效 triangle／rise band 的影響前，直接視為根因或照搬。
 - 尚未在實體 GPU 重跑 test10_1／10_2；CI 成功不代表視覺穿透已修復。下一步須以原始 `silk.html` 的實際 `clearLegSurface()`／`clearPatchFaces()` 流程逐段對照 native GPU compute shader、particle attributes、collision data 與更新順序，再決定最小修正及 regression tests。
+
+
+## 10. 2026-12-15 連線中斷後重新恢復工作狀態
+
+### 10.1 工作前重新確認
+
+- 依專案要求重新讀取本報告（更新前 blob：`26fe2f39914db21b2987f8272a9c9193313483d0`）及 `docs/NAMING_CONVENTIONS.md`；命名規範仍要求 C/HLSL 使用 snake_case、Allman style，C 型別使用 `SilkPascalCase`。
+- 重新確認 branch `native-d3d11-foundation` 最新 HEAD：`cf3e5061ad14ddc4e24e8cc7b9e6e1ebcece2181`，commit message：`Document resumed test10 investigation state`。本次恢復階段沒有修改程式碼。
+- `silk.html` 完整檔案仍為 43,937 lines，blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`；`src/geometry.c` blob：`d18d2a1798152831985ffba53d897ea630e41464`；`shaders/cloth_cs.hlsl` blob：`5e398dfa45591664dbfb086e77dcdd0249768215`。
+- 重新讀取 `.github/workflows/windows-ucrt.yml`（blob：`8901ac2d3dd8fd91b15c7dca5a36e9368c43cbef`），確認 workflow 在 push 至本分支時會安裝 pinned clang-format 19.1.7 與 Prettier 3.6.2、執行 HTML/C/HLSL 格式檢查、`scripts/build.sh release`、上傳 portable artifact，最後可能自動提交格式化變更。這是 branch 自動化流程，不應在本機或工具修改後忽略其可能產生的後續 formatting commit。
+- HEAD `cf3e5061...` 對應 Actions run `49331713759`，workflow「Windows UCRT64 Make build」結論為 success；唯一 build job 的 setup、formatter、format verification、release build/package、artifact upload、formatting commit 全部成功。此 run 是 build/format/package 證據，不等於實體 GPU 視覺驗收。
+- 這次恢復可讀取到的前一輪推理紀錄僅限對話中已呈現的摘要與工作報告；無法存取或重建未呈現的隱藏內部推理逐字紀錄。以下只記錄可重新核實的程式碼事實，不把推測當成既定結論。
+
+### 10.2 原始 HTML 的碰撞流程重新定位
+
+已在完整 `silk.html` 中重新定位並讀取：
+
+- `clearLegSurface()`：第 43033 行起。依粒子高度計算姿態後腿部 collider row，對 128 個 radial samples 插值半徑；當粒子進入表面時，沿原側或 peer-side entry direction 將粒子推出。
+- `clearPatchFaces()`：第 43071 行起。對接觸面每個 quad 的邊與三角形中心做測試，最多三輪將接觸面整體平移離開 peer thigh，並再次清除 patch nodes 的 own-leg／peer-leg penetration。
+- `physics()`：緊接上述函式之後。更新 grab nodes 後先做逐粒子 body/peer collision；非 rise patch 再執行 `clearPatchFaces()`；最後把投影後位移回寫至 node displacement。
+- `tightsGeometry()`：第 39642 行起。其 grid callback 在 `y < 2.94` 時使用腿部表面；當 `Math.abs(theta) > saddleAngle + .00001` 且 `v * V > saddleStartRow + .001` 時回傳零向量；其他區域使用 `tightsSupport()`。這項裁切頂點清零差異確實存在，但不能僅由此推斷它造成 test10 裸露，仍需檢查其對有效 indices、rise-stitch copies、GPU particle initialization 及 rest attributes 的實際影響。
+- `risePatch()` 與 `legPatch()` 分別建立上襠與一般腿部拖曳的 node/stitch patch；其差異意味著不能把 `clearPatchFaces()` 不加區分地套用到 rise patch。
+
+### 10.3 目前可確認的 native 差異與限制
+
+- native `silk_geometry_sample_tights_point()` 在 `y < 2.94` 時使用腿部表面，否則回傳 `silk_geometry_sample_tights_support()`；目前 sample callback 本身沒有實作 HTML grid callback 的「裁切區非有效頂點歸零」分支。
+- native 的 `silk_geometry_append_mesh()` 會依 `saddle_start_row` 和 chart angle 跳過內側三角形；但它仍為整張 grid 配置並填入所有頂點。因此「頂點存在」與「頂點被有效 triangle index 使用」必須分開分析，不能只因 native 保留座標就認定會顯示穿透。
+- native C 版已實作 upper rise patch outward-only constraint（見先前第 3 節及目前 `cloth_cs.hlsl`）；不能再把它描述為完全缺失。下一步應核對其法線方向、套用粒子集合、collision dispatch 次序和與 HTML `physics()` 的效果差異。
+- 報告第 5 節記錄的 native 下腿碰撞尚未完整等價於 HTML `clearLegSurface()`／`clearPatchFaces()`，仍是 test10_2 的主要待查方向；本次尚未證明 native 完全沒有任何碰撞處理，必須讀取 GPU compute shader、collision collider 資料建構及所有 dispatch/更新呼叫後，才能準確界定缺口。
+- test10_1 的臀溝／briefs 局部穿出可能涉及 briefs mesh 與 tights rise-band 的幾何間距、body/brief collision、rise stitch patch 的作用範圍或深度排序；僅靠「裁切頂點清零」尚不足以解釋全部現象。
+- 本次沒有變更 `src/geometry.c`、`shaders/cloth_cs.hlsl`、`tests/geometry_test.c` 或任何其他程式碼，也沒有執行新的實機 GPU 測試。
+
+### 10.4 恢復後的下一步（尚未執行）
+
+1. 讀取 `shaders/cloth_cs.hlsl` 全部 compute kernel，以及 `src/scene.c`、`src/stitch.c`、renderer/compute dispatch 呼叫鏈，建立 HTML `physics()` → collision → mesh update 與 native GPU/CPU 更新順序的逐步對照。
+2. 追查 HTML `leg.colliders` 的建立流程及 native 對應 collider 資料；確認 native 是否具有相同的 per-height radial surface、pose/stance 修正、peer-thigh 判斷和 clearance margin。
+3. 針對 test10_1 分開核對 briefs 幾何、rise-band/stitch adjacency、粒子 rest/position 初值及 draw/depth 狀態；不要把內褲穿出與腿內側裸露先驗地當成同一根因。
+4. 只有在確認差異及受影響索引／粒子範圍後才修改；新增針對幾何覆蓋、碰撞投影與 index validity 的 regression tests，並遞迴檢查所有呼叫者、GPU buffer layout、dispatch 次序及效能影響。
+5. 執行 branch workflow 的 UCRT release build、shader compile、tests、format checks；最後仍需使用者以實體 D3D11 GPU 重做 test10_1／10_2，才能確認視覺結果。
