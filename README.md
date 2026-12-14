@@ -1,6 +1,8 @@
 # Filament Native (C / Direct3D 11.1)
 
-Native Windows C11 port of the single-file browser source in silk.html.
+Native Windows C11 of
+https://play.liyue.io/filament/ 
+(i.e. silk.html)
 
 ## Current porting scope
 
