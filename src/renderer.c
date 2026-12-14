@@ -980,7 +980,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	if (!silk_create_wool_texture(r))
 		goto fail;
 	failure_stage = "embedded skin maps";
-	if (!silk_load_skin_textures(r, failure_detail, sizeof(failure_detail)))
+	if (!silk_resources_load_skin_textures(r, failure_detail, sizeof(failure_detail)))
 		goto fail;
 	failure_stage = "swap-chain and depth targets";
 	if (!silk_create_targets(r))
@@ -1089,7 +1089,7 @@ void silk_renderer_destroy(SilkRenderer *r)
 	SAFE_RELEASE(r->rasterizer);
 	SAFE_RELEASE(r->wool_srv);
 	SAFE_RELEASE(r->wool_texture);
-	silk_release_skin_textures(r);
+	silk_resources_release_skin_textures(r);
 	SAFE_RELEASE(r->stock_attribute_srv);
 	SAFE_RELEASE(r->stock_attribute_buffer);
 	SAFE_RELEASE(r->fabric_sampler);

@@ -393,13 +393,13 @@
 ### `src/jobs.c`
 
 **函數定義（原始檔行號；參數列於簽章）**
-- 33 `silk_worker_main(opaque)`
+- 33 `silk_jobs_worker_main(opaque)`
 - 69 `silk_jobs_init(worker_count)`
-- 106 `silk_jobs_submit(fn, argument)`
+- 106 `silk_jobs_submit(callback, argument)`
 - 127 `silk_jobs_wait()`
 - 138 `silk_jobs_shutdown()`
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
-- 11: fn
+- 11: callback
 - 12: argument
 - 17: lock
 - 18: wake
@@ -412,8 +412,8 @@
 - 25: running
 - 26: stopping
 - 27: queue
-- 30: g_pool
-- 31: g_pool_ready
+- 30: silk_jobs_pool
+- 31: silk_jobs_pool_ready
 - 35: pool
 - 39: job
 - 71: info
@@ -421,7 +421,7 @@
 - 90: handle
 - 140: i
 **巨集／enum 常數／typedef 結構型別**
-`SILK_JOB_QUEUE_CAPACITY`、`SILK_MAX_WORKERS`、`SilkJob`
+`SILK_JOBS_QUEUE_CAPACITY`、`SILK_JOBS_MAX_WORKERS`、`SilkJob`
 
 ### `src/jobs.h`
 
@@ -430,7 +430,7 @@
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 無
 **巨集／enum 常數／typedef 結構型別**
-`SILK_JOBS_H`、`SilkJobPool`
+`SILK_JOBS_H`、`SilkJobPool`、`SilkJobCallback`
 
 ### `src/main.c`
 
@@ -811,13 +811,13 @@
 ### `src/resources.c`
 
 **函數定義（原始檔行號；參數列於簽章）**
-- 19 `silk_resource_hresult_ok(operation, hr)`
-- 31 `silk_resource_log_invalid(operation)`
-- 84 `silk_wic_set_failure(error, error_capacity, name, step, hr)`
-- 103 `silk_wic_check(error, error_capacity, name, step, hr)`
-- 112 `silk_create_wic_texture(r, factory, name, filename, texture, srv, error, error_capacity)`
-- 293 `silk_load_skin_textures(r, error, error_capacity)`
-- 358 `silk_release_skin_textures(r)`
+- 19 `silk_resources_hresult_ok(operation, hr)`
+- 31 `silk_resources_log_invalid(operation)`
+- 84 `silk_resources_wic_set_failure(error, error_capacity, name, step, hr)`
+- 103 `silk_resources_wic_check(error, error_capacity, name, step, hr)`
+- 112 `silk_resources_create_wic_texture(renderer, factory, name, filename, texture, srv, error, error_capacity)`
+- 293 `silk_resources_load_skin_textures(renderer, error, error_capacity)`
+- 358 `silk_resources_release_skin_textures(renderer)`
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 23: message
 - 33: message
@@ -842,7 +842,7 @@
 - 297: result
 - 298: com_initialized
 **巨集／enum 常數／typedef 結構型別**
-`SAFE_RELEASE(p)`
+`SILK_RESOURCES_SAFE_RELEASE(interface_pointer)`
 
 ### `src/resources.h`
 
@@ -2065,7 +2065,7 @@
 - `src/jobs.h`：`silk_jobs_init`、`silk_jobs_submit`、`silk_jobs_wait`、`silk_jobs_shutdown`
 - `src/renderer.h`：`silk_renderer_init`、`silk_renderer_destroy`、`silk_renderer_resize`、`silk_renderer_draw`、`silk_renderer_pick_surface`、`silk_renderer_skirt_drag_delta`、`silk_renderer_pick_particle`、`silk_renderer_drag_target`
 - `src/renderer_internal.h`：`silk_update_camera`、`silk_upload_dynamic_mesh`
-- `src/resources.h`：`silk_load_skin_textures`、`silk_release_skin_textures`
+- `src/resources.h`：`silk_resources_load_skin_textures`、`silk_resources_release_skin_textures`
 - `src/scene_internal.h`：`silk_prepare_arch_offsets`、`silk_build_body`、`silk_build_stockings`、`silk_build_skirt`、`silk_build_stock_attributes`
 - `src/skirt.h`：`silk_skirt_init`、`silk_skirt_destroy`、`silk_skirt_update`、`silk_skirt_begin_drag`、`silk_skirt_move_drag`、`silk_skirt_release_drag`、`silk_skirt_take_dirty`
 - `src/stitch.h`：`silk_stitch_build`、`silk_stitch_begin_patch`、`silk_stitch_end_patch`、`silk_stitch_destroy`

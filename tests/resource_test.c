@@ -59,7 +59,7 @@ int main(void)
 		goto done;
 	}
 
-	if (!silk_load_skin_textures(&renderer, error, sizeof(error)))
+	if (!silk_resources_load_skin_textures(&renderer, error, sizeof(error)))
 	{
 		fprintf(stderr, "WIC resource test: %s\n", error[0] != '\0' ? error : "skin texture loading failed.");
 		goto done;
@@ -69,7 +69,7 @@ int main(void)
 			  silk_test_texture("photo", renderer.skin_photo_texture, renderer.skin_photo_srv, 256u, 512u);
 
 done:
-	silk_release_skin_textures(&renderer);
+	silk_resources_release_skin_textures(&renderer);
 	if (renderer.context != NULL)
 		ID3D11DeviceContext_Release(renderer.context);
 	if (renderer.device != NULL)
