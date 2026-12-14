@@ -12,9 +12,9 @@ CPPFLAGS := -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602
 CFLAGS := -std=c11 -O3 -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections
 LDFLAGS := -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va
 LDLIBS := -ld3d11 -ldxgi -ld3dcompiler -lwindowscodecs -lole32 -luser32 -lgdi32 -lkernel32 -luuid
-.PHONY: all clean package verify stage-shaders stage-textures check-shaders check-stitch check-wool check-resources
+.PHONY: all clean package verify stage-shaders stage-textures check-shaders check-stitch check-wool check-resources check-geometry
 -include $(DEPFILES)
-all: $(BUILD_DIR)/$(TARGET) check-shaders check-stitch check-wool check-resources
+all: $(BUILD_DIR)/$(TARGET) check-shaders check-stitch check-wool check-resources check-geometry
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 $(BUILD_DIR)/%.o: src/%.c | $(BUILD_DIR)
@@ -52,6 +52,12 @@ $(BUILD_DIR)/resource_test.exe: tests/resource_test.c src/resources.c src/silk.h
 
 check-resources: $(BUILD_DIR)/resource_test.exe stage-textures
 	cd $(BUILD_DIR) && ./resource_test.exe
+
+$(BUILD_DIR)/geometry_test.exe: tests/geometry_test.c src/geometry.c src/scene.c src/stitch.c src/skirt.c src/jobs.c $(HEADERS) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -static -static-libgcc -o $@ tests/geometry_test.c src/geometry.c src/scene.c src/stitch.c src/skirt.c src/jobs.c -lm
+
+check-geometry: $(BUILD_DIR)/geometry_test.exe
+	./$(BUILD_DIR)/geometry_test.exe
 
 verify: $(BUILD_DIR)/$(TARGET)
 	@echo "Checking imported DLLs..."
