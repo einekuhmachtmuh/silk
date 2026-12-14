@@ -100,14 +100,12 @@ static uint32_t silk_stitch_get_or_create_node(
 	return scene->stock_stitch_ids[particle];
 }
 
-static int silk_stitch_is_rise_vertex(const SilkSceneData *scene, uint32_t particle)
+static int silk_stitch_needs_face_normal(const SilkSceneData *scene, uint32_t particle_index)
 {
-	const uint32_t columns = SILK_STOCKING_GRID_U + 1u;
-	const uint32_t stride = columns * (SILK_STOCKING_GRID_V + 1u);
-	const uint32_t row = (particle % stride) / columns;
-	const float chart_v = (float)row / (float)SILK_STOCKING_GRID_V;
+	const SilkParticle *particle = &scene->particles[particle_index];
 
-	return scene->stock_uv[2u * particle + 1u] > chart_v + 1.0e-5f;
+	/* Avoid sampling zero-filled neighbours at the cropped upper chart boundary. */
+	return particle->rest[1] > SILK_STOCKING_FACE_NORMAL_MINIMUM_HEIGHT;
 }
 
 static int silk_stitch_build_topology(SilkSceneData *scene)
@@ -121,8 +119,7 @@ static int silk_stitch_build_topology(SilkSceneData *scene)
 	SilkStitchFaceRef *face_refs = NULL;
 	uint32_t *degree = NULL, *write = NULL;
 
-	if (vertex_count == 0u || index_count < 3u || scene->particles == NULL || scene->stock_uv == NULL ||
-		scene->stock_indices == NULL)
+	if (vertex_count == 0u || index_count < 3u || scene->particles == NULL || scene->stock_indices == NULL)
 		return 0;
 	while (hash_capacity < vertex_count * 2u)
 	{
@@ -216,7 +213,7 @@ static int silk_stitch_build_topology(SilkSceneData *scene)
 		const uint32_t a = scene->stock_indices[i];
 		const uint32_t b = scene->stock_indices[i + 1u];
 		const uint32_t c = scene->stock_indices[i + 2u];
-		/* Keep face lists only for shared seams and non-rectangular rise-band vertices. */
+		/* Keep face lists for shared seams and the upper chart's cropped topology. */
 		const uint32_t particles[3] = {a, b, c};
 		const uint32_t ids[3] = {a < vertex_count ? scene->stock_stitch_ids[a] : SILK_STITCH_INVALID,
 								 b < vertex_count ? scene->stock_stitch_ids[b] : SILK_STITCH_INVALID,
@@ -227,7 +224,7 @@ static int silk_stitch_build_topology(SilkSceneData *scene)
 		{
 			uint32_t id = ids[k];
 			if (id != SILK_STITCH_INVALID &&
-				(scene->stitch_nodes[id].copy_count > 1u || silk_stitch_is_rise_vertex(scene, particles[k])))
+				(scene->stitch_nodes[id].copy_count > 1u || silk_stitch_needs_face_normal(scene, particles[k])))
 			{
 				if (face_ref_count >= index_count)
 					goto fail;

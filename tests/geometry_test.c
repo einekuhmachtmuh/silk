@@ -51,9 +51,13 @@ static int silk_geometry_test_mesh(const char *name, const SilkMesh *mesh)
 static int silk_geometry_test_stocking(const SilkSceneData *scene)
 {
 	uint8_t *referenced = NULL;
-	uint32_t i, rise_vertex_count = 0u;
+	uint32_t i, rise_vertex_count = 0u, rise_triangle_count = 0u, face_normal_vertex_count = 0u;
 	const uint32_t columns = SILK_STOCKING_GRID_U + 1u;
 	const uint32_t stride = columns * (SILK_STOCKING_GRID_V + 1u);
+	const uint32_t station_count = SILK_PELVIC_SADDLE_GRID_V + 1u;
+	const uint32_t expected_rise_vertex_count = 2u * SILK_STOCKING_RISE_BAND_COUNT * station_count;
+	const uint32_t expected_rise_triangle_count =
+		2u * SILK_STOCKING_RISE_BAND_COUNT * SILK_PELVIC_SADDLE_GRID_V * 2u;
 	int success = 0;
 
 	if (scene == NULL || scene->particles == NULL || scene->stock_uv == NULL ||
@@ -114,6 +118,26 @@ static int silk_geometry_test_stocking(const SilkSceneData *scene)
 		referenced[index] = 1u;
 	}
 
+	for (i = 0u; i + 2u < scene->stock_index_count; i += 3u)
+	{
+		const uint32_t triangle[3] = {
+			scene->stock_indices[i], scene->stock_indices[i + 1u], scene->stock_indices[i + 2u]};
+		uint32_t corner;
+		int is_rise_triangle = 0;
+
+		for (corner = 0u; corner < 3u; ++corner)
+		{
+			const uint32_t local = triangle[corner] % stride;
+			const uint32_t row = local / columns;
+			const float chart_v = (float)row / (float)SILK_STOCKING_GRID_V;
+
+			if (scene->stock_uv[2u * triangle[corner] + 1u] > chart_v + 1.0e-5f)
+				is_rise_triangle = 1;
+		}
+		if (is_rise_triangle)
+			++rise_triangle_count;
+	}
+
 	for (i = 0u; i < scene->stock_vertex_count; ++i)
 	{
 		const uint32_t local = i % stride;
@@ -123,19 +147,38 @@ static int silk_geometry_test_stocking(const SilkSceneData *scene)
 		const uint32_t node_id = scene->stock_stitch_ids[i];
 
 		if (referenced[i] && is_rise_vertex)
-		{
 			++rise_vertex_count;
+
+		if (referenced[i] && scene->particles[i].rest[1] > SILK_STOCKING_FACE_NORMAL_MINIMUM_HEIGHT)
+		{
+			++face_normal_vertex_count;
 			if (node_id == UINT32_MAX || node_id >= scene->stitch_node_count ||
 				scene->stitch_nodes[node_id].face_count == 0u)
 			{
-				fprintf(stderr, "Stocking rise particle %u has no incident-face stitch normal.\n", i);
+				fprintf(stderr, "Stocking upper-rise particle %u has no incident-face normal.\n", i);
 				goto cleanup;
 			}
 		}
 	}
-	if (rise_vertex_count == 0u)
+	if (rise_vertex_count != expected_rise_vertex_count)
 	{
-		fprintf(stderr, "No non-rectangular stocking rise vertices were generated.\n");
+		fprintf(stderr,
+				"Stocking rise has %u vertices; expected %u for eight bands on both charts.\n",
+				rise_vertex_count,
+				expected_rise_vertex_count);
+		goto cleanup;
+	}
+	if (rise_triangle_count != expected_rise_triangle_count)
+	{
+		fprintf(stderr,
+				"Stocking rise has %u triangles; expected %u for eight bands on both charts.\n",
+				rise_triangle_count,
+				expected_rise_triangle_count);
+		goto cleanup;
+	}
+	if (face_normal_vertex_count == 0u)
+	{
+		fprintf(stderr, "No upper-rise vertices use area-weighted incident-face normals.\n");
 		goto cleanup;
 	}
 	if (scene->stitch_shared_node_count < SILK_PELVIC_SADDLE_GRID_V + 1u)
