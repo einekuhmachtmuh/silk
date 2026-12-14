@@ -23,7 +23,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 
 	if (!silk_scene_build(&g_app.scene))
 	{
-		MessageBoxW(NULL, L"場景建立失敗。請查看 DebugView 中的具體模組錯誤訊息。", L"Filament Native", MB_OK | MB_ICONERROR);
+		MessageBoxW(
+			NULL, L"場景建立失敗。請查看 DebugView 中的具體模組錯誤訊息。", L"Filament Native", MB_OK | MB_ICONERROR);
 		silk_scene_destroy(&g_app.scene);
 		return 1;
 	}
@@ -116,15 +117,18 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 							  g_app.drag_hit.point,
 							  g_app.drag_delta);
 			if (!silk_renderer_draw(&g_app.renderer,
-								&g_app.scene,
-								dt,
-								elapsed,
-								g_app.drag_index,
-								g_app.drag_hit.point,
-								g_app.drag_point,
-								g_app.drag_enabled))
+									&g_app.scene,
+									dt,
+									elapsed,
+									g_app.drag_index,
+									g_app.drag_hit.point,
+									g_app.drag_point,
+									g_app.drag_enabled))
 			{
-				MessageBoxW(g_app.window, L"圖形裝置或 Swap Chain 發生錯誤。請查看 DebugView 中的 HRESULT 與裝置移除原因。", L"Filament Native - 繪製失敗", MB_OK | MB_ICONERROR);
+				MessageBoxW(g_app.window,
+							L"圖形裝置或 Swap Chain 發生錯誤。請查看 DebugView 中的 HRESULT 與裝置移除原因。",
+							L"Filament Native - 繪製失敗",
+							MB_OK | MB_ICONERROR);
 				g_app.running = 0;
 			}
 		}

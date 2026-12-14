@@ -177,13 +177,13 @@ silk_draw_solid(SilkRenderer *r, ID3D11Buffer *vb, ID3D11Buffer *ib, uint32_t in
 }
 
 int silk_renderer_draw(SilkRenderer *r,
-						SilkSceneData *scene,
-						float dt,
-						float elapsed,
-						uint32_t drag_index,
-						SilkVec3 drag_origin,
-						SilkVec3 drag_point,
-						int drag_enabled)
+					   SilkSceneData *scene,
+					   float dt,
+					   float elapsed,
+					   uint32_t drag_index,
+					   SilkVec3 drag_origin,
+					   SilkVec3 drag_point,
+					   int drag_enabled)
 {
 	const float body_tint[4] = {0.64f, 0.43f, 0.36f, 1.0f};
 	const float skirt_tint[4] = {0.163f, 0.170f, 0.189f, 1.0f};
@@ -261,14 +261,20 @@ int silk_renderer_draw(SilkRenderer *r,
 	if (FAILED(present_result))
 	{
 		char message[256];
-		snprintf(message, sizeof(message), "Silk D3D11: swap-chain Present failed (HRESULT=0x%08lx).\n", (unsigned long)present_result);
+		snprintf(message,
+				 sizeof(message),
+				 "Silk D3D11: swap-chain Present failed (HRESULT=0x%08lx).\n",
+				 (unsigned long)present_result);
 		OutputDebugStringA(message);
 		if (r->device != NULL)
 		{
 			const HRESULT removed_reason = ID3D11Device_GetDeviceRemovedReason(r->device);
 			if (FAILED(removed_reason))
 			{
-				snprintf(message, sizeof(message), "Silk D3D11: device removed reason (HRESULT=0x%08lx).\n", (unsigned long)removed_reason);
+				snprintf(message,
+						 sizeof(message),
+						 "Silk D3D11: device removed reason (HRESULT=0x%08lx).\n",
+						 (unsigned long)removed_reason);
 				OutputDebugStringA(message);
 			}
 		}

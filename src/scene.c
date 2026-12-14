@@ -26,15 +26,14 @@ static int silk_scene_is_complete(const SilkSceneData *scene)
 		OutputDebugStringA("Silk scene: shared stitch topology is incomplete.\n");
 		return 0;
 	}
-	if (scene->skirt.vertices == NULL || scene->skirt.indices == NULL ||
-		scene->skirt.vertex_count == 0u || scene->skirt.index_count == 0u || scene->skirt_sim == NULL)
+	if (scene->skirt.vertices == NULL || scene->skirt.indices == NULL || scene->skirt.vertex_count == 0u ||
+		scene->skirt.index_count == 0u || scene->skirt_sim == NULL)
 	{
 		OutputDebugStringA("Silk scene: skirt geometry or simulation is incomplete.\n");
 		return 0;
 	}
-	if (scene->hem_facing.vertices == NULL || scene->hem_facing.indices == NULL ||
-		scene->waistband.vertices == NULL || scene->waistband.indices == NULL ||
-		scene->hem_facing.index_count == 0u || scene->waistband.index_count == 0u)
+	if (scene->hem_facing.vertices == NULL || scene->hem_facing.indices == NULL || scene->waistband.vertices == NULL ||
+		scene->waistband.indices == NULL || scene->hem_facing.index_count == 0u || scene->waistband.index_count == 0u)
 	{
 		OutputDebugStringA("Silk scene: hem-facing or waistband geometry is incomplete.\n");
 		return 0;
