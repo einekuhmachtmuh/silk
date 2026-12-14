@@ -41,10 +41,10 @@ typedef struct SilkSkirtSim SilkSkirtSim;
 
 typedef enum SilkPickSurface
 {
-	SILK_PICK_NONE = 0,
-	SILK_PICK_STOCKING = 1,
-	SILK_PICK_SKIRT = 2,
-	SILK_PICK_BLOCKED = 3
+	SILK_PICK_SURFACE_NONE = 0,
+	SILK_PICK_SURFACE_STOCKING = 1,
+	SILK_PICK_SURFACE_SKIRT = 2,
+	SILK_PICK_SURFACE_BLOCKED = 3
 } SilkPickSurface;
 
 typedef struct SilkPickHit
