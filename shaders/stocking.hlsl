@@ -1,280 +1,280 @@
-cbuffer Camera : register(b0)
+cbuffer SilkCameraCB : register(b0)
 {
-	row_major float4x4 gMvp;
-	row_major float4x4 gWorld;
-	float4 gCamera;
+	row_major float4x4 mvp;
+	row_major float4x4 world;
+	float4 camera;
 };
 
-struct Particle
+struct SilkParticle
 {
 	float4 position;
 	float4 velocity;
 	float4 rest;
 };
-struct StitchNode
+struct SilkStitchNode
 {
 	uint representative;
-	uint adjacentOffset;
-	uint adjacentCount;
-	uint faceOffset;
-	uint faceCount;
-	uint copyCount;
+	uint adjacent_offset;
+	uint adjacent_count;
+	uint face_offset;
+	uint face_count;
+	uint copy_count;
 	float weight;
-	float loadWeight;
+	float load_weight;
 };
-struct StitchFace
+struct SilkStitchFace
 {
 	uint a;
 	uint b;
 	uint c;
 };
-struct StockAttribute
+struct SilkStockAttribute
 {
-	float3 restWale;
-	float3 riseWeave;
+	float3 rest_wale;
+	float3 rise_weave;
 };
-StructuredBuffer<Particle> gParticles : register(t0);
-StructuredBuffer<uint> gParticleStitchNodes : register(t1);
-StructuredBuffer<StitchNode> gStitchNodes : register(t2);
-StructuredBuffer<StitchFace> gStitchFaces : register(t3);
-StructuredBuffer<StockAttribute> gStockAttributes : register(t4);
+StructuredBuffer<SilkParticle> source_particles : register(t0);
+StructuredBuffer<uint> stitch_particle_nodes : register(t1);
+StructuredBuffer<SilkStitchNode> stitch_nodes : register(t2);
+StructuredBuffer<SilkStitchFace> stitch_faces : register(t3);
+StructuredBuffer<SilkStockAttribute> stock_attributes : register(t4);
 
-float3 ResolveStitchNormal(uint particleId, float3 fallback)
+float3 resolve_stitch_normal(uint particle_id, float3 fallback)
 {
-	uint nodeId = gParticleStitchNodes[particleId];
-	if (nodeId == 0xffffffff)
+	uint node_id = stitch_particle_nodes[particle_id];
+	if (node_id == 0xffffffff)
 		return fallback;
-	StitchNode node = gStitchNodes[nodeId];
-	if (node.copyCount <= 1 || node.faceCount == 0)
+	SilkStitchNode node = stitch_nodes[node_id];
+	if (node.copy_count <= 1 || node.face_count == 0)
 		return fallback;
 	float3 normal = 0.0;
-	for (uint i = 0u; i < node.faceCount; i++)
+	for (uint i = 0u; i < node.face_count; i++)
 	{
-		StitchFace face = gStitchFaces[node.faceOffset + i];
-		float3 a = gParticles[face.a].position.xyz;
-		float3 b = gParticles[face.b].position.xyz;
-		float3 c = gParticles[face.c].position.xyz;
+		SilkStitchFace face = stitch_faces[node.face_offset + i];
+		float3 a = source_particles[face.a].position.xyz;
+		float3 b = source_particles[face.b].position.xyz;
+		float3 c = source_particles[face.c].position.xyz;
 		normal += cross(b - a, c - a);
 	}
-	float lengthSquared = dot(normal, normal);
-	return lengthSquared > 1.0e-16 ? normal * rsqrt(lengthSquared) : fallback;
+	float length_squared = dot(normal, normal);
+	return length_squared > 1.0e-16 ? normal * rsqrt(length_squared) : fallback;
 }
 
-static const uint GRID_U = 128;
-static const uint GRID_V = 140;
-static const uint GRID_COLS = GRID_U + 1;
-static const uint GRID_STRIDE = GRID_COLS * (GRID_V + 1);
-static const uint LEG_PARTICLE_COUNT = 2 * GRID_STRIDE;
-static const uint SADDLE_U = 16;
-static const uint SADDLE_V = 50;
-static const uint SADDLE_COLS = SADDLE_U + 1;
-static const uint SADDLE_STRIDE = SADDLE_COLS * (SADDLE_V + 1);
-static const float TAU = 6.28318530718;
-static const float DENIER = 120.0;
+static const uint grid_u = 128;
+static const uint grid_v = 140;
+static const uint grid_columns = grid_u + 1;
+static const uint grid_stride = grid_columns * (grid_v + 1);
+static const uint leg_particle_count = 2 * grid_stride;
+static const uint saddle_u = 16;
+static const uint saddle_v = 50;
+static const uint saddle_columns = saddle_u + 1;
+static const uint saddle_stride = saddle_columns * (saddle_v + 1);
+static const float tau = 6.28318530718;
+static const float denier = 120.0;
 
-struct VSInput
+struct SilkVertexShaderInput
 {
 	float2 uv : TEXCOORD0;
-	uint vertexId : SV_VertexID;
+	uint vertex_id : SV_VertexID;
 };
-struct VSOutput
+struct SilkVertexShaderOutput
 {
 	float4 position : SV_POSITION;
-	float3 worldPosition : TEXCOORD0;
+	float3 world_position : TEXCOORD0;
 	float3 normal : TEXCOORD1;
 	float3 wale : TEXCOORD2;
 	float2 uv : TEXCOORD3;
 	float elongation : TEXCOORD4;
-	float3 riseChart : TEXCOORD5;
+	float3 rise_chart : TEXCOORD5;
 };
 
-VSOutput VSMain(VSInput input)
+SilkVertexShaderOutput stocking_vs_main(SilkVertexShaderInput input)
 {
-	VSOutput o;
-	uint id = input.vertexId;
-	if (id >= LEG_PARTICLE_COUNT)
+	SilkVertexShaderOutput o;
+	uint id = input.vertex_id;
+	if (id >= leg_particle_count)
 	{
-		uint local = id - LEG_PARTICLE_COUNT;
-		uint row = local / SADDLE_COLS;
-		uint col = local - row * SADDLE_COLS;
-		uint leftId = row * SADDLE_COLS + (col > 0 ? col - 1 : col);
-		uint rightId = row * SADDLE_COLS + (col < SADDLE_U ? col + 1 : col);
-		uint downId = row > 0 ? id - SADDLE_COLS : id;
-		uint upId = row < SADDLE_V ? id + SADDLE_COLS : id;
-		Particle p = gParticles[id];
-		float3 across = gParticles[rightId].position.xyz - gParticles[leftId].position.xyz;
-		float3 vertical = gParticles[upId].position.xyz - gParticles[downId].position.xyz;
-		float3 normal = ResolveStitchNormal(id, normalize(cross(across, vertical)));
-		StockAttribute attribute = gStockAttributes[id];
+		uint local = id - leg_particle_count;
+		uint row = local / saddle_columns;
+		uint col = local - row * saddle_columns;
+		uint left_id = row * saddle_columns + (col > 0 ? col - 1 : col);
+		uint right_id = row * saddle_columns + (col < saddle_u ? col + 1 : col);
+		uint down_id = row > 0 ? id - saddle_columns : id;
+		uint up_id = row < saddle_v ? id + saddle_columns : id;
+		SilkParticle p = source_particles[id];
+		float3 across = source_particles[right_id].position.xyz - source_particles[left_id].position.xyz;
+		float3 vertical = source_particles[up_id].position.xyz - source_particles[down_id].position.xyz;
+		float3 normal = resolve_stitch_normal(id, normalize(cross(across, vertical)));
+		SilkStockAttribute attribute = stock_attributes[id];
 
-		float4 wp = mul(float4(p.position.xyz, 1), gWorld);
-		o.position = mul(float4(p.position.xyz, 1), gMvp);
-		o.worldPosition = wp.xyz;
-		o.normal = normalize(mul(float4(normal, 0), gWorld).xyz);
-		o.wale = normalize(mul(float4(attribute.restWale, 0), gWorld).xyz);
+		float4 wp = mul(float4(p.position.xyz, 1), world);
+		o.position = mul(float4(p.position.xyz, 1), mvp);
+		o.world_position = wp.xyz;
+		o.normal = normalize(mul(float4(normal, 0), world).xyz);
+		o.wale = normalize(mul(float4(attribute.rest_wale, 0), world).xyz);
 		o.uv = input.uv;
 		o.elongation = 0.0;
-		o.riseChart = attribute.riseWeave;
+		o.rise_chart = attribute.rise_weave;
 		return o;
 	}
-	uint local = id % GRID_STRIDE;
-	uint row = local / GRID_COLS;
-	uint col = local - row * GRID_COLS;
-	uint base = (id / GRID_STRIDE) * GRID_STRIDE;
-	uint leftCol = (col == 0) ? GRID_U - 1 : col - 1;
-	uint rightCol = (col == GRID_U) ? 1 : col + 1;
-	uint leftId = base + row * GRID_COLS + leftCol;
-	uint rightId = base + row * GRID_COLS + rightCol;
-	uint downId = (row > 0) ? id - GRID_COLS : id;
-	uint upId = (row < GRID_V) ? id + GRID_COLS : id;
-	Particle p = gParticles[id];
+	uint local = id % grid_stride;
+	uint row = local / grid_columns;
+	uint col = local - row * grid_columns;
+	uint base = (id / grid_stride) * grid_stride;
+	uint left_column = (col == 0) ? grid_u - 1 : col - 1;
+	uint right_column = (col == grid_u) ? 1 : col + 1;
+	uint left_id = base + row * grid_columns + left_column;
+	uint right_id = base + row * grid_columns + right_column;
+	uint down_id = (row > 0) ? id - grid_columns : id;
+	uint up_id = (row < grid_v) ? id + grid_columns : id;
+	SilkParticle p = source_particles[id];
 	float3 pos = p.position.xyz;
-	float3 left = gParticles[leftId].position.xyz;
-	float3 right = gParticles[rightId].position.xyz;
-	float3 down = gParticles[downId].position.xyz;
-	float3 up = gParticles[upId].position.xyz;
-	float3 restLeft = gParticles[leftId].rest.xyz;
-	float3 restRight = gParticles[rightId].rest.xyz;
-	float3 restDown = gParticles[downId].rest.xyz;
-	float3 restUp = gParticles[upId].rest.xyz;
+	float3 left = source_particles[left_id].position.xyz;
+	float3 right = source_particles[right_id].position.xyz;
+	float3 down = source_particles[down_id].position.xyz;
+	float3 up = source_particles[up_id].position.xyz;
+	float3 rest_left = source_particles[left_id].rest.xyz;
+	float3 rest_right = source_particles[right_id].rest.xyz;
+	float3 rest_down = source_particles[down_id].rest.xyz;
+	float3 rest_up = source_particles[up_id].rest.xyz;
 	float3 across = right - left;
 	float3 vertical = up - down;
-	float3 restAcross = restRight - restLeft;
-	float3 restVertical = restUp - restDown;
-	float stretchU = length(across) / max(length(restAcross), 1.e-5) - 1.0;
-	float stretchV = length(vertical) / max(length(restVertical), 1.e-5) - 1.0;
-	float3 normal = ResolveStitchNormal(id, normalize(cross(across, vertical)));
-	StockAttribute attribute = gStockAttributes[id];
+	float3 rest_across = rest_right - rest_left;
+	float3 rest_vertical = rest_up - rest_down;
+	float stretch_u = length(across) / max(length(rest_across), 1.e-5) - 1.0;
+	float stretch_v = length(vertical) / max(length(rest_vertical), 1.e-5) - 1.0;
+	float3 normal = resolve_stitch_normal(id, normalize(cross(across, vertical)));
+	SilkStockAttribute attribute = stock_attributes[id];
 
-	float4 wp = mul(float4(pos, 1), gWorld);
-	o.position = mul(float4(pos, 1), gMvp);
-	o.worldPosition = wp.xyz;
-	o.normal = normalize(mul(float4(normal, 0), gWorld).xyz);
-	o.wale = normalize(mul(float4(attribute.restWale, 0), gWorld).xyz);
+	float4 wp = mul(float4(pos, 1), world);
+	o.position = mul(float4(pos, 1), mvp);
+	o.world_position = wp.xyz;
+	o.normal = normalize(mul(float4(normal, 0), world).xyz);
+	o.wale = normalize(mul(float4(attribute.rest_wale, 0), world).xyz);
 	o.uv = input.uv;
-	o.elongation = clamp(max(stretchU, stretchV), 0.0, 5.0);
-	o.riseChart = attribute.riseWeave;
+	o.elongation = clamp(max(stretch_u, stretch_v), 0.0, 5.0);
+	o.rise_chart = attribute.rise_weave;
 	return o;
 }
-float hash21(float2 p)
+float hash_21(float2 p)
 {
 	p = frac(p * float2(.1031, .11369));
 	p += dot(p, p.yx + 19.19);
 	return frac((p.x + p.y) * p.x);
 }
-float noise2(float2 p)
+float noise_2(float2 p)
 {
 	float2 i = floor(p), f = frac(p);
 	f = f * f * (3.0 - 2.0 * f);
 	return lerp(
-		lerp(hash21(i), hash21(i + float2(1, 0)), f.x), lerp(hash21(i + float2(0, 1)), hash21(i + 1.0), f.x), f.y);
+		lerp(hash_21(i), hash_21(i + float2(1, 0)), f.x), lerp(hash_21(i + float2(0, 1)), hash_21(i + 1.0), f.x), f.y);
 }
 float band(float phase)
 {
 	float width = fwidth(phase);
-	return cos(phase * TAU) * exp(-3.2 * pow(width, 2.0));
+	return cos(phase * tau) * exp(-3.2 * pow(width, 2.0));
 }
-float4 knitDetail(float2 uv)
+float4 knit_detail(float2 uv)
 {
 	float2 yarn = uv * float2(242.0, 660.0);
-	float knit = band(yarn.y + .24 * cos(TAU * yarn.x)) * .55 + band(2.0 * yarn.x + abs(frac(yarn.y) - .5)) * .45;
+	float knit = band(yarn.y + .24 * cos(tau * yarn.x)) * .55 + band(2.0 * yarn.x + abs(frac(yarn.y) - .5)) * .45;
 	float2 footprint = fwidth(yarn);
 	float resolved = 1.0 - smoothstep(.19, .58, max(footprint.x, footprint.y));
 	float course = frac(yarn.y);
 	float needle = abs(frac(yarn.x + .5) - .5);
-	float yarnPath = .09 + .27 * sin(3.14159265 * course);
-	float filament = exp(-pow((needle - yarnPath) / .090, 2.0));
-	float slub = (noise2(float2(uv.x * 47.0, uv.y * 1160.0)) - .5) * exp(-fwidth(uv.y) * 410.0);
-	float wale = band(uv.x * 157.0 + .10 * sin(TAU * uv.y * 12.0));
+	float yarn_path = .09 + .27 * sin(3.14159265 * course);
+	float filament = exp(-pow((needle - yarn_path) / .090, 2.0));
+	float slub = (noise_2(float2(uv.x * 47.0, uv.y * 1160.0)) - .5) * exp(-fwidth(uv.y) * 410.0);
+	float wale = band(uv.x * 157.0 + .10 * sin(tau * uv.y * 12.0));
 	return float4(knit, resolved * (filament - .30), slub, wale);
 }
-float stripReflection(float3 L, float3 V, float3 N, float3 wale, float3 course, float width, float lengthwise)
+float strip_reflection(float3 light_direction, float3 view_direction, float3 normal, float3 wale, float3 course, float width, float lengthwise)
 {
-	float3 H = normalize(L + V);
-	float2 slope = float2(dot(H, course) / width, dot(H, wale) / lengthwise);
-	return exp(-dot(slope, slope)) * smoothstep(-.15, .30, dot(N, L)) * smoothstep(.16, .70, dot(N, H));
+	float3 half_vector = normalize(light_direction + view_direction);
+	float2 slope = float2(dot(half_vector, course) / width, dot(half_vector, wale) / lengthwise);
+	return exp(-dot(slope, slope)) * smoothstep(-.15, .30, dot(normal, light_direction)) * smoothstep(.16, .70, dot(normal, half_vector));
 }
-float3 keyLight()
+float3 key_light()
 {
 	return normalize(float3(-.72, .64, .91));
 }
-float3 edgeLight()
+float3 edge_light()
 {
 	return normalize(float3(.81, .34, -.91));
 }
-float3 sightLine(float3 worldPosition)
+float3 sight_line(float3 world_position)
 {
-	return normalize(gCamera.xyz - worldPosition);
+	return normalize(camera.xyz - world_position);
 }
-float seatCavity(float3 p)
+float seat_cavity(float3 p)
 {
 	return smoothstep(.14, .39, -p.z) * exp(-pow(p.x / .092, 2.0)) * smoothstep(3.02, 3.21, p.y) *
 		   (1.0 - smoothstep(3.38, 3.78, p.y));
 }
-float seatContact(float3 p, float3 normal)
+float seat_contact(float3 p, float3 normal)
 {
 	float ax = abs(p.x);
-	float foldY = 3.008 + .72 * (ax - .275) * (ax - .275) + .035 * exp(-pow(ax / .11, 2.0));
+	float fold_y = 3.008 + .72 * (ax - .275) * (ax - .275) + .035 * exp(-pow(ax / .11, 2.0));
 	float span = smoothstep(.004, .080, ax) * (1.0 - smoothstep(.44, .72, ax));
 	float contact =
-		.145 * exp(-pow((p.y - (foldY - .006)) / .049, 2.0)) + .048 * exp(-pow((p.y - (foldY - .032)) / .12, 2.0));
-	return 1.0 - .16 * seatCavity(p) -
+		.145 * exp(-pow((p.y - (fold_y - .006)) / .049, 2.0)) + .048 * exp(-pow((p.y - (fold_y - .032)) / .12, 2.0));
+	return 1.0 - .16 * seat_cavity(p) -
 		   span * contact * smoothstep(.18, .70, -normal.z) * (.58 + .42 * smoothstep(-.1, .6, -normal.y));
 }
 
-float4 PSMain(VSOutput input) : SV_TARGET
+float4 stocking_ps_main(SilkVertexShaderOutput input) : SV_TARGET
 {
-	float3 N = normalize(input.normal);
-	float3 V = sightLine(input.worldPosition);
-	float facing = abs(dot(N, V));
-	float4 detail = knitDetail(input.uv);
-	if (input.riseChart.z > 0.0)
-		detail = lerp(detail, knitDetail(input.riseChart.xy), input.riseChart.z);
+	float3 normal = normalize(input.normal);
+	float3 view_direction = sight_line(input.world_position);
+	float facing = abs(dot(normal, view_direction));
+	float4 detail = knit_detail(input.uv);
+	if (input.rise_chart.z > 0.0)
+		detail = lerp(detail, knit_detail(input.rise_chart.xy), input.rise_chart.z);
 	float knit = detail.x, loops = detail.y, slub = detail.z, wale = detail.w;
 	float pull = clamp(input.elongation, 0.0, 5.0);
 	float retained = 1.0 / (1.0 + 2.65 * pull);
-	float base = .246 + .0060 * DENIER;
+	float base = .246 + .0060 * denier;
 	float density = 1.0 - pow(1.0 - base, 1.0 / max(.20, pow(facing, .71)));
 	density += .039 * knit + .083 * slub + .115 * loops;
-	float3 Nlight = dot(N, V) >= 0.0 ? N : -N;
-	float3 dpdx = ddx(input.worldPosition), dpdy = ddy(input.worldPosition);
+	float3 normal_light = dot(normal, view_direction) >= 0.0 ? normal : -normal;
+	float3 dpdx = ddx(input.world_position), dpdy = ddy(input.world_position);
 	float2 du = ddx(input.uv), dv = ddy(input.uv);
 	float3 tangent = du.x * dpdy - dv.x * dpdx;
 	tangent *= sign(du.x * dv.y - du.y * dv.x);
-	tangent -= Nlight * dot(tangent, Nlight);
-	float3 W = normalize(tangent);
-	float3 restAxis = input.wale - Nlight * dot(input.wale, Nlight);
-	float relaxed = smoothstep(2.85, 3.12, input.worldPosition.y) * (1.0 - smoothstep(.03, .30, pull));
+	tangent -= normal_light * dot(tangent, normal_light);
+	float3 wale_direction = normalize(tangent);
+	float3 restAxis = input.wale - normal_light * dot(input.wale, normal_light);
+	float relaxed = smoothstep(2.85, 3.12, input.world_position.y) * (1.0 - smoothstep(.03, .30, pull));
 	if (length(restAxis) > .1)
-		W = normalize(lerp(W, normalize(restAxis) * (dot(restAxis, W) < 0.0 ? -1.0 : 1.0), relaxed));
-	float3 T = normalize(cross(W, Nlight));
+		wale_direction = normalize(lerp(wale_direction, normalize(restAxis) * (dot(restAxis, wale_direction) < 0.0 ? -1.0 : 1.0), relaxed));
+	float3 tangent_direction = normalize(cross(wale_direction, normal_light));
 	float3 softbox = normalize(float3(-.57, .44, .96));
-	float3 rimBox = normalize(float3(.92, .24, -.58));
-	float soft = stripReflection(softbox, V, Nlight, W, T, .48, .86);
-	float silk = stripReflection(softbox, V, Nlight, W, T, .215, .72);
-	float rim = stripReflection(rimBox, V, Nlight, W, T, .24, .76);
+	float3 rim_box = normalize(float3(.92, .24, -.58));
+	float soft = strip_reflection(softbox, view_direction, normal_light, wale_direction, tangent_direction, .48, .86);
+	float silk = strip_reflection(softbox, view_direction, normal_light, wale_direction, tangent_direction, .215, .72);
+	float rim = strip_reflection(rim_box, view_direction, normal_light, wale_direction, tangent_direction, .24, .76);
 	float grazing = pow(1.0 - facing, 2.3);
 	float3 dye = float3(.092, .091, .098);
-	float3 C = dye * (.75 + .25 * max(dot(Nlight, keyLight()), 0.0));
-	C += float3(.105, .10, .115) * grazing;
-	C += float3(.053, .086, .106) * pow(max(dot(Nlight, edgeLight()), 0.0), 3.6);
-	C += .059 * loops + knit * .045 + slub * .063 + min(pull, 1.0) * float3(.050, .056, .055) * wale;
-	C += float3(.023, .023, .026) * pow(1.0 - facing, 3.6);
-	C += float3(.032, .049, .050) * min(pull, 1.4);
-	float rib = band(input.uv.x * 189.0 + .13 * cos(TAU * input.uv.y * 82.0));
-	if (input.riseChart.z > 0.0)
-		rib = lerp(rib, band(input.riseChart.x * 189.0 + .13 * cos(TAU * input.riseChart.y * 82.0)), input.riseChart.z);
-	float stretchedKnit = lerp(.53 * knit + .47 * rib, rib, .55 * smoothstep(.65, 1.8, pull));
-	float thinSheet = 1.0 - pow(1.0 - clamp(density, .001, .992), retained);
-	density = thinSheet;
-	density += .094 * stretchedKnit * (1.0 - retained) * sqrt(retained);
-	C += .090 * stretchedKnit * (1.0 - retained);
+	float3 color = dye * (.75 + .25 * max(dot(normal_light, key_light()), 0.0));
+	color += float3(.105, .10, .115) * grazing;
+	color += float3(.053, .086, .106) * pow(max(dot(normal_light, edge_light()), 0.0), 3.6);
+	color += .059 * loops + knit * .045 + slub * .063 + min(pull, 1.0) * float3(.050, .056, .055) * wale;
+	color += float3(.023, .023, .026) * pow(1.0 - facing, 3.6);
+	color += float3(.032, .049, .050) * min(pull, 1.4);
+	float rib = band(input.uv.x * 189.0 + .13 * cos(tau * input.uv.y * 82.0));
+	if (input.rise_chart.z > 0.0)
+		rib = lerp(rib, band(input.rise_chart.x * 189.0 + .13 * cos(tau * input.rise_chart.y * 82.0)), input.rise_chart.z);
+	float stretched_knit = lerp(.53 * knit + .47 * rib, rib, .55 * smoothstep(.65, 1.8, pull));
+	float thin_sheet = 1.0 - pow(1.0 - clamp(density, .001, .992), retained);
+	density = thin_sheet;
+	density += .094 * stretched_knit * (1.0 - retained) * sqrt(retained);
+	color += .090 * stretched_knit * (1.0 - retained);
 	float glints = clamp(1.0 + .40 * knit + .85 * loops + .34 * slub, .52, 1.55);
 	float gloss = 1.0;
-	C += gloss * ((1.0 - .48 * smoothstep(2.77, 3.26, input.worldPosition.y) * smoothstep(.18, .80, N.z)) *
+	color += gloss * ((1.0 - .48 * smoothstep(2.77, 3.26, input.world_position.y) * smoothstep(.18, .80, normal.z)) *
 					  (float3(.213, .201, .207) * soft + float3(.154, .147, .148) * silk) * glints +
 				  float3(.10, .26, .29) * rim);
-	float hem = smoothstep(2.1, 2.35, input.worldPosition.y);
-	C *= lerp(1.0, seatContact(input.worldPosition, N), hem);
-	return float4(C, saturate(density));
+	float hem = smoothstep(2.1, 2.35, input.world_position.y);
+	color *= lerp(1.0, seat_contact(input.world_position, normal), hem);
+	return float4(color, saturate(density));
 }
