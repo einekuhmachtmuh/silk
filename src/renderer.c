@@ -511,7 +511,14 @@ static int silk_renderer_create_stitch_buffers(SilkRenderer *r, const SilkSceneD
 											   (UINT)sizeof(SilkStockAttribute),
 											   scene->stock_attributes,
 											   &r->stock_attribute_buffer,
-											   &r->stock_attribute_srv);
+											   &r->stock_attribute_srv) &&
+		   silk_renderer_create_structured_srv(r,
+											   "leg collider structured buffer",
+											   scene->leg_collider_row_count,
+											   (UINT)sizeof(SilkLegColliderRow),
+											   scene->leg_colliders,
+											   &r->leg_collider_buffer,
+											   &r->leg_collider_srv);
 }
 
 #define SILK_RENDERER_EDGE_SHADOW_BINS 192u
@@ -1300,6 +1307,8 @@ void silk_renderer_destroy(SilkRenderer *r)
 	SILK_RENDERER_SAFE_RELEASE(r->stitch_particle_node_srv);
 	SILK_RENDERER_SAFE_RELEASE(r->stitch_adjacency_srv);
 	SILK_RENDERER_SAFE_RELEASE(r->stitch_face_srv);
+	SILK_RENDERER_SAFE_RELEASE(r->leg_collider_srv);
+	SILK_RENDERER_SAFE_RELEASE(r->leg_collider_buffer);
 	SILK_RENDERER_SAFE_RELEASE(r->stitch_node_buffer);
 	SILK_RENDERER_SAFE_RELEASE(r->stitch_particle_node_buffer);
 	SILK_RENDERER_SAFE_RELEASE(r->stitch_adjacency_buffer);

@@ -21,11 +21,17 @@ struct SilkStitchFace
 	uint b;
 	uint c;
 };
+struct SilkLegColliderRow
+{
+	float4 center;
+	float radial[129];
+};
 StructuredBuffer<SilkParticle> source_particles : register(t0);
 StructuredBuffer<SilkStitchNode> stitch_nodes : register(t1);
 StructuredBuffer<uint> stitch_particle_nodes : register(t2);
 StructuredBuffer<uint> stitch_adjacency : register(t3);
 StructuredBuffer<SilkStitchFace> stitch_faces : register(t4);
+StructuredBuffer<SilkLegColliderRow> leg_colliders : register(t5);
 RWStructuredBuffer<SilkParticle> destination_particles : register(u0);
 
 cbuffer SilkClothCB : register(b0)
@@ -100,6 +106,69 @@ float patch_weight(uint id, uint anchor_leg)
 		return 0.0;
 
 	return pow(saturate(1.0 - normalized_distance), 2.35);
+}
+
+float silk_leg_stance_height(float y, uint leg)
+{
+	return leg == 0u ? 0.018 * (1.0 - smoothstep(2.76, 3.19, y)) : 0.0;
+}
+
+float silk_leg_collider_radius(uint row_index, float dx, float dz)
+{
+	float angle = saturate((atan2(dx, dz) / tau + 0.5) * 128.0);
+	uint sample_index = min(127u, (uint)floor(angle));
+	float blend = angle - (float)sample_index;
+	return lerp(leg_colliders[row_index].radial[sample_index],
+				leg_colliders[row_index].radial[sample_index + 1u],
+				blend);
+}
+
+bool silk_resolve_leg_surface(inout float3 position, float2 previous_xz, uint leg, bool peer)
+{
+	float shift, h, vertical, center_x, center_z, dx, dz, distance_value, surface;
+	uint row, lower_index, upper_index;
+	float side;
+
+	if (leg >= 2u)
+		return false;
+	shift = silk_leg_stance_height(position.y, leg);
+	h = clamp((position.y - shift) / torso_height * 256.0, 0.0, 255.99999);
+	row = (uint)floor(h);
+	vertical = h - (float)row;
+	lower_index = leg * 257u + row;
+	upper_index = lower_index + 1u;
+	center_x = lerp(leg_colliders[lower_index].center.x, leg_colliders[upper_index].center.x, vertical);
+	center_z = lerp(leg_colliders[lower_index].center.y, leg_colliders[upper_index].center.y, vertical);
+	dx = position.x - center_x;
+	dz = position.z - center_z;
+	distance_value = length(float2(dx, dz));
+	if (distance_value > max(leg_colliders[lower_index].center.z, leg_colliders[upper_index].center.z))
+		return false;
+	surface = lerp(silk_leg_collider_radius(lower_index, dx, dz),
+				 silk_leg_collider_radius(upper_index, dx, dz),
+				 vertical) + (peer ? 0.010 : 0.005);
+	if (distance_value >= surface)
+		return false;
+	if (peer && (distance_value < 0.0001 ||
+				 dot(previous_xz - float2(center_x, center_z), float2(dx, dz)) <= 0.0))
+	{
+		dx = previous_xz.x - center_x;
+		dz = previous_xz.y - center_z;
+		distance_value = length(float2(dx, dz));
+		surface = lerp(silk_leg_collider_radius(lower_index, dx, dz),
+					 silk_leg_collider_radius(upper_index, dx, dz),
+					 vertical) + 0.010;
+	}
+	if (distance_value < 1.0e-7)
+	{
+		side = leg == 0u ? -1.0 : 1.0;
+		dx = -side;
+		dz = 0.0;
+		distance_value = 1.0;
+	}
+	position.x = center_x + dx * surface / distance_value;
+	position.z = center_z + dz * surface / distance_value;
+	return true;
 }
 
 float3 stitch_node_normal(uint node_id, uint particle_id)
@@ -201,6 +270,21 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 		float inward = dot(next_position - representative.rest.xyz, normal);
 		if (inward < 0.0)
 			next_position -= inward * normal;
+		if (representative.rest.y <= 3.0)
+		{
+			uint owner_leg = node.representative / grid_stride;
+			uint peer_leg = 1u - owner_leg;
+			bool corrected = silk_resolve_leg_surface(
+				next_position, representative.position.xz, owner_leg, false);
+			if (next_position.y < 3.23)
+				corrected = silk_resolve_leg_surface(
+					next_position, representative.position.xz, peer_leg, true) || corrected;
+			if (corrected)
+			{
+				velocity.x = clamp((next_position.x - representative.position.x) / dt, -4.0, 4.0);
+				velocity.z = clamp((next_position.z - representative.position.z) / dt, -4.0, 4.0);
+			}
+		}
 		particle.position = float4(next_position, 1.0);
 		particle.velocity = float4(velocity, 0.0);
 		destination_particles[id] = particle;
@@ -284,6 +368,18 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 			velocity -= surface_normal * inward;
 	}
 
+	{
+		uint owner_leg = id / grid_stride;
+		uint peer_leg = 1u - owner_leg;
+		bool corrected = silk_resolve_leg_surface(next_position, particle.position.xz, owner_leg, false);
+		if (next_position.y < 3.23)
+			corrected = silk_resolve_leg_surface(next_position, particle.position.xz, peer_leg, true) || corrected;
+		if (corrected)
+		{
+			velocity.x = clamp((next_position.x - particle.position.x) / dt, -4.0, 4.0);
+			velocity.z = clamp((next_position.z - particle.position.z) / dt, -4.0, 4.0);
+		}
+	}
 	particle.position = float4(next_position, 1.0);
 	particle.velocity = float4(velocity, 0.0);
 	destination_particles[id] = particle;

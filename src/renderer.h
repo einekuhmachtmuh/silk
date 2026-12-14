@@ -117,6 +117,8 @@ typedef struct SilkRenderer
 	ID3D11ShaderResourceView *stitch_adjacency_srv;
 	ID3D11Buffer *stitch_face_buffer;
 	ID3D11ShaderResourceView *stitch_face_srv;
+	ID3D11Buffer *leg_collider_buffer;
+	ID3D11ShaderResourceView *leg_collider_srv;
 
 	ID3D11Buffer *particle_buffer[2];
 	ID3D11ShaderResourceView *particle_srv[2];

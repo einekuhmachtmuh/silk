@@ -35,6 +35,11 @@ static int silk_scene_is_complete(const SilkSceneData *scene)
 		OutputDebugStringA("Silk scene: hosiery geometry or particle data is incomplete.\n");
 		return 0;
 	}
+	if (scene->leg_colliders == NULL || scene->leg_collider_row_count != SILK_LEG_COLLIDER_COUNT)
+	{
+		OutputDebugStringA("Silk scene: per-height leg collision data is incomplete.\n");
+		return 0;
+	}
 	if (scene->stitch_nodes == NULL || scene->stitch_node_count == 0u || scene->stitch_shared_node_count == 0u)
 	{
 		OutputDebugStringA("Silk scene: shared stitch topology is incomplete.\n");
@@ -95,6 +100,8 @@ int silk_scene_build(SilkSceneData *scene)
 				"Silk scene: fitted brief construction failed; skirt collision build will be rejected.\n");
 		silk_geometry_build_skirt(scene);
 	}
+	if (!silk_geometry_build_leg_colliders(scene))
+		OutputDebugStringA("Silk scene: per-height leg collider construction failed.\n");
 	if (!silk_stitch_build(scene))
 		OutputDebugStringA("Silk scene: shared stitch topology construction failed.\n");
 	silk_geometry_build_stock_attributes(scene);
@@ -118,5 +125,6 @@ void silk_scene_destroy(SilkSceneData *scene)
 	free(scene->stock_uv);
 	free(scene->stock_attributes);
 	free(scene->stock_indices);
+	free(scene->leg_colliders);
 	memset(scene, 0, sizeof(*scene));
 }

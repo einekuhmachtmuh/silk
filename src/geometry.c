@@ -556,6 +556,112 @@ static SilkVec3 silk_geometry_sample_leg_point(float u, float v, int side, float
 	}
 	return p;
 }
+static SilkVec3 silk_geometry_sample_leg_section_point(float u, float y, int side)
+{
+	float h = silk_geometry_clamp_float(y - silk_geometry_calculate_stance_height(y, side),
+										0.0f,
+										SILK_GEOMETRY_TORSO_HEIGHT);
+	SilkVec3 point = silk_geometry_sample_leg_point(u, h / SILK_GEOMETRY_TORSO_HEIGHT, side, 0.0f);
+	unsigned iteration;
+
+	for (iteration = 0u; iteration < 6u && fabsf(y - point.y) > 0.0001f; iteration++)
+	{
+		float next = silk_geometry_clamp_float(h + y - point.y, 0.0f, SILK_GEOMETRY_TORSO_HEIGHT);
+		if (next == h)
+			break;
+		h = next;
+		point = silk_geometry_sample_leg_point(u, h / SILK_GEOMETRY_TORSO_HEIGHT, side, 0.0f);
+	}
+	return point;
+}
+
+int silk_geometry_build_leg_colliders(SilkSceneData *scene)
+{
+	SilkLegColliderRow *colliders;
+	uint32_t leg, row_index;
+
+	if (scene == NULL || scene->leg_colliders != NULL || scene->leg_collider_row_count != 0u)
+	{
+		OutputDebugStringA("Silk geometry: invalid or already-built leg collider destination.\n");
+		return 0;
+	}
+	colliders = (SilkLegColliderRow *)calloc(SILK_LEG_COLLIDER_COUNT, sizeof(*colliders));
+	if (colliders == NULL)
+	{
+		OutputDebugStringA("Silk geometry: leg collider allocation failed.\n");
+		return 0;
+	}
+
+	for (leg = 0u; leg < SILK_LEG_COLLIDER_LEG_COUNT; leg++)
+	{
+		const int side = leg == 0u ? -1 : 1;
+		for (row_index = 0u; row_index < SILK_LEG_COLLIDER_ROWS; row_index++)
+		{
+			const float rest_y = (float)row_index / 256.0f * SILK_GEOMETRY_TORSO_HEIGHT;
+			const float skin_y = rest_y + silk_geometry_calculate_stance_height(rest_y, side);
+			const size_t collider_index = (size_t)leg * SILK_LEG_COLLIDER_ROWS + row_index;
+			SilkLegColliderRow *row = &colliders[collider_index];
+			float angles[SILK_LEG_COLLIDER_RADIAL_SAMPLES];
+			float radii[SILK_LEG_COLLIDER_RADIAL_SAMPLES];
+			float center_x, center_z, maximum_radius = 0.0f;
+			uint32_t sample, radial_index;
+
+			silk_geometry_calculate_leg_center(rest_y, side, &center_x, &center_z);
+			row->center[0] = center_x;
+			row->center[1] = center_z;
+			row->center[3] = 0.0f;
+
+			for (sample = 0u; sample < SILK_LEG_COLLIDER_RADIAL_SAMPLES; sample++)
+			{
+				const float u = (float)sample / 128.0f;
+				const SilkVec3 point = silk_geometry_sample_leg_section_point(u, skin_y, side);
+				const float dx = point.x - center_x;
+				const float dz = point.z - center_z;
+				float angle = atan2f(dx, dz) / (2.0f * SILK_GEOMETRY_PI_F) + 0.5f;
+
+				if (sample != 0u)
+					while (angle < angles[sample - 1u] - 1.0e-7f)
+						angle += 1.0f;
+				angles[sample] = angle;
+				radii[sample] = hypotf(dx, dz);
+				if (!isfinite(angle) || !isfinite(radii[sample]) || radii[sample] <= 0.0f)
+				{
+					free(colliders);
+					OutputDebugStringA("Silk geometry: leg collider contains an invalid section sample.\n");
+					return 0;
+				}
+			}
+
+			for (radial_index = 0u; radial_index < SILK_LEG_COLLIDER_RADIAL_SAMPLES; radial_index++)
+			{
+				float target = (float)radial_index / 128.0f;
+				float blend;
+				uint32_t lower = 0u;
+
+				target += ceilf(angles[0] - target - 1.0e-8f);
+				while (lower < 127u && angles[lower + 1u] < target)
+					lower++;
+				blend = silk_geometry_clamp_float(
+					(target - angles[lower]) / fmaxf(1.0e-7f, angles[lower + 1u] - angles[lower]), 0.0f, 1.0f);
+				row->radial[radial_index] =
+					radii[lower] + (radii[lower + 1u] - radii[lower]) * blend;
+				maximum_radius = fmaxf(maximum_radius, row->radial[radial_index]);
+				if (!isfinite(row->radial[radial_index]) || row->radial[radial_index] <= 0.0f)
+				{
+					free(colliders);
+					OutputDebugStringA("Silk geometry: leg collider radial resampling failed.\n");
+					return 0;
+				}
+			}
+			row->center[2] = maximum_radius + 0.032f;
+		}
+	}
+
+	scene->leg_colliders = colliders;
+	scene->leg_collider_row_count = SILK_LEG_COLLIDER_COUNT;
+	return 1;
+}
+
 static float silk_geometry_calculate_course_offset(float theta)
 {
 	float angle = fabsf(theta), end = theta < 0.0f ? -SILK_GEOMETRY_SADDLE_ANGLE : SILK_GEOMETRY_SADDLE_ANGLE;

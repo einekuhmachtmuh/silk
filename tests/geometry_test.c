@@ -425,6 +425,66 @@ cleanup:
 	free(face_normals);
 	return success;
 }
+static int silk_geometry_test_leg_colliders(const SilkSceneData *scene)
+{
+	uint32_t leg, row_index;
+	const size_t expected_stride = (4u + SILK_LEG_COLLIDER_RADIAL_SAMPLES) * sizeof(float);
+
+	if (scene == NULL || scene->leg_colliders == NULL ||
+		scene->leg_collider_row_count != SILK_LEG_COLLIDER_COUNT ||
+		sizeof(SilkLegColliderRow) != expected_stride)
+	{
+		fprintf(stderr, "Per-height leg collider storage or C/HLSL row stride is invalid.\n");
+		return 0;
+	}
+
+	for (leg = 0u; leg < SILK_LEG_COLLIDER_LEG_COUNT; leg++)
+	{
+		for (row_index = 0u; row_index < SILK_LEG_COLLIDER_ROWS; row_index++)
+		{
+			const SilkLegColliderRow *row =
+				&scene->leg_colliders[(size_t)leg * SILK_LEG_COLLIDER_ROWS + row_index];
+			float maximum_radius = 0.0f;
+			uint32_t sample;
+
+			for (sample = 0u; sample < 3u; sample++)
+			{
+				if (!isfinite(row->center[sample]))
+				{
+					fprintf(stderr, "Leg collider %u/%u has a non-finite center or bound.\n", leg, row_index);
+					return 0;
+				}
+			}
+			if (!isfinite(row->center[3]) || row->center[3] != 0.0f)
+			{
+				fprintf(stderr, "Leg collider %u/%u has invalid structured-buffer padding.\n", leg, row_index);
+				return 0;
+			}
+			for (sample = 0u; sample < SILK_LEG_COLLIDER_RADIAL_SAMPLES; sample++)
+			{
+				if (!isfinite(row->radial[sample]) || row->radial[sample] <= 0.0f)
+				{
+					fprintf(stderr, "Leg collider %u/%u radial sample %u is invalid.\n", leg, row_index, sample);
+					return 0;
+				}
+				maximum_radius = fmaxf(maximum_radius, row->radial[sample]);
+			}
+			if (!isfinite(row->center[2]) || fabsf(row->center[2] - maximum_radius - 0.032f) > 1.0e-5f)
+			{
+				fprintf(stderr, "Leg collider %u/%u has an invalid broad-phase bound.\n", leg, row_index);
+				return 0;
+			}
+		}
+	}
+	if (scene->leg_colliders[0].center[0] >= 0.0f ||
+		scene->leg_colliders[SILK_LEG_COLLIDER_ROWS].center[0] <= 0.0f)
+	{
+		fprintf(stderr, "Left and right leg collider charts have reversed center positions.\n");
+		return 0;
+	}
+	return 1;
+}
+
 int main(void)
 {
 	SilkSceneData scene = {0};
@@ -434,7 +494,7 @@ int main(void)
 	{
 		fprintf(stderr,
 				"Full native scene construction failed: body=%u/%u saddle=%u+%u briefs=%u/%u "
-				"stock=%u/%u particles=%p stitch=%u/%u skirt=%u/%u sim=%p hem=%u/%u waistband=%u/%u.\n",
+				"stock=%u/%u particles=%p colliders=%u stitch=%u/%u skirt=%u/%u sim=%p hem=%u/%u waistband=%u/%u.\n",
 				scene.body.vertex_count,
 				scene.body.index_count,
 				scene.pelvic_saddle_vertex_offset,
@@ -444,6 +504,7 @@ int main(void)
 				scene.stock_vertex_count,
 				scene.stock_index_count,
 				(void *)scene.particles,
+				scene.leg_collider_row_count,
 				scene.stitch_node_count,
 				scene.stitch_shared_node_count,
 				scene.skirt.vertex_count,
@@ -466,12 +527,12 @@ int main(void)
 		!silk_geometry_test_body_registration(&scene) || !silk_geometry_test_mesh("skirt", &scene.skirt) ||
 		!silk_geometry_test_mesh("hem facing", &scene.hem_facing) ||
 		!silk_geometry_test_mesh("waistband", &scene.waistband) || !silk_geometry_test_stocking(&scene) ||
-		!silk_test_stocking_collision_normal_orientation(&scene))
+		!silk_test_stocking_collision_normal_orientation(&scene) || !silk_geometry_test_leg_colliders(&scene))
 		goto cleanup;
 
-	printf("native scene geometry tests passed: body=%u briefs=%u stocking=%u/%u skirt=%u\n",
+	printf("native scene geometry tests passed: body=%u briefs=%u stocking=%u/%u colliders=%u skirt=%u\n",
 		   scene.body.vertex_count, scene.briefs.vertex_count, scene.stock_vertex_count, scene.stock_index_count,
-		   scene.skirt.vertex_count);
+		   scene.leg_collider_row_count, scene.skirt.vertex_count);
 	success = 1;
 
 cleanup:

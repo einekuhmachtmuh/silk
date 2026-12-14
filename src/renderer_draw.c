@@ -75,20 +75,21 @@ static void silk_renderer_dispatch_cloth(SilkRenderer *r,
 	for (substep = 0u; substep < 2u; ++substep)
 	{
 		UINT initial_count = 0u;
-		ID3D11ShaderResourceView *srvs[5];
-		ID3D11ShaderResourceView *null_srvs[5] = {NULL, NULL, NULL, NULL, NULL};
+		ID3D11ShaderResourceView *srvs[6];
+		ID3D11ShaderResourceView *null_srvs[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
 		src = r->particle_srv[r->current_particle_buffer];
 		srvs[0] = src;
 		srvs[1] = r->stitch_node_srv;
 		srvs[2] = r->stitch_particle_node_srv;
 		srvs[3] = r->stitch_adjacency_srv;
 		srvs[4] = r->stitch_face_srv;
+		srvs[5] = r->leg_collider_srv;
 		dst = r->particle_uav[1u - r->current_particle_buffer];
 		ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->cloth_cb, 0u, NULL, &cb, 0u, 0u);
-		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 5u, srvs);
+		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 6u, srvs);
 		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 1u, &dst, &initial_count);
 		ID3D11DeviceContext_Dispatch(r->context, (SILK_STOCKING_PARTICLE_COUNT + 63u) / 64u, 1u, 1u);
-		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 5u, null_srvs);
+		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 6u, null_srvs);
 		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 1u, &null_uav, NULL);
 		r->current_particle_buffer = 1u - r->current_particle_buffer;
 	}

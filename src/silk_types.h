@@ -17,6 +17,10 @@
 #define SILK_STOCKING_FACE_NORMAL_MINIMUM_HEIGHT 3.0f
 #define SILK_STOCKING_PARTICLE_COUNT SILK_STOCKING_LEG_PARTICLE_COUNT
 #define SILK_MATH_PI 3.14159265358979323846f
+#define SILK_LEG_COLLIDER_ROWS 257u
+#define SILK_LEG_COLLIDER_RADIAL_SAMPLES 129u
+#define SILK_LEG_COLLIDER_LEG_COUNT 2u
+#define SILK_LEG_COLLIDER_COUNT (SILK_LEG_COLLIDER_ROWS * SILK_LEG_COLLIDER_LEG_COUNT)
 
 typedef struct SilkVec3
 {
@@ -92,6 +96,13 @@ typedef struct SilkStitchFace
 	uint32_t c;
 } SilkStitchFace;
 
+/* The first float4 stores center X/Z and broad-phase radius; radial samples follow it. */
+typedef struct SilkLegColliderRow
+{
+	float center[4];
+	float radial[SILK_LEG_COLLIDER_RADIAL_SAMPLES];
+} SilkLegColliderRow;
+
 typedef struct SilkSceneData
 {
 	SilkMesh body;
@@ -108,6 +119,8 @@ typedef struct SilkSceneData
 	uint32_t *stock_indices;
 	uint32_t stock_vertex_count;
 	uint32_t stock_index_count;
+	SilkLegColliderRow *leg_colliders;
+	uint32_t leg_collider_row_count;
 	uint32_t *stock_stitch_ids;
 	SilkStitchNode *stitch_nodes;
 	uint32_t *stitch_adjacency;
