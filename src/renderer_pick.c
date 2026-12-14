@@ -73,7 +73,7 @@ int silk_renderer_pick_surface(
 	if (hit == NULL)
 		return 0;
 	memset(hit, 0, sizeof(*hit));
-	hit->surface = SILK_PICK_NONE;
+	hit->surface = SILK_PICK_SURFACE_NONE;
 	if (r == NULL || scene == NULL || !r->initialized || r->width == 0u || r->height == 0u)
 		return 0;
 	cp = cosf(r->pitch);
@@ -119,7 +119,7 @@ int silk_renderer_pick_surface(
 		if (silk_renderer_intersect_ray_triangle(origin, direction, a, b, c, &distance, &u, &v) && distance < best)
 		{
 			best = distance;
-			hit->surface = SILK_PICK_BLOCKED;
+			hit->surface = SILK_PICK_SURFACE_BLOCKED;
 			hit->triangle[0] = ia;
 			hit->triangle[1] = ib;
 			hit->triangle[2] = ic;
@@ -185,7 +185,7 @@ int silk_renderer_pick_surface(
 			hit->barycentric[1] = fx;
 			hit->barycentric[2] = fy - fx;
 		}
-		hit->surface = SILK_PICK_SKIRT;
+		hit->surface = SILK_PICK_SURFACE_SKIRT;
 		hit_point = (SilkVec3){0.0f, 0.0f, 0.0f};
 		for (row = 0u; row < 3u; ++row)
 		{
@@ -216,7 +216,7 @@ int silk_renderer_pick_surface(
 		if (silk_renderer_intersect_ray_triangle(origin, direction, a, b, c, &distance, &u, &v) && distance < best)
 		{
 			best = distance;
-			hit->surface = SILK_PICK_SKIRT;
+			hit->surface = SILK_PICK_SURFACE_SKIRT;
 			hit->triangle[0] = ia;
 			hit->triangle[1] = ib;
 			hit->triangle[2] = ic;
@@ -247,7 +247,7 @@ int silk_renderer_pick_surface(
 			if (silk_renderer_intersect_ray_triangle(origin, direction, a, b, c, &distance, &u, &v) && distance < best)
 			{
 				best = distance;
-				hit->surface = SILK_PICK_STOCKING;
+				hit->surface = SILK_PICK_SURFACE_STOCKING;
 				hit->triangle[0] = ia;
 				hit->triangle[1] = ib;
 				hit->triangle[2] = ic;
@@ -262,7 +262,7 @@ int silk_renderer_pick_surface(
 			}
 		}
 	}
-	if (hit->surface == SILK_PICK_NONE)
+	if (hit->surface == SILK_PICK_SURFACE_NONE)
 		return 0;
 	hit->distance = best;
 	hit->point = hit_point;
@@ -274,7 +274,7 @@ int silk_renderer_pick_particle(
 {
 	SilkPickHit hit;
 	if (particle_index == NULL || !silk_renderer_pick_surface(r, scene, mouse_x, mouse_y, &hit) ||
-		hit.surface != SILK_PICK_STOCKING)
+		hit.surface != SILK_PICK_SURFACE_STOCKING)
 		return 0;
 	*particle_index = hit.particle_index;
 	return 1;
