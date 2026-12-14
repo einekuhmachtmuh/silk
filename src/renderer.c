@@ -17,7 +17,7 @@ _Static_assert(offsetof(SilkVertex, uv) == 24u, "SilkVertex TEXCOORD0 offset mis
 _Static_assert(offsetof(SilkVertex, detail) == 32u, "SilkVertex TEXCOORD1 offset mismatch");
 _Static_assert(sizeof(SilkVertex) == 36u, "SilkVertex stride mismatch");
 
-#define SAFE_RELEASE(p)                                                                                                \
+#define SILK_RENDERER_SAFE_RELEASE(p)                                                                                                \
 	do                                                                                                                 \
 	{                                                                                                                  \
 		if ((p) != NULL)                                                                                               \
@@ -443,7 +443,7 @@ static int silk_renderer_create_structured_srv(SilkRenderer *r,
 	if (!silk_renderer_hresult_ok(
 			label, ID3D11Device_CreateShaderResourceView(r->device, (ID3D11Resource *)*buffer, &view, srv)))
 	{
-		SAFE_RELEASE(*buffer);
+		SILK_RENDERER_SAFE_RELEASE(*buffer);
 		return 0;
 	}
 	return 1;
@@ -1056,9 +1056,9 @@ void silk_renderer_resize(SilkRenderer *r, UINT width, UINT height)
 	if (r == NULL || r->swap_chain == NULL || width == 0u || height == 0u)
 		return;
 	ID3D11DeviceContext_OMSetRenderTargets(r->context, 0u, NULL, NULL);
-	SAFE_RELEASE(r->rtv);
-	SAFE_RELEASE(r->dsv);
-	SAFE_RELEASE(r->depth_texture);
+	SILK_RENDERER_SAFE_RELEASE(r->rtv);
+	SILK_RENDERER_SAFE_RELEASE(r->dsv);
+	SILK_RENDERER_SAFE_RELEASE(r->depth_texture);
 
 	{
 		const HRESULT hr = IDXGISwapChain_ResizeBuffers(r->swap_chain, 0u, width, height, DXGI_FORMAT_UNKNOWN, 0u);
@@ -1083,60 +1083,60 @@ void silk_renderer_destroy(SilkRenderer *r)
 		return;
 	if (r->context != NULL)
 		ID3D11DeviceContext_ClearState(r->context);
-	SAFE_RELEASE(r->rtv);
-	SAFE_RELEASE(r->dsv);
-	SAFE_RELEASE(r->depth_texture);
-	SAFE_RELEASE(r->solid_vs);
-	SAFE_RELEASE(r->solid_ps);
-	SAFE_RELEASE(r->stock_vs);
-	SAFE_RELEASE(r->stock_ps);
-	SAFE_RELEASE(r->skirt_vs);
-	SAFE_RELEASE(r->skirt_pile_vs);
-	SAFE_RELEASE(r->skirt_ps);
-	SAFE_RELEASE(r->skirt_pile_ps);
-	SAFE_RELEASE(r->hem_ps);
-	SAFE_RELEASE(r->waistband_ps);
-	SAFE_RELEASE(r->cloth_cs);
-	SAFE_RELEASE(r->solid_layout);
-	SAFE_RELEASE(r->skirt_layout);
-	SAFE_RELEASE(r->stock_layout);
-	SAFE_RELEASE(r->camera_cb);
-	SAFE_RELEASE(r->cloth_cb);
-	SAFE_RELEASE(r->stock_blend);
-	SAFE_RELEASE(r->stock_depth);
-	SAFE_RELEASE(r->rasterizer);
-	SAFE_RELEASE(r->wool_srv);
-	SAFE_RELEASE(r->wool_texture);
+	SILK_RENDERER_SAFE_RELEASE(r->rtv);
+	SILK_RENDERER_SAFE_RELEASE(r->dsv);
+	SILK_RENDERER_SAFE_RELEASE(r->depth_texture);
+	SILK_RENDERER_SAFE_RELEASE(r->solid_vs);
+	SILK_RENDERER_SAFE_RELEASE(r->solid_ps);
+	SILK_RENDERER_SAFE_RELEASE(r->stock_vs);
+	SILK_RENDERER_SAFE_RELEASE(r->stock_ps);
+	SILK_RENDERER_SAFE_RELEASE(r->skirt_vs);
+	SILK_RENDERER_SAFE_RELEASE(r->skirt_pile_vs);
+	SILK_RENDERER_SAFE_RELEASE(r->skirt_ps);
+	SILK_RENDERER_SAFE_RELEASE(r->skirt_pile_ps);
+	SILK_RENDERER_SAFE_RELEASE(r->hem_ps);
+	SILK_RENDERER_SAFE_RELEASE(r->waistband_ps);
+	SILK_RENDERER_SAFE_RELEASE(r->cloth_cs);
+	SILK_RENDERER_SAFE_RELEASE(r->solid_layout);
+	SILK_RENDERER_SAFE_RELEASE(r->skirt_layout);
+	SILK_RENDERER_SAFE_RELEASE(r->stock_layout);
+	SILK_RENDERER_SAFE_RELEASE(r->camera_cb);
+	SILK_RENDERER_SAFE_RELEASE(r->cloth_cb);
+	SILK_RENDERER_SAFE_RELEASE(r->stock_blend);
+	SILK_RENDERER_SAFE_RELEASE(r->stock_depth);
+	SILK_RENDERER_SAFE_RELEASE(r->rasterizer);
+	SILK_RENDERER_SAFE_RELEASE(r->wool_srv);
+	SILK_RENDERER_SAFE_RELEASE(r->wool_texture);
 	silk_resources_release_skin_textures(r);
-	SAFE_RELEASE(r->stock_attribute_srv);
-	SAFE_RELEASE(r->stock_attribute_buffer);
-	SAFE_RELEASE(r->fabric_sampler);
-	SAFE_RELEASE(r->body_vb);
-	SAFE_RELEASE(r->body_ib);
-	SAFE_RELEASE(r->skirt_vb);
-	SAFE_RELEASE(r->skirt_ib);
-	SAFE_RELEASE(r->hem_vb);
-	SAFE_RELEASE(r->hem_ib);
-	SAFE_RELEASE(r->waistband_vb);
-	SAFE_RELEASE(r->waistband_ib);
-	SAFE_RELEASE(r->stitch_node_srv);
-	SAFE_RELEASE(r->stitch_particle_node_srv);
-	SAFE_RELEASE(r->stitch_adjacency_srv);
-	SAFE_RELEASE(r->stitch_face_srv);
-	SAFE_RELEASE(r->stitch_node_buffer);
-	SAFE_RELEASE(r->stitch_particle_node_buffer);
-	SAFE_RELEASE(r->stitch_adjacency_buffer);
-	SAFE_RELEASE(r->stitch_face_buffer);
-	SAFE_RELEASE(r->stock_uv_vb);
-	SAFE_RELEASE(r->stock_ib);
-	SAFE_RELEASE(r->particle_srv[0]);
-	SAFE_RELEASE(r->particle_srv[1]);
-	SAFE_RELEASE(r->particle_uav[0]);
-	SAFE_RELEASE(r->particle_uav[1]);
-	SAFE_RELEASE(r->particle_buffer[0]);
-	SAFE_RELEASE(r->particle_buffer[1]);
-	SAFE_RELEASE(r->swap_chain);
-	SAFE_RELEASE(r->context);
-	SAFE_RELEASE(r->device);
+	SILK_RENDERER_SAFE_RELEASE(r->stock_attribute_srv);
+	SILK_RENDERER_SAFE_RELEASE(r->stock_attribute_buffer);
+	SILK_RENDERER_SAFE_RELEASE(r->fabric_sampler);
+	SILK_RENDERER_SAFE_RELEASE(r->body_vb);
+	SILK_RENDERER_SAFE_RELEASE(r->body_ib);
+	SILK_RENDERER_SAFE_RELEASE(r->skirt_vb);
+	SILK_RENDERER_SAFE_RELEASE(r->skirt_ib);
+	SILK_RENDERER_SAFE_RELEASE(r->hem_vb);
+	SILK_RENDERER_SAFE_RELEASE(r->hem_ib);
+	SILK_RENDERER_SAFE_RELEASE(r->waistband_vb);
+	SILK_RENDERER_SAFE_RELEASE(r->waistband_ib);
+	SILK_RENDERER_SAFE_RELEASE(r->stitch_node_srv);
+	SILK_RENDERER_SAFE_RELEASE(r->stitch_particle_node_srv);
+	SILK_RENDERER_SAFE_RELEASE(r->stitch_adjacency_srv);
+	SILK_RENDERER_SAFE_RELEASE(r->stitch_face_srv);
+	SILK_RENDERER_SAFE_RELEASE(r->stitch_node_buffer);
+	SILK_RENDERER_SAFE_RELEASE(r->stitch_particle_node_buffer);
+	SILK_RENDERER_SAFE_RELEASE(r->stitch_adjacency_buffer);
+	SILK_RENDERER_SAFE_RELEASE(r->stitch_face_buffer);
+	SILK_RENDERER_SAFE_RELEASE(r->stock_uv_vb);
+	SILK_RENDERER_SAFE_RELEASE(r->stock_ib);
+	SILK_RENDERER_SAFE_RELEASE(r->particle_srv[0]);
+	SILK_RENDERER_SAFE_RELEASE(r->particle_srv[1]);
+	SILK_RENDERER_SAFE_RELEASE(r->particle_uav[0]);
+	SILK_RENDERER_SAFE_RELEASE(r->particle_uav[1]);
+	SILK_RENDERER_SAFE_RELEASE(r->particle_buffer[0]);
+	SILK_RENDERER_SAFE_RELEASE(r->particle_buffer[1]);
+	SILK_RENDERER_SAFE_RELEASE(r->swap_chain);
+	SILK_RENDERER_SAFE_RELEASE(r->context);
+	SILK_RENDERER_SAFE_RELEASE(r->device);
 	ZeroMemory(r, sizeof(*r));
 }
