@@ -824,22 +824,145 @@ static float silk_geometry_sample_skirt_field(const float *field, float x, float
 	float hi = field[k] + (field[k + 1u] - field[k]) * u;
 	return lo + (hi - lo) * v;
 }
-static void silk_geometry_build_skirt_hull(SilkSkirtContext *ctx)
+static int silk_geometry_build_skirt_liners(float *liners,
+											const SilkSceneData *scene,
+											const float *sine,
+											const float *cosine)
+{
+	const uint32_t stride = SILK_GEOMETRY_SKIRT_HULL_A + 1u;
+	const float dy =
+		(SILK_GEOMETRY_SKIRT_MAX_Y - SILK_GEOMETRY_SKIRT_MIN_Y) / (float)SILK_GEOMETRY_SKIRT_HULL_Y;
+	uint32_t triangle_index;
+
+	if (liners == NULL || scene == NULL || scene->particles == NULL || scene->stock_indices == NULL)
+		return 0;
+
+	for (triangle_index = 0u; triangle_index + 2u < scene->stock_index_count; triangle_index += 3u)
+	{
+		uint32_t vertex_ids[3] = {
+			scene->stock_indices[triangle_index],
+			scene->stock_indices[triangle_index + 1u],
+			scene->stock_indices[triangle_index + 2u]
+		};
+		SilkVec3 points[3];
+		float heights[3], min_height, max_height, low;
+		uint32_t edge, first_row, last_row, row;
+
+		for (edge = 0u; edge < 3u; ++edge)
+		{
+			const SilkParticle *particle = &scene->particles[vertex_ids[edge]];
+			points[edge] = silk_geometry_make_vec3(particle->rest[0], particle->rest[1], particle->rest[2]);
+			heights[edge] = points[edge].y;
+		}
+
+		min_height = fminf(heights[0], fminf(heights[1], heights[2]));
+		max_height = fmaxf(heights[0], fmaxf(heights[1], heights[2]));
+		low = fmaxf(3.45f, min_height);
+		if (max_height <= low || max_height < SILK_GEOMETRY_SKIRT_MIN_Y)
+			continue;
+
+		first_row = (uint32_t)fmaxf(0.0f, ceilf((low - SILK_GEOMETRY_SKIRT_MIN_Y) / dy));
+		last_row = (uint32_t)fminf((float)SILK_GEOMETRY_SKIRT_HULL_Y,
+								 floorf((max_height - SILK_GEOMETRY_SKIRT_MIN_Y) / dy));
+		if (first_row > last_row || first_row > SILK_GEOMETRY_SKIRT_HULL_Y)
+			continue;
+
+		for (row = first_row; row <= last_row; ++row)
+		{
+			SilkVec3 section[2];
+			uint32_t section_count = 0u;
+			const float y = SILK_GEOMETRY_SKIRT_MIN_Y + dy * (float)row;
+
+			for (edge = 0u; edge < 3u; ++edge)
+			{
+				const uint32_t next = (edge + 1u) % 3u;
+				float t;
+
+				if ((heights[edge] > y) == (heights[next] > y))
+					continue;
+				t = (y - heights[edge]) / (heights[next] - heights[edge]);
+				section[section_count].x = points[edge].x + (points[next].x - points[edge].x) * t;
+				section[section_count].z = points[edge].z + (points[next].z - points[edge].z) * t;
+				++section_count;
+			}
+			if (section_count != 2u)
+				continue;
+
+			{
+				const float x = section[0].x;
+				const float z = section[0].z + .048f;
+				const float qx = section[1].x;
+				const float qz = section[1].z + .048f;
+				const float dx = qx - x;
+				const float dz = qz - z;
+				const float cross = x * dz - z * dx;
+				const float angle =
+					atan2f(x, z) * (float)SILK_GEOMETRY_SKIRT_HULL_A / (2.0f * SILK_GEOMETRY_PI_F);
+				const float end = angle +
+								  atan2f(-cross, x * qx + z * qz) * (float)SILK_GEOMETRY_SKIRT_HULL_A /
+									  (2.0f * SILK_GEOMETRY_PI_F);
+				const int first_column = (int)ceilf(fminf(angle, end));
+				const int last_column = (int)floorf(fmaxf(angle, end));
+				int column;
+
+				for (column = first_column; column <= last_column; ++column)
+				{
+					const uint32_t azimuth_index =
+						(uint32_t)((column + (int)SILK_GEOMETRY_SKIRT_HULL_A) %
+								   (int)SILK_GEOMETRY_SKIRT_HULL_A);
+					const float determinant = sine[azimuth_index] * dz - cosine[azimuth_index] * dx;
+
+					if (fabsf(determinant) > 1.0e-9f)
+					{
+						const uint32_t index = row * stride + azimuth_index;
+						liners[index] = fmaxf(liners[index], cross / determinant);
+					}
+				}
+			}
+		}
+	}
+
+	for (row = 0u; row <= SILK_GEOMETRY_SKIRT_HULL_Y; ++row)
+		liners[row * stride + SILK_GEOMETRY_SKIRT_HULL_A] = liners[row * stride];
+	return 1;
+}
+
+static void silk_geometry_build_skirt_hull(SilkSkirtContext *ctx, const SilkSceneData *scene)
 {
 	const unsigned stride = SILK_GEOMETRY_SKIRT_HULL_A + 1u;
-	SilkVec3 rings[2u][SILK_GEOMETRY_SKIRT_HULL_A], liners[2u][SILK_GEOMETRY_SKIRT_HULL_A];
+	SilkVec3 rings[2u][SILK_GEOMETRY_SKIRT_HULL_A];
 	float supports[SILK_GEOMETRY_SKIRT_HULL_A], sn[SILK_GEOMETRY_SKIRT_HULL_A], cs[SILK_GEOMETRY_SKIRT_HULL_A];
+	float *liners;
 	unsigned j, a, k, i;
 	float dy = (SILK_GEOMETRY_SKIRT_MAX_Y - SILK_GEOMETRY_SKIRT_MIN_Y) / (float)SILK_GEOMETRY_SKIRT_HULL_Y;
 	ctx->radii = (float *)calloc((SILK_GEOMETRY_SKIRT_HULL_Y + 1u) * stride, sizeof(float));
 	ctx->hanging = (float *)calloc((SILK_GEOMETRY_SKIRT_HULL_Y + 1u) * stride, sizeof(float));
-	if (!ctx->radii || !ctx->hanging)
+	liners = (float *)calloc((SILK_GEOMETRY_SKIRT_HULL_Y + 1u) * stride, sizeof(float));
+	if (!ctx->radii || !ctx->hanging || !liners)
+	{
+		OutputDebugStringA("Silk geometry: skirt collision-hull allocation failed.\\n");
+		free(ctx->radii);
+		free(ctx->hanging);
+		free(liners);
+		ctx->radii = NULL;
+		ctx->hanging = NULL;
 		return;
+	}
 	for (a = 0; a < SILK_GEOMETRY_SKIRT_HULL_A; a++)
 	{
 		float angle = (float)a / (float)SILK_GEOMETRY_SKIRT_HULL_A * 2.0f * SILK_GEOMETRY_PI_F;
 		sn[a] = sinf(angle);
 		cs[a] = cosf(angle);
+	}
+	if (!silk_geometry_build_skirt_liners(liners, scene, sn, cs))
+	{
+		OutputDebugStringA("Silk geometry: unable to build stocking collision liner.\\n");
+		free(ctx->radii);
+		free(ctx->hanging);
+		free(liners);
+		ctx->radii = NULL;
+		ctx->hanging = NULL;
+		return;
 	}
 	for (j = 0; j <= SILK_GEOMETRY_SKIRT_HULL_Y; j++)
 	{
@@ -869,8 +992,6 @@ static void silk_geometry_build_skirt_hull(SilkSkirtContext *ctx)
 						if (iter == 5u)
 							rings[leg][a] = p;
 					}
-					liners[leg][a] =
-						silk_geometry_sample_tights_support(silk_geometry_calculate_leg_azimuth(u, side), side, y);
 				}
 			}
 		}
@@ -898,7 +1019,7 @@ static void silk_geometry_build_skirt_hull(SilkSkirtContext *ctx)
 		}
 		for (a = 0; a < SILK_GEOMETRY_SKIRT_HULL_A; a++)
 		{
-			float hull = 1.0e20f, surface = 0.0f, liner = 0.0f;
+			float hull = 1.0e20f, surface = 0.0f;
 			for (k = 0; k < SILK_GEOMETRY_SKIRT_HULL_A; k++)
 			{
 				float dot = sn[a] * sn[k] + cs[a] * cs[k];
@@ -922,31 +1043,11 @@ static void silk_geometry_build_skirt_hull(SilkSkirtContext *ctx)
 					}
 				}
 			}
-			/* The fitted hosiery section acts as the outer collision liner. */
-			if (y <= SILK_GEOMETRY_TORSO_HEIGHT)
-			{
-				for (i = 0; i < 2u; i++)
-				{
-					unsigned edge;
-					for (edge = 0; edge < SILK_GEOMETRY_SKIRT_HULL_A; edge++)
-					{
-						SilkVec3 p = liners[i][edge], q = liners[i][(edge + 1u) % SILK_GEOMETRY_SKIRT_HULL_A];
-						float px = p.x, pz = p.z + .048f, dx = q.x - p.x, dz = q.z - p.z;
-						float det = sn[a] * dz - cs[a] * dx;
-						if (fabsf(det) > 1.0e-8f)
-						{
-							float t = (px * cs[a] - pz * sn[a]) / det;
-							if (t >= 0.0f && t <= 1.0f)
-								liner = fmaxf(liner, (px * dz - pz * dx) / det);
-						}
-					}
-				}
-			}
 			{
 				float bridge = .046f * fmaxf(-cs[a], 0.0f) * silk_geometry_smoothstep(3.01f, 3.31f, y) *
 							   (1.0f - silk_geometry_smoothstep(3.77f, 4.18f, y));
 				float padding = .012f - .011f * silk_geometry_calculate_waist_fit(y);
-				ctx->radii[j * stride + a] = fmaxf(fmaxf(surface, hull - bridge), liner) + padding;
+				ctx->radii[j * stride + a] = fmaxf(fmaxf(surface, hull - bridge), liners[j * stride + a]) + padding;
 			}
 		}
 		ctx->radii[j * stride + SILK_GEOMETRY_SKIRT_HULL_A] = ctx->radii[j * stride];
@@ -963,6 +1064,7 @@ static void silk_geometry_build_skirt_hull(SilkSkirtContext *ctx)
 		}
 		ctx->hanging[row * stride + SILK_GEOMETRY_SKIRT_HULL_A] = ctx->hanging[row * stride];
 	}
+	free(liners);
 }
 float silk_geometry_calculate_waist_radius(float y, float nx, float nz)
 {
@@ -1162,7 +1264,7 @@ void silk_geometry_build_skirt(void *arg)
 {
 	SilkSceneData *scene = (SilkSceneData *)arg;
 	SilkSkirtContext ctx = {0};
-	silk_geometry_build_skirt_hull(&ctx);
+	silk_geometry_build_skirt_hull(&ctx, scene);
 	if (ctx.radii && ctx.hanging)
 	{
 		silk_geometry_append_mesh(&scene->skirt, 576, 36, silk_geometry_sample_skirt_point, &ctx);
