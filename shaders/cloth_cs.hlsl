@@ -402,9 +402,13 @@ bool silk_patch_face_separate(uint a, uint b, uint c, bool is_edge, uint peer_le
 	particle_a.position.x += offset.x;
 	particle_a.position.z += offset.y;
 	particle_a.position.w = 0.0;
+	particle_a.velocity.x += offset.x / dt;
+	particle_a.velocity.z += offset.y / dt;
 	particle_b.position.x += offset.x;
 	particle_b.position.z += offset.y;
 	particle_b.position.w = 0.0;
+	particle_b.velocity.x += offset.x / dt;
+	particle_b.velocity.z += offset.y / dt;
 	destination_particles[a] = particle_a;
 	destination_particles[b] = particle_b;
 
@@ -414,6 +418,8 @@ bool silk_patch_face_separate(uint a, uint b, uint c, bool is_edge, uint peer_le
 		particle_c.position.x += offset.x;
 		particle_c.position.z += offset.y;
 		particle_c.position.w = 0.0;
+		particle_c.velocity.x += offset.x / dt;
+		particle_c.velocity.z += offset.y / dt;
 		destination_particles[c] = particle_c;
 	}
 	return true;
@@ -490,6 +496,35 @@ void cloth_face_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
 		}
 		if (!touched)
 			break;
+
+		for (row = min_row; row <= max_row; row++)
+		{
+			row_base = owner_leg * grid_stride + (uint)row * (grid_u + 1u);
+			for (column = min_column; column <= max_column; column++)
+			{
+				chart_column = (column + (int)grid_u) % (int)grid_u;
+				a = row_base + (uint)chart_column;
+				if (patch_weight(a, owner_leg) <= 0.0)
+					continue;
+
+				SilkParticle particle = destination_particles[a];
+				float3 previous_position = particle.position.xyz;
+				float3 corrected_position = previous_position;
+				bool corrected = silk_resolve_leg_surface(
+					corrected_position, previous_position.xz, owner_leg, false);
+				if (previous_position.y < 3.23)
+					corrected = silk_resolve_leg_surface(
+						corrected_position, previous_position.xz, peer_leg, true) || corrected;
+				if (corrected)
+				{
+					particle.position.xyz = corrected_position;
+					particle.position.w = 0.0;
+					particle.velocity.x += (corrected_position.x - previous_position.x) / dt;
+					particle.velocity.z += (corrected_position.z - previous_position.z) / dt;
+					destination_particles[a] = particle;
+				}
+			}
+		}
 	}
 
 	for (row = min_row; row <= max_row; row++)
@@ -503,12 +538,9 @@ void cloth_face_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
 				continue;
 
 			SilkParticle particle = destination_particles[a];
-			if (particle.position.w < 0.5)
-			{
-				particle.velocity.x = clamp((particle.position.x - source_particles[a].position.x) / dt, -4.0, 4.0);
-				particle.velocity.z = clamp((particle.position.z - source_particles[a].position.z) / dt, -4.0, 4.0);
-				particle.position.w = 1.0;
-			}
+			particle.velocity.x = clamp(particle.velocity.x, -4.0, 4.0);
+			particle.velocity.z = clamp(particle.velocity.z, -4.0, 4.0);
+			particle.position.w = 1.0;
 			destination_particles[a] = particle;
 
 			if (chart_column == 0)
