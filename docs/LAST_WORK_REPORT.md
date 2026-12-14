@@ -124,3 +124,13 @@
   - https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/LAST_WORK_REPORT.md
 - Final code commit：https://github.com/einekuhmachtmuh/silk/commit/536b71fe39519e7555c711b56672a7aa6e9581bc
 - Final successful CI：https://github.com/einekuhmachtmuh/silk/actions/runs/49328161288
+
+
+## 9. 2026-12-15 工作中斷後的狀態恢復
+
+- 重新讀取本報告（更新前 blob：`e16f3be98cf3abc8ec3bee79c270d339809fefb3`）、`docs/NAMING_CONVENTIONS.md`（blob：`39151c985d9222d0b7d24af0a917091797d6956c`），並重新取得完整 `silk.html`（43,937 lines；blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`）。
+- 當前 branch HEAD：`5629e61843a0b6bddd84fd88df939bd75e597c6f`。此 commit 僅更新本報告，沒有程式碼差異；最後一個程式碼 commit 仍為 `536b71fe39519e7555c711b56672a7aa6e9581bc`。
+- 最近 Actions push run：`49328726415`（Windows UCRT64 Make build，run 514），結論 success；formatter、build/package、portable artifact upload 及 formatting commit steps 均成功。前一個完整程式碼驗證 run `49328161288` 亦成功。
+- 本次連線中斷前，尚未修改 `src/geometry.c`、`tests/geometry_test.c` 或任何 shader；先前訊息所述「補齊裁切頂點歸零並新增測試」是待驗證方案，不是已完成的修改。
+- 重新核對既有報告後，現階段優先根因方向應以尚未完整移植的 `clearLegSurface()`、`clearPatchFaces()`（下腿 body／peer-thigh surface collision 與 stretched-face checks），以及 upper rise outward constraint／seam normal 為主。先前發現的內側裁切頂點清零差異仍是待驗證的 source-parity 細節，不能在尚未確認它對有效 triangle／rise band 的影響前，直接視為根因或照搬。
+- 尚未在實體 GPU 重跑 test10_1／10_2；CI 成功不代表視覺穿透已修復。下一步須以原始 `silk.html` 的實際 `clearLegSurface()`／`clearPatchFaces()` 流程逐段對照 native GPU compute shader、particle attributes、collision data 與更新順序，再決定最小修正及 regression tests。
