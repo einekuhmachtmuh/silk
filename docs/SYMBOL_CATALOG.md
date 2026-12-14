@@ -1004,7 +1004,6 @@
 - 38: index
 - 39: origin
 - 40: weight
-- 43: SilkSkirtSim
 - 45: rest
 - 46: position
 - 47: previous
@@ -1041,8 +1040,6 @@
 - 78: gpu_dirty
 - 79: initialized
 - 82: skirt_phases
-- 84: skirt_folds
-- 95: hem_initial
 - 113: t
 - 119: r
 - 125: r
@@ -1052,7 +1049,6 @@
 - 167: h0, h1, left, right, a, b, w0, w1
 - 188: h, t, q, m0, m1
 - 221: p
-- 234: fy
 - 237: az
 - 238: fa
 - 243: u, v
@@ -1137,7 +1133,6 @@
 - 521: nb
 - 522: n
 - 523: rz, radial, turn, len, down
-- 539: q
 - 551: sim
 - 552: vertices
 - 553: begin
@@ -1184,14 +1179,7 @@
 - 729: radius
 - 736: t
 - 737: envelope
-- 738: variation
 - 740: speed
-- 748: dt
-- 749: wind_time
-- 750: wind_strength
-- 751: stocking_active
-- 752: stocking_held
-- 753: stocking_origin
 - 756: windy
 - 757: forced
 - 758: a, iteration, q
@@ -1273,12 +1261,6 @@
 - 1149: pin
 - 1163: sim
 - 1173: sim
-- 1182: dt
-- 1183: wind_time
-- 1184: wind_strength
-- 1185: stocking_active
-- 1186: stocking_held
-- 1187: stocking_origin
 - 1190: sim
 - 1197: t
 - 1203: p
@@ -1292,12 +1274,7 @@
 **函數定義（原始檔行號）**
 - 無
 **變數宣告（原始檔行號：識別字）**
-- 7: dt
-- 8: wind_time
-- 9: wind_strength
-- 10: stocking_active
-- 11: stocking_held
-- 12: stocking_origin
+- 無
 **巨集／enum 常數／結構或 cbuffer 型別**
 `SILK_SKIRT_H`
 
@@ -1327,7 +1304,6 @@
 - 43: b
 - 52: a
 - 53: b
-- 65: scene, table, mask, particle
 - 67: p
 - 68: x
 - 69: y
@@ -1353,8 +1329,6 @@
 - 205: a
 - 206: b
 - 207: c
-- 208: ids
-- 209: SILK_STITCH_INVALID
 - 213: k
 - 215: id
 - 299: i
@@ -1423,10 +1397,6 @@
 - 18: state
 - 38: pixel
 - 39: c
-- 52: points
-- 53: radius
-- 54: offset_x
-- 55: offset_y
 - 58: min_x, max_x
 - 59: min_y, max_y
 - 60: left, right, top, bottom, x, y
@@ -1441,7 +1411,6 @@
 - 96: qx, qy, ex, ey, distance_squared
 - 111: distance
 - 112: coverage
-- 121: pixels, x, y, dx, dy, bend, width
 - 123: points
 - 124: offsets_x, offsets_y
 - 125: count_x, count_y
@@ -1466,7 +1435,6 @@
 - 175: index
 - 186: px
 - 187: py
-- 188: swirl
 - 190: angle
 - 191: proud
 - 192: random_length
@@ -1494,9 +1462,6 @@
 - 4 `silk_test_texture(name, texture, srv, expected_width, expected_height)`
 - 31 `main()`
 **變數宣告（原始檔行號：識別字）**
-- 5: texture
-- 6: srv
-- 7: expected_width
 - 10: desc
 - 33: renderer
 - 34: requested
@@ -1557,14 +1522,11 @@
 - 28: i
 - 73: code
 - 74: errors
-- 75: hr
-- 80: D3DCOMPILE_OPTIMIZATION_LEVEL3
 - 121: executable
 - 122: candidate
 - 123: separator
 - 124: length
 - 125: resolved
-- 145: tests
 - 156: directory
 - 157: path
 - 158: test
