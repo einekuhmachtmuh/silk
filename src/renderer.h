@@ -135,9 +135,18 @@ typedef struct SilkRenderer
 int silk_renderer_init(SilkRenderer *renderer, HWND window, const SilkSceneData *scene);
 void silk_renderer_destroy(SilkRenderer *renderer);
 void silk_renderer_resize(SilkRenderer *renderer, UINT width, UINT height);
-int silk_renderer_draw(SilkRenderer *renderer, SilkSceneData *scene, float dt, float elapsed, uint32_t drag_index, SilkVec3 drag_origin, SilkVec3 drag_point, int drag_enabled);
-int silk_renderer_pick_surface(const SilkRenderer *renderer, const SilkSceneData *scene, int mouse_x, int mouse_y, SilkPickHit *hit);
+int silk_renderer_draw(SilkRenderer *renderer,
+					   SilkSceneData *scene,
+					   float dt,
+					   float elapsed,
+					   uint32_t drag_index,
+					   SilkVec3 drag_origin,
+					   SilkVec3 drag_point,
+					   int drag_enabled);
+int silk_renderer_pick_surface(
+	const SilkRenderer *renderer, const SilkSceneData *scene, int mouse_x, int mouse_y, SilkPickHit *hit);
 SilkVec3 silk_renderer_skirt_drag_delta(const SilkRenderer *renderer, int dx, int dy);
-int silk_renderer_pick_particle(const SilkRenderer *renderer, const SilkSceneData *scene, int mouse_x, int mouse_y, uint32_t *particle_index);
+int silk_renderer_pick_particle(
+	const SilkRenderer *renderer, const SilkSceneData *scene, int mouse_x, int mouse_y, uint32_t *particle_index);
 SilkVec3 silk_renderer_drag_target(const SilkRenderer *renderer, SilkVec3 origin, int dx, int dy);
 #endif

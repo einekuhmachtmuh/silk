@@ -2,7 +2,7 @@ CC = gcc
 TARGET := silk_native.exe
 BUILD_DIR := build
 DIST_DIR := dist
-SOURCES := src/main.c src/renderer.c src/renderer_pick.c src/resources.c src/geometry.c src/scene.c src/stitch.c src/skirt.c src/wool.c src/jobs.c
+SOURCES := src/main.c src/win32_app.c src/renderer.c src/renderer_draw.c src/renderer_pick.c src/resources.c src/geometry.c src/scene.c src/stitch.c src/skirt.c src/wool.c src/jobs.c
 OBJECTS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES))
 DEPFILES := $(OBJECTS:.o=.d)
 HEADERS := $(filter-out src/resource.h,$(wildcard src/*.h))

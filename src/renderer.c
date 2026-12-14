@@ -1,6 +1,8 @@
 #include "renderer.h"
+#include "renderer_internal.h"
 #include "resources.h"
 #include "skirt.h"
+#include "wool.h"
 #include <math.h>
 #include <limits.h>
 #include <float.h>
@@ -167,7 +169,7 @@ static void silk_mat_orthographic_lh(float out[16], float width, float height, f
 	out[15] = 1.0f;
 }
 
-static void silk_update_camera(SilkRenderer *r, SilkCameraCB *cb, const float tint[4])
+void silk_update_camera(SilkRenderer *r, SilkCameraCB *cb, const float tint[4])
 {
 	float view[16], projection[16], world_view[16];
 	const float cp = cosf(r->pitch);
@@ -327,7 +329,7 @@ static int silk_create_dynamic_mesh_buffers(
 	return 1;
 }
 
-static int silk_upload_dynamic_mesh(ID3D11DeviceContext *context, ID3D11Buffer *buffer, const SilkMesh *mesh)
+int silk_upload_dynamic_mesh(ID3D11DeviceContext *context, ID3D11Buffer *buffer, const SilkMesh *mesh)
 {
 	D3D11_MAPPED_SUBRESOURCE mapped;
 	HRESULT hr;
@@ -1055,279 +1057,6 @@ void silk_renderer_resize(SilkRenderer *r, UINT width, UINT height)
 			r->fatal_error = 1;
 		}
 	}
-}
-
-static void silk_dispatch_cloth(SilkRenderer *r,
-								SilkSceneData *scene,
-								float dt,
-								float elapsed,
-								uint32_t drag_index,
-								SilkVec3 drag_origin,
-								SilkVec3 drag_point,
-								int drag_enabled)
-{
-	SilkClothCB cb;
-	ID3D11ShaderResourceView *src;
-	ID3D11UnorderedAccessView *dst;
-	ID3D11Buffer *cbuffer = r->cloth_cb;
-	ID3D11UnorderedAccessView *null_uav = NULL;
-	unsigned substep;
-
-	ZeroMemory(&cb, sizeof(cb));
-	cb.dt = dt * 0.5f;
-	cb.time = elapsed;
-	cb.wind_strength = 0.0f;
-	cb.drag_strength = drag_enabled == 1 ? 70.0f : 110.0f;
-	cb.particle_count = SILK_PARTICLE_COUNT;
-	cb.grid_u = SILK_SOCK_U;
-	cb.grid_v = SILK_SOCK_V;
-	cb.grid_stride = SILK_GRID_VERTS;
-	cb.drag_enabled = (uint32_t)drag_enabled;
-	cb.drag_index = drag_index;
-	cb.drag_x = drag_point.x;
-	cb.drag_y = drag_point.y;
-	cb.drag_z = drag_point.z;
-	cb.stiffness = drag_enabled == 1 ? 760.0f : 245.0f;
-	cb.stitch_patch_enabled = scene->stitch_patch_active != 0;
-	if (scene->stitch_weights_dirty)
-	{
-		ID3D11DeviceContext_UpdateSubresource(
-			r->context, (ID3D11Resource *)r->stitch_node_buffer, 0u, NULL, scene->stitch_nodes, 0u, 0u);
-		scene->stitch_weights_dirty = 0;
-	}
-	if (drag_enabled != 0 && scene != NULL && drag_index < scene->stock_vertex_count)
-	{
-		const uint32_t local = drag_index % SILK_GRID_VERTS;
-		const uint32_t row = local / (SILK_SOCK_U + 1u);
-		const uint32_t column = local - row * (SILK_SOCK_U + 1u);
-		cb.drag_origin_x = drag_origin.x;
-		cb.drag_origin_y = drag_origin.y;
-		cb.drag_origin_z = drag_origin.z;
-		if (drag_index < SILK_LEG_PARTICLE_COUNT)
-		{
-			const uint32_t chart_column = column == SILK_SOCK_U ? 0u : column;
-			const uint32_t leg_base = (drag_index / SILK_GRID_VERTS) * SILK_GRID_VERTS;
-			const uint32_t row_base = leg_base + row * (SILK_SOCK_U + 1u);
-			const uint32_t left_column = chart_column == 0u ? SILK_SOCK_U - 1u : chart_column - 1u;
-			const uint32_t right_column = chart_column == SILK_SOCK_U - 1u ? 0u : chart_column + 1u;
-			const SilkParticle *left = &scene->particles[row_base + left_column];
-			const SilkParticle *right = &scene->particles[row_base + right_column];
-			const float dx = right->rest[0] - left->rest[0];
-			const float dy = right->rest[1] - left->rest[1];
-			const float dz = right->rest[2] - left->rest[2];
-			cb.drag_u = (float)chart_column / (float)SILK_SOCK_U;
-			cb.drag_v = (float)row / (float)SILK_SOCK_V;
-			cb.drag_radius = sqrtf(dx * dx + dy * dy + dz * dz) * (float)SILK_SOCK_U / (4.0f * SILK_PI);
-		}
-	}
-
-	ID3D11DeviceContext_CSSetShader(r->context, r->cloth_cs, NULL, 0u);
-	ID3D11DeviceContext_CSSetConstantBuffers(r->context, 0u, 1u, &cbuffer);
-
-	for (substep = 0u; substep < 2u; ++substep)
-	{
-		UINT initial_count = 0u;
-		ID3D11ShaderResourceView *srvs[5];
-		ID3D11ShaderResourceView *null_srvs[5] = {NULL, NULL, NULL, NULL, NULL};
-		src = r->particle_srv[r->current_particle_buffer];
-		srvs[0] = src;
-		srvs[1] = r->stitch_node_srv;
-		srvs[2] = r->stitch_particle_node_srv;
-		srvs[3] = r->stitch_adjacency_srv;
-		srvs[4] = r->stitch_face_srv;
-		dst = r->particle_uav[1u - r->current_particle_buffer];
-		ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->cloth_cb, 0u, NULL, &cb, 0u, 0u);
-		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 5u, srvs);
-		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 1u, &dst, &initial_count);
-		ID3D11DeviceContext_Dispatch(r->context, (SILK_PARTICLE_COUNT + 63u) / 64u, 1u, 1u);
-		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 5u, null_srvs);
-		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 1u, &null_uav, NULL);
-		r->current_particle_buffer = 1u - r->current_particle_buffer;
-	}
-	ID3D11DeviceContext_CSSetShader(r->context, NULL, NULL, 0u);
-}
-
-static void silk_draw_textile(SilkRenderer *r,
-							  ID3D11Buffer *vb,
-							  ID3D11Buffer *ib,
-							  uint32_t index_count,
-							  ID3D11VertexShader *vertex_shader,
-							  ID3D11PixelShader *pixel_shader,
-							  const float tint[4],
-							  int transparent)
-{
-	UINT stride = (UINT)sizeof(SilkVertex), offset = 0u;
-	SilkCameraCB cb;
-	ID3D11ShaderResourceView *wool = r->wool_srv;
-	ID3D11ShaderResourceView *null_srv = NULL;
-	ID3D11SamplerState *sampler = r->fabric_sampler;
-	ID3D11SamplerState *null_sampler = NULL;
-
-	silk_update_camera(r, &cb, tint);
-	ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->camera_cb, 0u, NULL, &cb, 0u, 0u);
-	ID3D11DeviceContext_IASetInputLayout(r->context, r->skirt_layout);
-	ID3D11DeviceContext_IASetVertexBuffers(r->context, 0u, 1u, &vb, &stride, &offset);
-	ID3D11DeviceContext_IASetIndexBuffer(r->context, ib, DXGI_FORMAT_R32_UINT, 0u);
-	ID3D11DeviceContext_VSSetShader(r->context, vertex_shader, NULL, 0u);
-	ID3D11DeviceContext_PSSetShader(r->context, pixel_shader, NULL, 0u);
-	ID3D11DeviceContext_VSSetConstantBuffers(r->context, 0u, 1u, &r->camera_cb);
-	ID3D11DeviceContext_PSSetConstantBuffers(r->context, 0u, 1u, &r->camera_cb);
-	ID3D11DeviceContext_PSSetShaderResources(r->context, 0u, 1u, &wool);
-	ID3D11DeviceContext_PSSetSamplers(r->context, 0u, 1u, &sampler);
-	ID3D11DeviceContext_OMSetBlendState(r->context, transparent ? r->stock_blend : NULL, NULL, 0xffffffffu);
-	ID3D11DeviceContext_OMSetDepthStencilState(r->context, transparent ? r->stock_depth : NULL, 0u);
-	ID3D11DeviceContext_DrawIndexed(r->context, index_count, 0u, 0);
-
-	ID3D11DeviceContext_PSSetShaderResources(r->context, 0u, 1u, &null_srv);
-	ID3D11DeviceContext_PSSetSamplers(r->context, 0u, 1u, &null_sampler);
-	ID3D11DeviceContext_OMSetBlendState(r->context, NULL, NULL, 0xffffffffu);
-	ID3D11DeviceContext_OMSetDepthStencilState(r->context, NULL, 0u);
-}
-
-static void silk_draw_skirt(SilkRenderer *r, const float tint[4])
-{
-	silk_draw_textile(r, r->skirt_vb, r->skirt_ib, r->skirt_index_count, r->skirt_vs, r->skirt_ps, tint, 0);
-	silk_draw_textile(r, r->skirt_vb, r->skirt_ib, r->skirt_index_count, r->skirt_pile_vs, r->skirt_pile_ps, tint, 1);
-}
-
-static void silk_draw_hem(SilkRenderer *r, const float tint[4])
-{
-	silk_draw_textile(r, r->hem_vb, r->hem_ib, r->hem_index_count, r->skirt_vs, r->hem_ps, tint, 0);
-}
-
-static void silk_draw_waistband(SilkRenderer *r, const float tint[4])
-{
-	silk_draw_textile(
-		r, r->waistband_vb, r->waistband_ib, r->waistband_index_count, r->skirt_vs, r->waistband_ps, tint, 0);
-}
-
-static void
-silk_draw_solid(SilkRenderer *r, ID3D11Buffer *vb, ID3D11Buffer *ib, uint32_t index_count, const float tint[4])
-{
-	UINT stride = (UINT)sizeof(SilkVertex), offset = 0u;
-	SilkCameraCB cb;
-	ID3D11ShaderResourceView *skin_srvs[3] = {r->skin_dermis_srv, r->skin_grain_srv, r->skin_photo_srv};
-	ID3D11ShaderResourceView *null_srvs[3] = {NULL, NULL, NULL};
-	ID3D11SamplerState *sampler = r->fabric_sampler;
-	ID3D11SamplerState *null_sampler = NULL;
-	silk_update_camera(r, &cb, tint);
-	ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->camera_cb, 0u, NULL, &cb, 0u, 0u);
-	ID3D11DeviceContext_IASetInputLayout(r->context, r->solid_layout);
-	ID3D11DeviceContext_IASetVertexBuffers(r->context, 0u, 1u, &vb, &stride, &offset);
-	ID3D11DeviceContext_IASetIndexBuffer(r->context, ib, DXGI_FORMAT_R32_UINT, 0u);
-	ID3D11DeviceContext_VSSetShader(r->context, r->solid_vs, NULL, 0u);
-	ID3D11DeviceContext_PSSetShader(r->context, r->solid_ps, NULL, 0u);
-	ID3D11DeviceContext_VSSetConstantBuffers(r->context, 0u, 1u, &r->camera_cb);
-	ID3D11DeviceContext_PSSetConstantBuffers(r->context, 0u, 1u, &r->camera_cb);
-	ID3D11DeviceContext_PSSetShaderResources(r->context, 1u, 3u, skin_srvs);
-	ID3D11DeviceContext_PSSetSamplers(r->context, 1u, 1u, &sampler);
-	ID3D11DeviceContext_OMSetBlendState(r->context, NULL, NULL, 0xffffffffu);
-	ID3D11DeviceContext_OMSetDepthStencilState(r->context, NULL, 0u);
-	ID3D11DeviceContext_DrawIndexed(r->context, index_count, 0u, 0);
-	ID3D11DeviceContext_PSSetShaderResources(r->context, 1u, 3u, null_srvs);
-	ID3D11DeviceContext_PSSetSamplers(r->context, 1u, 1u, &null_sampler);
-}
-
-int silk_renderer_draw(SilkRenderer *r,
-						SilkSceneData *scene,
-						float dt,
-						float elapsed,
-						uint32_t drag_index,
-						SilkVec3 drag_origin,
-						SilkVec3 drag_point,
-						int drag_enabled)
-{
-	const float body_tint[4] = {0.64f, 0.43f, 0.36f, 1.0f};
-	const float skirt_tint[4] = {0.163f, 0.170f, 0.189f, 1.0f};
-	const float hosiery_tint[4] = {0.010f, 0.009f, 0.013f, 0.69f};
-	const float clear[4] = {0.105f, 0.165f, 0.185f, 1.0f};
-	SilkCameraCB cb;
-	UINT stride, offset = 0u;
-	HRESULT present_result;
-	const float fixed_dt = 1.0f / 90.0f;
-	ID3D11ShaderResourceView *particles;
-
-	if (r == NULL || !r->initialized || r->fatal_error || scene == NULL || r->width == 0u || r->height == 0u)
-		return 0;
-
-	dt = dt < 0.0f ? 0.0f : (dt > 0.055f ? 0.055f : dt);
-	if (drag_enabled != 0)
-	{
-		r->cloth_accumulator += dt;
-		while (r->cloth_accumulator + 1.0e-7f >= fixed_dt)
-		{
-			silk_dispatch_cloth(r, scene, fixed_dt, elapsed, drag_index, drag_origin, drag_point, drag_enabled);
-			r->cloth_accumulator -= fixed_dt;
-		}
-		r->cloth_is_rest = 0;
-	}
-	else if (!r->cloth_is_rest)
-	{
-		silk_dispatch_cloth(r, scene, fixed_dt, elapsed, drag_index, drag_origin, drag_point, 0);
-		r->cloth_accumulator = 0.0f;
-		r->cloth_is_rest = 1;
-	}
-
-	ID3D11DeviceContext_OMSetRenderTargets(r->context, 1u, &r->rtv, r->dsv);
-	ID3D11DeviceContext_ClearRenderTargetView(r->context, r->rtv, clear);
-	ID3D11DeviceContext_ClearDepthStencilView(r->context, r->dsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0u);
-	ID3D11DeviceContext_RSSetState(r->context, r->rasterizer);
-	ID3D11DeviceContext_IASetPrimitiveTopology(r->context, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-
-	if (silk_skirt_take_dirty(scene))
-	{
-		if (!silk_upload_dynamic_mesh(r->context, r->skirt_vb, &scene->skirt) ||
-			!silk_upload_dynamic_mesh(r->context, r->hem_vb, &scene->hem_facing) ||
-			!silk_upload_dynamic_mesh(r->context, r->waistband_vb, &scene->waistband))
-			OutputDebugStringA("Silk: dynamic skirt vertex upload failed.\n");
-	}
-	silk_draw_solid(r, r->body_vb, r->body_ib, r->body_index_count, body_tint);
-	silk_draw_skirt(r, skirt_tint);
-	silk_draw_hem(r, (const float[4]){0.147f, 0.155f, 0.181f, 1.0f});
-	silk_draw_waistband(r, (const float[4]){0.139f, 0.145f, 0.162f, 1.0f});
-
-	silk_update_camera(r, &cb, hosiery_tint);
-	ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->camera_cb, 0u, NULL, &cb, 0u, 0u);
-	stride = 2u * (UINT)sizeof(float);
-	ID3D11DeviceContext_IASetInputLayout(r->context, r->stock_layout);
-	ID3D11DeviceContext_IASetVertexBuffers(r->context, 0u, 1u, &r->stock_uv_vb, &stride, &offset);
-	ID3D11DeviceContext_IASetIndexBuffer(r->context, r->stock_ib, DXGI_FORMAT_R32_UINT, 0u);
-	ID3D11DeviceContext_VSSetShader(r->context, r->stock_vs, NULL, 0u);
-	ID3D11DeviceContext_PSSetShader(r->context, r->stock_ps, NULL, 0u);
-	ID3D11DeviceContext_VSSetConstantBuffers(r->context, 0u, 1u, &r->camera_cb);
-	ID3D11DeviceContext_PSSetConstantBuffers(r->context, 0u, 1u, &r->camera_cb);
-	particles = r->particle_srv[r->current_particle_buffer];
-	{
-		ID3D11ShaderResourceView *stock_srvs[5] = {
-			particles, r->stitch_particle_node_srv, r->stitch_node_srv, r->stitch_face_srv, r->stock_attribute_srv};
-		ID3D11DeviceContext_VSSetShaderResources(r->context, 0u, 5u, stock_srvs);
-	}
-	ID3D11DeviceContext_OMSetBlendState(r->context, r->stock_blend, NULL, 0xffffffffu);
-	ID3D11DeviceContext_OMSetDepthStencilState(r->context, r->stock_depth, 0u);
-	ID3D11DeviceContext_DrawIndexed(r->context, r->stock_index_count, 0u, 0);
-	{
-		ID3D11ShaderResourceView *null_srvs[5] = {NULL, NULL, NULL, NULL, NULL};
-		ID3D11DeviceContext_VSSetShaderResources(r->context, 0u, 5u, null_srvs);
-	}
-	present_result = IDXGISwapChain_Present(r->swap_chain, 0u, 0u);
-	if (FAILED(present_result))
-	{
-		char message[256];
-		snprintf(message, sizeof(message), "Silk D3D11: swap-chain Present failed (HRESULT=0x%08lx).\n", (unsigned long)present_result);
-		OutputDebugStringA(message);
-		if (r->device != NULL)
-		{
-			const HRESULT removed_reason = ID3D11Device_GetDeviceRemovedReason(r->device);
-			if (FAILED(removed_reason))
-			{
-				snprintf(message, sizeof(message), "Silk D3D11: device removed reason (HRESULT=0x%08lx).\n", (unsigned long)removed_reason);
-				OutputDebugStringA(message);
-			}
-		}
-		r->fatal_error = 1;
-		return 0;
-	}
-	return 1;
 }
 
 void silk_renderer_destroy(SilkRenderer *r)
