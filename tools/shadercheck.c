@@ -71,7 +71,6 @@ static int silk_shadercheck_validate_skirt_input_layout(const SilkShaderCase *te
 	return SUCCEEDED(hr);
 }
 
-
 static float silk_shadercheck_abs(float value)
 {
 	return value < 0.0f ? -value : value;
@@ -188,16 +187,8 @@ static int silk_shadercheck_validate_cloth_face_pass(ID3DBlob *bytecode)
 	cloth_cb.drag_radius = 0.5f;
 
 	failure_stage = "WARP device creation";
-	hr = D3D11CreateDevice(NULL,
-						   D3D_DRIVER_TYPE_WARP,
-						   NULL,
-						   0u,
-						   NULL,
-						   0u,
-						   D3D11_SDK_VERSION,
-						   &device,
-						   &feature_level,
-						   &context);
+	hr = D3D11CreateDevice(
+		NULL, D3D_DRIVER_TYPE_WARP, NULL, 0u, NULL, 0u, D3D11_SDK_VERSION, &device, &feature_level, &context);
 	if (FAILED(hr))
 		goto failure;
 
@@ -294,20 +285,17 @@ static int silk_shadercheck_validate_cloth_face_pass(ID3DBlob *bytecode)
 	ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, null_srvs);
 	ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &null_uav, NULL);
 	ID3D11DeviceContext_CSSetShader(context, NULL, NULL, 0u);
-	ID3D11DeviceContext_CopyResource(
-		context, (ID3D11Resource *)staging_buffer, (ID3D11Resource *)destination_buffer);
+	ID3D11DeviceContext_CopyResource(context, (ID3D11Resource *)staging_buffer, (ID3D11Resource *)destination_buffer);
 
 	failure_stage = "face-contact staging map";
-	hr = ID3D11DeviceContext_Map(
-		context, (ID3D11Resource *)staging_buffer, 0u, D3D11_MAP_READ, 0u, &mapped);
+	hr = ID3D11DeviceContext_Map(context, (ID3D11Resource *)staging_buffer, 0u, D3D11_MAP_READ, 0u, &mapped);
 	if (FAILED(hr))
 		goto failure;
 	mapped_active = 1;
 
 	{
 		const SilkParticle *result = (const SilkParticle *)mapped.pData;
-		const uint32_t face_ids[8] = {
-			face_a, face_b, face_c, face_d, triangle_a, triangle_b, triangle_c, triangle_d};
+		const uint32_t face_ids[8] = {face_a, face_b, face_c, face_d, triangle_a, triangle_b, triangle_c, triangle_d};
 		const uint32_t triangle_face_ids[3] = {triangle_a, triangle_b, triangle_d};
 		int moved = 0;
 		int triangle_moved = 0;
@@ -318,17 +306,16 @@ static int silk_shadercheck_validate_cloth_face_pass(ID3DBlob *bytecode)
 			const SilkParticle *before = &particles[face_ids[i]];
 			const float movement = silk_shadercheck_abs(particle->position[0] - before->position[0]) +
 								   silk_shadercheck_abs(particle->position[2] - before->position[2]);
-			const float expected_x = silk_shadercheck_clamp(
-				(particle->position[0] - before->position[0]) / dt, -4.0f, 4.0f);
-			const float expected_z = silk_shadercheck_clamp(
-				(particle->position[2] - before->position[2]) / dt, -4.0f, 4.0f);
+			const float expected_x =
+				silk_shadercheck_clamp((particle->position[0] - before->position[0]) / dt, -4.0f, 4.0f);
+			const float expected_z =
+				silk_shadercheck_clamp((particle->position[2] - before->position[2]) / dt, -4.0f, 4.0f);
 
 			if (movement > 1.0e-4f)
 				moved++;
 			if (i >= 4u && i != 6u && movement > 0.1f)
 				triangle_moved++;
-			if (particle->position[3] != 1.0f ||
-				particle->velocity[0] != particle->velocity[0] ||
+			if (particle->position[3] != 1.0f || particle->velocity[0] != particle->velocity[0] ||
 				particle->velocity[2] != particle->velocity[2] ||
 				silk_shadercheck_abs(particle->velocity[0] - expected_x) > 1.0e-4f ||
 				silk_shadercheck_abs(particle->velocity[2] - expected_z) > 1.0e-4f)
@@ -344,7 +331,9 @@ static int silk_shadercheck_validate_cloth_face_pass(ID3DBlob *bytecode)
 		}
 		if (triangle_moved != 3)
 		{
-			fprintf(stderr, "Cloth face-contact WARP regression did not project all three vertices of the triangle-only contact.\n");
+			fprintf(stderr,
+					"Cloth face-contact WARP regression did not project all three vertices of the triangle-only "
+					"contact.\n");
 			goto cleanup;
 		}
 		{
@@ -365,12 +354,15 @@ static int silk_shadercheck_validate_cloth_face_pass(ID3DBlob *bytecode)
 			}
 			if (triangle_center_x * triangle_center_x + triangle_center_z * triangle_center_z < 0.409f * 0.409f)
 			{
-				fprintf(stderr, "Cloth face-contact WARP regression left the tested triangle center inside the peer collider.\n");
+				fprintf(
+					stderr,
+					"Cloth face-contact WARP regression left the tested triangle center inside the peer collider.\n");
 				goto cleanup;
 			}
 		}
 	}
-	printf("Cloth face-contact WARP regression OK: edge-only and triangle-only contacts projected; velocity state restored.\n");
+	printf("Cloth face-contact WARP regression OK: edge-only and triangle-only contacts projected; velocity state "
+		   "restored.\n");
 	success = 1;
 	goto cleanup;
 
@@ -411,7 +403,6 @@ cleanup:
 	free(particles);
 	return success;
 }
-
 
 static int silk_shadercheck_compile_shader_case(const SilkShaderCase *test)
 {

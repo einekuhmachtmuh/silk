@@ -383,7 +383,6 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 	destination_particles[id] = particle;
 }
 
-
 bool silk_patch_face_separate(uint a, uint b, uint c, bool is_edge, uint peer_leg)
 {
 	float3 position_a = destination_particles[a].position.xyz;
@@ -425,8 +424,7 @@ bool silk_patch_face_separate(uint a, uint b, uint c, bool is_edge, uint peer_le
 	return true;
 }
 
-[numthreads(1, 1, 1)]
-void cloth_face_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
+[numthreads(1, 1, 1)] void cloth_face_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
 {
 	uint owner_leg, peer_leg, column_radius, row_radius;
 	uint row_base, a, b, c, d, seam_id;
@@ -436,9 +434,8 @@ void cloth_face_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
 	bool touched;
 	uint pass_index;
 
-	if (dispatch_id.x != 0u || drag_enabled != 1u || stitch_patch_enabled != 0u ||
-		grid_u < 2u || grid_v < 2u || grid_stride == 0u || drag_index >= 2u * grid_stride ||
-		drag_radius <= 1.0e-5 || dt <= 1.0e-7)
+	if (dispatch_id.x != 0u || drag_enabled != 1u || stitch_patch_enabled != 0u || grid_u < 2u || grid_v < 2u ||
+		grid_stride == 0u || drag_index >= 2u * grid_stride || drag_radius <= 1.0e-5 || dt <= 1.0e-7)
 		return;
 
 	owner_leg = drag_index / grid_stride;
@@ -510,11 +507,10 @@ void cloth_face_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
 				SilkParticle particle = destination_particles[a];
 				float3 previous_position = particle.position.xyz;
 				float3 corrected_position = previous_position;
-				bool corrected = silk_resolve_leg_surface(
-					corrected_position, previous_position.xz, owner_leg, false);
+				bool corrected = silk_resolve_leg_surface(corrected_position, previous_position.xz, owner_leg, false);
 				if (previous_position.y < 3.23)
-					corrected = silk_resolve_leg_surface(
-						corrected_position, previous_position.xz, peer_leg, true) || corrected;
+					corrected =
+						silk_resolve_leg_surface(corrected_position, previous_position.xz, peer_leg, true) || corrected;
 				if (corrected)
 				{
 					particle.position.xyz = corrected_position;
