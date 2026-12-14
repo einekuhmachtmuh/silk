@@ -96,6 +96,10 @@ static int silk_shadercheck_validate_cloth_face_pass(ID3DBlob *bytecode)
 	const uint32_t face_b = face_a + 1u;
 	const uint32_t face_c = face_a + SILK_SHADERCHECK_GRID_U + 1u;
 	const uint32_t face_d = face_c + 1u;
+	const uint32_t triangle_a = 6u * (SILK_SHADERCHECK_GRID_U + 1u) + 3u;
+	const uint32_t triangle_b = triangle_a + 1u;
+	const uint32_t triangle_c = triangle_a + SILK_SHADERCHECK_GRID_U + 1u;
+	const uint32_t triangle_d = triangle_c + 1u;
 	const float dt = 0.2f;
 	SilkParticle *particles = NULL;
 	SilkLegColliderRow *colliders = NULL;
@@ -150,6 +154,14 @@ static int silk_shadercheck_validate_cloth_face_pass(ID3DBlob *bytecode)
 	particles[face_c].position[2] = 0.1f;
 	particles[face_d].position[0] = 0.5f;
 	particles[face_d].position[2] = 0.1f;
+	particles[triangle_a].position[0] = 1.0f;
+	particles[triangle_a].position[2] = 0.0f;
+	particles[triangle_b].position[0] = -0.5f;
+	particles[triangle_b].position[2] = 0.8660254f;
+	particles[triangle_c].position[0] = 1.5f;
+	particles[triangle_c].position[2] = 0.0f;
+	particles[triangle_d].position[0] = -0.5f;
+	particles[triangle_d].position[2] = -0.8660254f;
 	for (i = 0u; i < SILK_SHADERCHECK_PARTICLE_COUNT; i++)
 	{
 		memcpy(particles[i].rest, particles[i].position, sizeof(particles[i].rest));
@@ -158,7 +170,7 @@ static int silk_shadercheck_validate_cloth_face_pass(ID3DBlob *bytecode)
 
 	for (i = 0u; i < SILK_SHADERCHECK_COLLIDER_COUNT; i++)
 	{
-		colliders[i].center[2] = 0.432f;
+		colliders[i].center[2] = 1.2f;
 		for (k = 0u; k < SILK_LEG_COLLIDER_RADIAL_SAMPLES; k++)
 			colliders[i].radial[k] = 0.4f;
 	}
@@ -294,10 +306,13 @@ static int silk_shadercheck_validate_cloth_face_pass(ID3DBlob *bytecode)
 
 	{
 		const SilkParticle *result = (const SilkParticle *)mapped.pData;
-		const uint32_t face_ids[4] = {face_a, face_b, face_c, face_d};
+		const uint32_t face_ids[8] = {
+			face_a, face_b, face_c, face_d, triangle_a, triangle_b, triangle_c, triangle_d};
+		const uint32_t triangle_face_ids[3] = {triangle_a, triangle_b, triangle_d};
 		int moved = 0;
+		int triangle_moved = 0;
 
-		for (i = 0u; i < 4u; i++)
+		for (i = 0u; i < 8u; i++)
 		{
 			const SilkParticle *particle = &result[face_ids[i]];
 			const SilkParticle *before = &particles[face_ids[i]];
@@ -310,6 +325,8 @@ static int silk_shadercheck_validate_cloth_face_pass(ID3DBlob *bytecode)
 
 			if (movement > 1.0e-4f)
 				moved++;
+			if (i >= 4u && i != 6u && movement > 0.1f)
+				triangle_moved++;
 			if (particle->position[3] != 1.0f ||
 				particle->velocity[0] != particle->velocity[0] ||
 				particle->velocity[2] != particle->velocity[2] ||
@@ -325,17 +342,35 @@ static int silk_shadercheck_validate_cloth_face_pass(ID3DBlob *bytecode)
 			fprintf(stderr, "Cloth face-contact WARP regression did not project the penetrating face.\n");
 			goto cleanup;
 		}
+		if (triangle_moved != 3)
+		{
+			fprintf(stderr, "Cloth face-contact WARP regression did not project all three vertices of the triangle-only contact.\n");
+			goto cleanup;
+		}
 		{
 			const float midpoint_x = (result[face_a].position[0] + result[face_b].position[0]) * 0.5f;
 			const float midpoint_z = (result[face_a].position[2] + result[face_b].position[2]) * 0.5f;
+			const float triangle_center_x =
+				(result[triangle_face_ids[0]].position[0] + result[triangle_face_ids[1]].position[0] +
+				 result[triangle_face_ids[2]].position[0]) /
+				3.0f;
+			const float triangle_center_z =
+				(result[triangle_face_ids[0]].position[2] + result[triangle_face_ids[1]].position[2] +
+				 result[triangle_face_ids[2]].position[2]) /
+				3.0f;
 			if (midpoint_x * midpoint_x + midpoint_z * midpoint_z < 0.409f * 0.409f)
 			{
 				fprintf(stderr, "Cloth face-contact WARP regression left the tested edge inside the peer collider.\n");
 				goto cleanup;
 			}
+			if (triangle_center_x * triangle_center_x + triangle_center_z * triangle_center_z < 0.409f * 0.409f)
+			{
+				fprintf(stderr, "Cloth face-contact WARP regression left the tested triangle center inside the peer collider.\n");
+				goto cleanup;
+			}
 		}
 	}
-	printf("Cloth face-contact WARP regression OK: edge/triangle samples projected and velocity state restored.\n");
+	printf("Cloth face-contact WARP regression OK: edge-only and triangle-only contacts projected; velocity state restored.\n");
 	success = 1;
 	goto cleanup;
 
