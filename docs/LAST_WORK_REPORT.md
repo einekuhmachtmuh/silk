@@ -228,7 +228,7 @@
 
 - 實作 commit：https://github.com/einekuhmachtmuh/silk/commit/bd1b5b30f3ed7967b45b22a8a89928753ecae20d
 - 最新 branch：https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-foundation
-- 最新 HEAD：cca2269c9794877732685c07c70e2ef0f9219f3f
+- 本次修改經 CI 驗證時的程式碼 HEAD（包含自動格式化）：cca2269c9794877732685c07c70e2ef0f9219f3f
 - 原始參考：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
 - 命名規範：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md
 - 測試圖：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/tests/result/test10_1.png 、https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/tests/result/test10_2.png
