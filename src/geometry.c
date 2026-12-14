@@ -2240,6 +2240,7 @@ int silk_geometry_build_briefs(SilkSceneData *scene)
 					free(cloth_normals);
 					goto cleanup;
 				}
+			}
 			/* Rebuild the turned binding normals, then restore the fitted cloth normals. */
 			for (i = 0u; i < scene->briefs.vertex_count; i++)
 			{
@@ -2278,18 +2279,16 @@ cleanup:
 	free(join_ids);
 	if (!success)
 	{
+		char diagnostic[256];
+		snprintf(diagnostic, sizeof(diagnostic),
+				 "Silk geometry: fitted brief construction failed during %s (%s; vertices=%u/%u indices=%u/%u).\n",
+				 failure_stage, builder.failure_reason, scene->briefs.vertex_count, builder.vertex_capacity,
+				 scene->briefs.index_count, builder.index_capacity);
+		OutputDebugStringA(diagnostic);
+		fprintf(stderr, "%s", diagnostic);
 		free(scene->briefs.vertices);
 		free(scene->briefs.indices);
 		memset(&scene->briefs, 0, sizeof(scene->briefs));
-		{
-			char diagnostic[192];
-			snprintf(diagnostic, sizeof(diagnostic),
-					 "Silk geometry: fitted brief construction failed during %s (%s; vertices=%u/%u indices=%u/%u).\n",
-					 failure_stage, builder.failure_reason, scene->briefs.vertex_count, builder.vertex_capacity,
-					 scene->briefs.index_count, builder.index_capacity);
-			OutputDebugStringA(diagnostic);
-			fprintf(stderr, "%s", diagnostic);
-		}
 	}
 #undef SILK_GEOMETRY_BRIEF_PANEL_ID
 #undef SILK_GEOMETRY_BRIEF_JOIN_ID
