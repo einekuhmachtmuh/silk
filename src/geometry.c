@@ -832,7 +832,7 @@ static int silk_geometry_build_skirt_liners(float *liners,
 	const uint32_t stride = SILK_GEOMETRY_SKIRT_HULL_A + 1u;
 	const float dy =
 		(SILK_GEOMETRY_SKIRT_MAX_Y - SILK_GEOMETRY_SKIRT_MIN_Y) / (float)SILK_GEOMETRY_SKIRT_HULL_Y;
-	uint32_t triangle_index;
+	uint32_t triangle_index, row;
 
 	if (liners == NULL || scene == NULL || scene->particles == NULL || scene->stock_indices == NULL)
 		return 0;
@@ -846,7 +846,7 @@ static int silk_geometry_build_skirt_liners(float *liners,
 		};
 		SilkVec3 points[3];
 		float heights[3], min_height, max_height, low;
-		uint32_t edge, first_row, last_row, row;
+		uint32_t edge, first_row, last_row;
 
 		for (edge = 0u; edge < 3u; ++edge)
 		{
@@ -940,7 +940,7 @@ static void silk_geometry_build_skirt_hull(SilkSkirtContext *ctx, const SilkScen
 	liners = (float *)calloc((SILK_GEOMETRY_SKIRT_HULL_Y + 1u) * stride, sizeof(float));
 	if (!ctx->radii || !ctx->hanging || !liners)
 	{
-		OutputDebugStringA("Silk geometry: skirt collision-hull allocation failed.\\n");
+		OutputDebugStringA("Silk geometry: skirt collision-hull allocation failed.\n");
 		free(ctx->radii);
 		free(ctx->hanging);
 		free(liners);
@@ -956,7 +956,7 @@ static void silk_geometry_build_skirt_hull(SilkSkirtContext *ctx, const SilkScen
 	}
 	if (!silk_geometry_build_skirt_liners(liners, scene, sn, cs))
 	{
-		OutputDebugStringA("Silk geometry: unable to build stocking collision liner.\\n");
+		OutputDebugStringA("Silk geometry: unable to build stocking collision liner.\n");
 		free(ctx->radii);
 		free(ctx->hanging);
 		free(liners);
