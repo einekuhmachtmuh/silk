@@ -99,7 +99,9 @@ static void silk_renderer_dispatch_cloth(SilkRenderer *r,
 	{
 		SilkClothCB face_cb = cb;
 		ID3D11ShaderResourceView *face_srvs[6] = {src, NULL, NULL, NULL, NULL, r->leg_collider_srv};
+		ID3D11ShaderResourceView *null_srvs[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
 		ID3D11UnorderedAccessView *face_dst = r->particle_uav[r->current_particle_buffer];
+		UINT initial_count = 0u;
 
 		face_cb.dt = dt;
 		ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->cloth_cb, 0u, NULL, &face_cb, 0u, 0u);
