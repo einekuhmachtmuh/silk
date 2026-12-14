@@ -77,6 +77,9 @@ typedef struct SilkRenderer
 	ID3D11RasterizerState *rasterizer;
 	ID3D11Texture2D *wool_texture;
 	ID3D11ShaderResourceView *wool_srv;
+	ID3D11Texture2D *edge_shadow_texture;
+	ID3D11ShaderResourceView *edge_shadow_srv;
+	ID3D11SamplerState *edge_shadow_sampler;
 	ID3D11Texture2D *skin_photo_texture;
 	ID3D11Texture2D *skin_grain_texture;
 	ID3D11Texture2D *skin_dermis_texture;

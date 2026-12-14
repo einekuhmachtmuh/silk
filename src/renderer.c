@@ -490,6 +490,136 @@ static int silk_renderer_create_stitch_buffers(SilkRenderer *r, const SilkSceneD
 											   &r->stock_attribute_srv);
 }
 
+
+#define SILK_RENDERER_EDGE_SHADOW_BINS 192u
+
+static void silk_renderer_build_edge_shadow_pixels(const SilkMesh *skirt, uint8_t *pixels)
+{
+	float edge_height[SILK_RENDERER_EDGE_SHADOW_BINS];
+	float edge_radius[SILK_RENDERER_EDGE_SHADOW_BINS];
+	const uint32_t segments = SILK_SKIRT_RENDER_GRID_U;
+	uint32_t bin;
+
+	if (skirt == NULL || skirt->vertices == NULL || pixels == NULL || skirt->vertex_count < segments + 1u)
+		return;
+	for (bin = 0u; bin < SILK_RENDERER_EDGE_SHADOW_BINS; bin++)
+	{
+		edge_height[bin] = FLT_MAX;
+		edge_radius[bin] = 0.0f;
+	}
+	for (bin = 0u; bin < segments; bin++)
+	{
+		const SilkVertex *first = &skirt->vertices[bin];
+		const SilkVertex *second = &skirt->vertices[bin + 1u];
+		const float angle_a = atan2f(first->position[0], first->position[2] + .048f) *
+							  (float)SILK_RENDERER_EDGE_SHADOW_BINS / (2.0f * SILK_MATH_PI);
+		float angle_b = atan2f(second->position[0], second->position[2] + .048f) *
+						(float)SILK_RENDERER_EDGE_SHADOW_BINS / (2.0f * SILK_MATH_PI);
+		const float height_a = first->position[1], height_b = second->position[1];
+		int column;
+
+		if (angle_b - angle_a > (float)SILK_RENDERER_EDGE_SHADOW_BINS * .5f)
+			angle_b -= (float)SILK_RENDERER_EDGE_SHADOW_BINS;
+		if (angle_b - angle_a < -(float)SILK_RENDERER_EDGE_SHADOW_BINS * .5f)
+			angle_b += (float)SILK_RENDERER_EDGE_SHADOW_BINS;
+		for (column = (int)ceilf(fminf(angle_a, angle_b) - .5f);
+			 column <= (int)floorf(fmaxf(angle_a, angle_b) - .5f);
+			 column++)
+		{
+			const float delta = angle_b - angle_a;
+			const float t = ((float)column + .5f - angle_a) / (fabsf(delta) < 1.0e-12f ? 1.0f : delta);
+			const uint32_t index = (uint32_t)((column + (int)SILK_RENDERER_EDGE_SHADOW_BINS) %
+											  (int)SILK_RENDERER_EDGE_SHADOW_BINS);
+			const float height = height_a + (height_b - height_a) * t;
+
+			if (height < edge_height[index])
+			{
+				const float x = first->position[0] + (second->position[0] - first->position[0]) * t;
+				const float z = first->position[2] + (second->position[2] - first->position[2]) * t + .048f;
+				edge_height[index] = height;
+				edge_radius[index] = hypotf(x, z);
+			}
+		}
+	}
+	for (bin = 0u; bin < SILK_RENDERER_EDGE_SHADOW_BINS; bin++)
+	{
+		const float height = edge_height[bin];
+		const float red = fminf(1.0f, fmaxf(0.0f, (height - 2.1f) / 1.9f));
+		const float green = fminf(1.0f, fmaxf(0.0f, edge_radius[bin] / 1.95f));
+		pixels[4u * bin] = (uint8_t)(255.0f * red);
+		pixels[4u * bin + 1u] = (uint8_t)(255.0f * green);
+		pixels[4u * bin + 2u] = 0u;
+		pixels[4u * bin + 3u] = 255u;
+	}
+}
+
+int silk_renderer_update_edge_shadow(SilkRenderer *renderer, const SilkMesh *skirt)
+{
+	uint8_t pixels[SILK_RENDERER_EDGE_SHADOW_BINS * 4u];
+
+	if (renderer == NULL || renderer->context == NULL || renderer->edge_shadow_texture == NULL ||
+		skirt == NULL || skirt->vertices == NULL || skirt->vertex_count < SILK_SKIRT_RENDER_GRID_U + 1u)
+	{
+		OutputDebugStringA("Silk D3D11: cannot update skirt edge-shadow texture from an incomplete mesh.\n");
+		return 0;
+	}
+	silk_renderer_build_edge_shadow_pixels(skirt, pixels);
+	ID3D11DeviceContext_UpdateSubresource(
+		renderer->context, (ID3D11Resource *)renderer->edge_shadow_texture, 0u, NULL,
+		pixels, SILK_RENDERER_EDGE_SHADOW_BINS * 4u, 0u);
+	return 1;
+}
+
+static int silk_renderer_create_edge_shadow_resources(SilkRenderer *renderer, const SilkMesh *skirt)
+{
+	D3D11_TEXTURE2D_DESC texture_desc;
+	D3D11_SUBRESOURCE_DATA initial_data;
+	D3D11_SAMPLER_DESC sampler_desc;
+	uint8_t pixels[SILK_RENDERER_EDGE_SHADOW_BINS * 4u];
+
+	if (renderer == NULL || renderer->device == NULL || renderer->context == NULL || skirt == NULL ||
+		skirt->vertices == NULL || skirt->vertex_count < SILK_SKIRT_RENDER_GRID_U + 1u)
+	{
+		OutputDebugStringA("Silk D3D11: cannot create edge-shadow texture from an incomplete skirt mesh.\n");
+		return 0;
+	}
+	silk_renderer_build_edge_shadow_pixels(skirt, pixels);
+	memset(&texture_desc, 0, sizeof(texture_desc));
+	texture_desc.Width = SILK_RENDERER_EDGE_SHADOW_BINS;
+	texture_desc.Height = 1u;
+	texture_desc.MipLevels = 1u;
+	texture_desc.ArraySize = 1u;
+	texture_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	texture_desc.SampleDesc.Count = 1u;
+	texture_desc.Usage = D3D11_USAGE_DEFAULT;
+	texture_desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	memset(&initial_data, 0, sizeof(initial_data));
+	initial_data.pSysMem = pixels;
+	initial_data.SysMemPitch = SILK_RENDERER_EDGE_SHADOW_BINS * 4u;
+	if (!silk_renderer_is_hresult_ok(
+			"create skirt edge-shadow texture",
+			ID3D11Device_CreateTexture2D(renderer->device, &texture_desc, &initial_data,
+										 &renderer->edge_shadow_texture)))
+		return 0;
+	if (!silk_renderer_is_hresult_ok(
+			"create skirt edge-shadow SRV",
+			ID3D11Device_CreateShaderResourceView(renderer->device,
+												 (ID3D11Resource *)renderer->edge_shadow_texture,
+												 NULL, &renderer->edge_shadow_srv)))
+		return 0;
+	memset(&sampler_desc, 0, sizeof(sampler_desc));
+	sampler_desc.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+	sampler_desc.AddressU = D3D11_TEXTURE_ADDRESS_WRAP;
+	sampler_desc.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
+	sampler_desc.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+	sampler_desc.ComparisonFunc = D3D11_COMPARISON_ALWAYS;
+	sampler_desc.MinLOD = 0.0f;
+	sampler_desc.MaxLOD = FLT_MAX;
+	return silk_renderer_is_hresult_ok(
+		"create skirt edge-shadow sampler",
+		ID3D11Device_CreateSamplerState(renderer->device, &sampler_desc, &renderer->edge_shadow_sampler));
+}
+
 static int silk_renderer_create_wool_texture(SilkRenderer *r)
 {
 	D3D11_TEXTURE2D_DESC texture_desc;
@@ -1008,6 +1138,9 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 		goto fail;
 	r->stock_index_count = scene->stock_index_count;
 
+	failure_stage = "skirt edge-shadow texture";
+	if (!silk_renderer_create_edge_shadow_resources(r, &scene->skirt))
+		goto fail;
 	failure_stage = "wool texture and sampler";
 	if (!silk_renderer_create_wool_texture(r))
 		goto fail;
@@ -1119,6 +1252,9 @@ void silk_renderer_destroy(SilkRenderer *r)
 	SILK_RENDERER_SAFE_RELEASE(r->stock_blend);
 	SILK_RENDERER_SAFE_RELEASE(r->stock_depth);
 	SILK_RENDERER_SAFE_RELEASE(r->rasterizer);
+	SILK_RENDERER_SAFE_RELEASE(r->edge_shadow_sampler);
+	SILK_RENDERER_SAFE_RELEASE(r->edge_shadow_srv);
+	SILK_RENDERER_SAFE_RELEASE(r->edge_shadow_texture);
 	SILK_RENDERER_SAFE_RELEASE(r->wool_srv);
 	SILK_RENDERER_SAFE_RELEASE(r->wool_texture);
 	silk_resources_release_skin_textures(r);

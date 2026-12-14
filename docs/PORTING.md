@@ -16,7 +16,7 @@ The source `modalBriefs` is a separate opaque garment mesh: two fitted hip panel
 
 The skirt collision-envelope liner now measures both hosiery and brief triangles, matching the source `dressHull` input set. CPU picking also treats the brief as an opaque blocker. This is garment/body fitting and skirt support, not bidirectional brief-to-hosiery cloth simulation.
 
-The remaining comparison risk is visual registration on a real D3D11 device. Native geometry follows the source charts, panel/saddle joins and binding profiles, while the material is reconstructed in the existing HLSL solid path. The source's spatial neighbourhood area-weighted seam-normal averaging and its `hemLight` term are not yet ported; fine seam shading therefore remains an acknowledged visual difference.
+The source's dynamic 192-bin `edgeTexture` / `hemLight` contact shadow is mirrored by a 192 × 1 RGBA8 texture. Its pixels are rebuilt from the skirt's first (hem) row only when the skirt simulation marks the mesh dirty, then uploaded with one `UpdateSubresource`; the solid shader samples it for body, pelvic saddle and brief shading. The source's spatial neighbourhood area-weighted seam-normal averaging is still not ported, so fine seam shading remains an acknowledged visual difference. Real-device visual registration still requires a D3D11 comparison.
 
 ## Fitted hosiery geometry
 

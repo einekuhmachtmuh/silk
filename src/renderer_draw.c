@@ -156,6 +156,8 @@ silk_renderer_draw_solid(SilkRenderer *r, ID3D11Buffer *vb, ID3D11Buffer *ib, ui
 	UINT stride = (UINT)sizeof(SilkVertex), offset = 0u;
 	SilkCameraCB cb;
 	ID3D11ShaderResourceView *skin_srvs[3] = {r->skin_dermis_srv, r->skin_grain_srv, r->skin_photo_srv};
+	ID3D11ShaderResourceView *edge_shadow_srv = r->edge_shadow_srv;
+	ID3D11ShaderResourceView *null_srv = NULL;
 	ID3D11ShaderResourceView *null_srvs[3] = {NULL, NULL, NULL};
 	ID3D11SamplerState *sampler = r->fabric_sampler;
 	ID3D11SamplerState *null_sampler = NULL;
@@ -168,12 +170,16 @@ silk_renderer_draw_solid(SilkRenderer *r, ID3D11Buffer *vb, ID3D11Buffer *ib, ui
 	ID3D11DeviceContext_PSSetShader(r->context, r->solid_ps, NULL, 0u);
 	ID3D11DeviceContext_VSSetConstantBuffers(r->context, 0u, 1u, &r->camera_cb);
 	ID3D11DeviceContext_PSSetConstantBuffers(r->context, 0u, 1u, &r->camera_cb);
+	ID3D11DeviceContext_PSSetShaderResources(r->context, 0u, 1u, &edge_shadow_srv);
 	ID3D11DeviceContext_PSSetShaderResources(r->context, 1u, 3u, skin_srvs);
+	ID3D11DeviceContext_PSSetSamplers(r->context, 0u, 1u, &r->edge_shadow_sampler);
 	ID3D11DeviceContext_PSSetSamplers(r->context, 1u, 1u, &sampler);
 	ID3D11DeviceContext_OMSetBlendState(r->context, NULL, NULL, 0xffffffffu);
 	ID3D11DeviceContext_OMSetDepthStencilState(r->context, NULL, 0u);
 	ID3D11DeviceContext_DrawIndexed(r->context, index_count, 0u, 0);
+	ID3D11DeviceContext_PSSetShaderResources(r->context, 0u, 1u, &null_srv);
 	ID3D11DeviceContext_PSSetShaderResources(r->context, 1u, 3u, null_srvs);
+	ID3D11DeviceContext_PSSetSamplers(r->context, 0u, 1u, &null_sampler);
 	ID3D11DeviceContext_PSSetSamplers(r->context, 1u, 1u, &null_sampler);
 }
 
@@ -226,9 +232,14 @@ int silk_renderer_draw(SilkRenderer *r,
 
 	if (silk_skirt_take_dirty(scene))
 	{
-		if (!silk_renderer_upload_dynamic_mesh(r->context, r->skirt_vb, &scene->skirt) ||
-			!silk_renderer_upload_dynamic_mesh(r->context, r->hem_vb, &scene->hem_facing) ||
-			!silk_renderer_upload_dynamic_mesh(r->context, r->waistband_vb, &scene->waistband))
+		if (silk_renderer_upload_dynamic_mesh(r->context, r->skirt_vb, &scene->skirt) &&
+			silk_renderer_upload_dynamic_mesh(r->context, r->hem_vb, &scene->hem_facing) &&
+			silk_renderer_upload_dynamic_mesh(r->context, r->waistband_vb, &scene->waistband))
+		{
+			if (!silk_renderer_update_edge_shadow(r, &scene->skirt))
+				OutputDebugStringA("Silk: skirt edge-shadow update failed.\n");
+		}
+		else
 			OutputDebugStringA("Silk: dynamic skirt vertex upload failed.\n");
 	}
 	silk_renderer_draw_solid(r, r->body_vb, r->body_ib, r->body_index_count, body_tint);

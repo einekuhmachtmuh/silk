@@ -6,9 +6,11 @@ cbuffer SilkCameraCB : register(b0)
 	float4 tint;
 };
 
+Texture2D edge_shadow_texture : register(t0);
 Texture2D dermis_texture : register(t1);
 Texture2D grain_texture : register(t2);
 Texture2D photo_texture : register(t3);
+SamplerState edge_shadow_sampler : register(s0);
 SamplerState skin_sampler : register(s1);
 
 struct SilkVertexShaderInput
@@ -165,6 +167,23 @@ float3 light_torso(float3 color, float3 normal)
 	return color + float3(0.036, 0.040, 0.047) * pow(max(dot(normal, edge_light()), 0.0), 4.0);
 }
 
+
+float hem_light(float3 position)
+{
+	float2 radial = float2(position.x, position.z + 0.048);
+	float2 edge = edge_shadow_texture.Sample(
+		edge_shadow_sampler, float2(atan2(radial.x, radial.y) / tau, 0.5)).rg;
+	float hem = 2.1 + 1.9 * edge.x;
+	float air = clamp(1.95 * edge.y - length(radial), 0.0, 0.55);
+	float below = hem - position.y;
+	float legacy = 0.50 + 0.36 * smoothstep(-0.018, 0.11 + air * 0.36, below) +
+				   0.14 * smoothstep(0.012, 0.05 + 0.18 * air, below);
+	float penumbra = 0.10 + 0.59 * air;
+	float opening = 0.52 + 0.12 * air + 0.43 * smoothstep(-penumbra, 0.25 + penumbra, below) +
+					0.05 * smoothstep(0.0, penumbra, below);
+	return lerp(legacy, min(1.0, opening), smoothstep(2.64, 2.99, position.y));
+}
+
 float brief_band(float phase)
 {
 	float width = fwidth(phase);
@@ -298,5 +317,6 @@ float4 solid_ps_main(SilkVertexShaderOutput input) : SV_TARGET
 		color *= 1.0 - 0.25 * enclosure * (0.33 + 0.67 * smoothstep(-0.2, 0.87, -normal.y));
 		color *= 1.0 - 0.30 * brief_seat_cavity(input.world_position);
 	}
+	color *= hem_light(input.world_position);
 	return float4(color, 1.0);
 }
