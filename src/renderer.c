@@ -1100,6 +1100,17 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	if (!silk_renderer_is_hresult_ok("create cloth compute shader", hr))
 		goto fail;
 
+	failure_stage = "cloth face-contact compute shader compilation";
+	if (!silk_renderer_create_shader_blob(L"shader\\cloth_cs.hlsl", "cloth_face_cs_main", "cs_5_0", &blob))
+		goto fail;
+	failure_stage = "cloth face-contact compute shader object";
+	hr = ID3D11Device_CreateComputeShader(
+		r->device, silk_renderer_get_blob_pointer(blob), silk_renderer_get_blob_size(blob), NULL, &r->cloth_face_cs);
+	silk_renderer_release_blob(blob);
+	blob = NULL;
+	if (!silk_renderer_is_hresult_ok("create cloth face-contact compute shader", hr))
+		goto fail;
+
 	memset(&cb_desc, 0, sizeof(cb_desc));
 	cb_desc.ByteWidth = (UINT)sizeof(SilkCameraCB);
 	cb_desc.Usage = D3D11_USAGE_DEFAULT;
@@ -1276,6 +1287,7 @@ void silk_renderer_destroy(SilkRenderer *r)
 	SILK_RENDERER_SAFE_RELEASE(r->hem_ps);
 	SILK_RENDERER_SAFE_RELEASE(r->waistband_ps);
 	SILK_RENDERER_SAFE_RELEASE(r->cloth_cs);
+	SILK_RENDERER_SAFE_RELEASE(r->cloth_face_cs);
 	SILK_RENDERER_SAFE_RELEASE(r->solid_layout);
 	SILK_RENDERER_SAFE_RELEASE(r->skirt_layout);
 	SILK_RENDERER_SAFE_RELEASE(r->stock_layout);
