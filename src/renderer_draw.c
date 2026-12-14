@@ -111,7 +111,7 @@ static void silk_renderer_draw_textile(SilkRenderer *r,
 	ID3D11SamplerState *sampler = r->fabric_sampler;
 	ID3D11SamplerState *null_sampler = NULL;
 
-	silk_update_camera(r, &cb, tint);
+	silk_renderer_update_camera(r, &cb, tint);
 	ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->camera_cb, 0u, NULL, &cb, 0u, 0u);
 	ID3D11DeviceContext_IASetInputLayout(r->context, r->skirt_layout);
 	ID3D11DeviceContext_IASetVertexBuffers(r->context, 0u, 1u, &vb, &stride, &offset);
@@ -159,7 +159,7 @@ silk_renderer_draw_solid(SilkRenderer *r, ID3D11Buffer *vb, ID3D11Buffer *ib, ui
 	ID3D11ShaderResourceView *null_srvs[3] = {NULL, NULL, NULL};
 	ID3D11SamplerState *sampler = r->fabric_sampler;
 	ID3D11SamplerState *null_sampler = NULL;
-	silk_update_camera(r, &cb, tint);
+	silk_renderer_update_camera(r, &cb, tint);
 	ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->camera_cb, 0u, NULL, &cb, 0u, 0u);
 	ID3D11DeviceContext_IASetInputLayout(r->context, r->solid_layout);
 	ID3D11DeviceContext_IASetVertexBuffers(r->context, 0u, 1u, &vb, &stride, &offset);
@@ -226,9 +226,9 @@ int silk_renderer_draw(SilkRenderer *r,
 
 	if (silk_skirt_take_dirty(scene))
 	{
-		if (!silk_upload_dynamic_mesh(r->context, r->skirt_vb, &scene->skirt) ||
-			!silk_upload_dynamic_mesh(r->context, r->hem_vb, &scene->hem_facing) ||
-			!silk_upload_dynamic_mesh(r->context, r->waistband_vb, &scene->waistband))
+		if (!silk_renderer_upload_dynamic_mesh(r->context, r->skirt_vb, &scene->skirt) ||
+			!silk_renderer_upload_dynamic_mesh(r->context, r->hem_vb, &scene->hem_facing) ||
+			!silk_renderer_upload_dynamic_mesh(r->context, r->waistband_vb, &scene->waistband))
 			OutputDebugStringA("Silk: dynamic skirt vertex upload failed.\n");
 	}
 	silk_renderer_draw_solid(r, r->body_vb, r->body_ib, r->body_index_count, body_tint);
@@ -236,7 +236,7 @@ int silk_renderer_draw(SilkRenderer *r,
 	silk_renderer_draw_hem(r, (const float[4]){0.147f, 0.155f, 0.181f, 1.0f});
 	silk_renderer_draw_waistband(r, (const float[4]){0.139f, 0.145f, 0.162f, 1.0f});
 
-	silk_update_camera(r, &cb, hosiery_tint);
+	silk_renderer_update_camera(r, &cb, hosiery_tint);
 	ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->camera_cb, 0u, NULL, &cb, 0u, 0u);
 	stride = 2u * (UINT)sizeof(float);
 	ID3D11DeviceContext_IASetInputLayout(r->context, r->stock_layout);
