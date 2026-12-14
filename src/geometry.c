@@ -824,14 +824,11 @@ static float silk_geometry_sample_skirt_field(const float *field, float x, float
 	float hi = field[k] + (field[k + 1u] - field[k]) * u;
 	return lo + (hi - lo) * v;
 }
-static int silk_geometry_build_skirt_liners(float *liners,
-											const SilkSceneData *scene,
-											const float *sine,
-											const float *cosine)
+static int
+silk_geometry_build_skirt_liners(float *liners, const SilkSceneData *scene, const float *sine, const float *cosine)
 {
 	const uint32_t stride = SILK_GEOMETRY_SKIRT_HULL_A + 1u;
-	const float dy =
-		(SILK_GEOMETRY_SKIRT_MAX_Y - SILK_GEOMETRY_SKIRT_MIN_Y) / (float)SILK_GEOMETRY_SKIRT_HULL_Y;
+	const float dy = (SILK_GEOMETRY_SKIRT_MAX_Y - SILK_GEOMETRY_SKIRT_MIN_Y) / (float)SILK_GEOMETRY_SKIRT_HULL_Y;
 	uint32_t triangle_index, row;
 
 	if (liners == NULL || scene == NULL || scene->particles == NULL || scene->stock_indices == NULL)
@@ -839,11 +836,9 @@ static int silk_geometry_build_skirt_liners(float *liners,
 
 	for (triangle_index = 0u; triangle_index + 2u < scene->stock_index_count; triangle_index += 3u)
 	{
-		uint32_t vertex_ids[3] = {
-			scene->stock_indices[triangle_index],
-			scene->stock_indices[triangle_index + 1u],
-			scene->stock_indices[triangle_index + 2u]
-		};
+		uint32_t vertex_ids[3] = {scene->stock_indices[triangle_index],
+								  scene->stock_indices[triangle_index + 1u],
+								  scene->stock_indices[triangle_index + 2u]};
 		SilkVec3 points[3];
 		float heights[3], min_height, max_height, low;
 		uint32_t edge, first_row, last_row;
@@ -862,8 +857,8 @@ static int silk_geometry_build_skirt_liners(float *liners,
 			continue;
 
 		first_row = (uint32_t)fmaxf(0.0f, ceilf((low - SILK_GEOMETRY_SKIRT_MIN_Y) / dy));
-		last_row = (uint32_t)fminf((float)SILK_GEOMETRY_SKIRT_HULL_Y,
-								 floorf((max_height - SILK_GEOMETRY_SKIRT_MIN_Y) / dy));
+		last_row =
+			(uint32_t)fminf((float)SILK_GEOMETRY_SKIRT_HULL_Y, floorf((max_height - SILK_GEOMETRY_SKIRT_MIN_Y) / dy));
 		if (first_row > last_row || first_row > SILK_GEOMETRY_SKIRT_HULL_Y)
 			continue;
 
@@ -896,11 +891,9 @@ static int silk_geometry_build_skirt_liners(float *liners,
 				const float dx = qx - x;
 				const float dz = qz - z;
 				const float cross = x * dz - z * dx;
-				const float angle =
-					atan2f(x, z) * (float)SILK_GEOMETRY_SKIRT_HULL_A / (2.0f * SILK_GEOMETRY_PI_F);
-				const float end = angle +
-								  atan2f(-cross, x * qx + z * qz) * (float)SILK_GEOMETRY_SKIRT_HULL_A /
-									  (2.0f * SILK_GEOMETRY_PI_F);
+				const float angle = atan2f(x, z) * (float)SILK_GEOMETRY_SKIRT_HULL_A / (2.0f * SILK_GEOMETRY_PI_F);
+				const float end = angle + atan2f(-cross, x * qx + z * qz) * (float)SILK_GEOMETRY_SKIRT_HULL_A /
+											  (2.0f * SILK_GEOMETRY_PI_F);
 				const int first_column = (int)ceilf(fminf(angle, end));
 				const int last_column = (int)floorf(fmaxf(angle, end));
 				int column;
@@ -908,8 +901,7 @@ static int silk_geometry_build_skirt_liners(float *liners,
 				for (column = first_column; column <= last_column; ++column)
 				{
 					const uint32_t azimuth_index =
-						(uint32_t)((column + (int)SILK_GEOMETRY_SKIRT_HULL_A) %
-								   (int)SILK_GEOMETRY_SKIRT_HULL_A);
+						(uint32_t)((column + (int)SILK_GEOMETRY_SKIRT_HULL_A) % (int)SILK_GEOMETRY_SKIRT_HULL_A);
 					const float determinant = sine[azimuth_index] * dz - cosine[azimuth_index] * dx;
 
 					if (fabsf(determinant) > 1.0e-9f)
