@@ -794,22 +794,20 @@ typedef struct SilkStockingRiseStation
 	SilkSaddleSection section;
 } SilkStockingRiseStation;
 
-static int silk_geometry_append_stocking_rise_station(
-	SilkStockingRiseStation *stations,
-	uint32_t *station_count,
-	uint32_t station_capacity,
-	uint32_t leg_base,
-	int side,
-	uint32_t row,
-	float theta)
+static int silk_geometry_append_stocking_rise_station(SilkStockingRiseStation *stations,
+													  uint32_t *station_count,
+													  uint32_t station_capacity,
+													  uint32_t leg_base,
+													  int side,
+													  uint32_t row,
+													  float theta)
 {
 	const uint32_t cols = SILK_STOCKING_GRID_U + 1u;
 	float u;
 	uint32_t column;
 	float course_height;
 
-	if (stations == NULL || station_count == NULL || *station_count >= station_capacity ||
-		row > SILK_STOCKING_GRID_V)
+	if (stations == NULL || station_count == NULL || *station_count >= station_capacity || row > SILK_STOCKING_GRID_V)
 		return 0;
 
 	u = 0.5f + atan2f((float)side * cosf(theta), sinf(theta)) / (2.0f * SILK_GEOMETRY_PI_F);
@@ -817,10 +815,10 @@ static int silk_geometry_append_stocking_rise_station(
 	if (column > SILK_STOCKING_GRID_U)
 		column = SILK_STOCKING_GRID_U;
 
-	course_height = silk_geometry_calculate_course_height(
-		(float)row * SILK_GEOMETRY_TORSO_HEIGHT / (float)SILK_STOCKING_GRID_V,
-		silk_geometry_calculate_course_offset(
-			silk_geometry_calculate_leg_azimuth((float)column / (float)SILK_STOCKING_GRID_U, side)));
+	course_height =
+		silk_geometry_calculate_course_height((float)row * SILK_GEOMETRY_TORSO_HEIGHT / (float)SILK_STOCKING_GRID_V,
+											  silk_geometry_calculate_course_offset(silk_geometry_calculate_leg_azimuth(
+												  (float)column / (float)SILK_STOCKING_GRID_U, side)));
 	stations[*station_count].edge = leg_base + row * cols + column;
 	stations[*station_count].u = (float)column / (float)SILK_STOCKING_GRID_U;
 	stations[*station_count].v = (float)row / (float)SILK_STOCKING_GRID_V;
@@ -830,14 +828,13 @@ static int silk_geometry_append_stocking_rise_station(
 	return 1;
 }
 
-static int silk_geometry_append_stocking_rise_bands(
-	SilkSceneData *scene,
-	uint32_t leg_base,
-	int side,
-	uint32_t saddle_start,
-	uint32_t saddle_end,
-	uint32_t *index_cursor,
-	uint32_t index_capacity)
+static int silk_geometry_append_stocking_rise_bands(SilkSceneData *scene,
+													uint32_t leg_base,
+													int side,
+													uint32_t saddle_start,
+													uint32_t saddle_end,
+													uint32_t *index_cursor,
+													uint32_t index_capacity)
 {
 	const uint32_t cols = SILK_STOCKING_GRID_U + 1u;
 	const uint32_t station_capacity = SILK_PELVIC_SADDLE_GRID_V + 1u;
@@ -861,8 +858,8 @@ static int silk_geometry_append_stocking_rise_bands(
 	for (j = 0u; j <= saddle_intervals; ++j)
 	{
 		const float f = (float)j / (float)saddle_intervals;
-		const float theta = SILK_GEOMETRY_SADDLE_ANGLE +
-			(2.0f * SILK_GEOMETRY_PI_F - 2.0f * SILK_GEOMETRY_SADDLE_ANGLE) * f;
+		const float theta =
+			SILK_GEOMETRY_SADDLE_ANGLE + (2.0f * SILK_GEOMETRY_PI_F - 2.0f * SILK_GEOMETRY_SADDLE_ANGLE) * f;
 
 		if (!silk_geometry_append_stocking_rise_station(
 				stations, &station_count, station_capacity, leg_base, side, saddle_start, theta))
@@ -881,8 +878,7 @@ static int silk_geometry_append_stocking_rise_bands(
 		previous[j] = stations[j].edge;
 
 	{
-		const uint32_t front_column =
-			(uint32_t)floorf(stations[0].u * (float)SILK_STOCKING_GRID_U + 0.5f);
+		const uint32_t front_column = (uint32_t)floorf(stations[0].u * (float)SILK_STOCKING_GRID_U + 0.5f);
 		const uint32_t slot_count = SILK_STOCKING_RISE_BAND_COUNT * station_count;
 		const uint32_t last_row = saddle_start + 1u + (slot_count - 1u) / spare_columns;
 
@@ -897,26 +893,22 @@ static int silk_geometry_append_stocking_rise_bands(
 			{
 				const SilkStockingRiseStation *station = &stations[j];
 				const uint32_t band_row = saddle_start + 1u + slot / spare_columns;
-				const int32_t column = (int32_t)front_column -
-					(int32_t)side * (int32_t)(1u + slot % spare_columns);
-				const float seam_u = stations[0].u +
-					(stations[station_count - 1u].u - stations[0].u) *
-					((float)j / (float)(station_count - 1u));
+				const int32_t column = (int32_t)front_column - (int32_t)side * (int32_t)(1u + slot % spare_columns);
+				const float seam_u = stations[0].u + (stations[station_count - 1u].u - stations[0].u) *
+														 ((float)j / (float)(station_count - 1u));
 				const float bend = 0.20f * station->section.bow * f * (2.0f - f);
 				uint32_t id;
 				SilkVec3 point;
 
-				if (column < 0 || column > (int32_t)SILK_STOCKING_GRID_U ||
-					band_row > SILK_STOCKING_GRID_V)
+				if (column < 0 || column > (int32_t)SILK_STOCKING_GRID_U || band_row > SILK_STOCKING_GRID_V)
 					return 0;
 				id = leg_base + band_row * cols + (uint32_t)column;
 				if (id >= scene->stock_vertex_count)
 					return 0;
 
-				point = silk_geometry_make_vec3(
-					scene->particles[station->edge].rest[0],
-					scene->particles[station->edge].rest[1],
-					scene->particles[station->edge].rest[2]);
+				point = silk_geometry_make_vec3(scene->particles[station->edge].rest[0],
+												scene->particles[station->edge].rest[1],
+												scene->particles[station->edge].rest[2]);
 				point.x *= 1.0f - f;
 				point.y += station->section.ny * bend;
 				point.z += station->section.nz * bend;
@@ -2645,14 +2637,11 @@ void silk_geometry_build_stockings(void *arg)
 	SilkSceneData *scene = (SilkSceneData *)arg;
 	const uint32_t cols = SILK_STOCKING_GRID_U + 1u, rows = SILK_STOCKING_GRID_V + 1u;
 	const uint32_t grid = cols * rows, leg_count = 2u * grid;
-	const uint32_t rise_band_index_count =
-		2u * SILK_STOCKING_RISE_BAND_COUNT * SILK_PELVIC_SADDLE_GRID_V * 6u;
-	const uint32_t index_capacity =
-		2u * SILK_STOCKING_GRID_U * SILK_STOCKING_GRID_V * 6u + rise_band_index_count;
+	const uint32_t rise_band_index_count = 2u * SILK_STOCKING_RISE_BAND_COUNT * SILK_PELVIC_SADDLE_GRID_V * 6u;
+	const uint32_t index_capacity = 2u * SILK_STOCKING_GRID_U * SILK_STOCKING_GRID_V * 6u + rise_band_index_count;
 	const uint32_t saddle_start =
 		(uint32_t)floorf(3.18f / SILK_GEOMETRY_TORSO_HEIGHT * (float)SILK_STOCKING_GRID_V + 0.5f);
-	const uint32_t saddle_end =
-		(uint32_t)ceilf(3.42f / SILK_GEOMETRY_TORSO_HEIGHT * (float)SILK_STOCKING_GRID_V);
+	const uint32_t saddle_end = (uint32_t)ceilf(3.42f / SILK_GEOMETRY_TORSO_HEIGHT * (float)SILK_STOCKING_GRID_V);
 	uint32_t leg, j, i, cursor = 0u;
 
 	if (scene == NULL || saddle_end <= saddle_start ||

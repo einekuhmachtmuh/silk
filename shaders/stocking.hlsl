@@ -127,7 +127,6 @@ SilkVertexShaderOutput stocking_vs_main(SilkVertexShaderInput input)
 	return o;
 }
 
-
 float hash_21(float2 p)
 {
 	p = frac(p * float2(.1031, .11369));

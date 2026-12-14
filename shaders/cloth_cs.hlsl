@@ -139,7 +139,6 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 	return length_squared > 1.0e-16 ? normal * rsqrt(length_squared) : float3(0.0, 1.0, 0.0);
 }
 
-
 [numthreads(64, 1, 1)] void cloth_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
 {
 	uint id = dispatch_id.x;
