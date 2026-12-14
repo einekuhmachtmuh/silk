@@ -271,8 +271,7 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 
 	float3 rest_across = source_particles[right].rest.xyz - source_particles[left].rest.xyz;
 	float3 rest_vertical = source_particles[up].rest.xyz - source_particles[down].rest.xyz;
-	float normal_sign = id / grid_stride == 0u ? 1.0 : -1.0;
-	float3 surface_normal = cross(rest_across, rest_vertical) * normal_sign;
+	float3 surface_normal = cross(rest_across, rest_vertical);
 	float normal_length_squared = dot(surface_normal, surface_normal);
 	surface_normal =
 		normal_length_squared > 1.0e-16 ? surface_normal * rsqrt(normal_length_squared) : float3(0.0, 0.0, 1.0);
