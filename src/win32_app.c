@@ -190,5 +190,17 @@ int silk_set_executable_directory(void)
 		return 0;
 
 	attributes = GetFileAttributesW(L"shader");
-	return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0u;
+	if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0u)
+	{
+		OutputDebugStringA("Silk: executable-adjacent shader directory is missing.\n");
+		return 0;
+	}
+
+	attributes = GetFileAttributesW(L"textures");
+	if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0u)
+	{
+		OutputDebugStringA("Silk: executable-adjacent textures directory is missing.\n");
+		return 0;
+	}
+	return 1;
 }

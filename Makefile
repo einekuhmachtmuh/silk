@@ -7,11 +7,12 @@ OBJECTS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES))
 DEPFILES := $(OBJECTS:.o=.d)
 HEADERS := $(filter-out src/resource.h,$(wildcard src/*.h))
 SHADERS := shaders/solid.hlsl shaders/cloth_cs.hlsl shaders/stocking.hlsl shaders/skirt.hlsl
+TEXTURES := textures/skin_dermis.jpg textures/skin_grain.png textures/skin_photo.png
 CPPFLAGS := -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602
 CFLAGS := -std=c11 -O3 -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections
 LDFLAGS := -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va
 LDLIBS := -ld3d11 -ldxgi -ld3dcompiler -lwindowscodecs -lole32 -luser32 -lgdi32 -lkernel32 -luuid
-.PHONY: all clean package verify stage-shaders check-shaders check-stitch check-wool check-resources
+.PHONY: all clean package verify stage-shaders stage-textures check-shaders check-stitch check-wool check-resources
 -include $(DEPFILES)
 all: $(BUILD_DIR)/$(TARGET) check-shaders check-stitch check-wool check-resources
 $(BUILD_DIR):
@@ -21,6 +22,10 @@ $(BUILD_DIR)/%.o: src/%.c | $(BUILD_DIR)
 stage-shaders: $(SHADERS) | $(BUILD_DIR)
 	mkdir -p $(BUILD_DIR)/shader
 	cp $(SHADERS) $(BUILD_DIR)/shader/
+
+stage-textures: $(TEXTURES) | $(BUILD_DIR)
+	mkdir -p $(BUILD_DIR)/textures
+	cp $(TEXTURES) $(BUILD_DIR)/textures/
 $(BUILD_DIR)/$(TARGET): $(OBJECTS)
 	$(CC) $(LDFLAGS) -o $@ $(OBJECTS) $(LDLIBS)
 	$(MAKE) verify
@@ -42,11 +47,11 @@ $(BUILD_DIR)/wool_test.exe: tests/wool_test.c src/wool.c src/silk.h $(HEADERS) |
 check-wool: $(BUILD_DIR)/wool_test.exe
 	./$(BUILD_DIR)/wool_test.exe
 
-$(BUILD_DIR)/resource_test.exe: tests/resource_test.c src/resources.c src/silk.h src/resource.h $(HEADERS) | $(BUILD_DIR)
+$(BUILD_DIR)/resource_test.exe: tests/resource_test.c src/resources.c src/silk.h $(HEADERS) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -static -static-libgcc -o $@ tests/resource_test.c src/resources.c -ld3d11 -ldxgi -lwindowscodecs -lole32 -luuid
 
-check-resources: $(BUILD_DIR)/resource_test.exe
-	./$(BUILD_DIR)/resource_test.exe
+check-resources: $(BUILD_DIR)/resource_test.exe stage-textures
+	cd $(BUILD_DIR) && ./resource_test.exe
 
 verify: $(BUILD_DIR)/$(TARGET)
 	@echo "Checking imported DLLs..."
@@ -56,8 +61,9 @@ verify: $(BUILD_DIR)/$(TARGET)
 	else echo "No MinGW/MSYS2 runtime DLL imports detected."; fi
 package: all
 	rm -rf $(DIST_DIR)
-	mkdir -p $(DIST_DIR)/shader
+	mkdir -p $(DIST_DIR)/shader $(DIST_DIR)/textures
 	cp $(BUILD_DIR)/$(TARGET) $(DIST_DIR)/$(TARGET)
 	cp $(BUILD_DIR)/shader/*.hlsl $(DIST_DIR)/shader/
+	cp $(BUILD_DIR)/textures/* $(DIST_DIR)/textures/
 clean:
 	rm -rf $(BUILD_DIR) $(DIST_DIR)

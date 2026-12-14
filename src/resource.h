@@ -1,8 +1,8 @@
-/* Embedded source textures extracted verbatim from silk.html. */
+/* Archived Base64 fallback payloads extracted verbatim from silk.html; not used by the runtime file loader. */
 #ifndef SILK_RESOURCE_H
 #define SILK_RESOURCE_H
 
-/* photo: original PNG texture; Base64 avoids generated binary artifacts. */
+/* photo: archived PNG Base64 fallback; active runtime loads textures/skin_photo.png. */
 static const char SILK_RESOURCE_SKIN_PHOTO[] =
 	"iVBORw0KGgoAAAANSUhEUgAAAQAAAAIACAAAAABI8e0nAACCsElEQVR4nJ29i4orS5IlqjkKEjbUj9/PvdCwQRAwuK2nhfJ0N6Oq"
 	"kztTCkW4m9tj2cPN/8//d9/3/fq88Hq/f+7363Xfr9ef9/vz+Xuft17v1/26X+/X+32/3/frfON9Prn5wf1+/cx93j/vz/n6ufjc"
@@ -452,7 +452,7 @@ static const char SILK_RESOURCE_SKIN_PHOTO[] =
 	"dVGvljXirAzkwuBOAQsVqr3QwtzKUZfIfwnNSyWZ5IjvSKy+oO6mW3cUpZ43psyQ7mt6m4sA2f85E/zcn7+ulwbYFA6yGi+SlNQG"
 	"BySgXYlxJVkULajMxwrq9922TKPyc2l63CZq69GRpGG3vREpnNUHYn75v+/XftZC30pOAAAAAElFTkSuQmCC";
 
-/* grain: original PNG texture; Base64 avoids generated binary artifacts. */
+/* grain: archived PNG Base64 fallback; active runtime loads textures/skin_grain.png. */
 static const char SILK_RESOURCE_SKIN_GRAIN[] =
 	"iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAEAAElEQVR4nCT9WY8mWbaeia21521m3+QePsWUkZFTjWciD88hKRI8"
 	"DRCCBvSNrhpoXQj6IQ3pP0j/QrpqtW4kqJsgODR5eIaqU1VZlUNkxuARPn2Tme15L2FH3yUQ6e7fYLZtrfW+77Pw//p/+b8B0Ymm"
@@ -1470,7 +1470,7 @@ static const char SILK_RESOURCE_SKIN_GRAIN[] =
 	"DrEqwwELcrwAkEbKGThyTXJVjDfwzVD9sxefEtXE/F5dVh72Nf9x3f/A6pZLL7p31QSfNCphYyqU85qT0EIotwhKetomYsviXmO2"
 	"CV8lqFRMC/FHJrJS1pn1Tc0/+puRPswrfTw7Afv/A0CWoCbd+qI8AAAAAElFTkSuQmCC";
 
-/* dermis: original JPEG texture; Base64 avoids generated binary artifacts. */
+/* dermis: archived JPEG Base64 fallback; active runtime loads textures/skin_dermis.jpg. */
 static const char SILK_RESOURCE_SKIN_DERMIS[] =
 	"/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAIBAQIBAQICAgICAgICAwUDAwMDAwYEBAMFBwYHBwcGBwcICQsJCAgKCAcHCg0KCgsM"
 	"DAwMBwkODw0MDgsMDAz/2wBDAQICAgMDAwYDAwYMCAcIDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"

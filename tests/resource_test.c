@@ -1,7 +1,11 @@
 #include "silk.h"
 #include <stdio.h>
 
-static int silk_test_texture(const char *name, ID3D11Texture2D *texture, ID3D11ShaderResourceView *srv)
+static int silk_test_texture(const char *name,
+								 ID3D11Texture2D *texture,
+								 ID3D11ShaderResourceView *srv,
+								 UINT expected_width,
+								 UINT expected_height)
 {
 	D3D11_TEXTURE2D_DESC desc;
 
@@ -11,7 +15,7 @@ static int silk_test_texture(const char *name, ID3D11Texture2D *texture, ID3D11S
 		return 0;
 	}
 	ID3D11Texture2D_GetDesc(texture, &desc);
-	if (desc.Width == 0u || desc.Height == 0u || desc.ArraySize != 1u || desc.MipLevels == 0u)
+	if (desc.Width != expected_width || desc.Height != expected_height || desc.ArraySize != 1u || desc.MipLevels == 0u)
 	{
 		fprintf(stderr, "WIC resource test: %s has an invalid D3D11 texture description.\n", name);
 		return 0;
@@ -60,9 +64,9 @@ int main(void)
 		fprintf(stderr, "WIC resource test: %s\n", error[0] != '\0' ? error : "skin texture loading failed.");
 		goto done;
 	}
-	success = silk_test_texture("dermis", renderer.skin_dermis_texture, renderer.skin_dermis_srv) &&
-			  silk_test_texture("grain", renderer.skin_grain_texture, renderer.skin_grain_srv) &&
-			  silk_test_texture("photo", renderer.skin_photo_texture, renderer.skin_photo_srv);
+	success = silk_test_texture("dermis", renderer.skin_dermis_texture, renderer.skin_dermis_srv, 768u, 768u) &&
+			  silk_test_texture("grain", renderer.skin_grain_texture, renderer.skin_grain_srv, 192u, 192u) &&
+			  silk_test_texture("photo", renderer.skin_photo_texture, renderer.skin_photo_srv, 256u, 512u);
 
 done:
 	silk_release_skin_textures(&renderer);
@@ -71,6 +75,6 @@ done:
 	if (renderer.device != NULL)
 		ID3D11Device_Release(renderer.device);
 	if (success)
-		puts("WIC resource test: all embedded skin textures passed.");
+		puts("WIC resource test: all external skin texture files passed.");
 	return success ? 0 : 1;
 }

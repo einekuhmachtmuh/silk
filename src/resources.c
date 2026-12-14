@@ -1,5 +1,4 @@
 #include "resources.h"
-#include "resource.h"
 #include <wincodec.h>
 #include <objbase.h>
 #include <limits.h>
@@ -36,6 +35,10 @@ static void silk_resource_log_invalid(const char *operation)
 	OutputDebugStringA(message);
 }
 
+/*
+ * Legacy fallback decoder retained for the archived resource.h payloads.
+ * The runtime file loader below must not call this function.
+ */
 static int silk_base64_decode(const char *source, size_t source_size, uint8_t **data, size_t *data_size)
 {
 	static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -77,6 +80,8 @@ static int silk_base64_decode(const char *source, size_t source_size, uint8_t **
 	return 1;
 }
 
+*/
+
 static void silk_wic_set_failure(char *error, size_t error_capacity, const char *name, const char *step, HRESULT hr)
 {
 	if (error == NULL || error_capacity == 0u)
@@ -85,7 +90,7 @@ static void silk_wic_set_failure(char *error, size_t error_capacity, const char 
 		snprintf(error,
 				 error_capacity,
 				 "%s: %s failed (HRESULT=0x%08lx).",
-				 name != NULL ? name : "embedded image",
+				 name != NULL ? name : "image file",
 				 step != NULL ? step : "unknown operation",
 				 (unsigned long)hr);
 	else
@@ -108,19 +113,17 @@ static int silk_wic_check(char *error, size_t error_capacity, const char *name, 
 static int silk_create_wic_texture(SilkRenderer *r,
 								   IWICImagingFactory *factory,
 								   const char *name,
-								   const char *base64,
-								   size_t base64_size,
+								   const wchar_t *filename,
 								   ID3D11Texture2D **texture,
 								   ID3D11ShaderResourceView **srv,
 								   char *error,
 								   size_t error_capacity)
 {
-	IWICStream *stream = NULL;
 	IWICBitmapDecoder *decoder = NULL;
 	IWICBitmapFrameDecode *frame = NULL;
 	IWICFormatConverter *converter = NULL;
-	uint8_t *encoded = NULL, *pixels = NULL, *row_buffer = NULL;
-	size_t encoded_size = 0u, row_bytes;
+	uint8_t *pixels = NULL, *row_buffer = NULL;
+	size_t row_bytes;
 	UINT width = 0u, height = 0u, support = 0u, row;
 	uint64_t pixel_bytes;
 	D3D11_TEXTURE2D_DESC desc;
@@ -129,10 +132,10 @@ static int silk_create_wic_texture(SilkRenderer *r,
 	int success = 0;
 	int generate_mips;
 
-	if (r == NULL || r->device == NULL || r->context == NULL || factory == NULL || name == NULL || base64 == NULL ||
+	if (r == NULL || r->device == NULL || r->context == NULL || factory == NULL || name == NULL || filename == NULL ||
 		texture == NULL || srv == NULL)
 	{
-		silk_resource_log_invalid("embedded WIC texture");
+		silk_resource_log_invalid("external WIC texture");
 		silk_wic_set_failure(error, error_capacity, name, "validate loader arguments", E_INVALIDARG);
 		return 0;
 	}
@@ -141,24 +144,12 @@ static int silk_create_wic_texture(SilkRenderer *r,
 	if (error != NULL && error_capacity > 0u)
 		error[0] = '\0';
 
-	if (!silk_base64_decode(base64, base64_size, &encoded, &encoded_size) || encoded_size > UINT_MAX)
-	{
-		silk_wic_set_failure(error, error_capacity, name, "decode embedded Base64 data", E_INVALIDARG);
-		goto done;
-	}
-
-	hr = IWICImagingFactory_CreateStream(factory, &stream);
-	if (!silk_wic_check(error, error_capacity, name, "create WIC memory stream", hr))
-		goto done;
-	hr = IWICStream_InitializeFromMemory(stream, encoded, (DWORD)encoded_size);
-	if (!silk_wic_check(error, error_capacity, name, "initialize WIC memory stream", hr))
-		goto done;
-	hr = IWICImagingFactory_CreateDecoderFromStream(
-		factory, (IStream *)stream, NULL, WICDecodeMetadataCacheOnLoad, &decoder);
-	if (!silk_wic_check(error, error_capacity, name, "decode embedded image", hr))
+	hr = IWICImagingFactory_CreateDecoderFromFilename(
+		factory, filename, NULL, GENERIC_READ, WICDecodeMetadataCacheOnLoad, &decoder);
+	if (!silk_wic_check(error, error_capacity, name, "open and decode image file", hr))
 		goto done;
 	hr = IWICBitmapDecoder_GetFrame(decoder, 0u, &frame);
-	if (!silk_wic_check(error, error_capacity, name, "read embedded image frame", hr))
+	if (!silk_wic_check(error, error_capacity, name, "read image file frame", hr))
 		goto done;
 	hr = IWICImagingFactory_CreateFormatConverter(factory, &converter);
 	if (!silk_wic_check(error, error_capacity, name, "create WIC format converter", hr))
@@ -170,10 +161,10 @@ static int silk_create_wic_texture(SilkRenderer *r,
 										NULL,
 										0.0,
 										WICBitmapPaletteTypeCustom);
-	if (!silk_wic_check(error, error_capacity, name, "convert embedded image to RGBA8", hr))
+	if (!silk_wic_check(error, error_capacity, name, "convert image file to RGBA8", hr))
 		goto done;
 	hr = IWICBitmapSource_GetSize((IWICBitmapSource *)converter, &width, &height);
-	if (!silk_wic_check(error, error_capacity, name, "get embedded image dimensions", hr))
+	if (!silk_wic_check(error, error_capacity, name, "get image file dimensions", hr))
 		goto done;
 
 	if (width == 0u || height == 0u || width > UINT_MAX / 4u)
@@ -217,7 +208,7 @@ static int silk_create_wic_texture(SilkRenderer *r,
 	row_buffer = NULL;
 
 	hr = ID3D11Device_CheckFormatSupport(r->device, DXGI_FORMAT_R8G8B8A8_UNORM, &support);
-	if (!silk_wic_check(error, error_capacity, name, "check embedded image format support", hr))
+	if (!silk_wic_check(error, error_capacity, name, "check image file format support", hr))
 		goto done;
 	if ((support & (D3D11_FORMAT_SUPPORT_TEXTURE2D | D3D11_FORMAT_SUPPORT_SHADER_SAMPLE)) !=
 		(D3D11_FORMAT_SUPPORT_TEXTURE2D | D3D11_FORMAT_SUPPORT_SHADER_SAMPLE))
@@ -297,9 +288,7 @@ done:
 	SAFE_RELEASE(converter);
 	SAFE_RELEASE(frame);
 	SAFE_RELEASE(decoder);
-	SAFE_RELEASE(stream);
-	free(encoded);
-	return success;
+		return success;
 }
 
 int silk_load_skin_textures(SilkRenderer *r, char *error, size_t error_capacity)
@@ -311,7 +300,7 @@ int silk_load_skin_textures(SilkRenderer *r, char *error, size_t error_capacity)
 
 	if (r == NULL || r->device == NULL || r->context == NULL)
 	{
-		silk_resource_log_invalid("embedded skin textures");
+		silk_resource_log_invalid("external skin texture files");
 		silk_wic_set_failure(error, error_capacity, "skin maps", "validate renderer", E_INVALIDARG);
 		return 0;
 	}
@@ -340,8 +329,7 @@ int silk_load_skin_textures(SilkRenderer *r, char *error, size_t error_capacity)
 	result = silk_create_wic_texture(r,
 									 factory,
 									 "skin dermis",
-									 SILK_RESOURCE_SKIN_DERMIS,
-									 SILK_RESOURCE_SKIN_DERMIS_SIZE,
+									 L"textures/skin_dermis.jpg",
 									 &r->skin_dermis_texture,
 									 &r->skin_dermis_srv,
 									 error,
@@ -349,8 +337,7 @@ int silk_load_skin_textures(SilkRenderer *r, char *error, size_t error_capacity)
 			 silk_create_wic_texture(r,
 									 factory,
 									 "skin grain",
-									 SILK_RESOURCE_SKIN_GRAIN,
-									 SILK_RESOURCE_SKIN_GRAIN_SIZE,
+									 L"textures/skin_grain.png",
 									 &r->skin_grain_texture,
 									 &r->skin_grain_srv,
 									 error,
@@ -358,8 +345,7 @@ int silk_load_skin_textures(SilkRenderer *r, char *error, size_t error_capacity)
 			 silk_create_wic_texture(r,
 									 factory,
 									 "skin photo",
-									 SILK_RESOURCE_SKIN_PHOTO,
-									 SILK_RESOURCE_SKIN_PHOTO_SIZE,
+									 L"textures/skin_photo.png",
 									 &r->skin_photo_texture,
 									 &r->skin_photo_srv,
 									 error,

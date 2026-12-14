@@ -13,7 +13,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 	if (!silk_set_executable_directory())
 	{
 		MessageBoxW(NULL,
-					L"找不到執行檔同目錄下的 shader 資料夾。",
+					L"找不到執行檔同目錄下的 shader 或 textures 資料夾。",
 					L"Filament Native - Shader 路徑錯誤",
 					MB_OK | MB_ICONERROR);
 		return 1;
