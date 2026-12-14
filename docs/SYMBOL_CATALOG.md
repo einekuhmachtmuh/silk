@@ -47,337 +47,337 @@
 ### `src/geometry.c`
 
 **函數定義（原始檔行號；參數列於簽章）**
-- 62 `silk_geometry_clamp_float(x, a, b)`
-- 66 `silk_geometry_smoothstep(a, b, x)`
-- 71 `silk_geometry_gaussian_weight(x, c, w)`
-- 76 `silk_geometry_make_vec3(x, y, z)`
-- 81 `silk_geometry_subtract_vec3(a, b)`
-- 85 `silk_geometry_cross_vec3(a, b)`
-- 89 `silk_geometry_normalize_vec3(v)`
-- 101 `silk_geometry_normalize_vec3_or_zero(v)`
-- 114 `silk_geometry_sample_curve(rows, count, x, column)`
-- 168 `silk_geometry_sample_profile(y, c)`
-- 172 `silk_geometry_calculate_half_depth(y)`
-- 176 `silk_geometry_sample_torso_section(y, width, front, back)`
-- 182 `silk_geometry_sample_pelvic_surface(y, sn, cs)`
-- 208 `silk_geometry_sample_half_pelvis(y, side, sn, cs)`
-- 221 `silk_geometry_calculate_stance_height(y, side)`
-- 225 `silk_geometry_calculate_adductor_width(y, medial, c)`
-- 231 `silk_geometry_calculate_leg_center(y, side, x, z)`
-- 239 `silk_geometry_sample_thigh_surface(u, v, side)`
-- 326 `silk_geometry_calculate_leg_azimuth(u, side)`
-- 331 `silk_geometry_calculate_cut_height(theta)`
-- 336 `silk_geometry_calculate_saddle_floor(f)`
-- 349 `silk_geometry_compare_arch_samples(a, b)`
-- 366 `silk_geometry_calculate_gluteal_fold(ax)`
-- 370 `silk_geometry_prepare_arch_offsets()`
-- 433 `silk_geometry_sample_leg_point(u, v, side, gap)`
-- 512 `silk_geometry_calculate_course_offset(theta)`
-- 518 `silk_geometry_calculate_course_height(h, offset)`
-- 522 `silk_geometry_calculate_rise_height(h)`
-- 526 `silk_geometry_calculate_brief_waist(theta)`
-- 533 `silk_geometry_calculate_inguinal_recess(x, y)`
-- 540 `silk_geometry_sample_saddle_rail(theta, side, y)`
-- 552 `silk_geometry_sample_tights_form(theta, side, y)`
-- 556 `silk_geometry_calculate_saddle_normal(theta, y, ny, nz)`
-- 588 `silk_geometry_sample_tights_support(theta, side, y)`
-- 624 `silk_geometry_sample_tights_point(u, v, side)`
-- 638 `silk_geometry_sample_saddle_section(theta, y)`
-- 662 `silk_geometry_set_particle(p, v)`
-- 670 `silk_geometry_calculate_abdomen_azimuth(u)`
-- 676 `silk_geometry_sample_abdomen_point(u, v)`
-- 713 `silk_geometry_sample_body_point(opaque, u, v)`
-- 736 `silk_geometry_calculate_waist_fit(y)`
-- 740 `silk_geometry_sample_skirt_field(field, x, y, z)`
-- 754 `silk_geometry_build_skirt_hull(ctx)`
-- 892 `silk_geometry_calculate_waist_radius(y, nx, nz)`
-- 903 `silk_geometry_calculate_waist_support(ctx, y, nx, nz)`
-- 910 `silk_geometry_calculate_fitted_waist_radius(ctx, y, nx, nz)`
-- 916 `silk_geometry_sample_fold_pleat(phase, column)`
-- 930 `silk_geometry_sample_skirt_point(opaque, u, v)`
-- 963 `silk_geometry_append_mesh(mesh, uc, vc, point, context)`
-- 1009 `silk_geometry_compute_mesh_normals(mesh)`
-- 1039 `silk_geometry_build_body(arg)`
-- 1082 `silk_geometry_build_skirt(arg)`
-- 1110 `silk_geometry_build_stock_attributes(scene)`
-- 1248 `silk_geometry_build_stockings(arg)`
+- 63 `silk_geometry_clamp_float(x, a, b)`
+- 67 `silk_geometry_smoothstep(a, b, x)`
+- 72 `silk_geometry_gaussian_weight(x, c, w)`
+- 77 `silk_geometry_make_vec3(x, y, z)`
+- 82 `silk_geometry_subtract_vec3(a, b)`
+- 86 `silk_geometry_cross_vec3(a, b)`
+- 90 `silk_geometry_normalize_vec3(v)`
+- 102 `silk_geometry_normalize_vec3_or_zero(v)`
+- 115 `silk_geometry_sample_curve(rows, count, x, column)`
+- 169 `silk_geometry_sample_profile(y, c)`
+- 173 `silk_geometry_calculate_half_depth(y)`
+- 177 `silk_geometry_sample_torso_section(y, width, front, back)`
+- 183 `silk_geometry_sample_pelvic_surface(y, sn, cs)`
+- 210 `silk_geometry_sample_half_pelvis(y, side, sn, cs)`
+- 225 `silk_geometry_calculate_stance_height(y, side)`
+- 229 `silk_geometry_calculate_adductor_width(y, medial, c)`
+- 236 `silk_geometry_calculate_leg_center(y, side, x, z)`
+- 246 `silk_geometry_sample_thigh_surface(u, v, side)`
+- 353 `silk_geometry_calculate_leg_azimuth(u, side)`
+- 358 `silk_geometry_calculate_cut_height(theta)`
+- 363 `silk_geometry_calculate_saddle_floor(f)`
+- 377 `silk_geometry_compare_arch_samples(a, b)`
+- 395 `silk_geometry_calculate_gluteal_fold(ax)`
+- 399 `silk_geometry_prepare_arch_offsets()`
+- 463 `silk_geometry_sample_leg_point(u, v, side, gap)`
+- 557 `silk_geometry_calculate_course_offset(theta)`
+- 564 `silk_geometry_calculate_course_height(h, offset)`
+- 568 `silk_geometry_calculate_rise_height(h)`
+- 573 `silk_geometry_calculate_brief_waist(theta)`
+- 580 `silk_geometry_calculate_inguinal_recess(x, y)`
+- 588 `silk_geometry_sample_saddle_rail(theta, side, y)`
+- 601 `silk_geometry_sample_tights_form(theta, side, y)`
+- 605 `silk_geometry_calculate_saddle_normal(theta, y, ny, nz)`
+- 637 `silk_geometry_sample_tights_support(theta, side, y)`
+- 679 `silk_geometry_sample_tights_point(u, v, side)`
+- 694 `silk_geometry_sample_saddle_section(theta, y)`
+- 722 `silk_geometry_set_particle(p, v)`
+- 730 `silk_geometry_calculate_abdomen_azimuth(u)`
+- 737 `silk_geometry_sample_abdomen_point(u, v)`
+- 783 `silk_geometry_sample_body_point(opaque, u, v)`
+- 806 `silk_geometry_calculate_waist_fit(y)`
+- 810 `silk_geometry_sample_skirt_field(field, x, y, z)`
+- 827 `silk_geometry_build_skirt_hull(ctx)`
+- 967 `silk_geometry_calculate_waist_radius(y, nx, nz)`
+- 978 `silk_geometry_calculate_waist_support(ctx, y, nx, nz)`
+- 985 `silk_geometry_calculate_fitted_waist_radius(ctx, y, nx, nz)`
+- 992 `silk_geometry_sample_fold_pleat(phase, column)`
+- 1006 `silk_geometry_sample_skirt_point(opaque, u, v)`
+- 1041 `silk_geometry_append_mesh(mesh, uc, vc, point, context)`
+- 1087 `silk_geometry_compute_mesh_normals(mesh)`
+- 1118 `silk_geometry_build_body(arg)`
+- 1161 `silk_geometry_build_skirt(arg)`
+- 1189 `silk_geometry_build_stock_attributes(scene)`
+- 1334 `silk_geometry_build_stockings(arg)`
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 13: kind
 - 14: side
 - 17: silk_geometry_profile
-- 68: t
-- 73: q
-- 78: p
-- 91: q
-- 103: q
-- 117: slope0, slope1, h, t, q, da, db, w0, w1, h0, h1, left, right
-- 210: theta
-- 213: phi
-- 217: z, anterior
-- 228: q
-- 241: y, a, s, c, medial
-- 242: rx, rz, cx, cz, anterior, posterior
-- 245: point, upper
-- 246: blend, saddle, medial_join, to_seat, to_belly, depth_blend, upper_volume, front, apron, underturn
-- 303: turn
-- 315: silk_geometry_leg_opening
-- 328: a
-- 333: degrees
-- 342: silk_geometry_arch_center_y, silk_geometry_arch_center_z
-- 343: silk_geometry_arch_offsets
-- 344: silk_geometry_arch_offsets_ready
-- 347: angle, radius
-- 351: x, y
-- 372: contour
-- 373: i, k
-- 378: theta
-- 379: y
-- 380: u
-- 381: p
-- 382: z, h
-- 389: f
-- 390: theta
-- 391: y
-- 392: u
-- 393: p
-- 394: z, h
-- 401: theta
-- 402: y
-- 403: u
-- 404: p
-- 405: z, h
-- 413: angle, old, depth, radius
-- 422: span
-- 423: t
-- 435: p
-- 436: y
-- 439: h, z, r
-- 445: offset
-- 454: cosine, ax, h
-- 459: cx, cz, dx, dh, thigh, belly, overlap, skin
-- 471: under_seam
-- 476: section_y
-- 477: peak
-- 478: inset
-- 479: breadth
-- 482: target
-- 489: ax, fold_y
-- 490: span
-- 491: back
-- 492: turn
-- 497: cx, cz, medial
-- 498: sewn
-- 499: dx, dz, r
-- 514: angle, end
-- 515: cut
-- 528: t
-- 529: f, front, back
-- 535: ax, height
-- 536: reach
-- 537: width
-- 544: u
-- 548: phi
-- 558: d
-- 559: front
-- 560: angle
-- 561: along
-- 564: a
-- 565: b
-- 570: a
-- 571: b
-- 575: len
-- 590: d
-- 591: p
-- 592: across
-- 593: up
-- 594: n
-- 598: medial, ax, cut, ny, nz
-- 599: seam
-- 610: anterior
-- 611: over
-- 626: theta
-- 627: h
-- 628: y
-- 635: a, b
-- 636: ny, nz, bow, relief, width
-- 640: s
-- 641: ny, nz, d, u
-- 642: across, up, n
-- 652: slope
-- 653: limit
-- 672: signed_u, absolute
-- 673: angle
-- 678: angle, sn, cs, y
-- 679: width, front, back, x, pz, dy, dx, front_weight, relief, ax, rise, belly
-- 680: rectus, midline, tendinous, oblique, furrow, abdominal_plane, pocket_width
-- 681: hollow, lid_y, hood, lower_fold
-- 715: ctx
-- 720: start
-- 721: finish
-- 722: a
-- 723: y
-- 734: radii, hanging
-- 742: center_z
-- 745: az
-- 746: fa
-- 747: i
-- 748: u, v
-- 749: k
-- 750: lo
-- 751: hi
-- 757: rings, liners
-- 758: supports, sn, cs
-- 759: j, a, k, i
-- 760: dy
-- 767: angle
-- 773: y
-- 774: ring_count
-- 777: side, leg
-- 783: u
-- 784: h
-- 785: iter
-- 788: p
-- 810: best
-- 813: edge
-- 816: p
-- 817: q
-- 826: hull, surface, liner
-- 829: dot
-- 836: edge
-- 839: p, q
-- 840: px, pz, dx, dz
-- 841: det
-- 844: t
-- 855: edge
-- 858: p, q
-- 859: px, pz, dx, dz
-- 860: det
-- 863: t
-- 873: padding
-- 886: slope
-- 894: width, front, back, depth, offset, a, b, disc
-- 905: skin
-- 906: layers
-- 907: top
-- 912: r, span
-- 913: chord
-- 932: ctx
-- 933: sector, f
-- 934: amount
-- 935: phase
-- 938: a
-- 941: panel_sag
-- 942: hip_curve, width
-- 943: depth
-- 944: radius, nx, nz
-- 945: front
-- 946: waist_top
-- 947: seam_y
-- 948: hem_balance
-- 951: support
-- 952: lip
-- 953: gutter
-- 954: valley
-- 955: available
-- 956: separation
-- 957: r
-- 958: fitted
-- 965: rows, cols, count, ic, base
-- 966: vertices
-- 967: indices
-- 968: i, j, k
-- 982: u, v
-- 983: p
-- 984: o
-- 996: a, b, q
-- 1011: i
-- 1014: ia, ib, ic
-- 1015: a, b, c
-- 1018: n
-- 1031: v
-- 1032: n
-- 1041: scene
-- 1042: left, right, yoke, abdomen
-- 1043: first, i, j
-- 1060: u
-- 1061: v
-- 1062: start
-- 1063: finish
-- 1064: vertex
-- 1074: u
-- 1075: vertex
-- 1084: scene
-- 1085: ctx
-- 1093: sim_phases
-- 1094: sim_rest
-- 1095: row, col
-- 1100: u
-- 1101: v
-- 1112: cols
-- 1113: grid
-- 1114: saddle_cols
-- 1115: vertex_normals
-- 1116: id, index
-- 1125: ia
-- 1126: ib
-- 1127: ic
-- 1128: a, b, c
-- 1129: pa, pb, pc, face_normal
-- 1155: left, right, down, up
-- 1156: p, across, vertical, normal, axis, wale
-- 1157: attribute
-- 1158: blend
-- 1162: leg
-- 1163: local
-- 1164: row
-- 1165: column
-- 1166: left_column
-- 1167: right_column
-- 1168: base
-- 1177: local
-- 1178: row
-- 1179: column
-- 1180: base
-- 1198: node_id
-- 1201: node
-- 1204: face_index
-- 1208: face
-- 1209: a
-- 1210: b
-- 1211: c
-- 1212: pa
-- 1213: pb
-- 1214: pc
-- 1215: face_normal
-- 1250: scene
-- 1251: cols, rows
-- 1252: grid, leg_count
-- 1253: saddle_cols, saddle_rows
-- 1254: saddle_count, total
-- 1255: index_capacity
-- 1256: saddle_start
-- 1257: saddle_end
-- 1258: sections
-- 1259: section_theta, section_y
-- 1260: leg, j, i, cursor, row
-- 1270: side
-- 1271: base
-- 1275: id
-- 1276: u, v
-- 1277: p
-- 1285: u
-- 1286: theta
-- 1287: a, b
-- 1302: theta
-- 1310: f
-- 1311: theta
-- 1319: theta
-- 1328: base
-- 1332: id
-- 1333: f, arch
-- 1334: x
-- 1335: lift
-- 1347: a, b
+- 69: t
+- 74: q
+- 79: p
+- 92: q
+- 104: q
+- 118: slope0, slope1, h, t, q, da, db, w0, w1, h0, h1, left, right
+- 212: theta
+- 215: phi
+- 219: z, anterior
+- 232: q
+- 248: y, a, s, c, medial
+- 249: rx, rz, cx, cz, anterior, posterior
+- 254: point, upper
+- 255: blend, saddle, medial_join, to_seat, to_belly, depth_blend, upper_volume, front, apron, underturn
+- 329: turn
+- 341: silk_geometry_leg_opening
+- 355: a
+- 360: degrees
+- 370: silk_geometry_arch_center_y, silk_geometry_arch_center_z
+- 371: silk_geometry_arch_offsets
+- 372: silk_geometry_arch_offsets_ready
+- 375: angle, radius
+- 379: x, y
+- 401: contour
+- 402: i, k
+- 407: theta
+- 408: y
+- 409: u
+- 410: p
+- 411: z, h
+- 418: f
+- 419: theta
+- 420: y
+- 421: u
+- 422: p
+- 423: z, h
+- 430: theta
+- 431: y
+- 433: u
+- 434: p
+- 435: z, h
+- 443: angle, old, depth, radius
+- 452: span
+- 453: t
+- 465: p
+- 466: y
+- 469: h, z, r
+- 477: offset
+- 488: cosine, ax, h
+- 494: cx, cz, dx, dh, thigh, belly, overlap, skin
+- 506: under_seam
+- 514: section_y
+- 515: peak
+- 516: inset
+- 517: breadth
+- 524: target
+- 531: ax, fold_y
+- 532: span
+- 533: back
+- 534: turn
+- 541: cx, cz, medial
+- 542: sewn
+- 544: dx, dz, r
+- 559: angle, end
+- 560: cut
+- 575: t
+- 576: f, front, back
+- 582: ax, height
+- 583: reach
+- 584: width
+- 592: u
+- 596: phi
+- 607: d
+- 608: front
+- 609: angle
+- 610: along
+- 613: a
+- 614: b
+- 619: a
+- 620: b
+- 624: len
+- 639: d
+- 640: p
+- 641: across
+- 642: up
+- 645: n
+- 649: medial, ax, cut, ny, nz
+- 650: seam
+- 662: anterior
+- 663: over
+- 681: theta
+- 682: h
+- 683: y
+- 691: a, b
+- 692: ny, nz, bow, relief, width
+- 696: s
+- 697: ny, nz, d, u
+- 698: across, up, n
+- 711: slope
+- 712: limit
+- 732: signed_u, absolute
+- 733: angle
+- 739: angle, sn, cs, y
+- 740: width, front, back, x, pz, dy, dx, front_weight, relief, ax, rise, belly
+- 741: rectus, midline, tendinous, oblique, furrow, abdominal_plane, pocket_width
+- 742: hollow, lid_y, hood, lower_fold
+- 785: ctx
+- 790: start
+- 791: finish
+- 792: a
+- 793: y
+- 804: radii, hanging
+- 812: center_z
+- 818: az
+- 819: fa
+- 820: i
+- 821: u, v
+- 822: k
+- 823: lo
+- 824: hi
+- 830: rings, liners
+- 831: supports, sn, cs
+- 832: j, a, k, i
+- 833: dy
+- 840: angle
+- 846: y
+- 847: ring_count
+- 850: side, leg
+- 856: u
+- 857: h
+- 859: iter
+- 862: p
+- 885: best
+- 888: edge
+- 891: p
+- 892: q
+- 901: hull, surface, liner
+- 904: dot
+- 911: edge
+- 914: p, q
+- 915: px, pz, dx, dz
+- 916: det
+- 919: t
+- 930: edge
+- 933: p, q
+- 934: px, pz, dx, dz
+- 935: det
+- 938: t
+- 948: padding
+- 961: slope
+- 969: width, front, back, depth, offset, a, b, disc
+- 980: skin
+- 981: layers
+- 982: top
+- 987: r, span
+- 988: chord
+- 1008: ctx
+- 1009: sector, f
+- 1010: amount
+- 1012: phase
+- 1015: a
+- 1018: panel_sag
+- 1020: hip_curve, width
+- 1021: depth
+- 1022: radius, nx, nz
+- 1023: front
+- 1024: waist_top
+- 1025: seam_y
+- 1026: hem_balance
+- 1029: support
+- 1030: lip
+- 1031: gutter
+- 1032: valley
+- 1033: available
+- 1034: separation
+- 1035: r
+- 1036: fitted
+- 1043: rows, cols, count, ic, base
+- 1044: vertices
+- 1045: indices
+- 1046: i, j, k
+- 1060: u, v
+- 1061: p
+- 1062: o
+- 1074: a, b, q
+- 1089: i
+- 1092: ia, ib, ic
+- 1093: a, b, c
+- 1096: n
+- 1110: v
+- 1111: n
+- 1120: scene
+- 1121: left, right, yoke, abdomen
+- 1122: first, i, j
+- 1139: u
+- 1140: v
+- 1141: start
+- 1142: finish
+- 1143: vertex
+- 1153: u
+- 1154: vertex
+- 1163: scene
+- 1164: ctx
+- 1172: sim_phases
+- 1173: sim_rest
+- 1174: row, col
+- 1179: u
+- 1180: v
+- 1191: cols
+- 1192: grid
+- 1193: saddle_cols
+- 1194: vertex_normals
+- 1195: id, index
+- 1204: ia
+- 1205: ib
+- 1206: ic
+- 1207: a, b, c
+- 1208: pa, pb, pc, face_normal
+- 1235: left, right, down, up
+- 1236: p, across, vertical, normal, axis, wale
+- 1237: attribute
+- 1238: blend
+- 1242: leg
+- 1243: local
+- 1244: row
+- 1245: column
+- 1246: left_column
+- 1247: right_column
+- 1248: base
+- 1257: local
+- 1258: row
+- 1259: column
+- 1260: base
+- 1283: node_id
+- 1286: node
+- 1289: face_index
+- 1293: face
+- 1294: a
+- 1295: b
+- 1296: c
+- 1297: pa
+- 1298: pb
+- 1299: pc
+- 1300: face_normal
+- 1336: scene
+- 1337: cols, rows
+- 1338: grid, leg_count
+- 1339: saddle_cols, saddle_rows
+- 1340: saddle_count, total
+- 1341: index_capacity
+- 1342: saddle_start
+- 1343: saddle_end
+- 1344: sections
+- 1345: section_theta, section_y
+- 1346: leg, j, i, cursor, row
+- 1356: side
+- 1357: base
+- 1361: id
+- 1362: u, v
+- 1363: p
+- 1371: u
+- 1372: theta
+- 1373: a, b
+- 1388: theta
+- 1397: f
+- 1398: theta
+- 1406: theta
+- 1416: base
+- 1420: id
+- 1421: f, arch
+- 1422: x
+- 1423: lift
+- 1437: a, b
 **巨集／enum 常數／typedef 結構型別**
 `SILK_GEOMETRY_PROFILE_COUNT ((unsigned)`、`SILK_GEOMETRY_TORSO_COUNT ((unsigned)`、`SILK_GEOMETRY_ARCH_COUNT ((unsigned)`、`SILK_GEOMETRY_TORSO_HEIGHT`、`SILK_GEOMETRY_LOWER_ABDOMEN_Y`、`SILK_GEOMETRY_NAVEL_HEIGHT`、`SILK_GEOMETRY_TORSO_FRAME_TOP (SILK_GEOMETRY_NAVEL_HEIGHT + .170f)`、`SILK_GEOMETRY_TORSO_MESH_TOP (SILK_GEOMETRY_TORSO_FRAME_TOP + .038f)`、`SILK_GEOMETRY_PI_F`、`SILK_GEOMETRY_SQRT_HALF`、`SILK_GEOMETRY_SADDLE_ANGLE (0.75f * SILK_GEOMETRY_PI_F)`、`SILK_GEOMETRY_TIGHTS_TOP`、`SILK_GEOMETRY_SADDLE_COURSE (114.0f * SILK_GEOMETRY_TORSO_HEIGHT / 140.0f)`、`SILK_GEOMETRY_OPENING_COUNT ((unsigned)`、`SILK_GEOMETRY_ARCH_SAMPLES`、`SILK_GEOMETRY_SEAT_COUNT ((unsigned)`、`SILK_GEOMETRY_SKIRT_HULL_Y`、`SILK_GEOMETRY_SKIRT_HULL_A`、`SILK_GEOMETRY_SKIRT_MIN_Y`、`SILK_GEOMETRY_SKIRT_MAX_Y`、`SilkPointContext`、`SilkArchSample`、`SilkSaddleSection`、`SilkSkirtContext`
 
@@ -957,41 +957,41 @@
 - 145 `silk_skirt_cross_vec3(a, b)`
 - 151 `silk_skirt_normalize_vec3(v)`
 - 164 `silk_skirt_calculate_fold_slope(i, column)`
-- 185 `silk_skirt_sample_fold_profile(x, column)`
-- 204 `silk_skirt_calculate_fold_depth(phase)`
-- 209 `silk_skirt_calculate_pleat_factor(v)`
-- 214 `silk_skirt_get_node_index(column, row)`
-- 219 `silk_skirt_read_vertex_position(v)`
-- 225 `silk_skirt_write_vertex_position(v, p)`
-- 232 `silk_skirt_sample_collision_hull(sim, x, y, z)`
-- 253 `silk_skirt_clear_collision_contact(sim)`
-- 258 `silk_skirt_deposit_collision_contact(sim, x, y, z)`
-- 293 `silk_skirt_resolve_collision(sim, p, pad)`
-- 309 `silk_skirt_add_constraint_link(sim, a, b, stiffness)`
-- 323 `silk_skirt_compute_mesh_normals(mesh)`
-- 375 `silk_skirt_unwrap_angle(value, near_value)`
-- 380 `silk_skirt_separate_panels(sim, mesh)`
-- 450 `silk_skirt_create_hem_mesh(sim, mesh)`
-- 501 `silk_skirt_update_hem_mesh(sim, outer, inner)`
-- 557 `silk_skirt_create_waistband(mesh)`
-- 592 `silk_skirt_calculate_waistband_top(nx, nz)`
-- 598 `silk_skirt_calculate_waist_support(sim, y, nx, nz)`
-- 605 `silk_skirt_calculate_fitted_waist_radius(sim, y, nx, nz)`
-- 612 `silk_skirt_update_waistband(sim, outer, band)`
-- 656 `silk_skirt_flush_vertex_range(opaque)`
-- 675 `silk_skirt_flush_mesh(sim, scene)`
-- 707 `silk_skirt_update_airflow(sim, time, strength)`
-- 747 `silk_skirt_simulate_fixed_step(sim, dt, wind_time, wind_strength, stocking_active, stocking_held, stocking_origin, stocking_target)`
-- 886 `silk_skirt_allocate_buffers(sim)`
-- 917 `silk_skirt_create_constraint_links(sim)`
-- 940 `silk_skirt_create_render_map(sim, mesh)`
-- 972 `silk_skirt_init(scene, hull_radii, rest_positions)`
-- 1056 `silk_skirt_destroy(scene)`
-- 1097 `silk_skirt_begin_drag(scene, triangle, barycentric)`
-- 1161 `silk_skirt_move_drag(scene, delta)`
-- 1171 `silk_skirt_release_drag(scene)`
-- 1181 `silk_skirt_update(scene, dt, wind_time, wind_strength, stocking_active, stocking_held, stocking_origin, stocking_target)`
-- 1221 `silk_skirt_take_dirty(scene)`
+- 187 `silk_skirt_sample_fold_profile(x, column)`
+- 206 `silk_skirt_calculate_fold_depth(phase)`
+- 211 `silk_skirt_calculate_pleat_factor(v)`
+- 216 `silk_skirt_get_node_index(column, row)`
+- 221 `silk_skirt_read_vertex_position(v)`
+- 227 `silk_skirt_write_vertex_position(v, p)`
+- 234 `silk_skirt_sample_collision_hull(sim, x, y, z)`
+- 257 `silk_skirt_clear_collision_contact(sim)`
+- 262 `silk_skirt_deposit_collision_contact(sim, x, y, z)`
+- 300 `silk_skirt_resolve_collision(sim, p, pad)`
+- 316 `silk_skirt_add_constraint_link(sim, a, b, stiffness)`
+- 330 `silk_skirt_compute_mesh_normals(mesh)`
+- 382 `silk_skirt_unwrap_angle(value, near_value)`
+- 387 `silk_skirt_separate_panels(sim, mesh)`
+- 457 `silk_skirt_create_hem_mesh(sim, mesh)`
+- 508 `silk_skirt_update_hem_mesh(sim, outer, inner)`
+- 564 `silk_skirt_create_waistband(mesh)`
+- 599 `silk_skirt_calculate_waistband_top(nx, nz)`
+- 605 `silk_skirt_calculate_waist_support(sim, y, nx, nz)`
+- 612 `silk_skirt_calculate_fitted_waist_radius(sim, y, nx, nz)`
+- 620 `silk_skirt_update_waistband(sim, outer, band)`
+- 665 `silk_skirt_flush_vertex_range(opaque)`
+- 685 `silk_skirt_flush_mesh(sim, scene)`
+- 717 `silk_skirt_update_airflow(sim, time, strength)`
+- 758 `silk_skirt_simulate_fixed_step(sim, dt, wind_time, wind_strength, stocking_active, stocking_held, stocking_origin, stocking_target)`
+- 903 `silk_skirt_allocate_buffers(sim)`
+- 934 `silk_skirt_create_constraint_links(sim)`
+- 958 `silk_skirt_create_render_map(sim, mesh)`
+- 992 `silk_skirt_init(scene, hull_radii, rest_positions)`
+- 1085 `silk_skirt_destroy(scene)`
+- 1126 `silk_skirt_begin_drag(scene, triangle, barycentric)`
+- 1191 `silk_skirt_move_drag(scene, delta)`
+- 1201 `silk_skirt_release_drag(scene)`
+- 1211 `silk_skirt_update(scene, dt, wind_time, wind_strength, stocking_active, stocking_held, stocking_origin, stocking_target)`
+- 1251 `silk_skirt_take_dirty(scene)`
 **變數宣告（原始檔行號：識別字）**
 - 30: a
 - 31: b
@@ -1043,225 +1043,225 @@
 - 147: r
 - 153: length
 - 167: h0, h1, left, right, a, b, w0, w1
-- 188: h, t, q, m0, m1
-- 221: p
-- 237: az
-- 238: fa
-- 243: u, v
-- 244: r00
-- 245: r10
-- 246: r01
-- 247: r11
-- 248: lo
-- 249: hi
-- 260: radial, az, r
-- 261: ix, jy, j, i
-- 262: norm
-- 295: x
-- 296: z
-- 297: y
-- 298: radial
-- 299: padding
-- 300: support
-- 303: scale
-- 311: link
-- 312: d
-- 325: i
-- 334: ia, ib, ic
-- 335: a
-- 336: b
-- 337: c
-- 338: n
-- 351: n
-- 359: rows
-- 362: a
-- 363: b
-- 364: n0
-- 365: n1
-- 366: n
-- 382: col, pass
-- 383: hem_segments
-- 384: row_width
-- 385: v
-- 388: p
-- 389: angle
+- 190: h, t, q, m0, m1
+- 223: p
+- 241: az
+- 242: fa
+- 247: u, v
+- 248: r00
+- 249: r10
+- 250: r01
+- 251: r11
+- 252: lo
+- 253: hi
+- 264: radial, az, r
+- 265: ix, jy, j, i
+- 266: norm
+- 302: x
+- 303: z
+- 304: y
+- 305: radial
+- 306: padding
+- 307: support
+- 310: scale
+- 318: link
+- 319: d
+- 332: i
+- 341: ia, ib, ic
+- 342: a
+- 343: b
+- 344: c
+- 345: n
+- 358: n
+- 366: rows
+- 369: a
+- 370: b
+- 371: n0
+- 372: n1
+- 373: n
+- 389: col, pass
+- 390: hem_segments
+- 391: row_width
+- 392: v
 - 395: p
 - 396: angle
-- 404: next
-- 405: turn
-- 406: space
-- 407: overlap
-- 416: end
-- 419: lo
-- 420: hi
-- 427: seam
-- 428: top
-- 429: seam_y
-- 430: ceiling
-- 433: k
-- 436: id
-- 437: y
-- 438: w
-- 439: angle
-- 440: radius
-- 441: p
-- 452: j, i, cursor
-- 453: initial_count
-- 454: appended_count
-- 467: v
-- 479: id
-- 488: a
-- 489: b
-- 503: j, i
-- 504: shell
-- 507: v
-- 508: inset
-- 509: drop
-- 510: row
-- 511: lo
-- 512: f
-- 515: a
-- 516: b
-- 517: pa
-- 518: pb
-- 519: p
-- 520: na
-- 521: nb
-- 522: n
-- 523: rz, radial, turn, len, down
-- 551: sim
-- 552: vertices
-- 553: begin
-- 554: end
-- 559: i, j, cursor
-- 570: v
-- 579: a
-- 580: b
-- 594: front
-- 600: skin
-- 601: layers
-- 607: radius
-- 608: chord
-- 614: i, j
-- 617: source
-- 618: p
-- 623: t
-- 624: v
-- 625: turn
-- 626: inside
-- 629: source
-- 630: p, q
-- 631: z
-- 632: radius
-- 633: nx, nz, y, cut, below, continued, support, along, ease, thickness, fitted, result
-- 658: job
-- 659: sim
-- 660: a
-- 663: q
-- 664: p
-- 667: id
-- 668: w
-- 681: jobs
-- 682: vertices
-- 683: i, submitted
-- 709: phase
-- 710: cycle
-- 711: i
-- 712: peak
-- 719: heading
-- 726: x
-- 727: z
-- 728: along
-- 729: radius
-- 736: t
-- 737: envelope
-- 740: speed
-- 756: windy
-- 757: forced
-- 758: a, iteration, q
-- 759: damping
-- 771: h, memory, fx, fy, fz
-- 772: speed
-- 773: p, previous, velocity, acceleration
-- 774: row, col, left, right, up, down
-- 790: tx
-- 791: sy
-- 792: normal
-- 793: relative
-- 794: normal_speed, pressure, drag, inverse_density, lift, rx, rz, outward
-- 813: dx
-- 814: dz
-- 815: reach
-- 816: influence
-- 825: k
-- 836: reverse
-- 839: e
-- 840: link
-- 841: a0, b0
-- 842: wa, wb, w
-- 843: delta
-- 844: len, correction
-- 859: pin
-- 860: id
-- 861: w
-- 862: target
-- 872: remaining
-- 873: previous
-- 874: mix
-- 888: hull_count
-- 889: render_count
-- 919: j, i
-- 924: a
-- 942: id
-- 945: vertex
-- 946: across
-- 947: sector
-- 948: phase
-- 949: k
-- 950: fx, fy, t
-- 951: j, col
-- 974: sim
-- 975: j, i, a
-- 976: total_area
-- 987: hull_count
-- 994: id
-- 995: v
-- 996: p
-- 1007: row
-- 1008: col
-- 1009: left
-- 1010: right
-- 1011: up
-- 1012: down
-- 1013: tx
-- 1014: sy
-- 1019: mean_area
-- 1022: row, col
-- 1023: left
-- 1024: right
-- 1025: up
-- 1026: down
-- 1027: tx
-- 1028: sy
-- 1029: area
-- 1058: sim
-- 1099: sim
-- 1100: attachment
-- 1101: anchor
-- 1102: total, best
-- 1103: nearest, a, k, q
-- 1112: vertex
-- 1117: id
-- 1133: d2
-- 1141: pin
-- 1149: pin
-- 1163: sim
-- 1173: sim
-- 1190: sim
-- 1197: t
-- 1203: p
-- 1223: sim
-- 1224: dirty
+- 402: p
+- 403: angle
+- 411: next
+- 412: turn
+- 413: space
+- 414: overlap
+- 423: end
+- 426: lo
+- 427: hi
+- 434: seam
+- 435: top
+- 436: seam_y
+- 437: ceiling
+- 440: k
+- 443: id
+- 444: y
+- 445: w
+- 446: angle
+- 447: radius
+- 448: p
+- 459: j, i, cursor
+- 460: initial_count
+- 461: appended_count
+- 474: v
+- 486: id
+- 495: a
+- 496: b
+- 510: j, i
+- 511: shell
+- 514: v
+- 515: inset
+- 516: drop
+- 517: row
+- 518: lo
+- 519: f
+- 522: a
+- 523: b
+- 524: pa
+- 525: pb
+- 526: p
+- 527: na
+- 528: nb
+- 529: n
+- 530: rz, radial, turn, len, down
+- 558: sim
+- 559: vertices
+- 560: begin
+- 561: end
+- 566: i, j, cursor
+- 577: v
+- 586: a
+- 587: b
+- 601: front
+- 607: skin
+- 608: layers
+- 614: radius
+- 615: chord
+- 622: i, j
+- 625: source
+- 626: p
+- 631: t
+- 632: v
+- 633: turn
+- 634: inside
+- 637: source
+- 638: p, q
+- 639: z
+- 640: radius
+- 641: nx, nz, y, cut, below, continued, support, along, ease, thickness, fitted, result
+- 667: job
+- 668: sim
+- 669: a
+- 672: q
+- 673: p
+- 676: id
+- 677: w
+- 691: jobs
+- 692: vertices
+- 693: i, submitted
+- 719: phase
+- 720: cycle
+- 721: i
+- 722: peak
+- 729: heading
+- 736: x
+- 737: z
+- 738: along
+- 739: radius
+- 746: t
+- 747: envelope
+- 751: speed
+- 767: windy
+- 768: forced
+- 769: a, iteration, q
+- 770: damping
+- 782: h, memory, fx, fy, fz
+- 783: speed
+- 784: p, previous, velocity, acceleration
+- 785: row, col, left, right, up, down
+- 801: tx
+- 802: sy
+- 803: normal
+- 804: relative
+- 805: normal_speed, pressure, drag, inverse_density, lift, rx, rz, outward
+- 824: dx
+- 825: dz
+- 826: reach
+- 827: influence
+- 836: k
+- 849: reverse
+- 852: e
+- 853: link
+- 854: a0, b0
+- 855: wa, wb, w
+- 856: delta
+- 857: len, correction
+- 873: pin
+- 874: id
+- 875: w
+- 876: target
+- 887: remaining
+- 888: previous
+- 889: mix
+- 905: hull_count
+- 906: render_count
+- 936: j, i
+- 941: a
+- 960: id
+- 963: vertex
+- 964: across
+- 965: sector
+- 966: phase
+- 967: k
+- 968: fx, fy, t
+- 969: j, col
+- 994: sim
+- 995: j, i, a
+- 996: total_area
+- 1007: hull_count
+- 1014: id
+- 1015: v
+- 1016: p
+- 1028: row
+- 1029: col
+- 1030: left
+- 1031: right
+- 1032: up
+- 1033: down
+- 1034: tx
+- 1035: sy
+- 1040: mean_area
+- 1043: row, col
+- 1044: left
+- 1046: right
+- 1047: up
+- 1048: down
+- 1049: tx
+- 1050: sy
+- 1051: area
+- 1087: sim
+- 1128: sim
+- 1129: attachment
+- 1130: anchor
+- 1131: total, best
+- 1132: nearest, a, k, q
+- 1141: vertex
+- 1146: id
+- 1162: d2
+- 1171: pin
+- 1179: pin
+- 1193: sim
+- 1203: sim
+- 1220: sim
+- 1227: t
+- 1233: p
+- 1253: sim
+- 1254: dirty
 **巨集／enum 常數／結構或 cbuffer 型別**
 `SILK_SKIRT_SECTORS`、`SILK_SKIRT_PHASES`、`SILK_SKIRT_SIMULATION_U (SILK_SKIRT_SECTORS * SILK_SKIRT_PHASES)`、`SILK_SKIRT_SIMULATION_V`、`SILK_SKIRT_SIMULATION_NODE_COUNT (SILK_SKIRT_SIMULATION_U * (SILK_SKIRT_SIMULATION_V + 1u)`、`SILK_SKIRT_RENDER_MESH_U`、`SILK_SKIRT_RENDER_MESH_V`、`SILK_SKIRT_RENDER_MESH_STRIDE (SILK_SKIRT_RENDER_MESH_U + 1u)`、`SILK_SKIRT_COLLISION_HULL_Y`、`SILK_SKIRT_COLLISION_HULL_A`、`SILK_SKIRT_COLLISION_HULL_STRIDE (SILK_SKIRT_COLLISION_HULL_A + 1u)`、`SILK_SKIRT_COLLISION_HULL_MIN_Y`、`SILK_SKIRT_COLLISION_HULL_MAX_Y`、`SILK_SKIRT_CENTER_Z (-.048f)`、`SILK_SKIRT_TAU`、`SILK_SKIRT_FIXED_TIME_STEP (1.0f / 90.0f)`、`SILK_SKIRT_WAISTBAND_ROWS`、`SILK_SKIRT_WAISTBAND_STRIDE`、`SilkSkirtLink`、`SilkSkirtPin`、`SilkSkirtSim`、`SilkSkirtFlushJob`、`(anonymous)`
 
