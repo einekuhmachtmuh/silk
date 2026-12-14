@@ -677,10 +677,10 @@
 - 8 `silk_renderer_dispatch_cloth(r, scene, dt, elapsed, drag_index, drag_origin, drag_point, drag_enabled)`
 - 98 `silk_renderer_draw_textile(r, vb, ib, index_count, vertex_shader, pixel_shader, tint, transparent)`
 - 135 `silk_renderer_draw_skirt(r, tint)`
-- 141 `silk_renderer_draw_hem(r, tint)`
-- 146 `silk_renderer_draw_waistband(r, tint)`
-- 153 `silk_renderer_draw_solid(r, vb, ib, index_count, tint)`
-- 179 `silk_renderer_draw(r, scene, dt, elapsed, drag_index, drag_origin, drag_point, drag_enabled)`
+- 142 `silk_renderer_draw_hem(r, tint)`
+- 147 `silk_renderer_draw_waistband(r, tint)`
+- 154 `silk_renderer_draw_solid(r, vb, ib, index_count, tint)`
+- 181 `silk_renderer_draw(r, scene, dt, elapsed, drag_index, drag_origin, drag_point, drag_enabled)`
 **變數宣告（原始檔行號：識別字；包含函數區域變數及結構成員）**
 - 17: cb
 - 18: src
