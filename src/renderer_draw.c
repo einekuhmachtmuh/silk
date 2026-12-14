@@ -6,13 +6,13 @@
 #include <string.h>
 
 static void silk_renderer_dispatch_cloth(SilkRenderer *r,
-								SilkSceneData *scene,
-								float dt,
-								float elapsed,
-								uint32_t drag_index,
-								SilkVec3 drag_origin,
-								SilkVec3 drag_point,
-								int drag_enabled)
+										 SilkSceneData *scene,
+										 float dt,
+										 float elapsed,
+										 uint32_t drag_index,
+										 SilkVec3 drag_origin,
+										 SilkVec3 drag_point,
+										 int drag_enabled)
 {
 	SilkClothCB cb;
 	ID3D11ShaderResourceView *src;
@@ -96,13 +96,13 @@ static void silk_renderer_dispatch_cloth(SilkRenderer *r,
 }
 
 static void silk_renderer_draw_textile(SilkRenderer *r,
-							  ID3D11Buffer *vb,
-							  ID3D11Buffer *ib,
-							  uint32_t index_count,
-							  ID3D11VertexShader *vertex_shader,
-							  ID3D11PixelShader *pixel_shader,
-							  const float tint[4],
-							  int transparent)
+									   ID3D11Buffer *vb,
+									   ID3D11Buffer *ib,
+									   uint32_t index_count,
+									   ID3D11VertexShader *vertex_shader,
+									   ID3D11PixelShader *pixel_shader,
+									   const float tint[4],
+									   int transparent)
 {
 	UINT stride = (UINT)sizeof(SilkVertex), offset = 0u;
 	SilkCameraCB cb;
@@ -135,7 +135,8 @@ static void silk_renderer_draw_textile(SilkRenderer *r,
 static void silk_renderer_draw_skirt(SilkRenderer *r, const float tint[4])
 {
 	silk_renderer_draw_textile(r, r->skirt_vb, r->skirt_ib, r->skirt_index_count, r->skirt_vs, r->skirt_ps, tint, 0);
-	silk_renderer_draw_textile(r, r->skirt_vb, r->skirt_ib, r->skirt_index_count, r->skirt_pile_vs, r->skirt_pile_ps, tint, 1);
+	silk_renderer_draw_textile(
+		r, r->skirt_vb, r->skirt_ib, r->skirt_index_count, r->skirt_pile_vs, r->skirt_pile_ps, tint, 1);
 }
 
 static void silk_renderer_draw_hem(SilkRenderer *r, const float tint[4])
@@ -204,7 +205,8 @@ int silk_renderer_draw(SilkRenderer *r,
 		r->cloth_accumulator += dt;
 		while (r->cloth_accumulator + 1.0e-7f >= fixed_dt)
 		{
-			silk_renderer_dispatch_cloth(r, scene, fixed_dt, elapsed, drag_index, drag_origin, drag_point, drag_enabled);
+			silk_renderer_dispatch_cloth(
+				r, scene, fixed_dt, elapsed, drag_index, drag_origin, drag_point, drag_enabled);
 			r->cloth_accumulator -= fixed_dt;
 		}
 		r->cloth_is_rest = 0;
