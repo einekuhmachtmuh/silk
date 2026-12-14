@@ -30,7 +30,7 @@ struct SilkJobPool
 static SilkJobPool silk_jobs_pool;
 static int silk_jobs_pool_ready;
 
-static unsigned __stdcall silk_jobs_worker_main(void *opaque)
+static unsigned __stdcall silk_jobs_run_worker(void *opaque)
 {
 	SilkJobPool *pool = (SilkJobPool *)opaque;
 
@@ -87,7 +87,7 @@ int silk_jobs_init(unsigned worker_count)
 
 	for (i = 0u; i < worker_count; ++i)
 	{
-		uintptr_t handle = _beginthreadex(NULL, 0u, silk_jobs_worker_main, &silk_jobs_pool, 0u, NULL);
+		uintptr_t handle = _beginthreadex(NULL, 0u, silk_jobs_run_worker, &silk_jobs_pool, 0u, NULL);
 		if (handle == 0u)
 			break;
 		silk_jobs_pool.workers[i] = (HANDLE)handle;
