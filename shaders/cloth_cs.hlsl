@@ -450,7 +450,7 @@ bool silk_patch_face_separate(uint a, uint b, uint c, bool is_edge, uint peer_le
 	min_column = center_x - (int)column_radius;
 	max_column = center_x + (int)column_radius;
 
-	for (pass_index = 0u; pass_index < 3u; pass_index++)
+	for (pass_index = 0u; pass_index < 10u; pass_index++)
 	{
 		touched = false;
 		for (row = min_row; row <= max_row; row++)
