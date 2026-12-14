@@ -434,7 +434,7 @@ void cloth_face_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
 	int row, column, chart_column;
 	float reach;
 	bool touched;
-	uint pass;
+	uint pass_index;
 
 	if (dispatch_id.x != 0u || drag_enabled != 1u || stitch_patch_enabled != 0u ||
 		grid_u < 2u || grid_v < 2u || grid_stride == 0u || drag_index >= 2u * grid_stride ||
@@ -453,7 +453,7 @@ void cloth_face_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
 	min_column = center_x - (int)column_radius;
 	max_column = center_x + (int)column_radius;
 
-	for (pass = 0u; pass < 3u; pass++)
+	for (pass_index = 0u; pass_index < 3u; pass_index++)
 	{
 		touched = false;
 		for (row = min_row; row <= max_row; row++)
