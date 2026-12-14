@@ -27,23 +27,23 @@ _Static_assert(sizeof(SilkVertex) == 36u, "SilkVertex stride mismatch");
 		}                                                                                                              \
 	} while (0)
 
-static void *silk_blob_pointer(ID3DBlob *blob)
+static void *silk_renderer_get_blob_pointer(ID3DBlob *blob)
 {
 	return blob->lpVtbl->GetBufferPointer(blob);
 }
 
-static SIZE_T silk_renderer_blob_size(ID3DBlob *blob)
+static SIZE_T silk_renderer_get_blob_size(ID3DBlob *blob)
 {
 	return blob->lpVtbl->GetBufferSize(blob);
 }
 
-static void silk_renderer_blob_release(ID3DBlob *blob)
+static void silk_renderer_release_blob(ID3DBlob *blob)
 {
 	if (blob != NULL)
 		blob->lpVtbl->Release(blob);
 }
 
-static int silk_renderer_hresult_ok(const char *operation, HRESULT hr)
+static int silk_renderer_is_hresult_ok(const char *operation, HRESULT hr)
 {
 	if (FAILED(hr))
 	{
@@ -55,20 +55,20 @@ static int silk_renderer_hresult_ok(const char *operation, HRESULT hr)
 	return 1;
 }
 
-static void silk_renderer_log_invalid(const char *operation)
+static void silk_renderer_log_invalid_parameters(const char *operation)
 {
 	char message[256];
 	snprintf(message, sizeof(message), "Silk D3D11: invalid parameters for %s.\n", operation);
 	OutputDebugStringA(message);
 }
 
-static void silk_renderer_matrix_identity(float m[16])
+static void silk_renderer_set_identity_matrix(float m[16])
 {
 	memset(m, 0, 16u * sizeof(float));
 	m[0] = m[5] = m[10] = m[15] = 1.0f;
 }
 
-static void silk_renderer_matrix_multiply(float out[16], const float a[16], const float b[16])
+static void silk_renderer_multiply_matrices(float out[16], const float a[16], const float b[16])
 {
 	float t[16];
 	unsigned r, c, k;
@@ -114,7 +114,7 @@ static SilkVec3 silk_renderer_normalize_vec3(SilkVec3 v)
 	return v;
 }
 
-static void silk_renderer_matrix_look_at_lh(float out[16], SilkVec3 eye, SilkVec3 target)
+static void silk_renderer_build_look_at_matrix_lh(float out[16], SilkVec3 eye, SilkVec3 target)
 {
 	const SilkVec3 up = {0.0f, 1.0f, 0.0f};
 	SilkVec3 z = silk_renderer_normalize_vec3(silk_renderer_subtract_vec3(target, eye));
@@ -142,24 +142,24 @@ static void silk_renderer_matrix_look_at_lh(float out[16], SilkVec3 eye, SilkVec
 #define SILK_RENDERER_CAMERA_BASE_DISTANCE 7.0f
 #define SILK_RENDERER_CAMERA_BASE_HEIGHT 3.96f
 
-static float silk_renderer_camera_overview_height(const SilkRenderer *r)
+static float silk_renderer_get_camera_overview_height(const SilkRenderer *r)
 {
 	const float aspect = (float)r->width / (float)(r->height ? r->height : 1u);
 	const float height = 2.28f / (aspect > 0.0f ? aspect : 1.0f);
 	return fminf(4.197f, fmaxf(SILK_RENDERER_CAMERA_BASE_HEIGHT, height));
 }
 
-static float silk_renderer_camera_height(const SilkRenderer *r)
+static float silk_renderer_get_camera_height(const SilkRenderer *r)
 {
-	return silk_renderer_camera_overview_height(r) * (r->distance / SILK_RENDERER_CAMERA_BASE_DISTANCE);
+	return silk_renderer_get_camera_overview_height(r) * (r->distance / SILK_RENDERER_CAMERA_BASE_DISTANCE);
 }
 
-static float silk_renderer_camera_target_y(const SilkRenderer *r)
+static float silk_renderer_get_camera_target_y(const SilkRenderer *r)
 {
-	return 4.357f - silk_renderer_camera_overview_height(r) * 0.5f;
+	return 4.357f - silk_renderer_get_camera_overview_height(r) * 0.5f;
 }
 
-static void silk_renderer_matrix_orthographic_lh(float out[16], float width, float height, float near_z, float far_z)
+static void silk_renderer_build_orthographic_matrix_lh(float out[16], float width, float height, float near_z, float far_z)
 {
 	memset(out, 0, 16u * sizeof(float));
 	out[0] = 2.0f / width;
@@ -173,20 +173,20 @@ void silk_renderer_update_camera(SilkRenderer *r, SilkCameraCB *cb, const float 
 {
 	float view[16], projection[16], world_view[16];
 	const float cp = cosf(r->pitch);
-	const float height = silk_renderer_camera_height(r);
+	const float height = silk_renderer_get_camera_height(r);
 	const float aspect = (float)r->width / (float)(r->height ? r->height : 1u);
 	const float camera_distance = SILK_RENDERER_CAMERA_BASE_DISTANCE;
-	const SilkVec3 target = {0.0f, silk_renderer_camera_target_y(r), 0.0f};
+	const SilkVec3 target = {0.0f, silk_renderer_get_camera_target_y(r), 0.0f};
 	const SilkVec3 eye = {target.x + sinf(r->yaw) * camera_distance * cp,
 						  target.y + sinf(r->pitch) * camera_distance,
 						  target.z + cosf(r->yaw) * camera_distance * cp};
 
-	silk_renderer_matrix_identity(r->world);
-	silk_renderer_matrix_look_at_lh(view, eye, target);
-	silk_renderer_matrix_orthographic_lh(projection, height * (aspect > 0.0f ? aspect : 1.0f), height, 0.03f, 25.0f);
-	silk_renderer_matrix_multiply(world_view, r->world, view);
-	silk_renderer_matrix_multiply(r->view_projection, view, projection);
-	silk_renderer_matrix_multiply(cb->mvp, world_view, projection);
+	silk_renderer_set_identity_matrix(r->world);
+	silk_renderer_build_look_at_matrix_lh(view, eye, target);
+	silk_renderer_build_orthographic_matrix_lh(projection, height * (aspect > 0.0f ? aspect : 1.0f), height, 0.03f, 25.0f);
+	silk_renderer_multiply_matrices(world_view, r->world, view);
+	silk_renderer_multiply_matrices(r->view_projection, view, projection);
+	silk_renderer_multiply_matrices(cb->mvp, world_view, projection);
 	memcpy(cb->world, r->world, sizeof(cb->world));
 	cb->camera[0] = eye.x;
 	cb->camera[1] = eye.y;
@@ -210,8 +210,8 @@ static int silk_renderer_create_shader_blob(const wchar_t *file, const char *ent
 	if (errors != NULL)
 	{
 		if (FAILED(hr))
-			OutputDebugStringA((const char *)silk_blob_pointer(errors));
-		silk_renderer_blob_release(errors);
+			OutputDebugStringA((const char *)silk_renderer_get_blob_pointer(errors));
+		silk_renderer_release_blob(errors);
 	}
 	if (FAILED(hr))
 	{
@@ -246,7 +246,7 @@ static int silk_renderer_create_buffer(SilkRenderer *r,
 	if (r == NULL || r->device == NULL || bytes == 0u || out == NULL ||
 		(usage == D3D11_USAGE_IMMUTABLE && initial == NULL))
 	{
-		silk_renderer_log_invalid(label);
+		silk_renderer_log_invalid_parameters(label);
 		return 0;
 	}
 	memset(&desc, 0, sizeof(desc));
@@ -258,7 +258,7 @@ static int silk_renderer_create_buffer(SilkRenderer *r,
 	if (initial != NULL)
 		data.pSysMem = initial;
 	hr = ID3D11Device_CreateBuffer(r->device, &desc, initial != NULL ? &data : NULL, out);
-	return silk_renderer_hresult_ok(label, hr);
+	return silk_renderer_is_hresult_ok(label, hr);
 }
 
 static int silk_renderer_create_mesh_buffers(
@@ -269,7 +269,7 @@ static int silk_renderer_create_mesh_buffers(
 	if (mesh == NULL || mesh->vertices == NULL || mesh->indices == NULL || mesh->vertex_count == 0u ||
 		mesh->index_count == 0u)
 	{
-		silk_renderer_log_invalid(label);
+		silk_renderer_log_invalid_parameters(label);
 		return 0;
 	}
 	snprintf(operation, sizeof(operation), "%s vertex buffer", label);
@@ -303,7 +303,7 @@ static int silk_renderer_create_dynamic_mesh_buffers(
 	if (mesh == NULL || mesh->vertices == NULL || mesh->indices == NULL || mesh->vertex_count == 0u ||
 		mesh->index_count == 0u)
 	{
-		silk_renderer_log_invalid(label);
+		silk_renderer_log_invalid_parameters(label);
 		return 0;
 	}
 	snprintf(operation, sizeof(operation), "%s dynamic vertex buffer", label);
@@ -355,7 +355,7 @@ static int silk_renderer_create_particle_buffers(SilkRenderer *r, const SilkScen
 	if (r == NULL || r->device == NULL || scene == NULL || scene->particles == NULL ||
 		scene->stock_vertex_count == 0u || (uint64_t)scene->stock_vertex_count * sizeof(SilkParticle) > UINT_MAX)
 	{
-		silk_renderer_log_invalid("particle structured buffers");
+		silk_renderer_log_invalid_parameters("particle structured buffers");
 		return 0;
 	}
 	if (sizeof(SilkParticle) != 3u * 4u * sizeof(float))
@@ -386,17 +386,17 @@ static int silk_renderer_create_particle_buffers(SilkRenderer *r, const SilkScen
 	for (i = 0u; i < 2u; ++i)
 	{
 		snprintf(operation, sizeof(operation), "particle buffer %u", i);
-		if (!silk_renderer_hresult_ok(operation,
+		if (!silk_renderer_is_hresult_ok(operation,
 									  ID3D11Device_CreateBuffer(r->device, &desc, &data, &r->particle_buffer[i])))
 			return 0;
 		snprintf(operation, sizeof(operation), "particle SRV %u", i);
-		if (!silk_renderer_hresult_ok(
+		if (!silk_renderer_is_hresult_ok(
 				operation,
 				ID3D11Device_CreateShaderResourceView(
 					r->device, (ID3D11Resource *)r->particle_buffer[i], &srv, &r->particle_srv[i])))
 			return 0;
 		snprintf(operation, sizeof(operation), "particle UAV %u", i);
-		if (!silk_renderer_hresult_ok(
+		if (!silk_renderer_is_hresult_ok(
 				operation,
 				ID3D11Device_CreateUnorderedAccessView(
 					r->device, (ID3D11Resource *)r->particle_buffer[i], &uav, &r->particle_uav[i])))
@@ -422,7 +422,7 @@ static int silk_renderer_create_structured_srv(SilkRenderer *r,
 	if (r == NULL || r->device == NULL || count == 0u || stride == 0u || initial == NULL || buffer == NULL ||
 		srv == NULL || (uint64_t)count * stride > UINT_MAX || stride % sizeof(uint32_t) != 0u)
 	{
-		silk_renderer_log_invalid(label);
+		silk_renderer_log_invalid_parameters(label);
 		return 0;
 	}
 	memset(&desc, 0, sizeof(desc));
@@ -438,9 +438,9 @@ static int silk_renderer_create_structured_srv(SilkRenderer *r,
 	view.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
 	view.Buffer.FirstElement = 0u;
 	view.Buffer.NumElements = count;
-	if (!silk_renderer_hresult_ok(label, ID3D11Device_CreateBuffer(r->device, &desc, &data, buffer)))
+	if (!silk_renderer_is_hresult_ok(label, ID3D11Device_CreateBuffer(r->device, &desc, &data, buffer)))
 		return 0;
-	if (!silk_renderer_hresult_ok(
+	if (!silk_renderer_is_hresult_ok(
 			label, ID3D11Device_CreateShaderResourceView(r->device, (ID3D11Resource *)*buffer, &view, srv)))
 	{
 		SILK_RENDERER_SAFE_RELEASE(*buffer);
@@ -498,7 +498,7 @@ static int silk_renderer_create_wool_texture(SilkRenderer *r)
 
 	if (r == NULL || r->device == NULL || r->context == NULL)
 	{
-		silk_renderer_log_invalid("wool texture");
+		silk_renderer_log_invalid_parameters("wool texture");
 		return 0;
 	}
 	pixels = silk_wool_generate();
@@ -509,7 +509,7 @@ static int silk_renderer_create_wool_texture(SilkRenderer *r)
 	}
 
 	hr = ID3D11Device_CheckFormatSupport(r->device, DXGI_FORMAT_R8G8B8A8_UNORM, &format_support);
-	if (!silk_renderer_hresult_ok("check wool texture format support", hr))
+	if (!silk_renderer_is_hresult_ok("check wool texture format support", hr))
 	{
 		free(pixels);
 		return 0;
@@ -544,12 +544,12 @@ static int silk_renderer_create_wool_texture(SilkRenderer *r)
 	}
 
 	hr = ID3D11Device_CreateTexture2D(r->device, &texture_desc, NULL, &r->wool_texture);
-	if (!silk_renderer_hresult_ok("create wool texture", hr))
+	if (!silk_renderer_is_hresult_ok("create wool texture", hr))
 	{
 		free(pixels);
 		return 0;
 	}
-	if (!silk_renderer_hresult_ok(
+	if (!silk_renderer_is_hresult_ok(
 			"create wool texture SRV",
 			ID3D11Device_CreateShaderResourceView(r->device, (ID3D11Resource *)r->wool_texture, NULL, &r->wool_srv)))
 	{
@@ -571,7 +571,7 @@ static int silk_renderer_create_wool_texture(SilkRenderer *r)
 	sampler_desc.ComparisonFunc = D3D11_COMPARISON_ALWAYS;
 	sampler_desc.MinLOD = 0.0f;
 	sampler_desc.MaxLOD = FLT_MAX;
-	return silk_renderer_hresult_ok("create fabric sampler",
+	return silk_renderer_is_hresult_ok("create fabric sampler",
 									ID3D11Device_CreateSamplerState(r->device, &sampler_desc, &r->fabric_sampler));
 }
 
@@ -585,15 +585,15 @@ static int silk_renderer_create_targets(SilkRenderer *r)
 	if (r == NULL || r->device == NULL || r->swap_chain == NULL || r->context == NULL || r->width == 0u ||
 		r->height == 0u)
 	{
-		silk_renderer_log_invalid("render targets");
+		silk_renderer_log_invalid_parameters("render targets");
 		return 0;
 	}
 	hr = IDXGISwapChain_GetBuffer(r->swap_chain, 0u, &IID_ID3D11Texture2D, (void **)&back);
-	if (!silk_renderer_hresult_ok("get swap-chain back buffer", hr))
+	if (!silk_renderer_is_hresult_ok("get swap-chain back buffer", hr))
 		return 0;
 	hr = ID3D11Device_CreateRenderTargetView(r->device, (ID3D11Resource *)back, NULL, &r->rtv);
 	ID3D11Texture2D_Release(back);
-	if (!silk_renderer_hresult_ok("create back-buffer render target view", hr))
+	if (!silk_renderer_is_hresult_ok("create back-buffer render target view", hr))
 		return 0;
 
 	memset(&depth_desc, 0, sizeof(depth_desc));
@@ -605,14 +605,14 @@ static int silk_renderer_create_targets(SilkRenderer *r)
 	depth_desc.SampleDesc.Count = 1u;
 	depth_desc.Usage = D3D11_USAGE_DEFAULT;
 	depth_desc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
-	if (!silk_renderer_hresult_ok("create depth texture",
+	if (!silk_renderer_is_hresult_ok("create depth texture",
 								  ID3D11Device_CreateTexture2D(r->device, &depth_desc, NULL, &r->depth_texture)))
 		return 0;
 
 	memset(&dsv_desc, 0, sizeof(dsv_desc));
 	dsv_desc.Format = depth_desc.Format;
 	dsv_desc.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
-	if (!silk_renderer_hresult_ok(
+	if (!silk_renderer_is_hresult_ok(
 			"create depth-stencil view",
 			ID3D11Device_CreateDepthStencilView(r->device, (ID3D11Resource *)r->depth_texture, &dsv_desc, &r->dsv)))
 		return 0;
@@ -645,7 +645,7 @@ static int silk_renderer_create_states(SilkRenderer *r)
 	blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
 	blend.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
 	blend.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-	if (!silk_renderer_hresult_ok("create stocking blend state",
+	if (!silk_renderer_is_hresult_ok("create stocking blend state",
 								  ID3D11Device_CreateBlendState(r->device, &blend, &r->stock_blend)))
 		return 0;
 
@@ -653,7 +653,7 @@ static int silk_renderer_create_states(SilkRenderer *r)
 	depth.DepthEnable = TRUE;
 	depth.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
 	depth.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
-	if (!silk_renderer_hresult_ok("create stocking depth state",
+	if (!silk_renderer_is_hresult_ok("create stocking depth state",
 								  ID3D11Device_CreateDepthStencilState(r->device, &depth, &r->stock_depth)))
 		return 0;
 
@@ -661,7 +661,7 @@ static int silk_renderer_create_states(SilkRenderer *r)
 	raster.FillMode = D3D11_FILL_SOLID;
 	raster.CullMode = D3D11_CULL_NONE;
 	raster.DepthClipEnable = TRUE;
-	return silk_renderer_hresult_ok("create rasterizer state",
+	return silk_renderer_is_hresult_ok("create rasterizer state",
 									ID3D11Device_CreateRasterizerState(r->device, &raster, &r->rasterizer));
 }
 
@@ -727,7 +727,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 									   &r->context);
 	if (FAILED(hr) || obtained != D3D_FEATURE_LEVEL_11_1)
 	{
-		silk_renderer_hresult_ok("create Direct3D 11.1 hardware device and swap chain", hr);
+		silk_renderer_is_hresult_ok("create Direct3D 11.1 hardware device and swap chain", hr);
 		if (SUCCEEDED(hr))
 			OutputDebugStringA("Silk D3D11: required feature level 11_1 was not obtained.\n");
 		MessageBoxW(window,
@@ -750,19 +750,19 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 		!silk_renderer_create_shader_blob(L"shader\\solid.hlsl", "solid_ps_main", "ps_5_0", &blob))
 		goto fail;
 	failure_stage = "solid shader objects";
-	if (!silk_renderer_hresult_ok("create solid vertex shader",
+	if (!silk_renderer_is_hresult_ok("create solid vertex shader",
 								  ID3D11Device_CreateVertexShader(r->device,
-																  silk_blob_pointer(solid_vs_blob),
-																  silk_renderer_blob_size(solid_vs_blob),
+																  silk_renderer_get_blob_pointer(solid_vs_blob),
+																  silk_renderer_get_blob_size(solid_vs_blob),
 																  NULL,
 																  &r->solid_vs)))
 		goto fail;
-	if (!silk_renderer_hresult_ok(
+	if (!silk_renderer_is_hresult_ok(
 			"create solid pixel shader",
 			ID3D11Device_CreatePixelShader(
-				r->device, silk_blob_pointer(blob), silk_renderer_blob_size(blob), NULL, &r->solid_ps)))
+				r->device, silk_renderer_get_blob_pointer(blob), silk_renderer_get_blob_size(blob), NULL, &r->solid_ps)))
 		goto fail;
-	silk_renderer_blob_release(blob);
+	silk_renderer_release_blob(blob);
 	blob = NULL;
 
 	memset(solid_elements, 0, sizeof(solid_elements));
@@ -783,15 +783,15 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	solid_elements[3].AlignedByteOffset = 32u;
 	solid_elements[3].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
 	failure_stage = "solid input layout";
-	if (!silk_renderer_hresult_ok("create solid input layout",
+	if (!silk_renderer_is_hresult_ok("create solid input layout",
 								  ID3D11Device_CreateInputLayout(r->device,
 																 solid_elements,
 																 4u,
-																 silk_blob_pointer(solid_vs_blob),
-																 silk_renderer_blob_size(solid_vs_blob),
+																 silk_renderer_get_blob_pointer(solid_vs_blob),
+																 silk_renderer_get_blob_size(solid_vs_blob),
 																 &r->solid_layout)))
 		goto fail;
-	silk_renderer_blob_release(solid_vs_blob);
+	silk_renderer_release_blob(solid_vs_blob);
 	solid_vs_blob = NULL;
 
 	failure_stage = "stocking HLSL compilation";
@@ -799,19 +799,19 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 		!silk_renderer_create_shader_blob(L"shader\\stocking.hlsl", "stocking_ps_main", "ps_5_0", &blob))
 		goto fail;
 	failure_stage = "stocking shader objects";
-	if (!silk_renderer_hresult_ok("create stocking vertex shader",
+	if (!silk_renderer_is_hresult_ok("create stocking vertex shader",
 								  ID3D11Device_CreateVertexShader(r->device,
-																  silk_blob_pointer(stock_vs_blob),
-																  silk_renderer_blob_size(stock_vs_blob),
+																  silk_renderer_get_blob_pointer(stock_vs_blob),
+																  silk_renderer_get_blob_size(stock_vs_blob),
 																  NULL,
 																  &r->stock_vs)))
 		goto fail;
-	if (!silk_renderer_hresult_ok(
+	if (!silk_renderer_is_hresult_ok(
 			"create stocking pixel shader",
 			ID3D11Device_CreatePixelShader(
-				r->device, silk_blob_pointer(blob), silk_renderer_blob_size(blob), NULL, &r->stock_ps)))
+				r->device, silk_renderer_get_blob_pointer(blob), silk_renderer_get_blob_size(blob), NULL, &r->stock_ps)))
 		goto fail;
-	silk_renderer_blob_release(blob);
+	silk_renderer_release_blob(blob);
 	blob = NULL;
 
 	memset(&stock_element, 0, sizeof(stock_element));
@@ -819,15 +819,15 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	stock_element.Format = DXGI_FORMAT_R32G32_FLOAT;
 	stock_element.InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
 	failure_stage = "stocking input layout";
-	if (!silk_renderer_hresult_ok("create stocking input layout",
+	if (!silk_renderer_is_hresult_ok("create stocking input layout",
 								  ID3D11Device_CreateInputLayout(r->device,
 																 &stock_element,
 																 1u,
-																 silk_blob_pointer(stock_vs_blob),
-																 silk_renderer_blob_size(stock_vs_blob),
+																 silk_renderer_get_blob_pointer(stock_vs_blob),
+																 silk_renderer_get_blob_size(stock_vs_blob),
 																 &r->stock_layout)))
 		goto fail;
-	silk_renderer_blob_release(stock_vs_blob);
+	silk_renderer_release_blob(stock_vs_blob);
 	stock_vs_blob = NULL;
 
 	failure_stage = "skirt HLSL compilation";
@@ -835,17 +835,17 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 		!silk_renderer_create_shader_blob(L"shader\\skirt.hlsl", "skirt_ps_main", "ps_5_0", &blob))
 		goto fail;
 	failure_stage = "skirt shader objects";
-	if (!silk_renderer_hresult_ok("create skirt vertex shader",
+	if (!silk_renderer_is_hresult_ok("create skirt vertex shader",
 								  ID3D11Device_CreateVertexShader(r->device,
-																  silk_blob_pointer(skirt_vs_blob),
-																  silk_renderer_blob_size(skirt_vs_blob),
+																  silk_renderer_get_blob_pointer(skirt_vs_blob),
+																  silk_renderer_get_blob_size(skirt_vs_blob),
 																  NULL,
 																  &r->skirt_vs)))
 		goto fail;
-	if (!silk_renderer_hresult_ok(
+	if (!silk_renderer_is_hresult_ok(
 			"create skirt pixel shader",
 			ID3D11Device_CreatePixelShader(
-				r->device, silk_blob_pointer(blob), silk_renderer_blob_size(blob), NULL, &r->skirt_ps)))
+				r->device, silk_renderer_get_blob_pointer(blob), silk_renderer_get_blob_size(blob), NULL, &r->skirt_ps)))
 		goto fail;
 	memset(skirt_elements, 0, sizeof(skirt_elements));
 	skirt_elements[0].SemanticName = "POSITION";
@@ -860,17 +860,17 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	skirt_elements[2].AlignedByteOffset = 24u;
 	skirt_elements[2].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
 	failure_stage = "skirt input layout";
-	if (!silk_renderer_hresult_ok("create skirt input layout",
+	if (!silk_renderer_is_hresult_ok("create skirt input layout",
 								  ID3D11Device_CreateInputLayout(r->device,
 																 skirt_elements,
 																 3u,
-																 silk_blob_pointer(skirt_vs_blob),
-																 silk_renderer_blob_size(skirt_vs_blob),
+																 silk_renderer_get_blob_pointer(skirt_vs_blob),
+																 silk_renderer_get_blob_size(skirt_vs_blob),
 																 &r->skirt_layout)))
 		goto fail;
-	silk_renderer_blob_release(skirt_vs_blob);
+	silk_renderer_release_blob(skirt_vs_blob);
 	skirt_vs_blob = NULL;
-	silk_renderer_blob_release(blob);
+	silk_renderer_release_blob(blob);
 	blob = NULL;
 
 	failure_stage = "skirt pile HLSL compilation";
@@ -878,21 +878,21 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 		!silk_renderer_create_shader_blob(L"shader\\skirt.hlsl", "skirt_pile_ps_main", "ps_5_0", &blob))
 		goto fail;
 	failure_stage = "skirt pile shader objects";
-	if (!silk_renderer_hresult_ok("create skirt pile vertex shader",
+	if (!silk_renderer_is_hresult_ok("create skirt pile vertex shader",
 								  ID3D11Device_CreateVertexShader(r->device,
-																  silk_blob_pointer(pile_vs_blob),
-																  silk_renderer_blob_size(pile_vs_blob),
+																  silk_renderer_get_blob_pointer(pile_vs_blob),
+																  silk_renderer_get_blob_size(pile_vs_blob),
 																  NULL,
 																  &r->skirt_pile_vs)))
 		goto fail;
-	if (!silk_renderer_hresult_ok(
+	if (!silk_renderer_is_hresult_ok(
 			"create skirt pile pixel shader",
 			ID3D11Device_CreatePixelShader(
-				r->device, silk_blob_pointer(blob), silk_renderer_blob_size(blob), NULL, &r->skirt_pile_ps)))
+				r->device, silk_renderer_get_blob_pointer(blob), silk_renderer_get_blob_size(blob), NULL, &r->skirt_pile_ps)))
 		goto fail;
-	silk_renderer_blob_release(pile_vs_blob);
+	silk_renderer_release_blob(pile_vs_blob);
 	pile_vs_blob = NULL;
-	silk_renderer_blob_release(blob);
+	silk_renderer_release_blob(blob);
 	blob = NULL;
 
 	failure_stage = "hem pixel shader compilation";
@@ -900,10 +900,10 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 		goto fail;
 	failure_stage = "hem pixel shader object";
 	hr = ID3D11Device_CreatePixelShader(
-		r->device, silk_blob_pointer(blob), silk_renderer_blob_size(blob), NULL, &r->hem_ps);
-	silk_renderer_blob_release(blob);
+		r->device, silk_renderer_get_blob_pointer(blob), silk_renderer_get_blob_size(blob), NULL, &r->hem_ps);
+	silk_renderer_release_blob(blob);
 	blob = NULL;
-	if (!silk_renderer_hresult_ok("create hem pixel shader", hr))
+	if (!silk_renderer_is_hresult_ok("create hem pixel shader", hr))
 		goto fail;
 
 	failure_stage = "waistband pixel shader compilation";
@@ -911,10 +911,10 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 		goto fail;
 	failure_stage = "waistband pixel shader object";
 	hr = ID3D11Device_CreatePixelShader(
-		r->device, silk_blob_pointer(blob), silk_renderer_blob_size(blob), NULL, &r->waistband_ps);
-	silk_renderer_blob_release(blob);
+		r->device, silk_renderer_get_blob_pointer(blob), silk_renderer_get_blob_size(blob), NULL, &r->waistband_ps);
+	silk_renderer_release_blob(blob);
 	blob = NULL;
-	if (!silk_renderer_hresult_ok("create waistband pixel shader", hr))
+	if (!silk_renderer_is_hresult_ok("create waistband pixel shader", hr))
 		goto fail;
 
 	failure_stage = "cloth compute shader compilation";
@@ -922,10 +922,10 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 		goto fail;
 	failure_stage = "cloth compute shader object";
 	hr = ID3D11Device_CreateComputeShader(
-		r->device, silk_blob_pointer(blob), silk_renderer_blob_size(blob), NULL, &r->cloth_cs);
-	silk_renderer_blob_release(blob);
+		r->device, silk_renderer_get_blob_pointer(blob), silk_renderer_get_blob_size(blob), NULL, &r->cloth_cs);
+	silk_renderer_release_blob(blob);
 	blob = NULL;
-	if (!silk_renderer_hresult_ok("create cloth compute shader", hr))
+	if (!silk_renderer_is_hresult_ok("create cloth compute shader", hr))
 		goto fail;
 
 	memset(&cb_desc, 0, sizeof(cb_desc));
@@ -938,11 +938,11 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 		OutputDebugStringA("Silk D3D11: constant-buffer structure size is not 16-byte aligned.\n");
 		goto fail;
 	}
-	if (!silk_renderer_hresult_ok("create camera constant buffer",
+	if (!silk_renderer_is_hresult_ok("create camera constant buffer",
 								  ID3D11Device_CreateBuffer(r->device, &cb_desc, NULL, &r->camera_cb)))
 		goto fail;
 	cb_desc.ByteWidth = (UINT)sizeof(SilkClothCB);
-	if (!silk_renderer_hresult_ok("create cloth constant buffer",
+	if (!silk_renderer_is_hresult_ok("create cloth constant buffer",
 								  ID3D11Device_CreateBuffer(r->device, &cb_desc, NULL, &r->cloth_cb)))
 		goto fail;
 
@@ -1028,15 +1028,15 @@ fail:
 		snprintf(diagnostic, sizeof(diagnostic), "Silk D3D11: renderer initialization failed at %s.\n", failure_stage);
 	OutputDebugStringA(diagnostic);
 	if (blob != NULL)
-		silk_renderer_blob_release(blob);
+		silk_renderer_release_blob(blob);
 	if (solid_vs_blob != NULL)
-		silk_renderer_blob_release(solid_vs_blob);
+		silk_renderer_release_blob(solid_vs_blob);
 	if (stock_vs_blob != NULL)
-		silk_renderer_blob_release(stock_vs_blob);
+		silk_renderer_release_blob(stock_vs_blob);
 	if (skirt_vs_blob != NULL)
-		silk_renderer_blob_release(skirt_vs_blob);
+		silk_renderer_release_blob(skirt_vs_blob);
 	if (pile_vs_blob != NULL)
-		silk_renderer_blob_release(pile_vs_blob);
+		silk_renderer_release_blob(pile_vs_blob);
 	{
 		wchar_t message[512];
 		swprintf(message,
@@ -1062,7 +1062,7 @@ void silk_renderer_resize(SilkRenderer *r, UINT width, UINT height)
 
 	{
 		const HRESULT hr = IDXGISwapChain_ResizeBuffers(r->swap_chain, 0u, width, height, DXGI_FORMAT_UNKNOWN, 0u);
-		if (!silk_renderer_hresult_ok("resize swap-chain buffers", hr))
+		if (!silk_renderer_is_hresult_ok("resize swap-chain buffers", hr))
 		{
 			r->fatal_error = 1;
 			return;
