@@ -21,17 +21,17 @@ int main(void)
 	particles[0].rest[1] = 3.0f;
 	particles[0].rest[2] = 0.0f;
 	particles[1].rest[0] = 0.1f;
-	particles[1].rest[1] = 3.0f;
+	particles[1].rest[1] = 3.1f;
 	particles[1].rest[2] = 0.0f;
 	particles[2].rest[0] = 0.0f;
-	particles[2].rest[1] = 3.1f;
+	particles[2].rest[1] = 2.9f;
 	particles[2].rest[2] = 0.1f;
 	particles[3] = particles[0];
 	particles[4].rest[0] = -0.1f;
 	particles[4].rest[1] = 3.0f;
 	particles[4].rest[2] = 0.0f;
 	particles[5].rest[0] = 0.0f;
-	particles[5].rest[1] = 3.1f;
+	particles[5].rest[1] = 2.9f;
 	particles[5].rest[2] = -0.1f;
 
 	stock_uv[3] = 0.1f;
