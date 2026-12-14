@@ -44,14 +44,14 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 				app->drag_origin_y = y;
 				if (silk_renderer_pick_surface(&app->renderer, &app->scene, x, y, &app->drag_hit))
 				{
-					if (app->drag_hit.surface == SILK_PICK_STOCKING)
+					if (app->drag_hit.surface == SILK_PICK_SURFACE_STOCKING)
 					{
 						app->drag_index = app->drag_hit.particle_index;
 						app->drag_enabled = 1;
 						silk_stitch_begin_patch(&app->scene, app->drag_index, app->drag_hit.point);
 						app->drag_point = silk_renderer_drag_target(&app->renderer, app->drag_hit.point, 0, 0);
 					}
-					else if (app->drag_hit.surface == SILK_PICK_SKIRT)
+					else if (app->drag_hit.surface == SILK_PICK_SURFACE_SKIRT)
 					{
 						app->skirt_drag =
 							silk_skirt_begin_drag(&app->scene, app->drag_hit.triangle, app->drag_hit.barycentric);
