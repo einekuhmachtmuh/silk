@@ -234,3 +234,109 @@
 - 測試圖：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/tests/result/test10_1.png 、https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/tests/result/test10_2.png
 - 變更檔案：src/silk_types.h、src/geometry.h、src/geometry.c、src/scene.c、src/renderer.h、src/renderer.c、src/renderer_draw.c、shaders/cloth_cs.hlsl、tests/geometry_test.c
 - CI：https://github.com/einekuhmachtmuh/silk/actions/runs/49341854379 、https://github.com/einekuhmachtmuh/silk/actions/runs/49341867139
+
+
+## 12. 2026-12-15：移植腿部布料 face-contact，處理大腿內側面穿透
+
+### 12.1 本次檢查基準與已讀內容
+
+- 專案分支：\`native-d3d11-foundation\`。
+- 本輪開始時最新基準：\`fd65c8168d89dbced61ef768302dfc1e302eaf57\`。
+- 本輪程式完成後 commit：\`09d24cb64b8bb213de2d3652f4b3b38e3ebc45c4\`。
+- 完整讀取本文件原有 237 行，並保留此前各節內容。
+- 完整讀取 \`docs/NAMING_CONVENTIONS.md\`（355 行）。
+- 完整讀取 \`silk.html\`（43,937 行、1,935,711 字元），並對照與問題直接相關的 \`legPatch\`、\`risePatch\`、\`clearLegSurface\`、\`clearPatchFaces\`、\`physics\`、\`tightsSupport\` 及 briefs surface sampling 實作。
+- 使用者提供的 test10_1/test10_2 圖片描述作為問題範圍；本輪沒有在圖像檢視器中逐像素檢查 PNG，也沒有在實際 GPU 畫面上重現，因此不把程式測試結果等同於視覺問題已完全消失。
+
+### 12.2 差異定位
+
+**test10_2：大腿內側裸露皮膚延伸到正面**
+
+原始 HTML 的一般腿部布料 patch 不只檢查粒子點與腿部 collider。它還會建立接觸 quad，並在 \`clearPatchFaces()\` 中逐面檢查：
+
+1. 三條 edge 的中點：\`(a,b)\`、\`(a,c)\`、\`(a,d)\`。
+2. 兩個 triangle centroid：\`(a,b,d)\`、\`(a,c,d)\`。
+3. 任一樣本穿入對側腿部表面時，將該樣本投影到既有 radial collider surface，再把相同的 xz 位移施加於該 edge／triangle 的頂點。
+4. 每輪 face correction 後，再對受影響 patch nodes 執行 owner-leg 與 peer-leg collision；最後同步 U seam。
+
+既有 native compute shader 已有逐粒子 own/peer radial collision，但沒有對應的 face-edge／triangle-centroid contact pass。這個差異可解釋為何頂點可能都在皮膚外側，布料三角面本身卻仍穿過對側大腿；只做粒子碰撞不能保證三角面不穿透。
+
+**test10_1：臀縫內褲局部穿出褲襪**
+
+這是另一個上襠／briefs 幾何問題，不能由下腿 face-contact 缺失直接推定原因。原始 HTML 的 \`risePatch\` 使用獨立的上襠支撐／摩擦流程，其 \`contactFaces\` 為空，且一般 \`clearPatchFaces()\` 不套用於 \`grab.rise\`。本輪核對了 HTML \`tightsSupport()\` 與 native \`silk_geometry_sample_tights_support()\` 的 over-brief、前側與後側支撐相關公式，主要公式相互對應；亦檢視了 HTML briefs surface sampling 與 native \`silk_geometry_sample_brief_surface()\` 的相關路徑，但沒有完成整個 briefs mesh 拓樸及逐頂點畫面等價性的證明。
+
+因此本輪沒有擅自改 briefs 尺寸、拉高襪口、改變服裝層級或另造碰撞形狀。**test10_1 尚未修正，也不能宣稱已解決。** Native 目前也沒有完整保留 HTML 的 \`grab.rise\` 狀態語意；本次 face pass 只按有效腿部 drag、非 stitch patch、腿部高度範圍等條件執行，不能把它視為 rise/briefs 問題的完整處理。
+
+### 12.3 實作內容
+
+修改檔案：
+
+- \`shaders/cloth_cs.hlsl\`
+  - 新增 \`silk_patch_face_separate()\` 與 \`cloth_face_cs_main\`。
+  - 沿用既有 \`silk_resolve_leg_surface()\` 及 radial collider 資料，不另造第二套碰撞半徑或簡化成固定圓柱。
+  - 以拖曳中心、半徑及 grid bounds 限定候選 patch；逐 quad 檢查三條 edge 中點與兩個 triangle centroid。
+  - face sample 的碰撞位移作用於對應頂點；每次 face sweep 後，再做 patch nodes 的 owner/peer surface correction，並同步 seam。
+  - 碰撞修正速度以完整 frame \`dt\` 累加，最後限制 x/z velocity 範圍；主 cloth solver 仍維持原本兩個 half-step 的 \`dt * 0.5\`。
+  - 為避免多個 GPU threads 同時寫入共享頂點而產生 data race，這個具順序相依性的 contact pass 使用單一 compute thread 執行；候選範圍仍受拖曳 patch 限制，沒有 CPU readback 或額外 particle scratch buffer。
+
+- \`src/renderer.h\`、\`src/renderer.c\`
+  - 增加 \`cloth_face_cs\` compute shader handle。
+  - 從執行檔旁的 \`shader/cloth_cs.hlsl\` 編譯 \`cloth_face_cs_main\)，建立失敗時提供錯誤階段資訊，並於 renderer teardown 釋放資源。
+
+- \`src/renderer_draw.c\`
+  - face pass 放在兩個主 simulation half-step 之後，每次更新最多 dispatch 一次。
+  - 只在有效腿部 drag、stitch patch 未啟用且半徑有效時執行；不在 idle frame 額外派送。
+  - face pass 使用完整 frame \`dt\`，主 solver constant buffer 仍使用 half-step \`dt\`。
+
+- \`tools/shadercheck.c\`
+  - 使用專案既有 \`SilkParticle\`、\`SilkLegColliderRow\`、\`SilkClothCB\` 佈局。
+  - 增加 D3D11 WARP compute regression，分別驗證 edge-only 與 triangle-only 接觸，並檢查修正後的接觸樣本位置及 velocity state。
+  - edge-only fixture 的 AB edge midpoint 初始位於半徑 0.4 內，其他受測 edge midpoint 與 triangle centroids 位於半徑外。
+  - triangle-only fixture 的三個 triangle vertices 與三條 edge midpoints 位於半徑外，只有指定 triangle centroid 位於半徑內。
+
+### 12.4 迭代上限修正的依據
+
+HTML 原始流程最多執行三輪 face/node correction。本輪把 WARP 測例做成 edge-only 後，三輪結果實際量得：
+
+- edge endpoint A：\`-1.15\`
+- edge endpoint B：\`0.41\`
+- edge midpoint：\`-0.37\`
+- peer collider 半徑（含 peer margin）：\`0.41\`
+
+原因是 face pass 將 edge 兩端一起推出後，後續個別 node projection 可能把其中一端推回表面，因而再次使 edge midpoint 穿入。這不是單純 shader compile 問題，而是原始三輪上限在此接觸排列下留下了可重現的殘餘穿透。
+
+因此將 face/node alternation 上限提高為 **10 輪**，保留「當一輪沒有任何接觸時立即停止」的 early exit。這是相較 HTML 原始三輪的明確加強，而非聲稱完全逐行相同；目的是使接觸收斂更充分。它增加最壞情況下的 serial GPU 工作量，尚無實機 GPU profiler 數據，不能宣稱效能已優於舊版。
+
+### 12.5 建置與測試
+
+最新程式 commit：\`09d24cb64b8bb213de2d3652f4b3b38e3ebc45c4\`
+
+Windows UCRT64 workflow：  
+\`https://github.com/einekuhmachtmuh/silk/actions/runs/49351530742\`
+
+結果：**整個 workflow completed / success**。其中包括：
+
+- Allman source formatting 與 HTML/CSS/JavaScript/GLSL formatting/syntax 檢查通過。
+- MinGW UCRT64 release build 通過。
+- \`cloth_cs_main\` 與 \`cloth_face_cs_main\` 均成功編譯為 Shader Model 5 compute shader。
+- WARP 輸出：\`Cloth face-contact WARP regression OK: isolated edge-only and triangle-only contacts projected; velocity state restored.\`
+- shared stocking topology tests passed。
+- 512x512 brushed wool texture test passed。
+- WIC dermis、grain、photo 外部 texture load tests passed。
+- native scene geometry tests passed（body=58201、briefs=43937、stocking=36378/209856、colliders=514、skirt=21349）。
+- PE import audit：\`No MinGW/MSYS2 runtime DLL imports detected.\`；可確認沒有依賴 MSYS2 runtime DLL，但這不替代在乾淨 Windows 環境中的人工啟動測試。
+
+Portable artifact：  
+\`https://github.com/einekuhmachtmuh/silk/actions/runs/49351530742/artifacts/16792175938\`
+
+- 名稱：\`silk-native-windows-ucrt64\`
+- 大小：515,291 bytes
+- SHA-256：\`e456786b53a58053eafb6b0422eb76899f7a28af2093f77c9acd4fe5a0864009\`
+- 目前記錄的到期日：2027-03-14。
+
+### 12.6 結論與尚待驗證事項
+
+1. test10_2 對應的 native face-contact 缺漏已補上；獨立 edge-only 與 triangle-only WARP regression 均通過。這證明 compute shader 在受測幾何上能修正 face-level penetration，但**尚未證明使用者原本畫面中的裸露區域已完全消失**。仍需在實際 Windows GPU 執行 portable build，重現相同拖曳姿勢並檢查大腿內側與正面。
+2. test10_1 的 briefs／臀縫穿出尚未修正；本次沒有加入未經證明的 briefs collision 或改動服裝幾何。
+3. 本輪沒有做實際 GPU frame-time、throughput 或 drag latency benchmark。單 thread face pass 是為了保留共享頂點修正的確定順序、避免 data race；最多 10 輪可能增加高穿透情況下的延遲，後續應以 profiler 量測，再考慮不改變接觸語意的平行化。
+4. 目前最有價值的下一步，是先用此 build 重跑 test10_2 並提供新的 test10_1/test10_2 執行圖；test10_1 應獨立追查 rise/briefs 的頂點間距、深度測試／繪製順序及上襠支撐，不要把下腿 face pass 當成已涵蓋它。
