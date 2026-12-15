@@ -7,7 +7,7 @@
 - Repository：`einekuhmachtmuh/silk`
 - Branch：`native-d3d11-foundation`
 - 本次起始 HEAD：`a2b6526702669c07aa34b4edcce3906cddc66495`
-- `silk.html`：重新取得完整檔案，並追蹤應用程式內的 `legPatch()`、`beginGrab()`、`clearLegSurface()`、`clearPatchFaces()`、`physics())、`animate()`。
+- `silk.html`：重新取得完整檔案，並追蹤應用程式內的 `legPatch()`、`beginGrab()`、`clearLegSurface()`、`clearPatchFaces()`、`physics()`、`animate()`。
 - 既有實機錯誤圖：`tests/result/test11_1.png`（blob `ee78f277b9b1556e53799b3237df8c2697a6710f`）、`tests/result/test11_2.png`（blob `1c88c3a40721a6721ace39210735676cb1c1c7b6`）。這兩圖是本次分析的既有問題基準，不是本次工作造成。
 
 ## 優先項目與根因假說
@@ -36,7 +36,7 @@
 
 ## 驗證狀態
 
-- 本次修改尚未由 MinGW UCRT64 執行 `bash scripts/build.sh release`；目前等待 GitHub Actions 針對提交內容執行 shader compilation、WARP regression、build/package。
+- 本次修改未在本地 MinGW UCRT64 執行 `bash scripts/build.sh release`。GitHub Actions workflow #707（run `49674765032`）已由 commit `520277c99c8e334aa41f97d8c3a5d3fe71545881` 觸發；最後檢查時仍在執行，尚無 shader compilation、WARP regression、build/package 的最終結論。
 - 本執行環境沒有目標 Windows UCRT64／DirectX GPU，無法直接執行實機程式或比較 test11 同路徑畫面。
 - WARP 通過只代表隔離 fixture 的共同位移／權重行為及測試執行路徑通過，不代表 `test11_1.png`／`test11_2.png` 的實機視覺問題已解決。
 
