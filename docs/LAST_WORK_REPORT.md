@@ -3,173 +3,192 @@
 Date: 2026-12-15
 Branch: native-d3d11-foundation
 
-## 1. 本次任務與來源基準
+## 1. 任務與基準
 
-本次工作依專案要求，重新閱讀既有 LAST_WORK_REPORT.md，並讀取 SILK_REF.md、SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md、NAMING_CONVENTIONS.md 及 GITHUB_MARKDOWN_LATEX_RULES.txt。分析以 branch native-d3d11-foundation 在本次工作開始時的 HEAD 為準：
+本次任務是檢查 docs/SILK_REF.md 對專案需要移植的 silk.html 函式，是否已經細緻到可直接依其原意實作 DirectX 11.1 對應程式碼；若不足，回到 silk.html 原始碼補齊。
 
-- Branch 起始 HEAD：7bf40dd19b9ecd4ce90ba38c65670473c37a717f
-- silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
-- silk.html：43,937 lines、1,935,711 characters
-- Third-party engine：Three.js r174
+本次開始時 branch HEAD：
 
-本次焦點限於 silk.html 的原始語意、應用程式函式的數學實作與實際呼叫流程，以及 app 直接使用之 Three.js r174 方法的底層責任。不以過往測試結果或 native branch 既有功能作為判斷 silk.html 語意的依據。
+- `5f4a3fc850e7a629fd4a2845b9a7427624e2fea9`
+- 前一個 commit：`c9fd9ae3a8fa444a1860d9d898f28dd011bdfd30)
+- `silk.html` blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`
+- 原始檔：43,937 lines、1,935,711 characters。
+- Third-party renderer/library：Three.js r174。
 
-## 2. silk.html 全檔結構及 app function inventory
+本次修改後的文件 commit：
 
-重新取得原始 silk.html，確認頁面含六個 script elements，其中五個 inline，另有 Cloudflare Insights module script。區段如下：
+- `b5e24338fe1aea846210df3da73787ec45bae8f0`
+- 修改前 `SILK_REF.md` blob：`4bcb3df58ede0ed0f6cc66f778d1d8d616040345`
+- 修改後 `SILK_REF.md` blob：`7d39152db0e75d22332d173098abfb32a1f60275)
 
-- Lines 1–1,400：HTML、CSS、UI markup。
-- Lines 1,401–38,341：inline Three.js r174 bundle，將引擎暴露為 window.THREE。
-- Lines 38,342–38,600：createTextiles procedural texture generation。
-- Lines 38,601–41,536：renderer、scene、geometry、material、shader、skirt simulation、tear relief、yarn shadow。
-- Lines 41,537–43,888：audio、camera、pointer events、ray picking、garment physics、reflex、animation。
-- Lines 43,889–43,937：Cloudflare challenge／beacon，與 3D garment semantics 無關。
+所有判斷以本次開始時固定的 branch 與 silk.html blob 為準；不以其他 branch、舊截圖或未驗證的 native 執行結果替代原始碼證據。
 
-對 app 區段建立 named function／arrow function 靜態 inventory，得到 157 個具名 function declarations、28 個 arrow-function declarations。app 直接引用 38 種不同 THREE.* APIs，共 200 次引用。這些數字是語法及 API inventory，不代表每個函式所有分支都已形式化證明。
+## 2. 閱讀範圍
 
-本次選取並拆解的 project-relevant function groups：
+本次開始前先重新讀取本檔，再讀取：
 
-1. Procedural textiles：createTextiles、tile、texture、stroke、brushedWool、random。
-2. Renderer／materials／yarn shadow：renderer IIFE、updateEdgeShadow、skinUniforms、surfaceMaterial、yarnShadows IIFE、renderShadow。
-3. Body／leg profiles：curveSlopes、sampleCurve、sampleProfile、torsoSection、pelvicSurface、halfPelvis、stanceHeight、inguinalRecess、adductorWidth、legCenter、halfDepth、thighSurface、cutHeight、courseOffset、courseHeight、courseAtHeight、legAzimuth、legPoint、legSectionPoint。
-4. Grid／stocking／rise topology：closeNormalSeam、grid、briefWaist、riseHeight、tightsForm、tightsSupport、tightsGeometry、createLeg、riseStitches、joinKnitNormals。
-5. Pelvic saddle／briefs／skirt geometry：abdomenAzimuth、saddleRail、saddleCrown、saddleNormal、saddleSection、acrossSaddle、saddleRow、sew、bind、foldDepth、pleating、waistFit、fittedPleat、waistbandTop、waistSeamHeight、waistbandEase、waistRadius、waistSupport、fittedWaistRadius、updateHemFacing、hemAttachment、abdomenChart。
-6. Dress collision hull：dressHull、sample、deposit。
-7. Skirt simulation：link、updateAir、begin、pinPosition、collide、step、unwrap、separatePanels、flush。
-8. Camera／ray／pull：positionCamera、constrainFocus、updateLens、resize、zoomAnchor、placeZoom、zoomAt、updateRay、hitCloth、parkPatch、risePatch、beginGrab、legPatch、startOrbit、capturePointer、targetFromVector、finishOrbit、release。
-9. Stocking／body collision：clearLegSurface、clearPatchFaces、physics。
-10. Load response／normal／strain：poseTravel、setLegPose、tickReflex、settleReflex、updateContactSkin、updateMeshStrain。
-11. Frame orchestration：animate。
+- `docs/SILK_REF.md`：原有 804 lines、62,577 characters。
+- `docs/NAMING_CONVENTIONS.md`：確認 C/HLSL 函式、變數、型別、巨集及檔名規則。
+- `docs/GITHUB_MARKDOWN_LATEX_RULES.txt`：確認 GitHub Markdown inline/display math 格式與本專案行內公式慣例。
 
-另將 settings／swatches、background music、glove helper、tear／repair 及展示 UI 分類為不需移植的功能；這不代表可以刪除被上述主要流程共用的數學函式或資料。
+本次新增函式規格只以 `silk.html` 的應用程式程式碼作為原始行為依據。重新讀取及比對的主要 app 區段：
 
-## 3. 數學模型與實際資料流
+- Lines 38,342–38,600：procedural textiles、布料與羊毛貼圖。
+- Lines 38,601–39,100：renderer、skin/stocking shader、yarn shadow。
+- Lines 39,101–40,000：profile、body/leg surface、tights geometry、rise stitches。
+- Lines 40,001–41,536：pelvic saddle、briefs、skirt rest geometry、dressHull、drape simulation。
+- Lines 41,749–42,783：camera、zoom、ray picking、patch construction、pointer drag。
+- Lines 43,000–43,530：collision、stocking physics、collider、pose/reflex、contact skin、strain。
+- Lines 43,820–43,895：main animation、fixed-step orchestration 與 render。
 
-### 3.1 Profile 與 parametric body geometry
+上述範圍涵蓋本次函式契約新增所需的主要流程，但不應誤稱為逐字人工審閱整個 43,937 行檔案的每一行。未重新審閱 Three.js r174 bundle 的全部內部實作；原有 SILK_REF §9.13 的 selected Three.js call-path 分析不在本次修改範圍。HTML/CSS UI、Cloudflare 注入程式、base64 embedded assets、音訊資料及 tear/repair 專屬流程不作本次新增函式規格的主體。
 
-curveSlopes 先計算 profile 相鄰區間的 secants；內部斜率在 secants 異號或任一為零時設為零，否則採 interval-width weighted harmonic mean。sampleCurve 以 cubic Hermite basis 在相鄰 landmarks 間取樣。這是局部 shape-preserving tangent limiter，不構成任意輸入下的全域無自交保證。
+## 3. 原有 SILK_REF 的不足
 
-thighSurface 等函式以角度／高度參數產生腿部截面及局部形狀場；pelvicSurface、halfPelvis、saddleRail 等建立骨盆、腿根與 rise 的接續曲面。legSectionPoint 以最多六次 fixed-point correction 逼近指定高度截面；有限迭代次數不是全域收斂證明。
+原有文件已建立系統分層、主要數學概念、函式群、Three.js API 摘要及部分 frame flow；但函式敘述多數仍停留在責任摘要，不能一概視為可直接實作的規格。主要缺口：
 
-### 3.2 Grid、UV charts 與 rise physical topology
+1. 部分函式缺少明確參數、回傳值、資料欄位、index/offset 語意及 buffer ownership。
+2. model/body-local、world、screen、UV、rest-space 的轉換次序未在各流程一致列出。
+3. 幾何建立中的 finite difference、Hermite interpolation、fixed-point iteration、seam blend 及 topology branch 不夠完整。
+4. rise stitch identity、跨 UV chart copies、render vertices 與物理 nodes 的不同層次容易被混淆。
+5. stocking patch 的 node weights、neighbor graph、spring/damping、碰撞順序及 face-interior correction 缺少可照寫的契約。
+6. skirt 的低解析度 simulation topology、link 建立順序、Verlet-like integration、三輪 in-place PBD、pin/collision 及 render mapping 需要更具體的數值與執行次序。
+7. dressHull 的 baseline radius、contact deposit、hanging support 是不同資料，原有概述不足以避免錯誤合併。
+8. shader 的 120D 覆寫、yarn anisotropic reflection、coverage/retention 及 shadow pass 的保留依賴需要獨立說明。
+9. 多執行緒化及 CPU/GPU 搬移可能改變原始 sequential update 的可見結果；單憑「同樣使用 spring/PBD」不足以主張等價。
+10. 原始控制行為和本專案刻意改變的 camera controls 必須分開記錄。
 
-grid 建立 indexed triangles、position 及 UV；它本身不會把不同 UV chart 的重合點自動焊接。tightsGeometry 建立左右腿 charts 和跨 rise bridge bands。riseStitches 以 rest-space position 分量量化至 1e-5 後建立代表節點，再依實際 triangle edges 建 graph adjacency。joinKnitNormals 將 incident triangles 的未正規化 face cross products 累加，之後同步寫回所有 UV copies。
+因此，本次判定是：原有 SILK_REF 對設計理解有用，但函式級實作資訊不足，不能只靠當時版本直接實作並聲稱忠於原意。
 
-因此 UV seam、physical stitch graph、normal seam 三者是不同資料關係。僅用 BufferGeometry.computeVertexNormals() 無法替代跨 chart 的物理焊接及 joined-normal aggregation。
+## 4. SILK_REF 本次補充
 
-### 3.3 Skirt rest geometry、collision hull 與 solver
+新增 §14「函式級實作契約：DirectX 11.1 移植所需的底層規格」及 §15「本次補充的覆核範圍與限制」。更新後：
 
-fittedPleat 建立預設 pleated skirt，包括 angular sectors、fold ridge／gutter、waist fit、hem depth 及 support envelope。dressHull 從 briefs／stocking geometry 建 polar height-radius contact envelope，sample 查詢接觸界面，deposit 接收拉動中的 stocking contact／stress。
+- `docs/SILK_REF.md`：1,267 lines、96,174 characters。
+- 新 blob：`7d39152db0e75d22332d173098abfb32a1f60275`。
 
-drape 使用比 render mesh 稀疏的 simulation nodes，以 Verlet-like integration 更新位置，再以三輪 sequential PBD length constraints、pin constraints 及 radial collision 更新狀態；flush 將 simulation nodes 映射回高解析度 render mesh，並更新 normals／hem state。三輪 PBD 是有限次序列投影，不是全域精確約束解。
+§14 的內容依底層數學、資料契約及實際執行順序整理：
 
-### 3.4 Stocking pull 與 collision
+### 4.1 座標與數學 primitive
 
-hitCloth 以 Raycaster 對可互動服裝 objects 做 nearest-hit selection。beginGrab 將 hit point 轉入 body local space，以 triangle barycentric／UV 建立 patch，並建立 camera-facing drag plane。一般 legPatch 依局部 UV 權重選取 nodes；risePatch 沿跨 chart stitched graph 選取 shared nodes。
+明確區分 model units、body local、world、UV、screen、rest/current positions；補入 `smooth`、`gauss`、`curveSlopes`、`sampleCurve`、`sampleProfile`、`torsoSection` 的輸入輸出與計算規則，包括 monotone/shape-preserving slope limiter、cubic Hermite basis、clamp 與退化輸入檢查。
 
-physics(dt) 包含 spring／neighbor coupling、damping／integration、own-leg／peer-leg radial projection；一般 patch 額外經 clearPatchFaces 執行 face-interior correction。clearPatchFaces 以 quad edge midpoints 及 triangle centroids 做有限次 serial in-place correction，最多三輪，並非 continuous collision detection。copy synchronization、seam update、dressHull.deposit 及 GPU attribute dirty marking 均有先後依賴。
+### 4.2 Body、leg、grid 及 rise geometry
 
-### 3.5 主 frame 資料流
+補足 `pelvicSurface`、`halfPelvis`、`thighSurface`、`legPoint`、`legSectionPoint`、`legCenter`、`cutHeight`、`courseOffset/courseHeight/courseAtHeight`、`legAzimuth`、`grid` 及 `closeNormalSeam` 的責任和分支。
 
-animate 使用 requestAnimationFrame，處理 hidden document、display dt、idle frame gate 及 camera smoothing。物理固定步長為 1/90 s。每個 fixed substep 的順序為：
+說明 `tightsSupport` 以角度 ±0.002、高度 ±0.001 的 finite difference 建立 tangent frame；依 seam、anterior 與 over-brief 區域修正 normal 及位置。說明 `tightsGeometry` 的 2.94 高度分支、saddle cut branch 及八條 bridge bands。
 
-1. dressHull.clear()
-2. physics(step)：更新 tights patch、collision 及 dressHull contact deposit。
-3. drape.step(step, …)：讀取同一 substep 剛更新的 contact field，再更新 skirt simulation。
-4. accumulator 扣除 step。
+說明 `riseStitches` 以 rest-space position 乘 1e5 量化形成 shared stitch identity；triangle edges 建立 adjacency；`joinKnitNormals` 對所有 incident triangle 的未正規化 cross product 累加後 normalize，再寫回 UV chart copies。另區分 `riseWeave` 材質 chart 與物理 stitch graph。
 
-完成所有 substeps 後才呼叫 drape.flush()；之後更新 body world transform、contact skin、strain、cloth normals／joined normals、yarn shadow dirty state，最後 renderer.render(scene,camera)。
+### 4.3 Saddle、briefs、waist 與 dressHull
 
-clear → tights physics／deposit → skirt step → flush 的資料時序不可任意交換。將兩個 solver 平行化時，必須保留讀取的是哪一 substep 的 contact field，不能只以同步呼叫完成作為等價證明。
+補足 `saddleNormal` 的 finite-difference、`pelvicSaddle` triangle winding、`modalBriefs` 的 panel interpolation/barycentric fitting/opaque depth coverage、brief seam normal smoothing 與 rolled binding。
 
-## 4. Three.js r174：app 真正使用的底層方法
+說明 `fittedPleat` 的 18-sector phase mapping、waist support、fold/gutter/valley、layer separation；補入 skirt render resolution 及 waist-fit 範圍。
 
-### 4.1 Scene graph 與 camera
+將 `dressHull` 的 baseline `radii`、動態 `contact`、`liners` 及自由裙擺用 `hanging` 分開描述；明確列出 144 vertical intervals、128 azimuth bins、sample bilinear interpolation、deposit ignore tests、±2 rows/columns update 及 clear 的資料範圍。
 
-直接 API 清單共 38 種，包含 Scene、Group、OrthographicCamera、Vector2、Vector3、Matrix4、Quaternion、Plane、Raycaster、Triangle、MathUtils、BufferGeometry、Float32BufferAttribute、BufferAttribute、Mesh、ShaderMaterial、CanvasTexture、TextureLoader、DataTexture、WebGLRenderTarget、DepthTexture、WebGLRenderer 及 glove helper 相關型別。
+### 4.4 材質及 yarn shadow
 
-Object3D.updateMatrixWorld 以 parent world matrix × local matrix 更新子節點；Camera 另更新 matrixWorldInverse。OrthographicCamera.updateProjectionMatrix 依 bounds、zoom、near／far 建立 projection matrix；zoom 改變 orthographic span。Vector3.applyMatrix4 是 homogeneous point transform，transformDirection 是 3×3 direction transform 並 normalize，applyQuaternion 依 unit quaternion 旋轉；三種 operation 不可混用。
+補足黑色 120D 的 shader constants、density、fiber retention、thin-sheet alpha、knit UV derivative、rest wale/rise weave tangent、anisotropic softbox/silk/rim reflection。
 
-### 4.2 Raycaster、Mesh.raycast 與 barycentric
+明確指出原始 HTML 初始 denier 是 20，而 native 專案要求固定 120D；原始 elastic 預設是 65。描述 `skinAtUV`、`sampleSkin`、`pelvicSkin`、`illuminateSkin` 及 `yarnShadow` 的資料流程，保留 intact yarn coverage/contact shadow 的必要性，避免刪除 tear 時一併刪除完整絲襪對皮膚的陰影。
 
-Raycaster.setFromCamera 在 orthographic branch 將 NDC 位置 unproject 成 ray origin，direction 由 camera world direction 取得，因此各螢幕位置的 ray direction 平行。intersectObjects(recursive=false) 不遍歷 children，結果依 world hit distance 遞增排序。
+### 4.5 Stocking picking、patch、solver 與 collision
 
-Mesh.raycast 先測 geometry.boundingSphere，再把 ray 轉 local space；若 boundingBox 已建立才額外做 ray-box test；最後線性掃描 indexed／non-indexed triangles，遵守 groups、drawRange、material side。該路徑沒有 BVH。frustumCulled=false 只影響 renderer frustum culling，並不略過 Mesh.raycast 的 boundingSphere broad phase；若動態 vertex 已超過舊 sphere，可能導致 picking false negative。這是靜態程式路徑風險，不能未經量測就宣稱預設情境必然觸發。
+明確列出 `updateRay` 的 NDC 轉換、`hitCloth` 的拾取對象與 blocked branch、`beginGrab` 的 world-to-local、triangle barycentric、drag plane 及 patch initialization。
 
-Triangle.getBarycoord 使用 Gram determinant，僅在 denominator 精確等於 0 時判定退化，沒有 epsilon threshold。Ray.distanceToPlane 在 ray 與 plane 平行時，只有 origin 已落在 plane 才回傳 0；交點在 ray 後方則回傳 null。這些邊界條件直接影響 pull hit 與 drag plane。
+分開說明：
+- `legPatch`：依 UV、局部 radius、橢圓距離權重建單腿 node set；建立 U wrap、上下鄰接與 contactFaces。
+- `risePatch`：從最大 barycentric vertex 對應的 shared stitch 以 breadth-first traversal 沿 shared adjacency 建 patch，並同步所有 chart copies。
+- `targetFromVector`：依拉動長度、elastic、denier 計算 target depth、local target、tension；在本專案設定下 limit=.918 model units。
+- `physics(dt)`：spring/coupling/damping、neighbor displacement coupling、rise normal friction、velocity/integration、own/peer radial projection、copy synchronization、dressHull deposit 及 release/park 條件。
+- `clearLegSurface`：257 rows、每 row 129 radial samples、own/peer padding 與方向回復。
+- `clearPatchFaces`：edge midpoints/triangle centroids 的 face-interior collision、broad phase、最多三輪與 early exit。
+- `updateMeshStrain`：rise graph edge stretch 及一般 patch tangent-frame area/axial stretch。
+- `poseTravel`、`setLegPose`、`tickReflex`：受力 pose、collider center 同步及非 tear load response。
 
-### 4.3 Geometry attributes 與 GPU buffers
+同時指出原始 `tension>=1` 會走 tear/release branch；本專案不撕裂，不能保留該 branch 來中斷正常拉扯。超過原始 tear threshold 後要採取的非破損飽和政策，需由 native 實作明確定義，不能冒稱原始 HTML 已定義此行為。
 
-BufferGeometry.computeVertexNormals 在 indexed geometry 對三角形未正規化 face cross products 做頂點累加再 normalize，故為 area-weighted normals；non-indexed path 則給每個 triangle 三個獨立 vertices 寫入相同 face normal。
+### 4.6 Skirt drape solver
 
-BufferAttribute.needsUpdate=true 只增加 version，不會即時執行 GPU upload；DynamicDrawUsage 是 usage hint。WebGLGeometries／WebGLAttributes 在 renderer 更新 geometry 時依 version 同步資源；首次建立以 bufferData，之後更新以 bufferSubData。本 app 未使用 addUpdateRange()，所以 dirty attributes 的更新通常是完整 array。既有 attribute 的 array.byteLength 改變，r174 會 throw，不會自動 resize。WebGLBindingStates 負責 VAO、index buffer 與 vertex attribute binding，不負責布料運算。
+補足低解析度 sim nodes 與高解析度 render mesh 的分離、mobility/hem/clearance、across/diagonal/vertical links 及 stiffness、wind cycle、Verlet-like update、三輪 sequential in-place PBD、pinning、radial collision、calmPose 恢復及 `flush` 的四節點加權 mapping。
 
-### 4.4 Shader、render lists、透明雙面與 texture
+明確提醒：原始 links 的執行是 in-place sequential projection，奇偶輪反向 traversal。直接換成同時讀取舊位置的 Jacobi solver，會改變原始結果，不能只以 PBD 名稱相同宣稱等價。
 
-ShaderMaterial 預設 forceSinglePass=true；silk app 對 stocking material 明確設 forceSinglePass=false。對 transparent + DoubleSide + forceSinglePass=false，WebGLRenderer.renderObject 先以 BackSide draw，再以 FrontSide draw，最後還原 DoubleSide。app 另設定 depthWrite=false 並以兩腿 renderOrder 1／2 管理疊合。WebGLRenderLists 以 object-level comparator 排序，並非透明 mesh 內逐 triangle 排序。
+### 4.7 Camera、main frame 及 native mapping
 
-WebGLPrograms 收集 shader parameters 並建立 program cache key；WebGLProgram 生成 prefix／defines、compile／link vertex 與 fragment shader。CanvasTexture 會使 texture version dirty；DataTexture 接受 typed pixel data；DepthTexture 是 depth format，不是一般 RGBA color texture。RenderTarget 預設 samples=0，故 yarn shadow target 沒有 MSAA；canvas context antialias 不能推導成 offscreen target 也有 MSAA。
+補入 orthographic camera、camera basis、zoom anchor/pan mapping 的責任。區分原始右鍵 orbit／原始 pitch clamp 與 native 要求的右鍵 camera-plane pan、較自由 yaw/pitch。
 
-yarnShadows 為每條腿建立 caster scene、render target 及 depth／coverage map，透過 dirty version 與 light state 決定是否重繪。完整絲襪狀態仍需要 intact-yarn coverage／skin shadow；依賴 tear opening 的 loose/frayed yarn 增量才可隨 tear 功能一起排除。
+記載初始化依賴、pointer hit-to-patch 流程及每個 frame 的精確次序：
 
-## 5. 原始頁面語意與專案需求的差異
+1. display dt / camera smoothing / input target。
+2. tickReflex。
+3. 累積 fixed-step accumulator。
+4. 每個 1/90 s substep 執行 `dressHull.clear → physics → dressHull.deposit → drape.step`。
+5. 所有 substeps 完成後執行一次 `drape.flush`。
+6. 更新 body transform、stocking strain/normals/joined normals、shadow state。
+7. renderer draw。
 
-- 原始 HTML 初始 hosiery denier 是 20，elastic 是 65；專案固定黑色 120D，故 120D 是明確覆寫，不是原始初始值。預設彈性 65 保留。
-- 原始右鍵操作 orbit；中鍵或 Alt+左鍵為 camera gesture。專案要求右鍵沿 camera horizontal／vertical basis 平移，是刻意變更 control mapping，不可說成完全照搬 HTML。
-- 原始 yaw 可持續旋轉，但 pitch clamp 約為 [-0.13, 0.17] radians；專案希望 pitch 儘可能自由，亦是有意放寬限制。
-- 原始手套 mesh 只提供視覺回饋；真正 pull 由 ray hit、barycentric／UV、drag plane 及 patch solver 實現。可不移植手模型，但不可刪除 hit-to-patch mapping。
-- 原始 tear threshold 會觸發 tear 狀態轉移；移除 tear branch 後，仍需保留 pull tension／strain response，並確認不殘留因 tear threshold 而中斷拉扯的狀態。
-- 背景音樂與 cloth drag／contact sound effects 是獨立路徑。專案明確移除背景音樂，不應擴大解讀為也必須移除拖曳音效；tear 專用 rip cue 可隨 tear 排除。
-- 原始內嵌 cloth／skirt solver 在 main JavaScript thread；Three.js GPU 負責 shader rasterization、texture sampling 及 yarn shadow render pass。原始 app 沒有 WebGL compute cloth dispatch，也未見 app 建立 Worker 或 OffscreenCanvas。
+並指出多執行緒/GPU compute 必須保留 sequential dependencies、shared data reduction barrier、每 substep 的 state version 與 buffer synchronization；不能讓 skirt solver 讀到上一 substep 的 contact field。
 
-## 6. 文件變更
+### 4.8 專案功能排除及依賴保留
 
-1. docs/SILK_REF.md
-   - 新增 §9.12：依專案需求分類的 app function groups、數學責任與移植範圍。
-   - 新增 §9.13：Three.js r174 實際使用方法與底層執行路徑。
-   - 補入 157 named functions、28 arrow-function declarations、38 THREE APIs 的範圍盤點與限制。
-   - 修正起始 HEAD、補入 Raycaster API、animate frame orchestration、yarn shadow function。
-   - 補全 Three.js r174 official source index，包含 Matrix4、Vector3、ShaderMaterial、WebGLProgram、WebGLRenderTarget、RenderTarget、Texture、CanvasTexture、TextureLoader、DataTexture、DepthTexture 等。
+列出背景音樂、wardrobe/settings/swatches、手模型、tear/holes/repair、tear-only mask/channel、tear pulse 等可移除功能；同時標明 hit-to-patch mapping、完整 120D yarn shading、intact yarn contact shadow、dressHull、stocking physics、skirt drape 等不可誤刪依賴。
 
-2. docs/SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md
-   - 更新起始 HEAD。
-   - 同步 app function inventory 及 Three.js selected call-path 的審計邊界。
-   - 更新結論，避免將 selected app/API path review 寫成整份 bundle exhaustive audit。
+## 5. 專案差異確認
 
-3. docs/LAST_WORK_REPORT.md
-   - 本檔本次以完整內容取代，不 append 舊報告。
+- HTML 原始 denier 初始值為 20；專案要求固定黑色 120D，故 120D 是明確專案覆寫，不是 HTML 原始預設。Elastic 原始預設為 65，專案保持 65。
+- HTML 原始右鍵是 orbit；專案要求右鍵沿 camera horizontal/vertical direction pan，必須重新實作 control mapping。
+- HTML 原始 pitch 限制約為 [-0.13,0.17] radians；專案希望 yaw/pitch 更自由，不能機械照搬原限制。
+- glove mesh 僅是視覺回饋；拉扯本身由 hit/barycentric/drag plane/patch solver 完成，因此移除手模型不能刪除拉扯互動。
+- tear、hole、gradient damage、repair 及背景音樂是明確排除項目；完整 yarn shading、接觸陰影、裙擺物理仍是執行效果的一部分。
+- 原始 solver 在 JavaScript CPU 執行；GPU 主要執行 shader、texture sampling 及 shadow rasterization。原始碼沒有 cloth compute dispatch 或 Worker solver。native GPU compute/多執行緒屬於新實作策略，需逐步比對 state transition，不可說成沿用原始架構。
 
-未修改 C、HLSL、shader source、build scripts 或 silk.html。NAMING_CONVENTIONS.md 與 GITHUB_MARKDOWN_LATEX_RULES.txt 僅作為規範讀取，未修改。
+## 6. 文件變更與格式
 
-## 7. 格式、檔案版本與未完成範圍
+本次修改：
 
-本次文件更新後：
+1. `docs/SILK_REF.md`：新增 §14、§15；僅補文件，不更改既有函式或 native 程式碼。
+2. `docs/LAST_WORK_REPORT.md`：本次以完整新報告取代舊報告，不 append 舊內容。
 
-- SILK_REF.md：804 lines、62,577 characters。
-- SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md：815 lines、55,603 characters。
-- SILK_REF.md inline math opening／closing delimiters 各 90；display math delimiter lines 78（39 pairs）。
-- SILK_REF.md 的 38 種 API 清單及 29 個 Three.js r174 source links 經重新讀取核對。
-- silk.html blob 仍為 3d303ec2fd11c47990f9ad715b72a2d09ec246ec。
-- NAMING_CONVENTIONS.md 與 GITHUB_MARKDOWN_LATEX_RULES.txt 未修改。
+未修改：
 
-本次文件更新 commits：
+- `silk.html`
+- 任何 C source/header
+- 任何 HLSL/shader source
+- build scripts、tests 或 asset files
+- `docs/NAMING_CONVENTIONS.md`
+- `docs/GITHUB_MARKDOWN_LATEX_RULES.txt`
 
-- SILK_REF.md：51a4483ff87b66f1cd3de83525259582ca54fb0f
-- SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md：c9fd9ae3a8fa444a1860d9d898f28dd011bdfd30
+本次新增函式規格以文字、表格及程式符號敘述，未新增不符合專案 LaTeX delimiter 規則的行內／區塊數學公式。若後續增補正式 LaTeX，行內公式須用本專案規定的反引號形式；C/HLSL 原始碼則須遵循 Allman style 與 NAMING_CONVENTIONS.md。
 
-**未完成且不可宣稱完成的部分：**
+## 7. 驗證結果與未完成事項
 
-- 本次依專案需求選取並追查 app 相關函式與實際可達的 Three.js r174 methods；尚未逐一人工審閱 bundle 內全部 526 個 named function declarations、全部 class methods、anonymous／arrow functions 或 419 exports。不得宣稱完成整份 Three.js bundle 的 exhaustive function audit。
-- 已取得並分段核對 43,937 行 silk.html，並建立 function/API inventory；不代表已人工逐行審閱整份 HTML、CSS 與第三方 bundle 的每一行，也不代表所有函式分支均已形式驗證。
-- 本次未作 browser visual comparison、frame capture、GPU profiling 或 benchmark。因此文中數值與等價性判斷是依固定 blob 與官方 r174 原始碼作靜態分析；不能代替實際影像與效能量測。
-- Mesh.raycast boundingSphere 可能過期的風險是靜態路徑推論；預設操作是否實際觸發仍未證明。
+已完成：
 
-## 8. 來源網址
+- 讀取本次基準分支的 LAST_WORK_REPORT、SILK_REF、NAMING_CONVENTIONS、GITHUB_MARKDOWN_LATEX_RULES。
+- 回到 silk.html 主要 app source ranges 核對本次增補的函式、數學常數、分支、資料結構與呼叫先後。
+- 更新 SILK_REF；回讀驗證 blob SHA、長度、行數，以及 §14、§15 標題及文件結尾存在。
+- 確認分支 HEAD 已更新到本次 SILK_REF 文件 commit。
+
+尚未執行，因此不能宣稱完成：
+
+- 沒有修改或編譯 native C/HLSL，沒有執行 MinGW UCRT build。
+- 沒有執行 D3D11 runtime、GPU profiling、benchmark、frame capture 或 browser visual comparison。
+- 沒有以實際畫面驗證 120D opacity、transparency sorting、yarn shadow、細節近距離顯示或 camera control。
+- 沒有完成整個 silk.html 每一行的人工逐字審閱；本次只重讀與專案要求函式規格直接相關的 app 區段。第三方 Three.js r174 bundle 本次沒有再做全函式 audit。
+- 沒有證明任何新的 CPU/GPU parallelization 與原始 solver 數值等價。
+
+因此，本次完成的是**依固定 silk.html blob 補齊函式級靜態實作規格**，不是完成 DirectX 11.1 實作或視覺／效能等價驗收。
+
+## 8. 來源與文件網址
 
 - Branch：https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-foundation
-- silk.html：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
+- 本次 SILK_REF 文件 commit：https://github.com/einekuhmachtmuh/silk/commit/b5e24338fe1aea846210df3da73787ec45bae8f0
 - SILK_REF.md：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_REF.md
-- HTML execution analysis：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md
-- Naming conventions：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md
-- GitHub Markdown LaTeX rules：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/GITHUB_MARKDOWN_LATEX_RULES.txt
-- Three.js r174 source tree：https://github.com/mrdoob/three.js/tree/r174/src
+- LAST_WORK_REPORT.md：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/LAST_WORK_REPORT.md
+- silk.html：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
+- NAMING_CONVENTIONS.md：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md
+- GITHUB_MARKDOWN_LATEX_RULES.txt：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/GITHUB_MARKDOWN_LATEX_RULES.txt
