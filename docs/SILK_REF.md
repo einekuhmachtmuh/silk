@@ -1351,7 +1351,7 @@ render = renderRest + Σ(weight[k]*(simPos[node[k]]-simRest[node[k]]))。
 
 原始 capturePointer 的控制語意：左鍵碰到布料開始拉扯；沒有 hit 時開始 orbit；右鍵或 shift+left 視為 rotate/orbit。原始 pitch clamp 約為 [-.13,.17] radians。這與本專案要求不同：
 
-- native yaw 不應限制累積角度；pitch 應盡可能自由，不照搬原始窄 clamp，但仍須避免 camera basis、near/far plane 或 view transform 出現數值退化。
+- native yaw 不限制累積角度；pitch 使用對稱 ±89.9° clamp，距 ±90° look-at pole 保留 0.1°，避免 world-up × forward 退化；非有限輸入回到 0。camera transform、pan、pick、drag target 共用同一 clamp。這比原始窄 pitch 範圍更符合本專案的自由檢視要求，但不宣稱包含精確垂直視線的奇異姿態。
 - native 右鍵必須執行 camera pan，不可呼叫原始 startOrbit。Pan 位移必須沿相機 world horizontal/right 及 vertical/up basis，而非固定 world X/Y。螢幕拖曳方向與 focus 位移的正負號需依實際使用者控制測試確認。
 - native 左鍵仍用 ray hit／drag plane 操作絲襪；空白處是否 orbit 依專案 UI 決策處理，不應讓右鍵 pan 與左鍵布料 drag 共用同一狀態。
 - 可近距離觀察絲襪時，須同步調整 orthographic span、near/far、bounds 及 pick ray；不能只把 camera zoom 加大而讓模型裁切或 pick ray 仍使用舊 projection matrix。

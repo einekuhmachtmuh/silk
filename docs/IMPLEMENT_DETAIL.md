@@ -89,12 +89,12 @@
 
 ### 3.2 `win32_app.c`
 
-- `silk_win32_clamp_float`（L6）：將 scalar 限制於閉區間，用於 pitch、zoom distance。
+- `silk_win32_clamp_float`（L6）：將 scalar 限制於閉區間，用於 wheel zoom distance；pitch 改由 renderer 共用 clamp 處理。
 - `silk_win32_window_proc`（L13）：處理 WM_NCCREATE、WM_SIZE、滑鼠、wheel、Escape、capture loss 與 destroy。WM_MOUSEMOVE 的右鍵 pan 優先於左鍵狀態；lost capture／focus 時解除 pan，避免卡住。
 - `silk_win32_create_window`（L191）：註冊 Win32 class，建立初始 1280×900 視窗。
 - `silk_win32_set_executable_directory`（L225）：執行檔路徑轉為 current directory，驗證 `shader/`、`textures/`。它檢查目錄是否存在，不逐一檢查 shader、texture 檔案。
 
-相機控制數值：left-drag orbit 的 yaw 每 pixel 增加 0.008 rad，pitch 每 pixel 增加 0.006 rad；pitch clamp 為 [-0.58, 0.58] rad。wheel 向上把 distance 乘 0.90，向下乘 1.11，限制 [1,15]。所以 yaw 可持續累積，pitch 仍不是無界自由旋轉。
+相機控制數值：left-drag orbit 的 yaw 每 pixel 增加 0.008 rad，pitch 每 pixel 增加 0.006 rad；yaw 不限制累積，pitch 由 `silk_renderer_clamp_camera_pitch()` 限制在 ±1.5690509975 rad（±89.9°）。此界限與垂直視線方向保留 0.1° 間隔，避免 `silk_renderer_build_look_at_matrix_lh()` 的 world-up × forward 叉積退化；非有限 pitch 會回到 0。camera transform、pick、pan 及 drag basis 都使用同一限制。wheel 向上把 distance 乘 0.90，向下乘 1.11，限制 [1,15]。
 
 ### 3.3 `scene.c`
 
@@ -324,6 +324,7 @@ PBD 每個 link 的 correction 由 $`c=\frac{\ell-\ell_0}{\ell}\frac{k}{\mu_a+\m
 | `silk_renderer_get_camera_overview_height`（L145） | 由 aspect 求 overview height，clamp [3.96,4.197]。 |
 | `silk_renderer_get_camera_height`（L152） | overview height × distance/7，作 orthographic height。 |
 | `silk_renderer_get_camera_target_y`（L157） | 由 overview height 定位 camera target。 |
+| `silk_renderer_clamp_camera_pitch`（`renderer_pick.c`） | 將有限 pitch 限制在 ±89.9°；非有限輸入回到 0。camera transform、pan、pick 與 drag target 共用此函式，避免不同路徑採用不一致的視角。 |
 | `silk_renderer_pan_camera`（L162） | right=(-cos yaw,0,sin yaw)，up=(-sin yaw sin pitch, cos pitch,−cos yaw sin pitch)；以 height/viewport height 換算 pixel displacement，再沿 right/up 更新 camera_pan_world。 |
 | `silk_renderer_update_camera`（L196） | 建 identity world、LH view、orthographic projection（near=.03、far=25），計算 MVP 並寫 camera/tint CB。 |
 
@@ -370,7 +371,7 @@ C/HLSL layout 的 `SilkVertex` offsets 與 36-byte stride 以 `_Static_assert` �
 | `silk_renderer_pick_surface`（L66） | 先以 orthographic NDC 建立 ray：origin 是 camera eye 加 screen-right/up 的 pixel offset，direction 固定為 camera forward。再依序掃 body、briefs、hem-facing、outer skirt、stocking triangles，保留最近 hit。Body/brief hit 設為 BLOCKED 以阻擋後方絲襪；hem-facing hit 先以 hit triangle barycentric interpolate UV，再轉成外層 skirt grid 的 cell/diagonal 與 barycentric，讓 hem drag 映射回主裙 mesh。 |
 | `silk_renderer_pick_particle`（L311） | 包裝 pick_surface，只在 hit surface 為 STOCKING 時回傳 barycentric 權重最大頂點的 particle index。 |
 | `silk_renderer_calculate_skirt_drag_delta`（L322） | 將 mouse dx/dy 乘以 orthographic height/viewport height，投影至 camera right/up；平面位移長度最多 .78，再沿 camera-away direction 加入 min(.30,.48×distance) depth。 |
-| `silk_renderer_calculate_drag_target`（L349） | 將 mouse dx/dy 換成 camera right/up 的 world displacement，再加 camera-to-eye 方向 depth：.016+min(.40,.57×distance)。沒有 ray-plane intersection。 |
+| `silk_renderer_calculate_drag_target`（L349） | 將 mouse dx/dy 換成 camera right/up 的 world displacement，再加 camera-to-eye 方向 depth：.016+min(.40,.57×distance)。對固定 orientation 的 orthographic camera，right/up 位移與 ray-plane intersection 的交點差數學等價；本實作採解析投影，省去每次 pointer move 的 ray-plane 求交。 |
 
 重要限制：
 - Stocking triangle intersection 使用 `SilkParticle.rest` positions，而非 GPU current particle buffer；所以拖動後的可見皺褶不會即時成為下一次 pick 的三角形幾何。這是目前互動表面與畫面表面可能偏離的直接原因。
@@ -546,7 +547,7 @@ Makefile 將 C source 編成 silk_native.exe，編譯 flags 包含 C11、O3、Wa
 | `14.6` black 120D hosiery coverage | `stocking.hlsl:148–260` | 有對應；固定 denier=120，但 elongation 計算與 reference strain 定義不同。 |
 | `14.6` wool procedural texture | `wool.c:21–209`、`skirt.hlsl:92–191` | 有對應；CPU 生成 tile、GPU 做 surface shading/pile pass。 |
 | `14.6` yarn/edge shadow | `renderer.c:526–654`、`solid.hlsl:170–182` | 部分對應；native 建 192×1 hem profile texture；本次未做畫面精度比對。 |
-| `14.7` CPU beginGrab / ray-plane target | `renderer_pick.c:66–310`、`349–379`、`win32_app.c:25–145` | 部分／替代；CPU pick 存在，但 stocking target 用 pixel delta/depth heuristic，不是 pointer ray-plane intersection，也沒有 body local/world quaternion conversion（native world matrix identity）。 |
+| `14.7` CPU beginGrab / ray-plane target | `renderer_pick.c:66–310`、`349–379`、`win32_app.c:25–145` | 部分／替代；CPU pick 存在。Stocking target 的 right/up pixel projection 對固定姿態的 orthographic camera，與 ray-plane intersection 的 world displacement 數學等價；depth offset 亦保留相同公式。native world matrix 為 identity，因此不需要額外 body quaternion conversion。仍未完整保留 triangle barycentric surface anchor：GPU solver 使用最大 barycentric 權重頂點作 drag index。 |
 | `14.7` legPatch / risePatch weights | `stitch.c:325–382`、`cloth_cs.hlsl:72–110, 359–542` | 部分對應；rise BFS + shared reps 存在；ordinary patch 在 GPU 以固定 stencil 生成 weights。 |
 | `14.7` spring/damping/coupling | `renderer_draw.c:31–114`、`cloth_cs.hlsl:359–542` | 部分／替代；相似常數，但改成 GPU gather/ping-pong，狀態更新順序不同。 |
 | `14.7` radial own/peer collision | `geometry.c:577–662`、`cloth_cs.hlsl:116–172, 359–542` | 有對應；離散 row/radial interpolation 與 padding .005/.010。 |
@@ -560,7 +561,7 @@ Makefile 將 C source 編成 silk_native.exe，編譯 flags 包含 C11、O3、Wa
 | `14.8` wind | `skirt.c:717–757`、`758–902` | 有對應；使用確定性週期 gust 模型，主迴圈 strength=1。 |
 | `14.8` dressHull contact deposit | `skirt.c:234–299, 1211–1250` | 部分／替代；不是從 GPU physics particles deposit，而是 drag segment 5 samples。 |
 | `14.8` pinch/panel separation/flush | `skirt.c:387–456, 665–716, 1126–1250` | 有對應；包含六輪 panel spacing 與 dirty flush。 |
-| `14.9` orthographic camera | `renderer.c:117–223`、`renderer_pick.c:20–33, 66–112` | 有對應；pitch 仍 clamp ±.58 rad。 |
+| `14.9` orthographic camera | `renderer.c:117–223`、`renderer_pick.c:20–33, 66–112`、`win32_app.c:102–106` | 有對應；yaw 不限制累積；pitch 共用 `silk_renderer_clamp_camera_pitch()`，限制 ±89.9°，距 ±90° look-at pole 保留 0.1°，非有限值回到 0。 |
 | `14.9` camera right/up pan | `renderer.c:162–194`、`win32_app.c:122–172` | 有對應；右鍵 pan 沿 camera basis。 |
 | `14.9` transparent leg render-order by yaw | `geometry.c:2812–2894`、`scene.c:10–72`、`renderer_draw.c:236–362`、`tests/geometry_test.c:224–396` | 已補齊 per-leg 排序；scene 建立時記錄兩段連續且三角形對齊的 index ranges，scene completeness 與 geometry test 驗證分割及頂點歸屬；renderer 依 HTML 同一 yaw 判斷式遠側先、近側後。 |
 | `4.4/9.6/14.9` transparent DoubleSide back/front passes | `renderer.c:797–844, 1300–1301`、`renderer_draw.c:115–146, 236–362`、`stocking.hlsl:116–127, 203–259` | 已補齊每腿 back/front two-pass；每腿依序使用 `CULL_FRONT`、`CULL_BACK` rasterizer states，保留既有 alpha blend、LESS_EQUAL depth test 與 no-depth-write。pixel shader 依視線方向翻轉 `normal_light`，不需更改 HLSL ABI。仍未做實機多角度透明畫面比對，且不是 per-triangle sorting／OIT。 |

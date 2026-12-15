@@ -1,6 +1,7 @@
 #ifndef SILK_RENDERER_H
 #define SILK_RENDERER_H
 #define COBJMACROS
+#define SILK_RENDERER_MAX_PITCH_RADIANS 1.5690509975f
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <d3d11.h>
@@ -145,6 +146,7 @@ typedef struct SilkRenderer
 int silk_renderer_init(SilkRenderer *renderer, HWND window, const SilkSceneData *scene);
 void silk_renderer_destroy(SilkRenderer *renderer);
 void silk_renderer_resize(SilkRenderer *renderer, UINT width, UINT height);
+float silk_renderer_clamp_camera_pitch(float pitch);
 void silk_renderer_pan_camera(SilkRenderer *renderer, int delta_x, int delta_y);
 int silk_renderer_draw(SilkRenderer *renderer,
 					   SilkSceneData *scene,

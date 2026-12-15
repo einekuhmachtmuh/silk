@@ -1,103 +1,39 @@
-# LAST WORK REPORT
+# 最後工作報告
 
-Date: 2026-12-15
-Branch: native-d3d11-foundation
+## 本次基準與選定項目
 
-## 1. 任務與基準
+- Repository：`einekuhmachtmuh/silk`
+- Branch：`native-d3d11-foundation`
+- 本次工作起始 HEAD：`6ad0315c2f2e28e994ce1deb95da4a237af38283`
+- 原始參考頁面：`silk.html`，blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`（完整 43,937 行）
+- 依 `docs/IMPLEMENT_DETAIL.md` 第 12 章選定 `14.9 orthographic camera)：原生程式的 pitch clamp ±0.58 rad 明顯限制專案要求的自由垂直檢視，且此處可獨立修正，不必改動布料／絲襪 solver。
 
-排查 .cso 重複編譯及建置流程無法結束問題；修正 Makefile 依賴、release build 流程，加入 incremental compilation regression check，並更新實作文件。
+## 原始流程與數值判斷
 
-- 工作開始 branch HEAD：ca2a75ee41855d05d873a740b7bb17f3acd1e1e0。
-- 工作開始讀取的舊報告 blob：6832ee6b3a79ba62cd3f4996afa881b46cd76381。
-- 本次覆寫前再次讀取的報告 blob：1b6f8bb5e96ce3bf80844d78032369ecb0329fcc。
-- 本次重新取得完整 silk.html：43,937 lines；blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec。
-- 原始碼／建置 commits：
-  - d32c662fe5f771c1595d8773e1a47ee3856f5a12：Makefile grouped shader outputs、移除 recursive verify、release make invocation。
-  - 2aec4f95218daa93f310d1e38fc01cf2009ca11d：縮小 shadercheck executable 的 header prerequisites。
-  - e2466484f3ae0372ec7afe9ed00d0316bf4fc924：CI formatter 對 shadercheck 的 Allman formatting，只有格式變動。
-  - 2d0221fb2cb682b556aeb7497f60e471219122df：加入 incremental shader compilation CI regression。
-- 文件更新 commits：
-  - 263f18577284b2c085abe8d2336a0e00ea24d40e：更新 IMPLEMENT_DETAIL 與初版本工作報告。
-  - 2ba05375558fa19eff6bdddf1b80655276c1a0af：更正 IMPLEMENT_DETAIL 的 source/build baseline。
-- 本次最終報告覆寫前 branch HEAD：2ba05375558fa19eff6bdddf1b80655276c1a0af。
+`silk.html` 的 `positionCamera()` 將相機放在 yaw/pitch 球面位置，再 lookAt cameraFocus；原頁面的 orbit pitch 另受窄範圍限制，但本專案明確要求更自由的 pitch。native 的 `silk_renderer_build_look_at_matrix_lh()` 使用固定 world-up=(0,1,0)，其 right axis 由 world-up 與 forward 的叉積取得；視線精確垂直時該叉積退化。因此不採用 ±90°，而採 ±89.9°，保留 0.1° 的數值間隔。
 
-## 2. 閱讀與核對
+原頁面在固定 camera orientation 的 orthographic projection 下，pointer ray 與 camera-facing plane 的交點位移等於 camera right/up basis 乘以每 pixel 的 orthographic world scale。native `silk_renderer_calculate_drag_target()` 已採這個解析式，並保留相同的 camera-depth offset；因此本次不為形式相似而改寫拖曳數學，也不更動 GPU solver。
 
-- 重新取得完整 silk.html（43,937 lines；blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec）。本次修正沒有更改 HTML reference semantics、native render pipeline 或任何畫面／物理算法。
-- 開始工作前及本次覆寫前讀取 docs/LAST_WORK_REPORT.md。
-- 讀取 docs/IMPLEMENT_DETAIL.md 的 Makefile、shader compile/deployment、renderer runtime loading 與 error paths。
-- 讀取 docs/NAMING_CONVENTIONS.md、docs/GITHUB_MARKDOWN_LATEX_RULES.txt、根目錄 Makefile、scripts/build.sh、.github/workflows/windows-ucrt.yml、tools/shadercheck.c。
-- 核對全部 11 個 shader entry cases 與輸出名稱；四個 HLSL source 均沒有 #include，renderer.h 使用 silk_types.h。因此 shadercheck executable 的相關 header prerequisite 精確列為這兩個 header，無須監看全部 src/*.h。
-- 本次變動屬 build dependency correction，不改 HLSL 與 native runtime shader load contract，故無需修改 docs/SILK_REF.md。
+## 實際修改
 
-## 3. 根因
+- `src/renderer.h`：定義 `SILK_RENDERER_MAX_PITCH_RADIANS`（1.5690509975 rad）並公開共用 pitch clamp。
+- `src/renderer_pick.c`：實作 `silk_renderer_clamp_camera_pitch()`；有限值限制於 ±89.9°，NaN／Infinity 回到 0。pick、skirt drag 與 stocking drag basis 都使用相同 clamp。
+- `src/renderer.c`：camera transform 與 camera pan 使用同一限制，並在 camera transform 寫回正規化後的 renderer pitch。
+- `src/win32_app.c`：左鍵 orbit 不再限制於 ±0.58 rad；wheel distance 仍維持原有 [1,15]。
+- `tests/renderer_pick_test.c`、`Makefile`：新增 pitch 邊界、非有限輸入、遠大 yaw 與 pick／drag camera vector 有限性測試，納入 `all`。
+- `docs/IMPLEMENT_DETAIL.md`：更新相機控制、pick／drag 數學說明及第 12 章缺口判定。
+- `docs/SILK_REF.md`：同步記錄 native pitch 極限與數值理由。
+- 本文件依要求完整覆寫，不沿用或追加上一份報告內容。
 
-原 Makefile 有實際無限遞迴：
+## 驗證狀態
 
-1. check-shaders 被列為 .PHONY，而 $(BUILD_DIR)/$(TARGET) 將它列為 prerequisite。故每次 Make 都認定 executable target 過期並重新 link。
-2. executable link recipe 內呼叫 $(MAKE) verify；verify 又依賴 executable target。
-3. 子 Make 再度判定 executable 因 phony check-shaders 而過期，重新 link，並再次進入 verify。這形成 executable → verify → executable 的遞迴。
-4. 同時 check-shaders 每次執行 shadercheck.exe，所以 11 個 HLSL entry points 亦每次被重編譯。
+- 已對照 branch 上完整 `silk.html`、`IMPLEMENT_DETAIL.md`、`SILK_REF.md`、命名規範及 Allman 格式設定。
+- 新增測試已接入 Makefile；本次 Git commit 推送後的 Windows UCRT workflow 尚待執行，因此此刻不宣稱編譯或測試已通過。
+- 本工作容器無法解析 GitHub 網域，且沒有可用的 MinGW UCRT64 toolchain；故無法在本地執行 `scripts/build.sh` 或直接做 Windows 畫面測試。
+- 即使 CI 成功，也只能證明建置與自動測試，不等於已完成實機 ±89.9° 畫面／交互視覺驗收。
 
-這可解釋 shader 一直重編譯且 make 無法結束；不是 D3DCompiler 自身的 infinite compile loop。
+## 尚未完成與限制
 
-## 4. 實際修正
-
-### Makefile
-
-- 新增固定的 11 個 SHADER_ENTRIES 與 SHADER_BINARIES 清單，讓 executable/package 明確依賴及複製已知輸出。
-- 改以逐檔 target staging HLSL：build/shader/%.hlsl 依賴對應 shaders/%.hlsl；來源未改變就不重複 copy。
-- 以 GNU Make grouped target $(SHADER_BINARIES) &: 管理 11 個 output。HLSL staging 或 shadercheck tool/header 過期，或任一預期輸出缺失時，才執行一次 compiler 並整組重產；產出後逐一驗證 11 個檔案存在且非空。
-- check-shaders 保留為 phony aggregate，但只依賴輸出，不再直接執行 compiler；executable target 直接依賴 11 個 .cso，不依賴 phony check-shaders。
-- 移除 executable link recipe 內的 $(MAKE) verify；改由 all 獨立執行 verify，解除循環。
-- shadercheck.exe prerequisites 精確列為 tools/shadercheck.c、src/renderer.h、src/silk_types.h；不相關 header 變動不會使 shader compiler 過期。
-- Grouped target &: 要求 GNU Make 4.3 或更新版本；本次 Windows UCRT64 CI 的 Make 版本支援該語法且 build 成功。
-
-### scripts/build.sh
-
-- release mode 從 make clean all package 改為 make clean package。因 package 本身依賴 all，避免重複指定 all 造成不必要的 make traversal。
-- clean/verify modes 未改變。
-
-### CI workflow
-
-新增 Verify incremental shader compilation：
-1. 完整 build/package 後，執行 make check-shaders 必須沒有任何 HLSL OK: 訊息。
-2. 刪除一個 .cso，再執行 check 必須產生恰好 11 個 HLSL compilation。
-3. 再執行一次必須回到零次 HLSL compilation。
-
-該 check 驗證無變更增量狀態、單一輸出缺失時 grouped rebuild 一次，以及重建後再次保持 up-to-date。
-
-## 5. 未改動的執行期契約
-
-- 沒有修改 11 個 shader entrypoint、HLSL source、src/renderer.c 的 DXBC load path、D3D shader creation、input layout、C/HLSL ABI、材質、physics、camera 或 UI。
-- 仍在 build time 產生 11 個 DXBC .cso；runtime 仍從執行檔旁 shader/ 載入；package 仍包含 executable、shader binaries 與 textures。
-- 未修改 silk.html，也未增加使用者可見功能。
-
-## 6. 驗證
-
-- 獨立 GNU Make 4.4.1 dependency fixture：首次 build compile 一次；第二次 build 不重新 compile/link；刪除單一 .cso 觸發一次 grouped rebuild。此為 Make graph 模擬測試，不冒充原生 Windows application build。
-- GitHub Actions run 49574782472（commit d32c662...）成功：style、UCRT64 build/package、artifact upload。
-- GitHub Actions run 49575057376（commit 2aec4f9...）成功：style、UCRT64 build/package、artifact upload。
-- GitHub Actions run 49575502086（commit 2d0221f...）成功：style、UCRT64 build/package、incremental shader regression、artifact upload 全部通過。
-- 下載並檢查 run 49575502086 的 artifact ZIP：包含 silk_native.exe、11 個 shader/*.cso、3 個 textures；沒有部署 HLSL source。
-- 本機沒有 MinGW UCRT64 toolchain，未於本機執行 Windows native build。
-- 未執行實際 GPU adapter/runtime 測試、shader driver compilation profiling 或 frame-time benchmark；本次結果只證明 build pipeline 與其 CI checks，不證明 GPU-specific driver cache 或效能改善數值。
-
-## 7. 修改文件
-
-- docs/IMPLEMENT_DETAIL.md：更正 §11 的 Makefile graph、grouped output、shadercheck prerequisites、release/package 流程及 incremental behavior；更新 source/build baseline 與 CI status。
-- docs/LAST_WORK_REPORT.md：本次完整覆寫，不 append 前次報告。
-- docs/SILK_REF.md 未改：reference execution semantics 未變。
-
-## 8. 來源與連結
-
-- Branch：https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-foundation
-- Makefile/build correction：https://github.com/einekuhmachtmuh/silk/commit/d32c662fe5f771c1595d8773e1a47ee3856f5a12
-- Precise shadercheck header dependencies：https://github.com/einekuhmachtmuh/silk/commit/2aec4f95218daa93f310d1e38fc01cf2009ca11d
-- CI formatting commit：https://github.com/einekuhmachtmuh/silk/commit/e2466484f3ae0372ec7afe9ed00d0316bf4fc924
-- Incremental compilation regression workflow：https://github.com/einekuhmachtmuh/silk/commit/2d0221fb2cb682b556aeb7497f60e471219122df
-- IMPLEMENT_DETAIL baseline correction：https://github.com/einekuhmachtmuh/silk/commit/2ba05375558fa19eff6bdddf1b80655276c1a0af
-- UCRT64 CI with incremental regression：https://github.com/einekuhmachtmuh/silk/actions/runs/49575502086
-- Verified portable artifact run：https://github.com/einekuhmachtmuh/silk/actions/runs/49575502086
-- docs/IMPLEMENT_DETAIL.md：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md
-- docs/LAST_WORK_REPORT.md：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/LAST_WORK_REPORT.md
+- 精確 ±90° 視線刻意不支援；固定 world-up 的 look-at basis 在該點有數學奇異性。
+- 第 12 章的 `14.7 reflex pose / body balance` 仍未實作。其變更會跨及 body mesh、CPU/GPU stocking particle state、collider rows、normals 與 buffer 同步；本次未將它與相機限制修正混成一個未經 state-transition 驗證的大型變更。
+- 本次未改動 yaw 累積、camera pan 位移公式、drag depth offset、physics、shader ABI 或 render pass。

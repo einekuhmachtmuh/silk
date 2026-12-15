@@ -3,6 +3,17 @@
 #include <string.h>
 #define SILK_RENDERER_CAMERA_BASE_DISTANCE 7.0f
 #define SILK_RENDERER_CAMERA_BASE_HEIGHT 3.96f
+
+float silk_renderer_clamp_camera_pitch(float pitch)
+{
+	if (!isfinite(pitch))
+		return 0.0f;
+	if (pitch < -SILK_RENDERER_MAX_PITCH_RADIANS)
+		return -SILK_RENDERER_MAX_PITCH_RADIANS;
+	if (pitch > SILK_RENDERER_MAX_PITCH_RADIANS)
+		return SILK_RENDERER_MAX_PITCH_RADIANS;
+	return pitch;
+}
 static float silk_renderer_dot_vec3(SilkVec3 a, SilkVec3 b)
 {
 	return a.x * b.x + a.y * b.y + a.z * b.z;
@@ -66,7 +77,7 @@ static int silk_renderer_intersect_ray_triangle(SilkVec3 origin,
 int silk_renderer_pick_surface(
 	const SilkRenderer *r, const SilkSceneData *scene, int mouse_x, int mouse_y, SilkPickHit *hit)
 {
-	float cp, sp, sy, cy, aspect, ortho_height, ndc_x, ndc_y;
+	float pitch, cp, sp, sy, cy, aspect, ortho_height, ndc_x, ndc_y;
 	SilkVec3 origin, target, forward, right, up, direction, hit_point;
 	float best = 1.0e30f;
 	uint32_t i;
@@ -76,8 +87,9 @@ int silk_renderer_pick_surface(
 	hit->surface = SILK_PICK_SURFACE_NONE;
 	if (r == NULL || scene == NULL || !r->initialized || r->width == 0u || r->height == 0u)
 		return 0;
-	cp = cosf(r->pitch);
-	sp = sinf(r->pitch);
+	pitch = silk_renderer_clamp_camera_pitch(r->pitch);
+	cp = cosf(pitch);
+	sp = sinf(pitch);
 	sy = sinf(r->yaw);
 	cy = cosf(r->yaw);
 	aspect = (float)r->width / (float)r->height;
@@ -322,11 +334,12 @@ int silk_renderer_pick_particle(
 SilkVec3 silk_renderer_calculate_skirt_drag_delta(const SilkRenderer *r, int dx, int dy)
 {
 	SilkVec3 result = {0.0f, 0.0f, 0.0f}, forward, right, up;
-	float cp, sp, sy, cy, scale, move_x, move_y, distance, depth, clamp_scale;
+	float pitch, cp, sp, sy, cy, scale, move_x, move_y, distance, depth, clamp_scale;
 	if (r == NULL || r->height == 0u)
 		return result;
-	cp = cosf(r->pitch);
-	sp = sinf(r->pitch);
+	pitch = silk_renderer_clamp_camera_pitch(r->pitch);
+	cp = cosf(pitch);
+	sp = sinf(pitch);
 	sy = sinf(r->yaw);
 	cy = cosf(r->yaw);
 	forward = (SilkVec3){-sy * cp, -sp, -cy * cp};
@@ -349,12 +362,13 @@ SilkVec3 silk_renderer_calculate_skirt_drag_delta(const SilkRenderer *r, int dx,
 SilkVec3 silk_renderer_calculate_drag_target(const SilkRenderer *r, SilkVec3 origin, int dx, int dy)
 {
 	SilkVec3 target = origin;
-	float cp, sp, sy, cy, right_x, right_z, up_x, up_y, up_z, eye_x, eye_y, eye_z;
+	float pitch, cp, sp, sy, cy, right_x, right_z, up_x, up_y, up_z, eye_x, eye_y, eye_z;
 	float scale;
 	if (r == NULL || r->height == 0u)
 		return target;
-	cp = cosf(r->pitch);
-	sp = sinf(r->pitch);
+	pitch = silk_renderer_clamp_camera_pitch(r->pitch);
+	cp = cosf(pitch);
+	sp = sinf(pitch);
 	sy = sinf(r->yaw);
 	cy = cosf(r->yaw);
 	/* D3D left-handed camera basis: screen-right, screen-up and camera-to-eye. */

@@ -15,9 +15,9 @@ CPPFLAGS := -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602
 CFLAGS := -std=c11 -O3 -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections
 LDFLAGS := -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va
 LDLIBS := -ld3d11 -ldxgi -ld3dcompiler -lwindowscodecs -lole32 -luser32 -lgdi32 -lkernel32 -luuid
-.PHONY: all clean package verify stage-shaders stage-textures check-shaders check-stitch check-wool check-resources check-geometry
+.PHONY: all clean package verify stage-shaders stage-textures check-shaders check-stitch check-wool check-resources check-geometry check-renderer-pick
 -include $(DEPFILES)
-all: $(BUILD_DIR)/$(TARGET) check-shaders check-stitch check-wool check-resources check-geometry verify
+all: $(BUILD_DIR)/$(TARGET) check-shaders check-stitch check-wool check-resources check-geometry check-renderer-pick verify
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 $(BUILD_DIR)/shader: | $(BUILD_DIR)
@@ -60,6 +60,10 @@ $(BUILD_DIR)/geometry_test.exe: tests/geometry_test.c src/geometry.c src/scene.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -static -static-libgcc -o $@ tests/geometry_test.c src/geometry.c src/scene.c src/stitch.c src/skirt.c src/jobs.c -lm
 check-geometry: $(BUILD_DIR)/geometry_test.exe
 	./$(BUILD_DIR)/geometry_test.exe
+$(BUILD_DIR)/renderer_pick_test.exe: tests/renderer_pick_test.c src/renderer_pick.c src/renderer.h src/silk_types.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -static -static-libgcc -o $@ tests/renderer_pick_test.c src/renderer_pick.c -lm
+check-renderer-pick: $(BUILD_DIR)/renderer_pick_test.exe
+	./$(BUILD_DIR)/renderer_pick_test.exe
 verify: $(BUILD_DIR)/$(TARGET)
 	@echo "Checking imported DLLs..."
 	@objdump -p $(BUILD_DIR)/$(TARGET) | grep "DLL Name" || true

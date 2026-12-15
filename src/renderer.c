@@ -161,14 +161,16 @@ static float silk_renderer_get_camera_target_y(const SilkRenderer *r)
 
 void silk_renderer_pan_camera(SilkRenderer *r, int delta_x, int delta_y)
 {
-	float cp, sp, sy, cy, scale;
+	float pitch, cp, sp, sy, cy, scale;
 	SilkVec3 right, up;
 
 	if (r == NULL || !r->initialized || r->height == 0u || (delta_x == 0 && delta_y == 0))
 		return;
 
-	cp = cosf(r->pitch);
-	sp = sinf(r->pitch);
+	r->pitch = silk_renderer_clamp_camera_pitch(r->pitch);
+	pitch = r->pitch;
+	cp = cosf(pitch);
+	sp = sinf(pitch);
 	sy = sinf(r->yaw);
 	cy = cosf(r->yaw);
 	right = (SilkVec3){-cy, 0.0f, sy};
@@ -196,15 +198,22 @@ silk_renderer_build_orthographic_matrix_lh(float out[16], float width, float hei
 void silk_renderer_update_camera(SilkRenderer *r, SilkCameraCB *cb, const float tint[4])
 {
 	float view[16], projection[16], world_view[16];
-	const float cp = cosf(r->pitch);
+	float pitch;
+	float cp;
 	const float height = silk_renderer_get_camera_height(r);
 	const float aspect = (float)r->width / (float)(r->height ? r->height : 1u);
 	const float camera_distance = SILK_RENDERER_CAMERA_BASE_DISTANCE;
-	const SilkVec3 target = {
+	SilkVec3 target;
+	SilkVec3 eye;
+
+	r->pitch = silk_renderer_clamp_camera_pitch(r->pitch);
+	pitch = r->pitch;
+	cp = cosf(pitch);
+	target = (SilkVec3){
 		r->camera_pan_world.x, silk_renderer_get_camera_target_y(r) + r->camera_pan_world.y, r->camera_pan_world.z};
-	const SilkVec3 eye = {target.x + sinf(r->yaw) * camera_distance * cp,
-						  target.y + sinf(r->pitch) * camera_distance,
-						  target.z + cosf(r->yaw) * camera_distance * cp};
+	eye = (SilkVec3){target.x + sinf(r->yaw) * camera_distance * cp,
+					 target.y + sinf(pitch) * camera_distance,
+					 target.z + cosf(r->yaw) * camera_distance * cp};
 
 	silk_renderer_set_identity_matrix(r->world);
 	silk_renderer_build_look_at_matrix_lh(view, eye, target);
