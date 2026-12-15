@@ -111,12 +111,16 @@ $$
 n_x^{\mathrm{new}}=0
 $$
 
-$$
+$
 (n_y^{\mathrm{new}},n_z^{\mathrm{new}})
 =
-\frac{(n_y^{\mathrm{old}},n_z^{\mathrm{old}})}
-{\max\left(10^{-30},\sqrt{(n_y^{\mathrm{old}})^2+(n_z^{\mathrm{old}})^2}\right)}
-$$
+\begin{cases}
+\dfrac{(n_y^{\mathrm{old}},n_z^{\mathrm{old}})}
+{\sqrt{(n_y^{\mathrm{old}})^2+(n_z^{\mathrm{old}})^2}},
+& \sqrt{(n_y^{\mathrm{old}})^2+(n_z^{\mathrm{old}})^2}>0,\\
+(0,0), & \text{otherwise}
+\end{cases}
+$
 
 原始 HTML 對 side > 0 使用 columns U/8 與 3U/8；對 side < 0 使用 5U/8 與 7U/8。起始 row 為：
 
