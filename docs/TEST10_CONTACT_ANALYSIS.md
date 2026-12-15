@@ -1,249 +1,477 @@
-# test10_1／test10_2：原始 HTML 與 native 接觸流程核驗
+# test10 接觸、幾何與模擬流程：HTML／native 深入核驗
 
 日期：2026-12-15  
-核驗基準 branch：native-d3d11-foundation  
-核驗基準 HEAD：261628815a3319bf8a304cb051cfe73216a509e4  
-原始頁面 blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec（43,937 lines）  
-本文件涵蓋：rest geometry、briefs 取樣、leg normal seam、stitch patch、particle collider、face-interior 接觸及 GPU 更新順序。
+核驗 branch：native-d3d11-foundation  
+核驗 HEAD：58ede9e1e73d87787f1209d39e2ca3486e2306a3  
+原始頁面：silk.html（blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec）  
+範圍：body／leg rest geometry、briefs fitting、stitch topology、drag patch、own／peer collision、face-interior correction、GPU particle update、CPU skirt simulation。
 
-## 1. 結論摘要與證據範圍
+## 1. 結論與證據界線
 
-本次核驗確認並修正一項會改變 test10_1 靜態內褲幾何的 source-parity 缺口：
+本文件把三類命題分開：
 
-- HTML 的每側 leg skin grid 在計算法線後會執行 closeNormalSeam()。
-- 此函式不只平均 U=0 與 U=1 的接縫法線，亦會把上襠連接區兩個指定 UV columns 的法線 x 分量清零，再重新正規化 y/z。
-- HTML briefs panel 在腿部高度使用 fittedTriangle() 插值 leg.skin.geometry 的 position 和 normal，並沿 normal 加上 edge ease。
-- native briefs 對應函式同樣以三角形插值 body leg chart 的 position 和 normal，但原本沒有執行 closeNormalSeam() 的等價操作。
-- 因此 native briefs rest vertices 在上述法線區域可能與 HTML 不同。這是已由程式碼確認的幾何差異；它是 test10_1 的合理成因之一，但尚未以實際接觸距離或目標 GPU 畫面證明它是唯一根因，也不能宣稱本次修正已消除視覺穿透。
+1. **程式碼事實**：可由 HTML、C、HLSL 的函式、資料結構及呼叫順序直接確認。
+2. **數學推論**：由已列出的定義與運算推出，例如「頂點通過碰撞測試不蘊含整個三角形通過」。
+3. **視覺根因假說**：必須由相同互動姿態下的實際 GPU 畫面或幾何診斷資料驗證，不能只靠靜態程式碼或 CI 宣稱成立。
 
-test10_2 則仍有另一個不同缺口：
+目前可確認的重點：
 
-- native 已有與 HTML clearLegSurface() 對應的 own／peer radial particle collider。
-- HTML 一般 legPatch 另有 clearPatchFaces()，以每個 quad 的三條邊中點及兩個三角形中心做離散接觸檢查，最多三輪；native 沒有相同 face-interior pass。
-- HTML risePatch() 明確使用 contactFaces=[]，而 physics() 不會對 rise patch 呼叫 clearPatchFaces()。不能把一般腿部 patch 的 face pass 誤當成上襠穿透的原始解法。
-- 先前 native serial face pass 已撤回；目前 HLSL 沒有該 kernel。這次沒有重新加入單執行緒掃描，因為它不符合 GPU 平行化與效能要求。
+- test10_1 的 briefs rest geometry 曾因 native 缺少 HTML 的 leg normal seam post-processing 而產生 source-parity 差異；native 已補上該處理及 regression test。這只證明幾何建構規則已對齊，不證明實際穿出已消失。
+- test10_2 的 native 已有 own／peer per-height radial particle collider，不能再描述為完全沒有腿部碰撞。
+- native 目前沒有 HTML clearPatchFaces() 的 face-interior pass。HTML 的 face pass 只用於一般 legPatch，不適用於 risePatch。
+- HTML 的裙子模擬在每個固定步進中，先執行 tights physics 並把變形粒子位置 deposit 到 dressHull，再執行 skirt step。native 則是 GPU tights solver 與 CPU skirt solver 分離；native skirt solver 接收 stocking drag 的輸入參數，但目前沒有把 GPU tights 每個變形粒子逐一 readback 並重建 HTML 的逐粒子 deposit。
+- native 使用 D3D11 compute shader、64-thread groups、particle ping-pong buffers；每個固定 cloth step 執行兩次 half-step dispatch。這避免 CPU 每步讀回 GPU 粒子，但不能因此推定它與 HTML 的每一個 serial mutation 順序完全相同。
 
-截圖可以確認可見現象，不能單獨判定接觸發生在 rest geometry、動態位置、stitch copy、有效三角形或深度排序中的哪一層。因此本文將「程式碼已證明的差異」與「尚待實機驗證的根因」分開記錄。
+以上結論不把未驗證的視覺效果寫成已修復結果。本文件不主張 test10_1、test10_2 或 test10_3 已通過實機視覺驗收。
 
-## 2. HTML 與 native 的相關流程
+## 2. 數學記號與基本運算
 
-### 2.1 Rest geometry
+所有位置、位移及方向均以三維分量有序對表示：
 
-HTML 的相關順序是：
+$$
+p=(p_x,p_y,p_z)
+$$
 
-1. 以 grid() 產生左右 leg skin chart，建立三角形 indices。
-2. computeVertexNormals() 依三角形面積計算法線。
-3. closeNormalSeam() 修改接縫及上襠接合區的法線。
-4. modalBriefs.surface() 在腿部高度透過 fittedTriangle() 取樣 leg.skin.geometry。
-5. briefs surface 沿插值後的法線加上 ease，產生 briefs panel vertices。
+向量加法、純量乘法及內積定義為：
 
-native 的對應順序是：
+$$
+p+q=(p_x+q_x,\ p_y+q_y,\ p_z+q_z)
+$$
 
-1. silk_geometry_build_body() 建立左右 body leg charts。
-2. silk_geometry_compute_mesh_normals() 依有效 body indices 計算法線。
-3. 先前缺少 HTML closeNormalSeam() 對應處理。
-4. silk_geometry_sample_brief_surface() 以 silk_geometry_sample_mesh_triangle() 取樣 body chart 的位置與法線。
-5. silk_geometry_build_briefs() 以該結果建立固定 briefs mesh。
+$$
+\alpha p=(\alpha p_x,\ \alpha p_y,\ \alpha p_z)
+$$
 
-本次在第 3 步補上對應操作。HTML 與 native 對應位置：
+$$
+\langle p,q\rangle=p_xq_x+p_yq_y+p_zq_z
+$$
 
-- HTML closeNormalSeam()：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39538
-- HTML leg grid 與 normal 建構：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39525-L39608
-- HTML tightsGeometry()：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39642
-- HTML modalBriefs fittedTriangle()／surface()：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L40017-L40108
-- native body point callback：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/geometry.c#L1114-L1135
-- native body normal pass 與 seam 修正：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/geometry.c#L1555-L1712
-- native triangle interpolation 與 briefs surface sampling：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/geometry.c#L1740-L1908
+Euclidean norm 與正規化為：
 
-### 2.2 動態接觸與 GPU 更新
+$$
+\|p\|=\sqrt{\langle p,p\rangle}
+$$
 
-HTML physics() 的相關順序為：更新 grab patch nodes → 對節點執行 own／peer leg radial projection → 若不是 rise patch，再執行 clearPatchFaces() → 將修正後的 node displacement 寫回 cloth positions。
+$$
+\operatorname{normalize}(p)=
+\begin{cases}
+p/\|p\|,&\|p\|>0\\
+(0,0,0),&\|p\|=0
+\end{cases}
+$$
 
-native 的 cloth compute 由 cloth_cs_main() 處理粒子與 stitch representative；renderer_draw 每個固定模擬步進以兩次 half-step dispatch 做 ping-pong。leg collider 以 StructuredBuffer 提供，沒有每幀 CPU readback。現行程式沒有獨立 face-interior kernel。
+外積直接寫成分量：
 
-- HTML risePatch() 與 legPatch()：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L42395-L42535
-- HTML clearLegSurface()、clearPatchFaces() 與 physics()：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L43033-L43235
-- native leg collider data：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/silk_types.h#L100-L114
-- native cloth compute：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/cloth_cs.hlsl#L1-L388
-- native dispatch：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer_draw.c#L8-L102
-- native stitch topology 與 patch selection：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/stitch.c#L111-L366
+$$
+p\times q=
+(p_yq_z-p_zq_y,\ p_zq_x-p_xq_z,\ p_xq_y-p_yq_x)
+$$
 
-## 3. test10_1：briefs 與 tights rest geometry
+對三角形頂點 $p_0,p_1,p_2$，未正規化面法線為：
 
-### 3.1 Triangle interpolation
+$$
+n_f=(p_1-p_0)\times(p_2-p_0)
+$$
 
-HTML fittedTriangle() 與 native silk_geometry_sample_mesh_triangle() 採用相同 grid cell 對角線。對 cell 的局部座標 $(u,v)$，令 $d_u$、$d_v$ 為 cell 內偏移，會依 $d_u\ge d_v$ 選擇對應三角形，並以 barycentric weights 插值頂點位置及法線：
+此向量長度等於三角形面積的兩倍；把相鄰面法線直接相加再正規化，等價於以面積作權重的 vertex normal 累積，不是單純平均各面單位法線。
+
+本文以 $\sum$ 表示有限求和，以 $\lambda_i$ 表示 barycentric weights。沒有使用矩陣、行列式或其等價記法。
+
+## 3. HTML 的 rest geometry 與 briefs 建構
+
+### 3.1 Leg chart 的建立順序
+
+HTML 的 grid(U,V,point,side)：
+
+1. 逐列、逐欄呼叫 point(i/U,j/V)，建立 $(U+1)(V+1)$ 個頂點。
+2. 依每個 grid cell 建立兩個三角形；在 saddle 區域依 side／angle 條件跳過部分 cell。
+3. 依有效 triangle indices 呼叫 computeVertexNormals()。
+4. 呼叫 closeNormalSeam()，修正週向接縫及 saddle columns 的法線。
+5. 最後計算 bounding sphere。
+
+因此，頂點陣列中存在某個頂點，不等於它必然被有效 triangle index 引用。分析穿透或可見性時，必須追查實際 indices，不能只看 vertex count。
+
+HTML closeNormalSeam(geometry,columns,rows) 對每一 row，把 U=0 與 U=U 的法線相加、正規化，再寫回兩端：
+
+$$
+s_j=n_{0,j}+n_{U,j}
+$$
+
+$$
+n_{0,j}^{new}=n_{U,j}^{new}
+=\frac{s_j}{\max(10^{-8},\|s_j\|)}
+$$
+
+對具有 legSide 的 chart，另依 side 選擇兩個 columns：
+
+- side > 0：$U/8$、$3U/8$。
+- side < 0：$5U/8$、$7U/8$。
+
+從 saddleEndRow 起，把指定頂點的 x 分量清零，再正規化 y/z：
+
+$$
+r=\sqrt{n_y^2+n_z^2}
+$$
+
+$$
+n^{new}=
+\begin{cases}
+(0,n_y/r,n_z/r),&r>0\\
+(0,0,0),&r=0
+\end{cases}
+$$
+
+這是 rest geometry normal 的後處理，不是每幀碰撞，也不是對 particle position 的動態投影。
+
+### 3.2 Briefs 的 fitted triangle
+
+HTML modalBriefs.surface() 在腿部高度使用 fittedTriangle() 取樣 leg skin geometry。它與 native silk_geometry_sample_mesh_triangle() 使用相同的 grid cell 對角線：
+
+- 若 $d_u\ge d_v$，取頂點 $k,k+1,k+U+2$。
+- 否則取頂點 $k,k+U+1,k+U+2$。
+
+其中 $d_u,d_v$ 是 cell 內的局部座標。兩種情況使用的權重可統一寫成：
+
+$$
+(\lambda_0,\lambda_1,\lambda_2)
+=
+(1-\max(d_u,d_v),\ |d_u-d_v|,\ \min(d_u,d_v))
+$$
+
+$$
+\lambda_i\ge0,\qquad
+\sum_{i=0}^{2}\lambda_i=1
+$$
+
+位置與法線分別插值：
 
 $$
 p(u,v)=\sum_{i=0}^{2}\lambda_i p_i
 $$
 
 $$
-n(u,v)=\operatorname{normalize}\left(\sum_{i=0}^{2}\lambda_i n_i\right)
+n(u,v)=
+\operatorname{normalize}
+\left(\sum_{i=0}^{2}\lambda_i n_i\right)
 $$
 
-當 welded=true，兩邊皆會對法線 x 分量套用以 $|p_x|$ 為參數的 smoothstep 權重。HTML 與 native 這部分的三角形選擇及權重公式相符。
-
-briefs panel vertex 會再沿插值法線加上 ease：
+在 welded centre，兩端皆會依 $|p_x|$ 對法線 x 分量套用 smoothstep 權重；最後再沿正規化法線加上 ease：
 
 $$
 b(u,v)=p(u,v)+e(u,v)n(u,v)
 $$
 
-所以 position 相同並不足以確保 briefs mesh 相同；被插值的 vertex normals 也會改變最終 rest position。
+因此，法線差異會改變 briefs 的 rest vertex position，不只是改變光照。這就是 normal seam parity 對 test10_1 有幾何意義的原因。
 
-### 3.2 已確認的 normal seam 差異
+### 3.3 Native 對應與已修正差異
 
-HTML closeNormalSeam() 對每一個 row $j$，將 U=0 與 U=128 的法線相加並共同正規化：
+native 的順序：
+
+1. silk_geometry_build_body() 建立左右 body leg charts。
+2. silk_geometry_compute_mesh_normals() 依有效 indices 累積面積加權 normals。
+3. silk_geometry_close_leg_normal_seams() 對兩個 leg charts 執行 seam／saddle normal 後處理。
+4. silk_geometry_sample_mesh_triangle() 以相同 cell diagonal 及 weights 插值 body chart。
+5. silk_geometry_sample_brief_surface() 將插值 normal 與 ease 用於 briefs rest vertices。
+
+本分支已在 body normal pass 後呼叫 seam helper。其 saddle 起始 row 由 torso height 與 grid V 推導，兩側 columns 與 HTML side-specific 選擇相符。此處是 scene construction 工作，不增加每幀 GPU dispatch、readback 或 draw call。
+
+**證據界線：**這項修正恢復的是 briefs rest-surface 的 normal 條件。HTML 沒有把 briefs mesh 建成每幀動態 triangle collider；native 也沒有。因此不能把這項修正描述成「新增 briefs 防穿透碰撞」，也不能單憑它推斷 test10_1 的可見穿出已消失。
+
+## 4. HTML 的拖曳 patch 與 stitch topology
+
+### 4.1 Patch 分流
+
+HTML beginGrab() 依接觸點高度分流：
+
+- 接觸點 $y>2.72$：建立 risePatch()。
+- 否則：建立一般 legPatch()。
+
+這兩種 patch 的 node selection、鄰接關係及 face correction 並不相同，不能把其中一種的碰撞規則套用到另一種。
+
+### 4.2 一般 legPatch
+
+legPatch() 依抓取 UV、當地腿部半徑及垂直距離選取局部 nodes。每個 node 記錄 particle index、權重、load weight、rest normal 分量、row 及 patch 內鄰接 nodes。
+
+權重依 normalized distance $d$ 計算：
 
 $$
-n_{0,j}^{\mathrm{new}}
-=
-n_{128,j}^{\mathrm{new}}
-=
-\frac{n_{0,j}^{\mathrm{old}}+n_{128,j}^{\mathrm{old}}}
-{\max\left(10^{-8},\left\|n_{0,j}^{\mathrm{old}}+n_{128,j}^{\mathrm{old}}\right\|\right)}
-$$
-
-此外，對 saddleEndRow 之後的指定 columns，HTML 將 $n_x$ 設為 0，並只用 $n_y,n_z$ 的範數正規化：
-
-$$
-n_x^{\mathrm{new}}=0
-$$
-
-$
-(n_y^{\mathrm{new}},n_z^{\mathrm{new}})
-=
+w(d)=
 \begin{cases}
-\dfrac{(n_y^{\mathrm{old}},n_z^{\mathrm{old}})}
-{\sqrt{(n_y^{\mathrm{old}})^2+(n_z^{\mathrm{old}})^2}},
-& \sqrt{(n_y^{\mathrm{old}})^2+(n_z^{\mathrm{old}})^2}>0,\\
-(0,0), & \text{otherwise}
+(1-d)^{2.35},&0\le d<1\\
+0,&d\ge1
 \end{cases}
-$
-
-原始 HTML 對 side > 0 使用 columns U/8 與 3U/8；對 side < 0 使用 5U/8 與 7U/8。起始 row 為：
-
-$$
-j_{\mathrm{saddle}}=
-\left\lceil\frac{3.42}{H}V\right\rceil
 $$
 
-其中 $H$ 是 torsoHeight，$V$ 是 leg grid rows。native 原本只做一般面積加權 vertex-normal 計算，沒有上述 seam-normal post-processing。由於 briefs panel 的 ease 會沿這些 normal 偏移，這會直接改變 briefs rest geometry。
+load weight 使用 $(1-d)^{1.35}$。鄰接包含週向左右與高度上下的局部 grid neighbors；週向 seam 以週期索引相接。
 
-### 3.3 本次修正
+一般 patch 另建立 contactFaces。每筆 face record 保存一個 quad 的四個 corner particle indices。它們不是任意全場 triangle list，而是從當前局部 patch nodes 及其 grid neighbors 組成的接觸面集合。
 
-native 新增 silk_geometry_close_leg_normal_seams()，在 body mesh 完成 silk_geometry_compute_mesh_normals() 後執行：
+### 4.3 RisePatch
 
-- 每側每一 row 都平均 U=0 與 U=U 的法線，並同時寫回兩端。
-- 對應 HTML side-specific columns，從 saddleEndRow 到 grid 最後一列將 normal.x 設為 0，並正規化 y/z。
-- 使用既有 grid constants 推導 stride、row 數與 columns；不增加額外配置、GPU buffer、dispatch 或每幀工作。
-- 加入 silk_geometry_test_body_leg_normal_seams()：檢查所有 row 的兩端法線一致，以及指定上襠 columns 的 x 分量和 y/z 範數。
-
-程式與測試：
-
-- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/geometry.c#L1589-L1712
-- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/tests/geometry_test.c#L157-L223
-- 測試呼叫：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/tests/geometry_test.c#L555-L605
-
-此修正恢復了 HTML 在 briefs rest-surface sampling 所使用的 normal 條件。它不會建立 briefs 動態 collider，也不會對動態 tights positions 增加新投影規則。因此，只有在新 build 的實際 test10_1 重現確認後，才能判定視覺症狀改善程度。
-
-### 3.4 briefs collision 的證據界線
-
-HTML 的 tightsSupport() 對 briefs waist／inguinal region 做 rest geometry offset 和 recess；這是建模方式，不是動態 triangle collider。HTML 物理流程亦沒有把 briefs mesh 當成每幀動態 collision surface。native 同樣沒有在 cloth_cs_main() 裡對 briefs triangle mesh 作 signed-distance projection。
-
-因此以下兩個命題不能混淆：
-
-1. 修正 briefs rest geometry 以符合原始 HTML。
-2. 新增 HTML 沒有的動態 briefs collider，以額外限制 tights 不得穿過 briefs。
-
-第一項是本次確認並修正的 source parity 缺口。第二項可能提高物理非穿透性，但會改變原始執行語意，且需先證明現有 rest geometry 修正後仍有動態穿插，並建立 BVH 或其他具可證明界限的空間索引；不能僅憑使用者觀察就把它當作既有功能移植。
-
-## 4. test10_2：粒子碰撞與三角面內部穿透
-
-### 4.1 已有 radial particle collider
-
-HTML clearLegSurface() 使用每側分層 radial collider。native 已建立對應資料：每側 257 個高度 rows，每 row 129 個 radial samples；左右合計 514 rows。GPU 以高度與角度插值 collider radius，處理 own-leg／peer-leg penetration，clearance 分別是 0.005 與 0.010 個模型單位。此資料在 scene construction 建立一次，不需要每個模擬步驟做 CPU/GPU readback。
-
-這代表不能再把「native 完全沒有腿部碰撞」描述成當前狀態。現存差異在 face-interior sample correction，而不是 radial particle collider 全面缺失。
-
-### 4.2 Vertex clearance 不代表 triangle clearance
-
-設三角形三頂點為 $p_0,p_1,p_2$，其內部點為：
+risePatch() 從被抓取三角形的 anchor 對應 riseStitches node 開始，以 breadth-first traversal 沿 stitch adjacency 擴張。對代表粒子 rest position $p$ 與 contact $c$，距離使用橢圓尺度：
 
 $$
-p(\lambda)=\lambda_0p_0+\lambda_1p_1+\lambda_2p_2
+d=
+\sqrt{
+\left(\frac{p_x-c_x}{0.68}\right)^2+
+\left(\frac{p_y-c_y}{0.73}\right)^2+
+\left(\frac{p_z-c_z}{0.68}\right)^2
+}
+$$
+
+只保留 $d<1$ 且低於 tights top cutoff 的節點。每個 stitch node 可有多個 copies；HTML 以代表 node 計算動態，再把位置同步到所有 copies。Rise patch 回傳 contactFaces=[]。
+
+### 4.4 Native stitch graph
+
+native silk_stitch_build_topology() 從實際 stocking triangle indices 建立 shared stitch nodes：
+
+1. 以 hash table 將共享位置／接縫對應到代表 node。
+2. 從有效 triangles 建立 node adjacency edges。
+3. 排序並去重 edges，建立 adjacency offsets/counts。
+4. 為需要共享 seam 或 face normal 的 nodes 建立 incident face lists。
+5. 建立 particle-to-node mapping，供 CPU patch selection 與 GPU compute 使用。
+
+silk_stitch_begin_patch() 從抓取 particle 對應 node 開始沿 adjacency traversal，依相同橢圓距離與權重指數設定 node weights。CPU 更新 stitch node buffer；GPU shader 以 representative particle 更新 node，再把結果寫入該 node 的 copies。
+
+這種設計把共享 stitch 的動態自由度集中到 representative，避免多個 copy 各自演化後產生接縫分離。其精確性仍取決於 node topology、representative 選擇、GPU dispatch 與 rest data 一致性。
+
+## 5. HTML 的 particle collision
+
+### 5.1 Per-height radial collider
+
+HTML clearLegSurface() 依粒子高度定位相鄰 collider rows，對 radial samples 作角向與高度插值。每個 row 儲存 leg centre $(c_x,c_z)$、radial samples 及 broad-phase bound。
+
+令粒子相對中心：
+
+$$
+d=(x-c_x,\ z-c_z),\qquad \rho=\|d\|
+$$
+
+若 $\rho$ 小於表面半徑 $R$，將其沿當前 radial direction 投影至 clearance surface：
+
+$$
+(x',z')=(c_x,c_z)+\frac{R}{\rho}d
+$$
+
+own leg clearance 為 0.005，peer leg clearance 為 0.010。當 peer-leg projection 遇到接近中心或前一位置與目前方向相反時，HTML 改用 previous position 所代表的 entry-side direction，避免粒子穿過對側後被錯誤推出。
+
+### 5.2 Native radial collider
+
+native scene construction 建立每側 257 個高度 rows，每 row 129 個 radial samples，左右合計 514 rows。資料由 C 建立後上傳至 D3D11 StructuredBuffer；HLSL silk_resolve_leg_surface() 依高度插值兩個 rows，再依角度插值 radial radius。
+
+native 保留 own clearance 0.005、peer clearance 0.010、stance-height adjustment、broad-phase bound、peer entry-side fallback 及中心退化方向 fallback。
+
+因此，native 已具備 per-particle own／peer leg collision。它與 HTML 的差異應具體指向 face-interior pass、patch update order 或實際數值差異，而不是籠統說 native 沒有腿部碰撞。
+
+### 5.3 Rest-normal projection
+
+一般 native cloth path 先由 rest grid 的左右與上下鄰點求 surface normal，再以內積取得位移的 signed normal component。當該分量低於允許的 inward tolerance 時，將位置及速度修正至限制面外側。
+
+這是基於 rest surface normal 的局部單側限制；它與 radial collider 是兩個不同約束：
+
+- rest-normal projection：限制相對 cloth rest surface 的 inward displacement。
+- radial collider：限制 particle 相對 body／peer-leg radial surface 的 penetration。
+
+兩者不能互相替代。
+
+## 6. HTML 的 face-interior correction
+
+### 6.1 取樣規則
+
+HTML clearPatchFaces() 只對一般 legPatch 的 contactFaces 執行。對每個 quad 的四個 corner indices $a,b,c,d$，測試：
+
+- 三條 quad edges 的 midpoint：$(a,b)$、$(a,c)$、$(a,d)$。
+- 兩個三角形的 centroid：$(a,b,d)$、$(a,c,d)$。
+
+每個 sample 都呼叫 peer-leg surface projection。若 sample 被推出，便將該 sample 的 x/z 位移加到構成該 sample 的兩個或三個 quad vertices。
+
+每輪掃描所有 faces 後，若有 sample 被修正，再對 patch nodes 重做 own／peer particle correction；最多三輪，若一輪完全沒有修正則提早停止。只處理高度不高於 3.23 的接觸面，並先用 collider row bound 作 broad-phase rejection。
+
+### 6.2 這不是連續面片碰撞保證
+
+三角形內任一 barycentric point 可寫為：
+
+$$
+p(\lambda)=\sum_{i=0}^{2}\lambda_i p_i
 $$
 
 $$
 \lambda_i\ge0,\qquad \sum_{i=0}^{2}\lambda_i=1
 $$
 
-逐頂點限制只能說明三個離散點通過了各自的測試。除非碰撞函數與面片表示滿足特定線性／凸性條件，否則不能由頂點測試推得所有 barycentric interior points 都通過。當布料三角形被拉長或彎曲時，面片內部仍可能穿過腿部表面，即使所有被測粒子都在表面外側。
+只測頂點、邊中點及 centroid，仍只測有限個離散點。除非另外證明 collider signed-distance function 在該三角形上的特定凸性／線性條件，否則不能由這些 sample 全部通過推導整個連續 triangle interior 都不穿透。
 
-因此，test10_2 不能只檢查粒子 radial clearance；還要檢查有效 triangle samples 或其他具有連續面片保證的 collision method。
+所以 HTML 的 clearPatchFaces() 本身也是離散修正 heuristic，而不是嚴格的 continuous collision detection。它可降低長三角形弦線穿過腿部表面的機率，但不能宣稱提供數學上的全域非穿透保證。
 
-### 4.3 HTML clearPatchFaces() 的實際範圍
+### 6.3 Native 的缺口與平行化限制
 
-HTML 一般 legPatch 的每個 quad 會建立兩個三角形，並測試：
+本分支 HLSL 有 particle-level radial collision，但沒有對應 clearPatchFaces() 的 face-interior kernel。先前單一 compute thread serial scan 已撤回；它會把整個 face list 序列化，違反以 GPU parallelism 提升吞吐的方向。
 
-- 三條 quad edges 的中點。
-- 兩個三角形各自的 centroid。
+若採 one-thread-per-face 並直接寫回共享 vertices，相鄰 faces 可能同時修改同一 particle，形成 write race。若採 one-thread-per-particle gather，則必須先定義每粒子如何彙整 incident face corrections；同一 snapshot 的 Jacobi update 不會自然等價於 HTML 在一次 sweep 中立即修改共享 vertices 的 serial order。
 
-對每個 sample 執行 peer-leg surface projection，若 sample 被推出，將位移施加到該 sample 對應的 2 或 3 個 quad vertices。一次 sweep 後，再對 patch nodes 執行 own／peer radial correction；最多三輪。
+平行 gather 必須先固定數學更新規則，例如：
 
-但此程序只屬於一般 legPatch。risePatch() 建立 contactFaces=[]，而 physics() 以 grab.rise 分支排除 clearPatchFaces()。故不能把它描述成 HTML 上襠 face collision。
+1. 每個 face/sample 只讀取同一個 immutable input snapshot。
+2. 每個 sample 對其涉及的 vertices 產生 correction contributions。
+3. 以 particle ownership 或分段 reduction 將 contributions 確定性地彙整。
+4. 對每粒子套用明確定義的平均、最大或其他合併算子。
+5. 下一輪以新 snapshot 執行，並比較與 HTML 三輪 serial heuristic 的位置誤差、最大 penetration、收斂率及 GPU cost。
 
-### 4.4 為何沒有重加 serial face pass
+不同的彙整算子會產生不同的數值解；在測試證明前，不應稱它與 HTML 等價。若採 Jacobi，需明確記錄其為經驗證的平行近似，而不是原始 serial algorithm 的逐步相同實作。
 
-已撤回的 native face-pass 曾讓單一 compute thread 掃描整批 faces 並逐輪修改共享粒子。它避免了多執行緒同時寫入同一頂點，但單一 thread 必須序列化所有 sample 與修正，與 one-thread-per-particle 的主要運算模型相反；它也沒有用完整實際 scene topology 驗證 test10_2。
+## 7. Native GPU cloth 更新與同步
 
-直接改成 one-thread-per-face 又會讓相鄰 faces 寫入相同 particle，形成 write race。改成每粒子 gather 雖可避免多 writer，但若所有 sample 都從同一輸入 snapshot 計算，更新順序便不同於 HTML 在一次 sweep 中立即修改共享頂點的 serial order。故 parallel gather 需要明確規定採用 Jacobi 或其他更新規則，並用實際 stocking indices／patch topology 的 regression fixture 比較位移誤差及收斂性；不能宣稱它與 HTML 逐點等價。
+### 7.1 資料布局
 
-本次沒有把未證明的 gather 或單執行緒掃描放回 production。test10_2 仍屬未完成項目。
+HLSL SilkParticle 含 position、velocity、rest 三組 float4。GPU 資源包括 source particle StructuredBuffer、destination particle RWStructuredBuffer、stitch nodes、particle-to-node mapping、adjacency、incident faces 及 leg collider rows。
 
-## 5. 修正結果與驗證狀態
+C 與 HLSL 的資料欄位、順序、stride、constant-buffer packing 必須一致。這些是 ABI 契約，不可為文件簡化而假設命名一致便代表布局一致。
 
-### 已實作
+### 7.2 Dispatch
 
-- native body leg-chart normal seam 處理已對齊 HTML closeNormalSeam()。
-- 加入 normal seam regression test。
-- 變更只在 scene geometry initialization；沒有改動 C/HLSL ABI、StructuredBuffer stride、shader register、particle count、GPU dispatch 次數或 draw calls。
-- 未加入 briefs collider、face collision serial pass、破洞／撕裂或其他原始頁面沒有的功能。
+silk_renderer_dispatch_cloth() 每個固定 cloth step 執行兩次 half-step：
 
-### 尚待驗證
+1. 由 current particle SRV 讀取 source。
+2. 以另一個 particle UAV 作 destination。
+3. Dispatch $(N+63)/64$ 個 groups，每 group 64 threads。
+4. 解除 SRV/UAV 綁定。
+5. 交換 current particle buffer index。
+6. 第二次 half-step 再反向使用另一組 buffer。
 
-- 尚未在使用者的實體 D3D11 GPU 重跑 test10_1，故不能宣稱 briefs 穿出已解決。
-- 尚未實測 face-interior penetration 的 test10_2 改善程度；native face pass 仍不存在。
-- 尚未 benchmark 本次初始化增加的 CPU 工作。新增步驟只掃描兩個 leg chart 的 row seam 和四組指定 columns，複雜度為 $O(V)$；它不是每幀工作。
-- GitHub Actions 的 Windows UCRT build、formatter、shader compile、geometry tests 與 portable packaging 結果須以此 commit 對應的 workflow conclusion 為準；workflow 尚在執行時不能提前寫成成功。
+每個 thread 只寫自己的 destination particle index，因此 particle integration 本身沒有多 thread 寫同一 particle 的問題。Stitch copies 透過相同 representative 計算結果，不靠多個 threads 競爭寫同一輸出位置。
 
-## 6. 接續診斷的最小必要資料
+### 7.3 兩條 GPU 更新分支
 
-若 test10_1 在新 build 仍出現穿插，下一步應對同一 pose 記錄：
+- **一般 patch**：由 patch_weight() 判定每個 particle 是否在 drag region；用鄰接粒子 displacement coupling、spring、damping、rest normal projection 及 own／peer radial collider 更新位置。
+- **Stitch patch**：由 particle-to-node mapping 找 node；只對有效且有權重的 node 使用 representative particle、stitch adjacency、incident face normals 或 finite-difference fallback 計算 node motion；再將同一 representative state 寫入對應 particle copies。
 
-1. 最接近的 briefs triangle、其 closest point、幾何 normal，以及 tights particle／triangle 的 signed separation。
-2. 相關 particle 的 stitch node ID、representative、copy count、rest position、current position。
-3. 受影響的 briefs/tights triangle indices，確認它們真的參與 draw，而非只存在於未引用的 chart vertices。
-4. 同一區域的 depth state、draw order 及透明布料深度測試。
+未被 patch 選中的 particles 在 drag dispatch 中回到 rest state；停止拖曳後 renderer 會執行一次 rest dispatch，並把 cloth accumulator 清零。這是目前 native shader 的實際狀態流程，不應將其描述成完整持續的自由布料 solver。
 
-若 test10_2 仍出現裸露，應記錄：
+## 8. HTML 與 native skirt coupling
 
-1. 拖曳時 active patch nodes 與各自的 radial clearance。
-2. 造成可見裸露的三角形 vertex positions，以及其 edge midpoint／triangle centroid 到 peer-leg surface 的距離。
-3. 對應 face 是否屬於一般 legPatch；如果是 risePatch，需按 HTML 的實際限制另行分析，不能套用 clearPatchFaces() 的結論。
+### 8.1 HTML
 
-上述診斷需要在實際互動 pose 取得資料；單靠 rest geometry tests 或 WARP synthetic fixture 無法代替。
+HTML 固定模擬步進的順序是：
 
-## 7. 本次主要來源
+1. 清空 dressHull。
+2. 執行 physics(step)，更新 tights particles。
+3. 在 patch nodes 投影與 stitch copies 同步後，將符合高度條件的變形粒子位置 deposit 到 dressHull。
+4. 執行 drape.step()，讓 skirt solver 讀取當前步進累積的 hull/contact data。
+5. 固定步進結束後 flush skirt mesh，再 render。
 
-所有主要結論均可直接由本專案 branch 原始碼重現；本文件沒有引用外部二手說明或未核實的學術引文。
+因此 HTML 的 skirt contact hull 在該固定步進中包含由 tights physics 產生的逐粒子位置資訊。
+
+### 8.2 Native
+
+native skirt 是 CPU simulation：
+
+- simulation grid 為 18 sectors × 9 phases 的週向節點配置，垂直方向 18 intervals。
+- render mesh 為較高解析度網格；每個 render vertex 以四個 simulation nodes 及 bilinear weights 重建。
+- constraint links 以 rest length 與 stiffness 建立，固定步進中進行三輪 link correction。
+- 每輪 constraint 後對 simulation nodes 執行 skirt collision-hull projection。
+- render mesh flush 可分成四個 CPU jobs；完成後重算法線、更新 hem／waistband，標記 GPU mesh dirty。
+- renderer 只在 dirty 時上傳 skirt、hem、waistband 動態 vertex buffers。
+
+native silk_skirt_simulate_fixed_step() 接收 stocking active／held、stocking origin 與 stocking target，並以該拖曳輸入對 skirt nodes 施加影響。這是 input-driven coupling；它不是將 GPU cloth particle buffer 每步 readback 後逐粒子 deposit 到 CPU hull。
+
+### 8.3 兩者差異的意義
+
+HTML 的逐粒子 deposit 與 native 的拖曳輸入近似不是相同資料流。它可能影響 skirt 對局部 tights 變形的反應，但目前不能僅由 test10_3 截圖判定它就是三角形異常的唯一根因。
+
+直接每個固定步驟 readback 整個 GPU particle buffer 會引入 GPU/CPU synchronization，可能抵銷 GPU solver 的效能收益。較好的後續方向是先量化需要多少接觸資訊，再評估 GPU-side compact contact reduction、延遲讀回或共用 GPU collision representation；但任何替代方法都必須與 HTML 的接觸效果比較，不能先假定等價。
+
+## 9. test10 各現象的分開判讀
+
+### 9.1 test10_1：briefs／rise geometry
+
+已確認的 source-parity 差異是 leg normal seam；native 已補上。仍需區分：
+
+- briefs rest geometry 與 HTML 是否一致；
+- tights rise patch 的 active nodes／stitch copies 是否涵蓋實際接觸區；
+- particle 相對 briefs triangles 的 signed separation；
+- 有效 indices、draw order、depth state 是否造成畫面上的「穿出」錯覺。
+
+HTML 沒有獨立 briefs dynamic collider。若未來考慮新增 collider，必須先以實機資料證明 rest-geometry parity 修正後仍有穿插，再評估新增功能是否會改變原始執行效果。
+
+### 9.2 test10_2：腿內側／前側裸露
+
+native 已有 radial particle collision。主要尚待確認的是：
+
+- 實際被拖曳的 triangle 是否屬於一般 legPatch；
+- active patch nodes 的 own／peer clearance；
+- face edge midpoints 與 triangle centroids 的 penetration；
+- face correction 對共享 vertices 的影響；
+- native 是否需要經驗證的 parallel face correction。
+
+若可見裸露來自 risePatch，不能套用 HTML 一般 legPatch 的 clearPatchFaces() 作為原始等價解法。
+
+### 9.3 test10_3：裙內交錯三角形
+
+需分辨 skirt simulation mesh、render interpolation、panel separation、collision hull 與 GPU upload。native skirt mesh 在 CPU 更新後才標記 dirty 並上傳；因此若要定位異常，應記錄同一時刻 simulation nodes、render vertex mapping、collision projection 前後的位置，以及上傳前 mesh indices。不能僅因畫面有交錯三角形就先改 shader 或加強裙子碰撞。
+
+## 10. 效能與正確性評估
+
+| 項目 | HTML | native | 判斷 |
+|---|---|---|---|
+| Rest geometry normals | 面積加權 normals + seam post-process | C 面積加權 normals + 對應 seam helper | 已恢復此項 parity |
+| Briefs fitted triangle | 兩三角形 cell interpolation + normal ease | 相同 diagonal／weights + normal ease | 公式相符；需測實際頂點誤差 |
+| Own／peer particle collision | CPU radial projection | GPU radial projection | 規則大致對應；仍須以相同輸入比較數值 |
+| Face-interior correction | 一般 legPatch 的 serial discrete samples，最多 3 passes | 無此 pass | 明確差異 |
+| Rise patch | stitch graph、代表 node、copies sync、無 face list | stitch graph、representative、GPU copies | 架構對應；需比較更新規則及位置 |
+| Cloth execution | JS CPU simulation | D3D11 compute、64 threads、ping-pong | native 平行度較高；未提供實機 benchmark |
+| Skirt contact coupling | 每固定步驟由 tights nodes deposit 到 dressHull | CPU skirt solver 接收 drag input，不逐粒子 GPU readback | 資料流不同，效果需驗證 |
+| Skirt mesh update | CPU simulation／mesh update | CPU solver、四段 job flush、dirty GPU upload | native 已做 CPU 工作分段；未量測實際收益 |
+
+理論上較高的平行度不等於已證明較高 frame rate。必須量測 GPU dispatch、CPU skirt step、dynamic mesh upload、driver synchronization 及 frame pacing，才可對效能作定量結論。
+
+## 11. 後續驗證所需資料
+
+### test10_1
+
+- 最接近的 briefs triangle indices、三個頂點及 closest point。
+- tights particle／triangle 到 briefs triangle 的 signed separation。
+- 對應 stitch node、representative、copy count、rest/current position。
+- 該三角形是否在有效 draw indices 中，以及 depth state／draw order。
+
+### test10_2
+
+- active patch nodes 與各自 own／peer radial clearance。
+- 可見穿透三角形的三個頂點、三條 edge midpoints、兩個 triangle centroids 到 peer-leg surface 的距離。
+- 該 face 是否屬於一般 legPatch 或 risePatch。
+- 若採 parallel gather，記錄每輪最大 penetration、位置誤差、修正量及 GPU cost。
+
+### test10_3
+
+- skirt simulation nodes 與 render vertex 的四點 mapping／weights。
+- collision hull radii/contact values。
+- constraint correction 前後位置及 panel separation 前後位置。
+- GPU dynamic upload 前的 vertex/index 資料。
+
+上述資料應來自同一個實際互動 pose；靜態 geometry tests、WARP shader compilation 或 CI build 不能替代實機視覺驗收。
+
+## 12. 來源與程式位置
+
+所有分析依據本分支原始碼，沒有引用外部二手說明或未核實的學術引文。
 
 - Branch：https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-foundation
 - Original HTML：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
-- Geometry source：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/geometry.c
-- Stitch topology：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/stitch.c
-- GPU cloth shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/cloth_cs.hlsl
-- GPU dispatch：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer_draw.c
-- Geometry regression tests：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/tests/geometry_test.c
+- HTML leg grid／normal seam：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39525-L39615
+- HTML fitted briefs surface：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L40017-L40115
+- HTML rise／leg patch：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L42395-L42545
+- HTML collision／physics：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L43020-L43245
+- Native geometry：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/geometry.c
+- Native stitch topology：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/stitch.c
+- Native GPU cloth shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/cloth_cs.hlsl
+- Native GPU dispatch／draw：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer_draw.c
+- Native CPU skirt solver：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/skirt.c
+- Native scene build：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/scene.c
 - Naming conventions：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md
+
+## 13. LaTeX／Markdown 格式規則
+
+- 行內公式一律使用單錢字號，例如 $p_x$。
+- 區塊公式的開啟與關閉雙錢字號必須各自獨立成行。
+- 不把單獨的 $ 放在一行作為多行公式 delimiter。
+- 不使用 \\(、\\)、\\[、\\]。
+- 不在公式前後直接接 Markdown heading marker；標題與公式之間保留空行。
+- 不使用矩陣或行列式；向量以分量有序對、內積、外積、求和及算子表示。
