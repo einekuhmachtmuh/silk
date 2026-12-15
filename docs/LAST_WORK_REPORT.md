@@ -405,10 +405,12 @@ Portable artifact：
 
 ### 14.6 CI 與驗證狀態
 
-- Windows UCRT push workflow：run 49439041356（run number 560），https://github.com/einekuhmachtmuh/silk/actions/runs/49439041356。
-- Pull request workflow：run 49439046178（run number 561），https://github.com/einekuhmachtmuh/silk/actions/runs/49439046178。
-- 截至本報告更新前，兩個 workflow 均為 in_progress。Push workflow 的 pinned formatter 安裝已成功，Format and verify source style 正在執行；PR workflow 的 Build and package 正在執行。此時不能把 build、geometry regression、shadercheck、PE audit 或 artifact upload 記為成功。
-- 本工作容器沒有可執行 Windows UCRT64／D3D11 的環境，未在本地執行 Windows binary 或實體 GPU interactive test。最終建置結果須以以上 Actions runs 的 conclusion 更新；視覺效果仍需使用者在目標 D3D11 GPU 驗收。
+- Windows UCRT push workflow：run 49439041356（run number 560），https://github.com/einekuhmachtmuh/silk/actions/runs/49439041356；head SHA 為程式碼修改 commit 261628815a3319bf8a304cb051cfe73216a509e4，conclusion success。
+- Pull request workflow：run 49439046178（run number 561），https://github.com/einekuhmachtmuh/silk/actions/runs/49439046178；同一程式碼 head SHA，conclusion success。
+- Push workflow 的 pinned clang-format 19.1.7／Prettier 3.6.2 安裝、HTML/C/HLSL format verification、UCRT release build/package、shadercheck、各項 native tests、PE import audit、portable artifact upload 與格式化 commit 全部成功。
+- PR workflow 的 Windows UCRT release build/package、shadercheck、native tests、PE import audit 與 portable artifact upload 全部成功；PR workflow 按 workflow 條件略過只在 branch push 執行的 formatter installation/formatting commit 步驟。
+- artifact：silk-native-windows-ucrt64，ID 16833146375，514,226 bytes，尚未過期。下載入口：https://github.com/einekuhmachtmuh/silk/actions/runs/49439041356/artifacts/16833146375
+- 這些 CI 結果證明指定 Windows runner 上的 UCRT build、shader compiler、測試及封裝流程成功。它們不等於使用者目標實體 GPU 上的互動視覺驗收；本次沒有實機重做 test10_1／test10_2，也沒有做 frame-time／throughput benchmark。
 
 ### 14.7 本次涉及的檔案與來源
 
