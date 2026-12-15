@@ -2,7 +2,7 @@
 
 查核日期：2026-12-15  
 基準 branch：native-d3d11-foundation  
-本次工作開始時 HEAD：7bf40dd19b9ecd4ce90ba38c65670473c37a717f  
+本次補充開始時 HEAD：5f4a3fc850e7a629fd4a2845b9a7427624e2fea9  
 silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
 
 ## 1. 證據範圍與判斷原則
@@ -801,3 +801,466 @@ native 可以將 particle／patch update、裙布 PBD、normal reduction 或 pic
 GPU compute、CPU worker pool、D3D11 draw calls 是 native 的執行手段，不是原始頁面本身的行為。要判斷優化是否等價，必須分開核對幾何位置、物理 state transition、碰撞約束、材質 coverage、透明混合與最終 rasterization。不可把不同 stretch metric、不同 constraint traversal、不同 time integration 或不同 transparency state 僅因名稱相似而視為相同。
 
 本文件是基於指定 blob 的靜態原始碼核對與數學拆解；沒有聲稱完成 browser visual comparison、GPU profiling、frame capture 或 benchmark。這些實測結果若尚未執行，必須保持為未驗證事項。
+
+## 14. 函式級實作契約：DirectX 11.1 移植所需的底層規格
+
+本章補足 §9.12 中函式群責任摘要與實際可實作規格之間的缺口。描述只以本分支 silk.html 應用程式程式碼為依據；不把 Three.js 物件名稱當成 native API，也不把尚未實測的 native 實作視為已證明等價。
+
+### 14.1 座標、單位與資料布局
+
+1. **模型座標**：下文的幾何與 solver 數值均為原始 model-space units，不是公尺、毫米或 SI 物理量。模型垂直軸為 y；前後方向由 z 表示；裙擺及腿部截面的繞軸角度使用 atan2(x,z-centerZ)。不得直接把重力常數、速度、距離當作 SI 值。
+2. **Body local 與 world**：身體、腿、絲襪、短裙的幾何頂點是在 body local space。Raycaster 的 hit point 是 world space；開始拉扯時先以 body.worldToLocal 轉換，drag plane 則在 world space 建立。拉扯向量在送入 local-space solver 前，需反向套用 body rotation；不能把平移、位置和方向向量混用。
+3. **三角形及索引**：grid 生成 indexed triangles。每個頂點的 position 為連續 x,y,z；UV 是獨立 attribute；stretch 是每個頂點一個 scalar；restWale、riseWeave 是每頂點三個分量。兩個腿部 UV chart 可以在 rest space 共點，但仍是不同 vertex indices。
+4. **物理與顯示資料分離**：絲襪 patch 的節點狀態（位移、速度、權重、法線、鄰接）不等同 render vertex。短裙 drape 的低解析度 simulation nodes 也不等同短裙 render mesh vertices；後者依四個 simulation nodes 的權重插值。
+5. **資料有效期**：rest 是 solver 參照；position 是當前可見位置；normal 是由當前三角形幾何計算的衍生資料；stretch 是送入 shader 的衍生資料。更新位置後，必須在正確階段更新 normals、strain、bounding volume 與 GPU buffer。不得讓 shader 讀到新位置配舊法線或舊 strain。
+
+### 14.2 共用數學 primitive
+
+以下函式不依賴 Three.js 場景物件，應以純數學函式實作；輸入範圍與退化條件亦須保留。
+
+| 函式 | 輸入／輸出契約 | 實作要求 |
+|---|---|---|
+| smooth(lo,hi,x) | 三個 scalar，回傳 scalar | t=clamp((x-lo)/(hi-lo),0,1)；回傳 t*t*(3-2*t)。所有呼叫點都要求 hi>lo；native debug build 應檢查無效區間。 |
+| gauss(x,c,w) | scalar，回傳 scalar | 回傳 exp(-((x-c)/w)^2)；w 必須非零。 |
+| curveSlopes(rows) | 有序 landmark rows；回傳每個 landmark、每個欄位的斜率 | 先計算每段 h=Δy/Δx。端點用相鄰 secant；內點若左右 secant 乘積不大於零，斜率設為零；否則使用 w0=2*h1+h0、w1=h1+2*h0、m=(w0+w1)/(w0/h0+w1/h1)。這個 limiter 是 shape-preserving tangent 選擇，不可換成未限幅的中央差分。 |
+| sampleCurve(rows,slopes,x,column) | landmarks、對應斜率、查詢 x、欄索引；回傳 scalar | 找到滿足 x<=rows[i+1].x 的區間；t=clamp((x-x0)/(x1-x0),0,1)；使用 cubic Hermite basis：(2t³-3t²+1)p0+(t³-2t²+t)Δx*m0+(-2t³+3t²)p1+(t³-t²)Δx*m1。超出範圍時取首／末段並由 clamp 落在端點，不作線性外插。 |
+| sampleProfile(y,column) | 模型高度及 profile 欄索引；回傳 scalar | 只轉呼叫 sampleCurve(profile,profileSlopes,y,column)；不得另套一組不同插值。 |
+| torsoSection(y) | 模型高度；回傳 width、front、back | 三個輪廓欄位分別以相同 profile/Hermite 規則取樣；front、back 是相對截面中心的前後邊界資料，不是 world-space absolute Z。 |
+
+所有 native 呼叫端都要防止 Δx=0、w=0、NaN 及無限值進入計算；原始輸入 landmark 是固定有效資料，這不等於 native 外部檔案輸入可不驗證。
+
+### 14.3 Body、leg 與截面幾何
+
+#### 14.3.1 主要形狀函式
+
+| 函式 | 輸入／輸出 | 原始運算責任 |
+|---|---|---|
+| pelvicSurface(y,sn,cs,section) | 高度、截面角的 sine/cosine、torso section；回傳 3D point | 以 section 的 width/front/back 建截面橢圓，再疊加 sacrum、gluteal、cheek、abdomen 等局部 scalar relief。回傳值是完整表面位置，不是單純橢圓點。 |
+| halfPelvis(y,side,s,c) | 高度、左右側、圓周參數；回傳 3D point | 在 pelvis 的前／後弧使用 pelvicSurface；越過側向弧時過渡至相應前後邊界。此函式建立腿部上端與骨盆的連續幾何。 |
+| thighSurface(u,v,side) | u,v∈[0,1]、side 為左右側；回傳 3D point | y=v*3.92；以 (u-.5)*TAU 得角度，配合 profile 及 legCenter 取截面。其後依高度及角度疊加 patella、quadriceps、tibial ridge、tendon、calf heads、popliteal、hamstring、inner adductor、inguinal 及 pelvic join 等局部 relief。所有 relief 都在 body-local surface 上相加，不能移成貼圖假陰影替代幾何輪廓。 |
+| legPoint(u,v,side,gap) | 圓周參數、高度比例、側別、可選 gap；回傳 3D point | 先呼叫 thighSurface；再套用以 archOffsets 為基礎的內側大腿 arch correction、anterior fairing、inguinal recess、posterior seat／gluteal fold 轉接；最後依 gap 沿表面法線方向偏移，並在縫合邊界做 smooth blend。gap=0 是 skin rest surface；絲襪呼叫使用小正值形成與 skin 的分離。 |
+| legSectionPoint(u,y,side,gap) | 圓周參數、指定物理高度、側別、可選 gap；回傳該高度截面上的 3D point | 先以 y/torsoHeight 作初始 v，最多六次 fixed-point correction，使 legPoint(...).y 靠近目標 y；每次更新 v 後限制在 [0,1]；誤差低於約 1e-4 即停止。這是固定次數求解，不得宣稱對任意曲面保證收斂。 |
+| legCenter(y,side)、halfDepth(y) | 高度及側別；回傳截面中心 x/z 或半深度 | 使用 profile 與分側的站姿／彎曲補償。碰撞截面及 patch 物理的座標中心均由此定義，不可另以 world origin 作圓心。 |
+| cutHeight(theta) | 腿根角度；回傳 rise 下緣高度 | 以週期性 legOpening landmarks 和 Hermite slopes 取樣；跨 ±π 時必須維持週期連續。 |
+| courseOffset(theta)、courseHeight(h,offset)、courseAtHeight(y,offset) | 圓周偏移、course 高度或物理高度 | 把左右不同的腿根／rise 位置映射至共同 knit course。courseAtHeight 用最多五次 fixed-point iteration 反求 course；不得將 height 直接線性正規化而省略這層映射。 |
+| legAzimuth(u,side) | UV 圓周參數及側別；回傳該側的幾何角 | 保持左右腿鏡像的角度慣例；所有 cut、saddle、stitch、碰撞查詢都必須使用同一映射。 |
+
+stanceHeight(y,side) 只對原始程式指定的一側套用低位站姿偏移，其高度衰減為 0.018*(1-smooth(2.76,3.19,y))；不得對左右腿對稱套用未經來源支持的額外位移。inguinalRecess、glutealFold、adductorWidth 和 archOffsets 是幾何場／衍生 lookup data，不是獨立 mesh；必須在建立腿部網格前完成其依賴的 profile／surface 取樣。
+
+#### 14.3.2 grid、normal seam 與 UV topology
+
+grid(U,V,point,side) 的契約：
+
+1. 建立 (U+1)*(V+1) 個頂點；u=i/U、v=j/V，每個頂點呼叫 point(u,v) 取得位置，並將 (u,v) 寫入 UV。
+2. 每個 cell 的兩個三角形固定使用 (a,a+1,b+1) 與 (a,b+1,b) 的 winding；native index winding 必須配合之後的正面／背面與法線規則。
+3. 當 side 指定左右腿時，在 saddle 區按來源的 medial-angle 條件略過不屬於該側的三角形；不能只把頂點移到原點後仍保留所有三角形。
+4. 建立 normals 及 bounding sphere。動態更新 position 後，需重新計算法線及 bounding volume；若採自行管理的保守 bounds，必須涵蓋所有可能位移。
+
+closeNormalSeam(geometry,U,V) 對每一列的首尾頂點法線相加後 normalize，並寫回兩個 seam copies。腿部 saddle 的特定 row／column 另有 normal.x=0 的條件。這是**法線連續化**，不會焊接 position，也不會建立物理 adjacency。
+
+### 14.4 Tights、rise 與跨 UV chart 縫合
+
+#### 14.4.1 Rise surface
+
+riseHeight(h) 在較高的 torso 區將 course height 平滑過渡至 tightsTop。tightsForm(theta,side,y) 在 y<=torsoHeight 取 saddleRail，高於 torsoHeight 則取 pelvicSurface；這是腿部下段與骨盆上段的兩種表面定義。
+
+tightsSupport(theta,side,y) 的計算順序不能更改：
+
+1. 以 tightsForm 取中心點 p。
+2. 以角度 theta±0.002 的差向量作 across tangent；以高度 y±0.001 的差向量作 up tangent。
+3. normal=normalize(-side * cross(across,up))。
+4. 在 bifurcation seam 範圍內，將 normal 以 seam*0.87 混合至 saddleNormal 的 (0,ny,nz)；接著依 abs(p.x) 淡入 x 分量，再依 anterior 區域混合至正 z 方向。
+5. 計算 overBrief，沿調整後 normal 偏移 0.004+0.019*overBrief。
+6. 最後加上 anterior inguinalRecess 修正，並減去 over-brief 的中央 shallow recess 項。
+
+因此 tights support 並非把原始皮膚沿一個固定 radial direction 推開；其 offset normal 會依 seam、前側斜面及 brief overlap 改變。
+
+tightsGeometry(U,V,side)：
+
+- 每個 UV grid point 先把 v*torsoHeight 經 courseOffset/courseHeight/riseHeight 轉成實際高度。
+- 高度低於 2.94 時使用 legPoint(u,y/torsoHeight,side,0.004)。
+- 落在 saddle cut 之外且越過 saddleStartRow 時不建立有效表面點／三角形。
+- 其他位置使用 tightsSupport。
+- 其後沿 ±saddleAngle 和 saddle start/end rows 產生 stations；以八條 bridge bands 把兩個 UV charts 的 rise 連接，按左右側使用不同 triangle winding；最後重新計算法線、normal seam 及 bounds。
+
+#### 14.4.2 createLeg 的資料契約
+
+每條腿分別建立 skin mesh 及 stocking mesh，並以 side=-1／side=+1 區分：
+
+- U=legColumns、V=legRows；幾何網格每個 chart 有 (U+1)*(V+1) vertices。
+- Skin 使用 legPoint 建立 rest surface；stocking 使用 tightsGeometry，兩者共用 profile 但不是同一個 geometry。
+- 每個 stocking vertex 建立 restWale：由同一 column 的上、下鄰 row 差向量 normalize。
+- 每個 stocking vertex 有 stretch scalar，初始為零；rest、baseCloth、baseSkin 保存建立時座標的副本。
+- 原始 tear mask 是 1024*1536、初始全白；本專案不做 tear/hole，所以 mask 的動態破損、像素存取及修補不需要移植。若 yarn shadow pass 仍需要完整 coverage，使用等效的全覆蓋資料，不必保留可寫入的破損 canvas。
+- cloth.userData.leg 在原始程式是 ray-hit 回溯至 leg state 的關聯；native 應以明確 owner/index 或 handle 取代，不要複製動態語言的 userData。
+
+#### 14.4.3 riseStitches 與 joinKnitNormals
+
+這組函式定義真正的跨腿縫合拓撲：
+
+1. 每腿建立 riseIds[vertex]，初始為無效索引。
+2. 遍歷 indexed triangles；第一個 vertex 的 y 低於 1.95 時跳過該 triangle；單一 vertex 的 y 低於 2.0 時不建立 stitch。
+3. 將 rest position 三個分量各自乘 1e5 後四捨五入，組成 position key。相同 key 的不同腿／UV chart vertices 併入同一代表 stitch 的 copies。
+4. 對每個有效 triangle 的三條邊建立雙向 adjacency；不能用 UV 距離或 grid 鄰接推斷縫合。
+5. joinedStitches 是 copies.length>1 的 stitch。為每個 joined stitch 收集所有引用它的 incident triangle。
+6. joinKnitNormals 對所有相關 triangle 計算未 normalize cross product 並累加，之後 normalize 一次，再將同一 normal 寫回所有 copies。
+
+這裡同時存在三種關係：UV chart vertices、物理 stitch identity、共享 normal。它們不能以「焊接頂點」一個操作混為一談。native 若合併 vertex buffer，仍須保存 UV seam、材質 chart、索引與跨 chart adjacency 的獨立語意。
+
+riseWeave 另建立連續材質 chart，約在 y=2.96..3.15 混合；其 chart x 由 0.5+0.43*x、chart y 由 0.84+0.13*atan2(z+0.055,3.65-y) 取得，並在 abs(x) 約 .13.. .31 淡出。它是 yarn direction／texture chart，不是 riseIds 的替代品。
+
+### 14.5 Pelvic saddle、briefs 與短裙腰部支撐
+
+#### 14.5.1 Saddle
+
+- saddleRail(theta,side,y) 提供兩側 saddle rails。
+- saddleCrown、saddleNormal、saddleSection、acrossSaddle 把 rails 之間的中間曲面建成連續截面。saddleNormal 以 d=0.0015 的鄰近樣本估計方向；靠近開口端點時使用 edge branch，避免將有限差分跨越不存在的面。
+- pelvicSaddle 依 saddleStartRow、saddleEndRow、saddleIntervals 取樣並組成 indexed geometry；完成後反轉 triangle winding，再重新計算法線。它是 briefs/rise 的實體支撐，不是可省略的透明遮罩。
+- briefWaist(theta) 定義 briefs 上緣；riseHeight、courseHeight 將 knit course 對齊到它與腿根的截面。
+
+#### 14.5.2 Opaque inner briefs
+
+modalBriefs 建立獨立 opaque inner garment，不能當成 body skin 的一部分：
+
+1. 每側依 legOpening 的 cut height 和 briefWaist 建立 panel；高度方向使用 64 rows，角度細分受約 1.6° 上限及約 .009 高度步長約束。
+2. panel 的每點沿下緣至上緣插值；中間距離以 min(t,1-t)*(upper-lower) 計算。
+3. 其下段以 fittedTriangle 對 skin triangle 做 barycentric interpolation，插值 position 與 normal，再按 seam／ease 偏移；上段改由 pelvicSurface 提供。
+4. 以 saddle stations 及 sew rows 把左右 panel 與 pelvic saddle 相連；binding 以中心線的 local frame、內側方向及 rim profile 建立多列 rolled geometry。
+5. panel seam normals 經跨 chart 的 incident-face 平均；附近頂點另在半徑約 .054 的 spatial neighborhood 內按距離權重平滑。這與 joinKnitNormals 是不同階段、不同拓撲的操作。
+
+任何 D3D11 重寫都必須保留 briefs 的 opaque depth coverage；若只保留一個穿戴者 skin mesh，裙擺與絲襪的 radial collision support 會失去原始 inner garment 這層支撐。
+
+#### 14.5.3 Waist support 與 fitted skirt
+
+waistbandTop(nx,nz) 定義 cut line 的前低側高形狀；waistSeamHeight 將同一形狀映射至裙腰 seam；waistbandEase 定義依方向改變的 wearing ease。waistRadius(y,nx,nz) 以 torso section 的橢圓解 ray radius；waistSupport 在 tights top 附近逐漸把 skin radius 與 dressHull.sample 的 layer support 混合；fittedWaistRadius 以 y 方向 ±.021 的兩側樣本作 chord fairing，並把 correction 限在 [-.001,.0028]。
+
+fittedPleat(u,v) 的完整步驟：
+
+1. 把 u 分成 18 個 sector；sector 內的 f 以 pleating(v) 和 folds 的 Hermite curve 扭曲，得到 phase。
+2. 由 sector/phase 取得周向 base，加上 v 與 hem drop 相關的角度擾動。
+3. 以 width(v)、depth(v) 的橢圓 cut 建 radial direction (nx,nz)。
+4. 由 waistSeamHeight 取得腰部高度；由 sinusoidal arc、panel sag、fold layer、hem balance 算出 y。
+5. 從 dressHull.sample(...,pattern=true) 讀取 hanging support；加上 .023 gap。
+6. 以 pleating 得到 lip、gutter、valley；使用 sqrt((gutter-support)^2+.035^2) 平滑 valley；依 available distance 限制不同 fold layers 的 separation，避免層序反轉。
+7. 在 waistFit(y) 區域，把 radial radius 混合至 fittedWaistRadius+seamThickness。
+
+skirtColumns=18*32、skirtRows=36；腰部 fitting 的 blend 區間由 skirtSeamY-.267 至 skirtSeamY-.018 定義。這些 resolution 與常數是原始造型參數，不應只為降低 vertex count 而直接縮小。
+
+#### 14.5.4 dressHull 的資料契約
+
+dressHull 是 skirt／stocking interaction 的 radial contact field：
+
+- y 範圍 2.39..4.39，144 個垂直 intervals；每圈 128 個 azimuth bins，首尾重複一欄封 seam。
+- radii 儲存由 body／腿／briefs 外形建立的基礎支撐半徑；contact 儲存絲襪拉動時動態 deposit 的接觸半徑；liners 保存 modalBriefs 與 stockings 的 triangle cross-sections 對 hull 的外層限制。
+- 建構 liners 時，將三角形與固定 y plane 相交；取得兩個交點後投影至 polar grid，在穿過的 bins 中取最大 radial support。
+- 每個 y row 先建立腿部 ring 或 pelvic ring；以所有 ring points 計算 support planes。對每個查詢方向取 min(support[k]/dot(direction,normal[k]))（只接受 dot 大於 .05），再與 polygon edge ray intersection、liner radius 比較。中間 pelvis hollow 另有高度依賴 bridge 項。
+- padding 為 .012-.011*waistFit(y)；最終 radius 是 surface/hull/liner 三者的最大支撐加 padding。
+- hanging 自下往上以相鄰上 row 加上 .052+.036*abs(sin(azimuth)) 斜率遞推，用來讓自由裙片往下垂落；它不是 collision radius。
+- sample(x,y,z,false) 以 azimuth/y 兩方向 bilinear interpolation 查詢 max(radii,contact)；sample(...,true) 改讀 hanging。
+- deposit(x,y,z) 在 y 超界時直接忽略；若輸入 radius 小於基礎 hull radius 減 .015 亦忽略；否則以最近 bin 為中心，在 ±2 rows、±2 azimuth bins 內用半徑衰減更新 contact=max(old,new)，並同步 0/128 seam。
+- clear() 將 contact field 全部清零，但不重建基礎 radii、hanging 或 liners。
+
+不要把 dressHull.sample 和 dressHull.deposit 合併成同一資料。前者讀取支撐，後者只累積目前 fixed substep 產生的接觸。
+
+### 14.6 材質 shader 與 yarn shadow
+
+#### 14.6.1 Default black 120D hosiery
+
+原始 shader 的初始材質參數是 20D／可變 ivory；native 的專案覆寫是黑色 120D、無 pattern。黑色染料取 vec3(.092,.091,.098)（ivory=0）；denier 固定設為 120，而不是照 HTML 初始值 20。普通黑色絲襪的 patterned=0，不走花紋 coverage 分支。
+
+最重要的 coverage 方程：
+
+- base = .246 + .0060*denier，120D 時為 .966。
+- facing = abs(dot(N,V))。
+- density = 1 - (1-base)^(1/max(.20,facing^(.71)))。
+- fiberRetention(e)=1/(1+2.65*clamp(e,0,5))。
+- thinSheet = 1-(1-clamp(density,.001,.992))^retained。
+- 最後 alpha 為 clamp(density*intact,0,.98)。
+
+knitDetail 以 UV 導數控制 minification 下是否仍解析 loops；來源的 knit UV frequency 為 (242,660)；另加入 wale band、slub noise、filament path。restWale 提供休息狀態 yarn direction；riseWeave 在 rise 接縫混合到共同 chart。shader 先以 UV derivative 估 tangent，再投影 rest wale，建立 W、T 及 N，再計算沿 yarn 的 softbox/silk/rim reflection。這不是一般 isotropic Blinn-Phong specular 的同義替代。
+
+Stretch 會同時影響 coverage retention、rib emphasis、反光及局部 yarn highlight；不得只改顏色或 alpha 而忽略 stretch 的視覺用途。120D 的高密度使 coverage 大幅改變，因此 120D 是專案要求的刻意材質差異，必須按 120D 重新核對 opacity／透膚與 lighting，而不能拿 20D 的截圖當成等價基準。
+
+#### 14.6.2 Skin 與 stocking contact shadow
+
+skinAtUV 輸入 outward normal、warmth、golden、dryness、u、tiles、offset；從 dermis map 的 field/broad samples 推導 blood、pigment、follicle、albedo、grain、ridge slope、roughness，並在 tangent/bitangent frame 中建立微法線。sampleSkin 使用目前 skin UV；pelvicSkin 使用 atan2(vLocal.x,vLocal.z+.05) 重建 pelvis 周向 UV。illuminateSkin 輸入 SkinLayer、contact、cavity，結合 key light、fill、edge、back lamp 及兩個 microfacet-like reflection lobes。這些輸入值都是 shader 參數，不應在 CPU 每個 vertex 預先烘焙成固定光照。
+
+yarnShadow：
+
+1. 將 vLocal 經 yarnLightMatrix 投影到 light clip/texture coordinates，再轉到 [0,1]。
+2. 超出 texture volume 則回傳零。
+3. bias 為 .000075+.00016*(1-max(dot(N,L),0))。
+4. 依 depth gap 決定 PCF step，clamp(.80+gap*320,.8,6)/1024。
+5. 取 3×3 tap；中心列／欄權重各為 2，總權重除以 16。
+6. 每個 tap 同時檢查 depth bias、contact gap 與 coverage .r/.g；無破損版本中 .g 的 frayed contribution 固定為零，只保留 intact yarn coverage。
+
+yarnShadows 每條腿建立一個 1024² color/depth render target 及 caster scene；light camera 為 orthographic bounds ±2.20、near .25、far 9，focus (0,2.05,0)。光方向由 (-.73,.52,.87) 依 body quaternion 的 inverse 轉換。當 light direction 變化平方距離大於 .000018，或 cloth geometry version、coverage texture version、fabric color、denier 任一改變時，重畫該 shadow pass；其餘 frame 不重繪。
+
+本專案沒有 tear/fray：可移除 tear mask 的 RGB damage channels、opening/fray shader 分支及其 dirty trigger；但如果保留 yarn shadow，就仍要提供完整絲襪 yarn coverage 的等效資料。不得因刪除 tear 就連完整布料對皮膚的 contact shadow 一起刪除。
+
+#### 14.6.3 Skirt wool
+
+createTextiles 的 brushedWool() 建立 512² procedural tile；LCG seed 為 13259，生成 17,500 根 fibre，其中最高約 1,250 根使用 raised-fibre 路徑。此 tile 是預設短裙 flannel/wool shader 所需的細纖維輸入之一。原始 fabric.skirt=0 是預設短裙樣式；本專案固定該樣式，無需搬移 wardrobe/swatches 或動態變更材質選單。
+
+短裙 shader 的 pileUV／flannel 使用 wool tile 的色彩與 fibre channels，結合 skirt UV 上的 ribbon、selvage、groove、AO、grazing response。裙面另有 sparse skirt pile layer，沿法線偏移 .0048；這個 mesh 是可見 fibre silhouette，不等於把所有 fibre 都建成獨立 CPU geometry。
+
+### 14.7 Stocking drag patch 與力學
+
+#### 14.7.1 Picking 與 patch 建立
+
+updateRay(e) 把 client coordinate 轉成 NDC：x=2*(clientX-left)/width-1，y=1-2*(clientY-top)/height；再用 camera 建立 world ray。
+
+hitCloth() 對 skirt、hem、waistband、upper body、yoke、pelvic saddle、briefs 及左右 stocking meshes 作 nearest-hit query。若 hit 在 hemFacing，先由 hemAttachment 映射回主 skirt triangle；若 hit 在 skirt，回傳該 hit；若 hit object 無 leg owner，回傳 blocked；絲襪 hit 若 y<.02 則忽略。原始程式另依 tear mask pixel alpha 判斷破洞區域，無 tear 專案可移除此一像素測試。
+
+beginGrab(leg,uv,worldPoint,face)：
+
+1. 把 world point 轉為 body-local contact。
+2. 取 hit triangle 的三個頂點，以 Triangle.getBarycoord 求 barycentric weights。
+3. parkPatch() 先結束舊 patch 並把其 mesh 回復至 rest。
+4. 若 contact.y>2.72 使用 risePatch；否則使用 legPatch。
+5. 建立 patch state：triangle、bary、uv、worldAnchor、origin、target、held、age；以最大 weight 節點設 contactNode，並保存 anchor rest position。
+6. 用 camera world direction 作 plane normal，在 hit point 上建立 drag plane。
+
+手套／手模型只用來顯示接觸點，真正的拉扯從上述 hit、barycentric、patch 及 drag plane 完成；native 不需要建立 glove mesh 或手指 joints。
+
+#### 14.7.2 一般腿部 patch：legPatch
+
+- 輸入 leg 及 UV；從 U,V、命中 UV 及 sampleProfile(uv.y*torsoHeight,1) 取得當地 radius。
+- reach=min(.68,2.6*radius)；周向列數 cols=ceil(U*reach/(TAU*radius))；垂直列數 rows=ceil(V*.73/torsoHeight)。
+- 遍歷中心 row ± rows 與中心 column ± cols；column 以 modulo U wrap，保留 U seam；跳過 saddle cut 之外的無效 nodes。
+- 對每個候選 node 計算 dx=(col/U-uv.x)*TAU*radius、dy=(j/V-uv.y)*torsoHeight、d=sqrt((dx/reach)^2+(dy/.73)^2)；只接受 d<1。
+- node weight=(1-d)^2.35；loadWeight=(1-d)^1.35；保存當下 normal、零位移／速度及 row。
+- adjacency 固定為同 row 左右 wrap neighbors、上 row、下 row；只保留已選入 patch 的鄰點。
+- contactFaces 為符合四角都在 patch 內的 cell，保留四個頂點 position offsets，供後續 edge/triangle interior collision correction。
+- anchorIndex=3*(centerY*(U+1)+centerX)，是 position float-array offset，不是 vertex index。
+
+#### 14.7.3 Rise patch：risePatch
+
+Rise 不是單腿 UV rectangle。起始點選 barycentric weight 最大的 triangle vertex，取得 leg.riseIds[anchor] 作 shared stitch ID。以 queue/seen 做 breadth-first traversal，沿 riseStitches[id].adjacent 搜尋；距離定義為 sqrt(((x-cx)/.68)^2+((y-cy)/.73)^2+((z-cz)/.68)^2)，d>=1 不展開、不加入。只把高度低於 tightsTop-.012 的節點加入 patch。
+
+每個節點保存：
+- shared stitch id、代表 vertex index、所屬 leg、跨 chart copies、row、目前 normal；
+- weight=(1-d)^2.35、loadWeight=(1-d)^1.35；
+- 位移 (dx,dy,dz) 及速度 (vx,vy,vz)；
+- adjacency 僅保留本次 BFS patch 中的 neighbors。
+
+回傳 meshLegs 是 patch 涉及的所有 owner legs；anchorIndex=anchor*3 是 position offset。拉扯後同一 stitch 的所有 copies 必須寫入相同 position。不可將此演算法簡化成只在命中腿的 UV chart 內作矩形 patch，否則 rise 會在跨縫處分裂。
+
+#### 14.7.4 Pointer drag、target 與 physics(dt)
+
+絲襪拖曳的 pointer move 先使 ray 與 camera-facing drag plane 相交，取得 world displacement。targetFromVector(delta) 的來源公式：
+
+- length=|delta|。
+- limit=.29+.56*(elastic/100)+denier*.0022。
+- depth=.016+min(.40,length*.57)。
+- targetLocal = inverse(bodyQuaternion) * (delta - depth*planeNormal)。
+- tension=length/limit。
+
+在本專案 fixed elastic=65、denier=120 時，這個 limit 的數值為 .918 model-space units。原始 HTML 的 tension>=1 會觸發 tear、rip sound 及 release；本專案明確禁止 tear，所以此 branch 必須移除，不能觸發 tear() 或用撕裂來終止操作。原始函式在 threshold 之外沒有定義不破損的持續拖曳行為；native 在 threshold 後如何飽和拉伸／保持接觸屬於專案需明確採用的政策，必須單獨記錄，不能冒稱是 HTML 已有行為。
+
+physics(dt) 更新順序：
+
+1. 若沒有 held patch 也沒有 skirt pinch，tension *= exp(-9*dt)。
+2. 依 elastic=elasticPercent/100、是否 held、是否 rise 決定 spring/damping：
+   - spring=held?760:(180+100*elastic)；
+   - coupling=held?70:110；
+   - damping=held?34:(rise?2*sqrt(spring):11.5+3*(1-elastic))；
+   - velocity drag factor exp(-damping*dt)。
+3. 計算 anchor-rest compensation：held 時 tx=target.x-(leg.rest[anchor].x-anchorRest.x)；tz 同理；ty=target.y。未 held 時目標為零。
+4. 對每個 node 累加 neighbors 的 displacement difference，形成 coupling acceleration。
+5. Rise node 另計算沿 normal 的 load、lift、tangential shear；slide factor 為 .08+.60*smooth(.09,.44,lift)，outward 為 (1-slide)*lift+.25*shear，把 force 拆成 tangent/normal 分量。
+6. 更新速度：v=(v+((target*weight-displacement)*spring+neighborDelta*coupling)*dt)*drag；再以 displacement += v*dt 更新位置。
+7. 先限制 node 不得穿過原始接觸面的反向半空間：inside=min(0,dot(displacement,normal))，扣除 inside*normal。
+8. 把 rest+displacement 寫入可見 position；一般 leg patch 對 own leg 做 radial projection；y<3.23 時亦對 peer leg 做 projection。Rise patch 的高段由 shared stitched topology 管理；低段仍須保持原始 side。
+9. 一般 patch 呼叫 clearPatchFaces 修正 face interior；rise patch 將代表節點 position 複製至全部 chart copies。
+10. 更新每腿 vertex position dirty flag；當 node 高度大於 2.54 時呼叫 dressHull.deposit。
+11. release 後以 contactNode 的 normal lift 及 inward velocity 判斷是否播放接觸效果；patch 在 age 超過 .98 s 後 parkPatch()。
+
+此處原始 solver 直接修改陣列，屬於 sequential in-place integration；neighbor coupling 先讀所有 nodes 的舊 displacement，再進入位移寫入迴圈。若 native 改成多執行緒，必須拆開「讀取舊狀態」與「寫入新狀態」或使用明確的同步／雙 buffer，不能在未同步的情況下讓鄰點讀到部分更新後的 displacement。
+
+#### 14.7.5 Radial collision 與 face correction
+
+clearLegSurface(position,index,leg,fromX,fromZ,peer) 使用每腿預建的 257 個高度 rows；每 row 有 center 及 129 個 radial samples。將目前 y 扣除 stance height，再映射至相鄰兩 rows；線性插值中心及 radial radius。角度映射至 128 個區間，插值兩個 row 的半徑。peer collision padding 為 .010，own-leg padding 為 .005。若距中心大於 row bound 或距離大於 surface radius，直接回傳 false；若穿入則沿 radial direction 推回表面。peer 情形若當前向量退化，或已跨到起始側反方向，使用 fromX/fromZ 恢復進入碰撞前的方向，避免節點從一腿穿到另一腿另一側。
+
+clearPatchFaces(patch,peer,positions) 只對一般 leg patch 使用：
+
+- 每個 cell 以 corner offsets a,b,c,d 檢查三個 edge midpoints (a,b)、(a,c)、(a,d) 與兩個 triangles (a,b,d)、(a,c,d) 的 centroid。
+- y 高於 3.23 的 cell 跳過；先用 peer collider row 的 bound+.13 作 broad phase。
+- 對 sample point 呼叫 peer clearLegSurface；若穿入，將得到的 x/z correction 同量加到該 sample 的所有來源頂點。
+- 每輪完成後，再對所有 patch nodes 作 own-leg projection；高度低於 3.23 時再作 peer projection。
+- 最多三輪；一輪未碰到任何 sample 即提早結束。
+
+這不是 continuous collision detection，也不是對任意大時間步保證無穿透。必須保留 sample positions、三輪上限、early exit 與 in-place correction 順序。
+
+#### 14.7.6 Strain、contact skin 與 pose
+
+updateMeshStrain(patch) 先計算 anchor displacement length load。Rise patch 對每個 shared node 檢查 graph neighbors：以 rest edge length 大於 .002 為有效邊，取目前 edge length/rest length 的最大正伸長；每個 copy 寫入 extension+.95*load*loadWeight。一般 leg patch 比較 current/rest tangent frame：
+- area=currentCrossLength/max(1e-6,baseCrossLength)；
+- axial=max(currentAcrossLength/max(1e-4,baseAcrossLength), currentUpLength/max(1e-4,baseUpLength))；
+- extension=.74*max(0,area-1)+.42*max(0,axial-1)+.95*load*loadWeight*smooth(.50,1,area)。
+- U seam 的最後一欄複製首欄 extension。
+
+updateContactSkin(patch) 只在 patch 非-rise 且該 leg 存在 holes 時執行；它依 cloth/rest separation 在 .006.. .045 之間 smooth blend，讓仍貼附的破損區 skin 保留 contact relief。因本專案沒有 holes，這整段 tear-related skin relief 可移除，不需要在完整 skin 上執行空迴圈。
+
+poseTravel(y,leg) 定義受力時腿的局部位移：w=smooth(.38,1.61,y)^1.18*(1-smooth(1.66,3.00,y))；available=max(0,abs(legCenter(y,side).x)-sampleProfile(y,1)-.023)；輸出 x=min(w*.162,available)*-side、z=w*.055。setLegPose(leg,value) 將 calmRest／calmSkin 按 pose rows 平移；若仍有 live patch，保留 visible position 與 rest 的局部 offset；同步更新每個 collider row center，重算 skin/cloth normals 及 bounds。
+
+tickReflex(dt) 是拉伸載荷引起的腿部 pose response，不是手模型。loaded=grab.held && tension>.065；onset 超過 .055 s 後以 tension／load-rate 建 target；response 使用 omega=18 上升、8.7 下降的解析 critically-damped update；另一側以 .88 的目標值、8.2/s 跟隨，body balance 以 6.5/s 跟隨。tear pulse .19 s 的觸發路徑要移除；loaded tensile response 可保留。settleReflex() 將所有 reflex state 歸零並令兩腿 pose 回到零。
+
+### 14.8 Skirt drape solver
+
+#### 14.8.1 Simulation state 與 topology
+
+drape 的模擬網格不是 skirtColumns × skirtRows render mesh。其周向 nodes N=phases.length*18 個；垂直方向 M=18 intervals，node count=N*(M+1)。每個 node 有 rest、pos、prev、mobility、hem、clearance；另有 left/right/up/down neighbor offsets、wind arrays 及 node area/air response。
+
+初始 rest node 由 fittedPleat(u,v) 取樣；mobility=clamp((.97-v)*7,0,1)，hem=(1-v)^1.27，clearance=.016*foldDepth(phase)*pleating(v)。以相鄰 across/down vectors 的 cross product 長度四分之一估算 local area；mobility 再乘 clamp(meanArea/max(.00001,area),.55,1.32) 及 1/(1.22+.93*exp(-row/1.35))。
+
+#### 14.8.2 Constraints
+
+建立 link 時保存 pair、rest length、stiffness。原始 links 依下列次序加入：
+
+| Link | Offset | Stiffness |
+|---|---:|---:|
+| Circumference neighbor | (i+1,j) | .86 |
+| Circumference 2-hop | (i+2,j) | .21 |
+| Same pleat memory | (i+phases.length,j) | .042 |
+| Vertical neighbor | (i,j+1) | .95 |
+| Diagonal shear | (i±1,j+1) | .38 |
+| Vertical 2-hop bend | (i,j+2) | .35 |
+
+每條 constraint 使用目前兩端 delta、len，若 len<1e-6 跳過；corr=(len-restLength)/len*stiffness/(mobility[a]+mobility[b])；再按各自 mobility 分配相反位移。每個 substep 共做三輪；偶數輪按 link index 正向，奇數輪反向。這是**順序式 in-place PBD projection**，不是 Jacobi simultaneous solve。
+
+#### 14.8.3 Wind、integration、pin 與 collision
+
+updateAir(time,strength) 的 gust period 為 2 s；strength 為零或 phase 大於 1.24 時無 wind force。每個新 cycle 計算 heading .43+.49*sin(cycle*2.39)+.14*sin(cycle*.81)，並預先計算每 column flow delay .09*(along+1.25) 及 exposure .81-.19*along/hypot(x,z)。時間 envelope 為 smooth(0,.20,t)*(1-smooth(.51,.94,t))，再乘速度振幅、週期擾動與 exposure。
+
+step(dt,stocking,windTime,windStrength)：
+1. 更新 air；由 pinch、stocking held 或 wind 決定 awake；不活躍時直接 return。
+2. damping=exp(-dt*(pinch?4.3:3.85))。
+3. 對每個 mobility 非零的 node，gravity 固定 (0,-7.15,0)；有 wind 時用當前 position/previous 估速度、normal、normal pressure clamp(1.85*normalSpeed*abs(normalSpeed),-60,60)、drag .49*speed、lift .73*hem²*speed² 及 outward term。
+4. stocking held 時依 rest-space xz 與 stocking origin 的 Gaussian distance、hem weight、reach，加入 40*influence 的 x/z force 及 y force。
+5. 以 Verlet-like 更新：velocity=(pos-prev)*damping；accel=(rest-pos)*memory+calmPoseCorrection+force；pos+=velocity+accel*dt²；prev=current。memory=3.8+12.2*(1-hem)²。
+6. 每輪 constraint solve 後套用 pinch pins，並對每個 mobility node 呼叫 radial collide。collision padding=.021+clearance。
+7. quiet tail 期間若非 forced，使用 calmPose 將 position 與 previous position 同步漸進 blend 回預先計算的重力平衡形狀。
+
+begin(hit) 將 hemFacing hit 先映射到主 skirt triangle；依 UV 取得 render triangle/barycentric，透過 render vertex 的四個 simulation ids/weights 分配至 simulation nodes。算出 anchor 後，選取 .11 model units 內且 mobility>0 的 nodes，pin weight=.62*exp(-dist/.0048)；若沒有 nodes 則 nearest node 使用 .7。pinPosition 以 hit triangle barycentric 讀取目前 render skirt positions，再轉回 world。release 解除 pinch 並喚醒 solver 進入回復期。
+
+#### 14.8.4 Render mapping 與 flush
+
+每個 render vertex 保存四個 simulation node ids 及 bilinear weights。flush 對每個 render vertex 計算：
+
+render = renderRest + Σ(weight[k]*(simPos[node[k]]-simRest[node[k]]))。
+
+隨後呼叫 separatePanels：先將 hem azimuth unwrap 到 waist angle 附近；以六輪鄰接 pairwise separation 防止 pleat 周向交叉；強制腰 seam 還原為 render rest；沿每列以 smooth(2.96,seamY,y) 把 hem angle 平滑轉回 waist angle；逐點再作 collision projection。
+
+完成後依序更新 skirt position dirty flag、vertex normals、periodic normal seam、bounding sphere、hem facing geometry、edge shadow texture。updateHemFacing 由主 skirt surface 的 row interpolation 建 hem return/facing；pressed crease 會將 normal 往 radial direction 混合，並施加 inset/drop。hemAttachment 把 hem-facing hit 的 UV 轉成主 skirt mesh 上對應 triangle 與 barycentric weights，因此抓取 hem 與抓取 skirt 本體共用同一 solver。
+
+### 14.9 Camera、pick 與專案指定的控制差異
+
+原始相機為 OrthographicCamera。positionCamera 的相機相對位置是 (7*sin(yaw)*cos(pitch), 7*sin(pitch), 7*cos(yaw)*cos(pitch))，再加 cameraFocus 並 lookAt focus。updateLens 依 stage aspect 和 overviewHeight/zoomFactor 設置 left/right/top/bottom；zoomFactor 限制在 [1,8]。zoomAnchor 先 raycast 可檢視物件，沒有 hit 時與穿過 cameraFocus 的 view plane 相交；placeZoom 依 camera world right/up basis 重新定位 focus，使 anchor 留在指定螢幕位置。
+
+原始 capturePointer 的控制語意：左鍵碰到布料開始拉扯；沒有 hit 時開始 orbit；右鍵或 shift+left 視為 rotate/orbit。原始 pitch clamp 約為 [-.13,.17] radians。這與本專案要求不同：
+
+- native yaw 不應限制累積角度；pitch 應盡可能自由，不照搬原始窄 clamp，但仍須避免 camera basis、near/far plane 或 view transform 出現數值退化。
+- native 右鍵必須執行 camera pan，不可呼叫原始 startOrbit。Pan 位移必須沿相機 world horizontal/right 及 vertical/up basis，而非固定 world X/Y。螢幕拖曳方向與 focus 位移的正負號需依實際使用者控制測試確認。
+- native 左鍵仍用 ray hit／drag plane 操作絲襪；空白處是否 orbit 依專案 UI 決策處理，不應讓右鍵 pan 與左鍵布料 drag 共用同一狀態。
+- 可近距離觀察絲襪時，須同步調整 orthographic span、near/far、bounds 及 pick ray；不能只把 camera zoom 加大而讓模型裁切或 pick ray 仍使用舊 projection matrix。
+- positionCamera 的腿部 renderOrder 會依 yaw 改變近側／遠側腿順序。若 D3D11 使用透明 pass，必須以相同視角資訊維持一致的腿部疊合順序；只依固定 mesh creation order 不保證相同結果。
+
+### 14.10 Main frame 與互動的嚴格執行順序
+
+#### 14.10.1 建立階段
+
+依賴順序而非任意函式名稱排列：
+
+1. 建立 renderer／scene／orthographic camera 與 lighting、共同 shader inputs。
+2. 建立 procedural textile inputs；native 只保留黑色 120D hosiery 及預設 skirt wool，不建立 wardrobe、swatches、settings UI。
+3. 建立 profile landmarks、slopes、torso/leg/saddle lookup data。
+4. 建立 body/skin、兩側 tights geometry、rise bridge、stitch identities、joined normals、rise material chart。
+5. 建立 modal briefs／pelvic saddle，再以這些 surface 建立 dressHull 的 liners 及 baseline radii。
+6. 建立 fitted skirt rest mesh、pile、hem facing、waistband；建立低解析度 drape nodes、rest links、render-to-simulation mapping；在重力下預先跑 208 次 1/90 s steps，保存 calmPose。
+7. 建立腿部 radial colliders；最後建立 ray/pick state 及 render resources。任何 collider／hull lookup 若引用尚未建立的 mesh，均屬初始化順序錯誤。
+
+#### 14.10.2 Pointer 事件階段
+
+1. 取得螢幕座標，轉 NDC，更新 ray。
+2. 由近至遠取得 hit；分辨 skin/briefs/stocking/skirt/hem。
+3. 若絲襪 hit，先建立 body-local contact、triangle barycentric、legPatch 或 risePatch。
+4. 若 skirt hit，先把 hem hit 轉回 skirt face，再建立 drape pinch。
+5. 對建立的 cloth drag plane，以當前 camera direction 為 plane normal、hit point 為 plane point。
+6. pointer move 期間 ray-plane intersection 得到 world delta，再轉 local target；release／lost capture／window blur 必須使 held state、pinch、pointer capture 進入一致終止狀態。
+7. 本專案不移植 glove mesh；該 mesh 只讀取已存在的 hit/patch/pinch 狀態，不參與物理。
+
+#### 14.10.3 每個顯示 frame
+
+animate(ms) 的實際順序：
+
+1. request next animation frame；document hidden 時重設 lastClock 並不更新畫面。
+2. 計算 display dt，上限 .055 s；idle 且無 grab/drape/orbit、相機目標穩定時可跳過 frame。
+3. 對 yaw/pitch 作 exponential smoothing，更新 camera transform。
+4. 若 keyboard drag active，將按鍵 delta 轉到 camera horizontal/vertical movement，再更新 target。
+5. 呼叫 tickReflex(dt)。
+6. 把 display dt 累加至 accumulator；simulation fixed step 為 1/90 s。
+7. 每個 fixed substep 嚴格依序執行：
+   1. dressHull.clear()；
+   2. physics(step)，更新絲襪 patch、own/peer collision，並把新接觸 deposit 至 dressHull；
+   3. drape.step(step,grab,windTime,windStrength)，讀取本 substep 剛更新的 dressHull contact；
+   4. accumulator -= step。
+8. 固定步數完成後呼叫一次 drape.flush()。
+9. 更新 body swing/rotation/position，再更新 body world matrix。
+10. 若有 stocking patch：updateMeshStrain、必要時 updateContactSkin，更新涉及 leg mesh normals/normal seam，最後 joinKnitNormals。
+11. 更新 tension display state、silk light phase、yarn shadow dirty state。
+12. renderer 依 camera/render order 繪製 scene。
+
+最關鍵的資料相依是 clear → physics/deposit → drape.step → flush。若把 physics 與 drape.step 同時執行，drape 可能讀到上一 substep 的 contact；若把 drape.flush 放進每個 node iteration，則 render mesh 和 normals 被重複更新。native 可將無相依工作多執行緒化，但上述階段邊界不能消失。
+
+### 14.11 Native CPU/GPU 與多執行緒映射限制
+
+這節區分原始行為與可採用的 native 執行策略，不把優化構想當成已證明的等價實作：
+
+1. **原始行為事實**：HTML 的絲襪 patch physics、dressHull deposit、skirt drape.step、render mesh mapping、normal updates 均在 JavaScript CPU 執行；GPU 執行 skin/stocking/skirt shaders、texture sampling 及 yarn shadow raster pass。原始碼沒有 cloth compute dispatch 或 Worker solver。
+2. **不可直接 parallelize 的部分**：drape.step 的 link constraints 是三輪 in-place sequential projection，奇偶輪反轉 edge order；直接改成所有 constraint 同時讀舊位置、寫新位置的 Jacobi solver 會改變結果。不得因 GPU dispatch 更快就宣稱等價。
+3. **可能可併行但須驗證的部分**：互不依賴的 profile／mesh 建立、不同 texture generation、每個 radial collider row 的預計算、各腿獨立 shader parameter preparation，可在資料輸入固定後分派 jobs。Rise graph、peer-leg collision、clearPatchFaces、shared hull contact、normals 具有跨節點相依，不可未加同步便按腿拆開。
+4. **Contact deposit reduction**：dressHull.deposit 對 contact cell 使用 max 累積；若以 thread-local fields 分別累積，完成後逐 cell 做 deterministic max reduction，可保留 max 的數學結果。但需保留 row/azimuth wrap、ignore tests、各 node deposit 的輸入狀態及 reduction barrier，不能讓 skirt solver 在 reduction 完成前讀取。
+5. **GPU compute 的驗證條件**：若將 solver 搬到 compute shader，必須明確定義 input/output buffers、每 substep 狀態版本、barrier、constraint 更新方式、float precision、radial field lookup、triangle face correction、normal seam copies。至少與 CPU reference 比較每個 fixed step 的 node positions、contact field、stretch、render vertices；只比較最終一張截圖不足以證明相同 state transition。
+6. **Render-only GPU work**：stocking/shading、skirt wool/pile、skin shader、shadow pass 可直接以 HLSL／D3D11 render passes 重建；但 blend state、depth write/test、cull mode、render ordering、texture format/filter/wrap 及 premultiplied/straight alpha 必須逐項核實。
+7. **CPU/GPU sync**：不要每個 node 對 GPU 做同步 readback。simulation state 應由選定的 authoritative solver 擁有；若 CPU 物理、GPU 顯示，按 fixed-step 批次上傳可見 position/normal/stretch。若 GPU solver，將 render mesh mapping／shadow pass 留在 GPU 以避免 readback。兩種路線是架構選擇，不是 silk.html 已採用的方式。
+
+### 14.12 本專案確定排除與不得誤刪的依賴
+
+| 原始程式區域 | 本專案處理 | 原因／保留要求 |
+|---|---|---|
+| Background music、audio context、recordings、music controls | 完全移除 | 專案明確要求去除背景音樂；不應保留 audio download/decode 或隱性 autoplay。 |
+| Wardrobe、swatches、denier/elastic sliders、settings/material panel | 移除 UI 與動態切換 | 固定黑色 120D、elastic 65、預設短裙；材質常數改由 native config 固定。 |
+| Glove/finger/cuff mesh、poseHand | 移除 | 手模型不移植；hit location、drag plane、patch physics 不得一併移除。 |
+| Tear stamp、drawLadders、projectRiseTear、tear、undoTear、repair、openingField、openAt、updateTearRelief | 移除 | 不做撕裂、破洞、梯度破損、修補；完整 yarn coverage、絲襪拉伸與 skirt contact 仍保留。 |
+| Tear-only integrity RGB channels 與 frayed yarn branch | 移除或常數化 | intact 永遠為 1，fray 永遠為 0；若 shadow pass 依賴 coverage，需提供等價全覆蓋資料。 |
+| updateContactSkin 的 hole relief branch | 移除 | 只有 damage hole 狀態存在時才改 skin；本專案不存在這種狀態。 |
+| Reflex 的 tear pulse／rip response | 移除 | 不做破損時不會觸發 tear pulse；拉伸 load 的非破損 pose response 可保留。 |
+| yarnShadows intact coverage/depth map | 保留或以等價 pass 取代 | 它同時表達完整 yarn 對 skin 的遮蔽，不只有 tear/fray。 |
+| dressHull、physics、drape、flush | 保留 | 這些是 skirt support、stocking pull、contact、hem drape 的核心依賴。 |
+
+### 14.13 DirectX 11.1 implementation readiness 判斷
+
+完成本章後，以下部分已具備可依原始數學及資料流程直接建立 native 對應的規格：profile interpolation、body/leg parametric surfaces、grid topology、tights/rise support、stitch graph、briefs/saddle、dressHull、stocking patch selection、normal/strain、radial/face collision、skirt PBD state/link/update/map、camera ray/pick 與主要 material/shadow equations。
+
+仍不能只憑本文件宣稱完成「視覺上等價」：HLSL/D3D11 shader 的實際 compile、blend/depth/cull state、resource formats、GPU precision、camera control 與原始頁面的逐角度畫面比對、120D opacity/shadow 調校，以及 native build/runtime profiling 都要在實作及測試階段完成。本章沒有新增 benchmark 或 screenshot 的虛構結論。
+
+### 14.14 本章原始碼定位
+
+所有來源均為目前 silk.html blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec。行號是 branch file 的原始碼位置：
+
+- [Procedural textiles / brushed wool](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L38342-L38600)
+- [Renderer、skin、stocking shader、shadow function](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L38601-L39103)
+- [Profile、pelvis、leg surface、saddle、tights geometry](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39104-L39886)
+- [Rise stitches、briefs、skirt rest geometry、dressHull](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39887-L40920)
+- [Skirt drape simulation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L40922-L41348)
+- [Camera、ray picking、patch creation、pointer drag](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L41749-L42783)
+- [Collision、stocking physics、radial collider setup](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L43033-L43324)
+- [Pose、reflex、contact skin、strain](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L43325-L43530)
+- [Main animation/fixed-step order](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L43820-L43895)
+
+## 15. 本次補充的覆核範圍與限制
+
+本次專門重讀 silk.html 中應用程式的材質、profile、geometry、rise topology、dressHull、drape、camera/picking、stocking physics、collision、strain/reflex 及 animate 區段；以 source line links 方便後續逐段回查。第三方 Three.js r174 bundle 的全部內部方法、HTML/CSS 展示 UI、base64 embedded assets、音訊資料及 tear/repair 專屬實作，不是本次新增函式契約的範圍。舊有 §9.13 對 Three.js r174 selected call paths 的分析仍按前次報告的審計邊界理解。
+
+本次沒有修改任何 C、HLSL、shader source、build script 或 silk.html，也沒有執行 native compile、browser screenshot comparison、GPU profiling 或 benchmark。所有新增常數、分支與資料流描述均為靜態原始碼核對結果；尚未完成的畫面／效能實測不可寫成已通過。
