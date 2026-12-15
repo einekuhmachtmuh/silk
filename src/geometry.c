@@ -1590,8 +1590,7 @@ static void silk_geometry_close_leg_normal_seams(SilkMesh *mesh)
 {
 	const uint32_t grid_count = SILK_STOCKING_GRID_VERTEX_COUNT;
 	const uint32_t columns = SILK_STOCKING_GRID_U + 1u;
-	const uint32_t saddle_end_row =
-		(uint32_t)ceilf(3.42f / SILK_GEOMETRY_TORSO_HEIGHT * (float)SILK_STOCKING_GRID_V);
+	const uint32_t saddle_end_row = (uint32_t)ceilf(3.42f / SILK_GEOMETRY_TORSO_HEIGHT * (float)SILK_STOCKING_GRID_V);
 	uint32_t leg, row;
 
 	if (mesh == NULL || mesh->vertices == NULL || mesh->vertex_count < 2u * grid_count ||
@@ -1604,9 +1603,8 @@ static void silk_geometry_close_leg_normal_seams(SilkMesh *mesh)
 	for (leg = 0u; leg < 2u; leg++)
 	{
 		const uint32_t base = leg * grid_count;
-		const uint32_t seam_columns[2] = {
-			leg == 0u ? 5u * SILK_STOCKING_GRID_U / 8u : SILK_STOCKING_GRID_U / 8u,
-			leg == 0u ? 7u * SILK_STOCKING_GRID_U / 8u : 3u * SILK_STOCKING_GRID_U / 8u};
+		const uint32_t seam_columns[2] = {leg == 0u ? 5u * SILK_STOCKING_GRID_U / 8u : SILK_STOCKING_GRID_U / 8u,
+										  leg == 0u ? 7u * SILK_STOCKING_GRID_U / 8u : 3u * SILK_STOCKING_GRID_U / 8u};
 
 		for (row = 0u; row <= SILK_STOCKING_GRID_V; row++)
 		{
