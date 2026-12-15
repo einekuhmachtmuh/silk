@@ -616,13 +616,13 @@ skin shader 透過 yarnLightMatrix 將 skin local point 投影到 shadow map，�
 
 ### 12.1 Camera、zoom 與 pan
 
-camera yaw 使用 angle，pitch 使用 pitch；camera 位於 cameraFocus 周圍半徑 7 的球面方向，camera position 由 sin/cos 組成，再 lookAt cameraFocus。pitch 透過 sin／cos 同時影響高度與水平半徑。cameraFocus 會被 constrainFocus 限制，以免上身離開畫面或橫向移動過遠。
+camera yaw 使用 angle，pitch 使用 pitch。camera position 由 cameraFocus 加上半徑 7 的球面偏移，亦即 $C=F+7(\sin\theta\cos\phi,\sin\phi,\cos\theta\cos\phi)$，其中 F 是 cameraFocus，$\theta$ 是 angle、$\phi$ 是 pitch。positionCamera() 另外先計算 $a=F_x\sin\theta+F_z\cos\theta$、$s=\sin\phi$，並把 cameraFocus.y 限制在 torso frame／mesh 上緣可見範圍：$y_{top}=y_{meshTop}-0.032-(camHeight/2+0.60|s|-as)/\cos\phi$，$F_y\\leftarrow\\min(F_y,y_{frameTop}-camHeight/2,y_{top})$。其後 camera.lookAt(F)。yaw 由 pointer drag 改變時不設固定角度 clamp；pitch 的 pointer target 限制在 $[-0.13,0.17]$。cameraFocus 在 zoom=1 時回到 $(0,restY,0)$；放大時 vertical focus 受 overview travel 與畫面上界限制，水平 focus 的 x/z 長度不超過 1.36。
 
-orthographic zoom factor 限制在 1…8。camHeight = overviewHeight / zoomFactor；projection left/right/top/bottom 依 stage aspect 更新。縮放時先以 zoomAnchor() 對指定螢幕位置 raycast 3D surface；若無 hit，取 camera-facing plane 與 ray 的交點。placeZoom() 再以 camera screen-right／screen-up basis 補償 focus，使指定 anchor 留在使用者螢幕位置。
+orthographic zoom factor 限制在 1…8。令 stage aspect ratio 為 $A_s$、overviewHeight 為 $H_0$，則 $camHeight=H_0/zoomFactor$，左右範圍為 $\pm A_s camHeight/2$，上下範圍為 $\pm camHeight/2$。縮放時先以 zoomAnchor() 對指定螢幕位置 raycast 3D surface；若無 hit，取 camera-facing plane 與 ray 的交點。placeZoom() 再以 camera screen-right／screen-up basis 補償 focus，使指定 anchor 留在使用者螢幕位置。wheel zoom 的倍率更新為 $z'=z\\exp(-0.0019\\min(500,\\max(-500,\\Delta)))$，其中 $\Delta$ 是依 deltaMode 轉成 pixel unit 的 wheel delta；最後仍 clamp 到 1…8。
 
 wheel 以 exponential factor 改變 zoom。touch two-finger 使用兩指距離比值控制 zoom，中心點追蹤 anchor；middle mouse 或 Alt+left drag 在固定 zoom 下移動 anchor，形成 pan。一般左鍵點到空背景會 orbit；右鍵或 Shift+left 進入 orbit。右鍵 context menu 被取消。
 
-yaw 在 pointer drag 中沒有固定角度 clamp；pitch 會 clamp 至 -0.13…0.17。鍵盤方向鍵以每次 π/18 或 .04 改變目標 yaw／pitch。view buttons 依 0、π/2 選定預設角度，再以最短角差更新。
+pointer orbit 的目標更新為 $\theta_g=\theta_0-\Delta x\,2\pi/\max(340,0.9W)$、$\phi_g=\min(0.17,\max(-0.13,\phi_0+0.0021\Delta y))$，W 是 stage 寬度。鍵盤方向鍵以每次 $\pi/18$ 或 .04 改變目標 yaw／pitch。view buttons 依 0、$\pi/2$ 選定預設角度，再以最短角差更新。positionCamera() 亦依 $0.78\sin\theta+0.10\cos\theta$ 的符號，交換兩條透明絲襪 mesh 的 renderOrder 1／2，使較近一側先後次序隨視角改變。
 
 ### 12.2 Stocking drag 與 skirt pinch
 
@@ -662,14 +662,14 @@ dynamics 使用固定 step $\Delta t=1/90$ 秒。顯示 frame 的 dt 累加到 a
 
 每個非 idle frame 按下列順序執行：
 
-1. 更新 yaw／pitch，positionCamera。
+1. 以 $q=1-\exp(-dt\lambda)$ 插值 angle／pitch 目標，其中 orbit 時 $\lambda=28$，否則 $\lambda=12$；reduced-motion 時 q=1，直接到目標；其後 positionCamera()。
 2. 如為 keyboard drag，更新 keyboard target。
 3. tickReflex(dt) 更新 reflex 與兩腿 pose。
 4. 將 display dt 加入 accumulator。
 5. 對每個 1/90 fixed substep：
    - dressHull.clear()
    - physics(step)：更新 tights patch，執行 own／peer radial collision；一般 patch 額外執行 clearPatchFaces；將受拉 tights nodes deposit 到 dressHull。
-   - drape.step(step, grab, windTime, windStrength)：使用同一 substep 新生成的 dressHull contact 資料更新 skirt nodes、length constraints 及 radial collision。
+   - 令 $t_s=\\max(0,t_{display}-accumulator+step)$，將 display-clock wind time 對齊目前 fixed substep，呼叫 drape.step(step, grab, $t_s$, windStrength)：使用同一 substep 新生成的 dressHull contact 資料更新 skirt nodes、length constraints 及 radial collision。
    - accumulator 扣除 step。
 6. drape.flush() 將 skirt simulation nodes 插值到 render vertices，更新 normals、hem facing 及 edge shadow。
 7. 依 swing／reflex 更新 body rotation 與 x position，呼叫 body.updateMatrixWorld(true)。
