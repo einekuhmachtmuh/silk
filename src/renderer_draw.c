@@ -116,8 +116,8 @@ static int silk_renderer_draw_stocking_leg(SilkRenderer *r, const SilkSceneData 
 {
 	uint32_t index_offset, index_count;
 
-	if (r == NULL || scene == NULL || leg >= 2u || r->context == NULL ||
-		r->stock_backface_rasterizer == NULL || r->stock_frontface_rasterizer == NULL)
+	if (r == NULL || scene == NULL || leg >= 2u || r->context == NULL || r->stock_backface_rasterizer == NULL ||
+		r->stock_frontface_rasterizer == NULL)
 	{
 		OutputDebugStringA("Silk D3D11: stocking transparent draw has an invalid renderer or leg.\n");
 		return 0;
@@ -129,10 +129,8 @@ static int silk_renderer_draw_stocking_leg(SilkRenderer *r, const SilkSceneData 
 		index_count > scene->stock_index_count - index_offset)
 	{
 		char message[160];
-		snprintf(message,
-				 sizeof(message),
-				 "Silk D3D11: stocking leg %u has an invalid transparent index range.\n",
-				 leg);
+		snprintf(
+			message, sizeof(message), "Silk D3D11: stocking leg %u has an invalid transparent index range.\n", leg);
 		OutputDebugStringA(message);
 		return 0;
 	}
@@ -321,8 +319,7 @@ int silk_renderer_draw(SilkRenderer *r,
 	right_is_near = 0.78f * sinf(r->yaw) + 0.10f * cosf(r->yaw) > 0.0f;
 	first_leg = right_is_near ? 0u : 1u;
 	second_leg = 1u - first_leg;
-	if (!silk_renderer_draw_stocking_leg(r, scene, first_leg) ||
-		!silk_renderer_draw_stocking_leg(r, scene, second_leg))
+	if (!silk_renderer_draw_stocking_leg(r, scene, first_leg) || !silk_renderer_draw_stocking_leg(r, scene, second_leg))
 	{
 		ID3D11DeviceContext_RSSetState(r->context, r->rasterizer);
 		r->fatal_error = 1;
