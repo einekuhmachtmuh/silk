@@ -333,9 +333,9 @@ $$
 
 **它不是 HTML serial mutation 的逐步等價實作。** HTML 在同一 sweep 中依 face/sample 順序立即修改共享 positions，後續 sample 會讀到已修正的位置；native 則從同一 snapshot gather contributions，再以平均值合併。native 固定執行三輪，沒有額外 GPU global reduction 來判斷是否可提早停止。此選擇定義了無寫入競爭的平行更新規則，但其位置誤差、最大 penetration、收斂率及額外 GPU cost 仍須以相同 pose 量測。
 
-有限 sample 仍不是 continuous collision detection，也不保證三角形內所有 barycentric points 都不穿透。新增加的 WARP regression 只驗證合成測例中 active quad 的 face correction 會發生、patch 外 particle 保持不變；它不代表真實 GPU 硬體上的視覺驗收。
+有限 sample 仍不是 continuous collision detection，也不保證三角形內所有 barycentric points 都不穿透。Windows UCRT64 workflow run 49456452477 已通過 HLSL compile 與 WARP synthetic regression：active quad 的 correction 發生，patch 外 particle 與另一條 leg 的對應 particle 均保持不變。這只驗證合成測例中的 shader 路徑，不代表真實 GPU 硬體上的視覺驗收。
 
-## 7. Native GPU cloth 更新與同步## 7. Native GPU cloth 更新與同步
+## 7. Native GPU cloth 更新與同步
 
 ### 7.1 資料布局
 

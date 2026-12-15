@@ -807,7 +807,7 @@ Portable artifact：
 ### 22.4 驗證狀態與限制
 
 - 本次 source commit：8eea1027cac6957ddc0c9e6137e5c4527ddb77f0。該 commit 已更新 HLSL、C renderer 及 WARP regression source；本節另同步修正 HLSL constant-buffer flag 並更新分析文件。
-- WARP regression 已加入 shadercheck.exe，但目前尚未取得該次 Windows UCRT64 workflow 的執行結果；不能先宣稱 shader compile、WARP、完整 build 或 package 已通過。
+- Windows UCRT64 workflow run 49456452477 已通過完整 build/package；log 明確顯示 cloth_cs_main HLSL compile、rise-patch WARP regression 與 leg-patch face-contact WARP regression 均成功。該 regression 也斷言 patch 外粒子與另一條 leg 的對應粒子不變。
 - 本工作環境無法連線 clone GitHub repository，且不是 Windows MSYS2 UCRT64；因此未在本機執行 scripts/build.sh release、clang-format、實體 GPU 測試或 benchmark。
 - 尚未進行同一實機 pose 的 test10_2 視覺驗收，也未證明最大 penetration、position error 或額外 GPU cost 的改善幅度。
 - test10_1、test10_3 的根因與視覺結果仍依 TEST10 文件所列資料待驗；本次沒有改動相關 geometry、skirt solver 或 skirt shader。
@@ -827,6 +827,24 @@ Portable artifact：
 - workflow run 49456081687（source commit 8eea1027cac6957ddc0c9e6137e5c4527ddb77f0）已完成但結果為 failure。Logs 顯示 UCRT64 C compilation／link、PE DLL import audit、HTML／C／HLSL formatter 與 source style checks 均通過；shadercheck 在 cloth_cs_main 編譯時因 HLSL constant buffer 尚宣告 pad4，沒有 face_correction_enabled 而失敗。
 - 已在後續 commit c9f69c4c451366f8b3cfe4ffac00921afbf71a0d 將 HLSL pad4 同 offset slot 改為 uint face_correction_enabled，與 C SilkClothCB 同步；此修正發生於第一次 CI 失敗之後，不能把第一次 run 說成成功。
 - 隨後檢查 WARP 測試資料與 shader ownership，發現 gather 必須要求 owner_leg 等於 drag_index / grid_stride，否則兩條 leg chart 可能都被視為 active patch。現已補上 anchor-leg guard，並改成檢查對側 leg 對應 particle 不變。
-- 對應的修正 commit 及其 UCRT64 workflow 結果，應以 branch 最新提交與 Actions API 查詢為準；本節撰寫時尚未取得該次完整 build／WARP 回歸結果。
+- 對應修正 commit `3ff2199782b56ca71a2585872be1611fe20e34d4` 的 run `49456452477` 已 completed/success；CI 格式化步驟、UCRT64 build/package、HLSL compile、兩項 WARP tests 與 artifact upload 均成功。隨後的 formatting-only commit 為 `d170c540dd8a39fcb8d076ac1a4ec0024ceac41c`。
 
 來源：https://github.com/einekuhmachtmuh/silk/actions/runs/49456081687
+
+
+### 22.6 Windows UCRT64 CI 最終驗證
+
+- Workflow run：https://github.com/einekuhmachtmuh/silk/actions/runs/49456452477；event=`push`，測試時的 source HEAD=`3ff2199782b56ca71a2585872be1611fe20e34d4`，結果 `completed / success`。
+- `Format and verify source style` 通過；Windows runner 使用 pinned clang-format 19.1.7，HTML formatter／JavaScript syntax check、Allman source formatting、`clang-format --dry-run --Werror`、shell syntax 與 `git diff --check` 均成功。
+- `Build and package` 成功：MinGW UCRT64 C 編譯及連結完成，PE DLL audit 顯示 `No MinGW/MSYS2 runtime DLL imports detected.`。
+- HLSL `cloth_cs_main / cs_5_0` compile 成功（114,428 bytes）；`Rise-patch WARP regression OK`；`Leg-patch face-contact WARP regression OK`。後者的 assertions 包含 active target correction、patch 外粒子不變及另一條 leg 的對應粒子不變。
+- portable artifact `silk-native-windows-ucrt64` 上傳成功，artifact ID=`16841085314`，ZIP size=`515485` bytes；下載頁：https://github.com/einekuhmachtmuh/silk/actions/runs/49456452477/artifacts/16841085314。
+- workflow 在測試後透過 `Apply Allman formatting to source files [skip ci]` 建立 formatting-only commit `d170c540dd8a39fcb8d076ac1a4ec0024ceac41c`，對 `shaders/cloth_cs.hlsl`、`src/renderer_draw.c`、`tools/shadercheck.c` 套用格式化；該 diff 僅有 whitespace／line-wrap 變動。CI 中先執行 formatter，再執行 build／WARP，因此 build 和測試使用的工作樹已是格式化後內容。
+- `d170c540...` 是本次最終程式碼 branch HEAD；後續只修改 docs 與本報告。沒有在本地 Windows 實機執行，亦沒有實際 GPU visual acceptance 或 benchmark；WARP 是軟體測試，不能替代實體 GPU。
+- 第一次 run `49456081687` 的失敗仍如實保留：當時 shader cbuffer 尚未把 `pad4` 改名為 `face_correction_enabled`，HLSL 因 undeclared identifier 失敗；後續修正已通過上述 run，不能把第一次 run 改寫成成功。
+
+CI 與 artifact 來源：
+- Workflow：https://github.com/einekuhmachtmuh/silk/actions/runs/49456452477
+- First failed workflow：https://github.com/einekuhmachtmuh/silk/actions/runs/49456081687
+- Formatting commit：https://github.com/einekuhmachtmuh/silk/commit/d170c540dd8a39fcb8d076ac1a4ec0024ceac41c
+- Artifact：https://github.com/einekuhmachtmuh/silk/actions/runs/49456452477/artifacts/16841085314
