@@ -1,10 +1,10 @@
 # Native implementation detail
 
-- 程式碼基準：`native-d3d11-foundation`，C/HLSL source commit `02326c02c6dc2a17b4696f2dc7adccd54a6ed73c`。
+- 程式碼基準：`native-d3d11-foundation`，C/HLSL source commit `a638d5ed1d7a484473e074a93a5133cbc17ddef6`。
 - 本文件描述該 commit 中的 C、HLSL 與建置入口之實際實作；不以函式名稱推定等價，也不把參考文件中的功能當成已完成的 native 功能。
 - 範圍：`src/` 中執行時程式碼、`shaders/` 中 HLSL、根目錄 `Makefile` 及必要介面 header；本次另核對 `tests/geometry_test.c`、`silk.html` 的 `createLeg()`／`positionCamera()` 與 Three.js r174 `renderObject()`，以確認 §9.4 yaw ordering 和 §9.13.4 DoubleSide two-pass contract。
 - `SILK_REF.md` 是對照函式契約的文件依據；本次另以原始 HTML 核實所選 §14.9 功能。
-- Windows UCRT64 CI run `49558626554` 已對 source commit `e4c33656ac82c122c46cdc68dca646d7c2f1e8d0` 執行 formatter/style check、`bash scripts/build.sh release`、shader/stitch/wool/resource/geometry checks 與 portable packaging，結果 success。未執行 `make verify` DLL import scan、D3D11 runtime、畫面比對或 benchmark；因此不能宣稱 DLL import 獨立性、視覺等價或效能最大化。
+- 既有 Windows UCRT64 CI run `49558626554` 僅驗證先前 source commit `e4c33656ac82c122c46cdc68dca646d7c2f1e8d0`；本次 build-time shader 修改由 run `49572638387` 驗證中，報告完成時須依實際狀態更新，不得預先記為成功。未執行 `make verify` DLL import scan、D3D11 runtime、畫面比對或 benchmark；因此不能宣稱 DLL import 獨立性、視覺等價或效能最大化。
 
 ## 1. 程式總體執行順序
 
