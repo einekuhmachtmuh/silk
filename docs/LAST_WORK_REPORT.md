@@ -5,78 +5,94 @@ Branch: native-d3d11-foundation
 
 ## 1. 任務與基準
 
-將 native D3D11 專案的全部 shader 改為 build-time compilation，執行時只載入預編譯 bytecode；同步修正建置、部署及實作文件。
+排查 .cso 重複編譯及建置流程無法結束問題；修正 Makefile 依賴、release build 流程，加入 incremental compilation regression check，並更新實作文件。
 
-- 開始工作時 branch HEAD：`a1ca15cbd6c7cdd6133e6e92bc7cba204b4e0bd3`。
-- 工作前讀取的本報告 blob：`64326486fa5a237c5859b84b7c3dcb23917ae6e8`；覆寫前再次完整讀取。
-- 本次 source commit：`a638d5ed1d7a484473e074a93a5133cbc17ddef6`。
-- 本次 `docs/IMPLEMENT_DETAIL.md` 更新 commit：`4659a47a045d551515b4348bb8a87768f307eeda`。
-- 本報告覆寫前 branch HEAD：`4659a47a045d551515b4348bb8a87768f307eeda`。
+- 工作開始 branch HEAD：ca2a75ee41855d05d873a740b7bb17f3acd1e1e0。
+- 工作開始及本次覆寫前讀取的舊報告 blob：6832ee6b3a79ba62cd3f4996afa881b46cd76381。
+- 本次重新取得完整 silk.html：43,937 lines；blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec。
+- 本次原始碼／建置修改 commits：
+  - d32c662fe5f771c1595d8773e1a47ee3856f5a12：Makefile grouped shader outputs、移除 recursive verify、release make invocation。
+  - 2aec4f95218daa93f310d1e38fc01cf2009ca11d：縮小 shadercheck executable 的 header prerequisites。
+  - e2466484f3ae0372ec7afe9ed00d0316bf4fc924：CI formatter 對 shadercheck 的 Allman formatting，只有格式變動。
+  - 2d0221fb2cb682b556aeb7497f60e471219122df：加入 incremental shader compilation CI regression。
+- 本次 docs 與 report 覆寫前 branch HEAD：2d0221fb2cb682b556aeb7497f60e471219122df。
 
-## 2. 閱讀與分析
+## 2. 閱讀與核對
 
-- 完整讀取 `silk.html`（43,937 lines；blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`），檢查 Three.js/WebGL renderer、material/shader 使用及其 runtime rendering pipeline。HTML 的 WebGL shader pipeline 不會產生可供 native D3D11 直接使用的 DXBC。
-- 閱讀 `docs/LAST_WORK_REPORT.md`；覆寫前再次完整讀取。
-- 閱讀 `docs/IMPLEMENT_DETAIL.md` shader、renderer initialization、Makefile/package、error handling 章節及 source index。
-- 核對 `docs/NAMING_CONVENTIONS.md`、`docs/GITHUB_MARKDOWN_LATEX_RULES.txt`、`Makefile`、`scripts/build.sh`、Windows UCRT64 workflow。
-- 遞迴核對 `tools/shadercheck.c` 的 11 個 shader cases、DXBC 輸出路徑、WARP regression/input-layout checks；`src/renderer.c` 的所有 shader object creation、input layout bytecode 使用、compute shader loading、錯誤清理；以及 Makefile staging、依賴與 package 複製路徑。
-- 官方 build-time shader workflow 參考：Microsoft Learn, [Compiling Shaders](https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-part1)。
+- 重新取得完整 silk.html（43,937 lines；blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec）。本次修正沒有更改 HTML reference semantics、native render pipeline 或任何畫面／物理算法。
+- 讀取 docs/LAST_WORK_REPORT.md，開始工作前與本次覆寫前均核對其內容。
+- 讀取 docs/IMPLEMENT_DETAIL.md 的 Makefile、shader compile/deployment、renderer runtime loading 與 error paths。
+- 讀取 docs/NAMING_CONVENTIONS.md、docs/GITHUB_MARKDOWN_LATEX_RULES.txt、根目錄 Makefile、scripts/build.sh、.github/workflows/windows-ucrt.yml、tools/shadercheck.c。
+- 核對全部 11 個 shader entry cases 與輸出名稱；四個 HLSL source 均沒有 #include，renderer.h 使用 silk_types.h。因此 shadercheck executable 的相關 header prerequisite 精確列為這兩個 header，無須監看全部 src/*.h。
+- 本次變動屬 build dependency correction，不改 HLSL 與 native runtime shader load contract，故無需修改 docs/SILK_REF.md。
 
-## 3. 技術判斷
+## 3. 根因
 
-- D3DCompiler 的輸出是 compiled shader bytecode（本專案輸出為 `.cso`/DXBC），不是跨 GPU 廠牌及架構可攜的最終硬體 ISA。
-- D3D11 的 `ID3D11Device::Create*Shader` 接收 compiled bytecode。driver 仍可在建立 shader object 時依 GPU、driver version 將 DXBC 編譯／轉譯成硬體程式；D3D11 沒有標準可攜 API 讓應用程式擷取、部署及跨不同 adapter 重用 driver 私有的 machine-code cache。
-- 因此採用官方支援的 build-time compilation：編譯一次 HLSL 並部署 DXBC，移除 runtime HLSL compilation；不把 driver 私有 cache 假稱為可攜 GPU machine code。
-- runtime 仍使用 `D3DReadFileToBlob` 讀取檔案，並非 runtime compile；它仍連結 D3DCompiler library，但不執行 HLSL compilation。
+原 Makefile 有實際無限遞迴：
 
-## 4. 實際修改
+1. check-shaders 被列為 .PHONY，而 $(BUILD_DIR)/$(TARGET) 將它列為 prerequisite。故每次 Make 都認定 executable target 過期並重新 link。
+2. executable link recipe 內呼叫 $(MAKE) verify；verify 又依賴 executable target。
+3. 子 Make 再度判定 executable 因 phony check-shaders 而過期，重新 link，並再次進入 verify。這形成 executable → verify → executable 的遞迴。
+4. 同時 check-shaders 每次執行 shadercheck.exe，所以 11 個 HLSL entry points 亦每次被重編譯。
 
-1. `tools/shadercheck.c`
-   - 保留原本 11 個 shader cases：solid 2、stocking 2、cloth compute 1、skirt 6。
-   - 每個 case 以 `D3DCompileFromFile`、strictness 與 optimization level 3 編譯。
-   - 新增通用 bytecode writer，依 entry point 輸出 `<entry>.cso`；檢查 bytecode size、路徑長度、CreateFile/WriteFile/CloseHandle 結果，失敗時刪除不完整輸出並回報 Win32 error。
-   - 保留 cloth compute 的 WARP regression 與 skirt vertex input-layout validation；通過後才輸出對應 bytecode。
-2. `src/renderer.c`
-   - 移除 runtime `D3DCompileFromFile` helper。
-   - 新增 `silk_renderer_load_shader_blob()`，以 `D3DReadFileToBlob` 載入預編譯 VS/PS bytecode。
-   - 十個 VS/PS 及一個 CS 全改為讀取 `shader/<entry>.cso`，之後仍使用既有 `CreateVertexShader`、`CreatePixelShader`、`CreateComputeShader` 建立 D3D shader objects。
-   - 保留原有 input layout、shader stage、constant buffer、資源 ABI 與 shader logic；載入失敗會記錄操作、檔名及 HRESULT，沿用 renderer init failure cleanup。
-3. `Makefile`
-   - 讓 `$(BUILD_DIR)/$(TARGET)` 明確依賴 `check-shaders`，直接建置 executable 時也先產生全部 bytecode。
-   - package 僅複製 executable、`.cso` 與 textures，不再部署 HLSL source。
-4. 沒有修改 HLSL、shader entry point、shader 數學、渲染狀態、geometry、physics、camera、UI 或 C/HLSL ABI。
+這可解釋 shader 一直重編譯且 make 無法結束；不是 D3DCompiler 自身的 infinite compile loop。
 
-## 5. 遞迴影響檢查
+## 4. 實際修正
 
-- 11 個 shader cases 與 runtime 的 11 個 bytecode 載入目標逐一對應；compute shader 檔名亦已由舊的 `cloth_cs.cso` 改為 `cloth_cs_main.cso`，與 entry-based writer 一致。
-- Vertex shader bytecode 仍供 `CreateInputLayout` 使用；bytecode blob 在建立 shader object/input layout 後依原流程釋放。
-- Makefile staging 仍將 repo 的 `shaders/` 複製到執行期單數 `shader/`；build tool 從自身 executable directory 定位 source folder，bytecode 也寫在該目錄；runtime working directory 仍由 Win32 app 設為 executable directory。
-- package 只帶 `.cso`，故執行檔不再需要 HLSL source。編譯工具仍在 build 時讀取 staged HLSL。
-- 沒有更動 renderer COM resource ownership、shader object lifetime、input-layout descriptor、GPU buffers、render pass 或 compute dispatch。
+### Makefile
 
-## 6. 文件更新
+- 新增固定的 11 個 SHADER_ENTRIES 與 SHADER_BINARIES 清單，讓 executable/package 明確依賴及複製已知輸出。
+- 改以逐檔 target staging HLSL：build/shader/%.hlsl 依賴對應 shaders/%.hlsl；來源未改變就不重複 copy。
+- 以 GNU Make grouped target $(SHADER_BINARIES) &: 管理 11 個 output。HLSL staging 或 shadercheck tool/header 過期，或任一預期輸出缺失時，才執行一次 compiler 並整組重產；產出後逐一驗證 11 個檔案存在且非空。
+- check-shaders 保留為 phony aggregate，但只依賴輸出，不再直接執行 compiler；executable target 直接依賴 11 個 .cso，不依賴 phony check-shaders。
+- 移除 executable link recipe 內的 $(MAKE) verify；改由 all 獨立執行 verify，解除循環。
+- shadercheck.exe prerequisites 精確列為 tools/shadercheck.c、src/renderer.h、src/silk_types.h；不相關 header 變動不會使 shader compiler 過期。
+- Grouped target &: 要求 GNU Make 4.3 或更新版本；本次 Windows UCRT64 CI 的 Make 版本支援該語法且 build 成功。
 
-- `docs/IMPLEMENT_DETAIL.md`：更新 shader loader function、renderer initialization、Makefile/build/package、錯誤路徑及全部 11 個 entry point 的 build/runtime 流程；說明 DXBC 與 GPU-specific ISA 的界線，加入 Microsoft Learn build-time shader compilation 來源，並更新 source baseline。
-- 未修改 `docs/SILK_REF.md`：本次沒有改變 `silk.html` 的功能契約或 reference execution semantics；變更屬於 native build/runtime shader delivery pipeline。
-- `docs/LAST_WORK_REPORT.md`：本次完整覆寫，不 append 舊報告。
+### scripts/build.sh
 
-## 7. 驗證與限制
+- release mode 從 make clean all package 改為 make clean package。因 package 本身依賴 all，避免重複指定 all 造成不必要的 make traversal。
+- clean/verify modes 未改變。
 
-- GitHub Actions run `49572417322`：Allman/style check 通過，但 build 失敗。log 明確指出 shader writer 的 wide-character path separator 被寫成多字元 literal（`L'\\\\'`）；已修正為正確的 wide backslash literal，修正 source commit 為 `a638d5ed1d7a484473e074a93a5133cbc17ddef6`。不將這次失敗隱去。
-- GitHub Actions run `49572638387`：針對修正後 source commit 執行；本報告撰寫時 style check 已 success，`Build and package` 仍為 `in_progress`，因此不能宣稱 UCRT64 build、shader validation、package 或 DLL import scan 已通過。
-- 本環境沒有本機 MinGW UCRT toolchain，未在本機執行 Windows build。
-- 尚未執行 D3D11 hardware runtime、GPU frame capture、實機 shader creation、GPU/CPU profiling 或 benchmark；不能宣稱 driver 第一次 shader creation 沒有 compilation stutter，也不能宣稱效能最大化。
-- `D3DReadFileToBlob` 仍使用 D3DCompiler library 作為檔案讀取 API；本次只移除 runtime HLSL compilation，沒有移除 executable 對 D3DCompiler DLL 的連結依賴。
-- DXBC 與 driver cache 的結論是 D3D11 公開 API／部署契約層面的判斷；沒有宣稱能讀取任何特定 GPU driver 的私有 cache。
+### CI workflow
 
-## 8. 來源
+新增 Verify incremental shader compilation：
+1. 完整 build/package 後，執行 make check-shaders 必須沒有任何 HLSL OK: 訊息。
+2. 刪除一個 .cso，再執行 check 必須產生恰好 11 個 HLSL compilation。
+3. 再執行一次必須回到零次 HLSL compilation。
+
+該 check 驗證無變更增量狀態、單一輸出缺失時 grouped rebuild 一次，以及重建後再次保持 up-to-date。
+
+## 5. 未改動的執行期契約
+
+- 沒有修改 11 個 shader entrypoint、HLSL source、src/renderer.c 的 DXBC load path、D3D shader creation、input layout、C/HLSL ABI、材質、physics、camera 或 UI。
+- 仍在 build time 產生 11 個 DXBC .cso；runtime 仍從執行檔旁 shader/ 載入；package 仍包含 executable、shader binaries 與 textures。
+- 未修改 silk.html，也未增加使用者可見功能。
+
+## 6. 驗證
+
+- 獨立 GNU Make 4.4.1 dependency fixture：首次 build compile 一次；第二次 build 不重新 compile/link；刪除單一 .cso 觸發一次 grouped rebuild。此為 Make graph 模擬測試，不冒充原生 Windows application build。
+- GitHub Actions run 49574782472（commit d32c662...）成功：style、UCRT64 build/package、artifact upload。
+- GitHub Actions run 49575057376（commit 2aec4f9...）成功：style、UCRT64 build/package、artifact upload。
+- GitHub Actions run 49575502086（commit 2d0221f...）成功：style、UCRT64 build/package、incremental shader regression、artifact upload 全部通過。
+- 下載並檢查 run 49575502086 的 artifact ZIP：包含 silk_native.exe、11 個 shader/*.cso、3 個 textures；沒有部署 HLSL source。
+- 本機沒有 MinGW UCRT64 toolchain，未於本機執行 Windows native build。
+- 未執行實際 GPU adapter/runtime 測試、shader driver compilation profiling 或 frame-time benchmark；本次結果只證明 build pipeline 與其 CI checks，不證明 GPU-specific driver cache 或效能改善數值。
+
+## 7. 修改文件
+
+- docs/IMPLEMENT_DETAIL.md：更正 §11 的 Makefile graph、grouped output、shadercheck prerequisites、release/package 流程及 incremental behavior；更新 source/build baseline 與 CI status。
+- docs/LAST_WORK_REPORT.md：本次完整覆寫，不 append 前次報告。
+- docs/SILK_REF.md 未改：reference execution semantics 未變。
+
+## 8. 來源與連結
 
 - Branch：https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-foundation
-- `silk.html` blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`
-- Source commit：https://github.com/einekuhmachtmuh/silk/commit/a638d5ed1d7a484473e074a93a5133cbc17ddef6
-- `IMPLEMENT_DETAIL.md` commit：https://github.com/einekuhmachtmuh/silk/commit/4659a47a045d551515b4348bb8a87768f307eeda
-- Earlier failed CI (corrected afterwards)：https://github.com/einekuhmachtmuh/silk/actions/runs/49572417322
-- Corrected source CI：https://github.com/einekuhmachtmuh/silk/actions/runs/49572638387
-- Microsoft Learn, Compiling Shaders：https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-part1
-- `docs/IMPLEMENT_DETAIL.md`：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md
-- `docs/LAST_WORK_REPORT.md`：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/LAST_WORK_REPORT.md
+- Makefile/build correction：https://github.com/einekuhmachtmuh/silk/commit/d32c662fe5f771c1595d8773e1a47ee3856f5a12
+- Precise shadercheck header dependencies：https://github.com/einekuhmachtmuh/silk/commit/2aec4f95218daa93f310d1e38fc01cf2009ca11d
+- CI formatting commit：https://github.com/einekuhmachtmuh/silk/commit/e2466484f3ae0372ec7afe9ed00d0316bf4fc924
+- Incremental compilation regression workflow：https://github.com/einekuhmachtmuh/silk/commit/2d0221fb2cb682b556aeb7497f60e471219122df
+- UCRT64 CI with incremental regression：https://github.com/einekuhmachtmuh/silk/actions/runs/49575502086
+- Verified portable artifact run：https://github.com/einekuhmachtmuh/silk/actions/runs/49575502086
+- docs/IMPLEMENT_DETAIL.md：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md
+- docs/LAST_WORK_REPORT.md：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/LAST_WORK_REPORT.md

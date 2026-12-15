@@ -4,7 +4,7 @@
 - 本文件描述該 commit 中的 C、HLSL 與建置入口之實際實作；不以函式名稱推定等價，也不把參考文件中的功能當成已完成的 native 功能。
 - 範圍：`src/` 中執行時程式碼、`shaders/` 中 HLSL、根目錄 `Makefile` 及必要介面 header；本次另核對 `tests/geometry_test.c`、`silk.html` 的 `createLeg()`／`positionCamera()` 與 Three.js r174 `renderObject()`，以確認 §9.4 yaw ordering 和 §9.13.4 DoubleSide two-pass contract。
 - `SILK_REF.md` 是對照函式契約的文件依據；本次另以原始 HTML 核實所選 §14.9 功能。
-- 既有 Windows UCRT64 CI run `49558626554` 僅驗證先前 source commit `e4c33656ac82c122c46cdc68dca646d7c2f1e8d0`；本次 build-time shader 修改由 run `49572638387` 驗證中，報告完成時須依實際狀態更新，不得預先記為成功。未執行 `make verify` DLL import scan、D3D11 runtime、畫面比對或 benchmark；因此不能宣稱 DLL import 獨立性、視覺等價或效能最大化。
+- Windows UCRT64 CI run 49575502086（workflow commit 2d0221fb2cb682b556aeb7497f60e471219122df）的 style、build/package、incremental shader regression、artifact upload 均成功；artifact ZIP 確認包含 executable、11 個 .cso 與 3 個 textures。此 workflow 未單獨執行 make verify DLL import scan；不得因此宣稱已證明 UCRT standalone import 條件。
 
 ## 1. 程式總體執行順序
 
@@ -502,20 +502,23 @@ $`p_i^{n+1}=p_i^{rest}+d_i+v_i^{n+1}\Delta t`$
 
 ## 11. Makefile、執行檔部署與錯誤處理
 
-Makefile 將 C source 編成 `silk_native.exe`，編譯 flags 包含 C11、O3、Wall/Wextra/Werror、function/data sections；連結使用 `-mwindows -static -static-libgcc` 與 D3D11/DXGI/D3DCompiler/WIC/COM/Win32 system libraries。它先將來源 `shaders/` staging 至 build 的 `shader/`，由 `check-shaders` 編譯全部 11 個 entry points 並輸出 DXBC `.cso`；執行檔 target 明確依賴該步驟。Textures 複製至 `textures/`；package 將 exe、全部 `.cso` 與 textures 複製至 dist，不部署 HLSL source。verify 目標以 objdump 檢查 executable imports，拒絕 MinGW/MSYS runtime DLL 名稱。
+Makefile 將 C source 編成 silk_native.exe，編譯 flags 包含 C11、O3、Wall/Wextra/Werror、function/data sections；連結使用 -mwindows -static -static-libgcc 與 D3D11/DXGI/D3DCompiler/WIC/COM/Win32 system libraries。來源 shaders/ 以逐檔 target staging 至 build/shader/；Textures staging 至 build/textures/。package 將 exe、全部 .cso 與 textures 複製至 dist，不部署 HLSL source。verify 目標以 objdump 檢查 executable imports，拒絕 MinGW/MSYS runtime DLL 名稱。
 
 重要部署界線：
-- Win32 runtime 要求執行檔旁是單數 `shader/`；repo HLSL source folder 是複數 `shaders/`，由 Makefile stage 轉成 runtime folder。
-- **所有 11 個 shader entry points 都在建置期預編譯**：`tools/shadercheck.c` 對 `solid.hlsl`、`stocking.hlsl`、`cloth_cs.hlsl`、`skirt.hlsl` 呼叫 `D3DCompileFromFile`，使用 strictness + optimization level 3，並把每個 entry point 的 DXBC bytecode 寫成 `shader/<entry>.cso`。現有 cloth compute 的 WARP regression 與 skirt input-layout validation 仍在輸出 bytecode 前執行。
-- Runtime 的 `renderer.c` 只呼叫 `D3DReadFileToBlob` 載入十個 VS/PS 與一個 CS 的 `.cso`，再將 bytecode 傳給對應的 `ID3D11Device_Create*Shader`；不再呼叫 `D3DCompileFromFile`，因此不需要在執行時讀取 HLSL source。
-- `Makefile` 令 executable target 依賴 `check-shaders`，確保直接建置執行檔時也會先生成全部 bytecode。Portable package 只部署 exe、`.cso` 與 textures，不部署 HLSL source。
-- `.cso` 是 D3DCompiler 產生的 **DXBC shader bytecode**，不是可跨 GPU 使用的最終硬體 ISA。D3D11 driver 在 `Create*Shader` 階段仍可能將 DXBC 編譯／轉譯成該 GPU 的 machine code；這個過程依 adapter、driver version 與硬體架構而異。D3D11 沒有標準 API 可將一份可攜的 GPU machine-code blob 由 build machine 擷取後交給不同目標 GPU 直接執行。driver 自己的 shader cache 由 driver 管理，不應將其當成應用程式可部署的 shader binary。
-- Makefile 的 `CC=gcc` 與 static flags 本身不能證明本次環境實際選用 UCRT toolchain；必須實際 build 並檢查 import table 才能確認獨立執行條件。此次未執行。
-- shadercheck/test targets 存在於 Makefile，但本次未讀取工具或測試程式碼，也未執行它們。
+- Win32 runtime 要求執行檔旁是單數 shader/；repo HLSL source folder 是複數 shaders/，由 Makefile stage 轉成 runtime folder。
+- 所有 11 個 shader entry points 都在建置期預編譯：tools/shadercheck.c 對 solid.hlsl、stocking.hlsl、cloth_cs.hlsl、skirt.hlsl 呼叫 D3DCompileFromFile，使用 strictness + optimization level 3，並把每個 entry point 的 DXBC bytecode 寫成 shader/<entry>.cso。現有 cloth compute 的 WARP regression 與 skirt input-layout validation 仍在輸出 bytecode 前執行。
+- Runtime 的 renderer.c 只呼叫 D3DReadFileToBlob 載入十個 VS/PS 與一個 CS 的 .cso，再將 bytecode 傳給對應的 ID3D11Device_Create*Shader；不再呼叫 D3DCompileFromFile，因此不需要在執行時讀取 HLSL source。
+- Makefile 以 GNU Make grouped target (&:，要求 GNU Make 4.3 或更新版本) 將 11 個 .cso 視為一組輸出。只有 staged HLSL、shadercheck.exe 的原始碼／實際使用的 headers 更新，或任一預期 .cso 缺失時，才執行一次 shader compiler，並在一次 invocation 中重新產生全部 11 個輸出；輸出後逐一檢查檔案存在且非空。未變更且輸出齊全時，check-shaders 不會執行 compiler。
+- build/shader/%.hlsl 以逐檔 target staging HLSL，來源沒變更就不重複複製。shader compiler executable 僅依賴 tools/shadercheck.c、src/renderer.h、src/silk_types.h；不相關的其他 C header 變更不會觸發 shader 重編譯。
+- silk_native.exe 直接依賴 11 個 .cso 輸出，不依賴 phony check-shaders。因此 shader 輸出未變更時不會僅因執行 make 而重新 link。link recipe 不再遞迴呼叫 make verify；verify 由 all 獨立執行並依賴已連結的 executable，避免 executable → verify → executable 的遞迴依賴。
+- scripts/build.sh release 執行單次 make clean package；因 package 已依賴 all，不再另外指定 all 造成重複 traversal。package 明確複製 11 個已知 .cso、exe 與 textures 至 dist/，不部署 HLSL source。
+- CI 的 incremental-shader regression 在 package build 後檢查三個狀態：未變更時零次 HLSL compilation；刪除一個 .cso 後恰好一次 11-entry compilation；重建完成後再次檢查為零次 compilation。
+- .cso 是 D3DCompiler 產生的 DXBC shader bytecode，不是可跨 GPU 使用的最終硬體 ISA。D3D11 driver 在 Create*Shader 階段仍可能將 DXBC 編譯／轉譯成該 GPU 的 machine code；這個過程依 adapter、driver version 與硬體架構而異。D3D11 沒有標準 API 可將一份可攜的 GPU machine-code blob 由 build machine 擷取後交給不同目標 GPU 直接執行。driver 自己的 shader cache 由 driver 管理，不應將其當成應用程式可部署的 shader binary。
+- Makefile 的 CC=gcc 與 static flags 本身不能證明本次環境實際選用 UCRT toolchain；必須實際 build 並檢查 import table 才能確認獨立執行條件。CI build/package 的成功不等於 make verify 所檢查的 DLL imports 已在該次 workflow 中執行，應以 workflow 實際 steps 為準。
 
 錯誤路徑：
 - Startup path、scene、window、timer、renderer init 有 MessageBox 或 OutputDebugString 訊息。
-- Build-time HLSL compile 失敗由 `shadercheck.exe` 記錄 source file、entry/target、HRESULT 與 compiler diagnostics；bytecode 寫檔失敗記錄 Win32 error。Runtime 載入 `.cso` 失敗會記錄檔名與 HRESULT，renderer init 記錄失敗階段。
+- Build-time HLSL compile 失敗由 shadercheck.exe 記錄 source file、entry/target、HRESULT 與 compiler diagnostics；bytecode 寫檔失敗記錄 Win32 error；若 compiler 成功卻未產生任一預期輸出或輸出為空，Makefile 會明確失敗。Runtime 載入 .cso 失敗會記錄檔名與 HRESULT，renderer init 記錄失敗階段。
 - WIC loader 對步驟與 HRESULT 建立 error buffer，renderer init 可把 detail 放入失敗訊息。
 - Resize/Present failure 設 fatal_error；Present 失敗另讀 GetDeviceRemovedReason。
 - job pool 不可用時 scene builder fallback 到呼叫執行緒；submit 失敗也有 caller-thread fallback。
@@ -526,7 +529,6 @@ Makefile 將 C source 編成 `silk_native.exe`，編譯 flags 包含 C11、O3、
 - geometry build callback 多為 void，局部 append/alloc failure 並非逐個向上回報。
 - worker callback 沒有獨立 exception/error channel；C callback 若內部失敗只能靠模組 log/輸出資料檢查。
 - D3D11 init 不嘗試 WARP 或低 feature-level fallback。
-
 ## 12. 依 SILK_REF 函式契約定位 native 缺口
 
 以下以 `SILK_REF.md` `14` 的函式契約為索引。標記含義：
