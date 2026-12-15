@@ -8,19 +8,23 @@ Branch: native-d3d11-foundation
 排查 .cso 重複編譯及建置流程無法結束問題；修正 Makefile 依賴、release build 流程，加入 incremental compilation regression check，並更新實作文件。
 
 - 工作開始 branch HEAD：ca2a75ee41855d05d873a740b7bb17f3acd1e1e0。
-- 工作開始及本次覆寫前讀取的舊報告 blob：6832ee6b3a79ba62cd3f4996afa881b46cd76381。
+- 工作開始讀取的舊報告 blob：6832ee6b3a79ba62cd3f4996afa881b46cd76381。
+- 本次覆寫前再次讀取的報告 blob：1b6f8bb5e96ce3bf80844d78032369ecb0329fcc。
 - 本次重新取得完整 silk.html：43,937 lines；blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec。
-- 本次原始碼／建置修改 commits：
+- 原始碼／建置 commits：
   - d32c662fe5f771c1595d8773e1a47ee3856f5a12：Makefile grouped shader outputs、移除 recursive verify、release make invocation。
   - 2aec4f95218daa93f310d1e38fc01cf2009ca11d：縮小 shadercheck executable 的 header prerequisites。
   - e2466484f3ae0372ec7afe9ed00d0316bf4fc924：CI formatter 對 shadercheck 的 Allman formatting，只有格式變動。
   - 2d0221fb2cb682b556aeb7497f60e471219122df：加入 incremental shader compilation CI regression。
-- 本次 docs 與 report 覆寫前 branch HEAD：2d0221fb2cb682b556aeb7497f60e471219122df。
+- 文件更新 commits：
+  - 263f18577284b2c085abe8d2336a0e00ea24d40e：更新 IMPLEMENT_DETAIL 與初版本工作報告。
+  - 2ba05375558fa19eff6bdddf1b80655276c1a0af：更正 IMPLEMENT_DETAIL 的 source/build baseline。
+- 本次最終報告覆寫前 branch HEAD：2ba05375558fa19eff6bdddf1b80655276c1a0af。
 
 ## 2. 閱讀與核對
 
 - 重新取得完整 silk.html（43,937 lines；blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec）。本次修正沒有更改 HTML reference semantics、native render pipeline 或任何畫面／物理算法。
-- 讀取 docs/LAST_WORK_REPORT.md，開始工作前與本次覆寫前均核對其內容。
+- 開始工作前及本次覆寫前讀取 docs/LAST_WORK_REPORT.md。
 - 讀取 docs/IMPLEMENT_DETAIL.md 的 Makefile、shader compile/deployment、renderer runtime loading 與 error paths。
 - 讀取 docs/NAMING_CONVENTIONS.md、docs/GITHUB_MARKDOWN_LATEX_RULES.txt、根目錄 Makefile、scripts/build.sh、.github/workflows/windows-ucrt.yml、tools/shadercheck.c。
 - 核對全部 11 個 shader entry cases 與輸出名稱；四個 HLSL source 均沒有 #include，renderer.h 使用 silk_types.h。因此 shadercheck executable 的相關 header prerequisite 精確列為這兩個 header，無須監看全部 src/*.h。
@@ -92,6 +96,7 @@ Branch: native-d3d11-foundation
 - Precise shadercheck header dependencies：https://github.com/einekuhmachtmuh/silk/commit/2aec4f95218daa93f310d1e38fc01cf2009ca11d
 - CI formatting commit：https://github.com/einekuhmachtmuh/silk/commit/e2466484f3ae0372ec7afe9ed00d0316bf4fc924
 - Incremental compilation regression workflow：https://github.com/einekuhmachtmuh/silk/commit/2d0221fb2cb682b556aeb7497f60e471219122df
+- IMPLEMENT_DETAIL baseline correction：https://github.com/einekuhmachtmuh/silk/commit/2ba05375558fa19eff6bdddf1b80655276c1a0af
 - UCRT64 CI with incremental regression：https://github.com/einekuhmachtmuh/silk/actions/runs/49575502086
 - Verified portable artifact run：https://github.com/einekuhmachtmuh/silk/actions/runs/49575502086
 - docs/IMPLEMENT_DETAIL.md：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md
