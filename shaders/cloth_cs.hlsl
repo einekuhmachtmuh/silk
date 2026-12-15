@@ -301,7 +301,6 @@ void silk_apply_leg_patch_face_correction(inout SilkParticle particle, uint part
 		return;
 
 	original_position = particle.position.xyz;
-	/* Contact projection is a geometric constraint; patch weight selects membership, not correction strength. */
 	/* Preserve the deliberate smooth taper at the edge of the dragged patch. */
 	corrected_position =
 		original_position + float3(correction_sum / (float)correction_count * patch_weight_value, 0.0);
