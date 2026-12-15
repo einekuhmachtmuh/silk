@@ -376,7 +376,7 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 	cb.grid_v = grid_v;
 	cb.grid_stride = grid_stride;
 	cb.drag_enabled = 1u;
-	cb.drag_index = grid_stride + 1u;
+	cb.drag_index = 6u;
 	cb.drag_u = 0.25f;
 	cb.drag_v = 0.375f;
 	cb.drag_radius = 0.1f;
@@ -494,12 +494,14 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 
 	{
 		const SilkParticle *result = (const SilkParticle *)mapped.pData;
-		if (result[grid_stride + 1u].position[0] >= -0.20f || fabsf(result[0].position[0]) > 1.0e-6f)
+		if (result[6u].position[0] >= -0.20f || fabsf(result[0].position[0]) > 1.0e-6f ||
+			fabsf(result[grid_stride + 6u].position[0]) > 1.0e-6f)
 		{
 			fprintf(stderr,
-					"WARP face-contact gather failed: active vertex x=%.6f, untouched vertex x=%.6f.\n",
-					result[grid_stride + 1u].position[0],
-					result[0].position[0]);
+					"WARP face-contact gather failed: active vertex x=%.6f, untouched vertex x=%.6f, opposite-leg x=%.6f.\n",
+					result[6u].position[0],
+					result[0].position[0],
+					result[grid_stride + 6u].position[0]);
 			ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
 			goto cleanup;
 		}

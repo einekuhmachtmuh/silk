@@ -820,3 +820,13 @@ Portable artifact：
 - Renderer dispatch：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer_draw.c
 - Shader WARP tests：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/tools/shadercheck.c
 - Porting notes：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/PORTING.md
+
+
+### 22.5 CI 回饋與跨 leg 防護補正
+
+- workflow run 49456081687（source commit 8eea1027cac6957ddc0c9e6137e5c4527ddb77f0）已完成但結果為 failure。Logs 顯示 UCRT64 C compilation／link、PE DLL import audit、HTML／C／HLSL formatter 與 source style checks 均通過；shadercheck 在 cloth_cs_main 編譯時因 HLSL constant buffer 尚宣告 pad4，沒有 face_correction_enabled 而失敗。
+- 已在後續 commit c9f69c4c451366f8b3cfe4ffac00921afbf71a0d 將 HLSL pad4 同 offset slot 改為 uint face_correction_enabled，與 C SilkClothCB 同步；此修正發生於第一次 CI 失敗之後，不能把第一次 run 說成成功。
+- 隨後檢查 WARP 測試資料與 shader ownership，發現 gather 必須要求 owner_leg 等於 drag_index / grid_stride，否則兩條 leg chart 可能都被視為 active patch。現已補上 anchor-leg guard，並改成檢查對側 leg 對應 particle 不變。
+- 對應的修正 commit 及其 UCRT64 workflow 結果，應以 branch 最新提交與 Actions API 查詢為準；本節撰寫時尚未取得該次完整 build／WARP 回歸結果。
+
+來源：https://github.com/einekuhmachtmuh/silk/actions/runs/49456081687

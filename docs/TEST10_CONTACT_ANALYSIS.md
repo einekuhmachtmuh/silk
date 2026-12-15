@@ -319,7 +319,7 @@ $$
 
 native 已加入一般 legPatch 專用的 GPU face-interior correction。它不使用 one-thread-per-face 的共享頂點寫入方式，而由 one-thread-per-particle 負責輸出粒子，以避免相鄰 faces 同時寫入同一 particle。
 
-對每個 active particle，shader 最多檢查其所在 chart cell 周圍四個可能的 contact quads。只有 face 的四個 corner 都符合 native 的 patch weight 時，才會把該 face 視為有效 contact face；並使用 face anchor 的高度、peer collider row bound 及相同的 0.13 broad-phase margin 排除不可能接觸的 faces。每個有效 face 仍取 HTML 的五個離散 sample：$a$–$b$、$a$–$c$、$a$–$d$ 三個 midpoint，以及 $(a,b,d)$、$(a,c,d)$ 兩個 centroid。
+對每個 active particle，shader 先確認其所在 leg 等於 drag anchor 所屬 leg，再最多檢查其所在 chart cell 周圍四個可能的 contact quads。只有 face 的四個 corner 都符合 native 的 patch weight 時，才會把該 face 視為有效 contact face；並使用 face anchor 的高度、peer collider row bound 及相同的 0.13 broad-phase margin 排除不可能接觸的 faces。每個有效 face 仍取 HTML 的五個離散 sample：$a$–$b$、$a$–$c$、$a$–$d$ 三個 midpoint，以及 $(a,b,d)$、$(a,c,d)$ 兩個 centroid。
 
 每個 sample 只在其包含目前 target particle 時，才為該 particle 累積投影位移。位移只取 x、z 分量；同一粒子從相鄰 sample 收集到的 correction 以算術平均合併：
 
@@ -462,7 +462,7 @@ native 已有 radial particle collision。主要尚待確認的是：
 - active patch nodes 與各自 own／peer radial clearance。
 - 可見穿透三角形的三個頂點、三條 edge midpoints、兩個 triangle centroids 到 peer-leg surface 的距離。
 - 該 face 是否屬於一般 legPatch 或 risePatch。
-- 對 parallel gather 記錄每輪最大 penetration、位置誤差、修正量及 GPU cost；WARP synthetic regression 只驗證 shader 的基本 gather 路徑。
+- 對 parallel gather 記錄每輪最大 penetration、位置誤差、修正量及 GPU cost；WARP synthetic regression 驗證被拖曳 leg 的 active quad 會修正、patch 外 particle 與另一側 leg 的對應粒子不變。
 
 ### test10_3
 

@@ -255,6 +255,7 @@ void silk_accumulate_patch_face(uint face_row,
 void silk_apply_leg_patch_face_correction(inout SilkParticle particle, uint particle_id)
 {
 	uint owner_leg = particle_id / grid_stride;
+	uint anchor_leg = drag_index / grid_stride;
 	uint local = particle_id - owner_leg * grid_stride;
 	uint columns = grid_u + 1u;
 	uint row = local / columns;
@@ -270,8 +271,8 @@ void silk_apply_leg_patch_face_correction(inout SilkParticle particle, uint part
 	float2 entry_position;
 	float inverse_dt;
 
-	if (owner_leg >= 2u || grid_u == 0u || row == 0u || row >= grid_v ||
-		patch_weight(particle_id, owner_leg) <= 0.0)
+	if (owner_leg >= 2u || owner_leg != anchor_leg || grid_u == 0u || row == 0u || row >= grid_v ||
+		patch_weight(particle_id, anchor_leg) <= 0.0)
 		return;
 
 	chart_column = min(column, grid_u - 1u);
