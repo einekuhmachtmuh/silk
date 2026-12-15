@@ -18,7 +18,7 @@
 
 - test10_1 的 briefs rest geometry 曾因 native 缺少 HTML 的 leg normal seam post-processing 而產生 source-parity 差異；native 已補上該處理及 regression test。這只證明幾何建構規則已對齊，不證明實際穿出已消失。
 - test10_2 的 native 已有 own／peer per-height radial particle collider，不能再描述為完全沒有腿部碰撞。
-- native 目前沒有 HTML clearPatchFaces() 的 face-interior pass。HTML 的 face pass 只用於一般 legPatch，不適用於 risePatch。
+- native 已補上一般 legPatch 的 per-particle GPU face-interior gather；它採 Jacobi snapshot／平均合併，並非 HTML serial mutation 的逐步等價。HTML face pass 只用於一般 legPatch，不適用於 risePatch。
 - HTML 的裙子模擬在每個固定步進中，先執行 tights physics，再把已修正及同步的 patch-node positions deposit 到 dressHull，然後執行 skirt step。native 則由 CPU skirt solver 沿 drag displacement 取五個路徑樣本寫入動態 hull_contact；main loop 先呼叫 silk_skirt_update()，之後才在 silk_renderer_draw() 中 dispatch GPU cloth。native 沒有逐粒子 readback GPU tights position，因此兩者不是相同的 contact data-flow。
 - native 使用 D3D11 compute shader、64-thread groups、particle ping-pong buffers；每個固定 cloth step 執行兩次 half-step dispatch。這避免 CPU 每步讀回 GPU 粒子，但不能因此推定它與 HTML 的每一個 serial mutation 順序完全相同。
 
@@ -315,23 +315,27 @@ $$
 
 所以 HTML 的 clearPatchFaces() 本身也是離散修正 heuristic，而不是嚴格的 continuous collision detection。它可降低長三角形弦線穿過腿部表面的機率，但不能宣稱提供數學上的全域非穿透保證。
 
-### 6.3 Native 的缺口與平行化限制
+### 6.3 Native parallel face-contact gather
 
-本分支 HLSL 有 particle-level radial collision，但沒有對應 clearPatchFaces() 的 face-interior kernel。先前單一 compute thread serial scan 已撤回；它會把整個 face list 序列化，違反以 GPU parallelism 提升吞吐的方向。
+native 已加入一般 legPatch 專用的 GPU face-interior correction。它不使用 one-thread-per-face 的共享頂點寫入方式，而由 one-thread-per-particle 負責輸出粒子，以避免相鄰 faces 同時寫入同一 particle。
 
-若採 one-thread-per-face 並直接寫回共享 vertices，相鄰 faces 可能同時修改同一 particle，形成 write race。若採 one-thread-per-particle gather，則必須先定義每粒子如何彙整 incident face corrections；同一 snapshot 的 Jacobi update 不會自然等價於 HTML 在一次 sweep 中立即修改共享 vertices 的 serial order。
+對每個 active particle，shader 最多檢查其所在 chart cell 周圍四個可能的 contact quads。只有 face 的四個 corner 都符合 native 的 patch weight 時，才會把該 face 視為有效 contact face；並使用 face anchor 的高度、peer collider row bound 及相同的 0.13 broad-phase margin 排除不可能接觸的 faces。每個有效 face 仍取 HTML 的五個離散 sample：$a$–$b$、$a$–$c$、$a$–$d$ 三個 midpoint，以及 $(a,b,d)$、$(a,c,d)$ 兩個 centroid。
 
-平行 gather 必須先固定數學更新規則，例如：
+每個 sample 只在其包含目前 target particle 時，才為該 particle 累積投影位移。位移只取 x、z 分量；同一粒子從相鄰 sample 收集到的 correction 以算術平均合併：
 
-1. 每個 face/sample 只讀取同一個 immutable input snapshot。
-2. 每個 sample 對其涉及的 vertices 產生 correction contributions。
-3. 以 particle ownership 或分段 reduction 將 contributions 確定性地彙整。
-4. 對每粒子套用明確定義的平均、最大或其他合併算子。
-5. 下一輪以新 snapshot 執行，並比較與 HTML 三輪 serial heuristic 的位置誤差、最大 penetration、收斂率及 GPU cost。
+$$
+p_i^{new}=p_i+\frac{1}{m_i}\sum_{k=1}^{m_i}\Delta_{i,k}
+$$
 
-不同的彙整算子會產生不同的數值解；在測試證明前，不應稱它與 HTML 等價。若採 Jacobi，需明確記錄其為經驗證的平行近似，而不是原始 serial algorithm 的逐步相同實作。
+其中 $m_i$ 是包含 particle $i$ 且成功投影的 sample 數；$m_i=0$ 時不改動該粒子。完成 gather 後，再對有 correction 的 active particles 依序套用 own-leg 與 peer-leg radial projection，並把 correction displacement 併入水平速度、限制速度分量在原有的 $[-4,4]$ 範圍。
 
-## 7. Native GPU cloth 更新與同步
+這是 deterministic、per-particle-owned 的 Jacobi gather：一個 dispatch 內所有 sample 都讀取相同 immutable source-particle snapshot，而每個 thread 只寫自己的 destination particle。renderer 在原有兩次 half-step integration 後，對一般低位 legPatch 執行三次 gather dispatch；每次 dispatch 使用 ping-pong buffer，使下一輪讀到前一輪完整結果。只有 contact y 不高於 2.72 且未啟用 stitch/rise patch 時才啟用；risePatch 對應的 stitch_patch_active 路徑不執行此 pass。
+
+**它不是 HTML serial mutation 的逐步等價實作。** HTML 在同一 sweep 中依 face/sample 順序立即修改共享 positions，後續 sample 會讀到已修正的位置；native 則從同一 snapshot gather contributions，再以平均值合併。native 固定執行三輪，沒有額外 GPU global reduction 來判斷是否可提早停止。此選擇定義了無寫入競爭的平行更新規則，但其位置誤差、最大 penetration、收斂率及額外 GPU cost 仍須以相同 pose 量測。
+
+有限 sample 仍不是 continuous collision detection，也不保證三角形內所有 barycentric points 都不穿透。新增加的 WARP regression 只驗證合成測例中 active quad 的 face correction 會發生、patch 外 particle 保持不變；它不代表真實 GPU 硬體上的視覺驗收。
+
+## 7. Native GPU cloth 更新與同步## 7. Native GPU cloth 更新與同步
 
 ### 7.1 資料布局
 
@@ -421,7 +425,7 @@ native 已有 radial particle collision。主要尚待確認的是：
 - active patch nodes 的 own／peer clearance；
 - 兩條 quad 邊及一條對角線中點、兩個 triangle centroids 的 penetration；
 - face correction 對共享 vertices 的影響；
-- native 是否需要經驗證的 parallel face correction。
+- native parallel gather 在相同實機 pose 下的最大 penetration、位置誤差、收斂率及 GPU cost。
 
 若可見裸露來自 risePatch，不能套用 HTML 一般 legPatch 的 clearPatchFaces() 作為原始等價解法。
 
@@ -436,7 +440,7 @@ native 已有 radial particle collision。主要尚待確認的是：
 | Rest geometry normals | 面積加權 normals + seam post-process | C 面積加權 normals + 對應 seam helper | 已恢復此項 parity |
 | Briefs fitted triangle | 兩三角形 cell interpolation + normal ease | 相同 diagonal／weights + normal ease | 公式相符；需測實際頂點誤差 |
 | Own／peer particle collision | CPU radial projection | GPU radial projection | 規則大致對應；仍須以相同輸入比較數值 |
-| Face-interior correction | 一般 legPatch 的 serial discrete samples，最多 3 passes | 無此 pass | 明確差異 |
+| Face-interior correction | 一般 legPatch 的 serial discrete samples，最多 3 passes | 一般 legPatch 的 per-particle Jacobi gather，3 GPU passes | sample set 相同；更新順序與合併算子不同，仍需實機數值／視覺驗證 |
 | Rise patch | stitch graph、代表 node、copies sync、無 face list | stitch graph、representative、GPU copies | 架構對應；需比較更新規則及位置 |
 | Cloth execution | JS CPU simulation | D3D11 compute、64 threads、ping-pong | native 平行度較高；未提供實機 benchmark |
 | Skirt contact coupling | 每固定步驟由 grab patch nodes deposit 到 dressHull | CPU skirt solver 沿 drag displacement 取五點 deposit 到 hull_contact；沒有逐粒子 GPU readback | 資料來源不同，效果需驗證 |
@@ -458,7 +462,7 @@ native 已有 radial particle collision。主要尚待確認的是：
 - active patch nodes 與各自 own／peer radial clearance。
 - 可見穿透三角形的三個頂點、三條 edge midpoints、兩個 triangle centroids 到 peer-leg surface 的距離。
 - 該 face 是否屬於一般 legPatch 或 risePatch。
-- 若採 parallel gather，記錄每輪最大 penetration、位置誤差、修正量及 GPU cost。
+- 對 parallel gather 記錄每輪最大 penetration、位置誤差、修正量及 GPU cost；WARP synthetic regression 只驗證 shader 的基本 gather 路徑。
 
 ### test10_3
 
@@ -482,6 +486,7 @@ native 已有 radial particle collision。主要尚待確認的是：
 - Native geometry：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/geometry.c
 - Native stitch topology：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/stitch.c
 - Native GPU cloth shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/cloth_cs.hlsl
+- Native GPU face-contact regression：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/tools/shadercheck.c
 - Native GPU dispatch／draw：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer_draw.c
 - Native CPU skirt solver：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/skirt.c
 - Native main-loop order：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/main.c

@@ -59,7 +59,7 @@ cbuffer SilkClothCB : register(b0)
 	float drag_u;
 	float drag_v;
 	float drag_radius;
-	float pad4;
+	uint face_correction_enabled;
 	uint stitch_patch_enabled;
 	uint3 stitch_pad;
 };

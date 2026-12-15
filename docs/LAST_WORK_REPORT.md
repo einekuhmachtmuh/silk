@@ -757,3 +757,66 @@ Portable artifact：
 - TEST10 analysis：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/TEST10_CONTACT_ANALYSIS.md
 - LAST WORK REPORT：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/LAST_WORK_REPORT.md
 - Workflow run：https://github.com/einekuhmachtmuh/silk/actions/runs/49454285297
+
+
+## 22. 2026-12-15 TEST10 ordinary legPatch face-interior correction 實際移植
+
+### 22.1 工作前依據與完整閱讀
+
+- 本次起始 branch HEAD：385f4e29262b372ce9a1e129270fa61d6e3f69e2。
+- 工作前重新讀取本文件全部 760 行，未刪除或改寫既有歷史紀錄。
+- 完整讀取 docs/TEST10_CONTACT_ANALYSIS.md（515 行）、docs/NAMING_CONVENTIONS.md（355 行），並重新檢查 docs/PORTING.md。
+- 讀取目前 branch 的 silk.html（43,937 行、1,935,711 字元）。排除嵌入式第三方 library 後，對照應用程式的 legPatch()、risePatch()、clearLegSurface()、clearPatchFaces()、physics()、drape.step()、animate() 及 fitted briefs / rest geometry 實作。
+- 確認 HTML face correction 只作用於一般 legPatch；risePatch 的 contactFaces 是空集合。HTML 每個 quad 取三個 midpoint（兩條相鄰邊加一條對角線）與兩個 triangle centroid，修正只作用於 x/z，serial in-place 最多三輪，且每輪修正後重做 patch particle collision。
+- 確認 native 原本已有 own／peer per-height radial particle collider；本次不重複建立 collider、不改動 briefs rest geometry，也不改 skirt hull 或引入 GPU particle readback。
+
+### 22.2 實際修改
+
+1. shaders/cloth_cs.hlsl
+   - 新增 face-sample、quad gather 與 per-particle correction functions。
+   - 將 SilkClothCB 原 pad4 slot 改為 uint face_correction_enabled；維持原本 4-byte slot 及後續欄位 offset。
+   - 每個 target particle 最多 gather 四個 incident contact quads；四角均須符合一般 patch 的 active weight。
+   - 重用既有 peer radial collider 與 HTML 的 face broad-phase 高度／bound margin。
+   - 保留 HTML 的五個離散 sample 與 x/z-only correction；每個 particle 對其 sample contributions 作 deterministic arithmetic-mean reduction。
+   - correction 後重新執行 own／peer particle projection，並更新水平 velocity。
+   - face pass 與原有 integration／stitch branch 分離；不對 rise/stitch patch 啟用。
+
+2. src/renderer.h、src/renderer_draw.c
+   - 將原 SilkClothCB.pad4 同 offset 的 32-bit slot改為 face_correction_enabled，不改變 constant-buffer 欄位 offset 或總大小。
+   - 抽出單次 ping-pong compute dispatch helper；保留原本兩次 half-step integration。
+   - 一般低位 legPatch（contact y 不高於 2.72、stitch patch 未啟用）在 integration 後額外執行三次 face gather dispatch。
+   - 沒有新增 GPU→CPU readback 或額外動態資源。
+
+3. tools/shadercheck.c
+   - 增加 WARP synthetic regression：驗證一個 active quad 的 face-interior correction 會把粒子推出 peer collider，並驗證 patch 外粒子不被此 pass 改動。
+   - 保留原 rise-patch adjacency regression，兩者都在 cloth_cs_main shader compile path 執行。
+
+4. docs/TEST10_CONTACT_ANALYSIS.md、docs/PORTING.md
+   - 將「native 缺少 face-interior pass」更新為實際的 per-particle Jacobi gather 實作。
+   - 明確記錄它與 HTML serial in-place mutation 的差異、三次固定 dispatch、rise patch 排除條件及尚待實機驗證的項目。
+   - 保留 test10_1 的幾何 parity／未證明穿透、test10_3 的 skirt data-flow 差異；本次沒有把兩者誤報為已修復。
+
+### 22.3 數值規則與等價性界線
+
+- 每次 dispatch 內，所有 face sample 都讀取同一個 source-particle snapshot；每個 thread 只寫一個 destination particle，避免 shared-vertex UAV write race。
+- 對 target particle 收集所有涉及且成功投影 sample 的 x/z displacement，以算術平均合併；這是明確定義的 parallel Jacobi approximation，不是 HTML serial mutation 的逐步等價。
+- renderer 固定執行三輪，沒有 GPU global reduction 來做 HTML 的全域 touched 判斷或 early exit。
+- 離散 sample 依然不構成 continuous collision detection 或整個 triangle interior 的非穿透證明。
+- 三次額外 dispatch 的實際 GPU cost 尚未量測；因此不宣稱 frame time 或整體效能已改善。
+
+### 22.4 驗證狀態與限制
+
+- 本次 source commit：8eea1027cac6957ddc0c9e6137e5c4527ddb77f0。該 commit 已更新 HLSL、C renderer 及 WARP regression source；本節另同步修正 HLSL constant-buffer flag 並更新分析文件。
+- WARP regression 已加入 shadercheck.exe，但目前尚未取得該次 Windows UCRT64 workflow 的執行結果；不能先宣稱 shader compile、WARP、完整 build 或 package 已通過。
+- 本工作環境無法連線 clone GitHub repository，且不是 Windows MSYS2 UCRT64；因此未在本機執行 scripts/build.sh release、clang-format、實體 GPU 測試或 benchmark。
+- 尚未進行同一實機 pose 的 test10_2 視覺驗收，也未證明最大 penetration、position error 或額外 GPU cost 的改善幅度。
+- test10_1、test10_3 的根因與視覺結果仍依 TEST10 文件所列資料待驗；本次沒有改動相關 geometry、skirt solver 或 skirt shader。
+
+來源：
+- Branch：https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-foundation
+- TEST10 analysis：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/TEST10_CONTACT_ANALYSIS.md
+- Original HTML：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
+- Shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/cloth_cs.hlsl
+- Renderer dispatch：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer_draw.c
+- Shader WARP tests：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/tools/shadercheck.c
+- Porting notes：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/PORTING.md
