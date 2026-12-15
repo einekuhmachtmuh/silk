@@ -473,3 +473,45 @@ Portable artifact：
 - Current merge commit：https://github.com/einekuhmachtmuh/silk/commit/138169542f35147adb91fca04fdc1a3f17337ab7
 - Previous verified state：https://github.com/einekuhmachtmuh/silk/commit/660faec7177b1c9c542dc65f65045f5c62cef0fc
 - Merge CI：https://github.com/einekuhmachtmuh/silk/actions/runs/49441138917
+
+## 16. 2026-12-15 TEST10_CONTACT_ANALYSIS.md LaTeX 修正與深入擴充
+
+### 16.1 工作前核對
+
+- 工作前重新取得 branch 最新 HEAD：58ede9e1e73d87787f1209d39e2ca3486e2306a3，並重新讀取 docs/LAST_WORK_REPORT.md、docs/NAMING_CONVENTIONS.md、docs/TEST10_CONTACT_ANALYSIS.md。
+- 重新取得完整 silk.html（43,937 lines；blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec），並逐段核對 leg grid／normal seam、briefs fitted surface、risePatch／legPatch、clearLegSurface／clearPatchFaces／physics 及 animate 固定步進流程。
+- 另核對 native src/geometry.c、src/stitch.c、src/scene.c、src/renderer_draw.c、src/skirt.c、shaders/cloth_cs.hlsl，以及命名規範。沒有修改任何 C、HLSL、shader、texture 或原始 HTML。
+- 命名規範維持 C/HLSL snake_case、C/HLSL 自有型別 SilkPascalCase、Allman style；本次只修改 Markdown 文件，沒有新增識別字。
+
+### 16.2 文件修正及擴充
+
+- 完整重寫 docs/TEST10_CONTACT_ANALYSIS.md，將原本約 250 行擴充為更完整的 HTML/native 流程與數學分析。
+- 修正原文件中以單獨 $ 行包覆多行分段公式的錯誤；所有行內公式使用單錢字號，所有區塊公式以獨立行的雙錢字號包覆。沒有使用 \\(、\\)、\\[、\\]。
+- 依要求完全避免矩陣與行列式，改用分量有序對、內積、外積、Euclidean norm、有限求和、barycentric weights 及投影算子。
+- 擴充內容包括：HTML leg chart 與 seam-normal 建構順序、briefs fitted-triangle 插值、rise／leg patch 分流、stitch graph／representative／copies、own／peer radial collider、face-interior discrete correction、native GPU ping-pong dispatch、CPU skirt solver 與 HTML/native skirt contact data-flow 差異。
+- 明確區分程式碼事實、數學推論與仍待實機驗證的視覺根因；沒有把 test10_1、test10_2 或 test10_3 宣稱為已修復。
+- 補充 parallel face correction 的 data race、Jacobi snapshot 與 HTML serial mutation 順序差異；未把未驗證的平行近似描述成 source-equivalent。
+
+### 16.3 影響分析
+
+- 本次只改動 docs/TEST10_CONTACT_ANALYSIS.md 與本報告；沒有修改 source、shader、GPU buffer ABI、resource register、dispatch、tests 或 runtime behavior。
+- docs/NAMING_CONVENTIONS.md 是命名規範，未因本次演算法敘述擴充而需要改動。
+- 文件中的程式位置與數值依據已對照 branch 原始 HTML、C、HLSL；本次沒有引用外部來源。
+- 本次未執行 build、shader compile、native tests 或實體 GPU 視覺測試；這是文件工作，不能把既有 CI 結果挪作本次新修改的測試證據。
+
+### 16.4 修改檔案與提交
+
+- docs/TEST10_CONTACT_ANALYSIS.md：完整替換，增加幾何／碰撞／GPU／CPU skirt 流程與數學分析。
+- docs/LAST_WORK_REPORT.md：完整保留既有工作紀錄並新增本節。
+- 原始 HTML、C、HLSL、tests、textures 與命名規範均未修改。
+
+來源：
+- Branch：https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-foundation
+- TEST10 analysis：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/TEST10_CONTACT_ANALYSIS.md
+- LAST WORK REPORT：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/LAST_WORK_REPORT.md
+- Original HTML：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
+- Geometry：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/geometry.c
+- Stitch topology：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/stitch.c
+- Cloth shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/cloth_cs.hlsl
+- Renderer dispatch：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer_draw.c
+- Skirt solver：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/skirt.c
