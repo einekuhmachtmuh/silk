@@ -46,7 +46,7 @@
 5. **先**呼叫 `silk_skirt_update()`，更新 CPU skirt solver。參數固定傳入 wind strength 1.0，並傳入抓取點及 `drag_delta`。
 6. **後**呼叫 `silk_renderer_draw()`。此函式先更新 GPU stocking particles（若 drag active），再處理 skirt 動態 vertex buffer 上傳，依序繪製 body、briefs、skirt、pile、hem、waistband、stockings，最後 Present。
 
-這個順序是理解 CPU/GPU 相依的關鍵：native 在 `silk_skirt_update` 時尚未執行本 frame 的 GPU stocking compute；skirt contact field 因此不是從本 substep 已更新的 GPU 粒子回讀，而是由抓取點至拖曳位移的線段取樣近似生成（詳 `7.4）。
+這個順序是理解 CPU/GPU 相依的關鍵：native 在 `silk_skirt_update` 時尚未執行本 frame 的 GPU stocking compute；skirt contact field 因此不是從本 substep 已更新的 GPU 粒子回讀，而是由抓取點至拖曳位移的線段取樣近似生成（詳第 7.4 節）。
 
 ### 1.4 Pointer event 與 frame loop 的分工
 
@@ -288,7 +288,7 @@ Render mapping 公式是 $`p_{render}=p_{renderRest}+\sum_{k=0}^{3}w_k(p_{sim,k}
 - `silk_skirt_create_constraint_links`（L934）：按 circumferential neighbor、2-hop、same-pleat memory、vertical、diagonal shear、vertical bend 的順序建立 links；stiffness 分別為 .86、.21、.042、.95、.38、.35。link cap 為 node count×7。
 - `silk_skirt_create_render_map`（L958）：為每個 render vertex 建四個 sim node indices 與 bilinear weights。
 
-PBD 每個 link 的 correction 由 c=\frac{\ell-\ell_0}{\ell}\frac{k}{\mu_a+\mu_b}`$ 得出，再按兩端 mobility 分配相反位移。這是 sequential in-place projection；相鄰 links 共用節點，所以 traversal order 會影響結果，不能直接以同時讀舊位置的 Jacobi update 宣稱數值等價。
+PBD 每個 link 的 correction 由 $`c=\frac{\ell-\ell_0}{\ell}\frac{k}{\mu_a+\mu_b}`$ 得出，再按兩端 mobility 分配相反位移。這是 sequential in-place projection；相鄰 links 共用節點，所以 traversal order 會影響結果，不能直接以同時讀舊位置的 Jacobi update 宣稱數值等價。
 
 ### 6.4 初始化、drag、update
 
