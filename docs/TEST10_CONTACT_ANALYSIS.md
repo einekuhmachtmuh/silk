@@ -32,7 +32,7 @@ $$
 p=(p_x,p_y,p_z)
 $$
 
-向量加法、純量乘法及內積定義為：
+向量加法、純量乘法及內積定義為：其中 $p,q$ 為三維向量，$\alpha$ 為純量。
 
 $$
 p+q=(p_x+q_x,p_y+q_y,p_z+q_z)
@@ -48,11 +48,13 @@ $$
 
 Euclidean norm 與單位化向量記號為：
 
-$$
+$
 \|p\|=\sqrt{\langle p,p\rangle}
-$$
+$
 
-$$
+對二維有序對 $(a,b)$，其 Euclidean norm 定義為 $\|(a,b)\|=\sqrt{a^2+b^2}$。
+
+$
 \hat p=\begin{cases}p/\|p\|,&\|p\|>0\\(0,0,0),&\|p\|=0\end{cases}
 $$
 
@@ -140,11 +142,17 @@ $$
 n(u,v)=\widehat{\sum_{i=0}^{2}\lambda_i n_i}
 $$
 
-在 welded centre，程式先將插值法線的 x 分量乘上依 $|p_x|$ 計算的 smoothstep 權重，再正規化法線並沿其方向加上 ease：
+為使 welded centre 的兩片 garment 共用 sagittal plane，程式把插值法線的 x 分量乘上依 $|p_x(u,v)|$ 計算的 smoothstep 權重，再重新單位化。令 $s(u,v)$ 表示這個 x 分量權重；此處 `fittedTriangle(..., welded=true)`，故程式使用 `smooth(.0001,.026,abs(p.x))`；未採 welded 調整時則取 1。調整後法線為：
 
-$$
-b(u,v)=p(u,v)+e(u,v)n(u,v)
-$$
+$
+\tilde n(u,v)=\widehat{(s(u,v)n_x(u,v),n_y(u,v),n_z(u,v))}
+$
+
+其中 $e(u,v)$ 是 HTML `surface()` 為該點計算的法線位移量，由 edgeEase、stress、ribs、backSeam 等項構成。最終 briefs rest position 為：
+
+$
+b(u,v)=p(u,v)+e(u,v)\tilde n(u,v)
+$
 
 因此，法線差異會改變 briefs 的 rest vertex position，不只是改變光照。這就是 normal seam parity 對 test10_1 有幾何意義的原因。
 
@@ -229,7 +237,7 @@ $$
 (x',z')=(c_x,c_z)+\frac{R}{\rho}d
 $$
 
-own leg clearance 為 0.005，peer leg clearance 為 0.010。peer projection 遇到接近中心（$d<0.0001$）或 previous direction 與目前方向相反時，HTML 先改用 previous position 所代表的 entry-side direction，並依新方向重新取樣 radius。若最終仍有 $d<10^{-7}$，則以 $(-side,0)$ 作退化方向，避免除以零。
+own leg clearance 為 0.005，peer leg clearance 為 0.010。peer projection 遇到接近中心（$\rho<0.0001$），或 previous position 相對 collider centre 的向量與目前 radial vector 的內積不大於零時，HTML 先改用 previous position 所代表的 entry-side direction，並依新方向重新取樣 radius。若重新取樣後仍有 $\rho<10^{-7}$，則以 $(-side,0)$ 作退化方向；其中 $side$ 是目前 leg 的側別符號。
 
 ### 5.2 Native radial collider
 
