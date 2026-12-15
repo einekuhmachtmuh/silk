@@ -16,7 +16,7 @@
 - 原始頁面：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
 - silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
 - 原始檔案大小：43,937 行、1,935,711 字元。
-- 數學及 LaTeX 格式依據：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/TEST10_CONTACT_ANALYSIS.md 第 13 章；該檔案本次讀取版本為 544 行，blob ca5af66733544b2f583bed0922d3f1eb70e2aac9。
+- GitHub Markdown 數學表達式排版依據：`docs/GITHUB_MARKDOWN_LATEX_RULES.txt`；本文公式使用的分隔符應依該檔記錄的 GitHub 官方語法。
 
 上述 HEAD 是本次讀取時的 branch commit；頁面及文件 blob SHA 用來識別分析所依據的具體內容。若 branch 後續移動，應以 blob SHA 判斷本文是否仍與原始 HTML 相符，而不能只看 branch 名稱。
 

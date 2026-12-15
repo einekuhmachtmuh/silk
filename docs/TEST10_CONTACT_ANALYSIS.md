@@ -493,32 +493,18 @@ test10_1、test10_2 的上述資料應來自同一個實際互動 pose；靜態 
 - Native scene build：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/scene.c
 - Naming conventions：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md
 
-## 13. 數學表述與 Markdown／LaTeX 規則
-
-### 13.1 數學表述
+## 13. 數學表述
 
 - 不使用矩陣、行列式，也不以 `matrix`、`pmatrix`、`bmatrix`、`array` 等環境包裝數值。
 - 三維向量以分量有序組表示；二維位置或位移以分量有序對表示。
 - 向量運算使用明確算子：加法、純量乘法、內積、外積、範數、帽號單位化及投影。
 - 線性或非線性映射以已定義的符號／算子表示；需要展開時，直接列出輸出分量。
-- 不使用文字型 LaTeX 運算子命令；例如正規化以帽號符號表示，不把英文操作名稱排成數學運算子。
+- 運算意義以明確數學符號表示，操作名稱以正文敘述；例如正規化使用帽號單位化表示。
 - 幾何插值、平均及累積使用有限求和與權重；三角形內點使用 barycentric weights。
 - 每個符號第一次出現時須交代意義、索引範圍及適用條件；涉及退化情況時明確寫出 fallback，不能默認除數非零。
 - 公式只保留解釋演算法或支撐推論所需的部分；不以形式化符號重複正文已清楚表達的內容。
 
-### 13.2 Markdown／LaTeX 排版
-
-- 行內公式一律使用單錢字號，例如 $p_x$；錢字號與公式內容之間不留空格。
-- 區塊公式一律使用雙錢字號；開啟與關閉的分隔符各自獨立成行，公式前後保留空行。
-- 區塊公式的數學內容盡量維持單一原始碼行；只有分段函數等數學結構確有必要時，才使用其內部的 LaTeX 換行命令，不把一條公式任意拆成多個 Markdown 行。
-- 不使用以反斜線搭配圓括號或方括號的 inline／display 公式分隔符。
-- 不把 LaTeX 公式放進 Markdown code fence；公式必須以一般 Markdown／LaTeX 文字呈現，確保能渲染。
-- 不把公式與 Markdown heading marker 放在同一行；標題獨立成行，公式置於標題之後並留空行。
-- 區塊公式不要以井字號開頭；需要表示索引、編號或集合時，改用明確的數學命令或正文說明，避免被 Markdown 誤判為標題。
-- 不把單獨的單錢字號放在一行作為多行公式分隔符。
-
-這些規則同時約束本文後續新增或修改的數學內容。
-
+GitHub Markdown 數學表達式的分隔符及排版規則集中記錄於 `docs/GITHUB_MARKDOWN_LATEX_RULES.txt`；本章只保留數學表述慣例，不重複維護 Markdown 數學語法規則。
 ## 14. test11 未變形邊界異常與平行 face-correction 修正
 
 ### 14.1 圖片觀察與程式碼時間線
