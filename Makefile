@@ -32,7 +32,7 @@ stage-textures: $(TEXTURES) | $(BUILD_DIR)
 	cp $(TEXTURES) $(BUILD_DIR)/textures/
 $(BUILD_DIR)/$(TARGET): $(OBJECTS) $(SHADER_BINARIES)
 	$(CC) $(LDFLAGS) -o $@ $(OBJECTS) $(LDLIBS)
-$(BUILD_DIR)/shadercheck.exe: tools/shadercheck.c $(wildcard src/*.h) | $(BUILD_DIR)
+$(BUILD_DIR)/shadercheck.exe: tools/shadercheck.c src/renderer.h src/silk_types.h | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -static -static-libgcc -o $@ $< -ld3d11 -ld3dcompiler
 $(SHADER_BINARIES) &: $(STAGED_SHADERS) $(BUILD_DIR)/shadercheck.exe
 	rm -f $(SHADER_BINARIES)
