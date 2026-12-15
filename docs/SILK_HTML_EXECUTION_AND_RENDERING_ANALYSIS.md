@@ -357,7 +357,7 @@ skirtPile 重用 skirt geometry，vertex position 沿 normal 偏移 .0048；frag
 
 ### 8.1 fittedPleat 幾何
 
-短裙 render grid 為 576 columns × 36 rows。u 跨 18 個 pleat sectors；v 從 waistband 向 hem。每一 sector 依 fold landmarks 建立 phase warp，另加多組週期 sinusoid 產生褶線偏移及 panel sag。fold landmarks 為 $(0,0,0.035)$、$(0.065,0.061,0.027)$、$(0.14,0.108,0.002)$、$(0.24,0.151,-0.095)$、$(0.30,0.196,-0.109)$、$(0.40,0.29,-0.045)$、$(0.50,0.40,-0.012)$、$(0.67,0.56,0.008)$、$(0.86,0.82,0.021)$、$(1,1,0.035)$；三個分量分別是 phase parameter、fold phase、fold depth sample。第二分量以 Hermite curve 產生 $F(f)$，第三分量經 $(x+0.109)/0.144$ 正規化為 $F_d=foldDepth(f)$。pleating amount 為 $A(v)=(0.99-0.42S(0.36,1,v))(1-S(0.82,1,v))$。令 $s=\\min(17,\\lfloor18u\\rfloor)$、$f=18u-s$，則：
+短裙 render grid 為 576 columns × 36 rows，即 $(576+1)(36+1)=21,349$ 個 render vertices。u 跨 18 個 pleat sectors；v=0 位於下方 hem、v=1 位於 waistband seam。每一 sector 依 fold landmarks 建立 phase warp，另加多組週期 sinusoid 產生褶線偏移及 panel sag。fold landmarks 為 $(0,0,0.035)$、$(0.065,0.061,0.027)$、$(0.14,0.108,0.002)$、$(0.24,0.151,-0.095)$、$(0.30,0.196,-0.109)$、$(0.40,0.29,-0.045)$、$(0.50,0.40,-0.012)$、$(0.67,0.56,0.008)$、$(0.86,0.82,0.021)$、$(1,1,0.035)$；三個分量分別是 phase parameter、fold phase、fold depth sample。第二分量以 Hermite curve 產生 $F(f)$，第三分量經 $(x+0.109)/0.144$ 正規化為 $F_d=foldDepth(f)$。pleating amount 為 $A(v)=(0.99-0.42S(0.36,1,v))(1-S(0.82,1,v))$。令 $s=\\min(17,\\lfloor18u\\rfloor)$、$f=18u-s$，則：
 $$
 \phi=f+A(F(f)-f),\qquad b=\frac{2\pi(s+\phi)}{18},\qquad d=1-v
 $$
@@ -426,9 +426,14 @@ abdomenGeometry 為 168×100 grid，將較高 topology density 放在 navel 區�
 
 ### 9.1 Simulation topology 與 rest state
 
-drape solver 在 skirt render mesh 之外建立較稀疏的 simulation grid。folds 有 10 個 landmarks，排除最後一個週期 endpoint 後有 9 個 phases；水平節點數 $N=18\times9=162$，垂直節點數 $M=18$，總節點數 $N(M+1)=3,078$。水平 index 週期 wrap，垂直方向固定在 top／hem row。
+drape solver 在 skirt render mesh 之外建立較稀疏的 simulation grid。folds 有 10 個 landmarks，排除最後一個週期 endpoint 後有 9 個 phases；水平節點數 $N=18\times9=162$，垂直節點數 $M=18$，總節點數 $N(M+1)=3,078$。水平 index 週期 wrap；垂直 index 的 j=0 是 hem、j=M 是 waistband，腰側節點因 mobility 權重趨近零而固定。
 
-每節點保存 rest、current pos、previous pos、mobility、hem weight、collision clearance 及四個方向的 neighbor indices。初始 position 由 fittedPleat 直接取樣。節點面積以水平與垂直差向量的外積範數乘 .25 估算；平均面積用於調整 mobility。hem weight 越高（靠近固定腰部）mobility 越低，質量與 air response 也依 row 調整。
+每節點保存 rest、current pos、previous pos、mobility、hem weight、collision clearance 及四個方向的 neighbor indices。初始 position 由 fittedPleat 直接取樣。令水平差向量為 $t_i$、垂直差向量為 $s_i$，則節點面積估計為 $A_i=0.25\lVert t_i\times s_i\rVert$，平均面積為 $\bar A=\frac{1}{N(M+1)}\sum_i A_i$。令 row index 為 j，程式使用 inverse-density／air-response factor $R_i=1/(1.22+0.93\exp(-j/1.35))$，mobility 為：
+$$
+m_i=\min(1,\max(0,7(0.97-v_i)))\,
+\min(1.32,\max(0.55,\bar A/\max(0.00001,A_i)))R_i
+$$
+hem weight 為 $h_i=(1-v_i)^{1.27}$，因此它在下方 hem 最大，往 waistband 逐步降至零；mobility 則在 waistband 一側 $v_i\\geq0.97$ 降至零。clearance 為 $c_i=0.016\\,foldDepth(phase_i)\\,pleating(v_i)$。hem weight 與 mobility 不是同一個量；額外的 row-dependent airResponse 也降低 hem 區域的空氣力回應。
 
 每條 link 保存兩端 node、rest length 及 stiffness。水平相鄰節點的 stiffness 為 .86；水平隔一個節點為 .21；跨一個 pleat phase group 的記憶連接為 .042；垂直相鄰節點為 .95；兩條斜向 shear links 各為 .38；垂直隔一 row 的 bending link 為 .35。因此 solver 並非只用水平／垂直 structural springs；它有 shear、bend 及跨 fold phase 的軟連結。
 
