@@ -609,13 +609,13 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 		const float opposite_leg_displacement =
 			result[grid_stride + 6u].position[0] - particles[grid_stride + 6u].position[0];
 
-		/* The edge has less than 10% of the core pull weight, but contact remains a geometric constraint. */
+		/* The patch-edge correction must retain the smooth falloff of its pull weight. */
 		if (core_weight <= 0.0f || edge_weight <= 0.0f || edge_weight >= core_weight * 0.1f ||
-			fabsf(core_displacement) <= 1.0e-4f || fabsf(edge_displacement) < fabsf(core_displacement) * 0.25f ||
+			fabsf(core_displacement) <= 1.0e-4f || fabsf(edge_displacement) >= fabsf(core_displacement) * 0.25f ||
 			fabsf(outside_displacement) > 1.0e-6f || fabsf(opposite_leg_displacement) > 1.0e-6f)
 		{
 			fprintf(stderr,
-					"WARP face-contact edge projection failed: core delta=%.6f, edge delta=%.6f, "
+					"WARP face-contact taper failed: core delta=%.6f, edge delta=%.6f, "
 					"core weight=%.6f, edge weight=%.6f, outside delta=%.6f, opposite-leg delta=%.6f.\n",
 					core_displacement,
 					edge_displacement,
@@ -628,7 +628,7 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 		}
 	}
 	ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
-	printf("Leg-patch face-contact WARP regression OK: low-weight edge projection retained; outside patch and peer leg "
+	printf("Leg-patch face-contact WARP regression OK: edge taper retained; outside patch and peer leg "
 		   "unchanged.\n");
 	success = 1;
 

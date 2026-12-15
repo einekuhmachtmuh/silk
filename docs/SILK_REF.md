@@ -1224,7 +1224,7 @@ physics(dt) 更新順序：
 
 clearLegSurface(position,index,leg,fromX,fromZ,peer) 使用每腿預建的 257 個高度 rows；每 row 有 center 及 129 個 radial samples。將目前 y 扣除 stance height，再映射至相鄰兩 rows；線性插值中心及 radial radius。角度映射至 128 個區間，插值兩個 row 的半徑。peer collision padding 為 .010，own-leg padding 為 .005。若距中心大於 row bound 或距離大於 surface radius，直接回傳 false；若穿入則沿 radial direction 推回表面。peer 情形若當前向量退化，或已跨到起始側反方向，使用 fromX/fromZ 恢復進入碰撞前的方向，避免節點從一腿穿到另一腿另一側。
 
-clearPatchFaces(patch,peer,positions) 只對一般 leg patch 使用。weight 只在建立 patch 時決定節點是否納入；接觸投影不是 spring force，不應再乘上節點 weight 衰減：
+clearPatchFaces(patch,peer,positions) 只對一般 leg patch 使用。HTML 以 patch.nodes 成員資格限制接觸修正，並不乘上連續 patch weight；native 另外乘上 patch weight 形成平滑邊界 taper，這是視覺穩定性取捨而非逐步數值等價：
 
 - 每個 cell 以 corner offsets a,b,c,d 檢查三個 edge midpoints (a,b)、(a,c)、(a,d) 與兩個 triangles (a,b,d)、(a,c,d) 的 centroid。
 - y 高於 3.23 的 cell 跳過；先用 peer collider row 的 bound+.13 作 broad phase。

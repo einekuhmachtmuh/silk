@@ -507,7 +507,7 @@ Makefile 將 C source 編成 silk_native.exe，編譯 flags 包含 C11、O3、Wa
 
 重要部署界線：
 - Win32 runtime 要求執行檔旁是單數 shader/；repo HLSL source folder 是複數 shaders/，由 Makefile stage 轉成 runtime folder。
-- 所有 11 個 shader entry points 都在建置期預編譯：tools/shadercheck.c 對 solid.hlsl、stocking.hlsl、cloth_cs.hlsl、skirt.hlsl 呼叫 D3DCompileFromFile，使用 strictness + optimization level 3，並把每個 entry point 的 DXBC bytecode 寫成 shader/<entry>.cso。現有 cloth compute 的 WARP regression 與 skirt input-layout validation 仍在輸出 bytecode 前執行。Face-contact regression 明確建立 pull weight 小於核心 10% 的 patch edge，驗證其 contact projection 位移仍至少為核心修正的 25%；同時確認 patch 外與另一腿粒子不被修改，以防 pull falloff 再度衰減幾何非穿透約束。
+- 所有 11 個 shader entry points 都在建置期預編譯：tools/shadercheck.c 對 solid.hlsl、stocking.hlsl、cloth_cs.hlsl、skirt.hlsl 呼叫 D3DCompileFromFile，使用 strictness + optimization level 3，並把每個 entry point 的 DXBC bytecode 寫成 shader/<entry>.cso。現有 cloth compute 的 WARP regression 與 skirt input-layout validation 仍在輸出 bytecode 前執行。Face-contact regression 明確建立 pull weight 小於核心 10% 的 patch edge，驗證其接觸修正量低於核心修正的 25%，並確認 patch 外與另一腿粒子不被修改；此測試保護 native 為避免受拉／未受拉邊界突變而採用的平滑 taper。
 - Runtime 的 renderer.c 只呼叫 D3DReadFileToBlob 載入十個 VS/PS 與一個 CS 的 .cso，再將 bytecode 傳給對應的 ID3D11Device_Create*Shader；不再呼叫 D3DCompileFromFile，因此不需要在執行時讀取 HLSL source。
 - Makefile 以 GNU Make grouped target (&:，要求 GNU Make 4.3 或更新版本) 將 11 個 .cso 視為一組輸出。只有 staged HLSL、shadercheck.exe 的原始碼／實際使用的 headers 更新，或任一預期 .cso 缺失時，才執行一次 shader compiler，並在一次 invocation 中重新產生全部 11 個輸出；輸出後逐一檢查檔案存在且非空。未變更且輸出齊全時，check-shaders 不會執行 compiler。
 - build/shader/%.hlsl 以逐檔 target staging HLSL，來源沒變更就不重複複製。shader compiler executable 僅依賴 tools/shadercheck.c、src/renderer.h、src/silk_types.h；不相關的其他 C header 變更不會觸發 shader 重編譯。
@@ -536,7 +536,7 @@ Makefile 將 C source 編成 silk_native.exe，編譯 flags 包含 C11、O3、Wa
 
 兩張 tests/result/test11_1.png、test11_2.png 的異常集中於受拉與未受拉區域交界，並伴隨局部薄片／三角形形變。第 12 章的 14.7 缺口中，face-interior correction 直接處理受拉絲襪三角形內部及兩腿接觸穿透，較 reflex pose、skin contact shading 或 strain 材質計算更可能影響這類幾何輪廓，因此優先處理。
 
-核對 silk.html 的 clearPatchFaces() 後，確認原始 contact correction 是幾何非穿透投影：只要 face sample 屬於 patch 且穿入 peer collider，就將投影位移施加於該 sample 的來源頂點；它不會再乘上 spring weight。Native 原先在 silk_apply_leg_patch_face_correction() 將平均 correction 乘上 patch_weight，造成 patch 邊緣的幾何接觸約束隨拉力權重一起衰減。此次移除該衰減，保留 GPU gather／ping-pong 及每粒子唯一輸出 ownership；因此不引入 shared UAV write race。此修正提高與來源約束語意的一致性，但 gather averaging 與來源 serial in-place correction 仍非逐步數值等價，實機外觀仍需驗收。
+核對 silk.html 的 clearPatchFaces() 後，確認原始 contact correction 是幾何非穿透投影：sample 穿入 peer collider 時，將投影位移施加於 sample 的來源頂點；原始 HTML 以 patch.nodes 的成員資格限制更新，並未乘上連續權重。Native 則在 per-particle gather 後乘上 patch_weight，形成 HTML 沒有的平滑邊界 taper。這是為了避免受拉區與未受拉區交界出現突變而保留的視覺穩定措施，不能宣稱與原始 serial solver 數值等價。本次撤回前一輪移除 taper 的錯誤修正，並強化 WARP regression，確保低權重邊緣仍維持低幅度 correction、patch 外及另一腿不被修改。GPU gather／ping-pong 與每粒子唯一輸出 ownership 保留，不引入 shared UAV write race。
 
 以下以 `SILK_REF.md` `14` 的函式契約為索引。標記含義：
 - **有對應**：找到實際 native code；不代表數值已驗證等價。
@@ -557,7 +557,7 @@ Makefile 將 C source 編成 silk_native.exe，編譯 flags 包含 C11、O3、Wa
 | `14.7` legPatch / risePatch weights | `stitch.c:325–382`、`cloth_cs.hlsl:72–110, 359–542` | 部分對應；rise BFS + shared reps 存在；ordinary patch 在 GPU 以固定 stencil 生成 weights。 |
 | `14.7` spring/damping/coupling | `renderer_draw.c:31–114`、`cloth_cs.hlsl:359–542` | 部分／替代；相似常數，但改成 GPU gather/ping-pong，狀態更新順序不同。 |
 | `14.7` radial own/peer collision | `geometry.c:577–662`、`cloth_cs.hlsl:116–172, 359–542` | 有對應；離散 row/radial interpolation 與 padding .005/.010。 |
-| `14.7` face-interior correction | `cloth_cs.hlsl:173–321` | 部分／替代；保留 samples 與三次 pass，以 particle gather/平均 correction 取代 serial source-vertex mutation；已移除對接觸投影乘上 patch weight 的衰減，weight 僅作 patch membership 判斷。 |
+| `14.7` face-interior correction | `cloth_cs.hlsl:173–321` | 部分／替代；保留 samples 與三次 pass，以 particle gather/平均 correction 取代 serial source-vertex mutation；native 額外乘上 patch weight 作平滑 taper，與 HTML 的 patch membership 更新不同。 |
 | `14.7` strain attribute / load strain | `stocking.hlsl:86–128, 203–260` | 部分／替代；VS 用 neighbor directional elongation 即時算值；沒有 reference 的 area ratio + axial ratio + load weight 寫回 strain buffer。 |
 | `14.7` reflex pose / body balance | 本次範圍未找到相應 runtime solver | 未見實作。 |
 | `14.7` contact skin deformation | `solid.hlsl` 是靜態 skin lighting/shading | 未見 reference 的動態 contact-skin geometry/state 更新。 |
