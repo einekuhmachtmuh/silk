@@ -746,8 +746,7 @@ static int silk_shadercheck_compile_shader_case(const SilkShaderCase *test)
 		   test->target,
 		   code->lpVtbl->GetBufferSize(code));
 	if (strcmp(test->entry, "cloth_cs_main") == 0 && (!silk_shadercheck_validate_rise_patch_neighbour_filter(code) ||
-													  !silk_shadercheck_validate_leg_patch_face_contact(code) ||
-													  !silk_shadercheck_write_bytecode(test, code)))
+													  !silk_shadercheck_validate_leg_patch_face_contact(code)))
 	{
 		code->lpVtbl->Release(code);
 		if (errors != NULL)
