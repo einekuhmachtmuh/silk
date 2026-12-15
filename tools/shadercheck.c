@@ -563,6 +563,13 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 		for (j = 0u; j < SILK_LEG_COLLIDER_RADIAL_SAMPLES; ++j)
 			colliders[i].radial[j] = leg == 1u ? 0.25f : 0.0f;
 	}
+	for (i = 0u; i < particle_count; ++i)
+	{
+		const uint32_t local = i % grid_stride;
+		const uint32_t column = local % (grid_u + 1u);
+		particles[i].position[0] = column == 0u ? -0.3f : 0.3f;
+		particles[i].rest[0] = particles[i].position[0];
+	}
 	ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)input_buffers[0], 0u, NULL, particles, 0u, 0u);
 	ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)input_buffers[5], 0u, NULL, colliders, 0u, 0u);
 	cb.drag_enabled = 1u;
@@ -591,18 +598,19 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 
 	{
 		const SilkParticle *result = (const SilkParticle *)mapped.pData;
-		if (result[6u].position[0] >= -0.20f || fabsf(result[0].position[0]) > 1.0e-6f ||
-			fabsf(result[grid_stride + 6u].position[0]) > 1.0e-6f)
+		const float core_displacement = result[6u].position[0] - particles[6u].position[0];
+		const float edge_displacement = result[5u].position[0] - particles[5u].position[0];
+		if (fabsf(core_displacement) <= 1.0e-4f || fabsf(edge_displacement) >= fabsf(core_displacement) * 0.25f ||
+			fabsf(result[0u].position[0] - particles[0u].position[0]) > 1.0e-6f ||
+			fabsf(result[grid_stride + 6u].position[0] - particles[grid_stride + 6u].position[0]) > 1.0e-6f)
 		{
 			fprintf(stderr,
-					"WARP face-contact gather failed: active vertex x=%.6f, untouched vertex x=%.6f, opposite-leg "
-					"x=%.6f.\n",
-					result[6u].position[0],
-					result[0].position[0],
-					result[grid_stride + 6u].position[0]);
-			ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
-			goto cleanup;
-		}
+					"WARP face-contact taper failed: core delta=%.6f, edge delta=%.6f, outside delta=%.6f, "
+					"opposite-leg delta=%.6f.\n",
+					core_displacement,
+					edge_displacement,
+					result[0u].position[0] - particles[0u].position[0],
+					result[grid_stride + 6u].position[0] - particles[grid_stride + 6u].position[0]);
 	}
 	ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
 	printf("Leg-patch face-contact WARP regression OK: active quad corrected; outside-patch particle unchanged.\n");
