@@ -1,6 +1,6 @@
 # Native implementation detail
 
-- 程式碼基準：`native-d3d11-foundation`，C/HLSL source commit `e4c33656ac82c122c46cdc68dca646d7c2f1e8d0`。
+- 程式碼基準：`native-d3d11-foundation`，C/HLSL source commit `02326c02c6dc2a17b4696f2dc7adccd54a6ed73c`。
 - 本文件描述該 commit 中的 C、HLSL 與建置入口之實際實作；不以函式名稱推定等價，也不把參考文件中的功能當成已完成的 native 功能。
 - 範圍：`src/` 中執行時程式碼、`shaders/` 中 HLSL、根目錄 `Makefile` 及必要介面 header；本次另核對 `tests/geometry_test.c`、`silk.html` 的 `createLeg()`／`positionCamera()` 與 Three.js r174 `renderObject()`，以確認 §9.4 yaw ordering 和 §9.13.4 DoubleSide two-pass contract。
 - `SILK_REF.md` 是對照函式契約的文件依據；本次另以原始 HTML 核實所選 §14.9 功能。
@@ -333,7 +333,7 @@ PBD 每個 link 的 correction 由 $`c=\frac{\ell-\ell_0}{\ell}\frac{k}{\mu_a+\m
 
 | 函式 | 行為 |
 |---|---|
-| `silk_renderer_create_shader_blob`（L224） | 由檔案呼叫 D3DCompileFromFile，strictness + optimization level 3，記錄 compiler diagnostics。 |
+| `silk_renderer_load_shader_blob`（L224） | 由 `D3DReadFileToBlob` 載入 build-time DXBC `.cso`；檢查 HRESULT、空 bytecode 與路徑，錯誤時記錄具體檔名。 |
 | `silk_renderer_create_buffer`（L259） | 建立一般 D3D11 buffer，按 caller 指定 usage/bind/stride/initial data。 |
 | `silk_renderer_create_mesh_buffers`（L290） | 建立 immutable mesh VB/IB。 |
 | `silk_renderer_create_dynamic_mesh_buffers`（L324） | 建立 skirt/hem/waistband dynamic vertex buffers 與 index buffers。 |
@@ -352,7 +352,7 @@ C/HLSL layout 的 `SilkVertex` offsets 與 36-byte stride 以 `_Static_assert` �
 
 ### 7.3 `silk_renderer_init`、resize、destroy
 
-- `silk_renderer_init`（L832）：只要求 hardware D3D device 並要求 feature level 11_1；建立雙 buffer、RGBA8、單 sample swap chain；讀取 threading feature flags；編譯 solid/stocking/skirt VS/PS；讀取預編譯 `shader/cloth_cs.cso` 建 ComputeShader；建立 CB、static/dynamic mesh buffers、particle ping-pong buffers、stitch/collider SRVs、render states、edge shadow、wool、skin maps、targets。失敗時會記錄 failure stage、顯示 MessageBox 並 destroy 部分建立的資源。
+- `silk_renderer_init`（L832）：只要求 hardware D3D device 並要求 feature level 11_1；建立雙 buffer、RGBA8、單 sample swap chain；讀取 threading feature flags；讀取預編譯 DXBC `shader/<entry>.cso` 建立全部 VS/PS/CS；建立 CB、static/dynamic mesh buffers、particle ping-pong buffers、stitch/collider SRVs、render states、edge shadow、wool、skin maps、targets。失敗時會記錄 failure stage、顯示 MessageBox 並 destroy 部分建立的資源。
 - `silk_renderer_resize`（L1234）：unbind targets、釋放 RTV/DSV/depth，呼叫 ResizeBuffers，再重建 targets；失敗設 fatal_error。
 - `silk_renderer_destroy`（L1260）：先 ClearState，再釋放全部 SRV/UAV/buffer/shader/state/texture/swapchain/context/device，最後清零 renderer。
 
@@ -515,7 +515,7 @@ Makefile 將 C source 編成 `silk_native.exe`，編譯 flags 包含 C11、O3、
 
 錯誤路徑：
 - Startup path、scene、window、timer、renderer init 有 MessageBox 或 OutputDebugString 訊息。
-- HLSL compile 失敗會記錄 compiler output、entry/target 與 HRESULT；renderer init 記錄失敗階段。
+- Build-time HLSL compile 失敗由 `shadercheck.exe` 記錄 source file、entry/target、HRESULT 與 compiler diagnostics；bytecode 寫檔失敗記錄 Win32 error。Runtime 載入 `.cso` 失敗會記錄檔名與 HRESULT，renderer init 記錄失敗階段。
 - WIC loader 對步驟與 HRESULT 建立 error buffer，renderer init 可把 detail 放入失敗訊息。
 - Resize/Present failure 設 fatal_error；Present 失敗另讀 GetDeviceRemovedReason。
 - job pool 不可用時 scene builder fallback 到呼叫執行緒；submit 失敗也有 caller-thread fallback。
