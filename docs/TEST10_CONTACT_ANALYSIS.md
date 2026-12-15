@@ -48,13 +48,13 @@ $$
 
 Euclidean norm 與單位化向量記號為：
 
-$
+$$
 \|p\|=\sqrt{\langle p,p\rangle}
-$
+$$
 
 對二維有序對 $(a,b)$，其 Euclidean norm 定義為 $\|(a,b)\|=\sqrt{a^2+b^2}$。
 
-$
+$$
 \hat p=\begin{cases}p/\|p\|,&\|p\|>0\\(0,0,0),&\|p\|=0\end{cases}
 $$
 
@@ -144,15 +144,15 @@ $$
 
 為使 welded centre 的兩片 garment 共用 sagittal plane，程式把插值法線的 x 分量乘上依 $|p_x(u,v)|$ 計算的 smoothstep 權重，再重新單位化。令 $s(u,v)$ 表示這個 x 分量權重；此處 `fittedTriangle(..., welded=true)`，故程式使用 `smooth(.0001,.026,abs(p.x))`；未採 welded 調整時則取 1。調整後法線為：
 
-$
+$$
 \tilde n(u,v)=\widehat{(s(u,v)n_x(u,v),n_y(u,v),n_z(u,v))}
-$
+$$
 
 其中 $e(u,v)$ 是 HTML `surface()` 為該點計算的法線位移量，由 edgeEase、stress、ribs、backSeam 等項構成。最終 briefs rest position 為：
 
-$
+$$
 b(u,v)=p(u,v)+e(u,v)\tilde n(u,v)
-$
+$$
 
 因此，法線差異會改變 briefs 的 rest vertex position，不只是改變光照。這就是 normal seam parity 對 test10_1 有幾何意義的原因。
 
