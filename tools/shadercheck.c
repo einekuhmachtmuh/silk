@@ -611,6 +611,9 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 					edge_displacement,
 					result[0u].position[0] - particles[0u].position[0],
 					result[grid_stride + 6u].position[0] - particles[grid_stride + 6u].position[0]);
+			ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
+			goto cleanup;
+		}
 	}
 	ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
 	printf("Leg-patch face-contact WARP regression OK: active quad corrected; outside-patch particle unchanged.\n");
