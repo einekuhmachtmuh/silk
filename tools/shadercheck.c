@@ -73,11 +73,11 @@ static int silk_shadercheck_validate_skirt_input_layout(const SilkShaderCase *te
 }
 
 static int silk_shadercheck_create_structured_srv(ID3D11Device *device,
-													 const void *data,
-													 uint32_t element_count,
-													 uint32_t element_stride,
-													 ID3D11Buffer **buffer,
-													 ID3D11ShaderResourceView **srv)
+												  const void *data,
+												  uint32_t element_count,
+												  uint32_t element_stride,
+												  ID3D11Buffer **buffer,
+												  ID3D11ShaderResourceView **srv)
 {
 	D3D11_BUFFER_DESC buffer_desc;
 	D3D11_SUBRESOURCE_DATA initial_data;
@@ -168,12 +168,15 @@ static int silk_shadercheck_validate_rise_patch_neighbour_filter(ID3DBlob *bytec
 		NULL, D3D_DRIVER_TYPE_WARP, NULL, 0u, NULL, 0u, D3D11_SDK_VERSION, &device, &feature_level, &context);
 	if (FAILED(hr))
 	{
-		fprintf(stderr, "WARP device creation failed for rise-patch coupling regression (0x%08lx).\n", (unsigned long)hr);
+		fprintf(
+			stderr, "WARP device creation failed for rise-patch coupling regression (0x%08lx).\n", (unsigned long)hr);
 		goto cleanup;
 	}
-	hr = ID3D11Device_CreateComputeShader(
-		device, bytecode->lpVtbl->GetBufferPointer(bytecode), bytecode->lpVtbl->GetBufferSize(bytecode), NULL,
-		&compute_shader);
+	hr = ID3D11Device_CreateComputeShader(device,
+										  bytecode->lpVtbl->GetBufferPointer(bytecode),
+										  bytecode->lpVtbl->GetBufferSize(bytecode),
+										  NULL,
+										  &compute_shader);
 	if (FAILED(hr))
 	{
 		fprintf(stderr, "WARP cloth compute shader creation failed (0x%08lx).\n", (unsigned long)hr);
@@ -216,8 +219,7 @@ static int silk_shadercheck_validate_rise_patch_neighbour_filter(ID3DBlob *bytec
 	uav_desc.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
 	uav_desc.Buffer.FirstElement = 0u;
 	uav_desc.Buffer.NumElements = 3u;
-	hr = ID3D11Device_CreateUnorderedAccessView(
-		device, (ID3D11Resource *)output_buffer, &uav_desc, &output_uav);
+	hr = ID3D11Device_CreateUnorderedAccessView(device, (ID3D11Resource *)output_buffer, &uav_desc, &output_uav);
 	if (FAILED(hr))
 	{
 		fprintf(stderr, "WARP rise-patch coupling UAV creation failed (0x%08lx).\n", (unsigned long)hr);
@@ -346,8 +348,7 @@ static int silk_shadercheck_compile_shader_case(const SilkShaderCase *test)
 		   test->entry,
 		   test->target,
 		   code->lpVtbl->GetBufferSize(code));
-	if (strcmp(test->entry, "cloth_cs_main") == 0 &&
-		!silk_shadercheck_validate_rise_patch_neighbour_filter(code))
+	if (strcmp(test->entry, "cloth_cs_main") == 0 && !silk_shadercheck_validate_rise_patch_neighbour_filter(code))
 	{
 		code->lpVtbl->Release(code);
 		if (errors != NULL)
