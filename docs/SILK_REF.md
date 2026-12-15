@@ -561,6 +561,20 @@ silk 的三類 texture 建立路徑不同：
 - `computeVertexNormals()` 在 CPU 對 indexed mesh 做面積加權累加。若改為 GPU reduction／compute，需保留 triangle winding、area weighting、degenerate normal fallback、UV seam copy sync 與 joined rise normal 的累加集合。
 - 原始 renderer 的 transparent double-sided two-pass 可成為 draw-call 成本；若 native 改一個 pass，需實際核對背面法線／光照及透明混合結果，不可只以 draw count 較少宣稱等價。
 
+### 9.9 與 silk 執行直接相關的 Three.js function call chain
+
+以下是依 app 實際呼叫點追入 bundle，並與 Three.js 官方 `r174` 原始碼逐項核對的函式鏈；這比只列 `THREE.*` 類別名稱更接近實際執行路徑。
+
+| 呼叫鏈 | 實際職責與對 native 的意義 |
+|---|---|
+| `Object3D.updateMatrixWorld()` → `Object3D.lookAt()` → `Camera.getWorldDirection()` → `OrthographicCamera.updateProjectionMatrix()` | parent world matrix 乘 local matrix，遞迴更新 children；camera 另更新 `matrixWorldInverse`。`lookAt()` 以 target／up 建立 camera orientation；orthographic projection 由 bounds、zoom、near／far 建立。native 應保持 local／world／view／projection 的座標責任分離。 |
+| `Raycaster.setFromCamera()` → `Raycaster.intersectObjects()` → internal `intersect()` → `Mesh.raycast()` → `_computeIntersections()` → `checkIntersection()`／`checkGeometryIntersection()` → `Triangle.getBarycoord()`／`getInterpolatedAttribute()` | 由 NDC 建立 world ray；只測 app 傳入的 objects（`recursive=false`），收集後按 world distance 遞增排序；Mesh 先 sphere、再可選 box、再逐 triangle 測試，依 material side、groups、drawRange 過濾，最後插值 UV／normal。沒有 BVH，也不是 GPU ID picking。 |
+| `Plane.setFromNormalAndCoplanarPoint()` → `Ray.intersectPlane()` → `Ray.distanceToPlane()` | 將 initial hit 固定為 camera-facing drag plane，pointer ray 與此平面相交後形成拖曳 delta；平行或交點在 ray 後方時不產生有效 hit。native 的右鍵 pan 與 garment drag plane 是不同互動路徑，不應混為一談。 |
+| `BufferGeometry.computeVertexNormals()` → `BufferAttribute.needsUpdate`／`setUsage`／`addUpdateRange` → `WebGLGeometries.update()` → `WebGLAttributes.update()`／`createBuffer()`／`updateBuffer()` → `WebGLBindingStates.setup()` | CPU 先算 area-weighted normals；version 改變才觸發 GPU buffer update；沒有 update ranges 時整個 typed array `bufferSubData`，有 ranges 才合併後 partial upload；最後更新 VAO／attribute binding。native GPU compute 若直接產生 render data，可省去 CPU-to-GPU upload，但需維護 resource hazard 與 dispatch/draw 順序。 |
+| `WebGLRenderer.render()` → `projectObject()` → `WebGLRenderLists.push()`／`sort()` → `renderObjects()` → `renderObject()` → `renderBufferDirect()` → `WebGLPrograms.getParameters()`／`getProgramCacheKey()` | 更新 scene／camera、frustum culling、lights、render lists、material program 與 draw state；transparent DoubleSide 在指定條件下由 `renderObject()` 分 front/back 兩次呼叫 `renderBufferDirect()`。不能只以一次 draw call 的數量判斷等價。 |
+| `WebGLRenderer.setRenderTarget()` → `WebGLTextures.setupRenderTarget()`；材質取樣時 `WebGLTextures.setTexture2D()` | 建立／綁定 framebuffer、color texture、depth texture；texture `version` 變更時上傳新影像。原始 yarn shadow pass 是這條獨立 render-target 路徑。 |
+
+這份表只涵蓋 app 可達且影響其執行結果的內部函式；它不是 Three.js 所有 exports 的函式目錄，也不是對未被 app 使用的引擎分支作功能推測。
 ### 9.10 頁面全檔結構盤點
 
 本次重新取得的 `silk.html` 為 43,937 行、1,935,711 字元。全檔結構掃描與既有逐段 source analysis 的責任區間如下：HTML／CSS／UI markup（1–1,400）、Three.js r174 bundle（1,401–38,341）、`createTextiles`（38,342–38,600）、scene／geometry／material／render-target 初始化及 tear/yarn-shadow 程式（38,601–41,536）、音訊／camera／pointer／物理／animation（41,537–43,888）、Cloudflare challenge／beacon（43,889–43,937）。頁面共有六個 script elements，其中五個 inline，另有一個 Cloudflare Insights module script；Three.js 本身是 inline bundle，不是 CDN script。自製 app script 沒有 `new Worker` 或 `OffscreenCanvas`，所以原始 cloth／skirt CPU solver 在 main JavaScript thread 執行；沒有 WebGL compute shader dispatch。Cloudflare challenge／beacon 與本專案的 garment geometry、physics、renderer 語意無關，不應移植。
