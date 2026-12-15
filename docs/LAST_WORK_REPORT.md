@@ -654,3 +654,73 @@ Portable artifact：
 - 目標文件來源：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/TEST10_CONTACT_ANALYSIS.md
 - 原始 HTML：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
 - 命名規範：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md
+
+
+## 20. 2026-12-15 TEST10_CONTACT_ANALYSIS.md 完整閱讀與後續修正依據確認
+
+### 20.1 工作前基準與文件核對
+
+- 專案：`einekuhmachtmuh/silk`；branch：`native-d3d11-foundation`。
+- 本次起始 branch HEAD：`0368037a54473c67a2bc08da6a63d0035ba547db`，commit message：`Record TEST10 analysis recheck and notation corrections`。
+- 工作前重新讀取本報告；原 blob：`29a00a049dfaf064d325e57e31c50f2fe0993ac5`，共 657 行。
+- 完整讀取 `docs/TEST10_CONTACT_ANALYSIS.md`；blob：`77cd0285d323065b858986ebb814b1d4bc161b6c`，共 515 行。內容涵蓋 HTML/native rest geometry、briefs fitted triangle、normal seam、rise／leg patch、stitch topology、own／peer radial collision、face-interior correction、GPU cloth dispatch、CPU skirt solver、數學正確性界線、後續診斷資料及 Markdown／LaTeX 規範。
+- 讀取 `docs/NAMING_CONVENTIONS.md`；blob：`39151c985d9222d0b7d24af0a917091797d6956c`，共 355 行。此輪沒有修改程式碼或新增識別字，故不需修改命名規範。
+- branch tree 顯示 `silk.html` blob 仍為 `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`；與前次完整取得的原始 HTML 相同。此次直接複核與 TEST10 分析相關的 HTML 區段，而非重新逐行輸出整份 43,937 行 HTML。
+
+### 20.2 TEST10 文件對應的 HTML 流程複核
+
+直接讀取並核對以下原始碼區段：
+
+- `silk.html` 第 39525–39615 行：`grid()` 先依有效 triangle indices 建立幾何、計算法線，再呼叫 `closeNormalSeam()`。該 helper 合併週向兩端 normals，並依 leg side 及 saddle columns 將指定 normals 的 x 分量歸零後正規化。
+- `silk.html` 第 40017–40115 行：`modalBriefs.surface()` 的 `fittedTriangle()` 依同一 grid cell diagonal 選取三角形，以 barycentric weights 插值 position／normal；welded 位置再依 smoothstep 權重調整 normal.x，最後沿調整後法線加上 ease。因此 normal seam 差異會影響 briefs rest geometry，不只是 shading。
+- `silk.html` 第 42395–42545 行：`beginGrab()` 依 contact height 分流，`contact.y > 2.72` 使用 `risePatch()`，否則使用 `legPatch()`。rise patch 由 anchor 對應的 rise stitch node 沿 adjacency 做 breadth-first traversal，並回傳 `contactFaces: []`；一般 leg patch 則建立 contact quad records。
+- `silk.html` 第 43020–43245 行：`clearLegSurface()` 依 collider height rows 與 radial samples 進行 own／peer projection，保留 0.005／0.010 clearance 及 peer entry-side／中心退化 fallback。`clearPatchFaces()` 對一般 leg patch 測試三個 midpoint（其中一個為 quad 對角線中點）及兩個 triangle centroids；修正只改 x/z，最多三輪，並在每輪後再次修正 patch nodes。`physics()` 只在非 rise patch 呼叫 `clearPatchFaces()`，最後同步 rise stitch copies，並把修正後節點位置 deposit 到 `dressHull`。
+- 上述流程確認 TEST10 文件對 rise／leg patch 分流、face sample 數目、serial mutation、碰撞順序及「離散 sample 不構成全域 continuous collision guarantee」的描述有相應原始碼依據。
+
+### 20.3 Native 實作與資料流複核
+
+本次讀取目前 branch 的下列程式；各 blob 與 TEST10 文件分析基準的 runtime source 保持一致：
+
+- `src/main.c`：`silk_skirt_update()` 在 `silk_renderer_draw()` 之前呼叫。
+- `src/skirt.c`：每個 skirt fixed step 先清空 `hull_contact`，沿 stocking origin 到 drag displacement 以 0、0.25、0.5、0.75、1 五個參數取樣，對高度大於 2.54 的位置 deposit；CPU skirt solver 再執行局部 drag force、三輪 link correction 與 collision-hull projection。
+- `src/renderer_draw.c`：cloth dispatch 每個固定 cloth step 執行兩次 half-step；每次讀取 current particle SRV、寫入另一個 particle UAV，dispatch group size 為 64，解除資源綁定後交換 ping-pong index。
+- `shaders/cloth_cs.hlsl`：目前有一般 chart 與 stitch representative 兩條 particle-level 更新路徑，並使用 per-height own／peer radial collider；沒有對應 HTML `clearPatchFaces()` 的 face-interior kernel。
+- 因此 TEST10 所述 skirt contact 差異成立：HTML 先完成 tights physics，再將已修正 patch-node positions deposit 到 `dressHull`；native 則由 CPU skirt 在 GPU cloth dispatch 前，使用五個拖曳路徑樣本建立 `hull_contact`。兩者不是相同的 contact data-flow。不能直接宣稱 native 已消費當前 GPU tights 的逐粒子變形位置，也不應未經測量就加入整個 GPU particle buffer 的同步 readback。
+
+### 20.4 文件基準與目前 branch 的 source parity
+
+- TEST10 文件標示的程式碼核驗基準為 `8c55a3afae83237c6f449690a6e0fcb86b4e1859`。
+- GitHub compare：`8c55a3afae83237c6f449690a6e0fcb86b4e1859` → 本次起始 HEAD `0368037a54473c67a2bc08da6a63d0035ba547db`，共 ahead 8 commits、behind 0。
+- 此比較列出的變更檔案只有 `docs/LAST_WORK_REPORT.md`（新增 139 行）及 `docs/TEST10_CONTACT_ANALYSIS.md`（新增 103 行、刪除 65 行）；沒有 C、HLSL、shader、tests、texture 或其他 runtime source 變動。
+- 因此 TEST10 文件的程式碼基準與目前 branch 的 runtime source 相同；本次沒有發現需要因後續程式碼變動而修正 TEST10 分析的差異。這不代表文件中的視覺根因假說已獲實機驗證。
+
+### 20.5 後續程式修正必須遵守的分析結論
+
+1. **test10_1（briefs／rise geometry）：**已修正的 leg normal seam parity 是 rest geometry 條件，不是新增 briefs dynamic collider，也不是已證明穿出根因。後續須診斷 nearest briefs triangle、closest point／signed separation、有效 draw indices、active rise nodes、stitch representative／copies、rest/current positions 及 draw/depth 狀態；沒有數據前不擅自改 briefs 尺寸、服裝層級或新增碰撞規則。
+2. **test10_2（腿內側／前側）：**native 已有 per-particle own／peer radial collider；尚有的明確結構差異是 HTML 一般 legPatch 的 face-interior correction。先確認實際受影響 triangle 屬於 legPatch 還是 risePatch；HTML 的 `clearPatchFaces()` 不作用於 risePatch，不可把它直接套用到 rise patch。任何平行化須避免多 thread 寫共享 vertex 的 data race，先定義 deterministic gather／reduction 規則，再比較位置誤差、最大 penetration、收斂率及 GPU cost；不得以單一 GPU thread 掃描整個 face list 取代平行 solver。
+3. **test10_3（skirt 異常）：**分別追查 simulation nodes、render vertex mapping／weights、collision hull、panel separation、constraint correction、indices 與 dynamic upload 前資料。不得只因畫面有交錯三角形便直接修改 skirt shader 或增加碰撞強度；GPU readback、compact GPU reduction 或其他替代接觸資料流都須先比較效果與 synchronization／效能代價。
+4. **證據界線：**CI、WARP、靜態 geometry tests 或 shader compile 不等於實體目標 D3D11 GPU 的相同互動姿勢視覺驗收，也不等於效能 benchmark。未取得相同 pose 的實機資料前，不宣稱 test10_1／10_2／10_3 已修復或效能已提高。
+5. **數學與文件格式：**延續 TEST10 第 13 節：不用矩陣／行列式；三維量用分量有序組、二維量用有序對；明確定義向量運算、範數、fallback、barycentric weights；行內公式用單錢字號，區塊公式用獨立行雙錢字號，公式本體盡量單行，不把 LaTeX 放入 code fence，不使用舊式圓括號／方括號 delimiter 或文字型 LaTeX operator 命令。
+
+### 20.6 本次變更與驗證界線
+
+- 本次沒有修改 C、HLSL、HTML、tests、shader、textures、GPU buffer ABI、resource binding、dispatch 或 runtime behavior；也沒有執行 UCRT build、shader compile、native tests、實機 GPU 視覺驗收或效能 benchmark。
+- 本次只新增本節並完整替換寫回 `docs/LAST_WORK_REPORT.md`；保留其先前全部工作紀錄。
+- `docs/TEST10_CONTACT_ANALYSIS.md` 已完整讀取並作為後續相關程式修正的分析依據；沒有發現需要同步修改該分析文件的 source-code drift。命名規範未改，故不修改 `docs/NAMING_CONVENTIONS.md`。
+- 本次起始 branch HEAD：`0368037a54473c67a2bc08da6a63d0035ba547db`。
+- `silk.html` blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`。
+- `docs/TEST10_CONTACT_ANALYSIS.md` blob：`77cd0285d323065b858986ebb814b1d4bc161b6c`。
+- `docs/NAMING_CONVENTIONS.md` blob：`39151c985d9222d0b7d24af0a917091797d6956c`。
+
+來源：
+- Branch：https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-foundation
+- TEST10 analysis：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/TEST10_CONTACT_ANALYSIS.md
+- LAST WORK REPORT：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/LAST_WORK_REPORT.md
+- Original HTML：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
+- Naming conventions：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md
+- Native geometry：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/geometry.c
+- Native stitch topology：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/stitch.c
+- Native cloth shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/cloth_cs.hlsl
+- Native renderer dispatch：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer_draw.c
+- Native skirt solver：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/skirt.c
+- Native main loop：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/main.c
