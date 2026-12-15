@@ -832,15 +832,15 @@ static int silk_renderer_create_states(SilkRenderer *r)
 
 	/* D3D11's default front-face convention matches the projected source winding. */
 	raster.CullMode = D3D11_CULL_FRONT;
-	if (!silk_renderer_is_hresult_ok("create stocking back-face rasterizer state",
-									 ID3D11Device_CreateRasterizerState(
-										 r->device, &raster, &r->stock_backface_rasterizer)))
+	if (!silk_renderer_is_hresult_ok(
+			"create stocking back-face rasterizer state",
+			ID3D11Device_CreateRasterizerState(r->device, &raster, &r->stock_backface_rasterizer)))
 		return 0;
 
 	raster.CullMode = D3D11_CULL_BACK;
-	return silk_renderer_is_hresult_ok("create stocking front-face rasterizer state",
-									  ID3D11Device_CreateRasterizerState(
-										  r->device, &raster, &r->stock_frontface_rasterizer));
+	return silk_renderer_is_hresult_ok(
+		"create stocking front-face rasterizer state",
+		ID3D11Device_CreateRasterizerState(r->device, &raster, &r->stock_frontface_rasterizer));
 }
 
 int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
