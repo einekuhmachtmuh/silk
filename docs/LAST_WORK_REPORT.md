@@ -340,3 +340,15 @@ Portable artifact：
 2. test10_1 的 briefs／臀縫穿出尚未修正；本次沒有加入未經證明的 briefs collision 或改動服裝幾何。
 3. 本輪沒有做實際 GPU frame-time、throughput 或 drag latency benchmark。單 thread face pass 是為了保留共享頂點修正的確定順序、避免 data race；最多 10 輪可能增加高穿透情況下的延遲，後續應以 profiler 量測，再考慮不改變接觸語意的平行化。
 4. 目前最有價值的下一步，是先用此 build 重跑 test10_2 並提供新的 test10_1/test10_2 執行圖；test10_1 應獨立追查 rise/briefs 的頂點間距、深度測試／繪製順序及上襠支撐，不要把下腿 face pass 當成已涵蓋它。
+
+
+## 13. 2026-12-15 test10 contact analysis and serial face-pass rollback
+
+- 起始 HEAD：9e1c63b1a28731f5cecbb406e435071f9d012743。工作前重新讀取本報告、NAMING_CONVENTIONS.md 及完整 silk.html（43,937 行）。
+- 新增 docs/TEST10_CONTACT_ANALYSIS.md：含 HTML/native 流程圖、向量／內積／外積／範數／求和數學表達、test10_1 briefs 穿插分析、test10_2 radial particle 與 face-interior 條件、差異表及下一步驗證計畫。沒有使用矩陣或行列式。
+- test10_1：使用者實際拉動的觀察支持 tights 進入 briefs 幾何，但仍需 nearest briefs triangle、signed distance、stitch copy 診斷定位階段。Native scene 有 briefs mesh，但 cloth compute 沒有 briefs collider；rest-normal one-sided constraint 不能保證對 briefs 曲面的全域非穿透。
+- test10_2：radial own/peer particle collision 與 HTML clearLegSurface 有對應，但 vertex non-penetration 不推出 triangle interior non-penetration。HTML clearPatchFaces 是一般 leg patch 的離散 sample heuristic，不適用 rise patch。
+- 撤回上一輪單 thread serial face pass，而不是只把 10 輪改回 3 輪：移除 HLSL face kernel、renderer resource／startup compilation／teardown release、drag-time dispatch，以及僅供該 pass 的 WARP fixture。保留兩個 cloth half-step、GPU ping-pong、stitch topology 及 radial particle collision。
+- 此 rollback 確定移除一個 drag-time dispatch 與 shader object；沒有實機 profiling，不能量化 FPS/frame-time 增益。test10_1、test10_2 均未宣稱修復。
+- 下一步依新文件先建立實際 pose 診斷：test10_1 nearest briefs triangle／signed distance／stitch copies；test10_2 active node radial clearance／skip reasons／stock_indices topology。若需 face collision，採 parallel correction gather，不能回到單 thread scan。
+- 本次程式變更：src/renderer.h、src/renderer.c、src/renderer_draw.c、shaders/cloth_cs.hlsl、tools/shadercheck.c；新增 docs/TEST10_CONTACT_ANALYSIS.md；完整更新 docs/LAST_WORK_REPORT.md。
