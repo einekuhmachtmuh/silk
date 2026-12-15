@@ -531,7 +531,7 @@ Portable artifact：
 
 - 三維位置、位移與方向改以三分量有序組表示；二維截面量使用有序對。向量運算以明確的加法、純量乘法、內積、外積、範數、正規化、投影、有限求和與分量函數表達。
 - 增補 rest-normal projection 的明確 signed-offset 公式，並分開說明一般 chart path 的 `-0.003` inward tolerance、速度法線分量修正，以及 stitch patch 的零 inward offset 限制與退化法線 fallback。沒有把兩條 shader 分支寫成相同更新式。
-- 修正 HTML `clearPatchFaces()` 的 sample 說明：實際取樣為 `a-b`、`a-c`、`a-d` 三個中點，其中 `a-d` 是 quad 對角線；另取 `(a,b,d))、`(a,c,d)` 兩個三角形重心。補上 sample 位置、只更新 x/z 的投影位移、共享頂點立即寫回的 serial mutation，以及最多三輪修正的關係。
+- 修正 HTML `clearPatchFaces()` 的 sample 說明：實際取樣為 `a-b`、`a-c`、`a-d` 三個中點，其中 `a-d` 是 quad 對角線；另取 `(a,b,d)`、`(a,c,d)` 兩個三角形重心。補上 sample 位置、只更新 x/z 的投影位移、共享頂點立即寫回的 serial mutation，以及最多三輪修正的關係。
 - 將離散 sample 的數學結論改寫為明確的有限取樣限制：有限 sample 全部通過，不足以推出其餘所有 barycentric points 均不穿透；HTML 此處仍是 heuristic，不是 continuous collision guarantee。
 - 修正 native skirt contact 資料流：native 並非沒有動態 hull deposit；`silk_skirt_update()` 每個固定步進會沿 drag displacement 取五個位置樣本寫入 `hull_contact`，並以拖曳輸入對 skirt nodes 施力。但這不是 GPU tights 變形粒子的逐粒子 readback。另確認 main loop 先更新 CPU skirt，再於 `silk_renderer_draw()` 內執行 GPU cloth dispatch，因此 skirt step 不消費同一 frame 後續 dispatch 才得到的 GPU cloth positions。
 - 更新文件摘要、HTML/native 比較表、test10_2 後續驗證項目及 main-loop source link，使各處結論與上述核驗一致。
@@ -569,3 +569,50 @@ Portable artifact：
 - Renderer dispatch：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer_draw.c
 - Skirt solver：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/skirt.c
 - Naming conventions：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md
+
+## 18. 2026-12-15 TEST10_CONTACT_ANALYSIS.md 新 LaTeX 規則
+
+### 18.1 工作前基準
+
+- 工作開始時 branch `native-d3d11-foundation` 的 HEAD 為 `ade51b39ec3c2e558dd93f976be6159971da5d59`。
+- 先讀取本報告、`docs/NAMING_CONVENTIONS.md` 及整份 `docs/TEST10_CONTACT_ANALYSIS.md`；命名規範 blob 為 `39151c985d9222d0b7d24af0a917091797d6956c`。
+- 再次完整取得 `silk.html`（43,937 行、1,935,711 字元；blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`）。本次屬文件數學排版與規範修正，未改動程式碼；原始 HTML 與 native 執行流程仍以同一 branch commit 為準。
+- 前一輪文件版本的 Actions run #580（run ID `49449635997`）已完成且 success；該結果只驗證上一個文件提交，不預先代表本次新提交的 CI 結果。
+
+### 18.2 LaTeX 與數學記號修正
+
+- 將全部 29 組區塊公式改為「雙錢字號各自獨立成行，公式內容盡量維持單一原始碼行」。只有 piecewise `cases` 內部保留必要的 LaTeX row-break token；沒有把單一公式任意拆成 Markdown 多行。
+- 移除所有文字型正規化運算子寫法。第 2 章改以帽號符號定義單位化向量，非零向量使用 $p/\|p\|$，零向量使用 $(0,0,0)$；brief normal interpolation 改以同一帽號記號表示加權法線的單位化。
+- 刪除數學式中不必要的伸縮括號命令，改用一般括號／集合括號，使公式更直接並降低 Markdown／LaTeX 混淆風險。
+- 精簡第 2 章重複的向量記號說明；三維向量使用三分量有序組，二維位置／位移使用有序對，保留有限求和與 barycentric weight 的定義。
+- 更新第 13 章，明文規定不使用文字型 LaTeX 運算子命令；數學運算以符號表達；區塊公式內容盡量單行；分隔符獨立成行；不使用 code fence 或會與 Markdown heading 衝突的排版。
+- 修正前一節工作紀錄中三角形索引 tuple 多出的一個右括號，避免文件紀錄本身造成誤讀。
+
+### 18.3 遠端文件格式核驗
+
+更新後 `docs/TEST10_CONTACT_ANALYSIS.md` 共 507 行。對寫入前候選內容及遠端回讀內容執行以下檢查：
+
+- 區塊公式：29 組；每組公式內容各只有一個原始碼行，雙錢字號分隔符成對。
+- 行內公式：單錢字號成對；沒有單獨一行的單錢字號。
+- Markdown code fence：0。
+- 沒有文字型正規化運算子命令、伸縮括號命令或舊式 inline/display 公式 delimiter。
+- 沒有 matrix／determinant 環境或表示式。
+- 沒有多餘的雙反斜線命令，也沒有將 Markdown heading 放入區塊公式。
+- 第 13 章已包含新規則，並與文件中的實際公式排版一致。
+
+### 18.4 影響分析與限制
+
+- 本次只修改 `docs/TEST10_CONTACT_ANALYSIS.md` 與 `docs/LAST_WORK_REPORT.md`；沒有修改 C、HLSL、HTML、tests、shader、textures、GPU buffer ABI、resource register、dispatch 或 runtime behavior。
+- `docs/NAMING_CONVENTIONS.md` 是識別字命名規範，且本次沒有修改任何程式碼或新增識別字，故不需修改。
+- 本次沒有重新執行 UCRT build、shader compile、native tests 或實機 GPU 視覺驗收；數學標記格式掃描不能替代渲染器對 LaTeX 的實際視覺確認，也不能作為 runtime 測試證據。
+- 本次分析文件提交：`5a391d8d31d3d8a7a40c7e1b1240feb3a3b1e888`。
+- 工作報告更新後的提交會觸發 branch workflow；其狀態須以該最終提交對應的 Actions run 為準，不能沿用 run #580 宣稱本次 CI 成功。
+
+來源：
+- Branch：https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-foundation
+- TEST10 analysis：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/TEST10_CONTACT_ANALYSIS.md
+- LAST WORK REPORT：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/LAST_WORK_REPORT.md
+- Original HTML：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
+- Naming conventions：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md
+- Geometry：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/geometry.c
+- Cloth shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/cloth_cs.hlsl
