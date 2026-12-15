@@ -42,7 +42,7 @@ typedef struct SilkClothCB
 	float drag_u;
 	float drag_v;
 	float drag_radius;
-	float pad4;
+	uint32_t face_correction_enabled;
 	uint32_t stitch_patch_enabled;
 	uint32_t stitch_pad[3];
 } SilkClothCB;

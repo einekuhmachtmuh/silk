@@ -5,6 +5,31 @@
 #include <stdio.h>
 #include <string.h>
 
+static void silk_renderer_dispatch_cloth_pass(SilkRenderer *r, const SilkClothCB *cb)
+{
+	UINT initial_count = 0u;
+	ID3D11ShaderResourceView *src = r->particle_srv[r->current_particle_buffer];
+	ID3D11ShaderResourceView *srvs[6] = {
+		src,
+		r->stitch_node_srv,
+		r->stitch_particle_node_srv,
+		r->stitch_adjacency_srv,
+		r->stitch_face_srv,
+		r->leg_collider_srv
+	};
+	ID3D11ShaderResourceView *null_srvs[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
+	ID3D11UnorderedAccessView *dst = r->particle_uav[1u - r->current_particle_buffer];
+	ID3D11UnorderedAccessView *null_uav = NULL;
+
+	ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->cloth_cb, 0u, NULL, cb, 0u, 0u);
+	ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 6u, srvs);
+	ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 1u, &dst, &initial_count);
+	ID3D11DeviceContext_Dispatch(r->context, (SILK_STOCKING_PARTICLE_COUNT + 63u) / 64u, 1u, 1u);
+	ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 6u, null_srvs);
+	ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 1u, &null_uav, NULL);
+	r->current_particle_buffer = 1u - r->current_particle_buffer;
+}
+
 static void silk_renderer_dispatch_cloth(SilkRenderer *r,
 										 SilkSceneData *scene,
 										 float dt,
@@ -15,10 +40,6 @@ static void silk_renderer_dispatch_cloth(SilkRenderer *r,
 										 int drag_enabled)
 {
 	SilkClothCB cb;
-	ID3D11ShaderResourceView *src;
-	ID3D11UnorderedAccessView *dst;
-	ID3D11Buffer *cbuffer = r->cloth_cb;
-	ID3D11UnorderedAccessView *null_uav = NULL;
 	unsigned substep;
 
 	ZeroMemory(&cb, sizeof(cb));
@@ -37,13 +58,16 @@ static void silk_renderer_dispatch_cloth(SilkRenderer *r,
 	cb.drag_z = drag_point.z;
 	cb.stiffness = drag_enabled == 1 ? 760.0f : 245.0f;
 	cb.stitch_patch_enabled = scene->stitch_patch_active != 0;
+	cb.face_correction_enabled =
+		drag_enabled != 0 && drag_index < scene->stock_vertex_count && !scene->stitch_patch_active &&
+		drag_origin.y <= 2.72f;
 	if (scene->stitch_weights_dirty)
 	{
 		ID3D11DeviceContext_UpdateSubresource(
 			r->context, (ID3D11Resource *)r->stitch_node_buffer, 0u, NULL, scene->stitch_nodes, 0u, 0u);
 		scene->stitch_weights_dirty = 0;
 	}
-	if (drag_enabled != 0 && scene != NULL && drag_index < scene->stock_vertex_count)
+	if (drag_enabled != 0 && drag_index < scene->stock_vertex_count)
 	{
 		const uint32_t local = drag_index % SILK_STOCKING_GRID_VERTEX_COUNT;
 		const uint32_t row = local / (SILK_STOCKING_GRID_U + 1u);
@@ -54,10 +78,13 @@ static void silk_renderer_dispatch_cloth(SilkRenderer *r,
 		if (drag_index < SILK_STOCKING_LEG_PARTICLE_COUNT)
 		{
 			const uint32_t chart_column = column == SILK_STOCKING_GRID_U ? 0u : column;
-			const uint32_t leg_base = (drag_index / SILK_STOCKING_GRID_VERTEX_COUNT) * SILK_STOCKING_GRID_VERTEX_COUNT;
+			const uint32_t leg_base =
+				(drag_index / SILK_STOCKING_GRID_VERTEX_COUNT) * SILK_STOCKING_GRID_VERTEX_COUNT;
 			const uint32_t row_base = leg_base + row * (SILK_STOCKING_GRID_U + 1u);
-			const uint32_t left_column = chart_column == 0u ? SILK_STOCKING_GRID_U - 1u : chart_column - 1u;
-			const uint32_t right_column = chart_column == SILK_STOCKING_GRID_U - 1u ? 0u : chart_column + 1u;
+			const uint32_t left_column =
+				chart_column == 0u ? SILK_STOCKING_GRID_U - 1u : chart_column - 1u;
+			const uint32_t right_column =
+				chart_column == SILK_STOCKING_GRID_U - 1u ? 0u : chart_column + 1u;
 			const SilkParticle *left = &scene->particles[row_base + left_column];
 			const SilkParticle *right = &scene->particles[row_base + right_column];
 			const float dx = right->rest[0] - left->rest[0];
@@ -65,33 +92,26 @@ static void silk_renderer_dispatch_cloth(SilkRenderer *r,
 			const float dz = right->rest[2] - left->rest[2];
 			cb.drag_u = (float)chart_column / (float)SILK_STOCKING_GRID_U;
 			cb.drag_v = (float)row / (float)SILK_STOCKING_GRID_V;
-			cb.drag_radius = sqrtf(dx * dx + dy * dy + dz * dz) * (float)SILK_STOCKING_GRID_U / (4.0f * SILK_MATH_PI);
+			cb.drag_radius =
+				sqrtf(dx * dx + dy * dy + dz * dz) * (float)SILK_STOCKING_GRID_U / (4.0f * SILK_MATH_PI);
 		}
 	}
 
 	ID3D11DeviceContext_CSSetShader(r->context, r->cloth_cs, NULL, 0u);
-	ID3D11DeviceContext_CSSetConstantBuffers(r->context, 0u, 1u, &cbuffer);
-
+	ID3D11DeviceContext_CSSetConstantBuffers(r->context, 0u, 1u, &r->cloth_cb);
 	for (substep = 0u; substep < 2u; ++substep)
+		silk_renderer_dispatch_cloth_pass(r, &cb);
+
+	/*
+	 * The browser corrects ordinary legPatch face interiors after the two
+	 * particle-integration half steps. This deterministic gather uses one
+	 * output owner per particle and avoids shared-vertex UAV write races.
+	 */
+	if (cb.face_correction_enabled != 0u)
 	{
-		UINT initial_count = 0u;
-		ID3D11ShaderResourceView *srvs[6];
-		ID3D11ShaderResourceView *null_srvs[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
-		src = r->particle_srv[r->current_particle_buffer];
-		srvs[0] = src;
-		srvs[1] = r->stitch_node_srv;
-		srvs[2] = r->stitch_particle_node_srv;
-		srvs[3] = r->stitch_adjacency_srv;
-		srvs[4] = r->stitch_face_srv;
-		srvs[5] = r->leg_collider_srv;
-		dst = r->particle_uav[1u - r->current_particle_buffer];
-		ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->cloth_cb, 0u, NULL, &cb, 0u, 0u);
-		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 6u, srvs);
-		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 1u, &dst, &initial_count);
-		ID3D11DeviceContext_Dispatch(r->context, (SILK_STOCKING_PARTICLE_COUNT + 63u) / 64u, 1u, 1u);
-		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 6u, null_srvs);
-		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 1u, &null_uav, NULL);
-		r->current_particle_buffer = 1u - r->current_particle_buffer;
+		cb.dt = dt;
+		for (substep = 0u; substep < 3u; ++substep)
+			silk_renderer_dispatch_cloth_pass(r, &cb);
 	}
 	ID3D11DeviceContext_CSSetShader(r->context, NULL, NULL, 0u);
 }

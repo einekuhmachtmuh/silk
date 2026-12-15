@@ -314,6 +314,230 @@ cleanup:
 	return success;
 }
 
+static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
+{
+	enum
+	{
+		grid_u = 4,
+		grid_v = 4,
+		grid_stride = (grid_u + 1) * (grid_v + 1),
+		particle_count = 2 * grid_stride
+	};
+	SilkParticle particles[particle_count] = {0};
+	SilkStitchNode nodes[1] = {0};
+	uint32_t particle_nodes[particle_count];
+	uint32_t adjacency[1] = {0u};
+	SilkStitchFace faces[1] = {{0u, 0u, 0u}};
+	SilkLegColliderRow colliders[SILK_LEG_COLLIDER_COUNT] = {0};
+	SilkClothCB cb = {0};
+	ID3D11Buffer *input_buffers[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
+	ID3D11ShaderResourceView *input_srvs[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
+	ID3D11Buffer *output_buffer = NULL;
+	ID3D11UnorderedAccessView *output_uav = NULL;
+	ID3D11Buffer *constant_buffer = NULL;
+	ID3D11Buffer *staging_buffer = NULL;
+	ID3D11ComputeShader *compute_shader = NULL;
+	ID3D11Device *device = NULL;
+	ID3D11DeviceContext *context = NULL;
+	D3D11_BUFFER_DESC buffer_desc;
+	D3D11_SUBRESOURCE_DATA initial_data;
+	D3D11_UNORDERED_ACCESS_VIEW_DESC uav_desc;
+	D3D11_MAPPED_SUBRESOURCE mapped;
+	D3D11_BUFFER_DESC staging_desc;
+	D3D11_BUFFER_DESC constant_desc;
+	D3D11_SUBRESOURCE_DATA constant_data;
+	D3D_FEATURE_LEVEL feature_level;
+	UINT initial_count = 0u;
+	ID3D11ShaderResourceView *null_srvs[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
+	ID3D11UnorderedAccessView *null_uav = NULL;
+	HRESULT hr;
+	int success = 0;
+	uint32_t i, j;
+
+	for (i = 0u; i < particle_count; ++i)
+	{
+		particles[i].position[1] = 1.5f;
+		particles[i].position[3] = 1.0f;
+		particles[i].rest[1] = 1.5f;
+		particles[i].rest[3] = 1.0f;
+		particle_nodes[i] = UINT32_MAX;
+	}
+	for (i = 0u; i < SILK_LEG_COLLIDER_COUNT; ++i)
+	{
+		const uint32_t leg = i / SILK_LEG_COLLIDER_ROWS;
+		colliders[i].center[2] = 1.0f;
+		for (j = 0u; j < SILK_LEG_COLLIDER_RADIAL_SAMPLES; ++j)
+			colliders[i].radial[j] = leg == 1u ? 0.25f : 0.0f;
+	}
+
+	cb.dt = 1.0f / 90.0f;
+	cb.particle_count = particle_count;
+	cb.grid_u = grid_u;
+	cb.grid_v = grid_v;
+	cb.grid_stride = grid_stride;
+	cb.drag_enabled = 1u;
+	cb.drag_index = grid_stride + 1u;
+	cb.drag_u = 0.25f;
+	cb.drag_v = 0.375f;
+	cb.drag_radius = 0.1f;
+	cb.face_correction_enabled = 1u;
+
+	hr = D3D11CreateDevice(
+		NULL, D3D_DRIVER_TYPE_WARP, NULL, 0u, NULL, 0u, D3D11_SDK_VERSION, &device, &feature_level, &context);
+	if (FAILED(hr))
+	{
+		fprintf(stderr,
+				"WARP device creation failed for leg-patch face-contact regression (0x%08lx).\n",
+				(unsigned long)hr);
+		goto cleanup;
+	}
+	hr = ID3D11Device_CreateComputeShader(device,
+										  bytecode->lpVtbl->GetBufferPointer(bytecode),
+										  bytecode->lpVtbl->GetBufferSize(bytecode),
+										  NULL,
+										  &compute_shader);
+	if (FAILED(hr))
+	{
+		fprintf(stderr, "WARP cloth compute shader creation failed for face-contact regression (0x%08lx).\n",
+				(unsigned long)hr);
+		goto cleanup;
+	}
+	if (!silk_shadercheck_create_structured_srv(
+			device, particles, particle_count, sizeof(SilkParticle), &input_buffers[0], &input_srvs[0]) ||
+		!silk_shadercheck_create_structured_srv(
+			device, nodes, 1u, sizeof(SilkStitchNode), &input_buffers[1], &input_srvs[1]) ||
+		!silk_shadercheck_create_structured_srv(
+			device, particle_nodes, particle_count, sizeof(uint32_t), &input_buffers[2], &input_srvs[2]) ||
+		!silk_shadercheck_create_structured_srv(
+			device, adjacency, 1u, sizeof(uint32_t), &input_buffers[3], &input_srvs[3]) ||
+		!silk_shadercheck_create_structured_srv(
+			device, faces, 1u, sizeof(SilkStitchFace), &input_buffers[4], &input_srvs[4]) ||
+		!silk_shadercheck_create_structured_srv(device,
+											 colliders,
+											 SILK_LEG_COLLIDER_COUNT,
+											 sizeof(SilkLegColliderRow),
+											 &input_buffers[5],
+											 &input_srvs[5]))
+	{
+		fprintf(stderr, "WARP face-contact regression input buffer creation failed.\n");
+		goto cleanup;
+	}
+
+	memset(&buffer_desc, 0, sizeof(buffer_desc));
+	buffer_desc.ByteWidth = sizeof(particles);
+	buffer_desc.Usage = D3D11_USAGE_DEFAULT;
+	buffer_desc.BindFlags = D3D11_BIND_UNORDERED_ACCESS;
+	buffer_desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+	buffer_desc.StructureByteStride = sizeof(SilkParticle);
+	memset(&initial_data, 0, sizeof(initial_data));
+	initial_data.pSysMem = particles;
+	hr = ID3D11Device_CreateBuffer(device, &buffer_desc, &initial_data, &output_buffer);
+	if (FAILED(hr))
+	{
+		fprintf(stderr, "WARP face-contact output buffer creation failed (0x%08lx).\n", (unsigned long)hr);
+		goto cleanup;
+	}
+	memset(&uav_desc, 0, sizeof(uav_desc));
+	uav_desc.Format = DXGI_FORMAT_UNKNOWN;
+	uav_desc.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
+	uav_desc.Buffer.FirstElement = 0u;
+	uav_desc.Buffer.NumElements = particle_count;
+	hr = ID3D11Device_CreateUnorderedAccessView(device, (ID3D11Resource *)output_buffer, &uav_desc, &output_uav);
+	if (FAILED(hr))
+	{
+		fprintf(stderr, "WARP face-contact output UAV creation failed (0x%08lx).\n", (unsigned long)hr);
+		goto cleanup;
+	}
+
+	memset(&constant_desc, 0, sizeof(constant_desc));
+	constant_desc.ByteWidth = sizeof(cb);
+	constant_desc.Usage = D3D11_USAGE_DEFAULT;
+	constant_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+	memset(&constant_data, 0, sizeof(constant_data));
+	constant_data.pSysMem = &cb;
+	hr = ID3D11Device_CreateBuffer(device, &constant_desc, &constant_data, &constant_buffer);
+	if (FAILED(hr))
+	{
+		fprintf(stderr, "WARP face-contact constant buffer creation failed (0x%08lx).\n", (unsigned long)hr);
+		goto cleanup;
+	}
+
+	staging_desc = buffer_desc;
+	staging_desc.Usage = D3D11_USAGE_STAGING;
+	staging_desc.BindFlags = 0u;
+	staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+	staging_desc.MiscFlags = 0u;
+	staging_desc.StructureByteStride = 0u;
+	hr = ID3D11Device_CreateBuffer(device, &staging_desc, NULL, &staging_buffer);
+	if (FAILED(hr))
+	{
+		fprintf(stderr, "WARP face-contact staging buffer creation failed (0x%08lx).\n", (unsigned long)hr);
+		goto cleanup;
+	}
+
+	ID3D11DeviceContext_CSSetShader(context, compute_shader, NULL, 0u);
+	ID3D11DeviceContext_CSSetConstantBuffers(context, 0u, 1u, &constant_buffer);
+	ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, input_srvs);
+	ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &output_uav, &initial_count);
+	ID3D11DeviceContext_Dispatch(context, (particle_count + 63u) / 64u, 1u, 1u);
+	ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, null_srvs);
+	ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &null_uav, NULL);
+	ID3D11DeviceContext_CSSetShader(context, NULL, NULL, 0u);
+	ID3D11DeviceContext_CopyResource(context, (ID3D11Resource *)staging_buffer, (ID3D11Resource *)output_buffer);
+	memset(&mapped, 0, sizeof(mapped));
+	hr = ID3D11DeviceContext_Map(context, (ID3D11Resource *)staging_buffer, 0u, D3D11_MAP_READ, 0u, &mapped);
+	if (FAILED(hr))
+	{
+		fprintf(stderr, "WARP face-contact staging readback failed (0x%08lx).\n", (unsigned long)hr);
+		goto cleanup;
+	}
+
+	{
+		const SilkParticle *result = (const SilkParticle *)mapped.pData;
+		if (result[grid_stride + 1u].position[0] >= -0.20f || fabsf(result[0].position[0]) > 1.0e-6f)
+		{
+			fprintf(stderr,
+					"WARP face-contact gather failed: active vertex x=%.6f, untouched vertex x=%.6f.\n",
+					result[grid_stride + 1u].position[0],
+					result[0].position[0]);
+			ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
+			goto cleanup;
+		}
+	}
+	ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
+	printf("Leg-patch face-contact WARP regression OK: active quad corrected; outside-patch particle unchanged.\n");
+	success = 1;
+
+cleanup:
+	if (context != NULL)
+	{
+		ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, null_srvs);
+		ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &null_uav, NULL);
+	}
+	for (i = 0u; i < 6u; ++i)
+	{
+		if (input_srvs[i] != NULL)
+			ID3D11ShaderResourceView_Release(input_srvs[i]);
+		if (input_buffers[i] != NULL)
+			ID3D11Buffer_Release(input_buffers[i]);
+	}
+	if (staging_buffer != NULL)
+		ID3D11Buffer_Release(staging_buffer);
+	if (constant_buffer != NULL)
+		ID3D11Buffer_Release(constant_buffer);
+	if (output_uav != NULL)
+		ID3D11UnorderedAccessView_Release(output_uav);
+	if (output_buffer != NULL)
+		ID3D11Buffer_Release(output_buffer);
+	if (compute_shader != NULL)
+		ID3D11ComputeShader_Release(compute_shader);
+	if (context != NULL)
+		ID3D11DeviceContext_Release(context);
+	if (device != NULL)
+		ID3D11Device_Release(device);
+	return success;
+}
+
 static int silk_shadercheck_compile_shader_case(const SilkShaderCase *test)
 {
 	ID3DBlob *code = NULL;
@@ -348,7 +572,9 @@ static int silk_shadercheck_compile_shader_case(const SilkShaderCase *test)
 		   test->entry,
 		   test->target,
 		   code->lpVtbl->GetBufferSize(code));
-	if (strcmp(test->entry, "cloth_cs_main") == 0 && !silk_shadercheck_validate_rise_patch_neighbour_filter(code))
+	if (strcmp(test->entry, "cloth_cs_main") == 0 &&
+		(!silk_shadercheck_validate_rise_patch_neighbour_filter(code) ||
+		 !silk_shadercheck_validate_leg_patch_face_contact(code)))
 	{
 		code->lpVtbl->Release(code);
 		if (errors != NULL)
