@@ -245,13 +245,60 @@ $$
 
 ## 6. Skirt cut、collision hull 與布料模擬
 
-### 6.1 Render mesh 與 simulation mesh 分離
+### 6.1 預設短裙的 fittedPleat rest geometry
+
+短裙的 render grid 為 576×36 cells（21,349 vertices），環向分成 18 個 pleat sectors。v=0 是 hem，v=1 是 waistband。每個 sector 以 fold landmarks 建立 phase warp；fold landmarks 的三欄分別是原始 phase、目標 fold phase、fold depth sample。令 f 為 sector 內局部座標，A(v) 為 pleating amount：
+
+$
+A(v)=(0.99-0.42S(0.36,1,v))(1-S(0.82,1,v))
+$
+
+令 s=min(17,floor(18u))、f=18u-s，F(f) 是第二欄 landmark 的 Hermite interpolation，則：
+
+$
+\phi=f+A(F(f)-f),\qquad b=\frac{2\pi(s+\phi)}{18},\qquad d=1-v
+$
+
+fold depth sample 經線性正規化得到 F_d。截面角度為：
+
+$
+a=b+0.130+0.050v+0.030d\sin(3b+0.62)+0.017d\cos(5b+v)
+$
+
+橢圓截面半寬及半深：
+
+$
+w=1.123-0.353v-0.077v^2+0.032\sin(\pi v),\quad
+q=0.700-0.272v-0.071v^2+0.053\sin(\pi v)
+$
+
+$
+r_0=\sqrt{(w\sin a)^2+(q\cos a)^2},\qquad
+n_x=\frac{w\sin a}{r_0},\quad n_z=\frac{q\cos a}{r_0}
+$
+
+高度由 waist seam height、arc、panel sag、fold depth 與 hem balance 組成：
+
+$
+y=2.978+(y_s-2.978)v+d^{1.35}(0.56A_r+0.68A_s+0.012(1-F_d)+A_h)
+$
+
+其中 A_r=0.047sin(3a+0.45)+0.024sin(5a-1.1)+0.013cos(8a)，A_s=-0.032sin²(π clamp((f-0.29)/0.71,0,1))，A_h=-0.054+0.015(1-cos a)+0.008sin²a。令 h 為 hanging-field sample 加 0.023，fold lip l=0.128A(0.94+0.06sin(3b+0.4))，gutter g=r_0-0.099A，則：
+
+$
+r_v=\frac{g+h+\sqrt{(g-h)^2+0.035^2}}{2},\qquad
+\delta=\min(l,\max(0.034A,r_0+0.023A-r_v)),\qquad r=r_v+\delta F_d
+$
+
+最後以 waistFit(y) 將半徑混合到 fittedWaistRadius(y,n_x,n_z)+seamThickness，位置為 (n_xr,y,z_c+n_zr)。因此短裙外形不是單一圓錐或 uniform pleat：它由 18 個 sector 的 phase warp、橢圓截面、隨高度變化的 arc／sag、hanging hull 及腰部 fit 共同決定。若只保留週期褶線而省略這些項目，無法視為同一 rest cut。
+
+### 6.2 Render mesh 與 simulation mesh 分離
 
 原始短裙有高密度 render mesh（576 columns × 36 rows，即 21,349 vertices），solver 使用較稀疏 grid：每個 fold landmark phase 建立 18 個 circumferential subdivisions，總共 $`N=phases\times18`$ columns，並使用 $`M=18`$ 個 vertical intervals。simulation nodes 不等於 render vertices。
 
 每個 render vertex 預先保存四個相鄰 simulation nodes 的 indices 與 bilinear weights。solver 更新 simulation nodes 後，flush 才把位移插值到高密度 render mesh。模擬拓樸與顯示拓樸不必相同，但 mapping 必須固定、可重現且不越界。
 
-### 6.2 Verlet-style integration
+### 6.3 Verlet-style integration
 
 令 $`p_n`$、$`p_{n-1}`$ 為目前及前一位置，$`a_n`$ 為加速度，$`d=exp(-\gamma\Delta t)`$ 為 damping factor。原始更新：
 
@@ -263,7 +310,7 @@ $`a_n`$ 包含 gravity、將位置拉回 rest pose 的 memory spring、calm pose
 
 風場使用週期 gust envelope、各 column 的 flow delay、exposure 與速度變化。相對風速投影到當前 surface normal，壓力近似為 $`1.85s|s|`$ 並 clamp；另有與風速成正比的 drag，以及與 $`hem^2\times speed^2`$ 成正比的 lift。這是視覺導向的簡化風力模型，不是流體力學求解。
 
-### 6.3 Position-based length constraints
+### 6.4 Position-based length constraints
 
 每條 link 儲存端點、rest length $`\ell_0`$ 與 stiffness $`k`$。令 $`d=p_b-p_a`$、$`\ell=|d|`$、端點 mobility 為 $`m_a,m_b`$。若 $`\ell>10^{-6}`$ 且 $`m_a+m_b>0`$：
 
@@ -280,13 +327,13 @@ $$
 
 link 集合不只有相鄰 yarn：它包含環向鄰接、跨兩格、跨 fold memory tie、縱向、斜向及跨兩列連結。若只保留 horizontal／vertical nearest-neighbor links，pleat memory、shear 與 bend response 都會改變。
 
-### 6.4 Collision hull 與 contact deposit
+### 6.5 Collision hull 與 contact deposit
 
 dressHull 以 polar coordinates 表示 skirt 的支撐半徑，沿高度與 azimuth 離散取樣。初始化時從 briefs 與兩條 stockings 的 triangles 取得水平截面，並與腿／pelvis section 組合；它不是完整 triangle BVH。
 
 每個 fixed substep 先清空 transient contact field，再將本 substep tights drag 的有效節點／拖曳路徑 deposit 到 hull contact。skirt solver 隨後 bilinear sample $`max(base\_radius,contact\_radius)`$，並沿 x/z radial direction 投影出 collision support。此順序不可顛倒：skirt 必須讀取同一 substep 由絲襪狀態產生的 contact，而不是上一個 frame 的殘留值。
 
-### 6.5 Pinch、panel separation 與 flush
+### 6.6 Pinch、panel separation 與 flush
 
 skirt hit triangle 先以 barycentric weights 映射到 render vertices，再經四點 render-to-sim mapping 將權重累加到 simulation nodes。若 pin radius 內沒有可用 node，選最近 node 作 fallback。每輪 PBD link solve 後重新施加 pin weights，再執行 collision projection。
 
