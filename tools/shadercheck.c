@@ -364,10 +364,11 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 	}
 	for (i = 0u; i < SILK_LEG_COLLIDER_COUNT; ++i)
 	{
-		const uint32_t leg = i / SILK_LEG_COLLIDER_ROWS;
-		colliders[i].center[2] = 1.0f;
+		colliders[i].center[0] = 10.0f;
+		colliders[i].center[1] = 10.0f;
+		colliders[i].center[2] = 0.1f;
 		for (j = 0u; j < SILK_LEG_COLLIDER_RADIAL_SAMPLES; ++j)
-			colliders[i].radial[j] = leg == 1u ? 0.25f : 0.0f;
+			colliders[i].radial[j] = 0.0f;
 	}
 
 	cb.dt = 1.0f / 90.0f;
@@ -380,7 +381,7 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 	cb.drag_u = 0.25f;
 	cb.drag_v = 0.375f;
 	cb.drag_radius = 0.1f;
-	cb.face_correction_enabled = 1u;
+	cb.face_correction_pass = 1u;
 
 	hr = D3D11CreateDevice(
 		NULL, D3D_DRIVER_TYPE_WARP, NULL, 0u, NULL, 0u, D3D11_SDK_VERSION, &device, &feature_level, &context);
@@ -472,6 +473,103 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 		goto cleanup;
 	}
 
+	/* The face pass must not intercept the ordinary held-particle integration. */
+	cb.face_correction_pass = 0u;
+	cb.drag_x = 0.8f;
+	ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
+	ID3D11DeviceContext_CSSetShader(context, compute_shader, NULL, 0u);
+	ID3D11DeviceContext_CSSetConstantBuffers(context, 0u, 1u, &constant_buffer);
+	ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, input_srvs);
+	ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &output_uav, &initial_count);
+	ID3D11DeviceContext_Dispatch(context, (particle_count + 63u) / 64u, 1u, 1u);
+	ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, null_srvs);
+	ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &null_uav, NULL);
+	ID3D11DeviceContext_CSSetShader(context, NULL, NULL, 0u);
+	ID3D11DeviceContext_CopyResource(context, (ID3D11Resource *)staging_buffer, (ID3D11Resource *)output_buffer);
+	memset(&mapped, 0, sizeof(mapped));
+	hr = ID3D11DeviceContext_Map(context, (ID3D11Resource *)staging_buffer, 0u, D3D11_MAP_READ, 0u, &mapped);
+	if (FAILED(hr))
+	{
+		fprintf(stderr, "WARP held-cloth integration readback failed (0x%08lx).\n", (unsigned long)hr);
+		goto cleanup;
+	}
+	if (((const SilkParticle *)mapped.pData)[6u].position[0] <= 1.0e-5f)
+	{
+		fprintf(stderr, "WARP held-cloth integration did not move the active particle.\n");
+		ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
+		goto cleanup;
+	}
+	ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
+	printf("Cloth integration WARP regression OK: held patch responds with face correction disabled.\n");
+
+	/* A released particle must move back toward rest under the recovery spring. */
+	memset(particles, 0, sizeof(particles));
+	for (i = 0u; i < particle_count; ++i)
+	{
+		particles[i].position[1] = 1.5f;
+		particles[i].position[3] = 1.0f;
+		particles[i].rest[1] = 1.5f;
+		particles[i].rest[3] = 1.0f;
+	}
+	particles[6u].position[0] = 0.2f;
+	ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)input_buffers[0], 0u, NULL, particles, 0u, 0u);
+	cb.drag_enabled = 2u;
+	cb.drag_x = 0.0f;
+	cb.stiffness = 245.0f;
+	cb.drag_strength = 110.0f;
+	ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
+	ID3D11DeviceContext_CSSetShader(context, compute_shader, NULL, 0u);
+	ID3D11DeviceContext_CSSetConstantBuffers(context, 0u, 1u, &constant_buffer);
+	ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, input_srvs);
+	ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &output_uav, &initial_count);
+	ID3D11DeviceContext_Dispatch(context, (particle_count + 63u) / 64u, 1u, 1u);
+	ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, null_srvs);
+	ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &null_uav, NULL);
+	ID3D11DeviceContext_CSSetShader(context, NULL, NULL, 0u);
+	ID3D11DeviceContext_CopyResource(context, (ID3D11Resource *)staging_buffer, (ID3D11Resource *)output_buffer);
+	memset(&mapped, 0, sizeof(mapped));
+	hr = ID3D11DeviceContext_Map(context, (ID3D11Resource *)staging_buffer, 0u, D3D11_MAP_READ, 0u, &mapped);
+	if (FAILED(hr))
+	{
+		fprintf(stderr, "WARP release-recovery readback failed (0x%08lx).\n", (unsigned long)hr);
+		goto cleanup;
+	}
+	if (((const SilkParticle *)mapped.pData)[6u].position[0] >= 0.19999f)
+	{
+		fprintf(stderr, "WARP release recovery did not move the particle toward its rest position.\n");
+		ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
+		goto cleanup;
+	}
+	ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
+	printf("Cloth release WARP regression OK: released patch moves toward rest with face correction disabled.\n");
+
+	/* Restore the overlapping-leg fixture for the independent face-contact pass. */
+	memset(particles, 0, sizeof(particles));
+	for (i = 0u; i < particle_count; ++i)
+	{
+		particles[i].position[1] = 1.5f;
+		particles[i].position[3] = 1.0f;
+		particles[i].rest[1] = 1.5f;
+		particles[i].rest[3] = 1.0f;
+	}
+	for (i = 0u; i < SILK_LEG_COLLIDER_COUNT; ++i)
+	{
+		const uint32_t leg = i / SILK_LEG_COLLIDER_ROWS;
+		colliders[i].center[0] = 0.0f;
+		colliders[i].center[1] = 0.0f;
+		colliders[i].center[2] = 1.0f;
+		for (j = 0u; j < SILK_LEG_COLLIDER_RADIAL_SAMPLES; ++j)
+			colliders[i].radial[j] = leg == 1u ? 0.25f : 0.0f;
+	}
+	ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)input_buffers[0], 0u, NULL, particles, 0u, 0u);
+	ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)input_buffers[5], 0u, NULL, colliders, 0u, 0u);
+	cb.drag_enabled = 1u;
+	cb.drag_x = 0.0f;
+	cb.drag_strength = 70.0f;
+	cb.stiffness = 760.0f;
+	cb.face_correction_pass = 1u;
+	ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
+
 	ID3D11DeviceContext_CSSetShader(context, compute_shader, NULL, 0u);
 	ID3D11DeviceContext_CSSetConstantBuffers(context, 0u, 1u, &constant_buffer);
 	ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, input_srvs);
@@ -538,6 +636,65 @@ cleanup:
 	return success;
 }
 
+static int silk_shadercheck_write_cloth_bytecode(const wchar_t *source_file, ID3DBlob *bytecode)
+{
+	wchar_t output_path[MAX_PATH];
+	const wchar_t *separator;
+	size_t directory_length;
+	SIZE_T bytecode_size;
+	DWORD bytes_written = 0u;
+	DWORD error_code = 0u;
+	HANDLE file;
+	BOOL write_success;
+
+	if (source_file == NULL || bytecode == NULL)
+		return 0;
+	separator = wcsrchr(source_file, L'\\');
+	if (separator == NULL)
+		separator = wcsrchr(source_file, L'/');
+	if (separator == NULL)
+	{
+		fprintf(stderr, "Unable to resolve the shader output directory for cloth_cs.cso.\n");
+		return 0;
+	}
+	directory_length = (size_t)(separator - source_file) + 1u;
+	if (directory_length + sizeof(L"cloth_cs.cso") / sizeof(wchar_t) > MAX_PATH)
+	{
+		fprintf(stderr, "Precompiled cloth shader path exceeds MAX_PATH.\n");
+		return 0;
+	}
+	memcpy(output_path, source_file, directory_length * sizeof(wchar_t));
+	memcpy(output_path + directory_length, L"cloth_cs.cso", sizeof(L"cloth_cs.cso"));
+	bytecode_size = bytecode->lpVtbl->GetBufferSize(bytecode);
+	if (bytecode_size == 0u || bytecode_size > MAXDWORD)
+	{
+		fprintf(stderr, "Precompiled cloth shader bytecode has an invalid size.\n");
+		return 0;
+	}
+	file = CreateFileW(output_path, GENERIC_WRITE, 0u, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (file == INVALID_HANDLE_VALUE)
+	{
+		fprintf(stderr, "Unable to create cloth_cs.cso (Win32 error %lu).\n", (unsigned long)GetLastError());
+		return 0;
+	}
+	write_success = WriteFile(file, bytecode->lpVtbl->GetBufferPointer(bytecode), (DWORD)bytecode_size,
+								&bytes_written, NULL);
+	if (!write_success)
+		error_code = GetLastError();
+	else if (bytes_written != (DWORD)bytecode_size)
+		error_code = ERROR_WRITE_FAULT;
+	if (!CloseHandle(file) && error_code == 0u)
+		error_code = GetLastError();
+	if (error_code != 0u)
+	{
+		DeleteFileW(output_path);
+		fprintf(stderr, "Unable to write complete cloth_cs.cso (Win32 error %lu).\n", (unsigned long)error_code);
+		return 0;
+	}
+	printf("Precompiled cloth compute shader bytecode: %lu bytes.\n", (unsigned long)bytes_written);
+	return 1;
+}
+
 static int silk_shadercheck_compile_shader_case(const SilkShaderCase *test)
 {
 	ID3DBlob *code = NULL;
@@ -572,8 +729,10 @@ static int silk_shadercheck_compile_shader_case(const SilkShaderCase *test)
 		   test->entry,
 		   test->target,
 		   code->lpVtbl->GetBufferSize(code));
-	if (strcmp(test->entry, "cloth_cs_main") == 0 && (!silk_shadercheck_validate_rise_patch_neighbour_filter(code) ||
-													  !silk_shadercheck_validate_leg_patch_face_contact(code)))
+	if (strcmp(test->entry, "cloth_cs_main") == 0 &&
+		(!silk_shadercheck_validate_rise_patch_neighbour_filter(code) ||
+		 !silk_shadercheck_validate_leg_patch_face_contact(code) ||
+		 !silk_shadercheck_write_cloth_bytecode(test->file, code)))
 	{
 		code->lpVtbl->Release(code);
 		if (errors != NULL)
