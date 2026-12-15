@@ -302,8 +302,7 @@ void silk_apply_leg_patch_face_correction(inout SilkParticle particle, uint part
 
 	original_position = particle.position.xyz;
 	/* Preserve the deliberate smooth taper at the edge of the dragged patch. */
-	corrected_position =
-		original_position + float3(correction_sum / (float)correction_count * patch_weight_value, 0.0);
+	corrected_position = original_position + float3(correction_sum / (float)correction_count * patch_weight_value, 0.0);
 	entry_position = corrected_position.xz;
 	silk_resolve_leg_surface(corrected_position, entry_position, owner_leg, false);
 	if (corrected_position.y < 3.23)
