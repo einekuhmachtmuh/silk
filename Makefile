@@ -14,7 +14,7 @@ LDFLAGS := -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase 
 LDLIBS := -ld3d11 -ldxgi -ld3dcompiler -lwindowscodecs -lole32 -luser32 -lgdi32 -lkernel32 -luuid
 .PHONY: all clean package verify stage-shaders stage-textures check-shaders check-stitch check-wool check-resources check-geometry
 -include $(DEPFILES)
-all: $(BUILD_DIR)/$(TARGET) check-shaders check-stitch check-wool check-resources check-geometry
+all: $(BUILD_DIR)/$(TARGET) check-stitch check-wool check-resources check-geometry
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 $(BUILD_DIR)/%.o: src/%.c | $(BUILD_DIR)
@@ -26,7 +26,7 @@ stage-shaders: $(SHADERS) | $(BUILD_DIR)
 stage-textures: $(TEXTURES) | $(BUILD_DIR)
 	mkdir -p $(BUILD_DIR)/textures
 	cp $(TEXTURES) $(BUILD_DIR)/textures/
-$(BUILD_DIR)/$(TARGET): $(OBJECTS)
+$(BUILD_DIR)/$(TARGET): $(OBJECTS) check-shaders
 	$(CC) $(LDFLAGS) -o $@ $(OBJECTS) $(LDLIBS)
 	$(MAKE) verify
 $(BUILD_DIR)/shadercheck.exe: tools/shadercheck.c | $(BUILD_DIR)
@@ -69,7 +69,6 @@ package: all
 	rm -rf $(DIST_DIR)
 	mkdir -p $(DIST_DIR)/shader $(DIST_DIR)/textures
 	cp $(BUILD_DIR)/$(TARGET) $(DIST_DIR)/$(TARGET)
-	cp $(BUILD_DIR)/shader/*.hlsl $(DIST_DIR)/shader/
 	cp $(BUILD_DIR)/shader/*.cso $(DIST_DIR)/shader/
 	cp $(BUILD_DIR)/textures/* $(DIST_DIR)/textures/
 clean:
