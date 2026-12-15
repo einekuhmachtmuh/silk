@@ -381,6 +381,8 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 	cb.drag_u = 0.25f;
 	cb.drag_v = 0.375f;
 	cb.drag_radius = 0.1f;
+	cb.drag_strength = 70.0f;
+	cb.stiffness = 760.0f;
 	cb.face_correction_pass = 1u;
 
 	hr = D3D11CreateDevice(
