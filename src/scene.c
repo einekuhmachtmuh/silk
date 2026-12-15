@@ -38,8 +38,8 @@ static int silk_scene_is_complete(const SilkSceneData *scene)
 	if (scene->stock_leg_index_offset[0] != 0u || scene->stock_leg_index_count[0] == 0u ||
 		scene->stock_leg_index_count[0] % 3u != 0u ||
 		scene->stock_leg_index_offset[1] != scene->stock_leg_index_count[0] ||
-		scene->stock_leg_index_offset[1] > scene->stock_index_count ||
-		scene->stock_leg_index_count[1] == 0u || scene->stock_leg_index_count[1] % 3u != 0u ||
+		scene->stock_leg_index_offset[1] > scene->stock_index_count || scene->stock_leg_index_count[1] == 0u ||
+		scene->stock_leg_index_count[1] % 3u != 0u ||
 		scene->stock_leg_index_count[1] != scene->stock_index_count - scene->stock_leg_index_offset[1])
 	{
 		OutputDebugStringA("Silk scene: left/right stocking index ranges are invalid.\n");
