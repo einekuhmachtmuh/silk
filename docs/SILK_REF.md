@@ -240,7 +240,7 @@ $$
 
 ### 5.5 Face-interior correction
 
-普通 patch 另外檢查每個受影響 quad 的五個離散 interior samples：三個 edge midpoints 與兩個 triangle centroids。每個 sample 若進入 peer collider，就把其 x/z correction 分配回參與該 sample 的頂點。原始 HTML 對 positions 做 serial in-place mutation，最多三輪；後續 sample 會看到前面 sample 已更新的頂點。每輪末重新做 node radial projection，沒有接觸時可提早結束。
+普通 patch 另外檢查每個受影響 quad 的五個離散 interior samples：兩個 edge midpoints、一個 diagonal midpoint 與兩個 triangle centroids。每個 sample 若進入 peer collider，就把其 x/z correction 分配回參與該 sample 的頂點。原始 HTML 對 positions 做 serial in-place mutation，最多三輪；後續 sample 會看到前面 sample 已更新的頂點。每輪末重新做 node radial projection，沒有接觸時可提早結束。
 
 這是近似 face-interior penetration correction，不是 continuous collision detection，也不保證整個三角形內部都沒有穿透。其語意包括五個 sample 的位置、sample 對應頂點集合、peer collider、in-place 更新順序、最多輪數及每輪末 particle projection。改成 gather／average 會改變原始數值結果，即使能避免 GPU write race。
 
@@ -1226,7 +1226,7 @@ clearLegSurface(position,index,leg,fromX,fromZ,peer) 使用每腿預建的 257 �
 
 clearPatchFaces(patch,peer,positions) 只對一般 leg patch 使用。HTML 以 patch.nodes 成員資格限制接觸修正，並不乘上連續 patch weight；native 另外乘上 patch weight 形成平滑邊界 taper，這是視覺穩定性取捨而非逐步數值等價：
 
-- 每個 cell 以 corner offsets a,b,c,d 檢查三個 edge midpoints (a,b)、(a,c)、(a,d) 與兩個 triangles (a,b,d)、(a,c,d) 的 centroid。
+- 每個 cell 以 corner offsets a,b,c,d 檢查兩個 edge midpoints (a,b)、(a,c)、一個 diagonal midpoint (a,d)，以及兩個 triangles (a,b,d)、(a,c,d) 的 centroid。
 - y 高於 3.23 的 cell 跳過；先用 peer collider row 的 bound+.13 作 broad phase。
 - 對 sample point 呼叫 peer clearLegSurface；若穿入，將得到的 x/z correction 同量加到該 sample 的所有來源頂點。
 - 每輪完成後，再對所有 patch nodes 作 own-leg projection；高度低於 3.23 時再作 peer projection。
