@@ -2,7 +2,7 @@
 
 日期：2026-12-15  
 核驗 branch：native-d3d11-foundation  
-核驗 HEAD：58ede9e1e73d87787f1209d39e2ca3486e2306a3  
+核驗程式碼基準 HEAD：8c55a3afae83237c6f449690a6e0fcb86b4e1859  
 原始頁面：silk.html（blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec）  
 範圍：body／leg rest geometry、briefs fitting、stitch topology、drag patch、own／peer collision、face-interior correction、GPU particle update、CPU skirt simulation。
 
@@ -19,14 +19,14 @@
 - test10_1 的 briefs rest geometry 曾因 native 缺少 HTML 的 leg normal seam post-processing 而產生 source-parity 差異；native 已補上該處理及 regression test。這只證明幾何建構規則已對齊，不證明實際穿出已消失。
 - test10_2 的 native 已有 own／peer per-height radial particle collider，不能再描述為完全沒有腿部碰撞。
 - native 目前沒有 HTML clearPatchFaces() 的 face-interior pass。HTML 的 face pass 只用於一般 legPatch，不適用於 risePatch。
-- HTML 的裙子模擬在每個固定步進中，先執行 tights physics 並把變形粒子位置 deposit 到 dressHull，再執行 skirt step。native 則是 GPU tights solver 與 CPU skirt solver 分離；native skirt solver 接收 stocking drag 的輸入參數，但目前沒有把 GPU tights 每個變形粒子逐一 readback 並重建 HTML 的逐粒子 deposit。
+- HTML 的裙子模擬在每個固定步進中，先執行 tights physics，再把已修正及同步的 patch-node positions deposit 到 dressHull，然後執行 skirt step。native 則由 CPU skirt solver 沿 drag displacement 取五個路徑樣本寫入動態 hull_contact；main loop 先呼叫 silk_skirt_update()，之後才在 silk_renderer_draw() 中 dispatch GPU cloth。native 沒有逐粒子 readback GPU tights position，因此兩者不是相同的 contact data-flow。
 - native 使用 D3D11 compute shader、64-thread groups、particle ping-pong buffers；每個固定 cloth step 執行兩次 half-step dispatch。這避免 CPU 每步讀回 GPU 粒子，但不能因此推定它與 HTML 的每一個 serial mutation 順序完全相同。
 
 以上結論不把未驗證的視覺效果寫成已修復結果。本文件不主張 test10_1、test10_2 或 test10_3 已通過實機視覺驗收。
 
 ## 2. 數學記號與基本運算
 
-所有位置、位移及方向均以三維分量有序對表示：
+所有三維位置、位移及方向均以三分量有序組表示；二維截面位置或位移以分量有序對表示：
 
 $$
 p=(p_x,p_y,p_z)
@@ -75,7 +75,7 @@ $$
 
 此向量長度等於三角形面積的兩倍；把相鄰面法線直接相加再正規化，等價於以面積作權重的 vertex normal 累積，不是單純平均各面單位法線。
 
-本文以 $\sum$ 表示有限求和，以 $\lambda_i$ 表示 barycentric weights。沒有使用矩陣、行列式或其等價記法。
+本文以 $\sum$ 表示有限求和，以 $\lambda_i$ 表示 barycentric weights。向量以三分量有序組表示，二維截面位移以有序對表示；向量關係使用內積、外積、範數及明確定義的算子。若需描述線性或非線性轉換，直接寫成分量函數 $T(p)=(T_x(p),T_y(p),T_z(p))$，不以矩陣或行列式記法表示。
 
 ## 3. HTML 的 rest geometry 與 briefs 建構
 
@@ -155,7 +155,7 @@ n(u,v)=
 \left(\sum_{i=0}^{2}\lambda_i n_i\right)
 $$
 
-在 welded centre，兩端皆會依 $|p_x|$ 對法線 x 分量套用 smoothstep 權重；最後再沿正規化法線加上 ease：
+在 welded centre，程式先將插值法線的 x 分量乘上依 $|p_x|$ 計算的 smoothstep 權重，再正規化法線並沿其方向加上 ease：
 
 $$
 b(u,v)=p(u,v)+e(u,v)n(u,v)
@@ -253,7 +253,7 @@ $$
 (x',z')=(c_x,c_z)+\frac{R}{\rho}d
 $$
 
-own leg clearance 為 0.005，peer leg clearance 為 0.010。當 peer-leg projection 遇到接近中心或前一位置與目前方向相反時，HTML 改用 previous position 所代表的 entry-side direction，避免粒子穿過對側後被錯誤推出。
+own leg clearance 為 0.005，peer leg clearance 為 0.010。peer projection 遇到接近中心（$d<0.0001$）或 previous direction 與目前方向相反時，HTML 先改用 previous position 所代表的 entry-side direction，並依新方向重新取樣 radius。若最終仍有 $d<10^{-7}$，則以 $(-side,0)$ 作退化方向，避免除以零。
 
 ### 5.2 Native radial collider
 
@@ -265,9 +265,21 @@ native 保留 own clearance 0.005、peer clearance 0.010、stance-height adjustm
 
 ### 5.3 Rest-normal projection
 
-一般 native cloth path 先由 rest grid 的左右與上下鄰點求 surface normal，再以內積取得位移的 signed normal component。當該分量低於允許的 inward tolerance 時，將位置及速度修正至限制面外側。
+一般 chart particle path 由 rest grid 的左右與上下鄰點取得未正規化法線；若法線長度平方不大於 $10^{-16}$，shader 使用 $(0,0,1)$ 作 fallback，否則正規化為單位法線 $n$。令 rest position 為 $r$、積分後候選位置為 $p^*$、候選速度為 $v^*$，signed offset 為：
 
-這是基於 rest surface normal 的局部單側限制；它與 radial collider 是兩個不同約束：
+$$
+s=\langle p^*-r,n\rangle
+$$
+
+若 $s<-0.003$，程式將 signed offset 限制為 $-0.003$，並移除速度的 inward normal component：
+
+$$
+p=p^*+(-0.003-s)n,\qquad v=v^*-\min(\langle v^*,n\rangle,0)n
+$$
+
+這是以 rest surface normal 定義的單側限制，不是以目前變形面重新計算法線。Stitch patch 使用另一個 representative-normal 函式；若該法線退化，其 fallback 為 $(0,1,0)$。其位置限制門檻則是 $s<0$，將 inward offset 投影回零；它與一般 chart path 的 $-0.003$ 容許量及速度修正不是同一套更新式。
+
+rest-normal projection 與 radial collider 是兩個不同約束：
 
 - rest-normal projection：限制相對 cloth rest surface 的 inward displacement。
 - radial collider：限制 particle 相對 body／peer-leg radial surface 的 penetration。
@@ -280,10 +292,26 @@ native 保留 own clearance 0.005、peer clearance 0.010、stance-height adjustm
 
 HTML clearPatchFaces() 只對一般 legPatch 的 contactFaces 執行。對每個 quad 的四個 corner indices $a,b,c,d$，測試：
 
-- 三條 quad edges 的 midpoint：$(a,b)$、$(a,c)$、$(a,d)$。
-- 兩個三角形的 centroid：$(a,b,d)$、$(a,c,d)$。
+- 三個線段中點：$a$–$b$、$a$–$c$、$a$–$d$。其中 $a$–$d$ 是 quad 的對角線，因此實際取樣是兩條相鄰邊及一條對角線中點，並非四條外框邊的全部中點。
+- 兩個三角形的重心：$(a,b,d)$、$(a,c,d)$。
 
-每個 sample 都呼叫 peer-leg surface projection。若 sample 被推出，便將該 sample 的 x/z 位移加到構成該 sample 的兩個或三個 quad vertices。
+令目前頂點位置為 $p_a,p_b,p_c,p_d$，實際取樣位置是：
+
+$$
+m_{ab}=\frac{p_a+p_b}{2},\qquad m_{ac}=\frac{p_a+p_c}{2},\qquad m_{ad}=\frac{p_a+p_d}{2}
+$$
+
+$$
+g_{abd}=\frac{p_a+p_b+p_d}{3},\qquad g_{acd}=\frac{p_a+p_c+p_d}{3}
+$$
+
+令 sample 原位置為 $q$，投影後位置為 $q'$，程式只保留 x、z 位移：
+
+$$
+\Delta=q'-q=(q'_x-q_x,0,q'_z-q_z)
+$$
+
+被該 sample 涉及的每個頂點均執行 $p_i^{new}=p_i+\Delta$。因此該 sample 的算術平均位置也平移相同的 $\Delta$，而頂點的 y 分量保持不變。每個 face 的修正會立即寫回共享 positions，後續 sample 讀到的是已更新資料，這是有順序的 serial mutation。
 
 每輪掃描所有 faces 後，若有 sample 被修正，再對 patch nodes 重做 own／peer particle correction；最多三輪，若一輪完全沒有修正則提早停止。只處理高度不高於 3.23 的接觸面，並先用 collider row bound 作 broad-phase rejection。
 
@@ -299,7 +327,7 @@ $$
 \lambda_i\ge0,\qquad \sum_{i=0}^{2}\lambda_i=1
 $$
 
-只測頂點、邊中點及 centroid，仍只測有限個離散點。除非另外證明 collider signed-distance function 在該三角形上的特定凸性／線性條件，否則不能由這些 sample 全部通過推導整個連續 triangle interior 都不穿透。
+只測有限個離散 sample，不能覆蓋整個 triangle interior。對任意三角形，其內部點可由 barycentric weights 表示；有限 sample 全部通過，並不推出其餘所有 barycentric points 也通過。只有在另行證明 signed-distance function 及三角形插值滿足足以推出全域界限的條件（例如適用的凸性或誤差上界）時，才可能由有限 sample 建立整個面片的保證；目前程式沒有這類證明或界限。
 
 所以 HTML 的 clearPatchFaces() 本身也是離散修正 heuristic，而不是嚴格的 continuous collision detection。它可降低長三角形弦線穿過腿部表面的機率，但不能宣稱提供數學上的全域非穿透保證。
 
@@ -355,7 +383,7 @@ HTML 固定模擬步進的順序是：
 
 1. 清空 dressHull。
 2. 執行 physics(step)，更新 tights particles。
-3. 在 patch nodes 投影與 stitch copies 同步後，將符合高度條件的變形粒子位置 deposit 到 dressHull。
+3. 對當前 grab patch nodes 完成位置／碰撞修正與 stitch copies 同步後，將其中符合高度條件的實際位置逐 node deposit 到 dressHull。
 4. 執行 drape.step()，讓 skirt solver 讀取當前步進累積的 hull/contact data。
 5. 固定步進結束後 flush skirt mesh，再 render。
 
@@ -372,11 +400,19 @@ native skirt 是 CPU simulation：
 - render mesh flush 可分成四個 CPU jobs；完成後重算法線、更新 hem／waistband，標記 GPU mesh dirty。
 - renderer 只在 dirty 時上傳 skirt、hem、waistband 動態 vertex buffers。
 
-native silk_skirt_simulate_fixed_step() 接收 stocking active／held、stocking origin 與 stocking target，並以該拖曳輸入對 skirt nodes 施加影響。這是 input-driven coupling；它不是將 GPU cloth particle buffer 每步 readback 後逐粒子 deposit 到 CPU hull。
+native `silk_skirt_update()` 每個固定步進先清空動態 `hull_contact`。若 `stocking_active`，便沿拖曳路徑取五個位置樣本：
+
+$$
+c(t)=o+t\Delta,\qquad t\in\left\{0,\frac14,\frac12,\frac34,1\right\}
+$$
+
+其中 $o$ 是 stocking origin，$\Delta$ 是 drag displacement；只有樣本高度 $c_y(t)>2.54$ 時才 deposit 到 hull。接著 `silk_skirt_simulate_fixed_step()` 在 `stocking_held` 時，依各 skirt node 的 rest position 與 $o$ 的距離，以及 $\Delta$ 的分量，施加局部拖曳力。
+
+因此 native 確實有動態 collision-hull contact deposit，但資料來自五個拖曳路徑樣本，不是從 GPU cloth particle buffer 逐粒子 readback 的實際 tights 變形位置。main loop 先執行 `silk_skirt_update()`，再呼叫 `silk_renderer_draw()`；cloth compute dispatch 發生在後者內部，故 native skirt step 並未消費同一 frame 剛完成的 GPU cloth positions。
 
 ### 8.3 兩者差異的意義
 
-HTML 的逐粒子 deposit 與 native 的拖曳輸入近似不是相同資料流。它可能影響 skirt 對局部 tights 變形的反應，但目前不能僅由 test10_3 截圖判定它就是三角形異常的唯一根因。
+HTML 在 tights patch node 完成位置修正及 stitch copies 同步後，逐個讀取符合高度條件的 node positions deposit 到 dressHull；native 則每固定步進沿拖曳 displacement 取五點寫入 hull_contact，再用同一拖曳輸入對 skirt simulation nodes 施力。前者依賴實際布料變形後的 patch nodes，後者依賴固定五點的路徑近似；兩者的資料來源及空間分布不等價。這可能影響 skirt 對局部 tights 變形的反應，但目前不能僅由 test10_3 截圖判定它就是三角形異常的唯一根因。
 
 直接每個固定步驟 readback 整個 GPU particle buffer 會引入 GPU/CPU synchronization，可能抵銷 GPU solver 的效能收益。較好的後續方向是先量化需要多少接觸資訊，再評估 GPU-side compact contact reduction、延遲讀回或共用 GPU collision representation；但任何替代方法都必須與 HTML 的接觸效果比較，不能先假定等價。
 
@@ -399,7 +435,7 @@ native 已有 radial particle collision。主要尚待確認的是：
 
 - 實際被拖曳的 triangle 是否屬於一般 legPatch；
 - active patch nodes 的 own／peer clearance；
-- face edge midpoints 與 triangle centroids 的 penetration；
+- 兩條 quad 邊及一條對角線中點、兩個 triangle centroids 的 penetration；
 - face correction 對共享 vertices 的影響；
 - native 是否需要經驗證的 parallel face correction。
 
@@ -419,7 +455,7 @@ native 已有 radial particle collision。主要尚待確認的是：
 | Face-interior correction | 一般 legPatch 的 serial discrete samples，最多 3 passes | 無此 pass | 明確差異 |
 | Rise patch | stitch graph、代表 node、copies sync、無 face list | stitch graph、representative、GPU copies | 架構對應；需比較更新規則及位置 |
 | Cloth execution | JS CPU simulation | D3D11 compute、64 threads、ping-pong | native 平行度較高；未提供實機 benchmark |
-| Skirt contact coupling | 每固定步驟由 tights nodes deposit 到 dressHull | CPU skirt solver 接收 drag input，不逐粒子 GPU readback | 資料流不同，效果需驗證 |
+| Skirt contact coupling | 每固定步驟由 grab patch nodes deposit 到 dressHull | CPU skirt solver 沿 drag displacement 取五點 deposit 到 hull_contact；沒有逐粒子 GPU readback | 資料來源不同，效果需驗證 |
 | Skirt mesh update | CPU simulation／mesh update | CPU solver、四段 job flush、dirty GPU upload | native 已做 CPU 工作分段；未量測實際收益 |
 
 理論上較高的平行度不等於已證明較高 frame rate。必須量測 GPU dispatch、CPU skirt step、dynamic mesh upload、driver synchronization 及 frame pacing，才可對效能作定量結論。
@@ -464,14 +500,30 @@ native 已有 radial particle collision。主要尚待確認的是：
 - Native GPU cloth shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/cloth_cs.hlsl
 - Native GPU dispatch／draw：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer_draw.c
 - Native CPU skirt solver：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/skirt.c
+- Native main-loop order：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/main.c
 - Native scene build：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/scene.c
 - Naming conventions：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md
 
-## 13. LaTeX／Markdown 格式規則
+## 13. 數學表述與 Markdown／LaTeX 規則
 
-- 行內公式一律使用單錢字號，例如 $p_x$。
-- 區塊公式的開啟與關閉雙錢字號必須各自獨立成行。
-- 不把單獨的 $ 放在一行作為多行公式 delimiter。
-- 不使用 LaTeX 的圓括號或方括號形式 delimiter。
-- 不在公式前後直接接 Markdown heading marker；標題與公式之間保留空行。
-- 不使用矩陣或行列式；向量以分量有序對、內積、外積、求和及算子表示。
+### 13.1 數學表述
+
+- 不使用矩陣、行列式，也不以 `matrix`、`pmatrix`、`bmatrix`、`array` 等環境包裝數值。
+- 向量以分量有序組表示；二維位置或位移以分量有序對表示。
+- 向量運算使用明確算子：加法、純量乘法、內積、外積、範數、正規化及投影。
+- 線性或非線性映射以算子／函數表示；需要展開時，直接列出輸出分量，例如 $T(p)=(T_x(p),T_y(p),T_z(p))$。
+- 幾何插值、平均及累積使用有限求和與權重；三角形內點使用 barycentric weights。
+- 每個符號第一次出現時須交代意義、索引範圍及適用條件；涉及退化情況時明確寫出 fallback，不能默認除數非零。
+- 公式只保留解釋演算法或支撐推論所需的部分；不以形式化符號重複正文已清楚表達的內容。
+
+### 13.2 Markdown／LaTeX 排版
+
+- 行內公式一律使用單錢字號，例如 $p_x$；錢字號與公式內容之間不留空格。
+- 區塊公式一律使用雙錢字號；開啟與關閉的分隔符各自獨立成行，公式前後保留空行。
+- 不採用 LaTeX 的圓括號或方括號形式公式分隔符。
+- 不把 LaTeX 公式放進 Markdown code fence；公式必須以一般 Markdown／LaTeX 文字呈現，確保能渲染。
+- 不把公式與 Markdown heading marker 放在同一行；標題獨立成行，公式置於標題之後並留空行。
+- 區塊公式不要以井字號開頭；需要表示索引、編號或集合時，改用明確的數學命令或正文說明，避免被 Markdown 誤判為標題。
+- 不把單獨的單錢字號放在一行作為多行公式分隔符。
+
+這些規則同時約束本文後續新增或修改的數學內容。
