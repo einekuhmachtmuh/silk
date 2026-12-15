@@ -104,3 +104,4 @@ https://blog.github.com/news-insights/product-news/math-support-in-markdown/
 6. 幾何插值、平均及累積使用有限求和與權重；三角形內點使用 barycentric weights。
 7. 每個符號第一次出現時須交代意義、索引範圍及適用條件；涉及退化情況時明確寫出 fallback，不能默認除數非零。
 8. 公式只保留解釋演算法或支撐推論所需的部分；不以形式化符號重複正文已清楚表達的內容。
+9. 本 repository 的 Markdown 正文段落及表格中的行內公式統一使用 GitHub 官方列出的反引號形式：在開啟美元符號後緊接反引號，接著寫入 LaTeX expression，再以反引號及美元符號結束。這是專案選定的統一寫法，不代表 GitHub 不支援一般 `$...$` 行內公式。獨立 display math 依第三節的官方區塊公式形式處理，不混用 inline delimiter。
