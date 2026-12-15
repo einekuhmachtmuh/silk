@@ -265,7 +265,7 @@ void silk_apply_leg_patch_face_correction(inout SilkParticle particle, uint part
 	uint peer_leg;
 	float2 correction_sum = 0.0;
 	uint correction_count = 0u;
-	float patch_influence;
+	float patch_weight_value;
 	float3 original_position;
 	float3 corrected_position;
 	float2 entry_position;
@@ -273,8 +273,8 @@ void silk_apply_leg_patch_face_correction(inout SilkParticle particle, uint part
 
 	if (owner_leg >= 2u || owner_leg != anchor_leg || grid_u == 0u || row == 0u || row >= grid_v)
 		return;
-	patch_influence = patch_weight(particle_id, anchor_leg);
-	if (patch_influence <= 0.0)
+	patch_weight_value = patch_weight(particle_id, anchor_leg);
+	if (patch_weight_value <= 0.0)
 		return;
 
 	chart_column = column == grid_u ? 0u : column;
@@ -302,7 +302,8 @@ void silk_apply_leg_patch_face_correction(inout SilkParticle particle, uint part
 
 	original_position = particle.position.xyz;
 	/* Fade face-contact displacement with the same smooth influence as the drag. */
-	corrected_position = original_position + float3(correction_sum / (float)correction_count * patch_influence, 0.0);
+	/* Contact projection is a geometric constraint; patch weight selects membership, not correction strength. */
+	corrected_position = original_position + float3(correction_sum / (float)correction_count, 0.0);
 	entry_position = corrected_position.xz;
 	silk_resolve_leg_surface(corrected_position, entry_position, owner_leg, false);
 	if (corrected_position.y < 3.23)

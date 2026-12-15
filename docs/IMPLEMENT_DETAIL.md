@@ -403,7 +403,7 @@ C/HLSL layout 的 `SilkVertex` offsets 與 36-byte stride 以 `_Static_assert` �
 - `silk_resolve_leg_surface`（L125）：高度插值相鄰 collider rows，取 center/radius；若 particle 進入半徑則在 x/z radial direction 投影；own padding=.005、peer=.010；peer 遇到中心退化或方向翻轉時以 previous xz 作 fallback。
 - `silk_accumulate_contact_sample`（L173）：只讓屬於該 sample 的 target particle 收集 peer collider correction。
 - `silk_accumulate_patch_face`（L195）：找出 patch 內完整 quad，取三個 edge midpoints 與兩個 triangle centroids，測試 peer leg penetration。
-- `silk_apply_leg_patch_face_correction`（L254）：每個 invocation gather 對應粒子周圍最多四個 quads 的 correction，平均後乘 patch influence，再依序做 own/peer radial projection，修正 position/velocity。
+- `silk_apply_leg_patch_face_correction`（L254）：每個 invocation gather 對應粒子周圍最多四個 quads 的 correction，平均後直接作完整的接觸位置修正，再依序做 own/peer radial projection，修正 position/velocity。`patch_weight` 只決定節點是否屬於 patch，不再衰減非穿透投影；拉力分布與幾何接觸約束分開處理。
 - `stitch_node_normal`（L322）：用 stitch node incident rest faces cross-product sum 建 rise normal；沒有 faces 時以 rest grid tangent cross fallback。
 - `cloth_cs_main`（L359）：64 threads/group。face-correction mode 走獨立 correction；drag_enabled=0 將粒子重設為 rest。Rise stitch mode 以 representative displacement/velocity、鄰接 coupling、normal load/slide/shear/outward 生成新位置，再投影 half-space 與 own/peer radial collider，並讓相同 stitch ID 的 chart copies 寫入一致狀態。普通 leg patch mode 用四鄰接 displacement coupling、target spring、指數 damping、rest-normal half-space 與 own/peer radial collision，最後寫 destination particle。
 
@@ -421,7 +421,7 @@ $`p_i^{n+1}=p_i^{rest}+d_i+v_i^{n+1}\Delta t`$
 
 1. 原始 contract 的普通 patch 以 pointer ray 與 camera-facing plane 相交取得 target；native 由 pixel delta 乘 orthographic pixels-to-world scale，再加依位移長度決定的 camera-depth offset。沒有 ray-plane intersection。
 2. Native 的普通 patch 使用固定 4-neighbour stencil；rise 使用 stitch graph adjacency。普通 patch 的 compute gather 與 rise representative gather 都在 GPU ping-pong buffers 更新，不是 HTML CPU sequential update。
-3. Face correction 保留 5 個 sample 與最多三次 pass 的概念，但 native 每 particle gather 自己 incident quads 的平均 correction；reference 是依 sample 來源頂點做 serial in-place mutation。寫入 ownership/平均方式不同。
+3. Face correction 保留 5 個 sample 與最多三次 pass 的概念，但 native 每 particle gather 自己 incident quads 的平均 correction；reference 是依 sample 來源頂點做 serial in-place mutation，兩者寫入 ownership／平均方式仍不同。已修正原先額外乘上 `patch_weight` 的衰減：該權重只作 patch membership 判斷，接觸非穿透投影對被納入的 face 保持完整強度，避免拉力 falloff 錯誤削弱幾何約束。
 4. `drag_enabled=2` 是 release settling 狀態：compute target 設零，但仍執行 spring/coupling 與 face correction，約 0.98 秒後才結束 patch；不是立即把粒子設回 rest。完全結束後下一次 draw 以 `drag_enabled=0` 將 position 重設 rest。
 5. Native shader 未實作 reference 的完整 strain scalar 更新、stretch state buffer、reflex pose、skin contact deformation／damage branches。stocking shader 的 elongation 是即時由 across/up neighbor length ratio 取最大值計算，並非 reference 的 area/axial/load 組合。
 6. wind_strength 傳入 stocking compute CB 為 0；目前 stocking compute 不施加 wind force。
@@ -532,6 +532,12 @@ Makefile 將 C source 編成 silk_native.exe，編譯 flags 包含 C11、O3、Wa
 - D3D11 init 不嘗試 WARP 或低 feature-level fallback。
 ## 12. 依 SILK_REF 函式契約定位 native 缺口
 
+### 本次優先實作：14.7 face-interior correction
+
+兩張 tests/result/test11_1.png、test11_2.png 的異常集中於受拉與未受拉區域交界，並伴隨局部薄片／三角形形變。第 12 章的 14.7 缺口中，face-interior correction 直接處理受拉絲襪三角形內部及兩腿接觸穿透，較 reflex pose、skin contact shading 或 strain 材質計算更可能影響這類幾何輪廓，因此優先處理。
+
+核對 silk.html 的 clearPatchFaces() 後，確認原始 contact correction 是幾何非穿透投影：只要 face sample 屬於 patch 且穿入 peer collider，就將投影位移施加於該 sample 的來源頂點；它不會再乘上 spring weight。Native 原先在 silk_apply_leg_patch_face_correction() 將平均 correction 乘上 patch_weight，造成 patch 邊緣的幾何接觸約束隨拉力權重一起衰減。此次移除該衰減，保留 GPU gather／ping-pong 及每粒子唯一輸出 ownership；因此不引入 shared UAV write race。此修正提高與來源約束語意的一致性，但 gather averaging 與來源 serial in-place correction 仍非逐步數值等價，實機外觀仍需驗收。
+
 以下以 `SILK_REF.md` `14` 的函式契約為索引。標記含義：
 - **有對應**：找到實際 native code；不代表數值已驗證等價。
 - **部分／替代**：有功能相似的 native path，但算法、狀態或時序不同。
@@ -551,7 +557,7 @@ Makefile 將 C source 編成 silk_native.exe，編譯 flags 包含 C11、O3、Wa
 | `14.7` legPatch / risePatch weights | `stitch.c:325–382`、`cloth_cs.hlsl:72–110, 359–542` | 部分對應；rise BFS + shared reps 存在；ordinary patch 在 GPU 以固定 stencil 生成 weights。 |
 | `14.7` spring/damping/coupling | `renderer_draw.c:31–114`、`cloth_cs.hlsl:359–542` | 部分／替代；相似常數，但改成 GPU gather/ping-pong，狀態更新順序不同。 |
 | `14.7` radial own/peer collision | `geometry.c:577–662`、`cloth_cs.hlsl:116–172, 359–542` | 有對應；離散 row/radial interpolation 與 padding .005/.010。 |
-| `14.7` face-interior correction | `cloth_cs.hlsl:173–321` | 部分／替代；保留 samples 與三次 pass，但以 particle gather/平均 correction 取代 serial source-vertex mutation。 |
+| `14.7` face-interior correction | `cloth_cs.hlsl:173–321` | 部分／替代；保留 samples 與三次 pass，以 particle gather/平均 correction 取代 serial source-vertex mutation；已移除對接觸投影乘上 patch weight 的衰減，weight 僅作 patch membership 判斷。 |
 | `14.7` strain attribute / load strain | `stocking.hlsl:86–128, 203–260` | 部分／替代；VS 用 neighbor directional elongation 即時算值；沒有 reference 的 area ratio + axial ratio + load weight 寫回 strain buffer。 |
 | `14.7` reflex pose / body balance | 本次範圍未找到相應 runtime solver | 未見實作。 |
 | `14.7` contact skin deformation | `solid.hlsl` 是靜態 skin lighting/shading | 未見 reference 的動態 contact-skin geometry/state 更新。 |

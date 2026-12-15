@@ -616,6 +616,8 @@ grid 只把連續參數點離散為 vertices、UVs 及 index triplets；它不�
 
 一般 legPatch 使用局部 UV 鄰域及權重分配受力；risePatch 改用 stitch adjacency graph，讓兩個 chart 中同一實際縫合點只更新一次，再將位移同步到所有 copies。每個 physics(dt) step 先計算鄰點耦合與 spring force，再做 damping/integration，接著 own-leg／peer-leg radial projection；一般 patch 才額外執行 clearPatchFaces 的 face-interior correction。之後同步 copies、更新 seam、對符合高度的 nodes 呼叫 dressHull.deposit，最後標記 position attributes needsUpdate。這個序列有 serial write-after-write dependency。
 
+Native mapping note：GPU silk_apply_leg_patch_face_correction() 使用 per-particle gather／平均 correction，保留每個 dispatch 唯一寫入 particle 的確定性；這與上列 serial in-place 順序仍不同。但 patch weight 僅能判定頂點是否屬於 patch，不能衰減已偵測到的接觸投影。contact correction 是幾何非穿透條件，不是拉力分布。
+
 每個 display frame 的 fixed-step loop 先呼叫 dressHull.clear()，再呼叫 physics(1/90)，然後呼叫 drape.step(1/90)。因此 skirt solver 在同一 substep 讀到剛由 stocking pull deposit 的 contact field；若把 deposit 延後到 skirt step 後，或把兩個 solver 任意平行執行，會讀到不同時間層的資料。drape.flush() 在 fixed substeps 完成後才把 sim state 寫回 render mesh。這是跨服裝耦合的時間順序，不可任意交換。
 
 #### 9.12.3 本專案的明確差異
@@ -1222,7 +1224,7 @@ physics(dt) 更新順序：
 
 clearLegSurface(position,index,leg,fromX,fromZ,peer) 使用每腿預建的 257 個高度 rows；每 row 有 center 及 129 個 radial samples。將目前 y 扣除 stance height，再映射至相鄰兩 rows；線性插值中心及 radial radius。角度映射至 128 個區間，插值兩個 row 的半徑。peer collision padding 為 .010，own-leg padding 為 .005。若距中心大於 row bound 或距離大於 surface radius，直接回傳 false；若穿入則沿 radial direction 推回表面。peer 情形若當前向量退化，或已跨到起始側反方向，使用 fromX/fromZ 恢復進入碰撞前的方向，避免節點從一腿穿到另一腿另一側。
 
-clearPatchFaces(patch,peer,positions) 只對一般 leg patch 使用：
+clearPatchFaces(patch,peer,positions) 只對一般 leg patch 使用。weight 只在建立 patch 時決定節點是否納入；接觸投影不是 spring force，不應再乘上節點 weight 衰減：
 
 - 每個 cell 以 corner offsets a,b,c,d 檢查三個 edge midpoints (a,b)、(a,c)、(a,d) 與兩個 triangles (a,b,d)、(a,c,d) 的 centroid。
 - y 高於 3.23 的 cell 跳過；先用 peer collider row 的 bound+.13 作 broad phase。
