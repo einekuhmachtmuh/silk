@@ -249,48 +249,48 @@ $$
 
 短裙的 render grid 為 576×36 cells（21,349 vertices），環向分成 18 個 pleat sectors。v=0 是 hem，v=1 是 waistband。每個 sector 以 fold landmarks 建立 phase warp；fold landmarks 的三欄分別是原始 phase、目標 fold phase、fold depth sample。令 f 為 sector 內局部座標，A(v) 為 pleating amount：
 
-$
+$$
 A(v)=(0.99-0.42S(0.36,1,v))(1-S(0.82,1,v))
-$
+$$
 
 令 s=min(17,floor(18u))、f=18u-s，F(f) 是第二欄 landmark 的 Hermite interpolation，則：
 
-$
+$$
 \phi=f+A(F(f)-f),\qquad b=\frac{2\pi(s+\phi)}{18},\qquad d=1-v
-$
+$$
 
 fold depth sample 經線性正規化得到 F_d。截面角度為：
 
-$
+$$
 a=b+0.130+0.050v+0.030d\sin(3b+0.62)+0.017d\cos(5b+v)
-$
+$$
 
 橢圓截面半寬及半深：
 
-$
+$$
 w=1.123-0.353v-0.077v^2+0.032\sin(\pi v),\quad
 q=0.700-0.272v-0.071v^2+0.053\sin(\pi v)
-$
+$$
 
-$
+$$
 r_0=\sqrt{(w\sin a)^2+(q\cos a)^2},\qquad
 n_x=\frac{w\sin a}{r_0},\quad n_z=\frac{q\cos a}{r_0}
-$
+$$
 
 高度由 waist seam height、arc、panel sag、fold depth 與 hem balance 組成：
 
-$
+$$
 y=2.978+(y_s-2.978)v+d^{1.35}(0.56A_r+0.68A_s+0.012(1-F_d)+A_h)
-$
+$$
 
-其中 A_r=0.047sin(3a+0.45)+0.024sin(5a-1.1)+0.013cos(8a)，A_s=-0.032sin²(π clamp((f-0.29)/0.71,0,1))，A_h=-0.054+0.015(1-cos a)+0.008sin²a。令 h 為 hanging-field sample 加 0.023，fold lip l=0.128A(0.94+0.06sin(3b+0.4))，gutter g=r_0-0.099A，則：
+其中 $`A_r=0.047\sin(3a+0.45)+0.024\sin(5a-1.1)+0.013\cos(8a)`$；$`A_s=-0.032\sin^2(\pi\,clamp((f-0.29)/0.71,0,1))`$；$`A_h=-0.054+0.015(1-\cos a)+0.008\sin^2a`$。令 $`h=hangingField(nx,y,z_c+n_z)+0.023`$、$`l=0.128A(0.94+0.06\sin(3b+0.4))`$、$`g=r_0-0.099A`$，則：
 
-$
+$$
 r_v=\frac{g+h+\sqrt{(g-h)^2+0.035^2}}{2},\qquad
 \delta=\min(l,\max(0.034A,r_0+0.023A-r_v)),\qquad r=r_v+\delta F_d
-$
+$$
 
-最後以 waistFit(y) 將半徑混合到 fittedWaistRadius(y,n_x,n_z)+seamThickness，位置為 (n_xr,y,z_c+n_zr)。因此短裙外形不是單一圓錐或 uniform pleat：它由 18 個 sector 的 phase warp、橢圓截面、隨高度變化的 arc／sag、hanging hull 及腰部 fit 共同決定。若只保留週期褶線而省略這些項目，無法視為同一 rest cut。
+最後以 $`waistFit(y)`$ 將半徑混合至 $`fittedWaistRadius(y,n_x,n_z)+seamThickness`$，位置為 $`(n_xr,y,z_c+n_zr)`$。因此短裙外形不是單一圓錐或 uniform pleat：它由 18 個 sector 的 phase warp、橢圓截面、隨高度變化的 arc／sag、hanging hull 及腰部 fit 共同決定。若只保留週期褶線而省略這些項目，無法視為同一 rest cut。
 
 ### 6.2 Render mesh 與 simulation mesh 分離
 
