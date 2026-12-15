@@ -649,9 +649,10 @@ cleanup:
 	return success;
 }
 
-static int silk_shadercheck_write_cloth_bytecode(const wchar_t *source_file, ID3DBlob *bytecode)
+static int silk_shadercheck_write_bytecode(const SilkShaderCase *test, ID3DBlob *bytecode)
 {
 	wchar_t output_path[MAX_PATH];
+	wchar_t output_name[128];
 	const wchar_t *separator;
 	size_t directory_length;
 	SIZE_T bytecode_size;
@@ -660,38 +661,39 @@ static int silk_shadercheck_write_cloth_bytecode(const wchar_t *source_file, ID3
 	HANDLE file;
 	BOOL write_success;
 
-	if (source_file == NULL || bytecode == NULL)
+	if (test == NULL || test->file == NULL || test->entry == NULL || bytecode == NULL)
 		return 0;
-	separator = wcsrchr(source_file, L'\\');
+	separator = wcsrchr(test->file, L'\\\\');
 	if (separator == NULL)
-		separator = wcsrchr(source_file, L'/');
+		separator = wcsrchr(test->file, L'/');
 	if (separator == NULL)
 	{
-		fprintf(stderr, "Unable to resolve the shader output directory for cloth_cs.cso.\n");
+		fprintf(stderr, "Unable to resolve shader output directory.\\n");
 		return 0;
 	}
-	directory_length = (size_t)(separator - source_file) + 1u;
-	if (directory_length + sizeof(L"cloth_cs.cso") / sizeof(wchar_t) > MAX_PATH)
+	directory_length = (size_t)(separator - test->file) + 1u;
+	if (swprintf(output_name, sizeof(output_name) / sizeof(output_name[0]), L"%hs.cso", test->entry) < 0 ||
+		directory_length + wcslen(output_name) + 1u > MAX_PATH)
 	{
-		fprintf(stderr, "Precompiled cloth shader path exceeds MAX_PATH.\n");
+		fprintf(stderr, "Precompiled shader output path is invalid or exceeds MAX_PATH: %s.\\n", test->entry);
 		return 0;
 	}
-	memcpy(output_path, source_file, directory_length * sizeof(wchar_t));
-	memcpy(output_path + directory_length, L"cloth_cs.cso", sizeof(L"cloth_cs.cso"));
+	memcpy(output_path, test->file, directory_length * sizeof(wchar_t));
+	memcpy(output_path + directory_length, output_name, (wcslen(output_name) + 1u) * sizeof(wchar_t));
 	bytecode_size = bytecode->lpVtbl->GetBufferSize(bytecode);
 	if (bytecode_size == 0u || bytecode_size > MAXDWORD)
 	{
-		fprintf(stderr, "Precompiled cloth shader bytecode has an invalid size.\n");
+		fprintf(stderr, "Precompiled shader bytecode has an invalid size: %s.\\n", test->entry);
 		return 0;
 	}
 	file = CreateFileW(output_path, GENERIC_WRITE, 0u, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
 	if (file == INVALID_HANDLE_VALUE)
 	{
-		fprintf(stderr, "Unable to create cloth_cs.cso (Win32 error %lu).\n", (unsigned long)GetLastError());
+		fprintf(stderr, "Unable to create precompiled shader %s.cso (Win32 error %lu).\\n",
+				test->entry, (unsigned long)GetLastError());
 		return 0;
 	}
-	write_success =
-		WriteFile(file, bytecode->lpVtbl->GetBufferPointer(bytecode), (DWORD)bytecode_size, &bytes_written, NULL);
+	write_success = WriteFile(file, bytecode->lpVtbl->GetBufferPointer(bytecode), (DWORD)bytecode_size, &bytes_written, NULL);
 	if (!write_success)
 		error_code = GetLastError();
 	else if (bytes_written != (DWORD)bytecode_size)
@@ -701,10 +703,11 @@ static int silk_shadercheck_write_cloth_bytecode(const wchar_t *source_file, ID3
 	if (error_code != 0u)
 	{
 		DeleteFileW(output_path);
-		fprintf(stderr, "Unable to write complete cloth_cs.cso (Win32 error %lu).\n", (unsigned long)error_code);
+		fprintf(stderr, "Unable to write complete shader bytecode %s.cso (Win32 error %lu).\\n",
+				test->entry, (unsigned long)error_code);
 		return 0;
 	}
-	printf("Precompiled cloth compute shader bytecode: %lu bytes.\n", (unsigned long)bytes_written);
+	printf("Precompiled shader bytecode: %s.cso (%lu bytes).\\n", test->entry, (unsigned long)bytes_written);
 	return 1;
 }
 
@@ -744,7 +747,7 @@ static int silk_shadercheck_compile_shader_case(const SilkShaderCase *test)
 		   code->lpVtbl->GetBufferSize(code));
 	if (strcmp(test->entry, "cloth_cs_main") == 0 && (!silk_shadercheck_validate_rise_patch_neighbour_filter(code) ||
 													  !silk_shadercheck_validate_leg_patch_face_contact(code) ||
-													  !silk_shadercheck_write_cloth_bytecode(test->file, code)))
+													  !silk_shadercheck_write_bytecode(test, code)))
 	{
 		code->lpVtbl->Release(code);
 		if (errors != NULL)
@@ -753,6 +756,13 @@ static int silk_shadercheck_compile_shader_case(const SilkShaderCase *test)
 	}
 	if ((strcmp(test->entry, "skirt_vs_main") == 0 || strcmp(test->entry, "skirt_pile_vs_main") == 0) &&
 		!silk_shadercheck_validate_skirt_input_layout(test, code))
+	{
+		code->lpVtbl->Release(code);
+		if (errors != NULL)
+			errors->lpVtbl->Release(errors);
+		return 0;
+	}
+	if (!silk_shadercheck_write_bytecode(test, code))
 	{
 		code->lpVtbl->Release(code);
 		if (errors != NULL)
