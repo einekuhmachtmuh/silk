@@ -1,10 +1,10 @@
 # Native implementation detail
 
-- 程式碼基準：`native-d3d11-foundation`，HEAD `81345d76b9c4205490e7dfd4943cbbed8325ceda`。
+- 程式碼基準：`native-d3d11-foundation`，C/HLSL source commit `81345d76b9c4205490e7dfd4943cbbed8325ceda`。
 - 本文件描述該 commit 中的 C、HLSL 與建置入口之實際實作；不以函式名稱推定等價，也不把參考文件中的功能當成已完成的 native 功能。
-- 範圍：`src/` 中執行時程式碼、`shaders/` 中 HLSL、根目錄 `Makefile` 及必要介面 header。未讀取 `tools/`、`tests/` 或 `silk.html`。
-- `SILK_REF.md` 是對照函式契約的文件依據，不代表本次重新審查了 HTML 原始碼。
-- 本次只修改文件；未執行 build、test、GPU runtime、影像比對或 benchmark。因此以下是靜態程式碼分析，不是執行等價性或效能驗證。
+- 範圍：`src/` 中執行時程式碼、`shaders/` 中 HLSL、根目錄 `Makefile` 及必要介面 header；Chapter 12 本次修改亦核對 `tests/geometry_test.c`。本次已完整讀取 `silk.html`，以 `createLeg()`／`positionCamera()` 核實 §9.4 yaw sorting contract。
+- `SILK_REF.md` 是對照函式契約的文件依據；本次另以原始 HTML 核實所選 §14.9 功能。
+- Windows UCRT64 CI run `49552154581` 已對含本次 source changes 的 commit `505845fc0300279368707f86b781346e90d1b18a` 執行 formatter/style check、`bash scripts/build.sh release`、shader/stitch/wool/resource/geometry checks 與 portable packaging，結果 success。未執行 `make verify` DLL import scan、D3D11 runtime、畫面比對或 benchmark；因此不能宣稱 DLL import 獨立性、視覺等價或效能最大化。
 
 ## 1. 程式總體執行順序
 
@@ -566,7 +566,7 @@ Makefile 將 C source 編成 `silk_native.exe`，編譯 flags 包含 C11、O3、
 1. **畫面等價**：per-leg transparent ordering 已依 HTML yaw rule 實作，但沒有逐相機角度截圖比對；DoubleSide back/front pass、材質 coverage、pile density、hem shadow、close-up texture quality 仍未驗證。
 2. **物理等價**：沒有對每個 1/90 s state 做 reference/native position、velocity、contact field、normal、stretch、render vertex numerical diff。
 3. **效能最大化**：沒有 GPU timestamp、CPU profiler、draw/dispatch cost、bandwidth 或 frame-time benchmark。D3D threading feature flags 被查詢不等於已利用 command-list concurrency。
-4. **UCRT／獨立執行**：Makefile 有 static link 與 import verification 目標，但沒有在本次環境 build，故不能確認本 branch 目前產出的 exe 是否只依賴 Windows 系統 DLL。
+4. **UCRT／獨立執行**：Windows UCRT64 CI run `49552154581` 已成功執行 `bash scripts/build.sh release`（`make clean all package`），包含 shader／stitch／wool／resource／geometry checks 並產生 portable package；但 `make verify` 是獨立 target，該 workflow 未執行 DLL import scan，因此不能宣稱 exe 已證明不依賴 MinGW/MSYS2 runtime DLL。
 5. **完整例外／錯誤覆蓋**：已看到多數核心 D3D/WIC/scene errors 的記錄路徑，但仍有 Win32 API 詳細錯誤、geometry 局部失敗傳遞及全面 data validation 的缺口。
 
 ## 14. Source index

@@ -2,7 +2,8 @@
 
 查核日期：2026-12-15  
 基準 branch：native-d3d11-foundation  
-本次補充開始時 HEAD：5f4a3fc850e7a629fd4a2845b9a7427624e2fea9  
+本次工作開始時 HEAD：447b66f7c8796b79a578d359a39a8b819e2d8f46  
+本次 native 實作對照 commit：81345d76b9c4205490e7dfd4943cbbed8325ceda  
 silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
 
 ## 1. 證據範圍與判斷原則
@@ -1432,7 +1433,7 @@ animate(ms) 的實際順序：
 
 完成本章後，以下部分已具備可依原始數學及資料流程直接建立 native 對應的規格：profile interpolation、body/leg parametric surfaces、grid topology、tights/rise support、stitch graph、briefs/saddle、dressHull、stocking patch selection、normal/strain、radial/face collision、skirt PBD state/link/update/map、camera ray/pick 與主要 material/shadow equations。
 
-透明絲襪左右腿依 yaw 動態排序已在 native draw path 實作，並由 scene completeness 與 geometry test 驗證 index range partition；這只證明 per-leg ordering 的程式路徑與拓樸資料完整，尚不證明所有透明疊合效果視覺等價。仍不能只憑本文件宣稱完成「視覺上等價」：HLSL/D3D11 shader 的實際 compile、blend/depth/cull state、resource formats、GPU precision、camera control 與原始頁面的逐角度畫面比對、120D opacity/shadow 調校，以及 native runtime profiling 都要在實作及測試階段完成。本章沒有新增 benchmark 或 screenshot 的虛構結論。
+透明絲襪左右腿依 yaw 動態排序已在 native draw path 實作，並由 scene completeness 與 geometry test 驗證 index range partition；Windows UCRT64 CI 已完成 HLSL shader compile/check 及 native geometry／stitch／wool／resource tests，且 release build 與 portable packaging 成功。這只證明 per-leg ordering 的程式路徑、拓樸資料與自動化 build/test 完整，尚不證明所有透明疊合效果視覺等價。CI 未執行 `make verify` DLL import scan。仍不能只憑本文件宣稱完成「視覺上等價」：blend/depth/cull state、resource formats、GPU precision、camera control 與原始頁面的逐角度畫面比對、120D opacity/shadow 調校，以及 native runtime profiling 都要在實作及測試階段完成。本章沒有新增 benchmark 或 screenshot 的虛構結論。
 
 ### 14.14 本章原始碼定位
 
