@@ -679,8 +679,8 @@ static int silk_shadercheck_write_cloth_bytecode(const wchar_t *source_file, ID3
 		fprintf(stderr, "Unable to create cloth_cs.cso (Win32 error %lu).\n", (unsigned long)GetLastError());
 		return 0;
 	}
-	write_success = WriteFile(file, bytecode->lpVtbl->GetBufferPointer(bytecode), (DWORD)bytecode_size,
-								&bytes_written, NULL);
+	write_success =
+		WriteFile(file, bytecode->lpVtbl->GetBufferPointer(bytecode), (DWORD)bytecode_size, &bytes_written, NULL);
 	if (!write_success)
 		error_code = GetLastError();
 	else if (bytes_written != (DWORD)bytecode_size)
@@ -731,10 +731,9 @@ static int silk_shadercheck_compile_shader_case(const SilkShaderCase *test)
 		   test->entry,
 		   test->target,
 		   code->lpVtbl->GetBufferSize(code));
-	if (strcmp(test->entry, "cloth_cs_main") == 0 &&
-		(!silk_shadercheck_validate_rise_patch_neighbour_filter(code) ||
-		 !silk_shadercheck_validate_leg_patch_face_contact(code) ||
-		 !silk_shadercheck_write_cloth_bytecode(test->file, code)))
+	if (strcmp(test->entry, "cloth_cs_main") == 0 && (!silk_shadercheck_validate_rise_patch_neighbour_filter(code) ||
+													  !silk_shadercheck_validate_leg_patch_face_contact(code) ||
+													  !silk_shadercheck_write_cloth_bytecode(test->file, code)))
 	{
 		code->lpVtbl->Release(code);
 		if (errors != NULL)

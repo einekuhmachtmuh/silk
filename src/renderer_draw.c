@@ -58,7 +58,7 @@ static void silk_renderer_dispatch_cloth(SilkRenderer *r,
 	cb.stiffness = drag_enabled == 1 ? 760.0f : 245.0f;
 	cb.stitch_patch_enabled = scene->stitch_patch_active != 0;
 	face_correction_available = drag_enabled != 0 && drag_index < scene->stock_vertex_count &&
-		!scene->stitch_patch_active && drag_origin.y <= 2.72f;
+								!scene->stitch_patch_active && drag_origin.y <= 2.72f;
 	cb.face_correction_pass = 0u;
 	if (scene->stitch_weights_dirty)
 	{
