@@ -5,72 +5,77 @@ Branch: native-d3d11-foundation
 
 ## 1. 任務與基準
 
-依 `docs/IMPLEMENT_DETAIL.md` 第十二章選定一項缺口，核對 `silk.html` 與 `SILK_REF.md` 後實際修改 native source、測試與相關文件。
+依 `docs/IMPLEMENT_DETAIL.md` 第十二章選擇最值得補齊的差異，閱讀參考頁面和 native 實作後直接修改程式碼，並同步更新實作說明、參考對照及本報告。
 
-- 開始時 branch HEAD：`447b66f7c8796b79a578d359a39a8b819e2d8f46`。
-- 實作 commit：`d30d68e98426b8c2029e51dbb468939ff499f8c0`。
-- 移除 obsolete renderer state：`cc10d404ca18b3372128679c8259de6338a6ae68`。
-- CI Allman formatting commit：`81345d76b9c4205490e7dfd4943cbbed8325ceda`。
-- 前次文件與報告 commit：`505845fc0300279368707f86b781346e90d1b18a`。
-- 本次報告寫入前的 branch HEAD：`505845fc0300279368707f86b781346e90d1b18a`。
+- 開始工作時 branch HEAD：`505845fc0300279368707f86b781346e90d1b18a`。
+- 工作開始時 `LAST_WORK_REPORT.md` blob：`e0290cc14e6179f1c2f1418074877d93324fb92d`；工作前已讀取，覆寫前再次完整讀取。
+- 本次 source 最終 commit：`e4c33656ac82c122c46cdc68dca646d7c2f1e8d0`。
+- 本次 `IMPLEMENT_DETAIL.md` 最終更新 commit：`41bdc8d38702f9477c881daca039d7b8a1de4720`。
+- 本次 `SILK_REF.md` 最終更新 commit：`af0720af2c272c86ee7d979d1bd802105cd38e27`。
+- 本報告覆寫前 branch HEAD：`af0720af2c272c86ee7d979d1bd802105cd38e27`。
 
-## 2. 閱讀與比對
+## 2. 閱讀與分析範圍
 
-- 完整讀取 `silk.html`（43,937 lines；blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`），核對 `createLeg(-1)`、`createLeg(1)` 與 `positionCamera()`。
-- 工作開始前及覆寫本報告前，均重新讀取舊版 `docs/LAST_WORK_REPORT.md`。
-- 詳讀 `docs/IMPLEMENT_DETAIL.md` 第十二章、geometry、scene completeness、renderer draw 與 transparency 相關段落。
-- 詳讀 `docs/SILK_REF.md` §4.4、§7、§9.6、§14.1、§14.9、§14.13，以及 `docs/SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md` 的 camera／render-order 分析。
-- 重核 `docs/NAMING_CONVENTIONS.md`、`docs/GITHUB_MARKDOWN_LATEX_RULES.txt`、Makefile、`scripts/build.sh` 和 Windows UCRT workflow。
-- 遞迴檢查 `stock_indices`、`stock_index_count`、`stock_vertex_count` 的所有相關用法，包括 GPU buffer creation、CPU picking、stitch topology 及 tests。
+- 完整載入並索引 `silk.html`（43,937 lines；blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`），深入核對 `createLeg()` 的 stocking material 設定、`positionCamera()` 的左右腿 renderOrder，以及 Three.js r174 `WebGLRenderer.renderObject()` 的 transparent DoubleSide 執行路徑。
+- 工作前閱讀 `docs/LAST_WORK_REPORT.md`；覆寫本報告之前再次讀取其完整內容。
+- 閱讀 `docs/IMPLEMENT_DETAIL.md` 第十二章對比表，並回讀 renderer state、stocking geometry/index ranges、draw order、shader、source index 與視覺等價限制等相關章節。
+- 閱讀 `docs/SILK_REF.md` §4.4、§9.6、§9.8、§9.13.4、§14.9、§14.13、Three.js r174 selected call paths，以及本次修改對應的原始碼定位。
+- 核對 `docs/NAMING_CONVENTIONS.md`、`docs/GITHUB_MARKDOWN_LATEX_RULES.txt`、`Makefile`、`scripts/build.sh`、Windows UCRT64 workflow。
+- 遞迴檢查 `src/renderer.h`、`src/renderer.c`、`src/renderer_draw.c`、`src/geometry.c`、`src/scene.c`、`shaders/stocking.hlsl`、`tests/geometry_test.c` 中 rasterizer、stocking index ranges、winding、normal 與 GPU draw state 的關係。
 
-原始 HTML 的 `positionCamera()` 使用 `0.78 * sin(yaw) + 0.10 * cos(yaw) > 0`。條件成立時 side=-1／`legs[0]` 的 renderOrder 為 1，side=+1／`legs[1]` 為 2；否則交換。Three.js transparent list 按 renderOrder 升序提交，所以遠側先、近側後。這是 per-leg object ordering，不是 per-triangle sorting 或 OIT。
+## 3. 選定差異與判斷
 
-## 3. 選定項目
+選定的是透明絲襪的 **DoubleSide back/front two-pass rendering**。
 
-第十二章 `14.9 transparent leg render-order by yaw` 原先標為未實作。Native 原先將兩腿 indices 合併為一次固定順序的 `DrawIndexed`，無法隨 yaw 改變近遠腿排序。此差異直接影響自由旋轉時的透明疊合；既有 index buffer 可按建構時的連續區段拆繪，不必重建幾何或更動 shader ABI。
+HTML 的 stocking material 設為 `transparent=true`、`side=DoubleSide`、`depthWrite=false`、`forceSinglePass=false`。Three.js r174 對這種透明雙面材質會先提交 back-side pass，再提交 front-side pass。原生實作此前雖已依 yaw 將遠腿排在近腿之前，但每條腿只用 `CULL_NONE` 提交一次 `DrawIndexed`，尚未複製兩個 face pass 的執行順序。
 
-## 4. 實作內容
+曾檢查另一個看似缺口的 drag target 計算。native 的 pixel-delta 公式在目前固定拖曳平面與 orthographic camera 條件下，是 camera-facing ray-plane mapping 的解析解；只把它改寫成 ray-plane intersection 不會增加精度或改善效果，因此沒有為形式上的差異重做該演算法。
 
-1. `src/silk_types.h`：在 `SilkSceneData` 新增 CPU-only `stock_leg_index_offset[2]`、`stock_leg_index_count[2]`；未更動 `SilkParticle`、structured-buffer stride 或 HLSL layout。
-2. `src/geometry.c`：`silk_geometry_build_stockings()` 依 side=-1、side=+1 的建構順序，於每腿 mesh 與 rise bridge 完成後記錄共用 index buffer 中的 offset/count。
-3. `src/scene.c`：`silk_scene_is_complete()` 檢查兩段 ranges 非空、三角形對齊、連續且完整覆蓋 `stock_index_count`，失敗時輸出錯誤。
-4. `src/renderer_draw.c`：複製 HTML yaw 判斷式，遠側先、近側後分兩次 `DrawIndexed`。不重排／上傳 index buffer、不做 GPU readback；每 frame 增加一次 draw call 與一組 sin/cos 計算。
-5. `tests/geometry_test.c`：驗證 ranges 連續、完整、count 為 3 的倍數，並逐 index 確認其只引用該腿的 vertex block。
-6. `src/renderer.h`、`src/renderer.c`：移除轉成 per-leg draw 後不再使用的 `SilkRenderer.stock_index_count` 欄位與賦值；保留 `scene->stock_index_count`，因為 GPU buffer 建立、CPU picking、stitch topology 仍需要完整 indices。
+## 4. 實際原始碼修改
 
-未改動 shader、blend/depth state、絲襪物理、camera controls、短裙、材質或 UI。HTML `DoubleSide`／`forceSinglePass=false` 的 back/front 雙 pass 沒有在本次移植；這次只補齊 per-leg sorting。
+1. `src/renderer.h`：新增 `stock_backface_rasterizer` 與 `stock_frontface_rasterizer` 兩個 `ID3D11RasterizerState *`。
+2. `src/renderer.c`：在 `silk_renderer_create_states()` 建立絲襪專用 rasterizer states。兩者皆使用 `FrontCounterClockwise=FALSE`；back-face pass 使用 `D3D11_CULL_FRONT`，front-face pass 使用 `D3D11_CULL_BACK`。建立失敗時回報具體 HRESULT 操作名稱；`silk_renderer_destroy()` 釋放兩個 COM resources。
+3. `src/renderer_draw.c`：新增 `silk_renderer_draw_stocking_leg()`。此 helper 檢查 renderer/context、leg index、rasterizer state、index count、triangle alignment 與 index range bounds；先套用 back-face state 並 `DrawIndexed`，再套用 front-face state 並 `DrawIndexed`。
+4. 保留原有 yaw 判斷及遠腿先、近腿後的 per-leg sorting。實際順序是遠腿 back pass、遠腿 front pass、近腿 back pass、近腿 front pass。兩腿繪製結束後恢復一般 `CULL_NONE` state；失敗路徑也先恢復 state，再設置 `fatal_error`。
+5. `stocking_blend`、`stocking_depth`、LESS_EQUAL depth test、depth-write disabled、stocking VS/PS、vertex/index buffers 與 C/HLSL buffer ABI 均未改動。
 
-## 5. 遞迴影響
+沒有修改 `silk.html`、HLSL、shader source、geometry topology、physics、camera、短裙、材質參數或 UI。
 
-- `renderer.c` 仍用完整 `scene->stock_index_count` 建立 immutable index buffer。
-- `renderer_pick.c` 仍掃描完整 `scene->stock_indices`，兩腿 picking 都保留。
-- `stitch.c` 仍使用全體 indices 建 faces、shared representatives 與 adjacency；跨腿 rise seam 沒有被拆開。
-- `SilkRenderer.stock_index_count` 原先只有宣告與初始化賦值，沒有讀取；移除不影響資源配置。`SilkSceneData.stock_index_count` 仍被必要路徑使用，故保留。
-- Range metadata 不進 GPU structured buffers，不改變 C/HLSL ABI；rise helper 產生的 indices 均落在傳入 leg base 的 vertex block，另由新增 test 逐索引驗證。
+## 5. Winding、shader 與遞迴影響檢查
 
-## 6. 驗證結果與限制
+- Native 基本 stocking triangles 使用 `(a, a+1, b+1)` 與 `(a, b+1, b)`。以現有 parametric leg surface 在正面區域的 U/V 切向量檢查，其外向法線為 `+Z`；D3D11 viewport 的 Y 軸映射使原始 front face 在 render-target 座標中呈 clockwise。`FrontCounterClockwise=FALSE` 因此將其辨識為 front face；`CULL_FRONT` 留下背面，`CULL_BACK` 留下正面。
+- Rise bridge 會依 side 使用不同 index 順序；其 range 仍包含在相應腿的 index partition 內。既有 `silk_test_stocking_collision_normal_orientation()` 以面積加權 face normals 對照 grid normal，對兩腿抽樣，檢查 normal 不反向。這不是逐 triangle 的 GPU rasterizer readback 測試。
+- `stocking.hlsl` 的 `normal_light = dot(normal, view_direction) >= 0.0 ? normal : -normal` 已將 shading normal 轉向觀察者；兩個 face passes 可共用現有 VS/PS，不需增加 shader permutation 或改變 buffer layout。
+- 兩腿 yaw sort 與本次每腿 back/front pass 的巢狀順序，對應 HTML object render order 加上每物件 back-then-front pass。此處不是 per-triangle sorting，也不是 OIT。
+- 新增兩個 rasterizer states 會增加少量固定 D3D resource；每 frame 的絲襪 draw calls 由每腿一次、合計兩次增加為每腿兩次、合計四次。此為對齊參考材質語意的成本，不能宣稱效能提升；尚無 benchmark。
+- 其他 body、briefs、skirt、pile、hem、waistband pass 仍使用原先 generic rasterizer；絲襪 pass 結束或失敗時恢復該 state，避免污染後續 draw。
+- 沒有改動完整 index buffer 的建立方式、CPU picking、stitch graph、GPU particle structured buffers 或 compute dispatch，故不改變這些資料路徑及 C/HLSL ABI。
 
-- GitHub Actions Windows UCRT64 run `49552154581`，以 **success** 完成，checked-out commit 為 `505845fc0300279368707f86b781346e90d1b18a`。所有 steps 均成功，包括 UCRT64 setup、pinned formatters、Allman／style verification、release build、package 與 artifact upload。
-- `bash scripts/build.sh release` 執行 `make clean all package`。`all` 包含 shader、stitch、wool、resource、geometry checks，因此這些自動化 checks、UCRT64 release build 與 portable package 均通過。
-- CI formatter 產生 `81345d76b9c4205490e7dfd4943cbbed8325ceda`；後續 cleanup `cc10...` 及 run `49552154581` 已涵蓋移除 obsolete renderer state 的最終 source。
-- **未執行 `make verify`**：此為獨立 Make target，不在 `scripts/build.sh release` 中；因此沒有 DLL import scan 證據，不能宣稱已證明 exe 完全不依賴 MinGW/MSYS2 runtime DLL。
-- 本地沒有 MinGW UCRT cross-compiler，未另行作本機 Windows build；建置證據來自上述 GitHub Actions。
-- 未執行 D3D11 runtime/frame capture、多 yaw/pitch 畫面比對、透明 overlap visual inspection、GPU/CPU profiling 或 benchmark。per-leg ordering 與 index topology tests 通過，不代表整體透明渲染視覺等價，也不代表效能最大化。
+## 6. 文件更新
 
-## 7. 文件更新
+- `docs/IMPLEMENT_DETAIL.md`：更新 source baseline、renderer state table、draw function 描述、transparency 執行流程、Chapter 12 新增 DoubleSide back/front pass 對照列、效能／視覺限制及 source index；修正因新增 helper 造成的 renderer draw line references。
+- `docs/SILK_REF.md`：更新 native source baseline、§4.4、§9.6、§9.8、§9.13.4、§14.9、§14.13 及本次審閱範圍；將原先「native 每腿只提交一次」的過時描述改為 back/front two-pass，並記錄 draw-call 成本及尚未實測的事項。
+- `docs/LAST_WORK_REPORT.md`：本次完整覆寫本檔，不 append 舊報告。
 
-- `docs/IMPLEMENT_DETAIL.md`：同步更新 data layout、geometry ranges、scene validation、draw path、Chapter 12 對照列、未驗證事項與 source index；source index 固定至程式碼 commit `81345d76b9c4205490e7dfd4943cbbed8325ceda`。
-- `docs/SILK_REF.md`：同步更新 §4.4、§7、§9.6、§14.1、§14.9、§14.13 及查核基準，記錄 HTML 的 yaw formula、native 對應和仍未補齊的 DoubleSide pass。
-- 本檔 `docs/LAST_WORK_REPORT.md` 已完整覆寫為本次工作紀錄。
+## 7. 驗證與不能宣稱完成的事項
+
+- Windows UCRT64 GitHub Actions run `49558626554`（source commit `e4c33656ac82c122c46cdc68dca646d7c2f1e8d0`）結果為 `success`。這是本次 C source 修改後的 UCRT64 workflow build 證據。
+- 文件更新後另觸發 Windows UCRT64 workflow：`IMPLEMENT_DETAIL.md` commit `41bdc8d38702f9477c881daca039d7b8a1de4720` 對應 run `49559860542`；`SILK_REF.md` commit `af0720af2c272c86ee7d979d1bd802105cd38e27` 對應 run `49559866483`。本報告寫入前兩者狀態仍為 `in_progress`，不能記作成功。
+- `make verify` 的 DLL import scan 未執行；因此沒有證據宣稱最終 executable 已完全獨立於 MinGW／MSYS2 runtime DLL。
+- 沒有在本環境執行 D3D11 runtime、GPU frame capture、Front/Back culling screenshot comparison、不同 yaw/pitch 的透明重疊檢查或 reference/native 逐像素比較。
+- 沒有執行 CPU/GPU profiling 或 benchmark。每 frame 額外兩次 stocking draw call 的實際 GPU 成本尚未量測。
+- source CI success 只證明該 workflow 所執行的 build/checks 成功，不等於 D3D11 runtime 畫面逐角度等價，也不等於效能最大化。
 
 ## 8. 來源
 
 - Branch：https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-foundation
 - `silk.html` blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`
-- 實作：https://github.com/einekuhmachtmuh/silk/commit/d30d68e98426b8c2029e51dbb468939ff499f8c0
-- Cleanup：https://github.com/einekuhmachtmuh/silk/commit/cc10d404ca18b3372128679c8259de6338a6ae68
-- Allman formatting：https://github.com/einekuhmachtmuh/silk/commit/81345d76b9c4205490e7dfd4943cbbed8325ceda
-- Final UCRT64 CI：https://github.com/einekuhmachtmuh/silk/actions/runs/49552154581
-- `IMPLEMENT_DETAIL.md`：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md
-- `SILK_REF.md`：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_REF.md
-- `LAST_WORK_REPORT.md`：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/LAST_WORK_REPORT.md
+- Source commit：https://github.com/einekuhmachtmuh/silk/commit/e4c33656ac82c122c46cdc68dca646d7c2f1e8d0
+- `IMPLEMENT_DETAIL.md` commit：https://github.com/einekuhmachtmuh/silk/commit/41bdc8d38702f9477c881daca039d7b8a1de4720
+- `SILK_REF.md` commit：https://github.com/einekuhmachtmuh/silk/commit/af0720af2c272c86ee7d979d1bd802105cd38e27
+- Source CI：https://github.com/einekuhmachtmuh/silk/actions/runs/49558626554
+- `IMPLEMENT_DETAIL.md` CI：https://github.com/einekuhmachtmuh/silk/actions/runs/49559860542
+- `SILK_REF.md` CI：https://github.com/einekuhmachtmuh/silk/actions/runs/49559866483
+- `docs/IMPLEMENT_DETAIL.md`：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md
+- `docs/SILK_REF.md`：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_REF.md
+- `docs/LAST_WORK_REPORT.md`：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/LAST_WORK_REPORT.md
