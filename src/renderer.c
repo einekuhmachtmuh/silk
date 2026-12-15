@@ -1100,7 +1100,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 		goto fail;
 
 	failure_stage = "cloth compute shader bytecode loading";
-	hr = D3DReadFileToBlob(L"shader\\cloth_cs.cso", &blob);
+	hr = D3DReadFileToBlob(L"shader\\cloth_cs_main.cso", &blob);
 	if (!silk_renderer_is_hresult_ok("load precompiled cloth compute shader", hr))
 		goto fail;
 	failure_stage = "cloth compute shader object";
