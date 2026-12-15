@@ -515,3 +515,57 @@ Portable artifact：
 - Cloth shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/cloth_cs.hlsl
 - Renderer dispatch：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer_draw.c
 - Skirt solver：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/skirt.c
+
+## 17. 2026-12-15 TEST10 接觸分析的數學表述與流程核驗修正
+
+### 17.1 工作前檢查與基準
+
+- 工作開始前取得分支 `native-d3d11-foundation` 的最新 HEAD：`8c55a3afae83237c6f449690a6e0fcb86b4e1859`。
+- 完整讀取本工作報告、`docs/NAMING_CONVENTIONS.md` 及 `docs/TEST10_CONTACT_ANALYSIS.md`；確認 C/HLSL 命名仍依專案規範，且本次不需改動命名規範。
+- 完整取得 `silk.html`（43,937 行，blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`），並核對 HTML 的 leg geometry、normal seam、fitted briefs、rise／leg patch、particle collision、face correction 與固定步進順序。
+- 對照 native 的 `src/geometry.c`、`src/stitch.c`、`src/scene.c`、`src/main.c`、`src/renderer_draw.c`、`src/skirt.c` 及 `shaders/cloth_cs.hlsl`。本次沒有修改程式碼。
+
+### 17.2 文件修訂
+
+完整改寫 `docs/TEST10_CONTACT_ANALYSIS.md` 的數學排版規範，並依原始碼補正幾處會改變演算法理解的敘述：
+
+- 三維位置、位移與方向改以三分量有序組表示；二維截面量使用有序對。向量運算以明確的加法、純量乘法、內積、外積、範數、正規化、投影、有限求和與分量函數表達。
+- 增補 rest-normal projection 的明確 signed-offset 公式，並分開說明一般 chart path 的 `-0.003` inward tolerance、速度法線分量修正，以及 stitch patch 的零 inward offset 限制與退化法線 fallback。沒有把兩條 shader 分支寫成相同更新式。
+- 修正 HTML `clearPatchFaces()` 的 sample 說明：實際取樣為 `a-b`、`a-c`、`a-d` 三個中點，其中 `a-d` 是 quad 對角線；另取 `(a,b,d))、`(a,c,d)` 兩個三角形重心。補上 sample 位置、只更新 x/z 的投影位移、共享頂點立即寫回的 serial mutation，以及最多三輪修正的關係。
+- 將離散 sample 的數學結論改寫為明確的有限取樣限制：有限 sample 全部通過，不足以推出其餘所有 barycentric points 均不穿透；HTML 此處仍是 heuristic，不是 continuous collision guarantee。
+- 修正 native skirt contact 資料流：native 並非沒有動態 hull deposit；`silk_skirt_update()` 每個固定步進會沿 drag displacement 取五個位置樣本寫入 `hull_contact`，並以拖曳輸入對 skirt nodes 施力。但這不是 GPU tights 變形粒子的逐粒子 readback。另確認 main loop 先更新 CPU skirt，再於 `silk_renderer_draw()` 內執行 GPU cloth dispatch，因此 skirt step 不消費同一 frame 後續 dispatch 才得到的 GPU cloth positions。
+- 更新文件摘要、HTML/native 比較表、test10_2 後續驗證項目及 main-loop source link，使各處結論與上述核驗一致。
+- 新增文件第 13 節「數學表述與 Markdown／LaTeX 規則」，明定不使用矩陣與行列式；使用算子、內積、求和、分量有序組／有序對；不得以 Markdown code fence 包住 LaTeX；區塊公式需獨立 delimiter 行，且公式不得與 heading marker 混排。
+
+### 17.3 格式與內容檢查
+
+最終 `docs/TEST10_CONTACT_ANALYSIS.md` 為 529 行。對遠端提交後實際內容重新檢查：
+
+- Markdown code fence 數量：0。
+- 區塊公式：29 組；共 58 行獨立的雙錢字號分隔符，數量成對，沒有未閉合區塊。
+- 單獨佔一行的單錢字號：0；行內錢字號數量成對。
+- 沒有 LaTeX matrix／determinant 環境或 `\\det` 表示式。
+- 沒有舊式圓括號／方括號公式 delimiter。
+- 沒有把 heading marker 放入區塊公式，也沒有多餘的雙反斜線命令。
+- 公式使用一般 Markdown／LaTeX 文字，沒有 codeblock 包裝。
+
+### 17.4 影響分析、限制與提交
+
+- 本次只修改 `docs/TEST10_CONTACT_ANALYSIS.md` 與本工作報告；沒有修改 C、HLSL、HTML、tests、shader、textures、GPU resource／buffer ABI、dispatch 或 runtime behavior。
+- 文件本身是源碼分析文件，因此已同步修正與本次理解變動直接相關的 sample geometry、native skirt contact flow、rest-normal projection、摘要及比較表；其他文件沒有依賴這些新結論而必須連動修改的內容。
+- `docs/NAMING_CONVENTIONS.md` 只定義命名規則，本次沒有變更原始碼或命名規則，故未修改。
+- 本次沒有執行 MinGW UCRT build、shader compile、native tests 或實機 GPU 視覺驗收。文件格式及遠端內容核驗不等於執行測試；test10_1、test10_2、test10_3 仍不能宣稱已通過實機視覺驗收。
+- 分析文件提交：`88bcc9dd04f6e35b1cf810165570b9fe4e569c93`。
+- 以上文件變更以工作起始 HEAD `8c55a3afae83237c6f449690a6e0fcb86b4e1859` 為基準；該提交與起始 HEAD 比較只涉及 `docs/TEST10_CONTACT_ANALYSIS.md`。
+
+來源：
+- Branch：https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-foundation
+- TEST10 analysis：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/TEST10_CONTACT_ANALYSIS.md
+- Original HTML：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
+- Geometry：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/geometry.c
+- Stitch topology：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/stitch.c
+- Main-loop order：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/main.c
+- Cloth shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/cloth_cs.hlsl
+- Renderer dispatch：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer_draw.c
+- Skirt solver：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/skirt.c
+- Naming conventions：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md
