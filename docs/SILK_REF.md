@@ -537,7 +537,7 @@ Three.js 的內建 `WebGLShadowMap.enabled` 預設為 false，app 沒有把它�
 4. 執行 shadow maps；再依 material 類別提交 opaque、transmissive、transparent draw calls。
 5. per object 設 modelView matrix、normal matrix，綁定 geometry attributes／index、shader program、textures、uniforms 及 render state，最後呼叫 GL draw。
 
-透明 stockings 的 material 明確為 `transparent=true`、`depthWrite=false`、`side=DoubleSide`、`forceSinglePass=false`，兩腿 renderOrder 是 1／2。r174 的 transparent DoubleSide 且 forceSinglePass=false 路徑會分別提交 back-side 與 front-side draw，再還原 material side；因此不能把原始材質簡化描述成「一次雙面透明 draw」。native `silk_renderer_draw()` 已按 `0.78 sin(yaw)+0.10 cos(yaw)>0` 選取兩腿 draw order，side=-1／side=+1 使用分開 index ranges，依遠側至近側各執行一次 `DrawIndexed`；這與 HTML 的 per-leg order 一致，但仍不是 per-triangle sorting。opaque skin／briefs 與 transparent stocking 的 depth-write、排序與 pass 數量不同。D3D11 原生優化可改變 pass 結構，但必須核對 front/back shading、blend、depth test/write、render order 與兩層絲襪的疊合結果。
+透明 stockings 的 material 明確為 `transparent=true`、`depthWrite=false`、`side=DoubleSide`、`forceSinglePass=false`，兩腿 renderOrder 是 1／2。r174 的 transparent DoubleSide 且 forceSinglePass=false 路徑會分別提交 back-side 與 front-side draw，再還原 material side；因此不能把原始材質簡化描述成「一次雙面透明 draw」。native `silk_renderer_draw()` 依 `0.78 sin(yaw)+0.10 cos(yaw)>0` 決定 side=-1／side=+1 兩腿遠近順序；`silk_renderer_draw_stocking_leg()` 對每一腿依序提交 back-face 與 front-face 兩個 `DrawIndexed` pass。其 per-leg order 與 two-pass face order 對應 HTML，但仍不是 per-triangle sorting。opaque skin／briefs 與 transparent stocking 的 depth-write、排序與 pass 數量不同。D3D11 每 frame 的 stocking draw calls 因雙面 pass 而增加；效能與透明重疊視覺仍須實測。
 
 ### 9.7 Texture、render target 與 skin yarn shadow
 
@@ -559,7 +559,7 @@ silk 的三類 texture 建立路徑不同：
 - Three.js 的 buffer update 是 CPU typed array → version dirty flag → WebGL bufferData/bufferSubData → vertex attribute binding。native 若直接由 GPU compute 寫入 render buffer，可省掉 readback／upload，但需確保 consumer dispatch／draw 的 resource state、同步及 ping-pong 正確；若仍由 CPU 修改，需使用合理 dynamic buffer strategy，避免每 frame 重建 resources。
 - `DynamicDrawUsage` 只是 GL usage hint，並不構成最佳化證明；native 的 D3D11 dynamic/default/immutable usage 應依資源寫入者、更新頻率、是否要 CPU map、是否由 compute shader 輸出分別決定。
 - `computeVertexNormals()` 在 CPU 對 indexed mesh 做面積加權累加。若改為 GPU reduction／compute，需保留 triangle winding、area weighting、degenerate normal fallback、UV seam copy sync 與 joined rise normal 的累加集合。
-- 原始 renderer 的 transparent double-sided two-pass 可成為 draw-call 成本；若 native 改一個 pass，需實際核對背面法線／光照及透明混合結果，不可只以 draw count 較少宣稱等價。
+- 原始 renderer 的 transparent double-sided two-pass 會增加 draw-call；native 目前保留每腿 back/front 兩個 pass。若日後要合併成 single pass，必須實際核對背面法線／光照及透明混合結果，不可只以 draw count 較少宣稱等價。
 
 ### 9.9 與 silk 執行直接相關的 Three.js function call chain
 
