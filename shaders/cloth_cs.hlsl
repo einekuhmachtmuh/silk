@@ -247,8 +247,11 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 		{
 			uint adjacent_id = stitch_adjacency[node.adjacent_offset + k];
 			SilkStitchNode adjacent_node = stitch_nodes[adjacent_id];
-			SilkParticle adjacent = source_particles[adjacent_node.representative];
-			neighbour_coupling += adjacent.position.xyz - adjacent.rest.xyz - displacement;
+			if (adjacent_node.weight > 0.0)
+			{
+				SilkParticle adjacent = source_particles[adjacent_node.representative];
+				neighbour_coupling += adjacent.position.xyz - adjacent.rest.xyz - displacement;
+			}
 		}
 
 		float3 target = 0.0;
