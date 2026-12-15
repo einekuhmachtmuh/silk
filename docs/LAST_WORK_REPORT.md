@@ -724,3 +724,36 @@ Portable artifact：
 - Native renderer dispatch：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer_draw.c
 - Native skirt solver：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/skirt.c
 - Native main loop：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/main.c
+
+
+## 21. 2026-12-15 TEST10 修正依據沿用與指定 GitHub Actions 工作狀態處理
+
+### 21.1 工作前讀取
+
+- 工作前重新讀取本文件完整內容（原 blob：`3b0e3c14739c1a23198dc5e85de4f071407a017f`，727 行）。
+- 重新讀取 `docs/TEST10_CONTACT_ANALYSIS.md` 完整內容（blob：`77cd0285d323065b858986ebb814b1d4bc161b6c`，515 行）。
+- 本次 branch 起始 HEAD：`4e194b7bc66f79914efd28ae2afc383a50d1dd13`。
+- TEST10 文件仍是後續 test10_1（briefs／rise geometry）、test10_2（particle 與 face-interior contact）、test10_3（skirt contact data-flow）程式修正的必要依據。沿用第 20 節已核實的 HTML/native 流程差異及證據界線；不可把尚待實機驗證的視覺假說寫成已證實根因。
+
+### 21.2 指定 workflow run 撤除要求
+
+- 使用 GitHub API 重新查詢指定 run：`49454285297`。
+- 查詢結果：workflow `Windows UCRT64 Make build`，event=`push`，head SHA=`4e194b7bc66f79914efd28ae2afc383a50d1dd13`，status=`completed`，conclusion=`success`。
+- 該 run 在本次查詢前已完成，因此不存在仍在執行中的工作可供取消。不能將已完成的 run 描述成已取消，也不會為此重新觸發 workflow。
+- 本次可用的 GitHub 工具介面沒有提供 cancel-workflow-run 寫入操作；而 GitHub fetch 介面僅支援 GET，不能藉由它執行取消。故未發送取消請求，亦未修改 workflow 設定。
+- 該 workflow 已完成且不會阻塞本次或後續程式分析；後續工作不等待、不依賴該 run 的狀態，也不會因它而停止。
+- 狀態來源：https://github.com/einekuhmachtmuh/silk/actions/runs/49454285297
+
+### 21.3 本次變更與驗證界線
+
+- 本次沒有修改 runtime source、shader、tests 或 workflow 設定。
+- 僅新增本節至本工作報告，完整保留前 20 節。
+- 本次沒有重新執行 build、tests、GPU 視覺驗收或 benchmark。
+- 本次起始 branch HEAD：`4e194b7bc66f79914efd28ae2afc383a50d1dd13`。
+- TEST10 analysis blob：`77cd0285d323065b858986ebb814b1d4bc161b6c`。
+
+來源：
+- Branch：https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-foundation
+- TEST10 analysis：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/TEST10_CONTACT_ANALYSIS.md
+- LAST WORK REPORT：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/LAST_WORK_REPORT.md
+- Workflow run：https://github.com/einekuhmachtmuh/silk/actions/runs/49454285297
