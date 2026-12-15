@@ -101,27 +101,6 @@
 - `silk_scene_build`（L63）：依 `1.2` 建立依賴資料，並以 worker pool 併行 body/stockings。
 - `silk_scene_destroy`（L111）：先停止 jobs，再銷毀 skirt/stitch，釋放所有 CPU allocations，最後清零 scene。
 
-### 7.4 CPU picking 與兩種 drag target
-
-實作在 `src/renderer_pick.c`。這個模組不使用 GPU ID buffer，也沒有 BVH；每次 pick 都在 CPU 端逐 triangle 線性掃描。
-
-| 函式 | 行為 |
-|---|---|
-| `silk_renderer_dot_vec3`（L6）、`silk_renderer_subtract_vec3`（L10）、`silk_renderer_cross_vec3`（L15） | ray/triangle intersection 的基本向量運算。 |
-| `silk_renderer_get_camera_overview_height`（L20）、`silk_renderer_get_camera_height`（L26）、`silk_renderer_get_camera_target_y`（L30） | 與 renderer.c 重複計算 camera projection/target；兩處維持相同常數，但未抽成共用函式。 |
-| `silk_renderer_intersect_ray_triangle`（L34） | Möller–Trumbore。以 edge1、edge2、direction 的 scalar triple product 求 determinant；小於 1e−8 視為平行／退化；再檢查 barycentric u、v、u+v 範圍及 t>0。使用 determinant absolute value，不作 back-face culling。 |
-| `silk_renderer_pick_surface`（L66） | 先以 orthographic NDC 建立 ray：origin 是 camera eye 加 screen-right/up 的 pixel offset，direction 固定為 camera forward。再依序掃 body、briefs、hem-facing、outer skirt、stocking triangles，保留最近 hit。Body/brief hit 設為 BLOCKED 以阻擋後方絲襪；hem-facing hit 先以 hit triangle barycentric interpolate UV，再轉成外層 skirt grid 的 cell/diagonal 與 barycentric，讓 hem drag 映射回主裙 mesh。 |
-| `silk_renderer_pick_particle`（L311） | 包裝 pick_surface，只在 hit surface 為 STOCKING 時回傳 barycentric 權重最大頂點的 particle index。 |
-| `silk_renderer_calculate_skirt_drag_delta`（L322） | 將 mouse dx/dy 乘以 orthographic height/viewport height，投影至 camera right/up；平面位移長度最多 .78，再沿 camera-away direction 加入 min(.30,.48×distance) depth。 |
-| `silk_renderer_calculate_drag_target`（L349） | 將 mouse dx/dy 換成 camera right/up 的 world displacement，再加 camera-to-eye 方向 depth：.016+min(.40,.57×distance)。沒有 ray-plane intersection。 |
-
-重要限制：
-- Stocking triangle intersection 使用 `SilkParticle.rest` positions，而非 GPU current particle buffer；所以拖動後的可見皺褶不會即時成為下一次 pick 的三角形幾何。這是目前互動表面與畫面表面可能偏離的直接原因。
-- Body、briefs、hem-facing、skirt 與 stocking 都以逐 triangle loop 遍歷，沒有 acceleration structure；最壞成本隨總 triangle 數線性增加。
-- Body、briefs 會阻擋背後的 stocking；目前沒有單獨的 waistband triangle picking pass。
-- Ray 是 orthographic ray，不是 perspective ray；每 pixel 的 horizontal/vertical displacement 由 projection height 與 viewport dimensions決定。
-
-
 ### 3.4 `jobs.c`
 
 - `silk_jobs_run_worker`（L30）：worker 在 Critical Section 下等待 queue；取出 job、更新 queued/running 後離開 lock 執行 callback，完成再回 lock 更新 running，idle 時喚醒 waiter。
@@ -297,7 +276,7 @@ Render mapping 公式是 $`p_{render}=p_{renderRest}+\sum_{k=0}^{3}w_k(p_{sim,k}
 
 ### 6.3 Air、integration 與 constraints
 
-- `silk_skirt_update_airflow`（L717）：以 2 秒為 gust cycle；新 cycle 計算 heading、每 column flow delay/exposure。時間 envelope 為 $`S(0,0.20,t)(1-S(0.51,0.94,t)`$，再乘週期 variation 與 exposure，回傳是否有足夠 wind speed。
+- `silk_skirt_update_airflow`（L717）：以 2 秒為 gust cycle；新 cycle 計算 heading、每 column flow delay/exposure。時間 envelope 為 $`S(0,0.20,t) × (1−S(0.51,0.94,t))`$，再乘週期 variation 與 exposure，回傳是否有足夠 wind speed。
 - `silk_skirt_simulate_fixed_step`（L758）：執行單一 fixed step：
   1. 更新 airflow／awake 狀態。
   2. 對可移動 node 計算 gravity (0,−7.15,0)、rest memory spring、calm-pose recovery、wind pressure/drag/lift/radial force，以及 stocking-held 影響。
@@ -376,6 +355,26 @@ C/HLSL layout 的 `SilkVertex` offsets 與 36-byte stride 以 `_Static_assert` �
 - `silk_renderer_destroy`（L1260）：先 ClearState，再釋放全部 SRV/UAV/buffer/shader/state/texture/swapchain/context/device，最後清零 renderer。
 
 目前沒有 WARP 或 Feature Level 11_0 fallback；無法建立 FL 11_1 時直接失敗。threading flags 只被記錄，未用來建 deferred contexts/command lists。
+
+### 7.4 CPU picking 與兩種 drag target
+
+實作在 `src/renderer_pick.c`。這個模組不使用 GPU ID buffer，也沒有 BVH；每次 pick 都在 CPU 端逐 triangle 線性掃描。
+
+| 函式 | 行為 |
+|---|---|
+| `silk_renderer_dot_vec3`（L6）、`silk_renderer_subtract_vec3`（L10）、`silk_renderer_cross_vec3`（L15） | ray/triangle intersection 的基本向量運算。 |
+| `silk_renderer_get_camera_overview_height`（L20）、`silk_renderer_get_camera_height`（L26）、`silk_renderer_get_camera_target_y`（L30） | 與 renderer.c 重複計算 camera projection/target；兩處維持相同常數，但未抽成共用函式。 |
+| `silk_renderer_intersect_ray_triangle`（L34） | Möller–Trumbore。以 edge1、edge2、direction 的 scalar triple product 求 determinant；小於 1e−8 視為平行／退化；再檢查 barycentric u、v、u+v 範圍及 t>0。使用 determinant absolute value，不作 back-face culling。 |
+| `silk_renderer_pick_surface`（L66） | 先以 orthographic NDC 建立 ray：origin 是 camera eye 加 screen-right/up 的 pixel offset，direction 固定為 camera forward。再依序掃 body、briefs、hem-facing、outer skirt、stocking triangles，保留最近 hit。Body/brief hit 設為 BLOCKED 以阻擋後方絲襪；hem-facing hit 先以 hit triangle barycentric interpolate UV，再轉成外層 skirt grid 的 cell/diagonal 與 barycentric，讓 hem drag 映射回主裙 mesh。 |
+| `silk_renderer_pick_particle`（L311） | 包裝 pick_surface，只在 hit surface 為 STOCKING 時回傳 barycentric 權重最大頂點的 particle index。 |
+| `silk_renderer_calculate_skirt_drag_delta`（L322） | 將 mouse dx/dy 乘以 orthographic height/viewport height，投影至 camera right/up；平面位移長度最多 .78，再沿 camera-away direction 加入 min(.30,.48×distance) depth。 |
+| `silk_renderer_calculate_drag_target`（L349） | 將 mouse dx/dy 換成 camera right/up 的 world displacement，再加 camera-to-eye 方向 depth：.016+min(.40,.57×distance)。沒有 ray-plane intersection。 |
+
+重要限制：
+- Stocking triangle intersection 使用 `SilkParticle.rest` positions，而非 GPU current particle buffer；所以拖動後的可見皺褶不會即時成為下一次 pick 的三角形幾何。這是目前互動表面與畫面表面可能偏離的直接原因。
+- Body、briefs、hem-facing、skirt 與 stocking 都以逐 triangle loop 遍歷，沒有 acceleration structure；最壞成本隨總 triangle 數線性增加。
+- Body、briefs 會阻擋背後的 stocking；目前沒有單獨的 waistband triangle picking pass。
+- Ray 是 orthographic ray，不是 perspective ray；每 pixel 的 horizontal/vertical displacement 由 projection height 與 viewport dimensions決定。
 
 ## 8. GPU stocking compute 與 draw pass
 
@@ -470,7 +469,7 @@ $`p_i^{n+1}=p_i^{rest}+d_i+v_i^{n+1}\Delta t`$
 - `skirt_waistband_ps_main`（L161）：waistband dye、stitch band、edge shading。
 - `skirt_pile_ps_main`（L175）：依 wool fibre blue channel 與 grazing angle 算 pile alpha，低 alpha discard。
 
-### 9.4 `solid.hlsl` draw order 與 transparency
+### 9.4 Draw order 與 transparency
 
 `silk_renderer_draw` 目前 draw order 固定為 body → briefs → skirt opaque → skirt pile overlay → hem → waistband → stockings。stockings 使用 alpha blend state、LESS_EQUAL depth test、depth write disabled；rasterizer cull none。沒有依 yaw 對左右腿排序的程式路徑，所以不能宣稱已實現 reference 的近側／遠側腿動態透明排序。視角大幅改變時的透明重疊仍需畫面驗證。
 
