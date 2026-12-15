@@ -583,7 +583,7 @@ silk 的三類 texture 建立路徑不同：
 
 ### 9.11 Three.js 審計界線
 
-本次以完整 bundle export table 與 app 對 `THREE.*` 的直接引用建立使用清單：bundle 有 419 個 export entries、526 個具名 function declarations、173 個 class declarations；自製 app 直接引用 38 個不同 `THREE.*` API。已核對這 38 個 API 及其對 silk 執行結果直接相關的 upstream r174 內部呼叫鏈，並新增 function-level path table。仍未逐一人工審閱 bundle 內全部 526 個具名函式、全部 class methods／anonymous functions／arrow functions、全部 419 exports，或未被 app 呼叫的 loader／audio／animation／renderer extension 等其他子系統。由於 bundle 沒有 source map 且內部 symbol 被縮寫，這不能稱為「整份 Three.js bundle 逐函式審計」。同樣地，全檔 HTML 已分段掃描及核對主要 app flow，但未人工逐行閱讀 43,937 行每一行。兩項未完成範圍都必須明確保留，不能以 app-facing call-path audit 或 inventory 取代使用者要求的 exhaustive review。
+本次以完整 bundle export table 與 app 對 `THREE.*` 的直接引用建立使用清單：bundle 有 419 個 export entries、526 個具名 function declarations、173 個 class declarations；自製 app 直接引用 38 個不同 `THREE.*` API。已核對這 38 個直接引用的 API 清單，並深入核對其中對 silk 結果有直接影響的核心呼叫鏈：camera／world transform、ray picking、barycentric interpolation、normal generation、buffer upload、render-list sorting、transparent two-pass 與 render-target／texture update；並新增 function-level path table。仍未逐一人工審閱 bundle 內全部 526 個具名函式、全部 class methods／anonymous functions／arrow functions、全部 419 exports，或未被 app 呼叫的 loader／audio／animation／renderer extension 等其他子系統。由於 bundle 沒有 source map 且內部 symbol 被縮寫，這不能稱為「整份 Three.js bundle 逐函式審計」。同樣地，全檔 HTML 已分段掃描及核對主要 app flow，但未人工逐行閱讀 43,937 行每一行。兩項未完成範圍都必須明確保留，不能以 app-facing call-path audit 或 inventory 取代使用者要求的 exhaustive review。
 
 ## 10. 重要數值限制與等價性檢查
 
