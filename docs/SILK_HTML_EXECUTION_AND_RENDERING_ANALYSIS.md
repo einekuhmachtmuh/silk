@@ -144,7 +144,7 @@ $$
 
 ### 4.2 smoothstep 與 Gaussian field
 
-幾何過渡大量使用 cubic smoothstep。當 $b>a$ 時，令 $t=\operatorname{clamp}((x-a)/(b-a),0,1)$：
+幾何過渡大量使用 cubic smoothstep。當 $b>a$ 時，令 $t=\min(1,\max(0,(x-a)/(b-a)))$：
 
 $$
 S(a,b,x)=t^2(3-2t)
@@ -309,7 +309,7 @@ $$
 stretch retention 定義為：
 
 $$
-r(e)=\frac{1}{1+2.65\operatorname{clamp}(e,0,5)}
+r(e)=\frac{1}{1+2.65\min(5,\max(0,e))}
 $$
 
 其中 e 是頂點 stretch attribute。拉伸越大，保留的纖維 coverage 越小。絲襪 density 再加入 knit、slub、loops、tear lip、pattern coverage 及 denier 相關項目。非 patterned fabric 使用 thin-sheet 轉換；patterned fabric 使用 yarn coverage 與 thread relief。最後 alpha 為 intact mask 乘上 density，且 clamp 至 0…0.98。
