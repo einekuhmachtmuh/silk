@@ -2,8 +2,7 @@
 
 查核日期：2026-12-15  
 基準 branch：native-d3d11-foundation  
-本次工作開始時 HEAD：bcf732a55edbefa42977be764cbb5e915a3b3ae7  
-原始碼基準 HEAD：9e9e2af8ba9106df8383d581d03a74427c01a3a6（與本次 HEAD 比較，之後的差異僅涉及 docs，silk.html 與 native C／HLSL 原始碼未變）  
+本次工作開始時 HEAD：7bf40dd19b9ecd4ce90ba38c65670473c37a717f  
 silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
 
 ## 1. 證據範圍與判斷原則
@@ -23,7 +22,7 @@ silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
 
 本專案要求固定採用墨黑 120D、原始預設彈性、原始預設短裙樣式；不提供材質／設置選單，不移植手模型，不做 tear、hole、undo、repair、梯度破損或修補，不播放背景音樂。這些是 native 專案的明確範圍限制，不是對 HTML 原始行為的描述。
 
-原始 HTML 的初始絲襪 denier 是 20、elastic 是 65，並可由 UI 改變；本專案的 120D 是明確目標設定，不能把 HTML 初始 20D 誤認為本專案目標。原始頁面的背景音樂與 cloth sound effects 是不同子系統；去除背景音樂不代表必須移植或刪除音效系統。
+原始 HTML 的初始絲襪 denier 是 20、elastic 是 65，並可由 UI 改變；本專案的 120D 是明確目標設定，不能把 HTML 初始 20D 誤認為本專案目標。原始頁面的背景音樂與 cloth sound effects 是不同子系統；去除背景音樂不代表必須移植或刪除音效系統。clothSound 的 drag／contact cue 與 playMusic 的背景音樂播放路徑應分別處理；tear 專用 rip cue 隨 tear 功能一併排除。
 
 相機操作亦有明確差異：原始 HTML 以右鍵進行 orbit；本專案要求按住右鍵時，沿 camera 水平／垂直方向平移視角。native 應保留可自由旋轉的 yaw／pitch，並依本專案規格實作右鍵 pan，而不是照搬 HTML 的右鍵 orbit。
 
@@ -430,7 +429,7 @@ HTML 的第三方引擎區段是 lines 1,401–38,341，將 Three.js r174 export
 | 責任 | silk 實際引用的 API | 實際用途 |
 |---|---|---|
 | 場景與相機 | `Scene`、`Group`、`OrthographicCamera` | scene graph、body transform、正交投影 |
-| 數學與拾取 | `Vector2`、`Vector3`、`Matrix4`、`Quaternion`、`Plane`、`Triangle`、`MathUtils` | 座標轉換、camera plane、barycentric mapping、插值 |
+| 數學與拾取 | `Vector2`、`Vector3`、`Matrix4`、`Quaternion`、`Plane`、`Raycaster`、`Triangle`、`MathUtils` | 座標轉換、camera plane、barycentric mapping、插值 |
 | 幾何與 attributes | `BufferGeometry`、`Float32BufferAttribute`、`BufferAttribute`、`Mesh` | parametric grid、索引、UV、normal、rest／stretch／rise attributes |
 | Shader 與面狀態 | `ShaderMaterial`、`DoubleSide`、`FrontSide` | skin／stocking／skirt 自訂 GLSL 與 face culling |
 | 貼圖 | `CanvasTexture`、`TextureLoader`、`DataTexture`、`RGBAFormat`、`RepeatWrapping`、`LinearFilter` | procedural tile、內嵌 skin texture、edge profile |
@@ -592,7 +591,7 @@ silk 的三類 texture 建立路徑不同：
 | 函式群及原始碼位置 | 本次選取核對的函式 | 真正計算／執行責任 | 本專案取捨 |
 |---|---|---|---|
 | Procedural textiles（38,345–38,600） | createTextiles、tile、texture、stroke、brushedWool、random | 建立 Canvas 2D tile；texture 將 canvas 包成 CanvasTexture 並設定 wrap／anisotropy；brushedWool 以固定 seed 的 LCG 產生刷毛筆觸及週期邊緣。 | 保留預設 brushed-wool 短裙貼圖或等價離線資產；fishnet、lace、tartan 及其他 swatches 不需成為可選項。 |
-| Renderer／surface material（38,601–39,103） | updateEdgeShadow、skinUniforms、surfaceMaterial | 建立 192×1 RGBA DataTexture hem edge profile；建立 ShaderMaterial uniforms；裝配 GLSL vertex／fragment 程式及 blending／depth／side 狀態。 | 保留 skin、stocking、skirt shader inputs 及 edge attenuation；不把 tear relief texture 當成 edge profile。 |
+| Renderer／surface material／yarn shadow（38,601–39,103；41,508–41,536） | renderer IIFE、updateEdgeShadow、skinUniforms、surfaceMaterial、yarnShadows IIFE、renderShadow | 建立 192×1 RGBA DataTexture hem edge profile；建立 ShaderMaterial uniforms；裝配 GLSL vertex／fragment 程式及 blending／depth／side 狀態。 | 保留 skin、stocking、skirt shader inputs 及 edge attenuation；不把 tear relief texture 當成 edge profile。 |
 | Profile／body／leg surface（39,104–39,590） | curveSlopes、sampleCurve、sampleProfile、torsoSection、pelvicSurface、halfPelvis、stanceHeight、inguinalRecess、adductorWidth、legCenter、halfDepth、thighSurface、cutHeight、courseOffset、courseHeight、courseAtHeight、legAzimuth、legPoint、legSectionPoint | 以 landmarks 及加權 harmonic tangent 建立 piecewise cubic Hermite profile；以參數角／高度建立腿部橫截面；加入 pelvis、groove、adductor 局部場；以 U-shape course remapping 對齊 seam；legSectionPoint 以最多六次 fixed-point correction 逼近指定 world-height slice。 | 是 rest geometry 與碰撞查詢的共同基準，必須保留其數學輸出或經驗證等價的表示；有限次迭代不是收斂證明。 |
 | Grid／stocking／rise topology（39,538–39,886） | closeNormalSeam、grid、briefWaist、riseHeight、tightsForm、tightsSupport、tightsGeometry、createLeg、riseStitches、joinKnitNormals | grid 建立 indexed triangles 與 UV；tightsGeometry 建兩張腿部 UV chart 和跨 rise bridge bands；riseStitches 將 rest position 分量量化至 1e-5 後合併 coincident vertices，再依真實 triangle edges 建鄰接圖；joinKnitNormals 累加 incident face cross products 並同步 copies 的 joined normals。 | 必須保留 UV chart 與 physical topology 分離、跨 chart shared node、copy 同步及 area-weighted joined normal。computeVertexNormals 不會自動焊接分離 UV charts。 |
 | Pelvic saddle／briefs／skirt rest geometry（39,887–40,467） | abdomenAzimuth、saddleRail、saddleCrown、saddleNormal、saddleSection、acrossSaddle、saddleRow、sew、bind、foldDepth、pleating、waistFit、fittedPleat、waistbandTop、waistSeamHeight、waistbandEase、waistRadius、waistSupport、fittedWaistRadius、updateHemFacing、hemAttachment、abdomenChart | 根據 body profile 與 saddle rails 建立連接曲面；以 fittedPleat 的 angular sectors、fold ridge／gutter、hem depth、waist fit 與 support envelope 建立預設裙型；updateHemFacing 產生裙擺內側面；hemAttachment 將 hit 映回 skirt triangle。 | 預設 skirt cut、waist、pleat、hem、panel order 都是顯示語意；不移植切換裙型或替代材質 UI，但不能因不做 UI 而省略預設 geometry。 |
@@ -601,7 +600,8 @@ silk 的三類 texture 建立路徑不同：
 | Camera／ray／pull input（41,749–42,783） | positionCamera、constrainFocus、updateLens、resize、zoomAnchor、placeZoom、zoomAt、updateRay、hitCloth、parkPatch、risePatch、beginGrab、legPatch、startOrbit、capturePointer、targetFromVector、finishOrbit、release | 建 orthographic camera；NDC pointer ray 對可互動 objects 做 nearest hit；以 triangle barycentric 定位 patch；camera-forward drag plane 將 pointer move 轉為 local target；legPatch 依 UV／鄰接權重選取 nodes，risePatch 沿 stitched graph 擴展；release 將 patch 交回彈簧回復。 | 保留 pull interaction、nearest blocker、UV／barycentric mapping 及 cloth response；glove geometry 不是輸入成立的必要條件。 |
 | Stocking／body collision（43,033–43,324） | clearLegSurface、clearPatchFaces、physics | clearLegSurface 在 257 height rows × 128 angular samples 的 radial collider 上插值半徑並投影出表面；clearPatchFaces 用每 quad 的三條 edge midpoint 及兩個 triangle centroid 檢查 face interior，最多三輪 serial in-place correction，再重做 own／peer node projection；physics 執行 spring／neighbor coupling／damping、integration、collision 與 dressHull.deposit。 | 保留 own／peer collider 及 face-interior correction 語意；它不是 continuous collision detection。CPU → GPU 若改為 gather／parallel update，不能只保留函式名稱就聲稱數值等價。 |
 | Load response／normal／strain（43,325–43,510） | poseTravel、setLegPose、tickReflex、settleReflex、updateContactSkin、updateMeshStrain | 拉力觸發 thigh pose response，並同步改變 skin、cloth rest geometry 與 collider rows；updateContactSkin 依 cloth-skin separation 改變局部 skin；updateMeshStrain 對一般 patch 計算 tangent-frame area ratio／axial ratio，rise patch 比較 graph edge extension。 | 這些函式改變原始頁面可見 silhouette、contact 與 shader stretch attribute；若目標是保留完整 pull response，不能無理由刪除。stretch attribute 是視覺 strain descriptor，不是完整織物本構模型。 |
-| Off-scope UI／audio／tear／helper | setGarmentTab、updateFabricLabel、syncFabric、paintSwatch、buildSwatches、clothSound IIFE、playMusic、updateMusicButton、gloveSection、finger、poseHand、drawLadders、projectRiseTear、tear、openingField、openAt、updateTearRelief、undoTear、repair、setExplore、setImmersive 等 | 服裝／denier／elastic options、音訊播放、手套 helper mesh、tear stamp／repair、展示面板及沉浸 UI。 | 不移植 settings list、背景音樂、手／手套模型、撕裂破洞與修補流程；仍保留不依賴這些功能的 drag event 和 garment physics。Cloudflare challenge／beacon 不屬於 3D 語意。 |
+| Main frame orchestration（43,825–43,888） | animate | 以 requestAnimationFrame 排程；隱藏頁面時暫停；計算 display dt 並累積 1/90 s fixed steps；每個 substep 依序 clear dress hull、更新 stocking physics、更新 skirt drape；substeps 後 flush skirt render mesh、更新 body transform、contact／strain／normals、yarn shadow，再 renderer.render。 | 這是跨 solver 的主資料流；GPU dispatch／worker 移動計算時必須保留各 substep 讀寫時刻與 barrier，不能因平行化而交換 dressHull.deposit 與 drape.step。 |
+| Off-scope UI／audio／tear／helper | setGarmentTab、updateFabricLabel、syncFabric、paintSwatch、buildSwatches、playMusic、updateMusicButton、gloveSection、finger、poseHand、drawLadders、projectRiseTear、tear、openingField、openAt、updateTearRelief、undoTear、repair、setExplore、setImmersive 等 | 服裝／denier／elastic options、背景音樂、手套 helper mesh、tear stamp／repair、展示面板及沉浸 UI。clothSound IIFE 的 begin／play／pulse／drag／contact 則是獨立的互動音效／haptic 路徑，不等同背景音樂。 | 排除 user 明確指定的背景音樂、settings list、手／手套模型、撕裂破洞與修補流程；不要因此把絲襪拖曳音效一併當成已被要求移除。若保留互動音效，只移除依賴 tear 的 rip cue；不必移植聲音設定面板。Cloudflare challenge／beacon 不屬於 3D 語意。 |
 
 #### 9.12.1 幾何函式的數學責任
 
@@ -782,7 +782,17 @@ native 可以將 particle／patch update、裙布 PBD、normal reduction 或 pic
 - [WebGLRenderer.js](https://github.com/mrdoob/three.js/blob/r174/src/renderers/WebGLRenderer.js)：scene projection、renderObject、double-sided transparent two-pass、render target routing。
 - [WebGLPrograms.js](https://github.com/mrdoob/three.js/blob/r174/src/renderers/webgl/WebGLPrograms.js)：shader parameter 與 program cache key。
 - [WebGLTextures.js](https://github.com/mrdoob/three.js/blob/r174/src/renderers/webgl/WebGLTextures.js)：texture upload、sampler state、render-target texture。
-- [RenderTarget.js](https://github.com/mrdoob/three.js/blob/r174/src/core/RenderTarget.js)：render target resource definition。
+- [Matrix4.js](https://github.com/mrdoob/three.js/blob/r174/src/math/Matrix4.js)：lookAt basis、matrix multiplication、orthographic projection。
+- [Vector3.js](https://github.com/mrdoob/three.js/blob/r174/src/math/Vector3.js)：homogeneous point transform、direction transform、quaternion transform、project／unproject。
+- [ShaderMaterial.js](https://github.com/mrdoob/three.js/blob/r174/src/materials/ShaderMaterial.js)：custom shader、uniforms、forceSinglePass default。
+- [WebGLProgram.js](https://github.com/mrdoob/three.js/blob/r174/src/renderers/webgl/WebGLProgram.js)：shader prefix、compile、link。
+- [WebGLRenderTarget.js](https://github.com/mrdoob/three.js/blob/r174/src/renderers/WebGLRenderTarget.js)：WebGLRenderTarget concrete class。
+- [RenderTarget.js](https://github.com/mrdoob/three.js/blob/r174/src/core/RenderTarget.js)：render target defaults including samples and mipmaps。
+- [Texture.js](https://github.com/mrdoob/three.js/blob/r174/src/textures/Texture.js)：texture version、needsUpdate、UV transform。
+- [CanvasTexture.js](https://github.com/mrdoob/three.js/blob/r174/src/textures/CanvasTexture.js)：canvas-backed texture constructor。
+- [TextureLoader.js](https://github.com/mrdoob/three.js/blob/r174/src/loaders/TextureLoader.js)：ImageLoader completion and texture update。
+- [DataTexture.js](https://github.com/mrdoob/three.js/blob/r174/src/textures/DataTexture.js)：typed-array texture configuration。
+- [DepthTexture.js](https://github.com/mrdoob/three.js/blob/r174/src/textures/DepthTexture.js)：depth texture format and sampler defaults。
 
 ## 13. 結論
 
