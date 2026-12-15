@@ -1154,6 +1154,57 @@ render = renderRest + Σ(weight[k]*(simPos[node[k]]-simRest[node[k]]))。
 
 完成後依序更新 skirt position dirty flag、vertex normals、periodic normal seam、bounding sphere、hem facing geometry、edge shadow texture。updateHemFacing 由主 skirt surface 的 row interpolation 建 hem return/facing；pressed crease 會將 normal 往 radial direction 混合，並施加 inset/drop。hemAttachment 把 hem-facing hit 的 UV 轉成主 skirt mesh 上對應 triangle 與 barycentric weights，因此抓取 hem 與抓取 skirt 本體共用同一 solver。
 
+
+#### 14.8.5 updateAir、collide、separatePanels 的逐步實作式
+
+**updateAir(time,strength)**
+
+- Gust period 固定為 2 s；phase=time mod 2。當 strength=0 或 phase>1.24 時，回傳 false，不產生風場。
+- cycle=floor(time/2)。只有 cycle 改變時才更新方向及每個 column 的 delay/exposure：
+  - heading=.43+.49*sin(2.39*cycle)+.14*sin(.81*cycle)
+  - windX=cos(heading)、windZ=sin(heading)
+  - 對 column i，從該 column 的 rest x/z（z 先減 dressHull.centerZ）計算 along=windX*x+windZ*z。
+  - flowDelay[i]=.09*(along+1.25)
+  - exposure[i]=.81-.19*along/sqrt(x*x+z*z)。原始 rest points 不在軸心；native 若允許外部幾何，仍應對分母作有效性檢查。
+- 每個 column 的當前相位 t=phase-flowDelay[i]；包絡 envelope=smooth(0,.20,t)*(1-smooth(.51,.94,t))。
+- 擾動項 variation=1+.115*sin(4.9*t+.65*cos(i/N*TAU))+.055*sin(8.3*t+i/N*TAU*2)。
+- airSpeed[i]=(4.58+.12*sin(1.37*cycle))*strength*envelope*variation*exposure[i]；回傳值為「所有 column 的最大 airSpeed 大於 .00001」。這個 return 表示本次是否實際有足夠風力，不代表 UI 的風開關狀態。
+
+**collide(buffer,floatOffset,pad)**
+
+1. 讀取位置 x=buffer[i]、y=buffer[i+1]、z=buffer[i+2]；以 rz=z-dressHull.centerZ、r=sqrt(x*x+rz*rz) 取得相對裙擺中心的 radial coordinate。
+2. 有效 padding 隨腰部 fitting 變化：padding=pad+(seamThickness-pad)*waistFit(y)。
+3. 查詢 radius=dressHull.sample(x,y,z)+padding。
+4. 只有 r<radius 且 r>1e-6 才投影；令 s=radius/r，寫回 x*=s、z=dressHull.centerZ+rz*s。y 不變。
+5. 當 r 接近零時原始函式不作投影；native 可在該退化情況定義穩定 fallback，但不可任意選方向造成 seam 跳動。
+
+這個 collision 是固定 y 截面上的 radial projection，不是 3D sphere collision；不可把 dressHull.sample 的 hanging mode 當成 collision radius。
+
+**separatePanels(renderPositions)**
+
+- hemSegments=skirtColumns，rowWidth=hemSegments+1。先由 renderRest 最後一列取得每個 waist angle；azimuth 為 atan2(x,z-dressHull.centerZ)，並以 unwrap(value,near)=value+TAU*round((near-value)/TAU) 對齊到預期周向位置。
+- 從 renderPositions 第一列讀取 hem angle，unwrap 到對應 waist angle 附近。
+- 做 6 次 circumferential pairwise separation。相鄰欄的允許角距為 space=.24*(waistAngles[col+1]-waistAngles[col])；跨最後一欄至第 0 欄時將下一角加 TAU。若 overlap=space-(hemAngles[next]+turn-hemAngles[col])>0，前一欄角減 overlap/2，後一欄角加 overlap/2。
+- 以 end=hemAngles[0]+TAU 固定週期終點；依欄位順序將角度限制在前一欄至少加 .0007、且後方保留每欄 .0007 的區間，最後一欄設為 end。這避免 hem folds 在方位角排序上交叉。
+- 每一欄先把最上方 waist seam vertex 精確還原成 renderRest。由 seam 向下逐列處理；每列 y 不得高於前一列限制的 ceiling，w=smooth(2.96,seamY,y)，角度為 hemAngle+(waistAngle-hemAngle)*w。保持該 vertex 當前 radial radius，以 x=sin(angle)*radius、z=centerZ+cos(angle)*radius 重建平面位置。
+- 每個被重建的 render vertex 隨即呼叫 radial collide，padding 為 .016+renderClearance[vertex]；下一個 ceiling 設為目前 y 減 .003。因此 skirt 的周向 separation、waist seam restoration、height-dependent twist 及 collision 是有順序的串接，不能互換。
+- flush 只在 dirty 時執行：先由每個 render vertex 的 4 個 sim node ids/weights，把 sim displacement 加到 renderRest；再呼叫 separatePanels；之後標記 position dirty、重算 vertex normals、關閉週期 normal seam、更新 bounding sphere、hem facing 及 edge shadow。不可在每個 simulation node 更新時重複執行 flush。
+- reset 清除 pinch，將 pos/prev 設為 calmPose，awake=0 並標記 dirty。release 只有在 pinch 存在時才把 awake 設為 3.10，接著清掉 pinch。初始化以重力執行 208 個 1/90 s steps，將結果複製為 calmPose；這是預先計算的靜止下垂形狀，不是第一個 runtime frame 才開始從平板裙子下落。
+
+**step 的 force 與 integration 展開**
+
+前一節列出的 solver 次序再展開如下，以免把 wind、stocking pull 及 gravity 混成單一未定義 force：
+
+- forced=windy || pinch || stocking；pinch 或 stocking 狀態存在時把 awake 重設為 3.10；只有 windy 時將 awake 至少設為 .80。若 awake<=0 直接 return；否則先扣除 dt，再更新 nodes。
+- 每個 node 的 h=hem[a]、memory=3.8+12.2*(1-h)^2，初始力為 (fx,fy,fz)=(0,-7.15,0)。wind speed 取 airSpeed[a mod N]。
+- 當 speed>.005：以 left/right/up/down node positions 的差向量 cross product 建當前 normal，除以 max(.00001,|cross|)。相對風加速度為 (ax,ay,az)=(windX*speed-vx, (.20+.56*h)*speed-vy, windZ*speed-vz)，其中 v=(pos-prev)/dt。normalSpeed 是其與 normal 的 dot product；pressure=clamp(1.85*normalSpeed*abs(normalSpeed),-60,60)；drag=.49*speed；lift=.73*h^2*speed^2；徑向 outward scalar 為 .50*lift/max(.01,sqrt(x^2+z^2))，x/z 的 z 以 dressHull.centerZ 為中心。三分量 wind force 再乘 airResponse[a]。
+- 若 stocking state 存在且 stocking.held，令 d=stocking.target、o=stocking.origin，dx=rest.x-o.x、dz=rest.z-o.z，reach=smooth(2.08,max(2.45,rest.y-.12),o.y)，influence=reach*h*exp(-(dx^2+dz^2)/.52)。加力為 fx+=40*influence*d.x、fz+=40*influence*d.z、fy+=influence*(24*d.y+9*sqrt(d.x^2+d.z^2))。
+- 每個座標分量分別作 Verlet-like update：velocity=(current-prev)*exp(-dt*(pinch?4.3:3.85))；crease=(calmPose-current)*(4.5+2.5*(1-h))（有 calmPose 時，否則為 0）；accel=(rest-current)*memory+crease+forceComponent；pos=current+velocity+accel*dt^2；prev=current。
+- constraints 三輪照 §14.8.2 的 link order 執行；奇數輪反轉 edge index。每輪結束後套用 pinch pins，再對所有 mobility 非零 nodes 呼叫 collide(pos,3*a,.021+clearance[a])。
+- 只有 calmPose && !forced && awake<.24 時進入 quiet tail；以 remaining=smooth(0,.24,awake)、previous=smooth(0,.24,awake+dt)、mix=1-remaining/max(1e-9,previous) 同步把 pos 與 prev 往 calmPose blend。兩者都要更新，否則會額外注入錯誤速度。
+
+注意：本函式的 stocking 參數由 animate 傳入 grab state；它可能在 pointer release 後仍存在一段 patch settling period。forced 依該物件是否存在判斷，但 stocking force 僅在 stocking.held 為 true 時施加。native 若把兩個條件合併成同一個 bool，會改變 skirt quiet-tail timing。
+
 ### 14.9 Camera、pick 與專案指定的控制差異
 
 原始相機為 OrthographicCamera。positionCamera 的相機相對位置是 (7*sin(yaw)*cos(pitch), 7*sin(pitch), 7*cos(yaw)*cos(pitch))，再加 cameraFocus 並 lookAt focus。updateLens 依 stage aspect 和 overviewHeight/zoomFactor 設置 left/right/top/bottom；zoomFactor 限制在 [1,8]。zoomAnchor 先 raycast 可檢視物件，沒有 hit 時與穿過 cameraFocus 的 view plane 相交；placeZoom 依 camera world right/up basis 重新定位 focus，使 anchor 留在指定螢幕位置。
