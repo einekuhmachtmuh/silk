@@ -414,7 +414,145 @@ native **silk_jobs** worker pool 用於可獨立的初始化工作；scene build
 
 這些是結構性優化原則；沒有 profiling、GPU timing、frame capture 與畫面對照時，不能宣稱已達到最大效能或完全等價。
 
-## 9. 重要數值限制與等價性檢查
+## 9. Three.js r174 bundle 與實際 API 執行審計
+
+### 9.1 Bundle 範圍與審計界線
+
+HTML 的第三方引擎區段是 lines 1,401–38,341，將 Three.js r174 export object 指派至 `window.THREE`。renderer 亦設定 `data-engine="three.js r174"`。bundle 使用縮寫過的區域 symbol，且沒有 sourceMappingURL；因此 bundle 內部短名稱不能直接當作上游原始函式名稱。
+
+靜態索引得到 419 個 export entries、526 個具名 `function name(...){...}` 宣告及 173 個 class 宣告。這三個統計對象不同：具名 function 統計不包含 class methods、anonymous function expressions 或 arrow functions；class 數量亦不等於 method 數量。它們是程式規模索引，不代表已逐一審計全部內部函式。
+
+自製 app script 直接引用 38 個不同的 `THREE.*` API。以下核對這 38 個直接引用及其對 silk 執行結果有影響的 Three.js 內部呼叫鏈，並以官方 r174 原始碼核對。這不等於已逐函式審計 bundle 中全部 exports 或 WebGLRenderer 的所有分支；未被 silk 直接或間接執行的引擎子系統不能被描述成 silk 的功能。
+
+### 9.2 silk 實際使用的 API
+
+| 責任 | silk 實際引用的 API | 實際用途 |
+|---|---|---|
+| 場景與相機 | `Scene`、`Group`、`OrthographicCamera` | scene graph、body transform、正交投影 |
+| 數學與拾取 | `Vector2`、`Vector3`、`Matrix4`、`Quaternion`、`Plane`、`Triangle`、`MathUtils` | 座標轉換、camera plane、barycentric mapping、插值 |
+| 幾何與 attributes | `BufferGeometry`、`Float32BufferAttribute`、`BufferAttribute`、`Mesh` | parametric grid、索引、UV、normal、rest／stretch／rise attributes |
+| Shader 與面狀態 | `ShaderMaterial`、`DoubleSide`、`FrontSide` | skin／stocking／skirt 自訂 GLSL 與 face culling |
+| 貼圖 | `CanvasTexture`、`TextureLoader`、`DataTexture`、`RGBAFormat`、`RepeatWrapping`、`LinearFilter` | procedural tile、內嵌 skin texture、edge profile |
+| Shadow render target | `WebGLRenderTarget`、`DepthTexture`、`UnsignedIntType`、`NearestFilter` | 兩條腿各自的 yarn depth／coverage map |
+| Renderer | `WebGLRenderer`、`SRGBColorSpace`、`DynamicDrawUsage` | WebGL2 context、draw submission、色彩空間與動態 buffer usage |
+| Glove-only helper | `CatmullRomCurve3`、`CircleGeometry`、`LatheGeometry`、`TubeGeometry`、`MeshStandardMaterial`、`HemisphereLight`、`DirectionalLight` | 原始手套 helper mesh、材質及其燈光 |
+
+`Mesh`、`Vector3`、`Group` 等同時被多個系統使用，不能因 glove 不移植就整類刪除。相反，`CatmullRomCurve3`、`CircleGeometry`、`LatheGeometry`、`TubeGeometry`、`MeshStandardMaterial` 及 glove 專用的兩個燈光，若 native 不建立手模型，便沒有必要為這個 helper 移植。主要服裝表面使用自訂 `ShaderMaterial`，不能以 glove 的 standard material 取代。
+
+### 9.3 Scene graph 與 orthographic camera
+
+Three.js `Object3D` 將 position、rotation／quaternion、scale 及 parent-child 關係組成 local transform；`updateMatrixWorld()` 沿 scene graph 更新 world transform。camera 更新時另將 camera world matrix 的 inverse 寫入 `matrixWorldInverse`。renderer render 開始時會在 auto-update 條件成立時更新 scene 與 camera matrix，再使用 projection 與 view transform 建立 frustum。
+
+HTML 使用 `OrthographicCamera`。令 left、right、top、bottom 為 view bounds，zoom 為 z，則視野半寬及半高：
+
+$
+h_x=\frac{right-left}{2z},\qquad h_y=\frac{top-bottom}{2z}.
+$
+
+projection matrix 將此範圍映射到 normalized device coordinates；zoom 改變 view bounds，不會像 perspective projection 一樣因距離改變而改變物體投影大小。HTML 另以 camera focus 及半徑建立 camera position，並以 `lookAt()` 與 world matrix 更新 camera orientation。這是原始相機語意；native 仍須遵守專案規格：yaw／pitch 盡可能自由，右鍵沿 camera screen-right／screen-up pan，而不是照搬 HTML 的右鍵 orbit。
+
+### 9.4 Raycaster、Mesh.raycast 與 barycentric hit
+
+HTML 先把 pointer 相對 stage 的 pixel position 轉成 NDC。令 stage rectangle 為 left、top、width、height，pointer 為 x、y：
+
+$
+x_{ndc}=2\frac{x-left}{width}-1,\qquad
+y_{ndc}=1-2\frac{y-top}{height}.
+$
+
+`Raycaster.setFromCamera()` 對 orthographic camera 的 ray origin，是將 NDC x/y 與 near／far 對應的 camera-space z unproject 到 world space；ray direction 則由 camera local `(0,0,-1)` 經 camera world rotation 轉換並正規化。因此正交相機下，不同螢幕位置的 ray 方向平行，origin 隨螢幕座標平移；這與 perspective camera 的共同 camera origin、不同 ray direction 不同。
+
+`intersectObjects(objects,false)` 只測傳入陣列的物件，不遞迴其 children；各 object 的 raycast 結果最後依 world-space hit distance 由近至遠排序。silk 的 `hitCloth()` 傳入 skirt、hemFacing、waistband、upperBody、yoke、pelvicSaddle、briefs 及兩條 stocking meshes，並使用最近 hit 決定是否可抓。前層 skin／briefs 若是最近 hit，便阻止 ray 穿透到後方絲襪；hemFacing hit 會先映回 skirt surface。
+
+`Mesh.raycast()` 的執行順序：
+
+1. 若 geometry 沒有 bounding sphere，先計算它；再將 sphere 轉至 world space，做 ray-sphere broad phase 及 near／far 範圍檢查。
+2. 將 ray 乘上 mesh world matrix 的 inverse，轉入 geometry local space；若 bounding box 已存在，才再做 ray-box broad phase。
+3. 對 indexed geometry 逐個 index triplet，或 non-indexed geometry 逐三個 position vertices，做 triangle intersection。material array 時還會受 geometry groups 及 drawRange 限制。
+4. triangle hit 通過 material side 條件後，轉回 world point、計算 distance，並以 barycentric weights 插值 UV、UV1 及 vertex normal。
+
+此路徑沒有建立 BVH。triangle phase 的成本隨可測試 triangles 數量線性增加；bounding sphere／box 只是 broad phase，不是三角形空間索引。若 native 加入 BVH 或其他 acceleration structure，必須處理 skirt／stocking 動態變形後的 refit 或 rebuild，並保留 nearest-hit、material side、UV、face index、barycentric 與 blocker 語意。對本專案動態網格，不能只建立一次靜態 BVH 後永遠不更新。
+
+對 triangle 頂點 a、b、c 及 hit point p，Three.js `Triangle.getBarycoord()` 使用點積求係數。令：
+
+$
+u_0=c-a,\quad u_1=b-a,\quad u_2=p-a,
+$
+$
+d_{00}=u_0\cdot u_0,\quad d_{01}=u_0\cdot u_1,\quad d_{02}=u_0\cdot u_2,
+$
+$
+d_{11}=u_1\cdot u_1,\quad d_{12}=u_1\cdot u_2,\quad
+D=d_{00}d_{11}-d_{01}^{2}.
+$
+
+若 D 等於 0，函式把 target 設成零並回傳 null；否則：
+
+$
+\alpha=\frac{d_{11}d_{02}-d_{01}d_{12}}{D},\qquad
+\beta=\frac{d_{00}d_{12}-d_{01}d_{02}}{D},
+$
+
+並回傳 $(\lambda_a,\lambda_b,\lambda_c)=(1-\alpha-\beta,\beta,\alpha)$。這是代數上的退化判定「D 等於 0」，不是帶 epsilon 的 condition-number check；非常瘦長但非精確退化的 triangle 仍可能產生數值敏感的 weights。native 若採 epsilon threshold，需選擇能防止不穩定、又不會大量拒絕原本可用 triangles 的尺度相依容差。
+
+### 9.5 BufferGeometry、normal accumulation 與 GPU buffer 更新
+
+silk 以 `BufferGeometry` 保存 position、UV、index 及自訂 attributes。`grid(U,V,point,side)` 先建立 typed arrays，再透過 `Float32BufferAttribute` 設定 position／UV；絲襪幾何另加 `restWale`、`stretch`、`riseWeave` attributes。這些 attributes 在 CPU 記憶體中是 typed arrays；僅修改 array 並不會自動修改 GPU buffer。
+
+Three.js `BufferGeometry.computeVertexNormals()` 對 indexed geometry 逐三角形計算未正規化 face cross product，再把該向量累加到三個 vertex normal，最後對每個 vertex normalize。可寫為：
+
+$
+n_f=(p_c-p_b)\times(p_a-p_b),\qquad
+n_v=\operatorname{normalize}\left(\sum_{f\ni v}n_f\right).
+$
+
+因此這是 area-weighted accumulation，不是 unit face normals 的 arithmetic mean。non-indexed geometry 沒有共享頂點；每個 triangle 的同一 face normal 會寫入該 triangle 的三個 vertices。silk 的 indexed leg／stocking grid 接著另行 close UV seam；rise seam 再由 stitch graph 聚合兩個 UV charts 相關 triangles 的 face crosses，重寫所有 copies 的 joined normals。這幾步不能互相替代。
+
+`BufferAttribute.needsUpdate=true` 會增加 attribute version；renderer 的 `WebGLAttributes` 看到新版本後才更新 GPU buffer。第一次建立時使用 `bufferData`；之後同尺寸更新使用 `bufferSubData`。Three.js 若設定 update ranges，會先排序、合併相鄰／重疊範圍再作 partial uploads；但本頁自製 app scripts 沒有呼叫 `addUpdateRange()`，故被標記更新的 attribute 走整個 array upload 路徑。`setUsage(DynamicDrawUsage)` 只指定 buffer usage hint，不是 persistent mapping，不會自動產生 dirty ranges，也不會把 CPU simulation 改成 GPU compute。
+
+本頁短裙 hem／dynamic positions 部分使用 DynamicDrawUsage；絲襪 position、normal 及 stretch 等資料在變更後設 `needsUpdate=true`。絲襪 cloth mesh 設 `frustumCulled=false`，yarn shadow caster 亦如此，以避免變形後仍沿用不適用的舊 bounds 造成漏繪；其他需要 culling 的 mesh 則依 bounding sphere／bounding box 判斷。這解釋了為何 native 不能只更新 position 而漏掉 normal、bounds 或 draw visibility 狀態。
+
+### 9.6 WebGLRenderer、render lists、透明雙面與 shader pass
+
+`WebGLRenderer` 初始化時請求 WebGL2；這個 r174 版本不支援 WebGL1。HTML 明確設定 alpha、antialias、high-performance power preference、preserveDrawingBuffer=false，並將 renderer output color space 設成 sRGB。建立 context 失敗時 app 顯示錯誤面板並重新 throw，而不是建立 software-rendering fallback。
+
+每次 `renderer.render(scene,camera)` 大致依序：
+
+1. 更新 scene／camera world matrices（在 auto-update 開啟時），計算 projection-view frustum。
+2. 遞迴 scene graph，跳過 invisible 或 layer 不匹配的物件；依 bounding volume 做 frustum culling，收集 lights、shadow casters 及 mesh render items。
+3. 將 render items 分成 opaque、transmissive、transparent lists，依 group order、object renderOrder 及 z sort。
+4. 執行 shadow maps；再依 material 類別提交 opaque、transmissive、transparent draw calls。
+5. per object 設 modelView matrix、normal matrix，綁定 geometry attributes／index、shader program、textures、uniforms 及 render state，最後呼叫 GL draw。
+
+透明 stockings 的 material 明確為 `transparent=true`、`depthWrite=false`、`side=DoubleSide`、`forceSinglePass=false`，兩腿 renderOrder 是 1／2。r174 的 transparent DoubleSide 且 forceSinglePass=false 路徑會分別提交 back-side 與 front-side draw，再還原 material side；因此不能把原始材質簡化描述成「一次雙面透明 draw」。opaque skin／briefs 與 transparent stocking 的 depth-write、排序與 pass 數量不同。D3D11 原生優化可改變 pass 結構，但必須核對 front/back shading、blend、depth test/write、render order 與兩層絲襪的疊合結果。
+
+### 9.7 Texture、render target 與 skin yarn shadow
+
+silk 的三類 texture 建立路徑不同：
+
+- 衣料 procedural tiles 由 Canvas 2D 產生，再用 `CanvasTexture` 建立；主要 tile 設 RepeatWrapping，anisotropy 受 renderer capability 上限裁切。預設短裙使用 brushed-wool 512×512 tile；魚網、蕾絲、tartan 亦在 wardrobe 初始化時建立，但本專案固定預設黑色款，不需要建立 alternate swatches。
+- skin 的 `photo`、`grain`、`dermis` 是 `TextureLoader` 載入的 data URI（base64 內嵌於 silk.html），不是遠端 URL。grain／dermis 設 repeat wrapping 及 anisotropy。native 依專案規定可把相同圖像資料解碼為執行檔旁的 textures assets；不可把內嵌 data URI 說成 HTML 從 textures 資料夾載入。
+- 192×1 edge profile 使用 `DataTexture` 與 `RGBAFormat`，以 RepeatWrapping／LinearFilter 供 skin shader 查詢 skirt hem 的高度與半徑。
+
+原始 yarn shadow 並不等同 tear relief。它為每條腿建立一個 1024×1024 `WebGLRenderTarget`，附 `DepthTexture(UnsignedIntType)`，depth／color sampling 使用 NearestFilter，且不產生 mipmaps。caster scene 用獨立 `ShaderMaterial` render stocking geometry，輸出 intact yarn coverage 及額外 frayed coverage；skin shader 再用 `yarnLightMatrix` 投影座標，讀取 depth／coverage，執行 3×3 weighted taps，將紗線遮蔽與接觸感加到皮膚 shading。target 更新以 cloth position attribute version、integrity texture version、fabric color／denier 及 light direction 等 dirty state 判斷，不是每個 frame 無條件重畫。
+
+必須區分：
+- **基礎 yarn shadow**：完整絲襪本身的 yarn coverage/depth 所形成的皮膚遮蔽；即使沒有 holes，caster shader 的 intact coverage 仍有輸出，skin shader 亦仍取樣。若要還原原始皮膚與絲襪的顯示效果，這項不能只因本專案不做破洞就整體刪除。
+- **tear-specific 增量**：integrity green channel 代表 opening；相鄰 opening 導出的 frayed／loose yarn coverage，以及 `updateTearRelief()` 的 opening field blur、skin/cloth relief、collider radius relief。這些依賴 tear／hole，符合本專案明確排除項目，可不移植。
+
+### 9.8 對 native 的實際影響
+
+- `Raycaster/Mesh.raycast` 若在高密度動態 mesh 上使用，triangle linear scan 可能成為 CPU picking 成本；native 可用動態 BVH／分區加速，但要維護變形 bounds 並保持 hit filtering 與 barycentric attribute interpolation。
+- Three.js 的 buffer update 是 CPU typed array → version dirty flag → WebGL bufferData/bufferSubData → vertex attribute binding。native 若直接由 GPU compute 寫入 render buffer，可省掉 readback／upload，但需確保 consumer dispatch／draw 的 resource state、同步及 ping-pong 正確；若仍由 CPU 修改，需使用合理 dynamic buffer strategy，避免每 frame 重建 resources。
+- `DynamicDrawUsage` 只是 GL usage hint，並不構成最佳化證明；native 的 D3D11 dynamic/default/immutable usage 應依資源寫入者、更新頻率、是否要 CPU map、是否由 compute shader 輸出分別決定。
+- `computeVertexNormals()` 在 CPU 對 indexed mesh 做面積加權累加。若改為 GPU reduction／compute，需保留 triangle winding、area weighting、degenerate normal fallback、UV seam copy sync 與 joined rise normal 的累加集合。
+- 原始 renderer 的 transparent double-sided two-pass 可成為 draw-call 成本；若 native 改一個 pass，需實際核對背面法線／光照及透明混合結果，不可只以 draw count 較少宣稱等價。
+
+### 9.9 Three.js 審計界線
+
+本次以完整 bundle export table 與 app 對 `THREE.*` 的直接引用建立使用清單，並核對與 silk 執行結果直接相關的 upstream r174 實作：Object3D／Camera／OrthographicCamera、Vector／Matrix／Quaternion、BufferGeometry／BufferAttribute、Mesh.raycast、Raycaster、Triangle、WebGLAttributes、WebGLGeometries、WebGLRenderLists、WebGLRenderer、render targets 與 texture upload。仍未逐一人工審閱 bundle 內全部 exports、全部 class methods、未被 app 呼叫的 loader／audio／animation／renderer extension 等其他子系統。由於 bundle 沒有 source map 且內部 symbol 被縮寫，完整引擎函式審計不能以「已核對所有 app-facing call paths」冒充完成。此一限制應保留為未完成事項，不影響本節對 silk 實際使用路徑的核對結論。
+
+## 10. 重要數值限制與等價性檢查
 
 1. **Hermite**：landmark x 必須嚴格遞增；區間寬度不得為零。harmonic tangent 不是任意輸入下的全域 shape-preserving 證明。
 2. **Normal**：cross product 長度可能為零；normalize 前需有 fallback。area-weighted normal 與 unit-face average 不同。
@@ -427,7 +565,7 @@ native **silk_jobs** worker pool 用於可獨立的初始化工作；scene build
 9. **Shader detail**：fwidth 只描述 screen-space derivatives，並不代替完整 texture mipmapping；視距、解析度、anisotropy、normal frequency 都會影響結果。
 10. **Performance claims**：沒有 profiling 與 GPU capture 時，只能指出潛在成本與可用 gating，不能宣稱某一方案一定更快。
 
-## 10. 對 native 專案有用的語意清單
+## 11. 對 native 專案有用的語意清單
 
 ### 必須保留或以更精確方式實現
 
@@ -445,16 +583,16 @@ native **silk_jobs** worker pool 用於可獨立的初始化工作；scene build
 - 背景音樂與其自動播放／toggle 流程。
 - 設置面板、材質選單、denier／elastic 可調 UI、裙料切換。
 - 手／手套模型；只需輸入拖曳功能與正確的 garment response。
-- Tear、hole、undo、repair、tear relief、frayed-yarn shadow。
+- Tear、hole、undo、repair、tear relief，以及 tear-specific 的 frayed／loose-yarn coverage 增量。
 - 其他絲襪花色、魚網／蕾絲 pattern、其他裙料及其 swatches。
 
-原始 HTML 的 yarn shadow pass 是針對 tear integrity、frayed yarn 與 partial transmission 設計；本專案既然不做 tear／hole，該 pass 的主要語意依賴已不存在。不能因此直接推論所有絲襪 self-shadow 都不重要；但原始 tear-specific coverage/depth pass 不屬於必須移植的功能。skirt hem edge profile 是另一個獨立機制，仍可用來呈現裙擺對腿部的柔和遮蔽。
+原始 HTML 的 yarn shadow 同時含基礎 intact-yarn depth／coverage 與 tear 後的 frayed-yarn 增量。前者即使完整絲襪沒有破洞仍會投影到 skin shader，為還原原始服裝遮蔽應保留；依賴 integrity opening 的 loose/frayed yarn 增量及 updateTearRelief() 才是本專案可省略的 tear-specific 流程。skirt hem edge profile 是另一個獨立機制，仍可用來呈現裙擺對腿部的柔和遮蔽。
 
-## 11. 原始碼索引與來源
+## 12. 原始碼索引與來源
 
 以下連結均指向本文件查核時的 repository source。原始 HTML 行號以該 blob 為準。
 
-### 11.1 原始 silk.html
+### 12.1 原始 silk.html
 
 - [silk.html（完整原始頁面）](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html)
 - [Procedural textile texture generator，lines 38,342–38,600](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L38342-L38600)
@@ -463,7 +601,7 @@ native **silk_jobs** worker pool 用於可獨立的初始化工作；scene build
 - [Tear relief 與 yarn shadow，lines 41,349–41,536](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L41349-L41536)
 - [Camera、ray picking、grab、physics、interaction 與 animate，lines 41,537–43,888](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L41537-L43888)
 
-### 11.2 Native source
+### 12.2 Native source
 
 - [Geometry／profile／mesh construction](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/geometry.c)
 - [Stitch representative graph](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/stitch.c)
@@ -477,13 +615,13 @@ native **silk_jobs** worker pool 用於可獨立的初始化工作；scene build
 - [Scene build dependency order](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/scene.c)
 - [Brushed-wool texture generator](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/wool.c)
 
-### 11.3 專案文件與規則
+### 12.3 專案文件與規則
 
 - [SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md)：原始 HTML 的完整執行與數學分析。
 - [NAMING_CONVENTIONS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md)：C／HLSL 命名與跨語言資料規則。
 - [GITHUB_MARKDOWN_LATEX_RULES.txt](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/GITHUB_MARKDOWN_LATEX_RULES.txt)：本文件的 inline／display math 格式依據。
 
-## 12. 結論
+## 13. 結論
 
 對 native 專案最有價值的不是照搬 HTML 的 UI 或 Three.js 結構，而是保留其幾何與資料流語意：共用 rest surface、rise stitched topology、patch-based stocking pull、camera-facing drag plane、skirt low-resolution simulation 到 high-resolution render mapping、radial contact hull、anisotropic yarn shading，以及 fixed-step 的跨服裝資料相依。
 
