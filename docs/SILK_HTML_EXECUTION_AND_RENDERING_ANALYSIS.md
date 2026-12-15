@@ -271,14 +271,22 @@ briefs 的 waist 及 leg openings 最後使用 bind() 生成截面厚度。每�
 
 所有主要 shader 共用下列函式：
 
-- band(phase)：週期 cosine weave function，乘上依 fwidth(phase) 的 exponential footprint attenuation。遠離鏡頭時降低超出 pixel sampling frequency 的高頻線條，抑制 aliasing。
-- hash()、noise()：由 fractional coordinates 及鄰點 smooth interpolation 建立 value noise。
-- bell()：Gaussian scalar field。
+- band(phase)：週期 cosine weave function，乘上依 fwidth(phase) 的 exponential footprint attenuation。令 q 為傳入的 phase，則 $B(q)=\cos(2\pi q)\exp(-3.2\,fwidth(q)^2)$。遠離鏡頭時降低超出 pixel sampling frequency 的高頻線條，抑制 aliasing。
+- hash()、noise()：hash 將 fractional coordinate 映成 scalar pseudo-random value；noise 先以 $f\leftarrow f^2(3-2f)$ 平滑 cell 內座標，再對四個 lattice hash 值做 bilinear interpolation。
+- bell()：Gaussian scalar field，$G(x;c,r)=\exp(-((x-c)/r)^2)$；r 為正的空間尺度。
 - hemLight()：按 world point 的 polar azimuth 取樣 edgeTexture，還原 skirt hem height、radius 與 air gap，再計算布料下方的 illumination transition。
 - studioDirection()、keyLight()、edgeLight()、sightLine()：定義固定 studio light、檢視燈及 camera viewing direction。
 - seatCavity()、seatContact()：根據位置及 normal 對骨盆／腿後側遮蔽與接觸區域做 lighting attenuation。
 
-hemLight() 取樣的是短裙 edgeTexture，不等同 shadow map。它依最低 skirt edge 的高度與半徑建立解析式陰影／透光邊界近似。
+hemLight() 取樣的是短裙 edgeTexture，不等同 shadow map。令取樣 channel 為 $(e_h,e_r)$，令 $r=(p_x,p_z+0.048)$，則 $h=2.1+1.9e_h$、$a=\min(0.55,\max(0,1.95e_r-\lVert r\rVert))$、$b=h-p_y$。它先計算 legacy illumination：
+$
+L_0=0.50+0.36S(-0.018,0.11+0.36a,b)+0.14S(0.012,0.05+0.18a,b)
+$
+再計算 opening illumination：
+$
+\eta=0.10+0.59a,\qquad L_1=0.52+0.12a+0.43S(-\eta,0.25+\eta,b)+0.05S(0,\eta,b)
+$
+最終值為 $L=(1-S(2.64,2.99,p_y))L_0+S(2.64,2.99,p_y)\min(1,L_1)$。這是依最低裙擺輪廓估算的解析式陰影／透光邊界近似。
 
 ### 7.3 Skin material
 
@@ -286,7 +294,7 @@ photo、grain、dermis 三個 raster textures 以 data URI 內嵌於 HTML，再�
 
 skinAtUV() 讀取 dermis 的不同尺度 sample，分出 blood／perfusion、pigment 及 follicle height 等 channel，組成 albedo；grain sample 與 dermis blue-channel 差分形成 tangent／bitangent slope，擾動 skin normal。roughness 由 dryness、field 與 broad sample 混合並 clamp 至 0.37…0.64。
 
-illuminateSkin() 混合 direct diffuse、subsurface-like scatter、兩組 dielectric microfacet reflection、edge light、上身 fill 及 rear softbox。skinReflection() 使用 half vector、normal/view/light dot products 及 roughness 形成反射 lobe。它是此頁自訂的近似 shading model，不應稱為完整物理正確的 skin BSSRDF。
+illuminateSkin() 混合 direct diffuse、subsurface-like scatter、兩組 dielectric microfacet reflection、edge light、上身 fill 及 rear softbox。skinReflection() 由 half vector $H=(L+V)/\lVert L+V\rVert$、normal/view/light dot products 及 roughness 建立近似 microfacet lobe；其後再加入 Fresnel 與 visibility attenuation。這是此頁自訂的近似 shading model，不應稱為完整物理正確的 skin BSSRDF。
 
 腿部 skin fragment 另按 UV／height 計算 knee warmth、inner thigh、back knee、patella hollow 及 thigh form，並在上端混合 pelvicSkin。最後乘以 hemLight 與 seatContact，輸出不透明 skin color。
 
@@ -312,9 +320,14 @@ $$
 r(e)=\frac{1}{1+2.65\min(5,\max(0,e))}
 $$
 
-其中 e 是頂點 stretch attribute。拉伸越大，保留的纖維 coverage 越小。絲襪 density 再加入 knit、slub、loops、tear lip、pattern coverage 及 denier 相關項目。非 patterned fabric 使用 thin-sheet 轉換；patterned fabric 使用 yarn coverage 與 thread relief。最後 alpha 為 intact mask 乘上 density，且 clamp 至 0…0.98。
+其中 e 是頂點 stretch attribute。拉伸越大，保留的纖維 coverage 越小。絲襪 density 再加入 knit、slub、loops、tear lip、pattern coverage 及 denier 相關項目。非 patterned fabric 使用 thin-sheet 轉換；patterned fabric 使用 yarn coverage 與 thread relief。非 patterned fabric 的 thin-sheet coverage 為 $\alpha_s=1-(1-\min(0.992,\max(0.001,\rho)))^{r(e)}$；patterned fabric 則為 $\alpha_p=\rho(0.60r(e)+0.40\sqrt{r(e)})$。兩者依 patterned uniform 混合，另加 non-patterned stretched-knit correction；最終 fragment alpha 為 $\min(0.98,\max(0,\rho I))$，其中 I 是 integrity mask 的 surviving-yarn channel。
 
-黑色與 ivory dye 分別選擇不同 base color。反射方向性由 UV screen derivatives 建立切線，投影 restWale 到表面切平面，再計算 wale／course frame。stripReflection() 使用 half vector 在兩個切線方向上的 slope，形成長軸與短軸不同寬度的高光；softbox、silk lobe 及 rim light 分別相加。這是各向異性 yarn highlight，而不是 isotropic Phong highlight。
+黑色與 ivory dye 分別選擇不同 base color。反射方向性由 UV screen derivatives 建立切線，投影 restWale 到表面切平面，再計算 wale／course frame。令 $W$ 為 wale 單位切線、$T=W\times N$ 為 course frame、$H=(L+V)/\lVert L+V\rVert$，則 stripReflection() 計算：
+$
+s=\left(\frac{H\cdot T}{w},\frac{H\cdot W}{\ell}\right),\qquad
+R=\exp(-s\cdot s)S(-0.15,0.30,N\cdot L)S(0.16,0.70,N\cdot H)
+$
+其中 w 與 $\ell$ 分別是 course、wale 方向的 lobe width。softbox、silk lobe 及 rim light 分別相加。這是各向異性 yarn highlight，而不是 isotropic Phong highlight。
 
 patterned material 另外由 yarn coverage 的 screen derivative 推算坡度，再沿 surface normal 偏移，形成微細 thread relief。當圖案細節已小於 screen pixel 時，fwidth 會降低該細節的可見度，避免遠距離 moiré。
 
@@ -330,11 +343,34 @@ skirtPile 重用 skirt geometry，vertex position 沿 normal 偏移 .0048；frag
 
 ### 8.1 fittedPleat 幾何
 
-短裙 render grid 為 576 columns × 36 rows。u 跨 18 個 pleat sectors；v 從 waistband 向 hem。每一 sector 依 fold landmarks 建立 phase warp，另加多組週期 sinusoid 產生褶線偏移及 panel sag。
-
-令 sector 內 phase 為 f、pleating amount 為 A(v)，fold curve 的 phase 對應為 F(f)，則局部相位會從 f 向 F(f) 插值。角度 a 再加上 v-dependent twist 及週期擾動。width、depth 依 v 和 $\sin(\pi v)$ 變化，並換算成 radial direction。y 位置由 waistband seam 與 hem base 之間插值，再加 arc、panel sag、fold depth 及 hem balance。
-
-半徑則先計算 valley support，再由 fold layer 分配 separation；waistFit 會將上段半徑漸進拉到 fitted waist radius。此設計把褶線形狀、裙擺外擴、腰部貼合與 collision support 放在同一個幾何函式內。
+短裙 render grid 為 576 columns × 36 rows。u 跨 18 個 pleat sectors；v 從 waistband 向 hem。每一 sector 依 fold landmarks 建立 phase warp，另加多組週期 sinusoid 產生褶線偏移及 panel sag。令 $s=\min(17,\lfloor18u\rfloor)$、$f=18u-s$、$A=A(v)$、$F(f)$ 為 fold curve 的 phase 對應，則：
+$
+\phi=f+A(F(f)-f),\qquad b=\frac{2\pi(s+\phi)}{18},\qquad d=1-v
+$
+角度及截面為：
+$
+a=b+0.130+0.050v+0.030d\sin(3b+0.62)+0.017d\cos(5b+v)
+$
+$
+w=1.123-0.353v-0.077v^2+0.032\sin(\pi v),\quad
+q=0.700-0.272v-0.071v^2+0.053\sin(\pi v)
+$
+$
+r_0=\sqrt{(w\sin a)^2+(q\cos a)^2},\qquad
+n_x=\frac{w\sin a}{r_0},\quad n_z=\frac{q\cos a}{r_0}
+$
+高度偏移由 arc、panel sag、fold depth 及 hem balance 組成：
+$
+y=2.978+(y_s-2.978)v+d^{1.35}(0.56A_r+0.68A_s+0.012(1-F_d)+A_h)
+$
+其中 $y_s$ 是方向 $(n_x,n_z)$ 的 waist seam height；$A_r=0.047\sin(3a+0.45)+0.024\sin(5a-1.1)+0.013\cos(8a)$；$A_s=-0.032\sin^2(\pi\min(1,\max(0,(f-0.29)/0.71)))$；$F_d$ 為 foldDepth(f)；$A_h=-0.054+0.015(1-\cos a)+0.008\sin^2a$。
+令 hull support $h$ 為 dressHull.sample$(n_x,y,z_c+n_z$, true)+0.023，fold lip $l=0.128A(0.94+0.06\sin(3b+0.4))$，gutter $g=r_0-0.099A$，則 valley radius 與 layer separation 為：
+$
+r_v=\frac{g+h+\sqrt{(g-h)^2+0.035^2}}{2},\qquad
+\delta=\min(l,\max(0.034A,r_0+0.023A-r_v)),\qquad
+r=r_v+\delta F_d
+$
+最後以 waistFit(y) 將半徑混合至 fittedWaistRadius(y,n_x,n_z)+seamThickness。position 為 $(n_xr,y,z_c+n_zr)$。
 
 ### 8.2 dressHull 的 polar envelope
 
@@ -360,7 +396,11 @@ deposit(x,y,z) 將 tights patch 的變形節點向 hull contact field 投影。�
 
 ### 8.4 waistband、hem facing 與 abdomen
 
-waistband top 是以方向 nx/nz 決定的非水平曲線。waistRadius 以 torso section 的橢圓截面求 ray radius；若 ray equation 的係數 a 為零則公式退化，而有效的水平截面 width/depth 為正，正常方向不會落入該情況。waistSupport 取 skin 與 dressHull 支撐的較大半徑，再於 tightsTop 上方逐步淡出外層 garment support。
+waistband top 是以方向 nx/nz 決定的非水平曲線。waistRadius 以 torso section 的橢圓截面求 ray radius。令橢圓半寬為 w、半深為 d、中心 z 為 c，射線方向 $(n_x,n_z)$ 為單位向量，$o=z_c-c$，則 $A=n_x^2/w^2+n_z^2/d^2$、$B=o n_z/d^2$，外側交點半徑為：
+$
+r_w=\frac{-B+\sqrt{B^2+A(1-o^2/d^2)}}{A}
+$
+若 A 為零則公式退化，而有效的水平截面 width/depth 為正，正常方向不會落入該情況。waistSupport 取 skin 與 dressHull 支撐的較大半徑，再於 tightsTop 上方逐步淡出外層 garment support。
 
 fittedWaistRadius 用上下 y ± .021 的 chord average 修正 seam 附近半徑突變。waistband geometry 從 skirt 最上排褶面取點，沿曲線向上翻折並形成 seam thickness；這是實際幾何轉折。
 
@@ -376,7 +416,7 @@ drape solver 在 skirt render mesh 之外建立較稀疏的 simulation grid。fo
 
 每節點保存 rest、current pos、previous pos、mobility、hem weight、collision clearance 及四個方向的 neighbor indices。初始 position 由 fittedPleat 直接取樣。節點面積以水平與垂直差向量的外積範數乘 .25 估算；平均面積用於調整 mobility。hem weight 越高（靠近固定腰部）mobility 越低，質量與 air response 也依 row 調整。
 
-每條 link 保存兩端 node、rest length 及 stiffness。links 包含水平相鄰節點長度約束、水平隔一個節點的 bend／長度約束、同 fold phase 的柔性記憶連接、垂直相鄰與斜向 shear 連接，以及垂直隔一 row 的 bending 連接。因此 solver 並非只用水平／垂直 structural springs；它有 shear、bend 及跨 fold phase 的軟連結。
+每條 link 保存兩端 node、rest length 及 stiffness。水平相鄰節點的 stiffness 為 .86；水平隔一個節點為 .21；跨一個 pleat phase group 的記憶連接為 .042；垂直相鄰節點為 .95；兩條斜向 shear links 各為 .38；垂直隔一 row 的 bending link 為 .35。因此 solver 並非只用水平／垂直 structural springs；它有 shear、bend 及跨 fold phase 的軟連結。
 
 ### 9.2 render mesh 對 simulation nodes 的映射
 
@@ -398,7 +438,7 @@ stillAir 勾選時 windStrength 為 0；一般為 1，reduced-motion 時為 .32�
 
 ### 9.4 Verlet integration 及外力
 
-每個可動 node 的初始 acceleration 包含 y 方向 gravity -7.15。若有 wind，依鄰節點差向量估計 surface normal；由 wind vector 減去目前 Verlet velocity，取其 normal component 得 normalSpeed。pressure 與 normalSpeed 的平方關係並 clamp 到 -60…60；drag 與 wind speed 成正比；lift 與 hemWeight 平方及 wind speed 平方成正比；另有 radial outward component。
+每個可動 node 的初始 acceleration 包含 y 方向 gravity -7.15。若有 wind，依鄰節點差向量估計 surface normal；由 wind vector 減去目前 Verlet velocity，取其 normal component 得 normalSpeed。pressure 為 $P=\min(60,\max(-60,1.85s_n|s_n|))$，其中 $s_n$ 是相對空氣速度在表面 normal 上的分量；drag magnitude 為 $0.49s$，lift 為 $0.73h^2s^2$，其中 s 是 local gust speed、h 是 hem weight；radial outward coefficient 為 $0.50L/\max(0.01,r)$。wind force 分量依 airResponse 加權組合 pressure、drag、lift 及 outward force。
 
 若使用者正拉絲襪，solver 將 stocking drag target 轉成作用於 skirt node 的 force。令 $d=(d_x,d_y,d_z)$ 為 stocking target、$o$ 為拉取起點、$p^{rest}$ 為 node rest position，則 influence 為 $I=R(o_y)h\exp(-((p_x^{rest}-o_x)^2+(p_z^{rest}-o_z)^2)/0.52)$；其中 R 是原始程式在 $2.08$ 與 $\max(2.45,p_y^{rest}-0.12)$ 間的 smoothstep。外力增量為 $F_x=40Id_x$、$F_z=40Id_z$、$F_y=I(24d_y+9\sqrt{d_x^2+d_z^2})$。
 
