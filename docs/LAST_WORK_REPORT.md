@@ -116,7 +116,7 @@ Branch: native-d3d11-foundation
 - 600 lines。
 - 14 個主章節，各只出現一次。
 - 10 個 inline LaTeX expressions；20 個 dollar delimiters 成對。
-- 每行 Markdown backtick 數量成對，沒有殘留 `` 臨時標記。
+- 每行 Markdown backtick 數量成對，沒有殘留暫存標記。
 - `SILK_REF` mapping table 保留 28 個功能對照列。
 - `renderer_pick.c` 位於 renderer 章節，`silk_geometry_build_skirt_liners()` 已列入 geometry 函式表。
 - Source index 連結固定到 code baseline commit，避免 branch 往後移動後指向不同內容。
