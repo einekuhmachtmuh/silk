@@ -621,6 +621,25 @@ silk 的三類 texture 建立路徑不同：
 - [NAMING_CONVENTIONS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md)：C／HLSL 命名與跨語言資料規則。
 - [GITHUB_MARKDOWN_LATEX_RULES.txt](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/GITHUB_MARKDOWN_LATEX_RULES.txt)：本文件的 inline／display math 格式依據。
 
+### 12.4 Three.js r174 官方原始碼
+
+以下為與本文件第 9 章呼叫鏈對應的上游 r174 檔案；它們用來確認打包 bundle 的 app-facing API 及 renderer 內部執行方式。來源為 Three.js 官方 repository 的 r174 tag：
+
+- [Object3D.js](https://github.com/mrdoob/three.js/blob/r174/src/core/Object3D.js)：scene graph、local/world matrix、lookAt。
+- [OrthographicCamera.js](https://github.com/mrdoob/three.js/blob/r174/src/cameras/OrthographicCamera.js)：orthographic projection matrix。
+- [Raycaster.js](https://github.com/mrdoob/three.js/blob/r174/src/core/Raycaster.js)：setFromCamera、intersectObjects、hit distance sorting。
+- [Mesh.js](https://github.com/mrdoob/three.js/blob/r174/src/objects/Mesh.js)：bounding-volume tests、local-space ray、triangle iteration、side filtering。
+- [Triangle.js](https://github.com/mrdoob/three.js/blob/r174/src/math/Triangle.js)：face normal、barycentric coordinates、attribute interpolation。
+- [BufferGeometry.js](https://github.com/mrdoob/three.js/blob/r174/src/core/BufferGeometry.js)：indexed／non-indexed geometry、computeVertexNormals。
+- [BufferAttribute.js](https://github.com/mrdoob/three.js/blob/r174/src/core/BufferAttribute.js)：typed-array attributes、version、usage、update ranges。
+- [WebGLAttributes.js](https://github.com/mrdoob/three.js/blob/r174/src/renderers/webgl/WebGLAttributes.js)：bufferData／bufferSubData、attribute version tracking。
+- [WebGLGeometries.js](https://github.com/mrdoob/three.js/blob/r174/src/renderers/webgl/WebGLGeometries.js)：geometry attribute resource update。
+- [WebGLRenderLists.js](https://github.com/mrdoob/three.js/blob/r174/src/renderers/webgl/WebGLRenderLists.js)：opaque／transmissive／transparent classification 與 sorting。
+- [WebGLRenderer.js](https://github.com/mrdoob/three.js/blob/r174/src/renderers/WebGLRenderer.js)：scene projection、renderObject、double-sided transparent two-pass、render target routing。
+- [WebGLPrograms.js](https://github.com/mrdoob/three.js/blob/r174/src/renderers/webgl/WebGLPrograms.js)：shader parameter 與 program cache key。
+- [WebGLTextures.js](https://github.com/mrdoob/three.js/blob/r174/src/renderers/webgl/WebGLTextures.js)：texture upload、sampler state、render-target texture。
+- [RenderTarget.js](https://github.com/mrdoob/three.js/blob/r174/src/core/RenderTarget.js)：render target resource definition。
+
 ## 13. 結論
 
 對 native 專案最有價值的不是照搬 HTML 的 UI 或 Three.js 結構，而是保留其幾何與資料流語意：共用 rest surface、rise stitched topology、patch-based stocking pull、camera-facing drag plane、skirt low-resolution simulation 到 high-resolution render mapping、radial contact hull、anisotropic yarn shading，以及 fixed-step 的跨服裝資料相依。
