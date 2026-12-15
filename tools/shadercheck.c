@@ -582,10 +582,8 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 				colliders[i].radial[j] = leg == 1u ? 0.20f + 0.001f * (float)j : 0.0f;
 		}
 
-		ID3D11DeviceContext_UpdateSubresource(
-			context, (ID3D11Resource *)input_buffers[0], 0u, NULL, particles, 0u, 0u);
-		ID3D11DeviceContext_UpdateSubresource(
-			context, (ID3D11Resource *)input_buffers[5], 0u, NULL, colliders, 0u, 0u);
+		ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)input_buffers[0], 0u, NULL, particles, 0u, 0u);
+		ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)input_buffers[5], 0u, NULL, colliders, 0u, 0u);
 		cb.drag_enabled = 1u;
 		cb.drag_index = center_particle;
 		cb.drag_u = 0.5f;
@@ -599,8 +597,7 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 		cb.drag_origin_z = 0.0f;
 		cb.face_correction_pass = 0u;
 		cb.stitch_patch_enabled = 0u;
-		ID3D11DeviceContext_UpdateSubresource(
-			context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
+		ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
 
 		ID3D11DeviceContext_CSSetShader(context, compute_shader, NULL, 0u);
 		ID3D11DeviceContext_CSSetConstantBuffers(context, 0u, 1u, &constant_buffer);
