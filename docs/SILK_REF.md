@@ -858,6 +858,143 @@ grid(U,V,point,side) 的契約：
 
 closeNormalSeam(geometry,U,V) 對每一列的首尾頂點法線相加後 normalize，並寫回兩個 seam copies。腿部 saddle 的特定 row／column 另有 normal.x=0 的條件。這是**法線連續化**，不會焊接 position，也不會建立物理 adjacency。
 
+
+#### 14.3.3 Pelvis 與 thigh surface 的 scalar field 公式
+
+本節把前述 shape-field 名稱展開為可直接轉寫的數學項。所有座標仍是 body-local model units；Gaussian 定義沿用 §14.2 的 gauss(x,c,w)。
+
+**Pelvis**
+
+令 torso section 為 (width,front,back)，輸入方向分量為 (sn,cs)：
+
+- x=width*sn，ax=abs(x)，mid=(front+back)/2，depth=(front-back)/2。
+- F=max(0,cs)，B=max(0,-cs)，shaped=1-smooth(3.80,3.975,y)。
+- glutealFold(ax)=3.008+.72*(ax-.275)^2+.035*gauss(ax,0,.11)。
+- seat=gauss(y,3.38,.52)*smooth(glutealFold(ax)-.18,glutealFold(ax)+.14,y)。
+- cheek=.048*gauss(ax,.34,.32)*seat。
+- groove=(.148*gauss(y,3.31,.36)+.041*gauss(y,3.65,.33))*gauss(x,0,.096+.055*smooth(3.30,3.87,y))。
+- sacrum=.023*gauss(y,3.99,.24)*gauss(x,0,.091)+.008*gauss(y,3.91,.18)*gauss(ax,.245,.11)。
+- backArc=B^(1-.27*shaped)。
+- belly=.030*gauss(x,0,.39)*gauss(y,3.86,.33)+.012*gauss(x,0,.30)*gauss(y,3.54,.25)。
+- iliac=.023*gauss(ax,.55,.155)*gauss(y,4.00,.25)。
+
+輸出 point=(x,y,z)，其中：
+
+z=mid+depth*(F-backArc)+shaped*((groove+sacrum-cheek)*B+(belly+iliac)*F)。
+
+注意 groove/sacrum/cheek 只由 posterior weight B 影響；belly/iliac 只由 anterior weight F 影響。backArc 的 exponent 又依 y 改變；不得將前後弧簡化成固定橢圓。
+
+**halfPelvis**
+
+theta=atan2(c,side*s)。當 abs(theta)<=.75*pi+1e-8 時，phi=2*theta/3，輸出 pelvicSurface(y,side*cos(phi),sin(phi),torsoSection(y))。否則取 pelvicSurface 在 (sn,cs)=(0,-1) 的 posterior z 與 (0,1) 的 anterior z，輸出 x=0、相同 y，z 在兩者間以 clamp(.5+c/sqrt(2),0,1) 線性插值。這個 branch 形成 pelvis 外側／背側的閉合轉接。
+
+**Leg center 與截面**
+
+- stanceHeight(y,side)=side<0 ? .018*(1-smooth(2.76,3.19,y)) : 0。
+- bend=gauss(y,1.60,.70)。
+- support=.407+.063*(1-smooth(.32,1.64,y))-.044*gauss(y,1.63,.56)+.022*smooth(2.10,3.23,y)。
+- center.x=side*support+(side<0?.009*bend:0)。
+- center.z=.5*(sampleProfile(y,2)+sampleProfile(y,4))+(side<0?-.085+.010*bend:.018)*(1-smooth(2.53,3.09,y))。
+- halfDepth(y)=.5*(sampleProfile(y,2)-sampleProfile(y,4))。
+
+adductorWidth(y,medial,c) 使用 thighArch 的 Hermite 欄位：gap=sampleCurve(thighArch,y,column 1)；rail 依 c>=0 取 column 2，否則 column 3；q=(1-medial)/(1-sqrt(1/2))；結果為 gap+(rail-gap)*q+.075*max(0,q-1)^2。
+
+**thighSurface(u,v,side)**
+
+先令 y=v*torsoHeight、a=(u-.5)*TAU、s=sin(a)、c=cos(a)、medial=-s*side；rx=sampleProfile(y,1)、rz=halfDepth(y)、center=legCenter(y,side)。anterior=max(0,c)，posterior=max(0,-c)，joint=side<0?1.59:1.63。
+
+前膝骨面：
+
+- height=(y-joint)/.147。
+- halfFace=.32+.18*clamp((height+1)*.5,0,1)。
+- capRadius=hypot((medial-.055)/halfFace,height+.074*medial)。
+- facet=.023*exp(-capRadius^2.65)。
+
+局部 scalar relief：
+
+- recess=.023*gauss(y,joint-.10,.10)*gauss(medial,-.50,.25)+.015*gauss(y,joint-.05,.12)*gauss(medial,.56,.22)+.007*gauss(y,joint-.15,.065)*gauss(medial,.12,.36)。
+- quad=.032*gauss(y,joint+.24,.18)*gauss(medial,.58,.34)。
+- tibialRidge=.008*gauss(y,joint-.245,.145)*gauss(medial,.065,.24)。
+- thighPlane=.014*gauss(y,2.39,.39)*gauss(medial,-.25,.44)。
+- tendon=.010*gauss(y,1.44,.17)*s^2。
+- calfHeads=.026*gauss(y,.97,.24)*gauss(medial,.44,.27)+.016*gauss(y,1.05,.23)*gauss(medial,-.40,.27)。
+- hamstrings=.016*gauss(y,joint+.10,.25)*(gauss(medial,-.58,.21)+.78*gauss(medial,.58,.19))。
+- popliteal=.020*gauss(y,joint-.025+.024*medial,.15)*gauss(medial,.03,.58)。
+- calf=.022*gauss(y,.87,.30)*max(0,medial)+.014*gauss(y,1.07,.24)*max(0,-medial)。
+- condyle=(.010+.005*medial)*gauss(y,joint+.02,.13)*medial^2。
+
+初始 point：
+
+x=center.x+(rx+calf+condyle)*s
+
+y=y+stanceHeight(y,side)
+
+z=center.z+rz*c+(facet+quad+tibialRidge+thighPlane-recess-tendon)*anterior+(popliteal-hamstrings-calfHeads)*posterior。
+
+高位 pelvis blend 僅在 y>2.86 啟用：
+
+- upper=halfPelvis(y,side,s,c)，blend=smooth(2.86,3.68,y)。
+- saddle=3.255+.016*min(1,abs(c)/sqrt(1/2))-(.036+.033*posterior)*smooth(.50,.71,medial)*smooth(.12,.65,abs(c))。
+- medialJoin=smooth(saddle-.139,saddle,y)*smooth(.51,.705,medial)。
+- point.y += (y-point.y)*medialJoin；point.x += (upper.x-point.x)*blend。
+- toSeat=smooth(2.87,3.44,y)，toBelly=smooth(2.86,3.57,y)，depthBlend=lerp(toBelly,toSeat,posterior)；point.z += (upper.z-point.z)*(depthBlend+(1-depthBlend)*medialJoin)。
+- point.z -= .023*gauss(y,3.16,.161)*posterior。
+- upperVolume=smooth(2.74,3.14,y)*(1-smooth(3.31,3.67,y))；point.z += .009*upperVolume*gauss(medial,.10,.82)*anterior。
+- 若 y<3.918，front=smooth(.015,.24,point.z)，apron=.018*gauss(point.x,0,.29)*gauss(y,3.64,.21)，underturn=.029*gauss(point.x,0,.23)*gauss(y,3.255,.119)；point.z += front*(.62*apron-underturn)*(1-smooth(3.81,3.916,y))。
+
+內側 adductor merge 僅在 medial>.42 且 2.48<y<3.68：
+
+influence=smooth(2.48,2.71,y)*smooth(.42,sqrt(1/2)-1e-8,medial)；
+
+inner=side*adductorWidth(y,medial,c)，upperX=halfPelvis(y,side,s,c).x；
+
+target=lerp(inner,upperX,smooth(3.27,weldedHeight,y))；
+
+point.x += influence*(target-point.x)。
+
+pelvic inner recess 僅在 2.96<y<3.62：
+
+turn=smooth(2.96,3.13,y)*(1-smooth(3.15,3.61,y))，inner=gauss(point.x,0,.19)；
+
+point.z -= (point.z+.034)*turn*inner*.33。
+
+**legOpening 與 course mapping**
+
+legOpening 是以角度 degree 為 x 的週期 Hermite curve。呼叫 cutHeight(theta) 前先將 atan2(sin(theta),cos(theta)) 轉成 degree；首尾 tangent 強制設為零。saddleCourse=saddleStartRow*torsoHeight/legRows。
+
+courseOffset(theta)=smooth(saddleAngle-.30,saddleAngle,abs(theta))*(cutHeight(sign(theta)*saddleAngle)-saddleCourse)，在 angle 接近 saddleAngle 時沿 cut line 平滑調整 course。
+
+courseHeight(h,offset)=h+offset*(1-smooth(0,.19,abs(h-saddleCourse)))。
+
+courseAtHeight(y,offset) 若 offset=0 或 abs(y-saddleCourse)>=.19，直接回傳 y/torsoHeight；否則從 h=y 開始，最多五次 h+=y-courseHeight(h,offset)，最後回傳 h/torsoHeight。
+
+#### 14.3.4 legPoint 與 archOffsets 的完整建立
+
+archOffsets 是建立腿部 mesh 前由 thighSurface 的 sagittal contour 推導，不是手工指定的任意 displacement table。常數：archCenterY=3.55、archCenterZ=-.035、archSamples=256。
+
+建 contour 的次序：
+
+1. 沿 theta=-saddleAngle，將 y 由 3.63 線性取樣至 saddleFloor(1)，共 81 點。
+2. 沿 rise floor 從 f=1 走到 f=0，共 160 點，theta=saddleAngle+(TAU-2*saddleAngle)*f，y=saddleFloor(f)。
+3. 沿 theta=+saddleAngle，將 y 由 saddleFloor(0) 線性取樣至 3.63，共 81 點。
+4. 每點 u=.5+atan2(cos(theta),sin(theta))/TAU；p=thighSurface(u,y/torsoHeight,1)；z=p.z-archCenterZ、h=archCenterY-p.y；儲存 contour angle atan2(z,h) 與 radius hypot(z,h)。
+
+對 i=0..256，令 a=pi*(i/256-.5)，在 contour angle 中找相鄰點並線性插值得 old radius。目標橢圓半深度 depth 在 a>=0 時為 .454，否則 .496；半徑：
+
+radius=1/hypot(cos(a)/.396,sin(a)/depth)。
+
+archOffsets[i]=radius-old。
+
+legPoint(u,v,side,gap) 先取 thighSurface，然後按以下順序套修正：
+
+1. **Inner arch correction**：若 abs(point.x)<.33 且 2.96<y<archCenterY，令 h=archCenterY-point.y、z=point.z-archCenterZ、r=hypot(h,z)；coord=clamp((atan2(z,h)/pi+.5)*archSamples,0,archSamples-.00001)，以相鄰 archOffsets 線性插值 offset。influence=(1-smooth(.085,.33,abs(point.x)))*smooth(2.96,3.12,y)*(1-smooth(3.43,archCenterY,y))。更新 point.y-=offset*influence*h/r、point.z+=offset*influence*z/r。
+2. **Anterior fairing／inguinal recess／posterior volume**：只在 2.94<y<torsoHeight 執行。cosine=cos((u-.5)*TAU)，ax=abs(point.x)，h=point.y。front=smooth(.20,.68,cosine)*smooth(.043,.12,ax)*(1-smooth(.34,.55,ax))*smooth(3.04,3.18,h)*(1-smooth(3.38,3.60,h)。先以 thigh ellipse 與 lower-belly ellipse 取得 thigh、belly；overlap=max(0,.072-abs(thigh-belly))；skin=max(thigh,belly)+overlap^2/(4*.072)；point.z += .82*front*(skin-point.z)。隨後 point.z -= smooth(.045,.27,point.z)*inguinalRecess(point.x,h)。
+3. **Posterior seat**：underSeam=(1-smooth(.060,.205,ax))*(1-smooth(3.28,3.50,h))；rear=(1-underSeam)*smooth(.23,.68,-cosine)*smooth(2.99,3.19,h)*(1-smooth(3.79,torsoHeight,h))*(1-smooth(.47,.69,ax)。rear>0 時，以 glutealFold(ax) 校正 sectionY，從 seatSections 取 peak/inset/breadth；medial=.60*exp(-(ax/(.64*breadth))^1.55)+.40*max(0,1-ax/.33)^2；target=-peak+inset*medial+.91*max(0,ax-.30)^2；point.z += rear*(target-point.z)。
+4. **Posterior fold**：若 2.84<y<3.42 且 point.z<-.12，span=smooth(.004,.08,ax)*(1-smooth(.44,.72,ax))，back=smooth(.18,.76,-cos((u-.5)*TAU))，turn=.016*gauss(point.y,foldY-.007,.050)-.009*gauss(point.y,foldY+.095,.112)；point.z += span*back*turn*smooth(2.84,2.96,y)*(1-smooth(3.23,3.42,y)。
+5. **Garment gap**：gap 非零時，center=legCenter(y,side)，medial=-sin((u-.5)*TAU)*side，sewn=max(smooth(3.18,3.68,y),smooth(3.03,3.31,y)*smooth(.70,.96,medial))；dx=point.x-center.x*(1-sewn)，dz=point.z-center.z，r=hypot(dx,dz)（若為零則取 1）；最後 point.x+=gap*dx/r、point.z+=gap*dz/r。
+
+legSectionPoint(u,y,side,gap) 的初始 h=clamp(y-stanceHeight(y,side),0,torsoHeight)，p=legPoint(u,h/torsoHeight,side,gap)。最多 6 次，當 abs(y-p.y)>.0001 時更新 next=clamp(h+y-p.y,0,torsoHeight)；若 next===h 就停止，否則以 next 重算 p。這個迭代用來求指定 world/body height slice 的曲面交點；不得誤當成固定 v 的直接取樣。
+
 ### 14.4 Tights、rise 與跨 UV chart 縫合
 
 #### 14.4.1 Rise surface
