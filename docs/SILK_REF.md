@@ -45,20 +45,20 @@ skirt collision hull 需要已建立的 briefs／stocking surface；skirt simula
 
 ### 2.2 Profile 與 Hermite interpolation
 
-原始頁面以離散 landmark 表示腿部 profile、torso section、fold、leg opening 等曲線。對嚴格遞增節點 `x_i$、`y_i$，相鄰 secant slope：
+原始頁面以離散 landmark 表示腿部 profile、torso section、fold、leg opening 等曲線。對嚴格遞增節點 `x_i`$、`y_i`$，相鄰 secant slope：
 
 $$
 a_i=\frac{y_i-y_{i-1}}{x_i-x_{i-1}},\qquad
 b_i=\frac{y_{i+1}-y_i}{x_{i+1}-x_i}.
 $$
 
-若 `a_ib_i\leq0$，內部 tangent 設為零；否則使用 weighted harmonic mean。令 `h_0=x_i-x_{i-1}$、`h_1=x_{i+1}-x_i$、`w_0=2h_1+h_0$、`w_1=h_1+2h_0$：
+若 `a_ib_i\leq0`$，內部 tangent 設為零；否則使用 weighted harmonic mean。令 `h_0=x_i-x_{i-1}`$、`h_1=x_{i+1}-x_i`$、`w_0=2h_1+h_0`$、`w_1=h_1+2h_0`$：
 
 $$
 m_i=\frac{w_0+w_1}{w_0/a_i+w_1/b_i}.
 $$
 
-在區間 `i$，令 `h=x_{i+1}-x_i$、`t=clamp((x-x_i)/h,0,1)$，cubic Hermite interpolation：
+在區間 `i`$，令 `h=x_{i+1}-x_i`$、`t=clamp((x-x_i)/h,0,1)`$，cubic Hermite interpolation：
 
 $$
 \begin{aligned}
@@ -73,19 +73,19 @@ native **silk_geometry_sample_curve()** 以相同 harmonic-slope 原理直接計
 
 ### 2.3 Smoothstep、Gaussian 與網格法線
 
-當 `b>a$，cubic smoothstep 定義為：
+當 `b>a`$，cubic smoothstep 定義為：
 
 $$
 t=clamp\left(\frac{x-a}{b-a},0,1\right),\qquad S(a,b,x)=t^2(3-2t).
 $$
 
-其兩端一階導數為零，適合混合曲面、限制區域影響或淡化材質細節。呼叫端必須確保 `b-a$ 非零。局部形狀使用 Gaussian 權重：
+其兩端一階導數為零，適合混合曲面、限制區域影響或淡化材質細節。呼叫端必須確保 `b-a`$ 非零。局部形狀使用 Gaussian 權重：
 
 $$
 G(x;c,w)=\exp\left(-\left(\frac{x-c}{w}\right)^2\right),\qquad w>0.
 $$
 
-腿部 grid 使用 `U=128$、`V=140$。每個 vertex 由 `u=i/U$、`v=j/V$ 取樣曲面；每個 quad 以固定對角線分成 triangles，索引為 `(a,a+1,b+1)$ 與 `(a,b+1,b)$，其中 `a=j(U+1)+i$、`b=a+U+1$。特定 medial saddle cells 不建立，避免與共同 saddle surface 重疊。
+腿部 grid 使用 `U=128`$、`V=140`$。每個 vertex 由 `u=i/U`$、`v=j/V`$ 取樣曲面；每個 quad 以固定對角線分成 triangles，索引為 `(a,a+1,b+1)`$ 與 `(a,b+1,b)`$，其中 `a=j(U+1)+i`$、`b=a+U+1`$。特定 medial saddle cells 不建立，避免與共同 saddle surface 重疊。
 
 triangle 的未正規化 face normal：
 
@@ -102,7 +102,7 @@ p=\lambda_0p_0+\lambda_1p_1+\lambda_2p_2,\quad
 \lambda_0+\lambda_1+\lambda_2=1,\quad \lambda_i\geq0.
 $$
 
-`\lambda_i$ 是 barycentric weights，可將 hit point 映射至來源 surface 或 simulation nodes。若 triangle 退化，權重不再有唯一解；必須拒絕 mapping 或使用明確 fallback。
+`\lambda_i`$ 是 barycentric weights，可將 hit point 映射至來源 surface 或 simulation nodes。若 triangle 退化，權重不再有唯一解；必須拒絕 mapping 或使用明確 fallback。
 
 ## 3. 身體、絲襪與 rise seam
 
@@ -134,13 +134,13 @@ $$
 b=0.246+0.0060d
 $$
 
-其中 `d$ 為 denier。再依表面與視線夾角補償斜視 coverage：
+其中 `d`$ 為 denier。再依表面與視線夾角補償斜視 coverage：
 
 $$
 \rho_0=1-(1-b)^{1/\max(0.20,|n\cdot v|^{0.71})}.
 $$
 
-這是畫面 coverage model，不是實際紗線密度的微觀物理定律。當 `d=120$ 時，`b=0.966$；120D 的高 coverage 由 shader 模型直接決定，並非單純把黑色 RGB 加深。
+這是畫面 coverage model，不是實際紗線密度的微觀物理定律。當 `d=120`$ 時，`b=0.966`$；120D 的高 coverage 由 shader 模型直接決定，並非單純把黑色 RGB 加深。
 
 拉伸保留率：
 
@@ -160,9 +160,9 @@ $$
 \rho_f=\rho_s+0.094K(1-r(e))\sqrt{r(e)}
 $$
 
-其中 `K$ 是 stretched-knit signal；最終 alpha 受 0…0.98 限制，並乘上 surviving-yarn integrity。patterned branch 使用另一個 yarn-coverage 模型，但本專案固定 plain black stocking，不需要 patterned material 分支。
+其中 `K`$ 是 stretched-knit signal；最終 alpha 受 0…0.98 限制，並乘上 surviving-yarn integrity。patterned branch 使用另一個 yarn-coverage 模型，但本專案固定 plain black stocking，不需要 patterned material 分支。
 
-native **stocking.hlsl** 將 denier 固定為 120，並保留相同 base coverage、view-angle compensation、retention 與 knit-detail attenuation 概念。要注意 stretch attribute 的定義：原始 HTML 以局部 area ratio、axial ratio 與 anchor load 組合；native vertex shader 以相鄰方向長度比的最大值形成 elongation。兩者不是相同數學量，不能只因都叫 stretch 就宣稱完全相同。應以 shader 實際使用的 `e$ 值及 coverage 輸出為比較對象。
+native **stocking.hlsl** 將 denier 固定為 120，並保留相同 base coverage、view-angle compensation、retention 與 knit-detail attenuation 概念。要注意 stretch attribute 的定義：原始 HTML 以局部 area ratio、axial ratio 與 anchor load 組合；native vertex shader 以相鄰方向長度比的最大值形成 elongation。兩者不是相同數學量，不能只因都叫 stretch 就宣稱完全相同。應以 shader 實際使用的 `e`$ 值及 coverage 輸出為比較對象。
 
 ### 4.3 Knit filtering 與 anisotropic reflection
 
@@ -174,14 +174,14 @@ $$
 
 fwidth(q) 近似 fragment 在螢幕 x、y 方向的變化總量；當週期頻率超過 pixel sampling 能力時，exponential term 降低細節強度，以減少 aliasing／moiré。這不是 mipmapping 的替代品，而是針對 procedural frequency 的 footprint attenuation。
 
-各向異性 yarn reflection 使用 wale／course tangent frame。令 `N$ 為表面法線、`V$ 為視線方向、`L$ 為光線方向、`H=normalize(L+V)$；`W$ 是投影到切平面的 wale direction，`T=W\times N$。strip lobe：
+各向異性 yarn reflection 使用 wale／course tangent frame。令 `N`$ 為表面法線、`V`$ 為視線方向、`L`$ 為光線方向、`H=normalize(L+V)`$；`W`$ 是投影到切平面的 wale direction，`T=W\times N`$。strip lobe：
 
 $$
 s=\left(\frac{H\cdot T}{w},\frac{H\cdot W}{\ell}\right),\qquad
 R=\exp(-s\cdot s)S(-0.15,0.30,N\cdot L)S(0.16,0.70,N\cdot H).
 $$
 
-`w$ 與 `\ell$ 分別控制 course、wale 方向的 lobe width。這是沿紗線方向拉長的高光，不等同 isotropic Phong highlight。normal、wale 與 tangent frame 若未保持一致，高光會在 UV seam 或拉伸時跳動。
+`w`$ 與 `\ell`$ 分別控制 course、wale 方向的 lobe width。這是沿紗線方向拉長的高光，不等同 isotropic Phong highlight。normal、wale 與 tangent frame 若未保持一致，高光會在 UV seam 或拉伸時跳動。
 
 ### 4.4 Transparency 與 draw order
 
@@ -195,7 +195,7 @@ native D3D11 需明確設定 blend state、depth-stencil state 與 draw order。
 
 原始頁面將 pointer client coordinates 轉成 normalized device coordinates，再由 camera raycast scene meshes。最近的可抓 hit 必須是有效 stocking surface；若前方 hit 是 skin／briefs，不能穿透它去抓後方絲襪。hit triangle 透過 barycentric weights 轉成 surface anchor，再建立 drag patch。
 
-一般 leg patch 的影響區域以環向 model-space 距離與垂直距離形成橢圓支撐範圍。令正規化距離為 `d_i$，只納入 `d_i<1$ 的 nodes，位置權重：
+一般 leg patch 的影響區域以環向 model-space 距離與垂直距離形成橢圓支撐範圍。令正規化距離為 `d_i`$，只納入 `d_i<1`$ 的 nodes，位置權重：
 
 $$
 w_i=(1-d_i)^{2.35}.
@@ -211,7 +211,7 @@ load weight 使用較緩的 exponent 1.35。rise patch 則沿 stitch adjacency g
 
 ### 5.3 Spring、damping 與鄰接耦合
 
-HTML 普通 patch 對每個 node 計算 target spring 與四鄰接 coupling。令 `d_i$ 為相對 rest displacement、`f$ 為 target displacement、`w_i$ 為 patch weight、`N(i)$ 為有效鄰接集合：
+HTML 普通 patch 對每個 node 計算 target spring 與四鄰接 coupling。令 `d_i`$ 為相對 rest displacement、`f`$ 為 target displacement、`w_i`$ 為 patch weight、`N(i)`$ 為有效鄰接集合：
 
 $$
 F_i=k(w_i f-d_i)+c\sum_{j\in N(i)}(d_j-d_i).
@@ -229,7 +229,7 @@ $$
 p_i^{n+1}=p_i^n+v_i^{n+1}\Delta t.
 $$
 
-這是帶指數阻尼的顯式 spring／neighbor-coupling 更新。`k$、`c$、`\gamma$ 及 patch weights 共同決定反應；不能只調整 stiffness 就視為保持原有手感。rise patch 另把 target 分解為 normal load 與 tangential shear，依 lift 計算 slide，再組合 normal／outward component；此分支是 sewn rise 的特定接觸語意。
+這是帶指數阻尼的顯式 spring／neighbor-coupling 更新。`k`$、`c`$、`\gamma`$ 及 patch weights 共同決定反應；不能只調整 stiffness 就視為保持原有手感。rise patch 另把 target 分解為 normal load 與 tangential shear，依 lift 計算 slide，再組合 normal／outward component；此分支是 sewn rise 的特定接觸語意。
 
 ### 5.4 單側表面限制與 radial collision
 
@@ -247,25 +247,25 @@ $$
 
 ### 6.1 Render mesh 與 simulation mesh 分離
 
-原始短裙有高密度 render mesh（576 columns × 36 rows，即 21,349 vertices），solver 使用較稀疏 grid：每個 fold landmark phase 建立 18 個 circumferential subdivisions，總共 `N=phases\times18$ columns，並使用 `M=18$ 個 vertical intervals。simulation nodes 不等於 render vertices。
+原始短裙有高密度 render mesh（576 columns × 36 rows，即 21,349 vertices），solver 使用較稀疏 grid：每個 fold landmark phase 建立 18 個 circumferential subdivisions，總共 `N=phases\times18`$ columns，並使用 `M=18`$ 個 vertical intervals。simulation nodes 不等於 render vertices。
 
 每個 render vertex 預先保存四個相鄰 simulation nodes 的 indices 與 bilinear weights。solver 更新 simulation nodes 後，flush 才把位移插值到高密度 render mesh。模擬拓樸與顯示拓樸不必相同，但 mapping 必須固定、可重現且不越界。
 
 ### 6.2 Verlet-style integration
 
-令 `p_n$、`p_{n-1}$ 為目前及前一位置，`a_n$ 為加速度，`d=exp(-\gamma\Delta t)$ 為 damping factor。原始更新：
+令 `p_n`$、`p_{n-1}`$ 為目前及前一位置，`a_n`$ 為加速度，`d=exp(-\gamma\Delta t)`$ 為 damping factor。原始更新：
 
 $$
 p_{n+1}=p_n+d(p_n-p_{n-1})+a_n\Delta t^2.
 $$
 
-`a_n$ 包含 gravity、將位置拉回 rest pose 的 memory spring、calm pose recovery、風壓／drag／hem lift／radial outward force，以及 stocking drag 對 skirt 的間接影響。pinch 不是加速度項，而是在 constraint iteration 後施加 soft positional pin。
+`a_n`$ 包含 gravity、將位置拉回 rest pose 的 memory spring、calm pose recovery、風壓／drag／hem lift／radial outward force，以及 stocking drag 對 skirt 的間接影響。pinch 不是加速度項，而是在 constraint iteration 後施加 soft positional pin。
 
-風場使用週期 gust envelope、各 column 的 flow delay、exposure 與速度變化。相對風速投影到當前 surface normal，壓力近似為 $`1.85s|s|$ 並 clamp；另有與風速成正比的 drag，以及與 $`hem^2\times speed^2$ 成正比的 lift。這是視覺導向的簡化風力模型，不是流體力學求解。
+風場使用週期 gust envelope、各 column 的 flow delay、exposure 與速度變化。相對風速投影到當前 surface normal，壓力近似為 $`1.85s|s|$ 並 clamp；另有與風速成正比的 drag，以及與 `$`hem^2\times speed^2`$ 成正比的 lift。這是視覺導向的簡化風力模型，不是流體力學求解。
 
 ### 6.3 Position-based length constraints
 
-每條 link 儲存端點、rest length `\ell_0$ 與 stiffness `k$。令 `d=p_b-p_a$、`\ell=|d|$、端點 mobility 為 `m_a,m_b$。若 `\ell>10^{-6}$ 且 `m_a+m_b>0$：
+每條 link 儲存端點、rest length `\ell_0`$ 與 stiffness `k`$。令 `d=p_b-p_a`$、`\ell=|d|`$、端點 mobility 為 `m_a,m_b`$。若 `\ell>10^{-6}`$ 且 `m_a+m_b>0`$：
 
 $$
 c=\frac{\ell-\ell_0}{\ell}\frac{k}{m_a+m_b}
@@ -284,7 +284,7 @@ link 集合不只有相鄰 yarn：它包含環向鄰接、跨兩格、跨 fold m
 
 dressHull 以 polar coordinates 表示 skirt 的支撐半徑，沿高度與 azimuth 離散取樣。初始化時從 briefs 與兩條 stockings 的 triangles 取得水平截面，並與腿／pelvis section 組合；它不是完整 triangle BVH。
 
-每個 fixed substep 先清空 transient contact field，再將本 substep tights drag 的有效節點／拖曳路徑 deposit 到 hull contact。skirt solver 隨後 bilinear sample $`max(base\_radius,contact\_radius)$，並沿 x/z radial direction 投影出 collision support。此順序不可顛倒：skirt 必須讀取同一 substep 由絲襪狀態產生的 contact，而不是上一個 frame 的殘留值。
+每個 fixed substep 先清空 transient contact field，再將本 substep tights drag 的有效節點／拖曳路徑 deposit 到 hull contact。skirt solver 隨後 bilinear sample $`max(base\_radius,contact\_radius)`$，並沿 x/z radial direction 投影出 collision support。此順序不可顛倒：skirt 必須讀取同一 substep 由絲襪狀態產生的 contact，而不是上一個 frame 的殘留值。
 
 ### 6.5 Pinch、panel separation 與 flush
 
@@ -296,13 +296,13 @@ flush 的資料流：render vertex 從四個 simulation nodes 取得位移加權
 
 ## 7. 相機、旋轉與拖曳平移
 
-原始頁面使用 orthographic camera。令 yaw 為 `\theta$、pitch 為 `\phi$、focus 為 `F$、camera radius 為 `R=7$，camera position：
+原始頁面使用 orthographic camera。令 yaw 為 `\theta`$、pitch 為 `\phi`$、focus 為 `F`$、camera radius 為 `R=7`$，camera position：
 
 $$
 C=F+R(\sin\theta\cos\phi,\sin\phi,\cos\theta\cos\phi).
 $$
 
-zoom 不改變 camera-to-focus distance，而是改變 orthographic view height。若 overview height 為 `H_0$、zoom factor 為 `z$、viewport aspect ratio 為 `A$：
+zoom 不改變 camera-to-focus distance，而是改變 orthographic view height。若 overview height 為 `H_0`$、zoom factor 為 `z`$、viewport aspect ratio 為 `A`$：
 
 $$
 H=\frac{H_0}{z},\qquad
@@ -313,20 +313,20 @@ HTML 的 yaw 可持續旋轉，pitch pointer target 限制在 [-0.13,0.17]。本
 
 HTML wheel zoom 使用 exponential scale，並以 raycast hit 或 camera-facing plane intersection 求 anchor；改變 orthographic zoom 後，沿 camera screen-right／screen-up basis 補償 focus，使 anchor 仍位於相同螢幕位置。
 
-HTML 原始右鍵是 orbit；本專案要求右鍵 pan。令 camera world-space unit vectors 為 screen-right `R_c$、screen-up `U_c$，pointer pixel displacement 為 `(\Delta x,\Delta y)$，viewport height 為 `H_{px}$，orthographic view height 為 `H$。world-space pan magnitude：
+HTML 原始右鍵是 orbit；本專案要求右鍵 pan。令 camera world-space unit vectors 為 screen-right `R_c`$、screen-up `U_c`$，pointer pixel displacement 為 `(\Delta x,\Delta y)`$，viewport height 為 `H_{px}`$，orthographic view height 為 `H`$。world-space pan magnitude：
 
 $$
 s_x=\frac{H}{H_{px}}\Delta x,\qquad
 s_y=\frac{H}{H_{px}}\Delta y.
 $$
 
-focus 位移為 `-s_xR_c+s_yU_c$ 或其對應的螢幕 y 軸符號版本；符號需由實際座標系與滑鼠向下為正的 convention 決定。關鍵是沿 camera right/up 平移，而不是沿 world X/Y，也不是沿 camera forward。zoom 改變時每 pixel 的 world displacement 必須同步改變。
+focus 位移為 `-s_xR_c+s_yU_c`$ 或其對應的螢幕 y 軸符號版本；符號需由實際座標系與滑鼠向下為正的 convention 決定。關鍵是沿 camera right/up 平移，而不是沿 world X/Y，也不是沿 camera forward。zoom 改變時每 pixel 的 world displacement 必須同步改變。
 
 ## 8. Frame scheduling 與 CPU／GPU 分工
 
 ### 8.1 Fixed timestep
 
-HTML 每個 display frame 計算 `dt$，clamp 最大 `0.055s$，再累加至 accumulator。physics 使用固定 `\Delta t=1/90s$：
+HTML 每個 display frame 計算 `dt`$，clamp 最大 `0.055s`$，再累加至 accumulator。physics 使用固定 `\Delta t=1/90s`$：
 
 $$
 A\leftarrow A+dt,\qquad
@@ -373,7 +373,7 @@ native **silk_jobs** worker pool 用於可獨立的初始化工作；scene build
 2. **Normal**：cross product 長度可能為零；normalize 前需有 fallback。area-weighted normal 與 unit-face average 不同。
 3. **Barycentric**：退化 triangle 需拒絕或 fallback；不可無條件除 determinant。
 4. **Radial collider**：radial distance 接近零時不可除以零；必須採穩定方向 fallback。高度與角度 interpolation 的邊界／週期處理需一致。
-5. **Spring integration**：顯式更新對 `k$、`\gamma$、`\Delta t$ 敏感；改 timestep、substep 數或更新順序會改變阻尼與振盪。把一次 `\Delta t$ 改成兩次 `\Delta t/2$ 並非一般情況下數值完全相同。
+5. **Spring integration**：顯式更新對 `k`$、`\gamma`$、`\Delta t`$ 敏感；改 timestep、substep 數或更新順序會改變阻尼與振盪。把一次 `\Delta t`$ 改成兩次 `\Delta t/2`$ 並非一般情況下數值完全相同。
 6. **PBD**：shared nodes 使 sequential projection order-dependent；三輪 constraint pass 不等於精確解出全部 constraints。
 7. **Parallelization**：HTML face correction 的 serial in-place semantics 與 GPU gather／average semantics 不同；若改成 deterministic gather，需把它視為有意選擇的新數值模型，再以可觀察效果核對。
 8. **Transparency**：alpha、blend、depth write、double-sided state、draw order 缺一不可；透明 mesh 排序需隨視角／幾何關係更新。
