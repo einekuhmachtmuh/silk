@@ -2,7 +2,7 @@
 
 查核日期：2026-12-15  
 基準 branch：native-d3d11-foundation  
-基準 HEAD：bcf732a55edbefa42977be764cbb5e915a3b3ae7  
+本次工作開始時 HEAD：bcf732a55edbefa42977be764cbb5e915a3b3ae7  
 原始碼基準 HEAD：9e9e2af8ba9106df8383d581d03a74427c01a3a6（與本次 HEAD 比較，之後的差異僅涉及 docs，silk.html 與 native C／HLSL 原始碼未變）  
 silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
 
