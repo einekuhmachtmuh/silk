@@ -518,6 +518,8 @@ pointer 的 client coordinate 先轉成 normalized device coordinates，再由 R
 
 若最近 hit 是 hemFacing，透過 hemAttachment() 映回 skirt；若 hit skirt，啟動 drape pinch。若 hit 是 stocking mesh，則先檢查 hit y 是否在有效高度，再用 hit UV 讀取 integrity mask；mask alpha／red channel 低於 35 的像素會被視為 blocked，避免點擊破洞位置仍抓到已消失的織物。若最近 hit 是皮膚或 briefs 而不是可抓的 leg cloth，hit 會被 blocked，避免 ray 穿透前層後錯抓後層。
 
+Three.js r174 的 `Mesh.raycast()` 在逐 triangle intersection 前，固定先用 `geometry.boundingSphere` 做 world-space ray-sphere broad phase；只有 `geometry.boundingBox` 非 null 才會再做 local-space ray-box test。這個 broad phase 與 renderer 的 frustum culling 是兩回事：`cloth.frustumCulled=false` 只令 renderer 不以 frustum 剔除該 mesh，不會令 `Mesh.raycast()` 跳過 bounding sphere。原始 app 的 grid 初始建立時會計算 bounding sphere，`setLegPose()` 與 `updateTearRelief()` 也會重算；但一般 `physics()` 修改 cloth position array 並設 `needsUpdate=true`，沒有同步呼叫 `computeBoundingSphere()`，而 `computeVertexNormals()` 亦不會自動重算 bounds。app 沒有對這些 grid 呼叫 `computeBoundingBox()`。因此當變形超出既有 sphere 時，raycaster 可能在 triangle phase 前拒絕本來位於變形表面上的 hit；這是由靜態程式路徑推出的潛在 false negative，是否在預設拖曳幅度觸發仍須以實際 bounds／hit 對照確認。Three.js 內部呼叫鏈及對 native 的意義另見 [SILK_REF.md](SILK_REF.md) 第 9.4、9.5、9.9 節。
+
 ### 10.2 一般 legPatch
 
 點選絲襪後，beginGrab() 將 world hit point 轉回 body local space，從 hit triangle 取得 barycentric weights，再依 contact y 分流到 risePatch 或一般 legPatch。一般 legPatch 以 UV 中心位置建立橢圓形 patch：環向距離依該高度 profile radius 換算成 model-space distance；垂直距離依 .73 scale；兩者組成 normalized distance d。
@@ -766,7 +768,7 @@ drape inactive 時會停止 step；dirty=false 時 flush 不會重寫 mesh；yar
 若需要判斷畫面異常，應依資料流觀察而非只看最終顏色：
 
 1. rest geometry：triangle index、位置、UV、rest normal、seam copies。
-2. interaction：hit triangle、barycentric weights、patch node set、patch weights、target plane。
+2. interaction：hit triangle、barycentric weights、patch node set、patch weights、target plane，以及 Mesh.raycast broad-phase 所使用的 boundingSphere／boundingBox 是否仍涵蓋當前變形。
 3. physics：每步 node displacement、velocity、own／peer collision result。
 4. face correction：五個 sample 的 pre/post coordinates、peer radius、每個 sample 實際套用到的 vertices、輪次及 early-exit。
 5. mesh reconstruction：current positions、stretch、recomputed normals、joined normals、bounding sphere。
