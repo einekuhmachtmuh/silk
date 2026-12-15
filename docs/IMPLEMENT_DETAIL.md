@@ -183,6 +183,7 @@ worker pool 是 CPU job queue，不等於 D3D command-list multithreading。rend
 | `silk_geometry_calculate_waist_fit`（L1142） | 高度方向腰部貼合權重。 |
 | `silk_geometry_sample_skirt_field`（L1146） | 對 polar hull field 作高度與方位 bilinear interpolation。 |
 | `silk_geometry_accumulate_skirt_liner_triangle`（L1164） | 將 stocking/brief triangle 的截面支撐累積到 liner field。 |
+| `silk_geometry_build_skirt_liners`（L1233） | 遍歷絲襪與 briefs 的 rest triangles，逐高度 row 求 triangle 截線，再將極座標方向上的 radial support 寫入 liner field；最後複製首尾 azimuth seam。 |
 | `silk_geometry_build_skirt_hull`（L1286） | 結合 leg rings、torso support、brief/stocking liner、bridge 與 hanging field，產生 skirt collision hull。 |
 | `silk_geometry_calculate_waist_radius`（L1425） | 解 ray/ellipse intersection，取得指定方向的截面半徑。 |
 | `silk_geometry_calculate_waist_support`（L1436） | 混合 hull 與 skin/liner 支撐。 |
