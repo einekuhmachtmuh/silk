@@ -663,19 +663,19 @@ static int silk_shadercheck_write_bytecode(const SilkShaderCase *test, ID3DBlob 
 
 	if (test == NULL || test->file == NULL || test->entry == NULL || bytecode == NULL)
 		return 0;
-	separator = wcsrchr(test->file, L'\\\\');
+	separator = wcsrchr(test->file, L'\\');
 	if (separator == NULL)
 		separator = wcsrchr(test->file, L'/');
 	if (separator == NULL)
 	{
-		fprintf(stderr, "Unable to resolve shader output directory.\\n");
+		fprintf(stderr, "Unable to resolve shader output directory.\n");
 		return 0;
 	}
 	directory_length = (size_t)(separator - test->file) + 1u;
 	if (swprintf(output_name, sizeof(output_name) / sizeof(output_name[0]), L"%hs.cso", test->entry) < 0 ||
 		directory_length + wcslen(output_name) + 1u > MAX_PATH)
 	{
-		fprintf(stderr, "Precompiled shader output path is invalid or exceeds MAX_PATH: %s.\\n", test->entry);
+		fprintf(stderr, "Precompiled shader output path is invalid or exceeds MAX_PATH: %s.\n", test->entry);
 		return 0;
 	}
 	memcpy(output_path, test->file, directory_length * sizeof(wchar_t));
@@ -683,13 +683,13 @@ static int silk_shadercheck_write_bytecode(const SilkShaderCase *test, ID3DBlob 
 	bytecode_size = bytecode->lpVtbl->GetBufferSize(bytecode);
 	if (bytecode_size == 0u || bytecode_size > MAXDWORD)
 	{
-		fprintf(stderr, "Precompiled shader bytecode has an invalid size: %s.\\n", test->entry);
+		fprintf(stderr, "Precompiled shader bytecode has an invalid size: %s.\n", test->entry);
 		return 0;
 	}
 	file = CreateFileW(output_path, GENERIC_WRITE, 0u, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
 	if (file == INVALID_HANDLE_VALUE)
 	{
-		fprintf(stderr, "Unable to create precompiled shader %s.cso (Win32 error %lu).\\n",
+		fprintf(stderr, "Unable to create precompiled shader %s.cso (Win32 error %lu).\n",
 				test->entry, (unsigned long)GetLastError());
 		return 0;
 	}
@@ -703,11 +703,11 @@ static int silk_shadercheck_write_bytecode(const SilkShaderCase *test, ID3DBlob 
 	if (error_code != 0u)
 	{
 		DeleteFileW(output_path);
-		fprintf(stderr, "Unable to write complete shader bytecode %s.cso (Win32 error %lu).\\n",
+		fprintf(stderr, "Unable to write complete shader bytecode %s.cso (Win32 error %lu).\n",
 				test->entry, (unsigned long)error_code);
 		return 0;
 	}
-	printf("Precompiled shader bytecode: %s.cso (%lu bytes).\\n", test->entry, (unsigned long)bytes_written);
+	printf("Precompiled shader bytecode: %s.cso (%lu bytes).\n", test->entry, (unsigned long)bytes_written);
 	return 1;
 }
 
