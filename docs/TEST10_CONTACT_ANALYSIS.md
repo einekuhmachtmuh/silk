@@ -493,21 +493,9 @@ test10_1、test10_2 的上述資料應來自同一個實際互動 pose；靜態 
 - Native scene build：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/scene.c
 - Naming conventions：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md
 
-## 13. 數學表述
+## 13. test11 未變形邊界異常與平行 face-correction 修正
 
-- 不使用矩陣、行列式，也不以 `matrix`、`pmatrix`、`bmatrix`、`array` 等環境包裝數值。
-- 三維向量以分量有序組表示；二維位置或位移以分量有序對表示。
-- 向量運算使用明確算子：加法、純量乘法、內積、外積、範數、帽號單位化及投影。
-- 線性或非線性映射以已定義的符號／算子表示；需要展開時，直接列出輸出分量。
-- 運算意義以明確數學符號表示，操作名稱以正文敘述；例如正規化使用帽號單位化表示。
-- 幾何插值、平均及累積使用有限求和與權重；三角形內點使用 barycentric weights。
-- 每個符號第一次出現時須交代意義、索引範圍及適用條件；涉及退化情況時明確寫出 fallback，不能默認除數非零。
-- 公式只保留解釋演算法或支撐推論所需的部分；不以形式化符號重複正文已清楚表達的內容。
-
-GitHub Markdown 數學表達式的分隔符及排版規則集中記錄於 `docs/GITHUB_MARKDOWN_LATEX_RULES.txt`；本章只保留數學表述慣例，不重複維護 Markdown 數學語法規則。
-## 14. test11 未變形邊界異常與平行 face-correction 修正
-
-### 14.1 圖片觀察與程式碼時間線
+### 13.1 圖片觀察與程式碼時間線
 
 - test11_1：兩個紅框區域位於受拉布料與外圍區域的交界附近，局部出現不自然的凹凸／暗折線。
 - test11_2：紅框區域同樣沿著接觸修正區域的邊界出現局部形狀不連續。
@@ -515,14 +503,14 @@ GitHub Markdown 數學表達式的分隔符及排版規則集中記錄於 `docs/
 - face-interior correction 在 test10 ordinary legPatch 工作中新增，早於 test11 upload；因此它是優先檢查對象。原始 HTML `clearPatchFaces()` 對每個 contact sample 直接平移參與 sample 的頂點；native 則以每個 particle 收集 incident face sample 的 correction，作 Jacobi arithmetic-mean reduction。這是更新算子差異，不是嚴格等價的平行化。
 - native 原本對任何正值 patch weight 都施加完整的平均 face correction。patch weight 在 patch 邊界按 `(1-d)^{2.35}` 連續趨近零，但 face correction 沒有使用該權重；因此拖曳力已衰減到近零的邊界粒子，仍可能承受與 patch 中央同量級的碰撞面修正，形成位置／法線的局部梯度突變。
 
-### 14.2 修正
+### 13.2 修正
 
 - `shaders/cloth_cs.hlsl` 現在只計算一次 target particle 的 ``patch_weight`，並以該值乘上平均 face-contact displacement。
 - face correction 因此沿用原本 drag patch 的連續權重衰減；patch 中央（weight 接近 1）保留完整接觸修正，邊界（weight 趨近 0）則平順減弱。
 - 保留原有五種離散 sample、最多四個 incident quads、三輪 GPU ping-pong gather、own／peer particle projection、velocity update、rise patch 排除條件及 C/HLSL constant-buffer ABI。沒有新增 readback、資源、dispatch 次數或同步點。
 - 此修正是對原有 parallel Jacobi approximation 的邊界穩定化，不是對 HTML serial in-place mutation 的逐步數值等價；邊界附近容許較小的 residual face penetration，換取不把 full correction 突然施加在幾乎不受拉的粒子上。
 
-### 14.3 Regression 與驗收界線
+### 13.3 Regression 與驗收界線
 
 - WARP regression fixture 改為讓 quad vertices 位於 peer collider 外、face samples 位於 collider 內，避免用「粒子本身已穿透」的案例混淆 face-interior correction 與 particle projection。
 - regression 比較 patch 中央粒子與低權重邊界粒子的位移，要求邊界修正小於中央修正的 25%；並持續檢查 patch 外粒子及對側 leg 不變。

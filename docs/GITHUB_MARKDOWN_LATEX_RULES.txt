@@ -91,3 +91,16 @@ https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-f
 發布日期：2022-05-19；頁面標示更新日期：2024-05-21
 網址：
 https://blog.github.com/news-insights/product-news/math-support-in-markdown/
+
+七、本專案既有的數學表述慣例（專案規則，非 GitHub 官方規範）
+
+以下規則來自本專案原 `docs/TEST10_CONTACT_ANALYSIS.md` 的數學表述章節。它們規範數學內容的表達，不是 GitHub Markdown 分隔符規則；保留於此以避免刪除原章節時遺失既有約定。
+
+1. 不使用矩陣、行列式，也不以 matrix、pmatrix、bmatrix、array 等環境包裝數值。
+2. 三維向量以分量有序組表示；二維位置或位移以分量有序對表示。
+3. 向量運算使用明確算子：加法、純量乘法、內積、外積、範數、帽號單位化及投影。
+4. 線性或非線性映射以已定義的符號／算子表示；需要展開時，直接列出輸出分量。
+5. 運算意義以明確數學符號表示，操作名稱以正文敘述；例如正規化使用帽號單位化表示。
+6. 幾何插值、平均及累積使用有限求和與權重；三角形內點使用 barycentric weights。
+7. 每個符號第一次出現時須交代意義、索引範圍及適用條件；涉及退化情況時明確寫出 fallback，不能默認除數非零。
+8. 公式只保留解釋演算法或支撐推論所需的部分；不以形式化符號重複正文已清楚表達的內容。
