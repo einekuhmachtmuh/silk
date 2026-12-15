@@ -221,36 +221,32 @@ void silk_renderer_update_camera(SilkRenderer *r, SilkCameraCB *cb, const float 
 	memcpy(cb->tint, tint, sizeof(cb->tint));
 }
 
-static int silk_renderer_create_shader_blob(const wchar_t *file, const char *entry, const char *target, ID3DBlob **blob)
+static int silk_renderer_load_shader_blob(const wchar_t *file, ID3DBlob **blob)
 {
-	ID3DBlob *errors = NULL;
-	HRESULT hr = D3DCompileFromFile(file,
-									NULL,
-									D3D_COMPILE_STANDARD_FILE_INCLUDE,
-									entry,
-									target,
-									D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3,
-									0u,
-									blob,
-									&errors);
-	if (errors != NULL)
+	HRESULT hr;
+
+	if (file == NULL || blob == NULL)
 	{
-		if (FAILED(hr))
-			OutputDebugStringA((const char *)silk_renderer_get_blob_pointer(errors));
-		silk_renderer_release_blob(errors);
+		silk_renderer_log_invalid_parameters("precompiled shader bytecode");
+		return 0;
 	}
-	if (FAILED(hr))
+	*blob = NULL;
+	hr = D3DReadFileToBlob(file, blob);
+	if (!silk_renderer_is_hresult_ok("load precompiled shader bytecode", hr))
 	{
 		wchar_t message[512];
-		char details[256];
 		swprintf(message,
 				 sizeof(message) / sizeof(message[0]),
-				 L"HLSL compile failed: %ls (0x%08lx)\n",
-				 file,
-				 (unsigned long)hr);
-		snprintf(details, sizeof(details), "%s / %s\n", entry, target);
+				 L"Unable to load precompiled shader: %ls\\n",
+				 file);
 		OutputDebugStringW(message);
-		OutputDebugStringA(details);
+		return 0;
+	}
+	if (*blob == NULL || silk_renderer_get_blob_size(*blob) == 0u)
+	{
+		silk_renderer_release_blob(*blob);
+		*blob = NULL;
+		OutputDebugStringA("Silk D3D11: precompiled shader bytecode is empty.\\n");
 		return 0;
 	}
 	return 1;
@@ -924,8 +920,8 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	}
 
 	failure_stage = "solid HLSL compilation";
-	if (!silk_renderer_create_shader_blob(L"shader\\solid.hlsl", "solid_vs_main", "vs_5_0", &solid_vs_blob) ||
-		!silk_renderer_create_shader_blob(L"shader\\solid.hlsl", "solid_ps_main", "ps_5_0", &blob))
+	if (!silk_renderer_load_shader_blob(L"shader\\\\solid_vs_main.cso", &solid_vs_blob) ||
+		!silk_renderer_load_shader_blob(L"shader\\\\solid_ps_main.cso", &blob))
 		goto fail;
 	failure_stage = "solid shader objects";
 	if (!silk_renderer_is_hresult_ok("create solid vertex shader",
@@ -975,8 +971,8 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	solid_vs_blob = NULL;
 
 	failure_stage = "stocking HLSL compilation";
-	if (!silk_renderer_create_shader_blob(L"shader\\stocking.hlsl", "stocking_vs_main", "vs_5_0", &stock_vs_blob) ||
-		!silk_renderer_create_shader_blob(L"shader\\stocking.hlsl", "stocking_ps_main", "ps_5_0", &blob))
+	if (!silk_renderer_load_shader_blob(L"shader\\\\stocking_vs_main.cso", &stock_vs_blob) ||
+		!silk_renderer_load_shader_blob(L"shader\\\\stocking_ps_main.cso", &blob))
 		goto fail;
 	failure_stage = "stocking shader objects";
 	if (!silk_renderer_is_hresult_ok("create stocking vertex shader",
@@ -1013,8 +1009,8 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	stock_vs_blob = NULL;
 
 	failure_stage = "skirt HLSL compilation";
-	if (!silk_renderer_create_shader_blob(L"shader\\skirt.hlsl", "skirt_vs_main", "vs_5_0", &skirt_vs_blob) ||
-		!silk_renderer_create_shader_blob(L"shader\\skirt.hlsl", "skirt_ps_main", "ps_5_0", &blob))
+	if (!silk_renderer_load_shader_blob(L"shader\\\\skirt_vs_main.cso", &skirt_vs_blob) ||
+		!silk_renderer_load_shader_blob(L"shader\\\\skirt_ps_main.cso", &blob))
 		goto fail;
 	failure_stage = "skirt shader objects";
 	if (!silk_renderer_is_hresult_ok("create skirt vertex shader",
@@ -1058,8 +1054,8 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	blob = NULL;
 
 	failure_stage = "skirt pile HLSL compilation";
-	if (!silk_renderer_create_shader_blob(L"shader\\skirt.hlsl", "skirt_pile_vs_main", "vs_5_0", &pile_vs_blob) ||
-		!silk_renderer_create_shader_blob(L"shader\\skirt.hlsl", "skirt_pile_ps_main", "ps_5_0", &blob))
+	if (!silk_renderer_load_shader_blob(L"shader\\\\skirt_pile_vs_main.cso", &pile_vs_blob) ||
+		!silk_renderer_load_shader_blob(L"shader\\\\skirt_pile_ps_main.cso", &blob))
 		goto fail;
 	failure_stage = "skirt pile shader objects";
 	if (!silk_renderer_is_hresult_ok("create skirt pile vertex shader",
@@ -1082,7 +1078,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	blob = NULL;
 
 	failure_stage = "hem pixel shader compilation";
-	if (!silk_renderer_create_shader_blob(L"shader\\skirt.hlsl", "skirt_hem_ps_main", "ps_5_0", &blob))
+	if (!silk_renderer_load_shader_blob(L"shader\\\\skirt_hem_ps_main.cso", &blob))
 		goto fail;
 	failure_stage = "hem pixel shader object";
 	hr = ID3D11Device_CreatePixelShader(
@@ -1093,7 +1089,7 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 		goto fail;
 
 	failure_stage = "waistband pixel shader compilation";
-	if (!silk_renderer_create_shader_blob(L"shader\\skirt.hlsl", "skirt_waistband_ps_main", "ps_5_0", &blob))
+	if (!silk_renderer_load_shader_blob(L"shader\\\\skirt_waistband_ps_main.cso", &blob))
 		goto fail;
 	failure_stage = "waistband pixel shader object";
 	hr = ID3D11Device_CreatePixelShader(
