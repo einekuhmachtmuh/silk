@@ -428,3 +428,48 @@ Portable artifact：
 - Original HTML：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
 - Naming conventions：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md
 - Test analysis：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/TEST10_CONTACT_ANALYSIS.md
+
+
+## 15. 2026-12-15 remote repository recovery verification
+
+### 15.1 檢查結論
+
+- 本次工作開始時 remote branch HEAD 為 `138169542f35147adb91fca04fdc1a3f17337ab7`，commit message：`Merge branch 'native-d3d11-foundation' of https://github.com/einekuhmachtmuh/silk into native-d3d11-foundation`。
+- 該 merge commit 的兩個 parents：
+  - `cfbf7c4cf0677403679476623de8d850441f0b2d`：`Create test11.png`，本機端分支提交。
+  - `660faec7177b1c9c542dc65f65045f5c62cef0fc)：前一次工作完成並記錄本報告的 remote commit。
+- 將目前 HEAD 與前次完成 commit 比較：目前 HEAD 僅多一個 `tests/result/test11.png`；其餘 72 個既有檔案的 Git blob SHA 完全相同，沒有檔案被修改、刪除或以舊版本取代。
+- 本機 parent `cfbf7c4...` 與前次 remote history 有 13 commits 的歷史分歧，但其 snapshot 與前次版本相比也只有新增 `tests/result/test11.png`。因此本次 merge result 保留了前次 remote 的完整工作內容，並帶入該新增圖片。
+- **恢復處理決策：不執行 reset、force-push、revert 或重寫程式檔案。** 目前 remote 的程式碼及文件已等同前次回答完成的狀態；強制退回 `660faec...` 反而會刪除新增的 test11.png，且沒有任何程式碼修復收益。
+
+### 15.2 前次工作成果的 blob 核對
+
+目前 HEAD `138169542...` 與前次 commit `660faec...` 的既有檔案 blob 完全一致，包含：
+
+- `src/geometry.c`：`b862daef052e1dd6b7c20a94100710a0e7d230ff`
+- `tests/geometry_test.c`：`4dacab99d2989c46a14c936d9c92724d2e0a3d37`
+- `docs/TEST10_CONTACT_ANALYSIS.md`：`76bd275a2ae771e3a2cafe045b596c6b042bf7d3`
+- `docs/LAST_WORK_REPORT.md`（本次恢復紀錄寫入前）：`ab7b065a089be0ac2461ba3839212912d8242e0c`
+- `docs/NAMING_CONVENTIONS.md`：`39151c985d9222d0b7d24af0a917091797d6956c`
+- `silk.html`：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`，43,937 lines。
+
+其中 `silk.html` 已從目前 remote HEAD 完整取得，長度與前次核對相同；本次無須重新移植或重建它。命名規範未改；test10 技術文件及 LaTeX 修正亦完整保留。
+
+### 15.3 CI
+
+- Merge HEAD `138169542...` 對應 Windows UCRT workflow run `49441138917`，conclusion success。
+- pinned formatter、format verification、UCRT build/package、shadercheck、native tests、PE audit、portable artifact upload 及 formatting commit 全部成功。
+- 這是與目前 merge HEAD 對應的 CI 證據；它不額外代表實體 GPU 的 test10 視覺驗收已完成。
+
+### 15.4 本次變更與界線
+
+- 本次沒有修改任何 C、HLSL、shader、texture 或 `silk.html`。
+- 本次沒有移除 `tests/result/test11.png`，也沒有覆寫使用者新增的測試資料。
+- 本次只更新本工作報告，記錄 remote merge ancestry、tree comparison、blob 核對及 CI 結果。
+- 因確認 remote tree 已完整保有前次工作，本次不需要從 commit `660faec...` 再複製四個檔案；避免產生沒有必要的 duplicate commits 或 branch rewrite。
+
+來源：
+- Current branch：https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-foundation
+- Current merge commit：https://github.com/einekuhmachtmuh/silk/commit/138169542f35147adb91fca04fdc1a3f17337ab7
+- Previous verified state：https://github.com/einekuhmachtmuh/silk/commit/660faec7177b1c9c542dc65f65045f5c62cef0fc
+- Merge CI：https://github.com/einekuhmachtmuh/silk/actions/runs/49441138917
