@@ -164,7 +164,7 @@ static int silk_geometry_test_body_leg_normal_seams(const SilkSceneData *scene)
 
 	if (scene == NULL || scene->body.vertices == NULL || scene->body.vertex_count < 2u * grid_count)
 	{
-		fprintf(stderr, "Body leg-chart normal seam test has incomplete geometry.\\n");
+		fprintf(stderr, "Body leg-chart normal seam test has incomplete geometry.\n");
 		return 0;
 	}
 
@@ -186,7 +186,7 @@ static int silk_geometry_test_body_leg_normal_seams(const SilkSceneData *scene)
 				if (fabsf(first->normal[component] - last->normal[component]) > 1.0e-6f)
 				{
 					fprintf(stderr,
-							"Body leg chart %u row %u has an open U-seam normal component %u.\\n",
+							"Body leg chart %u row %u has an open U-seam normal component %u.\n",
 							leg,
 							row,
 							component);
@@ -208,7 +208,7 @@ static int silk_geometry_test_body_leg_normal_seams(const SilkSceneData *scene)
 					(length > 1.0e-7f && fabsf(length - 1.0f) > 1.0e-5f))
 				{
 					fprintf(stderr,
-							"Body leg chart %u saddle seam row %u column %u has an invalid normal.\\n",
+							"Body leg chart %u saddle seam row %u column %u has an invalid normal.\n",
 							leg,
 							row,
 							seam_columns[i]);
