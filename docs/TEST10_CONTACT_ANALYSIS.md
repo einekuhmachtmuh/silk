@@ -22,7 +22,7 @@
 - HTML 的裙子模擬在每個固定步進中，先執行 tights physics，再把已修正及同步的 patch-node positions deposit 到 dressHull，然後執行 skirt step。native 則由 CPU skirt solver 沿 drag displacement 取五個路徑樣本寫入動態 hull_contact；main loop 先呼叫 silk_skirt_update()，之後才在 silk_renderer_draw() 中 dispatch GPU cloth。native 沒有逐粒子 readback GPU tights position，因此兩者不是相同的 contact data-flow。
 - native 使用 D3D11 compute shader、64-thread groups、particle ping-pong buffers；每個固定 cloth step 執行兩次 half-step dispatch。這避免 CPU 每步讀回 GPU 粒子，但不能因此推定它與 HTML 的每一個 serial mutation 順序完全相同。
 
-以上結論不把未驗證的視覺效果寫成已修復結果。使用者已明確回報 test10_3 已解決；本文件因此不再把 test10_3 列為目前未解決項目，但本次工作沒有取得其修正 commit、實機 pose 或驗收資料，故不推定其根因與修正方式，也不把該回報描述成由本次獨立驗證。test10_1、test10_2 仍不宣稱已通過實機視覺驗收。
+以上結論不把未驗證的視覺效果寫成已修復結果。使用者已明確回報 test10_3 已解決；本文件因此不再把 test10_3 列為目前未解決項目，但本次工作沒有取得其修正 commit、實機 pose 或驗收資料，故不推定其根因與修正方式，也不把該回報描述成由本次獨立驗證。test10_1、test10_2 依使用者確認仍未解決。
 
 ## 2. 數學記號與基本運算
 
@@ -531,7 +531,7 @@ test10_1、test10_2 的上述資料應來自同一個實際互動 pose；靜態 
 
 ### 14.2 修正
 
-- `shaders/cloth_cs.hlsl` 現在只計算一次 target particle 的 `patch_weight)，並以該值乘上平均 face-contact displacement。
+- `shaders/cloth_cs.hlsl` 現在只計算一次 target particle 的 ``patch_weight`，並以該值乘上平均 face-contact displacement。
 - face correction 因此沿用原本 drag patch 的連續權重衰減；patch 中央（weight 接近 1）保留完整接觸修正，邊界（weight 趨近 0）則平順減弱。
 - 保留原有五種離散 sample、最多四個 incident quads、三輪 GPU ping-pong gather、own／peer particle projection、velocity update、rise patch 排除條件及 C/HLSL constant-buffer ABI。沒有新增 readback、資源、dispatch 次數或同步點。
 - 此修正是對原有 parallel Jacobi approximation 的邊界穩定化，不是對 HTML serial in-place mutation 的逐步數值等價；邊界附近容許較小的 residual face penetration，換取不把 full correction 突然施加在幾乎不受拉的粒子上。
