@@ -372,7 +372,7 @@ abdomenGeometry 為 168×100 grid，將較高 topology density 放在 navel 區�
 
 ### 9.1 Simulation topology 與 rest state
 
-drape solver 在 skirt render mesh 之外建立較稀疏的 simulation grid。水平節點數 N 為 18 個 sectors 乘上 fold landmark phases 數量；垂直節點數 M=18，總節點數為 N(M+1)。水平 index 週期 wrap，垂直方向固定在 top／hem row。
+drape solver 在 skirt render mesh 之外建立較稀疏的 simulation grid。folds 有 10 個 landmarks，排除最後一個週期 endpoint 後有 9 個 phases；水平節點數 $N=18\times9=162$，垂直節點數 $M=18$，總節點數 $N(M+1)=3,078$。水平 index 週期 wrap，垂直方向固定在 top／hem row。
 
 每節點保存 rest、current pos、previous pos、mobility、hem weight、collision clearance 及四個方向的 neighbor indices。初始 position 由 fittedPleat 直接取樣。節點面積以水平與垂直差向量的外積範數乘 .25 估算；平均面積用於調整 mobility。hem weight 越高（靠近固定腰部）mobility 越低，質量與 air response 也依 row 調整。
 
@@ -400,7 +400,7 @@ stillAir 勾選時 windStrength 為 0；一般為 1，reduced-motion 時為 .32�
 
 每個可動 node 的初始 acceleration 包含 y 方向 gravity -7.15。若有 wind，依鄰節點差向量估計 surface normal；由 wind vector 減去目前 Verlet velocity，取其 normal component 得 normalSpeed。pressure 與 normalSpeed 的平方關係並 clamp 到 -60…60；drag 與 wind speed 成正比；lift 與 hemWeight 平方及 wind speed 平方成正比；另有 radial outward component。
 
-若使用者正拉絲襪，solver 將 stocking drag target 轉成作用於 skirt node 的 force。它依起點、node rest position 的 x/z 距離 Gaussian 衰減，並依 y reach 及 hem weight 控制影響。
+若使用者正拉絲襪，solver 將 stocking drag target 轉成作用於 skirt node 的 force。令 $d=(d_x,d_y,d_z)$ 為 stocking target、$o$ 為拉取起點、$p^{rest}$ 為 node rest position，則 influence 為 $I=R(o_y)h\exp(-((p_x^{rest}-o_x)^2+(p_z^{rest}-o_z)^2)/0.52)$；其中 R 是原始程式在 $2.08$ 與 $\max(2.45,p_y^{rest}-0.12)$ 間的 smoothstep。外力增量為 $F_x=40Id_x$、$F_z=40Id_z$、$F_y=I(24d_y+9\sqrt{d_x^2+d_z^2})$。
 
 設當前座標分量為 x，前一時刻座標為 $x^{-}$，時間步長為 $\Delta t$，阻尼因子 D，rest spring、calmPose correction 與外力合成 acceleration 為 A，則原始碼的分量更新等價於：
 
@@ -408,7 +408,7 @@ $$
 x^{new}=x+D(x-x^{-})+A(\Delta t)^2,\qquad x^{-new}=x
 $$
 
-D 為 $\exp(-c\Delta t)$，c 依 pinch 狀態選擇。A 包含 rest-position memory、calmPose spring 及 gravity／wind／stocking drag。這是 damped Verlet-style position integration，不是 velocity-first semi-implicit Euler。
+D 為 $\exp(-c\Delta t)$，pinch 時 $c=4.3$，沒有 pinch 時 $c=3.85$。A 包含 rest-position memory $m(x_{rest}-x)$，其中 $m=3.8+12.2(1-h)^2$；若 calmPose 存在，另加 $(4.5+2.5(1-h))(x_{calm}-x)$；最後加入 gravity／wind／stocking drag。這是 damped Verlet-style position integration，不是 velocity-first semi-implicit Euler。
 
 ### 9.5 PBD length constraints
 
