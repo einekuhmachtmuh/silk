@@ -583,7 +583,113 @@ silk 的三類 texture 建立路徑不同：
 
 ### 9.11 Three.js 審計界線
 
-本次以完整 bundle export table 與 app 對 `THREE.*` 的直接引用建立使用清單：bundle 有 419 個 export entries、526 個具名 function declarations、173 個 class declarations；自製 app 直接引用 38 個不同 `THREE.*` API。已核對這 38 個直接引用的 API 清單，並深入核對其中對 silk 結果有直接影響的核心呼叫鏈：camera／world transform、ray picking、barycentric interpolation、normal generation、buffer upload、render-list sorting、transparent two-pass 與 render-target／texture update；並新增 function-level path table。仍未逐一人工審閱 bundle 內全部 526 個具名函式、全部 class methods／anonymous functions／arrow functions、全部 419 exports，或未被 app 呼叫的 loader／audio／animation／renderer extension 等其他子系統。由於 bundle 沒有 source map 且內部 symbol 被縮寫，這不能稱為「整份 Three.js bundle 逐函式審計」。同樣地，全檔 HTML 已分段掃描及核對主要 app flow，但未人工逐行閱讀 43,937 行每一行。兩項未完成範圍都必須明確保留，不能以 app-facing call-path audit 或 inventory 取代使用者要求的 exhaustive review。
+既有 bundle inventory 記錄 419 個 export entries、526 個具名 function declarations、173 個 class declarations；本次重新從 app 區段（lines 38,342–43,888）解析到 157 個具名 function declarations 及 28 個 arrow-function declarations（含巢狀 helper；此為語法型態盤點，不等於逐一人工驗證其所有分支）。app 對 THREE.* 的直接引用為 38 種、共 200 次引用。本次逐項整理這 38 種 API，並依專案需求選取 app 實際走到的 Three.js r174 methods／internal functions，向上游 r174 source 追查其計算及資源更新路徑；新增的 function-level review 見 §9.12–9.13。核對範圍包括 curve／geometry、mesh picking、camera plane、normal generation、BufferAttribute version、WebGL buffer upload、shader program、render-list、transparent two-pass、texture 與 render-target。仍未逐一人工審閱 bundle 內全部 526 個具名函式、所有 class methods／anonymous functions／arrow functions，或全部 419 exports；未被 silk 使用的 loader、audio、animation 及 renderer extensions 也不列為本專案需求。由於 bundle 沒有 source map 且內部 symbol 被縮寫，這不能稱為「整份 Three.js bundle exhaustive function audit」。app 區段的 function inventory 亦不代表已人工逐行閱讀所有 43,937 行 HTML／CSS／第三方 bundle。這些審計界線必須保留，不能以可達呼叫鏈或 inventory 取代對全部內部函式的人工審閱。
+
+### 9.12 依專案需求選取的 app function 審閱
+
+本節依函式呼叫點及資料讀寫關係，把自製 app functions 分成輸入資料、rest geometry、模擬狀態、fixed-step 更新及 render resources 五層。原始碼位置以 silk.html blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec 為準。
+
+| 函式群及原始碼位置 | 本次選取核對的函式 | 真正計算／執行責任 | 本專案取捨 |
+|---|---|---|---|
+| Procedural textiles（38,345–38,600） | createTextiles、tile、texture、stroke、brushedWool、random | 建立 Canvas 2D tile；texture 將 canvas 包成 CanvasTexture 並設定 wrap／anisotropy；brushedWool 以固定 seed 的 LCG 產生刷毛筆觸及週期邊緣。 | 保留預設 brushed-wool 短裙貼圖或等價離線資產；fishnet、lace、tartan 及其他 swatches 不需成為可選項。 |
+| Renderer／surface material（38,601–39,103） | updateEdgeShadow、skinUniforms、surfaceMaterial | 建立 192×1 RGBA DataTexture hem edge profile；建立 ShaderMaterial uniforms；裝配 GLSL vertex／fragment 程式及 blending／depth／side 狀態。 | 保留 skin、stocking、skirt shader inputs 及 edge attenuation；不把 tear relief texture 當成 edge profile。 |
+| Profile／body／leg surface（39,104–39,590） | curveSlopes、sampleCurve、sampleProfile、torsoSection、pelvicSurface、halfPelvis、stanceHeight、inguinalRecess、adductorWidth、legCenter、halfDepth、thighSurface、cutHeight、courseOffset、courseHeight、courseAtHeight、legAzimuth、legPoint、legSectionPoint | 以 landmarks 及加權 harmonic tangent 建立 piecewise cubic Hermite profile；以參數角／高度建立腿部橫截面；加入 pelvis、groove、adductor 局部場；以 U-shape course remapping 對齊 seam；legSectionPoint 以最多六次 fixed-point correction 逼近指定 world-height slice。 | 是 rest geometry 與碰撞查詢的共同基準，必須保留其數學輸出或經驗證等價的表示；有限次迭代不是收斂證明。 |
+| Grid／stocking／rise topology（39,538–39,886） | closeNormalSeam、grid、briefWaist、riseHeight、tightsForm、tightsSupport、tightsGeometry、createLeg、riseStitches、joinKnitNormals | grid 建立 indexed triangles 與 UV；tightsGeometry 建兩張腿部 UV chart 和跨 rise bridge bands；riseStitches 將 rest position 分量量化至 1e-5 後合併 coincident vertices，再依真實 triangle edges 建鄰接圖；joinKnitNormals 累加 incident face cross products 並同步 copies 的 joined normals。 | 必須保留 UV chart 與 physical topology 分離、跨 chart shared node、copy 同步及 area-weighted joined normal。computeVertexNormals 不會自動焊接分離 UV charts。 |
+| Pelvic saddle／briefs／skirt rest geometry（39,887–40,467） | abdomenAzimuth、saddleRail、saddleCrown、saddleNormal、saddleSection、acrossSaddle、saddleRow、sew、bind、foldDepth、pleating、waistFit、fittedPleat、waistbandTop、waistSeamHeight、waistbandEase、waistRadius、waistSupport、fittedWaistRadius、updateHemFacing、hemAttachment、abdomenChart | 根據 body profile 與 saddle rails 建立連接曲面；以 fittedPleat 的 angular sectors、fold ridge／gutter、hem depth、waist fit 與 support envelope 建立預設裙型；updateHemFacing 產生裙擺內側面；hemAttachment 將 hit 映回 skirt triangle。 | 預設 skirt cut、waist、pleat、hem、panel order 都是顯示語意；不移植切換裙型或替代材質 UI，但不能因不做 UI 而省略預設 geometry。 |
+| Dress collision hull（約 40,453–40,920） | dressHull IIFE、sample、deposit | 從 briefs／stocking triangles 建 polar height-radius envelope；sample 查詢接觸半徑／高度；deposit 將拉動中的 stocking contact/stress 反饋給 hull。 | skirt collision hull 是絲襪拉扯與裙布動態之間的資料接口，不是靜態包圍盒；必須保留 contact field 與更新順序。 |
+| Skirt simulation（40,922–41,348） | link、updateAir、begin、pinPosition、collide、step、unwrap、separatePanels、flush | link 建 rest length constraints；step 先做 Verlet-like state update，再以三輪 sequential PBD links、pin constraints、radial collision 更新低解析度 nodes；flush 將 sim nodes 映回高解析度 render vertices 並重算 normals／hem state。 | 保留預設短裙動態、simulation-to-render mapping、gravity／wind／pin／collision 及 substep 順序。三輪 PBD 不是全域精確解；改成 parallel solver 會改變 constraint order。 |
+| Camera／ray／pull input（41,749–42,783） | positionCamera、constrainFocus、updateLens、resize、zoomAnchor、placeZoom、zoomAt、updateRay、hitCloth、parkPatch、risePatch、beginGrab、legPatch、startOrbit、capturePointer、targetFromVector、finishOrbit、release | 建 orthographic camera；NDC pointer ray 對可互動 objects 做 nearest hit；以 triangle barycentric 定位 patch；camera-forward drag plane 將 pointer move 轉為 local target；legPatch 依 UV／鄰接權重選取 nodes，risePatch 沿 stitched graph 擴展；release 將 patch 交回彈簧回復。 | 保留 pull interaction、nearest blocker、UV／barycentric mapping 及 cloth response；glove geometry 不是輸入成立的必要條件。 |
+| Stocking／body collision（43,033–43,324） | clearLegSurface、clearPatchFaces、physics | clearLegSurface 在 257 height rows × 128 angular samples 的 radial collider 上插值半徑並投影出表面；clearPatchFaces 用每 quad 的三條 edge midpoint 及兩個 triangle centroid 檢查 face interior，最多三輪 serial in-place correction，再重做 own／peer node projection；physics 執行 spring／neighbor coupling／damping、integration、collision 與 dressHull.deposit。 | 保留 own／peer collider 及 face-interior correction 語意；它不是 continuous collision detection。CPU → GPU 若改為 gather／parallel update，不能只保留函式名稱就聲稱數值等價。 |
+| Load response／normal／strain（43,325–43,510） | poseTravel、setLegPose、tickReflex、settleReflex、updateContactSkin、updateMeshStrain | 拉力觸發 thigh pose response，並同步改變 skin、cloth rest geometry 與 collider rows；updateContactSkin 依 cloth-skin separation 改變局部 skin；updateMeshStrain 對一般 patch 計算 tangent-frame area ratio／axial ratio，rise patch 比較 graph edge extension。 | 這些函式改變原始頁面可見 silhouette、contact 與 shader stretch attribute；若目標是保留完整 pull response，不能無理由刪除。stretch attribute 是視覺 strain descriptor，不是完整織物本構模型。 |
+| Off-scope UI／audio／tear／helper | setGarmentTab、updateFabricLabel、syncFabric、paintSwatch、buildSwatches、clothSound IIFE、playMusic、updateMusicButton、gloveSection、finger、poseHand、drawLadders、projectRiseTear、tear、openingField、openAt、updateTearRelief、undoTear、repair、setExplore、setImmersive 等 | 服裝／denier／elastic options、音訊播放、手套 helper mesh、tear stamp／repair、展示面板及沉浸 UI。 | 不移植 settings list、背景音樂、手／手套模型、撕裂破洞與修補流程；仍保留不依賴這些功能的 drag event 和 garment physics。Cloudflare challenge／beacon 不屬於 3D 語意。 |
+
+#### 9.12.1 幾何函式的數學責任
+
+profile rows 的 x 必須嚴格遞增，相鄰 interval 寬度為正。curveSlopes 先計算相鄰 secants；若兩者異號或任一為零，內部 tangent 設為零，否則使用以相鄰 interval 寬度加權的 harmonic mean。這是局部 shape-preserving tangent limiter，可降低局部 overshoot，但不是對任意無效輸入或所有 contour 的全域無自交證明。sampleCurve 再以 cubic Hermite basis 對每個 profile interval 評估位置、半徑及前後深度。
+
+thighSurface 由參數 (u,v) 直接計算點：u 繞腿部週期方向，v 對應高度；profile 決定橫截面半徑及中心，Gaussian／smoothstep fields 改變局部曲率。halfPelvis、pelvicSurface、saddleRail 及 fairing 將兩個腿部 charts 轉接到骨盆／rise。legSectionPoint 解的是固定高度截面反函數問題，採最多六次 fixed-point update；六次上限與 0.0001 停止容差是演算法本身，不表示所有輸入都保證收斂。
+
+grid 只把連續參數點離散為 vertices、UVs 及 index triplets；它不保證不同 chart 邊界成為同一物理 vertex。riseStitches 建立額外 equivalence relation：當 rest-space 三個分量各自四捨五入至 1e-5 後 key 相同，便歸入同一 representative node。這不是拓樸焊接的普遍定理，必須與此網格取樣及 triangle adjacency 一起使用。joined normals 的正確累加對象是同一代表點 incident faces 的未正規化 cross products；先各自 normalize 再平均會改變面積權重。
+
+#### 9.12.2 Pull 物理、collision 與 skirt 的執行順序
+
+一般 legPatch 使用局部 UV 鄰域及權重分配受力；risePatch 改用 stitch adjacency graph，讓兩個 chart 中同一實際縫合點只更新一次，再將位移同步到所有 copies。每個 physics(dt) step 先計算鄰點耦合與 spring force，再做 damping/integration，接著 own-leg／peer-leg radial projection；一般 patch 才額外執行 clearPatchFaces 的 face-interior correction。之後同步 copies、更新 seam、對符合高度的 nodes 呼叫 dressHull.deposit，最後標記 position attributes needsUpdate。這個序列有 serial write-after-write dependency。
+
+每個 display frame 的 fixed-step loop 先呼叫 dressHull.clear()，再呼叫 physics(1/90)，然後呼叫 drape.step(1/90)。因此 skirt solver 在同一 substep 讀到剛由 stocking pull deposit 的 contact field；若把 deposit 延後到 skirt step 後，或把兩個 solver 任意平行執行，會讀到不同時間層的資料。drape.flush() 在 fixed substeps 完成後才把 sim state 寫回 render mesh。這是跨服裝耦合的時間順序，不可任意交換。
+
+#### 9.12.3 本專案的明確差異
+
+- 原始 silk.html 初始 hosiery fabric 使用 20 denier、elastic 65；本專案指定黑色 120D，因此 120D 是專案覆寫，不是原 HTML 初始數值。Elastic 保留原始預設 65，不提供調整 UI。
+- 原始頁面建立 fishnet、lace、tartan、swatches 及 fabric／denier／elastic 控制；本專案只保留黑色 120D 與預設彈性，短裙保持預設 brushed-wool／pleated appearance，不移植替代選項。
+- 原始右鍵進入 orbit；中鍵或 Alt+左鍵才是 camera gesture，透過 zoom anchor 與 camera screen-right／screen-up 更新 focus。原始 app 不提供右鍵 pan。本專案把右鍵改為沿 camera horizontal／vertical basis 平移，是 user-specified control mapping change。
+- 原始 orbit pitch clamp 約為 [-0.13,0.17] radians；本專案要求 pitch 儘可能自由，屬於刻意放寬限制。原始 yaw 可累積旋轉。
+- 原始手套 mesh 只提供視覺回饋；拉扯由 ray hit、barycentric／UV、drag plane 及 patch solver 實現。本專案不需要 glove model，但不能刪除 hit-to-patch mapping。
+- 原始 pull threshold 可觸發 tear；移除 tear branch 後，應保留 tension／strain 可見回饋，但不能殘留 tear threshold 導致 pull 中斷的隱性狀態轉移。
+- 不移植 tear-specific opening／frayed-yarn／repair relief；保留 intact yarn coverage、depth-based skin shadow 及 hem edge attenuation，因為它們在完整絲襪狀態下仍參與 shading。
+
+### 9.13 Three.js r174：直接引用 API 的底層方法追蹤
+
+本節只追蹤 app 確實使用、且對顯示或互動結果有實質影響的方法。官方實作來源均指向 Three.js r174 tag；source URLs 集中列於 §12.4。
+
+#### 9.13.1 Scene graph、camera 與座標轉換
+
+- Object3D.updateMatrixWorld(force)：按 matrixAutoUpdate 更新 local matrix；若本物件 dirty／force，root 複製 local matrix，child 計算 parent.matrixWorld × matrix，再遞迴處理 children。
+- Object3D.lookAt()：更新 ancestors 的 world matrices，從 matrixWorld 取 world position，再用 Matrix4.lookAt 建立 orientation，將 rotation 寫入 quaternion。Three.js lookAt 不支援一般 non-uniformly scaled parent 情況。
+- Matrix4.lookAt(eye,target,up)：建立 z=normalize(eye-target)、x=normalize(up×z)、y=z×x；eye=target 或 up 與 z 平行時有 fallback。Camera 面向 -z，因此 Camera.getWorldDirection() 會對 Object3D 方向結果再 negate。
+- Camera.updateMatrixWorld()：在 Object3D world matrix 更新後，計算 matrixWorldInverse=inverse(matrixWorld)。local、world、view、projection 不可混用。
+- OrthographicCamera.updateProjectionMatrix()：視錐中心保持於原 bounds 中心，半寬及半高分別除以 zoom；再由 Matrix4.makeOrthographic() 組合 bounds／near／far，並計算 projection inverse。正交相機各 pixel rays 平行；zoom 改變 orthographic span，不是改變 perspective focal length。
+- Vector3.applyMatrix4() 把位置視為 homogeneous w=1 並做 perspective divide；Vector3.transformDirection() 只使用 matrix 左上 3×3 並 normalize；Vector3.applyQuaternion() 使用 unit quaternion 公式。三者輸入語意不同，不能以一般 point transform 取代 direction transform。
+
+#### 9.13.2 Raycaster、triangle hit 與 camera plane
+
+- Raycaster.setFromCamera() 在 OrthographicCamera 分支，將 NDC x/y 與 near／far 對應 z unproject 成 ray origin，direction 由 camera world matrix 變換 local (0,0,-1) 並 normalize。PerspectiveCamera 分支則由 camera world position 發射方向依螢幕位置變化的 rays。
+- Raycaster.intersectObjects(objects,recursive) 對傳入 array 逐項呼叫內部 intersect；layer 不匹配的物件不 raycast；recursive=false 不遍歷 children；最後依 hit distance ascending sort。
+- Mesh.raycast() 先測 geometry.boundingSphere（若 null 才計算），將 sphere 轉 world space，再檢查 ray near／far；之後將 ray 轉 local space，若 boundingBox 已建立才做 ray-box test；最後依 index 或 position 三個頂點一組線性掃描 triangles，並遵守 groups、drawRange、material side。沒有 BVH。
+- checkIntersection() 呼叫 Ray.intersectTriangle()；BackSide 會反轉 triangle 頂點順序，FrontSide 開啟 backface culling，DoubleSide 不因正反向直接排除。
+- checkGeometryIntersection() 由 hit local point 及三角形頂點計算 barycentric weights，對 UV／UV1／normal 做線性插值，再將 point 轉 world space。這是 pull hit 定位資料，不是 GPU picking。
+- Triangle.getBarycoord() 的 denominator 是 Gram determinant；實作只在 D===0 時判定 degenerate，不使用 epsilon。接近共線但非精確退化的 triangle 可能產生病態 weights，native 應依 model-space scale 選容差並驗證不會大量拒絕原本可用面。
+- Plane.setFromNormalAndCoplanarPoint() 複製 normal 並設 constant=-point·normal；Ray.distanceToPlane() 計算 t=-(origin·normal+constant)/(normal·direction)。denominator 精確為 0 時只有 ray origin 已在 plane 才回傳 0；t<0 則回傳 null。這些是 drag ray-plane intersection 的實際邊界條件。
+
+#### 9.13.3 BufferGeometry、attributes 與 WebGL buffer upload
+
+- BufferGeometry.computeVertexNormals() 對 indexed geometry 每個 triangle 計算未正規化 face cross product，累加到三個頂點，再逐頂點 normalize；因此是 area-weighted normals。non-indexed path 把同一 face normal 寫給三個獨立 vertices。
+- BufferAttribute.needsUpdate=true 只遞增 version；不是立即 GPU upload。setUsage(DynamicDrawUsage) 只設定 usage hint；addUpdateRange() 才提供 partial update ranges。
+- WebGLGeometries.update() 逐項檢查 geometry attributes；WebGLAttributes.update() 首次呼叫 createBuffer() 用 bufferData 建 GPU storage；version 改變時 updateBuffer()。本 app 沒呼叫 addUpdateRange()，所以更新通常呼叫完整 array 的 bufferSubData。若使用 update ranges，r174 會先排序並合併相鄰／重疊範圍。
+- WebGLBindingStates.setup() 綁定 VAO、更新 index buffer、確認 shader attribute locations，並在需要時 setup vertex attributes；它不計算布料位置或法線。
+- WebGLAttributes.update() 若既有 buffer 的 array.byteLength 改變會 throw，不會自動 resize。native 若採容量預留或資源重建，必須明確處理 capacity、valid count、lifetime 及 draw range。
+- 本頁 CPU typed arrays 是 geometry data owner；needsUpdate 使 Three.js 延後至 render 提交時同步 WebGL buffers。這證明原始頁面不是 GPU compute cloth；改成 GPU compute 是 native 執行模型改變，等價性須在 state update、normal、collision、buffer hazards 和結果影像上獨立核實。
+
+#### 9.13.4 ShaderMaterial、program cache、render list 與 rasterization
+
+- ShaderMaterial 保存 vertexShader、fragmentShader、uniforms、defines 等；預設 forceSinglePass=true，但 app 為絲襪材質明確覆寫 forceSinglePass=false。不能把 class default 誤當 app 的實際設定。
+- WebGLPrograms.getParameters() 依 material、geometry、lights、shadows 收集 shader parameters；getProgramCacheKey() 把 shader identity、defines、output color space 及其他編譯選項組成 cache key。WebGLProgram 再建立 program、生成 prefix／defines、編譯並 link vertex／fragment shaders。
+- WebGLRenderer.render() 更新 scene／camera matrices、projection frustum；projectObject() 跳過 invisible／layer mismatch objects，對可見 mesh 做 frustum culling 並建立 render lists。renderScene() 依 opaque、transmissive、transparent 順序提交 render objects。
+- WebGLRenderLists 的 opaque sort 依 groupOrder、renderOrder、material.id、z、id 排序；transparent sort 依 groupOrder、renderOrder、反向 z、id 排序。這是 object sorting，不能保證透明 mesh 內每個 triangle 都 back-to-front。
+- WebGLRenderer.renderObject() 對 transparent、DoubleSide 且 forceSinglePass=false 的 material，先把 side 暫設 BackSide draw 一次，再設 FrontSide draw 一次，最後還原 DoubleSide；這是本頁絲襪材質的實際 two-pass 條件。若 native 改 single pass，須核對 back-face normals、two-sided lighting、blend 及 depth write。
+- app 設 stocking transparent、depthWrite=false，兩腿 renderOrder 為 1／2；opaque skin／briefs 的 depth write 與 stocking transparency 必須分開處理。triangle order、face side 及兩層 stockings 的重疊順序共同決定最終顏色。
+
+#### 9.13.5 Texture 與 offscreen render target
+
+- CanvasTexture(canvas) 繼承 Texture 並立即設 needsUpdate=true；Texture.needsUpdate 會增加 texture version 並標示 source dirty。TextureLoader.load() 經 ImageLoader 載入，完成後將 image 寫入 Texture 並設 needsUpdate。
+- DataTexture 接受 typed pixel data、width／height／format／type，預設不產生 mipmaps、flipY=false、unpackAlignment=1；適合本頁 192×1 edge profile 這類程式資料貼圖。
+- DepthTexture 只接受 DepthFormat／DepthStencilFormat，DepthFormat 預設 UnsignedIntType、NearestFilter、不產生 mipmaps。這是深度資料，不可當一般 RGBA 色彩貼圖解讀。
+- WebGLRenderTarget 繼承 RenderTarget；r174 RenderTarget 預設 samples=0、generateMipmaps=false。原始 yarn shadow target 無額外 samples 設定，因此它不是 MSAA shadow target；canvas context antialias=true 不能推導至自建 offscreen targets。
+- WebGLTextures.setTexture2D() 以 texture version/source version 判斷是否需要 upload；uploadTexture() 再處理 pixelStore、color-space conversion、format/type、sampler parameters 及 GPU storage。render-target texture 由 framebuffer 建立／管理，不走一般 CPU image upload 的相同分支。
+- yarnShadows IIFE 以每腿獨立 target、caster scene 及自訂 ShaderMaterial 建立 intact-yarn depth／coverage；只有 geometry position／texture version、fabric parameter 或 light state 改變時才重新 render。基礎 intact-yarn shadow 屬於完整絲襪外觀；依賴 opening mask 的 loose/frayed yarn 增量才可因不做 tear 而排除。
+
+#### 9.13.6 對原生 GPU／CPU 分工的推論邊界
+
+原始 app 的 cloth/skirt solver 在 main JavaScript thread；Three.js 在 CPU 端管理 typed arrays、geometry、ray intersection、normal generation 及 resource version；GPU 主要負責 rasterization、vertex／fragment shader、texture sampling 與自訂 yarn shadow rendering。這是由 app 實際執行呼叫得出的事實，不是性能建議。
+
+native 可以將 particle／patch update、裙布 PBD、normal reduction 或 picking acceleration 移到 GPU／worker，但至少要分別證明：
+1. 每個 solver state transition 的輸入時刻與更新順序；
+2. neighbor graph、constraint order、collision projection 及 shared stitch copies；
+3. normal winding、area weights、seam aggregation 及 degenerate fallback；
+4. CPU／GPU resource ownership、dispatch barrier、UAV／SRV／VB state transition 及 ping-pong；
+5. draw-time position、normal、UV、stretch、texture coverage、depth/blend 及 render order；
+6. 相同初始 pose／pointer trajectory／fixed-step 時序下的數值誤差與最終 rasterized output。
+
+僅把演算法移至 GPU、減少 draw calls 或採用較高階 shader profile，都不能單獨構成效果等價或效能更高的證明。效能結論仍須由 GPU timestamp、CPU profiling 及 capture 實測。
 
 ## 10. 重要數值限制與等價性檢查
 
