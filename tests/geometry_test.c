@@ -154,6 +154,73 @@ static int silk_geometry_test_body_registration(const SilkSceneData *scene)
 	return 1;
 }
 
+static int silk_geometry_test_body_leg_normal_seams(const SilkSceneData *scene)
+{
+	const uint32_t grid_count = SILK_STOCKING_GRID_VERTEX_COUNT;
+	const uint32_t columns = SILK_STOCKING_GRID_U + 1u;
+	const uint32_t saddle_end_row =
+		(uint32_t)ceilf(3.42f / 3.92f * (float)SILK_STOCKING_GRID_V);
+	uint32_t leg, row;
+
+	if (scene == NULL || scene->body.vertices == NULL || scene->body.vertex_count < 2u * grid_count)
+	{
+		fprintf(stderr, "Body leg-chart normal seam test has incomplete geometry.\n");
+		return 0;
+	}
+
+	for (leg = 0u; leg < 2u; leg++)
+	{
+		const uint32_t base = leg * grid_count;
+		const uint32_t seam_columns[2] = {
+			leg == 0u ? 5u * SILK_STOCKING_GRID_U / 8u : SILK_STOCKING_GRID_U / 8u,
+			leg == 0u ? 7u * SILK_STOCKING_GRID_U / 8u : 3u * SILK_STOCKING_GRID_U / 8u};
+
+		for (row = 0u; row <= SILK_STOCKING_GRID_V; row++)
+		{
+			const SilkVertex *first = &scene->body.vertices[base + row * columns];
+			const SilkVertex *last = &scene->body.vertices[base + row * columns + SILK_STOCKING_GRID_U];
+			unsigned component;
+
+			for (component = 0u; component < 3u; component++)
+			{
+				if (fabsf(first->normal[component] - last->normal[component]) > 1.0e-6f)
+				{
+					fprintf(stderr,
+							"Body leg chart %u row %u has an open U-seam normal component %u.\n",
+							leg,
+							row,
+							component);
+					return 0;
+				}
+			}
+		}
+
+		for (row = saddle_end_row; row <= SILK_STOCKING_GRID_V; row++)
+		{
+			uint32_t i;
+
+			for (i = 0u; i < 2u; i++)
+			{
+				const SilkVertex *vertex = &scene->body.vertices[base + row * columns + seam_columns[i]];
+				const float length = hypotf(vertex->normal[1], vertex->normal[2]);
+
+				if (fabsf(vertex->normal[0]) > 1.0e-7f ||
+					(length > 1.0e-7f && fabsf(length - 1.0f) > 1.0e-5f))
+				{
+					fprintf(stderr,
+							"Body leg chart %u saddle seam row %u column %u has an invalid normal.\n",
+							leg,
+							row,
+							seam_columns[i]);
+					return 0;
+				}
+			}
+		}
+	}
+
+	return 1;
+}
+
 static int silk_geometry_test_stocking(const SilkSceneData *scene)
 {
 	uint8_t *referenced = NULL;
@@ -524,7 +591,8 @@ int main(void)
 		goto cleanup;
 	}
 	if (!silk_geometry_test_mesh("body", &scene.body) || !silk_geometry_test_mesh("briefs", &scene.briefs) ||
-		!silk_geometry_test_body_registration(&scene) || !silk_geometry_test_mesh("skirt", &scene.skirt) ||
+		!silk_geometry_test_body_registration(&scene) ||
+		!silk_geometry_test_body_leg_normal_seams(&scene) || !silk_geometry_test_mesh("skirt", &scene.skirt) ||
 		!silk_geometry_test_mesh("hem facing", &scene.hem_facing) ||
 		!silk_geometry_test_mesh("waistband", &scene.waistband) || !silk_geometry_test_stocking(&scene) ||
 		!silk_test_stocking_collision_normal_orientation(&scene) || !silk_geometry_test_leg_colliders(&scene))

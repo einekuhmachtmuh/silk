@@ -340,3 +340,91 @@ Portable artifact：
 2. test10_1 的 briefs／臀縫穿出尚未修正；本次沒有加入未經證明的 briefs collision 或改動服裝幾何。
 3. 本輪沒有做實際 GPU frame-time、throughput 或 drag latency benchmark。單 thread face pass 是為了保留共享頂點修正的確定順序、避免 data race；最多 10 輪可能增加高穿透情況下的延遲，後續應以 profiler 量測，再考慮不改變接觸語意的平行化。
 4. 目前最有價值的下一步，是先用此 build 重跑 test10_2 並提供新的 test10_1/test10_2 執行圖；test10_1 應獨立追查 rise/briefs 的頂點間距、深度測試／繪製順序及上襠支撐，不要把下腿 face pass 當成已涵蓋它。
+
+
+## 13. 2026-12-15 test10 contact analysis and serial face-pass rollback
+
+- 起始 HEAD：9e1c63b1a28731f5cecbb406e435071f9d012743。工作前重新讀取本報告、NAMING_CONVENTIONS.md 及完整 silk.html（43,937 行）。
+- 新增 docs/TEST10_CONTACT_ANALYSIS.md：含 HTML/native 流程圖、向量／內積／外積／範數／求和數學表達、test10_1 briefs 穿插分析、test10_2 radial particle 與 face-interior 條件、差異表及下一步驗證計畫。沒有使用矩陣或行列式。
+- test10_1：使用者實際拉動的觀察支持 tights 進入 briefs 幾何，但仍需 nearest briefs triangle、signed distance、stitch copy 診斷定位階段。Native scene 有 briefs mesh，但 cloth compute 沒有 briefs collider；rest-normal one-sided constraint 不能保證對 briefs 曲面的全域非穿透。
+- test10_2：radial own/peer particle collision 與 HTML clearLegSurface 有對應，但 vertex non-penetration 不推出 triangle interior non-penetration。HTML clearPatchFaces 是一般 leg patch 的離散 sample heuristic，不適用 rise patch。
+- 撤回上一輪單 thread serial face pass，而不是只把 10 輪改回 3 輪：移除 HLSL face kernel、renderer resource／startup compilation／teardown release、drag-time dispatch，以及僅供該 pass 的 WARP fixture。保留兩個 cloth half-step、GPU ping-pong、stitch topology 及 radial particle collision。
+- 此 rollback 確定移除一個 drag-time dispatch 與 shader object；沒有實機 profiling，不能量化 FPS/frame-time 增益。test10_1、test10_2 均未宣稱修復。
+- 下一步依新文件先建立實際 pose 診斷：test10_1 nearest briefs triangle／signed distance／stitch copies；test10_2 active node radial clearance／skip reasons／stock_indices topology。若需 face collision，採 parallel correction gather，不能回到單 thread scan。
+- 本次程式變更：src/renderer.h、src/renderer.c、src/renderer_draw.c、shaders/cloth_cs.hlsl、tools/shadercheck.c；新增 docs/TEST10_CONTACT_ANALYSIS.md；完整更新 docs/LAST_WORK_REPORT.md。
+
+
+## 14. 2026-12-15 test10 rest-geometry parity 核驗與 normal seam 修正
+
+### 14.1 工作前基準
+
+- 工作開始時 branch HEAD：bee611ba7c412fd1a71a9cd62c4d69d7b3368b41。此 HEAD 與前次中斷報告中的 HEAD 不同，故以本次 branch 最新狀態重新讀取，不沿用舊程式狀態假設。
+- 工作前完整讀取本報告（blob：46d837f593b1a1b67310b157df96b6a0a87daa02）、docs/NAMING_CONVENTIONS.md（blob：39151c985d9222d0b7d24af0a917091797d6956c）、docs/TEST10_CONTACT_ANALYSIS.md（blob：7548ec2e7893ecbae59dd5bf392578902496a97e），並取得完整 silk.html（43,937 lines；blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec）。
+- 命名規範維持 C/HLSL snake_case、C 型別 SilkPascalCase、Allman braces 及 Tab indentation；沒有更動 C/HLSL ABI、StructuredBuffer stride、register slots 或 vertex layout。
+- 本次先前工作報告所記錄的 serial face pass 已不在程式中；本次再次確認沒有 cloth_face_cs_main，renderer 每次固定模擬步進仍 dispatch 兩次 cloth half-step。
+
+### 14.2 深入比對後確認的 test10_1 差異
+
+- HTML silk.html 的 grid() 在計算法線後會呼叫 closeNormalSeam()。該函式對每 row 平均 U=0／U=128 的 normals；對 side > 0 的 U/8、3U/8 及 side < 0 的 5U/8、7U/8，從 saddleEndRow 起將 normal.x 設為 0 並重新正規化 y/z。
+- HTML modalBriefs.surface() 在腿部高度呼叫 fittedTriangle()，以 leg.skin.geometry 的 position 及 normal 作三角形插值，並沿插值法線加上 ease。故 seam-normal post-processing 會改變 briefs panel 的 rest vertex positions，而不只是畫面 shading。
+- native silk_geometry_sample_body_point() 使用與 leg skin 對應的 grid positions；silk_geometry_sample_mesh_triangle() 亦使用相同 grid diagonal 與 interpolation weights。native silk_geometry_sample_brief_surface() 同樣用 body chart normals 加上 ease，但原本 body normal pass 後沒有 closeNormalSeam() 的對應操作。
+- 這是可由原始程式碼確認的 source-parity defect，足以令局部 briefs rest geometry 與 HTML 不同。它是 test10_1 的合理 contributing factor；尚無實機 signed-distance 數據證明它是唯一根因，也不應在尚未重跑畫面前宣稱 test10_1 已修復。
+- 原始 HTML 未建立獨立 briefs dynamic triangle collider。native 同樣沒有此 collider。因此未把「新增 briefs collider」冒充成原始功能或本次 source-parity 修正。
+
+相關原始碼：
+- HTML closeNormalSeam：silk.html 第 39538 行起。
+- HTML modalBriefs fittedTriangle/surface：silk.html 第 40047 行起。
+- native body sampler：src/geometry.c 第 1114 行起。
+- native normal seam helper：src/geometry.c 第 1589 行起。
+- native briefs sampler：src/geometry.c 第 1866 行起。
+
+### 14.3 已實作的程式及 regression test
+
+- src/geometry.c：新增 silk_geometry_close_leg_normal_seams()，依既有 SILK_STOCKING_GRID_U、SILK_STOCKING_GRID_V、SILK_STOCKING_GRID_VERTEX_COUNT 推導兩個 chart 的 row/column 索引。此函式在 silk_geometry_compute_mesh_normals(&scene->body) 後執行。
+- seam endpoints：以兩端 normal 相加後共同正規化，再寫入 U=0 和 U=U 的兩個 vertices。
+- saddle columns：對左右 legs 使用 HTML 相同的 side-specific columns；對 saddleEndRow 之後的 rows 將 normal.x 設為 0，並依 y/z 的 Euclidean norm 正規化。退化的零向量維持零向量。
+- tests/geometry_test.c：新增 silk_geometry_test_body_leg_normal_seams()。逐 row 檢查 seam endpoints 三個 normal components 相同；逐一檢查 saddle columns 的 normal.x 為 0，且非零 yz 向量長度為 1。測試已加入 geometry test main。
+- 修正不正確的診斷字串跳脫；目前診斷字串使用 C newline escape。
+- 增量工作提交：geometry helper 5bd16bd1e2802401e9deb188680a7e9138f25a32；regression test a25406a98421f2358ef476aaac58e2dc71773db7；診斷字串修正的 source commit 261628815a3319bf8a304cb051cfe73216a509e4。
+- branch 自動格式化提交：38e1ec812d3a164094dc08e2d572f5b6cb9ddba5；只變更 src/geometry.c 排版，沒有演算法差異。
+
+### 14.4 test10_2 的核驗結果與未修項目
+
+- native 已有 514 rows 的 per-height leg collider（每側 257 rows，每 row 129 radial samples），包含 own／peer collision。clearance 分別為 0.005／0.010；目前 cloth kernel 讀取 collider structured buffer。
+- HTML clearPatchFaces() 是另一個步驟，只適用一般 legPatch；每個 quad 取三條 edge midpoint 與兩個 triangle centroids，最多三輪修正，並在 sweep 後再次處理 patch nodes。risePatch() 明確建立 contactFaces=[]，HTML physics() 不對 rise patch 呼叫 clearPatchFaces()。
+- native 目前仍沒有 parallel face-interior pass。先前單執行緒 serial pass 已撤回；重新加回會違反目前每粒子 GPU 平行架構與效能方向。若改為每 face thread 直接寫共享頂點，會造成 write race；每粒子 gather 若用同一 snapshot，又不等價於 HTML 在一次 sweep 中立即修改共享頂點的次序。
+- 因此本次沒有偽稱 test10_2 已完成，也沒有未經驗證地加入 serial kernel 或不等價的平行近似。後續須以實際 patch topology 建立確定的 gather/Jacobi 更新規則、誤差及收斂測試，才可決定是否加入 production。
+
+### 14.5 文件修正與 LaTeX 驗證
+
+- 完整重寫 docs/TEST10_CONTACT_ANALYSIS.md，依最新分析整理 rest geometry、triangle interpolation、normal seam、briefs collider 邊界、radial collision、face-interior condition、GPU dispatch 與接續診斷資料。
+- 文件內行內數學式使用單錢字號 $...$；區塊公式使用獨立行的雙錢字號 $$...$$。程式檢查確認沒有舊式 \\(...\\) 或 \\[...\\] delimiter，且 $$ delimiter 數量成對。
+- 本次檢查沒有使用外部二手論述；結論指向本專案 silk.html、C、HLSL 及 regression test 原始檔。文件包含對應 GitHub source links。
+- docs/TEST10_CONTACT_ANALYSIS.md 更新後 blob：76bd275a2ae771e3a2cafe045b596c6b042bf7d3（250 lines）。
+- docs/NAMING_CONVENTIONS.md 未修改：此次新增識別字符合其既有規則，該文件屬命名規範而非描述被改動演算法的技術文件。
+
+### 14.6 CI 與驗證狀態
+
+- Windows UCRT push workflow：run 49439041356（run number 560），https://github.com/einekuhmachtmuh/silk/actions/runs/49439041356；head SHA 為程式碼修改 commit 261628815a3319bf8a304cb051cfe73216a509e4，conclusion success。
+- Pull request workflow：run 49439046178（run number 561），https://github.com/einekuhmachtmuh/silk/actions/runs/49439046178；同一程式碼 head SHA，conclusion success。
+- Push workflow 的 pinned clang-format 19.1.7／Prettier 3.6.2 安裝、HTML/C/HLSL format verification、UCRT release build/package、shadercheck、各項 native tests、PE import audit、portable artifact upload 與格式化 commit 全部成功。
+- PR workflow 的 Windows UCRT release build/package、shadercheck、native tests、PE import audit 與 portable artifact upload 全部成功；PR workflow 按 workflow 條件略過只在 branch push 執行的 formatter installation/formatting commit 步驟。
+- artifact：silk-native-windows-ucrt64，ID 16833146375，514,226 bytes，尚未過期。下載入口：https://github.com/einekuhmachtmuh/silk/actions/runs/49439041356/artifacts/16833146375
+- 這些 CI 結果證明指定 Windows runner 上的 UCRT build、shader compiler、測試及封裝流程成功。它們不等於使用者目標實體 GPU 上的互動視覺驗收；本次沒有實機重做 test10_1／test10_2，也沒有做 frame-time／throughput benchmark。
+
+### 14.7 本次涉及的檔案與來源
+
+程式碼：
+- src/geometry.c
+- tests/geometry_test.c
+
+技術文件：
+- docs/TEST10_CONTACT_ANALYSIS.md
+- docs/LAST_WORK_REPORT.md（本次完整替換更新）
+
+來源：
+- Branch：https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-foundation
+- Current formatted source commit：https://github.com/einekuhmachtmuh/silk/commit/38e1ec812d3a164094dc08e2d572f5b6cb9ddba5
+- Original HTML：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
+- Naming conventions：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md
+- Test analysis：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/TEST10_CONTACT_ANALYSIS.md

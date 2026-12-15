@@ -3,6 +3,7 @@
 #include <d3d11.h>
 #include <d3dcompiler.h>
 #include <stdio.h>
+#include <math.h>
 #include <string.h>
 #include <wchar.h>
 #include <stdint.h>
@@ -71,343 +72,245 @@ static int silk_shadercheck_validate_skirt_input_layout(const SilkShaderCase *te
 	return SUCCEEDED(hr);
 }
 
-static float silk_shadercheck_abs(float value)
+static int silk_shadercheck_create_structured_srv(ID3D11Device *device,
+												  const void *data,
+												  uint32_t element_count,
+												  uint32_t element_stride,
+												  ID3D11Buffer **buffer,
+												  ID3D11ShaderResourceView **srv)
 {
-	return value < 0.0f ? -value : value;
-}
-
-static float silk_shadercheck_clamp(float value, float lower, float upper)
-{
-	return value < lower ? lower : (value > upper ? upper : value);
-}
-
-static int silk_shadercheck_validate_cloth_face_pass(ID3DBlob *bytecode)
-{
-	enum
-	{
-		SILK_SHADERCHECK_GRID_U = 8,
-		SILK_SHADERCHECK_GRID_V = 16,
-		SILK_SHADERCHECK_GRID_STRIDE = (SILK_SHADERCHECK_GRID_U + 1) * (SILK_SHADERCHECK_GRID_V + 1),
-		SILK_SHADERCHECK_PARTICLE_COUNT = 2 * SILK_SHADERCHECK_GRID_STRIDE,
-		SILK_SHADERCHECK_COLLIDER_COUNT = 2 * 257
-	};
-	const uint32_t face_a = 8u * (SILK_SHADERCHECK_GRID_U + 1u) + 4u;
-	const uint32_t face_b = face_a + 1u;
-	const uint32_t face_c = face_a + SILK_SHADERCHECK_GRID_U + 1u;
-	const uint32_t face_d = face_c + 1u;
-	const uint32_t triangle_a = 6u * (SILK_SHADERCHECK_GRID_U + 1u) + 3u;
-	const uint32_t triangle_b = triangle_a + 1u;
-	const uint32_t triangle_c = triangle_a + SILK_SHADERCHECK_GRID_U + 1u;
-	const uint32_t triangle_d = triangle_c + 1u;
-	const float dt = 0.2f;
-	SilkParticle *particles = NULL;
-	SilkLegColliderRow *colliders = NULL;
-	D3D_FEATURE_LEVEL feature_level;
-	D3D11_BUFFER_DESC particle_desc, collider_desc, staging_desc, constant_desc;
+	D3D11_BUFFER_DESC buffer_desc;
 	D3D11_SUBRESOURCE_DATA initial_data;
 	D3D11_SHADER_RESOURCE_VIEW_DESC srv_desc;
-	D3D11_UNORDERED_ACCESS_VIEW_DESC uav_desc;
-	D3D11_MAPPED_SUBRESOURCE mapped;
-	SilkClothCB cloth_cb;
-	ID3D11Device *device = NULL;
-	ID3D11DeviceContext *context = NULL;
-	ID3D11ComputeShader *shader = NULL;
-	ID3D11Buffer *source_buffer = NULL;
-	ID3D11Buffer *destination_buffer = NULL;
-	ID3D11Buffer *collider_buffer = NULL;
-	ID3D11Buffer *staging_buffer = NULL;
-	ID3D11Buffer *constant_buffer = NULL;
-	ID3D11ShaderResourceView *source_srv = NULL;
-	ID3D11ShaderResourceView *collider_srv = NULL;
-	ID3D11UnorderedAccessView *destination_uav = NULL;
-	ID3D11ShaderResourceView *srvs[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
-	ID3D11ShaderResourceView *null_srvs[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
-	ID3D11UnorderedAccessView *null_uav = NULL;
-	UINT initial_count = 0u;
-	HRESULT hr = E_FAIL;
-	const char *failure_stage = "cloth face-contact WARP setup";
-	uint32_t i, k;
-	int mapped_active = 0;
-	int success = 0;
+	HRESULT hr;
 
-	particles = (SilkParticle *)calloc(SILK_SHADERCHECK_PARTICLE_COUNT, sizeof(*particles));
-	colliders = (SilkLegColliderRow *)calloc(SILK_SHADERCHECK_COLLIDER_COUNT, sizeof(*colliders));
-	if (particles == NULL || colliders == NULL)
-	{
-		fprintf(stderr, "Unable to allocate cloth face-contact WARP regression data.\n");
-		goto cleanup;
-	}
-
-	for (i = 0u; i < SILK_SHADERCHECK_PARTICLE_COUNT; i++)
-	{
-		particles[i].position[0] = -2.0f;
-		particles[i].position[1] = 2.0f;
-		particles[i].position[2] = 2.0f;
-		particles[i].position[3] = 1.0f;
-	}
-	particles[face_a].position[0] = -0.5f;
-	particles[face_a].position[2] = 0.0f;
-	particles[face_b].position[0] = 0.5f;
-	particles[face_b].position[2] = 0.0f;
-	particles[face_c].position[0] = -0.5f;
-	particles[face_c].position[2] = 2.0f;
-	particles[face_d].position[0] = 0.5f;
-	particles[face_d].position[2] = 2.0f;
-	particles[triangle_a].position[0] = 1.0f;
-	particles[triangle_a].position[2] = 0.0f;
-	particles[triangle_b].position[0] = -0.5f;
-	particles[triangle_b].position[2] = 0.8660254f;
-	particles[triangle_c].position[0] = 1.5f;
-	particles[triangle_c].position[2] = 0.0f;
-	particles[triangle_d].position[0] = -0.5f;
-	particles[triangle_d].position[2] = -0.8660254f;
-	for (i = 0u; i < SILK_SHADERCHECK_PARTICLE_COUNT; i++)
-	{
-		memcpy(particles[i].rest, particles[i].position, sizeof(particles[i].rest));
-		particles[i].position[3] = 1.0f;
-	}
-
-	for (i = 0u; i < SILK_SHADERCHECK_COLLIDER_COUNT; i++)
-	{
-		colliders[i].center[2] = 1.2f;
-		for (k = 0u; k < SILK_LEG_COLLIDER_RADIAL_SAMPLES; k++)
-			colliders[i].radial[k] = 0.4f;
-	}
-
-	memset(&cloth_cb, 0, sizeof(cloth_cb));
-	cloth_cb.dt = dt;
-	cloth_cb.particle_count = SILK_SHADERCHECK_PARTICLE_COUNT;
-	cloth_cb.grid_u = SILK_SHADERCHECK_GRID_U;
-	cloth_cb.grid_v = SILK_SHADERCHECK_GRID_V;
-	cloth_cb.grid_stride = SILK_SHADERCHECK_GRID_STRIDE;
-	cloth_cb.drag_enabled = 1u;
-	cloth_cb.drag_index = face_a;
-	cloth_cb.drag_u = 0.5f;
-	cloth_cb.drag_v = 0.5f;
-	cloth_cb.drag_radius = 0.5f;
-
-	failure_stage = "WARP device creation";
-	hr = D3D11CreateDevice(
-		NULL, D3D_DRIVER_TYPE_WARP, NULL, 0u, NULL, 0u, D3D11_SDK_VERSION, &device, &feature_level, &context);
-	if (FAILED(hr))
-		goto failure;
-
-	failure_stage = "face-contact compute shader creation";
-	hr = ID3D11Device_CreateComputeShader(
-		device, bytecode->lpVtbl->GetBufferPointer(bytecode), bytecode->lpVtbl->GetBufferSize(bytecode), NULL, &shader);
-	if (FAILED(hr))
-		goto failure;
-
-	memset(&particle_desc, 0, sizeof(particle_desc));
+	memset(&buffer_desc, 0, sizeof(buffer_desc));
+	buffer_desc.ByteWidth = element_count * element_stride;
+	buffer_desc.Usage = D3D11_USAGE_DEFAULT;
+	buffer_desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	buffer_desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+	buffer_desc.StructureByteStride = element_stride;
 	memset(&initial_data, 0, sizeof(initial_data));
-	particle_desc.ByteWidth = SILK_SHADERCHECK_PARTICLE_COUNT * (UINT)sizeof(*particles);
-	particle_desc.Usage = D3D11_USAGE_DEFAULT;
-	particle_desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
-	particle_desc.StructureByteStride = (UINT)sizeof(*particles);
-	particle_desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-	initial_data.pSysMem = particles;
-	failure_stage = "face-contact source particle buffer creation";
-	hr = ID3D11Device_CreateBuffer(device, &particle_desc, &initial_data, &source_buffer);
+	initial_data.pSysMem = data;
+	hr = ID3D11Device_CreateBuffer(device, &buffer_desc, &initial_data, buffer);
 	if (FAILED(hr))
-		goto failure;
-
-	particle_desc.BindFlags = D3D11_BIND_UNORDERED_ACCESS;
-	failure_stage = "face-contact destination particle buffer creation";
-	hr = ID3D11Device_CreateBuffer(device, &particle_desc, &initial_data, &destination_buffer);
-	if (FAILED(hr))
-		goto failure;
-
-	memset(&collider_desc, 0, sizeof(collider_desc));
-	collider_desc.ByteWidth = SILK_SHADERCHECK_COLLIDER_COUNT * (UINT)sizeof(*colliders);
-	collider_desc.Usage = D3D11_USAGE_DEFAULT;
-	collider_desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-	collider_desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
-	collider_desc.StructureByteStride = (UINT)sizeof(*colliders);
-	initial_data.pSysMem = colliders;
-	failure_stage = "face-contact collider buffer creation";
-	hr = ID3D11Device_CreateBuffer(device, &collider_desc, &initial_data, &collider_buffer);
-	if (FAILED(hr))
-		goto failure;
+		return 0;
 
 	memset(&srv_desc, 0, sizeof(srv_desc));
 	srv_desc.Format = DXGI_FORMAT_UNKNOWN;
 	srv_desc.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
-	srv_desc.Buffer.NumElements = SILK_SHADERCHECK_PARTICLE_COUNT;
-	failure_stage = "face-contact source SRV creation";
-	hr = ID3D11Device_CreateShaderResourceView(device, (ID3D11Resource *)source_buffer, &srv_desc, &source_srv);
-	if (FAILED(hr))
-		goto failure;
+	srv_desc.Buffer.FirstElement = 0u;
+	srv_desc.Buffer.NumElements = element_count;
+	hr = ID3D11Device_CreateShaderResourceView(device, (ID3D11Resource *)*buffer, &srv_desc, srv);
+	return SUCCEEDED(hr);
+}
 
-	srv_desc.Buffer.NumElements = SILK_SHADERCHECK_COLLIDER_COUNT;
-	failure_stage = "face-contact collider SRV creation";
-	hr = ID3D11Device_CreateShaderResourceView(device, (ID3D11Resource *)collider_buffer, &srv_desc, &collider_srv);
-	if (FAILED(hr))
-		goto failure;
+static int silk_shadercheck_validate_rise_patch_neighbour_filter(ID3DBlob *bytecode)
+{
+	SilkParticle particles[3] = {0};
+	SilkStitchNode nodes[3] = {0};
+	uint32_t particle_nodes[3] = {0u, 1u, 2u};
+	uint32_t adjacency[2] = {1u, 2u};
+	SilkStitchFace faces[1] = {{0u, 1u, 2u}};
+	SilkLegColliderRow colliders[SILK_LEG_COLLIDER_COUNT] = {0};
+	SilkClothCB cb = {0};
+	ID3D11Buffer *input_buffers[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
+	ID3D11ShaderResourceView *input_srvs[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
+	ID3D11Buffer *output_buffer = NULL;
+	ID3D11UnorderedAccessView *output_uav = NULL;
+	ID3D11Buffer *constant_buffer = NULL;
+	ID3D11Buffer *staging_buffer = NULL;
+	ID3D11ComputeShader *compute_shader = NULL;
+	ID3D11Device *device = NULL;
+	ID3D11DeviceContext *context = NULL;
+	D3D11_BUFFER_DESC buffer_desc;
+	D3D11_SUBRESOURCE_DATA initial_data;
+	D3D11_UNORDERED_ACCESS_VIEW_DESC uav_desc;
+	D3D11_MAPPED_SUBRESOURCE mapped;
+	D3D11_BUFFER_DESC staging_desc;
+	D3D11_BUFFER_DESC constant_desc;
+	D3D11_SUBRESOURCE_DATA constant_data;
+	D3D_FEATURE_LEVEL feature_level;
+	UINT initial_count = 0u;
+	ID3D11ShaderResourceView *null_srvs[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
+	ID3D11UnorderedAccessView *null_uav = NULL;
+	HRESULT hr;
+	float expected_velocity;
+	int success = 0;
+	uint32_t i;
 
+	for (i = 0u; i < 3u; ++i)
+	{
+		particles[i].position[1] = 3.5f;
+		particles[i].position[3] = 1.0f;
+		particles[i].rest[1] = 3.5f;
+		particles[i].rest[3] = 1.0f;
+		nodes[i].representative = i;
+		nodes[i].copy_count = 1u;
+	}
+	particles[0].position[0] = 1.0f;
+	nodes[0].adjacent_offset = 0u;
+	nodes[0].adjacent_count = 2u;
+	nodes[0].weight = 1.0f;
+	nodes[1].weight = 0.0f;
+	nodes[2].weight = 1.0f;
+
+	cb.dt = 0.01f;
+	cb.drag_strength = 1.0f;
+	cb.particle_count = 3u;
+	cb.grid_u = 2u;
+	cb.grid_v = 0u;
+	cb.grid_stride = 3u;
+	cb.drag_enabled = 1u;
+	cb.stitch_patch_enabled = 1u;
+
+	hr = D3D11CreateDevice(
+		NULL, D3D_DRIVER_TYPE_WARP, NULL, 0u, NULL, 0u, D3D11_SDK_VERSION, &device, &feature_level, &context);
+	if (FAILED(hr))
+	{
+		fprintf(
+			stderr, "WARP device creation failed for rise-patch coupling regression (0x%08lx).\n", (unsigned long)hr);
+		goto cleanup;
+	}
+	hr = ID3D11Device_CreateComputeShader(device,
+										  bytecode->lpVtbl->GetBufferPointer(bytecode),
+										  bytecode->lpVtbl->GetBufferSize(bytecode),
+										  NULL,
+										  &compute_shader);
+	if (FAILED(hr))
+	{
+		fprintf(stderr, "WARP cloth compute shader creation failed (0x%08lx).\n", (unsigned long)hr);
+		goto cleanup;
+	}
+
+	if (!silk_shadercheck_create_structured_srv(
+			device, particles, 3u, sizeof(SilkParticle), &input_buffers[0], &input_srvs[0]) ||
+		!silk_shadercheck_create_structured_srv(
+			device, nodes, 3u, sizeof(SilkStitchNode), &input_buffers[1], &input_srvs[1]) ||
+		!silk_shadercheck_create_structured_srv(
+			device, particle_nodes, 3u, sizeof(uint32_t), &input_buffers[2], &input_srvs[2]) ||
+		!silk_shadercheck_create_structured_srv(
+			device, adjacency, 2u, sizeof(uint32_t), &input_buffers[3], &input_srvs[3]) ||
+		!silk_shadercheck_create_structured_srv(
+			device, faces, 1u, sizeof(SilkStitchFace), &input_buffers[4], &input_srvs[4]) ||
+		!silk_shadercheck_create_structured_srv(
+			device, colliders, SILK_LEG_COLLIDER_COUNT, sizeof(SilkLegColliderRow), &input_buffers[5], &input_srvs[5]))
+	{
+		fprintf(stderr, "WARP rise-patch coupling input buffer creation failed.\n");
+		goto cleanup;
+	}
+
+	memset(&buffer_desc, 0, sizeof(buffer_desc));
+	buffer_desc.ByteWidth = sizeof(particles);
+	buffer_desc.Usage = D3D11_USAGE_DEFAULT;
+	buffer_desc.BindFlags = D3D11_BIND_UNORDERED_ACCESS;
+	buffer_desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+	buffer_desc.StructureByteStride = sizeof(SilkParticle);
+	memset(&initial_data, 0, sizeof(initial_data));
+	initial_data.pSysMem = particles;
+	hr = ID3D11Device_CreateBuffer(device, &buffer_desc, &initial_data, &output_buffer);
+	if (FAILED(hr))
+	{
+		fprintf(stderr, "WARP rise-patch coupling output buffer creation failed (0x%08lx).\n", (unsigned long)hr);
+		goto cleanup;
+	}
 	memset(&uav_desc, 0, sizeof(uav_desc));
 	uav_desc.Format = DXGI_FORMAT_UNKNOWN;
 	uav_desc.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
-	uav_desc.Buffer.NumElements = SILK_SHADERCHECK_PARTICLE_COUNT;
-	failure_stage = "face-contact destination UAV creation";
-	hr = ID3D11Device_CreateUnorderedAccessView(
-		device, (ID3D11Resource *)destination_buffer, &uav_desc, &destination_uav);
+	uav_desc.Buffer.FirstElement = 0u;
+	uav_desc.Buffer.NumElements = 3u;
+	hr = ID3D11Device_CreateUnorderedAccessView(device, (ID3D11Resource *)output_buffer, &uav_desc, &output_uav);
 	if (FAILED(hr))
-		goto failure;
+	{
+		fprintf(stderr, "WARP rise-patch coupling UAV creation failed (0x%08lx).\n", (unsigned long)hr);
+		goto cleanup;
+	}
 
-	staging_desc = particle_desc;
+	memset(&constant_desc, 0, sizeof(constant_desc));
+	constant_desc.ByteWidth = sizeof(cb);
+	constant_desc.Usage = D3D11_USAGE_DEFAULT;
+	constant_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+	memset(&constant_data, 0, sizeof(constant_data));
+	constant_data.pSysMem = &cb;
+	hr = ID3D11Device_CreateBuffer(device, &constant_desc, &constant_data, &constant_buffer);
+	if (FAILED(hr))
+	{
+		fprintf(stderr, "WARP rise-patch coupling constant buffer creation failed (0x%08lx).\n", (unsigned long)hr);
+		goto cleanup;
+	}
+
+	staging_desc = buffer_desc;
 	staging_desc.Usage = D3D11_USAGE_STAGING;
 	staging_desc.BindFlags = 0u;
 	staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
 	staging_desc.MiscFlags = 0u;
 	staging_desc.StructureByteStride = 0u;
-	failure_stage = "face-contact staging buffer creation";
 	hr = ID3D11Device_CreateBuffer(device, &staging_desc, NULL, &staging_buffer);
 	if (FAILED(hr))
-		goto failure;
+	{
+		fprintf(stderr, "WARP rise-patch coupling staging buffer creation failed (0x%08lx).\n", (unsigned long)hr);
+		goto cleanup;
+	}
 
-	memset(&constant_desc, 0, sizeof(constant_desc));
-	constant_desc.ByteWidth = (UINT)sizeof(cloth_cb);
-	constant_desc.Usage = D3D11_USAGE_DEFAULT;
-	constant_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-	initial_data.pSysMem = &cloth_cb;
-	failure_stage = "face-contact constant buffer creation";
-	hr = ID3D11Device_CreateBuffer(device, &constant_desc, &initial_data, &constant_buffer);
-	if (FAILED(hr))
-		goto failure;
-
-	srvs[0] = source_srv;
-	srvs[5] = collider_srv;
-	ID3D11DeviceContext_CSSetShader(context, shader, NULL, 0u);
+	ID3D11DeviceContext_CSSetShader(context, compute_shader, NULL, 0u);
 	ID3D11DeviceContext_CSSetConstantBuffers(context, 0u, 1u, &constant_buffer);
-	ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, srvs);
-	ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &destination_uav, &initial_count);
+	ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, input_srvs);
+	ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &output_uav, &initial_count);
 	ID3D11DeviceContext_Dispatch(context, 1u, 1u, 1u);
 	ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, null_srvs);
 	ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &null_uav, NULL);
 	ID3D11DeviceContext_CSSetShader(context, NULL, NULL, 0u);
-	ID3D11DeviceContext_CopyResource(context, (ID3D11Resource *)staging_buffer, (ID3D11Resource *)destination_buffer);
-
-	failure_stage = "face-contact staging map";
+	ID3D11DeviceContext_CopyResource(context, (ID3D11Resource *)staging_buffer, (ID3D11Resource *)output_buffer);
+	memset(&mapped, 0, sizeof(mapped));
 	hr = ID3D11DeviceContext_Map(context, (ID3D11Resource *)staging_buffer, 0u, D3D11_MAP_READ, 0u, &mapped);
 	if (FAILED(hr))
-		goto failure;
-	mapped_active = 1;
-
 	{
-		const SilkParticle *result = (const SilkParticle *)mapped.pData;
-		const uint32_t face_ids[8] = {face_a, face_b, face_c, face_d, triangle_a, triangle_b, triangle_c, triangle_d};
-		const uint32_t triangle_face_ids[3] = {triangle_a, triangle_b, triangle_d};
-		int moved = 0;
-		int triangle_moved = 0;
-
-		for (i = 0u; i < 8u; i++)
-		{
-			const SilkParticle *particle = &result[face_ids[i]];
-			const SilkParticle *before = &particles[face_ids[i]];
-			const float movement = silk_shadercheck_abs(particle->position[0] - before->position[0]) +
-								   silk_shadercheck_abs(particle->position[2] - before->position[2]);
-			const float expected_x =
-				silk_shadercheck_clamp((particle->position[0] - before->position[0]) / dt, -4.0f, 4.0f);
-			const float expected_z =
-				silk_shadercheck_clamp((particle->position[2] - before->position[2]) / dt, -4.0f, 4.0f);
-
-			if (movement > 1.0e-4f)
-				moved++;
-			if (i >= 4u && i != 6u && movement > 0.1f)
-				triangle_moved++;
-			if (particle->position[3] != 1.0f || particle->velocity[0] != particle->velocity[0] ||
-				particle->velocity[2] != particle->velocity[2] ||
-				silk_shadercheck_abs(particle->velocity[0] - expected_x) > 1.0e-4f ||
-				silk_shadercheck_abs(particle->velocity[2] - expected_z) > 1.0e-4f)
-			{
-				fprintf(stderr, "Cloth face-contact WARP regression produced an invalid position/velocity state.\n");
-				goto cleanup;
-			}
-		}
-		if (moved == 0)
-		{
-			fprintf(stderr, "Cloth face-contact WARP regression did not project the penetrating face.\n");
-			goto cleanup;
-		}
-		if (triangle_moved != 3)
-		{
-			fprintf(stderr,
-					"Cloth face-contact WARP regression did not project all three vertices of the triangle-only "
-					"contact.\n");
-			goto cleanup;
-		}
-		{
-			const float midpoint_x = (result[face_a].position[0] + result[face_b].position[0]) * 0.5f;
-			const float midpoint_z = (result[face_a].position[2] + result[face_b].position[2]) * 0.5f;
-			const float triangle_center_x =
-				(result[triangle_face_ids[0]].position[0] + result[triangle_face_ids[1]].position[0] +
-				 result[triangle_face_ids[2]].position[0]) /
-				3.0f;
-			const float triangle_center_z =
-				(result[triangle_face_ids[0]].position[2] + result[triangle_face_ids[1]].position[2] +
-				 result[triangle_face_ids[2]].position[2]) /
-				3.0f;
-			if (midpoint_x * midpoint_x + midpoint_z * midpoint_z < 0.409f * 0.409f)
-			{
-				fprintf(stderr,
-						"Cloth face-contact WARP regression left the tested edge inside the peer collider "
-						"(A=%.6f, B=%.6f, midpoint=%.6f/%.6f, distance_squared=%.6f).\n",
-						result[face_a].position[0],
-						result[face_b].position[0],
-						midpoint_x,
-						midpoint_z,
-						midpoint_x * midpoint_x + midpoint_z * midpoint_z);
-				goto cleanup;
-			}
-			if (triangle_center_x * triangle_center_x + triangle_center_z * triangle_center_z < 0.409f * 0.409f)
-			{
-				fprintf(
-					stderr,
-					"Cloth face-contact WARP regression left the tested triangle center inside the peer collider.\n");
-				goto cleanup;
-			}
-		}
+		fprintf(stderr, "WARP rise-patch coupling readback failed (0x%08lx).\n", (unsigned long)hr);
+		goto cleanup;
 	}
-	printf("Cloth face-contact WARP regression OK: isolated edge-only and triangle-only contacts projected; "
-		   "velocity state restored.\n");
-	success = 1;
-	goto cleanup;
 
-failure:
-	fprintf(stderr,
-			"Cloth face-contact WARP regression failed during %s (HRESULT=0x%08lx).\n",
-			failure_stage,
-			(unsigned long)hr);
+	expected_velocity = -cb.dt * expf(-34.0f * cb.dt);
+	if (fabsf(((const SilkParticle *)mapped.pData)[0].velocity[0] - expected_velocity) > 1.0e-5f)
+	{
+		fprintf(stderr,
+				"Rise-patch coupling included an inactive neighbour or omitted an active one "
+				"(expected %.8f, received %.8f).\n",
+				expected_velocity,
+				((const SilkParticle *)mapped.pData)[0].velocity[0]);
+		ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
+		goto cleanup;
+	}
+	ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
+	printf("Rise-patch WARP regression OK: inactive adjacency excluded; active adjacency retained.\n");
+	success = 1;
 
 cleanup:
-	if (mapped_active)
-		ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
 	if (context != NULL)
-		ID3D11DeviceContext_ClearState(context);
-	if (destination_uav != NULL)
-		destination_uav->lpVtbl->Release(destination_uav);
-	if (collider_srv != NULL)
-		collider_srv->lpVtbl->Release(collider_srv);
-	if (source_srv != NULL)
-		source_srv->lpVtbl->Release(source_srv);
-	if (constant_buffer != NULL)
-		constant_buffer->lpVtbl->Release(constant_buffer);
+	{
+		ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, null_srvs);
+		ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &null_uav, NULL);
+	}
+	for (i = 0u; i < 6u; ++i)
+	{
+		if (input_srvs[i] != NULL)
+			ID3D11ShaderResourceView_Release(input_srvs[i]);
+		if (input_buffers[i] != NULL)
+			ID3D11Buffer_Release(input_buffers[i]);
+	}
 	if (staging_buffer != NULL)
-		staging_buffer->lpVtbl->Release(staging_buffer);
-	if (collider_buffer != NULL)
-		collider_buffer->lpVtbl->Release(collider_buffer);
-	if (destination_buffer != NULL)
-		destination_buffer->lpVtbl->Release(destination_buffer);
-	if (source_buffer != NULL)
-		source_buffer->lpVtbl->Release(source_buffer);
-	if (shader != NULL)
-		shader->lpVtbl->Release(shader);
+		ID3D11Buffer_Release(staging_buffer);
+	if (constant_buffer != NULL)
+		ID3D11Buffer_Release(constant_buffer);
+	if (output_uav != NULL)
+		ID3D11UnorderedAccessView_Release(output_uav);
+	if (output_buffer != NULL)
+		ID3D11Buffer_Release(output_buffer);
+	if (compute_shader != NULL)
+		ID3D11ComputeShader_Release(compute_shader);
 	if (context != NULL)
-		context->lpVtbl->Release(context);
+		ID3D11DeviceContext_Release(context);
 	if (device != NULL)
-		device->lpVtbl->Release(device);
-	free(colliders);
-	free(particles);
+		ID3D11Device_Release(device);
 	return success;
 }
 
@@ -445,7 +348,7 @@ static int silk_shadercheck_compile_shader_case(const SilkShaderCase *test)
 		   test->entry,
 		   test->target,
 		   code->lpVtbl->GetBufferSize(code));
-	if (strcmp(test->entry, "cloth_face_cs_main") == 0 && !silk_shadercheck_validate_cloth_face_pass(code))
+	if (strcmp(test->entry, "cloth_cs_main") == 0 && !silk_shadercheck_validate_rise_patch_neighbour_filter(code))
 	{
 		code->lpVtbl->Release(code);
 		if (errors != NULL)
@@ -497,7 +400,6 @@ int main(void)
 										   {L"stocking.hlsl", "stocking_vs_main", "vs_5_0"},
 										   {L"stocking.hlsl", "stocking_ps_main", "ps_5_0"},
 										   {L"cloth_cs.hlsl", "cloth_cs_main", "cs_5_0"},
-										   {L"cloth_cs.hlsl", "cloth_face_cs_main", "cs_5_0"},
 										   {L"skirt.hlsl", "skirt_vs_main", "vs_5_0"},
 										   {L"skirt.hlsl", "skirt_ps_main", "ps_5_0"},
 										   {L"skirt.hlsl", "skirt_pile_vs_main", "vs_5_0"},
