@@ -2,9 +2,9 @@
 
 - 程式碼基準：`native-d3d11-foundation`，C/HLSL source commit `e4c33656ac82c122c46cdc68dca646d7c2f1e8d0`。
 - 本文件描述該 commit 中的 C、HLSL 與建置入口之實際實作；不以函式名稱推定等價，也不把參考文件中的功能當成已完成的 native 功能。
-- 範圍：`src/` 中執行時程式碼、`shaders/` 中 HLSL、根目錄 `Makefile` 及必要介面 header；Chapter 12 本次修改亦核對 `tests/geometry_test.c`。本次已完整讀取 `silk.html`，以 `createLeg()`／`positionCamera()` 核實 §9.4 yaw sorting contract。
+- 範圍：`src/` 中執行時程式碼、`shaders/` 中 HLSL、根目錄 `Makefile` 及必要介面 header；本次另核對 `tests/geometry_test.c`、`silk.html` 的 `createLeg()`／`positionCamera()` 與 Three.js r174 `renderObject()`，以確認 §9.4 yaw ordering 和 §9.13.4 DoubleSide two-pass contract。
 - `SILK_REF.md` 是對照函式契約的文件依據；本次另以原始 HTML 核實所選 §14.9 功能。
-- Windows UCRT64 CI run `49552154581` 已對含本次 source changes 的 commit `505845fc0300279368707f86b781346e90d1b18a` 執行 formatter/style check、`bash scripts/build.sh release`、shader/stitch/wool/resource/geometry checks 與 portable packaging，結果 success。未執行 `make verify` DLL import scan、D3D11 runtime、畫面比對或 benchmark；因此不能宣稱 DLL import 獨立性、視覺等價或效能最大化。
+- Windows UCRT64 CI run `49558626554` 已對 source commit `e4c33656ac82c122c46cdc68dca646d7c2f1e8d0` 執行 formatter/style check、`bash scripts/build.sh release`、shader/stitch/wool/resource/geometry checks 與 portable packaging，結果 success。未執行 `make verify` DLL import scan、D3D11 runtime、畫面比對或 benchmark；因此不能宣稱 DLL import 獨立性、視覺等價或效能最大化。
 
 ## 1. 程式總體執行順序
 
@@ -559,7 +559,7 @@ Makefile 將 C source 編成 `silk_native.exe`，編譯 flags 包含 C11、O3、
 | `14.9` camera right/up pan | `renderer.c:162–194`、`win32_app.c:122–172` | 有對應；右鍵 pan 沿 camera basis。 |
 | `14.9` transparent leg render-order by yaw | `geometry.c:2812–2894`、`scene.c:10–72`、`renderer_draw.c:236–362`、`tests/geometry_test.c:224–396` | 已補齊 per-leg 排序；scene 建立時記錄兩段連續且三角形對齊的 index ranges，scene completeness 與 geometry test 驗證分割及頂點歸屬；renderer 依 HTML 同一 yaw 判斷式遠側先、近側後。 |
 | `4.4/9.6/14.9` transparent DoubleSide back/front passes | `renderer.c:797–844, 1300–1301`、`renderer_draw.c:115–146, 236–362`、`stocking.hlsl:116–127, 203–259` | 已補齊每腿 back/front two-pass；每腿依序使用 `CULL_FRONT`、`CULL_BACK` rasterizer states，保留既有 alpha blend、LESS_EQUAL depth test 與 no-depth-write。pixel shader 依視線方向翻轉 `normal_light`，不需更改 HLSL ABI。仍未做實機多角度透明畫面比對，且不是 per-triangle sorting／OIT。 |
-| `14.10` main/fixed-step order | `main.c:5–126`、`renderer_draw.c:31–114, 203–316`、`skirt.c:1211–1250` | 部分／替代；CPU skirt update 先於 GPU stocking compute；其 contact 用 drag path proxy。 |
+| `14.10` main/fixed-step order | `main.c:5–126`、`renderer_draw.c:31–114, 236–362`、`skirt.c:1211–1250` | 部分／替代；CPU skirt update 先於 GPU stocking compute；其 contact 用 drag path proxy。 |
 | `14.11` CPU/GPU and multithreading | `jobs.c`、`scene.c`、`skirt.c:665–716`、`renderer.c`、`renderer_draw.c` | 有 CPU job pool、GPU compute 與 immediate context；未使用 D3D command lists/deferred contexts。 |
 | `14.12` excluded settings/music/glove/tear/repair | `main.c`、`win32_app.c`、`renderer*.c`、`resources.c` | 在本次執行時範圍未見 audio/settings/glove/tear/repair pipeline；drag 功能仍存在。 |
 
@@ -568,7 +568,7 @@ Makefile 將 C source 編成 `silk_native.exe`，編譯 flags 包含 C11、O3、
 1. **畫面等價**：per-leg yaw ordering 與 DoubleSide back/front pass 已依 HTML draw semantics 實作；但沒有逐相機角度截圖比對，material coverage、pile density、hem shadow、close-up texture quality 與兩個面向的實際 alpha 疊色仍未驗證。
 2. **物理等價**：沒有對每個 1/90 s state 做 reference/native position、velocity、contact field、normal、stretch、render vertex numerical diff。
 3. **效能最大化**：沒有 GPU timestamp、CPU profiler、draw/dispatch cost、bandwidth 或 frame-time benchmark。D3D threading feature flags 被查詢不等於已利用 command-list concurrency。
-4. **UCRT／獨立執行**：Windows UCRT64 CI run `49552154581` 已成功執行 `bash scripts/build.sh release`（`make clean all package`），包含 shader／stitch／wool／resource／geometry checks 並產生 portable package；但 `make verify` 是獨立 target，該 workflow 未執行 DLL import scan，因此不能宣稱 exe 已證明不依賴 MinGW/MSYS2 runtime DLL。
+4. **UCRT／獨立執行**：Windows UCRT64 CI run `49558626554` 對目前 source commit `e4c33656ac82c122c46cdc68dca646d7c2f1e8d0` 的 formatter、release build、shader／stitch／wool／resource／geometry checks 與 portable packaging 均成功；但 `make verify` 是獨立 target，該 workflow 未執行 DLL import scan，因此不能宣稱 exe 已證明不依賴 MinGW/MSYS2 runtime DLL。
 5. **完整例外／錯誤覆蓋**：已看到多數核心 D3D/WIC/scene errors 的記錄路徑，但仍有 Win32 API 詳細錯誤、geometry 局部失敗傳遞及全面 data validation 的缺口。
 
 ## 14. Source index
