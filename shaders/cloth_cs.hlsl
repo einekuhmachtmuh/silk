@@ -271,9 +271,10 @@ void silk_apply_leg_patch_face_correction(inout SilkParticle particle, uint part
 	float2 entry_position;
 	float inverse_dt;
 
+	if (owner_leg >= 2u || owner_leg != anchor_leg || grid_u == 0u || row == 0u || row >= grid_v)
+		return;
 	patch_influence = patch_weight(particle_id, anchor_leg);
-	if (owner_leg >= 2u || owner_leg != anchor_leg || grid_u == 0u || row == 0u || row >= grid_v ||
-		patch_influence <= 0.0)
+	if (patch_influence <= 0.0)
 		return;
 
 	chart_column = column == grid_u ? 0u : column;
