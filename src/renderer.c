@@ -235,10 +235,7 @@ static int silk_renderer_load_shader_blob(const wchar_t *file, ID3DBlob **blob)
 	if (!silk_renderer_is_hresult_ok("load precompiled shader bytecode", hr))
 	{
 		wchar_t message[512];
-		swprintf(message,
-				 sizeof(message) / sizeof(message[0]),
-				 L"Unable to load precompiled shader: %ls\\n",
-				 file);
+		swprintf(message, sizeof(message) / sizeof(message[0]), L"Unable to load precompiled shader: %ls\\n", file);
 		OutputDebugStringW(message);
 		return 0;
 	}
