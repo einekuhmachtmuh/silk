@@ -112,6 +112,39 @@ static void silk_renderer_dispatch_cloth(SilkRenderer *r,
 	ID3D11DeviceContext_CSSetShader(r->context, NULL, NULL, 0u);
 }
 
+static int silk_renderer_draw_stocking_leg(SilkRenderer *r, const SilkSceneData *scene, uint32_t leg)
+{
+	uint32_t index_offset, index_count;
+
+	if (r == NULL || scene == NULL || leg >= 2u || r->context == NULL ||
+		r->stock_backface_rasterizer == NULL || r->stock_frontface_rasterizer == NULL)
+	{
+		OutputDebugStringA("Silk D3D11: stocking transparent draw has an invalid renderer or leg.\n");
+		return 0;
+	}
+
+	index_offset = scene->stock_leg_index_offset[leg];
+	index_count = scene->stock_leg_index_count[leg];
+	if (index_count == 0u || index_count % 3u != 0u || index_offset > scene->stock_index_count ||
+		index_count > scene->stock_index_count - index_offset)
+	{
+		char message[160];
+		snprintf(message,
+				 sizeof(message),
+				 "Silk D3D11: stocking leg %u has an invalid transparent index range.\n",
+				 leg);
+		OutputDebugStringA(message);
+		return 0;
+	}
+
+	/* Match Three.js DoubleSide: draw all back-facing fragments before front-facing fragments. */
+	ID3D11DeviceContext_RSSetState(r->context, r->stock_backface_rasterizer);
+	ID3D11DeviceContext_DrawIndexed(r->context, index_count, index_offset, 0);
+	ID3D11DeviceContext_RSSetState(r->context, r->stock_frontface_rasterizer);
+	ID3D11DeviceContext_DrawIndexed(r->context, index_count, index_offset, 0);
+	return 1;
+}
+
 static void silk_renderer_draw_textile(SilkRenderer *r,
 									   ID3D11Buffer *vb,
 									   ID3D11Buffer *ib,
@@ -288,10 +321,14 @@ int silk_renderer_draw(SilkRenderer *r,
 	right_is_near = 0.78f * sinf(r->yaw) + 0.10f * cosf(r->yaw) > 0.0f;
 	first_leg = right_is_near ? 0u : 1u;
 	second_leg = 1u - first_leg;
-	ID3D11DeviceContext_DrawIndexed(
-		r->context, scene->stock_leg_index_count[first_leg], scene->stock_leg_index_offset[first_leg], 0);
-	ID3D11DeviceContext_DrawIndexed(
-		r->context, scene->stock_leg_index_count[second_leg], scene->stock_leg_index_offset[second_leg], 0);
+	if (!silk_renderer_draw_stocking_leg(r, scene, first_leg) ||
+		!silk_renderer_draw_stocking_leg(r, scene, second_leg))
+	{
+		ID3D11DeviceContext_RSSetState(r->context, r->rasterizer);
+		r->fatal_error = 1;
+		return 0;
+	}
+	ID3D11DeviceContext_RSSetState(r->context, r->rasterizer);
 	{
 		ID3D11ShaderResourceView *null_srvs[5] = {NULL, NULL, NULL, NULL, NULL};
 		ID3D11DeviceContext_VSSetShaderResources(r->context, 0u, 5u, null_srvs);
