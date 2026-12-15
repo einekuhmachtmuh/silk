@@ -1169,7 +1169,6 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	failure_stage = "D3D11 render states";
 	if (!silk_renderer_create_states(r))
 		goto fail;
-	r->stock_index_count = scene->stock_index_count;
 
 	failure_stage = "skirt edge-shadow texture";
 	if (!silk_renderer_create_edge_shadow_resources(r, &scene->skirt))
