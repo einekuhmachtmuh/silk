@@ -2,7 +2,8 @@
 
 查核日期：2026-12-15  
 基準 branch：native-d3d11-foundation  
-基準 HEAD：9e9e2af8ba9106df8383d581d03a74427c01a3a6  
+基準 HEAD：bcf732a55edbefa42977be764cbb5e915a3b3ae7  
+原始碼基準 HEAD：9e9e2af8ba9106df8383d581d03a74427c01a3a6（與本次 HEAD 比較，之後的差異僅涉及 docs，silk.html 與 native C／HLSL 原始碼未變）  
 silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
 
 ## 1. 證據範圍與判斷原則
@@ -495,6 +496,8 @@ $$
 
 並回傳 $(\lambda_a,\lambda_b,\lambda_c)=(1-\alpha-\beta,\beta,\alpha)$。這是代數上的退化判定「D 等於 0」，不是帶 epsilon 的 condition-number check；非常瘦長但非精確退化的 triangle 仍可能產生數值敏感的 weights。native 若採 epsilon threshold，需選擇能防止不穩定、又不會大量拒絕原本可用 triangles 的尺度相依容差。
 
+拖曳平面另有一條獨立的 Three.js 數學路徑：`beginGrab()` 取得 `camera.getWorldDirection(planeNormal)`，再以初始 hit point 呼叫 `Plane.setFromNormalAndCoplanarPoint()`；pointer move 時以 `Ray.intersectPlane()` 求新位置。平面方程為 `n·x+c=0`，其中 `c=-n·p₀`；ray `x(t)=o+td` 的交點參數為 `t=-(n·o+c)/(n·d)`。`Ray.distanceToPlane()` 在 `n·d=0` 時，只有 ray origin 已在平面上才回傳 0，否則回傳 null；若 `t<0` 亦不回傳交點。因為 `n` 取 camera world forward，這個 plane 垂直於相機視線並通過最初 hit point：拖曳保持初始視深，不是每個 pointer move 都重新投影到 garment surface，也不是 cloth collision。
+
 ### 9.5 BufferGeometry、normal accumulation 與 GPU buffer 更新
 
 silk 以 `BufferGeometry` 保存 position、UV、index 及自訂 attributes。`grid(U,V,point,side)` 先建立 typed arrays，再透過 `Float32BufferAttribute` 設定 position／UV；絲襪幾何另加 `restWale`、`stretch`、`riseWeave` attributes。這些 attributes 在 CPU 記憶體中是 typed arrays；僅修改 array 並不會自動修改 GPU buffer。
@@ -510,11 +513,21 @@ $$
 
 `BufferAttribute.needsUpdate=true` 會增加 attribute version；renderer 的 `WebGLAttributes` 看到新版本後才更新 GPU buffer。第一次建立時使用 `bufferData`；之後同尺寸更新使用 `bufferSubData`。Three.js 若設定 update ranges，會先排序、合併相鄰／重疊範圍再作 partial uploads；但本頁自製 app scripts 沒有呼叫 `addUpdateRange()`，故被標記更新的 attribute 走整個 array upload 路徑。`setUsage(DynamicDrawUsage)` 只指定 buffer usage hint，不是 persistent mapping，不會自動產生 dirty ranges，也不會把 CPU simulation 改成 GPU compute。
 
-本頁短裙 hem／dynamic positions 部分使用 DynamicDrawUsage；絲襪 position、normal 及 stretch 等資料在變更後設 `needsUpdate=true`。絲襪 cloth mesh 設 `frustumCulled=false`，yarn shadow caster 亦如此，以避免變形後仍沿用不適用的舊 bounds 造成漏繪；其他需要 culling 的 mesh 則依 bounding sphere／bounding box 判斷。這解釋了為何 native 不能只更新 position 而漏掉 normal、bounds 或 draw visibility 狀態。
+`WebGLAttributes.update()` 另有一項重要限制：attribute 已建立後，若 `array.byteLength` 改變，r174 會丟出「Resizing buffer attributes is not supported」錯誤，而不是自動擴充 GPU buffer。需要改變頂點數時，必須建立新的 attribute／geometry 或自行管理新資源；不能只替換成更大的 typed array 再設 `needsUpdate`。
+
+本頁短裙 hem／dynamic positions 部分使用 DynamicDrawUsage；絲襪 position、normal 及 stretch 等資料在變更後設 `needsUpdate=true`。絲襪 cloth mesh 設 `frustumCulled=false`，yarn shadow caster 亦如此，以避免 renderer frustum culling 使用不適用的舊 bounds 造成漏繪；其他需要 culling 的 mesh 則依 bounding sphere／bounding box 判斷。這解釋了為何 native 不能只更新 position 而漏掉 normal、bounds 或 draw visibility 狀態。
+
+**Picking bounds 的額外限制：** `Mesh.raycast()` 無論 `object.frustumCulled` 為何，都會先用 `geometry.boundingSphere` 做 ray-sphere broad phase；只有 `geometry.boundingBox` 非 null 才再測 box。本頁 app scripts 沒有替這些服裝 geometry 呼叫 `computeBoundingBox()`。絲襪 geometry 初始建立時會 `computeBoundingSphere()`，`setLegPose()` 與 `updateTearRelief()` 也會重算；但一般 `physics()` 只改 position typed array 並設 `needsUpdate=true`，不會重算 sphere。`needsUpdate` 不會使 bounding sphere 自動失效，`frustumCulled=false` 只略過 renderer 的 frustum culling，不能略過 raycaster 的 sphere test。因此在頂點變形超出舊 sphere 的情況下，靜態程式結構容許 picking broad phase 出現 false negative；是否在預設操作幅度實際觸發，仍需量測當時 geometry bounds，不能只憑靜態碼斷言必然發生。native 必須讓 picking bounds 保守涵蓋變形範圍，或在更新後 refit／rebuild，不能把 `frustumCulled=false` 當成已處理 picking bounds。
 
 ### 9.6 WebGLRenderer、render lists、透明雙面與 shader pass
 
 `WebGLRenderer` 初始化時請求 WebGL2；這個 r174 版本不支援 WebGL1。HTML 明確設定 alpha、antialias、high-performance power preference、preserveDrawingBuffer=false，並將 renderer output color space 設成 sRGB。建立 context 失敗時 app 顯示錯誤面板並重新 throw，而不是建立 software-rendering fallback。
+
+Renderer 的實際解析度也有明確上限：app resize 時呼叫 `renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2))`，再以 `renderer.setSize(width, height, false)` 設定 drawing buffer；因此 `W_fb=floor(W_css·r)`、`H_fb=floor(H_css·r)`，`r≤2`，像素工作量近似隨 `r²` 增長，最高約為 CSS pixel 數的四倍。`antialias=true` 是建立 default WebGL2 context 時的屬性；yarn shadow 的 `WebGLRenderTarget` 沒有指定 `samples`，而 r174 `RenderTarget` 預設 `samples=0`，故不能把 canvas antialias 誤認為 1024² offscreen shadow target 也有 MSAA。`powerPreference:'high-performance'` 是交給 browser 的 context preference，不是保證選到 discrete GPU 的命令。
+
+Three.js 的內建 `WebGLShadowMap.enabled` 預設為 false，app 沒有把它設為 true；原始 skin yarn shadow 是自建 render target／caster scene／shader sampling，不是 `Light.castShadow` 的標準 shadow-map pipeline。`WebGLRenderer.autoClear` 與 `sortObjects` 預設為 true，因此每次自訂 target 的 `renderer.render(casters, eye)` 也會走 renderer 的正常清除與 render-list 流程。
+
+`WebGLRenderLists` 的預設 comparator 不是單純「依深度排序」：opaque 先按 `groupOrder`、`renderOrder`、`material.id` 遞增，再按 z 遞增；transparent 先按 `groupOrder`、`renderOrder` 遞增，再按 z 遞減。這是 object-level sorting，不是把一個透明 mesh 的所有 triangles 做 per-triangle depth sort 或 order-independent transparency。app 另以兩腿 `renderOrder` 1／2 控制絲襪疊合順序。
 
 每次 `renderer.render(scene,camera)` 大致依序：
 
@@ -548,9 +561,15 @@ silk 的三類 texture 建立路徑不同：
 - `computeVertexNormals()` 在 CPU 對 indexed mesh 做面積加權累加。若改為 GPU reduction／compute，需保留 triangle winding、area weighting、degenerate normal fallback、UV seam copy sync 與 joined rise normal 的累加集合。
 - 原始 renderer 的 transparent double-sided two-pass 可成為 draw-call 成本；若 native 改一個 pass，需實際核對背面法線／光照及透明混合結果，不可只以 draw count 較少宣稱等價。
 
-### 9.9 Three.js 審計界線
+### 9.10 頁面全檔結構盤點
 
-本次以完整 bundle export table 與 app 對 `THREE.*` 的直接引用建立使用清單，並核對與 silk 執行結果直接相關的 upstream r174 實作：Object3D／Camera／OrthographicCamera、Vector／Matrix／Quaternion、BufferGeometry／BufferAttribute、Mesh.raycast、Raycaster、Triangle、WebGLAttributes、WebGLGeometries、WebGLRenderLists、WebGLRenderer、render targets 與 texture upload。仍未逐一人工審閱 bundle 內全部 exports、全部 class methods、未被 app 呼叫的 loader／audio／animation／renderer extension 等其他子系統。由於 bundle 沒有 source map 且內部 symbol 被縮寫，完整引擎函式審計不能以「已核對所有 app-facing call paths」冒充完成。此一限制應保留為未完成事項，不影響本節對 silk 實際使用路徑的核對結論。
+本次重新取得的 `silk.html` 為 43,937 行、1,935,711 字元。全檔結構掃描與既有逐段 source analysis 的責任區間如下：HTML／CSS／UI markup（1–1,400）、Three.js r174 bundle（1,401–38,341）、`createTextiles`（38,342–38,600）、scene／geometry／material／render-target 初始化及 tear/yarn-shadow 程式（38,601–41,536）、音訊／camera／pointer／物理／animation（41,537–43,888）、Cloudflare challenge／beacon（43,889–43,937）。頁面共有六個 script elements，其中五個 inline，另有一個 Cloudflare Insights module script；Three.js 本身是 inline bundle，不是 CDN script。自製 app script 沒有 `new Worker` 或 `OffscreenCanvas`，所以原始 cloth／skirt CPU solver 在 main JavaScript thread 執行；沒有 WebGL compute shader dispatch。Cloudflare challenge／beacon 與本專案的 garment geometry、physics、renderer 語意無關，不應移植。
+
+全檔已取得、分段、建立 script／API／selector／external-resource inventory，並結合 `SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md` 核對自製 app 的執行流程；但這仍不是人工逐行檢查 43,937 行每一行，也不代表每個 HTML/CSS selector 都已作視覺驗收。此處只記錄可核對的完整檔案範圍及審閱界線，不把機械式掃描誇大為 exhaustive manual review。
+
+### 9.11 Three.js 審計界線
+
+本次以完整 bundle export table 與 app 對 `THREE.*` 的直接引用建立使用清單：bundle 有 419 個 export entries、526 個具名 function declarations、173 個 class declarations；自製 app 直接引用 38 個不同 `THREE.*` API。已核對這 38 個 API 及其對 silk 執行結果直接相關的 upstream r174 內部呼叫鏈，並新增 function-level path table。仍未逐一人工審閱 bundle 內全部 526 個具名函式、全部 class methods／anonymous functions／arrow functions、全部 419 exports，或未被 app 呼叫的 loader／audio／animation／renderer extension 等其他子系統。由於 bundle 沒有 source map 且內部 symbol 被縮寫，這不能稱為「整份 Three.js bundle 逐函式審計」。同樣地，全檔 HTML 已分段掃描及核對主要 app flow，但未人工逐行閱讀 43,937 行每一行。兩項未完成範圍都必須明確保留，不能以 app-facing call-path audit 或 inventory 取代使用者要求的 exhaustive review。
 
 ## 10. 重要數值限制與等價性檢查
 
@@ -628,6 +647,11 @@ silk 的三類 texture 建立路徑不同：
 - [Object3D.js](https://github.com/mrdoob/three.js/blob/r174/src/core/Object3D.js)：scene graph、local/world matrix、lookAt。
 - [OrthographicCamera.js](https://github.com/mrdoob/three.js/blob/r174/src/cameras/OrthographicCamera.js)：orthographic projection matrix。
 - [Raycaster.js](https://github.com/mrdoob/three.js/blob/r174/src/core/Raycaster.js)：setFromCamera、intersectObjects、hit distance sorting。
+- [Ray.js](https://github.com/mrdoob/three.js/blob/r174/src/math/Ray.js)：intersectPlane、distanceToPlane 與 ray parameter。
+- [Plane.js](https://github.com/mrdoob/three.js/blob/r174/src/math/Plane.js)：setFromNormalAndCoplanarPoint 與 plane equation。
+- [Camera.js](https://github.com/mrdoob/three.js/blob/r174/src/cameras/Camera.js)：getWorldDirection 與 matrixWorldInverse。
+- [WebGLBindingStates.js](https://github.com/mrdoob/three.js/blob/r174/src/renderers/webgl/WebGLBindingStates.js)：VAO／vertex attribute binding 與 GPU buffer association。
+- [WebGLShadowMap.js](https://github.com/mrdoob/three.js/blob/r174/src/renderers/webgl/WebGLShadowMap.js)：內建 shadow map 預設 disabled 與 render gate。
 - [Mesh.js](https://github.com/mrdoob/three.js/blob/r174/src/objects/Mesh.js)：bounding-volume tests、local-space ray、triangle iteration、side filtering。
 - [Triangle.js](https://github.com/mrdoob/three.js/blob/r174/src/math/Triangle.js)：face normal、barycentric coordinates、attribute interpolation。
 - [BufferGeometry.js](https://github.com/mrdoob/three.js/blob/r174/src/core/BufferGeometry.js)：indexed／non-indexed geometry、computeVertexNormals。
