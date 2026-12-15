@@ -103,20 +103,20 @@
 
 ### 7.4 CPU picking 與兩種 drag target
 
-實作在 §src/renderer_pick.c§。這個模組不使用 GPU ID buffer，也沒有 BVH；每次 pick 都在 CPU 端逐 triangle 線性掃描。
+實作在 `src/renderer_pick.c`。這個模組不使用 GPU ID buffer，也沒有 BVH；每次 pick 都在 CPU 端逐 triangle 線性掃描。
 
 | 函式 | 行為 |
 |---|---|
-| §silk_renderer_dot_vec3§（L6）、§silk_renderer_subtract_vec3§（L10）、§silk_renderer_cross_vec3§（L15） | ray/triangle intersection 的基本向量運算。 |
-| §silk_renderer_get_camera_overview_height§（L20）、§silk_renderer_get_camera_height§（L26）、§silk_renderer_get_camera_target_y§（L30） | 與 renderer.c 重複計算 camera projection/target；兩處維持相同常數，但未抽成共用函式。 |
-| §silk_renderer_intersect_ray_triangle§（L34） | Möller–Trumbore。以 edge1、edge2、direction 的 scalar triple product 求 determinant；小於 1e−8 視為平行／退化；再檢查 barycentric u、v、u+v 範圍及 t>0。使用 determinant absolute value，不作 back-face culling。 |
-| §silk_renderer_pick_surface§（L66） | 先以 orthographic NDC 建立 ray：origin 是 camera eye 加 screen-right/up 的 pixel offset，direction 固定為 camera forward。再依序掃 body、briefs、hem-facing、outer skirt、stocking triangles，保留最近 hit。Body/brief hit 設為 BLOCKED 以阻擋後方絲襪；hem-facing hit 先以 hit triangle barycentric interpolate UV，再轉成外層 skirt grid 的 cell/diagonal 與 barycentric，讓 hem drag 映射回主裙 mesh。 |
-| §silk_renderer_pick_particle§（L311） | 包裝 pick_surface，只在 hit surface 為 STOCKING 時回傳 barycentric 權重最大頂點的 particle index。 |
-| §silk_renderer_calculate_skirt_drag_delta§（L322） | 將 mouse dx/dy 乘以 orthographic height/viewport height，投影至 camera right/up；平面位移長度最多 .78，再沿 camera-away direction 加入 min(.30,.48×distance) depth。 |
-| §silk_renderer_calculate_drag_target§（L349） | 將 mouse dx/dy 換成 camera right/up 的 world displacement，再加 camera-to-eye 方向 depth：.016+min(.40,.57×distance)。沒有 ray-plane intersection。 |
+| `silk_renderer_dot_vec3`（L6）、`silk_renderer_subtract_vec3`（L10）、`silk_renderer_cross_vec3`（L15） | ray/triangle intersection 的基本向量運算。 |
+| `silk_renderer_get_camera_overview_height`（L20）、`silk_renderer_get_camera_height`（L26）、`silk_renderer_get_camera_target_y`（L30） | 與 renderer.c 重複計算 camera projection/target；兩處維持相同常數，但未抽成共用函式。 |
+| `silk_renderer_intersect_ray_triangle`（L34） | Möller–Trumbore。以 edge1、edge2、direction 的 scalar triple product 求 determinant；小於 1e−8 視為平行／退化；再檢查 barycentric u、v、u+v 範圍及 t>0。使用 determinant absolute value，不作 back-face culling。 |
+| `silk_renderer_pick_surface`（L66） | 先以 orthographic NDC 建立 ray：origin 是 camera eye 加 screen-right/up 的 pixel offset，direction 固定為 camera forward。再依序掃 body、briefs、hem-facing、outer skirt、stocking triangles，保留最近 hit。Body/brief hit 設為 BLOCKED 以阻擋後方絲襪；hem-facing hit 先以 hit triangle barycentric interpolate UV，再轉成外層 skirt grid 的 cell/diagonal 與 barycentric，讓 hem drag 映射回主裙 mesh。 |
+| `silk_renderer_pick_particle`（L311） | 包裝 pick_surface，只在 hit surface 為 STOCKING 時回傳 barycentric 權重最大頂點的 particle index。 |
+| `silk_renderer_calculate_skirt_drag_delta`（L322） | 將 mouse dx/dy 乘以 orthographic height/viewport height，投影至 camera right/up；平面位移長度最多 .78，再沿 camera-away direction 加入 min(.30,.48×distance) depth。 |
+| `silk_renderer_calculate_drag_target`（L349） | 將 mouse dx/dy 換成 camera right/up 的 world displacement，再加 camera-to-eye 方向 depth：.016+min(.40,.57×distance)。沒有 ray-plane intersection。 |
 
 重要限制：
-- Stocking triangle intersection 使用 §SilkParticle.rest§ positions，而非 GPU current particle buffer；所以拖動後的可見皺褶不會即時成為下一次 pick 的三角形幾何。這是目前互動表面與畫面表面可能偏離的直接原因。
+- Stocking triangle intersection 使用 `SilkParticle.rest` positions，而非 GPU current particle buffer；所以拖動後的可見皺褶不會即時成為下一次 pick 的三角形幾何。這是目前互動表面與畫面表面可能偏離的直接原因。
 - Body、briefs、hem-facing、skirt 與 stocking 都以逐 triangle loop 遍歷，沒有 acceleration structure；最壞成本隨總 triangle 數線性增加。
 - Body、briefs 會阻擋背後的 stocking；目前沒有單獨的 waistband triangle picking pass。
 - Ray 是 orthographic ray，不是 perspective ray；每 pixel 的 horizontal/vertical displacement 由 projection height 與 viewport dimensions決定。
@@ -166,6 +166,7 @@ worker pool 是 CPU job queue，不等於 D3D command-list multithreading。rend
 | `silk_geometry_calculate_leg_azimuth`（L355） | 把 UV 周向與左右腿側別轉成共用角度慣例。 |
 | `silk_geometry_calculate_cut_height`（L360） | 由 leg-opening landmark 曲線取得 saddle cut 高度。 |
 | `silk_geometry_calculate_saddle_floor`（L365） | 取得 saddle floor 的參數化高度。 |
+| `silk_geometry_compare_arch_samples`（L379） | qsort comparator，依 arch contour sample 的 angle key 排序，供 arch offset lookup 建表。 |
 | `silk_geometry_calculate_gluteal_fold`（L397） | 依 abs(x) 計算 seat fold curve。 |
 | `silk_geometry_prepare_arch_offsets`（L401） | 由 thigh surface 建 contour，排序角度並取樣 257 個橢圓差值，供內側 arch correction；在 jobs 啟動前完成。 |
 | `silk_geometry_sample_leg_point`（L465） | 依序套用 thigh surface、arch correction、anterior fairing、inguinal recess、posterior seat/fold、可選 garment gap。此函式是 skin/stocking 幾何共用的核心映射。 |
