@@ -301,7 +301,6 @@ void silk_apply_leg_patch_face_correction(inout SilkParticle particle, uint part
 		return;
 
 	original_position = particle.position.xyz;
-	/* Fade face-contact displacement with the same smooth influence as the drag. */
 	/* Contact projection is a geometric constraint; patch weight selects membership, not correction strength. */
 	corrected_position = original_position + float3(correction_sum / (float)correction_count, 0.0);
 	entry_position = corrected_position.xz;
