@@ -36,7 +36,7 @@ HTML 的 `clearLegSurface()` 使用 0–128 的同一角度索引邏輯。這不
 
 ## 文件同步
 
-- `docs/IMPLEMENT_DETAIL.md`：更新 §8.2 radial lookup 實作說明、§11 WARP regression 描述、§12 根因分析與 radial collision 狀態、§13 驗證限制。
+- `docs/IMPLEMENT_DETAIL.md`：更新 §8.2 radial lookup 實作說明、§11 WARP regression 描述、§12 根因分析與 radial collision 狀態、§13 驗證限制；Source index 固定至本次程式 commit，移除未重新核實的舊行號錨點並補上 `shadercheck.c` regression link。
 - `docs/SILK_REF.md`：更新 §5.4 的 0–128 angular sample coordinate 語意，以及 §14.7.5 的 Native mapping note；保留 HTML 原始行為說明。
 - `docs/LAST_WORK_REPORT.md`：依要求完整覆寫本報告，不 append 前次報告。
 
