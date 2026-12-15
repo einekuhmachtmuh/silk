@@ -398,7 +398,8 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 										  &compute_shader);
 	if (FAILED(hr))
 	{
-		fprintf(stderr, "WARP cloth compute shader creation failed for face-contact regression (0x%08lx).\n",
+		fprintf(stderr,
+				"WARP cloth compute shader creation failed for face-contact regression (0x%08lx).\n",
 				(unsigned long)hr);
 		goto cleanup;
 	}
@@ -412,12 +413,8 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 			device, adjacency, 1u, sizeof(uint32_t), &input_buffers[3], &input_srvs[3]) ||
 		!silk_shadercheck_create_structured_srv(
 			device, faces, 1u, sizeof(SilkStitchFace), &input_buffers[4], &input_srvs[4]) ||
-		!silk_shadercheck_create_structured_srv(device,
-											 colliders,
-											 SILK_LEG_COLLIDER_COUNT,
-											 sizeof(SilkLegColliderRow),
-											 &input_buffers[5],
-											 &input_srvs[5]))
+		!silk_shadercheck_create_structured_srv(
+			device, colliders, SILK_LEG_COLLIDER_COUNT, sizeof(SilkLegColliderRow), &input_buffers[5], &input_srvs[5]))
 	{
 		fprintf(stderr, "WARP face-contact regression input buffer creation failed.\n");
 		goto cleanup;
@@ -498,7 +495,8 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 			fabsf(result[grid_stride + 6u].position[0]) > 1.0e-6f)
 		{
 			fprintf(stderr,
-					"WARP face-contact gather failed: active vertex x=%.6f, untouched vertex x=%.6f, opposite-leg x=%.6f.\n",
+					"WARP face-contact gather failed: active vertex x=%.6f, untouched vertex x=%.6f, opposite-leg "
+					"x=%.6f.\n",
 					result[6u].position[0],
 					result[0].position[0],
 					result[grid_stride + 6u].position[0]);
@@ -574,9 +572,8 @@ static int silk_shadercheck_compile_shader_case(const SilkShaderCase *test)
 		   test->entry,
 		   test->target,
 		   code->lpVtbl->GetBufferSize(code));
-	if (strcmp(test->entry, "cloth_cs_main") == 0 &&
-		(!silk_shadercheck_validate_rise_patch_neighbour_filter(code) ||
-		 !silk_shadercheck_validate_leg_patch_face_contact(code)))
+	if (strcmp(test->entry, "cloth_cs_main") == 0 && (!silk_shadercheck_validate_rise_patch_neighbour_filter(code) ||
+													  !silk_shadercheck_validate_leg_patch_face_contact(code)))
 	{
 		code->lpVtbl->Release(code);
 		if (errors != NULL)

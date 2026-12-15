@@ -218,16 +218,15 @@ void silk_accumulate_patch_face(uint face_row,
 	c = a + columns;
 	d = b + columns;
 
-	if (patch_weight(a, owner_leg) <= 0.0 || patch_weight(b, owner_leg) <= 0.0 ||
-		patch_weight(c, owner_leg) <= 0.0 || patch_weight(d, owner_leg) <= 0.0)
+	if (patch_weight(a, owner_leg) <= 0.0 || patch_weight(b, owner_leg) <= 0.0 || patch_weight(c, owner_leg) <= 0.0 ||
+		patch_weight(d, owner_leg) <= 0.0)
 		return;
 
 	pa = source_particles[a].position.xyz;
 	if (pa.y > 3.23)
 		return;
 
-	collider_row = peer_leg * 257u +
-				   (uint)clamp(floor(pa.y / torso_height * 256.0 + 0.5), 0.0, 256.0);
+	collider_row = peer_leg * 257u + (uint)clamp(floor(pa.y / torso_height * 256.0 + 0.5), 0.0, 256.0);
 	collider_center = leg_colliders[collider_row].center;
 	margin = collider_center.z + 0.13;
 	if (abs(pa.x - collider_center.x) > margin || abs(pa.z - collider_center.y) > margin)
@@ -238,18 +237,18 @@ void silk_accumulate_patch_face(uint face_row,
 	pd = source_particles[d].position.xyz;
 
 	/* Match the source's two edge midpoints and one diagonal midpoint. */
-	silk_accumulate_contact_sample((pa + pb) * 0.5, a, b, 0u, 2u, target_particle, peer_leg,
-								   correction_sum, correction_count);
-	silk_accumulate_contact_sample((pa + pc) * 0.5, a, c, 0u, 2u, target_particle, peer_leg,
-								   correction_sum, correction_count);
-	silk_accumulate_contact_sample((pa + pd) * 0.5, a, d, 0u, 2u, target_particle, peer_leg,
-								   correction_sum, correction_count);
+	silk_accumulate_contact_sample(
+		(pa + pb) * 0.5, a, b, 0u, 2u, target_particle, peer_leg, correction_sum, correction_count);
+	silk_accumulate_contact_sample(
+		(pa + pc) * 0.5, a, c, 0u, 2u, target_particle, peer_leg, correction_sum, correction_count);
+	silk_accumulate_contact_sample(
+		(pa + pd) * 0.5, a, d, 0u, 2u, target_particle, peer_leg, correction_sum, correction_count);
 
 	/* The two triangle centroids use the same diagonal as the rendered quad. */
-	silk_accumulate_contact_sample((pa + pb + pd) / 3.0, a, b, d, 3u, target_particle, peer_leg,
-								   correction_sum, correction_count);
-	silk_accumulate_contact_sample((pa + pc + pd) / 3.0, a, c, d, 3u, target_particle, peer_leg,
-								   correction_sum, correction_count);
+	silk_accumulate_contact_sample(
+		(pa + pb + pd) / 3.0, a, b, d, 3u, target_particle, peer_leg, correction_sum, correction_count);
+	silk_accumulate_contact_sample(
+		(pa + pc + pd) / 3.0, a, c, d, 3u, target_particle, peer_leg, correction_sum, correction_count);
 }
 
 void silk_apply_leg_patch_face_correction(inout SilkParticle particle, uint particle_id)
@@ -283,17 +282,17 @@ void silk_apply_leg_patch_face_correction(inout SilkParticle particle, uint part
 	/* Each invocation gathers only the at-most-four quads incident to its particle. */
 	if (row > 0u)
 	{
-		silk_accumulate_patch_face(row - 1u, chart_column, owner_leg, peer_leg, target_particle,
-								   correction_sum, correction_count);
-		silk_accumulate_patch_face(row - 1u, previous_column, owner_leg, peer_leg, target_particle,
-								   correction_sum, correction_count);
+		silk_accumulate_patch_face(
+			row - 1u, chart_column, owner_leg, peer_leg, target_particle, correction_sum, correction_count);
+		silk_accumulate_patch_face(
+			row - 1u, previous_column, owner_leg, peer_leg, target_particle, correction_sum, correction_count);
 	}
 	if (row + 1u < grid_v)
 	{
-		silk_accumulate_patch_face(row, chart_column, owner_leg, peer_leg, target_particle,
-								   correction_sum, correction_count);
-		silk_accumulate_patch_face(row, previous_column, owner_leg, peer_leg, target_particle,
-								   correction_sum, correction_count);
+		silk_accumulate_patch_face(
+			row, chart_column, owner_leg, peer_leg, target_particle, correction_sum, correction_count);
+		silk_accumulate_patch_face(
+			row, previous_column, owner_leg, peer_leg, target_particle, correction_sum, correction_count);
 	}
 	if (correction_count == 0u)
 		return;
@@ -309,10 +308,10 @@ void silk_apply_leg_patch_face_correction(inout SilkParticle particle, uint part
 	}
 
 	inverse_dt = 1.0 / max(dt, 1.0e-6);
-	particle.velocity.x = clamp(particle.velocity.x + (corrected_position.x - original_position.x) * inverse_dt,
-								-4.0, 4.0);
-	particle.velocity.z = clamp(particle.velocity.z + (corrected_position.z - original_position.z) * inverse_dt,
-								-4.0, 4.0);
+	particle.velocity.x =
+		clamp(particle.velocity.x + (corrected_position.x - original_position.x) * inverse_dt, -4.0, 4.0);
+	particle.velocity.z =
+		clamp(particle.velocity.z + (corrected_position.z - original_position.z) * inverse_dt, -4.0, 4.0);
 	particle.position = float4(corrected_position, particle.position.w);
 }
 
