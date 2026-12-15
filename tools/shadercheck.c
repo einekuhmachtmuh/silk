@@ -591,10 +591,8 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 				colliders[i].radial[j] = leg == 1u ? 0.25f : 0.0f;
 		}
 
-		ID3D11DeviceContext_UpdateSubresource(
-			context, (ID3D11Resource *)input_buffers[0], 0u, NULL, particles, 0u, 0u);
-		ID3D11DeviceContext_UpdateSubresource(
-			context, (ID3D11Resource *)input_buffers[5], 0u, NULL, colliders, 0u, 0u);
+		ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)input_buffers[0], 0u, NULL, particles, 0u, 0u);
+		ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)input_buffers[5], 0u, NULL, colliders, 0u, 0u);
 		cb.drag_enabled = 1u;
 		cb.drag_index = face_a;
 		cb.drag_u = 0.25f;
@@ -602,8 +600,7 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 		cb.drag_radius = 0.1f;
 		cb.drag_x = 0.0f;
 		cb.face_correction_pass = 1u;
-		ID3D11DeviceContext_UpdateSubresource(
-			context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
+		ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
 
 		ID3D11DeviceContext_CSSetShader(context, compute_shader, NULL, 0u);
 		ID3D11DeviceContext_CSSetConstantBuffers(context, 0u, 1u, &constant_buffer);
@@ -628,8 +625,7 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 			const float patch_vertical = fabsf(1.0f / (float)grid_v - cb.drag_v) * 3.92f / .73f;
 			const float edge_horizontal = .25f * 2.0f * SILK_MATH_PI * cb.drag_radius / patch_reach;
 			const float weight_a = powf(fmaxf(0.0f, 1.0f - patch_vertical), 2.35f);
-			const float weight_b =
-				powf(fmaxf(0.0f, 1.0f - hypotf(edge_horizontal, patch_vertical)), 2.35f);
+			const float weight_b = powf(fmaxf(0.0f, 1.0f - hypotf(edge_horizontal, patch_vertical)), 2.35f);
 			const float sample_weight = 0.5f * (weight_a + weight_b);
 			const float expected_delta = -0.26f * sample_weight;
 			const float delta_a = result[face_a].position[0] - particles[face_a].position[0];

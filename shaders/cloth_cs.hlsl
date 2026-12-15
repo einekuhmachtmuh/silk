@@ -242,23 +242,58 @@ void silk_accumulate_patch_face(uint face_row,
 	pd = source_particles[d].position.xyz;
 
 	/* Match the source's two edge midpoints and one diagonal midpoint. */
-	silk_accumulate_contact_sample(
-		(pa + pb) * 0.5, a, b, 0u, 2u, 0.5 * (weight_a + weight_b),
-		target_particle, peer_leg, correction_sum, correction_count);
-	silk_accumulate_contact_sample(
-		(pa + pc) * 0.5, a, c, 0u, 2u, 0.5 * (weight_a + weight_c),
-		target_particle, peer_leg, correction_sum, correction_count);
-	silk_accumulate_contact_sample(
-		(pa + pd) * 0.5, a, d, 0u, 2u, 0.5 * (weight_a + weight_d),
-		target_particle, peer_leg, correction_sum, correction_count);
+	silk_accumulate_contact_sample((pa + pb) * 0.5,
+								   a,
+								   b,
+								   0u,
+								   2u,
+								   0.5 * (weight_a + weight_b),
+								   target_particle,
+								   peer_leg,
+								   correction_sum,
+								   correction_count);
+	silk_accumulate_contact_sample((pa + pc) * 0.5,
+								   a,
+								   c,
+								   0u,
+								   2u,
+								   0.5 * (weight_a + weight_c),
+								   target_particle,
+								   peer_leg,
+								   correction_sum,
+								   correction_count);
+	silk_accumulate_contact_sample((pa + pd) * 0.5,
+								   a,
+								   d,
+								   0u,
+								   2u,
+								   0.5 * (weight_a + weight_d),
+								   target_particle,
+								   peer_leg,
+								   correction_sum,
+								   correction_count);
 
 	/* The two triangle centroids use the same diagonal as the rendered quad. */
-	silk_accumulate_contact_sample(
-		(pa + pb + pd) / 3.0, a, b, d, 3u,
-		(weight_a + weight_b + weight_d) / 3.0, target_particle, peer_leg, correction_sum, correction_count);
-	silk_accumulate_contact_sample(
-		(pa + pc + pd) / 3.0, a, c, d, 3u,
-		(weight_a + weight_c + weight_d) / 3.0, target_particle, peer_leg, correction_sum, correction_count);
+	silk_accumulate_contact_sample((pa + pb + pd) / 3.0,
+								   a,
+								   b,
+								   d,
+								   3u,
+								   (weight_a + weight_b + weight_d) / 3.0,
+								   target_particle,
+								   peer_leg,
+								   correction_sum,
+								   correction_count);
+	silk_accumulate_contact_sample((pa + pc + pd) / 3.0,
+								   a,
+								   c,
+								   d,
+								   3u,
+								   (weight_a + weight_c + weight_d) / 3.0,
+								   target_particle,
+								   peer_leg,
+								   correction_sum,
+								   correction_count);
 }
 
 void silk_apply_leg_patch_face_correction(inout SilkParticle particle, uint particle_id)
