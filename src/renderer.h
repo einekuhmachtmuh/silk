@@ -74,6 +74,8 @@ typedef struct SilkRenderer
 	ID3D11Buffer *cloth_cb;
 	ID3D11BlendState *stock_blend;
 	ID3D11DepthStencilState *stock_depth;
+	ID3D11RasterizerState *stock_backface_rasterizer;
+	ID3D11RasterizerState *stock_frontface_rasterizer;
 	ID3D11RasterizerState *rasterizer;
 	ID3D11Texture2D *wool_texture;
 	ID3D11ShaderResourceView *wool_srv;
