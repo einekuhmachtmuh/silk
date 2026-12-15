@@ -1586,6 +1586,60 @@ static void silk_geometry_compute_mesh_normals(SilkMesh *mesh)
 		v->normal[2] = n.z;
 	}
 }
+static void silk_geometry_close_leg_normal_seams(SilkMesh *mesh)
+{
+	const uint32_t grid_count = SILK_STOCKING_GRID_VERTEX_COUNT;
+	const uint32_t columns = SILK_STOCKING_GRID_U + 1u;
+	const uint32_t saddle_end_row =
+		(uint32_t)ceilf(3.42f / SILK_GEOMETRY_TORSO_HEIGHT * (float)SILK_STOCKING_GRID_V);
+	uint32_t leg, row;
+
+	if (mesh == NULL || mesh->vertices == NULL || mesh->vertex_count < 2u * grid_count ||
+		saddle_end_row > SILK_STOCKING_GRID_V)
+	{
+		OutputDebugStringA("Silk geometry: unable to close the body leg-chart normal seams.\\n");
+		return;
+	}
+
+	for (leg = 0u; leg < 2u; leg++)
+	{
+		const uint32_t base = leg * grid_count;
+		const uint32_t seam_columns[2] = {
+			leg == 0u ? 5u * SILK_STOCKING_GRID_U / 8u : SILK_STOCKING_GRID_U / 8u,
+			leg == 0u ? 7u * SILK_STOCKING_GRID_U / 8u : 3u * SILK_STOCKING_GRID_U / 8u};
+
+		for (row = 0u; row <= SILK_STOCKING_GRID_V; row++)
+		{
+			SilkVertex *first = &mesh->vertices[base + row * columns];
+			SilkVertex *last = &mesh->vertices[base + row * columns + SILK_STOCKING_GRID_U];
+			const float x = first->normal[0] + last->normal[0];
+			const float y = first->normal[1] + last->normal[1];
+			const float z = first->normal[2] + last->normal[2];
+			const float inverse_length = 1.0f / fmaxf(1.0e-8f, sqrtf(x * x + y * y + z * z));
+
+			first->normal[0] = last->normal[0] = x * inverse_length;
+			first->normal[1] = last->normal[1] = y * inverse_length;
+			first->normal[2] = last->normal[2] = z * inverse_length;
+		}
+
+		for (row = saddle_end_row; row <= SILK_STOCKING_GRID_V; row++)
+		{
+			uint32_t i;
+
+			for (i = 0u; i < 2u; i++)
+			{
+				SilkVertex *vertex = &mesh->vertices[base + row * columns + seam_columns[i]];
+				const float length = hypotf(vertex->normal[1], vertex->normal[2]);
+				const float inverse_length = length > 0.0f ? 1.0f / length : 1.0f;
+
+				vertex->normal[0] = 0.0f;
+				vertex->normal[1] *= inverse_length;
+				vertex->normal[2] *= inverse_length;
+			}
+		}
+	}
+}
+
 void silk_geometry_build_body(void *arg)
 {
 	SilkSceneData *scene = (SilkSceneData *)arg;
@@ -1655,6 +1709,7 @@ void silk_geometry_build_body(void *arg)
 	else
 		OutputDebugStringA("Silk geometry: unable to build the source pelvic saddle skin chart.\n");
 	silk_geometry_compute_mesh_normals(&scene->body);
+	silk_geometry_close_leg_normal_seams(&scene->body);
 }
 
 typedef struct SilkBriefBuilder
