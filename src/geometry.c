@@ -1597,7 +1597,7 @@ static void silk_geometry_close_leg_normal_seams(SilkMesh *mesh)
 	if (mesh == NULL || mesh->vertices == NULL || mesh->vertex_count < 2u * grid_count ||
 		saddle_end_row > SILK_STOCKING_GRID_V)
 	{
-		OutputDebugStringA("Silk geometry: unable to close the body leg-chart normal seams.\\n");
+		OutputDebugStringA("Silk geometry: unable to close the body leg-chart normal seams.\n");
 		return;
 	}
 
