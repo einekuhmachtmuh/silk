@@ -35,36 +35,31 @@ $$
 向量加法、純量乘法及內積定義為：
 
 $$
-p+q=(p_x+q_x,\ p_y+q_y,\ p_z+q_z)
+p+q=(p_x+q_x,p_y+q_y,p_z+q_z)
 $$
 
 $$
-\alpha p=(\alpha p_x,\ \alpha p_y,\ \alpha p_z)
+\alpha p=(\alpha p_x,\alpha p_y,\alpha p_z)
 $$
 
 $$
 \langle p,q\rangle=p_xq_x+p_yq_y+p_zq_z
 $$
 
-Euclidean norm 與正規化為：
+Euclidean norm 與單位化向量記號為：
 
 $$
 \|p\|=\sqrt{\langle p,p\rangle}
 $$
 
 $$
-\operatorname{normalize}(p)=
-\begin{cases}
-p/\|p\|,&\|p\|>0\\
-(0,0,0),&\|p\|=0
-\end{cases}
+\hat p=\begin{cases}p/\|p\|,&\|p\|>0\\(0,0,0),&\|p\|=0\end{cases}
 $$
 
 外積直接寫成分量：
 
 $$
-p\times q=
-(p_yq_z-p_zq_y,\ p_zq_x-p_xq_z,\ p_xq_y-p_yq_x)
+p\times q=(p_yq_z-p_zq_y,p_zq_x-p_xq_z,p_xq_y-p_yq_x)
 $$
 
 對三角形頂點 $p_0,p_1,p_2$，未正規化面法線為：
@@ -75,7 +70,7 @@ $$
 
 此向量長度等於三角形面積的兩倍；把相鄰面法線直接相加再正規化，等價於以面積作權重的 vertex normal 累積，不是單純平均各面單位法線。
 
-本文以 $\sum$ 表示有限求和，以 $\lambda_i$ 表示 barycentric weights。向量以三分量有序組表示，二維截面位移以有序對表示；向量關係使用內積、外積、範數及明確定義的算子。若需描述線性或非線性轉換，直接寫成分量函數 $T(p)=(T_x(p),T_y(p),T_z(p))$，不以矩陣或行列式記法表示。
+本文以有限求和符號 $\sum$ 表示累積，以 $\lambda_i$ 表示第 $i$ 個 barycentric weight。
 
 ## 3. HTML 的 rest geometry 與 briefs 建構
 
@@ -98,8 +93,7 @@ s_j=n_{0,j}+n_{U,j}
 $$
 
 $$
-n_{0,j}^{new}=n_{U,j}^{new}
-=\frac{s_j}{\max(10^{-8},\|s_j\|)}
+n_{0,j}^{new}=n_{U,j}^{new}=\frac{s_j}{\max(10^{-8},\|s_j\|)}
 $$
 
 對具有 legSide 的 chart，另依 side 選擇兩個 columns：
@@ -114,11 +108,7 @@ r=\sqrt{n_y^2+n_z^2}
 $$
 
 $$
-n^{new}=
-\begin{cases}
-(0,n_y/r,n_z/r),&r>0\\
-(0,0,0),&r=0
-\end{cases}
+n^{new}=\begin{cases}(0,n_y/r,n_z/r),&r>0\\(0,0,0),&r=0\end{cases}
 $$
 
 這是 rest geometry normal 的後處理，不是每幀碰撞，也不是對 particle position 的動態投影。
@@ -133,26 +123,21 @@ HTML modalBriefs.surface() 在腿部高度使用 fittedTriangle() 取樣 leg ski
 其中 $d_u,d_v$ 是 cell 內的局部座標。兩種情況使用的權重可統一寫成：
 
 $$
-(\lambda_0,\lambda_1,\lambda_2)
-=
-(1-\max(d_u,d_v),\ |d_u-d_v|,\ \min(d_u,d_v))
+(\lambda_0,\lambda_1,\lambda_2)=(1-\max(d_u,d_v),|d_u-d_v|,\min(d_u,d_v))
 $$
 
 $$
-\lambda_i\ge0,\qquad
-\sum_{i=0}^{2}\lambda_i=1
+\lambda_i\ge0,\qquad\sum_{i=0}^{2}\lambda_i=1
 $$
 
-位置與法線分別插值：
+位置依 barycentric weights 插值；法線先以相同權重求和，再依第 2 章定義的帽號記號單位化：
 
 $$
 p(u,v)=\sum_{i=0}^{2}\lambda_i p_i
 $$
 
 $$
-n(u,v)=
-\operatorname{normalize}
-\left(\sum_{i=0}^{2}\lambda_i n_i\right)
+n(u,v)=\widehat{\sum_{i=0}^{2}\lambda_i n_i}
 $$
 
 在 welded centre，程式先將插值法線的 x 分量乘上依 $|p_x|$ 計算的 smoothstep 權重，再正規化法線並沿其方向加上 ease：
@@ -195,11 +180,7 @@ legPatch() 依抓取 UV、當地腿部半徑及垂直距離選取局部 nodes。
 權重依 normalized distance $d$ 計算：
 
 $$
-w(d)=
-\begin{cases}
-(1-d)^{2.35},&0\le d<1\\
-0,&d\ge1
-\end{cases}
+w(d)=\begin{cases}(1-d)^{2.35},&0\le d<1\\0,&d\ge1\end{cases}
 $$
 
 load weight 使用 $(1-d)^{1.35}$。鄰接包含週向左右與高度上下的局部 grid neighbors；週向 seam 以週期索引相接。
@@ -211,12 +192,7 @@ load weight 使用 $(1-d)^{1.35}$。鄰接包含週向左右與高度上下的�
 risePatch() 從被抓取三角形的 anchor 對應 riseStitches node 開始，以 breadth-first traversal 沿 stitch adjacency 擴張。對代表粒子 rest position $p$ 與 contact $c$，距離使用橢圓尺度：
 
 $$
-d=
-\sqrt{
-\left(\frac{p_x-c_x}{0.68}\right)^2+
-\left(\frac{p_y-c_y}{0.73}\right)^2+
-\left(\frac{p_z-c_z}{0.68}\right)^2
-}
+d=\sqrt{(\frac{p_x-c_x}{0.68})^2+(\frac{p_y-c_y}{0.73})^2+(\frac{p_z-c_z}{0.68})^2}
 $$
 
 只保留 $d<1$ 且低於 tights top cutoff 的節點。每個 stitch node 可有多個 copies；HTML 以代表 node 計算動態，再把位置同步到所有 copies。Rise patch 回傳 contactFaces=[]。
@@ -244,7 +220,7 @@ HTML clearLegSurface() 依粒子高度定位相鄰 collider rows，對 radial sa
 令粒子相對中心：
 
 $$
-d=(x-c_x,\ z-c_z),\qquad \rho=\|d\|
+d=(x-c_x,z-c_z),\qquad\rho=\|d\|
 $$
 
 若 $\rho$ 小於表面半徑 $R$，將其沿當前 radial direction 投影至 clearance surface：
@@ -324,7 +300,7 @@ p(\lambda)=\sum_{i=0}^{2}\lambda_i p_i
 $$
 
 $$
-\lambda_i\ge0,\qquad \sum_{i=0}^{2}\lambda_i=1
+\lambda_i\ge0,\qquad\sum_{i=0}^{2}\lambda_i=1
 $$
 
 只測有限個離散 sample，不能覆蓋整個 triangle interior。對任意三角形，其內部點可由 barycentric weights 表示；有限 sample 全部通過，並不推出其餘所有 barycentric points 也通過。只有在另行證明 signed-distance function 及三角形插值滿足足以推出全域界限的條件（例如適用的凸性或誤差上界）時，才可能由有限 sample 建立整個面片的保證；目前程式沒有這類證明或界限。
@@ -403,7 +379,7 @@ native skirt 是 CPU simulation：
 native `silk_skirt_update()` 每個固定步進先清空動態 `hull_contact`。若 `stocking_active`，便沿拖曳路徑取五個位置樣本：
 
 $$
-c(t)=o+t\Delta,\qquad t\in\left\{0,\frac14,\frac12,\frac34,1\right\}
+c(t)=o+t\Delta,\qquad t\in\{0,\frac14,\frac12,\frac34,1\}
 $$
 
 其中 $o$ 是 stocking origin，$\Delta$ 是 drag displacement；只有樣本高度 $c_y(t)>2.54$ 時才 deposit 到 hull。接著 `silk_skirt_simulate_fixed_step()` 在 `stocking_held` 時，依各 skirt node 的 rest position 與 $o$ 的距離，以及 $\Delta$ 的分量，施加局部拖曳力。
@@ -509,9 +485,10 @@ native 已有 radial particle collision。主要尚待確認的是：
 ### 13.1 數學表述
 
 - 不使用矩陣、行列式，也不以 `matrix`、`pmatrix`、`bmatrix`、`array` 等環境包裝數值。
-- 向量以分量有序組表示；二維位置或位移以分量有序對表示。
-- 向量運算使用明確算子：加法、純量乘法、內積、外積、範數、正規化及投影。
-- 線性或非線性映射以算子／函數表示；需要展開時，直接列出輸出分量，例如 $T(p)=(T_x(p),T_y(p),T_z(p))$。
+- 三維向量以分量有序組表示；二維位置或位移以分量有序對表示。
+- 向量運算使用明確算子：加法、純量乘法、內積、外積、範數、帽號單位化及投影。
+- 線性或非線性映射以已定義的符號／算子表示；需要展開時，直接列出輸出分量。
+- 不使用文字型 LaTeX 運算子命令；例如正規化以帽號符號表示，不把英文操作名稱排成數學運算子。
 - 幾何插值、平均及累積使用有限求和與權重；三角形內點使用 barycentric weights。
 - 每個符號第一次出現時須交代意義、索引範圍及適用條件；涉及退化情況時明確寫出 fallback，不能默認除數非零。
 - 公式只保留解釋演算法或支撐推論所需的部分；不以形式化符號重複正文已清楚表達的內容。
@@ -520,7 +497,8 @@ native 已有 radial particle collision。主要尚待確認的是：
 
 - 行內公式一律使用單錢字號，例如 $p_x$；錢字號與公式內容之間不留空格。
 - 區塊公式一律使用雙錢字號；開啟與關閉的分隔符各自獨立成行，公式前後保留空行。
-- 不採用 LaTeX 的圓括號或方括號形式公式分隔符。
+- 區塊公式的數學內容盡量維持單一原始碼行；只有分段函數等數學結構確有必要時，才使用其內部的 LaTeX 換行命令，不把一條公式任意拆成多個 Markdown 行。
+- 不使用以反斜線搭配圓括號或方括號的 inline／display 公式分隔符。
 - 不把 LaTeX 公式放進 Markdown code fence；公式必須以一般 Markdown／LaTeX 文字呈現，確保能渲染。
 - 不把公式與 Markdown heading marker 放在同一行；標題獨立成行，公式置於標題之後並留空行。
 - 區塊公式不要以井字號開頭；需要表示索引、編號或集合時，改用明確的數學命令或正文說明，避免被 Markdown 誤判為標題。
