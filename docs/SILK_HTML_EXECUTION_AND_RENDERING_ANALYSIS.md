@@ -51,7 +51,7 @@ Three.js 區段約 36,941 行，是打包的第三方引擎程式，不是 silk 
 
 文件根節點標記為 `lang="zh-CN"`，viewport 設定為 `width=device-width,initial-scale=1,viewport-fit=cover`，頁面標題為「Filament · 织物实验室」。唯一的 style block 定義 124 組 CSS selectors；全頁使用 CSS custom properties、DM Sans／系統字型、深青色 full-viewport stage、glass panel、topbar／dock、material dialog 及 toast。CSS 按 max-width 640／420／390／360 px、max-height 480 px、hover capability、coarse pointer 及 prefers-reduced-motion 調整版面與互動顯示。stage 高度以 100vh 與 100dvh fallback，fullscreen API 不可用時另有 expand-fallback class。focus-visible、ARIA roles／labels、hidden state 及 reduced-motion 規則是 UI 行為的一部分。
 
-頁面沒有以外部 script src 或 stylesheet link 載入應用程式程式碼；Three.js bundle 及自製 JavaScript 都內嵌在 HTML。獨立相對路徑資產包括 favicon、apple touch icon、support QR 及背景音樂檔；photo／grain／dermis 與衣料 tile 的貼圖另在應用程式 script 中以 data URI 或 CanvasTexture 建立。
+應用程式本身的 Three.js bundle 與自製 JavaScript 都內嵌在 HTML；沒有以外部 script src 或 stylesheet link 載入 app code。不過文件尾端另有 Cloudflare challenge script／iframe，且載入外部 Cloudflare Insights beacon，不能概括成整份 HTML 完全沒有 external script。獨立相對路徑資產包括 favicon、apple touch icon、support QR 及背景音樂檔；photo／grain／dermis 與衣料 tile 的貼圖另在應用程式 script 中以 data URI 或 CanvasTexture 建立。
 
 #stage 是主要 viewport，#scene 是 Three.js WebGL canvas；scene canvas 設有 tabindex=0、操作說明 aria-label 及 data-engine="three.js r174"。材質 swatch 的 canvas 只繪製縮圖，不是獨立 3D scene。頁面另外有品牌與操作導覽、支援／QR 展示、help、材料選擇、settings、toast、error 及 immersive controls。
 
@@ -129,7 +129,7 @@ wardrobe 回傳 brushed wool、四種 stockings 及四種 skirts。初始 fabric
 
 ## 4. 共用座標、曲線及幾何基礎
 
-### 4.1 Shape-preserving Hermite interpolation
+### 4.1 Hermite interpolation 與內部 tangent limiting
 
 腿部 profile、torso sections、thigh arch、leg opening、folds 及 seat sections 都以離散 landmark 建立，再使用共通 curveSlopes() 和 sampleCurve() 取得連續曲線。
 
@@ -139,7 +139,7 @@ $$
 m_i=\frac{w_0+w_1}{w_0/a_i+w_1/b_i}
 $$
 
-端點採相鄰單側 secant。這個 slope limiter 讓插值盡量保留相鄰 landmark 的單調性；它不是任意 cubic spline，也不保證所有可能曲線的全域曲率最小。
+對被插值的 ordinate（k>0），兩端 tangent 採相鄰單側 secant；資料第 0 欄是獨立變數，其 tangent 在程式中回傳 0，且 sampleCurve() 不以它作為 ordinate。內部節點採 weighted harmonic mean 並在相鄰 secant 反號或為零時設零 tangent，降低局部過衝；本文不把這個有限規則擴張成任意資料集的全域 shape-preserving 或曲率最小保證。
 
 在區間 $[x_i,x_{i+1}]$ 內，令 $h=x_{i+1}-x_i$、$t=(x-x_i)/h$、$q=t^2$，並將 t 裁切到 $[0,1]$。取樣值為：
 
@@ -364,7 +364,7 @@ skirtPile 重用 skirt geometry，vertex position 沿 normal 偏移 .0048；frag
 
 ### 8.1 fittedPleat 幾何
 
-短裙 render grid 為 576 columns × 36 rows，即 $(576+1)(36+1)=21,349$ 個 render vertices。u 跨 18 個 pleat sectors；v=0 位於下方 hem、v=1 位於 waistband seam。每一 sector 依 fold landmarks 建立 phase warp，另加多組週期 sinusoid 產生褶線偏移及 panel sag。fold landmarks 為 $(0,0,0.035)$、$(0.065,0.061,0.027)$、$(0.14,0.108,0.002)$、$(0.24,0.151,-0.095)$、$(0.30,0.196,-0.109)$、$(0.40,0.29,-0.045)$、$(0.50,0.40,-0.012)$、$(0.67,0.56,0.008)$、$(0.86,0.82,0.021)$、$(1,1,0.035)$；三個分量分別是 phase parameter、fold phase、fold depth sample。第二分量以 Hermite curve 產生 $F(f)$，第三分量經 $(x+0.109)/0.144$ 正規化為 $F_d=foldDepth(f)$。pleating amount 為 $A(v)=(0.99-0.42S(0.36,1,v))(1-S(0.82,1,v))$。令 $s=\\min(17,\\lfloor18u\\rfloor)$、$f=18u-s$，則：
+短裙 render grid 為 576 columns × 36 rows，即 $(576+1)(36+1)=21,349$ 個 render vertices。u 跨 18 個 pleat sectors；v=0 位於下方 hem、v=1 位於 waistband seam。每一 sector 依 fold landmarks 建立 phase warp，另加多組週期 sinusoid 產生褶線偏移及 panel sag。fold landmarks 為 $(0,0,0.035)$、$(0.065,0.061,0.027)$、$(0.14,0.108,0.002)$、$(0.24,0.151,-0.095)$、$(0.30,0.196,-0.109)$、$(0.40,0.29,-0.045)$、$(0.50,0.40,-0.012)$、$(0.67,0.56,0.008)$、$(0.86,0.82,0.021)$、$(1,1,0.035)$；三個分量分別是 phase parameter、fold phase、fold depth sample。第二分量以 Hermite curve 產生 $F(f)$，第三分量經 $(x+0.109)/0.144$ 正規化為 $F_d=foldDepth(f)$。pleating amount 為 $A(v)=(0.99-0.42S(0.36,1,v))(1-S(0.82,1,v))$。令 $s=\min(17,\lfloor18u\rfloor)$、$f=18u-s$，則：
 $$
 \phi=f+A(F(f)-f),\qquad b=\frac{2\pi(s+\phi)}{18},\qquad d=1-v
 $$
@@ -440,7 +440,7 @@ $$
 m_i=\min(1,\max(0,7(0.97-v_i)))\,
 \min(1.32,\max(0.55,\bar A/\max(0.00001,A_i)))R_i
 $$
-hem weight 為 $h_i=(1-v_i)^{1.27}$，因此它在下方 hem 最大，往 waistband 逐步降至零；mobility 則在 waistband 一側 $v_i\\geq0.97$ 降至零。clearance 為 $c_i=0.016\\,foldDepth(phase_i)\\,pleating(v_i)$。hem weight 與 mobility 不是同一個量；額外的 row-dependent airResponse 也降低 hem 區域的空氣力回應。
+hem weight 為 $h_i=(1-v_i)^{1.27}$，因此它在下方 hem 最大，往 waistband 逐步降至零；mobility 則在 waistband 一側 $v_i\geq0.97$ 降至零。clearance 為 $c_i=0.016\\,foldDepth(phase_i)\\,pleating(v_i)$。hem weight 與 mobility 不是同一個量；額外的 row-dependent airResponse 也降低 hem 區域的空氣力回應。
 
 每條 link 保存兩端 node、rest length 及 stiffness。水平相鄰節點的 stiffness 為 .86；水平隔一個節點為 .21；跨一個 pleat phase group 的記憶連接為 .042；垂直相鄰節點為 .95；兩條斜向 shear links 各為 .38；垂直隔一 row 的 bending link 為 .35。因此 solver 並非只用水平／垂直 structural springs；它有 shear、bend 及跨 fold phase 的軟連結。
 
@@ -616,9 +616,9 @@ skin shader 透過 yarnLightMatrix 將 skin local point 投影到 shadow map，�
 
 ### 12.1 Camera、zoom 與 pan
 
-camera yaw 使用 angle，pitch 使用 pitch。camera position 由 cameraFocus 加上半徑 7 的球面偏移，亦即 $C=F+7(\sin\theta\cos\phi,\sin\phi,\cos\theta\cos\phi)$，其中 F 是 cameraFocus，$\theta$ 是 angle、$\phi$ 是 pitch。positionCamera() 另外先計算 $a=F_x\sin\theta+F_z\cos\theta$、$s=\sin\phi$，並把 cameraFocus.y 限制在 torso frame／mesh 上緣可見範圍：$y_{top}=y_{meshTop}-0.032-(camHeight/2+0.60|s|-as)/\cos\phi$，$F_y\\leftarrow\\min(F_y,y_{frameTop}-camHeight/2,y_{top})$。其後 camera.lookAt(F)。yaw 由 pointer drag 改變時不設固定角度 clamp；pitch 的 pointer target 限制在 $[-0.13,0.17]$。cameraFocus 在 zoom=1 時回到 $(0,restY,0)$；放大時 vertical focus 受 overview travel 與畫面上界限制，水平 focus 的 x/z 長度不超過 1.36。
+camera yaw 使用 angle，pitch 使用 pitch。camera position 由 cameraFocus 加上半徑 7 的球面偏移，亦即 $C=F+7(\sin\theta\cos\phi,\sin\phi,\cos\theta\cos\phi)$，其中 F 是 cameraFocus，$\theta$ 是 angle、$\phi$ 是 pitch。positionCamera() 另外先計算 $a=F_x\sin\theta+F_z\cos\theta$、$s=\sin\phi$，並把 cameraFocus.y 限制在 torso frame／mesh 上緣可見範圍：$y_{top}=y_{meshTop}-0.032-(camHeight/2+0.60|s|-as)/\cos\phi$，$F_y\leftarrow\min(F_y,y_{frameTop}-camHeight/2,y_{top})$。其後 camera.lookAt(F)。yaw 由 pointer drag 改變時不設固定角度 clamp；pitch 的 pointer target 限制在 $[-0.13,0.17]$。cameraFocus 在 zoom=1 時回到 $(0,restY,0)$；放大時 vertical focus 受 overview travel 與畫面上界限制，水平 focus 的 x/z 長度不超過 1.36。
 
-orthographic zoom factor 限制在 1…8。令 stage aspect ratio 為 $A_s$、overviewHeight 為 $H_0$，則 $camHeight=H_0/zoomFactor$，左右範圍為 $\pm A_s camHeight/2$，上下範圍為 $\pm camHeight/2$。縮放時先以 zoomAnchor() 對指定螢幕位置 raycast 3D surface；若無 hit，取 camera-facing plane 與 ray 的交點。placeZoom() 再以 camera screen-right／screen-up basis 補償 focus，使指定 anchor 留在使用者螢幕位置。wheel zoom 的倍率更新為 $z'=z\\exp(-0.0019\\min(500,\\max(-500,\\Delta)))$，其中 $\Delta$ 是依 deltaMode 轉成 pixel unit 的 wheel delta；最後仍 clamp 到 1…8。
+orthographic zoom factor 限制在 1…8。令 stage aspect ratio 為 $A_s$、overviewHeight 為 $H_0$，則 $camHeight=H_0/zoomFactor$，左右範圍為 $\pm A_s camHeight/2$，上下範圍為 $\pm camHeight/2$。縮放時先以 zoomAnchor() 對指定螢幕位置 raycast 3D surface；若無 hit，取 camera-facing plane 與 ray 的交點。placeZoom() 再以 camera screen-right／screen-up basis 補償 focus，使指定 anchor 留在使用者螢幕位置。wheel zoom 的倍率更新為 $z'=z\exp(-0.0019\min(500,\max(-500,\Delta)))$，其中 $\Delta$ 是依 deltaMode 轉成 pixel unit 的 wheel delta；最後仍 clamp 到 1…8。
 
 wheel 以 exponential factor 改變 zoom。touch two-finger 使用兩指距離比值控制 zoom，中心點追蹤 anchor；middle mouse 或 Alt+left drag 在固定 zoom 下移動 anchor，形成 pan。一般左鍵點到空背景會 orbit；右鍵或 Shift+left 進入 orbit。右鍵 context menu 被取消。
 
@@ -669,7 +669,7 @@ dynamics 使用固定 step $\Delta t=1/90$ 秒。顯示 frame 的 dt 累加到 a
 5. 對每個 1/90 fixed substep：
    - dressHull.clear()
    - physics(step)：更新 tights patch，執行 own／peer radial collision；一般 patch 額外執行 clearPatchFaces；將受拉 tights nodes deposit 到 dressHull。
-   - 令 $t_s=\\max(0,t_{display}-accumulator+step)$，將 display-clock wind time 對齊目前 fixed substep，呼叫 drape.step(step, grab, $t_s$, windStrength)：使用同一 substep 新生成的 dressHull contact 資料更新 skirt nodes、length constraints 及 radial collision。
+   - 令 $t_s=\max(0,t_{display}-accumulator+step)$，將 display-clock wind time 對齊目前 fixed substep，呼叫 drape.step(step, grab, $t_s$, windStrength)：使用同一 substep 新生成的 dressHull contact 資料更新 skirt nodes、length constraints 及 radial collision。
    - accumulator 扣除 step。
 6. drape.flush() 將 skirt simulation nodes 插值到 render vertices，更新 normals、hem facing 及 edge shadow。
 7. 依 swing／reflex 更新 body rotation 與 x position，呼叫 body.updateMatrixWorld(true)。
