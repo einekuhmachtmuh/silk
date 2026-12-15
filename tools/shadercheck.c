@@ -689,11 +689,14 @@ static int silk_shadercheck_write_bytecode(const SilkShaderCase *test, ID3DBlob 
 	file = CreateFileW(output_path, GENERIC_WRITE, 0u, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
 	if (file == INVALID_HANDLE_VALUE)
 	{
-		fprintf(stderr, "Unable to create precompiled shader %s.cso (Win32 error %lu).\n",
-				test->entry, (unsigned long)GetLastError());
+		fprintf(stderr,
+				"Unable to create precompiled shader %s.cso (Win32 error %lu).\n",
+				test->entry,
+				(unsigned long)GetLastError());
 		return 0;
 	}
-	write_success = WriteFile(file, bytecode->lpVtbl->GetBufferPointer(bytecode), (DWORD)bytecode_size, &bytes_written, NULL);
+	write_success =
+		WriteFile(file, bytecode->lpVtbl->GetBufferPointer(bytecode), (DWORD)bytecode_size, &bytes_written, NULL);
 	if (!write_success)
 		error_code = GetLastError();
 	else if (bytes_written != (DWORD)bytecode_size)
@@ -703,8 +706,10 @@ static int silk_shadercheck_write_bytecode(const SilkShaderCase *test, ID3DBlob 
 	if (error_code != 0u)
 	{
 		DeleteFileW(output_path);
-		fprintf(stderr, "Unable to write complete shader bytecode %s.cso (Win32 error %lu).\n",
-				test->entry, (unsigned long)error_code);
+		fprintf(stderr,
+				"Unable to write complete shader bytecode %s.cso (Win32 error %lu).\n",
+				test->entry,
+				(unsigned long)error_code);
 		return 0;
 	}
 	printf("Precompiled shader bytecode: %s.cso (%lu bytes).\n", test->entry, (unsigned long)bytes_written);
