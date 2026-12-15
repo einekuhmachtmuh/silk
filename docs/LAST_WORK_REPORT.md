@@ -437,7 +437,7 @@ Portable artifact：
 - 本次工作開始時 remote branch HEAD 為 `138169542f35147adb91fca04fdc1a3f17337ab7`，commit message：`Merge branch 'native-d3d11-foundation' of https://github.com/einekuhmachtmuh/silk into native-d3d11-foundation`。
 - 該 merge commit 的兩個 parents：
   - `cfbf7c4cf0677403679476623de8d850441f0b2d`：`Create test11.png`，本機端分支提交。
-  - `660faec7177b1c9c542dc65f65045f5c62cef0fc)：前一次工作完成並記錄本報告的 remote commit。
+  - `660faec7177b1c9c542dc65f65045f5c62cef0fc`：前一次工作完成並記錄本報告的 remote commit。
 - 將目前 HEAD 與前次完成 commit 比較：目前 HEAD 僅多一個 `tests/result/test11.png`；其餘 72 個既有檔案的 Git blob SHA 完全相同，沒有檔案被修改、刪除或以舊版本取代。
 - 本機 parent `cfbf7c4...` 與前次 remote history 有 13 commits 的歷史分歧，但其 snapshot 與前次版本相比也只有新增 `tests/result/test11.png`。因此本次 merge result 保留了前次 remote 的完整工作內容，並帶入該新增圖片。
 - **恢復處理決策：不執行 reset、force-push、revert 或重寫程式檔案。** 目前 remote 的程式碼及文件已等同前次回答完成的狀態；強制退回 `660faec...` 反而會刪除新增的 test11.png，且沒有任何程式碼修復收益。
