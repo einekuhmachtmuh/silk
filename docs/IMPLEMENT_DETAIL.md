@@ -1,6 +1,6 @@
 # Native implementation detail
 
-- 程式碼基準：`native-d3d11-foundation`，HEAD `b4aa55b0680a032ae6c854779bfd63121057b08d`。
+- 程式碼基準：`native-d3d11-foundation`，HEAD `81345d76b9c4205490e7dfd4943cbbed8325ceda`。
 - 本文件描述該 commit 中的 C、HLSL 與建置入口之實際實作；不以函式名稱推定等價，也不把參考文件中的功能當成已完成的 native 功能。
 - 範圍：`src/` 中執行時程式碼、`shaders/` 中 HLSL、根目錄 `Makefile` 及必要介面 header。未讀取 `tools/`、`tests/` 或 `silk.html`。
 - `SILK_REF.md` 是對照函式契約的文件依據，不代表本次重新審查了 HTML 原始碼。
@@ -573,28 +573,30 @@ Makefile 將 C source 編成 `silk_native.exe`，編譯 flags 包含 C11、O3、
 
 以下連結固定至本次分析的 commit，避免 branch 往後移動造成行號內容變更。
 
-- [app.h](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/src/app.h)
-- [silk_types.h](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/src/silk_types.h)
-- [renderer_pick.c](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/src/renderer_pick.c#L6)
-- [resource.h](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/src/resource.h)
-- [scene_internal.h](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/src/scene_internal.h)
-- [main.c](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/src/main.c#L5)
-- [win32_app.c](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/src/win32_app.c#L13)
-- [scene.c](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/src/scene.c#L10)
-- [jobs.c](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/src/jobs.c#L30)
-- [geometry.c](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/src/geometry.c#L65)
-- [stitch.c](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/src/stitch.c#L31)
-- [skirt.c](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/src/skirt.c#L106)
-- [renderer.c](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/src/renderer.c#L30)
-- [renderer_draw.c](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/src/renderer_draw.c#L8)
-- [renderer_pick.c](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/src/renderer_pick.c#L6)
-- [resources.c](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/src/resources.c#L19)
-- [wool.c](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/src/wool.c#L21)
-- [cloth_cs.hlsl](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/shaders/cloth_cs.hlsl#L1)
-- [stocking.hlsl](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/shaders/stocking.hlsl#L1)
-- [solid.hlsl](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/shaders/solid.hlsl#L1)
-- [skirt.hlsl](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/shaders/skirt.hlsl#L1)
-- [Makefile](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/Makefile)
-- [SILK_REF.md](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/docs/SILK_REF.md)
-- [NAMING_CONVENTIONS.md](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/docs/NAMING_CONVENTIONS.md)
-- [GITHUB_MARKDOWN_LATEX_RULES.txt](https://github.com/einekuhmachtmuh/silk/blob/b4aa55b0680a032ae6c854779bfd63121057b08d/docs/GITHUB_MARKDOWN_LATEX_RULES.txt)
+- [app.h](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/src/app.h)
+- [silk_types.h](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/src/silk_types.h)
+- [renderer_pick.c](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/src/renderer_pick.c#L6)
+- [geometry_test.c](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/tests/geometry_test.c#L224)
+- [resource.h](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/src/resource.h)
+- [scene_internal.h](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/src/scene_internal.h)
+- [main.c](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/src/main.c#L5)
+- [win32_app.c](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/src/win32_app.c#L13)
+- [scene.c](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/src/scene.c#L10)
+- [jobs.c](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/src/jobs.c#L30)
+- [geometry.c](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/src/geometry.c#L65)
+- [stitch.c](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/src/stitch.c#L31)
+- [skirt.c](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/src/skirt.c#L106)
+- [renderer.c](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/src/renderer.c#L30)
+- [renderer.h](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/src/renderer.h)
+- [renderer_draw.c](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/src/renderer_draw.c#L8)
+- [renderer_pick.c](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/src/renderer_pick.c#L6)
+- [resources.c](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/src/resources.c#L19)
+- [wool.c](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/src/wool.c#L21)
+- [cloth_cs.hlsl](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/shaders/cloth_cs.hlsl#L1)
+- [stocking.hlsl](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/shaders/stocking.hlsl#L1)
+- [solid.hlsl](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/shaders/solid.hlsl#L1)
+- [skirt.hlsl](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/shaders/skirt.hlsl#L1)
+- [Makefile](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/Makefile)
+- [SILK_REF.md](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/docs/SILK_REF.md)
+- [NAMING_CONVENTIONS.md](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/docs/NAMING_CONVENTIONS.md)
+- [GITHUB_MARKDOWN_LATEX_RULES.txt](https://github.com/einekuhmachtmuh/silk/blob/81345d76b9c4205490e7dfd4943cbbed8325ceda/docs/GITHUB_MARKDOWN_LATEX_RULES.txt)
