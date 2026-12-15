@@ -71,6 +71,29 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build and package
         run: bash scripts/build.sh release
+      - name: Verify incremental shader compilation
+        run: |
+          test_log="build/shader-incremental.log"
+          make check-shaders > "$test_log" 2>&1
+          if grep -q "^HLSL OK:" "$test_log"; then
+            cat "$test_log"
+            echo "ERROR: unchanged shader inputs triggered recompilation." >&2
+            exit 1
+          fi
+          rm -f build/shader/solid_vs_main.cso
+          make check-shaders > "$test_log" 2>&1
+          compiled_count="$(grep -c "^HLSL OK:" "$test_log" || true)"
+          if [ "$compiled_count" -ne 11 ]; then
+            cat "$test_log"
+            echo "ERROR: expected one 11-entry shader compilation after deleting one .cso; received $compiled_count entries." >&2
+            exit 1
+          fi
+          make check-shaders > "$test_log" 2>&1
+          if grep -q "^HLSL OK:" "$test_log"; then
+            cat "$test_log"
+            echo "ERROR: rebuilt shader outputs were compiled again without source changes." >&2
+            exit 1
+          fi
       - name: Upload portable folder
         uses: actions/upload-artifact@v4
         with:
