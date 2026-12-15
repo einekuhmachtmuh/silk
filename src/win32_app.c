@@ -102,8 +102,8 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 				else if (app->camera_drag)
 				{
 					app->renderer.yaw = app->drag_yaw + (float)(x - app->drag_origin_x) * 0.008f;
-					app->renderer.pitch = silk_renderer_clamp_camera_pitch(
-						app->drag_pitch + (float)(y - app->drag_origin_y) * 0.006f);
+					app->renderer.pitch =
+						silk_renderer_clamp_camera_pitch(app->drag_pitch + (float)(y - app->drag_origin_y) * 0.006f);
 				}
 			}
 			return 0;
