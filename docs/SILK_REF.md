@@ -2,8 +2,8 @@
 
 查核日期：2026-12-15  
 基準 branch：native-d3d11-foundation  
-本次工作開始時 HEAD：447b66f7c8796b79a578d359a39a8b819e2d8f46  
-本次 native 實作對照 commit：81345d76b9c4205490e7dfd4943cbbed8325ceda  
+本次工作開始時 HEAD：505845fc0300279368707f86b781346e90d1b18a  
+本次 native 實作對照 commit：e4c33656ac82c122c46cdc68dca646d7c2f1e8d0  
 silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
 
 ## 1. 證據範圍與判斷原則
@@ -188,7 +188,7 @@ $`w`$ 與 $`\ell`$ 分別控制 course、wale 方向的 lobe width。這是沿�
 
 原始 stockings 是 transparent、DoubleSide、depthWrite=false；兩腿依 camera angle 調整 renderOrder。`createLeg(-1)` 建立 side=-1（`legs[0]`），`createLeg(1)` 建立 side=+1（`legs[1]`）。`positionCamera()` 以 `rightIsNear = 0.78 sin(yaw) + 0.10 cos(yaw) > 0` 判斷：條件成立時 side=-1 的 `renderOrder=1`、side=+1 的 `renderOrder=2`；否則交換。Three.js transparent list 按 `renderOrder` 升序，因此較遠腿先畫、較近腿後畫。這是 per-object/per-leg ordering，不是 mesh triangles 的逐三角形排序或 OIT。
 
-native D3D11 需明確設定 blend state、depth-stencil state 與 draw order。透明面不寫 depth 的效果，不能以一般 opaque depth-write state 代替。native 已複製同一 yaw 判斷式，並以每腿 index ranges 進行兩次 `DrawIndexed`，使近遠順序隨 yaw 改變；但這只補齊每腿排序，不能因此推定透明視覺全等，DoubleSide 雙 pass 與多角度畫面仍須另行驗證。
+native D3D11 需明確設定 blend state、depth-stencil state、rasterizer 與 draw order。透明面不寫 depth 的效果，不能以一般 opaque depth-write state 代替。native 已複製同一 yaw 判斷式，以每腿 index ranges 保留遠腿先、近腿後；每條腿再先使用 `D3D11_CULL_FRONT`（剔除 front faces，留下 back faces），再使用 `D3D11_CULL_BACK`（留下 front faces）各提交一次。兩個 state 使用 `FrontCounterClockwise=FALSE`，固定 D3D11 render-target winding convention。`stocking.hlsl` 的 `normal_light` 依 `dot(normal, view_direction)` 將法線轉向視線，因此兩 pass 共用同一 shader；alpha blending、LESS_EQUAL depth test、depth-write disabled 均維持不變。每條腿的兩個 pass 連續提交後才畫下一腿，對應 Three.js `renderObject()` 的 BackSide pass 再 FrontSide pass。這只補齊 per-leg object order 與 per-object two-sided passes，不是 per-triangle sorting 或 OIT；透明重疊結果仍須在 D3D11 runtime 逐 yaw/pitch 驗證。
 
 ## 5. Stocking drag 的輸入與物理狀態
 
@@ -667,6 +667,7 @@ grid 只把連續參數點離散為 vertices、UVs 及 index triplets；它不�
 - WebGLRenderer.render() 更新 scene／camera matrices、projection frustum；projectObject() 跳過 invisible／layer mismatch objects，對可見 mesh 做 frustum culling 並建立 render lists。renderScene() 依 opaque、transmissive、transparent 順序提交 render objects。
 - WebGLRenderLists 的 opaque sort 依 groupOrder、renderOrder、material.id、z、id 排序；transparent sort 依 groupOrder、renderOrder、反向 z、id 排序。這是 object sorting，不能保證透明 mesh 內每個 triangle 都 back-to-front。
 - WebGLRenderer.renderObject() 對 transparent、DoubleSide 且 forceSinglePass=false 的 material，先把 side 暫設 BackSide draw 一次，再設 FrontSide draw 一次，最後還原 DoubleSide；這是本頁絲襪材質的實際 two-pass 條件。若 native 改 single pass，須核對 back-face normals、two-sided lighting、blend 及 depth write。
+- Native `silk_renderer_draw_stocking_leg()` 已使用兩個 rasterizer states 複製 pass 次序：`D3D11_CULL_FRONT` 先留下 back-facing triangles，`D3D11_CULL_BACK` 再留下 front-facing triangles；兩者共用原有 stocking VS/PS、alpha blend 與 no-depth-write state。每腿的兩 pass 相鄰執行，兩腿仍依 HTML `renderOrder` 先遠後近。`stocking.hlsl` 的 `normal_light` 會依 view direction 翻轉 shading normal；未增加 shader variant 或 C/HLSL buffer ABI。
 - app 設 stocking transparent、depthWrite=false，兩腿 renderOrder 為 1／2；opaque skin／briefs 的 depth write 與 stocking transparency 必須分開處理。triangle order、face side 及兩層 stockings 的重疊順序共同決定最終顏色。
 
 #### 9.13.5 Texture 與 offscreen render target
@@ -1354,7 +1355,7 @@ render = renderRest + Σ(weight[k]*(simPos[node[k]]-simRest[node[k]]))。
 - native 右鍵必須執行 camera pan，不可呼叫原始 startOrbit。Pan 位移必須沿相機 world horizontal/right 及 vertical/up basis，而非固定 world X/Y。螢幕拖曳方向與 focus 位移的正負號需依實際使用者控制測試確認。
 - native 左鍵仍用 ray hit／drag plane 操作絲襪；空白處是否 orbit 依專案 UI 決策處理，不應讓右鍵 pan 與左鍵布料 drag 共用同一狀態。
 - 可近距離觀察絲襪時，須同步調整 orthographic span、near/far、bounds 及 pick ray；不能只把 camera zoom 加大而讓模型裁切或 pick ray 仍使用舊 projection matrix。
-- `positionCamera()` 的腿部 renderOrder 以 `0.78 sin(yaw)+0.10 cos(yaw)>0` 判斷。native 已在 `silk_geometry_build_stockings()` 記錄 side=-1、side=+1 兩段 index ranges，`silk_scene_is_complete()` 驗證它們連續、非空且三角形對齊；`silk_renderer_draw()` 以相同 yaw 表達式分兩次 `DrawIndexed`，遠側先、近側後。這補齊 per-leg ordering，但不代表已實現 per-triangle sorting、OIT 或 Three.js DoubleSide 的 back/front 雙 pass。
+- `positionCamera()` 的腿部 renderOrder 以 `0.78 sin(yaw)+0.10 cos(yaw)>0` 判斷。native 已在 `silk_geometry_build_stockings()` 記錄 side=-1、side=+1 兩段 index ranges，`silk_scene_is_complete()` 驗證它們連續、非空且三角形對齊；`silk_renderer_draw()` 依相同 yaw 決定遠腿與近腿，並由 `silk_renderer_draw_stocking_leg()` 對每腿先執行 back-face pass（`CULL_FRONT`），再執行 front-face pass（`CULL_BACK`）。每腿兩個 pass 連續完成，順序為遠腿後近腿。`stock_blend` 與 `stock_depth` 維持 alpha blend、LESS_EQUAL depth test、depth-write disabled；其他物件仍使用一般 `CULL_NONE` state。這補齊 per-leg object ordering 和 DoubleSide two-pass，但不代表已實現 per-triangle sorting 或 OIT，亦未完成多角度畫面比對。
 
 ### 14.10 Main frame 與互動的嚴格執行順序
 
@@ -1433,7 +1434,7 @@ animate(ms) 的實際順序：
 
 完成本章後，以下部分已具備可依原始數學及資料流程直接建立 native 對應的規格：profile interpolation、body/leg parametric surfaces、grid topology、tights/rise support、stitch graph、briefs/saddle、dressHull、stocking patch selection、normal/strain、radial/face collision、skirt PBD state/link/update/map、camera ray/pick 與主要 material/shadow equations。
 
-透明絲襪左右腿依 yaw 動態排序已在 native draw path 實作，並由 scene completeness 與 geometry test 驗證 index range partition；Windows UCRT64 CI 已完成 HLSL shader compile/check 及 native geometry／stitch／wool／resource tests，且 release build 與 portable packaging 成功。這只證明 per-leg ordering 的程式路徑、拓樸資料與自動化 build/test 完整，尚不證明所有透明疊合效果視覺等價。CI 未執行 `make verify` DLL import scan。仍不能只憑本文件宣稱完成「視覺上等價」：blend/depth/cull state、resource formats、GPU precision、camera control 與原始頁面的逐角度畫面比對、120D opacity/shadow 調校，以及 native runtime profiling 都要在實作及測試階段完成。本章沒有新增 benchmark 或 screenshot 的虛構結論。
+透明絲襪的 per-leg yaw ordering 與 DoubleSide back/front two-pass 已在 native draw path 實作：前者由 scene completeness／geometry test 驗證 index range partition，後者由獨立 rasterizer states 與 range bounds checks 實現。此靜態證據不等於 D3D11 runtime 畫面已通過視覺核對。仍不能只憑本文件宣稱完成「視覺上等價」：blend/depth/cull state 的實機行為、resource formats、GPU precision、相機各角度透明重疊、120D opacity/shadow 調校及 runtime profiling 仍需驗證；本章沒有新增 benchmark 或 screenshot 的虛構結論。
 
 ### 14.14 本章原始碼定位
 
@@ -1451,6 +1452,6 @@ animate(ms) 的實際順序：
 
 ## 15. 本次補充的覆核範圍與限制
 
-本次專門重讀 silk.html 中應用程式的材質、profile、geometry、rise topology、dressHull、drape、camera/picking、stocking physics、collision、strain/reflex 及 animate 區段；以 source line links 方便後續逐段回查。第三方 Three.js r174 bundle 的全部內部方法、HTML/CSS 展示 UI、base64 embedded assets、音訊資料及 tear/repair 專屬實作，不是本次新增函式契約的範圍。舊有 §9.13 對 Three.js r174 selected call paths 的分析仍按前次報告的審計邊界理解。
+本次完整重讀 `silk.html`（43,937 lines），並聚焦 `createLeg()` 的 `transparent=true`／`DoubleSide`／`forceSinglePass=false` 材質設定、`positionCamera()` 的左右腿 renderOrder，以及 Three.js r174 `renderObject()` 的 back/front pass 語意；再對照 native rasterizer state creation、stocking draw path、shader two-sided normal、COM cleanup 和既有 per-leg index ranges。未將第三方 Three.js bundle 的實作誤稱為本專案演算法；HTML/CSS UI、base64 assets、音訊及 tear/repair 專屬路徑不屬於本次移植範圍。
 
-本次沒有修改任何 C、HLSL、shader source、build script 或 silk.html，也沒有執行 native compile、browser screenshot comparison、GPU profiling 或 benchmark。所有新增常數、分支與資料流描述均為靜態原始碼核對結果；尚未完成的畫面／效能實測不可寫成已通過。
+本次修改 `src/renderer.h`、`src/renderer.c`、`src/renderer_draw.c`，新增兩個 stocking rasterizer states、每腿 back/front pass、range validation 與 state restore；未修改 HLSL、shader source、build script 或 `silk.html`。GitHub Actions Windows UCRT build 與其限制另於 `LAST_WORK_REPORT.md` 記錄。沒有執行 D3D11 runtime/frame capture、browser/native screenshot comparison、GPU profiling 或 benchmark；所有未做的畫面／效能實測不寫成已通過。
