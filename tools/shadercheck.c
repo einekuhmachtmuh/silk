@@ -598,25 +598,38 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 
 	{
 		const SilkParticle *result = (const SilkParticle *)mapped.pData;
+		const float patch_reach = fminf(.68f, 2.6f * cb.drag_radius);
+		const float patch_vertical = fabsf(1.0f / (float)grid_v - cb.drag_v) * 3.92f / .73f;
+		const float edge_horizontal = .25f * 2.0f * SILK_MATH_PI * cb.drag_radius / patch_reach;
+		const float core_weight = powf(fmaxf(0.0f, 1.0f - patch_vertical), 2.35f);
+		const float edge_weight = powf(fmaxf(0.0f, 1.0f - hypotf(edge_horizontal, patch_vertical)), 2.35f);
 		const float core_displacement = result[6u].position[0] - particles[6u].position[0];
 		const float edge_displacement = result[5u].position[0] - particles[5u].position[0];
-		if (fabsf(core_displacement) <= 1.0e-4f || fabsf(edge_displacement) >= fabsf(core_displacement) * 0.25f ||
-			fabsf(result[0u].position[0] - particles[0u].position[0]) > 1.0e-6f ||
-			fabsf(result[grid_stride + 6u].position[0] - particles[grid_stride + 6u].position[0]) > 1.0e-6f)
+		const float outside_displacement = result[0u].position[0] - particles[0u].position[0];
+		const float opposite_leg_displacement =
+			result[grid_stride + 6u].position[0] - particles[grid_stride + 6u].position[0];
+
+		/* The edge has less than 10% of the core pull weight, but contact remains a geometric constraint. */
+		if (core_weight <= 0.0f || edge_weight <= 0.0f || edge_weight >= core_weight * 0.1f ||
+			fabsf(core_displacement) <= 1.0e-4f ||
+			fabsf(edge_displacement) < fabsf(core_displacement) * 0.25f || fabsf(outside_displacement) > 1.0e-6f ||
+			fabsf(opposite_leg_displacement) > 1.0e-6f)
 		{
 			fprintf(stderr,
-					"WARP face-contact taper failed: core delta=%.6f, edge delta=%.6f, outside delta=%.6f, "
-					"opposite-leg delta=%.6f.\n",
+					"WARP face-contact edge projection failed: core delta=%.6f, edge delta=%.6f, "
+					"core weight=%.6f, edge weight=%.6f, outside delta=%.6f, opposite-leg delta=%.6f.\n",
 					core_displacement,
 					edge_displacement,
-					result[0u].position[0] - particles[0u].position[0],
-					result[grid_stride + 6u].position[0] - particles[grid_stride + 6u].position[0]);
+					core_weight,
+					edge_weight,
+					outside_displacement,
+					opposite_leg_displacement);
 			ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
 			goto cleanup;
 		}
 	}
 	ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
-	printf("Leg-patch face-contact WARP regression OK: active quad corrected; outside-patch particle unchanged.\n");
+	printf("Leg-patch face-contact WARP regression OK: low-weight edge projection retained; outside patch and peer leg unchanged.\n");
 	success = 1;
 
 cleanup:
