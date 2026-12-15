@@ -22,7 +22,7 @@
 - HTML 的裙子模擬在每個固定步進中，先執行 tights physics，再把已修正及同步的 patch-node positions deposit 到 dressHull，然後執行 skirt step。native 則由 CPU skirt solver 沿 drag displacement 取五個路徑樣本寫入動態 hull_contact；main loop 先呼叫 silk_skirt_update()，之後才在 silk_renderer_draw() 中 dispatch GPU cloth。native 沒有逐粒子 readback GPU tights position，因此兩者不是相同的 contact data-flow。
 - native 使用 D3D11 compute shader、64-thread groups、particle ping-pong buffers；每個固定 cloth step 執行兩次 half-step dispatch。這避免 CPU 每步讀回 GPU 粒子，但不能因此推定它與 HTML 的每一個 serial mutation 順序完全相同。
 
-以上結論不把未驗證的視覺效果寫成已修復結果。本文件不主張 test10_1、test10_2 或 test10_3 已通過實機視覺驗收。
+以上結論不把未驗證的視覺效果寫成已修復結果。使用者已明確回報 test10_3 已解決；本文件因此不再把 test10_3 列為目前未解決項目，但本次工作沒有取得其修正 commit、實機 pose 或驗收資料，故不推定其根因與修正方式，也不把該回報描述成由本次獨立驗證。test10_1、test10_2 仍不宣稱已通過實機視覺驗收。
 
 ## 2. 數學記號與基本運算
 
@@ -429,9 +429,9 @@ native 已有 radial particle collision。主要尚待確認的是：
 
 若可見裸露來自 risePatch，不能套用 HTML 一般 legPatch 的 clearPatchFaces() 作為原始等價解法。
 
-### 9.3 test10_3：裙內交錯三角形
+### 9.3 test10_3：裙內交錯三角形（使用者已回報解決）
 
-需分辨 skirt simulation mesh、render interpolation、panel separation、collision hull 與 GPU upload。native skirt mesh 在 CPU 更新後才標記 dirty 並上傳；因此若要定位異常，應記錄同一時刻 simulation nodes、render vertex mapping、collision projection 前後的位置，以及上傳前 mesh indices。不能僅因畫面有交錯三角形就先改 shader 或加強裙子碰撞。
+使用者已確認 test10_3 的視覺問題已解決，因此不再將它列為本輪待修復項目。以下仍保留原始診斷方法，供未來回歸時使用：分辨 skirt simulation mesh、render interpolation、panel separation、collision hull 與 GPU upload。native skirt mesh 在 CPU 更新後才標記 dirty 並上傳；若問題重現，應記錄同一時刻 simulation nodes、render vertex mapping、collision projection 前後的位置，以及上傳前 mesh indices。不能僅因畫面有交錯三角形就先改 shader 或加強裙子碰撞。本次沒有足夠資料把 test10_3 的解決歸因於特定程式碼變更。
 
 ## 10. 效能與正確性評估
 
@@ -471,7 +471,7 @@ native 已有 radial particle collision。主要尚待確認的是：
 - constraint correction 前後位置及 panel separation 前後位置。
 - GPU dynamic upload 前的 vertex/index 資料。
 
-上述資料應來自同一個實際互動 pose；靜態 geometry tests、WARP shader compilation 或 CI build 不能替代實機視覺驗收。
+test10_1、test10_2 的上述資料應來自同一個實際互動 pose；靜態 geometry tests、WARP shader compilation 或 CI build 不能替代實機視覺驗收。test10_3 已由使用者回報解決，不再要求作為本輪驗收項目。
 
 ## 12. 來源與程式位置
 
@@ -518,3 +518,26 @@ native 已有 radial particle collision。主要尚待確認的是：
 - 不把單獨的單錢字號放在一行作為多行公式分隔符。
 
 這些規則同時約束本文後續新增或修改的數學內容。
+
+## 14. test11 未變形邊界異常與平行 face-correction 修正
+
+### 14.1 圖片觀察與程式碼時間線
+
+- test11_1：兩個紅框區域位於受拉布料與外圍區域的交界附近，局部出現不自然的凹凸／暗折線。
+- test11_2：紅框區域同樣沿著接觸修正區域的邊界出現局部形狀不連續。
+- test11 圖片不是幾何數據，不能單憑它們判斷是頂點位置、法線、貼圖或自遮蔽；但兩張圖共同指向局部 patch 邊界，而不是整體 rest geometry。
+- face-interior correction 在 test10 ordinary legPatch 工作中新增，早於 test11 upload；因此它是優先檢查對象。原始 HTML `clearPatchFaces()` 對每個 contact sample 直接平移參與 sample 的頂點；native 則以每個 particle 收集 incident face sample 的 correction，作 Jacobi arithmetic-mean reduction。這是更新算子差異，不是嚴格等價的平行化。
+- native 原本對任何正值 patch weight 都施加完整的平均 face correction。patch weight 在 patch 邊界按 `(1-d)^{2.35}` 連續趨近零，但 face correction 沒有使用該權重；因此拖曳力已衰減到近零的邊界粒子，仍可能承受與 patch 中央同量級的碰撞面修正，形成位置／法線的局部梯度突變。
+
+### 14.2 修正
+
+- `shaders/cloth_cs.hlsl` 現在只計算一次 target particle 的 `patch_weight)，並以該值乘上平均 face-contact displacement。
+- face correction 因此沿用原本 drag patch 的連續權重衰減；patch 中央（weight 接近 1）保留完整接觸修正，邊界（weight 趨近 0）則平順減弱。
+- 保留原有五種離散 sample、最多四個 incident quads、三輪 GPU ping-pong gather、own／peer particle projection、velocity update、rise patch 排除條件及 C/HLSL constant-buffer ABI。沒有新增 readback、資源、dispatch 次數或同步點。
+- 此修正是對原有 parallel Jacobi approximation 的邊界穩定化，不是對 HTML serial in-place mutation 的逐步數值等價；邊界附近容許較小的 residual face penetration，換取不把 full correction 突然施加在幾乎不受拉的粒子上。
+
+### 14.3 Regression 與驗收界線
+
+- WARP regression fixture 改為讓 quad vertices 位於 peer collider 外、face samples 位於 collider 內，避免用「粒子本身已穿透」的案例混淆 face-interior correction 與 particle projection。
+- regression 比較 patch 中央粒子與低權重邊界粒子的位移，要求邊界修正小於中央修正的 25%；並持續檢查 patch 外粒子及對側 leg 不變。
+- 必須由 Windows UCRT64 workflow 實際執行 HLSL compile、WARP regression、native build、format checks 後，才能宣稱自動化測試通過。即使通過，仍須在實體 D3D11 GPU 重做 test11_1／test11_2 的相同拖曳位置與視角，才能確認視覺修復。
