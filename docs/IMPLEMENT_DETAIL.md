@@ -402,8 +402,8 @@ C/HLSL layout 的 `SilkVertex` offsets 與 36-byte stride 以 `_Static_assert` �
 - `silk_leg_collider_radius`（L116）：由 atan2 方位在 129 radial samples 間線性插值。
 - `silk_resolve_leg_surface`（L125）：高度插值相鄰 collider rows，取 center/radius；若 particle 進入半徑則在 x/z radial direction 投影；own padding=.005、peer=.010；peer 遇到中心退化或方向翻轉時以 previous xz 作 fallback。
 - `silk_accumulate_contact_sample`（L173）：只讓屬於該 sample 的 target particle 收集 peer collider correction。
-- `silk_accumulate_patch_face`（L195）：找出 patch 內完整 quad，取三個 edge midpoints 與兩個 triangle centroids，測試 peer leg penetration。
-- `silk_apply_leg_patch_face_correction`（L254）：每個 invocation gather 對應粒子周圍最多四個 quads 的 correction，平均後直接作完整的接觸位置修正，再依序做 own/peer radial projection，修正 position/velocity。`patch_weight` 只決定節點是否屬於 patch，不再衰減非穿透投影；拉力分布與幾何接觸約束分開處理。
+- `silk_accumulate_patch_face`（L195）：找出 patch 內完整 quad，取兩個 quad edge midpoints、一個對角線 midpoint 與兩個 triangle centroids，測試 peer leg penetration。
+- `silk_apply_leg_patch_face_correction`（L254）：每個 invocation gather 對應粒子周圍最多四個 quads 的 correction，取平均後乘上該 particle 的 `patch_weight`，再依序做 own/peer radial projection，修正 position/velocity。這個連續 taper 是 Native 為降低 patch 邊界位移突變而保留的視覺穩定措施；HTML 原始 `clearPatchFaces()` 不乘此權重，因此兩者不是逐步數值等價。
 - `stitch_node_normal`（L322）：用 stitch node incident rest faces cross-product sum 建 rise normal；沒有 faces 時以 rest grid tangent cross fallback。
 - `cloth_cs_main`（L359）：64 threads/group。face-correction mode 走獨立 correction；drag_enabled=0 將粒子重設為 rest。Rise stitch mode 以 representative displacement/velocity、鄰接 coupling、normal load/slide/shear/outward 生成新位置，再投影 half-space 與 own/peer radial collider，並讓相同 stitch ID 的 chart copies 寫入一致狀態。普通 leg patch mode 用四鄰接 displacement coupling、target spring、指數 damping、rest-normal half-space 與 own/peer radial collision，最後寫 destination particle。
 
@@ -421,7 +421,7 @@ $`p_i^{n+1}=p_i^{rest}+d_i+v_i^{n+1}\Delta t`$
 
 1. 原始 contract 的普通 patch 以 pointer ray 與 camera-facing plane 相交取得 target；native 由 pixel delta 乘 orthographic pixels-to-world scale，再加依位移長度決定的 camera-depth offset。沒有 ray-plane intersection。
 2. Native 的普通 patch 使用固定 4-neighbour stencil；rise 使用 stitch graph adjacency。普通 patch 的 compute gather 與 rise representative gather 都在 GPU ping-pong buffers 更新，不是 HTML CPU sequential update。
-3. Face correction 保留 5 個 sample 與最多三次 pass 的概念，但 native 每 particle gather 自己 incident quads 的平均 correction；reference 是依 sample 來源頂點做 serial in-place mutation，兩者寫入 ownership／平均方式仍不同。已修正原先額外乘上 `patch_weight` 的衰減：該權重只作 patch membership 判斷，接觸非穿透投影對被納入的 face 保持完整強度，避免拉力 falloff 錯誤削弱幾何約束。
+3. Face correction 保留 HTML 的 5 個 sample 與最多三輪 pass。HTML 對 sample 穿入 peer collider 的投影位移，依序原地加到該 sample 的來源頂點；Native 則由每個 particle gather 最多四個 incident quads 的 sample correction，平均後乘上 `patch_weight`，再以 ping-pong buffer 寫回唯一 destination particle。這個 taper 是 Native 的邊界穩定取捨，不是 HTML 原始行為；兩者的 serial in-place 與 gather／average 更新仍不具逐步數值等價性。
 4. `drag_enabled=2` 是 release settling 狀態：compute target 設零，但仍執行 spring/coupling 與 face correction，約 0.98 秒後才結束 patch；不是立即把粒子設回 rest。完全結束後下一次 draw 以 `drag_enabled=0` 將 position 重設 rest。
 5. Native shader 未實作 reference 的完整 strain scalar 更新、stretch state buffer、reflex pose、skin contact deformation／damage branches。stocking shader 的 elongation 是即時由 across/up neighbor length ratio 取最大值計算，並非 reference 的 area/axial/load 組合。
 6. wind_strength 傳入 stocking compute CB 為 0；目前 stocking compute 不施加 wind force。
