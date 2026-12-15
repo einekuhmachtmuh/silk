@@ -486,7 +486,7 @@ Portable artifact：
 ### 16.2 文件修正及擴充
 
 - 完整重寫 docs/TEST10_CONTACT_ANALYSIS.md，將原本約 250 行擴充為更完整的 HTML/native 流程與數學分析。
-- 修正原文件中以單獨 $ 行包覆多行分段公式的錯誤；所有行內公式使用單錢字號，所有區塊公式以獨立行的雙錢字號包覆。沒有使用 \(、\)、\[、\]。
+- 修正原文件中以單獨 $ 行包覆多行分段公式的錯誤；所有行內公式使用單錢字號，所有區塊公式以獨立行的雙錢字號包覆。沒有使用 LaTeX 的圓括號或方括號形式 delimiter。
 - 依要求完全避免矩陣與行列式，改用分量有序對、內積、外積、Euclidean norm、有限求和、barycentric weights 及投影算子。
 - 擴充內容包括：HTML leg chart 與 seam-normal 建構順序、briefs fitted-triangle 插值、rise／leg patch 分流、stitch graph／representative／copies、own／peer radial collider、face-interior discrete correction、native GPU ping-pong dispatch、CPU skirt solver 與 HTML/native skirt contact data-flow 差異。
 - 明確區分程式碼事實、數學推論與仍待實機驗證的視覺根因；沒有把 test10_1、test10_2 或 test10_3 宣稱為已修復。
