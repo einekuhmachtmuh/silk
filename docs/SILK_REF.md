@@ -445,9 +445,9 @@ Three.js `Object3D` 將 position、rotation／quaternion、scale 及 parent-chil
 
 HTML 使用 `OrthographicCamera`。令 left、right、top、bottom 為 view bounds，zoom 為 z，則視野半寬及半高：
 
-$
+$$
 h_x=\frac{right-left}{2z},\qquad h_y=\frac{top-bottom}{2z}.
-$
+$$
 
 projection matrix 將此範圍映射到 normalized device coordinates；zoom 改變 view bounds，不會像 perspective projection 一樣因距離改變而改變物體投影大小。HTML 另以 camera focus 及半徑建立 camera position，並以 `lookAt()` 與 world matrix 更新 camera orientation。這是原始相機語意；native 仍須遵守專案規格：yaw／pitch 盡可能自由，右鍵沿 camera screen-right／screen-up pan，而不是照搬 HTML 的右鍵 orbit。
 
@@ -455,10 +455,10 @@ projection matrix 將此範圍映射到 normalized device coordinates；zoom 改
 
 HTML 先把 pointer 相對 stage 的 pixel position 轉成 NDC。令 stage rectangle 為 left、top、width、height，pointer 為 x、y：
 
-$
+$$
 x_{ndc}=2\frac{x-left}{width}-1,\qquad
 y_{ndc}=1-2\frac{y-top}{height}.
-$
+$$
 
 `Raycaster.setFromCamera()` 對 orthographic camera 的 ray origin，是將 NDC x/y 與 near／far 對應的 camera-space z unproject 到 world space；ray direction 則由 camera local `(0,0,-1)` 經 camera world rotation 轉換並正規化。因此正交相機下，不同螢幕位置的 ray 方向平行，origin 隨螢幕座標平移；這與 perspective camera 的共同 camera origin、不同 ray direction 不同。
 
@@ -475,23 +475,23 @@ $
 
 對 triangle 頂點 a、b、c 及 hit point p，Three.js `Triangle.getBarycoord()` 使用點積求係數。令：
 
-$
+$$
 u_0=c-a,\quad u_1=b-a,\quad u_2=p-a,
-$
-$
+$$
+$$
 d_{00}=u_0\cdot u_0,\quad d_{01}=u_0\cdot u_1,\quad d_{02}=u_0\cdot u_2,
-$
-$
+$$
+$$
 d_{11}=u_1\cdot u_1,\quad d_{12}=u_1\cdot u_2,\quad
 D=d_{00}d_{11}-d_{01}^{2}.
-$
+$$
 
 若 D 等於 0，函式把 target 設成零並回傳 null；否則：
 
-$
+$$
 \alpha=\frac{d_{11}d_{02}-d_{01}d_{12}}{D},\qquad
 \beta=\frac{d_{00}d_{12}-d_{01}d_{02}}{D},
-$
+$$
 
 並回傳 $(\lambda_a,\lambda_b,\lambda_c)=(1-\alpha-\beta,\beta,\alpha)$。這是代數上的退化判定「D 等於 0」，不是帶 epsilon 的 condition-number check；非常瘦長但非精確退化的 triangle 仍可能產生數值敏感的 weights。native 若採 epsilon threshold，需選擇能防止不穩定、又不會大量拒絕原本可用 triangles 的尺度相依容差。
 
@@ -501,10 +501,10 @@ silk 以 `BufferGeometry` 保存 position、UV、index 及自訂 attributes。`g
 
 Three.js `BufferGeometry.computeVertexNormals()` 對 indexed geometry 逐三角形計算未正規化 face cross product，再把該向量累加到三個 vertex normal，最後對每個 vertex normalize。可寫為：
 
-$
+$$
 n_f=(p_c-p_b)\times(p_a-p_b),\qquad
 n_v=\operatorname{normalize}\left(\sum_{f\ni v}n_f\right).
-$
+$$
 
 因此這是 area-weighted accumulation，不是 unit face normals 的 arithmetic mean。non-indexed geometry 沒有共享頂點；每個 triangle 的同一 face normal 會寫入該 triangle 的三個 vertices。silk 的 indexed leg／stocking grid 接著另行 close UV seam；rise seam 再由 stitch graph 聚合兩個 UV charts 相關 triangles 的 face crosses，重寫所有 copies 的 joined normals。這幾步不能互相替代。
 
