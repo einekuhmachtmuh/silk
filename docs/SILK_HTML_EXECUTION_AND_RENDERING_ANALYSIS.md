@@ -49,20 +49,27 @@ Three.js 區段約 36,941 行，是打包的第三方引擎程式，不是 silk 
 
 ### 2.1 HTML 與頁面元件
 
-頁面以 #stage 作為主要視窗容器，#scene 是 Three.js WebGL canvas。其他 canvas 用來顯示材質 swatch，不是獨立 3D scene。頁面亦定義材質面板、絲襪／短裙 tab、放大控制、狀態與 tension 顯示、視角切換、help dialog、immersive／fullscreen 控制、sound effect 開關、haptic 開關、背景音樂 player，以及 undo／repair／unpin 操作。
+文件根節點標記為 `lang="zh-CN"`，viewport 設定為 `width=device-width,initial-scale=1,viewport-fit=cover`，頁面標題為「Filament · 织物实验室」。唯一的 style block 定義 124 組 CSS selectors；全頁使用 CSS custom properties、DM Sans／系統字型、深青色 full-viewport stage、glass panel、topbar／dock、material dialog 及 toast。CSS 按 max-width 640／420／390／360 px、max-height 480 px、hover capability、coarse pointer 及 prefers-reduced-motion 調整版面與互動顯示。stage 高度以 100vh 與 100dvh fallback，fullscreen API 不可用時另有 expand-fallback class。focus-visible、ARIA roles／labels、hidden state 及 reduced-motion 規則是 UI 行為的一部分。
+
+頁面沒有以外部 script src 或 stylesheet link 載入應用程式程式碼；Three.js bundle 及自製 JavaScript 都內嵌在 HTML。獨立相對路徑資產包括 favicon、apple touch icon、support QR 及背景音樂檔；photo／grain／dermis 與衣料 tile 的貼圖另在應用程式 script 中以 data URI 或 CanvasTexture 建立。
+
+#stage 是主要 viewport，#scene 是 Three.js WebGL canvas；scene canvas 設有 tabindex=0、操作說明 aria-label 及 data-engine="three.js r174"。材質 swatch 的 canvas 只繪製縮圖，不是獨立 3D scene。頁面另外有品牌與操作導覽、支援／QR 展示、help、材料選擇、settings、toast、error 及 immersive controls。
 
 主要介面節點包括：
 
 - #scene：3D renderer 的輸出目標，使用者的 ray picking 也以此 canvas 的座標建立。
-- #materialPanel、#stockingPanel、#skirtPanel：材質選擇及 denier／elastic 控制。
+- #exploreToggle、#support、#help：導覽展開、作者支援資訊及操作指南。
+- #materialPanel、#stockingPanel、#skirtPanel：以 dialog／tablist／tabpanel 結構組織材質選擇。
 - #strain、.meter、#condition：顯示拉伸程度及目前互動狀態。
-- #zoomPanel、#magnification：orthographic camera 的 zoom。
+- #zoomPanel、#magnification、#resetZoom：orthographic camera 的 zoom 與全景重置。
 - #soundOn、#touchPulse：互動音效與振動回饋開關。
 - #musicPlayer、#musicToggle：背景音樂播放控制。
 - #stillAir、#sideLight：短裙 wind force 與 inspection lighting 控制。
+- #unpin、#undoTear、#repair：當前抓取固定狀態、破損 undo 及 repair。
 - #guide、#expand、#immersiveToggle：操作說明、fullscreen 及沉浸顯示。
+- #toast、#error：狀態通知及錯誤訊息出口。
 
-部分 UI 在 markup 中預先宣告；絲襪與短裙 swatch 則由初始化程式依 wardrobe 資料動態建立。狀態文字、ARIA attributes、focus、pointer capture、鍵盤及觸控處理均屬執行流程的一部分，不能只把頁面視為靜態 3D 圖。
+材質 dialog 初始為 open；絲襪及短裙各有四個預先宣告的 swatch buttons，縮圖 canvas 尺寸為 360×140。絲襪 denier range 為 8…120、預設 20；elastic range 為 20…95、預設 65。zoom range 為 1…8、step 0.01。設定面板另有 stillAir、sideLight、soundOn、touchPulse 及 musicToggle。絲襪／短裙的 swatch 節點雖然預先存在，其實際材質縮圖仍由初始化程式依 wardrobe 資料繪製。ARIA selected／pressed、focus、pointer capture、鍵盤及觸控處理均屬執行流程的一部分，不能只把頁面視為靜態 3D 圖。
 
 ### 2.2 引擎建立及 renderer 設定
 
@@ -378,7 +385,7 @@ $$
 y=2.978+(y_s-2.978)v+d^{1.35}(0.56A_r+0.68A_s+0.012(1-F_d)+A_h)
 $$
 其中 $y_s$ 是方向 $(n_x,n_z)$ 的 waist seam height；$A_r=0.047\sin(3a+0.45)+0.024\sin(5a-1.1)+0.013\cos(8a)$；$A_s=-0.032\sin^2(\pi\min(1,\max(0,(f-0.29)/0.71)))$；$F_d$ 為 foldDepth(f)；$A_h=-0.054+0.015(1-\cos a)+0.008\sin^2a$。
-令 hull support h 為呼叫 `dressHull.sample(nx, y, zc + nz, true)` 所得的 hanging-field 取樣值再加上 0.023；fold lip 為 $l=0.128A(0.94+0.06\sin(3b+0.4))$，gutter 為 $g=r_0-0.099A$，則 valley radius 與 layer separation 為：
+令 $h$ 為呼叫 `dressHull.sample(nx, y, zc + nz, true)` 所得的 hanging-field 取樣值再加上 0.023；fold lip 為 $l=0.128A(0.94+0.06\sin(3b+0.4))$，gutter 為 $g=r_0-0.099A$，則 valley radius 與 layer separation 為：
 $$
 r_v=\frac{g+h+\sqrt{(g-h)^2+0.035^2}}{2},\qquad
 \delta=\min(l,\max(0.034A,r_0+0.023A-r_v)),\qquad
