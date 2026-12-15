@@ -580,25 +580,27 @@ clearLegSurface() 先依 y 在兩個相鄰 collider rows 間插值 center 與 ra
 
 pointer release 後，grab 不會立即被刪除。patch 以較低 spring／阻尼繼續回復，age 超過 .98 秒才 parkPatch。parkPatch 把 mesh positions 還原到 leg.rest，清空 stretch attribute，重算法線及 rise joined normals。若一般 patch 上有 holes，皮膚位置還會依 poseRows／poseAmount 更新。
 
-updateMeshStrain() 以目前幾何與 rest 幾何的 tangent frame 比較，計算面積比及 axial length ratio，再組成 stretch attribute。rise patch 比較代表 stitch 與鄰接 stitch 的相對距離。stretch 最後進入 stocking shader 的 fiberRetention、密度及高光計算。
+updateMeshStrain() 先計算 anchor 的 load distance $\ell_a=\lVert p_{anchor}-p^{rest}_{anchor}\rVert$。對一般 patch node，取左右鄰點形成 across tangent $T$，上下鄰點形成 up tangent $U$；rest area 為 $A_0=\lVert T_0\times U_0\rVert$，current area ratio 為 $J=\lVert T\times U\rVert/\max(10^{-6},A_0)$，axial ratio 為 $Q=\max(\lVert T\rVert/\max(10^{-4},\lVert T_0\rVert),\lVert U\rVert/\max(10^{-4},\lVert U_0\rVert))$。stretch attribute 為 $e=0.74\max(0,J-1)+0.42\max(0,Q-1)+0.95\ell_a w_L S(0.50,1,J)$，其中 $w_L$ 是該節點 loadWeight；週期 seam 的 duplicate vertex 會複製相同值。
+
+rise patch 不使用此 area ratio。對每個代表 stitch i 及鄰接代表 stitch j，rest edge $d_{ij}=p_i^{rest}-p_j^{rest}$，目前 edge 為 $d'_{ij}=d_{ij}+(\delta_i-\delta_j)$；取所有長度大於 .002 的鄰接 edge，計算 $e_i=\max(0,\max_j(\lVert d'_{ij}\rVert/\lVert d_{ij}\rVert-1))+0.95\ell_a w_{L,i}$。該值複製到 rise stitch 的所有 UV-chart copies。stretch 最後進入 stocking shader 的 fiberRetention、密度及高光計算。
 
 ## 11. Reflex pose、skin contact relief 與 yarn shadow
 
 ### 11.1 Reflex state
 
-reflex 由 tension 及 load rate 驅動。當 grab held 且 tension 大於 .065 時，onset 累加；首次超過 .055 秒，excitation 被設成 1。其後 excitation 以 .68 秒時間常數衰減，並取 tension load rate 的 smooth response。tear 也會設定短暫 pulse。
+reflex 由 tension 及 load rate 驅動。當 grab held 且 tension 大於 .065 時 onset 累加；第一次跨過 .055 秒，excitation 直接設成 1。其後 $E\leftarrow\max(E\exp(-dt/0.68),S(0.25,1.6,\dot T))$，其中 $\dot T=\max(0,(T-T_{prev})/dt)$。若 tear pulse 尚未歸零，pulse target 為 .98。一般 target 為 $g=\max(L(0.49+0.51E),P)$，其中 $L=S(0.065,0.66,T)$（只有 onset>.055 且仍 held 才非零），P 是 pulse target。
 
-reflex.value 以 omega=18 或 8.7 的 critically damped closed-form style update 逼近 target；target 上升及下降使用不同 omega。following 以 exponential smoothing 跟隨 value，balance 再按 side 及 following 平滑。兩條腿的 setLegPose 使用主側 reflex.value 與對側 following，形成有限幅度的膝／腿部 pose travel。
+令 $\omega=18$（target 高於目前 value）或 $8.7$（target 不再上升），$e_r=value-g$、$b_r=velocity+\omega e_r$、$q_r=\exp(-\omega dt)$，則 critically damped update 為 $value'=\min(1,\max(0,g+(e_r+b_rdt)q_r))$、$velocity'=(velocity-\omega b_rdt)q_r$。following 以 $1-\exp(-8.2dt)$ 追隨 $0.88value$；balance 以 $1-\exp(-6.5dt)$ 追隨 $side\cdot following$。兩條腿的 setLegPose 使用主側 reflex.value 與對側 following，形成有限幅度的膝／腿部 pose travel。
 
 ### 11.2 setLegPose
 
-poseTravel 依高度建立平滑權重：膝部附近達到最大，腳踝與骨盆上方逐漸回到零。x 位移受可用 gap 限制，y 位移較小。setLegPose 同時更新 cloth rest、skin position 及 collider row center。若當前有 live patch，cloth 現有相對 rest 位移會保留；否則 cloth 直接設為新 calmRest。
+poseTravel 的高度權重為 $w(y)=S(0.38,1.61,y)^{1.18}(1-S(1.66,3.00,y))$。令 $g(y)=\max(0,|legCenter_x(y)|-profileWidth(y)-0.023)$，則平移量為 $\Delta x=-side\cdot\min(0.162w,g)$、$\Delta z=0.055w$。膝部附近權重最大，腳踝與骨盆上方逐漸回到零。setLegPose 同時更新 cloth rest、skin position 及 collider row center。若當前有 live patch，cloth 現有相對 rest 位移會保留；否則 cloth 直接設為新 calmRest。
 
 每次 pose 改變都重算 skin／cloth normals、close seam 及 bounding sphere，並更新 joined rise normals。因此 reflex 不只是 shader 假象，而是實際修改 CPU geometry。
 
 ### 11.3 updateContactSkin
 
-若 leg 有 holes 且 patch 不是 rise patch，便依 cloth 與 rest 的 separation 判斷絲襪是否仍貼住皮膚。attached weight 從近距離 1 平滑衰減到 0；皮膚 x/z 位置在 baseSkin 與 calmSkin 間混合，形成局部壓痕／空隙 relief。此函式只改變相關 skin vertices，並在有差異時更新 normals。
+若 leg 有 holes 且 patch 不是 rise patch，令 cloth 與 rest 的距離為 $d=\lVert p_{cloth}-p_{rest}\rVert$，attachment weight 為 $a=1-S(0.006,0.045,d)$。skin x/z position 由 baseSkin 加上目前 pose displacement，再加 $(calmSkin-baseSkin)a$；因此絲襪越接近 rest surface，皮膚越朝 calmSkin 混合，離開表面時則回到 baseSkin。此函式只改變相關 skin vertices，並在有差異時更新 normals。
 
 ### 11.4 tear relief
 
@@ -669,7 +671,7 @@ dynamics 使用固定 step $\Delta t=1/90$ 秒。顯示 frame 的 dt 累加到 a
 5. 對每個 1/90 fixed substep：
    - dressHull.clear()
    - physics(step)：更新 tights patch，執行 own／peer radial collision；一般 patch 額外執行 clearPatchFaces；將受拉 tights nodes deposit 到 dressHull。
-   - 令 $t_s=\max(0,t_{display}-accumulator+step)$，將 display-clock wind time 對齊目前 fixed substep，呼叫 drape.step(step, grab, $t_s$, windStrength)：使用同一 substep 新生成的 dressHull contact 資料更新 skirt nodes、length constraints 及 radial collision。
+   - 令 $windTime=(ms-windEpoch)\times0.001$，並令 $t_s=\max(0,windTime-accumulator+step)$，將 display-clock wind time 對齊目前 fixed substep，呼叫 drape.step(step, grab, $t_s$, windStrength)：使用同一 substep 新生成的 dressHull contact 資料更新 skirt nodes、length constraints 及 radial collision。
    - accumulator 扣除 step。
 6. drape.flush() 將 skirt simulation nodes 插值到 render vertices，更新 normals、hem facing 及 edge shadow。
 7. 依 swing／reflex 更新 body rotation 與 x position，呼叫 body.updateMatrixWorld(true)。
@@ -696,7 +698,7 @@ dynamics 使用固定 step $\Delta t=1/90$ 秒。顯示 frame 的 dt 累加到 a
 | yarn shadow depth／coverage render | GPU render target | dirty 時 |
 | final rasterization／depth test／blend | GPU | display frame render |
 
-本頁沒有將布料 solver 寫成 compute shader。大量 CPU 計算及 geometry normal rebuild 會發生於 JavaScript frame update；GPU 主要負責 rasterization、shader shading、texture lookup、depth rendering 與最終畫面輸出。不能只因它使用 WebGL／shader 就將 tights 或 skirt physics 說成 GPU simulation。
+本頁沒有將布料 solver 寫成 compute shader。自製應用程式 script 亦未建立 Web Worker、OffscreenCanvas 或 SharedArrayBuffer；tights／skirt physics、normal rebuild、geometry mutation 都在 JavaScript 主執行緒執行，並非 CPU 多執行緒工作佇列。GPU 主要負責 rasterization、shader shading、texture lookup、depth rendering 與最終畫面輸出。不能只因它使用 WebGL／shader 就將 tights 或 skirt physics 說成 GPU simulation。
 
 ## 14. Tear、undo 及 repair 的原始頁面流程
 
