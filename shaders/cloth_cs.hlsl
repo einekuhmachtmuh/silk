@@ -175,6 +175,7 @@ void silk_accumulate_contact_sample(float3 sample_position,
 									uint vertex_b,
 									uint vertex_c,
 									uint participant_count,
+									float sample_weight,
 									uint target_particle,
 									uint peer_leg,
 									inout float2 correction_sum,
@@ -187,7 +188,7 @@ void silk_accumulate_contact_sample(float3 sample_position,
 	float3 projected = sample_position;
 	if (silk_resolve_leg_surface(projected, sample_position.xz, peer_leg, true))
 	{
-		correction_sum += projected.xz - sample_position.xz;
+		correction_sum += (projected.xz - sample_position.xz) * sample_weight;
 		correction_count++;
 	}
 }
@@ -207,6 +208,7 @@ void silk_accumulate_patch_face(uint face_row,
 	uint collider_row;
 	float4 collider_center;
 	float margin;
+	float weight_a, weight_b, weight_c, weight_d;
 	float3 pa, pb, pc, pd;
 
 	if (face_row == 0u || face_row + 1u >= grid_v || face_column >= grid_u)
@@ -218,8 +220,11 @@ void silk_accumulate_patch_face(uint face_row,
 	c = a + columns;
 	d = b + columns;
 
-	if (patch_weight(a, owner_leg) <= 0.0 || patch_weight(b, owner_leg) <= 0.0 || patch_weight(c, owner_leg) <= 0.0 ||
-		patch_weight(d, owner_leg) <= 0.0)
+	weight_a = patch_weight(a, owner_leg);
+	weight_b = patch_weight(b, owner_leg);
+	weight_c = patch_weight(c, owner_leg);
+	weight_d = patch_weight(d, owner_leg);
+	if (weight_a <= 0.0 || weight_b <= 0.0 || weight_c <= 0.0 || weight_d <= 0.0)
 		return;
 
 	pa = source_particles[a].position.xyz;
@@ -238,17 +243,22 @@ void silk_accumulate_patch_face(uint face_row,
 
 	/* Match the source's two edge midpoints and one diagonal midpoint. */
 	silk_accumulate_contact_sample(
-		(pa + pb) * 0.5, a, b, 0u, 2u, target_particle, peer_leg, correction_sum, correction_count);
+		(pa + pb) * 0.5, a, b, 0u, 2u, 0.5 * (weight_a + weight_b),
+		target_particle, peer_leg, correction_sum, correction_count);
 	silk_accumulate_contact_sample(
-		(pa + pc) * 0.5, a, c, 0u, 2u, target_particle, peer_leg, correction_sum, correction_count);
+		(pa + pc) * 0.5, a, c, 0u, 2u, 0.5 * (weight_a + weight_c),
+		target_particle, peer_leg, correction_sum, correction_count);
 	silk_accumulate_contact_sample(
-		(pa + pd) * 0.5, a, d, 0u, 2u, target_particle, peer_leg, correction_sum, correction_count);
+		(pa + pd) * 0.5, a, d, 0u, 2u, 0.5 * (weight_a + weight_d),
+		target_particle, peer_leg, correction_sum, correction_count);
 
 	/* The two triangle centroids use the same diagonal as the rendered quad. */
 	silk_accumulate_contact_sample(
-		(pa + pb + pd) / 3.0, a, b, d, 3u, target_particle, peer_leg, correction_sum, correction_count);
+		(pa + pb + pd) / 3.0, a, b, d, 3u,
+		(weight_a + weight_b + weight_d) / 3.0, target_particle, peer_leg, correction_sum, correction_count);
 	silk_accumulate_contact_sample(
-		(pa + pc + pd) / 3.0, a, c, d, 3u, target_particle, peer_leg, correction_sum, correction_count);
+		(pa + pc + pd) / 3.0, a, c, d, 3u,
+		(weight_a + weight_c + weight_d) / 3.0, target_particle, peer_leg, correction_sum, correction_count);
 }
 
 void silk_apply_leg_patch_face_correction(inout SilkParticle particle, uint particle_id)
@@ -265,7 +275,6 @@ void silk_apply_leg_patch_face_correction(inout SilkParticle particle, uint part
 	uint peer_leg;
 	float2 correction_sum = 0.0;
 	uint correction_count = 0u;
-	float patch_weight_value;
 	float3 original_position;
 	float3 corrected_position;
 	float2 entry_position;
@@ -273,8 +282,7 @@ void silk_apply_leg_patch_face_correction(inout SilkParticle particle, uint part
 
 	if (owner_leg >= 2u || owner_leg != anchor_leg || grid_u == 0u || row == 0u || row >= grid_v)
 		return;
-	patch_weight_value = patch_weight(particle_id, anchor_leg);
-	if (patch_weight_value <= 0.0)
+	if (patch_weight(particle_id, anchor_leg) <= 0.0)
 		return;
 
 	chart_column = column == grid_u ? 0u : column;
@@ -301,8 +309,12 @@ void silk_apply_leg_patch_face_correction(inout SilkParticle particle, uint part
 		return;
 
 	original_position = particle.position.xyz;
-	/* Preserve the deliberate smooth taper at the edge of the dragged patch. */
-	corrected_position = original_position + float3(correction_sum / (float)correction_count * patch_weight_value, 0.0);
+	/*
+	 * Apply each contact sample's shared weight to every participant, then sum
+	 * the gathered sample corrections. Do not scale or average per particle:
+	 * that would give the same face edge different vertex displacements.
+	 */
+	corrected_position = original_position + float3(correction_sum, 0.0);
 	entry_position = corrected_position.xz;
 	silk_resolve_leg_surface(corrected_position, entry_position, owner_leg, false);
 	if (corrected_position.y < 3.23)

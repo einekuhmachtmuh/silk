@@ -6,79 +6,48 @@
 
 - Repository：`einekuhmachtmuh/silk`
 - Branch：`native-d3d11-foundation`
-- 本次覆核起始 HEAD：`3755921d267075fc34ae80e0bfa42b7705303ff6`
-- 覆核前文件修正 commits：`5cfaac4bfbc05367f79176bf5c8c8e718ba0bc17`、`7ea98addc625ac8c285d97d6634b99bb6ae879f5`、`48f3c6fe7d4c69ab767f8816c3374b228555745b`
-- 參考原始頁面 blob：`silk.html`，blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`
-- 本次核對重點：`legPatch()`、`clearPatchFaces()`、`clearLegSurface()`、`physics()`、`cloth_cs.hlsl` face-correction gather，以及 `renderer_draw.c` compute dispatch／ping-pong 順序。
+- 本次起始 HEAD：`a2b6526702669c07aa34b4edcce3906cddc66495`
+- `silk.html`：重新取得完整檔案，並追蹤應用程式內的 `legPatch()`、`beginGrab()`、`clearLegSurface()`、`clearPatchFaces()`、`physics())、`animate()`。
+- 既有實機錯誤圖：`tests/result/test11_1.png`（blob `ee78f277b9b1556e53799b3237df8c2697a6710f`）、`tests/result/test11_2.png`（blob `1c88c3a40721a6721ace39210735676cb1c1c7b6`）。這兩圖是本次分析的既有問題基準，不是本次工作造成。
 
-## 覆核結論
+## 優先項目與根因假說
 
-**沒有找到需要撤回或修改 HLSL 演算法的錯誤；找到並修正了先前文件的舊契約矛盾及 sample 幾何描述錯誤。**
+依 `docs/IMPLEMENT_DETAIL.md` 第 12 章，選定 `SILK_REF.md §14.7 face-interior correction`。截圖顯示受拉與未受拉交界有局部輪廓／折面異常；相較材質或 lighting，face-interior correction 更直接參與受拉 quad 的 peer-leg contact 幾何修正。
 
-原始 `clearPatchFaces()` 每個 quad 檢查的是**兩個 edge midpoints、一個 diagonal midpoint、兩個 triangle centroids**。先前報告及文件把前三個 sample 誤稱為「三個 edge midpoints」；第三個 sample 實際是對角線 midpoint。
+原始 HTML `clearPatchFaces()` 對單一 contact sample 求出一個投影位移，並把相同 x/z 位移加到該 sample 的全部來源頂點。舊 Native 則對每粒子 gather，先依該頂點碰撞 sample 數取平均，再乘該粒子自己的 `patch_weight`。因此同一 sample 的共享邊兩端因權重不同可能收到不同位移；不同頂點的 sample 數不同也會再改變貢獻。這直接改變共享邊幾何，是與截圖相符、可從程式推導的具體缺口，但仍是待實機驗證的根因假說，不能當作已證實的視覺修復。
 
-另有舊文件殘留「patch_weight 只判斷 membership／已移除 taper」的描述，與現行 HLSL、WARP regression 及文件其他段落矛盾。已一併修正。
+## 本次程式修改
 
-## 原始 HTML 與 Native 程式核對
+- `shaders/cloth_cs.hlsl`
+  - 每個 edge midpoint 的共同 sample weight 取該 sample 兩個參與頂點 `patch_weight` 的算術平均；triangle centroid 則取三個參與頂點的算術平均。
+  - 將 sample projection correction 乘上共同 sample weight，再讓該 sample 的所有來源頂點收集同一修正向量。
+  - per-particle gather 改為累加所有 incident contact sample correction；不再除以每個粒子的 `correction_count`，也不再作第二次 per-particle `patch_weight` 縮放。
+  - 保留粒子 patch membership gate、own／peer radial projection、每粒子唯一 destination writer、source SRV／destination UAV ping-pong 及最多三輪 face-correction dispatch。沒有新增 atomics、shared UAV write race 或 CPU readback。
+- `tools/shadercheck.c`
+  - 保留 held-cloth integration 與 release recovery WARP tests。
+  - face-contact 測試改成單一 edge-midpoint 穿透 fixture；兩端權重不同，逐項驗證兩端輸出位移相等、符合共同平均權重的預期值、patch 外與 peer leg 不變。
+  - 此 fixture 是 solver 單元回歸，不等同於完整真實 pose 的畫面驗收。
 
-### HTML 行為
+## 文件同步
 
-`legPatch()` 依 UV／距離建立 nodes、連續 pull weight 與 `contactFaces`。每個 contact quad 以 a、b、c、d 表示，`clearPatchFaces()` 依序測試：
+- `docs/IMPLEMENT_DETAIL.md`：同步 §8.2 HLSL 函式與行號、§8.3 GPU/reference 差異、§11 WARP regression 說明、§12 優先缺口分析及表格、§13 驗證限制。
+- `docs/SILK_REF.md`：保留 HTML 的原始 serial in-place 契約；同步 §5.5、§9.12.2 與 §14.7.2 的 Native mapping／parallelization 說明，避免把舊 per-particle average 描述當作現行實作。
+- `docs/LAST_WORK_REPORT.md`：依要求完整覆寫，不 append 舊報告。
 
-- a–b midpoint
-- a–c midpoint
-- a–d diagonal midpoint
-- triangle (a,b,d) centroid
-- triangle (a,c,d) centroid
+## 驗證狀態
 
-sample 穿入 peer collider 時，HTML 把投影的 x/z 位移依序加到該 sample 的來源頂點。最多三輪；每輪若有任何 sample 被修正，便再對整個 `patch.nodes` 執行 own-leg 與 peer-leg radial projection。這是 serial、in-place、依 face/sample 順序更新的流程。
-
-### Native 行為
-
-- `silk_accumulate_patch_face()` 使用相同的三個 midpoint（其中一個是 diagonal）與兩個 triangle centroids，並以四個頂點的 patch membership 篩選完整 quad。
-- `silk_accumulate_contact_sample()` 只讓該 sample 的來源頂點收集其 peer-collider projection。
-- `silk_apply_leg_patch_face_correction()` 每個 particle gather 最多四個 incident quads 的 correction，取平均後乘上該 particle 的 `patch_weight`，再執行 own／peer radial projection並更新 position／velocity。
-- `renderer_draw.c` 在兩個 integration half-step 後，執行最多三個 face-correction dispatch。每個 dispatch 由 source SRV 讀取、destination UAV 寫入，解除 SRV/UAV 綁定後交換 ping-pong index；沒有多個 thread 寫同一 particle。
-- CPU 傳入的 `drag_radius` 由同一 row 左右兩鄰點的 rest-space chord 推估；HLSL 的 seam column 映射與 `legPatch()` 的週期 UV chart 相符。
-
-Native 的 taper 是刻意保留的邊界穩定措施，不是 HTML 原始行為。HTML serial in-place 與 Native gather／average 的寫入順序及位移分配不同，因此不能宣稱逐步數值等價。專案以實際顯示效果為最高原則；既有 test11 regression 支持保留 taper，沒有足夠證據把它移除。
-
-## 本次修改
-
-本次**沒有修改 C 或 HLSL 原始碼**：覆核後，現行 `patch_weight_value` taper、sample participant gather、ping-pong ownership 及三輪 correction dispatch 均符合目前選定的 Native 數值模型；移除 taper 反而會違反既有 regression 的目的。
-
-只修正文檔：
-
-- `docs/IMPLEMENT_DETAIL.md`
-  - §8.2 修正 sample 幾何及 HLSL 函式說明。
-  - §12 face-correction 差異說明修正為現行 taper 行為，並保留與 HTML 非逐步等價的限制。
-- `docs/SILK_REF.md`
-  - §5.5、§14.7.5 及原始碼函式索引修正為兩個 edge midpoints、一個 diagonal midpoint、兩個 triangle centroids。
-  - §9.12.2 Native mapping note 修正為現行 per-particle gather／average 加 patch-weight taper。
-- 本文件依要求完整覆寫，不 append 舊報告。
-
-## 驗證
-
-- GitHub Actions run `49671249794`（commit `3b083a928fc4989b3118d63c4a1e5b451fa75c7e`）完整成功：source formatting、Windows UCRT64 build/package、incremental shader compilation regression、portable artifact upload 均成功。
-- Workflow log 明確執行 `bash scripts/build.sh release`。
-- `cloth_cs.hlsl` 的 11 個 shader entry 均編譯成功。
-- WARP regression 明確通過：
-  - rise-patch adjacency filter；
-  - held-cloth integration；
-  - release recovery；
-  - leg-patch face-contact：edge taper 保留，patch 外與 peer leg 不變。
-- 後續 `3755921d267075fc34ae80e0bfa42b7705303ff6` 是 GitHub Actions 自動套用 Allman formatting 的 HLSL 換行整理，該 commit 標記 `[skip ci]`；其差異只有同一表達式的換行，沒有演算法或數值改動。其後 commits 僅修正文檔。
-- 上述 CI 成功證明該程式版本可通過 UCRT64 build 與 WARP regression；不等於在目標 GPU 上完成視覺驗收。
+- 本次修改尚未由 MinGW UCRT64 執行 `bash scripts/build.sh release`；目前等待 GitHub Actions 針對提交內容執行 shader compilation、WARP regression、build/package。
+- 本執行環境沒有目標 Windows UCRT64／DirectX GPU，無法直接執行實機程式或比較 test11 同路徑畫面。
+- WARP 通過只代表隔離 fixture 的共同位移／權重行為及測試執行路徑通過，不代表 `test11_1.png`／`test11_2.png` 的實機視覺問題已解決。
 
 ## 尚未證明的事項
 
-- 沒有目標 GPU 的 test11_1／test11_2 拖曳畫面或錄影，不能宣稱受拉／未受拉邊界異常已完全解決。
-- WARP 使用合成 collider／particle fixture，不能替代實機 GPU、實際 pose、透明渲染及互動時序的視覺檢查。
-- Native gather／average 與 HTML serial in-place 仍非逐步數值等價；本次沒有建立完整 CPU reference 對照或每 substep 的誤差界。
-- 沒有進行 GPU timestamp、CPU profiling 或 benchmark，不能宣稱此修正提高效能。
+1. Native 仍以同一 source snapshot gather 本輪 samples；HTML 則依 face/sample 順序 serial in-place，後續 sample 會讀到較早 sample 的變更。兩者仍非逐步數值等價。
+2. Sample-level average taper 是保留 Native 平滑邊界的 GPU 適配，不是 HTML 原始規則；其對整體布面輪廓的效果必須實機核對。
+3. 未在目標 GPU 重現同一 camera view 與 pointer trajectory；不能宣稱截圖中的異常已消失。
+4. 尚無 GPU timestamp、CPU profiling 或 frame-time benchmark；不能宣稱效能提升。
+5. 尚未建立整個 native solver 每個 1/90 s 的 position／velocity／normal／contact field reference 對照。
 
 ## 下一步
 
-1. 在目標 GPU 重現 test11 拖曳路徑，記錄修正前後同一視角、同一 pointer trajectory 的畫面。
-2. 若仍有折角，先比較 HTML serial sample mutation 與 Native gather／average 的 per-vertex correction 分配及多輪更新結果；不要在缺乏測試證據時移除 taper。
-3. 任何後續 solver 修改都應增加可重現的 WARP fixture，並保留實機視覺驗收作為獨立檢查。
+CI 通過後，仍須在目標 GPU 以相同視角與 pointer trajectory 比較既有異常區域；若仍有折角，再以相同 input snapshot 比較 HTML serial sample mutation 與 Native gather-sum 的逐輪輸出，不應先改動材質或 skirt。

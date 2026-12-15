@@ -401,10 +401,10 @@ C/HLSL layout 的 `SilkVertex` offsets 與 36-byte stride 以 `_Static_assert` �
 - `silk_leg_stance_height`（L111）：與幾何的單側 stance correction 一致。
 - `silk_leg_collider_radius`（L116）：由 atan2 方位在 129 radial samples 間線性插值。
 - `silk_resolve_leg_surface`（L125）：高度插值相鄰 collider rows，取 center/radius；若 particle 進入半徑則在 x/z radial direction 投影；own padding=.005、peer=.010；peer 遇到中心退化或方向翻轉時以 previous xz 作 fallback。
-- `silk_accumulate_contact_sample`（L173）：只讓屬於該 sample 的 target particle 收集 peer collider correction。
-- `silk_accumulate_patch_face`（L195）：找出 patch 內完整 quad，取兩個 quad edge midpoints、一個對角線 midpoint 與兩個 triangle centroids，測試 peer leg penetration。
-- `silk_apply_leg_patch_face_correction`（L254）：每個 invocation gather 對應粒子周圍最多四個 quads 的 correction，取平均後乘上該 particle 的 `patch_weight`，再依序做 own/peer radial projection，修正 position/velocity。這個連續 taper 是 Native 為降低 patch 邊界位移突變而保留的視覺穩定措施；HTML 原始 `clearPatchFaces()` 不乘此權重，因此兩者不是逐步數值等價。
-- `stitch_node_normal`（L322）：用 stitch node incident rest faces cross-product sum 建 rise normal；沒有 faces 時以 rest grid tangent cross fallback。
+- `silk_accumulate_contact_sample`（L173）：只讓屬於該 sample 的 target particle 收集 peer collider correction；同一 sample 的投影向量乘以該 sample 參與頂點 `patch_weight` 的算術平均，確保所有參與頂點收到相同平移。
+- `silk_accumulate_patch_face`（L196）：找出 patch 內完整 quad，取兩個 quad edge midpoints、一個對角線 midpoint 與兩個 triangle centroids；分別按該 sample 的兩個或三個來源頂點計算共同 taper，再測試 peer leg penetration。
+- `silk_apply_leg_patch_face_correction`（L264）：每個 invocation gather 對應粒子周圍最多四個 quads 的 sample correction，直接累加，不再按每個粒子的碰撞 sample 數取平均，也不在粒子層級再次乘 `patch_weight`；之後依序做 own/peer radial projection，修正 position/velocity。這可避免同一 sample 的共享邊端點因各自權重而被不同幅度平移；GPU 仍採 per-particle 唯一輸出與 ping-pong。sample-level taper 是 Native 的邊界穩定措施，HTML 原始 `clearPatchFaces()` 未加權，故仍非逐步數值等價。
+- `stitch_node_normal`（L334）：用 stitch node incident rest faces cross-product sum 建 rise normal；沒有 faces 時以 rest grid tangent cross fallback。
 - `cloth_cs_main`（L359）：64 threads/group。face-correction mode 走獨立 correction；drag_enabled=0 將粒子重設為 rest。Rise stitch mode 以 representative displacement/velocity、鄰接 coupling、normal load/slide/shear/outward 生成新位置，再投影 half-space 與 own/peer radial collider，並讓相同 stitch ID 的 chart copies 寫入一致狀態。普通 leg patch mode 用四鄰接 displacement coupling、target spring、指數 damping、rest-normal half-space 與 own/peer radial collision，最後寫 destination particle。
 
 一般腿 patch 每個 compute pass 的核心更新可寫為：
@@ -421,7 +421,7 @@ $`p_i^{n+1}=p_i^{rest}+d_i+v_i^{n+1}\Delta t`$
 
 1. 原始 contract 的普通 patch 以 pointer ray 與 camera-facing plane 相交取得 target；native 由 pixel delta 乘 orthographic pixels-to-world scale，再加依位移長度決定的 camera-depth offset。沒有 ray-plane intersection。
 2. Native 的普通 patch 使用固定 4-neighbour stencil；rise 使用 stitch graph adjacency。普通 patch 的 compute gather 與 rise representative gather 都在 GPU ping-pong buffers 更新，不是 HTML CPU sequential update。
-3. Face correction 保留 HTML 的 5 個 sample 與最多三輪 pass。HTML 對 sample 穿入 peer collider 的投影位移，依序原地加到該 sample 的來源頂點；Native 則由每個 particle gather 最多四個 incident quads 的 sample correction，平均後乘上 `patch_weight`，再以 ping-pong buffer 寫回唯一 destination particle。這個 taper 是 Native 的邊界穩定取捨，不是 HTML 原始行為；兩者的 serial in-place 與 gather／average 更新仍不具逐步數值等價性。
+3. Face correction 保留 HTML 的 5 個 sample 與最多三輪 pass。HTML 對 sample 穿入 peer collider 的投影位移，依序原地加到該 sample 的來源頂點；Native 由每個 particle gather 最多四個 incident quads，將每個 sample correction 乘以其參與頂點 `patch_weight` 的算術平均，再對該粒子累加，不做 per-particle 平均或第二次權重縮放。相同 sample 因而對其來源頂點施加相同平移，避免逐頂點 taper 改變面內邊長；ping-pong 仍維持每個 destination particle 唯一 writer。HTML 是依 face/sample 順序 serial in-place，Native 仍是以同一 source snapshot gather 後累加，後續 sample 不會觀察同一輪較早 sample 的變更，因此不能宣稱逐步數值等價。
 4. `drag_enabled=2` 是 release settling 狀態：compute target 設零，但仍執行 spring/coupling 與 face correction，約 0.98 秒後才結束 patch；不是立即把粒子設回 rest。完全結束後下一次 draw 以 `drag_enabled=0` 將 position 重設 rest。
 5. Native shader 未實作 reference 的完整 strain scalar 更新、stretch state buffer、reflex pose、skin contact deformation／damage branches。stocking shader 的 elongation 是即時由 across/up neighbor length ratio 取最大值計算，並非 reference 的 area/axial/load 組合。
 6. wind_strength 傳入 stocking compute CB 為 0；目前 stocking compute 不施加 wind force。
@@ -507,7 +507,7 @@ Makefile 將 C source 編成 silk_native.exe，編譯 flags 包含 C11、O3、Wa
 
 重要部署界線：
 - Win32 runtime 要求執行檔旁是單數 shader/；repo HLSL source folder 是複數 shaders/，由 Makefile stage 轉成 runtime folder。
-- 所有 11 個 shader entry points 都在建置期預編譯：tools/shadercheck.c 對 solid.hlsl、stocking.hlsl、cloth_cs.hlsl、skirt.hlsl 呼叫 D3DCompileFromFile，使用 strictness + optimization level 3，並把每個 entry point 的 DXBC bytecode 寫成 shader/<entry>.cso。現有 cloth compute 的 WARP regression 與 skirt input-layout validation 仍在輸出 bytecode 前執行。Face-contact regression 明確建立 pull weight 小於核心 10% 的 patch edge，驗證其接觸修正量低於核心修正的 25%，並確認 patch 外與另一腿粒子不被修改；此測試保護 native 為避免受拉／未受拉邊界突變而採用的平滑 taper。
+- 所有 11 個 shader entry points 都在建置期預編譯：tools/shadercheck.c 對 solid.hlsl、stocking.hlsl、cloth_cs.hlsl、skirt.hlsl 呼叫 D3DCompileFromFile，使用 strictness + optimization level 3，並把每個 entry point 的 DXBC bytecode 寫成 shader/<entry>.cso。現有 cloth compute 的 WARP regression 與 skirt input-layout validation 仍在輸出 bytecode 前執行。Face-contact WARP regression 使用單一 edge-midpoint 穿透 fixture；兩端 patch weight 刻意不同，驗證共同 sample weight 等於兩端權重平均、兩個端點獲得相同 x 位移，且 patch 外與 peer leg 不變。
 - Runtime 的 renderer.c 只呼叫 D3DReadFileToBlob 載入十個 VS/PS 與一個 CS 的 .cso，再將 bytecode 傳給對應的 ID3D11Device_Create*Shader；不再呼叫 D3DCompileFromFile，因此不需要在執行時讀取 HLSL source。
 - Makefile 以 GNU Make grouped target (&:，要求 GNU Make 4.3 或更新版本) 將 11 個 .cso 視為一組輸出。只有 staged HLSL、shadercheck.exe 的原始碼／實際使用的 headers 更新，或任一預期 .cso 缺失時，才執行一次 shader compiler，並在一次 invocation 中重新產生全部 11 個輸出；輸出後逐一檢查檔案存在且非空。未變更且輸出齊全時，check-shaders 不會執行 compiler。
 - build/shader/%.hlsl 以逐檔 target staging HLSL，來源沒變更就不重複複製。shader compiler executable 僅依賴 tools/shadercheck.c、src/renderer.h、src/silk_types.h；不相關的其他 C header 變更不會觸發 shader 重編譯。
@@ -536,7 +536,7 @@ Makefile 將 C source 編成 silk_native.exe，編譯 flags 包含 C11、O3、Wa
 
 兩張 tests/result/test11_1.png、test11_2.png 的異常集中於受拉與未受拉區域交界，並伴隨局部薄片／三角形形變。第 12 章的 14.7 缺口中，face-interior correction 直接處理受拉絲襪三角形內部及兩腿接觸穿透，較 reflex pose、skin contact shading 或 strain 材質計算更可能影響這類幾何輪廓，因此優先處理。
 
-核對 silk.html 的 clearPatchFaces() 後，確認原始 contact correction 是幾何非穿透投影：sample 穿入 peer collider 時，將投影位移施加於 sample 的來源頂點；原始 HTML 以 patch.nodes 的成員資格限制更新，並未乘上連續權重。Native 則在 per-particle gather 後乘上 patch_weight，形成 HTML 沒有的平滑邊界 taper。這是為了避免受拉區與未受拉區交界出現突變而保留的視覺穩定措施，不能宣稱與原始 serial solver 數值等價。本次撤回前一輪移除 taper 的錯誤修正，並強化 WARP regression，確保低權重邊緣仍維持低幅度 correction、patch 外及另一腿不被修改。GPU gather／ping-pong 與每粒子唯一輸出 ownership 保留，不引入 shared UAV write race。
+核對 silk.html 的 clearPatchFaces() 後，確認原始 contact correction 是幾何非穿透投影：sample 穿入 peer collider 時，將投影位移施加於 sample 的來源頂點；原始 HTML 以 patch.nodes 的成員資格限制更新，並未乘上連續權重。舊 Native 實作在 per-particle gather 後各自乘上 particle `patch_weight`，會使同一 sample 的不同頂點得到不同平移量；這會改變該 sample 的邊長與方向，是兩張實機截圖所示邊界異常的具體可疑來源。本次改為 sample-level taper：sample 的共同權重取其兩個／三個參與頂點權重的算術平均，對所有參與頂點使用同一 correction，並直接累加各 sample 貢獻，不再作 per-particle 平均。GPU 仍使用 source snapshot gather、每粒子唯一 destination writer 與三輪 ping-pong，避免 shared UAV 寫入競爭；但 sample evaluation 仍非 HTML serial in-place，不能宣稱逐步數值等價。WARP 新增單一 edge-midpoint fixture，驗證不同 patch weight 的兩個端點收到同一加權平移，且 patch 外與 peer leg 不變。
 
 以下以 `SILK_REF.md` `14` 的函式契約為索引。標記含義：
 - **有對應**：找到實際 native code；不代表數值已驗證等價。
@@ -557,7 +557,7 @@ Makefile 將 C source 編成 silk_native.exe，編譯 flags 包含 C11、O3、Wa
 | `14.7` legPatch / risePatch weights | `stitch.c:325–382`、`cloth_cs.hlsl:72–110, 359–542` | 部分對應；rise BFS + shared reps 存在；ordinary patch 在 GPU 以固定 stencil 生成 weights。 |
 | `14.7` spring/damping/coupling | `renderer_draw.c:31–114`、`cloth_cs.hlsl:359–542` | 部分／替代；相似常數，但改成 GPU gather/ping-pong，狀態更新順序不同。 |
 | `14.7` radial own/peer collision | `geometry.c:577–662`、`cloth_cs.hlsl:116–172, 359–542` | 有對應；離散 row/radial interpolation 與 padding .005/.010。 |
-| `14.7` face-interior correction | `cloth_cs.hlsl:173–321` | 部分／替代；保留 samples 與三次 pass，以 particle gather/平均 correction 取代 serial source-vertex mutation；native 額外乘上 patch weight 作平滑 taper，與 HTML 的 patch membership 更新不同。 |
+| `14.7` face-interior correction | `cloth_cs.hlsl:173–333` | 部分／替代；保留 5 個 sample 與最多三輪 pass；各 sample 以其參與頂點權重的算術平均作共同 taper，per-particle gather 累加 sample correction，不按粒子取平均，也不逐頂點再縮放。仍與 HTML serial in-place 的 sample 時序不同。 |
 | `14.7` strain attribute / load strain | `stocking.hlsl:86–128, 203–260` | 部分／替代；VS 用 neighbor directional elongation 即時算值；沒有 reference 的 area ratio + axial ratio + load weight 寫回 strain buffer。 |
 | `14.7` reflex pose / body balance | 本次範圍未找到相應 runtime solver | 未見實作。 |
 | `14.7` contact skin deformation | `solid.hlsl` 是靜態 skin lighting/shading | 未見 reference 的動態 contact-skin geometry/state 更新。 |
@@ -580,7 +580,7 @@ Shader build-time compilation 的官方依據：Microsoft Learn, [Compiling Shad
 ## 13. 尚未由本文件證明的事項
 
 1. **畫面等價**：per-leg yaw ordering 與 DoubleSide back/front pass 已依 HTML draw semantics 實作；但沒有逐相機角度截圖比對，material coverage、pile density、hem shadow、close-up texture quality 與兩個面向的實際 alpha 疊色仍未驗證。
-2. **物理等價**：沒有對每個 1/90 s state 做 reference/native position、velocity、contact field、normal、stretch、render vertex numerical diff。
+2. **物理等價**：沒有對每個 1/90 s state 做 reference/native position、velocity、contact field、normal、stretch、render vertex numerical diff。新增 WARP fixture 只驗證單一 edge-midpoint sample 的共同位移與 patch/peer 邊界，不代表實際 pose 或多輪 correction 已視覺等價。
 3. **效能最大化**：沒有 GPU timestamp、CPU profiler、draw/dispatch cost、bandwidth 或 frame-time benchmark。D3D threading feature flags 被查詢不等於已利用 command-list concurrency。
 4. **UCRT／獨立執行**：Windows UCRT64 CI run `49558626554` 對目前 source commit `e4c33656ac82c122c46cdc68dca646d7c2f1e8d0` 的 formatter、release build、shader／stitch／wool／resource／geometry checks 與 portable packaging 均成功；但 `make verify` 是獨立 target，該 workflow 未執行 DLL import scan，因此不能宣稱 exe 已證明不依賴 MinGW/MSYS2 runtime DLL。
 5. **完整例外／錯誤覆蓋**：已看到多數核心 D3D/WIC/scene errors 的記錄路徑，但仍有 Win32 API 詳細錯誤、geometry 局部失敗傳遞及全面 data validation 的缺口。

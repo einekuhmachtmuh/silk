@@ -545,91 +545,121 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 	ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
 	printf("Cloth release WARP regression OK: released patch moves toward rest with face correction disabled.\n");
 
-	/* Restore the overlapping-leg fixture for the independent face-contact pass. */
-	memset(particles, 0, sizeof(particles));
-	for (i = 0u; i < particle_count; ++i)
+	/*
+	 * Use one isolated edge-midpoint contact. Both edge endpoints must receive
+	 * the same sample translation even though their patch weights differ.
+	 */
 	{
-		particles[i].position[1] = 1.5f;
-		particles[i].position[3] = 1.0f;
-		particles[i].rest[1] = 1.5f;
-		particles[i].rest[3] = 1.0f;
-	}
-	for (i = 0u; i < SILK_LEG_COLLIDER_COUNT; ++i)
-	{
-		const uint32_t leg = i / SILK_LEG_COLLIDER_ROWS;
-		colliders[i].center[0] = 0.0f;
-		colliders[i].center[1] = 0.0f;
-		colliders[i].center[2] = 1.0f;
-		for (j = 0u; j < SILK_LEG_COLLIDER_RADIAL_SAMPLES; ++j)
-			colliders[i].radial[j] = leg == 1u ? 0.25f : 0.0f;
-	}
-	for (i = 0u; i < particle_count; ++i)
-	{
-		const uint32_t local = i % grid_stride;
-		const uint32_t column = local % (grid_u + 1u);
-		particles[i].position[0] = column == 0u ? -0.3f : 0.3f;
-		particles[i].rest[0] = particles[i].position[0];
-	}
-	ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)input_buffers[0], 0u, NULL, particles, 0u, 0u);
-	ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)input_buffers[5], 0u, NULL, colliders, 0u, 0u);
-	cb.drag_enabled = 1u;
-	cb.drag_x = 0.0f;
-	cb.drag_strength = 70.0f;
-	cb.stiffness = 760.0f;
-	cb.face_correction_pass = 1u;
-	ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
+		const uint32_t columns = grid_u + 1u;
+		const uint32_t face_a = columns + 1u;
+		const uint32_t face_b = face_a + 1u;
+		const uint32_t face_c = face_a + columns;
+		const uint32_t face_d = face_b + columns;
+		uint32_t leg;
 
-	ID3D11DeviceContext_CSSetShader(context, compute_shader, NULL, 0u);
-	ID3D11DeviceContext_CSSetConstantBuffers(context, 0u, 1u, &constant_buffer);
-	ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, input_srvs);
-	ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &output_uav, &initial_count);
-	ID3D11DeviceContext_Dispatch(context, (particle_count + 63u) / 64u, 1u, 1u);
-	ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, null_srvs);
-	ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &null_uav, NULL);
-	ID3D11DeviceContext_CSSetShader(context, NULL, NULL, 0u);
-	ID3D11DeviceContext_CopyResource(context, (ID3D11Resource *)staging_buffer, (ID3D11Resource *)output_buffer);
-	memset(&mapped, 0, sizeof(mapped));
-	hr = ID3D11DeviceContext_Map(context, (ID3D11Resource *)staging_buffer, 0u, D3D11_MAP_READ, 0u, &mapped);
-	if (FAILED(hr))
-	{
-		fprintf(stderr, "WARP face-contact staging readback failed (0x%08lx).\n", (unsigned long)hr);
-		goto cleanup;
-	}
-
-	{
-		const SilkParticle *result = (const SilkParticle *)mapped.pData;
-		const float patch_reach = fminf(.68f, 2.6f * cb.drag_radius);
-		const float patch_vertical = fabsf(1.0f / (float)grid_v - cb.drag_v) * 3.92f / .73f;
-		const float edge_horizontal = .25f * 2.0f * SILK_MATH_PI * cb.drag_radius / patch_reach;
-		const float core_weight = powf(fmaxf(0.0f, 1.0f - patch_vertical), 2.35f);
-		const float edge_weight = powf(fmaxf(0.0f, 1.0f - hypotf(edge_horizontal, patch_vertical)), 2.35f);
-		const float core_displacement = result[6u].position[0] - particles[6u].position[0];
-		const float edge_displacement = result[5u].position[0] - particles[5u].position[0];
-		const float outside_displacement = result[0u].position[0] - particles[0u].position[0];
-		const float opposite_leg_displacement =
-			result[grid_stride + 6u].position[0] - particles[grid_stride + 6u].position[0];
-
-		/* The patch-edge correction must retain the smooth falloff of its pull weight. */
-		if (core_weight <= 0.0f || edge_weight <= 0.0f || edge_weight >= core_weight * 0.1f ||
-			fabsf(core_displacement) <= 1.0e-4f || fabsf(edge_displacement) >= fabsf(core_displacement) * 0.25f ||
-			fabsf(outside_displacement) > 1.0e-6f || fabsf(opposite_leg_displacement) > 1.0e-6f)
+		memset(particles, 0, sizeof(particles));
+		for (i = 0u; i < particle_count; ++i)
 		{
-			fprintf(stderr,
-					"WARP face-contact taper failed: core delta=%.6f, edge delta=%.6f, "
-					"core weight=%.6f, edge weight=%.6f, outside delta=%.6f, opposite-leg delta=%.6f.\n",
-					core_displacement,
-					edge_displacement,
-					core_weight,
-					edge_weight,
-					outside_displacement,
-					opposite_leg_displacement);
-			ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
+			particles[i].position[1] = 1.5f;
+			particles[i].position[2] = 1.0f;
+			particles[i].position[3] = 1.0f;
+			particles[i].rest[1] = 1.5f;
+			particles[i].rest[2] = 1.0f;
+			particles[i].rest[3] = 1.0f;
+		}
+		particles[face_a].position[0] = -0.3f;
+		particles[face_a].position[2] = 0.0f;
+		particles[face_b].position[0] = 0.3f;
+		particles[face_b].position[2] = 0.0f;
+		particles[face_c].position[0] = -0.3f;
+		particles[face_c].position[2] = 1.0f;
+		particles[face_d].position[0] = 0.3f;
+		particles[face_d].position[2] = 1.0f;
+		for (i = 0u; i < particle_count; ++i)
+		{
+			particles[i].rest[0] = particles[i].position[0];
+			particles[i].rest[2] = particles[i].position[2];
+		}
+
+		for (i = 0u; i < SILK_LEG_COLLIDER_COUNT; ++i)
+		{
+			leg = i / SILK_LEG_COLLIDER_ROWS;
+			colliders[i].center[0] = 0.0f;
+			colliders[i].center[1] = 0.0f;
+			colliders[i].center[2] = 1.0f;
+			for (j = 0u; j < SILK_LEG_COLLIDER_RADIAL_SAMPLES; ++j)
+				colliders[i].radial[j] = leg == 1u ? 0.25f : 0.0f;
+		}
+
+		ID3D11DeviceContext_UpdateSubresource(
+			context, (ID3D11Resource *)input_buffers[0], 0u, NULL, particles, 0u, 0u);
+		ID3D11DeviceContext_UpdateSubresource(
+			context, (ID3D11Resource *)input_buffers[5], 0u, NULL, colliders, 0u, 0u);
+		cb.drag_enabled = 1u;
+		cb.drag_index = face_a;
+		cb.drag_u = 0.25f;
+		cb.drag_v = 0.375f;
+		cb.drag_radius = 0.1f;
+		cb.drag_x = 0.0f;
+		cb.face_correction_pass = 1u;
+		ID3D11DeviceContext_UpdateSubresource(
+			context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
+
+		ID3D11DeviceContext_CSSetShader(context, compute_shader, NULL, 0u);
+		ID3D11DeviceContext_CSSetConstantBuffers(context, 0u, 1u, &constant_buffer);
+		ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, input_srvs);
+		ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &output_uav, &initial_count);
+		ID3D11DeviceContext_Dispatch(context, (particle_count + 63u) / 64u, 1u, 1u);
+		ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, null_srvs);
+		ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &null_uav, NULL);
+		ID3D11DeviceContext_CSSetShader(context, NULL, NULL, 0u);
+		ID3D11DeviceContext_CopyResource(context, (ID3D11Resource *)staging_buffer, (ID3D11Resource *)output_buffer);
+		memset(&mapped, 0, sizeof(mapped));
+		hr = ID3D11DeviceContext_Map(context, (ID3D11Resource *)staging_buffer, 0u, D3D11_MAP_READ, 0u, &mapped);
+		if (FAILED(hr))
+		{
+			fprintf(stderr, "WARP shared-sample face-contact readback failed (0x%08lx).\n", (unsigned long)hr);
 			goto cleanup;
 		}
+
+		{
+			const SilkParticle *result = (const SilkParticle *)mapped.pData;
+			const float patch_reach = fminf(.68f, 2.6f * cb.drag_radius);
+			const float patch_vertical = fabsf(1.0f / (float)grid_v - cb.drag_v) * 3.92f / .73f;
+			const float edge_horizontal = .25f * 2.0f * SILK_MATH_PI * cb.drag_radius / patch_reach;
+			const float weight_a = powf(fmaxf(0.0f, 1.0f - patch_vertical), 2.35f);
+			const float weight_b =
+				powf(fmaxf(0.0f, 1.0f - hypotf(edge_horizontal, patch_vertical)), 2.35f);
+			const float sample_weight = 0.5f * (weight_a + weight_b);
+			const float expected_delta = -0.26f * sample_weight;
+			const float delta_a = result[face_a].position[0] - particles[face_a].position[0];
+			const float delta_b = result[face_b].position[0] - particles[face_b].position[0];
+			const float outside_delta = result[0u].position[0] - particles[0u].position[0];
+			const float peer_delta =
+				result[grid_stride + face_a].position[0] - particles[grid_stride + face_a].position[0];
+
+			if (sample_weight <= 0.0f || sample_weight >= weight_a || expected_delta >= -1.0e-5f ||
+				fabsf(delta_a - delta_b) > 1.0e-5f || fabsf(delta_a - expected_delta) > 1.0e-4f ||
+				fabsf(outside_delta) > 1.0e-6f || fabsf(peer_delta) > 1.0e-6f)
+			{
+				fprintf(stderr,
+						"WARP shared-sample face-contact failed: weights=%.6f/%.6f, deltas=%.6f/%.6f, "
+						"expected=%.6f, outside=%.6f, peer=%.6f.\n",
+						weight_a,
+						weight_b,
+						delta_a,
+						delta_b,
+						expected_delta,
+						outside_delta,
+						peer_delta);
+				ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
+				goto cleanup;
+			}
+		}
+		ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
 	}
-	ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
-	printf("Leg-patch face-contact WARP regression OK: edge taper retained; outside patch and peer leg "
-		   "unchanged.\n");
+	printf("Leg-patch face-contact WARP regression OK: one sample gives both edge endpoints the same "
+		   "weighted translation; outside patch and peer leg unchanged.\n");
 	success = 1;
 
 cleanup:

@@ -242,7 +242,7 @@ $$
 
 普通 patch 另外檢查每個受影響 quad 的五個離散 interior samples：兩個 edge midpoints、一個 diagonal midpoint 與兩個 triangle centroids。每個 sample 若進入 peer collider，就把其 x/z correction 分配回參與該 sample 的頂點。原始 HTML 對 positions 做 serial in-place mutation，最多三輪；後續 sample 會看到前面 sample 已更新的頂點。每輪末重新做 node radial projection，沒有接觸時可提早結束。
 
-這是近似 face-interior penetration correction，不是 continuous collision detection，也不保證整個三角形內部都沒有穿透。其語意包括五個 sample 的位置、sample 對應頂點集合、peer collider、in-place 更新順序、最多輪數及每輪末 particle projection。改成 gather／average 會改變原始數值結果，即使能避免 GPU write race。
+這是近似 face-interior penetration correction，不是 continuous collision detection，也不保證整個三角形內部都沒有穿透。其語意包括五個 sample 的位置、sample 對應頂點集合、peer collider、in-place 更新順序、最多輪數及每輪末 particle projection。改成 GPU gather 即使不作 per-particle average，也會改變原始數值結果：Native 以同一 source snapshot 累加 sample corrections，且引入共同 sample-level patch-weight taper；HTML 則依 face/sample 順序 serial in-place 更新。
 
 ## 6. Skirt cut、collision hull 與布料模擬
 
@@ -616,7 +616,7 @@ grid 只把連續參數點離散為 vertices、UVs 及 index triplets；它不�
 
 一般 legPatch 使用局部 UV 鄰域及權重分配受力；risePatch 改用 stitch adjacency graph，讓兩個 chart 中同一實際縫合點只更新一次，再將位移同步到所有 copies。每個 physics(dt) step 先計算鄰點耦合與 spring force，再做 damping/integration，接著 own-leg／peer-leg radial projection；一般 patch 才額外執行 clearPatchFaces 的 face-interior correction。之後同步 copies、更新 seam、對符合高度的 nodes 呼叫 dressHull.deposit，最後標記 position attributes needsUpdate。這個序列有 serial write-after-write dependency。
 
-Native mapping note：GPU `silk_apply_leg_patch_face_correction()` 使用 per-particle gather／平均 correction，並乘上該 particle 的 `patch_weight` taper，再由 ping-pong buffer 保持每個 dispatch 唯一寫入 particle。這個 taper 是 Native 為降低 patch 邊界位移突變而採用的視覺穩定措施；HTML 原始 `clearPatchFaces()` 沒有連續權重。兩者仍分別是 serial in-place mutation 與 gather／average，不可宣稱逐步數值等價。
+Native mapping note：GPU `silk_apply_leg_patch_face_correction()` 使用 per-particle gather；每個接觸 sample 的投影向量乘上該 sample 參與頂點 `patch_weight` 的算術平均，再由所有參與頂點以相同向量累加。此 sample-level taper 保留邊界漸弱效果，同時避免同一 sample 的端點因個別權重不同而產生不一致平移；不再作 per-particle correction average 或第二次個別權重縮放。ping-pong 保持每個 dispatch 唯一寫入 particle。HTML 原始 `clearPatchFaces()` 沒有連續權重且依 face/sample 順序 serial in-place；Native 仍以 source snapshot gather，不可宣稱逐步數值等價。
 
 每個 display frame 的 fixed-step loop 先呼叫 dressHull.clear()，再呼叫 physics(1/90)，然後呼叫 drape.step(1/90)。因此 skirt solver 在同一 substep 讀到剛由 stocking pull deposit 的 contact field；若把 deposit 延後到 skirt step 後，或把兩個 solver 任意平行執行，會讀到不同時間層的資料。drape.flush() 在 fixed substeps 完成後才把 sim state 寫回 render mesh。這是跨服裝耦合的時間順序，不可任意交換。
 
@@ -703,7 +703,7 @@ native 可以將 particle／patch update、裙布 PBD、normal reduction 或 pic
 4. **Radial collider**：radial distance 接近零時不可除以零；必須採穩定方向 fallback。高度與角度 interpolation 的邊界／週期處理需一致。
 5. **Spring integration**：顯式更新對 $`k`$、$`\gamma`$、$`\Delta t`$ 敏感；改 timestep、substep 數或更新順序會改變阻尼與振盪。把一次 $`\Delta t`$ 改成兩次 $`\Delta t/2`$ 並非一般情況下數值完全相同。
 6. **PBD**：shared nodes 使 sequential projection order-dependent；三輪 constraint pass 不等於精確解出全部 constraints。
-7. **Parallelization**：HTML face correction 的 serial in-place semantics 與 GPU gather／average semantics 不同；若改成 deterministic gather，需把它視為有意選擇的新數值模型，再以可觀察效果核對。
+7. **Parallelization**：HTML face correction 的 serial in-place semantics 與 GPU source-snapshot gather-sum 不同；Native 以 sample participants 的平均 patch weight 作共同 taper，讓同一 sample 的各頂點收到一致位移，再由 per-particle invocation 累加。這仍是有意採用的新數值模型，須以可觀察效果核對。
 8. **Transparency**：alpha、blend、depth write、double-sided state、draw order 缺一不可；透明 mesh 排序需隨視角／幾何關係更新。
 9. **Shader detail**：fwidth 只描述 screen-space derivatives，並不代替完整 texture mipmapping；視距、解析度、anisotropy、normal frequency 都會影響結果。
 10. **Performance claims**：沒有 profiling 與 GPU capture 時，只能指出潛在成本與可用 gating，不能宣稱某一方案一定更快。
@@ -1224,7 +1224,7 @@ physics(dt) 更新順序：
 
 clearLegSurface(position,index,leg,fromX,fromZ,peer) 使用每腿預建的 257 個高度 rows；每 row 有 center 及 129 個 radial samples。將目前 y 扣除 stance height，再映射至相鄰兩 rows；線性插值中心及 radial radius。角度映射至 128 個區間，插值兩個 row 的半徑。peer collision padding 為 .010，own-leg padding 為 .005。若距中心大於 row bound 或距離大於 surface radius，直接回傳 false；若穿入則沿 radial direction 推回表面。peer 情形若當前向量退化，或已跨到起始側反方向，使用 fromX/fromZ 恢復進入碰撞前的方向，避免節點從一腿穿到另一腿另一側。
 
-clearPatchFaces(patch,peer,positions) 只對一般 leg patch 使用。HTML 以 patch.nodes 成員資格限制接觸修正，並不乘上連續 patch weight；native 另外乘上 patch weight 形成平滑邊界 taper，這是視覺穩定性取捨而非逐步數值等價：
+clearPatchFaces(patch,peer,positions) 只對一般 leg patch 使用。HTML 以 patch.nodes 成員資格限制接觸修正，並不乘上連續 patch weight；Native 為配合 GPU gather 而在 sample 層級引入共同 taper（參與頂點權重的算術平均），這是視覺／數值穩定性取捨而非 HTML 原始行為：
 
 - 每個 cell 以 corner offsets a,b,c,d 檢查兩個 edge midpoints (a,b)、(a,c)、一個 diagonal midpoint (a,d)，以及兩個 triangles (a,b,d)、(a,c,d) 的 centroid。
 - y 高於 3.23 的 cell 跳過；先用 peer collider row 的 bound+.13 作 broad phase。
