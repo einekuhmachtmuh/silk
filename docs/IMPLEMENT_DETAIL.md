@@ -502,11 +502,14 @@ $`p_i^{n+1}=p_i^{rest}+d_i+v_i^{n+1}\Delta t`$
 
 ## 11. Makefile、執行檔部署與錯誤處理
 
-Makefile 將 C source 編成 `silk_native.exe`，編譯 flags 包含 C11、O3、Wall/Wextra/Werror、function/data sections；連結使用 `-mwindows -static -static-libgcc` 與 D3D11/DXGI/D3DCompiler/WIC/COM/Win32 system libraries。它將來源 `shaders/` staging 至執行期使用的 `shader/`，將 textures 複製至 `textures/`；package 會將 exe、HLSL、CSO 與 textures 複製至 dist。verify 目標以 objdump 檢查 executable imports，拒絕 MinGW/MSYS runtime DLL 名稱。
+Makefile 將 C source 編成 `silk_native.exe`，編譯 flags 包含 C11、O3、Wall/Wextra/Werror、function/data sections；連結使用 `-mwindows -static -static-libgcc` 與 D3D11/DXGI/D3DCompiler/WIC/COM/Win32 system libraries。它先將來源 `shaders/` staging 至 build 的 `shader/`，由 `check-shaders` 編譯全部 11 個 entry points 並輸出 DXBC `.cso`；執行檔 target 明確依賴該步驟。Textures 複製至 `textures/`；package 將 exe、全部 `.cso` 與 textures 複製至 dist，不部署 HLSL source。verify 目標以 objdump 檢查 executable imports，拒絕 MinGW/MSYS runtime DLL 名稱。
 
 重要部署界線：
 - Win32 runtime 要求執行檔旁是單數 `shader/`；repo HLSL source folder 是複數 `shaders/`，由 Makefile stage 轉成 runtime folder。
-- Compute shader runtime 載入的是 `shader/cloth_cs.cso`；不是直接從 `cloth_cs.hlsl` runtime compile。其他 VS/PS 則由 renderer 透過 `D3DCompileFromFile` 讀 HLSL。
+- **所有 11 個 shader entry points 都在建置期預編譯**：`tools/shadercheck.c` 對 `solid.hlsl`、`stocking.hlsl`、`cloth_cs.hlsl`、`skirt.hlsl` 呼叫 `D3DCompileFromFile`，使用 strictness + optimization level 3，並把每個 entry point 的 DXBC bytecode 寫成 `shader/<entry>.cso`。現有 cloth compute 的 WARP regression 與 skirt input-layout validation 仍在輸出 bytecode 前執行。
+- Runtime 的 `renderer.c` 只呼叫 `D3DReadFileToBlob` 載入十個 VS/PS 與一個 CS 的 `.cso`，再將 bytecode 傳給對應的 `ID3D11Device_Create*Shader`；不再呼叫 `D3DCompileFromFile`，因此不需要在執行時讀取 HLSL source。
+- `Makefile` 令 executable target 依賴 `check-shaders`，確保直接建置執行檔時也會先生成全部 bytecode。Portable package 只部署 exe、`.cso` 與 textures，不部署 HLSL source。
+- `.cso` 是 D3DCompiler 產生的 **DXBC shader bytecode**，不是可跨 GPU 使用的最終硬體 ISA。D3D11 driver 在 `Create*Shader` 階段仍可能將 DXBC 編譯／轉譯成該 GPU 的 machine code；這個過程依 adapter、driver version 與硬體架構而異。D3D11 沒有標準 API 可將一份可攜的 GPU machine-code blob 由 build machine 擷取後交給不同目標 GPU 直接執行。driver 自己的 shader cache 由 driver 管理，不應將其當成應用程式可部署的 shader binary。
 - Makefile 的 `CC=gcc` 與 static flags 本身不能證明本次環境實際選用 UCRT toolchain；必須實際 build 並檢查 import table 才能確認獨立執行條件。此次未執行。
 - shadercheck/test targets 存在於 Makefile，但本次未讀取工具或測試程式碼，也未執行它們。
 
