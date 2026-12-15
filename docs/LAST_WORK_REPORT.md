@@ -616,3 +616,41 @@ Portable artifact：
 - Naming conventions：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md
 - Geometry：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/geometry.c
 - Cloth shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/cloth_cs.hlsl
+
+## 19. 2026-12-15 TEST10_CONTACT_ANALYSIS.md 數學記號與 source parity 再檢查
+
+### 19.1 工作前基準與來源核對
+
+- 工作開始時 branch `native-d3d11-foundation` 的 HEAD 為 `c3fd5971c9c1b8cb1be0a1606700a0e773ca249c`；本報告原 blob 為 `ffe9fce4994731b963733fede71bddaade0370de`。
+- 重新讀取本報告、`docs/NAMING_CONVENTIONS.md`（blob：`39151c985d9222d0b7d24af0a917091797d6956c`）及完整 `docs/TEST10_CONTACT_ANALYSIS.md`（原 blob：`bc301bc67c187b92b2cfcbda6a9a59d3a3322769`）。
+- 重新取得完整 `silk.html`，43,937 行、1,935,711 字元，blob 仍為 `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`；並重新核對 `closeNormalSeam()`、`fittedTriangle()`、`risePatch()`、`legPatch()`、`clearLegSurface()`、`clearPatchFaces()`、`physics()` 及固定步進順序。
+- 對照 native `src/geometry.c`、`src/stitch.c`、`src/main.c`、`src/skirt.c`、`src/renderer_draw.c` 與 `shaders/cloth_cs.hlsl`。比較程式碼基準 `8c55a3afae83237c6f449690a6e0fcb86b4e1859` 至本次起始 HEAD 的四個 commits，差異只有 `docs/TEST10_CONTACT_ANALYSIS.md` 與 `docs/LAST_WORK_REPORT.md`；沒有任何 C、HLSL 或其他 runtime source 差異。
+- 命名規範仍是 C/HLSL 自有識別字 snake_case、型別 SilkPascalCase，並依 Allman style；本次只有文件修改，未新增識別字。
+
+### 19.2 找到並修正的數學與程式語意問題
+
+- 第 2 章原本只明確定義三維向量的 Euclidean norm，卻在第 5.1 章將二維有序對取範數。補上二維有序對的範數定義，並明確指出三維向量、向量與純量的角色。
+- 第 3.2 章原本先定義加權插值法線，再描述 welded 情況下會縮放其 x 分量並重新單位化，但最終位置公式仍沿用未調整法線符號。新增調整後法線 `tilde n(u,v)` 的明確定義，並說明 `s(u,v)`、`e(u,v)` 的來源與意義；最終 briefs rest position 改用調整後法線。
+- 第 5.1 章把二維向量 `d` 與純量閾值直接比較，修正為比較其範數 `rho`；將 fallback 條件改寫成 previous-position 向量與目前 radial vector 的內積不大於零，並定義退化方向使用的 `side`。
+- 上述修正對照 HTML 實際程式：`clearLegSurface()` 使用 `Math.hypot(dx,dz)` 作為距離，peer fallback 條件為距離小於 `0.0001` 或 previous-position vector 與目前 radial vector 的 dot product 不大於零；若重取樣後距離仍小於 `1e-7`，才使用側別退化方向。HTML `fittedTriangle()` 則先對插值法線 x 分量施加 smoothstep 權重，再 normalize，最後沿調整後法線加入 ease。
+
+### 19.3 LaTeX／Markdown 格式驗證
+
+最終遠端回讀的 `docs/TEST10_CONTACT_ANALYSIS.md` 為 515 行，blob：`77cd0285d323065b858986ebb814b1d4bc161b6c`。自動格式掃描結果：
+
+- 區塊公式 30 組，雙錢字號分隔行 60 行；每個公式本體均為單一原始碼行，分隔符成對且前後留空行。
+- 行內公式錢字號成對；沒有獨立成行的單錢字號。
+- 沒有舊式圓括號／方括號公式 delimiter、`\operatorname`、`\left`／`\right`、Markdown code fence、matrix／determinant 環境或多餘的雙反斜線命令。
+- 沒有將 Markdown heading 放入區塊公式；分段 `cases` 的必要內部 row-break 保持在同一原始碼行。
+- 第 13 章的規則沒有改動；目標文件公式及行內記號均按該章重新核驗。
+
+第一次遠端回讀曾抓到文件寫入過程產生的 7 行單錢字號分隔符；該中間狀態沒有被當作完成結果，已在後續提交中逐行恢復成雙錢字號，再重新完整掃描並確認上述最終結果。相關提交依序為 `4a440aecd6dd9723879758b4feb99b312317c8b0`、`54b302bd818741e9be37875e63bd8c9a9a218450`、`1702f36f5a2fb9540fca49a4a961afc3a2c5f136`；最後一個是本次目標文件最終修訂。
+
+### 19.4 影響分析與限制
+
+- 本次只修改 `docs/TEST10_CONTACT_ANALYSIS.md` 及本報告；沒有修改 C、HLSL、HTML、tests、shader、textures、GPU buffer ABI、resource register、dispatch 或 runtime behavior。
+- 由於沒有修改程式碼，也沒有改動命名規則，故不需修改 `docs/NAMING_CONVENTIONS.md`。
+- 本次沒有執行 UCRT build、shader compile、native tests 或實體 GPU 視覺驗收。格式掃描只驗證 Markdown／LaTeX 原始碼結構，不等於實際 renderer 的公式視覺渲染或 runtime 測試。
+- 目標文件來源：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/TEST10_CONTACT_ANALYSIS.md
+- 原始 HTML：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
+- 命名規範：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md
