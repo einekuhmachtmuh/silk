@@ -33,6 +33,8 @@
 
 Three.js 區段約 36,941 行，是打包的第三方引擎程式，不是 silk 的應用程式演算法。本文界定應用程式呼叫它的入口、資源及執行責任，但不把第三方 bundle 的每個內部 WebGL API、shader compiler、buffer binding、state cache 或 renderer branch 偽稱為已逐函式審計。這是本文的明確範圍限制；不可將對應用程式流程的完整追蹤，誤讀成對 Three.js 36,941 行第三方實作逐行驗證。
 
+本次另對自製 app 區段建立 named-function／arrow-function inventory，並以專案需求篩選幾何、stocking、skirt、collision、camera、picking、shader、buffer、texture 及 render-target 路徑；app 區段靜態解析結果為 157 個具名 function declarations、28 個 arrow-function declarations，直接引用 38 種 THREE.* API。這些數量是範圍盤點，不代表所有函式的每條分支都經人工形式驗證。SILK_REF.md §9.12–9.13 另外追查這些 app 呼叫實際進入的 Three.js r174 methods／internal functions，並附官方 r174 source links。完整 bundle 中 526 個具名 functions、class methods、anonymous functions 及不被 app 呼叫的子系統仍未逐一人工審閱；此處不能稱為全 bundle exhaustive function audit。
+
 本文件只分析原始 silk.html 的行為，不負責比較 native C／HLSL。針對 native 專案的語意映射，以及 silk 實際使用的 Three.js r174 API 呼叫鏈與相關 renderer 內部流程，補充見 [SILK_REF.md](SILK_REF.md) 第 9 章。該章只審計 app-facing API 與其必要執行路徑，不代表逐函式審閱整個第三方 bundle。
 
 ## 1.3 符號、座標及計算責任
@@ -809,4 +811,4 @@ silk.html 是一個由 JavaScript CPU 建立及更新 parametric body／garment 
 
 理解 test11 必須保留 HTML 的實際更新語意：一般 patch 的五個 face samples、serial in-place correction、最多三輪及每輪末的 particle projection 是一個整體程序；只用「有做碰撞」或「有做 face correction」概括，會丟失影響結果的更新順序與資料相依。
 
-本文未執行瀏覽器實機視覺測試、GPU benchmark 或 Three.js 第三方 bundle 的逐函式審計；本文是對核對版本的原始頁面及其自製應用程式程式碼所作的靜態執行流程／數學實作分析。未經實機量測的效能及畫面推論，均不視為已驗證結果。
+本文未執行瀏覽器實機視覺測試或 GPU benchmark。本文已依固定 silk.html blob 對自製應用程式的主要 function groups 作靜態執行流程／數學實作拆解，並在 SILK_REF.md §9.12–9.13 補充 project-selected app functions 與其實際使用的 Three.js r174 methods／internal call paths；但沒有逐一人工審閱第三方 bundle 全部 526 個具名 functions、所有 methods／anonymous／arrow functions 或 419 exports，因此仍不能稱為全 bundle exhaustive function audit。未經實機量測的效能及畫面推論，均不視為已驗證結果。
