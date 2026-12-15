@@ -33,7 +33,7 @@
 
 Three.js 區段約 36,941 行，是打包的第三方引擎程式，不是 silk 的應用程式演算法。本文界定應用程式呼叫它的入口、資源及執行責任，但不把第三方 bundle 的每個內部 WebGL API、shader compiler、buffer binding、state cache 或 renderer branch 偽稱為已逐函式審計。這是本文的明確範圍限制；不可將對應用程式流程的完整追蹤，誤讀成對 Three.js 36,941 行第三方實作逐行驗證。
 
-#本文件維持以原始 silk.html 為唯一行為基準，不負責比較 native C／HLSL。原始頁面與 native 專案的語意映射、可採用的數學／執行流程，以及本專案明確排除的 HTML 功能，另見 [SILK_REF.md](SILK_REF.md)。該文件是補充對照，不取代本文件對 HTML 原始執行行為的說明。
+本文件只分析原始 silk.html 的行為，不負責比較 native C／HLSL。針對 native 專案的語意映射，以及 silk 實際使用的 Three.js r174 API 呼叫鏈與相關 renderer 內部流程，補充見 [SILK_REF.md](SILK_REF.md) 第 9 章。該章只審計 app-facing API 與其必要執行路徑，不代表逐函式審閱整個第三方 bundle。
 
 ## 1.3 符號、座標及計算責任
 
