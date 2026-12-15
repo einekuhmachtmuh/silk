@@ -119,6 +119,8 @@ typedef struct SilkSceneData
 	uint32_t *stock_indices;
 	uint32_t stock_vertex_count;
 	uint32_t stock_index_count;
+	uint32_t stock_leg_index_offset[2];
+	uint32_t stock_leg_index_count[2];
 	SilkLegColliderRow *leg_colliders;
 	uint32_t leg_collider_row_count;
 	uint32_t *stock_stitch_ids;

@@ -185,9 +185,9 @@ $`w`$ 與 $`\ell`$ 分別控制 course、wale 方向的 lobe width。這是沿�
 
 ### 4.4 Transparency 與 draw order
 
-原始 stockings 是 transparent、DoubleSide、depthWrite=false；兩腿依 camera angle 調整 renderOrder。可見結果依賴 alpha coverage、blend state、depth test 與繪製次序共同決定。只改 shader 顏色或 alpha，而不檢查 depth write／blend／排序，不能保證畫面相同。
+原始 stockings 是 transparent、DoubleSide、depthWrite=false；兩腿依 camera angle 調整 renderOrder。`createLeg(-1)` 建立 side=-1（`legs[0]`），`createLeg(1)` 建立 side=+1（`legs[1]`）。`positionCamera()` 以 `rightIsNear = 0.78 sin(yaw) + 0.10 cos(yaw) > 0` 判斷：條件成立時 side=-1 的 `renderOrder=1`、side=+1 的 `renderOrder=2`；否則交換。Three.js transparent list 按 `renderOrder` 升序，因此較遠腿先畫、較近腿後畫。這是 per-object/per-leg ordering，不是 mesh triangles 的逐三角形排序或 OIT。
 
-native D3D11 需明確設定 blend state、depth-stencil state 與 draw order。透明面不寫 depth 的效果，不能以一般 opaque depth-write state 代替。相機旋轉時若近側／遠側排序固定，也可能產生不連續的透明重疊結果。
+native D3D11 需明確設定 blend state、depth-stencil state 與 draw order。透明面不寫 depth 的效果，不能以一般 opaque depth-write state 代替。native 已複製同一 yaw 判斷式，並以每腿 index ranges 進行兩次 `DrawIndexed`，使近遠順序隨 yaw 改變；但這只補齊每腿排序，不能因此推定透明視覺全等，DoubleSide 雙 pass 與多角度畫面仍須另行驗證。
 
 ## 5. Stocking drag 的輸入與物理狀態
 
@@ -356,7 +356,7 @@ H=\frac{H_0}{z},\qquad
 x\in[-AH/2,AH/2],\quad y\in[-H/2,H/2].
 $$
 
-HTML 的 yaw 可持續旋轉，pitch pointer target 限制在 [-0.13,0.17]。本專案要求 yaw／pitch 盡可能自由，因此 pitch 限制應依專案視覺與數值安全重新決定，不應把 HTML 的窄 pitch range 當成必須遵守的語意。
+HTML 的 yaw 可持續旋轉，pitch pointer target 限制在 [-0.13,0.17]。本專案要求 yaw／pitch 盡可能自由，因此 pitch 限制應依專案視覺與數值安全重新決定，不應把 HTML 的窄 pitch range 當成必須遵守的語意。絲襪近遠腿排序只依 yaw，判斷式為 `0.78 sin(yaw)+0.10 cos(yaw)>0`；pitch 不參與這項排序。
 
 HTML wheel zoom 使用 exponential scale，並以 raycast hit 或 camera-facing plane intersection 求 anchor；改變 orthographic zoom 後，沿 camera screen-right／screen-up basis 補償 focus，使 anchor 仍位於相同螢幕位置。
 
@@ -526,7 +526,7 @@ Renderer 的實際解析度也有明確上限：app resize 時呼叫 `renderer.s
 
 Three.js 的內建 `WebGLShadowMap.enabled` 預設為 false，app 沒有把它設為 true；原始 skin yarn shadow 是自建 render target／caster scene／shader sampling，不是 `Light.castShadow` 的標準 shadow-map pipeline。`WebGLRenderer.autoClear` 與 `sortObjects` 預設為 true，因此每次自訂 target 的 `renderer.render(casters, eye)` 也會走 renderer 的正常清除與 render-list 流程。
 
-`WebGLRenderLists` 的預設 comparator 不是單純「依深度排序」：opaque 先按 `groupOrder`、`renderOrder`、`material.id` 遞增，再按 z 遞增；transparent 先按 `groupOrder`、`renderOrder` 遞增，再按 z 遞減。這是 object-level sorting，不是把一個透明 mesh 的所有 triangles 做 per-triangle depth sort 或 order-independent transparency。app 另以兩腿 `renderOrder` 1／2 控制絲襪疊合順序。
+`WebGLRenderLists` 的預設 comparator 不是單純「依深度排序」：opaque 先按 `groupOrder`、`renderOrder`、`material.id` 遞增，再按 z 遞增；transparent 先按 `groupOrder`、`renderOrder` 遞增，再按 z 遞減。這是 object-level sorting，不是把一個透明 mesh 的所有 triangles 做 per-triangle depth sort 或 order-independent transparency。app 的 `positionCamera()` 以 `0.78 sin(yaw)+0.10 cos(yaw)>0` 設定兩腿 `renderOrder` 1／2：side=-1／`legs[0]` 與 side=+1／`legs[1]` 依近遠側交換。
 
 每次 `renderer.render(scene,camera)` 大致依序：
 
@@ -536,7 +536,7 @@ Three.js 的內建 `WebGLShadowMap.enabled` 預設為 false，app 沒有把它�
 4. 執行 shadow maps；再依 material 類別提交 opaque、transmissive、transparent draw calls。
 5. per object 設 modelView matrix、normal matrix，綁定 geometry attributes／index、shader program、textures、uniforms 及 render state，最後呼叫 GL draw。
 
-透明 stockings 的 material 明確為 `transparent=true`、`depthWrite=false`、`side=DoubleSide`、`forceSinglePass=false`，兩腿 renderOrder 是 1／2。r174 的 transparent DoubleSide 且 forceSinglePass=false 路徑會分別提交 back-side 與 front-side draw，再還原 material side；因此不能把原始材質簡化描述成「一次雙面透明 draw」。opaque skin／briefs 與 transparent stocking 的 depth-write、排序與 pass 數量不同。D3D11 原生優化可改變 pass 結構，但必須核對 front/back shading、blend、depth test/write、render order 與兩層絲襪的疊合結果。
+透明 stockings 的 material 明確為 `transparent=true`、`depthWrite=false`、`side=DoubleSide`、`forceSinglePass=false`，兩腿 renderOrder 是 1／2。r174 的 transparent DoubleSide 且 forceSinglePass=false 路徑會分別提交 back-side 與 front-side draw，再還原 material side；因此不能把原始材質簡化描述成「一次雙面透明 draw」。native `silk_renderer_draw()` 已按 `0.78 sin(yaw)+0.10 cos(yaw)>0` 選取兩腿 draw order，side=-1／side=+1 使用分開 index ranges，依遠側至近側各執行一次 `DrawIndexed`；這與 HTML 的 per-leg order 一致，但仍不是 per-triangle sorting。opaque skin／briefs 與 transparent stocking 的 depth-write、排序與 pass 數量不同。D3D11 原生優化可改變 pass 結構，但必須核對 front/back shading、blend、depth test/write、render order 與兩層絲襪的疊合結果。
 
 ### 9.7 Texture、render target 與 skin yarn shadow
 
@@ -813,6 +813,7 @@ GPU compute、CPU worker pool、D3D11 draw calls 是 native 的執行手段，�
 3. **三角形及索引**：grid 生成 indexed triangles。每個頂點的 position 為連續 x,y,z；UV 是獨立 attribute；stretch 是每個頂點一個 scalar；restWale、riseWeave 是每頂點三個分量。兩個腿部 UV chart 可以在 rest space 共點，但仍是不同 vertex indices。
 4. **物理與顯示資料分離**：絲襪 patch 的節點狀態（位移、速度、權重、法線、鄰接）不等同 render vertex。短裙 drape 的低解析度 simulation nodes 也不等同短裙 render mesh vertices；後者依四個 simulation nodes 的權重插值。
 5. **資料有效期**：rest 是 solver 參照；position 是當前可見位置；normal 是由當前三角形幾何計算的衍生資料；stretch 是送入 shader 的衍生資料。更新位置後，必須在正確階段更新 normals、strain、bounding volume 與 GPU buffer。不得讓 shader 讀到新位置配舊法線或舊 strain。
+6. **Stocking draw ranges**：兩腿仍是獨立 UV／particle charts，但其 indices 可存於同一 index buffer 的兩個連續區段。native 建立時記錄 `stock_leg_index_offset[2]` 與 `stock_leg_index_count[2]`；index 0 對應 side=-1，index 1 對應 side=+1。兩段皆須非空、count 為 3 的倍數、連續且完整覆蓋 `stock_index_count`；每段索引只能引用相應腿的 vertex block。此 metadata 只控制 draw 分段，不改變 C/HLSL particle stride 或 shader layout。
 
 ### 14.2 共用數學 primitive
 
@@ -1352,7 +1353,7 @@ render = renderRest + Σ(weight[k]*(simPos[node[k]]-simRest[node[k]]))。
 - native 右鍵必須執行 camera pan，不可呼叫原始 startOrbit。Pan 位移必須沿相機 world horizontal/right 及 vertical/up basis，而非固定 world X/Y。螢幕拖曳方向與 focus 位移的正負號需依實際使用者控制測試確認。
 - native 左鍵仍用 ray hit／drag plane 操作絲襪；空白處是否 orbit 依專案 UI 決策處理，不應讓右鍵 pan 與左鍵布料 drag 共用同一狀態。
 - 可近距離觀察絲襪時，須同步調整 orthographic span、near/far、bounds 及 pick ray；不能只把 camera zoom 加大而讓模型裁切或 pick ray 仍使用舊 projection matrix。
-- positionCamera 的腿部 renderOrder 會依 yaw 改變近側／遠側腿順序。若 D3D11 使用透明 pass，必須以相同視角資訊維持一致的腿部疊合順序；只依固定 mesh creation order 不保證相同結果。
+- `positionCamera()` 的腿部 renderOrder 以 `0.78 sin(yaw)+0.10 cos(yaw)>0` 判斷。native 已在 `silk_geometry_build_stockings()` 記錄 side=-1、side=+1 兩段 index ranges，`silk_scene_is_complete()` 驗證它們連續、非空且三角形對齊；`silk_renderer_draw()` 以相同 yaw 表達式分兩次 `DrawIndexed`，遠側先、近側後。這補齊 per-leg ordering，但不代表已實現 per-triangle sorting、OIT 或 Three.js DoubleSide 的 back/front 雙 pass。
 
 ### 14.10 Main frame 與互動的嚴格執行順序
 

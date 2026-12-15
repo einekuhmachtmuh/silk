@@ -2845,6 +2845,8 @@ void silk_geometry_build_stockings(void *arg)
 		const int side = leg == 0u ? -1 : 1;
 		const uint32_t base = leg * grid;
 
+		scene->stock_leg_index_offset[leg] = cursor;
+
 		for (j = 0u; j < rows; ++j)
 		{
 			for (i = 0u; i < cols; ++i)
@@ -2886,6 +2888,7 @@ void silk_geometry_build_stockings(void *arg)
 			OutputDebugStringA("Silk geometry: source-matched eight-band hosiery rise construction failed.\n");
 			return;
 		}
+		scene->stock_leg_index_count[leg] = cursor - scene->stock_leg_index_offset[leg];
 	}
 	scene->stock_index_count = cursor;
 }

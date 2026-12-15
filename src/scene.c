@@ -35,6 +35,16 @@ static int silk_scene_is_complete(const SilkSceneData *scene)
 		OutputDebugStringA("Silk scene: hosiery geometry or particle data is incomplete.\n");
 		return 0;
 	}
+	if (scene->stock_leg_index_offset[0] != 0u || scene->stock_leg_index_count[0] == 0u ||
+		scene->stock_leg_index_count[0] % 3u != 0u ||
+		scene->stock_leg_index_offset[1] != scene->stock_leg_index_count[0] ||
+		scene->stock_leg_index_offset[1] > scene->stock_index_count ||
+		scene->stock_leg_index_count[1] == 0u || scene->stock_leg_index_count[1] % 3u != 0u ||
+		scene->stock_leg_index_count[1] != scene->stock_index_count - scene->stock_leg_index_offset[1])
+	{
+		OutputDebugStringA("Silk scene: left/right stocking index ranges are invalid.\n");
+		return 0;
+	}
 	if (scene->leg_colliders == NULL || scene->leg_collider_row_count != SILK_LEG_COLLIDER_COUNT)
 	{
 		OutputDebugStringA("Silk scene: per-height leg collision data is incomplete.\n");

@@ -224,7 +224,7 @@ static int silk_geometry_test_body_leg_normal_seams(const SilkSceneData *scene)
 static int silk_geometry_test_stocking(const SilkSceneData *scene)
 {
 	uint8_t *referenced = NULL;
-	uint32_t i, rise_vertex_count = 0u, rise_triangle_count = 0u, face_normal_vertex_count = 0u;
+	uint32_t i, leg, rise_vertex_count = 0u, rise_triangle_count = 0u, face_normal_vertex_count = 0u;
 	const uint32_t columns = SILK_STOCKING_GRID_U + 1u;
 	const uint32_t stride = columns * (SILK_STOCKING_GRID_V + 1u);
 	const uint32_t station_count = SILK_PELVIC_SADDLE_GRID_V + 1u;
@@ -241,6 +241,32 @@ static int silk_geometry_test_stocking(const SilkSceneData *scene)
 	{
 		fprintf(stderr, "Stocking rise particle storage or topology is invalid.\n");
 		return 0;
+	}
+	if (scene->stock_leg_index_offset[0] != 0u || scene->stock_leg_index_count[0] == 0u ||
+		scene->stock_leg_index_count[0] % 3u != 0u ||
+		scene->stock_leg_index_offset[1] != scene->stock_leg_index_count[0] ||
+		scene->stock_leg_index_offset[1] > scene->stock_index_count ||
+		scene->stock_leg_index_count[1] == 0u || scene->stock_leg_index_count[1] % 3u != 0u ||
+		scene->stock_leg_index_count[1] != scene->stock_index_count - scene->stock_leg_index_offset[1])
+	{
+		fprintf(stderr, "Stocking leg index ranges are not a contiguous triangle-aligned partition.\n");
+		return 0;
+	}
+	for (leg = 0u; leg < 2u; ++leg)
+	{
+		const uint32_t index_end = scene->stock_leg_index_offset[leg] + scene->stock_leg_index_count[leg];
+		const uint32_t particle_begin = leg * stride;
+		const uint32_t particle_end = particle_begin + stride;
+
+		for (i = scene->stock_leg_index_offset[leg]; i < index_end; ++i)
+		{
+			const uint32_t index = scene->stock_indices[i];
+			if (index < particle_begin || index >= particle_end)
+			{
+				fprintf(stderr, "Stocking leg %u index range references the other chart.\n", leg);
+				return 0;
+			}
+		}
 	}
 
 	referenced = (uint8_t *)calloc(scene->stock_vertex_count, sizeof(*referenced));

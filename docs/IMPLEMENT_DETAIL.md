@@ -70,6 +70,7 @@
 | `SilkStockAttribute` | rest_wale[3]、rise_weave[3] | stocking shader 的紗線方向與 rise chart |
 | Stocking chart | U=128、V=140；每腿 129×141 vertices | 每腿獨立 UV chart |
 | Stocking particles | 2×129×141 = 36,378 | 兩腿 particle state |
+| Stocking index ranges | `stock_leg_index_offset[2]`、`stock_leg_index_count[2]` | 在共用 index buffer 內記錄 side=-1 與 side=+1 各自連續、三角形對齊的索引區間；供透明腿部依 yaw 分開繪製 |
 | Rise bridge | 8 bands | 把兩腿 UV chart 的 rise 區域連起來 |
 | Leg collider | 每腿 257 rows × 129 radial samples | GPU radial own/peer collision lookup |
 | Pelvic saddle | 16×50 cells 的 chart | body skin saddle surface |
@@ -77,7 +78,7 @@
 | Skirt simulation mesh | 162 circumferential columns × 19 rows = 3,078 nodes | 低解析度 CPU drape solver |
 | Skirt collision hull | 144 height intervals、128 azimuth columns | polar radial support 與暫態 contact field |
 
-`SilkSceneData` 擁有 CPU mesh、stocking particles／UV／attributes／indices、leg colliders、stitch graph 及 `SilkSkirtSim`。`SilkRenderer` 擁有 D3D COM resources、兩組 particle buffers/SRV/UAV、camera state 與 render state。兩者分別管理 CPU scene state 與 GPU resources。
+`SilkSceneData` 擁有 CPU mesh、stocking particles／UV／attributes／indices、兩腿 index ranges、leg colliders、stitch graph 及 `SilkSkirtSim`。`SilkRenderer` 擁有 D3D COM resources、兩組 particle buffers/SRV/UAV、camera state 與 render state。兩個 range 按 geometry 建立順序排列：index 0 是 side=-1，index 1 是 side=+1；offset/count 都以 index element 為單位，不是 byte offset。兩者分別管理 CPU scene state 與 GPU resources。
 
 ## 3. 啟動、場景與多執行緒函式
 
@@ -97,7 +98,7 @@
 
 ### 3.3 `scene.c`
 
-- `silk_scene_is_complete`（L10）：檢查 body、pelvic saddle、briefs、stocking data、leg colliders、stitch graph、skirt、hem、waistband、skirt_sim 的指標與主要計數。這是結構完整性檢查，不是對所有 index、浮點值、每個 buffer range 作全面驗證。
+- `silk_scene_is_complete`（L10）：檢查 body、pelvic saddle、briefs、stocking data、兩腿 index ranges、leg colliders、stitch graph、skirt、hem、waistband、skirt_sim 的指標與主要計數。絲襪 range 必須由 0 開始連續分割整個 index buffer、各自非空且 count 為 3 的倍數；這是針對兩腿 DrawIndexed partition 的結構驗證，不是對所有 index／浮點值作全面驗證。
 - `silk_scene_build`（L63）：依 `1.2` 建立依賴資料，並以 worker pool 併行 body/stockings。
 - `silk_scene_destroy`（L111）：先停止 jobs，再銷毀 skirt/stitch，釋放所有 CPU allocations，最後清零 scene。
 
@@ -207,7 +208,7 @@ worker pool 是 CPU job queue，不等於 D3D command-list multithreading。rend
 | `silk_geometry_build_briefs`（L2269） | 建 briefs front/back panels、saddle、under-seat panel、waist/leg opening binding，並計算 normals。 |
 | `silk_geometry_build_skirt`（L2653） | 先建立 skirt hull，再建立 render mesh 與 simulation rest positions，最後呼叫 skirt solver 初始化。 |
 | `silk_geometry_build_stock_attributes`（L2681） | 以 face/stitch topology 建 rest_wale，並產生 rise_weave chart attributes。若 normal 累積配置失敗則走有限差分 fallback；attributes 配置失敗時提前返回。 |
-| `silk_geometry_build_stockings`（L2812） | 建立左右 129×141 charts、particles/rest、UV、indices，略過 saddle cut 區並加入 rise bridge bands。 |
+| `silk_geometry_build_stockings`（L2812） | 建立左右 129×141 charts、particles/rest、UV、indices，略過 saddle cut 區並加入 rise bridge bands；在每腿完成後記錄其共用 index buffer 的 offset/count，保留 side=-1、side=+1 兩段連續 ranges。 |
 
 **Mesh normal 與物理 seam 是兩件事。** `silk_geometry_close_leg_normal_seams` 只讓 render normal 連續；`silk_stitch_build` 才建立共享物理代表點與 adjacency。把前者當成後者會造成 rise seam 的 particle state 不連續。
 
@@ -390,7 +391,7 @@ C/HLSL layout 的 `SilkVertex` offsets 與 36-byte stride 以 `_Static_assert` �
 - `silk_renderer_draw_hem`（L159）：draw hem facing。
 - `silk_renderer_draw_waistband`（L164）：draw waistband。
 - `silk_renderer_draw_solid`（L170）：以 solid shader 繪 body/briefs，綁定 edge-shadow 與 skin texture SRVs。
-- `silk_renderer_draw`（L203）：驗證 renderer/scene/size，clamp dt；有 drag 時以 fixed 1/90 accumulator 逐步 dispatch，release 結束後做 settling；若 cloth 狀態已休息，避免重複 dispatch。若 skirt dirty，更新 skirt/hem/waistband dynamic VBs 和 edge shadow。之後依 body→briefs→skirt→pile→hem→waistband→stocking 次序 DrawIndexed，最後 Present(0,0)。Present 失敗會查 GetDeviceRemovedReason 並標 fatal_error。
+- `silk_renderer_draw`（L203）：驗證 renderer/scene/size，clamp dt；有 drag 時以 fixed 1/90 accumulator 逐步 dispatch，release 結束後做 settling；若 cloth 狀態已休息，避免重複 dispatch。若 skirt dirty，更新 skirt/hem/waistband dynamic VBs 和 edge shadow。之後依 body→briefs→skirt→pile→hem→waistband→stocking 次序繪製；絲襪先依 `0.78 sin(yaw)+0.10 cos(yaw)>0` 決定近側，再以兩段 precomputed index ranges 執行兩次 `DrawIndexed`，遠側先、近側後。每 frame 只多一次 draw call 與一組 yaw sin/cos 計算，沒有 index-buffer 重排／upload 或 GPU readback。最後 `Present(0,0)`；失敗會查 `GetDeviceRemovedReason` 並標記 `fatal_error`。
 
 ### 8.2 `cloth_cs.hlsl` 函式與數學
 
@@ -472,7 +473,7 @@ $`p_i^{n+1}=p_i^{rest}+d_i+v_i^{n+1}\Delta t`$
 
 ### 9.4 Draw order 與 transparency
 
-`silk_renderer_draw` 目前 draw order 固定為 body → briefs → skirt opaque → skirt pile overlay → hem → waistband → stockings。stockings 使用 alpha blend state、LESS_EQUAL depth test、depth write disabled；rasterizer cull none。沒有依 yaw 對左右腿排序的程式路徑，所以不能宣稱已實現 reference 的近側／遠側腿動態透明排序。視角大幅改變時的透明重疊仍需畫面驗證。
+`silk_renderer_draw` 的整體 draw order 為 body → briefs → skirt opaque → skirt pile overlay → hem → waistband → stockings。Stockings 使用 alpha blend state、LESS_EQUAL depth test、depth write disabled；rasterizer cull none。絲襪先以 `0.78 sin(yaw)+0.10 cos(yaw)>0` 判定 side=+1 是否為近側：條件成立時依 side=-1、side=+1 繪製；否則依 side=+1、side=-1 繪製。這與 HTML 的 `legs[0]`（side=-1）／`legs[1]`（side=+1）renderOrder 1／2 相同。這是 per-leg object ordering，不是 per-triangle sorting 或 order-independent transparency；視角變化下的最終透明疊合仍需畫面驗證，且 native 單次 `CULL_NONE` draw 尚未複製 Three.js DoubleSide 的 back/front 雙 pass。
 
 ## 10. Texture/resource pipeline
 
@@ -555,14 +556,14 @@ Makefile 將 C source 編成 `silk_native.exe`，編譯 flags 包含 C11、O3、
 | `14.8` pinch/panel separation/flush | `skirt.c:387–456, 665–716, 1126–1250` | 有對應；包含六輪 panel spacing 與 dirty flush。 |
 | `14.9` orthographic camera | `renderer.c:117–223`、`renderer_pick.c:20–33, 66–112` | 有對應；pitch 仍 clamp ±.58 rad。 |
 | `14.9` camera right/up pan | `renderer.c:162–194`、`win32_app.c:122–172` | 有對應；右鍵 pan 沿 camera basis。 |
-| `14.9` transparent leg render-order by yaw | `renderer_draw.c:203–316` | 未見實作；左右 legs 以同一 draw，不依 yaw 動態排序。 |
+| `14.9` transparent leg render-order by yaw | `geometry.c:2812–2894`、`scene.c:10–72`、`renderer_draw.c:203–324`、`tests/geometry_test.c:224–396` | 已補齊 per-leg 排序；scene 建立時記錄兩段連續且三角形對齊的 index ranges，scene completeness 與 geometry test 驗證分割及頂點歸屬；renderer 依 HTML 同一 yaw 判斷式分兩次 `DrawIndexed`，遠側先、近側後。仍不是 per-triangle sorting／OIT，也未完成多角度畫面比對。 |
 | `14.10` main/fixed-step order | `main.c:5–126`、`renderer_draw.c:31–114, 203–316`、`skirt.c:1211–1250` | 部分／替代；CPU skirt update 先於 GPU stocking compute；其 contact 用 drag path proxy。 |
 | `14.11` CPU/GPU and multithreading | `jobs.c`、`scene.c`、`skirt.c:665–716`、`renderer.c`、`renderer_draw.c` | 有 CPU job pool、GPU compute 與 immediate context；未使用 D3D command lists/deferred contexts。 |
 | `14.12` excluded settings/music/glove/tear/repair | `main.c`、`win32_app.c`、`renderer*.c`、`resources.c` | 在本次執行時範圍未見 audio/settings/glove/tear/repair pipeline；drag 功能仍存在。 |
 
 ## 13. 尚未由本文件證明的事項
 
-1. **畫面等價**：沒有逐相機角度截圖比對；透明腿部排序、材質 coverage、pile density、hem shadow、close-up texture quality 都未驗證。
+1. **畫面等價**：per-leg transparent ordering 已依 HTML yaw rule 實作，但沒有逐相機角度截圖比對；DoubleSide back/front pass、材質 coverage、pile density、hem shadow、close-up texture quality 仍未驗證。
 2. **物理等價**：沒有對每個 1/90 s state 做 reference/native position、velocity、contact field、normal、stretch、render vertex numerical diff。
 3. **效能最大化**：沒有 GPU timestamp、CPU profiler、draw/dispatch cost、bandwidth 或 frame-time benchmark。D3D threading feature flags 被查詢不等於已利用 command-list concurrency。
 4. **UCRT／獨立執行**：Makefile 有 static link 與 import verification 目標，但沒有在本次環境 build，故不能確認本 branch 目前產出的 exe 是否只依賴 Windows 系統 DLL。

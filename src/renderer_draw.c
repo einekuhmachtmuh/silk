@@ -218,6 +218,8 @@ int silk_renderer_draw(SilkRenderer *r,
 	HRESULT present_result;
 	const float fixed_dt = 1.0f / 90.0f;
 	ID3D11ShaderResourceView *particles;
+	uint32_t first_leg, second_leg;
+	int right_is_near;
 
 	if (r == NULL || !r->initialized || r->fatal_error || scene == NULL || r->width == 0u || r->height == 0u)
 		return 0;
@@ -283,7 +285,13 @@ int silk_renderer_draw(SilkRenderer *r,
 	}
 	ID3D11DeviceContext_OMSetBlendState(r->context, r->stock_blend, NULL, 0xffffffffu);
 	ID3D11DeviceContext_OMSetDepthStencilState(r->context, r->stock_depth, 0u);
-	ID3D11DeviceContext_DrawIndexed(r->context, r->stock_index_count, 0u, 0);
+	right_is_near = 0.78f * sinf(r->yaw) + 0.10f * cosf(r->yaw) > 0.0f;
+	first_leg = right_is_near ? 0u : 1u;
+	second_leg = 1u - first_leg;
+	ID3D11DeviceContext_DrawIndexed(
+		r->context, scene->stock_leg_index_count[first_leg], scene->stock_leg_index_offset[first_leg], 0);
+	ID3D11DeviceContext_DrawIndexed(
+		r->context, scene->stock_leg_index_count[second_leg], scene->stock_leg_index_offset[second_leg], 0);
 	{
 		ID3D11ShaderResourceView *null_srvs[5] = {NULL, NULL, NULL, NULL, NULL};
 		ID3D11DeviceContext_VSSetShaderResources(r->context, 0u, 5u, null_srvs);
