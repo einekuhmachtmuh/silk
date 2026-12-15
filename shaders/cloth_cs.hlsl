@@ -115,7 +115,7 @@ float silk_leg_stance_height(float y, uint leg)
 
 float silk_leg_collider_radius(uint row_index, float dx, float dz)
 {
-	float angle = saturate((atan2(dx, dz) / tau + 0.5) * 128.0);
+	float angle = clamp((atan2(dx, dz) / tau + 0.5) * 128.0, 0.0, 128.0);
 	uint sample_index = min(127u, (uint)floor(angle));
 	float blend = angle - (float)sample_index;
 	return lerp(

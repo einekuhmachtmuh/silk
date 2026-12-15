@@ -234,9 +234,9 @@ $$
 
 ### 5.4 單側表面限制與 radial collision
 
-普通 patch 更新後先執行 rest-normal half-space restriction：若 displacement 在 rest normal 上的分量為負，就移除該負分量，避免粒子穿入原始表面一側。其後使用高度 row × azimuth bin 的 radial collider，依 y 插值 collider center 與 radius；若 node 位於 radius 內，僅沿 x/z radial direction 投影到表面外側。own clearance 與 peer clearance 不同；peer leg collision 另有高度啟用條件及 previous-position radial fallback。
+普通 patch 更新後先執行 rest-normal half-space restriction：若 displacement 在 rest normal 上的分量為負，就移除該負分量，避免粒子穿入原始表面一側。其後使用高度 row × azimuth bin 的 radial collider，依 y 插值 collider center 與 radius；若 node 位於 radius 內，僅沿 x/z radial direction 投影到表面外側。HTML 將 `atan2(dx,dz)` 映射至 0–128 的角度 sample coordinate，以 `floor` 選取相鄰兩個 radial samples 並線性插值；own clearance 與 peer clearance 不同，peer leg collision 另有高度啟用條件及 previous-position radial fallback。
 
-這不是完整 triangle-mesh continuous collision detection，而是離散 radial approximation。若替換 collider，必須比較穿透方向、padding、height interpolation、near-center fallback 及每步執行時序。
+這不是完整 triangle-mesh continuous collision detection，而是離散 radial approximation。Native 必須保留 0–128 sample coordinate 的單位，不得把它當 normalized UV／比例值壓縮至 0–1。若替換 collider，必須比較穿透方向、padding、height interpolation、near-center fallback 及每步執行時序。
 
 ### 5.5 Face-interior correction
 
@@ -1222,7 +1222,7 @@ physics(dt) 更新順序：
 
 #### 14.7.5 Radial collision 與 face correction
 
-clearLegSurface(position,index,leg,fromX,fromZ,peer) 使用每腿預建的 257 個高度 rows；每 row 有 center 及 129 個 radial samples。將目前 y 扣除 stance height，再映射至相鄰兩 rows；線性插值中心及 radial radius。角度映射至 128 個區間，插值兩個 row 的半徑。peer collision padding 為 .010，own-leg padding 為 .005。若距中心大於 row bound 或距離大於 surface radius，直接回傳 false；若穿入則沿 radial direction 推回表面。peer 情形若當前向量退化，或已跨到起始側反方向，使用 fromX/fromZ 恢復進入碰撞前的方向，避免節點從一腿穿到另一腿另一側。
+clearLegSurface(position,index,leg,fromX,fromZ,peer) 使用每腿預建的 257 個高度 rows；每 row 有 center 及 129 個 radial samples。將目前 y 扣除 stance height，再映射至相鄰兩 rows；線性插值中心及 radial radius。角度映射至 128 個區間，插值兩個 row 的半徑。peer collision padding 為 .010，own-leg padding 為 .005。若距中心大於 row bound 或距離大於 surface radius，直接回傳 false；若穿入則沿 radial direction 推回表面。角度 sample coordinate 是 0–128，不是 normalized 0–1；Native 的 `silk_leg_collider_radius()` 必須以 `clamp(angle,0,128)` 保留該範圍，再以 `min(127,floor(angle))` 和 `angle-k` 插值相鄰 entries。先前錯誤的 `saturate(angle)` 將方位查表壓縮至前兩個 entries，現已修正，並以非均勻 radial WARP fixture 覆核 bins 64、96。peer 情形若當前向量退化，或已跨到起始側反方向，使用 fromX/fromZ 恢復進入碰撞前的方向，避免節點從一腿穿到另一腿另一側。
 
 clearPatchFaces(patch,peer,positions) 只對一般 leg patch 使用。HTML 以 patch.nodes 成員資格限制接觸修正，並不乘上連續 patch weight；Native 為配合 GPU gather 而在 sample 層級引入共同 taper（參與頂點權重的算術平均），這是視覺／數值穩定性取捨而非 HTML 原始行為：
 

@@ -544,6 +544,107 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 	}
 	ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
 	printf("Cloth release WARP regression OK: released patch moves toward rest with face correction disabled.\n");
+	/*
+	 * Exercise two azimuth sectors with a non-uniform radial profile. The
+	 * collision lookup must use the full 0..128 sample coordinate, not 0..1.
+	 */
+	{
+		const uint32_t center_particle = 2u * (grid_u + 1u) + 2u;
+		const uint32_t side_particle = center_particle + 1u;
+		const uint32_t outside_particle = 0u;
+		const uint32_t peer_particle = grid_stride + center_particle;
+		const float expected_center_radius = 0.20f + 0.001f * 64.0f + 0.010f;
+		const float expected_side_radius = 0.20f + 0.001f * 96.0f + 0.010f;
+
+		memset(particles, 0, sizeof(particles));
+		for (i = 0u; i < particle_count; ++i)
+		{
+			particles[i].position[1] = 1.5f;
+			particles[i].position[2] = 0.1f;
+			particles[i].position[3] = 1.0f;
+			particles[i].rest[1] = 1.5f;
+			particles[i].rest[2] = 0.1f;
+			particles[i].rest[3] = 1.0f;
+		}
+		particles[side_particle].position[0] = 0.1f;
+		particles[side_particle].position[2] = 0.0f;
+		particles[side_particle].rest[0] = 0.1f;
+		particles[side_particle].rest[2] = 0.0f;
+
+		for (i = 0u; i < SILK_LEG_COLLIDER_COUNT; ++i)
+		{
+			const uint32_t leg = i / SILK_LEG_COLLIDER_ROWS;
+
+			colliders[i].center[0] = 0.0f;
+			colliders[i].center[1] = 0.0f;
+			colliders[i].center[2] = 1.0f;
+			for (j = 0u; j < SILK_LEG_COLLIDER_RADIAL_SAMPLES; ++j)
+				colliders[i].radial[j] = leg == 1u ? 0.20f + 0.001f * (float)j : 0.0f;
+		}
+
+		ID3D11DeviceContext_UpdateSubresource(
+			context, (ID3D11Resource *)input_buffers[0], 0u, NULL, particles, 0u, 0u);
+		ID3D11DeviceContext_UpdateSubresource(
+			context, (ID3D11Resource *)input_buffers[5], 0u, NULL, colliders, 0u, 0u);
+		cb.drag_enabled = 1u;
+		cb.drag_index = center_particle;
+		cb.drag_u = 0.5f;
+		cb.drag_v = 0.5f;
+		cb.drag_radius = 0.1f;
+		cb.drag_x = 0.0f;
+		cb.drag_y = 0.0f;
+		cb.drag_z = 0.0f;
+		cb.drag_origin_x = 0.0f;
+		cb.drag_origin_y = 0.0f;
+		cb.drag_origin_z = 0.0f;
+		cb.face_correction_pass = 0u;
+		cb.stitch_patch_enabled = 0u;
+		ID3D11DeviceContext_UpdateSubresource(
+			context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
+
+		ID3D11DeviceContext_CSSetShader(context, compute_shader, NULL, 0u);
+		ID3D11DeviceContext_CSSetConstantBuffers(context, 0u, 1u, &constant_buffer);
+		ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, input_srvs);
+		ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &output_uav, &initial_count);
+		ID3D11DeviceContext_Dispatch(context, (particle_count + 63u) / 64u, 1u, 1u);
+		ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, null_srvs);
+		ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &null_uav, NULL);
+		ID3D11DeviceContext_CSSetShader(context, NULL, NULL, 0u);
+		ID3D11DeviceContext_CopyResource(context, (ID3D11Resource *)staging_buffer, (ID3D11Resource *)output_buffer);
+		memset(&mapped, 0, sizeof(mapped));
+		hr = ID3D11DeviceContext_Map(context, (ID3D11Resource *)staging_buffer, 0u, D3D11_MAP_READ, 0u, &mapped);
+		if (FAILED(hr))
+		{
+			fprintf(stderr, "WARP radial-collider lookup readback failed (0x%08lx).\n", (unsigned long)hr);
+			goto cleanup;
+		}
+
+		{
+			const SilkParticle *result = (const SilkParticle *)mapped.pData;
+			const float center_position = result[center_particle].position[2];
+			const float side_position = result[side_particle].position[0];
+
+			if (fabsf(center_position - expected_center_radius) > 2.0e-4f ||
+				fabsf(side_position - expected_side_radius) > 2.0e-4f ||
+				fabsf(result[outside_particle].position[2] - particles[outside_particle].position[2]) > 1.0e-6f ||
+				fabsf(result[peer_particle].position[2] - particles[peer_particle].position[2]) > 1.0e-6f)
+			{
+				fprintf(stderr,
+						"WARP radial-collider lookup failed: center=%.6f/%.6f, side=%.6f/%.6f, "
+						"outside=%.6f, peer=%.6f.\n",
+						center_position,
+						expected_center_radius,
+						side_position,
+						expected_side_radius,
+						result[outside_particle].position[2] - particles[outside_particle].position[2],
+						result[peer_particle].position[2] - particles[peer_particle].position[2]);
+				ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
+				goto cleanup;
+			}
+		}
+		ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
+	}
+	printf("Leg radial-collider WARP regression OK: azimuth bins 64 and 96 resolve their distinct radii.\n");
 
 	/*
 	 * Use one isolated edge-midpoint contact. Both edge endpoints must receive
