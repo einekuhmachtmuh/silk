@@ -36,15 +36,15 @@ HTML 的 `clearLegSurface()` 使用 0–128 的同一角度索引邏輯。這不
 
 ## 文件同步
 
-- `docs/IMPLEMENT_DETAIL.md)：更新 §8.2 radial lookup 實作說明、§11 WARP regression 描述、§12 根因分析與 radial collision 狀態、§13 驗證限制。
-- `docs/SILK_REF.md)：更新 §5.4 的 0–128 angular sample coordinate 語意，以及 §14.7.5 的 Native mapping note；保留 HTML 原始行為說明。
-- `docs/LAST_WORK_REPORT.md)：依要求完整覆寫本報告，不 append 前次報告。
+- `docs/IMPLEMENT_DETAIL.md`：更新 §8.2 radial lookup 實作說明、§11 WARP regression 描述、§12 根因分析與 radial collision 狀態、§13 驗證限制。
+- `docs/SILK_REF.md`：更新 §5.4 的 0–128 angular sample coordinate 語意，以及 §14.7.5 的 Native mapping note；保留 HTML 原始行為說明。
+- `docs/LAST_WORK_REPORT.md`：依要求完整覆寫本報告，不 append 前次報告。
 
 ## 驗證狀態
 
 - 本次新修改尚未在本地 Windows UCRT64／目標 DirectX GPU 執行。
 - 上一輪對原始碼基準的 GitHub Actions workflow #707、#708 已成功；它們早於本次 radial lookup 修改，不能當成本次修改的 build 或 WARP 通過證據。
-- 本次提交後應由 GitHub Actions 執行 `bash scripts/build.sh release`、shader compilation、所有 WARP regression、incremental shader compilation 及 packaging；在該 run 完成前不宣稱通過。
+- 本次原始碼 commit `96bf511a732e6687b05341603c309923092b5564` 已觸發 GitHub Actions workflow #709（run `49677053223`）；本報告更新時狀態為 in progress。該 workflow 會執行 source formatting、`bash scripts/build.sh release`、shader compilation、所有 WARP regression、incremental shader compilation 及 packaging；在該 run 完成前不宣稱通過。
 - 即使新的 WARP radial regression 通過，也只證明測試 profile 的兩個 angular bins 讀取正確，不能代替實際非均勻腿部幾何的全角度驗收，也不能證明兩張既有截圖已修復。
 
 ## 尚未證明的事項
