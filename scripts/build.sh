@@ -26,7 +26,7 @@ fi
 
 case "$mode" in
     release)
-        make clean all package
+        make clean package
         ;;
     clean)
         make clean
