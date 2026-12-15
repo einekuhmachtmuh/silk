@@ -1,50 +1,52 @@
 # 最後工作報告
 
-日期：2026-12-15
+日期：2026-12-16
 
-## 本次基準與選定項目
+## 本次基準與結論
 
 - Repository：`einekuhmachtmuh/silk`
 - Branch：`native-d3d11-foundation`
-- 本次工作起始 HEAD：`6ad0315c2f2e28e994ce1deb95da4a237af38283`
-- 本次功能 commit：`4736fdf216cd65eadc060684a3942acea202d100`
-- CI Allman formatting commit：`bf66d8950de9ae7e92b63920c6ef788af626533b`（只調整 `win32_app.c` 的函式呼叫換行）
-- 原始參考頁面：`silk.html`，blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`（完整 43,937 行）
-- 依 `docs/IMPLEMENT_DETAIL.md` 第 12 章選定 **14.9 orthographic camera**：原生程式原本的 pitch clamp ±0.58 rad 明顯限制專案要求的自由垂直檢視，而且可在不更動布料／絲襪 solver 的情況下單獨修正。
+- 本次修正前 HEAD：`9762c1716db9383aa208e5386ef2b4f074160a47`
+- 本次功能／文件 commit：`845429d9af39b191965c824744f048ba55282777`
+- 參考原始頁面：`silk.html`，本次讀取 branch 上完整檔案；以 `clearPatchFaces()`（約 L43071–43130）及 `physics()`（約 L43132 起）作為主要比對範圍。
+- 第 12 章選定項目：`14.7 face-interior correction`。原因是使用者描述的異常位於受拉／未受拉區域交界，屬於幾何輪廓問題；相較材質 strain 或 reflex pose，face correction 與 patch 邊緣接觸幾何的關聯較直接。
 
-## 原始流程與數值判斷
+## 原始流程與 Native 差異
 
-`silk.html` 的 `positionCamera()` 將相機放在 yaw/pitch 球面位置，再 lookAt cameraFocus；原頁面的 orbit pitch 另受窄範圍限制，但本專案明確要求更自由的 pitch。native 的 `silk_renderer_build_look_at_matrix_lh()` 使用固定 world-up=(0,1,0)，其 right axis 由 world-up 與 forward 的叉積取得；視線精確垂直時該叉積退化。因此不採用 ±90°，而採 ±89.9°，保留 0.1° 的數值間隔。
+`silk.html` 的 `clearPatchFaces(patch, peer, positions)`：
+1. 迭代 `patch.contactFaces`，每個 quad 檢查三個 edge midpoint 與兩個 triangle centroid。
+2. sample 穿入 peer collider 時，把同一個 x/z 投影位移加到該 sample 的來源頂點。
+3. 最多執行三輪；每輪有接觸修正後，再對 `patch.nodes` 執行 own-leg 與 peer-leg radial projection。
+4. 原始 HTML 以 `patch.nodes` 成員資格限制更新，沒有對 face correction 乘上連續 patch weight。
 
-原頁面在固定 camera orientation 的 orthographic projection 下，pointer ray 與 camera-facing plane 的交點位移等於 camera right/up basis 乘以每 pixel 的 orthographic world scale。native `silk_renderer_calculate_drag_target()` 已採這個解析式，並保留相同的 camera-depth offset；因此本次不為形式相似而改寫拖曳數學，也不更動 GPU solver。
+Native `cloth_cs.hlsl` 採 GPU per-particle gather：每個 particle 收集其 incident quads 的 sample correction，平均後只寫回自己的 destination particle；透過 ping-pong buffers 保持單一 dispatch 的讀寫分離及唯一輸出 ownership。這與 HTML 的 serial in-place mutation 並非逐步數值等價。
 
-## 實際修改
+Native 另將平均 contact correction 乘上該 particle 的 `patch_weight`，使 patch 邊緣的修正隨拉力 influence 平滑衰減。這是原始 HTML 沒有的視覺穩定措施，不能宣稱是原始算法的直接等價實作；但它與此專案既有的 test11 邊界異常回歸測試相符，目的在避免受拉與未受拉區域間的幾何突變。
 
-- `src/renderer.h`：定義 `SILK_RENDERER_MAX_PITCH_RADIANS`（1.5690509975 rad）並公開共用 pitch clamp。
-- `src/renderer_pick.c`：實作 `silk_renderer_clamp_camera_pitch()`；有限值限制於 ±89.9°，NaN／Infinity 回到 0。pick、skirt drag 與 stocking drag basis 都使用相同 clamp。
-- `src/renderer.c`：camera transform 與 camera pan 使用同一限制，並在 camera transform 寫回正規化後的 renderer pitch。
-- `src/win32_app.c`：左鍵 orbit 不再限制於 ±0.58 rad；wheel distance 仍維持原有 [1,15]。
-- `tests/renderer_pick_test.c`、`Makefile`：新增 pitch 邊界、非有限輸入、遠大 yaw 與 pick／drag camera vector 有限性測試，納入 `all`。
-- `docs/IMPLEMENT_DETAIL.md`：更新相機控制、pick／drag 數學說明及第 12 章缺口判定。
-- `docs/SILK_REF.md`：同步記錄 native pitch 極限與數值理由。
-- 本文件依要求完整覆寫，不沿用或追加上一份報告內容。
+## 本次實際修改
 
-## 驗證結果
+- `shaders/cloth_cs.hlsl`：恢復 face-contact correction 乘上 `patch_weight_value` 的平滑 taper，並補上明確註解。未改動三輪 face-correction pass、GPU gather、ping-pong、particle ownership、shader ABI 或資源綁定。
+- `tools/shadercheck.c`：保留低權重 patch edge 測試場景，明確要求 edge pull weight 小於 core 的 10%，並驗證 edge correction 小於 core correction 的 25%；同時確認 patch 外粒子與另一腿粒子不變。這個測試用來保護 taper，而非把「接觸投影不得衰減」誤當成測試契約。
+- `docs/IMPLEMENT_DETAIL.md`：修正第 12 章的理由、Native 與 HTML 的差異、WARP regression 說明；明確標示 taper 是 Native 視覺穩定取捨，不是 HTML 原始行為。
+- `docs/SILK_REF.md`：修正 `clearPatchFaces()` 與 Native mapping note，避免把原始 HTML 的 patch membership 與 Native 的連續 taper 混為一談。
+- 本文件依要求完整覆寫，沒有追加上一份報告內容。
 
-GitHub Actions [Windows UCRT64 Make build #693](https://github.com/einekuhmachtmuh/silk/actions/runs/49582374924)（功能 commit `4736fdf216cd65eadc060684a3942acea202d100`）結論為 **success**：
+## 工作過程中的錯誤判斷與處置
 
-1. pinned formatter 安裝成功。
-2. Format and verify source style 成功，包含 `format_html.py --check`、clang-format dry-run、`bash -n scripts/build.sh` 與 `git diff --check`。
-3. Build and package 成功，執行 workflow 指定的 `bash scripts/build.sh release`；`all` 因而建置並執行 `check-renderer-pick` 及既有測試。
-4. Incremental shader compilation regression 成功。
-5. Portable artifact upload 成功。
+本次先前的 commit `0ff41f6b154716a7f54fc15ce4f8eee434f4a894` 曾移除 contact correction 的 patch-weight taper，並將測試改為要求低權重邊緣仍保有大幅 correction。歷史與 WARP regression 顯示，taper 原本就是針對受拉／未受拉邊界問題而設的保護措施；只根據 HTML 的演算法差異就移除它，忽略了專案優先考慮實際顯示效果的要求，這項判斷不成立。
 
-CI 的 formatting commit 僅把 `win32_app.c` 的 clamp function call 改成符合 formatter 的換行，沒有改變運算或控制邏輯。該 commit 為目前已核對的 branch head。
+該錯誤方向已在本次 commit 撤回。相關失敗 workflow #695/#696 是舊 regression 與錯誤新契約衝突；#697 在錯誤新契約下成功，不能作為目前恢復 taper 後的驗收證據。
 
-本工作容器沒有可用的 MinGW UCRT64 toolchain，且無法解析 GitHub 網域，因此未在本機執行 `scripts/build.sh`。本次亦未做實際 GPU adapter 上的 ±89.9° 畫面／操作驗收；CI 成功證明建置、測試與 package 流程通過，不等於已完成實機視覺驗收。
+## 驗證與限制
 
-## 尚未完成與限制
+- GitHub Actions #697（commit `55c0e28bd7b35de57c12e25a840260d35ae461ac`）曾成功完成 Windows UCRT64 format、`scripts/build.sh release`、incremental shader compilation regression 及 portable artifact upload；但它驗證的是移除 taper 的中間版本，不能代表本次最終 commit。
+- 本次最終 commit `845429d9af39b191965c824744f048ba55282777` 的 CI 尚待完成；在其結果出現前，不宣稱本次 build/test 通過。
+- 本工作環境沒有可用的 MinGW UCRT64 toolchain，未能在本機執行 `scripts/build.sh`。
+- 沒有實際目標 GPU 上的互動錄影或本次修正後畫面，因此不能宣稱 test11_1.png／test11_2.png 的形變已完全解決。WARP regression 只驗證合成 collider／particle 場景中的 shader 行為，不能替代實機視覺驗收。
+- 原始 HTML 的 serial in-place correction 與 Native gather／average 仍有順序及數值差異；本次只恢復並測試 taper，沒有證明兩者逐步數值等價。
 
-- 精確 ±90° 視線刻意不支援；固定 world-up 的 look-at basis 在該點有數學奇異性。
-- 第 12 章的 `14.7 reflex pose / body balance` 仍未實作。其變更會跨及 body mesh、CPU/GPU stocking particle state、collider rows、normals 與 buffer 同步；本次未將它與相機限制修正混成一個未經 state-transition 驗證的大型變更。
-- 本次未改動 yaw 累積、camera pan 位移公式、drag depth offset、physics、shader ABI 或 render pass。
+## 尚待處理
+
+1. 等待本次最終 commit 的 Windows UCRT64 CI；若失敗，依實際 log 修正。
+2. 在目標 GPU 上重現 test11 拖曳姿勢，對照修正前後 patch 邊界的輪廓與粒子位移；若仍有折角，下一步應分析 gather 平均與 serial vertex mutation 的分配差異，而不是直接移除 taper。
+3. 在沒有上述實機證據前，不擴大修改 reflex pose、strain、材質或其他 solver 分支。
