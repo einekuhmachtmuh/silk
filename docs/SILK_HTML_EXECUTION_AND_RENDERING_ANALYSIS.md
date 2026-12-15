@@ -35,9 +35,9 @@ Three.js 區段約 36,941 行，是打包的第三方引擎程式，不是 silk 
 
 ### 1.3 符號、座標及計算責任
 
-模型空間以三維分量有序組表示位置及向量：$p=(p_x,p_y,p_z)$。二維參數或螢幕位置以有序對表示：$u=(u_1,u_2)$。向量加法、純量乘法、內積、外積及範數分別記為 $a+b$、$\lambda a$、$a\cdot b$、$a\times b$ 及 $\lVert a\rVert$；非零向量的單位化為 $\hat a=a/\lVert a\rVert$。若範數為零，必須使用本文對應段落明列的 fallback，不定義零向量的單位化。
+模型空間以三維分量有序組表示位置及向量：$`p=(p_x,p_y,p_z)`$。二維參數或螢幕位置以有序對表示：$`u=(u_1,u_2)`$。向量加法、純量乘法、內積、外積及範數分別記為 $`a+b`$、$`\lambda a`$、$`a\cdot b`$、$`a\times b`$ 及 $`\lVert a\rVert`$；非零向量的單位化為 $`\hat a=a/\lVert a\rVert`$。若範數為零，必須使用本文對應段落明列的 fallback，不定義零向量的單位化。
 
-本文以 $u,v$ 表示曲面參數，$i,j,k$ 表示離散頂點、網格列／行或樣本索引，$t$ 表示插值參數或時間，$n$ 表示表面法線，$d$ 表示位移，$w$ 表示權重。不同段落會重新指出其索引範圍與含義。模型座標的數值單位是頁面自訂的 model-space unit；原始碼沒有提供可普遍套用的公尺／公分換算，因此本文不擅自換算成實際長度。
+本文以 $`u,v`$ 表示曲面參數，$`i,j,k`$ 表示離散頂點、網格列／行或樣本索引，$`t`$ 表示插值參數或時間，$`n`$ 表示表面法線，$`d`$ 表示位移，$`w`$ 表示權重。不同段落會重新指出其索引範圍與含義。模型座標的數值單位是頁面自訂的 model-space unit；原始碼沒有提供可普遍套用的公尺／公分換算，因此本文不擅自換算成實際長度。
 
 本頁的主要計算責任如下：
 
@@ -100,7 +100,7 @@ renderer 初始化參數為 alpha、antialias、high-performance power preferenc
 
 ### 3.1 共通 CanvasTexture
 
-createTextiles(renderer) 以 2D canvas 畫出 tile，再將 canvas 包裝為 THREE.CanvasTexture。主要 tile 使用 RepeatWrapping，讓 UV 超出 $[0,1]$ 時週期性重複。anisotropy 依 renderer 支援上限裁切，通常最多 8；絲襪破損 mask 的 anisotropy 上限另為 4。
+createTextiles(renderer) 以 2D canvas 畫出 tile，再將 canvas 包裝為 THREE.CanvasTexture。主要 tile 使用 RepeatWrapping，讓 UV 超出 $`[0,1]`$ 時週期性重複。anisotropy 依 renderer 支援上限裁切，通常最多 8；絲襪破損 mask 的 anisotropy 上限另為 4。
 
 Canvas texture 的圖案建立在 CPU，後續由 Three.js 將 texture 上傳至 GPU。這些 CanvasTexture 並不是每個 fragment 重新生成圖案。
 
@@ -112,7 +112,7 @@ Canvas texture 的圖案建立在 CPU，後續由 Three.js 將 texture 上傳至
 
 ### 3.3 格紋與刷毛羊毛
 
-tartan tile 以 256×256 pixel buffer 逐點產生。半組 warp sett 由固定的 count／dye 列表構成，再反轉鏡像形成完整週期。每個 texel 根據 $(x+y)\bmod 8$ 選擇 warp／weft 的混合比，並加入像素奇偶造成的微小 nap 偏移。這是程式化格紋，不是外部照片。
+tartan tile 以 256×256 pixel buffer 逐點產生。半組 warp sett 由固定的 count／dye 列表構成，再反轉鏡像形成完整週期。每個 texel 根據 $`(x+y)\bmod 8`$ 選擇 warp／weft 的混合比，並加入像素奇偶造成的微小 nap 偏移。這是程式化格紋，不是外部照片。
 
 brushed wool tile 為 512×512。它先以固定 seed 的 32-bit linear congruential generator 產生可重現的 pseudo-random sequence，再根據 warp、weft 的週期函數建立底層色彩；其後繪製 17,500 條具曲率的 fibre stroke，其中最後 1,250 條使用更長、更亮的 raised-fibre 分布。纖維若跨越 tile 邊界，會複製到相對邊界，避免 repeat 時出現斷線。RGB channel 被 shader 分別用來表示 yarn tone、pile height、raised fibre／coverage 類資訊；其真正使用方式依 flannel() 及 skirtPile shader 而定。
 
@@ -133,7 +133,7 @@ wardrobe 回傳 brushed wool、四種 stockings 及四種 skirts。初始 fabric
 
 腿部 profile、torso sections、thigh arch、leg opening、folds 及 seat sections 都以離散 landmark 建立，再使用共通 curveSlopes() 和 sampleCurve() 取得連續曲線。
 
-令 landmark 為 $(x_i,y_i)$，其中 $x_i$ 嚴格遞增。相鄰 secant slope 定義為 $a_i=(y_i-y_{i-1})/(x_i-x_{i-1})$ 及 $b_i=(y_{i+1}-y_i)/(x_{i+1}-x_i)$。若兩側 slope 符號不一致或任一為零，節點 tangent 設為零，避免局部反向過衝；否則使用 weighted harmonic mean。令 $h_0=x_i-x_{i-1}$、$h_1=x_{i+1}-x_i$、$w_0=2h_1+h_0$、$w_1=h_1+2h_0$，則：
+令 landmark 為 $`(x_i,y_i)`$，其中 $`x_i`$ 嚴格遞增。相鄰 secant slope 定義為 $`a_i=(y_i-y_{i-1})/(x_i-x_{i-1})`$ 及 $`b_i=(y_{i+1}-y_i)/(x_{i+1}-x_i)`$。若兩側 slope 符號不一致或任一為零，節點 tangent 設為零，避免局部反向過衝；否則使用 weighted harmonic mean。令 $`h_0=x_i-x_{i-1}`$、$`h_1=x_{i+1}-x_i`$、$`w_0=2h_1+h_0`$、$`w_1=h_1+2h_0`$，則：
 
 $$
 m_i=\frac{w_0+w_1}{w_0/a_i+w_1/b_i}
@@ -141,7 +141,7 @@ $$
 
 對被插值的 ordinate（k>0），兩端 tangent 採相鄰單側 secant；資料第 0 欄是獨立變數，其 tangent 在程式中回傳 0，且 sampleCurve() 不以它作為 ordinate。內部節點採 weighted harmonic mean 並在相鄰 secant 反號或為零時設零 tangent，降低局部過衝；本文不把這個有限規則擴張成任意資料集的全域 shape-preserving 或曲率最小保證。
 
-在區間 $[x_i,x_{i+1}]$ 內，令 $h=x_{i+1}-x_i$、$t=(x-x_i)/h$、$q=t^2$，並將 t 裁切到 $[0,1]$。取樣值為：
+在區間 $`[x_i,x_{i+1}]`$ 內，令 $`h=x_{i+1}-x_i`$、$`t=(x-x_i)/h`$、$`q=t^2`$，並將 t 裁切到 $`[0,1]`$。取樣值為：
 
 $$
 f(x)=(2t^3-3t^2+1)y_i+(t^3-2t^2+t)hm_i+(-2t^3+3t^2)y_{i+1}+(t^3-t^2)hm_{i+1}
@@ -151,7 +151,7 @@ $$
 
 ### 4.2 smoothstep 與 Gaussian field
 
-幾何過渡大量使用 cubic smoothstep。當 $b>a$ 時，令 $t=\min(1,\max(0,(x-a)/(b-a)))$：
+幾何過渡大量使用 cubic smoothstep。當 $`b>a`$ 時，令 $`t=\min(1,\max(0,(x-a)/(b-a)))`$：
 
 $$
 S(a,b,x)=t^2(3-2t)
@@ -159,11 +159,11 @@ $$
 
 其一階導數在兩端為零，適合用來做區域權重淡入淡出；若 a=b，原始公式會除以零，因此呼叫端應保證上下界不同。頁面各主要呼叫使用不同且有序的界限。
 
-局部形狀常用 Gaussian bell：對中心 c、寬度 w，$G(x;c,w)=\exp(-((x-c)/w)^2)$。這裡 w 必須非零且正值。它被用於膝蓋、肌肉、腰臀、摺線、材質噪聲及接觸區域的局部控制。
+局部形狀常用 Gaussian bell：對中心 c、寬度 w，$`G(x;c,w)=\exp(-((x-c)/w)^2)`$。這裡 w 必須非零且正值。它被用於膝蓋、肌肉、腰臀、摺線、材質噪聲及接觸區域的局部控制。
 
 ### 4.3 參數網格、triangle topology 與法線
 
-grid(U,V,point,side) 對 $u=i/U$、$v=j/V$ 建立 $(U+1)(V+1)$ 個頂點。每個 quad 使用固定對角線分成兩個 triangle，頂點索引分別為 $(a,a+1,b+1)$ 及 $(a,b+1,b)$，其中 $a=j(U+1)+i$、$b=a+U+1$。特定腿部網格在 medial saddle 區會跳過指定 cells，避免保留應由中間 saddle mesh 接合的內側面。
+grid(U,V,point,side) 對 $`u=i/U`$、$`v=j/V`$ 建立 $`(U+1)(V+1)`$ 個頂點。每個 quad 使用固定對角線分成兩個 triangle，頂點索引分別為 $`(a,a+1,b+1)`$ 及 $`(a,b+1,b)`$，其中 $`a=j(U+1)+i`$、$`b=a+U+1`$。特定腿部網格在 medial saddle 區會跳過指定 cells，避免保留應由中間 saddle mesh 接合的內側面。
 
 UV 與位置是一對一 vertex attribute；同一個幾何位置若屬不同 UV chart，仍可以是不同 vertex。這是 stocking rise 需要額外 stitch identity 的原因。
 
@@ -171,13 +171,13 @@ UV 與位置是一對一 vertex attribute；同一個幾何位置若屬不同 UV
 
 ### 4.4 Barycentric interpolation
 
-若 triangle 頂點為 $p_0,p_1,p_2$，點位於其平面內且權重非負時，其內點可表為：
+若 triangle 頂點為 $`p_0,p_1,p_2`$，點位於其平面內且權重非負時，其內點可表為：
 
 $$
 p=\lambda_0p_0+\lambda_1p_1+\lambda_2p_2,\qquad \lambda_0+\lambda_1+\lambda_2=1
 $$
 
-$\lambda_i$ 是 barycentric weights。原始碼在 ray hit 後用 Three.js Triangle.getBarycoord() 求權重；briefs、hem attachment、skirt pin 等也用相同概念將三角形表面點映射至來源幾何或 simulation nodes。退化 triangle 沒有唯一 barycentric solution；本頁幾何正常建構時依賴非退化 triangle，部分自訂投影路徑另有 determinant threshold，未達 threshold 就跳過該投影。
+$`\lambda_i`$ 是 barycentric weights。原始碼在 ray hit 後用 Three.js Triangle.getBarycoord() 求權重；briefs、hem attachment、skirt pin 等也用相同概念將三角形表面點映射至來源幾何或 simulation nodes。退化 triangle 沒有唯一 barycentric solution；本頁幾何正常建構時依賴非退化 triangle，部分自訂投影路徑另有 determinant threshold，未達 threshold 就跳過該投影。
 
 ## 5. 身體、腿及骨盆曲面建立
 
@@ -197,7 +197,7 @@ halfPelvis() 把腿上端的圓柱參數區域轉接到骨盆的半環曲面；�
 
 ### 5.3 thighSurface 的橫截面與局部解剖形狀
 
-腿部網格使用 $U=128$ 個環向 subdivisions、$V=140$ 個高度 subdivisions。對每個 $(u,v)$，先以 $a=(u-0.5)2\pi$ 得到 $s=\sin a$、$c=\cos a$，再讀取 profile 半徑及腿部中心，建立圓周截面。
+腿部網格使用 $`U=128`$ 個環向 subdivisions、$`V=140`$ 個高度 subdivisions。對每個 $`(u,v)`$，先以 $`a=(u-0.5)2\pi`$ 得到 $`s=\sin a`$、$`c=\cos a`$，再讀取 profile 半徑及腿部中心，建立圓周截面。
 
 截面不是單純橢圓。前側加入 patella facet、quad、tibial ridge、thigh plane；凹陷項包含 knee recess、tendon；後側加入 popliteal、hamstring、calf heads；另有 calf、condyle 等項目。每個項目都以 y、medial coordinate 的 Gaussian／smoothstep 權重局部化。這些變形在 thighSurface() 生成位置時完成。
 
@@ -278,14 +278,14 @@ briefs 的 waist 及 leg openings 最後使用 bind() 生成截面厚度。每�
 
 所有主要 shader 共用下列函式：
 
-- band(phase)：週期 cosine weave function，乘上依 fwidth(phase) 的 exponential footprint attenuation。令 q 為傳入的 phase，則 $B(q)=\cos(2\pi q)\exp(-3.2\,fwidth(q)^2)$。遠離鏡頭時降低超出 pixel sampling frequency 的高頻線條，抑制 aliasing。
-- hash()、noise()：hash 將 fractional coordinate 映成 scalar pseudo-random value；noise 先以 $f\leftarrow f^2(3-2f)$ 平滑 cell 內座標，再對四個 lattice hash 值做 bilinear interpolation。
-- bell()：Gaussian scalar field，$G(x;c,r)=\exp(-((x-c)/r)^2)$；r 為正的空間尺度。
+- band(phase)：週期 cosine weave function，乘上依 fwidth(phase) 的 exponential footprint attenuation。令 q 為傳入的 phase，則 $`B(q)=\cos(2\pi q)\exp(-3.2\,fwidth(q)^2)`$。遠離鏡頭時降低超出 pixel sampling frequency 的高頻線條，抑制 aliasing。
+- hash()、noise()：hash 將 fractional coordinate 映成 scalar pseudo-random value；noise 先以 $`f\leftarrow f^2(3-2f)`$ 平滑 cell 內座標，再對四個 lattice hash 值做 bilinear interpolation。
+- bell()：Gaussian scalar field，$`G(x;c,r)=\exp(-((x-c)/r)^2)`$；r 為正的空間尺度。
 - hemLight()：按 world point 的 polar azimuth 取樣 edgeTexture，還原 skirt hem height、radius 與 air gap，再計算布料下方的 illumination transition。
 - studioDirection()、keyLight()、edgeLight()、sightLine()：定義固定 studio light、檢視燈及 camera viewing direction。
 - seatCavity()、seatContact()：根據位置及 normal 對骨盆／腿後側遮蔽與接觸區域做 lighting attenuation。
 
-hemLight() 取樣的是短裙 edgeTexture，不等同 shadow map。令取樣 channel 為 $(e_h,e_r)$，令 $r=(p_x,p_z+0.048)$，則 $h=2.1+1.9e_h$、$a=\min(0.55,\max(0,1.95e_r-\lVert r\rVert))$、$b=h-p_y$。它先計算 legacy illumination：
+hemLight() 取樣的是短裙 edgeTexture，不等同 shadow map。令取樣 channel 為 $`(e_h,e_r)`$，令 $`r=(p_x,p_z+0.048)`$，則 $`h=2.1+1.9e_h`$、$`a=\min(0.55,\max(0,1.95e_r-\lVert r\rVert))`$、$`b=h-p_y`$。它先計算 legacy illumination：
 $$
 L_0=0.50+0.36S(-0.018,0.11+0.36a,b)+0.14S(0.012,0.05+0.18a,b)
 $$
@@ -293,7 +293,7 @@ $$
 $$
 \eta=0.10+0.59a,\qquad L_1=0.52+0.12a+0.43S(-\eta,0.25+\eta,b)+0.05S(0,\eta,b)
 $$
-最終值為 $L=(1-S(2.64,2.99,p_y))L_0+S(2.64,2.99,p_y)\min(1,L_1)$。這是依最低裙擺輪廓估算的解析式陰影／透光邊界近似。
+最終值為 $`L=(1-S(2.64,2.99,p_y))L_0+S(2.64,2.99,p_y)\min(1,L_1)`$。這是依最低裙擺輪廓估算的解析式陰影／透光邊界近似。
 
 ### 7.3 Skin material
 
@@ -301,7 +301,7 @@ photo、grain、dermis 三個 raster textures 以 data URI 內嵌於 HTML，再�
 
 skinAtUV() 讀取 dermis 的不同尺度 sample，分出 blood／perfusion、pigment 及 follicle height 等 channel，組成 albedo；grain sample 與 dermis blue-channel 差分形成 tangent／bitangent slope，擾動 skin normal。roughness 由 dryness、field 與 broad sample 混合並 clamp 至 0.37…0.64。
 
-令 N、V、L 為單位 normal、view、light 向量，$H=(V+L)/\lVert V+L\rVert$，$n_l=\max(0,N\cdot L)$、$n_v=\max(0.025,N\cdot V)$、$n_h=\max(0,N\cdot H)$。若 roughness 為 r，則 $\alpha_2=r^4+0.017$、$q=n_h^2(\alpha_2-1)+1$，shader 的 distribution、visibility 與 Fresnel 分別為：
+令 N、V、L 為單位 normal、view、light 向量，$`H=(V+L)/\lVert V+L\rVert`$，$`n_l=\max(0,N\cdot L)`$、$`n_v=\max(0.025,N\cdot V)`$、$`n_h=\max(0,N\cdot H)`$。若 roughness 為 r，則 $`\alpha_2=r^4+0.017`$、$`q=n_h^2(\alpha_2-1)+1`$，shader 的 distribution、visibility 與 Fresnel 分別為：
 $$
 D=\frac{\alpha_2}{\pi q^2},\qquad
 G=\frac{0.5}{\max(0.001,n_v\sqrt{n_l^2(1-\alpha_2)+\alpha_2}+n_l\sqrt{n_v^2(1-\alpha_2)+\alpha_2})}
@@ -336,19 +336,19 @@ $$
 r(e)=\frac{1}{1+2.65\min(5,\max(0,e))}
 $$
 
-其中 e 是頂點 stretch attribute。拉伸越大，保留的纖維 coverage 越小。絲襪 density 再加入 knit、slub、loops、tear lip、pattern coverage 及 denier 相關項目。非 patterned fabric 使用 thin-sheet 轉換；patterned fabric 使用 yarn coverage 與 thread relief。令 $\tilde{\rho}$ 為已加入 knit、slub、loops 及 tear-lip 後、進行 thin-sheet 轉換前的 density，p 為 patterned uniform，K 為 stretchedKnit，$r(e)$ 為 fiber retention。兩種 coverage 分別為：
+其中 e 是頂點 stretch attribute。拉伸越大，保留的纖維 coverage 越小。絲襪 density 再加入 knit、slub、loops、tear lip、pattern coverage 及 denier 相關項目。非 patterned fabric 使用 thin-sheet 轉換；patterned fabric 使用 yarn coverage 與 thread relief。令 $`\tilde{\rho}`$ 為已加入 knit、slub、loops 及 tear-lip 後、進行 thin-sheet 轉換前的 density，p 為 patterned uniform，K 為 stretchedKnit，$`r(e)`$ 為 fiber retention。兩種 coverage 分別為：
 $$
 \rho_s=1-(1-\min(0.992,\max(0.001,\tilde{\rho})))^{r(e)},\qquad
 \rho_p=\tilde{\rho}(0.60r(e)+0.40\sqrt{r(e)})
 $$
-最終 density 為 $\rho_f=(1-p)\rho_s+p\rho_p+0.094K(1-r(e))\sqrt{r(e)}(1-p)$；fragment alpha 為 $\alpha=\min(0.98,\max(0,\rho_f I))$，其中 I 是 integrity mask 的 surviving-yarn channel。
+最終 density 為 $`\rho_f=(1-p)\rho_s+p\rho_p+0.094K(1-r(e))\sqrt{r(e)}(1-p)`$；fragment alpha 為 $`\alpha=\min(0.98,\max(0,\rho_f I))`$，其中 I 是 integrity mask 的 surviving-yarn channel。
 
-黑色與 ivory dye 分別選擇不同 base color。反射方向性由 UV screen derivatives 建立切線，投影 restWale 到表面切平面，再計算 wale／course frame。令 $W$ 為 wale 單位切線、$T=W\times N$ 為 course frame、$H=(L+V)/\lVert L+V\rVert$，則 stripReflection() 計算：
+黑色與 ivory dye 分別選擇不同 base color。反射方向性由 UV screen derivatives 建立切線，投影 restWale 到表面切平面，再計算 wale／course frame。令 $`W`$ 為 wale 單位切線、$`T=W\times N`$ 為 course frame、$`H=(L+V)/\lVert L+V\rVert`$，則 stripReflection() 計算：
 $$
 s=\left(\frac{H\cdot T}{w},\frac{H\cdot W}{\ell}\right),\qquad
 R=\exp(-s\cdot s)S(-0.15,0.30,N\cdot L)S(0.16,0.70,N\cdot H)
 $$
-其中 w 與 $\ell$ 分別是 course、wale 方向的 lobe width。softbox、silk lobe 及 rim light 分別相加。這是各向異性 yarn highlight，而不是 isotropic Phong highlight。
+其中 w 與 $`\ell`$ 分別是 course、wale 方向的 lobe width。softbox、silk lobe 及 rim light 分別相加。這是各向異性 yarn highlight，而不是 isotropic Phong highlight。
 
 patterned material 另外由 yarn coverage 的 screen derivative 推算坡度，再沿 surface normal 偏移，形成微細 thread relief。當圖案細節已小於 screen pixel 時，fwidth 會降低該細節的可見度，避免遠距離 moiré。
 
@@ -364,7 +364,7 @@ skirtPile 重用 skirt geometry，vertex position 沿 normal 偏移 .0048；frag
 
 ### 8.1 fittedPleat 幾何
 
-短裙 render grid 為 576 columns × 36 rows，即 $(576+1)(36+1)=21,349$ 個 render vertices。u 跨 18 個 pleat sectors；v=0 位於下方 hem、v=1 位於 waistband seam。每一 sector 依 fold landmarks 建立 phase warp，另加多組週期 sinusoid 產生褶線偏移及 panel sag。fold landmarks 為 $(0,0,0.035)$、$(0.065,0.061,0.027)$、$(0.14,0.108,0.002)$、$(0.24,0.151,-0.095)$、$(0.30,0.196,-0.109)$、$(0.40,0.29,-0.045)$、$(0.50,0.40,-0.012)$、$(0.67,0.56,0.008)$、$(0.86,0.82,0.021)$、$(1,1,0.035)$；三個分量分別是 phase parameter、fold phase、fold depth sample。第二分量以 Hermite curve 產生 $F(f)$，第三分量經 $(x+0.109)/0.144$ 正規化為 $F_d=foldDepth(f)$。pleating amount 為 $A(v)=(0.99-0.42S(0.36,1,v))(1-S(0.82,1,v))$。令 $s=\min(17,\lfloor18u\rfloor)$、$f=18u-s$，則：
+短裙 render grid 為 576 columns × 36 rows，即 $`(576+1)(36+1)=21,349`$ 個 render vertices。u 跨 18 個 pleat sectors；v=0 位於下方 hem、v=1 位於 waistband seam。每一 sector 依 fold landmarks 建立 phase warp，另加多組週期 sinusoid 產生褶線偏移及 panel sag。fold landmarks 為 $`(0,0,0.035)`$、$`(0.065,0.061,0.027)`$、$`(0.14,0.108,0.002)`$、$`(0.24,0.151,-0.095)`$、$`(0.30,0.196,-0.109)`$、$`(0.40,0.29,-0.045)`$、$`(0.50,0.40,-0.012)`$、$`(0.67,0.56,0.008)`$、$`(0.86,0.82,0.021)`$、$`(1,1,0.035)`$；三個分量分別是 phase parameter、fold phase、fold depth sample。第二分量以 Hermite curve 產生 $`F(f)`$，第三分量經 $`(x+0.109)/0.144`$ 正規化為 $`F_d=foldDepth(f)`$。pleating amount 為 $`A(v)=(0.99-0.42S(0.36,1,v))(1-S(0.82,1,v))`$。令 $`s=\min(17,\lfloor18u\rfloor)`$、$`f=18u-s`$，則：
 $$
 \phi=f+A(F(f)-f),\qquad b=\frac{2\pi(s+\phi)}{18},\qquad d=1-v
 $$
@@ -384,14 +384,14 @@ $$
 $$
 y=2.978+(y_s-2.978)v+d^{1.35}(0.56A_r+0.68A_s+0.012(1-F_d)+A_h)
 $$
-其中 $y_s$ 是方向 $(n_x,n_z)$ 的 waist seam height；$A_r=0.047\sin(3a+0.45)+0.024\sin(5a-1.1)+0.013\cos(8a)$；$A_s=-0.032\sin^2(\pi\min(1,\max(0,(f-0.29)/0.71)))$；$F_d$ 為 foldDepth(f)；$A_h=-0.054+0.015(1-\cos a)+0.008\sin^2a$。
-令 $h$ 為呼叫 `dressHull.sample(nx, y, zc + nz, true)` 所得的 hanging-field 取樣值再加上 0.023；fold lip 為 $l=0.128A(0.94+0.06\sin(3b+0.4))$，gutter 為 $g=r_0-0.099A$，則 valley radius 與 layer separation 為：
+其中 $`y_s`$ 是方向 $`(n_x,n_z)`$ 的 waist seam height；$`A_r=0.047\sin(3a+0.45)+0.024\sin(5a-1.1)+0.013\cos(8a)`$；$`A_s=-0.032\sin^2(\pi\min(1,\max(0,(f-0.29)/0.71)))`$；$`F_d`$ 為 foldDepth(f)；$`A_h=-0.054+0.015(1-\cos a)+0.008\sin^2a`$。
+令 $`h`$ 為呼叫 `dressHull.sample(nx, y, zc + nz, true)` 所得的 hanging-field 取樣值再加上 0.023；fold lip 為 $`l=0.128A(0.94+0.06\sin(3b+0.4))`$，gutter 為 $`g=r_0-0.099A`$，則 valley radius 與 layer separation 為：
 $$
 r_v=\frac{g+h+\sqrt{(g-h)^2+0.035^2}}{2},\qquad
 \delta=\min(l,\max(0.034A,r_0+0.023A-r_v)),\qquad
 r=r_v+\delta F_d
 $$
-最後以 waistFit(y) 將半徑混合至 fittedWaistRadius(y,n_x,n_z)+seamThickness。position 為 $(n_xr,y,z_c+n_zr)$。
+最後以 waistFit(y) 將半徑混合至 fittedWaistRadius(y,n_x,n_z)+seamThickness。position 為 $`(n_xr,y,z_c+n_zr)`$。
 
 ### 8.2 dressHull 的 polar envelope
 
@@ -405,7 +405,7 @@ $$
 h_k=\max_{p\in P}(q_k\cdot p)
 $$
 
-對要查詢的方向 q，程式只考慮 dot 大於 .05 的 support direction，取 $h_k/(q\cdot q_k)$ 的最小值作 convex hull radius 近似。之後與實際 surface、brief／stocking liners 取最大值，再扣除 bridge allowance 並加 padding。這是離散 support-plane envelope，並非連續曲面精確 Minkowski sum。
+對要查詢的方向 q，程式只考慮 dot 大於 .05 的 support direction，取 $`h_k/(q\cdot q_k)`$ 的最小值作 convex hull radius 近似。之後與實際 surface、brief／stocking liners 取最大值，再扣除 bridge allowance 並加 padding。這是離散 support-plane envelope，並非連續曲面精確 Minkowski sum。
 
 hanging 另由下往上遞迴，確保下層裙面沿每個 azimuth 不會穿回上方的 widest support；其目的為讓 hanging panel 從髖部支撐處自然往下延續，而非沿臀部 crease 貼回去。
 
@@ -417,7 +417,7 @@ deposit(x,y,z) 將 tights patch 的變形節點向 hull contact field 投影。�
 
 ### 8.4 waistband、hem facing 與 abdomen
 
-waistband top 是以方向 nx/nz 決定的非水平曲線。waistRadius 以 torso section 的橢圓截面求 ray radius。令橢圓半寬為 w、半深為 d、中心 z 為 c，射線方向 $(n_x,n_z)$ 為單位向量，$o=z_c-c$，則 $A=n_x^2/w^2+n_z^2/d^2$、$B=o n_z/d^2$，外側交點半徑為：
+waistband top 是以方向 nx/nz 決定的非水平曲線。waistRadius 以 torso section 的橢圓截面求 ray radius。令橢圓半寬為 w、半深為 d、中心 z 為 c，射線方向 $`(n_x,n_z)`$ 為單位向量，$`o=z_c-c`$，則 $`A=n_x^2/w^2+n_z^2/d^2`$、$`B=o n_z/d^2`$，外側交點半徑為：
 $$
 r_w=\frac{-B+\sqrt{B^2+A(1-o^2/d^2)}}{A}
 $$
@@ -433,14 +433,14 @@ abdomenGeometry 為 168×100 grid，將較高 topology density 放在 navel 區�
 
 ### 9.1 Simulation topology 與 rest state
 
-drape solver 在 skirt render mesh 之外建立較稀疏的 simulation grid。folds 有 10 個 landmarks，排除最後一個週期 endpoint 後有 9 個 phases；水平節點數 $N=18\times9=162$，垂直節點數 $M=18$，總節點數 $N(M+1)=3,078$。水平 index 週期 wrap；垂直 index 的 j=0 是 hem、j=M 是 waistband，腰側節點因 mobility 權重趨近零而固定。
+drape solver 在 skirt render mesh 之外建立較稀疏的 simulation grid。folds 有 10 個 landmarks，排除最後一個週期 endpoint 後有 9 個 phases；水平節點數 $`N=18\times9=162`$，垂直節點數 $`M=18`$，總節點數 $`N(M+1)=3,078`$。水平 index 週期 wrap；垂直 index 的 j=0 是 hem、j=M 是 waistband，腰側節點因 mobility 權重趨近零而固定。
 
-每節點保存 rest、current pos、previous pos、mobility、hem weight、collision clearance 及四個方向的 neighbor indices。初始 position 由 fittedPleat 直接取樣。令水平差向量為 $t_i$、垂直差向量為 $s_i$，則節點面積估計為 $A_i=0.25\lVert t_i\times s_i\rVert$，平均面積為 $\bar A=\frac{1}{N(M+1)}\sum_i A_i$。令 row index 為 j，程式使用 inverse-density／air-response factor $R_i=1/(1.22+0.93\exp(-j/1.35))$，mobility 為：
+每節點保存 rest、current pos、previous pos、mobility、hem weight、collision clearance 及四個方向的 neighbor indices。初始 position 由 fittedPleat 直接取樣。令水平差向量為 $`t_i`$、垂直差向量為 $`s_i`$，則節點面積估計為 $`A_i=0.25\lVert t_i\times s_i\rVert`$，平均面積為 $`\bar A=\frac{1}{N(M+1)}\sum_i A_i`$。令 row index 為 j，程式使用 inverse-density／air-response factor $`R_i=1/(1.22+0.93\exp(-j/1.35))`$，mobility 為：
 $$
 m_i=\min(1,\max(0,7(0.97-v_i)))\,
 \min(1.32,\max(0.55,\bar A/\max(0.00001,A_i)))R_i
 $$
-hem weight 為 $h_i=(1-v_i)^{1.27}$，因此它在下方 hem 最大，往 waistband 逐步降至零；mobility 則在 waistband 一側 $v_i\geq0.97$ 降至零。clearance 為 $c_i=0.016\\,foldDepth(phase_i)\\,pleating(v_i)$。hem weight 與 mobility 不是同一個量；額外的 row-dependent airResponse 也降低 hem 區域的空氣力回應。
+hem weight 為 $`h_i=(1-v_i)^{1.27}`$，因此它在下方 hem 最大，往 waistband 逐步降至零；mobility 則在 waistband 一側 $`v_i\geq0.97`$ 降至零。clearance 為 $`c_i=0.016\\,foldDepth(phase_i)\\,pleating(v_i)`$。hem weight 與 mobility 不是同一個量；額外的 row-dependent airResponse 也降低 hem 區域的空氣力回應。
 
 每條 link 保存兩端 node、rest length 及 stiffness。水平相鄰節點的 stiffness 為 .86；水平隔一個節點為 .21；跨一個 pleat phase group 的記憶連接為 .042；垂直相鄰節點為 .95；兩條斜向 shear links 各為 .38；垂直隔一 row 的 bending link 為 .35。因此 solver 並非只用水平／垂直 structural springs；它有 shear、bend 及跨 fold phase 的軟連結。
 
@@ -448,7 +448,7 @@ hem weight 為 $h_i=(1-v_i)^{1.27}$，因此它在下方 hem 最大，往 waistb
 
 每個 skirt render vertex 依 UV 找到 sector、phase 及垂直 cell，映射至四個 simulation nodes；其權重為 bilinear weights。render position 之後以四個節點相對 rest position 的位移加權累加，不直接把整個 render mesh 當成 solver 粒子。
 
-若 render vertex 基準位置為 $r_i$，四個關聯 simulation nodes 為 $q_{i,k}$，權重為 $w_{i,k}$，simulation 位移為 $d_{i,k}=q_{i,k}-q^{rest}_{i,k}$，則：
+若 render vertex 基準位置為 $`r_i`$，四個關聯 simulation nodes 為 $`q_{i,k}`$，權重為 $`w_{i,k}`$，simulation 位移為 $`d_{i,k}=q_{i,k}-q^{rest}_{i,k}`$，則：
 
 $$
 r_i^{current}=r_i+\sum_{k=0}^{3}w_{i,k}d_{i,k},\qquad \sum_{k=0}^{3}w_{i,k}=1
@@ -464,23 +464,23 @@ stillAir 勾選時 windStrength 為 0；一般為 1，reduced-motion 時為 .32�
 
 ### 9.4 Verlet integration 及外力
 
-每個可動 node 的初始 acceleration 包含 y 方向 gravity -7.15。若有 wind，依鄰節點差向量估計 surface normal；由 wind vector 減去目前 Verlet velocity，取其 normal component 得 normalSpeed。pressure 為 $P=\min(60,\max(-60,1.85s_n|s_n|))$，其中 $s_n$ 是相對空氣速度在表面 normal 上的分量；drag magnitude 為 $0.49s$，lift 為 $0.73h^2s^2$，其中 s 是 local gust speed、h 是 hem weight；radial outward coefficient 為 $0.50L/\max(0.01,r)$。wind force 分量依 airResponse 加權組合 pressure、drag、lift 及 outward force。
+每個可動 node 的初始 acceleration 包含 y 方向 gravity -7.15。若有 wind，依鄰節點差向量估計 surface normal；由 wind vector 減去目前 Verlet velocity，取其 normal component 得 normalSpeed。pressure 為 $`P=\min(60,\max(-60,1.85s_n|s_n|))`$，其中 $`s_n`$ 是相對空氣速度在表面 normal 上的分量；drag magnitude 為 $`0.49s`$，lift 為 $`0.73h^2s^2`$，其中 s 是 local gust speed、h 是 hem weight；radial outward coefficient 為 $`0.50L/\max(0.01,r)`$。wind force 分量依 airResponse 加權組合 pressure、drag、lift 及 outward force。
 
-若使用者正拉絲襪，solver 將 stocking drag target 轉成作用於 skirt node 的 force。令 $d=(d_x,d_y,d_z)$ 為 stocking target、$o$ 為拉取起點、$p^{rest}$ 為 node rest position，則 influence 為 $I=R(o_y)h\exp(-((p_x^{rest}-o_x)^2+(p_z^{rest}-o_z)^2)/0.52)$；其中 R 是原始程式在 $2.08$ 與 $\max(2.45,p_y^{rest}-0.12)$ 間的 smoothstep。外力增量為 $F_x=40Id_x$、$F_z=40Id_z$、$F_y=I(24d_y+9\sqrt{d_x^2+d_z^2})$。
+若使用者正拉絲襪，solver 將 stocking drag target 轉成作用於 skirt node 的 force。令 $`d=(d_x,d_y,d_z)`$ 為 stocking target、$`o`$ 為拉取起點、$`p^{rest}`$ 為 node rest position，則 influence 為 $`I=R(o_y)h\exp(-((p_x^{rest}-o_x)^2+(p_z^{rest}-o_z)^2)/0.52)`$；其中 R 是原始程式在 $`2.08`$ 與 $`\max(2.45,p_y^{rest}-0.12)`$ 間的 smoothstep。外力增量為 $`F_x=40Id_x`$、$`F_z=40Id_z`$、$`F_y=I(24d_y+9\sqrt{d_x^2+d_z^2})`$。
 
-設當前座標分量為 x，前一時刻座標為 $x^{-}$，時間步長為 $\Delta t$，阻尼因子 D，rest spring、calmPose correction 與外力合成 acceleration 為 A，則原始碼的分量更新等價於：
+設當前座標分量為 x，前一時刻座標為 $`x^{-}`$，時間步長為 $`\Delta t`$，阻尼因子 D，rest spring、calmPose correction 與外力合成 acceleration 為 A，則原始碼的分量更新等價於：
 
 $$
 x^{new}=x+D(x-x^{-})+A(\Delta t)^2,\qquad x^{-new}=x
 $$
 
-D 為 $\exp(-c\Delta t)$，pinch 時 $c=4.3$，沒有 pinch 時 $c=3.85$。A 包含 rest-position memory $m(x_{rest}-x)$，其中 $m=3.8+12.2(1-h)^2$；若 calmPose 存在，另加 $(4.5+2.5(1-h))(x_{calm}-x)$；最後加入 gravity／wind／stocking drag。這是 damped Verlet-style position integration，不是 velocity-first semi-implicit Euler。
+D 為 $`\exp(-c\Delta t)`$，pinch 時 $`c=4.3`$，沒有 pinch 時 $`c=3.85`$。A 包含 rest-position memory $`m(x_{rest}-x)`$，其中 $`m=3.8+12.2(1-h)^2`$；若 calmPose 存在，另加 $`(4.5+2.5(1-h))(x_{calm}-x)`$；最後加入 gravity／wind／stocking drag。這是 damped Verlet-style position integration，不是 velocity-first semi-implicit Euler。
 
 ### 9.5 PBD length constraints
 
 每個 step 對所有 link 執行三輪 position-based length correction。偶數輪正向掃描，奇數輪反向掃描，減少固定 traversal direction 對 seam 的偏差。每條 link 讀取當前兩端位置，即時修改它們；因此這是 sequential in-place constraint projection，不是 Jacobi snapshot update。
 
-對端點 a、b，令 $d=p_b-p_a$、$\ell=\lVert d\rVert$、rest length 為 $\ell_0$、stiffness 為 k、mobility 為 $m_a,m_b$。若 $\ell$ 大於 $10^{-6}$ 且 $m_a+m_b>0$，則定義：
+對端點 a、b，令 $`d=p_b-p_a`$、$`\ell=\lVert d\rVert`$、rest length 為 $`\ell_0`$、stiffness 為 k、mobility 為 $`m_a,m_b`$。若 $`\ell`$ 大於 $`10^{-6}`$ 且 $`m_a+m_b>0`$，則定義：
 
 $$
 c=\frac{\ell-\ell_0}{\ell}\frac{k}{m_a+m_b}
@@ -490,7 +490,7 @@ $$
 p_a\leftarrow p_a+m_acd,\qquad p_b\leftarrow p_b-m_bcd
 $$
 
-兩端 mobility 同為零則不更新；$\ell<10^{-6}$ 則跳過該 link，避免除以零。k 只控制當輪 correction 佔長度誤差的比例，三輪後不保證完全滿足全部 constraints。多條 link 會共享頂點，故先前 link 的修正會影響後續 link。
+兩端 mobility 同為零則不更新；$`\ell<10^{-6}`$ 則跳過該 link，避免除以零。k 只控制當輪 correction 佔長度誤差的比例，三輪後不保證完全滿足全部 constraints。多條 link 會共享頂點，故先前 link 的修正會影響後續 link。
 
 每輪 link solve 後，如果 pinch 尚存在，會重新施加 pin weights；之後對所有 mobility 非零 nodes 執行 dressHull radial projection。三輪全部完成後，若 solver 進入 calm tail 且沒有 external force，將 pos 與 prev 同時向 calmPose 混合，以保留剩餘 swing velocity。
 
@@ -498,7 +498,7 @@ $$
 
 使用者點選 skirt 後，hit triangle 的 barycentric weights 先分配到三角形三個 render vertices；每個 render vertex 再透過四個 render-to-sim weights 分配至 simulation nodes。重複 node 權重會累加。pin radius 內的 nodes 建立 pin set，若沒有 node 被選中，使用離 anchor 最近的 node 作 fallback。
 
-碰撞以 radial direction 定義。令 node 的 x/z 相對 dressHull center 為 $r=(x,z-z_c)$，半徑為 $\lVert r\rVert$；若小於 dressHull sampled support 加 padding 且半徑大於 $10^{-6}$，便將 x/z 同比例放大至 support radius。半徑接近零時不投影，避免除以零。
+碰撞以 radial direction 定義。令 node 的 x/z 相對 dressHull center 為 $`r=(x,z-z_c)`$，半徑為 $`\lVert r\rVert`$；若小於 dressHull sampled support 加 padding 且半徑大於 $`10^{-6}`$，便將 x/z 同比例放大至 support radius。半徑接近零時不投影，避免除以零。
 
 panel separation 在 skirt hem row 依 waist rest azimuth 與 current azimuth 建立 unwrap angle。先做六輪相鄰 angular spacing correction，再做嚴格遞增 clamp，防止相鄰 pleat panel 的環向次序翻轉。接著將 hem angle 的變化依 y 高度 smooth blend 到固定腰部 angle，並再次做 radial collision。這是角度次序約束及 hull projection，不是完整 self-collision triangle solver。
 
@@ -520,13 +520,13 @@ pointer 的 client coordinate 先轉成 normalized device coordinates，再由 R
 
 點選絲襪後，beginGrab() 將 world hit point 轉回 body local space，從 hit triangle 取得 barycentric weights，再依 contact y 分流到 risePatch 或一般 legPatch。一般 legPatch 以 UV 中心位置建立橢圓形 patch：環向距離依該高度 profile radius 換算成 model-space distance；垂直距離依 .73 scale；兩者組成 normalized distance d。
 
-只有 d<1 的 nodes 納入 patch；位置權重為 $(1-d)^{2.35}$，load weight 為 $(1-d)^{1.35}$。每個 node 儲存 index、normal、offset、velocity、row 及鄰接點。鄰接點包含左右週期方向與上下高度方向。若四個 quad corner 都在 patch 內，就以四個 vertex index 建立 contact face record。
+只有 d<1 的 nodes 納入 patch；位置權重為 $`(1-d)^{2.35}`$，load weight 為 $`(1-d)^{1.35}`$。每個 node 儲存 index、normal、offset、velocity、row 及鄰接點。鄰接點包含左右週期方向與上下高度方向。若四個 quad corner 都在 patch 內，就以四個 vertex index 建立 contact face record。
 
 這種 patch selection 是固定橢圓支撐範圍及 smooth falloff，不是由實際 cloth material stress 解出的連續影響函數。
 
 ### 10.3 Rise patch
 
-若接觸點高於 y=2.72，改由 risePatch 建立 sewn surface patch。先選 barycentric 權重最大的 triangle corner 作起點，再沿 riseStitches adjacency graph 做 breadth-first traversal。每個候選代表點以 x、y、z 分別除以 .68、.73、.68 的 normalized distance 計算 d；d≥1 不納入。高於 tightsTop-.012 的節點不抓取。加入節點的 weight 為 $(1-d)^{2.35}$，loadWeight 為 $(1-d)^{1.35}$，並保存各 UV chart copies 及對應 mesh。
+若接觸點高於 y=2.72，改由 risePatch 建立 sewn surface patch。先選 barycentric 權重最大的 triangle corner 作起點，再沿 riseStitches adjacency graph 做 breadth-first traversal。每個候選代表點以 x、y、z 分別除以 .68、.73、.68 的 normalized distance 計算 d；d≥1 不納入。高於 tightsTop-.012 的節點不抓取。加入節點的 weight 為 $`(1-d)^{2.35}`$，loadWeight 為 $`(1-d)^{1.35}`$，並保存各 UV chart copies 及對應 mesh。
 
 rise patch 的 nodes 是代表 stitch，而不是每一個 UV duplicate vertex；模擬更新後，代表點位置會複製到所有 copies。risePatch 的 contactFaces 是空集合，因此一般 legPatch 的 face-interior correction 不適用於 rise patch。
 
@@ -538,7 +538,7 @@ beginGrab() 建立 camera-facing drag plane，法線為 camera world direction�
 
 ### 10.5 Patch spring／damping 及鄰接耦合
 
-physics(dt) 對每個 patch node 計算目標拉力與鄰接相對位移。spring stiffness 在 held 狀態為 760，釋放後則依 elasticity 取 $180+100e$；coupling 在 held 狀態 70，否則 110。damping 在 held 狀態 34；釋放後 rise 使用 $2\sqrt{k}$，普通 patch 使用 $11.5+3(1-e)$。每個 node 的 neighbor coupling 是鄰節點 displacement 與自身 displacement 差的累加。
+physics(dt) 對每個 patch node 計算目標拉力與鄰接相對位移。spring stiffness 在 held 狀態為 760，釋放後則依 elasticity 取 $`180+100e`$；coupling 在 held 狀態 70，否則 110。damping 在 held 狀態 34；釋放後 rise 使用 $`2\sqrt{k}`$，普通 patch 使用 $`11.5+3(1-e)`$。每個 node 的 neighbor coupling 是鄰節點 displacement 與自身 displacement 差的累加。
 
 node velocity 更新可寫為：
 
@@ -546,7 +546,7 @@ $$
 v_i^{new}=D\left(v_i+\left[k(w_i f-d_i)+c\sum_{j\in N(i)}(d_j-d_i)\right]\Delta t\right)
 $$
 
-其中 $d_i$ 是目前位移，$f$ 是 target displacement／force，$w_i$ 是 node weight，$N(i)$ 是 patch adjacency，k 是 spring stiffness，c 是 coupling，D 是指數阻尼因子。原始碼把 x、y、z 分量分開計算。rise patch 在套用 spring 前，會將 load 分解成 normal 與 tangential components，依 lift 決定 slide friction，再組合 outward／shear force；這讓 rise fabric 可在被抬起時滑動，受壓時仍較貼合支撐面。
+其中 $`d_i`$ 是目前位移，$`f`$ 是 target displacement／force，$`w_i`$ 是 node weight，$`N(i)`$ 是 patch adjacency，k 是 spring stiffness，c 是 coupling，D 是指數阻尼因子。原始碼把 x、y、z 分量分開計算。rise patch 在套用 spring 前，會將 load 分解成 normal 與 tangential components，依 lift 決定 slide friction，再組合 outward／shear force；這讓 rise fabric 可在被抬起時滑動，受壓時仍較貼合支撐面。
 
 ### 10.6 單側法線限制及 radial collider
 
@@ -558,17 +558,17 @@ $$
 
 clearLegSurface() 先依 y 在兩個相鄰 collider rows 間插值 center 與 radial profile，再做 broad phase bound test。通過 broad phase 後，以 atan2 取得 angular bin，對 radius 線性插值。own collider clearance 為 .005，peer collider clearance 為 .010。當 d 小於 surface radius 時，只在 x/z 平面將位置沿 radial direction 投影到 collider radius；y 不變。
 
-若 peer collider 的目前 radial direction 與前一位置方向不一致，或距中心太近，程式先用上一位置方向作 fallback；若仍接近零向量，使用 $(-side,0)$ 作 radial fallback。這些條件避免用近零向量正規化。
+若 peer collider 的目前 radial direction 與前一位置方向不一致，或距中心太近，程式先用上一位置方向作 fallback；若仍接近零向量，使用 $`(-side,0)`$ 作 radial fallback。這些條件避免用近零向量正規化。
 
 ### 10.7 clearPatchFaces：face-interior contact correction
 
 一般 legPatch 會額外呼叫 clearPatchFaces()。patch 的 contactFaces 每四個 scalar index 表示一個 quad 的四個角 a、b、c、d。每個 quad 檢查五個離散位置：
 
-1. 邊 midpoint $(a+b)/2$
-2. 邊 midpoint $(a+c)/2$
-3. 邊 midpoint $(a+d)/2$
-4. triangle centroid $(a+b+d)/3$
-5. triangle centroid $(a+c+d)/3$
+1. 邊 midpoint $`(a+b)/2`$
+2. 邊 midpoint $`(a+c)/2`$
+3. 邊 midpoint $`(a+d)/2`$
+4. triangle centroid $`(a+b+d)/3`$
+5. triangle centroid $`(a+c+d)/3`$
 
 三頂點樣本的 x、y、z 均為相同權重平均；邊樣本則為兩端平均。每個樣本以 peer collider 的 clearLegSurface() 檢查，若位於 peer collider 內，取得其 x/z correction，並將同一 correction 平移回樣本所屬的兩個或三個 triangle vertices；y 分量不改。
 
@@ -580,27 +580,27 @@ clearLegSurface() 先依 y 在兩個相鄰 collider rows 間插值 center 與 ra
 
 pointer release 後，grab 不會立即被刪除。patch 以較低 spring／阻尼繼續回復，age 超過 .98 秒才 parkPatch。parkPatch 把 mesh positions 還原到 leg.rest，清空 stretch attribute，重算法線及 rise joined normals。若一般 patch 上有 holes，皮膚位置還會依 poseRows／poseAmount 更新。
 
-updateMeshStrain() 先計算 anchor 的 load distance $\ell_a=\lVert p_{anchor}-p^{rest}_{anchor}\rVert$。對一般 patch node，取左右鄰點形成 across tangent $T$，上下鄰點形成 up tangent $U$；rest area 為 $A_0=\lVert T_0\times U_0\rVert$，current area ratio 為 $J=\lVert T\times U\rVert/\max(10^{-6},A_0)$，axial ratio 為 $Q=\max(\lVert T\rVert/\max(10^{-4},\lVert T_0\rVert),\lVert U\rVert/\max(10^{-4},\lVert U_0\rVert))$。stretch attribute 為 $e=0.74\max(0,J-1)+0.42\max(0,Q-1)+0.95\ell_a w_L S(0.50,1,J)$，其中 $w_L$ 是該節點 loadWeight；週期 seam 的 duplicate vertex 會複製相同值。
+updateMeshStrain() 先計算 anchor 的 load distance $`\ell_a=\lVert p_{anchor}-p^{rest}_{anchor}\rVert`$。對一般 patch node，取左右鄰點形成 across tangent $`T`$，上下鄰點形成 up tangent $`U`$；rest area 為 $`A_0=\lVert T_0\times U_0\rVert`$，current area ratio 為 $`J=\lVert T\times U\rVert/\max(10^{-6},A_0)`$，axial ratio 為 $`Q=\max(\lVert T\rVert/\max(10^{-4},\lVert T_0\rVert),\lVert U\rVert/\max(10^{-4},\lVert U_0\rVert))`$。stretch attribute 為 $`e=0.74\max(0,J-1)+0.42\max(0,Q-1)+0.95\ell_a w_L S(0.50,1,J)`$，其中 $`w_L`$ 是該節點 loadWeight；週期 seam 的 duplicate vertex 會複製相同值。
 
-rise patch 不使用此 area ratio。對每個代表 stitch i 及鄰接代表 stitch j，rest edge $d_{ij}=p_i^{rest}-p_j^{rest}$，目前 edge 為 $d'_{ij}=d_{ij}+(\delta_i-\delta_j)$；取所有長度大於 .002 的鄰接 edge，計算 $e_i=\max(0,\max_j(\lVert d'_{ij}\rVert/\lVert d_{ij}\rVert-1))+0.95\ell_a w_{L,i}$。該值複製到 rise stitch 的所有 UV-chart copies。stretch 最後進入 stocking shader 的 fiberRetention、密度及高光計算。
+rise patch 不使用此 area ratio。對每個代表 stitch i 及鄰接代表 stitch j，rest edge $`d_{ij}=p_i^{rest}-p_j^{rest}`$，目前 edge 為 $`d'_{ij}=d_{ij}+(\delta_i-\delta_j)`$；取所有長度大於 .002 的鄰接 edge，計算 $`e_i=\max(0,\max_j(\lVert d'_{ij}\rVert/\lVert d_{ij}\rVert-1))+0.95\ell_a w_{L,i}`$。該值複製到 rise stitch 的所有 UV-chart copies。stretch 最後進入 stocking shader 的 fiberRetention、密度及高光計算。
 
 ## 11. Reflex pose、skin contact relief 與 yarn shadow
 
 ### 11.1 Reflex state
 
-reflex 由 tension 及 load rate 驅動。當 grab held 且 tension 大於 .065 時 onset 累加；第一次跨過 .055 秒，excitation 直接設成 1。其後 $E\leftarrow\max(E\exp(-dt/0.68),S(0.25,1.6,\dot T))$，其中 $\dot T=\max(0,(T-T_{prev})/dt)$。若 tear pulse 尚未歸零，pulse target 為 .98。一般 target 為 $g=\max(L(0.49+0.51E),P)$，其中 $L=S(0.065,0.66,T)$（只有 onset>.055 且仍 held 才非零），P 是 pulse target。
+reflex 由 tension 及 load rate 驅動。當 grab held 且 tension 大於 .065 時 onset 累加；第一次跨過 .055 秒，excitation 直接設成 1。其後 $`E\leftarrow\max(E\exp(-dt/0.68),S(0.25,1.6,\dot T))`$，其中 $`\dot T=\max(0,(T-T_{prev})/dt)`$。若 tear pulse 尚未歸零，pulse target 為 .98。一般 target 為 $`g=\max(L(0.49+0.51E),P)`$，其中 $`L=S(0.065,0.66,T)`$（只有 onset>.055 且仍 held 才非零），P 是 pulse target。
 
-令 $\omega=18$（target 高於目前 value）或 $8.7$（target 不再上升），$e_r=value-g$、$b_r=velocity+\omega e_r$、$q_r=\exp(-\omega dt)$，則 critically damped update 為 $value'=\min(1,\max(0,g+(e_r+b_rdt)q_r))$、$velocity'=(velocity-\omega b_rdt)q_r$。following 以 $1-\exp(-8.2dt)$ 追隨 $0.88value$；balance 以 $1-\exp(-6.5dt)$ 追隨 $side\cdot following$。兩條腿的 setLegPose 使用主側 reflex.value 與對側 following，形成有限幅度的膝／腿部 pose travel。
+令 $`\omega=18`$（target 高於目前 value）或 $`8.7`$（target 不再上升），$`e_r=value-g`$、$`b_r=velocity+\omega e_r`$、$`q_r=\exp(-\omega dt)`$，則 critically damped update 為 $`value'=\min(1,\max(0,g+(e_r+b_rdt)q_r))`$、$`velocity'=(velocity-\omega b_rdt)q_r`$。following 以 $`1-\exp(-8.2dt)`$ 追隨 $`0.88value`$；balance 以 $`1-\exp(-6.5dt)`$ 追隨 $`side\cdot following`$。兩條腿的 setLegPose 使用主側 reflex.value 與對側 following，形成有限幅度的膝／腿部 pose travel。
 
 ### 11.2 setLegPose
 
-poseTravel 的高度權重為 $w(y)=S(0.38,1.61,y)^{1.18}(1-S(1.66,3.00,y))$。令 $g(y)=\max(0,|legCenter_x(y)|-profileWidth(y)-0.023)$，則平移量為 $\Delta x=-side\cdot\min(0.162w,g)$、$\Delta z=0.055w$。膝部附近權重最大，腳踝與骨盆上方逐漸回到零。setLegPose 同時更新 cloth rest、skin position 及 collider row center。若當前有 live patch，cloth 現有相對 rest 位移會保留；否則 cloth 直接設為新 calmRest。
+poseTravel 的高度權重為 $`w(y)=S(0.38,1.61,y)^{1.18}(1-S(1.66,3.00,y))`$。令 $`g(y)=\max(0,|legCenter_x(y)|-profileWidth(y)-0.023)`$，則平移量為 $`\Delta x=-side\cdot\min(0.162w,g)`$、$`\Delta z=0.055w`$。膝部附近權重最大，腳踝與骨盆上方逐漸回到零。setLegPose 同時更新 cloth rest、skin position 及 collider row center。若當前有 live patch，cloth 現有相對 rest 位移會保留；否則 cloth 直接設為新 calmRest。
 
 每次 pose 改變都重算 skin／cloth normals、close seam 及 bounding sphere，並更新 joined rise normals。因此 reflex 不只是 shader 假象，而是實際修改 CPU geometry。
 
 ### 11.3 updateContactSkin
 
-若 leg 有 holes 且 patch 不是 rise patch，令 cloth 與 rest 的距離為 $d=\lVert p_{cloth}-p_{rest}\rVert$，attachment weight 為 $a=1-S(0.006,0.045,d)$。skin x/z position 由 baseSkin 加上目前 pose displacement，再加 $(calmSkin-baseSkin)a$；因此絲襪越接近 rest surface，皮膚越朝 calmSkin 混合，離開表面時則回到 baseSkin。此函式只改變相關 skin vertices，並在有差異時更新 normals。
+若 leg 有 holes 且 patch 不是 rise patch，令 cloth 與 rest 的距離為 $`d=\lVert p_{cloth}-p_{rest}\rVert`$，attachment weight 為 $`a=1-S(0.006,0.045,d)`$。skin x/z position 由 baseSkin 加上目前 pose displacement，再加 $`(calmSkin-baseSkin)a`$；因此絲襪越接近 rest surface，皮膚越朝 calmSkin 混合，離開表面時則回到 baseSkin。此函式只改變相關 skin vertices，並在有差異時更新 normals。
 
 ### 11.4 tear relief
 
@@ -618,13 +618,13 @@ skin shader 透過 yarnLightMatrix 將 skin local point 投影到 shadow map，�
 
 ### 12.1 Camera、zoom 與 pan
 
-camera yaw 使用 angle，pitch 使用 pitch。camera position 由 cameraFocus 加上半徑 7 的球面偏移，亦即 $C=F+7(\sin\theta\cos\phi,\sin\phi,\cos\theta\cos\phi)$，其中 F 是 cameraFocus，$\theta$ 是 angle、$\phi$ 是 pitch。positionCamera() 另外先計算 $a=F_x\sin\theta+F_z\cos\theta$、$s=\sin\phi$，並把 cameraFocus.y 限制在 torso frame／mesh 上緣可見範圍：$y_{top}=y_{meshTop}-0.032-(camHeight/2+0.60|s|-as)/\cos\phi$，$F_y\leftarrow\min(F_y,y_{frameTop}-camHeight/2,y_{top})$。其後 camera.lookAt(F)。yaw 由 pointer drag 改變時不設固定角度 clamp；pitch 的 pointer target 限制在 $[-0.13,0.17]$。cameraFocus 在 zoom=1 時回到 $(0,restY,0)$；放大時 vertical focus 受 overview travel 與畫面上界限制，水平 focus 的 x/z 長度不超過 1.36。
+camera yaw 使用 angle，pitch 使用 pitch。camera position 由 cameraFocus 加上半徑 7 的球面偏移，亦即 $`C=F+7(\sin\theta\cos\phi,\sin\phi,\cos\theta\cos\phi)`$，其中 F 是 cameraFocus，$`\theta`$ 是 angle、$`\phi`$ 是 pitch。positionCamera() 另外先計算 $`a=F_x\sin\theta+F_z\cos\theta`$、$`s=\sin\phi`$，並把 cameraFocus.y 限制在 torso frame／mesh 上緣可見範圍：$`y_{top}=y_{meshTop}-0.032-(camHeight/2+0.60|s|-as)/\cos\phi`$，$`F_y\leftarrow\min(F_y,y_{frameTop}-camHeight/2,y_{top})`$。其後 camera.lookAt(F)。yaw 由 pointer drag 改變時不設固定角度 clamp；pitch 的 pointer target 限制在 $`[-0.13,0.17]`$。cameraFocus 在 zoom=1 時回到 $`(0,restY,0)`$；放大時 vertical focus 受 overview travel 與畫面上界限制，水平 focus 的 x/z 長度不超過 1.36。
 
-orthographic zoom factor 限制在 1…8。令 stage aspect ratio 為 $A_s$、overviewHeight 為 $H_0$，則 $camHeight=H_0/zoomFactor$，左右範圍為 $\pm A_s camHeight/2$，上下範圍為 $\pm camHeight/2$。縮放時先以 zoomAnchor() 對指定螢幕位置 raycast 3D surface；若無 hit，取 camera-facing plane 與 ray 的交點。placeZoom() 再以 camera screen-right／screen-up basis 補償 focus，使指定 anchor 留在使用者螢幕位置。wheel zoom 的倍率更新為 $z'=z\exp(-0.0019\min(500,\max(-500,\Delta)))$，其中 $\Delta$ 是依 deltaMode 轉成 pixel unit 的 wheel delta；最後仍 clamp 到 1…8。
+orthographic zoom factor 限制在 1…8。令 stage aspect ratio 為 $`A_s`$、overviewHeight 為 $`H_0`$，則 $`camHeight=H_0/zoomFactor`$，左右範圍為 $`\pm A_s camHeight/2`$，上下範圍為 $`\pm camHeight/2`$。縮放時先以 zoomAnchor() 對指定螢幕位置 raycast 3D surface；若無 hit，取 camera-facing plane 與 ray 的交點。placeZoom() 再以 camera screen-right／screen-up basis 補償 focus，使指定 anchor 留在使用者螢幕位置。wheel zoom 的倍率更新為 $`z'=z\exp(-0.0019\min(500,\max(-500,\Delta)))`$，其中 $`\Delta`$ 是依 deltaMode 轉成 pixel unit 的 wheel delta；最後仍 clamp 到 1…8。
 
 wheel 以 exponential factor 改變 zoom。touch two-finger 使用兩指距離比值控制 zoom，中心點追蹤 anchor；middle mouse 或 Alt+left drag 在固定 zoom 下移動 anchor，形成 pan。一般左鍵點到空背景會 orbit；右鍵或 Shift+left 進入 orbit。右鍵 context menu 被取消。
 
-pointer orbit 的目標更新為 $\theta_g=\theta_0-\Delta x\,2\pi/\max(340,0.9W)$、$\phi_g=\min(0.17,\max(-0.13,\phi_0+0.0021\Delta y))$，W 是 stage 寬度。鍵盤方向鍵以每次 $\pi/18$ 或 .04 改變目標 yaw／pitch。view buttons 依 0、$\pi/2$ 選定預設角度，再以最短角差更新。positionCamera() 亦依 $0.78\sin\theta+0.10\cos\theta$ 的符號，交換兩條透明絲襪 mesh 的 renderOrder 1／2，使較近一側先後次序隨視角改變。
+pointer orbit 的目標更新為 $`\theta_g=\theta_0-\Delta x\,2\pi/\max(340,0.9W)`$、$`\phi_g=\min(0.17,\max(-0.13,\phi_0+0.0021\Delta y))`$，W 是 stage 寬度。鍵盤方向鍵以每次 $`\pi/18`$ 或 .04 改變目標 yaw／pitch。view buttons 依 0、$`\pi/2`$ 選定預設角度，再以最短角差更新。positionCamera() 亦依 $`0.78\sin\theta+0.10\cos\theta`$ 的符號，交換兩條透明絲襪 mesh 的 renderOrder 1／2，使較近一側先後次序隨視角改變。
 
 ### 12.2 Stocking drag 與 skirt pinch
 
@@ -658,20 +658,20 @@ clothSound 內嵌五組 24 kHz mono PCM recording：nylon、heavy、cotton、sna
 
 animate(ms) 每次先排程下一個 requestAnimationFrame。文件隱藏時重設 lastClock 並跳過更新。dt 由 display timestamp 差計算，最大 clamp 為 .055 秒；第一 frame 使用 1/60 秒。若沒有 grab、drape inactive、沒有 orbit、camera 已接近目標且距上一 frame 未達 32 ms，會略過這次更新，以減少 idle rendering。
 
-dynamics 使用固定 step $\Delta t=1/90$ 秒。顯示 frame 的 dt 累加到 accumulator；只要 accumulator ≥ 1/90，就重複執行 fixed update。這讓模擬時間步長不直接隨螢幕 refresh rate 改變。由於單一 frame dt 最多 .055 秒，每 frame 最多消化有限數量的 fixed steps；程式沒有將超出部分直接丟棄。
+dynamics 使用固定 step $`\Delta t=1/90`$ 秒。顯示 frame 的 dt 累加到 accumulator；只要 accumulator ≥ 1/90，就重複執行 fixed update。這讓模擬時間步長不直接隨螢幕 refresh rate 改變。由於單一 frame dt 最多 .055 秒，每 frame 最多消化有限數量的 fixed steps；程式沒有將超出部分直接丟棄。
 
 ### 13.2 單一 display frame 的順序
 
 每個非 idle frame 按下列順序執行：
 
-1. 以 $q=1-\exp(-dt\lambda)$ 插值 angle／pitch 目標，其中 orbit 時 $\lambda=28$，否則 $\lambda=12$；reduced-motion 時 q=1，直接到目標；其後 positionCamera()。
+1. 以 $`q=1-\exp(-dt\lambda)`$ 插值 angle／pitch 目標，其中 orbit 時 $`\lambda=28`$，否則 $`\lambda=12`$；reduced-motion 時 q=1，直接到目標；其後 positionCamera()。
 2. 如為 keyboard drag，更新 keyboard target。
 3. tickReflex(dt) 更新 reflex 與兩腿 pose。
 4. 將 display dt 加入 accumulator。
 5. 對每個 1/90 fixed substep：
    - dressHull.clear()
    - physics(step)：更新 tights patch，執行 own／peer radial collision；一般 patch 額外執行 clearPatchFaces；將受拉 tights nodes deposit 到 dressHull。
-   - 令 $windTime=(ms-windEpoch)\times0.001$，並令 $t_s=\max(0,windTime-accumulator+step)$，將 display-clock wind time 對齊目前 fixed substep，呼叫 drape.step(step, grab, $t_s$, windStrength)：使用同一 substep 新生成的 dressHull contact 資料更新 skirt nodes、length constraints 及 radial collision。
+   - 令 $`windTime=(ms-windEpoch)\times0.001`$，並令 $`t_s=\max(0,windTime-accumulator+step)`$，將 display-clock wind time 對齊目前 fixed substep，呼叫 drape.step(step, grab, $`t_s`$, windStrength)：使用同一 substep 新生成的 dressHull contact 資料更新 skirt nodes、length constraints 及 radial collision。
    - accumulator 扣除 step。
 6. drape.flush() 將 skirt simulation nodes 插值到 render vertices，更新 normals、hem facing 及 edge shadow。
 7. 依 swing／reflex 更新 body rotation 與 x position，呼叫 body.updateMatrixWorld(true)。

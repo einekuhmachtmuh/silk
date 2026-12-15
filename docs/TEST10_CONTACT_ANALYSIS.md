@@ -32,7 +32,7 @@ $$
 p=(p_x,p_y,p_z)
 $$
 
-令 $p,q$ 為三維向量，$\alpha$ 為純量。向量加法、純量乘法及內積定義為：
+令 $`p,q`$ 為三維向量，$`\alpha`$ 為純量。向量加法、純量乘法及內積定義為：
 
 $$
 p+q=(p_x+q_x,p_y+q_y,p_z+q_z)
@@ -52,7 +52,7 @@ $$
 \|p\|=\sqrt{\langle p,p\rangle}
 $$
 
-對二維有序對 $(a,b)$，其 Euclidean norm 定義為 $\|(a,b)\|=\sqrt{a^2+b^2}$。
+對二維有序對 $`(a,b)`$，其 Euclidean norm 定義為 $`\|(a,b)\|=\sqrt{a^2+b^2}`$。
 
 $$
 \hat p=\begin{cases}p/\|p\|,&\|p\|>0\\(0,0,0),&\|p\|=0\end{cases}
@@ -64,7 +64,7 @@ $$
 p\times q=(p_yq_z-p_zq_y,p_zq_x-p_xq_z,p_xq_y-p_yq_x)
 $$
 
-對三角形頂點 $p_0,p_1,p_2$，未正規化面法線為：
+對三角形頂點 $`p_0,p_1,p_2`$，未正規化面法線為：
 
 $$
 n_f=(p_1-p_0)\times(p_2-p_0)
@@ -72,7 +72,7 @@ $$
 
 此向量長度等於三角形面積的兩倍；把相鄰面法線直接相加再正規化，等價於以面積作權重的 vertex normal 累積，不是單純平均各面單位法線。
 
-本文以有限求和符號 $\sum$ 表示累積，以 $\lambda_i$ 表示第 $i$ 個 barycentric weight。
+本文以有限求和符號 $`\sum`$ 表示累積，以 $`\lambda_i`$ 表示第 $`i`$ 個 barycentric weight。
 
 ## 3. HTML 的 rest geometry 與 briefs 建構
 
@@ -80,7 +80,7 @@ $$
 
 HTML 的 grid(U,V,point,side)：
 
-1. 逐列、逐欄呼叫 point(i/U,j/V)，建立 $(U+1)(V+1)$ 個頂點。
+1. 逐列、逐欄呼叫 point(i/U,j/V)，建立 $`(U+1)(V+1)`$ 個頂點。
 2. 依每個 grid cell 建立兩個三角形；在 saddle 區域依 side／angle 條件跳過部分 cell。
 3. 依有效 triangle indices 呼叫 computeVertexNormals()。
 4. 呼叫 closeNormalSeam()，修正週向接縫及 saddle columns 的法線。
@@ -100,8 +100,8 @@ $$
 
 對具有 legSide 的 chart，另依 side 選擇兩個 columns：
 
-- side > 0：$U/8$、$3U/8$。
-- side < 0：$5U/8$、$7U/8$。
+- side > 0：$`U/8`$、$`3U/8`$。
+- side < 0：$`5U/8`$、$`7U/8`$。
 
 從 saddleEndRow 起，把指定頂點的 x 分量清零，再正規化 y/z：
 
@@ -119,10 +119,10 @@ $$
 
 HTML modalBriefs.surface() 在腿部高度使用 fittedTriangle() 取樣 leg skin geometry。它與 native silk_geometry_sample_mesh_triangle() 使用相同的 grid cell 對角線：
 
-- 若 $d_u\ge d_v$，取頂點 $k,k+1,k+U+2$。
-- 否則取頂點 $k,k+U+1,k+U+2$。
+- 若 $`d_u\ge d_v`$，取頂點 $`k,k+1,k+U+2`$。
+- 否則取頂點 $`k,k+U+1,k+U+2`$。
 
-其中 $d_u,d_v$ 是 cell 內的局部座標。兩種情況使用的權重可統一寫成：
+其中 $`d_u,d_v`$ 是 cell 內的局部座標。兩種情況使用的權重可統一寫成：
 
 $$
 (\lambda_0,\lambda_1,\lambda_2)=(1-\max(d_u,d_v),|d_u-d_v|,\min(d_u,d_v))
@@ -142,13 +142,13 @@ $$
 n(u,v)=\widehat{\sum_{i=0}^{2}\lambda_i n_i}
 $$
 
-為使 welded centre 的兩片 garment 共用 sagittal plane，程式把插值法線的 x 分量乘上依 $|p_x(u,v)|$ 計算的 smoothstep 權重，再重新單位化。令 $s(u,v)$ 表示這個 x 分量權重；此處 `fittedTriangle(..., welded=true)`，故程式使用 `smooth(.0001,.026,abs(p.x))`；未採 welded 調整時則取 1。調整後法線為：
+為使 welded centre 的兩片 garment 共用 sagittal plane，程式把插值法線的 x 分量乘上依 $`|p_x(u,v)|`$ 計算的 smoothstep 權重，再重新單位化。令 $`s(u,v)`$ 表示這個 x 分量權重；此處 `fittedTriangle(..., welded=true)`，故程式使用 `smooth(.0001,.026,abs(p.x))`；未採 welded 調整時則取 1。調整後法線為：
 
 $$
 \tilde n(u,v)=\widehat{(s(u,v)n_x(u,v),n_y(u,v),n_z(u,v))}
 $$
 
-其中 $e(u,v)$ 是 HTML `surface()` 為該點計算的法線位移量，由 edgeEase、stress、ribs、backSeam 等項構成。最終 briefs rest position 為：
+其中 $`e(u,v)`$ 是 HTML `surface()` 為該點計算的法線位移量，由 edgeEase、stress、ribs、backSeam 等項構成。最終 briefs rest position 為：
 
 $$
 b(u,v)=p(u,v)+e(u,v)\tilde n(u,v)
@@ -176,7 +176,7 @@ native 的順序：
 
 HTML beginGrab() 依接觸點高度分流：
 
-- 接觸點 $y>2.72$：建立 risePatch()。
+- 接觸點 $`y>2.72`$：建立 risePatch()。
 - 否則：建立一般 legPatch()。
 
 這兩種 patch 的 node selection、鄰接關係及 face correction 並不相同，不能把其中一種的碰撞規則套用到另一種。
@@ -185,25 +185,25 @@ HTML beginGrab() 依接觸點高度分流：
 
 legPatch() 依抓取 UV、當地腿部半徑及垂直距離選取局部 nodes。每個 node 記錄 particle index、權重、load weight、rest normal 分量、row 及 patch 內鄰接 nodes。
 
-權重依 normalized distance $d$ 計算：
+權重依 normalized distance $`d`$ 計算：
 
 $$
 w(d)=\begin{cases}(1-d)^{2.35},&0\le d<1\\0,&d\ge1\end{cases}
 $$
 
-load weight 使用 $(1-d)^{1.35}$。鄰接包含週向左右與高度上下的局部 grid neighbors；週向 seam 以週期索引相接。
+load weight 使用 $`(1-d)^{1.35}`$。鄰接包含週向左右與高度上下的局部 grid neighbors；週向 seam 以週期索引相接。
 
 一般 patch 另建立 contactFaces。每筆 face record 保存一個 quad 的四個 corner particle indices。它們不是任意全場 triangle list，而是從當前局部 patch nodes 及其 grid neighbors 組成的接觸面集合。
 
 ### 4.3 RisePatch
 
-risePatch() 從被抓取三角形的 anchor 對應 riseStitches node 開始，以 breadth-first traversal 沿 stitch adjacency 擴張。對代表粒子 rest position $p$ 與 contact $c$，距離使用橢圓尺度：
+risePatch() 從被抓取三角形的 anchor 對應 riseStitches node 開始，以 breadth-first traversal 沿 stitch adjacency 擴張。對代表粒子 rest position $`p`$ 與 contact $`c`$，距離使用橢圓尺度：
 
 $$
 d=\sqrt{(\frac{p_x-c_x}{0.68})^2+(\frac{p_y-c_y}{0.73})^2+(\frac{p_z-c_z}{0.68})^2}
 $$
 
-只保留 $d<1$ 且低於 tights top cutoff 的節點。每個 stitch node 可有多個 copies；HTML 以代表 node 計算動態，再把位置同步到所有 copies。Rise patch 回傳 contactFaces=[]。
+只保留 $`d<1`$ 且低於 tights top cutoff 的節點。每個 stitch node 可有多個 copies；HTML 以代表 node 計算動態，再把位置同步到所有 copies。Rise patch 回傳 contactFaces=[]。
 
 ### 4.4 Native stitch graph
 
@@ -223,7 +223,7 @@ silk_stitch_begin_patch() 從抓取 particle 對應 node 開始沿 adjacency tra
 
 ### 5.1 Per-height radial collider
 
-HTML clearLegSurface() 依粒子高度定位相鄰 collider rows，對 radial samples 作角向與高度插值。每個 row 儲存 leg centre $(c_x,c_z)$、radial samples 及 broad-phase bound。
+HTML clearLegSurface() 依粒子高度定位相鄰 collider rows，對 radial samples 作角向與高度插值。每個 row 儲存 leg centre $`(c_x,c_z)`$、radial samples 及 broad-phase bound。
 
 令粒子相對中心：
 
@@ -231,13 +231,13 @@ $$
 d=(x-c_x,z-c_z),\qquad\rho=\|d\|
 $$
 
-若 $\rho$ 小於表面半徑 $R$，將其沿當前 radial direction 投影至 clearance surface：
+若 $`\rho`$ 小於表面半徑 $`R`$，將其沿當前 radial direction 投影至 clearance surface：
 
 $$
 (x',z')=(c_x,c_z)+\frac{R}{\rho}d
 $$
 
-own leg clearance 為 0.005，peer leg clearance 為 0.010。peer projection 遇到接近中心（$\rho<0.0001$），或 previous position 相對 collider centre 的向量與目前 radial vector 的內積不大於零時，HTML 先改用 previous position 所代表的 entry-side direction，並依新方向重新取樣 radius。若重新取樣後仍有 $\rho<10^{-7}$，則以 $(-side,0)$ 作退化方向；其中 $side$ 是目前 leg 的側別符號。
+own leg clearance 為 0.005，peer leg clearance 為 0.010。peer projection 遇到接近中心（$`\rho<0.0001`$），或 previous position 相對 collider centre 的向量與目前 radial vector 的內積不大於零時，HTML 先改用 previous position 所代表的 entry-side direction，並依新方向重新取樣 radius。若重新取樣後仍有 $`\rho<10^{-7}`$，則以 $`(-side,0)`$ 作退化方向；其中 $`side`$ 是目前 leg 的側別符號。
 
 ### 5.2 Native radial collider
 
@@ -249,19 +249,19 @@ native 保留 own clearance 0.005、peer clearance 0.010、stance-height adjustm
 
 ### 5.3 Rest-normal projection
 
-一般 chart particle path 由 rest grid 的左右與上下鄰點取得未正規化法線；若法線長度平方不大於 $10^{-16}$，shader 使用 $(0,0,1)$ 作 fallback，否則正規化為單位法線 $n$。令 rest position 為 $r$、積分後候選位置為 $p^*$、候選速度為 $v^*$，signed offset 為：
+一般 chart particle path 由 rest grid 的左右與上下鄰點取得未正規化法線；若法線長度平方不大於 $`10^{-16}`$，shader 使用 $`(0,0,1)`$ 作 fallback，否則正規化為單位法線 $`n`$。令 rest position 為 $`r`$、積分後候選位置為 $`p^*`$、候選速度為 $`v^*`$，signed offset 為：
 
 $$
 s=\langle p^*-r,n\rangle
 $$
 
-若 $s<-0.003$，程式將 signed offset 限制為 $-0.003$，並移除速度的 inward normal component：
+若 $`s<-0.003`$，程式將 signed offset 限制為 $`-0.003`$，並移除速度的 inward normal component：
 
 $$
 p=p^*+(-0.003-s)n,\qquad v=v^*-\min(\langle v^*,n\rangle,0)n
 $$
 
-這是以 rest surface normal 定義的單側限制，不是以目前變形面重新計算法線。Stitch patch 使用另一個 representative-normal 函式；若該法線退化，其 fallback 為 $(0,1,0)$。其位置限制門檻則是 $s<0$，將 inward offset 投影回零；它與一般 chart path 的 $-0.003$ 容許量及速度修正不是同一套更新式。
+這是以 rest surface normal 定義的單側限制，不是以目前變形面重新計算法線。Stitch patch 使用另一個 representative-normal 函式；若該法線退化，其 fallback 為 $`(0,1,0)`$。其位置限制門檻則是 $`s<0`$，將 inward offset 投影回零；它與一般 chart path 的 $`-0.003`$ 容許量及速度修正不是同一套更新式。
 
 rest-normal projection 與 radial collider 是兩個不同約束：
 
@@ -274,12 +274,12 @@ rest-normal projection 與 radial collider 是兩個不同約束：
 
 ### 6.1 取樣規則
 
-HTML clearPatchFaces() 只對一般 legPatch 的 contactFaces 執行。對每個 quad 的四個 corner indices $a,b,c,d$，測試：
+HTML clearPatchFaces() 只對一般 legPatch 的 contactFaces 執行。對每個 quad 的四個 corner indices $`a,b,c,d`$，測試：
 
-- 三個線段中點：$a$–$b$、$a$–$c$、$a$–$d$。其中 $a$–$d$ 是 quad 的對角線，因此實際取樣是兩條相鄰邊及一條對角線中點，並非四條外框邊的全部中點。
-- 兩個三角形的重心：$(a,b,d)$、$(a,c,d)$。
+- 三個線段中點：$`a`$–$`b`$、$`a`$–$`c`$、$`a`$–$`d`$。其中 $`a`$–$`d`$ 是 quad 的對角線，因此實際取樣是兩條相鄰邊及一條對角線中點，並非四條外框邊的全部中點。
+- 兩個三角形的重心：$`(a,b,d)`$、$`(a,c,d)`$。
 
-令目前頂點位置為 $p_a,p_b,p_c,p_d$，實際取樣位置是：
+令目前頂點位置為 $`p_a,p_b,p_c,p_d`$，實際取樣位置是：
 
 $$
 m_{ab}=\frac{p_a+p_b}{2},\qquad m_{ac}=\frac{p_a+p_c}{2},\qquad m_{ad}=\frac{p_a+p_d}{2}
@@ -289,13 +289,13 @@ $$
 g_{abd}=\frac{p_a+p_b+p_d}{3},\qquad g_{acd}=\frac{p_a+p_c+p_d}{3}
 $$
 
-令 sample 原位置為 $q$，投影後位置為 $q'$，程式只保留 x、z 位移：
+令 sample 原位置為 $`q`$，投影後位置為 $`q'`$，程式只保留 x、z 位移：
 
 $$
 \Delta=q'-q=(q'_x-q_x,0,q'_z-q_z)
 $$
 
-被該 sample 涉及的每個頂點均執行 $p_i^{new}=p_i+\Delta$。因此該 sample 的算術平均位置也平移相同的 $\Delta$，而頂點的 y 分量保持不變。每個 face 的修正會立即寫回共享 positions，後續 sample 讀到的是已更新資料，這是有順序的 serial mutation。
+被該 sample 涉及的每個頂點均執行 $`p_i^{new}=p_i+\Delta`$。因此該 sample 的算術平均位置也平移相同的 $`\Delta`$，而頂點的 y 分量保持不變。每個 face 的修正會立即寫回共享 positions，後續 sample 讀到的是已更新資料，這是有順序的 serial mutation。
 
 每輪掃描所有 faces 後，若有 sample 被修正，再對 patch nodes 重做 own／peer particle correction；最多三輪，若一輪完全沒有修正則提早停止。只處理高度不高於 3.23 的接觸面，並先用 collider row bound 作 broad-phase rejection。
 
@@ -319,7 +319,7 @@ $$
 
 native 已加入一般 legPatch 專用的 GPU face-interior correction。它不使用 one-thread-per-face 的共享頂點寫入方式，而由 one-thread-per-particle 負責輸出粒子，以避免相鄰 faces 同時寫入同一 particle。
 
-對每個 active particle，shader 先確認其所在 leg 等於 drag anchor 所屬 leg，再最多檢查其所在 chart cell 周圍四個可能的 contact quads。只有 face 的四個 corner 都符合 native 的 patch weight 時，才會把該 face 視為有效 contact face；並使用 face anchor 的高度、peer collider row bound 及相同的 0.13 broad-phase margin 排除不可能接觸的 faces。每個有效 face 仍取 HTML 的五個離散 sample：$a$–$b$、$a$–$c$、$a$–$d$ 三個 midpoint，以及 $(a,b,d)$、$(a,c,d)$ 兩個 centroid。
+對每個 active particle，shader 先確認其所在 leg 等於 drag anchor 所屬 leg，再最多檢查其所在 chart cell 周圍四個可能的 contact quads。只有 face 的四個 corner 都符合 native 的 patch weight 時，才會把該 face 視為有效 contact face；並使用 face anchor 的高度、peer collider row bound 及相同的 0.13 broad-phase margin 排除不可能接觸的 faces。每個有效 face 仍取 HTML 的五個離散 sample：$`a`$–$`b`$、$`a`$–$`c`$、$`a`$–$`d`$ 三個 midpoint，以及 $`(a,b,d)`$、$`(a,c,d)`$ 兩個 centroid。
 
 每個 sample 只在其包含目前 target particle 時，才為該 particle 累積投影位移。位移只取 x、z 分量；同一粒子從相鄰 sample 收集到的 correction 以算術平均合併：
 
@@ -327,7 +327,7 @@ $$
 p_i^{new}=p_i+\frac{1}{m_i}\sum_{k=1}^{m_i}\Delta_{i,k}
 $$
 
-其中 $m_i$ 是包含 particle $i$ 且成功投影的 sample 數；$m_i=0$ 時不改動該粒子。完成 gather 後，再對有 correction 的 active particles 依序套用 own-leg 與 peer-leg radial projection，並把 correction displacement 併入水平速度、限制速度分量在原有的 $[-4,4]$ 範圍。
+其中 $`m_i`$ 是包含 particle $`i`$ 且成功投影的 sample 數；$`m_i=0`$ 時不改動該粒子。完成 gather 後，再對有 correction 的 active particles 依序套用 own-leg 與 peer-leg radial projection，並把 correction displacement 併入水平速度、限制速度分量在原有的 $`[-4,4]`$ 範圍。
 
 這是 deterministic、per-particle-owned 的 Jacobi gather：一個 dispatch 內所有 sample 都讀取相同 immutable source-particle snapshot，而每個 thread 只寫自己的 destination particle。renderer 在原有兩次 half-step integration 後，對一般低位 legPatch 執行三次 gather dispatch；每次 dispatch 使用 ping-pong buffer，使下一輪讀到前一輪完整結果。只有 contact y 不高於 2.72 且未啟用 stitch/rise patch 時才啟用；risePatch 對應的 stitch_patch_active 路徑不執行此 pass。
 
@@ -349,7 +349,7 @@ silk_renderer_dispatch_cloth() 每個固定 cloth step 執行兩次 half-step：
 
 1. 由 current particle SRV 讀取 source。
 2. 以另一個 particle UAV 作 destination。
-3. Dispatch $(N+63)/64$ 個 groups，每 group 64 threads。
+3. Dispatch $`(N+63)/64`$ 個 groups，每 group 64 threads。
 4. 解除 SRV/UAV 綁定。
 5. 交換 current particle buffer index。
 6. 第二次 half-step 再反向使用另一組 buffer。
@@ -394,7 +394,7 @@ $$
 c(t)=o+t\Delta,\qquad t\in\{0,\frac14,\frac12,\frac34,1\}
 $$
 
-其中 $o$ 是 stocking origin，$\Delta$ 是 drag displacement；只有樣本高度 $c_y(t)>2.54$ 時才 deposit 到 hull。接著 `silk_skirt_simulate_fixed_step()` 在 `stocking_held` 時，依各 skirt node 的 rest position 與 $o$ 的距離，以及 $\Delta$ 的分量，施加局部拖曳力。
+其中 $`o`$ 是 stocking origin，$`\Delta`$ 是 drag displacement；只有樣本高度 $`c_y(t)>2.54`$ 時才 deposit 到 hull。接著 `silk_skirt_simulate_fixed_step()` 在 `stocking_held` 時，依各 skirt node 的 rest position 與 $`o`$ 的距離，以及 $`\Delta`$ 的分量，施加局部拖曳力。
 
 因此 native 確實有動態 collision-hull contact deposit，但資料來自五個拖曳路徑樣本，不是從 GPU cloth particle buffer 逐粒子 readback 的實際 tights 變形位置。main loop 先執行 `silk_skirt_update()`，再呼叫 `silk_renderer_draw()`；cloth compute dispatch 發生在後者內部，故 native skirt step 並未消費同一 frame 剛完成的 GPU cloth positions。
 
