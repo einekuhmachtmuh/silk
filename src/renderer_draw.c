@@ -38,6 +38,7 @@ static void silk_renderer_dispatch_cloth(SilkRenderer *r,
 										 int drag_enabled)
 {
 	SilkClothCB cb;
+	uint32_t face_correction_available;
 	unsigned substep;
 
 	ZeroMemory(&cb, sizeof(cb));
@@ -56,8 +57,9 @@ static void silk_renderer_dispatch_cloth(SilkRenderer *r,
 	cb.drag_z = drag_point.z;
 	cb.stiffness = drag_enabled == 1 ? 760.0f : 245.0f;
 	cb.stitch_patch_enabled = scene->stitch_patch_active != 0;
-	cb.face_correction_enabled = drag_enabled != 0 && drag_index < scene->stock_vertex_count &&
-								 !scene->stitch_patch_active && drag_origin.y <= 2.72f;
+	face_correction_available = drag_enabled != 0 && drag_index < scene->stock_vertex_count &&
+		!scene->stitch_patch_active && drag_origin.y <= 2.72f;
+	cb.face_correction_pass = 0u;
 	if (scene->stitch_weights_dirty)
 	{
 		ID3D11DeviceContext_UpdateSubresource(
@@ -100,9 +102,10 @@ static void silk_renderer_dispatch_cloth(SilkRenderer *r,
 	 * particle-integration half steps. This deterministic gather uses one
 	 * output owner per particle and avoids shared-vertex UAV write races.
 	 */
-	if (cb.face_correction_enabled != 0u)
+	if (face_correction_available != 0u)
 	{
 		cb.dt = dt;
+		cb.face_correction_pass = 1u;
 		for (substep = 0u; substep < 3u; ++substep)
 			silk_renderer_dispatch_cloth_pass(r, &cb);
 	}

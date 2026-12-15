@@ -59,7 +59,7 @@ cbuffer SilkClothCB : register(b0)
 	float drag_u;
 	float drag_v;
 	float drag_radius;
-	uint face_correction_enabled;
+	uint face_correction_pass;
 	uint stitch_patch_enabled;
 	uint3 stitch_pad;
 };
@@ -274,7 +274,7 @@ void silk_apply_leg_patch_face_correction(inout SilkParticle particle, uint part
 		patch_weight(particle_id, anchor_leg) <= 0.0)
 		return;
 
-	chart_column = min(column, grid_u - 1u);
+	chart_column = column == grid_u ? 0u : column;
 	previous_column = chart_column == 0u ? grid_u - 1u : chart_column - 1u;
 	target_particle = owner_leg * grid_stride + row * columns + chart_column;
 	peer_leg = 1u - owner_leg;
@@ -358,7 +358,7 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 	if (id >= particle_count)
 		return;
 	SilkParticle particle = source_particles[id];
-	if (face_correction_enabled != 0u && drag_enabled != 0u && stitch_patch_enabled == 0u)
+	if (face_correction_pass != 0u && drag_enabled != 0u && stitch_patch_enabled == 0u)
 	{
 		silk_apply_leg_patch_face_correction(particle, id);
 		destination_particles[id] = particle;

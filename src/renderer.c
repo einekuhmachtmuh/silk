@@ -1089,8 +1089,9 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	if (!silk_renderer_is_hresult_ok("create waistband pixel shader", hr))
 		goto fail;
 
-	failure_stage = "cloth compute shader compilation";
-	if (!silk_renderer_create_shader_blob(L"shader\\cloth_cs.hlsl", "cloth_cs_main", "cs_5_0", &blob))
+	failure_stage = "cloth compute shader bytecode loading";
+	hr = D3DReadFileToBlob(L"shader\\cloth_cs.cso", &blob);
+	if (!silk_renderer_is_hresult_ok("load precompiled cloth compute shader", hr))
 		goto fail;
 	failure_stage = "cloth compute shader object";
 	hr = ID3D11Device_CreateComputeShader(

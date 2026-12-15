@@ -70,6 +70,7 @@ package: all
 	mkdir -p $(DIST_DIR)/shader $(DIST_DIR)/textures
 	cp $(BUILD_DIR)/$(TARGET) $(DIST_DIR)/$(TARGET)
 	cp $(BUILD_DIR)/shader/*.hlsl $(DIST_DIR)/shader/
+	cp $(BUILD_DIR)/shader/*.cso $(DIST_DIR)/shader/
 	cp $(BUILD_DIR)/textures/* $(DIST_DIR)/textures/
 clean:
 	rm -rf $(BUILD_DIR) $(DIST_DIR)
