@@ -12,7 +12,7 @@
 ### 1.1 本次核對的來源版本
 
 - Branch：https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-foundation
-- Branch 起始 HEAD：858ac9f26ec60a8f0a02abc6baf4901f905cbec6
+- 本次分析起始 HEAD：7bf40dd19b9ecd4ce90ba38c65670473c37a717f
 - 原始頁面：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
 - silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
 - 原始檔案大小：43,937 行、1,935,711 字元。
