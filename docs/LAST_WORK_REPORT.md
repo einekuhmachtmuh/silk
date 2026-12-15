@@ -398,7 +398,7 @@ Portable artifact：
 ### 14.5 文件修正與 LaTeX 驗證
 
 - 完整重寫 docs/TEST10_CONTACT_ANALYSIS.md，依最新分析整理 rest geometry、triangle interpolation、normal seam、briefs collider 邊界、radial collision、face-interior condition、GPU dispatch 與接續診斷資料。
-- 文件內行內數學式使用單錢字號 $...$；區塊公式使用獨立行的雙錢字號 $$...$$。程式檢查確認沒有舊式 \\(...\\) 或 \\[...\\] delimiter，且 $$ delimiter 數量成對。
+- 文件內行內數學式使用單錢字號 $...$；區塊公式使用獨立行的雙錢字號 $$...$$。程式檢查確認沒有舊式 \(...\) 或 \[...\] delimiter，且 $$ delimiter 數量成對。
 - 本次檢查沒有使用外部二手論述；結論指向本專案 silk.html、C、HLSL 及 regression test 原始檔。文件包含對應 GitHub source links。
 - docs/TEST10_CONTACT_ANALYSIS.md 更新後 blob：76bd275a2ae771e3a2cafe045b596c6b042bf7d3（250 lines）。
 - docs/NAMING_CONVENTIONS.md 未修改：此次新增識別字符合其既有規則，該文件屬命名規範而非描述被改動演算法的技術文件。
@@ -486,7 +486,7 @@ Portable artifact：
 ### 16.2 文件修正及擴充
 
 - 完整重寫 docs/TEST10_CONTACT_ANALYSIS.md，將原本約 250 行擴充為更完整的 HTML/native 流程與數學分析。
-- 修正原文件中以單獨 $ 行包覆多行分段公式的錯誤；所有行內公式使用單錢字號，所有區塊公式以獨立行的雙錢字號包覆。沒有使用 \\(、\\)、\\[、\\]。
+- 修正原文件中以單獨 $ 行包覆多行分段公式的錯誤；所有行內公式使用單錢字號，所有區塊公式以獨立行的雙錢字號包覆。沒有使用 \(、\)、\[、\]。
 - 依要求完全避免矩陣與行列式，改用分量有序對、內積、外積、Euclidean norm、有限求和、barycentric weights 及投影算子。
 - 擴充內容包括：HTML leg chart 與 seam-normal 建構順序、briefs fitted-triangle 插值、rise／leg patch 分流、stitch graph／representative／copies、own／peer radial collider、face-interior discrete correction、native GPU ping-pong dispatch、CPU skirt solver 與 HTML/native skirt contact data-flow 差異。
 - 明確區分程式碼事實、數學推論與仍待實機驗證的視覺根因；沒有把 test10_1、test10_2 或 test10_3 宣稱為已修復。
