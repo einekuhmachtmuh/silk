@@ -530,33 +530,33 @@ Makefile 將 C source 編成 `silk_native.exe`，編譯 flags 包含 C11、O3、
 
 | SILK_REF 契約／功能 | Native 定位 | 判定與差異 |
 |---|---|---|
-| `14.2 smooth/Gaussian/Hermite | `geometry.c:65–171`、`skirt.c:106–206` | 有對應；不同模組重複實作，應檢查常數與退化 fallback 一致性。 |
-| `14.3 pelvis/thigh/leg/arch geometry | `geometry.c:185–559` | 有對應；使用 profile/relief/arch lookup，slice 求解為最多 6 次迭代。 |
-| `14.3 collider radial rows | `geometry.c:577–662`、`cloth_cs.hlsl:111–172` | 有對應；GPU radial projection 是離散 collider，不是 mesh CCD。 |
-| `14.4 tights support/rise bridge | `geometry.c:663–1059`、`stitch.c` | 有對應；實際 bridge 為 8 bands。 |
-| `14.5 brief/saddle/waist support | `geometry.c:679–1059`、`1866–2652`、`solid.hlsl` | 有對應；geometry 與 shader 分開實作。 |
-| `14.6 black 120D hosiery coverage | `stocking.hlsl:148–260` | 有對應；固定 denier=120，但 elongation 計算與 reference strain 定義不同。 |
-| `14.6 wool procedural texture | `wool.c:21–209`、`skirt.hlsl:92–191` | 有對應；CPU 生成 tile、GPU 做 surface shading/pile pass。 |
-| `14.6 yarn/edge shadow | `renderer.c:526–654`、`solid.hlsl:170–182` | 部分對應；native 建 192×1 hem profile texture；本次未做畫面精度比對。 |
-| `14.7 CPU beginGrab / ray-plane target | `renderer_pick.c:66–310`、`349–379`、`win32_app.c:25–145` | 部分／替代；CPU pick 存在，但 stocking target 用 pixel delta/depth heuristic，不是 pointer ray-plane intersection，也沒有 body local/world quaternion conversion（native world matrix identity）。 |
-| `14.7 legPatch / risePatch weights | `stitch.c:325–382`、`cloth_cs.hlsl:72–110, 359–542` | 部分對應；rise BFS + shared reps 存在；ordinary patch 在 GPU 以固定 stencil 生成 weights。 |
-| `14.7 spring/damping/coupling | `renderer_draw.c:31–114`、`cloth_cs.hlsl:359–542` | 部分／替代；相似常數，但改成 GPU gather/ping-pong，狀態更新順序不同。 |
-| `14.7 radial own/peer collision | `geometry.c:577–662`、`cloth_cs.hlsl:116–172, 359–542` | 有對應；離散 row/radial interpolation 與 padding .005/.010。 |
-| `14.7 face-interior correction | `cloth_cs.hlsl:173–321` | 部分／替代；保留 samples 與三次 pass，但以 particle gather/平均 correction 取代 serial source-vertex mutation。 |
-| `14.7 strain attribute / load strain | `stocking.hlsl:86–128, 203–260` | 部分／替代；VS 用 neighbor directional elongation 即時算值；沒有 reference 的 area ratio + axial ratio + load weight 寫回 strain buffer。 |
-| `14.7 reflex pose / body balance | 本次範圍未找到相應 runtime solver | 未見實作。 |
-| `14.7 contact skin deformation | `solid.hlsl` 是靜態 skin lighting/shading | 未見 reference 的動態 contact-skin geometry/state 更新。 |
-| `14.8 fitted skirt rest mesh | `geometry.c:1142–1498` | 有對應；依 hull/fold/waist fit 建 rest mesh。 |
-| `14.8 low-res drape + high-res render map | `skirt.c:903–991` | 有對應；162×19 solver 對應 577×37 render mesh，每 vertex 四 node weights。 |
-| `14.8 Verlet/PBD constraints | `skirt.c:758–902, 934–957` | 有對應；1/90 s、三輪、奇數輪反向，link type/stiffness 具體可定位。 |
-| `14.8 wind | `skirt.c:717–757`、`758–902` | 有對應；使用確定性週期 gust 模型，主迴圈 strength=1。 |
-| `14.8 dressHull contact deposit | `skirt.c:234–299, 1211–1250` | 部分／替代；不是從 GPU physics particles deposit，而是 drag segment 5 samples。 |
-| `14.8 pinch/panel separation/flush | `skirt.c:387–456, 665–716, 1126–1250` | 有對應；包含六輪 panel spacing 與 dirty flush。 |
-| `14.9 orthographic camera | `renderer.c:117–223`、`renderer_pick.c:20–33, 66–112` | 有對應；pitch 仍 clamp ±.58 rad。 |
-| `14.9 camera right/up pan | `renderer.c:162–194`、`win32_app.c:122–172` | 有對應；右鍵 pan 沿 camera basis。 |
-| `14.9 transparent leg render-order by yaw | `renderer_draw.c:203–316` | 未見實作；左右 legs 以同一 draw，不依 yaw 動態排序。 |
-| `14.10 main/fixed-step order | `main.c:5–126`、`renderer_draw.c:31–114, 203–316`、`skirt.c:1211–1250` | 部分／替代；CPU skirt update 先於 GPU stocking compute；其 contact 用 drag path proxy。 |
-| `14.11 CPU/GPU and multithreading | `jobs.c`、`scene.c`、`skirt.c:665–716`、`renderer.c`、`renderer_draw.c` | 有 CPU job pool、GPU compute 與 immediate context；未使用 D3D command lists/deferred contexts。 |
+| `14.2` smooth/Gaussian/Hermite | `geometry.c:65–171`、`skirt.c:106–206` | 有對應；不同模組重複實作，應檢查常數與退化 fallback 一致性。 |
+| `14.3` pelvis/thigh/leg/arch geometry | `geometry.c:185–559` | 有對應；使用 profile/relief/arch lookup，slice 求解為最多 6 次迭代。 |
+| `14.3` collider radial rows | `geometry.c:577–662`、`cloth_cs.hlsl:111–172` | 有對應；GPU radial projection 是離散 collider，不是 mesh CCD。 |
+| `14.4` tights support/rise bridge | `geometry.c:663–1059`、`stitch.c` | 有對應；實際 bridge 為 8 bands。 |
+| `14.5` brief/saddle/waist support | `geometry.c:679–1059`、`1866–2652`、`solid.hlsl` | 有對應；geometry 與 shader 分開實作。 |
+| `14.6` black 120D hosiery coverage | `stocking.hlsl:148–260` | 有對應；固定 denier=120，但 elongation 計算與 reference strain 定義不同。 |
+| `14.6` wool procedural texture | `wool.c:21–209`、`skirt.hlsl:92–191` | 有對應；CPU 生成 tile、GPU 做 surface shading/pile pass。 |
+| `14.6` yarn/edge shadow | `renderer.c:526–654`、`solid.hlsl:170–182` | 部分對應；native 建 192×1 hem profile texture；本次未做畫面精度比對。 |
+| `14.7` CPU beginGrab / ray-plane target | `renderer_pick.c:66–310`、`349–379`、`win32_app.c:25–145` | 部分／替代；CPU pick 存在，但 stocking target 用 pixel delta/depth heuristic，不是 pointer ray-plane intersection，也沒有 body local/world quaternion conversion（native world matrix identity）。 |
+| `14.7` legPatch / risePatch weights | `stitch.c:325–382`、`cloth_cs.hlsl:72–110, 359–542` | 部分對應；rise BFS + shared reps 存在；ordinary patch 在 GPU 以固定 stencil 生成 weights。 |
+| `14.7` spring/damping/coupling | `renderer_draw.c:31–114`、`cloth_cs.hlsl:359–542` | 部分／替代；相似常數，但改成 GPU gather/ping-pong，狀態更新順序不同。 |
+| `14.7` radial own/peer collision | `geometry.c:577–662`、`cloth_cs.hlsl:116–172, 359–542` | 有對應；離散 row/radial interpolation 與 padding .005/.010。 |
+| `14.7` face-interior correction | `cloth_cs.hlsl:173–321` | 部分／替代；保留 samples 與三次 pass，但以 particle gather/平均 correction 取代 serial source-vertex mutation。 |
+| `14.7` strain attribute / load strain | `stocking.hlsl:86–128, 203–260` | 部分／替代；VS 用 neighbor directional elongation 即時算值；沒有 reference 的 area ratio + axial ratio + load weight 寫回 strain buffer。 |
+| `14.7` reflex pose / body balance | 本次範圍未找到相應 runtime solver | 未見實作。 |
+| `14.7` contact skin deformation | `solid.hlsl` 是靜態 skin lighting/shading | 未見 reference 的動態 contact-skin geometry/state 更新。 |
+| `14.8` fitted skirt rest mesh | `geometry.c:1142–1498` | 有對應；依 hull/fold/waist fit 建 rest mesh。 |
+| `14.8` low-res drape + high-res render map | `skirt.c:903–991` | 有對應；162×19 solver 對應 577×37 render mesh，每 vertex 四 node weights。 |
+| `14.8` Verlet/PBD constraints | `skirt.c:758–902, 934–957` | 有對應；1/90 s、三輪、奇數輪反向，link type/stiffness 具體可定位。 |
+| `14.8` wind | `skirt.c:717–757`、`758–902` | 有對應；使用確定性週期 gust 模型，主迴圈 strength=1。 |
+| `14.8` dressHull contact deposit | `skirt.c:234–299, 1211–1250` | 部分／替代；不是從 GPU physics particles deposit，而是 drag segment 5 samples。 |
+| `14.8` pinch/panel separation/flush | `skirt.c:387–456, 665–716, 1126–1250` | 有對應；包含六輪 panel spacing 與 dirty flush。 |
+| `14.9` orthographic camera | `renderer.c:117–223`、`renderer_pick.c:20–33, 66–112` | 有對應；pitch 仍 clamp ±.58 rad。 |
+| `14.9` camera right/up pan | `renderer.c:162–194`、`win32_app.c:122–172` | 有對應；右鍵 pan 沿 camera basis。 |
+| `14.9` transparent leg render-order by yaw | `renderer_draw.c:203–316` | 未見實作；左右 legs 以同一 draw，不依 yaw 動態排序。 |
+| `14.10` main/fixed-step order | `main.c:5–126`、`renderer_draw.c:31–114, 203–316`、`skirt.c:1211–1250` | 部分／替代；CPU skirt update 先於 GPU stocking compute；其 contact 用 drag path proxy。 |
+| `14.11` CPU/GPU and multithreading | `jobs.c`、`scene.c`、`skirt.c:665–716`、`renderer.c`、`renderer_draw.c` | 有 CPU job pool、GPU compute 與 immediate context；未使用 D3D command lists/deferred contexts。 |
 | `14.12` excluded settings/music/glove/tear/repair | `main.c`、`win32_app.c`、`renderer*.c`、`resources.c` | 在本次執行時範圍未見 audio/settings/glove/tear/repair pipeline；drag 功能仍存在。 |
 
 ## 13. 尚未由本文件證明的事項
