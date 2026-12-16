@@ -612,27 +612,55 @@ Makefile 將 C source 編成 silk_native.exe，編譯 flags 包含 C11、O3、Wa
 Shader build-time compilation 的官方依據：Microsoft Learn, [Compiling Shaders](https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-part1)，明確說明可在 build time 將 `.hlsl` 編譯成 `.cso`，再將 bytecode 傳入 `ID3D11Device::CreateVertexShader` 等 API 建立 shader object。此處使用 D3DCompiler `D3DCompileFromFile` 取代範例中的 FXC build integration，輸出仍是供 D3D11 runtime 建立 shader object 的 compiled bytecode。
 
 
-### test10_1～test10_3：零法線語意差異與修正
+### test10_1～test10_3：zero-normal 幾何差異、修正與驗證
 
-本次讀取三張原始圖片：`tests/result/test10_1.png`、`test10_2.png`、`test10_3.png`。影像分別顯示後側內褲／絲襪邊界露出，以及中央接合區兩側皮膚露出。影像只用來確認症狀存在及位置；根因判定來自下列 HTML／C 計算路徑。
+本節依 branch 的四個連續 commit 恢復中斷工作，並重新核對原始 HTML、native C、三張測試圖片及 UCRT64 CI。
 
-#### 逐函式差異
+- 修正前基準：`d456d0f4ed8eec201ac042e2529c8f3ba8b47ea1`
+- 本次程式修正鏈的最新 commit：`de4a7cd30a380b1875866723030b4cf49927c563`
+- 圖片：`test10_1.png` blob `066e390b56d4d124e2a0c712b17abdcf6bbfcd17`；`test10_2.png` blob `f402f6f4afccb8b8fcf51d68ca1cdc67ed316200`；`test10_3.png` blob `38a27b3e87d77d41396179fab2ff94bd536acef8`。
+- CI：[Windows UCRT64 Make build #824](https://github.com/einekuhmachtmuh/silk/actions/runs/49834062934)，head SHA 為 `de4a7cd...`，結論 `success`。
 
-1. **HTML `grid()`／Three.js `BufferGeometry.computeVertexNormals()`**：腿部 chart 在 medial saddle 區域依 cell-center 條件排除 triangles。沒有被任何 triangle 引用的 vertices，其累積 normal 保持 `(0,0,0)`。後續 `closeNormalSeam()` 只修改 U seam 與指定 seam columns；不會把 medial interior 的未引用頂點改成 +Z。
-2. **Native `silk_geometry_compute_mesh_normals()`**：同樣以 indexed triangle 的面積加權 cross product 累積 normal，但原先對所有 vertices 呼叫 `silk_geometry_normalize_vec3()`；該函式在長度 `q <= 1e-12` 時將 normal 改為 `(0,0,1)`。因此未引用的 medial vertices 與 HTML 不同。
-3. **HTML `fittedTriangle()`／Native `silk_geometry_sample_mesh_triangle()`**：兩邊使用相同 triangle selection 與 barycentric weights，並插值 position 和 normal。HTML 的 `Vector3.normalize()` 對零向量保留零；舊 Native 將插值後的零 normal 轉成 +Z，然後沿它施加 `ease`。在 `ease = 0.009 m` 的代表情況，HTML 位移為 `(0,0,0)`，舊 Native 位移為 `(0,0,0.009 m)`，兩者相差 **9 mm**。這條路徑直接進入 briefs 的 skin-fitted surface，且 fitted sampling 會讀取未被渲染 triangles 引用的 chart vertices。
-4. **HTML `tightsSupport()`／Native `silk_geometry_sample_tights_support()`**：兩邊以 finite-difference tangent cross product 建立 normal，再進行 seam/anterior blending 及表面偏移。舊 Native 的零向量 +Z fallback 會在 `seam = 0`、`anterior = 0` 且 cross product 為零時，額外沿 +Z 偏移 `0.004 + 0.019·overBrief` m；其範圍是 **4–23 mm**。當 `anterior > 0` 時，HTML 的後續 lerp 也會把零向量轉成 +Z 方向，因此不能把上述最大差值套用到所有位置。
-5. **HTML pelvic fitted surface 與 brief binding**：`fittedTriangle()` 的 pelvic-saddle sampling、pelvic surface finite-difference normal，以及 binding 的 `N.normalize()`、`inward.normalize()` 亦使用 Three.js 零向量語意。Native 共用同一個幾何 normalizer，因此同一 fallback 也會污染這些退化／未引用位置；不能只在單一 call site 加特殊 offset 修補。
+#### 逐函式核對
 
-#### 修正
+1. **HTML `BufferGeometry.computeVertexNormals()`／`normalizeNormals()`**：先把 indexed triangles 的 face cross product 累加到各頂點，之後遍歷整個 normal attribute 並逐頂點呼叫 `Vector3.normalize()`。對未被任何 index 引用的 vertex，累加向量仍為 `(0,0,0)`；Three.js 的 `Vector3.normalize()` 使用 `length() || 1` 作除數，因此零向量仍是零。這是 `silk.html` 內實際打包的 Three.js 實作，不是依賴文件慣例推測。
+2. **HTML `grid()`／native `silk_geometry_append_mesh()`**：腿部 skin chart 的 U/V subdivisions、quad 對角線及 medial saddle face exclusion 對應。medial 區域被排除的 triangles 不會為其內部頂點累加 face normals；這些 vertices 仍留在 vertex buffer，並不代表其他函式不可取樣它們。
+3. **Native `silk_geometry_compute_mesh_normals()`**：以相同 indexed face cross products 累加，但它會將所有 vertices 送入 `silk_geometry_normalize_vec3()`。修正前 helper 在 `q <= 1e-12` 時把 normal 指派為 `(0,0,1)`，因此將 HTML 必須保留的未引用 zero normal 轉成 +Z。這是會進入後續幾何取樣的 position-affecting 差異，不只是 lighting 差異。
+4. **HTML `fittedTriangle()`／native `silk_geometry_sample_mesh_triangle()`**：兩邊使用相同的 triangle selection（`du >= dv` 分支）、相同 barycentric weights、相同 position/normal interpolation 及 welded centerline normal-x attenuation。結果再正規化並沿 normal 加上 `ease`。由於 fitted sampling 不查詢 index buffer 是否真的引用該 triangle，它可以取樣被 render topology 排除但仍保留在 vertex chart 的 medial vertices。
+5. **Brief surface**：HTML `modalBriefs.surface()` 對低於 torso top 的區域使用 skin chart 的 `fittedTriangle()`，native `silk_geometry_sample_brief_surface()` 使用 `silk_geometry_sample_mesh_triangle()`。所以 skin triangle topology 排除區的 zero normal 仍會影響 briefs fitted geometry；不能只檢查可見 skin triangle。
+6. **Stocking surface**：HTML `tightsSupport()`／native `silk_geometry_sample_tights_support()` 以 finite-difference tangents 的 cross product 建立 normal，接著做 seam/anterior blending，再沿 normal 加上 base offset 與 over-brief offset。當 cross product 為零且 `anterior = 0` 時，舊 native 的 +Z fallback 會造成額外 Z 位移；當 `anterior > 0` 時兩邊後續都會向 +Z 混合，故不能把最大差異套用於所有點。
+7. **其他受影響 call sites**：`silk_geometry_sample_saddle_section()`、`silk_geometry_build_brief_binding()` 也共用幾何 normalizer。不能只在 brief surface 單點補償，否則同一退化向量在其他取樣／binding 路徑仍會有不同結果。
 
-將 `silk_geometry_normalize_vec3()` 改為：只在 `q > 0` 時除以長度；當 `q = 0` 時保留原向量，不再寫入 `(0,0,1)`。這同時恢復 Three.js 對精確零向量及任意非零向量的正規化語意。修改限定於幾何模組的 normalizer；`silk_geometry_normalize_vec3_or_zero()` 的其他明確零 fallback 用途不變。沒有改動 skin／stocking／brief 的幾何公式、offset 常數、網格拓樸或材質。
+#### 數值差異
 
-#### 回歸測試與驗證界線
+- 對零向量 `n = (0,0,0)`，HTML 的正規化結果是 `(0,0,0)`；舊 native 的結果是 `(0,0,1)`。
+- 在 fitted-triangle sample 的代表情況 `ease = 0.009 m`，舊 native 會比 HTML 多出 `(0,0,0.009 m)`，即 **9 mm** 的幾何位移。修正後兩邊在此零法線情況都不沿 normal 產生位移。這是由函式公式直接推導的條件式差值，不宣稱三張舊截圖的每個像素均恰好對應 9 mm。
+- 在 tights support，當 `anterior = 0` 且該 finite-difference normal 為零時，舊 native 多出的偏移量為 `0.004 + 0.019·overBrief` m；因 `overBrief` 位於 0…1，範圍是 **4–23 mm**。這也是條件式計算；當 anterior blending 啟動時需按完整公式重新比較。
 
-新增 `silk_geometry_test_body_unreferenced_medial_normals()`：對兩腿 medial exclusion 內部各選一個頂點（row 116；左 chart column 96、右 chart column 32），先確認它未被 body index buffer 引用，再確認其 normal 三分量均保持零。此測試會在舊 +Z fallback 下失敗。
+#### 修正 commit 與實際改動
 
-目前已完成 source-level 函式對照、影像讀取、數值差異推導、程式修正及回歸測試新增。尚未執行 Windows UCRT64 的 `bash scripts/build.sh`、C regression tests 或目標 GPU 重拍；因此本次可確認修正消除了已定位的計算差異，但**不能宣稱 test10_1～test10_3 的畫面穿出已由 runtime 驗證完全消失**。需以同姿態重拍確認是否還有第二個獨立幾何缺陷。
+1. [`fd2c3df`](https://github.com/einekuhmachtmuh/silk/commit/fd2c3dfa74cce2df7b59afd055cfc89fa5daa070)：將 `silk_geometry_normalize_vec3()` 從 `q > 1e-12` 才正規化，改為 `q > 0` 才正規化；`q = 0` 時不再寫入 +Z，保留原零向量。
+2. [`1ab95df`](https://github.com/einekuhmachtmuh/silk/commit/1ab95df51847b6dbb270fe1757cad77b3ce2be06)：新增 `silk_geometry_test_body_unreferenced_medial_normals()`。它檢查兩腿 medial exclusion 內部代表頂點（row 116；left chart column 96、right chart column 32）未被 body index buffer 引用，且三個 normal components 都保持零。
+3. [`ddd4d9e`](https://github.com/einekuhmachtmuh/silk/commit/ddd4d9e16ffe449bf10ab2cc9323364a880436e1)：把 zero-normal 幾何差異、影響函式與測試寫入本文件。
+4. [`de4a7cd`](https://github.com/einekuhmachtmuh/silk/commit/de4a7cd30a380b1875866723030b4cf49927c563)：另將 `silk_geometry_normalize_vec3_or_zero()` 的非零長度門檻由 `1e-12` 改為 `0`；精確零向量仍被明確設為零，非零向量則進行正規化。此 helper 用於 `silk_geometry_build_stock_attributes()` 的 normal／vertical／axis／wale 計算，會影響 `rest_wale` 等材質方向資料，但不直接移動 skin、stocking 或 briefs vertices；它是相鄰的 Three.js normalization 一致性修正，不應和 9 mm fitted-surface 根因混為一談。
+
+上述 C normalizer 仍以 float 的 `sqrtf(x*x + y*y + z*z)` 計算長度；本次實際場景的主要差異是精確 zero vector 被錯誤替換成 +Z。這次沒有證據顯示 float subnormal／underflow 是 test10 的可見根因，亦沒有把它誤報為已排除的所有浮點差異。
+
+#### 回歸與 build 驗證
+
+Windows UCRT64 workflow run [#49834062934](https://github.com/einekuhmachtmuh/silk/actions/runs/49834062934) 的 head SHA 正是 `de4a7cd30a380b1875866723030b4cf49927c563`，且完成成功。job log 明確執行 `bash scripts/build.sh release`，後續 geometry test 輸出：
+
+```
+native scene geometry tests passed: body=58201 briefs=43937 stocking=36378/209856 colliders=514 skirt=21349
+Camera pitch tests passed.
+No MinGW/MSYS2 runtime DLL imports detected.
+```
+
+Workflow 同時完成 shader build/validation、portable package、incremental shader compilation 及 Debug instrumentation build。故本次程式狀態已通過該 commit 的 UCRT64 Release build 與 geometry regression；不是只做靜態閱讀。
+
+#### 尚未宣稱完成的事項
+
+`test10_1`～`test10_3` 是修正前既有的截圖，這次已成功取得並檢視三張 PNG；但 CI 沒有啟動 D3D11 interactive scene，也沒有產生修正後相同 camera／pose 的新截圖。因此目前能確認的是：已找到明確的 HTML/native 幾何語意差異、修正對應 normalizer，且幾何測試與 UCRT64 build 通過；**尚不能宣稱三張圖片所示的所有可見穿出已由修正後 GPU 畫面逐一確認消失**。仍須在目標 Windows GPU 以相同相機、pose 及 draw state 重拍，確認是否還有第二個獨立的 triangle intersection／surface separation 問題。
 
 ## 13. 尚未由本文件證明的事項
 
@@ -678,9 +706,9 @@ Shader build-time compilation 的官方依據：Microsoft Learn, [Compiling Shad
 - [GITHUB_MARKDOWN_LATEX_RULES.txt](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/docs/GITHUB_MARKDOWN_LATEX_RULES.txt)
 
 
-### 本次幾何靜態核對：test10_1／test10_2（2026-12-16）
+### 前次 test10_1／test10_2 source-only 核對紀錄（後續結果已補完）
 
-本次核對基準為 branch HEAD `141198cb34ffaeb3cd0581119c57120c71e805e1`。核對原始頁面 `silk.html` 的 `grid()`、`legPoint()`、`tightsGeometry()`、`tightsSupport()`、`createLeg()`、`modalBriefs`，以及 native `geometry.c` 的 `silk_geometry_append_mesh()`、`silk_geometry_sample_leg_point()`、`silk_geometry_sample_tights_point()`、`silk_geometry_sample_tights_support()`、`silk_geometry_sample_mesh_triangle()`、`silk_geometry_build_body()`、`silk_geometry_build_stockings()`、`silk_geometry_build_briefs()`。
+**歷史紀錄（非目前結論）**：該次核對基準為 branch HEAD `141198cb34ffaeb3cd0581119c57120c71e805e1`。當時 connector 尚未取得 PNG binary；此限制已在後續工作解除，三張圖片均已讀取，且下方已記錄修正與 CI 結果。該次核對原始頁面 `silk.html` 的 `grid()`、`legPoint()`、`tightsGeometry()`、`tightsSupport()`、`createLeg()`、`modalBriefs`，以及 native `geometry.c` 的 `silk_geometry_append_mesh()`、`silk_geometry_sample_leg_point()`、`silk_geometry_sample_tights_point()`、`silk_geometry_sample_tights_support()`、`silk_geometry_sample_mesh_triangle()`、`silk_geometry_build_body()`、`silk_geometry_build_stockings()`、`silk_geometry_build_briefs()`。
 
 #### 已核實的對應
 
