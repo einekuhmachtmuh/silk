@@ -580,6 +580,7 @@ Makefile 將 C source 編成 silk_native.exe，編譯 flags 包含 C11、O3、Wa
 |---|---|---|
 | `14.2` smooth/Gaussian/Hermite | `geometry.c:65–171`、`skirt.c:106–206` | 有對應；不同模組重複實作，應檢查常數與退化 fallback 一致性。 |
 | `14.3` pelvis/thigh/leg/arch geometry | `geometry.c:185–559` | 有對應；使用 profile/relief/arch lookup，slice 求解為最多 6 次迭代。 |
+| Three.js zero-vector normalization in surface geometry | `geometry.c:silk_geometry_normalize_vec3()`、`silk_geometry_compute_mesh_normals()`、`silk_geometry_sample_tights_support()`、`silk_geometry_sample_mesh_triangle()`、`silk_geometry_build_brief_binding()` | 已修正：HTML `Vector3.normalize()` 對零向量保留零；Native 舊 fallback `(0,0,1)` 會產生額外幾何位移。現已保留零向量，且對任意非零長度執行正規化。回歸測試鎖定兩腿 medial face exclusion 內的未引用頂點。 |
 | `14.3` collider radial rows | `geometry.c:577–662`、`cloth_cs.hlsl:111–172` | 有對應；GPU radial projection 是離散 collider，不是 mesh CCD。 |
 | `14.4` tights support/rise bridge | `geometry.c:663–1059`、`stitch.c` | 有對應；實際 bridge 為 8 bands。 |
 | `14.5` brief/saddle/waist support | `geometry.c:679–1059`、`1866–2652`、`solid.hlsl` | 有對應；geometry 與 shader 分開實作。 |
@@ -609,6 +610,29 @@ Makefile 將 C source 編成 silk_native.exe，編譯 flags 包含 C11、O3、Wa
 | `14.12` excluded settings/music/glove/tear/repair | `main.c`、`win32_app.c`、`renderer*.c`、`resources.c` | 在本次執行時範圍未見 audio/settings/glove/tear/repair pipeline；drag 功能仍存在。 |
 
 Shader build-time compilation 的官方依據：Microsoft Learn, [Compiling Shaders](https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-part1)，明確說明可在 build time 將 `.hlsl` 編譯成 `.cso`，再將 bytecode 傳入 `ID3D11Device::CreateVertexShader` 等 API 建立 shader object。此處使用 D3DCompiler `D3DCompileFromFile` 取代範例中的 FXC build integration，輸出仍是供 D3D11 runtime 建立 shader object 的 compiled bytecode。
+
+
+### test10_1～test10_3：零法線語意差異與修正
+
+本次讀取三張原始圖片：`tests/result/test10_1.png`、`test10_2.png`、`test10_3.png`。影像分別顯示後側內褲／絲襪邊界露出，以及中央接合區兩側皮膚露出。影像只用來確認症狀存在及位置；根因判定來自下列 HTML／C 計算路徑。
+
+#### 逐函式差異
+
+1. **HTML `grid()`／Three.js `BufferGeometry.computeVertexNormals()`**：腿部 chart 在 medial saddle 區域依 cell-center 條件排除 triangles。沒有被任何 triangle 引用的 vertices，其累積 normal 保持 `(0,0,0)`。後續 `closeNormalSeam()` 只修改 U seam 與指定 seam columns；不會把 medial interior 的未引用頂點改成 +Z。
+2. **Native `silk_geometry_compute_mesh_normals()`**：同樣以 indexed triangle 的面積加權 cross product 累積 normal，但原先對所有 vertices 呼叫 `silk_geometry_normalize_vec3()`；該函式在長度 `q <= 1e-12` 時將 normal 改為 `(0,0,1)`。因此未引用的 medial vertices 與 HTML 不同。
+3. **HTML `fittedTriangle()`／Native `silk_geometry_sample_mesh_triangle()`**：兩邊使用相同 triangle selection 與 barycentric weights，並插值 position 和 normal。HTML 的 `Vector3.normalize()` 對零向量保留零；舊 Native 將插值後的零 normal 轉成 +Z，然後沿它施加 `ease`。在 `ease = 0.009 m` 的代表情況，HTML 位移為 `(0,0,0)`，舊 Native 位移為 `(0,0,0.009 m)`，兩者相差 **9 mm**。這條路徑直接進入 briefs 的 skin-fitted surface，且 fitted sampling 會讀取未被渲染 triangles 引用的 chart vertices。
+4. **HTML `tightsSupport()`／Native `silk_geometry_sample_tights_support()`**：兩邊以 finite-difference tangent cross product 建立 normal，再進行 seam/anterior blending 及表面偏移。舊 Native 的零向量 +Z fallback 會在 `seam = 0`、`anterior = 0` 且 cross product 為零時，額外沿 +Z 偏移 `0.004 + 0.019·overBrief` m；其範圍是 **4–23 mm**。當 `anterior > 0` 時，HTML 的後續 lerp 也會把零向量轉成 +Z 方向，因此不能把上述最大差值套用到所有位置。
+5. **HTML pelvic fitted surface 與 brief binding**：`fittedTriangle()` 的 pelvic-saddle sampling、pelvic surface finite-difference normal，以及 binding 的 `N.normalize()`、`inward.normalize()` 亦使用 Three.js 零向量語意。Native 共用同一個幾何 normalizer，因此同一 fallback 也會污染這些退化／未引用位置；不能只在單一 call site 加特殊 offset 修補。
+
+#### 修正
+
+將 `silk_geometry_normalize_vec3()` 改為：只在 `q > 0` 時除以長度；當 `q = 0` 時保留原向量，不再寫入 `(0,0,1)`。這同時恢復 Three.js 對精確零向量及任意非零向量的正規化語意。修改限定於幾何模組的 normalizer；`silk_geometry_normalize_vec3_or_zero()` 的其他明確零 fallback 用途不變。沒有改動 skin／stocking／brief 的幾何公式、offset 常數、網格拓樸或材質。
+
+#### 回歸測試與驗證界線
+
+新增 `silk_geometry_test_body_unreferenced_medial_normals()`：對兩腿 medial exclusion 內部各選一個頂點（row 116；左 chart column 96、右 chart column 32），先確認它未被 body index buffer 引用，再確認其 normal 三分量均保持零。此測試會在舊 +Z fallback 下失敗。
+
+目前已完成 source-level 函式對照、影像讀取、數值差異推導、程式修正及回歸測試新增。尚未執行 Windows UCRT64 的 `bash scripts/build.sh`、C regression tests 或目標 GPU 重拍；因此本次可確認修正消除了已定位的計算差異，但**不能宣稱 test10_1～test10_3 的畫面穿出已由 runtime 驗證完全消失**。需以同姿態重拍確認是否還有第二個獨立幾何缺陷。
 
 ## 13. 尚未由本文件證明的事項
 
