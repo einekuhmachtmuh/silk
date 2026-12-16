@@ -724,7 +724,7 @@ static void silk_skirt_update_waistband_range(void *opaque)
 			float inside = fmaxf(0.0f, (t - 14.0f) / 2.0f);
 			float z = p.z - SILK_SKIRT_CENTER_Z;
 			float radius = hypotf(p.x, z);
-			float nx, nz, y, cut, below, continued, support, along, ease, thickness, fitted, result;
+			float nx, nz, y, cut, below, continued, support, along, ease, thickness, fitted;
 
 			if (radius < 1.0e-8f)
 				radius = 1.0f;
@@ -741,9 +741,8 @@ static void silk_skirt_update_waistband_range(void *opaque)
 				silk_skirt_smoothstep(0.0f, 1.0f, v);
 			thickness = .006f + .005f * powf(sinf(3.14159265358979323846f * v), 2.0f);
 			fitted = along + ease + thickness - .006f * turn;
-			result = (float)index;
 			q = (SilkVec3){nx * fitted, y - .032f * inside, SILK_SKIRT_CENTER_Z + nz * fitted};
-			silk_skirt_write_vertex_position(&job->band->vertices[(uint32_t)result], q);
+			silk_skirt_write_vertex_position(&job->band->vertices[index], q);
 		}
 	}
 }
