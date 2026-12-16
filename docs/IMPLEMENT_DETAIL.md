@@ -356,3 +356,176 @@ Render mapping：每個 skirt render vertex 保存四個 simulation node IDs 與
 6. 更新 hem-facing 與 edge-shadow profile。
 
 flush 只在 dirty state 執行。這個 dirty gating 可延續至 D3D12，不要在每個 display frame 無條件重建所有 skirt buffers／shadow targets。
+
+
+## 7. Stocking shader、skin shader、shadow
+
+### 7.1 Hosiery vertex／pixel data
+
+每腿 grid U=128、V=140；每腿 (128+1)(140+1)=18,189 vertices；兩腿 36,378 particles。Particle stride=48 bytes，由 position／velocity／rest 三個 float4 組成。
+
+stocking_vs_main：
+- 由 SV_VertexID 求 leg、row、column；
+- 取 periodic left/right 和 vertical neighbors；
+- current tangent across/up 與 rest tangent across/up；
+- stretch_u、stretch_v 為當前／rest tangent length ratio 減 1；
+- resolve stitch normal；取 rest_wale、rise_weave；
+- 傳 world position、normal、wale、UV、elongation、rise chart 至 PS。
+
+HTML updateMeshStrain 不等於 Native 的 max(stretch_u,stretch_v)。普通 patch descriptor：
+
+$$
+A=\frac{|a_c\times u_c|}{\max(10^{-6},|a_r\times u_r|)}
+$$
+
+$$
+X=\max\left(\frac{|a_c|}{\max(10^{-4},|a_r|)},\frac{|u_c|}{\max(10^{-4},|u_r|)}\right)
+$$
+
+$$
+e=0.74\max(0,A-1)+0.42\max(0,X-1)+0.95Lw_L\,smooth(0.50,1,A)
+$$
+
+Rise patch descriptor 依 representative adjacency edges 取最大 extension，再加 .95×anchorLoad×loadWeight。D3D12 應將 descriptor 寫在 GPU buffer 並供 PS／shadow shader 共用。
+
+### 7.2 Knit filtering and anisotropic response
+
+HTML knit UV frequency 約 (242,660)。band function：
+
+$$
+B(q)=\cos(2\pi q)e^{-3.2\,fwidth(q)^2}
+$$
+
+knit_detail 由 wale/course band、filament、slub noise 與 resolved footprint 組成。minification resolve 依 pixel footprint attenuation。不可把 fwidth 移到 vertex shader。Tangent frame 由 screen derivatives 建立，rest wale 在 relaxed rise 區混合回 tangent；反光包含 softbox、silk、rim three lobes；stretch 同時影響 fiber retention、rib、highlights。若將材質做預烘焙／texture atlas，須證明在不同視角、縮放、stretch 下結果相同。
+
+### 7.3 Skin yarn shadow
+
+每腿 target 1024×1024，depth texture 為 unsigned integer，nearest filter，no mip。HTML light ortho bounds ±2.20，near=.25、far=9，focus=(0,2.05,0)，light direction=(-.73,.52,.87) 受 body rotation inverse 轉換。Depth bias：
+
+$$
+b_d=0.000075+0.00016(1-\max(N\cdot L,0))
+$$
+
+3×3 taps；中心列／欄權重各 2，總 weight 16。step size：
+
+$$
+s=\frac{\operatorname{clamp}(0.80+320\,gap,0.8,6)}{1024}
+$$
+
+Dirty state 由 cloth geometry version、coverage texture version、fabric／denier、light direction 驅動。no-tear target 讓 intact coverage 照常輸出，frayed green component 固定 0。
+
+## 8. Native function map 與 D3D12 target responsibility
+
+| Module／function group | foundation C/HLSL reference responsibility | D3D12 target |
+|---|---|---|
+| geometry.c：sample_curve/profile、pelvic_surface、thigh_surface、leg_point、leg_section_point | rest body／leg geometry、有限次 section inversion | 保留公式；immutable lookup／GPU vertex evaluation 需 numerical fixture |
+| geometry.c：tights_form/support/geometry、saddle、rise bands | tights surface、brief-support separation、UV rise bridge | 保留 chart topology／winding／normal |
+| geometry.c：build_skirt_hull、build_briefs、build_skirt | liners、briefs、radial hull、render mesh | CPU worker 建 static data；GPU upload once |
+| stitch.c：build_topology、begin_patch、end_patch | representative、CSR adjacency、incident faces、BFS patch | 保留 node identity、boundary traversal、copies |
+| skirt.c：sample_collision_hull、deposit_contact、simulate_fixed_step | contact field、Verlet、ordered PBD、pin、collision、wind | GPU kernels；atomic/reduction deposit；依賴順序明確 |
+| skirt.c：create_render_map、flush_mesh、separate_panels | 4-node bilinear map、panel angle separation、normal／hem | GPU-owned render output；dirty gating |
+| renderer_draw.c：dispatch_cloth_pass | 64-thread source→destination particle integration | D3D12 dispatch + UAV barrier + ping-pong |
+| renderer_draw.c：dispatch_cloth_correction | 3 face wavefront / projection passes | 全 dispatch ordering，不能只用 group barrier |
+| renderer_pick.c：pick_surface | triangle hit、nearest blocker、barycentric | GPU ID/depth asynchronous readback 或 live CPU BVH |
+| renderer.c：camera、resources、shader、states | D3D11 device／buffers／PSO／swapchain／edge texture | D3D12 device／queues／fences／descriptor／PSO／resource state |
+| win32_app.c／main.c | message loop、mouse capture、executable sibling paths、QPC | 保留 UX；camera state 與 render/pick transform 單一來源 |
+| jobs.c／scene.c | max 8 workers；body／stockings parallel build | initialization-only CPU parallelism，避免共享資料 race |
+
+## 9. D3D12 memory layout／dispatch
+
+Particle count N=36,378；stride=48 bytes：
+
+$$
+M_p=36,378\times48=1,746,144\ \mathrm{bytes}
+$$
+
+兩份 ping-pong：
+
+$$
+M_{pp}=2M_p=3,492,288\ \mathrm{bytes}\approx3.33\ \mathrm{MiB}
+$$
+
+64 threads/group：
+
+$$
+G=\left\lceil\frac{36,378}{64}\right\rceil=569
+$$
+
+最後 group 的 thread 必須檢查 id<N。此 buffer 不構成 8GB VRAM 壓力；應優先關注 memory traffic、barrier、透明 overdraw、texture sampling 與 dispatch latency，而不是為省少量 MiB 改變模型品質。
+
+C/HLSL layout 必須核對：
+- sizeof(SilkParticle)=48；
+- SilkVertex stride=36；
+- SilkCameraCB／SilkClothCB 對應 cbuffer packing；
+- descriptor register／root parameter；
+- shader reflection input／output、resource type、stride；
+- CBV 256-byte address alignment；
+- texture row pitch 由 GetCopyableFootprints 得出。
+
+## 10. Picking、camera、drag
+
+### 10.1 Orthographic ray
+
+對 viewport width W、height H、pixel x,y：
+
+$$
+x_{ndc}=2x/W-1,\qquad y_{ndc}=1-2y/H
+$$
+
+Orthographic camera rays 方向相同，只是 origin 沿 screen-right／screen-up 平移。必須使用與 render 同一個 camera matrix／frame version。Opaque body／briefs 是 blockers；closest hit 才能被互動。
+
+### 10.2 Barycentric anchor
+
+對 triangle vertices a,b,c，hit point：
+
+$$
+p=\lambda_a a+\lambda_b b+\lambda_c c,\quad
+\lambda_a+\lambda_b+\lambda_c=1
+$$
+
+必須保留三個 barycentric weights，而不是只取最大的 corner particle。若 render vertices 映射到 sim nodes，hit weights 再乘 render-to-sim mapping weights，聚合至 sim node IDs；這才是實際 drag anchor。
+
+### 10.3 Drag plane
+
+HTML begin grab 時以 camera forward 與初始 hit point 建立 camera-facing plane，整次 pointer drag 使用同一個 plane。對 ray x(t)=o+td，plane n·x+c=0：
+
+$$
+t=-\frac{n\cdot o+c}{n\cdot d}
+$$
+
+若 n·d=0 或 t<0，無有效 hit。此 drag plane 與 RMB camera pan 是不同 input path；不可混為一談。
+
+### 10.4 RMB camera-basis pan
+
+令 camera screen-right 為 R_c，screen-up 為 U_c；orthographic view height 為 H_v，pixel viewport height 為 H_p。對 pointer delta (dx,dy)，每 pixel world displacement：
+
+$$
+s_x=\frac{H_v}{H_p}dx,\qquad
+s_y=\frac{H_v}{H_p}dy
+$$
+
+$$
+\Delta F=-s_xR_c+s_yU_c
+$$
+
+dy 的符號按 Windows pointer y-down convention 決定。此 pan 只更新 camera focus；不修改 model 或 rest geometry。yaw 可 normalize 以維持浮點精度，但不可限制可旋轉圈數；pitch 接近 pole 時需 fallback screen-right axis，避免 up×forward 接近 zero。
+
+## 11. Reference tests 與 tolerance
+
+每個 test fixture 固定 HTML reference parameters、rest geometry、camera、input、wind clock、fixed-step count。每 step 比較：
+
+- profile／leg／tights／brief／skirt points；
+- patch membership、weights、BFS visited nodes、representative copies；
+- stocking position／velocity／strain／normal；
+- own／peer collider projection；
+- face correction 5 samples 每輪輸出；
+- dressHull base/contact/hanging fields；
+- skirt positions、previous positions、pins、link residual、panel angles；
+- Picking triangle、distance、UV、barycentric、drag target；
+- hosiery alpha／knit／reflection、yarn shadow、skin contact、hem／wool image regions。
+
+Position、normal、coverage、depth、state index 使用不同 tolerance。離散拓樸與 pass order 比較 exact；浮點 geometry 記錄 max absolute 與 RMS；normal 使用 angular error；影像用固定 render settings／ROI diff。Tolerance 未經測試前不得在文件寫死為已通過。
+
+## 12. 尚未完成
+
+本次已完成 canonical HTML 覆蓋與文件深化；沒有修改任何 C／HLSL source，也沒有恢復 D3D11 source tree。未執行 scripts/build.sh、DXC、DXIL validation、WARP、D3D12 device、PIX、visual regression 或 RTX 4060 benchmark。本文中的 D3D12 function/kernel/resource descriptions 仍是實作規格，不是已測得結果。
