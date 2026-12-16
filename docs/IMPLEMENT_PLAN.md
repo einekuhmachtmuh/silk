@@ -641,43 +641,45 @@ RTX 4060 實機上先 warm-up，再量測多個固定時間區間；同步記錄
    https://microsoft.github.io/DirectX-Specs/d3d/D3D12EnhancedBarriers.html
 7. **Hardware Feature Levels** — Microsoft Learn  
    https://learn.microsoft.com/en-us/windows/win32/direct3d12/hardware-feature-levels
-8. **Queries** — Microsoft Learn  
+8. **New in DirectX— Feature Level 12_2** — Claire Andrews，Microsoft DirectX Developer Blog，2020-08-27；說明 12_2 能力表及 driver 必須明確報告 feature level
+   https://devblogs.microsoft.com/directx/new-in-directx-feature-level-12_2/
+9. **Queries** — Microsoft Learn  
    https://learn.microsoft.com/en-us/windows/win32/direct3d12/queries
-9. **Counters, Queries and Performance Measurement** — Microsoft Learn  
+10. **Counters, Queries and Performance Measurement** — Microsoft Learn  
    https://learn.microsoft.com/en-us/windows/win32/direct3d12/performance-measurement
-10. **D3D12_HEAP_TYPE enumeration** — Microsoft Learn  
+11. **D3D12_HEAP_TYPE enumeration** — Microsoft Learn  
    https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ne-d3d12-d3d12_heap_type
-11. **Executing and Synchronizing Command Lists** — Microsoft Learn  
+12. **Executing and Synchronizing Command Lists** — Microsoft Learn  
     https://learn.microsoft.com/en-us/windows/win32/direct3d12/executing-and-synchronizing-command-lists
-12. **Important Changes from Direct3D 11 to Direct3D 12** — Microsoft Learn  
+13. **Important Changes from Direct3D 11 to Direct3D 12** — Microsoft Learn  
     https://learn.microsoft.com/en-us/windows/win32/direct3d12/important-changes-from-directx-11-to-directx-12
-13. **GPU-based validation and the Direct3D 12 Debug Layer** — Microsoft Learn  
+14. **GPU-based validation and the Direct3D 12 Debug Layer** — Microsoft Learn  
     https://learn.microsoft.com/en-us/windows/win32/direct3d12/using-d3d12-debug-layer-gpu-based-validation
-14. **DirectX Shader Compiler** — Microsoft DirectXShaderCompiler project  
+15. **DirectX Shader Compiler** — Microsoft DirectXShaderCompiler project  
     https://github.com/microsoft/DirectXShaderCompiler
 
 ### NVIDIA
 
-15. **GeForce RTX 4060 Ti & 4060 Graphics Cards** — NVIDIA  
+16. **GeForce RTX 4060 Ti & 4060 Graphics Cards** — NVIDIA  
     https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4060-4060ti/
-16. **DirectX 12 Ultimate API** — NVIDIA  
+17. **DirectX 12 Ultimate API** — NVIDIA  
     https://www.nvidia.com/en-gb/geforce/technologies/directx-12-ultimate/
 
 ### SILK repository
 
-17. **silk.html（main source blob a9f6f1001a1ac4b55e7a4ee8491c2eba33015a57）**  
+18. **silk.html（main source blob a9f6f1001a1ac4b55e7a4ee8491c2eba33015a57）**  
     https://github.com/einekuhmachtmuh/silk/blob/main/silk.html
-18. **D3D11 foundation IMPLEMENT_DETAIL.md**  
+19. **D3D11 foundation IMPLEMENT_DETAIL.md**  
     https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md
-19. **D3D11 foundation SILK_REF.md**  
+20. **D3D11 foundation SILK_REF.md**  
     https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_REF.md
-20. **D3D11 foundation SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md**  
+21. **D3D11 foundation SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md**  
     https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md
-21. **D3D11 foundation scripts/build.sh**  
+22. **D3D11 foundation scripts/build.sh**  
     https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/scripts/build.sh
-22. **D3D11 foundation Makefile**  
+23. **D3D11 foundation Makefile**  
     https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/Makefile
-23. **D3D11 foundation .clang-format**  
+24. **D3D11 foundation .clang-format**  
     https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/.clang-format
 
 本計畫沒有引用未核實的學術論文，也沒有把尚未執行的效能推論寫成已測得結果。Microsoft／NVIDIA 來源用於確認 API、feature query、硬體規格及診斷能力；實際 SILK 行為仍以指定版本的 repository source 為準。
