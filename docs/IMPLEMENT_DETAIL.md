@@ -11,7 +11,7 @@
 
 ### 1.1 啟動順序
 
-執行入口是 `WinMain`（`src/main.c:5`），核心順序如下：
+執行入口是 `WinMain`（`src/main.c:6`），核心順序如下：
 
 1. 清零全域 `SilkApp`，呼叫 `silk_win32_set_executable_directory()`。此函式以 `GetModuleFileNameW` 找出執行檔所在目錄，切換 current directory，並要求同目錄存在 `shader/` 與 `textures/`。缺少任一目錄即顯示錯誤並結束。
 2. 初始化 app instance 與無效拖曳索引 `UINT32_MAX`，呼叫 `silk_scene_build()` 建立 CPU 場景資料。
@@ -22,7 +22,7 @@
 
 ### 1.2 場景建立順序
 
-`silk_scene_build()`（`src/scene.c:63`）內部的實際依賴順序：
+`silk_scene_build()`（`src/scene.c:104`）內部的實際依賴順序：
 
 1. 清零 `SilkSceneData`。
 2. `silk_geometry_prepare_arch_offsets()`：先由大腿曲面建立內側 arch correction lookup。它先於 worker jobs 執行，避免並行建立 mesh 時讀取尚未完成的 lookup。
