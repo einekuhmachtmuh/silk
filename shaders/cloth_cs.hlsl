@@ -277,81 +277,96 @@ void silk_project_patch_particle(uint particle_id, uint owner_leg, uint peer_leg
 }
 
 bool silk_process_patch_faces(uint first_row,
-								int first_column,
-								uint column_count,
-								uint face_count,
-								uint owner_leg,
-								uint peer_leg)
+							 uint last_row,
+							 int first_column,
+							 int last_column,
+							 uint owner_leg,
+							 uint peer_leg)
 {
-	uint face_index = 0u;
+	uint face_row = first_row;
+	int face_raw_column = first_column;
 	bool touched = false;
 
 	[loop]
-	while (face_index < face_count)
+	while (face_row <= last_row)
 	{
-		uint face_row = first_row + face_index / column_count;
-		int face_raw_column = first_column + (int)(face_index % column_count);
-		int wrapped_face_column = face_raw_column % (int)grid_u;
+		int wrapped_face_column = face_raw_column;
 		uint face_column;
 		if (wrapped_face_column < 0)
 			wrapped_face_column += (int)grid_u;
+		else if (wrapped_face_column >= (int)grid_u)
+			wrapped_face_column -= (int)grid_u;
 		face_column = (uint)wrapped_face_column;
 		if (silk_correct_patch_face(face_row, face_column, owner_leg, peer_leg))
 			touched = true;
-		face_index++;
+
+		face_raw_column++;
+		if (face_raw_column > last_column)
+		{
+			face_raw_column = first_column;
+			face_row++;
+		}
 	}
 	return touched;
 }
 
 void silk_project_patch_nodes(uint first_row,
+							  uint last_row,
 							  int first_column,
-							  uint column_count,
-							  uint face_count,
+							  int last_column,
 							  uint base,
 							  uint columns,
 							  uint owner_leg,
 							  uint peer_leg)
 {
-	uint node_index = 0u;
+	uint project_row = first_row;
+	int project_raw_column = first_column;
 
 	[loop]
-	while (node_index < face_count)
+	while (project_row <= last_row)
 	{
-		uint project_row = first_row + node_index / column_count;
-		int project_raw_column = first_column + (int)(node_index % column_count);
-		int wrapped_project_column = project_raw_column % (int)grid_u;
+		int wrapped_project_column = project_raw_column;
 		uint chart_column;
 		uint particle_id;
 		if (wrapped_project_column < 0)
 			wrapped_project_column += (int)grid_u;
+		else if (wrapped_project_column >= (int)grid_u)
+			wrapped_project_column -= (int)grid_u;
 		chart_column = (uint)wrapped_project_column;
 		particle_id = base + project_row * columns + chart_column;
 		if (patch_weight(particle_id, owner_leg) > 0.0)
 			silk_project_patch_particle(particle_id, owner_leg, peer_leg);
-		node_index++;
+
+		project_raw_column++;
+		if (project_raw_column > last_column)
+		{
+			project_raw_column = first_column;
+			project_row++;
+		}
 	}
 }
 
 void silk_clamp_patch_velocities(uint first_row,
+								 uint last_row,
 								 int first_column,
-								 uint column_count,
-								 uint face_count,
+								 int last_column,
 								 uint base,
 								 uint columns,
 								 uint owner_leg)
 {
-	uint node_index = 0u;
+	uint clamp_row = first_row;
+	int clamp_raw_column = first_column;
 
 	[loop]
-	while (node_index < face_count)
+	while (clamp_row <= last_row)
 	{
-		uint clamp_row = first_row + node_index / column_count;
-		int clamp_raw_column = first_column + (int)(node_index % column_count);
-		int wrapped_clamp_column = clamp_raw_column % (int)grid_u;
+		int wrapped_clamp_column = clamp_raw_column;
 		uint chart_column;
 		uint particle_id;
 		if (wrapped_clamp_column < 0)
 			wrapped_clamp_column += (int)grid_u;
+		else if (wrapped_clamp_column >= (int)grid_u)
+			wrapped_clamp_column -= (int)grid_u;
 		chart_column = (uint)wrapped_clamp_column;
 		particle_id = base + clamp_row * columns + chart_column;
 		if (patch_weight(particle_id, owner_leg) > 0.0)
@@ -361,7 +376,13 @@ void silk_clamp_patch_velocities(uint first_row,
 			particle.velocity.z = clamp(particle.velocity.z, -4.0, 4.0);
 			destination_particles[particle_id] = particle;
 		}
-		node_index++;
+
+		clamp_raw_column++;
+		if (clamp_raw_column > last_column)
+		{
+			clamp_raw_column = first_column;
+			clamp_row++;
+		}
 	}
 }
 
@@ -376,9 +397,6 @@ void silk_apply_leg_patch_face_correction()
 	uint row_radius;
 	uint first_row;
 	uint last_row;
-	uint row_count;
-	uint column_count;
-	uint face_count;
 	uint base;
 	int first_column;
 	int last_column;
@@ -399,49 +417,28 @@ void silk_apply_leg_patch_face_correction()
 	last_row = min(grid_v - 1u, center_row + row_radius);
 	first_column = (int)center_column - (int)column_radius;
 	last_column = (int)center_column + (int)column_radius;
-	row_count = last_row - first_row + 1u;
-	column_count = (uint)(last_column - first_column + 1);
-	face_count = row_count * column_count;
 	base = owner_leg * grid_stride;
 
 	/* Preserve the reference's three ordered in-place face passes. */
-	if (silk_process_patch_faces(first_row,
-								 first_column,
-								 column_count,
-								 face_count,
-								 owner_leg,
-								 peer_leg))
+	if (silk_process_patch_faces(first_row, last_row, first_column, last_column, owner_leg, peer_leg))
 	{
 		any_touched = true;
 		silk_project_patch_nodes(
-			first_row, first_column, column_count, face_count, base, columns, owner_leg, peer_leg);
-		if (silk_process_patch_faces(first_row,
-									 row_count,
-									 first_column,
-									 column_count,
-									 face_count,
-									 owner_leg,
-									 peer_leg))
+			first_row, last_row, first_column, last_column, base, columns, owner_leg, peer_leg);
+		if (silk_process_patch_faces(first_row, last_row, first_column, last_column, owner_leg, peer_leg))
 		{
 			silk_project_patch_nodes(
-				first_row, first_column, row_count, column_count, face_count, base, columns, owner_leg, peer_leg);
-			if (silk_process_patch_faces(first_row,
-										 row_count,
-										 first_column,
-										 column_count,
-										 face_count,
-										 owner_leg,
-										 peer_leg))
+				first_row, last_row, first_column, last_column, base, columns, owner_leg, peer_leg);
+			if (silk_process_patch_faces(first_row, last_row, first_column, last_column, owner_leg, peer_leg))
 			{
 				silk_project_patch_nodes(
-					first_row, first_column, row_count, column_count, face_count, base, columns, owner_leg, peer_leg);
+					first_row, last_row, first_column, last_column, base, columns, owner_leg, peer_leg);
 			}
 		}
 	}
 
 	if (any_touched)
-		silk_clamp_patch_velocities(
-			first_row, first_column, row_count, column_count, face_count, base, columns, owner_leg);
+		silk_clamp_patch_velocities(first_row, last_row, first_column, last_column, base, columns, owner_leg);
 }
 
 float3 stitch_node_normal(uint node_id, uint particle_id)
