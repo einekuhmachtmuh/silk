@@ -4,6 +4,8 @@
 #ifdef SILK_DEBUG
 #include <windows.h>
 
+struct SilkRenderer;
+
 int silk_debug_initialize(void);
 void silk_debug_timer_begin(LARGE_INTEGER *start);
 double silk_debug_elapsed_milliseconds(LARGE_INTEGER start);
