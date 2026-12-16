@@ -309,7 +309,7 @@ silk_debug_gpu_collect_frame(SilkRenderer *renderer, SilkDebugGpuProfiler *profi
 		return 1;
 
 	hr = ID3D11DeviceContext_GetData(
-		renderer->context, frame->disjoint_query, &disjoint, sizeof(disjoint), D3D11_ASYNC_GETDATA_DONOTFLUSH);
+		renderer->context, (ID3D11Asynchronous *)frame->disjoint_query, &disjoint, sizeof(disjoint), D3D11_ASYNC_GETDATA_DONOTFLUSH);
 	if (hr == S_FALSE)
 		return 0;
 	if (FAILED(hr))
@@ -336,7 +336,7 @@ silk_debug_gpu_collect_frame(SilkRenderer *renderer, SilkDebugGpuProfiler *profi
 		if (!scope->ended)
 			continue;
 		hr = ID3D11DeviceContext_GetData(renderer->context,
-										 scope->start_query,
+										 (ID3D11Asynchronous *)scope->start_query,
 										 &start_timestamp,
 										 sizeof(start_timestamp),
 										 D3D11_ASYNC_GETDATA_DONOTFLUSH);
@@ -350,7 +350,7 @@ silk_debug_gpu_collect_frame(SilkRenderer *renderer, SilkDebugGpuProfiler *profi
 			return 1;
 		}
 		hr = ID3D11DeviceContext_GetData(
-			renderer->context, scope->end_query, &end_timestamp, sizeof(end_timestamp), D3D11_ASYNC_GETDATA_DONOTFLUSH);
+			renderer->context, (ID3D11Asynchronous *)scope->end_query, &end_timestamp, sizeof(end_timestamp), D3D11_ASYNC_GETDATA_DONOTFLUSH);
 		if (hr == S_FALSE)
 			return 0;
 		if (FAILED(hr) || end_timestamp < start_timestamp)
