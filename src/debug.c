@@ -198,8 +198,7 @@ void silk_debug_cpu_end(const char *label, const SilkDebugCpuTimer *timer)
 		!QueryPerformanceCounter(&counter) || counter.QuadPart < timer->start_ticks)
 		return;
 
-	elapsed_ms = (double)(counter.QuadPart - timer->start_ticks) * 1000.0 /
-				 (double)silk_debug_qpc_frequency.QuadPart;
+	elapsed_ms = (double)(counter.QuadPart - timer->start_ticks) * 1000.0 / (double)silk_debug_qpc_frequency.QuadPart;
 	AcquireSRWLockExclusive(&silk_debug_cpu_lock);
 	for (i = 0u; i < SILK_DEBUG_CPU_METRIC_CAPACITY; ++i)
 	{
@@ -299,9 +298,8 @@ static void silk_debug_gpu_metric_add(SilkDebugGpuProfiler *profiler, const char
 	metric->total_ms += elapsed_ms;
 }
 
-static int silk_debug_gpu_collect_frame(SilkRenderer *renderer,
-										SilkDebugGpuProfiler *profiler,
-										SilkDebugGpuFrame *frame)
+static int
+silk_debug_gpu_collect_frame(SilkRenderer *renderer, SilkDebugGpuProfiler *profiler, SilkDebugGpuFrame *frame)
 {
 	D3D11_QUERY_DATA_TIMESTAMP_DISJOINT disjoint;
 	HRESULT hr;
@@ -337,8 +335,11 @@ static int silk_debug_gpu_collect_frame(SilkRenderer *renderer,
 
 		if (!scope->ended)
 			continue;
-		hr = ID3D11DeviceContext_GetData(
-			renderer->context, scope->start_query, &start_timestamp, sizeof(start_timestamp), D3D11_ASYNC_GETDATA_DONOTFLUSH);
+		hr = ID3D11DeviceContext_GetData(renderer->context,
+										 scope->start_query,
+										 &start_timestamp,
+										 sizeof(start_timestamp),
+										 D3D11_ASYNC_GETDATA_DONOTFLUSH);
 		if (hr == S_FALSE)
 			return 0;
 		if (FAILED(hr))
@@ -498,15 +499,15 @@ uint32_t silk_debug_gpu_timestamp_begin(SilkRenderer *renderer, const char *labe
 	return index;
 
 query_failure:
-	{
-		char message[192];
-		snprintf(message,
-				 sizeof(message),
-				 "Silk debug: create timestamp query failed (HRESULT=0x%08lx); GPU profiling disabled.\n",
-				 (unsigned long)hr);
-		SILK_DEBUG_LOG_A(message);
-		profiler->enabled = 0;
-	}
+{
+	char message[192];
+	snprintf(message,
+			 sizeof(message),
+			 "Silk debug: create timestamp query failed (HRESULT=0x%08lx); GPU profiling disabled.\n",
+			 (unsigned long)hr);
+	SILK_DEBUG_LOG_A(message);
+	profiler->enabled = 0;
+}
 	return SILK_DEBUG_GPU_INVALID_SCOPE;
 }
 

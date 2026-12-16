@@ -31,12 +31,12 @@ void silk_debug_report_final(struct SilkRenderer *renderer);
 #define SILK_DEBUG_CONSOLE_INIT() silk_debug_console_init()
 #define SILK_DEBUG_LOG_A(message) silk_debug_log_a(message)
 #define SILK_DEBUG_LOG_W(message) silk_debug_log_w(message)
-#define SILK_DEBUG_CPU_BEGIN(timer) \
-	SilkDebugCpuTimer timer; \
+#define SILK_DEBUG_CPU_BEGIN(timer)                                                                                    \
+	SilkDebugCpuTimer timer;                                                                                           \
 	silk_debug_cpu_begin(&(timer))
 #define SILK_DEBUG_CPU_END(timer, label) silk_debug_cpu_end((label), &(timer))
 #define SILK_DEBUG_GPU_FRAME_BEGIN(renderer) silk_debug_gpu_frame_begin((renderer))
-#define SILK_DEBUG_GPU_BEGIN(renderer, scope, label) \
+#define SILK_DEBUG_GPU_BEGIN(renderer, scope, label)                                                                   \
 	uint32_t scope = silk_debug_gpu_timestamp_begin((renderer), (label))
 #define SILK_DEBUG_GPU_END(renderer, scope) silk_debug_gpu_timestamp_end((renderer), (scope))
 #define SILK_DEBUG_GPU_FRAME_END(renderer) silk_debug_gpu_frame_end((renderer))
