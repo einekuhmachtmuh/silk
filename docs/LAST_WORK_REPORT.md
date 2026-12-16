@@ -3,6 +3,7 @@
 工作日期：2026-12-16（Asia/Taipei）
 Repository／branch：einekuhmachtmuh/silk／native-d3d12-rtx4060-dev
 Source commit：41c11c52744122b36b8171cef0f6c0d5226e1bb5
+Final documentation commit：148397d610db49e9cdf53f05dcc2ba5f1e8f6a99
 CI run：49741113291（Run #797）
 
 ## 1. 工作前核對與 HTML 對照
@@ -43,9 +44,9 @@ Build-script syntax、84 checks、Release GUI package build／verify／upload、
 
 CI 未啟動 application；未驗證 MSYS2 外執行、RTX scene、GPU timestamps、DRED 或 visual/numerical scene regression。本次沒有在本地執行 UCRT64 compile。
 
-## 5. 文件同步
+## 5. 文件同步與 QA
 
-更新 IMPLEMENT_PLAN.md 的 Phase 1 第三 slice 與最新 runtime gate；更新 IMPLEMENT_DETAIL.md §20.9 最新 runtime log 並新增 §20.11；更新 SILK_REF.md §15.2／§15.3 的 consumer mapping。TEMP_WORK_STATUS.txt 已保留本次 source slice、CI 結果、artifact IDs／hashes 與下一步恢復資訊。本檔完全重寫，不沿用上一份報告內容。
+更新 IMPLEMENT_PLAN.md 的 Phase 1 第三 slice 與最新 runtime gate；更新 IMPLEMENT_DETAIL.md §20.9 最新 runtime log並新增 §20.11；更新 SILK_REF.md §15.2／§15.3 consumer mapping。最後 QA 發現一個 §20.8–§20.10 舊指標，已修正為 §20.8–§20.11。TEMP_WORK_STATUS.txt 已保留本次 source slice、CI 結果、artifact IDs／hashes、QA 修正與下一步恢復資訊。本檔完全重寫，不沿用上一份報告內容。
 
 ## 6. 現況與下一步
 
