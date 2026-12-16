@@ -5,6 +5,7 @@
 - 範圍：`src/` 中執行時程式碼、`shaders/` 中 HLSL、根目錄 `Makefile` 及必要介面 header；本次另核對 `tests/geometry_test.c`、`silk.html` 的 `createLeg()`／`positionCamera()` 與 Three.js r174 `renderObject()`，以確認 §9.4 yaw ordering 和 §9.13.4 DoubleSide two-pass contract。
 - `SILK_REF.md` 是對照函式契約的文件依據；本次另以原始 HTML 核實所選 §14.9 功能。
 - Windows UCRT64 CI run 49575502086（workflow commit 2d0221fb2cb682b556aeb7497f60e471219122df）的 style、build/package、incremental shader regression、artifact upload 均成功；artifact ZIP 確認包含 executable、11 個 .cso 與 3 個 textures。此 workflow 未單獨執行 make verify DLL import scan；不得因此宣稱已證明 UCRT standalone import 條件。
+- 本次 Windows UCRT64 CI run 49709531135（source commit `44be0bb7d10897f990166a3e87c53c6e67495584`）之 style、build/package、13 個 HLSL entrypoints、全部 WARP regression、C tests、`make verify` DLL import scan、incremental shader regression 與 artifact upload 均成功；`make verify` 回報 `No MinGW/MSYS2 runtime DLL imports detected.`。workflow 的 formatting-only commit 為 `7dd8e20dc3b4ace8c67aa3af65a442868df52a51`。
 
 ## 1. 程式總體執行順序
 
