@@ -230,7 +230,2097 @@ $$
 p_i^{n+1}=p_i^n+v_i^{n+1}\Delta t.
 $$
 
-這是帶指數阻尼的顯式 spring／neighbor-coupling 更新。$`k`$、$`c`$、$`\gamma`$ 及 patch weights 共同決定反應；不能只調整 stiffness 就視為保持原有手感。rise patch 另把 target 分解為 normal load 與 tangential shear，依 lift 計算 slide，再組合 normal／outward component；此分支是 sewn rise 的特定接觸語意。
+這是帶指數阻尼的顯式 spring／neighbor-coupling 更新。# SILK 參考：silk.html 的執行語意、數學模型與 native 實作映射
+
+查核日期：2026-12-15  
+基準 branch：native-d3d11-foundation  
+本次工作開始時 HEAD：505845fc0300279368707f86b781346e90d1b18a  
+本次 native 實作對照 commit：e4c33656ac82c122c46cdc68dca646d7c2f1e8d0  
+silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
+
+## 1. 證據範圍與判斷原則
+
+本文件以指定 branch 的 silk.html 作為行為基準，並以同一 branch 的 C／HLSL 原始碼核對 native 實作映射。原始頁面自製程式碼位於 Three.js r174 bundle 之後；bundle 是第三方引擎，不把其內部實作誤稱為 silk 的演算法。
+
+原始頁面自製程式的責任分為：
+
+1. **CPU 建模**：建立 profile、body／leg／stocking／briefs／skirt 幾何、triangle topology、UV、stitch graph、碰撞資料及 procedural texture。
+2. **CPU 動態更新**：處理 ray picking、grab patch、絲襪彈簧／阻尼、碰撞、短裙 Verlet／PBD、頂點法線及 render mesh 更新。
+3. **GPU 顯示**：執行 skin／stocking／briefs／skirt shader、透明混合、depth test、texture sampling 及 yarn shadow render pass。
+4. **互動控制**：把滑鼠／觸控／鍵盤輸入轉換成 camera 或 garment state；UI 本身不是幾何或物理模型。
+
+這是原始程式的實際分工，不表示 CPU solver 是唯一正確選擇。native 專案可把計算搬到 GPU，但必須保留輸入、狀態轉移、約束順序、碰撞條件及輸出幾何的可觀察效果；僅有「同樣使用 spring」或「同樣有 collision」不足以證明等價。
+
+### 1.1 本專案範圍優先於 HTML 功能清單
+
+本專案要求固定採用墨黑 120D、原始預設彈性、原始預設短裙樣式；不提供材質／設置選單，不移植手模型，不做 tear、hole、undo、repair、梯度破損或修補，不播放背景音樂。這些是 native 專案的明確範圍限制，不是對 HTML 原始行為的描述。
+
+原始 HTML 的初始絲襪 denier 是 20、elastic 是 65，並可由 UI 改變；本專案的 120D 是明確目標設定，不能把 HTML 初始 20D 誤認為本專案目標。原始頁面的背景音樂與 cloth sound effects 是不同子系統；去除背景音樂不代表必須移植或刪除音效系統。clothSound 的 drag／contact cue 與 playMusic 的背景音樂播放路徑應分別處理；tear 專用 rip cue 隨 tear 功能一併排除。
+
+相機操作亦有明確差異：原始 HTML 以右鍵進行 orbit；本專案要求按住右鍵時，沿 camera 水平／垂直方向平移視角。native 應保留可自由旋轉的 yaw／pitch，並依本專案規格實作右鍵 pan，而不是照搬 HTML 的右鍵 orbit。
+
+## 2. 載入、初始化與幾何依賴
+
+### 2.1 原始頁面啟動順序
+
+原始頁面先建立 Three.js scene、orthographic camera、WebGL renderer、body group、共同 uniforms 與 procedural textile textures，再建立 profile／曲面函式及服裝幾何。依賴順序如下：
+
+1. renderer、scene、camera、共同 shader source 與 texture。
+2. profile、torso、pelvis、thigh 等 rest-surface 函式。
+3. 兩腿 skin／stocking mesh 與 rise stitch topology。
+4. yoke、pelvic saddle、briefs。
+5. 從 briefs 與 stockings 建立 skirt collision hull。
+6. skirt、pile shell、hem facing、waistband。
+7. 建立 skirt simulation、初始化 constraints，並在重力下預模擬 208 個 1/90 秒步長。
+8. 建立輔助 shadow resources 與互動控制，最後啟動 animation loop。
+
+skirt collision hull 需要已建立的 briefs／stocking surface；skirt simulation 又需要 skirt render geometry 與 hull。這是資料相依，不是可任意調換的初始化清單。
+
+### 2.2 Profile 與 Hermite interpolation
+
+原始頁面以離散 landmark 表示腿部 profile、torso section、fold、leg opening 等曲線。對嚴格遞增節點 $`x_i`$、$`y_i`$，相鄰 secant slope：
+
+$$
+a_i=\frac{y_i-y_{i-1}}{x_i-x_{i-1}},\qquad
+b_i=\frac{y_{i+1}-y_i}{x_{i+1}-x_i}.
+$$
+
+若 $`a_ib_i\leq0`$，內部 tangent 設為零；否則使用 weighted harmonic mean。令 $`h_0=x_i-x_{i-1}`$、$`h_1=x_{i+1}-x_i`$、$`w_0=2h_1+h_0`$、$`w_1=h_1+2h_0`$：
+
+$$
+m_i=\frac{w_0+w_1}{w_0/a_i+w_1/b_i}.
+$$
+
+在區間 $`i`$，令 $`h=x_{i+1}-x_i`$、$`t=clamp((x-x_i)/h,0,1)`$，cubic Hermite interpolation：
+
+$$
+\begin{aligned}
+f(x)={}&(2t^3-3t^2+1)y_i+(t^3-2t^2+t)hm_i\\
+&+(-2t^3+3t^2)y_{i+1}+(t^3-t^2)hm_{i+1}.
+\end{aligned}
+$$
+
+端點 tangent 使用相鄰單側 secant；超出節點範圍時 clamp 到端點，不作外插。此法提供連續輪廓插值並抑制部分局部 overshoot；不能據此宣稱任意資料集都具有全域 monotonicity、最小曲率或真實解剖精度。
+
+native **silk_geometry_sample_curve()** 以相同 harmonic-slope 原理直接計算當前區間 tangent，避免預先保存 slope table。兩者在有效、嚴格遞增 landmark 上的數學目標一致；實際浮點結果仍可能因計算順序與精度不同而略有差異。
+
+### 2.3 Smoothstep、Gaussian 與網格法線
+
+當 $`b>a`$，cubic smoothstep 定義為：
+
+$$
+t=clamp\left(\frac{x-a}{b-a},0,1\right),\qquad S(a,b,x)=t^2(3-2t).
+$$
+
+其兩端一階導數為零，適合混合曲面、限制區域影響或淡化材質細節。呼叫端必須確保 $`b-a`$ 非零。局部形狀使用 Gaussian 權重：
+
+$$
+G(x;c,w)=\exp\left(-\left(\frac{x-c}{w}\right)^2\right),\qquad w>0.
+$$
+
+腿部 grid 使用 $`U=128`$、$`V=140`$。每個 vertex 由 $`u=i/U`$、$`v=j/V`$ 取樣曲面；每個 quad 以固定對角線分成 triangles，索引為 $`(a,a+1,b+1)`$ 與 $`(a,b+1,b)`$，其中 $`a=j(U+1)+i`$、$`b=a+U+1`$。特定 medial saddle cells 不建立，避免與共同 saddle surface 重疊。
+
+triangle 的未正規化 face normal：
+
+$$
+n_f=(p_1-p_0)\times(p_2-p_0).
+$$
+
+vertex normal 是 incident face normals 的總和再正規化。這是 area-weighted normal（cross-product 長度等於平行四邊形面積），不是對各 face unit normal 做等權平均。週期 UV seam 的兩端 normal 相加後共用，但 vertex position 與 UV chart 不合併。同一物理位置可因 UV chart 不同而有多個 render vertices；若物理更新只改其中一份，rise seam 便會裂開。
+
+對非退化 triangle，hit point 的 barycentric representation：
+
+$$
+p=\lambda_0p_0+\lambda_1p_1+\lambda_2p_2,\quad
+\lambda_0+\lambda_1+\lambda_2=1,\quad \lambda_i\geq0.
+$$
+
+$`\lambda_i`$ 是 barycentric weights，可將 hit point 映射至來源 surface 或 simulation nodes。若 triangle 退化，權重不再有唯一解；必須拒絕 mapping 或使用明確 fallback。
+
+## 3. 身體、絲襪與 rise seam
+
+腿部截面由 profile 半寬、前／後深度與 leg center 組成，再疊加 knee、tendon、calf、hamstring、thigh plane、inner-thigh、inguinal、posterior seat 等局部 Gaussian／smoothstep 形狀。pelvis 由 torso sections 與局部形狀場組合。這些位移在幾何建立時完成，不是 shader 顏色假象。
+
+絲襪與 briefs 的 fit、collider radial profile 及 skirt hull 都依賴同一 rest surface。因此幾何改動若只更新可見 mesh，卻不更新碰撞或 attachment 基準資料，互動結果就會與畫面脫節。
+
+每條腿各有一張 stocking UV chart。兩張 chart 在 rise 處的部分 vertices 具有相同 rest position，但不是同一個 vertex index。原始 HTML 以位置量化 key（各分量乘 10^5 後 round）建立 stitch representative，並為每個代表點保存 UV-chart copies、相鄰代表點 adjacency、incident faces（供 area-weighted normal reconstruction）。
+
+rise patch 沿 adjacency graph 做 breadth-first traversal，並以代表點而不是每個 UV duplicate vertex 作物理節點。更新代表點後，所有 copies 必須同步位置；joined normals 則由相關 faces 的 cross-products 加總。這是縫合接縫的物理連續性與視覺法線連續性兩個獨立條件。
+
+native **silk_stitch_build()** 將位置 hash、edge deduplication、adjacency ranges 與 face lists 預先建好。hash key 的量化精度是一項幾何判定容差；不能把量化相等當成數學上的精確位置相等。
+
+原始頁面每個 stocking vertex 保存 rest position、rest wale direction、stretch 及 rise chart 座標。rest wale 是沿高度方向的 rest tangent；rise 區域混合到共同 chart 方向，避免跨接縫時紗線方向翻轉。native **SilkStockAttribute** 同樣保存 **rest_wale** 與 **rise_weave**，這些屬性必須與 rest geometry 參數化一致。
+
+## 4. 材質貼圖與 120D 墨黑絲襪
+
+### 4.1 Procedural texture
+
+原始頁面以 Canvas 2D 在 CPU 產生 tile，再建立 CanvasTexture 並上傳 GPU。主要材質 tile 使用 RepeatWrapping；anisotropy 受硬體上限裁切。魚網、蕾絲、tartan、brushed wool 是不同的 procedural texture generation，不是每個 fragment 即時重新畫出圖案。
+
+本專案只需保留墨黑絲襪與預設墨黑雙線百褶短裙所需的貼圖／材質資料。魚網、蕾絲、其他顏色、其他裙料及 UI swatches 均非必要。短裙 brushed-wool tile 為 512×512 texels，使用固定 seed 的 pseudo-random sequence，繪製 17,500 條 fibre strokes；最後 1,250 條採較長、較亮的 raised-fibre 分布。native **silk_wool_generate()** 保留相同 tile 尺寸、seed 與纖維數量等核心生成語意。
+
+### 4.2 Denier、coverage 與 stretch retention
+
+原始 stocking shader 先依 denier 建立 base coverage：
+
+$$
+b=0.246+0.0060d
+$$
+
+其中 $`d`$ 為 denier。再依表面與視線夾角補償斜視 coverage：
+
+$$
+\rho_0=1-(1-b)^{1/\max(0.20,|n\cdot v|^{0.71})}.
+$$
+
+這是畫面 coverage model，不是實際紗線密度的微觀物理定律。當 $`d=120`$ 時，$`b=0.966`$；120D 的高 coverage 由 shader 模型直接決定，並非單純把黑色 RGB 加深。
+
+拉伸保留率：
+
+$$
+r(e)=\frac{1}{1+2.65\,clamp(e,0,5)}
+$$
+
+普通絲襪使用 thin-sheet coverage 轉換：
+
+$$
+\rho_s=1-(1-clamp(\tilde\rho,0.001,0.992))^{r(e)}.
+$$
+
+再加入 stretched-knit contribution：
+
+$$
+\rho_f=\rho_s+0.094K(1-r(e))\sqrt{r(e)}
+$$
+
+其中 $`K`$ 是 stretched-knit signal；最終 alpha 受 0…0.98 限制，並乘上 surviving-yarn integrity。patterned branch 使用另一個 yarn-coverage 模型，但本專案固定 plain black stocking，不需要 patterned material 分支。
+
+native **stocking.hlsl** 將 denier 固定為 120，並保留相同 base coverage、view-angle compensation、retention 與 knit-detail attenuation 概念。要注意 stretch attribute 的定義：原始 HTML 以局部 area ratio、axial ratio 與 anchor load 組合；native vertex shader 以相鄰方向長度比的最大值形成 elongation。兩者不是相同數學量，不能只因都叫 stretch 就宣稱完全相同。應以 shader 實際使用的 $`e`$ 值及 coverage 輸出為比較對象。
+
+### 4.3 Knit filtering 與 anisotropic reflection
+
+絲襪 knit pattern 由週期 band、loop、slub、wale 等訊號組成。高頻細節使用 screen-space derivative：
+
+$$
+B(q)=\cos(2\pi q)\exp(-3.2\,fwidth(q)^2).
+$$
+
+fwidth(q) 近似 fragment 在螢幕 x、y 方向的變化總量；當週期頻率超過 pixel sampling 能力時，exponential term 降低細節強度，以減少 aliasing／moiré。這不是 mipmapping 的替代品，而是針對 procedural frequency 的 footprint attenuation。
+
+各向異性 yarn reflection 使用 wale／course tangent frame。令 $`N`$ 為表面法線、$`V`$ 為視線方向、$`L`$ 為光線方向、$`H=normalize(L+V)`$；$`W`$ 是投影到切平面的 wale direction，$`T=W\times N`$。strip lobe：
+
+$$
+s=\left(\frac{H\cdot T}{w},\frac{H\cdot W}{\ell}\right),\qquad
+R=\exp(-s\cdot s)S(-0.15,0.30,N\cdot L)S(0.16,0.70,N\cdot H).
+$$
+
+$`w`$ 與 $`\ell`$ 分別控制 course、wale 方向的 lobe width。這是沿紗線方向拉長的高光，不等同 isotropic Phong highlight。normal、wale 與 tangent frame 若未保持一致，高光會在 UV seam 或拉伸時跳動。
+
+### 4.4 Transparency 與 draw order
+
+原始 stockings 是 transparent、DoubleSide、depthWrite=false；兩腿依 camera angle 調整 renderOrder。`createLeg(-1)` 建立 side=-1（`legs[0]`），`createLeg(1)` 建立 side=+1（`legs[1]`）。`positionCamera()` 以 `rightIsNear = 0.78 sin(yaw) + 0.10 cos(yaw) > 0` 判斷：條件成立時 side=-1 的 `renderOrder=1`、side=+1 的 `renderOrder=2`；否則交換。Three.js transparent list 按 `renderOrder` 升序，因此較遠腿先畫、較近腿後畫。這是 per-object/per-leg ordering，不是 mesh triangles 的逐三角形排序或 OIT。
+
+native D3D11 需明確設定 blend state、depth-stencil state、rasterizer 與 draw order。透明面不寫 depth 的效果，不能以一般 opaque depth-write state 代替。native 已複製同一 yaw 判斷式，以每腿 index ranges 保留遠腿先、近腿後；每條腿再先使用 `D3D11_CULL_FRONT`（剔除 front faces，留下 back faces），再使用 `D3D11_CULL_BACK`（留下 front faces）各提交一次。兩個 state 使用 `FrontCounterClockwise=FALSE`，固定 D3D11 render-target winding convention。`stocking.hlsl` 的 `normal_light` 依 `dot(normal, view_direction)` 將法線轉向視線，因此兩 pass 共用同一 shader；alpha blending、LESS_EQUAL depth test、depth-write disabled 均維持不變。每條腿的兩個 pass 連續提交後才畫下一腿，對應 Three.js `renderObject()` 的 BackSide pass 再 FrontSide pass。這只補齊 per-leg object order 與 per-object two-sided passes，不是 per-triangle sorting 或 OIT；透明重疊結果仍須在 D3D11 runtime 逐 yaw/pitch 驗證。
+
+## 5. Stocking drag 的輸入與物理狀態
+
+### 5.1 Picking 與 mapping
+
+原始頁面將 pointer client coordinates 轉成 normalized device coordinates，再由 camera raycast scene meshes。最近的可抓 hit 必須是有效 stocking surface；若前方 hit 是 skin／briefs，不能穿透它去抓後方絲襪。hit triangle 透過 barycentric weights 轉成 surface anchor，再建立 drag patch。
+
+一般 leg patch 的影響區域以環向 model-space 距離與垂直距離形成橢圓支撐範圍。令正規化距離為 $`d_i`$，只納入 $`d_i<1`$ 的 nodes，位置權重：
+
+$$
+w_i=(1-d_i)^{2.35}.
+$$
+
+load weight 使用較緩的 exponent 1.35。rise patch 則沿 stitch adjacency graph 搜尋代表點，並限制在相同 normalized spatial support 內。普通 patch 以 chart vertices／quads 為主，rise patch 以 sewn representatives 為主，兩者不是同一種拓樸。
+
+### 5.2 Camera-facing drag plane
+
+拖曳不是直接改 UV，也不是沿皮膚 normal 拉動。初始 hit point 定義 camera-facing plane；pointer ray 與此 plane 相交，交點相對初始 anchor 的位移形成 world-space delta，再轉為 body local space。這使拖曳方向與視角一致。
+
+為避免 pointer 深度漂移，plane normal 必須固定於 drag 開始時的 camera orientation；若每次 pointermove 都重建 plane，camera 或 pointer 的細微變化會改變 anchor mapping。
+
+### 5.3 Spring、damping 與鄰接耦合
+
+HTML 普通 patch 對每個 node 計算 target spring 與四鄰接 coupling。令 $`d_i`$ 為相對 rest displacement、$`f`$ 為 target displacement、$`w_i`$ 為 patch weight、$`N(i)`$ 為有效鄰接集合：
+
+$$
+F_i=k(w_i f-d_i)+c\sum_{j\in N(i)}(d_j-d_i).
+$$
+
+velocity update：
+
+$$
+v_i^{n+1}=\left(v_i^n+F_i\Delta t\right)e^{-\gamma\Delta t}
+$$
+
+position update：
+
+$$
+p_i^{n+1}=p_i^n+v_i^{n+1}\Delta t.
+$$
+
+k`$、# SILK 參考：silk.html 的執行語意、數學模型與 native 實作映射
+
+查核日期：2026-12-15  
+基準 branch：native-d3d11-foundation  
+本次工作開始時 HEAD：505845fc0300279368707f86b781346e90d1b18a  
+本次 native 實作對照 commit：e4c33656ac82c122c46cdc68dca646d7c2f1e8d0  
+silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
+
+## 1. 證據範圍與判斷原則
+
+本文件以指定 branch 的 silk.html 作為行為基準，並以同一 branch 的 C／HLSL 原始碼核對 native 實作映射。原始頁面自製程式碼位於 Three.js r174 bundle 之後；bundle 是第三方引擎，不把其內部實作誤稱為 silk 的演算法。
+
+原始頁面自製程式的責任分為：
+
+1. **CPU 建模**：建立 profile、body／leg／stocking／briefs／skirt 幾何、triangle topology、UV、stitch graph、碰撞資料及 procedural texture。
+2. **CPU 動態更新**：處理 ray picking、grab patch、絲襪彈簧／阻尼、碰撞、短裙 Verlet／PBD、頂點法線及 render mesh 更新。
+3. **GPU 顯示**：執行 skin／stocking／briefs／skirt shader、透明混合、depth test、texture sampling 及 yarn shadow render pass。
+4. **互動控制**：把滑鼠／觸控／鍵盤輸入轉換成 camera 或 garment state；UI 本身不是幾何或物理模型。
+
+這是原始程式的實際分工，不表示 CPU solver 是唯一正確選擇。native 專案可把計算搬到 GPU，但必須保留輸入、狀態轉移、約束順序、碰撞條件及輸出幾何的可觀察效果；僅有「同樣使用 spring」或「同樣有 collision」不足以證明等價。
+
+### 1.1 本專案範圍優先於 HTML 功能清單
+
+本專案要求固定採用墨黑 120D、原始預設彈性、原始預設短裙樣式；不提供材質／設置選單，不移植手模型，不做 tear、hole、undo、repair、梯度破損或修補，不播放背景音樂。這些是 native 專案的明確範圍限制，不是對 HTML 原始行為的描述。
+
+原始 HTML 的初始絲襪 denier 是 20、elastic 是 65，並可由 UI 改變；本專案的 120D 是明確目標設定，不能把 HTML 初始 20D 誤認為本專案目標。原始頁面的背景音樂與 cloth sound effects 是不同子系統；去除背景音樂不代表必須移植或刪除音效系統。clothSound 的 drag／contact cue 與 playMusic 的背景音樂播放路徑應分別處理；tear 專用 rip cue 隨 tear 功能一併排除。
+
+相機操作亦有明確差異：原始 HTML 以右鍵進行 orbit；本專案要求按住右鍵時，沿 camera 水平／垂直方向平移視角。native 應保留可自由旋轉的 yaw／pitch，並依本專案規格實作右鍵 pan，而不是照搬 HTML 的右鍵 orbit。
+
+## 2. 載入、初始化與幾何依賴
+
+### 2.1 原始頁面啟動順序
+
+原始頁面先建立 Three.js scene、orthographic camera、WebGL renderer、body group、共同 uniforms 與 procedural textile textures，再建立 profile／曲面函式及服裝幾何。依賴順序如下：
+
+1. renderer、scene、camera、共同 shader source 與 texture。
+2. profile、torso、pelvis、thigh 等 rest-surface 函式。
+3. 兩腿 skin／stocking mesh 與 rise stitch topology。
+4. yoke、pelvic saddle、briefs。
+5. 從 briefs 與 stockings 建立 skirt collision hull。
+6. skirt、pile shell、hem facing、waistband。
+7. 建立 skirt simulation、初始化 constraints，並在重力下預模擬 208 個 1/90 秒步長。
+8. 建立輔助 shadow resources 與互動控制，最後啟動 animation loop。
+
+skirt collision hull 需要已建立的 briefs／stocking surface；skirt simulation 又需要 skirt render geometry 與 hull。這是資料相依，不是可任意調換的初始化清單。
+
+### 2.2 Profile 與 Hermite interpolation
+
+原始頁面以離散 landmark 表示腿部 profile、torso section、fold、leg opening 等曲線。對嚴格遞增節點 $`x_i`$、$`y_i`$，相鄰 secant slope：
+
+$$
+a_i=\frac{y_i-y_{i-1}}{x_i-x_{i-1}},\qquad
+b_i=\frac{y_{i+1}-y_i}{x_{i+1}-x_i}.
+$$
+
+若 $`a_ib_i\leq0`$，內部 tangent 設為零；否則使用 weighted harmonic mean。令 $`h_0=x_i-x_{i-1}`$、$`h_1=x_{i+1}-x_i`$、$`w_0=2h_1+h_0`$、$`w_1=h_1+2h_0`$：
+
+$$
+m_i=\frac{w_0+w_1}{w_0/a_i+w_1/b_i}.
+$$
+
+在區間 $`i`$，令 $`h=x_{i+1}-x_i`$、$`t=clamp((x-x_i)/h,0,1)`$，cubic Hermite interpolation：
+
+$$
+\begin{aligned}
+f(x)={}&(2t^3-3t^2+1)y_i+(t^3-2t^2+t)hm_i\\
+&+(-2t^3+3t^2)y_{i+1}+(t^3-t^2)hm_{i+1}.
+\end{aligned}
+$$
+
+端點 tangent 使用相鄰單側 secant；超出節點範圍時 clamp 到端點，不作外插。此法提供連續輪廓插值並抑制部分局部 overshoot；不能據此宣稱任意資料集都具有全域 monotonicity、最小曲率或真實解剖精度。
+
+native **silk_geometry_sample_curve()** 以相同 harmonic-slope 原理直接計算當前區間 tangent，避免預先保存 slope table。兩者在有效、嚴格遞增 landmark 上的數學目標一致；實際浮點結果仍可能因計算順序與精度不同而略有差異。
+
+### 2.3 Smoothstep、Gaussian 與網格法線
+
+當 $`b>a`$，cubic smoothstep 定義為：
+
+$$
+t=clamp\left(\frac{x-a}{b-a},0,1\right),\qquad S(a,b,x)=t^2(3-2t).
+$$
+
+其兩端一階導數為零，適合混合曲面、限制區域影響或淡化材質細節。呼叫端必須確保 $`b-a`$ 非零。局部形狀使用 Gaussian 權重：
+
+$$
+G(x;c,w)=\exp\left(-\left(\frac{x-c}{w}\right)^2\right),\qquad w>0.
+$$
+
+腿部 grid 使用 $`U=128`$、$`V=140`$。每個 vertex 由 $`u=i/U`$、$`v=j/V`$ 取樣曲面；每個 quad 以固定對角線分成 triangles，索引為 $`(a,a+1,b+1)`$ 與 $`(a,b+1,b)`$，其中 $`a=j(U+1)+i`$、$`b=a+U+1`$。特定 medial saddle cells 不建立，避免與共同 saddle surface 重疊。
+
+triangle 的未正規化 face normal：
+
+$$
+n_f=(p_1-p_0)\times(p_2-p_0).
+$$
+
+vertex normal 是 incident face normals 的總和再正規化。這是 area-weighted normal（cross-product 長度等於平行四邊形面積），不是對各 face unit normal 做等權平均。週期 UV seam 的兩端 normal 相加後共用，但 vertex position 與 UV chart 不合併。同一物理位置可因 UV chart 不同而有多個 render vertices；若物理更新只改其中一份，rise seam 便會裂開。
+
+對非退化 triangle，hit point 的 barycentric representation：
+
+$$
+p=\lambda_0p_0+\lambda_1p_1+\lambda_2p_2,\quad
+\lambda_0+\lambda_1+\lambda_2=1,\quad \lambda_i\geq0.
+$$
+
+$`\lambda_i`$ 是 barycentric weights，可將 hit point 映射至來源 surface 或 simulation nodes。若 triangle 退化，權重不再有唯一解；必須拒絕 mapping 或使用明確 fallback。
+
+## 3. 身體、絲襪與 rise seam
+
+腿部截面由 profile 半寬、前／後深度與 leg center 組成，再疊加 knee、tendon、calf、hamstring、thigh plane、inner-thigh、inguinal、posterior seat 等局部 Gaussian／smoothstep 形狀。pelvis 由 torso sections 與局部形狀場組合。這些位移在幾何建立時完成，不是 shader 顏色假象。
+
+絲襪與 briefs 的 fit、collider radial profile 及 skirt hull 都依賴同一 rest surface。因此幾何改動若只更新可見 mesh，卻不更新碰撞或 attachment 基準資料，互動結果就會與畫面脫節。
+
+每條腿各有一張 stocking UV chart。兩張 chart 在 rise 處的部分 vertices 具有相同 rest position，但不是同一個 vertex index。原始 HTML 以位置量化 key（各分量乘 10^5 後 round）建立 stitch representative，並為每個代表點保存 UV-chart copies、相鄰代表點 adjacency、incident faces（供 area-weighted normal reconstruction）。
+
+rise patch 沿 adjacency graph 做 breadth-first traversal，並以代表點而不是每個 UV duplicate vertex 作物理節點。更新代表點後，所有 copies 必須同步位置；joined normals 則由相關 faces 的 cross-products 加總。這是縫合接縫的物理連續性與視覺法線連續性兩個獨立條件。
+
+native **silk_stitch_build()** 將位置 hash、edge deduplication、adjacency ranges 與 face lists 預先建好。hash key 的量化精度是一項幾何判定容差；不能把量化相等當成數學上的精確位置相等。
+
+原始頁面每個 stocking vertex 保存 rest position、rest wale direction、stretch 及 rise chart 座標。rest wale 是沿高度方向的 rest tangent；rise 區域混合到共同 chart 方向，避免跨接縫時紗線方向翻轉。native **SilkStockAttribute** 同樣保存 **rest_wale** 與 **rise_weave**，這些屬性必須與 rest geometry 參數化一致。
+
+## 4. 材質貼圖與 120D 墨黑絲襪
+
+### 4.1 Procedural texture
+
+原始頁面以 Canvas 2D 在 CPU 產生 tile，再建立 CanvasTexture 並上傳 GPU。主要材質 tile 使用 RepeatWrapping；anisotropy 受硬體上限裁切。魚網、蕾絲、tartan、brushed wool 是不同的 procedural texture generation，不是每個 fragment 即時重新畫出圖案。
+
+本專案只需保留墨黑絲襪與預設墨黑雙線百褶短裙所需的貼圖／材質資料。魚網、蕾絲、其他顏色、其他裙料及 UI swatches 均非必要。短裙 brushed-wool tile 為 512×512 texels，使用固定 seed 的 pseudo-random sequence，繪製 17,500 條 fibre strokes；最後 1,250 條採較長、較亮的 raised-fibre 分布。native **silk_wool_generate()** 保留相同 tile 尺寸、seed 與纖維數量等核心生成語意。
+
+### 4.2 Denier、coverage 與 stretch retention
+
+原始 stocking shader 先依 denier 建立 base coverage：
+
+$$
+b=0.246+0.0060d
+$$
+
+其中 $`d`$ 為 denier。再依表面與視線夾角補償斜視 coverage：
+
+$$
+\rho_0=1-(1-b)^{1/\max(0.20,|n\cdot v|^{0.71})}.
+$$
+
+這是畫面 coverage model，不是實際紗線密度的微觀物理定律。當 $`d=120`$ 時，$`b=0.966`$；120D 的高 coverage 由 shader 模型直接決定，並非單純把黑色 RGB 加深。
+
+拉伸保留率：
+
+$$
+r(e)=\frac{1}{1+2.65\,clamp(e,0,5)}
+$$
+
+普通絲襪使用 thin-sheet coverage 轉換：
+
+$$
+\rho_s=1-(1-clamp(\tilde\rho,0.001,0.992))^{r(e)}.
+$$
+
+再加入 stretched-knit contribution：
+
+$$
+\rho_f=\rho_s+0.094K(1-r(e))\sqrt{r(e)}
+$$
+
+其中 $`K`$ 是 stretched-knit signal；最終 alpha 受 0…0.98 限制，並乘上 surviving-yarn integrity。patterned branch 使用另一個 yarn-coverage 模型，但本專案固定 plain black stocking，不需要 patterned material 分支。
+
+native **stocking.hlsl** 將 denier 固定為 120，並保留相同 base coverage、view-angle compensation、retention 與 knit-detail attenuation 概念。要注意 stretch attribute 的定義：原始 HTML 以局部 area ratio、axial ratio 與 anchor load 組合；native vertex shader 以相鄰方向長度比的最大值形成 elongation。兩者不是相同數學量，不能只因都叫 stretch 就宣稱完全相同。應以 shader 實際使用的 $`e`$ 值及 coverage 輸出為比較對象。
+
+### 4.3 Knit filtering 與 anisotropic reflection
+
+絲襪 knit pattern 由週期 band、loop、slub、wale 等訊號組成。高頻細節使用 screen-space derivative：
+
+$$
+B(q)=\cos(2\pi q)\exp(-3.2\,fwidth(q)^2).
+$$
+
+fwidth(q) 近似 fragment 在螢幕 x、y 方向的變化總量；當週期頻率超過 pixel sampling 能力時，exponential term 降低細節強度，以減少 aliasing／moiré。這不是 mipmapping 的替代品，而是針對 procedural frequency 的 footprint attenuation。
+
+各向異性 yarn reflection 使用 wale／course tangent frame。令 $`N`$ 為表面法線、$`V`$ 為視線方向、$`L`$ 為光線方向、$`H=normalize(L+V)`$；$`W`$ 是投影到切平面的 wale direction，$`T=W\times N`$。strip lobe：
+
+$$
+s=\left(\frac{H\cdot T}{w},\frac{H\cdot W}{\ell}\right),\qquad
+R=\exp(-s\cdot s)S(-0.15,0.30,N\cdot L)S(0.16,0.70,N\cdot H).
+$$
+
+$`w`$ 與 $`\ell`$ 分別控制 course、wale 方向的 lobe width。這是沿紗線方向拉長的高光，不等同 isotropic Phong highlight。normal、wale 與 tangent frame 若未保持一致，高光會在 UV seam 或拉伸時跳動。
+
+### 4.4 Transparency 與 draw order
+
+原始 stockings 是 transparent、DoubleSide、depthWrite=false；兩腿依 camera angle 調整 renderOrder。`createLeg(-1)` 建立 side=-1（`legs[0]`），`createLeg(1)` 建立 side=+1（`legs[1]`）。`positionCamera()` 以 `rightIsNear = 0.78 sin(yaw) + 0.10 cos(yaw) > 0` 判斷：條件成立時 side=-1 的 `renderOrder=1`、side=+1 的 `renderOrder=2`；否則交換。Three.js transparent list 按 `renderOrder` 升序，因此較遠腿先畫、較近腿後畫。這是 per-object/per-leg ordering，不是 mesh triangles 的逐三角形排序或 OIT。
+
+native D3D11 需明確設定 blend state、depth-stencil state、rasterizer 與 draw order。透明面不寫 depth 的效果，不能以一般 opaque depth-write state 代替。native 已複製同一 yaw 判斷式，以每腿 index ranges 保留遠腿先、近腿後；每條腿再先使用 `D3D11_CULL_FRONT`（剔除 front faces，留下 back faces），再使用 `D3D11_CULL_BACK`（留下 front faces）各提交一次。兩個 state 使用 `FrontCounterClockwise=FALSE`，固定 D3D11 render-target winding convention。`stocking.hlsl` 的 `normal_light` 依 `dot(normal, view_direction)` 將法線轉向視線，因此兩 pass 共用同一 shader；alpha blending、LESS_EQUAL depth test、depth-write disabled 均維持不變。每條腿的兩個 pass 連續提交後才畫下一腿，對應 Three.js `renderObject()` 的 BackSide pass 再 FrontSide pass。這只補齊 per-leg object order 與 per-object two-sided passes，不是 per-triangle sorting 或 OIT；透明重疊結果仍須在 D3D11 runtime 逐 yaw/pitch 驗證。
+
+## 5. Stocking drag 的輸入與物理狀態
+
+### 5.1 Picking 與 mapping
+
+原始頁面將 pointer client coordinates 轉成 normalized device coordinates，再由 camera raycast scene meshes。最近的可抓 hit 必須是有效 stocking surface；若前方 hit 是 skin／briefs，不能穿透它去抓後方絲襪。hit triangle 透過 barycentric weights 轉成 surface anchor，再建立 drag patch。
+
+一般 leg patch 的影響區域以環向 model-space 距離與垂直距離形成橢圓支撐範圍。令正規化距離為 $`d_i`$，只納入 $`d_i<1`$ 的 nodes，位置權重：
+
+$$
+w_i=(1-d_i)^{2.35}.
+$$
+
+load weight 使用較緩的 exponent 1.35。rise patch 則沿 stitch adjacency graph 搜尋代表點，並限制在相同 normalized spatial support 內。普通 patch 以 chart vertices／quads 為主，rise patch 以 sewn representatives 為主，兩者不是同一種拓樸。
+
+### 5.2 Camera-facing drag plane
+
+拖曳不是直接改 UV，也不是沿皮膚 normal 拉動。初始 hit point 定義 camera-facing plane；pointer ray 與此 plane 相交，交點相對初始 anchor 的位移形成 world-space delta，再轉為 body local space。這使拖曳方向與視角一致。
+
+為避免 pointer 深度漂移，plane normal 必須固定於 drag 開始時的 camera orientation；若每次 pointermove 都重建 plane，camera 或 pointer 的細微變化會改變 anchor mapping。
+
+### 5.3 Spring、damping 與鄰接耦合
+
+HTML 普通 patch 對每個 node 計算 target spring 與四鄰接 coupling。令 $`d_i`$ 為相對 rest displacement、$`f`$ 為 target displacement、$`w_i`$ 為 patch weight、$`N(i)`$ 為有效鄰接集合：
+
+$$
+F_i=k(w_i f-d_i)+c\sum_{j\in N(i)}(d_j-d_i).
+$$
+
+velocity update：
+
+$$
+v_i^{n+1}=\left(v_i^n+F_i\Delta t\right)e^{-\gamma\Delta t}
+$$
+
+position update：
+
+$$
+p_i^{n+1}=p_i^n+v_i^{n+1}\Delta t.
+$$
+
+c`$、# SILK 參考：silk.html 的執行語意、數學模型與 native 實作映射
+
+查核日期：2026-12-15  
+基準 branch：native-d3d11-foundation  
+本次工作開始時 HEAD：505845fc0300279368707f86b781346e90d1b18a  
+本次 native 實作對照 commit：e4c33656ac82c122c46cdc68dca646d7c2f1e8d0  
+silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
+
+## 1. 證據範圍與判斷原則
+
+本文件以指定 branch 的 silk.html 作為行為基準，並以同一 branch 的 C／HLSL 原始碼核對 native 實作映射。原始頁面自製程式碼位於 Three.js r174 bundle 之後；bundle 是第三方引擎，不把其內部實作誤稱為 silk 的演算法。
+
+原始頁面自製程式的責任分為：
+
+1. **CPU 建模**：建立 profile、body／leg／stocking／briefs／skirt 幾何、triangle topology、UV、stitch graph、碰撞資料及 procedural texture。
+2. **CPU 動態更新**：處理 ray picking、grab patch、絲襪彈簧／阻尼、碰撞、短裙 Verlet／PBD、頂點法線及 render mesh 更新。
+3. **GPU 顯示**：執行 skin／stocking／briefs／skirt shader、透明混合、depth test、texture sampling 及 yarn shadow render pass。
+4. **互動控制**：把滑鼠／觸控／鍵盤輸入轉換成 camera 或 garment state；UI 本身不是幾何或物理模型。
+
+這是原始程式的實際分工，不表示 CPU solver 是唯一正確選擇。native 專案可把計算搬到 GPU，但必須保留輸入、狀態轉移、約束順序、碰撞條件及輸出幾何的可觀察效果；僅有「同樣使用 spring」或「同樣有 collision」不足以證明等價。
+
+### 1.1 本專案範圍優先於 HTML 功能清單
+
+本專案要求固定採用墨黑 120D、原始預設彈性、原始預設短裙樣式；不提供材質／設置選單，不移植手模型，不做 tear、hole、undo、repair、梯度破損或修補，不播放背景音樂。這些是 native 專案的明確範圍限制，不是對 HTML 原始行為的描述。
+
+原始 HTML 的初始絲襪 denier 是 20、elastic 是 65，並可由 UI 改變；本專案的 120D 是明確目標設定，不能把 HTML 初始 20D 誤認為本專案目標。原始頁面的背景音樂與 cloth sound effects 是不同子系統；去除背景音樂不代表必須移植或刪除音效系統。clothSound 的 drag／contact cue 與 playMusic 的背景音樂播放路徑應分別處理；tear 專用 rip cue 隨 tear 功能一併排除。
+
+相機操作亦有明確差異：原始 HTML 以右鍵進行 orbit；本專案要求按住右鍵時，沿 camera 水平／垂直方向平移視角。native 應保留可自由旋轉的 yaw／pitch，並依本專案規格實作右鍵 pan，而不是照搬 HTML 的右鍵 orbit。
+
+## 2. 載入、初始化與幾何依賴
+
+### 2.1 原始頁面啟動順序
+
+原始頁面先建立 Three.js scene、orthographic camera、WebGL renderer、body group、共同 uniforms 與 procedural textile textures，再建立 profile／曲面函式及服裝幾何。依賴順序如下：
+
+1. renderer、scene、camera、共同 shader source 與 texture。
+2. profile、torso、pelvis、thigh 等 rest-surface 函式。
+3. 兩腿 skin／stocking mesh 與 rise stitch topology。
+4. yoke、pelvic saddle、briefs。
+5. 從 briefs 與 stockings 建立 skirt collision hull。
+6. skirt、pile shell、hem facing、waistband。
+7. 建立 skirt simulation、初始化 constraints，並在重力下預模擬 208 個 1/90 秒步長。
+8. 建立輔助 shadow resources 與互動控制，最後啟動 animation loop。
+
+skirt collision hull 需要已建立的 briefs／stocking surface；skirt simulation 又需要 skirt render geometry 與 hull。這是資料相依，不是可任意調換的初始化清單。
+
+### 2.2 Profile 與 Hermite interpolation
+
+原始頁面以離散 landmark 表示腿部 profile、torso section、fold、leg opening 等曲線。對嚴格遞增節點 $`x_i`$、$`y_i`$，相鄰 secant slope：
+
+$$
+a_i=\frac{y_i-y_{i-1}}{x_i-x_{i-1}},\qquad
+b_i=\frac{y_{i+1}-y_i}{x_{i+1}-x_i}.
+$$
+
+若 $`a_ib_i\leq0`$，內部 tangent 設為零；否則使用 weighted harmonic mean。令 $`h_0=x_i-x_{i-1}`$、$`h_1=x_{i+1}-x_i`$、$`w_0=2h_1+h_0`$、$`w_1=h_1+2h_0`$：
+
+$$
+m_i=\frac{w_0+w_1}{w_0/a_i+w_1/b_i}.
+$$
+
+在區間 $`i`$，令 $`h=x_{i+1}-x_i`$、$`t=clamp((x-x_i)/h,0,1)`$，cubic Hermite interpolation：
+
+$$
+\begin{aligned}
+f(x)={}&(2t^3-3t^2+1)y_i+(t^3-2t^2+t)hm_i\\
+&+(-2t^3+3t^2)y_{i+1}+(t^3-t^2)hm_{i+1}.
+\end{aligned}
+$$
+
+端點 tangent 使用相鄰單側 secant；超出節點範圍時 clamp 到端點，不作外插。此法提供連續輪廓插值並抑制部分局部 overshoot；不能據此宣稱任意資料集都具有全域 monotonicity、最小曲率或真實解剖精度。
+
+native **silk_geometry_sample_curve()** 以相同 harmonic-slope 原理直接計算當前區間 tangent，避免預先保存 slope table。兩者在有效、嚴格遞增 landmark 上的數學目標一致；實際浮點結果仍可能因計算順序與精度不同而略有差異。
+
+### 2.3 Smoothstep、Gaussian 與網格法線
+
+當 $`b>a`$，cubic smoothstep 定義為：
+
+$$
+t=clamp\left(\frac{x-a}{b-a},0,1\right),\qquad S(a,b,x)=t^2(3-2t).
+$$
+
+其兩端一階導數為零，適合混合曲面、限制區域影響或淡化材質細節。呼叫端必須確保 $`b-a`$ 非零。局部形狀使用 Gaussian 權重：
+
+$$
+G(x;c,w)=\exp\left(-\left(\frac{x-c}{w}\right)^2\right),\qquad w>0.
+$$
+
+腿部 grid 使用 $`U=128`$、$`V=140`$。每個 vertex 由 $`u=i/U`$、$`v=j/V`$ 取樣曲面；每個 quad 以固定對角線分成 triangles，索引為 $`(a,a+1,b+1)`$ 與 $`(a,b+1,b)`$，其中 $`a=j(U+1)+i`$、$`b=a+U+1`$。特定 medial saddle cells 不建立，避免與共同 saddle surface 重疊。
+
+triangle 的未正規化 face normal：
+
+$$
+n_f=(p_1-p_0)\times(p_2-p_0).
+$$
+
+vertex normal 是 incident face normals 的總和再正規化。這是 area-weighted normal（cross-product 長度等於平行四邊形面積），不是對各 face unit normal 做等權平均。週期 UV seam 的兩端 normal 相加後共用，但 vertex position 與 UV chart 不合併。同一物理位置可因 UV chart 不同而有多個 render vertices；若物理更新只改其中一份，rise seam 便會裂開。
+
+對非退化 triangle，hit point 的 barycentric representation：
+
+$$
+p=\lambda_0p_0+\lambda_1p_1+\lambda_2p_2,\quad
+\lambda_0+\lambda_1+\lambda_2=1,\quad \lambda_i\geq0.
+$$
+
+$`\lambda_i`$ 是 barycentric weights，可將 hit point 映射至來源 surface 或 simulation nodes。若 triangle 退化，權重不再有唯一解；必須拒絕 mapping 或使用明確 fallback。
+
+## 3. 身體、絲襪與 rise seam
+
+腿部截面由 profile 半寬、前／後深度與 leg center 組成，再疊加 knee、tendon、calf、hamstring、thigh plane、inner-thigh、inguinal、posterior seat 等局部 Gaussian／smoothstep 形狀。pelvis 由 torso sections 與局部形狀場組合。這些位移在幾何建立時完成，不是 shader 顏色假象。
+
+絲襪與 briefs 的 fit、collider radial profile 及 skirt hull 都依賴同一 rest surface。因此幾何改動若只更新可見 mesh，卻不更新碰撞或 attachment 基準資料，互動結果就會與畫面脫節。
+
+每條腿各有一張 stocking UV chart。兩張 chart 在 rise 處的部分 vertices 具有相同 rest position，但不是同一個 vertex index。原始 HTML 以位置量化 key（各分量乘 10^5 後 round）建立 stitch representative，並為每個代表點保存 UV-chart copies、相鄰代表點 adjacency、incident faces（供 area-weighted normal reconstruction）。
+
+rise patch 沿 adjacency graph 做 breadth-first traversal，並以代表點而不是每個 UV duplicate vertex 作物理節點。更新代表點後，所有 copies 必須同步位置；joined normals 則由相關 faces 的 cross-products 加總。這是縫合接縫的物理連續性與視覺法線連續性兩個獨立條件。
+
+native **silk_stitch_build()** 將位置 hash、edge deduplication、adjacency ranges 與 face lists 預先建好。hash key 的量化精度是一項幾何判定容差；不能把量化相等當成數學上的精確位置相等。
+
+原始頁面每個 stocking vertex 保存 rest position、rest wale direction、stretch 及 rise chart 座標。rest wale 是沿高度方向的 rest tangent；rise 區域混合到共同 chart 方向，避免跨接縫時紗線方向翻轉。native **SilkStockAttribute** 同樣保存 **rest_wale** 與 **rise_weave**，這些屬性必須與 rest geometry 參數化一致。
+
+## 4. 材質貼圖與 120D 墨黑絲襪
+
+### 4.1 Procedural texture
+
+原始頁面以 Canvas 2D 在 CPU 產生 tile，再建立 CanvasTexture 並上傳 GPU。主要材質 tile 使用 RepeatWrapping；anisotropy 受硬體上限裁切。魚網、蕾絲、tartan、brushed wool 是不同的 procedural texture generation，不是每個 fragment 即時重新畫出圖案。
+
+本專案只需保留墨黑絲襪與預設墨黑雙線百褶短裙所需的貼圖／材質資料。魚網、蕾絲、其他顏色、其他裙料及 UI swatches 均非必要。短裙 brushed-wool tile 為 512×512 texels，使用固定 seed 的 pseudo-random sequence，繪製 17,500 條 fibre strokes；最後 1,250 條採較長、較亮的 raised-fibre 分布。native **silk_wool_generate()** 保留相同 tile 尺寸、seed 與纖維數量等核心生成語意。
+
+### 4.2 Denier、coverage 與 stretch retention
+
+原始 stocking shader 先依 denier 建立 base coverage：
+
+$$
+b=0.246+0.0060d
+$$
+
+其中 $`d`$ 為 denier。再依表面與視線夾角補償斜視 coverage：
+
+$$
+\rho_0=1-(1-b)^{1/\max(0.20,|n\cdot v|^{0.71})}.
+$$
+
+這是畫面 coverage model，不是實際紗線密度的微觀物理定律。當 $`d=120`$ 時，$`b=0.966`$；120D 的高 coverage 由 shader 模型直接決定，並非單純把黑色 RGB 加深。
+
+拉伸保留率：
+
+$$
+r(e)=\frac{1}{1+2.65\,clamp(e,0,5)}
+$$
+
+普通絲襪使用 thin-sheet coverage 轉換：
+
+$$
+\rho_s=1-(1-clamp(\tilde\rho,0.001,0.992))^{r(e)}.
+$$
+
+再加入 stretched-knit contribution：
+
+$$
+\rho_f=\rho_s+0.094K(1-r(e))\sqrt{r(e)}
+$$
+
+其中 $`K`$ 是 stretched-knit signal；最終 alpha 受 0…0.98 限制，並乘上 surviving-yarn integrity。patterned branch 使用另一個 yarn-coverage 模型，但本專案固定 plain black stocking，不需要 patterned material 分支。
+
+native **stocking.hlsl** 將 denier 固定為 120，並保留相同 base coverage、view-angle compensation、retention 與 knit-detail attenuation 概念。要注意 stretch attribute 的定義：原始 HTML 以局部 area ratio、axial ratio 與 anchor load 組合；native vertex shader 以相鄰方向長度比的最大值形成 elongation。兩者不是相同數學量，不能只因都叫 stretch 就宣稱完全相同。應以 shader 實際使用的 $`e`$ 值及 coverage 輸出為比較對象。
+
+### 4.3 Knit filtering 與 anisotropic reflection
+
+絲襪 knit pattern 由週期 band、loop、slub、wale 等訊號組成。高頻細節使用 screen-space derivative：
+
+$$
+B(q)=\cos(2\pi q)\exp(-3.2\,fwidth(q)^2).
+$$
+
+fwidth(q) 近似 fragment 在螢幕 x、y 方向的變化總量；當週期頻率超過 pixel sampling 能力時，exponential term 降低細節強度，以減少 aliasing／moiré。這不是 mipmapping 的替代品，而是針對 procedural frequency 的 footprint attenuation。
+
+各向異性 yarn reflection 使用 wale／course tangent frame。令 $`N`$ 為表面法線、$`V`$ 為視線方向、$`L`$ 為光線方向、$`H=normalize(L+V)`$；$`W`$ 是投影到切平面的 wale direction，$`T=W\times N`$。strip lobe：
+
+$$
+s=\left(\frac{H\cdot T}{w},\frac{H\cdot W}{\ell}\right),\qquad
+R=\exp(-s\cdot s)S(-0.15,0.30,N\cdot L)S(0.16,0.70,N\cdot H).
+$$
+
+$`w`$ 與 $`\ell`$ 分別控制 course、wale 方向的 lobe width。這是沿紗線方向拉長的高光，不等同 isotropic Phong highlight。normal、wale 與 tangent frame 若未保持一致，高光會在 UV seam 或拉伸時跳動。
+
+### 4.4 Transparency 與 draw order
+
+原始 stockings 是 transparent、DoubleSide、depthWrite=false；兩腿依 camera angle 調整 renderOrder。`createLeg(-1)` 建立 side=-1（`legs[0]`），`createLeg(1)` 建立 side=+1（`legs[1]`）。`positionCamera()` 以 `rightIsNear = 0.78 sin(yaw) + 0.10 cos(yaw) > 0` 判斷：條件成立時 side=-1 的 `renderOrder=1`、side=+1 的 `renderOrder=2`；否則交換。Three.js transparent list 按 `renderOrder` 升序，因此較遠腿先畫、較近腿後畫。這是 per-object/per-leg ordering，不是 mesh triangles 的逐三角形排序或 OIT。
+
+native D3D11 需明確設定 blend state、depth-stencil state、rasterizer 與 draw order。透明面不寫 depth 的效果，不能以一般 opaque depth-write state 代替。native 已複製同一 yaw 判斷式，以每腿 index ranges 保留遠腿先、近腿後；每條腿再先使用 `D3D11_CULL_FRONT`（剔除 front faces，留下 back faces），再使用 `D3D11_CULL_BACK`（留下 front faces）各提交一次。兩個 state 使用 `FrontCounterClockwise=FALSE`，固定 D3D11 render-target winding convention。`stocking.hlsl` 的 `normal_light` 依 `dot(normal, view_direction)` 將法線轉向視線，因此兩 pass 共用同一 shader；alpha blending、LESS_EQUAL depth test、depth-write disabled 均維持不變。每條腿的兩個 pass 連續提交後才畫下一腿，對應 Three.js `renderObject()` 的 BackSide pass 再 FrontSide pass。這只補齊 per-leg object order 與 per-object two-sided passes，不是 per-triangle sorting 或 OIT；透明重疊結果仍須在 D3D11 runtime 逐 yaw/pitch 驗證。
+
+## 5. Stocking drag 的輸入與物理狀態
+
+### 5.1 Picking 與 mapping
+
+原始頁面將 pointer client coordinates 轉成 normalized device coordinates，再由 camera raycast scene meshes。最近的可抓 hit 必須是有效 stocking surface；若前方 hit 是 skin／briefs，不能穿透它去抓後方絲襪。hit triangle 透過 barycentric weights 轉成 surface anchor，再建立 drag patch。
+
+一般 leg patch 的影響區域以環向 model-space 距離與垂直距離形成橢圓支撐範圍。令正規化距離為 $`d_i`$，只納入 $`d_i<1`$ 的 nodes，位置權重：
+
+$$
+w_i=(1-d_i)^{2.35}.
+$$
+
+load weight 使用較緩的 exponent 1.35。rise patch 則沿 stitch adjacency graph 搜尋代表點，並限制在相同 normalized spatial support 內。普通 patch 以 chart vertices／quads 為主，rise patch 以 sewn representatives 為主，兩者不是同一種拓樸。
+
+### 5.2 Camera-facing drag plane
+
+拖曳不是直接改 UV，也不是沿皮膚 normal 拉動。初始 hit point 定義 camera-facing plane；pointer ray 與此 plane 相交，交點相對初始 anchor 的位移形成 world-space delta，再轉為 body local space。這使拖曳方向與視角一致。
+
+為避免 pointer 深度漂移，plane normal 必須固定於 drag 開始時的 camera orientation；若每次 pointermove 都重建 plane，camera 或 pointer 的細微變化會改變 anchor mapping。
+
+### 5.3 Spring、damping 與鄰接耦合
+
+HTML 普通 patch 對每個 node 計算 target spring 與四鄰接 coupling。令 $`d_i`$ 為相對 rest displacement、$`f`$ 為 target displacement、$`w_i`$ 為 patch weight、$`N(i)`$ 為有效鄰接集合：
+
+$$
+F_i=k(w_i f-d_i)+c\sum_{j\in N(i)}(d_j-d_i).
+$$
+
+velocity update：
+
+$$
+v_i^{n+1}=\left(v_i^n+F_i\Delta t\right)e^{-\gamma\Delta t}
+$$
+
+position update：
+
+$$
+p_i^{n+1}=p_i^n+v_i^{n+1}\Delta t.
+$$
+
+\gamma`$ 及 patch weights 共同決定反應；不能只調整 stiffness 就視為保持原有手感。rise patch 另把 target 分解為 normal load 與 tangential shear，依 lift 計算 slide，再組合 normal／outward component；此分支是 sewn rise 的特定接觸語意。
+
+Native 普通 leg patch 的 release damping 已改為 `# SILK 參考：silk.html 的執行語意、數學模型與 native 實作映射
+
+查核日期：2026-12-15  
+基準 branch：native-d3d11-foundation  
+本次工作開始時 HEAD：505845fc0300279368707f86b781346e90d1b18a  
+本次 native 實作對照 commit：e4c33656ac82c122c46cdc68dca646d7c2f1e8d0  
+silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
+
+## 1. 證據範圍與判斷原則
+
+本文件以指定 branch 的 silk.html 作為行為基準，並以同一 branch 的 C／HLSL 原始碼核對 native 實作映射。原始頁面自製程式碼位於 Three.js r174 bundle 之後；bundle 是第三方引擎，不把其內部實作誤稱為 silk 的演算法。
+
+原始頁面自製程式的責任分為：
+
+1. **CPU 建模**：建立 profile、body／leg／stocking／briefs／skirt 幾何、triangle topology、UV、stitch graph、碰撞資料及 procedural texture。
+2. **CPU 動態更新**：處理 ray picking、grab patch、絲襪彈簧／阻尼、碰撞、短裙 Verlet／PBD、頂點法線及 render mesh 更新。
+3. **GPU 顯示**：執行 skin／stocking／briefs／skirt shader、透明混合、depth test、texture sampling 及 yarn shadow render pass。
+4. **互動控制**：把滑鼠／觸控／鍵盤輸入轉換成 camera 或 garment state；UI 本身不是幾何或物理模型。
+
+這是原始程式的實際分工，不表示 CPU solver 是唯一正確選擇。native 專案可把計算搬到 GPU，但必須保留輸入、狀態轉移、約束順序、碰撞條件及輸出幾何的可觀察效果；僅有「同樣使用 spring」或「同樣有 collision」不足以證明等價。
+
+### 1.1 本專案範圍優先於 HTML 功能清單
+
+本專案要求固定採用墨黑 120D、原始預設彈性、原始預設短裙樣式；不提供材質／設置選單，不移植手模型，不做 tear、hole、undo、repair、梯度破損或修補，不播放背景音樂。這些是 native 專案的明確範圍限制，不是對 HTML 原始行為的描述。
+
+原始 HTML 的初始絲襪 denier 是 20、elastic 是 65，並可由 UI 改變；本專案的 120D 是明確目標設定，不能把 HTML 初始 20D 誤認為本專案目標。原始頁面的背景音樂與 cloth sound effects 是不同子系統；去除背景音樂不代表必須移植或刪除音效系統。clothSound 的 drag／contact cue 與 playMusic 的背景音樂播放路徑應分別處理；tear 專用 rip cue 隨 tear 功能一併排除。
+
+相機操作亦有明確差異：原始 HTML 以右鍵進行 orbit；本專案要求按住右鍵時，沿 camera 水平／垂直方向平移視角。native 應保留可自由旋轉的 yaw／pitch，並依本專案規格實作右鍵 pan，而不是照搬 HTML 的右鍵 orbit。
+
+## 2. 載入、初始化與幾何依賴
+
+### 2.1 原始頁面啟動順序
+
+原始頁面先建立 Three.js scene、orthographic camera、WebGL renderer、body group、共同 uniforms 與 procedural textile textures，再建立 profile／曲面函式及服裝幾何。依賴順序如下：
+
+1. renderer、scene、camera、共同 shader source 與 texture。
+2. profile、torso、pelvis、thigh 等 rest-surface 函式。
+3. 兩腿 skin／stocking mesh 與 rise stitch topology。
+4. yoke、pelvic saddle、briefs。
+5. 從 briefs 與 stockings 建立 skirt collision hull。
+6. skirt、pile shell、hem facing、waistband。
+7. 建立 skirt simulation、初始化 constraints，並在重力下預模擬 208 個 1/90 秒步長。
+8. 建立輔助 shadow resources 與互動控制，最後啟動 animation loop。
+
+skirt collision hull 需要已建立的 briefs／stocking surface；skirt simulation 又需要 skirt render geometry 與 hull。這是資料相依，不是可任意調換的初始化清單。
+
+### 2.2 Profile 與 Hermite interpolation
+
+原始頁面以離散 landmark 表示腿部 profile、torso section、fold、leg opening 等曲線。對嚴格遞增節點 $`x_i`$、$`y_i`$，相鄰 secant slope：
+
+$$
+a_i=\frac{y_i-y_{i-1}}{x_i-x_{i-1}},\qquad
+b_i=\frac{y_{i+1}-y_i}{x_{i+1}-x_i}.
+$$
+
+若 $`a_ib_i\leq0`$，內部 tangent 設為零；否則使用 weighted harmonic mean。令 $`h_0=x_i-x_{i-1}`$、$`h_1=x_{i+1}-x_i`$、$`w_0=2h_1+h_0`$、$`w_1=h_1+2h_0`$：
+
+$$
+m_i=\frac{w_0+w_1}{w_0/a_i+w_1/b_i}.
+$$
+
+在區間 $`i`$，令 $`h=x_{i+1}-x_i`$、$`t=clamp((x-x_i)/h,0,1)`$，cubic Hermite interpolation：
+
+$$
+\begin{aligned}
+f(x)={}&(2t^3-3t^2+1)y_i+(t^3-2t^2+t)hm_i\\
+&+(-2t^3+3t^2)y_{i+1}+(t^3-t^2)hm_{i+1}.
+\end{aligned}
+$$
+
+端點 tangent 使用相鄰單側 secant；超出節點範圍時 clamp 到端點，不作外插。此法提供連續輪廓插值並抑制部分局部 overshoot；不能據此宣稱任意資料集都具有全域 monotonicity、最小曲率或真實解剖精度。
+
+native **silk_geometry_sample_curve()** 以相同 harmonic-slope 原理直接計算當前區間 tangent，避免預先保存 slope table。兩者在有效、嚴格遞增 landmark 上的數學目標一致；實際浮點結果仍可能因計算順序與精度不同而略有差異。
+
+### 2.3 Smoothstep、Gaussian 與網格法線
+
+當 $`b>a`$，cubic smoothstep 定義為：
+
+$$
+t=clamp\left(\frac{x-a}{b-a},0,1\right),\qquad S(a,b,x)=t^2(3-2t).
+$$
+
+其兩端一階導數為零，適合混合曲面、限制區域影響或淡化材質細節。呼叫端必須確保 $`b-a`$ 非零。局部形狀使用 Gaussian 權重：
+
+$$
+G(x;c,w)=\exp\left(-\left(\frac{x-c}{w}\right)^2\right),\qquad w>0.
+$$
+
+腿部 grid 使用 $`U=128`$、$`V=140`$。每個 vertex 由 $`u=i/U`$、$`v=j/V`$ 取樣曲面；每個 quad 以固定對角線分成 triangles，索引為 $`(a,a+1,b+1)`$ 與 $`(a,b+1,b)`$，其中 $`a=j(U+1)+i`$、$`b=a+U+1`$。特定 medial saddle cells 不建立，避免與共同 saddle surface 重疊。
+
+triangle 的未正規化 face normal：
+
+$$
+n_f=(p_1-p_0)\times(p_2-p_0).
+$$
+
+vertex normal 是 incident face normals 的總和再正規化。這是 area-weighted normal（cross-product 長度等於平行四邊形面積），不是對各 face unit normal 做等權平均。週期 UV seam 的兩端 normal 相加後共用，但 vertex position 與 UV chart 不合併。同一物理位置可因 UV chart 不同而有多個 render vertices；若物理更新只改其中一份，rise seam 便會裂開。
+
+對非退化 triangle，hit point 的 barycentric representation：
+
+$$
+p=\lambda_0p_0+\lambda_1p_1+\lambda_2p_2,\quad
+\lambda_0+\lambda_1+\lambda_2=1,\quad \lambda_i\geq0.
+$$
+
+$`\lambda_i`$ 是 barycentric weights，可將 hit point 映射至來源 surface 或 simulation nodes。若 triangle 退化，權重不再有唯一解；必須拒絕 mapping 或使用明確 fallback。
+
+## 3. 身體、絲襪與 rise seam
+
+腿部截面由 profile 半寬、前／後深度與 leg center 組成，再疊加 knee、tendon、calf、hamstring、thigh plane、inner-thigh、inguinal、posterior seat 等局部 Gaussian／smoothstep 形狀。pelvis 由 torso sections 與局部形狀場組合。這些位移在幾何建立時完成，不是 shader 顏色假象。
+
+絲襪與 briefs 的 fit、collider radial profile 及 skirt hull 都依賴同一 rest surface。因此幾何改動若只更新可見 mesh，卻不更新碰撞或 attachment 基準資料，互動結果就會與畫面脫節。
+
+每條腿各有一張 stocking UV chart。兩張 chart 在 rise 處的部分 vertices 具有相同 rest position，但不是同一個 vertex index。原始 HTML 以位置量化 key（各分量乘 10^5 後 round）建立 stitch representative，並為每個代表點保存 UV-chart copies、相鄰代表點 adjacency、incident faces（供 area-weighted normal reconstruction）。
+
+rise patch 沿 adjacency graph 做 breadth-first traversal，並以代表點而不是每個 UV duplicate vertex 作物理節點。更新代表點後，所有 copies 必須同步位置；joined normals 則由相關 faces 的 cross-products 加總。這是縫合接縫的物理連續性與視覺法線連續性兩個獨立條件。
+
+native **silk_stitch_build()** 將位置 hash、edge deduplication、adjacency ranges 與 face lists 預先建好。hash key 的量化精度是一項幾何判定容差；不能把量化相等當成數學上的精確位置相等。
+
+原始頁面每個 stocking vertex 保存 rest position、rest wale direction、stretch 及 rise chart 座標。rest wale 是沿高度方向的 rest tangent；rise 區域混合到共同 chart 方向，避免跨接縫時紗線方向翻轉。native **SilkStockAttribute** 同樣保存 **rest_wale** 與 **rise_weave**，這些屬性必須與 rest geometry 參數化一致。
+
+## 4. 材質貼圖與 120D 墨黑絲襪
+
+### 4.1 Procedural texture
+
+原始頁面以 Canvas 2D 在 CPU 產生 tile，再建立 CanvasTexture 並上傳 GPU。主要材質 tile 使用 RepeatWrapping；anisotropy 受硬體上限裁切。魚網、蕾絲、tartan、brushed wool 是不同的 procedural texture generation，不是每個 fragment 即時重新畫出圖案。
+
+本專案只需保留墨黑絲襪與預設墨黑雙線百褶短裙所需的貼圖／材質資料。魚網、蕾絲、其他顏色、其他裙料及 UI swatches 均非必要。短裙 brushed-wool tile 為 512×512 texels，使用固定 seed 的 pseudo-random sequence，繪製 17,500 條 fibre strokes；最後 1,250 條採較長、較亮的 raised-fibre 分布。native **silk_wool_generate()** 保留相同 tile 尺寸、seed 與纖維數量等核心生成語意。
+
+### 4.2 Denier、coverage 與 stretch retention
+
+原始 stocking shader 先依 denier 建立 base coverage：
+
+$$
+b=0.246+0.0060d
+$$
+
+其中 $`d`$ 為 denier。再依表面與視線夾角補償斜視 coverage：
+
+$$
+\rho_0=1-(1-b)^{1/\max(0.20,|n\cdot v|^{0.71})}.
+$$
+
+這是畫面 coverage model，不是實際紗線密度的微觀物理定律。當 $`d=120`$ 時，$`b=0.966`$；120D 的高 coverage 由 shader 模型直接決定，並非單純把黑色 RGB 加深。
+
+拉伸保留率：
+
+$$
+r(e)=\frac{1}{1+2.65\,clamp(e,0,5)}
+$$
+
+普通絲襪使用 thin-sheet coverage 轉換：
+
+$$
+\rho_s=1-(1-clamp(\tilde\rho,0.001,0.992))^{r(e)}.
+$$
+
+再加入 stretched-knit contribution：
+
+$$
+\rho_f=\rho_s+0.094K(1-r(e))\sqrt{r(e)}
+$$
+
+其中 $`K`$ 是 stretched-knit signal；最終 alpha 受 0…0.98 限制，並乘上 surviving-yarn integrity。patterned branch 使用另一個 yarn-coverage 模型，但本專案固定 plain black stocking，不需要 patterned material 分支。
+
+native **stocking.hlsl** 將 denier 固定為 120，並保留相同 base coverage、view-angle compensation、retention 與 knit-detail attenuation 概念。要注意 stretch attribute 的定義：原始 HTML 以局部 area ratio、axial ratio 與 anchor load 組合；native vertex shader 以相鄰方向長度比的最大值形成 elongation。兩者不是相同數學量，不能只因都叫 stretch 就宣稱完全相同。應以 shader 實際使用的 $`e`$ 值及 coverage 輸出為比較對象。
+
+### 4.3 Knit filtering 與 anisotropic reflection
+
+絲襪 knit pattern 由週期 band、loop、slub、wale 等訊號組成。高頻細節使用 screen-space derivative：
+
+$$
+B(q)=\cos(2\pi q)\exp(-3.2\,fwidth(q)^2).
+$$
+
+fwidth(q) 近似 fragment 在螢幕 x、y 方向的變化總量；當週期頻率超過 pixel sampling 能力時，exponential term 降低細節強度，以減少 aliasing／moiré。這不是 mipmapping 的替代品，而是針對 procedural frequency 的 footprint attenuation。
+
+各向異性 yarn reflection 使用 wale／course tangent frame。令 $`N`$ 為表面法線、$`V`$ 為視線方向、$`L`$ 為光線方向、$`H=normalize(L+V)`$；$`W`$ 是投影到切平面的 wale direction，$`T=W\times N`$。strip lobe：
+
+$$
+s=\left(\frac{H\cdot T}{w},\frac{H\cdot W}{\ell}\right),\qquad
+R=\exp(-s\cdot s)S(-0.15,0.30,N\cdot L)S(0.16,0.70,N\cdot H).
+$$
+
+$`w`$ 與 $`\ell`$ 分別控制 course、wale 方向的 lobe width。這是沿紗線方向拉長的高光，不等同 isotropic Phong highlight。normal、wale 與 tangent frame 若未保持一致，高光會在 UV seam 或拉伸時跳動。
+
+### 4.4 Transparency 與 draw order
+
+原始 stockings 是 transparent、DoubleSide、depthWrite=false；兩腿依 camera angle 調整 renderOrder。`createLeg(-1)` 建立 side=-1（`legs[0]`），`createLeg(1)` 建立 side=+1（`legs[1]`）。`positionCamera()` 以 `rightIsNear = 0.78 sin(yaw) + 0.10 cos(yaw) > 0` 判斷：條件成立時 side=-1 的 `renderOrder=1`、side=+1 的 `renderOrder=2`；否則交換。Three.js transparent list 按 `renderOrder` 升序，因此較遠腿先畫、較近腿後畫。這是 per-object/per-leg ordering，不是 mesh triangles 的逐三角形排序或 OIT。
+
+native D3D11 需明確設定 blend state、depth-stencil state、rasterizer 與 draw order。透明面不寫 depth 的效果，不能以一般 opaque depth-write state 代替。native 已複製同一 yaw 判斷式，以每腿 index ranges 保留遠腿先、近腿後；每條腿再先使用 `D3D11_CULL_FRONT`（剔除 front faces，留下 back faces），再使用 `D3D11_CULL_BACK`（留下 front faces）各提交一次。兩個 state 使用 `FrontCounterClockwise=FALSE`，固定 D3D11 render-target winding convention。`stocking.hlsl` 的 `normal_light` 依 `dot(normal, view_direction)` 將法線轉向視線，因此兩 pass 共用同一 shader；alpha blending、LESS_EQUAL depth test、depth-write disabled 均維持不變。每條腿的兩個 pass 連續提交後才畫下一腿，對應 Three.js `renderObject()` 的 BackSide pass 再 FrontSide pass。這只補齊 per-leg object order 與 per-object two-sided passes，不是 per-triangle sorting 或 OIT；透明重疊結果仍須在 D3D11 runtime 逐 yaw/pitch 驗證。
+
+## 5. Stocking drag 的輸入與物理狀態
+
+### 5.1 Picking 與 mapping
+
+原始頁面將 pointer client coordinates 轉成 normalized device coordinates，再由 camera raycast scene meshes。最近的可抓 hit 必須是有效 stocking surface；若前方 hit 是 skin／briefs，不能穿透它去抓後方絲襪。hit triangle 透過 barycentric weights 轉成 surface anchor，再建立 drag patch。
+
+一般 leg patch 的影響區域以環向 model-space 距離與垂直距離形成橢圓支撐範圍。令正規化距離為 $`d_i`$，只納入 $`d_i<1`$ 的 nodes，位置權重：
+
+$$
+w_i=(1-d_i)^{2.35}.
+$$
+
+load weight 使用較緩的 exponent 1.35。rise patch 則沿 stitch adjacency graph 搜尋代表點，並限制在相同 normalized spatial support 內。普通 patch 以 chart vertices／quads 為主，rise patch 以 sewn representatives 為主，兩者不是同一種拓樸。
+
+### 5.2 Camera-facing drag plane
+
+拖曳不是直接改 UV，也不是沿皮膚 normal 拉動。初始 hit point 定義 camera-facing plane；pointer ray 與此 plane 相交，交點相對初始 anchor 的位移形成 world-space delta，再轉為 body local space。這使拖曳方向與視角一致。
+
+為避免 pointer 深度漂移，plane normal 必須固定於 drag 開始時的 camera orientation；若每次 pointermove 都重建 plane，camera 或 pointer 的細微變化會改變 anchor mapping。
+
+### 5.3 Spring、damping 與鄰接耦合
+
+HTML 普通 patch 對每個 node 計算 target spring 與四鄰接 coupling。令 $`d_i`$ 為相對 rest displacement、$`f`$ 為 target displacement、$`w_i`$ 為 patch weight、$`N(i)`$ 為有效鄰接集合：
+
+$$
+F_i=k(w_i f-d_i)+c\sum_{j\in N(i)}(d_j-d_i).
+$$
+
+velocity update：
+
+$$
+v_i^{n+1}=\left(v_i^n+F_i\Delta t\right)e^{-\gamma\Delta t}
+$$
+
+position update：
+
+$$
+p_i^{n+1}=p_i^n+v_i^{n+1}\Delta t.
+$$
+
+\gamma=2\sqrt{k+8c}`# SILK 參考：silk.html 的執行語意、數學模型與 native 實作映射
+
+查核日期：2026-12-15  
+基準 branch：native-d3d11-foundation  
+本次工作開始時 HEAD：505845fc0300279368707f86b781346e90d1b18a  
+本次 native 實作對照 commit：e4c33656ac82c122c46cdc68dca646d7c2f1e8d0  
+silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
+
+## 1. 證據範圍與判斷原則
+
+本文件以指定 branch 的 silk.html 作為行為基準，並以同一 branch 的 C／HLSL 原始碼核對 native 實作映射。原始頁面自製程式碼位於 Three.js r174 bundle 之後；bundle 是第三方引擎，不把其內部實作誤稱為 silk 的演算法。
+
+原始頁面自製程式的責任分為：
+
+1. **CPU 建模**：建立 profile、body／leg／stocking／briefs／skirt 幾何、triangle topology、UV、stitch graph、碰撞資料及 procedural texture。
+2. **CPU 動態更新**：處理 ray picking、grab patch、絲襪彈簧／阻尼、碰撞、短裙 Verlet／PBD、頂點法線及 render mesh 更新。
+3. **GPU 顯示**：執行 skin／stocking／briefs／skirt shader、透明混合、depth test、texture sampling 及 yarn shadow render pass。
+4. **互動控制**：把滑鼠／觸控／鍵盤輸入轉換成 camera 或 garment state；UI 本身不是幾何或物理模型。
+
+這是原始程式的實際分工，不表示 CPU solver 是唯一正確選擇。native 專案可把計算搬到 GPU，但必須保留輸入、狀態轉移、約束順序、碰撞條件及輸出幾何的可觀察效果；僅有「同樣使用 spring」或「同樣有 collision」不足以證明等價。
+
+### 1.1 本專案範圍優先於 HTML 功能清單
+
+本專案要求固定採用墨黑 120D、原始預設彈性、原始預設短裙樣式；不提供材質／設置選單，不移植手模型，不做 tear、hole、undo、repair、梯度破損或修補，不播放背景音樂。這些是 native 專案的明確範圍限制，不是對 HTML 原始行為的描述。
+
+原始 HTML 的初始絲襪 denier 是 20、elastic 是 65，並可由 UI 改變；本專案的 120D 是明確目標設定，不能把 HTML 初始 20D 誤認為本專案目標。原始頁面的背景音樂與 cloth sound effects 是不同子系統；去除背景音樂不代表必須移植或刪除音效系統。clothSound 的 drag／contact cue 與 playMusic 的背景音樂播放路徑應分別處理；tear 專用 rip cue 隨 tear 功能一併排除。
+
+相機操作亦有明確差異：原始 HTML 以右鍵進行 orbit；本專案要求按住右鍵時，沿 camera 水平／垂直方向平移視角。native 應保留可自由旋轉的 yaw／pitch，並依本專案規格實作右鍵 pan，而不是照搬 HTML 的右鍵 orbit。
+
+## 2. 載入、初始化與幾何依賴
+
+### 2.1 原始頁面啟動順序
+
+原始頁面先建立 Three.js scene、orthographic camera、WebGL renderer、body group、共同 uniforms 與 procedural textile textures，再建立 profile／曲面函式及服裝幾何。依賴順序如下：
+
+1. renderer、scene、camera、共同 shader source 與 texture。
+2. profile、torso、pelvis、thigh 等 rest-surface 函式。
+3. 兩腿 skin／stocking mesh 與 rise stitch topology。
+4. yoke、pelvic saddle、briefs。
+5. 從 briefs 與 stockings 建立 skirt collision hull。
+6. skirt、pile shell、hem facing、waistband。
+7. 建立 skirt simulation、初始化 constraints，並在重力下預模擬 208 個 1/90 秒步長。
+8. 建立輔助 shadow resources 與互動控制，最後啟動 animation loop。
+
+skirt collision hull 需要已建立的 briefs／stocking surface；skirt simulation 又需要 skirt render geometry 與 hull。這是資料相依，不是可任意調換的初始化清單。
+
+### 2.2 Profile 與 Hermite interpolation
+
+原始頁面以離散 landmark 表示腿部 profile、torso section、fold、leg opening 等曲線。對嚴格遞增節點 $`x_i`$、$`y_i`$，相鄰 secant slope：
+
+$$
+a_i=\frac{y_i-y_{i-1}}{x_i-x_{i-1}},\qquad
+b_i=\frac{y_{i+1}-y_i}{x_{i+1}-x_i}.
+$$
+
+若 $`a_ib_i\leq0`$，內部 tangent 設為零；否則使用 weighted harmonic mean。令 $`h_0=x_i-x_{i-1}`$、$`h_1=x_{i+1}-x_i`$、$`w_0=2h_1+h_0`$、$`w_1=h_1+2h_0`$：
+
+$$
+m_i=\frac{w_0+w_1}{w_0/a_i+w_1/b_i}.
+$$
+
+在區間 $`i`$，令 $`h=x_{i+1}-x_i`$、$`t=clamp((x-x_i)/h,0,1)`$，cubic Hermite interpolation：
+
+$$
+\begin{aligned}
+f(x)={}&(2t^3-3t^2+1)y_i+(t^3-2t^2+t)hm_i\\
+&+(-2t^3+3t^2)y_{i+1}+(t^3-t^2)hm_{i+1}.
+\end{aligned}
+$$
+
+端點 tangent 使用相鄰單側 secant；超出節點範圍時 clamp 到端點，不作外插。此法提供連續輪廓插值並抑制部分局部 overshoot；不能據此宣稱任意資料集都具有全域 monotonicity、最小曲率或真實解剖精度。
+
+native **silk_geometry_sample_curve()** 以相同 harmonic-slope 原理直接計算當前區間 tangent，避免預先保存 slope table。兩者在有效、嚴格遞增 landmark 上的數學目標一致；實際浮點結果仍可能因計算順序與精度不同而略有差異。
+
+### 2.3 Smoothstep、Gaussian 與網格法線
+
+當 $`b>a`$，cubic smoothstep 定義為：
+
+$$
+t=clamp\left(\frac{x-a}{b-a},0,1\right),\qquad S(a,b,x)=t^2(3-2t).
+$$
+
+其兩端一階導數為零，適合混合曲面、限制區域影響或淡化材質細節。呼叫端必須確保 $`b-a`$ 非零。局部形狀使用 Gaussian 權重：
+
+$$
+G(x;c,w)=\exp\left(-\left(\frac{x-c}{w}\right)^2\right),\qquad w>0.
+$$
+
+腿部 grid 使用 $`U=128`$、$`V=140`$。每個 vertex 由 $`u=i/U`$、$`v=j/V`$ 取樣曲面；每個 quad 以固定對角線分成 triangles，索引為 $`(a,a+1,b+1)`$ 與 $`(a,b+1,b)`$，其中 $`a=j(U+1)+i`$、$`b=a+U+1`$。特定 medial saddle cells 不建立，避免與共同 saddle surface 重疊。
+
+triangle 的未正規化 face normal：
+
+$$
+n_f=(p_1-p_0)\times(p_2-p_0).
+$$
+
+vertex normal 是 incident face normals 的總和再正規化。這是 area-weighted normal（cross-product 長度等於平行四邊形面積），不是對各 face unit normal 做等權平均。週期 UV seam 的兩端 normal 相加後共用，但 vertex position 與 UV chart 不合併。同一物理位置可因 UV chart 不同而有多個 render vertices；若物理更新只改其中一份，rise seam 便會裂開。
+
+對非退化 triangle，hit point 的 barycentric representation：
+
+$$
+p=\lambda_0p_0+\lambda_1p_1+\lambda_2p_2,\quad
+\lambda_0+\lambda_1+\lambda_2=1,\quad \lambda_i\geq0.
+$$
+
+$`\lambda_i`$ 是 barycentric weights，可將 hit point 映射至來源 surface 或 simulation nodes。若 triangle 退化，權重不再有唯一解；必須拒絕 mapping 或使用明確 fallback。
+
+## 3. 身體、絲襪與 rise seam
+
+腿部截面由 profile 半寬、前／後深度與 leg center 組成，再疊加 knee、tendon、calf、hamstring、thigh plane、inner-thigh、inguinal、posterior seat 等局部 Gaussian／smoothstep 形狀。pelvis 由 torso sections 與局部形狀場組合。這些位移在幾何建立時完成，不是 shader 顏色假象。
+
+絲襪與 briefs 的 fit、collider radial profile 及 skirt hull 都依賴同一 rest surface。因此幾何改動若只更新可見 mesh，卻不更新碰撞或 attachment 基準資料，互動結果就會與畫面脫節。
+
+每條腿各有一張 stocking UV chart。兩張 chart 在 rise 處的部分 vertices 具有相同 rest position，但不是同一個 vertex index。原始 HTML 以位置量化 key（各分量乘 10^5 後 round）建立 stitch representative，並為每個代表點保存 UV-chart copies、相鄰代表點 adjacency、incident faces（供 area-weighted normal reconstruction）。
+
+rise patch 沿 adjacency graph 做 breadth-first traversal，並以代表點而不是每個 UV duplicate vertex 作物理節點。更新代表點後，所有 copies 必須同步位置；joined normals 則由相關 faces 的 cross-products 加總。這是縫合接縫的物理連續性與視覺法線連續性兩個獨立條件。
+
+native **silk_stitch_build()** 將位置 hash、edge deduplication、adjacency ranges 與 face lists 預先建好。hash key 的量化精度是一項幾何判定容差；不能把量化相等當成數學上的精確位置相等。
+
+原始頁面每個 stocking vertex 保存 rest position、rest wale direction、stretch 及 rise chart 座標。rest wale 是沿高度方向的 rest tangent；rise 區域混合到共同 chart 方向，避免跨接縫時紗線方向翻轉。native **SilkStockAttribute** 同樣保存 **rest_wale** 與 **rise_weave**，這些屬性必須與 rest geometry 參數化一致。
+
+## 4. 材質貼圖與 120D 墨黑絲襪
+
+### 4.1 Procedural texture
+
+原始頁面以 Canvas 2D 在 CPU 產生 tile，再建立 CanvasTexture 並上傳 GPU。主要材質 tile 使用 RepeatWrapping；anisotropy 受硬體上限裁切。魚網、蕾絲、tartan、brushed wool 是不同的 procedural texture generation，不是每個 fragment 即時重新畫出圖案。
+
+本專案只需保留墨黑絲襪與預設墨黑雙線百褶短裙所需的貼圖／材質資料。魚網、蕾絲、其他顏色、其他裙料及 UI swatches 均非必要。短裙 brushed-wool tile 為 512×512 texels，使用固定 seed 的 pseudo-random sequence，繪製 17,500 條 fibre strokes；最後 1,250 條採較長、較亮的 raised-fibre 分布。native **silk_wool_generate()** 保留相同 tile 尺寸、seed 與纖維數量等核心生成語意。
+
+### 4.2 Denier、coverage 與 stretch retention
+
+原始 stocking shader 先依 denier 建立 base coverage：
+
+$$
+b=0.246+0.0060d
+$$
+
+其中 $`d`$ 為 denier。再依表面與視線夾角補償斜視 coverage：
+
+$$
+\rho_0=1-(1-b)^{1/\max(0.20,|n\cdot v|^{0.71})}.
+$$
+
+這是畫面 coverage model，不是實際紗線密度的微觀物理定律。當 $`d=120`$ 時，$`b=0.966`$；120D 的高 coverage 由 shader 模型直接決定，並非單純把黑色 RGB 加深。
+
+拉伸保留率：
+
+$$
+r(e)=\frac{1}{1+2.65\,clamp(e,0,5)}
+$$
+
+普通絲襪使用 thin-sheet coverage 轉換：
+
+$$
+\rho_s=1-(1-clamp(\tilde\rho,0.001,0.992))^{r(e)}.
+$$
+
+再加入 stretched-knit contribution：
+
+$$
+\rho_f=\rho_s+0.094K(1-r(e))\sqrt{r(e)}
+$$
+
+其中 $`K`$ 是 stretched-knit signal；最終 alpha 受 0…0.98 限制，並乘上 surviving-yarn integrity。patterned branch 使用另一個 yarn-coverage 模型，但本專案固定 plain black stocking，不需要 patterned material 分支。
+
+native **stocking.hlsl** 將 denier 固定為 120，並保留相同 base coverage、view-angle compensation、retention 與 knit-detail attenuation 概念。要注意 stretch attribute 的定義：原始 HTML 以局部 area ratio、axial ratio 與 anchor load 組合；native vertex shader 以相鄰方向長度比的最大值形成 elongation。兩者不是相同數學量，不能只因都叫 stretch 就宣稱完全相同。應以 shader 實際使用的 $`e`$ 值及 coverage 輸出為比較對象。
+
+### 4.3 Knit filtering 與 anisotropic reflection
+
+絲襪 knit pattern 由週期 band、loop、slub、wale 等訊號組成。高頻細節使用 screen-space derivative：
+
+$$
+B(q)=\cos(2\pi q)\exp(-3.2\,fwidth(q)^2).
+$$
+
+fwidth(q) 近似 fragment 在螢幕 x、y 方向的變化總量；當週期頻率超過 pixel sampling 能力時，exponential term 降低細節強度，以減少 aliasing／moiré。這不是 mipmapping 的替代品，而是針對 procedural frequency 的 footprint attenuation。
+
+各向異性 yarn reflection 使用 wale／course tangent frame。令 $`N`$ 為表面法線、$`V`$ 為視線方向、$`L`$ 為光線方向、$`H=normalize(L+V)`$；$`W`$ 是投影到切平面的 wale direction，$`T=W\times N`$。strip lobe：
+
+$$
+s=\left(\frac{H\cdot T}{w},\frac{H\cdot W}{\ell}\right),\qquad
+R=\exp(-s\cdot s)S(-0.15,0.30,N\cdot L)S(0.16,0.70,N\cdot H).
+$$
+
+$`w`$ 與 $`\ell`$ 分別控制 course、wale 方向的 lobe width。這是沿紗線方向拉長的高光，不等同 isotropic Phong highlight。normal、wale 與 tangent frame 若未保持一致，高光會在 UV seam 或拉伸時跳動。
+
+### 4.4 Transparency 與 draw order
+
+原始 stockings 是 transparent、DoubleSide、depthWrite=false；兩腿依 camera angle 調整 renderOrder。`createLeg(-1)` 建立 side=-1（`legs[0]`），`createLeg(1)` 建立 side=+1（`legs[1]`）。`positionCamera()` 以 `rightIsNear = 0.78 sin(yaw) + 0.10 cos(yaw) > 0` 判斷：條件成立時 side=-1 的 `renderOrder=1`、side=+1 的 `renderOrder=2`；否則交換。Three.js transparent list 按 `renderOrder` 升序，因此較遠腿先畫、較近腿後畫。這是 per-object/per-leg ordering，不是 mesh triangles 的逐三角形排序或 OIT。
+
+native D3D11 需明確設定 blend state、depth-stencil state、rasterizer 與 draw order。透明面不寫 depth 的效果，不能以一般 opaque depth-write state 代替。native 已複製同一 yaw 判斷式，以每腿 index ranges 保留遠腿先、近腿後；每條腿再先使用 `D3D11_CULL_FRONT`（剔除 front faces，留下 back faces），再使用 `D3D11_CULL_BACK`（留下 front faces）各提交一次。兩個 state 使用 `FrontCounterClockwise=FALSE`，固定 D3D11 render-target winding convention。`stocking.hlsl` 的 `normal_light` 依 `dot(normal, view_direction)` 將法線轉向視線，因此兩 pass 共用同一 shader；alpha blending、LESS_EQUAL depth test、depth-write disabled 均維持不變。每條腿的兩個 pass 連續提交後才畫下一腿，對應 Three.js `renderObject()` 的 BackSide pass 再 FrontSide pass。這只補齊 per-leg object order 與 per-object two-sided passes，不是 per-triangle sorting 或 OIT；透明重疊結果仍須在 D3D11 runtime 逐 yaw/pitch 驗證。
+
+## 5. Stocking drag 的輸入與物理狀態
+
+### 5.1 Picking 與 mapping
+
+原始頁面將 pointer client coordinates 轉成 normalized device coordinates，再由 camera raycast scene meshes。最近的可抓 hit 必須是有效 stocking surface；若前方 hit 是 skin／briefs，不能穿透它去抓後方絲襪。hit triangle 透過 barycentric weights 轉成 surface anchor，再建立 drag patch。
+
+一般 leg patch 的影響區域以環向 model-space 距離與垂直距離形成橢圓支撐範圍。令正規化距離為 $`d_i`$，只納入 $`d_i<1`$ 的 nodes，位置權重：
+
+$$
+w_i=(1-d_i)^{2.35}.
+$$
+
+load weight 使用較緩的 exponent 1.35。rise patch 則沿 stitch adjacency graph 搜尋代表點，並限制在相同 normalized spatial support 內。普通 patch 以 chart vertices／quads 為主，rise patch 以 sewn representatives 為主，兩者不是同一種拓樸。
+
+### 5.2 Camera-facing drag plane
+
+拖曳不是直接改 UV，也不是沿皮膚 normal 拉動。初始 hit point 定義 camera-facing plane；pointer ray 與此 plane 相交，交點相對初始 anchor 的位移形成 world-space delta，再轉為 body local space。這使拖曳方向與視角一致。
+
+為避免 pointer 深度漂移，plane normal 必須固定於 drag 開始時的 camera orientation；若每次 pointermove 都重建 plane，camera 或 pointer 的細微變化會改變 anchor mapping。
+
+### 5.3 Spring、damping 與鄰接耦合
+
+HTML 普通 patch 對每個 node 計算 target spring 與四鄰接 coupling。令 $`d_i`$ 為相對 rest displacement、$`f`$ 為 target displacement、$`w_i`$ 為 patch weight、$`N(i)`$ 為有效鄰接集合：
+
+$$
+F_i=k(w_i f-d_i)+c\sum_{j\in N(i)}(d_j-d_i).
+$$
+
+velocity update：
+
+$$
+v_i^{n+1}=\left(v_i^n+F_i\Delta t\right)e^{-\gamma\Delta t}
+$$
+
+position update：
+
+$$
+p_i^{n+1}=p_i^n+v_i^{n+1}\Delta t.
+$$
+
+。四鄰接 graph Laplacian 的最大特徵值由最大 degree=4 得到上界 8，故此係數是單位質量線性模型最高頻 mode 的 critical-damping bound；在預設 `# SILK 參考：silk.html 的執行語意、數學模型與 native 實作映射
+
+查核日期：2026-12-15  
+基準 branch：native-d3d11-foundation  
+本次工作開始時 HEAD：505845fc0300279368707f86b781346e90d1b18a  
+本次 native 實作對照 commit：e4c33656ac82c122c46cdc68dca646d7c2f1e8d0  
+silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
+
+## 1. 證據範圍與判斷原則
+
+本文件以指定 branch 的 silk.html 作為行為基準，並以同一 branch 的 C／HLSL 原始碼核對 native 實作映射。原始頁面自製程式碼位於 Three.js r174 bundle 之後；bundle 是第三方引擎，不把其內部實作誤稱為 silk 的演算法。
+
+原始頁面自製程式的責任分為：
+
+1. **CPU 建模**：建立 profile、body／leg／stocking／briefs／skirt 幾何、triangle topology、UV、stitch graph、碰撞資料及 procedural texture。
+2. **CPU 動態更新**：處理 ray picking、grab patch、絲襪彈簧／阻尼、碰撞、短裙 Verlet／PBD、頂點法線及 render mesh 更新。
+3. **GPU 顯示**：執行 skin／stocking／briefs／skirt shader、透明混合、depth test、texture sampling 及 yarn shadow render pass。
+4. **互動控制**：把滑鼠／觸控／鍵盤輸入轉換成 camera 或 garment state；UI 本身不是幾何或物理模型。
+
+這是原始程式的實際分工，不表示 CPU solver 是唯一正確選擇。native 專案可把計算搬到 GPU，但必須保留輸入、狀態轉移、約束順序、碰撞條件及輸出幾何的可觀察效果；僅有「同樣使用 spring」或「同樣有 collision」不足以證明等價。
+
+### 1.1 本專案範圍優先於 HTML 功能清單
+
+本專案要求固定採用墨黑 120D、原始預設彈性、原始預設短裙樣式；不提供材質／設置選單，不移植手模型，不做 tear、hole、undo、repair、梯度破損或修補，不播放背景音樂。這些是 native 專案的明確範圍限制，不是對 HTML 原始行為的描述。
+
+原始 HTML 的初始絲襪 denier 是 20、elastic 是 65，並可由 UI 改變；本專案的 120D 是明確目標設定，不能把 HTML 初始 20D 誤認為本專案目標。原始頁面的背景音樂與 cloth sound effects 是不同子系統；去除背景音樂不代表必須移植或刪除音效系統。clothSound 的 drag／contact cue 與 playMusic 的背景音樂播放路徑應分別處理；tear 專用 rip cue 隨 tear 功能一併排除。
+
+相機操作亦有明確差異：原始 HTML 以右鍵進行 orbit；本專案要求按住右鍵時，沿 camera 水平／垂直方向平移視角。native 應保留可自由旋轉的 yaw／pitch，並依本專案規格實作右鍵 pan，而不是照搬 HTML 的右鍵 orbit。
+
+## 2. 載入、初始化與幾何依賴
+
+### 2.1 原始頁面啟動順序
+
+原始頁面先建立 Three.js scene、orthographic camera、WebGL renderer、body group、共同 uniforms 與 procedural textile textures，再建立 profile／曲面函式及服裝幾何。依賴順序如下：
+
+1. renderer、scene、camera、共同 shader source 與 texture。
+2. profile、torso、pelvis、thigh 等 rest-surface 函式。
+3. 兩腿 skin／stocking mesh 與 rise stitch topology。
+4. yoke、pelvic saddle、briefs。
+5. 從 briefs 與 stockings 建立 skirt collision hull。
+6. skirt、pile shell、hem facing、waistband。
+7. 建立 skirt simulation、初始化 constraints，並在重力下預模擬 208 個 1/90 秒步長。
+8. 建立輔助 shadow resources 與互動控制，最後啟動 animation loop。
+
+skirt collision hull 需要已建立的 briefs／stocking surface；skirt simulation 又需要 skirt render geometry 與 hull。這是資料相依，不是可任意調換的初始化清單。
+
+### 2.2 Profile 與 Hermite interpolation
+
+原始頁面以離散 landmark 表示腿部 profile、torso section、fold、leg opening 等曲線。對嚴格遞增節點 $`x_i`$、$`y_i`$，相鄰 secant slope：
+
+$$
+a_i=\frac{y_i-y_{i-1}}{x_i-x_{i-1}},\qquad
+b_i=\frac{y_{i+1}-y_i}{x_{i+1}-x_i}.
+$$
+
+若 $`a_ib_i\leq0`$，內部 tangent 設為零；否則使用 weighted harmonic mean。令 $`h_0=x_i-x_{i-1}`$、$`h_1=x_{i+1}-x_i`$、$`w_0=2h_1+h_0`$、$`w_1=h_1+2h_0`$：
+
+$$
+m_i=\frac{w_0+w_1}{w_0/a_i+w_1/b_i}.
+$$
+
+在區間 $`i`$，令 $`h=x_{i+1}-x_i`$、$`t=clamp((x-x_i)/h,0,1)`$，cubic Hermite interpolation：
+
+$$
+\begin{aligned}
+f(x)={}&(2t^3-3t^2+1)y_i+(t^3-2t^2+t)hm_i\\
+&+(-2t^3+3t^2)y_{i+1}+(t^3-t^2)hm_{i+1}.
+\end{aligned}
+$$
+
+端點 tangent 使用相鄰單側 secant；超出節點範圍時 clamp 到端點，不作外插。此法提供連續輪廓插值並抑制部分局部 overshoot；不能據此宣稱任意資料集都具有全域 monotonicity、最小曲率或真實解剖精度。
+
+native **silk_geometry_sample_curve()** 以相同 harmonic-slope 原理直接計算當前區間 tangent，避免預先保存 slope table。兩者在有效、嚴格遞增 landmark 上的數學目標一致；實際浮點結果仍可能因計算順序與精度不同而略有差異。
+
+### 2.3 Smoothstep、Gaussian 與網格法線
+
+當 $`b>a`$，cubic smoothstep 定義為：
+
+$$
+t=clamp\left(\frac{x-a}{b-a},0,1\right),\qquad S(a,b,x)=t^2(3-2t).
+$$
+
+其兩端一階導數為零，適合混合曲面、限制區域影響或淡化材質細節。呼叫端必須確保 $`b-a`$ 非零。局部形狀使用 Gaussian 權重：
+
+$$
+G(x;c,w)=\exp\left(-\left(\frac{x-c}{w}\right)^2\right),\qquad w>0.
+$$
+
+腿部 grid 使用 $`U=128`$、$`V=140`$。每個 vertex 由 $`u=i/U`$、$`v=j/V`$ 取樣曲面；每個 quad 以固定對角線分成 triangles，索引為 $`(a,a+1,b+1)`$ 與 $`(a,b+1,b)`$，其中 $`a=j(U+1)+i`$、$`b=a+U+1`$。特定 medial saddle cells 不建立，避免與共同 saddle surface 重疊。
+
+triangle 的未正規化 face normal：
+
+$$
+n_f=(p_1-p_0)\times(p_2-p_0).
+$$
+
+vertex normal 是 incident face normals 的總和再正規化。這是 area-weighted normal（cross-product 長度等於平行四邊形面積），不是對各 face unit normal 做等權平均。週期 UV seam 的兩端 normal 相加後共用，但 vertex position 與 UV chart 不合併。同一物理位置可因 UV chart 不同而有多個 render vertices；若物理更新只改其中一份，rise seam 便會裂開。
+
+對非退化 triangle，hit point 的 barycentric representation：
+
+$$
+p=\lambda_0p_0+\lambda_1p_1+\lambda_2p_2,\quad
+\lambda_0+\lambda_1+\lambda_2=1,\quad \lambda_i\geq0.
+$$
+
+$`\lambda_i`$ 是 barycentric weights，可將 hit point 映射至來源 surface 或 simulation nodes。若 triangle 退化，權重不再有唯一解；必須拒絕 mapping 或使用明確 fallback。
+
+## 3. 身體、絲襪與 rise seam
+
+腿部截面由 profile 半寬、前／後深度與 leg center 組成，再疊加 knee、tendon、calf、hamstring、thigh plane、inner-thigh、inguinal、posterior seat 等局部 Gaussian／smoothstep 形狀。pelvis 由 torso sections 與局部形狀場組合。這些位移在幾何建立時完成，不是 shader 顏色假象。
+
+絲襪與 briefs 的 fit、collider radial profile 及 skirt hull 都依賴同一 rest surface。因此幾何改動若只更新可見 mesh，卻不更新碰撞或 attachment 基準資料，互動結果就會與畫面脫節。
+
+每條腿各有一張 stocking UV chart。兩張 chart 在 rise 處的部分 vertices 具有相同 rest position，但不是同一個 vertex index。原始 HTML 以位置量化 key（各分量乘 10^5 後 round）建立 stitch representative，並為每個代表點保存 UV-chart copies、相鄰代表點 adjacency、incident faces（供 area-weighted normal reconstruction）。
+
+rise patch 沿 adjacency graph 做 breadth-first traversal，並以代表點而不是每個 UV duplicate vertex 作物理節點。更新代表點後，所有 copies 必須同步位置；joined normals 則由相關 faces 的 cross-products 加總。這是縫合接縫的物理連續性與視覺法線連續性兩個獨立條件。
+
+native **silk_stitch_build()** 將位置 hash、edge deduplication、adjacency ranges 與 face lists 預先建好。hash key 的量化精度是一項幾何判定容差；不能把量化相等當成數學上的精確位置相等。
+
+原始頁面每個 stocking vertex 保存 rest position、rest wale direction、stretch 及 rise chart 座標。rest wale 是沿高度方向的 rest tangent；rise 區域混合到共同 chart 方向，避免跨接縫時紗線方向翻轉。native **SilkStockAttribute** 同樣保存 **rest_wale** 與 **rise_weave**，這些屬性必須與 rest geometry 參數化一致。
+
+## 4. 材質貼圖與 120D 墨黑絲襪
+
+### 4.1 Procedural texture
+
+原始頁面以 Canvas 2D 在 CPU 產生 tile，再建立 CanvasTexture 並上傳 GPU。主要材質 tile 使用 RepeatWrapping；anisotropy 受硬體上限裁切。魚網、蕾絲、tartan、brushed wool 是不同的 procedural texture generation，不是每個 fragment 即時重新畫出圖案。
+
+本專案只需保留墨黑絲襪與預設墨黑雙線百褶短裙所需的貼圖／材質資料。魚網、蕾絲、其他顏色、其他裙料及 UI swatches 均非必要。短裙 brushed-wool tile 為 512×512 texels，使用固定 seed 的 pseudo-random sequence，繪製 17,500 條 fibre strokes；最後 1,250 條採較長、較亮的 raised-fibre 分布。native **silk_wool_generate()** 保留相同 tile 尺寸、seed 與纖維數量等核心生成語意。
+
+### 4.2 Denier、coverage 與 stretch retention
+
+原始 stocking shader 先依 denier 建立 base coverage：
+
+$$
+b=0.246+0.0060d
+$$
+
+其中 $`d`$ 為 denier。再依表面與視線夾角補償斜視 coverage：
+
+$$
+\rho_0=1-(1-b)^{1/\max(0.20,|n\cdot v|^{0.71})}.
+$$
+
+這是畫面 coverage model，不是實際紗線密度的微觀物理定律。當 $`d=120`$ 時，$`b=0.966`$；120D 的高 coverage 由 shader 模型直接決定，並非單純把黑色 RGB 加深。
+
+拉伸保留率：
+
+$$
+r(e)=\frac{1}{1+2.65\,clamp(e,0,5)}
+$$
+
+普通絲襪使用 thin-sheet coverage 轉換：
+
+$$
+\rho_s=1-(1-clamp(\tilde\rho,0.001,0.992))^{r(e)}.
+$$
+
+再加入 stretched-knit contribution：
+
+$$
+\rho_f=\rho_s+0.094K(1-r(e))\sqrt{r(e)}
+$$
+
+其中 $`K`$ 是 stretched-knit signal；最終 alpha 受 0…0.98 限制，並乘上 surviving-yarn integrity。patterned branch 使用另一個 yarn-coverage 模型，但本專案固定 plain black stocking，不需要 patterned material 分支。
+
+native **stocking.hlsl** 將 denier 固定為 120，並保留相同 base coverage、view-angle compensation、retention 與 knit-detail attenuation 概念。要注意 stretch attribute 的定義：原始 HTML 以局部 area ratio、axial ratio 與 anchor load 組合；native vertex shader 以相鄰方向長度比的最大值形成 elongation。兩者不是相同數學量，不能只因都叫 stretch 就宣稱完全相同。應以 shader 實際使用的 $`e`$ 值及 coverage 輸出為比較對象。
+
+### 4.3 Knit filtering 與 anisotropic reflection
+
+絲襪 knit pattern 由週期 band、loop、slub、wale 等訊號組成。高頻細節使用 screen-space derivative：
+
+$$
+B(q)=\cos(2\pi q)\exp(-3.2\,fwidth(q)^2).
+$$
+
+fwidth(q) 近似 fragment 在螢幕 x、y 方向的變化總量；當週期頻率超過 pixel sampling 能力時，exponential term 降低細節強度，以減少 aliasing／moiré。這不是 mipmapping 的替代品，而是針對 procedural frequency 的 footprint attenuation。
+
+各向異性 yarn reflection 使用 wale／course tangent frame。令 $`N`$ 為表面法線、$`V`$ 為視線方向、$`L`$ 為光線方向、$`H=normalize(L+V)`$；$`W`$ 是投影到切平面的 wale direction，$`T=W\times N`$。strip lobe：
+
+$$
+s=\left(\frac{H\cdot T}{w},\frac{H\cdot W}{\ell}\right),\qquad
+R=\exp(-s\cdot s)S(-0.15,0.30,N\cdot L)S(0.16,0.70,N\cdot H).
+$$
+
+$`w`$ 與 $`\ell`$ 分別控制 course、wale 方向的 lobe width。這是沿紗線方向拉長的高光，不等同 isotropic Phong highlight。normal、wale 與 tangent frame 若未保持一致，高光會在 UV seam 或拉伸時跳動。
+
+### 4.4 Transparency 與 draw order
+
+原始 stockings 是 transparent、DoubleSide、depthWrite=false；兩腿依 camera angle 調整 renderOrder。`createLeg(-1)` 建立 side=-1（`legs[0]`），`createLeg(1)` 建立 side=+1（`legs[1]`）。`positionCamera()` 以 `rightIsNear = 0.78 sin(yaw) + 0.10 cos(yaw) > 0` 判斷：條件成立時 side=-1 的 `renderOrder=1`、side=+1 的 `renderOrder=2`；否則交換。Three.js transparent list 按 `renderOrder` 升序，因此較遠腿先畫、較近腿後畫。這是 per-object/per-leg ordering，不是 mesh triangles 的逐三角形排序或 OIT。
+
+native D3D11 需明確設定 blend state、depth-stencil state、rasterizer 與 draw order。透明面不寫 depth 的效果，不能以一般 opaque depth-write state 代替。native 已複製同一 yaw 判斷式，以每腿 index ranges 保留遠腿先、近腿後；每條腿再先使用 `D3D11_CULL_FRONT`（剔除 front faces，留下 back faces），再使用 `D3D11_CULL_BACK`（留下 front faces）各提交一次。兩個 state 使用 `FrontCounterClockwise=FALSE`，固定 D3D11 render-target winding convention。`stocking.hlsl` 的 `normal_light` 依 `dot(normal, view_direction)` 將法線轉向視線，因此兩 pass 共用同一 shader；alpha blending、LESS_EQUAL depth test、depth-write disabled 均維持不變。每條腿的兩個 pass 連續提交後才畫下一腿，對應 Three.js `renderObject()` 的 BackSide pass 再 FrontSide pass。這只補齊 per-leg object order 與 per-object two-sided passes，不是 per-triangle sorting 或 OIT；透明重疊結果仍須在 D3D11 runtime 逐 yaw/pitch 驗證。
+
+## 5. Stocking drag 的輸入與物理狀態
+
+### 5.1 Picking 與 mapping
+
+原始頁面將 pointer client coordinates 轉成 normalized device coordinates，再由 camera raycast scene meshes。最近的可抓 hit 必須是有效 stocking surface；若前方 hit 是 skin／briefs，不能穿透它去抓後方絲襪。hit triangle 透過 barycentric weights 轉成 surface anchor，再建立 drag patch。
+
+一般 leg patch 的影響區域以環向 model-space 距離與垂直距離形成橢圓支撐範圍。令正規化距離為 $`d_i`$，只納入 $`d_i<1`$ 的 nodes，位置權重：
+
+$$
+w_i=(1-d_i)^{2.35}.
+$$
+
+load weight 使用較緩的 exponent 1.35。rise patch 則沿 stitch adjacency graph 搜尋代表點，並限制在相同 normalized spatial support 內。普通 patch 以 chart vertices／quads 為主，rise patch 以 sewn representatives 為主，兩者不是同一種拓樸。
+
+### 5.2 Camera-facing drag plane
+
+拖曳不是直接改 UV，也不是沿皮膚 normal 拉動。初始 hit point 定義 camera-facing plane；pointer ray 與此 plane 相交，交點相對初始 anchor 的位移形成 world-space delta，再轉為 body local space。這使拖曳方向與視角一致。
+
+為避免 pointer 深度漂移，plane normal 必須固定於 drag 開始時的 camera orientation；若每次 pointermove 都重建 plane，camera 或 pointer 的細微變化會改變 anchor mapping。
+
+### 5.3 Spring、damping 與鄰接耦合
+
+HTML 普通 patch 對每個 node 計算 target spring 與四鄰接 coupling。令 $`d_i`$ 為相對 rest displacement、$`f`$ 為 target displacement、$`w_i`$ 為 patch weight、$`N(i)`$ 為有效鄰接集合：
+
+$$
+F_i=k(w_i f-d_i)+c\sum_{j\in N(i)}(d_j-d_i).
+$$
+
+velocity update：
+
+$$
+v_i^{n+1}=\left(v_i^n+F_i\Delta t\right)e^{-\gamma\Delta t}
+$$
+
+position update：
+
+$$
+p_i^{n+1}=p_i^n+v_i^{n+1}\Delta t.
+$$
+
+k=245,c=110`# SILK 參考：silk.html 的執行語意、數學模型與 native 實作映射
+
+查核日期：2026-12-15  
+基準 branch：native-d3d11-foundation  
+本次工作開始時 HEAD：505845fc0300279368707f86b781346e90d1b18a  
+本次 native 實作對照 commit：e4c33656ac82c122c46cdc68dca646d7c2f1e8d0  
+silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
+
+## 1. 證據範圍與判斷原則
+
+本文件以指定 branch 的 silk.html 作為行為基準，並以同一 branch 的 C／HLSL 原始碼核對 native 實作映射。原始頁面自製程式碼位於 Three.js r174 bundle 之後；bundle 是第三方引擎，不把其內部實作誤稱為 silk 的演算法。
+
+原始頁面自製程式的責任分為：
+
+1. **CPU 建模**：建立 profile、body／leg／stocking／briefs／skirt 幾何、triangle topology、UV、stitch graph、碰撞資料及 procedural texture。
+2. **CPU 動態更新**：處理 ray picking、grab patch、絲襪彈簧／阻尼、碰撞、短裙 Verlet／PBD、頂點法線及 render mesh 更新。
+3. **GPU 顯示**：執行 skin／stocking／briefs／skirt shader、透明混合、depth test、texture sampling 及 yarn shadow render pass。
+4. **互動控制**：把滑鼠／觸控／鍵盤輸入轉換成 camera 或 garment state；UI 本身不是幾何或物理模型。
+
+這是原始程式的實際分工，不表示 CPU solver 是唯一正確選擇。native 專案可把計算搬到 GPU，但必須保留輸入、狀態轉移、約束順序、碰撞條件及輸出幾何的可觀察效果；僅有「同樣使用 spring」或「同樣有 collision」不足以證明等價。
+
+### 1.1 本專案範圍優先於 HTML 功能清單
+
+本專案要求固定採用墨黑 120D、原始預設彈性、原始預設短裙樣式；不提供材質／設置選單，不移植手模型，不做 tear、hole、undo、repair、梯度破損或修補，不播放背景音樂。這些是 native 專案的明確範圍限制，不是對 HTML 原始行為的描述。
+
+原始 HTML 的初始絲襪 denier 是 20、elastic 是 65，並可由 UI 改變；本專案的 120D 是明確目標設定，不能把 HTML 初始 20D 誤認為本專案目標。原始頁面的背景音樂與 cloth sound effects 是不同子系統；去除背景音樂不代表必須移植或刪除音效系統。clothSound 的 drag／contact cue 與 playMusic 的背景音樂播放路徑應分別處理；tear 專用 rip cue 隨 tear 功能一併排除。
+
+相機操作亦有明確差異：原始 HTML 以右鍵進行 orbit；本專案要求按住右鍵時，沿 camera 水平／垂直方向平移視角。native 應保留可自由旋轉的 yaw／pitch，並依本專案規格實作右鍵 pan，而不是照搬 HTML 的右鍵 orbit。
+
+## 2. 載入、初始化與幾何依賴
+
+### 2.1 原始頁面啟動順序
+
+原始頁面先建立 Three.js scene、orthographic camera、WebGL renderer、body group、共同 uniforms 與 procedural textile textures，再建立 profile／曲面函式及服裝幾何。依賴順序如下：
+
+1. renderer、scene、camera、共同 shader source 與 texture。
+2. profile、torso、pelvis、thigh 等 rest-surface 函式。
+3. 兩腿 skin／stocking mesh 與 rise stitch topology。
+4. yoke、pelvic saddle、briefs。
+5. 從 briefs 與 stockings 建立 skirt collision hull。
+6. skirt、pile shell、hem facing、waistband。
+7. 建立 skirt simulation、初始化 constraints，並在重力下預模擬 208 個 1/90 秒步長。
+8. 建立輔助 shadow resources 與互動控制，最後啟動 animation loop。
+
+skirt collision hull 需要已建立的 briefs／stocking surface；skirt simulation 又需要 skirt render geometry 與 hull。這是資料相依，不是可任意調換的初始化清單。
+
+### 2.2 Profile 與 Hermite interpolation
+
+原始頁面以離散 landmark 表示腿部 profile、torso section、fold、leg opening 等曲線。對嚴格遞增節點 $`x_i`$、$`y_i`$，相鄰 secant slope：
+
+$$
+a_i=\frac{y_i-y_{i-1}}{x_i-x_{i-1}},\qquad
+b_i=\frac{y_{i+1}-y_i}{x_{i+1}-x_i}.
+$$
+
+若 $`a_ib_i\leq0`$，內部 tangent 設為零；否則使用 weighted harmonic mean。令 $`h_0=x_i-x_{i-1}`$、$`h_1=x_{i+1}-x_i`$、$`w_0=2h_1+h_0`$、$`w_1=h_1+2h_0`$：
+
+$$
+m_i=\frac{w_0+w_1}{w_0/a_i+w_1/b_i}.
+$$
+
+在區間 $`i`$，令 $`h=x_{i+1}-x_i`$、$`t=clamp((x-x_i)/h,0,1)`$，cubic Hermite interpolation：
+
+$$
+\begin{aligned}
+f(x)={}&(2t^3-3t^2+1)y_i+(t^3-2t^2+t)hm_i\\
+&+(-2t^3+3t^2)y_{i+1}+(t^3-t^2)hm_{i+1}.
+\end{aligned}
+$$
+
+端點 tangent 使用相鄰單側 secant；超出節點範圍時 clamp 到端點，不作外插。此法提供連續輪廓插值並抑制部分局部 overshoot；不能據此宣稱任意資料集都具有全域 monotonicity、最小曲率或真實解剖精度。
+
+native **silk_geometry_sample_curve()** 以相同 harmonic-slope 原理直接計算當前區間 tangent，避免預先保存 slope table。兩者在有效、嚴格遞增 landmark 上的數學目標一致；實際浮點結果仍可能因計算順序與精度不同而略有差異。
+
+### 2.3 Smoothstep、Gaussian 與網格法線
+
+當 $`b>a`$，cubic smoothstep 定義為：
+
+$$
+t=clamp\left(\frac{x-a}{b-a},0,1\right),\qquad S(a,b,x)=t^2(3-2t).
+$$
+
+其兩端一階導數為零，適合混合曲面、限制區域影響或淡化材質細節。呼叫端必須確保 $`b-a`$ 非零。局部形狀使用 Gaussian 權重：
+
+$$
+G(x;c,w)=\exp\left(-\left(\frac{x-c}{w}\right)^2\right),\qquad w>0.
+$$
+
+腿部 grid 使用 $`U=128`$、$`V=140`$。每個 vertex 由 $`u=i/U`$、$`v=j/V`$ 取樣曲面；每個 quad 以固定對角線分成 triangles，索引為 $`(a,a+1,b+1)`$ 與 $`(a,b+1,b)`$，其中 $`a=j(U+1)+i`$、$`b=a+U+1`$。特定 medial saddle cells 不建立，避免與共同 saddle surface 重疊。
+
+triangle 的未正規化 face normal：
+
+$$
+n_f=(p_1-p_0)\times(p_2-p_0).
+$$
+
+vertex normal 是 incident face normals 的總和再正規化。這是 area-weighted normal（cross-product 長度等於平行四邊形面積），不是對各 face unit normal 做等權平均。週期 UV seam 的兩端 normal 相加後共用，但 vertex position 與 UV chart 不合併。同一物理位置可因 UV chart 不同而有多個 render vertices；若物理更新只改其中一份，rise seam 便會裂開。
+
+對非退化 triangle，hit point 的 barycentric representation：
+
+$$
+p=\lambda_0p_0+\lambda_1p_1+\lambda_2p_2,\quad
+\lambda_0+\lambda_1+\lambda_2=1,\quad \lambda_i\geq0.
+$$
+
+$`\lambda_i`$ 是 barycentric weights，可將 hit point 映射至來源 surface 或 simulation nodes。若 triangle 退化，權重不再有唯一解；必須拒絕 mapping 或使用明確 fallback。
+
+## 3. 身體、絲襪與 rise seam
+
+腿部截面由 profile 半寬、前／後深度與 leg center 組成，再疊加 knee、tendon、calf、hamstring、thigh plane、inner-thigh、inguinal、posterior seat 等局部 Gaussian／smoothstep 形狀。pelvis 由 torso sections 與局部形狀場組合。這些位移在幾何建立時完成，不是 shader 顏色假象。
+
+絲襪與 briefs 的 fit、collider radial profile 及 skirt hull 都依賴同一 rest surface。因此幾何改動若只更新可見 mesh，卻不更新碰撞或 attachment 基準資料，互動結果就會與畫面脫節。
+
+每條腿各有一張 stocking UV chart。兩張 chart 在 rise 處的部分 vertices 具有相同 rest position，但不是同一個 vertex index。原始 HTML 以位置量化 key（各分量乘 10^5 後 round）建立 stitch representative，並為每個代表點保存 UV-chart copies、相鄰代表點 adjacency、incident faces（供 area-weighted normal reconstruction）。
+
+rise patch 沿 adjacency graph 做 breadth-first traversal，並以代表點而不是每個 UV duplicate vertex 作物理節點。更新代表點後，所有 copies 必須同步位置；joined normals 則由相關 faces 的 cross-products 加總。這是縫合接縫的物理連續性與視覺法線連續性兩個獨立條件。
+
+native **silk_stitch_build()** 將位置 hash、edge deduplication、adjacency ranges 與 face lists 預先建好。hash key 的量化精度是一項幾何判定容差；不能把量化相等當成數學上的精確位置相等。
+
+原始頁面每個 stocking vertex 保存 rest position、rest wale direction、stretch 及 rise chart 座標。rest wale 是沿高度方向的 rest tangent；rise 區域混合到共同 chart 方向，避免跨接縫時紗線方向翻轉。native **SilkStockAttribute** 同樣保存 **rest_wale** 與 **rise_weave**，這些屬性必須與 rest geometry 參數化一致。
+
+## 4. 材質貼圖與 120D 墨黑絲襪
+
+### 4.1 Procedural texture
+
+原始頁面以 Canvas 2D 在 CPU 產生 tile，再建立 CanvasTexture 並上傳 GPU。主要材質 tile 使用 RepeatWrapping；anisotropy 受硬體上限裁切。魚網、蕾絲、tartan、brushed wool 是不同的 procedural texture generation，不是每個 fragment 即時重新畫出圖案。
+
+本專案只需保留墨黑絲襪與預設墨黑雙線百褶短裙所需的貼圖／材質資料。魚網、蕾絲、其他顏色、其他裙料及 UI swatches 均非必要。短裙 brushed-wool tile 為 512×512 texels，使用固定 seed 的 pseudo-random sequence，繪製 17,500 條 fibre strokes；最後 1,250 條採較長、較亮的 raised-fibre 分布。native **silk_wool_generate()** 保留相同 tile 尺寸、seed 與纖維數量等核心生成語意。
+
+### 4.2 Denier、coverage 與 stretch retention
+
+原始 stocking shader 先依 denier 建立 base coverage：
+
+$$
+b=0.246+0.0060d
+$$
+
+其中 $`d`$ 為 denier。再依表面與視線夾角補償斜視 coverage：
+
+$$
+\rho_0=1-(1-b)^{1/\max(0.20,|n\cdot v|^{0.71})}.
+$$
+
+這是畫面 coverage model，不是實際紗線密度的微觀物理定律。當 $`d=120`$ 時，$`b=0.966`$；120D 的高 coverage 由 shader 模型直接決定，並非單純把黑色 RGB 加深。
+
+拉伸保留率：
+
+$$
+r(e)=\frac{1}{1+2.65\,clamp(e,0,5)}
+$$
+
+普通絲襪使用 thin-sheet coverage 轉換：
+
+$$
+\rho_s=1-(1-clamp(\tilde\rho,0.001,0.992))^{r(e)}.
+$$
+
+再加入 stretched-knit contribution：
+
+$$
+\rho_f=\rho_s+0.094K(1-r(e))\sqrt{r(e)}
+$$
+
+其中 $`K`$ 是 stretched-knit signal；最終 alpha 受 0…0.98 限制，並乘上 surviving-yarn integrity。patterned branch 使用另一個 yarn-coverage 模型，但本專案固定 plain black stocking，不需要 patterned material 分支。
+
+native **stocking.hlsl** 將 denier 固定為 120，並保留相同 base coverage、view-angle compensation、retention 與 knit-detail attenuation 概念。要注意 stretch attribute 的定義：原始 HTML 以局部 area ratio、axial ratio 與 anchor load 組合；native vertex shader 以相鄰方向長度比的最大值形成 elongation。兩者不是相同數學量，不能只因都叫 stretch 就宣稱完全相同。應以 shader 實際使用的 $`e`$ 值及 coverage 輸出為比較對象。
+
+### 4.3 Knit filtering 與 anisotropic reflection
+
+絲襪 knit pattern 由週期 band、loop、slub、wale 等訊號組成。高頻細節使用 screen-space derivative：
+
+$$
+B(q)=\cos(2\pi q)\exp(-3.2\,fwidth(q)^2).
+$$
+
+fwidth(q) 近似 fragment 在螢幕 x、y 方向的變化總量；當週期頻率超過 pixel sampling 能力時，exponential term 降低細節強度，以減少 aliasing／moiré。這不是 mipmapping 的替代品，而是針對 procedural frequency 的 footprint attenuation。
+
+各向異性 yarn reflection 使用 wale／course tangent frame。令 $`N`$ 為表面法線、$`V`$ 為視線方向、$`L`$ 為光線方向、$`H=normalize(L+V)`$；$`W`$ 是投影到切平面的 wale direction，$`T=W\times N`$。strip lobe：
+
+$$
+s=\left(\frac{H\cdot T}{w},\frac{H\cdot W}{\ell}\right),\qquad
+R=\exp(-s\cdot s)S(-0.15,0.30,N\cdot L)S(0.16,0.70,N\cdot H).
+$$
+
+$`w`$ 與 $`\ell`$ 分別控制 course、wale 方向的 lobe width。這是沿紗線方向拉長的高光，不等同 isotropic Phong highlight。normal、wale 與 tangent frame 若未保持一致，高光會在 UV seam 或拉伸時跳動。
+
+### 4.4 Transparency 與 draw order
+
+原始 stockings 是 transparent、DoubleSide、depthWrite=false；兩腿依 camera angle 調整 renderOrder。`createLeg(-1)` 建立 side=-1（`legs[0]`），`createLeg(1)` 建立 side=+1（`legs[1]`）。`positionCamera()` 以 `rightIsNear = 0.78 sin(yaw) + 0.10 cos(yaw) > 0` 判斷：條件成立時 side=-1 的 `renderOrder=1`、side=+1 的 `renderOrder=2`；否則交換。Three.js transparent list 按 `renderOrder` 升序，因此較遠腿先畫、較近腿後畫。這是 per-object/per-leg ordering，不是 mesh triangles 的逐三角形排序或 OIT。
+
+native D3D11 需明確設定 blend state、depth-stencil state、rasterizer 與 draw order。透明面不寫 depth 的效果，不能以一般 opaque depth-write state 代替。native 已複製同一 yaw 判斷式，以每腿 index ranges 保留遠腿先、近腿後；每條腿再先使用 `D3D11_CULL_FRONT`（剔除 front faces，留下 back faces），再使用 `D3D11_CULL_BACK`（留下 front faces）各提交一次。兩個 state 使用 `FrontCounterClockwise=FALSE`，固定 D3D11 render-target winding convention。`stocking.hlsl` 的 `normal_light` 依 `dot(normal, view_direction)` 將法線轉向視線，因此兩 pass 共用同一 shader；alpha blending、LESS_EQUAL depth test、depth-write disabled 均維持不變。每條腿的兩個 pass 連續提交後才畫下一腿，對應 Three.js `renderObject()` 的 BackSide pass 再 FrontSide pass。這只補齊 per-leg object order 與 per-object two-sided passes，不是 per-triangle sorting 或 OIT；透明重疊結果仍須在 D3D11 runtime 逐 yaw/pitch 驗證。
+
+## 5. Stocking drag 的輸入與物理狀態
+
+### 5.1 Picking 與 mapping
+
+原始頁面將 pointer client coordinates 轉成 normalized device coordinates，再由 camera raycast scene meshes。最近的可抓 hit 必須是有效 stocking surface；若前方 hit 是 skin／briefs，不能穿透它去抓後方絲襪。hit triangle 透過 barycentric weights 轉成 surface anchor，再建立 drag patch。
+
+一般 leg patch 的影響區域以環向 model-space 距離與垂直距離形成橢圓支撐範圍。令正規化距離為 $`d_i`$，只納入 $`d_i<1`$ 的 nodes，位置權重：
+
+$$
+w_i=(1-d_i)^{2.35}.
+$$
+
+load weight 使用較緩的 exponent 1.35。rise patch 則沿 stitch adjacency graph 搜尋代表點，並限制在相同 normalized spatial support 內。普通 patch 以 chart vertices／quads 為主，rise patch 以 sewn representatives 為主，兩者不是同一種拓樸。
+
+### 5.2 Camera-facing drag plane
+
+拖曳不是直接改 UV，也不是沿皮膚 normal 拉動。初始 hit point 定義 camera-facing plane；pointer ray 與此 plane 相交，交點相對初始 anchor 的位移形成 world-space delta，再轉為 body local space。這使拖曳方向與視角一致。
+
+為避免 pointer 深度漂移，plane normal 必須固定於 drag 開始時的 camera orientation；若每次 pointermove 都重建 plane，camera 或 pointer 的細微變化會改變 anchor mapping。
+
+### 5.3 Spring、damping 與鄰接耦合
+
+HTML 普通 patch 對每個 node 計算 target spring 與四鄰接 coupling。令 $`d_i`$ 為相對 rest displacement、$`f`$ 為 target displacement、$`w_i`$ 為 patch weight、$`N(i)`$ 為有效鄰接集合：
+
+$$
+F_i=k(w_i f-d_i)+c\sum_{j\in N(i)}(d_j-d_i).
+$$
+
+velocity update：
+
+$$
+v_i^{n+1}=\left(v_i^n+F_i\Delta t\right)e^{-\gamma\Delta t}
+$$
+
+position update：
+
+$$
+p_i^{n+1}=p_i^n+v_i^{n+1}\Delta t.
+$$
+
+ 下約為 `# SILK 參考：silk.html 的執行語意、數學模型與 native 實作映射
+
+查核日期：2026-12-15  
+基準 branch：native-d3d11-foundation  
+本次工作開始時 HEAD：505845fc0300279368707f86b781346e90d1b18a  
+本次 native 實作對照 commit：e4c33656ac82c122c46cdc68dca646d7c2f1e8d0  
+silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
+
+## 1. 證據範圍與判斷原則
+
+本文件以指定 branch 的 silk.html 作為行為基準，並以同一 branch 的 C／HLSL 原始碼核對 native 實作映射。原始頁面自製程式碼位於 Three.js r174 bundle 之後；bundle 是第三方引擎，不把其內部實作誤稱為 silk 的演算法。
+
+原始頁面自製程式的責任分為：
+
+1. **CPU 建模**：建立 profile、body／leg／stocking／briefs／skirt 幾何、triangle topology、UV、stitch graph、碰撞資料及 procedural texture。
+2. **CPU 動態更新**：處理 ray picking、grab patch、絲襪彈簧／阻尼、碰撞、短裙 Verlet／PBD、頂點法線及 render mesh 更新。
+3. **GPU 顯示**：執行 skin／stocking／briefs／skirt shader、透明混合、depth test、texture sampling 及 yarn shadow render pass。
+4. **互動控制**：把滑鼠／觸控／鍵盤輸入轉換成 camera 或 garment state；UI 本身不是幾何或物理模型。
+
+這是原始程式的實際分工，不表示 CPU solver 是唯一正確選擇。native 專案可把計算搬到 GPU，但必須保留輸入、狀態轉移、約束順序、碰撞條件及輸出幾何的可觀察效果；僅有「同樣使用 spring」或「同樣有 collision」不足以證明等價。
+
+### 1.1 本專案範圍優先於 HTML 功能清單
+
+本專案要求固定採用墨黑 120D、原始預設彈性、原始預設短裙樣式；不提供材質／設置選單，不移植手模型，不做 tear、hole、undo、repair、梯度破損或修補，不播放背景音樂。這些是 native 專案的明確範圍限制，不是對 HTML 原始行為的描述。
+
+原始 HTML 的初始絲襪 denier 是 20、elastic 是 65，並可由 UI 改變；本專案的 120D 是明確目標設定，不能把 HTML 初始 20D 誤認為本專案目標。原始頁面的背景音樂與 cloth sound effects 是不同子系統；去除背景音樂不代表必須移植或刪除音效系統。clothSound 的 drag／contact cue 與 playMusic 的背景音樂播放路徑應分別處理；tear 專用 rip cue 隨 tear 功能一併排除。
+
+相機操作亦有明確差異：原始 HTML 以右鍵進行 orbit；本專案要求按住右鍵時，沿 camera 水平／垂直方向平移視角。native 應保留可自由旋轉的 yaw／pitch，並依本專案規格實作右鍵 pan，而不是照搬 HTML 的右鍵 orbit。
+
+## 2. 載入、初始化與幾何依賴
+
+### 2.1 原始頁面啟動順序
+
+原始頁面先建立 Three.js scene、orthographic camera、WebGL renderer、body group、共同 uniforms 與 procedural textile textures，再建立 profile／曲面函式及服裝幾何。依賴順序如下：
+
+1. renderer、scene、camera、共同 shader source 與 texture。
+2. profile、torso、pelvis、thigh 等 rest-surface 函式。
+3. 兩腿 skin／stocking mesh 與 rise stitch topology。
+4. yoke、pelvic saddle、briefs。
+5. 從 briefs 與 stockings 建立 skirt collision hull。
+6. skirt、pile shell、hem facing、waistband。
+7. 建立 skirt simulation、初始化 constraints，並在重力下預模擬 208 個 1/90 秒步長。
+8. 建立輔助 shadow resources 與互動控制，最後啟動 animation loop。
+
+skirt collision hull 需要已建立的 briefs／stocking surface；skirt simulation 又需要 skirt render geometry 與 hull。這是資料相依，不是可任意調換的初始化清單。
+
+### 2.2 Profile 與 Hermite interpolation
+
+原始頁面以離散 landmark 表示腿部 profile、torso section、fold、leg opening 等曲線。對嚴格遞增節點 $`x_i`$、$`y_i`$，相鄰 secant slope：
+
+$$
+a_i=\frac{y_i-y_{i-1}}{x_i-x_{i-1}},\qquad
+b_i=\frac{y_{i+1}-y_i}{x_{i+1}-x_i}.
+$$
+
+若 $`a_ib_i\leq0`$，內部 tangent 設為零；否則使用 weighted harmonic mean。令 $`h_0=x_i-x_{i-1}`$、$`h_1=x_{i+1}-x_i`$、$`w_0=2h_1+h_0`$、$`w_1=h_1+2h_0`$：
+
+$$
+m_i=\frac{w_0+w_1}{w_0/a_i+w_1/b_i}.
+$$
+
+在區間 $`i`$，令 $`h=x_{i+1}-x_i`$、$`t=clamp((x-x_i)/h,0,1)`$，cubic Hermite interpolation：
+
+$$
+\begin{aligned}
+f(x)={}&(2t^3-3t^2+1)y_i+(t^3-2t^2+t)hm_i\\
+&+(-2t^3+3t^2)y_{i+1}+(t^3-t^2)hm_{i+1}.
+\end{aligned}
+$$
+
+端點 tangent 使用相鄰單側 secant；超出節點範圍時 clamp 到端點，不作外插。此法提供連續輪廓插值並抑制部分局部 overshoot；不能據此宣稱任意資料集都具有全域 monotonicity、最小曲率或真實解剖精度。
+
+native **silk_geometry_sample_curve()** 以相同 harmonic-slope 原理直接計算當前區間 tangent，避免預先保存 slope table。兩者在有效、嚴格遞增 landmark 上的數學目標一致；實際浮點結果仍可能因計算順序與精度不同而略有差異。
+
+### 2.3 Smoothstep、Gaussian 與網格法線
+
+當 $`b>a`$，cubic smoothstep 定義為：
+
+$$
+t=clamp\left(\frac{x-a}{b-a},0,1\right),\qquad S(a,b,x)=t^2(3-2t).
+$$
+
+其兩端一階導數為零，適合混合曲面、限制區域影響或淡化材質細節。呼叫端必須確保 $`b-a`$ 非零。局部形狀使用 Gaussian 權重：
+
+$$
+G(x;c,w)=\exp\left(-\left(\frac{x-c}{w}\right)^2\right),\qquad w>0.
+$$
+
+腿部 grid 使用 $`U=128`$、$`V=140`$。每個 vertex 由 $`u=i/U`$、$`v=j/V`$ 取樣曲面；每個 quad 以固定對角線分成 triangles，索引為 $`(a,a+1,b+1)`$ 與 $`(a,b+1,b)`$，其中 $`a=j(U+1)+i`$、$`b=a+U+1`$。特定 medial saddle cells 不建立，避免與共同 saddle surface 重疊。
+
+triangle 的未正規化 face normal：
+
+$$
+n_f=(p_1-p_0)\times(p_2-p_0).
+$$
+
+vertex normal 是 incident face normals 的總和再正規化。這是 area-weighted normal（cross-product 長度等於平行四邊形面積），不是對各 face unit normal 做等權平均。週期 UV seam 的兩端 normal 相加後共用，但 vertex position 與 UV chart 不合併。同一物理位置可因 UV chart 不同而有多個 render vertices；若物理更新只改其中一份，rise seam 便會裂開。
+
+對非退化 triangle，hit point 的 barycentric representation：
+
+$$
+p=\lambda_0p_0+\lambda_1p_1+\lambda_2p_2,\quad
+\lambda_0+\lambda_1+\lambda_2=1,\quad \lambda_i\geq0.
+$$
+
+$`\lambda_i`$ 是 barycentric weights，可將 hit point 映射至來源 surface 或 simulation nodes。若 triangle 退化，權重不再有唯一解；必須拒絕 mapping 或使用明確 fallback。
+
+## 3. 身體、絲襪與 rise seam
+
+腿部截面由 profile 半寬、前／後深度與 leg center 組成，再疊加 knee、tendon、calf、hamstring、thigh plane、inner-thigh、inguinal、posterior seat 等局部 Gaussian／smoothstep 形狀。pelvis 由 torso sections 與局部形狀場組合。這些位移在幾何建立時完成，不是 shader 顏色假象。
+
+絲襪與 briefs 的 fit、collider radial profile 及 skirt hull 都依賴同一 rest surface。因此幾何改動若只更新可見 mesh，卻不更新碰撞或 attachment 基準資料，互動結果就會與畫面脫節。
+
+每條腿各有一張 stocking UV chart。兩張 chart 在 rise 處的部分 vertices 具有相同 rest position，但不是同一個 vertex index。原始 HTML 以位置量化 key（各分量乘 10^5 後 round）建立 stitch representative，並為每個代表點保存 UV-chart copies、相鄰代表點 adjacency、incident faces（供 area-weighted normal reconstruction）。
+
+rise patch 沿 adjacency graph 做 breadth-first traversal，並以代表點而不是每個 UV duplicate vertex 作物理節點。更新代表點後，所有 copies 必須同步位置；joined normals 則由相關 faces 的 cross-products 加總。這是縫合接縫的物理連續性與視覺法線連續性兩個獨立條件。
+
+native **silk_stitch_build()** 將位置 hash、edge deduplication、adjacency ranges 與 face lists 預先建好。hash key 的量化精度是一項幾何判定容差；不能把量化相等當成數學上的精確位置相等。
+
+原始頁面每個 stocking vertex 保存 rest position、rest wale direction、stretch 及 rise chart 座標。rest wale 是沿高度方向的 rest tangent；rise 區域混合到共同 chart 方向，避免跨接縫時紗線方向翻轉。native **SilkStockAttribute** 同樣保存 **rest_wale** 與 **rise_weave**，這些屬性必須與 rest geometry 參數化一致。
+
+## 4. 材質貼圖與 120D 墨黑絲襪
+
+### 4.1 Procedural texture
+
+原始頁面以 Canvas 2D 在 CPU 產生 tile，再建立 CanvasTexture 並上傳 GPU。主要材質 tile 使用 RepeatWrapping；anisotropy 受硬體上限裁切。魚網、蕾絲、tartan、brushed wool 是不同的 procedural texture generation，不是每個 fragment 即時重新畫出圖案。
+
+本專案只需保留墨黑絲襪與預設墨黑雙線百褶短裙所需的貼圖／材質資料。魚網、蕾絲、其他顏色、其他裙料及 UI swatches 均非必要。短裙 brushed-wool tile 為 512×512 texels，使用固定 seed 的 pseudo-random sequence，繪製 17,500 條 fibre strokes；最後 1,250 條採較長、較亮的 raised-fibre 分布。native **silk_wool_generate()** 保留相同 tile 尺寸、seed 與纖維數量等核心生成語意。
+
+### 4.2 Denier、coverage 與 stretch retention
+
+原始 stocking shader 先依 denier 建立 base coverage：
+
+$$
+b=0.246+0.0060d
+$$
+
+其中 $`d`$ 為 denier。再依表面與視線夾角補償斜視 coverage：
+
+$$
+\rho_0=1-(1-b)^{1/\max(0.20,|n\cdot v|^{0.71})}.
+$$
+
+這是畫面 coverage model，不是實際紗線密度的微觀物理定律。當 $`d=120`$ 時，$`b=0.966`$；120D 的高 coverage 由 shader 模型直接決定，並非單純把黑色 RGB 加深。
+
+拉伸保留率：
+
+$$
+r(e)=\frac{1}{1+2.65\,clamp(e,0,5)}
+$$
+
+普通絲襪使用 thin-sheet coverage 轉換：
+
+$$
+\rho_s=1-(1-clamp(\tilde\rho,0.001,0.992))^{r(e)}.
+$$
+
+再加入 stretched-knit contribution：
+
+$$
+\rho_f=\rho_s+0.094K(1-r(e))\sqrt{r(e)}
+$$
+
+其中 $`K`$ 是 stretched-knit signal；最終 alpha 受 0…0.98 限制，並乘上 surviving-yarn integrity。patterned branch 使用另一個 yarn-coverage 模型，但本專案固定 plain black stocking，不需要 patterned material 分支。
+
+native **stocking.hlsl** 將 denier 固定為 120，並保留相同 base coverage、view-angle compensation、retention 與 knit-detail attenuation 概念。要注意 stretch attribute 的定義：原始 HTML 以局部 area ratio、axial ratio 與 anchor load 組合；native vertex shader 以相鄰方向長度比的最大值形成 elongation。兩者不是相同數學量，不能只因都叫 stretch 就宣稱完全相同。應以 shader 實際使用的 $`e`$ 值及 coverage 輸出為比較對象。
+
+### 4.3 Knit filtering 與 anisotropic reflection
+
+絲襪 knit pattern 由週期 band、loop、slub、wale 等訊號組成。高頻細節使用 screen-space derivative：
+
+$$
+B(q)=\cos(2\pi q)\exp(-3.2\,fwidth(q)^2).
+$$
+
+fwidth(q) 近似 fragment 在螢幕 x、y 方向的變化總量；當週期頻率超過 pixel sampling 能力時，exponential term 降低細節強度，以減少 aliasing／moiré。這不是 mipmapping 的替代品，而是針對 procedural frequency 的 footprint attenuation。
+
+各向異性 yarn reflection 使用 wale／course tangent frame。令 $`N`$ 為表面法線、$`V`$ 為視線方向、$`L`$ 為光線方向、$`H=normalize(L+V)`$；$`W`$ 是投影到切平面的 wale direction，$`T=W\times N`$。strip lobe：
+
+$$
+s=\left(\frac{H\cdot T}{w},\frac{H\cdot W}{\ell}\right),\qquad
+R=\exp(-s\cdot s)S(-0.15,0.30,N\cdot L)S(0.16,0.70,N\cdot H).
+$$
+
+$`w`$ 與 $`\ell`$ 分別控制 course、wale 方向的 lobe width。這是沿紗線方向拉長的高光，不等同 isotropic Phong highlight。normal、wale 與 tangent frame 若未保持一致，高光會在 UV seam 或拉伸時跳動。
+
+### 4.4 Transparency 與 draw order
+
+原始 stockings 是 transparent、DoubleSide、depthWrite=false；兩腿依 camera angle 調整 renderOrder。`createLeg(-1)` 建立 side=-1（`legs[0]`），`createLeg(1)` 建立 side=+1（`legs[1]`）。`positionCamera()` 以 `rightIsNear = 0.78 sin(yaw) + 0.10 cos(yaw) > 0` 判斷：條件成立時 side=-1 的 `renderOrder=1`、side=+1 的 `renderOrder=2`；否則交換。Three.js transparent list 按 `renderOrder` 升序，因此較遠腿先畫、較近腿後畫。這是 per-object/per-leg ordering，不是 mesh triangles 的逐三角形排序或 OIT。
+
+native D3D11 需明確設定 blend state、depth-stencil state、rasterizer 與 draw order。透明面不寫 depth 的效果，不能以一般 opaque depth-write state 代替。native 已複製同一 yaw 判斷式，以每腿 index ranges 保留遠腿先、近腿後；每條腿再先使用 `D3D11_CULL_FRONT`（剔除 front faces，留下 back faces），再使用 `D3D11_CULL_BACK`（留下 front faces）各提交一次。兩個 state 使用 `FrontCounterClockwise=FALSE`，固定 D3D11 render-target winding convention。`stocking.hlsl` 的 `normal_light` 依 `dot(normal, view_direction)` 將法線轉向視線，因此兩 pass 共用同一 shader；alpha blending、LESS_EQUAL depth test、depth-write disabled 均維持不變。每條腿的兩個 pass 連續提交後才畫下一腿，對應 Three.js `renderObject()` 的 BackSide pass 再 FrontSide pass。這只補齊 per-leg object order 與 per-object two-sided passes，不是 per-triangle sorting 或 OIT；透明重疊結果仍須在 D3D11 runtime 逐 yaw/pitch 驗證。
+
+## 5. Stocking drag 的輸入與物理狀態
+
+### 5.1 Picking 與 mapping
+
+原始頁面將 pointer client coordinates 轉成 normalized device coordinates，再由 camera raycast scene meshes。最近的可抓 hit 必須是有效 stocking surface；若前方 hit 是 skin／briefs，不能穿透它去抓後方絲襪。hit triangle 透過 barycentric weights 轉成 surface anchor，再建立 drag patch。
+
+一般 leg patch 的影響區域以環向 model-space 距離與垂直距離形成橢圓支撐範圍。令正規化距離為 $`d_i`$，只納入 $`d_i<1`$ 的 nodes，位置權重：
+
+$$
+w_i=(1-d_i)^{2.35}.
+$$
+
+load weight 使用較緩的 exponent 1.35。rise patch 則沿 stitch adjacency graph 搜尋代表點，並限制在相同 normalized spatial support 內。普通 patch 以 chart vertices／quads 為主，rise patch 以 sewn representatives 為主，兩者不是同一種拓樸。
+
+### 5.2 Camera-facing drag plane
+
+拖曳不是直接改 UV，也不是沿皮膚 normal 拉動。初始 hit point 定義 camera-facing plane；pointer ray 與此 plane 相交，交點相對初始 anchor 的位移形成 world-space delta，再轉為 body local space。這使拖曳方向與視角一致。
+
+為避免 pointer 深度漂移，plane normal 必須固定於 drag 開始時的 camera orientation；若每次 pointermove 都重建 plane，camera 或 pointer 的細微變化會改變 anchor mapping。
+
+### 5.3 Spring、damping 與鄰接耦合
+
+HTML 普通 patch 對每個 node 計算 target spring 與四鄰接 coupling。令 $`d_i`$ 為相對 rest displacement、$`f`$ 為 target displacement、$`w_i`$ 為 patch weight、$`N(i)`$ 為有效鄰接集合：
+
+$$
+F_i=k(w_i f-d_i)+c\sum_{j\in N(i)}(d_j-d_i).
+$$
+
+velocity update：
+
+$$
+v_i^{n+1}=\left(v_i^n+F_i\Delta t\right)e^{-\gamma\Delta t}
+$$
+
+position update：
+
+$$
+p_i^{n+1}=p_i^n+v_i^{n+1}\Delta t.
+$$
+
+67.08`# SILK 參考：silk.html 的執行語意、數學模型與 native 實作映射
+
+查核日期：2026-12-15  
+基準 branch：native-d3d11-foundation  
+本次工作開始時 HEAD：505845fc0300279368707f86b781346e90d1b18a  
+本次 native 實作對照 commit：e4c33656ac82c122c46cdc68dca646d7c2f1e8d0  
+silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
+
+## 1. 證據範圍與判斷原則
+
+本文件以指定 branch 的 silk.html 作為行為基準，並以同一 branch 的 C／HLSL 原始碼核對 native 實作映射。原始頁面自製程式碼位於 Three.js r174 bundle 之後；bundle 是第三方引擎，不把其內部實作誤稱為 silk 的演算法。
+
+原始頁面自製程式的責任分為：
+
+1. **CPU 建模**：建立 profile、body／leg／stocking／briefs／skirt 幾何、triangle topology、UV、stitch graph、碰撞資料及 procedural texture。
+2. **CPU 動態更新**：處理 ray picking、grab patch、絲襪彈簧／阻尼、碰撞、短裙 Verlet／PBD、頂點法線及 render mesh 更新。
+3. **GPU 顯示**：執行 skin／stocking／briefs／skirt shader、透明混合、depth test、texture sampling 及 yarn shadow render pass。
+4. **互動控制**：把滑鼠／觸控／鍵盤輸入轉換成 camera 或 garment state；UI 本身不是幾何或物理模型。
+
+這是原始程式的實際分工，不表示 CPU solver 是唯一正確選擇。native 專案可把計算搬到 GPU，但必須保留輸入、狀態轉移、約束順序、碰撞條件及輸出幾何的可觀察效果；僅有「同樣使用 spring」或「同樣有 collision」不足以證明等價。
+
+### 1.1 本專案範圍優先於 HTML 功能清單
+
+本專案要求固定採用墨黑 120D、原始預設彈性、原始預設短裙樣式；不提供材質／設置選單，不移植手模型，不做 tear、hole、undo、repair、梯度破損或修補，不播放背景音樂。這些是 native 專案的明確範圍限制，不是對 HTML 原始行為的描述。
+
+原始 HTML 的初始絲襪 denier 是 20、elastic 是 65，並可由 UI 改變；本專案的 120D 是明確目標設定，不能把 HTML 初始 20D 誤認為本專案目標。原始頁面的背景音樂與 cloth sound effects 是不同子系統；去除背景音樂不代表必須移植或刪除音效系統。clothSound 的 drag／contact cue 與 playMusic 的背景音樂播放路徑應分別處理；tear 專用 rip cue 隨 tear 功能一併排除。
+
+相機操作亦有明確差異：原始 HTML 以右鍵進行 orbit；本專案要求按住右鍵時，沿 camera 水平／垂直方向平移視角。native 應保留可自由旋轉的 yaw／pitch，並依本專案規格實作右鍵 pan，而不是照搬 HTML 的右鍵 orbit。
+
+## 2. 載入、初始化與幾何依賴
+
+### 2.1 原始頁面啟動順序
+
+原始頁面先建立 Three.js scene、orthographic camera、WebGL renderer、body group、共同 uniforms 與 procedural textile textures，再建立 profile／曲面函式及服裝幾何。依賴順序如下：
+
+1. renderer、scene、camera、共同 shader source 與 texture。
+2. profile、torso、pelvis、thigh 等 rest-surface 函式。
+3. 兩腿 skin／stocking mesh 與 rise stitch topology。
+4. yoke、pelvic saddle、briefs。
+5. 從 briefs 與 stockings 建立 skirt collision hull。
+6. skirt、pile shell、hem facing、waistband。
+7. 建立 skirt simulation、初始化 constraints，並在重力下預模擬 208 個 1/90 秒步長。
+8. 建立輔助 shadow resources 與互動控制，最後啟動 animation loop。
+
+skirt collision hull 需要已建立的 briefs／stocking surface；skirt simulation 又需要 skirt render geometry 與 hull。這是資料相依，不是可任意調換的初始化清單。
+
+### 2.2 Profile 與 Hermite interpolation
+
+原始頁面以離散 landmark 表示腿部 profile、torso section、fold、leg opening 等曲線。對嚴格遞增節點 $`x_i`$、$`y_i`$，相鄰 secant slope：
+
+$$
+a_i=\frac{y_i-y_{i-1}}{x_i-x_{i-1}},\qquad
+b_i=\frac{y_{i+1}-y_i}{x_{i+1}-x_i}.
+$$
+
+若 $`a_ib_i\leq0`$，內部 tangent 設為零；否則使用 weighted harmonic mean。令 $`h_0=x_i-x_{i-1}`$、$`h_1=x_{i+1}-x_i`$、$`w_0=2h_1+h_0`$、$`w_1=h_1+2h_0`$：
+
+$$
+m_i=\frac{w_0+w_1}{w_0/a_i+w_1/b_i}.
+$$
+
+在區間 $`i`$，令 $`h=x_{i+1}-x_i`$、$`t=clamp((x-x_i)/h,0,1)`$，cubic Hermite interpolation：
+
+$$
+\begin{aligned}
+f(x)={}&(2t^3-3t^2+1)y_i+(t^3-2t^2+t)hm_i\\
+&+(-2t^3+3t^2)y_{i+1}+(t^3-t^2)hm_{i+1}.
+\end{aligned}
+$$
+
+端點 tangent 使用相鄰單側 secant；超出節點範圍時 clamp 到端點，不作外插。此法提供連續輪廓插值並抑制部分局部 overshoot；不能據此宣稱任意資料集都具有全域 monotonicity、最小曲率或真實解剖精度。
+
+native **silk_geometry_sample_curve()** 以相同 harmonic-slope 原理直接計算當前區間 tangent，避免預先保存 slope table。兩者在有效、嚴格遞增 landmark 上的數學目標一致；實際浮點結果仍可能因計算順序與精度不同而略有差異。
+
+### 2.3 Smoothstep、Gaussian 與網格法線
+
+當 $`b>a`$，cubic smoothstep 定義為：
+
+$$
+t=clamp\left(\frac{x-a}{b-a},0,1\right),\qquad S(a,b,x)=t^2(3-2t).
+$$
+
+其兩端一階導數為零，適合混合曲面、限制區域影響或淡化材質細節。呼叫端必須確保 $`b-a`$ 非零。局部形狀使用 Gaussian 權重：
+
+$$
+G(x;c,w)=\exp\left(-\left(\frac{x-c}{w}\right)^2\right),\qquad w>0.
+$$
+
+腿部 grid 使用 $`U=128`$、$`V=140`$。每個 vertex 由 $`u=i/U`$、$`v=j/V`$ 取樣曲面；每個 quad 以固定對角線分成 triangles，索引為 $`(a,a+1,b+1)`$ 與 $`(a,b+1,b)`$，其中 $`a=j(U+1)+i`$、$`b=a+U+1`$。特定 medial saddle cells 不建立，避免與共同 saddle surface 重疊。
+
+triangle 的未正規化 face normal：
+
+$$
+n_f=(p_1-p_0)\times(p_2-p_0).
+$$
+
+vertex normal 是 incident face normals 的總和再正規化。這是 area-weighted normal（cross-product 長度等於平行四邊形面積），不是對各 face unit normal 做等權平均。週期 UV seam 的兩端 normal 相加後共用，但 vertex position 與 UV chart 不合併。同一物理位置可因 UV chart 不同而有多個 render vertices；若物理更新只改其中一份，rise seam 便會裂開。
+
+對非退化 triangle，hit point 的 barycentric representation：
+
+$$
+p=\lambda_0p_0+\lambda_1p_1+\lambda_2p_2,\quad
+\lambda_0+\lambda_1+\lambda_2=1,\quad \lambda_i\geq0.
+$$
+
+$`\lambda_i`$ 是 barycentric weights，可將 hit point 映射至來源 surface 或 simulation nodes。若 triangle 退化，權重不再有唯一解；必須拒絕 mapping 或使用明確 fallback。
+
+## 3. 身體、絲襪與 rise seam
+
+腿部截面由 profile 半寬、前／後深度與 leg center 組成，再疊加 knee、tendon、calf、hamstring、thigh plane、inner-thigh、inguinal、posterior seat 等局部 Gaussian／smoothstep 形狀。pelvis 由 torso sections 與局部形狀場組合。這些位移在幾何建立時完成，不是 shader 顏色假象。
+
+絲襪與 briefs 的 fit、collider radial profile 及 skirt hull 都依賴同一 rest surface。因此幾何改動若只更新可見 mesh，卻不更新碰撞或 attachment 基準資料，互動結果就會與畫面脫節。
+
+每條腿各有一張 stocking UV chart。兩張 chart 在 rise 處的部分 vertices 具有相同 rest position，但不是同一個 vertex index。原始 HTML 以位置量化 key（各分量乘 10^5 後 round）建立 stitch representative，並為每個代表點保存 UV-chart copies、相鄰代表點 adjacency、incident faces（供 area-weighted normal reconstruction）。
+
+rise patch 沿 adjacency graph 做 breadth-first traversal，並以代表點而不是每個 UV duplicate vertex 作物理節點。更新代表點後，所有 copies 必須同步位置；joined normals 則由相關 faces 的 cross-products 加總。這是縫合接縫的物理連續性與視覺法線連續性兩個獨立條件。
+
+native **silk_stitch_build()** 將位置 hash、edge deduplication、adjacency ranges 與 face lists 預先建好。hash key 的量化精度是一項幾何判定容差；不能把量化相等當成數學上的精確位置相等。
+
+原始頁面每個 stocking vertex 保存 rest position、rest wale direction、stretch 及 rise chart 座標。rest wale 是沿高度方向的 rest tangent；rise 區域混合到共同 chart 方向，避免跨接縫時紗線方向翻轉。native **SilkStockAttribute** 同樣保存 **rest_wale** 與 **rise_weave**，這些屬性必須與 rest geometry 參數化一致。
+
+## 4. 材質貼圖與 120D 墨黑絲襪
+
+### 4.1 Procedural texture
+
+原始頁面以 Canvas 2D 在 CPU 產生 tile，再建立 CanvasTexture 並上傳 GPU。主要材質 tile 使用 RepeatWrapping；anisotropy 受硬體上限裁切。魚網、蕾絲、tartan、brushed wool 是不同的 procedural texture generation，不是每個 fragment 即時重新畫出圖案。
+
+本專案只需保留墨黑絲襪與預設墨黑雙線百褶短裙所需的貼圖／材質資料。魚網、蕾絲、其他顏色、其他裙料及 UI swatches 均非必要。短裙 brushed-wool tile 為 512×512 texels，使用固定 seed 的 pseudo-random sequence，繪製 17,500 條 fibre strokes；最後 1,250 條採較長、較亮的 raised-fibre 分布。native **silk_wool_generate()** 保留相同 tile 尺寸、seed 與纖維數量等核心生成語意。
+
+### 4.2 Denier、coverage 與 stretch retention
+
+原始 stocking shader 先依 denier 建立 base coverage：
+
+$$
+b=0.246+0.0060d
+$$
+
+其中 $`d`$ 為 denier。再依表面與視線夾角補償斜視 coverage：
+
+$$
+\rho_0=1-(1-b)^{1/\max(0.20,|n\cdot v|^{0.71})}.
+$$
+
+這是畫面 coverage model，不是實際紗線密度的微觀物理定律。當 $`d=120`$ 時，$`b=0.966`$；120D 的高 coverage 由 shader 模型直接決定，並非單純把黑色 RGB 加深。
+
+拉伸保留率：
+
+$$
+r(e)=\frac{1}{1+2.65\,clamp(e,0,5)}
+$$
+
+普通絲襪使用 thin-sheet coverage 轉換：
+
+$$
+\rho_s=1-(1-clamp(\tilde\rho,0.001,0.992))^{r(e)}.
+$$
+
+再加入 stretched-knit contribution：
+
+$$
+\rho_f=\rho_s+0.094K(1-r(e))\sqrt{r(e)}
+$$
+
+其中 $`K`$ 是 stretched-knit signal；最終 alpha 受 0…0.98 限制，並乘上 surviving-yarn integrity。patterned branch 使用另一個 yarn-coverage 模型，但本專案固定 plain black stocking，不需要 patterned material 分支。
+
+native **stocking.hlsl** 將 denier 固定為 120，並保留相同 base coverage、view-angle compensation、retention 與 knit-detail attenuation 概念。要注意 stretch attribute 的定義：原始 HTML 以局部 area ratio、axial ratio 與 anchor load 組合；native vertex shader 以相鄰方向長度比的最大值形成 elongation。兩者不是相同數學量，不能只因都叫 stretch 就宣稱完全相同。應以 shader 實際使用的 $`e`$ 值及 coverage 輸出為比較對象。
+
+### 4.3 Knit filtering 與 anisotropic reflection
+
+絲襪 knit pattern 由週期 band、loop、slub、wale 等訊號組成。高頻細節使用 screen-space derivative：
+
+$$
+B(q)=\cos(2\pi q)\exp(-3.2\,fwidth(q)^2).
+$$
+
+fwidth(q) 近似 fragment 在螢幕 x、y 方向的變化總量；當週期頻率超過 pixel sampling 能力時，exponential term 降低細節強度，以減少 aliasing／moiré。這不是 mipmapping 的替代品，而是針對 procedural frequency 的 footprint attenuation。
+
+各向異性 yarn reflection 使用 wale／course tangent frame。令 $`N`$ 為表面法線、$`V`$ 為視線方向、$`L`$ 為光線方向、$`H=normalize(L+V)`$；$`W`$ 是投影到切平面的 wale direction，$`T=W\times N`$。strip lobe：
+
+$$
+s=\left(\frac{H\cdot T}{w},\frac{H\cdot W}{\ell}\right),\qquad
+R=\exp(-s\cdot s)S(-0.15,0.30,N\cdot L)S(0.16,0.70,N\cdot H).
+$$
+
+$`w`$ 與 $`\ell`$ 分別控制 course、wale 方向的 lobe width。這是沿紗線方向拉長的高光，不等同 isotropic Phong highlight。normal、wale 與 tangent frame 若未保持一致，高光會在 UV seam 或拉伸時跳動。
+
+### 4.4 Transparency 與 draw order
+
+原始 stockings 是 transparent、DoubleSide、depthWrite=false；兩腿依 camera angle 調整 renderOrder。`createLeg(-1)` 建立 side=-1（`legs[0]`），`createLeg(1)` 建立 side=+1（`legs[1]`）。`positionCamera()` 以 `rightIsNear = 0.78 sin(yaw) + 0.10 cos(yaw) > 0` 判斷：條件成立時 side=-1 的 `renderOrder=1`、side=+1 的 `renderOrder=2`；否則交換。Three.js transparent list 按 `renderOrder` 升序，因此較遠腿先畫、較近腿後畫。這是 per-object/per-leg ordering，不是 mesh triangles 的逐三角形排序或 OIT。
+
+native D3D11 需明確設定 blend state、depth-stencil state、rasterizer 與 draw order。透明面不寫 depth 的效果，不能以一般 opaque depth-write state 代替。native 已複製同一 yaw 判斷式，以每腿 index ranges 保留遠腿先、近腿後；每條腿再先使用 `D3D11_CULL_FRONT`（剔除 front faces，留下 back faces），再使用 `D3D11_CULL_BACK`（留下 front faces）各提交一次。兩個 state 使用 `FrontCounterClockwise=FALSE`，固定 D3D11 render-target winding convention。`stocking.hlsl` 的 `normal_light` 依 `dot(normal, view_direction)` 將法線轉向視線，因此兩 pass 共用同一 shader；alpha blending、LESS_EQUAL depth test、depth-write disabled 均維持不變。每條腿的兩個 pass 連續提交後才畫下一腿，對應 Three.js `renderObject()` 的 BackSide pass 再 FrontSide pass。這只補齊 per-leg object order 與 per-object two-sided passes，不是 per-triangle sorting 或 OIT；透明重疊結果仍須在 D3D11 runtime 逐 yaw/pitch 驗證。
+
+## 5. Stocking drag 的輸入與物理狀態
+
+### 5.1 Picking 與 mapping
+
+原始頁面將 pointer client coordinates 轉成 normalized device coordinates，再由 camera raycast scene meshes。最近的可抓 hit 必須是有效 stocking surface；若前方 hit 是 skin／briefs，不能穿透它去抓後方絲襪。hit triangle 透過 barycentric weights 轉成 surface anchor，再建立 drag patch。
+
+一般 leg patch 的影響區域以環向 model-space 距離與垂直距離形成橢圓支撐範圍。令正規化距離為 $`d_i`$，只納入 $`d_i<1`$ 的 nodes，位置權重：
+
+$$
+w_i=(1-d_i)^{2.35}.
+$$
+
+load weight 使用較緩的 exponent 1.35。rise patch 則沿 stitch adjacency graph 搜尋代表點，並限制在相同 normalized spatial support 內。普通 patch 以 chart vertices／quads 為主，rise patch 以 sewn representatives 為主，兩者不是同一種拓樸。
+
+### 5.2 Camera-facing drag plane
+
+拖曳不是直接改 UV，也不是沿皮膚 normal 拉動。初始 hit point 定義 camera-facing plane；pointer ray 與此 plane 相交，交點相對初始 anchor 的位移形成 world-space delta，再轉為 body local space。這使拖曳方向與視角一致。
+
+為避免 pointer 深度漂移，plane normal 必須固定於 drag 開始時的 camera orientation；若每次 pointermove 都重建 plane，camera 或 pointer 的細微變化會改變 anchor mapping。
+
+### 5.3 Spring、damping 與鄰接耦合
+
+HTML 普通 patch 對每個 node 計算 target spring 與四鄰接 coupling。令 $`d_i`$ 為相對 rest displacement、$`f`$ 為 target displacement、$`w_i`$ 為 patch weight、$`N(i)`$ 為有效鄰接集合：
+
+$$
+F_i=k(w_i f-d_i)+c\sum_{j\in N(i)}(d_j-d_i).
+$$
+
+velocity update：
+
+$$
+v_i^{n+1}=\left(v_i^n+F_i\Delta t\right)e^{-\gamma\Delta t}
+$$
+
+position update：
+
+$$
+p_i^{n+1}=p_i^n+v_i^{n+1}\Delta t.
+$$
+
+。這是為抑制高頻局部網格回彈而採用的數值阻尼，不是對 120D 褲襪材料常數的實驗擬合。held damping 與 rise stitch damping 不在此修改範圍。
 
 ### 5.4 單側表面限制與 radial collision
 
@@ -242,7 +2332,16 @@ $$
 
 普通 patch 另外檢查每個受影響 quad 的五個離散 interior samples：兩個 edge midpoints、一個 diagonal midpoint 與兩個 triangle centroids。每個 sample 若進入 peer collider，就把其 x/z correction 分配回參與該 sample 的頂點。原始 HTML 對 positions 做 serial in-place mutation，最多三輪；後續 sample 會看到前面 sample 已更新的頂點。每輪末重新做 node radial projection，沒有接觸時可提早結束。
 
-這是近似 face-interior penetration correction，不是 continuous collision detection，也不保證整個三角形內部都沒有穿透。其語意包括五個 sample 的位置、sample 對應頂點集合、peer collider、in-place 更新順序、最多輪數及每輪末 particle projection。改成 GPU gather 即使不作 per-particle average，也會改變原始數值結果：Native 以同一 source snapshot 累加 sample corrections，且引入共同 sample-level patch-weight taper；HTML 則依 face/sample 順序 serial in-place 更新。
+這是近似 face-interior penetration correction，不是 continuous collision detection，也不保證整個三角形內部都沒有穿透。其語意包括五個 sample 的位置、sample 對應頂點集合、peer collider、in-place 更新順序、最多輪數及每輪末 particle projection。原始 HTML 依 face／sample 順序立即修改共用頂點；後續 sample 會看到較早 sample 的位置更新。Native 原先將同一 source snapshot 的 correction gather 後相加，對重疊穿透 sample 不等價，可能重複套用已過時的修正。本次將該區段改為單一 GPU invocation 對目前 particle UAV 作有序 in-place 更新，保留五個 sample 的順序與每輪末 node projection；一般 spring integration 仍維持獨立 ping-pong dispatch。
+
+### 5.6 彈性針織物的循環回復與遲滯
+
+針織物的「回到原位」不是沒有時間尺度的幾何 reset。含 elastane 的針織物在拉伸—卸載循環中會有 loading/unloading hysteresis，回復區間會受 elastane 比例與紗線結構影響；針織結構的 course／wale 方向也可能呈現不同伸長行為。若負載或延伸超過彈性區，則可能留下 residual elongation。可核實的研究包括：
+
+- Jovanović, T., Penava, Ž., & Vrljičak, Z. (2022). “Impact of the Elastane Percentage on the Elastic Properties of Knitted Fabrics under Cyclic Loading.” *Materials*, 15(19), 6512. [https://doi.org/10.3390/ma15196512](https://doi.org/10.3390/ma15196512)。研究使用 polyamide/elastane tubular knitted fabrics，並包含預防／壓力襪用途材料；不是本專案特定 120D pantyhose 的測試樣本。
+- Matsuo, M., & Yamada, T. (2009). “Hysteresis of Tensile load—Strain Route of Knitted Fabrics under Extension and Recovery Processes Estimated by Strain History.” *Textile Research Journal*, 79(3), 275–284. [https://doi.org/10.1177/0040517507090504](https://doi.org/10.1177/0040517507090504)。
+
+因此材料研究支持「存在彈性回復與能量損失／遲滯」，卻不能推出「卸載後零時間回復」或替本專案提供唯一的 damping coefficient。Native 的 mass-spring-damper 是視覺與數值近似；新 release damping 是依離散四鄰接模型的最高頻 mode 上界制定，未宣稱已由上述研究反算成絲襪的材料參數。若要實證校準，仍需量測與專案材質、編織結構、預拉伸及循環速率相符的 120D 樣本。
 
 ## 6. Skirt cut、collision hull 與布料模擬
 
@@ -616,7 +2715,7 @@ grid 只把連續參數點離散為 vertices、UVs 及 index triplets；它不�
 
 一般 legPatch 使用局部 UV 鄰域及權重分配受力；risePatch 改用 stitch adjacency graph，讓兩個 chart 中同一實際縫合點只更新一次，再將位移同步到所有 copies。每個 physics(dt) step 先計算鄰點耦合與 spring force，再做 damping/integration，接著 own-leg／peer-leg radial projection；一般 patch 才額外執行 clearPatchFaces 的 face-interior correction。之後同步 copies、更新 seam、對符合高度的 nodes 呼叫 dressHull.deposit，最後標記 position attributes needsUpdate。這個序列有 serial write-after-write dependency。
 
-Native mapping note：GPU `silk_apply_leg_patch_face_correction()` 使用 per-particle gather；每個接觸 sample 的投影向量乘上該 sample 參與頂點 `patch_weight` 的算術平均，再由所有參與頂點以相同向量累加。此 sample-level taper 保留邊界漸弱效果，同時避免同一 sample 的端點因個別權重不同而產生不一致平移；不再作 per-particle correction average 或第二次個別權重縮放。ping-pong 保持每個 dispatch 唯一寫入 particle。HTML 原始 `clearPatchFaces()` 沒有連續權重且依 face/sample 順序 serial in-place；Native 仍以 source snapshot gather，不可宣稱逐步數值等價。
+Native mapping note：先前的 per-particle snapshot gather 會令後續 sample 看不到同一輪較早 sample 已移動的 vertices，重疊接觸時可能重複套用過時 correction；這是相對 HTML 的數值缺陷。本次已改為 `silk_apply_leg_patch_face_correction()` 由單一有效 GPU invocation 依 HTML face/sample 順序直接讀寫目前 particle UAV，保留完整 sample translation、三輪上限、early exit 與每輪末 node projection，不再加入 sample-level taper。其餘普通 spring integration 仍採 GPU ping-pong；因此只修正 face correction 的順序，不代表整個 solver 已逐步數值等價。
 
 每個 display frame 的 fixed-step loop 先呼叫 dressHull.clear()，再呼叫 physics(1/90)，然後呼叫 drape.step(1/90)。因此 skirt solver 在同一 substep 讀到剛由 stocking pull deposit 的 contact field；若把 deposit 延後到 skirt step 後，或把兩個 solver 任意平行執行，會讀到不同時間層的資料。drape.flush() 在 fixed substeps 完成後才把 sim state 寫回 render mesh。這是跨服裝耦合的時間順序，不可任意交換。
 
