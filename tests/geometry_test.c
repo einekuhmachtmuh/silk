@@ -221,6 +221,50 @@ static int silk_geometry_test_body_leg_normal_seams(const SilkSceneData *scene)
 	return 1;
 }
 
+static int silk_geometry_test_body_unreferenced_medial_normals(const SilkSceneData *scene)
+{
+	const uint32_t columns = SILK_STOCKING_GRID_U + 1u;
+	const uint32_t saddle_start_row = (uint32_t)floorf(3.18f / 3.92f * (float)SILK_STOCKING_GRID_V + 0.5f);
+	const uint32_t target_row = saddle_start_row + 2u;
+	const uint32_t target_columns[2] = {3u * SILK_STOCKING_GRID_U / 4u, SILK_STOCKING_GRID_U / 4u};
+	uint32_t leg, i;
+
+	if (scene == NULL || scene->body.vertices == NULL || scene->body.indices == NULL ||
+		scene->body.vertex_count < 2u * SILK_STOCKING_GRID_VERTEX_COUNT || target_row > SILK_STOCKING_GRID_V)
+	{
+		fprintf(stderr, "Unreferenced medial-normal test has incomplete body geometry.\n");
+		return 0;
+	}
+
+	for (leg = 0u; leg < 2u; leg++)
+	{
+		const uint32_t id = leg * SILK_STOCKING_GRID_VERTEX_COUNT + target_row * columns + target_columns[leg];
+		const SilkVertex *vertex = &scene->body.vertices[id];
+
+		for (i = 0u; i < scene->body.index_count; i++)
+		{
+			if (scene->body.indices[i] == id)
+			{
+				fprintf(stderr, "Medial test vertex %u unexpectedly belongs to a rendered triangle.\n", id);
+				return 0;
+			}
+		}
+		if (fabsf(vertex->normal[0]) > 1.0e-7f || fabsf(vertex->normal[1]) > 1.0e-7f ||
+			fabsf(vertex->normal[2]) > 1.0e-7f)
+		{
+			fprintf(stderr,
+					"Unreferenced medial body vertex %u must preserve the source zero normal; got (%g, %g, %g).\n",
+					id,
+					vertex->normal[0],
+					vertex->normal[1],
+					vertex->normal[2]);
+			return 0;
+		}
+	}
+
+	return 1;
+}
+
 static int silk_geometry_test_stocking(const SilkSceneData *scene)
 {
 	uint8_t *referenced = NULL;
@@ -618,7 +662,8 @@ int main(void)
 	}
 	if (!silk_geometry_test_mesh("body", &scene.body) || !silk_geometry_test_mesh("briefs", &scene.briefs) ||
 		!silk_geometry_test_body_registration(&scene) ||
-		!silk_geometry_test_body_leg_normal_seams(&scene) || !silk_geometry_test_mesh("skirt", &scene.skirt) ||
+		!silk_geometry_test_body_leg_normal_seams(&scene) ||
+		!silk_geometry_test_body_unreferenced_medial_normals(&scene) || !silk_geometry_test_mesh("skirt", &scene.skirt) ||
 		!silk_geometry_test_mesh("hem facing", &scene.hem_facing) ||
 		!silk_geometry_test_mesh("waistband", &scene.waistband) || !silk_geometry_test_stocking(&scene) ||
 		!silk_test_stocking_collision_normal_orientation(&scene) || !silk_geometry_test_leg_colliders(&scene))
