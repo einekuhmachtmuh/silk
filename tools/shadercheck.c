@@ -567,7 +567,7 @@ static void silk_shadercheck_face_contact_reference(SilkParticle *particles,
 	}
 }
 
-static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode, ID3DBlob *correction_bytecode)
+static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode, ID3DBlob *face_bytecode, ID3DBlob *projection_bytecode)
 {
 	enum
 	{
@@ -593,7 +593,8 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode, 
 	ID3D11Buffer *constant_buffer = NULL;
 	ID3D11Buffer *staging_buffer = NULL;
 	ID3D11ComputeShader *compute_shader = NULL;
-	ID3D11ComputeShader *correction_shader = NULL;
+	ID3D11ComputeShader *face_shader = NULL;
+	ID3D11ComputeShader *projection_shader = NULL;
 	ID3D11Device *device = NULL;
 	ID3D11DeviceContext *context = NULL;
 	D3D11_BUFFER_DESC buffer_desc;
@@ -664,13 +665,23 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode, 
 		goto cleanup;
 	}
 	hr = ID3D11Device_CreateComputeShader(device,
-										  correction_bytecode->lpVtbl->GetBufferPointer(correction_bytecode),
-										  correction_bytecode->lpVtbl->GetBufferSize(correction_bytecode),
+										  face_bytecode->lpVtbl->GetBufferPointer(face_bytecode),
+										  face_bytecode->lpVtbl->GetBufferSize(face_bytecode),
 										  NULL,
-										  &correction_shader);
+										  &face_shader);
 	if (FAILED(hr))
 	{
-		fprintf(stderr, "WARP cloth correction shader creation failed (0x%08lx).\n", (unsigned long)hr);
+		fprintf(stderr, "WARP cloth face-correction shader creation failed (0x%08lx).\n", (unsigned long)hr);
+		goto cleanup;
+	}
+	hr = ID3D11Device_CreateComputeShader(device,
+										  projection_bytecode->lpVtbl->GetBufferPointer(projection_bytecode),
+										  projection_bytecode->lpVtbl->GetBufferSize(projection_bytecode),
+										  NULL,
+										  &projection_shader);
+	if (FAILED(hr))
+	{
+		fprintf(stderr, "WARP cloth projection shader creation failed (0x%08lx).\n", (unsigned long)hr);
 		goto cleanup;
 	}
 	if (!silk_shadercheck_create_structured_srv(
@@ -1127,7 +1138,7 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode, 
 				context, (ID3D11Resource *)output_buffer, 0u, NULL, particles, 0u, 0u);
 			ID3D11DeviceContext_UpdateSubresource(
 				context, (ID3D11Resource *)face_state_buffer, 0u, NULL, initial_state, 0u, 0u);
-			ID3D11DeviceContext_CSSetShader(context, correction_shader, NULL, 0u);
+			ID3D11DeviceContext_CSSetShader(context, face_shader, NULL, 0u);
 			ID3D11DeviceContext_CSSetConstantBuffers(context, 0u, 1u, &constant_buffer);
 
 			for (pass_index = 0u; pass_index < 3u; ++pass_index)
@@ -1141,6 +1152,7 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode, 
 				ID3D11DeviceContext_CSSetShaderResources(context, 0u, 7u, null_srvs);
 				ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 2u, null_uavs, NULL);
 
+				ID3D11DeviceContext_CSSetShader(context, projection_shader, NULL, 0u);
 				cb.face_correction_pass = 2u;
 				ID3D11DeviceContext_UpdateSubresource(
 					context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
@@ -1149,6 +1161,8 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode, 
 				ID3D11DeviceContext_Dispatch(context, 1u, 1u, 1u);
 				ID3D11DeviceContext_CSSetShaderResources(context, 0u, 7u, null_srvs);
 				ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 2u, null_uavs, NULL);
+				if (pass_index + 1u < 3u)
+					ID3D11DeviceContext_CSSetShader(context, face_shader, NULL, 0u);
 			}
 
 			cb.face_correction_pass = 3u;
@@ -1234,8 +1248,10 @@ cleanup:
 		ID3D11Buffer_Release(output_buffer);
 	if (compute_shader != NULL)
 		ID3D11ComputeShader_Release(compute_shader);
-	if (correction_shader != NULL)
-		ID3D11ComputeShader_Release(correction_shader);
+	if (face_shader != NULL)
+		ID3D11ComputeShader_Release(face_shader);
+	if (projection_shader != NULL)
+		ID3D11ComputeShader_Release(projection_shader);
 	if (context != NULL)
 		ID3D11DeviceContext_Release(context);
 	if (device != NULL)
@@ -1402,7 +1418,8 @@ int main(void)
 										   {L"stocking.hlsl", "stocking_vs_main", "vs_5_0"},
 										   {L"stocking.hlsl", "stocking_ps_main", "ps_5_0"},
 										   {L"cloth_cs.hlsl", "cloth_cs_main", "cs_5_0"},
-										   {L"cloth_cs.hlsl", "cloth_correction_cs_main", "cs_5_0"},
+										   {L"cloth_cs.hlsl", "cloth_faces_cs_main", "cs_5_0"},
+										   {L"cloth_cs.hlsl", "cloth_projection_cs_main", "cs_5_0"},
 										   {L"skirt.hlsl", "skirt_vs_main", "vs_5_0"},
 										   {L"skirt.hlsl", "skirt_ps_main", "ps_5_0"},
 										   {L"skirt.hlsl", "skirt_pile_vs_main", "vs_5_0"},
@@ -1413,7 +1430,8 @@ int main(void)
 	wchar_t path[MAX_PATH];
 	SilkShaderCase test;
 	ID3DBlob *cloth_bytecode = NULL;
-	ID3DBlob *cloth_correction_bytecode = NULL;
+	ID3DBlob *cloth_faces_bytecode = NULL;
+	ID3DBlob *cloth_projection_bytecode = NULL;
 	ID3DBlob **retained_bytecode;
 	size_t i;
 	int success = 0;
@@ -1442,14 +1460,17 @@ int main(void)
 		retained_bytecode = NULL;
 		if (strcmp(test.entry, "cloth_cs_main") == 0)
 			retained_bytecode = &cloth_bytecode;
-		else if (strcmp(test.entry, "cloth_correction_cs_main") == 0)
-			retained_bytecode = &cloth_correction_bytecode;
+		else if (strcmp(test.entry, "cloth_faces_cs_main") == 0)
+			retained_bytecode = &cloth_faces_bytecode;
+		else if (strcmp(test.entry, "cloth_projection_cs_main") == 0)
+			retained_bytecode = &cloth_projection_bytecode;
 		if (!silk_shadercheck_compile_shader_case(&test, retained_bytecode))
 			goto cleanup;
 	}
 
 	if (!silk_shadercheck_validate_rise_patch_neighbour_filter(cloth_bytecode) ||
-		!silk_shadercheck_validate_leg_patch_face_contact(cloth_bytecode, cloth_correction_bytecode))
+		!silk_shadercheck_validate_leg_patch_face_contact(
+			cloth_bytecode, cloth_faces_bytecode, cloth_projection_bytecode))
 		goto cleanup;
 
 	success = 1;
@@ -1457,7 +1478,9 @@ int main(void)
 cleanup:
 	if (cloth_bytecode != NULL)
 		cloth_bytecode->lpVtbl->Release(cloth_bytecode);
-	if (cloth_correction_bytecode != NULL)
-		cloth_correction_bytecode->lpVtbl->Release(cloth_correction_bytecode);
+	if (cloth_faces_bytecode != NULL)
+		cloth_faces_bytecode->lpVtbl->Release(cloth_faces_bytecode);
+	if (cloth_projection_bytecode != NULL)
+		cloth_projection_bytecode->lpVtbl->Release(cloth_projection_bytecode);
 	return success ? 0 : 1;
 }

@@ -391,44 +391,44 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 	return length_squared > 1.0e-16 ? normal * rsqrt(length_squared) : float3(0.0, 1.0, 0.0);
 }
 
-[numthreads(64, 1, 1)] void cloth_correction_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
+[numthreads(64, 1, 1)] void cloth_faces_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
+{
+	uint id = dispatch_id.x;
+	if (drag_enabled == 0u || stitch_patch_enabled != 0u || face_correction_pass != 1u)
+		return;
+	if (id == 0u)
+		silk_apply_leg_patch_face_correction();
+}
+
+[numthreads(64, 1, 1)] void cloth_projection_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
 {
 	uint id = dispatch_id.x;
 	if (drag_enabled == 0u || stitch_patch_enabled != 0u)
 		return;
-	if (face_correction_pass != 0u && drag_enabled != 0u && stitch_patch_enabled == 0u)
+	if (face_correction_pass == 2u)
 	{
-		if (face_correction_pass == 1u)
+		if (id < grid_stride && face_correction_state_read[0] != 0u)
 		{
-			if (id == 0u)
-				silk_apply_leg_patch_face_correction();
+			uint owner_leg = drag_index / grid_stride;
+			uint particle_id = owner_leg * grid_stride + id;
+			if (patch_weight(particle_id, owner_leg) > 0.0)
+				silk_project_patch_particle(particle_id, owner_leg, 1u - owner_leg);
 		}
-		else if (face_correction_pass == 2u)
+	}
+	else if (face_correction_pass == 3u)
+	{
+		if (id < grid_stride && face_correction_state_read[1] != 0u)
 		{
-			if (id < grid_stride && face_correction_state_read[0] != 0u)
+			uint owner_leg = drag_index / grid_stride;
+			uint particle_id = owner_leg * grid_stride + id;
+			if (patch_weight(particle_id, owner_leg) > 0.0)
 			{
-				uint owner_leg = drag_index / grid_stride;
-				uint particle_id = owner_leg * grid_stride + id;
-				if (patch_weight(particle_id, owner_leg) > 0.0)
-					silk_project_patch_particle(particle_id, owner_leg, 1u - owner_leg);
+				SilkParticle particle = destination_particles[particle_id];
+				particle.velocity.x = clamp(particle.velocity.x, -4.0, 4.0);
+				particle.velocity.z = clamp(particle.velocity.z, -4.0, 4.0);
+				destination_particles[particle_id] = particle;
 			}
 		}
-		else if (face_correction_pass == 3u)
-		{
-			if (id < grid_stride && face_correction_state_read[1] != 0u)
-			{
-				uint owner_leg = drag_index / grid_stride;
-				uint particle_id = owner_leg * grid_stride + id;
-				if (patch_weight(particle_id, owner_leg) > 0.0)
-				{
-					SilkParticle particle = destination_particles[particle_id];
-					particle.velocity.x = clamp(particle.velocity.x, -4.0, 4.0);
-					particle.velocity.z = clamp(particle.velocity.z, -4.0, 4.0);
-					destination_particles[particle_id] = particle;
-				}
-			}
-		}
-		return;
 	}
 }
 

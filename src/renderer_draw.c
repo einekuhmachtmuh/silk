@@ -45,12 +45,12 @@ static void silk_renderer_dispatch_cloth_correction(SilkRenderer *r, const SilkC
 
 	if (r == NULL || cb == NULL || r->context == NULL || r->cloth_cb == NULL ||
 		r->face_correction_state_buffer == NULL || r->face_correction_state_srv == NULL ||
-		r->face_correction_state_uav == NULL || r->cloth_correction_cs == NULL)
+		r->face_correction_state_uav == NULL || r->cloth_faces_cs == NULL || r->cloth_projection_cs == NULL)
 	{
 		OutputDebugStringA("Silk D3D11: face-correction dispatch has incomplete GPU resources.\n");
 		return;
 	}
-	ID3D11DeviceContext_CSSetShader(r->context, r->cloth_correction_cs, NULL, 0u);
+	ID3D11DeviceContext_CSSetShader(r->context, r->cloth_faces_cs, NULL, 0u);
 	correction_cb = *cb;
 
 	face_srvs[5] = r->leg_collider_srv;
@@ -73,6 +73,7 @@ static void silk_renderer_dispatch_cloth_correction(SilkRenderer *r, const SilkC
 		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 7u, null_srvs);
 		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 2u, null_uavs, NULL);
 
+		ID3D11DeviceContext_CSSetShader(r->context, r->cloth_projection_cs, NULL, 0u);
 		correction_cb.face_correction_pass = 2u;
 		ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->cloth_cb, 0u, NULL, &correction_cb, 0u, 0u);
 		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 7u, node_srvs);
@@ -80,6 +81,8 @@ static void silk_renderer_dispatch_cloth_correction(SilkRenderer *r, const SilkC
 		ID3D11DeviceContext_Dispatch(r->context, node_groups, 1u, 1u);
 		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 7u, null_srvs);
 		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 2u, null_uavs, NULL);
+		if (pass_index + 1u < 3u)
+			ID3D11DeviceContext_CSSetShader(r->context, r->cloth_faces_cs, NULL, 0u);
 	}
 
 	correction_cb.face_correction_pass = 3u;

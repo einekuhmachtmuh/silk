@@ -1169,16 +1169,28 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	if (!silk_renderer_is_hresult_ok("create cloth compute shader", hr))
 		goto fail;
 
-	failure_stage = "cloth correction compute shader bytecode loading";
-	hr = D3DReadFileToBlob(L"shader\\cloth_correction_cs_main.cso", &blob);
-	if (!silk_renderer_is_hresult_ok("load precompiled cloth correction compute shader", hr))
+	failure_stage = "cloth face-correction compute shader bytecode loading";
+	hr = D3DReadFileToBlob(L"shader\\cloth_faces_cs_main.cso", &blob);
+	if (!silk_renderer_is_hresult_ok("load precompiled cloth face-correction compute shader", hr))
 		goto fail;
-	failure_stage = "cloth correction compute shader object";
+	failure_stage = "cloth face-correction compute shader object";
 	hr = ID3D11Device_CreateComputeShader(
-		r->device, silk_renderer_get_blob_pointer(blob), silk_renderer_get_blob_size(blob), NULL, &r->cloth_correction_cs);
+		r->device, silk_renderer_get_blob_pointer(blob), silk_renderer_get_blob_size(blob), NULL, &r->cloth_faces_cs);
 	silk_renderer_release_blob(blob);
 	blob = NULL;
-	if (!silk_renderer_is_hresult_ok("create cloth correction compute shader", hr))
+	if (!silk_renderer_is_hresult_ok("create cloth face-correction compute shader", hr))
+		goto fail;
+
+	failure_stage = "cloth projection compute shader bytecode loading";
+	hr = D3DReadFileToBlob(L"shader\\cloth_projection_cs_main.cso", &blob);
+	if (!silk_renderer_is_hresult_ok("load precompiled cloth projection compute shader", hr))
+		goto fail;
+	failure_stage = "cloth projection compute shader object";
+	hr = ID3D11Device_CreateComputeShader(
+		r->device, silk_renderer_get_blob_pointer(blob), silk_renderer_get_blob_size(blob), NULL, &r->cloth_projection_cs);
+	silk_renderer_release_blob(blob);
+	blob = NULL;
+	if (!silk_renderer_is_hresult_ok("create cloth projection compute shader", hr))
 		goto fail;
 
 	memset(&cb_desc, 0, sizeof(cb_desc));
@@ -1359,7 +1371,8 @@ void silk_renderer_destroy(SilkRenderer *r)
 	SILK_RENDERER_SAFE_RELEASE(r->hem_ps);
 	SILK_RENDERER_SAFE_RELEASE(r->waistband_ps);
 	SILK_RENDERER_SAFE_RELEASE(r->cloth_cs);
-	SILK_RENDERER_SAFE_RELEASE(r->cloth_correction_cs);
+	SILK_RENDERER_SAFE_RELEASE(r->cloth_faces_cs);
+	SILK_RENDERER_SAFE_RELEASE(r->cloth_projection_cs);
 	SILK_RENDERER_SAFE_RELEASE(r->solid_layout);
 	SILK_RENDERER_SAFE_RELEASE(r->skirt_layout);
 	SILK_RENDERER_SAFE_RELEASE(r->stock_layout);
