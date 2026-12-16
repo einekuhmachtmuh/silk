@@ -96,6 +96,8 @@ $$
 
 vertex normal 是 incident face normals 的總和再正規化。這是 area-weighted normal（cross-product 長度等於平行四邊形面積），不是對各 face unit normal 做等權平均。週期 UV seam 的兩端 normal 相加後共用，但 vertex position 與 UV chart 不合併。同一物理位置可因 UV chart 不同而有多個 render vertices；若物理更新只改其中一份，rise seam 便會裂開。
 
+原始 Three.js `BufferGeometry.computeVertexNormals()` 只對 index buffer 中的 triangles 累加 face normals，之後仍遍歷整個 normal attribute 執行 normalization。其 `Vector3.normalize()` 以 `length() || 1` 作除數，所以未被任何 indexed triangle 引用的 vertex，其累積 normal `(0,0,0)` 正規化後仍是 `(0,0,0)`，不會被指定成任意單位方向。這一點對本頁很重要：`modalBriefs` 的 `fittedTriangle()` 會直接按 chart cell 取樣 skin vertices，即使該 cell 的 triangle 已從 skin index buffer 排除；因此「不參與 skin render topology」不等於「不會被 briefs fitted geometry 取樣」，而其 zero normal 會影響沿 normal 的 ease offset。
+
 對非退化 triangle，hit point 的 barycentric representation：
 
 $$
