@@ -207,6 +207,7 @@ bool silk_correct_patch_sample(uint vertex_a, uint vertex_b, uint vertex_c, uint
 	silk_move_patch_particle(vertex_b, correction);
 	if (participant_count == 3u)
 		silk_move_patch_particle(vertex_c, correction);
+	DeviceMemoryBarrier();
 	return true;
 }
 
@@ -350,6 +351,7 @@ void silk_apply_leg_patch_face_correction()
 					silk_project_patch_particle(particle_id, owner_leg, peer_leg);
 			}
 		}
+		DeviceMemoryBarrier();
 	}
 
 	if (any_touched)
@@ -533,6 +535,7 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 	float3 rest_position = particle.rest.xyz;
 	float3 displacement = particle.position.xyz - rest_position;
 	float3 neighbour_coupling = 0.0;
+	float3 neighbour_velocity_coupling = 0.0;
 	SilkParticle other;
 	float3 other_displacement;
 
@@ -541,32 +544,39 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 		other = source_particles[left];
 		other_displacement = other.position.xyz - other.rest.xyz;
 		neighbour_coupling += other_displacement - displacement;
+		neighbour_velocity_coupling += other.velocity.xyz - particle.velocity.xyz;
 	}
 	if (patch_weight(right, anchor_leg) > 0.0)
 	{
 		other = source_particles[right];
 		other_displacement = other.position.xyz - other.rest.xyz;
 		neighbour_coupling += other_displacement - displacement;
+		neighbour_velocity_coupling += other.velocity.xyz - particle.velocity.xyz;
 	}
 	if (patch_weight(down, anchor_leg) > 0.0)
 	{
 		other = source_particles[down];
 		other_displacement = other.position.xyz - other.rest.xyz;
 		neighbour_coupling += other_displacement - displacement;
+		neighbour_velocity_coupling += other.velocity.xyz - particle.velocity.xyz;
 	}
 	if (patch_weight(up, anchor_leg) > 0.0)
 	{
 		other = source_particles[up];
 		other_displacement = other.position.xyz - other.rest.xyz;
 		neighbour_coupling += other_displacement - displacement;
+		neighbour_velocity_coupling += other.velocity.xyz - particle.velocity.xyz;
 	}
 
 	float3 target = 0.0;
 	if (drag_enabled == 1)
 		target = float3(drag_x - drag_origin_x, drag_y - drag_origin_y, drag_z - drag_origin_z);
-	/* The four-neighbour grid Laplacian has spectral radius at most eight. */
-	float damping = drag_enabled == 1 ? 34.0 : 2.0 * sqrt(stiffness + 8.0 * drag_strength);
-	float3 force = (target * weight - displacement) * stiffness + neighbour_coupling * drag_strength;
+	/* Rayleigh damping fits the low/high graph modes to critical damping. */
+	float damping = drag_enabled == 1 ? 34.0 : 2.0 * sqrt(stiffness);
+	float damping_coupling =
+		drag_enabled == 1 ? 0.0 : (2.0 * sqrt(stiffness + 8.0 * drag_strength) - damping) / 8.0;
+	float3 force = (target * weight - displacement) * stiffness + neighbour_coupling * drag_strength +
+				   neighbour_velocity_coupling * damping_coupling;
 	float3 velocity = (particle.velocity.xyz + force * dt) * exp(-damping * dt);
 	float3 next_position = rest_position + displacement + velocity * dt;
 
