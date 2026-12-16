@@ -30,7 +30,7 @@ static void silk_renderer_dispatch_cloth_pass(SilkRenderer *r, const SilkClothCB
 
 static void silk_renderer_dispatch_cloth_correction(SilkRenderer *r, const SilkClothCB *cb)
 {
-	SilkClothCB correction_cb = *cb;
+	SilkClothCB correction_cb;
 	UINT initial_counts[2] = {0u, 0u};
 	const uint32_t initial_state[2] = {1u, 0u};
 	ID3D11ShaderResourceView *face_srvs[7] = {NULL, NULL, NULL, NULL, NULL, NULL, NULL};
@@ -50,6 +50,7 @@ static void silk_renderer_dispatch_cloth_correction(SilkRenderer *r, const SilkC
 		OutputDebugStringA("Silk D3D11: face-correction dispatch has incomplete GPU resources.\n");
 		return;
 	}
+	correction_cb = *cb;
 
 	face_srvs[5] = r->leg_collider_srv;
 	node_srvs[5] = r->leg_collider_srv;
