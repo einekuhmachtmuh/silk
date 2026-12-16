@@ -1299,24 +1299,10 @@ static int silk_shadercheck_write_bytecode(const SilkShaderCase *test, ID3DBlob 
 
 static int silk_shadercheck_compile_shader_case(const SilkShaderCase *test)
 {
-	static const UINT cloth_optimization_levels[] = {
-		D3DCOMPILE_OPTIMIZATION_LEVEL3,
-		D3DCOMPILE_OPTIMIZATION_LEVEL2
-	};
 	ID3DBlob *code = NULL;
 	ID3DBlob *errors = NULL;
-	UINT compile_flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
-	HRESULT hr = E_FAIL;
-	unsigned attempt;
-	unsigned attempt_count = strcmp(test->entry, "cloth_cs_main") == 0 ?
-									 (unsigned)(sizeof(cloth_optimization_levels) / sizeof(cloth_optimization_levels[0])) :
-									 1u;
-
-	for (attempt = 0u; attempt < attempt_count; ++attempt)
-	{
-		if (strcmp(test->entry, "cloth_cs_main") == 0)
-			compile_flags = D3DCOMPILE_ENABLE_STRICTNESS | cloth_optimization_levels[attempt];
-		hr = D3DCompileFromFile(test->file,
+	const UINT compile_flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
+	HRESULT hr = D3DCompileFromFile(test->file,
 								NULL,
 								D3D_COMPILE_STANDARD_FILE_INCLUDE,
 								test->entry,
@@ -1325,28 +1311,6 @@ static int silk_shadercheck_compile_shader_case(const SilkShaderCase *test)
 								0u,
 								&code,
 								&errors);
-		if (SUCCEEDED(hr))
-			break;
-
-		if (errors != NULL)
-		{
-			fprintf(stderr,
-					"FXC optimization level %u failed for %s: ",
-					attempt == 0u ? 3u : 2u,
-					test->entry);
-			fwrite(errors->lpVtbl->GetBufferPointer(errors), 1u, errors->lpVtbl->GetBufferSize(errors), stderr);
-			errors->lpVtbl->Release(errors);
-			errors = NULL;
-		}
-		if (code != NULL)
-		{
-			code->lpVtbl->Release(code);
-			code = NULL;
-		}
-		if (attempt + 1u < attempt_count)
-			fprintf(stderr, "Retrying cloth compute shader with FXC optimization level 2.\n");
-	}
-
 	if (FAILED(hr))
 	{
 		fprintf(stderr,
@@ -1356,13 +1320,13 @@ static int silk_shadercheck_compile_shader_case(const SilkShaderCase *test)
 				test->target,
 				(unsigned long)hr);
 		if (errors != NULL)
+			fwrite(errors->lpVtbl->GetBufferPointer(errors), 1u, errors->lpVtbl->GetBufferSize(errors), stderr);
+		if (errors != NULL)
 			errors->lpVtbl->Release(errors);
 		if (code != NULL)
 			code->lpVtbl->Release(code);
 		return 0;
 	}
-	if (attempt > 0u)
-		printf("FXC fallback: %s compiled at optimization level 2.\n", test->entry);
 	printf("HLSL OK: %ls / %s / %s (%zu bytes)\n",
 		   test->file,
 		   test->entry,
