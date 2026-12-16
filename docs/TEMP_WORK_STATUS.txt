@@ -91,3 +91,9 @@ The final Windows UCRT64 CI for fence wait hardening completed successfully: run
 All steps succeeded: UCRT64 setup, bash -n scripts/build.sh, build/package of src/main.c and src/renderer.c with C11/O3/Wall/Wextra/Werror, D3D12/DXGI link, objdump runtime DLL import verification, package layout, artifact upload and cleanup.
 Artifact: silk-native-d3d12-ucrt64, ID 16969535113, 31,656 bytes, SHA-256 d56f048806001e409728434046ec228d318d09c2e7a76381d79d42fee8761906.
 Build log reports no MinGW/MSYS2 runtime DLL imports. This is compile/link/package evidence only; no GUI execution outside MSYS2, RTX 4060 device test, or device-removal runtime fault injection was performed.
+
+
+2026-12-16 Asia/Taipei
+Work unit completed:
+Rewrote docs/LAST_WORK_REPORT.md completely for the fence synchronization work unit (commit 1cf869a3e2814afd78af46f5931d7416ee9546c6). The report records the exact source changes, canonical HTML review range, known D3D11 reference gaps, latest successful UCRT64 CI run 49732704029, artifact 16969535113 and the explicit lack of RTX 4060/runtime/device-removal fault-injection validation.
+Current status: source change compiles and packages successfully under Windows MSYS2 UCRT64 CI; the branch remains clear-only D3D12 bootstrap. Portable launch outside MSYS2, actual RTX 4060 FL12_2/SM6.5, DRED and GPU runtime tests remain outstanding.
