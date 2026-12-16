@@ -436,7 +436,7 @@ $`p_i^{n+1}=p_i^{rest}+d_i+v_i^{n+1}\Delta t`$
 2. Native 的普通 patch 使用固定 4-neighbour stencil；rise 使用 stitch graph adjacency。普通 patch 的 compute gather 與 rise representative gather 都在 GPU ping-pong buffers 更新，不是 HTML CPU sequential update。
 3. **Face correction ordering 與 FXC kernel isolation**：HTML 五種 face samples 依 AB、AC、AD、ABD、ACD 順序 serial in-place 更新共用 vertices。Native 保留每個 face 內的 sample 次序，再以 `2*row+rawColumn` 分 wave；同一 wave 內 faces 不共用 vertices，而任何共享 vertex 的兩個 faces 其 wave key 順序與 HTML row-major 順序一致。每個 wave 結束以 `DeviceMemoryBarrierWithGroupSync()` 排序 UAV writes；此排程要求 unwrapped patch column span 小於 `grid_u`，C renderer 會驗證。renderer 仍保留最多三輪、early-exit state 與每輪末 node projection；projection 只 dispatch patch rectangle，最後一輪合併 velocity clamp，並保留 duplicate seam node。face correction 與 node projection 仍以獨立 `cloth_faces_cs_main`、`cloth_projection_cs_main` 編譯，避免一般 integration、rise stitch 與 face correction 共處同一大型 FXC call graph。普通 spring integration 仍為 GPU ping-pong，整體 solver 仍非逐步數值等價。
 4. `drag_enabled=2` 是 release settling 狀態：compute target 設零，但仍執行 spring/coupling 與 face correction，約 0.98 秒後才結束 patch；不是立即把粒子設回 rest。普通 patch release 改用上述 Rayleigh damping，以抑制局部高頻回彈；這是離散 solver 的數值控制，不是量測材料本構參數。完全結束後下一次 draw 以 `drag_enabled=0` 將 position 重設 rest。
-5. Native shader 未實作 reference 的完整 strain scalar 更新、stretch state buffer、reflex pose、skin contact deformation／damage branches。stocking shader 的 elongation 是即時由 across/up neighbor length ratio 取最大值計算，並非 reference 的 area/axial/load 組合。
+5. Native `stocking.hlsl:evaluate_stocking_strain()` 已依 reference 計算 ordinary patch 的 area ratio、axial ratio 與 anchor `loadWeight` 組合，以及 rise patch 的 adjacency extension/load scalar；但它是在 VS 即時計算，並無 reference 式持久 stretch-state buffer。該函式先檢查 drag 狀態與 anchor validity，再檢查 chart、row 與 patch distance，非作用中的 vertex 會在 area／axial 計算前返回。`reflex pose/body balance` 仍未實作；`updateContactSkin()` 的 hole-relief branch 則因專案不做 tear/hole 而排除。
 6. wind_strength 傳入 stocking compute CB 為 0；目前 stocking compute 不施加 wind force。
 
 ## 9. HLSL 材質與顯示實作
@@ -568,7 +568,7 @@ Makefile 將 C source 編成 silk_native.exe，編譯 flags 包含 C11、O3、Wa
 
 本次以 branch HEAD `515ec637fcc3f6b05308d3b0a1ad4e8dcbb1da1e` 與 `tests/debug-run.log` 為起點，重新核對下列差異。Debug log 中 `scene.skirt_update.cpu` 約 23–27 ms/sample、`skirt.mesh_flush.cpu` 約 17–20 ms/sample；這些是巢狀 CPU scopes，不能相加。原 log 沒有任何 `[PERF][GPU]` row。核對 renderer 初始化與 timestamp call sites 後，確認 `silk_renderer_init()` 原先未建立 `debug_gpu_profiler`，所以 GPU timer macros 雖已存在，實際上因 profiler pointer 為 NULL 而不執行。本次加入 Debug-only init/destroy，並為 skirt flush 增加 panel／outer normals／hem／waistband 子計時。
 
-本次也將原始 `updateMeshStrain()` 的 area ratio、axial ratio 及 loadWeight 計算移至 stocking vertex shader，使用現有 cloth constant buffer、particle SRV 與 stitch adjacency SRV；ordinary patch 的 loadWeight 在 VS 依原公式解析計算，rise patch 使用已建立的 shared-stitch adjacency 和 `SilkStitchNode.load_weight`。公式與 scope 的差異仍列於表中，不以「同一個公式」推論整個 reference/native state 已完全相同。
+本次也將原始 `updateMeshStrain()` 的 area ratio、axial ratio 及 loadWeight 計算移至 stocking vertex shader，使用現有 cloth constant buffer、particle SRV 與 stitch adjacency SRV；ordinary patch 的 loadWeight 在 VS 依 reference 的 patch-distance 權重計算，rise patch 使用已建立的 shared-stitch adjacency 和 `SilkStitchNode.load_weight`。後續再把 drag/anchor/chart/row/radius checks 前置，避免 idle 或 patch 外 vertex 執行 area／axial strain 計算。公式與 scope 的差異仍列於表中，不以「同一個公式」推論整個 reference/native state 已完全相同。
 
 以下以 `SILK_REF.md` `14` 的函式契約為索引。標記含義：
 - **有對應**：找到實際 native code；不代表數值已驗證等價。
@@ -591,8 +591,8 @@ Makefile 將 C source 編成 silk_native.exe，編譯 flags 包含 C11、O3、Wa
 | `14.7` spring/damping/coupling | `renderer_draw.c:31–114`、`cloth_cs.hlsl:359–542` | 部分／替代；相似常數，但改成 GPU gather/ping-pong，狀態更新順序不同。 |
 | `14.7` radial own/peer collision | `geometry.c:577–662`、`cloth_cs.hlsl:116–172, 359–542` | 有對應；離散 row/radial interpolation 與 padding .005/.010。 |
 | `14.7` face-interior correction | `cloth_cs.hlsl:175–353`、`renderer_draw.c:31–89`、`shadercheck.c:467–1191` | 已按 HTML 的五個 samples 與 face traversal order 原地更新；renderer 以三輪 face pass + node projection dispatch 保留最多三輪、early exit 與每輪末 node projection。每輪 face dispatch 僅一個有效 invocation，避免 shared-vertex UAV write race。普通 spring path 仍 ping-pong。 |
-| `14.7` strain attribute / load strain | `stocking.hlsl:evaluate_stocking_strain()`、`renderer_draw.c` stocking VS bindings | 部分／替代；ordinary patch 已依 reference 的 tangent-frame area ratio、最大 axial ratio、anchor displacement 與 `loadWeight` 方程即時計算；rise patch 透過 shared-stitch adjacency 取鄰邊最大伸長並加 `0.95·load·node.load_weight`。VS 不建立 CPU-side stretch buffer，且 ordinary patch 的 load anchor 仍是 native pick 的最大 barycentric 權重頂點，而非 HTML `legPatch` 的 rounded UV center；rise graph 的 current particle displacement 亦不完全等於 HTML 的 `rest + dx/dy/dz`。 |
-| `14.7` reflex pose / body balance | 本次範圍未找到相應 runtime solver | 未見實作。 |
+| `14.7` strain attribute / load strain | `stocking.hlsl:evaluate_stocking_strain()`、`renderer_draw.c` stocking VS bindings | 部分／替代；ordinary patch 已依 reference 的 tangent-frame area ratio、最大 axial ratio、anchor displacement 與 `loadWeight` 方程即時計算；drag disabled、anchor invalid、非目標 chart、row 外或 patch distance 外的 vertex 會在 area／axial 計算前 early-out。rise patch 透過 shared-stitch adjacency 取鄰邊最大伸長並加 `0.95·load·node.load_weight`。VS 不建立 CPU-side stretch buffer，且 ordinary patch 的 load anchor 仍是 native pick 的最大 barycentric 權重頂點，而非 HTML `legPatch` 的 rounded UV center；rise graph 的 current particle displacement 亦不完全等於 HTML 的 `rest + dx/dy/dz`。 |
+| `14.7` reflex pose / body balance | HTML `tickReflex()`／`setLegPose()`；native `geometry.c` body/leg mesh、`scene.c`、`renderer.c` | 未見等價實作。HTML pose 同步改兩腿的 calm/rest/skin state、保留 live cloth patch displacement、更新 collider row centers、skin/cloth normals、seams 與 bounds，並連動 body balance。Native 雖有兩張腿部 body charts 與 stocking particles，但沒有 HTML 對應的 per-leg calm pose snapshots／pose-row 狀態及同一 pose update 的 mesh、particle rest/current、collider、bounds／camera 同步管線；單獨移動 world matrix 或 particles 會造成 picking／碰撞／skin 不一致，因此不以近似 torso rotation 冒充完成。 |
 | `14.7` contact skin deformation | `silk.html:updateContactSkin()`；native `solid.hlsl` | 依專案限制排除；reference 函式在 `!leg.holes.length || patch.rise` 時直接返回。本專案不做 tear/hole，因此該動態 skin-relief 分支在指定功能範圍內不可達，不應移植。 |
 | `14.8` fitted skirt rest mesh | `geometry.c:1142–1498` | 有對應；依 hull/fold/waist fit 建 rest mesh。 |
 | `14.8` low-res drape + high-res render map | `skirt.c:903–991` | 有對應；162×19 solver 對應 577×37 render mesh，每 vertex 四 node weights。 |
@@ -614,13 +614,13 @@ Shader build-time compilation 的官方依據：Microsoft Learn, [Compiling Shad
 
 1. **畫面等價**：per-leg yaw ordering 與 DoubleSide back/front pass 已依 HTML draw semantics 實作；但沒有逐相機角度截圖比對，material coverage、pile density、hem shadow、close-up texture quality 與兩個面向的實際 alpha 疊色仍未驗證。
 2. **物理等價**：新增 WARP regression 比對合成多重重疊 face samples 的 serial correction position／velocity，並檢查 release damping base equation；本次 strain 方程已依 reference 的 area／axial／loadWeight 定義改寫，但尚無針對 reference/native 每個 1/90 s state 的 GPU／CPU numerical diff。仍未對真實 pose 逐步比較 position、velocity、contact field、normal、stretch、render vertex；也未以目標 GPU 重拍 `test11_3.png` 的相同相機與拖曳軌跡。
-3. **效能最大化**：演算法結構已把單 lane face traversal 改成 vertex-disjoint wavefront、把 projection dispatch 限縮至 patch rectangle、把 final velocity clamp 合併進第三次 projection，並跨兩個 half-steps 重用 patch weights。本次修正 Debug GPU profiler 的 renderer init/destroy 接線，並把 skirt panel、hem、waistband 的獨立頂點工作分成四個 CPU job ranges；新子計時可在下一次執行中區分 panel、outer normals、hem、waistband 的成本。但本次沒有目標 GPU 前後測量，無法宣稱 frame time／FPS 已改善。wave barriers、groupshared reduction、cache／bank 行為、GPU bandwidth、mesh normal accumulation 與 frame time 仍待目標硬體測量，不能宣稱效能已達最大化。
-4. **UCRT／獨立執行**：Windows UCRT64 Actions [#774](https://github.com/einekuhmachtmuh/silk/actions/runs/49701536841) 在 source commit `3b909ef82c2b21481762237c83773568b1735184` 通過 format、`scripts/build.sh release`、13 個 FXC O3 entrypoints、WARP regressions、C tests、`make verify` 及 package；但因 workflow 的 incremental-shader check 仍期待 11 個 entrypoints，該 run 最後只在此計數檢查失敗（實際收到 13）。CI 預期數已更新為 13，Windows UCRT64 Actions [#775](https://github.com/einekuhmachtmuh/silk/actions/runs/49701922195) 對 formatter commit `5f71dc5ee2429cd340b59ebfccd23b23a471baf1` 全程成功：style、release build/package、三段 incremental-shader regression、portable artifact upload 均為 success。`make verify` 輸出 `No MinGW/MSYS2 runtime DLL imports detected.`，執行檔仍正常依賴 Windows API、D3D11 與 D3DCompiler 等系統元件。
+3. **效能最大化**：演算法結構已把單 lane face traversal 改成 vertex-disjoint wavefront、把 projection dispatch 限縮至 patch rectangle、把 final velocity clamp 合併進第三次 projection，並跨兩個 half-steps 重用 patch weights。本次修正 Debug GPU profiler 的 renderer init/destroy 接線，並把 skirt panel、hem、waistband 的獨立頂點工作分成四個 CPU job ranges；strain shader 也會在 idle／patch 外 vertex early-out。Windows UCRT64 Actions [#49779848634](https://github.com/einekuhmachtmuh/silk/actions/runs/49779848634) 已成功完成 format、Release build/package、incremental shader compilation、portable artifact upload、Debug instrumentation 與測試；但沒有目標 GPU 前後測量，無法宣稱 frame time／FPS 已改善。wave barriers、groupshared reduction、cache／bank 行為、GPU bandwidth、mesh normal accumulation 與 frame time 仍待目標硬體測量，不能宣稱效能已達最大化。
+4. **UCRT／獨立執行**：Windows UCRT64 Actions [#49779848634](https://github.com/einekuhmachtmuh/silk/actions/runs/49779848634) 對 source commit `795b63401c05dbba7c469133f3f1a037c4f2ab89` 完整成功；workflow 最後建立 Allman formatter commit `8b57ffcad0659669fbe7e976a048af2d7738589f`，目前 branch HEAD 即此 commit。style、Release build/package、stocking VS/PS 及其他 HLSL entrypoints、incremental-shader regression、portable artifact upload、Debug instrumentation、WARP regressions 與 C tests 全部 success。`make verify` 輸出 `No MinGW/MSYS2 runtime DLL imports detected.`；artifact `silk-native-windows-ucrt64`（17 files，548,353 bytes）已上傳，從上述 Actions run 可下載。執行檔仍正常依賴 Windows API、D3D11 與 D3DCompiler 等系統元件。
 5. **完整例外／錯誤覆蓋**：已看到多數核心 D3D/WIC/scene errors 的記錄路徑，但仍有 Win32 API 詳細錯誤、geometry 局部失敗傳遞及全面 data validation 的缺口。
 
 ## 14. Source index
 
-以下程式碼連結固定至本次通過 UCRT64 CI 的 source commit `5f71dc5ee2429cd340b59ebfccd23b23a471baf1`；尚會隨本分支更新的文件連結使用 branch 路徑。
+未在本次修改的歷史程式碼索引仍固定至既有驗證 commit `5f71dc5ee2429cd340b59ebfccd23b23a471baf1`；本次修改的檔案則使用 `native-d3d11-foundation` branch 路徑。
 
 - [app.h](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/app.h)
 - [silk_types.h](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/silk_types.h)
@@ -636,8 +636,8 @@ Shader build-time compilation 的官方依據：Microsoft Learn, [Compiling Shad
 - [jobs.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/jobs.c)
 - [geometry.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/geometry.c)
 - [stitch.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/stitch.c)
-- [skirt.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/skirt.c)
-- [renderer.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/renderer.c)（stocking rasterizer states 與 release handling）
+- [skirt.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/skirt.c)
+- [renderer.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer.c)（stocking rasterizer states、release handling 與 Debug GPU profiler lifecycle）
 - [renderer.h](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer.h)
 - [renderer_draw.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer_draw.c)（stocking back/front passes 與 frame draw）
 - [renderer_pick.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/renderer_pick.c)
@@ -645,7 +645,7 @@ Shader build-time compilation 的官方依據：Microsoft Learn, [Compiling Shad
 - [wool.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/wool.c)
 - [cloth_cs.hlsl](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/cloth_cs.hlsl)
 - [shadercheck.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/tools/shadercheck.c)（radial collider 與 face-contact WARP regressions）
-- [stocking.hlsl](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/shaders/stocking.hlsl)
+- [stocking.hlsl](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/stocking.hlsl)
 - [solid.hlsl](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/shaders/solid.hlsl)
 - [skirt.hlsl](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/shaders/skirt.hlsl)
 - [Makefile](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/Makefile)
