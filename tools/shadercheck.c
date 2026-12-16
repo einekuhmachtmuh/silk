@@ -587,6 +587,9 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 	ID3D11ShaderResourceView *input_srvs[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
 	ID3D11Buffer *output_buffer = NULL;
 	ID3D11UnorderedAccessView *output_uav = NULL;
+	ID3D11Buffer *face_state_buffer = NULL;
+	ID3D11ShaderResourceView *face_state_srv = NULL;
+	ID3D11UnorderedAccessView *face_state_uav = NULL;
 	ID3D11Buffer *constant_buffer = NULL;
 	ID3D11Buffer *staging_buffer = NULL;
 	ID3D11ComputeShader *compute_shader = NULL;
@@ -601,7 +604,7 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 	D3D11_SUBRESOURCE_DATA constant_data;
 	D3D_FEATURE_LEVEL feature_level;
 	UINT initial_count = 0u;
-	ID3D11ShaderResourceView *null_srvs[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
+	ID3D11ShaderResourceView *null_srvs[7] = {NULL, NULL, NULL, NULL, NULL, NULL, NULL};
 	ID3D11UnorderedAccessView *null_uav = NULL;
 	HRESULT hr;
 	int success = 0;
@@ -700,6 +703,47 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 	{
 		fprintf(stderr, "WARP face-contact output UAV creation failed (0x%08lx).\n", (unsigned long)hr);
 		goto cleanup;
+	}
+
+	{
+		const uint32_t initial_state[2] = {1u, 0u};
+		D3D11_SHADER_RESOURCE_VIEW_DESC state_srv_desc;
+		D3D11_BUFFER_DESC state_buffer_desc;
+		D3D11_SUBRESOURCE_DATA state_initial_data;
+
+		memset(&state_buffer_desc, 0, sizeof(state_buffer_desc));
+		memset(&state_initial_data, 0, sizeof(state_initial_data));
+		memset(&state_srv_desc, 0, sizeof(state_srv_desc));
+		state_buffer_desc.ByteWidth = sizeof(initial_state);
+		state_buffer_desc.Usage = D3D11_USAGE_DEFAULT;
+		state_buffer_desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
+		state_buffer_desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+		state_buffer_desc.StructureByteStride = sizeof(uint32_t);
+		state_initial_data.pSysMem = initial_state;
+		hr = ID3D11Device_CreateBuffer(device, &state_buffer_desc, &state_initial_data, &face_state_buffer);
+		if (FAILED(hr))
+		{
+			fprintf(stderr, "WARP face-contact state buffer creation failed (0x%08lx).\n", (unsigned long)hr);
+			goto cleanup;
+		}
+		state_srv_desc.Format = DXGI_FORMAT_UNKNOWN;
+		state_srv_desc.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
+		state_srv_desc.Buffer.NumElements = 2u;
+		hr = ID3D11Device_CreateShaderResourceView(
+			device, (ID3D11Resource *)face_state_buffer, &state_srv_desc, &face_state_srv);
+		if (FAILED(hr))
+		{
+			fprintf(stderr, "WARP face-contact state SRV creation failed (0x%08lx).\n", (unsigned long)hr);
+			goto cleanup;
+		}
+		uav_desc.Buffer.NumElements = 2u;
+		hr = ID3D11Device_CreateUnorderedAccessView(
+			device, (ID3D11Resource *)face_state_buffer, &uav_desc, &face_state_uav);
+		if (FAILED(hr))
+		{
+			fprintf(stderr, "WARP face-contact state UAV creation failed (0x%08lx).\n", (unsigned long)hr);
+			goto cleanup;
+		}
 	}
 
 	memset(&constant_desc, 0, sizeof(constant_desc));
@@ -1053,21 +1097,57 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 		memcpy(expected, particles, sizeof(expected));
 		silk_shadercheck_face_contact_reference(
 			expected, grid_u, grid_v, grid_stride, cb.drag_index, cb.drag_u, cb.drag_v, cb.drag_radius, cb.dt, 0.25f);
-
-		ID3D11DeviceContext_UpdateSubresource(
-			context, (ID3D11Resource *)input_buffers[5], 0u, NULL, colliders, 0u, 0u);
-		ID3D11DeviceContext_UpdateSubresource(
-			context, (ID3D11Resource *)output_buffer, 0u, NULL, particles, 0u, 0u);
-		ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
+ 
 		{
-			ID3D11ShaderResourceView *correction_srvs[6] = {NULL, NULL, NULL, NULL, NULL, input_srvs[5]};
+			const uint32_t initial_state[2] = {1u, 0u};
+			UINT initial_counts[2] = {0u, 0u};
+			ID3D11ShaderResourceView *face_srvs[7] = {
+				NULL, NULL, NULL, NULL, NULL, input_srvs[5], NULL};
+			ID3D11ShaderResourceView *node_srvs[7] = {
+				NULL, NULL, NULL, NULL, NULL, input_srvs[5], face_state_srv};
+			ID3D11UnorderedAccessView *face_uavs[2] = {output_uav, face_state_uav};
+			ID3D11UnorderedAccessView *node_uavs[2] = {output_uav, NULL};
+			ID3D11UnorderedAccessView *null_uavs[2] = {NULL, NULL};
+			uint32_t pass_index;
+
+			ID3D11DeviceContext_UpdateSubresource(
+				context, (ID3D11Resource *)input_buffers[5], 0u, NULL, colliders, 0u, 0u);
+			ID3D11DeviceContext_UpdateSubresource(
+				context, (ID3D11Resource *)output_buffer, 0u, NULL, particles, 0u, 0u);
+			ID3D11DeviceContext_UpdateSubresource(
+				context, (ID3D11Resource *)face_state_buffer, 0u, NULL, initial_state, 0u, 0u);
 			ID3D11DeviceContext_CSSetShader(context, compute_shader, NULL, 0u);
 			ID3D11DeviceContext_CSSetConstantBuffers(context, 0u, 1u, &constant_buffer);
-			ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, correction_srvs);
-			ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &output_uav, &initial_count);
+
+			for (pass_index = 0u; pass_index < 3u; ++pass_index)
+			{
+				cb.face_correction_pass = 1u;
+				ID3D11DeviceContext_UpdateSubresource(
+					context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
+				ID3D11DeviceContext_CSSetShaderResources(context, 0u, 7u, face_srvs);
+				ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 2u, face_uavs, initial_counts);
+				ID3D11DeviceContext_Dispatch(context, 1u, 1u, 1u);
+				ID3D11DeviceContext_CSSetShaderResources(context, 0u, 7u, null_srvs);
+				ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 2u, null_uavs, NULL);
+
+				cb.face_correction_pass = 2u;
+				ID3D11DeviceContext_UpdateSubresource(
+					context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
+				ID3D11DeviceContext_CSSetShaderResources(context, 0u, 7u, node_srvs);
+				ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 2u, node_uavs, initial_counts);
+				ID3D11DeviceContext_Dispatch(context, 1u, 1u, 1u);
+				ID3D11DeviceContext_CSSetShaderResources(context, 0u, 7u, null_srvs);
+				ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 2u, null_uavs, NULL);
+			}
+
+			cb.face_correction_pass = 3u;
+			ID3D11DeviceContext_UpdateSubresource(
+				context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
+			ID3D11DeviceContext_CSSetShaderResources(context, 0u, 7u, node_srvs);
+			ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 2u, node_uavs, initial_counts);
 			ID3D11DeviceContext_Dispatch(context, 1u, 1u, 1u);
-			ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, null_srvs);
-			ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &null_uav, NULL);
+			ID3D11DeviceContext_CSSetShaderResources(context, 0u, 7u, null_srvs);
+			ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 2u, null_uavs, NULL);
 			ID3D11DeviceContext_CSSetShader(context, NULL, NULL, 0u);
 		}
 		ID3D11DeviceContext_CopyResource(context, (ID3D11Resource *)staging_buffer, (ID3D11Resource *)output_buffer);
@@ -1114,8 +1194,11 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 cleanup:
 	if (context != NULL)
 	{
-		ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, null_srvs);
-		ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &null_uav, NULL);
+		ID3D11DeviceContext_CSSetShaderResources(context, 0u, 7u, null_srvs);
+		{
+			ID3D11UnorderedAccessView *null_uavs[2] = {NULL, NULL};
+			ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 2u, null_uavs, NULL);
+		}
 	}
 	for (i = 0u; i < 6u; ++i)
 	{
@@ -1130,6 +1213,12 @@ cleanup:
 		ID3D11Buffer_Release(constant_buffer);
 	if (output_uav != NULL)
 		ID3D11UnorderedAccessView_Release(output_uav);
+	if (face_state_uav != NULL)
+		ID3D11UnorderedAccessView_Release(face_state_uav);
+	if (face_state_srv != NULL)
+		ID3D11ShaderResourceView_Release(face_state_srv);
+	if (face_state_buffer != NULL)
+		ID3D11Buffer_Release(face_state_buffer);
 	if (output_buffer != NULL)
 		ID3D11Buffer_Release(output_buffer);
 	if (compute_shader != NULL)
