@@ -471,13 +471,17 @@ static int silk_renderer_create_face_correction_state(SilkRenderer *r)
 		return 0;
 	if (!silk_renderer_is_hresult_ok(
 			"create face-correction state SRV",
-			ID3D11Device_CreateShaderResourceView(
-				r->device, (ID3D11Resource *)r->face_correction_state_buffer, &srv_desc, &r->face_correction_state_srv)))
+			ID3D11Device_CreateShaderResourceView(r->device,
+												  (ID3D11Resource *)r->face_correction_state_buffer,
+												  &srv_desc,
+												  &r->face_correction_state_srv)))
 		goto fail;
 	if (!silk_renderer_is_hresult_ok(
 			"create face-correction state UAV",
-			ID3D11Device_CreateUnorderedAccessView(
-				r->device, (ID3D11Resource *)r->face_correction_state_buffer, &uav_desc, &r->face_correction_state_uav)))
+			ID3D11Device_CreateUnorderedAccessView(r->device,
+												   (ID3D11Resource *)r->face_correction_state_buffer,
+												   &uav_desc,
+												   &r->face_correction_state_uav)))
 		goto fail;
 	return 1;
 
@@ -1186,8 +1190,11 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	if (!silk_renderer_is_hresult_ok("load precompiled cloth projection compute shader", hr))
 		goto fail;
 	failure_stage = "cloth projection compute shader object";
-	hr = ID3D11Device_CreateComputeShader(
-		r->device, silk_renderer_get_blob_pointer(blob), silk_renderer_get_blob_size(blob), NULL, &r->cloth_projection_cs);
+	hr = ID3D11Device_CreateComputeShader(r->device,
+										  silk_renderer_get_blob_pointer(blob),
+										  silk_renderer_get_blob_size(blob),
+										  NULL,
+										  &r->cloth_projection_cs);
 	silk_renderer_release_blob(blob);
 	blob = NULL;
 	if (!silk_renderer_is_hresult_ok("create cloth projection compute shader", hr))

@@ -315,13 +315,13 @@ cleanup:
 }
 
 static float silk_shadercheck_patch_weight(uint32_t particle_id,
-												 uint32_t anchor_leg,
-												 uint32_t grid_u,
-												 uint32_t grid_v,
-												 uint32_t grid_stride,
-												 float drag_u,
-												 float drag_v,
-												 float drag_radius)
+										   uint32_t anchor_leg,
+										   uint32_t grid_u,
+										   uint32_t grid_v,
+										   uint32_t grid_stride,
+										   float drag_u,
+										   float drag_v,
+										   float drag_radius)
 {
 	const uint32_t leg = particle_id / grid_stride;
 	const uint32_t local = particle_id - leg * grid_stride;
@@ -419,17 +419,17 @@ static int silk_shadercheck_move_contact_sample(
 }
 
 static int silk_shadercheck_correct_patch_face(SilkParticle *particles,
-												uint32_t face_row,
-												uint32_t face_column,
-												uint32_t grid_u,
-												uint32_t grid_v,
-												uint32_t grid_stride,
-												uint32_t anchor_leg,
-												float drag_u,
-												float drag_v,
-												float drag_radius,
-												float dt,
-												float peer_radius)
+											   uint32_t face_row,
+											   uint32_t face_column,
+											   uint32_t grid_u,
+											   uint32_t grid_v,
+											   uint32_t grid_stride,
+											   uint32_t anchor_leg,
+											   float drag_u,
+											   float drag_v,
+											   float drag_radius,
+											   float dt,
+											   float peer_radius)
 {
 	const uint32_t columns = grid_u + 1u;
 	const uint32_t base = anchor_leg * grid_stride;
@@ -478,8 +478,8 @@ static void silk_shadercheck_face_contact_reference(SilkParticle *particles,
 	const uint32_t anchor_leg = drag_index / grid_stride;
 	const uint32_t center_column = (uint32_t)floorf(drag_u * (float)grid_u + 0.5f) % grid_u;
 	const uint32_t center_row = (uint32_t)floorf(drag_v * (float)grid_v + 0.5f);
-	const uint32_t column_radius = (uint32_t)ceilf((float)grid_u * fminf(0.68f, 2.6f * drag_radius) /
-											  (2.0f * SILK_MATH_PI * drag_radius));
+	const uint32_t column_radius =
+		(uint32_t)ceilf((float)grid_u * fminf(0.68f, 2.6f * drag_radius) / (2.0f * SILK_MATH_PI * drag_radius));
 	const uint32_t row_radius = (uint32_t)ceilf((float)grid_v * 0.73f / 3.92f);
 	const uint32_t first_row = center_row > row_radius ? center_row - row_radius : 1u;
 	const uint32_t last_row = center_row + row_radius < grid_v ? center_row + row_radius : grid_v - 1u;
@@ -567,7 +567,9 @@ static void silk_shadercheck_face_contact_reference(SilkParticle *particles,
 	}
 }
 
-static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode, ID3DBlob *face_bytecode, ID3DBlob *projection_bytecode)
+static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode,
+															ID3DBlob *face_bytecode,
+															ID3DBlob *projection_bytecode)
 {
 	enum
 	{
@@ -859,8 +861,7 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode, 
 		const SilkParticle *result = (const SilkParticle *)mapped.pData;
 		const float release_damping = 2.0f * sqrtf(cb.stiffness);
 		const float expected_velocity = -115.0f * cb.dt * expf(-release_damping * cb.dt);
-		if (result[6u].position[0] >= 0.19999f ||
-			fabsf(result[6u].velocity[0] - expected_velocity) > 2.0e-4f)
+		if (result[6u].position[0] >= 0.19999f || fabsf(result[6u].velocity[0] - expected_velocity) > 2.0e-4f)
 		{
 			fprintf(stderr,
 					"WARP release recovery mismatch: position %.7f, velocity %.7f, expected %.7f.\n",
@@ -883,8 +884,7 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode, 
 		const uint32_t neighbour_ids[4] = {
 			particle_id - 1u, particle_id + 1u, particle_id - (grid_u + 1u), particle_id + (grid_u + 1u)};
 		const float alpha = 2.0f * sqrtf(cb.stiffness);
-		const float beta =
-			(2.0f * sqrtf(cb.stiffness + 8.0f * cb.drag_strength) - alpha) / 8.0f;
+		const float beta = (2.0f * sqrtf(cb.stiffness + 8.0f * cb.drag_strength) - alpha) / 8.0f;
 		float neighbour_velocity_sum = 0.0f;
 		uint32_t neighbour_count = 0u;
 
@@ -899,14 +899,8 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode, 
 		particles[particle_id].velocity[0] = 1.0f;
 		for (i = 0u; i < 4u; ++i)
 		{
-			if (silk_shadercheck_patch_weight(neighbour_ids[i],
-											  0u,
-											  grid_u,
-											  grid_v,
-											  grid_stride,
-											  cb.drag_u,
-											  cb.drag_v,
-											  cb.drag_radius) > 0.0f)
+			if (silk_shadercheck_patch_weight(
+					neighbour_ids[i], 0u, grid_u, grid_v, grid_stride, cb.drag_u, cb.drag_v, cb.drag_radius) > 0.0f)
 			{
 				neighbour_velocity_sum -= 1.0f;
 				neighbour_count++;
@@ -922,8 +916,7 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode, 
 		cb.drag_x = 0.0f;
 		cb.drag_strength = 110.0f;
 		cb.stiffness = 245.0f;
-		ID3D11DeviceContext_UpdateSubresource(
-			context, (ID3D11Resource *)input_buffers[0], 0u, NULL, particles, 0u, 0u);
+		ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)input_buffers[0], 0u, NULL, particles, 0u, 0u);
 		ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
 		ID3D11DeviceContext_CSSetShader(context, compute_shader, NULL, 0u);
 		ID3D11DeviceContext_CSSetConstantBuffers(context, 0u, 1u, &constant_buffer);
@@ -943,8 +936,7 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode, 
 		}
 		{
 			const SilkParticle *result = (const SilkParticle *)mapped.pData;
-			const float expected_velocity =
-				(1.0f + beta * neighbour_velocity_sum * cb.dt) * expf(-alpha * cb.dt);
+			const float expected_velocity = (1.0f + beta * neighbour_velocity_sum * cb.dt) * expf(-alpha * cb.dt);
 			if (fabsf(result[particle_id].velocity[0] - expected_velocity) > 2.0e-4f)
 			{
 				fprintf(stderr,
@@ -1119,14 +1111,12 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode, 
 		memcpy(expected, particles, sizeof(expected));
 		silk_shadercheck_face_contact_reference(
 			expected, grid_u, grid_v, grid_stride, cb.drag_index, cb.drag_u, cb.drag_v, cb.drag_radius, cb.dt, 0.25f);
- 
+
 		{
 			const uint32_t initial_state[2] = {1u, 0u};
 			UINT initial_counts[2] = {0u, 0u};
-			ID3D11ShaderResourceView *face_srvs[7] = {
-				NULL, NULL, NULL, NULL, NULL, input_srvs[5], NULL};
-			ID3D11ShaderResourceView *node_srvs[7] = {
-				NULL, NULL, NULL, NULL, NULL, input_srvs[5], face_state_srv};
+			ID3D11ShaderResourceView *face_srvs[7] = {NULL, NULL, NULL, NULL, NULL, input_srvs[5], NULL};
+			ID3D11ShaderResourceView *node_srvs[7] = {NULL, NULL, NULL, NULL, NULL, input_srvs[5], face_state_srv};
 			ID3D11UnorderedAccessView *face_uavs[2] = {output_uav, face_state_uav};
 			ID3D11UnorderedAccessView *node_uavs[2] = {output_uav, NULL};
 			ID3D11UnorderedAccessView *null_uavs[2] = {NULL, NULL};
@@ -1166,8 +1156,7 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode, 
 			}
 
 			cb.face_correction_pass = 3u;
-			ID3D11DeviceContext_UpdateSubresource(
-				context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
+			ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
 			ID3D11DeviceContext_CSSetShaderResources(context, 0u, 7u, node_srvs);
 			ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 2u, node_uavs, initial_counts);
 			ID3D11DeviceContext_Dispatch(context, 1u, 1u, 1u);
@@ -1334,14 +1323,14 @@ static int silk_shadercheck_compile_shader_case(const SilkShaderCase *test, ID3D
 	if (retained_bytecode != NULL)
 		*retained_bytecode = NULL;
 	HRESULT hr = D3DCompileFromFile(test->file,
-								NULL,
-								D3D_COMPILE_STANDARD_FILE_INCLUDE,
-								test->entry,
-								test->target,
-								compile_flags,
-								0u,
-								&code,
-								&errors);
+									NULL,
+									D3D_COMPILE_STANDARD_FILE_INCLUDE,
+									test->entry,
+									test->target,
+									compile_flags,
+									0u,
+									&code,
+									&errors);
 	if (FAILED(hr))
 	{
 		fprintf(stderr,

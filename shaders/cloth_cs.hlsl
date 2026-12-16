@@ -278,19 +278,14 @@ void silk_project_patch_particle(uint particle_id, uint owner_leg, uint peer_leg
 	destination_particles[particle_id] = particle;
 }
 
-bool silk_process_patch_faces(uint first_row,
-							 uint last_row,
-							 int first_column,
-							 int last_column,
-							 uint owner_leg,
-							 uint peer_leg)
+bool silk_process_patch_faces(
+	uint first_row, uint last_row, int first_column, int last_column, uint owner_leg, uint peer_leg)
 {
 	uint face_row = first_row;
 	int face_raw_column = first_column;
 	bool touched = false;
 
-	[loop]
-	while (face_row <= last_row)
+	[loop] while (face_row <= last_row)
 	{
 		int wrapped_face_column = face_raw_column;
 		uint face_column;
@@ -400,7 +395,7 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 		silk_apply_leg_patch_face_correction();
 }
 
-[numthreads(64, 1, 1)] void cloth_projection_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
+	[numthreads(64, 1, 1)] void cloth_projection_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
 {
 	uint id = dispatch_id.x;
 	if (drag_enabled == 0u || stitch_patch_enabled != 0u)
@@ -582,8 +577,7 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 		target = float3(drag_x - drag_origin_x, drag_y - drag_origin_y, drag_z - drag_origin_z);
 	/* Rayleigh damping fits the low/high graph modes to critical damping. */
 	float damping = drag_enabled == 1 ? 34.0 : 2.0 * sqrt(stiffness);
-	float damping_coupling =
-		drag_enabled == 1 ? 0.0 : (2.0 * sqrt(stiffness + 8.0 * drag_strength) - damping) / 8.0;
+	float damping_coupling = drag_enabled == 1 ? 0.0 : (2.0 * sqrt(stiffness + 8.0 * drag_strength) - damping) / 8.0;
 	float3 force = (target * weight - displacement) * stiffness + neighbour_coupling * drag_strength +
 				   neighbour_velocity_coupling * damping_coupling;
 	float3 velocity = (particle.velocity.xyz + force * dt) * exp(-damping * dt);

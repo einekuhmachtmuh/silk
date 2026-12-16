@@ -66,7 +66,8 @@ static void silk_renderer_dispatch_cloth_correction(SilkRenderer *r, const SilkC
 	for (pass_index = 0u; pass_index < 3u; ++pass_index)
 	{
 		correction_cb.face_correction_pass = 1u;
-		ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->cloth_cb, 0u, NULL, &correction_cb, 0u, 0u);
+		ID3D11DeviceContext_UpdateSubresource(
+			r->context, (ID3D11Resource *)r->cloth_cb, 0u, NULL, &correction_cb, 0u, 0u);
 		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 7u, face_srvs);
 		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 2u, face_uavs, initial_counts);
 		ID3D11DeviceContext_Dispatch(r->context, 1u, 1u, 1u);
@@ -75,7 +76,8 @@ static void silk_renderer_dispatch_cloth_correction(SilkRenderer *r, const SilkC
 
 		ID3D11DeviceContext_CSSetShader(r->context, r->cloth_projection_cs, NULL, 0u);
 		correction_cb.face_correction_pass = 2u;
-		ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->cloth_cb, 0u, NULL, &correction_cb, 0u, 0u);
+		ID3D11DeviceContext_UpdateSubresource(
+			r->context, (ID3D11Resource *)r->cloth_cb, 0u, NULL, &correction_cb, 0u, 0u);
 		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 7u, node_srvs);
 		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 2u, node_uavs, initial_counts);
 		ID3D11DeviceContext_Dispatch(r->context, node_groups, 1u, 1u);
