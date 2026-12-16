@@ -66,9 +66,11 @@
 
 沒有修改 `silk.html`、`scripts/build.sh`、貼圖、其他視覺 shader，亦沒有改變絲襪材質、裙子樣式、操作方式或專案功能範圍。
 
-## 尚未完成／不可宣稱的事項
+## CI 與尚未完成事項
 
-1. **Build／WARP**：本次工具環境沒有 Windows UCRT／D3D11 WARP runtime，尚未執行 `scripts/build.sh` 或新加入的 shadercheck regression。GitHub Actions 結果須以本次 commit 對應的 workflow run 為準；尚未取得的結果不預先記為成功。
+1. **Windows UCRT build**：GitHub Actions run [49708904291](https://github.com/einekuhmachtmuh/silk/actions/runs/49708904291) 的 style／format 步驟成功，C source compilation 完成；FXC 在 `cloth_faces_cs_main` 報 X4026，原因是 GPU state UAV read 所在的 varying early-return 令 wave barrier 被判定為非 uniform control flow。已移除該 early-return，改為所有 lanes 無條件執行 wave loop／barrier，state flag 只控制 face body，並以 bit shifts 取代 signed integer division helper。此修正尚待最新 commit 的 Windows UCRT workflow 確認。
+   - Readback staging size 修正已在 commit `a0b3241cdd4d9b3ab9a420e1ed4f16f503fe1c3e` 提交；該中間 commit 的 HLSL 尚未包含 X4026 修正，因此不能當作最終成功驗證。
+   - 新版 WARP regression 尚未成功執行，不得記為通過。
 2. **FPS**：沒有目標 GPU 的 timestamp query、GPU profiler、CPU profiler、frame-time 或 FPS before/after 數據。雖然 projection workgroup 數與串行 face 工作已減少，但 wave barrier、driver scheduling、register pressure、cache／bank 行為可能改變最終效益；目前不能宣稱 FPS 已回升。
 3. **畫面等價**：尚未在目標 GPU 以相同相機、拖曳軌跡和解析度重新產生 `test11_3.png`，亦未完成與 HTML 的逐像素／幾何比較。
 4. **shared-memory banking**：目前只避免刻意使用 strided shared-memory layout；實際 bank conflict 依 GPU architecture，仍需對目標硬體 profiling。

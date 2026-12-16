@@ -291,12 +291,12 @@ void silk_project_patch_particle(inout SilkParticle particle, uint owner_leg, ui
 
 int silk_floor_divide_by_two(int value)
 {
-	return value >= 0 ? value / 2 : -((-value + 1) / 2);
+	return value >= 0 ? value >> 1 : ~(~value >> 1);
 }
 
 int silk_ceil_divide_by_two(int value)
 {
-	return -silk_floor_divide_by_two(-value);
+	return value >= 0 ? (value + 1) >> 1 : -((-value) >> 1);
 }
 
 /*
@@ -316,10 +316,9 @@ void silk_apply_leg_patch_face_correction(uint lane)
 	int first_wave;
 	int last_wave;
 	uint local_touched = 0u;
+	uint correction_enabled;
 	int wave;
 
-	if (face_correction_state_write[0] == 0u)
-		return;
 	if (owner_leg >= 2u || grid_u == 0u || grid_v < 2u ||
 		patch_row_count == 0u || patch_column_count == 0u ||
 		patch_column_count >= grid_u)
@@ -329,6 +328,7 @@ void silk_apply_leg_patch_face_correction(uint lane)
 		return;
 	}
 
+	correction_enabled = face_correction_state_write[0];
 	last_row = first_row + patch_row_count - 1u;
 	last_column = first_column + (int)patch_column_count - 1;
 	first_wave = 2 * (int)first_row + first_column;
@@ -337,30 +337,33 @@ void silk_apply_leg_patch_face_correction(uint lane)
 	[loop]
 	for (wave = first_wave; wave <= last_wave; ++wave)
 	{
-		int row_minimum = max((int)first_row, silk_ceil_divide_by_two(wave - last_column));
-		int row_maximum = min((int)last_row, silk_floor_divide_by_two(wave - first_column));
-		int row;
-
-		for (row = row_minimum + (int)lane; row <= row_maximum; row += 64)
+		if (correction_enabled != 0u)
 		{
-			int raw_column = wave - 2 * row;
-			uint face_column = (uint)raw_column;
-			if (raw_column < 0)
-				face_column = (uint)(raw_column + (int)grid_u);
-			else if (raw_column >= (int)grid_u)
-				face_column = (uint)(raw_column - (int)grid_u);
+			int row_minimum = max((int)first_row, silk_ceil_divide_by_two(wave - last_column));
+			int row_maximum = min((int)last_row, silk_floor_divide_by_two(wave - first_column));
+			int row;
 
-			if (silk_correct_patch_face((uint)row, face_column, owner_leg, peer_leg))
-				local_touched = 1u;
+			for (row = row_minimum + (int)lane; row <= row_maximum; row += 64)
+			{
+				int raw_column = wave - 2 * row;
+				uint face_column = (uint)raw_column;
+				if (raw_column < 0)
+					face_column = (uint)(raw_column + (int)grid_u);
+				else if (raw_column >= (int)grid_u)
+					face_column = (uint)(raw_column - (int)grid_u);
+
+				if (silk_correct_patch_face((uint)row, face_column, owner_leg, peer_leg))
+					local_touched = 1u;
+			}
 		}
 
-		/* Make this wavefront's UAV writes visible before dependent faces begin. */
+		/* Every lane reaches this barrier, including lanes with no active faces. */
 		DeviceMemoryBarrierWithGroupSync();
 	}
 
 	silk_face_touched_flags[lane] = local_touched;
 	GroupMemoryBarrierWithGroupSync();
-	if (lane == 0u)
+	if (lane == 0u && correction_enabled != 0u)
 	{
 		uint touched = 0u;
 		uint lane_index;
