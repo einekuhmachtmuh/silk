@@ -529,3 +529,165 @@ Position、normal、coverage、depth、state index 使用不同 tolerance。離�
 ## 12. 尚未完成
 
 本次已完成 canonical HTML 覆蓋與文件深化；沒有修改任何 C／HLSL source，也沒有恢復 D3D11 source tree。未執行 scripts/build.sh、DXC、DXIL validation、WARP、D3D12 device、PIX、visual regression 或 RTX 4060 benchmark。本文中的 D3D12 function/kernel/resource descriptions 仍是實作規格，不是已測得結果。
+
+
+## 13. HTML app function → Native function contract index
+
+本節以 HTML 自製 app function 名稱為基準。Three.js r174 內部方法不是本專案自行重寫的函式；只在相關章節描述它們的 API 語意。表中的差異是靜態 source 對照結果，尚未包含視覺／數值回歸測試。
+
+### 13.1 Profile 與 body／leg geometry
+
+| HTML function | Native reference function | 數學／資料責任 | D3D12 檢查點 |
+|---|---|---|---|
+| curveSlopes | profile slope preparation／silk_geometry_sample_curve | 由 secants 與 weighted harmonic mean 產生 shape-preserving tangents | landmark x 嚴格遞增；相同 tangent rule；不可改中央差分 |
+| sampleCurve | silk_geometry_sample_curve | interval selection、clamped cubic Hermite evaluation | 比較 landmarks、interval endpoints、interior samples |
+| sampleProfile | silk_geometry_sample_profile | 取用共同 profile columns | 不可在不同模組重複另一套插值 |
+| torsoSection | silk_geometry_sample_torso_section | 由 profile 求 width/front/back | 保留 body-local cross-section semantics |
+| pelvicSurface | silk_geometry_sample_pelvic_surface | posterior／anterior scalar fields 疊加於截面 | 分開檢查 groove／sacrum／cheek 與 belly／iliac |
+| halfPelvis | silk_geometry_sample_half_pelvis | pelvis 主要曲面與前／後閉合弧轉接 | branch boundary 連續性及 side sign |
+| thighSurface | silk_geometry_sample_thigh_surface | kneecap、quad、tibial、tendon、calf、hamstring 等局部場 | geometry output 比對，不可只比 shader color |
+| legCenter／halfDepth | silk_geometry_calculate_leg_center／silk_geometry_calculate_half_depth | 每高度截面中心與半深度 | 左右腿 stance correction、中心點與 radial bounds |
+| cutHeight | silk_geometry_calculate_cut_height | 週期 Hermite leg opening height | atan2 angle normalization、週期首尾 tangent |
+| courseOffset／courseHeight／courseAtHeight | silk_geometry_calculate_course_offset／silk_geometry_calculate_course_height／silk_geometry_calculate_course_at_height | 不同腿根 cut line 到共同 knit course 的映射及反解 | 保留 fixed-point 次數、clamp 與停止條件 |
+| legAzimuth | silk_geometry_calculate_leg_azimuth | u 與 side 到 leg angular convention | 左右鏡像一致；所有 cut/stitch/collider 共用 |
+| prepareArchOffsets | silk_geometry_prepare_arch_offsets | sagittal contour 對 ellipse 的 256-sample radial correction | lookup sample ordering／interpolation／degenerate radius |
+| legPoint | silk_geometry_sample_leg_point | thigh surface 加 arch、fairing、inguinal、seat、fold、gap | 保持修正套用順序 |
+| legSectionPoint | silk_geometry_sample_leg_section_point | 最多 6 次 fixed-point 求固定 body-local y 的表面點 | 不假定全域收斂；保留 1e-4 stop |
+| tightsForm | silk_geometry_sample_tights_form | leg／pelvic surface 在 torso height 邊界切換 | seam／side branch |
+| tightsSupport | silk_geometry_sample_tights_support | across/up finite differences、normal blending、support offset | HTML theta step=.002、y step=.001；修正 Native 兩者皆 .002 的差異 |
+| tightsGeometry | silk_geometry_build_stockings 的 surface generation | UV grid、legPoint/tightsSupport、rise bridge bands | positions、indices、winding、UV charts、bounds |
+| createLeg | silk_geometry_build_stockings 的 per-leg construction | skin/rest cloth、particle、UV、rest wale、attribute layout | 不將 UV copies 與 shared stitch nodes 混為一類 |
+
+### 13.2 Stitch、pull、physics、collision、reflex
+
+| HTML function | Native reference function | 數學／資料責任 | D3D12 檢查點 |
+|---|---|---|---|
+| riseStitches | silk_stitch_build_topology | 依 rest-position quantization 建 representative、CSR adjacency、incident faces | quantization key、triangle edge graph、copy sets |
+| joinKnitNormals | stitch face references／stocking vertex normal resolve | 累加 incident face cross products，再 normalize 並同步 chart copies | area weighting 必須一致 |
+| legPatch | cloth_cs.hlsl patch_weight／renderer_draw patch bounds | UV periodic elliptical patch；weight exponent 2.35、load exponent 1.35 | periodic seam；normalized distance；row/column bounds |
+| risePatch | silk_stitch_begin_patch／cloth_cs_main stitch branch | BFS over representative adjacency、normal response、friction/sliding | y>=tightsTop-.012 時禁止繼續 traversal；Native 目前只清 weight 未停 traversal |
+| targetFromVector | silk_renderer_calculate_drag_target、Win32 drag path | pointer-plane delta、pull target、anchor rest compensation | preserve model-space length；移除 tear auto-release branch |
+| beginGrab／hitCloth | silk_renderer_pick_surface、silk_renderer_pick_particle | ray nearest-hit、blocker、triangle barycentric、UV、drag anchor | Native 目前使用 rest particle data 且 corner pick；需 live surface/full barycentrics |
+| physics | cloth_cs_main／renderer_draw dispatch path | spring、neighbor coupling、damping、integration、half-space、own/peer collision | preserve held/release constants、fixed dt、source/destination ownership |
+| clearLegSurface | silk_resolve_leg_surface | radial table lookup、entry-side preserving peer collision、projection | row/angle interpolation、zero-radius fallback、margin |
+| clearPatchFaces | cloth_faces_cs_main／cloth_projection_cs_main | 五個 edge/centroid samples，serial in-face updates，最多三輪 | wavefront key、global ordering、group barrier vs dispatch barrier |
+| poseTravel | Native 無完整對應 | upper/lower leg opposing translation envelope | restore normal load-driven pose；查 bounds/collider 同步 |
+| setLegPose | Native 無完整對應 | 修改 skin／cloth rest pose、collider centers、normals、bounds | live patch displacement 疊加 calm pose；更新 particle rest 與 collider version |
+| tickReflex／settleReflex | Native 無完整對應 | load excitation、closed-form damped response、follow/balance low-pass | time-step stability、onset、release decay、左右腿 side |
+| updateContactSkin | tear-only branch | hole-conditioned local skin impression | 本專案不做 hole，故此函式連同 damage-only branch 不移植 |
+| updateMeshStrain | stocking.hlsl stretch_u/stretch_v | 普通 patch area ratio + axial ratio + anchor load；rise patch edge extension | Native max directional stretch 不等價；建立獨立 GPU strain kernel |
+
+### 13.3 DressHull、skirt、camera、render
+
+| HTML function | Native reference function | 數學／資料責任 | D3D12 檢查點 |
+|---|---|---|---|
+| dressHull.clear | silk_skirt_clear_collision_contact | 清除本 substep transient contact，不清 base/hanging/liners | 每 fixed step 清一次，不能每 display frame 任意清 |
+| dressHull.sample | silk_skirt_sample_collision_hull | height／azimuth bilinear sample；base/contact max 或 pattern hanging | texture/buffer coordinate mapping、seam wrap |
+| dressHull.deposit | silk_skirt_deposit_collision_contact | 對有效 node 做局部 radial max deposit | atomic max 或 deterministic reduction；保留 bounds／radius reject |
+| drape.begin／pinPosition | silk_skirt_begin_drag／silk_skirt_move_drag | triangle barycentric→4 sim node map；pin weights | render map、pin radius、normalization、no-node fallback |
+| drape.collide | silk_skirt_resolve_collision | radial skirt hull projection | base/contact/hanging 的正確版本及 step |
+| drape.step | silk_skirt_simulate_fixed_step | Verlet forces、ordered PBD、pin、collision | exact link insertion/traversal order；3 iterations、odd reverse |
+| updateAirflow | silk_skirt_update_airflow | gust、exposure、wind delay、pressure/drag/lift | wind time sampled from display clock；fixed solver dt |
+| separatePanels／unwrap | silk_skirt_separate_panels／silk_skirt_unwrap_angle | hem azimuth unwrap、6 rounds pairwise panel separation | angle monotonicity、minimum gap、waist blend |
+| drape.flush | silk_skirt_flush_mesh／silk_skirt_flush_vertex_range | 4-node bilinear render mapping、panels、normal、hem | dirty-only update；GPU render output no readback |
+| positionCamera／constrainFocus／updateLens | silk_renderer_update_camera／silk_renderer_pan_camera | orthographic projection、focus、yaw/pitch、screen basis | one camera state shared by render and Picking |
+| zoomAt／zoomAnchor | Native renderer camera height calculation | pointer anchor preserving zoom | update projection and inverse projection together |
+| hitCloth | silk_renderer_pick_surface | nearest interactive object and blockers | current rendered geometry version, not rest-only |
+| beginGrab／targetFromVector | silk_renderer_calculate_drag_target／Win32 input | camera-facing plane and local target | frame/state consistency and barycentric anchor |
+| yarnShadows | D3D11 no equivalent per-leg target | per-leg intact yarn depth/coverage, PCF, dirty gating | new D3D12 pass; retain it with damage disabled |
+| animate | Win32 main loop + silk_skirt_update + renderer_draw split | display clock, fixed-step accumulator, substep dependency, render | consolidate into a single scheduler; same-substep ordering is mandatory |
+
+## 14. Foundation Native C/HLSL function responsibilities
+
+本節列出目前 source 中確實存在的函式責任，不代表 D3D11 implementation 已與 HTML 完全等價。
+
+### 14.1 geometry.c
+
+- silk_geometry_sample_curve／sample_profile／sample_torso_section：profile interpolation and torso section。
+- silk_geometry_sample_pelvic_surface／sample_half_pelvis：pelvis shape fields and side closure。
+- silk_geometry_sample_thigh_surface／sample_leg_point／sample_leg_section_point：leg rest geometry and y-slice inversion。
+- silk_geometry_prepare_arch_offsets：256-sample arch lookup。
+- silk_geometry_build_leg_colliders：每腿 257 rows ×129 angular radii。
+- silk_geometry_calculate_course_offset／course_height：rise/course mapping。
+- silk_geometry_sample_tights_form／sample_tights_support：stocking rest surface and support offset；finite-difference step mismatch。
+- silk_geometry_append_stocking_rise_station／append_stocking_rise_bands：cross-chart rise bridges。
+- silk_geometry_build_skirt_liners／build_skirt_hull：radial base、liners、hanging field。
+- silk_geometry_calculate_waist_radius／waist_support／fitted_waist_radius：skirt waist fit。
+- silk_geometry_sample_fold_pleat／sample_skirt_point／build_skirt：default pleat mesh。
+- silk_geometry_compute_mesh_normals／close_leg_normal_seams：area-weighted normals and chart seam sync。
+- silk_geometry_build_briefs／build_stockings／build_stock_attributes：opaque inner garment、stocking grids、rest wale/rise weave。
+
+### 14.2 stitch.c
+
+- silk_stitch_compute_hash：quantized rest-position identity。
+- silk_stitch_get_or_create_node：representative/copy insertion。
+- silk_stitch_needs_face_normal：identify shared-node incident faces。
+- silk_stitch_build_topology／build：build representative IDs、CSR adjacency、incident face data。
+- silk_stitch_begin_patch：BFS patch initialization；boundary traversal discrepancy must be corrected。
+- silk_stitch_end_patch：release／clear transient patch weights。
+- silk_stitch_destroy：free topology buffers。
+
+### 14.3 skirt.c
+
+- silk_skirt_sample_collision_hull／clear_collision_contact／deposit_collision_contact：support/contact fields。Current deposit call site samples the drag segment at five locations; it does not deposit each actual moved stocking node as HTML does.
+- silk_skirt_resolve_collision：radial hull collision projection。
+- silk_skirt_add_constraint_link／create_constraint_links：constraint graph and link insertion order。
+- silk_skirt_update_airflow：wind gust and force terms。
+- silk_skirt_simulate_fixed_step：Verlet + 3 ordered PBD passes + pin + collision。
+- silk_skirt_create_render_map：4-node mapping from simulation to render vertices。
+- silk_skirt_separate_panels：hem ordering/panel spacing。
+- silk_skirt_flush_vertex_range／flush_mesh：parallel mapping、normal rebuild、hem geometry。
+- silk_skirt_init：allocate state、pre-simulate 208 fixed steps。
+- silk_skirt_begin_drag／move_drag／release_drag：skirt pin interaction。
+- silk_skirt_update：owns its own accumulator and contact proxy；must join the unified fixed-step schedule。
+
+### 14.4 renderer_draw.c／renderer_pick.c
+
+- silk_renderer_dispatch_cloth_pass：64-thread source/destination ping-pong particle pass。
+- silk_renderer_calculate_cloth_patch_bounds：derive rectangular dispatch bounds from UV patch radius。
+- silk_renderer_dispatch_cloth_correction：three face-correction/projection rounds。
+- silk_renderer_draw_stocking_leg：back-face then front-face draw for each leg。
+- silk_renderer_draw：currently advances stocking simulation inside draw；this splits simulation ownership from CPU skirt update。
+- silk_renderer_intersect_ray_triangle／silk_renderer_pick_surface：CPU Möller–Trumbore triangle scan；no BVH。
+- silk_renderer_pick_particle：current corner-based stocking particle selection；replace with barycentric sim mapping。
+- silk_renderer_calculate_drag_target：camera-plane hit to pull target。
+- silk_renderer_pan_camera／update_camera：camera matrices and pan basis。
+
+### 14.5 renderer.c／resources.c／wool.c／jobs.c／scene.c
+
+- silk_renderer_create_particle_buffers／create_stitch_buffers：GPU particle ping-pong and topology SRV/UAV。
+- silk_renderer_create_edge_shadow_resources／update_edge_shadow：Native skirt edge profile only, not HTML yarn shadow。
+- silk_renderer_create_wool_texture：runtime wool tile upload；can remain initialization-only。
+- silk_renderer_init／destroy／resize：device/resource creation and lifetime。
+- silk_resources_load_skin_textures／release_skin_textures：WIC decode and texture ownership。
+- silk_wool_generate：deterministic default wool tile generation。
+- silk_jobs_init／submit／wait／shutdown：CPU worker queue；currently initialization task pool, max eight workers。
+- silk_scene_build：body and stockings queued in parallel；briefs/skirt follow after wait；colliders/stitches/attributes built in dependency order。
+- silk_win32_set_executable_directory：sets current directory to executable path and checks sibling shader/textures folders. D3D12 may use absolute paths instead of changing process CWD, but must preserve standalone package lookup。
+
+## 15. D3D12 kernel and synchronization contracts
+
+1. Stocking integration：one thread owns one destination particle；reads neighbors only from source snapshot. Ping-pong index changes only after dispatch completion.
+2. Face correction：retain wavefront ordering by shared vertices. A group barrier synchronizes threads only in that group; a global ordering point between waves requires separate dispatches or an equivalent globally correct dependency.
+3. Rise patch：BFS graph expansion is not a trivial one-thread-per-particle operation. Use frontier expansion or precomputed adjacency traversal with deterministic visited-state handling；copies update after representative state is finalized.
+4. Collider：use row and angle interpolation identical to HTML. Owner/peer projection and previous-side fallback are separate branches.
+5. Contact deposit：contact cell value is max(old,new). Floating point atomic max support/bit ordering must be verified for finite nonnegative radii；otherwise use integer-encoded positive floats or a two-pass deterministic reduction with proven ordering.
+6. Skirt solver：if exact ordered PBD cannot be retained efficiently, keep CPU reference until an alternative has passed per-step state comparison. Dependency-DAG levels are a candidate, not a guaranteed speedup.
+7. Normals：face cross products remain unnormalized until accumulated per vertex/representative；normalize once after reduction. Seam copies receive identical final normal.
+8. Picking：async readback latency means input must bind to a specific rendered frame version. Stale GPU pick results must not be applied to newer geometry state without a reconciliation rule.
+9. Rendering：compute outputs remain in DEFAULT resources and are consumed directly by vertex/pixel shaders；avoid readback to CPU.
+10. Barriers：each producer/consumer edge has explicit resource state and UAV ordering. D3D11 implicit immediate-context sequencing is not a D3D12 synchronization model.
+
+## 16. Test fixtures
+
+- Geometry fixture：fixed sample sets over profile landmarks、leg surfaces、saddle、briefs、skirt waist/hem；compare max/RMS position and normal angular error.
+- Stitch fixture：exact representative ID、copies、adjacency edges、incident face IDs、BFS visited set and patch weights.
+- Stocking fixture：fixed anchor、pull vector、elastic=0.65、denier=120、fixed 1/90 steps；compare position/velocity/stretch after each step.
+- Collision fixture：boundary angles、row interpolation、center fallback、peer-side entry and face samples.
+- Skirt fixture：fixed wind clock、calm pre-state、pin、contact field；compare Verlet state after each PBD pass and all six panel separation rounds.
+- Picking fixture：blocker order、triangle ID、barycentric、UV、world/local hit、drag plane target.
+- Shader fixture：fixed cameras and render dimensions；compare 120D coverage、knit detail、slub、wale/course、anisotropic reflection、skin yarn shadow.
+- Camera fixture：front/side/rear、near pole、high zoom；verify projection、pick rays and RMB basis delta.
+- Performance fixture：same simulation trajectory、camera、viewport、VSync and adapter；log per-pass GPU timestamps and p50/p95/p99 frame times.
+
+Tolerance must be field-specific. Topology、ordering and owner IDs should compare exactly；floating geometry uses max/RMS；normals use angle；images use fixed ROI metrics. Until measured, no tolerance is claimed as passed.
