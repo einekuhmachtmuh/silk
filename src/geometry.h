@@ -9,6 +9,13 @@ typedef struct SilkLegCenter
 	float z;
 } SilkLegCenter;
 
+typedef struct SilkGeometryPoint
+{
+	float x;
+	float y;
+	float z;
+} SilkGeometryPoint;
+
 typedef enum SilkGeometryProfileColumn
 {
 	SILK_GEOMETRY_PROFILE_HALF_WIDTH = 1,
@@ -29,5 +36,6 @@ int silk_geometry_calculate_leg_center(float height, int side, SilkLegCenter *ce
 int silk_geometry_calculate_half_depth(float height, float *half_depth);
 int silk_geometry_calculate_stance_height(float height, int side, float *stance_height);
 int silk_geometry_calculate_adductor_width(float height, float medial, float azimuth_cosine, float *width);
+int silk_geometry_calculate_thigh_surface_base(float u, float height, int side, SilkGeometryPoint *point);
 
 #endif

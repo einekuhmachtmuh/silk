@@ -47,6 +47,8 @@ static const float silk_geometry_thigh_arch[][4] = {
 #define SILK_GEOMETRY_ARCH_ROW_COUNT (sizeof(silk_geometry_thigh_arch) / sizeof(silk_geometry_thigh_arch[0]))
 #define SILK_GEOMETRY_ARCH_ROW_STRIDE (sizeof(silk_geometry_thigh_arch[0]) / sizeof(silk_geometry_thigh_arch[0][0]))
 #define SILK_GEOMETRY_SQRT_HALF 0.70710678118654752440f
+#define SILK_GEOMETRY_PI 3.14159265358979323846f
+#define SILK_GEOMETRY_THIGH_BASE_MAX_HEIGHT 2.48f
 
 static float silk_geometry_curve_tangent(
 	const float *rows,
@@ -396,5 +398,108 @@ int silk_geometry_calculate_adductor_width(float height, float medial, float azi
 	}
 
 	*width = result;
+	return 1;
+}
+
+int silk_geometry_calculate_thigh_surface_base(float u, float height, int side, SilkGeometryPoint *point)
+{
+	SilkLegCenter center;
+	float angle;
+	float sine;
+	float cosine;
+	float medial;
+	float half_width;
+	float half_depth;
+	float stance_height;
+	float anterior;
+	float posterior;
+	float joint;
+	float height_factor;
+	float half_face;
+	float cap_radius;
+	float facet;
+	float recess;
+	float quadriceps;
+	float tibial_ridge;
+	float thigh_plane;
+	float tendon;
+	float calf_heads;
+	float hamstrings;
+	float popliteal;
+	float calf;
+	float condyle;
+	float position_x;
+	float position_y;
+	float position_z;
+
+	if (point == NULL)
+	{
+		return 0;
+	}
+	point->x = 0.0f;
+	point->y = 0.0f;
+	point->z = 0.0f;
+
+	if (!isfinite(u) || !isfinite(height) || u < 0.0f || u > 1.0f ||
+		height < 0.0f || height > SILK_GEOMETRY_THIGH_BASE_MAX_HEIGHT || (side != -1 && side != 1) ||
+		!silk_geometry_sample_profile(height, SILK_GEOMETRY_PROFILE_HALF_WIDTH, &half_width) ||
+		!silk_geometry_calculate_half_depth(height, &half_depth) ||
+		!silk_geometry_calculate_leg_center(height, side, &center) ||
+		!silk_geometry_calculate_stance_height(height, side, &stance_height))
+	{
+		return 0;
+	}
+
+	angle = (u - 0.5f) * 2.0f * SILK_GEOMETRY_PI;
+	sine = sinf(angle);
+	cosine = cosf(angle);
+	medial = -sine * (float)side;
+	anterior = fmaxf(0.0f, cosine);
+	posterior = fmaxf(0.0f, -cosine);
+	joint = side < 0 ? 1.59f : 1.63f;
+	height_factor = (height - joint) / 0.147f;
+	half_face = 0.32f + 0.18f * fmaxf(0.0f, fminf(1.0f, (height_factor + 1.0f) * 0.5f));
+	cap_radius = hypotf((medial - 0.055f) / half_face, height_factor + 0.074f * medial);
+	facet = 0.023f * expf(-powf(cap_radius, 2.65f));
+	recess = 0.023f * silk_geometry_gaussian_weight(height, joint - 0.10f, 0.10f) *
+				 silk_geometry_gaussian_weight(medial, -0.50f, 0.25f) +
+			 0.015f * silk_geometry_gaussian_weight(height, joint - 0.05f, 0.12f) *
+				 silk_geometry_gaussian_weight(medial, 0.56f, 0.22f) +
+			 0.007f * silk_geometry_gaussian_weight(height, joint - 0.15f, 0.065f) *
+				 silk_geometry_gaussian_weight(medial, 0.12f, 0.36f);
+	quadriceps = 0.032f * silk_geometry_gaussian_weight(height, joint + 0.24f, 0.18f) *
+				 silk_geometry_gaussian_weight(medial, 0.58f, 0.34f);
+	tibial_ridge = 0.008f * silk_geometry_gaussian_weight(height, joint - 0.245f, 0.145f) *
+				   silk_geometry_gaussian_weight(medial, 0.065f, 0.24f);
+	thigh_plane = 0.014f * silk_geometry_gaussian_weight(height, 2.39f, 0.39f) *
+				  silk_geometry_gaussian_weight(medial, -0.25f, 0.44f);
+	tendon = 0.010f * silk_geometry_gaussian_weight(height, 1.44f, 0.17f) * sine * sine;
+	calf_heads = 0.026f * silk_geometry_gaussian_weight(height, 0.97f, 0.24f) *
+					 silk_geometry_gaussian_weight(medial, 0.44f, 0.27f) +
+				 0.016f * silk_geometry_gaussian_weight(height, 1.05f, 0.23f) *
+					 silk_geometry_gaussian_weight(medial, -0.40f, 0.27f);
+	hamstrings = 0.016f * silk_geometry_gaussian_weight(height, joint + 0.10f, 0.25f) *
+				 (silk_geometry_gaussian_weight(medial, -0.58f, 0.21f) +
+				  0.78f * silk_geometry_gaussian_weight(medial, 0.58f, 0.19f));
+	popliteal = 0.020f * silk_geometry_gaussian_weight(height, joint - 0.025f + 0.024f * medial, 0.15f) *
+				silk_geometry_gaussian_weight(medial, 0.03f, 0.58f);
+	calf = 0.022f * silk_geometry_gaussian_weight(height, 0.87f, 0.30f) * fmaxf(0.0f, medial) +
+		   0.014f * silk_geometry_gaussian_weight(height, 1.07f, 0.24f) * fmaxf(0.0f, -medial);
+	condyle = (0.010f + 0.005f * medial) *
+			  silk_geometry_gaussian_weight(height, joint + 0.02f, 0.13f) * medial * medial;
+
+	position_x = center.x + (half_width + calf + condyle) * sine;
+	position_y = height + stance_height;
+	position_z = center.z + half_depth * cosine +
+				 (facet + quadriceps + tibial_ridge + thigh_plane - recess - tendon) * anterior +
+				 (popliteal - hamstrings - calf_heads) * posterior;
+	if (!isfinite(position_x) || !isfinite(position_y) || !isfinite(position_z))
+	{
+		return 0;
+	}
+
+	point->x = position_x;
+	point->y = position_y;
+	point->z = position_z;
 	return 1;
 }
