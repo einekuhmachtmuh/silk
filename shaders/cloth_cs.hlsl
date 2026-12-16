@@ -309,14 +309,14 @@ void silk_apply_leg_patch_face_correction()
 	last_column = (int)center_column + (int)column_radius;
 	base = owner_leg * grid_stride;
 
-	[loop]
+	[fastopt]
 	for (uint pass_index = 0u; pass_index < 3u; pass_index++)
 	{
 		bool touched = false;
-		[loop]
+		[fastopt]
 		for (uint face_row = first_row; face_row <= last_row; face_row++)
 		{
-			[loop]
+			[fastopt]
 			for (int face_raw_column = first_column; face_raw_column <= last_column; face_raw_column++)
 			{
 				int wrapped_face_column = face_raw_column % (int)grid_u;
@@ -333,10 +333,10 @@ void silk_apply_leg_patch_face_correction()
 
 		any_touched = true;
 		/* The reference projects every patch node only after a face pass touched. */
-		[loop]
+		[fastopt]
 		for (uint project_row = first_row; project_row <= last_row; project_row++)
 		{
-			[loop]
+			[fastopt]
 			for (int project_raw_column = first_column; project_raw_column <= last_column; project_raw_column++)
 			{
 				int wrapped_project_column = project_raw_column % (int)grid_u;
@@ -354,10 +354,10 @@ void silk_apply_leg_patch_face_correction()
 
 	if (any_touched)
 	{
-		[loop]
+		[fastopt]
 		for (uint clamp_row = first_row; clamp_row <= last_row; clamp_row++)
 		{
-			[loop]
+			[fastopt]
 			for (int clamp_raw_column = first_column; clamp_raw_column <= last_column; clamp_raw_column++)
 			{
 				int wrapped_clamp_column = clamp_raw_column % (int)grid_u;
