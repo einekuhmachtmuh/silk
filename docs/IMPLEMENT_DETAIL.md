@@ -789,3 +789,10 @@ The target branch remains a clear-only D3D12 bootstrap. None of these D3D11 sour
 5. `silk_renderer_wait_idle` 只負責在 queue signal 新 fence value，之後委派給同一 wait helper；避免 per-frame wait 與 resize／shutdown idle wait 有不同的 completion semantics。
 
 此變更只加強 fence wait 的完成確認與錯誤診斷；沒有變更 command submission order、fence monotonic sequence、兩個 backbuffer／allocator 的配對、Present interval 或 frame-in-flight 數量。這不取代 Phase 2 預定的 DRED breadcrumbs／page-fault diagnostics，也未在實際 device-removal 環境注入故障測試。
+
+相關 Microsoft API 文件（Microsoft Learn；頁面未列個人作者）：
+
+- [ID3D12Fence::GetCompletedValue method](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12fence-getcompletedvalue)：定義 fence completion value，並說明 device removed 時回傳 `UINT64_MAX`。
+- [ID3D12Fence::SetEventOnCompletion method](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12fence-seteventoncompletion)：定義 fence 達到指定 value 時觸發 event 的 API。
+- [ID3D12Device::GetDeviceRemovedReason method](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12device-getdeviceremovedreason)：取得 device removal reason；若 device 未移除則回傳 `S_OK`。
+
