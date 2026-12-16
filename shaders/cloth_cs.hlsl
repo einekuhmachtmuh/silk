@@ -289,6 +289,7 @@ bool silk_process_patch_faces(uint first_row,
 	int face_raw_column = first_column;
 	bool touched = false;
 
+	[loop]
 	while (face_row <= last_row)
 	{
 		int wrapped_face_column = face_raw_column;
