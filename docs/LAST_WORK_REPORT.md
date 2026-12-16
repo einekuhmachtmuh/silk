@@ -45,7 +45,7 @@ Release macros 全部展開為 no-op，QPC implementation 由 `#ifdef SILK_DEBUG
 
 ### 4.3 Windows UCRT64 CI
 
-` .github/workflows/windows-ucrt.yml `
+`.github/workflows/windows-ucrt.yml`
 分別建置、驗證與上傳 Release GUI artifact 及 Debug Console artifact。除 C compilation／linking 外，還檢查 GUI／CUI PE subsystem、imported DLL 與 package 的 executable／sibling asset folders。
 
 ## 5. Timing data 的解釋限制
