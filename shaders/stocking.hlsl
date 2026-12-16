@@ -113,18 +113,8 @@ float evaluate_stocking_strain(
 	float3 rest_across,
 	float3 rest_vertical)
 {
-	float base_area = length(cross(rest_across, rest_vertical));
-	float area_ratio = length(cross(across, vertical)) / max(base_area, 1.0e-6);
-	float axial_ratio = max(
-		length(across) / max(length(rest_across), 1.0e-4),
-		length(vertical) / max(length(rest_vertical), 1.0e-4));
-	float load;
-
 	if (cloth_drag_enabled == 0u || cloth_drag_index >= cloth_particle_count)
 		return 0.0;
-
-	load = length(source_particles[cloth_drag_index].position.xyz -
-		source_particles[cloth_drag_index].rest.xyz);
 
 	if (cloth_stitch_patch_enabled != 0u)
 	{
@@ -132,6 +122,7 @@ float evaluate_stocking_strain(
 		SilkStitchNode node;
 		SilkParticle representative;
 		float extension = 0.0;
+		float load;
 
 		if (node_id == 0xffffffff)
 			return 0.0;
@@ -140,6 +131,8 @@ float evaluate_stocking_strain(
 		if (node.load_weight <= 0.0)
 			return 0.0;
 
+		load = length(source_particles[cloth_drag_index].position.xyz -
+			source_particles[cloth_drag_index].rest.xyz);
 		representative = source_particles[node.representative];
 		for (uint i = 0u; i < node.adjacent_count; ++i)
 		{
@@ -176,6 +169,10 @@ float evaluate_stocking_strain(
 		float dy;
 		float distance;
 		float load_weight;
+		float base_area;
+		float area_ratio;
+		float axial_ratio;
+		float load;
 
 		if (row == 0u || row >= grid_v || reach <= 1.0e-5)
 			return 0.0;
@@ -187,6 +184,13 @@ float evaluate_stocking_strain(
 		if (distance >= 1.0)
 			return 0.0;
 
+		base_area = length(cross(rest_across, rest_vertical));
+		area_ratio = length(cross(across, vertical)) / max(base_area, 1.0e-6);
+		axial_ratio = max(
+			length(across) / max(length(rest_across), 1.0e-4),
+			length(vertical) / max(length(rest_vertical), 1.0e-4));
+		load = length(source_particles[cloth_drag_index].position.xyz -
+			source_particles[cloth_drag_index].rest.xyz);
 		load_weight = pow(saturate(1.0 - distance), 1.35);
 		return clamp(
 			0.74 * max(0.0, area_ratio - 1.0) +
