@@ -33,6 +33,8 @@ StructuredBuffer<uint> stitch_adjacency : register(t3);
 StructuredBuffer<SilkStitchFace> stitch_faces : register(t4);
 StructuredBuffer<SilkLegColliderRow> leg_colliders : register(t5);
 RWStructuredBuffer<SilkParticle> destination_particles : register(u0);
+StructuredBuffer<uint> face_correction_state_read : register(t6);
+RWStructuredBuffer<uint> face_correction_state_write : register(u1);
 
 cbuffer SilkClothCB : register(b0)
 {
@@ -309,80 +311,6 @@ bool silk_process_patch_faces(uint first_row,
 	return touched;
 }
 
-void silk_project_patch_nodes(uint first_row,
-							  uint last_row,
-							  int first_column,
-							  int last_column,
-							  uint base,
-							  uint columns,
-							  uint owner_leg,
-							  uint peer_leg)
-{
-	uint project_row = first_row;
-	int project_raw_column = first_column;
-
-	while (project_row <= last_row)
-	{
-		int wrapped_project_column = project_raw_column;
-		uint chart_column;
-		uint particle_id;
-		if (wrapped_project_column < 0)
-			wrapped_project_column += (int)grid_u;
-		else if (wrapped_project_column >= (int)grid_u)
-			wrapped_project_column -= (int)grid_u;
-		chart_column = (uint)wrapped_project_column;
-		particle_id = base + project_row * columns + chart_column;
-		if (patch_weight(particle_id, owner_leg) > 0.0)
-			silk_project_patch_particle(particle_id, owner_leg, peer_leg);
-
-		project_raw_column++;
-		if (project_raw_column > last_column)
-		{
-			project_raw_column = first_column;
-			project_row++;
-		}
-	}
-}
-
-void silk_clamp_patch_velocities(uint first_row,
-								 uint last_row,
-								 int first_column,
-								 int last_column,
-								 uint base,
-								 uint columns,
-								 uint owner_leg)
-{
-	uint clamp_row = first_row;
-	int clamp_raw_column = first_column;
-
-	while (clamp_row <= last_row)
-	{
-		int wrapped_clamp_column = clamp_raw_column;
-		uint chart_column;
-		uint particle_id;
-		if (wrapped_clamp_column < 0)
-			wrapped_clamp_column += (int)grid_u;
-		else if (wrapped_clamp_column >= (int)grid_u)
-			wrapped_clamp_column -= (int)grid_u;
-		chart_column = (uint)wrapped_clamp_column;
-		particle_id = base + clamp_row * columns + chart_column;
-		if (patch_weight(particle_id, owner_leg) > 0.0)
-		{
-			SilkParticle particle = destination_particles[particle_id];
-			particle.velocity.x = clamp(particle.velocity.x, -4.0, 4.0);
-			particle.velocity.z = clamp(particle.velocity.z, -4.0, 4.0);
-			destination_particles[particle_id] = particle;
-		}
-
-		clamp_raw_column++;
-		if (clamp_raw_column > last_column)
-		{
-			clamp_raw_column = first_column;
-			clamp_row++;
-		}
-	}
-}
-
 void silk_apply_leg_patch_face_correction()
 {
 	uint owner_leg = drag_index / grid_stride;
@@ -394,15 +322,19 @@ void silk_apply_leg_patch_face_correction()
 	uint row_radius;
 	uint first_row;
 	uint last_row;
-	uint base;
-	int first_column;
-	int last_column;
-	bool any_touched = false;
 	float radius = max(drag_radius, 1.0e-6);
 	float reach = min(0.68, 2.6 * radius);
+	int first_column;
+	int last_column;
+	bool touched;
 
-	if (owner_leg >= 2u || grid_u == 0u || grid_v < 2u || reach < 1.0e-5)
+	if (face_correction_state_write[0] == 0u)
 		return;
+	if (owner_leg >= 2u || grid_u == 0u || grid_v < 2u || reach < 1.0e-5)
+	{
+		face_correction_state_write[0] = 0u;
+		return;
+	}
 
 	center_column = min(grid_u, (uint)floor(drag_u * (float)grid_u + 0.5));
 	if (center_column == grid_u)
@@ -414,28 +346,10 @@ void silk_apply_leg_patch_face_correction()
 	last_row = min(grid_v - 1u, center_row + row_radius);
 	first_column = (int)center_column - (int)column_radius;
 	last_column = (int)center_column + (int)column_radius;
-	base = owner_leg * grid_stride;
 
-	/* Preserve the reference's three ordered in-place face passes. */
-	if (silk_process_patch_faces(first_row, last_row, first_column, last_column, owner_leg, peer_leg))
-	{
-		any_touched = true;
-		silk_project_patch_nodes(
-			first_row, last_row, first_column, last_column, base, columns, owner_leg, peer_leg);
-		if (silk_process_patch_faces(first_row, last_row, first_column, last_column, owner_leg, peer_leg))
-		{
-			silk_project_patch_nodes(
-				first_row, last_row, first_column, last_column, base, columns, owner_leg, peer_leg);
-			if (silk_process_patch_faces(first_row, last_row, first_column, last_column, owner_leg, peer_leg))
-			{
-				silk_project_patch_nodes(
-					first_row, last_row, first_column, last_column, base, columns, owner_leg, peer_leg);
-			}
-		}
-	}
-
-	if (any_touched)
-		silk_clamp_patch_velocities(first_row, last_row, first_column, last_column, base, columns, owner_leg);
+	/* One ordered face pass; projection is a separate parallel dispatch. */
+	touched = silk_process_patch_faces(first_row, last_row, first_column, last_column, owner_leg, peer_leg);
+	face_correction_state_write[0] = touched ? 1u : 0u;
 }
 
 float3 stitch_node_normal(uint node_id, uint particle_id)
@@ -480,8 +394,36 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 	uint id = dispatch_id.x;
 	if (face_correction_pass != 0u && drag_enabled != 0u && stitch_patch_enabled == 0u)
 	{
-		if (id == 0u)
-			silk_apply_leg_patch_face_correction();
+		if (face_correction_pass == 1u)
+		{
+			if (id == 0u)
+				silk_apply_leg_patch_face_correction();
+		}
+		else if (face_correction_pass == 2u)
+		{
+			if (id < grid_stride && face_correction_state_read[0] != 0u)
+			{
+				uint owner_leg = drag_index / grid_stride;
+				uint particle_id = owner_leg * grid_stride + id;
+				if (patch_weight(particle_id, owner_leg) > 0.0)
+					silk_project_patch_particle(particle_id, owner_leg, 1u - owner_leg);
+			}
+		}
+		else if (face_correction_pass == 3u)
+		{
+			if (id < grid_stride && face_correction_state_read[0] != 0u)
+			{
+				uint owner_leg = drag_index / grid_stride;
+				uint particle_id = owner_leg * grid_stride + id;
+				if (patch_weight(particle_id, owner_leg) > 0.0)
+				{
+					SilkParticle particle = destination_particles[particle_id];
+					particle.velocity.x = clamp(particle.velocity.x, -4.0, 4.0);
+					particle.velocity.z = clamp(particle.velocity.z, -4.0, 4.0);
+					destination_particles[particle_id] = particle;
+				}
+			}
+		}
 		return;
 	}
 	if (id >= particle_count)
