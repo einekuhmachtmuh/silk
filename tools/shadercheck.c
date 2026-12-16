@@ -806,7 +806,94 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 		}
 	}
 	ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
-	printf("Cloth release WARP regression OK: recovery follows the critical-damping bound.\n");
+	printf("Cloth release WARP regression OK: recovery follows the critical-damping base term.\n");
+
+	/*
+	 * Isolate the Rayleigh velocity coupling with zero displacement and one
+	 * moving interior node. The active neighbour count defines its graph degree.
+	 */
+	{
+		const uint32_t particle_id = 6u;
+		const uint32_t neighbour_ids[4] = {
+			particle_id - 1u, particle_id + 1u, particle_id - (grid_u + 1u), particle_id + (grid_u + 1u)};
+		const float alpha = 2.0f * sqrtf(cb.stiffness);
+		const float beta =
+			(2.0f * sqrtf(cb.stiffness + 8.0f * cb.drag_strength) - alpha) / 8.0f;
+		float neighbour_velocity_sum = 0.0f;
+		uint32_t neighbour_count = 0u;
+
+		memset(particles, 0, sizeof(particles));
+		for (i = 0u; i < particle_count; ++i)
+		{
+			particles[i].position[1] = 1.5f;
+			particles[i].position[3] = 1.0f;
+			particles[i].rest[1] = 1.5f;
+			particles[i].rest[3] = 1.0f;
+		}
+		particles[particle_id].velocity[0] = 1.0f;
+		for (i = 0u; i < 4u; ++i)
+		{
+			if (silk_shadercheck_patch_weight(neighbour_ids[i],
+											  0u,
+											  grid_u,
+											  grid_v,
+											  grid_stride,
+											  cb.drag_u,
+											  cb.drag_v,
+											  cb.drag_radius) > 0.0f)
+			{
+				neighbour_velocity_sum -= 1.0f;
+				neighbour_count++;
+			}
+		}
+		if (neighbour_count == 0u)
+		{
+			fprintf(stderr, "WARP Rayleigh damping fixture has no active neighbours.\n");
+			goto cleanup;
+		}
+		cb.drag_enabled = 2u;
+		cb.face_correction_pass = 0u;
+		cb.drag_x = 0.0f;
+		cb.drag_strength = 110.0f;
+		cb.stiffness = 245.0f;
+		ID3D11DeviceContext_UpdateSubresource(
+			context, (ID3D11Resource *)input_buffers[0], 0u, NULL, particles, 0u, 0u);
+		ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
+		ID3D11DeviceContext_CSSetShader(context, compute_shader, NULL, 0u);
+		ID3D11DeviceContext_CSSetConstantBuffers(context, 0u, 1u, &constant_buffer);
+		ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, input_srvs);
+		ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &output_uav, &initial_count);
+		ID3D11DeviceContext_Dispatch(context, (particle_count + 63u) / 64u, 1u, 1u);
+		ID3D11DeviceContext_CSSetShaderResources(context, 0u, 6u, null_srvs);
+		ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 1u, &null_uav, NULL);
+		ID3D11DeviceContext_CSSetShader(context, NULL, NULL, 0u);
+		ID3D11DeviceContext_CopyResource(context, (ID3D11Resource *)staging_buffer, (ID3D11Resource *)output_buffer);
+		memset(&mapped, 0, sizeof(mapped));
+		hr = ID3D11DeviceContext_Map(context, (ID3D11Resource *)staging_buffer, 0u, D3D11_MAP_READ, 0u, &mapped);
+		if (FAILED(hr))
+		{
+			fprintf(stderr, "WARP Rayleigh velocity-coupling readback failed (0x%08lx).\n", (unsigned long)hr);
+			goto cleanup;
+		}
+		{
+			const SilkParticle *result = (const SilkParticle *)mapped.pData;
+			const float expected_velocity =
+				(1.0f + beta * neighbour_velocity_sum * cb.dt) * expf(-alpha * cb.dt);
+			if (fabsf(result[particle_id].velocity[0] - expected_velocity) > 2.0e-4f)
+			{
+				fprintf(stderr,
+						"WARP Rayleigh velocity coupling mismatch: got %.7f, expected %.7f "
+						"(degree %lu).\n",
+						result[particle_id].velocity[0],
+						expected_velocity,
+						(unsigned long)neighbour_count);
+				ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
+				goto cleanup;
+			}
+		}
+		ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
+	}
+	printf("Cloth Rayleigh WARP regression OK: velocity coupling follows active graph neighbours.\n");
 	/*
 	 * Exercise two azimuth sectors with a non-uniform radial profile. The
 	 * collision lookup must use the full 0..128 sample coordinate, not 0..1.
