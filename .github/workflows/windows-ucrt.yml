@@ -83,9 +83,9 @@ jobs:
           rm -f build/shader/solid_vs_main.cso
           make check-shaders > "$test_log" 2>&1
           compiled_count="$(grep -c "^HLSL OK:" "$test_log" || true)"
-          if [ "$compiled_count" -ne 11 ]; then
+          if [ "$compiled_count" -ne 13 ]; then
             cat "$test_log"
-            echo "ERROR: expected one 11-entry shader compilation after deleting one .cso; received $compiled_count entries." >&2
+            echo "ERROR: expected one 13-entry shader compilation after deleting one .cso; received $compiled_count entries." >&2
             exit 1
           fi
           make check-shaders > "$test_log" 2>&1
