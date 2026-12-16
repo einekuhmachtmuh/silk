@@ -104,14 +104,8 @@ static const uint grid_stride = grid_columns * (grid_v + 1);
 static const float tau = 6.28318530718;
 static const float denier = 120.0;
 
-
 float evaluate_stocking_strain(
-	uint id,
-	float2 uv,
-	float3 across,
-	float3 vertical,
-	float3 rest_across,
-	float3 rest_vertical)
+	uint id, float2 uv, float3 across, float3 vertical, float3 rest_across, float3 rest_vertical)
 {
 	if (cloth_drag_enabled == 0u || cloth_drag_index >= cloth_particle_count)
 		return 0.0;
@@ -131,8 +125,7 @@ float evaluate_stocking_strain(
 		if (node.load_weight <= 0.0)
 			return 0.0;
 
-		load = length(source_particles[cloth_drag_index].position.xyz -
-			source_particles[cloth_drag_index].rest.xyz);
+		load = length(source_particles[cloth_drag_index].position.xyz - source_particles[cloth_drag_index].rest.xyz);
 		representative = source_particles[node.representative];
 		for (uint i = 0u; i < node.adjacent_count; ++i)
 		{
@@ -186,18 +179,14 @@ float evaluate_stocking_strain(
 
 		base_area = length(cross(rest_across, rest_vertical));
 		area_ratio = length(cross(across, vertical)) / max(base_area, 1.0e-6);
-		axial_ratio = max(
-			length(across) / max(length(rest_across), 1.0e-4),
-			length(vertical) / max(length(rest_vertical), 1.0e-4));
-		load = length(source_particles[cloth_drag_index].position.xyz -
-			source_particles[cloth_drag_index].rest.xyz);
+		axial_ratio = max(length(across) / max(length(rest_across), 1.0e-4),
+						  length(vertical) / max(length(rest_vertical), 1.0e-4));
+		load = length(source_particles[cloth_drag_index].position.xyz - source_particles[cloth_drag_index].rest.xyz);
 		load_weight = pow(saturate(1.0 - distance), 1.35);
-		return clamp(
-			0.74 * max(0.0, area_ratio - 1.0) +
-			0.42 * max(0.0, axial_ratio - 1.0) +
-			0.95 * load * load_weight * smoothstep(0.50, 1.0, area_ratio),
-			0.0,
-			5.0);
+		return clamp(0.74 * max(0.0, area_ratio - 1.0) + 0.42 * max(0.0, axial_ratio - 1.0) +
+						 0.95 * load * load_weight * smoothstep(0.50, 1.0, area_ratio),
+					 0.0,
+					 5.0);
 	}
 }
 
@@ -245,8 +234,7 @@ SilkVertexShaderOutput stocking_vs_main(SilkVertexShaderInput input)
 	float3 vertical = up - down;
 	float3 rest_across = rest_right - rest_left;
 	float3 rest_vertical = rest_up - rest_down;
-	float elongation = evaluate_stocking_strain(
-		id, input.uv, across, vertical, rest_across, rest_vertical);
+	float elongation = evaluate_stocking_strain(id, input.uv, across, vertical, rest_across, rest_vertical);
 	float3 normal = resolve_stitch_normal(id, normalize(cross(across, vertical)));
 	SilkStockAttribute attribute = stock_attributes[id];
 

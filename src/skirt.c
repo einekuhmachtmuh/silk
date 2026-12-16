@@ -737,7 +737,7 @@ static void silk_skirt_update_waistband_range(void *opaque)
 			along = fmaxf(silk_skirt_calculate_waist_support(sim, y, nx, nz) - .003f, continued);
 			along += (support - along) * silk_skirt_smoothstep(.010f, .051f, y - p.y);
 			ease = (.003f + .008f * fmaxf(0.0f, nz) * fmaxf(0.0f, nz) + .004f * nx * nx) *
-				silk_skirt_smoothstep(0.0f, 1.0f, v);
+				   silk_skirt_smoothstep(0.0f, 1.0f, v);
 			thickness = .006f + .005f * powf(sinf(3.14159265358979323846f * v), 2.0f);
 			fitted = along + ease + thickness - .006f * turn;
 			q = (SilkVec3){nx * fitted, y - .032f * inside, SILK_SKIRT_CENTER_Z + nz * fitted};

@@ -481,11 +481,11 @@ int silk_renderer_draw(SilkRenderer *r,
 	particles = r->particle_srv[r->current_particle_buffer];
 	{
 		ID3D11ShaderResourceView *stock_srvs[6] = {particles,
-											 r->stitch_particle_node_srv,
-										 r->stitch_node_srv,
-										 r->stitch_face_srv,
-										 r->stock_attribute_srv,
-										 r->stitch_adjacency_srv};
+												   r->stitch_particle_node_srv,
+												   r->stitch_node_srv,
+												   r->stitch_face_srv,
+												   r->stock_attribute_srv,
+												   r->stitch_adjacency_srv};
 		ID3D11DeviceContext_VSSetShaderResources(r->context, 0u, 6u, stock_srvs);
 	}
 	ID3D11DeviceContext_OMSetBlendState(r->context, r->stock_blend, NULL, 0xffffffffu);
