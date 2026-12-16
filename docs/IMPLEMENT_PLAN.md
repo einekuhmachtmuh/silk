@@ -27,38 +27,8 @@
 - 短裙採 HTML 預設 skirt cut／pleating／wool appearance，不提供其他裙型或設定清單。
 - 不移植 glove／hand mesh，但保留 ray hit、barycentric anchor、patch、rise stitch、pull、release。
 - 不做 tear／hole／opening／frayed-yarn 增量／undo／repair／damage relief；不播放背景音樂。不可以因此刪除 intact yarn coverage、skin shadow、正常 tension／strain、pose response 或 release damping。
-- yaw／pitch 可持續旋轉；正交相機須 pole-safe。右鍵 pan 沿 camera screen-right／screen-up，而不是 world X/Y。這是本專案的明確 input override：silk.html 現況是右鍵 orbit／Shift+左鍵 orbit，不能照搬右鍵 mapping；專案要求的自由 yaw／pitch 也優先於 HTML 目前較窄的 pitch clamp。
-- C 源碼遵守 docs/NAMING_CONVENTIONS.md、Allman braces、Tab indentation。Markdown 行內公式使用 # Native D3D12／RTX 4060 侵略性優化實作計畫
-
-基準日期：2026-12-16  
-目標分支：native-d3d12-rtx4060-dev  
-唯一視覺／行為基準：native-d3d11-foundation 的 silk.html  
-基準 HTML blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
-
-## 1. 優化目標與判定原則
-
-目標是在完整保留 HTML 預設畫面、拉扯結果、物理狀態轉移、相機操作與材質表現的前提下，最大化 RTX 4060 的總體效能。不是以使用最多 D3D12 功能、最多 GPU dispatch 或最高理論 occupancy 作為成功標準。
-
-判定優先序：
-
-1. **Visual correctness**：絲襪密度、紗線細節、皮膚、褲襪接縫、短裙褶線／裙擺、陰影、透明重疊、拉扯及放手回復均須保留。
-2. **Numerical correctness**：若畫面無法可靠判定，先比較幾何、物理、碰撞、strain、coverage、normal、Picking 等數學輸出。不得用主觀相似取代可重現的數值比較。
-3. **Performance**：只有前兩項通過，才接受 solver 重排、資料精度變更、GPU 化、平行化或 shader restructuring。
-4. **Operational correctness**：錯誤必須指出階段、API、HRESULT、資源及裝置狀態；不得把 WARP／software renderer 或較低 feature level fallback 報成 RTX 4060 正式驗收成功。
-
-侵略性最佳化的方向是消除不必要的 CPU 工作、GPU readback、重複 upload、冗餘 dispatch、descriptor churn、resource transition 與同步等待，並把可證明獨立的計算交給 GPU。不可為了平行化而將 in-place solver 改成不同數學演算法。
-
-## 2. 專案固定規格
-
-- C11／HLSL，Windows x86-64，MinGW-w64 UCRT64；唯一 build entry 是 `scripts/build.sh`。
-- Release package 必須能離開 MSYS2 terminal 獨立執行；執行檔相鄰資產路徑固定為 `shader/` 與 `textures/`。DXIL 必須 build-time 預編譯，runtime 不可呼叫 DXC。
-- 正式 target 要求 RTX 4060 驅動明確回報 Feature Level 12_2；Shader Model 6.5 是最低正式 shader profile。若實機 driver 沒有回報 12_2，必須判為 target failure；12_0／12_1 僅能標記為相容性／除錯測試。
-- 褲襪固定墨黑 plain、120D、elastic=65。HTML 初始 denier=20，不是本專案基準；120D 是明確 material override。
-- 短裙採 HTML 預設 skirt cut／pleating／wool appearance，不提供其他裙型或設定清單。
-- 不移植 glove／hand mesh，但保留 ray hit、barycentric anchor、patch、rise stitch、pull、release。
-- 不做 tear／hole／opening／frayed-yarn 增量／undo／repair／damage relief；不播放背景音樂。不可以因此刪除 intact yarn coverage、skin shadow、正常 tension／strain、pose response 或 release damping。
-- yaw／pitch 可持續旋轉；正交相機須 pole-safe。右鍵 pan 沿 camera screen-right／screen-up，而不是 world X/Y。
-- C 源碼遵守 docs/NAMING_CONVENTIONS.md、Allman braces、Tab indentation。LaTeX`$；每個 $...$ display formula 必須完整位於同一實體行。
+- yaw／pitch 可持續旋轉；正交相機須 pole-safe。右鍵 pan 沿 camera screen-right／screen-up，而不是 world X/Y。 這是本專案的明確 input override：silk.html 現況是右鍵 orbit／Shift+左鍵 orbit，不能照搬右鍵 mapping；專案要求的自由 yaw／pitch 也優先於 HTML 目前較窄的 pitch clamp。
+- C 源碼遵守 docs/NAMING_CONVENTIONS.md、Allman braces、Tab indentation。Markdown 行內公式使用 $`LaTeX`$；每個 $$...$$ display formula 必須完整位於同一實體行。
 
 ## 3. Canonical HTML 與 repository 狀態
 
@@ -272,7 +242,7 @@ Pixel shader 必須使用 fwidth／screen derivatives 管理 knit minification�
 
 DXGI enumeration，query FL12_2／SM6.5／options；建立 device、direct queue、fence、swapchain、RTV／DSV、descriptor heaps、root signature、minimal PSO、timestamp、debug layer／DRED。先繪製 opaque baseline mesh。
 
-**Gate：** RTX 4060 driver 回報 FL12_2；DXIL／PSO／resize／device-removal diagnostics 正常；DXIL cold creation、local cache hit 與 invalid-cache fallback 均通過。ASD 先查 driver compiler／ABI support，無支援時不阻擋普通 DXIL 路徑。未回報 12_2 即正式 target failure。
+**Gate：** RTX 4060 driver 回報 FL12_2；DXIL／PSO／resize／device-removal diagnostics 正常。未回報 12_2 即正式 target failure。
 
 ### Phase 3 — Graphics pipeline
 
@@ -378,5 +348,6 @@ Tolerance 必須按欄位訂定。若無法證明等價，採用數學語意清�
 25. **2.3. Writing SIMT Kernels** — NVIDIA CUDA Programming Guide，章節 2.3.4.2 Shared Memory Access Patterns。 https://docs.nvidia.com/cuda/cuda-programming-guide/02-basics/writing-cuda-kernels.html
 
 本節新增來源是 DXIL、PSO cache、ASD registration 與 NVIDIA shared-memory bank model 的直接技術依據；RTX 4060 driver 是否支援 ASD 仍須在目標機確認。
+
 
 本計畫把 HTML 行為、foundation Native 實作、D3D12 target design 分成三層；不把待實作方案敘述成現況，也不把未量測優化寫成已證明加速。
