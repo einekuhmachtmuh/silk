@@ -28,6 +28,22 @@ static void silk_renderer_dispatch_cloth_pass(SilkRenderer *r, const SilkClothCB
 	r->current_particle_buffer = 1u - r->current_particle_buffer;
 }
 
+static void silk_renderer_dispatch_cloth_correction(SilkRenderer *r, const SilkClothCB *cb)
+{
+	UINT initial_count = 0u;
+	ID3D11ShaderResourceView *srvs[6] = {NULL, NULL, NULL, NULL, NULL, r->leg_collider_srv};
+	ID3D11ShaderResourceView *null_srvs[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
+	ID3D11UnorderedAccessView *dst = r->particle_uav[r->current_particle_buffer];
+	ID3D11UnorderedAccessView *null_uav = NULL;
+
+	ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->cloth_cb, 0u, NULL, cb, 0u, 0u);
+	ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 6u, srvs);
+	ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 1u, &dst, &initial_count);
+	ID3D11DeviceContext_Dispatch(r->context, 1u, 1u, 1u);
+	ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 6u, null_srvs);
+	ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 1u, &null_uav, NULL);
+}
+
 static void silk_renderer_dispatch_cloth(SilkRenderer *r,
 										 SilkSceneData *scene,
 										 float dt,
@@ -98,16 +114,14 @@ static void silk_renderer_dispatch_cloth(SilkRenderer *r,
 		silk_renderer_dispatch_cloth_pass(r, &cb);
 
 	/*
-	 * The browser corrects ordinary legPatch face interiors after the two
-	 * particle-integration half steps. This deterministic gather uses one
-	 * output owner per particle and avoids shared-vertex UAV write races.
+	 * Match the browser's ordered in-place face projections without UAV
+	 * write races: one GPU invocation owns the active patch correction pass.
 	 */
 	if (face_correction_available != 0u)
 	{
 		cb.dt = dt;
 		cb.face_correction_pass = 1u;
-		for (substep = 0u; substep < 3u; ++substep)
-			silk_renderer_dispatch_cloth_pass(r, &cb);
+		silk_renderer_dispatch_cloth_correction(r, &cb);
 	}
 	ID3D11DeviceContext_CSSetShader(r->context, NULL, NULL, 0u);
 }
