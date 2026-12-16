@@ -491,7 +491,7 @@ static void silk_skirt_separate_panels(SilkSkirtSim *sim, SilkMesh *mesh)
 		silk_jobs_wait();
 }
 
-static int silk_skirt_create_hem_meshstatic int silk_skirt_create_hem_mesh(SilkSkirtSim *sim, SilkMesh *mesh)
+static int silk_skirt_create_hem_mesh(SilkSkirtSim *sim, SilkMesh *mesh)
 {
 	uint32_t j, i, cursor = 0u;
 	uint32_t initial_count = 10u;
@@ -623,7 +623,7 @@ static void silk_skirt_update_hem_mesh(SilkSkirtSim *sim, const SilkMesh *outer,
 	silk_skirt_compute_mesh_normals(inner);
 }
 
-typedef struct SilkSkirtFlushJobtypedef struct SilkSkirtFlushJob
+typedef struct SilkSkirtFlushJob
 {
 	SilkSkirtSim *sim;
 	SilkVertex *vertices;
@@ -770,7 +770,7 @@ static void silk_skirt_update_waistband(const SilkSkirtSim *sim, const SilkMesh 
 	silk_skirt_compute_mesh_normals(band);
 }
 
-static void silk_skirt_flush_vertex_rangestatic void silk_skirt_flush_vertex_range(void *opaque)
+static void silk_skirt_flush_vertex_range(void *opaque)
 {
 	SilkSkirtFlushJob *job = (SilkSkirtFlushJob *)opaque;
 	SilkSkirtSim *sim = job->sim;
