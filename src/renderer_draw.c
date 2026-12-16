@@ -30,18 +30,55 @@ static void silk_renderer_dispatch_cloth_pass(SilkRenderer *r, const SilkClothCB
 
 static void silk_renderer_dispatch_cloth_correction(SilkRenderer *r, const SilkClothCB *cb)
 {
-	UINT initial_count = 0u;
-	ID3D11ShaderResourceView *srvs[6] = {NULL, NULL, NULL, NULL, NULL, r->leg_collider_srv};
-	ID3D11ShaderResourceView *null_srvs[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
-	ID3D11UnorderedAccessView *dst = r->particle_uav[r->current_particle_buffer];
-	ID3D11UnorderedAccessView *null_uav = NULL;
+	SilkClothCB correction_cb = *cb;
+	UINT initial_counts[2] = {0u, 0u};
+	const uint32_t initial_state[2] = {1u, 0u};
+	ID3D11ShaderResourceView *face_srvs[7] = {NULL, NULL, NULL, NULL, NULL, r->leg_collider_srv, NULL};
+	ID3D11ShaderResourceView *node_srvs[7] = {NULL, NULL, NULL, NULL, NULL, r->leg_collider_srv, r->face_correction_state_srv};
+	ID3D11ShaderResourceView *clamp_srvs[7] = {NULL, NULL, NULL, NULL, NULL, NULL, r->face_correction_state_srv};
+	ID3D11ShaderResourceView *null_srvs[7] = {NULL, NULL, NULL, NULL, NULL, NULL, NULL};
+	ID3D11UnorderedAccessView *face_uavs[2] = {
+		r->particle_uav[r->current_particle_buffer], r->face_correction_state_uav};
+	ID3D11UnorderedAccessView *node_uavs[2] = {r->particle_uav[r->current_particle_buffer], NULL};
+	ID3D11UnorderedAccessView *null_uavs[2] = {NULL, NULL};
+	unsigned pass_index;
+	const UINT node_groups = (SILK_STOCKING_GRID_VERTEX_COUNT + 63u) / 64u;
 
-	ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->cloth_cb, 0u, NULL, cb, 0u, 0u);
-	ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 6u, srvs);
-	ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 1u, &dst, &initial_count);
-	ID3D11DeviceContext_Dispatch(r->context, 1u, 1u, 1u);
-	ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 6u, null_srvs);
-	ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 1u, &null_uav, NULL);
+	if (r == NULL || r->context == NULL || r->cloth_cb == NULL || r->face_correction_state_buffer == NULL ||
+		r->face_correction_state_srv == NULL || r->face_correction_state_uav == NULL)
+	{
+		OutputDebugStringA("Silk D3D11: face-correction dispatch has incomplete GPU resources.\n");
+		return;
+	}
+
+	ID3D11DeviceContext_UpdateSubresource(
+		r->context, (ID3D11Resource *)r->face_correction_state_buffer, 0u, NULL, initial_state, 0u, 0u);
+	for (pass_index = 0u; pass_index < 3u; ++pass_index)
+	{
+		correction_cb.face_correction_pass = 1u;
+		ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->cloth_cb, 0u, NULL, &correction_cb, 0u, 0u);
+		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 7u, face_srvs);
+		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 2u, face_uavs, initial_counts);
+		ID3D11DeviceContext_Dispatch(r->context, 1u, 1u, 1u);
+		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 7u, null_srvs);
+		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 2u, null_uavs, NULL);
+
+		correction_cb.face_correction_pass = 2u;
+		ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->cloth_cb, 0u, NULL, &correction_cb, 0u, 0u);
+		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 7u, node_srvs);
+		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 2u, node_uavs, initial_counts);
+		ID3D11DeviceContext_Dispatch(r->context, node_groups, 1u, 1u);
+		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 7u, null_srvs);
+		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 2u, null_uavs, NULL);
+	}
+
+	correction_cb.face_correction_pass = 3u;
+	ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->cloth_cb, 0u, NULL, &correction_cb, 0u, 0u);
+	ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 7u, clamp_srvs);
+	ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 2u, node_uavs, initial_counts);
+	ID3D11DeviceContext_Dispatch(r->context, node_groups, 1u, 1u);
+	ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 7u, null_srvs);
+	ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 2u, null_uavs, NULL);
 }
 
 static void silk_renderer_dispatch_cloth(SilkRenderer *r,
