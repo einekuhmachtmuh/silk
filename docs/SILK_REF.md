@@ -1511,6 +1511,16 @@ Canonical source blob: `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`.
 | Leg centre | `silk.html` L39257-L39268, `legCenter()` | `silk_geometry_calculate_leg_center()` |
 | Half-depth | `silk.html` L39269-L39272, `halfDepth()` | `silk_geometry_calculate_half_depth()` |
 | Side stance offset | `silk.html` L39220-L39223, `stanceHeight()` | `silk_geometry_calculate_stance_height()` |
-| Consumer surface | `silk.html` L39273-L39351, `thighSurface()` | Not yet implemented; the four helpers above are its current native prerequisites |
+| Consumer surface, pre-pelvis base | `silk.html` L39273-L39303, `thighSurface()` | `silk_geometry_calculate_thigh_surface_base()`; domain is deliberately limited to height 0–2.48 |
 
-This slice contains 34 additional numeric/invalid-input checks; together with the profile curve fixtures the suite reports 57 checks. It does not yet implement the complete thigh surface, pelvis merge, saddle, tights surface or leg mesh. Read the HTML consumer function before extending this module; do not treat the D3D11 geometry implementation as the behavior source.
+The four cross-section primitives add 34 checks; the pre-pelvis thigh surface base adds 20 numerical points and 7 invalid-input checks. The cumulative suite now reports 84 checks. The base surface API rejects height above 2.48 because HTML activates adductor/pelvis blending beyond that boundary. The upper thigh/pelvis blend, saddle, tights surface and leg mesh remain unimplemented. Read the complete HTML consumer function before extending this module; do not treat the D3D11 geometry implementation as the behavior source.
+
+## 15.3 Target D3D12 pre-pelvis thigh-surface base index
+
+| Semantic unit | Canonical HTML index | Target D3D12 branch |
+|---|---|---|
+| Parametric section and base coordinates | `silk.html` L39273-L39279 | `silk_geometry_calculate_thigh_surface_base()` |
+| Patella / quadriceps / tibial / tendon / calf / hamstring / popliteal / condyle fields | `silk.html` L39280-L39303 | `src/geometry.c` pre-pelvis base fields |
+| Pelvis and adductor continuation | `silk.html` L39304-L39351 | Not implemented in this slice; above-height 2.48 input is rejected |
+
+The target has 20 double-precision oracle point fixtures plus 7 invalid-input checks for this base API. See `IMPLEMENT_DETAIL.md` §20.11. This is not a complete thigh mesh or pelvis reconstruction.

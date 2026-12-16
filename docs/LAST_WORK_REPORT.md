@@ -2,68 +2,53 @@
 
 工作日期：2026-12-16（Asia/Taipei）
 Repository／branch：einekuhmachtmuh/silk／native-d3d12-rtx4060-dev
-本次 source commit：9e1718b07f088ed15b4f94b0d9bd575642ab9069
+Source commit：41c11c52744122b36b8171cef0f6c0d5226e1bb5
+CI run：49741113291（Run #797）
 
-## 1. 工作前核對
+## 1. 工作前核對與 HTML 對照
 
-先完整閱讀上一版 `docs/LAST_WORK_REPORT.md`，並核對 `IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、`SILK_REF.md`、`TEMP_WORK_STATUS.txt`、`NAMING_CONVENTIONS.md` 與 `GITHUB_MARKDOWN_LATEX_RULES.txt`。重新取得 canonical `silk.html` 全文（43,937 lines，blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`），並依 SILK_REF 索引逐段檢視本次相關 application function chain（L39093-L39351）；檢查 D3D11 foundation 的 `src/geometry.c` 對應 helper 作數學比較，未複製 D3D11 程式碼。
+先閱讀上一份 `docs/LAST_WORK_REPORT.md`，再核對 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、TEMP_WORK_STATUS、NAMING_CONVENTIONS 與 GITHUB_MARKDOWN_LATEX_RULES。Canonical `silk.html` blob 維持 `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`；本次按索引讀取 L39220-L39351 的 stance、thighArch、legCenter、halfDepth、完整 thighSurface 及其下游 legPoint/legSectionPoint，並對照 L39104-L39135 的 curve／smooth 規則與 L39135-L39220 的 halfPelvis/pelvicSurface 依賴。D3D11 foundation 的 geometry source 僅用來交叉檢查公式，沒有複製其實作。
 
-## 2. 新的 RTX 4060 runtime log
+## 2. 使用者最新 RTX 4060 log
 
-新 log 記錄 RTX 4060 Laptop GPU、Feature Level 12_2、Shader Model 6.5、1440×895、process exit code 0。完成 7 個 600-sample windows 和 1 個 120-sample partial window，共 4,320 samples。
+Adapter 為 NVIDIA GeForce RTX 4060 Laptop GPU、Feature Level 12_2、Shader Model 6.5，解析度 1440×895，process exit code 0。共有 8 個 600-sample windows 與 1 個 505-sample partial window，合計 5,305 samples。
 
-八組 window mean（ms）：6.092、6.128、6.067、6.087、6.067、6.058、5.963、6.054；按樣本數加權、依輸出四捨五入值計算約 6.066 ms。window median 範圍 6.000–6.055 ms。
+Window mean（ms）：6.120、6.173、6.102、6.137、6.149、6.087、6.159、6.119、6.107。以各 window sample count 對已四捨五入 mean 加權，約 6.1285 ms。Window median 範圍 5.974–6.063 ms；p95 範圍 6.708–6.958 ms；p99 範圍 8.289–12.637 ms；max 範圍 12.493–21.738 ms。另有獨立 renderer_init_wall_ms=2113.673。
 
-這是目前 clear／Present bootstrap 的 host wall-time，不是 GPU execution time；frame_loop 與 renderer_draw scope 非常接近。log 未提供 executable 路徑與 launch shell，故不能單憑 log 證明 portable Release package 已在 MSYS2 外獨立啟動，也不能代表完整 scene performance。
+這些是目前 clear／Present 路徑的 host wall-time，包含可能的 fence wait、driver overhead、Present blocking，不是 GPU execution time。frame_loop_wall 與 renderer_draw_wall 非逐筆完全相同。此 log 沒有 executable 路徑及 launch shell，不能證明 portable Release package 已在 MSYS2 外獨立啟動，也不能當成完整場景效能證據。
 
-## 3. HTML 與參考分支差異核對
+## 3. 本次 source slice
 
-Canonical HTML app function dataflow：
+依 `silk.html` L39273-L39303 實作 `silk_geometry_calculate_thigh_surface_base()`，新增 `SilkGeometryPoint`。它使用已完成的 profile／leg centre／half-depth／stance helper，重建 thighSurface 的基礎截面和 patella facet、recess、quadriceps、tibial ridge、thigh plane、tendon、calf heads、hamstrings、popliteal、calf、condyle Gaussian fields。
 
-- `silk.html` L39093-L39135：profile landmarks、shape-preserving `curveSlopes()`、cubic Hermite `sampleCurve()`、`sampleProfile()`。
-- L39235-L39248：12-row `thighArch`。
-- L39249-L39256：`adductorWidth()` 的 front/rear rail selection、medial interpolation 與 quadratic extension。
-- L39257-L39268：`legCenter()` 的 profile centre、support curve 及 left knee-bend correction。
-- L39269-L39272：`halfDepth()`。
-- L39220-L39223：left-only `stanceHeight()`。
-- L39273-L39351：consumer `thighSurface()`，還會加上 patella／quadriceps／tibial／tendon／calf／hamstring／popliteal fields、halfPelvis blend、medial join 與 inner-thigh adjustments。
+輸入範圍限制為 `u∈[0,1]`、`height∈[0,2.48]`、side=-1／+1。高度 2.48 以上不回傳 base-only 近似：HTML 在 y>2.48 開始 adductor／halfPelvis inner correction，在 y>2.86 開始 pelvis blend，y>2.96 又有 groin recess。故本 API 的 domain 是目前能不漏掉後續分支而直接等價於完整 HTML thighSurface 的區域。上半部依賴留待下一工作單元。
 
-D3D11 foundation 有對應的局部 Hermite sampling、adductor width、leg center、half-depth 與 stance helper。其局部 tangent 公式與 HTML 的預先計算 slope 在嚴格遞增 landmarks 上相同；但 HTML 仍是唯一行為權威，本分支重新建立 C11 API／測試。
+新增 20 個 double-precision oracle 點位，覆蓋左右腿前後內外、knee、calf、upper thigh、seam 及 height 上界，另有 7 個 invalid-input／output reset checks。Tolerance 為 2e-5；獨立重算 20 個 HTML oracle 座標皆與測試預期一致。
 
-## 4. 本次實作
+## 4. UCRT64 CI
 
-修改 `src/geometry.c`、`src/geometry.h`：
+Run #797：  
+https://github.com/einekuhmachtmuh/silk/actions/runs/49741113291
 
-- 保存 HTML 12-row `thighArch`。
-- 新增 `silk_geometry_calculate_leg_center()`、`silk_geometry_calculate_half_depth()`、`silk_geometry_calculate_stance_height()`、`silk_geometry_calculate_adductor_width()`。
-- 公開 generic `silk_geometry_sample_curve()` 保留輸入完整驗證；固定 profile／arch tables 使用內部 `silk_geometry_sample_static_curve()`，以 binary lower-bound 選 interval，並在當前區間計算 local Hermite tangents。這和 HTML 的 interval selection／插值 polynomial 相同，但避免對固定靜態資料每次重掃所有 rows。
-- 錯誤輸入回傳失敗；有效 output pointer 先清零。Left／right side 僅接受 -1／+1。
-
-本次刻意沒有實作整個 `thighSurface()`、`halfPelvis()`、saddle、`legPoint()`、`tightsSupport()` 或 mesh。這些函式仍須先讀取完整依賴、定義 fixed fixtures，不能因 helper 通過就假定 surface 等價。
-
-## 5. 測試與 UCRT64 CI
-
-`tests/geometry_curve_test.c` 從 23 項增至 57 項：profile 插值 23 項，加上 34 項 leg centre／half-depth／stance／adductor front-rear／arch clamp／錯誤輸入測試。
-
-**Windows UCRT64 CI Run #796：** [49738917469](https://github.com/einekuhmachtmuh/silk/actions/runs/49738917469)，Job `153222640727`，source commit `9e1718b07f088ed15b4f94b0d9bd575642ab9069`，conclusion success。原始 log：
+Job ID：153229775676，source commit：`41c11c52744122b36b8171cef0f6c0d5226e1bb5`，conclusion success。原始 job log 明確輸出：
 
 ```text
-Geometry curve tests passed: 57 checks.
+Geometry curve tests passed: 84 checks.
 ```
 
-Shell syntax、test、Release build／verify／upload、Debug build／verify／upload 全部成功。GUI／CUI PE subsystem 正確，沒有 MinGW／MSYS2 runtime DLL imports。
+Build-script syntax、84 checks、Release GUI package build／verify／upload、instrumented Debug Console package build／verify／upload 全部通過。PE GUI／CUI subsystem checks 通過，未檢出 MinGW／MSYS2 runtime DLL imports。MSYS2 setup 有 terminate-other-programs 與 .profile.pacnew warnings，但不是失敗。
 
-- Release artifact `16972235265`，36,554 bytes，SHA-256 `a821d8ea48ede5cc65b8dddade30a41a94fe2113f3cab597342678a07ca1ce33`。
-- Debug artifact `16971995908`，150,354 bytes，SHA-256 `afd35c37f8fd71052fac40ed9cc532ccfcba87d300362c70137c7f606eb457ae`。
+- Release artifact：16973025739，38,571 bytes；archive SHA-256 `76861eb0ef25c085b9964269f3a96f1df01ddbe1b2a0f6ad97cba1c136a7319e`。
+- Debug artifact：16971948336，157,098 bytes；archive SHA-256 `eac9441f72de9279748bb0d91738bafe17c68cba1a9c7abe9cbe69a7efd0ff71`。
 
-MSYS2 setup 有環境 warning（terminate other MSYS2 programs、`.profile.pacnew`）；所有 job steps 仍成功。CI 不執行 GUI／Console executable，也不驗證 RTX GPU scene。
+CI 未啟動 application；未驗證 MSYS2 外執行、RTX scene、GPU timestamps、DRED 或 visual/numerical scene regression。本次沒有在本地執行 UCRT64 compile。
 
-## 6. 文件同步
+## 5. 文件同步
 
-已更新 `IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、`SILK_REF.md`，包含第二個 Phase 1 slice、canonical HTML 行號、function mapping、最新 runtime log 及 Run #796 結果。已 append `TEMP_WORK_STATUS.txt`，保留 source 與 CI 複原資訊。本檔已完全重寫，取代上一份報告。
+更新 IMPLEMENT_PLAN.md 的 Phase 1 第三 slice 與最新 runtime gate；更新 IMPLEMENT_DETAIL.md §20.9 最新 runtime log 並新增 §20.11；更新 SILK_REF.md §15.2／§15.3 的 consumer mapping。TEMP_WORK_STATUS.txt 已保留本次 source slice、CI 結果、artifact IDs／hashes 與下一步恢復資訊。本檔完全重寫，不沿用上一份報告內容。
 
-## 7. 目前狀態與下一步
+## 6. 現況與下一步
 
-目前有 20-row profile sampler、12-row thigh arch 及四個 leg cross-section helper；57 checks 在 Windows UCRT64 通過。尚無完整 `thighSurface()`、pelvis／saddle merge、`legPoint()`、`legSectionPoint()`、tights support、rise bridge、完整 3D scene、HLSL／DXIL、PSO、GPU simulation、Picking／camera 或 GPU timestamp profiling。
+目前有 profile interpolation、leg cross-section primitives、thighSurface pre-pelvis base，累計 84 checks 在 Windows UCRT64 通過。尚未完成 halfPelvis／pelvicSurface、thighSurface 上半部 merge、legPoint／legSectionPoint、tightsSupport、tights mesh、renderer scene、HLSL／DXIL／PSO、Picking、camera 與 GPU profiling。Phase 1 gate 仍開啟。
 
-下一個工作應先解析並 fixture-test `thighSurface()` 所有 Gaussian displacement 與 halfPelvis blend 的完整依賴，再逐點比較 HTML 輸出；之後才可進入 leg mesh／tights surface。Phase 1 gate 仍未通過。Portable Release package 離開 MSYS2 的獨立啟動也仍待實機核實。
+下一工作應先實作 halfPelvis/pelvicSurface 與 thighSurface 上半部 blend 的完整依賴及 fixtures，再進入 legPoint／legSectionPoint 與 tights support；不得把現有 base API 擴充成沒有 upper merge 的假完整函式。

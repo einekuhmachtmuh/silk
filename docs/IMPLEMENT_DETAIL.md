@@ -876,11 +876,13 @@ bash scripts/build.sh test
 
 ### 20.9 RTX 4060 runtime log update
 
-2026-12-16 使用者提供的兩份 instrumented Debug log 均顯示 adapter `NVIDIA GeForce RTX 4060 Laptop GPU`、`feature_level=12_2`、`shader_model=6_5` 且 `process_exit_code=0`；它們證實該次程式成功建立指定 adapter/device 並完成目前 clear／Present frame loop。
+截至 2026-12-16，使用者已提供三份 instrumented Debug runtime logs；均記錄 adapter `NVIDIA GeForce RTX 4060 Laptop GPU`、`feature_level=12_2`、`shader_model=6_5` 與 `process_exit_code=0`。目前 renderer 仍只有 D3D12 clear／Present bootstrap，故這些 logs 證實指定 adapter/device 與該 frame loop 可成功執行，不證實任何 scene／simulation 的正確性或效能。
 
-最新一份 log（1440×895）完成 7 個 600-sample windows 與 1 個 120-sample partial window，共 4,320 samples。八個 window 的 mean 分別為 6.092、6.128、6.067、6.087、6.067、6.058、5.963、6.054 ms；依各 window sample count 加權、使用 log 中四捨五入後 mean 計算，整體 mean 約 6.066 ms。各 window median 為 6.026、6.055、6.038、6.041、6.040、6.051、6.000、6.019 ms，範圍 6.000–6.055 ms。`frame_loop_wall` 與 `renderer_draw_wall` 的統計非常接近，少數值差約 0.001 ms；兩個 scope 都是 host-side timing，並不代表 GPU pass duration。
+最新一份 log（1440×895）有 8 個完整 600-sample windows 加 1 個 505-sample partial window，共 5,305 samples。window mean（ms）為 6.120、6.173、6.102、6.137、6.149、6.087、6.159、6.119、6.107；依 sample count 及 log 中四捨五入後 mean 計算，weighted mean 約 6.1285 ms。window median 為 6.004、6.031、6.045、6.056、6.052、6.058、6.062、6.063、5.974 ms，範圍 5.974–6.063 ms。p95 範圍 6.708–6.958 ms；p99 範圍 8.289–12.637 ms；max 範圍 12.493–21.738 ms。另有獨立 `renderer_init_wall_ms=2113.673`，不屬於 frame sample。
 
-前一份 log 的四個 window mean 為 6.198、6.080、6.065、5.972 ms。兩份 log 都只測 clear／Present bootstrap，沒有 scene 或 simulation；不同 run 的差異不能宣稱場景效能改善。QPC renderer draw scope 含可能的 fence wait、driver overhead、Present blocking，不是 GPU execution time。仍無 D3D12 timestamp query heap、PIX pass capture、DRED runtime evidence、visual/numerical scene regression 或完整場景 benchmark。log 未記錄 executable path／launch shell，因此 portable Release package 在 MSYS2 外的獨立啟動仍待核實。
+`frame_loop_wall` 與 `renderer_draw_wall` 都是 host QPC wall-time，且不是逐筆完全相同；差異可見於部分 min／mean／max 的末位數。Renderer draw scope 包含可能的 fence wait、driver overhead 與 Present blocking，故不能把約 6.1285 ms 解讀為 GPU frame time。前兩份 logs 也只測 clear／Present path；跨 run 數值不能宣稱 scene performance 有改善。
+
+三份 logs 均未提供可核對的 executable 完整路徑、建置來源與啟動 shell，因此 portable Release package 離開 MSYS2 的獨立啟動仍待實機 provenance 核實。仍無 D3D12 timestamp query heap、PIX pass capture、DRED runtime evidence、GPU pass timing、visual／numerical scene regression 或完整場景 benchmark。
 
 ### 20.10 Phase 1 function oracle：leg cross-section primitives
 
@@ -919,3 +921,41 @@ Run #796（Windows UCRT64）輸出 `Geometry curve tests passed: 57 checks.`，�
 - [Target geometry API](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.h)
 - [Function-oracle tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/tests/geometry_curve_test.c)
 - [UCRT64 workflow run #796](https://github.com/einekuhmachtmuh/silk/actions/runs/49738917469)
+
+### 20.11 Phase 1 function oracle：pre-pelvis thigh surface base
+
+#### Canonical HTML source and active domain
+
+Canonical HTML blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`：
+
+- `silk.html#L39273-L39279`：`thighSurface(u,v,side)` 的參數化；`y=v*torsoHeight`、`a=(u-.5)*TAU`、`s=sin(a)`、`c=cos(a)`、`medial=-s*side`，並讀取 profile half-width、half-depth、leg centre。
+- `silk.html#L39280-L39303`：patella cap facet、三項 recess、quadriceps、tibial ridge、upper-thigh plane、tendon、兩個 calf-head fields、hamstrings、popliteal、calf 與 condyle；組成基礎 position。
+- `silk.html#L39304-L39351`：之後還有 `halfPelvis()` blend、medial saddle join、upper volume／apron／underturn、adductor-to-pelvis correction 與 groin recess。
+
+本切片只實作 HTML 的 pre-pelvis base output。高度限制為 `0 <= height <= 2.48`：HTML 的 medial adductor／halfPelvis correction 從 `y>2.48` 開始；half-pelvis blend 從 `y>2.86` 開始；groin recess 從 `y>2.96` 開始。因此在此閉區間，後續三個分支都不作用，base API 的輸出才與完整 HTML `thighSurface` 相同。對 `height>2.48` 回傳失敗而不回傳未套用 pelvis／adductor 變形的近似點，是為了避免 API 使用者誤把不完整資料當成完整 thigh surface。參數 `u` 限定在 `[0,1]`；side 只接受 -1／+1。
+
+#### Native C implementation
+
+`src/geometry.h` 新增 `SilkGeometryPoint` 與 `silk_geometry_calculate_thigh_surface_base()`。`src/geometry.c` 重用已 fixture-tested 的 profile、leg centre、half-depth、stance height 及 Gaussian／smoothstep helper，計算 HTML base section 的 X/Y/Z。左右膝關節中心分別使用 HTML 的 y=1.59／1.63；其餘 displacement 權重與順序依 HTML 公式重建。輸出在成功前先計算於 locals，無效輸入或非有限結果回傳 0，並將有效 output pointer 的欄位歸零。
+
+此處未複製 D3D11 foundation 的函式實作；只比對其對應公式是否與 HTML 一致。C 使用 float／libm，HTML JavaScript Number 使用 double，故用固定 tolerance 驗收而非宣稱 bitwise identity。
+
+#### Function-oracle tests and CI
+
+`tests/geometry_curve_test.c` 新增 20 個代表性點位，涵蓋左右腿的前／後／內／外截面、膝、calf、upper thigh、u seam 與 height=2.48 上界；另新增 7 個 side、NaN／Infinity、u／height 範圍、null output 與失敗時 output reset checks。這些點位涵蓋各個主要 displacement fields 的代表區域，但不構成全域連續 surface error bound。
+
+Windows UCRT64 Run #797（ID `49741113291`，source commit `41c11c52744122b36b8171cef0f6c0d5226e1bb5`）成功；原始 job log 明確輸出：
+
+```text
+Geometry curve tests passed: 84 checks.
+```
+
+同一 job 完成 build script syntax、Release GUI package build／verify／upload，以及 instrumented Debug Console package build／verify／upload。PE subsystem GUI／CUI checks 通過，未發現 MinGW／MSYS2 runtime DLL imports。Artifacts：Release ID `16973025739`（38,571 bytes，archive SHA-256 `76861eb0ef25c085b9964269f3a96f1df01ddbe1b2a0f6ad97cba1c136a7319e`）；Debug ID `16971948336`（157,098 bytes，archive SHA-256 `eac9441f72de9279748bb0d91738bafe17c68cba1a9c7abe9cbe69a7efd0ff71`）。MSYS2 setup 仍有 terminate-other-programs 與 `.profile.pacnew` warnings，但 job 全部成功。CI 沒有啟動 executable、沒有 GPU／scene test，也不等於 MSYS2 外 portability 的實機驗證。
+
+- [Canonical HTML thighSurface](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39273-L39351)
+- [Target geometry source](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.c)
+- [Target geometry API](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.h)
+- [Function-oracle tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/tests/geometry_curve_test.c)
+- [UCRT64 workflow run #797](https://github.com/einekuhmachtmuh/silk/actions/runs/49741113291)
+
+本 section 只關閉 thighSurface pre-pelvis base slice；`halfPelvis`／pelvicSurface、上段 blend、完整 legPoint／legSectionPoint、tights support 與 mesh 尚待實作。
