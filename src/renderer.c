@@ -435,6 +435,58 @@ static int silk_renderer_create_particle_buffers(SilkRenderer *r, const SilkScen
 	return 1;
 }
 
+static int silk_renderer_create_face_correction_state(SilkRenderer *r)
+{
+	D3D11_BUFFER_DESC buffer_desc;
+	D3D11_SUBRESOURCE_DATA initial_data;
+	D3D11_SHADER_RESOURCE_VIEW_DESC srv_desc;
+	D3D11_UNORDERED_ACCESS_VIEW_DESC uav_desc;
+	const uint32_t initial_state = 1u;
+
+	if (r == NULL || r->device == NULL)
+	{
+		silk_renderer_log_invalid_parameters("face-correction state buffer");
+		return 0;
+	}
+	memset(&buffer_desc, 0, sizeof(buffer_desc));
+	memset(&initial_data, 0, sizeof(initial_data));
+	memset(&srv_desc, 0, sizeof(srv_desc));
+	memset(&uav_desc, 0, sizeof(uav_desc));
+	buffer_desc.ByteWidth = (UINT)sizeof(initial_state);
+	buffer_desc.Usage = D3D11_USAGE_DEFAULT;
+	buffer_desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
+	buffer_desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+	buffer_desc.StructureByteStride = (UINT)sizeof(initial_state);
+	initial_data.pSysMem = &initial_state;
+	srv_desc.Format = DXGI_FORMAT_UNKNOWN;
+	srv_desc.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
+	srv_desc.Buffer.NumElements = 1u;
+	uav_desc.Format = DXGI_FORMAT_UNKNOWN;
+	uav_desc.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
+	uav_desc.Buffer.NumElements = 1u;
+
+	if (!silk_renderer_is_hresult_ok(
+			"create face-correction state buffer",
+			ID3D11Device_CreateBuffer(r->device, &buffer_desc, &initial_data, &r->face_correction_state_buffer)))
+		return 0;
+	if (!silk_renderer_is_hresult_ok(
+			"create face-correction state SRV",
+			ID3D11Device_CreateShaderResourceView(
+				r->device, (ID3D11Resource *)r->face_correction_state_buffer, &srv_desc, &r->face_correction_state_srv)))
+		goto fail;
+	if (!silk_renderer_is_hresult_ok(
+			"create face-correction state UAV",
+			ID3D11Device_CreateUnorderedAccessView(
+				r->device, (ID3D11Resource *)r->face_correction_state_buffer, &uav_desc, &r->face_correction_state_uav)))
+		goto fail;
+	return 1;
+
+fail:
+	SILK_RENDERER_SAFE_RELEASE(r->face_correction_state_srv);
+	SILK_RENDERER_SAFE_RELEASE(r->face_correction_state_buffer);
+	return 0;
+}
+
 static int silk_renderer_create_structured_srv(SilkRenderer *r,
 											   const char *label,
 											   uint32_t count,
@@ -1179,6 +1231,9 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 	failure_stage = "stocking particle buffers";
 	if (!silk_renderer_create_particle_buffers(r, scene))
 		goto fail;
+	failure_stage = "face-correction state buffer";
+	if (!silk_renderer_create_face_correction_state(r))
+		goto fail;
 	failure_stage = "shared stocking stitch buffers";
 	if (!silk_renderer_create_stitch_buffers(r, scene))
 		goto fail;
@@ -1327,6 +1382,9 @@ void silk_renderer_destroy(SilkRenderer *r)
 	SILK_RENDERER_SAFE_RELEASE(r->stitch_face_srv);
 	SILK_RENDERER_SAFE_RELEASE(r->leg_collider_srv);
 	SILK_RENDERER_SAFE_RELEASE(r->leg_collider_buffer);
+	SILK_RENDERER_SAFE_RELEASE(r->face_correction_state_srv);
+	SILK_RENDERER_SAFE_RELEASE(r->face_correction_state_uav);
+	SILK_RENDERER_SAFE_RELEASE(r->face_correction_state_buffer);
 	SILK_RENDERER_SAFE_RELEASE(r->stitch_node_buffer);
 	SILK_RENDERER_SAFE_RELEASE(r->stitch_particle_node_buffer);
 	SILK_RENDERER_SAFE_RELEASE(r->stitch_adjacency_buffer);
