@@ -315,27 +315,25 @@ void silk_apply_leg_patch_face_correction()
 {
 	uint owner_leg = drag_index / grid_stride;
 	uint peer_leg = 1u - owner_leg;
-	uint columns = grid_u + 1u;
 	uint center_column;
 	uint center_row;
 	uint column_radius;
 	uint row_radius;
 	uint first_row;
 	uint last_row;
-	uint base;
-	uint column_count;
-	uint row_count;
-	uint sample_count;
-	uint sample_index;
 	int first_column;
 	int last_column;
-	uint pass_index = 0u;
-	bool any_touched = false;
+	bool touched;
 	float radius = max(drag_radius, 1.0e-6);
 	float reach = min(0.68, 2.6 * radius);
 
-	if (owner_leg >= 2u || grid_u == 0u || grid_v < 2u || reach < 1.0e-5)
+	if (face_correction_state_write[0] == 0u)
 		return;
+	if (owner_leg >= 2u || grid_u == 0u || grid_v < 2u || reach < 1.0e-5)
+	{
+		face_correction_state_write[0] = 0u;
+		return;
+	}
 
 	center_column = min(grid_u, (uint)floor(drag_u * (float)grid_u + 0.5));
 	if (center_column == grid_u)
@@ -347,91 +345,12 @@ void silk_apply_leg_patch_face_correction()
 	last_row = min(grid_v - 1u, center_row + row_radius);
 	first_column = (int)center_column - (int)column_radius;
 	last_column = (int)center_column + (int)column_radius;
-	base = owner_leg * grid_stride;
-	column_count = (uint)(last_column - first_column + 1);
-	row_count = last_row - first_row + 1u;
-	sample_count = row_count * column_count;
 
-	[fastopt]
-	while (pass_index < 3u)
-	{
-		bool touched = false;
-		sample_index = 0u;
-		[fastopt]
-		while (sample_index < sample_count)
-		{
-			uint face_row = first_row + sample_index / column_count;
-			int face_raw_column = first_column + (int)(sample_index % column_count);
-			int wrapped_face_column = face_raw_column;
-			uint face_column;
-			if (wrapped_face_column < 0)
-				wrapped_face_column += (int)grid_u;
-			else if (wrapped_face_column >= (int)grid_u)
-				wrapped_face_column -= (int)grid_u;
-			face_column = (uint)wrapped_face_column;
-			if (silk_correct_patch_face(face_row, face_column, owner_leg, peer_leg))
-				touched = true;
-			sample_index++;
-		}
-		if (!touched)
-		{
-			pass_index = 3u;
-		}
-		else
-		{
-			any_touched = true;
-			/* The reference projects every patch node only after a face pass touched. */
-			sample_index = 0u;
-			[fastopt]
-			while (sample_index < sample_count)
-			{
-				uint project_row = first_row + sample_index / column_count;
-				int project_raw_column = first_column + (int)(sample_index % column_count);
-				int wrapped_project_column = project_raw_column;
-				uint chart_column;
-				uint particle_id;
-				if (wrapped_project_column < 0)
-					wrapped_project_column += (int)grid_u;
-				else if (wrapped_project_column >= (int)grid_u)
-					wrapped_project_column -= (int)grid_u;
-				chart_column = (uint)wrapped_project_column;
-				particle_id = base + project_row * columns + chart_column;
-				if (patch_weight(particle_id, owner_leg) > 0.0)
-					silk_project_patch_particle(particle_id, owner_leg, peer_leg);
-				sample_index++;
-			}
-			pass_index++;
-		}
-	}
-
-	if (any_touched)
-	{
-		sample_index = 0u;
-		[fastopt]
-		while (sample_index < sample_count)
-		{
-			uint clamp_row = first_row + sample_index / column_count;
-			int clamp_raw_column = first_column + (int)(sample_index % column_count);
-			int wrapped_clamp_column = clamp_raw_column;
-			uint chart_column;
-			uint particle_id;
-			SilkParticle particle;
-			if (wrapped_clamp_column < 0)
-				wrapped_clamp_column += (int)grid_u;
-			else if (wrapped_clamp_column >= (int)grid_u)
-				wrapped_clamp_column -= (int)grid_u;
-			chart_column = (uint)wrapped_clamp_column;
-			particle_id = base + clamp_row * columns + chart_column;
-			if (patch_weight(particle_id, owner_leg) > 0.0)
-			{
-				particle = destination_particles[particle_id];
-				particle.velocity.x = clamp(particle.velocity.x, -4.0, 4.0);
-				particle.velocity.z = clamp(particle.velocity.z, -4.0, 4.0);
-				destination_particles[particle_id] = particle;
-			}
-			sample_index++;
-		}
-	}
+	/* One ordered face pass; projection is a separate parallel dispatch. */
+	touched = silk_process_patch_faces(first_row, last_row, first_column, last_column, owner_leg, peer_leg);
+	face_correction_state_write[0] = touched ? 1u : 0u;
+	if (touched)
+		face_correction_state_write[1] = 1u;
 }
 
 float3 stitch_node_normal(uint node_id, uint particle_id)
