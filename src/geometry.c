@@ -1,4 +1,5 @@
 #include "scene_internal.h"
+#include "debug.h"
 #include "skirt.h"
 #include <windows.h>
 #include <math.h>
@@ -581,13 +582,13 @@ int silk_geometry_build_leg_colliders(SilkSceneData *scene)
 
 	if (scene == NULL || scene->leg_colliders != NULL || scene->leg_collider_row_count != 0u)
 	{
-		OutputDebugStringA("Silk geometry: invalid or already-built leg collider destination.\n");
+		SILK_DEBUG_LOG_A("Silk geometry: invalid or already-built leg collider destination.\n");
 		return 0;
 	}
 	colliders = (SilkLegColliderRow *)calloc(SILK_LEG_COLLIDER_COUNT, sizeof(*colliders));
 	if (colliders == NULL)
 	{
-		OutputDebugStringA("Silk geometry: leg collider allocation failed.\n");
+		SILK_DEBUG_LOG_A("Silk geometry: leg collider allocation failed.\n");
 		return 0;
 	}
 
@@ -626,7 +627,7 @@ int silk_geometry_build_leg_colliders(SilkSceneData *scene)
 				if (!isfinite(angle) || !isfinite(radii[sample]) || radii[sample] <= 0.0f)
 				{
 					free(colliders);
-					OutputDebugStringA("Silk geometry: leg collider contains an invalid section sample.\n");
+					SILK_DEBUG_LOG_A("Silk geometry: leg collider contains an invalid section sample.\n");
 					return 0;
 				}
 			}
@@ -647,7 +648,7 @@ int silk_geometry_build_leg_colliders(SilkSceneData *scene)
 				if (!isfinite(row->radial[radial_index]) || row->radial[radial_index] <= 0.0f)
 				{
 					free(colliders);
-					OutputDebugStringA("Silk geometry: leg collider radial resampling failed.\n");
+					SILK_DEBUG_LOG_A("Silk geometry: leg collider radial resampling failed.\n");
 					return 0;
 				}
 			}
@@ -1296,7 +1297,7 @@ static void silk_geometry_build_skirt_hull(SilkSkirtContext *ctx, const SilkScen
 	liners = (float *)calloc((SILK_GEOMETRY_SKIRT_HULL_Y + 1u) * stride, sizeof(float));
 	if (!ctx->radii || !ctx->hanging || !liners)
 	{
-		OutputDebugStringA("Silk geometry: skirt collision-hull allocation failed.\n");
+		SILK_DEBUG_LOG_A("Silk geometry: skirt collision-hull allocation failed.\n");
 		free(ctx->radii);
 		free(ctx->hanging);
 		free(liners);
@@ -1312,7 +1313,7 @@ static void silk_geometry_build_skirt_hull(SilkSkirtContext *ctx, const SilkScen
 	}
 	if (!silk_geometry_build_skirt_liners(liners, scene, sn, cs))
 	{
-		OutputDebugStringA("Silk geometry: unable to build stocking collision liner.\n");
+		SILK_DEBUG_LOG_A("Silk geometry: unable to build stocking collision liner.\n");
 		free(ctx->radii);
 		free(ctx->hanging);
 		free(liners);
@@ -1596,7 +1597,7 @@ static void silk_geometry_close_leg_normal_seams(SilkMesh *mesh)
 	if (mesh == NULL || mesh->vertices == NULL || mesh->vertex_count < 2u * grid_count ||
 		saddle_end_row > SILK_STOCKING_GRID_V)
 	{
-		OutputDebugStringA("Silk geometry: unable to close the body leg-chart normal seams.\n");
+		SILK_DEBUG_LOG_A("Silk geometry: unable to close the body leg-chart normal seams.\n");
 		return;
 	}
 
@@ -1705,7 +1706,7 @@ void silk_geometry_build_body(void *arg)
 		}
 	}
 	else
-		OutputDebugStringA("Silk geometry: unable to build the source pelvic saddle skin chart.\n");
+		SILK_DEBUG_LOG_A("Silk geometry: unable to build the source pelvic saddle skin chart.\n");
 	silk_geometry_compute_mesh_normals(&scene->body);
 	silk_geometry_close_leg_normal_seams(&scene->body);
 }
@@ -1976,7 +1977,7 @@ static int silk_geometry_brief_average_neighbour_normals(SilkMesh *mesh)
 	{
 		free(faces);
 		free(bucket_heads);
-		OutputDebugStringA("Silk geometry: brief neighbourhood-normal workspace allocation failed.\n");
+		SILK_DEBUG_LOG_A("Silk geometry: brief neighbourhood-normal workspace allocation failed.\n");
 		return 0;
 	}
 	for (index = 0u; index < SILK_GEOMETRY_BRIEF_NORMAL_BUCKET_COUNT; index++)
@@ -1993,7 +1994,7 @@ static int silk_geometry_brief_average_neighbour_normals(SilkMesh *mesh)
 
 		if (ia >= mesh->vertex_count || ib >= mesh->vertex_count || ic >= mesh->vertex_count)
 		{
-			OutputDebugStringA("Silk geometry: brief normal averaging found an out-of-range face index.\n");
+			SILK_DEBUG_LOG_A("Silk geometry: brief normal averaging found an out-of-range face index.\n");
 			free(faces);
 			free(bucket_heads);
 			return 0;
@@ -2293,7 +2294,7 @@ int silk_geometry_build_briefs(SilkSceneData *scene)
 	if (scene == NULL || scene->body.vertices == NULL || scene->body.indices == NULL ||
 		scene->pelvic_saddle_vertex_count != SILK_PELVIC_SADDLE_VERTEX_COUNT)
 	{
-		OutputDebugStringA("Silk geometry: brief construction requires the body and pelvic saddle meshes.\n");
+		SILK_DEBUG_LOG_A("Silk geometry: brief construction requires the body and pelvic saddle meshes.\n");
 		return 0;
 	}
 	for (i = 0u; i < stations_count; i++)
@@ -2307,7 +2308,7 @@ int silk_geometry_build_briefs(SilkSceneData *scene)
 	}
 	if (station_start == UINT32_MAX || station_end <= station_start || saddle_rows != SILK_PELVIC_SADDLE_GRID_V)
 	{
-		OutputDebugStringA("Silk geometry: brief chart dimensions do not match the source pattern.\n");
+		SILK_DEBUG_LOG_A("Silk geometry: brief chart dimensions do not match the source pattern.\n");
 		return 0;
 	}
 	angles[0] = -edge_angle;
@@ -2322,7 +2323,7 @@ int silk_geometry_build_briefs(SilkSceneData *scene)
 
 		if (steps == 0u || angle_count + steps > SILK_GEOMETRY_BRIEF_ANGLE_CAPACITY)
 		{
-			OutputDebugStringA("Silk geometry: brief angular chart exceeds its validated capacity.\n");
+			SILK_DEBUG_LOG_A("Silk geometry: brief angular chart exceeds its validated capacity.\n");
 			return 0;
 		}
 		for (k = 1u; k <= steps; k++)
@@ -2360,7 +2361,7 @@ int silk_geometry_build_briefs(SilkSceneData *scene)
 	join_ids = (uint32_t *)malloc((size_t)2u * (rows + 1u) * (across + 1u) * sizeof(uint32_t));
 	if (scene->briefs.vertices == NULL || scene->briefs.indices == NULL || panel_ids == NULL || join_ids == NULL)
 	{
-		OutputDebugStringA("Silk geometry: fitted brief mesh allocation failed.\n");
+		SILK_DEBUG_LOG_A("Silk geometry: fitted brief mesh allocation failed.\n");
 		goto cleanup;
 	}
 #define SILK_GEOMETRY_BRIEF_PANEL_ID(side, row, column)                                                                \
@@ -2468,7 +2469,7 @@ int silk_geometry_build_briefs(SilkSceneData *scene)
 			cloth_normals = (SilkVec3 *)malloc((size_t)base_count * sizeof(*cloth_normals));
 			if (cloth_normals == NULL)
 			{
-				OutputDebugStringA("Silk geometry: brief seam-normal workspace allocation failed.\n");
+				SILK_DEBUG_LOG_A("Silk geometry: brief seam-normal workspace allocation failed.\n");
 				goto cleanup;
 			}
 			for (join_index = 0u; join_index < 2u; join_index++)
@@ -2639,8 +2640,10 @@ cleanup:
 				 builder.vertex_capacity,
 				 scene->briefs.index_count,
 				 builder.index_capacity);
-		OutputDebugStringA(diagnostic);
+		SILK_DEBUG_LOG_A(diagnostic);
+#ifndef SILK_DEBUG
 		fprintf(stderr, "%s", diagnostic);
+#endif
 		free(scene->briefs.vertices);
 		free(scene->briefs.indices);
 		memset(&scene->briefs, 0, sizeof(scene->briefs));
@@ -2719,7 +2722,7 @@ void silk_geometry_build_stock_attributes(SilkSceneData *scene)
 		}
 	}
 	else
-		OutputDebugStringA("Silk: unable to allocate rest-normal workspace; using finite-difference normals.\n");
+		SILK_DEBUG_LOG_A("Silk: unable to allocate rest-normal workspace; using finite-difference normals.\n");
 
 	for (id = 0u; id < scene->stock_vertex_count; id++)
 	{
@@ -2824,7 +2827,7 @@ void silk_geometry_build_stockings(void *arg)
 	if (scene == NULL || saddle_end <= saddle_start ||
 		2u * (saddle_end - saddle_start) + SILK_STOCKING_GRID_U / 4u != SILK_PELVIC_SADDLE_GRID_V)
 	{
-		OutputDebugStringA("Silk geometry: invalid stocking rise chart dimensions.\n");
+		SILK_DEBUG_LOG_A("Silk geometry: invalid stocking rise chart dimensions.\n");
 		return;
 	}
 
@@ -2835,7 +2838,7 @@ void silk_geometry_build_stockings(void *arg)
 	if (scene->particles == NULL || scene->stock_uv == NULL || scene->stock_attributes == NULL ||
 		scene->stock_indices == NULL)
 	{
-		OutputDebugStringA("Silk geometry: stocking particle and mesh allocation failed.\n");
+		SILK_DEBUG_LOG_A("Silk geometry: stocking particle and mesh allocation failed.\n");
 		return;
 	}
 	scene->stock_vertex_count = leg_count;
@@ -2885,7 +2888,7 @@ void silk_geometry_build_stockings(void *arg)
 		if (!silk_geometry_append_stocking_rise_bands(
 				scene, base, side, saddle_start, saddle_end, &cursor, index_capacity))
 		{
-			OutputDebugStringA("Silk geometry: source-matched eight-band hosiery rise construction failed.\n");
+			SILK_DEBUG_LOG_A("Silk geometry: source-matched eight-band hosiery rise construction failed.\n");
 			return;
 		}
 		scene->stock_leg_index_count[leg] = cursor - scene->stock_leg_index_offset[leg];

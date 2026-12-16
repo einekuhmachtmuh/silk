@@ -1,4 +1,5 @@
 #include "resources.h"
+#include "debug.h"
 #include <wincodec.h>
 #include <objbase.h>
 #include <limits.h>
@@ -22,7 +23,7 @@ static int silk_resources_is_hresult_ok(const char *operation, HRESULT hr)
 	{
 		char message[320];
 		snprintf(message, sizeof(message), "Silk WIC: %s failed (HRESULT=0x%08lx).\n", operation, (unsigned long)hr);
-		OutputDebugStringA(message);
+		SILK_DEBUG_LOG_A(message);
 		return 0;
 	}
 	return 1;
@@ -32,7 +33,7 @@ static void silk_resources_log_invalid_parameters(const char *operation)
 {
 	char message[256];
 	snprintf(message, sizeof(message), "Silk WIC: invalid parameters for %s.\n", operation);
-	OutputDebugStringA(message);
+	SILK_DEBUG_LOG_A(message);
 }
 
 /*
@@ -236,7 +237,7 @@ static int silk_resources_create_wic_texture(SilkRenderer *renderer,
 		desc.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
 	}
 	else
-		OutputDebugStringA("Silk WIC: mip autogeneration unsupported; using one mip level.\n");
+		SILK_DEBUG_LOG_A("Silk WIC: mip autogeneration unsupported; using one mip level.\n");
 
 	memset(&initial, 0, sizeof(initial));
 	initial.pSysMem = pixels;
@@ -268,7 +269,7 @@ static int silk_resources_create_wic_texture(SilkRenderer *renderer,
 				 width,
 				 height,
 				 generate_mips ? "generated" : "single-level");
-		OutputDebugStringA(diagnostic);
+		SILK_DEBUG_LOG_A(diagnostic);
 	}
 	success = 1;
 
@@ -281,7 +282,7 @@ done:
 		{
 			char diagnostic[320];
 			snprintf(diagnostic, sizeof(diagnostic), "Silk WIC: %s\n", error);
-			OutputDebugStringA(diagnostic);
+			SILK_DEBUG_LOG_A(diagnostic);
 		}
 	}
 	free(row_buffer);

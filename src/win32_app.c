@@ -1,4 +1,5 @@
 #include "app.h"
+#include "debug.h"
 
 #include <windowsx.h>
 #include <math.h>
@@ -141,7 +142,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 					app->camera_pan_origin_y = GET_Y_LPARAM(lparam);
 				}
 				else
-					OutputDebugStringA("Silk input: mouse capture failed; camera pan was not started.\n");
+					SILK_DEBUG_LOG_A("Silk input: mouse capture failed; camera pan was not started.\n");
 			}
 			return 0;
 		case WM_RBUTTONUP:
@@ -245,14 +246,14 @@ int silk_win32_set_executable_directory(void)
 	attributes = GetFileAttributesW(L"shader");
 	if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0u)
 	{
-		OutputDebugStringA("Silk: executable-adjacent shader directory is missing.\n");
+		SILK_DEBUG_LOG_A("Silk: executable-adjacent shader directory is missing.\n");
 		return 0;
 	}
 
 	attributes = GetFileAttributesW(L"textures");
 	if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0u)
 	{
-		OutputDebugStringA("Silk: executable-adjacent textures directory is missing.\n");
+		SILK_DEBUG_LOG_A("Silk: executable-adjacent textures directory is missing.\n");
 		return 0;
 	}
 	return 1;

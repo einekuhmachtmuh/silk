@@ -15,6 +15,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 	ZeroMemory(&silk_main_app, sizeof(silk_main_app));
 	if (!silk_win32_set_executable_directory())
 	{
+#ifdef SILK_DEBUG
+		SILK_DEBUG_LOG_W(L"Silk: executable-adjacent shader or textures directory is missing.\n");
+#endif
 		MessageBoxW(NULL,
 					L"找不到執行檔同目錄下的 shader 或 textures 資料夾。",
 					L"Filament Native - 資源路徑錯誤",
@@ -27,6 +30,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 	SILK_DEBUG_CPU_BEGIN(scene_build_timer);
 	if (!silk_scene_build(&silk_main_app.scene))
 	{
+#ifdef SILK_DEBUG
+		SILK_DEBUG_LOG_W(L"Silk: scene construction failed.\n");
+#endif
 		MessageBoxW(
 			NULL, L"場景建立失敗。請查看 DebugView 中的具體模組錯誤訊息。", L"Filament Native", MB_OK | MB_ICONERROR);
 		silk_scene_destroy(&silk_main_app.scene);
@@ -37,6 +43,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 
 	if (!silk_win32_create_window(&silk_main_app))
 	{
+#ifdef SILK_DEBUG
+		SILK_DEBUG_LOG_W(L"Silk: Win32 window creation failed.\n");
+#endif
 		MessageBoxW(NULL, L"無法建立 Win32 視窗。", L"Filament Native", MB_OK | MB_ICONERROR);
 		silk_scene_destroy(&silk_main_app.scene);
 		return 1;
@@ -47,6 +56,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 	SILK_DEBUG_CPU_BEGIN(renderer_init_timer);
 	if (!silk_renderer_init(&silk_main_app.renderer, silk_main_app.window, &silk_main_app.scene))
 	{
+#ifdef SILK_DEBUG
+		SILK_DEBUG_LOG_A("Silk: D3D11 renderer initialization failed.\n");
+#endif
 		DestroyWindow(silk_main_app.window);
 		silk_scene_destroy(&silk_main_app.scene);
 		return 2;
@@ -141,6 +153,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 									silk_main_app.drag_point,
 									silk_main_app.drag_enabled))
 			{
+				#ifdef SILK_DEBUG
+				SILK_DEBUG_LOG_W(L"Silk: renderer draw failed; inspect the HRESULT and device-removal diagnostics.\n");
+				#endif
 				MessageBoxW(silk_main_app.window,
 							L"圖形裝置或 Swap Chain 發生錯誤。請查看 DebugView 中的 HRESULT 與裝置移除原因。",
 							L"Filament Native - 繪製失敗",
