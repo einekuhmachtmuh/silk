@@ -2,10 +2,11 @@ CC := gcc
 TARGET := silk_native.exe
 BUILD_DIR := build
 DIST_DIR := dist
-SOURCES := src/main.c src/renderer.c src/debug.c
+SOURCES := src/main.c src/renderer.c src/debug.c src/geometry.c
 OBJECTS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES))
 DEPFILES := $(OBJECTS:.o=.d)
 HEADERS := $(wildcard src/*.h)
+TEST_TARGET := $(BUILD_DIR)/geometry_curve_test.exe
 
 MODE ?= release
 
@@ -27,7 +28,7 @@ endif
 
 LDLIBS := -ld3d12 -ldxgi -lole32 -luser32 -lgdi32 -lkernel32 -ldxguid -luuid
 
-.PHONY: all clean package verify
+.PHONY: all clean package test verify
 -include $(DEPFILES)
 
 all: $(BUILD_DIR)/$(TARGET) verify
@@ -40,6 +41,12 @@ $(BUILD_DIR)/%.o: src/%.c $(HEADERS) | $(BUILD_DIR)
 
 $(BUILD_DIR)/$(TARGET): $(OBJECTS)
 	$(CC) $(LDFLAGS) -o $@ $(OBJECTS) $(LDLIBS)
+
+$(TEST_TARGET): tests/geometry_curve_test.c src/geometry.c src/geometry.h | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ tests/geometry_curve_test.c src/geometry.c -lm
+
+test: $(TEST_TARGET)
+	$(TEST_TARGET)
 
 verify: $(BUILD_DIR)/$(TARGET)
 	@echo "Checking PE subsystem ($(EXPECTED_SUBSYSTEM))..."

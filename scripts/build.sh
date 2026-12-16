@@ -33,10 +33,18 @@ case "$mode" in
 	release|debug)
 		if [ "$#" -gt 1 ]
 		then
-			echo "Usage: bash scripts/build.sh [release|debug|verify [release|debug]|clean]" >&2
+			echo "Usage: bash scripts/build.sh [release|debug|test|verify [release|debug]|clean]" >&2
 			exit 2
 		fi
 		make MODE="$mode" clean package
+		;;
+	test)
+		if [ "$#" -gt 1 ]
+		then
+			echo "Usage: bash scripts/build.sh [release|debug|test|verify [release|debug]|clean]" >&2
+			exit 2
+		fi
+		make MODE=debug test
 		;;
 	verify)
 		verify_mode=release
@@ -46,7 +54,7 @@ case "$mode" in
 		fi
 		if [ "$#" -gt 2 ] || { [ "$verify_mode" != "release" ] && [ "$verify_mode" != "debug" ]; }
 		then
-			echo "Usage: bash scripts/build.sh [release|debug|verify [release|debug]|clean]" >&2
+			echo "Usage: bash scripts/build.sh [release|debug|test|verify [release|debug]|clean]" >&2
 			exit 2
 		fi
 		make MODE="$verify_mode" verify
@@ -54,13 +62,13 @@ case "$mode" in
 	clean)
 		if [ "$#" -gt 1 ]
 		then
-			echo "Usage: bash scripts/build.sh [release|debug|verify [release|debug]|clean]" >&2
+			echo "Usage: bash scripts/build.sh [release|debug|test|verify [release|debug]|clean]" >&2
 			exit 2
 		fi
 		make clean
 		;;
 	*)
-		echo "Usage: bash scripts/build.sh [release|debug|verify [release|debug]|clean]" >&2
+		echo "Usage: bash scripts/build.sh [release|debug|test|verify [release|debug]|clean]" >&2
 		exit 2
 		;;
 esac
