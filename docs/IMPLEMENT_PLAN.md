@@ -237,7 +237,7 @@ Pixel shader 必須使用 fwidth／screen derivatives 管理 knit minification�
 
 不恢復或複製 D3D11 foundation source。從零建立 C11／MinGW-w64 UCRT64 build 與 portable package，先實作 Win32 window、NVIDIA hardware-adapter selection、Feature Level 12_2／Shader Model 6.5 查核、Direct command queue、雙 buffer flip-discard swapchain、RTV、frame fence、resize 與 clear／Present。D3D12 Debug Layer 預設關閉；只有明確設定 `SILK_D3D12_DEBUG=1` 才嘗試啟用。接著才增加 DRED、DXC／DXIL、root signature、PSO 與真正的 scene rendering。不得把建立空的 sibling folder 說成資產載入已完成。
 
-**Gate：** 在 MSYS2 UCRT64 執行 `bash scripts/build.sh release` 與 `verify`；確認 portable executable 不匯入 MSYS2／MinGW runtime DLL，且離開 MSYS2 terminal 可啟動。RTX 4060 實機必須由 driver 明確回報 FL12_2／SM6.5；未在目標機執行前不得標示通過。
+**CI：** `.github/workflows/windows-ucrt.yml` 對本分支的 push／pull_request 自動安裝 MSYS2 UCRT64、GCC、binutils、make，執行 `bash -n scripts/build.sh`、`bash scripts/build.sh release`、`bash scripts/build.sh verify`，檢查 `dist/silk_native.exe` 與 executable sibling 的 `shader/`、`textures/`，並上傳 package artifact。CI 的 compile／link／import 結果是可重複的 build gate，不代表程式已在 MSYS2 外啟動，也不代表 GPU device 通過。
 
 ### Phase 1 — HTML ↔ Native function oracle
 
@@ -297,7 +297,7 @@ Tolerance 必須按欄位訂定。若無法證明等價，採用數學語意清�
 
 ## 10. 本次未執行事項
 
-本次新增 Win32／D3D12 啟動骨架與 UCRT64 build/package script，但執行環境沒有 MinGW-w64 UCRT64 GCC、DXC、Windows SDK 或可供建立 device 的 RTX 4060；因此未執行 `scripts/build.sh`，也沒有宣稱 C 程式已編譯、D3D12 device 已建立或 package 可執行。尚未建立 HLSL／DXIL、PSO、geometry、textures、GPU simulation、Picking、camera control、yarn shadow、裙擺物理、tests、PIX capture 或效能 benchmark。此階段只有靜態 source／header 對照，沒有 runtime correctness／performance 結論。
+本次新增 Win32／D3D12 啟動骨架、UCRT64 build/package script 與 Windows UCRT64 CI。CI 第一次執行（run 49728320031）已實際完成 UCRT64 setup、`bash -n scripts/build.sh`，但在第一個 C translation unit 編譯時，因 Makefile 重複定義 `COBJMACROS`／`WIN32_LEAN_AND_MEAN` 且 `-Werror` 而失敗；已移除 Makefile 的重複 `-D`，保留 source 在 Windows／D3D12 headers 前的定義，修正 commit 為 `736d687e541edf4f5c7f038b3e3fb74240fddc06`。修正後 CI run 49728538328 當前仍在執行中，尚未取得新的 compile／link／package 結果；因此目前不能宣稱 UCRT64 build 已通過。即使 CI 成功，它也只覆蓋編譯、連結、靜態 DLL import 與 package layout，不會在 MSYS2 外啟動程式，也不會驗證 RTX 4060／FL12_2／SM6.5。尚未建立 HLSL／DXIL、PSO、geometry、textures、GPU simulation、Picking、camera control、yarn shadow、裙擺物理、tests、PIX capture 或效能 benchmark。
 
 ## 11. 官方技術來源與 repository 來源
 
