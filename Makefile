@@ -7,7 +7,7 @@ OBJECTS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES))
 DEPFILES := $(OBJECTS:.o=.d)
 HEADERS := $(wildcard src/*.h)
 
-CPPFLAGS := -Isrc -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -DWIN32_LEAN_AND_MEAN -DCOBJMACROS
+CPPFLAGS := -Isrc -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00
 CFLAGS := -std=c11 -O3 -Wall -Wextra -Werror -ffunction-sections -fdata-sections
 LDFLAGS := -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va
 LDLIBS := -ld3d12 -ldxgi -lole32 -luser32 -lgdi32 -lkernel32 -ldxguid -luuid
