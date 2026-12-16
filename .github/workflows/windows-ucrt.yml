@@ -41,16 +41,29 @@ jobs:
             make
       - name: Validate build script syntax
         run: bash -n scripts/build.sh
-      - name: Build and package
+      - name: Build Release package
         run: bash scripts/build.sh release
-      - name: Verify runtime DLL imports
-        run: bash scripts/build.sh verify
-      - name: Verify portable package layout
+      - name: Verify Release package
         run: |
+          bash scripts/build.sh verify release
           test -s dist/silk_native.exe
           test -d dist/shader
           test -d dist/textures
-      - uses: actions/upload-artifact@v4
+      - name: Upload Release package
+        uses: actions/upload-artifact@v4
         with:
-          name: silk-native-d3d12-ucrt64
+          name: silk-native-d3d12-ucrt64-release
+          path: dist/
+      - name: Build instrumented Debug package
+        run: bash scripts/build.sh debug
+      - name: Verify Debug console package
+        run: |
+          bash scripts/build.sh verify debug
+          test -s dist/silk_native.exe
+          test -d dist/shader
+          test -d dist/textures
+      - name: Upload instrumented Debug package
+        uses: actions/upload-artifact@v4
+        with:
+          name: silk-native-d3d12-ucrt64-debug
           path: dist/

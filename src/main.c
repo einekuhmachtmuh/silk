@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "renderer.h"
+#include "debug.h"
 
 static SilkRenderer silk_main_renderer;
 static BOOL silk_main_resize_pending;
@@ -40,6 +41,10 @@ static void silk_main_report_win32_error(const char *stage, DWORD error_code)
 		(unsigned long)error_code,
 		system_message);
 
+	OutputDebugStringA(message);
+#ifdef SILK_DEBUG
+	silk_debug_report_error(stage, message);
+#endif
 	MessageBoxA(NULL, message, "Silk startup error", MB_OK | MB_ICONERROR);
 }
 
@@ -75,7 +80,7 @@ static LRESULT CALLBACK silk_main_window_proc(HWND window, UINT message, WPARAM 
 	}
 }
 
-int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR command_line, int show_command)
+static int silk_main_run(HINSTANCE instance, int show_command)
 {
 	const char *class_name = "SilkNativeD3D12Window";
 	WNDCLASSEXA window_class;
@@ -85,8 +90,12 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 	BOOL running = TRUE;
 	int exit_code = 0;
 
-	(void)previous_instance;
-	(void)command_line;
+#ifdef SILK_DEBUG
+	if (!silk_debug_initialize())
+	{
+		return 1;
+	}
+#endif
 
 	memset(&window_class, 0, sizeof(window_class));
 	window_class.cbSize = sizeof(window_class);
@@ -144,12 +153,16 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 			return 1;
 		}
 
+		SILK_DEBUG_TIMER_BEGIN(renderer_init);
 		if (!silk_renderer_init(
 				&silk_main_renderer,
 				window,
 				(UINT)(client_rect.right - client_rect.left),
 				(UINT)(client_rect.bottom - client_rect.top)))
 		{
+#ifdef SILK_DEBUG
+			silk_debug_report_error("renderer_init", silk_renderer_get_error(&silk_main_renderer));
+#endif
 			MessageBoxA(
 				window,
 				silk_renderer_get_error(&silk_main_renderer),
@@ -160,6 +173,11 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 			UnregisterClassA(class_name, instance);
 			return 1;
 		}
+#ifdef SILK_DEBUG
+		silk_debug_print_startup(
+			&silk_main_renderer,
+			SILK_DEBUG_TIMER_ELAPSED_MS(renderer_init));
+#endif
 	}
 
 	silk_main_resize_pending = FALSE;
@@ -190,6 +208,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 			continue;
 		}
 
+		SILK_DEBUG_TIMER_BEGIN(frame);
+
 		if (silk_main_resize_pending)
 		{
 			RECT client_rect;
@@ -209,6 +229,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 						(UINT)(client_rect.right - client_rect.left),
 						(UINT)(client_rect.bottom - client_rect.top)))
 				{
+#ifdef SILK_DEBUG
+					silk_debug_report_error("renderer_resize", silk_renderer_get_error(&silk_main_renderer));
+#endif
 					MessageBoxA(
 						window,
 						silk_renderer_get_error(&silk_main_renderer),
@@ -220,8 +243,12 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 			}
 		}
 
+		SILK_DEBUG_TIMER_BEGIN(render);
 		if (!silk_renderer_draw(&silk_main_renderer))
 		{
+#ifdef SILK_DEBUG
+			silk_debug_report_error("renderer_draw", silk_renderer_get_error(&silk_main_renderer));
+#endif
 			MessageBoxA(
 				window,
 				silk_renderer_get_error(&silk_main_renderer),
@@ -230,7 +257,15 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 			exit_code = 1;
 			break;
 		}
+
+		SILK_DEBUG_RECORD_FRAME(
+			SILK_DEBUG_TIMER_ELAPSED_MS(frame),
+			SILK_DEBUG_TIMER_ELAPSED_MS(render));
 	}
+
+#ifdef SILK_DEBUG
+	silk_debug_finish(exit_code);
+#endif
 
 	silk_renderer_destroy(&silk_main_renderer);
 	if (IsWindow(window))
@@ -240,3 +275,19 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 	UnregisterClassA(class_name, instance);
 	return exit_code;
 }
+
+#ifdef SILK_DEBUG
+int main(int argc, char **argv)
+{
+	(void)argc;
+	(void)argv;
+	return silk_main_run(GetModuleHandleA(NULL), SW_SHOWDEFAULT);
+}
+#else
+int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR command_line, int show_command)
+{
+	(void)previous_instance;
+	(void)command_line;
+	return silk_main_run(instance, show_command);
+}
+#endif

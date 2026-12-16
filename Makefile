@@ -7,9 +7,24 @@ OBJECTS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES))
 DEPFILES := $(OBJECTS:.o=.d)
 HEADERS := $(wildcard src/*.h)
 
+MODE ?= release
+
 CPPFLAGS := -Isrc -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00
 CFLAGS := -std=c11 -O3 -Wall -Wextra -Werror -ffunction-sections -fdata-sections
-LDFLAGS := -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va
+LDFLAGS := -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va
+
+ifeq ($(MODE),debug)
+CPPFLAGS += -DSILK_DEBUG=1
+CFLAGS += -g
+LDFLAGS += -mconsole
+EXPECTED_SUBSYSTEM := Windows CUI
+else ifeq ($(MODE),release)
+LDFLAGS += -mwindows
+EXPECTED_SUBSYSTEM := Windows GUI
+else
+$(error Unsupported MODE '$(MODE)'; use MODE=release or MODE=debug)
+endif
+
 LDLIBS := -ld3d12 -ldxgi -lole32 -luser32 -lgdi32 -lkernel32 -ldxguid -luuid
 
 .PHONY: all clean package verify
@@ -27,6 +42,13 @@ $(BUILD_DIR)/$(TARGET): $(OBJECTS)
 	$(CC) $(LDFLAGS) -o $@ $(OBJECTS) $(LDLIBS)
 
 verify: $(BUILD_DIR)/$(TARGET)
+	@echo "Checking PE subsystem ($(EXPECTED_SUBSYSTEM))..."
+	@if objdump -p $(BUILD_DIR)/$(TARGET) | grep -F "$(EXPECTED_SUBSYSTEM)" >/dev/null; then \
+		echo "PE subsystem check passed: $(EXPECTED_SUBSYSTEM)."; \
+	else \
+		echo "ERROR: executable does not use the expected $(EXPECTED_SUBSYSTEM) subsystem." >&2; \
+		exit 1; \
+	fi
 	@echo "Checking imported DLLs..."
 	@objdump -p $(BUILD_DIR)/$(TARGET) | grep "DLL Name" || true
 	@if objdump -p $(BUILD_DIR)/$(TARGET) | grep -Ei 'DLL Name:.*(msys-|libgcc|libwinpthread|lib[^ ]*[.]dll|mingw)' ; then \

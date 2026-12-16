@@ -30,17 +30,37 @@ then
 fi
 
 case "$mode" in
-	release)
-		make clean package
+	release|debug)
+		if [ "$#" -gt 1 ]
+		then
+			echo "Usage: bash scripts/build.sh [release|debug|verify [release|debug]|clean]" >&2
+			exit 2
+		fi
+		make MODE="$mode" clean package
 		;;
 	verify)
-		make verify
+		verify_mode=release
+		if [ "$#" -gt 1 ]
+		then
+			verify_mode="$2"
+		fi
+		if [ "$#" -gt 2 ] || { [ "$verify_mode" != "release" ] && [ "$verify_mode" != "debug" ]; }
+		then
+			echo "Usage: bash scripts/build.sh [release|debug|verify [release|debug]|clean]" >&2
+			exit 2
+		fi
+		make MODE="$verify_mode" verify
 		;;
 	clean)
+		if [ "$#" -gt 1 ]
+		then
+			echo "Usage: bash scripts/build.sh [release|debug|verify [release|debug]|clean]" >&2
+			exit 2
+		fi
 		make clean
 		;;
 	*)
-		echo "Usage: bash scripts/build.sh [release|verify|clean]" >&2
+		echo "Usage: bash scripts/build.sh [release|debug|verify [release|debug]|clean]" >&2
 		exit 2
 		;;
 esac
