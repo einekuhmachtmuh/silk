@@ -1,47 +1,112 @@
-# 本次工作報告：test10_1／test10_2 皮膚與內褲穿出問題的幾何核對
+# 本次工作報告：恢復並完成 test10 zero-normal 幾何修正紀錄（2026-12-16）
 
-## 基準與工作範圍
+## 基準與恢復狀態
 
 - Repository：`einekuhmachtmuh/silk`
 - Branch：`native-d3d11-foundation`
-- 本次核對起始 HEAD：`141198cb34ffaeb3cd0581119c57120c71e805e1`
-- 參考：`silk.html`、`docs/SILK_REF.md`、`docs/IMPLEMENT_DETAIL.md`、`tests/debug-run.log`、`tests/result/test10_1.png`、`tests/result/test10_2.png`
-- 本次更新：`docs/IMPLEMENT_DETAIL.md`、本報告。
+- 恢復時程：2026-12-16 23:50（Asia/Taipei）附近
+- 恢復時 branch HEAD：`de4a7cd30a380b1875866723030b4cf49927c563`
+- 恢復前的 `LAST_WORK_REPORT.md` 仍記錄「PNG binary 不可讀、未修復」；該紀錄已過時。
+- 本次已重新讀取三張 PNG、逐一檢查中斷後 commit diff、核對 HTML／C 幾何流程、檢視 UCRT64 CI log，並更新 `docs/IMPLEMENT_DETAIL.md`。
 
-## 已執行
+## 最近一小時的 commit 恢復結果
 
-1. 先讀取本分支原有 `docs/LAST_WORK_REPORT.md`，再確認 branch 最新 HEAD；最新 commit 是 debug log 更新，不是先前報告記錄的 8b57ff...。
-2. 核對 `silk.html` 的 `grid()`、`legPoint()`、`tightsGeometry()`、`tightsSupport()`、`createLeg()`、`modalBriefs`。
-3. 核對 native `src/geometry.c` 的 skin、stocking、brief mesh 建構與 fitted-triangle sampling。
-4. 對照兩邊的 vertex chart、quad triangulation、medial face exclusion、course/rise mapping、surface offsets、brief panel/saddle/binding 與法線處理。
-5. 更新 `docs/IMPLEMENT_DETAIL.md`，記錄本次 source-level 比較、差異與尚未證明的事項。
+以下四個 commit 位於原先 `d456d0f4ed8eec201ac042e2529c8f3ba8b47ea1` 之後，依序構成已完成的程式修正：
 
-## 靜態比較結果
+1. `fd2c3dfa74cce2df7b59afd055cfc89fa5daa070`（23:30:27）：修正 `silk_geometry_normalize_vec3()` 的零向量語意。
+2. `1ab95df51847b6dbb270fe1757cad77b3ce2be06`（23:30:49）：新增 `silk_geometry_test_body_unreferenced_medial_normals()` regression。
+3. `ddd4d9e16ffe449bf10ab2cc9323364a880436e1`（23:32:07）：把 test10 zero-normal 根因與修正寫入 `IMPLEMENT_DETAIL.md`。
+4. `de4a7cd30a380b1875866723030b4cf49927c563`（23:32:48）：將 `silk_geometry_normalize_vec3_or_zero()` 的非零長度判斷門檻改為 `q > 0`，使它不再把小於等於 `1e-12` 的非零向量當作零。
 
-- Skin chart 兩邊均為每腿 128×140 cells、129×141 vertices，quad 對角線與 medial face exclusion 判斷相同。
-- 大腿 skin 的 course-height、arch correction、anterior fairing、inguinal recess、posterior seat/fold、stance height 及 slice sampling 均找到 native 對應。C 多了 arch radius 的除零 guard。
-- Stocking 的 course/rise mapping、低位 0.004 radial gap、高位 tights support、finite-difference normal、seam blend、anterior normal blend 及 over-brief offset 均找到 native 對應。
-- Brief 的 fittedTriangle 與 native mesh-triangle sampler 使用相同 triangle selection、barycentric weights、normal interpolation、welded centerline attenuation 及 ease displacement；brief panels、saddle joins、gusset、bindings 與局部 normal averaging 亦有對應。
-- 發現 HTML 將 saddle 外側未使用的 stocking chart vertices 設為零向量；native 仍計算這些 vertices 的 tights support。相同 medial face exclusion 使該區域不進入可見 triangle index list，故目前不能把它認定為可見穿出根因。
+四個 commit 的實際 diff 已核對，並由 `compare_commits` 確認該段歷史總計修改 `docs/IMPLEMENT_DETAIL.md`、`src/geometry.c`、`tests/geometry_test.c` 三個檔案。此後本次工作只補全文件，沒有再次改動 C/HLSL。
 
-## 尚未完成及明確限制
+## 圖片恢復與症狀確認
 
-**本次沒有完成問題修復。** 有兩項工具／環境限制：
+以 GitHub Contents API 的 base64 encoding 取得並解碼三張 PNG：
 
-1. GitHub file connector 可確認兩張 PNG 存在並讀到檔案 metadata，但拒絕 PNG binary bytes（Git blob／contents API 回傳非 UTF-8 binary）。因此無法實際檢視 test10_1／test10_2 像素，也沒有從截圖量測穿出區域。
-2. 本次沒有可用的 MSYS2 UCRT64 執行環境，沒有執行 `bash scripts/build.sh`，亦未取得同姿態 runtime 截圖。
+- `test10_1.png`：blob `066e390b56d4d124e2a0c712b17abdcf6bbfcd17`
+- `test10_2.png`：blob `f402f6f4afccb8b8fcf51d68ca1cdc67ed316200`
+- `test10_3.png`：blob `38a27b3e87d77d41396179fab2ff94bd536acef8`
 
-此外，source-level 對應尚未等於逐頂點／逐三角形的數值比較；尚未建立兩邊 mesh snapshot、局部 signed-distance、triangle intersection 或 skin/brief/stocking 的 pairwise proximity report。
+實際影像確認兩類症狀：後側 briefs／stocking 邊界有局部內褲露出；兩腿中央接合區兩側亦可見皮膚露出。這些圖是修正前既有測試結果；本次沒有把它們誤當成修正後 screenshot。
 
-因為目前沒有可證明的可見幾何錯誤，本次沒有修改 C/HLSL mesh 生成公式；沒有任意加厚絲襪、擴大偏移或移動內褲頂點。避免將症狀掩蓋成另一個幾何錯誤。
+## 幾何根因：逐函式與數值核對
 
-## 驗證
+### A. Skin normal 的來源
 
-- 已確認 branch 起始 HEAD 與檔案路徑。
-- 已完成指定 HTML 與 native 幾何函式的 source-level 靜態核對。
-- 已更新 `docs/IMPLEMENT_DETAIL.md`。
-- 未執行 build、WARP/C tests、實機 render 或 test10 圖片視覺驗證；不得宣稱修復成功。
+1. HTML `BufferGeometry.computeVertexNormals()` 先把 indexed triangle 的 face cross product 累加到頂點，再遍歷整個 normal attribute 執行 `normalizeNormals()`。
+2. `normalizeNormals()` 對每個 vertex 呼叫 Three.js `Vector3.normalize()`。原始打包程式碼的實際實作以 `length() || 1` 作為除數；因此零向量除以 1 後仍為 `(0,0,0)`。
+3. HTML `grid()` 對 medial saddle 區域排除部分 triangles。被排除區內未被任何 indexed triangle 引用的 vertices 仍保留在 vertex buffer，其累積 normal 為零。
+4. Native `silk_geometry_compute_mesh_normals()` 也只從 indexed triangles 累加 face normal，但舊 `silk_geometry_normalize_vec3()` 在 `q <= 1e-12` 時將 zero normal 改成 `(0,0,1)`。這與 HTML 不等價。
 
-## 下一步必要資料與方法
+### B. Briefs fitted surface 的幾何差異
 
-需取得 `test10_1.png`、`test10_2.png` 可讀取的 binary（例如直接作為對話附件提供），並在相同 camera/presentation state 下輸出 HTML/native 的 skin、stocking、brief vertex positions 與 triangle indices。先對大腿內側與 posterior brief 區域作局部 triangle proximity/intersection 與 signed separation 比較，定位第一個幾何差異，再只修改該差異的來源。修改後遞迴檢查 body normals、stocking rest particles、stock attributes、stitch graph、leg colliders、brief fitted surface、skirt collision hull、picking，最後執行 UCRT64 build/tests 並重拍相同姿態。
+HTML `modalBriefs.surface()` 使用 `fittedTriangle()` 對 skin chart 取樣；native `silk_geometry_sample_brief_surface()` 使用 `silk_geometry_sample_mesh_triangle()`。兩側的 triangle selection、barycentric weights、position／normal interpolation、welded centerline attenuation 與 ease offset 公式有對應。
+
+關鍵是這個 fitted sampling **不依賴 index buffer 是否引用所選 triangle**；它會直接讀取 chart vertex position/normal。因此未被 skin draw topology 引用的 medial vertices，仍可能影響 briefs fitted surface。
+
+若 interpolation 得到 zero normal：
+
+- HTML：normalize 後仍為零，ease 不會造成沿 normal 的幾何位移。
+- 舊 Native：zero normal 被改成 +Z。
+- 當代表性 `ease = 0.009 m`，舊 Native 額外位移為 `(0,0,0.009 m)`，與 HTML 相差 **9 mm**。
+
+此 9 mm 是該條件下由程式公式直接算出的差值，不宣稱三張修正前截圖每一個像素均可用 9 mm 解釋。
+
+### C. Stocking support 的另一條 zero-normal 路徑
+
+HTML `tightsSupport()`／native `silk_geometry_sample_tights_support()` 以 finite-difference tangents 的 cross product 產生 surface normal。當 cross product 為零且 `anterior = 0`：
+
+- HTML 保留 zero normal。
+- 舊 Native 轉成 +Z，然後施加 `0.004 + 0.019·overBrief` m 的 normal offset。
+- 因 `overBrief` 位於 0…1，條件式額外位移為 **4–23 mm**。
+
+當 `anterior > 0` 時，兩側後續都會把 normal 向 +Z 混合，因此必須使用完整 blending 公式比較，不能把 4–23 mm 套用到所有位置。
+
+此外 `silk_geometry_sample_saddle_section()`、`silk_geometry_build_brief_binding()` 也共用幾何 normalizer；所以應修正共用正規化語意，而非只在單一表面加入補償 offset。
+
+### D. 實際程式修正
+
+- `silk_geometry_normalize_vec3()`：改為只有 `q > 0` 時才除以長度；`q = 0` 時保持原零向量，不再 fallback 成 +Z。
+- `silk_geometry_normalize_vec3_or_zero()`：最新 commit 將門檻由 `q > 1e-12` 改為 `q > 0`；精確零向量仍設定為零，非零向量改為正規化。此 helper 用於 stocking `rest_wale` 等材質方向屬性，不直接移動 skin、stocking 或 briefs vertices；它是相鄰的一致性修正，不應和主要 9 mm fitted-surface 根因混為一談。
+- 沒有改動 skin／stocking／brief 的網格拓樸、ease、offset 常數或材質；沒有用加厚絲襪、位移頂點或擴大遮罩掩蓋症狀。
+
+注意：兩個 C helper 仍使用 float 的 `sqrtf(x*x + y*y + z*z)` 計算長度。對本次證實的 exact-zero fallback 差異已足夠；本次沒有證據顯示 subnormal／underflow 是 test10 畫面穿出的成因，也沒有宣稱所有浮點運算順序已與 JS double 完全等價。
+
+## Regression test
+
+新增的 `silk_geometry_test_body_unreferenced_medial_normals()`：
+
+1. 對兩腿 medial exclusion 內部選擇代表頂點：row 116；左 chart column 96、右 chart column 32。
+2. 掃描 body index buffer，確認該頂點沒有被任何 rendered triangle 引用。
+3. 確認 normal 的 x/y/z 三個分量都保持零。
+4. 舊版 +Z fallback 會令此測試失敗。
+
+這個 regression 鎖定了本次找到的來源條件，但它不是完整的 triangle intersection 測試，也不取代修正後 GPU screenshot。
+
+## UCRT64 build／CI 驗證
+
+GitHub Actions run [#49834062934](https://github.com/einekuhmachtmuh/silk/actions/runs/49834062934)：
+
+- Workflow：Windows UCRT64 Make build
+- Run number：824
+- Head SHA：`de4a7cd30a380b1875866723030b4cf49927c563`
+- Status／conclusion：completed／success
+- 實際執行 `bash scripts/build.sh release`。
+- 完成格式檢查、Release build/package、incremental shader compilation、Debug instrumentation build。
+- `geometry_test.exe` 通過，輸出：`native scene geometry tests passed: body=58201 briefs=43937 stocking=36378/209856 colliders=514 skirt=21349`。
+- `renderer_pick_test.exe` 輸出：`Camera pitch tests passed.`
+- `make verify` 輸出：`No MinGW/MSYS2 runtime DLL imports detected.`
+
+因此程式修正已通過 branch 最新 code commit 的 UCRT64 Release build 與 geometry regression；不是只做 source-level 靜態分析。
+
+## 本次文件更新
+
+- 已更新 `docs/IMPLEMENT_DETAIL.md`：補齊恢復的 commit 歷史、HTML／C 逐函式差異、條件式數值差、兩個 normalizer 的實際改動、regression 與 UCRT64 CI 結果；並標示前次「PNG binary 不可讀」紀錄已被後續工作補完。
+- 本次沒有改動 `docs/SILK_REF.md`：該文件描述的是原始 HTML 行為；本次修正的是 native 對 HTML 語意的偏離，故以 implementation detail 記錄較合適。
+- 本報告完整覆寫本檔，不延續先前過時的「尚未取得圖片／尚未修正」結論。
+
+## 尚未完成的視覺驗收
+
+**仍未取得修正後同姿態的 GPU screenshot。** GitHub Actions 的 geometry test 與 build 成功不會證明實際 rasterized frame 的皮膚／絲襪／內褲交界全部消失。剩餘驗收方式是在目標 Windows GPU 執行最新 branch，按原 test10_1～test10_3 的相同 camera、pose、相機距離與 draw settings 重拍，並對照三張修正前圖片。若仍有局部露出，應再做該區域 triangle proximity／intersection／signed separation 分析，不能直接增加全域 offset。
+
