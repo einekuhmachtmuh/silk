@@ -153,9 +153,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 									silk_main_app.drag_point,
 									silk_main_app.drag_enabled))
 			{
-				#ifdef SILK_DEBUG
+#ifdef SILK_DEBUG
 				SILK_DEBUG_LOG_W(L"Silk: renderer draw failed; inspect the HRESULT and device-removal diagnostics.\n");
-				#endif
+#endif
 				MessageBoxW(silk_main_app.window,
 							L"圖形裝置或 Swap Chain 發生錯誤。請查看 DebugView 中的 HRESULT 與裝置移除原因。",
 							L"Filament Native - 繪製失敗",
