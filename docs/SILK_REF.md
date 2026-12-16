@@ -1482,3 +1482,19 @@ animate(ms) 的實際順序：
 本文件的主要用途是依函式名稱、HTML 行號與流程關係快速定位 `silk.html`；請先以 canonical HTML blob 為行為依據，再對照 IMPLEMENT_PLAN／IMPLEMENT_DETAIL 中分開標示的 reference facts 與 D3D12 requirements。文件後段出現的 `silk_geometry_*`、`silk_stitch_*`、`silk_skirt_*`、`silk_renderer_*` 等名稱，是 `native-d3d11-foundation` 參考實作的對照名稱，不能推論這些 D3D11 source 已在本分支或可直接複製。當前 target source 的實作狀態以 IMPLEMENT_DETAIL.md §20 與 LAST_WORK_REPORT.md 為準。
 
 本專案優先依 HTML 的數學輸出、幾何、畫面與互動效果建立 D3D12 實作；使用 C11／HLSL 重新建構資料布局、resource ownership 與 GPU passes。D3D11 reference 只用於縮短差異分析，不構成語意正確性或效能等價性的證明。
+
+## 15.1 Target D3D12 profile implementation index
+
+Canonical source remains the `native-d3d11-foundation` `silk.html` blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`.
+
+| Semantic unit | HTML index | Target D3D12 branch |
+|---|---|---|
+| Profile landmarks | `silk.html` L39093-L39103 | `src/geometry.c` static `silk_geometry_profile` table |
+| Shape-preserving tangent calculation | `silk.html` L39104-L39120, `curveSlopes()` | `silk_geometry_curve_tangent()` in `src/geometry.c` |
+| Cubic Hermite curve evaluation | `silk.html` L39122-L39130, `sampleCurve()` | `silk_geometry_sample_curve()` |
+| Profile field selection | `silk.html` L39132-L39135, `sampleProfile()` | `silk_geometry_sample_profile()` and `SilkGeometryProfileColumn` in `src/geometry.h` |
+| Fixed function-oracle regression inputs | source values sampled from the above range | `tests/geometry_curve_test.c`, run by `bash scripts/build.sh test` |
+
+This is only a numeric curve primitive. It has not yet been connected to thigh surface, body mesh, stocking mesh, skirt, renderer or GPU resources. The C implementation uses float precision while the source JavaScript uses Number/double semantics; tolerances in the C tests document the current tested outputs. No D3D11 reference implementation was copied into this target branch; the D3D11 version was used only to cross-check the local-tangent Hermite formulation.
+
+Use this index to navigate the HTML, then treat the canonical HTML source as the behavioral authority. Target implementation status and test evidence are described in `IMPLEMENT_DETAIL.md` §§20.8–20.9; the remaining Phase 1 function-oracle work is still open.

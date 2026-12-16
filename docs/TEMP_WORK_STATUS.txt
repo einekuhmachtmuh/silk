@@ -115,3 +115,11 @@ Source evidence: canonical silk.html blob 3d303ec2fd11c47990f9ad715b72a2d09ec246
 Local native GCC validation: C11, -O3, -Wall, -Wextra, -Werror build passed; 23/23 geometry curve checks passed. bash -n scripts/build.sh passed. Windows UCRT64 CI result is pending for the new commit; no UCRT64 CI success is claimed yet.
 The supplied instrumented RTX 4060 Laptop log verifies successful startup/render-loop execution on Feature Level 12_2 and Shader Model 6.5 (process exit 0). It does not demonstrate a populated scene, GPU pass timing, DRED, geometry visual correctness or scene performance.
 Next: retrieve the UCRT64 CI result, then continue Phase 1 with the first leg/tights surface fixtures.
+
+2026-12-16 Asia/Taipei
+Work unit completed:
+Windows UCRT64 CI for source commit a68ce78edfb16f91bdedefe3d3d8d99e90b55738 completed successfully: run 49737240174 / job 153217171732. The new profile function-oracle test step passed and printed "Geometry curve tests passed: 23 checks." Release and Debug packages also built and passed PE subsystem, runtime DLL import and package verification.
+Artifacts: Release 16970847423, 33,723 bytes, SHA-256 0d079f311a0fe62b3a3c7ff4c48af85838fc4796511efcff7e2d35e5d95458b0; Debug 16970003767, 141,590 bytes, SHA-256 bfc3c2da319e234febb0f5947200aa9b77deb2d8d58876e2eafc0bee1e6e85ce.
+Updated IMPLEMENT_PLAN.md, IMPLEMENT_DETAIL.md and SILK_REF.md for the new profile sampler and the user-supplied RTX 4060 Laptop runtime log. Completely replaced LAST_WORK_REPORT.md with this work unit report.
+Hardware log confirms RTX 4060 Laptop GPU / FL12_2 / SM6_5 / process exit 0 for the current clear/Present path. It does not prove the app was launched outside MSYS2; no scene, GPU timestamp or visual/numerical scene validation exists.
+Next work: Phase 1 leg/tights parametric surface fixtures using the canonical HTML geometry functions; keep the full Phase 1 gate open.

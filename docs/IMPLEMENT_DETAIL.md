@@ -723,9 +723,11 @@ QPC 指標必須命名為 host wall-time 並記錄 scope。renderer draw wall-ti
 | `src/debug.h`、`src/debug.c` | compile-time `SILK_DEBUG` timing macros、QPC counter/frequency、warm-up、sample windows、percentiles、console diagnostics | 不含 GPU timestamp query；Release macros no-op |
 | `src/renderer.h` | Renderer C interface、resource owner 欄位、FL12_2／SM6.5 target constants；為 C consumer 設定 `COBJMACROS` 與 `WIDL_C_INLINE_WRAPPERS` | COM object lifetime 由 renderer module 管理 |
 | `src/renderer.c` | NVIDIA hardware adapter selection、D3D12 device／feature query、Direct queue、fence、flip-discard swapchain、RTV、clear／Present、resize／shutdown；啟用 MinGW 的 aggregate-return COM inline wrappers | 尚無 scene resource、root signature、PSO、DRED、timestamp、shader |
-| `scripts/build.sh` | 僅接受 MSYS2 UCRT64；檢查 gcc／make／objdump 與 x86_64-w64-mingw32 target；提供 release／debug／verify [release\|debug]／clean | DXC 尚未加入，因 HLSL 尚不存在 |
-| `Makefile` | C11／O3 build、static GCC runtime、D3D12／DXGI link、dist package、PE subsystem／runtime DLL import checks；Debug 加 `-g -DSILK_DEBUG=1 -mconsole`，Release 維持 `-mwindows` | package 目前只建立空的 shader／textures sibling folders |
-| `.github/workflows/windows-ucrt.yml` | Windows UCRT64 CI 分別建置、驗證 Release GUI 與 instrumented Debug Console package，分開上傳 artifact | 不執行 executable；不提供 RTX 4060／FL12_2／SM6.5 實機驗證 |
+| `src/geometry.h`、`src/geometry.c` | 20-row canonical profile 資料與 shape-preserving cubic Hermite curve sampler；提供 generic row-stride API 與 profile 欄位 wrapper | 尚未用於 leg／tights mesh；不是完整 body／scene geometry |
+| `tests/geometry_curve_test.c` | 23 個 profile interpolation、turning-point limiter、clamp 與 invalid-input checks | 尚未覆蓋 leg／tights、rise、physics、Picking 或 shader output |
+| `scripts/build.sh` | 僅接受 MSYS2 UCRT64；檢查 gcc／make／objdump 與 x86_64-w64-mingw32 target；提供 release／debug／test／verify [release\|debug]／clean | DXC 尚未加入，因 HLSL 尚不存在 |
+| `Makefile` | C11／O3 build、static GCC runtime、D3D12／DXGI link、dist package、獨立 `test` target、PE subsystem／runtime DLL import checks；Debug 加 `-g -DSILK_DEBUG=1 -mconsole`，Release 維持 `-mwindows` | package 目前只建立空的 shader／textures sibling folders |
+| `.github/workflows/windows-ucrt.yml` | Windows UCRT64 CI 執行 profile oracle tests，並建置／驗證 Release GUI 與 instrumented Debug Console package，分開上傳 artifact | 不執行 executable；不提供 RTX 4060／FL12_2／SM6.5 實機驗證 |
 
 ### 20.2 Device 與 frame lifecycle
 
@@ -741,9 +743,9 @@ QPC 指標必須命名為 host wall-time 並記錄 scope。renderer draw wall-ti
 ### 20.3 已知未驗證風險與下一步
 
 - Windows UCRT64 Release／Debug build、link、PE subsystem、runtime DLL import 與 package checks 已由 Actions run #794（ID `49735205864`，source commit `9c7ed84bf028702723dad2b50299d443eb4eebae`）通過。Release artifact ID `16969886921`（31,758 bytes；SHA-256 `bcdf2b11e8091be8200d2199d2e09ecc007e4772ae0f7a9f61cd8d296dad2420`）；Debug artifact ID `16970820228`（135,350 bytes；SHA-256 `f3a8194608d466a63eda49a6a55d64e3d1b3c8c2c92d649dc2fce63b53c614c9`）。這不等於在 CMD 或 RTX 4060 上啟動成功。
-- `D3D12CreateDevice` 要求 FL12_2 與程式內 feature query 仍須在 RTX 4060 實機執行；沒有該機器的 adapter／driver log 前，不可將 target capability gate 標示為通過。
+- 使用者於 2026-12-16 提供的 instrumented runtime log 已顯示 RTX 4060 Laptop GPU、Feature Level 12_2、Shader Model 6.5、frame loop samples 與 `process_exit_code=0`；此 log 足以通過該次執行的 adapter／feature-level／shader-model 啟動核驗。惟 log 未提供 executable path 與 launch shell，不能單獨證明 portable Release package 在 MSYS2 外啟動；也不涵蓋 scene、GPU timestamps、DRED 或視覺／數值驗收。
 - 現在畫面只有 clear color；不存在任何可供視覺比對的模型或 material。package 的 `shader/`、`textures/` sibling directories 目前仍為空。
-- 下一個實機工作應使用 `bash scripts/build.sh debug` 產生的 Console package，從 Windows CMD 啟動並保存 adapter、FL12_2／SM6.5、renderer initialization 與 QPC host wall-time 輸出；效能測試不開啟 D3D12 Debug Layer。完成 runtime gate 後，再依 Phase 1 建立 HTML profile／geometry fixtures。不得先複製 D3D11 renderer／shader 以製造看似完整的 tree。
+- 下一個實機工作仍須核實 Release package 離開 MSYS2 後的獨立啟動與 sibling asset path。程式面則繼續 Phase 1：由 profile oracle 擴展至 leg／tights surface fixtures，再處理 rise／stitch；不得把目前 profile math unit test 說成完整 geometry 或 visual pass。不得先複製 D3D11 renderer／shader 以製造看似完整的 tree。
 
 ### 20.4 Windows UCRT64 CI
 
@@ -752,7 +754,8 @@ QPC 指標必須命名為 host wall-time 並記錄 scope。renderer draw wall-ti
 工作順序：
 
 1. `bash -n scripts/build.sh`：檢查入口 shell syntax。
-2. `bash scripts/build.sh release`：建置 Release GUI executable，保留 `-O3 -mwindows`。
+2. `bash scripts/build.sh test`：以 UCRT64 GCC 執行 HTML function-oracle C tests。
+3. `bash scripts/build.sh release`：建置 Release GUI executable，保留 `-O3 -mwindows`。
 3. `bash scripts/build.sh verify release`：確認 Windows GUI PE subsystem、import table 無 MinGW／MSYS2 runtime DLL，並檢查 executable 與 sibling `shader/`、`textures/`。
 4. 分開上傳 Release artifact。
 5. `bash scripts/build.sh debug`：建置 instrumented Debug Console executable；仍保留 `-O3`，增加 `-g -DSILK_DEBUG=1 -mconsole`。
@@ -762,6 +765,8 @@ QPC 指標必須命名為 host wall-time 並記錄 scope。renderer draw wall-ti
 Debug compile-time `SILK_DEBUG` 只啟用 QPC／console diagnostics；它不會自動設定 runtime `SILK_D3D12_DEBUG=1`，也不會自動啟用 D3D12 Debug Layer。CI 仍然不執行 GUI／Console executable，也沒有 RTX 4060 GPU，因此只能證明 build／link／static packaging，不能標記為 runtime 或 performance test 通過。
 
 原 workflow 只建置 Release package；本次改為 Release／instrumented Debug 雙組態。Run #794（ID `49735205864`）所有步驟成功，包含 shell syntax、Release／Debug compile、D3D12／DXGI link、Windows GUI／CUI subsystem checks、DLL import checks 及兩個 artifact uploads。Artifact 分別為 Release `16969886921` 與 Debug `16970820228`。Run #793 曾在 Debug compile 因 `debug.h` 缺少 `struct SilkRenderer;` forward declaration 而失敗；補上 declaration 後，#794 的 `-Werror` 編譯全部通過。更早的 CI 曾發現並修正 Makefile／source 重複定義 `COBJMACROS`／`WIN32_LEAN_AND_MEAN`，以及 MinGW-w64 aggregate-return COM wrapper 未啟用問題。
+
+新增 profile oracle 後，Run #795（ID `49737240174`，source commit `a68ce78edfb16f91bdedefe3d3d8d99e90b55738`）全部成功。Job `153217171732` 依序通過 UCRT64 setup、`bash -n scripts/build.sh`、profile test（輸出 `Geometry curve tests passed: 23 checks.`）、Release build／verify、Debug build／verify 與兩個 artifact uploads。Release artifact `16970847423`，33,723 bytes，SHA-256 `0d079f311a0fe62b3a3c7ff4c48af85838fc4796511efcff7e2d35e5d95458b0`；Debug artifact `16970003767`，141,590 bytes，SHA-256 `bfc3c2da319e234febb0f5947200aa9b77deb2d8d58876e2eafc0bee1e6e85ce`。此 CI 證明 Windows UCRT64 compile／link／test／static package checks，不啟動程式，也不提供 GPU／scene 驗收。
 ### 20.5 D3D11 foundation reference audit（source comparison, not port approval）
 
 The following findings were checked against `native-d3d11-foundation`; they are implementation evidence for planning, not approval to copy D3D11 code unchanged.
@@ -821,3 +826,55 @@ Phase 2 加入 D3D12 timestamp query heap 後，才可輸出 GPU pass execution 
 
 Microsoft 文件將 QPC 說明為 Windows native code 的高解析度 interval timer；其 frequency 在系統啟動時固定，並跨 processor 保持一致，適合查詢一次後重用。這些文件描述的是 host counter，不是 GPU timestamp API。
 
+
+
+### 20.8 Phase 1 function oracle：profile interpolation
+
+#### Canonical HTML source
+
+本切片只依 canonical HTML blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec` 的 profile 程式：
+
+- `silk.html#L39093-L39103`：20 筆 `profile` landmark，欄位順序為 height、half width、front、horizontal centre、back。
+- `silk.html#L39104-L39120`：`curveSlopes()`。首尾 tangent 使用相鄰 secant；內點先計算相鄰 secant slopes，若兩側斜率乘積小於或等於零則 tangent 為零，否則使用 weighted harmonic mean。
+- `silk.html#L39122-L39130`：`sampleCurve()`，定位相鄰 height interval，使用 cubic Hermite basis；輸入超出 profile height 範圍時由 clamp 退化到端點值。
+- `silk.html#L39132-L39135`：`sampleProfile()`，提供 profile curve 欄位取樣 wrapper。
+
+原始 JavaScript number 使用 double precision。native 此階段採 C `float`，所以驗收使用明確 tolerance，而不是要求 bitwise identity；目前固定測試只證明選定輸入／邊界值通過，尚非完整 landmark sweep 或 leg mesh regression。
+
+#### Native implementation
+
+`src/geometry.c` 保存相同 20 rows，並提供：
+
+- `silk_geometry_sample_curve()`：對 row-major float table 作通用 curve sampling。呼叫端提供 row count、row stride、非-domain 欄索引及有限 query。
+- `silk_geometry_sample_profile()`：以 `SilkGeometryProfileColumn` 選取 half width、front、horizontal centre 或 back。
+- interior tangent 使用 HTML 相同 sign limiter 與 weighted harmonic mean；端點使用單側 secant；finite out-of-range query clamp 到端點。
+- 輸入驗證拒絕 null table／output、少於兩列、無效 stride／column、row-offset size overflow、非有限 query／sample datum、重複或非遞增 domain。失敗回傳 0，若 output pointer 有效則先設為 0；成功回傳 1。
+
+D3D11 foundation 的 `src/geometry.c` 亦有局部計算 Hermite tangent 的參考實作。它與 HTML 的數學形式可在 strictly increasing profile landmarks 上對照；此切片重新以 C11 建立 generic API，沒有複製其 source、header、scene code 或 D3D11 shader。D3D11 reference 不作為 HTML 行為的最終權威。
+
+#### Tests and build integration
+
+`tests/geometry_curve_test.c` 包含 23 checks：profile low/high clamp、exact landmark、四個 profile 欄位的 interpolated outputs、flat tangent、turning-point limiter，以及 null／invalid dimensions／column／domain／non-finite／overflow 輸入。執行方式：
+
+```sh
+bash scripts/build.sh test
+```
+
+`Makefile` 的獨立 `test` target 以 C11、`-O3 -Wall -Wextra -Werror` 編譯，並連結 `-lm`。UCRT64 workflow 先執行 test，再分別建置／驗證 Release GUI 與 instrumented Debug Console package。Run #795 已在實際 Windows UCRT64 runner 通過 23 checks、兩種 package build／verify 及 artifact upload。
+
+本切片尚未把 sampler 接入 body／leg／tights mesh，也沒有實際 3D render output；後續應以同一 profile 對 leg cross-section／surface fixtures 進行數值比較，再擴展至 tights support、rise seam 與 rest geometry。不可因 sampler 單元測試通過，就宣稱 HTML 的完整 geometry 已被還原。
+
+原始碼定位：
+
+- [Canonical profile and interpolation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39093-L39135)
+- [Target C sampler](https://github.com/einekuhmachtmuh/silk/tree/native-d3d12-rtx4060-dev/src)
+- [Target profile tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/tests/geometry_curve_test.c)
+- [UCRT64 workflow run #795](https://github.com/einekuhmachtmuh/silk/actions/runs/49737240174)
+
+### 20.9 RTX 4060 runtime log update
+
+2026-12-16 使用者提供的 Debug log 顯示 adapter 為 `NVIDIA GeForce RTX 4060 Laptop GPU`，`feature_level=12_2`、`shader_model=6_5`，renderer initialization 成功，四個 frame windows 完成取樣且 `process_exit_code=0`。這直接證明該次執行成功建立指定 adapter/device 並持續執行 clear／Present frame loop。
+
+四個 window 的 frame-loop／renderer-draw mean 為 6.198、6.080、6.065、5.972 ms；median 為 6.045、6.029、6.034、5.995 ms。兩組 series 在此 renderer 中一致，因 frame loop 只有 resize（若有）加 renderer draw，沒有 CPU scene/simulation work。
+
+以上 QPC 值是 host wall-time，renderer draw scope 包含可能的 fence wait、driver overhead 與 Present；它們不是 GPU execution time。現階段仍沒有 scene、timestamp query heap、PIX pass capture、DRED runtime evidence、visual/numerical scene regression 或完整場景 benchmark。log 也未記錄 executable path／launch shell，因此 portable Release package 在 MSYS2 外的獨立啟動仍待核實。

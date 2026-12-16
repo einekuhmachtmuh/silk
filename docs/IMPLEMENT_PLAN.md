@@ -60,7 +60,9 @@
 - `src/main.c`：Win32 window、message/render loop；Debug 組態使用 Console `main` entry，Release 保留 GUI `WinMain`。
 - `src/debug.h`、`src/debug.c`：`SILK_DEBUG` 控制的 QPC 計時與 console metrics；Release 巨集展開為 no-op。
 - `src/renderer.h`、`src/renderer.c`：D3D12 device／queue／swapchain／RTV／fence 的第一版啟動骨架。
-- `scripts/build.sh`、`Makefile`、`.clang-format`：UCRT64 Release／Debug build、portable package、PE subsystem／runtime DLL import checks 與 Allman／Tab 格式設定。
+- `src/geometry.h`、`src/geometry.c`：Phase 1 首個數學 oracle，包含 HTML profile landmarks 與 shape-preserving cubic Hermite sampler；尚未接入 scene mesh。
+- `tests/geometry_curve_test.c`：profile sampler 的固定輸入／輸出與錯誤條件測試。
+- `scripts/build.sh`、`Makefile`、`.clang-format`：UCRT64 Release／Debug build、portable package、PE subsystem／runtime DLL import checks、`test` 入口與 Allman／Tab 格式設定。
 
 目前 renderer 只選取非 software 的 NVIDIA adapter，要求 `D3D12CreateDevice` 成功建立 Feature Level 12_2 device，再明確查核 Feature Level 12_2 與 Shader Model 6.5；建立 Direct queue、雙 buffer flip-discard swapchain、RTV、fence，並清除／Present 畫面。它尚未建立 scene geometry、root signature、PSO、HLSL／DXIL、texture、camera、Picking 或物理系統。package 會建立 executable sibling 的 `shader/`、`textures/` 空目錄；本次尚未複製任何 texture，因為目前沒有材質取樣路徑需要它們。
 
@@ -241,11 +243,13 @@ Pixel shader 必須使用 fwidth／screen derivatives 管理 knit minification�
 
 **CI Gate（Release／Debug 雙組態，已通過）：** `.github/workflows/windows-ucrt.yml` 對 build-input push／pull_request 安裝 MSYS2 UCRT64、GCC、binutils、make，分別建置 Release GUI package 與 instrumented Debug Console package。兩組態各自執行 `bash scripts/build.sh verify release`／`bash scripts/build.sh verify debug`，核對 PE subsystem、MinGW／MSYS2 runtime DLL imports、executable sibling `shader/` 與 `textures/`，並分開上傳 artifact。Run #794（ID `49735205864`，commit `9c7ed84bf028702723dad2b50299d443eb4eebae`）所有步驟成功：Release artifact `16969886921`（31,758 bytes），Debug artifact `16970820228`（135,350 bytes）。CI 只做 compile／link／static package checks，不啟動 binary，也不提供 RTX 4060 實機驗證。
 
-**Manual Runtime Gate（未完成）：** CI 不啟動 GUI executable，也沒有 NVIDIA GPU。仍須離開 MSYS2 terminal 實際啟動 package，並在 RTX 4060 Windows host 確認選中的 adapter、Feature Level 12_2 與 Shader Model 6.5；未完成前不得宣稱程式已可在目標機運行。
+**Manual Runtime Gate（硬體/API 部分已通過；portable-launch provenance 尚未獨立核實）：** 使用者提供的 instrumented runtime log 明確記錄 `NVIDIA GeForce RTX 4060 Laptop GPU`、`feature_level=12_2`、`shader_model=6_5`、四段 frame samples，且 `process_exit_code=0`。因此該次執行的 NVIDIA adapter、FL12_2／SM6.5 device creation 與 clear／Present frame loop 已由實機 log 證實。log 本身未記錄 executable 的完整路徑、建置來源或啟動 shell，故不能單憑它證明 Release package 已在 MSYS2 外獨立啟動。它也沒有 scene、GPU timestamp 或 GPU pass，因此不構成場景正確性／效能驗收。
 
 ### Phase 1 — HTML ↔ Native function oracle
 
 為 profile、leg／tights、rise、pull、strain、collider、skirt field、PBD、Picking、camera、shader input 建立 fixed fixtures。修正第三節落差；每項測試保留 canonical HTML blob／line range 註記。
+
+**第一個 slice 已完成（2026-12-16）：** 新增 `src/geometry.c`／`src/geometry.h`，以 HTML `profile`、`curveSlopes()`、`sampleCurve()`、`sampleProfile()`（canonical `silk.html` L39093-L39135）建立 20-row profile sampler，涵蓋 half-width、front、horizontal centre、back；`tests/geometry_curve_test.c` 共 23 checks，並加入 `bash scripts/build.sh test` 與 UCRT64 CI。Run #795（ID `49737240174`，commit `a68ce78edfb16f91bdedefe3d3d8d99e90b55738`）已成功執行測試並完成 Release／Debug build、verify 與 artifact upload。這只完成 profile interpolation，不表示 leg／tights surface 或 Phase 1 gate 已完成。
 
 **Gate：** 每項功能都有來源位置、公式／資料流、邊界條件、輸出比較；未通過不可進 D3D12 port。
 
