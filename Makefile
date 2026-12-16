@@ -8,7 +8,7 @@ DEPFILES := $(OBJECTS:.o=.d)
 HEADERS := $(filter-out src/resource.h,$(wildcard src/*.h))
 SHADERS := shaders/solid.hlsl shaders/cloth_cs.hlsl shaders/stocking.hlsl shaders/skirt.hlsl
 STAGED_SHADERS := $(patsubst shaders/%.hlsl,$(BUILD_DIR)/shader/%.hlsl,$(SHADERS))
-SHADER_ENTRIES := solid_vs_main solid_ps_main stocking_vs_main stocking_ps_main cloth_cs_main skirt_vs_main skirt_ps_main skirt_pile_vs_main skirt_hem_ps_main skirt_waistband_ps_main skirt_pile_ps_main
+SHADER_ENTRIES := solid_vs_main solid_ps_main stocking_vs_main stocking_ps_main cloth_cs_main cloth_cs_correction_main skirt_vs_main skirt_ps_main skirt_pile_vs_main skirt_hem_ps_main skirt_waistband_ps_main skirt_pile_ps_main
 SHADER_BINARIES := $(addprefix $(BUILD_DIR)/shader/,$(addsuffix .cso,$(SHADER_ENTRIES)))
 TEXTURES := textures/skin_dermis.jpg textures/skin_grain.png textures/skin_photo.png
 CPPFLAGS := -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602

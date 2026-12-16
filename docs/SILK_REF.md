@@ -721,7 +721,7 @@ native 可以將 particle／patch update、裙布 PBD、normal reduction 或 pic
 4. **Radial collider**：radial distance 接近零時不可除以零；必須採穩定方向 fallback。高度與角度 interpolation 的邊界／週期處理需一致。
 5. **Spring integration**：顯式更新對 $`k`$、$`\gamma`$、$`\Delta t`$ 敏感；改 timestep、substep 數或更新順序會改變阻尼與振盪。把一次 $`\Delta t`$ 改成兩次 $`\Delta t/2`$ 並非一般情況下數值完全相同。
 6. **PBD**：shared nodes 使 sequential projection order-dependent；三輪 constraint pass 不等於精確解出全部 constraints。
-7. **Parallelization**：HTML face correction 的 serial in-place semantics 與 GPU source-snapshot gather-sum 不同；Native 以 sample participants 的平均 patch weight 作共同 taper，讓同一 sample 的各頂點收到一致位移，再由 per-particle invocation 累加。這仍是有意採用的新數值模型，須以可觀察效果核對。
+7. **Face correction ordering**：HTML face correction 以 serial in-place 順序更新共用頂點；Native 將 face traversal 放在單一有效 GPU invocation 中，依相同 face/sample 順序讀寫目前 particle UAV，再以獨立 dispatch 平行投影 patch nodes。這避免 stale source-snapshot 累加及 shared UAV write race；一般 particle integration 仍採 GPU ping-pong。兩者同步／dispatch 行為不同，仍須用固定步長 position、velocity 與 contact state regression 核對。
 8. **Transparency**：alpha、blend、depth write、double-sided state、draw order 缺一不可；透明 mesh 排序需隨視角／幾何關係更新。
 9. **Shader detail**：fwidth 只描述 screen-space derivatives，並不代替完整 texture mipmapping；視距、解析度、anisotropy、normal frequency 都會影響結果。
 10. **Performance claims**：沒有 profiling 與 GPU capture 時，只能指出潛在成本與可用 gating，不能宣稱某一方案一定更快。
@@ -767,7 +767,7 @@ native 可以將 particle／patch update、裙布 PBD、normal reduction 或 pic
 - [Geometry／profile／mesh construction](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/geometry.c)
 - [Stitch representative graph](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/stitch.c)
 - [Skirt simulation、collision、render mapping](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/skirt.c)
-- [GPU cloth compute shader](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/cloth_cs.hlsl)
+- [GPU cloth integration and correction compute entrypoints](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/cloth_cs.hlsl)
 - [Stocking vertex／pixel shader](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/stocking.hlsl)
 - [Skirt shader](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/skirt.hlsl)
 - [D3D11 compute dispatch 與 render pass](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer_draw.c)
