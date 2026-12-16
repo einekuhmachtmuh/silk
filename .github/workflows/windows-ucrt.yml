@@ -3,8 +3,22 @@ name: Windows UCRT64 D3D12 build
 on:
   push:
     branches: [native-d3d12-rtx4060-dev]
+    paths:
+      - ".github/workflows/windows-ucrt.yml"
+      - "Makefile"
+      - "scripts/build.sh"
+      - "src/**"
   pull_request:
     branches: [native-d3d12-rtx4060-dev]
+    paths:
+      - ".github/workflows/windows-ucrt.yml"
+      - "Makefile"
+      - "scripts/build.sh"
+      - "src/**"
+
+concurrency:
+  group: windows-ucrt-d3d12-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
