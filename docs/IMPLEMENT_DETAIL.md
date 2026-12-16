@@ -1,7 +1,7 @@
 # Native implementation detail
 
-- 程式碼基準：`native-d3d11-foundation`；C/HLSL source baseline 為 `e2466484f3ae0372ec7afe9ed00d0316bf4fc924`，Makefile 與 incremental shader CI baseline 為 `2d0221fb2cb682b556aeb7497f60e471219122df`。
-- 本文件描述上述 source/build baseline 的 C、HLSL、Makefile、build script 與 CI shader dependency check 之實際實作；不以函式名稱推定等價，也不把參考文件中的功能當成已完成的 native 功能。
+- 功能比較基準：C/HLSL source baseline 為 `e2466484f3ae0372ec7afe9ed00d0316bf4fc924`，Makefile／incremental-shader CI 的歷史 baseline 為 `2d0221fb2cb682b556aeb7497f60e471219122df`；本次已驗證 source snapshot 為 `5f71dc5ee2429cd340b59ebfccd23b23a471baf1`，CI 計數修正 commit 為 `be365d85583185d3d10240ee5eff4aa3aebde2ba`。
+- 本文件以目前已驗證 source snapshot 記錄 C、HLSL、Makefile、build script 與 CI shader dependency check 的實際實作，並保留歷史 baseline 供比較；不以函式名稱推定等價，也不把參考文件中的功能當成已完成的 native 功能。
 - 範圍：`src/` 中執行時程式碼、`shaders/` 中 HLSL、根目錄 `Makefile` 及必要介面 header；本次另核對 `tests/geometry_test.c`、`silk.html` 的 `createLeg()`／`positionCamera()` 與 Three.js r174 `renderObject()`，以確認 §9.4 yaw ordering 和 §9.13.4 DoubleSide two-pass contract。
 - `SILK_REF.md` 是對照函式契約的文件依據；本次另以原始 HTML 核實所選 §14.9 功能。
 - Windows UCRT64 CI run 49575502086（workflow commit 2d0221fb2cb682b556aeb7497f60e471219122df）的 style、build/package、incremental shader regression、artifact upload 均成功；artifact ZIP 確認包含 executable、11 個 .cso 與 3 個 textures。此 workflow 未單獨執行 make verify DLL import scan；不得因此宣稱已證明 UCRT standalone import 條件。
@@ -399,17 +399,19 @@ C/HLSL layout 的 `SilkVertex` offsets 與 36-byte stride 以 `_Static_assert` �
 ### 8.2 `cloth_cs.hlsl` 函式與數學
 
 - `patch_weight`（L74）：由 id 解 leg/row/column；將 seam duplicate column 映射 column 0；以 CPU 傳入的 drag UV/radius 計算周向距離與垂直距離，橢圓 normalized distance 小於 1 才有 weight；權重為 (1−d)^2.35。非 anchor leg、邊界 row 不參與。
-- `silk_leg_stance_height`（L111）：與幾何的單側 stance correction 一致。
+- `silk_leg_stance_height`（L113）：與幾何的單側 stance correction 一致。
 - `silk_leg_collider_radius`（L118）：由 atan2 方位在 129 radial samples 間線性插值。
-- `silk_resolve_leg_surface`（L125）：高度插值相鄰 collider rows，取 center/radius；若 particle 進入半徑則在 x/z radial direction 投影；own padding=.005、peer=.010；peer 遇到中心退化或方向翻轉時以 previous xz 作 fallback。
+- `silk_resolve_leg_surface`（L127）：高度插值相鄰 collider rows，取 center/radius；若 particle 進入半徑則在 x/z radial direction 投影；own padding=.005、peer=.010；peer 遇到中心退化或方向翻轉時以 previous xz 作 fallback。
 - `silk_move_patch_particle`（L175）：將 face sample 的完整 x/z 投影 correction 立即加到其所有來源 vertices，並同步修正速度。
-- `silk_correct_patch_sample`（L181）：從目前 particle UAV 讀取最新的兩個／三個參與 vertices，依 sample centroid 算位置；若穿入 peer collider，立即寫回相同平移至所有參與 vertices。
+- `silk_correct_patch_sample`（L183）：從目前 particle UAV 讀取最新的兩個／三個參與 vertices，依 sample centroid 算位置；若穿入 peer collider，立即寫回相同平移至所有參與 vertices。
 - `silk_correct_patch_face`（L215）：依 HTML 的 AB、AC、AD、ABD、ACD 順序逐一測試同一 quad 的五個 samples；後續 sample 讀取先前 sample 修改後的頂點。
 - `silk_project_patch_particle`（L261）：每輪五種 samples 完成後，按 own radial 再 peer radial 順序投影 patch node，並同步更新 velocity。
 - `silk_process_patch_faces`（L281）：按 row／wrapped-column 順序走訪 face quads，並在單一 invocation 內依序執行五個 sample，讓後續 sample 讀取先前 sample 的 vertex writes。
-- `silk_apply_leg_patch_face_correction`（L314）：執行單一 ordered face pass，並更新 correction-state flags；renderer 依序執行 face pass、parallel node projection，最多三輪，最後 clamp x/z velocity。每輪 face pass 僅一個有效 invocation（thread 0）讀寫目前 particle UAV，其餘 invocation 返回，避免共享頂點 UAV write race。這個局部 serial section 是為保留原始 sample ordering 的 correctness trade-off，普通 spring integration 仍用 GPU ping-pong。
-- `stitch_node_normal`（L356）：用 stitch node incident rest faces cross-product sum 建 rise normal；沒有 faces 時以 rest grid tangent cross fallback。
-- `cloth_cs_main`（L393）：64 threads/group，只處理一般 particle integration、rise stitch graph 與 ordinary leg patch spring/collision；不含 face-correction branch。`cloth_faces_cs_main` 是獨立 64-thread entrypoint，僅執行 serial face pass；`cloth_projection_cs_main` 是另一個 64-thread entrypoint，負責 parallel node projection 及 velocity clamp。兩者共用 `SilkClothCB` 與 particle/collider/state resource layout；renderer 在一般 integration 完成後才切換 correction shader。Rise stitch mode 以 representative displacement/velocity、鄰接 coupling、normal load/slide/shear/outward 生成新位置，再投影 half-space 與 own/peer radial collider，並讓相同 stitch ID 的 chart copies 寫入一致狀態。普通 leg patch mode 用四鄰接 displacement coupling、target spring、指數 damping、rest-normal half-space 與 own/peer radial collision，最後寫 destination particle。
+- `silk_apply_leg_patch_face_correction`（L310）：執行單一 ordered face pass，並更新 correction-state flags；renderer 依序執行 face pass、parallel node projection，最多三輪，最後 clamp x/z velocity。每輪 face pass 僅一個有效 invocation（thread 0）讀寫目前 particle UAV，其餘 invocation 返回，避免共享頂點 UAV write race。這個局部 serial section 是為保留原始 sample ordering 的 correctness trade-off，普通 spring integration 仍用 GPU ping-pong。
+- `stitch_node_normal`（L352）：用 stitch node incident rest faces cross-product sum 建 rise normal；沒有 faces 時以 rest grid tangent cross fallback。
+- `cloth_faces_cs_main`（L389）：64 threads/group，僅 thread 0 執行 `silk_apply_leg_patch_face_correction`，依 HTML 順序完成 serial face traversal；其餘 invocation 返回。
+- `cloth_projection_cs_main`（L398）：64 threads/group；`face_correction_pass=2` 時按粒子平行投影 own／peer collider，`face_correction_pass=3` 時按 state flag clamp x/z velocity。
+- `cloth_cs_main`（L430）：64 threads/group，只處理一般 particle integration、rise stitch graph 與 ordinary leg patch spring/collision；不含 face-correction branch。三個 entrypoint 共用 `SilkClothCB` 與 particle/collider/state resource layout；renderer 在一般 integration 完成後依序切換 face、projection shader。Rise stitch mode 以 representative displacement/velocity、鄰接 coupling、normal load/slide/shear/outward 生成新位置，再投影 half-space 與 own/peer radial collider，並讓相同 stitch ID 的 chart copies 寫入一致狀態。普通 leg patch mode 用四鄰接 displacement coupling、target spring、指數 damping、rest-normal half-space 與 own/peer radial collision，最後寫 destination particle。
 
 一般腿 patch 的位移耦合與 spring force：
 
@@ -515,7 +517,7 @@ Makefile 將 C source 編成 silk_native.exe，編譯 flags 包含 C11、O3、Wa
 
 重要部署界線：
 - Win32 runtime 要求執行檔旁是單數 shader/；repo HLSL source folder 是複數 shaders/，由 Makefile stage 轉成 runtime folder。
-- 所有 13 個 shader entry points 都在建置期預編譯：tools/shadercheck.c 對 solid.hlsl、stocking.hlsl、cloth_cs.hlsl、skirt.hlsl 呼叫 D3DCompileFromFile，使用 strictness + optimization level 3，並把每個 entry point 的 DXBC bytecode 寫成 shader/<entry>.cso。cloth_cs.hlsl 的一般 `cloth_cs_main`、有序 face traversal `cloth_faces_cs_main` 與 parallel node projection／velocity clamp `cloth_projection_cs_main` 分開編譯；shadercheck 保留三份 bytecode，供對應 WARP regression 使用。skirt input-layout validation 在對應 bytecode 寫出前執行；cloth WARP regression 則在所有 entrypoint 編譯並寫出後，以保留的兩份 cloth DXBC 執行。Cloth WARP regression 包含四項相關檢查：其一用非均勻 radial profile 驗證 azimuth bins 64、96 的半徑查表；其二在單一 quad 內建立多個重疊 peer penetration samples，CPU reference 依 HTML 五 sample 順序與三輪 node projection 計算，逐粒子比對 WARP position／velocity；其三驗證 release 的 base exponential damping；其四以零位移、單一移動內部節點驗證 Rayleigh velocity-coupling term 及實際有效鄰點數。它們驗證合成狀態的程式路徑，不代表實際 pose 的視覺驗證。
+- 所有 13 個 shader entry points 都在建置期預編譯：tools/shadercheck.c 對 solid.hlsl、stocking.hlsl、cloth_cs.hlsl、skirt.hlsl 呼叫 D3DCompileFromFile，使用 strictness + optimization level 3，並把每個 entry point 的 DXBC bytecode 寫成 shader/<entry>.cso。cloth_cs.hlsl 的一般 `cloth_cs_main`、有序 face traversal `cloth_faces_cs_main` 與 parallel node projection／velocity clamp `cloth_projection_cs_main` 分開編譯；shadercheck 保留三份 bytecode，供對應 WARP regression 使用。skirt input-layout validation 在對應 bytecode 寫出前執行；cloth WARP regression 則在所有 entrypoint 編譯並寫出後，以保留的三份 cloth DXBC 執行。Cloth WARP regression 包含四項相關檢查：其一用非均勻 radial profile 驗證 azimuth bins 64、96 的半徑查表；其二在單一 quad 內建立多個重疊 peer penetration samples，CPU reference 依 HTML 五 sample 順序與三輪 node projection 計算，逐粒子比對 WARP position／velocity；其三驗證 release 的 base exponential damping；其四以零位移、單一移動內部節點驗證 Rayleigh velocity-coupling term 及實際有效鄰點數。它們驗證合成狀態的程式路徑，不代表實際 pose 的視覺驗證。
 - Runtime 的 renderer.c 只呼叫 D3DReadFileToBlob 載入十個 VS/PS 與三個 CS 的 .cso，再將 bytecode 傳給對應的 ID3D11Device_Create*Shader；不再呼叫 D3DCompileFromFile，因此不需要在執行時讀取 HLSL source。
 - Makefile 以 GNU Make grouped target (&:，要求 GNU Make 4.3 或更新版本) 將 13 個 .cso 視為一組輸出。只有 staged HLSL、shadercheck.exe 的原始碼／實際使用的 headers 更新，或任一預期 .cso 缺失時，才執行一次 shader compiler，並在一次 invocation 中重新產生全部 13 個輸出；輸出後逐一檢查檔案存在且非空。未變更且輸出齊全時，check-shaders 不會執行 compiler。
 - build/shader/%.hlsl 以逐檔 target staging HLSL，來源沒變更就不重複複製。shader compiler executable 僅依賴 tools/shadercheck.c、src/renderer.h、src/silk_types.h；不相關的其他 C header 變更不會觸發 shader 重編譯。
@@ -594,38 +596,38 @@ Shader build-time compilation 的官方依據：Microsoft Learn, [Compiling Shad
 1. **畫面等價**：per-leg yaw ordering 與 DoubleSide back/front pass 已依 HTML draw semantics 實作；但沒有逐相機角度截圖比對，material coverage、pile density、hem shadow、close-up texture quality 與兩個面向的實際 alpha 疊色仍未驗證。
 2. **物理等價**：新增 WARP regression 比對合成多重重疊 face samples 的 serial correction position／velocity，並檢查 release damping base equation；仍未對真實 pose 每個 1/90 s state 做 reference/native position、velocity、contact field、normal、stretch、render vertex numerical diff。也未以目標 GPU 重拍 `test11_3.png` 的相同相機與拖曳軌跡。
 3. **效能最大化**：沒有 GPU timestamp、CPU profiler、draw/dispatch cost、bandwidth 或 frame-time benchmark。D3D threading feature flags 被查詢不等於已利用 command-list concurrency。
-4. **UCRT／獨立執行**：可直接取得的 Windows UCRT64 Actions run #739（run `49685788121`）對較早 commit `f260c5e1c32d5f580fad733ced29b54e2e34c204` 失敗於 HLSL compile：FXC 回報 X3511（forced to unroll loop, but unrolling failed），因此該 run 沒有完成 release build、WARP regressions 或 packaging。之後 branch 將 face correction 改回每輪分開 dispatch 的三階段流程；但目前 source snapshot `674d83378b2ae5fbe195b382c37108713f337af9` 沒有可取得的對應 workflow result，故不能宣稱最新版本 build/WARP 已通過。`make verify` 與 DLL import scan 也未在這個 run 中完成。
+4. **UCRT／獨立執行**：Windows UCRT64 Actions [#774](https://github.com/einekuhmachtmuh/silk/actions/runs/49701536841) 在 source commit `3b909ef82c2b21481762237c83773568b1735184` 通過 format、`scripts/build.sh release`、13 個 FXC O3 entrypoints、WARP regressions、C tests、`make verify` 及 package；但因 workflow 的 incremental-shader check 仍期待 11 個 entrypoints，該 run 最後只在此計數檢查失敗（實際收到 13）。CI 預期數已更新為 13，Windows UCRT64 Actions [#775](https://github.com/einekuhmachtmuh/silk/actions/runs/49701922195) 對 formatter commit `5f71dc5ee2429cd340b59ebfccd23b23a471baf1` 全程成功：style、release build/package、三段 incremental-shader regression、portable artifact upload 均為 success。`make verify` 輸出 `No MinGW/MSYS2 runtime DLL imports detected.`，執行檔仍正常依賴 Windows API、D3D11 與 D3DCompiler 等系統元件。
 5. **完整例外／錯誤覆蓋**：已看到多數核心 D3D/WIC/scene errors 的記錄路徑，但仍有 Win32 API 詳細錯誤、geometry 局部失敗傳遞及全面 data validation 的缺口。
 
 ## 14. Source index
 
-以下程式碼連結固定至目前 source commit `bd7397ba677280d01cd24cb825dae584ca1eb618`；文件連結則固定至各自文件更新 commit。
+以下程式碼連結固定至本次通過 UCRT64 CI 的 source commit `5f71dc5ee2429cd340b59ebfccd23b23a471baf1`；尚會隨本分支更新的文件連結使用 branch 路徑。
 
-- [app.h](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/src/app.h)
-- [silk_types.h](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/src/silk_types.h)
-- [renderer_pick.c](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/src/renderer_pick.c)
-- [geometry_test.c](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/tests/geometry_test.c)
-- [resource.h](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/src/resource.h)
-- [scene_internal.h](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/src/scene_internal.h)
-- [main.c](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/src/main.c)
-- [win32_app.c](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/src/win32_app.c)
-- [scene.c](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/src/scene.c)
-- [jobs.c](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/src/jobs.c)
-- [geometry.c](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/src/geometry.c)
-- [stitch.c](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/src/stitch.c)
-- [skirt.c](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/src/skirt.c)
-- [renderer.c](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/src/renderer.c)（stocking rasterizer states 與 release handling）
-- [renderer.h](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/src/renderer.h)
-- [renderer_draw.c](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/src/renderer_draw.c)（stocking back/front passes 與 frame draw）
-- [renderer_pick.c](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/src/renderer_pick.c)
-- [resources.c](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/src/resources.c)
-- [wool.c](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/src/wool.c)
-- [cloth_cs.hlsl](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/shaders/cloth_cs.hlsl)
-- [shadercheck.c](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/tools/shadercheck.c)（radial collider 與 face-contact WARP regressions）
-- [stocking.hlsl](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/shaders/stocking.hlsl)
-- [solid.hlsl](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/shaders/solid.hlsl)
-- [skirt.hlsl](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/shaders/skirt.hlsl)
-- [Makefile](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/Makefile)
-- [SILK_REF.md](https://github.com/einekuhmachtmuh/silk/blob/769b1f428185f26fb8f9d58e403e42f28f5ab22b/docs/SILK_REF.md)
-- [NAMING_CONVENTIONS.md](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/docs/NAMING_CONVENTIONS.md)
-- [GITHUB_MARKDOWN_LATEX_RULES.txt](https://github.com/einekuhmachtmuh/silk/blob/bd7397ba677280d01cd24cb825dae584ca1eb618/docs/GITHUB_MARKDOWN_LATEX_RULES.txt)
+- [app.h](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/app.h)
+- [silk_types.h](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/silk_types.h)
+- [renderer_pick.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/renderer_pick.c)
+- [geometry_test.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/tests/geometry_test.c)
+- [resource.h](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/resource.h)
+- [scene_internal.h](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/scene_internal.h)
+- [main.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/main.c)
+- [win32_app.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/win32_app.c)
+- [scene.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/scene.c)
+- [jobs.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/jobs.c)
+- [geometry.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/geometry.c)
+- [stitch.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/stitch.c)
+- [skirt.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/skirt.c)
+- [renderer.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/renderer.c)（stocking rasterizer states 與 release handling）
+- [renderer.h](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/renderer.h)
+- [renderer_draw.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/renderer_draw.c)（stocking back/front passes 與 frame draw）
+- [renderer_pick.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/renderer_pick.c)
+- [resources.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/resources.c)
+- [wool.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/src/wool.c)
+- [cloth_cs.hlsl](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/shaders/cloth_cs.hlsl)
+- [shadercheck.c](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/tools/shadercheck.c)（radial collider 與 face-contact WARP regressions）
+- [stocking.hlsl](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/shaders/stocking.hlsl)
+- [solid.hlsl](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/shaders/solid.hlsl)
+- [skirt.hlsl](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/shaders/skirt.hlsl)
+- [Makefile](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/Makefile)
+- [SILK_REF.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_REF.md)
+- [NAMING_CONVENTIONS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md)
+- [GITHUB_MARKDOWN_LATEX_RULES.txt](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/docs/GITHUB_MARKDOWN_LATEX_RULES.txt)

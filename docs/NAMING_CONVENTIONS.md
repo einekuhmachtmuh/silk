@@ -217,7 +217,7 @@ shader 階段輸入／輸出型別亦同，例如 `SilkVertexShaderInput`、`Sil
 
 | 檔案／用途 | Entry point |
 |---|---|
-| `cloth_cs.hlsl` | `cloth_cs_main` |
+| `cloth_cs.hlsl` | `cloth_cs_main`（ordinary integration）、`cloth_faces_cs_main`（ordered face correction）、`cloth_projection_cs_main`（parallel node projection／velocity clamp） |
 | `stocking.hlsl` | `stocking_vs_main`、`stocking_ps_main` |
 | `solid.hlsl` | `solid_vs_main`、`solid_ps_main` |
 | `skirt.hlsl` | `skirt_vs_main`、`skirt_ps_main` |
