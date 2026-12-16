@@ -51,7 +51,7 @@ typedef struct SilkDebugGpuFrame
 	int pending;
 } SilkDebugGpuFrame;
 
-struct SilkDebugGpuProfiler
+typedef struct SilkDebugGpuProfiler
 {
 	SilkDebugGpuFrame frames[SILK_DEBUG_GPU_FRAME_RING_SIZE];
 	SilkDebugGpuMetric metrics[SILK_DEBUG_GPU_METRIC_CAPACITY];
@@ -61,7 +61,7 @@ struct SilkDebugGpuProfiler
 	uint64_t invalid_frames;
 	uint64_t scope_overflows;
 	int enabled;
-};
+} SilkDebugGpuProfiler;
 
 static SRWLOCK silk_debug_cpu_lock = SRWLOCK_INIT;
 static SilkDebugCpuMetric silk_debug_cpu_metrics[SILK_DEBUG_CPU_METRIC_CAPACITY];
@@ -454,7 +454,7 @@ void silk_debug_gpu_frame_begin(SilkRenderer *renderer)
 		frame->scopes[i].label[0] = '\0';
 		frame->scopes[i].ended = 0;
 	}
-	ID3D11DeviceContext_Begin(renderer->context, frame->disjoint_query);
+	ID3D11DeviceContext_Begin(renderer->context, (ID3D11Asynchronous *)frame->disjoint_query);
 	profiler->active_slot = (int)slot;
 }
 
@@ -495,7 +495,7 @@ uint32_t silk_debug_gpu_timestamp_begin(SilkRenderer *renderer, const char *labe
 
 	snprintf(scope->label, sizeof(scope->label), "%s", label);
 	scope->ended = 0;
-	ID3D11DeviceContext_End(renderer->context, scope->start_query);
+	ID3D11DeviceContext_End(renderer->context, (ID3D11Asynchronous *)scope->start_query);
 	return index;
 
 query_failure:
@@ -525,7 +525,7 @@ void silk_debug_gpu_timestamp_end(SilkRenderer *renderer, uint32_t scope_index)
 	scope = &frame->scopes[scope_index];
 	if (scope->start_query == NULL || scope->end_query == NULL || scope->ended)
 		return;
-	ID3D11DeviceContext_End(renderer->context, scope->end_query);
+	ID3D11DeviceContext_End(renderer->context, (ID3D11Asynchronous *)scope->end_query);
 	scope->ended = 1;
 }
 
@@ -537,7 +537,7 @@ void silk_debug_gpu_frame_end(SilkRenderer *renderer)
 	if (profiler == NULL || profiler->active_slot < 0)
 		return;
 	frame = &profiler->frames[profiler->active_slot];
-	ID3D11DeviceContext_End(renderer->context, frame->disjoint_query);
+	ID3D11DeviceContext_End(renderer->context, (ID3D11Asynchronous *)frame->disjoint_query);
 	frame->pending = 1;
 	profiler->active_slot = -1;
 }
