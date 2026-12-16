@@ -689,6 +689,10 @@ DressHull contact grid 在 HTML 中由 Y=144、A=128 及閉合邊界配置而來
 
 每個候選 kernel 至少比較 no-groupshared baseline、原始 tile、padding tile，必要時再比較 XOR-swizzled layout。固定 input、thread group size、dispatch count、DXC flags、driver、GPU clock policy 與 simulation frame path。記錄 GPU timestamp、global memory transaction／effective bandwidth、shared-memory bank conflict（工具有提供時）、register count、groupshared bytes、occupancy、barrier stall、整體 p50／p95／p99 frame time。
 
+所有 RTX 4060 實機 benchmark 必須使用 `bash scripts/build.sh debug` 建置的 instrumented Console executable，並從 Windows CMD 收集 stdout／stderr。Debug 仍使用 `-O3`；`-g`、`-DSILK_DEBUG=1` 與 CUI subsystem 只為 symbol、計時 macros 與 console output。主程式 timing sites 必須使用 `src/debug.h` 的 `SILK_DEBUG_*` macros；Release macros no-op。效能 run 不應設定 `SILK_D3D12_DEBUG=1`，除非另開一輪並標記為 validation，而非 benchmark。
+
+QPC 指標必須命名為 host wall-time 並記錄 scope。renderer draw wall-time 包含 fence wait、driver overhead、Present 等呼叫成本，不能解讀成 GPU execution duration。現階段只有 clear／Present，因此只建立 bootstrap host-path baseline。Phase 2 加入 D3D12 timestamp query heap 後，才可用 PIX／GPU timestamp 拆分 GPU passes；query resolve／readback 應採 frame-context 非阻塞設計，避免同步 readback 改變被測工作負載。報告至少保存 adapter／driver、FL／SM、resolution、VSync、clock policy、warm-up、sample count 與完整 raw output。
+
 若 D3D12 tooling 未暴露對應 bank-conflict counter，不可填入推測值或把缺少 counter 當成零 conflict；應記錄 unavailable，並以地址 pattern proof、target microbenchmark、GPU timestamp 及 shader disassembly 綜合判斷。只有逐 fixed-step simulation state 與 render regression 均通過，且總 frame time 確實下降時才採用。
 
 ## 19. 本次新增技術來源
@@ -704,6 +708,9 @@ DressHull contact grid 在 HTML 中由 Y=144、A=128 及閉合邊界配置而來
 9. **CUDA GPU Compute Capability** — NVIDIA Developer，官方頁未標示個人作者。 https://developer.nvidia.com/cuda/gpus
 10. **2.3. Writing SIMT Kernels** — NVIDIA CUDA Programming Guide，章節 2.3.4.2 Shared Memory Access Patterns。 https://docs.nvidia.com/cuda/cuda-programming-guide/02-basics/writing-cuda-kernels.html
 11. **Writing mathematical expressions** — GitHub Docs，官方頁未標示個人作者。 https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions
+12. **Acquiring high-resolution time stamps** — Microsoft Learn，官方頁未標示個人作者。 https://learn.microsoft.com/en-us/windows/win32/sysinfo/acquiring-high-resolution-time-stamps
+13. **QueryPerformanceCounter function** — Microsoft Learn，官方頁未標示個人作者。 https://learn.microsoft.com/en-us/windows/win32/api/profileapi/nf-profileapi-queryperformancecounter
+14. **QueryPerformanceFrequency function** — Microsoft Learn，官方頁未標示個人作者。 https://learn.microsoft.com/en-us/windows/win32/api/profileapi/nf-profileapi-queryperformancefrequency
 
 
 ## 20. Target branch：native D3D12 bootstrap 實作狀態
@@ -712,12 +719,13 @@ DressHull contact grid 在 HTML 中由 Y=144、A=128 及閉合邊界配置而來
 
 | 檔案 | 實作責任 | 目前界線 |
 |---|---|---|
-| `src/main.c` | Win32 class／window、message pump、resize event、render loop、錯誤 dialog；在 Windows headers 前定義 `COBJMACROS`、`WIDL_C_INLINE_WRAPPERS`、`WIN32_LEAN_AND_MEAN` | 尚無 camera／mouse input／scene |
+| `src/main.c` | Win32 class／window、message pump、resize event、render loop、錯誤 dialog；Release 使用 GUI `WinMain`，Debug 使用 Console `main` 並輸出 QPC metrics | 尚無 camera／mouse input／scene；計時只涵蓋 host wall-time |
+| `src/debug.h`、`src/debug.c` | compile-time `SILK_DEBUG` timing macros、QPC counter/frequency、warm-up、sample windows、percentiles、console diagnostics | 不含 GPU timestamp query；Release macros no-op |
 | `src/renderer.h` | Renderer C interface、resource owner 欄位、FL12_2／SM6.5 target constants；為 C consumer 設定 `COBJMACROS` 與 `WIDL_C_INLINE_WRAPPERS` | COM object lifetime 由 renderer module 管理 |
 | `src/renderer.c` | NVIDIA hardware adapter selection、D3D12 device／feature query、Direct queue、fence、flip-discard swapchain、RTV、clear／Present、resize／shutdown；啟用 MinGW 的 aggregate-return COM inline wrappers | 尚無 scene resource、root signature、PSO、DRED、timestamp、shader |
-| `scripts/build.sh` | 僅接受 MSYS2 UCRT64；檢查 gcc／make／objdump 與 x86_64-w64-mingw32 target；提供 release／verify／clean | DXC 尚未加入，因 HLSL 尚不存在 |
-| `Makefile` | C11／O3 build、static GCC runtime、D3D12／DXGI link、dist package、runtime DLL import check；CPPFLAGS 僅設定 Windows target version，COM macros 放在 source/header preamble | package 目前只建立空的 shader／textures sibling folders |
-| `.github/workflows/windows-ucrt.yml` | 目標分支 push／pull_request 的 Windows UCRT64 CI：安裝 GCC／binutils／make，檢查 build script、release package、DLL imports 與 package layout，並上傳 artifact | 不執行 Windows GUI binary；不提供 RTX 4060／FL12_2／SM6.5 實機驗證 |
+| `scripts/build.sh` | 僅接受 MSYS2 UCRT64；檢查 gcc／make／objdump 與 x86_64-w64-mingw32 target；提供 release／debug／verify [release\|debug]／clean | DXC 尚未加入，因 HLSL 尚不存在 |
+| `Makefile` | C11／O3 build、static GCC runtime、D3D12／DXGI link、dist package、PE subsystem／runtime DLL import checks；Debug 加 `-g -DSILK_DEBUG=1 -mconsole`，Release 維持 `-mwindows` | package 目前只建立空的 shader／textures sibling folders |
+| `.github/workflows/windows-ucrt.yml` | Windows UCRT64 CI 分別建置、驗證 Release GUI 與 instrumented Debug Console package，分開上傳 artifact | 不執行 executable；不提供 RTX 4060／FL12_2／SM6.5 實機驗證 |
 
 ### 20.2 Device 與 frame lifecycle
 
@@ -735,28 +743,27 @@ DressHull contact grid 在 HTML 中由 Y=144、A=128 及閉合邊界配置而來
 - Windows UCRT64 compile／link 已在 Actions runs 49728898504 與 49732704029 通過，包含目前的 `-ld3d12`、`-ldxgi`、`-ldxguid` 與 feature-query definitions；最新 artifact 為 16969535113。但這不等於在使用者的本機 UCRT64 shell 或目標電腦上啟動成功。
 - `D3D12CreateDevice` 要求 FL12_2 與程式內 feature query 仍須在 RTX 4060 實機執行；沒有該機器的 adapter／driver log 前，不可將 target capability gate 標示為通過。
 - 現在畫面只有 clear color；不存在任何可供視覺比對的模型或 material。package 的 `shader/`、`textures/` sibling directories 目前仍為空。
-- 下一個可驗證工作應是在 MSYS2 外啟動 CI package，接著在 RTX 4060 host 確認 adapter、FL12_2／SM6.5 與 D3D12 initialization；再依 Phase 1 建立 HTML profile／geometry fixtures。不得先複製 D3D11 renderer／shader 以製造看似完整的 tree。
+- 下一個實機工作應使用 `bash scripts/build.sh debug` 產生的 Console package，從 Windows CMD 啟動並保存 adapter、FL12_2／SM6.5、renderer initialization 與 QPC host wall-time 輸出；效能測試不開啟 D3D12 Debug Layer。完成 runtime gate 後，再依 Phase 1 建立 HTML profile／geometry fixtures。不得先複製 D3D11 renderer／shader 以製造看似完整的 tree。
 
 ### 20.4 Windows UCRT64 CI
 
-`.github/workflows/windows-ucrt.yml` 是本分支的持續整合入口。Push／pull_request 只在 build inputs 改動時觸發：workflow file、`Makefile`、`scripts/build.sh`、`src/**`。branch-scoped concurrency group 會取消舊的同 branch build。Runner 使用 `windows-latest`，由 `msys2/setup-msys2@v2` 建立 UCRT64 environment，安裝 `mingw-w64-ucrt-x86_64-gcc`、`mingw-w64-ucrt-x86_64-binutils` 與 `make`；workflow 使用 read-only `contents: read` permission。
+`.github/workflows/windows-ucrt.yml`
+
+`.github/workflows/windows-ucrt.yml` 是本分支持續整合入口。Push／pull_request 只在 workflow、`Makefile`、`scripts/build.sh`、`src/**` 等 build inputs 變更時觸發；branch-scoped concurrency group 取消過期 build。Runner 使用 `windows-latest`，透過 `msys2/setup-msys2@v2` 建立 UCRT64，安裝 GCC／binutils／make，並以 read-only `contents: read` permission 執行。
 
 工作順序：
 
-1. `bash -n scripts/build.sh`：先檢查入口 script 的 shell syntax。
-2. `bash scripts/build.sh release`：執行正式 release build／package，實際編譯 `src/main.c`、`src/renderer.c`，連結 D3D12／DXGI libraries，並產生 `dist/silk_native.exe` 與 executable sibling 的 `shader/`、`textures/`。
-3. `bash scripts/build.sh verify`：以 MinGW `objdump -p` 檢查 executable 的 imported DLL，拒絕 MSYS2／MinGW runtime DLL。
-4. 檢查 executable 非空、兩個 sibling asset directories 存在，將 `dist/` 上傳為 Actions artifact。
+1. `bash -n scripts/build.sh`：檢查入口 shell syntax。
+2. `bash scripts/build.sh release`：建置 Release GUI executable，保留 `-O3 -mwindows`。
+3. `bash scripts/build.sh verify release`：確認 Windows GUI PE subsystem、import table 無 MinGW／MSYS2 runtime DLL，並檢查 executable 與 sibling `shader/`、`textures/`。
+4. 分開上傳 Release artifact。
+5. `bash scripts/build.sh debug`：建置 instrumented Debug Console executable；仍保留 `-O3`，增加 `-g -DSILK_DEBUG=1 -mconsole`。
+6. `bash scripts/build.sh verify debug`：確認 Windows CUI subsystem、import table 及 package layout。
+7. 分開上傳 Debug artifact，避免與 Release 混淆。
 
-CI 曾按順序暴露並修正兩個編譯問題：
+Debug compile-time `SILK_DEBUG` 只啟用 QPC／console diagnostics；它不會自動設定 runtime `SILK_D3D12_DEBUG=1`，也不會自動啟用 D3D12 Debug Layer。CI 仍然不執行 GUI／Console executable，也沒有 RTX 4060 GPU，因此只能證明 build／link／static packaging，不能標記為 runtime 或 performance test 通過。
 
-- Run 49728320031：UCRT64 setup 與 shell syntax 通過，但 `-Werror` 將 Makefile 與 source 重複定義的 `COBJMACROS`／`WIN32_LEAN_AND_MEAN` 視為錯誤。Commit `736d687e541edf4f5c7f038b3e3fb74240fddc06` 移除了 Makefile 的重複 `-D`。
-- Run 49728538328：`main.c` 編譯成功，`renderer.c` 因 MinGW-w64 aggregate-return COM wrapper 未啟用而失敗。核對 MinGW-w64 upstream header commit `6bbf64ca2c67b4571e8bd46024f6cdfe2f9c4875` 的 `d3d12.h` 後，在相關 C/header preamble 啟用 `WIDL_C_INLINE_WRAPPERS`；它讓 MinGW generated static-inline wrappers 使用正確 aggregate-return ABI，沒有改變 renderer 的 D3D12 call order 或 resource lifetime。
-
-source revision runs 49728813208 與 49728849734 均全步驟成功。workflow revision commit `abc7c26e5ce82231bfda88af1bddc58390e46a1f` 的 run 49728898504 也全部成功。其後本輪 source revision commit `744862cb08bf9134e2361e774c1ce970da47d0e7` 的 run 49732704029 再次通過全部步驟：shell syntax、兩個 C translation units compile、D3D12／DXGI link、DLL import check、package layout 與 artifact upload。最新 artifact ID `16969535113`，size 31,656 bytes，SHA-256 `d56f048806001e409728434046ec228d318d09c2e7a76381d79d42fee8761906`。Import table 包含 `d3d12.dll`、`dxgi.dll`、Windows system DLL 與 Windows UCRT API-set；`objdump` 未檢出 MinGW／MSYS2 runtime DLL imports。
-
-這個 CI 只驗證 UCRT64 compile／link、靜態 DLL import 與 package structure。它不啟動 GUI executable、不測 MSYS2 terminal 外的實際 portable launch，也沒有 NVIDIA GPU runner，故不能驗收 adapter selection、Feature Level 12_2、Shader Model 6.5、visual／numerical correctness 或 performance。這些仍須在 RTX 4060 Windows host 執行。
-
+原 workflow 只建置 Release package；本次改為 Release／instrumented Debug 雙組態。舊 CI 曾按順序發現並修正 Makefile／source 重複定義 `COBJMACROS`／`WIN32_LEAN_AND_MEAN`，以及 MinGW-w64 aggregate-return COM wrapper 未啟用問題。具體 commits 與歷史 run 保留於 Git history；本次雙組態 CI 以最新 run 為驗證依據。
 ### 20.5 D3D11 foundation reference audit（source comparison, not port approval）
 
 The following findings were checked against `native-d3d11-foundation`; they are implementation evidence for planning, not approval to copy D3D11 code unchanged.
@@ -795,4 +802,24 @@ The target branch remains a clear-only D3D12 bootstrap. None of these D3D11 sour
 - [ID3D12Fence::GetCompletedValue method](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12fence-getcompletedvalue)：定義 fence completion value，並說明 device removed 時回傳 `UINT64_MAX`。
 - [ID3D12Fence::SetEventOnCompletion method](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12fence-seteventoncompletion)：定義 fence 達到指定 value 時觸發 event 的 API。
 - [ID3D12Device::GetDeviceRemovedReason method](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12device-getdeviceremovedreason)：取得 device removal reason；若 device 未移除則回傳 `S_OK`。
+
+### 20.7 Instrumented Debug Console 與實機測試契約
+
+所有實機測試，尤其效能測試，必須使用 `bash scripts/build.sh debug` 建置的 executable，並從 Windows CMD 啟動，將 stdout／stderr 保存為測試紀錄。不得以 CI compile time、CI runner、Release GUI 的無 console 執行或單看視窗 FPS 代替實機數據。
+
+Debug build 仍使用 `-O3`，額外啟用 `-g`、`-DSILK_DEBUG=1` 及 Windows CUI subsystem；Release 使用同一個 `-O3` optimized code path，並保留 GUI subsystem。Debug 的 C timing sites 必須透過 `src/debug.h` 的 macros：
+
+- `SILK_DEBUG_TIMER_BEGIN(name)`：記錄 QPC 起點。
+- `SILK_DEBUG_TIMER_ELAPSED_MS(name)`：取得以 milliseconds 表示的 elapsed wall-time。
+- `SILK_DEBUG_RECORD_FRAME(frame_ms, renderer_ms)`：收集每 frame host wall-time 統計。
+
+Macros 只有 `SILK_DEBUG` 定義時才執行；Release 展開為 no-op，因此不會執行 QPC、排序或 console logging。現有 Debug 輸出包含 adapter、FL12_2／SM6.5、client resolution、renderer initialization wall-time，以及 120 warm-up frames 後每 600 samples 一組的 min／p50／p95／p99／mean／max。結束時會輸出未滿 600 samples 的 partial window。
+
+QPC 是 Windows host-side interval clock；frequency 在初始化時查詢一次並 cache。`frame_loop_wall` 從 message pump 後開始，包含 resize（若發生）與 renderer draw；`renderer_draw_wall` 包含 fence wait、driver overhead、Present 等呼叫成本。它們是 elapsed wall-time，不等同 CPU active time，也不是 GPU execution time。當前 renderer 僅 clear／Present，沒有 timestamp query heap、scene 或 simulation，因此數值只能當作 bootstrap host-path baseline。
+
+`SILK_DEBUG` 是 compile-time instrumentation；`SILK_D3D12_DEBUG=1` 是獨立 runtime validation-layer 開關。build.sh debug 不會自動啟用 D3D12 Debug Layer。正式效能測試不應開啟 validation layer；若要查 validation 問題，另開測試並將該輪與 perf run 分開。
+
+Phase 2 加入 D3D12 timestamp query heap 後，才可輸出 GPU pass execution time。query resolve/readback 應使用 frame-context／non-blocking 設計，避免每 frame CPU wait 使 measurement 改變原本 GPU／CPU overlap。後續測量需記錄 adapter／driver、FL／SM、resolution、VSync／frame cap、clock policy、warm-up、sample count 與完整 raw output。
+
+Microsoft 文件將 QPC 說明為 Windows native code 的高解析度 interval timer；其 frequency 在系統啟動時固定，並跨 processor 保持一致，適合查詢一次後重用。這些文件描述的是 host counter，不是 GPU timestamp API。
 

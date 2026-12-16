@@ -29,6 +29,7 @@
 - 不做 tear／hole／opening／frayed-yarn 增量／undo／repair／damage relief；不播放背景音樂。不可以因此刪除 intact yarn coverage、skin shadow、正常 tension／strain、pose response 或 release damping。
 - yaw／pitch 可持續旋轉；正交相機須 pole-safe。右鍵 pan 沿 camera screen-right／screen-up，而不是 world X/Y。 這是本專案的明確 input override：silk.html 現況是右鍵 orbit／Shift+左鍵 orbit，不能照搬右鍵 mapping；專案要求的自由 yaw／pitch 也優先於 HTML 目前較窄的 pitch clamp。
 - C 源碼遵守 docs/NAMING_CONVENTIONS.md、Allman braces、Tab indentation。Markdown 行內公式使用 $`LaTeX`$；每個 $$...$$ display formula 必須完整位於同一實體行。
+- 所有實機測試（尤其效能測試）必須使用 `bash scripts/build.sh debug` 建置的最佳化 Debug Console executable，從 Windows CMD 啟動並保存 stdout／stderr。主程式 timing sites 必須透過 `src/debug.h` 的 `SILK_DEBUG_*` C macros 掛勾 `SILK_DEBUG`；Release macros 展開為 no-op。Debug 保留 `-O3`，不自動開啟 D3D12 Debug Layer。
 
 ## 3. Canonical HTML 與 repository 狀態
 
@@ -56,9 +57,10 @@
 目標 branch 起始時只有 docs／silk.html，沒有 Native source tree。依本次實作要求，native-d3d11-foundation 僅作為行為／資料流比較來源；不把它的 C renderer、D3D11 shader、Makefile 或 build output 複製進本分支。
 
 本次新增：
-- `src/main.c`：Win32 window 與 message/render loop。
+- `src/main.c`：Win32 window、message/render loop；Debug 組態使用 Console `main` entry，Release 保留 GUI `WinMain`。
+- `src/debug.h`、`src/debug.c`：`SILK_DEBUG` 控制的 QPC 計時與 console metrics；Release 巨集展開為 no-op。
 - `src/renderer.h`、`src/renderer.c`：D3D12 device／queue／swapchain／RTV／fence 的第一版啟動骨架。
-- `scripts/build.sh`、`Makefile`、`.clang-format`：UCRT64 build、portable package、runtime DLL import check 與 Allman／Tab 格式設定。
+- `scripts/build.sh`、`Makefile`、`.clang-format`：UCRT64 Release／Debug build、portable package、PE subsystem／runtime DLL import checks 與 Allman／Tab 格式設定。
 
 目前 renderer 只選取非 software 的 NVIDIA adapter，要求 `D3D12CreateDevice` 成功建立 Feature Level 12_2 device，再明確查核 Feature Level 12_2 與 Shader Model 6.5；建立 Direct queue、雙 buffer flip-discard swapchain、RTV、fence，並清除／Present 畫面。它尚未建立 scene geometry、root signature、PSO、HLSL／DXIL、texture、camera、Picking 或物理系統。package 會建立 executable sibling 的 `shader/`、`textures/` 空目錄；本次尚未複製任何 texture，因為目前沒有材質取樣路徑需要它們。
 
@@ -237,7 +239,7 @@ Pixel shader 必須使用 fwidth／screen derivatives 管理 knit minification�
 
 不恢復或複製 D3D11 foundation source。從零建立 C11／MinGW-w64 UCRT64 build 與 portable package，先實作 Win32 window、NVIDIA hardware-adapter selection、Feature Level 12_2／Shader Model 6.5 查核、Direct command queue、雙 buffer flip-discard swapchain、RTV、frame fence、resize 與 clear／Present。D3D12 Debug Layer 預設關閉；只有明確設定 `SILK_D3D12_DEBUG=1` 才嘗試啟用。接著才增加 DRED、DXC／DXIL、root signature、PSO 與真正的 scene rendering。不得把建立空的 sibling folder 說成資產載入已完成。
 
-**CI Gate（已通過）：** `.github/workflows/windows-ucrt.yml` 對本分支的 build-input push／pull_request 自動安裝 MSYS2 UCRT64、GCC、binutils、make，執行 `bash -n scripts/build.sh`、`bash scripts/build.sh release`、`bash scripts/build.sh verify`，檢查 `dist/silk_native.exe` 與 executable sibling 的 `shader/`、`textures/`，並上傳 package artifact。workflow revision 的 run 49728898504 與本輪 source revision 的 run 49732704029 均通過全部步驟；最新 artifact ID 為 16969535113，沒有檢出 MinGW／MSYS2 runtime DLL imports。
+**CI Gate（Release／Debug 雙組態）：** `.github/workflows/windows-ucrt.yml` 對 build-input push／pull_request 安裝 MSYS2 UCRT64、GCC、binutils、make，分別建置 Release GUI package 與 instrumented Debug Console package。兩組態各自執行 `bash scripts/build.sh verify release`／`bash scripts/build.sh verify debug`，核對 PE subsystem、MinGW／MSYS2 runtime DLL imports、executable sibling `shader/` 與 `textures/`，並分開上傳 artifact。CI 只做 compile／link／static package checks，不啟動 binary，也不提供 RTX 4060 實機驗證。
 
 **Manual Runtime Gate（未完成）：** CI 不啟動 GUI executable，也沒有 NVIDIA GPU。仍須離開 MSYS2 terminal 實際啟動 package，並在 RTX 4060 Windows host 確認選中的 adapter、Feature Level 12_2 與 Shader Model 6.5；未完成前不得宣稱程式已可在目標機運行。
 
@@ -279,7 +281,9 @@ Pixel shader 必須使用 fwidth／screen derivatives 管理 knit minification�
 
 ### Phase 7 — Aggressive performance pass
 
-PIX timestamp 拆分 stocking integration、rise、face correction、contact deposit、skirt PBD、panel／normal／hem、yarn shadow、opaque、transparent。QPC 記錄 CPU input、geometry init、job scheduling、command record、submit／wait。量測 VRAM、upload/readback、descriptor churn、barriers、draw／dispatch counts、p50/p95/p99 frame time。
+所有實機效能測試一律先執行 `bash scripts/build.sh debug`，再從 Windows CMD 啟動 `dist/silk_native.exe` 並保存完整 stdout／stderr；不得以 CI runner、compile time、Release GUI process 或肉眼 FPS 代替。主程式 timing points 使用 `src/debug.h` 的 `SILK_DEBUG_TIMER_BEGIN`、`SILK_DEBUG_TIMER_ELAPSED_MS`、`SILK_DEBUG_RECORD_FRAME` 等 C macros；只有 `build.sh debug` 所設定的 `SILK_DEBUG` 啟用計時。Debug 與 Release 均保留 `-O3`。目前 QPC 輸出 renderer initialization、frame-loop 與 renderer-call host wall-time；120 frames warm-up 後每 600 samples 輸出 min／p50／p95／p99／mean／max。renderer call 可能包含 fence wait、driver overhead 與 Present blocking，不是 GPU execution time。
+
+待 Phase 2 建立 D3D12 timestamp query heap 後，才用 PIX／GPU timestamps 拆分 stocking integration、rise、face correction、contact deposit、skirt PBD、panel／normal／hem、yarn shadow、opaque、transparent。GPU query resolve／readback 不得每 frame 強制 CPU-GPU synchronization。QPC 記錄 CPU input、geometry init、job scheduling、command record、submit／wait；另量測 VRAM、upload/readback、descriptor churn、barriers、draw／dispatch counts、p50／p95／p99 frame time。
 
 只有當 profiling 顯示 bottleneck 且 visual/numerical regression pass 時，才新增 compute/copy queue、parallel command lists、wave ops、mesh shaders、VRS。Shared-memory variants 另須通過 bank-layout／occupancy／barrier profiling；缺少 bank counter 時要記錄 unavailable，不得當作零 conflict。ASD 只能在 RTX 4060 driver／compiler ABI／deployment registration 確認後列入 package optimization。不得為使用硬體功能而引入功能無關的工作。
 
@@ -293,7 +297,7 @@ PIX timestamp 拆分 stocking integration、rise、face correction、contact dep
 - Picking：surface、nearest distance、triangle、UV、barycentric、world/local anchor、drag target。
 - Shader：固定 camera/resolution 比較 hosiery coverage、weave frequency、grazing/highlight、skin shadow、wool/pile/hem ROI。
 - Camera：front／side／rear、近 pole、close-up pattern、RMB horizontal／vertical pan scale。
-- Performance：同一 scene、resolution、driver、camera path、fixed-step input、VSync/frame cap；warm-up 後多次量測 p50/p95/p99。
+- Performance：一律使用 `build.sh debug` Console binary 在 RTX 4060 Windows host 執行，由 CMD 保存原始 stdout／stderr。固定 scene、resolution、driver、camera path、fixed-step input、VSync／frame cap 與 clock policy，warm-up 後重複量測 p50／p95／p99。GPU execution time 必須另外以 PIX／D3D12 timestamp 取得，不能用 host wall-time 代替。
 
 Tolerance 必須按欄位訂定。若無法證明等價，採用數學語意清楚的 reference path，不以肉眼暫時看不出直接通過。
 
