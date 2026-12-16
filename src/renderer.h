@@ -54,6 +54,10 @@ typedef struct SilkClothCB
 } SilkClothCB;
 _Static_assert(sizeof(SilkClothCB) == 128u, "SilkClothCB must match the 128-byte HLSL constant buffer");
 
+#ifdef SILK_DEBUG
+struct SilkDebugGpuProfiler;
+#endif
+
 typedef struct SilkRenderer
 {
 	ID3D11Device *device;
@@ -139,6 +143,9 @@ typedef struct SilkRenderer
 	uint32_t current_particle_buffer;
 	int cloth_is_rest;
 	int fatal_error;
+#ifdef SILK_DEBUG
+	struct SilkDebugGpuProfiler *debug_gpu_profiler;
+#endif
 	float cloth_accumulator;
 
 	HWND window;

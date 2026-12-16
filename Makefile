@@ -2,7 +2,7 @@ CC = gcc
 TARGET := silk_native.exe
 BUILD_DIR := build
 DIST_DIR := dist
-SOURCES := src/main.c src/win32_app.c src/renderer.c src/renderer_draw.c src/renderer_pick.c src/resources.c src/geometry.c src/scene.c src/stitch.c src/skirt.c src/wool.c src/jobs.c
+SOURCES := src/debug.c src/main.c src/win32_app.c src/renderer.c src/renderer_draw.c src/renderer_pick.c src/resources.c src/geometry.c src/scene.c src/stitch.c src/skirt.c src/wool.c src/jobs.c
 OBJECTS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES))
 DEPFILES := $(OBJECTS:.o=.d)
 HEADERS := $(filter-out src/resource.h,$(wildcard src/*.h))
@@ -13,6 +13,10 @@ SHADER_BINARIES := $(addprefix $(BUILD_DIR)/shader/,$(addsuffix .cso,$(SHADER_EN
 TEXTURES := textures/skin_dermis.jpg textures/skin_grain.png textures/skin_photo.png
 CPPFLAGS := -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602
 CFLAGS := -std=c11 -O3 -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections
+ifeq ($(DEBUG),1)
+CPPFLAGS += -DSILK_DEBUG=1
+CFLAGS += -g3
+endif
 LDFLAGS := -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va
 LDLIBS := -ld3d11 -ldxgi -ld3dcompiler -lwindowscodecs -lole32 -luser32 -lgdi32 -lkernel32 -luuid
 .PHONY: all clean package verify stage-shaders stage-textures check-shaders check-stitch check-wool check-resources check-geometry check-renderer-pick

@@ -28,6 +28,9 @@ case "$mode" in
     release)
         make clean package
         ;;
+    debug)
+        make clean package DEBUG=1
+        ;;
     clean)
         make clean
         ;;
@@ -35,7 +38,7 @@ case "$mode" in
         make verify
         ;;
     *)
-        echo "Usage: bash scripts/build.sh [release|verify|clean]" >&2
+        echo "Usage: bash scripts/build.sh [release|debug|verify|clean]" >&2
         exit 2
         ;;
 esac
