@@ -137,3 +137,12 @@ Implemented the next Phase 1 leg cross-section primitive slice in src/geometry.c
 Refactored curve evaluation so public generic silk_geometry_sample_curve still validates every input row, while fixed internal profile/arch tables use a trusted sampling path with binary interval lookup and the same local shape-preserving Hermite tangents. This avoids rescanning static table data for each geometry sample without changing the selected interval or interpolation polynomial.
 Added fixed float-tolerance fixtures for left/right leg centres, profile half-depth, side-dependent stance offset, front/rear adductor rails, arch interpolation/clamping and invalid inputs. Source changes are committed only after review; Windows UCRT64 CI result is pending at this point.
 Next: verify curve sampler boundary equivalence and all new fixtures under native GCC and Windows UCRT64 -Werror; then update IMPLEMENT_DETAIL.md, IMPLEMENT_PLAN.md, SILK_REF.md and replace LAST_WORK_REPORT.md.
+
+
+2026-12-16 Asia/Taipei
+Work unit completed:
+Windows UCRT64 CI for source commit 9e1718b07f088ed15b4f94b0d9bd575642ab9069 completed successfully: run 49738917469 / job 153222640727. Raw log printed "Geometry curve tests passed: 57 checks." All steps passed: UCRT64 setup, bash syntax, tests, Release build/verify/upload, Debug build/verify/upload. PE subsystem checks passed for GUI and CUI; no MinGW/MSYS2 runtime DLL imports were detected.
+Artifacts: Release 16972235265, 36,554 bytes, SHA-256 a821d8ea48ede5cc65b8dddade30a41a94fe2113f3cab597342678a07ca1ce33; Debug 16971995908, 150,354 bytes, SHA-256 afd35c37f8fd71052fac40ed9cc532ccfcba87d300362c70137c7f606eb457ae.
+Updated IMPLEMENT_PLAN.md, IMPLEMENT_DETAIL.md and SILK_REF.md for the 12-row thigh arch and four leg cross-section helpers, new 57-check UCRT64 test result, and latest RTX 4060 run. Completely replaced LAST_WORK_REPORT.md with this work unit report.
+Correction to the immediately preceding runtime-log entry: frame_loop_wall and renderer_draw_wall are nearly, but not literally, equal; small differences occur (for example, some minima differ by 0.001 ms). Their window mean values are close and represent host wall-time only. The latest run has 4,320 samples and an approximate sample-weighted mean of 6.066 ms from the rounded per-window means; it does not measure GPU pass execution.
+No complete thighSurface / pelvis / legPoint / tights support or rendered scene is implemented. Phase 1 remains open. Next: derive and test the full thighSurface function and all dependencies before creating leg/tights mesh.

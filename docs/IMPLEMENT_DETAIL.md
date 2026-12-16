@@ -103,6 +103,8 @@ pelvicSurface(y,sn,cs,section) 以 torso width、front、back 形成截面，再
 
 halfPelvis 以 angle branch 在主要 pelvic surface 與前／後閉合弧之間切換。外側 closure 使用 clamp interpolation；不是另一張獨立 sphere。
 
+target C 已完成這組純數學前置量，但尚未將它們組成完整 surface。`legCenter(y,side)` 的 X 由 support profile 與左腿 knee-bend correction 組成，Z 由 profile front/back 平均與 side-specific offset fade 組成；side 僅接受 -1（left）或 +1（right）。`halfDepth(y)` 是 profile front/back 差的一半。`stanceHeight(y,side)` 僅在 left side 於高度 2.76–3.19 間依 smoothstep 淡出 0.018 的 rest-space vertical offset。`adductorWidth(y,medial,c)` 由 12-row `thighArch` 取得 gap 與 front/rear rail，依 c 正負選 rail，再依 HTML 原式作 medial interpolation 與 quadratic extension；不額外 clamp medial。四個 helper 的 canonical HTML 行號為 L39220-L39271，均為 `thighSurface()` 的必要輸入，不是 thigh surface 替代品。
+
 legCenter、halfDepth 使用 profile 與側別 stance correction：
 
 $$h_{\mathrm{stance}}(y,side)= \begin{cases} 0.018(1-\operatorname{smooth}(2.76,3.19,y)),&side<0\\ 0,&side\geq0 \end{cases}$$
@@ -424,7 +426,8 @@ Position、normal、coverage、depth、state index 使用不同 tolerance。離�
 | pelvicSurface | silk_geometry_sample_pelvic_surface | posterior／anterior scalar fields 疊加於截面 | 分開檢查 groove／sacrum／cheek 與 belly／iliac |
 | halfPelvis | silk_geometry_sample_half_pelvis | pelvis 主要曲面與前／後閉合弧轉接 | branch boundary 連續性及 side sign |
 | thighSurface | silk_geometry_sample_thigh_surface | kneecap、quad、tibial、tendon、calf、hamstring 等局部場 | geometry output 比對，不可只比 shader color |
-| legCenter／halfDepth | silk_geometry_calculate_leg_center／silk_geometry_calculate_half_depth | 每高度截面中心與半深度 | 左右腿 stance correction、中心點與 radial bounds |
+| legCenter／halfDepth／stanceHeight | silk_geometry_calculate_leg_center／silk_geometry_calculate_half_depth／silk_geometry_calculate_stance_height | 每高度截面中心、半深度與側別 stance offset | 左右腿 center、profile clamp 與 stance fade |
+| adductorWidth／thighArch | silk_geometry_calculate_adductor_width／silk_geometry_thigh_arch | front/rear arch rails 與 medial interpolation | front/rear branch、arch endpoints、medial extension |
 | cutHeight | silk_geometry_calculate_cut_height | 週期 Hermite leg opening height | atan2 angle normalization、週期首尾 tangent |
 | courseOffset／courseHeight／courseAtHeight | silk_geometry_calculate_course_offset／silk_geometry_calculate_course_height／silk_geometry_calculate_course_at_height | 不同腿根 cut line 到共同 knit course 的映射及反解 | 保留 fixed-point 次數、clamp 與停止條件 |
 | legAzimuth | silk_geometry_calculate_leg_azimuth | u 與 side 到 leg angular convention | 左右鏡像一致；所有 cut/stitch/collider 共用 |
@@ -723,8 +726,8 @@ QPC 指標必須命名為 host wall-time 並記錄 scope。renderer draw wall-ti
 | `src/debug.h`、`src/debug.c` | compile-time `SILK_DEBUG` timing macros、QPC counter/frequency、warm-up、sample windows、percentiles、console diagnostics | 不含 GPU timestamp query；Release macros no-op |
 | `src/renderer.h` | Renderer C interface、resource owner 欄位、FL12_2／SM6.5 target constants；為 C consumer 設定 `COBJMACROS` 與 `WIDL_C_INLINE_WRAPPERS` | COM object lifetime 由 renderer module 管理 |
 | `src/renderer.c` | NVIDIA hardware adapter selection、D3D12 device／feature query、Direct queue、fence、flip-discard swapchain、RTV、clear／Present、resize／shutdown；啟用 MinGW 的 aggregate-return COM inline wrappers | 尚無 scene resource、root signature、PSO、DRED、timestamp、shader |
-| `src/geometry.h`、`src/geometry.c` | 20-row canonical profile 資料與 shape-preserving cubic Hermite curve sampler；提供 generic row-stride API 與 profile 欄位 wrapper | 尚未用於 leg／tights mesh；不是完整 body／scene geometry |
-| `tests/geometry_curve_test.c` | 23 個 profile interpolation、turning-point limiter、clamp 與 invalid-input checks | 尚未覆蓋 leg／tights、rise、physics、Picking 或 shader output |
+| `src/geometry.h`、`src/geometry.c` | 20-row canonical profile、12-row thigh arch、shape-preserving cubic Hermite sampler；提供 generic validated API、trusted static-table binary-search path，以及 leg center／half-depth／stance／adductor helpers | 尚未實作 thighSurface、halfPelvis、legPoint、tights support 或 render mesh |
+| `tests/geometry_curve_test.c` | 57 個 profile／leg cross-section oracle checks，含插值、left/right、front/rear、clamp、turning-point 與 invalid-input cases | 尚未覆蓋完整 leg／tights surface、rise、physics、Picking 或 shader output |
 | `scripts/build.sh` | 僅接受 MSYS2 UCRT64；檢查 gcc／make／objdump 與 x86_64-w64-mingw32 target；提供 release／debug／test／verify [release\|debug]／clean | DXC 尚未加入，因 HLSL 尚不存在 |
 | `Makefile` | C11／O3 build、static GCC runtime、D3D12／DXGI link、dist package、獨立 `test` target、PE subsystem／runtime DLL import checks；Debug 加 `-g -DSILK_DEBUG=1 -mconsole`，Release 維持 `-mwindows` | package 目前只建立空的 shader／textures sibling folders |
 | `.github/workflows/windows-ucrt.yml` | Windows UCRT64 CI 執行 profile oracle tests，並建置／驗證 Release GUI 與 instrumented Debug Console package，分開上傳 artifact | 不執行 executable；不提供 RTX 4060／FL12_2／SM6.5 實機驗證 |
@@ -766,7 +769,7 @@ Debug compile-time `SILK_DEBUG` 只啟用 QPC／console diagnostics；它不會�
 
 原 workflow 只建置 Release package；本次改為 Release／instrumented Debug 雙組態。Run #794（ID `49735205864`）所有步驟成功，包含 shell syntax、Release／Debug compile、D3D12／DXGI link、Windows GUI／CUI subsystem checks、DLL import checks 及兩個 artifact uploads。Artifact 分別為 Release `16969886921` 與 Debug `16970820228`。Run #793 曾在 Debug compile 因 `debug.h` 缺少 `struct SilkRenderer;` forward declaration 而失敗；補上 declaration 後，#794 的 `-Werror` 編譯全部通過。更早的 CI 曾發現並修正 Makefile／source 重複定義 `COBJMACROS`／`WIN32_LEAN_AND_MEAN`，以及 MinGW-w64 aggregate-return COM wrapper 未啟用問題。
 
-新增 profile oracle 後，Run #795（ID `49737240174`，source commit `a68ce78edfb16f91bdedefe3d3d8d99e90b55738`）全部成功。Job `153217171732` 依序通過 UCRT64 setup、`bash -n scripts/build.sh`、profile test（輸出 `Geometry curve tests passed: 23 checks.`）、Release build／verify、Debug build／verify 與兩個 artifact uploads。Release artifact `16970847423`，33,723 bytes，SHA-256 `0d079f311a0fe62b3a3c7ff4c48af85838fc4796511efcff7e2d35e5d95458b0`；Debug artifact `16970003767`，141,590 bytes，SHA-256 `bfc3c2da319e234febb0f5947200aa9b77deb2d8d58876e2eafc0bee1e6e85ce`。此 CI 證明 Windows UCRT64 compile／link／test／static package checks，不啟動程式，也不提供 GPU／scene 驗收。
+新增 profile oracle 後，Run #795（ID `49737240174`，source commit `a68ce78edfb16f91bdedefe3d3d8d99e90b55738`）全部成功，profile test 輸出 `Geometry curve tests passed: 23 checks.`。加入 leg cross-section fixtures 後，Run #796（ID `49738917469`，Job `153222640727`，source commit `9e1718b07f088ed15b4f94b0d9bd575642ab9069`）全部成功，輸出 `Geometry curve tests passed: 57 checks.`；UCRT64 setup、shell syntax、Release build／verify/upload、Debug build／verify/upload 均通過。Release artifact `16972235265`，36,554 bytes，SHA-256 `a821d8ea48ede5cc65b8dddade30a41a94fe2113f3cab597342678a07ca1ce33`；Debug artifact `16971995908`，150,354 bytes，SHA-256 `afd35c37f8fd71052fac40ed9cc532ccfcba87d300362c70137c7f606eb457ae`。Log 有 MSYS2 setup 的環境 warning（其他程序提醒及 `.profile.pacnew`），但無 build/test failure；此 CI 證明 Windows UCRT64 CPU tests、compile／link／static package，不啟動程式，也不提供 GPU／scene 驗收。
 ### 20.5 D3D11 foundation reference audit（source comparison, not port approval）
 
 The following findings were checked against `native-d3d11-foundation`; they are implementation evidence for planning, not approval to copy D3D11 code unchanged.
@@ -862,7 +865,7 @@ bash scripts/build.sh test
 
 `Makefile` 的獨立 `test` target 以 C11、`-O3 -Wall -Wextra -Werror` 編譯，並連結 `-lm`。UCRT64 workflow 先執行 test，再分別建置／驗證 Release GUI 與 instrumented Debug Console package。Run #795 已在實際 Windows UCRT64 runner 通過 23 checks、兩種 package build／verify 及 artifact upload。
 
-本切片尚未把 sampler 接入 body／leg／tights mesh，也沒有實際 3D render output；後續應以同一 profile 對 leg cross-section／surface fixtures 進行數值比較，再擴展至 tights support、rise seam 與 rest geometry。不可因 sampler 單元測試通過，就宣稱 HTML 的完整 geometry 已被還原。
+本 profile sampler 尚未接入 body／leg／tights mesh。第二個獨立 slice 的 `legCenter`／`halfDepth`／`stanceHeight`／`adductorWidth` 已依 HTML 輸出建立 34 項 fixtures（見 §20.10），但仍沒有 `thighSurface()`／pelvis blend 或實際 3D render output。不可因 57 項 primitive checks 通過，就宣稱 HTML 的完整 geometry 已被還原。
 
 原始碼定位：
 
@@ -872,6 +875,52 @@ bash scripts/build.sh test
 - [UCRT64 workflow run #795](https://github.com/einekuhmachtmuh/silk/actions/runs/49737240174)
 
 ### 20.9 RTX 4060 runtime log update
+
+2026-12-16 使用者提供的兩份 instrumented Debug log 均顯示 adapter `NVIDIA GeForce RTX 4060 Laptop GPU`、`feature_level=12_2`、`shader_model=6_5` 且 `process_exit_code=0`；它們證實該次程式成功建立指定 adapter/device 並完成目前 clear／Present frame loop。
+
+最新一份 log（1440×895）完成 7 個 600-sample windows 與 1 個 120-sample partial window，共 4,320 samples。八個 window 的 mean 分別為 6.092、6.128、6.067、6.087、6.067、6.058、5.963、6.054 ms；依各 window sample count 加權、使用 log 中四捨五入後 mean 計算，整體 mean 約 6.066 ms。各 window median 為 6.026、6.055、6.038、6.041、6.040、6.051、6.000、6.019 ms，範圍 6.000–6.055 ms。`frame_loop_wall` 與 `renderer_draw_wall` 的統計非常接近，少數值差約 0.001 ms；兩個 scope 都是 host-side timing，並不代表 GPU pass duration。
+
+前一份 log 的四個 window mean 為 6.198、6.080、6.065、5.972 ms。兩份 log 都只測 clear／Present bootstrap，沒有 scene 或 simulation；不同 run 的差異不能宣稱場景效能改善。QPC renderer draw scope 含可能的 fence wait、driver overhead、Present blocking，不是 GPU execution time。仍無 D3D12 timestamp query heap、PIX pass capture、DRED runtime evidence、visual/numerical scene regression 或完整場景 benchmark。log 未記錄 executable path／launch shell，因此 portable Release package 在 MSYS2 外的獨立啟動仍待核實。
+
+### 20.10 Phase 1 function oracle：leg cross-section primitives
+
+#### Canonical HTML dataflow
+
+本切片依 canonical HTML blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`：
+
+- `silk.html#L39235-L39248`：12-row `thighArch`，每列依序為 height、medial gap、front rail、rear rail。
+- `silk.html#L39249-L39256`：`archSlopes` 與 `adductorWidth(y,medial,c)`；依 `c>=0` 選 front rail，否則選 rear rail，之後使用 medial interpolation 與 quadratic extension。
+- `silk.html#L39257-L39268`：`legCenter(y,side)`；profile sagittal centre、side-specific support、left knee bend correction 與 upper-height fade。
+- `silk.html#L39269-L39272`：`halfDepth(y)`，為 profile front/back depth difference 的一半。
+- `silk.html#L39220-L39223`：`stanceHeight(y,side)`，只有 left side 在指定 height range 有 vertical rest offset。
+- `silk.html#L39273-L39303`：`thighSurface(u,v,side)` 讀取以上結果後，再套用 patella、quadriceps、tibial ridge、tendon、calf heads、hamstrings、popliteal 與 condyle fields。
+
+#### Target C implementation
+
+`src/geometry.c` 新增固定 12-row `silk_geometry_thigh_arch`，及以下 API：
+
+- `silk_geometry_calculate_leg_center()`：輸出左右腿的 body-local X/Z centre；只接受 side=-1／+1。
+- `silk_geometry_calculate_half_depth()`：由 canonical profile front/back 算 sagittal half-depth。
+- `silk_geometry_calculate_stance_height()`：重現 left-only stance offset；right side 為零。
+- `silk_geometry_calculate_adductor_width()`：依 azimuth cosine sign 選前／後 rail，保留 HTML 的 medial interpolation 與 quadratic extension；不額外 clamp medial。
+
+`silk_geometry_sample_curve()` 仍保留通用輸入資料驗證（finite／strictly increasing domain／valid dimensions／column／pointer／size overflow）。本專案內 static profile／arch table 則走 `silk_geometry_sample_static_curve()`：使用 lower-bound binary interval lookup，接著由區間端點及相鄰 rows 計算與 HTML `curveSlopes()` 相同的兩個 local Hermite tangents。嚴格遞增 landmark 下，binary lower-bound 選到的 interval 與 HTML 的 `while (y > rows[i+1][0])` 相同；剛好位於 landmark 時取前一 interval 並令 `t=1`。這避免每次 geometry sample 重複掃描／驗證已固定的 static tables，但不改變插值 polynomial。
+
+這一切片只實作 `thighSurface()` 的前置量，沒有把 patella／muscle fields、`halfPelvis()`、saddle blend、`legPoint()`、`legSectionPoint()`、`tightsSupport()` 或 mesh topology 一併搬入。D3D11 foundation 的對應 `src/geometry.c` 只用於對照公式；target C 是依 HTML 重新建立，沒有複製 D3D11 source。
+
+#### Function-oracle tests and CI
+
+`tests/geometry_curve_test.c` 現有 57 checks：原先 23 個 profile／generic curve checks，新增 34 個 leg-center、half-depth、stance-height、adductor-width、front/rear rail、clamp 與 invalid-input checks。數值以 JavaScript Number/double oracle 計算，再對 native float output 設定欄位專屬 tolerance；這些 fixtures 不表示所有高度／角度的連續 surface error 已被界定。
+
+Run #796（Windows UCRT64）輸出 `Geometry curve tests passed: 57 checks.`，並通過 Release GUI 與 Debug Console package build／verify。
+
+- [Canonical HTML leg helpers](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39220-L39303)
+- [Target geometry source](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.c)
+- [Target geometry API](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.h)
+- [Function-oracle tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/tests/geometry_curve_test.c)
+- [UCRT64 workflow run #796](https://github.com/einekuhmachtmuh/silk/actions/runs/49738917469)
+
+
 
 2026-12-16 使用者提供的 Debug log 顯示 adapter 為 `NVIDIA GeForce RTX 4060 Laptop GPU`，`feature_level=12_2`、`shader_model=6_5`，renderer initialization 成功，四個 frame windows 完成取樣且 `process_exit_code=0`。這直接證明該次執行成功建立指定 adapter/device 並持續執行 clear／Present frame loop。
 

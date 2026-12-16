@@ -1498,3 +1498,19 @@ Canonical source remains the `native-d3d11-foundation` `silk.html` blob `3d303ec
 This is only a numeric curve primitive. It has not yet been connected to thigh surface, body mesh, stocking mesh, skirt, renderer or GPU resources. The C implementation uses float precision while the source JavaScript uses Number/double semantics; tolerances in the C tests document the current tested outputs. No D3D11 reference implementation was copied into this target branch; the D3D11 version was used only to cross-check the local-tangent Hermite formulation.
 
 Use this index to navigate the HTML, then treat the canonical HTML source as the behavioral authority. Target implementation status and test evidence are described in `IMPLEMENT_DETAIL.md` §§20.8–20.9; the remaining Phase 1 function-oracle work is still open.
+
+
+## 15.2 Target D3D12 leg cross-section implementation index
+
+Canonical source blob: `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`.
+
+| Semantic unit | HTML index | Target D3D12 branch |
+|---|---|---|
+| Thigh arch landmarks | `silk.html` L39235-L39248 | `src/geometry.c` static `silk_geometry_thigh_arch` |
+| Adductor width | `silk.html` L39249-L39256, `adductorWidth()` | `silk_geometry_calculate_adductor_width()` |
+| Leg centre | `silk.html` L39257-L39268, `legCenter()` | `silk_geometry_calculate_leg_center()` |
+| Half-depth | `silk.html` L39269-L39272, `halfDepth()` | `silk_geometry_calculate_half_depth()` |
+| Side stance offset | `silk.html` L39220-L39223, `stanceHeight()` | `silk_geometry_calculate_stance_height()` |
+| Consumer surface | `silk.html` L39273-L39351, `thighSurface()` | Not yet implemented; the four helpers above are its current native prerequisites |
+
+This slice contains 34 additional numeric/invalid-input checks; together with the profile curve fixtures the suite reports 57 checks. It does not yet implement the complete thigh surface, pelvis merge, saddle, tights surface or leg mesh. Read the HTML consumer function before extending this module; do not treat the D3D11 geometry implementation as the behavior source.

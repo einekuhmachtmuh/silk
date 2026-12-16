@@ -2,83 +2,68 @@
 
 工作日期：2026-12-16（Asia/Taipei）
 Repository／branch：einekuhmachtmuh/silk／native-d3d12-rtx4060-dev
-本次 source commit：a68ce78edfb16f91bdedefe3d3d8d99e90b55738
+本次 source commit：9e1718b07f088ed15b4f94b0d9bd575642ab9069
 
-## 1. 工作目標與前置閱讀
+## 1. 工作前核對
 
-先閱讀前一版 `docs/LAST_WORK_REPORT.md`，並依序核對 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、`docs/TEMP_WORK_STATUS.txt`、`docs/NAMING_CONVENTIONS.md` 與 `docs/GITHUB_MARKDOWN_LATEX_RULES.txt`。本次選擇 Phase 1 的第一個可獨立測試切片：profile curve interpolation；未提前加入完整 scene 或 GPU simulation。
+先完整閱讀上一版 `docs/LAST_WORK_REPORT.md`，並核對 `IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、`SILK_REF.md`、`TEMP_WORK_STATUS.txt`、`NAMING_CONVENTIONS.md` 與 `GITHUB_MARKDOWN_LATEX_RULES.txt`。再次完整讀取 canonical `silk.html`（43,937 lines，blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`），按 SILK_REF 索引分析 profile／leg geometry；檢查 D3D11 foundation 的 `src/geometry.c` 對應 helper 作數學比較，未複製 D3D11 程式碼。
 
-完整讀取指定 branch 的 `silk.html`（43,937 lines；blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`），以 `SILK_REF.md` 索引定位 HTML app code。Three.js r174 bundle 只視為第三方 engine，不把它的內部實作誤當成 silk app algorithm。
+## 2. 新的 RTX 4060 runtime log
 
-## 2. HTML 與參考實作核對
+新 log 記錄 RTX 4060 Laptop GPU、Feature Level 12_2、Shader Model 6.5、1440×895、process exit code 0。完成 7 個 600-sample windows 和 1 個 120-sample partial window，共 4,320 samples。
 
-Canonical HTML：
+八組 window mean（ms）：6.092、6.128、6.067、6.087、6.067、6.058、5.963、6.054；按樣本數加權、依輸出四捨五入值計算約 6.066 ms。window median 範圍 6.000–6.055 ms。
 
-- `silk.html` L39093-L39103：20-row profile landmarks，欄位為 height、half width、front、horizontal centre、back。
-- L39104-L39120：`curveSlopes()`，endpoint secant tangent；interior tangent 採 sign limiter 與 weighted harmonic mean。
-- L39122-L39130：`sampleCurve()`，以 cubic Hermite basis 插值相鄰 rows，並 clamp interval parameter。
-- L39132-L39135：`sampleProfile()` 欄位取樣 wrapper。
+這是目前 clear／Present bootstrap 的 host wall-time，不是 GPU execution time；frame_loop 與 renderer_draw scope 非常接近。log 未提供 executable 路徑與 launch shell，故不能單憑 log 證明 portable Release package 已在 MSYS2 外獨立啟動，也不能代表完整 scene performance。
 
-亦檢視 `native-d3d11-foundation/src/geometry.c` 的既有 sampler。它以局部資料計算 Hermite endpoint tangent，公式可與 HTML 對照；但 target branch 需要獨立 C11 API、明確輸入驗證與測試，所以沒有複製任何 D3D11 C／header／shader source 或 build artifacts。HTML 仍是行為權威。
+## 3. HTML 與參考分支差異核對
 
-## 3. 本次實作
+Canonical HTML app function dataflow：
 
-新增：
+- `silk.html` L39093-L39135：profile landmarks、shape-preserving `curveSlopes()`、cubic Hermite `sampleCurve()`、`sampleProfile()`。
+- L39235-L39248：12-row `thighArch`。
+- L39249-L39256：`adductorWidth()` 的 front/rear rail selection、medial interpolation 與 quadratic extension。
+- L39257-L39268：`legCenter()` 的 profile centre、support curve 及 left knee-bend correction。
+- L39269-L39272：`halfDepth()`。
+- L39220-L39223：left-only `stanceHeight()`。
+- L39273-L39351：consumer `thighSurface()`，還會加上 patella／quadriceps／tibial／tendon／calf／hamstring／popliteal fields、halfPelvis blend、medial join 與 inner-thigh adjustments。
 
-- `src/geometry.h`：`SilkGeometryProfileColumn` 與通用／profile sampler API。
-- `src/geometry.c`：逐筆保存 HTML 20 profile rows；實作端點 secant、interior shape-preserving tangent、cubic Hermite sampling、有限範圍 clamp，以及參數／資料驗證。
-- `tests/geometry_curve_test.c`：23 checks。
+D3D11 foundation 有對應的局部 Hermite sampling、adductor width、leg center、half-depth 與 stance helper。其局部 tangent 公式與 HTML 的預先計算 slope 在嚴格遞增 landmarks 上相同；但 HTML 仍是唯一行為權威，本分支重新建立 C11 API／測試。
 
-通用 sampler 會拒絕 null pointer、row count／stride／column 不合法、size offset overflow、非有限 query 或取樣欄位資料，以及重複／非遞增 domain；錯誤時若 output 可寫，先設為 0。合法但超出 profile height 範圍的 query 會得到對應 endpoint 值。
+## 4. 本次實作
 
-因原始 JavaScript Number 是 double，而本實作採 float，測試使用明確 tolerance；這不是 bitwise equality 宣稱。亦尚未進入 leg／tights surface sampling，不能把這個單元測試視為完整幾何完成。
+修改 `src/geometry.c`、`src/geometry.h`：
 
-建置整合：
+- 保存 HTML 12-row `thighArch`。
+- 新增 `silk_geometry_calculate_leg_center()`、`silk_geometry_calculate_half_depth()`、`silk_geometry_calculate_stance_height()`、`silk_geometry_calculate_adductor_width()`。
+- 公開 generic `silk_geometry_sample_curve()` 保留輸入完整驗證；固定 profile／arch tables 使用內部 `silk_geometry_sample_static_curve()`，以 binary lower-bound 選 interval，並在當前區間計算 local Hermite tangents。這和 HTML 的 interval selection／插值 polynomial 相同，但避免對固定靜態資料每次重掃所有 rows。
+- 錯誤輸入回傳失敗；有效 output pointer 先清零。Left／right side 僅接受 -1／+1。
 
-- `Makefile` 將 `src/geometry.c` 加入主程式 sources，並新增獨立 `test` target。
-- `scripts/build.sh test` 呼叫 UCRT64 Makefile test target。
-- `.github/workflows/windows-ucrt.yml` 將 `tests/**` 納入觸發條件，並在 Release／Debug package 前執行 profile tests。
+本次刻意沒有實作整個 `thighSurface()`、`halfPelvis()`、saddle、`legPoint()`、`tightsSupport()` 或 mesh。這些函式仍須先讀取完整依賴、定義 fixed fixtures，不能因 helper 通過就假定 surface 等價。
 
-## 4. 驗證結果
+## 5. 測試與 UCRT64 CI
 
-**本機 GCC：** C11／`-O3 -Wall -Wextra -Werror` 編譯通過，23/23 checks；`bash -n scripts/build.sh` 通過。
+`tests/geometry_curve_test.c` 從 23 項增至 57 項：profile 插值 23 項，加上 34 項 leg centre／half-depth／stance／adductor front-rear／arch clamp／錯誤輸入測試。
 
-**Windows UCRT64 CI：** Run #795，ID `49737240174`，Job `153217171732`，source commit `a68ce78edfb16f91bdedefe3d3d8d99e90b55738`，結論 success。Log 明確輸出：
+**Windows UCRT64 CI Run #796：** [49738917469](https://github.com/einekuhmachtmuh/silk/actions/runs/49738917469)，Job `153222640727`，source commit `9e1718b07f088ed15b4f94b0d9bd575642ab9069`，conclusion success。原始 log：
 
+```text
+Geometry curve tests passed: 57 checks.
 ```
-Geometry curve tests passed: 23 checks.
-```
 
-其後 Release GUI 與 instrumented Debug Console package 均成功 build／verify；PE subsystem 正確，且沒有 MinGW／MSYS2 runtime DLL imports。
+Shell syntax、test、Release build／verify／upload、Debug build／verify／upload 全部成功。GUI／CUI PE subsystem 正確，沒有 MinGW／MSYS2 runtime DLL imports。
 
-- [Run #795](https://github.com/einekuhmachtmuh/silk/actions/runs/49737240174)
-- Release artifact：`16970847423`，33,723 bytes，SHA-256 `0d079f311a0fe62b3a3c7ff4c48af85838fc4796511efcff7e2d35e5d95458b0`
-- Debug artifact：`16970003767`，141,590 bytes，SHA-256 `bfc3c2da319e234febb0f5947200aa9b77deb2d8d58876e2eafc0bee1e6e85ce`
+- Release artifact `16972235265`，36,554 bytes，SHA-256 `a821d8ea48ede5cc65b8dddade30a41a94fe2113f3cab597342678a07ca1ce33`。
+- Debug artifact `16971995908`，150,354 bytes，SHA-256 `afd35c37f8fd71052fac40ed9cc532ccfcba87d300362c70137c7f606eb457ae`。
 
-CI 證明 Windows UCRT64 compile／link／unit test／static packaging；workflow 沒有執行 application，也沒有 NVIDIA GPU 場景驗收。
-
-## 5. 使用者提供的 RTX 4060 runtime log
-
-本次收到的 instrumented log 顯示：
-
-- Adapter：NVIDIA GeForce RTX 4060 Laptop GPU。
-- Feature Level：12_2；Shader Model：6_5。
-- Process exit code：0，且四組 frame windows 均完成。
-- 四組 frame-loop／renderer-draw mean：6.198、6.080、6.065、5.972 ms；median：6.045、6.029、6.034、5.995 ms。
-
-這足以確認該次實機執行成功建立目標 adapter/device 並執行目前 clear／Present renderer loop。QPC 指標仍是 host wall-time，包含 fence wait、driver 與 Present 成本，不是 GPU execution time。Log 未記錄 executable path／launch shell，故 MSYS2 外 portable Release 啟動仍未獨立核實。
+MSYS2 setup 有環境 warning（terminate other MSYS2 programs、`.profile.pacnew`）；所有 job steps 仍成功。CI 不執行 GUI／Console executable，也不驗證 RTX GPU scene。
 
 ## 6. 文件同步
 
-- 更新 `IMPLEMENT_PLAN.md`：記錄 Phase 1 profile slice 與硬體 runtime log 狀態，保留未完成項目。
-- 更新 `IMPLEMENT_DETAIL.md`：新增 §20.8 profile function oracle、§20.9 實機 log evidence，更新 source inventory、CI 與 next steps。
-- 更新 `SILK_REF.md`：新增 §15.1 指向 target D3D12 profile sampler 及 tests。
-- 完全重寫本檔，取代先前 work report。
-- 最終覆核修正 `IMPLEMENT_DETAIL.md` 的 CI 步驟編號與 CI test coverage 敘述，並同步擴充 `IMPLEMENT_PLAN.md` 的 CI Gate 紀錄。
-- 向 `TEMP_WORK_STATUS.txt` append 本次 UCRT64 CI 與文件完成狀態。
+已更新 `IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、`SILK_REF.md`，包含第二個 Phase 1 slice、canonical HTML 行號、function mapping、最新 runtime log 及 Run #796 結果。已 append `TEMP_WORK_STATUS.txt`，保留 source 與 CI 複原資訊。本檔已完全重寫，取代上一份報告。
 
-## 7. 未完成與下一步
+## 7. 目前狀態與下一步
 
-本分支仍沒有完整 3D scene、HLSL／DXIL、root signature／PSO、textures、body／leg／stocking／skirt render geometry、stocking simulation、same-substep contact／skirt solver、Picking、camera／RMB pan、DRED 或 D3D12 timestamp query。
+目前有 20-row profile sampler、12-row thigh arch 及四個 leg cross-section helper；57 checks 在 Windows UCRT64 通過。尚無完整 `thighSurface()`、pelvis／saddle merge、`legPoint()`、`legSectionPoint()`、tights support、rise bridge、完整 3D scene、HLSL／DXIL、PSO、GPU simulation、Picking／camera 或 GPU timestamp profiling。
 
-下一個 Phase 1 切片應以此 profile sampler 為基礎，建立 leg／tights parametric surface fixtures，逐點比較 canonical HTML position；再擴充 rise seam／stitch、collider 與物理。Portable Release package 離開 MSYS2 的獨立啟動亦仍需實測。不得將目前 23 個 profile checks 擴大解讀成完整 scene fidelity 或 performance pass。
+下一個工作應先解析並 fixture-test `thighSurface()` 所有 Gaussian displacement 與 halfPelvis blend 的完整依賴，再逐點比較 HTML 輸出；之後才可進入 leg mesh／tights surface。Phase 1 gate 仍未通過。Portable Release package 離開 MSYS2 的獨立啟動也仍待實機核實。
