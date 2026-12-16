@@ -399,7 +399,6 @@ static void silk_skirt_separate_panel_range(void *opaque)
 	SilkSkirtPanelRangeJob *job = (SilkSkirtPanelRangeJob *)opaque;
 	SilkSkirtSim *sim = job->sim;
 	SilkVertex *vertices = job->mesh->vertices;
-	const uint32_t hem_segments = SILK_SKIRT_RENDER_MESH_U;
 	const uint32_t row_width = SILK_SKIRT_RENDER_MESH_STRIDE;
 	uint32_t col;
 
