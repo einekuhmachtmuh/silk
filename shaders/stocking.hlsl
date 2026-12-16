@@ -5,6 +5,42 @@ cbuffer SilkCameraCB : register(b0)
 	float4 camera;
 };
 
+cbuffer SilkClothCB : register(b1)
+{
+	float cloth_dt;
+	float cloth_time;
+	float cloth_wind_strength;
+	float cloth_drag_strength;
+	uint cloth_particle_count;
+	uint cloth_grid_u;
+	uint cloth_grid_v;
+	uint cloth_grid_stride;
+	uint cloth_drag_enabled;
+	uint cloth_drag_index;
+	float cloth_drag_x;
+	float cloth_drag_y;
+	float cloth_drag_z;
+	float cloth_stiffness;
+	float cloth_pad0;
+	float cloth_pad1;
+	float cloth_drag_origin_x;
+	float cloth_drag_origin_y;
+	float cloth_drag_origin_z;
+	float cloth_pad2;
+	float cloth_drag_u;
+	float cloth_drag_v;
+	float cloth_drag_radius;
+	uint cloth_face_correction_pass;
+	uint cloth_stitch_patch_enabled;
+	uint cloth_patch_first_row;
+	uint cloth_patch_row_count;
+	int cloth_patch_first_column;
+	uint cloth_patch_column_count;
+	uint cloth_patch_weight_cache_valid;
+	uint cloth_patch_pad0;
+	uint cloth_patch_pad1;
+};
+
 struct SilkParticle
 {
 	float4 position;
@@ -38,6 +74,7 @@ StructuredBuffer<uint> stitch_particle_nodes : register(t1);
 StructuredBuffer<SilkStitchNode> stitch_nodes : register(t2);
 StructuredBuffer<SilkStitchFace> stitch_faces : register(t3);
 StructuredBuffer<SilkStockAttribute> stock_attributes : register(t4);
+StructuredBuffer<uint> stitch_adjacency : register(t5);
 
 float3 resolve_stitch_normal(uint particle_id, float3 fallback)
 {
@@ -66,6 +103,100 @@ static const uint grid_columns = grid_u + 1;
 static const uint grid_stride = grid_columns * (grid_v + 1);
 static const float tau = 6.28318530718;
 static const float denier = 120.0;
+
+
+float evaluate_stocking_strain(
+	uint id,
+	float2 uv,
+	SilkParticle particle,
+	float3 across,
+	float3 vertical,
+	float3 rest_across,
+	float3 rest_vertical)
+{
+	float base_area = length(cross(rest_across, rest_vertical));
+	float area_ratio = length(cross(across, vertical)) / max(base_area, 1.0e-6);
+	float axial_ratio = max(
+		length(across) / max(length(rest_across), 1.0e-4),
+		length(vertical) / max(length(rest_vertical), 1.0e-4));
+	float load;
+
+	if (cloth_drag_enabled == 0u || cloth_drag_index >= cloth_particle_count)
+		return 0.0;
+
+	load = length(source_particles[cloth_drag_index].position.xyz -
+		source_particles[cloth_drag_index].rest.xyz);
+
+	if (cloth_stitch_patch_enabled != 0u)
+	{
+		uint node_id = stitch_particle_nodes[id];
+		SilkStitchNode node;
+		SilkParticle representative;
+		float extension = 0.0;
+
+		if (node_id == 0xffffffff)
+			return 0.0;
+
+		node = stitch_nodes[node_id];
+		if (node.load_weight <= 0.0)
+			return 0.0;
+
+		representative = source_particles[node.representative];
+		for (uint i = 0u; i < node.adjacent_count; ++i)
+		{
+			uint adjacent_id = stitch_adjacency[node.adjacent_offset + i];
+			SilkStitchNode adjacent = stitch_nodes[adjacent_id];
+			SilkParticle neighbour;
+			float rest_length;
+			float current_length;
+
+			if (adjacent.load_weight <= 0.0)
+				continue;
+
+			neighbour = source_particles[adjacent.representative];
+			rest_length = length(representative.rest.xyz - neighbour.rest.xyz);
+			if (rest_length <= 0.002)
+				continue;
+
+			current_length = length(representative.position.xyz - neighbour.position.xyz);
+			extension = max(extension, current_length / rest_length - 1.0);
+		}
+		return clamp(extension + 0.95 * load * node.load_weight, 0.0, 5.0);
+	}
+
+	if (id / grid_stride != cloth_drag_index / grid_stride)
+		return 0.0;
+
+	{
+		uint local = id % grid_stride;
+		uint row = local / grid_columns;
+		float radius = max(cloth_drag_radius, 1.0e-6);
+		float reach = min(0.68, 2.6 * radius);
+		float du;
+		float dx;
+		float dy;
+		float distance;
+		float load_weight;
+
+		if (row == 0u || row >= grid_v || reach <= 1.0e-5)
+			return 0.0;
+
+		du = frac(uv.x - cloth_drag_u + 0.5) - 0.5;
+		dx = du * tau * radius;
+		dy = (uv.y - cloth_drag_v) * 3.92;
+		distance = length(float2(dx / reach, dy / 0.73));
+		if (distance >= 1.0)
+			return 0.0;
+
+		load_weight = pow(saturate(1.0 - distance), 1.35);
+		return clamp(
+			0.74 * max(0.0, area_ratio - 1.0) +
+			0.42 * max(0.0, axial_ratio - 1.0) +
+			0.95 * load * load_weight * smoothstep(0.50, 1.0, area_ratio),
+			0.0,
+			5.0);
+	}
+}
 
 struct SilkVertexShaderInput
 {
@@ -111,8 +242,8 @@ SilkVertexShaderOutput stocking_vs_main(SilkVertexShaderInput input)
 	float3 vertical = up - down;
 	float3 rest_across = rest_right - rest_left;
 	float3 rest_vertical = rest_up - rest_down;
-	float stretch_u = length(across) / max(length(rest_across), 1.e-5) - 1.0;
-	float stretch_v = length(vertical) / max(length(rest_vertical), 1.e-5) - 1.0;
+	float elongation = evaluate_stocking_strain(
+		id, input.uv, p, across, vertical, rest_across, rest_vertical);
 	float3 normal = resolve_stitch_normal(id, normalize(cross(across, vertical)));
 	SilkStockAttribute attribute = stock_attributes[id];
 
@@ -122,7 +253,7 @@ SilkVertexShaderOutput stocking_vs_main(SilkVertexShaderInput input)
 	o.normal = normalize(mul(float4(normal, 0), world).xyz);
 	o.wale = normalize(mul(float4(attribute.rest_wale, 0), world).xyz);
 	o.uv = input.uv;
-	o.elongation = clamp(max(stretch_u, stretch_v), 0.0, 5.0);
+	o.elongation = elongation;
 	o.rise_chart = attribute.rise_weave;
 	return o;
 }

@@ -360,6 +360,8 @@ C/HLSL layout 的 `SilkVertex` offsets 與 36-byte stride 以 `_Static_assert` �
 
 目前沒有 WARP 或 Feature Level 11_0 fallback；無法建立 FL 11_1 時直接失敗。threading flags 只被記錄，未用來建 deferred contexts/command lists。
 
+Debug build 的 `silk_renderer_init()` 在所有 D3D resources 與 swap-chain targets 建立成功後呼叫 `silk_debug_gpu_profiler_init()`；`silk_renderer_destroy()` 在 `ClearState` 與釋放 context/device 前先呼叫 `silk_debug_gpu_profiler_destroy()`。兩者均受 `SILK_DEBUG` guard 保護；profiler 配置或 query 建立失敗只停用 GPU timing，不使 renderer init 失敗。
+
 ### 7.4 CPU picking 與兩種 drag target
 
 實作在 `src/renderer_pick.c`。這個模組不使用 GPU ID buffer，也沒有 BVH；每次 pick 都在 CPU 端逐 triangle 線性掃描。
@@ -564,10 +566,15 @@ Makefile 將 C source 編成 silk_native.exe，編譯 flags 包含 C11、O3、Wa
 
 既有 WARP fixtures 保留 serial CPU reference、radial azimuth bins 64／96、release base damping 與 Rayleigh velocity-coupling 測試；本次新增正式 `128×140` grid 的 wavefront-vs-serial CPU reference，並檢查 seam crossing、patch bounds、contact non-vacuity、duplicate seam projection、所有 particle position／velocity components 及 cache weight。新增 fixture 已由 Windows UCRT64 run [49709531135](https://github.com/einekuhmachtmuh/silk/actions/runs/49709531135) 成功執行並通過 serial CPU reference 對照。材料研究與研究範圍見 `SILK_REF.md` §5.6；這些合成 WARP fixtures 不取代目標 GPU 相同相機角度與 pointer trajectory 的截圖比對。
 
+本次以 branch HEAD `515ec637fcc3f6b05308d3b0a1ad4e8dcbb1da1e` 與 `tests/debug-run.log` 為起點，重新核對下列差異。Debug log 中 `scene.skirt_update.cpu` 約 23–27 ms/sample、`skirt.mesh_flush.cpu` 約 17–20 ms/sample；這些是巢狀 CPU scopes，不能相加。原 log 沒有任何 `[PERF][GPU]` row。核對 renderer 初始化與 timestamp call sites 後，確認 `silk_renderer_init()` 原先未建立 `debug_gpu_profiler`，所以 GPU timer macros 雖已存在，實際上因 profiler pointer 為 NULL 而不執行。本次加入 Debug-only init/destroy，並為 skirt flush 增加 panel／outer normals／hem／waistband 子計時。
+
+本次也將原始 `updateMeshStrain()` 的 area ratio、axial ratio 及 loadWeight 計算移至 stocking vertex shader，使用現有 cloth constant buffer、particle SRV 與 stitch adjacency SRV；ordinary patch 的 loadWeight 在 VS 依原公式解析計算，rise patch 使用已建立的 shared-stitch adjacency 和 `SilkStitchNode.load_weight`。公式與 scope 的差異仍列於表中，不以「同一個公式」推論整個 reference/native state 已完全相同。
+
 以下以 `SILK_REF.md` `14` 的函式契約為索引。標記含義：
 - **有對應**：找到實際 native code；不代表數值已驗證等價。
 - **部分／替代**：有功能相似的 native path，但算法、狀態或時序不同。
 - **未見實作**：在本次限定的執行時 C/HLSL 範圍內未找到對應實作。
+- **依專案限制排除**：reference 有該分支，但本專案明確排除其必要前提，因此不移植。
 
 | SILK_REF 契約／功能 | Native 定位 | 判定與差異 |
 |---|---|---|
@@ -584,21 +591,21 @@ Makefile 將 C source 編成 silk_native.exe，編譯 flags 包含 C11、O3、Wa
 | `14.7` spring/damping/coupling | `renderer_draw.c:31–114`、`cloth_cs.hlsl:359–542` | 部分／替代；相似常數，但改成 GPU gather/ping-pong，狀態更新順序不同。 |
 | `14.7` radial own/peer collision | `geometry.c:577–662`、`cloth_cs.hlsl:116–172, 359–542` | 有對應；離散 row/radial interpolation 與 padding .005/.010。 |
 | `14.7` face-interior correction | `cloth_cs.hlsl:175–353`、`renderer_draw.c:31–89`、`shadercheck.c:467–1191` | 已按 HTML 的五個 samples 與 face traversal order 原地更新；renderer 以三輪 face pass + node projection dispatch 保留最多三輪、early exit 與每輪末 node projection。每輪 face dispatch 僅一個有效 invocation，避免 shared-vertex UAV write race。普通 spring path 仍 ping-pong。 |
-| `14.7` strain attribute / load strain | `stocking.hlsl:86–128, 203–260` | 部分／替代；VS 用 neighbor directional elongation 即時算值；沒有 reference 的 area ratio + axial ratio + load weight 寫回 strain buffer。 |
+| `14.7` strain attribute / load strain | `stocking.hlsl:evaluate_stocking_strain()`、`renderer_draw.c` stocking VS bindings | 部分／替代；ordinary patch 已依 reference 的 tangent-frame area ratio、最大 axial ratio、anchor displacement 與 `loadWeight` 方程即時計算；rise patch 透過 shared-stitch adjacency 取鄰邊最大伸長並加 `0.95·load·node.load_weight`。VS 不建立 CPU-side stretch buffer，且 ordinary patch 的 load anchor 仍是 native pick 的最大 barycentric 權重頂點，而非 HTML `legPatch` 的 rounded UV center；rise graph 的 current particle displacement 亦不完全等於 HTML 的 `rest + dx/dy/dz`。 |
 | `14.7` reflex pose / body balance | 本次範圍未找到相應 runtime solver | 未見實作。 |
-| `14.7` contact skin deformation | `solid.hlsl` 是靜態 skin lighting/shading | 未見 reference 的動態 contact-skin geometry/state 更新。 |
+| `14.7` contact skin deformation | `silk.html:updateContactSkin()`；native `solid.hlsl` | 依專案限制排除；reference 函式在 `!leg.holes.length || patch.rise` 時直接返回。本專案不做 tear/hole，因此該動態 skin-relief 分支在指定功能範圍內不可達，不應移植。 |
 | `14.8` fitted skirt rest mesh | `geometry.c:1142–1498` | 有對應；依 hull/fold/waist fit 建 rest mesh。 |
 | `14.8` low-res drape + high-res render map | `skirt.c:903–991` | 有對應；162×19 solver 對應 577×37 render mesh，每 vertex 四 node weights。 |
 | `14.8` Verlet/PBD constraints | `skirt.c:758–902, 934–957` | 有對應；1/90 s、三輪、奇數輪反向，link type/stiffness 具體可定位。 |
 | `14.8` wind | `skirt.c:717–757`、`758–902` | 有對應；使用確定性週期 gust 模型，主迴圈 strength=1。 |
 | `14.8` dressHull contact deposit | `skirt.c:234–299, 1211–1250` | 部分／替代；不是從 GPU physics particles deposit，而是 drag segment 5 samples。 |
-| `14.8` pinch/panel separation/flush | `skirt.c:387–456, 665–716, 1126–1250` | 有對應；包含六輪 panel spacing 與 dirty flush。 |
+| `14.8` pinch/panel separation/flush | `skirt.c:silk_skirt_separate_panels()`、`silk_skirt_update_hem_mesh()`、`silk_skirt_update_waistband()`、`silk_skirt_flush_mesh()` | 有對應；六輪 panel angle spacing 仍依序執行；完成 spacing 後，各 panel column、hem vertex、waistband vertex 分成四個 job ranges 並在 normal rebuild 前 barrier。每個輸出 vertex 的原計算式未改，job submit 失敗時 caller-thread fallback；mesh normal accumulation 仍為 serial。 |
 | `14.9` orthographic camera | `renderer.c:117–223`、`renderer_pick.c:20–33, 66–112`、`win32_app.c:102–106` | 有對應；yaw 不限制累積；pitch 共用 `silk_renderer_clamp_camera_pitch()`，限制 ±89.9°，距 ±90° look-at pole 保留 0.1°，非有限值回到 0。 |
 | `14.9` camera right/up pan | `renderer.c:162–194`、`win32_app.c:122–172` | 有對應；右鍵 pan 沿 camera basis。 |
 | `14.9` transparent leg render-order by yaw | `geometry.c:2812–2894`、`scene.c:10–72`、`renderer_draw.c:236–362`、`tests/geometry_test.c:224–396` | 已補齊 per-leg 排序；scene 建立時記錄兩段連續且三角形對齊的 index ranges，scene completeness 與 geometry test 驗證分割及頂點歸屬；renderer 依 HTML 同一 yaw 判斷式遠側先、近側後。 |
 | `4.4/9.6/14.9` transparent DoubleSide back/front passes | `renderer.c:797–844, 1300–1301`、`renderer_draw.c:115–146, 236–362`、`stocking.hlsl:116–127, 203–259` | 已補齊每腿 back/front two-pass；每腿依序使用 `CULL_FRONT`、`CULL_BACK` rasterizer states，保留既有 alpha blend、LESS_EQUAL depth test 與 no-depth-write。pixel shader 依視線方向翻轉 `normal_light`，不需更改 HLSL ABI。仍未做實機多角度透明畫面比對，且不是 per-triangle sorting／OIT。 |
 | `14.10` main/fixed-step order | `main.c:5–126`、`renderer_draw.c:31–114, 236–362`、`skirt.c:1211–1250` | 部分／替代；CPU skirt update 先於 GPU stocking compute；其 contact 用 drag path proxy。 |
-| `14.11` CPU/GPU and multithreading | `jobs.c`、`scene.c`、`skirt.c:665–716`、`renderer.c`、`renderer_draw.c` | 有 CPU job pool、GPU compute 與 immediate context；未使用 D3D command lists/deferred contexts。 |
+| `14.11` CPU/GPU and multithreading | `jobs.c`、`scene.c`、`skirt.c`、`renderer.c:silk_renderer_init/destroy`、`renderer_draw.c` | 有 CPU job pool、GPU compute 與 immediate context；skirt mesh flush 的獨立輸出 ranges 使用既有 worker pool。Debug build 現在於 renderer success path 建立、destroy 前釋放四-frame D3D11 timestamp profiler；release build 不編入該 profiler。仍未使用 D3D command lists/deferred contexts。 |
 | `14.12` excluded settings/music/glove/tear/repair | `main.c`、`win32_app.c`、`renderer*.c`、`resources.c` | 在本次執行時範圍未見 audio/settings/glove/tear/repair pipeline；drag 功能仍存在。 |
 
 Shader build-time compilation 的官方依據：Microsoft Learn, [Compiling Shaders](https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-part1)，明確說明可在 build time 將 `.hlsl` 編譯成 `.cso`，再將 bytecode 傳入 `ID3D11Device::CreateVertexShader` 等 API 建立 shader object。此處使用 D3DCompiler `D3DCompileFromFile` 取代範例中的 FXC build integration，輸出仍是供 D3D11 runtime 建立 shader object 的 compiled bytecode。
@@ -606,8 +613,8 @@ Shader build-time compilation 的官方依據：Microsoft Learn, [Compiling Shad
 ## 13. 尚未由本文件證明的事項
 
 1. **畫面等價**：per-leg yaw ordering 與 DoubleSide back/front pass 已依 HTML draw semantics 實作；但沒有逐相機角度截圖比對，material coverage、pile density、hem shadow、close-up texture quality 與兩個面向的實際 alpha 疊色仍未驗證。
-2. **物理等價**：新增 WARP regression 比對合成多重重疊 face samples 的 serial correction position／velocity，並檢查 release damping base equation；仍未對真實 pose 每個 1/90 s state 做 reference/native position、velocity、contact field、normal、stretch、render vertex numerical diff。也未以目標 GPU 重拍 `test11_3.png` 的相同相機與拖曳軌跡。
-3. **效能最大化**：演算法結構已把單 lane face traversal 改成 vertex-disjoint wavefront、把 projection dispatch 限縮至 patch rectangle、把 final velocity clamp 合併進第三次 projection，並跨兩個 half-steps 重用 patch weights。本次再新增 compile-time CPU QPC／D3D11 timestamp profiler，能將 CPU submit 與 GPU timestamp interval 分開觀察；但新增量測工具不等於已取得目標 GPU 實測結果。wave barriers、groupshared reduction、cache／bank 行為、GPU bandwidth、frame time 與 FPS 仍待目標硬體執行後確認，不能宣稱效能已達最大化。
+2. **物理等價**：新增 WARP regression 比對合成多重重疊 face samples 的 serial correction position／velocity，並檢查 release damping base equation；本次 strain 方程已依 reference 的 area／axial／loadWeight 定義改寫，但尚無針對 reference/native 每個 1/90 s state 的 GPU／CPU numerical diff。仍未對真實 pose 逐步比較 position、velocity、contact field、normal、stretch、render vertex；也未以目標 GPU 重拍 `test11_3.png` 的相同相機與拖曳軌跡。
+3. **效能最大化**：演算法結構已把單 lane face traversal 改成 vertex-disjoint wavefront、把 projection dispatch 限縮至 patch rectangle、把 final velocity clamp 合併進第三次 projection，並跨兩個 half-steps 重用 patch weights。本次修正 Debug GPU profiler 的 renderer init/destroy 接線，並把 skirt panel、hem、waistband 的獨立頂點工作分成四個 CPU job ranges；新子計時可在下一次執行中區分 panel、outer normals、hem、waistband 的成本。但本次沒有目標 GPU 前後測量，無法宣稱 frame time／FPS 已改善。wave barriers、groupshared reduction、cache／bank 行為、GPU bandwidth、mesh normal accumulation 與 frame time 仍待目標硬體測量，不能宣稱效能已達最大化。
 4. **UCRT／獨立執行**：Windows UCRT64 Actions [#774](https://github.com/einekuhmachtmuh/silk/actions/runs/49701536841) 在 source commit `3b909ef82c2b21481762237c83773568b1735184` 通過 format、`scripts/build.sh release`、13 個 FXC O3 entrypoints、WARP regressions、C tests、`make verify` 及 package；但因 workflow 的 incremental-shader check 仍期待 11 個 entrypoints，該 run 最後只在此計數檢查失敗（實際收到 13）。CI 預期數已更新為 13，Windows UCRT64 Actions [#775](https://github.com/einekuhmachtmuh/silk/actions/runs/49701922195) 對 formatter commit `5f71dc5ee2429cd340b59ebfccd23b23a471baf1` 全程成功：style、release build/package、三段 incremental-shader regression、portable artifact upload 均為 success。`make verify` 輸出 `No MinGW/MSYS2 runtime DLL imports detected.`，執行檔仍正常依賴 Windows API、D3D11 與 D3DCompiler 等系統元件。
 5. **完整例外／錯誤覆蓋**：已看到多數核心 D3D/WIC/scene errors 的記錄路徑，但仍有 Win32 API 詳細錯誤、geometry 局部失敗傳遞及全面 data validation 的缺口。
 

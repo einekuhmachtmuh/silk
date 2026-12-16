@@ -476,12 +476,17 @@ int silk_renderer_draw(SilkRenderer *r,
 	ID3D11DeviceContext_VSSetShader(r->context, r->stock_vs, NULL, 0u);
 	ID3D11DeviceContext_PSSetShader(r->context, r->stock_ps, NULL, 0u);
 	ID3D11DeviceContext_VSSetConstantBuffers(r->context, 0u, 1u, &r->camera_cb);
+	ID3D11DeviceContext_VSSetConstantBuffers(r->context, 1u, 1u, &r->cloth_cb);
 	ID3D11DeviceContext_PSSetConstantBuffers(r->context, 0u, 1u, &r->camera_cb);
 	particles = r->particle_srv[r->current_particle_buffer];
 	{
-		ID3D11ShaderResourceView *stock_srvs[5] = {
-			particles, r->stitch_particle_node_srv, r->stitch_node_srv, r->stitch_face_srv, r->stock_attribute_srv};
-		ID3D11DeviceContext_VSSetShaderResources(r->context, 0u, 5u, stock_srvs);
+		ID3D11ShaderResourceView *stock_srvs[6] = {particles,
+											 r->stitch_particle_node_srv,
+										 r->stitch_node_srv,
+										 r->stitch_face_srv,
+										 r->stock_attribute_srv,
+										 r->stitch_adjacency_srv};
+		ID3D11DeviceContext_VSSetShaderResources(r->context, 0u, 6u, stock_srvs);
 	}
 	ID3D11DeviceContext_OMSetBlendState(r->context, r->stock_blend, NULL, 0xffffffffu);
 	ID3D11DeviceContext_OMSetDepthStencilState(r->context, r->stock_depth, 0u);
@@ -499,8 +504,8 @@ int silk_renderer_draw(SilkRenderer *r,
 	}
 	ID3D11DeviceContext_RSSetState(r->context, r->rasterizer);
 	{
-		ID3D11ShaderResourceView *null_srvs[5] = {NULL, NULL, NULL, NULL, NULL};
-		ID3D11DeviceContext_VSSetShaderResources(r->context, 0u, 5u, null_srvs);
+		ID3D11ShaderResourceView *null_srvs[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
+		ID3D11DeviceContext_VSSetShaderResources(r->context, 0u, 6u, null_srvs);
 	}
 	SILK_DEBUG_GPU_END(r, gpu_frame_scope);
 	SILK_DEBUG_GPU_FRAME_END(r);

@@ -1287,6 +1287,9 @@ int silk_renderer_init(SilkRenderer *r, HWND window, const SilkSceneData *scene)
 		goto fail;
 
 	r->initialized = 1;
+#ifdef SILK_DEBUG
+	silk_debug_gpu_profiler_init(r);
+#endif
 	{
 		char diagnostic[192];
 		snprintf(diagnostic,
@@ -1363,6 +1366,9 @@ void silk_renderer_destroy(SilkRenderer *r)
 {
 	if (r == NULL)
 		return;
+#ifdef SILK_DEBUG
+	silk_debug_gpu_profiler_destroy(r);
+#endif
 	if (r->context != NULL)
 		ID3D11DeviceContext_ClearState(r->context);
 	SILK_RENDERER_SAFE_RELEASE(r->rtv);

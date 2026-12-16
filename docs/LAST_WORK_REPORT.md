@@ -1,57 +1,62 @@
-# 本次工作報告：Debug 診斷與 CPU／GPU 效能量測
+# 本次工作報告：絲襪 strain、GPU profiler 接線與短裙 flush 多執行緒
 
-## 基準與目標
+## 基準與本次目標
 
 - Repository：`einekuhmachtmuh/silk`
 - Branch：`native-d3d11-foundation`
-- 本次工作起始 HEAD：`ba5337de39fff0e67f136de963a6f2a4629bb7ea`
-- 實作與驗證基準：`ce94f85aec785fc7529e92d6effcfc08a9225baf`
-- 目標：加入 compile-time Debug build、stderr 診斷、CPU/GPU 細粒度計時，且不改變 Release 行為或原有場景／渲染語意。
+- 工作起始 HEAD：`515ec637fcc3f6b05308d3b0a1ad4e8dcbb1da1e`
+- 主要依據：`silk.html`、`docs/SILK_REF.md`、`docs/IMPLEMENT_DETAIL.md`、`tests/debug-run.log`
+- 覆核文件：`docs/LAST_WORK_REPORT.md`、`docs/NAMING_CONVENTIONS.md`、`docs/GITHUB_MARKDOWN_LATEX_RULES.txt`、`scripts/build.sh`、`Makefile`、Windows UCRT workflow。
 
-工作前讀取了本分支的舊版工作報告、`silk.html`、`docs/IMPLEMENT_DETAIL.md`、命名及 LaTeX 規範，並對照 native scene build、skirt simulation、cloth compute/correction、renderer draw passes 與主迴圈流程。此次變更只增加除錯與效能量測，不新增或替換畫面功能。
+本次以指定 branch 的最新 commit 為基準，重新讀取工作報告與上述參考文件，再核對 HTML 的 `beginGrab`、`legPatch`、`risePatch`、`updateMeshStrain`、`updateContactSkin`、`tickReflex`、skirt panel／hem／waistband 更新及 native renderer／compute／job-pool 流程。
 
-## 實作內容
+## 執行 log 判讀
 
-1. **Build mode**
-   - 新增 `bash scripts/build.sh debug`，執行 `make clean package DEBUG=1`。
-   - Makefile 只對正式應用程式 object 啟用 `SILK_DEBUG=1`；測試程式和 shader tool 不會意外依賴 profiler 符號。
-   - 保留原有 C11、`-O3`、`-Wall -Wextra -Werror`、靜態連結、`-mwindows`、shader precompile 與 package 流程，另加入 `-g3`。Release 不啟用 instrumentation。
+`tests/debug-run.log` 顯示場景建立約 1005 ms、renderer init 約 381 ms；其中短裙幾何約 607 ms、絲襪幾何約 135 ms。執行期間 `scene.skirt_update.cpu` 約 23–27 ms/sample，`skirt.mesh_flush.cpu` 約 17–20 ms/sample，`frame.renderer_draw.cpu` 多數約 0.9–1.8 ms/sample。這些 CPU timing scopes 有巢狀與重疊，不能將 total 相加。
 
-2. **stderr 與診斷**
-   - 新增 `src/debug.h`、`src/debug.c`，Debug 啟動時嘗試附加 parent console；沒有 parent console 時建立 console，並將 CRT `stderr` 對應到 console standard error。
-   - `SILK_DEBUG_LOG_A/W` 會同時輸出到 `stderr` 與 debugger。renderer、geometry、resources、Win32 window/input、scene、main 等原有診斷路徑已統一使用 wrapper；重要 startup／renderer failure 的 MessageBox 路徑也補上 Debug stderr 訊息。
-   - Release log macro 仍映射到原本的 `OutputDebugStringA/W`。
+該 log 沒有任何 `[PERF][GPU]` row。原始碼核對確認 `renderer_draw.c` 已有 GPU timestamp begin/end scopes，但 `silk_renderer_init()` 沒有建立 `debug_gpu_profiler`，所以 GPU macros 因 profiler pointer 為 NULL 而無效；這不是 GPU timing 結果為零，也不能從 CPU draw submission 時間推論 GPU 執行時間。
 
-3. **CPU timing**
-   - 使用 QPC（`QueryPerformanceCounter`／`QueryPerformanceFrequency`），按穩定 label 聚合 sample count、average、minimum、maximum、total milliseconds。
-   - 覆蓋 startup scene／renderer 初始化、message pump、body／stocking worker jobs、scene geometry／collider／stitch／attribute 建置、skirt 每個 fixed step 與 mesh flush、cloth integration／face correction／fixed-step command submission、renderer draw helper、skirt dynamic upload、frame command submission，以及 `Present` CPU call。
-   - Worker job 在實際執行的 thread 上計時；跨執行緒統計由 SRW lock 保護。
+## 本次修改
 
-4. **GPU timing**
-   - 使用 D3D11 timestamp 與 timestamp-disjoint queries，依 query 回報的 frequency 換算毫秒。
-   - 量測 cloth integration half-step、face wavefront、patch projection、stocking back/front face、body／brief、skirt opaque／pile／hem／waistband、render-target clear、dynamic mesh upload，以及 `Present` 前的 frame GPU timestamp interval。
-   - 以四個 frame slots 的 query ring 延後讀取；每個 frame 最多 64 個 scopes。只用 `GetData(..., D3D11_ASYNC_GETDATA_DONOTFLUSH)` 非阻塞輪詢，不呼叫 `Flush`，不在每個 dispatch 後等待 GPU query。
-   - 每 120 個繪製迴圈輸出一批 CPU/GPU 統計，正常結束時輸出剩餘樣本。query 尚未完成會略過 slot reuse，disjoint／query errors 會丟棄並計數。
+1. **接通 Debug GPU profiler lifecycle**
+   - 在 renderer 完成全部 D3D resources／swap-chain targets 建立並設定 initialized 後呼叫 `silk_debug_gpu_profiler_init()`。
+   - 在 `silk_renderer_destroy()` 的 `ClearState` 及 context/device release 前呼叫 `silk_debug_gpu_profiler_destroy()`。
+   - 呼叫受 `SILK_DEBUG` guard 保護；profiler allocation/query 建立失敗時保留 CPU diagnostics，不使 Release 或一般 renderer init 路徑改變。
 
-5. **文件與 CI**
-   - 在 `docs/IMPLEMENT_DETAIL.md` 新增 compile-time Debug、stderr、CPU/GPU scopes、非阻塞 GPU query、統計判讀及未來新增測試碼的規範。
-   - 更新該文件內 `WinMain` 與 `silk_scene_build` 的 source locations。
-   - Windows UCRT64 workflow 新增 Debug package build step；CI formatter 也將變更的 source 套用 Allman style。
+2. **移植 reference strain/load strain**
+   - `stocking.hlsl` 新增與 C `SilkClothCB` 128-byte layout 對應的 VS constant buffer（b1）。
+   - `renderer_draw.c` 將現有 cloth CB 綁到 stocking VS b1，並將 stitch adjacency SRV 綁到 t5；draw 後解除六個 VS SRVs。
+   - ordinary patch 依 HTML 的 area ratio、最大 axial ratio、anchor displacement、橢圓 patch distance/loadWeight 及 smoothstep 組合式計算 strain。
+   - rise patch 以 stitch representative/adjacency、patch 內 node `load_weight`，計算相鄰代表點最大伸長與 anchor load。
+   - 不新增 CPU-side strain buffer；在 vertex shader 中直接由現有 particle/stitch resources 計算，符合 GPU 負責每頂點材質輸入的現有架構。
 
-## 驗證結果
+3. **降低短裙 mesh flush 的 CPU 序列工作**
+   - 六輪 panel spacing、angle unwrapping 與 clamp 仍維持原有順序。
+   - panel spacing 結束後，分四個 job ranges 平行處理彼此獨立的 panel columns。
+   - hem 與 waistband 每個 output vertex 亦分四個 ranges；各 job 只讀共用 source/simulation data 並寫入互不重疊的輸出 vertex。
+   - 每個階段都在後續 normal rebuild／讀取前呼叫 job barrier；submit 失敗時在 caller thread 執行相同 range callback。
+   - normal accumulation 保留 serial，避免多執行緒對 shared vertex normal 做未同步加總。
+   - 新增 `skirt.panel_separation.cpu`、`skirt.outer_normals.cpu`、`skirt.hem_mesh_update.cpu`、`skirt.waistband_update.cpu` 子計時，下一次 Debug 執行可定位剩餘成本。
 
-GitHub Actions：[Windows UCRT64 Make build #807](https://github.com/einekuhmachtmuh/silk/actions/runs/49759739222)
+4. **更新文件**
+   - 更新 `docs/IMPLEMENT_DETAIL.md` Chapter 12 strain、contact skin、skirt flush、CPU/GPU profiler 的比較判定。
+   - 將 `contact skin` 從「未實作」改列「依專案限制排除」：reference `updateContactSkin()` 在 `!leg.holes.length || patch.rise` 時立即返回；本專案不做 tear/hole，因此其 relief branch 不屬於應完成項目。
+   - 保留 `reflex pose/body balance`、完整 barycentric surface anchor、逐 fixed-step skirt contact deposit 等尚未完成項目，不以近似功能冒稱完成。
+   - 本文件覆寫舊版工作報告，記錄此次起始 HEAD、修改及驗證界線。
 
-- Source formatting／Allman style：通過。
-- Release build、shader compilation、incremental shader verification、artifact upload：通過。
-- Debug build：所有正式程式 source 均以 `-DSILK_DEBUG=1` 和 `-g3` 編譯，`silk_native.exe` 成功連結。
-- HLSL：13 個 entrypoints 成功編譯。
-- WARP：7 項 rise-patch、cloth integration、release、Rayleigh、radial collider、parallel wavefront regressions 通過。
-- C／resource tests：shared stocking topology、512×512 wool texture、WIC resource loading、native scene geometry、camera pitch tests 通過。
-- Import verification：未偵測到 MinGW/MSYS2 runtime DLL imports。
+## 驗證狀態與限制
 
-## 未完成的實機驗證與判讀限制
+- 本次已核對修改涉及的 C/HLSL 資料布局、D3D11 VS SRV/CB binding、stitch adjacency index、job pool submit/wait 與 mesh output ownership。
+- 本次執行環境未提供 MSYS2 UCRT64／Windows MinGW build runtime，因此**尚未實際執行** `bash scripts/build.sh debug` 或 `release`；亦尚未執行 HLSL compiler、WARP shader regression、C tests、`make verify`、實體 GPU 執行及畫面比對。
+- 本次 commit 會觸發 branch workflow；workflow 結果須以 GitHub Actions 實際執行狀態為準，不能在提交時預先宣稱通過。
+- 四分割 job ranges 沒有前後實測數據，所以目前只能確認演算法資料相依允許獨立輸出，不能聲稱 frame time 已下降。
+- GPU profiler lifecycle 修正後，仍須重新執行 Debug build 並確認有實際 `[PERF][GPU]` samples；如果 query 尚未完成、disjoint 或 driver query 建立失敗，應依 profiler 記錄判讀。
 
-CI 完成的是 UCRT64 編譯、連結、shader／WARP regression、C tests 與 import verification；CI 沒有啟動互動式 GUI，也沒有在目標實體 GPU 上執行 profiler。因此尚未驗證實際 CMD stderr 顯示、視窗 resize/minimize/restore、GPU timestamp 數值與目標硬體 frame time/FPS。
+## 尚未完成、不得標記為完成
 
-`frame.gpu.queue_elapsed_before_present` 是兩個 GPU timestamp 之間的 elapsed interval，並非 GPU busy percentage 或 shader-only time；`Present` 另列 CPU 呼叫時間。CPU outer/inner scopes 可能重疊，不能將不同 label 的 total 直接相加。取得實際效能結論仍須在目標電腦以相同場景、相機、解析度、材質、driver 與 GPU 狀態測量；本次不宣稱 FPS 或 GPU throughput 已改善。
+1. **Reflex／body balance**：HTML pose 會同步移動腿部 skin、stocking rest/current data、collider centers，並修改 body rotation/x position；native 尚無完整對應 state／update pipeline。不能只加一個 torso rotation 常數冒稱等價。
+2. **完整 surface anchor**：native pick 仍將 triangle barycentric hit 折疊至最大權重頂點；ordinary patch load anchor 與 HTML rounded UV center 仍有差別。
+3. **裙裝接觸時序**：native skirt contact 仍以 drag segment 五個 samples 近似，尚未將每個 1/90 s GPU physics step 的實際 tights contact field deposit 給同一 substep skirt solver。
+4. **實機驗證**：沒有相同相機、pointer trajectory 的 reference/native state diff、畫面截圖比對或目標 GPU frame-time benchmark。
+5. **其餘物理／畫面等價**：沒有證明 spring integration、GPU collision、透明繪製、close-up knit detail 與全部 yaw/pitch 的數值／畫面完全等價。
+
