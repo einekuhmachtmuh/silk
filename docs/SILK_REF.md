@@ -3,7 +3,7 @@
 查核日期：2026-12-16  
 基準 branch：native-d3d11-foundation  
 本次工作開始時 HEAD：4f319ac97274c003d740f88edf6f74bc1875272c  
-本次 native 實作對照 commit：0a68f8d9ded7bc9e34bfe31c9b20ff7f89dff573  
+本次 native 實作對照 commit：42bfc91ab22f6f788eb133619fe1d27ee0ad40f6  
 silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
 
 ## 1. 證據範圍與判斷原則
