@@ -33,23 +33,31 @@ static void silk_renderer_dispatch_cloth_correction(SilkRenderer *r, const SilkC
 	SilkClothCB correction_cb = *cb;
 	UINT initial_counts[2] = {0u, 0u};
 	const uint32_t initial_state[2] = {1u, 0u};
-	ID3D11ShaderResourceView *face_srvs[7] = {NULL, NULL, NULL, NULL, NULL, r->leg_collider_srv, NULL};
-	ID3D11ShaderResourceView *node_srvs[7] = {NULL, NULL, NULL, NULL, NULL, r->leg_collider_srv, r->face_correction_state_srv};
-	ID3D11ShaderResourceView *clamp_srvs[7] = {NULL, NULL, NULL, NULL, NULL, NULL, r->face_correction_state_srv};
+	ID3D11ShaderResourceView *face_srvs[7] = {NULL, NULL, NULL, NULL, NULL, NULL, NULL};
+	ID3D11ShaderResourceView *node_srvs[7] = {NULL, NULL, NULL, NULL, NULL, NULL, NULL};
+	ID3D11ShaderResourceView *clamp_srvs[7] = {NULL, NULL, NULL, NULL, NULL, NULL, NULL};
 	ID3D11ShaderResourceView *null_srvs[7] = {NULL, NULL, NULL, NULL, NULL, NULL, NULL};
-	ID3D11UnorderedAccessView *face_uavs[2] = {
-		r->particle_uav[r->current_particle_buffer], r->face_correction_state_uav};
-	ID3D11UnorderedAccessView *node_uavs[2] = {r->particle_uav[r->current_particle_buffer], NULL};
+	ID3D11UnorderedAccessView *face_uavs[2] = {NULL, NULL};
+	ID3D11UnorderedAccessView *node_uavs[2] = {NULL, NULL};
 	ID3D11UnorderedAccessView *null_uavs[2] = {NULL, NULL};
 	unsigned pass_index;
 	const UINT node_groups = (SILK_STOCKING_GRID_VERTEX_COUNT + 63u) / 64u;
 
-	if (r == NULL || r->context == NULL || r->cloth_cb == NULL || r->face_correction_state_buffer == NULL ||
-		r->face_correction_state_srv == NULL || r->face_correction_state_uav == NULL)
+	if (r == NULL || cb == NULL || r->context == NULL || r->cloth_cb == NULL ||
+		r->face_correction_state_buffer == NULL || r->face_correction_state_srv == NULL ||
+		r->face_correction_state_uav == NULL)
 	{
 		OutputDebugStringA("Silk D3D11: face-correction dispatch has incomplete GPU resources.\n");
 		return;
 	}
+
+	face_srvs[5] = r->leg_collider_srv;
+	node_srvs[5] = r->leg_collider_srv;
+	node_srvs[6] = r->face_correction_state_srv;
+	clamp_srvs[6] = r->face_correction_state_srv;
+	face_uavs[0] = r->particle_uav[r->current_particle_buffer];
+	face_uavs[1] = r->face_correction_state_uav;
+	node_uavs[0] = r->particle_uav[r->current_particle_buffer];
 
 	ID3D11DeviceContext_UpdateSubresource(
 		r->context, (ID3D11Resource *)r->face_correction_state_buffer, 0u, NULL, initial_state, 0u, 0u);
