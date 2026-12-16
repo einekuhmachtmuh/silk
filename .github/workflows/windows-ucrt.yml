@@ -99,6 +99,8 @@ jobs:
         with:
           name: silk-native-windows-ucrt64
           path: dist/
+      - name: Build and test debug instrumentation
+        run: bash scripts/build.sh debug
       - name: Commit formatting changes
         if: github.event_name == 'push' && github.ref == 'refs/heads/native-d3d11-foundation'
         shell: pwsh

@@ -14,7 +14,7 @@ TEXTURES := textures/skin_dermis.jpg textures/skin_grain.png textures/skin_photo
 CPPFLAGS := -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602
 CFLAGS := -std=c11 -O3 -Wall -Wextra -Werror -Wno-unused-parameter -ffunction-sections -fdata-sections
 ifeq ($(DEBUG),1)
-CPPFLAGS += -DSILK_DEBUG=1
+DEBUG_CPPFLAGS := -DSILK_DEBUG=1
 CFLAGS += -g3
 endif
 LDFLAGS := -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va
@@ -27,7 +27,7 @@ $(BUILD_DIR):
 $(BUILD_DIR)/shader: | $(BUILD_DIR)
 	mkdir -p $@
 $(BUILD_DIR)/%.o: src/%.c | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -MF $(BUILD_DIR)/$*.d -c $< -o $@
+	$(CC) $(CPPFLAGS) $(DEBUG_CPPFLAGS) $(CFLAGS) -MMD -MP -MF $(BUILD_DIR)/$*.d -c $< -o $@
 $(BUILD_DIR)/shader/%.hlsl: shaders/%.hlsl | $(BUILD_DIR)/shader
 	cp $< $@
 stage-shaders: $(STAGED_SHADERS)
