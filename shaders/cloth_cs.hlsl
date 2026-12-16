@@ -315,7 +315,6 @@ void silk_apply_leg_patch_face_correction()
 {
 	uint owner_leg = drag_index / grid_stride;
 	uint peer_leg = 1u - owner_leg;
-	uint columns = grid_u + 1u;
 	uint center_column;
 	uint center_row;
 	uint column_radius;
@@ -350,6 +349,8 @@ void silk_apply_leg_patch_face_correction()
 	/* One ordered face pass; projection is a separate parallel dispatch. */
 	touched = silk_process_patch_faces(first_row, last_row, first_column, last_column, owner_leg, peer_leg);
 	face_correction_state_write[0] = touched ? 1u : 0u;
+	if (touched)
+		face_correction_state_write[1] = 1u;
 }
 
 float3 stitch_node_normal(uint node_id, uint particle_id)
@@ -411,7 +412,7 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 		}
 		else if (face_correction_pass == 3u)
 		{
-			if (id < grid_stride && face_correction_state_read[0] != 0u)
+			if (id < grid_stride && face_correction_state_read[1] != 0u)
 			{
 				uint owner_leg = drag_index / grid_stride;
 				uint particle_id = owner_leg * grid_stride + id;
