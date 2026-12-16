@@ -254,6 +254,7 @@ Pixel shader 必須使用 fwidth／screen derivatives 管理 knit minification�
 **第二個 slice 已完成（2026-12-16）：** 依 HTML `thighArch`、`adductorWidth()`、`legCenter()`、`halfDepth()`（L39235-L39271）新增 12-row arch table，以及 `silk_geometry_calculate_leg_center()`、`silk_geometry_calculate_half_depth()`、`silk_geometry_calculate_stance_height()`、`silk_geometry_calculate_adductor_width()`。在相同 `geometry_curve_test.c` 增加 34 項固定輸出／邊界／錯誤輸入 checks。Run #796（ID `49738917469`，source commit `9e1718b07f088ed15b4f94b0d9bd575642ab9069`）在 Windows UCRT64 GCC 通過全部 57 checks，並完成 Release／Debug package build、verify 與 upload。這仍只是 leg cross-section primitives；完整 `thighSurface()`、`halfPelvis()`、`legPoint()`、tights support 與 mesh topology 尚未完成，Phase 1 gate 仍開啟。
 
 **Gate：** 每項功能都有來源位置、公式／資料流、邊界條件、輸出比較；未通過不可進 D3D12 port.
+
 ### Phase 2 — Complete D3D12 device validation and diagnostics
 
 在 Phase 0 啟動骨架上補齊 adapter／driver identification、D3D12 options 與 wave capability query、DRED breadcrumbs／page fault、device-removal recovery diagnostics、timestamp query heap、descriptor/root-signature layout、minimal graphics PSO 與 GPU validation。Render target／depth target formats 需與後續 shader pipeline 共用一致規格。

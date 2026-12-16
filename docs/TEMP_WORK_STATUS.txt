@@ -146,3 +146,8 @@ Artifacts: Release 16972235265, 36,554 bytes, SHA-256 a821d8ea48ede5cc65b8dddade
 Updated IMPLEMENT_PLAN.md, IMPLEMENT_DETAIL.md and SILK_REF.md for the 12-row thigh arch and four leg cross-section helpers, new 57-check UCRT64 test result, and latest RTX 4060 run. Completely replaced LAST_WORK_REPORT.md with this work unit report.
 Correction to the immediately preceding runtime-log entry: frame_loop_wall and renderer_draw_wall are nearly, but not literally, equal; small differences occur (for example, some minima differ by 0.001 ms). Their window mean values are close and represent host wall-time only. The latest run has 4,320 samples and an approximate sample-weighted mean of 6.066 ms from the rounded per-window means; it does not measure GPU pass execution.
 No complete thighSurface / pelvis / legPoint / tights support or rendered scene is implemented. Phase 1 remains open. Next: derive and test the full thighSurface function and all dependencies before creating leg/tights mesh.
+
+
+2026-12-16 Asia/Taipei
+Documentation QA correction:
+Final review found that the previous IMPLEMENT_DETAIL.md update had retained the former single-log text after the new §20.10 section. Removed that stale duplicate block so §20.9 now contains only the two-log account and §20.10 is the final leg cross-section section. Updated SILK_REF.md's detail-section pointer to §§20.8–20.10, corrected the Phase 1 heading separator in IMPLEMENT_PLAN.md, and made LAST_WORK_REPORT.md's description of the HTML review precise (full canonical file retrieved; relevant indexed application function chain inspected).

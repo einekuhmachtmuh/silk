@@ -6,7 +6,7 @@ Repository／branch：einekuhmachtmuh/silk／native-d3d12-rtx4060-dev
 
 ## 1. 工作前核對
 
-先完整閱讀上一版 `docs/LAST_WORK_REPORT.md`，並核對 `IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、`SILK_REF.md`、`TEMP_WORK_STATUS.txt`、`NAMING_CONVENTIONS.md` 與 `GITHUB_MARKDOWN_LATEX_RULES.txt`。再次完整讀取 canonical `silk.html`（43,937 lines，blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`），按 SILK_REF 索引分析 profile／leg geometry；檢查 D3D11 foundation 的 `src/geometry.c` 對應 helper 作數學比較，未複製 D3D11 程式碼。
+先完整閱讀上一版 `docs/LAST_WORK_REPORT.md`，並核對 `IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、`SILK_REF.md`、`TEMP_WORK_STATUS.txt`、`NAMING_CONVENTIONS.md` 與 `GITHUB_MARKDOWN_LATEX_RULES.txt`。重新取得 canonical `silk.html` 全文（43,937 lines，blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`），並依 SILK_REF 索引逐段檢視本次相關 application function chain（L39093-L39351）；檢查 D3D11 foundation 的 `src/geometry.c` 對應 helper 作數學比較，未複製 D3D11 程式碼。
 
 ## 2. 新的 RTX 4060 runtime log
 
