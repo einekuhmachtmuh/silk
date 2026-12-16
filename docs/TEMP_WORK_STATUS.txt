@@ -1,0 +1,29 @@
+2026-12-16 Asia/Taipei
+Repository: einekuhmachtmuh/silk
+Target branch: native-d3d12-rtx4060-dev
+Canonical HTML blob: 3d303ec2fd11c47990f9ad715b72a2d09ec246ec
+
+Work unit completed:
+Created the first native D3D12/Win32 bootstrap from scratch. Added src/main.c, src/renderer.h, src/renderer.c, scripts/build.sh, Makefile and .clang-format. The window loop calls the renderer; the renderer enumerates NVIDIA non-software adapters, requires D3D_FEATURE_LEVEL value 0xc200 (12_2), checks Shader Model 6.5 (0x65), creates a Direct queue, two-buffer flip-discard swapchain, RTV heap, per-buffer command allocators and fence synchronization, then clears and presents. Resize waits for queue idle before releasing/recreating backbuffers. Debug Layer is opt-in through SILK_D3D12_DEBUG=1.
+
+Documentation updated:
+IMPLEMENT_PLAN.md Phase 0 now builds the D3D12 target from scratch and no longer restores D3D11 source. IMPLEMENT_DETAIL.md records the bootstrap contracts and clearly labels native-d3d11-foundation function details as reference-only. SILK_REF.md records that it is an index for silk.html, not authority to copy old Native source.
+
+HTML execution points verified:
+- silk.html was scanned in full (43,937 lines; canonical blob above).
+- Main app code starts at line 38,342.
+- Stocking geometry/rise stitch construction: createLeg / riseStitches / joinKnitNormals.
+- Per fixed simulation step: dressHull.clear -> physics/deposit -> drape.step with fixed dt 1/90 s.
+- After all substeps: drape.flush once; then body matrix, strain/normals, yarn shadow and render.
+- Original HTML right-click orbit is explicitly overridden by the project requirement for camera-basis horizontal/vertical pan.
+- D3D11 foundation is only a comparison reference. No D3D11 C/HLSL source or DXBC .cso was copied. No texture has been copied yet because this bootstrap has no texture consumer.
+
+Build/verification status:
+Not compiled. This runtime has no MinGW-w64 UCRT64 GCC, DXC, Windows SDK or RTX 4060 device. scripts/build.sh, Makefile, D3D12CreateDevice, Feature Level 12_2, Shader Model 6.5, package launch, visual regression and performance are all unverified. Do not describe this code as build-passing or GPU-tested.
+
+Next work:
+1. Run bash scripts/build.sh release and verify in MSYS2 UCRT64; resolve all compile/link/import issues.
+2. On the target RTX 4060, confirm the adapter actually creates a Feature Level 12_2 device and reports SM6.5.
+3. Add DXC build-time DXIL compilation, reflection/ABI checks and root signature/PSO infrastructure.
+4. Add canonical HTML geometry fixtures and implement the body/stocking/skirt scene from HTML semantics, not copied D3D11 source.
+5. Copy only texture files shown to be required by implemented material passes; preserve executable-sibling shader/ and textures/ paths.

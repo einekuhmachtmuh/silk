@@ -1475,3 +1475,10 @@ animate(ms) 的實際順序：
 本次完整重讀 `silk.html`（43,937 lines），並聚焦 `createLeg()` 的 `transparent=true`／`DoubleSide`／`forceSinglePass=false` 材質設定、`positionCamera()` 的左右腿 renderOrder，以及 Three.js r174 `renderObject()` 的 back/front pass 語意；再對照 native rasterizer state creation、stocking draw path、shader two-sided normal、COM cleanup 和既有 per-leg index ranges。未將第三方 Three.js bundle 的實作誤稱為本專案演算法；HTML/CSS UI、base64 assets、音訊及 tear/repair 專屬路徑不屬於本次移植範圍。
 
 本次修改 `shaders/cloth_cs.hlsl`、`src/renderer.h`、`src/renderer_draw.c` 與 `tools/shadercheck.c`，並同步更新 `IMPLEMENT_DETAIL.md`、`NAMING_CONVENTIONS.md` 及本文件。`silk.html` 與 `scripts/build.sh` 未修改；`D3DCOMPILE_OPTIMIZATION_LEVEL3` 已原先套用全部 shader entrypoints。Windows UCRT64 workflow [49709531135](https://github.com/einekuhmachtmuh/silk/actions/runs/49709531135) 已成功編譯 13 個 shader、執行 WARP regression、C tests、incremental shader compilation 與 portable package。仍未執行目標 GPU frame capture、相同軌跡 screenshot comparison、GPU profiling 或 FPS benchmark，因此沒有宣稱實際 FPS 已提升。
+
+
+## 15. 本分支的索引使用界線
+
+本文件的主要用途是依函式名稱、HTML 行號與流程關係快速定位 `silk.html`；請先以 canonical HTML blob 為行為依據，再對照 IMPLEMENT_PLAN／IMPLEMENT_DETAIL 中分開標示的 reference facts 與 D3D12 requirements。文件後段出現的 `silk_geometry_*`、`silk_stitch_*`、`silk_skirt_*`、`silk_renderer_*` 等名稱，是 `native-d3d11-foundation` 參考實作的對照名稱，不能推論這些 D3D11 source 已在本分支或可直接複製。當前 target source 的實作狀態以 IMPLEMENT_DETAIL.md §20 與 LAST_WORK_REPORT.md 為準。
+
+本專案優先依 HTML 的數學輸出、幾何、畫面與互動效果建立 D3D12 實作；使用 C11／HLSL 重新建構資料布局、resource ownership 與 GPU passes。D3D11 reference 只用於縮短差異分析，不構成語意正確性或效能等價性的證明。

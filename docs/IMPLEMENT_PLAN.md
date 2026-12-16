@@ -51,11 +51,18 @@
 | 41,537–43,888 | camera、Picking、pull、physics、collider、reflex、strain、animate | 核心互動與時間資料流。 |
 | 43,889–43,937 | Cloudflare challenge／beacon | 與本專案 3D 行為無關，不移植。 |
 
-### 3.2 Native source 尚未進入目標分支
+### 3.2 Native D3D12 source 已開始從零建立
 
-目標 branch 建立於 main；目前沒有 src/、shaders/、textures/、tests/、tools/、scripts/build.sh、Makefile 或 .clang-format。D3D11 native 參考實作仍在 native-d3d11-foundation。因此第一階段必須先把 foundation source／build／tests 恢復到目標分支，重現原 D3D11 build 後才可替換 renderer。不可把 D3D11 reference code 描述成已存在於目標分支。
+目標 branch 起始時只有 docs／silk.html，沒有 Native source tree。依本次實作要求，native-d3d11-foundation 僅作為行為／資料流比較來源；不把它的 C renderer、D3D11 shader、Makefile 或 build output 複製進本分支。
 
-本計畫內對 C/HLSL 函式的評估均標明為 foundation 參考實作；將它們帶入目標 branch 後，才能在該 branch 執行 build／test。
+本次新增：
+- `src/main.c`：Win32 window 與 message/render loop。
+- `src/renderer.h`、`src/renderer.c`：D3D12 device／queue／swapchain／RTV／fence 的第一版啟動骨架。
+- `scripts/build.sh`、`Makefile`、`.clang-format`：UCRT64 build、portable package、runtime DLL import check 與 Allman／Tab 格式設定。
+
+目前 renderer 只選取非 software 的 NVIDIA adapter，要求 `D3D12CreateDevice` 成功建立 Feature Level 12_2 device，再明確查核 Feature Level 12_2 與 Shader Model 6.5；建立 Direct queue、雙 buffer flip-discard swapchain、RTV、fence，並清除／Present 畫面。它尚未建立 scene geometry、root signature、PSO、HLSL／DXIL、texture、camera、Picking 或物理系統。package 會建立 executable sibling 的 `shader/`、`textures/` 空目錄；本次尚未複製任何 texture，因為目前沒有材質取樣路徑需要它們。
+
+參考分支的 D3D11 source、SM5／DXBC `.cso` 與其測試結果均不能視為本分支的實作或驗收。後續 C／HLSL 必須依 HTML 的函式語意重新實作；只有經確認被 HTML 預設畫面實際使用的必要 texture 才可選擇性複製。
 
 ### 3.3 已查明的主要 HTML ↔ Native 落差
 
@@ -226,11 +233,11 @@ Pixel shader 必須使用 fwidth／screen derivatives 管理 knit minification�
 
 ## 8. Implementation phases and gates
 
-### Phase 0 — Restore D3D11 foundation baseline
+### Phase 0 — Construct the native D3D12 baseline from scratch
 
-恢復 foundation src／shaders／textures／tests／tools／scripts/build.sh／Makefile／.clang-format。確認 UCRT64 build、shadercheck、stitch／wool／resource／geometry／pick tests、package、MSYS2 DLL import check 全部通過。本階段不轉換 renderer。
+不恢復或複製 D3D11 foundation source。從零建立 C11／MinGW-w64 UCRT64 build 與 portable package，先實作 Win32 window、NVIDIA hardware-adapter selection、Feature Level 12_2／Shader Model 6.5 查核、Direct command queue、雙 buffer flip-discard swapchain、RTV、frame fence、resize 與 clear／Present。D3D12 Debug Layer 預設關閉；只有明確設定 `SILK_D3D12_DEBUG=1` 才嘗試啟用。接著才增加 DRED、DXC／DXIL、root signature、PSO 與真正的 scene rendering。不得把建立空的 sibling folder 說成資產載入已完成。
 
-**Gate：** bash scripts/build.sh release／verify 可重現；package 離開 MSYS2 terminal 仍能從 executable sibling folders 載入資產。
+**Gate：** 在 MSYS2 UCRT64 執行 `bash scripts/build.sh release` 與 `verify`；確認 portable executable 不匯入 MSYS2／MinGW runtime DLL，且離開 MSYS2 terminal 可啟動。RTX 4060 實機必須由 driver 明確回報 FL12_2／SM6.5；未在目標機執行前不得標示通過。
 
 ### Phase 1 — HTML ↔ Native function oracle
 
@@ -238,11 +245,11 @@ Pixel shader 必須使用 fwidth／screen derivatives 管理 knit minification�
 
 **Gate：** 每項功能都有來源位置、公式／資料流、邊界條件、輸出比較；未通過不可進 D3D12 port。
 
-### Phase 2 — D3D12 device／diagnostic skeleton
+### Phase 2 — Complete D3D12 device validation and diagnostics
 
-DXGI enumeration，query FL12_2／SM6.5／options；建立 device、direct queue、fence、swapchain、RTV／DSV、descriptor heaps、root signature、minimal PSO、timestamp、debug layer／DRED。先繪製 opaque baseline mesh。
+在 Phase 0 啟動骨架上補齊 adapter／driver identification、D3D12 options 與 wave capability query、DRED breadcrumbs／page fault、device-removal recovery diagnostics、timestamp query heap、descriptor/root-signature layout、minimal graphics PSO 與 GPU validation。Render target／depth target formats 需與後續 shader pipeline 共用一致規格。
 
-**Gate：** RTX 4060 driver 回報 FL12_2；DXIL／PSO／resize／device-removal diagnostics 正常。未回報 12_2 即正式 target failure。
+**Gate：** RTX 4060 實機 driver 回報 FL12_2／SM6.5；DRED／resize／device-removal diagnostics 能指出 API、階段、HRESULT、adapter／driver、resource 與 fence。未回報 12_2 即正式 target failure。
 
 ### Phase 3 — Graphics pipeline
 
@@ -290,7 +297,7 @@ Tolerance 必須按欄位訂定。若無法證明等價，採用數學語意清�
 
 ## 10. 本次未執行事項
 
-本次已覆蓋並核實 HTML，完成原始碼分析與文件規劃；尚未恢復 Native source tree、修改 C/HLSL、執行 scripts/build.sh、DXC、DXIL validation、WARP、D3D12 device、PIX 或 RTX 4060 benchmark。沒有任何已實測的 D3D12 correctness／performance 結論。
+本次新增 Win32／D3D12 啟動骨架與 UCRT64 build/package script，但執行環境沒有 MinGW-w64 UCRT64 GCC、DXC、Windows SDK 或可供建立 device 的 RTX 4060；因此未執行 `scripts/build.sh`，也沒有宣稱 C 程式已編譯、D3D12 device 已建立或 package 可執行。尚未建立 HLSL／DXIL、PSO、geometry、textures、GPU simulation、Picking、camera control、yarn shadow、裙擺物理、tests、PIX capture 或效能 benchmark。此階段只有靜態 source／header 對照，沒有 runtime correctness／performance 結論。
 
 ## 11. 官方技術來源與 repository 來源
 

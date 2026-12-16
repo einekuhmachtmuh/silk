@@ -402,9 +402,11 @@ dy 的符號按 Windows pointer y-down convention 決定。此 pan 只更新 cam
 
 Position、normal、coverage、depth、state index 使用不同 tolerance。離散拓樸與 pass order 比較 exact；浮點 geometry 記錄 max absolute 與 RMS；normal 使用 angular error；影像用固定 render settings／ROI diff。Tolerance 未經測試前不得在文件寫死為已通過。
 
-## 12. 尚未完成
+## 12. 本階段完成與尚未完成
 
-本次已完成 canonical HTML 覆蓋與文件深化；沒有修改任何 C／HLSL source，也沒有恢復 D3D11 source tree。未執行 scripts/build.sh、DXC、DXIL validation、WARP、D3D12 device、PIX、visual regression 或 RTX 4060 benchmark。本文中的 D3D12 function/kernel/resource descriptions 仍是實作規格，不是已測得結果。
+本次已從零新增第一版 Win32／D3D12 啟動程式：`src/main.c`、`src/renderer.h`、`src/renderer.c`；新增 `scripts/build.sh`、`Makefile`、`.clang-format`。啟動流程為 Win32 window → NVIDIA 非 software adapter enumeration → Feature Level 12_2 device creation／feature query → Shader Model 6.5 query → Direct queue／fence → two-buffer flip-discard swapchain／RTV → clear／Present。Resize 會先等待 GPU idle 再釋放 backbuffers 與呼叫 ResizeBuffers；frame allocator 依 swapchain backbuffer index 與 fence 重用。
+
+這是啟動骨架，不是完整 3D renderer。尚無 root signature／PSO／shader／geometry／texture／camera／Picking／simulation／worker pool／DRED／PIX。build script 與 Makefile 尚未在 UCRT64 環境執行；本次工作環境沒有 MinGW UCRT64 GCC、DXC、Windows SDK 或 RTX 4060，故所有 compile、device、package 與效能驗收均未完成。
 
 
 ## 13. HTML app function → Native function contract index
@@ -475,7 +477,7 @@ Position、normal、coverage、depth、state index 使用不同 tolerance。離�
 
 ## 14. Foundation Native C/HLSL function responsibilities
 
-本節列出目前 source 中確實存在的函式責任，不代表 D3D11 implementation 已與 HTML 完全等價。
+本節列出 `native-d3d11-foundation` reference branch 中確實存在的函式責任，僅供 HTML ↔ Native 差異核對；不代表這些 C／HLSL source 已存在於 D3D12 target branch，也不表示應直接複製。D3D12 target 的 source 必須依 HTML 行為重新設計／實作。
 
 ### 14.1 geometry.c
 
@@ -584,7 +586,7 @@ D3D12 的 Graphics／Compute PSO descriptor 使用 D3D12_SHADER_BYTECODE，其�
 
 ### 17.2 Build-time DXIL 產物流程
 
-目前 target branch 尚無 scripts/build.sh、Makefile、src/、shaders/ 或 textures/。native-d3d11-foundation 參考分支的 tools/shadercheck.c 實際使用 D3DCompileFromFile，targets 為 vs_5_0、ps_5_0、cs_5_0，輸出 .cso；這是 D3D11 Shader Model 5.0 參考流程，不是 D3D12 DXIL pipeline。恢復 source 時應保留 UCRT64／package／獨立執行檢查的有效部分，但不能把舊 .cso 改名為 .dxil 或交給 D3D12。
+target branch 現已具備 `scripts/build.sh`、`Makefile`、`src/main.c`、`src/renderer.c` 與 `src/renderer.h` 的第一版 C11 UCRT64／Win32／D3D12 啟動骨架；目前尚無 `shaders/`、HLSL source 或 DXIL 產物。接下來要在本分支建立 DXC build rules、DXIL validation／reflection 與 ABI manifest。native-d3d11-foundation 參考分支的 `tools/shadercheck.c` 使用 D3DCompileFromFile，targets 為 vs_5_0、ps_5_0、cs_5_0，輸出 `.cso`；它是 D3D11 Shader Model 5.0／DXBC，不是 D3D12 DXIL。不可把舊 `.cso` 改名為 `.dxil`、交給 D3D12 或複製 D3D11 shader compiler 作為 target pipeline。
 
 預定 build 流程：
 
@@ -702,3 +704,34 @@ DressHull contact grid 在 HTML 中由 Y=144、A=128 及閉合邊界配置而來
 9. **CUDA GPU Compute Capability** — NVIDIA Developer，官方頁未標示個人作者。 https://developer.nvidia.com/cuda/gpus
 10. **2.3. Writing SIMT Kernels** — NVIDIA CUDA Programming Guide，章節 2.3.4.2 Shared Memory Access Patterns。 https://docs.nvidia.com/cuda/cuda-programming-guide/02-basics/writing-cuda-kernels.html
 11. **Writing mathematical expressions** — GitHub Docs，官方頁未標示個人作者。 https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions
+
+
+## 20. Target branch：native D3D12 bootstrap 實作狀態
+
+### 20.1 本次新增檔案與責任
+
+| 檔案 | 實作責任 | 目前界線 |
+|---|---|---|
+| `src/main.c` | Win32 class／window、message pump、resize event、render loop、錯誤 dialog | 尚無 camera／mouse input／scene |
+| `src/renderer.h` | Renderer C interface、resource owner 欄位、FL12_2／SM6.5 target constants | COM object lifetime 由 renderer module 管理 |
+| `src/renderer.c` | NVIDIA hardware adapter selection、D3D12 device／feature query、Direct queue、fence、flip-discard swapchain、RTV、clear／Present、resize／shutdown | 尚無 scene resource、root signature、PSO、DRED、timestamp、shader |
+| `scripts/build.sh` | 僅接受 MSYS2 UCRT64；檢查 gcc／make／objdump 與 x86_64-w64-mingw32 target；提供 release／verify／clean | DXC 尚未加入，因 HLSL 尚不存在 |
+| `Makefile` | C11／O3 build、static GCC runtime、D3D12／DXGI link、dist package、runtime DLL import check | package 目前只建立空的 shader／textures sibling folders |
+| `.clang-format` | LLVM base、Tab、Allman、120 columns | 與 docs/NAMING_CONVENTIONS.md 一併使用 |
+
+### 20.2 Device 與 frame lifecycle
+
+1. `CreateDXGIFactory2` 後 enumerate DXGI adapters；只接受 VendorId `0x10DE` 且非 software adapter。此版不回退 WARP。
+2. `D3D12CreateDevice` 的 minimum feature level 設為數值 `0xc200`（D3D_FEATURE_LEVEL_12_2）；再用 `D3D12_FEATURE_FEATURE_LEVELS` 查核，並以 `D3D12_FEATURE_SHADER_MODEL` 要求 `0x65`（Shader Model 6.5）。這只代表程式採嚴格拒絕條件，不代表 RTX 4060 driver 已在實機通過。
+3. 建立單一 Direct queue、每個 swapchain backbuffer 一個 command allocator、一個共用 graphics command list、單一 fence/event。
+4. 建立 two-buffer `DXGI_SWAP_EFFECT_FLIP_DISCARD` swapchain、RTV descriptor heap 與 backbuffer references。
+5. 每 frame 取得當前 backbuffer index，等待其 fence value，reset 對應 allocator／command list，執行 PRESENT → RENDER_TARGET → PRESENT transitions，clear，close，execute，Present，再 signal fence。這個 frame fence ring 是之後多 frame-in-flight 的初始基線；GPU timestamp 與多 queue 尚未加入。
+6. Resize 前 signal／wait queue idle，release 所有 backbuffer references，呼叫 ResizeBuffers，重建 RTV；shutdown 等待 queue idle 後按 COM ownership 逆序 release。
+7. D3D12 Debug Layer 預設不開；只有 `SILK_D3D12_DEBUG=1` 才要求 `D3D12GetDebugInterface`。Release 正常路徑不因 Debug Layer 增加 validation overhead。
+
+### 20.3 已知未驗證風險與下一步
+
+- MinGW-w64 UCRT64 compile／link 尚未執行；實際安裝的 headers／import libraries 仍需在目標環境驗證，特別是 `-ld3d12`、`-ldxgi`、`-ldxguid` 與 feature-query definitions。
+- `D3D12CreateDevice` 要求 FL12_2 並不替代 RTX 4060 實機 driver test；沒有實機成功 log 前，不可將 target capability gate 標示為通過。
+- 現在畫面只有 clear color；不存在任何可供視覺比對的模型或 material。也尚未複製 textures，因本次無 texture consumer。
+- 下一個可驗證工作應是 UCRT64 build／portable package smoke test；通過後再建立 D3D12 shader compilation pipeline，之後才開始 HTML profile／geometry fixtures。不得先複製 D3D11 renderer／shader 以製造看似完整的 tree。
