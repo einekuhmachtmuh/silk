@@ -544,7 +544,7 @@ Makefile 將 C source 編成 silk_native.exe，編譯 flags 包含 C11、O3、Wa
 
 `tests/result/test11_3.png` 的釋放後形狀包含拉扯中心局部突起／折角，以及周圍可辨識的回彈邊界。先比較舊 `native-d3d11-stable-0.0`：該分支尚無目前的 own/peer radial collision 與 face-interior correction，故不能把舊分支外觀直接當成物理正確基準，也沒有回退整個 Chapter 12 的理由。
 
-**已證明的幾何缺陷**：HTML `clearPatchFaces()` 會依 face row/column 及 AB→AC→AD→ABD→ACD 五個 samples 順序立即修改 sample 的來源頂點；後續 sample 讀取先前修改後的位置。Native 舊實作卻由 per-particle gather 以同一 source snapshot 累加 correction，重疊 penetration samples 不能看到之前的 vertex movement，可能反覆套用過時修正，這是可由程式流程直接證明的 solver 語意缺陷。本次只替換 face-correction ordering：一個 GPU invocation 依 HTML 順序原地讀寫當前 particle UAV；普通 spring integration 仍保留 GPU ping-pong，其他 Chapter 12 已完成項目不回退。
+**已證明的幾何缺陷**：HTML `clearPatchFaces()` 會依 face row/column 及 AB→AC→AD→ABD→ACD 五個 samples 順序立即修改 sample 的來源頂點；後續 sample 讀取先前修改後的位置。Native 舊實作卻由 per-particle gather 以同一 source snapshot 累加 correction，重疊 penetration samples 不能看到之前的 vertex movement，可能反覆套用過時修正，這是可由程式流程直接證明的 solver 語意缺陷。本次只替換 face-correction ordering：每一輪 face pass 由一個 GPU invocation 依 HTML 順序原地讀寫當前 particle UAV，renderer 隨後 parallel-project patch nodes，最多三輪；普通 spring integration 仍保留 GPU ping-pong，其他 Chapter 12 已完成項目不回退。
 
 **回彈阻尼**：針織物研究支持 elastane knit 在 loading/unloading 循環下有 hysteresis、方向性與條件相關的 residual elongation；並不支持「真正絲襪卸載後必定零時間復位」。現有普通 patch release damping 12.55 無法針對離散 grid 的高頻局部 mode 作獨立控制。現在將 release 改為 Rayleigh damping `$`\gamma(\lambda)=\alpha+\beta\lambda`$`，令 `$`\alpha=2\sqrt{k}`$`、`$`\beta=(2\sqrt{k+8c}-2\sqrt{k})/8`$`；這使 graph Laplacian 的低頻與最高頻端點 mode 取得 critical-damping coefficient，減少局部高頻回彈，同時避免把低頻整體回復套用最高頻阻尼。它是數值 damping approximation，並非用本專案 120D 褲襪樣本實測的 material parameter。held damping 與 rise stitch damping 不變。
 
@@ -594,7 +594,7 @@ Shader build-time compilation 的官方依據：Microsoft Learn, [Compiling Shad
 1. **畫面等價**：per-leg yaw ordering 與 DoubleSide back/front pass 已依 HTML draw semantics 實作；但沒有逐相機角度截圖比對，material coverage、pile density、hem shadow、close-up texture quality 與兩個面向的實際 alpha 疊色仍未驗證。
 2. **物理等價**：新增 WARP regression 比對合成多重重疊 face samples 的 serial correction position／velocity，並檢查 release damping base equation；仍未對真實 pose 每個 1/90 s state 做 reference/native position、velocity、contact field、normal、stretch、render vertex numerical diff。也未以目標 GPU 重拍 `test11_3.png` 的相同相機與拖曳軌跡。
 3. **效能最大化**：沒有 GPU timestamp、CPU profiler、draw/dispatch cost、bandwidth 或 frame-time benchmark。D3D threading feature flags 被查詢不等於已利用 command-list concurrency。
-4. **UCRT／獨立執行**：可直接取得的 Windows UCRT64 Actions run #739（run `49685788121`）對較早 commit `f260c5e1c32d5f580fad733ced29b54e2e34c204` 失敗於 HLSL compile：FXC 回報 X3511（forced to unroll loop, but unrolling failed），因此該 run 沒有完成 release build、WARP regressions 或 packaging。之後 branch 將 face correction 改回每輪分開 dispatch 的三階段流程；但目前 source HEAD `f02bbad60d638c3246140c10725a49803ac57482` 沒有可取得的對應 workflow result，故不能宣稱最新版本 build/WARP 已通過。`make verify` 與 DLL import scan 也未在這個 run 中完成。
+4. **UCRT／獨立執行**：可直接取得的 Windows UCRT64 Actions run #739（run `49685788121`）對較早 commit `f260c5e1c32d5f580fad733ced29b54e2e34c204` 失敗於 HLSL compile：FXC 回報 X3511（forced to unroll loop, but unrolling failed），因此該 run 沒有完成 release build、WARP regressions 或 packaging。之後 branch 將 face correction 改回每輪分開 dispatch 的三階段流程；但目前 source snapshot `f02bbad60d638c3246140c10725a49803ac57482` 沒有可取得的對應 workflow result，故不能宣稱最新版本 build/WARP 已通過。`make verify` 與 DLL import scan 也未在這個 run 中完成。
 5. **完整例外／錯誤覆蓋**：已看到多數核心 D3D/WIC/scene errors 的記錄路徑，但仍有 Win32 API 詳細錯誤、geometry 局部失敗傳遞及全面 data validation 的缺口。
 
 ## 14. Source index
