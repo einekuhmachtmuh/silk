@@ -652,3 +652,29 @@ Shader build-time compilation 的官方依據：Microsoft Learn, [Compiling Shad
 - [SILK_REF.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_REF.md)
 - [NAMING_CONVENTIONS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md)
 - [GITHUB_MARKDOWN_LATEX_RULES.txt](https://github.com/einekuhmachtmuh/silk/blob/5f71dc5ee2429cd340b59ebfccd23b23a471baf1/docs/GITHUB_MARKDOWN_LATEX_RULES.txt)
+
+
+### 本次幾何靜態核對：test10_1／test10_2（2026-12-16）
+
+本次核對基準為 branch HEAD `141198cb34ffaeb3cd0581119c57120c71e805e1`。核對原始頁面 `silk.html` 的 `grid()`、`legPoint()`、`tightsGeometry()`、`tightsSupport()`、`createLeg()`、`modalBriefs`，以及 native `geometry.c` 的 `silk_geometry_append_mesh()`、`silk_geometry_sample_leg_point()`、`silk_geometry_sample_tights_point()`、`silk_geometry_sample_tights_support()`、`silk_geometry_sample_mesh_triangle()`、`silk_geometry_build_body()`、`silk_geometry_build_stockings()`、`silk_geometry_build_briefs()`。
+
+#### 已核實的對應
+
+1. **Skin chart**：兩邊均為每腿 U=128、V=140，頂點數為 129×141。每 quad 使用相同對角線，三角形索引均為 `(a,a+1,b+1)`、`(a,b+1,b)`。medial saddle face exclusion 的 cell-center 判斷亦相同：HTML 的 `side * sin(chartAngle) < -sqrt(1/2)` 對應 C 的 `leg_side * sinf(chart_angle) < -SILK_GEOMETRY_SQRT_HALF`。skin vertex 均由 course height 與 `legPoint`／`silk_geometry_sample_leg_point` 產生。
+2. **Skin surface**：arch offset、anterior fairing、inguinal recess、posterior seat/fold、stance height 與 section slice 的主要計算式有對應。C 的 arch correction 多一個 `r > 1e-8` 防止除零 guard；這是退化輸入保護，不能單獨視為造成一般可見區域穿出的證據。
+3. **Stocking surface**：兩邊均先將 chart height 經 course-height／rise-height 映射，再在低位使用 leg surface gap=0.004，高位使用 saddle/tights support；support 的 finite-difference tangent、normal orientation、seam blending、anterior normal blending、0.004 base offset、over-brief offset 及 inguinal adjustment 均有對應。
+4. **Brief fitted surface**：HTML `fittedTriangle()` 與 C `silk_geometry_sample_mesh_triangle()` 使用相同兩種 triangle selection、相同 barycentric weights、相同 interpolated vertex normal、welded centerline normal-x attenuation 與 ease displacement。HTML 的 brief panels、saddle joins、under-gusset、waist/leg binding 及鄰域法線處理，在 C `silk_geometry_build_briefs()` 中均有對應的建構階段。
+
+#### 發現的靜態差異與影響範圍
+
+HTML `tightsGeometry()` 在建立 vertex 時，對 `abs(theta) > saddleAngle + 1e-5` 且位於 saddle start row 以上的 chart vertices，將 position 設為零向量；native `silk_geometry_sample_tights_point()` 仍會為這些位置計算 tights support。兩邊隨後均依同一 medial face exclusion 規則不建立該區域的 triangles。就目前索引拓樸而言，這些 native vertices 不屬於可見 stocking triangles；rise bridge 只連接明確選出的 seam stations。因此目前沒有證據顯示這項差異能直接造成 test10_1／test10_2 的可見皮膚或 briefs 穿出。它仍是 particle state 的差異，若未來有全粒子運算讀取未被索引引用的 vertices，應另行確認其影響。
+
+#### 尚未證明的事項與修正決策
+
+- GitHub 目錄索引確認 `tests/result/test10_1.png`、`test10_2.png` 存在，但目前可用的 GitHub file connector 無法讀取這兩個 PNG 的 binary bytes；嘗試透過 GitHub blob／contents API 取得時，connector 拒絕非 UTF-8 binary response。因此本次**沒有實際檢視兩張截圖的像素，也沒有量測畫面中的穿出位置**。
+- 本次靜態核對尚未對 HTML／C 兩邊的所有 skin、stocking、brief vertices 與 triangle indices 執行逐點數值 diff，也未建立局部 triangle-to-triangle signed-distance／intersection test。上述函式對應是 source-level comparison，不等同於完整幾何等價證明。
+- `tests/debug-run.log` 是執行效能與初始化 log，不包含 test10_1／test10_2 對應的相機、姿態、GPU particle snapshot 或幾何座標，因此不能由此反推出穿出三角形。
+- 目前沒有可證明的可見幾何錯誤可支持修改 vertex position、加大 stocking offset、改動 briefs fit 或更改 face topology。為避免以任意偏移掩蓋問題，本次沒有修改 `src/`、`shaders/` 或 mesh 生成公式。
+- 因未取得 PNG binary，也未在本次環境實際執行 MSYS2 UCRT64 的 `bash scripts/build.sh`，不能宣稱已完成 test10_1／test10_2 的修復或 build/runtime 驗證。
+
+下一步若要完成根因定位，需先取得兩張 PNG 可讀取的 binary／附件，並在相同相機姿態下輸出兩邊對應的 skin、stocking、brief mesh positions 與 indices；針對大腿內側與 posterior brief 區域建立局部 triangle proximity/intersection report，確認是哪一層的 signed separation 變成負值，再只修正產生該差異的幾何函式。任何修正都必須同步檢查 body normals、stocking rest particles、stock attributes、stitch representatives、leg colliders、brief fitted surface、skirt collision hull 及 picking 依賴，並由 UCRT64 build/tests 與同姿態重拍結果驗證。
