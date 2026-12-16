@@ -76,3 +76,10 @@ Final Windows UCRT64 CI run 49728898504 (job 153190006895) is completed successf
 Work unit completed:
 Rewrote docs/LAST_WORK_REPORT.md completely for this session (commit e99f9ac1355f80e9c7896b8178db71844388f060). The report records the HTML application flow, D3D11 reference mismatches, source and workflow commits, successful UCRT64 CI run 49728898504, artifact 16966538430, and explicit limits: no GUI launch outside MSYS2 and no RTX 4060 runtime/device/performance validation.
 Current status: Windows UCRT64 compile/link/package/import/layout gate passed. Manual portable launch and RTX 4060 FL12_2/SM6.5 gate remain outstanding. D3D12 branch still only has clear/present bootstrap and has no scene/shader/simulation yet.
+
+
+2026-12-16 Asia/Taipei
+Work unit completed:
+Hardened D3D12 fence waiting in src/renderer.c. The previous silk_renderer_wait_for_fence checked GetCompletedValue for UINT64_MAX only before blocking, then returned success as soon as the Win32 event woke. The separate silk_renderer_wait_idle duplicated SetEventOnCompletion/WaitForSingleObject and did not inspect the fence completion value or device-removal sentinel.
+Added silk_renderer_report_device_removed to retrieve ID3D12Device::GetDeviceRemovedReason when GetCompletedValue returns UINT64_MAX. silk_renderer_wait_for_fence now validates the completion value both before and after the event wait, rejects an event wake that has not reached the requested value, and reports a meaningful Win32 wait failure HRESULT. silk_renderer_wait_idle now signals the queue and delegates to this single checked wait path. Normal command order, fence values, frame-in-flight count, swapchain behavior and GPU workload are unchanged.
+Source commits: bb7959485e0b783d2ad5a58c34670fd572a4f59d; formatting clarification commit 744862cb08bf9134e2361e774c1ce970da47d0e7. Windows UCRT64 CI result is pending; no runtime/GPU result is claimed.
