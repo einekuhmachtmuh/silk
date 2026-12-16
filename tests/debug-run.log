@@ -1,0 +1,169 @@
+Silk WIC: loaded skin dermis texture (768x768, generated mip chain).
+Silk WIC: loaded skin grain texture (192x192, generated mip chain).
+Silk WIC: loaded skin photo texture (256x512, generated mip chain).
+Silk D3D11.1: FL=11_1, commandLists=0, concurrentCreates=1, particles=36378
+[PERF][CPU] aggregated timings (ms; each sample is one measured scope):
+[PERF][CPU] scene.arch_offsets.cpu                 n=1 avg=   0.709 min=   0.709 max=   0.709 total=    0.709
+[PERF][CPU] scene.jobs_init.cpu                    n=1 avg=   0.183 min=   0.183 max=   0.183 total=    0.183
+[PERF][CPU] scene.body_geometry.cpu                n=1 avg=  72.618 min=  72.618 max=  72.618 total=   72.618
+[PERF][CPU] scene.stockings_geometry.cpu           n=1 avg= 134.843 min= 134.843 max= 134.843 total=  134.843
+[PERF][CPU] scene.jobs_wait.cpu                    n=1 avg= 135.729 min= 135.729 max= 135.729 total=  135.729
+[PERF][CPU] scene.briefs_geometry.cpu              n=1 avg= 148.096 min= 148.096 max= 148.096 total=  148.096
+[PERF][CPU] scene.skirt_geometry.cpu               n=1 avg= 607.447 min= 607.447 max= 607.447 total=  607.447
+[PERF][CPU] scene.leg_colliders.cpu                n=1 avg=  84.204 min=  84.204 max=  84.204 total=   84.204
+[PERF][CPU] scene.stitch_topology.cpu              n=1 avg=  25.536 min=  25.536 max=  25.536 total=   25.536
+[PERF][CPU] scene.stock_attributes.cpu             n=1 avg=   3.545 min=   3.545 max=   3.545 total=    3.545
+[PERF][CPU] startup.scene_build.cpu                n=1 avg=1005.482 min=1005.482 max=1005.482 total= 1005.482
+[PERF][CPU] startup.renderer_init.cpu              n=1 avg= 380.969 min= 380.969 max= 380.969 total=  380.969
+[PERF][CPU] main.message_pump.cpu                  n=120 avg=   0.159 min=   0.002 max=   3.188 total=   19.056
+[PERF][CPU] skirt.mesh_flush.cpu                   n=120 avg=  17.153 min=   0.000 max=  29.994 total= 2058.411
+[PERF][CPU] scene.skirt_update.cpu                 n=120 avg=  22.659 min=   0.001 max=  34.562 total= 2719.126
+[PERF][CPU] renderer.solid_submit.cpu              n=240 avg=   0.061 min=   0.004 max=   5.463 total=   14.589
+[PERF][CPU] renderer.textile_submit.cpu            n=480 avg=   0.008 min=   0.002 max=   0.337 total=    3.776
+[PERF][CPU] renderer.stocking_leg_submit.cpu       n=240 avg=   0.003 min=   0.001 max=   0.180 total=    0.769
+[PERF][CPU] renderer.frame_submit.cpu              n=120 avg=   0.539 min=   0.103 max=   7.494 total=   64.700
+[PERF][CPU] renderer.present.cpu                   n=120 avg=   1.229 min=   0.281 max=  17.980 total=  147.449
+[PERF][CPU] frame.renderer_draw.cpu                n=120 avg=   1.771 min=   0.417 max=  18.258 total=  212.480
+[PERF][CPU] skirt.fixed_step.cpu                   n=263 avg=   2.510 min=   0.003 max=   3.815 total=  660.205
+[PERF][CPU] renderer.skirt_upload_submit.cpu       n=110 avg=   0.384 min=   0.313 max=   1.193 total=   42.232
+[PERF][CPU] aggregated timings (ms; each sample is one measured scope):
+[PERF][CPU] main.message_pump.cpu                  n=120 avg=   0.167 min=   0.002 max=   1.644 total=   20.061
+[PERF][CPU] skirt.fixed_step.cpu                   n=276 avg=   2.503 min=   0.003 max=   5.589 total=  690.694
+[PERF][CPU] skirt.mesh_flush.cpu                   n=120 avg=  17.701 min=   0.000 max=  37.187 total= 2124.114
+[PERF][CPU] scene.skirt_update.cpu                 n=120 avg=  23.460 min=   0.001 max=  50.333 total= 2815.254
+[PERF][CPU] renderer.skirt_upload_submit.cpu       n=111 avg=   0.361 min=   0.314 max=   0.526 total=   40.068
+[PERF][CPU] renderer.solid_submit.cpu              n=240 avg=   0.027 min=   0.004 max=   0.082 total=    6.486
+[PERF][CPU] renderer.textile_submit.cpu            n=480 avg=   0.005 min=   0.003 max=   0.030 total=    2.326
+[PERF][CPU] renderer.stocking_leg_submit.cpu       n=240 avg=   0.002 min=   0.001 max=   0.015 total=    0.584
+[PERF][CPU] renderer.frame_submit.cpu              n=120 avg=   0.432 min=   0.071 max=   0.674 total=   51.872
+[PERF][CPU] renderer.present.cpu                   n=120 avg=   1.157 min=   0.263 max=  17.421 total=  138.892
+[PERF][CPU] frame.renderer_draw.cpu                n=120 avg=   1.592 min=   0.363 max=  17.566 total=  191.049
+[PERF][CPU] aggregated timings (ms; each sample is one measured scope):
+[PERF][CPU] main.message_pump.cpu                  n=120 avg=   0.368 min=   0.002 max=  17.332 total=   44.101
+[PERF][CPU] skirt.fixed_step.cpu                   n=288 avg=   2.653 min=   2.240 max=   5.073 total=  764.147
+[PERF][CPU] skirt.mesh_flush.cpu                   n=120 avg=  18.669 min=  16.913 max=  37.473 total= 2240.234
+[PERF][CPU] scene.skirt_update.cpu                 n=120 avg=  25.041 min=  21.555 max=  44.267 total= 3004.874
+[PERF][CPU] cloth.integration_submit.cpu           n=386 avg=   0.009 min=   0.001 max=   0.387 total=    3.290
+[PERF][CPU] cloth.face_correction_submit.cpu       n=192 avg=   0.070 min=   0.044 max=   0.177 total=   13.423
+[PERF][CPU] cloth.fixed_step_submit.cpu            n=193 avg=   0.095 min=   0.049 max=   1.005 total=   18.366
+[PERF][CPU] renderer.skirt_upload_submit.cpu       n=120 avg=   0.439 min=   0.293 max=   0.899 total=   52.622
+[PERF][CPU] renderer.solid_submit.cpu              n=240 avg=   0.027 min=   0.004 max=   0.136 total=    6.502
+[PERF][CPU] renderer.textile_submit.cpu            n=480 avg=   0.005 min=   0.002 max=   0.025 total=    2.273
+[PERF][CPU] renderer.stocking_leg_submit.cpu       n=240 avg=   0.002 min=   0.001 max=   0.017 total=    0.558
+[PERF][CPU] renderer.frame_submit.cpu              n=120 avg=   0.686 min=   0.394 max=   1.817 total=   82.277
+[PERF][CPU] renderer.present.cpu                   n=120 avg=   0.460 min=   0.346 max=   0.821 total=   55.250
+[PERF][CPU] frame.renderer_draw.cpu                n=120 avg=   1.148 min=   0.817 max=   2.178 total=  137.769
+[PERF][CPU] aggregated timings (ms; each sample is one measured scope):
+[PERF][CPU] main.message_pump.cpu                  n=120 avg=   0.440 min=   0.002 max=  20.935 total=   52.852
+[PERF][CPU] skirt.fixed_step.cpu                   n=301 avg=   2.684 min=   2.229 max=   4.934 total=  807.932
+[PERF][CPU] skirt.mesh_flush.cpu                   n=120 avg=  19.255 min=  16.661 max=  33.120 total= 2310.637
+[PERF][CPU] scene.skirt_update.cpu                 n=120 avg=  25.992 min=  21.465 max=  38.613 total= 3119.054
+[PERF][CPU] renderer.skirt_upload_submit.cpu       n=120 avg=   0.473 min=   0.292 max=   0.968 total=   56.820
+[PERF][CPU] renderer.solid_submit.cpu              n=240 avg=   0.035 min=   0.004 max=   1.615 total=    8.462
+[PERF][CPU] renderer.textile_submit.cpu            n=480 avg=   0.006 min=   0.002 max=   0.227 total=    2.845
+[PERF][CPU] renderer.stocking_leg_submit.cpu       n=240 avg=   0.003 min=   0.001 max=   0.044 total=    0.619
+[PERF][CPU] renderer.frame_submit.cpu              n=120 avg=   0.718 min=   0.390 max=   3.623 total=   86.148
+[PERF][CPU] renderer.present.cpu                   n=120 avg=   0.494 min=   0.323 max=   0.958 total=   59.281
+[PERF][CPU] frame.renderer_draw.cpu                n=120 avg=   1.214 min=   0.821 max=   4.583 total=  145.728
+[PERF][CPU] cloth.integration_submit.cpu           n=294 avg=   0.006 min=   0.002 max=   0.126 total=    1.773
+[PERF][CPU] cloth.face_correction_submit.cpu       n=146 avg=   0.081 min=   0.045 max=   0.265 total=   11.784
+[PERF][CPU] cloth.fixed_step_submit.cpu            n=147 avg=   0.103 min=   0.049 max=   0.578 total=   15.145
+[PERF][CPU] aggregated timings (ms; each sample is one measured scope):
+[PERF][CPU] main.message_pump.cpu                  n=120 avg=   0.111 min=   0.003 max=   0.594 total=   13.299
+[PERF][CPU] skirt.fixed_step.cpu                   n=263 avg=   2.436 min=   2.232 max=   3.224 total=  640.583
+[PERF][CPU] skirt.mesh_flush.cpu                   n=120 avg=  17.650 min=  16.861 max=  22.480 total= 2117.954
+[PERF][CPU] scene.skirt_update.cpu                 n=120 avg=  22.991 min=  21.474 max=  34.065 total= 2758.932
+[PERF][CPU] renderer.skirt_upload_submit.cpu       n=120 avg=   0.345 min=   0.312 max=   0.594 total=   41.445
+[PERF][CPU] renderer.solid_submit.cpu              n=240 avg=   0.025 min=   0.004 max=   0.087 total=    6.081
+[PERF][CPU] renderer.textile_submit.cpu            n=480 avg=   0.005 min=   0.003 max=   0.052 total=    2.186
+[PERF][CPU] renderer.stocking_leg_submit.cpu       n=240 avg=   0.002 min=   0.001 max=   0.007 total=    0.524
+[PERF][CPU] renderer.frame_submit.cpu              n=120 avg=   0.437 min=   0.393 max=   0.724 total=   52.381
+[PERF][CPU] renderer.present.cpu                   n=120 avg=   0.493 min=   0.379 max=   0.714 total=   59.185
+[PERF][CPU] frame.renderer_draw.cpu                n=120 avg=   0.932 min=   0.816 max=   1.278 total=  111.862
+[PERF][CPU] aggregated timings (ms; each sample is one measured scope):
+[PERF][CPU] main.message_pump.cpu                  n=120 avg=   0.298 min=   0.001 max=  15.516 total=   35.730
+[PERF][CPU] skirt.fixed_step.cpu                   n=269 avg=   2.493 min=   0.005 max=   7.753 total=  670.715
+[PERF][CPU] skirt.mesh_flush.cpu                   n=120 avg=  17.383 min=   0.000 max=  23.141 total= 2085.994
+[PERF][CPU] scene.skirt_update.cpu                 n=120 avg=  22.976 min=   0.000 max=  37.247 total= 2757.150
+[PERF][CPU] renderer.skirt_upload_submit.cpu       n=115 avg=   0.390 min=   0.292 max=   1.024 total=   44.857
+[PERF][CPU] renderer.solid_submit.cpu              n=240 avg=   0.027 min=   0.003 max=   0.115 total=    6.371
+[PERF][CPU] renderer.textile_submit.cpu            n=480 avg=   0.005 min=   0.002 max=   0.027 total=    2.206
+[PERF][CPU] renderer.stocking_leg_submit.cpu       n=240 avg=   0.003 min=   0.001 max=   0.046 total=    0.613
+[PERF][CPU] renderer.frame_submit.cpu              n=120 avg=   0.523 min=   0.051 max=   1.295 total=   62.747
+[PERF][CPU] renderer.present.cpu                   n=120 avg=   0.918 min=   0.207 max=  19.140 total=  110.165
+[PERF][CPU] frame.renderer_draw.cpu                n=120 avg=   1.443 min=   0.260 max=  19.286 total=  173.187
+[PERF][CPU] cloth.integration_submit.cpu           n=132 avg=   0.005 min=   0.001 max=   0.022 total=    0.697
+[PERF][CPU] cloth.face_correction_submit.cpu       n=66 avg=   0.078 min=   0.044 max=   0.188 total=    5.168
+[PERF][CPU] cloth.fixed_step_submit.cpu            n=66 avg=   0.099 min=   0.049 max=   0.538 total=    6.565
+[PERF][CPU] aggregated timings (ms; each sample is one measured scope):
+[PERF][CPU] main.message_pump.cpu                  n=120 avg=   0.044 min=   0.002 max=   2.241 total=    5.229
+[PERF][CPU] skirt.fixed_step.cpu                   n=288 avg=   2.608 min=   2.228 max=   3.761 total=  751.187
+[PERF][CPU] skirt.mesh_flush.cpu                   n=120 avg=  18.980 min=  16.882 max=  34.341 total= 2277.585
+[PERF][CPU] scene.skirt_update.cpu                 n=120 avg=  25.244 min=  21.500 max=  39.269 total= 3029.243
+[PERF][CPU] cloth.integration_submit.cpu           n=126 avg=   0.005 min=   0.002 max=   0.038 total=    0.692
+[PERF][CPU] cloth.face_correction_submit.cpu       n=62 avg=   0.084 min=   0.046 max=   0.189 total=    5.192
+[PERF][CPU] cloth.fixed_step_submit.cpu            n=63 avg=   0.108 min=   0.051 max=   0.719 total=    6.798
+[PERF][CPU] renderer.skirt_upload_submit.cpu       n=120 avg=   0.417 min=   0.305 max=   0.962 total=   50.090
+[PERF][CPU] renderer.solid_submit.cpu              n=240 avg=   0.028 min=   0.004 max=   0.085 total=    6.602
+[PERF][CPU] renderer.textile_submit.cpu            n=480 avg=   0.005 min=   0.003 max=   0.123 total=    2.566
+[PERF][CPU] renderer.stocking_leg_submit.cpu       n=240 avg=   0.002 min=   0.001 max=   0.015 total=    0.590
+[PERF][CPU] renderer.frame_submit.cpu              n=120 avg=   0.575 min=   0.394 max=   1.391 total=   68.962
+[PERF][CPU] renderer.present.cpu                   n=120 avg=   0.509 min=   0.318 max=   0.867 total=   61.059
+[PERF][CPU] frame.renderer_draw.cpu                n=120 avg=   1.086 min=   0.810 max=   1.987 total=  130.297
+[PERF][CPU] aggregated timings (ms; each sample is one measured scope):
+[PERF][CPU] main.message_pump.cpu                  n=120 avg=   0.576 min=   0.002 max=  20.610 total=   69.074
+[PERF][CPU] skirt.fixed_step.cpu                   n=299 avg=   2.650 min=   2.233 max=   6.614 total=  792.231
+[PERF][CPU] skirt.mesh_flush.cpu                   n=120 avg=  19.187 min=  16.956 max=  24.415 total= 2302.385
+[PERF][CPU] scene.skirt_update.cpu                 n=120 avg=  25.792 min=  21.864 max=  36.463 total= 3095.089
+[PERF][CPU] renderer.skirt_upload_submit.cpu       n=120 avg=   0.438 min=   0.310 max=   1.220 total=   52.587
+[PERF][CPU] renderer.solid_submit.cpu              n=240 avg=   0.028 min=   0.004 max=   0.135 total=    6.833
+[PERF][CPU] renderer.textile_submit.cpu            n=480 avg=   0.006 min=   0.002 max=   0.088 total=    2.649
+[PERF][CPU] renderer.stocking_leg_submit.cpu       n=240 avg=   0.002 min=   0.001 max=   0.008 total=    0.593
+[PERF][CPU] renderer.frame_submit.cpu              n=120 avg=   0.631 min=   0.393 max=   1.458 total=   75.662
+[PERF][CPU] renderer.present.cpu                   n=120 avg=   0.502 min=   0.335 max=   1.127 total=   60.243
+[PERF][CPU] frame.renderer_draw.cpu                n=120 avg=   1.135 min=   0.795 max=   1.934 total=  136.172
+[PERF][CPU] cloth.integration_submit.cpu           n=212 avg=   0.006 min=   0.002 max=   0.039 total=    1.198
+[PERF][CPU] cloth.face_correction_submit.cpu       n=106 avg=   0.082 min=   0.045 max=   0.247 total=    8.682
+[PERF][CPU] cloth.fixed_step_submit.cpu            n=106 avg=   0.101 min=   0.049 max=   0.544 total=   10.731
+[PERF][CPU] aggregated timings (ms; each sample is one measured scope):
+[PERF][CPU] main.message_pump.cpu                  n=120 avg=   0.621 min=   0.002 max=   8.958 total=   74.464
+[PERF][CPU] skirt.fixed_step.cpu                   n=287 avg=   2.550 min=   2.234 max=   3.553 total=  731.796
+[PERF][CPU] skirt.mesh_flush.cpu                   n=120 avg=  18.500 min=  16.828 max=  27.721 total= 2219.983
+[PERF][CPU] scene.skirt_update.cpu                 n=120 avg=  24.602 min=  21.578 max=  32.538 total= 2952.207
+[PERF][CPU] cloth.integration_submit.cpu           n=240 avg=   0.008 min=   0.001 max=   0.079 total=    1.930
+[PERF][CPU] cloth.face_correction_submit.cpu       n=119 avg=   0.079 min=   0.045 max=   0.354 total=    9.408
+[PERF][CPU] cloth.fixed_step_submit.cpu            n=120 avg=   0.106 min=   0.049 max=   0.539 total=   12.675
+[PERF][CPU] renderer.skirt_upload_submit.cpu       n=120 avg=   0.424 min=   0.284 max=   0.956 total=   50.904
+[PERF][CPU] renderer.solid_submit.cpu              n=240 avg=   0.027 min=   0.004 max=   0.163 total=    6.558
+[PERF][CPU] renderer.textile_submit.cpu            n=480 avg=   0.005 min=   0.002 max=   0.077 total=    2.545
+[PERF][CPU] renderer.stocking_leg_submit.cpu       n=240 avg=   0.003 min=   0.001 max=   0.111 total=    0.705
+[PERF][CPU] renderer.frame_submit.cpu              n=120 avg=   0.630 min=   0.393 max=   2.018 total=   75.639
+[PERF][CPU] renderer.present.cpu                   n=120 avg=   0.478 min=   0.316 max=   0.799 total=   57.411
+[PERF][CPU] frame.renderer_draw.cpu                n=120 avg=   1.111 min=   0.809 max=   2.569 total=  133.347
+[PERF][CPU] aggregated timings (ms; each sample is one measured scope):
+[PERF][CPU] main.message_pump.cpu                  n=120 avg=   0.341 min=   0.002 max=   8.469 total=   40.919
+[PERF][CPU] skirt.fixed_step.cpu                   n=309 avg=   2.706 min=   2.233 max=   4.908 total=  836.258
+[PERF][CPU] skirt.mesh_flush.cpu                   n=120 avg=  19.838 min=  16.931 max=  39.908 total= 2380.598
+[PERF][CPU] scene.skirt_update.cpu                 n=120 avg=  26.812 min=  21.626 max=  45.118 total= 3217.391
+[PERF][CPU] cloth.integration_submit.cpu           n=266 avg=   0.009 min=   0.001 max=   0.217 total=    2.289
+[PERF][CPU] cloth.face_correction_submit.cpu       n=132 avg=   0.079 min=   0.045 max=   0.210 total=   10.487
+[PERF][CPU] cloth.fixed_step_submit.cpu            n=133 avg=   0.107 min=   0.049 max=   0.536 total=   14.220
+[PERF][CPU] renderer.skirt_upload_submit.cpu       n=120 avg=   0.471 min=   0.299 max=   0.964 total=   56.487
+[PERF][CPU] renderer.solid_submit.cpu              n=240 avg=   0.030 min=   0.004 max=   0.124 total=    7.198
+[PERF][CPU] renderer.textile_submit.cpu            n=480 avg=   0.005 min=   0.002 max=   0.030 total=    2.491
+[PERF][CPU] renderer.stocking_leg_submit.cpu       n=240 avg=   0.003 min=   0.001 max=   0.046 total=    0.653
+[PERF][CPU] renderer.frame_submit.cpu              n=120 avg=   0.696 min=   0.389 max=   1.658 total=   83.488
+[PERF][CPU] renderer.present.cpu                   n=120 avg=   0.501 min=   0.333 max=   0.851 total=   60.126
+[PERF][CPU] frame.renderer_draw.cpu                n=120 avg=   1.199 min=   0.835 max=   2.166 total=  143.886
+[PERF][CPU] aggregated timings (ms; each sample is one measured scope):
+[PERF][CPU] main.message_pump.cpu                  n=60 avg=   2.704 min=   0.003 max= 122.948 total=  162.223
+[PERF][CPU] skirt.fixed_step.cpu                   n=139 avg=   2.547 min=   2.232 max=   6.575 total=  354.061
+[PERF][CPU] skirt.mesh_flush.cpu                   n=59 avg=  18.129 min=  16.916 max=  20.872 total= 1069.607
+[PERF][CPU] scene.skirt_update.cpu                 n=59 avg=  24.133 min=  21.591 max=  35.571 total= 1423.868
+[PERF][CPU] renderer.skirt_upload_submit.cpu       n=59 avg=   0.366 min=   0.311 max=   0.958 total=   21.619
+[PERF][CPU] renderer.solid_submit.cpu              n=118 avg=   0.026 min=   0.004 max=   0.073 total=    3.047
+[PERF][CPU] renderer.textile_submit.cpu            n=236 avg=   0.005 min=   0.003 max=   0.016 total=    1.067
+[PERF][CPU] renderer.stocking_leg_submit.cpu       n=118 avg=   0.002 min=   0.001 max=   0.007 total=    0.263
+[PERF][CPU] renderer.frame_submit.cpu              n=59 avg=   0.460 min=   0.393 max=   1.086 total=   27.129
+[PERF][CPU] renderer.present.cpu                   n=59 avg=   0.499 min=   0.389 max=   0.683 total=   29.457
+[PERF][CPU] frame.renderer_draw.cpu                n=59 avg=   0.962 min=   0.816 max=   1.477 total=   56.754
