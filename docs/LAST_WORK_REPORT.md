@@ -3,7 +3,7 @@
 工作日期：2026-12-16（Asia/Taipei）
 Repository／branch：einekuhmachtmuh/silk／native-d3d12-rtx4060-dev
 Source commit：41c11c52744122b36b8171cef0f6c0d5226e1bb5
-Final documentation commit：148397d610db49e9cdf53f05dcc2ba5f1e8f6a99
+Documentation index／TEMP QA commit：148397d610db49e9cdf53f05dcc2ba5f1e8f6a99
 CI run：49741113291（Run #797）
 
 ## 1. 工作前核對與 HTML 對照
