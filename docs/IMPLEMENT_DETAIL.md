@@ -185,3 +185,174 @@ fittedPleat(u,v)：
 7. 在 waistFit 區域混合至 fittedWaistRadius+seamThickness。
 
 短裙 render grid 為 576 columns ×36 rows，即 21,349 vertices。不得以較低 render resolution 代替原 mesh，除非經 silhouette、fold、normal、影像差異驗證；simulation grid 可以較低解析，因為 render map 已獨立定義。
+
+
+## 4. Rise stitches 與 topology
+
+riseStitches／Native silk_stitch_build_topology 建立跨 chart 共享節點：
+
+1. 遍歷兩腿 indexed triangles；忽略指定的低 y 區域。
+2. 將 rest position 各分量乘 1e5 並 round，作為同一 rest-space point 的 hash key。
+3. 每個 key 建一個 representative；每個 render/chart vertex 保存其 representative ID。
+4. 由真實 triangle edges 建立雙向 CSR adjacency。
+5. 每個 shared representative 收集 incident faces。
+6. joinKnitNormals 將 incident face 未正規化 cross product 累加，再 normalize 並寫回所有 copies。
+
+同一代表節點 identity、UV chart vertex identity、normal sharing 是三種不同關係。不可因 GPU buffer 合併就刪除 chart copies／UV seam。
+
+令三角形為 a,b,c，area-weighted normal accumulation：
+
+$$
+n_v=\operatorname{normalize}\left(\sum_{f\ni v}(p_b-p_a)\times(p_c-p_a)\right)
+$$
+
+先 normalize 每個 face normal 再平均，會改變面積權重，不等價。
+
+risePatch 沿 representative adjacency 做 BFS。對每個 node，先檢查 y boundary。如果 p.y >= tightsTop-.012，必須停止該 node 的 traversal；否則依距離決定 weight：
+
+$$
+d=\operatorname{length}\left(\frac{\Delta u}{r_u},\frac{\Delta v}{r_v}\right)
+$$
+
+$$
+w=(1-d)^{2.35},\qquad w_L=(1-d)^{1.35}\qquad(d<1)
+$$
+
+HTML 把上界判斷放在 BFS continuation 之前。Native 目前只把該 node weight 設零但仍 traversal，可能把 patch 傳到不應抵達的 node。
+
+## 5. Stocking pull、physics 與 collision
+
+### 5.1 Pull target、patch 與 state
+
+目標拉扯長度：
+
+$$
+L=0.29+0.56(0.65)+120(0.0022)=0.918
+$$
+
+這是 model-space length，不是公尺。tear threshold 分支移除後，tension 可作為 strain／pose response；不得在 tension 到達舊 tear threshold 時自動 release 或中斷 pull。
+
+普通 leg patch 在 UV 橢圓鄰域內建立 weights：
+
+$$
+w_i=(1-d_i)^{2.35},\qquad w_{L,i}=(1-d_i)^{1.35}
+$$
+
+其中 d_i 為 normalized patch distance，僅 d_i<1 節點有效。沿 U seam 採週期距離；不得把 seam duplicated column 當獨立的 far-away vertex。
+
+### 5.2 Spring／neighbor response
+
+HTML physics(dt) 先決定 held／release spring、coupling、damping：
+
+| 狀態 | spring k | coupling c | damping γ |
+|---|---:|---:|---:|
+| held | 760 | 70 | 34 |
+| release，rise patch | 180+100e | 110 | 2√k |
+| release，普通 patch | 180+100e | 110 | 11.5+3(1-e) |
+
+e=elastic/100，專案固定 0.65。
+
+每 node neighbor displacement coupling：
+
+$$
+a_i=\sum_{j\in N(i)}(d_j-d_i)
+$$
+
+$$
+v_i^{n+1}=(v_i^n+((w_iT-d_i^n)k+c\,a_i)\Delta t)e^{-\gamma\Delta t}
+$$
+
+$$
+d_i^{n+1}=d_i^n+v_i^{n+1}\Delta t
+$$
+
+rise patch 另按 contact normal 將 target 分解：
+- normal load q=T·n，lift=max(0,q)；
+- slide=.08+.60 smooth(.09,.44,lift)；
+- shear=|T-qn|；
+- outward=(1-slide)lift+.25 shear；
+- 以 slide T + outward n 形成修正 target。
+
+位移需受 rest-normal half-space constraint 限制，避免往 skin 內側。Native compute 應保留 source snapshot、node representative owner、copy sync 和所有邊界條件。
+
+### 5.3 Radial collider
+
+每條腿有 257 height rows，每列 129 angular samples；由 legSectionPoint 對 skin surface 取樣建立 radial lookup。對 position p，先依 y 和 stance offset 找相鄰 rows，插值 center 與 radial radius，再用 atan2(dx,dz) 查 128 interval 的 angular radius。
+
+owner-leg margin .005；peer-leg margin .010。若 peer collision 的 desired direction 穿過中心或與 previous xz entry side 相反，採 previous xz 作方向 fallback；若 radius 接近零，按 leg side 指定 fallback direction。這不是完整 continuous collision detection，也不是 triangle BVH。
+
+### 5.4 Face-interior correction
+
+普通 patch 每 quad 檢查 5 個位置，次序不能改：
+1. AB midpoint；
+2. AC midpoint；
+3. AD diagonal midpoint；
+4. ABD centroid；
+5. ACD centroid。
+
+sample 在 peer collider 內時，將同一 xz correction 寫回 sample 所有 participant vertices。每一 pass 的後續 sample 會讀前面已更新的位置，最多 3 passes；無任何 correction 時 early out；每輪結束再做 node projection。這是 serial in-place operation，不是 snapshot Jacobi。
+
+Foundation HLSL 已用 wavefront key 2*row+rawColumn 令共享 vertex 的 faces 不會同時執行，並以 DeviceMemoryBarrierWithGroupSync 排序 waves；此機制須在 D3D12 以合法 global ordering 重建，不可把 group barrier 誤當全 dispatch barrier。last pass 的 projection shader 還會 clamp x/z velocity 至 [-4,4]，需保留。
+
+## 6. DressHull 與 skirt solver
+
+### 6.1 DressHull
+
+dressHull 是 radial support/contact field，不只是 bounding volume。y 範圍 2.39..4.39，144 vertical intervals；每圈 128 azimuth bins，seam column 重複。
+
+分開保存：
+- base radii：由 body／leg／briefs geometry 建出的基礎支撐。
+- liners：briefs／stocking triangles 與固定 y plane 相交得到的外層 radius。
+- hanging field：自下往上遞推的裙片垂墜 support。
+- transient contact：當下 fixed substep 的 stocking contact；clear 時歸零，不重建 base radii／liners／hanging。
+
+sample 以 y／azimuth bilinear interpolation 讀 max(baseRadius,contactRadius)；pattern mode 讀 hanging field。deposit 若 y 超界或 radius 低於 base hull 容許範圍，忽略；否則在附近 ±2 rows、±2 angular bins 以 radial attenuation 做 max update，並同步 0／128 seam。D3D12 parallel deposit 必須保持 max semantics，不能直接讓 threads 以 non-atomic load/store 寫同一 cell。
+
+### 6.2 Verlet、wind、forces
+
+Skirt solver position update：
+
+$$
+p_{n+1}=p_n+D(p_n-p_{n-1})+a_n\Delta t^2
+$$
+
+$$
+D=e^{-\gamma\Delta t}
+$$
+
+γ=4.3（pinch）或 3.85（一般）。加速度含：
+- gravity y=-7.15；
+- rest memory 3.8+12.2(1-h)^2；
+- calm pose recovery 4.5+2.5(1-h)；
+- wind normal pressure、drag、hem lift、radial outward force；
+- stocking pull 對裙布的加速度耦合。
+
+風場使用 2 秒 gust period；phase 大於 1.24 時停止該 gust。每列有 flow delay 與 exposure；normal pressure 近似 1.85 s|s| 並 clamp [-60,60]；drag=.49×speed；lift=.73×hem²×speed²；radial outward=.50×lift/r。這是視覺導向的受力模型，不是 CFD，不能任意替換成不同 wind function。
+
+### 6.3 PBD links
+
+每條 link 儲存端點 a,b、rest length ℓ₀、stiffness k。令 d=p_b-p_a，ℓ=|d|，mobility m_a,m_b：
+
+$$
+c=\frac{\ell-\ell_0}{\ell}\frac{k}{m_a+m_b}
+$$
+
+$$
+p_a\leftarrow p_a+m_acd,\qquad p_b\leftarrow p_b-m_bcd
+$$
+
+若 ℓ<1e-6 或 m_a+m_b=0，不更新。每 fixed step 三輪；第二輪反向 traversal。link set 包含 circumferential 1-hop（.86）、2-hop（.21）、fold memory（.042）、vertical（.95）、diagonal shear（.38）、vertical 2-hop bend（.35）。只留 horizontal／vertical nearest neighbours 不等價。
+
+### 6.4 Pins、panel separation、flush
+
+drape.begin(hit) 先把 skirt triangle hit barycentric weights 經 render-to-simulation 4-node weights 分配至 sim nodes。anchor 是有權重 node positions 的 normalized weighted sum；pin radius .11，pin weight .62 exp(-d²/.0048)；沒有有效 pin 時取最近 node，weight .7。每輪 PBD 後重施 pin，再做 radial collision。
+
+Render mapping：每個 skirt render vertex 保存四個 simulation node IDs 與 bilinear weights。drape.flush() 將四節點相對 rest displacement 加回 render rest vertex；其後：
+1. 6 rounds pairwise hem angle separation；
+2. hem angle 單調 clamp，minimum gap .0007；
+3. 由 hem 向 waist 混合 panel angle；
+4. collision；
+5. 更新 dynamic vertices、area-weighted normals、UV seam、bounds；
+6. 更新 hem-facing 與 edge-shadow profile。
+
+flush 只在 dirty state 執行。這個 dirty gating 可延續至 D3D12，不要在每個 display frame 無條件重建所有 skirt buffers／shadow targets。
