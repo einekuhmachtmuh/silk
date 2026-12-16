@@ -77,7 +77,7 @@ NVIDIA 的 RTX 4060 規格頁列有 Ada Lovelace、3,072 CUDA cores、8 GB GDDR6
 | 能力 | 查詢項目 | 本專案用途與取捨 |
 |---|---|---|
 | Feature Level | `D3D12_FEATURE_FEATURE_LEVELS` | 最低要求 12_0；查詢最高受支援層級，不硬編碼 12_2。 |
-| Shader Model | `D3D12_FEATURE_SHADER_MODEL` | DXIL／SM6 shader 的最低版本 gate；按實際支援版本編譯及選擇 PSO。 |
+| Shader Model | `D3D12_FEATURE_SHADER_MODEL` | 12_2 target 的基準為 Shader Model 6.5；啟動時 query 實際 shader model，只有在 driver 與 DXC 都支援時才選擇更高版本，debug compatibility path 可另編譯較低版本。 |
 | Wave Operations | `D3D12_FEATURE_DATA_D3D12_OPTIONS1` | 查詢 `WaveOps`、`WaveLaneCountMin/Max`；只有 reduction／scan／lane 協作能降低工作量時才使用，不把 32 或 64 lane 寫死。 |
 | Raytracing | `D3D12_FEATURE_DATA_D3D12_OPTIONS5` | 目前 HTML 是 raster + depth／coverage shadow，不需要為了使用 RT cores 而改寫成 DXR。 |
 | VRS | `D3D12_FEATURE_DATA_D3D12_OPTIONS6` | 褲襪紋理是高頻細節，不可在該區域任意降低 shading rate；只有低頻背景／非關鍵區域經影像驗證後才考慮。 |
