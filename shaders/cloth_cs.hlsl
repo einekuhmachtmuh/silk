@@ -261,10 +261,14 @@ void silk_project_patch_particle(uint particle_id, uint owner_leg, uint peer_leg
 	SilkParticle particle = destination_particles[particle_id];
 	float3 original_position = particle.position.xyz;
 	float3 corrected_position = original_position;
+	float2 previous_xz = original_position.xz;
 
-	silk_resolve_leg_surface(corrected_position, corrected_position.xz, owner_leg, false);
+	silk_resolve_leg_surface(corrected_position, previous_xz, owner_leg, false);
 	if (corrected_position.y < 3.23)
-		silk_resolve_leg_surface(corrected_position, corrected_position.xz, peer_leg, true);
+	{
+		previous_xz = corrected_position.xz;
+		silk_resolve_leg_surface(corrected_position, previous_xz, peer_leg, true);
+	}
 
 	particle.velocity.x += (corrected_position.x - original_position.x) / max(dt, 1.0e-6);
 	particle.velocity.z += (corrected_position.z - original_position.z) / max(dt, 1.0e-6);
