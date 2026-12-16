@@ -93,14 +93,12 @@ static SilkVec3 silk_geometry_cross_vec3(SilkVec3 a, SilkVec3 b)
 static void silk_geometry_normalize_vec3(SilkVec3 *v)
 {
 	float q = sqrtf(v->x * v->x + v->y * v->y + v->z * v->z);
-	if (q > 1e-12f)
+	if (q > 0.0f)
 	{
 		v->x /= q;
 		v->y /= q;
 		v->z /= q;
 	}
-	else
-		*v = silk_geometry_make_vec3(0, 0, 1);
 }
 static void silk_geometry_normalize_vec3_or_zero(SilkVec3 *v)
 {
