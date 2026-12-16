@@ -170,200 +170,209 @@ bool silk_resolve_leg_surface(inout float3 position, float2 previous_xz, uint le
 	return true;
 }
 
-void silk_accumulate_contact_sample(float3 sample_position,
-									uint vertex_a,
-									uint vertex_b,
-									uint vertex_c,
-									uint participant_count,
-									float sample_weight,
-									uint target_particle,
-									uint peer_leg,
-									inout float2 correction_sum,
-									inout uint correction_count)
+void silk_move_patch_particle(uint particle_id, float2 correction)
 {
-	if (target_particle != vertex_a && target_particle != vertex_b &&
-		(participant_count == 2u || target_particle != vertex_c))
-		return;
-
-	float3 projected = sample_position;
-	if (silk_resolve_leg_surface(projected, sample_position.xz, peer_leg, true))
-	{
-		correction_sum += (projected.xz - sample_position.xz) * sample_weight;
-		correction_count++;
-	}
+	SilkParticle particle = destination_particles[particle_id];
+	particle.position.xz += correction;
+	particle.velocity.xz += correction / max(dt, 1.0e-6);
+	destination_particles[particle_id] = particle;
 }
 
-void silk_accumulate_patch_face(uint face_row,
-								uint face_column,
-								uint owner_leg,
-								uint peer_leg,
-								uint target_particle,
-								inout float2 correction_sum,
-								inout uint correction_count)
+bool silk_correct_patch_sample(uint vertex_a, uint vertex_b, uint vertex_c, uint participant_count, uint peer_leg)
+{
+	SilkParticle particle_a = destination_particles[vertex_a];
+	SilkParticle particle_b = destination_particles[vertex_b];
+	SilkParticle particle_c;
+	float3 sample_position;
+	float3 projected_position;
+	float2 correction;
+
+	if (participant_count == 3u)
+	{
+		particle_c = destination_particles[vertex_c];
+		sample_position = (particle_a.position.xyz + particle_b.position.xyz + particle_c.position.xyz) / 3.0;
+	}
+	else
+		sample_position = (particle_a.position.xyz + particle_b.position.xyz) * 0.5;
+
+	projected_position = sample_position;
+	if (!silk_resolve_leg_surface(projected_position, sample_position.xz, peer_leg, true))
+		return false;
+
+	correction = projected_position.xz - sample_position.xz;
+	if (dot(correction, correction) <= 1.0e-14)
+		return false;
+
+	silk_move_patch_particle(vertex_a, correction);
+	silk_move_patch_particle(vertex_b, correction);
+	if (participant_count == 3u)
+		silk_move_patch_particle(vertex_c, correction);
+	return true;
+}
+
+bool silk_correct_patch_face(uint face_row, uint face_column, uint owner_leg, uint peer_leg)
 {
 	uint columns = grid_u + 1u;
 	uint base = owner_leg * grid_stride;
-	uint right_column;
-	uint a, b, c, d;
+	uint right_column = (face_column + 1u) % grid_u;
+	uint a = base + face_row * columns + face_column;
+	uint b = base + face_row * columns + right_column;
+	uint c = a + columns;
+	uint d = b + columns;
+	float weight_a = patch_weight(a, owner_leg);
+	float weight_b = patch_weight(b, owner_leg);
+	float weight_c = patch_weight(c, owner_leg);
+	float weight_d = patch_weight(d, owner_leg);
+	float3 pa;
 	uint collider_row;
 	float4 collider_center;
 	float margin;
-	float weight_a, weight_b, weight_c, weight_d;
-	float3 pa, pb, pc, pd;
+	bool touched = false;
 
-	if (face_row == 0u || face_row + 1u >= grid_v || face_column >= grid_u)
-		return;
-
-	right_column = (face_column + 1u) % grid_u;
-	a = base + face_row * columns + face_column;
-	b = base + face_row * columns + right_column;
-	c = a + columns;
-	d = b + columns;
-
-	weight_a = patch_weight(a, owner_leg);
-	weight_b = patch_weight(b, owner_leg);
-	weight_c = patch_weight(c, owner_leg);
-	weight_d = patch_weight(d, owner_leg);
 	if (weight_a <= 0.0 || weight_b <= 0.0 || weight_c <= 0.0 || weight_d <= 0.0)
-		return;
+		return false;
 
-	pa = source_particles[a].position.xyz;
+	pa = destination_particles[a].position.xyz;
 	if (pa.y > 3.23)
-		return;
+		return false;
 
 	collider_row = peer_leg * 257u + (uint)clamp(floor(pa.y / torso_height * 256.0 + 0.5), 0.0, 256.0);
 	collider_center = leg_colliders[collider_row].center;
 	margin = collider_center.z + 0.13;
 	if (abs(pa.x - collider_center.x) > margin || abs(pa.z - collider_center.y) > margin)
-		return;
+		return false;
 
-	pb = source_particles[b].position.xyz;
-	pc = source_particles[c].position.xyz;
-	pd = source_particles[d].position.xyz;
-
-	/* Match the source's two edge midpoints and one diagonal midpoint. */
-	silk_accumulate_contact_sample((pa + pb) * 0.5,
-								   a,
-								   b,
-								   0u,
-								   2u,
-								   0.5 * (weight_a + weight_b),
-								   target_particle,
-								   peer_leg,
-								   correction_sum,
-								   correction_count);
-	silk_accumulate_contact_sample((pa + pc) * 0.5,
-								   a,
-								   c,
-								   0u,
-								   2u,
-								   0.5 * (weight_a + weight_c),
-								   target_particle,
-								   peer_leg,
-								   correction_sum,
-								   correction_count);
-	silk_accumulate_contact_sample((pa + pd) * 0.5,
-								   a,
-								   d,
-								   0u,
-								   2u,
-								   0.5 * (weight_a + weight_d),
-								   target_particle,
-								   peer_leg,
-								   correction_sum,
-								   correction_count);
-
-	/* The two triangle centroids use the same diagonal as the rendered quad. */
-	silk_accumulate_contact_sample((pa + pb + pd) / 3.0,
-								   a,
-								   b,
-								   d,
-								   3u,
-								   (weight_a + weight_b + weight_d) / 3.0,
-								   target_particle,
-								   peer_leg,
-								   correction_sum,
-								   correction_count);
-	silk_accumulate_contact_sample((pa + pc + pd) / 3.0,
-								   a,
-								   c,
-								   d,
-								   3u,
-								   (weight_a + weight_c + weight_d) / 3.0,
-								   target_particle,
-								   peer_leg,
-								   correction_sum,
-								   correction_count);
+	/* Preserve the source face-sample order and mutate the shared vertices immediately. */
+	if (silk_correct_patch_sample(a, b, 0u, 2u, peer_leg))
+		touched = true;
+	if (silk_correct_patch_sample(a, c, 0u, 2u, peer_leg))
+		touched = true;
+	if (silk_correct_patch_sample(a, d, 0u, 2u, peer_leg))
+		touched = true;
+	if (silk_correct_patch_sample(a, b, d, 3u, peer_leg))
+		touched = true;
+	if (silk_correct_patch_sample(a, c, d, 3u, peer_leg))
+		touched = true;
+	return touched;
 }
 
-void silk_apply_leg_patch_face_correction(inout SilkParticle particle, uint particle_id)
+void silk_project_patch_particle(uint particle_id, uint owner_leg, uint peer_leg)
 {
-	uint owner_leg = particle_id / grid_stride;
-	uint anchor_leg = drag_index / grid_stride;
-	uint local = particle_id - owner_leg * grid_stride;
-	uint columns = grid_u + 1u;
-	uint row = local / columns;
-	uint column = local - row * columns;
-	uint chart_column;
-	uint previous_column;
-	uint target_particle;
-	uint peer_leg;
-	float2 correction_sum = 0.0;
-	uint correction_count = 0u;
-	float3 original_position;
-	float3 corrected_position;
-	float2 entry_position;
-	float inverse_dt;
+	SilkParticle particle = destination_particles[particle_id];
+	float3 original_position = particle.position.xyz;
+	float3 corrected_position = original_position;
 
-	if (owner_leg >= 2u || owner_leg != anchor_leg || grid_u == 0u || row == 0u || row >= grid_v)
-		return;
-	if (patch_weight(particle_id, anchor_leg) <= 0.0)
-		return;
-
-	chart_column = column == grid_u ? 0u : column;
-	previous_column = chart_column == 0u ? grid_u - 1u : chart_column - 1u;
-	target_particle = owner_leg * grid_stride + row * columns + chart_column;
-	peer_leg = 1u - owner_leg;
-
-	/* Each invocation gathers only the at-most-four quads incident to its particle. */
-	if (row > 0u)
-	{
-		silk_accumulate_patch_face(
-			row - 1u, chart_column, owner_leg, peer_leg, target_particle, correction_sum, correction_count);
-		silk_accumulate_patch_face(
-			row - 1u, previous_column, owner_leg, peer_leg, target_particle, correction_sum, correction_count);
-	}
-	if (row + 1u < grid_v)
-	{
-		silk_accumulate_patch_face(
-			row, chart_column, owner_leg, peer_leg, target_particle, correction_sum, correction_count);
-		silk_accumulate_patch_face(
-			row, previous_column, owner_leg, peer_leg, target_particle, correction_sum, correction_count);
-	}
-	if (correction_count == 0u)
-		return;
-
-	original_position = particle.position.xyz;
-	/*
-	 * Apply each contact sample's shared weight to every participant, then sum
-	 * the gathered sample corrections. Do not scale or average per particle:
-	 * that would give the same face edge different vertex displacements.
-	 */
-	corrected_position = original_position + float3(correction_sum, 0.0);
-	entry_position = corrected_position.xz;
-	silk_resolve_leg_surface(corrected_position, entry_position, owner_leg, false);
+	silk_resolve_leg_surface(corrected_position, corrected_position.xz, owner_leg, false);
 	if (corrected_position.y < 3.23)
+		silk_resolve_leg_surface(corrected_position, corrected_position.xz, peer_leg, true);
+
+	particle.velocity.x += (corrected_position.x - original_position.x) / max(dt, 1.0e-6);
+	particle.velocity.z += (corrected_position.z - original_position.z) / max(dt, 1.0e-6);
+	particle.position = float4(corrected_position, particle.position.w);
+	destination_particles[particle_id] = particle;
+}
+
+void silk_apply_leg_patch_face_correction()
+{
+	uint owner_leg = drag_index / grid_stride;
+	uint peer_leg = 1u - owner_leg;
+	uint columns = grid_u + 1u;
+	uint center_column;
+	uint center_row;
+	uint column_radius;
+	uint row_radius;
+	uint first_row;
+	uint last_row;
+	uint base;
+	int first_column;
+	int last_column;
+	bool any_touched = false;
+	float radius = max(drag_radius, 1.0e-6);
+	float reach = min(0.68, 2.6 * radius);
+
+	if (owner_leg >= 2u || grid_u == 0u || grid_v < 2u || reach < 1.0e-5)
+		return;
+
+	center_column = min(grid_u, (uint)floor(drag_u * (float)grid_u + 0.5));
+	if (center_column == grid_u)
+		center_column = 0u;
+	center_row = min(grid_v, (uint)floor(drag_v * (float)grid_v + 0.5));
+	column_radius = (uint)ceil((float)grid_u * reach / (tau * radius));
+	row_radius = (uint)ceil((float)grid_v * 0.73 / torso_height);
+	first_row = max(1u, center_row > row_radius ? center_row - row_radius : 1u);
+	last_row = min(grid_v - 1u, center_row + row_radius);
+	first_column = (int)center_column - (int)column_radius;
+	last_column = (int)center_column + (int)column_radius;
+	base = owner_leg * grid_stride;
+
+	[loop]
+	for (uint pass = 0u; pass < 3u; pass++)
 	{
-		entry_position = corrected_position.xz;
-		silk_resolve_leg_surface(corrected_position, entry_position, peer_leg, true);
+		bool touched = false;
+		[loop]
+		for (uint row = first_row; row <= last_row; row++)
+		{
+			[loop]
+			for (int raw_column = first_column; raw_column <= last_column; raw_column++)
+			{
+				int wrapped_column = raw_column % (int)grid_u;
+				uint face_column;
+				if (wrapped_column < 0)
+					wrapped_column += (int)grid_u;
+				face_column = (uint)wrapped_column;
+				if (silk_correct_patch_face(row, face_column, owner_leg, peer_leg))
+					touched = true;
+			}
+		}
+		if (!touched)
+			break;
+
+		any_touched = true;
+		/* The reference projects every patch node only after a face pass touched. */
+		[loop]
+		for (uint row = first_row; row <= last_row; row++)
+		{
+			[loop]
+			for (int raw_column = first_column; raw_column <= last_column; raw_column++)
+			{
+				int wrapped_column = raw_column % (int)grid_u;
+				uint chart_column;
+				uint particle_id;
+				if (wrapped_column < 0)
+					wrapped_column += (int)grid_u;
+				chart_column = (uint)wrapped_column;
+				particle_id = base + row * columns + chart_column;
+				if (patch_weight(particle_id, owner_leg) > 0.0)
+					silk_project_patch_particle(particle_id, owner_leg, peer_leg);
+			}
+		}
 	}
 
-	inverse_dt = 1.0 / max(dt, 1.0e-6);
-	particle.velocity.x =
-		clamp(particle.velocity.x + (corrected_position.x - original_position.x) * inverse_dt, -4.0, 4.0);
-	particle.velocity.z =
-		clamp(particle.velocity.z + (corrected_position.z - original_position.z) * inverse_dt, -4.0, 4.0);
-	particle.position = float4(corrected_position, particle.position.w);
+	if (any_touched)
+	{
+		[loop]
+		for (uint row = first_row; row <= last_row; row++)
+		{
+			[loop]
+			for (int raw_column = first_column; raw_column <= last_column; raw_column++)
+			{
+				int wrapped_column = raw_column % (int)grid_u;
+				uint chart_column;
+				uint particle_id;
+				SilkParticle particle;
+				if (wrapped_column < 0)
+					wrapped_column += (int)grid_u;
+				chart_column = (uint)wrapped_column;
+				particle_id = base + row * columns + chart_column;
+				if (patch_weight(particle_id, owner_leg) <= 0.0)
+					continue;
+				particle = destination_particles[particle_id];
+				particle.velocity.x = clamp(particle.velocity.x, -4.0, 4.0);
+				particle.velocity.z = clamp(particle.velocity.z, -4.0, 4.0);
+				destination_particles[particle_id] = particle;
+			}
+		}
+	}
 }
 
 float3 stitch_node_normal(uint node_id, uint particle_id)
@@ -406,15 +415,15 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 [numthreads(64, 1, 1)] void cloth_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
 {
 	uint id = dispatch_id.x;
+	if (face_correction_pass != 0u && drag_enabled != 0u && stitch_patch_enabled == 0u)
+	{
+		if (id == 0u)
+			silk_apply_leg_patch_face_correction();
+		return;
+	}
 	if (id >= particle_count)
 		return;
 	SilkParticle particle = source_particles[id];
-	if (face_correction_pass != 0u && drag_enabled != 0u && stitch_patch_enabled == 0u)
-	{
-		silk_apply_leg_patch_face_correction(particle, id);
-		destination_particles[id] = particle;
-		return;
-	}
 	if (drag_enabled == 0)
 	{
 		particle.position = particle.rest;
@@ -551,7 +560,7 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 	float3 target = 0.0;
 	if (drag_enabled == 1)
 		target = float3(drag_x - drag_origin_x, drag_y - drag_origin_y, drag_z - drag_origin_z);
-	float damping = drag_enabled == 1 ? 34.0 : 12.55;
+	float damping = drag_enabled == 1 ? 34.0 : 2.0 * sqrt(stiffness + 8.0 * drag_strength);
 	float3 force = (target * weight - displacement) * stiffness + neighbour_coupling * drag_strength;
 	float3 velocity = (particle.velocity.xyz + force * dt) * exp(-damping * dt);
 	float3 next_position = rest_position + displacement + velocity * dt;
