@@ -34,3 +34,10 @@ The first draft of scripts/build.sh accidentally retained an escape before the M
 .clang-format was rewritten as an independently authored project configuration; it is not copied from native-d3d11-foundation.
 src/main.c now defines COBJMACROS before windows.h. Renderer no longer stores an unused frame_index field. Successful startup exposes the DXGI adapter name and required feature levels in the window title and Debug Output.
 Static verification: bash -n scripts/build.sh passed. make -n package passed using temporary empty source placeholders; this validates Makefile parsing/target expansion only and is not a compile. All 31 COM method macro names referenced by renderer.c were found in the fetched public MinGW-w64 headers. The real UCRT64 compile/link and GPU tests remain unrun.
+
+
+2026-12-16 Asia/Taipei
+Work unit completed:
+Added the target-branch Windows UCRT64 build workflow in .github/workflows/windows-ucrt.yml (commit eeaf44483c496544a92311515b96dc21d0e9f883). The workflow is triggered by push and pull_request on native-d3d12-rtx4060-dev; it installs UCRT64 GCC, binutils and make, runs bash -n scripts/build.sh, scripts/build.sh release, scripts/build.sh verify, checks the executable and sibling shader/textures directories, and uploads dist/.
+The first CI run (49728320031) reached Build and package but failed because Makefile CPPFLAGS defined COBJMACROS and WIN32_LEAN_AND_MEAN while the C translation units already define them before Windows headers; -Werror promoted the macro redefinition warnings to errors. Removed those two duplicate command-line definitions from Makefile, retaining the source-local definitions needed before Windows/D3D12 headers. Fix commit: 736d687e541edf4f5c7f038b3e3fb74240fddc06.
+The CI run for the fix (49728538328) was in progress when this status entry was appended. No successful compile, package, DLL-import verification or GPU test is claimed yet.
