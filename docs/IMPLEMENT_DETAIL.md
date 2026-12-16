@@ -725,8 +725,8 @@ DressHull contact grid 在 HTML 中由 Y=144、A=128 及閉合邊界配置而來
 2. `D3D12CreateDevice` 的 minimum feature level 設為數值 `0xc200`（D3D_FEATURE_LEVEL_12_2）；再用 `D3D12_FEATURE_FEATURE_LEVELS` 查核，並以 `D3D12_FEATURE_SHADER_MODEL` 要求 `0x65`（Shader Model 6.5）。這只代表程式採嚴格拒絕條件，不代表 RTX 4060 driver 已在實機通過。
 3. 建立單一 Direct queue、每個 swapchain backbuffer 一個 command allocator、一個共用 graphics command list、單一 fence/event。
 4. 建立 two-buffer `DXGI_SWAP_EFFECT_FLIP_DISCARD` swapchain、RTV descriptor heap 與 backbuffer references。
-5. 每 frame 取得當前 backbuffer index，等待其 fence value，reset 對應 allocator／command list，執行 PRESENT → RENDER_TARGET → PRESENT transitions，clear，close，execute，Present，再 signal fence。這個 frame fence ring 是之後多 frame-in-flight 的初始基線；GPU timestamp 與多 queue 尚未加入。
-6. Resize 前 signal／wait queue idle，release 所有 backbuffer references，呼叫 ResizeBuffers，重建 RTV；shutdown 等待 queue idle 後按 COM ownership 逆序 release。
+5. 每 frame 取得當前 backbuffer index，透過 `silk_renderer_wait_for_fence` 等待其 fence value，reset 對應 allocator／command list，執行 PRESENT → RENDER_TARGET → PRESENT transitions，clear，close，execute，Present，再 signal fence。等待前與 event 喚醒後都重新讀取 `GetCompletedValue`；`UINT64_MAX` 代表 device removal，且完成值未達目標時視為錯誤。這個 frame fence ring 是之後多 frame-in-flight 的初始基線；GPU timestamp 與多 queue 尚未加入。
+6. Resize 前由 `silk_renderer_wait_idle` 在 Direct queue signal 新 fence value，並委派同一個 `silk_renderer_wait_for_fence` 完成等待；成功後才 release 所有 backbuffer references、呼叫 ResizeBuffers、重建 RTV。Shutdown 亦先等待 queue idle，再按 COM ownership 逆序 release。
 7. D3D12 Debug Layer 預設不開；只有 `SILK_D3D12_DEBUG=1` 才要求 `D3D12GetDebugInterface`。Release 正常路徑不因 Debug Layer 增加 validation overhead。
 8. 初始化成功後，selected adapter description 與 FL12_2／SM6.5 寫入 window title 及 `OutputDebugStringA`，方便實機確認實際使用的 adapter；本版尚未讀取 driver version。
 
@@ -744,7 +744,7 @@ DressHull contact grid 在 HTML 中由 Y=144、A=128 及閉合邊界配置而來
 工作順序：
 
 1. `bash -n scripts/build.sh`：先檢查入口 script 的 shell syntax。
-2. `bash scripts/build.sh release`：執行正式 release build／package，實際編譯 `src/main.c)、`src/renderer.c`，連結 D3D12／DXGI libraries，並產生 `dist/silk_native.exe` 與 executable sibling 的 `shader/`、`textures/`。
+2. `bash scripts/build.sh release`：執行正式 release build／package，實際編譯 `src/main.c`、`src/renderer.c`，連結 D3D12／DXGI libraries，並產生 `dist/silk_native.exe` 與 executable sibling 的 `shader/`、`textures/`。
 3. `bash scripts/build.sh verify`：以 MinGW `objdump -p` 檢查 executable 的 imported DLL，拒絕 MSYS2／MinGW runtime DLL。
 4. 檢查 executable 非空、兩個 sibling asset directories 存在，將 `dist/` 上傳為 Actions artifact。
 
@@ -773,3 +773,16 @@ The following findings were checked against `native-d3d11-foundation`; they are 
 | Shader bytecode | Foundation's `.cso` is D3D11/DXBC output. | It is not D3D12 DXIL. Rebuild HLSL with build-time DXC targeting the required Shader Model; validate reflection and C/HLSL ABI before runtime load. |
 
 The target branch remains a clear-only D3D12 bootstrap. None of these D3D11 source files or shader binaries were copied. The source-level findings above define regression risks and candidate reference algorithms; they do not establish visual equivalence, GPU performance or runtime correctness.
+
+
+### 20.6 Fence completion diagnostics
+
+`silk_renderer_wait_for_fence` 是 frame allocator reuse 與 queue-idle wait 共用的唯一 blocking wait path：
+
+1. 先讀取 `ID3D12Fence::GetCompletedValue`；若已達目標直接返回，避免不必要的 Win32 wait。
+2. 若回傳 `UINT64_MAX`，呼叫 `ID3D12Device::GetDeviceRemovedReason` 並輸出 adapter／stage／HRESULT 診斷；若 driver reason 本身回報成功，使用 `DXGI_ERROR_DEVICE_REMOVED` 保留 removal 狀態。
+3. 未完成時呼叫 `SetEventOnCompletion` 並等待 auto-reset event。
+4. event 喚醒後再次讀取 completed value；device-removal sentinel 或 completed value 仍低於 requested fence value 均視為失敗，不得把 event wake-up 本身當成 GPU work 已完成。
+5. `silk_renderer_wait_idle` 只負責在 queue signal 新 fence value，之後委派給同一 wait helper；避免 per-frame wait 與 resize／shutdown idle wait 有不同的 completion semantics。
+
+此變更只加強 fence wait 的完成確認與錯誤診斷；沒有變更 command submission order、fence monotonic sequence、兩個 backbuffer／allocator 的配對、Present interval 或 frame-in-flight 數量。這不取代 Phase 2 預定的 DRED breadcrumbs／page-fault diagnostics，也未在實際 device-removal 環境注入故障測試。
