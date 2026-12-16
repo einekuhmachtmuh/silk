@@ -320,8 +320,14 @@ void silk_project_patch_nodes(uint first_row,
 	while (node_index < face_count)
 	{
 		uint project_row = first_row + node_index / column_count;
-		uint chart_column = (uint)(first_column + (int)(node_index % column_count));
-		uint particle_id = base + project_row * columns + chart_column;
+		int project_raw_column = first_column + (int)(node_index % column_count);
+		int wrapped_project_column = project_raw_column % (int)grid_u;
+		uint chart_column;
+		uint particle_id;
+		if (wrapped_project_column < 0)
+			wrapped_project_column += (int)grid_u;
+		chart_column = (uint)wrapped_project_column;
+		particle_id = base + project_row * columns + chart_column;
 		if (patch_weight(particle_id, owner_leg) > 0.0)
 			silk_project_patch_particle(particle_id, owner_leg, peer_leg);
 		node_index++;
@@ -343,8 +349,14 @@ void silk_clamp_patch_velocities(uint first_row,
 	while (node_index < face_count)
 	{
 		uint clamp_row = first_row + node_index / column_count;
-		uint chart_column = (uint)(first_column + (int)(node_index % column_count));
-		uint particle_id = base + clamp_row * columns + chart_column;
+		int clamp_raw_column = first_column + (int)(node_index % column_count);
+		int wrapped_clamp_column = clamp_raw_column % (int)grid_u;
+		uint chart_column;
+		uint particle_id;
+		if (wrapped_clamp_column < 0)
+			wrapped_clamp_column += (int)grid_u;
+		chart_column = (uint)wrapped_clamp_column;
+		particle_id = base + clamp_row * columns + chart_column;
 		if (patch_weight(particle_id, owner_leg) > 0.0)
 		{
 			SilkParticle particle = destination_particles[particle_id];
