@@ -107,8 +107,16 @@ static void silk_renderer_release_targets(SilkRenderer *renderer)
 
 static int silk_renderer_report_device_removed(SilkRenderer *renderer, const char *stage)
 {
-	HRESULT result = renderer->device != NULL ? ID3D12Device_GetDeviceRemovedReason(renderer->device)
-												 : DXGI_ERROR_DEVICE_REMOVED;
+	HRESULT result;
+
+	if (renderer->device != NULL)
+	{
+		result = ID3D12Device_GetDeviceRemovedReason(renderer->device);
+	}
+	else
+	{
+		result = DXGI_ERROR_DEVICE_REMOVED;
+	}
 
 	if (SUCCEEDED(result))
 	{
