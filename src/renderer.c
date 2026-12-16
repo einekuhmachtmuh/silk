@@ -441,7 +441,7 @@ static int silk_renderer_create_face_correction_state(SilkRenderer *r)
 	D3D11_SUBRESOURCE_DATA initial_data;
 	D3D11_SHADER_RESOURCE_VIEW_DESC srv_desc;
 	D3D11_UNORDERED_ACCESS_VIEW_DESC uav_desc;
-	const uint32_t initial_state = 1u;
+	const uint32_t initial_state[2] = {1u, 0u};
 
 	if (r == NULL || r->device == NULL)
 	{
@@ -456,14 +456,14 @@ static int silk_renderer_create_face_correction_state(SilkRenderer *r)
 	buffer_desc.Usage = D3D11_USAGE_DEFAULT;
 	buffer_desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
 	buffer_desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
-	buffer_desc.StructureByteStride = (UINT)sizeof(initial_state);
+	buffer_desc.StructureByteStride = (UINT)sizeof(uint32_t);
 	initial_data.pSysMem = &initial_state;
 	srv_desc.Format = DXGI_FORMAT_UNKNOWN;
 	srv_desc.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
-	srv_desc.Buffer.NumElements = 1u;
+	srv_desc.Buffer.NumElements = 2u;
 	uav_desc.Format = DXGI_FORMAT_UNKNOWN;
 	uav_desc.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
-	uav_desc.Buffer.NumElements = 1u;
+	uav_desc.Buffer.NumElements = 2u;
 
 	if (!silk_renderer_is_hresult_ok(
 			"create face-correction state buffer",
