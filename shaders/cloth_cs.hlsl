@@ -310,7 +310,7 @@ void silk_apply_leg_patch_face_correction()
 	base = owner_leg * grid_stride;
 
 	[loop]
-	for (uint pass = 0u; pass < 3u; pass++)
+	for (uint pass_index = 0u; pass_index < 3u; pass_index++)
 	{
 		bool touched = false;
 		[loop]
