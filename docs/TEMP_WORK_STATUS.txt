@@ -123,3 +123,8 @@ Artifacts: Release 16970847423, 33,723 bytes, SHA-256 0d079f311a0fe62b3a3c7ff4c4
 Updated IMPLEMENT_PLAN.md, IMPLEMENT_DETAIL.md and SILK_REF.md for the new profile sampler and the user-supplied RTX 4060 Laptop runtime log. Completely replaced LAST_WORK_REPORT.md with this work unit report.
 Hardware log confirms RTX 4060 Laptop GPU / FL12_2 / SM6_5 / process exit 0 for the current clear/Present path. It does not prove the app was launched outside MSYS2; no scene, GPU timestamp or visual/numerical scene validation exists.
 Next work: Phase 1 leg/tights parametric surface fixtures using the canonical HTML geometry functions; keep the full Phase 1 gate open.
+
+
+2026-12-16 Asia/Taipei
+Documentation QA correction:
+Rechecked the CI procedure after adding the profile test. Corrected sequential step numbering in IMPLEMENT_DETAIL.md, clarified that CI runs CPU function-oracle tests but does not launch the application or validate GPU scene execution, and updated IMPLEMENT_PLAN.md CI gate to reference successful run #795. Rechecked LAST_WORK_REPORT.md and appended this QA correction to the current work report.

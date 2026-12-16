@@ -756,13 +756,13 @@ QPC 指標必須命名為 host wall-time 並記錄 scope。renderer draw wall-ti
 1. `bash -n scripts/build.sh`：檢查入口 shell syntax。
 2. `bash scripts/build.sh test`：以 UCRT64 GCC 執行 HTML function-oracle C tests。
 3. `bash scripts/build.sh release`：建置 Release GUI executable，保留 `-O3 -mwindows`。
-3. `bash scripts/build.sh verify release`：確認 Windows GUI PE subsystem、import table 無 MinGW／MSYS2 runtime DLL，並檢查 executable 與 sibling `shader/`、`textures/`。
-4. 分開上傳 Release artifact。
-5. `bash scripts/build.sh debug`：建置 instrumented Debug Console executable；仍保留 `-O3`，增加 `-g -DSILK_DEBUG=1 -mconsole`。
-6. `bash scripts/build.sh verify debug`：確認 Windows CUI subsystem、import table 及 package layout。
-7. 分開上傳 Debug artifact，避免與 Release 混淆。
+4. `bash scripts/build.sh verify release`：確認 Windows GUI PE subsystem、import table 無 MinGW／MSYS2 runtime DLL，並檢查 executable 與 sibling `shader/`、`textures/`。
+5. 分開上傳 Release artifact。
+6. `bash scripts/build.sh debug`：建置 instrumented Debug Console executable；仍保留 `-O3`，增加 `-g -DSILK_DEBUG=1 -mconsole`。
+7. `bash scripts/build.sh verify debug`：確認 Windows CUI subsystem、import table 及 package layout。
+8. 分開上傳 Debug artifact，避免與 Release 混淆。
 
-Debug compile-time `SILK_DEBUG` 只啟用 QPC／console diagnostics；它不會自動設定 runtime `SILK_D3D12_DEBUG=1`，也不會自動啟用 D3D12 Debug Layer。CI 仍然不執行 GUI／Console executable，也沒有 RTX 4060 GPU，因此只能證明 build／link／static packaging，不能標記為 runtime 或 performance test 通過。
+Debug compile-time `SILK_DEBUG` 只啟用 QPC／console diagnostics；它不會自動設定 runtime `SILK_D3D12_DEBUG=1`，也不會自動啟用 D3D12 Debug Layer。CI 不執行 GUI／Console executable，也沒有 RTX 4060 GPU；目前可驗證 CPU function-oracle tests、build／link 與 static packaging，但不能標記為 application runtime、GPU scene correctness 或 performance test 通過。
 
 原 workflow 只建置 Release package；本次改為 Release／instrumented Debug 雙組態。Run #794（ID `49735205864`）所有步驟成功，包含 shell syntax、Release／Debug compile、D3D12／DXGI link、Windows GUI／CUI subsystem checks、DLL import checks 及兩個 artifact uploads。Artifact 分別為 Release `16969886921` 與 Debug `16970820228`。Run #793 曾在 Debug compile 因 `debug.h` 缺少 `struct SilkRenderer;` forward declaration 而失敗；補上 declaration 後，#794 的 `-Werror` 編譯全部通過。更早的 CI 曾發現並修正 Makefile／source 重複定義 `COBJMACROS`／`WIN32_LEAN_AND_MEAN`，以及 MinGW-w64 aggregate-return COM wrapper 未啟用問題。
 

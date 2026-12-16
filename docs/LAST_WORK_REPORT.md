@@ -74,6 +74,7 @@ CI 證明 Windows UCRT64 compile／link／unit test／static packaging；workflo
 - 更新 `IMPLEMENT_DETAIL.md`：新增 §20.8 profile function oracle、§20.9 實機 log evidence，更新 source inventory、CI 與 next steps。
 - 更新 `SILK_REF.md`：新增 §15.1 指向 target D3D12 profile sampler 及 tests。
 - 完全重寫本檔，取代先前 work report。
+- 最終覆核修正 `IMPLEMENT_DETAIL.md` 的 CI 步驟編號與 CI test coverage 敘述，並同步擴充 `IMPLEMENT_PLAN.md` 的 CI Gate 紀錄。
 - 向 `TEMP_WORK_STATUS.txt` append 本次 UCRT64 CI 與文件完成狀態。
 
 ## 7. 未完成與下一步
