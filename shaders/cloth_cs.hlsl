@@ -277,7 +277,6 @@ void silk_project_patch_particle(uint particle_id, uint owner_leg, uint peer_leg
 }
 
 bool silk_process_patch_faces(uint first_row,
-								uint row_count,
 								int first_column,
 								uint column_count,
 								uint face_count,
@@ -287,7 +286,7 @@ bool silk_process_patch_faces(uint first_row,
 	uint face_index = 0u;
 	bool touched = false;
 
-	[fastopt]
+	[loop]
 	while (face_index < face_count)
 	{
 		uint face_row = first_row + face_index / column_count;
@@ -306,7 +305,6 @@ bool silk_process_patch_faces(uint first_row,
 
 void silk_project_patch_nodes(uint first_row,
 							  int first_column,
-							  uint row_count,
 							  uint column_count,
 							  uint face_count,
 							  uint base,
@@ -316,7 +314,7 @@ void silk_project_patch_nodes(uint first_row,
 {
 	uint node_index = 0u;
 
-	[fastopt]
+	[loop]
 	while (node_index < face_count)
 	{
 		uint project_row = first_row + node_index / column_count;
@@ -336,7 +334,6 @@ void silk_project_patch_nodes(uint first_row,
 
 void silk_clamp_patch_velocities(uint first_row,
 								 int first_column,
-								 uint row_count,
 								 uint column_count,
 								 uint face_count,
 								 uint base,
@@ -345,7 +342,7 @@ void silk_clamp_patch_velocities(uint first_row,
 {
 	uint node_index = 0u;
 
-	[fastopt]
+	[loop]
 	while (node_index < face_count)
 	{
 		uint clamp_row = first_row + node_index / column_count;
@@ -409,7 +406,6 @@ void silk_apply_leg_patch_face_correction()
 
 	/* Preserve the reference's three ordered in-place face passes. */
 	if (silk_process_patch_faces(first_row,
-								 row_count,
 								 first_column,
 								 column_count,
 								 face_count,
@@ -418,7 +414,7 @@ void silk_apply_leg_patch_face_correction()
 	{
 		any_touched = true;
 		silk_project_patch_nodes(
-			first_row, first_column, row_count, column_count, face_count, base, columns, owner_leg, peer_leg);
+			first_row, first_column, column_count, face_count, base, columns, owner_leg, peer_leg);
 		if (silk_process_patch_faces(first_row,
 									 row_count,
 									 first_column,
