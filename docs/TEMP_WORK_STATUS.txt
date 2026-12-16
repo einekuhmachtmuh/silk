@@ -54,3 +54,19 @@ The latest branch CI run is 49728813208, triggered by commit 80c1705a950a03ee7d5
 Work unit completed:
 Updated .github/workflows/windows-ucrt.yml in commit abc7c26e5ce82231bfda88af1bddc58390e46a1f. Push and pull_request triggers are now restricted to workflow/build inputs (.github/workflows/windows-ucrt.yml, Makefile, scripts/build.sh, src/**); added a branch-scoped concurrency group with cancel-in-progress to prevent stale build runs. Documentation/status-only commits will not launch a Windows build.
 The current workflow-definition revision was queued as run 49728898504 (run 789) when this entry was written. Earlier runs 49728813208 and 49728849734 were launched against earlier workflow revisions; run 789 is the authoritative CI result for the latest source and workflow state.
+
+
+2026-12-16 Asia/Taipei
+Work unit completed:
+Completed a source-level audit of native-d3d11-foundation against the HTML reference and documented it in docs/IMPLEMENT_DETAIL.md §20.5 (commit d026c0475e01bcbc0a18830482e83fa263eb8ba2).
+Verified comparison findings:
+- src/jobs.c + src/scene.c use a bounded 128-job queue and up to 8 CPU workers (default logical processor count minus one) to construct body/hosiery geometry concurrently at startup; this does not prove runtime simulation scaling.
+- src/stitch.c BFS continues traversing adjacency after a node reaches the rise-patch upper boundary, even though it gives that node zero influence; HTML stops traversal at that boundary.
+- src/main.c calls silk_skirt_update before renderer_draw dispatches the D3D11 stocking compute pass; skirt contact is only five samples along the origin-target line. HTML requires stocking update and per-moved-node contact deposits before each skirt fixed step.
+- src/renderer_pick.c linearly scans CPU triangles; hosiery picking uses particle.rest rather than deformed live positions, then selects the greatest-barycentric triangle vertex rather than retaining a live barycentric anchor.
+- shaders/stocking.hlsl uses max(stretch_u, stretch_v); HTML regular-patch updateMeshStrain combines tangent-frame area ratio, axial ratio and load weight, with a distinct rise-patch rule.
+- D3D11 cloth uses ping-pong dispatch and 3 face/projection correction iterations when eligible; group barriers are not cross-group global synchronization.
+- D3D11 geometry finite difference uses d=.002 for both axes; the HTML-derived plan requires angular .002 and vertical .001.
+- D3D11 .cso/DXBC is not D3D12 DXIL.
+No D3D11 renderer/shader source was copied into the target branch. These differences are recorded as correctness requirements, not optional optimizations.
+Final Windows UCRT64 CI run 49728898504 (job 153190006895) is completed successfully; artifact 16966538430 is available. This confirms compile/link, imported DLL check and package folder structure only. GUI launch outside MSYS2 and RTX 4060 runtime/device check remain unverified.
