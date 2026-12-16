@@ -184,12 +184,11 @@ void silk_move_patch_particle(inout SilkParticle particle, float2 correction)
 	particle.velocity.xz += correction / max(dt, 1.0e-6);
 }
 
-bool silk_correct_patch_sample(
-	inout SilkParticle particle_a,
-	inout SilkParticle particle_b,
-	inout SilkParticle particle_c,
-	uint participant_count,
-	uint peer_leg)
+bool silk_correct_patch_sample(inout SilkParticle particle_a,
+							   inout SilkParticle particle_b,
+							   inout SilkParticle particle_c,
+							   uint participant_count,
+							   uint peer_leg)
 {
 	float3 sample_position;
 	float3 projected_position;
@@ -242,8 +241,9 @@ bool silk_correct_patch_face(uint face_row, uint face_column, uint owner_leg, ui
 	if (particle_a.position.y > 3.23)
 		return false;
 
-	collider_center = leg_colliders[
-		peer_leg * 257u + (uint)clamp(floor(particle_a.position.y / torso_height * 256.0 + 0.5), 0.0, 256.0)].center;
+	collider_center = leg_colliders[peer_leg * 257u +
+									(uint)clamp(floor(particle_a.position.y / torso_height * 256.0 + 0.5), 0.0, 256.0)]
+						  .center;
 	margin = collider_center.z + 0.13;
 	if (abs(particle_a.position.x - collider_center.x) > margin ||
 		abs(particle_a.position.z - collider_center.y) > margin)
@@ -319,8 +319,7 @@ void silk_apply_leg_patch_face_correction(uint lane)
 	uint correction_enabled;
 	int wave;
 
-	if (owner_leg >= 2u || grid_u == 0u || grid_v < 2u ||
-		patch_row_count == 0u || patch_column_count == 0u ||
+	if (owner_leg >= 2u || grid_u == 0u || grid_v < 2u || patch_row_count == 0u || patch_column_count == 0u ||
 		patch_column_count >= grid_u)
 	{
 		if (lane == 0u)
@@ -334,8 +333,7 @@ void silk_apply_leg_patch_face_correction(uint lane)
 	first_wave = 2 * (int)first_row + first_column;
 	last_wave = 2 * (int)last_row + last_column;
 
-	[loop]
-	for (wave = first_wave; wave <= last_wave; ++wave)
+	[loop] for (wave = first_wave; wave <= last_wave; ++wave)
 	{
 		if (correction_enabled != 0u)
 		{
@@ -412,16 +410,14 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 	return length_squared > 1.0e-16 ? normal * rsqrt(length_squared) : float3(0.0, 1.0, 0.0);
 }
 
-[numthreads(64, 1, 1)]
-void cloth_faces_cs_main(uint3 group_thread_id : SV_GroupThreadID)
+[numthreads(64, 1, 1)] void cloth_faces_cs_main(uint3 group_thread_id : SV_GroupThreadID)
 {
 	if (drag_enabled == 0u || stitch_patch_enabled != 0u || face_correction_pass != 1u)
 		return;
 	silk_apply_leg_patch_face_correction(group_thread_id.x);
 }
 
-[numthreads(64, 1, 1)]
-void cloth_projection_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
+	[numthreads(64, 1, 1)] void cloth_projection_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
 {
 	uint column_offset = dispatch_id.x;
 	uint row_offset = dispatch_id.y;
@@ -435,11 +431,10 @@ void cloth_projection_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
 	SilkParticle particle;
 	float weight;
 
-	if (drag_enabled == 0u || stitch_patch_enabled != 0u ||
-		(face_correction_pass != 2u && face_correction_pass != 3u))
+	if (drag_enabled == 0u || stitch_patch_enabled != 0u || (face_correction_pass != 2u && face_correction_pass != 3u))
 		return;
-	if ((!should_project && !should_clamp) || owner_leg >= 2u ||
-		row_offset >= patch_row_count || column_offset > patch_column_count)
+	if ((!should_project && !should_clamp) || owner_leg >= 2u || row_offset >= patch_row_count ||
+		column_offset > patch_column_count)
 		return;
 
 	row = patch_first_row + row_offset;
@@ -470,8 +465,7 @@ void cloth_projection_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
 	destination_particles[particle_id] = particle;
 }
 
-[numthreads(64, 1, 1)]
-void cloth_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
+[numthreads(64, 1, 1)] void cloth_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
 {
 	uint id = dispatch_id.x;
 
@@ -599,7 +593,8 @@ void cloth_cs_main(uint3 dispatch_id : SV_DispatchThreadID)
 		neighbour_coupling += other_displacement - displacement;
 		neighbour_velocity_coupling += other.velocity.xyz - particle.velocity.xyz;
 	}
-	right_weight = patch_weight_cache_valid != 0u ? source_particles[right].velocity.w : patch_weight(right, anchor_leg);
+	right_weight =
+		patch_weight_cache_valid != 0u ? source_particles[right].velocity.w : patch_weight(right, anchor_leg);
 	if (right_weight > 0.0)
 	{
 		other = source_particles[right];

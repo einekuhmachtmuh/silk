@@ -14,8 +14,8 @@ static int silk_renderer_calculate_cloth_patch_bounds(SilkClothCB *cb)
 	int32_t first_column, last_column;
 	uint32_t column_count;
 
-	if (cb == NULL || cb->grid_u == 0u || cb->grid_v < 2u ||
-		!isfinite(cb->drag_u) || !isfinite(cb->drag_v) || !isfinite(cb->drag_radius))
+	if (cb == NULL || cb->grid_u == 0u || cb->grid_v < 2u || !isfinite(cb->drag_u) || !isfinite(cb->drag_v) ||
+		!isfinite(cb->drag_radius))
 		return 0;
 
 	radius = fmaxf(cb->drag_radius, 1.0e-6f);
@@ -30,8 +30,7 @@ static int silk_renderer_calculate_cloth_patch_bounds(SilkClothCB *cb)
 		center_column = 0u;
 	center_row = (uint32_t)fminf((float)cb->grid_v, fmaxf(0.0f, center_row_value));
 
-	column_radius_value =
-		ceilf((float)cb->grid_u * reach / (2.0f * SILK_MATH_PI * radius));
+	column_radius_value = ceilf((float)cb->grid_u * reach / (2.0f * SILK_MATH_PI * radius));
 	row_radius_value = ceilf((float)cb->grid_v * 0.73f / 3.92f);
 	if (!isfinite(column_radius_value) || !isfinite(row_radius_value))
 		return 0;
@@ -101,10 +100,10 @@ static void silk_renderer_dispatch_cloth_correction(SilkRenderer *r, const SilkC
 	if (r == NULL || cb == NULL || r->context == NULL || r->cloth_cb == NULL ||
 		r->face_correction_state_buffer == NULL || r->face_correction_state_srv == NULL ||
 		r->face_correction_state_uav == NULL || r->cloth_faces_cs == NULL || r->cloth_projection_cs == NULL ||
-		cb->patch_row_count == 0u || cb->patch_column_count == 0u ||
-		cb->patch_column_count >= cb->grid_u)
+		cb->patch_row_count == 0u || cb->patch_column_count == 0u || cb->patch_column_count >= cb->grid_u)
 	{
-		OutputDebugStringA("Silk D3D11: face-correction dispatch has incomplete GPU resources or invalid patch bounds.\n");
+		OutputDebugStringA(
+			"Silk D3D11: face-correction dispatch has incomplete GPU resources or invalid patch bounds.\n");
 		return;
 	}
 

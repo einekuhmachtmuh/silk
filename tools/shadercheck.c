@@ -729,7 +729,6 @@ static int silk_shadercheck_validate_leg_patch_solver(ID3DBlob *bytecode)
 		goto cleanup;
 	}
 
-
 	memset(&constant_desc, 0, sizeof(constant_desc));
 	constant_desc.ByteWidth = sizeof(cb);
 	constant_desc.Usage = D3D11_USAGE_DEFAULT;
@@ -786,15 +785,15 @@ static int silk_shadercheck_validate_leg_patch_solver(ID3DBlob *bytecode)
 		}
 		for (i = 0u; i < (uint32_t)particle_count; ++i)
 		{
-			const float expected_weight = silk_shadercheck_patch_weight(
-				i, 0u, grid_u, grid_v, grid_stride, cb.drag_u, cb.drag_v, cb.drag_radius);
+			const float expected_weight =
+				silk_shadercheck_patch_weight(i, 0u, grid_u, grid_v, grid_stride, cb.drag_u, cb.drag_v, cb.drag_radius);
 			if (fabsf(result[i].velocity[3] - expected_weight) > 2.0e-5f)
 			{
 				fprintf(stderr,
-					"WARP patch-weight cache write mismatch at particle %lu: got %.7f, expected %.7f.\n",
-					(unsigned long)i,
-					result[i].velocity[3],
-					expected_weight);
+						"WARP patch-weight cache write mismatch at particle %lu: got %.7f, expected %.7f.\n",
+						(unsigned long)i,
+						result[i].velocity[3],
+						expected_weight);
 				ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
 				goto cleanup;
 			}
@@ -806,8 +805,7 @@ static int silk_shadercheck_validate_leg_patch_solver(ID3DBlob *bytecode)
 
 	/* The second half-step must consume and preserve the cached weights. */
 	cb.patch_weight_cache_valid = 1u;
-	ID3D11DeviceContext_UpdateSubresource(
-		context, (ID3D11Resource *)input_buffers[0], 0u, NULL, particles, 0u, 0u);
+	ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)input_buffers[0], 0u, NULL, particles, 0u, 0u);
 	ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
 	ID3D11DeviceContext_CSSetShader(context, compute_shader, NULL, 0u);
 	ID3D11DeviceContext_CSSetConstantBuffers(context, 0u, 1u, &constant_buffer);
@@ -829,15 +827,15 @@ static int silk_shadercheck_validate_leg_patch_solver(ID3DBlob *bytecode)
 		const SilkParticle *result = (const SilkParticle *)mapped.pData;
 		for (i = 0u; i < (uint32_t)particle_count; ++i)
 		{
-			const float expected_weight = silk_shadercheck_patch_weight(
-				i, 0u, grid_u, grid_v, grid_stride, cb.drag_u, cb.drag_v, cb.drag_radius);
+			const float expected_weight =
+				silk_shadercheck_patch_weight(i, 0u, grid_u, grid_v, grid_stride, cb.drag_u, cb.drag_v, cb.drag_radius);
 			if (fabsf(result[i].velocity[3] - expected_weight) > 2.0e-5f)
 			{
 				fprintf(stderr,
-					"WARP patch-weight cache reuse mismatch at particle %lu: got %.7f, expected %.7f.\n",
-					(unsigned long)i,
-					result[i].velocity[3],
-					expected_weight);
+						"WARP patch-weight cache reuse mismatch at particle %lu: got %.7f, expected %.7f.\n",
+						(unsigned long)i,
+						result[i].velocity[3],
+						expected_weight);
 				ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
 				goto cleanup;
 			}
@@ -1115,8 +1113,8 @@ static int silk_shadercheck_calculate_patch_bounds(SilkClothCB *cb)
 	uint32_t first_row, last_row, column_count;
 	int32_t first_column, last_column;
 
-	if (cb == NULL || cb->grid_u == 0u || cb->grid_v < 2u ||
-		!isfinite(cb->drag_u) || !isfinite(cb->drag_v) || !isfinite(cb->drag_radius))
+	if (cb == NULL || cb->grid_u == 0u || cb->grid_v < 2u || !isfinite(cb->drag_u) || !isfinite(cb->drag_v) ||
+		!isfinite(cb->drag_radius))
 		return 0;
 
 	radius = fmaxf(cb->drag_radius, 1.0e-6f);
@@ -1124,12 +1122,10 @@ static int silk_shadercheck_calculate_patch_bounds(SilkClothCB *cb)
 	if (reach < 1.0e-5f)
 		return 0;
 
-	center_column = (uint32_t)fminf(
-		(float)cb->grid_u, fmaxf(0.0f, floorf(cb->drag_u * (float)cb->grid_u + 0.5f)));
+	center_column = (uint32_t)fminf((float)cb->grid_u, fmaxf(0.0f, floorf(cb->drag_u * (float)cb->grid_u + 0.5f)));
 	if (center_column == cb->grid_u)
 		center_column = 0u;
-	center_row = (uint32_t)fminf(
-		(float)cb->grid_v, fmaxf(0.0f, floorf(cb->drag_v * (float)cb->grid_v + 0.5f)));
+	center_row = (uint32_t)fminf((float)cb->grid_v, fmaxf(0.0f, floorf(cb->drag_v * (float)cb->grid_v + 0.5f)));
 	column_radius = (uint32_t)ceilf((float)cb->grid_u * reach / (2.0f * SILK_MATH_PI * radius));
 	row_radius = (uint32_t)ceilf((float)cb->grid_v * 0.73f / 3.92f);
 
@@ -1155,8 +1151,8 @@ static int silk_shadercheck_calculate_patch_bounds(SilkClothCB *cb)
 	return 1;
 }
 
-static int silk_shadercheck_validate_parallel_leg_patch_face_contact(
-	ID3DBlob *face_bytecode, ID3DBlob *projection_bytecode)
+static int silk_shadercheck_validate_parallel_leg_patch_face_contact(ID3DBlob *face_bytecode,
+																	 ID3DBlob *projection_bytecode)
 {
 	enum
 	{
@@ -1226,8 +1222,8 @@ static int silk_shadercheck_validate_parallel_leg_patch_face_contact(
 		particles[i].position[3] = 1.0f;
 		particles[i].rest[1] = 1.5f;
 		particles[i].rest[3] = 1.0f;
-		particles[i].velocity[3] = silk_shadercheck_patch_weight(
-			i, 0u, grid_u, grid_v, grid_stride, 0.125f, 0.5f, 0.1f);
+		particles[i].velocity[3] =
+			silk_shadercheck_patch_weight(i, 0u, grid_u, grid_v, grid_stride, 0.125f, 0.5f, 0.1f);
 	}
 	for (i = 0u; i < SILK_LEG_COLLIDER_COUNT; ++i)
 	{
@@ -1252,8 +1248,7 @@ static int silk_shadercheck_validate_parallel_leg_patch_face_contact(
 	cb.stiffness = 760.0f;
 	cb.face_correction_pass = 1u;
 	cb.patch_weight_cache_valid = 1u;
-	if (!silk_shadercheck_calculate_patch_bounds(&cb) ||
-		cb.patch_first_row != 43u || cb.patch_row_count != 55u ||
+	if (!silk_shadercheck_calculate_patch_bounds(&cb) || cb.patch_first_row != 43u || cb.patch_row_count != 55u ||
 		cb.patch_first_column != -37 || cb.patch_column_count != 107u)
 	{
 		fprintf(stderr, "WARP parallel face-contact fixture produced unexpected production-grid patch bounds.\n");
@@ -1262,16 +1257,7 @@ static int silk_shadercheck_validate_parallel_leg_patch_face_contact(
 	projection_groups_x = (cb.patch_column_count + 1u + 63u) / 64u;
 	memcpy(expected, particles, particle_bytes);
 	silk_shadercheck_face_contact_reference(
-		expected,
-		grid_u,
-		grid_v,
-		grid_stride,
-		cb.drag_index,
-		cb.drag_u,
-		cb.drag_v,
-		cb.drag_radius,
-		cb.dt,
-		0.25f);
+		expected, grid_u, grid_v, grid_stride, cb.drag_index, cb.drag_u, cb.drag_v, cb.drag_radius, cb.dt, 0.25f);
 	for (i = 0u; i < (uint32_t)particle_count; ++i)
 	{
 		if (fabsf(expected[i].position[0] - particles[i].position[0]) > 1.0e-6f ||
@@ -1291,28 +1277,26 @@ static int silk_shadercheck_validate_parallel_leg_patch_face_contact(
 		NULL, D3D_DRIVER_TYPE_WARP, NULL, 0u, NULL, 0u, D3D11_SDK_VERSION, &device, &feature_level, &context);
 	if (FAILED(hr))
 	{
-		fprintf(stderr, "WARP device creation failed for parallel face-contact regression (0x%08lx).\n",
-			(unsigned long)hr);
+		fprintf(
+			stderr, "WARP device creation failed for parallel face-contact regression (0x%08lx).\n", (unsigned long)hr);
 		goto cleanup;
 	}
 
-	hr = ID3D11Device_CreateComputeShader(
-		device,
-		face_bytecode->lpVtbl->GetBufferPointer(face_bytecode),
-		face_bytecode->lpVtbl->GetBufferSize(face_bytecode),
-		NULL,
-		&face_shader);
+	hr = ID3D11Device_CreateComputeShader(device,
+										  face_bytecode->lpVtbl->GetBufferPointer(face_bytecode),
+										  face_bytecode->lpVtbl->GetBufferSize(face_bytecode),
+										  NULL,
+										  &face_shader);
 	if (FAILED(hr))
 	{
 		fprintf(stderr, "WARP parallel face shader creation failed (0x%08lx).\n", (unsigned long)hr);
 		goto cleanup;
 	}
-	hr = ID3D11Device_CreateComputeShader(
-		device,
-		projection_bytecode->lpVtbl->GetBufferPointer(projection_bytecode),
-		projection_bytecode->lpVtbl->GetBufferSize(projection_bytecode),
-		NULL,
-		&projection_shader);
+	hr = ID3D11Device_CreateComputeShader(device,
+										  projection_bytecode->lpVtbl->GetBufferPointer(projection_bytecode),
+										  projection_bytecode->lpVtbl->GetBufferSize(projection_bytecode),
+										  NULL,
+										  &projection_shader);
 	if (FAILED(hr))
 	{
 		fprintf(stderr, "WARP parallel projection shader creation failed (0x%08lx).\n", (unsigned long)hr);
@@ -1338,8 +1322,7 @@ static int silk_shadercheck_validate_parallel_leg_patch_face_contact(
 	uav_desc.Format = DXGI_FORMAT_UNKNOWN;
 	uav_desc.ViewDimension = D3D11_UAV_DIMENSION_BUFFER;
 	uav_desc.Buffer.NumElements = particle_count;
-	hr = ID3D11Device_CreateUnorderedAccessView(
-		device, (ID3D11Resource *)output_buffer, &uav_desc, &output_uav);
+	hr = ID3D11Device_CreateUnorderedAccessView(device, (ID3D11Resource *)output_buffer, &uav_desc, &output_uav);
 	if (FAILED(hr))
 	{
 		fprintf(stderr, "WARP parallel face output UAV creation failed (0x%08lx).\n", (unsigned long)hr);
@@ -1365,8 +1348,7 @@ static int silk_shadercheck_validate_parallel_leg_patch_face_contact(
 	srv_desc.Format = DXGI_FORMAT_UNKNOWN;
 	srv_desc.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
 	srv_desc.Buffer.NumElements = SILK_LEG_COLLIDER_COUNT;
-	hr = ID3D11Device_CreateShaderResourceView(
-		device, (ID3D11Resource *)collider_buffer, &srv_desc, &collider_srv);
+	hr = ID3D11Device_CreateShaderResourceView(device, (ID3D11Resource *)collider_buffer, &srv_desc, &collider_srv);
 	if (FAILED(hr))
 	{
 		fprintf(stderr, "WARP parallel face collider SRV creation failed (0x%08lx).\n", (unsigned long)hr);
@@ -1449,8 +1431,7 @@ static int silk_shadercheck_validate_parallel_leg_patch_face_contact(
 	for (pass_index = 0u; pass_index < 3u; ++pass_index)
 	{
 		cb.face_correction_pass = 1u;
-		ID3D11DeviceContext_UpdateSubresource(
-			context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
+		ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
 		ID3D11DeviceContext_CSSetShader(context, face_shader, NULL, 0u);
 		ID3D11DeviceContext_CSSetShaderResources(context, 0u, 7u, face_srvs);
 		ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 2u, face_uavs, initial_counts);
@@ -1459,8 +1440,7 @@ static int silk_shadercheck_validate_parallel_leg_patch_face_contact(
 		ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 2u, null_uavs, NULL);
 
 		cb.face_correction_pass = pass_index == 2u ? 3u : 2u;
-		ID3D11DeviceContext_UpdateSubresource(
-			context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
+		ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)constant_buffer, 0u, NULL, &cb, 0u, 0u);
 		ID3D11DeviceContext_CSSetShader(context, projection_shader, NULL, 0u);
 		ID3D11DeviceContext_CSSetShaderResources(context, 0u, 7u, projection_srvs);
 		ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 2u, projection_uavs, initial_counts);
@@ -1469,8 +1449,7 @@ static int silk_shadercheck_validate_parallel_leg_patch_face_contact(
 		ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0u, 2u, null_uavs, NULL);
 	}
 
-	ID3D11DeviceContext_CopyResource(
-		context, (ID3D11Resource *)staging_buffer, (ID3D11Resource *)output_buffer);
+	ID3D11DeviceContext_CopyResource(context, (ID3D11Resource *)staging_buffer, (ID3D11Resource *)output_buffer);
 	memset(&mapped, 0, sizeof(mapped));
 	hr = ID3D11DeviceContext_Map(context, (ID3D11Resource *)staging_buffer, 0u, D3D11_MAP_READ, 0u, &mapped);
 	if (FAILED(hr))
@@ -1493,27 +1472,28 @@ static int silk_shadercheck_validate_parallel_leg_patch_face_contact(
 				fabsf(result[i].velocity[3] - particles[i].velocity[3]) > 1.0e-6f)
 			{
 				fprintf(stderr,
-					"WARP parallel face-contact mismatch at particle %lu: "
-					"position=(%.7f, %.7f)/(%.7f, %.7f), "
-					"velocity=(%.7f, %.7f)/(%.7f, %.7f), weight=%.7f/%.7f.\n",
-					(unsigned long)i,
-					result[i].position[0],
-					result[i].position[2],
-					expected[i].position[0],
-					expected[i].position[2],
-					result[i].velocity[0],
-					result[i].velocity[2],
-					expected[i].velocity[0],
-					expected[i].velocity[2],
-					result[i].velocity[3],
-					particles[i].velocity[3]);
+						"WARP parallel face-contact mismatch at particle %lu: "
+						"position=(%.7f, %.7f)/(%.7f, %.7f), "
+						"velocity=(%.7f, %.7f)/(%.7f, %.7f), weight=%.7f/%.7f.\n",
+						(unsigned long)i,
+						result[i].position[0],
+						result[i].position[2],
+						expected[i].position[0],
+						expected[i].position[2],
+						result[i].velocity[0],
+						result[i].velocity[2],
+						expected[i].velocity[0],
+						expected[i].velocity[2],
+						result[i].velocity[3],
+						particles[i].velocity[3]);
 				ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
 				goto cleanup;
 			}
 		}
 	}
 	ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
-	printf("Cloth parallel wavefront WARP regression OK: production-grid face ordering and patch projection match the serial reference.\n");
+	printf("Cloth parallel wavefront WARP regression OK: production-grid face ordering and patch projection match the "
+		   "serial reference.\n");
 	success = 1;
 
 cleanup:
@@ -1766,8 +1746,7 @@ int main(void)
 
 	if (!silk_shadercheck_validate_rise_patch_neighbour_filter(cloth_bytecode) ||
 		!silk_shadercheck_validate_leg_patch_solver(cloth_bytecode) ||
-		!silk_shadercheck_validate_parallel_leg_patch_face_contact(
-			cloth_faces_bytecode, cloth_projection_bytecode))
+		!silk_shadercheck_validate_parallel_leg_patch_face_contact(cloth_faces_bytecode, cloth_projection_bytecode))
 		goto cleanup;
 
 	success = 1;
