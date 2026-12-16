@@ -207,7 +207,6 @@ bool silk_correct_patch_sample(uint vertex_a, uint vertex_b, uint vertex_c, uint
 	silk_move_patch_particle(vertex_b, correction);
 	if (participant_count == 3u)
 		silk_move_patch_particle(vertex_c, correction);
-	DeviceMemoryBarrier();
 	return true;
 }
 
@@ -351,8 +350,7 @@ void silk_apply_leg_patch_face_correction()
 					silk_project_patch_particle(particle_id, owner_leg, peer_leg);
 			}
 		}
-		DeviceMemoryBarrier();
-	}
+		}
 
 	if (any_touched)
 	{
