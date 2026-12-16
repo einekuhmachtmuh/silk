@@ -27,8 +27,38 @@
 - 短裙採 HTML 預設 skirt cut／pleating／wool appearance，不提供其他裙型或設定清單。
 - 不移植 glove／hand mesh，但保留 ray hit、barycentric anchor、patch、rise stitch、pull、release。
 - 不做 tear／hole／opening／frayed-yarn 增量／undo／repair／damage relief；不播放背景音樂。不可以因此刪除 intact yarn coverage、skin shadow、正常 tension／strain、pose response 或 release damping。
+- yaw／pitch 可持續旋轉；正交相機須 pole-safe。右鍵 pan 沿 camera screen-right／screen-up，而不是 world X/Y。這是本專案的明確 input override：silk.html 現況是右鍵 orbit／Shift+左鍵 orbit，不能照搬右鍵 mapping；專案要求的自由 yaw／pitch 也優先於 HTML 目前較窄的 pitch clamp。
+- C 源碼遵守 docs/NAMING_CONVENTIONS.md、Allman braces、Tab indentation。Markdown 行內公式使用 # Native D3D12／RTX 4060 侵略性優化實作計畫
+
+基準日期：2026-12-16  
+目標分支：native-d3d12-rtx4060-dev  
+唯一視覺／行為基準：native-d3d11-foundation 的 silk.html  
+基準 HTML blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
+
+## 1. 優化目標與判定原則
+
+目標是在完整保留 HTML 預設畫面、拉扯結果、物理狀態轉移、相機操作與材質表現的前提下，最大化 RTX 4060 的總體效能。不是以使用最多 D3D12 功能、最多 GPU dispatch 或最高理論 occupancy 作為成功標準。
+
+判定優先序：
+
+1. **Visual correctness**：絲襪密度、紗線細節、皮膚、褲襪接縫、短裙褶線／裙擺、陰影、透明重疊、拉扯及放手回復均須保留。
+2. **Numerical correctness**：若畫面無法可靠判定，先比較幾何、物理、碰撞、strain、coverage、normal、Picking 等數學輸出。不得用主觀相似取代可重現的數值比較。
+3. **Performance**：只有前兩項通過，才接受 solver 重排、資料精度變更、GPU 化、平行化或 shader restructuring。
+4. **Operational correctness**：錯誤必須指出階段、API、HRESULT、資源及裝置狀態；不得把 WARP／software renderer 或較低 feature level fallback 報成 RTX 4060 正式驗收成功。
+
+侵略性最佳化的方向是消除不必要的 CPU 工作、GPU readback、重複 upload、冗餘 dispatch、descriptor churn、resource transition 與同步等待，並把可證明獨立的計算交給 GPU。不可為了平行化而將 in-place solver 改成不同數學演算法。
+
+## 2. 專案固定規格
+
+- C11／HLSL，Windows x86-64，MinGW-w64 UCRT64；唯一 build entry 是 `scripts/build.sh`。
+- Release package 必須能離開 MSYS2 terminal 獨立執行；執行檔相鄰資產路徑固定為 `shader/` 與 `textures/`。DXIL 必須 build-time 預編譯，runtime 不可呼叫 DXC。
+- 正式 target 要求 RTX 4060 驅動明確回報 Feature Level 12_2；Shader Model 6.5 是最低正式 shader profile。若實機 driver 沒有回報 12_2，必須判為 target failure；12_0／12_1 僅能標記為相容性／除錯測試。
+- 褲襪固定墨黑 plain、120D、elastic=65。HTML 初始 denier=20，不是本專案基準；120D 是明確 material override。
+- 短裙採 HTML 預設 skirt cut／pleating／wool appearance，不提供其他裙型或設定清單。
+- 不移植 glove／hand mesh，但保留 ray hit、barycentric anchor、patch、rise stitch、pull、release。
+- 不做 tear／hole／opening／frayed-yarn 增量／undo／repair／damage relief；不播放背景音樂。不可以因此刪除 intact yarn coverage、skin shadow、正常 tension／strain、pose response 或 release damping。
 - yaw／pitch 可持續旋轉；正交相機須 pole-safe。右鍵 pan 沿 camera screen-right／screen-up，而不是 world X/Y。
-- C 源碼遵守 docs/NAMING_CONVENTIONS.md、Allman braces、Tab indentation。Markdown 行內公式使用 $`LaTeX`$，display math 的 $$ 分隔符各自獨立成行。
+- C 源碼遵守 docs/NAMING_CONVENTIONS.md、Allman braces、Tab indentation。LaTeX`$；每個 $...$ display formula 必須完整位於同一實體行。
 
 ## 3. Canonical HTML 與 repository 狀態
 
@@ -105,10 +135,7 @@ Stocking particle integration 以每個 particle 一個 owner thread、讀 sourc
 
 Skirt PBD 為 in-place sequential projection。令 link e_i 的端點集合 V_i={a_i,b_i}。若 i<j 且 V_i∩V_j 非空，則 e_i 必須先於 e_j：
 
-$$
-e_i\rightarrow e_j\iff i<j\land V_i\cap V_j\ne\varnothing
-$$
-
+$$e_i\rightarrow e_j\iff i<j\land V_i\cap V_j\ne\varnothing$$
 對 dependency DAG 做 topological levelization；同一 level 的 links 沒有共享端點，可平行；不同 level 必須有全域順序。此法能保留原始 link insertion order 的 shared-node 更新次序。dispatch／barrier overhead 可能高於 CPU solver，故只有經 PIX 實測改善 total frame time 才採用；不可直接把 ordered PBD 改成 Jacobi snapshot solver。
 
 ### 4.4 CPU worker pool
@@ -138,6 +165,54 @@ foundation .cso 是 D3D11／DXBC，不能當作 D3D12 DXIL。恢復後需將 DXC
 - stocking_vs_main、stocking_ps_main
 - cloth_cs_main、cloth_faces_cs_main、cloth_projection_cs_main
 - skirt_vs_main、skirt_ps_main、skirt_pile_vs_main、skirt_pile_ps_main、skirt_hem_ps_main、skirt_waistband_ps_main
+### 5.1 預編譯 DXIL 與 target-native machine code 的界線
+
+D3D12 Graphics／Compute PSO 接受 D3D12_SHADER_BYTECODE（pointer＋byte length）；Microsoft 文件說明 FXC／DXC 編譯 blob 可整個原樣載入。因此本專案可在 build-time 使用 DXC 預先產生 DXIL，package 至執行檔旁 shader/，由主程式直接讀取 blob 並傳入 PSO descriptor，runtime 不呼叫 DXC。
+
+DXIL **不是** NVIDIA SASS，也不是 RTX 4060 最終 machine instruction stream。公開 D3D12 PSO API 沒有把 CUDA cubin／SASS 當成 shader bytecode 的輸入契約。舊 foundation .cso 是 D3DCompileFromFile、Shader Model 5.0 的 D3D11／DXBC 輸出，不能重新命名或直接當 DXIL。
+
+目標產物與資料流：
+
+1. shaders/*.hlsl → build-time DXC，以明確 entry point 與 vs_6_5／ps_6_5／cs_6_5 profile 編譯。
+2. DXIL validation＋reflection＋C/HLSL ABI／thread-group／resource binding 檢查；產生包含 source hash、DXC version、flags、entry/profile、ABI version、DXIL hash 的 manifest。
+3. package 產出 exe、shader/*.dxil、textures/*；不要求執行時有 HLSL source、DXC、MSYS2。
+4. 主程式由 executable path 定位 sibling shader/，驗證 hash／size／manifest，再以 D3D12_SHADER_BYTECODE 填入 Graphics／Compute PSO descriptor。
+5. 先載入本機 Pipeline Library；miss／cache error 則以 DXIL 建立 PSO，成功後存回快取。PSO 必須於 loading／initialization 建立，避免第一次 draw／dispatch hitch。
+
+本機 PSO cache 以 ID3D12Device1::CreatePipelineLibrary、ID3D12PipelineLibrary::LoadGraphicsPipeline／LoadComputePipeline／StorePipeline／Serialize 為主；可評估 GetCachedBlob＋D3D12_CACHED_PIPELINE_STATE。這類快取與 hardware／driver／machine 綁定；driver／runtime 更新、adapter 改變或 blob 不匹配時必須丟棄並退回 DXIL。不可把開發機 cache blob 當成跨機器安裝包。
+
+### 5.2 Optional Advanced Shader Delivery（ASD）
+
+若希望更接近將目標 GPU 編譯結果預先交付，應研究 D3D12 Advanced Shader Delivery，而不是 private SASS injection。其流程是：
+
+- 應用程式建立 SODB，記錄 PSO／State Object descriptors 與重建所需 DXIL，並設定 app identity、object keys／versions。
+- IHV compiler plugin 將 SODB 編譯成對應 adapter family／compiler ABI 的 PSDB。
+- Installer／storefront 透過 D3D Shader Cache Registration API 註冊 PSDB；D3D12 runtime 建立 PSO 時使用命中的 precompiled cache。
+- SODB／PSDB miss 或不支援時，原有 DXIL＋PSO creation 必須能 fallback。
+
+Microsoft ASD sample 所列 prerequisites 為 Agility SDK 1.619.5 或更新版本、Windows 11 24H2 build 26100.1000 或更新版本，以及支援 ASD 的 GPU／driver。Microsoft Agility SDK page 在 2026-12-16 顯示最新正式 release 為 1.621.0（2026-12-02）；但不能因此推定 RTX 4060 的實際 driver 已支援 ASD，必須在目標機執行 D3D12StateObjectCompiler.exe list --adapters，確認 IHV compiler plugin 與 ABI support。
+
+ASD 是有環境與 installer／registration 前提的 optional distribution optimization；它不取代 shader/*.dxil fallback，也不應成為 portable executable 能啟動的必要條件。最終決策：build-time DXIL＋主程式載入＋本機 pipeline cache 為必做 baseline；ASD 在 RTX 4060 driver support 與實際部署流程確認後再追加。
+
+### 5.3 Shared memory／groupshared banking
+
+RTX 4060 為 NVIDIA Compute Capability 8.9。NVIDIA shared-memory 分析模型為 32 banks，每個 bank 對應連續 32-bit words；不同地址落在同一 bank 會 serialize，相同 read address 則 broadcast。對 32-bit word 可用 bank(a)=floor(byteAddress(a)/4) mod 32 作第一輪地址分析；32×32 row-major tile 的 column read 可能形成 32-way conflict，33-word padded row 可解除這個特定模式。
+
+這是 RTX 4060 的 NVIDIA 硬體模型，不是 D3D12 groupshared 的跨 vendor API guarantee。float2／float4、64-bit、packed 16-bit access 需依實際編譯後 load/store width 與 address pattern 重新分析，不可機械式 padding。
+
+初始策略：
+
+- Stocking ping-pong 每個 thread 讀 source、寫唯一 destination；除非存在重複鄰域讀取且 global traffic 被 profile 證明為瓶頸，先不用 groupshared。
+- Stitch CSR adjacency 不規則，先保持 global CSR；只對已證明的 group-local reuse 試 shared staging。
+- Face correction 的 groupshared 僅可處理 group-local flags／reduction，不能取代跨 thread groups 的 wavefront order 或 dispatch／UAV barrier。
+- DressHull 每次 deposit 最多寫周圍 5×5 contact cells；這是 global atomic contention 候選，group-local max reduction 必須維持 exact max semantics、wrap seam 與 substep 順序。
+- Skirt in-place PBD 不可為了載入 shared memory 而重排 shared endpoints constraints；Jacobi snapshot 不自動等價。
+- Normal／stitch accumulation 可測試 group-local partial sums，但須保留未 normalize 的 area-weighted cross products，最後才 normalize。
+
+D3D12 thread group size 不等於 wave size；query D3D12_FEATURE_D3D12_OPTIONS1 的 WaveOps／WaveLaneCountMin／WaveLaneCountMax，shader 以 WaveGetLaneCount() 查實際大小。Group barrier 不能同步不同 thread groups；跨 group producer／consumer 必須用不同 dispatch 及正確 UAV/resource barrier 建立順序。
+
+Banking benchmark 至少比較 no-groupshared、原始 tile、padding／swizzle tile；固定相同 input、thread group、DXC flags、driver、GPU 與 simulation path。記錄 GPU timestamp、global memory transactions、shared-memory bank conflicts（tooling 有提供時）、register count、groupshared bytes、occupancy、barrier stall 與總 frame p50／p95／p99。若 tooling 不提供 bank-conflict counter，明確記錄 unavailable，不得視為零 conflict。所有 kernel 仍須通過逐 fixed-step state 與畫面 regression。
+
 
 ## 6. Render correctness
 
@@ -145,28 +220,16 @@ foundation .cso 是 D3D11／DXBC，不能當作 D3D12 DXIL。恢復後需將 DXC
 
 固定 denier d=120 時 base coverage：
 
-$$
-b=0.246+0.0060d=0.966
-$$
-
+$$b=0.246+0.0060d=0.966$$
 view-angle density：
 
-$$
-\rho=1-(1-b)^{1/\max(0.20,|N\cdot V|^{0.71})}
-$$
-
+$$\rho=1-(1-b)^{1/\max(0.20,|N\cdot V|^{0.71})}$$
 fiber retention：
 
-$$
-r(e)=\frac{1}{1+2.65\operatorname{clamp}(e,0,5)}
-$$
-
+$$r(e)=\frac{1}{1+2.65\operatorname{clamp}(e,0,5)}$$
 thin-sheet coverage：
 
-$$
-\alpha_s=1-(1-\operatorname{clamp}(\rho+0.039k+0.083s+0.115l,0.001,0.992))^{r(e)}
-$$
-
+$$\alpha_s=1-(1-\operatorname{clamp}(\rho+0.039k+0.083s+0.115l,0.001,0.992))^{r(e)}$$
 k、s、l 分別為 knit、slub、resolved filament terms。這不是 final fragment alpha；必須保留 rib、grazing、wale/course tangent frame、softbox／silk／rim highlights、黑色 dye 及 alpha blend。120D 的 b=0.966 不可直接當作 opaque 黑色替代材質。
 
 Pixel shader 必須使用 fwidth／screen derivatives 管理 knit minification；不可改為固定頻率、vertex attenuation 或低解析貼圖。Orthographic view vector 為全螢幕平行方向，不是逐 fragment 指向 camera eye。
@@ -209,7 +272,7 @@ Pixel shader 必須使用 fwidth／screen derivatives 管理 knit minification�
 
 DXGI enumeration，query FL12_2／SM6.5／options；建立 device、direct queue、fence、swapchain、RTV／DSV、descriptor heaps、root signature、minimal PSO、timestamp、debug layer／DRED。先繪製 opaque baseline mesh。
 
-**Gate：** RTX 4060 driver 回報 FL12_2；DXIL／PSO／resize／device-removal diagnostics 正常。未回報 12_2 即正式 target failure。
+**Gate：** RTX 4060 driver 回報 FL12_2；DXIL／PSO／resize／device-removal diagnostics 正常；DXIL cold creation、local cache hit 與 invalid-cache fallback 均通過。ASD 先查 driver compiler／ABI support，無支援時不阻擋普通 DXIL 路徑。未回報 12_2 即正式 target failure。
 
 ### Phase 3 — Graphics pipeline
 
@@ -239,7 +302,7 @@ DXGI enumeration，query FL12_2／SM6.5／options；建立 device、direct queue
 
 PIX timestamp 拆分 stocking integration、rise、face correction、contact deposit、skirt PBD、panel／normal／hem、yarn shadow、opaque、transparent。QPC 記錄 CPU input、geometry init、job scheduling、command record、submit／wait。量測 VRAM、upload/readback、descriptor churn、barriers、draw／dispatch counts、p50/p95/p99 frame time。
 
-只有當 profiling 顯示 bottleneck 且 visual/numerical regression pass 時，才新增 compute/copy queue、parallel command lists、wave ops、mesh shaders、VRS。不得為使用硬體功能而引入功能無關的工作。
+只有當 profiling 顯示 bottleneck 且 visual/numerical regression pass 時，才新增 compute/copy queue、parallel command lists、wave ops、mesh shaders、VRS。Shared-memory variants 另須通過 bank-layout／occupancy／barrier profiling；缺少 bank counter 時要記錄 unavailable，不得當作零 conflict。ASD 只能在 RTX 4060 driver／compiler ABI／deployment registration 確認後列入 package optimization。不得為使用硬體功能而引入功能無關的工作。
 
 **Gate：** 每項優化都有 before／after 數據與 visual/numerical regression；只改善單一 pass 卻增加總 GPU time 不算成功。
 
