@@ -791,7 +791,7 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 	}
 	{
 		const SilkParticle *result = (const SilkParticle *)mapped.pData;
-		const float release_damping = 2.0f * sqrtf(cb.stiffness + 8.0f * cb.drag_strength);
+		const float release_damping = 2.0f * sqrtf(cb.stiffness);
 		const float expected_velocity = -115.0f * cb.dt * expf(-release_damping * cb.dt);
 		if (result[6u].position[0] >= 0.19999f ||
 			fabsf(result[6u].velocity[0] - expected_velocity) > 2.0e-4f)
