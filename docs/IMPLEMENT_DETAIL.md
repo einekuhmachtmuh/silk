@@ -712,11 +712,11 @@ DressHull contact grid 在 HTML 中由 Y=144、A=128 及閉合邊界配置而來
 
 | 檔案 | 實作責任 | 目前界線 |
 |---|---|---|
-| `src/main.c` | Win32 class／window、message pump、resize event、render loop、錯誤 dialog | 尚無 camera／mouse input／scene |
-| `src/renderer.h` | Renderer C interface、resource owner 欄位、FL12_2／SM6.5 target constants | COM object lifetime 由 renderer module 管理 |
-| `src/renderer.c` | NVIDIA hardware adapter selection、D3D12 device／feature query、Direct queue、fence、flip-discard swapchain、RTV、clear／Present、resize／shutdown | 尚無 scene resource、root signature、PSO、DRED、timestamp、shader |
+| `src/main.c` | Win32 class／window、message pump、resize event、render loop、錯誤 dialog；在 Windows headers 前定義 `COBJMACROS`、`WIDL_C_INLINE_WRAPPERS`、`WIN32_LEAN_AND_MEAN` | 尚無 camera／mouse input／scene |
+| `src/renderer.h` | Renderer C interface、resource owner 欄位、FL12_2／SM6.5 target constants；為 C consumer 設定 `COBJMACROS` 與 `WIDL_C_INLINE_WRAPPERS` | COM object lifetime 由 renderer module 管理 |
+| `src/renderer.c` | NVIDIA hardware adapter selection、D3D12 device／feature query、Direct queue、fence、flip-discard swapchain、RTV、clear／Present、resize／shutdown；啟用 MinGW 的 aggregate-return COM inline wrappers | 尚無 scene resource、root signature、PSO、DRED、timestamp、shader |
 | `scripts/build.sh` | 僅接受 MSYS2 UCRT64；檢查 gcc／make／objdump 與 x86_64-w64-mingw32 target；提供 release／verify／clean | DXC 尚未加入，因 HLSL 尚不存在 |
-| `Makefile` | C11／O3 build、static GCC runtime、D3D12／DXGI link、dist package、runtime DLL import check | package 目前只建立空的 shader／textures sibling folders |
+| `Makefile` | C11／O3 build、static GCC runtime、D3D12／DXGI link、dist package、runtime DLL import check；CPPFLAGS 僅設定 Windows target version，COM macros 放在 source/header preamble | package 目前只建立空的 shader／textures sibling folders |
 | `.github/workflows/windows-ucrt.yml` | 目標分支 push／pull_request 的 Windows UCRT64 CI：安裝 GCC／binutils／make，檢查 build script、release package、DLL imports 與 package layout，並上傳 artifact | 不執行 Windows GUI binary；不提供 RTX 4060／FL12_2／SM6.5 實機驗證 |
 
 ### 20.2 Device 與 frame lifecycle
@@ -732,20 +732,27 @@ DressHull contact grid 在 HTML 中由 Y=144、A=128 及閉合邊界配置而來
 
 ### 20.3 已知未驗證風險與下一步
 
-- MinGW-w64 UCRT64 compile／link 尚未執行；實際安裝的 headers／import libraries 仍需在目標環境驗證，特別是 `-ld3d12`、`-ldxgi`、`-ldxguid` 與 feature-query definitions。
-- `D3D12CreateDevice` 要求 FL12_2 並不替代 RTX 4060 實機 driver test；沒有實機成功 log 前，不可將 target capability gate 標示為通過。
-- 現在畫面只有 clear color；不存在任何可供視覺比對的模型或 material。也尚未複製 textures，因本次無 texture consumer。
-- 下一個可驗證工作應是 UCRT64 build／portable package smoke test；通過後再建立 D3D12 shader compilation pipeline，之後才開始 HTML profile／geometry fixtures。不得先複製 D3D11 renderer／shader 以製造看似完整的 tree。
+- Windows UCRT64 compile／link 已在 Actions run 49728898504 通過，包含目前的 `-ld3d12`、`-ldxgi`、`-ldxguid` 與 feature-query definitions；但這不等於在使用者的本機 UCRT64 shell 或目標電腦上啟動成功。
+- `D3D12CreateDevice` 要求 FL12_2 與程式內 feature query 仍須在 RTX 4060 實機執行；沒有該機器的 adapter／driver log 前，不可將 target capability gate 標示為通過。
+- 現在畫面只有 clear color；不存在任何可供視覺比對的模型或 material。package 的 `shader/`、`textures/` sibling directories 目前仍為空。
+- 下一個可驗證工作應是在 MSYS2 外啟動 CI package，接著在 RTX 4060 host 確認 adapter、FL12_2／SM6.5 與 D3D12 initialization；再依 Phase 1 建立 HTML profile／geometry fixtures。不得先複製 D3D11 renderer／shader 以製造看似完整的 tree。
 
 ### 20.4 Windows UCRT64 CI
 
-`.github/workflows/windows-ucrt.yml` 是本分支的持續整合入口，僅在 `native-d3d12-rtx4060-dev` 的 push／pull_request 執行。Runner 使用 `windows-latest`，由 `msys2/setup-msys2@v2` 建立 UCRT64 environment，安裝 `mingw-w64-ucrt-x86_64-gcc`、`mingw-w64-ucrt-x86_64-binutils` 與 `make`。工作順序：
+`.github/workflows/windows-ucrt.yml` 是本分支的持續整合入口。Push／pull_request 只在 build inputs 改動時觸發：workflow file、`Makefile`、`scripts/build.sh`、`src/**`。branch-scoped concurrency group 會取消舊的同 branch build。Runner 使用 `windows-latest`，由 `msys2/setup-msys2@v2` 建立 UCRT64 environment，安裝 `mingw-w64-ucrt-x86_64-gcc`、`mingw-w64-ucrt-x86_64-binutils` 與 `make`；workflow 使用 read-only `contents: read` permission。
+
+工作順序：
 
 1. `bash -n scripts/build.sh`：先檢查入口 script 的 shell syntax。
-2. `bash scripts/build.sh release`：執行正式 release build／package，實際編譯 `src/main.c`、`src/renderer.c`，連結 D3D12／DXGI libraries，並產生 `dist/silk_native.exe` 與 executable sibling 的 `shader/`、`textures/`。
+2. `bash scripts/build.sh release`：執行正式 release build／package，實際編譯 `src/main.c)、`src/renderer.c`，連結 D3D12／DXGI libraries，並產生 `dist/silk_native.exe` 與 executable sibling 的 `shader/`、`textures/`。
 3. `bash scripts/build.sh verify`：以 MinGW `objdump -p` 檢查 executable 的 imported DLL，拒絕 MSYS2／MinGW runtime DLL。
 4. 檢查 executable 非空、兩個 sibling asset directories 存在，將 `dist/` 上傳為 Actions artifact。
 
-第一次 CI run 49728320031 已通過 MSYS2 setup 與 shell syntax，但 C 編譯因 Makefile command-line CPPFLAGS 與 translation-unit source 同時定義 `COBJMACROS`、`WIN32_LEAN_AND_MEAN` 而觸發 `-Werror`。修正已在 commit `736d687e541edf4f5c7f038b3e3fb74240fddc06` 移除 Makefile 的重複 `-D`；source-local definitions 保留在 Windows／D3D12 headers 前。修正後 run 49728538328 正在執行；以其最後實際狀態為準，不能僅因 workflow 已提交就標記 build gate 通過。
+CI 曾按順序暴露並修正兩個編譯問題：
+
+- Run 49728320031：UCRT64 setup 與 shell syntax 通過，但 `-Werror` 將 Makefile 與 source 重複定義的 `COBJMACROS`／`WIN32_LEAN_AND_MEAN` 視為錯誤。Commit `736d687e541edf4f5c7f038b3e3fb74240fddc06` 移除了 Makefile 的重複 `-D`。
+- Run 49728538328：`main.c` 編譯成功，`renderer.c` 因 MinGW-w64 aggregate-return COM wrapper 未啟用而失敗。核對 MinGW-w64 upstream header commit `6bbf64ca2c67b4571e8bd46024f6cdfe2f9c4875` 的 `d3d12.h` 後，在相關 C/header preamble 啟用 `WIDL_C_INLINE_WRAPPERS`；它讓 MinGW generated static-inline wrappers 使用正確 aggregate-return ABI，沒有改變 renderer 的 D3D12 call order 或 resource lifetime。
+
+source revision run 49728813208 與 49728849734 均全步驟成功。最新 workflow revision commit `abc7c26e5ce82231bfda88af1bddc58390e46a1f` 的 run 49728898504 也全部成功，包含 shell syntax、兩個 C translation units compile、D3D12／DXGI link、DLL import check、package layout 與 artifact upload。Artifact ID `16966538430`，size 31,498 bytes。Import table 包含 `d3d12.dll`、`dxgi.dll`、Windows system DLL 與 Windows UCRT API-set；`objdump` 未檢出 MinGW／MSYS2 runtime DLL imports。
 
 這個 CI 只驗證 UCRT64 compile／link、靜態 DLL import 與 package structure。它不啟動 GUI executable、不測 MSYS2 terminal 外的實際 portable launch，也沒有 NVIDIA GPU runner，故不能驗收 adapter selection、Feature Level 12_2、Shader Model 6.5、visual／numerical correctness 或 performance。這些仍須在 RTX 4060 Windows host 執行。
