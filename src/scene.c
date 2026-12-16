@@ -107,8 +107,7 @@ int silk_scene_build(SilkSceneData *scene)
 		SILK_DEBUG_CPU_BEGIN(briefs_timer);
 		SILK_DEBUG_CPU_BEGIN(briefs_timer);
 		if (!silk_geometry_build_briefs(scene))
-			SILK_DEBUG_LOG_A(
-				"Silk scene: fitted brief construction failed; skirt collision build will be rejected.\n");
+			SILK_DEBUG_LOG_A("Silk scene: fitted brief construction failed; skirt collision build will be rejected.\n");
 		SILK_DEBUG_CPU_END(briefs_timer, "scene.briefs_geometry.cpu");
 		SILK_DEBUG_CPU_END(briefs_timer, "scene.briefs_geometry.cpu");
 		SILK_DEBUG_CPU_BEGIN(skirt_build_timer);
@@ -136,8 +135,7 @@ int silk_scene_build(SilkSceneData *scene)
 			silk_scene_build_stockings_job(scene);
 		}
 		if (!silk_geometry_build_briefs(scene))
-			SILK_DEBUG_LOG_A(
-				"Silk scene: fitted brief construction failed; skirt collision build will be rejected.\n");
+			SILK_DEBUG_LOG_A("Silk scene: fitted brief construction failed; skirt collision build will be rejected.\n");
 		silk_geometry_build_skirt(scene);
 	}
 	SILK_DEBUG_CPU_BEGIN(collider_timer);
