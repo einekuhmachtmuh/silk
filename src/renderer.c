@@ -105,6 +105,20 @@ static void silk_renderer_release_targets(SilkRenderer *renderer)
 	}
 }
 
+static int silk_renderer_report_device_removed(SilkRenderer *renderer, const char *stage)
+{
+	HRESULT result = renderer->device != NULL ? ID3D12Device_GetDeviceRemovedReason(renderer->device)
+												 : DXGI_ERROR_DEVICE_REMOVED;
+
+	if (SUCCEEDED(result))
+	{
+		result = DXGI_ERROR_DEVICE_REMOVED;
+	}
+
+	silk_renderer_set_error(renderer, stage, result);
+	return 0;
+}
+
 static int silk_renderer_wait_for_fence(SilkRenderer *renderer, UINT64 fence_value)
 {
 	UINT64 completed_value;
@@ -119,13 +133,7 @@ static int silk_renderer_wait_for_fence(SilkRenderer *renderer, UINT64 fence_val
 	completed_value = ID3D12Fence_GetCompletedValue(renderer->fence);
 	if (completed_value == UINT64_MAX)
 	{
-		result = ID3D12Device_GetDeviceRemovedReason(renderer->device);
-		if (SUCCEEDED(result))
-		{
-			result = DXGI_ERROR_DEVICE_REMOVED;
-		}
-		silk_renderer_set_error(renderer, "ID3D12Fence::GetCompletedValue reported device removal", result);
-		return 0;
+		return silk_renderer_report_device_removed(renderer, "ID3D12Fence::GetCompletedValue before wait");
 	}
 
 	if (completed_value >= fence_value)
@@ -143,7 +151,29 @@ static int silk_renderer_wait_for_fence(SilkRenderer *renderer, UINT64 fence_val
 	wait_result = WaitForSingleObject(renderer->fence_event, INFINITE);
 	if (wait_result != WAIT_OBJECT_0)
 	{
-		silk_renderer_set_error(renderer, "WaitForSingleObject(fence)", HRESULT_FROM_WIN32(GetLastError()));
+		DWORD wait_error = GetLastError();
+		HRESULT wait_hresult = wait_error != ERROR_SUCCESS ? HRESULT_FROM_WIN32(wait_error) : E_FAIL;
+
+		silk_renderer_set_error(renderer, "WaitForSingleObject(fence)", wait_hresult);
+		return 0;
+	}
+
+	completed_value = ID3D12Fence_GetCompletedValue(renderer->fence);
+	if (completed_value == UINT64_MAX)
+	{
+		return silk_renderer_report_device_removed(renderer, "ID3D12Fence::GetCompletedValue after wait");
+	}
+
+	if (completed_value < fence_value)
+	{
+		char stage[160];
+
+		snprintf(stage,
+				 sizeof(stage),
+				 "Fence event signaled before requested value (requested=%llu, completed=%llu)",
+				 (unsigned long long)fence_value,
+				 (unsigned long long)completed_value);
+		silk_renderer_set_error(renderer, stage, E_FAIL);
 		return 0;
 	}
 
@@ -168,20 +198,7 @@ static int silk_renderer_wait_idle(SilkRenderer *renderer)
 		return 0;
 	}
 
-	result = ID3D12Fence_SetEventOnCompletion(renderer->fence, fence_value, renderer->fence_event);
-	if (FAILED(result))
-	{
-		silk_renderer_set_error(renderer, "ID3D12Fence::SetEventOnCompletion while waiting for idle", result);
-		return 0;
-	}
-
-	if (WaitForSingleObject(renderer->fence_event, INFINITE) != WAIT_OBJECT_0)
-	{
-		silk_renderer_set_error(renderer, "WaitForSingleObject while waiting for idle", HRESULT_FROM_WIN32(GetLastError()));
-		return 0;
-	}
-
-	return 1;
+	return silk_renderer_wait_for_fence(renderer, fence_value);
 }
 
 static int silk_renderer_create_device(SilkRenderer *renderer)
