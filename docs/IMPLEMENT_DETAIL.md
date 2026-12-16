@@ -20,21 +20,11 @@ Native reference：native-d3d11-foundation 的 C／HLSL source
 
 令 display frame index 為 f，fixed simulation step index 為 n。HTML 使用：
 
-$$
-\Delta t=\frac{1}{90}\ \mathrm{s}
-$$
-
+$$\Delta t=\frac{1}{90}\ \mathrm{s}$$
 Display delta 先 clamp 至 0.055 秒，再累加：
 
-$$
-A\leftarrow A+\min(\Delta t_f,0.055)
-$$
-
-$$
-\text{while }A\geq\frac{1}{90}:\quad
-\mathrm{step}(1/90),\quad A\leftarrow A-\frac{1}{90}
-$$
-
+$$A\leftarrow A+\min(\Delta t_f,0.055)$$
+$$\text{while }A\geq\frac{1}{90}:\quad \mathrm{step}(1/90),\quad A\leftarrow A-\frac{1}{90}$$
 一個 display frame 可以執行零個、一個或多個 fixed substeps。所有 stocking／dressHull／skirt 的交互資料必須在同一 n 中消費；不能把 frame 更新視為只有一個物理 step。
 
 主要狀態：
@@ -87,34 +77,16 @@ D3D12 應保持此因果關係，但不必保持 JavaScript 函式呼叫形式�
 
 profile row 可抽象為 (x_i,p_i)。相鄰 secant：
 
-$$
-d_i=\frac{p_{i+1}-p_i}{x_{i+1}-x_i}
-$$
-
+$$d_i=\frac{p_{i+1}-p_i}{x_{i+1}-x_i}$$
 若相鄰 secant 異號或其中之一為零，內部 tangent 設為零；否則使用 weighted harmonic mean：
 
-$$
-h_0=x_i-x_{i-1},\quad h_1=x_{i+1}-x_i
-$$
-
-$$
-w_0=2h_1+h_0,\quad w_1=h_1+2h_0
-$$
-
-$$
-m_i=\frac{w_0+w_1}{w_0/d_{i-1}+w_1/d_i}
-$$
-
+$$h_0=x_i-x_{i-1},\quad h_1=x_{i+1}-x_i$$
+$$w_0=2h_1+h_0,\quad w_1=h_1+2h_0$$
+$$m_i=\frac{w_0+w_1}{w_0/d_{i-1}+w_1/d_i}$$
 在 interval [x_i,x_{i+1}] 中令 t=(x-x_i)/h，h=x_{i+1}-x_i。Cubic Hermite：
 
-$$
-p(t)=(2t^3-3t^2+1)p_i+(t^3-2t^2+t)hm_i
-$$
-
-$$
-\quad+(-2t^3+3t^2)p_{i+1}+(t^3-t^2)hm_{i+1}
-$$
-
+$$p(t)=(2t^3-3t^2+1)p_i+(t^3-2t^2+t)hm_i$$
+$$\quad+(-2t^3+3t^2)p_{i+1}+(t^3-t^2)hm_{i+1}$$
 前提：landmark x 嚴格遞增，h>0。HTML 與 C 的輸入 landmarks 是固定資料；native 外部化 profile 時仍須驗證 NaN、duplicate x、零寬 interval。
 
 函式責任：
@@ -133,14 +105,7 @@ halfPelvis 以 angle branch 在主要 pelvic surface 與前／後閉合弧之間
 
 legCenter、halfDepth 使用 profile 與側別 stance correction：
 
-$$
-h_{\mathrm{stance}}(y,side)=
-\begin{cases}
-0.018(1-\operatorname{smooth}(2.76,3.19,y)),&side<0\\
-0,&side\geq0
-\end{cases}
-$$
-
+$$h_{\mathrm{stance}}(y,side)= \begin{cases} 0.018(1-\operatorname{smooth}(2.76,3.19,y)),&side<0\\ 0,&side\geq0 \end{cases}$$
 thighSurface(u,v,side) 由 u 繞腿部週期方向、v 高度方向取樣，再加入 kneecap、quadriceps、tibial ridge、tendon、calf heads、hamstring、popliteal、adductor 等 Gaussian fields。這些是實際 geometry displacement，不是可任意替換成 diffuse texture 的假陰影。
 
 prepare_arch_offsets 以 256 個 angular samples 將 contour 與 ellipse radial difference 建成 arch offset table。legPoint 依順序套用 inner arch、anterior fairing、inguinal recess、posterior seat、posterior fold、garment gap。函式次序會影響最終結果，不可只將所有 offset 堆成未排序 sum。
@@ -153,18 +118,9 @@ cutHeight(theta) 取週期 Hermite cut curve；theta 正規化至 [-π,π] 後�
 
 riseHeight 將 torso 上段 course height 混合至 tights top。tightsForm 在 torso height 以下 sample saddleRail，以上 sample pelvicSurface。tightsSupport 先以 theta±0.002 估 across tangent，再以 y±0.001 估 up tangent：
 
-$$
-a=p(\theta+0.002,y)-p(\theta-0.002,y)
-$$
-
-$$
-u=p(\theta,y+0.001)-p(\theta,y-0.001)
-$$
-
-$$
-n=\operatorname{normalize}(-side\,(a\times u))
-$$
-
+$$a=p(\theta+0.002,y)-p(\theta-0.002,y)$$
+$$u=p(\theta,y+0.001)-p(\theta,y-0.001)$$
+$$n=\operatorname{normalize}(-side\,(a\times u))$$
 其後依 seam、saddle normal、x 分量、anterior direction 調整 normal，再沿該 normal 加入 skin separation／brief support／inguinal recess。兩方向 finite-difference step 不相同；foundation geometry.c 把二者都設成 0.002，需修正。
 
 append_stocking_rise_station、append_stocking_rise_bands 形成跨 UV chart rise bridge；左右腿的 triangle winding 不同。UV chart copies 不等同物理節點。
@@ -202,22 +158,13 @@ riseStitches／Native silk_stitch_build_topology 建立跨 chart 共享節點：
 
 令三角形為 a,b,c，area-weighted normal accumulation：
 
-$$
-n_v=\operatorname{normalize}\left(\sum_{f\ni v}(p_b-p_a)\times(p_c-p_a)\right)
-$$
-
+$$n_v=\operatorname{normalize}\left(\sum_{f\ni v}(p_b-p_a)\times(p_c-p_a)\right)$$
 先 normalize 每個 face normal 再平均，會改變面積權重，不等價。
 
 risePatch 沿 representative adjacency 做 BFS。對每個 node，先檢查 y boundary。如果 p.y >= tightsTop-.012，必須停止該 node 的 traversal；否則依距離決定 weight：
 
-$$
-d=\operatorname{length}\left(\frac{\Delta u}{r_u},\frac{\Delta v}{r_v}\right)
-$$
-
-$$
-w=(1-d)^{2.35},\qquad w_L=(1-d)^{1.35}\qquad(d<1)
-$$
-
+$$d=\operatorname{length}\left(\frac{\Delta u}{r_u},\frac{\Delta v}{r_v}\right)$$
+$$w=(1-d)^{2.35},\qquad w_L=(1-d)^{1.35}\qquad(d<1)$$
 HTML 把上界判斷放在 BFS continuation 之前。Native 目前只把該 node weight 設零但仍 traversal，可能把 patch 傳到不應抵達的 node。
 
 ## 5. Stocking pull、physics 與 collision
@@ -226,18 +173,12 @@ HTML 把上界判斷放在 BFS continuation 之前。Native 目前只把該 node
 
 目標拉扯長度：
 
-$$
-L=0.29+0.56(0.65)+120(0.0022)=0.918
-$$
-
+$$L=0.29+0.56(0.65)+120(0.0022)=0.918$$
 這是 model-space length，不是公尺。tear threshold 分支移除後，tension 可作為 strain／pose response；不得在 tension 到達舊 tear threshold 時自動 release 或中斷 pull。
 
 普通 leg patch 在 UV 橢圓鄰域內建立 weights：
 
-$$
-w_i=(1-d_i)^{2.35},\qquad w_{L,i}=(1-d_i)^{1.35}
-$$
-
+$$w_i=(1-d_i)^{2.35},\qquad w_{L,i}=(1-d_i)^{1.35}$$
 其中 d_i 為 normalized patch distance，僅 d_i<1 節點有效。沿 U seam 採週期距離；不得把 seam duplicated column 當獨立的 far-away vertex。
 
 ### 5.2 Spring／neighbor response
@@ -254,18 +195,9 @@ e=elastic/100，專案固定 0.65。
 
 每 node neighbor displacement coupling：
 
-$$
-a_i=\sum_{j\in N(i)}(d_j-d_i)
-$$
-
-$$
-v_i^{n+1}=(v_i^n+((w_iT-d_i^n)k+c\,a_i)\Delta t)e^{-\gamma\Delta t}
-$$
-
-$$
-d_i^{n+1}=d_i^n+v_i^{n+1}\Delta t
-$$
-
+$$a_i=\sum_{j\in N(i)}(d_j-d_i)$$
+$$v_i^{n+1}=(v_i^n+((w_iT-d_i^n)k+c\,a_i)\Delta t)e^{-\gamma\Delta t}$$
+$$d_i^{n+1}=d_i^n+v_i^{n+1}\Delta t$$
 rise patch 另按 contact normal 將 target 分解：
 - normal load q=T·n，lift=max(0,q)；
 - slide=.08+.60 smooth(.09,.44,lift)；
@@ -312,14 +244,8 @@ sample 以 y／azimuth bilinear interpolation 讀 max(baseRadius,contactRadius)�
 
 Skirt solver position update：
 
-$$
-p_{n+1}=p_n+D(p_n-p_{n-1})+a_n\Delta t^2
-$$
-
-$$
-D=e^{-\gamma\Delta t}
-$$
-
+$$p_{n+1}=p_n+D(p_n-p_{n-1})+a_n\Delta t^2$$
+$$D=e^{-\gamma\Delta t}$$
 γ=4.3（pinch）或 3.85（一般）。加速度含：
 - gravity y=-7.15；
 - rest memory 3.8+12.2(1-h)^2；
@@ -333,14 +259,8 @@ $$
 
 每條 link 儲存端點 a,b、rest length ℓ₀、stiffness k。令 d=p_b-p_a，ℓ=|d|，mobility m_a,m_b：
 
-$$
-c=\frac{\ell-\ell_0}{\ell}\frac{k}{m_a+m_b}
-$$
-
-$$
-p_a\leftarrow p_a+m_acd,\qquad p_b\leftarrow p_b-m_bcd
-$$
-
+$$c=\frac{\ell-\ell_0}{\ell}\frac{k}{m_a+m_b}$$
+$$p_a\leftarrow p_a+m_acd,\qquad p_b\leftarrow p_b-m_bcd$$
 若 ℓ<1e-6 或 m_a+m_b=0，不更新。每 fixed step 三輪；第二輪反向 traversal。link set 包含 circumferential 1-hop（.86）、2-hop（.21）、fold memory（.042）、vertical（.95）、diagonal shear（.38）、vertical 2-hop bend（.35）。只留 horizontal／vertical nearest neighbours 不等價。
 
 ### 6.4 Pins、panel separation、flush
@@ -374,44 +294,26 @@ stocking_vs_main：
 
 HTML updateMeshStrain 不等於 Native 的 max(stretch_u,stretch_v)。普通 patch descriptor：
 
-$$
-A=\frac{|a_c\times u_c|}{\max(10^{-6},|a_r\times u_r|)}
-$$
-
-$$
-X=\max\left(\frac{|a_c|}{\max(10^{-4},|a_r|)},\frac{|u_c|}{\max(10^{-4},|u_r|)}\right)
-$$
-
-$$
-e=0.74\max(0,A-1)+0.42\max(0,X-1)+0.95Lw_L\,smooth(0.50,1,A)
-$$
-
+$$A=\frac{|a_c\times u_c|}{\max(10^{-6},|a_r\times u_r|)}$$
+$$X=\max\left(\frac{|a_c|}{\max(10^{-4},|a_r|)},\frac{|u_c|}{\max(10^{-4},|u_r|)}\right)$$
+$$e=0.74\max(0,A-1)+0.42\max(0,X-1)+0.95Lw_L\,smooth(0.50,1,A)$$
 Rise patch descriptor 依 representative adjacency edges 取最大 extension，再加 .95×anchorLoad×loadWeight。D3D12 應將 descriptor 寫在 GPU buffer 並供 PS／shadow shader 共用。
 
 ### 7.2 Knit filtering and anisotropic response
 
 HTML knit UV frequency 約 (242,660)。band function：
 
-$$
-B(q)=\cos(2\pi q)e^{-3.2\,fwidth(q)^2}
-$$
-
+$$B(q)=\cos(2\pi q)e^{-3.2\,fwidth(q)^2}$$
 knit_detail 由 wale/course band、filament、slub noise 與 resolved footprint 組成。minification resolve 依 pixel footprint attenuation。不可把 fwidth 移到 vertex shader。Tangent frame 由 screen derivatives 建立，rest wale 在 relaxed rise 區混合回 tangent；反光包含 softbox、silk、rim three lobes；stretch 同時影響 fiber retention、rib、highlights。若將材質做預烘焙／texture atlas，須證明在不同視角、縮放、stretch 下結果相同。
 
 ### 7.3 Skin yarn shadow
 
 每腿 target 1024×1024，depth texture 為 unsigned integer，nearest filter，no mip。HTML light ortho bounds ±2.20，near=.25、far=9，focus=(0,2.05,0)，light direction=(-.73,.52,.87) 受 body rotation inverse 轉換。Depth bias：
 
-$$
-b_d=0.000075+0.00016(1-\max(N\cdot L,0))
-$$
-
+$$b_d=0.000075+0.00016(1-\max(N\cdot L,0))$$
 3×3 taps；中心列／欄權重各 2，總 weight 16。step size：
 
-$$
-s=\frac{\operatorname{clamp}(0.80+320\,gap,0.8,6)}{1024}
-$$
-
+$$s=\frac{\operatorname{clamp}(0.80+320\,gap,0.8,6)}{1024}$$
 Dirty state 由 cloth geometry version、coverage texture version、fabric／denier、light direction 驅動。no-tear target 讓 intact coverage 照常輸出，frayed green component 固定 0。
 
 ## 8. Native function map 與 D3D12 target responsibility
@@ -435,22 +337,13 @@ Dirty state 由 cloth geometry version、coverage texture version、fabric／den
 
 Particle count N=36,378；stride=48 bytes：
 
-$$
-M_p=36,378\times48=1,746,144\ \mathrm{bytes}
-$$
-
+$$M_p=36,378\times48=1,746,144\ \mathrm{bytes}$$
 兩份 ping-pong：
 
-$$
-M_{pp}=2M_p=3,492,288\ \mathrm{bytes}\approx3.33\ \mathrm{MiB}
-$$
-
+$$M_{pp}=2M_p=3,492,288\ \mathrm{bytes}\approx3.33\ \mathrm{MiB}$$
 64 threads/group：
 
-$$
-G=\left\lceil\frac{36,378}{64}\right\rceil=569
-$$
-
+$$G=\left\lceil\frac{36,378}{64}\right\rceil=569$$
 最後 group 的 thread 必須檢查 id<N。此 buffer 不構成 8GB VRAM 壓力；應優先關注 memory traffic、barrier、透明 overdraw、texture sampling 與 dispatch latency，而不是為省少量 MiB 改變模型品質。
 
 C/HLSL layout 必須核對：
@@ -468,46 +361,29 @@ C/HLSL layout 必須核對：
 
 對 viewport width W、height H、pixel x,y：
 
-$$
-x_{ndc}=2x/W-1,\qquad y_{ndc}=1-2y/H
-$$
-
+$$x_{ndc}=2x/W-1,\qquad y_{ndc}=1-2y/H$$
 Orthographic camera rays 方向相同，只是 origin 沿 screen-right／screen-up 平移。必須使用與 render 同一個 camera matrix／frame version。Opaque body／briefs 是 blockers；closest hit 才能被互動。
 
 ### 10.2 Barycentric anchor
 
 對 triangle vertices a,b,c，hit point：
 
-$$
-p=\lambda_a a+\lambda_b b+\lambda_c c,\quad
-\lambda_a+\lambda_b+\lambda_c=1
-$$
-
+$$p=\lambda_a a+\lambda_b b+\lambda_c c,\quad \lambda_a+\lambda_b+\lambda_c=1$$
 必須保留三個 barycentric weights，而不是只取最大的 corner particle。若 render vertices 映射到 sim nodes，hit weights 再乘 render-to-sim mapping weights，聚合至 sim node IDs；這才是實際 drag anchor。
 
 ### 10.3 Drag plane
 
 HTML begin grab 時以 camera forward 與初始 hit point 建立 camera-facing plane，整次 pointer drag 使用同一個 plane。對 ray x(t)=o+td，plane n·x+c=0：
 
-$$
-t=-\frac{n\cdot o+c}{n\cdot d}
-$$
-
+$$t=-\frac{n\cdot o+c}{n\cdot d}$$
 若 n·d=0 或 t<0，無有效 hit。此 drag plane 與 RMB camera pan 是不同 input path；不可混為一談。
 
 ### 10.4 RMB camera-basis pan
 
 令 camera screen-right 為 R_c，screen-up 為 U_c；orthographic view height 為 H_v，pixel viewport height 為 H_p。對 pointer delta (dx,dy)，每 pixel world displacement：
 
-$$
-s_x=\frac{H_v}{H_p}dx,\qquad
-s_y=\frac{H_v}{H_p}dy
-$$
-
-$$
-\Delta F=-s_xR_c+s_yU_c
-$$
-
+$$s_x=\frac{H_v}{H_p}dx,\qquad s_y=\frac{H_v}{H_p}dy$$
+$$\Delta F=-s_xR_c+s_yU_c$$
 dy 的符號按 Windows pointer y-down convention 決定。此 pan 只更新 camera focus；不修改 model 或 rest geometry。yaw 可 normalize 以維持浮點精度，但不可限制可旋轉圈數；pitch 接近 pole 時需 fallback screen-right axis，避免 up×forward 接近 zero。
 
 ## 11. Reference tests 與 tolerance
@@ -691,3 +567,138 @@ Position、normal、coverage、depth、state index 使用不同 tolerance。離�
 - Performance fixture：same simulation trajectory、camera、viewport、VSync and adapter；log per-pass GPU timestamps and p50/p95/p99 frame times.
 
 Tolerance must be field-specific. Topology、ordering and owner IDs should compare exactly；floating geometry uses max/RMS；normals use angle；images use fixed ROI metrics. Until measured, no tolerance is claimed as passed.
+
+## 17. DXIL、target-native machine code、PSO cache 與 Advanced Shader Delivery
+
+### 17.1 可行性結論：預編譯 shader bytecode 可交給主程式，但不能把 SASS 當作 D3D12 shader bytecode
+
+D3D12 的 Graphics／Compute PSO descriptor 使用 D3D12_SHADER_BYTECODE，其資料欄位是 shader bytecode 的記憶體指標與長度。Microsoft 文件明確允許將 FXC／DXC 編譯 blob 從磁碟完整讀入，再把整個 blob 原樣交給 D3D12。故本專案可在 build-time 預先編譯 shader，主程式啟動時讀取 executable sibling shader/ 下的 DXIL，填入 PSO descriptor；runtime 不需要啟動 DXC。
+
+必須區分三種產物：
+
+1. HLSL：可維護的 shader source。
+2. DXIL：DXC 產生、可交給 D3D12 runtime／driver 的編譯 shader blob；它不是 NVIDIA SASS。
+3. Target-native GPU code：依 adapter architecture、driver compiler、PSO descriptor 及 runtime／driver ABI 產生或快取的硬體執行形式。
+
+公開 D3D12 Graphics／Compute PSO API 的 shader input 是 D3D12_SHADER_BYTECODE，不是 CUDA cubin 或 NVIDIA SASS。不可將 SASS／cubin 直接 cast 成 D3D12_SHADER_BYTECODE，也不可宣稱 DXIL 本身就是 RTX 4060 的最終 native instruction stream。一般 DXIL 路徑仍由 D3D12 runtime／driver 建立目標硬體 PSO。若要將目標 GPU／driver 編譯工作前移到使用者安裝前，應研究 17.5 的 Advanced Shader Delivery，而非未公開的 driver interface。
+
+### 17.2 Build-time DXIL 產物流程
+
+目前 target branch 尚無 scripts/build.sh、Makefile、src/、shaders/ 或 textures/。native-d3d11-foundation 參考分支的 tools/shadercheck.c 實際使用 D3DCompileFromFile，targets 為 vs_5_0、ps_5_0、cs_5_0，輸出 .cso；這是 D3D11 Shader Model 5.0 參考流程，不是 D3D12 DXIL pipeline。恢復 source 時應保留 UCRT64／package／獨立執行檢查的有效部分，但不能把舊 .cso 改名為 .dxil 或交給 D3D12。
+
+預定 build 流程：
+
+1. 保留 shaders/*.hlsl 為 source of truth；每一個 entry point／profile 組合都要有明確 build rule。
+2. 使用 build-time DXC，以明確 -E entry、-T vs_6_5／ps_6_5／cs_6_5 及 Release optimization flags 編譯。除非經驗證的 target requirement 改變，不因 SDK 支援更新 profile 就自動提高最低 profile。
+3. 將結果寫入 build staging 的 shader/，例如 stocking_vs_main.dxil、cloth_cs_main.dxil、skirt_ps_main.dxil；package 時複製至執行檔旁 shader/。textures/ 仍依既定 sibling-folder 規格封裝。
+4. 每個 DXIL 產物須通過 DXIL validation；build-time reflection／manifest 檢查 entry point、profile、thread-group size、resource binding、input／output signature、constant-buffer layout 及 StructuredBuffer stride。C/HLSL ABI 錯誤必須在 build 或 tests 階段攔截。
+5. Manifest 記錄 shader source hash、DXC version、compile flags、entry／profile、shader model、ABI/layout version 與 DXIL hash。相同檔名但不同內容不得混入舊 package。
+6. Release executable 只讀取已編譯 DXIL；正常 runtime 不依賴 DXC compiler、HLSL source 或 MSYS2 runtime DLL。除非另有明確需求，shader 保持 executable sibling shader/ 外部檔案，不改成 embedded resource，以符合專案既定路徑 contract。
+
+### 17.3 Runtime 載入與 PSO 建立次序
+
+1. 從主執行檔所在目錄解析 shader/，不可依賴 process current working directory。
+2. 讀取 manifest，檢查檔案存在、長度非零、hash／版本吻合；錯誤訊息包含 executable path、shader path、entry point、profile、預期／實際 hash。
+3. 建立 root signature 與完整 PSO descriptor，將 DXIL buffer pointer／length 填入 D3D12_SHADER_BYTECODE。
+4. 先嘗試載入可用的本機 Pipeline Library；cache miss／不相容時，使用 DXIL 呼叫 CreateGraphicsPipelineState／CreateComputePipelineState。
+5. PSO 建立成功後，輸入 DXIL CPU file buffer 可依已完成的 API 呼叫生命週期釋放；PSO 與 GPU resources 則按 COM reference 與 fence 規則管理。
+6. 正常 render／dispatch 前先建立所有實際會用到的 PSO，避免首次 draw／dispatch 才發生 pipeline creation hitch。若使用多執行緒建立 PSO，須確認所用 driver／library API 的 concurrency 規則；同一 cache entry 的 concurrent load／store 必須同步。
+7. PSO 建立失敗須回報 HRESULT、adapter description、driver version、PSO name、root-signature version、shader manifest hash、render-target／depth format，以及 API 可取得的 compiler／debug information；不能只顯示 shader failed。
+
+### 17.4 本機 Pipeline Library／Cached PSO
+
+第一個 cache 候選為 ID3D12Device1::CreatePipelineLibrary 與 ID3D12PipelineLibrary：
+
+- 查詢 D3D12_FEATURE_SHADER_CACHE，確認 D3D12_SHADER_CACHE_SUPPORT_LIBRARY；不支援時退回直接從 DXIL 建立 PSO。
+- 從磁碟載入 serialized library blob，呼叫 CreatePipelineLibrary；成功後以 LoadGraphicsPipeline／LoadComputePipeline 嘗試命中。
+- Load miss、descriptor mismatch 或 invalid cache 時，從 DXIL 建立 PSO，再 StorePipeline。
+- 使用 GetSerializedSize 配置 buffer、Serialize 輸出；以暫存檔加 atomic replace 寫回，避免中斷寫檔破壞最後一份有效 cache。
+- 可另外評估 ID3D12PipelineState::GetCachedBlob 與 D3D12_CACHED_PIPELINE_STATE，但不得把它視為跨機器通用 shader binary。
+
+Microsoft 明確指出 serialized Pipeline Library 可能因 runtime／driver 更新失效，且不具跨硬體／device portability；Cached PSO data 亦與取得時的 hardware、driver、machine 有關。因此它只可作本機 acceleration cache，不得成為安裝包唯一 shader 來源，也不得把開發機 RTX 4060 cache blob 複製給其他使用者。Cache miss／版本不符必須無損退回 DXIL PSO creation。
+
+應用程式可將 shader hash、PSO descriptor schema、root-signature ABI、adapter LUID、driver／runtime version 作為 cache namespace 與診斷資料；即使 metadata 相同，仍須讓 D3D12 runtime 驗證 cache blob。Cache 放在使用者可寫的位置，不要求安裝目錄可寫。
+
+### 17.5 Advanced Shader Delivery：最接近 target GPU 預編譯交付的公開機制
+
+D3D12 Advanced Shader Delivery（ASD）比 DXIL 加本機 PSO cache 更接近 target-specific precompilation，但它不是 raw SASS file delivery：
+
+1. 應用程式建立 State Object Database（SODB），收錄它會建立的 PSO／State Object descriptors，以及重建它們所需的 DXIL；SODB 不是 GPU-native machine-code blob。
+2. 設定 executable identity、application version、engine identity／version；每個 pipeline 使用穩定 key 與 version，shader 或 descriptor 改變後更新相應 version。
+3. 以程式列舉 pipeline descriptors 並呼叫 StorePipelineStateDesc／StoreStateObjectDesc，或在代表性 playthrough 中 capture SODB。Capture 必須覆蓋正常執行時的 PSO configurations。
+4. 由支援的 Independent Hardware Vendor（IHV）compiler plugin 將 SODB 編譯成對應 adapter family／compiler ABI 的 Precompiled Shader Database（PSDB）。
+5. Installer／storefront 依 adapter/compiler ABI 取得並註冊相符 PSDB；D3D12 runtime 建立 PSO／state object 時查詢已註冊資料。PSDB 命中時可避免一般 runtime shader compilation；miss 時仍須保留 SODB／DXIL fallback。
+6. 使用 D3D12CacheListener／官方 ASD 工具檢查 cache hit rate，並測試 clean cache、PSDB miss、driver 更新、不同 adapter、shader version 更新等情況。
+
+Microsoft DirectX-Graphics-Samples 的 ASD guide 列出 prerequisites：Agility SDK 1.619.5 或更新版本、Windows 11 24H2 build 26100.1000 或更新版本，以及支援 ASD 的 GPU／driver。必須執行 D3D12StateObjectCompiler.exe list --adapters，確認 IHV compiler plugin 路徑及 ABI Support 的 Feature Supported 狀態；不能從 RTX 4060 型號推定 driver 已支援 ASD。查核日 2026-12-16，Microsoft Agility SDK 官方下載頁最新正式 release 為 1.621.0，release date 為 2026-12-02；這不會自動證明安裝中的 RTX 4060 driver 有 ASD compiler support。
+
+ASD 是具有 OS／Agility runtime／IHV plugin／ABI／registration 前提的 optional distribution path。若程式採單一 portable executable 且沒有 installer／storefront，不得假設使用者機器已有註冊 PSDB。正式 baseline 仍是 sibling shader/*.dxil、一般 PSO creation、本機 Pipeline Library；ASD 不支援時程式必須正常啟動。
+
+### 17.6 本專案決策與驗收
+
+- **正式 baseline：** DXC build-time 編譯 DXIL；主程式載入完整 DXIL blob 並交給 D3D12 PSO API；本機 Pipeline Library／Cached PSO 加速再次啟動。
+- **條件式選項：** RTX 4060 driver／IHV compiler ABI 確認支援後，才評估 SODB→PSDB→registration 的 ASD。
+- **不宣稱支援：** 將 NVIDIA SASS／CUDA cubin 直接餵給公開 D3D12 Graphics／Compute PSO API。若 NVIDIA 未來提供正式公開且明確支援 D3D12 的接口，再獨立評估。
+- 比較 cold DXIL PSO creation、warm local cache、cache corruption／driver mismatch fallback、ASD PSDB hit／miss。記錄各 PSO 建立時間、啟動總時間、首次畫面 hitch、cache hit ratio；所有路徑的 render image 與 simulation output 必須一致。
+
+## 18. Shared memory／groupshared bank conflict 設計
+
+### 18.1 硬體事實與 API 保證界線
+
+NVIDIA 官方 CUDA GPU Compute Capability 表將 GeForce RTX 4060 列為 Compute Capability 8.9。NVIDIA CUDA Programming Guide 描述其 shared memory bank model：32 個 banks，連續的 32-bit words 對應連續 banks；同一 warp 的多個 threads 存取同一 bank 的不同地址時會 serialize；read 同一地址則可 broadcast。這是 RTX 4060 的 NVIDIA 硬體參考模型。
+
+D3D12／HLSL 的 groupshared 語言與 API contract 並未對跨 vendor 硬體承諾實際 bank mapping。以下 32-bank 公式是 RTX 4060 分析假設與量測模型，不是 D3D12 保證。必須對實際 DXIL、driver、RTX 4060 做 profiler／microbenchmark 驗證。
+
+對 4-byte aligned 的 32-bit scalar word，NVIDIA 32-bank 模型可用：
+
+$$bank(a)=floor(byteAddress(a)/4) mod 32$$
+
+其中 a 是 groupshared byte address。Warp lanes 若依序存取連續 32-bit words，通常分布到不同 banks；若地址以 32 個 words 為 stride，32 個 lanes 可能都落在同一 bank，形成 32-way conflict。若所有 lanes read 同一個 address，則是 broadcast，不應誤算成 32-way conflict。
+
+### 18.2 32×32 transpose 與 padding
+
+假設 groupshared float tile[32][32] 採 row-major、每元素 4 bytes。當一個 warp 的 lane i 讀取 tile[i][0]，各 lane 的 word index 相差 32，bank index 相同，形成 32-way conflict。
+
+改為 groupshared float tile[32][33] 後，每 row stride 為 33 words，lane i 的 bank index 隨 i 改變，可解除這個特定 column-read pattern。這不是所有 kernel 都應加 padding：row access 可能原本已無 conflict，padding 也會增加 groupshared footprint。
+
+對 float2／float4、64-bit 值、16-bit packed values、不同 base alignment、vectorized load/store，不能直接套用 32-bit scalar 的簡單 lane→bank 推論。要檢查 compiler 最終 load/store width、address calculation、shared-memory transaction segmentation，再以 target profiler 驗證；不可看到 2D array 就機械式將 dimension +1。
+
+### 18.3 Wave、thread group 與 barrier 層級
+
+- D3D12 thread group size 不等於 hardware wave size。查詢 D3D12_FEATURE_D3D12_OPTIONS1 的 Wave Ops、WaveLaneCountMin、WaveLaneCountMax；shader 以 WaveGetLaneCount() 取得實際 lane count，不假設 wave 是 32 或 64。
+- GroupMemoryBarrierWithGroupSync／DeviceMemoryBarrierWithGroupSync 只處理同一 thread group 的同步；不能讓不同 thread groups 在單一 dispatch 中形成 global rendezvous。
+- HTML face correction 的 wavefront ordering 是跨依賴 faces 的全域順序。groupshared flag 可做 group-local aggregation，但不能代替 dispatch 之間的 UAV ordering／resource barrier；若 dependency wave 跨 group，須以獨立 dispatch 或可證明正確的全域排程保持順序。
+- groupshared allocation、register count、resident waves、occupancy 與 barrier 次數必須一起量測。降低 bank conflict 若造成 occupancy 大幅下降，可能令整體更慢。
+
+### 18.4 本專案主要 kernel 的候選判斷
+
+| Kernel／資料 | 初始策略 | 可嘗試 groupshared 的條件 | 不可破壞的語意 |
+|---|---|---|---|
+| Stocking particle ping-pong | 先不用 groupshared；source／destination 依 particle owner 分工 | 鄰域資料在同一 tile 重複讀取，且可形成規則 tile＋halo，profile 顯示 global traffic 是瓶頸 | 每個 destination particle 唯一 owner；source snapshot 不變；ping-pong 次序不變 |
+| Stitch representative／CSR adjacency | 保留 global CSR reads | 同一 group 重複使用相同 representatives，且可 coalesced load | representative identity、adjacency order、inactive node filtering、area-weighted normal accumulation |
+| Face correction wavefront | groupshared 僅保存 group-local touched flags／小型 staging | group-local reduction 可少一次 global traffic，且跨 group 順序仍由 dispatch／barrier 保證 | 五個 face samples 的原始順序與 shared-vertex wavefront dependencies |
+| DressHull contact deposit | 先做 exact max semantics 的 UAV atomic 或 deterministic segmented reduction baseline | 145×129 contact grid 的 local 5×5 deposit 出現 hot bins，可先做 group-local max | contact[cell]=max(old,new)、週期 seam、每 substep clear→deposit→skirt consume |
+| Skirt PBD links | 不使用 groupshared 來重排 in-place constraints | 只有 dependency-DAG level 的 endpoints 完全位於 group-local tile，且跨 group dependency 已拆分 | 共享 endpoint 的原始 link order；不能默默改成 Jacobi snapshot solver |
+| Normal／stitch reduction | 可測試 group-local partial sums | 多個 faces 對相同 local representative 的貢獻可先在 group 內合併 | 先累積未 normalize 的 area-weighted cross products，最後才 normalize；跨 group partial sums 需 reduction |
+
+DressHull contact grid 在 HTML 中由 Y=144、A=128 及閉合邊界配置而來，儲存大小為 (Y+1)×(A+1)；每個 deposit 最多更新周圍 5×5 cells。這類 local write contention 首先是 atomic／reduction contention，不等於 shared-memory bank conflict。若將局部 max 暫存於 groupshared，仍須處理 cell-to-bank mapping、wrap seam、group halo、local initialization、barrier 與 flush 到 global UAV 的順序。
+
+### 18.5 Benchmark 與接受條件
+
+每個候選 kernel 至少比較 no-groupshared baseline、原始 tile、padding tile，必要時再比較 XOR-swizzled layout。固定 input、thread group size、dispatch count、DXC flags、driver、GPU clock policy 與 simulation frame path。記錄 GPU timestamp、global memory transaction／effective bandwidth、shared-memory bank conflict（工具有提供時）、register count、groupshared bytes、occupancy、barrier stall、整體 p50／p95／p99 frame time。
+
+若 D3D12 tooling 未暴露對應 bank-conflict counter，不可填入推測值或把缺少 counter 當成零 conflict；應記錄 unavailable，並以地址 pattern proof、target microbenchmark、GPU timestamp 及 shader disassembly 綜合判斷。只有逐 fixed-step simulation state 與 render regression 均通過，且總 frame time 確實下降時才採用。
+
+## 19. 本次新增技術來源
+
+1. **D3D12_SHADER_BYTECODE structure** — Microsoft Learn，頁面未標示個人作者。 https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ns-d3d12-d3d12_shader_bytecode
+2. **ID3D12Device1::CreatePipelineLibrary method** — Microsoft Learn，頁面未標示個人作者。 https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12device1-createpipelinelibrary
+3. **ID3D12PipelineLibrary::Serialize method** — Microsoft Learn，頁面未標示個人作者。 https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12pipelinelibrary-serialize
+4. **D3D12_CACHED_PIPELINE_STATE structure** — Microsoft Learn，頁面未標示個人作者。 https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ns-d3d12-d3d12_cached_pipeline_state
+5. **D3D12 Advanced Shader Delivery - State Object Database** — Microsoft DirectX-Specs，文件未標示個人作者。 https://microsoft.github.io/DirectX-Specs/d3d/StateObjectDatabase.html
+6. **Prepare your game for Advanced Shader Delivery (ASD)** — Microsoft DirectX-Graphics-Samples README，未標示個人作者。 https://github.com/microsoft/DirectX-Graphics-Samples/blob/master/Samples/Desktop/D3D12AdvancedShaderDelivery/readme.md
+7. **Advanced Shader Delivery: D3D Shader Cache Registration (D3DSCR) API** — Microsoft DirectX-Specs，文件未標示個人作者。 https://github.com/microsoft/DirectX-Specs/blob/master/d3d/ShaderCacheRegistrationAPI.md
+8. **DirectX 12 Agility SDK Downloads** — Microsoft DirectX Developer Blog，官方頁未標示個人作者。 https://devblogs.microsoft.com/directx/directx12agility/
+9. **CUDA GPU Compute Capability** — NVIDIA Developer，官方頁未標示個人作者。 https://developer.nvidia.com/cuda/gpus
+10. **2.3. Writing SIMT Kernels** — NVIDIA CUDA Programming Guide，章節 2.3.4.2 Shared Memory Access Patterns。 https://docs.nvidia.com/cuda/cuda-programming-guide/02-basics/writing-cuda-kernels.html
+11. **Writing mathematical expressions** — GitHub Docs，官方頁未標示個人作者。 https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions
