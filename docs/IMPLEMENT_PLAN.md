@@ -2,17 +2,17 @@
 
 查核日期：2026-12-16  
 目標 branch：native-d3d12-rtx4060-dev  
-建立基底：main，commit \x60a9fd4787c8d7bb1a63190e26ace492cae9afd88c\x60  
-D3D11 參考基底：native-d3d11-foundation，commit \x60ba5337de39fff0e67f136de963a6f2a4629bb7ea\x60
+建立基底：main，commit `a9fd4787c8d7bb1a63190e26ace492cae9afd88c`  
+D3D11 參考基底：native-d3d11-foundation，commit `ba5337de39fff0e67f136de963a6f2a4629bb7ea`
 
 ## 1. 計畫目的與不可變條件
 
-本計畫不是把 D3D11 API 名稱逐一替換成 D3D12 API，也不是以「使用更多 GPU 功能」作為優化成功的定義。真正目標是保留 \x60silk.html\x60 可觀察的幾何、服裝外觀、拉扯狀態、碰撞、相機操作及每個 fixed step 的資料相依，再選擇能在 RTX 4060 上經量測證明更有效率的執行方式。
+本計畫不是把 D3D11 API 名稱逐一替換成 D3D12 API，也不是以「使用更多 GPU 功能」作為優化成功的定義。真正目標是保留 `silk.html` 可觀察的幾何、服裝外觀、拉扯狀態、碰撞、相機操作及每個 fixed step 的資料相依，再選擇能在 RTX 4060 上經量測證明更有效率的執行方式。
 
 本分支必須固定下列專案條件：
 
-1. 純 C 與 HLSL；Windows 目標為 MinGW-w64 UCRT64 x86-64；正式建置入口只使用 \x60scripts/build.sh\x60。
-2. 執行檔可離開 MSYS2 環境獨立執行。執行檔旁固定使用 \x60shader/\x60、\x60textures/\x60；shader 在建置時預先編譯，不在正常執行時呼叫 DXC 或編譯 HLSL。
+1. 純 C 與 HLSL；Windows 目標為 MinGW-w64 UCRT64 x86-64；正式建置入口只使用 `scripts/build.sh`。
+2. 執行檔可離開 MSYS2 環境獨立執行。執行檔旁固定使用 `shader/`、`textures/`；shader 在建置時預先編譯，不在正常執行時呼叫 DXC 或編譯 HLSL。
 3. 黑色、plain、120D 褲襪；彈性採原始預設值 65，不提供彈性調整介面。短裙固定原始預設 cut／pleat／wool appearance，不提供款式選單。
 4. 不移植手／手套模型，但必須保留 ray picking、drag plane、stocking patch、rise seam 與完整拉扯回應。
 5. 不做 tear、hole、fray、undo、repair、梯度破損或修補；不播放背景音樂。不應將「沒有撕裂」錯誤解釋成可以刪除完整絲襪的 yarn coverage 或 skin contact shadow。
@@ -23,25 +23,25 @@ D3D11 參考基底：native-d3d11-foundation，commit \x60ba5337de39fff0e67f136d
 
 ### 2.1 新分支目前不是可編譯的 Native 專案
 
-本分支依要求從 \x60main\x60 建立，而不是直接從 D3D11 foundation 建立。建立時的 \x60main\x60 HEAD 為 \x60a9fd4787c8d7bb1a63190e26ace492cae9afd88c\x60（commit message：Delete src directory）。在該基底檢查下列路徑均不存在：
+本分支依要求從 `main` 建立，而不是直接從 D3D11 foundation 建立。建立時的 `main` HEAD 為 `a9fd4787c8d7bb1a63190e26ace492cae9afd88c`（commit message：Delete src directory）。在該基底檢查下列路徑均不存在：
 
-- \x60scripts/build.sh\x60、\x60Makefile\x60、\x60.clang-format\x60
-- \x60src/\x60、\x60shaders/\x60、\x60textures/\x60、\x60tests/\x60、\x60tools/\x60
-- \x60docs/IMPLEMENT_DETAIL.md\x60、\x60docs/SILK_REF.md\x60、\x60docs/NAMING_CONVENTIONS.md\x60 等文件
+- `scripts/build.sh`、`Makefile`、`.clang-format`
+- `src/`、`shaders/`、`textures/`、`tests/`、`tools/`
+- `docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、`docs/NAMING_CONVENTIONS.md` 等文件
 
 所以本分支目前只有 HTML／web 專案基底與本次新建的文件；不能直接開始 D3D12 renderer port，更不能宣稱已經可以編譯。
 
 ### 2.2 第一階段必須先恢復 Native D3D11 foundation
 
-第一個程式提交應從 \x60native-d3d11-foundation\x60 取回一份已知可編譯的 C／HLSL baseline，再以該 baseline 為起點建立 D3D12 後端。至少必須恢復：
+第一個程式提交應從 `native-d3d11-foundation` 取回一份已知可編譯的 C／HLSL baseline，再以該 baseline 為起點建立 D3D12 後端。至少必須恢復：
 
-- \x60src/\x60、\x60shaders/\x60、\x60textures/\x60、\x60tests/\x60、\x60tools/\x60
-- \x60scripts/build.sh\x60、\x60Makefile\x60、\x60.clang-format\x60
+- `src/`、`shaders/`、`textures/`、`tests/`、`tools/`
+- `scripts/build.sh`、`Makefile`、`.clang-format`
 - foundation 已使用的錯誤處理、測試程式、shader validation、package 與 runtime path 處理
 
-恢復時應保留本分支從 \x60main\x60 建立的歷史，不得用 foundation branch 取代本分支，也不得未經比較便覆蓋本分支的 \x60silk.html\x60。先以獨立 commit 恢復 baseline，執行原 D3D11 build／test，確認可重現後，才開始替換 renderer。否則一旦 D3D12 遷移失敗，就無法判斷問題是基底缺失、既有程式錯誤，還是新後端造成。
+恢復時應保留本分支從 `main` 建立的歷史，不得用 foundation branch 取代本分支，也不得未經比較便覆蓋本分支的 `silk.html`。先以獨立 commit 恢復 baseline，執行原 D3D11 build／test，確認可重現後，才開始替換 renderer。否則一旦 D3D12 遷移失敗，就無法判斷問題是基底缺失、既有程式錯誤，還是新後端造成。
 
-foundation 的建置設定已明確使用 UCRT64、\x60gcc -dumpmachine == x86_64-w64-mingw32\x60、\x60-std=c11 -O3 -Wall -Wextra -Werror\x60、靜態連結 GCC runtime，並檢查 executable 不匯入 MSYS2／MinGW runtime DLL。這些應保留為 D3D12 build 的基礎驗收條件，而不是另建一套不一致的 build entry point。
+foundation 的建置設定已明確使用 UCRT64、`gcc -dumpmachine == x86_64-w64-mingw32`、`-std=c11 -O3 -Wall -Wextra -Werror`、靜態連結 GCC runtime，並檢查 executable 不匯入 MSYS2／MinGW runtime DLL。這些應保留為 D3D12 build 的基礎驗收條件，而不是另建一套不一致的 build entry point。
 
 ### 2.3 HTML 版本差異是正式前置關卡
 
@@ -49,41 +49,41 @@ foundation 的建置設定已明確使用 UCRT64、\x60gcc -dumpmachine == x86_6
 
 | 來源 | Blob SHA | 檔案大小 |
 |---|---|---:|
-| 本分支建立時的 \x60main/silk.html\x60 | \x60a9f6f1001a1ac4b55e7a4ee8491c2eba33015a57\x60 | 1,639,246 characters；7,454 lines |
-| D3D11 foundation 所依據的 \x60silk.html\x60 | \x603d303ec2fd11c47990f9ad715b72a2d09ec246ec\x60 | 1,935,711 characters；43,937 lines |
+| 本分支建立時的 `main/silk.html` | `a9f6f1001a1ac4b55e7a4ee8491c2eba33015a57` | 1,639,246 characters；7,454 lines |
+| D3D11 foundation 所依據的 `silk.html` | `3d303ec2fd11c47990f9ad715b72a2d09ec246ec` | 1,935,711 characters；43,937 lines |
 
-本次已讀取 foundation 的 \x60IMPLEMENT_DETAIL.md\x60、\x60SILK_REF.md\x60、\x60SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md\x60，並直接讀取 main 的 HTML，確認新的 HTML 仍包含 app script、主要幾何／拉扯／動畫函式及褲襪 shader；但兩份 HTML 的格式與版本不同，不能僅以函式數量相同或片段相似，推論所有語意、常數及流程完全相同。
+本次已讀取 foundation 的 `IMPLEMENT_DETAIL.md`、`SILK_REF.md`、`SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md`，並直接讀取 main 的 HTML，確認新的 HTML 仍包含 app script、主要幾何／拉扯／動畫函式及褲襪 shader；但兩份 HTML 的格式與版本不同，不能僅以函式數量相同或片段相似，推論所有語意、常數及流程完全相同。
 
-因此在恢復原始碼後，必須以 main blob \x60a9f6f100...\x60 重新建立 app-only function inventory，逐一核對幾何 profile、stocking shader、pull target、physics、collision、camera、短裙與 animation 的常數及分支。foundation 的行號、舊 blob 的行號、舊 \x60SILK_REF.md\x60 的結論只能用作索引，不得直接當成新 HTML 的已核實事實。若重新核對發現資料流或數值不同，必須同步更新後續以原始碼為依據的文件。
+因此在恢復原始碼後，必須以 main blob `a9f6f100...` 重新建立 app-only function inventory，逐一核對幾何 profile、stocking shader、pull target、physics、collision、camera、短裙與 animation 的常數及分支。foundation 的行號、舊 blob 的行號、舊 `SILK_REF.md` 的結論只能用作索引，不得直接當成新 HTML 的已核實事實。若重新核對發現資料流或數值不同，必須同步更新後續以原始碼為依據的文件。
 
 ### 2.4 文件現況
 
-本分支已按要求從 foundation 原樣複製下列三份文件，且保留 \x60docs/\x60 路徑：
+本分支已按要求從 foundation 原樣複製下列三份文件，且保留 `docs/` 路徑：
 
-- \x60docs/GITHUB_MARKDOWN_LATEX_RULES.txt\x60
-- \x60docs/NAMING_CONVENTIONS.md\x60
-- \x60docs/SILK_REF.md\x60
+- `docs/GITHUB_MARKDOWN_LATEX_RULES.txt`
+- `docs/NAMING_CONVENTIONS.md`
+- `docs/SILK_REF.md`
 
-並已建立空的 \x60docs/LAST_WORK_REPORT.md\x60、\x60docs/IMPLEMENT_DETAIL.md\x60。接著新增本文件 \x60docs/IMPLEMENT_PLAN.md\x60。其中複製的 \x60SILK_REF.md\x60 仍明確指向舊 HTML blob；在完成 §2.3 的重新核對前，不可把它標成已更新到 main HTML。
+並已建立空的 `docs/LAST_WORK_REPORT.md`、`docs/IMPLEMENT_DETAIL.md`。接著新增本文件 `docs/IMPLEMENT_PLAN.md`。其中複製的 `SILK_REF.md` 仍明確指向舊 HTML blob；在完成 §2.3 的重新核對前，不可把它標成已更新到 main HTML。
 
 ## 3. RTX 4060 的 D3D12 能力選擇原則
 
 NVIDIA 的 RTX 4060 規格頁列有 Ada Lovelace、3,072 CUDA cores、8 GB GDDR6、第三代 RT cores、第四代 Tensor cores 及 DirectX 12 Ultimate 支援。這代表硬體具有多種可能的 D3D12 路徑，但不代表每一項功能都能改善本專案，也不代表程式可以不查詢 runtime／driver 就假定某個 feature tier。
 
-正式啟動時應列舉 DXGI adapters，記錄 adapter description、VendorId、DeviceId、DedicatedVideoMemory、driver version；正式 RTX 4060 測試應確認選到 NVIDIA adapter，而不是 WARP、整合式 GPU 或其他 adapter。實際建立 device 前，按 12_2、12_1、12_0 的次序查詢可用 feature level，再以最低必要的 12_0 建立失敗可解釋、成功採用最高支援層級的策略。若目標機器不具備要求的最低層級，必須顯示 adapter 與 HRESULT，不可靜默改用軟體 renderer 當作已符合 RTX 4060 要求。
+正式啟動時應列舉 DXGI adapters，記錄 adapter description、VendorId、DeviceId、DedicatedVideoMemory、driver version；正式 RTX 4060 測試應確認選到 NVIDIA adapter，而不是 WARP、整合式 GPU 或其他 adapter。實際建立 device 前，先以 D3D12_FEATURE_FEATURE_LEVELS 查詢 12_2、12_1、12_0 中最高可用層級，再以該層級呼叫 D3D12CreateDevice；最低必要層級為 12_0。若目標機器不支援最低層級，應明確失敗。若目標機器不具備要求的最低層級，必須顯示 adapter 與 HRESULT，不可靜默改用軟體 renderer 當作已符合 RTX 4060 要求。
 
 每次建立 device 後，將 capability query 結果記錄到 log。至少查詢：
 
 | 能力 | 查詢項目 | 本專案用途與取捨 |
 |---|---|---|
-| Feature Level | \x60D3D12_FEATURE_FEATURE_LEVELS\x60 | 最低要求 12_0；查詢最高受支援層級，不硬編碼 12_2。 |
-| Shader Model | \x60D3D12_FEATURE_SHADER_MODEL\x60 | DXIL／SM6 shader 的最低版本 gate；按實際支援版本編譯及選擇 PSO。 |
-| Wave Operations | \x60D3D12_FEATURE_DATA_D3D12_OPTIONS1\x60 | 查詢 \x60WaveOps\x60、\x60WaveLaneCountMin/Max\x60；只有 reduction／scan／lane 協作能降低工作量時才使用，不把 32 或 64 lane 寫死。 |
-| Raytracing | \x60D3D12_FEATURE_DATA_D3D12_OPTIONS5\x60 | 目前 HTML 是 raster + depth／coverage shadow，不需要為了使用 RT cores 而改寫成 DXR。 |
-| VRS | \x60D3D12_FEATURE_DATA_D3D12_OPTIONS6\x60 | 褲襪紋理是高頻細節，不可在該區域任意降低 shading rate；只有低頻背景／非關鍵區域經影像驗證後才考慮。 |
-| Mesh Shader／Sampler Feedback | \x60D3D12_FEATURE_DATA_D3D12_OPTIONS7\x60 | 靜態網格與材質組合尚不足以證明 mesh shader 優於 indexed draw；目前貼圖集固定且小，沒有 sampler-feedback streaming 需求。 |
-| Enhanced Barriers | \x60D3D12_FEATURE_DATA_D3D12_OPTIONS12\x60 | 支援時可採用 enhanced barriers；否則使用傳統 resource barriers。兩者都必須正確表示 UAV、copy、vertex/index、shader-resource 與 present 狀態轉移。 |
-| Root Signature | \x60D3D12_FEATURE_ROOT_SIGNATURE\x60 | 以實際支援版本建立 root signature；避免不必要的 descriptor table／root parameter。 |
+| Feature Level | `D3D12_FEATURE_FEATURE_LEVELS` | 最低要求 12_0；查詢最高受支援層級，不硬編碼 12_2。 |
+| Shader Model | `D3D12_FEATURE_SHADER_MODEL` | DXIL／SM6 shader 的最低版本 gate；按實際支援版本編譯及選擇 PSO。 |
+| Wave Operations | `D3D12_FEATURE_DATA_D3D12_OPTIONS1` | 查詢 `WaveOps`、`WaveLaneCountMin/Max`；只有 reduction／scan／lane 協作能降低工作量時才使用，不把 32 或 64 lane 寫死。 |
+| Raytracing | `D3D12_FEATURE_DATA_D3D12_OPTIONS5` | 目前 HTML 是 raster + depth／coverage shadow，不需要為了使用 RT cores 而改寫成 DXR。 |
+| VRS | `D3D12_FEATURE_DATA_D3D12_OPTIONS6` | 褲襪紋理是高頻細節，不可在該區域任意降低 shading rate；只有低頻背景／非關鍵區域經影像驗證後才考慮。 |
+| Mesh Shader／Sampler Feedback | `D3D12_FEATURE_DATA_D3D12_OPTIONS7` | 靜態網格與材質組合尚不足以證明 mesh shader 優於 indexed draw；目前貼圖集固定且小，沒有 sampler-feedback streaming 需求。 |
+| Enhanced Barriers | `D3D12_FEATURE_DATA_D3D12_OPTIONS12` | 支援時可採用 enhanced barriers；否則使用傳統 resource barriers。兩者都必須正確表示 UAV、copy、vertex/index、shader-resource 與 present 狀態轉移。 |
+| Root Signature | `D3D12_FEATURE_ROOT_SIGNATURE` | 以實際支援版本建立 root signature；避免不必要的 descriptor table／root parameter。 |
 
 RTX 4060 的硬體規格不會自動證明目標作業系統、DirectX runtime 及顯示 driver 已開放所有 optional feature。各項功能均以 query 結果為準；不支援時採用已驗證的基礎路徑，並記錄原因。
 
@@ -105,21 +105,21 @@ RTX 4060 的硬體規格不會自動證明目標作業系統、DirectX runtime �
 
 | 模組 | D3D12 目標責任 |
 |---|---|
-| \x60main.c\x60 | 保留 Win32 entry point，初始化 app、回報最上層錯誤、執行與結束。 |
-| \x60win32_app.c\x60 | window／message pump、DPI／resize、pointer capture、keyboard、QPC clock、右鍵 pan／左鍵 pull 輸入。 |
-| \x60geometry.c\x60 | profile／Hermite、body／leg／briefs／skirt rest geometry、UV／index／bounds。 |
-| \x60stitch.c\x60 | rise stitch representatives、adjacency、chart copies、joined normals。 |
-| \x60skirt.c\x60 | skirt sparse solver、link graph、contact hull、render-to-simulation mapping、flush。 |
-| \x60wool.c\x60 | 固定預設 skirt wool tile 生成；初始化一次，不在每 frame 重建。 |
-| \x60jobs.c\x60 | CPU worker pool，負責互不依賴的初始化任務及可能的 CPU preparation。 |
-| \x60resources.c\x60 | WIC texture load、runtime path、texture metadata；不得把工作目錄當成唯一資產路徑。 |
-| \x60renderer.c\x60 | DXGI adapter／device／queues／swapchain／descriptor heaps／frame resources／fences／PSO／root signatures／resource lifetime。 |
-| \x60renderer_draw.c\x60 | command recording、compute dispatch、barriers、render passes、present、GPU timestamp。 |
-| \x60renderer_pick.c\x60 | NDC ray、nearest hit／blocker、barycentric mapping、drag plane；與實際變形表面同步。 |
-| \x60shaders/*.hlsl\x60 | HLSL 6.x shader source，入口與 C 命名遵守 \x60NAMING_CONVENTIONS.md\x60。 |
-| \x60tools/shadercheck.c\x60 | 驗證 build-produced DXIL／shader reflection／C-HLSL layout，並報告編譯階段與 shader entry。 |
+| `main.c` | 保留 Win32 entry point，初始化 app、回報最上層錯誤、執行與結束。 |
+| `win32_app.c` | window／message pump、DPI／resize、pointer capture、keyboard、QPC clock、右鍵 pan／左鍵 pull 輸入。 |
+| `geometry.c` | profile／Hermite、body／leg／briefs／skirt rest geometry、UV／index／bounds。 |
+| `stitch.c` | rise stitch representatives、adjacency、chart copies、joined normals。 |
+| `skirt.c` | skirt sparse solver、link graph、contact hull、render-to-simulation mapping、flush。 |
+| `wool.c` | 固定預設 skirt wool tile 生成；初始化一次，不在每 frame 重建。 |
+| `jobs.c` | CPU worker pool，負責互不依賴的初始化任務及可能的 CPU preparation。 |
+| `resources.c` | WIC texture load、runtime path、texture metadata；不得把工作目錄當成唯一資產路徑。 |
+| `renderer.c` | DXGI adapter／device／queues／swapchain／descriptor heaps／frame resources／fences／PSO／root signatures／resource lifetime。 |
+| `renderer_draw.c` | command recording、compute dispatch、barriers、render passes、present、GPU timestamp。 |
+| `renderer_pick.c` | NDC ray、nearest hit／blocker、barycentric mapping、drag plane；與實際變形表面同步。 |
+| `shaders/*.hlsl` | HLSL 6.x shader source，入口與 C 命名遵守 `NAMING_CONVENTIONS.md`。 |
+| `tools/shadercheck.c` | 驗證 build-produced DXIL／shader reflection／C-HLSL layout，並報告編譯階段與 shader entry。 |
 
-專案自有 C functions 使用 \x60silk_<module>_<verb>_<object>\x60；型別使用 \x60SilkPascalCase\x60；變數、參數、結構成員使用 \x60lower_snake_case\x60；HLSL 函式、變數及資源同樣使用 \x60lower_snake_case\x60。Windows、DXGI、D3D12、HLSL semantic 與系統 API 名稱保留原樣。所有 C 原始碼使用 Tab 縮排及 Allman braces，並以 foundation 的 \x60.clang-format\x60 作為機器格式化基線。命名或排版提交不得混入 solver、resource layout 或數學公式修改。
+專案自有 C functions 使用 `silk_<module>_<verb>_<object>`；型別使用 `SilkPascalCase`；變數、參數、結構成員使用 `lower_snake_case`；HLSL 函式、變數及資源同樣使用 `lower_snake_case`。Windows、DXGI、D3D12、HLSL semantic 與系統 API 名稱保留原樣。所有 C 原始碼使用 Tab 縮排及 Allman braces，並以 foundation 的 `.clang-format` 作為機器格式化基線。命名或排版提交不得混入 solver、resource layout 或數學公式修改。
 
 ## 5. 建置、shader 與獨立部署流程
 
@@ -133,9 +133,9 @@ bash scripts/build.sh verify
 bash scripts/build.sh clean
 ~~~
 
-\x60scripts/build.sh\x60 先驗證 \x60MSYSTEM=UCRT64\x60、\x60gcc\x60、\x60make\x60、\x60objdump\x60 與 target triple；再呼叫 Makefile。D3D12 新增建置依賴前，必須明確檢查 DXC executable 版本、D3D12 headers/import libraries 及必要的 MinGW UCRT 套件，錯誤訊息要指出缺失的工具／版本。不得讓 release mode 靜默跳過 shader compilation。
+`scripts/build.sh` 先驗證 `MSYSTEM=UCRT64`、`gcc`、`make`、`objdump` 與 target triple；再呼叫 Makefile。D3D12 新增建置依賴前，必須明確檢查 DXC executable 版本、D3D12 headers/import libraries 及必要的 MinGW UCRT 套件，錯誤訊息要指出缺失的工具／版本。不得讓 release mode 靜默跳過 shader compilation。
 
-原 D3D11 的 \x60.cso\x60 是舊 shader pipeline 產物，不能把它直接當成本專案的 SM6 DXIL。D3D12 shader source 以 DXC build-time 編譯為 DXIL，runtime 只讀取編譯後的 binary。對每一個 entry point 執行指定 target profile、\x60-E\x60、\x60-T\x60、\x60-Fo\x60；compiler stdout／stderr 必須保存，compile 失敗時顯示 source file、entry point、profile 及錯誤行號。測試階段另執行 DXIL validation／reflection check。
+原 D3D11 的 `.cso` 是舊 shader pipeline 產物，不能把它直接當成本專案的 SM6 DXIL。D3D12 shader source 以 DXC build-time 編譯為 DXIL，runtime 只讀取編譯後的 binary。對每一個 entry point 執行指定 target profile、`-E`、`-T`、`-Fo`；compiler stdout／stderr 必須保存，compile 失敗時顯示 source file、entry point、profile 及錯誤行號。測試階段另執行 DXIL validation／reflection check。
 
 建置產物結構固定為：
 
@@ -150,7 +150,7 @@ dist/
         skin_photo.png
 ~~~
 
-執行時先以 \x60GetModuleFileNameW\x60 取得 executable directory，再以該目錄組合 \x60shader/\x60 與 \x60textures/\x60 的絕對路徑；不可依賴使用者從哪個 current working directory 啟動。正常 runtime 不載入 DXC DLL、不編譯 HLSL、不要求 MSYS2 PATH。系統提供的 D3D12／DXGI／WIC DLL 屬於 Windows runtime，不等同 MSYS2 runtime dependency。
+執行時先以 `GetModuleFileNameW` 取得 executable directory，再以該目錄組合 `shader/` 與 `textures/` 的絕對路徑；不可依賴使用者從哪個 current working directory 啟動。正常 runtime 不載入 DXC DLL、不編譯 HLSL、不要求 MSYS2 PATH。系統提供的 D3D12／DXGI／WIC DLL 屬於 Windows runtime，不等同 MSYS2 runtime dependency。
 
 ### 5.2 shader entry 清單
 
@@ -158,12 +158,12 @@ dist/
 
 | 功能 | Entry point |
 |---|---|
-| Solid | \x60solid_vs_main\x60、\x60solid_ps_main\x60 |
-| Stocking | \x60stocking_vs_main\x60、\x60stocking_ps_main\x60 |
-| Stocking compute | \x60cloth_cs_main\x60、\x60cloth_faces_cs_main\x60、\x60cloth_projection_cs_main\x60 |
-| Skirt | \x60skirt_vs_main\x60、\x60skirt_ps_main\x60 |
-| Skirt pile | \x60skirt_pile_vs_main\x60、\x60skirt_pile_ps_main\x60 |
-| Skirt hem／waistband | \x60skirt_hem_ps_main\x60、\x60skirt_waistband_ps_main\x60 |
+| Solid | `solid_vs_main`、`solid_ps_main` |
+| Stocking | `stocking_vs_main`、`stocking_ps_main` |
+| Stocking compute | `cloth_cs_main`、`cloth_faces_cs_main`、`cloth_projection_cs_main` |
+| Skirt | `skirt_vs_main`、`skirt_ps_main` |
+| Skirt pile | `skirt_pile_vs_main`、`skirt_pile_ps_main` |
+| Skirt hem／waistband | `skirt_hem_ps_main`、`skirt_waistband_ps_main` |
 
 總數為 13 個 entry points。可為 D3D12 建立不同 shader source／entrypoint，但不得因檔案拆分而遺漏 pass；C 端 PSO 建立表、DXC 編譯表、shader validation、測試與 build dependency 必須同步更新。Root signature、descriptor register、constant buffer offset、vertex semantic 與 structured-buffer stride 都是 ABI，必須有程式化 layout validation，不可只靠命名一致判定相容。
 
@@ -173,7 +173,7 @@ dist/
 
 依序建立，任何步驟失敗都回報具名階段並安全釋放已成功建立的資源：
 
-1. 取得 executable directory，驗證 \x60shader/\x60、\x60textures/\x60 及所需 binary 存在。
+1. 取得 executable directory，驗證 `shader/`、`textures/` 及所需 binary 存在。
 2. 建立 DXGI factory，列舉 adapters，記錄 adapter／driver／memory。
 3. 執行 feature-level 與 options query；正式模式要求硬體 adapter，debug 測試模式才允許明確指定 WARP。
 4. 建立 D3D12 device；啟用 debug layer（若安裝），建立 info queue filter、DRED 設定與 device-removal diagnostics。
@@ -196,7 +196,7 @@ dist/
 - CPU 每 frame 更新的少量 constants，使用每 frame UPLOAD ring，CBV GPU address 依 256-byte alignment 配置。
 - GPU compute 輸出的粒子／動態 vertex data 優先留在 DEFAULT heap，避免每 frame readback 再 upload。
 - 若 CPU skirt solver 是當前權威 solver，先比較 UPLOAD-heap vertex buffer 直接供 GPU draw 與 DEFAULT-heap + copy staging 的成本；不可只因 DEFAULT heap 常被稱為高速記憶體就忽略額外 copy 與 synchronization。
-- texture row pitch／placement alignment 使用 \x60GetCopyableFootprints\x60 計算；不可假設每列 pitch 等於 width × bytes-per-pixel。
+- texture row pitch／placement alignment 使用 `GetCopyableFootprints` 計算；不可假設每列 pitch 等於 width × bytes-per-pixel。
 - READBACK heap 僅用於測試、錯誤診斷、GPU timestamp／少量 profiling；不得每 frame 把整份 cloth state 讀回 CPU。
 - buffer 記錄 capacity、valid count、stride、format、state、owner、last fence；超容量擴充走明確重建流程，不允許 runtime buffer overflow。
 
@@ -214,7 +214,7 @@ $$
 N_p=2(129)(141)=36,378
 $$
 
-\x60SilkParticle\x60 由 3 個 float4 組成，stride=48 bytes。因此單份 particle state 為：
+`SilkParticle` 由 3 個 float4 組成，stride=48 bytes。因此單份 particle state 為：
 
 $$
 36,378\times48=1,746,144\ \text{bytes}\approx1.665\ \text{MiB}
@@ -222,7 +222,7 @@ $$
 
 Source／destination ping-pong 至少需要兩份，即 3,492,288 bytes（約 3.33 MiB），未包含 stitch graph、faces、render vertices、normals、stretch、descriptor、shadow map、texture、frame upload 及 swapchain。此大小不構成 8 GB VRAM 的壓力；更應注意 dispatch、memory traffic、barriers、透明 fill-rate 與高解析 shadow sampling，而不是為了「減少幾 MiB」犧牲演算法或紋理品質。
 
-C 結構與 HLSL 結構都必須驗證 size、stride、offset、alignment；使用 \x60_Static_assert\x60 驗證 C ABI，shader reflection 驗證 DXIL resource／constant-buffer layout。不得假定 C struct packing 與 HLSL cbuffer packing 自然相同。
+C 結構與 HLSL 結構都必須驗證 size、stride、offset、alignment；使用 `_Static_assert` 驗證 C ABI，shader reflection 驗證 DXIL resource／constant-buffer layout。不得假定 C struct packing 與 HLSL cbuffer packing 自然相同。
 
 ## 7. 按照原始執行流程重建場景
 
@@ -236,7 +236,7 @@ C 結構與 HLSL 結構都必須驗證 size、stride、offset、alignment；使�
 4. 建立 pelvic saddle、opaque briefs；這些 surface 是 skirt collision support 的輸入，不得以單一 skin shell 取代。
 5. 從 legs／briefs triangles 建立 radial collider、dressHull base support、liners 與 hanging field。
 6. 建立預設 fitted skirt geometry、pile shell、hem facing、waistband 與 skirt render-to-simulation map。
-7. 建立 skirt solver nodes／links，執行 208 個 \x601/90 s\x60 gravity pre-steps，將結果保存為 calm pose。
+7. 建立 skirt solver nodes／links，執行 208 個 `1/90 s` gravity pre-steps，將結果保存為 calm pose。
 8. 建立 GPU resources、shadow maps、pick structures 與 frame resources。
 
 對互不依賴的 profile／texture／個別 mesh construction 可以使用 CPU worker pool；briefs、dressHull、skirt 等依賴前置 mesh 的步驟必須等待其資料完成。Worker 只能寫入各自擁有的 output range；共享 vertex、stitch representative 或 hull contact 不可無鎖並行寫入。
@@ -257,7 +257,7 @@ Stocking／rise topology 需分清三個概念：
 
 短裙 render grid 為 576 columns ×36 rows，即 21,349 vertices；simulation grid 約為 162 columns ×19 rows，即 3,078 nodes。Render vertex 以四個 simulation nodes 的 bilinear weights 重建位置。低解析度 solver 不是把高解析 render mesh 直接當粒子。
 
-\x60dressHull\x60 不只是 skirt bounding volume。它在高度與 azimuth 上保存基礎 radial support、brief／stocking liners、hanging field 及每個 fixed substep 的 transient contact。sample 用於裙面支撐與碰撞；deposit 只累積本步絲襪受拉所產生的 contact。兩者必須分離。
+`dressHull` 不只是 skirt bounding volume。它在高度與 azimuth 上保存基礎 radial support、brief／stocking liners、hanging field 及每個 fixed substep 的 transient contact。sample 用於裙面支撐與碰撞；deposit 只累積本步絲襪受拉所產生的 contact。兩者必須分離。
 
 skirt mesh 的 phase warp、pleat fold、gutter、layer spacing、hem、waist fitting 與 body-support interaction 都是 default skirt appearance 的一部分。不可只生成 18 條 sine folds 或以一個 cone 代替。若為 GPU vertex shader 將 fittedPleat 函式化，需保持 input u/v、phase、waist support、hanging support 與 seam output 等價。
 
@@ -277,7 +277,7 @@ skirt mesh 的 phase warp、pleat fold、gutter、layer spacing、hem、waist fi
 8. 依 pass 順序建立 command list：compute、depth/shadow、opaque、transparent stocking、skirt/pile/hem/waistband、present。
 9. Execute command lists，signal frame fence；不等待 GPU 完成後才開始下一個 CPU frame，除非 resize／shutdown／必要資源重建。
 
-原始 HTML 用 \x60Δt=1/90 s\x60；display frame dt 與 simulation dt 不相同。固定步長可避免物理結果隨顯示刷新率直接變化。不得為了 120/144 Hz 顯示而把物理步長改成 \x601/120\x60 或 \x601/144\x60，除非重新核實整個動態 response。
+原始 HTML 用 `Δt=1/90 s`；display frame dt 與 simulation dt 不相同。固定步長可避免物理結果隨顯示刷新率直接變化。不得為了 120/144 Hz 顯示而把物理步長改成 `1/120` 或 `1/144`，除非重新核實整個動態 response。
 
 ### 8.2 同一 fixed substep 的跨衣物相依
 
@@ -307,7 +307,7 @@ $$
 D_n=F_{\mathrm{skirt}}(D_{n-1},H_n,\Delta t,\mathrm{wind},\mathrm{pin})
 $$
 
-其中 \x60S\x60 是絲襪狀態，\x60H\x60 是裙布 hull 的本步 contact field，\x60D\x60 是 skirt solver state。把 \x60F_skirt\x60 移到 deposit 之前會讀到舊 H；把兩個 solver 任意放到不同 queue 但不建立 fence dependency 也會讀到未完成資料。
+其中 `S` 是絲襪狀態，`H` 是裙布 hull 的本步 contact field，`D` 是 skirt solver state。把 `F_skirt` 移到 deposit 之前會讀到舊 H；把兩個 solver 任意放到不同 queue 但不建立 fence dependency 也會讀到未完成資料。
 
 ### 8.3 CPU/GPU authority 與資料同步政策
 
@@ -323,7 +323,7 @@ $$
 
 ### 9.1 拉扯 patch 的數學定義
 
-一般 leg patch 依命中 UV 建立橢圓支撐範圍。每個候選節點的 normalized distance 為 \x60d_i\x60；僅 \x60d_i<1\x60 納入：
+一般 leg patch 依命中 UV 建立橢圓支撐範圍。每個候選節點的 normalized distance 為 `d_i`；僅 `d_i<1` 納入：
 
 $$
 w_i=(1-d_i)^{2.35},\qquad
@@ -338,7 +338,7 @@ $$
 L_{\mathrm{pull}}=0.29+0.56(0.65)+120(0.0022)=0.918
 $$
 
-這是 model-space 的目標限制尺度，不是公尺，也不是 tear threshold。專案移除 tear branch 後，\x60tension\x60 可以繼續作為 strain／visual response 輸入；不得在 tension 達 1 時呼叫 tear、rip sound 或 release 來截斷拉扯。數值防護只應防止 NaN／Infinity 或超出 solver 可處理範圍，不可暗中恢復原 tear 行為。
+這是 model-space 的目標限制尺度，不是公尺，也不是 tear threshold。專案移除 tear branch 後，`tension` 可以繼續作為 strain／visual response 輸入；不得在 tension 達 1 時呼叫 tear、rip sound 或 release 來截斷拉扯。數值防護只應防止 NaN／Infinity 或超出 solver 可處理範圍，不可暗中恢復原 tear 行為。
 
 每個 patch node 的 spring／neighbor coupling 需保留 node weights、adjacency、held/release 狀態與 rise 特殊分支。拉扯後仍需執行 rest-normal half-space restriction、own radial collider、符合高度條件的 peer collider；普通 leg patch 還需 face-interior correction。
 
@@ -350,7 +350,7 @@ $$
 
 ### 9.3 Compute dispatch 基線
 
-對 36,378 個 particles，以 \x60numthreads(64,1,1)\x60 時：
+對 36,378 個 particles，以 `numthreads(64,1,1)` 時：
 
 $$
 G=\left\lceil\frac{36,378}{64}\right\rceil=569
@@ -374,7 +374,7 @@ $$
 D=\exp(-\gamma\Delta t)
 $$
 
-其中加速度 \x60a_n\x60 包含 gravity、rest memory、calm pose、風壓／drag／lift、stocking pull 等項。constraint 端點 a、b 的位置差 \x60d=p_b-p_a\x60、長度 \x60ℓ\x60、rest length \x60ℓ₀\x60、mobility \x60m_a,m_b\x60 與 stiffness \x60k\x60，position correction：
+其中加速度 `a_n` 包含 gravity、rest memory、calm pose、風壓／drag／lift、stocking pull 等項。constraint 端點 a、b 的位置差 `d=p_b-p_a`、長度 `ℓ`、rest length `ℓ₀`、mobility `m_a,m_b` 與 stiffness `k`，position correction：
 
 $$
 c=\frac{\ell-\ell_0}{\ell}\frac{k}{m_a+m_b}
@@ -384,13 +384,13 @@ $$
 p_a\leftarrow p_a+m_a c d,\qquad p_b\leftarrow p_b-m_b c d
 $$
 
-若 \x60ℓ≤10⁻⁶\x60 或 \x60m_a+m_b=0\x60，該 link 不更新。每 fixed step 三輪；偶數輪正向、奇數輪反向。link 集合包含 circumference neighbor、2-hop、pleat-memory、vertical、diagonal shear、2-hop bend。只保留 horizontal／vertical nearest-neighbor 會改變布料 response。
+若 `ℓ≤10⁻⁶` 或 `m_a+m_b=0`，該 link 不更新。每 fixed step 三輪；偶數輪正向、奇數輪反向。link 集合包含 circumference neighbor、2-hop、pleat-memory、vertical、diagonal shear、2-hop bend。只保留 horizontal／vertical nearest-neighbor 會改變布料 response。
 
 ### 10.2 可以精確平行的候選：constraint dependency graph
 
 原始 in-place PBD 不是所有 links 都互相依賴。若兩條 link 沒有共享 endpoint，且 correction 只寫回各自 endpoints，兩次 position correction 讀寫互不重疊，兩者交換次序不改變結果。若共享 endpoint，則必須保留原始 link index 的先後次序。
 
-令 link \x60e_i\x60 的兩端集合為 \x60V_i\x60。建立 dependency DAG：
+令 link `e_i` 的兩端集合為 `V_i`。建立 dependency DAG：
 
 $$
 e_i\rightarrow e_j
@@ -408,7 +408,7 @@ foundation 的 Native skirt contact 曾以少量 drag-line samples 近似 contac
 
 另需逐項核對：
 - Native skirt 是否保留原 HTML 的 208 pre-steps、1/90 fixed step、rest memory、wind envelope、link insertion order、三輪 forward/reverse PBD、pin、collision 與 six-round panel separation。
-- Native stocking stretch 目前的鄰接方向最大長度比，與 HTML 的 tangent-frame area ratio、axial ratio、anchor load 計算不是同一數學量；須在相同 geometry／patch 狀態下比較 \x60e\x60 的值及 shader coverage，必要時調整 Native metric。
+- Native stocking stretch 目前的鄰接方向最大長度比，與 HTML 的 tangent-frame area ratio、axial ratio、anchor load 計算不是同一數學量；須在相同 geometry／patch 狀態下比較 `e` 的值及 shader coverage，必要時調整 Native metric。
 - Native 已有的 stocking compute／face correction 須以每 fixed step 的 positions、velocities、contact、stretch、joined normals 作 reference comparison，不可以 WARP shader 能 dispatch 就當成與 HTML 等價。
 - 原始 HTML 的 load-driven reflex／leg pose response 不是 tear 專屬功能；應保留正常拉力下的 pose response，僅刪除 tear pulse／rip branch。
 
@@ -435,7 +435,7 @@ $$
 b=0.246+0.0060d
 $$
 
-專案固定 \x60d=120\x60：
+專案固定 `d=120`：
 
 $$
 b=0.246+0.0060(120)=0.966
@@ -461,7 +461,7 @@ $$
 
 另保留 stretched-knit contribution、wale／course tangent frame、高光、grazing／rim response 及影像 footprint attenuation。黑色染料依 HTML 的黑色 dye channel，不得只以單色黑 RGB 加透明度替換整個 shader。120D 的 0.966 是 base parameter，不是最後 fragment alpha；最後 coverage 還受到 view angle、knit detail、stretch、integrity（本專案固定 intact）及 blend policy 影響。
 
-原始 knit detail 使用 UV frequency 約 \x60(242,660)\x60，以 \x60fwidth\x60／screen-space footprint attenuation 降低遠距高頻訊號，抑制 aliasing／moiré。D3D12 HLSL 對應為 pixel shader derivatives；不可在 vertex shader 用不等價的常數尺度代替。拉伸的 coverage、rib emphasis 與 yarn reflection 必須讀取同一套已驗證的 stretch descriptor。
+原始 knit detail 使用 UV frequency 約 `(242,660)`，以 `fwidth`／screen-space footprint attenuation 降低遠距高頻訊號，抑制 aliasing／moiré。D3D12 HLSL 對應為 pixel shader derivatives；不可在 vertex shader 用不等價的常數尺度代替。拉伸的 coverage、rib emphasis 與 yarn reflection 必須讀取同一套已驗證的 stretch descriptor。
 
 ### 11.3 移除 damage path 但保留 intact yarn shadow
 
@@ -473,22 +473,22 @@ $$
 
 ### 12.1 Orthographic camera 與 RMB pan
 
-正交 camera 的視野高度為 \x60H_view\x60，viewport pixel height 為 \x60H_px\x60。每 pixel 對應的 world-space 位移：
+正交 camera 的視野高度為 `H_view`，viewport pixel height 為 `H_px`。每 pixel 對應的 world-space 位移：
 
 $$
 s_x=\frac{H_{\mathrm{view}}}{H_{\mathrm{px}}}\Delta x,\qquad
 s_y=\frac{H_{\mathrm{view}}}{H_{\mathrm{px}}}\Delta y
 $$
 
-令 camera world-space 的單位 screen-right、screen-up 為 \x60R_c\x60、\x60U_c\x60，則 focus 更新：
+令 camera world-space 的單位 screen-right、screen-up 為 `R_c`、`U_c`，則 focus 更新：
 
 $$
 \Delta F=-s_xR_c+s_yU_c
 $$
 
-其中 pointer y 向下為正；若實際座標投影採相反 convention，須由操作測試調整符號，但不能換成 world X/Y。zoom 改變時 \x60H_view\x60 也會改變，所以同樣 pixel drag 必須對應不同 world displacement。Pan 只改變 camera focus，不可偷改 model transform 或 garment rest geometry。
+其中 pointer y 向下為正；若實際座標投影採相反 convention，須由操作測試調整符號，但不能換成 world X/Y。zoom 改變時 `H_view` 也會改變，所以同樣 pixel drag 必須對應不同 world displacement。Pan 只改變 camera focus，不可偷改 model transform 或 garment rest geometry。
 
-yaw 建議先 normalize 到有限範圍以避免浮點精度隨無限圈數下降，但不得對使用者施加有限 yaw clamp。pitch 以穩定 camera basis／quaternion 計算，靠近 pole 時維持可用的 screen-right fallback，避免 \x60world_up × forward\x60 接近零而產生 NaN。視覺上應可接近垂直觀察；若採 ±89.9° 安全界限，須確認不影響主要操作感及 pan basis。
+yaw 建議先 normalize 到有限範圍以避免浮點精度隨無限圈數下降，但不得對使用者施加有限 yaw clamp。pitch 以穩定 camera basis／quaternion 計算，靠近 pole 時維持可用的 screen-right fallback，避免 `world_up × forward` 接近零而產生 NaN。視覺上應可接近垂直觀察；若採 ±89.9° 安全界限，須確認不影響主要操作感及 pan basis。
 
 ### 12.2 Close-up、zoom 與 picking 必須共用同一投影狀態
 
@@ -506,7 +506,7 @@ foundation Native 的 picking／live geometry path 必須再次核對：若 ray 
 
 錯誤處理應在模組邊界提供一致診斷，而非只在最上層顯示「初始化失敗」。至少包含：
 
-- Win32：API 名稱、\x60GetLastError()\x60、視窗大小／DPI／adapter 狀態。
+- Win32：API 名稱、`GetLastError()`、視窗大小／DPI／adapter 狀態。
 - DXGI／D3D12：操作階段、HRESULT、adapter description、feature query 結果、device removal reason。
 - Debug layer／InfoQueue：保存 severity、message ID、description；開發版啟用 GPU-based validation，必要時啟用 DRED breadcrumbs／page-fault diagnostics。
 - Shader：source path、entry point、target profile、DXC version、compiler log、DXIL validation failure。
@@ -521,13 +521,13 @@ Release build 仍保留可理解的錯誤訊息；debug layer 不應成為正式
 
 ### Phase 0 — 恢復可重現基線
 
-恢復 foundation 的原始碼、build、shader、texture、test、tool 與 clang-format；在 UCRT64 執行既有 D3D11 build／tests／WARP regression。更新或核對最新的 \x60LAST_WORK_REPORT.md\x60，確認舊報告與 commit 狀態一致。
+恢復 foundation 的原始碼、build、shader、texture、test、tool 與 clang-format；在 UCRT64 執行既有 D3D11 build／tests／WARP regression。更新或核對最新的 `LAST_WORK_REPORT.md`，確認舊報告與 commit 狀態一致。
 
 **Gate：** 能在乾淨 UCRT64 terminal 重建 executable／package；沒有 MSYS2 runtime DLL imports；D3D11 regression 全通過；產物在非 MSYS2 路徑啟動，能從 executable sibling folders 讀取 shader／textures。
 
 ### Phase 1 — 重核 main HTML 行為基準
 
-以 main 的 HTML blob \x60a9f6f100...\x60 重新建立 source inventory；補做 app functions 的語意 diff 與新行號索引。逐一核對 \x60SILK_REF.md\x60 所記錄的 profile、mesh topology、120D override、pull limit、cloth physics、collider、skirt solver、camera、shader、shadow 與 frame order。將舊 foundation 差異列成獨立表，更新所有已被新來源推翻的舊分析。
+以 main 的 HTML blob `a9f6f100...` 重新建立 source inventory；補做 app functions 的語意 diff 與新行號索引。逐一核對 `SILK_REF.md` 所記錄的 profile、mesh topology、120D override、pull limit、cloth physics、collider、skirt solver、camera、shader、shadow 與 frame order。將舊 foundation 差異列成獨立表，更新所有已被新來源推翻的舊分析。
 
 **Gate：** 每項需要移植的功能都有 main HTML source location、輸入／輸出 state、公式或明確流程、數值常數、degenerate fallback、與 D3D11 current implementation 的差異。無法確認的項目標為未驗證，不猜測。
 
@@ -557,7 +557,7 @@ Release build 仍保留可理解的錯誤訊息；debug layer 不應成為正式
 
 ### Phase 6 — Skirt same-substep coupling 與 solver 選擇
 
-先將 HTML 的 \x60clear → stocking physics/deposit → skirt step\x60 時序重建到 Native，消除舊 drag-line proxy 和 HTML contact 的差異。先以 CPU skirt solver 對照，確認 contact field、Verlet、links、pin、collision、panel separation、flush 都正確。之後量測 dependency-DAG GPU solver；只有在 per-step 數值保持與 CPU reference 等價、且 RTX 4060 實測更快時才取代 CPU solver。
+先將 HTML 的 `clear → stocking physics/deposit → skirt step` 時序重建到 Native，消除舊 drag-line proxy 和 HTML contact 的差異。先以 CPU skirt solver 對照，確認 contact field、Verlet、links、pin、collision、panel separation、flush 都正確。之後量測 dependency-DAG GPU solver；只有在 per-step 數值保持與 CPU reference 等價、且 RTX 4060 實測更快時才取代 CPU solver。
 
 **Gate：** 每個 substep contact field 對照一致；三輪 PBD／link dependency order 等價；skirt hit、hem mapping、stocking pull 及多 substeps／display frame 的順序一致。若 GPU DAG dispatch 不減少總 frame cost，則保留 CPU solver，不把「更多 compute dispatch」當優化。
 
@@ -584,7 +584,7 @@ Release build 仍保留可理解的錯誤訊息；debug layer 不應成為正式
 
 ### 15.1 Numerical oracle
 
-建立 CPU reference fixtures，輸入固定 scene、固定 patch、固定 camera ray、固定 wind time 與固定 \x60Δt\x60。每 fixed step 匯出或測試：
+建立 CPU reference fixtures，輸入固定 scene、固定 patch、固定 camera ray、固定 wind time 與固定 `Δt`。每 fixed step 匯出或測試：
 - stocking particle position／velocity／stretch；
 - rise representative／copies／joined normal；
 - own／peer collider hit／projection；
@@ -615,7 +615,7 @@ RTX 4060 實機上先 warm-up，再量測多個固定時間區間；同步記錄
 本次工作是 repository 文件／分支操作與遷移規劃，沒有在本機取得 UCRT64 toolchain、RTX 4060、Windows D3D12 runtime 或 GPU profiler，因此以下事項尚未執行：
 
 - 沒有恢復 Native D3D11 source tree，也沒有改寫任何 C／HLSL source。
-- 沒有執行 \x60scripts/build.sh\x60、DXC、DXIL validation、C tests、WARP regression 或 package relocation test。
+- 沒有執行 `scripts/build.sh`、DXC、DXIL validation、C tests、WARP regression 或 package relocation test。
 - 沒有建立 D3D12 device／PSO／shader dispatch，也沒有在 RTX 4060 執行程式。
 - 沒有 GPU timestamp、PIX capture、FPS benchmark、VRAM profiling 或畫面 comparison。
 - 沒有完成 main blob 與 foundation blob 的完整逐函式／逐常數語意差異審計；§2.3 已把這列為實作前 Gate。
