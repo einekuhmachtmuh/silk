@@ -152,7 +152,8 @@ static void silk_renderer_dispatch_cloth_correction(SilkRenderer *r, const SilkC
 		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 2u, null_uavs, NULL);
 		if (pass_index + 1u < 3u)
 			ID3D11DeviceContext_CSSetShader(r->context, r->cloth_faces_cs, NULL, 0u);
-	}	SILK_DEBUG_CPU_END(correction_timer, "cloth.face_correction_submit.cpu");
+	}
+	SILK_DEBUG_CPU_END(correction_timer, "cloth.face_correction_submit.cpu");
 }
 
 static void silk_renderer_dispatch_cloth(SilkRenderer *r,
