@@ -564,6 +564,7 @@ float3 stitch_node_normal(uint node_id, uint particle_id)
 	float3 target = 0.0;
 	if (drag_enabled == 1)
 		target = float3(drag_x - drag_origin_x, drag_y - drag_origin_y, drag_z - drag_origin_z);
+	/* The four-neighbour grid Laplacian has spectral radius at most eight. */
 	float damping = drag_enabled == 1 ? 34.0 : 2.0 * sqrt(stiffness + 8.0 * drag_strength);
 	float3 force = (target * weight - displacement) * stiffness + neighbour_coupling * drag_strength;
 	float3 velocity = (particle.velocity.xyz + force * dt) * exp(-damping * dt);
