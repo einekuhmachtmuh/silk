@@ -29,6 +29,25 @@ static const float silk_geometry_profile[][5] = {
 #define SILK_GEOMETRY_PROFILE_ROW_COUNT (sizeof(silk_geometry_profile) / sizeof(silk_geometry_profile[0]))
 #define SILK_GEOMETRY_PROFILE_ROW_STRIDE (sizeof(silk_geometry_profile[0]) / sizeof(silk_geometry_profile[0][0]))
 
+static const float silk_geometry_thigh_arch[][4] = {
+	{2.48f, .082f, .177f, .175f},
+	{2.70f, .057f, .153f, .146f},
+	{2.87f, .045f, .137f, .122f},
+	{2.99f, .044f, .124f, .096f},
+	{3.09f, .048f, .111f, .068f},
+	{3.145f, .054f, .103f, .049f},
+	{3.185f, .055f, .091f, .037f},
+	{3.23f, .045f, .078f, .033f},
+	{3.27f, .031f, .066f, .027f},
+	{3.32f, .016f, .049f, .020f},
+	{3.37f, .005f, .029f, .013f},
+	{3.42f, 0.0f, 0.0f, 0.0f}
+};
+
+#define SILK_GEOMETRY_ARCH_ROW_COUNT (sizeof(silk_geometry_thigh_arch) / sizeof(silk_geometry_thigh_arch[0]))
+#define SILK_GEOMETRY_ARCH_ROW_STRIDE (sizeof(silk_geometry_thigh_arch[0]) / sizeof(silk_geometry_thigh_arch[0][0]))
+#define SILK_GEOMETRY_SQRT_HALF 0.70710678118654752440f
+
 static float silk_geometry_curve_tangent(
 	const float *rows,
 	size_t row_stride,
@@ -77,7 +96,7 @@ static float silk_geometry_curve_tangent(
 	return (weight0 + weight1) / (weight0 / left_slope + weight1 / right_slope);
 }
 
-int silk_geometry_sample_curve(
+static int silk_geometry_sample_static_curve(
 	const float *rows,
 	size_t row_count,
 	size_t row_stride,
@@ -85,12 +104,13 @@ int silk_geometry_sample_curve(
 	float x,
 	float *sample)
 {
-	size_t row_index;
-	size_t interval_index = 0u;
-	int interval_found = 0;
-	const float *previous_row;
+	size_t low;
+	size_t high;
+	size_t interval_index;
 	const float *first_row;
 	const float *last_row;
+	const float *row0;
+	const float *row1;
 	float h;
 	float t;
 	float q;
@@ -110,25 +130,6 @@ int silk_geometry_sample_curve(
 		return 0;
 	}
 
-	previous_row = NULL;
-	for (row_index = 0u; row_index < row_count; row_index++)
-	{
-		const float *row = rows + row_index * row_stride;
-
-		if (!isfinite(row[0]) || !isfinite(row[column_index]) ||
-			(previous_row != NULL && row[0] <= previous_row[0]))
-		{
-			return 0;
-		}
-
-		if (row_index > 0u && !interval_found && x <= row[0])
-		{
-			interval_index = row_index - 1u;
-			interval_found = 1;
-		}
-		previous_row = row;
-	}
-
 	first_row = rows;
 	last_row = rows + (row_count - 1u) * row_stride;
 	if (x <= first_row[0])
@@ -142,20 +143,41 @@ int silk_geometry_sample_curve(
 		return 1;
 	}
 
+	low = 1u;
+	high = row_count - 1u;
+	while (low < high)
 	{
-		const float *row0 = rows + interval_index * row_stride;
-		const float *row1 = row0 + row_stride;
+		const size_t middle = low + (high - low) / 2u;
+		const float middle_height = rows[middle * row_stride];
 
-		h = row1[0] - row0[0];
-		t = (x - row0[0]) / h;
-		q = t * t;
-		slope0 = silk_geometry_curve_tangent(rows, row_stride, row_count, interval_index, column_index);
-		slope1 = silk_geometry_curve_tangent(rows, row_stride, row_count, interval_index + 1u, column_index);
-		result = (2.0f * q * t - 3.0f * q + 1.0f) * row0[column_index] +
-				 (q * t - 2.0f * q + t) * h * slope0 +
-				 (-2.0f * q * t + 3.0f * q) * row1[column_index] +
-				 (q * t - q) * h * slope1;
+		if (x <= middle_height)
+		{
+			high = middle;
+		}
+		else
+		{
+			low = middle + 1u;
+		}
 	}
+
+	interval_index = low - 1u;
+	row0 = rows + interval_index * row_stride;
+	row1 = row0 + row_stride;
+	h = row1[0] - row0[0];
+	if (!(h > 0.0f) || !isfinite(h))
+	{
+		return 0;
+	}
+
+	t = (x - row0[0]) / h;
+	t = fmaxf(0.0f, fminf(1.0f, t));
+	q = t * t;
+	slope0 = silk_geometry_curve_tangent(rows, row_stride, row_count, interval_index, column_index);
+	slope1 = silk_geometry_curve_tangent(rows, row_stride, row_count, interval_index + 1u, column_index);
+	result = (2.0f * q * t - 3.0f * q + 1.0f) * row0[column_index] +
+			 (q * t - 2.0f * q + t) * h * slope0 +
+			 (-2.0f * q * t + 3.0f * q) * row1[column_index] +
+			 (q * t - q) * h * slope1;
 
 	if (!isfinite(result))
 	{
@@ -166,13 +188,213 @@ int silk_geometry_sample_curve(
 	return 1;
 }
 
+int silk_geometry_sample_curve(
+	const float *rows,
+	size_t row_count,
+	size_t row_stride,
+	size_t column_index,
+	float x,
+	float *sample)
+{
+	size_t row_index;
+	const float *previous_row = NULL;
+
+	if (sample == NULL)
+	{
+		return 0;
+	}
+	*sample = 0.0f;
+
+	if (rows == NULL || row_count < 2u || row_stride < 2u ||
+		row_count > SIZE_MAX / row_stride || column_index == 0u || column_index >= row_stride || !isfinite(x))
+	{
+		return 0;
+	}
+
+	for (row_index = 0u; row_index < row_count; row_index++)
+	{
+		const float *row = rows + row_index * row_stride;
+
+		if (!isfinite(row[0]) || !isfinite(row[column_index]) ||
+			(previous_row != NULL && row[0] <= previous_row[0]))
+		{
+			return 0;
+		}
+		previous_row = row;
+	}
+
+	return silk_geometry_sample_static_curve(rows, row_count, row_stride, column_index, x, sample);
+}
 int silk_geometry_sample_profile(float height, SilkGeometryProfileColumn column, float *sample)
 {
-	return silk_geometry_sample_curve(
+	if (sample == NULL)
+	{
+		return 0;
+	}
+	*sample = 0.0f;
+	if (!isfinite(height) || column < SILK_GEOMETRY_PROFILE_HALF_WIDTH || column > SILK_GEOMETRY_PROFILE_BACK)
+	{
+		return 0;
+	}
+
+	return silk_geometry_sample_static_curve(
 		&silk_geometry_profile[0][0],
 		SILK_GEOMETRY_PROFILE_ROW_COUNT,
 		SILK_GEOMETRY_PROFILE_ROW_STRIDE,
 		(size_t)column,
 		height,
 		sample);
+}
+
+static float silk_geometry_smoothstep(float low, float high, float value)
+{
+	const float t = fmaxf(0.0f, fminf(1.0f, (value - low) / (high - low)));
+	return t * t * (3.0f - 2.0f * t);
+}
+
+static float silk_geometry_gaussian_weight(float value, float center, float width)
+{
+	const float offset = (value - center) / width;
+	return expf(-offset * offset);
+}
+
+int silk_geometry_calculate_leg_center(float height, int side, SilkLegCenter *center)
+{
+	float front;
+	float back;
+	float bend;
+	float support;
+	float position_x;
+	float position_z;
+
+	if (center == NULL)
+	{
+		return 0;
+	}
+	center->x = 0.0f;
+	center->z = 0.0f;
+
+	if (!isfinite(height) || (side != -1 && side != 1) ||
+		!silk_geometry_sample_profile(height, SILK_GEOMETRY_PROFILE_FRONT, &front) ||
+		!silk_geometry_sample_profile(height, SILK_GEOMETRY_PROFILE_BACK, &back))
+	{
+		return 0;
+	}
+
+	bend = silk_geometry_gaussian_weight(height, 1.60f, .70f);
+	support = .407f + .063f * (1.0f - silk_geometry_smoothstep(.32f, 1.64f, height)) -
+			  .044f * silk_geometry_gaussian_weight(height, 1.63f, .56f) +
+			  .022f * silk_geometry_smoothstep(2.10f, 3.23f, height);
+	position_x = (float)side * support + (side < 0 ? .009f * bend : 0.0f);
+	position_z = .5f * (front + back) +
+				 (side < 0 ? -.085f + .010f * bend : .018f) *
+					 (1.0f - silk_geometry_smoothstep(2.53f, 3.09f, height));
+
+	if (!isfinite(position_x) || !isfinite(position_z))
+	{
+		return 0;
+	}
+
+	center->x = position_x;
+	center->z = position_z;
+	return 1;
+}
+
+int silk_geometry_calculate_half_depth(float height, float *half_depth)
+{
+	float front;
+	float back;
+	float result;
+
+	if (half_depth == NULL)
+	{
+		return 0;
+	}
+	*half_depth = 0.0f;
+
+	if (!isfinite(height) ||
+		!silk_geometry_sample_profile(height, SILK_GEOMETRY_PROFILE_FRONT, &front) ||
+		!silk_geometry_sample_profile(height, SILK_GEOMETRY_PROFILE_BACK, &back))
+	{
+		return 0;
+	}
+
+	result = .5f * (front - back);
+	if (!isfinite(result))
+	{
+		return 0;
+	}
+
+	*half_depth = result;
+	return 1;
+}
+
+int silk_geometry_calculate_stance_height(float height, int side, float *stance_height)
+{
+	float result;
+
+	if (stance_height == NULL)
+	{
+		return 0;
+	}
+	*stance_height = 0.0f;
+
+	if (!isfinite(height) || (side != -1 && side != 1))
+	{
+		return 0;
+	}
+
+	result = side < 0 ? .018f * (1.0f - silk_geometry_smoothstep(2.76f, 3.19f, height)) : 0.0f;
+	if (!isfinite(result))
+	{
+		return 0;
+	}
+
+	*stance_height = result;
+	return 1;
+}
+
+int silk_geometry_calculate_adductor_width(float height, float medial, float azimuth_cosine, float *width)
+{
+	float gap;
+	float rail;
+	float q;
+	float excess;
+	float result;
+
+	if (width == NULL)
+	{
+		return 0;
+	}
+	*width = 0.0f;
+
+	if (!isfinite(height) || !isfinite(medial) || !isfinite(azimuth_cosine) ||
+		!silk_geometry_sample_static_curve(
+			&silk_geometry_thigh_arch[0][0],
+			SILK_GEOMETRY_ARCH_ROW_COUNT,
+			SILK_GEOMETRY_ARCH_ROW_STRIDE,
+			1u,
+			height,
+			&gap) ||
+		!silk_geometry_sample_static_curve(
+			&silk_geometry_thigh_arch[0][0],
+			SILK_GEOMETRY_ARCH_ROW_COUNT,
+			SILK_GEOMETRY_ARCH_ROW_STRIDE,
+			azimuth_cosine >= 0.0f ? 2u : 3u,
+			height,
+			&rail))
+	{
+		return 0;
+	}
+
+	q = (1.0f - medial) / (1.0f - SILK_GEOMETRY_SQRT_HALF);
+	excess = fmaxf(0.0f, q - 1.0f);
+	result = gap + (rail - gap) * q + .075f * excess * excess;
+	if (!isfinite(result))
+	{
+		return 0;
+	}
+
+	*width = result;
+	return 1;
 }
