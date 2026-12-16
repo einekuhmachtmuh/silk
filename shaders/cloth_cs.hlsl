@@ -287,7 +287,6 @@ bool silk_process_patch_faces(uint first_row,
 	int face_raw_column = first_column;
 	bool touched = false;
 
-	[loop]
 	while (face_row <= last_row)
 	{
 		int wrapped_face_column = face_raw_column;
@@ -322,7 +321,6 @@ void silk_project_patch_nodes(uint first_row,
 	uint project_row = first_row;
 	int project_raw_column = first_column;
 
-	[loop]
 	while (project_row <= last_row)
 	{
 		int wrapped_project_column = project_raw_column;
@@ -357,7 +355,6 @@ void silk_clamp_patch_velocities(uint first_row,
 	uint clamp_row = first_row;
 	int clamp_raw_column = first_column;
 
-	[loop]
 	while (clamp_row <= last_row)
 	{
 		int wrapped_clamp_column = clamp_raw_column;
