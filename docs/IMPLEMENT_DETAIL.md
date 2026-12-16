@@ -732,7 +732,7 @@ DressHull contact grid 在 HTML 中由 Y=144、A=128 及閉合邊界配置而來
 
 ### 20.3 已知未驗證風險與下一步
 
-- Windows UCRT64 compile／link 已在 Actions run 49728898504 通過，包含目前的 `-ld3d12`、`-ldxgi`、`-ldxguid` 與 feature-query definitions；但這不等於在使用者的本機 UCRT64 shell 或目標電腦上啟動成功。
+- Windows UCRT64 compile／link 已在 Actions runs 49728898504 與 49732704029 通過，包含目前的 `-ld3d12`、`-ldxgi`、`-ldxguid` 與 feature-query definitions；最新 artifact 為 16969535113。但這不等於在使用者的本機 UCRT64 shell 或目標電腦上啟動成功。
 - `D3D12CreateDevice` 要求 FL12_2 與程式內 feature query 仍須在 RTX 4060 實機執行；沒有該機器的 adapter／driver log 前，不可將 target capability gate 標示為通過。
 - 現在畫面只有 clear color；不存在任何可供視覺比對的模型或 material。package 的 `shader/`、`textures/` sibling directories 目前仍為空。
 - 下一個可驗證工作應是在 MSYS2 外啟動 CI package，接著在 RTX 4060 host 確認 adapter、FL12_2／SM6.5 與 D3D12 initialization；再依 Phase 1 建立 HTML profile／geometry fixtures。不得先複製 D3D11 renderer／shader 以製造看似完整的 tree。
@@ -753,7 +753,7 @@ CI 曾按順序暴露並修正兩個編譯問題：
 - Run 49728320031：UCRT64 setup 與 shell syntax 通過，但 `-Werror` 將 Makefile 與 source 重複定義的 `COBJMACROS`／`WIN32_LEAN_AND_MEAN` 視為錯誤。Commit `736d687e541edf4f5c7f038b3e3fb74240fddc06` 移除了 Makefile 的重複 `-D`。
 - Run 49728538328：`main.c` 編譯成功，`renderer.c` 因 MinGW-w64 aggregate-return COM wrapper 未啟用而失敗。核對 MinGW-w64 upstream header commit `6bbf64ca2c67b4571e8bd46024f6cdfe2f9c4875` 的 `d3d12.h` 後，在相關 C/header preamble 啟用 `WIDL_C_INLINE_WRAPPERS`；它讓 MinGW generated static-inline wrappers 使用正確 aggregate-return ABI，沒有改變 renderer 的 D3D12 call order 或 resource lifetime。
 
-source revision run 49728813208 與 49728849734 均全步驟成功。最新 workflow revision commit `abc7c26e5ce82231bfda88af1bddc58390e46a1f` 的 run 49728898504 也全部成功，包含 shell syntax、兩個 C translation units compile、D3D12／DXGI link、DLL import check、package layout 與 artifact upload。Artifact ID `16966538430`，size 31,498 bytes。Import table 包含 `d3d12.dll`、`dxgi.dll`、Windows system DLL 與 Windows UCRT API-set；`objdump` 未檢出 MinGW／MSYS2 runtime DLL imports。
+source revision runs 49728813208 與 49728849734 均全步驟成功。workflow revision commit `abc7c26e5ce82231bfda88af1bddc58390e46a1f` 的 run 49728898504 也全部成功。其後本輪 source revision commit `744862cb08bf9134e2361e774c1ce970da47d0e7` 的 run 49732704029 再次通過全部步驟：shell syntax、兩個 C translation units compile、D3D12／DXGI link、DLL import check、package layout 與 artifact upload。最新 artifact ID `16969535113`，size 31,656 bytes，SHA-256 `d56f048806001e409728434046ec228d318d09c2e7a76381d79d42fee8761906`。Import table 包含 `d3d12.dll`、`dxgi.dll`、Windows system DLL 與 Windows UCRT API-set；`objdump` 未檢出 MinGW／MSYS2 runtime DLL imports。
 
 這個 CI 只驗證 UCRT64 compile／link、靜態 DLL import 與 package structure。它不啟動 GUI executable、不測 MSYS2 terminal 外的實際 portable launch，也沒有 NVIDIA GPU runner，故不能驗收 adapter selection、Feature Level 12_2、Shader Model 6.5、visual／numerical correctness 或 performance。這些仍須在 RTX 4060 Windows host 執行。
 
@@ -774,6 +774,9 @@ The following findings were checked against `native-d3d11-foundation`; they are 
 
 The target branch remains a clear-only D3D12 bootstrap. None of these D3D11 source files or shader binaries were copied. The source-level findings above define regression risks and candidate reference algorithms; they do not establish visual equivalence, GPU performance or runtime correctness.
 
+
+
+最新 Windows UCRT64 驗證：run 49732704029（source commit `744862cb08bf9134e2361e774c1ce970da47d0e7`）全步驟 success；job 153202384795 已完成，artifact 16969535113 已上傳。此 CI 驗證 compile／link 與 package，不會觸發實際 GPU fence wait，因此不能驗證 device-removal fault path 的 runtime 行為。
 
 ### 20.6 Fence completion diagnostics
 
