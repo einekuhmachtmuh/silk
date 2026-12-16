@@ -740,14 +740,12 @@ QPC 指標必須命名為 host wall-time 並記錄 scope。renderer draw wall-ti
 
 ### 20.3 已知未驗證風險與下一步
 
-- Windows UCRT64 compile／link 已在 Actions runs 49728898504 與 49732704029 通過，包含目前的 `-ld3d12`、`-ldxgi`、`-ldxguid` 與 feature-query definitions；最新 artifact 為 16969535113。但這不等於在使用者的本機 UCRT64 shell 或目標電腦上啟動成功。
+- Windows UCRT64 Release／Debug build、link、PE subsystem、runtime DLL import 與 package checks 已由 Actions run #794（ID `49735205864`，source commit `9c7ed84bf028702723dad2b50299d443eb4eebae`）通過。Release artifact ID `16969886921`（31,758 bytes；SHA-256 `bcdf2b11e8091be8200d2199d2e09ecc007e4772ae0f7a9f61cd8d296dad2420`）；Debug artifact ID `16970820228`（135,350 bytes；SHA-256 `f3a8194608d466a63eda49a6a55d64e3d1b3c8c2c92d649dc2fce63b53c614c9`）。這不等於在 CMD 或 RTX 4060 上啟動成功。
 - `D3D12CreateDevice` 要求 FL12_2 與程式內 feature query 仍須在 RTX 4060 實機執行；沒有該機器的 adapter／driver log 前，不可將 target capability gate 標示為通過。
 - 現在畫面只有 clear color；不存在任何可供視覺比對的模型或 material。package 的 `shader/`、`textures/` sibling directories 目前仍為空。
 - 下一個實機工作應使用 `bash scripts/build.sh debug` 產生的 Console package，從 Windows CMD 啟動並保存 adapter、FL12_2／SM6.5、renderer initialization 與 QPC host wall-time 輸出；效能測試不開啟 D3D12 Debug Layer。完成 runtime gate 後，再依 Phase 1 建立 HTML profile／geometry fixtures。不得先複製 D3D11 renderer／shader 以製造看似完整的 tree。
 
 ### 20.4 Windows UCRT64 CI
-
-`.github/workflows/windows-ucrt.yml`
 
 `.github/workflows/windows-ucrt.yml` 是本分支持續整合入口。Push／pull_request 只在 workflow、`Makefile`、`scripts/build.sh`、`src/**` 等 build inputs 變更時觸發；branch-scoped concurrency group 取消過期 build。Runner 使用 `windows-latest`，透過 `msys2/setup-msys2@v2` 建立 UCRT64，安裝 GCC／binutils／make，並以 read-only `contents: read` permission 執行。
 
@@ -763,7 +761,7 @@ QPC 指標必須命名為 host wall-time 並記錄 scope。renderer draw wall-ti
 
 Debug compile-time `SILK_DEBUG` 只啟用 QPC／console diagnostics；它不會自動設定 runtime `SILK_D3D12_DEBUG=1`，也不會自動啟用 D3D12 Debug Layer。CI 仍然不執行 GUI／Console executable，也沒有 RTX 4060 GPU，因此只能證明 build／link／static packaging，不能標記為 runtime 或 performance test 通過。
 
-原 workflow 只建置 Release package；本次改為 Release／instrumented Debug 雙組態。舊 CI 曾按順序發現並修正 Makefile／source 重複定義 `COBJMACROS`／`WIN32_LEAN_AND_MEAN`，以及 MinGW-w64 aggregate-return COM wrapper 未啟用問題。具體 commits 與歷史 run 保留於 Git history；本次雙組態 CI 以最新 run 為驗證依據。
+原 workflow 只建置 Release package；本次改為 Release／instrumented Debug 雙組態。Run #794（ID `49735205864`）所有步驟成功，包含 shell syntax、Release／Debug compile、D3D12／DXGI link、Windows GUI／CUI subsystem checks、DLL import checks 及兩個 artifact uploads。Artifact 分別為 Release `16969886921` 與 Debug `16970820228`。Run #793 曾在 Debug compile 因 `debug.h` 缺少 `struct SilkRenderer;` forward declaration 而失敗；補上 declaration 後，#794 的 `-Werror` 編譯全部通過。更早的 CI 曾發現並修正 Makefile／source 重複定義 `COBJMACROS`／`WIN32_LEAN_AND_MEAN`，以及 MinGW-w64 aggregate-return COM wrapper 未啟用問題。
 ### 20.5 D3D11 foundation reference audit（source comparison, not port approval）
 
 The following findings were checked against `native-d3d11-foundation`; they are implementation evidence for planning, not approval to copy D3D11 code unchanged.
