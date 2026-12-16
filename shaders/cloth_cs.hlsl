@@ -314,17 +314,17 @@ void silk_apply_leg_patch_face_correction()
 	{
 		bool touched = false;
 		[loop]
-		for (uint row = first_row; row <= last_row; row++)
+		for (uint face_row = first_row; face_row <= last_row; face_row++)
 		{
 			[loop]
-			for (int raw_column = first_column; raw_column <= last_column; raw_column++)
+			for (int face_raw_column = first_column; face_raw_column <= last_column; face_raw_column++)
 			{
-				int wrapped_column = raw_column % (int)grid_u;
+				int wrapped_face_column = face_raw_column % (int)grid_u;
 				uint face_column;
-				if (wrapped_column < 0)
-					wrapped_column += (int)grid_u;
-				face_column = (uint)wrapped_column;
-				if (silk_correct_patch_face(row, face_column, owner_leg, peer_leg))
+				if (wrapped_face_column < 0)
+					wrapped_face_column += (int)grid_u;
+				face_column = (uint)wrapped_face_column;
+				if (silk_correct_patch_face(face_row, face_column, owner_leg, peer_leg))
 					touched = true;
 			}
 		}
@@ -334,18 +334,18 @@ void silk_apply_leg_patch_face_correction()
 		any_touched = true;
 		/* The reference projects every patch node only after a face pass touched. */
 		[loop]
-		for (uint row = first_row; row <= last_row; row++)
+		for (uint project_row = first_row; project_row <= last_row; project_row++)
 		{
 			[loop]
-			for (int raw_column = first_column; raw_column <= last_column; raw_column++)
+			for (int project_raw_column = first_column; project_raw_column <= last_column; project_raw_column++)
 			{
-				int wrapped_column = raw_column % (int)grid_u;
+				int wrapped_project_column = project_raw_column % (int)grid_u;
 				uint chart_column;
 				uint particle_id;
-				if (wrapped_column < 0)
-					wrapped_column += (int)grid_u;
-				chart_column = (uint)wrapped_column;
-				particle_id = base + row * columns + chart_column;
+				if (wrapped_project_column < 0)
+					wrapped_project_column += (int)grid_u;
+				chart_column = (uint)wrapped_project_column;
+				particle_id = base + project_row * columns + chart_column;
 				if (patch_weight(particle_id, owner_leg) > 0.0)
 					silk_project_patch_particle(particle_id, owner_leg, peer_leg);
 			}
@@ -355,19 +355,19 @@ void silk_apply_leg_patch_face_correction()
 	if (any_touched)
 	{
 		[loop]
-		for (uint row = first_row; row <= last_row; row++)
+		for (uint clamp_row = first_row; clamp_row <= last_row; clamp_row++)
 		{
 			[loop]
-			for (int raw_column = first_column; raw_column <= last_column; raw_column++)
+			for (int clamp_raw_column = first_column; clamp_raw_column <= last_column; clamp_raw_column++)
 			{
-				int wrapped_column = raw_column % (int)grid_u;
+				int wrapped_clamp_column = clamp_raw_column % (int)grid_u;
 				uint chart_column;
 				uint particle_id;
 				SilkParticle particle;
-				if (wrapped_column < 0)
-					wrapped_column += (int)grid_u;
-				chart_column = (uint)wrapped_column;
-				particle_id = base + row * columns + chart_column;
+				if (wrapped_clamp_column < 0)
+					wrapped_clamp_column += (int)grid_u;
+				chart_column = (uint)wrapped_clamp_column;
+				particle_id = base + clamp_row * columns + chart_column;
 				if (patch_weight(particle_id, owner_leg) <= 0.0)
 					continue;
 				particle = destination_particles[particle_id];
