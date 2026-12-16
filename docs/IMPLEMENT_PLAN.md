@@ -237,7 +237,7 @@ Pixel shader 必須使用 fwidth／screen derivatives 管理 knit minification�
 
 不恢復或複製 D3D11 foundation source。從零建立 C11／MinGW-w64 UCRT64 build 與 portable package，先實作 Win32 window、NVIDIA hardware-adapter selection、Feature Level 12_2／Shader Model 6.5 查核、Direct command queue、雙 buffer flip-discard swapchain、RTV、frame fence、resize 與 clear／Present。D3D12 Debug Layer 預設關閉；只有明確設定 `SILK_D3D12_DEBUG=1` 才嘗試啟用。接著才增加 DRED、DXC／DXIL、root signature、PSO 與真正的 scene rendering。不得把建立空的 sibling folder 說成資產載入已完成。
 
-**CI Gate（已通過）：** `.github/workflows/windows-ucrt.yml` 對本分支的 build-input push／pull_request 自動安裝 MSYS2 UCRT64、GCC、binutils、make，執行 `bash -n scripts/build.sh`、`bash scripts/build.sh release`、`bash scripts/build.sh verify`，檢查 `dist/silk_native.exe` 與 executable sibling 的 `shader/`、`textures/`，並上傳 package artifact。最新 workflow revision 的 run 49728898504 已通過全部步驟，artifact ID 為 16966538430；沒有檢出 MinGW／MSYS2 runtime DLL imports。
+**CI Gate（已通過）：** `.github/workflows/windows-ucrt.yml` 對本分支的 build-input push／pull_request 自動安裝 MSYS2 UCRT64、GCC、binutils、make，執行 `bash -n scripts/build.sh`、`bash scripts/build.sh release`、`bash scripts/build.sh verify`，檢查 `dist/silk_native.exe` 與 executable sibling 的 `shader/`、`textures/`，並上傳 package artifact。workflow revision 的 run 49728898504 與本輪 source revision 的 run 49732704029 均通過全部步驟；最新 artifact ID 為 16969535113，沒有檢出 MinGW／MSYS2 runtime DLL imports。
 
 **Manual Runtime Gate（未完成）：** CI 不啟動 GUI executable，也沒有 NVIDIA GPU。仍須離開 MSYS2 terminal 實際啟動 package，並在 RTX 4060 Windows host 確認選中的 adapter、Feature Level 12_2 與 Shader Model 6.5；未完成前不得宣稱程式已可在目標機運行。
 
@@ -307,6 +307,9 @@ Tolerance 必須按欄位訂定。若無法證明等價，採用數學語意清�
 最終 workflow revision commit `abc7c26e5ce82231bfda88af1bddc58390e46a1f` 的 run 49728898504 已全部通過：兩個 C translation units 編譯、D3D12／DXGI link、`objdump` runtime DLL import 檢查、package executable／sibling directories 檢查與 artifact upload。產物 artifact ID `16966538430`（31,498 bytes）。import table 包含 D3D12、DXGI、Windows system DLL 與 Windows UCRT API-set；沒有 MSYS2／MinGW runtime DLL imports。最新 workflow 以 build inputs path filter 與 branch-scoped concurrency 執行。
 
 這只證明 Windows UCRT64 編譯、連結、靜態 DLL import 與 package layout 通過。沒有在 MSYS2 外啟動 GUI binary，也未在 RTX 4060 實機驗證 adapter selection、Feature Level 12_2、Shader Model 6.5、D3D12 debug layer、visual／numerical correctness 或 performance。尚未建立 HLSL／DXIL、PSO、geometry、textures（dist 內兩個 sibling folders 仍為空）、GPU simulation、Picking、camera control、yarn shadow、裙擺物理、tests、PIX capture 或效能 benchmark。
+
+
+本輪另修改 `src/renderer.c` 的 fence completion/error path。每次 event wait 後重新查核 `ID3D12Fence::GetCompletedValue`，辨識 device-removal sentinel；frame wait 與 queue-idle wait 共用同一 checked helper。這不改變 command submission order 或 GPU workload。最新 UCRT64 CI run 49732704029 已成功編譯、連結、完成 imported DLL／package layout checks 並上傳 artifact 16969535113。這仍不是 RTX 4060 runtime/device 驗收。
 
 ## 11. 官方技術來源與 repository 來源
 
