@@ -108,7 +108,6 @@ static const float denier = 120.0;
 float evaluate_stocking_strain(
 	uint id,
 	float2 uv,
-	SilkParticle particle,
 	float3 across,
 	float3 vertical,
 	float3 rest_across,
@@ -243,7 +242,7 @@ SilkVertexShaderOutput stocking_vs_main(SilkVertexShaderInput input)
 	float3 rest_across = rest_right - rest_left;
 	float3 rest_vertical = rest_up - rest_down;
 	float elongation = evaluate_stocking_strain(
-		id, input.uv, p, across, vertical, rest_across, rest_vertical);
+		id, input.uv, across, vertical, rest_across, rest_vertical);
 	float3 normal = resolve_stitch_normal(id, normalize(cross(across, vertical)));
 	SilkStockAttribute attribute = stock_attributes[id];
 
