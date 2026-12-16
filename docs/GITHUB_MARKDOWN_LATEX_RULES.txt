@@ -1,0 +1,107 @@
+GITHUB MARKDOWN MATHEMATICAL EXPRESSIONS RULES
+GitHub Markdown 數學表達式與 LaTeX 語法查核規則
+
+查核日期：2026-12-15
+文件用途：供檢查本 repository 的 Markdown 文件是否使用 GitHub 官方文件列出的數學表達式語法。
+本檔是 UTF-8 純文字規則檔；以下語法範例是要寫入 .md 文件的內容，不是本 .txt 檔自身的排版要求。
+
+一、官方支援範圍
+
+1. GitHub 在 Markdown 中支援 LaTeX 格式的數學表達式。
+2. GitHub 的數學表達式渲染使用 MathJax；官方文件稱 MathJax 支援廣泛的 LaTeX macros，但這不等於保證所有 LaTeX 套件、命令或完整文件功能都可用。
+3. 官方文件列出的可渲染位置包括 GitHub Issues、Discussions、pull requests、wikis 及 Markdown files。
+
+二、行內公式（inline math）
+
+官方文件列出兩種分隔方式：
+
+1. 一般美元符號形式：在公式前後各使用一個半形美元符號。
+   範例：
+   Inline expression: $\sqrt{3x-1}+(1+x)^2$
+
+2. 反引號形式：開頭使用美元符號後緊接一個反引號，結尾使用反引號後緊接一個美元符號。
+   範例：
+   Inline expression: $`\sqrt{3x-1}+(1+x)^2`$
+
+3. 公式含有容易與 Markdown 語法衝突的字元時，優先考慮第二種形式。
+
+三、區塊公式（display math）
+
+官方文件列出兩種形式：
+
+1. 雙美元符號分隔：
+   - 公式區塊從新的一行開始。
+   - 使用兩個半形美元符號作為公式區塊的分隔符。
+   - 本專案查核時採用以下明確格式：開啟與關閉的雙美元符號各自獨立成行，公式前後留空行。
+
+   範例：
+
+   $$
+   E = mc^2
+   $$
+
+2. math fenced code block：
+   - 使用資訊字串為 math 的 fenced code block。
+   - 這種形式不需要再加雙美元符號。
+
+   範例：
+
+   ```math
+   E = mc^2
+   ```
+
+3. Markdown 換行注意事項：
+   - 官方文件特別提醒，在 .md 檔中要用適當的 Markdown 格式產生換行。
+   - 官方範例在公式前一行的末尾使用反斜線作為換行方式。
+   - 查核文件時，應確認區塊公式確實從新的一行開始；本專案優先採用公式前後空行的方式，避免公式黏在前一段文字中。
+
+四、美元符號作為一般字元
+
+1. 在數學公式內要顯示美元符號字元時，須在該字元前加反斜線。
+   範例：
+   $`\sqrt{\$4}`$
+
+2. 在公式外、但與公式位於同一行時，要顯示一般美元符號，官方文件示範以 span 標籤包住美元符號。
+   範例：
+   To split <span>$</span>100 in half, calculate $100/2$.
+
+五、文件查核清單
+
+1. 行內公式是否使用官方列出的 $...$ 或 $反引號...反引號$ 形式？
+2. 區塊公式是否使用 $$ 分隔，或使用 math fenced code block？
+3. 若使用 $$，開啟與關閉的分隔符是否配對，且區塊是否從新的一行開始？
+4. 公式內要顯示一般美元符號時，是否使用反斜線跳脫？
+5. 公式外同一行要顯示一般美元符號時，是否按官方示例使用 span 標籤？
+6. 是否避免把未經核實的分隔語法當成 GitHub 官方支援語法？
+
+補充：官方文件列出的是本文第二、三節所述形式。本文不據此推論其他語法必然無法運作；但本專案文件應優先採用官方文件明確列出的形式。若遇到其他分隔形式，應先在 GitHub 實際預覽核實，不得只憑其他 Markdown renderer 的行為推斷 GitHub 的行為。
+
+六、官方來源
+
+主要來源：
+標題：Writing mathematical expressions
+發布者：GitHub Docs
+個人作者：官方文件頁未標示個人作者
+網址：
+https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions
+
+官方功能發布說明（補充來源）：
+標題：Math support in Markdown
+作者：Martin Woodward、Tali Herzka
+發布日期：2022-05-19；頁面標示更新日期：2024-05-21
+網址：
+https://blog.github.com/news-insights/product-news/math-support-in-markdown/
+
+七、本專案既有的數學表述慣例（專案規則，非 GitHub 官方規範）
+
+以下規則來自本專案原 `docs/TEST10_CONTACT_ANALYSIS.md` 的數學表述章節。它們規範數學內容的表達，不是 GitHub Markdown 分隔符規則；保留於此以避免刪除原章節時遺失既有約定。
+
+1. 不使用矩陣、行列式，也不以 matrix、pmatrix、bmatrix、array 等環境包裝數值。
+2. 三維向量以分量有序組表示；二維位置或位移以分量有序對表示。
+3. 向量運算使用明確算子：加法、純量乘法、內積、外積、範數、帽號單位化及投影。
+4. 線性或非線性映射以已定義的符號／算子表示；需要展開時，直接列出輸出分量。
+5. 運算意義以明確數學符號表示，操作名稱以正文敘述；例如正規化使用帽號單位化表示。
+6. 幾何插值、平均及累積使用有限求和與權重；三角形內點使用 barycentric weights。
+7. 每個符號第一次出現時須交代意義、索引範圍及適用條件；涉及退化情況時明確寫出 fallback，不能默認除數非零。
+8. 公式只保留解釋演算法或支撐推論所需的部分；不以形式化符號重複正文已清楚表達的內容。
+9. 本 repository 的 Markdown 正文段落及表格中的行內公式統一使用 GitHub 官方列出的反引號形式：在開啟美元符號後緊接反引號，接著寫入 LaTeX expression，再以反引號及美元符號結束。這是專案選定的統一寫法，不代表 GitHub 不支援一般 `$...$` 行內公式。獨立 display math 依第三節的官方區塊公式形式處理，不混用 inline delimiter。
