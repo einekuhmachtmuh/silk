@@ -40,7 +40,7 @@
    - 保留既有 integration、release damping、Rayleigh coupling、radial lookup regression。
    - 新增兩個 half-step 的 cache write／reuse 檢查。
    - 新增正式 `128 × 140` grid 的 wavefront face-correction regression，以 serial CPU reference 比對 GPU 結果；包含 seam-crossing patch、patch bounds、非空 contact、projection、duplicate seam column，及每個 particle 的 position／velocity 分量和 cache 欄位。
-   - 測試會檢查 fixture 確實造成 contact correction，避免空跑得到假通過。
+   - 測試會檢查 fixture 確實造成 contact correction，避免空跑得到假通過；readback staging buffer 的 `ByteWidth` 明確使用 particle buffer 的完整 byte size，確保 `CopyResource` 兩端尺寸一致。
    - 這些測試程式已寫入，但本次尚未執行 Windows UCRT build 或 WARP regression，故目前不能宣稱測試通過。
 
 ## Shader compiler flags

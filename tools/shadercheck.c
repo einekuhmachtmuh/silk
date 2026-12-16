@@ -1427,12 +1427,10 @@ static int silk_shadercheck_validate_parallel_leg_patch_face_contact(
 		goto cleanup;
 	}
 
-	staging_desc = buffer_desc;
+	memset(&staging_desc, 0, sizeof(staging_desc));
+	staging_desc.ByteWidth = (UINT)particle_bytes;
 	staging_desc.Usage = D3D11_USAGE_STAGING;
-	staging_desc.BindFlags = 0u;
 	staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-	staging_desc.MiscFlags = 0u;
-	staging_desc.StructureByteStride = 0u;
 	hr = ID3D11Device_CreateBuffer(device, &staging_desc, NULL, &staging_buffer);
 	if (FAILED(hr))
 	{
