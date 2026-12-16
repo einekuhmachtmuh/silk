@@ -290,6 +290,7 @@ void silk_apply_leg_patch_face_correction()
 	uint base;
 	int first_column;
 	int last_column;
+	uint pass_index = 0u;
 	bool any_touched = false;
 	float radius = max(drag_radius, 1.0e-6);
 	float reach = min(0.68, 2.6 * radius);
@@ -309,15 +310,15 @@ void silk_apply_leg_patch_face_correction()
 	last_column = (int)center_column + (int)column_radius;
 	base = owner_leg * grid_stride;
 
-	[fastopt]
-	for (uint pass_index = 0u; pass_index < 3u; pass_index++)
+	[loop]
+	while (pass_index < 3u)
 	{
 		bool touched = false;
-		[fastopt]
-		for (uint face_row = first_row; face_row <= last_row; face_row++)
+		uint face_row = first_row;
+		while (face_row <= last_row)
 		{
-			[fastopt]
-			for (int face_raw_column = first_column; face_raw_column <= last_column; face_raw_column++)
+			int face_raw_column = first_column;
+			while (face_raw_column <= last_column)
 			{
 				int wrapped_face_column = face_raw_column % (int)grid_u;
 				uint face_column;
@@ -326,39 +327,48 @@ void silk_apply_leg_patch_face_correction()
 				face_column = (uint)wrapped_face_column;
 				if (silk_correct_patch_face(face_row, face_column, owner_leg, peer_leg))
 					touched = true;
+				face_raw_column++;
 			}
+			face_row++;
 		}
 		if (!touched)
-			break;
-
-		any_touched = true;
-		/* The reference projects every patch node only after a face pass touched. */
-		[fastopt]
-		for (uint project_row = first_row; project_row <= last_row; project_row++)
 		{
-			[fastopt]
-			for (int project_raw_column = first_column; project_raw_column <= last_column; project_raw_column++)
+			pass_index = 3u;
+		}
+		else
+		{
+			any_touched = true;
+			/* The reference projects every patch node only after a face pass touched. */
+			uint project_row = first_row;
+			while (project_row <= last_row)
 			{
-				int wrapped_project_column = project_raw_column % (int)grid_u;
-				uint chart_column;
-				uint particle_id;
-				if (wrapped_project_column < 0)
-					wrapped_project_column += (int)grid_u;
-				chart_column = (uint)wrapped_project_column;
-				particle_id = base + project_row * columns + chart_column;
-				if (patch_weight(particle_id, owner_leg) > 0.0)
-					silk_project_patch_particle(particle_id, owner_leg, peer_leg);
+				int project_raw_column = first_column;
+				while (project_raw_column <= last_column)
+				{
+					int wrapped_project_column = project_raw_column % (int)grid_u;
+					uint chart_column;
+					uint particle_id;
+					if (wrapped_project_column < 0)
+						wrapped_project_column += (int)grid_u;
+					chart_column = (uint)wrapped_project_column;
+					particle_id = base + project_row * columns + chart_column;
+					if (patch_weight(particle_id, owner_leg) > 0.0)
+						silk_project_patch_particle(particle_id, owner_leg, peer_leg);
+					project_raw_column++;
+				}
+				project_row++;
 			}
+			pass_index++;
 		}
 	}
 
 	if (any_touched)
 	{
-		[fastopt]
-		for (uint clamp_row = first_row; clamp_row <= last_row; clamp_row++)
+		uint clamp_row = first_row;
+		while (clamp_row <= last_row)
 		{
-			[fastopt]
-			for (int clamp_raw_column = first_column; clamp_raw_column <= last_column; clamp_raw_column++)
+			int clamp_raw_column = first_column;
+			while (clamp_raw_column <= last_column)
 			{
 				int wrapped_clamp_column = clamp_raw_column % (int)grid_u;
 				uint chart_column;
@@ -368,13 +378,16 @@ void silk_apply_leg_patch_face_correction()
 					wrapped_clamp_column += (int)grid_u;
 				chart_column = (uint)wrapped_clamp_column;
 				particle_id = base + clamp_row * columns + chart_column;
-				if (patch_weight(particle_id, owner_leg) <= 0.0)
-					continue;
-				particle = destination_particles[particle_id];
-				particle.velocity.x = clamp(particle.velocity.x, -4.0, 4.0);
-				particle.velocity.z = clamp(particle.velocity.z, -4.0, 4.0);
-				destination_particles[particle_id] = particle;
+				if (patch_weight(particle_id, owner_leg) > 0.0)
+				{
+					particle = destination_particles[particle_id];
+					particle.velocity.x = clamp(particle.velocity.x, -4.0, 4.0);
+					particle.velocity.z = clamp(particle.velocity.z, -4.0, 4.0);
+					destination_particles[particle_id] = particle;
+				}
+				clamp_raw_column++;
 			}
+			clamp_row++;
 		}
 	}
 }
