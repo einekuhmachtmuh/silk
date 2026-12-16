@@ -76,7 +76,7 @@ NVIDIA 的 RTX 4060 規格頁列有 Ada Lovelace、3,072 CUDA cores、8 GB GDDR6
 
 | 能力 | 查詢項目 | 本專案用途與取捨 |
 |---|---|---|
-| Feature Level | `D3D12_FEATURE_FEATURE_LEVELS` | 最低要求 12_0；查詢最高受支援層級，不硬編碼 12_2。 |
+| Feature Level | `D3D12_FEATURE_FEATURE_LEVELS` | RTX 4060 release target 要求 12_2；查詢最高受支援層級，12_0／12_1 僅供明確標記的 debug compatibility path。 |
 | Shader Model | `D3D12_FEATURE_SHADER_MODEL` | 12_2 target 的基準為 Shader Model 6.5；啟動時 query 實際 shader model，只有在 driver 與 DXC 都支援時才選擇更高版本，debug compatibility path 可另編譯較低版本。 |
 | Wave Operations | `D3D12_FEATURE_DATA_D3D12_OPTIONS1` | 查詢 `WaveOps`、`WaveLaneCountMin/Max`；只有 reduction／scan／lane 協作能降低工作量時才使用，不把 32 或 64 lane 寫死。 |
 | Raytracing | `D3D12_FEATURE_DATA_D3D12_OPTIONS5` | 目前 HTML 是 raster + depth／coverage shadow，不需要為了使用 RT cores 而改寫成 DXR。 |
@@ -135,7 +135,7 @@ bash scripts/build.sh clean
 
 `scripts/build.sh` 先驗證 `MSYSTEM=UCRT64`、`gcc`、`make`、`objdump` 與 target triple；再呼叫 Makefile。D3D12 新增建置依賴前，必須明確檢查 DXC executable 版本、D3D12 headers/import libraries 及必要的 MinGW UCRT 套件，錯誤訊息要指出缺失的工具／版本。不得讓 release mode 靜默跳過 shader compilation。
 
-原 D3D11 的 `.cso` 是舊 shader pipeline 產物，不能把它直接當成本專案的 SM6 DXIL。D3D12 shader source 以 DXC build-time 編譯為 DXIL，runtime 只讀取編譯後的 binary。對每一個 entry point 執行指定 target profile、`-E`、`-T`、`-Fo`；compiler stdout／stderr 必須保存，compile 失敗時顯示 source file、entry point、profile 及錯誤行號。測試階段另執行 DXIL validation／reflection check。
+原 D3D11 的 `.cso` 是舊 shader pipeline 產物，不能把它直接當成本專案的 SM6 DXIL。D3D12 shader source 以 DXC build-time 編譯為 DXIL，runtime 只讀取編譯後的 binary。對每一個 entry point 以 `*_6_5` 作為 12_2 target baseline，執行指定 profile、`-E`、`-T`、`-Fo`；compiler stdout／stderr 必須保存，compile 失敗時顯示 source file、entry point、profile 及錯誤行號。測試階段另執行 DXIL validation／reflection check。
 
 建置產物結構固定為：
 
