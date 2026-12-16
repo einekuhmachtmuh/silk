@@ -11,7 +11,6 @@
 #include "renderer.h"
 
 #define SILK_RENDERER_NVIDIA_VENDOR_ID 0x10deu
-#define SILK_RENDERER_REQUIRED_FEATURE_LEVEL_VALUE 0xc200u
 #define SILK_RENDERER_REQUIRED_SHADER_MODEL_VALUE 0x65u
 
 #define SILK_RENDERER_RELEASE(object) \
@@ -501,8 +500,7 @@ static int silk_renderer_create_render_targets(SilkRenderer *renderer)
 		handle.ptr += renderer->rtv_descriptor_size;
 	}
 
-	renderer->frame_index = IDXGISwapChain3_GetCurrentBackBufferIndex(renderer->swap_chain);
-	if (renderer->frame_index >= SILK_RENDERER_BACK_BUFFER_COUNT)
+	if (IDXGISwapChain3_GetCurrentBackBufferIndex(renderer->swap_chain) >= SILK_RENDERER_BACK_BUFFER_COUNT)
 	{
 		silk_renderer_set_error(renderer, "IDXGISwapChain3 returned an invalid back-buffer index", E_FAIL);
 		return 0;
@@ -560,6 +558,20 @@ int silk_renderer_init(SilkRenderer *renderer, HWND window, UINT width, UINT hei
 	}
 
 	renderer->initialized = 1;
+
+	{
+		char window_title[256];
+
+		snprintf(
+			window_title,
+			sizeof(window_title),
+			"Silk | %s | D3D12 FL12_2 / SM6.5",
+			renderer->adapter_name);
+		SetWindowTextA(renderer->window, window_title);
+		OutputDebugStringA(window_title);
+		OutputDebugStringA("\r\n");
+	}
+
 	return 1;
 }
 
@@ -717,7 +729,6 @@ int silk_renderer_draw(SilkRenderer *renderer)
 	}
 
 	renderer->frame_fence_values[frame_index] = fence_value;
-	renderer->frame_index = IDXGISwapChain3_GetCurrentBackBufferIndex(renderer->swap_chain);
 	return 1;
 }
 

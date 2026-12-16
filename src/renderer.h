@@ -19,7 +19,6 @@ typedef struct SilkRenderer
 	HWND window;
 	UINT width;
 	UINT height;
-	UINT frame_index;
 	UINT rtv_descriptor_size;
 	UINT64 next_fence_value;
 	UINT64 frame_fence_values[SILK_RENDERER_BACK_BUFFER_COUNT];

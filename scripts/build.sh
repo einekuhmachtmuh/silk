@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ "\${MSYSTEM-}" != "UCRT64" ]
+if [ "$(printenv MSYSTEM 2>/dev/null || true)" != "UCRT64" ]
 then
 	echo "Run this script from the MSYS2 UCRT64 terminal." >&2
 	exit 2

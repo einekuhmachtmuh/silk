@@ -728,6 +728,7 @@ DressHull contact grid 在 HTML 中由 Y=144、A=128 及閉合邊界配置而來
 5. 每 frame 取得當前 backbuffer index，等待其 fence value，reset 對應 allocator／command list，執行 PRESENT → RENDER_TARGET → PRESENT transitions，clear，close，execute，Present，再 signal fence。這個 frame fence ring 是之後多 frame-in-flight 的初始基線；GPU timestamp 與多 queue 尚未加入。
 6. Resize 前 signal／wait queue idle，release 所有 backbuffer references，呼叫 ResizeBuffers，重建 RTV；shutdown 等待 queue idle 後按 COM ownership 逆序 release。
 7. D3D12 Debug Layer 預設不開；只有 `SILK_D3D12_DEBUG=1` 才要求 `D3D12GetDebugInterface`。Release 正常路徑不因 Debug Layer 增加 validation overhead。
+8. 初始化成功後，selected adapter description 與 FL12_2／SM6.5 寫入 window title 及 `OutputDebugStringA`，方便實機確認實際使用的 adapter；本版尚未讀取 driver version。
 
 ### 20.3 已知未驗證風險與下一步
 

@@ -27,3 +27,10 @@ Next work:
 3. Add DXC build-time DXIL compilation, reflection/ABI checks and root signature/PSO infrastructure.
 4. Add canonical HTML geometry fixtures and implement the body/stocking/skirt scene from HTML semantics, not copied D3D11 source.
 5. Copy only texture files shown to be required by implemented material passes; preserve executable-sibling shader/ and textures/ paths.
+
+Post-commit review and correction:
+The first bootstrap commit is bbf17ead061bc4df6ae3f2bf60b03f3c6b34fb6c.
+The first draft of scripts/build.sh accidentally retained an escape before the MSYSTEM variable because the authoring template was a raw JavaScript template string. It was corrected to query printenv MSYSTEM; bash -n now passes. This correction is committed separately.
+.clang-format was rewritten as an independently authored project configuration; it is not copied from native-d3d11-foundation.
+src/main.c now defines COBJMACROS before windows.h. Renderer no longer stores an unused frame_index field. Successful startup exposes the DXGI adapter name and required feature levels in the window title and Debug Output.
+Static verification: bash -n scripts/build.sh passed. make -n package passed using temporary empty source placeholders; this validates Makefile parsing/target expansion only and is not a compile. All 31 COM method macro names referenced by renderer.c were found in the fetched public MinGW-w64 headers. The real UCRT64 compile/link and GPU tests remain unrun.

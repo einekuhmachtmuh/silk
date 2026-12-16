@@ -1,96 +1,83 @@
 # LAST_WORK_REPORT
 
-工作日期：2026-12-16
-分支：native-d3d12-rtx4060-dev
-本次工作：核對 silk.html 與 foundation reference；深化 DXIL／target-native shader delivery 與 shared memory banking；新增 display-math 單行規則。
+工作日期：2026-12-16（Asia/Taipei）
+目標 repository／branch：einekuhmachtmuh/silk／native-d3d12-rtx4060-dev
+本次實作 commit：https://github.com/einekuhmachtmuh/silk/commit/bbf17ead061bc4df6ae3f2bf60b03f3c6b34fb6c
 
-## 1. 本次實際檢查的基準
+## 1. 開始前檢查與 HTML 閱讀
 
-本次開始前先讀取本文件及 docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md、docs/GITHUB_MARKDOWN_LATEX_RULES.txt、docs/NAMING_CONVENTIONS.md，並檢查指定 branch 的 silk.html 與 build／source 路徑。
+工作開始前已讀取舊版本文件，並檢查 IMPLEMENT_PLAN.md、IMPLEMENT_DETAIL.md、SILK_REF.md、NAMING_CONVENTIONS.md、GITHUB_MARKDOWN_LATEX_RULES.txt 及 scripts/build.sh 所要求的 build contract。目標分支起始時沒有 src/、scripts/build.sh、Makefile、shaders/、textures/、tests/ 或 tools/。
 
-指定 branch 的 silk.html：Blob SHA 3d303ec2fd11c47990f9ad715b72a2d09ec246ec；43,937 行；1,935,711 字元。完整 HTML blob 已取得；本次掃描 app 自有 function index，並核對初始幾何、絲襪、rise stitch topology、dressHull、skirt drape、camera、Picking／pull、collider、reflex、strain、yarn shadow 與 animate 的關鍵程式區段。
+本次取得並完整掃描 silk.html：blob SHA 3d303ec2fd11c47990f9ad715b72a2d09ec246ec，43,937 行。app 自有實作從第 38,342 行開始；沒有把 Three.js r174 bundle 當成專案原始演算法移植。
 
-Target branch 中下列路徑均回傳 404：scripts/build.sh、Makefile、src/renderer.c、src/renderer_draw.c、src/renderer.h、shaders/cloth_cs.hlsl、textures/skin_dermis.jpg。因此目前沒有可供本次修改／編譯的 D3D12 C／HLSL source tree。
+確認的關鍵資料流程：
+- 初始化：profile／body／leg、tights geometry、rise stitch topology、briefs／saddle、dressHull、skirt rest mesh／drape solver、camera／input 與 renderer resources 有明確依賴次序。
+- Stocking pull：最近可互動表面 hit → triangle／UV／barycentric anchor → regular patch 或 rise stitch patch。
+- 每個 1/90 s fixed substep：dressHull.clear() → physics(step)（含 own／peer collision 與實際移動節點 deposit）→ drape.step(...)。
+- 所有 substeps 結束後才呼叫一次 drape.flush()，然後更新 body transform、strain／normals、yarn shadow 與畫面。
+- HTML 原始右鍵操作為 orbit；本專案明確要求改為 camera screen-right／screen-up pan，不能照搬 HTML 的右鍵 mapping。
 
-## 2. Foundation reference 核對
+## 2. 本次從零新增的實作
 
-另讀取 native-d3d11-foundation 的 scripts/build.sh、Makefile、.clang-format、src/renderer_draw.c、shaders/cloth_cs.hlsl 與 tools/shadercheck.c：
+新增 src/main.c、src/renderer.h、src/renderer.c、scripts/build.sh、Makefile 及自行撰寫的 .clang-format。
 
-- scripts/build.sh 要求 MSYS2 UCRT64，檢查 GCC target 為 x86_64-w64-mingw32；release 執行 make clean package，verify 執行 make verify。
-- Foundation Makefile 使用 GCC C11／O3／static package，把 executable、shader、textures 放進 package sibling folders；包含 tests 及 MSYS2 DLL import check。
-- .clang-format 設定 Allman braces 與 Tab indentation；本次只改 Markdown／TXT，沒有變更原始碼格式。
-- tools/shadercheck.c 使用 D3DCompileFromFile，targets 為 vs_5_0／ps_5_0／cs_5_0，輸出 .cso；這是 D3D11 Shader Model 5.0／DXBC，不是 D3D12 DXIL。
+目前程式只有第一階段啟動骨架：
+1. Win32 window、message loop、resize event 與 renderer loop。
+2. DXGI adapter enumeration，只嘗試 NVIDIA vendor 且非 software adapter；不回退 WARP。
+3. 以 D3D12CreateDevice 要求 Feature Level 12_2（數值 0xc200），並以 CheckFeatureSupport 再查核 Feature Level 與 Shader Model 6.5（數值 0x65）。
+4. 建立 Direct command queue、兩個 command allocator、共用 graphics command list、fence/event、two-buffer FLIP_DISCARD swapchain 與 RTV heap。
+5. 每 frame 依 swapchain backbuffer index 等待 fence、reset allocator／command list、執行 PRESENT → RENDER_TARGET → PRESENT transition、clear、execute、Present 與 Signal。
+6. Resize 前先等待 queue idle，再 release backbuffers、ResizeBuffers、重建 RTV。Shutdown 在已初始化時等待 GPU idle，然後依 COM ownership 逆序 release。
+7. Debug Layer 預設關閉；只有 SILK_D3D12_DEBUG=1 才要求 Debug Interface。成功初始化時，window title 與 Debug Output 顯示 DXGI adapter name 及 FL12_2／SM6.5。
 
-故規劃把 UCRT64 package／verify 有效流程與 build-time DXC／DXIL pipeline 分開，不將舊 .cso 改名冒充 DXIL。
+Makefile 目前以 C11／O3 編譯，靜態連結 GCC runtime，並提供 package 與 MSYS2／MinGW runtime DLL import check。scripts/build.sh 僅接受 MSYS2 UCRT64，檢查 GCC target，再提供 release／verify／clean。package 會建立 executable sibling 的 shader/ 與 textures/ 目錄；本次尚未放入 shader 或 texture。
 
-## 3. silk.html 流程核對結果
+沒有從 native-d3d11-foundation 複製 C／HLSL source、D3D11 renderer 或 DXBC .cso；.clang-format 也已改為自行撰寫。尚未複製 texture，因目前沒有 material pass 使用 texture。
 
-初始建構依賴包括 textile／brushed wool、profile、body／leg、tights、rise stitches、briefs／saddle、dressHull、skirt solver／render mapping、yarn shadows 與 camera／input。
+## 3. 文件與工作狀態
 
-Display frame 將 dt clamp 至 0.055 秒，再用 1/90 秒 fixed-step accumulator。每個 substep 依序執行 dressHull.clear()、physics(step)、drape.step(step, grab, windTime, windStrength)；substeps 完成後執行 drape.flush()，再更新 body transform、contact skin、strain、cloth normals、joined stitch normals、time-varying light、yarn shadows，最後 render。
+- docs/IMPLEMENT_PLAN.md：Phase 0 已改為從零建立 D3D12，不再要求恢復 D3D11 source baseline；更新目前 source 狀態與未執行事項。
+- docs/IMPLEMENT_DETAIL.md：原 Foundation 函式清單明確標成 reference-only；新增 §20 記錄目前 bootstrap files、device／frame lifecycle、風險與後續 gate。
+- docs/SILK_REF.md：新增本分支的索引使用界線，說明該文件用於定位 silk.html，不代表應複製 D3D11 Native source。
+- docs/TEMP_WORK_STATUS.md：依要求建立為空文件。
+- docs/TEMP_WORK_STATUS.txt：建立純文字工作狀態，並追加本次 commit、修正及驗證結果。
+- 本文件已整份取代前次 LAST_WORK_REPORT.md。
 
-physics() 更新 stocking patch／collision，並把符合條件的實際移動節點交給 dressHull.deposit()；drape.step() 在同一個 fixed substep 讀取 contact field。deposit 對局部最多 5×5 cells 寫入 max(old,new)，不能用固定 5 個 drag segment samples 取代。
+## 4. 實際執行的檢查
 
-HTML capturePointer() 現況把右鍵或 Shift+左鍵指定為 orbit；專案要求卻明確指定右鍵沿 camera screen-right／screen-up 平移。新文件將其標為 project override。自由 yaw／pitch 也優先於 HTML 現有較窄 pitch clamp。
+- bash -n scripts/build.sh：通過。第一版 UCRT64 gate 的變數跳脫錯誤已修正，現在以 printenv MSYSTEM 查核。
+- make -n package：通過。這次以暫存空白 source placeholder 驗證 Makefile 語法與 target expansion；不是 C 編譯，也沒有測試真實 source。
+- 對照公開 MinGW-w64 headers，renderer.c 使用的 31 個 COM method macro 均能找到；這不是對目標機已安裝 headers／import libraries 的編譯驗證。
+- Allman／Tab 規則已套用於新 C source；.clang-format 為新建設定。
 
-## 4. 文件修改
+## 5. 尚未完成與重要限制
 
-### 4.1 docs/IMPLEMENT_DETAIL.md
+目前畫面只有 clear color，尚未形成可互動的 3D 場景。尚未建立 HLSL／DXIL、DXC build rules、root signature、PSO、depth target、texture/material、body／stocking／skirt geometry、camera control、Picking、RMB pan、pull physics、rise stitch、yarn shadow、skirt solver、worker pool、DRED、PIX 或 automated regression tests。
 
-- 保留原內容並將所有 display-math block 轉為單一實體行 $$...$$。
-- 新增第 17 節：DXIL、target-native machine code、PSO cache 與 ASD，涵蓋 build-time DXC、manifest／reflection／ABI validation、主程式載入、Pipeline Library／Cached PSO、SODB→IHV compiler→PSDB→registration 與 fallback。
-- 明確區分 DXIL 與 NVIDIA SASS；本機 PSO cache 是 machine／driver-specific；ASD 是 optional deployment path。
-- 新增第 18 節：RTX 4060 CC 8.9 的 NVIDIA 32-bank model、bank address、32×32 transpose conflict、33-word padding、vector／packed type caveats、wave／group barrier 與各主要 kernel 的 groupshared 取捨。
-- 新增第 19 節技術來源網址。
+此執行環境沒有 MinGW-w64 UCRT64 GCC、DXC、Windows SDK 或 RTX 4060 device。故未執行 scripts/build.sh、C compile/link、portable executable launch、D3D12CreateDevice、實際 FL12_2／SM6.5 query、WARP、RTX 4060 visual/numerical regression 或 benchmark。不得把這個工作報告解讀為 build-passing、device-passing 或效能已提升。
 
-### 4.2 docs/IMPLEMENT_PLAN.md
+另外，目前 adapter selection 以 NVIDIA vendor ID 和 FL12_2／SM6.5 capability 為準，尚未以實機資訊確認實際選中者就是 RTX 4060；window title 已顯示 DXGI adapter name，下一階段須在目標機確認。
 
-- 以修改前原始 blob SHA 0c48c3cc569f209cd2f2c1ec3fc3872eda5ba295 為基底重新建立，避免保留中間版本的替換錯誤。
-- 原有 display-math block 全部轉為單行。
-- 新增 5.1 DXIL／PSO cache、5.2 optional ASD、5.3 shared memory banking。
-- 記錄右鍵 pan 是 project override，更新 Phase 2／Phase 7 acceptance gates，新增 D3D12 shader delivery、ASD registration、NVIDIA GPU capability／banking 官方來源。
+建議下一工作順序：
+1. 在 MSYS2 UCRT64 執行 bash scripts/build.sh release／verify，修正實際 MinGW headers、linker 與 DLL import 問題。
+2. 在 RTX 4060 實機確認 adapter name、driver version、Feature Level 12_2、Shader Model 6.5。
+3. 建立 DXC build-time DXIL、reflection／C-HLSL ABI validation、root signature、PSO 與 diagnostics。
+4. 依 silk.html 建立 canonical geometry fixtures，再實作場景與材質；只有 material pass 實際需要的 texture 才從 foundation branch 選擇性複製。
+5. 之後才建立 GPU stocking／skirt simulation 與 camera／input，逐 substep 對比結果，再做 GPU profiling。
 
-### 4.3 docs/GITHUB_MARKDOWN_LATEX_RULES.txt
+## 6. 核實的技術來源
 
-- 全檔重寫並保留 inline math、美元字元跳脫與 TEST10_CONTACT_ANALYSIS.md 的數學表示慣例。
-- 強制每個 $$...$$ 的開啟符、公式內容與關閉符完整位於同一實體行；前後留空行；多步推導拆成多個單行公式。
-- GitHub Docs Writing mathematical expressions 的 Cauchy–Schwarz 範例本身使用單行 $$...$$；本專案將該格式定為 repository style constraint。
+1. Feature Level 12_2 — Microsoft DirectX-Specs，未列個人作者。
+   https://microsoft.github.io/DirectX-Specs/d3d/D3D12_FeatureLevel12_2.html
+2. D3D_FEATURE_LEVEL enumeration (d3dcommon.h) — Microsoft Learn，未列個人作者。
+   https://learn.microsoft.com/en-us/windows/win32/api/d3dcommon/ne-d3dcommon-d3d_feature_level
+3. D3D12CreateDevice function (d3d12.h) — Microsoft Learn，未列個人作者。
+   https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-d3d12createdevice
+4. D3D_SHADER_MODEL enumeration (d3d12.h) — Microsoft Learn，未列個人作者。
+   https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ne-d3d12-d3d_shader_model
+5. D3D12_FEATURE_DATA_SHADER_MODEL structure (d3d12.h) — Microsoft Learn，未列個人作者。
+   https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ns-d3d12-d3d12_feature_data_shader_model
+6. MinGW-w64 headers — mingw-w64 project source headers.
+   https://github.com/mingw-w64/mingw-w64/tree/master/mingw-w64-headers/include
 
-## 5. 修改後查核與修復記錄
-
-- 三份規劃／規則文件均已寫入並從指定 branch 回讀。
-- 首次回讀發現 IMPLEMENT_PLAN.md 的字串替換污染了第二節一行，原因是 JavaScript String.replace replacement string 將 $` 當作 prefix substitution。
-- 已找到第一次修改前的 commit parent，從精確原始 blob SHA 0c48c3cc569f209cd2f2c1ec3fc3872eda5ba295 重新取回原始 305 行文件，重做公式轉換、內容整合與來源清單；沒有在污染版本上作局部修補。
-- 重建後確認文件標題只出現一次，原本章節與內容結構保留，DXIL／ASD／banking 章節存在。
-- IMPLEMENT_DETAIL.md：所有含 $$ 的行恰有兩個 delimiter，無 standalone $$ 行，delimiter 數為偶數。
-- IMPLEMENT_PLAN.md：所有含 $$ 的行恰有兩個 delimiter，無 standalone $$ 行，delimiter 數為偶數。
-- GITHUB_MARKDOWN_LATEX_RULES.txt：單行 display-math 規則與官方來源存在。
-- LAST_WORK_REPORT.md：本文件整份取代前次工作報告。
-- 未修改 C／HLSL source，未修改 NAMING_CONVENTIONS.md。
-
-## 6. 尚未完成
-
-- 尚未將 src／shaders／textures／tests／tools／scripts/build.sh／Makefile 恢復至目標 branch。
-- 尚未建立 D3D12 device／queue／descriptor／resource／barrier／PSO implementation。
-- 尚未加入 DXC build rules、DXIL validation／reflection／ABI checks。
-- 尚未在 RTX 4060 實機查詢 Feature Level 12_2、Wave Ops、driver／runtime 或 ASD compiler ABI support。
-- 尚未執行 WARP、D3D12 debug layer／DRED、PIX／Nsight profiling、visual regression、per-substep numerical regression 或 RTX 4060 benchmark。
-- 尚未實測任何 groupshared layout、Pipeline Library 或 ASD 的效能。
-
-下一階段應先恢復 native-d3d11-foundation 的 C/HLSL/build/test baseline 至目標 branch，重現既有 regression；之後再移植 DXC／DXIL。ASD 與 groupshared 優化排在 correctness baseline 後。
-
-## 7. 本次核實的技術來源
-
-1. **D3D12_SHADER_BYTECODE structure** — Microsoft Learn。 https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ns-d3d12-d3d12_shader_bytecode
-2. **ID3D12Device1::CreatePipelineLibrary method** — Microsoft Learn。 https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12device1-createpipelinelibrary
-3. **ID3D12PipelineLibrary::Serialize method** — Microsoft Learn。 https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12pipelinelibrary-serialize
-4. **D3D12_CACHED_PIPELINE_STATE structure** — Microsoft Learn。 https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ns-d3d12-d3d12_cached_pipeline_state
-5. **D3D12 Advanced Shader Delivery - State Object Database** — Microsoft DirectX-Specs。 https://microsoft.github.io/DirectX-Specs/d3d/StateObjectDatabase.html
-6. **Prepare your game for Advanced Shader Delivery (ASD)** — Microsoft DirectX-Graphics-Samples。 https://github.com/microsoft/DirectX-Graphics-Samples/blob/master/Samples/Desktop/D3D12AdvancedShaderDelivery/readme.md
-7. **Advanced Shader Delivery: D3D Shader Cache Registration (D3DSCR) API** — Microsoft DirectX-Specs。 https://github.com/microsoft/DirectX-Specs/blob/master/d3d/ShaderCacheRegistrationAPI.md
-8. **DirectX 12 Agility SDK Downloads** — Microsoft DirectX Developer Blog。 https://devblogs.microsoft.com/directx/directx12agility/
-9. **CUDA GPU Compute Capability** — NVIDIA Developer。 https://developer.nvidia.com/cuda/gpus
-10. **2.3. Writing SIMT Kernels** — NVIDIA CUDA Programming Guide。 https://docs.nvidia.com/cuda/cuda-programming-guide/02-basics/writing-cuda-kernels.html
-11. **Writing mathematical expressions** — GitHub Docs。 https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions
-
-本報告沒有宣稱已 build、執行 D3D12 或取得 RTX 4060 benchmark。
+本報告區分了已寫入 source、已執行的靜態檢查與尚未取得的 Windows／GPU runtime 結果；沒有虛構 build、畫面或效能結論。
