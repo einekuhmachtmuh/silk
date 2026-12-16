@@ -83,3 +83,11 @@ Work unit completed:
 Hardened D3D12 fence waiting in src/renderer.c. The previous silk_renderer_wait_for_fence checked GetCompletedValue for UINT64_MAX only before blocking, then returned success as soon as the Win32 event woke. The separate silk_renderer_wait_idle duplicated SetEventOnCompletion/WaitForSingleObject and did not inspect the fence completion value or device-removal sentinel.
 Added silk_renderer_report_device_removed to retrieve ID3D12Device::GetDeviceRemovedReason when GetCompletedValue returns UINT64_MAX. silk_renderer_wait_for_fence now validates the completion value both before and after the event wait, rejects an event wake that has not reached the requested value, and reports a meaningful Win32 wait failure HRESULT. silk_renderer_wait_idle now signals the queue and delegates to this single checked wait path. Normal command order, fence values, frame-in-flight count, swapchain behavior and GPU workload are unchanged.
 Source commits: bb7959485e0b783d2ad5a58c34670fd572a4f59d; formatting clarification commit 744862cb08bf9134e2361e774c1ce970da47d0e7. Windows UCRT64 CI result is pending; no runtime/GPU result is claimed.
+
+
+2026-12-16 Asia/Taipei
+Work unit completed:
+The final Windows UCRT64 CI for fence wait hardening completed successfully: run 49732704029, job 153202384795, source commit 744862cb08bf9134e2361e774c1ce970da47d0e7.
+All steps succeeded: UCRT64 setup, bash -n scripts/build.sh, build/package of src/main.c and src/renderer.c with C11/O3/Wall/Wextra/Werror, D3D12/DXGI link, objdump runtime DLL import verification, package layout, artifact upload and cleanup.
+Artifact: silk-native-d3d12-ucrt64, ID 16969535113, 31,656 bytes, SHA-256 d56f048806001e409728434046ec228d318d09c2e7a76381d79d42fee8761906.
+Build log reports no MinGW/MSYS2 runtime DLL imports. This is compile/link/package evidence only; no GUI execution outside MSYS2, RTX 4060 device test, or device-removal runtime fault injection was performed.
