@@ -1,4 +1,5 @@
 #include "skirt.h"
+#include "debug.h"
 #include "geometry.h"
 #include "jobs.h"
 #include <math.h>
@@ -1224,6 +1225,7 @@ void silk_skirt_update(SilkSceneData *scene,
 	sim->accumulator += dt;
 	while (sim->accumulator >= SILK_SKIRT_FIXED_TIME_STEP)
 	{
+		SILK_DEBUG_CPU_BEGIN(fixed_step_timer);
 		float t;
 		silk_skirt_clear_collision_contact(sim);
 		if (stocking_active)
@@ -1244,8 +1246,11 @@ void silk_skirt_update(SilkSceneData *scene,
 									   stocking_origin,
 									   stocking_target);
 		sim->accumulator -= SILK_SKIRT_FIXED_TIME_STEP;
+		SILK_DEBUG_CPU_END(fixed_step_timer, "skirt.fixed_step.cpu");
 	}
+	SILK_DEBUG_CPU_BEGIN(mesh_flush_timer);
 	silk_skirt_flush_mesh(sim, scene);
+	SILK_DEBUG_CPU_END(mesh_flush_timer, "skirt.mesh_flush.cpu");
 }
 
 int silk_skirt_take_dirty(SilkSceneData *scene)

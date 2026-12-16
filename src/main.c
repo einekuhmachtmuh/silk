@@ -1,4 +1,5 @@
 #include "app.h"
+#include "debug.h"
 
 static SilkApp silk_main_app;
 
@@ -8,6 +9,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 	MSG message;
 	(void)previous;
 	(void)command_line;
+
+	SILK_DEBUG_CONSOLE_INIT();
 
 	ZeroMemory(&silk_main_app, sizeof(silk_main_app));
 	if (!silk_win32_set_executable_directory())
@@ -21,6 +24,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 	silk_main_app.instance = instance;
 	silk_main_app.drag_index = UINT32_MAX;
 
+	SILK_DEBUG_CPU_BEGIN(scene_build_timer);
 	if (!silk_scene_build(&silk_main_app.scene))
 	{
 		MessageBoxW(
@@ -28,6 +32,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 		silk_scene_destroy(&silk_main_app.scene);
 		return 1;
 	}
+
+	SILK_DEBUG_CPU_END(scene_build_timer, "startup.scene_build.cpu");
 
 	if (!silk_win32_create_window(&silk_main_app))
 	{
@@ -38,6 +44,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 	ShowWindow(silk_main_app.window, show);
 	UpdateWindow(silk_main_app.window);
 
+	SILK_DEBUG_CPU_BEGIN(renderer_init_timer);
 	if (!silk_renderer_init(&silk_main_app.renderer, silk_main_app.window, &silk_main_app.scene))
 	{
 		DestroyWindow(silk_main_app.window);
@@ -45,9 +52,11 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 		return 2;
 	}
 
+	SILK_DEBUG_CPU_END(renderer_init_timer, "startup.renderer_init.cpu");
+
 	if (!QueryPerformanceFrequency(&frequency) || frequency.QuadPart <= 0 || !QueryPerformanceCounter(&previous_time))
 	{
-		OutputDebugStringA("Silk: QueryPerformanceCounter initialization failed.\n");
+		SILK_DEBUG_LOG_A("Silk: QueryPerformanceCounter initialization failed.\n");
 		MessageBoxW(
 			silk_main_app.window, L"無法初始化高精度計時器。", L"Filament Native - 計時器錯誤", MB_OK | MB_ICONERROR);
 		silk_renderer_destroy(&silk_main_app.renderer);
@@ -59,6 +68,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 
 	while (silk_main_app.running)
 	{
+		SILK_DEBUG_CPU_BEGIN(message_pump_timer);
 		while (PeekMessageW(&message, NULL, 0u, 0u, PM_REMOVE))
 		{
 			if (message.message == WM_QUIT)
@@ -69,6 +79,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 			TranslateMessage(&message);
 			DispatchMessageW(&message);
 		}
+		SILK_DEBUG_CPU_END(message_pump_timer, "main.message_pump.cpu");
 		if (!silk_main_app.running)
 			break;
 
@@ -77,7 +88,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 			WaitMessage();
 			if (!QueryPerformanceCounter(&previous_time))
 			{
-				OutputDebugStringA("Silk: QueryPerformanceCounter failed while minimized.\n");
+				SILK_DEBUG_LOG_A("Silk: QueryPerformanceCounter failed while minimized.\n");
 				silk_main_app.running = 0;
 				break;
 			}
@@ -86,7 +97,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 
 		if (!QueryPerformanceCounter(&current_time))
 		{
-			OutputDebugStringA("Silk: QueryPerformanceCounter failed during frame timing.\n");
+			SILK_DEBUG_LOG_A("Silk: QueryPerformanceCounter failed during frame timing.\n");
 			MessageBoxW(
 				silk_main_app.window, L"讀取高精度計時器失敗。", L"Filament Native - 計時器錯誤", MB_OK | MB_ICONERROR);
 			silk_main_app.running = 0;
@@ -110,6 +121,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 					silk_stitch_end_patch(&silk_main_app.scene);
 				}
 			}
+			SILK_DEBUG_CPU_BEGIN(skirt_update_timer);
 			silk_skirt_update(&silk_main_app.scene,
 							  dt,
 							  elapsed,
@@ -118,6 +130,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 							  silk_main_app.drag_enabled == 1,
 							  silk_main_app.drag_hit.point,
 							  silk_main_app.drag_delta);
+			SILK_DEBUG_CPU_END(skirt_update_timer, "scene.skirt_update.cpu");
+			SILK_DEBUG_CPU_BEGIN(renderer_draw_timer);
 			if (!silk_renderer_draw(&silk_main_app.renderer,
 									&silk_main_app.scene,
 									dt,
@@ -133,10 +147,13 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 							MB_OK | MB_ICONERROR);
 				silk_main_app.running = 0;
 			}
+			SILK_DEBUG_CPU_END(renderer_draw_timer, "frame.renderer_draw.cpu");
+			SILK_DEBUG_FRAME_REPORT(&silk_main_app.renderer);
 		}
 		previous_time = current_time;
 	}
 
+	SILK_DEBUG_FINAL_REPORT(&silk_main_app.renderer);
 	silk_renderer_destroy(&silk_main_app.renderer);
 	silk_scene_destroy(&silk_main_app.scene);
 	return 0;
