@@ -1212,9 +1212,7 @@ static int silk_shadercheck_compile_shader_case(const SilkShaderCase *test)
 {
 	ID3DBlob *code = NULL;
 	ID3DBlob *errors = NULL;
-	UINT compile_flags = D3DCOMPILE_ENABLE_STRICTNESS |
-						 (strcmp(test->entry, "cloth_cs_main") == 0 ? D3DCOMPILE_OPTIMIZATION_LEVEL0 :
-																	 D3DCOMPILE_OPTIMIZATION_LEVEL3);
+	UINT compile_flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
 	HRESULT hr = D3DCompileFromFile(test->file,
 									NULL,
 									D3D_COMPILE_STANDARD_FILE_INCLUDE,
