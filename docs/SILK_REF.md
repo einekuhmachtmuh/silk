@@ -2,8 +2,8 @@
 
 查核日期：2026-12-16  
 基準 branch：native-d3d11-foundation  
-本次工作開始時 HEAD：4f319ac97274c003d740f88edf6f74bc1875272c  
-本次 native 實作對照 commit：674d83378b2ae5fbe195b382c37108713f337af9  
+本次工作開始時 HEAD：be6ba1567feb81bd877597bbe03eef7b765f5f39  
+本次 native 原始碼對照 baseline：be6ba1567feb81bd877597bbe03eef7b765f5f39  
 silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
 
 ## 1. 證據範圍與判斷原則
@@ -250,7 +250,7 @@ HLSL 將 `$`\alpha`$` 用作指數 damping，並額外加入 `$`\beta\sum_{j\in 
 
 普通 patch 另外檢查每個受影響 quad 的五個離散 interior samples：兩個 edge midpoints、一個 diagonal midpoint 與兩個 triangle centroids。每個 sample 若進入 peer collider，就把其 x/z correction 分配回參與該 sample 的頂點。原始 HTML 對 positions 做 serial in-place mutation，最多三輪；後續 sample 會看到前面 sample 已更新的頂點。每輪末重新做 node radial projection，沒有接觸時可提早結束。
 
-這是近似 face-interior penetration correction，不是 continuous collision detection，也不保證整個三角形內部都沒有穿透。其語意包括五個 sample 的位置、sample 對應頂點集合、peer collider、in-place 更新順序、最多輪數及每輪末 particle projection。原始 HTML 依 face／sample 順序立即修改共用頂點；後續 sample 會看到較早 sample 的位置更新。Native 原先由 per-particle gather 以同一 source snapshot 累加 sample corrections，且引入共同 sample-level patch-weight taper；重疊接觸時後續 sample 不會看到較早 sample 的新位置，可能重複套用過時 correction。現在每個 face pass 由一個有效 GPU invocation 按 HTML 順序讀寫同一 particle UAV；CPU renderer 依序執行 face pass、parallel node projection，最多重複三輪，最後另做 velocity clamp。這保留了 sample ordering 與每輪末 node projection，同時避免多個 thread 對共享頂點競寫；一般 spring integration 仍維持獨立 ping-pong。這修正了已確認的 sample ordering 缺陷，但不代表整個 solver 已逐步數值等價。
+這是近似 face-interior penetration correction，不是 continuous collision detection，也不保證整個三角形內部都沒有穿透。其語意包括五個 sample 的位置、sample 對應頂點集合、peer collider、in-place 更新順序、最多輪數及每輪末 particle projection。Native face pass 在每個 face 的 registers-local states 中依 AB、AC、AD、ABD、ACD 順序更新，再以 unwrapped column 定義 wave key `2*row+rawColumn`。任何共享頂點的兩個 faces 都在不同 wave，且其 wave key 順序與 HTML row-major face order 一致；同 wave faces 不共享頂點，因此可同時寫 UAV。每個 wave 後使用 `DeviceMemoryBarrierWithGroupSync()`，下一 wave 才讀取完成的前一 wave。排程要求 patch column span 小於 `grid_u`，避免同一 patch 的不同 raw columns 經週期 wrap 後 alias。`groupshared` 僅存每 lane 一個連續 `uint` touched flag，不把 particle array 搬入 shared memory；這避免刻意建立 strided bank pattern，但 D3D11 不規定所有 GPU 的 shared-memory bank mapping，實際 bank conflict 仍須依目標硬體確認。renderer 逐輪執行 face pass 與 patch-bounded node projection，最多三輪；第三輪同時完成 projection 與 velocity clamp，並處理原 Native projection 的 duplicate seam column。一般 spring integration 仍維持獨立 ping-pong。這保留共享頂點 faces 的依賴次序，但不代表整個 solver 已逐步數值等價。
 
 ### 5.6 彈性針織物的循環回復與遲滯
 
@@ -634,7 +634,7 @@ grid 只把連續參數點離散為 vertices、UVs 及 index triplets；它不�
 
 一般 legPatch 使用局部 UV 鄰域及權重分配受力；risePatch 改用 stitch adjacency graph，讓兩個 chart 中同一實際縫合點只更新一次，再將位移同步到所有 copies。每個 physics(dt) step 先計算鄰點耦合與 spring force，再做 damping/integration，接著 own-leg／peer-leg radial projection；一般 patch 才額外執行 clearPatchFaces 的 face-interior correction。之後同步 copies、更新 seam、對符合高度的 nodes 呼叫 dressHull.deposit，最後標記 position attributes needsUpdate。這個序列有 serial write-after-write dependency。
 
-Native mapping note：先前 per-particle snapshot gather 會令後續 sample 看不到同一輪較早 sample 已移動的 vertices，重疊接觸時可能重複套用過時 correction；這是相對 HTML 的數值缺陷。現在每一輪由 `silk_apply_leg_patch_face_correction()` 的唯一有效 invocation 按 HTML face/sample 順序原地讀寫目前 particle UAV；renderer 在每輪 face pass 後執行 node projection，最多三輪，最後 clamp velocity，不再加入 sample-level taper。普通 spring integration 仍採 GPU ping-pong；因此只修正 face correction 的順序，不代表整個 solver 已逐步數值等價。
+Native mapping note：舊 snapshot gather 使後續 sample 讀不到先前 vertex movement。現在 `silk_apply_leg_patch_face_correction()` 以 `2*row+rawColumn` 將 row-major faces 分 wave；同 wave faces 不共享 vertices，wave 間同步 UAV writes，因此共享頂點 faces 仍按 HTML 順序完成。face 內部仍按五個 samples 順序更新 registers-local particles。renderer 每輪 face pass 後只對 patch bounding rectangle 執行 node projection，最後一輪同時 clamp velocity，並處理 duplicate seam column。第一個 integration half-step 把 patch weight 暫存在原本未使用的 `velocity.w`，第二個 half-step 與 correction pass 重用；`velocity.xyz` 不變。普通 spring integration 仍採 GPU ping-pong；因此只保留 face correction 的依賴順序，不代表整個 solver 已逐步數值等價。
 
 每個 display frame 的 fixed-step loop 先呼叫 dressHull.clear()，再呼叫 physics(1/90)，然後呼叫 drape.step(1/90)。因此 skirt solver 在同一 substep 讀到剛由 stocking pull deposit 的 contact field；若把 deposit 延後到 skirt step 後，或把兩個 solver 任意平行執行，會讀到不同時間層的資料。drape.flush() 在 fixed substeps 完成後才把 sim state 寫回 render mesh。這是跨服裝耦合的時間順序，不可任意交換。
 
@@ -721,7 +721,7 @@ native 可以將 particle／patch update、裙布 PBD、normal reduction 或 pic
 4. **Radial collider**：radial distance 接近零時不可除以零；必須採穩定方向 fallback。高度與角度 interpolation 的邊界／週期處理需一致。
 5. **Spring integration**：顯式更新對 $`k`$、$`\gamma`$、$`\Delta t`$ 敏感；改 timestep、substep 數或更新順序會改變阻尼與振盪。把一次 $`\Delta t`$ 改成兩次 $`\Delta t/2`$ 並非一般情況下數值完全相同。
 6. **PBD**：shared nodes 使 sequential projection order-dependent；三輪 constraint pass 不等於精確解出全部 constraints。
-7. **Face correction ordering**：HTML face correction 以 serial in-place 順序更新共用頂點；Native 將 face traversal 放在單一有效 GPU invocation 中，依相同 face/sample 順序讀寫目前 particle UAV，再以獨立 dispatch 平行投影 patch nodes。這避免 stale source-snapshot 累加及 shared UAV write race；一般 particle integration 仍採 GPU ping-pong。兩者同步／dispatch 行為不同，仍須用固定步長 position、velocity 與 contact state regression 核對。
+7. **Face correction ordering**：HTML face correction 以 serial in-place 順序更新共用頂點；Native 以 `2*row+rawColumn` wavefront 平行執行 vertex-disjoint faces，並以 group/device memory barrier 維持共享頂點 faces 的 row-major dependency。Projection 僅 dispatch patch rectangle，最後一輪合併 velocity clamp；一般 particle integration 仍採 GPU ping-pong。仍須以 production-grid serial CPU reference 核對 DXBC 的 position、velocity 與 contact state，且整個 solver 並非逐步數值等價。
 8. **Transparency**：alpha、blend、depth write、double-sided state、draw order 缺一不可；透明 mesh 排序需隨視角／幾何關係更新。
 9. **Shader detail**：fwidth 只描述 screen-space derivatives，並不代替完整 texture mipmapping；視距、解析度、anisotropy、normal frequency 都會影響結果。
 10. **Performance claims**：沒有 profiling 與 GPU capture 時，只能指出潛在成本與可用 gating，不能宣稱某一方案一定更快。
@@ -767,7 +767,7 @@ native 可以將 particle／patch update、裙布 PBD、normal reduction 或 pic
 - [Geometry／profile／mesh construction](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/geometry.c)
 - [Stitch representative graph](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/stitch.c)
 - [Skirt simulation、collision、render mapping](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/skirt.c)
-- [GPU cloth integration (`cloth_cs_main`), ordered face traversal (`cloth_faces_cs_main`) and parallel projection／velocity clamp (`cloth_projection_cs_main`)](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/cloth_cs.hlsl)
+- [GPU cloth integration (`cloth_cs_main`), wavefront face correction (`cloth_faces_cs_main`) and patch-bounded projection／final velocity clamp (`cloth_projection_cs_main`)](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/cloth_cs.hlsl)
 - [Stocking vertex／pixel shader](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/stocking.hlsl)
 - [Skirt shader](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/skirt.hlsl)
 - [D3D11 compute dispatch 與 render pass](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer_draw.c)
@@ -1242,7 +1242,7 @@ physics(dt) 更新順序：
 
 clearLegSurface(position,index,leg,fromX,fromZ,peer) 使用每腿預建的 257 個高度 rows；每 row 有 center 及 129 個 radial samples。將目前 y 扣除 stance height，再映射至相鄰兩 rows；線性插值中心及 radial radius。角度映射至 128 個區間，插值兩個 row 的半徑。peer collision padding 為 .010，own-leg padding 為 .005。若距中心大於 row bound 或距離大於 surface radius，直接回傳 false；若穿入則沿 radial direction 推回表面。角度 sample coordinate 是 0–128，不是 normalized 0–1；Native 的 `silk_leg_collider_radius()` 必須以 `clamp(angle,0,128)` 保留該範圍，再以 `min(127,floor(angle))` 和 `angle-k` 插值相鄰 entries。先前錯誤的 `saturate(angle)` 將方位查表壓縮至前兩個 entries，現已修正，並以非均勻 radial WARP fixture 覆核 bins 64、96。peer 情形若當前向量退化，或已跨到起始側反方向，使用 fromX/fromZ 恢復進入碰撞前的方向，避免節點從一腿穿到另一腿另一側。
 
-clearPatchFaces(patch,peer,positions) 只對一般 leg patch 使用。HTML 以 patch.nodes 成員資格限制接觸修正，並不乘上連續 patch weight；Native 為配合 GPU gather 而在 sample 層級引入共同 taper（參與頂點權重的算術平均），這是視覺／數值穩定性取捨而非 HTML 原始行為：
+clearPatchFaces(patch,peer,positions) 只對一般 leg patch 使用。HTML 以 `patch.nodes` membership 限制接觸修正，並不乘上連續 patch weight。Native face candidate 以四個 corner 的 `patch_weight()>0` membership 篩選，沒有再把共同 taper 乘到 sample correction 上：
 
 - 每個 cell 以 corner offsets a,b,c,d 檢查兩個 edge midpoints (a,b)、(a,c)、一個 diagonal midpoint (a,d)，以及兩個 triangles (a,b,d)、(a,c,d) 的 centroid。
 - y 高於 3.23 的 cell 跳過；先用 peer collider row 的 bound+.13 作 broad phase。
@@ -1250,7 +1250,7 @@ clearPatchFaces(patch,peer,positions) 只對一般 leg patch 使用。HTML 以 p
 - 每輪完成後，再對所有 patch nodes 作 own-leg projection；高度低於 3.23 時再作 peer projection。
 - 最多三輪；一輪未碰到任何 sample 即提早結束。
 
-這不是 continuous collision detection，也不是對任意大時間步保證無穿透。必須保留 sample positions、三輪上限、early exit 與 in-place correction 順序。
+這不是 continuous collision detection，也不是對任意大時間步保證無穿透。必須保留 sample positions、三輪上限、early exit 與 in-place correction 順序。Native 以 row-major dependency-preserving wavefront 平行互不共享頂點的 faces；projection 限縮至相同 patch bounds，並保留 duplicate seam column。`velocity.w` 暫存 patch membership weight，`velocity.xyz` 的物理語意不變。
 
 #### 14.7.6 Strain、contact skin 與 pose
 
@@ -1474,4 +1474,4 @@ animate(ms) 的實際順序：
 
 本次完整重讀 `silk.html`（43,937 lines），並聚焦 `createLeg()` 的 `transparent=true`／`DoubleSide`／`forceSinglePass=false` 材質設定、`positionCamera()` 的左右腿 renderOrder，以及 Three.js r174 `renderObject()` 的 back/front pass 語意；再對照 native rasterizer state creation、stocking draw path、shader two-sided normal、COM cleanup 和既有 per-leg index ranges。未將第三方 Three.js bundle 的實作誤稱為本專案演算法；HTML/CSS UI、base64 assets、音訊及 tear/repair 專屬路徑不屬於本次移植範圍。
 
-本次修改 `src/renderer.h`、`src/renderer.c`、`src/renderer_draw.c`，新增兩個 stocking rasterizer states、每腿 back/front pass、range validation 與 state restore；未修改 HLSL、shader source、build script 或 `silk.html`。GitHub Actions Windows UCRT build 與其限制另於 `LAST_WORK_REPORT.md` 記錄。沒有執行 D3D11 runtime/frame capture、browser/native screenshot comparison、GPU profiling 或 benchmark；所有未做的畫面／效能實測不寫成已通過。
+本次修改 `shaders/cloth_cs.hlsl`、`src/renderer.h`、`src/renderer_draw.c` 與 `tools/shadercheck.c`，並同步更新 `IMPLEMENT_DETAIL.md`、`NAMING_CONVENTIONS.md` 及本文件。`silk.html` 與 `scripts/build.sh` 未修改；`D3DCOMPILE_OPTIMIZATION_LEVEL3` 已原先套用全部 shader entrypoints。新增 production-grid WARP regression 尚未在 Windows UCRT/WARP 執行；亦未執行目標 GPU frame capture、browser/native screenshot comparison 或 benchmark，因此不能宣稱實際 FPS 已提升。

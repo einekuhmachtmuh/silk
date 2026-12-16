@@ -5,6 +5,62 @@
 #include <stdio.h>
 #include <string.h>
 
+static int silk_renderer_calculate_cloth_patch_bounds(SilkClothCB *cb)
+{
+	float radius, reach, center_column_value, center_row_value;
+	float column_radius_value, row_radius_value;
+	uint32_t center_column, center_row, column_radius, row_radius;
+	uint32_t first_row, last_row;
+	int32_t first_column, last_column;
+	uint32_t column_count;
+
+	if (cb == NULL || cb->grid_u == 0u || cb->grid_v < 2u ||
+		!isfinite(cb->drag_u) || !isfinite(cb->drag_v) || !isfinite(cb->drag_radius))
+		return 0;
+
+	radius = fmaxf(cb->drag_radius, 1.0e-6f);
+	reach = fminf(0.68f, 2.6f * radius);
+	if (reach < 1.0e-5f)
+		return 0;
+
+	center_column_value = floorf(cb->drag_u * (float)cb->grid_u + 0.5f);
+	center_row_value = floorf(cb->drag_v * (float)cb->grid_v + 0.5f);
+	center_column = (uint32_t)fminf((float)cb->grid_u, fmaxf(0.0f, center_column_value));
+	if (center_column == cb->grid_u)
+		center_column = 0u;
+	center_row = (uint32_t)fminf((float)cb->grid_v, fmaxf(0.0f, center_row_value));
+
+	column_radius_value =
+		ceilf((float)cb->grid_u * reach / (2.0f * SILK_MATH_PI * radius));
+	row_radius_value = ceilf((float)cb->grid_v * 0.73f / 3.92f);
+	if (!isfinite(column_radius_value) || !isfinite(row_radius_value))
+		return 0;
+
+	column_radius = (uint32_t)column_radius_value;
+	row_radius = (uint32_t)row_radius_value;
+	first_row = center_row > row_radius ? center_row - row_radius : 1u;
+	if (first_row == 0u)
+		first_row = 1u;
+	last_row = center_row + row_radius;
+	if (last_row >= cb->grid_v)
+		last_row = cb->grid_v - 1u;
+	if (first_row > last_row)
+		return 0;
+
+	first_column = (int32_t)center_column - (int32_t)column_radius;
+	last_column = (int32_t)center_column + (int32_t)column_radius;
+	column_count = (uint32_t)(last_column - first_column + 1);
+	/* A patch narrower than one circumference has no repeated wrapped columns. */
+	if (column_count == 0u || column_count >= cb->grid_u)
+		return 0;
+
+	cb->patch_first_row = first_row;
+	cb->patch_row_count = last_row - first_row + 1u;
+	cb->patch_first_column = first_column;
+	cb->patch_column_count = column_count;
+	return 1;
+}
+
 static void silk_renderer_dispatch_cloth_pass(SilkRenderer *r, const SilkClothCB *cb)
 {
 	UINT initial_count = 0u;
@@ -35,34 +91,36 @@ static void silk_renderer_dispatch_cloth_correction(SilkRenderer *r, const SilkC
 	const uint32_t initial_state[2] = {1u, 0u};
 	ID3D11ShaderResourceView *face_srvs[7] = {NULL, NULL, NULL, NULL, NULL, NULL, NULL};
 	ID3D11ShaderResourceView *node_srvs[7] = {NULL, NULL, NULL, NULL, NULL, NULL, NULL};
-	ID3D11ShaderResourceView *clamp_srvs[7] = {NULL, NULL, NULL, NULL, NULL, NULL, NULL};
 	ID3D11ShaderResourceView *null_srvs[7] = {NULL, NULL, NULL, NULL, NULL, NULL, NULL};
 	ID3D11UnorderedAccessView *face_uavs[2] = {NULL, NULL};
 	ID3D11UnorderedAccessView *node_uavs[2] = {NULL, NULL};
 	ID3D11UnorderedAccessView *null_uavs[2] = {NULL, NULL};
+	UINT projection_groups_x;
 	unsigned pass_index;
-	const UINT node_groups = (SILK_STOCKING_GRID_VERTEX_COUNT + 63u) / 64u;
 
 	if (r == NULL || cb == NULL || r->context == NULL || r->cloth_cb == NULL ||
 		r->face_correction_state_buffer == NULL || r->face_correction_state_srv == NULL ||
-		r->face_correction_state_uav == NULL || r->cloth_faces_cs == NULL || r->cloth_projection_cs == NULL)
+		r->face_correction_state_uav == NULL || r->cloth_faces_cs == NULL || r->cloth_projection_cs == NULL ||
+		cb->patch_row_count == 0u || cb->patch_column_count == 0u ||
+		cb->patch_column_count >= cb->grid_u)
 	{
-		OutputDebugStringA("Silk D3D11: face-correction dispatch has incomplete GPU resources.\n");
+		OutputDebugStringA("Silk D3D11: face-correction dispatch has incomplete GPU resources or invalid patch bounds.\n");
 		return;
 	}
-	ID3D11DeviceContext_CSSetShader(r->context, r->cloth_faces_cs, NULL, 0u);
-	correction_cb = *cb;
 
+	correction_cb = *cb;
+	projection_groups_x = (cb->patch_column_count + 1u + 63u) / 64u;
 	face_srvs[5] = r->leg_collider_srv;
 	node_srvs[5] = r->leg_collider_srv;
 	node_srvs[6] = r->face_correction_state_srv;
-	clamp_srvs[6] = r->face_correction_state_srv;
 	face_uavs[0] = r->particle_uav[r->current_particle_buffer];
 	face_uavs[1] = r->face_correction_state_uav;
 	node_uavs[0] = r->particle_uav[r->current_particle_buffer];
 
 	ID3D11DeviceContext_UpdateSubresource(
 		r->context, (ID3D11Resource *)r->face_correction_state_buffer, 0u, NULL, initial_state, 0u, 0u);
+	ID3D11DeviceContext_CSSetConstantBuffers(r->context, 0u, 1u, &r->cloth_cb);
+	ID3D11DeviceContext_CSSetShader(r->context, r->cloth_faces_cs, NULL, 0u);
 	for (pass_index = 0u; pass_index < 3u; ++pass_index)
 	{
 		correction_cb.face_correction_pass = 1u;
@@ -75,25 +133,17 @@ static void silk_renderer_dispatch_cloth_correction(SilkRenderer *r, const SilkC
 		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 2u, null_uavs, NULL);
 
 		ID3D11DeviceContext_CSSetShader(r->context, r->cloth_projection_cs, NULL, 0u);
-		correction_cb.face_correction_pass = 2u;
+		correction_cb.face_correction_pass = pass_index == 2u ? 3u : 2u;
 		ID3D11DeviceContext_UpdateSubresource(
 			r->context, (ID3D11Resource *)r->cloth_cb, 0u, NULL, &correction_cb, 0u, 0u);
 		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 7u, node_srvs);
 		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 2u, node_uavs, initial_counts);
-		ID3D11DeviceContext_Dispatch(r->context, node_groups, 1u, 1u);
+		ID3D11DeviceContext_Dispatch(r->context, projection_groups_x, cb->patch_row_count, 1u);
 		ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 7u, null_srvs);
 		ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 2u, null_uavs, NULL);
 		if (pass_index + 1u < 3u)
 			ID3D11DeviceContext_CSSetShader(r->context, r->cloth_faces_cs, NULL, 0u);
 	}
-
-	correction_cb.face_correction_pass = 3u;
-	ID3D11DeviceContext_UpdateSubresource(r->context, (ID3D11Resource *)r->cloth_cb, 0u, NULL, &correction_cb, 0u, 0u);
-	ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 7u, clamp_srvs);
-	ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 2u, node_uavs, initial_counts);
-	ID3D11DeviceContext_Dispatch(r->context, node_groups, 1u, 1u);
-	ID3D11DeviceContext_CSSetShaderResources(r->context, 0u, 7u, null_srvs);
-	ID3D11DeviceContext_CSSetUnorderedAccessViews(r->context, 0u, 2u, null_uavs, NULL);
 }
 
 static void silk_renderer_dispatch_cloth(SilkRenderer *r,
@@ -163,17 +213,21 @@ static void silk_renderer_dispatch_cloth(SilkRenderer *r,
 	ID3D11DeviceContext_CSSetShader(r->context, r->cloth_cs, NULL, 0u);
 	ID3D11DeviceContext_CSSetConstantBuffers(r->context, 0u, 1u, &r->cloth_cb);
 	for (substep = 0u; substep < 2u; ++substep)
+	{
+		cb.patch_weight_cache_valid = (uint32_t)substep;
 		silk_renderer_dispatch_cloth_pass(r, &cb);
+	}
 
 	/*
-	 * Match the browser's ordered in-place face projections without UAV
-	 * write races: one GPU invocation owns the active patch correction pass.
+	 * Preserve HTML face dependencies with vertex-disjoint wavefronts.
+	 * Group barriers order dependent faces without shared-vertex UAV races.
 	 */
 	if (face_correction_available != 0u)
 	{
 		cb.dt = dt;
 		cb.face_correction_pass = 1u;
-		silk_renderer_dispatch_cloth_correction(r, &cb);
+		if (silk_renderer_calculate_cloth_patch_bounds(&cb))
+			silk_renderer_dispatch_cloth_correction(r, &cb);
 	}
 	ID3D11DeviceContext_CSSetShader(r->context, NULL, NULL, 0u);
 }

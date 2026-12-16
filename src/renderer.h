@@ -45,8 +45,14 @@ typedef struct SilkClothCB
 	float drag_radius;
 	uint32_t face_correction_pass;
 	uint32_t stitch_patch_enabled;
-	uint32_t stitch_pad[3];
+	uint32_t patch_first_row;
+	uint32_t patch_row_count;
+	int32_t patch_first_column;
+	uint32_t patch_column_count;
+	uint32_t patch_weight_cache_valid;
+	uint32_t patch_pad[2];
 } SilkClothCB;
+_Static_assert(sizeof(SilkClothCB) == 128u, "SilkClothCB must match the 128-byte HLSL constant buffer");
 
 typedef struct SilkRenderer
 {
