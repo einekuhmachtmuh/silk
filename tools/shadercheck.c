@@ -1402,7 +1402,7 @@ int main(void)
 										   {L"stocking.hlsl", "stocking_vs_main", "vs_5_0"},
 										   {L"stocking.hlsl", "stocking_ps_main", "ps_5_0"},
 										   {L"cloth_cs.hlsl", "cloth_cs_main", "cs_5_0"},
-										   {L"cloth_cs.hlsl", "cloth_cs_correction_main", "cs_5_0"},
+										   {L"cloth_cs.hlsl", "cloth_correction_cs_main", "cs_5_0"},
 										   {L"skirt.hlsl", "skirt_vs_main", "vs_5_0"},
 										   {L"skirt.hlsl", "skirt_ps_main", "ps_5_0"},
 										   {L"skirt.hlsl", "skirt_pile_vs_main", "vs_5_0"},
@@ -1442,7 +1442,7 @@ int main(void)
 		retained_bytecode = NULL;
 		if (strcmp(test.entry, "cloth_cs_main") == 0)
 			retained_bytecode = &cloth_bytecode;
-		else if (strcmp(test.entry, "cloth_cs_correction_main") == 0)
+		else if (strcmp(test.entry, "cloth_correction_cs_main") == 0)
 			retained_bytecode = &cloth_correction_bytecode;
 		if (!silk_shadercheck_compile_shader_case(&test, retained_bytecode))
 			goto cleanup;
