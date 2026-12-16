@@ -70,7 +70,7 @@ foundation 的建置設定已明確使用 UCRT64、`gcc -dumpmachine == x86_64-w
 
 NVIDIA 的 RTX 4060 規格頁列有 Ada Lovelace、3,072 CUDA cores、8 GB GDDR6、第三代 RT cores、第四代 Tensor cores 及 DirectX 12 Ultimate 支援。這代表硬體具有多種可能的 D3D12 路徑，但不代表每一項功能都能改善本專案，也不代表程式可以不查詢 runtime／driver 就假定某個 feature tier。
 
-正式啟動時應列舉 DXGI adapters，記錄 adapter description、VendorId、DeviceId、DedicatedVideoMemory、driver version；正式 RTX 4060 測試應確認選到 NVIDIA adapter，而不是 WARP、整合式 GPU 或其他 adapter。實際建立 device 前，先以 D3D12_FEATURE_FEATURE_LEVELS 查詢 12_2、12_1、12_0 中最高可用層級，再以該層級呼叫 D3D12CreateDevice；最低必要層級為 12_0。若目標機器不支援最低層級，應明確失敗。若目標機器不具備要求的最低層級，必須顯示 adapter 與 HRESULT，不可靜默改用軟體 renderer 當作已符合 RTX 4060 要求。
+正式啟動時應列舉 DXGI adapters，記錄 adapter description、VendorId、DeviceId、DedicatedVideoMemory、driver version；正式 RTX 4060 測試應確認選到 NVIDIA adapter，而不是 WARP、整合式 GPU 或其他 adapter。RTX 4060 的 NVIDIA 規格頁列有 DirectX 12 Ultimate；本專案正式 target profile 預期為 D3D_FEATURE_LEVEL_12_2。啟動時先以 D3D12_FEATURE_FEATURE_LEVELS 查詢 12_2、12_1、12_0，再以查到的最高層級呼叫 D3D12CreateDevice。Release／RTX4060 acceptance mode 必須要求 driver 明確回報 12_2；若未回報，顯示 adapter、driver、runtime 與查詢結果並判定目標驗收失敗。12_0／12_1 僅可供 bring-up、相容性除錯或 WARP regression 使用，不能標註為 RTX 4060 target pass。Microsoft 文件特別指出 runtime 不會從其他 capabilities 自行推論 12_2，driver 必須明確報告。若目標機器不具備要求的最低層級，必須顯示 adapter 與 HRESULT，不可靜默改用軟體 renderer 當作已符合 RTX 4060 要求。
 
 每次建立 device 後，將 capability query 結果記錄到 log。至少查詢：
 
@@ -82,7 +82,7 @@ NVIDIA 的 RTX 4060 規格頁列有 Ada Lovelace、3,072 CUDA cores、8 GB GDDR6
 | Raytracing | `D3D12_FEATURE_DATA_D3D12_OPTIONS5` | 目前 HTML 是 raster + depth／coverage shadow，不需要為了使用 RT cores 而改寫成 DXR。 |
 | VRS | `D3D12_FEATURE_DATA_D3D12_OPTIONS6` | 褲襪紋理是高頻細節，不可在該區域任意降低 shading rate；只有低頻背景／非關鍵區域經影像驗證後才考慮。 |
 | Mesh Shader／Sampler Feedback | `D3D12_FEATURE_DATA_D3D12_OPTIONS7` | 靜態網格與材質組合尚不足以證明 mesh shader 優於 indexed draw；目前貼圖集固定且小，沒有 sampler-feedback streaming 需求。 |
-| Enhanced Barriers | `D3D12_FEATURE_DATA_D3D12_OPTIONS12` | 支援時可採用 enhanced barriers；否則使用傳統 resource barriers。兩者都必須正確表示 UAV、copy、vertex/index、shader-resource 與 present 狀態轉移。 |
+| Enhanced Barriers | `D3D12_FEATURE_DATA_D3D12_OPTIONS12` | 只有在 OPTIONS12 回報支援時才可採用 enhanced barriers；Microsoft 文件指出此 capability 需要 Agility SDK 1.6+，未提供該 runtime 時該欄位會是 FALSE。第一版以傳統 resource barriers 作為可靠基線；若啟用 Agility SDK，另核對 SDK runtime／side-by-side package 與 executable-relative deployment。兩種路徑都必須正確表示 UAV、copy、vertex/index、shader-resource 與 present 狀態轉移。 |
 | Root Signature | `D3D12_FEATURE_ROOT_SIGNATURE` | 以實際支援版本建立 root signature；避免不必要的 descriptor table／root parameter。 |
 
 RTX 4060 的硬體規格不會自動證明目標作業系統、DirectX runtime 及顯示 driver 已開放所有 optional feature。各項功能均以 query 結果為準；不支援時採用已驗證的基礎路徑，並記錄原因。
@@ -311,10 +311,11 @@ $$
 
 ### 8.3 CPU/GPU authority 與資料同步政策
 
-首版採取「每一類 state 只有一個 authoritative owner」：
+首版採取「每一類 state 只有一個 authoritative owner」，且不可忽略 GPU stocking 與 CPU skirt 之間的跨裝置資料成本：
 
-- Stocking particle／patch：GPU compute 為權威，C 保存命中、patch metadata、scene／resource metadata；不要每個 node readback。
-- Skirt solver：在完整 same-substep hull contact GPU 化前，維持 CPU reference solver 為權威；先補齊原始 deposit 接口及正確順序。之後若把 skirt solver 一併搬到 GPU，contact field、stocking output、skirt input 必須在同一 queue／明確 fence dependency 中串接。
+- Stocking particle／patch：正式運行路徑由 GPU compute 持有權威 state，C 保存命中、patch metadata、scene／resource metadata；不要每個 node readback。
+- Skirt solver：先保留 CPU reference solver 作為數值 oracle，完成原始 deposit 規則與順序的驗證。若在診斷模式中讓 GPU stocking 餵給 CPU skirt，必須讀回精確的 compact contact field，並將同步 readback 成本明確計入；不可用舊 drag-line proxy 假裝等價。
+- 效能目標路徑應評估 GPU stocking → GPU dressHull deposit → GPU skirt 的同 queue／明確 fence dependency，避免整份 particle state readback。若 constraint dependency DAG 的 dispatch/barrier 成本過高，保留 CPU solver 作 reference，並實測 CPU／GPU contact 交接是否仍可接受；沒有可驗證的 exact same-substep 資料流前，不宣稱完成裙布互動移植。
 - Static geometry／profile／topology：CPU 建立一次，上傳至 GPU；除非證明 GPU generation 更快且結果可驗證，否則不重寫已有的固定輸入函式。
 - Render geometry：由 GPU compute 產生的動態 position／normal／stretch 留在 GPU，直接供 vertex shader 使用；CPU 不應為了 log 每 frame 把它們整份讀回。
 - CPU picking 若使用變形 mesh，需要能讀取當前可見位置或使用不阻塞的 GPU picking path；不可繼續以 stale rest mesh hit 卻聲稱命中的是目前畫面。
@@ -535,7 +536,7 @@ Release build 仍保留可理解的錯誤訊息；debug layer 不應成為正式
 
 建立 DXGI adapter query、feature capability log、device、direct queue、fence、swapchain、RTV／DSV heaps、root signature、minimal PSO、present loop。先只繪製已驗證的簡單 opaque geometry，不同時搬入整套 cloth solver。新增 DXC build-time compile 與 DXIL reflection/validation，正式 runtime 只載入 DXIL。
 
-**Gate：** 以 UCRT64 build 成功；在 RTX 4060 查到預期 adapter、feature level、shader model、optional feature；debug layer 無 critical errors；package 可獨立執行；WARP 測試另行標記，不可充作 RTX 4060 驗收。
+**Gate：** 以 UCRT64 build 成功；在 RTX 4060 查到預期 adapter、D3D_FEATURE_LEVEL_12_2、shader model、optional feature；debug layer 無 critical errors；package 可獨立執行；WARP／12_0 compatibility 測試另行標記，不可充作 RTX 4060 驗收。
 
 ### Phase 3 — D3D12 resource／frame infrastructure
 
@@ -634,47 +635,49 @@ RTX 4060 實機上先 warm-up，再量測多個固定時間區間；同步記錄
    https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ns-d3d12-d3d12_feature_data_d3d12_options1
 4. **D3D12_FEATURE_DATA_D3D12_OPTIONS7 structure** — Microsoft Learn；Mesh Shader／Sampler Feedback tiers  
    https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ns-d3d12-d3d12_feature_data_d3d12_options7
-5. **Enhanced Barriers** — DirectX-Specs  
+5. **D3D12_FEATURE_DATA_D3D12_OPTIONS12 structure** — Microsoft Learn；Enhanced Barriers capability 與 Agility SDK 1.6+ 要求  
+    https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ns-d3d12-d3d12_feature_data_d3d12_options12
+6. **Enhanced Barriers** — DirectX-Specs  
    https://microsoft.github.io/DirectX-Specs/d3d/D3D12EnhancedBarriers.html
-6. **Hardware Feature Levels** — Microsoft Learn  
+7. **Hardware Feature Levels** — Microsoft Learn  
    https://learn.microsoft.com/en-us/windows/win32/direct3d12/hardware-feature-levels
-7. **Queries** — Microsoft Learn  
+8. **Queries** — Microsoft Learn  
    https://learn.microsoft.com/en-us/windows/win32/direct3d12/queries
-8. **Counters, Queries and Performance Measurement** — Microsoft Learn  
+9. **Counters, Queries and Performance Measurement** — Microsoft Learn  
    https://learn.microsoft.com/en-us/windows/win32/direct3d12/performance-measurement
-9. **D3D12_HEAP_TYPE enumeration** — Microsoft Learn  
+10. **D3D12_HEAP_TYPE enumeration** — Microsoft Learn  
    https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ne-d3d12-d3d12_heap_type
-10. **Executing and Synchronizing Command Lists** — Microsoft Learn  
+11. **Executing and Synchronizing Command Lists** — Microsoft Learn  
     https://learn.microsoft.com/en-us/windows/win32/direct3d12/executing-and-synchronizing-command-lists
-11. **Important Changes from Direct3D 11 to Direct3D 12** — Microsoft Learn  
+12. **Important Changes from Direct3D 11 to Direct3D 12** — Microsoft Learn  
     https://learn.microsoft.com/en-us/windows/win32/direct3d12/important-changes-from-directx-11-to-directx-12
-12. **GPU-based validation and the Direct3D 12 Debug Layer** — Microsoft Learn  
+13. **GPU-based validation and the Direct3D 12 Debug Layer** — Microsoft Learn  
     https://learn.microsoft.com/en-us/windows/win32/direct3d12/using-d3d12-debug-layer-gpu-based-validation
-13. **DirectX Shader Compiler** — Microsoft DirectXShaderCompiler project  
+14. **DirectX Shader Compiler** — Microsoft DirectXShaderCompiler project  
     https://github.com/microsoft/DirectXShaderCompiler
 
 ### NVIDIA
 
-14. **GeForce RTX 4060 Ti & 4060 Graphics Cards** — NVIDIA  
+15. **GeForce RTX 4060 Ti & 4060 Graphics Cards** — NVIDIA  
     https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4060-4060ti/
-15. **DirectX 12 Ultimate API** — NVIDIA  
+16. **DirectX 12 Ultimate API** — NVIDIA  
     https://www.nvidia.com/en-gb/geforce/technologies/directx-12-ultimate/
 
 ### SILK repository
 
-16. **silk.html（main source blob a9f6f1001a1ac4b55e7a4ee8491c2eba33015a57）**  
+17. **silk.html（main source blob a9f6f1001a1ac4b55e7a4ee8491c2eba33015a57）**  
     https://github.com/einekuhmachtmuh/silk/blob/main/silk.html
-17. **D3D11 foundation IMPLEMENT_DETAIL.md**  
+18. **D3D11 foundation IMPLEMENT_DETAIL.md**  
     https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md
-18. **D3D11 foundation SILK_REF.md**  
+19. **D3D11 foundation SILK_REF.md**  
     https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_REF.md
-19. **D3D11 foundation SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md**  
+20. **D3D11 foundation SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md**  
     https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md
-20. **D3D11 foundation scripts/build.sh**  
+21. **D3D11 foundation scripts/build.sh**  
     https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/scripts/build.sh
-21. **D3D11 foundation Makefile**  
+22. **D3D11 foundation Makefile**  
     https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/Makefile
-22. **D3D11 foundation .clang-format**  
+23. **D3D11 foundation .clang-format**  
     https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/.clang-format
 
 本計畫沒有引用未核實的學術論文，也沒有把尚未執行的效能推論寫成已測得結果。Microsoft／NVIDIA 來源用於確認 API、feature query、硬體規格及診斷能力；實際 SILK 行為仍以指定版本的 repository source 為準。
