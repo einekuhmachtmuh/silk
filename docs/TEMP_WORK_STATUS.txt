@@ -70,3 +70,9 @@ Verified comparison findings:
 - D3D11 .cso/DXBC is not D3D12 DXIL.
 No D3D11 renderer/shader source was copied into the target branch. These differences are recorded as correctness requirements, not optional optimizations.
 Final Windows UCRT64 CI run 49728898504 (job 153190006895) is completed successfully; artifact 16966538430 is available. This confirms compile/link, imported DLL check and package folder structure only. GUI launch outside MSYS2 and RTX 4060 runtime/device check remain unverified.
+
+
+2026-12-16 Asia/Taipei
+Work unit completed:
+Rewrote docs/LAST_WORK_REPORT.md completely for this session (commit e99f9ac1355f80e9c7896b8178db71844388f060). The report records the HTML application flow, D3D11 reference mismatches, source and workflow commits, successful UCRT64 CI run 49728898504, artifact 16966538430, and explicit limits: no GUI launch outside MSYS2 and no RTX 4060 runtime/device/performance validation.
+Current status: Windows UCRT64 compile/link/package/import/layout gate passed. Manual portable launch and RTX 4060 FL12_2/SM6.5 gate remain outstanding. D3D12 branch still only has clear/present bootstrap and has no scene/shader/simulation yet.
