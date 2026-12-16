@@ -1,4 +1,5 @@
 #define COBJMACROS
+#define WIDL_C_INLINE_WRAPPERS
 #define WIN32_LEAN_AND_MEAN
 
 #include <windows.h>
