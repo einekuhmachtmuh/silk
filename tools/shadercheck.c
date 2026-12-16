@@ -373,7 +373,6 @@ static int silk_shadercheck_move_contact_sample(
 	SilkParticle *particles, uint32_t a, uint32_t b, uint32_t c, uint32_t count, float dt, float peer_radius)
 {
 	float sample_x, sample_z, dx, dz, distance, surface = peer_radius + 0.010f;
-	SilkParticle sample;
 
 	sample_x = (particles[a].position[0] + particles[b].position[0]) / (float)count;
 	sample_z = (particles[a].position[2] + particles[b].position[2]) / (float)count;
@@ -416,7 +415,6 @@ static int silk_shadercheck_move_contact_sample(
 		particles[c].velocity[0] += dx / dt;
 		particles[c].velocity[2] += dz / dt;
 	}
-	(void)sample;
 	return 1;
 }
 
@@ -791,14 +789,24 @@ static int silk_shadercheck_validate_leg_patch_face_contact(ID3DBlob *bytecode)
 		fprintf(stderr, "WARP release-recovery readback failed (0x%08lx).\n", (unsigned long)hr);
 		goto cleanup;
 	}
-	if (((const SilkParticle *)mapped.pData)[6u].position[0] >= 0.19999f)
 	{
-		fprintf(stderr, "WARP release recovery did not move the particle toward its rest position.\n");
-		ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
-		goto cleanup;
+		const SilkParticle *result = (const SilkParticle *)mapped.pData;
+		const float release_damping = 2.0f * sqrtf(cb.stiffness + 8.0f * cb.drag_strength);
+		const float expected_velocity = -115.0f * cb.dt * expf(-release_damping * cb.dt);
+		if (result[6u].position[0] >= 0.19999f ||
+			fabsf(result[6u].velocity[0] - expected_velocity) > 2.0e-4f)
+		{
+			fprintf(stderr,
+					"WARP release recovery mismatch: position %.7f, velocity %.7f, expected %.7f.\n",
+					result[6u].position[0],
+					result[6u].velocity[0],
+					expected_velocity);
+			ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
+			goto cleanup;
+		}
 	}
 	ID3D11DeviceContext_Unmap(context, (ID3D11Resource *)staging_buffer, 0u);
-	printf("Cloth release WARP regression OK: released patch moves toward rest with face correction disabled.\n");
+	printf("Cloth release WARP regression OK: recovery follows the critical-damping bound.\n");
 	/*
 	 * Exercise two azimuth sectors with a non-uniform radial profile. The
 	 * collision lookup must use the full 0..128 sample coordinate, not 0..1.
