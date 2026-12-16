@@ -103,7 +103,7 @@ GitHub Actions run [#49834062934](https://github.com/einekuhmachtmuh/silk/action
 ## 本次文件更新
 
 - 已更新 `docs/IMPLEMENT_DETAIL.md`：補齊恢復的 commit 歷史、HTML／C 逐函式差異、條件式數值差、兩個 normalizer 的實際改動、regression 與 UCRT64 CI 結果；並標示前次「PNG binary 不可讀」紀錄已被後續工作補完。
-- 本次沒有改動 `docs/SILK_REF.md`：該文件描述的是原始 HTML 行為；本次修正的是 native 對 HTML 語意的偏離，故以 implementation detail 記錄較合適。
+- 已更新 `docs/SILK_REF.md` §2.3：明確記錄 Three.js `computeVertexNormals()` 對未被 index buffer 引用頂點的 zero-normal 語意，以及 `modalBriefs.fittedTriangle()` 仍會取樣被 skin render topology 排除之 chart vertices 的關係。
 - 本報告完整覆寫本檔，不延續先前過時的「尚未取得圖片／尚未修正」結論。
 
 ## 尚未完成的視覺驗收
