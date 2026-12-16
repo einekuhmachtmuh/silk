@@ -592,38 +592,38 @@ Shader build-time compilation 的官方依據：Microsoft Learn, [Compiling Shad
 1. **畫面等價**：per-leg yaw ordering 與 DoubleSide back/front pass 已依 HTML draw semantics 實作；但沒有逐相機角度截圖比對，material coverage、pile density、hem shadow、close-up texture quality 與兩個面向的實際 alpha 疊色仍未驗證。
 2. **物理等價**：新增 WARP regression 比對合成多重重疊 face samples 的 serial correction position／velocity，並檢查 release damping base equation；仍未對真實 pose 每個 1/90 s state 做 reference/native position、velocity、contact field、normal、stretch、render vertex numerical diff。也未以目標 GPU 重拍 `test11_3.png` 的相同相機與拖曳軌跡。
 3. **效能最大化**：沒有 GPU timestamp、CPU profiler、draw/dispatch cost、bandwidth 或 frame-time benchmark。D3D threading feature flags 被查詢不等於已利用 command-list concurrency。
-4. **UCRT／獨立執行**：Windows UCRT64 CI run `49558626554` 對目前 source commit `f92b24fba26afc289c148bfbf23c696cce4e991f` 的 formatter、release build、shader／stitch／wool／resource／geometry checks 與 portable packaging 均成功；但 `make verify` 是獨立 target，該 workflow 未執行 DLL import scan，因此不能宣稱 exe 已證明不依賴 MinGW/MSYS2 runtime DLL。
+4. **UCRT／獨立執行**：Windows UCRT64 CI run `49558626554` 對目前 source commit `28ceffe5cf944950ec7a6ead4593e22404f3a217` 的 formatter、release build、shader／stitch／wool／resource／geometry checks 與 portable packaging 均成功；但 `make verify` 是獨立 target，該 workflow 未執行 DLL import scan，因此不能宣稱 exe 已證明不依賴 MinGW/MSYS2 runtime DLL。
 5. **完整例外／錯誤覆蓋**：已看到多數核心 D3D/WIC/scene errors 的記錄路徑，但仍有 Win32 API 詳細錯誤、geometry 局部失敗傳遞及全面 data validation 的缺口。
 
 ## 14. Source index
 
 以下連結固定至本次分析的 commit，避免 branch 往後移動造成行號內容變更。
 
-- [app.h](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/src/app.h)
-- [silk_types.h](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/src/silk_types.h)
-- [renderer_pick.c](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/src/renderer_pick.c)
-- [geometry_test.c](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/tests/geometry_test.c)
-- [resource.h](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/src/resource.h)
-- [scene_internal.h](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/src/scene_internal.h)
-- [main.c](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/src/main.c)
-- [win32_app.c](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/src/win32_app.c)
-- [scene.c](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/src/scene.c)
-- [jobs.c](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/src/jobs.c)
-- [geometry.c](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/src/geometry.c)
-- [stitch.c](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/src/stitch.c)
-- [skirt.c](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/src/skirt.c)
-- [renderer.c](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/src/renderer.c)（stocking rasterizer states 與 release handling）
-- [renderer.h](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/src/renderer.h)
-- [renderer_draw.c](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/src/renderer_draw.c)（stocking back/front passes 與 frame draw）
-- [renderer_pick.c](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/src/renderer_pick.c)
-- [resources.c](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/src/resources.c)
-- [wool.c](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/src/wool.c)
-- [cloth_cs.hlsl](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/shaders/cloth_cs.hlsl)
-- [shadercheck.c](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/tools/shadercheck.c)（radial collider 與 face-contact WARP regressions）
-- [stocking.hlsl](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/shaders/stocking.hlsl)
-- [solid.hlsl](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/shaders/solid.hlsl)
-- [skirt.hlsl](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/shaders/skirt.hlsl)
-- [Makefile](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/Makefile)
-- [SILK_REF.md](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/docs/SILK_REF.md)
-- [NAMING_CONVENTIONS.md](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/docs/NAMING_CONVENTIONS.md)
-- [GITHUB_MARKDOWN_LATEX_RULES.txt](https://github.com/einekuhmachtmuh/silk/blob/f92b24fba26afc289c148bfbf23c696cce4e991f/docs/GITHUB_MARKDOWN_LATEX_RULES.txt)
+- [app.h](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/src/app.h)
+- [silk_types.h](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/src/silk_types.h)
+- [renderer_pick.c](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/src/renderer_pick.c)
+- [geometry_test.c](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/tests/geometry_test.c)
+- [resource.h](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/src/resource.h)
+- [scene_internal.h](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/src/scene_internal.h)
+- [main.c](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/src/main.c)
+- [win32_app.c](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/src/win32_app.c)
+- [scene.c](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/src/scene.c)
+- [jobs.c](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/src/jobs.c)
+- [geometry.c](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/src/geometry.c)
+- [stitch.c](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/src/stitch.c)
+- [skirt.c](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/src/skirt.c)
+- [renderer.c](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/src/renderer.c)（stocking rasterizer states 與 release handling）
+- [renderer.h](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/src/renderer.h)
+- [renderer_draw.c](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/src/renderer_draw.c)（stocking back/front passes 與 frame draw）
+- [renderer_pick.c](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/src/renderer_pick.c)
+- [resources.c](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/src/resources.c)
+- [wool.c](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/src/wool.c)
+- [cloth_cs.hlsl](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/shaders/cloth_cs.hlsl)
+- [shadercheck.c](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/tools/shadercheck.c)（radial collider 與 face-contact WARP regressions）
+- [stocking.hlsl](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/shaders/stocking.hlsl)
+- [solid.hlsl](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/shaders/solid.hlsl)
+- [skirt.hlsl](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/shaders/skirt.hlsl)
+- [Makefile](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/Makefile)
+- [SILK_REF.md](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/docs/SILK_REF.md)
+- [NAMING_CONVENTIONS.md](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/docs/NAMING_CONVENTIONS.md)
+- [GITHUB_MARKDOWN_LATEX_RULES.txt](https://github.com/einekuhmachtmuh/silk/blob/28ceffe5cf944950ec7a6ead4593e22404f3a217/docs/GITHUB_MARKDOWN_LATEX_RULES.txt)
