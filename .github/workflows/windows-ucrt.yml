@@ -1,0 +1,42 @@
+name: Windows UCRT64 D3D12 build
+
+on:
+  push:
+    branches: [native-d3d12-rtx4060-dev]
+  pull_request:
+    branches: [native-d3d12-rtx4060-dev]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-binutils
+            make
+      - name: Validate build script syntax
+        run: bash -n scripts/build.sh
+      - name: Build and package
+        run: bash scripts/build.sh release
+      - name: Verify runtime DLL imports
+        run: bash scripts/build.sh verify
+      - name: Verify portable package layout
+        run: |
+          test -s dist/silk_native.exe
+          test -d dist/shader
+          test -d dist/textures
+      - uses: actions/upload-artifact@v4
+        with:
+          name: silk-native-d3d12-ucrt64
+          path: dist/
