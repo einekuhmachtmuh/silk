@@ -161,20 +161,27 @@ void silk_debug_report_failure(const char *operation, HRESULT hresult, DWORD win
 
 void silk_debug_initialize(void)
 {
-	BOOL attached = AttachConsole(ATTACH_PARENT_PROCESS);
-
-	if (!attached)
+	if (silk_debug_stream_is_redirected(stderr))
 	{
-		DWORD error_code = GetLastError();
-		if (error_code != ERROR_ACCESS_DENIED && !AllocConsole())
-			silk_debug_report_failure("AllocConsole", S_OK, GetLastError());
+		silk_debug_log("debug output: inherited stderr redirect detected; skipping console attach to preserve it.\n");
 	}
-
-	if (GetConsoleWindow() != NULL)
+	else
 	{
-		if (!silk_debug_stream_has_valid_handle(stderr) && freopen("CONOUT$", "w", stderr) == NULL)
-			silk_debug_log("cannot attach CRT stderr to console: %s\n", strerror(errno));
-		setvbuf(stderr, NULL, _IONBF, 0);
+		BOOL attached = AttachConsole(ATTACH_PARENT_PROCESS);
+
+		if (!attached)
+		{
+			DWORD error_code = GetLastError();
+			if (error_code != ERROR_ACCESS_DENIED && !AllocConsole())
+				silk_debug_report_failure("AllocConsole", S_OK, GetLastError());
+		}
+
+		if (GetConsoleWindow() != NULL)
+		{
+			if (!silk_debug_stream_has_valid_handle(stderr) && freopen("CONOUT$", "w", stderr) == NULL)
+				silk_debug_log("cannot attach CRT stderr to console: %s\n", strerror(errno));
+			setvbuf(stderr, NULL, _IONBF, 0);
+		}
 	}
 
 	if (!QueryPerformanceFrequency(&silk_debug_qpc_frequency) || silk_debug_qpc_frequency.QuadPart <= 0)
