@@ -48,25 +48,15 @@ skirt collision hull 需要已建立的 briefs／stocking surface；skirt simula
 
 原始頁面以離散 landmark 表示腿部 profile、torso section、fold、leg opening 等曲線。對嚴格遞增節點 $`x_i`$、$`y_i`$，相鄰 secant slope：
 
-$$
-a_i=\frac{y_i-y_{i-1}}{x_i-x_{i-1}},\qquad
-b_i=\frac{y_{i+1}-y_i}{x_{i+1}-x_i}.
-$$
+$$a_i=\frac{y_i-y_{i-1}}{x_i-x_{i-1}},\qquad \qquad b_i=\frac{y_{i+1}-y_i}{x_{i+1}-x_i}.$$
 
 若 $`a_ib_i\leq0`$，內部 tangent 設為零；否則使用 weighted harmonic mean。令 $`h_0=x_i-x_{i-1}`$、$`h_1=x_{i+1}-x_i`$、$`w_0=2h_1+h_0`$、$`w_1=h_1+2h_0`$：
 
-$$
-m_i=\frac{w_0+w_1}{w_0/a_i+w_1/b_i}.
-$$
+$$m_i=\frac{w_0+w_1}{w_0/a_i+w_1/b_i}.$$
 
 在區間 $`i`$，令 $`h=x_{i+1}-x_i`$、$`t=clamp((x-x_i)/h,0,1)`$，cubic Hermite interpolation：
 
-$$
-\begin{aligned}
-f(x)={}&(2t^3-3t^2+1)y_i+(t^3-2t^2+t)hm_i\\
-&+(-2t^3+3t^2)y_{i+1}+(t^3-t^2)hm_{i+1}.
-\end{aligned}
-$$
+$$\begin{aligned} f(x)={}&(2t^3-3t^2+1)y_i+(t^3-2t^2+t)hm_i\\ &+(-2t^3+3t^2)y_{i+1}+(t^3-t^2)hm_{i+1}. \end{aligned}$$
 
 端點 tangent 使用相鄰單側 secant；超出節點範圍時 clamp 到端點，不作外插。此法提供連續輪廓插值並抑制部分局部 overshoot；不能據此宣稱任意資料集都具有全域 monotonicity、最小曲率或真實解剖精度。
 
@@ -76,32 +66,23 @@ native **silk_geometry_sample_curve()** 以相同 harmonic-slope 原理直接計
 
 當 $`b>a`$，cubic smoothstep 定義為：
 
-$$
-t=clamp\left(\frac{x-a}{b-a},0,1\right),\qquad S(a,b,x)=t^2(3-2t).
-$$
+$$t=clamp\left(\frac{x-a}{b-a},0,1\right),\qquad S(a,b,x)=t^2(3-2t).$$
 
 其兩端一階導數為零，適合混合曲面、限制區域影響或淡化材質細節。呼叫端必須確保 $`b-a`$ 非零。局部形狀使用 Gaussian 權重：
 
-$$
-G(x;c,w)=\exp\left(-\left(\frac{x-c}{w}\right)^2\right),\qquad w>0.
-$$
+$$G(x;c,w)=\exp\left(-\left(\frac{x-c}{w}\right)^2\right),\qquad w>0.$$
 
 腿部 grid 使用 $`U=128`$、$`V=140`$。每個 vertex 由 $`u=i/U`$、$`v=j/V`$ 取樣曲面；每個 quad 以固定對角線分成 triangles，索引為 $`(a,a+1,b+1)`$ 與 $`(a,b+1,b)`$，其中 $`a=j(U+1)+i`$、$`b=a+U+1`$。特定 medial saddle cells 不建立，避免與共同 saddle surface 重疊。
 
 triangle 的未正規化 face normal：
 
-$$
-n_f=(p_1-p_0)\times(p_2-p_0).
-$$
+$$n_f=(p_1-p_0)\times(p_2-p_0).$$
 
 vertex normal 是 incident face normals 的總和再正規化。這是 area-weighted normal（cross-product 長度等於平行四邊形面積），不是對各 face unit normal 做等權平均。週期 UV seam 的兩端 normal 相加後共用，但 vertex position 與 UV chart 不合併。同一物理位置可因 UV chart 不同而有多個 render vertices；若物理更新只改其中一份，rise seam 便會裂開。
 
 對非退化 triangle，hit point 的 barycentric representation：
 
-$$
-p=\lambda_0p_0+\lambda_1p_1+\lambda_2p_2,\quad
-\lambda_0+\lambda_1+\lambda_2=1,\quad \lambda_i\geq0.
-$$
+$$p=\lambda_0p_0+\lambda_1p_1+\lambda_2p_2,\quad \qquad \lambda_0+\lambda_1+\lambda_2=1,\quad \lambda_i\geq0.$$
 
 $`\lambda_i`$ 是 barycentric weights，可將 hit point 映射至來源 surface 或 simulation nodes。若 triangle 退化，權重不再有唯一解；必須拒絕 mapping 或使用明確 fallback。
 
@@ -131,35 +112,25 @@ native **silk_stitch_build()** 將位置 hash、edge deduplication、adjacency r
 
 原始 stocking shader 先依 denier 建立 base coverage：
 
-$$
-b=0.246+0.0060d
-$$
+$$b=0.246+0.0060d$$
 
 其中 $`d`$ 為 denier。再依表面與視線夾角補償斜視 coverage：
 
-$$
-\rho_0=1-(1-b)^{1/\max(0.20,|n\cdot v|^{0.71})}.
-$$
+$$\rho_0=1-(1-b)^{1/\max(0.20,|n\cdot v|^{0.71})}.$$
 
 這是畫面 coverage model，不是實際紗線密度的微觀物理定律。當 $`d=120`$ 時，$`b=0.966`$；120D 的高 coverage 由 shader 模型直接決定，並非單純把黑色 RGB 加深。
 
 拉伸保留率：
 
-$$
-r(e)=\frac{1}{1+2.65\,clamp(e,0,5)}
-$$
+$$r(e)=\frac{1}{1+2.65\,clamp(e,0,5)}$$
 
 普通絲襪使用 thin-sheet coverage 轉換：
 
-$$
-\rho_s=1-(1-clamp(\tilde\rho,0.001,0.992))^{r(e)}.
-$$
+$$\rho_s=1-(1-clamp(\tilde\rho,0.001,0.992))^{r(e)}.$$
 
 再加入 stretched-knit contribution：
 
-$$
-\rho_f=\rho_s+0.094K(1-r(e))\sqrt{r(e)}
-$$
+$$\rho_f=\rho_s+0.094K(1-r(e))\sqrt{r(e)}$$
 
 其中 $`K`$ 是 stretched-knit signal；最終 alpha 受 0…0.98 限制，並乘上 surviving-yarn integrity。patterned branch 使用另一個 yarn-coverage 模型，但本專案固定 plain black stocking，不需要 patterned material 分支。
 
@@ -169,18 +140,13 @@ native **stocking.hlsl** 將 denier 固定為 120，並保留相同 base coverag
 
 絲襪 knit pattern 由週期 band、loop、slub、wale 等訊號組成。高頻細節使用 screen-space derivative：
 
-$$
-B(q)=\cos(2\pi q)\exp(-3.2\,fwidth(q)^2).
-$$
+$$B(q)=\cos(2\pi q)\exp(-3.2\,fwidth(q)^2).$$
 
 fwidth(q) 近似 fragment 在螢幕 x、y 方向的變化總量；當週期頻率超過 pixel sampling 能力時，exponential term 降低細節強度，以減少 aliasing／moiré。這不是 mipmapping 的替代品，而是針對 procedural frequency 的 footprint attenuation。
 
 各向異性 yarn reflection 使用 wale／course tangent frame。令 $`N`$ 為表面法線、$`V`$ 為視線方向、$`L`$ 為光線方向、$`H=normalize(L+V)`$；$`W`$ 是投影到切平面的 wale direction，$`T=W\times N`$。strip lobe：
 
-$$
-s=\left(\frac{H\cdot T}{w},\frac{H\cdot W}{\ell}\right),\qquad
-R=\exp(-s\cdot s)S(-0.15,0.30,N\cdot L)S(0.16,0.70,N\cdot H).
-$$
+$$s=\left(\frac{H\cdot T}{w},\frac{H\cdot W}{\ell}\right),\qquad \qquad R=\exp(-s\cdot s)S(-0.15,0.30,N\cdot L)S(0.16,0.70,N\cdot H).$$
 
 $`w`$ 與 $`\ell`$ 分別控制 course、wale 方向的 lobe width。這是沿紗線方向拉長的高光，不等同 isotropic Phong highlight。normal、wale 與 tangent frame 若未保持一致，高光會在 UV seam 或拉伸時跳動。
 
@@ -198,9 +164,7 @@ native D3D11 需明確設定 blend state、depth-stencil state、rasterizer 與 
 
 一般 leg patch 的影響區域以環向 model-space 距離與垂直距離形成橢圓支撐範圍。令正規化距離為 $`d_i`$，只納入 $`d_i<1`$ 的 nodes，位置權重：
 
-$$
-w_i=(1-d_i)^{2.35}.
-$$
+$$w_i=(1-d_i)^{2.35}.$$
 
 load weight 使用較緩的 exponent 1.35。rise patch 則沿 stitch adjacency graph 搜尋代表點，並限制在相同 normalized spatial support 內。普通 patch 以 chart vertices／quads 為主，rise patch 以 sewn representatives 為主，兩者不是同一種拓樸。
 
@@ -214,29 +178,19 @@ load weight 使用較緩的 exponent 1.35。rise patch 則沿 stitch adjacency g
 
 HTML 普通 patch 對每個 node 計算 target spring 與四鄰接 coupling。令 $`d_i`$ 為相對 rest displacement、$`f`$ 為 target displacement、$`w_i`$ 為 patch weight、$`N(i)`$ 為有效鄰接集合：
 
-$$
-F_i=k(w_i f-d_i)+c\sum_{j\in N(i)}(d_j-d_i).
-$$
+$$F_i=k(w_i f-d_i)+c\sum_{j\in N(i)}(d_j-d_i).$$
 
 velocity update：
 
-$$
-v_i^{n+1}=\left(v_i^n+F_i\Delta t\right)e^{-\gamma\Delta t}
-$$
+$$v_i^{n+1}=\left(v_i^n+F_i\Delta t\right)e^{-\gamma\Delta t}$$
 
 position update：
 
-$$
-p_i^{n+1}=p_i^n+v_i^{n+1}\Delta t.
-$$
+$$p_i^{n+1}=p_i^n+v_i^{n+1}\Delta t.$$
 
 這是帶指數基礎阻尼與鄰點 velocity coupling 的顯式 spring 更新。Native 普通 leg patch 在 release 時以 Rayleigh damping 近似不同空間頻率的回復耗散；令 `$`L`$` 為有效四鄰接 graph Laplacian，阻尼模態係數為：
 
-$$
-\gamma(\lambda)=\alpha+\beta\lambda,\qquad
-\alpha=2\sqrt{k},\qquad
-\beta=\frac{2\sqrt{k+8c}-2\sqrt{k}}{8}.
-$$
+$$\gamma(\lambda)=\alpha+\beta\lambda,\qquad \qquad \alpha=2\sqrt{k},\qquad \qquad \beta=\frac{2\sqrt{k+8c}-2\sqrt{k}}{8}.$$
 
 HLSL 將 `$`\alpha`$` 用作指數 damping，並額外加入 `$`\beta\sum_{j\in N(i)}(v_j-v_i)`$` 的 velocity-coupling force。四鄰接 graph Laplacian 的 eigenvalues 位於 0–8，故線性 Rayleigh fit 在低頻與最高頻端點採 critical-damping 值；預設 release `$`k=245,c=110`$` 時 `$`\alpha\approx31.30,\;\beta\approx4.47`$`。此為抑制局部高頻回彈且避免整體回復 mode 過度阻尼的數值近似，不是對特定 120D hosiery 做出的實驗參數擬合。held damping=34 與 rise stitch branch 不變。rise patch 另把 target 分解為 normal load 與 tangential shear，依 lift 計算 slide，再組合 normal／outward component；此分支是 sewn rise 的特定接觸語意。
 
@@ -268,46 +222,29 @@ HLSL 將 `$`\alpha`$` 用作指數 damping，並額外加入 `$`\beta\sum_{j\in 
 
 短裙的 render grid 為 576×36 cells（21,349 vertices），環向分成 18 個 pleat sectors。v=0 是 hem，v=1 是 waistband。每個 sector 以 fold landmarks 建立 phase warp；fold landmarks 的三欄分別是原始 phase、目標 fold phase、fold depth sample。令 f 為 sector 內局部座標，A(v) 為 pleating amount：
 
-$$
-A(v)=(0.99-0.42S(0.36,1,v))(1-S(0.82,1,v))
-$$
+$$A(v)=(0.99-0.42S(0.36,1,v))(1-S(0.82,1,v))$$
 
 令 s=min(17,floor(18u))、f=18u-s，F(f) 是第二欄 landmark 的 Hermite interpolation，則：
 
-$$
-\phi=f+A(F(f)-f),\qquad b=\frac{2\pi(s+\phi)}{18},\qquad d=1-v
-$$
+$$\phi=f+A(F(f)-f),\qquad b=\frac{2\pi(s+\phi)}{18},\qquad d=1-v$$
 
 fold depth sample 經線性正規化得到 F_d。截面角度為：
 
-$$
-a=b+0.130+0.050v+0.030d\sin(3b+0.62)+0.017d\cos(5b+v)
-$$
+$$a=b+0.130+0.050v+0.030d\sin(3b+0.62)+0.017d\cos(5b+v)$$
 
 橢圓截面半寬及半深：
 
-$$
-w=1.123-0.353v-0.077v^2+0.032\sin(\pi v),\quad
-q=0.700-0.272v-0.071v^2+0.053\sin(\pi v)
-$$
+$$w=1.123-0.353v-0.077v^2+0.032\sin(\pi v),\quad \qquad q=0.700-0.272v-0.071v^2+0.053\sin(\pi v)$$
 
-$$
-r_0=\sqrt{(w\sin a)^2+(q\cos a)^2},\qquad
-n_x=\frac{w\sin a}{r_0},\quad n_z=\frac{q\cos a}{r_0}
-$$
+$$r_0=\sqrt{(w\sin a)^2+(q\cos a)^2},\qquad \qquad n_x=\frac{w\sin a}{r_0},\quad n_z=\frac{q\cos a}{r_0}$$
 
 高度由 waist seam height、arc、panel sag、fold depth 與 hem balance 組成：
 
-$$
-y=2.978+(y_s-2.978)v+d^{1.35}(0.56A_r+0.68A_s+0.012(1-F_d)+A_h)
-$$
+$$y=2.978+(y_s-2.978)v+d^{1.35}(0.56A_r+0.68A_s+0.012(1-F_d)+A_h)$$
 
 其中 $`A_r=0.047\sin(3a+0.45)+0.024\sin(5a-1.1)+0.013\cos(8a)`$；$`A_s=-0.032\sin^2(\pi\,clamp((f-0.29)/0.71,0,1))`$；$`A_h=-0.054+0.015(1-\cos a)+0.008\sin^2a`$。令 $`h=hangingField(nx,y,z_c+n_z)+0.023`$、$`l=0.128A(0.94+0.06\sin(3b+0.4))`$、$`g=r_0-0.099A`$，則：
 
-$$
-r_v=\frac{g+h+\sqrt{(g-h)^2+0.035^2}}{2},\qquad
-\delta=\min(l,\max(0.034A,r_0+0.023A-r_v)),\qquad r=r_v+\delta F_d
-$$
+$$r_v=\frac{g+h+\sqrt{(g-h)^2+0.035^2}}{2},\qquad \qquad \delta=\min(l,\max(0.034A,r_0+0.023A-r_v)),\qquad r=r_v+\delta F_d$$
 
 最後以 $`waistFit(y)`$ 將半徑混合至 $`fittedWaistRadius(y,n_x,n_z)+seamThickness`$，位置為 $`(n_xr,y,z_c+n_zr)`$。因此短裙外形不是單一圓錐或 uniform pleat：它由 18 個 sector 的 phase warp、橢圓截面、隨高度變化的 arc／sag、hanging hull 及腰部 fit 共同決定。若只保留週期褶線而省略這些項目，無法視為同一 rest cut。
 
@@ -321,9 +258,7 @@ $$
 
 令 $`p_n`$、$`p_{n-1}`$ 為目前及前一位置，$`a_n`$ 為加速度，$`d=exp(-\gamma\Delta t)`$ 為 damping factor。原始更新：
 
-$$
-p_{n+1}=p_n+d(p_n-p_{n-1})+a_n\Delta t^2.
-$$
+$$p_{n+1}=p_n+d(p_n-p_{n-1})+a_n\Delta t^2.$$
 
 $`a_n`$ 包含 gravity、將位置拉回 rest pose 的 memory spring、calm pose recovery、風壓／drag／hem lift／radial outward force，以及 stocking drag 對 skirt 的間接影響。pinch 不是加速度項，而是在 constraint iteration 後施加 soft positional pin。
 
@@ -333,14 +268,9 @@ $`a_n`$ 包含 gravity、將位置拉回 rest pose 的 memory spring、calm pose
 
 每條 link 儲存端點、rest length $`\ell_0`$ 與 stiffness $`k`$。令 $`d=p_b-p_a`$、$`\ell=|d|`$、端點 mobility 為 $`m_a,m_b`$。若 $`\ell>10^{-6}`$ 且 $`m_a+m_b>0`$：
 
-$$
-c=\frac{\ell-\ell_0}{\ell}\frac{k}{m_a+m_b}
-$$
+$$c=\frac{\ell-\ell_0}{\ell}\frac{k}{m_a+m_b}$$
 
-$$
-p_a\leftarrow p_a+m_a c d,\qquad
-p_b\leftarrow p_b-m_b c d.
-$$
+$$p_a\leftarrow p_a+m_a c d,\qquad \qquad p_b\leftarrow p_b-m_b c d.$$
 
 每個 fixed step 執行三輪；奇數輪反向遍歷 links，以降低固定 traversal direction 對 seam 的偏差。這是 sequential in-place PBD-style projection；共享端點使更新順序影響結果，三輪後也不保證所有 constraints 完全滿足。
 
@@ -364,16 +294,11 @@ flush 的資料流：render vertex 從四個 simulation nodes 取得位移加權
 
 原始頁面使用 orthographic camera。令 yaw 為 $`\theta`$、pitch 為 $`\phi`$、focus 為 $`F`$、camera radius 為 $`R=7`$，camera position：
 
-$$
-C=F+R(\sin\theta\cos\phi,\sin\phi,\cos\theta\cos\phi).
-$$
+$$C=F+R(\sin\theta\cos\phi,\sin\phi,\cos\theta\cos\phi).$$
 
 zoom 不改變 camera-to-focus distance，而是改變 orthographic view height。若 overview height 為 $`H_0`$、zoom factor 為 $`z`$、viewport aspect ratio 為 $`A`$：
 
-$$
-H=\frac{H_0}{z},\qquad
-x\in[-AH/2,AH/2],\quad y\in[-H/2,H/2].
-$$
+$$H=\frac{H_0}{z},\qquad \qquad x\in[-AH/2,AH/2],\quad y\in[-H/2,H/2].$$
 
 HTML 的 yaw 可持續旋轉，pitch pointer target 限制在 [-0.13,0.17]。本專案要求 yaw／pitch 盡可能自由，因此 pitch 限制應依專案視覺與數值安全重新決定，不應把 HTML 的窄 pitch range 當成必須遵守的語意。絲襪近遠腿排序只依 yaw，判斷式為 `0.78 sin(yaw)+0.10 cos(yaw)>0`；pitch 不參與這項排序。
 
@@ -381,10 +306,7 @@ HTML wheel zoom 使用 exponential scale，並以 raycast hit 或 camera-facing 
 
 HTML 原始右鍵是 orbit；本專案要求右鍵 pan。令 camera world-space unit vectors 為 screen-right $`R_c`$、screen-up $`U_c`$，pointer pixel displacement 為 $`(\Delta x,\Delta y)`$，viewport height 為 $`H_{px}`$，orthographic view height 為 $`H`$。world-space pan magnitude：
 
-$$
-s_x=\frac{H}{H_{px}}\Delta x,\qquad
-s_y=\frac{H}{H_{px}}\Delta y.
-$$
+$$s_x=\frac{H}{H_{px}}\Delta x,\qquad \qquad s_y=\frac{H}{H_{px}}\Delta y.$$
 
 focus 位移為 $`-s_xR_c+s_yU_c`$ 或其對應的螢幕 y 軸符號版本；符號需由實際座標系與滑鼠向下為正的 convention 決定。關鍵是沿 camera right/up 平移，而不是沿 world X/Y，也不是沿 camera forward。zoom 改變時每 pixel 的 world displacement 必須同步改變。
 
@@ -394,10 +316,7 @@ focus 位移為 $`-s_xR_c+s_yU_c`$ 或其對應的螢幕 y 軸符號版本；符
 
 HTML 每個 display frame 計算 $`dt`$，clamp 最大 $`0.055s`$，再累加至 accumulator。physics 使用固定 $`\Delta t=1/90s`$：
 
-$$
-A\leftarrow A+dt,\qquad
-\text{while }A\geq\Delta t:\quad update(\Delta t),\quad A\leftarrow A-\Delta t.
-$$
+$$A\leftarrow A+dt,\qquad \qquad \text{while }A\geq\Delta t:\quad update(\Delta t),\quad A\leftarrow A-\Delta t.$$
 
 這使 solver 時間步長不隨螢幕 refresh rate 變化。render frame 與 simulation step 是兩個不同時間尺度；一個 render frame 可執行零個、一個或多個 fixed steps。
 
@@ -464,9 +383,7 @@ Three.js `Object3D` 將 position、rotation／quaternion、scale 及 parent-chil
 
 HTML 使用 `OrthographicCamera`。令 left、right、top、bottom 為 view bounds，zoom 為 z，則視野半寬及半高：
 
-$$
-h_x=\frac{right-left}{2z},\qquad h_y=\frac{top-bottom}{2z}.
-$$
+$$h_x=\frac{right-left}{2z},\qquad h_y=\frac{top-bottom}{2z}.$$
 
 projection matrix 將此範圍映射到 normalized device coordinates；zoom 改變 view bounds，不會像 perspective projection 一樣因距離改變而改變物體投影大小。HTML 另以 camera focus 及半徑建立 camera position，並以 `lookAt()` 與 world matrix 更新 camera orientation。這是原始相機語意；native 仍須遵守專案規格：yaw／pitch 盡可能自由，右鍵沿 camera screen-right／screen-up pan，而不是照搬 HTML 的右鍵 orbit。
 
@@ -474,10 +391,7 @@ projection matrix 將此範圍映射到 normalized device coordinates；zoom 改
 
 HTML 先把 pointer 相對 stage 的 pixel position 轉成 NDC。令 stage rectangle 為 left、top、width、height，pointer 為 x、y：
 
-$$
-x_{ndc}=2\frac{x-left}{width}-1,\qquad
-y_{ndc}=1-2\frac{y-top}{height}.
-$$
+$$x_{ndc}=2\frac{x-left}{width}-1,\qquad \qquad y_{ndc}=1-2\frac{y-top}{height}.$$
 
 `Raycaster.setFromCamera()` 對 orthographic camera 的 ray origin，是將 NDC x/y 與 near／far 對應的 camera-space z unproject 到 world space；ray direction 則由 camera local `(0,0,-1)` 經 camera world rotation 轉換並正規化。因此正交相機下，不同螢幕位置的 ray 方向平行，origin 隨螢幕座標平移；這與 perspective camera 的共同 camera origin、不同 ray direction 不同。
 
@@ -494,25 +408,15 @@ $$
 
 對 triangle 頂點 a、b、c 及 hit point p，Three.js `Triangle.getBarycoord()` 使用點積求係數。令：
 
-$$
-u_0=c-a,\quad u_1=b-a,\quad u_2=p-a,
-$$
-$$
-d_{00}=u_0\cdot u_0,\quad d_{01}=u_0\cdot u_1,\quad d_{02}=u_0\cdot u_2,
-$$
-$$
-d_{11}=u_1\cdot u_1,\quad d_{12}=u_1\cdot u_2,\quad
-D=d_{00}d_{11}-d_{01}^{2}.
-$$
+$$u_0=c-a,\quad u_1=b-a,\quad u_2=p-a,$$
+$$d_{00}=u_0\cdot u_0,\quad d_{01}=u_0\cdot u_1,\quad d_{02}=u_0\cdot u_2,$$
+$$d_{11}=u_1\cdot u_1,\quad d_{12}=u_1\cdot u_2,\quad \qquad D=d_{00}d_{11}-d_{01}^{2}.$$
 
 若 D 等於 0，函式把 target 設成零並回傳 null；否則：
 
-$$
-\alpha=\frac{d_{11}d_{02}-d_{01}d_{12}}{D},\qquad
-\beta=\frac{d_{00}d_{12}-d_{01}d_{02}}{D},
-$$
+$$\alpha=\frac{d_{11}d_{02}-d_{01}d_{12}}{D},\qquad \qquad \beta=\frac{d_{00}d_{12}-d_{01}d_{02}}{D},$$
 
-並回傳 $(\lambda_a,\lambda_b,\lambda_c)=(1-\alpha-\beta,\beta,\alpha)$。這是代數上的退化判定「D 等於 0」，不是帶 epsilon 的 condition-number check；非常瘦長但非精確退化的 triangle 仍可能產生數值敏感的 weights。native 若採 epsilon threshold，需選擇能防止不穩定、又不會大量拒絕原本可用 triangles 的尺度相依容差。
+並回傳 $`(\lambda_a,\lambda_b,\lambda_c)=(1-\alpha-\beta,\beta,\alpha)`$。這是代數上的退化判定「D 等於 0」，不是帶 epsilon 的 condition-number check；非常瘦長但非精確退化的 triangle 仍可能產生數值敏感的 weights。native 若採 epsilon threshold，需選擇能防止不穩定、又不會大量拒絕原本可用 triangles 的尺度相依容差。
 
 拖曳平面另有一條獨立的 Three.js 數學路徑：`beginGrab()` 取得 `camera.getWorldDirection(planeNormal)`，再以初始 hit point 呼叫 `Plane.setFromNormalAndCoplanarPoint()`；pointer move 時以 `Ray.intersectPlane()` 求新位置。平面方程為 `n·x+c=0`，其中 `c=-n·p₀`；ray `x(t)=o+td` 的交點參數為 `t=-(n·o+c)/(n·d)`。`Ray.distanceToPlane()` 在 `n·d=0` 時，只有 ray origin 已在平面上才回傳 0，否則回傳 null；若 `t<0` 亦不回傳交點。因為 `n` 取 camera world forward，這個 plane 垂直於相機視線並通過最初 hit point：拖曳保持初始視深，不是每個 pointer move 都重新投影到 garment surface，也不是 cloth collision。
 
@@ -522,12 +426,9 @@ silk 以 `BufferGeometry` 保存 position、UV、index 及自訂 attributes。`g
 
 Three.js `BufferGeometry.computeVertexNormals()` 對 indexed geometry 逐三角形計算未正規化 face cross product，再把該向量累加到三個 vertex normal，最後對每個 vertex normalize。可寫為：
 
-$$
-n_f=(p_c-p_b)\times(p_a-p_b),\qquad
-n_v=\operatorname{normalize}\left(\sum_{f\ni v}n_f\right).
-$$
+$$n_f=(p_c-p_b)\times(p_a-p_b),\qquad n_v=\widehat{\sum_{f\ni v}n_f}$$
 
-因此這是 area-weighted accumulation，不是 unit face normals 的 arithmetic mean。non-indexed geometry 沒有共享頂點；每個 triangle 的同一 face normal 會寫入該 triangle 的三個 vertices。silk 的 indexed leg／stocking grid 接著另行 close UV seam；rise seam 再由 stitch graph 聚合兩個 UV charts 相關 triangles 的 face crosses，重寫所有 copies 的 joined normals。這幾步不能互相替代。
+帽號表示單位化；若 incident face cross-product sum 為零，定義輸出 normal 為零。因此這是 area-weighted accumulation，不是 unit face normals 的 arithmetic mean。non-indexed geometry 沒有共享頂點；每個 triangle 的同一 face normal 會寫入該 triangle 的三個 vertices。silk 的 indexed leg／stocking grid 接著另行 close UV seam；rise seam 再由 stitch graph 聚合兩個 UV charts 相關 triangles 的 face crosses，重寫所有 copies 的 joined normals。這幾步不能互相替代。
 
 `BufferAttribute.needsUpdate=true` 會增加 attribute version；renderer 的 `WebGLAttributes` 看到新版本後才更新 GPU buffer。第一次建立時使用 `bufferData`；之後同尺寸更新使用 `bufferSubData`。Three.js 若設定 update ranges，會先排序、合併相鄰／重疊範圍再作 partial uploads；但本頁自製 app scripts 沒有呼叫 `addUpdateRange()`，故被標記更新的 attribute 走整個 array upload 路徑。`setUsage(DynamicDrawUsage)` 只指定 buffer usage hint，不是 persistent mapping，不會自動產生 dirty ranges，也不會把 CPU simulation 改成 GPU compute。
 
@@ -1495,9 +1396,9 @@ Canonical source remains the `native-d3d11-foundation` `silk.html` blob `3d303ec
 | Profile field selection | `silk.html` L39132-L39135, `sampleProfile()` | `silk_geometry_sample_profile()` and `SilkGeometryProfileColumn` in `src/geometry.h` |
 | Fixed function-oracle regression inputs | source values sampled from the above range | `tests/geometry_curve_test.c`, run by `bash scripts/build.sh test` |
 
-This is only a numeric curve primitive. It has not yet been connected to thigh surface, body mesh, stocking mesh, skirt, renderer or GPU resources. The C implementation uses float precision while the source JavaScript uses Number/double semantics; tolerances in the C tests document the current tested outputs. No D3D11 reference implementation was copied into this target branch; the D3D11 version was used only to cross-check the local-tangent Hermite formulation.
+This profile sampler is a reusable numeric primitive and is now consumed by the target thighSurface point evaluator; it has not yet been connected to body／leg mesh, stockings, skirt, renderer or GPU resources. The C implementation uses float precision while JavaScript uses Number/double semantics; tolerances document only tested fixtures. No D3D11 source was copied; that branch was used only to cross-check the interpolation formula.
 
-Use this index to navigate the HTML, then treat the canonical HTML source as the behavioral authority. Target implementation status and test evidence are described in `IMPLEMENT_DETAIL.md` §§20.8–20.13; the remaining Phase 1 function-oracle work is still open.
+Use this index to navigate the HTML, then treat the canonical HTML source as the behavioral authority. Target implementation status and test evidence are described in `IMPLEMENT_DETAIL.md` §§20.8–20.14. The profile and full thighSurface point APIs are implemented, while legPoint／legSectionPoint and tights support／mesh remain open.
 
 
 ## 15.2 Target D3D12 leg cross-section implementation index
@@ -1513,7 +1414,7 @@ Canonical source blob: `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`.
 | Side stance offset | `silk.html` L39220-L39223, `stanceHeight()` | `silk_geometry_calculate_stance_height()` |
 | Consumer surface, pre-pelvis base | `silk.html` L39273-L39303, `thighSurface()` | `silk_geometry_calculate_thigh_surface_base()`; domain is deliberately limited to height 0–2.48 |
 
-The four cross-section primitives add 34 checks; the pre-pelvis thigh surface base adds 20 numerical points and 7 invalid-input checks. The cumulative suite now reports 84 checks. The base surface API rejects height above 2.48 because HTML activates adductor/pelvis blending beyond that boundary. The upper thigh/pelvis blend, saddle, tights surface and leg mesh remain unimplemented. Read the complete HTML consumer function before extending this module; do not treat the D3D11 geometry implementation as the behavior source.
+The four cross-section primitives add 34 checks; the pre-pelvis thigh base adds 20 coordinate points and 7 invalid-input checks. The cumulative suite was 84 at that stage. The base-only API deliberately rejects height above 2.48; the later full thighSurface API now covers the [0,3.92] height domain and is indexed in §15.6. LegPoint／legSectionPoint, tights support and mesh remain unimplemented.
 
 ## 15.3 Target D3D12 pre-pelvis thigh-surface base index
 
@@ -1521,9 +1422,9 @@ The four cross-section primitives add 34 checks; the pre-pelvis thigh surface ba
 |---|---|---|
 | Parametric section and base coordinates | `silk.html` L39273-L39279 | `silk_geometry_calculate_thigh_surface_base()` |
 | Patella / quadriceps / tibial / tendon / calf / hamstring / popliteal / condyle fields | `silk.html` L39280-L39303 | `src/geometry.c` pre-pelvis base fields |
-| Pelvis and adductor continuation | `silk.html` L39304-L39351 | Not implemented in this slice; above-height 2.48 input is rejected |
+| Pelvis and adductor continuation | `silk.html` L39304-L39351 | Implemented by `silk_geometry_calculate_thigh_surface()`; see §15.6 |
 
-The pre-pelvis thigh base has 20 numerical points plus 7 invalid-input checks; the standalone pelvicSurface primitive adds 22 numerical points plus 6 invalid-input checks; the subsequent halfPelvis primitive adds 16 numerical points plus 7 invalid-input checks. The cumulative suite now reports 135 checks. These are function-level fixtures, not a complete thigh／leg／tights surface or mesh. See `IMPLEMENT_DETAIL.md` §§20.11–20.13.
+The pre-pelvis thigh base contributes 27 checks, pelvicSurface 28, halfPelvis 23, and the full thighSurface upper continuation 31. Together with the earlier profile and cross-section primitives, the current cumulative suite reports 166 checks. These remain pointwise function fixtures, not complete leg／tights mesh or visual validation. See `IMPLEMENT_DETAIL.md` §§20.11–20.14.
 
 ## 15.4 Target D3D12 pelvicSurface primitive
 
@@ -1546,4 +1447,20 @@ This primitive adds 22 double-precision HTML oracle point fixtures and 6 invalid
 | Sagittal closure | `silk.html` L39214-L39218 | Posterior／anterior sagittal endpoint interpolation at x=0 using `clamp(0.5+c/sqrt(2),0,1)` |
 | Numeric fixtures | Representative HTML outputs for both sides, seam and closure sectors | 16 coordinate fixtures plus 7 invalid-input checks in `tests/geometry_curve_test.c` |
 
-The halfPelvis primitive raises the cumulative C function-oracle suite from 112 to 135 checks and passed Windows UCRT64 Run #833. It does not implement the consuming `thighSurface()` upper blend, adductor/saddle correction, groin recess, `legPoint()`, `legSectionPoint()`, or tights mesh. See `IMPLEMENT_DETAIL.md` §20.13.
+The halfPelvis primitive raised the suite from 112 to 135 checks and passed Windows UCRT64 Run #833. Its consuming `thighSurface()` upper blend、saddle、adductor correction and groin recess are now implemented by the API indexed in §15.6; `legPoint()`、`legSectionPoint()` and tights mesh remain open. See `IMPLEMENT_DETAIL.md` §20.13–§20.14.
+
+
+## 15.6 Target D3D12 full thighSurface upper continuation
+
+Canonical HTML blob: `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`.
+
+| Semantic unit | Canonical HTML index | Target D3D12 branch |
+|---|---|---|
+| Base parametric coordinates and body/leg fields | `silk.html` L39273-L39303 | Private height-bounded evaluator; public `silk_geometry_calculate_thigh_surface_base()` remains [0,2.48] |
+| Pelvis blend and medial saddle | `silk.html` L39304-L39314 | `silk_geometry_calculate_thigh_surface()` calls `halfPelvis`, then applies ordered blend and medial y-join |
+| Anterior/posterior depth, underside turn, upper volume and apron/underturn | `silk.html` L39315-L39331 | Same full-thigh evaluator, with the HTML fade intervals |
+| Adductor-to-pelvis x correction | `silk.html` L39332-L39339 | Reuses `adductorWidth` and `halfPelvis`, including welded-height transition |
+| Final groin recess | `silk.html` L39341-L39350 | Last displacement branch in full-thigh evaluator; distinct from `inguinalRecess()` at L39226-L39232 |
+| Numeric fixtures | Full HTML Number/double output samples | 22 coordinate fixtures＋9 invalid-input checks; current suite 166 |
+
+The full API accepts u∈[0,1], height∈[0,3.92], side=−1／+1. Run #837 passed all 166 checks and both UCRT64 package configurations. The geometry is still a scalar point evaluator; no legPoint／legSectionPoint, tights support, UV mesh, scene buffers or D3D12 draw path has been added. See `IMPLEMENT_DETAIL.md` §20.14.

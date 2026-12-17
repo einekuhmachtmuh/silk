@@ -60,8 +60,8 @@
 - `src/main.c`：Win32 window、message/render loop；Debug 組態使用 Console `main` entry，Release 保留 GUI `WinMain`。
 - `src/debug.h`、`src/debug.c`：`SILK_DEBUG` 控制的 QPC 計時與 console metrics；Release 巨集展開為 no-op。
 - `src/renderer.h`、`src/renderer.c`：D3D12 device／queue／swapchain／RTV／fence 的第一版啟動骨架。
-- `src/geometry.h`、`src/geometry.c`：Phase 1 的 profile／thighArch／torsoSections 數學 oracle，含 leg cross-section helpers、thighSurface pre-pelvis base、standalone `pelvicSurface` 與 `halfPelvis` C APIs；尚未接入 scene mesh 或完成 `thighSurface` upper merge。
-- `tests/geometry_curve_test.c`：135 項 profile／leg／thigh／pelvicSurface／halfPelvis 固定數值與 invalid-input oracle checks。
+- `src/geometry.h`、`src/geometry.c`：20-row profile、12-row thighArch、14-row torsoSections、leg cross-section primitives、pre-pelvis／full `thighSurface`、standalone `pelvicSurface` 與 `halfPelvis` C APIs。這些仍是 scalar point evaluators，尚未組成 mesh。
+- `tests/geometry_curve_test.c`：166 項 function-oracle／invalid-input checks；各 slice 的來源範圍、domain、fixture 類型與 CI 證據集中記錄於 `IMPLEMENT_DETAIL.md` §§20.8–20.14。
 - `scripts/build.sh`、`Makefile`、`.clang-format`：UCRT64 Release／Debug build、portable package、PE subsystem／runtime DLL import checks、`test` 入口與 Allman／Tab 格式設定。
 
 目前 renderer 只選取非 software 的 NVIDIA adapter，要求 `D3D12CreateDevice` 成功建立 Feature Level 12_2 device，再明確查核 Feature Level 12_2 與 Shader Model 6.5；建立 Direct queue、雙 buffer flip-discard swapchain、RTV、fence，並清除／Present 畫面。它尚未建立 scene geometry、root signature、PSO、HLSL／DXIL、texture、camera、Picking 或物理系統。package 會建立 executable sibling 的 `shader/`、`textures/` 空目錄；本次尚未複製任何 texture，因為目前沒有材質取樣路徑需要它們。
@@ -207,10 +207,10 @@ view-angle density：
 $$\rho=1-(1-b)^{1/\max(0.20,|N\cdot V|^{0.71})}$$
 fiber retention：
 
-$r(e)=\frac{1}{1+2.65\min(5,\max(0,e))}$
+$`r(e)=\frac{1}{1+2.65\min(5,\max(0,e))}`$
 thin-sheet coverage：
 
-$\alpha_s=1-(1-\min(0.992,\max(0.001,\rho+0.039k+0.083s+0.115l)))^{r(e)}$
+$`\alpha_s=1-(1-\min(0.992,\max(0.001,\rho+0.039k+0.083s+0.115l)))^{r(e)}`$
 k、s、l 分別為 knit、slub、resolved filament terms。這不是 final fragment alpha；必須保留 rib、grazing、wale/course tangent frame、softbox／silk／rim highlights、黑色 dye 及 alpha blend。120D 的 b=0.966 不可直接當作 opaque 黑色替代材質。
 
 Pixel shader 必須使用 fwidth／screen derivatives 管理 knit minification；不可改為固定頻率、vertex attenuation 或低解析貼圖。Orthographic view vector 為全螢幕平行方向，不是逐 fragment 指向 camera eye。
@@ -241,23 +241,27 @@ Pixel shader 必須使用 fwidth／screen derivatives 管理 knit minification�
 
 不恢復或複製 D3D11 foundation source。從零建立 C11／MinGW-w64 UCRT64 build 與 portable package，先實作 Win32 window、NVIDIA hardware-adapter selection、Feature Level 12_2／Shader Model 6.5 查核、Direct command queue、雙 buffer flip-discard swapchain、RTV、frame fence、resize 與 clear／Present。D3D12 Debug Layer 預設關閉；只有明確設定 `SILK_D3D12_DEBUG=1` 才嘗試啟用。接著才增加 DRED、DXC／DXIL、root signature、PSO 與真正的 scene rendering。不得把建立空的 sibling folder 說成資產載入已完成。
 
-**CI Gate（Release／Debug 雙組態，已通過）：** `.github/workflows/windows-ucrt.yml` 對 build-input push／pull_request 安裝 MSYS2 UCRT64、GCC、binutils、make，先執行 CPU function-oracle tests，再分別建置 Release GUI package 與 instrumented Debug Console package。Run #794（ID `49735205864`）驗證雙組態 build／package；Run #795（ID `49737240174`）通過 23 profile checks；Run #796（ID `49738917469`，source commit `9e1718b07f088ed15b4f94b0d9bd575642ab9069`）通過 57 個累計 checks，Release／Debug build、verify 與 artifact uploads 均成功。Run #796 Release artifact `16972235265`，36,554 bytes，SHA-256 `a821d8ea48ede5cc65b8dddade30a41a94fe2113f3cab597342678a07ca1ce33`；Debug artifact `16971995908`，150,354 bytes，SHA-256 `afd35c37f8fd71052fac40ed9cc532ccfcba87d300362c70137c7f606eb457ae`。CI 不啟動 application，也不提供 RTX 4060 GPU scene 驗收.
+**CI Gate（Release／Debug 雙組態，已通過）：** Windows UCRT64 workflow 先執行 CPU function-oracle tests，再分別建置／驗證／上傳 Release GUI 與 instrumented Debug Console package。從 Run #794 的 baseline build 到 Run #837 的最新 source commit，雙組態 build/package gates 均有成功紀錄；Run #837 的 166-check 原始 log、artifact IDs 與 hashes 集中於 `IMPLEMENT_DETAIL.md` §§20.4、20.14。CI 不啟動 application，也不提供 RTX 4060 GPU scene 驗收。
 
-**Manual Runtime Gate（硬體/API 部分已有五份使用者 log；portable-launch provenance 尚未獨立核實）：** 五份 instrumented Debug runtime logs 均記錄 `NVIDIA GeForce RTX 4060 Laptop GPU`、`feature_level=12_2`、`shader_model=6_5` 與 `process_exit_code=0`。最新紀錄是使用者於 2026-12-17 在 commit `24977228a93f1b9defd28f70273b1f8afde27f49` 更新的 repository `tests/debug.log`（1440×895）：5 個完整 600-sample windows 加 1 個 245-sample partial window，共 3,245 samples。依 log 中四捨五入後 window means 與 sample count 加權，`frame_loop_wall` 約 6.044151 ms，`renderer_draw_wall` 約 6.043966 ms；完整 windows 的 frame means 為 6.060、6.058、6.059、6.059、6.033 ms，partial mean 為 5.926 ms；renderer means 分別為 6.059、6.058、6.059、6.059、6.033、5.926 ms。Median 範圍 5.871–6.080 ms，p95 為 6.569–7.124 ms，p99 為 6.882–7.939 ms，max 為 8.448–18.485 ms。另記錄 `renderer_init_wall_ms=379.645`，這是獨立初始化量測，不計入 frame samples。先前 5,305-sample 與 1,902-sample logs 是不同執行批次，不可合併成一個 run，也不可據此宣稱場景效能改善。所有這些數值都是目前 clear／Present path 的 host QPC wall-time，可能包含 fence wait、driver overhead 與 Present blocking，不是 GPU execution time。`frame_loop_wall` 與 `renderer_draw_wall` scope 不同且逐筆統計並非完全相同。最新 `tests/debug.log` 沒有 executable 完整路徑、建置來源或啟動 shell，故不能單憑它證明 Release package 已在 MSYS2 外獨立啟動；目前也沒有 scene、simulation、GPU timestamp 或 GPU pass，不能作為場景正確性／GPU 效能驗收。
+**Manual Runtime Gate（adapter／API 啟動有使用者 log；portable-launch provenance 尚未獨立核實）：** 最新使用者提交的 `tests/debug.log` 位於 commit `c4039dd376c9cd67a928260fb344d52762b3be5e`，記錄 RTX 4060 Laptop GPU、FL12_2、SM6_5、1440×895、exit code 0；4 個完整 600-sample windows 加 1 個 228-sample partial window，共 2,628 samples。window means 為 6.104、6.120、6.088、6.068、5.923 ms，按已四捨五入 means 加權約 6.080078 ms；p50 range 5.878–6.060 ms、p95 6.620–7.160 ms、p99 6.932–11.701 ms、max 11.685–18.503 ms，`renderer_init_wall_ms=307.461`。這些是 clear／Present 的 host QPC wall-time，可能包含 fence／driver／Present blocking，並非 GPU execution time；不得將不同 log runs 混合或據此宣稱場景效能改善。該 log 未提供 executable path、build provenance 或 launch shell，故 portable Release 離開 MSYS2 後啟動仍待核實；詳見 `IMPLEMENT_DETAIL.md` §20.9。
 
 ### Phase 1 — HTML ↔ Native function oracle
 
 為 profile、leg／tights、rise、pull、strain、collider、skirt field、PBD、Picking、camera、shader input 建立 fixed fixtures。修正第三節落差；每項測試保留 canonical HTML blob／line range 註記。
 
-**第一個 slice 已完成（2026-12-16）：** 新增 `src/geometry.c`／`src/geometry.h`，以 HTML `profile`、`curveSlopes()`、`sampleCurve()`、`sampleProfile()`（canonical `silk.html` L39093-L39135）建立 20-row profile sampler，涵蓋 half-width、front、horizontal centre、back。Run #795（ID `49737240174`，commit `a68ce78edfb16f91bdedefe3d3d8d99e90b55738`）的 UCRT64 CI 通過 23 checks，並完成 Release／Debug build、verify 與 artifact upload。
+**第一個 slice（profile interpolation）已完成：** 20-row profile table；Run #795 通過 23 checks。
 
-**第二個 slice 已完成（2026-12-16）：** 依 HTML `thighArch`、`adductorWidth()`、`legCenter()`、`halfDepth()`（L39235-L39271）新增 12-row arch table，以及 `silk_geometry_calculate_leg_center()`、`silk_geometry_calculate_half_depth()`、`silk_geometry_calculate_stance_height()`、`silk_geometry_calculate_adductor_width()`。在相同 `geometry_curve_test.c` 增加 34 項固定輸出／邊界／錯誤輸入 checks。Run #796（ID `49738917469`，source commit `9e1718b07f088ed15b4f94b0d9bd575642ab9069`）在 Windows UCRT64 GCC 通過全部 57 checks，並完成 Release／Debug package build、verify 與 upload。這仍只是 leg cross-section primitives；完整 `thighSurface()`、`halfPelvis()`、`legPoint()`、tights support 與 mesh topology 尚未完成，Phase 1 gate 仍開啟。
+**第二個 slice（leg cross-section primitives）已完成：** 12-row thighArch 與 legCenter／halfDepth／stanceHeight／adductorWidth；新增 34 checks，Run #796 累計 57。
 
-**第三個 slice 已完成（2026-12-16）：** 依 HTML `thighSurface(u,v,side)`（L39273-L39303）新增 `SilkGeometryPoint` 與 `silk_geometry_calculate_thigh_surface_base()`，移植 profile／leg centre／stance 基礎截面及 patella facet、recess、quadriceps、tibial ridge、thigh plane、tendon、calf heads、hamstrings、popliteal、calf、condyle 位移。此 API 僅接受 `u∈[0,1]`、`height∈[0,2.48]`、side=-1／+1；高度上界是刻意的語意界線：HTML 在 `y>2.48` 開始 adductor／halfPelvis inner join，`y>2.86` 開始 pelvis blend，`y>2.96` 又加入上方 recess，故不可把 base-only 輸出冒充完整上腿表面。新增 20 個 double-precision HTML oracle 點位與 7 個 invalid-input checks，累計 84 checks。Windows UCRT64 Run #797（ID `49741113291`，source commit `41c11c52744122b36b8171cef0f6c0d5226e1bb5`）通過 84 checks、Release／Debug build、verify 與 artifact upload。`thighSurface` 上半部、`halfPelvis`、`legPoint`、`legSectionPoint`、tights support 與 mesh topology 仍未完成。
+**第三個 slice（thighSurface base）已完成：** base API domain [0,2.48]；新增 20 座標 fixtures＋7 invalid-input checks，Run #797 累計 84。
 
-**第四個 slice 已完成（2026-12-17）：** 依 HTML `torsoSections`／`torsoSection()`（L39150-L39174）、`glutealFold()`（L39175-L39178）與 `pelvicSurface()`（L39179-L39200）新增 14-row torso section table 及 `silk_geometry_calculate_pelvic_surface()`。此 API 按 HTML 順序計算 torso width/front/back、front/rear weighting、gluteal fold、seat／cheek、groove、sacrum、belly 與 iliac fields；高度以同一 cubic Hermite curve 規則作端點 clamp，輸入 sine/cosine 僅接受有限且落在 [-1,1] 的 trig components。新增 22 個 double-precision HTML oracle 點位及 6 個 invalid-input／null-output checks，累計 112 checks。Windows UCRT64 Run #832（ID `49995053232`，source commit `c733bd12ce05fbcf40f081b2a77371fd1de767d6`）通過 112 checks、Release／Debug build、verify 與 artifact upload。這只完成可獨立驗證的 `pelvicSurface` primitive；當時 `halfPelvis` angular branch／closure、`thighSurface` upper blend、saddle、adductor merge、groin recess 與完整 pelvis／leg mesh 仍未完成。
+**第四個 slice（pelvicSurface）已完成：** 14-row torso sections 與非對稱 pelvis scalar fields；新增 22 座標 fixtures＋6 invalid-input checks，Run #832 累計 112。
 
-**第五個 slice 已完成（2026-12-17）：** 依 HTML `halfPelvis(y,side,s,c)`（L39207-L39218）新增 `silk_geometry_calculate_half_pelvis()`。以 `atan2(c,side*s)` 分割左右 half-pelvis 的 angular domain；保留 `0.75π + 1e-8` 的 HTML seam threshold，主區域將角度乘 `2/3` 後呼叫已驗證的 `pelvicSurface`，閉合區域則以 posterior／anterior sagittal endpoints 和 `clamp(0.5+c/√2,0,1)` 線性內插建立 x=0 closure。使用 double 計算 angular decision／mapping，再轉 float 餵入既有 C primitive；輸出仍維持 HTML 的輸入 y。新增 16 個 double-precision HTML oracle 點位與 7 個 invalid-input／null-output checks，累計 135 checks。Windows UCRT64 Run #833（ID `49997363272`，source commit `9e709a88a512cfc315d26a39ccdcd2b8adbb9111`）通過 135 checks、Release／Debug build、verify 與 artifact upload。此 slice 只關閉 `halfPelvis` primitive；`thighSurface` upper blend、saddle、adductor merge、groin recess、`legPoint`／`legSectionPoint`、tights support／mesh 及 scene rendering 仍未完成。
+**第五個 slice（halfPelvis）已完成：** angular branch、seam allowance 與 sagittal closure；新增 16 座標 fixtures＋7 invalid-input checks，Run #833 累計 135。
+
+**第六個 slice（完整 thighSurface）已完成：** upper halfPelvis blend、medial saddle、adductor merge、upper volume、apron／underturn 與 groin recess；新增 22 座標 fixtures＋9 invalid-input checks，Run #837 累計 166。
+
+每個 slice 的詳細公式、API domain、fixture 及 CI evidence 集中在 `IMPLEMENT_DETAIL.md` §§20.8–20.14；本計畫保留階段狀態與 gate，避免重複展開技術細節。
 
 **Gate：** 每項功能都有來源位置、公式／資料流、邊界條件、輸出比較；未通過不可進 D3D12 port.
 

@@ -2,51 +2,48 @@
 
 工作日期：2026-12-17（Asia/Taipei）
 Repository／branch：einekuhmachtmuh/silk／native-d3d12-rtx4060-dev
-Previous docs HEAD：97dba241d1cb3f0fb1c8def455f8306fa4d14fbc
-Source commit：9e709a88a512cfc315d26a39ccdcd2b8adbb9111
-CI：Run #833／ID 49997363272／Job 154115114494
+Branch HEAD before documentation commit：c4039dd376c9cd67a928260fb344d52762b3be5e
+Latest source commit：c8c6ede74420ea4cfdd2f78b2562961788c88f74
+Latest source CI：Run #837／ID 50000667186／Job 154125915642
 
-## 1. 工作前核對與 HTML 對照
+## 1. 工作前核對與發現
 
-先讀取上一份 `docs/LAST_WORK_REPORT.md`，再檢查 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、TEMP_WORK_STATUS、NAMING_CONVENTIONS、GITHUB_MARKDOWN_LATEX_RULES、scripts/build.sh 與 Makefile，並核對 main／renderer／geometry／oracle sources。Canonical `silk.html` blob 為 `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`。本次讀取了 canonical HTML 的 profile interpolation（L39104-L39149）、torso／pelvic surface（L39150-L39200）、`halfPelvis()`（L39207-L39218）、`thighSurface()` upper continuation（L39304-L39351）、leg opening／`legPoint()`／`legSectionPoint()`（L39352-L39641）及 `tightsSupport()`／`tightsGeometry()`（L39642-L39776），並檢視 `createLeg()`／rise stitch construction 和 animation fixed-step 資料流。D3D11 foundation 只作交叉比對，沒有複製 renderer 或 shader source。
+依序讀取舊版 LAST_WORK_REPORT、IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、TEMP_WORK_STATUS、NAMING_CONVENTIONS、GITHUB_MARKDOWN_LATEX_RULES、build script、geometry source/header/tests 與 renderer source。Canonical HTML 是 `native-d3d11-foundation/silk.html` blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`。
 
-## 2. 黑屏原因與目前渲染狀態
+核對發現 source branch 已在 commit `c8c6ede` 加入完整 `thighSurface()` upper continuation，Run #837 亦通過 166 checks；但 Plan／Detail／SILK_REF／LAST_WORK_REPORT 仍停留於 halfPelvis／135 checks。更嚴重的是 IMPLEMENT_DETAIL.md 有 11 組重複的早期 §§1–3，並混入遭截斷的公式片段，不能安全地繼續 append。
 
-目前黑色 viewport 是現有 renderer 的預期輸出：`silk_renderer_draw()` 每幀只把 swapchain back buffer clear 成深色，再執行 Present。分支尚未建立 scene geometry／vertex-index buffers、root signature、graphics PSO、HLSL／DXIL、texture upload、camera 或 scene draw call。故現有證據支持「尚未接入場景」而非「已知 device／swapchain 初始化失敗」。CI 只 compile／test／package，沒有啟動 application；若 runtime log 另有 device error，仍需以該 log 獨立判讀。
+## 2. Source／CI 核驗
 
-目前 `tests/debug.log` 是使用者先前提交的人工執行紀錄（commit `d829ffa50511869bf69da1c40a0469f46f4d41df`），不是本次產生。本次沒有修改該檔，也沒有在本環境人工啟動 Windows app 或 RTX 4060 GPU。既有約 6 ms 的 QPC 數值只量到 clear／Present path 的 host wall-time，可能包含 fence wait、driver overhead 和 Present blocking，不是 GPU execution time，不能作為場景效能。
+`src/geometry.c` 現有 `silk_geometry_calculate_thigh_surface()`；既有 base API 仍限制 height [0,2.48]，新完整 API 的 domain 是 u∈[0,1]、height∈[0,3.92]、side=±1。新 API 依 HTML 次序執行 halfPelvis blend、medial saddle y-join、anterior/posterior depth blend、posterior underside turn、upper volume、apron／underturn、adductor-to-pelvis x correction 與 final groin recess。這仍是 scalar point evaluator，不是 leg mesh。
 
-## 3. 本次 source slice：halfPelvis
+Run #837 原始 job log 輸出 `Geometry curve tests passed: 166 checks.`。Release GUI 與 instrumented Debug Console package 均完成 build／verify／upload；PE subsystem 與無 MinGW／MSYS2 runtime DLL imports checks 通過。
 
-依 canonical HTML L39207-L39218 新增 `silk_geometry_calculate_half_pelvis(height,side,sine,cosine,point)`。
+- [Run #837](https://github.com/einekuhmachtmuh/silk/actions/runs/50000667186)
+- Release artifact：`17091046785`，42,681 bytes，SHA-256 `f161fc22bfd7c48ac686fa33928f7c5059ccd9e4176e39aa2e71dbbafb9a9031`。
+- Debug artifact：`17090627615`，171,503 bytes，SHA-256 `c6cf37a3258e5542ef07de58b0202773968aa9134e0261fcc78ce2e6a0a134b7`。
 
-函式以 `atan2(c,side*s)` 判定角度區域，保留 HTML 的 `0.75π + 1e-8` seam allowance。角度主區域按 `phi=theta*2/3` 映射到對應 pelvis chart，再呼叫已完成 oracle 的 `silk_geometry_calculate_pelvic_surface()`。閉合區域分別取 posterior／anterior sagittal endpoint，以 `clamp(0.5+c/sqrt(2),0,1)` 插值，輸出 x=0、傳入的 y 及插值 z。angle、phi 與 closure interpolation 使用 double 中間值，最後按 C API 輸出 float；輸入驗證 side ±1、finite height／sine／cosine 與 trig components in [-1,1]，失敗時有效 output pointer 歸零。
+CI 不啟動 executable、不產生 `tests/debug.log`，也不做 scene／GPU／視覺驗收。
 
-新增 16 個 double-precision HTML oracle 座標 fixtures，包含左右 anterior／posterior oblique、正負 angular seams、closure arcs、sagittal midpoint 與 torso table endpoint clamps；另加 7 個 invalid-input／null-output checks，累計 **135 checks**。這些是代表點 fixtures，不是 pelvis／thigh 完整連續曲面的全域誤差界。
+## 3. 黑屏的實際原因
 
-## 4. Windows UCRT64 CI
+`silk_renderer_draw()` 目前只有 backbuffer transition、clear、transition 與 Present；沒有 draw call、root signature、graphics PSO、HLSL／DXIL、vertex/index mesh buffers 或 texture upload。故目前黑屏是 scene rendering 尚未建立的預期結果；目前沒有新證據指向 adapter／device／swapchain failure。
 
-[Run #833](https://github.com/einekuhmachtmuh/silk/actions/runs/49997363272)
+本次未啟動使用者 RTX 4060 主機，也未執行人工 build／launch。最新 log 是使用者在 commit `c4039dd376c9cd67a928260fb344d52762b3be5e` 更新的檔案，不是本次產生。
 
-原始 job log 明確輸出：
+## 4. 最新使用者 runtime log
 
-```text
-Geometry curve tests passed: 135 checks.
-```
+最新 `tests/debug.log` 記錄 RTX 4060 Laptop GPU、FL12_2、SM6_5、1440×895、exit code 0；4 個 600-sample windows 加 1 個 228-sample partial window，共 2,628 samples。依 rounded per-window means 加權約 6.080078 ms；p50 5.878–6.060 ms、p95 6.620–7.160 ms、p99 6.932–11.701 ms、max 11.685–18.503 ms；renderer init 307.461 ms。這些是 clear／Present host QPC wall-time，可能包含 fence／driver／Present blocking，非 GPU execution time；不同 run 不合併。檔案未修改。
 
-Build script syntax、Windows UCRT64 tests、Release GUI package build／verify／upload，以及 instrumented Debug Console package build／verify／upload 全部成功。PE GUI／CUI subsystem checks 通過，沒有 MinGW／MSYS2 runtime DLL imports。
+## 5. 文件修復與整併
 
-- Release artifact：`17088114890`，40,778 bytes；SHA-256 `618e25361ded209174e68bbc72b5a0913935763ab440fd6388e4e37e0b50a695`。
-- Debug artifact：`17089771699`，164,049 bytes；SHA-256 `145b3c32d5bc97091f9bb1b0c9d5ab1d63f2bebc28ca77feb33f1dd1f749ddcf`。
+- IMPLEMENT_DETAIL.md：從最後一份乾淨 single-copy snapshot（commit `c6e83c5`，1,061 lines）還原其完整技術章節，移除重複 §§1–3；保留原有唯一章節，再更新 runtime／CI／inventory，補 §20.14 完整 thighSurface。五個禁止的 `\operatorname` 數學表示改成 min/max、向量範數及帽號單位化，明定零向量 fallback。
+- IMPLEMENT_PLAN.md：保留架構、階段、gate、驗收矩陣與初始 build failure 歷史；將 Phase 1 六個 slice 簡化為狀態與 cumulative check count，函式分支、domain、fixtures 和 artifact details 改由 IMPLEMENT_DETAIL §§20.8–20.14 集中記錄，避免重複。
+- SILK_REF.md：更新 target status pointer 與 §§15.1–15.6；新增 full thighSurface upper continuation index，特別區分 `inguinalRecess()` 與 `thighSurface()` 最後的 groin recess；修正 legacy normal formula 與 inline math delimiter，並把多行 display math 合併為單行但保留所有方程項。
+- TEMP_WORK_STATUS.txt：保留既有 recovery history，追加 Run #837、latest user log provenance、文件修復方法與下一步。
+- LAST_WORK_REPORT.md：本檔完整覆寫，不沿用上一份過期的 135-check 報告。
 
-CI 沒有啟動 application、沒有產生 `tests/debug.log`、也沒有執行 D3D12 scene／GPU visual regression。CI success 只證明目前 test suite 和 UCRT64 build/package gate 通過。
+## 6. 目前狀態與下一步
 
-## 5. 文件同步
+Phase 1 已通過 166 個 function-oracle／invalid-input checks，覆蓋 profile、leg cross-section、pelvicSurface、halfPelvis 與完整 thighSurface。尚缺 `legOpening`／course mapping、`archOffsets`、`legPoint()`／`legSectionPoint()`、tights support／geometry、rise／stitches、mesh topology 及 scene rendering。
 
-更新 IMPLEMENT_PLAN.md 的 source inventory 與 Phase 1 第五 slice／Run #833；更新 IMPLEMENT_DETAIL.md 的 source inventory、累計 135 checks、§20.4 CI 摘要與新增 §20.13；更新 SILK_REF.md 的 §20.8–§20.13 指標、§15.3／§15.4 累計狀態及 §15.5 halfPelvis 索引，並在最終 QA 修正 IMPLEMENT_DETAIL／SILK_REF 的 section cross-reference；TEMP_WORK_STATUS.txt 已追加 Run #833 完成資料、artifact hashes、CI／debug.log provenance 與下一步。此檔 `LAST_WORK_REPORT.md` 已完整清空並以本次工作重寫。
-
-## 6. 現況與下一步
-
-Phase 1 geometry function-oracle suite 目前 135 checks，涵蓋 profile、leg cross-section primitives、thighSurface pre-pelvis base、pelvicSurface 與 halfPelvis。尚未完成 `thighSurface()` upper blend／saddle／adductor／groin recess、`legPoint()`／`legSectionPoint()`、tights support／mesh、skin／skirt geometry、scene rendering、HLSL／DXIL／PSO、Picking、camera、GPU simulation 或 GPU timestamps。Phase 1 gate 仍開啟。
-
-下一小工作應完整移植並 fixture-test HTML `thighSurface()` 的上段分支；再實作 `legPoint()`／`legSectionPoint()` 和 tights support／geometry。只有幾何與 mesh chart 可驗證後，才接 D3D12 buffers、root signature／PSO、shader 與實際貼圖材質。這樣才能避免 placeholder mesh 偏離 HTML 的 pelvis／thigh／rise 接合結果。
+下一個小單位先移植 `cutHeight()` 與 course mapping 的固定曲線／邊界語意，再建立 `archOffsets` 所需資料，接續 `legPoint()`／`legSectionPoint()`；不可略過 HTML 中間的 anterior／posterior fairing、seat、fold、gap 順序而直接造 mesh。完成 geometry topology 後再建立 D3D12 buffers、root signature／PSO、shader、texture 與 draw path。
