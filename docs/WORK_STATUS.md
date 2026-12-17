@@ -66,3 +66,5 @@ WORK STATUS
 - 註明 foundation branch 舊 frame order／contact approximation 只是歷史實作，不可覆蓋本 branch HTML semantics；增加 HTML operation 到 native target function 的映射表。
 - 更新 Plan §15 與 Detail §0.4 索引；沒有重排原 H2 主章節或既有章節，沒有修改 C/HLSL、assets、build scripts。
 - 本次僅規格文件變更；未執行 UCRT build、shader compile、D3D11 runtime、WARP、visual comparison、CPU/GPU regression 或 benchmark。`silk_*` 仍是 target contracts，不宣稱已實作或驗證。
+- 最終順序覆核：將初始化平行工作具名為 `silk_geometry_build_body`／`silk_geometry_build_leg` 與 `silk_geometry_build_stocking`；依 `silk.html:animate(ms)` 將 body swing transform／world matrix 調整到 post-substep patch strain／normals 更新之前，再執行 yarn-shadow dirty update 與 render。
+- 回讀 GitHub branch 上的 Plan、Detail、WORK_STATUS、WORK_PROMPT、silk.html、SILK_REF 與 HOSIERY 文件；確認新舊章節錨點、函式索引、Mermaid fence 成對，Plan／Detail 原 H2 主章節仍在原位置。
