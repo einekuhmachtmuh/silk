@@ -1201,6 +1201,180 @@ static int silk_test_geometry_stocking_mesh(void)
 	return 1;
 }
 
+static int silk_test_geometry_pelvic_saddle_rail(
+	const SilkProfileSet *profiles,
+	const SilkArchOffsetLookup *arch_offsets,
+	const SilkTightsCourseMap *course_map,
+	double theta,
+	size_t source_row,
+	int side,
+	SilkVec3 *result)
+{
+	const double pi = acos(-1.0);
+	const double tau = 2.0 * pi;
+	double u = 0.5 + atan2((double)side * cos(theta), sin(theta)) / tau;
+	SilkTightsCourse course;
+
+	if (!isfinite(u) || u < 0.0 || u > 1.0 ||
+		!silk_geometry_sample_tights_course(
+			course_map,
+			(float)u,
+			(float)source_row / (float)SILK_GEOMETRY_LEG_GRID_ROWS,
+			side,
+			&course))
+	{
+		return 0;
+	}
+
+	return silk_geometry_sample_leg_point(
+		profiles,
+		arch_offsets,
+		(float)u,
+		course.height / 3.92f,
+		side,
+		0.0f,
+		result);
+}
+
+static int silk_test_geometry_pelvic_saddle_mesh(void)
+{
+	const size_t stride =
+		(size_t)SILK_GEOMETRY_PELVIC_SADDLE_COLUMNS + 1u;
+	const double pi = acos(-1.0);
+	const double saddle_angle = 0.75 * pi;
+	SilkProfileSet profiles = {0};
+	SilkArchOffsetLookup arch_offsets = {0};
+	SilkTightsCourseMap course_map = {0};
+	SilkGeometryMesh mesh = {0};
+	SilkGeometryMesh failed_mesh = {0};
+	SilkGeometryMesh occupied_mesh = {0};
+	SilkVec3 expected;
+	size_t index;
+	size_t row;
+	uint32_t expected_indices[6] = {0u, 18u, 1u, 0u, 17u, 18u};
+
+	SILK_TEST_CHECK(silk_profile_initialize(&profiles));
+	SILK_TEST_CHECK(silk_geometry_prepare_arch_offsets(&profiles, &arch_offsets));
+	SILK_TEST_CHECK(silk_geometry_prepare_tights_course_map(&course_map));
+
+	SILK_TEST_CHECK(!silk_geometry_build_pelvic_saddle_mesh(
+		NULL, &arch_offsets, &course_map, &failed_mesh));
+	SILK_TEST_CHECK(!silk_geometry_build_pelvic_saddle_mesh(
+		&profiles, NULL, &course_map, &failed_mesh));
+	SILK_TEST_CHECK(!silk_geometry_build_pelvic_saddle_mesh(
+		&profiles, &arch_offsets, NULL, &failed_mesh));
+	SILK_TEST_CHECK(!silk_geometry_build_pelvic_saddle_mesh(
+		&profiles, &arch_offsets, &course_map, NULL));
+	SILK_TEST_CHECK(failed_mesh.positions == NULL && failed_mesh.normals == NULL &&
+		failed_mesh.uvs == NULL && failed_mesh.indices == NULL &&
+		failed_mesh.vertex_count == 0u && failed_mesh.index_count == 0u &&
+		failed_mesh.side == 0);
+
+	occupied_mesh.side = 7;
+	SILK_TEST_CHECK(!silk_geometry_build_pelvic_saddle_mesh(
+		&profiles, &arch_offsets, &course_map, &occupied_mesh));
+	SILK_TEST_CHECK(occupied_mesh.side == 7 && occupied_mesh.positions == NULL &&
+		occupied_mesh.normals == NULL && occupied_mesh.uvs == NULL &&
+		occupied_mesh.indices == NULL);
+
+	SILK_TEST_CHECK(silk_geometry_build_pelvic_saddle_mesh(
+		&profiles, &arch_offsets, &course_map, &mesh));
+	SILK_TEST_CHECK(mesh.side == 0);
+	SILK_TEST_CHECK(mesh.vertex_count ==
+		(size_t)SILK_GEOMETRY_PELVIC_SADDLE_VERTEX_COUNT);
+	SILK_TEST_CHECK(mesh.index_count ==
+		(size_t)SILK_GEOMETRY_PELVIC_SADDLE_INDEX_COUNT);
+	SILK_TEST_CHECK(mesh.vertex_count == 867u && mesh.index_count == 4800u);
+	for (index = 0u; index < 6u; ++index)
+	{
+		SILK_TEST_CHECK(mesh.indices[index] == expected_indices[index]);
+	}
+	SILK_TEST_CHECK(mesh.uvs[0] == 0.0f && mesh.uvs[1] == 0.0f);
+	index = mesh.vertex_count - 1u;
+	SILK_TEST_CHECK(mesh.uvs[2u * index] == 1.0f &&
+		mesh.uvs[2u * index + 1u] == 1.0f);
+
+	/* The first and last section rows follow the + and - saddle rails. */
+	SILK_TEST_CHECK(silk_test_geometry_pelvic_saddle_rail(
+		&profiles, &arch_offsets, &course_map, saddle_angle,
+		SILK_GEOMETRY_LEG_SADDLE_END_ROW, -1, &expected));
+	index = 0u;
+	SILK_TEST_CHECK(silk_test_near(mesh.positions[index].x, expected.x, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(mesh.positions[index].y, expected.y, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(mesh.positions[index].z, expected.z, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_geometry_pelvic_saddle_rail(
+		&profiles, &arch_offsets, &course_map, -saddle_angle,
+		SILK_GEOMETRY_LEG_SADDLE_END_ROW, 1, &expected));
+	index = (size_t)SILK_GEOMETRY_PELVIC_SADDLE_ROWS * stride +
+		(size_t)SILK_GEOMETRY_PELVIC_SADDLE_COLUMNS;
+	SILK_TEST_CHECK(silk_test_near(mesh.positions[index].x, expected.x, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(mesh.positions[index].y, expected.y, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(mesh.positions[index].z, expected.z, 2.0e-6f));
+
+	/* The saddle floor joins the rail at both ends of its middle section. */
+	SILK_TEST_CHECK(silk_test_geometry_pelvic_saddle_rail(
+		&profiles, &arch_offsets, &course_map, saddle_angle,
+		SILK_GEOMETRY_LEG_SADDLE_START_ROW, -1, &expected));
+	index =
+		(size_t)SILK_GEOMETRY_PELVIC_SADDLE_SIDE_INTERVALS * stride;
+	SILK_TEST_CHECK(silk_test_near(mesh.positions[index].x, expected.x, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(mesh.positions[index].y, expected.y, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(mesh.positions[index].z, expected.z, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_geometry_pelvic_saddle_rail(
+		&profiles, &arch_offsets, &course_map, -saddle_angle,
+		SILK_GEOMETRY_LEG_SADDLE_START_ROW, 1, &expected));
+	index =
+		(size_t)(SILK_GEOMETRY_PELVIC_SADDLE_SIDE_INTERVALS +
+			SILK_GEOMETRY_PELVIC_SADDLE_INTERVALS) * stride +
+		(size_t)SILK_GEOMETRY_PELVIC_SADDLE_COLUMNS;
+	SILK_TEST_CHECK(silk_test_near(mesh.positions[index].x, expected.x, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(mesh.positions[index].y, expected.y, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(mesh.positions[index].z, expected.z, 2.0e-6f));
+
+	for (row = 0u; row <= (size_t)SILK_GEOMETRY_PELVIC_SADDLE_ROWS; ++row)
+	{
+		size_t first = row * stride;
+		size_t last = first + (size_t)SILK_GEOMETRY_PELVIC_SADDLE_COLUMNS;
+		SilkVec3 first_normal = mesh.normals[first];
+		SilkVec3 last_normal = mesh.normals[last];
+
+		SILK_TEST_CHECK(first_normal.x == last_normal.x &&
+			first_normal.y == last_normal.y && first_normal.z == last_normal.z);
+	}
+
+	for (index = 0u; index < mesh.vertex_count; ++index)
+	{
+		SilkVec3 position = mesh.positions[index];
+		SilkVec3 normal = mesh.normals[index];
+		double normal_length = sqrt(
+			(double)normal.x * (double)normal.x +
+			(double)normal.y * (double)normal.y +
+			(double)normal.z * (double)normal.z);
+		double dx = (double)position.x - (double)mesh.bounds_center.x;
+		double dy = (double)position.y - (double)mesh.bounds_center.y;
+		double dz = (double)position.z - (double)mesh.bounds_center.z;
+
+		SILK_TEST_CHECK(isfinite(position.x) && isfinite(position.y) && isfinite(position.z));
+		SILK_TEST_CHECK(isfinite(normal_length) &&
+			(normal_length < 1.0e-8 || fabs(normal_length - 1.0) < 2.0e-5));
+		SILK_TEST_CHECK(sqrt(dx * dx + dy * dy + dz * dz) <=
+			(double)mesh.bounds_radius + 1.0e-6);
+	}
+	for (index = 0u; index < mesh.index_count; ++index)
+	{
+		SILK_TEST_CHECK(mesh.indices[index] < mesh.vertex_count);
+	}
+
+	silk_geometry_destroy_mesh(&mesh);
+	silk_geometry_destroy_mesh(&failed_mesh);
+	silk_geometry_destroy_mesh(&occupied_mesh);
+	silk_geometry_destroy_mesh(NULL);
+	SILK_TEST_CHECK(mesh.positions == NULL && mesh.normals == NULL &&
+		mesh.uvs == NULL && mesh.indices == NULL && mesh.vertex_count == 0u &&
+		mesh.index_count == 0u && mesh.side == 0);
+	return 1;
+}
+
 int main(void)
 {
 	if (!silk_test_math_scalar_primitives() ||
@@ -1215,7 +1389,8 @@ int main(void)
 		!silk_test_geometry_tights_course_mapping() ||
 		!silk_test_geometry_tights_support() ||
 		!silk_test_geometry_leg_skin_mesh() ||
-		!silk_test_geometry_stocking_mesh())
+		!silk_test_geometry_stocking_mesh() ||
+		!silk_test_geometry_pelvic_saddle_mesh())
 		return 1;
 
 	printf("math/profile/geometry tests passed: %u assertions\n", silk_test_assertion_count);

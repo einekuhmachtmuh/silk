@@ -169,6 +169,20 @@ int silk_geometry_sample_tights_support(
 	((SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) * (SILK_GEOMETRY_LEG_GRID_ROWS + 1u))
 #define SILK_GEOMETRY_LEG_SADDLE_START_ROW 114u
 #define SILK_GEOMETRY_LEG_SADDLE_END_ROW 123u
+#define SILK_GEOMETRY_PELVIC_SADDLE_COLUMNS 16u
+#define SILK_GEOMETRY_PELVIC_SADDLE_INTERVALS \
+	(SILK_GEOMETRY_LEG_GRID_COLUMNS / 4u)
+#define SILK_GEOMETRY_PELVIC_SADDLE_SIDE_INTERVALS \
+	(SILK_GEOMETRY_LEG_SADDLE_END_ROW - SILK_GEOMETRY_LEG_SADDLE_START_ROW)
+#define SILK_GEOMETRY_PELVIC_SADDLE_ROWS \
+	(SILK_GEOMETRY_PELVIC_SADDLE_INTERVALS + \
+		2u * SILK_GEOMETRY_PELVIC_SADDLE_SIDE_INTERVALS)
+#define SILK_GEOMETRY_PELVIC_SADDLE_VERTEX_COUNT \
+	((SILK_GEOMETRY_PELVIC_SADDLE_COLUMNS + 1u) * \
+		(SILK_GEOMETRY_PELVIC_SADDLE_ROWS + 1u))
+#define SILK_GEOMETRY_PELVIC_SADDLE_INDEX_COUNT \
+	(SILK_GEOMETRY_PELVIC_SADDLE_COLUMNS * \
+		SILK_GEOMETRY_PELVIC_SADDLE_ROWS * 6u)
 #define SILK_GEOMETRY_RISE_BAND_COUNT 8u
 #define SILK_GEOMETRY_INVALID_RISE_ID UINT32_MAX
 #define SILK_GEOMETRY_RISE_STATION_COUNT \
@@ -187,7 +201,7 @@ typedef struct SilkGeometryMesh
 	size_t index_count;
 	SilkVec3 bounds_center;
 	float bounds_radius;
-	int side;
+	int side; /* -1/+1 for a leg chart; 0 for shared geometry. */
 } SilkGeometryMesh;
 
 typedef struct SilkStockingMesh
@@ -253,6 +267,13 @@ int silk_geometry_build_leg_skin_mesh(
 	const struct SilkProfileSet *profiles,
 	const SilkArchOffsetLookup *arch_offsets,
 	int side,
+	SilkGeometryMesh *result);
+
+/* Build the source pelvic saddle surface as a shared side=0 geometry owner. */
+int silk_geometry_build_pelvic_saddle_mesh(
+	const struct SilkProfileSet *profiles,
+	const SilkArchOffsetLookup *arch_offsets,
+	const SilkTightsCourseMap *course_map,
 	SilkGeometryMesh *result);
 
 void silk_geometry_destroy_mesh(SilkGeometryMesh *mesh);

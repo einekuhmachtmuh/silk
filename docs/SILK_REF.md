@@ -701,16 +701,17 @@ native 可以將 particle／patch update、裙布 PBD、normal reduction 或 pic
 
 ### 12.2 本 branch native implementation（native-d3d11-dev）
 
-- [Geometry API／mesh data contract](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.h)：scalar evaluators、arch lookup、prepared hosiery course map、leg skin chart 與 `SilkStockingMesh` rest-chart owners。
-- [Geometry implementation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c)：profile-driven scalar fields、legPoint／legSectionPoint、hosiery course／support evaluators、leg skin chart、saddle-section sampling 與 per-side hosiery rise mesh builder。
+- [Geometry API／mesh data contract](../src/geometry.h)：scalar evaluators、arch lookup、prepared hosiery course map、leg skin chart、pelvic saddle API 與 `SilkStockingMesh` rest-chart owners。
+- [Geometry implementation](../src/geometry.c)：profile-driven scalar fields、legPoint／legSectionPoint、hosiery course／support evaluators、leg skin chart、pelvic saddle mesh 與 per-side hosiery rise mesh builder。
 - [Hosiery course map preparation／UV-to-course evaluator](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c#L1411-L1500)：一次建立 leg-opening Hermite slopes，並重用 side-aware course／rise-height mapping。
 - [Hosiery tightsSupport evaluator](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c#L1502-L1825)：saddleRail／pelvicSurface、finite-difference normal、seam、anterior、overBrief 與 inguinal-recess source order；`±π` 浮點端點的單一 epsilon 誤差會夾回數學端點，以保留 U seam。
-- [Saddle-section sampling and hosiery rise mesh builder](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c#L2267-L2955)：每側 18,189 個 chart slots 與 104,928 個 indices；包含 source saddle cut、八條 bridge bands、rest wale、normal seam 與 bounds。Bridge 重用 cut-region slots。
-- [Canonical rise stitch graph and joined normals](../src/geometry.c#L2957)：實作位於 `geometry.c` lines 2957–3714；依量化 rest positions 建立 rise IDs、copy／adjacency／incident-face CSR ranges；initial normals 用 rest arrays，normal update 可接收 caller 的 current positions／normal arrays；仍未接入 scene／solver。
-- [Hosiery mesh destruction／owner release](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c#L2251)：釋放 hosiery mesh owner 並清零結構。
-- [Math／profile／geometry regression tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/math_test.c)：數值、skin／hosiery topology、bridge count／winding／UV、normal seam、rest wale、bounds、course mapping 與 ownership fixtures。最新人工 compile log 的 test／debug／release commands 均在 bridge position assertion 失敗，沒有完成 app compile/package／PE audit；該 assertion 已改為查最後一層 bridge band，但尚未重跑。本輪 stitch graph 尚無新增 regression fixtures，也未編譯或測試。
+- [Saddle-section sampling and hosiery rise mesh builder](../src/geometry.c)：每側 18,189 個 chart slots 與 104,928 個 indices；包含 source saddle cut、八條 bridge bands、rest wale、normal seam 與 bounds。Bridge 重用 cut-region slots。
+- [Pelvic saddle mesh builder](../src/geometry.c)：獨立共享 side=0 owner，依 source section order 建立網格並保留反轉 winding、面積加權 normals、column-edge normal seam 與 bounds。專屬 fixtures 及 UCRT debug／release regression、package／PE import audit 已通過；尚未接入 scene。
+- [Canonical rise stitch graph and joined normals](../src/geometry.c)：依量化 rest positions 建立 rise IDs、copy／adjacency／incident-face CSR ranges；initial normals 用 rest arrays，normal update 可接收 caller 的 current positions／normal arrays；仍未接入 scene／solver。
+- [Hosiery mesh destruction／owner release](../src/geometry.c)：釋放 hosiery mesh owner 並清零結構。
+- [Math／profile／geometry regression tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/math_test.c)：數值、skin／hosiery topology、bridge count／winding／UV、normal seam、rest wale、bounds、course mapping、ownership 與 pelvic saddle fixtures。當前人工 `tests/compile.log` 保留 357,094 assertions 的舊結果；本次新增 fixture 後，UCRT debug／release 均為 364,586 assertions PASS，app build、package 與 PE import audit 通過並 clean。`tests/debug.log` 的 599-frame FL 11_1 session 是較早 runtime 基線，未在本次重新執行；stitch graph 仍無專屬 fixtures。
 
-目前 native code 已可建立左右 hosiery meshes、八條 rise bridge bands 與 canonical stitch graph／joined normals API。Graph 尚未接入 `tightsGeometry` scene／solver；其 regression 驗收亦未完成。函式／module 尚未出現在此清單者，不可從 foundation 參考碼推定為已移植。
+目前 native code 已可建立左右 hosiery meshes、八條 rise bridge bands、canonical stitch graph API 與獨立 pelvic saddle mesh。Graph 與 saddle 尚未接入 scene／solver；saddle mesh 的新增 fixtures 與 UCRT debug／release build 已通過，但 graph 專屬 regression 驗收仍未完成。函式／module 尚未出現在此清單者，不可從 foundation 參考碼推定為已移植。
 
 ### 12.3 native-d3d11-foundation native source（reference only）
 
