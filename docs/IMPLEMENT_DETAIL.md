@@ -561,28 +561,28 @@ $$N_f=\widehat{N-slope}$$
 
 令 F 為 dermis texture 細座標 RGB，B 為低頻座標 RGB，G 為 grain texture RGB。細座標 C=(u·tiles,1.55y)+offset+0.023(sin(2az+2.6y),cos(az+3.2y))；低頻座標 W=(u,0.61y)+0.37offset；az=2πu，y 是 body-local height。這是來源 shader 的雙頻輸入，不是物理皮膚層厚度。
 
-$blood=0.98(F_r-0.50)+0.78(B_r-0.50)+warmth$
+$$blood=0.98(F_r-0.50)+0.78(B_r-0.50)+warmth$$
 
-$pigment=0.69(F_g-0.50)+0.42(B_g-0.50),\quad follicle=\max(0,0.535-F_b)$
+$$pigment=0.69(F_g-0.50)+0.42(B_g-0.50),\quad follicle=\max(0,0.535-F_b)$$
 
 albedo 從 (0.931,0.745,0.660) 開始，依序加 blood·(0.044,-0.076,-0.059)，減 pigment·(0.084,0.110,0.099)，再加 golden·(0.021,0.011,-0.044)-follicle·(0.19,0.23,0.20)。grain 再加入 (G_b-0.55)·0.025。局部 normal slope 為 (G_rg-0.502)·0.49-0.83·ridge；ridge 是 dermis 紋理沿 U/V 一個 texel 的 B-channel 前向差分。slope 在 tangent／bitangent frame 內擾動 outward normal 後再單位化。roughness 為 clamp(0.48+dryness+0.23(F_b-0.52)+0.14(B_g-0.5),0.37,0.64)。
 
 Skin specular 使用來源的簡化 dielectric microfacet lobe。令 H=normalize(V+L)、n_l=max(N·L,0)、n_v=max(N·V,0.025)、n_h=max(N·H,0)、a²=roughness⁴+0.017、q=n_h²(a²-1)+1：
 
-$D=\frac{a^2}{\pi q^2},\quad Vis=\frac{0.5}{\max(0.001,n_v\sqrt{n_l^2(1-a^2)+a^2}+n_l\sqrt{n_v^2(1-a^2)+a^2})}$
+$$D=\frac{a^2}{\pi q^2},\quad Vis=\frac{0.5}{\max(0.001,n_v\sqrt{n_l^2(1-a^2)+a^2}+n_l\sqrt{n_v^2(1-a^2)+a^2})}$$
 
-$F=0.031+0.969(1-\operatorname{clamp}(V\cdot H,0,1))^5,\quad specular=D\cdot Vis\cdot F\cdot n_l$
+$$F=0.031+0.969(1-\min(1,\max(0,V\cdot H)))^5,\quad specular=D\cdot Vis\cdot F\cdot n_l$$
 
-此處公式中的 clamp 只作數學縮寫，文件其他處需以明確 min/max 表達。這是來源 shader 的經驗式，不宣稱採用完整且能量守恆的通用 BRDF。Diffuse、scatter、back-light wrap、edge light、fill、cavity 依來源係數逐項保留；不可把 skin reflection 合併成單一 Blinn-Phong 高光後宣稱等價。
+此 lobe 僅是來源 shader 的簡化視覺項。這是來源 shader 的經驗式，不宣稱採用完整且能量守恆的通用 BRDF。Diffuse、scatter、back-light wrap、edge light、fill、cavity 依來源係數逐項保留；不可把 skin reflection 合併成單一 Blinn-Phong 高光後宣稱等價。
 
-hemLight 使用 edge texture 的 192 angular bins：az=atan2(x,z+0.048)/(2π)，取樣得 edge.rg，hem=2.1+1.9·edge.r，air=min(0.55,max(0,1.95·edge.g-| (x,z+0.048) |))，below=hem-y。低區 legacy 與高區 opening 依來源 smoothstep 混合。HLSL smoothstep(a,b,x) 的定義為 t=min(1,max(0,(x-a)/(b-a)))、結果 t²(3-2t)，且要求 a<b。seatCavity 與 seatContact 也是 body-local contact shading；它們不能取代 §7.9 的完整 yarn depth shadow。
+hemLight 使用 edge texture 的 192 angular bins：az=atan2(x,z+0.048)/(2π)，取樣得 edge.rg，hem=2.1+1.9·edge.r，air=min(0.55,max(0,1.95·edge.g-√(x²+(z+0.048)²)))，below=hem-y。低區 legacy 與高區 opening 依來源 smoothstep 混合。HLSL smoothstep(a,b,x) 的定義為 t=min(1,max(0,(x-a)/(b-a)))、結果 t²(3-2t)，且要求 a<b。seatCavity 與 seatContact 也是 body-local contact shading；它們不能取代 §7.9 的完整 yarn depth shadow。
 
 **Stocking VS／PS 的幾何與 shading 資料**
 
 - Stocking VS 的 SV_VertexID 對應 particle ID；由 grid_stride=(grid_u+1)(grid_v+1) 分解 leg／row／column，從相鄰 particle 取得 current/rest across 與 vertical tangent。一般 grid normal 候選為 normalize(across×vertical)；若有 rise stitch face list，改以相同 stitch ID 的 incident deformed face cross-product sum 取得 canonical normal，避免 UV seam 兩側法線分裂。零長度或面積接近零時回退至可用 rest/grid normal。
 - 一般 patch stretch 先計算 areaRatio=|across×vertical|/max(10⁻⁶,|restAcross×restVertical|)，axialRatio=max(|across|/max(10⁻⁴,|restAcross|),|vertical|/max(10⁻⁴,|restVertical|))。由 patch 橢圓距離取得 loadWeight=(1-d)^1.35，load 為 anchor displacement 長度；extension 為下式，最後限制在 [0,5]。
 
-$e=\min(5,\max(0,0.74\max(0,areaRatio-1)+0.42\max(0,axialRatio-1)+0.95\cdot load\cdot loadWeight\cdot smoothstep(0.50,1,areaRatio)))$
+$$e=\min(5,\max(0,0.74\max(0,areaRatio-1)+0.42\max(0,axialRatio-1)+0.95\cdot load\cdot loadWeight\cdot smoothstep(0.50,1,areaRatio)))$$
 
 - Rise mode 不使用單腿矩形 UV 估計，而沿 shared stitch adjacency 取有效 neighbor edge 的最大正伸長，再加 anchor load term。這是 foundation reference 的 vertex-time 方案；若改為 compute prepass，每個 canonical stitch node 只輸出一次，再把結果分發到所有 chart copies。
 - Pixel shader 的 band(phase) 是 cos(2πphase)·exp(-3.2·fwidth(phase)²)，用 screen footprint 衰減高頻條紋；fwidth 在 HLSL pixel shader 對應 |ddx(phase)|+|ddy(phase)| 的導數幅度語意。不得把該計算搬到 VS／CS 後仍假設得到相同 pixel derivative。
@@ -594,19 +594,19 @@ $e=\min(5,\max(0,0.74\max(0,areaRatio-1)+0.42\max(0,axialRatio-1)+0.95\cdot load
 
 Skirt VS 與 solid VS 共用 world_position、normal、UV contract；pile pass 的 source vertex position 沿 normal 外推 0.0048 model units。這是 overlay 幾何分離量，需在實際世界尺度及 depth precision 下驗證 z-fighting 和視覺 gap。
 
-$pileUV=(14u,2.6v)+0.058(\sin(2\pi(3u+0.71v)),\cos(2\pi(4u-0.67v)))$
+$$pileUV=(14u,2.6v)+0.058(\sin(2\pi(3u+0.71v)),\cos(2\pi(4u-0.67v)))$$
 
 Wool tile 在 pileUV 取樣；G channel 以 U/V 各偏移 1/512 texel 的差分建 slope，轉成 local across／along 方向並以 normal-0.46·pile·(slope_u·across+slope_v·along) 擾動 normal。低頻 loft 由另一組較低 tile frequency 取樣，marl 由 fibre R 與 loft 組成，tufts 由 chart-space periodic noise 產生。
 
-$light=0.48+0.49\max((N\cdot L+0.18)/1.18,0)+0.11\max(N\cdot L_2,0)$
+$$light=0.48+0.49\max((N\cdot L+0.18)/1.18,0)+0.11\max(N\cdot L_2,0)$$
 
-$grazing=(1-\min(1,|N\cdot V|))^2(0.27+0.73\max(N\cdot L,0))$
+$$grazing=(1-\min(1,|N\cdot V|))^2(0.27+0.73\max(N\cdot L,0))$$
 
 最後把 dye、marl、tufts、fibre B 與 pile grazing 依來源係數組合並乘 occlusion。這是 procedural flannel shading heuristic，不是纖維方向分布的物理 BSDF。
 
 Opaque skirt PS 使用 d=uv.y·1.36 與 p=frac(uv.x·18) 建立兩段 ribbon bands、selvage、groove AO；base yarn 在 dark/light ribbon 顏色間插值。Hem PS 另用 uv.y 的窄 band 和 pile flannel；waistband PS 以兩個 stitch bands 調制同一 wool model。Pile overlay alpha 為：
 
-$alpha=smoothstep(0.10,0.72,fibre_b)(0.23+0.65\cdot edge^2)(1-smoothstep(2.0,5.5,width))$
+$$alpha=smoothstep(0.10,0.72,fibre_b)(0.23+0.65\cdot edge^2)(1-smoothstep(2.0,5.5,width))$$
 
 其中 width=512·max(fwidth(uv.x),fwidth(uv.y))；alpha 小於 0.015 才 discard。Pile pass 必須配置正確 alpha blend/depth-write state，並確保 opaque skirt 已先畫。SV_IsFrontFace 翻轉 backside normal；不得只靠兩面共用同一個未翻轉 normal。
 
@@ -675,11 +675,11 @@ Face correction 若採 vertex-disjoint wavefront，reference 用一個 64-thread
 
 令 particle i 位移 d_i=p_i-p_i_rest，patch target 為 T，patch weight 為 w_i，四鄰接集合為 N(i)。來源 force 為：
 
-$F_i=k(w_iT-d_i)+c\sum_{j\in N(i)}(d_j-d_i)$
+$$F_i=k(w_iT-d_i)+c\sum_{j\in N(i)}(d_j-d_i)$$
 
 held 時 k=760、c=70、damping=34；release 時 elastic=0.65，k=180+100·0.65=245、c=110、damping=11.5+3(1-0.65)=12.55。每個 fixed step 依來源次序先讀取鄰居舊 displacement，再計算：
 
-$v_i^+=(v_i+F_i\Delta t)\exp(-\gamma\Delta t),\quad p_i^+=p_i^{rest}+d_i+v_i^+\Delta t$
+$$v_i^+=(v_i+F_i\Delta t)\exp(-\gamma\Delta t),\quad p_i^+=p_i^{rest}+d_i+v_i^+\Delta t$$
 
 GPU 必須 source SRV／destination UAV ping-pong；同一 Dispatch 不能在寫 p_i^+ 後讓相鄰 thread 讀到它，否則從舊狀態 gather 變成非確定的部分 in-place update。
 
@@ -693,7 +693,7 @@ Rise patch 以 canonical stitch ID 做 BFS，不是單腿 UV rectangle。每個 
 
 每條腿 collider table 有 257 height rows，每 row 有 center 及 129 angle samples。令 shift=stanceHeight(y,leg)，h=min(255.99999,max(0,(y-shift)/3.92·256))、row=floor(h)、t=h-row。Center 由 row 與 row+1 線性插值。令 dx=x-centerX、dz=z-centerZ、r=√(dx²+dz²)：
 
-$a=\min(128,\max(0,(\operatorname{atan2}(dx,dz)/(2\pi)+0.5)\cdot128)),\quad i=\min(127,\lfloor a\rfloor),\quad q=a-i$
+$$a=\min(128,\max(0,(atan2(dx,dz)/(2\pi)+0.5)\cdot128)),\quad i=\min(127,\lfloor a\rfloor),\quad q=a-i$$
 
 各 height row 先對 radial[i] 與 radial[i+1] 依 q 插值，再按 t 混合。Surface radius 加 own padding 0.005 或 peer padding 0.010。若 r 小於 surface radius，沿 radial 方向將 x/z 推回 surface radius。r 近零時不得除零；用碰撞前 previous_xz 建立 fallback radial direction。Peer collision 若 previous direction 與目前 delta 指向反側，也採 previous direction，避免節點穿過對側表面。Collider row bound 先作 broad-phase；超出 bound 時不做 radial lookup。
 
