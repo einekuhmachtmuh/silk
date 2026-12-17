@@ -86,6 +86,26 @@ static const float silk_profile_thigh_arch_values[SILK_PROFILE_THIGH_ARCH_POINT_
 	0.000f, 0.000f, 0.000f
 };
 
+/* Source: silk.html seatSections; columns are peak, inset and lateral breadth. */
+static const float silk_profile_seat_landmark_x[SILK_PROFILE_SEAT_POINT_COUNT] = {
+	2.94f, 3.00f, 3.065f, 3.16f, 3.28f, 3.40f,
+	3.47f, 3.56f, 3.68f, 3.81f, 3.92f
+};
+
+static const float silk_profile_seat_values[SILK_PROFILE_SEAT_POINT_COUNT * SILK_PROFILE_SEAT_COLUMN_COUNT] = {
+	0.441f, 0.214f, 0.159f,
+	0.456f, 0.236f, 0.156f,
+	0.508f, 0.267f, 0.151f,
+	0.568f, 0.279f, 0.146f,
+	0.620f, 0.242f, 0.136f,
+	0.650f, 0.202f, 0.123f,
+	0.654f, 0.180f, 0.119f,
+	0.644f, 0.152f, 0.122f,
+	0.605f, 0.112f, 0.133f,
+	0.536f, 0.078f, 0.148f,
+	0.476f, 0.052f, 0.159f
+};
+
 int silk_profile_initialize(SilkProfileSet *profiles)
 {
 	SilkProfileSet initialized_profiles;
@@ -116,6 +136,14 @@ int silk_profile_initialize(SilkProfileSet *profiles)
 			SILK_PROFILE_THIGH_ARCH_POINT_COUNT,
 			SILK_PROFILE_THIGH_ARCH_COLUMN_COUNT,
 			initialized_profiles.thigh_arch_slopes))
+		return 0;
+
+	if (!silk_geometry_build_curve_slopes(
+			silk_profile_seat_landmark_x,
+			silk_profile_seat_values,
+			SILK_PROFILE_SEAT_POINT_COUNT,
+			SILK_PROFILE_SEAT_COLUMN_COUNT,
+			initialized_profiles.seat_slopes))
 		return 0;
 
 	initialized_profiles.initialized = 1;
@@ -167,6 +195,22 @@ int silk_profile_get_thigh_arch_curve(const SilkProfileSet *profiles, SilkCurveV
 	view.slopes = profiles->thigh_arch_slopes;
 	view.point_count = SILK_PROFILE_THIGH_ARCH_POINT_COUNT;
 	view.column_count = SILK_PROFILE_THIGH_ARCH_COLUMN_COUNT;
+	*curve = view;
+	return 1;
+}
+
+int silk_profile_get_seat_curve(const SilkProfileSet *profiles, SilkCurveView *curve)
+{
+	SilkCurveView view;
+
+	if (profiles == NULL || curve == NULL || profiles->initialized != 1)
+		return 0;
+
+	view.landmark_x = silk_profile_seat_landmark_x;
+	view.values = silk_profile_seat_values;
+	view.slopes = profiles->seat_slopes;
+	view.point_count = SILK_PROFILE_SEAT_POINT_COUNT;
+	view.column_count = SILK_PROFILE_SEAT_COLUMN_COUNT;
 	*curve = view;
 	return 1;
 }

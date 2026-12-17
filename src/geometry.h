@@ -105,4 +105,24 @@ int silk_geometry_sample_arch_offset(
 	float angle_radians,
 	float *result);
 
+/* Full source-ordered leg surface correction; arch offsets must be prepared first. */
+int silk_geometry_sample_leg_point(
+	const struct SilkProfileSet *profiles,
+	const SilkArchOffsetLookup *arch_offsets,
+	float u,
+	float v,
+	int side,
+	float gap,
+	SilkVec3 *result);
+
+/* Invert the leg surface to a body-local height slice using at most six iterations. */
+int silk_geometry_sample_leg_section_point(
+	const struct SilkProfileSet *profiles,
+	const SilkArchOffsetLookup *arch_offsets,
+	float u,
+	float y,
+	int side,
+	float gap,
+	SilkVec3 *result);
+
 #endif

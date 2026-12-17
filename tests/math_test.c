@@ -362,6 +362,83 @@ static int silk_test_geometry_thigh_surface_and_arch_offsets(void)
 	return 1;
 }
 
+
+static int silk_test_geometry_leg_point_pipeline(void)
+{
+	SilkProfileSet profiles = {0};
+	SilkArchOffsetLookup arch_offsets = {0};
+	SilkArchOffsetLookup invalid_lookup = {0};
+	SilkCurveView seat_curve;
+	SilkVec3 point;
+	float sample = -1.0f;
+
+	SILK_TEST_CHECK(silk_profile_initialize(&profiles));
+	SILK_TEST_CHECK(silk_profile_get_seat_curve(&profiles, &seat_curve));
+	SILK_TEST_CHECK(seat_curve.point_count == SILK_PROFILE_SEAT_POINT_COUNT);
+	SILK_TEST_CHECK(seat_curve.column_count == SILK_PROFILE_SEAT_COLUMN_COUNT);
+	SILK_TEST_CHECK(silk_geometry_sample_curve(&seat_curve, 3.16f, SILK_SEAT_PROFILE_PEAK, &sample));
+	SILK_TEST_CHECK(silk_test_near(sample, 0.568f, 1.0e-7f));
+	SILK_TEST_CHECK(silk_geometry_sample_curve(&seat_curve, 3.16f, SILK_SEAT_PROFILE_INSET, &sample));
+	SILK_TEST_CHECK(silk_test_near(sample, 0.279f, 1.0e-7f));
+	SILK_TEST_CHECK(silk_geometry_sample_curve(&seat_curve, 3.16f, SILK_SEAT_PROFILE_BREADTH, &sample));
+	SILK_TEST_CHECK(silk_test_near(sample, 0.146f, 1.0e-7f));
+
+	SILK_TEST_CHECK(silk_geometry_prepare_arch_offsets(&profiles, &arch_offsets));
+
+	SILK_TEST_CHECK(silk_geometry_sample_leg_point(
+		&profiles, &arch_offsets, 0.25f, 1.5f / 3.92f, 1, 0.0f, &point));
+	SILK_TEST_CHECK(silk_test_near(point.x, 0.13905494f, 2.0e-5f));
+	SILK_TEST_CHECK(silk_test_near(point.y, 1.5f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(point.z, 0.0535f, 2.0e-5f));
+
+	SILK_TEST_CHECK(silk_geometry_sample_leg_point(
+		&profiles, &arch_offsets, 0.25f, 3.30f / 3.92f, 1, 0.0f, &point));
+	SILK_TEST_CHECK(silk_test_near(point.x, 0.01985135f, 3.0e-5f));
+	SILK_TEST_CHECK(silk_test_near(point.y, 3.30004923f, 3.0e-5f));
+	SILK_TEST_CHECK(silk_test_near(point.z, -0.03069007f, 3.0e-5f));
+
+	SILK_TEST_CHECK(silk_geometry_sample_leg_point(
+		&profiles, &arch_offsets, 0.5f, 3.30f / 3.92f, 1, 0.0f, &point));
+	SILK_TEST_CHECK(silk_test_near(point.x, 0.43325022f, 5.0e-5f));
+	SILK_TEST_CHECK(silk_test_near(point.y, 3.30000006f, 5.0e-5f));
+	SILK_TEST_CHECK(silk_test_near(point.z, 0.38826970f, 5.0e-5f));
+
+	SILK_TEST_CHECK(silk_geometry_sample_leg_point(
+		&profiles, &arch_offsets, 0.04f, 3.40f / 3.92f, 1, 0.0f, &point));
+	SILK_TEST_CHECK(silk_test_near(point.x, 0.30598156f, 1.0e-4f));
+	SILK_TEST_CHECK(silk_test_near(point.y, 3.39960663f, 1.0e-4f));
+	SILK_TEST_CHECK(silk_test_near(point.z, -0.64945780f, 1.0e-4f));
+
+	SILK_TEST_CHECK(silk_geometry_sample_leg_point(
+		&profiles, &arch_offsets, 0.25f, 3.30f / 3.92f, 1, 0.025f, &point));
+	SILK_TEST_CHECK(silk_test_near(point.x, 0.03821543f, 5.0e-5f));
+	SILK_TEST_CHECK(silk_test_near(point.y, 3.30004923f, 5.0e-5f));
+	SILK_TEST_CHECK(silk_test_near(point.z, -0.01372656f, 5.0e-5f));
+
+	SILK_TEST_CHECK(silk_geometry_sample_leg_section_point(
+		&profiles, &arch_offsets, 0.75f, 3.0f, -1, 0.0f, &point));
+	SILK_TEST_CHECK(silk_test_near(point.x, -0.04400255f, 1.0e-4f));
+	SILK_TEST_CHECK(silk_test_near(point.y, 3.00002922f, 1.0e-4f));
+	SILK_TEST_CHECK(silk_test_near(point.z, -0.02223637f, 1.0e-4f));
+
+	point.x = 11.0f;
+	point.y = 12.0f;
+	point.z = 13.0f;
+	SILK_TEST_CHECK(!silk_geometry_sample_leg_point(
+		&profiles, &invalid_lookup, 0.25f, 3.30f / 3.92f, 1, 0.0f, &point));
+	SILK_TEST_CHECK(point.x == 11.0f && point.y == 12.0f && point.z == 13.0f);
+	SILK_TEST_CHECK(!silk_geometry_sample_leg_point(
+		&profiles, &arch_offsets, 0.25f, 3.30f / 3.92f, 0, 0.0f, &point));
+	SILK_TEST_CHECK(point.x == 11.0f && point.y == 12.0f && point.z == 13.0f);
+	SILK_TEST_CHECK(!silk_geometry_sample_leg_point(
+		&profiles, &arch_offsets, 0.25f, 3.30f / 3.92f, 1, NAN, &point));
+	SILK_TEST_CHECK(point.x == 11.0f && point.y == 12.0f && point.z == 13.0f);
+	SILK_TEST_CHECK(!silk_geometry_sample_leg_section_point(
+		&profiles, &arch_offsets, 0.75f, NAN, -1, 0.0f, &point));
+	SILK_TEST_CHECK(point.x == 11.0f && point.y == 12.0f && point.z == 13.0f);
+	return 1;
+}
+
 int main(void)
 {
 	if (!silk_test_math_scalar_primitives() ||
@@ -371,7 +448,8 @@ int main(void)
 		!silk_test_geometry_curve_rejects_invalid_input() ||
 		!silk_test_profile_tables() ||
 		!silk_test_geometry_profile_driven_surfaces() ||
-		!silk_test_geometry_thigh_surface_and_arch_offsets())
+		!silk_test_geometry_thigh_surface_and_arch_offsets() ||
+		!silk_test_geometry_leg_point_pipeline())
 		return 1;
 
 	printf("math/profile/geometry tests passed: %u assertions\n", silk_test_assertion_count);
