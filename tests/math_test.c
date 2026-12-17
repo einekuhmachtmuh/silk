@@ -1452,6 +1452,7 @@ static int silk_test_geometry_briefs_surface(void)
 		-edge_angle, -1, 1.0f, &last));
 	SILK_TEST_CHECK(last.y > first.y + 0.1f);
 
+	result = preserved;
 	SILK_TEST_CHECK(!silk_geometry_sample_briefs_surface(
 		NULL, &course_map, &left_skin, &right_skin, 0.0f, -1, 0.5f, &result));
 	SILK_TEST_CHECK(result.x == preserved.x &&
