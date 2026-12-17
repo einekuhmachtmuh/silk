@@ -50,6 +50,26 @@ static const float silk_geometry_thigh_arch[][4] = {
 #define SILK_GEOMETRY_PI 3.14159265358979323846f
 #define SILK_GEOMETRY_THIGH_BASE_MAX_HEIGHT 2.48f
 
+static const float silk_geometry_torso_sections[][4] = {
+	{2.86f, .852f, .409f, -.450f},
+	{2.98f, .867f, .411f, -.507f},
+	{3.12f, .878f, .411f, -.567f},
+	{3.26f, .876f, .410f, -.612f},
+	{3.39f, .861f, .407f, -.633f},
+	{3.51f, .839f, .407f, -.632f},
+	{3.65f, .798f, .413f, -.597f},
+	{3.80f, .745f, .427f, -.545f},
+	{3.92f, .700f, .436f, -.456f},
+	{4.01f, .652f, .432f, -.365f},
+	{4.115f, .602f, .417f, -.308f},
+	{4.187f, .566f, .405f, -.291f},
+	{4.32f, .521f, .389f, -.286f},
+	{4.395f, .515f, .385f, -.290f}
+};
+
+#define SILK_GEOMETRY_TORSO_ROW_COUNT (sizeof(silk_geometry_torso_sections) / sizeof(silk_geometry_torso_sections[0]))
+#define SILK_GEOMETRY_TORSO_ROW_STRIDE (sizeof(silk_geometry_torso_sections[0]) / sizeof(silk_geometry_torso_sections[0][0]))
+
 static float silk_geometry_curve_tangent(
 	const float *rows,
 	size_t row_stride,
@@ -500,6 +520,105 @@ int silk_geometry_calculate_thigh_surface_base(float u, float height, int side, 
 
 	point->x = position_x;
 	point->y = position_y;
+	point->z = position_z;
+	return 1;
+}
+
+int silk_geometry_calculate_pelvic_surface(float height, float sine, float cosine, SilkGeometryPoint *point)
+{
+	float torso_width;
+	float torso_front;
+	float torso_back;
+	float position_x;
+	float absolute_x;
+	float middle;
+	float depth;
+	float anterior;
+	float posterior;
+	float shaped;
+	float fold_height;
+	float seat;
+	float cheek;
+	float groove;
+	float sacrum;
+	float back_arc;
+	float belly;
+	float iliac;
+	float position_z;
+
+	if (point == NULL)
+	{
+		return 0;
+	}
+	point->x = 0.0f;
+	point->y = 0.0f;
+	point->z = 0.0f;
+
+	if (!isfinite(height) || !isfinite(sine) || !isfinite(cosine) ||
+		sine < -1.0f || sine > 1.0f || cosine < -1.0f || cosine > 1.0f ||
+		!silk_geometry_sample_static_curve(
+			&silk_geometry_torso_sections[0][0],
+			SILK_GEOMETRY_TORSO_ROW_COUNT,
+			SILK_GEOMETRY_TORSO_ROW_STRIDE,
+			1u,
+			height,
+			&torso_width) ||
+		!silk_geometry_sample_static_curve(
+			&silk_geometry_torso_sections[0][0],
+			SILK_GEOMETRY_TORSO_ROW_COUNT,
+			SILK_GEOMETRY_TORSO_ROW_STRIDE,
+			2u,
+			height,
+			&torso_front) ||
+		!silk_geometry_sample_static_curve(
+			&silk_geometry_torso_sections[0][0],
+			SILK_GEOMETRY_TORSO_ROW_COUNT,
+			SILK_GEOMETRY_TORSO_ROW_STRIDE,
+			3u,
+			height,
+			&torso_back))
+	{
+		return 0;
+	}
+
+	position_x = torso_width * sine;
+	absolute_x = fabsf(position_x);
+	middle = 0.5f * (torso_front + torso_back);
+	depth = 0.5f * (torso_front - torso_back);
+	anterior = fmaxf(0.0f, cosine);
+	posterior = fmaxf(0.0f, -cosine);
+	shaped = 1.0f - silk_geometry_smoothstep(3.80f, 3.975f, height);
+
+	fold_height = 3.008f + 0.72f * powf(absolute_x - 0.275f, 2.0f) +
+				  0.035f * silk_geometry_gaussian_weight(absolute_x, 0.0f, 0.11f);
+	seat = silk_geometry_gaussian_weight(height, 3.38f, 0.52f) *
+		   silk_geometry_smoothstep(fold_height - 0.18f, fold_height + 0.14f, height);
+	cheek = 0.048f * silk_geometry_gaussian_weight(absolute_x, 0.34f, 0.32f) * seat;
+	groove = (0.148f * silk_geometry_gaussian_weight(height, 3.31f, 0.36f) +
+			  0.041f * silk_geometry_gaussian_weight(height, 3.65f, 0.33f)) *
+			 silk_geometry_gaussian_weight(
+				 position_x, 0.0f, 0.096f + 0.055f * silk_geometry_smoothstep(3.30f, 3.87f, height));
+	sacrum = 0.023f * silk_geometry_gaussian_weight(height, 3.99f, 0.24f) *
+				 silk_geometry_gaussian_weight(position_x, 0.0f, 0.091f) +
+			 0.008f * silk_geometry_gaussian_weight(height, 3.91f, 0.18f) *
+				 silk_geometry_gaussian_weight(absolute_x, 0.245f, 0.11f);
+	back_arc = powf(posterior, 1.0f - 0.27f * shaped);
+	belly = 0.030f * silk_geometry_gaussian_weight(position_x, 0.0f, 0.39f) *
+				silk_geometry_gaussian_weight(height, 3.86f, 0.33f) +
+			0.012f * silk_geometry_gaussian_weight(position_x, 0.0f, 0.30f) *
+				silk_geometry_gaussian_weight(height, 3.54f, 0.25f);
+	iliac = 0.023f * silk_geometry_gaussian_weight(absolute_x, 0.55f, 0.155f) *
+			silk_geometry_gaussian_weight(height, 4.00f, 0.25f);
+
+	position_z = middle + depth * (anterior - back_arc) +
+				 shaped * ((groove + sacrum - cheek) * posterior + (belly + iliac) * anterior);
+	if (!isfinite(position_x) || !isfinite(position_z))
+	{
+		return 0;
+	}
+
+	point->x = position_x;
+	point->y = height;
 	point->z = position_z;
 	return 1;
 }

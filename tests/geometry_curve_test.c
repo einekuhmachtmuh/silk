@@ -487,6 +487,124 @@ static void silk_test_geometry_thigh_surface_base_invalid_inputs(void)
 	}
 }
 
+
+static void silk_test_geometry_pelvic_surface_value(
+	const char *name,
+	float height,
+	float sine,
+	float cosine,
+	float expected_x,
+	float expected_y,
+	float expected_z,
+	float tolerance)
+{
+	SilkGeometryPoint point = {0.0f, 0.0f, 0.0f};
+	const int result = silk_geometry_calculate_pelvic_surface(height, sine, cosine, &point);
+
+	silk_geometry_curve_test_count++;
+	if (!result || !isfinite(point.x) || !isfinite(point.y) || !isfinite(point.z) ||
+		fabsf(point.x - expected_x) > tolerance || fabsf(point.y - expected_y) > tolerance ||
+		fabsf(point.z - expected_z) > tolerance)
+	{
+		fprintf(stderr,
+				"FAIL %s: expected (%.9g, %.9g, %.9g), got (%.9g, %.9g, %.9g), tolerance %.3g\n",
+				name,
+				expected_x,
+				expected_y,
+				expected_z,
+				point.x,
+				point.y,
+				point.z,
+				tolerance);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_test_geometry_pelvic_surface_rejected(
+	const char *name,
+	float height,
+	float sine,
+	float cosine)
+{
+	SilkGeometryPoint point = {123.0f, 123.0f, 123.0f};
+	const int result = silk_geometry_calculate_pelvic_surface(height, sine, cosine, &point);
+
+	silk_geometry_curve_test_count++;
+	if (result != 0 || point.x != 0.0f || point.y != 0.0f || point.z != 0.0f)
+	{
+		fprintf(stderr, "FAIL %s: invalid pelvic surface input was not rejected cleanly\n", name);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_test_geometry_pelvic_surface_samples(void)
+{
+	const float sqrt_half = 0.70710678118654752440f;
+	const float sqrt_three_quarters = 0.86602540378443864676f;
+	const float tolerance = 3e-5f;
+
+	silk_test_geometry_pelvic_surface_value(
+		"lower posterior centre", 3.00f, 0.0f, -1.0f, 0.0f, 3.00f, -.44620491f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"lower anterior centre", 3.00f, 0.0f, 1.0f, 0.0f, 3.00f, .41114666f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"lower right lateral", 3.00f, 1.0f, 0.0f, .86903550f, 3.00f, -.05252684f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"lower left lateral", 3.00f, -1.0f, 0.0f, -.86903550f, 3.00f, -.05252684f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"seat posterior centre", 3.38f, 0.0f, -1.0f, 0.0f, 3.38f, -.48478398f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"seat posterior left oblique", 3.38f, -.5f, -sqrt_three_quarters, -.43122243f, 3.38f, -.61929786f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"seat posterior right oblique", 3.38f, .5f, -sqrt_three_quarters, .43122243f, 3.38f, -.61929786f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"seat lateral", 3.38f, 1.0f, 0.0f, .86244486f, 3.38f, -.11287783f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"seat anterior centre", 3.38f, 0.0f, 1.0f, 0.0f, 3.38f, .41862617f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"sacrum posterior centre", 3.99f, 0.0f, -1.0f, 0.0f, 3.99f, -.38211806f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"sacrum anterior centre", 3.99f, 0.0f, 1.0f, 0.0f, 3.99f, .43331415f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"iliac lateral", 4.00f, 1.0f, 0.0f, .65718876f, 4.00f, .02988560f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"iliac oblique", 4.00f, sqrt_half, sqrt_half, .46470263f, 4.00f, .31469416f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"lower belly front", 3.86f, 0.0f, 1.0f, 0.0f, 3.86f, .45627837f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"lower belly left oblique", 3.86f, -sqrt_half, sqrt_half, -.51173113f, 3.86f, .30619719f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"lower belly right oblique", 3.86f, sqrt_half, sqrt_half, .51173113f, 3.86f, .30619719f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"upper lumbar posterior", 4.20f, 0.0f, -1.0f, 0.0f, 4.20f, -.29012641f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"upper lumbar lateral", 4.20f, 1.0f, 0.0f, .56058018f, 4.20f, .05651188f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"torso lower table endpoint", 2.86f, 0.0f, 1.0f, 0.0f, 2.86f, .40901043f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"torso upper table endpoint", 4.395f, 1.0f, 0.0f, .515f, 4.395f, .0475f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"torso lower endpoint clamp", 2.0f, 0.0f, 1.0f, 0.0f, 2.0f, .40901043f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"torso upper endpoint clamp", 4.5f, 1.0f, 0.0f, .515f, 4.5f, .0475f, tolerance);
+}
+
+static void silk_test_geometry_pelvic_surface_invalid_inputs(void)
+{
+	silk_test_geometry_pelvic_surface_rejected("pelvis non-finite height", NAN, 0.0f, 1.0f);
+	silk_test_geometry_pelvic_surface_rejected("pelvis non-finite sine", 3.38f, NAN, 1.0f);
+	silk_test_geometry_pelvic_surface_rejected("pelvis non-finite cosine", 3.38f, 0.0f, INFINITY);
+	silk_test_geometry_pelvic_surface_rejected("pelvis sine outside unit range", 3.38f, 1.001f, 0.0f);
+	silk_test_geometry_pelvic_surface_rejected("pelvis cosine outside unit range", 3.38f, 0.0f, -1.001f);
+
+	silk_geometry_curve_test_count++;
+	if (silk_geometry_calculate_pelvic_surface(3.38f, 0.0f, 1.0f, NULL) != 0)
+	{
+		fprintf(stderr, "FAIL null pelvic surface output\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
 int main(void)
 {
 	silk_geometry_curve_test_profile_samples();
@@ -497,6 +615,8 @@ int main(void)
 	silk_test_geometry_leg_cross_section_invalid_inputs();
 	silk_test_geometry_thigh_surface_base_samples();
 	silk_test_geometry_thigh_surface_base_invalid_inputs();
+	silk_test_geometry_pelvic_surface_samples();
+	silk_test_geometry_pelvic_surface_invalid_inputs();
 
 	if (silk_geometry_curve_test_failure_count != 0u)
 	{
