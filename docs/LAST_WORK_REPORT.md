@@ -43,7 +43,7 @@ CI 沒有啟動 application、沒有產生 `tests/debug.log`、也沒有執行 D
 
 ## 5. 文件同步
 
-更新 IMPLEMENT_PLAN.md 的 source inventory 與 Phase 1 第五 slice／Run #833；更新 IMPLEMENT_DETAIL.md 的 source inventory、累計 135 checks、§20.4 CI 摘要與新增 §20.13；更新 SILK_REF.md 的 §20.8–§20.13 指標、§15.3／§15.4 累計狀態及 §15.5 halfPelvis 索引；TEMP_WORK_STATUS.txt 已追加 Run #833 完成資料、artifact hashes、CI／debug.log provenance 與下一步。此檔 `LAST_WORK_REPORT.md` 已完整清空並以本次工作重寫。
+更新 IMPLEMENT_PLAN.md 的 source inventory 與 Phase 1 第五 slice／Run #833；更新 IMPLEMENT_DETAIL.md 的 source inventory、累計 135 checks、§20.4 CI 摘要與新增 §20.13；更新 SILK_REF.md 的 §20.8–§20.13 指標、§15.3／§15.4 累計狀態及 §15.5 halfPelvis 索引，並在最終 QA 修正 IMPLEMENT_DETAIL／SILK_REF 的 section cross-reference；TEMP_WORK_STATUS.txt 已追加 Run #833 完成資料、artifact hashes、CI／debug.log provenance 與下一步。此檔 `LAST_WORK_REPORT.md` 已完整清空並以本次工作重寫。
 
 ## 6. 現況與下一步
 

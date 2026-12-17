@@ -1032,7 +1032,7 @@ Canonical HTML blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`：
 
 `src/geometry.h` 宣告 `silk_geometry_calculate_half_pelvis(height,side,sine,cosine,point)`。函式先驗證輸入並把有效 output pointer 歸零。角度計算與 seam comparison 使用 double `atan2`，明確保留 HTML 的 `1e-8` allowance；主 angular branch 也以 double 計算 `phi`，最後把方向 components 轉成 float 並重用已驗證的 `silk_geometry_calculate_pelvic_surface()`。closure branch 直接取 posterior／anterior endpoints，使用 double interpolation，輸出 x=0、y=height。這樣避免用 float PI 常數或 float `atan2f` 改變 seam 分支判斷；結果座標仍受 native float／libm 與 HTML Number/double 的精度差影響。
 
-失敗條件包括 null output、side 不合法、非有限輸入、trig component 超出 [-1,1]，或底層 pelvic surface 計算失敗；若 output pointer 有效，失敗結果維持全零。Torso profile 欄位 endpoint clamp 沿用 `20.12` 的既有實作，輸出 y 則保留呼叫端傳入值。
+失敗條件包括 null output、side 不合法、非有限輸入、trig component 超出 [-1,1]，或底層 pelvic surface 計算失敗；若 output pointer 有效，失敗結果維持全零。Torso profile 欄位 endpoint clamp 沿用 §20.12 的既有實作，輸出 y 則保留呼叫端傳入值。
 
 #### Function-oracle tests and CI
 

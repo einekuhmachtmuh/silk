@@ -1546,4 +1546,4 @@ This primitive adds 22 double-precision HTML oracle point fixtures and 6 invalid
 | Sagittal closure | `silk.html` L39214-L39218 | Posterior／anterior sagittal endpoint interpolation at x=0 using `clamp(0.5+c/sqrt(2),0,1)` |
 | Numeric fixtures | Representative HTML outputs for both sides, seam and closure sectors | 16 coordinate fixtures plus 7 invalid-input checks in `tests/geometry_curve_test.c` |
 
-The halfPelvis primitive raises the cumulative C function-oracle suite from 112 to 135 checks and passed Windows UCRT64 Run #833. It does not implement the consuming `thighSurface()` upper blend, adductor/saddle correction, groin recess, `legPoint()`, `legSectionPoint()`, or tights mesh. See `IMPLEMENT_DETAIL.md` `20.13.
+The halfPelvis primitive raises the cumulative C function-oracle suite from 112 to 135 checks and passed Windows UCRT64 Run #833. It does not implement the consuming `thighSurface()` upper blend, adductor/saddle correction, groin recess, `legPoint()`, `legSectionPoint()`, or tights mesh. See `IMPLEMENT_DETAIL.md` §20.13.
