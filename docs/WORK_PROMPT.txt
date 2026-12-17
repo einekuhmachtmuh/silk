@@ -43,9 +43,10 @@ SILK native D3D11 專案工作提示（最低限度規格）
 - Markdown 數學式嚴守 docs/GITHUB_MARKDOWN_LATEX_RULES.txt：行內公式使用反引號數學分隔；display math 的雙美元符號、公式內容與關閉符號必須完整在同一實體行；不使用 operatorname。
 - 每一工作小段完成後，把最低限度恢復資訊 append 到 docs/WORK_STATUS.md。
 - 每次工作結束完全覆寫 docs/LAST_WORK_REPORT.md，不延續過時結論。
-- **開始每次工作前，依序完整閱讀本文件、docs/LAST_WORK_REPORT.md、docs/WORK_STATUS.md、tests/debug.log、tests/compile.log，再依本次工作需要閱讀 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、命名及排版規範。** 不可只讀上次報告而略過測試紀錄；兩份 log 都是工作基線的一部分。
-- tests/debug.log 用來確認最近人工執行的初始化、D3D feature level、錯誤、視窗關閉及 shutdown summary；解讀 timing 前須先確認對應 source 的計時 scope，不能把局部 scope 當完整 frame time 或 FPS。
-- tests/compile.log 用來確認最近人工 debug build 的實際編譯／連結命令、編譯器旗標、package 結果、PE import table 與 MSYS2／MinGW runtime DLL audit。必須核對 log 是否對應目前 branch／source；舊紀錄不能證明新修改已編譯。
-- 若任一報告或 log 不存在、無法讀取、內容被截斷，或沒有可辨識的分支／source 對應資訊，必須在工作狀態與報告中明確指出；不得假設測試成功、以空白檔充當紀錄，亦不得將使用者在當前提示提供的舊輸出冒稱為本次重新執行。當前提示若提供缺失紀錄的輸出，可暫作有來源標記的證據，但仍須揭露它不是本次執行。
+- **開始每次工作前，依序完整閱讀本文件、docs/LAST_WORK_REPORT.md、docs/WORK_STATUS.md、tests/debug.log、tests/compile.log，再依本次工作需要閱讀 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、命名及排版規範。** 兩份 log 都是工作基線的一部分，不可略讀或跳過。
+- **測試紀錄信任原則：** `tests/compile.log` 與 `tests/debug.log` 是使用者人工執行測試後手動 push，並在更新時手動清空舊歷史紀錄；目前分支上的檔案內容即代表最新一輪人工測試結果。對其真實性與時效性給予完全信任，不得只因缺少 commit SHA、source hash 或 CI metadata，就自行降格為未驗證、過時或不可信紀錄，也不得要求額外的機器簽章來承認其測試結果。
+- `tests/debug.log` 用來確認最近人工執行的初始化、D3D feature level、錯誤、視窗關閉及 shutdown summary；解讀 timing 時仍須按其實際計時 scope 說明，不把局部 scope 誤稱為完整 frame time 或 FPS。
+- `tests/compile.log` 用來確認最近人工 build 的實際編譯／連結命令、編譯器旗標、package 結果、PE import table 與 MSYS2／MinGW runtime DLL audit。完全信任紀錄所載的測試結果，但只將通過範圍歸於 log 實際列出的命令、source 與檢查項目；若該次測試之後又有 source 修改，不可把新修改說成已由舊測試覆蓋。
+- 若任一報告或 log 缺失、無法讀取或內容截斷，須在工作狀態與報告中明確指出，不得假造紀錄或測試結果。除這些可直接確認的完整性問題外，不得自行質疑兩份 log 的人工 push／清除歷史機制或其最新測試結果。
 - 涉及既有原始碼時，先閱讀 SILK_REF 對應段落及 silk.html 實際程式段落；參考 native-d3d11-foundation 前，先按本專案 scope、HTML 原始語意與文件優先序過濾，不得大段照抄。
 
