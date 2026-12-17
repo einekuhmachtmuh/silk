@@ -500,6 +500,8 @@ int silk_geometry_sample_adductor_width(
 }
 
 
+/* silk.html: (navelHeight - 0.149) - 0.023. */
+#define SILK_GEOMETRY_TIGHTS_TOP 4.015
 #define SILK_GEOMETRY_TORSO_HEIGHT 3.92
 #define SILK_GEOMETRY_MERGED_PELVIS 3.68
 #define SILK_GEOMETRY_ARCH_CENTER_Y 3.55
@@ -1404,6 +1406,85 @@ static int silk_geometry_sample_leg_course_offset(
 	}
 
 	*result = offset;
+	return 1;
+}
+
+int silk_geometry_sample_tights_course(
+	float u,
+	float v,
+	int side,
+	SilkTightsCourse *result)
+{
+	float leg_opening_slopes[SILK_GEOMETRY_LEG_OPENING_POINT_COUNT];
+	SilkCurveView leg_opening;
+	SilkTightsCourse temporary_result;
+	double angle;
+	double theta;
+	double course_offset;
+	double base_height;
+	double saddle_course;
+	double corrected_height;
+	double height;
+
+	if (result == NULL || !silk_math_is_finite_float(u) || !silk_math_is_finite_float(v) ||
+		u < 0.0f || u > 1.0f || v < 0.0f || v > 1.0f || (side != -1 && side != 1))
+	{
+		return 0;
+	}
+
+	if (!silk_geometry_build_curve_slopes(
+			silk_geometry_leg_opening_angles,
+			silk_geometry_leg_opening_heights,
+			SILK_GEOMETRY_LEG_OPENING_POINT_COUNT,
+			1u,
+			leg_opening_slopes))
+	{
+		return 0;
+	}
+	leg_opening_slopes[0] = 0.0f;
+	leg_opening_slopes[SILK_GEOMETRY_LEG_OPENING_POINT_COUNT - 1u] = 0.0f;
+	leg_opening.landmark_x = silk_geometry_leg_opening_angles;
+	leg_opening.values = silk_geometry_leg_opening_heights;
+	leg_opening.slopes = leg_opening_slopes;
+	leg_opening.point_count = SILK_GEOMETRY_LEG_OPENING_POINT_COUNT;
+	leg_opening.column_count = 1u;
+
+	angle = ((double)u - 0.5) * SILK_GEOMETRY_TAU;
+	theta = atan2(cos(angle), (double)side * sin(angle));
+	if (!isfinite(theta) ||
+		!silk_geometry_sample_leg_course_offset(&leg_opening, theta, &course_offset))
+	{
+		return 0;
+	}
+
+	base_height = (double)v * SILK_GEOMETRY_TORSO_HEIGHT;
+	saddle_course =
+		(double)SILK_GEOMETRY_LEG_SADDLE_START_ROW *
+		SILK_GEOMETRY_TORSO_HEIGHT /
+		(double)SILK_GEOMETRY_LEG_GRID_ROWS;
+	corrected_height = base_height + course_offset *
+		(1.0 - silk_geometry_smooth(0.0, 0.19, fabs(base_height - saddle_course)));
+	height = corrected_height +
+		(SILK_GEOMETRY_TIGHTS_TOP - SILK_GEOMETRY_TORSO_HEIGHT) *
+		silk_geometry_smooth(3.49, SILK_GEOMETRY_TORSO_HEIGHT, corrected_height);
+
+	if (!isfinite(height) || fabs(theta) > (double)FLT_MAX ||
+		fabs(course_offset) > (double)FLT_MAX || fabs(height) > (double)FLT_MAX)
+	{
+		return 0;
+	}
+
+	temporary_result.theta_radians = (float)theta;
+	temporary_result.course_offset = (float)course_offset;
+	temporary_result.height = (float)height;
+	if (!silk_math_is_finite_float(temporary_result.theta_radians) ||
+		!silk_math_is_finite_float(temporary_result.course_offset) ||
+		!silk_math_is_finite_float(temporary_result.height))
+	{
+		return 0;
+	}
+
+	*result = temporary_result;
 	return 1;
 }
 
