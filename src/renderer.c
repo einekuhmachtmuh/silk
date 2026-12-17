@@ -80,8 +80,8 @@ static int silk_renderer_create_device(SilkRenderer *renderer)
 	else
 	{
 		SILK_DEBUG_LOG("D3D11 threading caps: DriverConcurrentCreates=%u DriverCommandLists=%u; immediate context remains renderer-thread owned.\n",
-					   threading.DriverConcurrentCreates,
-					   threading.DriverCommandLists);
+					   (unsigned int)threading.DriverConcurrentCreates,
+					   (unsigned int)threading.DriverCommandLists);
 	}
 
 	hresult = ID3D11Device1_CheckFormatSupport(renderer->device, DXGI_FORMAT_R8G8B8A8_UNORM, &format_support);

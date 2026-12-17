@@ -14,20 +14,20 @@
 ### Build 與 packaging
 
 - 新增 `.clang-format`，使用 Tab 縮排及 Allman braces。
-- 新增 `scripts/build.sh`，只接受 `debug`、`release)、`clean` 三種模式；build 模式檢查 MSYS2 `UCRT64`、GCC target triple、`make` 與 `objdump)。
+- 新增 `scripts/build.sh`，只接受 `debug`、`release`、`clean` 三種模式；build 模式檢查 MSYS2 `UCRT64`、GCC target triple、`make` 與 `objdump`。
 - 新增 Makefile，將目前 C translation units 靜態連結為 `silk_native.exe`；debug／release 共用相同 source graph，debug 以 `SILK_DEBUG` 啟用診斷。
-- package 建立 exe 旁的單數 `shader/`、`textures/) 與 `tests/) 目錄。此階段尚無 shader CSO 或 texture files。PE audit 會列出 imports，並拒絕 MSYS2／MinGW runtime DLL 名稱；這是建置檢查規則，並非本次已實際執行的 audit 結果。
+- package 建立 exe 旁的單數 `shader/`、`textures/` 與 `tests/` 目錄。此階段尚無 shader CSO 或 texture files。PE audit 會列出 imports，並拒絕 MSYS2／MinGW runtime DLL 名稱；這是建置檢查規則，並非本次已實際執行的 audit 結果。
 
 ### Win32／D3D11.1 skeleton
 
 - 新增 `SilkApp` 與基本 Win32 window、message pump、minimize／resize state、QPC frame clock。
-- 新增 renderer device creation：只要求 `D3D_FEATURE_LEVEL_11_1)，不提供 FL 11_0 fallback；建立並取得 D3D11.1 device/context interfaces，檢查 threading capability 與 RGBA8 render-target format support。
+- 新增 renderer device creation：只要求 `D3D_FEATURE_LEVEL_11_1`，不提供 FL 11_0 fallback；建立並取得 D3D11.1 device/context interfaces，檢查 threading capability 與 RGBA8 render-target format support。
 - 新增 DXGI 1.2 flip-sequential swap chain、back-buffer RTV、frame-boundary resize、clear／Present 及 partial-initialization cleanup。
 - 目前畫面只是一個深色 clear frame。沒有 scene mesh、HLSL、texture、camera、picking、input drag 或 simulation。
 
 ### Diagnostics
 
-- Debug build 有 parent-console attach／console fallback、`tests/debug.log)、thread/timestamp log、QPC CPU scope aggregation 及一次性 shutdown summary。
+- Debug build 有 parent-console attach／console fallback、`tests/debug.log`、thread/timestamp log、QPC CPU scope aggregation 及一次性 shutdown summary。
 - Win32／D3D failure helper 會輸出 operation、HRESULT／Win32 code 與可取得的 system message。Renderer operation failure 會查詢 device removed reason。
 - GPU timestamp/disjoint ring 尚未建立；目前沒有 GPU passes 或可量測的 shader work。
 
@@ -47,6 +47,7 @@
 - 未執行 MinGW compile/link、PE import audit、Windows runtime、FL 11_1 hardware check、WARP、resize、Present、device-removed 或 shutdown 測試。
 - 未產生 executable、CSO、texture package 或 screenshot；沒有編譯／功能通過／視覺等價／效能改善的主張。
 - 本次只能確認 repository 寫入動作及後續 GitHub 讀回的 source/document 內容；C／Win32/D3D11 compile correctness 仍待 UCRT64 環境實測。
+- 寫入後的靜態複核另修正 D3D11 threading capability 的 `BOOL` 參數格式型別，將其明確轉為 `unsigned int` 以符合 `%u`；此為避免 `-Wformat -Werror` 編譯警告的 source-level correction，仍因缺少 UCRT compiler 而未實際編譯確認。
 
 ## 5. 文件紀錄
 

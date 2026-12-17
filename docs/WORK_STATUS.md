@@ -79,3 +79,4 @@ WORK STATUS
 - Debug build 以 `SILK_DEBUG` 編譯 console、`tests/debug.log`、QPC CPU scope 統計與 shutdown summary；Release 不執行這些 profiling 路徑。D3D／Win32 錯誤會列出 operation、HRESULT／Win32 code 及可取得的系統訊息；device operation failure 會另查 `GetDeviceRemovedReason`。
 - 此切片只呈現深色 clear frame。尚未實作 scene、body／hosiery／skirt geometry、shader、texture decode、camera interaction、picking、stocking／skirt solver、GPU timestamp ring 或完整 asset validation。
 - 驗證限制：本次執行環境是 Linux，只有 host GCC／Clang／make，未提供 `x86_64-w64-mingw32-gcc`、MSYS2 UCRT64、Windows SDK/runtime 或 D3D11.1 device；因此未執行 UCRT build、PE import audit、Windows runtime、resize/device-removed 測試或畫面比對。不得將程式碼落地描述為已編譯或已通過測試。
+- 寫入後靜態複核修正 threading capability `BOOL` 輸出參數的 `%u` 格式型別，明確轉型為 `unsigned int`；尚未有 UCRT64 compiler 實測。
