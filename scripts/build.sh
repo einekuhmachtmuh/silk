@@ -47,7 +47,7 @@ mkdir -p tests
 make clean
 
 if [ "$mode" = "debug" ]; then
-    make DEBUG=1 package verify
+    make DEBUG=1 test package verify
 else
-    make package verify
+    make test package verify
 fi
