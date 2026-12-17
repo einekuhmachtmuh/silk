@@ -272,7 +272,9 @@ scalar evaluators 的輸入必須 finite；腿側別只接受 -1 或 +1；torso 
 
 `silk_geometry_build_pelvic_saddle_mesh` 已建立獨立共享支撐面，輸出使用 `SilkGeometryMesh.side=0`。拓樸為 16 columns × 50 rows、867 vertices、4,800 indices；section 取樣順序、反轉後的 grid winding、area-weighted normals、column-edge normal seam 與 bounds 依本 branch `silk.html` 的 `pelvicSaddle`／`grid`／`closeNormalSeam` 路徑。它讀取 profile、arch lookup 與 tights course map，不併入兩側 hosiery charts 或 modalBriefs。新增 saddle fixtures 涵蓋拓樸、來源 rail／floor junctions、winding、normal seam、bounds、invalid／occupied output preservation 與 destroy；UCRT debug／release 各以 364,586 assertions 通過，PE import audit 亦通過。此 builder 尚未接入 scene；數值與索引契約以 SILK_REF §14.5.1 為準。
 
-`modalBriefs` 仍待實作，需以 body/leg surface 與 pelvic saddle 為輸入，保留來源 fitted sampling、ease、panel／saddle／binding 的責任分界。短裙使用 `fittedPleat` 建 default rest mesh；保留 sector/fold phase、hip curve、panel sag、support hull、waist fit、hem balance 及 layer separation 的來源順序。不可為了簡化而把短裙替換成圓柱裙或平面裙。
+`silk_geometry_sample_briefs_surface` 與其 private fitted-triangle sampler 已落地，作為 `modalBriefs` 的第一個可獨立驗收單位。它接收 profile、course map 及 side=-1/+1 的 U=128/V=140 skin charts，依來源 leg-opening cut／brief-waist interval 取樣；下段沿用 skin grid 的同一格／對角線及 barycentric position/normal interpolation，並保留 welded normal x-fade、course-height inversion、edge ease、局部 knit relief 與 inguinal recess。函式只在全部取樣成功後寫入 output，輸入或 mesh 資料失效時保留原 output。它回傳單點位置，不建立 64-row panel mesh，也不建立 saddle sew rows、左右 join、under-seat bridge、waist/leg binding、UV/index buffers 或 panel seam 的 spatial normal smoothing；這些仍屬完整 `modalBriefs` builder 的工作。新增的 `silk_test_geometry_briefs_surface` 覆蓋左右 charts、角度／panel parameter 網格、determinism、上下緣高度跨度及 invalid-input output preservation，但尚未在 UCRT64 執行，不能標示為通過。
+
+短裙仍使用 `fittedPleat` 建 default rest mesh；保留 sector/fold phase、hip curve、panel sag、support hull、waist fit、hem balance 及 layer separation 的來源順序。不可為了簡化而把短裙替換成圓柱裙或平面裙。
 
 短裙 render mesh 與較低解析 simulation mesh 分離；每個 render vertex 保存四個 simulation node ids 和 bilinear weights。skirt pile layer沿 normal 偏移約 0.0048 model units。hem facing、waistband 及 edge shadow 是獨立 render dependencies。
 
@@ -356,6 +358,7 @@ x 必須先 clamp 到 profile domain；不 extrapolate。h_i≤0、非 finite la
 - `modalBriefs` 是獨立 opaque inner garment，不併入 body skin，也不是 hosiery mesh 的替代物。它由左右 panel、中央 joins、saddle seam、under-seat region、waist/leg-opening binding 組成；各 panel 的 index/winding、UV 與 normal ownership 獨立。
 - 兩側 panel 依 leg-opening cut height 與 brief waist profile 建立 64 個高度 rows。下段用 `fittedTriangle` 從相應 skin triangle 取得 barycentric position/normal，再沿局部 normal 加 ease；上段改從 pelvic surface 取樣。不得把整片 briefs 只投影到一個簡化 pelvis ellipse。
 - `fittedTriangle` 的 cell 與對角線選擇必須和 skin grid 的 triangle topology 相同；否則 garment panel 在 cell 對角線兩側會取到不同支撐三角形，造成縫線漂移或局部穿面。
+- Native 目前只有 §3.5 所述的單點 surface evaluator；它不是完整 `SilkGeometryMesh` owner，不能據此宣稱 briefs 已可 draw、pick 或提供 `dressHull` liner triangles。
 - 左右 panel 透過 saddle stations、sew rows 與中央 binding 連接。binding 需由局部 normal/chord/inward frame 產生 turned edge profile；panel seam normal smoothing 的 spatial neighborhood 是 render normal 修飾，不應寫入物理 stitch graph。
 - Briefs 必須維持 opaque depth coverage，並出現在最近命中遮擋集合中。它也參與 `dressHull` 的 skirt liner 建置；但原始 hosiery drag solver 沒有逐粒子對 modalBriefs triangle 執行獨立 mesh projection，不能在移植規格中宣稱已有這種碰撞。
 
