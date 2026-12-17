@@ -47,7 +47,7 @@ CPU timer scope 只有 app.message_pump 與 renderer.clear_present；後者平�
 
 ## 5. Tests、build graph 與文件更新
 
-- 擴充 tests/math_test.c：加入 profile initialize／getter、20×4 與 14×3 shape、代表性 landmark values、端點 clamp、profile owner copy 及 invalid arguments。
+- 擴充 tests/math_test.c：加入 profile initialize／getter、20×4 與 14×3 shape、代表性 landmark values、torsoMeshTop 4.395 的精確取樣、超界 endpoint clamp、profile owner copy 及 invalid arguments。
 - Makefile 將 profile.c 加入 application/test sources，profile.h 加入 test dependencies。scripts/build.sh 原有 debug/release test → package → PE verify 流程維持不變。
 - IMPLEMENT_DETAIL §3.1 增補 profile API contract、owner/view lifetime 與 immutable table 的來源說明；IMPLEMENT_PLAN Stage 2 和 acceptance matrix 納入 profile tables regression；WORK_STATUS append 本次實作與驗證限制；LAST_WORK_REPORT 完整覆寫為本報告。
 - WORK_PROMPT 已經具有明確的 startup log gate，沒有再次改動。
@@ -55,11 +55,11 @@ CPU timer scope 只有 app.message_pump 與 renderer.clear_present；後者平�
 ## 6. 本次 host test 結果與限制
 
 已執行：
-- GCC C11，278 assertions passed。
-- Clang C11，278 assertions passed。
-- GCC AddressSanitizer + UndefinedBehaviorSanitizer，278 assertions passed。
+- GCC C11，280 assertions passed。
+- Clang C11，280 assertions passed。
+- GCC AddressSanitizer + UndefinedBehaviorSanitizer，280 assertions passed。
 - GCC -fanalyzer 對 profile.c 無診斷。
-- Makefile 的 make clean test，278 assertions passed。
+- Makefile 的 make clean test，280 assertions passed。
 - scripts/build.sh bash -n 通過。
 
 未執行、不可宣稱通過：

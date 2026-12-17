@@ -108,6 +108,6 @@ WORK STATUS
 - torso 最後 landmark 4.395 由原始 navelHeight=4.187、torsoFrameTop offset 0.170、torsoMeshTop offset 0.038 推導，不是獨立量測值；所有數字仍為模型座標。
 - SilkProfileSet 只持有 per-instance slopes 與初始化狀態，不內藏指向自身的 view pointers；getter 每次建立 non-owning SilkCurveView。Profile owner 必須先初始化、在 view 使用期間保持存活且不重新初始化；複製 owner 後重新取得 view，避免內部 pointer 指向舊物件。
 - Makefile 將 profile.c 納入 application 與 test sources，並把 profile.h 加入 test dependencies；擴充 tests/math_test.c，驗證代表性 leg／torso landmarks、欄位數、超界 clamp、profile owner copy 與 invalid arguments。
-- Host GCC、Clang C11 build 均以 -Wall -Wextra -Werror -Wstrict-prototypes 通過 278 assertions；GCC AddressSanitizer／UndefinedBehaviorSanitizer 通過；GCC -fanalyzer 對 profile.c 無診斷；更新後的 Makefile 在 Linux 執行 make clean test 通過；scripts/build.sh bash -n 通過。
+- Host GCC、Clang C11 build 均以 -Wall -Wextra -Werror -Wstrict-prototypes 通過 280 assertions；GCC AddressSanitizer／UndefinedBehaviorSanitizer 通過；GCC -fanalyzer 對 profile.c 無診斷；更新後的 Makefile 在 Linux 執行 make clean test 通過；scripts/build.sh bash -n 通過。
 - 最新 tests/compile.log 已包含 math.c、geometry.c 的 UCRT compile/link、250 assertions 與 PE import audit，未發現 MSYS2／MinGW runtime DLL；但該 log 沒有可核對的 commit SHA／source hash，且未包含本次新增 profile.c，不能當作 profile slice 的 UCRT64 build proof。
 - 尚未執行包含 profile.c 的 MSYS2 UCRT64 debug/release build 或 PE import audit；亦未在 Windows 重新執行 D3D runtime。尚未建立 arch offsets、body／leg meshes、scene builder、renderer passes、HLSL、textures 或 skirt/stocking simulation；Stage 2 geometry acceptance 未完成。

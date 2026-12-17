@@ -185,6 +185,8 @@ static int silk_test_profile_tables(void)
 	SILK_TEST_CHECK(result == 0.566f);
 	SILK_TEST_CHECK(silk_geometry_sample_curve(&torso_curve, 4.187f, SILK_TORSO_PROFILE_FRONT, &result));
 	SILK_TEST_CHECK(result == 0.405f);
+	SILK_TEST_CHECK(silk_geometry_sample_curve(&torso_curve, 4.395f, SILK_TORSO_PROFILE_WIDTH, &result));
+	SILK_TEST_CHECK(result == 0.515f);
 	SILK_TEST_CHECK(silk_geometry_sample_curve(&torso_curve, 4.40f, SILK_TORSO_PROFILE_BACK, &result));
 	SILK_TEST_CHECK(result == -0.290f);
 	SILK_TEST_CHECK(!silk_profile_initialize(NULL));
