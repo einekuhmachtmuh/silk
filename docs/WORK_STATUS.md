@@ -80,3 +80,12 @@ WORK STATUS
 - 此切片只呈現深色 clear frame。尚未實作 scene、body／hosiery／skirt geometry、shader、texture decode、camera interaction、picking、stocking／skirt solver、GPU timestamp ring 或完整 asset validation。
 - 驗證限制：本次執行環境是 Linux，只有 host GCC／Clang／make，未提供 `x86_64-w64-mingw32-gcc`、MSYS2 UCRT64、Windows SDK/runtime 或 D3D11.1 device；因此未執行 UCRT build、PE import audit、Windows runtime、resize/device-removed 測試或畫面比對。不得將程式碼落地描述為已編譯或已通過測試。
 - 寫入後靜態複核修正 threading capability `BOOL` 輸出參數的 `%u` 格式型別，明確轉型為 `unsigned int`；尚未有 UCRT64 compiler 實測。
+
+
+## 2026-12-17：Debug stderr routing 與 Win32 close-path 修正
+
+- 修正 `src/debug.c`：以 CRT file descriptor／OS handle 判斷 `stderr` 是否已有有效目的地；console attach 只在 CRT handle 無效時才接至 `CONOUT$`。若 stderr 已被 shell 重導向，保留 inherited handle，並略過 executable-adjacent fallback `tests/debug.log`，使呼叫端指定的檔案（例如 `E:\\coding\\D3D\\silk\\tests\\debug.log`）收到 diagnostics；沒有外部 redirect 時仍使用 exe 旁 `tests/debug.log`。
+- 修正 `src/win32_app.c`／`src/main.c`：`WM_CLOSE` 先清除 running，再呼叫 `DestroyWindow`；若 DestroyWindow 失敗則記錄 Win32 error 並 PostQuitMessage。message pump 在處理訊息時檢查 running，避免 close 後繼續 dispatch/render。加入 close、destroy、loop exit 與 renderer cleanup 的 debug milestones。
+- 將 minimize wait 從 `WaitMessage` 改為 `MsgWaitForMultipleObjectsEx(..., MWMO_INPUTAVAILABLE)`，並保留 wake 後重設 QPC 的行為，降低 queue 已有訊息時的等待風險。
+- 同步更新 `IMPLEMENT_PLAN.md` §11／Stage 1 acceptance 與 `IMPLEMENT_DETAIL.md` §§1.3、2.1、2.3、8、8.2.2，明確界定 inherited stderr、fallback log、close fallback 與 minimized wait 契約。
+- 尚未執行 MinGW UCRT64 compile/link、PE import audit、Windows close/minimize runtime test 或實際檢查使用者指定的 `E:\\...` 檔案；目前只完成 GitHub source update 與後續靜態讀回，不能宣稱已在 Windows 執行驗證。
