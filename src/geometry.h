@@ -3,6 +3,10 @@
 
 #include <stddef.h>
 
+#include "silk_types.h"
+
+struct SilkProfileSet;
+
 typedef struct SilkCurveView
 {
 	const float *landmark_x;
@@ -12,6 +16,19 @@ typedef struct SilkCurveView
 	size_t column_count;
 } SilkCurveView;
 
+typedef struct SilkTorsoSection
+{
+	float width;
+	float front;
+	float back;
+} SilkTorsoSection;
+
+typedef struct SilkLegCenter
+{
+	float x;
+	float z;
+} SilkLegCenter;
+
 int silk_geometry_build_curve_slopes(
 	const float *landmark_x,
 	const float *values,
@@ -20,5 +37,38 @@ int silk_geometry_build_curve_slopes(
 	float *slopes);
 
 int silk_geometry_sample_curve(const SilkCurveView *curve, float x, size_t column, float *result);
+
+/* Profile-derived sections and centers use silk.html model-space units. */
+int silk_geometry_sample_torso_section(
+	const struct SilkProfileSet *profiles,
+	float y,
+	SilkTorsoSection *result);
+
+int silk_geometry_sample_leg_center(
+	const struct SilkProfileSet *profiles,
+	float y,
+	int side,
+	SilkLegCenter *result);
+
+int silk_geometry_sample_half_depth(
+	const struct SilkProfileSet *profiles,
+	float y,
+	float *result);
+
+/* sin_angle/cos_angle are the source surface's angular direction components. */
+int silk_geometry_sample_pelvic_surface(
+	float y,
+	float sin_angle,
+	float cos_angle,
+	const SilkTorsoSection *section,
+	SilkVec3 *result);
+
+int silk_geometry_sample_half_pelvis(
+	const struct SilkProfileSet *profiles,
+	float y,
+	int side,
+	float sin_angle,
+	float cos_angle,
+	SilkVec3 *result);
 
 #endif
