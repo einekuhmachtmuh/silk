@@ -68,7 +68,7 @@ $$b=0.246+0.0060(120)=0.966$$
 
 ### 1.1 `WinMain` — process entry
 
-責任：建立 `SilkApp`，建立 diagnostics，設定 executable directory，初始化 scene、window、renderer，啟動 message/frame loop，最後依反向擁有權順序清理。
+責任：建立 `SilkApp`，建立 diagnostics，設定 executable directory，初始化 scene、window、renderer，啟動 message/frame loop，最後依反向擁有權順序清理；HWND 必須晚於使用它的 swap chain／renderer resources 銷毀。
 
 必要順序：
 1. Debug build 初始化 console/stderr/log；release 不建立 profiler。
@@ -77,7 +77,7 @@ $$b=0.246+0.0060(120)=0.966$$
 4. 建立 CPU scene data；scene build 失敗立即走統一 shutdown。
 5. 建立 window，建立 D3D11.1 renderer。
 6. 啟動 QPC clock，執行 message pump 和 frame scheduler。
-7. renderer destroy、scene destroy、debug summary／flush／close。
+7. renderer destroy（釋放 RTV、swap chain、context、device）→ 若 HWND 仍有效則 DestroyWindow → scene destroy → debug summary／flush／close。WM_CLOSE 只提出 shutdown request，不得在 WindowProc 提前 DestroyWindow；如此才能讓 renderer 先於 HWND 釋放。
 
 禁止把大量 scene／renderer 工作寫入 WindowProc；WindowProc 僅更新 app state 或執行最小必要 resize/focus/capture 操作。
 
@@ -93,7 +93,7 @@ $$b=0.246+0.0060(120)=0.966$$
 - 左鍵開始時先做 nearest-hit pick；只有有效 hosiery hit 才建立 pull patch。沒有 hit 才開始 orbit；被 skin／briefs 擋住的 hit 不可穿透。
 - 右鍵 down 設定 pan anchor 並 SetCapture；move 以 camera right/up 更新 focus；up／capture loss／focus loss 清除 pan。
 - Resize 將尺寸標記 dirty；不要在 WindowProc 重複建立整套 D3D resources。renderer resize 在安全 frame boundary 執行。
-- WM_CLOSE 一進入就先設定 `app->running=0`，再嘗試 DestroyWindow；若 DestroyWindow 失敗，記錄 Win32 error 並 PostQuitMessage 作為退出後備。WM_DESTROY 再次清除 running 並 PostQuitMessage；message pump 在每次 Dispatch 後檢查 running，不能在關閉後繼續渲染。確保 shutdown summary 只輸出一次。
+- WM_CLOSE 只提出 shutdown request：設定 `app->running=0` 並 `PostQuitMessage(0)`，不得在 WindowProc 內呼叫 DestroyWindow。HWND 仍是 swap chain 的視窗 owner；應由 WinMain 在 renderer／swap chain cleanup 完成後才 DestroyWindow，避免先銷毀 HWND、後釋放依附它的 renderer。WM_DESTROY 再次清除 running 並 PostQuitMessage；message pump 在每次 Dispatch 後檢查 running，不能在關閉後繼續渲染。確保 shutdown summary 只輸出一次。
 - WM_CONTEXTMENU／右鍵 context menu 必須抑制。
 
 ### 1.4 `silk_win32_set_executable_directory`
