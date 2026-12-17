@@ -53,9 +53,7 @@ $$b_i=\frac{y_{i+1}-y_i}{x_{i+1}-x_i}.$$
 
 若 $`a_ib_i\leq0`$，內部 tangent 設為零；否則使用 weighted harmonic mean。令 $`h_0=x_i-x_{i-1}`$、$`h_1=x_{i+1}-x_i`$、$`w_0=2h_1+h_0`$、$`w_1=h_1+2h_0`$：
 
-$$
-m_i=\frac{w_0+w_1}{w_0/a_i+w_1/b_i}.
-$$
+$$m_i=\frac{w_0+w_1}{w_0/a_i+w_1/b_i}.$$
 
 在區間 $`i`$，令 $`h=x_{i+1}-x_i`$、$`t=clamp((x-x_i)/h,0,1)`$，cubic Hermite interpolation：
 
@@ -69,23 +67,17 @@ native **silk_geometry_sample_curve()** 以相同 harmonic-slope 原理直接計
 
 當 $`b>a`$，cubic smoothstep 定義為：
 
-$$
-t=clamp\left(\frac{x-a}{b-a},0,1\right),\qquad S(a,b,x)=t^2(3-2t).
-$$
+$$t=clamp\left(\frac{x-a}{b-a},0,1\right),\qquad S(a,b,x)=t^2(3-2t).$$
 
 其兩端一階導數為零，適合混合曲面、限制區域影響或淡化材質細節。呼叫端必須確保 $`b-a`$ 非零。局部形狀使用 Gaussian 權重：
 
-$$
-G(x;c,w)=\exp\left(-\left(\frac{x-c}{w}\right)^2\right),\qquad w>0.
-$$
+$$G(x;c,w)=\exp\left(-\left(\frac{x-c}{w}\right)^2\right),\qquad w>0.$$
 
 腿部 grid 使用 $`U=128`$、$`V=140`$。每個 vertex 由 $`u=i/U`$、$`v=j/V`$ 取樣曲面；每個 quad 以固定對角線分成 triangles，索引為 $`(a,a+1,b+1)`$ 與 $`(a,b+1,b)`$，其中 $`a=j(U+1)+i`$、$`b=a+U+1`$。特定 medial saddle cells 不建立，避免與共同 saddle surface 重疊。
 
 triangle 的未正規化 face normal：
 
-$$
-n_f=(p_1-p_0)\times(p_2-p_0).
-$$
+$$n_f=(p_1-p_0)\times(p_2-p_0).$$
 
 vertex normal 是 incident face normals 的總和再正規化。公式中的帽號表示非零向量單位化；零向量保持零。這是 area-weighted normal（cross-product 長度等於平行四邊形面積），不是對各 face unit normal 做等權平均。週期 UV seam 的兩端 normal 相加後共用，但 vertex position 與 UV chart 不合併。同一物理位置可因 UV chart 不同而有多個 render vertices；若物理更新只改其中一份，rise seam 便會裂開。
 
@@ -124,35 +116,25 @@ native **silk_stitch_build()** 將位置 hash、edge deduplication、adjacency r
 
 原始 stocking shader 先依 denier 建立 base coverage：
 
-$$
-b=0.246+0.0060d
-$$
+$$b=0.246+0.0060d$$
 
 其中 $`d`$ 為 denier。再依表面與視線夾角補償斜視 coverage：
 
-$$
-\rho_0=1-(1-b)^{1/\max(0.20,|n\cdot v|^{0.71})}.
-$$
+$$\rho_0=1-(1-b)^{1/\max(0.20,|n\cdot v|^{0.71})}.$$
 
 這是畫面 coverage model，不是實際紗線密度的微觀物理定律。當 $`d=120`$ 時，$`b=0.966`$；120D 的高 coverage 由 shader 模型直接決定，並非單純把黑色 RGB 加深。
 
 拉伸保留率：
 
-$$
-r(e)=\frac{1}{1+2.65\,clamp(e,0,5)}
-$$
+$$r(e)=\frac{1}{1+2.65\,clamp(e,0,5)}$$
 
 普通絲襪使用 thin-sheet coverage 轉換：
 
-$$
-\rho_s=1-(1-clamp(\tilde\rho,0.001,0.992))^{r(e)}.
-$$
+$$\rho_s=1-(1-clamp(\tilde\rho,0.001,0.992))^{r(e)}.$$
 
 再加入 stretched-knit contribution：
 
-$$
-\rho_f=\rho_s+0.094K(1-r(e))\sqrt{r(e)}
-$$
+$$\rho_f=\rho_s+0.094K(1-r(e))\sqrt{r(e)}$$
 
 其中 $`K`$ 是 stretched-knit signal；最終 alpha 受 0…0.98 限制，並乘上 surviving-yarn integrity。patterned branch 使用另一個 yarn-coverage 模型，但本專案固定 plain black stocking，不需要 patterned material 分支。
 
@@ -162,9 +144,7 @@ native **stocking.hlsl** 將 denier 固定為 120，並保留相同 base coverag
 
 絲襪 knit pattern 由週期 band、loop、slub、wale 等訊號組成。高頻細節使用 screen-space derivative：
 
-$$
-B(q)=\cos(2\pi q)\exp(-3.2\,fwidth(q)^2).
-$$
+$$B(q)=\cos(2\pi q)\exp(-3.2\,fwidth(q)^2).$$
 
 fwidth(q) 近似 fragment 在螢幕 x、y 方向的變化總量；當週期頻率超過 pixel sampling 能力時，exponential term 降低細節強度，以減少 aliasing／moiré。這不是 mipmapping 的替代品，而是針對 procedural frequency 的 footprint attenuation。
 
@@ -189,9 +169,7 @@ native D3D11 需明確設定 blend state、depth-stencil state、rasterizer 與 
 
 一般 leg patch 的影響區域以環向 model-space 距離與垂直距離形成橢圓支撐範圍。令正規化距離為 $`d_i`$，只納入 $`d_i<1`$ 的 nodes，位置權重：
 
-$$
-w_i=(1-d_i)^{2.35}.
-$$
+$$w_i=(1-d_i)^{2.35}.$$
 
 load weight 使用較緩的 exponent 1.35。rise patch 則沿 stitch adjacency graph 搜尋代表點，並限制在相同 normalized spatial support 內。普通 patch 以 chart vertices／quads 為主，rise patch 以 sewn representatives 為主，兩者不是同一種拓樸。
 
@@ -205,21 +183,15 @@ load weight 使用較緩的 exponent 1.35。rise patch 則沿 stitch adjacency g
 
 HTML 普通 patch 對每個 node 計算 target spring 與四鄰接 coupling。令 $`d_i`$ 為相對 rest displacement、$`f`$ 為 target displacement、$`w_i`$ 為 patch weight、$`N(i)`$ 為有效鄰接集合：
 
-$$
-F_i=k(w_i f-d_i)+c\sum_{j\in N(i)}(d_j-d_i).
-$$
+$$F_i=k(w_i f-d_i)+c\sum_{j\in N(i)}(d_j-d_i).$$
 
 velocity update：
 
-$$
-v_i^{n+1}=\left(v_i^n+F_i\Delta t\right)e^{-\gamma\Delta t}
-$$
+$$v_i^{n+1}=\left(v_i^n+F_i\Delta t\right)e^{-\gamma\Delta t}$$
 
 position update：
 
-$$
-p_i^{n+1}=p_i^n+v_i^{n+1}\Delta t.
-$$
+$$p_i^{n+1}=p_i^n+v_i^{n+1}\Delta t.$$
 
 這是帶指數基礎阻尼與鄰點 velocity coupling 的顯式 spring 更新。Native 普通 leg patch 在 release 時以 Rayleigh damping 近似不同空間頻率的回復耗散；令 `$`L`$` 為有效四鄰接 graph Laplacian，阻尼模態係數為：
 
@@ -257,21 +229,15 @@ HLSL 將 `$`\alpha`$` 用作指數 damping，並額外加入 `$`\beta\sum_{j\in 
 
 短裙的 render grid 為 576×36 cells（21,349 vertices），環向分成 18 個 pleat sectors。v=0 是 hem，v=1 是 waistband。每個 sector 以 fold landmarks 建立 phase warp；fold landmarks 的三欄分別是原始 phase、目標 fold phase、fold depth sample。令 f 為 sector 內局部座標，A(v) 為 pleating amount：
 
-$$
-A(v)=(0.99-0.42S(0.36,1,v))(1-S(0.82,1,v))
-$$
+$$A(v)=(0.99-0.42S(0.36,1,v))(1-S(0.82,1,v))$$
 
 令 s=min(17,floor(18u))、f=18u-s，F(f) 是第二欄 landmark 的 Hermite interpolation，則：
 
-$$
-\phi=f+A(F(f)-f),\qquad b=\frac{2\pi(s+\phi)}{18},\qquad d=1-v
-$$
+$$\phi=f+A(F(f)-f),\qquad b=\frac{2\pi(s+\phi)}{18},\qquad d=1-v$$
 
 fold depth sample 經線性正規化得到 F_d。截面角度為：
 
-$$
-a=b+0.130+0.050v+0.030d\sin(3b+0.62)+0.017d\cos(5b+v)
-$$
+$$a=b+0.130+0.050v+0.030d\sin(3b+0.62)+0.017d\cos(5b+v)$$
 
 橢圓截面半寬及半深：
 
@@ -283,9 +249,7 @@ $$n_x=\frac{w\sin a}{r_0},\quad n_z=\frac{q\cos a}{r_0}$$
 
 高度由 waist seam height、arc、panel sag、fold depth 與 hem balance 組成：
 
-$$
-y=2.978+(y_s-2.978)v+d^{1.35}(0.56A_r+0.68A_s+0.012(1-F_d)+A_h)
-$$
+$$y=2.978+(y_s-2.978)v+d^{1.35}(0.56A_r+0.68A_s+0.012(1-F_d)+A_h)$$
 
 其中 $`A_r=0.047\sin(3a+0.45)+0.024\sin(5a-1.1)+0.013\cos(8a)`$；$`A_s=-0.032\sin^2(\pi\,clamp((f-0.29)/0.71,0,1))`$；$`A_h=-0.054+0.015(1-\cos a)+0.008\sin^2a`$。令 $`h=hangingField(nx,y,z_c+n_z)+0.023`$、$`l=0.128A(0.94+0.06\sin(3b+0.4))`$、$`g=r_0-0.099A`$，則：
 
@@ -304,9 +268,7 @@ $$\delta=\min(l,\max(0.034A,r_0+0.023A-r_v)),\qquad r=r_v+\delta F_d$$
 
 令 $`p_n`$、$`p_{n-1}`$ 為目前及前一位置，$`a_n`$ 為加速度，$`d=exp(-\gamma\Delta t)`$ 為 damping factor。原始更新：
 
-$$
-p_{n+1}=p_n+d(p_n-p_{n-1})+a_n\Delta t^2.
-$$
+$$p_{n+1}=p_n+d(p_n-p_{n-1})+a_n\Delta t^2.$$
 
 $`a_n`$ 包含 gravity、將位置拉回 rest pose 的 memory spring、calm pose recovery、風壓／drag／hem lift／radial outward force，以及 stocking drag 對 skirt 的間接影響。pinch 不是加速度項，而是在 constraint iteration 後施加 soft positional pin。
 
@@ -316,9 +278,7 @@ $`a_n`$ 包含 gravity、將位置拉回 rest pose 的 memory spring、calm pose
 
 每條 link 儲存端點、rest length $`\ell_0`$ 與 stiffness $`k`$。令 $`d=p_b-p_a`$、$`\ell=|d|`$、端點 mobility 為 $`m_a,m_b`$。若 $`\ell>10^{-6}`$ 且 $`m_a+m_b>0`$：
 
-$$
-c=\frac{\ell-\ell_0}{\ell}\frac{k}{m_a+m_b}
-$$
+$$c=\frac{\ell-\ell_0}{\ell}\frac{k}{m_a+m_b}$$
 
 $$p_a\leftarrow p_a+m_a c d,\qquad$$
 $$p_b\leftarrow p_b-m_b c d.$$
@@ -345,9 +305,7 @@ flush 的資料流：render vertex 從四個 simulation nodes 取得位移加權
 
 原始頁面使用 orthographic camera。令 yaw 為 $`\theta`$、pitch 為 $`\phi`$、focus 為 $`F`$、camera radius 為 $`R=7`$，camera position：
 
-$$
-C=F+R(\sin\theta\cos\phi,\sin\phi,\cos\theta\cos\phi).
-$$
+$$C=F+R(\sin\theta\cos\phi,\sin\phi,\cos\theta\cos\phi).$$
 
 zoom 不改變 camera-to-focus distance，而是改變 orthographic view height。若 overview height 為 $`H_0`$、zoom factor 為 $`z`$、viewport aspect ratio 為 $`A`$：
 
@@ -439,9 +397,7 @@ Three.js `Object3D` 將 position、rotation／quaternion、scale 及 parent-chil
 
 HTML 使用 `OrthographicCamera`。令 left、right、top、bottom 為 view bounds，zoom 為 z，則視野半寬及半高：
 
-$$
-h_x=\frac{right-left}{2z},\qquad h_y=\frac{top-bottom}{2z}.
-$$
+$$h_x=\frac{right-left}{2z},\qquad h_y=\frac{top-bottom}{2z}.$$
 
 projection matrix 將此範圍映射到 normalized device coordinates；zoom 改變 view bounds，不會像 perspective projection 一樣因距離改變而改變物體投影大小。HTML 另以 camera focus 及半徑建立 camera position，並以 `lookAt()` 與 world matrix 更新 camera orientation。這是原始相機語意；native 仍須遵守專案規格：yaw／pitch 盡可能自由，右鍵沿 camera screen-right／screen-up pan，而不是照搬 HTML 的右鍵 orbit。
 
@@ -467,12 +423,10 @@ $$y_{ndc}=1-2\frac{y-top}{height}.$$
 
 對 triangle 頂點 a、b、c 及 hit point p，Three.js `Triangle.getBarycoord()` 使用點積求係數。令：
 
-$$
-u_0=c-a,\quad u_1=b-a,\quad u_2=p-a,
-$$
-$$
-d_{00}=u_0\cdot u_0,\quad d_{01}=u_0\cdot u_1,\quad d_{02}=u_0\cdot u_2,
-$$
+$$u_0=c-a,\quad u_1=b-a,\quad u_2=p-a$$
+
+$$d_{00}=u_0\cdot u_0,\quad d_{01}=u_0\cdot u_1,\quad d_{02}=u_0\cdot u_2$$
+
 $$d_{11}=u_1\cdot u_1,\quad d_{12}=u_1\cdot u_2,\quad$$
 $$D=d_{00}d_{11}-d_{01}^{2}.$$
 
@@ -847,7 +801,6 @@ grid(U,V,point,side) 的契約：
 4. 建立 normals 及 bounding sphere。動態更新 position 後，需重新計算法線及 bounding volume；若採自行管理的保守 bounds，必須涵蓋所有可能位移。
 
 closeNormalSeam(geometry,U,V) 對每一列的首尾頂點法線相加後 normalize，並寫回兩個 seam copies。腿部 saddle 的特定 row／column 另有 normal.x=0 的條件。這是**法線連續化**，不會焊接 position，也不會建立物理 adjacency。
-
 
 #### 14.3.3 Pelvis 與 thigh surface 的 scalar field 公式
 
@@ -1280,7 +1233,6 @@ render = renderRest + Σ(weight[k]*(simPos[node[k]]-simRest[node[k]]))。
 隨後呼叫 separatePanels：先將 hem azimuth unwrap 到 waist angle 附近；以六輪鄰接 pairwise separation 防止 pleat 周向交叉；強制腰 seam 還原為 render rest；沿每列以 smooth(2.96,seamY,y) 把 hem angle 平滑轉回 waist angle；逐點再作 collision projection。
 
 完成後依序更新 skirt position dirty flag、vertex normals、periodic normal seam、bounding sphere、hem facing geometry、edge shadow texture。updateHemFacing 由主 skirt surface 的 row interpolation 建 hem return/facing；pressed crease 會將 normal 往 radial direction 混合，並施加 inset/drop。hemAttachment 把 hem-facing hit 的 UV 轉成主 skirt mesh 上對應 triangle 與 barycentric weights，因此抓取 hem 與抓取 skirt 本體共用同一 solver。
-
 
 #### 14.8.5 updateAir、collide、separatePanels 的逐步實作式
 
