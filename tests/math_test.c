@@ -291,6 +291,77 @@ static int silk_test_geometry_profile_driven_surfaces(void)
 	return 1;
 }
 
+
+
+static int silk_test_geometry_thigh_surface_and_arch_offsets(void)
+{
+	SilkProfileSet profiles = {0};
+	SilkArchOffsetLookup lookup = {0};
+	SilkArchOffsetLookup invalid_lookup = {0};
+	SilkVec3 point;
+	float offset = -9.0f;
+	size_t index;
+
+	SILK_TEST_CHECK(silk_profile_initialize(&profiles));
+
+	SILK_TEST_CHECK(silk_geometry_sample_thigh_surface(&profiles, 0.5f, 0.4f, 1, &point));
+	SILK_TEST_CHECK(silk_test_near(point.x, 0.36407791f, 2.0e-5f));
+	SILK_TEST_CHECK(silk_test_near(point.y, 1.568f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(point.z, 0.34345441f, 2.0e-5f));
+
+	SILK_TEST_CHECK(silk_geometry_sample_thigh_surface(&profiles, 0.5f, 0.4f, -1, &point));
+	SILK_TEST_CHECK(silk_test_near(point.x, -0.35509670f, 2.0e-5f));
+	SILK_TEST_CHECK(silk_test_near(point.y, 1.586f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(point.z, 0.25296236f, 2.0e-5f));
+
+	SILK_TEST_CHECK(silk_geometry_sample_thigh_surface(&profiles, 0.25f, 0.8f, 1, &point));
+	SILK_TEST_CHECK(silk_test_near(point.x, 0.05339818f, 2.0e-5f));
+	SILK_TEST_CHECK(silk_test_near(point.y, 3.136f, 2.0e-5f));
+	SILK_TEST_CHECK(silk_test_near(point.z, -0.03150422f, 2.0e-5f));
+
+	point.x = 11.0f;
+	point.y = 12.0f;
+	point.z = 13.0f;
+	SILK_TEST_CHECK(!silk_geometry_sample_thigh_surface(&profiles, 0.5f, 0.4f, 0, &point));
+	SILK_TEST_CHECK(point.x == 11.0f && point.y == 12.0f && point.z == 13.0f);
+	SILK_TEST_CHECK(!silk_geometry_sample_thigh_surface(&profiles, NAN, 0.4f, 1, &point));
+	SILK_TEST_CHECK(point.x == 11.0f && point.y == 12.0f && point.z == 13.0f);
+
+	invalid_lookup.offsets[0] = 123.0;
+	invalid_lookup.initialized = 7;
+	SILK_TEST_CHECK(!silk_geometry_prepare_arch_offsets(&(SilkProfileSet){0}, &invalid_lookup));
+	SILK_TEST_CHECK(invalid_lookup.offsets[0] == 123.0 && invalid_lookup.initialized == 7);
+
+	SILK_TEST_CHECK(silk_geometry_prepare_arch_offsets(&profiles, &lookup));
+	SILK_TEST_CHECK(lookup.initialized == 1);
+	SILK_TEST_CHECK(SILK_GEOMETRY_ARCH_OFFSET_COUNT == 257u);
+	SILK_TEST_CHECK(SILK_GEOMETRY_ARCH_CONTOUR_COUNT == 321u);
+	SILK_TEST_CHECK(silk_test_near((float)lookup.offsets[0], 0.03029487f, 1.0e-4f));
+	SILK_TEST_CHECK(silk_test_near((float)lookup.offsets[64], -0.01031685f, 1.0e-4f));
+	SILK_TEST_CHECK(silk_test_near((float)lookup.offsets[128], 0.00000262f, 1.0e-4f));
+	SILK_TEST_CHECK(silk_test_near((float)lookup.offsets[192], -0.02771001f, 1.0e-4f));
+	SILK_TEST_CHECK(silk_test_near((float)lookup.offsets[256], -0.01595019f, 1.0e-4f));
+
+	for (index = 0u; index < SILK_GEOMETRY_ARCH_OFFSET_COUNT; ++index)
+	{
+		SILK_TEST_CHECK(isfinite(lookup.offsets[index]));
+	}
+
+	SILK_TEST_CHECK(silk_geometry_sample_arch_offset(&lookup, -1.57079637f, &offset));
+	SILK_TEST_CHECK(silk_test_near(offset, (float)lookup.offsets[0], 1.0e-7f));
+	SILK_TEST_CHECK(silk_geometry_sample_arch_offset(&lookup, 0.0f, &offset));
+	SILK_TEST_CHECK(silk_test_near(offset, (float)lookup.offsets[128], 1.0e-7f));
+	SILK_TEST_CHECK(silk_geometry_sample_arch_offset(&lookup, 3.14159274f, &offset));
+	SILK_TEST_CHECK(silk_test_near(offset, (float)lookup.offsets[256], 1.0e-5f));
+	offset = 77.0f;
+	SILK_TEST_CHECK(!silk_geometry_sample_arch_offset(&lookup, NAN, &offset));
+	SILK_TEST_CHECK(offset == 77.0f);
+	SILK_TEST_CHECK(!silk_geometry_sample_arch_offset(NULL, 0.0f, &offset));
+	SILK_TEST_CHECK(offset == 77.0f);
+
+	return 1;
+}
+
 int main(void)
 {
 	if (!silk_test_math_scalar_primitives() ||
@@ -299,9 +370,10 @@ int main(void)
 		!silk_test_geometry_curve_turning_point() ||
 		!silk_test_geometry_curve_rejects_invalid_input() ||
 		!silk_test_profile_tables() ||
-		!silk_test_geometry_profile_driven_surfaces())
+		!silk_test_geometry_profile_driven_surfaces() ||
+		!silk_test_geometry_thigh_surface_and_arch_offsets())
 		return 1;
 
-	printf("math/profile tests passed: %u assertions\n", silk_test_assertion_count);
+	printf("math/profile/geometry tests passed: %u assertions\n", silk_test_assertion_count);
 	return 0;
 }

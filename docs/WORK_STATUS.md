@@ -129,3 +129,10 @@ WORK STATUS
 - 本機 /tmp/silk-current 的隔離 profile/adductor snapshot（含 math/profile/curve/thighArch/adductor，未包含後續新增的 pelvis／leg surface extensions）以 GCC、Clang、ASan／UBSan、Makefile make clean test 重跑均通過 307 assertions；GCC -fanalyzer 無診斷。此結果不可外推到目前 GitHub branch 完整整合版本。
 - 本次 a6adc3b 後的 branch head 已包含 pelvis／leg surface extensions 與 adductorWidth；目前完整整合版本尚未在本機執行 GCC／Clang／ASan／UBSan 或 MSYS2 UCRT64 build。現存 tests/compile.log 測試數為 250，且未包含 profile.c 或後續 geometry extensions；不得作為目前 HEAD 的驗收證據。
 - thighArch/adductorWidth 是 scalar profile evaluator；§3.2 archOffsets 仍是依 thighSurface／saddleFloor contour 生成的獨立 lookup。尚未實作 thighSurface、saddleFloor、archOffsets 257-entry generation、legPoint correction pipeline、mesh／normals／bounds／colliders、scene builder、renderer passes、HLSL 或 textures。
+
+## 2026-12-17：thighSurface scalar evaluator 與 archOffsets lookup
+
+- 依本 branch `silk.html` 的 `thighSurface`、`saddleFloor`、`legOpening`、`archOffsets` 實際迴圈，新增 `silk_geometry_sample_thigh_surface`、`silk_geometry_prepare_arch_offsets` 與 `silk_geometry_sample_arch_offset`。thigh surface 保留左右 side、前後 relief、pelvis blend、adductor join、inguinal recess 的 source order；未將它擴大成 mesh builder。
+- arch lookup 建立 257 個 Float64 offsets，供 256 angular intervals 使用；contour 的實際 append 數按原始 loops 為 81 left + 160 floor + 80 additional right = 321。左右 rail/floor 共享端點不重複加入。修正 IMPLEMENT_DETAIL 的 contour count，並在 SILK_REF 補充 inclusive geometric rail count 與實際 array count 的差別。
+- 新增左右 thighSurface、upper pelvis blend、invalid input/output preservation，以及 arch lookup landmarks／clamp 的 regression assertions。測試碼已加入，但本次本機 shell 無法解析 GitHub host，因而未能取得 checkout 進行建置；GitHub connector 可正常讀寫 repository；沒有執行本次新增程式碼的 GCC／Clang／ASan／UBSan，也未更新人工 tests/compile.log。現有 compile.log 的 342 assertions、平台 link 與 PE import audit 仍只代表這次修改前保存的人工測試。
+- 未修改 HLSL／D3D shader，因此未觸發 shader optimization guide gate；未從 foundation branch 複製 native code。尚未實作 legPoint 對 archOffsets 的消費、完整 body/leg/hosiery mesh、normals、bounds、colliders 或 scene builder；不得將本次 scalar／lookup slice 描述成完整幾何完成。

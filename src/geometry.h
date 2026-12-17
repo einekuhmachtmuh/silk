@@ -5,6 +5,10 @@
 
 #include "silk_types.h"
 
+#define SILK_GEOMETRY_ARCH_SAMPLE_COUNT 256u
+#define SILK_GEOMETRY_ARCH_OFFSET_COUNT (SILK_GEOMETRY_ARCH_SAMPLE_COUNT + 1u)
+#define SILK_GEOMETRY_ARCH_CONTOUR_COUNT 321u
+
 struct SilkProfileSet;
 
 typedef struct SilkCurveView
@@ -28,6 +32,12 @@ typedef struct SilkLegCenter
 	float x;
 	float z;
 } SilkLegCenter;
+
+typedef struct SilkArchOffsetLookup
+{
+	double offsets[SILK_GEOMETRY_ARCH_OFFSET_COUNT];
+	int initialized;
+} SilkArchOffsetLookup;
 
 int silk_geometry_build_curve_slopes(
 	const float *landmark_x,
@@ -76,6 +86,23 @@ int silk_geometry_sample_adductor_width(
 	float y,
 	float medial,
 	float cosine,
+	float *result);
+
+/* Scalar thigh surface and contour-derived inner-arch lookup. */
+int silk_geometry_sample_thigh_surface(
+	const struct SilkProfileSet *profiles,
+	float u,
+	float v,
+	int side,
+	SilkVec3 *result);
+
+int silk_geometry_prepare_arch_offsets(
+	const struct SilkProfileSet *profiles,
+	SilkArchOffsetLookup *lookup);
+
+int silk_geometry_sample_arch_offset(
+	const SilkArchOffsetLookup *lookup,
+	float angle_radians,
 	float *result);
 
 #endif

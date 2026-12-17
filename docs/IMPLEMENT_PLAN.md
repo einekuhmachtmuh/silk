@@ -349,7 +349,7 @@ foundation branch 的舊 native frame 曾先更新 CPU skirt，再於 renderer d
 
 最低測試場景：
 
-- Math/profile：20 個 leg landmarks、14 個 torso sections、12 個 thighArch landmarks、adductorWidth 的 cosine rail selection／medial interpolation、代表性欄位值、derived torso top、profile owner copy、Hermite interpolation 與 endpoint clamp；torsoSection、legCenter、halfDepth、pelvicSurface、halfPelvis 的左右側／anterior-posterior／closure fixtures。
+- Math/profile／geometry scalar：20 個 leg landmarks、14 個 torso sections、12 個 thighArch landmarks、adductorWidth 的 cosine rail selection／medial interpolation、thighSurface 的左右側與 pelvis blend fixtures、257-entry archOffsets 的 contour／端點取樣、derived torso top、profile owner copy、Hermite interpolation 與 endpoint clamp；torsoSection、legCenter、halfDepth、pelvicSurface、halfPelvis 的左右側／anterior-posterior／closure fixtures。
 - 幾何：兩腿 UV seam、rise bridge、medial saddle、briefs fit、skirt hem／waist seam、bounds、zero-normal vertex。
 - 拾取：前景 body/briefs 遮擋、絲襪各區段、兩腿、極端 yaw/pitch、視窗縮放後 ray mapping。
 - 拉伸：普通 leg patch、跨 rise stitch patch、四周鄰接、own/peer radial collision、五種 face interior samples、release settling、超過原 tear threshold 的 bounded no-tear policy；確認 pointer 保持 active，沒有 tear/release side effect。

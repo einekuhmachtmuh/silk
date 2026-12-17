@@ -936,6 +936,8 @@ archOffsets 是建立腿部 mesh 前由 thighSurface 的 sagittal contour 推導
 1. 沿 theta=-saddleAngle，將 y 由 3.63 線性取樣至 saddleFloor(1)，共 81 點。
 2. 沿 rise floor 從 f=1 走到 f=0，共 160 點，theta=saddleAngle+(TAU-2*saddleAngle)*f，y=saddleFloor(f)。
 3. 沿 theta=+saddleAngle，將 y 由 saddleFloor(0) 線性取樣至 3.63，共 81 點。
+
+原始 contour 是串接陣列：第 2 段從 i=1 開始，略過左 rail 已包含的 f=1 端點；第 3 段也從 i=1 開始，略過 floor 已包含的 f=0 端點。因此程式實際新增的樣本數為 81+160+80=321。右側 rail 若單獨以含兩端點的幾何線段計數仍是 81 個位置，但其起點不會在 contour array 再存一次。
 4. 每點 u=.5+atan2(cos(theta),sin(theta))/TAU；p=thighSurface(u,y/torsoHeight,1)；z=p.z-archCenterZ、h=archCenterY-p.y；儲存 contour angle atan2(z,h) 與 radius hypot(z,h)。
 
 對 i=0..256，令 a=pi*(i/256-.5)，在 contour angle 中找相鄰點並線性插值得 old radius。目標橢圓半深度 depth 在 a>=0 時為 .454，否則 .496；半徑：

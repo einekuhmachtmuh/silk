@@ -193,6 +193,8 @@ D3D11 immediate context、swap chain、Present、render targets、GPU query ring
 | `silk_profile_initialize` | 將本 branch 固定 leg／torso／thighArch landmark tables 的 weighted-harmonic tangents 建入 profile-owned arrays；全部成功後一次提交完整狀態。 |
 | `silk_profile_get_leg_curve`／`silk_profile_get_torso_curve`／`silk_profile_get_thigh_arch_curve` | 建立指向 immutable landmark/value data 與 profile-owned slope arrays 的 non-owning SilkCurveView；profile owner 必須比 view 活得久。 |
 | `silk_geometry_sample_adductor_width` | 依 SILK_REF §14.3.3 取樣 thighArch gap 與 cosine-sign rail，計算 medial blend；非 finite 輸入或不可表示結果失敗，且不改 output。 |
+| `silk_geometry_sample_thigh_surface` | 依 SILK_REF §14.3.3 建立單一 body-local thigh point；保留 side-specific profile、pelvis blend、adductor join 與 inguinal recess 的原始順序。 |
+| `silk_geometry_prepare_arch_offsets`／`silk_geometry_sample_arch_offset` | 依 SILK_REF §14.3.4 由 thigh/saddle contour 建立 257-entry contour-derived lookup，並按 angular coordinate 線性取樣；此表尚未套用至 legPoint。 |
 
 對 profile 相鄰節點，令左右 secant 為 a、b、區間寬度為 h0、h1；若 a*b<=0，內點 tangent=0，否則使用 weighted harmonic mean。不可換成普通 central difference 或無 limiter spline 而未通過幾何對照。
 
@@ -227,12 +229,14 @@ adductorWidth 的 gap 取 thighArch column 0；cosine >= 0 時 rail 取 column 1
 - `silk_geometry_sample_pelvic_surface` 實作 torso section 截面與 anterior／posterior relief；posterior groove、sacrum、cheek 與 anterior belly、iliac 依各自方向權重作用，且 `backArc` exponent 仍依高度變化。
 - `silk_geometry_sample_half_pelvis` 依 `atan2(cos_angle, side * sin_angle)` 將左右腿 chart 映射到共同 pelvis surface；超出來源角域時，保留 anterior／posterior boundary closure branch。
 - `silk_geometry_sample_adductor_width` 從獨立 thighArch view 取 gap／side-specific rail，依原始 q 與 excess correction 計算 adductor width；此為 scalar evaluator，不建立 archOffsets contour lookup。
+- `silk_geometry_sample_thigh_surface` 已實作 `thighSurface(u,v,side)` 的 scalar point mapping，保留 source field 與 pelvis/adductor 修正順序；尚未負責 triangle topology 或 normals。
+- `silk_geometry_prepare_arch_offsets` 已由 `thighSurface` 與 `saddleFloor` 建立 257 個 angular offsets；`silk_geometry_sample_arch_offset` 提供 source-style linear lookup。此 lookup 目前尚未被 `legPoint` 消費。
 
-輸入必須 finite；腿側別只接受 -1 或 +1；torso section 必須有正 width 且 front > back。所有函式先建構 local result，成功後才寫入 caller output，失敗不留下 partial output。計算使用 double intermediate，結果仍寫入 float model-space data。這些 evaluator 不建立 vertex/index buffers、不產生 normals、不建構 archOffsets contour lookup，也不建立 collider；後續工作仍須按 §3.2–3.6 的依賴順序完成。
+輸入必須 finite；腿側別只接受 -1 或 +1；torso section 必須有正 width 且 front > back。所有函式先建構 local result，成功後才寫入 caller output，失敗不留下 partial output。計算使用 double intermediate，結果仍寫入 float model-space data。上述 scalar evaluators 與 archOffsets lookup 不建立 vertex/index buffers、不產生 normals，也不建立 collider；archOffsets 尚未接入 `legPoint` correction pipeline。後續工作仍須按 §3.3–3.6 的依賴順序完成。
 
 ### 3.2 `silk_geometry_prepare_arch_offsets`
 
-此 lookup 與 §3.1 的 thighArch/adductorWidth 曲線不同；不得用 12-point adductor profile 代替 257-entry contour-derived offsets。在 build body/stocking mesh 前建立 inner-thigh arch lookup。輸入固定 thigh profile、saddle landmarks；沿兩側 saddle rails／floor 取樣 contour，按角度 bucket 插值舊 radius，和指定橢圓 radius 的差形成 arch offset。這是幾何修正 lookup，必須先於任何 worker 建立依賴它的 leg mesh。
+此 lookup 與 §3.1 的 thighArch/adductorWidth 曲線不同；不得用 12-point adductor profile 代替 257-entry contour-derived offsets。目前已實作 `silk_geometry_prepare_arch_offsets`：先以 `thighSurface` 與 periodic `legOpening` curve 取得 saddleFloor，再按 silk.html 的左右 rail／floor 次序產生 321 個不重複 contour samples；接著在 257 個 angular samples 上，以指定橢圓 radius 減去 contour radius 建立 signed offsets。`silk_geometry_sample_arch_offset` 依 `atan2(z,h)` 對 lookup 做相鄰值線性插值，端點沿用 source clamp。原始 JavaScript 的右側 rail 起點已由 floor contour 包含，因此右側 loop 只追加 80 個點；總數為 81+160+80=321。此表目前尚未由 `legPoint` correction pipeline 消費；建置 leg mesh 前仍須先完成 lookup，且所有輸出需在 temporary owner 成功後一次提交。
 
 ### 3.3 `silk_geometry_build_body`／`silk_geometry_build_leg`
 
@@ -281,7 +285,7 @@ x 必須先 clamp 到 profile domain；不 extrapolate。h_i≤0、非 finite la
 
 **Body 與腿表面。** 腿的參數化輸入是 u、v、side，其中 y=v×3.92，theta=2πu，周向以 sin(theta)、cos(theta) 表示；profile 提供沿 y 的 width/front/back/center。leg point 不能只取橢圓截面：其合成順序是 thigh base surface → arch-offset correction → anterior fairing／inguinal recess → posterior seat／gluteal-fold correction → garment gap。各 correction 的 center、width、Gaussian falloff、smooth interval 與 side sign 依 SILK_REF §14.3.3–§14.3.4；不得把多個 field 互換順序，也不得用視覺平滑器取代原始 signed offsets。Pelvic surface 同樣依 half-pelvis、front/back depth、sacral／cheek／groove／belly relief 合成；其 field 應在 body-local frame 評估。
 
-**Arch correction。** arch offset table 先建立 256 個 angular samples，contour 由 81 個 left saddle-rail samples、160 個 saddle-floor samples、81 個 right rail samples 組成；以 y=3.55、z=-0.035 為 reference center，依來源 half-depth（.454 或 .496）比較目標 ellipse／實際 contour 的 signed radial difference。leg point 只有在來源限定的 medial／height domain 內取得 offset，並以原始 influence 權重混入；不可將 arch 改成全腿一致的 radial expansion。
+**Arch correction。** arch offset table 先建立 256 個 angular intervals、257 個 offsets；contour 由 81 個 left saddle-rail samples、160 個 saddle-floor samples、80 個額外 right-rail samples 組成（共享端點不重複加入，共 321 點）；以 y=3.55、z=-0.035 為 reference center，依來源 half-depth（.454 或 .496）比較目標 ellipse／實際 contour 的 signed radial difference。leg point 只有在來源限定的 medial／height domain 內取得 offset，並以原始 influence 權重混入；不可將 arch 改成全腿一致的 radial expansion。
 
 **網格與 normal。** U/V grid 的頂點 index 固定為 id=j(U+1)+i；每個有效 quad 的兩個 triangle 使用 source winding (a,a+1,b+1)、(a,b+1,b)。saddle cut 外的 triangles 不建立。面積加權 normal 先累積每個 incident triangle 的 cross product，再單位化；零長度 normal 必須使用 source fallback，週期 seam 只平均相對應的 normal，不得因此焊接不同位置或改變 topology。vertex buffer 與 index buffer 應先按上界配置並寫入固定 offset，避免多執行緒 append 造成資料競爭。
 
