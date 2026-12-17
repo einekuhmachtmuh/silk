@@ -207,7 +207,10 @@ int silk_geometry_build_leg_skin_mesh(
 
 void silk_geometry_destroy_mesh(SilkGeometryMesh *mesh);
 
-/* Build one independent hosiery UV chart; rise bridging is a separate owner. */
+/*
+ * The destination must be zero-initialized (or previously destroyed).
+ * Success transfers ownership of all arrays; failure leaves it unchanged.
+ */
 int silk_geometry_build_stocking_mesh(
 	const struct SilkProfileSet *profiles,
 	const SilkArchOffsetLookup *arch_offsets,
