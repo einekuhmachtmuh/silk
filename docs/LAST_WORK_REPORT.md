@@ -49,7 +49,7 @@
 | 檔案 | Commit |
 |---|---|
 | `docs/IMPLEMENT_DETAIL.md` | b945d6a788169eb94cad4a1bb1927b07ce8d7a0e |
-| `docs/IMPLEMENT_PLAN.md` | c0c59c134376cf482678aedf2f84ffd48a68b1d1 |
+| `docs/IMPLEMENT_PLAN.md` | dc6603b063cf4a842d9d486fe2dda072afb2c369 |
 | `docs/WORK_STATUS.md` | d6801ee6db143bf0549b37aefec93f94abd25403 |
 
 ## 6. 來源定位
