@@ -162,6 +162,21 @@ int silk_geometry_sample_tights_support(
 	float y,
 	SilkVec3 *result);
 
+/*
+ * Sample the source modalBriefs fitted panel at its azimuth and lower-to-waist
+ * parameter. Skin charts must be the source U=128/V=140 side=-1/+1 meshes.
+ * The result is written only after every source interpolation succeeds.
+ */
+int silk_geometry_sample_briefs_surface(
+	const struct SilkProfileSet *profiles,
+	const SilkTightsCourseMap *course_map,
+	const SilkGeometryMesh *left_skin,
+	const SilkGeometryMesh *right_skin,
+	float theta_radians,
+	int side,
+	float t,
+	SilkVec3 *result);
+
 
 #define SILK_GEOMETRY_LEG_GRID_COLUMNS 128u
 #define SILK_GEOMETRY_LEG_GRID_ROWS 140u
