@@ -1595,9 +1595,11 @@ static int silk_test_geometry_rise_stitch_graph(void)
 		const SilkRiseStitchNode *node = &graph.nodes[node_index];
 		size_t copy_index;
 
-		SILK_TEST_CHECK(node->copy_offset == copy_cursor);
+		SILK_TEST_CHECK(node->copy_offset == expected_copy_offsets[node_index] &&
+			node->copy_offset == copy_cursor);
 		SILK_TEST_CHECK(node->copy_count == expected_copy_counts[node_index]);
-		SILK_TEST_CHECK(node->adjacent_offset == adjacent_cursor);
+		SILK_TEST_CHECK(node->adjacent_offset == expected_adjacent_offsets[node_index] &&
+			node->adjacent_offset == adjacent_cursor);
 		SILK_TEST_CHECK(node->adjacent_count == expected_adjacent_counts[node_index]);
 		SILK_TEST_CHECK(node->face_offset == face_cursor);
 		SILK_TEST_CHECK(node->copy_offset <= graph.copy_count &&
