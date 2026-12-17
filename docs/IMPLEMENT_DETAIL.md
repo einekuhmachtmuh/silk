@@ -545,6 +545,195 @@ $$N_f=\widehat{N-slope}$$
 本專案可移除 damage mask、holes、tear opening 與 fray contribution，但必須保留 intact coverage、stretch retention、knit/rib response、wale/course tangent frame、skin contact 與 §7.9 yarn shadow。HOSIERY_DENIER_AND_RENDERING.md §7 的多尺度紗線／孔隙／BSDF 只屬待校準研究方向；未取得實物 COA、顯微影像及受控透射／反射量測前，不得寫入假精確 DPF、IOR、roughness、孔隙率或纖維直徑。
 
 
+
+#### 7.10.2 HLSL stage math：skin、hosiery 與 skirt
+
+本節區分兩種證據：silk.html 的 WebGL GLSL 是視覺移植基準；native-d3d11-foundation/shaders/*.hlsl 是另一 branch 的 D3D11 port 參考，不是本 branch 已有的 shader，也不自動構成數值等價證明。GLSL 的 gl_Position 對應 HLSL 的 SV_POSITION，gl_FragColor 對應 SV_TARGET，dFdx/dFdy 對應 pixel shader 的 ddx/ddy，texture2D 對應 Texture2D.Sample。SV_IsFrontFace、rasterizer culling、blend 與 depth state 共同決定雙面顯示；不可只改寫 fragment function 而忽略 pipeline state。
+
+**共用 vertex contract**
+
+- 靜態 body／briefs／skirt mesh 的 IA input 至少提供 POSITION、NORMAL、TEXCOORD0；需要 detail／stretch 時使用明確額外 semantic。VS 輸出 SV_POSITION、world position、world normal、UV 及 PS 所需 varying。
+- foundation HLSL 的 camera CB 使用 row_major float4x4 mvp、row_major float4x4 world、float4 camera（以及需要時的 float4 tint），採 row-vector 慣例：mul(float4(position,1),world) 與 mul(float4(position,1),mvp)。CPU 必須採相同矩陣慣例；若 world transform 含 non-uniform scale，normal 應用 inverse-transpose，不可仍直接乘 world。
+- world_position 提供 view、shadow 與 world-space lighting；local_position 提供 HTML 原始 hem／seat／profile 函式。不可混用兩種空間。若 camera.xyz 是世界相機位置，透視 view direction 為 normalize(camera.xyz-world_position)；若採 orthographic camera，應使用固定 view direction，不能由每個 pixel 的 world position 假裝成透視視線。
+- skin／skirt 雙面 shader 使用 SV_IsFrontFace 翻轉 backside shading normal；絲襪每腿 back-face／front-face 分開 draw 時，則依已固定的 winding 與 cull state 驗證結果。不可對同一面重複翻轉 normal。
+
+**Skin layer 與光照**
+
+令 F 為 dermis texture 細座標 RGB，B 為低頻座標 RGB，G 為 grain texture RGB。細座標 C=(u·tiles,1.55y)+offset+0.023(sin(2az+2.6y),cos(az+3.2y))；低頻座標 W=(u,0.61y)+0.37offset；az=2πu，y 是 body-local height。這是來源 shader 的雙頻輸入，不是物理皮膚層厚度。
+
+$blood=0.98(F_r-0.50)+0.78(B_r-0.50)+warmth$
+
+$pigment=0.69(F_g-0.50)+0.42(B_g-0.50),\quad follicle=\max(0,0.535-F_b)$
+
+albedo 從 (0.931,0.745,0.660) 開始，依序加 blood·(0.044,-0.076,-0.059)，減 pigment·(0.084,0.110,0.099)，再加 golden·(0.021,0.011,-0.044)-follicle·(0.19,0.23,0.20)。grain 再加入 (G_b-0.55)·0.025。局部 normal slope 為 (G_rg-0.502)·0.49-0.83·ridge；ridge 是 dermis 紋理沿 U/V 一個 texel 的 B-channel 前向差分。slope 在 tangent／bitangent frame 內擾動 outward normal 後再單位化。roughness 為 clamp(0.48+dryness+0.23(F_b-0.52)+0.14(B_g-0.5),0.37,0.64)。
+
+Skin specular 使用來源的簡化 dielectric microfacet lobe。令 H=normalize(V+L)、n_l=max(N·L,0)、n_v=max(N·V,0.025)、n_h=max(N·H,0)、a²=roughness⁴+0.017、q=n_h²(a²-1)+1：
+
+$D=\frac{a^2}{\pi q^2},\quad Vis=\frac{0.5}{\max(0.001,n_v\sqrt{n_l^2(1-a^2)+a^2}+n_l\sqrt{n_v^2(1-a^2)+a^2})}$
+
+$F=0.031+0.969(1-\operatorname{clamp}(V\cdot H,0,1))^5,\quad specular=D\cdot Vis\cdot F\cdot n_l$
+
+此處公式中的 clamp 只作數學縮寫，文件其他處需以明確 min/max 表達。這是來源 shader 的經驗式，不宣稱採用完整且能量守恆的通用 BRDF。Diffuse、scatter、back-light wrap、edge light、fill、cavity 依來源係數逐項保留；不可把 skin reflection 合併成單一 Blinn-Phong 高光後宣稱等價。
+
+hemLight 使用 edge texture 的 192 angular bins：az=atan2(x,z+0.048)/(2π)，取樣得 edge.rg，hem=2.1+1.9·edge.r，air=min(0.55,max(0,1.95·edge.g-| (x,z+0.048) |))，below=hem-y。低區 legacy 與高區 opening 依來源 smoothstep 混合。HLSL smoothstep(a,b,x) 的定義為 t=min(1,max(0,(x-a)/(b-a)))、結果 t²(3-2t)，且要求 a<b。seatCavity 與 seatContact 也是 body-local contact shading；它們不能取代 §7.9 的完整 yarn depth shadow。
+
+**Stocking VS／PS 的幾何與 shading 資料**
+
+- Stocking VS 的 SV_VertexID 對應 particle ID；由 grid_stride=(grid_u+1)(grid_v+1) 分解 leg／row／column，從相鄰 particle 取得 current/rest across 與 vertical tangent。一般 grid normal 候選為 normalize(across×vertical)；若有 rise stitch face list，改以相同 stitch ID 的 incident deformed face cross-product sum 取得 canonical normal，避免 UV seam 兩側法線分裂。零長度或面積接近零時回退至可用 rest/grid normal。
+- 一般 patch stretch 先計算 areaRatio=|across×vertical|/max(10⁻⁶,|restAcross×restVertical|)，axialRatio=max(|across|/max(10⁻⁴,|restAcross|),|vertical|/max(10⁻⁴,|restVertical|))。由 patch 橢圓距離取得 loadWeight=(1-d)^1.35，load 為 anchor displacement 長度；extension 為下式，最後限制在 [0,5]。
+
+$e=\min(5,\max(0,0.74\max(0,areaRatio-1)+0.42\max(0,axialRatio-1)+0.95\cdot load\cdot loadWeight\cdot smoothstep(0.50,1,areaRatio)))$
+
+- Rise mode 不使用單腿矩形 UV 估計，而沿 shared stitch adjacency 取有效 neighbor edge 的最大正伸長，再加 anchor load term。這是 foundation reference 的 vertex-time 方案；若改為 compute prepass，每個 canonical stitch node 只輸出一次，再把結果分發到所有 chart copies。
+- Pixel shader 的 band(phase) 是 cos(2πphase)·exp(-3.2·fwidth(phase)²)，用 screen footprint 衰減高頻條紋；fwidth 在 HLSL pixel shader 對應 |ddx(phase)|+|ddy(phase)| 的導數幅度語意。不得把該計算搬到 VS／CS 後仍假設得到相同 pixel derivative。
+- Wale/course tangent 由 UV 對 screen-space position derivatives 建立：Traw=ddx(u)·ddy(P)-ddy(u)·ddx(P)，依 UV Jacobian determinant 符號調整，再投影到 normal 平面並正規化；course direction 由 cross(wale,normal) 建立。rest wale 在拉伸較低且高度足夠時逐漸混入，維持鬆弛狀態的紗線方向。stripReflection 以 half-vector 在 wale/course 兩方向的投影除以不同寬度，取 exp(-|slope|²)，再乘 light／half-vector smooth gates，形成沿紗線方向拉長的 softbox reflection。
+- knitDetail 的 chart scale 為 U×242、V×660；knit pattern 由 wale/course band 混合，loop filament 由 Gaussian path、slub 由 filtered noise、wale 由 U band 得出。遠距時 resolved=1-smoothstep(0.19,0.58,max(fwidth(yarn.x),fwidth(yarn.y))) 使 filament relief 衰減。這些是 screen-space appearance filters，不是 yarn cross-section 或 filament count。
+- 固定 black 120D／no-tear 路徑移除 integrity、tear、hole、fray 分支；保留 §7.10.1 的 view-angle coverage、stretch retention、rib／knit term、wale/course reflection、hemLight、seatContact 及 §7.9 intact yarn shadow。damage mask 全白不能成為保留每 pixel mask fetch 的理由。
+
+**Skirt flannel、pile、hem 與 waistband**
+
+Skirt VS 與 solid VS 共用 world_position、normal、UV contract；pile pass 的 source vertex position 沿 normal 外推 0.0048 model units。這是 overlay 幾何分離量，需在實際世界尺度及 depth precision 下驗證 z-fighting 和視覺 gap。
+
+$pileUV=(14u,2.6v)+0.058(\sin(2\pi(3u+0.71v)),\cos(2\pi(4u-0.67v)))$
+
+Wool tile 在 pileUV 取樣；G channel 以 U/V 各偏移 1/512 texel 的差分建 slope，轉成 local across／along 方向並以 normal-0.46·pile·(slope_u·across+slope_v·along) 擾動 normal。低頻 loft 由另一組較低 tile frequency 取樣，marl 由 fibre R 與 loft 組成，tufts 由 chart-space periodic noise 產生。
+
+$light=0.48+0.49\max((N\cdot L+0.18)/1.18,0)+0.11\max(N\cdot L_2,0)$
+
+$grazing=(1-\min(1,|N\cdot V|))^2(0.27+0.73\max(N\cdot L,0))$
+
+最後把 dye、marl、tufts、fibre B 與 pile grazing 依來源係數組合並乘 occlusion。這是 procedural flannel shading heuristic，不是纖維方向分布的物理 BSDF。
+
+Opaque skirt PS 使用 d=uv.y·1.36 與 p=frac(uv.x·18) 建立兩段 ribbon bands、selvage、groove AO；base yarn 在 dark/light ribbon 顏色間插值。Hem PS 另用 uv.y 的窄 band 和 pile flannel；waistband PS 以兩個 stitch bands 調制同一 wool model。Pile overlay alpha 為：
+
+$alpha=smoothstep(0.10,0.72,fibre_b)(0.23+0.65\cdot edge^2)(1-smoothstep(2.0,5.5,width))$
+
+其中 width=512·max(fwidth(uv.x),fwidth(uv.y))；alpha 小於 0.015 才 discard。Pile pass 必須配置正確 alpha blend/depth-write state，並確保 opaque skirt 已先畫。SV_IsFrontFace 翻轉 backside normal；不得只靠兩面共用同一個未翻轉 normal。
+
+**Shader resource slots 與 pass scope**
+
+以下是 foundation branch HLSL 的實際參考 binding；dev branch 尚無對應 .hlsl 檔案。實作時可沿用此 slot map，但須以 build-time reflection 對實際 entrypoint 驗證，不得假定每個 shader 都綁定所有資源。
+
+| Shader/pass | Constant buffer | SRV | Sampler | Output |
+|---|---|---|---|---|
+| solid/body/skin | b0: SilkCameraCB | t0 edge_shadow、t1 dermis、t2 grain、t3 photo | s0 edge_shadow、s1 skin | SV_TARGET |
+| stocking VS／PS | b0 SilkCameraCB、b1 SilkClothCB | t0 particles、t1 stitch_particle_nodes、t2 stitch_nodes、t3 stitch_faces、t4 stock_attributes、t5 stitch_adjacency；PS 另需其實際 yarn texture SRV | 依實際 material shader | SV_POSITION／SV_TARGET |
+| skirt／hem／waistband／pile | b0 SilkCameraCB | t0 wool_texture | s0 wool_sampler | SV_POSITION／SV_TARGET |
+| cloth compute reference | b0 SilkClothCB | t0 particles、t1 stitch_nodes、t2 particle_to_node、t3 adjacency、t4 faces、t5 leg_colliders、t6 correction_state | 不需要 | u0 destination_particles、u1 correction_state |
+| yarn shadow caster | per-pass camera/light CB，依 caster entrypoint 定義 | 僅 caster 真正使用的 position／coverage inputs | 僅 caster 實際 texture sampler | color target + depth target |
+
+silk.html 明確設定 renderer output color space 為 sRGB；native render target 應選擇 sRGB view conversion 或明確做一次 linear-to-sRGB encoding，兩者擇一，禁止雙重 encoding。Data／normal／depth／coverage texture 不得因 backbuffer 是 sRGB 就一律以 sRGB 方式取樣。Photo、grain、dermis、wool 與 packed channels 依 §7.1.3 的來源契約處理。
+
+#### 7.10.3 Geometry vertex data、index data 與 GPU ownership
+
+- Body、briefs、skirt、hem、waistband 的 rest geometry、UV chart、index topology 及 collider lookup 先由 CPU 依 §3、§5 的來源曲線／拓樸建置。靜態 VB/IB 使用 default／immutable resource；每 frame 不重建 topology。HLSL VS 負責 transform、normal transform 與 varying preparation；PS 負責 material shading。
+- Hosiery grid 的來源參數為 grid_u=128、grid_v=140；每條腿有 129×141=18,189 粒子，兩腿合計 36,378。每 cell 由兩個 triangles 組成；若採 16-bit index，需確認合併後 vertex index（含 seam duplicate column）沒有超過 65,535。
+- Stocking render pass 可用 UV vertex stream 加 SV_VertexID 讀 structured particle buffer，避免每 substep 再上傳一次全部 deformed positions；index buffer 仍是固定 topology。若 CPU ray-picking 依賴 deformed vertex positions，GPU-only simulation 後不能繼續使用舊 CPU mesh；GPU picking 或經驗證的低頻 proxy 必須另立方案，見 §7.11.6。
+- Dynamic skirt render vertex 可由 CPU solver 寫入 staging array，等 CPU job barrier 完成後一次 Map／upload。若採 buffer ring，使用 WRITE_DISCARD／WRITE_NO_OVERWRITE 的精確區間契約，參照 D3D_11_1_OPT_GUIDE；不可覆寫 GPU 尚在讀取的區域。
+- HLSL input/output semantics、buffer stride、CB offsets、SRV/UAV slots、sampler slots 都應在 build-time D3DReflect test 與 C sizeof／offsetof／_Static_assert 中驗證。VS／PS varying count、interpolation mode、precision、SV_IsFrontFace 使用逐 pass 核對；欄位名稱相同不代表 ABI 相同。
+
+## 7.11 Compute solver：候選 GPU 資料流、碰撞與 Dispatch 規格
+
+本節是 native GPU solver 候選設計，不是目前 dev branch 功能。silk.html 原始 stocking physics、collision、rise stitch、dressHull.deposit、skirt PBD 及 render-geometry update 都在 CPU 執行；原 GPU 工作主要是 VS／PS、texture sampling 與 shadow rasterization。foundation branch 的 cloth_cs.hlsl、stocking.hlsl 與 renderer dispatch 可提供具體 D3D11 參考，但其演算法差異仍須逐 fixed-step 對照 §4、§5 CPU reference；能 compile 或 FPS 上升都不足以證明等價。
+
+#### 7.11.1 Candidate resource ABI 與 buffer 用途
+
+| Resource | 元素與用途 | CPU／GPU owner |
+|---|---|---|
+| particle_buffer[2] | ping-pong；每筆 SilkParticle 含 float4 position、float4 velocity、float4 rest，foundation stride 48 bytes | GPU authoritative state；CPU 初始化／測試 snapshot |
+| stitch_node_buffer | representative、adjacency offset/count、face offset/count、copy count、weight、load_weight；foundation stride 32 bytes | CPU 建 topology，GPU read-only |
+| stitch_particle_node_buffer | 每 chart particle 對應 canonical stitch node ID；0xFFFFFFFF 表示無 shared node | CPU 建立，GPU read-only |
+| stitch_adjacency_buffer | stitch graph adjacency flat uint list | CPU 建立，GPU read-only |
+| stitch_face_buffer | incident triangles 的 uint a,b,c index list；foundation stride 12 bytes | CPU 建立，GPU read-only |
+| leg_collider_buffer | 每腿 257 rows；每 row 有 center float4 與 129 radial floats；foundation stride 532 bytes | CPU 由 profile 建表，GPU read-only |
+| stock_attribute_buffer | 每 particle 的 rest wale 與 rise chart attributes；欄位 layout 必須明確 | CPU 建立，GPU read-only |
+| face_correction_state_buffer | 至少兩個 uint flags：本輪是否需 node projection、三輪內是否曾觸碰而需 final velocity clamp | CPU 初始化，GPU 寫入 |
+| SilkClothCB | dt/time/wind/drag、grid、anchor、stiffness、patch bounds、pass flags；foundation C/HLSL layout 128 bytes | CPU 每 substep／pass 更新 |
+
+Structured buffer 使用 D3D11_RESOURCE_MISC_BUFFER_STRUCTURED 與明確 StructureByteStride；SRV/UAV view 使用相應 element count。Particle ping-pong resource 需同時建立 SRV 與 UAV；static node／face／adjacency／collider／attribute resources 只需要 SRV。上表 stride 是 foundation branch layout reference，不是本 branch 已驗證 ABI；最終仍須以 C sizeof／offsetof／_Static_assert 與 shader reflection 驗證。
+
+SilkClothCB 使用 b0；render camera CB 在不同 shader stage 可使用相同 register index，卻不代表同一 bound resource。每個 Dispatch 前明確綁定當次 SRV／UAV；Dispatch 後解除下一 pass 會改變角色的 binding，避免同一 resource 同時以 SRV 與 UAV 使用。D3D11.1 單次 Dispatch 沒有跨 group rendezvous；跨 group phase 必須拆成不同 Dispatch。
+
+#### 7.11.2 Thread ID、group size 與 Dispatch mapping
+
+Hosiery grid 數值為 U=128、V=140、columns=U+1=129、grid_stride=129×141=18,189、particle_count=2×18,189=36,378。對每個 global particle ID id：
+
+- leg=floor(id/grid_stride)
+- local=id-leg·grid_stride
+- row=floor(local/columns)
+- column=local-row·columns
+
+若採 foundation 的 [numthreads(64,1,1)]，main cloth kernel 使用 Dispatch(ceil(36,378/64),1,1)=Dispatch(569,1,1)。每個 thread 以 SV_DispatchThreadID.x 取得 id；id>=particle_count 的 38 個尾端 thread 直接 return。64 threads 是 reference setting，不是理論最佳；benchmark 至少比較 64／128／256，記錄 registers、groupshared bytes、dispatch cost 與 GPU timestamp。
+
+Patch projection 使用 SV_DispatchThreadID.xy 對應 row-local rectangle：columnOffset=dispatch.x、rowOffset=dispatch.y；每 row 處理 patch_column_count+1 個欄位，最後一欄保留 duplicate seam column=grid_u。64-thread X group 的 dispatch 為 Dispatch(ceil((patch_column_count+1)/64),patch_row_count,1)。HLSL 必須驗證 row、columnOffset 與 wrapped signed column，並在 columnOffset>patch_column_count 或 row 超界時 return。
+
+Face correction 若採 vertex-disjoint wavefront，reference 用一個 64-thread group：Dispatch(1,1,1)。定義 face key wave=2·row+rawColumn，同一 wave 的 faces 不共享 vertices；共享 vertex 的 faces 依 HTML row-major face order 進入不同 wave。每 lane 處理當前 wave 的 face；wave 完成後所有 lanes 一致執行 DeviceMemoryBarrierWithGroupSync()，再進下一 wave。這個單-group 設計使 barrier 覆蓋整個依賴序列；不能把 faces 任意分到多個 groups 後仍假設 group barrier 可同步它們。若 patch 大到單 group loop 不可接受，必須改為一個 wave 一次 Dispatch 或另一個已證明的依賴分解，不能直接增加 group 數。
+
+#### 7.11.3 Compute physics、radial collision 與 face correction
+
+**Ordinary leg patch force**
+
+令 particle i 位移 d_i=p_i-p_i_rest，patch target 為 T，patch weight 為 w_i，四鄰接集合為 N(i)。來源 force 為：
+
+$F_i=k(w_iT-d_i)+c\sum_{j\in N(i)}(d_j-d_i)$
+
+held 時 k=760、c=70、damping=34；release 時 elastic=0.65，k=180+100·0.65=245、c=110、damping=11.5+3(1-0.65)=12.55。每個 fixed step 依來源次序先讀取鄰居舊 displacement，再計算：
+
+$v_i^+=(v_i+F_i\Delta t)\exp(-\gamma\Delta t),\quad p_i^+=p_i^{rest}+d_i+v_i^+\Delta t$
+
+GPU 必須 source SRV／destination UAV ping-pong；同一 Dispatch 不能在寫 p_i^+ 後讓相鄰 thread 讀到它，否則從舊狀態 gather 變成非確定的部分 in-place update。
+
+Patch weight 來自 legPatch 橢圓度量：reach=min(0.68,2.6·radius)、dx=wrappedDeltaU·2π·radius、dy=(row/V-dragV)·3.92、d=√((dx/reach)²+(dy/0.73)²)。Node 不在 anchor leg、位於上下邊界或 d≥1 時權重為零；否則 w=(1-d)^2.35、loadWeight=(1-d)^1.35。U seam duplicate column 映射 canonical column 0 計算權重，mesh 仍保留 duplicate seam vertex。
+
+**Rise shared stitch graph**
+
+Rise patch 以 canonical stitch ID 做 BFS，不是單腿 UV rectangle。每個 node 記 representative particle、所有 chart copies、adjacency、incident faces、weight/loadWeight。有效 neighbor rest-edge 長度大於 0.002 才參與。Rest normal 由 incident rest faces 的 cross-product sum 正規化；沒有 faces 或 cross-product sum 近零時回退 rest-grid normal。令 normal n、target T、loadNormal=T·n、lift=max(0,loadNormal)、slide=0.08+0.60·smoothstep(0.09,0.44,lift)、shear=|T-loadNormal·n|、outward=(1-slide)·lift+0.25·shear；修正 target 為 slide·T+outward·n。每個 canonical node 只算一次新狀態，再把 position／velocity 複製至所有 copies，不能讓左右腿各自更新同一 stitch ID。
+
+**Radial collider projection**
+
+每條腿 collider table 有 257 height rows，每 row 有 center 及 129 angle samples。令 shift=stanceHeight(y,leg)，h=min(255.99999,max(0,(y-shift)/3.92·256))、row=floor(h)、t=h-row。Center 由 row 與 row+1 線性插值。令 dx=x-centerX、dz=z-centerZ、r=√(dx²+dz²)：
+
+$a=\min(128,\max(0,(\operatorname{atan2}(dx,dz)/(2\pi)+0.5)\cdot128)),\quad i=\min(127,\lfloor a\rfloor),\quad q=a-i$
+
+各 height row 先對 radial[i] 與 radial[i+1] 依 q 插值，再按 t 混合。Surface radius 加 own padding 0.005 或 peer padding 0.010。若 r 小於 surface radius，沿 radial 方向將 x/z 推回 surface radius。r 近零時不得除零；用碰撞前 previous_xz 建立 fallback radial direction。Peer collision 若 previous direction 與目前 delta 指向反側，也採 previous direction，避免節點穿過對側表面。Collider row bound 先作 broad-phase；超出 bound 時不做 radial lookup。
+
+**Face-interior collision**
+
+每個 quad corners 為 a,b,c,d，sample 順序固定為 (a+b)/2、(a+c)/2、(a+d)/2、(a+b+d)/3、(a+c+d)/3。四角都屬 patch、cell 高度不超過 3.23，且 peer broad-phase 通過才執行 sample projection。若 sample 穿入 peer radial surface，計算 projectedSample.xz-sample.xz，並把相同 x/z correction 分配至該 sample 的所有 participants。單一 face 的五個 sample 必須保留原順序與前一 sample 更新後的頂點狀態；每輪結束再對 patch nodes 作 own projection，y<3.23 時再作 peer projection。最多三輪；整輪沒有 sample 被修正時 early exit。這不是 continuous collision detection，也不保證任意大 dt 下零穿透。
+
+Wavefront key 2·row+rawColumn 必須使用 unwrapped signed column；C 端先計算 patch bounds 並驗證 span 小於 U，才能 wrap 到實際 mesh column。若 patch 跨越整個 circumference，兩個 raw columns 可能 alias 同一 vertex，vertex-disjoint proof 失效。Barrier 必須位於所有 lanes 一致執行的位置；不能讓 lane-level if、return 或不同 loop bounds 跳過 barrier。
+
+#### 7.11.4 Contact field、skirt PBD 與不可拆分的 GPU migration
+
+原始 dressHull.deposit 對目前 stocking patch nodes（高度超過 2.54）投影到 torso contact grid，更新當格及周圍 5×5 stencil 的 max contact；同一 fixed substep 的 skirt step 緊接著讀取該 contact field。若 stocking solver 搬到 GPU，不能每 substep 把全部 particles 或 contact grid 同步 readback 後再由 CPU skirt 消耗；這會引入每步 GPU→CPU stall，亦違反不做 per-particle readback 的專案限制。
+
+可行路徑有二：
+
+1. **保留整段耦合 solver 在 CPU。** CPU stocking、collision、contact deposit、skirt PBD 依 §8.1 有序執行；GPU 只接收 dirty render vertices，執行 VS／PS／shadow。這是移植初期 baseline，最容易維持 HTML sequential semantics。
+2. **整段耦合 solver 同步搬至 GPU。** GPU stockings dispatch 完成 collision／face correction 後，在 GPU contact buffer 做 max reduction；GPU skirt kernel 在同一 command stream 的後續 Dispatch 讀取 contact，再執行 skirt constraints，最後由 GPU 產生 render vertices。此路徑必須同時遷移 contact field、skirt PBD、collision、normals 與 render mapping；只搬 stocking 而保留 CPU skirt 會造成同步邊界。
+
+Contact max reduction 可先用每 group partial maxima 再做第二階段 reduction，再評估 atomic max。若將非負 finite float 轉 uint bits 後用 InterlockedMax，必須限制負數／NaN／infinity，並證明該值域內編碼保持排序；不能只憑 IEEE float bits 可比較而忽略 NaN 與 sign bit。CPU reference 可用 per-worker local max field，再逐格 max 合併，作 GPU reduction 基準。
+
+Skirt PBD 的三輪 in-place constraints 及 odd round reverse edge order 是來源可觀察行為；不能把所有 links 任意分派給 threads。候選 GPU parallelization 需先把 constraint graph 轉成互不共享 nodes 的 edge colors/waves，證明 wave order 與每輪來源順序的關係。若 graph coloring 改變共享 node 更新次序，必須標成 solver approximation，通過固定測試集的每步誤差與視覺驗收；未證明前維持 CPU serial PBD。
+
+#### 7.11.5 Normal、strain 與 render attributes 的並行化
+
+- 每個 render vertex 可由獨立 thread gather left/right/up/down particle positions，計算 across、vertical、area ratio、axial ratio 與 normal，寫入唯一 output vertex slot。這種 gather→unique output 不需 vertex scatter；boundary rows、U seam、degenerate cross product 必須採相同 CPU reference fallback。
+- Rise stitch normals 以 canonical node ID 為工作單位：單一 thread 對 node incident faces gather cross products，輸出 node normal buffer；下一 Dispatch 把 canonical normal 寫至所有 chart-copy indices。不可讓每個 UV copy 各自 scatter 到共同 normal memory。
+- Stretch／elongation 可每 vertex 或每 canonical stitch node 計算，再由 VS 讀 StructuredBuffer<float>／vertex attribute。若在 VS 動態計算，重複 load、adjacency loops、face-normal loops 可能因同一 particle 對應多個 draw invocation 而重複；比較 prepass 的額外 Dispatch／buffer traffic 與 VS 重算成本後再選。
+- Mesh bounds 若只供 GPU rendering culling，可用 group partial min/max + 第二階段 reduction。若 CPU ray-picking／camera framing 需要 bounds，須以低頻 readback 或 CPU proxy 明確維護，不能假設 GPU bounds 自動在 CPU 可見。
+
+#### 7.11.6 CPU／GPU ownership、picking 與驗收界線
+
+CPU 無論採何方案都保留：Win32 input／pointer capture、camera 與 ray-plane drag target、fixed-step clock、scene／profile／mesh topology 初始化、stitch graph 與 collider table 產生、texture decode／procedural wool、GPU resource lifetime、reference solver、test data 及 renderer submission policy。GPU 可擁有：current particle ping-pong、collision projection、normal/stretch prepass、contact reduction、（若完整遷移）skirt state、render VS／PS、shadow raster 與 render-only derived buffers。每份 state 只能有一個 authoritative owner；CPU reference snapshot 僅供測試／批次診斷，不可 production 每粒子同步讀回。
+
+D3D11 thread rule：ID3D11Device 與 device-child resource interfaces 可由多個 threads 同時呼叫；每個 ID3D11DeviceContext 同一時間只能由一個 thread 呼叫。Immediate context 與 Present 維持 renderer thread owner；CPU workers 可計算 buffer data，不能同時對同一 immediate context 呼叫 Map／Unmap／Dispatch／Draw。Deferred context 可由 worker thread 各自錄製 command list，但同一 context 同時仍只能由一個 thread 使用；是否採用需量測 recording、ExecuteCommandList、resource ownership 及 driver cost。除非明確採用 D3D11_CREATE_DEVICE_SINGLETHREADED，不可把 device object free-threaded 與 context free-threaded 混為一談。
+
+GPU-only deformed geometry 也會改變 picking：HTML raycaster 對實際 deformed meshes 作 nearest-hit 與 triangle barycentric query。若 GPU 成為 authoritative particle owner，CPU 不能用舊 rest vertices 假裝 hit 相同位置。候選方案為 GPU ID/depth/barycentric picking pass，對 cursor pixel 做非阻塞 staging/readback 並在後續 frame 消費；或保留可驗證的 CPU picking proxy 並量測誤差。兩者尚未決定，不得寫成已完成方案。拖曳 anchor、UV、triangle、barycentric 與 world hit 取得後，仍由 CPU 建立 drag plane、target，更新 CB 並提交下一 fixed-step input。
+
+GPU solver 驗收須以相同 initial state、input event、fixed dt 與 substep 次數比較 CPU/GPU：逐 step 比較每 particle position／velocity、patch weight、collision touched flags、own／peer clearance、face sample corrections、stitch copies、contact grid、skirt nodes、render normals／vertices。報告 max／RMS error、最大碰撞穿透、anchor drift、no-tear invariants、視覺 pixel difference；另記 CPU simulation time、CPU submission time、GPU timestamp、readback latency、present interval 與 GPU memory footprint。只有 correctness threshold 通過且 end-to-end frame cost 實際下降，才可稱為採納的最佳化；單一 kernel timestamp 下降不代表整體收益。
+
+
 ## 8. Fixed-step main loop 與資料同步
 
 `silk_app_run_frame` 必須將 display clock 與 simulation clock 分開。
