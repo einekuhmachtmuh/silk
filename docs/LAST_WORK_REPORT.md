@@ -63,7 +63,7 @@ Plan 的 Stage 2 已有單側 leg skin chart builder，但尚沒有獨立 hosier
 - regression test 的宣告及 main registration；
 - Detail／Plan／SILK_REF／WORK_STATUS 的章節位置與索引連結。
 
-**本次沒有執行 GCC、Clang、make clean test、ASan／UBSan、MSYS2 UCRT64 debug/release build、PE import audit 或 Windows D3D11 runtime。** 因此不能確認新增程式已編譯，也不能宣稱新增 fixtures 通過。開工時 1230 assertions PASS 是前次人工 log 的基線結果，不是本次結果。
+**本次沒有執行 GCC、Clang、make clean test、ASan／UBSan、MSYS2 UCRT64 debug/release build、PE import audit 或 Windows D3D11 runtime。** 我嘗試用 git clone 建立本機 checkout，但執行環境回報 DNS 無法解析 github.com（Could not resolve host），因此無法取得本機工作樹執行 host tests；GitHub API 查詢最終提交亦沒有回傳 push workflow run。故不能確認新增程式已編譯，也不能宣稱新增 fixtures 通過。開工時 1230 assertions PASS 是前次人工 log 的基線結果，不是本次結果。
 
 未修改 silk.html、Makefile、build script、renderer、HLSL、shader 或 assets；沒有進行 shader optimization，故本次沒有觸發 D3D_11_1_OPT_GUIDE 的 shader optimization gate。
 
