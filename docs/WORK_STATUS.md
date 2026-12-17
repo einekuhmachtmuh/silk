@@ -9,5 +9,5 @@ WORK STATUS
 - 已建立 docs/WORK_PROMPT.txt、docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md。Plan 是系統層級移植／優化索引；Detail 是逐函式介面、演算法依賴、狀態與錯誤契約。兩份文件明確標示為規格，非已完成程式碼。
 - 已閱讀參考 docs/IMPLEMENT_DETAIL.md、docs/HOSIERY_DENIER_AND_RENDERING.md、docs/SILK_REF.md 及 silk.html 相關原始段落。核實 HTML 預設 denier=20、elastic=65、skirt=0；專案固定覆寫 denier=120，保留 elastic=65 與 default skirt。HTML 右鍵原為 orbit、pitch 範圍受限、tension threshold 會 tear；本專案覆寫為右鍵 pan、自由 yaw/pitch、無 tear 拉伸飽和。
 - 數學格式覆核：IMPLEMENT_PLAN.md 與 IMPLEMENT_DETAIL.md 的 display math 為單行；SILK_REF.md 有 56 行單行 display math，公式前後均留空行，沒有 operatorname。
-- 最後比對 main...native-d3d11-dev：branch ahead 6 commits、behind 0；新增指定 docs 與工作文件，silk.html 由指定來源版本覆蓋。
+- 最後比對 main...native-d3d11-dev 確認 branch 沒有落後 main；指定文件與工作文件均已存在，silk.html 已由指定來源版本覆蓋。
 - 尚未新增 C/HLSL、build script、CSO、textures 或測試程式；未執行 MinGW UCRT build、PE import audit、shader compile、D3D11 runtime、debug.log、GPU timestamp、畫面對照或效能 benchmark。上述事項未被宣稱完成。
