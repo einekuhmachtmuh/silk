@@ -254,16 +254,13 @@ scalar evaluators 的輸入必須 finite；腿側別只接受 -1 或 +1；torso 
 
 ### 3.4 `silk_geometry_build_stocking`／`silk_geometry_build_rise_bridge`
 
-目前已先落地絲襪 UV-to-course mapping 的獨立前置 API，尚未建立 hosiery mesh：
+目前已落地兩個 hosiery scalar 前置 evaluator，尚未建立完整 hosiery mesh：
 
-- `SilkTightsCourseMap` 保存 36 個 leg-opening Hermite slopes；`silk_geometry_prepare_tights_course_map` 依來源 legOpening landmarks 建立 slopes，並將首尾 tangent 設為零。初始化成功後，`silk_geometry_sample_tights_course` 以唯讀 map 重用資料，不在每個 vertex sample 重算曲線斜率。
-- `silk_geometry_sample_tights_course` 接收 U/V chart coordinates 與 side，依來源次序執行 `legAzimuth`、`courseOffset`、`courseHeight`、`riseHeight`；回傳幾何角度、course offset 及最終 model-space height。U/V 必須位於 [0,1]，side 僅接受 -1／+1；輸入或 map 無效時失敗且不改寫 output。
-- 這個 API 只負責每個 hosiery chart vertex 的 course／height mapping；它不建立位置、UV、indices、normals、bounds、`tightsSupport`、saddle bridge、rest wale、rise weave 或 canonical stitch graph。不可把 mapping evaluator 描述為 `tightsGeometry` 已移植。
-
-後續 hosiery chart 的下段仍呼叫 `legPoint(..., gap=0.004)`；rise 上段使用 `tightsSupport` 的 finite-difference tangents、seam normal blend、anterior normal adjustment、brief overlap offset 及 recess。
-- 以 8 bridge bands 連接左右 UV charts。左右 chart positions 可在 rest space 重合但 vertex indices 不相同。
-- 建立 rise stitch identities：量化 coincident rest positions、保存每個代表點的 chart copies、adjacency、incident faces；position identity 與 UV/render vertex identity 分離。
-- joined normal 依 incident face cross products 累加；更新代表點必須同步寫入所有 copies。
+- `SilkTightsCourseMap` 保存 36 個 leg-opening Hermite slopes；`silk_geometry_prepare_tights_course_map` 依來源 landmarks 建立 slopes，並將週期曲線首尾 tangent 設為零。`silk_geometry_sample_tights_course` 重用唯讀 map，依序執行 side-aware `legAzimuth`、`courseOffset`、`courseHeight`、`riseHeight`，回傳幾何角度、course offset 及 model-space height。
+- `silk_geometry_sample_tights_support` 依 `tightsForm`／`tightsSupport` 的 source order 取樣：torso height 以下由 side-aware `saddleRail`／`legPoint` 形成支撐點；其上由 `torsoSection`／`pelvicSurface` 形成骨盆支撐面。Across tangent 固定使用 `theta±0.002`，up tangent 固定使用 `y±0.001`，normal 依 `-side * cross(across,up)` 建立；再依 bifurcation seam／saddle normal、lateral x fade、anterior blend、overBrief offset、inguinal recess 與中央 shallow recess 的順序修正。輸入 theta 限於 [-π,π]、y 限於 [2.94,4.015]、side 僅接受 -1／+1，且 profile、arch lookup、course map 必須初始化；失敗時不改寫 output。
+- 這兩個 API 只提供 course／height mapping 與 support position；不建立 vertex、UV、indices、mesh normals、bounds、完整 `tightsGeometry` 或 `riseStitches`。它們也不代表 pelvic saddle、briefs、rest wale、rise weave 或 canonical stitch graph 已移植。
+- 後續每腿 chart 使用 U=128、V=140；下段仍呼叫 `legPoint(..., gap=0.004)`，上段呼叫 `tightsSupport`。保留 saddle cut 與有效 face，再以 8 bridge bands 連接左右 UV charts。左右 chart 的 coincident rest positions 不代表 vertex indices 相同。
+- 建立 rise stitch identities 時量化 coincident rest positions，保存 representative chart copies、adjacency、incident faces；position identity 與 UV/render vertex identity 分離。joined normal 依 incident face cross products 累加，更新代表點必須同步寫入所有 copies。
 - 建立 rest wale、rise weave 等每 vertex attributes；C/HLSL 格式與 stride 由靜態 assert 驗證。
 
 ### 3.5 `silk_geometry_build_briefs`／`silk_geometry_build_skirt`
@@ -1109,10 +1106,12 @@ foundation branch 的舊 native frame 是先 CPU `silk_skirt_update`、再於 `s
 `scripts/build.sh` 需支援：
 
 - `debug`：clean build、SILK_DEBUG instrumentation、stderr／tests/debug.log、CPU/GPU metrics、package 及 PE import audit。
-- `release`：最佳化、無 debug test path、CSO precompile、package 及 PE import audit。
+- `release`：application 與 regression test 均以 GCC `-O3` 建置、無 debug test path、CSO precompile、package 及 PE import audit。
 - `clean`：刪除 build/dist/generated objects/CSO staging；不得刪除 source assets 或 tests/debug.log（除非清楚分離為獨立 clean-log 操作）。
 
 Build script 應檢查 UCRT64 compiler／make／shader compiler 工具可用；缺少工具時報具體訊息而非執行半套流程。所有 compiler flags、link libraries 及 output path 集中管理。
+
+GCC optimization level 由 Makefile 的 `OPT_LEVEL` 與 `TEST_OPT_LEVEL` 管理。`scripts/build.sh release` 對兩者明確傳入 `-O3`；Debug application 傳入 `-O0` 並加 `-g3`，Debug test 維持 `-O2`。不加入 `-Ofast`、`-ffast-math`、`-ffinite-math-only` 或其他放寬浮點語意的旗標。`-O3` 的正確性與效能收益仍須以測試、固定輸入數值對照及 end-to-end profiling 驗證。
 
 人工 debug 優先路徑：debug 模式 compile-time 定義 SILK_DEBUG（或等價且一致的 project macro），所有 test-only counters/assertions/profiling path 由 macro 包裹；log 預設寫 tests/debug.log，診斷同時送 stderr，正常 WM_CLOSE/fatal shutdown 結算一次。CPU timing 用 QPC；GPU timestamp/disjoint queries 使用多-frame ring、非阻塞回收，未 ready 不等待、不 Flush。Release 不應執行 profiler/test-only work。任何 debug 測試先確認 log 欄位足以回答問題，再決定是否需要獨立 test executable。
 

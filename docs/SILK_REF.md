@@ -705,9 +705,10 @@ native 可以將 particle／patch update、裙布 PBD、normal reduction 或 pic
 - [Geometry implementation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c)：profile-driven scalar fields、legPoint／legSectionPoint、course-map preparation／sampling 與 partial leg skin chart builder。
 - [Hosiery course map preparation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c#L1411-L1431)：一次建立 leg-opening Hermite slopes。
 - [Hosiery UV-to-course evaluator](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c#L1433-L1500)：side-aware legAzimuth、courseOffset、courseHeight 與 riseHeight。
+- [Hosiery tightsSupport evaluator](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c#L1502-L1825)：saddleRail／pelvicSurface、finite-difference normal、seam、anterior、overBrief 與 inguinal-recess source order。
 - [Math／profile／geometry regression tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/math_test.c)：數值、topology、UV、normal seam、bounds、course mapping 與 output ownership fixtures。
 
-以上是本 branch 目前存在的 native code；course-map evaluator 只提供每個 hosiery chart vertex 的角度／高度映射，並不代表完整 `tightsGeometry`、`tightsSupport`、rise bridge 或 canonical stitch graph 已移植。函式／module 尚未出現在此清單中者，不可從 foundation 參考碼推定為已移植。
+以上是本 branch 目前存在的 native code。course-map evaluator 提供每個 hosiery chart vertex 的角度／高度映射；`tightsSupport` evaluator 提供 source-ordered scalar support position。兩者均不代表完整 `tightsGeometry` mesh、rise bridge 或 canonical stitch graph 已移植。函式／module 尚未出現在此清單中者，不可從 foundation 參考碼推定為已移植。
 
 ### 12.3 native-d3d11-foundation native source（reference only）
 
@@ -832,7 +833,7 @@ closeNormalSeam(geometry,U,V) 對每一列的首尾頂點法線相加後 normali
 
 本 branch 的 partial native mapping：`src/geometry.h` 定義 `SilkGeometryMesh` 與固定 leg-grid dimensions；`src/geometry.c` 的 `silk_geometry_build_leg_skin_mesh` 只移植 `createLeg` 的 skin chart 部分，包含欄位 `courseOffset`、row-wise `courseHeight`、`legPoint` sampling、saddle face omission、area-weighted normals、normal seam 與 bounding sphere。它不包含 `tightsGeometry`、stocking material、rise stitching 或 renderer integration；測試位於 `tests/math_test.c`。
 
-另已實作獨立的 `SilkTightsCourseMap`：`silk_geometry_prepare_tights_course_map` 預先建立來源 leg-opening Hermite slopes，`silk_geometry_sample_tights_course` 依 `legAzimuth`、`courseOffset`、`courseHeight`、`riseHeight` 回傳 chart sample 的角度與 model-space height。它沒有生成任何 hosiery vertex／index，也沒有實作 `tightsSupport` 或 rise stitching；不得把此 scalar mapping 與完整 `tightsGeometry` 混為一談。
+已實作獨立的 `SilkTightsCourseMap` 與 `silk_geometry_sample_tights_course`，預先建立並重用 leg-opening Hermite slopes，依 `legAzimuth`、`courseOffset`、`courseHeight`、`riseHeight` 回傳 chart sample 的角度與高度。另已實作 `silk_geometry_sample_tights_support`，按 source order 建立 upper hosiery support position，包括 saddleRail／pelvicSurface、finite-difference normal、saddle seam、anterior adjustment、overBrief offset 與 inguinal recess。兩者仍是 scalar evaluators；沒有生成 hosiery vertex／index、mesh normal／bounds 或 rise stitching，不能等同完整 `tightsGeometry`。
 
 #### 14.3.3 Pelvis 與 thigh surface 的 scalar field 公式
 
