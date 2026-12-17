@@ -40,6 +40,13 @@ typedef struct SilkArchOffsetLookup
 	int initialized;
 } SilkArchOffsetLookup;
 
+typedef struct SilkTightsCourse
+{
+	float theta_radians;
+	float course_offset;
+	float height;
+} SilkTightsCourse;
+
 int silk_geometry_build_curve_slopes(
 	const float *landmark_x,
 	const float *values,
@@ -125,6 +132,9 @@ int silk_geometry_sample_leg_section_point(
 	int side,
 	float gap,
 	SilkVec3 *result);
+
+/* Source-ordered UV-to-course mapping used by the hosiery chart. */
+int silk_geometry_sample_tights_course(float u, float v, int side, SilkTightsCourse *result);
 
 
 #define SILK_GEOMETRY_LEG_GRID_COLUMNS 128u
