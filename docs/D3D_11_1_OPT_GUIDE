@@ -41,7 +41,7 @@ Direct3D 11.1 FL11_1／HLSL Shader Model 5.0 快速記憶表
 - double／extended double：SM5 的 double 支援及 extended instructions 需按 D3D11_FEATURE_DOUBLES／D3D11_FEATURE_DATA_D3D11_OPTIONS 查詢；FL 11_1 不保證 SAD4 或 ExtendedDoubles。不得沿用固定 FP64:FP32 throughput 比例或跨廠牌 register-file 名詞推論效能。
 - msad4：需確認 SAD4ShaderInstructions；SM5 可編譯不等於所有 FL11_1 GPU／driver 都支援。其結果只在文件規定的範圍內可靠（回傳值不超過 65535）；不應在未查 capability 時放入必需 shader path。
 - firstbithigh／firstbitlow：沒有符合的 set bit 時回傳 -1（以 uint 看為 0xFFFFFFFF），不是 undefined result。使用回傳值作 shift、索引或除數前，必須先處理 sentinel。
-- ByteAddressBuffer.Load／Load2／Load3／Load4 的 byte address 必須是 4-byte multiple；Load4 不是要求 16-byte address。仍須自行驗證 buffer bounds、resource view 與資料格式。
+- ByteAddressBuffer.Load、ByteAddressBuffer.Load2、ByteAddressBuffer.Load3、ByteAddressBuffer.Load4 的 byte address 必須是 4-byte multiple；Load4 不是要求 16-byte address。仍須自行驗證 buffer bounds、resource view 與資料格式。
 - Gather4（SM5 gather）：取樣使用 sampler addressing mode，使用 mip pyramid 的 top level（一般 mip chain 即 level 0），不執行一般 bilinear filtering；xyzw 的四個 texel 以 counter-clockwise 順序排列，對應查詢位置周圍半 texel offsets (-,+)、(+,+)、(+,-)、(-,-)。不可依賴錯誤的「固定以屏幕上下左右」描述，並須留意 texture V 軸方向。
 - ddx／ddy／fwidth：僅適用 pixel shader。fwidth(x)=abs(ddx(x))+abs(ddy(x))；不可在 VS／CS 直接呼叫，也不能把 pixel footprint 的結果當成固定幾何尺度。需要在 compute shader 重現材質頻率時，須另定義可用的 screen projection／LOD 資料流，不能直接複製 fwidth 公式。
 - HLSL cbuffer packing：變數不得跨越 16-byte register；array element 預設按 16-byte constant 邊界配置；struct 會按 packing rules 對齊。這不是 StructuredBuffer／ByteAddressBuffer 的通用 C struct ABI。C/HLSL 共用資料須明確定義 stride、offset、padding，使用 sizeof／offsetof／_Static_assert 及 shader reflection 驗證。
@@ -59,41 +59,52 @@ Direct3D 11.1 FL11_1／HLSL Shader Model 5.0 快速記憶表
 
 [Microsoft 官方核對來源]
 ------------------------
-1. D3D11_FEATURE_DATA_D3D11_OPTIONS：
+以下 Microsoft Learn 頁面均已按頁面標題核對；頁面沒有列出個人作者時，作者欄記為「未標示個人作者」，發布者／文件平台為 Microsoft Learn。
+
+1. “D3D11_FEATURE_DATA_D3D11_OPTIONS structure (d3d11.h)”：
+   作者：頁面未標示個人作者；發布者：Microsoft Learn。
    https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ns-d3d11-d3d11_feature_data_d3d11_options
-2. Direct3D 11.1 Features（UAV ordering、minimum precision 與 11.1 功能）：
-   https://learn.microsoft.com/en-us/windows/desktop/direct3d11/direct3d-11-1-features
-3. D3D11_MAP 與 dynamic resources：
+2. “Direct3D 11.1 Features”：
+   作者：頁面未標示個人作者；發布者：Microsoft Learn。
+   https://learn.microsoft.com/en-us/windows/win32/direct3d11/direct3d-11-1-features
+3. “D3D11_MAP enumeration (d3d11.h)” 與 “How to: Use dynamic resources”：
+   作者：頁面未標示個人作者；發布者：Microsoft Learn。
    https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_map
    https://learn.microsoft.com/en-us/windows/win32/direct3d11/how-to--use-dynamic-resources
-4. D3D11_COPY_FLAGS、VSSetConstantBuffers1、ClearView：
+4. “D3D11_COPY_FLAGS enumeration (d3d11_1.h)”、“ID3D11DeviceContext1::VSSetConstantBuffers1 method (d3d11_1.h)” 與 “ID3D11DeviceContext1::ClearView method (d3d11_1.h)”：
+   作者：頁面未標示個人作者；發布者：Microsoft Learn。
    https://learn.microsoft.com/en-us/windows/win32/api/d3d11_1/ne-d3d11_1-d3d11_copy_flags
    https://learn.microsoft.com/en-us/windows/win32/api/d3d11_1/nf-d3d11_1-id3d11devicecontext1-vssetconstantbuffers1
    https://learn.microsoft.com/en-us/windows/win32/api/d3d11_1/nf-d3d11_1-id3d11devicecontext1-clearview
-5. Compute Shader Overview、cs_5_0 registers、thread-group memory：
+5. “Compute Shader Overview”、“Registers - cs_5_0”、“Variable Syntax”、“numthreads” 與 “ID3D11DeviceContext::Dispatch method (d3d11.h)”：
+   作者：頁面未標示個人作者；發布者：Microsoft Learn。
    https://learn.microsoft.com/en-us/windows/win32/direct3d11/direct3d-11-advanced-stages-compute-shader
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/registers---cs-5-0
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-variable-syntax
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/sm5-attributes-numthreads
    https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-dispatch
-6. Group／device barriers：
+6. “GroupMemoryBarrierWithGroupSync function”、“DeviceMemoryBarrierWithGroupSync function” 與 “AllMemoryBarrierWithGroupSync function”：
+   作者：頁面未標示個人作者；發布者：Microsoft Learn。
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/groupmemorybarrierwithgroupsync
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/devicememorybarrierwithgroupsync
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/allmemorybarrierwithgroupsync
-7. Minimum precision、SAD4、bit intrinsics、ByteAddressBuffer、Gather4：
+7. “Using HLSL minimum precision”、“msad4 function”、“firstbithigh function”、“firstbitlow function”、“ByteAddressBuffer::Load4(uint,uint) function”、“gather4 (sm5 - asm)” 與 “fwidth function”：
+   作者：頁面未標示個人作者；發布者：Microsoft Learn。
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/using-hlsl-minimum-precision
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-msad4
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/firstbithigh
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/firstbitlow
-   https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/sm5-object-byteaddressbuffer-load4
+   https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/sm5-object-byteaddressbuffer-load4-2
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/gather4--sm5---asm-
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-fwidth
-8. Constant-buffer packing、OutputMergerLogicOp、early depth、threading：
+8. “HLSL Packing Rules”、“D3D11_RENDER_TARGET_BLEND_DESC1 structure (d3d11_1.h)”、“earlydepthstencil attribute” 與 “Introduction to a Device in Direct3D 11”：
+   作者：頁面未標示個人作者；發布者：Microsoft Learn。
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-packing-rules
    https://learn.microsoft.com/en-us/windows/win32/api/d3d11_1/ns-d3d11_1-d3d11_render_target_blend_desc1
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/sm5-attributes-earlydepthstencil
    https://learn.microsoft.com/en-us/windows/win32/direct3d11/overviews-direct3d-11-devices-intro
-9. Dynamic linking：
+9. “Dynamic Linking”：
+   作者：頁面未標示個人作者；發布者：Microsoft Learn。
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/overviews-direct3d-11-hlsl-dynamic-linking
 
 [同行評審 GPU 研究：用來理解架構相依性，不是 API 規範]
