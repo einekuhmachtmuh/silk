@@ -189,7 +189,9 @@ D3D11 immediate context、swap chain、Present、render targets、GPU query ring
 | `silk_math_normalize_vec3` | 非零向量正規化；精確零向量保持零；非 finite 輸入失敗。 |
 | `silk_math_cross_vec3`／`silk_math_dot_vec3` | 保持 xyz 分量語意，不隱含 normalize。 |
 | `silk_geometry_build_curve_slopes` | 對 row-major 多欄位 landmark 建立端點 secant 與內點 weighted harmonic tangent；輸入無效或輸出不可表示時失敗。 |
-| `silk_geometry_sample_curve` | 按 SILK_REF §2.2／§14.2 使用端點 secant、內點 weighted harmonic tangent 與 cubic Hermite；x 超界 clamp 至端點。 |
+| `silk_geometry_sample_curve` | 接收唯讀 SilkCurveView 與欄索引；按 SILK_REF §2.2／§14.2 使用 cubic Hermite，x 超界 clamp 至端點。 |
+| `silk_profile_initialize` | 將本 branch 固定 leg／torso landmark table 的 weighted-harmonic tangents 建入 profile-owned arrays；成功後一次提交完整狀態。 |
+| `silk_profile_get_leg_curve`／`silk_profile_get_torso_curve` | 建立指向 immutable landmark/value data 與 profile-owned slope arrays 的 non-owning SilkCurveView；profile owner 必須比 view 活得久。 |
 
 對 profile 相鄰節點，令左右 secant 為 a、b、區間寬度為 h0、h1；若 a*b<=0，內點 tangent=0，否則使用 weighted harmonic mean。不可換成普通 central difference 或無 limiter spline 而未通過幾何對照。
 
@@ -198,6 +200,16 @@ D3D11 immediate context、swap chain、Present、render targets、GPU query ring
 `SilkCurveView` 是借用資料的唯讀 view：`landmark_x` 按 point 排列；`values` 與 `slopes` 均採 point-major、column-minor 的 row-major layout，元素索引為 `point_index * column_count + column`。view 不取得或延長這些陣列的生命週期；呼叫期間所有指標及其所指資料必須保持有效。至少有兩個 point、一個 column，landmark 必須 finite 且嚴格遞增，所有 values／slopes 必須 finite。
 
 `silk_geometry_build_curve_slopes` 先在暫存配置中完成全部欄位的斜率，成功後才複製到呼叫者的輸出陣列；輸入不合法、配置失敗或斜率超出 float 可表示範圍時回傳失敗，既有輸出不變。`silk_geometry_sample_curve` 以 binary search 找區間，並以 double intermediate 計算 Hermite polynomial；超出 landmark domain 時回傳端點值，不作 extrapolation。參數、column、資料或計算結果無效時回傳失敗，且不寫入 result。這些是目前 CPU profile slice 的 API 契約，不是 GPU buffer ABI；未來若把資料映射至 HLSL，仍須另行核對 alignment、offset、stride 與 packing。
+
+#### Source-backed immutable profile tables
+
+本 branch 的 profile data 直接對應 silk.html 的 profile[] 與 torsoSections[]；數值仍以 SILK_REF 及原始 HTML 為準，不在 Plan／Detail 重複維護第二份數值表。
+
+- Leg profile 有 20 個嚴格遞增 height landmarks，每點四個欄位：half width、front boundary、horizontal center、back boundary。
+- Torso sections 有 14 個 height landmarks，每點三個欄位：width、front boundary、back boundary。最後的 torsoMeshTop 依原始程式由 navelHeight 4.187、torsoFrameTop offset 0.170、torsoMeshTop offset 0.038 推得 4.395；它不是獨立量測值。
+- Source landmarks／values 以 static const 保存；每個 SilkProfileSet 自己持有計算後的 slope arrays。silk_profile_initialize 先在 temporary object 建好 leg 與 torso slopes，兩者均成功後才更新 caller object，避免半初始化狀態。
+- silk_profile_get_leg_curve／silk_profile_get_torso_curve 每次建立新的 SilkCurveView；landmark_x／values 指向 static tables，slopes 指向傳入 SilkProfileSet。view 不擁有資料，profile owner 必須保持存活；owner 初始化完成後，在 view 使用期間不可重新初始化。SilkProfileSet 不保存指向自身的 view pointers，因此可複製；複製後須重新呼叫 getter，取得指向目的物件 slope arrays 的 view。
+- 呼叫端必須先以零初始化或 silk_profile_initialize 建立有效 owner，再取得 view。這些座標是 source model-space units，不是 SI 人體測量值，也不表示具有人體解剖校準。
 
 ### 3.2 `silk_geometry_prepare_arch_offsets`
 

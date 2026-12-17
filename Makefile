@@ -3,13 +3,13 @@ OBJDUMP := objdump
 TARGET := silk_native.exe
 BUILD_DIR := build
 DIST_DIR := dist
-SOURCES := src/debug.c src/main.c src/win32_app.c src/renderer.c src/math.c src/geometry.c
+SOURCES := src/debug.c src/main.c src/win32_app.c src/renderer.c src/math.c src/geometry.c src/profile.c
 OBJECTS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES))
 DEPFILES := $(OBJECTS:.o=.d)
 HEADERS := $(wildcard src/*.h)
 TEST_TARGET := $(BUILD_DIR)/math_test.exe
-TEST_SOURCES := tests/math_test.c src/math.c src/geometry.c
-TEST_HEADERS := src/geometry.h src/silk_math.h src/silk_types.h
+TEST_SOURCES := tests/math_test.c src/math.c src/geometry.c src/profile.c
+TEST_HEADERS := src/geometry.h src/silk_math.h src/silk_types.h src/profile.h
 TEST_CFLAGS := -std=c11 -O2 -Wall -Wextra -Werror -Wstrict-prototypes
 
 CPPFLAGS := -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS

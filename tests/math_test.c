@@ -1,5 +1,6 @@
 #include "geometry.h"
 #include "silk_math.h"
+#include "profile.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -148,13 +149,59 @@ static int silk_test_geometry_curve_rejects_invalid_input(void)
 	return 1;
 }
 
+static int silk_test_profile_tables(void)
+{
+	SilkProfileSet profiles = {0};
+	SilkProfileSet copied_profiles;
+	SilkCurveView leg_curve;
+	SilkCurveView torso_curve;
+	float result = -1.0f;
+
+	SILK_TEST_CHECK(!silk_profile_get_leg_curve(&profiles, &leg_curve));
+	SILK_TEST_CHECK(silk_profile_initialize(&profiles));
+	SILK_TEST_CHECK(profiles.initialized != 0);
+	SILK_TEST_CHECK(silk_profile_get_leg_curve(&profiles, &leg_curve));
+	SILK_TEST_CHECK(leg_curve.point_count == SILK_PROFILE_LEG_POINT_COUNT);
+	SILK_TEST_CHECK(leg_curve.column_count == SILK_PROFILE_LEG_COLUMN_COUNT);
+
+	SILK_TEST_CHECK(silk_geometry_sample_curve(&leg_curve, 0.48f, SILK_LEG_PROFILE_HALF_WIDTH, &result));
+	SILK_TEST_CHECK(result == 0.184f);
+	SILK_TEST_CHECK(silk_geometry_sample_curve(&leg_curve, 2.00f, SILK_LEG_PROFILE_FRONT, &result));
+	SILK_TEST_CHECK(result == 0.328f);
+	SILK_TEST_CHECK(silk_geometry_sample_curve(&leg_curve, 3.92f, SILK_LEG_PROFILE_BACK, &result));
+	SILK_TEST_CHECK(result == -0.450f);
+	SILK_TEST_CHECK(silk_geometry_sample_curve(&leg_curve, -1.0f, SILK_LEG_PROFILE_HALF_WIDTH, &result));
+	SILK_TEST_CHECK(result == 0.150f);
+
+	copied_profiles = profiles;
+	SILK_TEST_CHECK(silk_profile_get_leg_curve(&copied_profiles, &leg_curve));
+	SILK_TEST_CHECK(silk_geometry_sample_curve(&leg_curve, 3.24f, SILK_LEG_PROFILE_HALF_WIDTH, &result));
+	SILK_TEST_CHECK(result == 0.435f);
+
+	SILK_TEST_CHECK(silk_profile_get_torso_curve(&profiles, &torso_curve));
+	SILK_TEST_CHECK(torso_curve.point_count == SILK_PROFILE_TORSO_POINT_COUNT);
+	SILK_TEST_CHECK(torso_curve.column_count == SILK_PROFILE_TORSO_COLUMN_COUNT);
+	SILK_TEST_CHECK(silk_geometry_sample_curve(&torso_curve, 4.187f, SILK_TORSO_PROFILE_WIDTH, &result));
+	SILK_TEST_CHECK(result == 0.566f);
+	SILK_TEST_CHECK(silk_geometry_sample_curve(&torso_curve, 4.187f, SILK_TORSO_PROFILE_FRONT, &result));
+	SILK_TEST_CHECK(result == 0.405f);
+	SILK_TEST_CHECK(silk_geometry_sample_curve(&torso_curve, 4.40f, SILK_TORSO_PROFILE_BACK, &result));
+	SILK_TEST_CHECK(result == -0.290f);
+	SILK_TEST_CHECK(!silk_profile_initialize(NULL));
+	SILK_TEST_CHECK(!silk_profile_get_torso_curve(NULL, &torso_curve));
+	SILK_TEST_CHECK(!silk_profile_get_torso_curve(&profiles, NULL));
+
+	return 1;
+}
+
 int main(void)
 {
 	if (!silk_test_math_scalar_primitives() ||
 		!silk_test_math_vector_primitives() ||
 		!silk_test_geometry_curve_linear_columns() ||
 		!silk_test_geometry_curve_turning_point() ||
-		!silk_test_geometry_curve_rejects_invalid_input())
+		!silk_test_geometry_curve_rejects_invalid_input() ||
+		!silk_test_profile_tables())
 		return 1;
 
 	printf("math/profile tests passed: %u assertions\n", silk_test_assertion_count);
