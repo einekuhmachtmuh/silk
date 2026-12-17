@@ -48,7 +48,7 @@ $$b=0.246+0.0060(120)=0.966$$
 
 ### 0.4 實作階段與本文件索引
 
-`IMPLEMENT_PLAN.md` §12 是專案階段與完成閘門的唯一概括表；本節只提供 Plan 階段到逐函式規格的定位，不複製 Plan 的工作說明，也不在此重述公式。
+`IMPLEMENT_PLAN.md` §12 是專案階段與完成閘門的概括表，§12.1 是函式級 call-flow 圖；本節只提供 Plan 階段到逐函式規格的定位，不複製 Plan 的工作說明，也不在此重述公式。函式呼叫次序、條件路徑與 display／fixed-step 分界以本章 §8.2 為準。
 
 | Plan 階段 | Detail 定位 |
 |---|---|
@@ -57,9 +57,9 @@ $$b=0.246+0.0060(120)=0.966$$
 | 2. Static scene／CPU geometry | §§2.5–2.7、3.1–3.11、7.1.1–7.2.1 |
 | 3A. Renderer baseline | §§7.1–7.10 |
 | 3B. Camera／interaction／CPU reference | §§4.1–4.11、6 |
-| 4. Skirt／fixed-step integration | §§4.11、5.1–5.7、8–8.1 |
+| 4. Skirt／fixed-step integration | §§4.11、5.1–5.7、8–8.2（逐函式 call schedule） |
 | 5. Correctness baseline freeze | §§4–8、10 |
-| 6–8. Profiling／optimization／candidate acceptance | §§2.6–2.7、7.3、7.11.1–7.11.9、8–8.1、10 |
+| 6–8. Profiling／optimization／candidate acceptance | §§2.6–2.7、7.3、7.11.1–7.11.9、8–8.2、10 |
 | 9. Release | §§9–10 |
 
 若 Plan 階段與單一函式細節看似衝突，先回到本 branch `silk.html` 與 `SILK_REF.md` 核實來源語意，再依 WORK_PROMPT 的優先序修正；foundation branch 的 native code 只可用於對照資料布局、排程或測試經驗。
@@ -967,6 +967,72 @@ GPU compute 不能直接讀取 `modalBriefs` 的 mesh 並視為原始碰撞行�
 7. 所有 fixed substeps 結束後才 flush render mesh。render vertex 的四點 interpolation 可平行；panel angle separation、normal rebuild、hem／waist update 依序或依已證明 disjoint 的 phase 分割；GPU upload 與 draw 僅在所有 CPU write 完成後執行。
 
 每次 job barrier 同時是資料可見性與生命週期界線；不能只用「預期 workers 已經跑完」代替 wait。當本 frame 沒有 substep 時，不得清 contact 或更新 solver state；只允許 display-clock reflex／camera 與 render-only uniform 更新。當 frame 有多個 substeps，contact field 每 substep 重新 clear／deposit，而 skirt render mesh 只在最後一個 substep 後 flush。GPU migration 另受 §§7.11.4–7.11.9 的完整 ownership 與耦合條件約束。
+
+### 8.2 全專案逐函式執行鏈與責任邊界
+
+Plan §12.1 是此執行鏈的圖形索引；本節規定 target function 的呼叫順序、條件與資料 owner。以下 `silk_*` 是本 branch 預定的 native functions，不代表 C/HLSL source 已存在。公式與單函式契約仍以 §§1–7 為準。
+
+#### 8.2.1 Build-time
+
+1. 入口為 `scripts/build.sh debug`／`release`／`clean`。debug／release 在 link 前執行 `silk_shadercheck_validate_material_contracts` 與 `silk_shadercheck_compile`；核對 HLSL entrypoint、CSO 非空、input signature、CB offsets／sizes、resource slots，並以 `D3DReflect` 結果對照 C `sizeof`／`offsetof`／`_Static_assert`。
+2. C translation units 靜態 link 為單一 exe；CSO staging 至 exe sibling `shader/`，必要 image assets staging 至 `textures/`。Runtime 不讀 HLSL source，也不載入專案 DLL／plugin。未來 HLSL optimization 前仍須先讀 `docs/D3D_11_1_OPT_GUIDE` 並回查 Microsoft 官方文件；本次未進行 shader optimization。
+
+#### 8.2.2 Runtime startup 與場景建置
+
+1. `WinMain` → `silk_debug_initialize`（debug only）→ `silk_win32_set_executable_directory`；驗證 exe sibling `shader/`、`textures/`。路徑或資產失敗即進入統一 cleanup，不可依賴啟動 shell 的 working directory。
+2. `silk_scene_build` 順序：`silk_geometry_prepare_arch_offsets` → `silk_jobs_init` → body／leg skin 與 hosiery charts 的獨立 jobs → `silk_jobs_wait` barrier → `silk_geometry_build_rise_bridge` → `silk_geometry_build_briefs`（pelvicSaddle 再 modalBriefs）→ `silk_skirt_build_collision_hull` → `silk_geometry_build_skirt`／`silk_skirt_initialize`（rest mesh、sim mapping、208-step calm pre-roll）→ `silk_geometry_build_leg_colliders` → `silk_body_calculate_pose_travel` → rest-wale／rise attributes → completeness gate。
+3. 若 worker pool 初始化失敗，改由 caller thread serial build。若只成功提交部分 jobs，先 wait 已提交工作，再執行未提交工作；不得對仍被 worker 寫入的 output 啟動同步 fallback。`silk_body_calculate_pose_travel` 在此處建立 pose rows／collider travel，非 frame-time 工作。
+4. Completeness gate 通過後，`silk_win32_create_window` → `silk_renderer_create_device`（要求 Feature Level 11_1）→ `silk_renderer_create_resources`；後者載入 CSO（`silk_renderer_load_shader_blobs`）、image assets（`silk_resources_load_texture`）並建立程序式 wool tile（`silk_wool_generate`）。最後啟動 QPC，進入 message／frame loop。
+
+#### 8.2.3 Pointer event 與互動狀態
+
+1. `silk_win32_window_proc` 只更新 button／pointer、capture、focus、resize dirty、close 等 app state；不建 mesh、不執行 solver、不提交一般 draw。Resize 在安全 frame boundary 由 renderer-owning thread unbind target、`ResizeBuffers` 並重建 RTV／DSV。
+2. `silk_app_update` → `silk_input_process_pointer`。左鍵 down 呼叫 `silk_renderer_pick_surface`，以當前 deformed hosiery positions 及完整可見 blocker 集合取 nearest hit。普通腿段 → `silk_stocking_build_leg_patch`；rise → `silk_stocking_build_rise_patch`；成功後 → `silk_stocking_begin_drag`。
+3. 最近 hit 若為 skin、briefs、saddle、skirt、hem 或 waistband，必須 BLOCKED 並消耗 click；不能穿透抓後方 hosiery。只有完全無 hit 才進 camera orbit（`silk_camera_set_orientation`／`silk_camera_build_basis`）。右鍵只走 `silk_camera_build_basis`／`silk_camera_pan`，沿 camera right/up 平移。
+4. 活動絲襪拖曳 move → `silk_stocking_update_drag_target`，用固定 camera-facing drag plane 求 target，再套 bounded no-tear policy。pointer up、cancel、capture loss、focus loss 匯入一致 release transition：held=false，保留速度進入 settling；約 0.98 s 後才 park／清理，不能 pointer-up 即 reset geometry。
+
+#### 8.2.4 Display-frame pre-step
+
+1. `silk_app_run_frame` 分派 message；minimized 時 WaitMessage 並重設 QPC baseline。正常 frame 取得 display dt、clamp 至 `[0,0.055]` s，`silk_app_update` 消費 input 並更新 camera／drag target。
+2. Fixed-step accumulator 前只呼叫一次 `silk_body_update_reflex_pose(display_dt)`，對應 HTML `tickReflex(dt)`；它更新 reflex state，透過 `silk_body_apply_leg_pose` 更新雙腿 skin／hosiery rest-current positions、collider row centers、normals／bounds，兩腿完成後 join rise normals。更新時保留 live patch displacement。
+3. `silk_body_update_reflex_pose` 不得放進 fixed-step loop；`silk_body_calculate_pose_travel` 是初始化預計算；`silk_body_update_pull_swing` 則在每個 physics fixed substep 執行，兩種 clock 不可混用。
+
+#### 8.2.5 Fixed substep transaction（每步 1/90 s）
+
+1. `dressHull.clear()` 只清 transient contact field，不清 base／hanging hull。
+2. `silk_body_update_pull_swing(step)` 更新 swing velocity／position 與 tension decay；此步驟對應 HTML `physics(step)` 開頭，即使沒有 active stocking patch 也要執行。
+3. 若 patch held 或仍在 release settling，執行 `silk_stocking_step_cpu_reference(step)`：以同一份舊 displacement／velocity snapshot 計算 neighbor coupling、spring／damping，再 integration；之後 one-sided constraint、own／peer radial projection、普通 patch face correction，或 rise canonical representative 更新與 copies sync。普通 face sample 順序及最多三輪見 §4.7。
+4. 碰撞修正及 seam／canonical-copy 同步後，`silk_skirt_deposit_stocking_contact` 才能對符合高度條件的 nodes 以 max accumulation 寫入本 substep contact field。不可提前 deposit，也不可讓 skirt solver 在 contact 完成前讀取。
+5. `silk_skirt_step_cpu_reference(step, ...)` 消費同一步 contact；內部依序 `silk_skirt_update_air`、Verlet-like integration、三輪 in-place PBD constraints 與 `silk_skirt_collide`。PBD endpoint 共用相依未經 graph coloring／wavefront 驗證前維持 serial。
+6. 扣除 accumulator 後重複。若本 frame 沒有足夠 accumulator 執行 substep，不得 clear contact 或推進 stocking／skirt solver。Release-settling patch 仍執行 spring／damping 與接觸耦合；到期才 park。
+
+#### 8.2.6 Post-substep、render 與 diagnostics
+
+1. 全部 substeps 完成後，若 skirt dirty，呼叫一次 `silk_skirt_flush_render_mesh`：simulation-to-render mapping、panel／waist／hem separation、render clearance、normals／seam／bounds、hem-facing 與 edge shadow。不可每個 substep 或每個 node flush。
+2. Patch active 時呼叫 `silk_stocking_update_strain`，再更新 cloth normals、U seam、joined rise normals 與 bounds。No-tear 移除 hole-dependent relief；不移除 intact coverage、必要 garment／skin contact shading 或 yarn shadow。
+3. 套用最新 swing/reflex 的 body transform 並更新 world matrix；shadow inputs dirty 時才呼叫 `silk_renderer_update_yarn_shadow`。120D 的 `base=0.966` 是 HTML shader empirical visual term，不是實測 opacity／孔隙率；HOSIERY_DENIER_AND_RENDERING.md 的 layered BSDF、pore/transmittance 與多尺度 knit 都是待材料量測校準的候選，不可假造物理參數。
+4. `silk_renderer_draw` 執行固定 pass order；`silk_renderer_draw_stocking_leg` 遠腿先畫、每腿 backface 後 frontface；最後 `silk_renderer_present`。CPU/GPU diagnostics 在 scope 邊界記錄，GPU query 非阻塞回收，不使用 Flush 或 synchronous readback。
+
+#### 8.2.7 Shutdown
+
+1. WM_CLOSE、fatal error 或 loop exit 進入 `silk_app_shutdown`：結束 active drag、釋放 pointer capture，停止接受新工作。
+2. `silk_renderer_destroy` 停止 query profiler、解除 context bindings，按 COM ownership 釋放 D3D resources。
+3. `silk_scene_destroy` 先 `silk_jobs_shutdown` 並 join workers，再釋放 skirt／stocking solver、stitch、collider、mesh 與 profile arrays；不能在 worker 持有 scene pointer 時 free/realloc。
+4. 最後 `silk_debug_write_summary` → `silk_debug_shutdown`；summary 只輸出一次，shutdown 可安全重入。
+
+#### 8.2.8 HTML function mapping 與 foundation 差異
+
+| HTML operation | Native target mapping | 執行階段 |
+|---|---|---|
+| `animate(ms)` | `silk_app_run_frame` | display frame |
+| `tickReflex(dt)`／`setLegPose` | `silk_body_update_reflex_pose`／`silk_body_apply_leg_pose` | accumulator 前，每 frame 一次 |
+| `physics(step)` | `silk_body_update_pull_swing` + `silk_stocking_step_cpu_reference` + contact deposit | 每 fixed substep |
+| `drape.step`／`drape.flush` | `silk_skirt_step_cpu_reference`／`silk_skirt_flush_render_mesh` | 同步 contact 後／全部 substeps 後 |
+| `hitCloth`／`beginGrab`／patch builders／`targetFromVector`／`release` | `silk_renderer_pick_surface`、patch builders、`silk_stocking_begin_drag`／`update_drag_target`／`end_drag` | pointer event |
+| `createTextiles` | `silk_wool_generate` + `silk_resources_load_texture` | resource initialization |
+| `yarnShadows`／`renderer.render` | `silk_renderer_update_yarn_shadow`／`silk_renderer_draw`／`silk_renderer_present` | post-substep |
+
+foundation branch 的舊 native frame 是先 CPU `silk_skirt_update`、再於 `silk_renderer_draw` 執行 GPU stocking compute，且以 drag-path approximation 產生 skirt contact；詳見 [foundation IMPLEMENT_DETAIL §1.3–1.4](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md#L39-L62) 與 [§8.1](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md#L387-L402)。那是另一 branch 的歷史取捨，不是本 branch `dressHull.clear → physics/contact → drape.step` 語意，不得直接複製。GPU migration 仍受 §7.11 與 Plan §8 的完整 ownership／contact／skirt／derived-data／no-readback 閘門約束。
 
 ## 9. Error handling 與 cleanup
 
