@@ -232,9 +232,9 @@ adductorWidth 的 gap 取 thighArch column 0；cosine >= 0 時 rail 取 column 1
 - `silk_geometry_sample_half_pelvis` 依 `atan2(cos_angle, side * sin_angle)` 將左右腿 chart 映射到共同 pelvis surface；超出來源角域時，保留 anterior／posterior boundary closure branch。
 - `silk_geometry_sample_adductor_width` 從獨立 thighArch view 取 gap／side-specific rail，依原始 q 與 excess correction 計算 adductor width；此為 scalar evaluator，不建立 archOffsets contour lookup。
 - `silk_geometry_sample_thigh_surface` 已實作 `thighSurface(u,v,side)` 的 scalar point mapping，保留 source field 與 pelvis/adductor 修正順序；尚未負責 triangle topology 或 normals。
-- `silk_geometry_prepare_arch_offsets` 已由 `thighSurface` 與 `saddleFloor` 建立 257 個 angular offsets；`silk_geometry_sample_arch_offset` 提供 source-style linear lookup。此 lookup 目前尚未被 `legPoint` 消費。
+- `silk_geometry_prepare_arch_offsets` 已由 `thighSurface` 與 `saddleFloor` 建立 257 個 angular offsets；`silk_geometry_sample_arch_offset` 提供 source-style linear lookup。此 lookup 已由 `legPoint` 的 inner-arch correction 消費。
 
-輸入必須 finite；腿側別只接受 -1 或 +1；torso section 必須有正 width 且 front > back。所有函式先建構 local result，成功後才寫入 caller output，失敗不留下 partial output。計算使用 double intermediate，結果仍寫入 float model-space data。上述 scalar evaluators 與 archOffsets lookup 不建立 vertex/index buffers、不產生 normals，也不建立 collider；archOffsets 尚未接入 `legPoint` correction pipeline。後續工作仍須按 §3.3–3.6 的依賴順序完成。
+scalar evaluators 的輸入必須 finite；腿側別只接受 -1 或 +1；torso section 必須有正 width 且 front > back。所有 scalar 函式先建構 local result，成功後才寫入 caller output，失敗不留下 partial output。計算使用 double intermediate，結果仍寫入 float model-space data。scalar evaluators 本身不建立 vertex/index buffers 或 collider；§3.3 已新增獨立的 leg skin chart builder，但 hosiery chart、rise graph、briefs、skirt 與 colliders 仍須按後續章節完成。
 
 ### 3.2 `silk_geometry_prepare_arch_offsets`
 
@@ -242,11 +242,14 @@ adductorWidth 的 gap 取 thighArch column 0；cosine >= 0 時 rail 取 column 1
 
 ### 3.3 `silk_geometry_build_body`／`silk_geometry_build_leg`
 
-- 現有 scalar geometry 已含 profile、torso sections、pelvis、thigh surface、leg center、half depth、adductor、archOffsets、inguinal、seat／gluteal fold fields；skin／hosiery grid、topology、normals、bounds 與 mesh builders 仍待實作。
+- 現有 scalar geometry 已含 profile、torso sections、pelvis、thigh surface、leg center、half depth、adductor、archOffsets、inguinal、seat／gluteal fold fields。單側 leg skin chart 已有可獨立呼叫的 mesh builder；完整 body builder、hosiery chart、rise graph、briefs、skirt、colliders 與 scene builder 仍待實作。
 - 已新增 `silk_geometry_sample_leg_point`：以本 branch 的 `thighSurface` 為底，依序執行 arch lookup、anterior fairing／inguinal recess、seatSections 驅動的 posterior volume／fold，以及可選 garment gap；所有中間結果先保存在 local values，成功後才提交 output。
 - 已新增 `silk_geometry_sample_leg_section_point`：按來源 stance-height initial guess 與最多 6 次 fixed-point correction 求指定 body-local y slice；這是有界迭代，不宣稱任意曲面收斂。
-- Skin grid 與 stocking grid topology 分開；每腿 stocking chart U=128、V=140。頂點數為 (U+1)(V+1)；triangle winding、medial saddle exclusion、UV seam 與 normal seam 必須保留。
-- 建立完成後計算 area-weighted vertex normals、bounds 及 required attributes。未被任何 triangle 引用的 vertex normal 保持零。
+- 已新增 `SilkGeometryMesh` 與 `silk_geometry_build_leg_skin_mesh`：依本 branch `createLeg` 的 skin chart 部分建立單側 indexed mesh；依欄預算 `courseOffset`，每列套用 `courseHeight`，並呼叫 `legPoint` 產生位置。結果以 positions／normals／UVs／uint32 indices 表示，另保存 bounding sphere；API 要求 output 零初始化，透過 temporary owner 建構，失敗不改動 caller output，並提供 `silk_geometry_destroy_mesh` 釋放 owner。
+- `silk_geometry_build_leg_skin_mesh` 目前為獨立單側 skin chart builder，U=128、V=140；每側建立 18,189 vertices，依 source saddle omission 產生 102,528 indices。左右 side 分別呼叫，position/index/UV 不焊接。這不等於 `createLeg` 已完整移植，也不包含 hosiery 的 `tightsGeometry`、material 或 renderer integration。
+- Skin 與 stocking grid topology 分開；後續每腿 hosiery chart 也使用 U=128、V=140，但必須使用獨立的 `tightsGeometry` 支撐面與 attributes，不能重用 skin positions。兩者的 triangle winding、medial saddle exclusion、UV seam 與 normal seam 均須保留。
+- Leg skin builder 依 source triangle winding 累加 area-weighted vertex normals，執行 row-wise normal seam averaging 及 side-specific saddle normal.x=0 修正，並以全部 chart positions 計算 bounding sphere；未被任何 triangle 引用的 vertex normal 保持零。這些 normal seam copies 不焊接位置，也不建立物理 adjacency。
+- 完整 mesh builders 須依各自 attribute contract 計算 bounds／normals；未被任何 triangle 引用的 vertex normal 保持零。
 - 任何 append/allocation failure 都向 scene builder 回傳狀態；不可只寫 log 後繼續使用不完整 arrays。
 
 ### 3.4 `silk_geometry_build_stocking`／`silk_geometry_build_rise_bridge`
