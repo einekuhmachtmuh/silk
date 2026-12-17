@@ -46,6 +46,24 @@ $$b=0.246+0.0060(120)=0.966$$
 
 不得把 0.966 寫成實測孔隙率或「96.6% 真實纖維覆蓋率」。參考研究指出 denier 不能單獨決定成品透光率；材料成分、filament count／DPF、knit gauge、course/wale、stitch length、伸長狀態與整理工序均影響外觀。沒有產品 COA／顯微影像／受控光學測量時，這些參數應標示為 empirical 或 uncalibrated。
 
+### 0.4 實作階段與本文件索引
+
+`IMPLEMENT_PLAN.md` §12 是專案階段與完成閘門的唯一概括表；本節只提供 Plan 階段到逐函式規格的定位，不複製 Plan 的工作說明，也不在此重述公式。
+
+| Plan 階段 | Detail 定位 |
+|---|---|
+| 0. 規格／source audit | §§0.1–0.3、§12；原始函式及 HTML anchor 以 SILK_REF 對應段落為準 |
+| 1. Build／platform skeleton | §§1、2.1–2.3、7.3–7.5、9–10 |
+| 2. Static scene／CPU geometry | §§2.5–2.7、3.1–3.11、7.1.1–7.2.1 |
+| 3A. Renderer baseline | §§7.1–7.10 |
+| 3B. Camera／interaction／CPU reference | §§4.1–4.11、6 |
+| 4. Skirt／fixed-step integration | §§4.11、5.1–5.7、8–8.1 |
+| 5. Correctness baseline freeze | §§4–8、10 |
+| 6–8. Profiling／optimization／candidate acceptance | §§2.6–2.7、7.3、7.11.1–7.11.9、8–8.1、10 |
+| 9. Release | §§9–10 |
+
+若 Plan 階段與單一函式細節看似衝突，先回到本 branch `silk.html` 與 `SILK_REF.md` 核實來源語意，再依 WORK_PROMPT 的優先序修正；foundation branch 的 native code 只可用於對照資料布局、排程或測試經驗。
+
 ## 1. 啟動與 Win32 application
 
 ### 1.1 `WinMain` — process entry
@@ -115,16 +133,18 @@ Worker pool 僅負責沒有資料依賴的 CPU jobs。queue 操作以 SRW lock/c
 
 ### 2.5 初始化工作 DAG：silk_scene_build
 
-本專案的 worker pool 不是「把整個 scene build 丟進背景執行緒」；它只執行有明確資料 owner 的 CPU 子工作。初始排程採 foundation branch 已實際使用、可追溯的保守 DAG，先保留原始幾何依賴，再逐段擴大平行度：
+worker pool 不代表把整個 scene build 丟入背景執行緒。先定義 immutable inputs、每個 job 的唯一 output owner 與依賴 barrier；第一個正確版本採保守 DAG：
 
-1. 呼叫執行緒先執行 arch offsets／共享 profile 等只讀預計算。此階段完成前，任何 body、leg 或 stocking job 都不可讀取尚未完成的表格。
-2. 建立兩個獨立 job context：body job 只寫 body／pelvic-saddle geometry 所有的 buffers 與 counts；hosiery job 只寫 particles、stocking UV、stocking indices 及其局部 attributes。兩者可同時讀取已完成的 immutable profile／configuration，但不可共同 append 至同一個可 realloc array，也不可讓一方讀取另一方尚未完成的輸出。
-3. 提交兩個 job 後執行 barrier。若某個 submit 失敗，先 wait 已提交的 job，再由 caller thread 執行未提交的同一工作；禁止在 job 尚在寫入 scene 時執行同一 callback 作 fallback。
-4. barrier 後依序建立 fitted briefs／pelvic saddle，再建立 skirt rest geometry。這些工作依賴前一階段的 body、stocking 或 briefs 資料；在未證明輸出記憶體完全分離前，不可互相重疊執行。
-5. 幾何全部完成後，依序建立 leg colliders、shared rise stitch topology、stocking attributes，最後做 scene completeness validation。這是第一個可驗證版本的保守順序；日後若要平行化，必須先逐函式證明 read/write set 不相交，再以 barrier 保留所有輸入已完成的條件。
-6. scene validation 成功後才允許 renderer 讀取 scene buffers、建立 GPU buffers 或建立 skirt simulation mapping。任何前置 job 失敗都必須阻止依賴階段執行，並保留已配置欄位可由 scene_destroy 安全回收。
+1. **Caller-thread immutable preparation。** 初始化共用 math、arch offsets、profile landmarks／slopes、scene configuration 與固定 lookup。此階段完成前，body、leg 或 hosiery jobs 不可讀取未完成的表格。
+2. **兩個互不寫入對方資料的建置工作。** Body／skin job 建立 torso、pelvis 基礎 skin 與左右 leg skin mesh；hosiery job 建立左右 hosiery chart 的 rest/current 初值、UV、index ranges 與 chart-local attributes。兩者只讀已完成的 immutable profile／configuration，輸出寫入預先配置且彼此分離的 buffers；此階段不建立 pelvicSaddle、modalBriefs 或跨 chart rise graph。
+3. **Join barrier。** 等待兩個 job 都完成後才讀取其輸出。若 submit 失敗，先 wait 已提交的工作，再由 caller thread 執行未提交的工作；不可在 job 尚寫入 scene 時對同一 output 啟動同步 fallback。
+4. **跨 chart stitching。** 以已完成的 hosiery chart 建立 rise bridge、canonical stitch identities、copies、adjacency、incident faces 與 joined-normal mapping。不得把 UV seam copies 直接焊接成單一 render vertex。
+5. **支撐幾何。** 依序建立 pelvicSaddle，再建立 fitted modalBriefs；briefs 的 fitted surface 會讀取已完成的 skin／saddle／hosiery 支撐資料，因此不可提早執行，也不可把 saddle 同時列為 body job 的輸出。
+6. **Skirt dependency chain。** 以已完成的 legs、hosiery 與 briefs liners 建立 dressHull（分開保存 base／hanging／transient contact fields）；再由 hanging hull 建立 fitted skirt rest mesh、pile／hem／waistband、simulation nodes／links、render-to-simulation map，最後執行 208 個 1/90 s gravity pre-roll steps 並保存 calm pose。
+7. **Derived scene data。** 建立 pose rows、leg radial colliders、rest-wale／rise attributes 與其他 shader lookup；其輸入 mesh、pose baseline 及 canonical stitch graph 必須已完成。第一個版本保持此階段 caller-thread serial；有 read/write-set 證明後才可分區平行化。
+8. **Completeness gate。** 檢查必要 mesh、particle、collider、stitch、skirt simulation、mapping、資產描述與計數；通過後才允許 renderer 建立 GPU buffers／views／states。任何前置 job 或建置階段失敗都禁止依賴階段執行，並保留可由 scene_destroy 回收的 partial state。
 
-job context 的生命週期至少延續到對應 barrier 完成。stack context 不得在 worker 讀取前離開作用域；scene、mesh、profile、collider、stitch buffer 不得在 job 完成前 free／realloc。callback 以結果欄位回報成功、失敗階段與錯誤資料；不可把「已提交」誤當成「已成功完成」。foundation 的 scene 排程可作為參考實例：[scene.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/scene.c#L104-L181)。
+job context 的生命週期至少延續到對應 barrier 完成。stack context 不得在 worker 讀取前離開作用域；scene、mesh、profile、collider、stitch buffer 不得在 job 完成前 free／realloc。callback 以結果欄位回報成功、失敗階段與錯誤資料；「已提交」不等於「已成功完成」。foundation 的 scene 排程只作為可追溯的 worker-pool 參考，並非本 branch 現有 C source。
 
 ### 2.6 Runtime 工作切分與 barrier
 
@@ -204,8 +224,7 @@ briefs/saddle 以 body/leg surface 為輸入，使用來源的 fitted sampling �
 
 ### 3.7 `silk_scene_build`／`silk_scene_destroy`
 
-Scene 建置依賴：math/profile lookup → body/legs → stocking/rise/stitches → briefs/saddle → skirt hull/rest/skirt simulation → colliders/attributes → completeness validation。獨立 body 與 stocking build 可以 job-parallel；briefs 與 skirt 必須等待相依 geometry。失敗即清理由 scene 擁有的資源。destroy 順序先停止 jobs，再釋放 solver/stitch/mesh arrays，最後清零資料結構。
-
+建置順序與 §2.5 DAG 保持一致：immutable math/profile → body／leg skin 與 hosiery charts 的獨立建置及 join barrier → rise canonical stitch graph → pelvicSaddle → fitted modalBriefs → dressHull → fitted skirt rest geometry／simulation mapping／208-step calm pre-roll → pose rows、leg colliders 與 render attributes → scene completeness validation。此處只列 scene-level 依賴；job ownership、fallback、barrier 與生命週期由 §2.5–2.7 定義。renderer 只在 scene validation 成功後建立 GPU resources。destroy 先停止並 join jobs，再按 owner 釋放 solver／stitch／mesh arrays，最後清零資料結構。
 
 ### 3.8 Geometry evaluator 的數學與退化條件
 
@@ -422,19 +441,25 @@ Acceptance：固定 pointer trajectory／fixed-step timestamps，比較 onset、
 - 一般 leg patch 才執行 peer-leg face-interior correction；rise patch 由 canonical stitch graph、one-sided normal 與 rise target 分解處理。兩種 patch 的拓樸與 collision pass 不能共用一個假設「矩形 UV 區域」的 kernel。
 - `dressHull` 只供 skirt support/contact。它不代替 radial leg collider，也不能被當成 briefs-vs-hosiery collision cache。
 
-### 4.11 拉扯、回彈與 pose 的完整 CPU fixed-step 順序
+### 4.11 拉扯、回彈與 pose 的完整執行順序
 
-下列順序是把目前 §4.4–§4.9 的函式責任串接成一條可測試狀態路徑；各力常數、patch weights、normal fallback 與公式仍以各節及 SILK_REF §14.7 為準。
+本節串接 §§4.1–4.9 的函式，但必須區分 display clock、fixed-step physics 與 post-substep derived-data；三者在原始 `silk.html` 中不是同一個迴圈。
 
-1. **Pointer/pick（CPU）。** 對可見場景做 nearest-hit；取得 stocking triangle、barycentric、UV、world point。保存 anchor、owner leg、目前 camera-facing drag plane 與 patch type。前景 briefs/saddle/body/skirt hit 立即阻擋。
-2. **Patch construction（CPU topology）。** hit 在普通腿段時建 leg patch，沿 U seam wrap 並排除 saddle cut；hit 在 rise 時先取 dominant barycentric vertex，再沿 canonical stitch adjacency BFS，保存所有 chart copies 與 owner legs。建立 patch 後才切換到 held state。
-3. **Target update（CPU input）。** pointer ray 與固定 drag plane 相交，求 raw delta 與 raw tension。no-tear project policy 對平面內 delta 做 bounded input，移除 tear/rip/release branch；depth offset 按來源公式保留。這是 project override，不是 HTML 對 tension>=1 定義的原始行為。
-4. **每個 fixed substep 的 state update（CPU reference）。** 先由 neighbor 舊 displacement 求 coupling，再計算 spring/target 與 damping 更新 velocity/displacement；rise 另套 normal-load／slide／shear target。不可在未同步的 in-place loop 中讓後續 node 讀到部分新位移。
-5. **Collision與 seam copy。** 對每個 node 先維持 rest-normal one-sided constraint，再依高度做 own/peer radial projection；普通 patch 接著依固定 sample order 執行 face-interior correction，rise patch 則把 canonical representative state 寫回所有 copies。需保留三輪 face correction、early exit 與 projection 次序。
-6. **接觸、strain、pose 與 render invalidation。** 超過指定高度的 patch node 對 skirt contact field 作 max deposit；更新 stretch；拉扯 load 驅動 non-tear pose/reflex。姿勢改變時同步更新 rest/current stocking、skin positions、collider row centers、normal seams、joined rise normals、bounds 與相關 shadow dirty state。
-7. **Release／rebound。** pointer release 不會令 mesh 立即回到 rest。保留 patch velocity、release spring、damping 與 rise-specific release response；直到來源 settling window 超過約 0.98 s 才 park patch，整理 rest/current positions、stretch、seam copies 與 normals。reflex/balance 依各自阻尼回復，不能在 pointer-up 一刻直接清零。
+1. **Pointer／pick（事件階段）。** 對可見場景做 nearest-hit；取得 stocking triangle、barycentric、UV、world point。保存 anchor、owner leg、camera-facing drag plane 與 patch type。前景 skin／briefs／saddle／skirt 等 blocker hit 立即阻擋，不得穿透拾取後方 hosiery。
+2. **Patch construction（CPU topology）。** hit 位於普通腿段時建 leg patch，處理 U seam wrap 並排除 saddle cut；hit 位於 rise 時取 dominant barycentric vertex，再沿 canonical stitch adjacency 建立 rise patch，保存所有 chart copies 與 owner legs。patch 完成後才切換 held state。
+3. **Target update（display/input state）。** pointer move 以 ray-plane intersection 求 raw delta／tension，再套用本專案 bounded no-tear input policy。上限是 project override，不是 HTML 在 tear threshold 以上的原始定義；不建立 tear、rip、hole、undo 或 repair branch。
+4. **Display-frame reflex／pose。** 在 fixed-step accumulator 之前，以 display dt 呼叫 `tickReflex(dt)`。它更新 reflex state，並透過 `setLegPose` 更新兩腿的 pose-dependent rest/current positions、skin positions、leg collider row centers、normals、bounds；若 pose 改變，再更新 joined rise normals。這是 display-frame 工作，不可錯置成每個 1/90 s substep 重複呼叫。pose 更新必須保留仍在活動的 patch displacement，而不是覆寫回 calm/rest state。
+5. **每一個 fixed substep。**
+   1. `dressHull.clear()` 清除 transient contact field；base／hanging hull 不清除。
+   2. `physics(step)` 先更新 swing／tension，再以同一份舊 displacement／velocity snapshot 求 neighbor coupling、spring target 與 damping；更新 node displacement／velocity。
+   3. 將 nodes 投影回 rest-normal 的允許側，再依來源高度條件執行 own／peer radial collision；普通 patch 依 AB、AC、AD、ABD、ACD sample 順序執行最多三輪 face correction，必要時重做 node projection；rise patch 更新 canonical representative 並同步所有 chart copies，普通 patch 同步 U seam。
+   4. 僅在上述 collision／copy 修正完成後，對 y>2.54 的活動 patch nodes deposit 到 dressHull contact field；使用 max accumulation，不能改成加總力。release age 在 fixed step 累進，超過約 0.98 s 才 park patch；pointer-up 不會直接把粒子設回 rest。
+   5. 呼叫 `drape.step(step, ...)`，使 skirt solver 讀取同一 substep 已完成的 contact field；最後才扣除 accumulator。wind phase 以 display clock 取樣並映射到各 substep。
+6. **Post-substep flush／derived data。** 所有 fixed steps 完成後，對 dirty skirt mesh 呼叫一次 `drape.flush()`，依序完成 render mapping、panel separation、normal、hem／waistband 與 bounds 更新。再更新 body swing transform／world matrix；活動 patch 更新 strain、cloth normals、U seam 與 joined rise normals，然後更新 yarn-shadow dirty state 並 render。不可在每個 node 或每個 substep 重複 flush 高解析 render mesh。
+7. **No-tear 與 contact-shading 邊界。** 原始 `updateContactSkin()` 的局部 pressure-relief path 依賴 holes；在本專案 no-tear scope 下不構成完整 hosiery coverage 或必要 intact-yarn shadow 的替代物，故可排除 damage-dependent branch。必須保留獨立的 intact-yarn shadow caster／depth／coverage 路徑及必要 garment/skin contact shading。
+8. **Release／rebound。** patch 的 velocity、spring 與 damping 持續演進至 park threshold；reflex／balance 依自身 display-frame dynamics 回復。結束時才整理 patch state、rest/current positions、stretch、seam copies 與 normals；不可在 pointer-up 一次清零所有狀態。
 
-CPU reference 是語意基準。GPU 候選必須按 §7.11 將上述 state ownership 與依賴明確分派；GPU dispatch 不能跳過 CPU 端 patch 建立、input、固定步進或同步的等價契約。
+CPU reference 是語意基準。任何 jobs 或 GPU candidate 都必須按 §7.11 明確分派 ownership／snapshot／barrier，並用相同 input trajectory、fixed dt 與 substep 數逐步比較；不能只以最終 mesh 或 FPS 證明等價。
 
 ## 5. Skirt simulation
 
@@ -593,7 +618,9 @@ Tile 邊界是 periodic：對距離邊界小於 length+2 的 stroke，將完整�
 
 ### 7.3 `silk_shadercheck_compile`
 
-建置階段對每個 HLSL entry compile，啟用 strictness 與最高適當 compiler optimization；收集 compiler diagnostics、source file、entry、target profile、HRESULT。輸出非空 CSO 到 runtime staging `shader/`。每一個 expected CSO 缺失或 0 byte 都令 build 失敗。Runtime 不呼叫 D3DCompileFromFile。
+建置階段對每個 HLSL entry compile，啟用 strictness 與經核實的 compiler optimization 設定；收集 compiler diagnostics、source file、entry、target profile、HRESULT。輸出非空 CSO 到 runtime staging `shader/`。每一個 expected CSO 缺失或 0 byte 都令 build 失敗。Runtime 不呼叫 D3DCompileFromFile。
+
+**前置閱讀與證據閘門：**凡開始評估、選擇或實作 HLSL／D3D11 shader optimization，必須先完整讀取 `docs/D3D_11_1_OPT_GUIDE`；它是快速記憶與風險索引，不取代 Microsoft 官方 API／HLSL 文件。每個 feature、profile、binding、barrier、format 或 resource-update 主張都須回查相對應官方文件；bank conflict、occupancy、register pressure、group size、atomic 或 memory-throughput 等效能主張只能列為候選，依目標 GPU／driver／compiler 實測。HLSL 工作完成時同步維護該指南，修正過時或過度概括的內容。
 
 Entry point naming 遵照 convention，例如 `stocking_vs_main`、`stocking_ps_main`、`solid_vs_main`、`solid_ps_main`、`skirt_vs_main`、`skirt_ps_main`。Compute entrypoints 只有在相應 kernel 實作後才加進正式清單；不可以未使用的 placeholder entry 假裝完整。
 
@@ -915,34 +942,31 @@ GPU compute 不能直接讀取 `modalBriefs` 的 mesh 並視為原始碰撞行�
 
 ## 8. Fixed-step main loop 與資料同步
 
-`silk_app_run_frame` 必須將 display clock 與 simulation clock 分開。
+`silk_app_run_frame` 必須把 display clock、fixed-step simulation clock 與 post-substep render preparation 分開；原始 `silk.html` 的順序是本專案語意依據：
 
 1. 分派 Win32 messages；若 minimized，WaitMessage 並重設 last QPC，避免恢復後產生巨大 dt。
-2. 以 QPC 取得 display dt，限制上限 0.055 s。
-3. 累加 accumulator，按 1/90 s 執行零個或多個 substeps。
-4. 每 substep：clear contact → stocking update/collision/deposit → skirt step → accumulator decrement。
-5. 所有 fixed steps 結束後 skirt flush 一次；更新 strain／normal／bounds／camera constants。
-6. renderer draw → Present；結束時回收已完成的非同步 GPU queries。
+2. 以 QPC 取得 display dt，限制上限 0.055 s；更新 camera／pointer-derived target，並在 accumulator 之前以 display dt 執行 reflex／pose state（對應來源 `tickReflex(dt)`）。pose 改變時同步更新 leg geometry、collider row centers、normals／bounds 及 rise normal copies。
+3. 將 display dt 累加至 accumulator；按 1/90 s 執行零個或多個 substeps。每 substep 嚴格執行：`dressHull.clear` → `physics(step)`（stocking coupling／integration／collision／face correction／rise copy，最後 deposit contact）→ `drape.step(step)`（讀同一步 contact）→ accumulator decrement。
+4. 全部 substeps 結束後才對 dirty skirt 執行一次 `drape.flush`；接著更新 body swing transform／world matrix、活動 patch strain／derived normals／seams／bounds 與 yarn-shadow dirty state。
+5. renderer-owning thread 更新必要 dynamic GPU resources、執行 draw passes、Present，並非阻塞地回收已完成的 GPU queries。
 
-同一份 solver state 必須有單一 owner。固定 substep 次序：dressHull.clear → stocking physics／collision／strain state update → 對 y>2.54 的當前 patch nodes deposit contact → drape.step（讀取同 substep 已完成的 hull contact）→ accumulator decrement。render frame 全部 fixed steps 完成後才 drape.flush 一次；pose/reflex 與 normals/bounds update 在 render 前按依賴順序完成。
+`tickReflex(dt)` 使用 display dt，而 `physics`／`drape.step` 使用固定 dt；不得把兩者不加說明地合併。當 frame 沒有 fixed substep，不清 transient contact、不推進 stocking／skirt solver；當一個 frame 有多個 substeps，每個 substep 都獨立 clear／deposit／consume contact，但 skirt render mesh 只 flush 一次。
 
-若 stocking state 在 GPU，裙 solver需避免逐粒子 readback；可用 GPU contact reduction／structured buffer 或經驗證的低頻批次 CPU transfer。任何跨 CPU/GPU 資料流都要標出同步點與版本，不可在沒有明確 resource hazard/unbind/barrier ordering 的前提下讀寫同一資源。D3D11 immediate context 由單一 renderer thread 擁有；worker jobs 只可處理獨立 CPU data。
-
+同一份 solver state 必須有單一 authoritative owner。CPU reference 初期由 CPU 同時擁有 stocking、pose/reflex、contact field 與 skirt state，GPU 僅處理 render／shadow。若 stocking state 在 GPU，裙 solver 必須避免逐粒子 readback；要嘛整段 contact reduction、skirt solver、collision、derived data 與 render mapping 也留在 GPU，要嘛保留完整耦合 reference 在 CPU。任何跨 CPU/GPU 資料流都要標出 state version、同步點與 resource hazard／unbind ordering。D3D11 immediate context 由單一 renderer thread 擁有；worker jobs 只處理獨立 CPU data。
 
 ### 8.1 Fixed-step CPU/GPU job schedule
 
-每一個 fixed substep 是有序 transaction，不可跨 substep 把 skirt、stocking 或 contact field 混合排程：
+以下是可供候選最佳化使用的 phase／barrier 排程；第一個可驗證版本仍以 serial `silk_stocking_step_cpu_reference` 與 serial in-place skirt PBD 為 authoritative baseline。平行化不得改變來源的相依次序：
 
-1. caller thread 在 substep boundary 決定 dt=1/90、active patch、pose version 與 scene version；所有 worker 共用這份 immutable snapshot。
-2. 將 transient contact field 清零；此時 skirt step 尚未開始。
-3. Stocking force／neighbor coupling 可以先分成 read-only snapshot、per-node force、per-node next state 三個階段。若採 parallel-for，所有輸出寫入 disjoint scratch slots；等所有 next state 完成後才 commit positions／velocities。shared rise node 只更新 canonical ID 一次，隨後同步到所有 leg copies。
-4. 依來源次序執行 radial projection、face correction 與 final node projection；face correction 保留 source ordered samples／rounds，不能讓不同 worker 同時更動共享 triangle vertices。
-5. 等碰撞修正完成後，才 deposit contact。CPU workers 使用 thread-local max buffers，reduction 後才可讀 skirt contact。
-6. skirt integration 可評估 per-node force/prepass；但三輪 in-place PBD constraint projection、每輪的 collision projection 及其正反向 link order，先維持 caller-thread serial。若將來以 graph coloring parallelize，需把每個 wave 的 node conflict、wave order 與 barrier 寫成獨立測試。
-7. 所有 fixed substeps 結束後才 flush render mesh。render vertex 的四點 interpolation 可平行；panel angle separation、normal rebuild、hem/waist update 依序或依已證明 disjoint 的 phase 分割；GPU upload 與 draw 僅在所有 CPU write 完成後執行。
+1. caller thread 在 substep boundary 固定 dt=1/90、active patch、pose version、scene version 及 contact-field version；所有 worker 共用 immutable snapshot。
+2. 清除本 substep transient contact field；此時 skirt step 尚未開始。
+3. Stocking force／neighbor coupling 可拆成 read-only snapshot、per-node force、per-node next state。若採 parallel-for，所有輸出寫入 disjoint scratch slots；所有 next state 完成後才 commit positions／velocities。shared rise node 只更新 canonical ID 一次，隨後同步到所有 leg copies。
+4. 依來源次序執行 one-sided／radial projection、face correction 與 final node projection；face correction 保留 source ordered samples／rounds，不能讓不同 worker 同時更動共享 triangle vertices。
+5. 等所有碰撞修正完成後才 deposit contact。CPU workers 使用 thread-local max buffers，deterministic max reduction 完成後 skirt 才可讀 contact。
+6. skirt integration 可評估 per-node force/prepass；但三輪 in-place PBD constraint projection、每輪 collision projection 及其正反向 link order，先維持 caller-thread serial。未來若以 graph coloring／wavefront parallelize，需把每 wave 的 node conflict、wave order、barrier 與數值誤差列成獨立回歸。
+7. 所有 fixed substeps 結束後才 flush render mesh。render vertex 的四點 interpolation 可平行；panel angle separation、normal rebuild、hem／waist update 依序或依已證明 disjoint 的 phase 分割；GPU upload 與 draw 僅在所有 CPU write 完成後執行。
 
-每次 job barrier 同時是資料可見性與生命週期界線；不能只用「預期 workers 已經跑完」代替 wait。當本 frame 沒有 substep 時，不得清 contact 或更新 solver state；只允許 camera／render-only uniform 更新。當 frame 有多個 substeps，contact field 每 substep 重新 clear／deposit，而 skirt render mesh 只在最後一個 substep 後 flush 一次。
-
+每次 job barrier 同時是資料可見性與生命週期界線；不能只用「預期 workers 已經跑完」代替 wait。當本 frame 沒有 substep 時，不得清 contact 或更新 solver state；只允許 display-clock reflex／camera 與 render-only uniform 更新。當 frame 有多個 substeps，contact field 每 substep 重新 clear／deposit，而 skirt render mesh 只在最後一個 substep 後 flush。GPU migration 另受 §§7.11.4–7.11.9 的完整 ownership 與耦合條件約束。
 
 ## 9. Error handling 與 cleanup
 
