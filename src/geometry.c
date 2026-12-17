@@ -461,3 +461,40 @@ int silk_geometry_sample_half_pelvis(
 	*result = point;
 	return 1;
 }
+
+int silk_geometry_sample_adductor_width(
+	const SilkCurveView *thigh_arch,
+	float y,
+	float medial,
+	float cosine,
+	float *result)
+{
+	float gap;
+	float rail;
+	size_t rail_column;
+	double q;
+	double excess;
+	double width;
+
+	if (result == NULL ||
+		!silk_math_is_finite_float(y) ||
+		!silk_math_is_finite_float(medial) ||
+		!silk_math_is_finite_float(cosine))
+		return 0;
+
+	rail_column = cosine >= 0.0f ?
+		SILK_THIGH_ARCH_POSITIVE_RAIL :
+		SILK_THIGH_ARCH_NEGATIVE_RAIL;
+	if (!silk_geometry_sample_curve(thigh_arch, y, SILK_THIGH_ARCH_GAP, &gap) ||
+		!silk_geometry_sample_curve(thigh_arch, y, rail_column, &rail))
+		return 0;
+
+	q = (1.0 - (double)medial) / (1.0 - 0.70710678118654752440);
+	excess = fmax(0.0, q - 1.0);
+	width = (double)gap + ((double)rail - (double)gap) * q + 0.075 * excess * excess;
+	if (!isfinite(width) || width > (double)FLT_MAX || width < -(double)FLT_MAX)
+		return 0;
+
+	*result = (float)width;
+	return silk_math_is_finite_float(*result);
+}

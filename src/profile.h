@@ -7,6 +7,8 @@
 #define SILK_PROFILE_LEG_COLUMN_COUNT 4u
 #define SILK_PROFILE_TORSO_POINT_COUNT 14u
 #define SILK_PROFILE_TORSO_COLUMN_COUNT 3u
+#define SILK_PROFILE_THIGH_ARCH_POINT_COUNT 12u
+#define SILK_PROFILE_THIGH_ARCH_COLUMN_COUNT 3u
 
 typedef enum SilkLegProfileColumn
 {
@@ -23,15 +25,24 @@ typedef enum SilkTorsoProfileColumn
 	SILK_TORSO_PROFILE_BACK = 2
 } SilkTorsoProfileColumn;
 
+typedef enum SilkThighArchColumn
+{
+	SILK_THIGH_ARCH_GAP = 0,
+	SILK_THIGH_ARCH_POSITIVE_RAIL = 1,
+	SILK_THIGH_ARCH_NEGATIVE_RAIL = 2
+} SilkThighArchColumn;
+
 typedef struct SilkProfileSet
 {
 	float leg_slopes[SILK_PROFILE_LEG_POINT_COUNT * SILK_PROFILE_LEG_COLUMN_COUNT];
 	float torso_slopes[SILK_PROFILE_TORSO_POINT_COUNT * SILK_PROFILE_TORSO_COLUMN_COUNT];
+	float thigh_arch_slopes[SILK_PROFILE_THIGH_ARCH_POINT_COUNT * SILK_PROFILE_THIGH_ARCH_COLUMN_COUNT];
 	int initialized;
 } SilkProfileSet;
 
 int silk_profile_initialize(SilkProfileSet *profiles);
 int silk_profile_get_leg_curve(const SilkProfileSet *profiles, SilkCurveView *curve);
 int silk_profile_get_torso_curve(const SilkProfileSet *profiles, SilkCurveView *curve);
+int silk_profile_get_thigh_arch_curve(const SilkProfileSet *profiles, SilkCurveView *curve);
 
 #endif

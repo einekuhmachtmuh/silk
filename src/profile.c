@@ -64,6 +64,28 @@ static const float silk_profile_torso_values[SILK_PROFILE_TORSO_POINT_COUNT * SI
 	0.515f, 0.385f, -0.290f
 };
 
+
+/* Source: silk.html thighArch; columns are gap and the two cosine-side rails. */
+static const float silk_profile_thigh_arch_landmark_x[SILK_PROFILE_THIGH_ARCH_POINT_COUNT] = {
+	2.48f, 2.70f, 2.87f, 2.99f, 3.09f, 3.145f,
+	3.185f, 3.23f, 3.27f, 3.32f, 3.37f, 3.42f
+};
+
+static const float silk_profile_thigh_arch_values[SILK_PROFILE_THIGH_ARCH_POINT_COUNT * SILK_PROFILE_THIGH_ARCH_COLUMN_COUNT] = {
+	0.082f, 0.177f, 0.175f,
+	0.057f, 0.153f, 0.146f,
+	0.045f, 0.137f, 0.122f,
+	0.044f, 0.124f, 0.096f,
+	0.048f, 0.111f, 0.068f,
+	0.054f, 0.103f, 0.049f,
+	0.055f, 0.091f, 0.037f,
+	0.045f, 0.078f, 0.033f,
+	0.031f, 0.066f, 0.027f,
+	0.016f, 0.049f, 0.020f,
+	0.005f, 0.029f, 0.013f,
+	0.000f, 0.000f, 0.000f
+};
+
 int silk_profile_initialize(SilkProfileSet *profiles)
 {
 	SilkProfileSet initialized_profiles;
@@ -86,6 +108,14 @@ int silk_profile_initialize(SilkProfileSet *profiles)
 			SILK_PROFILE_TORSO_POINT_COUNT,
 			SILK_PROFILE_TORSO_COLUMN_COUNT,
 			initialized_profiles.torso_slopes))
+		return 0;
+
+	if (!silk_geometry_build_curve_slopes(
+			silk_profile_thigh_arch_landmark_x,
+			silk_profile_thigh_arch_values,
+			SILK_PROFILE_THIGH_ARCH_POINT_COUNT,
+			SILK_PROFILE_THIGH_ARCH_COLUMN_COUNT,
+			initialized_profiles.thigh_arch_slopes))
 		return 0;
 
 	initialized_profiles.initialized = 1;
@@ -121,6 +151,22 @@ int silk_profile_get_torso_curve(const SilkProfileSet *profiles, SilkCurveView *
 	view.slopes = profiles->torso_slopes;
 	view.point_count = SILK_PROFILE_TORSO_POINT_COUNT;
 	view.column_count = SILK_PROFILE_TORSO_COLUMN_COUNT;
+	*curve = view;
+	return 1;
+}
+
+int silk_profile_get_thigh_arch_curve(const SilkProfileSet *profiles, SilkCurveView *curve)
+{
+	SilkCurveView view;
+
+	if (profiles == NULL || curve == NULL || profiles->initialized != 1)
+		return 0;
+
+	view.landmark_x = silk_profile_thigh_arch_landmark_x;
+	view.values = silk_profile_thigh_arch_values;
+	view.slopes = profiles->thigh_arch_slopes;
+	view.point_count = SILK_PROFILE_THIGH_ARCH_POINT_COUNT;
+	view.column_count = SILK_PROFILE_THIGH_ARCH_COLUMN_COUNT;
 	*curve = view;
 	return 1;
 }

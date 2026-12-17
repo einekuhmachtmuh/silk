@@ -155,6 +155,7 @@ static int silk_test_profile_tables(void)
 	SilkProfileSet copied_profiles;
 	SilkCurveView leg_curve;
 	SilkCurveView torso_curve;
+	SilkCurveView thigh_arch_curve;
 	float result = -1.0f;
 
 	SILK_TEST_CHECK(!silk_profile_get_leg_curve(&profiles, &leg_curve));
@@ -192,6 +193,39 @@ static int silk_test_profile_tables(void)
 	SILK_TEST_CHECK(!silk_profile_initialize(NULL));
 	SILK_TEST_CHECK(!silk_profile_get_torso_curve(NULL, &torso_curve));
 	SILK_TEST_CHECK(!silk_profile_get_torso_curve(&profiles, NULL));
+
+	SILK_TEST_CHECK(silk_profile_get_thigh_arch_curve(&profiles, &thigh_arch_curve));
+	SILK_TEST_CHECK(thigh_arch_curve.point_count == SILK_PROFILE_THIGH_ARCH_POINT_COUNT);
+	SILK_TEST_CHECK(thigh_arch_curve.column_count == SILK_PROFILE_THIGH_ARCH_COLUMN_COUNT);
+	SILK_TEST_CHECK(silk_geometry_sample_curve(&thigh_arch_curve, 3.185f, SILK_THIGH_ARCH_GAP, &result));
+	SILK_TEST_CHECK(result == 0.055f);
+	SILK_TEST_CHECK(silk_geometry_sample_curve(&thigh_arch_curve, 3.185f, SILK_THIGH_ARCH_POSITIVE_RAIL, &result));
+	SILK_TEST_CHECK(result == 0.091f);
+	SILK_TEST_CHECK(silk_geometry_sample_curve(&thigh_arch_curve, 3.185f, SILK_THIGH_ARCH_NEGATIVE_RAIL, &result));
+	SILK_TEST_CHECK(result == 0.037f);
+	SILK_TEST_CHECK(silk_profile_get_thigh_arch_curve(&copied_profiles, &thigh_arch_curve));
+	SILK_TEST_CHECK(silk_geometry_sample_curve(&thigh_arch_curve, 3.185f, SILK_THIGH_ARCH_POSITIVE_RAIL, &result));
+	SILK_TEST_CHECK(result == 0.091f);
+
+	SILK_TEST_CHECK(silk_geometry_sample_adductor_width(&thigh_arch_curve, 3.185f, 0.70710677f, 0.5f, &result));
+	SILK_TEST_CHECK(silk_test_near(result, 0.091f, 1.0e-6f));
+	SILK_TEST_CHECK(silk_geometry_sample_adductor_width(&thigh_arch_curve, 3.185f, 0.70710677f, -0.5f, &result));
+	SILK_TEST_CHECK(silk_test_near(result, 0.037f, 1.0e-6f));
+	SILK_TEST_CHECK(silk_geometry_sample_adductor_width(&thigh_arch_curve, 3.185f, 0.70710677f, 0.0f, &result));
+	SILK_TEST_CHECK(silk_test_near(result, 0.091f, 1.0e-6f));
+	SILK_TEST_CHECK(silk_geometry_sample_adductor_width(&thigh_arch_curve, 3.185f, 1.0f, 0.5f, &result));
+	SILK_TEST_CHECK(silk_test_near(result, 0.055f, 1.0e-6f));
+	SILK_TEST_CHECK(silk_geometry_sample_adductor_width(&thigh_arch_curve, 3.185f, 0.0f, 0.5f, &result));
+	{
+		double q = 1.0 / (1.0 - sqrt(0.5));
+		double expected = 0.055 + (0.091 - 0.055) * q + 0.075 * (q - 1.0) * (q - 1.0);
+		SILK_TEST_CHECK(silk_test_near(result, (float)expected, 1.0e-6f));
+	}
+	SILK_TEST_CHECK(silk_geometry_sample_adductor_width(&thigh_arch_curve, 3.5f, 1.0f, 0.5f, &result));
+	SILK_TEST_CHECK(result == 0.0f);
+	result = 77.0f;
+	SILK_TEST_CHECK(!silk_geometry_sample_adductor_width(&thigh_arch_curve, 3.185f, NAN, 0.5f, &result));
+	SILK_TEST_CHECK(result == 77.0f);
 
 	return 1;
 }

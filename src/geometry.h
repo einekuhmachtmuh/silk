@@ -71,4 +71,11 @@ int silk_geometry_sample_half_pelvis(
 	float cos_angle,
 	SilkVec3 *result);
 
+int silk_geometry_sample_adductor_width(
+	const SilkCurveView *thigh_arch,
+	float y,
+	float medial,
+	float cosine,
+	float *result);
+
 #endif
