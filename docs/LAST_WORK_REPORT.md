@@ -16,7 +16,7 @@ Branch：native-d3d11-dev
 
 - 在 tests/math_test.c 新增 silk_test_geometry_rise_stitch_graph 及 expected-normal helper，並註冊至既有 test runner。
 - 以兩個小型 hosiery chart 和可預期的 indexed triangles 驗證：source-order canonical IDs；按 Math.round(x*1e5) 語意量化的跨 chart copies；低於 y=2.0 的 invalid IDs；node rest position；copies／adjacency／faces CSR offsets 與 counts；雙向、去重 adjacency 及其順序；incident-face 第二輪 corner traversal（包含重複 corner，及首頂點低於 y=1.95 的 triangle 仍被收錄）；joined area-weighted normals；以 current positions 更新 joined normals；unjoined normal preservation；invalid index／non-finite input 的 failure atomicity；occupied output preservation 與 destroy。
-- 測試程式提交：aec8c6f34c8bb63b3ae6502130e6a945a625c0e5。
+- 測試程式初始提交：aec8c6f34c8bb63b3ae6502130e6a945a625c0e5；隨後將預期 copy／adjacency CSR offsets 納入精確斷言，修正提交：e50b1d9b5ca9be1a381fc783157de79af6c7d44a。
 
 ## 3. 文件同步
 
