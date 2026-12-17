@@ -47,7 +47,7 @@ mkdir -p tests
 make clean
 
 if [ "$mode" = "debug" ]; then
-    make DEBUG=1 test package verify
+    make DEBUG=1 OPT_LEVEL=-O0 TEST_OPT_LEVEL=-O2 test package verify
 else
-    make test package verify
+    make OPT_LEVEL=-O3 TEST_OPT_LEVEL=-O3 test package verify
 fi

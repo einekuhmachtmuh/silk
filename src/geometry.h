@@ -149,6 +149,16 @@ int silk_geometry_sample_tights_course(
 	int side,
 	SilkTightsCourse *result);
 
+/* Sample the source tightsSupport surface for the rise/upper-chart region. */
+int silk_geometry_sample_tights_support(
+	const struct SilkProfileSet *profiles,
+	const SilkArchOffsetLookup *arch_offsets,
+	const SilkTightsCourseMap *course_map,
+	float theta_radians,
+	int side,
+	float y,
+	SilkVec3 *result);
+
 
 #define SILK_GEOMETRY_LEG_GRID_COLUMNS 128u
 #define SILK_GEOMETRY_LEG_GRID_ROWS 140u

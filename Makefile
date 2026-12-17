@@ -10,16 +10,18 @@ HEADERS := $(wildcard src/*.h)
 TEST_TARGET := $(BUILD_DIR)/math_test.exe
 TEST_SOURCES := tests/math_test.c src/math.c src/geometry.c src/profile.c
 TEST_HEADERS := src/geometry.h src/silk_math.h src/silk_types.h src/profile.h
-TEST_CFLAGS := -std=c11 -O2 -Wall -Wextra -Werror -Wstrict-prototypes
+OPT_LEVEL ?= -O3
+TEST_OPT_LEVEL ?= $(OPT_LEVEL)
+TEST_CFLAGS := -std=c11 $(TEST_OPT_LEVEL) -Wall -Wextra -Werror -Wstrict-prototypes
 
 CPPFLAGS := -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS
-CFLAGS := -std=c11 -O2 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections
+CFLAGS := -std=c11 $(OPT_LEVEL) -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections
 LDFLAGS := -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va
 LDLIBS := -ld3d11 -ldxgi -luuid -luser32 -lgdi32 -lkernel32 -lm
 
 ifeq ($(DEBUG),1)
 DEBUG_CPPFLAGS := -DSILK_DEBUG=1
-DEBUG_CFLAGS := -O0 -g3
+DEBUG_CFLAGS := -g3
 endif
 
 .PHONY: all package verify test clean
