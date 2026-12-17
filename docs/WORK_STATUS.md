@@ -20,3 +20,11 @@ WORK STATUS
 
 - 最終讀回覆核：branch 上的 IMPLEMENT_PLAN.md、IMPLEMENT_DETAIL.md、HOSIERY_DENIER_AND_RENDERING.md 均存在；原 Plan §1–§14 與 Detail §§0–12 保留，新增交叉引用的 section anchors 已核對存在。
 - 最終公式格式覆核：三份修改文件所有 display-math 均為單一實體行，前後有空行，且沒有 operatorname；WORK_STATUS 與 LAST_WORK_REPORT 已更新。
+
+
+- 2026-12-17：再次深化 native-d3d11-dev 的逐函式規格。IMPLEMENT_DETAIL 保留既有章節與順序，新增 §2.5–2.7 初始化 DAG／worker pool／job lifetime，§3.8 profile interpolation、Hermite、arch、surface normal、collider 的數學與退化條件，§7.1.1–7.1.3 Data URI／procedural／render-target 資產分類、WIC decode、absolute path、format/mip/sampler，§7.2.1 brushed-wool LCG／weave／Bezier fibre 數學，§7.5.1 CSO module binary loading／reflection／C-HLSL ABI，§7.10.1 hosiery coverage/stretch/yarn relief 方程，§8.1 fixed-step job/barrier 排程。
+- 2026-12-17：核對 silk.html：photo/grain 為 PNG Data URI、dermis 為 JPEG Data URI；grain/dermis 各自 RepeatWrapping 與 anisotropy cap 4/8；brushedWool 為 512² 程序式 tile；edgeTexture 為 192×1 DataTexture；integrity mask 是全白 1024×1536 CanvasTexture；yarn shadow 每腿 1024² color/depth target、nearest、no mip。文件明確區分 file assets、CPU-generated textures、GPU render targets，且未宣稱 dev branch 已有 textures/ binary files。
+- 2026-12-17：以 foundation jobs.c、scene.c、resources.c、wool.c、skirt.c 實際程式為設計參考；標明這些 C source 僅在 foundation branch，dev branch 未匯入。初始化 parallel DAG 保守維持 body／hosiery jobs，完成 barrier 後再建立 briefs、skirt、colliders、stitch、attributes；runtime 保留 contact max reduction、shared rise canonical node、face correction ordering 及 in-place skirt PBD 的同步邊界。
+- 2026-12-17：IMPLEMENT_PLAN 僅補充 C translation units 靜態 link、runtime 不載入 plugin DLL、CSO／textures asset boundary，以及 Plan-to-Detail 新增章節索引；未將函式級公式與 WIC 流程重複貼進 Plan。修正 HTML source index 指向 native-d3d11-dev 本 branch。移除 §6 與 §5 重複敘述，避免架構與部署章節重複陳述相同 module boundary。
+- 2026-12-17：修正 resource partial-cleanup 的逆序釋放、edge DataTexture 的 once-create／dirty-update 說明、D3DReflect 定位為 build-time ABI audit，並將 yarn relief 的 raw gradient 與 magnitude scaling 分成兩個變數，避免循環式公式表達。
+- 本次仍為文件規格與來源靜態核對；未新增 texture binary、C/HLSL、build script、CSO 或 tests，未執行 UCRT build、shader compiler、D3D11 runtime、WARP、GPU timestamp、visual comparison 或 benchmark。不可將本次規格內容視為已完成程式功能。
