@@ -1855,7 +1855,7 @@ static int silk_geometry_accumulate_mesh_normal(
 	return 1;
 }
 
-static int silk_geometry_finalize_leg_skin_normals(SilkGeometryMesh *mesh)
+static int silk_geometry_finalize_leg_chart_normals(SilkGeometryMesh *mesh)
 {
 	size_t index;
 
@@ -2212,7 +2212,7 @@ int silk_geometry_build_leg_skin_mesh(
 		}
 	}
 
-	if (!silk_geometry_finalize_leg_skin_normals(&temporary_mesh) ||
+	if (!silk_geometry_finalize_leg_chart_normals(&temporary_mesh) ||
 		!silk_geometry_compute_mesh_bounds(&temporary_mesh))
 	{
 		goto failure;
@@ -2445,7 +2445,7 @@ int silk_geometry_build_stocking_mesh(
 		}
 	}
 
-	if (!silk_geometry_finalize_leg_skin_normals(&normal_view) ||
+	if (!silk_geometry_finalize_leg_chart_normals(&normal_view) ||
 		!silk_geometry_compute_mesh_bounds(&normal_view))
 	{
 		goto failure;
