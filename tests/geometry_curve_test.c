@@ -731,6 +731,118 @@ static void silk_test_geometry_half_pelvis_invalid_inputs(void)
 }
 
 
+
+static void silk_test_geometry_cut_height_value(
+	const char *name,
+	float theta,
+	float expected,
+	float tolerance)
+{
+	float height = 123.0f;
+	const int result = silk_geometry_calculate_cut_height(theta, &height);
+
+	silk_geometry_curve_test_count++;
+	if (!result || !isfinite(height) || fabsf(height - expected) > tolerance)
+	{
+		fprintf(stderr,
+				"FAIL %s: expected %.9g, got %.9g, tolerance %.3g\n",
+				name, expected, height, tolerance);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_test_geometry_cut_height_rejected(const char *name, float theta)
+{
+	float height = 123.0f;
+	const int result = silk_geometry_calculate_cut_height(theta, &height);
+
+	silk_geometry_curve_test_count++;
+	if (result != 0 || height != 0.0f)
+	{
+		fprintf(stderr, "FAIL %s: invalid cut-height input was not rejected cleanly\n", name);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_test_geometry_cut_height_samples(void)
+{
+	static const float landmarks[][2] = {
+		{-180.0f, 3.154f}, {-163.0f, 3.158f}, {-151.0f, 3.168f}, {-142.0f, 3.186f},
+		{-135.0f, 3.211f}, {-132.5f, 3.244f}, {-132.36f, 3.32f}, {-131.75f, 3.428f},
+		{-131.3f, 3.485f}, {-130.25f, 3.532f}, {-128.7f, 3.57f}, {-125.3f, 3.64f},
+		{-120.5f, 3.70f}, {-114.5f, 3.75f}, {-103.8f, 3.80f}, {-90.0f, 3.84f},
+		{-76.6f, 3.86f}, {-48.0f, 3.881f}, {-22.0f, 3.887f}, {0.0f, 3.879f},
+		{24.0f, 3.862f}, {42.5f, 3.838f}, {53.6f, 3.80f}, {70.1f, 3.75f},
+		{83.0f, 3.70f}, {93.8f, 3.64f}, {105.3f, 3.55f}, {115.0f, 3.44f},
+		{120.2f, 3.345f}, {123.9f, 3.29f}, {128.0f, 3.245f}, {135.0f, 3.211f},
+		{143.0f, 3.178f}, {154.0f, 3.162f}, {168.0f, 3.155f}, {180.0f, 3.154f}
+	};
+	static const float interpolation[][2] = {
+		{0.7853981853f, 3.831559784f},
+		{-0.7853981853f, 3.882038859f},
+		{1.570796371f, 3.663433950f},
+		{-1.570796371f, 3.839999995f},
+		{2.356194496f, 3.210999998f},
+		{-2.356194496f, 3.210999998f},
+		{-2.310117722f, 3.320001307f},
+		{-2.312561274f, 3.243999970f},
+		{-2.273291349f, 3.532000002f},
+		{1.448623300f, 3.699999995f},
+		{1.637118816f, 3.640000008f},
+		{2.097885847f, 3.344999920f},
+		{2.162462950f, 3.289999995f},
+		{1.223475814f, 3.749999998f},
+		{0.9808750153f, 3.791890926f},
+		{-2.452187538f, 3.189793227f},
+		{-2.656391144f, 3.166594549f}
+	};
+	const float pi = 3.14159265358979323846f;
+	const float radians_per_degree = pi / 180.0f;
+	const float tolerance = 1.5e-5f;
+	size_t index;
+
+	for (index = 0u; index < sizeof(landmarks) / sizeof(landmarks[0]); index++)
+	{
+		const float theta = landmarks[index][0] * radians_per_degree;
+		silk_test_geometry_cut_height_value(
+			"cut-height landmark", theta, landmarks[index][1], tolerance);
+	}
+
+	for (index = 0u; index < sizeof(interpolation) / sizeof(interpolation[0]); index++)
+	{
+		silk_test_geometry_cut_height_value(
+			"cut-height Hermite interpolation",
+			interpolation[index][0],
+			interpolation[index][1],
+			tolerance);
+	}
+
+	silk_test_geometry_cut_height_value("periodic 2pi", 6.283185482f, 3.879f, tolerance);
+	silk_test_geometry_cut_height_value("periodic 2pi plus pi/2", 7.853981495f, 3.66343395f, tolerance);
+	silk_test_geometry_cut_height_value("periodic negative 3pi/2", -4.712388992f, 3.66343395f, tolerance);
+	silk_test_geometry_cut_height_value("periodic 5pi", 15.70796299f, 3.154f, tolerance);
+	silk_test_geometry_cut_height_value("periodic .1 plus 4pi", 12.66637039f, 3.875934087f, tolerance);
+
+	silk_test_geometry_cut_height_value("positive seam before pi", 3.131592751f, 3.154002967f, tolerance);
+	silk_test_geometry_cut_height_value("negative seam after minus pi", -3.131592751f, 3.154006249f, tolerance);
+	silk_test_geometry_cut_height_value("positive seam after pi", 3.151592731f, 3.154006250f, tolerance);
+	silk_test_geometry_cut_height_value("negative seam before minus pi", -3.151592731f, 3.154002967f, tolerance);
+}
+
+static void silk_test_geometry_cut_height_invalid_inputs(void)
+{
+	silk_test_geometry_cut_height_rejected("non-finite cut-height angle", NAN);
+	silk_test_geometry_cut_height_rejected("positive infinite cut-height angle", INFINITY);
+	silk_test_geometry_cut_height_rejected("negative infinite cut-height angle", -INFINITY);
+
+	silk_geometry_curve_test_count++;
+	if (silk_geometry_calculate_cut_height(0.0f, NULL) != 0)
+	{
+		fprintf(stderr, "FAIL null cut-height output\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
 static void silk_test_geometry_thigh_surface_full_value(
 	const char *name,
 	float u,
@@ -885,6 +997,8 @@ int main(void)
 	silk_test_geometry_pelvic_surface_invalid_inputs();
 	silk_test_geometry_half_pelvis_samples();
 	silk_test_geometry_half_pelvis_invalid_inputs();
+	silk_test_geometry_cut_height_samples();
+	silk_test_geometry_cut_height_invalid_inputs();
 	silk_test_geometry_thigh_surface_full_samples();
 	silk_test_geometry_thigh_surface_full_invalid_inputs();
 
