@@ -633,7 +633,7 @@ silk.html 明確設定 renderer output color space 為 sRGB；native render targ
 - Dynamic skirt render vertex 可由 CPU solver 寫入 staging array，等 CPU job barrier 完成後一次 Map／upload。若採 buffer ring，使用 WRITE_DISCARD／WRITE_NO_OVERWRITE 的精確區間契約，參照 D3D_11_1_OPT_GUIDE；不可覆寫 GPU 尚在讀取的區域。
 - HLSL input/output semantics、buffer stride、CB offsets、SRV/UAV slots、sampler slots 都應在 build-time D3DReflect test 與 C sizeof／offsetof／_Static_assert 中驗證。VS／PS varying count、interpolation mode、precision、SV_IsFrontFace 使用逐 pass 核對；欄位名稱相同不代表 ABI 相同。
 
-## 7.11 Compute solver：候選 GPU 資料流、碰撞與 Dispatch 規格
+### 7.11 Compute solver：候選 GPU 資料流、碰撞與 Dispatch 規格
 
 本節是 native GPU solver 候選設計，不是目前 dev branch 功能。silk.html 原始 stocking physics、collision、rise stitch、dressHull.deposit、skirt PBD 及 render-geometry update 都在 CPU 執行；原 GPU 工作主要是 VS／PS、texture sampling 與 shadow rasterization。foundation branch 的 cloth_cs.hlsl、stocking.hlsl 與 renderer dispatch 可提供具體 D3D11 參考，但其演算法差異仍須逐 fixed-step 對照 §4、§5 CPU reference；能 compile 或 FPS 上升都不足以證明等價。
 
