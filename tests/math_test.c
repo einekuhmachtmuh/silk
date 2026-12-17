@@ -804,6 +804,8 @@ static int silk_test_geometry_tights_support(void)
 	SilkTightsCourseMap invalid_course_map = {0};
 	SilkVec3 actual;
 	SilkVec3 expected;
+	SilkVec3 actual_left;
+	SilkVec3 expected_left;
 	SilkVec3 lower;
 	SilkVec3 seam;
 	SilkVec3 preserved = {1.25f, 2.5f, 3.75f};
@@ -820,6 +822,13 @@ static int silk_test_geometry_tights_support(void)
 	SILK_TEST_CHECK(silk_test_near(actual.x, expected.x, 4.0e-5f));
 	SILK_TEST_CHECK(silk_test_near(actual.y, expected.y, 4.0e-5f));
 	SILK_TEST_CHECK(silk_test_near(actual.z, expected.z, 4.0e-5f));
+	SILK_TEST_CHECK(silk_geometry_sample_tights_support(
+		&profiles, &arch_offsets, &course_map, 1.2f, -1, 4.0f, &actual_left));
+	SILK_TEST_CHECK(silk_test_geometry_tights_support_upper_reference(
+		&profiles, 1.2, -1, 4.0, &expected_left));
+	SILK_TEST_CHECK(silk_test_near(actual_left.x, expected_left.x, 4.0e-5f));
+	SILK_TEST_CHECK(silk_test_near(actual_left.y, expected_left.y, 4.0e-5f));
+	SILK_TEST_CHECK(silk_test_near(actual_left.z, expected_left.z, 4.0e-5f));
 
 	SILK_TEST_CHECK(silk_geometry_sample_tights_support(
 		&profiles, &arch_offsets, &course_map, 0.0f, 1, 3.35f, &lower));
