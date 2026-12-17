@@ -108,7 +108,7 @@ $$b=0.246+0.0060(120)=0.966$$
 
 ### 2.1 `silk_debug_initialize`
 
-僅在 `SILK_DEBUG` 定義時編譯有效。嘗試 `AttachConsole(ATTACH_PARENT_PROCESS)`，失敗再嘗試 `AllocConsole()`；檢查 CRT stderr 與 Windows console handle。若 CRT `stderr` 已有有效 OS handle，必須保留該 handle；只有 handle 無效且已取得 console 時才以 `freopen("CONOUT$", ...)` 接上 console。不得無條件 freopen，因為這會覆蓋呼叫端透過 shell 設定的 `2>&1`。取得 executable directory 後再決定 log destination：若 `stderr` 已明確重導向到 disk file／pipe，直接使用 inherited stderr 並略過 fallback file；否則建立 executable-adjacent `tests/debug.log`。任何 log 開啟失敗都提示實際錯誤並繼續執行，不可因此中止 app。
+僅在 `SILK_DEBUG` 定義時編譯有效。嘗試 `AttachConsole(ATTACH_PARENT_PROCESS)`，失敗再嘗試 `AllocConsole()`；檢查 CRT stderr 與 Windows console handle。若 CRT `stderr` 已有有效 OS handle，必須保留該 handle；只有 handle 無效且已取得 console 時才以 `freopen("CONOUT$", ...)` 接上 console。不得無條件 freopen，因為這會覆蓋呼叫端透過 shell 設定的 `2>&1`。取得 executable directory 後再決定 log destination：若 `stderr` 已明確重導向到 disk file／pipe，直接使用 inherited stderr 並略過 fallback file；否則建立 executable-adjacent `tests/debug.log`。任何 log 開啟失敗都提示實際錯誤並繼續執行，不可因此中止 app。redirect 判斷使用 Win32 `GetFileType`，只將 `FILE_TYPE_DISK` 與 `FILE_TYPE_PIPE` 當作明確的外部輸出目的地；API 類型定義見 [Microsoft Learn: GetFileType](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfiletype)。
 
 ### 2.2 `silk_debug_log`、`silk_debug_record_cpu`、`silk_debug_record_gpu`
 
@@ -944,7 +944,7 @@ GPU compute 不能直接讀取 `modalBriefs` 的 mesh 並視為原始碰撞行�
 
 `silk_app_run_frame` 必須把 display clock、fixed-step simulation clock 與 post-substep render preparation 分開；原始 `silk.html` 的順序是本專案語意依據：
 
-1. 分派 Win32 messages；若 minimized，使用 `MsgWaitForMultipleObjectsEx(0, NULL, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE)` 等待，確保 queue 中已存在但尚未取出的 input 也能喚醒主執行緒；恢復／收到訊息後重設 last QPC，避免產生巨大 dt。WM_CLOSE 將 running 清零，故不論一般 frame 或 minimized wait，下一次 message-pump wake 都必須進入統一 shutdown。
+1. 分派 Win32 messages；若 minimized，使用 `MsgWaitForMultipleObjectsEx(0, NULL, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE)` 等待，確保 queue 中已存在但尚未取出的 input 也能喚醒主執行緒；恢復／收到訊息後重設 last QPC，避免產生巨大 dt。Microsoft 文件指出 `MWMO_INPUTAVAILABLE` 會在 queue 中已有 input 時返回，即使 input 已被 queue inspection 看見但尚未移除；相較之下，`WaitMessage` 不會因先前 queue inspection 已標記為 old 的未處理訊息而返回。API 語意見 [Microsoft Learn: MsgWaitForMultipleObjectsEx](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-msgwaitformultipleobjectsex) 與 [WaitMessage](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-waitmessage)。WM_CLOSE 將 running 清零，故不論一般 frame 或 minimized wait，下一次 message-pump wake 都必須進入統一 shutdown。
 2. 以 QPC 取得 display dt，限制上限 0.055 s；更新 camera／pointer-derived target，並在 accumulator 之前以 display dt 執行 reflex／pose state（對應來源 `tickReflex(dt)`）。pose 改變時同步更新 leg geometry、collider row centers、normals／bounds 及 rise normal copies。
 3. 將 display dt 累加至 accumulator；按 1/90 s 執行零個或多個 substeps。每 substep 嚴格執行：`dressHull.clear` → `physics(step)`（stocking coupling／integration／collision／face correction／rise copy，最後 deposit contact）→ `drape.step(step)`（讀同一步 contact）→ accumulator decrement。
 4. 全部 substeps 結束後才對 dirty skirt 執行一次 `drape.flush`；接著更新 body swing transform／world matrix、活動 patch strain／derived normals／seams／bounds 與 yarn-shadow dirty state。
