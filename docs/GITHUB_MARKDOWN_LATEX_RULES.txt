@@ -1,0 +1,113 @@
+GITHUB MARKDOWN MATHEMATICAL EXPRESSIONS RULES
+GitHub Markdown 數學表達式與 LaTeX 語法查核規則
+
+查核日期：2026-12-17
+文件用途：供檢查本 repository 的 Markdown 文件是否使用 GitHub 官方文件列出的數學表達式語法，並額外遵守本專案的單行 display-math 約束。
+本檔是 UTF-8 純文字規則檔；以下語法範例是要寫入 .md 文件的內容，不是本 .txt 檔自身的排版要求。
+
+一、官方支援範圍
+
+1. GitHub 在 Markdown 中支援 LaTeX 格式的數學表達式。
+2. GitHub 的數學表達式渲染使用 MathJax；官方文件稱 MathJax 支援廣泛的 LaTeX macros，但這不等於保證所有 LaTeX 套件、命令或完整文件功能都可用。
+3. 官方文件列出的可渲染位置包括 GitHub Issues、Discussions、pull requests、wikis 及 Markdown files。
+4. GitHub 官方文件 Writing mathematical expressions 的 Cauchy–Schwarz display-math 範例將整個 $$...$$ 公式放在同一個 Markdown 實體行；本專案把這種格式定為強制規則。這是遵循官方範例的專案排版限制，不額外宣稱 GitHub 公式內容只能是一行。
+
+二、行內公式（inline math）
+
+官方文件列出兩種分隔方式：
+
+1. 一般美元符號形式：在公式前後各使用一個半形美元符號。
+   範例：
+   Inline expression: $\sqrt{3x-1}+(1+x)^2$
+
+2. 反引號形式：開頭使用美元符號後緊接一個反引號，結尾使用反引號後緊接一個美元符號。
+   範例：
+   Inline expression: $`\sqrt{3x-1}+(1+x)^2`$
+
+3. 公式含有容易與 Markdown 語法衝突的字元時，優先考慮第二種形式。
+4. 本 repository 的 Markdown 正文段落及表格中的行內公式統一使用第二種反引號形式。此為專案選定的統一寫法，不代表 GitHub 不支援一般 $...$ 行內公式。
+
+三、區塊公式（display math）
+
+GitHub 官方文件列出雙美元符號形式，也列出資訊字串為 math 的 fenced code block 形式。本專案採以下強制約束：
+
+1. **每一個 $$...$$ 區塊必須完整佔據一個實體行。** 開啟 $$、全部公式內容、關閉 $$ 必須位於同一行；不得把開啟符、公式、關閉符拆成多行。
+2. 唯一允許的格式範例：
+
+   `$$E=mc^2$$`
+
+3. 以下格式一律違規：
+   - $$ 單獨一行，公式內容放在後續行。
+   - 公式內容分成兩行以上。
+   - 開啟與關閉 $$ 分別放在不同的行。
+   - 同一公式先開啟後未在同一行關閉。
+4. 公式前後保留 Markdown 空行，確保 display math 不與相鄰段落黏合。
+5. 需要表達多個推導步驟時，優先將各個等式拆成多個獨立單行 $$...$$ 區塊；若必須在一個對齊環境中呈現多行推導，應改寫成可讀的單行公式組合，而不是突破單行限制。
+6. GitHub 亦支援 math fenced code block，且不需 $$ 分隔符；但本專案一般文件優先使用單行 $$...$$。不得把 multiline math fenced block 假稱為符合 $$...$$ 單行規則。
+7. $$...$$ 內部不得包含實體換行、硬換行標記或用於拆行的 Markdown 反斜線；若公式含有 LaTeX matrix／cases 等 environment，整個 LaTeX source 仍必須維持單一實體行。是否使用特定 LaTeX environment，另依文件內容規範判斷。
+
+四、美元符號作為一般字元
+
+1. 在數學公式內要顯示美元符號字元時，須在該字元前加反斜線。
+   範例：
+   $`\sqrt{\$4}`$
+
+2. 在公式外、但與公式位於同一行時，要顯示一般美元符號，官方文件示範以 span 標籤包住美元符號。
+   範例：
+   To split <span>$</span>100 in half, calculate $100/2$.
+
+五、文件查核清單
+
+1. 行內公式是否使用官方列出的 $...$ 或 $`LaTeX`$ 形式？本 repository 正文是否統一採反引號形式？
+2. 每一個 $$ display math 是否完整位於單一實體行，且該行恰有一組開啟與關閉分隔符？
+3. $$...$$ 公式區塊前後是否留空行？
+4. 多步推導是否拆成多個單行公式，沒有以換行拆開 $$...$$？
+5. 公式內要顯示一般美元符號時，是否使用反斜線跳脫？
+6. 公式外同一行要顯示一般美元符號時，是否按官方示例使用 span 標籤？
+7. 是否避免把未經核實的分隔語法當成 GitHub 官方支援語法？
+
+補充：本專案的單一實體行是額外的 repository style constraint。GitHub 官方文件的 Cauchy–Schwarz display-math 範例本身就是單行 $$...$$；本規則不推論 GitHub 不支援其他 block-math 寫法，只規定本 repository 應採用可由官方範例直接核實的單行格式。
+
+六、官方來源
+
+主要來源：
+標題：Writing mathematical expressions
+發布者：GitHub Docs
+個人作者：官方文件頁未標示個人作者
+網址：
+https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions
+
+官方功能發布說明（補充來源）：
+標題：Math support in Markdown
+作者：Martin Woodward、Tali Herzka
+發布日期：2022-05-19；頁面標示更新日期：2024-05-21
+網址：
+https://blog.github.com/news-insights/product-news/math-support-in-markdown/
+
+七、本專案既有的數學表述慣例（專案規則，非 GitHub 官方規範）
+
+以下規則來自本專案原 docs/TEST10_CONTACT_ANALYSIS.md 的數學表述章節。它們規範數學內容的表達，不是 GitHub Markdown 分隔符規則；保留於此以避免刪除原章節時遺失既有約定。
+
+1. 不使用矩陣、行列式，也不以 matrix、pmatrix、bmatrix、array 等環境包裝數值。
+2. 三維向量以分量有序組表示；二維位置或位移以分量有序對表示。
+3. 向量運算使用明確算子：加法、純量乘法、內積、外積、範數、帽號單位化及投影。
+4. 線性或非線性映射以已定義的符號／算子表示；需要展開時，直接列出輸出分量。
+5. 運算意義以明確數學符號表示，操作名稱以正文敘述；例如正規化使用帽號單位化表示。
+6. 幾何插值、平均及累積使用有限求和與權重；三角形內點使用 barycentric weights。
+7. 每個符號第一次出現時須交代意義、索引範圍及適用條件；涉及退化情況時明確寫出 fallback，不能默認除數非零。
+8. 公式只保留解釋演算法或支撐推論所需的部分；不以形式化符號重複正文已清楚表達的內容。
+
+八、禁止使用 \\operatorname（專案數學表述規範）
+
+1. Repository Markdown 的數學公式禁止使用 \\operatorname{...} 建立自訂運算名稱。這是專案表述限制，不代表 GitHub／MathJax 不支援該命令。
+2. 已知運算應優先改寫為基礎符號：
+   - clamp：\\min(b,\\max(a,x))。
+   - 向量長度：\\lVert v\\rVert；若為二維分量，展開成平方和開根號。
+   - 單位化：以帽號表示，例如 \\widehat{v}；首次出現時定義非零向量為 v/\\lVert v\\rVert，並明定零向量的退化結果。
+   - smoothstep：明確定義 t=\\min(1,\\max(0,(x-a)/(b-a)))，再寫成 t^2(3-2t)，並標明 a<b。
+   - 插值、距離、投影、平均等運算，直接使用有限和、純量乘法、內積、範數及已定義的變數，不以自訂 operator name 包裝。
+3. 若運算名稱是程式 API／HTML function 的識別字，放在正文反引號程式碼或文字中；公式中應寫出其實際數學定義。不得只把 \\operatorname 改成 \\mathrm 或 \\text 來保留同一個未定義 operator。
+4. 標準數學函數／運算符 \\min、\\max、\\sin、\\cos、\\exp 等仍可使用；首次使用的自訂映射必須在正文定義。
+
+文件查核清單新增：
+8. 是否完全沒有 `\\operatorname`，並已將 clamp、length、normalize、smoothstep 等自訂運算改寫成等價基礎符號？
