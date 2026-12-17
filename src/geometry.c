@@ -1581,6 +1581,13 @@ static int silk_geometry_compute_mesh_bounds(SilkGeometryMesh *mesh)
 		return 0;
 	}
 
+	mesh->bounds_center.x = (float)center_x;
+	mesh->bounds_center.y = (float)center_y;
+	mesh->bounds_center.z = (float)center_z;
+	center_x = (double)mesh->bounds_center.x;
+	center_y = (double)mesh->bounds_center.y;
+	center_z = (double)mesh->bounds_center.z;
+
 	for (index = 0u; index < mesh->vertex_count; ++index)
 	{
 		double delta_x = (double)mesh->positions[index].x - center_x;
@@ -1600,14 +1607,22 @@ static int silk_geometry_compute_mesh_bounds(SilkGeometryMesh *mesh)
 
 	{
 		double radius = sqrt(radius_squared);
+		float radius_value;
+
 		if (!isfinite(radius) || radius > (double)FLT_MAX)
 		{
 			return 0;
 		}
-		mesh->bounds_center.x = (float)center_x;
-		mesh->bounds_center.y = (float)center_y;
-		mesh->bounds_center.z = (float)center_z;
-		mesh->bounds_radius = (float)radius;
+		radius_value = (float)radius;
+		if ((double)radius_value < radius)
+		{
+			radius_value = nextafterf(radius_value, INFINITY);
+		}
+		if (!silk_math_is_finite_float(radius_value))
+		{
+			return 0;
+		}
+		mesh->bounds_radius = radius_value;
 	}
 	return 1;
 }
