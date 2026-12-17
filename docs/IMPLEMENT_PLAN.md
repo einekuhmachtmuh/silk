@@ -265,6 +265,86 @@ flowchart TD
 
 3A 與 3B 可在靜態 geometry layout、resource ownership 及測試輸入已凍結後平行開發；4 必須等兩者完成才能整合。GPU solver 不列為 CPU reference 的前置條件。任何階段未達標，保留上一個已驗證 baseline，記錄差異並回退；不可用未驗證的最佳化覆蓋正確版本。
 
+### 12.1 逐函式執行總圖
+
+本圖補足階段圖未展開的函式呼叫順序。這是 `native-d3d11-dev` 的 target call flow，不代表 C/HLSL 已存在；`silk_*` 名稱依本文件的逐函式契約，HTML 函式只用來核對來源語意。詳細輸入輸出、演算法與錯誤條件見 IMPLEMENT_DETAIL §8.2 及各函式章節。
+
+```mermaid
+flowchart TD
+    subgraph BUILD["A. Build-time"]
+        B0["scripts/build.sh debug / release"] --> B1["silk_shadercheck_compile + material / ABI validation"]
+        B1 --> B2["Static-link C translation units；stage exe、shader/、textures/"]
+    end
+    subgraph START["B. Runtime startup / scene DAG"]
+        W0["WinMain"] --> W1["silk_debug_initialize（debug only）"] --> W2["silk_win32_set_executable_directory"]
+        W2 --> W3{"shader/、textures/ 有效？"}
+        W3 -- "No" --> Z0["silk_app_shutdown"]
+        W3 -- "Yes" --> S0["silk_scene_build → silk_geometry_prepare_arch_offsets"]
+        S0 --> S1{"silk_jobs_init 成功？"}
+        S1 -- "Yes" --> S2["body/leg skin + hosiery-chart jobs → silk_jobs_wait barrier"]
+        S1 -- "No" --> S3["body/leg skin + hosiery charts serial fallback"]
+        S2 --> S4["silk_geometry_build_rise_bridge"]
+        S3 --> S4
+        S4 --> S5["silk_geometry_build_briefs：pelvicSaddle → modalBriefs"]
+        S5 --> S6["silk_skirt_build_collision_hull → silk_geometry_build_skirt → silk_skirt_initialize"]
+        S6 --> S7["208-step calm pre-roll → leg colliders → pose rows / stock attributes"]
+        S7 --> S8{"scene completeness gate passed？"}
+        S8 -- "No" --> Z0
+        S8 -- "Yes" --> W3a["silk_win32_create_window → silk_renderer_create_device（FL 11_1）"]
+        W3a --> W4["silk_renderer_create_resources → load CSO / textures / generate wool"]
+        W4 --> W5["QPC → message / frame loop"]
+    end
+    B2 --> W0
+    subgraph INPUT["C. Pointer events / app state"]
+        I0["Win32 message dispatch → silk_win32_window_proc"] --> I1["silk_app_update → silk_input_process_pointer"]
+        I1 --> I2{"left / right / move / release"}
+        I2 -- "Left down" --> I3["silk_renderer_pick_surface：visible nearest hit"]
+        I3 --> I4{"hit type"}
+        I4 -- "Ordinary hosiery" --> I5["silk_stocking_build_leg_patch"]
+        I4 -- "Rise hosiery" --> I6["silk_stocking_build_rise_patch"]
+        I5 --> I7["silk_stocking_begin_drag"]
+        I6 --> I7
+        I4 -- "Other foreground surface" --> I8["BLOCKED：consume；do not pick through"]
+        I4 -- "No hit" --> I9["silk_camera_set_orientation → silk_camera_build_basis（orbit）"]
+        I2 -- "Right button" --> I10["silk_camera_build_basis → silk_camera_pan"]
+        I2 -- "Held stocking move" --> I11["silk_stocking_update_drag_target（ray-plane / no-tear bound）"]
+        I2 -- "Up / cancel / lost capture / blur" --> I12["silk_stocking_end_drag → release settling"]
+    end
+    subgraph FRAME["D. Display frame / fixed-step runtime"]
+        F0["silk_app_run_frame：dispatch / minimized wait"] --> F1["QPC display dt；clamp 0.055 s"]
+        F1 --> F2["silk_app_update：camera / pointer-derived target"]
+        F2 --> F3["silk_body_update_reflex_pose(display_dt) → silk_body_apply_leg_pose（both legs）"]
+        F3 --> F4["accumulator += display_dt；while ≥ 1/90 s"]
+        F4 --> T0["dressHull.clear（transient contact only）"]
+        T0 --> T1["silk_body_update_pull_swing(step)；always run"]
+        T1 --> T2{"held / release-settling patch？"}
+        T2 -- "Yes" --> T3["silk_stocking_step_cpu_reference：old-state coupling / integration"]
+        T3 --> T4["one-sided + own/peer radial collision；face correction OR rise-copy sync"]
+        T4 --> T5["silk_skirt_deposit_stocking_contact（post-collision max）"]
+        T2 -- "No" --> T6["skip stocking solver / contact deposit"]
+        T5 --> T7["silk_skirt_step_cpu_reference：air → Verlet → PBD → hull collision"]
+        T6 --> T7
+        T7 --> T8["accumulator -= step；repeat"]
+        T8 --> F5["all substeps complete"]
+        F5 --> F6["dirty only：silk_skirt_flush_render_mesh（once）"]
+        F6 --> F7["active patch：silk_stocking_update_strain → normals / seams / bounds"]
+        F7 --> F8["body swing transform / world matrix"]
+        F8 --> F9["silk_renderer_update_yarn_shadow（dirty only；intact coverage）"]
+        F9 --> F10["silk_renderer_draw → far leg first / backface then frontface"]
+        F10 --> F11["silk_renderer_present；non-blocking GPU query collection"]
+    end
+    W5 --> F0
+    I1 -. "next frame consumes state" .-> F2
+    F11 --> Z0
+    Z0 --> Z1["silk_renderer_destroy"] --> Z2["silk_scene_destroy：stop / join jobs then free scene"] --> Z3["silk_debug_write_summary → silk_debug_shutdown"]
+```
+
+`silk_body_calculate_pose_travel` 是 scene 建置時的 pose-row／collider-travel 預計算，不是每 frame 重算；`silk_body_update_reflex_pose(display_dt)` 在 accumulator 前每 display frame 執行一次。`silk_body_update_pull_swing(step)` 對應 HTML `physics(step)` 開頭，必須每個 fixed substep 執行，即使沒有 active patch。每一 substep 保持 `dressHull.clear → stocking physics/collision → contact deposit → skirt step`；全部 substeps 完成後才 flush 一次 skirt render mesh。
+
+HTML 對照：`animate(ms)` → `silk_app_run_frame`；`tickReflex(dt)`／`setLegPose` → display-frame reflex／pose；`physics(step)` → pull-swing、stocking solver、contact deposit；`drape.step`／`drape.flush` → skirt substep／post-substep flush；`yarnShadows()`／`renderer.render()` → shadow update、draw、Present。來源定位見 §14 及本 branch `SILK_REF.md` §§2、5–8、14.10。
+
+foundation branch 的舊 native frame 曾先更新 CPU skirt，再於 renderer draw 執行 GPU stocking compute，並以 drag-path approximation 產生 skirt contact；這是另一 branch 的歷史實作，不是本圖的順序。本 branch 以 `silk.html` 同一步 contact dependency 為準，CPU reference 是第一個 authoritative solver。
+
 ## 13. 驗收矩陣
 
 最低測試場景：
@@ -318,7 +398,7 @@ flowchart TD
 | §9 材質、陰影與 draw passes | IMPLEMENT_DETAIL §§7.1–7.2.1、7.5–7.10.3、7.11.7 |
 | §10 相機、拾取及 pointer | IMPLEMENT_DETAIL §6、§4.1–4.5、§4.10 |
 | §11 debug／量測 | IMPLEMENT_DETAIL §§2、10 |
-| §12 implementation flow 與完成閘門 | IMPLEMENT_DETAIL §0.4 提供階段索引；精確流程見 §§1–8、10 |
+| §12 implementation phases；§12.1 逐函式 runtime call flow | IMPLEMENT_DETAIL §0.4 提供階段定位；函式呼叫次序與 display／fixed-step 邊界見 §8.2；詳細契約見 §§1–8、10 |
 | §13 驗收矩陣 | IMPLEMENT_DETAIL §§4–8、10–11 |
 
 尚未實測的 policy、GPU candidate 與未校準材料參數，必須在 Detail 中標示狀態與驗收方式；Plan 列出候選流程不代表已批准、已實作或已達成。
