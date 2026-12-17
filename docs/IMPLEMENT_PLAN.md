@@ -202,7 +202,7 @@ HTML 的 positionCamera 以 radius=7 的 orthographic orbit model 建立相機�
 
 Debug build 由 C macro 啟用 instrumentation；Release 不包含 profiling/test-only 路徑。Debug 應：
 
-- 優先 attach parent console；沒有 console 時再建立 console。若 CRT `stderr` 已持有有效 inherited handle，必須保留它；只有 handle 無效時才將 `stderr` 接至 `CONOUT$`，不得覆蓋 shell 的 `2>&1` 重導向。
+- 先檢查 inherited CRT `stderr`：若 `GetFileType` 為 disk／pipe，保留該 handle 並跳過 `AttachConsole`／`AllocConsole`，避免 console attach 替換 process standard handles；否則才 attach parent console，失敗再建立 console。只有 CRT handle 無效時才將 `stderr` 接至 `CONOUT$`，不得覆蓋 shell 的 `2>&1` 重導向。
 - 人工 log 預設寫至 executable directory 下的 `tests/debug.log`；若 `stderr` 已明確重導向至 disk file／pipe，則保留該外部目的地並略過 fallback log file，讓呼叫端指定的路徑成為唯一 log destination。記錄 timestamp、thread、module、event、重要數值、HRESULT／Win32 error。
 - QPC CPU scopes 聚合 count、min、max、average、total。
 - GPU timestamp／disjoint query 以多 frame ring 延遲非阻塞讀回；不在 dispatch 後等待，不呼叫 Flush 來取得單次數字。
