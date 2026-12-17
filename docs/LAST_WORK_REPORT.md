@@ -1,103 +1,79 @@
-# 工作報告：單側 leg skin chart builder
+# 工作報告：Hosiery UV-to-course mapping 前置切片
 
 日期：2026-12-17  
-目標分支：native-d3d11-dev  
-本次開工前 HEAD：e2132032a03a99148dd30c692d08eb38491a6df8  
-更新本報告前 HEAD：7a8ef4d0e7bd06fc4795e4b9917aa018719a43db  
-本次工作：依本 branch 的 silk.html，實作獨立單側 leg skin chart mesh builder，補上 topology／normal／bounds／ownership regression fixtures，並同步更新 Plan、Detail、SILK_REF 與工作狀態。
+目標分支：`native-d3d11-dev`  
+本次開工前 HEAD：`202d48ae1ca0d3b2c86c36ab540f394541c2a253`  
+本次最後一個程式提交：`10483784acb164d0f2ab44695250fc11ffdc29f2`  
+本次工作：建立絲襪 UV chart 到 source knit-course／rise height 的獨立 C evaluator，補充 regression fixtures，並同步 Plan、Detail、SILK_REF 與工作紀錄。
 
-## 1. 開工基線與來源優先序
+## 1. 規格與來源基線
 
-已先依 `docs/WORK_PROMPT.txt` 指定順序閱讀工作提示、上一份工作報告、工作狀態及兩份人工測試 log，再閱讀 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、命名規範與 Markdown／LaTeX 規則。
+已閱讀 `docs/WORK_PROMPT.txt`、前次 `LAST_WORK_REPORT.md`、完整 `WORK_STATUS.md`、`tests/debug.log`、`tests/compile.log)，以及本 branch 的 `IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、`SILK_REF.md`、`NAMING_CONVENTIONS.md)、`GITHUB_MARKDOWN_LATEX_RULES.txt)。專案行為優先序依 WORK_PROMPT：專案固定要求 → 本 branch `silk.html` → `SILK_REF.md` → Plan／Detail；foundation branch 只作符合本專案條件後的設計參考。本次沒有複製 foundation branch 的 C/HLSL。
 
-開工前本 branch 已有：
-- math／profile primitives，以及 20 點 leg、14 點 torso、12 點 thighArch、11 點 seatSections profiles。
-- torso／pelvis／thigh／leg scalar evaluators、257-entry archOffsets、source-ordered `legPoint` 與 bounded `legSectionPoint`。
-- 尚無 skin／hosiery mesh builder、rise graph、briefs／skirt mesh、colliders、scene builder 或完整 renderer geometry integration。
+開工基線的人工 log：
+- `tests/compile.log` 記錄 `make clean test` 為 1230 assertions PASS，以及 debug/release build、package、PE import audit 與 clean。
+- `tests/debug.log` 記錄 D3D11 Feature Level 11_1、662 frames 及正常 renderer/window cleanup。其 `renderer.clear_present` 是局部 CPU timing scope，不是完整 frame time、GPU time 或 FPS。
 
-本次只使用本 branch `silk.html`（開工時 blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`）的 `grid`、`closeNormalSeam`、`createLeg` 及現有 C scalar API。對照位置：
-- [HTML grid 與 closeNormalSeam](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39538-L39598)
-- [HTML createLeg](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39703-L39782)
+以上紀錄是開工時分支上的最新人工測試結果。本次 source/test commits 發生在這些紀錄之後，因此它們不涵蓋本次新增的 course-map API 和 fixtures；本次沒有覆寫或偽造人工 logs。
 
-沒有從 `native-d3d11-foundation` 大段搬入 C／HLSL；SILK_REF 中的 foundation native source 仍明確作為 reference only。
+## 2. Source audit 與實作邊界
 
-## 2. 本次實作
+本次核對本 branch `silk.html` 中的 `legOpening` Hermite curve、`courseOffset`、`courseHeight`、`legAzimuth)、`riseHeight` 與 `tightsGeometry`，並對照 `SILK_REF.md` §14.3.1、§14.4.1–14.4.3。來源索引：
 
-### 2.1 Mesh API 與 ownership
+- [Profile/body/leg/tights 原始碼](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39104-L39886)
+- [SILK_REF §14.3–§14.4](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/SILK_REF.md#L802-L1021)
+- [本 branch geometry API](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.h)
+- [本 branch geometry implementation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c)
 
-在 `src/geometry.h` 新增 `SilkGeometryMesh`，保存 positions、normals、UVs、uint32 indices、vertex/index counts、bounding sphere 及 side；並新增：
+Plan 的 Stage 2 已有單側 leg skin chart builder，但尚沒有獨立 hosiery chart 的 UV-to-course mapping API。這一輪只落地該 evaluator，不把它擴稱成完整 `tightsGeometry`。
 
-- `silk_geometry_build_leg_skin_mesh`
-- `silk_geometry_destroy_mesh`
+## 3. 本次程式變更
 
-Builder 只負責單側 skin chart，不代表完整 `createLeg` 已移植，也不包含 hosiery 的 `tightsGeometry`、material、stocking attributes、rise stitching 或 renderer integration。
+新增 `SilkTightsCourseMap` 與 `SilkTightsCourse`。新增函式：
 
-Result 必須零初始化或先經 destroy。Builder 先以 temporary owner 建構所有 arrays、normals 與 bounds，全部成功後才提交給 caller；任何失敗會釋放暫存配置並保持 caller result 不變。Destroy 釋放四個 arrays 並將結構清零。
+- `silk_geometry_prepare_tights_course_map`：由本 branch 36 個 `legOpening` landmarks 建立 Hermite slopes，並依來源把週期曲線首尾 tangent 設為零。斜率資料集中準備一次，避免每次 vertex sample 重算。
+- `silk_geometry_sample_tights_course`：接收 `u`、`v)、side 與唯讀 course map，依來源次序執行 side-aware `legAzimuth`、`courseOffset`、`courseHeight`、`riseHeight`，輸出角度、course offset 及最終 model-space height。輸入需 finite、U/V 位於 [0,1]、side 為 -1 或 +1；失敗時不部分覆寫 output。
 
-### 2.2 Source topology 與 course mapping
+相關 commits：
+- `src/geometry.h`：[`09a5b800ab9825a90b65252e6b4fde1048462f15`](https://github.com/einekuhmachtmuh/silk/commit/09a5b800ab9825a90b65252e6b4fde1048462f15)
+- `src/geometry.c`：[`8c4ad64e18714229503867db6570f4ff89f067cb`](https://github.com/einekuhmachtmuh/silk/commit/8c4ad64e18714229503867db6570f4ff89f067cb)
+- `tests/math_test.c`：[`10483784acb164d0f2ab44695250fc11ffdc29f2`](https://github.com/einekuhmachtmuh/silk/commit/10483784acb164d0f2ab44695250fc11ffdc29f2)
 
-依來源 U=128、V=140：
-- 每側 chart 有 (128+1)×(140+1)=18,189 vertices。
-- 每個 U column 先計算 source `courseOffset`；每個 row 依 `courseHeight` 修正高度，再呼叫既有 `silk_geometry_sample_leg_point` 產生 skin position。
-- Saddle start row 為 114；index generation 依來源條件 `side * sin(angle) < -sqrt(1/2)` 略去 saddle 外側 triangles。
-- row 114 至 139 共 26 rows，每列略去 32 cells，總計 832 cells；每側保留 17,088 cells，因此實際 index count 為 102,528。
-- 有效 quad 使用來源 winding：(a,a+1,b+1) 與 (a,b+1,b)。
+新增測試 fixtures 涵蓋左右腿在 saddle course 的角度／offset／height、上緣 rise height、未初始化 map、U/V 超界、NaN、無效 side、NULL output 與 output preservation。測試已登錄至 `main`，但本次沒有執行。
 
-位置與 UV chart 保留完整 129×141 samples。略去 triangles 不代表刪除相應 vertices；未被引用的 vertex normals 保持零。
+## 4. 文件同步
 
-### 2.3 Normals 與 bounds
+- `docs/IMPLEMENT_DETAIL.md` §3.4：記錄 map preparation、sample API、錯誤語意及尚未完成的 mesh／rise work。
+- `docs/IMPLEMENT_PLAN.md` Stage 2 與驗收矩陣：標記 evaluator 已落地；完整 hosiery chart、rise graph 等仍待建置。
+- `docs/SILK_REF.md` §12.2、§14.3.2：補入目前 native implementation quick links，清楚區分 source mapping evaluator 與完整 `tightsGeometry`。
+- `docs/WORK_STATUS.md)：追加本次工作狀態、提交及驗證限制。
+- 本報告已完整覆寫，以免沿用前一輪 skin-chart 工作的舊結論。
 
-依 indexed triangle cross products 累加 area-weighted vertex normals，再執行來源 row-wise normal seam averaging，以及 side-specific saddle columns 的 normal.x=0 修正（從 row 123 起）。Seam 只連續化法線，不焊接 positions／indices，也不建立物理 adjacency。
+文件提交：
+- Detail：[`33ab10e91f1ed755ae8031065c6e27df6d8ff3e9`](https://github.com/einekuhmachtmuh/silk/commit/33ab10e91f1ed755ae8031065c6e27df6d8ff3e9)
+- Plan：[`77a37c5ee92fbfdf2788d1990d35366eaa2c64f5`](https://github.com/einekuhmachtmuh/silk/commit/77a37c5ee92fbfdf2788d1990d35366eaa2c64f5)
+- SILK_REF：[`418e82f0489a13351b6d699eaeb89f9a8c69d519`](https://github.com/einekuhmachtmuh/silk/commit/418e82f0489a13351b6d699eaeb89f9a8c69d519)
+- WORK_STATUS：[`20a39e7f054e87beb228dc4490acdbd4ffdc702f`](https://github.com/einekuhmachtmuh/silk/commit/20a39e7f054e87beb228dc4490acdbd4ffdc702f)
 
-Bounding sphere 以全部 chart positions 計算，包含未被 triangles 引用的 vertices。為避免 center 轉成 float 後造成 radius 因 round-down 而漏掉頂點，radius 以實際儲存的 float center 計算，並在 float rounding 向下時向上取到下一個可表示值。
+## 5. 驗證結果與限制
 
-## 3. Tests 與驗證狀態
+本次透過 GitHub source readback 靜態核對：
+- header 中型別、API 宣告及 include guard 位置；
+- C implementation 的 helper／API 順序、source course mapping 次序、map reuse 與 output commit；
+- regression test 的宣告及 `main` registration；
+- Detail／Plan／SILK_REF／WORK_STATUS 的章節位置與索引連結。
 
-`tests/math_test.c` 已加入並接入 main test runner 的 leg skin mesh fixtures，涵蓋：
-- 左右 side 的 vertex／index counts；
-- 首個 quad 的 source index winding；
-- 左右側 saddle cell inclusion／omission；
-- UV chart 角點；
-- row endpoints 與既有 scalar `legPoint` 的對照；
-- normal finite／unit checks、normal seam equality、side-specific saddle normals；
-- bounding sphere containment；
-- invalid profile／lookup／side、occupied destination、failure output preservation 與 destroy 行為。
+**本次沒有執行 GCC、Clang、`make clean test`、ASan／UBSan、MSYS2 UCRT64 debug/release build、PE import audit 或 Windows D3D11 runtime。** 因此不能確認新增程式已編譯，也不能宣稱新增 fixtures 通過。開工時 1230 assertions PASS 是前次人工 log 的基線結果，不是本次結果。
 
-**本次沒有執行上述新增測試。** 本輪沒有可供實際編譯此 branch 的本機工作樹，因此沒有執行 GCC／Clang、`make clean test`、ASan／UBSan、MSYS2 UCRT64 debug/release／clean build、PE import audit 或 Windows D3D11 runtime。新增 fixtures 只能記為「已寫入」，不能宣稱 PASS；也沒有聲稱已確認新程式碼能編譯或運行。
+未修改 `silk.html)、Makefile、build script、renderer、HLSL、shader 或 assets；沒有進行 shader optimization，故本次沒有觸發 D3D_11_1_OPT_GUIDE 的 shader optimization gate。
 
-工作前讀取的 `tests/compile.log` 記錄 680 assertions PASS、GCC application compile/link、package staging 與 PE import audit（未發現 MSYS2／MinGW runtime DLL imports）。這份人工紀錄早於本次程式與測試修改，不能作為本次 builder 的編譯／測試證據。
+## 6. 尚未完成與下一步
 
-工作前 `tests/debug.log` 記錄 D3D11 Feature Level 11_1、603 frames 及正常 renderer/window cleanup；`renderer.clear_present` CPU scope 平均 16.4434 ms。它不是完整 frame time、GPU time 或 FPS。本次沒有新的 Windows runtime session，也沒有修改人工 logs。
+仍未實作：
+- `tightsSupport` 的 finite-difference surface／normal 與 seam、anterior、overBrief 修正；
+- 每腿 hosiery chart positions／UV／indices、saddle face omission、8-band rise bridge；
+- canonical rise stitch graph、copies／adjacency／incident faces、joined normals；
+- `restWale`、`riseWeave`、stretch attribute 與 material integration；
+- pelvic saddle、briefs、skirt hull/rest geometry、leg colliders、scene build integration。
 
-## 4. 文件與影響範圍
-
-- `src/geometry.h`：新增 mesh owner／dimensions／API；最後以開工前原始 header 為底重建，回讀確認只有一份 `SilkGeometryMesh` 定義且所有宣告位於 include guard 內。
-- `src/geometry.c`：新增 leg skin grid、course mapping、index generation、normal finalization、bounds 與 transactional cleanup。
-- `tests/math_test.c`：新增並註冊上述 regression fixtures。
-- `docs/IMPLEMENT_DETAIL.md`：更新 scalar／mesh 現況、skin／hosiery 分界及 mesh ownership／topology 契約。
-- `docs/IMPLEMENT_PLAN.md`：更新 Stage 2 交付與驗收矩陣；明確指出這只是單側 skin chart builder，其他 Stage 2 閘門未完成。
-- `docs/SILK_REF.md`：15 個 `silk.html` links 改指本 branch；新增 current native implementation 索引，將 foundation native source 區塊標成 reference only。
-- `docs/WORK_STATUS.md`：追加本輪工作、來源、commit、測試限制及未完成事項。
-- `docs/LAST_WORK_REPORT.md`：本報告。
-
-沒有新增 translation unit，因此未修改 Makefile。沒有修改 `silk.html`、renderer、HLSL、shader、asset 或 build script；沒有進行 shader optimization，故未觸發 D3D_11_1_OPT_GUIDE gate。
-
-程式變更的關鍵 commits：
-- [Geometry builder](https://github.com/einekuhmachtmuh/silk/commit/ab12970b702e10d719d7dab8fdd35e32f12cfeb7)
-- [Final geometry header rebuild](https://github.com/einekuhmachtmuh/silk/commit/ab826234ad51334ca67c70d0fb559586552e304e)
-- [Conservative bounds rounding](https://github.com/einekuhmachtmuh/silk/commit/9d68ca42cfcbc4d0193bef750a387be85c86ebf6)
-- [Mesh regression fixtures](https://github.com/einekuhmachtmuh/silk/commit/a8e743b2252507b4529dcb80f59551a3cb521ff3)
-
-最終 header 是在回讀檢查發現中間修補仍有 guard／重複宣告問題後，從開工前原始檔重建；目前 branch 版本已通過文字結構回讀檢查。中間修補 commits 留在 branch history，但不是目前檔案狀態。
-
-## 5. 尚未完成與下一步
-
-目前只完成 Stage 2 的一個部分：單側 leg skin chart builder。仍未完成：
-- 完整 body／雙腿 orchestrator 與 hosiery `tightsGeometry`、restWale／stretch 等 stocking attributes；
-- rise canonical stitch graph、pelvic saddle、briefs；
-- skirt hull/rest geometry、colliders、scene builder；
-- renderer integration、materials、interaction、simulation。
-
-下一步應先在可用 host／MSYS2 UCRT64 環境執行最新 branch 的 `make clean test`、GCC／Clang 與 ASan／UBSan，再跑 debug/release/clean build 並核對 PE imports。修正所有 compiler／fixture 偏差後，才接續 hosiery chart，再依 Plan／Detail 的資料依賴完成 rise graph、pelvic saddle、briefs、skirt、colliders 與 scene completeness gate。
-
-因此，本次成果是**已寫入但未實測的單側 skin mesh implementation slice**，不是 Stage 2 完成，也不是完整 body、hosiery、scene 或 renderer 完成。
+下一步先在可用 host／MSYS2 UCRT64 環境執行最新 branch 的 `make clean test`、`scripts/build.sh debug`、`release`、`clean`，修正編譯或數值偏差；通過後再實作 `tightsSupport` 及 hosiery grid，然後依 Detail 的依賴順序建立 rise graph 與後續幾何。
