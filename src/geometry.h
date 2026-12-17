@@ -157,4 +157,37 @@ int silk_geometry_build_leg_skin_mesh(
 
 void silk_geometry_destroy_mesh(SilkGeometryMesh *mesh);
 
+
+#define SILK_GEOMETRY_LEG_GRID_COLUMNS 128u
+#define SILK_GEOMETRY_LEG_GRID_ROWS 140u
+#define SILK_GEOMETRY_LEG_GRID_VERTEX_COUNT \
+	((SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) * (SILK_GEOMETRY_LEG_GRID_ROWS + 1u))
+#define SILK_GEOMETRY_LEG_SADDLE_START_ROW 114u
+#define SILK_GEOMETRY_LEG_SADDLE_END_ROW 123u
+
+typedef struct SilkGeometryMesh
+{
+	SilkVec3 *positions;
+	SilkVec3 *normals;
+	float *uvs;
+	uint32_t *indices;
+	size_t vertex_count;
+	size_t index_count;
+	SilkVec3 bounds_center;
+	float bounds_radius;
+	int side;
+} SilkGeometryMesh;
+
+/*
+ * The destination must be zero-initialized (or previously destroyed).
+ * Failure leaves it unchanged; successful output owns all four arrays.
+ */
+int silk_geometry_build_leg_skin_mesh(
+	const struct SilkProfileSet *profiles,
+	const SilkArchOffsetLookup *arch_offsets,
+	int side,
+	SilkGeometryMesh *result);
+
+void silk_geometry_destroy_mesh(SilkGeometryMesh *mesh);
+
 #endif
