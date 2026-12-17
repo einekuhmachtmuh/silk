@@ -53,7 +53,7 @@ Plan 的 Stage 2 已有單側 leg skin chart builder，但尚沒有獨立 hosier
 - Detail：[33ab10e91f1ed755ae8031065c6e27df6d8ff3e9](https://github.com/einekuhmachtmuh/silk/commit/33ab10e91f1ed755ae8031065c6e27df6d8ff3e9)
 - Plan：[77a37c5ee92fbfdf2788d1990d35366eaa2c64f5](https://github.com/einekuhmachtmuh/silk/commit/77a37c5ee92fbfdf2788d1990d35366eaa2c64f5)
 - SILK_REF：[418e82f0489a13351b6d699eaeb89f9a8c69d519](https://github.com/einekuhmachtmuh/silk/commit/418e82f0489a13351b6d699eaeb89f9a8c69d519)
-- WORK_STATUS：[20a39e7f054e87beb228dc4490acdbd4ffdc702f](https://github.com/einekuhmachtmuh/silk/commit/20a39e7f054e87beb228dc4490acdbd4ffdc702f)
+- WORK_STATUS：[4f436ebeac6d9e7ffe26a7f84b398a0c5df14a64](https://github.com/einekuhmachtmuh/silk/commit/4f436ebeac6d9e7ffe26a7f84b398a0c5df14a64)
 
 ## 5. 驗證結果與限制
 
