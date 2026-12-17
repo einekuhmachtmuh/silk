@@ -1,6 +1,6 @@
 # Native D3D12／RTX 4060 侵略性優化實作計畫
 
-基準日期：2026-12-16  
+基準日期：2026-12-17  
 目標分支：native-d3d12-rtx4060-dev  
 唯一視覺／行為基準：native-d3d11-foundation 的 silk.html  
 基準 HTML blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
@@ -60,8 +60,8 @@
 - `src/main.c`：Win32 window、message/render loop；Debug 組態使用 Console `main` entry，Release 保留 GUI `WinMain`。
 - `src/debug.h`、`src/debug.c`：`SILK_DEBUG` 控制的 QPC 計時與 console metrics；Release 巨集展開為 no-op。
 - `src/renderer.h`、`src/renderer.c`：D3D12 device／queue／swapchain／RTV／fence 的第一版啟動骨架。
-- `src/geometry.h`、`src/geometry.c`：Phase 1 的 profile／thighArch／torsoSections 數學 oracle，含 leg cross-section helpers、thighSurface pre-pelvis base 與 standalone `pelvicSurface` C API；尚未接入 scene mesh 或完成 `halfPelvis`／上段 thigh merge。
-- `tests/geometry_curve_test.c`：112 項 profile／leg／thigh／pelvicSurface 固定數值與 invalid-input oracle checks。
+- `src/geometry.h`、`src/geometry.c`：Phase 1 的 profile／thighArch／torsoSections 數學 oracle，含 leg cross-section helpers、thighSurface pre-pelvis base、standalone `pelvicSurface` 與 `halfPelvis` C APIs；尚未接入 scene mesh 或完成 `thighSurface` upper merge。
+- `tests/geometry_curve_test.c`：135 項 profile／leg／thigh／pelvicSurface／halfPelvis 固定數值與 invalid-input oracle checks。
 - `scripts/build.sh`、`Makefile`、`.clang-format`：UCRT64 Release／Debug build、portable package、PE subsystem／runtime DLL import checks、`test` 入口與 Allman／Tab 格式設定。
 
 目前 renderer 只選取非 software 的 NVIDIA adapter，要求 `D3D12CreateDevice` 成功建立 Feature Level 12_2 device，再明確查核 Feature Level 12_2 與 Shader Model 6.5；建立 Direct queue、雙 buffer flip-discard swapchain、RTV、fence，並清除／Present 畫面。它尚未建立 scene geometry、root signature、PSO、HLSL／DXIL、texture、camera、Picking 或物理系統。package 會建立 executable sibling 的 `shader/`、`textures/` 空目錄；本次尚未複製任何 texture，因為目前沒有材質取樣路徑需要它們。
@@ -255,7 +255,9 @@ Pixel shader 必須使用 fwidth／screen derivatives 管理 knit minification�
 
 **第三個 slice 已完成（2026-12-16）：** 依 HTML `thighSurface(u,v,side)`（L39273-L39303）新增 `SilkGeometryPoint` 與 `silk_geometry_calculate_thigh_surface_base()`，移植 profile／leg centre／stance 基礎截面及 patella facet、recess、quadriceps、tibial ridge、thigh plane、tendon、calf heads、hamstrings、popliteal、calf、condyle 位移。此 API 僅接受 `u∈[0,1]`、`height∈[0,2.48]`、side=-1／+1；高度上界是刻意的語意界線：HTML 在 `y>2.48` 開始 adductor／halfPelvis inner join，`y>2.86` 開始 pelvis blend，`y>2.96` 又加入上方 recess，故不可把 base-only 輸出冒充完整上腿表面。新增 20 個 double-precision HTML oracle 點位與 7 個 invalid-input checks，累計 84 checks。Windows UCRT64 Run #797（ID `49741113291`，source commit `41c11c52744122b36b8171cef0f6c0d5226e1bb5`）通過 84 checks、Release／Debug build、verify 與 artifact upload。`thighSurface` 上半部、`halfPelvis`、`legPoint`、`legSectionPoint`、tights support 與 mesh topology 仍未完成。
 
-**第四個 slice 已完成（2026-12-17）：** 依 HTML `torsoSections`／`torsoSection()`（L39150-L39174）、`glutealFold()`（L39175-L39178）與 `pelvicSurface()`（L39179-L39200）新增 14-row torso section table 及 `silk_geometry_calculate_pelvic_surface()`。此 API 按 HTML 順序計算 torso width/front/back、front/rear weighting、gluteal fold、seat／cheek、groove、sacrum、belly 與 iliac fields；高度以同一 cubic Hermite curve 規則作端點 clamp，輸入 sine/cosine 僅接受有限且落在 [-1,1] 的 trig components。新增 22 個 double-precision HTML oracle 點位及 6 個 invalid-input／null-output checks，累計 112 checks。Windows UCRT64 Run #832（ID `49995053232`，source commit `c733bd12ce05fbcf40f081b2a77371fd1de767d6`）通過 112 checks、Release／Debug build、verify 與 artifact upload。這只完成可獨立驗證的 `pelvicSurface` primitive；`halfPelvis` 的 angular branch／closure、`thighSurface` upper blend、saddle、adductor merge、groin recess 與完整 pelvis／leg mesh 仍未完成。
+**第四個 slice 已完成（2026-12-17）：** 依 HTML `torsoSections`／`torsoSection()`（L39150-L39174）、`glutealFold()`（L39175-L39178）與 `pelvicSurface()`（L39179-L39200）新增 14-row torso section table 及 `silk_geometry_calculate_pelvic_surface()`。此 API 按 HTML 順序計算 torso width/front/back、front/rear weighting、gluteal fold、seat／cheek、groove、sacrum、belly 與 iliac fields；高度以同一 cubic Hermite curve 規則作端點 clamp，輸入 sine/cosine 僅接受有限且落在 [-1,1] 的 trig components。新增 22 個 double-precision HTML oracle 點位及 6 個 invalid-input／null-output checks，累計 112 checks。Windows UCRT64 Run #832（ID `49995053232`，source commit `c733bd12ce05fbcf40f081b2a77371fd1de767d6`）通過 112 checks、Release／Debug build、verify 與 artifact upload。這只完成可獨立驗證的 `pelvicSurface` primitive；當時 `halfPelvis` angular branch／closure、`thighSurface` upper blend、saddle、adductor merge、groin recess 與完整 pelvis／leg mesh 仍未完成。
+
+**第五個 slice 已完成（2026-12-17）：** 依 HTML `halfPelvis(y,side,s,c)`（L39207-L39218）新增 `silk_geometry_calculate_half_pelvis()`。以 `atan2(c,side*s)` 分割左右 half-pelvis 的 angular domain；保留 `0.75π + 1e-8` 的 HTML seam threshold，主區域將角度乘 `2/3` 後呼叫已驗證的 `pelvicSurface`，閉合區域則以 posterior／anterior sagittal endpoints 和 `clamp(0.5+c/√2,0,1)` 線性內插建立 x=0 closure。使用 double 計算 angular decision／mapping，再轉 float 餵入既有 C primitive；輸出仍維持 HTML 的輸入 y。新增 16 個 double-precision HTML oracle 點位與 7 個 invalid-input／null-output checks，累計 135 checks。Windows UCRT64 Run #833（ID `49997363272`，source commit `9e709a88a512cfc315d26a39ccdcd2b8adbb9111`）通過 135 checks、Release／Debug build、verify 與 artifact upload。此 slice 只關閉 `halfPelvis` primitive；`thighSurface` upper blend、saddle、adductor merge、groin recess、`legPoint`／`legSectionPoint`、tights support／mesh 及 scene rendering 仍未完成。
 
 **Gate：** 每項功能都有來源位置、公式／資料流、邊界條件、輸出比較；未通過不可進 D3D12 port.
 
