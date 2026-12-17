@@ -182,14 +182,22 @@ D3D11 immediate context、swap chain、Present、render targets、GPU query ring
 
 | 目標函式 | 契約 |
 |---|---|
+| `silk_math_is_finite_float` | 檢查 scalar 是否為 finite；外部資料驗證與幾何建置前置使用。 |
 | `silk_math_clamp_float` | 驗證 lo/hi 有序；回傳閉區間 clamp。 |
 | `silk_math_smoothstep` | 要求 hi>lo；t=clamp((x-lo)/(hi-lo),0,1)，回傳 t²(3−2t)。 |
 | `silk_math_gaussian_weight` | 要求 width>0；回傳 exp(-((x-center)/width)²)。 |
-| `silk_math_normalize_vec3` | 非零向量正規化；精確零向量保持零，其他退化策略由呼叫端明確指定。 |
-| `silk_math_cross_vec3`／`dot_vec3` | 保持 xyz 分量語意，不隱含 normalize。 |
+| `silk_math_normalize_vec3` | 非零向量正規化；精確零向量保持零；非 finite 輸入失敗。 |
+| `silk_math_cross_vec3`／`silk_math_dot_vec3` | 保持 xyz 分量語意，不隱含 normalize。 |
+| `silk_geometry_build_curve_slopes` | 對 row-major 多欄位 landmark 建立端點 secant 與內點 weighted harmonic tangent；輸入無效或輸出不可表示時失敗。 |
 | `silk_geometry_sample_curve` | 按 SILK_REF §2.2／§14.2 使用端點 secant、內點 weighted harmonic tangent 與 cubic Hermite；x 超界 clamp 至端點。 |
 
 對 profile 相鄰節點，令左右 secant 為 a、b、區間寬度為 h0、h1；若 a*b<=0，內點 tangent=0，否則使用 weighted harmonic mean。不可換成普通 central difference 或無 limiter spline 而未通過幾何對照。
+
+#### Curve data layout 與失敗語意
+
+`SilkCurveView` 是借用資料的唯讀 view：`landmark_x` 按 point 排列；`values` 與 `slopes` 均採 point-major、column-minor 的 row-major layout，元素索引為 `point_index * column_count + column`。view 不取得或延長這些陣列的生命週期；呼叫期間所有指標及其所指資料必須保持有效。至少有兩個 point、一個 column，landmark 必須 finite 且嚴格遞增，所有 values／slopes 必須 finite。
+
+`silk_geometry_build_curve_slopes` 先在暫存配置中完成全部欄位的斜率，成功後才複製到呼叫者的輸出陣列；輸入不合法、配置失敗或斜率超出 float 可表示範圍時回傳失敗，既有輸出不變。`silk_geometry_sample_curve` 以 binary search 找區間，並以 double intermediate 計算 Hermite polynomial；超出 landmark domain 時回傳端點值，不作 extrapolation。參數、column、資料或計算結果無效時回傳失敗，且不寫入 result。這些是目前 CPU profile slice 的 API 契約，不是 GPU buffer ABI；未來若把資料映射至 HLSL，仍須另行核對 alignment、offset、stride 與 packing。
 
 ### 3.2 `silk_geometry_prepare_arch_offsets`
 
