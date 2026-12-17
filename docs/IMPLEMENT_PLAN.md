@@ -105,7 +105,6 @@ C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設�
 - HLSL 在 build time 編譯為 DXBC CSO；runtime 只載入 CSO，不讀取 HLSL。CSO 是可攜 DXBC，不是目標 GPU 最終 ISA；driver 可能仍執行硬體專屬轉換。
 - 可執行檔旁 runtime shader 目錄固定為單數 `shader/`；source HLSL 目錄固定為複數 `shaders/`；貼圖位於執行檔旁 `textures/`。
 - release package 應只包含 exe、所需 CSO、必要 textures 及明確允許的 runtime data。禁止依賴建置機的工作目錄或 MSYS2 路徑。
-- C translation units 靜態編譯／連結；runtime 不載入專案 DLL／plugin。Runtime image assets 及 CSO 的種類、路徑、抽取來源與失敗回收，以 IMPLEMENT_DETAIL §§7.1.1–7.1.3、7.5.1 為準。
 - 所有 API failure 應記錄 API／階段／HRESULT 或 Win32 error；device lost 另取得 `GetDeviceRemovedReason`。部分初始化失敗必須釋放已取得的 COM／heap 資源。
 
 ## 7. Frame、simulation 與資料流
