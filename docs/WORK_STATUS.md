@@ -48,4 +48,5 @@ WORK STATUS
 - `IMPLEMENT_PLAN.md` 只擴充 Detail 索引，不複製幾何公式或逐函式敘述；既有段落與順序保留。
 - 關鍵限制已寫明：原始 hosiery solver 的 radial projection 是 own/peer leg collider；briefs 目前是 opaque pick blocker、tights support/overBrief 參考及 skirt-hull liner，沒有獨立 briefs triangle collision pass。
 - 此工作只修改規格文件；未新增或修改 C/HLSL、未執行 build、WARP/GPU、視覺或 benchmark 測試。不得將 foundation branch 的 native code 或 shader 描述為 dev branch 已完成。
-- Detail commit: `57c0de296ad6f0aa3b108b1a53254d67f584bb87`；Plan commit: `ba10981dbe485a0f65ba13b105ab8a59da75e860`。
+- Detail commit: `420c0862582109769e9145d5cc2efd1cc9e30cfa`；Plan commit: `ba10981dbe485a0f65ba13b105ab8a59da75e860`。
+- 最終遞迴檢查發現新插入的 §3 與 §7.11 heading level 未完全沿用原文件層級；已修正為 §3.9–3.11 與既有 §3.x 同層、§3.9.x 為下層，以及 §7.11.7–7.11.9 與既有 §7.11.x 同層。Plan 主章節與 Detail 原有章節未移動。
