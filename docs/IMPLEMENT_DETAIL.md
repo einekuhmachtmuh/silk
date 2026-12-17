@@ -980,7 +980,7 @@ Plan §12.1 是此執行鏈的圖形索引；本節規定 target function 的呼
 #### 8.2.2 Runtime startup 與場景建置
 
 1. `WinMain` → `silk_debug_initialize`（debug only）→ `silk_win32_set_executable_directory`；驗證 exe sibling `shader/`、`textures/`。路徑或資產失敗即進入統一 cleanup，不可依賴啟動 shell 的 working directory。
-2. `silk_scene_build` 順序：`silk_geometry_prepare_arch_offsets` → `silk_jobs_init` → body／leg skin 與 hosiery charts 的獨立 jobs → `silk_jobs_wait` barrier → `silk_geometry_build_rise_bridge` → `silk_geometry_build_briefs`（pelvicSaddle 再 modalBriefs）→ `silk_skirt_build_collision_hull` → `silk_geometry_build_skirt`／`silk_skirt_initialize`（rest mesh、sim mapping、208-step calm pre-roll）→ `silk_geometry_build_leg_colliders` → `silk_body_calculate_pose_travel` → rest-wale／rise attributes → completeness gate。
+2. `silk_scene_build` 順序：`silk_geometry_prepare_arch_offsets` → `silk_jobs_init` → body job（`silk_geometry_build_body`／`silk_geometry_build_leg`）與 hosiery job（`silk_geometry_build_stocking`） → `silk_jobs_wait` barrier → `silk_geometry_build_rise_bridge` → `silk_geometry_build_briefs`（pelvicSaddle 再 modalBriefs）→ `silk_skirt_build_collision_hull` → `silk_geometry_build_skirt`／`silk_skirt_initialize`（rest mesh、sim mapping、208-step calm pre-roll）→ `silk_geometry_build_leg_colliders` → `silk_body_calculate_pose_travel` → rest-wale／rise attributes → completeness gate。
 3. 若 worker pool 初始化失敗，改由 caller thread serial build。若只成功提交部分 jobs，先 wait 已提交工作，再執行未提交工作；不得對仍被 worker 寫入的 output 啟動同步 fallback。`silk_body_calculate_pose_travel` 在此處建立 pose rows／collider travel，非 frame-time 工作。
 4. Completeness gate 通過後，`silk_win32_create_window` → `silk_renderer_create_device`（要求 Feature Level 11_1）→ `silk_renderer_create_resources`；後者載入 CSO（`silk_renderer_load_shader_blobs`）、image assets（`silk_resources_load_texture`）並建立程序式 wool tile（`silk_wool_generate`）。最後啟動 QPC，進入 message／frame loop。
 
@@ -1008,10 +1008,11 @@ Plan §12.1 是此執行鏈的圖形索引；本節規定 target function 的呼
 
 #### 8.2.6 Post-substep、render 與 diagnostics
 
-1. 全部 substeps 完成後，若 skirt dirty，呼叫一次 `silk_skirt_flush_render_mesh`：simulation-to-render mapping、panel／waist／hem separation、render clearance、normals／seam／bounds、hem-facing 與 edge shadow。不可每個 substep 或每個 node flush。
-2. Patch active 時呼叫 `silk_stocking_update_strain`，再更新 cloth normals、U seam、joined rise normals 與 bounds。No-tear 移除 hole-dependent relief；不移除 intact coverage、必要 garment／skin contact shading 或 yarn shadow。
-3. 套用最新 swing/reflex 的 body transform 並更新 world matrix；shadow inputs dirty 時才呼叫 `silk_renderer_update_yarn_shadow`。120D 的 `base=0.966` 是 HTML shader empirical visual term，不是實測 opacity／孔隙率；HOSIERY_DENIER_AND_RENDERING.md 的 layered BSDF、pore/transmittance 與多尺度 knit 都是待材料量測校準的候選，不可假造物理參數。
-4. `silk_renderer_draw` 執行固定 pass order；`silk_renderer_draw_stocking_leg` 遠腿先畫、每腿 backface 後 frontface；最後 `silk_renderer_present`。CPU/GPU diagnostics 在 scope 邊界記錄，GPU query 非阻塞回收，不使用 Flush 或 synchronous readback。
+1. 所有 fixed substeps 完成後，若 skirt render data dirty，呼叫一次 `silk_skirt_flush_render_mesh`：simulation-to-render mapping、panel／waist／hem separation、render clearance、normals／periodic seam／bounds、hem-facing 與 edge shadow。不可每個 substep 或每個 node flush。
+2. 先使用最新 swing／reflex state 更新 body rotation／position 與 world matrix。此步驟必須排在 active-patch 的 post-step derived-data 更新之前，與 HTML `animate(ms)` 的呼叫次序一致。
+3. 若 patch 仍 active，呼叫 `silk_stocking_update_strain` 更新 shader stretch，再更新 cloth normals、U seam、joined rise normals 與 bounds。no-tear 路徑不執行 hole-dependent `updateContactSkin` relief，但保留完整 intact hosiery coverage、必要 garment／skin contact shading 及 yarn shadow。
+4. body transform 與 patch-derived data 完成後，若 shadow input version 改變才呼叫 `silk_renderer_update_yarn_shadow`。材質第一版先重現 `silk.html` 黑色 120D／elastic 65 shader baseline；來源 `base=0.966` 是 empirical visual term，不是實測 opacity／孔隙率。HOSIERY_DENIER_AND_RENDERING.md 的多尺度 knit、pore/transmittance 分離與 layered BSDF 屬需量測校準的候選方向，不可假造 DPF、IOR、roughness 或孔隙率。
+5. `silk_renderer_draw` 執行固定 pass order；`silk_renderer_draw_stocking_leg` 遠腿先畫、每腿 backface 後 frontface；最後呼叫 `silk_renderer_present`。CPU/GPU diagnostics 在 scope 邊界記錄，GPU query 非阻塞回收，不使用 Flush 或 synchronous readback。
 
 #### 8.2.7 Shutdown
 
