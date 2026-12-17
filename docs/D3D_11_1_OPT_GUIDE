@@ -25,7 +25,7 @@ Direct3D 11.1 FL11_1／HLSL Shader Model 5.0 快速記憶表
 
 [Compute、groupshared 與同步]
 -----------------------------
-- cs_5_0 thread group：總 thread 數上限 1024；X/Y/Z 各維度另有限制（Z 上限 64）。Dispatch 的 group 數每維度上限 65535。實際 kernel 應用 guard 處理尾端 threads。
+- cs_5_0 thread group：總 thread 數上限 1024；X/Y 維度各上限 1024，Z 上限 64，且三維乘積不得超過 1024。Dispatch 的 X/Y/Z group count 各上限 65535。實際 kernel 應用 guard 處理尾端 threads。
 - groupshared：SM5 compute shader 的 thread-group shared memory 上限為 32 KB／group。佔用量可能壓低同時駐留 groups；實際 occupancy 另受 registers、driver 與 GPU 架構影響。
 - 不可把「32 banks、每 bank 4 bytes」或固定 padding（例如 [32][33]）當成 D3D11／所有 GPU 的通用規則。Bank count、bank width、broadcast／multicast 與 conflict 行為屬架構／存取模式相關；先由 indexing 推導，再以目標硬體 profiler 驗證。
 - GroupMemoryBarrierWithGroupSync：等待同一 thread group 的 threads 到達 barrier，並排序該 group 的 groupshared memory access。barrier 必須由該 group 所有 threads 一致到達；放在 per-thread divergent branch 會造成 undefined behavior。
@@ -43,6 +43,7 @@ Direct3D 11.1 FL11_1／HLSL Shader Model 5.0 快速記憶表
 - firstbithigh／firstbitlow：沒有符合的 set bit 時回傳 -1（以 uint 看為 0xFFFFFFFF），不是 undefined result。使用回傳值作 shift、索引或除數前，必須先處理 sentinel。
 - ByteAddressBuffer.Load／Load2／Load3／Load4 的 byte address 必須是 4-byte multiple；Load4 不是要求 16-byte address。仍須自行驗證 buffer bounds、resource view 與資料格式。
 - Gather4（SM5 gather）：取樣使用 sampler addressing mode，使用 mip pyramid 的 top level（一般 mip chain 即 level 0），不執行一般 bilinear filtering；xyzw 的四個 texel 以 counter-clockwise 順序排列，對應查詢位置周圍半 texel offsets (-,+)、(+,+)、(+,-)、(-,-)。不可依賴錯誤的「固定以屏幕上下左右」描述，並須留意 texture V 軸方向。
+- ddx／ddy／fwidth：僅適用 pixel shader。fwidth(x)=abs(ddx(x))+abs(ddy(x))；不可在 VS／CS 直接呼叫，也不能把 pixel footprint 的結果當成固定幾何尺度。需要在 compute shader 重現材質頻率時，須另定義可用的 screen projection／LOD 資料流，不能直接複製 fwidth 公式。
 - HLSL cbuffer packing：變數不得跨越 16-byte register；array element 預設按 16-byte constant 邊界配置；struct 會按 packing rules 對齊。這不是 StructuredBuffer／ByteAddressBuffer 的通用 C struct ABI。C/HLSL 共用資料須明確定義 stride、offset、padding，使用 sizeof／offsetof／_Static_assert 及 shader reflection 驗證。
 - StructuredBuffer／RWStructuredBuffer：以建立 buffer 時的 StructureByteStride 作為 element stride；不要把 cbuffer packing rules 套在 structured element 上，也不要憑 float3 名稱推斷 C／HLSL stride 必然相同。
 - Dynamic shader linking（SM5 interfaces/classes）：用途之一是避免大型通用 shader 因未使用分支而消耗 registers；並非必然比靜態 shader 慢。介面數量、class linkage、compiler 與 shader complexity 都會影響結果，需比較專用 entrypoint 與動態 linkage。
@@ -73,6 +74,8 @@ Direct3D 11.1 FL11_1／HLSL Shader Model 5.0 快速記憶表
    https://learn.microsoft.com/en-us/windows/win32/direct3d11/direct3d-11-advanced-stages-compute-shader
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/registers---cs-5-0
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-variable-syntax
+   https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/sm5-attributes-numthreads
+   https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-dispatch
 6. Group／device barriers：
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/groupmemorybarrierwithgroupsync
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/devicememorybarrierwithgroupsync
@@ -84,6 +87,7 @@ Direct3D 11.1 FL11_1／HLSL Shader Model 5.0 快速記憶表
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/firstbitlow
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/sm5-object-byteaddressbuffer-load4
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/gather4--sm5---asm-
+   https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-fwidth
 8. Constant-buffer packing、OutputMergerLogicOp、early depth、threading：
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-packing-rules
    https://learn.microsoft.com/en-us/windows/win32/api/d3d11_1/ns-d3d11_1-d3d11_render_target_blend_desc1
