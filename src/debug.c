@@ -46,25 +46,17 @@ static int silk_debug_stream_is_redirected(FILE *stream)
 {
 	int descriptor;
 	intptr_t native_handle;
-	HANDLE handle;
 	DWORD file_type;
-	DWORD console_mode;
 
 	if (!silk_debug_stream_has_valid_handle(stream))
 		return 0;
 
 	descriptor = _fileno(stream);
 	native_handle = _get_osfhandle(descriptor);
-	handle = (HANDLE)native_handle;
 
 	SetLastError(ERROR_SUCCESS);
-	file_type = GetFileType(handle);
-	if (file_type == FILE_TYPE_CHAR && GetConsoleMode(handle, &console_mode))
-		return 0;
-	if (file_type == FILE_TYPE_UNKNOWN && GetLastError() != ERROR_SUCCESS)
-		return 0;
-
-	return 1;
+	file_type = GetFileType((HANDLE)native_handle);
+	return file_type == FILE_TYPE_DISK || file_type == FILE_TYPE_PIPE;
 }
 
 #endif
