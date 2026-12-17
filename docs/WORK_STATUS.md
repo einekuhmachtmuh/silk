@@ -176,3 +176,17 @@ WORK STATUS
 - 未修改 `silk.html`、renderer、HLSL、shader、assets、Makefile、build script 或人工測試 logs；未做 shader optimization，因此不涉及 D3D_11_1_OPT_GUIDE 前置閘門。尚未建立 `tightsSupport`、hosiery vertex/index buffers、8-band rise bridge、canonical stitch graph、restWale／riseWeave、pelvic saddle、briefs、skirt、colliders 或 scene integration。
 - GitHub source 回讀已核對新 API 宣告、實作、test registration、文件 anchors 與 native quick-index links。另嘗試以 git clone 建立本機 checkout，但執行環境 DNS 無法解析 github.com（Could not resolve host），故無法取得本機工作樹執行 GCC／Clang／Makefile；GitHub API 查詢最終提交亦沒有回傳 push workflow run。不能宣稱 code compiles 或 fixtures pass。
 - 下一步先在可用 host／MSYS2 UCRT64 環境執行最新 `make clean test` 及 `scripts/build.sh debug`／`release`／`clean`；確認數值 fixtures 後，再實作 `tightsSupport` sample 與每腿 hosiery chart，接著才建 rise bridge／canonical stitch graph。
+
+
+## 2026-12-18：Release GCC -O3 與 tightsSupport evaluator
+
+- 開工前 HEAD：`2c6ca43ab5c57fe95bb0b11cda69f7e4c7852a39`。依 `WORK_PROMPT.txt` 指定順序讀取 WORK_PROMPT、LAST_WORK_REPORT、完整 WORK_STATUS、`tests/debug.log`、`tests/compile.log`，再核對 Plan、Detail、SILK_REF、命名／數學格式規則及本 branch `silk.html` 原始碼。
+- 開工時最新人工 `tests/compile.log` 記錄 `make clean test` 為 **1259 assertions PASS**，並記錄 debug／release build、package 與 PE import audit；當時 application／test compile flags 均含 `-O2`。`tests/debug.log` 記錄 D3D11 Feature Level 11_1、637 frames 與正常 renderer／window cleanup；`renderer.clear_present` 平均 16.4574 ms 是該局部 CPU scope，不是完整 frame time、GPU time 或 FPS。這兩份人工 log 早於本次修改，不涵蓋本次程式與測試。
+- `scripts/build.sh release` 現在明確傳入 `OPT_LEVEL=-O3 TEST_OPT_LEVEL=-O3`；Makefile 集中管理 application／test compile flags。Debug application 明確使用 `-O0 -g3`，Debug tests 維持 `-O2`。未加入 fast-math 或放寬浮點語意的旗標。
+- 新增 `silk_geometry_sample_tights_support`，依本 branch HTML 的 `tightsForm`／`tightsSupport` source order 實作 scalar support position：下段 saddleRail／legPoint，上段 torsoSection／pelvicSurface；固定有限差分步長；side-aware cross-product normal；bifurcation seam／saddle-normal blending；lateral normal fade；anterior normal blending；overBrief offset；inguinal recess 與 shallow recess。API 驗證已初始化的 profile／arch lookup／course map、theta、side 與 height domain；失敗不改寫 output。
+- `tests/math_test.c` 新增 upper pelvic support reference comparison、lower saddle 與 seam-region finite checks，以及 invalid dependency／domain／side／NaN／NULL output／output-preservation fixtures。測試已登錄，但本次尚未執行。
+- 文件同步：Plan §8.2 與 Stage 2／驗收矩陣；Detail §3.4、§10；SILK_REF §12.2／§14.3.2；本檔與 LAST_WORK_REPORT。未重複搬入 SILK_REF 的完整公式表，也未重排既有主章節。
+- 本次只依本 branch `silk.html` 的 `tightsForm`、`tightsSupport`、`saddleRail`、`saddleNormal`、`briefWaist`、`inguinalRecess`、`pelvicSurface` 及 SILK_REF §14.4.1 過濾後實作；沒有從 `native-d3d11-foundation` 複製 C/HLSL。
+- **驗證限制：**本環境完成 GitHub source readback／diff 靜態檢查，沒有可用本機 checkout，未執行 GCC、`make clean test`、ASan／UBSan、MSYS2 UCRT64 debug／release build、PE import audit 或 Windows D3D11 runtime。修改前 1259 assertions PASS 只是人工基線，不能宣稱本次新增 fixtures 通過，也不能宣稱 `-O3` build 已實際執行。
+- 未建立完整 hosiery grid、8-band rise bridge、canonical stitch copies／adjacency／incident faces、joined normals、rest wale／rise weave、pelvic saddle、briefs、skirt hull/rest mesh、colliders 或 scene integration；未修改 HLSL、CSO、textures、renderer 或人工 logs。
+- 下一步：在 MSYS2 UCRT64 執行 `scripts/build.sh release`，確認 application 與 test 的 GCC compile commands 均為 `-O3`；執行 `make clean test`、Debug／Release／clean 與 PE import audit；修正任何編譯或 reference fixture 偏差後，再依 Detail §3.4 建立每腿 hosiery chart 與 8-band rise bridge。
