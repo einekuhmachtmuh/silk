@@ -38,5 +38,6 @@ int silk_geometry_calculate_stance_height(float height, int side, float *stance_
 int silk_geometry_calculate_adductor_width(float height, float medial, float azimuth_cosine, float *width);
 int silk_geometry_calculate_thigh_surface_base(float u, float height, int side, SilkGeometryPoint *point);
 int silk_geometry_calculate_pelvic_surface(float height, float sine, float cosine, SilkGeometryPoint *point);
+int silk_geometry_calculate_half_pelvis(float height, int side, float sine, float cosine, SilkGeometryPoint *point);
 
 #endif

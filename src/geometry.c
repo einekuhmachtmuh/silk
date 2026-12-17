@@ -48,6 +48,7 @@ static const float silk_geometry_thigh_arch[][4] = {
 #define SILK_GEOMETRY_ARCH_ROW_STRIDE (sizeof(silk_geometry_thigh_arch[0]) / sizeof(silk_geometry_thigh_arch[0][0]))
 #define SILK_GEOMETRY_SQRT_HALF 0.70710678118654752440f
 #define SILK_GEOMETRY_PI 3.14159265358979323846f
+#define SILK_GEOMETRY_PI_DOUBLE 3.14159265358979323846264338327950288
 #define SILK_GEOMETRY_THIGH_BASE_MAX_HEIGHT 2.48f
 
 static const float silk_geometry_torso_sections[][4] = {
@@ -620,5 +621,65 @@ int silk_geometry_calculate_pelvic_surface(float height, float sine, float cosin
 	point->x = position_x;
 	point->y = height;
 	point->z = position_z;
+	return 1;
+}
+
+int silk_geometry_calculate_half_pelvis(float height, int side, float sine, float cosine, SilkGeometryPoint *point)
+{
+	SilkGeometryPoint posterior;
+	SilkGeometryPoint anterior;
+	SilkGeometryPoint result;
+	double theta;
+	double phi;
+	double closure_weight;
+
+	if (point == NULL)
+	{
+		return 0;
+	}
+	point->x = 0.0f;
+	point->y = 0.0f;
+	point->z = 0.0f;
+
+	if (!isfinite(height) || !isfinite(sine) || !isfinite(cosine) ||
+		sine < -1.0f || sine > 1.0f || cosine < -1.0f || cosine > 1.0f ||
+		(side != -1 && side != 1))
+	{
+		return 0;
+	}
+
+	theta = atan2((double)cosine, (double)side * (double)sine);
+	if (fabs(theta) <= 0.75 * SILK_GEOMETRY_PI_DOUBLE + 1e-8)
+	{
+		phi = theta * (2.0 / 3.0);
+		if (!silk_geometry_calculate_pelvic_surface(
+				height,
+				(float)((double)side * cos(phi)),
+				(float)sin(phi),
+				&result))
+		{
+			return 0;
+		}
+		*point = result;
+		return 1;
+	}
+
+	if (!silk_geometry_calculate_pelvic_surface(height, 0.0f, -1.0f, &posterior) ||
+		!silk_geometry_calculate_pelvic_surface(height, 0.0f, 1.0f, &anterior))
+	{
+		return 0;
+	}
+
+	closure_weight = fmax(0.0, fmin(1.0, 0.5 + (double)cosine / sqrt(2.0)));
+	result.x = 0.0f;
+	result.y = height;
+	result.z = (float)((double)posterior.z +
+					   ((double)anterior.z - (double)posterior.z) * closure_weight);
+	if (!isfinite(result.z))
+	{
+		return 0;
+	}
+
+	*point = result;
 	return 1;
 }

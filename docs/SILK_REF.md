@@ -1,6 +1,6 @@
 # SILK 參考：silk.html 的執行語意、數學模型與 native 實作映射
 
-查核日期：2026-12-16  
+查核日期：2026-12-17  
 基準 branch：native-d3d11-foundation  
 本次工作開始時 HEAD：be6ba1567feb81bd877597bbe03eef7b765f5f39  
 本次 native 原始碼對照 baseline：be6ba1567feb81bd877597bbe03eef7b765f5f39  
@@ -1497,7 +1497,7 @@ Canonical source remains the `native-d3d11-foundation` `silk.html` blob `3d303ec
 
 This is only a numeric curve primitive. It has not yet been connected to thigh surface, body mesh, stocking mesh, skirt, renderer or GPU resources. The C implementation uses float precision while the source JavaScript uses Number/double semantics; tolerances in the C tests document the current tested outputs. No D3D11 reference implementation was copied into this target branch; the D3D11 version was used only to cross-check the local-tangent Hermite formulation.
 
-Use this index to navigate the HTML, then treat the canonical HTML source as the behavioral authority. Target implementation status and test evidence are described in `IMPLEMENT_DETAIL.md` §§20.8–20.12; the remaining Phase 1 function-oracle work is still open.
+Use this index to navigate the HTML, then treat the canonical HTML source as the behavioral authority. Target implementation status and test evidence are described in `IMPLEMENT_DETAIL.md` §§20.8–20.13; the remaining Phase 1 function-oracle work is still open.
 
 
 ## 15.2 Target D3D12 leg cross-section implementation index
@@ -1523,7 +1523,7 @@ The four cross-section primitives add 34 checks; the pre-pelvis thigh surface ba
 | Patella / quadriceps / tibial / tendon / calf / hamstring / popliteal / condyle fields | `silk.html` L39280-L39303 | `src/geometry.c` pre-pelvis base fields |
 | Pelvis and adductor continuation | `silk.html` L39304-L39351 | Not implemented in this slice; above-height 2.48 input is rejected |
 
-The pre-pelvis thigh base has 20 numerical points plus 7 invalid-input checks; the standalone pelvicSurface primitive adds 22 numerical points plus 6 invalid-input checks. The cumulative suite reports 112 checks. The new pelvicSurface primitive is not the `halfPelvis` angular closure or the thighSurface upper merge; neither is complete. See `IMPLEMENT_DETAIL.md` §§20.11–20.12.
+The pre-pelvis thigh base has 20 numerical points plus 7 invalid-input checks; the standalone pelvicSurface primitive adds 22 numerical points plus 6 invalid-input checks; the subsequent halfPelvis primitive adds 16 numerical points plus 7 invalid-input checks. The cumulative suite now reports 135 checks. These are function-level fixtures, not a complete thigh／leg／tights surface or mesh. See `IMPLEMENT_DETAIL.md` §§20.11–20.13.
 
 ## 15.4 Target D3D12 pelvicSurface primitive
 
@@ -1534,4 +1534,16 @@ The pre-pelvis thigh base has 20 numerical points plus 7 invalid-input checks; t
 | Gluteal fold | `silk.html` L39175-L39178, `glutealFold()` | Gaussian helper and inline fold formula |
 | Pelvis scalar fields and output point | `silk.html` L39179-L39200, `pelvicSurface()` | `silk_geometry_calculate_pelvic_surface()` |
 
-This primitive adds 22 double-precision HTML oracle point fixtures and 6 invalid-input checks; cumulative count is 112. It preserves endpoint clamping of torso section fields but returns the requested y unchanged. `halfPelvis()` angular branch／closure at L39207-L39218 is not part of this API. See `IMPLEMENT_DETAIL.md` §20.12.
+This primitive adds 22 double-precision HTML oracle point fixtures and 6 invalid-input checks; at this implementation stage the cumulative count was 112. It preserves endpoint clamping of torso section fields but returns the requested y unchanged. `halfPelvis()` angular branch／closure at L39207-L39218 is implemented as a separate API and indexed in §15.5. See `IMPLEMENT_DETAIL.md` §§20.12–20.13.
+
+
+## 15.5 Target D3D12 halfPelvis angular closure
+
+| Semantic unit | Canonical HTML index | Target D3D12 branch |
+|---|---|---|
+| Angular domain and seam | `silk.html` L39207-L39213, `halfPelvis()` | `atan2(c,side*s)` and the `0.75π + 1e-8` threshold in `silk_geometry_calculate_half_pelvis()` |
+| Half-chart to pelvis-chart mapping | `silk.html` L39210-L39212 | `phi=theta*2/3`; passes `side*cos(phi)`／`sin(phi)` to the tested pelvicSurface API |
+| Sagittal closure | `silk.html` L39214-L39218 | Posterior／anterior sagittal endpoint interpolation at x=0 using `clamp(0.5+c/sqrt(2),0,1)` |
+| Numeric fixtures | Representative HTML outputs for both sides, seam and closure sectors | 16 coordinate fixtures plus 7 invalid-input checks in `tests/geometry_curve_test.c` |
+
+The halfPelvis primitive raises the cumulative C function-oracle suite from 112 to 135 checks and passed Windows UCRT64 Run #833. It does not implement the consuming `thighSurface()` upper blend, adductor/saddle correction, groin recess, `legPoint()`, `legSectionPoint()`, or tights mesh. See `IMPLEMENT_DETAIL.md` §20.13.
