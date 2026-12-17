@@ -93,7 +93,7 @@ $$b=0.246+0.0060(120)=0.966$$
 - 左鍵開始時先做 nearest-hit pick；只有有效 hosiery hit 才建立 pull patch。沒有 hit 才開始 orbit；被 skin／briefs 擋住的 hit 不可穿透。
 - 右鍵 down 設定 pan anchor 並 SetCapture；move 以 camera right/up 更新 focus；up／capture loss／focus loss 清除 pan。
 - Resize 將尺寸標記 dirty；不要在 WindowProc 重複建立整套 D3D resources。renderer resize 在安全 frame boundary 執行。
-- WM_CLOSE / WM_DESTROY 使 loop 結束；確保結束 summary 只輸出一次。
+- WM_CLOSE 一進入就先設定 `app->running=0`，再嘗試 DestroyWindow；若 DestroyWindow 失敗，記錄 Win32 error 並 PostQuitMessage 作為退出後備。WM_DESTROY 再次清除 running 並 PostQuitMessage；message pump 在每次 Dispatch 後檢查 running，不能在關閉後繼續渲染。確保 shutdown summary 只輸出一次。
 - WM_CONTEXTMENU／右鍵 context menu 必須抑制。
 
 ### 1.4 `silk_win32_set_executable_directory`
@@ -108,7 +108,7 @@ $$b=0.246+0.0060(120)=0.966$$
 
 ### 2.1 `silk_debug_initialize`
 
-僅在 `SILK_DEBUG` 定義時編譯有效。嘗試 `AttachConsole(ATTACH_PARENT_PROCESS)`，失敗再嘗試 `AllocConsole()`；檢查 CRT stderr 與 Windows console handle。開啟／建立 `tests/debug.log`，失敗時輸出 stderr / OutputDebugString，不可因此中止正式 app。
+僅在 `SILK_DEBUG` 定義時編譯有效。嘗試 `AttachConsole(ATTACH_PARENT_PROCESS)`，失敗再嘗試 `AllocConsole()`；檢查 CRT stderr 與 Windows console handle。若 CRT `stderr` 已有有效 OS handle，必須保留該 handle；只有 handle 無效且已取得 console 時才以 `freopen("CONOUT$", ...)` 接上 console。不得無條件 freopen，因為這會覆蓋呼叫端透過 shell 設定的 `2>&1`。取得 executable directory 後再決定 log destination：若 `stderr` 已明確重導向到 disk／pipe／非 console character device，直接使用 inherited stderr 並略過 fallback file；否則建立 executable-adjacent `tests/debug.log`。任何 log 開啟失敗都提示實際錯誤並繼續執行，不可因此中止 app。
 
 ### 2.2 `silk_debug_log`、`silk_debug_record_cpu`、`silk_debug_record_gpu`
 
@@ -122,7 +122,7 @@ $$b=0.246+0.0060(120)=0.966$$
 
 在 window close 或 fatal shutdown 輸出一次結算。總結各 CPU/GPU scope、query dropped／error、錯誤事件、frame／substep 數、最大 patch/node count、collision correction、upload bytes。先 flush log，再關閉 file/console handle。重複 shutdown 不可重複 free 或重複輸出 summary。
 
-人工 log 預設固定為 `tests/debug.log`；若 executable directory 不可寫，stderr 提示實際錯誤，不可靜默改寫到不明路徑。
+人工 log 預設固定為 executable directory 下的 `tests/debug.log`。若呼叫端已把 `stderr` 明確重導向，該 redirect 是本次啟動的 log path override：保留 inherited handle 並不另開相對路徑 fallback file；否則建立並追加至 executable-adjacent `tests/debug.log`。若 fallback 目錄或檔案不可寫，stderr 提示實際錯誤，不可靜默改寫到不明路徑。shutdown marker 無論使用外部 redirect 或 fallback file 都應輸出；先 flush，再關閉程式自己開啟的 file handle。重複 shutdown 不可重複 free 或重複輸出 summary。
 
 ### 2.4 `silk_jobs_init`／`silk_jobs_submit`／`silk_jobs_wait`／`silk_jobs_shutdown`
 
@@ -944,7 +944,7 @@ GPU compute 不能直接讀取 `modalBriefs` 的 mesh 並視為原始碰撞行�
 
 `silk_app_run_frame` 必須把 display clock、fixed-step simulation clock 與 post-substep render preparation 分開；原始 `silk.html` 的順序是本專案語意依據：
 
-1. 分派 Win32 messages；若 minimized，WaitMessage 並重設 last QPC，避免恢復後產生巨大 dt。
+1. 分派 Win32 messages；若 minimized，使用 `MsgWaitForMultipleObjectsEx(0, NULL, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE)` 等待，確保 queue 中已存在但尚未取出的 input 也能喚醒主執行緒；恢復／收到訊息後重設 last QPC，避免產生巨大 dt。WM_CLOSE 將 running 清零，故不論一般 frame 或 minimized wait，下一次 message-pump wake 都必須進入統一 shutdown。
 2. 以 QPC 取得 display dt，限制上限 0.055 s；更新 camera／pointer-derived target，並在 accumulator 之前以 display dt 執行 reflex／pose state（對應來源 `tickReflex(dt)`）。pose 改變時同步更新 leg geometry、collider row centers、normals／bounds 及 rise normal copies。
 3. 將 display dt 累加至 accumulator；按 1/90 s 執行零個或多個 substeps。每 substep 嚴格執行：`dressHull.clear` → `physics(step)`（stocking coupling／integration／collision／face correction／rise copy，最後 deposit contact）→ `drape.step(step)`（讀同一步 contact）→ accumulator decrement。
 4. 全部 substeps 結束後才對 dirty skirt 執行一次 `drape.flush`；接著更新 body swing transform／world matrix、活動 patch strain／derived normals／seams／bounds 與 yarn-shadow dirty state。
@@ -979,7 +979,7 @@ Plan §12.1 是此執行鏈的圖形索引；本節規定 target function 的呼
 
 #### 8.2.2 Runtime startup 與場景建置
 
-1. `WinMain` → `silk_debug_initialize`（debug only）→ `silk_win32_set_executable_directory`；驗證 exe sibling `shader/`、`textures/`。路徑或資產失敗即進入統一 cleanup，不可依賴啟動 shell 的 working directory。
+1. `WinMain` → `silk_debug_initialize`（debug only）→ `silk_win32_set_executable_directory`；驗證 exe sibling `shader/`、`textures/`。Debug build 隨後呼叫 `silk_debug_open_log`：保留 inherited stderr redirect，否則開啟 exe sibling `tests/debug.log`。路徑或資產失敗即進入統一 cleanup，不可依賴啟動 shell 的 working directory 解析 runtime assets。
 2. `silk_scene_build` 順序：`silk_geometry_prepare_arch_offsets` → `silk_jobs_init` → body job（`silk_geometry_build_body`／`silk_geometry_build_leg`）與 hosiery job（`silk_geometry_build_stocking`） → `silk_jobs_wait` barrier → `silk_geometry_build_rise_bridge` → `silk_geometry_build_briefs`（pelvicSaddle 再 modalBriefs）→ `silk_skirt_build_collision_hull` → `silk_geometry_build_skirt`／`silk_skirt_initialize`（rest mesh、sim mapping、208-step calm pre-roll）→ `silk_geometry_build_leg_colliders` → `silk_body_calculate_pose_travel` → rest-wale／rise attributes → completeness gate。
 3. 若 worker pool 初始化失敗，改由 caller thread serial build。若只成功提交部分 jobs，先 wait 已提交工作，再執行未提交工作；不得對仍被 worker 寫入的 output 啟動同步 fallback。`silk_body_calculate_pose_travel` 在此處建立 pose rows／collider travel，非 frame-time 工作。
 4. Completeness gate 通過後，`silk_win32_create_window` → `silk_renderer_create_device`（要求 Feature Level 11_1）→ `silk_renderer_create_resources`；後者載入 CSO（`silk_renderer_load_shader_blobs`）、image assets（`silk_resources_load_texture`）並建立程序式 wool tile（`silk_wool_generate`）。最後啟動 QPC，進入 message／frame loop。
