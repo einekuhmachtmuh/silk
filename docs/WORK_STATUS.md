@@ -1,13 +1,11 @@
 # WORK STATUS
 
-- 2026-12-17：已建立 `native-d3d11-dev`，起點為 `main` commit `a9fd4787c8d7bb1a63190e26ace492cae9afd88c`；此 branch 與 `native-d3d11-foundation` 分離，未匯入 foundation 的 native C/HLSL 原始碼。
-- 開工前確認 `main` 不存在 `docs/LAST_WORK_REPORT.md`（GitHub 404）；已讀取 foundation branch 的舊工作報告作為參考，不把它視為本 branch 工作紀錄。
-- 已從 foundation branch 複製 `docs/NAMING_CONVENTIONS.md`、`docs/SILK_REF.md`、`silk.html`；並從 d3d12 branch 複製 `docs/GITHUB_MARKDOWN_LATEX_RULES.txt`。
-- 已閱讀 SILK_REF、參考 IMPLEMENT_DETAIL、HOSIERY_DENIER_AND_RENDERING 及 silk.html 的相關實際函式段落。下一階段完成 plan/detail 與報告；尚未有 C/HLSL 實作或 build/runtime 驗證。
-
-- 2026-12-17：完成 `docs/IMPLEMENT_PLAN.md` 概括計畫與 `docs/IMPLEMENT_DETAIL.md` 逐函式規格草案；內容明確標示為規格而非實作，列出 data dependency、CPU reference、GPU candidate、驗收關卡及已知不可直接等價替換的 solver。
-- 本階段尚未新增 C/HLSL、資產或 build script，也未執行 MinGW UCRT build、shader compile、GPU runtime、畫面比較或效能測量。
-
-- 2026-12-17：為遵守 `GITHUB_MARKDOWN_LATEX_RULES.txt`，對已複製的 `SILK_REF.md` 作數學排版正規化：全部 display math 區塊改成單一實體行（原 16 組多行公式拆分為獨立等式，其餘公式亦改為單行分隔形式），移除唯一的 `\\operatorname` 並以帽號向量單位化記法表示；公式意義保留。來源文字／計算內容未改寫為新演算法。
-
-- 追加格式覆核：`SILK_REF.md` 中所有 display-math 均已轉為單行完整分隔式，並在公式前後留空行；已確認無獨立分隔符行及無 `\\operatorname`。
+- 2026-12-17：建立 `native-d3d11-dev`，由 `main` commit `a9fd4787c8d7bb1a63190e26ace492cae9afd88c` 分支；沒有從 `native-d3d11-foundation` 分支，也沒有把該分支的 native C/HLSL 原始碼匯入本 branch。
+- 開工前確認 `main` 不存在 `docs/LAST_WORK_REPORT.md`（GitHub 404）。已閱讀 foundation branch 的舊報告作為背景參考；本 branch 的 LAST_WORK_REPORT 為新建並於本工作結束時完整覆寫。
+- 已複製 foundation branch 的 `silk.html`（blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`）及 `docs/NAMING_CONVENTIONS.md`（blob `86792e146d41b414ea8ada352cc72e4979520440`）；兩者在本 branch 保持來源 blob。
+- 已複製 foundation branch 的 `docs/SILK_REF.md`（來源 blob `d12fe6c149b682202ffed4a1de426685e7ec8e00`），再依 `GITHUB_MARKDOWN_LATEX_RULES.txt` 調整 display-math 排版：全部公式改成單一實體行，原多行等式拆分為獨立公式，移除唯一的 operatorname 自訂運算名稱，補齊公式前後空行；不變更其演算法敘述。
+- 已複製 d3d12 branch 的 `docs/GITHUB_MARKDOWN_LATEX_RULES.txt`（blob `b4e8c23da71dbcc5c6f57e6d749809e4b72a0b15`）。
+- 已建立 `docs/WORK_PROMPT.txt`、`docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`。Plan 定義系統層級移植與優化索引；Detail 定義建議逐函式介面、演算法依賴、狀態與錯誤契約。兩份文件都標示為規格，未將規格誤稱為已完成程式碼。
+- 已閱讀參考 `docs/IMPLEMENT_DETAIL.md`、`docs/HOSIERY_DENIER_AND_RENDERING.md)、`docs/SILK_REF.md) 及 `silk.html` 相關原始段落。核實 HTML 預設 denier=20、elastic=65、skirt=0；專案固定覆寫 denier=120，保留 elastic=65 與 default skirt。HTML 右鍵原為 orbit、pitch 範圍受限、tension threshold 會 tear；本專案明確覆寫為右鍵 pan、自由 yaw/pitch、無 tear 拉伸飽和。
+- 數學格式覆核：`IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md` 的 display math 均為單行；`SILK_REF.md` 的 display math 共 56 行，均為單行且前後留空行，沒有 `\\operatorname`。
+- 尚未新增任何 C/HLSL、build script、CSO 或 textures；未執行 MinGW UCRT build、PE import audit、shader compile、D3D11 runtime、debug.log、GPU timestamp、畫面對照或效能 benchmark。這些未被宣稱完成。
