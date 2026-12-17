@@ -1,0 +1,759 @@
+#include "geometry.h"
+
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+
+static unsigned silk_geometry_curve_test_count;
+static unsigned silk_geometry_curve_test_failure_count;
+
+static void silk_geometry_curve_test_expect_close(
+	const char *name,
+	float actual,
+	float expected,
+	float tolerance)
+{
+	silk_geometry_curve_test_count++;
+	if (!isfinite(actual) || fabsf(actual - expected) > tolerance)
+	{
+		fprintf(stderr, "FAIL %s: expected %.9g, got %.9g (tolerance %.3g)\n", name, expected, actual, tolerance);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_geometry_curve_test_expect_rejected(
+	const char *name,
+	const float *rows,
+	size_t row_count,
+	size_t row_stride,
+	size_t column_index,
+	float x)
+{
+	float sample = 123.0f;
+	int result = silk_geometry_sample_curve(rows, row_count, row_stride, column_index, x, &sample);
+
+	silk_geometry_curve_test_count++;
+	if (result != 0 || sample != 0.0f)
+	{
+		fprintf(stderr, "FAIL %s: invalid curve was not rejected cleanly\n", name);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_geometry_curve_test_profile_value(
+	const char *name,
+	float height,
+	SilkGeometryProfileColumn column,
+	float expected,
+	float tolerance)
+{
+	float sample = 123.0f;
+	int result = silk_geometry_sample_profile(height, column, &sample);
+
+	silk_geometry_curve_test_count++;
+	if (result == 0 || !isfinite(sample) || fabsf(sample - expected) > tolerance)
+	{
+		fprintf(stderr, "FAIL %s: expected %.9g, got %.9g (tolerance %.3g)\n", name, expected, sample, tolerance);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_geometry_curve_test_profile_samples(void)
+{
+	silk_geometry_curve_test_profile_value("profile low clamp", -1.0f, SILK_GEOMETRY_PROFILE_HALF_WIDTH, .150f, 1e-7f);
+	silk_geometry_curve_test_profile_value("profile high clamp", 4.5f, SILK_GEOMETRY_PROFILE_BACK, -.450f, 1e-7f);
+	silk_geometry_curve_test_profile_value("profile exact landmark", 1.50f, SILK_GEOMETRY_PROFILE_FRONT, .291f, 1e-7f);
+	silk_geometry_curve_test_profile_value(
+		"profile interpolated half width", 1.56f, SILK_GEOMETRY_PROFILE_HALF_WIDTH, .227207547f, 3e-7f);
+	silk_geometry_curve_test_profile_value(
+		"profile interpolated front", 1.56f, SILK_GEOMETRY_PROFILE_FRONT, .303156403f, 3e-7f);
+	silk_geometry_curve_test_profile_value(
+		"profile interpolated centre", 1.56f, SILK_GEOMETRY_PROFILE_CENTER, .346332435f, 3e-7f);
+	silk_geometry_curve_test_profile_value(
+		"profile interpolated back", 1.56f, SILK_GEOMETRY_PROFILE_BACK, -.208038790f, 3e-7f);
+	silk_geometry_curve_test_profile_value("profile flat tangent", 1.65f, SILK_GEOMETRY_PROFILE_BACK, -.202f, 1e-7f);
+}
+
+static void silk_geometry_curve_test_limiter(void)
+{
+	static const float rows[][3] = {
+		{0.0f, 0.0f, 0.0f},
+		{1.0f, 1.0f, 0.0f},
+		{2.0f, .5f, 1.0f}
+	};
+	float sample = 0.0f;
+
+	if (silk_geometry_sample_curve(&rows[0][0], 3u, 3u, 1u, .5f, &sample))
+	{
+		silk_geometry_curve_test_expect_close("shape-preserving turning-point limiter", sample, .625f, 1e-7f);
+	}
+	else
+	{
+		silk_geometry_curve_test_expect_close("shape-preserving curve rejected", 1.0f, 0.0f, 0.0f);
+	}
+}
+
+static void silk_geometry_curve_test_invalid_inputs(void)
+{
+	static const float duplicate_rows[][2] = {{0.0f, 1.0f}, {1.0f, 2.0f}, {1.0f, 3.0f}};
+	static const float descending_rows[][2] = {{0.0f, 1.0f}, {2.0f, 2.0f}, {1.0f, 3.0f}};
+	static const float non_finite_rows[][2] = {{0.0f, 1.0f}, {1.0f, NAN}, {2.0f, 3.0f}};
+
+	silk_geometry_curve_test_expect_rejected("null table", NULL, 3u, 2u, 1u, .5f);
+	silk_geometry_curve_test_expect_rejected("too few rows", duplicate_rows[0], 1u, 2u, 1u, .5f);
+	silk_geometry_curve_test_expect_rejected("too few columns", duplicate_rows[0], 3u, 1u, 0u, .5f);
+	silk_geometry_curve_test_expect_rejected("domain column selection", duplicate_rows[0], 3u, 2u, 0u, .5f);
+	silk_geometry_curve_test_expect_rejected("column out of range", duplicate_rows[0], 3u, 2u, 2u, .5f);
+	silk_geometry_curve_test_expect_rejected("duplicate domain", duplicate_rows[0], 3u, 2u, 1u, .5f);
+	silk_geometry_curve_test_expect_rejected("descending domain", descending_rows[0], 3u, 2u, 1u, .5f);
+	silk_geometry_curve_test_expect_rejected("non-finite sample column", non_finite_rows[0], 3u, 2u, 1u, .5f);
+	silk_geometry_curve_test_expect_rejected("non-finite query", duplicate_rows[0], 3u, 2u, 1u, NAN);
+	silk_geometry_curve_test_expect_rejected("infinite query", duplicate_rows[0], 3u, 2u, 1u, INFINITY);
+	silk_geometry_curve_test_expect_rejected("row offset overflow", duplicate_rows[0], SIZE_MAX, 3u, 1u, .5f);
+}
+
+static void silk_geometry_curve_test_invalid_profile_request(void)
+{
+	float sample = 123.0f;
+	int result = silk_geometry_sample_profile(.5f, (SilkGeometryProfileColumn)0, &sample);
+
+	silk_geometry_curve_test_count++;
+	if (result != 0 || sample != 0.0f)
+	{
+		fprintf(stderr, "FAIL invalid profile column\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+
+	silk_geometry_curve_test_count++;
+	if (silk_geometry_sample_profile(NAN, SILK_GEOMETRY_PROFILE_FRONT, &sample) != 0 || sample != 0.0f)
+	{
+		fprintf(stderr, "FAIL non-finite profile height\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+
+	silk_geometry_curve_test_count++;
+	if (silk_geometry_sample_curve(NULL, 3u, 2u, 1u, .5f, NULL) != 0)
+	{
+		fprintf(stderr, "FAIL null output pointer\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+
+static void silk_test_geometry_leg_center_value(
+	const char *name,
+	float height,
+	int side,
+	float expected_x,
+	float expected_z,
+	float tolerance)
+{
+	SilkLegCenter center = {0.0f, 0.0f};
+	const int result = silk_geometry_calculate_leg_center(height, side, &center);
+
+	silk_geometry_curve_test_count++;
+	if (!result || !isfinite(center.x) || !isfinite(center.z) ||
+		fabsf(center.x - expected_x) > tolerance || fabsf(center.z - expected_z) > tolerance)
+	{
+		fprintf(stderr,
+				"FAIL %s: expected (%.9g, %.9g), got (%.9g, %.9g), tolerance %.3g\n",
+				name,
+				expected_x,
+				expected_z,
+				center.x,
+				center.z,
+				tolerance);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_test_geometry_half_depth_value(
+	const char *name,
+	float height,
+	float expected,
+	float tolerance)
+{
+	float half_depth = 123.0f;
+	const int result = silk_geometry_calculate_half_depth(height, &half_depth);
+
+	silk_geometry_curve_test_count++;
+	if (!result || !isfinite(half_depth) || fabsf(half_depth - expected) > tolerance)
+	{
+		fprintf(stderr,
+				"FAIL %s: expected %.9g, got %.9g (tolerance %.3g)\n",
+				name,
+				expected,
+				half_depth,
+				tolerance);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_test_geometry_stance_height_value(
+	const char *name,
+	float height,
+	int side,
+	float expected,
+	float tolerance)
+{
+	float stance_height = 123.0f;
+	const int result = silk_geometry_calculate_stance_height(height, side, &stance_height);
+
+	silk_geometry_curve_test_count++;
+	if (!result || !isfinite(stance_height) || fabsf(stance_height - expected) > tolerance)
+	{
+		fprintf(stderr,
+				"FAIL %s: expected %.9g, got %.9g (tolerance %.3g)\n",
+				name,
+				expected,
+				stance_height,
+				tolerance);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_test_geometry_adductor_width_value(
+	const char *name,
+	float height,
+	float medial,
+	float azimuth_cosine,
+	float expected,
+	float tolerance)
+{
+	float width = 123.0f;
+	const int result = silk_geometry_calculate_adductor_width(height, medial, azimuth_cosine, &width);
+
+	silk_geometry_curve_test_count++;
+	if (!result || !isfinite(width) || fabsf(width - expected) > tolerance)
+	{
+		fprintf(stderr,
+				"FAIL %s: expected %.9g, got %.9g (tolerance %.3g)\n",
+				name,
+				expected,
+				width,
+				tolerance);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_test_geometry_leg_cross_section_samples(void)
+{
+	silk_test_geometry_leg_center_value("left leg centre at ankle", 0.0f, -1, -.46994235f, -.15994617f, 5e-6f);
+	silk_test_geometry_leg_center_value("right leg centre at ankle", 0.0f, 1, .46999080f, -.05700000f, 5e-6f);
+	silk_test_geometry_leg_center_value("left leg centre at knee", 1.60f, -1, -.35429615f, -.02164376f, 5e-6f);
+	silk_test_geometry_leg_center_value("left leg centre at upper thigh", 2.99f, -1, -.42614906f, -.02239958f, 5e-6f);
+	silk_test_geometry_leg_center_value("right leg centre at pelvic blend", 3.24f, 1, .42898868f, -.04400000f, 5e-6f);
+	silk_test_geometry_leg_center_value("right leg centre above profile", 4.50f, 1, .42900000f, -.05000000f, 5e-6f);
+
+	silk_test_geometry_half_depth_value("half depth at ankle", 0.0f, .17000000f, 2e-6f);
+	silk_test_geometry_half_depth_value("half depth at knee", 1.60f, .25614120f, 5e-6f);
+	silk_test_geometry_half_depth_value("half depth at upper thigh", 3.42f, .45450000f, 3e-6f);
+	silk_test_geometry_half_depth_value("half depth above profile", 4.50f, .40000000f, 2e-6f);
+
+	silk_test_geometry_stance_height_value("left stance at ankle", 0.0f, -1, .01800000f, 1e-7f);
+	silk_test_geometry_stance_height_value("right stance at ankle", 0.0f, 1, 0.0f, 1e-7f);
+	silk_test_geometry_stance_height_value("left stance at upper thigh", 2.99f, -1, .00805967f, 5e-6f);
+	silk_test_geometry_stance_height_value("left stance above fade", 3.24f, -1, 0.0f, 1e-7f);
+	silk_test_geometry_stance_height_value("right stance above fade", 3.24f, 1, 0.0f, 1e-7f);
+
+	silk_test_geometry_adductor_width_value("adductor front rail", 2.99f, .50f, 1.0f, .21806854f, 5e-6f);
+	silk_test_geometry_adductor_width_value("adductor upper arch front", 3.185f, .60f, 1.0f, .11419411f, 5e-6f);
+	silk_test_geometry_adductor_width_value("adductor upper arch rear", 3.185f, .60f, -1.0f, .04044710f, 5e-6f);
+	silk_test_geometry_adductor_width_value("adductor interpolated medial", 3.30f, .40f, 1.0f, .17478812f, 5e-6f);
+	silk_test_geometry_adductor_width_value("adductor terminal arch", 3.42f, .70f, -1.0f, .00004416f, 5e-6f);
+	silk_test_geometry_adductor_width_value("adductor below arch domain", 2.40f, .70f, 1.0f, .17934924f, 5e-6f);
+}
+
+static void silk_test_geometry_leg_cross_section_invalid_inputs(void)
+{
+	SilkLegCenter center = {123.0f, 123.0f};
+	float value = 123.0f;
+	int result;
+
+	result = silk_geometry_calculate_leg_center(.5f, 0, &center);
+	silk_geometry_curve_test_count++;
+	if (result != 0 || center.x != 0.0f || center.z != 0.0f)
+	{
+		fprintf(stderr, "FAIL leg centre invalid side\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+
+	center.x = 123.0f;
+	center.z = 123.0f;
+	result = silk_geometry_calculate_leg_center(NAN, -1, &center);
+	silk_geometry_curve_test_count++;
+	if (result != 0 || center.x != 0.0f || center.z != 0.0f)
+	{
+		fprintf(stderr, "FAIL leg centre non-finite height\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+
+	silk_geometry_curve_test_count++;
+	if (silk_geometry_calculate_leg_center(.5f, -1, NULL) != 0)
+	{
+		fprintf(stderr, "FAIL leg centre null output\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+
+	value = 123.0f;
+	result = silk_geometry_calculate_half_depth(NAN, &value);
+	silk_geometry_curve_test_count++;
+	if (result != 0 || value != 0.0f)
+	{
+		fprintf(stderr, "FAIL half depth non-finite height\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+
+	silk_geometry_curve_test_count++;
+	if (silk_geometry_calculate_half_depth(.5f, NULL) != 0)
+	{
+		fprintf(stderr, "FAIL half depth null output\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+
+	value = 123.0f;
+	result = silk_geometry_calculate_stance_height(.5f, 0, &value);
+	silk_geometry_curve_test_count++;
+	if (result != 0 || value != 0.0f)
+	{
+		fprintf(stderr, "FAIL stance height invalid side\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+
+	value = 123.0f;
+	result = silk_geometry_calculate_stance_height(NAN, -1, &value);
+	silk_geometry_curve_test_count++;
+	if (result != 0 || value != 0.0f)
+	{
+		fprintf(stderr, "FAIL stance height non-finite height\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+
+	silk_geometry_curve_test_count++;
+	if (silk_geometry_calculate_stance_height(.5f, -1, NULL) != 0)
+	{
+		fprintf(stderr, "FAIL stance height null output\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+
+	value = 123.0f;
+	result = silk_geometry_calculate_adductor_width(NAN, .5f, 1.0f, &value);
+	silk_geometry_curve_test_count++;
+	if (result != 0 || value != 0.0f)
+	{
+		fprintf(stderr, "FAIL adductor non-finite height\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+
+	value = 123.0f;
+	result = silk_geometry_calculate_adductor_width(3.0f, NAN, 1.0f, &value);
+	silk_geometry_curve_test_count++;
+	if (result != 0 || value != 0.0f)
+	{
+		fprintf(stderr, "FAIL adductor non-finite medial coordinate\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+
+	value = 123.0f;
+	result = silk_geometry_calculate_adductor_width(3.0f, .5f, INFINITY, &value);
+	silk_geometry_curve_test_count++;
+	if (result != 0 || value != 0.0f)
+	{
+		fprintf(stderr, "FAIL adductor non-finite azimuth cosine\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+
+	silk_geometry_curve_test_count++;
+	if (silk_geometry_calculate_adductor_width(3.0f, .5f, 1.0f, NULL) != 0)
+	{
+		fprintf(stderr, "FAIL adductor null output\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+
+	value = 123.0f;
+	result = silk_geometry_calculate_adductor_width(3.0f, -3.0e38f, 1.0f, &value);
+	silk_geometry_curve_test_count++;
+	if (result != 0 || value != 0.0f)
+	{
+		fprintf(stderr, "FAIL adductor overflow result\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+
+static void silk_test_geometry_thigh_surface_value(
+	const char *name,
+	float u,
+	float height,
+	int side,
+	float expected_x,
+	float expected_y,
+	float expected_z,
+	float tolerance)
+{
+	SilkGeometryPoint point = {0.0f, 0.0f, 0.0f};
+	const int result = silk_geometry_calculate_thigh_surface_base(u, height, side, &point);
+
+	silk_geometry_curve_test_count++;
+	if (!result || !isfinite(point.x) || !isfinite(point.y) || !isfinite(point.z) ||
+		fabsf(point.x - expected_x) > tolerance || fabsf(point.y - expected_y) > tolerance ||
+		fabsf(point.z - expected_z) > tolerance)
+	{
+		fprintf(stderr,
+				"FAIL %s: expected (%.9g, %.9g, %.9g), got (%.9g, %.9g, %.9g), tolerance %.3g\n",
+				name,
+				expected_x,
+				expected_y,
+				expected_z,
+				point.x,
+				point.y,
+				point.z,
+				tolerance);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_test_geometry_thigh_surface_rejected(const char *name, float u, float height, int side)
+{
+	SilkGeometryPoint point = {123.0f, 123.0f, 123.0f};
+	const int result = silk_geometry_calculate_thigh_surface_base(u, height, side, &point);
+
+	silk_geometry_curve_test_count++;
+	if (result != 0 || point.x != 0.0f || point.y != 0.0f || point.z != 0.0f)
+	{
+		fprintf(stderr, "FAIL %s: invalid thigh surface input was not rejected cleanly\n", name);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_test_geometry_thigh_surface_base_samples(void)
+{
+	silk_test_geometry_thigh_surface_value(
+		"left anterior knee", 0.5f, 1.59f, -1, -.35449008f, 1.60800000f, .25681262f, 2e-5f);
+	silk_test_geometry_thigh_surface_value(
+		"right anterior knee", 0.5f, 1.63f, 1, .36301079f, 1.63000000f, .35300074f, 2e-5f);
+	silk_test_geometry_thigh_surface_value(
+		"left posterior knee", 0.0f, 1.59f, -1, -.35449008f, 1.60800000f, -.25932106f, 2e-5f);
+	silk_test_geometry_thigh_surface_value(
+		"right posterior knee", 0.0f, 1.63f, 1, .36301079f, 1.63000000f, -.16461150f, 2e-5f);
+	silk_test_geometry_thigh_surface_value(
+		"left medial calf", 0.25f, 0.97f, -1, -.68820030f, .98800000f, -.12577818f, 2e-5f);
+	silk_test_geometry_thigh_surface_value(
+		"right medial calf", 0.75f, 0.97f, 1, .69220402f, .97000000f, -.02722676f, 2e-5f);
+	silk_test_geometry_thigh_surface_value(
+		"left lateral calf", 0.75f, 0.97f, -1, -.15236635f, .98800000f, -.12577818f, 2e-5f);
+	silk_test_geometry_thigh_surface_value(
+		"right lateral calf", 0.25f, 0.97f, 1, .15637007f, .97000000f, -.02722676f, 2e-5f);
+	silk_test_geometry_thigh_surface_value(
+		"left anterior upper thigh", 0.5f, 2.39f, -1, -.40110985f, 2.40800000f, .31024170f, 2e-5f);
+	silk_test_geometry_thigh_surface_value(
+		"right anterior upper thigh", 0.5f, 2.39f, 1, .40362807f, 2.39000000f, .41044399f, 2e-5f);
+	silk_test_geometry_thigh_surface_value(
+		"left posterior upper thigh", 0.0f, 2.39f, -1, -.40110985f, 2.40800000f, -.36470936f, 2e-5f);
+	silk_test_geometry_thigh_surface_value(
+		"right posterior upper thigh", 0.0f, 2.39f, 1, .40362807f, 2.39000000f, -.26450739f, 2e-5f);
+	silk_test_geometry_thigh_surface_value(
+		"left oblique cross-section", 0.125f, 1.08f, -1, -.59320734f, 1.09800000f, -.31418019f, 2e-5f);
+	silk_test_geometry_thigh_surface_value(
+		"right oblique cross-section", 0.875f, 1.08f, 1, .59839036f, 1.08000000f, -.21692797f, 2e-5f);
+	silk_test_geometry_thigh_surface_value(
+		"left seam endpoint", 1.0f, 0.0f, -1, -.46994235f, .01800000f, -.32994617f, 2e-5f);
+	silk_test_geometry_thigh_surface_value(
+		"right seam endpoint", 1.0f, 0.0f, 1, .46999080f, 0.0f, -.22700000f, 2e-5f);
+	silk_test_geometry_thigh_surface_value(
+		"left upper base boundary", 0.5f, 2.48f, -1, -.40654314f, 2.49800000f, .31793831f, 2e-5f);
+	silk_test_geometry_thigh_surface_value(
+		"right upper base boundary", 0.0f, 2.48f, 1, .40839616f, 2.48000000f, -.28325029f, 2e-5f);
+	silk_test_geometry_thigh_surface_value(
+		"left medial upper base boundary", 0.25f, 2.48f, -1, -.74210728f, 2.49800000f, -.03793235f, 2e-5f);
+	silk_test_geometry_thigh_surface_value(
+		"right medial upper base boundary", 0.75f, 2.48f, 1, .74396030f, 2.48000000f, .06300874f, 2e-5f);
+}
+
+static void silk_test_geometry_thigh_surface_base_invalid_inputs(void)
+{
+	silk_test_geometry_thigh_surface_rejected("invalid thigh surface side", 0.5f, 1.0f, 0);
+	silk_test_geometry_thigh_surface_rejected("non-finite thigh surface u", NAN, 1.0f, -1);
+	silk_test_geometry_thigh_surface_rejected("thigh surface u below range", -0.01f, 1.0f, -1);
+	silk_test_geometry_thigh_surface_rejected("non-finite thigh surface height", 0.5f, INFINITY, -1);
+	silk_test_geometry_thigh_surface_rejected("thigh surface height below range", 0.5f, -0.01f, -1);
+	silk_test_geometry_thigh_surface_rejected("thigh surface height above base domain", 0.5f, 2.4801f, -1);
+
+	silk_geometry_curve_test_count++;
+	if (silk_geometry_calculate_thigh_surface_base(0.5f, 1.0f, -1, NULL) != 0)
+	{
+		fprintf(stderr, "FAIL null thigh surface output\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+
+static void silk_test_geometry_pelvic_surface_value(
+	const char *name,
+	float height,
+	float sine,
+	float cosine,
+	float expected_x,
+	float expected_y,
+	float expected_z,
+	float tolerance)
+{
+	SilkGeometryPoint point = {0.0f, 0.0f, 0.0f};
+	const int result = silk_geometry_calculate_pelvic_surface(height, sine, cosine, &point);
+
+	silk_geometry_curve_test_count++;
+	if (!result || !isfinite(point.x) || !isfinite(point.y) || !isfinite(point.z) ||
+		fabsf(point.x - expected_x) > tolerance || fabsf(point.y - expected_y) > tolerance ||
+		fabsf(point.z - expected_z) > tolerance)
+	{
+		fprintf(stderr,
+				"FAIL %s: expected (%.9g, %.9g, %.9g), got (%.9g, %.9g, %.9g), tolerance %.3g\n",
+				name,
+				expected_x,
+				expected_y,
+				expected_z,
+				point.x,
+				point.y,
+				point.z,
+				tolerance);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_test_geometry_pelvic_surface_rejected(
+	const char *name,
+	float height,
+	float sine,
+	float cosine)
+{
+	SilkGeometryPoint point = {123.0f, 123.0f, 123.0f};
+	const int result = silk_geometry_calculate_pelvic_surface(height, sine, cosine, &point);
+
+	silk_geometry_curve_test_count++;
+	if (result != 0 || point.x != 0.0f || point.y != 0.0f || point.z != 0.0f)
+	{
+		fprintf(stderr, "FAIL %s: invalid pelvic surface input was not rejected cleanly\n", name);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_test_geometry_pelvic_surface_samples(void)
+{
+	const float sqrt_half = 0.70710678118654752440f;
+	const float sqrt_three_quarters = 0.86602540378443864676f;
+	const float tolerance = 3e-5f;
+
+	silk_test_geometry_pelvic_surface_value(
+		"lower posterior centre", 3.00f, 0.0f, -1.0f, 0.0f, 3.00f, -.44620491f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"lower anterior centre", 3.00f, 0.0f, 1.0f, 0.0f, 3.00f, .41114666f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"lower right lateral", 3.00f, 1.0f, 0.0f, .86903550f, 3.00f, -.05252684f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"lower left lateral", 3.00f, -1.0f, 0.0f, -.86903550f, 3.00f, -.05252684f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"seat posterior centre", 3.38f, 0.0f, -1.0f, 0.0f, 3.38f, -.48478398f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"seat posterior left oblique", 3.38f, -.5f, -sqrt_three_quarters, -.43122243f, 3.38f, -.61929786f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"seat posterior right oblique", 3.38f, .5f, -sqrt_three_quarters, .43122243f, 3.38f, -.61929786f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"seat lateral", 3.38f, 1.0f, 0.0f, .86244486f, 3.38f, -.11287783f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"seat anterior centre", 3.38f, 0.0f, 1.0f, 0.0f, 3.38f, .41862617f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"sacrum posterior centre", 3.99f, 0.0f, -1.0f, 0.0f, 3.99f, -.38211806f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"sacrum anterior centre", 3.99f, 0.0f, 1.0f, 0.0f, 3.99f, .43331415f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"iliac lateral", 4.00f, 1.0f, 0.0f, .65718876f, 4.00f, .02988560f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"iliac oblique", 4.00f, sqrt_half, sqrt_half, .46470263f, 4.00f, .31469416f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"lower belly front", 3.86f, 0.0f, 1.0f, 0.0f, 3.86f, .45627837f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"lower belly left oblique", 3.86f, -sqrt_half, sqrt_half, -.51173113f, 3.86f, .30619719f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"lower belly right oblique", 3.86f, sqrt_half, sqrt_half, .51173113f, 3.86f, .30619719f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"upper lumbar posterior", 4.20f, 0.0f, -1.0f, 0.0f, 4.20f, -.29012641f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"upper lumbar lateral", 4.20f, 1.0f, 0.0f, .56058018f, 4.20f, .05651188f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"torso lower table endpoint", 2.86f, 0.0f, 1.0f, 0.0f, 2.86f, .40901043f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"torso upper table endpoint", 4.395f, 1.0f, 0.0f, .515f, 4.395f, .0475f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"torso lower endpoint clamp", 2.0f, 0.0f, 1.0f, 0.0f, 2.0f, .40901043f, tolerance);
+	silk_test_geometry_pelvic_surface_value(
+		"torso upper endpoint clamp", 4.5f, 1.0f, 0.0f, .515f, 4.5f, .0475f, tolerance);
+}
+
+static void silk_test_geometry_pelvic_surface_invalid_inputs(void)
+{
+	silk_test_geometry_pelvic_surface_rejected("pelvis non-finite height", NAN, 0.0f, 1.0f);
+	silk_test_geometry_pelvic_surface_rejected("pelvis non-finite sine", 3.38f, NAN, 1.0f);
+	silk_test_geometry_pelvic_surface_rejected("pelvis non-finite cosine", 3.38f, 0.0f, INFINITY);
+	silk_test_geometry_pelvic_surface_rejected("pelvis sine outside unit range", 3.38f, 1.001f, 0.0f);
+	silk_test_geometry_pelvic_surface_rejected("pelvis cosine outside unit range", 3.38f, 0.0f, -1.001f);
+
+	silk_geometry_curve_test_count++;
+	if (silk_geometry_calculate_pelvic_surface(3.38f, 0.0f, 1.0f, NULL) != 0)
+	{
+		fprintf(stderr, "FAIL null pelvic surface output\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+
+static void silk_test_geometry_half_pelvis_value(
+	const char *name,
+	float height,
+	int side,
+	float sine,
+	float cosine,
+	float expected_x,
+	float expected_y,
+	float expected_z,
+	float tolerance)
+{
+	SilkGeometryPoint point = {123.0f, 123.0f, 123.0f};
+	const int result = silk_geometry_calculate_half_pelvis(height, side, sine, cosine, &point);
+
+	silk_geometry_curve_test_count++;
+	if (!result || !isfinite(point.x) || !isfinite(point.y) || !isfinite(point.z) ||
+		fabsf(point.x - expected_x) > tolerance || fabsf(point.y - expected_y) > tolerance ||
+		fabsf(point.z - expected_z) > tolerance)
+	{
+		fprintf(stderr,
+				"FAIL %s: expected (%.9g, %.9g, %.9g), got (%.9g, %.9g, %.9g), tolerance %.3g\n",
+				name,
+				expected_x,
+				expected_y,
+				expected_z,
+				point.x,
+				point.y,
+				point.z,
+				tolerance);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_test_geometry_half_pelvis_rejected(
+	const char *name,
+	float height,
+	int side,
+	float sine,
+	float cosine)
+{
+	SilkGeometryPoint point = {123.0f, 123.0f, 123.0f};
+	const int result = silk_geometry_calculate_half_pelvis(height, side, sine, cosine, &point);
+
+	silk_geometry_curve_test_count++;
+	if (result != 0 || point.x != 0.0f || point.y != 0.0f || point.z != 0.0f)
+	{
+		fprintf(stderr, "FAIL %s: invalid half-pelvis input was not rejected cleanly\n", name);
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+static void silk_test_geometry_half_pelvis_samples(void)
+{
+	const float sqrt_half = 0.70710678118654752440f;
+	const float sqrt_three_quarters = 0.86602540378443864676f;
+	const float tolerance = 3e-5f;
+
+	silk_test_geometry_half_pelvis_value(
+		"left anterior oblique", 3.38f, -1, -sqrt_half, sqrt_half,
+		-.746899155f, 3.38f, .147141602f, tolerance);
+	silk_test_geometry_half_pelvis_value(
+		"right anterior oblique", 3.38f, 1, sqrt_half, sqrt_half,
+		.746899155f, 3.38f, .147141602f, tolerance);
+	silk_test_geometry_half_pelvis_value(
+		"left posterior oblique", 3.38f, -1, -sqrt_half, -sqrt_half,
+		-.746899155f, 3.38f, -.431104455f, tolerance);
+	silk_test_geometry_half_pelvis_value(
+		"right posterior oblique", 3.38f, 1, sqrt_half, -sqrt_half,
+		.746899155f, 3.38f, -.431104455f, tolerance);
+	silk_test_geometry_half_pelvis_value(
+		"left positive angular boundary", 3.38f, -1, sqrt_half, sqrt_half,
+		0.0f, 3.38f, .418626173f, tolerance);
+	silk_test_geometry_half_pelvis_value(
+		"right positive angular boundary", 3.38f, 1, -sqrt_half, sqrt_half,
+		0.0f, 3.38f, .418626173f, tolerance);
+	silk_test_geometry_half_pelvis_value(
+		"left negative angular boundary", 3.38f, -1, sqrt_half, -sqrt_half,
+		0.0f, 3.38f, -.484783981f, tolerance);
+	silk_test_geometry_half_pelvis_value(
+		"right negative angular boundary", 3.38f, 1, -sqrt_half, -sqrt_half,
+		0.0f, 3.38f, -.484783981f, tolerance);
+	silk_test_geometry_half_pelvis_value(
+		"left positive closure arc", 3.38f, -1, sqrt_three_quarters, .5f,
+		0.0f, 3.38f, .286324819f, tolerance);
+	silk_test_geometry_half_pelvis_value(
+		"right positive closure arc", 3.38f, 1, -sqrt_three_quarters, .5f,
+		0.0f, 3.38f, .286324819f, tolerance);
+	silk_test_geometry_half_pelvis_value(
+		"left negative closure arc", 3.38f, -1, sqrt_three_quarters, -.5f,
+		0.0f, 3.38f, -.352482627f, tolerance);
+	silk_test_geometry_half_pelvis_value(
+		"right negative closure arc", 3.38f, 1, -sqrt_three_quarters, -.5f,
+		0.0f, 3.38f, -.352482627f, tolerance);
+	silk_test_geometry_half_pelvis_value(
+		"left sagittal closure midpoint", 3.38f, -1, 1.0f, 0.0f,
+		0.0f, 3.38f, -.033078904f, tolerance);
+	silk_test_geometry_half_pelvis_value(
+		"right sagittal closure midpoint", 3.38f, 1, -1.0f, 0.0f,
+		0.0f, 3.38f, -.033078904f, tolerance);
+	silk_test_geometry_half_pelvis_value(
+		"lower torso endpoint clamp", 2.0f, 1, -sqrt_three_quarters, .5f,
+		0.0f, 2.0f, .283202401f, tolerance);
+	silk_test_geometry_half_pelvis_value(
+		"upper torso endpoint clamp", 4.5f, -1, sqrt_three_quarters, -.5f,
+		0.0f, 4.5f, -.191148539f, tolerance);
+}
+
+static void silk_test_geometry_half_pelvis_invalid_inputs(void)
+{
+	silk_test_geometry_half_pelvis_rejected("invalid half-pelvis side", 3.38f, 0, 0.0f, 1.0f);
+	silk_test_geometry_half_pelvis_rejected("non-finite half-pelvis height", NAN, 1, 0.0f, 1.0f);
+	silk_test_geometry_half_pelvis_rejected("non-finite half-pelvis sine", 3.38f, 1, NAN, 1.0f);
+	silk_test_geometry_half_pelvis_rejected("non-finite half-pelvis cosine", 3.38f, 1, 0.0f, INFINITY);
+	silk_test_geometry_half_pelvis_rejected("half-pelvis sine outside unit range", 3.38f, 1, 1.001f, 0.0f);
+	silk_test_geometry_half_pelvis_rejected("half-pelvis cosine outside unit range", 3.38f, 1, 0.0f, -1.001f);
+
+	silk_geometry_curve_test_count++;
+	if (silk_geometry_calculate_half_pelvis(3.38f, 1, 0.0f, 1.0f, NULL) != 0)
+	{
+		fprintf(stderr, "FAIL null half-pelvis output\n");
+		silk_geometry_curve_test_failure_count++;
+	}
+}
+
+int main(void)
+{
+	silk_geometry_curve_test_profile_samples();
+	silk_geometry_curve_test_limiter();
+	silk_geometry_curve_test_invalid_inputs();
+	silk_geometry_curve_test_invalid_profile_request();
+	silk_test_geometry_leg_cross_section_samples();
+	silk_test_geometry_leg_cross_section_invalid_inputs();
+	silk_test_geometry_thigh_surface_base_samples();
+	silk_test_geometry_thigh_surface_base_invalid_inputs();
+	silk_test_geometry_pelvic_surface_samples();
+	silk_test_geometry_pelvic_surface_invalid_inputs();
+	silk_test_geometry_half_pelvis_samples();
+	silk_test_geometry_half_pelvis_invalid_inputs();
+
+	if (silk_geometry_curve_test_failure_count != 0u)
+	{
+		fprintf(stderr,
+				"Geometry curve tests failed: %u/%u checks failed.\n",
+				silk_geometry_curve_test_failure_count,
+				silk_geometry_curve_test_count);
+		return 1;
+	}
+
+	printf("Geometry curve tests passed: %u checks.\n", silk_geometry_curve_test_count);
+	return 0;
+}
