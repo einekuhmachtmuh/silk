@@ -332,7 +332,7 @@ x 必須先 clamp 到 profile domain；不 extrapolate。h_i≤0、非 finite la
 - Hosiery chart 的固定拓樸為 U=128、V=140，每腿 `(U+1)(V+1)=18,189` 個 chart vertices；兩腿合計 36,378。這個數量不包括任何未來 foot chart，也不應把 rise bridge 的新 vertex count 混入每腿規則網格的計數。
 - `courseOffset`、`courseHeight`、`riseHeight` 將襪身 row 對齊 leg-opening cut、saddle course 與 tights top。計算時必須先轉換 side-aware azimuth，再取對應 offset；不可把左右腿共用一份未轉換的 theta lookup。
 - `tightsSupport` 以 theta 與 y 的有限差分建立 across/up tangent，再形成 side-aware normal；接近 bifurcation 時依 saddle normal 混合，接著處理 normal.x 淡入、anterior normal blend、overBrief offset 與 inguinal recess。此順序是幾何定義的一部分，不得以固定 radial normal 取代。
-- 每個 hosiery vertex 保存 rest position、base/current position、rest wale、stretch scalar 與 rise weave 等各自的資料。
+- 完整 hosiery scene／solver data contract 應為每個 vertex 分別保存 rest position、base/current position、rest wale、stretch scalar 與 rise weave。
 - 目前 `SilkStockingMesh` 只負責建立 rest chart、rest normal／wale、UV 與零初始化 stretch；solver 的 current state、baseSkin／baseCloth copies 及 riseWeave 仍待各自的 scene／solver／material owner 建立，不可由 rest-chart builder 的完成推定為已存在。`restWale` 是初始材料方向，`riseWeave` 是跨胯下連續材料 chart；兩者不是碰撞法線，也不是 rise stitch ID。
 - 本專案 no-tear/no-hole。原始 tear mask、hole list、damage gradient、frayed yarn 與 repair state 不建立；但完整 stocking coverage、拉伸回應、opaque/transparent depth ordering 與 intact-yarn shadow 不得因此省略。
 
