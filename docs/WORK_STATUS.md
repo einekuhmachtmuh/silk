@@ -17,3 +17,6 @@ WORK STATUS
 - 2026-12-17：已從 `native-d3d11-foundation` 匯入 `docs/HOSIERY_DENIER_AND_RENDERING.md`（來源 blob `b4d0c31c7d9cfba8d066debdf366d457f0d726df`）；加註 50D override 僅屬 foundation 歷史測試、本 branch 固定 120D，並標示 §6.2–6.3 為 foundation native audit。display math 依 repository rules 改成單行並檢查前後空行。
 - 2026-12-17：依 silk.html 核對 skirt solver 為 162×19 = 3,078 nodes、render mesh 為 577×37 = 21,349 vertices；dressHull 為 144×128 intervals、y 範圍 2.39–4.39，contact deposit 為 5×5 max stencil。文件中的 no-tear drag cap 已標示為 project override，並非 source 在 tension>=1 後的既有定義。
 - 本次為文件規格深化；未新增／修改 C/HLSL、Makefile、`scripts/build.sh`、CSO、textures 或 tests。未執行 UCRT build、PE import audit、shader compilation、D3D11 runtime、人工 debug.log、GPU profiling、畫面比對或效能 benchmark。
+
+- 最終讀回覆核：branch 上的 IMPLEMENT_PLAN.md、IMPLEMENT_DETAIL.md、HOSIERY_DENIER_AND_RENDERING.md 均存在；原 Plan §1–§14 與 Detail §§0–12 保留，新增交叉引用的 section anchors 已核對存在。
+- 最終公式格式覆核：三份修改文件所有 display-math 均為單一實體行，前後有空行，且沒有 operatorname；WORK_STATUS 與 LAST_WORK_REPORT 已更新。
