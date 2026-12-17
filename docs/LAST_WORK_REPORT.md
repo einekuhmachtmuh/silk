@@ -13,7 +13,7 @@
 
 ### 2.1 stderr 無法流向命令列指定的檔案
 
-原 `silk_debug_initialize()` 在 console attach 成功後無條件執行 `freopen("CONOUT$", "w", stderr)`。這會把 CRT `stderr` 從呼叫端繼承的檔案 handle 改接至 console，因而破壞命令列 `>> ...\\debug.log 2>&1` 的預期輸出目的地。
+原 `silk_debug_initialize()` 在 attach console 後無條件執行 `freopen("CONOUT$", "w", stderr)`，會把 CRT `stderr` 改接至 console。除此之外，Microsoft 的 `GetStdHandle` 文件指出，`AttachConsole` 在未使用特定 `STARTF_USESTDHANDLES` 啟動條件時可能替換 process standard handles。因此，只在 attach 之後避免 `freopen` 並不足夠；修正後必須在 attach 前辨識 disk／pipe redirect，並完全跳過 console attach／alloc，才能最大程度保留命令列 `>> ...\\debug.log 2>&1` 的目的地。
 
 此外，`silk_win32_set_executable_directory()` 將 current directory 切到 executable 所在資料夾；原本的相對路徑 `tests/debug.log` 因此是 exe sibling 下的 `tests/debug.log`，不是使用者 shell redirect 指定的 repository root 檔案。兩個目的地應明確區分。
 
@@ -31,9 +31,9 @@
 
 ### Debug output
 
-- `src/debug.c` 新增 CRT descriptor／OS handle 檢查，避免無條件覆寫有效的 inherited `stderr`。
+- `src/debug.c` 新增 CRT descriptor／OS handle 檢查，在 `AttachConsole` 前辨識 `FILE_TYPE_DISK`／`FILE_TYPE_PIPE`；存在外部 redirect 時跳過 `AttachConsole`／`AllocConsole`，否則才附加或建立 console。
 - 以 `GetFileType` 判斷外部重導向；僅將 `FILE_TYPE_DISK`／`FILE_TYPE_PIPE` 視為明確的外部目的地。
-- 當 `stderr` 已重導向時，保留原 handle、略過 exe sibling fallback log file，讓呼叫端命令列所指定的檔案成為 diagnostics destination。未重導向時仍開啟 exe sibling `tests/debug.log`。
+- 當 `stderr` 已重導向時，保留原 handle、略過 console attach 與 exe sibling fallback log file，讓呼叫端命令列所指定的檔案成為 diagnostics destination。未重導向時才 attach／建立 console，並開啟 exe sibling `tests/debug.log`。
 - 將 session-ended marker 改為無論使用 fallback file 或 external stderr 都輸出。
 
 ### Window／main loop
@@ -49,7 +49,7 @@
 
 - 更新 `docs/IMPLEMENT_PLAN.md` §11 與 Stage 1 acceptance：明定保留 inherited stderr redirect、fallback log 條件、renderer-before-HWND teardown 與 close 測試。
 - 更新 `docs/IMPLEMENT_DETAIL.md` §§1.1、1.3、2.1、2.3、8、8.2.2：明定 close request、反向資源生命週期、log destination 判定、minimized wait 與 startup 呼叫順序。
-- 在 Detail 加入 Microsoft Learn 的 `GetFileType`、`MsgWaitForMultipleObjectsEx`、`WaitMessage` 官方 API 文件連結。
+- 在 Detail 加入 Microsoft Learn 的 `GetFileType`、`GetStdHandle`、`STARTUPINFO`、`MsgWaitForMultipleObjectsEx`、`WaitMessage` 官方 API 文件連結。
 - append `docs/WORK_STATUS.md`，並完整覆寫本報告；保留既有章節架構，沒有複製整段 Plan／Detail 規格。
 
 ## 5. 驗證結果與限制
