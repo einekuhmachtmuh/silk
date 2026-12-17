@@ -207,7 +207,7 @@ Debug build 由 C macro 啟用 instrumentation；Release 不包含 profiling/tes
 - QPC CPU scopes 聚合 count、min、max、average、total。
 - GPU timestamp／disjoint query 以多 frame ring 延遲非阻塞讀回；不在 dispatch 後等待，不呼叫 Flush 來取得單次數字。
 - 收集關鍵物理與渲染資料：patch size、rise-node count、substep count、collision corrections、face samples、skirt constraints、upload bytes、draw calls、shader failures、device removed。
-- 使用者按下視窗關閉、正常 shutdown 或 fatal shutdown 時輸出完整 summary；log flush 後關閉。
+- WM_CLOSE 只發出 shutdown request；由主流程先釋放 renderer／swap chain，再銷毀 HWND，最後輸出一次 summary、flush log 並關閉。正常與 fatal shutdown 均遵守反向資源生命週期。
 - 缺少 GPU timing support 時保留 CPU timing／錯誤記錄，不使 renderer 初始化失敗。
 
 測試優先使用上述人工 debug data。仍需自動化的 regression 才加入 tests executable；測試碼必須受相同 compile-time debug/test 設定約束。
