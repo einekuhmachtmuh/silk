@@ -48,15 +48,10 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 			return 0;
 
 		case WM_CLOSE:
-			SILK_DEBUG_LOG("window close requested; stopping the main loop.\n");
+			SILK_DEBUG_LOG("window close requested; leaving HWND alive until renderer cleanup.\n");
 			if (app != NULL)
 				app->running = 0;
-			if (!DestroyWindow(window))
-			{
-				DWORD error_code = GetLastError();
-				silk_debug_report_failure("DestroyWindow(WM_CLOSE)", E_FAIL, error_code);
-				PostQuitMessage(0);
-			}
+			PostQuitMessage(0);
 			return 0;
 
 		case WM_DESTROY:
