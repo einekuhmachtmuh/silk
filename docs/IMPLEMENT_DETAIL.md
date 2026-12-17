@@ -136,9 +136,9 @@ Worker pool 僅負責沒有資料依賴的 CPU jobs。queue 操作以 SRW lock/c
 worker pool 不代表把整個 scene build 丟入背景執行緒。先定義 immutable inputs、每個 job 的唯一 output owner 與依賴 barrier；第一個正確版本採保守 DAG：
 
 1. **Caller-thread immutable preparation。** 初始化共用 math、arch offsets、profile landmarks／slopes、scene configuration 與固定 lookup。此階段完成前，body、leg 或 hosiery jobs 不可讀取未完成的表格。
-2. **兩個互不寫入對方資料的建置工作。** Body／skin job 建立 torso、pelvis 基礎 skin 與左右 leg skin mesh；hosiery job 建立左右 hosiery chart 的 rest/current 初值、UV、index ranges 與 chart-local attributes。兩者只讀已完成的 immutable profile／configuration，輸出寫入預先配置且彼此分離的 buffers；此階段不建立 pelvicSaddle、modalBriefs 或跨 chart rise graph。
+2. **兩個互不寫入對方資料的建置工作。** Body／skin job 建立 torso、pelvis 基礎 skin 與左右 leg skin mesh；hosiery job 以 `silk_geometry_build_stocking_mesh` 建立左右 hosiery charts、source-mapped rise bridge bands、rest positions、UV、indices 與 chart-local normals。兩者只讀已完成的 immutable profile／configuration，輸出寫入預先配置且彼此分離的 buffers；此階段不建立 pelvicSaddle、modalBriefs 或跨 chart rise graph。
 3. **Join barrier。** 等待兩個 job 都完成後才讀取其輸出。若 submit 失敗，先 wait 已提交的工作，再由 caller thread 執行未提交的工作；不可在 job 尚寫入 scene 時對同一 output 啟動同步 fallback。
-4. **跨 chart stitching。** 以已完成的 hosiery chart 建立 rise bridge、canonical stitch identities、copies、adjacency、incident faces 與 joined-normal mapping。不得把 UV seam copies 直接焊接成單一 render vertex。
+4. **跨 chart stitching。** Rise bridge bands 已由 hosiery chart builder 建立；barrier 後呼叫 `silk_geometry_build_rise_stitch_graph`，依完成的 rest positions 建立 canonical identities、copies、adjacency、incident faces 與初始 joined normals。不得把 UV seam copies 直接焊接成單一 render vertex。
 5. **支撐幾何。** 依序建立 pelvicSaddle，再建立 fitted modalBriefs；briefs 的 fitted surface 會讀取已完成的 skin／saddle／hosiery 支撐資料，因此不可提早執行，也不可把 saddle 同時列為 body job 的輸出。
 6. **Skirt dependency chain。** 以已完成的 legs、hosiery 與 briefs liners 建立 dressHull（分開保存 base／hanging／transient contact fields）；再由 hanging hull 建立 fitted skirt rest mesh、pile／hem／waistband、simulation nodes／links、render-to-simulation map，最後執行 208 個 1/90 s gravity pre-roll steps 並保存 calm pose。
 7. **Derived scene data。** 建立 pose rows、leg radial colliders、rest-wale／rise attributes 與其他 shader lookup；其輸入 mesh、pose baseline 及 canonical stitch graph 必須已完成。第一個版本保持此階段 caller-thread serial；有 read/write-set 證明後才可分區平行化。
@@ -252,17 +252,21 @@ scalar evaluators 的輸入必須 finite；腿側別只接受 -1 或 +1；torso 
 - 完整 mesh builders 須依各自 attribute contract 計算 bounds／normals；未被任何 triangle 引用的 vertex normal 保持零。
 - 任何 append/allocation failure 都向 scene builder 回傳狀態；不可只寫 log 後繼續使用不完整 arrays。
 
-### 3.4 `silk_geometry_build_stocking_mesh`／`silk_geometry_build_rise_bridge`
+### 3.4 `silk_geometry_build_stocking_mesh`／rise bridge
 
-目前已落地 hosiery 的 course／support scalar evaluator，以及每側獨立的 rest-chart builder；完整 rise bridge 與 canonical stitch graph 尚未建立：
+目前已落地 hosiery 的 course／support scalar evaluator、每側 rest chart、八條 rise bridge bands 與 canonical rise stitch graph API：
 
 - `SilkTightsCourseMap` 保存 36 個 leg-opening Hermite slopes；`silk_geometry_prepare_tights_course_map` 依來源 landmarks 建立 slopes，並將週期曲線首尾 tangent 設為零。`silk_geometry_sample_tights_course` 重用唯讀 map，依序執行 side-aware `legAzimuth`、`courseOffset`、`courseHeight`、`riseHeight`，回傳角度、course offset 及 model-space height。
 - `silk_geometry_sample_tights_support` 依 `tightsForm`／`tightsSupport` 的 source order 取樣：torso height 以下由 side-aware `saddleRail`／`legPoint` 形成支撐點；其上由 `torsoSection`／`pelvicSurface` 形成骨盆支撐面。有限差分、seam／saddle normal、lateral fade、anterior blend、overBrief offset 與 recess 的次序保持來源順序。
-- `SilkStockingMesh`、`silk_geometry_build_stocking_mesh` 與 `silk_geometry_destroy_stocking_mesh` 現在建立及釋放單側 hosiery rest chart。左右側各自建立 U=128、V=140 的 chart，每側 18,189 個 vertices；依來源 saddle cut 保留 17,088 個 cells，建立 102,528 個 indices。這些計數不含 rise bridge 額外建立的 vertices／indices。
+- `theta` 的合法 source domain 是 `[-π,π]`；因 `legAzimuth` 結果以 `float` 儲存，兩端點允許 `π` 轉成 `float` 時的實際表示誤差，之後夾回精確 `±π`。其他超界角度仍回報失敗，避免 U seam 邊界被浮點轉型誤拒。
+- `SilkStockingMesh`、`silk_geometry_build_stocking_mesh` 與 `silk_geometry_destroy_stocking_mesh` 建立及釋放單側 hosiery mesh。左右側各自保留 U=128、V=140 的 18,189 個 chart slots；來源 saddle cut 的 base chart 有 17,088 個 cells／102,528 個 indices，八條 bridge bands 重用 cut 區內的既有 slots，追加 2,400 個 indices，最終每側為 104,928 個 indices，沒有額外配置 vertex slots。
 - 每個 chart vertex 依來源分支選擇下段 `legPoint(..., gap=0.004)`、saddle cut 的零位置，或上段 `tightsSupport`。Index winding 仍為來源的兩個三角形順序；法線使用 area-weighted face cross products，並套用週期 normal seam 及 side-specific saddle normal 修正。
-- `SilkStockingMesh` 目前擁有 `rest_positions`、`rest_normals`、`rest_wale`、UV、初始為零的 `stretch`、indices 與 bounding sphere。 建置函式要求 destination 先零初始化（或先 destroy）；成功後 owner 接管各陣列，失敗時不改寫 caller output。Rest wale 由同一 U column 的相鄰 V rows 差向量單位化而得；zero-length tangent 保持零。這個 owner 尚不包含 solver 的 current/base position、`baseSkin`／`baseCloth` 副本或 GPU resources，這些仍屬後續 scene／solver／renderer 工作。
-- 這個 API 只建立每側基本 chart，不建立八條 rise bridge bands、`riseStitches`、canonical representatives、adjacency、incident-face lists 或跨 chart joined normals；也不代表完整 `tightsGeometry`、pelvic saddle、briefs、rest weave 或 renderer integration 已完成。
-- 下一步須先建立兩側 chart 之間的八條 bridge bands，再按 rest-position 量化建立 canonical stitch identities，分開保存 UV/render vertex copies、adjacency 與 incident faces，最後才可計算 joined normals。不得以直接 weld vertices 取代這些關係。
+- Rise stations 依來源沿 `+saddleAngle`、start row、`-saddleAngle` 排列；`saddleNormal` 在 cut 邊界沿 `theta+d` 減 `theta-d`，其餘分支沿 `y-d*front` 減 `y+d*front`，不可互換方向。以來源 `saddleSection` normal、crown bow 與八層插值公式更新 cut-region positions／UV，每側採用來源指定的 triangle winding。追加索引後才統一重算 area-weighted normals、normal seam、bounds 與 rest wale。
+- `SilkStockingMesh` 擁有 `rest_positions`、`rest_normals`、`rest_wale`、UV、初始為零的 `stretch`、indices 與 bounding sphere。建置函式要求 destination 先零初始化（或先 destroy）；成功後 owner 接管各陣列，失敗時不改寫 caller output。Rest wale 由同一 U column 的相鄰 V rows 差向量單位化而得；zero-length tangent 保持零。這個 owner 尚不包含 solver 的 current/base position、`baseSkin`／`baseCloth` 副本或 GPU resources，這些仍屬後續 scene／solver／renderer 工作。
+- 新增 `SilkRiseStitchGraph` 與 `silk_geometry_build_rise_stitch_graph`／`silk_geometry_update_rise_stitch_normals`／`silk_geometry_destroy_rise_stitch_graph`。`left_rise_ids` 對應 side=-1，`right_rise_ids` 對應 side=+1；未參與來源有效三角形的 chart vertex 使用 `SILK_GEOMETRY_INVALID_RISE_ID`。Nodes 依左 chart 再右 chart、三角形 index 順序首次遇見 key 的順序編號；position key 逐分量使用與 JavaScript `Math.round(x*1e5)` 相同的 `floor(x*1e5+0.5)`，並將正負零 canonicalize 為同一 key。
+- 每個 node 的 `copies`、`adjacent_ids`、`faces` 以 offset/count ranges 存成 CSR arrays。Copies 保留來源首次遇見順序；adjacency 依來源 triangle edge traversal 建立雙向關係並去除重複無向邊；`faces` 保留全 mesh 第二次 triangle traversal 中每個 corner occurrence，因此重複 node corner 也保留來源的重複 incident-face entry。`chart_index` 0／1 分別表示左／右 mesh，face 的 `index_offset` 指向其三個 indices 的起始位置。
+- `joined_stitch_count` 對應 copies 數大於一的 nodes。建圖成功時會先完成所有配置及 face references，再對 joined nodes 累加 incident triangles 的未正規化 cross products、正規化一次並寫回每個 copy；零向量和回傳零 normal。`silk_geometry_update_rise_stitch_normals` 接收 caller 提供的目前 positions／normal arrays，因此可在先完成 chart-local normal 計算後覆寫 joined-copy slots；失敗不部分寫入 normals。Graph build 的 output 必須零初始化或先 destroy；所有失敗路徑保留 caller graph 與 mesh normals。這一實作尚未接入 scene／solver，也未經本輪編譯或 regression 測試。
+- 這個幾何 slice 不建立 current/base solver state、riseWeave、pelvic saddle、briefs、colliders 或 renderer integration；stitch graph 的存在不代表 rise patch 已可執行。不得用直接 weld vertices 取代分離的 UV/render copies 與 physical stitch identity。
 
 ### 3.5 `silk_geometry_build_briefs`／`silk_geometry_build_skirt`
 
@@ -1033,7 +1037,7 @@ Plan §12.1 是此執行鏈的圖形索引；本節規定 target function 的呼
 #### 8.2.2 Runtime startup 與場景建置
 
 1. `WinMain` → `silk_debug_initialize`（debug only）→ `silk_win32_set_executable_directory`；驗證 exe sibling `shader/`、`textures/`。Debug build 隨後呼叫 `silk_debug_open_log`：保留 inherited stderr redirect，否則開啟 exe sibling `tests/debug.log`。路徑或資產失敗即進入統一 cleanup，不可依賴啟動 shell 的 working directory 解析 runtime assets。
-2. `silk_scene_build` 順序：`silk_geometry_prepare_arch_offsets` → `silk_jobs_init` → body job（`silk_geometry_build_body`／`silk_geometry_build_leg`）與 hosiery job（`silk_geometry_build_stocking`） → `silk_jobs_wait` barrier → `silk_geometry_build_rise_bridge` → `silk_geometry_build_briefs`（pelvicSaddle 再 modalBriefs）→ `silk_skirt_build_collision_hull` → `silk_geometry_build_skirt`／`silk_skirt_initialize`（rest mesh、sim mapping、208-step calm pre-roll）→ `silk_geometry_build_leg_colliders` → `silk_body_calculate_pose_travel` → rest-wale／rise attributes → completeness gate。
+2. `silk_scene_build` 順序：`silk_geometry_prepare_arch_offsets` → `silk_jobs_init` → body job（`silk_geometry_build_body`／`silk_geometry_build_leg`）與 hosiery job（左右側 `silk_geometry_build_stocking_mesh`，含 bridge bands）→ `silk_jobs_wait` barrier → `silk_geometry_build_rise_stitch_graph`（initial joined normals）→ `silk_geometry_build_briefs`（pelvicSaddle 再 modalBriefs）→ `silk_skirt_build_collision_hull` → `silk_geometry_build_skirt`／`silk_skirt_initialize`（rest mesh、sim mapping、208-step calm pre-roll）→ `silk_geometry_build_leg_colliders` → `silk_body_calculate_pose_travel` → rest-wale／rise attributes → completeness gate。
 3. 若 worker pool 初始化失敗，改由 caller thread serial build。若只成功提交部分 jobs，先 wait 已提交工作，再執行未提交工作；不得對仍被 worker 寫入的 output 啟動同步 fallback。`silk_body_calculate_pose_travel` 在此處建立 pose rows／collider travel，非 frame-time 工作。
 4. Completeness gate 通過後，`silk_win32_create_window` → `silk_renderer_create_device`（要求 Feature Level 11_1）→ `silk_renderer_create_resources`；後者載入 CSO（`silk_renderer_load_shader_blobs`）、image assets（`silk_resources_load_texture`）並建立程序式 wool tile（`silk_wool_generate`）。最後啟動 QPC，進入 message／frame loop。
 

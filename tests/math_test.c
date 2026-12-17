@@ -810,6 +810,7 @@ static int silk_test_geometry_tights_support(void)
 	SilkVec3 seam;
 	SilkVec3 preserved = {1.25f, 2.5f, 3.75f};
 	SilkVec3 result = {1.25f, 2.5f, 3.75f};
+	const float pi = 3.14159265358979323846f;
 
 	SILK_TEST_CHECK(silk_profile_initialize(&profiles));
 	SILK_TEST_CHECK(silk_geometry_prepare_arch_offsets(&profiles, &arch_offsets));
@@ -832,6 +833,12 @@ static int silk_test_geometry_tights_support(void)
 
 	SILK_TEST_CHECK(silk_geometry_sample_tights_support(
 		&profiles, &arch_offsets, &course_map, 0.0f, 1, 3.35f, &lower));
+	SILK_TEST_CHECK(isfinite(lower.x) && isfinite(lower.y) && isfinite(lower.z));
+	SILK_TEST_CHECK(silk_geometry_sample_tights_support(
+		&profiles, &arch_offsets, &course_map, pi, 1, 3.0f, &lower));
+	SILK_TEST_CHECK(isfinite(lower.x) && isfinite(lower.y) && isfinite(lower.z));
+	SILK_TEST_CHECK(silk_geometry_sample_tights_support(
+		&profiles, &arch_offsets, &course_map, -pi, 1, 3.0f, &lower));
 	SILK_TEST_CHECK(isfinite(lower.x) && isfinite(lower.y) && isfinite(lower.z));
 	SILK_TEST_CHECK(silk_geometry_sample_tights_support(
 		&profiles, &arch_offsets, &course_map, 2.30f, 1, 3.225f, &seam));
@@ -872,13 +879,20 @@ static int silk_test_geometry_stocking_mesh_contains_cell(
 	size_t row,
 	size_t column)
 {
-	uint32_t first_index = (uint32_t)(
-		row * (SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) + column);
+	const size_t stride = (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u;
+	const uint32_t a = (uint32_t)(row * stride + column);
+	const uint32_t b = (uint32_t)((row + 1u) * stride + column);
+	const uint32_t expected[6] = {a, a + 1u, b + 1u, a, b + 1u, b};
 	size_t index;
 
 	for (index = 0u; index < mesh->index_count; index += 6u)
 	{
-		if (mesh->indices[index] == first_index)
+		if (mesh->indices[index] == expected[0] &&
+			mesh->indices[index + 1u] == expected[1] &&
+			mesh->indices[index + 2u] == expected[2] &&
+			mesh->indices[index + 3u] == expected[3] &&
+			mesh->indices[index + 4u] == expected[4] &&
+			mesh->indices[index + 5u] == expected[5])
 		{
 			return 1;
 		}
@@ -903,6 +917,46 @@ static int silk_test_geometry_stocking_mesh(void)
 	size_t index;
 	size_t row;
 	size_t column;
+	const size_t bridge_index_start = 102528u;
+	const size_t final_bridge_index_start = bridge_index_start +
+		(SILK_GEOMETRY_RISE_BAND_COUNT - 1u) *
+		(SILK_GEOMETRY_RISE_STATION_COUNT - 1u) * 6u;
+	uint32_t expected_right_bridge[6] = {
+		SILK_GEOMETRY_LEG_SADDLE_END_ROW * (SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) +
+			3u * SILK_GEOMETRY_LEG_GRID_COLUMNS / 8u,
+		(SILK_GEOMETRY_LEG_SADDLE_START_ROW + 1u) *
+			(SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) +
+			3u * SILK_GEOMETRY_LEG_GRID_COLUMNS / 8u - 1u,
+		(SILK_GEOMETRY_LEG_SADDLE_END_ROW - 1u) *
+			(SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) +
+			3u * SILK_GEOMETRY_LEG_GRID_COLUMNS / 8u,
+		(SILK_GEOMETRY_LEG_SADDLE_END_ROW - 1u) *
+			(SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) +
+			3u * SILK_GEOMETRY_LEG_GRID_COLUMNS / 8u,
+		(SILK_GEOMETRY_LEG_SADDLE_START_ROW + 1u) *
+			(SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) +
+			3u * SILK_GEOMETRY_LEG_GRID_COLUMNS / 8u - 1u,
+		(SILK_GEOMETRY_LEG_SADDLE_START_ROW + 1u) *
+			(SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) +
+			3u * SILK_GEOMETRY_LEG_GRID_COLUMNS / 8u - 2u};
+	uint32_t expected_left_bridge[6] = {
+		SILK_GEOMETRY_LEG_SADDLE_END_ROW * (SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) +
+			5u * SILK_GEOMETRY_LEG_GRID_COLUMNS / 8u,
+		(SILK_GEOMETRY_LEG_SADDLE_END_ROW - 1u) *
+			(SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) +
+			5u * SILK_GEOMETRY_LEG_GRID_COLUMNS / 8u,
+		(SILK_GEOMETRY_LEG_SADDLE_START_ROW + 1u) *
+			(SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) +
+			5u * SILK_GEOMETRY_LEG_GRID_COLUMNS / 8u + 1u,
+		(SILK_GEOMETRY_LEG_SADDLE_END_ROW - 1u) *
+			(SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) +
+			5u * SILK_GEOMETRY_LEG_GRID_COLUMNS / 8u,
+		(SILK_GEOMETRY_LEG_SADDLE_START_ROW + 1u) *
+			(SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) +
+			5u * SILK_GEOMETRY_LEG_GRID_COLUMNS / 8u + 2u,
+		(SILK_GEOMETRY_LEG_SADDLE_START_ROW + 1u) *
+			(SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) +
+			5u * SILK_GEOMETRY_LEG_GRID_COLUMNS / 8u + 1u};
 	uint32_t expected_indices[6] = {0u, 1u, 130u, 0u, 130u, 129u};
 
 	SILK_TEST_CHECK(silk_profile_initialize(&profiles));
@@ -936,13 +990,22 @@ static int silk_test_geometry_stocking_mesh(void)
 	SILK_TEST_CHECK(right_mesh.side == 1 && left_mesh.side == -1);
 	SILK_TEST_CHECK(right_mesh.vertex_count == 18189u);
 	SILK_TEST_CHECK(left_mesh.vertex_count == 18189u);
-	SILK_TEST_CHECK(right_mesh.index_count == 102528u);
-	SILK_TEST_CHECK(left_mesh.index_count == 102528u);
+	SILK_TEST_CHECK(right_mesh.index_count == bridge_index_start +
+		SILK_GEOMETRY_RISE_BRIDGE_INDEX_COUNT);
+	SILK_TEST_CHECK(left_mesh.index_count == bridge_index_start +
+		SILK_GEOMETRY_RISE_BRIDGE_INDEX_COUNT);
 
 	for (index = 0u; index < 6u; ++index)
 	{
 		SILK_TEST_CHECK(right_mesh.indices[index] == expected_indices[index]);
 		SILK_TEST_CHECK(left_mesh.indices[index] == expected_indices[index]);
+	}
+	for (index = 0u; index < 6u; ++index)
+	{
+		SILK_TEST_CHECK(right_mesh.indices[bridge_index_start + index] ==
+			expected_right_bridge[index]);
+		SILK_TEST_CHECK(left_mesh.indices[bridge_index_start + index] ==
+			expected_left_bridge[index]);
 	}
 
 	SILK_TEST_CHECK(silk_test_geometry_stocking_mesh_contains_cell(
@@ -991,17 +1054,29 @@ static int silk_test_geometry_stocking_mesh(void)
 	SILK_TEST_CHECK(silk_test_near(right_mesh.rest_positions[index].y, expected_point.y, 1.0e-6f));
 	SILK_TEST_CHECK(silk_test_near(right_mesh.rest_positions[index].z, expected_point.z, 1.0e-6f));
 
-	index = 115u * (SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) + 32u;
+	index = 128u * (SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) + 20u;
 	SILK_TEST_CHECK(right_mesh.rest_positions[index].x == 0.0f &&
 		right_mesh.rest_positions[index].y == 0.0f &&
 		right_mesh.rest_positions[index].z == 0.0f);
 	SILK_TEST_CHECK(right_mesh.rest_normals[index].x == 0.0f &&
 		right_mesh.rest_normals[index].y == 0.0f &&
 		right_mesh.rest_normals[index].z == 0.0f);
-	index = 115u * (SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) + 96u;
+	index = 128u * (SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) + 110u;
 	SILK_TEST_CHECK(left_mesh.rest_positions[index].x == 0.0f &&
 		left_mesh.rest_positions[index].y == 0.0f &&
 		left_mesh.rest_positions[index].z == 0.0f);
+	index = right_mesh.indices[final_bridge_index_start + 1u];
+	SILK_TEST_CHECK(right_mesh.rest_positions[index].x == 0.0f &&
+		isfinite(right_mesh.rest_positions[index].y) &&
+		isfinite(right_mesh.rest_positions[index].z));
+	SILK_TEST_CHECK(right_mesh.uvs[2u * index] == 0.375f &&
+		right_mesh.uvs[2u * index + 1u] == 1.0f);
+	index = left_mesh.indices[final_bridge_index_start + 2u];
+	SILK_TEST_CHECK(left_mesh.rest_positions[index].x == 0.0f &&
+		isfinite(left_mesh.rest_positions[index].y) &&
+		isfinite(left_mesh.rest_positions[index].z));
+	SILK_TEST_CHECK(left_mesh.uvs[2u * index] == 0.625f &&
+		left_mesh.uvs[2u * index + 1u] == 1.0f);
 
 	for (index = 0u; index < right_mesh.vertex_count; ++index)
 	{

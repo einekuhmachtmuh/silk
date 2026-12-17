@@ -205,3 +205,35 @@ WORK STATUS
 - 驗證限制：已透過 GitHub API 回讀程式、測試及文件；本次容器無法解析 github.com（`git clone` 回報 `Could not resolve host`），沒有取得本機工作樹，因此未執行 GCC／Clang、`make clean test`、ASan／UBSan、MSYS2 UCRT64 debug／release／clean build、PE import audit 或 Windows D3D11 runtime。1291 assertions PASS 仍是開工前人工基線，不是本次新 builder 的測試結果。
 - 未修改 Makefile、build script、人工 compile/debug logs、HLSL、CSO、textures、renderer 或 solver。沒有進行 HLSL optimization，未觸發 D3D_11_1_OPT_GUIDE gate。
 - 下一步先在可用 host／MSYS2 UCRT64 環境執行最新 branch 的 `make clean test`、debug／release／clean 與 PE import audit，核實新增 chart fixtures；修正任何編譯／數值差異後，再實作八條 rise bridge bands、canonical stitch graph／joined normals，之後才進入 pelvic saddle、briefs、skirt hull 與 scene integration。
+
+## 2026-12-18：修正 hosiery U seam 的 float-π 範圍拒絕
+
+- 開工前 HEAD 為 `5b9d0a15ca5dd16d1922cb82f16a92fbdc79eb12`，本地分支 `native-d3d11-dev`，初始工作樹乾淨。依 `WORK_PROMPT.txt` 規定順序讀取本地提示、報告、狀態與兩份人工 log，再依本工作需要讀取 Plan Stage 2、Detail §§3.4／3.9.4、SILK_REF §§12.2／14.4.1–14.4.3、命名／排版規則、stocking builder/support callers 及 `silk.html` 對應實際程式段。
+- 當前人工 `tests/compile.log` 記錄 `make clean test`、`scripts/build.sh debug` 與 `release` 都在 `tests/math_test.c:932` 的 `silk_geometry_build_stocking_mesh(..., side=1, ...)` 失敗；各 build script 在執行 test 後即停止，沒有完成應用程式編譯、package 或 PE audit。接著執行 `scripts/build.sh clean`。`tests/debug.log` 為空內容，沒有本輪 D3D runtime 記錄。這是本次修正前最新 log 狀態，兩份人工 log 均未修改。
+- 靜態檢查顯示 `legAzimuth` 在 U seam 回傳數學 `±π`，轉成 `float` 後可落在 double `±π` 範圍外；`silk_geometry_sample_tights_support` 原先以精確 double 邊界拒絕該合法端點。Stocking builder 的頂部 U seam 會經過此路徑，足以解釋 log 的失敗呼叫；修正尚待重跑確認。將輸入容許範圍限制在 π 的實際 float 表示誤差內，並在後續運算前夾回精確端點；其他超界值仍拒絕。
+- 在 `tests/math_test.c` 加入正、負 float-π support 取樣及 finite-output fixtures。更新 `geometry.h` API 註解、IMPLEMENT_DETAIL §3.4、IMPLEMENT_PLAN Stage 2 狀態、SILK_REF §12.2 測試索引，記錄該 failure 與待重跑狀態。
+- 沒有執行 build／test、ASan／UBSan 或 D3D runtime；`git diff --check` 已執行。故只能報告修改與靜態檢查，不能宣稱新的 API fixtures 或 stocking builder 已通過。`tests/compile.log` 的失敗仍是修正前人工紀錄，沒有覆蓋此修改。
+- 指定 GitHub `WORK_PROMPT.txt` 頁面無法由此環境瀏覽工具開啟；本地 `docs/WORK_PROMPT.txt` 已完整讀取並據以工作。未引用或搬入 foundation branch C/HLSL；沒有 shader 工作，未觸發 shader optimization gate。
+- 下一步：在 UCRT64 重跑 `make clean test` 與 debug／release／clean／PE audit，確認本修正及既有 chart fixtures；通過後再實作 `saddleSection` 所需 evaluator、八條 rise bridge bands、canonical stitch copies／adjacency／incident faces 與 joined normals。
+
+## 2026-12-18：hosiery saddle section 與八條 rise bridge bands
+
+- 開工前 HEAD 為 `5b9d0a15ca5dd16d1922cb82f16a92fbdc79eb12`。依 WORK_PROMPT 順序重新閱讀工作提示、LAST_WORK_REPORT、WORK_STATUS、兩份人工 logs，再核對 IMPLEMENT_PLAN Stage 2、IMPLEMENT_DETAIL §§3.4／3.9.3–3.9.4、SILK_REF §§12.2／14.4.1–14.4.3、命名／排版規則、C callers／tests 及本 branch `silk.html` 的 `tightsGeometry`、`saddleRail`、`saddleCrown`、`saddleNormal`、`saddleSection`。
+- 本次讀取的人工 `tests/compile.log` 記錄 `make clean test` 與 debug／release build 所執行測試均為 352,278 assertions PASS；debug／release app 均完成 package 與 PE import audit，未發現 MSYS2／MinGW runtime DLL，release application 與 tests 使用 `-O3`，最後執行 clean。`tests/debug.log` 記錄 D3D11 Feature Level 11_1、611 frames 及正常 renderer/window shutdown；`renderer.clear_present` 平均 16.4859 ms 是該局部 CPU scope，不能解讀為完整 frame time、GPU time 或 FPS。人工 logs 依規範信任且未修改；這些結果早於本輪 rise bridge source／fixture 修改，不涵蓋它們。
+- 在 `src/geometry.c` 加入依 HTML 的 saddle rail、finite-difference saddle normal、crown bow／relief 與 rise station evaluators；`silk_geometry_build_stocking_mesh` 依原始 station 順序生成每側八層 bridge bands、side-specific winding 及 UV，重用 cut region 的既有 chart slots。station UV／course 使用取整後的 `col/U`；cut 邊界 normal 差分遵照來源方向。每側仍有 18,189 slots；base chart 102,528 indices 加 2,400 bridge indices，最終 104,928 indices；橋接後統一計算 area-weighted normals、normal seam、bounds 與 rest wale。`SilkStockingMesh` header contract 已說明其包含 bridge bands，並把 owner 語意改為全部配置陣列。
+- `tests/math_test.c` 已更新每側 index count、精確比對 base cell topology，並加入左右 bridge 首 quad winding、位置／UV checks；原 cut-zero fixtures 改至橋接 slots 未佔用的位置。這些新 regression assertions 本輪未執行。
+- 更新 IMPLEMENT_DETAIL §3.4、IMPLEMENT_PLAN Stage 2 與 SILK_REF §12.2 的目前實作狀態、index counts 及驗收缺口；WORK_STATUS 追加本節；LAST_WORK_REPORT 完全改寫。保留舊 WORK_STATUS 歷史紀錄；未修改 `tests/compile.log`／`tests/debug.log`。
+- 靜態影響檢查涵蓋 stocking builder 的索引容量、normal／bounds／rest-wale 後處理、cut-zero vertices、API callers 與測試查詢；目前 `SilkStockingMesh` 僅由 geometry tests 呼叫，沒有 renderer／scene consumer 需調整。`git diff --check` 通過；本輪未執行 compiler、test suite、debug／release build、PE audit 或 D3D runtime，因此不得將橋接程式或新增 assertions 說成已通過驗證。
+- Rise bridge 使用本 branch HTML／SILK_REF 作語意依據，沒有引用／搬入 foundation C/HLSL；未修改 HLSL、shader、asset 或 renderer，沒有觸發 D3D_11_1_OPT_GUIDE gate。
+- 下一步：依最新工作樹在 MSYS2 UCRT64 執行 `make clean test`、debug／release／clean 及 PE import audit，檢查新的 104,928-index bridge fixtures；通過後再實作 canonical stitch representatives、copies、adjacency、incident faces 與 joined normals，之後才進入 pelvic saddle、briefs、skirt hull／rest geometry、colliders 和 scene integration。
+
+## 2026-12-18：rise bridge fixture 修正與 canonical stitch graph API
+
+- 開工時 HEAD 為 `5b9d0a15ca5dd16d1922cb82f16a92fbdc79eb12`、branch 為 `native-d3d11-dev`；工作樹已有 bridge、其文件及使用者更新的人工 logs 等未提交修改，本次在此基礎上續作，未清除或重寫 logs。
+- 最新人工 `tests/compile.log` 記錄 `make clean test`、`scripts/build.sh debug`、`release` 均在 `tests/math_test.c:1066` 的同一個 bridge-position assertion 失敗，之後執行 `scripts/build.sh clean`。測試失敗使 debug／release app compile、package 與 PE import audit 均未完成。依 log 真實內容，不採用舊報告所載 352,278 assertions PASS 作為目前結果。
+- `tests/debug.log` 以 CP950 解碼為「系統找不到指定的路徑。」；內容沒有 D3D initialization、Feature Level、frames 或 shutdown summary，因此無法確認新的 Windows runtime session。該人工 log 原檔未修改。
+- 對照 bridge band 生成順序，舊 assertion 取 `bridge_index_start` 的第一層（blend=1/8），卻將該點當作最終零位移側；已改用由 band count／station count 推得的最後一層起始 offset，保留 UV checks，並移除沒有獨立幾何依據的 y/z 非零要求。這是靜態語意修正，未重跑確認。
+- 在 `geometry.h/.c` 新增 `SilkRiseStitchGraph` 與 build／normal-update／destroy API。依 source left(-1) then right(+1) traversal，建立 position-key representatives、chart `rise_ids`、copies CSR、去重雙向 adjacency CSR 及 incident-face CSR；每個 joined node 累加其 incident face 未正規化 cross products，再 normalize 一次並同步 copies。normal-update API 接收 caller 的 current position／normal arrays，建圖時傳入 rest arrays。Graph 建置使用 temporary owner；配置或輸入失敗時保留 caller graph 與 mesh normals。該 API 尚未由 scene／solver 呼叫。
+- 同步更新 IMPLEMENT_DETAIL §3.4、IMPLEMENT_PLAN Stage 2／geometry acceptance 與 SILK_REF native quick index，記錄新增 API、未驗證狀態及最新人工 log 的實際失敗；保留既有歷史段落，不重複維護 source 公式。
+- 影響檢查依序追查 `SilkStockingMesh`／rise graph 宣告、定義、所有現有 callers、source `riseStitches`／`joinKnitNormals`、indices／faces 遍歷與文件狀態索引。Repository 目前沒有 graph 的 scene／solver consumer；本輪因此只提供幾何 owner/API，未宣稱完成 rise patch integration。沒有修改 HLSL、renderer、build scripts、Makefile 或人工 logs。
+- 本輪未執行編譯、測試、debug／release build、PE audit 或 D3D11 runtime；既有人工 logs 的 failure 發生在本輪 assertion correction／graph source 前，不能覆蓋本輪修改。未新增 graph-specific regression fixtures；下一步應在允許的測試工作中先重跑現有 UCRT `make clean test`／debug／release，處理新結果，再為 graph IDs、CSR ranges、adjacency、face lists、joined normals 與 failure atomicity 加 fixtures。

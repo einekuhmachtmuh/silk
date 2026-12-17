@@ -149,7 +149,10 @@ int silk_geometry_sample_tights_course(
 	int side,
 	SilkTightsCourse *result);
 
-/* Sample the source tightsSupport surface for the rise/upper-chart region. */
+/*
+ * Sample the source tightsSupport surface for the rise/upper-chart region.
+ * Float-rounded +/-pi endpoints are accepted and canonicalized to +/-pi.
+ */
 int silk_geometry_sample_tights_support(
 	const struct SilkProfileSet *profiles,
 	const SilkArchOffsetLookup *arch_offsets,
@@ -166,6 +169,13 @@ int silk_geometry_sample_tights_support(
 	((SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) * (SILK_GEOMETRY_LEG_GRID_ROWS + 1u))
 #define SILK_GEOMETRY_LEG_SADDLE_START_ROW 114u
 #define SILK_GEOMETRY_LEG_SADDLE_END_ROW 123u
+#define SILK_GEOMETRY_RISE_BAND_COUNT 8u
+#define SILK_GEOMETRY_INVALID_RISE_ID UINT32_MAX
+#define SILK_GEOMETRY_RISE_STATION_COUNT \
+	(2u * (SILK_GEOMETRY_LEG_SADDLE_END_ROW - SILK_GEOMETRY_LEG_SADDLE_START_ROW) + \
+		SILK_GEOMETRY_LEG_GRID_COLUMNS / 4u + 1u)
+#define SILK_GEOMETRY_RISE_BRIDGE_INDEX_COUNT \
+	(SILK_GEOMETRY_RISE_BAND_COUNT * (SILK_GEOMETRY_RISE_STATION_COUNT - 1u) * 6u)
 
 typedef struct SilkGeometryMesh
 {
@@ -195,6 +205,46 @@ typedef struct SilkStockingMesh
 	int side;
 } SilkStockingMesh;
 
+typedef struct SilkRiseStitchCopy
+{
+	uint32_t chart_index;
+	uint32_t vertex_index;
+} SilkRiseStitchCopy;
+
+typedef struct SilkRiseStitchFace
+{
+	uint32_t chart_index;
+	size_t index_offset;
+} SilkRiseStitchFace;
+
+typedef struct SilkRiseStitchNode
+{
+	SilkVec3 rest_position;
+	size_t copy_offset;
+	size_t copy_count;
+	size_t adjacent_offset;
+	size_t adjacent_count;
+	size_t face_offset;
+	size_t face_count;
+} SilkRiseStitchNode;
+
+typedef struct SilkRiseStitchGraph
+{
+	uint32_t *left_rise_ids;
+	uint32_t *right_rise_ids;
+	size_t left_vertex_count;
+	size_t right_vertex_count;
+	SilkRiseStitchNode *nodes;
+	size_t node_count;
+	size_t joined_stitch_count;
+	SilkRiseStitchCopy *copies;
+	size_t copy_count;
+	uint32_t *adjacent_ids;
+	size_t adjacent_count;
+	SilkRiseStitchFace *faces;
+	size_t face_count;
+} SilkRiseStitchGraph;
+
 /*
  * The destination must be zero-initialized (or previously destroyed).
  * Failure leaves it unchanged; successful output owns all four arrays.
@@ -208,8 +258,9 @@ int silk_geometry_build_leg_skin_mesh(
 void silk_geometry_destroy_mesh(SilkGeometryMesh *mesh);
 
 /*
+ * Build one side's rest chart and its eight source-mapped rise bridge bands.
  * The destination must be zero-initialized (or previously destroyed).
- * Success transfers ownership of all arrays; failure leaves it unchanged.
+ * Success transfers ownership of every allocated array; failure leaves it unchanged.
  */
 int silk_geometry_build_stocking_mesh(
 	const struct SilkProfileSet *profiles,
@@ -219,5 +270,35 @@ int silk_geometry_build_stocking_mesh(
 	SilkStockingMesh *result);
 
 void silk_geometry_destroy_stocking_mesh(SilkStockingMesh *mesh);
+
+/*
+ * Build source-quantized cross-chart rise identities and CSR topology.
+ * chart_index 0 is the side=-1 mesh; chart_index 1 is side=+1.
+ * Missing rise_ids entries use SILK_GEOMETRY_INVALID_RISE_ID. Node ranges
+ * address copies, adjacent_ids, and faces arrays respectively. The result
+ * must be zero-initialized or destroyed before reuse. On success, joined
+ * mesh copies receive their shared area-weighted normal; failure leaves both
+ * meshes and result unchanged.
+ */
+int silk_geometry_build_rise_stitch_graph(
+	SilkStockingMesh *left_mesh,
+	SilkStockingMesh *right_mesh,
+	SilkRiseStitchGraph *result);
+
+/*
+ * Recompute joined area-weighted normals from the supplied current positions.
+ * Only joined-copy slots are overwritten; output arrays are written after all
+ * inputs and sums are valid, so the caller can first compute chart-local data.
+ */
+int silk_geometry_update_rise_stitch_normals(
+	const SilkRiseStitchGraph *graph,
+	const SilkStockingMesh *left_mesh,
+	const SilkVec3 *left_positions,
+	SilkVec3 *left_normals,
+	const SilkStockingMesh *right_mesh,
+	const SilkVec3 *right_positions,
+	SilkVec3 *right_normals);
+
+void silk_geometry_destroy_rise_stitch_graph(SilkRiseStitchGraph *graph);
 
 #endif

@@ -1692,6 +1692,7 @@ int silk_geometry_sample_tights_support(
 	SilkVec3 temporary_result;
 	double theta = (double)theta_radians;
 	double height = (double)y;
+	double theta_tolerance = fabs((double)(float)SILK_GEOMETRY_PI - SILK_GEOMETRY_PI);
 	double cut_height;
 	double across_x;
 	double across_y;
@@ -1715,12 +1716,15 @@ int silk_geometry_sample_tights_support(
 		arch_offsets == NULL || arch_offsets->initialized != 1 ||
 		course_map == NULL || course_map->initialized != 1 ||
 		result == NULL || !silk_math_is_finite_float(theta_radians) ||
-		!silk_math_is_finite_float(y) || theta < -SILK_GEOMETRY_PI ||
-		theta > SILK_GEOMETRY_PI || (side != -1 && side != 1) ||
+		!silk_math_is_finite_float(y) ||
+		theta < -SILK_GEOMETRY_PI - theta_tolerance ||
+		theta > SILK_GEOMETRY_PI + theta_tolerance ||
+		(side != -1 && side != 1) ||
 		height < 2.94 || height > SILK_GEOMETRY_TIGHTS_TOP)
 	{
 		return 0;
 	}
+	theta = fmin(SILK_GEOMETRY_PI, fmax(-SILK_GEOMETRY_PI, theta));
 
 	leg_opening.landmark_x = silk_geometry_leg_opening_angles;
 	leg_opening.values = silk_geometry_leg_opening_heights;
@@ -2260,6 +2264,285 @@ void silk_geometry_destroy_stocking_mesh(SilkStockingMesh *mesh)
 	memset(mesh, 0, sizeof(*mesh));
 }
 
+typedef struct SilkSaddleSection
+{
+	double normal_y;
+	double normal_z;
+	double bow;
+	double width;
+	double relief;
+	SilkVec3 left_rail;
+	SilkVec3 right_rail;
+} SilkSaddleSection;
+
+typedef struct SilkRiseStation
+{
+	size_t edge_index;
+	double u;
+	double v;
+	double normal_y;
+	double normal_z;
+	double bow;
+} SilkRiseStation;
+
+static int silk_geometry_sample_saddle_rail(
+	const struct SilkProfileSet *profiles,
+	const SilkArchOffsetLookup *arch_offsets,
+	double theta,
+	double y,
+	int side,
+	SilkVec3 *result)
+{
+	double u;
+	double v;
+
+	if (profiles == NULL || arch_offsets == NULL || result == NULL ||
+		!isfinite(theta) || !isfinite(y) ||
+		(side != -1 && side != 1) ||
+		fabs(y / SILK_GEOMETRY_TORSO_HEIGHT) > (double)FLT_MAX)
+	{
+		return 0;
+	}
+
+	u = 0.5 + atan2((double)side * cos(theta), sin(theta)) / SILK_GEOMETRY_TAU;
+	v = y / SILK_GEOMETRY_TORSO_HEIGHT;
+	if (!isfinite(u) || !isfinite(v) || fabs(u) > (double)FLT_MAX ||
+		fabs(v) > (double)FLT_MAX)
+	{
+		return 0;
+	}
+
+	return silk_geometry_sample_leg_point(
+		profiles, arch_offsets, (float)u, (float)v, side, 0.0f, result);
+}
+
+static int silk_geometry_sample_saddle_section(
+	const struct SilkProfileSet *profiles,
+	const SilkArchOffsetLookup *arch_offsets,
+	const SilkTightsCourseMap *course_map,
+	double theta,
+	double y,
+	SilkSaddleSection *result)
+{
+	const double saddle_angle = 0.75 * SILK_GEOMETRY_PI;
+	const double normal_delta = 0.0015;
+	const double crown_delta = 0.001;
+	SilkCurveView leg_opening;
+	SilkSaddleSection section;
+	SilkVec3 along_before;
+	SilkVec3 along_after;
+	SilkVec3 across_before;
+	SilkVec3 across_after;
+	SilkVec3 up_before;
+	SilkVec3 up_after;
+	double angle;
+	double cut_height;
+	double front;
+	double along_y;
+	double along_z;
+	double tangent_length;
+	double u;
+	double across_x;
+	double across_y;
+	double across_z;
+	double up_x;
+	double up_y;
+	double up_z;
+	double normal_x;
+	double normal_y;
+	double normal_z;
+	double slope;
+	double limit;
+	double y_before;
+	double y_after;
+
+	if (profiles == NULL || arch_offsets == NULL || course_map == NULL ||
+		course_map->initialized != 1 || result == NULL ||
+		!isfinite(theta) || !isfinite(y) || fabs(y) > (double)FLT_MAX)
+	{
+		return 0;
+	}
+
+	leg_opening.landmark_x = silk_geometry_leg_opening_angles;
+	leg_opening.values = silk_geometry_leg_opening_heights;
+	leg_opening.slopes = course_map->opening_slopes;
+	leg_opening.point_count = SILK_GEOMETRY_LEG_OPENING_POINT_COUNT;
+	leg_opening.column_count = 1u;
+
+	if (!silk_geometry_sample_leg_cut_height(&leg_opening, theta, &cut_height))
+	{
+		return 0;
+	}
+
+	angle = fabs(atan2(sin(theta), cos(theta)));
+	if (angle >= saddle_angle - 0.00001 && fabs(y - cut_height) < 0.0002)
+	{
+		double before_cut;
+		double after_cut;
+
+		if (!silk_geometry_sample_leg_cut_height(
+				&leg_opening, theta - normal_delta, &before_cut) ||
+			!silk_geometry_sample_leg_cut_height(
+				&leg_opening, theta + normal_delta, &after_cut) ||
+			!silk_geometry_sample_saddle_rail(
+				profiles, arch_offsets, theta + normal_delta, after_cut, 1, &along_before) ||
+			!silk_geometry_sample_saddle_rail(
+				profiles, arch_offsets, theta - normal_delta, before_cut, 1, &along_after))
+		{
+			return 0;
+		}
+	}
+	else
+	{
+		front = sin(theta) > 0.0 ? 1.0 : -1.0;
+		y_before = y - normal_delta * front;
+		y_after = y + normal_delta * front;
+		if (!silk_geometry_sample_saddle_rail(
+				profiles, arch_offsets, theta, y_before, 1, &along_before) ||
+			!silk_geometry_sample_saddle_rail(
+				profiles, arch_offsets, theta, y_after, 1, &along_after))
+		{
+			return 0;
+		}
+	}
+
+	along_y = (double)along_before.y - (double)along_after.y;
+	along_z = (double)along_before.z - (double)along_after.z;
+	tangent_length = hypot(along_y, along_z);
+	if (!isfinite(tangent_length))
+	{
+		return 0;
+	}
+	if (tangent_length > 0.0)
+	{
+		section.normal_y = along_z / tangent_length;
+		section.normal_z = -along_y / tangent_length;
+	}
+	else
+	{
+		section.normal_y = 0.0;
+		section.normal_z = 0.0;
+	}
+
+	if (!silk_geometry_sample_saddle_rail(
+			profiles, arch_offsets, theta, y, -1, &section.left_rail) ||
+		!silk_geometry_sample_saddle_rail(
+			profiles, arch_offsets, theta, y, 1, &section.right_rail))
+	{
+		return 0;
+	}
+	section.width = (double)section.right_rail.x - (double)section.left_rail.x;
+	if (!isfinite(section.width))
+	{
+		return 0;
+	}
+
+	u = 0.5 + atan2(cos(theta), sin(theta)) / SILK_GEOMETRY_TAU;
+	y_before = (y - crown_delta) / SILK_GEOMETRY_TORSO_HEIGHT;
+	y_after = (y + crown_delta) / SILK_GEOMETRY_TORSO_HEIGHT;
+	if (!silk_geometry_sample_leg_point(
+			profiles, arch_offsets, (float)(u + crown_delta),
+			(float)(y / SILK_GEOMETRY_TORSO_HEIGHT), 1, 0.0f, &across_after) ||
+		!silk_geometry_sample_leg_point(
+			profiles, arch_offsets, (float)(u - crown_delta),
+			(float)(y / SILK_GEOMETRY_TORSO_HEIGHT), 1, 0.0f, &across_before) ||
+		!silk_geometry_sample_leg_point(
+			profiles, arch_offsets, (float)u, (float)y_after, 1, 0.0f, &up_after) ||
+		!silk_geometry_sample_leg_point(
+			profiles, arch_offsets, (float)u, (float)y_before, 1, 0.0f, &up_before))
+	{
+		return 0;
+	}
+
+	across_x = (double)across_after.x - (double)across_before.x;
+	across_y = (double)across_after.y - (double)across_before.y;
+	across_z = (double)across_after.z - (double)across_before.z;
+	up_x = (double)up_after.x - (double)up_before.x;
+	up_y = (double)up_after.y - (double)up_before.y;
+	up_z = (double)up_after.z - (double)up_before.z;
+	normal_x = across_y * up_z - across_z * up_y;
+	normal_y = across_z * up_x - across_x * up_z;
+	normal_z = across_x * up_y - across_y * up_x;
+	if (!silk_geometry_normalize_components(&normal_x, &normal_y, &normal_z))
+	{
+		return 0;
+	}
+
+	slope = normal_x / fmax(0.20,
+		normal_y * section.normal_y + normal_z * section.normal_z);
+	limit = 0.62 + (0.24 - 0.62) *
+		silk_geometry_smooth(-0.58, 0.48, section.normal_z) +
+		0.56 * silk_geometry_gaussian(section.normal_z, 0.0, 0.43);
+	section.bow = 0.25 * section.width * limit * tanh(slope / limit);
+	section.relief = 0.008 * silk_geometry_smooth(0.022, 0.087, section.width) *
+		silk_geometry_smooth(-0.17, -0.030, (double)section.left_rail.z) *
+		(1.0 - silk_geometry_smooth(3.29, 3.51, (double)section.left_rail.y));
+	if (!isfinite(section.normal_y) || !isfinite(section.normal_z) ||
+		!isfinite(section.bow) || !isfinite(section.relief))
+	{
+		return 0;
+	}
+
+	*result = section;
+	return 1;
+}
+
+static int silk_geometry_build_rise_station(
+	const struct SilkProfileSet *profiles,
+	const SilkArchOffsetLookup *arch_offsets,
+	const SilkTightsCourseMap *course_map,
+	int side,
+	double theta,
+	size_t row,
+	SilkRiseStation *result)
+{
+	const double u = 0.5 + atan2((double)side * cos(theta), sin(theta)) /
+		SILK_GEOMETRY_TAU;
+	const double v = (double)row / (double)SILK_GEOMETRY_LEG_GRID_ROWS;
+	const size_t stride = (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u;
+	double scaled_column;
+	size_t column;
+	SilkTightsCourse course;
+	SilkSaddleSection section;
+	SilkRiseStation station;
+
+	if (profiles == NULL || arch_offsets == NULL || course_map == NULL ||
+		result == NULL || !isfinite(u) || !isfinite(v) ||
+		u < 0.0 || u > 1.0 || row > SILK_GEOMETRY_LEG_GRID_ROWS ||
+		(side != -1 && side != 1))
+	{
+		return 0;
+	}
+
+	scaled_column = u * (double)SILK_GEOMETRY_LEG_GRID_COLUMNS;
+	if (!isfinite(scaled_column) || scaled_column < 0.0 ||
+		scaled_column > (double)SILK_GEOMETRY_LEG_GRID_COLUMNS)
+	{
+		return 0;
+	}
+	column = (size_t)floor(scaled_column + 0.5);
+	if (!silk_geometry_sample_tights_course(
+			course_map,
+			(float)((double)column / (double)SILK_GEOMETRY_LEG_GRID_COLUMNS),
+			(float)v,
+			side,
+			&course) ||
+		!silk_geometry_sample_saddle_section(
+			profiles, arch_offsets, course_map, theta, (double)course.height, &section))
+	{
+		return 0;
+	}
+
+	station.edge_index = row * stride + column;
+	station.u = (double)column / (double)SILK_GEOMETRY_LEG_GRID_COLUMNS;
+	station.v = v;
+	station.normal_y = section.normal_y;
+	station.normal_z = section.normal_z;
+	station.bow = section.bow;
+	*result = station;
+	return 1;
+}
+
 int silk_geometry_build_stocking_mesh(
 	const struct SilkProfileSet *profiles,
 	const SilkArchOffsetLookup *arch_offsets,
@@ -2408,6 +2691,173 @@ int silk_geometry_build_stocking_mesh(
 			temporary_mesh.indices[index_count++] = (uint32_t)b;
 		}
 	}
+
+	{
+		const double saddle_angle = 0.75 * SILK_GEOMETRY_PI;
+		const size_t station_count = (size_t)SILK_GEOMETRY_RISE_STATION_COUNT;
+		const size_t bridge_index_count =
+			(size_t)SILK_GEOMETRY_RISE_BRIDGE_INDEX_COUNT;
+		const size_t spare_columns =
+			(size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS / 4u - 1u;
+		SilkRiseStation stations[SILK_GEOMETRY_RISE_STATION_COUNT];
+		uint32_t previous[SILK_GEOMETRY_RISE_STATION_COUNT];
+		uint32_t current[SILK_GEOMETRY_RISE_STATION_COUNT];
+		size_t station_index = 0u;
+		size_t slot = 0u;
+		size_t band_index;
+		size_t front_column;
+
+		for (row_index = SILK_GEOMETRY_LEG_SADDLE_END_ROW;
+			row_index > SILK_GEOMETRY_LEG_SADDLE_START_ROW;
+			--row_index)
+		{
+			if (station_index >= station_count || !silk_geometry_build_rise_station(
+					profiles, arch_offsets, course_map, side, saddle_angle,
+					row_index, &stations[station_index]))
+			{
+				goto failure;
+			}
+			++station_index;
+		}
+
+		for (row_index = 0u;
+			row_index <= (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS / 4u;
+			++row_index)
+		{
+			double theta = saddle_angle +
+				(SILK_GEOMETRY_TAU - 2.0 * saddle_angle) *
+				(double)row_index /
+				((double)SILK_GEOMETRY_LEG_GRID_COLUMNS / 4.0);
+
+			if (station_index >= station_count || !silk_geometry_build_rise_station(
+					profiles, arch_offsets, course_map, side, theta,
+					SILK_GEOMETRY_LEG_SADDLE_START_ROW, &stations[station_index]))
+			{
+				goto failure;
+			}
+			++station_index;
+		}
+
+		for (row_index = (size_t)SILK_GEOMETRY_LEG_SADDLE_START_ROW + 1u;
+			row_index <= (size_t)SILK_GEOMETRY_LEG_SADDLE_END_ROW;
+			++row_index)
+		{
+			if (station_index >= station_count || !silk_geometry_build_rise_station(
+					profiles, arch_offsets, course_map, side, -saddle_angle,
+					row_index, &stations[station_index]))
+			{
+				goto failure;
+			}
+			++station_index;
+		}
+
+		if (station_index != station_count || spare_columns == 0u ||
+			bridge_index_count > maximum_index_count ||
+			index_count > maximum_index_count - bridge_index_count)
+		{
+			goto failure;
+		}
+
+		front_column = (size_t)floor(
+			stations[0].u * (double)SILK_GEOMETRY_LEG_GRID_COLUMNS + 0.5);
+		for (row_index = 0u; row_index < station_count; ++row_index)
+		{
+			previous[row_index] = (uint32_t)stations[row_index].edge_index;
+		}
+
+		for (band_index = 1u;
+			band_index <= (size_t)SILK_GEOMETRY_RISE_BAND_COUNT;
+			++band_index)
+		{
+			double blend = (double)band_index /
+				(double)SILK_GEOMETRY_RISE_BAND_COUNT;
+			for (station_index = 0u; station_index < station_count; ++station_index)
+			{
+				const SilkRiseStation *station = &stations[station_index];
+				int column = (int)front_column - side *
+					(int)(1u + slot % spare_columns);
+				size_t bridge_row = (size_t)SILK_GEOMETRY_LEG_SADDLE_START_ROW +
+					1u + slot / spare_columns;
+				size_t vertex_index;
+				SilkVec3 point;
+				double bend;
+				double seam_u;
+				double u;
+				double v;
+
+				if (column < 0 || column > (int)SILK_GEOMETRY_LEG_GRID_COLUMNS ||
+					bridge_row > (size_t)SILK_GEOMETRY_LEG_GRID_ROWS ||
+					station->edge_index >= temporary_mesh.vertex_count)
+				{
+					goto failure;
+				}
+
+				vertex_index = bridge_row * stride + (size_t)column;
+				point = temporary_mesh.rest_positions[station->edge_index];
+				bend = 0.20 * station->bow * blend * (2.0 - blend);
+				point.x = (float)((double)point.x * (1.0 - blend));
+				point.y = (float)((double)point.y + station->normal_y * bend);
+				point.z = (float)((double)point.z + station->normal_z * bend);
+				if (!silk_geometry_valid_point(point))
+				{
+					goto failure;
+				}
+
+				seam_u = stations[0].u +
+					(stations[station_count - 1u].u - stations[0].u) *
+					(double)station_index / (double)(station_count - 1u);
+				u = station->u + (seam_u - station->u) * blend;
+				v = station->v + (1.0 - station->v) * blend;
+				if (!isfinite(u) || !isfinite(v) || u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0)
+				{
+					goto failure;
+				}
+
+				temporary_mesh.rest_positions[vertex_index] = point;
+				temporary_mesh.uvs[2u * vertex_index] = (float)u;
+				temporary_mesh.uvs[2u * vertex_index + 1u] = (float)v;
+				current[station_index] = (uint32_t)vertex_index;
+				++slot;
+
+				if (station_index > 0u)
+				{
+					uint32_t a = previous[station_index - 1u];
+					uint32_t b = previous[station_index];
+					uint32_t c = current[station_index - 1u];
+					uint32_t d = current[station_index];
+
+					if (index_count > maximum_index_count - 6u)
+					{
+						goto failure;
+					}
+
+					if (side > 0)
+					{
+						temporary_mesh.indices[index_count++] = a;
+						temporary_mesh.indices[index_count++] = c;
+						temporary_mesh.indices[index_count++] = b;
+						temporary_mesh.indices[index_count++] = b;
+						temporary_mesh.indices[index_count++] = c;
+						temporary_mesh.indices[index_count++] = d;
+					}
+					else
+					{
+						temporary_mesh.indices[index_count++] = a;
+						temporary_mesh.indices[index_count++] = b;
+						temporary_mesh.indices[index_count++] = c;
+						temporary_mesh.indices[index_count++] = b;
+						temporary_mesh.indices[index_count++] = d;
+						temporary_mesh.indices[index_count++] = c;
+					}
+				}
+			}
+
+			for (row_index = 0u; row_index < station_count; ++row_index)
+			{
+				previous[row_index] = current[row_index];
+			}
+		}
+	}
 	temporary_mesh.index_count = index_count;
 
 	normal_view.positions = temporary_mesh.rest_positions;
@@ -2501,5 +2951,779 @@ int silk_geometry_build_stocking_mesh(
 
 failure:
 	silk_geometry_destroy_stocking_mesh(&temporary_mesh);
+	return 0;
+}
+
+typedef struct SilkRisePositionEntry
+{
+	double x;
+	double y;
+	double z;
+	uint32_t node_id;
+	int occupied;
+} SilkRisePositionEntry;
+
+typedef struct SilkRiseEdgeEntry
+{
+	uint64_t key;
+	int occupied;
+} SilkRiseEdgeEntry;
+
+typedef struct SilkRiseDirectedEdge
+{
+	uint32_t source_id;
+	uint32_t destination_id;
+} SilkRiseDirectedEdge;
+
+typedef struct SilkRiseCopySequence
+{
+	uint32_t chart_index;
+	uint32_t vertex_index;
+	uint32_t node_id;
+} SilkRiseCopySequence;
+
+typedef struct SilkRiseNormalSum
+{
+	double x;
+	double y;
+	double z;
+} SilkRiseNormalSum;
+
+static void *silk_geometry_allocate_array(size_t count, size_t element_size, int clear)
+{
+	if (count == 0u || element_size == 0u || count > SIZE_MAX / element_size)
+	{
+		return NULL;
+	}
+
+	return clear ? calloc(count, element_size) : malloc(count * element_size);
+}
+
+static size_t silk_geometry_hash_capacity(size_t item_count)
+{
+	size_t required_count;
+	size_t capacity = 8u;
+
+	if (item_count == 0u || item_count > SIZE_MAX / 2u)
+	{
+		return 0u;
+	}
+	required_count = item_count * 2u;
+	while (capacity < required_count)
+	{
+		if (capacity > SIZE_MAX / 2u)
+		{
+			return 0u;
+		}
+		capacity *= 2u;
+	}
+	return capacity;
+}
+
+static uint64_t silk_geometry_hash_u64(uint64_t value)
+{
+	value ^= value >> 30;
+	value *= UINT64_C(0xbf58476d1ce4e5b9);
+	value ^= value >> 27;
+	value *= UINT64_C(0x94d049bb133111eb);
+	value ^= value >> 31;
+	return value;
+}
+
+static uint64_t silk_geometry_hash_rise_position(double x, double y, double z)
+{
+	double components[3] = {x, y, z};
+	uint64_t hash = UINT64_C(0xcbf29ce484222325);
+	size_t component_index;
+
+	for (component_index = 0u; component_index < 3u; ++component_index)
+	{
+		unsigned char representation[sizeof(double)];
+		size_t byte_index;
+		if (components[component_index] == 0.0)
+		{
+			components[component_index] = 0.0;
+		}
+		memcpy(representation, &components[component_index], sizeof(representation));
+		for (byte_index = 0u; byte_index < sizeof(representation); ++byte_index)
+		{
+			hash ^= (uint64_t)representation[byte_index];
+			hash *= UINT64_C(0x100000001b3);
+		}
+	}
+	return silk_geometry_hash_u64(hash);
+}
+
+static int silk_geometry_round_rise_key(float value, double *result)
+{
+	double rounded;
+
+	if (result == NULL || !silk_math_is_finite_float(value))
+	{
+		return 0;
+	}
+	/* Match JavaScript Math.round, including its asymmetric negative half ties. */
+	rounded = floor((double)value * 100000.0 + 0.5);
+	if (!isfinite(rounded))
+	{
+		return 0;
+	}
+	*result = rounded == 0.0 ? 0.0 : rounded;
+	return 1;
+}
+
+static int silk_geometry_rise_stitch_vertex(
+	SilkStockingMesh *const meshes[2],
+	SilkRiseStitchGraph *graph,
+	SilkRisePositionEntry *position_table,
+	size_t position_capacity,
+	SilkRiseCopySequence *copy_sequence,
+	size_t *copy_sequence_count,
+	uint32_t chart_index,
+	uint32_t vertex_index,
+	uint32_t *node_id)
+{
+	SilkStockingMesh *mesh = meshes[chart_index];
+	uint32_t *rise_ids = chart_index == 0u ? graph->left_rise_ids : graph->right_rise_ids;
+	SilkVec3 position = mesh->rest_positions[vertex_index];
+	double key_x;
+	double key_y;
+	double key_z;
+	size_t slot;
+
+	if ((double)position.y < 2.0)
+	{
+		*node_id = SILK_GEOMETRY_INVALID_RISE_ID;
+		return 1;
+	}
+	if (rise_ids[vertex_index] != UINT32_MAX)
+	{
+		*node_id = rise_ids[vertex_index];
+		return 1;
+	}
+	if (!silk_geometry_round_rise_key(position.x, &key_x) ||
+		!silk_geometry_round_rise_key(position.y, &key_y) ||
+		!silk_geometry_round_rise_key(position.z, &key_z))
+	{
+		return 0;
+	}
+
+	slot = (size_t)(silk_geometry_hash_rise_position(key_x, key_y, key_z) &
+		(uint64_t)(position_capacity - 1u));
+	while (position_table[slot].occupied)
+	{
+		SilkRisePositionEntry *entry = &position_table[slot];
+		if (entry->x == key_x && entry->y == key_y && entry->z == key_z)
+		{
+			*node_id = entry->node_id;
+			break;
+		}
+		slot = (slot + 1u) & (position_capacity - 1u);
+	}
+	if (!position_table[slot].occupied)
+	{
+		SilkRiseStitchNode *node;
+		if (graph->node_count >= UINT32_MAX ||
+			*copy_sequence_count >= mesh[0].vertex_count + mesh[1].vertex_count)
+		{
+			return 0;
+		}
+		*node_id = (uint32_t)graph->node_count++;
+		node = &graph->nodes[*node_id];
+		node->rest_position = position;
+		position_table[slot].x = key_x;
+		position_table[slot].y = key_y;
+		position_table[slot].z = key_z;
+		position_table[slot].node_id = *node_id;
+		position_table[slot].occupied = 1;
+	}
+
+	if (*copy_sequence_count >= mesh[0].vertex_count + mesh[1].vertex_count ||
+		graph->nodes[*node_id].copy_count == SIZE_MAX)
+	{
+		return 0;
+	}
+	++graph->nodes[*node_id].copy_count;
+	copy_sequence[*copy_sequence_count].chart_index = chart_index;
+	copy_sequence[*copy_sequence_count].vertex_index = vertex_index;
+	copy_sequence[*copy_sequence_count].node_id = *node_id;
+	++*copy_sequence_count;
+	rise_ids[vertex_index] = *node_id;
+	return 1;
+}
+
+static int silk_geometry_rise_add_edge(
+	SilkRiseStitchGraph *graph,
+	SilkRiseEdgeEntry *edge_table,
+	size_t edge_capacity,
+	SilkRiseDirectedEdge *directed_edges,
+	size_t directed_edge_limit,
+	size_t *directed_edge_count,
+	uint32_t first_id,
+	uint32_t second_id)
+{
+	uint32_t low_id;
+	uint32_t high_id;
+	uint64_t key;
+	size_t slot;
+
+	if (first_id == UINT32_MAX || second_id == UINT32_MAX || first_id == second_id)
+	{
+		return 1;
+	}
+	low_id = first_id < second_id ? first_id : second_id;
+	high_id = first_id < second_id ? second_id : first_id;
+	key = ((uint64_t)low_id << 32) | (uint64_t)high_id;
+	slot = (size_t)(silk_geometry_hash_u64(key) & (uint64_t)(edge_capacity - 1u));
+	while (edge_table[slot].occupied)
+	{
+		if (edge_table[slot].key == key)
+		{
+			return 1;
+		}
+		slot = (slot + 1u) & (edge_capacity - 1u);
+	}
+	if (*directed_edge_count > directed_edge_limit - 2u ||
+		graph->nodes[first_id].adjacent_count == SIZE_MAX ||
+		graph->nodes[second_id].adjacent_count == SIZE_MAX)
+	{
+		return 0;
+	}
+	edge_table[slot].key = key;
+	edge_table[slot].occupied = 1;
+	directed_edges[*directed_edge_count].source_id = first_id;
+	directed_edges[*directed_edge_count].destination_id = second_id;
+	++*directed_edge_count;
+	directed_edges[*directed_edge_count].source_id = second_id;
+	directed_edges[*directed_edge_count].destination_id = first_id;
+	++*directed_edge_count;
+	++graph->nodes[first_id].adjacent_count;
+	++graph->nodes[second_id].adjacent_count;
+	return 1;
+}
+
+static int silk_geometry_rise_graph_is_empty(const SilkRiseStitchGraph *graph)
+{
+	return graph != NULL &&
+		graph->left_rise_ids == NULL &&
+		graph->right_rise_ids == NULL &&
+		graph->left_vertex_count == 0u &&
+		graph->right_vertex_count == 0u &&
+		graph->nodes == NULL &&
+		graph->node_count == 0u &&
+		graph->joined_stitch_count == 0u &&
+		graph->copies == NULL &&
+		graph->copy_count == 0u &&
+		graph->adjacent_ids == NULL &&
+		graph->adjacent_count == 0u &&
+		graph->faces == NULL &&
+		graph->face_count == 0u;
+}
+
+void silk_geometry_destroy_rise_stitch_graph(SilkRiseStitchGraph *graph)
+{
+	if (graph == NULL)
+	{
+		return;
+	}
+	free(graph->left_rise_ids);
+	free(graph->right_rise_ids);
+	free(graph->nodes);
+	free(graph->copies);
+	free(graph->adjacent_ids);
+	free(graph->faces);
+	memset(graph, 0, sizeof(*graph));
+}
+
+int silk_geometry_update_rise_stitch_normals(
+	const SilkRiseStitchGraph *graph,
+	const SilkStockingMesh *left_mesh,
+	const SilkVec3 *left_positions,
+	SilkVec3 *left_normals,
+	const SilkStockingMesh *right_mesh,
+	const SilkVec3 *right_positions,
+	SilkVec3 *right_normals)
+{
+	const SilkStockingMesh *meshes[2] = {left_mesh, right_mesh};
+	const SilkVec3 *positions[2] = {left_positions, right_positions};
+	SilkVec3 *normals[2] = {left_normals, right_normals};
+	SilkRiseNormalSum *normal_sums = NULL;
+	SilkVec3 *joined_normals = NULL;
+	size_t node_index;
+
+	if (graph == NULL || left_mesh == NULL || right_mesh == NULL ||
+		left_positions == NULL || right_positions == NULL ||
+		left_normals == NULL || right_normals == NULL ||
+		graph->left_rise_ids == NULL || graph->right_rise_ids == NULL ||
+		graph->left_vertex_count != left_mesh->vertex_count ||
+		graph->right_vertex_count != right_mesh->vertex_count ||
+		left_mesh->side != -1 || right_mesh->side != 1 ||
+		left_mesh->indices == NULL || right_mesh->indices == NULL ||
+		(graph->node_count > 0u && graph->nodes == NULL) ||
+		(graph->copy_count > 0u && graph->copies == NULL) ||
+		(graph->face_count > 0u && graph->faces == NULL))
+	{
+		return 0;
+	}
+	if (graph->node_count == 0u)
+	{
+		return 1;
+	}
+	normal_sums = (SilkRiseNormalSum *)silk_geometry_allocate_array(
+		graph->node_count, sizeof(*normal_sums), 1);
+	joined_normals = (SilkVec3 *)silk_geometry_allocate_array(
+		graph->node_count, sizeof(*joined_normals), 1);
+	if (normal_sums == NULL || joined_normals == NULL)
+	{
+		goto failure;
+	}
+
+	for (node_index = 0u; node_index < graph->node_count; ++node_index)
+	{
+		const SilkRiseStitchNode *node = &graph->nodes[node_index];
+		size_t face_index;
+		size_t copy_index;
+		double length;
+
+		if (node->copy_offset > graph->copy_count ||
+			node->copy_count > graph->copy_count - node->copy_offset ||
+			node->face_offset > graph->face_count ||
+			node->face_count > graph->face_count - node->face_offset)
+		{
+			goto failure;
+		}
+		if (node->copy_count < 2u)
+		{
+			continue;
+		}
+		for (face_index = 0u; face_index < node->face_count; ++face_index)
+		{
+			SilkRiseStitchFace face = graph->faces[node->face_offset + face_index];
+			const SilkStockingMesh *mesh;
+			uint32_t index_a;
+			uint32_t index_b;
+			uint32_t index_c;
+			SilkVec3 point_a;
+			SilkVec3 point_b;
+			SilkVec3 point_c;
+			double edge_ab_x;
+			double edge_ab_y;
+			double edge_ab_z;
+			double edge_ac_x;
+			double edge_ac_y;
+			double edge_ac_z;
+
+			if (face.chart_index > 1u)
+			{
+				goto failure;
+			}
+			mesh = meshes[face.chart_index];
+			if (face.index_offset > mesh->index_count ||
+				mesh->index_count - face.index_offset < 3u)
+			{
+				goto failure;
+			}
+			index_a = mesh->indices[face.index_offset];
+			index_b = mesh->indices[face.index_offset + 1u];
+			index_c = mesh->indices[face.index_offset + 2u];
+			if ((size_t)index_a >= mesh->vertex_count ||
+				(size_t)index_b >= mesh->vertex_count ||
+				(size_t)index_c >= mesh->vertex_count)
+			{
+				goto failure;
+			}
+			point_a = positions[face.chart_index][index_a];
+			point_b = positions[face.chart_index][index_b];
+			point_c = positions[face.chart_index][index_c];
+			edge_ab_x = (double)point_b.x - (double)point_a.x;
+			edge_ab_y = (double)point_b.y - (double)point_a.y;
+			edge_ab_z = (double)point_b.z - (double)point_a.z;
+			edge_ac_x = (double)point_c.x - (double)point_a.x;
+			edge_ac_y = (double)point_c.y - (double)point_a.y;
+			edge_ac_z = (double)point_c.z - (double)point_a.z;
+			normal_sums[node_index].x += edge_ab_y * edge_ac_z - edge_ab_z * edge_ac_y;
+			normal_sums[node_index].y += edge_ab_z * edge_ac_x - edge_ab_x * edge_ac_z;
+			normal_sums[node_index].z += edge_ab_x * edge_ac_y - edge_ab_y * edge_ac_x;
+		}
+		length = hypot(hypot(
+			normal_sums[node_index].x,
+			normal_sums[node_index].y),
+			normal_sums[node_index].z);
+		if (!isfinite(length))
+		{
+			goto failure;
+		}
+		if (length > 0.0)
+		{
+			joined_normals[node_index].x = (float)(normal_sums[node_index].x / length);
+			joined_normals[node_index].y = (float)(normal_sums[node_index].y / length);
+			joined_normals[node_index].z = (float)(normal_sums[node_index].z / length);
+		}
+		if (!silk_math_is_finite_float(joined_normals[node_index].x) ||
+			!silk_math_is_finite_float(joined_normals[node_index].y) ||
+			!silk_math_is_finite_float(joined_normals[node_index].z))
+		{
+			goto failure;
+		}
+		for (copy_index = 0u; copy_index < node->copy_count; ++copy_index)
+		{
+			SilkRiseStitchCopy copy = graph->copies[node->copy_offset + copy_index];
+			if (copy.chart_index > 1u ||
+				(size_t)copy.vertex_index >= meshes[copy.chart_index]->vertex_count)
+			{
+				goto failure;
+			}
+		}
+	}
+
+	for (node_index = 0u; node_index < graph->node_count; ++node_index)
+	{
+		const SilkRiseStitchNode *node = &graph->nodes[node_index];
+		size_t copy_index;
+		if (node->copy_count < 2u)
+		{
+			continue;
+		}
+		for (copy_index = 0u; copy_index < node->copy_count; ++copy_index)
+		{
+			SilkRiseStitchCopy copy = graph->copies[node->copy_offset + copy_index];
+			normals[copy.chart_index][copy.vertex_index] = joined_normals[node_index];
+		}
+	}
+	free(normal_sums);
+	free(joined_normals);
+	return 1;
+
+failure:
+	free(normal_sums);
+	free(joined_normals);
+	return 0;
+}
+
+int silk_geometry_build_rise_stitch_graph(
+	SilkStockingMesh *left_mesh,
+	SilkStockingMesh *right_mesh,
+	SilkRiseStitchGraph *result)
+{
+	SilkStockingMesh *meshes[2] = {left_mesh, right_mesh};
+	SilkRiseStitchGraph temporary_graph = {0};
+	SilkRisePositionEntry *position_table = NULL;
+	SilkRiseEdgeEntry *edge_table = NULL;
+	SilkRiseDirectedEdge *directed_edges = NULL;
+	SilkRiseCopySequence *copy_sequence = NULL;
+	size_t *copy_cursors = NULL;
+	size_t *adjacent_cursors = NULL;
+	size_t *face_cursors = NULL;
+	size_t total_vertex_count;
+	size_t total_index_count;
+	size_t position_capacity;
+	size_t edge_capacity;
+	size_t directed_edge_limit;
+	size_t directed_edge_count = 0u;
+	size_t copy_sequence_count = 0u;
+	size_t chart_index;
+	size_t node_index;
+	size_t face_count = 0u;
+
+	if (left_mesh == NULL || right_mesh == NULL || result == NULL ||
+		!silk_geometry_rise_graph_is_empty(result) ||
+		left_mesh->side != -1 || right_mesh->side != 1 ||
+		left_mesh->rest_positions == NULL || right_mesh->rest_positions == NULL ||
+		left_mesh->rest_normals == NULL || right_mesh->rest_normals == NULL ||
+		left_mesh->indices == NULL || right_mesh->indices == NULL ||
+		left_mesh->vertex_count == 0u || right_mesh->vertex_count == 0u ||
+		left_mesh->index_count == 0u || right_mesh->index_count == 0u ||
+		left_mesh->index_count % 3u != 0u || right_mesh->index_count % 3u != 0u ||
+		left_mesh->vertex_count > UINT32_MAX || right_mesh->vertex_count > UINT32_MAX ||
+		left_mesh->vertex_count > SIZE_MAX - right_mesh->vertex_count ||
+		left_mesh->index_count > SIZE_MAX - right_mesh->index_count)
+	{
+		return 0;
+	}
+	total_vertex_count = left_mesh->vertex_count + right_mesh->vertex_count;
+	total_index_count = left_mesh->index_count + right_mesh->index_count;
+	if (total_vertex_count > UINT32_MAX || total_index_count > SIZE_MAX / 2u)
+	{
+		return 0;
+	}
+	position_capacity = silk_geometry_hash_capacity(total_vertex_count);
+	edge_capacity = silk_geometry_hash_capacity(total_index_count);
+	if (position_capacity == 0u || edge_capacity == 0u)
+	{
+		return 0;
+	}
+	directed_edge_limit = total_index_count * 2u;
+
+	temporary_graph.left_vertex_count = left_mesh->vertex_count;
+	temporary_graph.right_vertex_count = right_mesh->vertex_count;
+	temporary_graph.left_rise_ids = (uint32_t *)silk_geometry_allocate_array(
+		left_mesh->vertex_count, sizeof(*temporary_graph.left_rise_ids), 0);
+	temporary_graph.right_rise_ids = (uint32_t *)silk_geometry_allocate_array(
+		right_mesh->vertex_count, sizeof(*temporary_graph.right_rise_ids), 0);
+	temporary_graph.nodes = (SilkRiseStitchNode *)silk_geometry_allocate_array(
+		total_vertex_count, sizeof(*temporary_graph.nodes), 1);
+	position_table = (SilkRisePositionEntry *)silk_geometry_allocate_array(
+		position_capacity, sizeof(*position_table), 1);
+	edge_table = (SilkRiseEdgeEntry *)silk_geometry_allocate_array(
+		edge_capacity, sizeof(*edge_table), 1);
+	directed_edges = (SilkRiseDirectedEdge *)silk_geometry_allocate_array(
+		directed_edge_limit, sizeof(*directed_edges), 0);
+	copy_sequence = (SilkRiseCopySequence *)silk_geometry_allocate_array(
+		total_vertex_count, sizeof(*copy_sequence), 0);
+	if (temporary_graph.left_rise_ids == NULL || temporary_graph.right_rise_ids == NULL ||
+		temporary_graph.nodes == NULL || position_table == NULL || edge_table == NULL ||
+		directed_edges == NULL || copy_sequence == NULL)
+	{
+		goto failure;
+	}
+	for (node_index = 0u; node_index < left_mesh->vertex_count; ++node_index)
+	{
+		temporary_graph.left_rise_ids[node_index] = UINT32_MAX;
+		if (!silk_math_is_finite_float(left_mesh->rest_positions[node_index].x) ||
+			!silk_math_is_finite_float(left_mesh->rest_positions[node_index].y) ||
+			!silk_math_is_finite_float(left_mesh->rest_positions[node_index].z))
+		{
+			goto failure;
+		}
+	}
+	for (node_index = 0u; node_index < right_mesh->vertex_count; ++node_index)
+	{
+		temporary_graph.right_rise_ids[node_index] = UINT32_MAX;
+		if (!silk_math_is_finite_float(right_mesh->rest_positions[node_index].x) ||
+			!silk_math_is_finite_float(right_mesh->rest_positions[node_index].y) ||
+			!silk_math_is_finite_float(right_mesh->rest_positions[node_index].z))
+		{
+			goto failure;
+		}
+	}
+	for (chart_index = 0u; chart_index < 2u; ++chart_index)
+	{
+		SilkStockingMesh *mesh = meshes[chart_index];
+		uint32_t *rise_ids = chart_index == 0u ?
+			temporary_graph.left_rise_ids : temporary_graph.right_rise_ids;
+		size_t index_offset;
+		for (index_offset = 0u; index_offset < mesh->index_count; index_offset += 3u)
+		{
+			uint32_t vertex_indices[3];
+			uint32_t node_ids[3];
+			size_t corner;
+
+			vertex_indices[0] = mesh->indices[index_offset];
+			vertex_indices[1] = mesh->indices[index_offset + 1u];
+			vertex_indices[2] = mesh->indices[index_offset + 2u];
+			if ((size_t)vertex_indices[0] >= mesh->vertex_count ||
+				(size_t)vertex_indices[1] >= mesh->vertex_count ||
+				(size_t)vertex_indices[2] >= mesh->vertex_count)
+			{
+				goto failure;
+			}
+			if ((double)mesh->rest_positions[vertex_indices[0]].y < 1.95)
+			{
+				continue;
+			}
+			for (corner = 0u; corner < 3u; ++corner)
+			{
+				if (!silk_geometry_rise_stitch_vertex(
+						meshes,
+						&temporary_graph,
+						position_table,
+						position_capacity,
+						copy_sequence,
+						&copy_sequence_count,
+						(uint32_t)chart_index,
+						vertex_indices[corner],
+						&node_ids[corner]))
+				{
+					goto failure;
+				}
+				if (rise_ids[vertex_indices[corner]] != UINT32_MAX &&
+					rise_ids[vertex_indices[corner]] != node_ids[corner])
+				{
+					goto failure;
+				}
+			}
+			if (!silk_geometry_rise_add_edge(
+					&temporary_graph, edge_table, edge_capacity, directed_edges,
+					directed_edge_limit, &directed_edge_count, node_ids[0], node_ids[1]) ||
+				!silk_geometry_rise_add_edge(
+					&temporary_graph, edge_table, edge_capacity, directed_edges,
+					directed_edge_limit, &directed_edge_count, node_ids[1], node_ids[2]) ||
+				!silk_geometry_rise_add_edge(
+					&temporary_graph, edge_table, edge_capacity, directed_edges,
+					directed_edge_limit, &directed_edge_count, node_ids[2], node_ids[0]))
+			{
+				goto failure;
+			}
+		}
+	}
+	temporary_graph.copy_count = copy_sequence_count;
+	temporary_graph.adjacent_count = directed_edge_count;
+	temporary_graph.copies = (SilkRiseStitchCopy *)silk_geometry_allocate_array(
+		temporary_graph.copy_count, sizeof(*temporary_graph.copies), 0);
+	temporary_graph.adjacent_ids = (uint32_t *)silk_geometry_allocate_array(
+		temporary_graph.adjacent_count, sizeof(*temporary_graph.adjacent_ids), 0);
+	copy_cursors = (size_t *)silk_geometry_allocate_array(
+		temporary_graph.node_count, sizeof(*copy_cursors), 0);
+	adjacent_cursors = (size_t *)silk_geometry_allocate_array(
+		temporary_graph.node_count, sizeof(*adjacent_cursors), 0);
+	if ((temporary_graph.copy_count > 0u && temporary_graph.copies == NULL) ||
+		(temporary_graph.adjacent_count > 0u && temporary_graph.adjacent_ids == NULL) ||
+		(temporary_graph.node_count > 0u &&
+			(copy_cursors == NULL || adjacent_cursors == NULL)))
+	{
+		goto failure;
+	}
+	{
+		size_t copy_offset = 0u;
+		size_t adjacent_offset = 0u;
+		for (node_index = 0u; node_index < temporary_graph.node_count; ++node_index)
+		{
+			SilkRiseStitchNode *node = &temporary_graph.nodes[node_index];
+			if (node->copy_count > SIZE_MAX - copy_offset ||
+				node->adjacent_count > SIZE_MAX - adjacent_offset)
+			{
+				goto failure;
+			}
+			node->copy_offset = copy_offset;
+			node->adjacent_offset = adjacent_offset;
+			copy_cursors[node_index] = copy_offset;
+			adjacent_cursors[node_index] = adjacent_offset;
+			copy_offset += node->copy_count;
+			adjacent_offset += node->adjacent_count;
+			if (node->copy_count > 1u)
+			{
+				++temporary_graph.joined_stitch_count;
+			}
+		}
+		if (copy_offset != temporary_graph.copy_count ||
+			adjacent_offset != temporary_graph.adjacent_count)
+		{
+			goto failure;
+		}
+	}
+	for (node_index = 0u; node_index < copy_sequence_count; ++node_index)
+	{
+		SilkRiseCopySequence sequence = copy_sequence[node_index];
+		SilkRiseStitchCopy *copy = &temporary_graph.copies[
+			copy_cursors[sequence.node_id]++];
+		copy->chart_index = sequence.chart_index;
+		copy->vertex_index = sequence.vertex_index;
+	}
+	for (node_index = 0u; node_index < directed_edge_count; ++node_index)
+	{
+		SilkRiseDirectedEdge edge = directed_edges[node_index];
+		temporary_graph.adjacent_ids[adjacent_cursors[edge.source_id]++] = edge.destination_id;
+	}
+
+	for (chart_index = 0u; chart_index < 2u; ++chart_index)
+	{
+		SilkStockingMesh *mesh = meshes[chart_index];
+		uint32_t *rise_ids = chart_index == 0u ?
+			temporary_graph.left_rise_ids : temporary_graph.right_rise_ids;
+		size_t index_offset;
+		for (index_offset = 0u; index_offset < mesh->index_count; index_offset += 3u)
+		{
+			size_t corner;
+			for (corner = 0u; corner < 3u; ++corner)
+			{
+				uint32_t vertex_index = mesh->indices[index_offset + corner];
+				uint32_t node_id = rise_ids[vertex_index];
+				if (node_id != UINT32_MAX &&
+					temporary_graph.nodes[node_id].copy_count > 1u)
+				{
+					SilkRiseStitchNode *node = &temporary_graph.nodes[node_id];
+					if (node->face_count == SIZE_MAX || face_count == SIZE_MAX)
+					{
+						goto failure;
+					}
+					++node->face_count;
+					++face_count;
+				}
+			}
+		}
+	}
+	temporary_graph.face_count = face_count;
+	temporary_graph.faces = (SilkRiseStitchFace *)silk_geometry_allocate_array(
+		face_count, sizeof(*temporary_graph.faces), 0);
+	face_cursors = (size_t *)silk_geometry_allocate_array(
+		temporary_graph.node_count, sizeof(*face_cursors), 0);
+	if ((face_count > 0u && temporary_graph.faces == NULL) ||
+		(temporary_graph.node_count > 0u && face_cursors == NULL))
+	{
+		goto failure;
+	}
+	{
+		size_t face_offset = 0u;
+		for (node_index = 0u; node_index < temporary_graph.node_count; ++node_index)
+		{
+			SilkRiseStitchNode *node = &temporary_graph.nodes[node_index];
+			if (node->face_count > SIZE_MAX - face_offset)
+			{
+				goto failure;
+			}
+			node->face_offset = face_offset;
+			face_cursors[node_index] = face_offset;
+			face_offset += node->face_count;
+		}
+		if (face_offset != face_count)
+		{
+			goto failure;
+		}
+	}
+	for (chart_index = 0u; chart_index < 2u; ++chart_index)
+	{
+		SilkStockingMesh *mesh = meshes[chart_index];
+		uint32_t *rise_ids = chart_index == 0u ?
+			temporary_graph.left_rise_ids : temporary_graph.right_rise_ids;
+		size_t index_offset;
+		for (index_offset = 0u; index_offset < mesh->index_count; index_offset += 3u)
+		{
+			size_t corner;
+			for (corner = 0u; corner < 3u; ++corner)
+			{
+				uint32_t vertex_index = mesh->indices[index_offset + corner];
+				uint32_t node_id = rise_ids[vertex_index];
+				if (node_id != UINT32_MAX &&
+					temporary_graph.nodes[node_id].copy_count > 1u)
+				{
+					SilkRiseStitchFace *face = &temporary_graph.faces[face_cursors[node_id]++];
+					face->chart_index = (uint32_t)chart_index;
+					face->index_offset = index_offset;
+				}
+			}
+		}
+	}
+	if (!silk_geometry_update_rise_stitch_normals(
+			&temporary_graph,
+			left_mesh,
+			left_mesh->rest_positions,
+			left_mesh->rest_normals,
+			right_mesh,
+			right_mesh->rest_positions,
+			right_mesh->rest_normals))
+	{
+		goto failure;
+	}
+
+	*result = temporary_graph;
+	memset(&temporary_graph, 0, sizeof(temporary_graph));
+	free(position_table);
+	free(edge_table);
+	free(directed_edges);
+	free(copy_sequence);
+	free(copy_cursors);
+	free(adjacent_cursors);
+	free(face_cursors);
+	return 1;
+
+failure:
+	silk_geometry_destroy_rise_stitch_graph(&temporary_graph);
+	free(position_table);
+	free(edge_table);
+	free(directed_edges);
+	free(copy_sequence);
+	free(copy_cursors);
+	free(adjacent_cursors);
+	free(face_cursors);
 	return 0;
 }
