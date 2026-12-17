@@ -726,8 +726,8 @@ QPC 指標必須命名為 host wall-time 並記錄 scope。renderer draw wall-ti
 | `src/debug.h`、`src/debug.c` | compile-time `SILK_DEBUG` timing macros、QPC counter/frequency、warm-up、sample windows、percentiles、console diagnostics | 不含 GPU timestamp query；Release macros no-op |
 | `src/renderer.h` | Renderer C interface、resource owner 欄位、FL12_2／SM6.5 target constants；為 C consumer 設定 `COBJMACROS` 與 `WIDL_C_INLINE_WRAPPERS` | COM object lifetime 由 renderer module 管理 |
 | `src/renderer.c` | NVIDIA hardware adapter selection、D3D12 device／feature query、Direct queue、fence、flip-discard swapchain、RTV、clear／Present、resize／shutdown；啟用 MinGW 的 aggregate-return COM inline wrappers | 尚無 scene resource、root signature、PSO、DRED、timestamp、shader |
-| `src/geometry.h`、`src/geometry.c` | 20-row canonical profile、12-row thigh arch、shape-preserving cubic Hermite sampler；提供 generic validated API、trusted static-table binary-search path，以及 leg center／half-depth／stance／adductor helpers | 尚未實作 thighSurface、halfPelvis、legPoint、tights support 或 render mesh |
-| `tests/geometry_curve_test.c` | 57 個 profile／leg cross-section oracle checks，含插值、left/right、front/rear、clamp、turning-point 與 invalid-input cases | 尚未覆蓋完整 leg／tights surface、rise、physics、Picking 或 shader output |
+| `src/geometry.h`、`src/geometry.c` | 20-row profile、12-row thigh arch、14-row torso sections；shape-preserving cubic Hermite sampler、trusted static-table binary-search path、leg cross-section helpers、thighSurface pre-pelvis base、standalone pelvicSurface primitive | 尚未實作 `halfPelvis` angular branch／closure、thighSurface upper blend、legPoint、tights support 或 render mesh |
+| `tests/geometry_curve_test.c` | 112 個 profile／leg／thigh／pelvicSurface oracle checks，涵蓋插值、左右／前後截面、pelvis volumes、endpoint clamp 與 invalid-input cases | 尚未覆蓋完整 leg／tights surface、rise、physics、Picking 或 shader output |
 | `scripts/build.sh` | 僅接受 MSYS2 UCRT64；檢查 gcc／make／objdump 與 x86_64-w64-mingw32 target；提供 release／debug／test／verify [release\|debug]／clean | DXC 尚未加入，因 HLSL 尚不存在 |
 | `Makefile` | C11／O3 build、static GCC runtime、D3D12／DXGI link、dist package、獨立 `test` target、PE subsystem／runtime DLL import checks；Debug 加 `-g -DSILK_DEBUG=1 -mconsole`，Release 維持 `-mwindows` | package 目前只建立空的 shader／textures sibling folders |
 | `.github/workflows/windows-ucrt.yml` | Windows UCRT64 CI 執行 profile oracle tests，並建置／驗證 Release GUI 與 instrumented Debug Console package，分開上傳 artifact | 不執行 executable；不提供 RTX 4060／FL12_2／SM6.5 實機驗證 |
@@ -770,6 +770,8 @@ Debug compile-time `SILK_DEBUG` 只啟用 QPC／console diagnostics；它不會�
 原 workflow 只建置 Release package；本次改為 Release／instrumented Debug 雙組態。Run #794（ID `49735205864`）所有步驟成功，包含 shell syntax、Release／Debug compile、D3D12／DXGI link、Windows GUI／CUI subsystem checks、DLL import checks 及兩個 artifact uploads。Artifact 分別為 Release `16969886921` 與 Debug `16970820228`。Run #793 曾在 Debug compile 因 `debug.h` 缺少 `struct SilkRenderer;` forward declaration 而失敗；補上 declaration 後，#794 的 `-Werror` 編譯全部通過。更早的 CI 曾發現並修正 Makefile／source 重複定義 `COBJMACROS`／`WIN32_LEAN_AND_MEAN`，以及 MinGW-w64 aggregate-return COM wrapper 未啟用問題。
 
 新增 profile oracle 後，Run #795（ID `49737240174`，source commit `a68ce78edfb16f91bdedefe3d3d8d99e90b55738`）全部成功，profile test 輸出 `Geometry curve tests passed: 23 checks.`。加入 leg cross-section fixtures 後，Run #796（ID `49738917469`，Job `153222640727`，source commit `9e1718b07f088ed15b4f94b0d9bd575642ab9069`）全部成功，輸出 `Geometry curve tests passed: 57 checks.`；UCRT64 setup、shell syntax、Release build／verify/upload、Debug build／verify/upload 均通過。Release artifact `16972235265`，36,554 bytes，SHA-256 `a821d8ea48ede5cc65b8dddade30a41a94fe2113f3cab597342678a07ca1ce33`；Debug artifact `16971995908`，150,354 bytes，SHA-256 `afd35c37f8fd71052fac40ed9cc532ccfcba87d300362c70137c7f606eb457ae`。Log 有 MSYS2 setup 的環境 warning（其他程序提醒及 `.profile.pacnew`），但無 build/test failure；此 CI 證明 Windows UCRT64 CPU tests、compile／link／static package，不啟動程式，也不提供 GPU／scene 驗收。
+Run #832（ID `49995053232`，source commit `c733bd12ce05fbcf40f081b2a77371fd1de767d6`）在 UCRT64 原始 job log 輸出 `Geometry curve tests passed: 112 checks.`；build script syntax、Release GUI build／verify／upload 與 Debug Console build／verify／upload 全部成功，PE GUI／CUI subsystem checks 通過且沒有 MinGW／MSYS2 runtime DLL imports。Release artifact `17088591734`（39,949 bytes，archive SHA-256 `bea79a06b8737f39fa668935fe477fed67efc48025eeade7ada4e14df52ddb3d`）；Debug artifact `17088212271`（162,298 bytes，archive SHA-256 `89e521d6b67016edda9d1e191b828cd52508f4fa6dc232e21695d085a8b7f525`）。CI 未執行 application，無 GPU／scene 驗收。
+
 ### 20.5 D3D11 foundation reference audit（source comparison, not port approval）
 
 The following findings were checked against `native-d3d11-foundation`; they are implementation evidence for planning, not approval to copy D3D11 code unchanged.
@@ -876,14 +878,20 @@ bash scripts/build.sh test
 
 ### 20.9 RTX 4060 runtime log update
 
-截至 2026-12-16，使用者已提供三份 instrumented Debug runtime logs；均記錄 adapter `NVIDIA GeForce RTX 4060 Laptop GPU`、`feature_level=12_2`、`shader_model=6_5` 與 `process_exit_code=0`。目前 renderer 仍只有 D3D12 clear／Present bootstrap，故這些 logs 證實指定 adapter/device 與該 frame loop 可成功執行，不證實任何 scene／simulation 的正確性或效能。
+截至 2026-12-17，使用者已提供四份 instrumented Debug runtime logs；均記錄 adapter `NVIDIA GeForce RTX 4060 Laptop GPU`、`feature_level=12_2`、`shader_model=6_5` 與 `process_exit_code=0`。目前 renderer 仍只有 D3D12 clear／Present bootstrap，故 logs 證實的是各次執行成功建立指定 adapter/device 並完成目前 frame loop，不是任何 scene／simulation 的正確性或效能驗收。
 
-最新一份 log（1440×895）有 8 個完整 600-sample windows 加 1 個 505-sample partial window，共 5,305 samples。window mean（ms）為 6.120、6.173、6.102、6.137、6.149、6.087、6.159、6.119、6.107；依 sample count 及 log 中四捨五入後 mean 計算，weighted mean 約 6.1285 ms。window median 為 6.004、6.031、6.045、6.056、6.052、6.058、6.062、6.063、5.974 ms，範圍 5.974–6.063 ms。p95 範圍 6.708–6.958 ms；p99 範圍 8.289–12.637 ms；max 範圍 12.493–21.738 ms。另有獨立 `renderer_init_wall_ms=2113.673`，不屬於 frame sample。
+最新紀錄是 repository `tests/debug.log`（使用者於 2026-12-17 提交，1440×895）：3 個完整 600-sample windows 加 1 個 102-sample partial window，共 1,902 samples。window mean（ms）：
 
-`frame_loop_wall` 與 `renderer_draw_wall` 都是 host QPC wall-time，且不是逐筆完全相同；差異可見於部分 min／mean／max 的末位數。Renderer draw scope 包含可能的 fence wait、driver overhead 與 Present blocking，故不能把約 6.1285 ms 解讀為 GPU frame time。前兩份 logs 也只測 clear／Present path；跨 run 數值不能宣稱 scene performance 有改善。
+- `frame_loop_wall`：6.065、6.066、5.955、6.057；依 sample count 對已四捨五入 mean 加權約 6.030186 ms。
+- `renderer_draw_wall`：6.064、6.066、5.955、6.057；同法加權約 6.029871 ms。
 
-三份 logs 均未提供可核對的 executable 完整路徑、建置來源與啟動 shell，因此 portable Release package 離開 MSYS2 的獨立啟動仍待實機 provenance 核實。仍無 D3D12 timestamp query heap、PIX pass capture、DRED runtime evidence、GPU pass timing、visual／numerical scene regression 或完整場景 benchmark。
+兩組 window median 範圍皆為 5.995–6.044 ms；p95 範圍 6.473–6.761 ms；p99 範圍 6.568–7.238 ms；max 範圍 6.986–12.134 ms。獨立初始化量測為 `renderer_init_wall_ms=2109.416`，不屬於 frame samples。
 
+前一份不同 run 的 log（亦為 1440×895）有 8 個 600-sample windows 與 1 個 505-sample partial window，共 5,305 samples；其 weighted mean 約 6.1285 ms。更早 logs 亦只測 clear／Present。不同執行批次不可合併成同一分佈，也不可只憑這些數字推論場景效能改善。
+
+`frame_loop_wall` scope 是 resize-if-any 加 renderer draw；`renderer_draw_wall` scope 包含可能的 fence wait、driver overhead 與 Present blocking。兩者均是 host QPC wall-time，並非 GPU execution time，而且逐筆統計並不完全相同。最新 `tests/debug.log` 也沒有 executable 完整路徑、建置來源或啟動 shell，因此 portable Release package 離開 MSYS2 的獨立啟動 provenance 仍待確認。
+
+目前仍無 D3D12 timestamp query heap、PIX pass capture、DRED runtime evidence、GPU pass timing、visual／numerical scene regression 或完整場景 benchmark。使用者所提交的 `tests/debug.log` 是已提供的人工執行 log；本工作只使用 CI 驗證 source，不宣稱本代理在使用者 RTX 4060 主機上人工啟動過 Debug executable。
 ### 20.10 Phase 1 function oracle：leg cross-section primitives
 
 #### Canonical HTML dataflow
@@ -958,4 +966,50 @@ Geometry curve tests passed: 84 checks.
 - [Function-oracle tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/tests/geometry_curve_test.c)
 - [UCRT64 workflow run #797](https://github.com/einekuhmachtmuh/silk/actions/runs/49741113291)
 
-本 section 只關閉 thighSurface pre-pelvis base slice；`halfPelvis`／pelvicSurface、上段 blend、完整 legPoint／legSectionPoint、tights support 與 mesh 尚待實作。
+本 section 只關閉 thighSurface pre-pelvis base slice；standalone `pelvicSurface` primitive 另見 §20.12。`halfPelvis` angular branch／closure、thighSurface 上段 blend、完整 legPoint／legSectionPoint、tights support 與 mesh 尚待實作。
+
+### 20.12 Phase 1 function oracle：pelvicSurface primitive
+
+#### Canonical HTML source and dependencies
+
+Canonical HTML blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`：
+
+- `silk.html#L39150-L39165`：14-row `torsoSections`，列依序為 height、width、front、back；最後一列使用 `torsoMeshTop`。
+- `silk.html#L39166-L39174`：`torsoSlopes`／`torsoSection(y)`，width、front、back 三欄各自使用同一 shape-preserving cubic Hermite 規則及 endpoint clamp。
+- `silk.html#L39175-L39178`：`glutealFold(ax)`。
+- `silk.html#L39179-L39200`：`pelvicSurface(y,sn,cs,section)`；以截面 width/front/back 建立 x、middle、depth，再使用 anterior/posterior weights、shaped fade、seat／cheek、groove、sacrum、backArc、belly 與 iliac fields。
+
+`pelvicSurface` 的 front／rear field 不對稱：groove、sacrum、cheek 乘 posterior weight；belly、iliac 乘 anterior weight。不能把它化約為固定橢圓或只用 normal map 模擬。此函式回傳的 y 是傳入 y；只有 torso section 欄位在 2.86–4.395 landmarks 範圍外 clamp。下一層 `halfPelvis` 在 L39207-L39218 才作 angle branch 與 sagittal closure，本 slice 不包含該分支。
+
+#### Native C implementation
+
+`src/geometry.c` 新增固定 14-row `silk_geometry_torso_sections`，重用既有 `silk_geometry_sample_static_curve()`、`silk_geometry_smoothstep()` 與 `silk_geometry_gaussian_weight()`，並新增 `silk_geometry_calculate_pelvic_surface(height,sine,cosine,point)`。
+
+API 將 HTML 的 `sn`／`cs` 明確命名為 `sine`／`cosine`。高度必須 finite；兩個 trig components 必須 finite 且落在 [-1,1]，這是 HTML callers 以 `Math.sin`／`Math.cos` 提供的輸入前提。沒有額外要求浮點 `sine²+cosine²` 精確等於 1，以容許 float representation。torso curves 按 HTML 規則 endpoint clamp；返回 y 保留輸入高度。無效輸入回傳 0，若 output pointer 有效則先歸零。
+
+此實作按 HTML 原式保留前後權重與每一項 Gaussian displacement；沒有從 D3D11 foundation 複製程式碼。C 以 float／libm 計算、HTML JavaScript Number 是 double，因此 oracle 以 3e-5 coordinate tolerance 比對，不宣稱 bitwise identity。
+
+#### Function-oracle tests and CI
+
+`tests/geometry_curve_test.c` 新增 22 個 double-precision oracle point fixtures，涵蓋 posterior／anterior centre、左右 lateral、oblique、seat／cheek、sacrum、iliac、belly、lumbar 及表格端點／clamp；另有 6 個 non-finite、trig range、null-output 與 output-reset checks。這些代表點位能驗證主要分量及邊界，但不是連續曲面的全域誤差界。
+
+Windows UCRT64 Run #832（ID `49995053232`，source commit `c733bd12ce05fbcf40f081b2a77371fd1de767d6`）成功，raw job log 明確輸出：
+
+```text
+Geometry curve tests passed: 112 checks.
+```
+
+同一 job 通過 build-script syntax、Release GUI package build／verify／upload、instrumented Debug Console package build／verify／upload；PE GUI／CUI subsystem checks 通過，沒有 MinGW／MSYS2 runtime DLL imports。
+
+- Release artifact：`17088591734`，39,949 bytes，archive SHA-256 `bea79a06b8737f39fa668935fe477fed67efc48025eeade7ada4e14df52ddb3d`。
+- Debug artifact：`17088212271`，162,298 bytes，archive SHA-256 `89e521d6b67016edda9d1e191b828cd52508f4fa6dc232e21695d085a8b7f525`。
+
+CI 沒有啟動 application；不代表 `tests/debug.log` 是這次 CI 執行產生，也不提供 renderer scene、GPU pass 或視覺 regression 驗收。
+
+- [Canonical torsoSections／pelvicSurface／halfPelvis](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39150-L39218)
+- [Target geometry implementation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.c)
+- [Target geometry API](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.h)
+- [Function-oracle tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/tests/geometry_curve_test.c)
+- [UCRT64 workflow run #832](https://github.com/einekuhmachtmuh/silk/actions/runs/49995053232)
+
+本 slice 只完成 `pelvicSurface` primitive；`halfPelvis` angular branch／closure、thighSurface upper blend、saddle、adductor merge、groin recess 與完整 pelvis／leg mesh 仍未完成。
