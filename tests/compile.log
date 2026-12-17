@@ -2,7 +2,7 @@ rm -rf build dist
 mkdir -p build
 gcc -Isrc -std=c11 -O2 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/math.c src/geometry.c src/profile.c -lm
 ./build/math_test.exe
-math/profile tests passed: 342 assertions
+math/profile/geometry tests passed: 637 assertions
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O2 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -O0 -g3 -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O2 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -O0 -g3 -MMD -MP -MF build/main.d -c src/main.c -o build/main.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O2 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -O0 -g3 -MMD -MP -MF build/win32_app.d -c src/win32_app.c -o build/win32_app.o
