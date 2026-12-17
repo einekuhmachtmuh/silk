@@ -92,6 +92,9 @@ HOSIERY_DENIER_AND_RENDERING.md 專門記錄材料定義、公開研究、校準
 | Diagnostics | `src/debug.c`、`tests/*` | Compile-time debug instrumentation、log、CPU/GPU timing、test fixtures |
 | Build/package | `scripts/build.sh`、`Makefile` | debug/release/clean、shader precompile、static link、deployment audit |
 
+
+C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設計 LoadLibrary plugin 或執行時 C/DLL module discovery。Runtime 只載入 executable 旁 shader/ 的 CSO 與 textures/ 的必要 image assets。HTML 中的 Data URI skin images 必須在 asset preparation 階段抽出原始 bytes；程序式 wool、dynamic edge texture 與 per-leg yarn shadow target 則分別由 CPU generator 或 GPU pass 建立，不是磁碟貼圖。逐檔 manifest、WIC decode、CSO binary read 與 ABI validation 細節見 IMPLEMENT_DETAIL §§7.1.1–7.1.3、7.5.1。
+
 此清單是目標組織，不表示目前 repository 已有這些檔案。命名遵守 `docs/NAMING_CONVENTIONS.md`；新 C 函式採 `silk_<module>_<verb>_<object>`，型別採 `SilkPascalCase`，變數採 `lower_snake_case`，巨集採 `SILK_UPPER_SNAKE_CASE`。
 
 ## 6. 建置、部署與平台硬限制
@@ -102,6 +105,7 @@ HOSIERY_DENIER_AND_RENDERING.md 專門記錄材料定義、公開研究、校準
 - HLSL 在 build time 編譯為 DXBC CSO；runtime 只載入 CSO，不讀取 HLSL。CSO 是可攜 DXBC，不是目標 GPU 最終 ISA；driver 可能仍執行硬體專屬轉換。
 - 可執行檔旁 runtime shader 目錄固定為單數 `shader/`；source HLSL 目錄固定為複數 `shaders/`；貼圖位於執行檔旁 `textures/`。
 - release package 應只包含 exe、所需 CSO、必要 textures 及明確允許的 runtime data。禁止依賴建置機的工作目錄或 MSYS2 路徑。
+- C translation units 靜態編譯／連結；runtime 不載入專案 DLL／plugin。Runtime image assets 及 CSO 的種類、路徑、抽取來源與失敗回收，以 IMPLEMENT_DETAIL §§7.1.1–7.1.3、7.5.1 為準。
 - 所有 API failure 應記錄 API／階段／HRESULT 或 Win32 error；device lost 另取得 `GetDeviceRemovedReason`。部分初始化失敗必須釋放已取得的 COM／heap 資源。
 
 ## 7. Frame、simulation 與資料流
@@ -243,21 +247,21 @@ Debug build 由 C macro 啟用 instrumentation；Release 不包含 profiling/tes
 ### 本 branch 的原始來源
 
 - `silk.html`：本 branch 從 `native-d3d11-foundation` 複製的來源版本；主要程式索引見下列連結。
-- [Textile generation / brushed wool](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L38342-L38600)
-- [Material/shader/shadow setup](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L38601-L39103)
-- [Profile/body/leg/tights geometry](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39104-L39886)
-- [Briefs/skirt rest geometry/hull](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39887-L40920)
-- [Skirt drape solver](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L40922-L41348)
-- [Camera/picking/drag input](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L41749-L42783)
-- [Collision/stocking physics](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L43033-L43324)
-- [Pose/strain/animation order](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L43325-L43895)
-- [Yarn shadow pass and update invalidation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L41457-L41555)
+- [Textile generation / brushed wool](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L38342-L38600)
+- [Material/shader/shadow setup](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L38601-L39103)
+- [Profile/body/leg/tights geometry](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39104-L39886)
+- [Briefs/skirt rest geometry/hull](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39887-L40920)
+- [Skirt drape solver](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L40922-L41348)
+- [Camera/picking/drag input](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L41749-L42783)
+- [Collision/stocking physics](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L43033-L43324)
+- [Pose/strain/animation order](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L43325-L43895)
+- [Yarn shadow pass and update invalidation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L41457-L41555)
 
 ### 規格文件
 
-- `docs/SILK_REF.md`（本 branch）：完整函式契約及 Three.js r174 API 執行審計。
+- `docs/SILK_REF.md`（本 branch）：完整函式契約及 Three.js r174 API 執行審計；另以 [foundation branch 原始版本](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_REF.md) 比對。
 - [Reference IMPLEMENT_DETAIL](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md)：舊 native 實作／測試設計參考；不得視為本 branch 目前實作。
-- [HOSIERY_DENIER_AND_RENDERING.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/HOSIERY_DENIER_AND_RENDERING.md)：120D 單位、針織結構、外觀模型及量測限制。
+- [HOSIERY_DENIER_AND_RENDERING.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/HOSIERY_DENIER_AND_RENDERING.md)：本 branch 120D 單位、針織結構、外觀模型及量測限制；[foundation 原始研究文件](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/HOSIERY_DENIER_AND_RENDERING.md) 中的 50D temporary override 不套用到本 branch。
 - `docs/NAMING_CONVENTIONS.md`、`docs/GITHUB_MARKDOWN_LATEX_RULES.txt`：識別字與 Markdown 數學格式。
 
 ## 15. Plan 與逐函式規格索引
@@ -266,10 +270,11 @@ Debug build 由 C macro 啟用 instrumentation；Release 不包含 profiling/tes
 
 | Plan | 逐函式細節 |
 |---|---|
-| §5 架構與資料 owner | IMPLEMENT_DETAIL §§1–3、§7 |
-| §7 fixed-step 與主要資料相依 | IMPLEMENT_DETAIL §§5、8 |
-| §8 CPU/GPU 最佳化與同步 | IMPLEMENT_DETAIL §§2.4、3.7、4.6–4.9、5.3–5.7、8 |
-| §9 材質、陰影與 draw passes | IMPLEMENT_DETAIL §§7.2、7.7、7.9–7.10 |
+| §4 原始參數、材料意義與校準界線 | IMPLEMENT_DETAIL §§0.3、7.10–7.10.1 |
+| §5–6 架構、build/package、runtime module boundary | IMPLEMENT_DETAIL §§1–3、2.5–2.7、7.1.1–7.1.3、7.5.1 |
+| §7 fixed-step 與主要資料相依 | IMPLEMENT_DETAIL §§2.6、5、8–8.1 |
+| §8 CPU/GPU 最佳化與同步 | IMPLEMENT_DETAIL §§2.4–2.7、3.7–3.8、4.6–4.9、5.3–5.7、8–8.1 |
+| §9 材質、陰影與 draw passes | IMPLEMENT_DETAIL §§7.1–7.2.1、7.5–7.10.1 |
 | §10 相機、拾取及 pointer | IMPLEMENT_DETAIL §6、§4.1–4.5 |
 | §11 debug／量測 | IMPLEMENT_DETAIL §§2、10 |
 | §12–13 階段／驗收 | IMPLEMENT_DETAIL §§9–11 的錯誤、測試及非宣稱邊界 |
