@@ -60,8 +60,8 @@
 - `src/main.c`：Win32 window、message/render loop；Debug 組態使用 Console `main` entry，Release 保留 GUI `WinMain`。
 - `src/debug.h`、`src/debug.c`：`SILK_DEBUG` 控制的 QPC 計時與 console metrics；Release 巨集展開為 no-op。
 - `src/renderer.h`、`src/renderer.c`：D3D12 device／queue／swapchain／RTV／fence 的第一版啟動骨架。
-- `src/geometry.h`、`src/geometry.c`：20-row profile、12-row thighArch、14-row torsoSections、leg cross-section primitives、pre-pelvis／full `thighSurface`、standalone `pelvicSurface` 與 `halfPelvis` C APIs。這些仍是 scalar point evaluators，尚未組成 mesh。
-- `tests/geometry_curve_test.c`：166 項 function-oracle／invalid-input checks；各 slice 的來源範圍、domain、fixture 類型與 CI 證據集中記錄於 `IMPLEMENT_DETAIL.md` §§20.8–20.14。
+- `src/geometry.h`、`src/geometry.c`：20-row profile、12-row thighArch、14-row torsoSections、leg cross-section primitives、pre-pelvis／full `thighSurface`、standalone `pelvicSurface`、`halfPelvis` 與 periodic `legOpening`／`cutHeight` C APIs。這些仍是 scalar point evaluators，尚未組成 mesh。
+- `tests/geometry_curve_test.c`：232 項 function-oracle／invalid-input checks；各 slice 的來源範圍、domain、fixture 類型與 CI 證據集中記錄於 `IMPLEMENT_DETAIL.md` §§20.8–20.15。
 - `scripts/build.sh`、`Makefile`、`.clang-format`：UCRT64 Release／Debug build、portable package、PE subsystem／runtime DLL import checks、`test` 入口與 Allman／Tab 格式設定。
 
 目前 renderer 只選取非 software 的 NVIDIA adapter，要求 `D3D12CreateDevice` 成功建立 Feature Level 12_2 device，再明確查核 Feature Level 12_2 與 Shader Model 6.5；建立 Direct queue、雙 buffer flip-discard swapchain、RTV、fence，並清除／Present 畫面。它尚未建立 scene geometry、root signature、PSO、HLSL／DXIL、texture、camera、Picking 或物理系統。package 會建立 executable sibling 的 `shader/`、`textures/` 空目錄；本次尚未複製任何 texture，因為目前沒有材質取樣路徑需要它們。
@@ -241,7 +241,7 @@ Pixel shader 必須使用 fwidth／screen derivatives 管理 knit minification�
 
 不恢復或複製 D3D11 foundation source。從零建立 C11／MinGW-w64 UCRT64 build 與 portable package，先實作 Win32 window、NVIDIA hardware-adapter selection、Feature Level 12_2／Shader Model 6.5 查核、Direct command queue、雙 buffer flip-discard swapchain、RTV、frame fence、resize 與 clear／Present。D3D12 Debug Layer 預設關閉；只有明確設定 `SILK_D3D12_DEBUG=1` 才嘗試啟用。接著才增加 DRED、DXC／DXIL、root signature、PSO 與真正的 scene rendering。不得把建立空的 sibling folder 說成資產載入已完成。
 
-**CI Gate（Release／Debug 雙組態，已通過）：** Windows UCRT64 workflow 先執行 CPU function-oracle tests，再分別建置／驗證／上傳 Release GUI 與 instrumented Debug Console package。從 Run #794 的 baseline build 到 Run #837 的最新 source commit，雙組態 build/package gates 均有成功紀錄；Run #837 的 166-check 原始 log、artifact IDs 與 hashes 集中於 `IMPLEMENT_DETAIL.md` §§20.4、20.14。CI 不啟動 application，也不提供 RTX 4060 GPU scene 驗收。
+**CI Gate（Release／Debug 雙組態，已通過）：** Windows UCRT64 workflow 先執行 CPU function-oracle tests，再分別建置／驗證／上傳 Release GUI 與 instrumented Debug Console package。從 Run #794 的 baseline build 到 Run #837 的最新 source commit，雙組態 build/package gates 均有成功紀錄；Run #839 的 232-check 原始 log、artifact IDs 與 hashes 集中於 `IMPLEMENT_DETAIL.md` §§20.4、20.15。CI 不啟動 application，也不提供 RTX 4060 GPU scene 驗收。
 
 **Manual Runtime Gate（adapter／API 啟動有使用者 log；portable-launch provenance 尚未獨立核實）：** 最新使用者提交的 `tests/debug.log` 位於 commit `c4039dd376c9cd67a928260fb344d52762b3be5e`，記錄 RTX 4060 Laptop GPU、FL12_2、SM6_5、1440×895、exit code 0；4 個完整 600-sample windows 加 1 個 228-sample partial window，共 2,628 samples。window means 為 6.104、6.120、6.088、6.068、5.923 ms，按已四捨五入 means 加權約 6.080078 ms；p50 range 5.878–6.060 ms、p95 6.620–7.160 ms、p99 6.932–11.701 ms、max 11.685–18.503 ms，`renderer_init_wall_ms=307.461`。這些是 clear／Present 的 host QPC wall-time，可能包含 fence／driver／Present blocking，並非 GPU execution time；不得將不同 log runs 混合或據此宣稱場景效能改善。該 log 未提供 executable path、build provenance 或 launch shell，故 portable Release 離開 MSYS2 後啟動仍待核實；詳見 `IMPLEMENT_DETAIL.md` §20.9。
 
@@ -261,7 +261,11 @@ Pixel shader 必須使用 fwidth／screen derivatives 管理 knit minification�
 
 **第六個 slice（完整 thighSurface）已完成：** upper halfPelvis blend、medial saddle、adductor merge、upper volume、apron／underturn 與 groin recess；新增 22 座標 fixtures＋9 invalid-input checks，Run #837 累計 166。
 
-每個 slice 的詳細公式、API domain、fixture 及 CI evidence 集中在 `IMPLEMENT_DETAIL.md` §§20.8–20.14；本計畫保留階段狀態與 gate，避免重複展開技術細節。
+**第七個 slice（週期 legOpening／cutHeight）已完成：** 36 個 landmark knots、17 個 inter-knot oracle cases、5 個週期等價角、4 個 seam-neighborhood cases、4 個 invalid-input／null-output checks；新增 66 checks，Run #839 累計 232。
+
+每個 slice 的詳細公式、API domain、fixture 及 CI evidence 集中在 `IMPLEMENT_DETAIL.md` §§20.8–20.15；本計畫保留階段狀態與 gate，避免重複展開技術細節。
+
+下一個 source slice：先實作 `saddleFloor`、`courseOffset`、`courseHeight`、`courseAtHeight`；再處理 `legAzimuth`／`archOffsets`，最後依 HTML 順序建立 `legPoint()`／`legSectionPoint()`。
 
 **Gate：** 每項功能都有來源位置、公式／資料流、邊界條件、輸出比較；未通過不可進 D3D12 port.
 

@@ -116,7 +116,7 @@ legSectionPoint(u,y,side,gap) 是反解固定 y 截面的曲面取樣，從初�
 
 ### 3.3 Course、rise、saddle
 
-cutHeight(theta) 取週期 Hermite cut curve；theta 正規化至 [-π,π] 後轉換成 degree domain。courseOffset 在 saddle angle 附近平滑補償不同腿根高度；courseHeight 將 offset 以 saddleStartRow 附近的 smooth window 混入；courseAtHeight 最多 5 次 fixed-point iteration 反解 course。
+`cutHeight(theta)` 已由 target API `silk_geometry_calculate_cut_height()` 實作：先以 `atan2(sin(theta),cos(theta))` 將弧度角正規化至 [-π,π]，再轉 degree domain，對 36-row periodic Hermite `legOpening` 曲線取樣，並將首尾 tangent 明確設為零。一般非週期 curve sampler 保持原本 endpoint tangent 規則。`saddleFloor`、`courseOffset`、`courseHeight`、`courseAtHeight` 尚未移植：courseOffset 在 saddle angle 附近平滑補償不同腿根高度；courseHeight 將 offset 以 saddleStartRow 附近的 smooth window 混入；courseAtHeight 最多 5 次 fixed-point iteration 反解 course。
 
 riseHeight 將 torso 上段 course height 混合至 tights top。tightsForm 在 torso height 以下 sample saddleRail，以上 sample pelvicSurface。tightsSupport 先以 theta±0.002 估 across tangent，再以 y±0.001 估 up tangent：
 
@@ -408,7 +408,7 @@ Position、normal、coverage、depth、state index 使用不同 tolerance。離�
 
 本次已從零新增第一版 Win32／D3D12 啟動程式：`src/main.c`、`src/renderer.h`、`src/renderer.c`；新增 `scripts/build.sh`、`Makefile`、`.clang-format`。啟動流程為 Win32 window → NVIDIA 非 software adapter enumeration → Feature Level 12_2 device creation／feature query → Shader Model 6.5 query → Direct queue／fence → two-buffer flip-discard swapchain／RTV → clear／Present。Resize 會先等待 GPU idle 再釋放 backbuffers 與呼叫 ResizeBuffers；frame allocator 依 swapchain backbuffer index 與 fence 重用。
 
-這仍是 D3D12 啟動骨架，不是完整 3D renderer。Phase 1 已完成 profile／leg cross-section、pelvicSurface、halfPelvis 與完整 `thighSurface()` 的函式級 C API，累計 166 個 oracle／invalid-input checks，且已通過 Windows UCRT64 CI；這些 scalar point APIs 尚未組成 body／leg mesh topology。仍無 root signature／graphics PSO／HLSL／DXIL／texture upload／scene draw call／camera／Picking／simulation／worker pool／DRED／PIX。Release／Debug build 與 package 由 CI 驗證，但 CI 不啟動 application；使用者提供的 RTX 4060 log 僅覆蓋 clear／Present bootstrap，並非 scene／GPU pass／效能驗收。
+這仍是 D3D12 啟動骨架，不是完整 3D renderer。Phase 1 已完成 profile／leg cross-section、pelvicSurface、halfPelvis、完整 `thighSurface()` 與週期式 `cutHeight()` 的函式級 C API，累計 232 個 oracle／invalid-input checks，且已通過 Windows UCRT64 CI；這些 scalar point APIs 尚未組成 body／leg mesh topology。仍無 root signature／graphics PSO／HLSL／DXIL／texture upload／scene draw call／camera／Picking／simulation／worker pool／DRED／PIX。Release／Debug build 與 package 由 CI 驗證，但 CI 不啟動 application；使用者提供的 RTX 4060 log 僅覆蓋 clear／Present bootstrap，並非 scene／GPU pass／效能驗收。
 
 
 ## 13. HTML app function → Native function contract index
@@ -726,8 +726,8 @@ QPC 指標必須命名為 host wall-time 並記錄 scope。renderer draw wall-ti
 | `src/debug.h`、`src/debug.c` | compile-time `SILK_DEBUG` timing macros、QPC counter/frequency、warm-up、sample windows、percentiles、console diagnostics | 不含 GPU timestamp query；Release macros no-op |
 | `src/renderer.h` | Renderer C interface、resource owner 欄位、FL12_2／SM6.5 target constants；為 C consumer 設定 `COBJMACROS` 與 `WIDL_C_INLINE_WRAPPERS` | COM object lifetime 由 renderer module 管理 |
 | `src/renderer.c` | NVIDIA hardware adapter selection、D3D12 device／feature query、Direct queue、fence、flip-discard swapchain、RTV、clear／Present、resize／shutdown；啟用 MinGW 的 aggregate-return COM inline wrappers | 尚無 scene resource、root signature、PSO、DRED、timestamp、shader |
-| `src/geometry.h`、`src/geometry.c` | 20-row profile、12-row thigh arch、14-row torso sections；shape-preserving cubic Hermite sampler、trusted static-table binary-search path、leg cross-section helpers、full `thighSurface` base＋upper continuation、standalone `pelvicSurface`、`halfPelvis` angular／closure | 尚未實作 `legPoint`、`legSectionPoint`、tights support／geometry、body／leg mesh topology 或 scene draw |
-| `tests/geometry_curve_test.c` | 166 個 profile／leg／thigh／pelvicSurface／halfPelvis oracle checks，涵蓋 upper blend／saddle／adductor／groin fields、endpoint clamp 與 invalid-input cases | 尚未覆蓋 `legPoint`／tights surface、rise、physics、Picking 或 shader output |
+| `src/geometry.h`、`src/geometry.c` | 20-row profile、12-row thigh arch、14-row torso sections；shape-preserving cubic Hermite sampler、trusted static-table binary-search path、leg cross-section helpers、full `thighSurface` base＋upper continuation、36-row periodic `legOpening`／`cutHeight` with zero endpoint tangents、standalone `pelvicSurface`、`halfPelvis` angular／closure、`silk_geometry_calculate_cut_height()` | 尚未實作 `legPoint`、`legSectionPoint`、tights support／geometry、body／leg mesh topology 或 scene draw |
+| `tests/geometry_curve_test.c` | 232 個 profile／leg／thigh／pelvicSurface／halfPelvis oracle checks，涵蓋 upper blend／saddle／adductor／groin fields、endpoint clamp、periodic cut-height landmarks／interpolation／seam 與 invalid-input cases | 尚未覆蓋 `legPoint`／tights surface、rise、physics、Picking 或 shader output |
 | `scripts/build.sh` | 僅接受 MSYS2 UCRT64；檢查 gcc／make／objdump 與 x86_64-w64-mingw32 target；提供 release／debug／test／verify [release\|debug]／clean | DXC 尚未加入，因 HLSL 尚不存在 |
 | `Makefile` | C11／O3 build、static GCC runtime、D3D12／DXGI link、dist package、獨立 `test` target、PE subsystem／runtime DLL import checks；Debug 加 `-g -DSILK_DEBUG=1 -mconsole`，Release 維持 `-mwindows` | package 目前只建立空的 shader／textures sibling folders |
 | `.github/workflows/windows-ucrt.yml` | Windows UCRT64 CI 執行 geometry function-oracle tests，並建置／驗證 Release GUI 與 instrumented Debug Console package，分開上傳 artifact | 不執行 executable；不提供 RTX 4060 scene／GPU 驗收 |
@@ -1115,4 +1115,60 @@ CI 沒有啟動 executable、沒有 GPU／scene test，亦沒有產生 `tests/de
 - [Target geometry API](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.h)
 - [Function-oracle tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/tests/geometry_curve_test.c)
 
-下一個 dependency-driven slice 是 `legPoint()`／`legSectionPoint()`：須先實作其依賴的 leg-opening／course mapping、arch-offset contour 與獨立 `inguinalRecess()`，並保留 anterior／posterior fairing、seat、fold、gap 的原始應用順序。完成前不可直接建立 tights mesh 或 scene placeholder。
+下一個 dependency-driven slice 應按 HTML 順序完成 `saddleFloor`、`courseOffset`、`courseHeight`、`courseAtHeight`（L39372-L39394），再接 `legAzimuth`／`archOffsets`（L39396-L39439）與 `legPoint()`／`legSectionPoint()`。仍須獨立實作 `inguinalRecess()`（L39226-L39232），保留 anterior／posterior fairing、seat、fold、garment gap 的原始套用順序；不可直接建立 tights mesh 或 scene placeholder。
+
+
+### 20.15 Phase 1 function oracle：週期 legOpening／cutHeight
+
+#### Canonical HTML source and exact data
+
+Canonical HTML blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`。
+
+- `silk.html#L39352-L39363`：36-row `legOpening` table，第一與最後 degree endpoints 分別為 −180°、+180°，height 都是 3.154。
+- `silk.html#L39365-L39370`：`cutHeight(theta)` 先計算 `atan2(sin(theta),cos(theta))`，再由 radians 乘 `180/Math.PI` 轉成 degree，呼叫 periodic `sampleCurve()`。
+- HTML 的 `curveSlopes()` 先計算 shape-preserving tangents；`cutHeight()` 再明確將首尾 tangent 覆寫為 0。這個週期端點特則不能由一般 non-periodic profile sampler 的單邊 endpoint slope 代替。
+
+36 個 `(degree,height)` rows 已由程式逐項抽取 canonical HTML 與 target C table 比對；行數均為 36，36 組數值完全一致，無 mismatches。
+
+#### Native C implementation
+
+新增 public API：`silk_geometry_calculate_cut_height(float theta, float *height)`。
+
+1. output pointer 為 null 時回傳 0；有效 output 在驗證前先清零。
+2. 拒絕 non-finite theta；失敗回傳 0，輸出保持 0。
+3. 以 double precision 計算 `atan2(sin(theta),cos(theta))`，再轉換成 degree domain；這保留任意有限 float angle 的週期正規化，不將輸入限制於單一 revolution。
+4. 使用 36-row immutable static table 與既有 binary-search／Hermite path；只有本 periodic 曲線明確選取 zero-endpoint-tangent mode。
+5. 原本 `silk_geometry_sample_static_curve()` wrapper 維持 non-periodic endpoint tangent mode，既有 profile、thighArch、torsoSections 與其他 helper 的數值路徑不改變。
+
+#### Function-oracle tests and CI
+
+本 slice 新增 66 個 checks：
+
+- 36 個原始 landmark knots。
+- 17 個 inter-knot Hermite interpolation oracle cases。
+- 5 個週期等價角輸入。
+- 4 個 ±π seam 兩側鄰域案例。
+- 3 個 non-finite angle cases 與 1 個 null-output case。
+
+所有上述座標 fixture 使用 absolute tolerance `1.5e-5`。此值只定義目前固定 fixtures 的接受門檻，不構成整條 periodic curve 的 global error bound。
+
+Windows UCRT64 Run #839（workflow ID `50007722467`，source commit `01747988fdd5936cd2c2be56e57f2adba72a185a`，Job `154149257732`）成功；原始 job log 輸出：
+
+```text
+Geometry curve tests passed: 232 checks.
+```
+
+Release GUI 與 instrumented Debug Console 均完成 build／verify／upload；GUI／CUI PE subsystem checks 通過，沒有 MinGW／MSYS2 runtime DLL imports。CI 不啟動 application，亦不產生或修改 `tests/debug.log`。
+
+- Run：https://github.com/einekuhmachtmuh/silk/actions/runs/50007722467
+- Release artifact：`17094107089`，43,782 bytes，SHA-256 `7ad0d49ce11619789056ce7836309ffc64c0b0635027838d18de9c638ca9da38`。
+- Debug artifact：`17094156937`，175,196 bytes，SHA-256 `e735c7f67cd36ed86934f2a4b9efe547a90b0a6fe3d7cb52d1e5d483e524996d`。
+
+沒有在使用者 RTX 4060 主機人工啟動 application；本 slice 驗證的是 CPU function oracles、Windows UCRT64 build／package 與 PE portability checks，不是 D3D12 scene rendering／GPU performance。
+
+- [Canonical HTML legOpening／cutHeight](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39352-L39370)
+- [Target geometry implementation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.c)
+- [Target geometry API](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.h)
+- [Function-oracle tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/tests/geometry_curve_test.c)
+
+下一個 source slice 應先處理 `saddleFloor`、`courseOffset`、`courseHeight`、`courseAtHeight`；後續才是 `legAzimuth`、`archOffsets`、`legPoint()`／`legSectionPoint()`。`cutHeight()` 完成不代表 leg geometry 或 mesh 已完成。

@@ -2,48 +2,62 @@
 
 工作日期：2026-12-17（Asia/Taipei）
 Repository／branch：einekuhmachtmuh/silk／native-d3d12-rtx4060-dev
-Branch HEAD before documentation commit：c4039dd376c9cd67a928260fb344d52762b3be5e
-Latest source commit：c8c6ede74420ea4cfdd2f78b2562961788c88f74
-Latest source CI：Run #837／ID 50000667186／Job 154125915642
+Source commit：01747988fdd5936cd2c2be56e57f2adba72a185a
+Parent：f252410c471e519b6cbbddff84465290fa738bdb
+CI：Run #839／workflow ID 50007722467／Job 154149257732
 
-## 1. 工作前核對與發現
+## 1. 本次 source slice
 
-依序讀取舊版 LAST_WORK_REPORT、IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、TEMP_WORK_STATUS、NAMING_CONVENTIONS、GITHUB_MARKDOWN_LATEX_RULES、build script、geometry source/header/tests 與 renderer source。Canonical HTML 是 `native-d3d11-foundation/silk.html` blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`。
+依 canonical `silk.html` L39352-L39370 移植週期式 `legOpening`／`cutHeight()`。
 
-核對發現 source branch 已在 commit `c8c6ede` 加入完整 `thighSurface()` upper continuation，Run #837 亦通過 166 checks；但 Plan／Detail／SILK_REF／LAST_WORK_REPORT 仍停留於 halfPelvis／135 checks。更嚴重的是 IMPLEMENT_DETAIL.md 有 11 組重複的早期 §§1–3，並混入遭截斷的公式片段，不能安全地繼續 append。
+`src/geometry.c` 新增 36-row `silk_geometry_leg_opening` table 與 public API：
 
-## 2. Source／CI 核驗
+```c
+int silk_geometry_calculate_cut_height(float theta, float *height);
+```
 
-`src/geometry.c` 現有 `silk_geometry_calculate_thigh_surface()`；既有 base API 仍限制 height [0,2.48]，新完整 API 的 domain 是 u∈[0,1]、height∈[0,3.92]、side=±1。新 API 依 HTML 次序執行 halfPelvis blend、medial saddle y-join、anterior/posterior depth blend、posterior underside turn、upper volume、apron／underturn、adductor-to-pelvis x correction 與 final groin recess。這仍是 scalar point evaluator，不是 leg mesh。
+先以 double `atan2(sin(theta),cos(theta))` 正規化弧度角，再轉 degree domain 執行 Hermite sample。依 HTML 將 periodic curve 首尾 tangent 明確設為零。這項設定為 opt-in；既有一般 curve/profile sampler 的 endpoint tangent 行為未改變。
 
-Run #837 原始 job log 輸出 `Geometry curve tests passed: 166 checks.`。Release GUI 與 instrumented Debug Console package 均完成 build／verify／upload；PE subsystem 與無 MinGW／MSYS2 runtime DLL imports checks 通過。
+36 組 C table rows 已與 canonical HTML L39352-L39363 逐項比對，degree 與 height 全部相等，沒有 mismatch。
 
-- [Run #837](https://github.com/einekuhmachtmuh/silk/actions/runs/50000667186)
-- Release artifact：`17091046785`，42,681 bytes，SHA-256 `f161fc22bfd7c48ac686fa33928f7c5059ccd9e4176e39aa2e71dbbafb9a9031`。
-- Debug artifact：`17090627615`，171,503 bytes，SHA-256 `c6cf37a3258e5542ef07de58b0202773968aa9134e0261fcc78ce2e6a0a134b7`。
+## 2. 測試與 CI
 
-CI 不啟動 executable、不產生 `tests/debug.log`，也不做 scene／GPU／視覺驗收。
+新增 66 個 checks：36 個 landmark knots、17 個 inter-knot interpolation cases、5 個週期等價角、4 個 ±π seam 鄰域案例、3 個 non-finite angle 與 1 個 null-output。座標 fixture tolerance 為 1.5e-5，只是目前樣本的接受門檻，並非全域誤差界。原累計 166 checks，現在 232 checks。
 
-## 3. 黑屏的實際原因
+Run #839 原始 job log：
 
-`silk_renderer_draw()` 目前只有 backbuffer transition、clear、transition 與 Present；沒有 draw call、root signature、graphics PSO、HLSL／DXIL、vertex/index mesh buffers 或 texture upload。故目前黑屏是 scene rendering 尚未建立的預期結果；目前沒有新證據指向 adapter／device／swapchain failure。
+```text
+Geometry curve tests passed: 232 checks.
+```
 
-本次未啟動使用者 RTX 4060 主機，也未執行人工 build／launch。最新 log 是使用者在 commit `c4039dd376c9cd67a928260fb344d52762b3be5e` 更新的檔案，不是本次產生。
+Release GUI 與 instrumented Debug Console 的 UCRT64 build／verify／upload 均成功；PE GUI／CUI subsystem checks 通過，沒有 MinGW／MSYS2 runtime DLL imports。
 
-## 4. 最新使用者 runtime log
+- [Run #839](https://github.com/einekuhmachtmuh/silk/actions/runs/50007722467)
+- Release artifact：`17094107089`，43,782 bytes，SHA-256 `7ad0d49ce11619789056ce7836309ffc64c0b0635027838d18de9c638ca9da38`。
+- Debug artifact：`17094156937`，175,196 bytes，SHA-256 `e735c7f67cd36ed86934f2a4b9efe547a90b0a6fe3d7cb52d1e5d483e524996d`。
 
-最新 `tests/debug.log` 記錄 RTX 4060 Laptop GPU、FL12_2、SM6_5、1440×895、exit code 0；4 個 600-sample windows 加 1 個 228-sample partial window，共 2,628 samples。依 rounded per-window means 加權約 6.080078 ms；p50 5.878–6.060 ms、p95 6.620–7.160 ms、p99 6.932–11.701 ms、max 11.685–18.503 ms；renderer init 307.461 ms。這些是 clear／Present host QPC wall-time，可能包含 fence／driver／Present blocking，非 GPU execution time；不同 run 不合併。檔案未修改。
+CI 沒有啟動 executable，也沒有產生或修改 `tests/debug.log`。
 
-## 5. 文件修復與整併
+## 3. 目前幾何狀態與黑屏
 
-- IMPLEMENT_DETAIL.md：從最後一份乾淨 single-copy snapshot（commit `c6e83c5`，1,061 lines）還原其完整技術章節，移除重複 §§1–3；保留原有唯一章節，再更新 runtime／CI／inventory，補 §20.14 完整 thighSurface。五個禁止的 `\operatorname` 數學表示改成 min/max、向量範數及帽號單位化，明定零向量 fallback。
-- IMPLEMENT_PLAN.md：保留架構、階段、gate、驗收矩陣與初始 build failure 歷史；將 Phase 1 六個 slice 簡化為狀態與 cumulative check count，函式分支、domain、fixtures 和 artifact details 改由 IMPLEMENT_DETAIL §§20.8–20.14 集中記錄，避免重複。
-- SILK_REF.md：更新 target status pointer 與 §§15.1–15.6；新增 full thighSurface upper continuation index，特別區分 `inguinalRecess()` 與 `thighSurface()` 最後的 groin recess；修正 legacy normal formula 與 inline math delimiter，並把多行 display math 合併為單行但保留所有方程項。
-- TEMP_WORK_STATUS.txt：保留既有 recovery history，追加 Run #837、latest user log provenance、文件修復方法與下一步。
-- LAST_WORK_REPORT.md：本檔完整覆寫，不沿用上一份過期的 135-check 報告。
+Phase 1 已完成 profile、leg cross-section、pelvicSurface、halfPelvis、完整 thighSurface 與 cutHeight 的 scalar/function APIs；尚未組成 leg／body mesh。緊接 cutHeight 的 `saddleFloor`、`courseOffset`、`courseHeight`、`courseAtHeight` 尚未實作，之後還有 `legAzimuth`、`archOffsets`、`legPoint()`、`legSectionPoint()` 與 tights support／geometry。
 
-## 6. 目前狀態與下一步
+renderer 仍只有 backbuffer barrier、clear、Present；無 graphics PSO、shader、mesh buffer、texture upload 或 draw call。因此黑屏仍是場景渲染尚未建立的預期狀態。本次沒有在使用者 RTX 4060 主機人工啟動 application；不得將 Run #839 的 build 成功解讀成 GPU visual pass。
 
-Phase 1 已通過 166 個 function-oracle／invalid-input checks，覆蓋 profile、leg cross-section、pelvicSurface、halfPelvis 與完整 thighSurface。尚缺 `legOpening`／course mapping、`archOffsets`、`legPoint()`／`legSectionPoint()`、tights support／geometry、rise／stitches、mesh topology 及 scene rendering。
+## 4. 使用者 runtime log
 
-下一個小單位先移植 `cutHeight()` 與 course mapping 的固定曲線／邊界語意，再建立 `archOffsets` 所需資料，接續 `legPoint()`／`legSectionPoint()`；不可略過 HTML 中間的 anterior／posterior fairing、seat、fold、gap 順序而直接造 mesh。完成 geometry topology 後再建立 D3D12 buffers、root signature／PSO、shader、texture 與 draw path。
+最新使用者提供的 `tests/debug.log` 記錄 RTX 4060 Laptop GPU、FL12_2、SM6_5、1440×895 與 exit code 0；4×600 加 228 partial，共 2,628 samples。按 rounded window means 加權約 6.080078 ms；p50 5.878–6.060、p95 6.620–7.160、p99 6.932–11.701、max 11.685–18.503 ms；init 307.461 ms。此數據只代表 clear／Present host QPC wall-time，不是 GPU execution time；不同 run 不合併。該 log 未修改。
+
+## 5. 文件同步
+
+- `IMPLEMENT_DETAIL.md`：新增 §20.15、source/API/data-flow、36-row exact comparison、66 fixtures 與 Run #839；更新 §3.3、§12、§20.1 inventory 及下一個依賴順序。
+- `IMPLEMENT_PLAN.md`：更新 source/test inventory、CI Gate 與第七個 Phase 1 slice；將技術明細指向 Detail §20.15。
+- `SILK_REF.md`：新增 §15.7，索引 canonical HTML 的 legOpening／cutHeight 與 target API。
+- `TEMP_WORK_STATUS.txt`：保留歷史並 append source commit、測試分類、CI artifacts、未觸碰 runtime log 與下一步。
+- `LAST_WORK_REPORT.md`：本檔完整覆寫。
+
+本次 docs-only commit 不會改 source／test；原始 source commit 與 Run #839 證據如上列。
+
+## 6. 下一步
+
+依 HTML 次序實作 `saddleFloor`、`courseOffset`、`courseHeight`、`courseAtHeight`，並對 course fixed-point iteration 建立獨立 oracle tests。之後完成 `legAzimuth`／`archOffsets`，再接 `legPoint()`／`legSectionPoint()`。不得跳過 seat、fold、garment gap 與獨立 `inguinalRecess()` 直接建立 tights mesh。

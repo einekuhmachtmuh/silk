@@ -1398,7 +1398,7 @@ Canonical source remains the `native-d3d11-foundation` `silk.html` blob `3d303ec
 
 This profile sampler is a reusable numeric primitive and is now consumed by the target thighSurface point evaluator; it has not yet been connected to body／leg mesh, stockings, skirt, renderer or GPU resources. The C implementation uses float precision while JavaScript uses Number/double semantics; tolerances document only tested fixtures. No D3D11 source was copied; that branch was used only to cross-check the interpolation formula.
 
-Use this index to navigate the HTML, then treat the canonical HTML source as the behavioral authority. Target implementation status and test evidence are described in `IMPLEMENT_DETAIL.md` §§20.8–20.14. The profile and full thighSurface point APIs are implemented, while legPoint／legSectionPoint and tights support／mesh remain open.
+Use this index to navigate the HTML, then treat the canonical HTML source as the behavioral authority. Target implementation status and test evidence are described in `IMPLEMENT_DETAIL.md` §§20.8–20.15. The profile and full thighSurface point APIs are implemented, while legPoint／legSectionPoint and tights support／mesh remain open.
 
 
 ## 15.2 Target D3D12 leg cross-section implementation index
@@ -1464,3 +1464,18 @@ Canonical HTML blob: `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`.
 | Numeric fixtures | Full HTML Number/double output samples | 22 coordinate fixtures＋9 invalid-input checks; current suite 166 |
 
 The full API accepts u∈[0,1], height∈[0,3.92], side=−1／+1. Run #837 passed all 166 checks and both UCRT64 package configurations. The geometry is still a scalar point evaluator; no legPoint／legSectionPoint, tights support, UV mesh, scene buffers or D3D12 draw path has been added. See `IMPLEMENT_DETAIL.md` §20.14.
+
+
+## 15.7 Target D3D12 periodic legOpening／cutHeight
+
+Canonical HTML blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`。
+
+| Semantic unit | Canonical HTML index | Target D3D12 branch |
+|---|---|---|
+| Periodic leg-opening height landmarks | `silk.html` L39352-L39363 | 36-row immutable `silk_geometry_leg_opening` table in `src/geometry.c` |
+| Angle normalization | `silk.html` L39365-L39368 | `atan2(sin(theta),cos(theta))` in double precision |
+| Periodic Hermite sampling | `silk.html` L39368-L39370 | `silk_geometry_sample_static_curve_with_endpoint_tangents()` with explicit zero endpoint tangents |
+| Public numeric API | HTML `cutHeight(theta)` | `silk_geometry_calculate_cut_height(float theta,float *height)` |
+| Function-oracle regression | 36 landmarks＋17 interpolation＋5 periodic＋4 seam＋4 invalid-input checks | 66 added checks; cumulative suite 232, Windows UCRT64 Run #839 |
+
+The original 36 `(degree,height)` table entries were verified against the canonical HTML source with exact pair equality. The periodic endpoint-tangent override is opt-in; the generic static curve/profile sampler keeps its prior one-sided endpoint behavior. Any finite float angle is normalized through sine/cosine and atan2. This is a scalar course-height boundary helper, not a complete leg surface or mesh. See `IMPLEMENT_DETAIL.md` §20.15.
