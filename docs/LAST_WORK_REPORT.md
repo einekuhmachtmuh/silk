@@ -1,91 +1,92 @@
-# 工作報告：Profile-driven pelvis／leg geometry primitives
+# 工作報告：人工測試紀錄與 Stage 2 profile/geometry 切片
 
-日期：2026-12-17  
-目標 repository：einekuhmachtmuh/silk  
-目標分支：native-d3d11-dev  
-本次程式與測試修改完成時的 branch HEAD：`f59ac0f3b9e5db18e2f585e519bcb6e62f58c611`
+日期：2026-12-17
+目標分支：native-d3d11-dev
+目前已提交功能：math/vector、Hermite curve、leg/torso/thighArch immutable profiles、torso/leg/pelvis scalar evaluators、adductorWidth。
 
-## 1. 開工文件與工作提示
+## 1. 工作提示與文件基線
 
-依 `docs/WORK_PROMPT.txt` 的 session-start 順序，讀取：
+已閱讀目標 branch 的 docs/WORK_PROMPT.txt、docs/LAST_WORK_REPORT.md、docs/WORK_STATUS.md、tests/debug.log、tests/compile.log，以及 docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md、docs/SILK_REF.md、命名／數學排版規範和 D3D 11.1 optimization guide。實際計畫檔為 docs/IMPLEMENT_PLAN.md；沒有副檔名的 docs/IMPLEMENT_PLAN 路徑不存在。
 
-1. `docs/WORK_PROMPT.txt`
-2. `docs/LAST_WORK_REPORT.md`
-3. `docs/WORK_STATUS.md`
-4. `tests/debug.log`
-5. `tests/compile.log`
+WORK_PROMPT.txt 現在已強制每次工作開始前先讀取兩份人工 log，並要求核對其完整 session、branch/source provenance；缺檔、截斷或沒有來源對應資訊時必須揭露，不能把舊 log 當成最新 source 的 build evidence。故本次沒有重複修改 WORK_PROMPT。
 
-其後讀取 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、`docs/NAMING_CONVENTIONS.md`、`docs/GITHUB_MARKDOWN_LATEX_RULES.txt`，並定位本 branch `silk.html` 的 profile、torso、pelvis 原始實作。沒有把 foundation branch 的 C/HLSL 原始碼複製到本次修改。
+## 2. 人工測試紀錄能證明的範圍
 
-開工期間 branch 曾由 `5724f58d...` 前進至 `f91bd8fd...`。重新讀取最新 HEAD 後，確認另一個先行提交已新增 `src/profile.h`、`src/profile.c`，以及 profile regression tests；因此本次沒有重做 profile table，而是以該提交為基線繼續實作。
+### tests/debug.log
 
-## 2. 開工時的狀態與測試紀錄
+目前保存的 session 顯示：
+- D3D11 device 成功取得 Feature Level 11_1，R8G8B8A8_UNORM render-target support 為 0x33fef3f3。
+- Driver caps 為 DriverConcurrentCreates=1、DriverCommandLists=0。
+- 正常關閉依序發生 close request、main loop shutdown、renderer cleanup begin/complete、window destroyed，最後有 shutdown summary 與 session-ended marker；該次記錄 758 frames。
+- 只有 app.message_pump 與 renderer.clear_present 兩個 CPU timing scopes；後者平均 16.4657 ms 不是 GPU timing、完整 frame time 或 FPS。
 
-### `tests/debug.log`
+程式保留 inherited stderr redirect；log 中亦明確記錄 fallback tests/debug.log 沒有被重新開啟。因此 repo 內的檔案只能視為保存下來的人工測試紀錄，不能假設是該次程式唯一或實際寫入的 stderr destination。它只支持一輪 D3D11 initialization/frame loop/normal close smoke evidence，不涵蓋 minimize、resize、device-removed、畫面比對或 GPU benchmark。
 
-保存的測試紀錄顯示一次 D3D11 Feature Level 11_1 啟動及正常關閉，R8G8B8A8_UNORM render-target support 為 `0x33fef3f3`，threading caps 為 DriverConcurrentCreates=1、DriverCommandLists=0；shutdown summary 記錄 758 frames。
+### tests/compile.log
 
-該次 inherited stderr redirect 被保留，程式明確表示沒有開啟 fallback `tests/debug.log`。CPU metrics 只有 `app.message_pump` 與 `renderer.clear_present`；後者平均 16.4657 ms，不能解讀為 GPU time、完整 frame time 或 FPS。log 未附 source commit／hash，不能確定它對應目前 HEAD。
+最新保存的 transcript 包含 250 assertions、math.c／geometry.c 與原 platform translation units 的 MinGW/UCRT compile/link、static link/package 及 PE import audit；結果文字為 No MSYS2/MinGW runtime DLL imports detected.。它沒有可核對的 commit SHA/source hash，且未包含 profile.c 或後續 pelvis／leg/adductor geometry。因此只能作為較早 math/curve source 的人工 build 記錄，不代表目前 HEAD 的完整 source 已編譯，也不能證明 release/minimize 等完整 Stage 1 gates。
 
-### `tests/compile.log`
+## 3. 已落地的 Stage 2 code
 
-目前 log 記錄的是 250 assertions、當時的 platform files 加 `math.c`／`geometry.c` compile/link、package 與 PE import audit；輸出未發現 MSYS2／MinGW runtime DLL。它沒有 commit SHA／source hash，也沒有編譯最新 profile module，因此不能作為目前 `profile.c` 或本次幾何修改的 UCRT build proof。
+### Math 與 curve
 
-前一份工作報告記錄 profile table slice 曾以 host GCC／Clang、ASan／UBSan 及 Makefile test 通過 280 assertions。這是前一提交留下的測試紀錄，本次沒有重新執行，不能延伸成最新程式已通過。
+- src/math.c／src/silk_math.h：finite validation、clamp、smoothstep、Gaussian weight、Vec3 normalize／cross／dot。
+- src/geometry.c／src/geometry.h：row-major multi-column slope builder 及 SilkCurveView cubic Hermite sampler。端點用 adjacent secant；內點在相鄰 secants 變號或一側為零時 tangent=0，否則採 weighted harmonic mean；domain 外 clamp 到 endpoint，不 extrapolate。
+- slope builder 先寫 temporary storage，完整成功才更新 output；curve view 是 non-owning，borrowed arrays 必須在呼叫期間保持有效。
 
-## 3. 本次實作
+### Immutable profiles
 
-依本 branch `silk.html` 的 `profile[]`、`torsoSections[])、`torsoSection`、`legCenter`、`halfDepth`、`pelvicSurface`、`halfPelvis`，以及 `SILK_REF.md` §14.2–§14.3.3 的公式參考，新增下列 API：
+src/profile.c 的 static const tables 直接取自本 branch silk.html，不是複製 foundation branch 原始碼：
+- Leg profile：20 個高度 landmarks，每點 half-width／front／horizontal-center／back 四欄。
+- Torso sections：14 個高度 landmarks，每點 width／front／back 三欄。最後 torsoMeshTop=4.395 由 navelHeight=4.187、torsoFrameTop offset 0.170、torsoMeshTop offset 0.038 推得，並非獨立測量值。
+- Thigh arch：12 個高度 landmarks，每點 gap／positive-cosine rail／negative-cosine rail 三欄。
 
-- `silk_geometry_sample_torso_section`：由 14-point torso profile 取樣 width、front、back。
-- `silk_geometry_sample_leg_center`：按 side 計算 leg center，保留左側 stance／bend compensation。
-- `silk_geometry_sample_half_depth`：以 profile front/back 邊界計算 half-depth。
-- `silk_geometry_sample_pelvic_surface`：實作前／後方向權重、gluteal fold、seat／cheek、groove、sacrum、belly 與 iliac relief。
-- `silk_geometry_sample_half_pelvis`：按來源角度映射將左右 chart 映至共同 pelvis surface，並保留角域外的 anterior／posterior closure branch。
+三組 source tables 均為 immutable；SilkProfileSet 持有 per-instance slope arrays。初始化先在 temporary owner 建立全部 slopes，全部成功才提交。getter 建立 non-owning SilkCurveView；owner 必須在 view 使用期間存活且不可重新初始化。owner 可複製，但複製後須重新呼叫 getter，避免 view 指向原 owner 的 slope storage。
 
-特別核對了 profile 四欄語意：原始資料的 horizontal-center 欄位，不等於 `legCenter` 的 z。來源 `legCenter` 的 z 使用 front 與 back 的平均值；本次程式與文件明確保留這個行為。
+這些皆是 source model-space coordinates，不是 SI 人體測量數據，亦非經人體測量校準的尺寸。
 
-新函式採 finite input validation、side 僅接受 -1／+1、torso section 要求正 width 且 front > back。函式先建立 local result，全部成功後才更新 caller output；失敗不留下 partial output。中間運算使用 double，輸出仍為 float model-space data。
+### Profile-derived geometry
 
-本次沒有建立 mesh、index buffers、normals、bounds、arch offset lookup、colliders 或 scene DAG；也沒有修改 renderer、HLSL 或 assets。未從 `native-d3d11-foundation` 複製幾何程式碼。
+目前 branch 已有下列 scalar evaluators，來源對照 SILK_REF §14.3.3：
+- silk_geometry_sample_torso_section：取樣 torso width/front/back。
+- silk_geometry_sample_leg_center：保留左右 side 與 stance/bend correction；center.z 依 source 使用 profile front/back 平均，而不是 horizontal-center 欄位。
+- silk_geometry_sample_half_depth：取 front/back half-depth。
+- silk_geometry_sample_pelvic_surface：保留 anterior／posterior relief 權重和高度相關的 backArc exponent。
+- silk_geometry_sample_half_pelvis：保留左右 chart 的 angular mapping 及超出角域時 anterior/posterior closure branch。
+- silk_geometry_sample_adductor_width：從 12-point thighArch 取 gap 與依 cosine sign 選取的 rail，再套用原始 medial blend。
 
-## 4. Regression tests
+adductorWidth 使用 q=(1-medial)/(1-sqrt(1/2))，回傳 gap+(rail-gap)*q+0.075*max(0,q-1)^2；不額外 clamp medial/q。這個 scalar curve 不等同於 §14.3.4 的 archOffsets lookup。archOffsets 仍需 thighSurface 與 saddleFloor contour 作為輸入，必須完成其前置幾何後才可依來源流程產生 257-entry lookup。
 
-擴充 `tests/math_test.c`，新增 35 個 assertion checks，涵蓋：
+目前沒有 mesh builder、vertex/index buffers、normals、bounds、colliders 或 scene DAG。
 
-- torso section 的代表性 Hermite sample 及超出 domain 時的 endpoint clamp。
-- 左右腿 center 與 half-depth 的數值 fixture。
-- pelvic surface anterior／posterior relief。
-- half-pelvis 一般角域映射及角域外 closure branch。
-- invalid torso section、invalid side、non-finite input，以及失敗時 caller output 保持不變。
+## 4. Tests 與驗證邊界
 
-依 profile table 的 float32 儲存、Hermite slope float storage 與 double sampling 重新核對新增 fixtures；數值落在 tests 所設容差內。這是獨立數值核對，並非執行 C regression test。
+### 已實際執行的隔離 snapshot
 
-**本次新增的 C assertions 尚未執行。** 容器有 host GCC、Clang、make，但沒有 repository checkout；對 `raw.githubusercontent.com` 的連線因 DNS 解析失敗，無法取得 source clone。環境亦沒有 `MSYSTEM=UCRT64`、`x86_64-w64-mingw32-gcc` 或 MSYS2 UCRT64 路徑。因此本次沒有執行 `make clean test`、GCC／Clang compile、ASan／UBSan、`scripts/build.sh debug`、`release`、`clean`、PE import audit 或 Windows D3D runtime。不能宣稱新增的 35 checks 已通過。
+本機 /tmp/silk-current 是 math/profile/curve/thighArch/adductor 的隔離 snapshot，尚未包含後續 branch 新增的 pelvis／leg surface extension。對該 snapshot 實際執行：
+- GCC C11 make clean test：307 assertions PASS。
+- Clang C11：307 assertions PASS。
+- GCC AddressSanitizer + UndefinedBehaviorSanitizer：307 assertions PASS。
+- GCC -fanalyzer 對該 snapshot 的 geometry/profile source：無診斷。
 
-## 5. 修改檔案與文件同步
+這些結果只適用於隔離 snapshot，不能視為目前 GitHub HEAD 的完整整合測試。
 
-本次程式及測試修改：
+### 尚未執行
 
-- `src/geometry.h`：新增 section／center types 與 profile-driven geometry API。
-- `src/geometry.c`：新增上述五個 evaluator。
-- `tests/math_test.c`：新增 35 個 assertions。
+目前 GitHub HEAD 加入的 pelvis／leg fixtures 與最後整合的 adductor helper 尚未在本機整體編譯／測試；亦未執行目前 HEAD 的 MSYS2 UCRT64 debug/release/clean、PE import audit 或 Windows runtime。舊 tests/compile.log 不能代替這些驗證，因為缺少 source hash 且未含全部目前 translation units。
 
-文件同步：
+## 5. 文件與 build graph
 
-- `docs/IMPLEMENT_DETAIL.md` §3.1：新增已落地 evaluator 的責任、資料語意、錯誤與輸出契約；完整公式與數值仍以 `SILK_REF.md` 為準，避免複製第二份常數表。
-- `docs/IMPLEMENT_PLAN.md`：Stage 2 與驗收矩陣新增 torsoSection／legCenter／halfDepth／pelvicSurface／halfPelvis fixtures。
-- `docs/WORK_STATUS.md`：append 本次實作、修改檔案、測試限制及恢復位置。
-- `docs/LAST_WORK_REPORT.md`：依工作提示完整覆寫為本報告。
+- WORK_PROMPT.txt 已具備 startup log gate；本次未重複修改。
+- Makefile application/test source lists 已包含 math.c、geometry.c、profile.c，profile.h 亦列為 test dependency；debug/release 流程已接入 math/profile tests。
+- 本次更新 IMPLEMENT_PLAN.md Stage 2／acceptance matrix，加入 thighArch 與 adductorWidth；更新 IMPLEMENT_DETAIL.md §3.1 的 API／owner contract、thighArch 欄位與 adductor formula，並清楚區分 archOffsets；WORK_STATUS.md 記錄本次驗證界線；本文件為完整最新報告。
+- 沒有修改 HLSL，因此沒有觸發 shader optimization implementation。
 
-沒有新增 translation unit，所以 Makefile 的 source list 不需修改。沒有修改 `WORK_PROMPT.txt`、`SILK_REF.md`、`tests/debug.log` 或 `tests/compile.log`。
+## 6. 下一步與未完成工作
 
-## 6. Repository diff 與目前邊界
+1. 在可用的 MSYS2 UCRT64 環境，對最新 commit 執行 make clean test、scripts/build.sh debug、release、clean，重新產生有 branch commit/source hash 的 tests/compile.log 並核對 PE imports。
+2. 依 SILK_REF 的 source order 實作 thighSurface 與 saddleFloor，再按 §14.3.4 建立 257-entry archOffsets。
+3. 實作 legPoint correction pipeline（inner arch、anterior/inguinal、posterior seat/fold、garment gap），再建 body/leg/hosiery meshes、normals、bounds、colliders、scene builder。
+4. 最後才進入 HLSL/textures、renderer scene passes、WARP/visual comparison 與 CPU/GPU profiling。
 
-從開始本次程式修改前的 `f91bd8fd0a4be97f268d17fdec251b397b051c27` 比對到文件更新前的 `f59ac0f3b9e5db18e2f585e519bcb6e62f58c611`，branch 前進 6 commits，變更恰為 6 個檔案：`src/geometry.h`、`src/geometry.c`、`tests/math_test.c`、`docs/IMPLEMENT_DETAIL.md`、`docs/IMPLEMENT_PLAN.md)、`docs/WORK_STATUS.md`。已回讀這些修改檔案與最新 branch HEAD，沒有覆寫 profile table 提交或其他並行檔案。
-
-Stage 2 仍未完成。尚缺 arch offsets、thigh surface／adductor／inguinal／gluteal transition、legPoint／legSectionPoint、body／leg skin mesh、hosiery chart topology、rise canonical stitch graph、pelvic saddle、briefs、skirt hull/rest geometry、colliders、attributes 與 scene builder。Renderer、shader／texture、stocking/skirt solver 亦尚未落地。
-
-## 7. 下一步恢復位置
-
-先在可取得最新 checkout 的 host 環境執行 `make clean test`，核對目前 315 assertion checks 是否全數通過；再於 MSYS2 UCRT64 執行 `scripts/build.sh debug` 與 `release`，產生帶 branch commit／source revision 識別的 compile log 並檢查 PE import table。完成後再進入 arch offset lookup 與 source-ordered thigh／leg surface correction pipeline。不可把本次新增 evaluator 描述成完整 pelvis／leg mesh，也不可把舊 compile.log 當成最新 source 的 build proof。
+Stage 1 尚有 UCRT debug/release/clean、目前 source 的 PE import、minimize/resize/device-removed 等驗收缺口；Stage 2 則仍未完成 mesh、scene、renderer 與 hosiery solver。

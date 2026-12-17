@@ -190,8 +190,9 @@ D3D11 immediate context、swap chain、Present、render targets、GPU query ring
 | `silk_math_cross_vec3`／`silk_math_dot_vec3` | 保持 xyz 分量語意，不隱含 normalize。 |
 | `silk_geometry_build_curve_slopes` | 對 row-major 多欄位 landmark 建立端點 secant 與內點 weighted harmonic tangent；輸入無效或輸出不可表示時失敗。 |
 | `silk_geometry_sample_curve` | 接收唯讀 SilkCurveView 與欄索引；按 SILK_REF §2.2／§14.2 使用 cubic Hermite，x 超界 clamp 至端點。 |
-| `silk_profile_initialize` | 將本 branch 固定 leg／torso landmark table 的 weighted-harmonic tangents 建入 profile-owned arrays；成功後一次提交完整狀態。 |
-| `silk_profile_get_leg_curve`／`silk_profile_get_torso_curve` | 建立指向 immutable landmark/value data 與 profile-owned slope arrays 的 non-owning SilkCurveView；profile owner 必須比 view 活得久。 |
+| `silk_profile_initialize` | 將本 branch 固定 leg／torso／thighArch landmark tables 的 weighted-harmonic tangents 建入 profile-owned arrays；全部成功後一次提交完整狀態。 |
+| `silk_profile_get_leg_curve`／`silk_profile_get_torso_curve`／`silk_profile_get_thigh_arch_curve` | 建立指向 immutable landmark/value data 與 profile-owned slope arrays 的 non-owning SilkCurveView；profile owner 必須比 view 活得久。 |
+| `silk_geometry_sample_adductor_width` | 依 SILK_REF §14.3.3 取樣 thighArch gap 與 cosine-sign rail，計算 medial blend；非 finite 輸入或不可表示結果失敗，且不改 output。 |
 
 對 profile 相鄰節點，令左右 secant 為 a、b、區間寬度為 h0、h1；若 a*b<=0，內點 tangent=0，否則使用 weighted harmonic mean。不可換成普通 central difference 或無 limiter spline 而未通過幾何對照。
 
@@ -203,16 +204,20 @@ D3D11 immediate context、swap chain、Present、render targets、GPU query ring
 
 #### Source-backed immutable profile tables
 
-本 branch 的 profile data 直接對應 silk.html 的 profile[] 與 torsoSections[]；數值仍以 SILK_REF 及原始 HTML 為準，不在 Plan／Detail 重複維護第二份數值表。
+本 branch 的 profile data 直接對應 silk.html 的 profile[]、torsoSections[] 與 thighArch[]；數值仍以 SILK_REF 及原始 HTML 為準，不在 Plan／Detail 重複維護第二份數值表。
 
 - Leg profile 有 20 個嚴格遞增 height landmarks，每點四個欄位：half width、front boundary、horizontal center、back boundary。
 - Torso sections 有 14 個 height landmarks，每點三個欄位：width、front boundary、back boundary。最後的 torsoMeshTop 依原始程式由 navelHeight 4.187、torsoFrameTop offset 0.170、torsoMeshTop offset 0.038 推得 4.395；它不是獨立量測值。
-- Source landmarks／values 以 static const 保存；每個 SilkProfileSet 自己持有計算後的 slope arrays。silk_profile_initialize 先在 temporary object 建好 leg 與 torso slopes，兩者均成功後才更新 caller object，避免半初始化狀態。
-- silk_profile_get_leg_curve／silk_profile_get_torso_curve 每次建立新的 SilkCurveView；landmark_x／values 指向 static tables，slopes 指向傳入 SilkProfileSet。view 不擁有資料，profile owner 必須保持存活；owner 初始化完成後，在 view 使用期間不可重新初始化。SilkProfileSet 不保存指向自身的 view pointers，因此可複製；複製後須重新呼叫 getter，取得指向目的物件 slope arrays 的 view。
+- thighArch 有 12 個 height landmarks，每點三欄：gap、positive-cosine rail、negative-cosine rail，供 adductorWidth 使用。這組曲線不是 §3.2 的 archOffsets lookup；後者仍須從 thighSurface 與 saddleFloor contour 產生。
+- Source landmarks／values 以 static const 保存；每個 SilkProfileSet 自己持有計算後的 slope arrays。silk_profile_initialize 先在 temporary object 建好 leg、torso 與 thighArch slopes，三組均成功後才更新 caller object，避免半初始化狀態。
+- silk_profile_get_leg_curve／silk_profile_get_torso_curve／silk_profile_get_thigh_arch_curve 每次建立新的 SilkCurveView；landmark_x／values 指向 static tables，slopes 指向傳入 SilkProfileSet。view 不擁有資料，profile owner 必須保持存活；owner 初始化完成後，在 view 使用期間不可重新初始化。SilkProfileSet 不保存指向自身的 view pointers，因此可複製；複製後須重新呼叫 getter，取得指向目的物件 slope arrays 的 view。
 - 呼叫端必須先以零初始化或 silk_profile_initialize 建立有效 owner，再取得 view。這些座標是 source model-space units，不是 SI 人體測量值，也不表示具有人體解剖校準。
 
 
 #### 已落地的 profile-derived geometry evaluators
+
+adductorWidth 的 gap 取 thighArch column 0；cosine >= 0 時 rail 取 column 1，否則取 column 2。令 q=(1-medial)/(1-sqrt(1/2))，輸出為 gap+(rail-gap)*q+0.075*max(0,q-1)^2。此 helper 不額外 clamp medial 或 q，保留原始函式外插行為；y 超出 thighArch 範圍時只沿用 curve sampler 的 endpoint clamp。
+
 
 目前已實作的 profile-driven evaluator 僅涵蓋 body／leg 幾何的第一層基礎，不代表 mesh builder 或完整 body／leg geometry 已完成：
 
@@ -221,12 +226,13 @@ D3D11 immediate context、swap chain、Present、render targets、GPU query ring
 - `silk_geometry_sample_half_depth` 依 front/back 邊界計算半深度。
 - `silk_geometry_sample_pelvic_surface` 實作 torso section 截面與 anterior／posterior relief；posterior groove、sacrum、cheek 與 anterior belly、iliac 依各自方向權重作用，且 `backArc` exponent 仍依高度變化。
 - `silk_geometry_sample_half_pelvis` 依 `atan2(cos_angle, side * sin_angle)` 將左右腿 chart 映射到共同 pelvis surface；超出來源角域時，保留 anterior／posterior boundary closure branch。
+- `silk_geometry_sample_adductor_width` 從獨立 thighArch view 取 gap／side-specific rail，依原始 q 與 excess correction 計算 adductor width；此為 scalar evaluator，不建立 archOffsets contour lookup。
 
-輸入必須 finite；腿側別只接受 -1 或 +1；torso section 必須有正 width 且 front > back。所有函式先建構 local result，成功後才寫入 caller output，失敗不留下 partial output。計算使用 double intermediate，結果仍寫入 float model-space data。這些 evaluator 不建立 vertex/index buffers、不產生 normals、不建構 arch offsets，也不建立 collider；後續工作仍須按 §3.2–3.6 的依賴順序完成。
+輸入必須 finite；腿側別只接受 -1 或 +1；torso section 必須有正 width 且 front > back。所有函式先建構 local result，成功後才寫入 caller output，失敗不留下 partial output。計算使用 double intermediate，結果仍寫入 float model-space data。這些 evaluator 不建立 vertex/index buffers、不產生 normals、不建構 archOffsets contour lookup，也不建立 collider；後續工作仍須按 §3.2–3.6 的依賴順序完成。
 
 ### 3.2 `silk_geometry_prepare_arch_offsets`
 
-在 build body/stocking mesh 前建立 inner-thigh arch lookup。輸入固定 thigh profile、saddle landmarks；沿兩側 saddle rails／floor 取樣 contour，按角度 bucket 插值舊 radius，和指定橢圓 radius 的差形成 arch offset。這是幾何修正 lookup，必須先於任何 worker 建立依賴它的 leg mesh。
+此 lookup 與 §3.1 的 thighArch/adductorWidth 曲線不同；不得用 12-point adductor profile 代替 257-entry contour-derived offsets。在 build body/stocking mesh 前建立 inner-thigh arch lookup。輸入固定 thigh profile、saddle landmarks；沿兩側 saddle rails／floor 取樣 contour，按角度 bucket 插值舊 radius，和指定橢圓 radius 的差形成 arch offset。這是幾何修正 lookup，必須先於任何 worker 建立依賴它的 leg mesh。
 
 ### 3.3 `silk_geometry_build_body`／`silk_geometry_build_leg`
 

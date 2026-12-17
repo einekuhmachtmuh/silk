@@ -253,7 +253,7 @@ flowchart TD
 |---|---|---|
 | 0. 規格／source audit | 讀取 WORK_PROMPT、兩分支規格、silk.html 與材料研究；記錄 branch／blob、來源優先序及 project override | HTML 函式與 shader source anchors、固定 scope、foundation-only native evidence、未知事項均有定位；不把 foundation 的實作狀態當成 dev 現況 |
 | 1. Build／platform skeleton | UCRT build script、Win32 window/message pump、D3D11.1 FL 11_1 device、QPC、diagnostics、partial-init cleanup | debug/release/clean；FL 11_1 明確成功或可定位失敗；PE import audit；stderr 重導向不被 console attach 覆蓋；一般／最小化狀態下 close 均可結束程序；錯誤路徑及單次 shutdown summary 可測 |
-| 2. Static scene／CPU geometry | immutable math/profile primitives、HTML-derived leg／torso landmark tables 與 regression；首批 profile-derived torso／leg／pelvis evaluators；body／leg 與 hosiery chart 的安全獨立建置；rise graph、pelvic saddle、briefs、skirt hull/rest geometry、colliders、attributes | scalar/vector edge cases、profile landmark values／Hermite interpolation、torsoSection／legCenter／halfDepth／pelvicSurface／halfPelvis fixtures 與 zero-normal regression；topology、bounds、normals、canonical copies、hull／collider dimensions；scene completeness |
+| 2. Static scene／CPU geometry | immutable math/profile primitives、HTML-derived leg／torso／thighArch landmark tables、adductorWidth 與 regression；首批 profile-derived torso／leg／pelvis evaluators；body／leg 與 hosiery chart 的安全獨立建置；rise graph、pelvic saddle、briefs、skirt hull/rest geometry、colliders、attributes | scalar/vector edge cases、profile landmark values／Hermite interpolation、torsoSection／legCenter／halfDepth／pelvicSurface／halfPelvis fixtures 與 zero-normal regression；topology、bounds、normals、canonical copies、hull／collider dimensions；scene completeness |
 | 3A. Renderer baseline | faithful source shader／texture port、static draw、transparent stocking pass、intact-yarn shadow、resource states | 固定相機／光源／姿勢的 baseline screenshot；blend/depth/cull/order、texture format/filter/wrap、shadow 對照 |
 | 3B. Camera／interaction／CPU reference | free yaw/pitch、right pan、nearest-hit blocker、drag plane、ordinary/rise patch、CPU stocking reference | input trajectory 可重複；前景遮擋、seam、own/peer collision、face sample order、no-tear invariant 與 release/rebound 每步測試 |
 | 4. Skirt／fixed-step integration | CPU skirt reference、同 substep contact coupling、display-frame reflex 與 fixed-step solver 整合、dirty render flush | 每步 contact／skirt state 對照；208-step calm pose、wind、PBD order、flush timing 與多 substep frame 測試 |
@@ -349,7 +349,7 @@ foundation branch 的舊 native frame 曾先更新 CPU skirt，再於 renderer d
 
 最低測試場景：
 
-- Math/profile：20 個 leg landmarks、14 個 torso sections、代表性欄位值、derived torso top、profile owner copy、Hermite interpolation 與 endpoint clamp；torsoSection、legCenter、halfDepth、pelvicSurface、halfPelvis 的左右側／anterior-posterior／closure fixtures。
+- Math/profile：20 個 leg landmarks、14 個 torso sections、12 個 thighArch landmarks、adductorWidth 的 cosine rail selection／medial interpolation、代表性欄位值、derived torso top、profile owner copy、Hermite interpolation 與 endpoint clamp；torsoSection、legCenter、halfDepth、pelvicSurface、halfPelvis 的左右側／anterior-posterior／closure fixtures。
 - 幾何：兩腿 UV seam、rise bridge、medial saddle、briefs fit、skirt hem／waist seam、bounds、zero-normal vertex。
 - 拾取：前景 body/briefs 遮擋、絲襪各區段、兩腿、極端 yaw/pitch、視窗縮放後 ray mapping。
 - 拉伸：普通 leg patch、跨 rise stitch patch、四周鄰接、own/peer radial collision、五種 face interior samples、release settling、超過原 tear threshold 的 bounded no-tear policy；確認 pointer 保持 active，沒有 tear/release side effect。

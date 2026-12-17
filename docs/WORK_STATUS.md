@@ -120,3 +120,12 @@ WORK STATUS
 - 修改 `src/geometry.h`、`src/geometry.c`、`tests/math_test.c`；同步更新 `IMPLEMENT_DETAIL.md` §3.1 與 `IMPLEMENT_PLAN.md` Stage 2／驗收矩陣。沒有新增 translation unit，故 Makefile 不需變更。
 - 本次執行環境無法解析 GitHub host，無法取得本機 repository clone；因此沒有在此環境實際執行 GCC／Clang、Makefile test、ASan／UBSan、UCRT64 或 Windows build。新增 35 個 assertions 是已寫入測試的檢查數，不可宣稱已通過。既有 280 assertions 的 host 測試結果屬前一提交的歷史紀錄；現有 `tests/compile.log` 只包含 250 assertions，且未包含 `profile.c`，不能作為本次修改的編譯證據。
 - 下一步：先在可用的 host／MSYS2 UCRT64 環境跑最新 `make clean test` 及 `scripts/build.sh debug`、`release`、`clean`；修正任何編譯／數值偏差後，再實作 source-ordered `thighSurface`／`halfPelvis` transition、arch offset lookup 與 `legPoint` correction pipeline。此階段仍未建立 mesh、normals、bounds、colliders 或 scene DAG。
+
+## 2026-12-17：thighArch profile 與 adductorWidth evaluator
+
+- 依本 branch silk.html 的 thighArch[12] 與 SILK_REF §14.3.3，新增第三組 profile-owned slope storage、silk_profile_get_thigh_arch_curve，及 12 個 y landmarks、每點 gap／positive-cosine rail／negative-cosine rail 三欄的 static const 資料。profile 初始化只有在 leg、torso、thighArch 三組 slope builds 全部成功後才提交 owner。
+- 新增 silk_geometry_sample_adductor_width，依來源以 cosine >= 0 選正側 rail、否則選負側 rail；使用 q=(1-medial)/(1-sqrt(1/2)) 及 .075*max(0,q-1)^2 correction，不擅自 clamp medial/q。輸入非 finite 或結果超出 float 範圍時失敗且不寫 output。
+- tests/math_test.c 加入 thighArch 三欄 landmark、owner copy、正／負／零 cosine、q=0／q=1／q>1、endpoint clamp 及 invalid-input/output-preservation fixtures。
+- 本機 /tmp/silk-current 的隔離 profile/adductor snapshot（含 math/profile/curve/thighArch/adductor，未包含後續新增的 pelvis／leg surface extensions）以 GCC、Clang、ASan／UBSan、Makefile make clean test 重跑均通過 307 assertions；GCC -fanalyzer 無診斷。此結果不可外推到目前 GitHub branch 完整整合版本。
+- 本次 a6adc3b 後的 branch head 已包含 pelvis／leg surface extensions 與 adductorWidth；目前完整整合版本尚未在本機執行 GCC／Clang／ASan／UBSan 或 MSYS2 UCRT64 build。現存 tests/compile.log 測試數為 250，且未包含 profile.c 或後續 geometry extensions；不得作為目前 HEAD 的驗收證據。
+- thighArch/adductorWidth 是 scalar profile evaluator；§3.2 archOffsets 仍是依 thighSurface／saddleFloor contour 生成的獨立 lookup。尚未實作 thighSurface、saddleFloor、archOffsets 257-entry generation、legPoint correction pipeline、mesh／normals／bounds／colliders、scene builder、renderer passes、HLSL 或 textures。
