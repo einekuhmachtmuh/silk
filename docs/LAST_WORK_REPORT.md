@@ -40,8 +40,8 @@
 ## 4. 驗證與未完成事項
 
 - 已確認 `WORK_PROMPT.txt`、兩個分支的目標規格文件及本 branch `silk.html` 的存在與實際內容。
-- 已核對本 branch Detail 原有 §§3、4、7、12 的章節位置後插入新段落；Plan 僅更新既有索引列。
-- 已檢查新增標題、Markdown code fence 配對及 `\operatorname` 禁用規則；新增的 display math 為零，沒有引入多行公式格式問題。
+- 已核對本 branch Detail 原有 §§3、4、7、12 的章節位置後插入新段落；最終回讀時修正新增 §3 與 §7.11 heading 層級，使其分別與既有同層編號一致；Plan 僅更新既有索引列。
+- 已檢查新增標題的 H2/H3/H4 階層、Markdown code fence 配對及 `\operatorname` 禁用規則；新增的 display math 為零，沒有引入多行公式格式問題。
 - 本次僅修改文件；沒有修改 C/HLSL、shader ABI、建置腳本或 runtime code。
 - 沒有執行 `scripts/build.sh`、WARP、真實 GPU、visual screenshot、CPU/GPU fixed-step comparison、UCRT import audit 或效能 benchmark。因此不能宣稱任何程式功能、GPU dispatch 或視覺結果已通過。
 
@@ -49,9 +49,9 @@
 
 | 檔案 | Commit |
 |---|---|
-| `docs/IMPLEMENT_DETAIL.md` | `57c0de296ad6f0aa3b108b1a53254d67f584bb87` |
+| `docs/IMPLEMENT_DETAIL.md`（含最終 heading hierarchy 修正） | `420c0862582109769e9145d5cc2efd1cc9e30cfa` |
 | `docs/IMPLEMENT_PLAN.md` | `ba10981dbe485a0f65ba13b105ab8a59da75e860` |
-| `docs/WORK_STATUS.md` | `dd67f6a23ea160cda3615eb293de9327ae3516f5` |
+| `docs/WORK_STATUS.md`（含最終結構覆核紀錄） | `ca7b69cd969a283016abb173067ef301386a98ea` |
 
 ## 6. 來源
 
