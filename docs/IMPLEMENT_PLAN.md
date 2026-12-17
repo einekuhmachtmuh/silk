@@ -281,8 +281,8 @@ flowchart TD
         W3 -- "No" --> Z0["silk_app_shutdown"]
         W3 -- "Yes" --> S0["silk_scene_build → silk_geometry_prepare_arch_offsets"]
         S0 --> S1{"silk_jobs_init 成功？"}
-        S1 -- "Yes" --> S2["body/leg skin + hosiery-chart jobs → silk_jobs_wait barrier"]
-        S1 -- "No" --> S3["body/leg skin + hosiery charts serial fallback"]
+        S1 -- "Yes" --> S2["silk_geometry_build_body / silk_geometry_build_leg + silk_geometry_build_stocking → silk_jobs_wait barrier"]
+        S1 -- "No" --> S3["same geometry builders；caller-thread serial fallback"]
         S2 --> S4["silk_geometry_build_rise_bridge"]
         S3 --> S4
         S4 --> S5["silk_geometry_build_briefs：pelvicSaddle → modalBriefs"]
@@ -327,8 +327,8 @@ flowchart TD
         T7 --> T8["accumulator -= step；repeat"]
         T8 --> F5["all substeps complete"]
         F5 --> F6["dirty only：silk_skirt_flush_render_mesh（once）"]
-        F6 --> F7["active patch：silk_stocking_update_strain → normals / seams / bounds"]
-        F7 --> F8["body swing transform / world matrix"]
+        F6 --> F7["body swing transform / world matrix"]
+        F7 --> F8["active patch：silk_stocking_update_strain → normals / seams / bounds"]
         F8 --> F9["silk_renderer_update_yarn_shadow（dirty only；intact coverage）"]
         F9 --> F10["silk_renderer_draw → far leg first / backface then frontface"]
         F10 --> F11["silk_renderer_present；non-blocking GPU query collection"]
