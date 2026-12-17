@@ -190,11 +190,13 @@ D3D11 immediate context、swap chain、Present、render targets、GPU query ring
 | `silk_math_cross_vec3`／`silk_math_dot_vec3` | 保持 xyz 分量語意，不隱含 normalize。 |
 | `silk_geometry_build_curve_slopes` | 對 row-major 多欄位 landmark 建立端點 secant 與內點 weighted harmonic tangent；輸入無效或輸出不可表示時失敗。 |
 | `silk_geometry_sample_curve` | 接收唯讀 SilkCurveView 與欄索引；按 SILK_REF §2.2／§14.2 使用 cubic Hermite，x 超界 clamp 至端點。 |
-| `silk_profile_initialize` | 將本 branch 固定 leg／torso／thighArch landmark tables 的 weighted-harmonic tangents 建入 profile-owned arrays；全部成功後一次提交完整狀態。 |
-| `silk_profile_get_leg_curve`／`silk_profile_get_torso_curve`／`silk_profile_get_thigh_arch_curve` | 建立指向 immutable landmark/value data 與 profile-owned slope arrays 的 non-owning SilkCurveView；profile owner 必須比 view 活得久。 |
+| `silk_profile_initialize` | 將本 branch 固定 leg／torso／thighArch／seatSections landmark tables 的 weighted-harmonic tangents 建入 profile-owned arrays；全部成功後一次提交完整狀態。 |
+| `silk_profile_get_leg_curve`／`silk_profile_get_torso_curve`／`silk_profile_get_thigh_arch_curve`／`silk_profile_get_seat_curve` | 建立指向 immutable landmark/value data 與 profile-owned slope arrays 的 non-owning SilkCurveView；profile owner 必須比 view 活得久。 |
 | `silk_geometry_sample_adductor_width` | 依 SILK_REF §14.3.3 取樣 thighArch gap 與 cosine-sign rail，計算 medial blend；非 finite 輸入或不可表示結果失敗，且不改 output。 |
 | `silk_geometry_sample_thigh_surface` | 依 SILK_REF §14.3.3 建立單一 body-local thigh point；保留 side-specific profile、pelvis blend、adductor join 與 inguinal recess 的原始順序。 |
-| `silk_geometry_prepare_arch_offsets`／`silk_geometry_sample_arch_offset` | 依 SILK_REF §14.3.4 由 thigh/saddle contour 建立 257-entry contour-derived lookup，並按 angular coordinate 線性取樣；此表尚未套用至 legPoint。 |
+| `silk_geometry_prepare_arch_offsets`／`silk_geometry_sample_arch_offset` | 依 SILK_REF §14.3.4 由 thigh/saddle contour 建立 257-entry contour-derived lookup，並按 angular coordinate 線性取樣；lookup 由 legPoint 的 inner-arch correction 消費。 |
+| `silk_geometry_sample_leg_point` | 依 SILK_REF §14.3.4 先取 thighSurface，再依序執行 inner arch、anterior fairing／inguinal recess、posterior seat／fold 與可選 garment gap；需要已初始化的 profile 與 arch lookup。 |
+| `silk_geometry_sample_leg_section_point` | 依指定 body-local y 反求 legPoint，使用 source-defined initial stance correction 與最多六輪 fixed-point update；不宣稱任意曲面收斂。 |
 
 對 profile 相鄰節點，令左右 secant 為 a、b、區間寬度為 h0、h1；若 a*b<=0，內點 tangent=0，否則使用 weighted harmonic mean。不可換成普通 central difference 或無 limiter spline 而未通過幾何對照。
 
@@ -211,7 +213,7 @@ D3D11 immediate context、swap chain、Present、render targets、GPU query ring
 - Leg profile 有 20 個嚴格遞增 height landmarks，每點四個欄位：half width、front boundary、horizontal center、back boundary。
 - Torso sections 有 14 個 height landmarks，每點三個欄位：width、front boundary、back boundary。最後的 torsoMeshTop 依原始程式由 navelHeight 4.187、torsoFrameTop offset 0.170、torsoMeshTop offset 0.038 推得 4.395；它不是獨立量測值。
 - thighArch 有 12 個 height landmarks，每點三欄：gap、positive-cosine rail、negative-cosine rail，供 adductorWidth 使用。這組曲線不是 §3.2 的 archOffsets lookup；後者仍須從 thighSurface 與 saddleFloor contour 產生。
-- Source landmarks／values 以 static const 保存；每個 SilkProfileSet 自己持有計算後的 slope arrays。silk_profile_initialize 先在 temporary object 建好 leg、torso 與 thighArch slopes，三組均成功後才更新 caller object，避免半初始化狀態。
+- Source landmarks／values 以 static const 保存；每個 SilkProfileSet 自己持有計算後的 slope arrays。silk_profile_initialize 先在 temporary object 建好 leg、torso、thighArch 與 seatSections slopes，全部成功後才更新 caller object，避免半初始化狀態。
 - silk_profile_get_leg_curve／silk_profile_get_torso_curve／silk_profile_get_thigh_arch_curve 每次建立新的 SilkCurveView；landmark_x／values 指向 static tables，slopes 指向傳入 SilkProfileSet。view 不擁有資料，profile owner 必須保持存活；owner 初始化完成後，在 view 使用期間不可重新初始化。SilkProfileSet 不保存指向自身的 view pointers，因此可複製；複製後須重新呼叫 getter，取得指向目的物件 slope arrays 的 view。
 - 呼叫端必須先以零初始化或 silk_profile_initialize 建立有效 owner，再取得 view。這些座標是 source model-space units，不是 SI 人體測量值，也不表示具有人體解剖校準。
 
@@ -236,13 +238,13 @@ adductorWidth 的 gap 取 thighArch column 0；cosine >= 0 時 rail 取 column 1
 
 ### 3.2 `silk_geometry_prepare_arch_offsets`
 
-此 lookup 與 §3.1 的 thighArch/adductorWidth 曲線不同；不得用 12-point adductor profile 代替 257-entry contour-derived offsets。目前已實作 `silk_geometry_prepare_arch_offsets`：先以 `thighSurface` 與 periodic `legOpening` curve 取得 saddleFloor，再按 silk.html 的左右 rail／floor 次序產生 321 個不重複 contour samples；接著在 257 個 angular samples 上，以指定橢圓 radius 減去 contour radius 建立 signed offsets。`silk_geometry_sample_arch_offset` 依 `atan2(z,h)` 對 lookup 做相鄰值線性插值，端點沿用 source clamp。原始 JavaScript 的右側 rail 起點已由 floor contour 包含，因此右側 loop 只追加 80 個點；總數為 81+160+80=321。此表目前尚未由 `legPoint` correction pipeline 消費；建置 leg mesh 前仍須先完成 lookup，且所有輸出需在 temporary owner 成功後一次提交。
+此 lookup 與 §3.1 的 thighArch/adductorWidth 曲線不同；不得用 12-point adductor profile 代替 257-entry contour-derived offsets。目前已實作 `silk_geometry_prepare_arch_offsets`：先以 `thighSurface` 與 periodic `legOpening` curve 取得 saddleFloor，再按 silk.html 的左右 rail／floor 次序產生 321 個不重複 contour samples；接著在 257 個 angular samples 上，以指定橢圓 radius 減去 contour radius 建立 signed offsets。`silk_geometry_sample_arch_offset` 依 `atan2(z,h)` 對 lookup 做相鄰值線性插值，端點沿用 source clamp。原始 JavaScript 的右側 rail 起點已由 floor contour 包含，因此右側 loop 只追加 80 個點；總數為 81+160+80=321。此表現由 `silk_geometry_sample_leg_point` 的 inner-arch correction 消費；呼叫端必須先成功建立 lookup。lookup 建置仍使用 temporary owner，全部 257 個 finite offsets 成功後才一次提交。
 
 ### 3.3 `silk_geometry_build_body`／`silk_geometry_build_leg`
 
-- 按 `SILK_REF.md` §14.3 建 profile、torso sections、pelvis、thigh surface、leg center、half depth、adductor、inguinal、gluteal／fold fields。
-- `legPoint` 的修正順序固定：thigh surface → inner arch correction → anterior/inguinal blend → posterior seat／fold → garment gap。
-- `legSectionPoint` 以最多 6 次 fixed-point correction 求指定 body-local y slice；不能將其宣稱為任意曲面收斂解。
+- 現有 scalar geometry 已含 profile、torso sections、pelvis、thigh surface、leg center、half depth、adductor、archOffsets、inguinal、seat／gluteal fold fields；skin／hosiery grid、topology、normals、bounds 與 mesh builders 仍待實作。
+- 已新增 `silk_geometry_sample_leg_point`：以本 branch 的 `thighSurface` 為底，依序執行 arch lookup、anterior fairing／inguinal recess、seatSections 驅動的 posterior volume／fold，以及可選 garment gap；所有中間結果先保存在 local values，成功後才提交 output。
+- 已新增 `silk_geometry_sample_leg_section_point`：按來源 stance-height initial guess 與最多 6 次 fixed-point correction 求指定 body-local y slice；這是有界迭代，不宣稱任意曲面收斂。
 - Skin grid 與 stocking grid topology 分開；每腿 stocking chart U=128、V=140。頂點數為 (U+1)(V+1)；triangle winding、medial saddle exclusion、UV seam 與 normal seam 必須保留。
 - 建立完成後計算 area-weighted vertex normals、bounds 及 required attributes。未被任何 triangle 引用的 vertex normal 保持零。
 - 任何 append/allocation failure 都向 scene builder 回傳狀態；不可只寫 log 後繼續使用不完整 arrays。

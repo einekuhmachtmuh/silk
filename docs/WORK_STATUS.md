@@ -136,3 +136,15 @@ WORK STATUS
 - arch lookup 建立 257 個 Float64 offsets，供 256 angular intervals 使用；contour 的實際 append 數按原始 loops 為 81 left + 160 floor + 80 additional right = 321。左右 rail/floor 共享端點不重複加入。修正 IMPLEMENT_DETAIL 的 contour count，並在 SILK_REF 補充 inclusive geometric rail count 與實際 array count 的差別。
 - 新增左右 thighSurface、upper pelvis blend、invalid input/output preservation，以及 arch lookup landmarks／clamp 的 regression assertions。測試碼已加入，但本次本機 shell 無法解析 GitHub host，因而未能取得 checkout 進行建置；GitHub connector 可正常讀寫 repository；沒有執行本次新增程式碼的 GCC／Clang／ASan／UBSan，也未更新人工 tests/compile.log。現有 compile.log 的 342 assertions、平台 link 與 PE import audit 仍只代表這次修改前保存的人工測試。
 - 未修改 HLSL／D3D shader，因此未觸發 shader optimization guide gate；未從 foundation branch 複製 native code。尚未實作 legPoint 對 archOffsets 的消費、完整 body/leg/hosiery mesh、normals、bounds、colliders 或 scene builder；不得將本次 scalar／lookup slice 描述成完整幾何完成。
+
+ 
+## 2026-12-17：legPoint correction pipeline 與 legSectionPoint
+
+- 依本 branch silk.html 的 legPoint、legSectionPoint、inguinalRecess、glutealFold、seatSections 與 stanceHeight 原始程式，新增 silk_geometry_sample_leg_point、silk_geometry_sample_leg_section_point；原始修正順序保持 thighSurface → inner arch → anterior fairing／inguinal recess → posterior seat／fold → garment gap。
+- 將 11 個 seatSections height landmarks 及 peak／inset／breadth 三欄以 static const 加入 profile，並由 SilkProfileSet 擁有 Hermite slopes。初始化仍採 temporary owner 全部成功後一次提交；seat curve getter 回傳 non-owning view。
+- legPoint 的 inner-arch 修正現已使用 257-entry archOffsets lookup；anterior blend 依 profile half-width／half-depth 與 lower-belly ellipse 計算；posterior volume 取樣 seatSections 並套用 glutealFold；可選 garment gap 最後沿 side-aware radial direction 位移。
+- legSectionPoint 按來源先扣 side-specific stance height，再以最多六輪 fixed-point correction 求 body-local y slice。新增 regression fixtures 涵蓋 seat curve landmarks、lower leg、arch、anterior、posterior、garment gap、section inversion，以及 invalid lookup／side／NaN 的 output preservation。
+- 本次沒有在本環境執行 GCC／Clang、make clean test、ASan／UBSan、MSYS2 UCRT64 build 或 Windows D3D11 runtime；新 assertions 已寫入但未執行。工作前讀取的 tests/compile.log 記錄 637 assertions PASS、GCC link 與 PE import audit；該人工紀錄早於本次修改，不能視為覆蓋本次新程式碼。未修改人工 tests/compile.log／tests/debug.log。
+- 工作前 tests/debug.log 記錄 Feature Level 11_1、1324 frames 與正常 renderer/window shutdown；CPU renderer.clear_present scope 平均 16.5559 ms 不是完整 frame time、GPU time 或 FPS。本次沒有新的 Windows runtime session。
+- 未修改 HLSL、shader、asset、build script、Makefile 或 renderer；HLSL optimization gate 未觸發。未從 native-d3d11-foundation 複製 C/HLSL 原始碼；本切片以本 branch silk.html 與 SILK_REF.md 為語意來源。
+- 尚未實作 skin／hosiery grids、topology、normals、bounds、legSectionPoint consumers、rise graph、mesh builders 或 scene builder；不可將 scalar evaluator 的落地描述為完整 geometry 完成。

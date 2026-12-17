@@ -253,7 +253,7 @@ flowchart TD
 |---|---|---|
 | 0. 規格／source audit | 讀取 WORK_PROMPT、兩分支規格、silk.html 與材料研究；記錄 branch／blob、來源優先序及 project override | HTML 函式與 shader source anchors、固定 scope、foundation-only native evidence、未知事項均有定位；不把 foundation 的實作狀態當成 dev 現況 |
 | 1. Build／platform skeleton | UCRT build script、Win32 window/message pump、D3D11.1 FL 11_1 device、QPC、diagnostics、partial-init cleanup | debug/release/clean；FL 11_1 明確成功或可定位失敗；PE import audit；stderr 重導向不被 console attach 覆蓋；一般／最小化狀態下 close 均可結束程序；錯誤路徑及單次 shutdown summary 可測 |
-| 2. Static scene／CPU geometry | immutable math/profile primitives、HTML-derived leg／torso／thighArch landmark tables、adductorWidth 與 regression；首批 profile-derived torso／leg／pelvis evaluators；body／leg 與 hosiery chart 的安全獨立建置；rise graph、pelvic saddle、briefs、skirt hull/rest geometry、colliders、attributes | scalar/vector edge cases、profile landmark values／Hermite interpolation、torsoSection／legCenter／halfDepth／pelvicSurface／halfPelvis fixtures 與 zero-normal regression；topology、bounds、normals、canonical copies、hull／collider dimensions；scene completeness |
+| 2. Static scene／CPU geometry | immutable math/profile primitives、HTML-derived leg／torso／thighArch／seatSections landmark tables、adductorWidth 與 regression；profile-derived torso／leg／pelvis／thigh scalar evaluators、archOffsets 與 source-ordered legPoint／legSectionPoint；body／leg 與 hosiery chart 的安全獨立建置；rise graph、pelvic saddle、briefs、skirt hull/rest geometry、colliders、attributes | scalar/vector edge cases、profile landmark values／Hermite interpolation、torsoSection／legCenter／halfDepth／pelvicSurface／halfPelvis／thighSurface／archOffsets／legPoint／legSectionPoint fixtures 與 zero-normal regression；topology、bounds、normals、canonical copies、hull／collider dimensions；scene completeness |
 | 3A. Renderer baseline | faithful source shader／texture port、static draw、transparent stocking pass、intact-yarn shadow、resource states | 固定相機／光源／姿勢的 baseline screenshot；blend/depth/cull/order、texture format/filter/wrap、shadow 對照 |
 | 3B. Camera／interaction／CPU reference | free yaw/pitch、right pan、nearest-hit blocker、drag plane、ordinary/rise patch、CPU stocking reference | input trajectory 可重複；前景遮擋、seam、own/peer collision、face sample order、no-tear invariant 與 release/rebound 每步測試 |
 | 4. Skirt／fixed-step integration | CPU skirt reference、同 substep contact coupling、display-frame reflex 與 fixed-step solver 整合、dirty render flush | 每步 contact／skirt state 對照；208-step calm pose、wind、PBD order、flush timing 與多 substep frame 測試 |
@@ -400,6 +400,6 @@ foundation branch 的舊 native frame 曾先更新 CPU skirt，再於 renderer d
 | §10 相機、拾取及 pointer | IMPLEMENT_DETAIL §6、§4.1–4.5、§4.10 |
 | §11 debug／量測 | IMPLEMENT_DETAIL §§2、10 |
 | §12 implementation phases；§12.1 逐函式 runtime call flow | IMPLEMENT_DETAIL §0.4 提供階段定位；函式呼叫次序與 display／fixed-step 邊界見 §8.2；詳細契約見 §§1–8、10 |
-| §13 驗收矩陣 | IMPLEMENT_DETAIL §§4–8、10–11 |
+| §13 驗收矩陣 | IMPLEMENT_DETAIL §§3–8、10–11 |
 
 尚未實測的 policy、GPU candidate 與未校準材料參數，必須在 Detail 中標示狀態與驗收方式；Plan 列出候選流程不代表已批准、已實作或已達成。
