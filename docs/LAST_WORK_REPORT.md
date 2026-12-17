@@ -8,7 +8,7 @@ Branch：native-d3d11-dev
 
 ## 1. 工作基線
 
-依 `docs/WORK_PROMPT.txt` 指定順序讀取工作提示、前次報告、完整工作狀態及人工 `tests/debug.log)／`tests/compile.log`；再核對 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、命名規範、幾何 API／owner、既有 regression tests，以及本 branch `silk.html` 的 `modalBriefs` 原始函式。
+依 `docs/WORK_PROMPT.txt` 指定順序讀取工作提示、前次報告、完整工作狀態及人工 `tests/debug.log`／`tests/compile.log`；再核對 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、命名規範、幾何 API／owner、既有 regression tests，以及本 branch `silk.html` 的 `modalBriefs` 原始函式。
 
 開工時最新人工 `tests/compile.log` 記錄 `make clean test` 為 **365,012 assertions PASS**，並記錄 Debug／Release build、package、PE import audit 與 clean；該測試結果已包含前次 rise stitch graph fixtures。`tests/debug.log` 記錄 D3D11 Feature Level 11_1、599 frames 與正常 renderer／window shutdown。兩份 log 均早於本次 briefs evaluator／fixtures，因此只能作為修改前基線。本次沒有改寫人工 logs。
 
