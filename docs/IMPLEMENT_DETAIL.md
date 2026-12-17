@@ -211,6 +211,19 @@ D3D11 immediate context、swap chain、Present、render targets、GPU query ring
 - silk_profile_get_leg_curve／silk_profile_get_torso_curve 每次建立新的 SilkCurveView；landmark_x／values 指向 static tables，slopes 指向傳入 SilkProfileSet。view 不擁有資料，profile owner 必須保持存活；owner 初始化完成後，在 view 使用期間不可重新初始化。SilkProfileSet 不保存指向自身的 view pointers，因此可複製；複製後須重新呼叫 getter，取得指向目的物件 slope arrays 的 view。
 - 呼叫端必須先以零初始化或 silk_profile_initialize 建立有效 owner，再取得 view。這些座標是 source model-space units，不是 SI 人體測量值，也不表示具有人體解剖校準。
 
+
+#### 已落地的 profile-derived geometry evaluators
+
+目前已實作的 profile-driven evaluator 僅涵蓋 body／leg 幾何的第一層基礎，不代表 mesh builder 或完整 body／leg geometry 已完成：
+
+- `silk_geometry_sample_torso_section` 從 14-point torso curve 取得 width、front、back，保留 curve domain endpoint clamp。
+- `silk_geometry_sample_leg_center` 依來源公式計算分側 center.x／center.z，保留 side=-1 的 stance/bend correction。特別注意：來源 profile 的 horizontal-center 欄位與此函式的 center.z 不是同一資料；原始 `legCenter` 的 z 使用 front／back 的平均值，不能誤改成 horizontal-center 欄位。
+- `silk_geometry_sample_half_depth` 依 front/back 邊界計算半深度。
+- `silk_geometry_sample_pelvic_surface` 實作 torso section 截面與 anterior／posterior relief；posterior groove、sacrum、cheek 與 anterior belly、iliac 依各自方向權重作用，且 `backArc` exponent 仍依高度變化。
+- `silk_geometry_sample_half_pelvis` 依 `atan2(cos_angle, side * sin_angle)` 將左右腿 chart 映射到共同 pelvis surface；超出來源角域時，保留 anterior／posterior boundary closure branch。
+
+輸入必須 finite；腿側別只接受 -1 或 +1；torso section 必須有正 width 且 front > back。所有函式先建構 local result，成功後才寫入 caller output，失敗不留下 partial output。計算使用 double intermediate，結果仍寫入 float model-space data。這些 evaluator 不建立 vertex/index buffers、不產生 normals、不建構 arch offsets，也不建立 collider；後續工作仍須按 §3.2–3.6 的依賴順序完成。
+
 ### 3.2 `silk_geometry_prepare_arch_offsets`
 
 在 build body/stocking mesh 前建立 inner-thigh arch lookup。輸入固定 thigh profile、saddle landmarks；沿兩側 saddle rails／floor 取樣 contour，按角度 bucket 插值舊 radius，和指定橢圓 radius 的差形成 arch offset。這是幾何修正 lookup，必須先於任何 worker 建立依賴它的 leg mesh。
