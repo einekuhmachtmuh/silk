@@ -180,6 +180,21 @@ typedef struct SilkGeometryMesh
 	int side;
 } SilkGeometryMesh;
 
+typedef struct SilkStockingMesh
+{
+	SilkVec3 *rest_positions;
+	SilkVec3 *rest_normals;
+	SilkVec3 *rest_wale;
+	float *uvs;
+	float *stretch;
+	uint32_t *indices;
+	size_t vertex_count;
+	size_t index_count;
+	SilkVec3 bounds_center;
+	float bounds_radius;
+	int side;
+} SilkStockingMesh;
+
 /*
  * The destination must be zero-initialized (or previously destroyed).
  * Failure leaves it unchanged; successful output owns all four arrays.
@@ -191,5 +206,15 @@ int silk_geometry_build_leg_skin_mesh(
 	SilkGeometryMesh *result);
 
 void silk_geometry_destroy_mesh(SilkGeometryMesh *mesh);
+
+/* Build one independent hosiery UV chart; rise bridging is a separate owner. */
+int silk_geometry_build_stocking_mesh(
+	const struct SilkProfileSet *profiles,
+	const SilkArchOffsetLookup *arch_offsets,
+	const SilkTightsCourseMap *course_map,
+	int side,
+	SilkStockingMesh *result);
+
+void silk_geometry_destroy_stocking_mesh(SilkStockingMesh *mesh);
 
 #endif

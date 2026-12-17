@@ -866,6 +866,222 @@ static int silk_test_geometry_tights_support(void)
 	return 1;
 }
 
+
+static int silk_test_geometry_stocking_mesh_contains_cell(
+	const SilkStockingMesh *mesh,
+	size_t row,
+	size_t column)
+{
+	uint32_t first_index = (uint32_t)(
+		row * (SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) + column);
+	size_t index;
+
+	for (index = 0u; index < mesh->index_count; index += 6u)
+	{
+		if (mesh->indices[index] == first_index)
+		{
+			return 1;
+		}
+	}
+	return 0;
+}
+
+static int silk_test_geometry_stocking_mesh(void)
+{
+	SilkProfileSet profiles = {0};
+	SilkProfileSet invalid_profiles = {0};
+	SilkArchOffsetLookup arch_offsets = {0};
+	SilkArchOffsetLookup invalid_arch_offsets = {0};
+	SilkTightsCourseMap course_map = {0};
+	SilkTightsCourseMap invalid_course_map = {0};
+	SilkStockingMesh right_mesh = {0};
+	SilkStockingMesh left_mesh = {0};
+	SilkStockingMesh failed_mesh = {0};
+	SilkStockingMesh occupied_mesh = {0};
+	SilkTightsCourse course;
+	SilkVec3 expected_point;
+	size_t index;
+	size_t row;
+	size_t column;
+	uint32_t expected_indices[6] = {0u, 1u, 130u, 0u, 130u, 129u};
+
+	SILK_TEST_CHECK(silk_profile_initialize(&profiles));
+	SILK_TEST_CHECK(silk_geometry_prepare_arch_offsets(&profiles, &arch_offsets));
+	SILK_TEST_CHECK(silk_geometry_prepare_tights_course_map(&course_map));
+
+	SILK_TEST_CHECK(!silk_geometry_build_stocking_mesh(
+		&invalid_profiles, &arch_offsets, &course_map, 1, &failed_mesh));
+	SILK_TEST_CHECK(failed_mesh.rest_positions == NULL &&
+		failed_mesh.rest_normals == NULL && failed_mesh.rest_wale == NULL &&
+		failed_mesh.uvs == NULL && failed_mesh.stretch == NULL &&
+		failed_mesh.indices == NULL && failed_mesh.vertex_count == 0u);
+	SILK_TEST_CHECK(!silk_geometry_build_stocking_mesh(
+		&profiles, &invalid_arch_offsets, &course_map, 1, &failed_mesh));
+	SILK_TEST_CHECK(!silk_geometry_build_stocking_mesh(
+		&profiles, &arch_offsets, &invalid_course_map, 1, &failed_mesh));
+	SILK_TEST_CHECK(!silk_geometry_build_stocking_mesh(
+		&profiles, &arch_offsets, &course_map, 0, &failed_mesh));
+	SILK_TEST_CHECK(!silk_geometry_build_stocking_mesh(
+		&profiles, &arch_offsets, &course_map, 1, NULL));
+
+	occupied_mesh.side = 7;
+	SILK_TEST_CHECK(!silk_geometry_build_stocking_mesh(
+		&profiles, &arch_offsets, &course_map, 1, &occupied_mesh));
+	SILK_TEST_CHECK(occupied_mesh.side == 7);
+
+	SILK_TEST_CHECK(silk_geometry_build_stocking_mesh(
+		&profiles, &arch_offsets, &course_map, 1, &right_mesh));
+	SILK_TEST_CHECK(silk_geometry_build_stocking_mesh(
+		&profiles, &arch_offsets, &course_map, -1, &left_mesh));
+	SILK_TEST_CHECK(right_mesh.side == 1 && left_mesh.side == -1);
+	SILK_TEST_CHECK(right_mesh.vertex_count == 18189u);
+	SILK_TEST_CHECK(left_mesh.vertex_count == 18189u);
+	SILK_TEST_CHECK(right_mesh.index_count == 102528u);
+	SILK_TEST_CHECK(left_mesh.index_count == 102528u);
+
+	for (index = 0u; index < 6u; ++index)
+	{
+		SILK_TEST_CHECK(right_mesh.indices[index] == expected_indices[index]);
+		SILK_TEST_CHECK(left_mesh.indices[index] == expected_indices[index]);
+	}
+
+	SILK_TEST_CHECK(silk_test_geometry_stocking_mesh_contains_cell(
+		&right_mesh, SILK_GEOMETRY_LEG_SADDLE_START_ROW - 1u, 32u));
+	SILK_TEST_CHECK(silk_test_geometry_stocking_mesh_contains_cell(
+		&right_mesh, SILK_GEOMETRY_LEG_SADDLE_START_ROW, 0u));
+	SILK_TEST_CHECK(!silk_test_geometry_stocking_mesh_contains_cell(
+		&right_mesh, SILK_GEOMETRY_LEG_SADDLE_START_ROW, 32u));
+	SILK_TEST_CHECK(silk_test_geometry_stocking_mesh_contains_cell(
+		&left_mesh, SILK_GEOMETRY_LEG_SADDLE_START_ROW - 1u, 96u));
+	SILK_TEST_CHECK(silk_test_geometry_stocking_mesh_contains_cell(
+		&left_mesh, SILK_GEOMETRY_LEG_SADDLE_START_ROW, 0u));
+	SILK_TEST_CHECK(!silk_test_geometry_stocking_mesh_contains_cell(
+		&left_mesh, SILK_GEOMETRY_LEG_SADDLE_START_ROW, 96u));
+
+	SILK_TEST_CHECK(right_mesh.uvs[0] == 0.0f && right_mesh.uvs[1] == 0.0f);
+	SILK_TEST_CHECK(right_mesh.uvs[2u * SILK_GEOMETRY_LEG_GRID_COLUMNS] == 1.0f);
+	SILK_TEST_CHECK(right_mesh.uvs[2u * SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u] == 0.0f);
+	index = right_mesh.vertex_count - 1u;
+	SILK_TEST_CHECK(right_mesh.uvs[2u * index] == 1.0f);
+	SILK_TEST_CHECK(right_mesh.uvs[2u * index + 1u] == 1.0f);
+
+	SILK_TEST_CHECK(silk_geometry_sample_tights_course(&course_map, 0.25f, 0.0f, 1, &course));
+	SILK_TEST_CHECK(course.height < 2.94f);
+	SILK_TEST_CHECK(silk_geometry_sample_leg_point(
+		&profiles, &arch_offsets, 0.25f, course.height / 3.92f, 1, 0.004f, &expected_point));
+	index = 32u;
+	SILK_TEST_CHECK(silk_test_near(right_mesh.rest_positions[index].x, expected_point.x, 1.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(right_mesh.rest_positions[index].y, expected_point.y, 1.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(right_mesh.rest_positions[index].z, expected_point.z, 1.0e-6f));
+
+	row = 119u;
+	column = 64u;
+	index = row * (SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) + column;
+	SILK_TEST_CHECK(silk_geometry_sample_tights_course(
+		&course_map,
+		(float)column / (float)SILK_GEOMETRY_LEG_GRID_COLUMNS,
+		(float)row / (float)SILK_GEOMETRY_LEG_GRID_ROWS,
+		1,
+		&course));
+	SILK_TEST_CHECK(course.height >= 2.94f);
+	SILK_TEST_CHECK(silk_geometry_sample_tights_support(
+		&profiles, &arch_offsets, &course_map,
+		course.theta_radians, 1, course.height, &expected_point));
+	SILK_TEST_CHECK(silk_test_near(right_mesh.rest_positions[index].x, expected_point.x, 1.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(right_mesh.rest_positions[index].y, expected_point.y, 1.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(right_mesh.rest_positions[index].z, expected_point.z, 1.0e-6f));
+
+	index = 115u * (SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) + 32u;
+	SILK_TEST_CHECK(right_mesh.rest_positions[index].x == 0.0f &&
+		right_mesh.rest_positions[index].y == 0.0f &&
+		right_mesh.rest_positions[index].z == 0.0f);
+	SILK_TEST_CHECK(right_mesh.rest_normals[index].x == 0.0f &&
+		right_mesh.rest_normals[index].y == 0.0f &&
+		right_mesh.rest_normals[index].z == 0.0f);
+	index = 115u * (SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) + 96u;
+	SILK_TEST_CHECK(left_mesh.rest_positions[index].x == 0.0f &&
+		left_mesh.rest_positions[index].y == 0.0f &&
+		left_mesh.rest_positions[index].z == 0.0f);
+
+	for (index = 0u; index < right_mesh.vertex_count; ++index)
+	{
+		SilkVec3 normal = right_mesh.rest_normals[index];
+		SilkVec3 wale = right_mesh.rest_wale[index];
+		double normal_length = sqrt(
+			(double)normal.x * (double)normal.x +
+			(double)normal.y * (double)normal.y +
+			(double)normal.z * (double)normal.z);
+		double wale_length = sqrt(
+			(double)wale.x * (double)wale.x +
+			(double)wale.y * (double)wale.y +
+			(double)wale.z * (double)wale.z);
+		double dx = (double)right_mesh.rest_positions[index].x -
+			(double)right_mesh.bounds_center.x;
+		double dy = (double)right_mesh.rest_positions[index].y -
+			(double)right_mesh.bounds_center.y;
+		double dz = (double)right_mesh.rest_positions[index].z -
+			(double)right_mesh.bounds_center.z;
+
+		SILK_TEST_CHECK(isfinite(normal_length) &&
+			(normal_length < 1.0e-8 || fabs(normal_length - 1.0) < 2.0e-5));
+		SILK_TEST_CHECK(isfinite(wale_length) &&
+			(wale_length < 1.0e-8 || fabs(wale_length - 1.0) < 2.0e-5));
+		SILK_TEST_CHECK(isfinite(dx * dx + dy * dy + dz * dz) &&
+			sqrt(dx * dx + dy * dy + dz * dz) <= (double)right_mesh.bounds_radius + 1.0e-6);
+		SILK_TEST_CHECK(right_mesh.stretch[index] == 0.0f);
+	}
+	for (index = 0u; index < right_mesh.index_count; ++index)
+	{
+		SILK_TEST_CHECK(right_mesh.indices[index] < right_mesh.vertex_count);
+	}
+	for (index = 0u; index < right_mesh.vertex_count; ++index)
+	{
+		SILK_TEST_CHECK(isfinite(left_mesh.rest_normals[index].x) &&
+			isfinite(left_mesh.rest_normals[index].y) &&
+			isfinite(left_mesh.rest_normals[index].z));
+		SILK_TEST_CHECK(isfinite(left_mesh.rest_wale[index].x) &&
+			isfinite(left_mesh.rest_wale[index].y) &&
+			isfinite(left_mesh.rest_wale[index].z));
+		SILK_TEST_CHECK(left_mesh.stretch[index] == 0.0f);
+	}
+
+	{
+		SilkVec3 lower = right_mesh.rest_positions[32u];
+		SilkVec3 upper = right_mesh.rest_positions[32u + 129u];
+		double dx = (double)upper.x - (double)lower.x;
+		double dy = (double)upper.y - (double)lower.y;
+		double dz = (double)upper.z - (double)lower.z;
+		double length = sqrt(dx * dx + dy * dy + dz * dz);
+
+		if (length > 0.0)
+		{
+			dx /= length;
+			dy /= length;
+			dz /= length;
+		}
+		SILK_TEST_CHECK(silk_test_near(right_mesh.rest_wale[32u].x, (float)dx, 1.0e-6f));
+		SILK_TEST_CHECK(silk_test_near(right_mesh.rest_wale[32u].y, (float)dy, 1.0e-6f));
+		SILK_TEST_CHECK(silk_test_near(right_mesh.rest_wale[32u].z, (float)dz, 1.0e-6f));
+	}
+	
+	silk_geometry_destroy_stocking_mesh(&right_mesh);
+	silk_geometry_destroy_stocking_mesh(&left_mesh);
+	silk_geometry_destroy_stocking_mesh(&failed_mesh);
+	silk_geometry_destroy_stocking_mesh(&occupied_mesh);
+	silk_geometry_destroy_stocking_mesh(NULL);
+	SILK_TEST_CHECK(right_mesh.rest_positions == NULL &&
+		right_mesh.rest_normals == NULL && right_mesh.rest_wale == NULL &&
+		right_mesh.uvs == NULL && right_mesh.stretch == NULL &&
+		right_mesh.indices == NULL && right_mesh.vertex_count == 0u &&
+		right_mesh.index_count == 0u && right_mesh.side == 0);
+	SILK_TEST_CHECK(left_mesh.rest_positions == NULL &&
+		left_mesh.rest_normals == NULL && left_mesh.rest_wale == NULL &&
+		left_mesh.uvs == NULL && left_mesh.stretch == NULL &&
+		left_mesh.indices == NULL && left_mesh.vertex_count == 0u &&
+		left_mesh.index_count == 0u && left_mesh.side == 0);
+	return 1;
+}
+
 int main(void)
 {
 	if (!silk_test_math_scalar_primitives() ||
@@ -879,7 +1095,8 @@ int main(void)
 		!silk_test_geometry_leg_point_pipeline() ||
 		!silk_test_geometry_tights_course_mapping() ||
 		!silk_test_geometry_tights_support() ||
-		!silk_test_geometry_leg_skin_mesh())
+		!silk_test_geometry_leg_skin_mesh() ||
+		!silk_test_geometry_stocking_mesh())
 		return 1;
 
 	printf("math/profile/geometry tests passed: %u assertions\n", silk_test_assertion_count);

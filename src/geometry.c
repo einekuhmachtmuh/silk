@@ -2225,3 +2225,281 @@ failure:
 	silk_geometry_destroy_mesh(&temporary_mesh);
 	return 0;
 }
+
+static int silk_geometry_stocking_mesh_is_empty(const SilkStockingMesh *mesh)
+{
+	return mesh != NULL &&
+		mesh->rest_positions == NULL &&
+		mesh->rest_normals == NULL &&
+		mesh->rest_wale == NULL &&
+		mesh->uvs == NULL &&
+		mesh->stretch == NULL &&
+		mesh->indices == NULL &&
+		mesh->vertex_count == 0u &&
+		mesh->index_count == 0u &&
+		mesh->bounds_center.x == 0.0f &&
+		mesh->bounds_center.y == 0.0f &&
+		mesh->bounds_center.z == 0.0f &&
+		mesh->bounds_radius == 0.0f &&
+		mesh->side == 0;
+}
+
+void silk_geometry_destroy_stocking_mesh(SilkStockingMesh *mesh)
+{
+	if (mesh == NULL)
+	{
+		return;
+	}
+
+	free(mesh->rest_positions);
+	free(mesh->rest_normals);
+	free(mesh->rest_wale);
+	free(mesh->uvs);
+	free(mesh->stretch);
+	free(mesh->indices);
+	memset(mesh, 0, sizeof(*mesh));
+}
+
+int silk_geometry_build_stocking_mesh(
+	const struct SilkProfileSet *profiles,
+	const SilkArchOffsetLookup *arch_offsets,
+	const SilkTightsCourseMap *course_map,
+	int side,
+	SilkStockingMesh *result)
+{
+	const size_t vertex_count = (size_t)SILK_GEOMETRY_LEG_GRID_VERTEX_COUNT;
+	const size_t maximum_index_count =
+		(size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS *
+		(size_t)SILK_GEOMETRY_LEG_GRID_ROWS * 6u;
+	const size_t stride = (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u;
+	SilkStockingMesh temporary_mesh = {0};
+	SilkGeometryMesh normal_view = {0};
+	size_t row_index;
+	size_t column_index;
+	size_t index_count = 0u;
+
+	if (profiles == NULL || profiles->initialized != 1 ||
+		arch_offsets == NULL || arch_offsets->initialized != 1 ||
+		course_map == NULL || course_map->initialized != 1 ||
+		(side != -1 && side != 1) ||
+		!silk_geometry_stocking_mesh_is_empty(result) ||
+		vertex_count > (size_t)UINT32_MAX ||
+		vertex_count > SIZE_MAX / sizeof(*temporary_mesh.rest_positions) ||
+		vertex_count > SIZE_MAX / sizeof(*temporary_mesh.rest_normals) ||
+		vertex_count > SIZE_MAX / sizeof(*temporary_mesh.rest_wale) ||
+		vertex_count > SIZE_MAX / (2u * sizeof(*temporary_mesh.uvs)) ||
+		vertex_count > SIZE_MAX / sizeof(*temporary_mesh.stretch) ||
+		maximum_index_count > SIZE_MAX / sizeof(*temporary_mesh.indices))
+	{
+		return 0;
+	}
+
+	temporary_mesh.rest_positions = (SilkVec3 *)malloc(
+		vertex_count * sizeof(*temporary_mesh.rest_positions));
+	temporary_mesh.rest_normals = (SilkVec3 *)calloc(
+		vertex_count, sizeof(*temporary_mesh.rest_normals));
+	temporary_mesh.rest_wale = (SilkVec3 *)malloc(
+		vertex_count * sizeof(*temporary_mesh.rest_wale));
+	temporary_mesh.uvs = (float *)malloc(
+		vertex_count * 2u * sizeof(*temporary_mesh.uvs));
+	temporary_mesh.stretch = (float *)calloc(
+		vertex_count, sizeof(*temporary_mesh.stretch));
+	temporary_mesh.indices = (uint32_t *)malloc(
+		maximum_index_count * sizeof(*temporary_mesh.indices));
+	if (temporary_mesh.rest_positions == NULL ||
+		temporary_mesh.rest_normals == NULL ||
+		temporary_mesh.rest_wale == NULL ||
+		temporary_mesh.uvs == NULL ||
+		temporary_mesh.stretch == NULL ||
+		temporary_mesh.indices == NULL)
+	{
+		goto failure;
+	}
+
+	temporary_mesh.vertex_count = vertex_count;
+	temporary_mesh.side = side;
+	for (row_index = 0u; row_index <= SILK_GEOMETRY_LEG_GRID_ROWS; ++row_index)
+	{
+		double v = (double)row_index / (double)SILK_GEOMETRY_LEG_GRID_ROWS;
+		for (column_index = 0u;
+			column_index <= SILK_GEOMETRY_LEG_GRID_COLUMNS;
+			++column_index)
+		{
+			size_t vertex_index = row_index * stride + column_index;
+			double u = (double)column_index / (double)SILK_GEOMETRY_LEG_GRID_COLUMNS;
+			SilkTightsCourse course;
+			SilkVec3 point;
+
+			if (!silk_geometry_sample_tights_course(
+					course_map, (float)u, (float)v, side, &course))
+			{
+				goto failure;
+			}
+
+			if (course.height < 2.94f)
+			{
+				if (!silk_geometry_sample_leg_point(
+						profiles,
+						arch_offsets,
+						(float)u,
+						course.height / (float)SILK_GEOMETRY_TORSO_HEIGHT,
+						side,
+						0.004f,
+						&point))
+				{
+					goto failure;
+				}
+			}
+			else if (fabs((double)course.theta_radians) >
+					0.75 * SILK_GEOMETRY_PI + 0.00001 &&
+				(double)row_index > (double)SILK_GEOMETRY_LEG_SADDLE_START_ROW + 0.001)
+			{
+				point.x = 0.0f;
+				point.y = 0.0f;
+				point.z = 0.0f;
+			}
+			else if (!silk_geometry_sample_tights_support(
+					profiles,
+					arch_offsets,
+					course_map,
+					course.theta_radians,
+					side,
+					course.height,
+					&point))
+			{
+				goto failure;
+			}
+
+			temporary_mesh.rest_positions[vertex_index] = point;
+			temporary_mesh.uvs[2u * vertex_index] = (float)u;
+			temporary_mesh.uvs[2u * vertex_index + 1u] = (float)v;
+		}
+	}
+
+	for (row_index = 0u; row_index < SILK_GEOMETRY_LEG_GRID_ROWS; ++row_index)
+	{
+		for (column_index = 0u;
+			column_index < SILK_GEOMETRY_LEG_GRID_COLUMNS;
+			++column_index)
+		{
+			double angle = (((double)column_index + 0.5) /
+				(double)SILK_GEOMETRY_LEG_GRID_COLUMNS - 0.5) *
+				SILK_GEOMETRY_TAU;
+			size_t a;
+			size_t b;
+
+			if (row_index >= SILK_GEOMETRY_LEG_SADDLE_START_ROW &&
+				(double)side * sin(angle) < -0.70710678118654752440)
+			{
+				continue;
+			}
+
+			a = row_index * stride + column_index;
+			b = a + stride;
+			if (index_count > maximum_index_count - 6u)
+			{
+				goto failure;
+			}
+			temporary_mesh.indices[index_count++] = (uint32_t)a;
+			temporary_mesh.indices[index_count++] = (uint32_t)(a + 1u);
+			temporary_mesh.indices[index_count++] = (uint32_t)(b + 1u);
+			temporary_mesh.indices[index_count++] = (uint32_t)a;
+			temporary_mesh.indices[index_count++] = (uint32_t)(b + 1u);
+			temporary_mesh.indices[index_count++] = (uint32_t)b;
+		}
+	}
+	temporary_mesh.index_count = index_count;
+
+	normal_view.positions = temporary_mesh.rest_positions;
+	normal_view.normals = temporary_mesh.rest_normals;
+	normal_view.vertex_count = temporary_mesh.vertex_count;
+	normal_view.side = side;
+	for (column_index = 0u;
+		column_index < temporary_mesh.index_count;
+		column_index += 3u)
+	{
+		uint32_t index_a = temporary_mesh.indices[column_index];
+		uint32_t index_b = temporary_mesh.indices[column_index + 1u];
+		uint32_t index_c = temporary_mesh.indices[column_index + 2u];
+		SilkVec3 point_a = temporary_mesh.rest_positions[index_a];
+		SilkVec3 point_b = temporary_mesh.rest_positions[index_b];
+		SilkVec3 point_c = temporary_mesh.rest_positions[index_c];
+		double edge_ab_x = (double)point_b.x - (double)point_a.x;
+		double edge_ab_y = (double)point_b.y - (double)point_a.y;
+		double edge_ab_z = (double)point_b.z - (double)point_a.z;
+		double edge_ac_x = (double)point_c.x - (double)point_a.x;
+		double edge_ac_y = (double)point_c.y - (double)point_a.y;
+		double edge_ac_z = (double)point_c.z - (double)point_a.z;
+		double normal_x = edge_ab_y * edge_ac_z - edge_ab_z * edge_ac_y;
+		double normal_y = edge_ab_z * edge_ac_x - edge_ab_x * edge_ac_z;
+		double normal_z = edge_ab_x * edge_ac_y - edge_ab_y * edge_ac_x;
+
+		if (!silk_geometry_accumulate_mesh_normal(
+				&temporary_mesh.rest_normals[index_a], normal_x, normal_y, normal_z) ||
+			!silk_geometry_accumulate_mesh_normal(
+				&temporary_mesh.rest_normals[index_b], normal_x, normal_y, normal_z) ||
+			!silk_geometry_accumulate_mesh_normal(
+				&temporary_mesh.rest_normals[index_c], normal_x, normal_y, normal_z))
+		{
+			goto failure;
+		}
+	}
+
+	if (!silk_geometry_finalize_leg_skin_normals(&normal_view) ||
+		!silk_geometry_compute_mesh_bounds(&normal_view))
+	{
+		goto failure;
+	}
+	temporary_mesh.bounds_center = normal_view.bounds_center;
+	temporary_mesh.bounds_radius = normal_view.bounds_radius;
+
+	for (row_index = 0u; row_index <= SILK_GEOMETRY_LEG_GRID_ROWS; ++row_index)
+	{
+		size_t lower_row = row_index > 0u ? row_index - 1u : row_index;
+		size_t upper_row = row_index < SILK_GEOMETRY_LEG_GRID_ROWS ?
+			row_index + 1u : row_index;
+		for (column_index = 0u;
+			column_index <= SILK_GEOMETRY_LEG_GRID_COLUMNS;
+			++column_index)
+		{
+			size_t vertex_index = row_index * stride + column_index;
+			size_t lower_index = lower_row * stride + column_index;
+			size_t upper_index = upper_row * stride + column_index;
+			SilkVec3 lower = temporary_mesh.rest_positions[lower_index];
+			SilkVec3 upper = temporary_mesh.rest_positions[upper_index];
+			double x = (double)upper.x - (double)lower.x;
+			double y = (double)upper.y - (double)lower.y;
+			double z = (double)upper.z - (double)lower.z;
+			double length = sqrt(x * x + y * y + z * z);
+
+			if (!isfinite(length))
+			{
+				goto failure;
+			}
+			if (length > 0.0)
+			{
+				double inverse_length = 1.0 / length;
+				x *= inverse_length;
+				y *= inverse_length;
+				z *= inverse_length;
+			}
+			else
+			{
+				x = 0.0;
+				y = 0.0;
+				z = 0.0;
+			}
+
+			temporary_mesh.rest_wale[vertex_index].x = (float)x;
+			temporary_mesh.rest_wale[vertex_index].y = (float)y;
+			temporary_mesh.rest_wale[vertex_index].z = (float)z;
+		}
+	}
+
+	*result = temporary_mesh;
+	return 1;
+
+failure:
+	silk_geometry_destroy_stocking_mesh(&temporary_mesh);
+	return 0;
+}
