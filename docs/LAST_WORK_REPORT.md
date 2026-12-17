@@ -49,7 +49,7 @@
 
 - 更新 `docs/IMPLEMENT_PLAN.md` §11 與 Stage 1 acceptance：明定保留 inherited stderr redirect、fallback log 條件、renderer-before-HWND teardown 與 close 測試。
 - 更新 `docs/IMPLEMENT_DETAIL.md` §§1.1、1.3、2.1、2.3、8、8.2.2：明定 close request、反向資源生命週期、log destination 判定、minimized wait 與 startup 呼叫順序。
-- 在 Detail 加入 Microsoft Learn 的 `GetFileType`、`GetStdHandle`、`STARTUPINFO`、`MsgWaitForMultipleObjectsEx`、`WaitMessage` 官方 API 文件連結。
+- 在 Detail 加入 Microsoft Learn 的 `_get_osfhandle`、`GetFileType`、`GetStdHandle`、`STARTUPINFO`、`MsgWaitForMultipleObjectsEx`、`WaitMessage` 官方 API 文件連結。
 - append `docs/WORK_STATUS.md`，並完整覆寫本報告；保留既有章節架構，沒有複製整段 Plan／Detail 規格。
 
 ## 5. 驗證結果與限制
