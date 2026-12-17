@@ -1,56 +1,68 @@
-# 工作報告：Stage 1 原生平台骨架初次落地
+# 工作報告：Debug 輸出重導向與 Win32 shutdown 修正
 
 日期：2026-12-17
 目標分支：`native-d3d11-dev`
 
 ## 1. 工作基線與依據
 
-- 先讀取指定的 [WORK_PROMPT.txt](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_PROMPT.txt)，再讀取本 branch 的 [IMPLEMENT_PLAN.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_PLAN.md)、[IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md)、[SILK_REF.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/SILK_REF.md)、[NAMING_CONVENTIONS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/NAMING_CONVENTIONS.md)、[GITHUB_MARKDOWN_LATEX_RULES.txt](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/GITHUB_MARKDOWN_LATEX_RULES.txt) 及原有工作紀錄。
-- 核對 branch tree 與 branch tip commit：本次開始前 tree 僅包含 `docs/` 與 `silk.html`；沒有 C source、build script、Makefile、tests、shader source 或 runtime assets。最新 LAST_WORK_REPORT 亦明確記載此前未新增程式碼。
-- 對 foundation branch 僅檢視 `.clang-format`、Makefile、`scripts/build.sh`、`main.c`、`win32_app.c` 等作為工具鏈與平台 API 參考。沒有把 foundation native application／simulation／renderer source 大段照搬；尤其未移入其 skirt grabbing、舊右鍵行為或其他超出本 branch 固定範圍的控制。
+- 先閱讀本分支 `docs/WORK_PROMPT.txt`，再核對 `LAST_WORK_REPORT.md`、`WORK_STATUS.md`、`IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、`SILK_REF.md)、`NAMING_CONVENTIONS.md`、`GITHUB_MARKDOWN_LATEX_RULES.txt` 與 `HOSIERY_DENIER_AND_RENDERING.md`。
+- 確認目前已落地 Stage 1 的 Win32／D3D11.1 skeleton；目前仍只有深色 clear frame，尚無 scene／geometry／HLSL／texture／simulation。Plan 的下一個階段是 static scene／CPU geometry，但 Stage 1 的 UCRT build、PE import 與 Windows runtime 驗收仍是進入下一階段前的必要閘門。
+- 此次只修改 Debug output 與 Win32 lifecycle，未修改 `silk.html`、HLSL 或 shader optimization；因此未進入 `D3D_11_1_OPT_GUIDE` 所規定的 shader optimization 工作。
 
-## 2. 本次新增
+## 2. 問題核對
 
-### Build 與 packaging
+### 2.1 stderr 無法流向命令列指定的檔案
 
-- 新增 `.clang-format`，使用 Tab 縮排及 Allman braces。
-- 新增 `scripts/build.sh`，只接受 `debug`、`release`、`clean` 三種模式；build 模式檢查 MSYS2 `UCRT64`、GCC target triple、`make` 與 `objdump`。
-- 新增 Makefile，將目前 C translation units 靜態連結為 `silk_native.exe`；debug／release 共用相同 source graph，debug 以 `SILK_DEBUG` 啟用診斷。
-- package 建立 exe 旁的單數 `shader/`、`textures/` 與 `tests/` 目錄。此階段尚無 shader CSO 或 texture files。PE audit 會列出 imports，並拒絕 MSYS2／MinGW runtime DLL 名稱；這是建置檢查規則，並非本次已實際執行的 audit 結果。
+原 `silk_debug_initialize()` 在 console attach 成功後無條件執行 `freopen("CONOUT$", "w", stderr)`。這會把 CRT `stderr` 從呼叫端繼承的檔案 handle 改接至 console，因而破壞命令列 `>> ...\\debug.log 2>&1` 的預期輸出目的地。
 
-### Win32／D3D11.1 skeleton
+此外，`silk_win32_set_executable_directory()` 將 current directory 切到 executable 所在資料夾；原本的相對路徑 `tests/debug.log` 因此是 exe sibling 下的 `tests/debug.log`，不是使用者 shell redirect 指定的 repository root 檔案。兩個目的地應明確區分。
 
-- 新增 `SilkApp` 與基本 Win32 window、message pump、minimize／resize state、QPC frame clock。
-- 新增 renderer device creation：只要求 `D3D_FEATURE_LEVEL_11_1`，不提供 FL 11_0 fallback；建立並取得 D3D11.1 device/context interfaces，檢查 threading capability 與 RGBA8 render-target format support。
-- 新增 DXGI 1.2 flip-sequential swap chain、back-buffer RTV、frame-boundary resize、clear／Present 及 partial-initialization cleanup。
-- 目前畫面只是一個深色 clear frame。沒有 scene mesh、HLSL、texture、camera、picking、input drag 或 simulation。
+### 2.2 視窗關閉與最小化等待
 
-### Diagnostics
+原 `WM_CLOSE` 只嘗試 `DestroyWindow`；只有 `WM_DESTROY` 才會清除 `app->running`。若 `DestroyWindow` 失敗，原路徑只記錄錯誤，不會要求主迴圈停止或送出退出訊息。此次為這條失敗路徑增加明確 fallback。
 
-- Debug build 有 parent-console attach／console fallback、`tests/debug.log`、thread/timestamp log、QPC CPU scope aggregation 及一次性 shutdown summary。
-- Win32／D3D failure helper 會輸出 operation、HRESULT／Win32 code 與可取得的 system message。Renderer operation failure 會查詢 device removed reason。
-- GPU timestamp/disjoint ring 尚未建立；目前沒有 GPU passes 或可量測的 shader work。
+原 minimized path 使用 `WaitMessage()`。Microsoft 文件明確說明它不會因先前 queue inspection 已標記為 old 的未處理訊息而返回；`MWMO_INPUTAVAILABLE` 可令 `MsgWaitForMultipleObjectsEx` 在 queue 仍有 input 時返回，即使該 input 已被檢視但尚未移除。這是必要的等待語意修正，但不能單憑原始碼斷定它就是本次使用者環境中程序未退出的唯一原因。
 
-## 3. 設計範圍與安全邊界
+## 3. 本次程式修改
 
-- 目前沒有碰觸 HLSL，也沒有選擇或實作 shader optimization，因此沒有以此切片取代或規避 WORK_PROMPT 的 HLSL 閱讀閘門。
-- 沒有匯入 foundation branch 的 C/HLSL solver、renderer shader、geometry 或材質實作。
-- Resize 僅由 WindowProc 設定 pending dimensions，實際釋放／重建 back-buffer view 在 frame loop 的安全邊界執行。
-- Immediate context 只由主／renderer thread 操作；查到的 threading caps 只記錄，不推論為已啟用 deferred contexts 或 worker GPU command submission。
-- `shader/` 與 `textures/` 目前只建立 package 目錄；runtime path check 只確認目錄存在，不宣稱 CSO、texture inventory、WIC decode 或完整資產 manifest 已完成。
+### Debug output
 
-## 4. 驗證結果與明確限制
+- `src/debug.c` 新增 CRT descriptor／OS handle 檢查，避免無條件覆寫有效的 inherited `stderr`。
+- 以 `GetFileType` 判斷外部重導向；僅將 `FILE_TYPE_DISK`／`FILE_TYPE_PIPE` 視為明確的外部目的地。
+- 當 `stderr` 已重導向時，保留原 handle、略過 exe sibling fallback log file，讓呼叫端命令列所指定的檔案成為 diagnostics destination。未重導向時仍開啟 exe sibling `tests/debug.log`。
+- 將 session-ended marker 改為無論使用 fallback file 或 external stderr 都輸出。
 
-本次工具執行環境為 Linux host，確認只有 host GCC／Clang／make，沒有 `x86_64-w64-mingw32-gcc)、MSYS2 UCRT64、Windows SDK/runtime 或可用 D3D11.1 device。因此：
+### Window／main loop
 
-- 未執行 `scripts/build.sh debug` 或 `scripts/build.sh release`。
-- 未執行 MinGW compile/link、PE import audit、Windows runtime、FL 11_1 hardware check、WARP、resize、Present、device-removed 或 shutdown 測試。
-- 未產生 executable、CSO、texture package 或 screenshot；沒有編譯／功能通過／視覺等價／效能改善的主張。
-- 本次只能確認 repository 寫入動作及後續 GitHub 讀回的 source/document 內容；C／Win32/D3D11 compile correctness 仍待 UCRT64 環境實測。
-- 寫入後的靜態複核另修正 D3D11 threading capability 的 `BOOL` 參數格式型別，將其明確轉為 `unsigned int` 以符合 `%u`；此為避免 `-Wformat -Werror` 編譯警告的 source-level correction，仍因缺少 UCRT compiler 而未實際編譯確認。
+- `WM_CLOSE` 先設定 `app->running = 0`，再執行 `DestroyWindow`；若呼叫失敗，記錄 Win32 error 並 `PostQuitMessage(0)`。
+- `WM_DESTROY` 仍清除 running 並送出 `WM_QUIT`；message pump 改為在 running 為 false 時停止繼續 dispatch。
+- minimized wait 改用 `MsgWaitForMultipleObjectsEx(0, NULL, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE)`，wait failure 會記錄並進入 shutdown；wake 後仍重設 QPC。
+- 加入 close、destroy、main-loop exit、renderer cleanup 的階段 log，以便若程序仍未退出，可判斷最後停在何處。
+- shutdown 若最後一次 `DestroyWindow` 仍失敗，會記錄 error，並在原 exit code 為 0 時回傳非零碼。
 
-## 5. 文件紀錄
+## 4. 文件同步
 
-- 在 [WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md) append 本次範圍、修改清單及未測試項目。
-- 完整覆寫本文件，避免沿用上一份只描述文件規格深化的過時摘要。
-- Plan／Detail 保持為規格，不把本次 skeleton 描述成 Stage 1 已通過驗收。下一個切片應先在 UCRT64 驗證 build／import audit／window／FL 11_1／resize／cleanup，再進入 immutable math／scene foundation。
+- 更新 `docs/IMPLEMENT_PLAN.md` §11 與 Stage 1 acceptance：明定保留 inherited stderr redirect、fallback log 條件與 normal/minimized close 測試。
+- 更新 `docs/IMPLEMENT_DETAIL.md` §§1.3、2.1、2.3、8、8.2.2：明定 close fallback、log destination 判定、minimized wait 與 startup 呼叫順序。
+- 在 Detail 加入 Microsoft Learn 的 `GetFileType`、`MsgWaitForMultipleObjectsEx`、`WaitMessage` 官方 API 文件連結。
+- append `docs/WORK_STATUS.md`，並完整覆寫本報告；保留原章節結構，沒有複製整段 Plan／Detail 規格。
+
+## 5. 驗證結果與限制
+
+已完成：
+- GitHub branch source/document updates 成功。
+- 透過 GitHub fetch 讀回修改後的 C 與 Markdown 檔案，確認關鍵修改和文件契約已存在。
+- 比對修改前後 branch：本次修正涉及 `src/debug.c`、`src/win32_app.c`、`src/main.c` 與三份規格／狀態文件。
+- Microsoft Learn 文件核對 `GetFileType` 的 disk／pipe 類型，以及 `MWMO_INPUTAVAILABLE` 與 `WaitMessage` 的 queue semantics。
+
+未完成、不可宣稱通過：
+- 執行環境是 Linux，沒有 MSYS2 UCRT64、`x86_64-w64-mingw32-gcc`、Windows SDK/runtime、Wine 或 D3D11.1 device。
+- 未執行 `scripts/build.sh debug`、compile/link、PE import audit、實際命令列 redirect、視窗 close/minimize、D3D cleanup 或 shutdown runtime test。
+- repository 對此次 push 沒有可用的 GitHub Actions workflow run。
+- 因此尚未確認使用者本機 `E:\\coding\\D3D\\silk\\tests\\debug.log` 實際收到內容，也未確認本機程序確實退出。此次是 source-level 修正與靜態讀回，不是 Windows runtime 驗收。
+
+## 6. 恢復後的專案狀態
+
+- 目前仍停留在 **Stage 1：Build／platform skeleton**。這次改善了 log／shutdown source path，但未通過該階段的 compile、PE、D3D11.1 與 Windows runtime acceptance。
+- 依 `IMPLEMENT_PLAN.md`，下一階段是 immutable math／profile／asset foundations；然而在 Windows UCRT64 build、PE imports、FL 11_1、window resize／close／cleanup 實測前，不應跳過 Stage 1 gate 開始宣稱 Stage 2 已完成。
+- 下一個可驗收切片：在使用者的 MSYS2 UCRT64 環境執行 debug build 與 PE audit，使用命令列指定的 stderr redirect 啟動，確認 close 後 process exit，並確認同一個指定檔案包含 close／cleanup／summary／session-ended 記錄；再依結果修正任何剩餘問題。
