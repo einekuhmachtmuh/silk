@@ -202,8 +202,8 @@ HTML 的 positionCamera 以 radius=7 的 orthographic orbit model 建立相機�
 
 Debug build 由 C macro 啟用 instrumentation；Release 不包含 profiling/test-only 路徑。Debug 應：
 
-- 優先 attach parent console；沒有 console 時再建立 console，將可用診斷送至 stderr。
-- 把人工 log 寫至 `tests/debug.log`；記錄 timestamp、thread、module、event、重要數值、HRESULT／Win32 error。
+- 優先 attach parent console；沒有 console 時再建立 console。若 CRT `stderr` 已持有有效 inherited handle，必須保留它；只有 handle 無效時才將 `stderr` 接至 `CONOUT$`，不得覆蓋 shell 的 `2>&1` 重導向。
+- 人工 log 預設寫至 executable directory 下的 `tests/debug.log`；若 `stderr` 已明確重導向至 disk／pipe／非 console character device，則保留該外部目的地並略過 fallback log file，讓呼叫端指定的路徑成為唯一 log destination。記錄 timestamp、thread、module、event、重要數值、HRESULT／Win32 error。
 - QPC CPU scopes 聚合 count、min、max、average、total。
 - GPU timestamp／disjoint query 以多 frame ring 延遲非阻塞讀回；不在 dispatch 後等待，不呼叫 Flush 來取得單次數字。
 - 收集關鍵物理與渲染資料：patch size、rise-node count、substep count、collision corrections、face samples、skirt constraints、upload bytes、draw calls、shader failures、device removed。
@@ -252,7 +252,7 @@ flowchart TD
 | 階段 | 交付內容 | 進入下一階段前的驗收 |
 |---|---|---|
 | 0. 規格／source audit | 讀取 WORK_PROMPT、兩分支規格、silk.html 與材料研究；記錄 branch／blob、來源優先序及 project override | HTML 函式與 shader source anchors、固定 scope、foundation-only native evidence、未知事項均有定位；不把 foundation 的實作狀態當成 dev 現況 |
-| 1. Build／platform skeleton | UCRT build script、Win32 window/message pump、D3D11.1 FL 11_1 device、QPC、diagnostics、partial-init cleanup | debug/release/clean；FL 11_1 明確成功或可定位失敗；PE import audit；錯誤路徑及 shutdown 可測 |
+| 1. Build／platform skeleton | UCRT build script、Win32 window/message pump、D3D11.1 FL 11_1 device、QPC、diagnostics、partial-init cleanup | debug/release/clean；FL 11_1 明確成功或可定位失敗；PE import audit；stderr 重導向不被 console attach 覆蓋；一般／最小化狀態下 close 均可結束程序；錯誤路徑及單次 shutdown summary 可測 |
 | 2. Static scene／CPU geometry | immutable math/profile；body／leg 與 hosiery chart 的安全獨立建置；rise graph、pelvic saddle、briefs、skirt hull/rest geometry、colliders、attributes | topology、bounds、normals、canonical copies、hull／collider dimensions 與 zero-normal regression；scene completeness |
 | 3A. Renderer baseline | faithful source shader／texture port、static draw、transparent stocking pass、intact-yarn shadow、resource states | 固定相機／光源／姿勢的 baseline screenshot；blend/depth/cull/order、texture format/filter/wrap、shadow 對照 |
 | 3B. Camera／interaction／CPU reference | free yaw/pitch、right pan、nearest-hit blocker、drag plane、ordinary/rise patch、CPU stocking reference | input trajectory 可重複；前景遮擋、seam、own/peer collision、face sample order、no-tear invariant 與 release/rebound 每步測試 |
