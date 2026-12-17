@@ -662,6 +662,9 @@ static int silk_test_geometry_tights_course_mapping(void)
 	SILK_TEST_CHECK(!silk_geometry_sample_tights_course(&invalid_map, 0.5f, 0.5f, 1, &result));
 	SILK_TEST_CHECK(result.theta_radians == preserved.theta_radians &&
 		result.course_offset == preserved.course_offset && result.height == preserved.height);
+	SILK_TEST_CHECK(!silk_geometry_sample_tights_course(NULL, 0.5f, 0.5f, 1, &result));
+	SILK_TEST_CHECK(result.theta_radians == preserved.theta_radians &&
+		result.course_offset == preserved.course_offset && result.height == preserved.height);
 	SILK_TEST_CHECK(!silk_geometry_sample_tights_course(&course_map, -0.01f, 0.5f, 1, &result));
 	SILK_TEST_CHECK(result.theta_radians == preserved.theta_radians &&
 		result.course_offset == preserved.course_offset && result.height == preserved.height);
