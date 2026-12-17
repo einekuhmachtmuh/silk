@@ -372,9 +372,88 @@ Left button: nearest hit 是 hosiery → begin stocking drag；nearest hit 是�
 
 用 WIC 或可控的 Windows API 載入固定 textures；檢查 decoder/frame/converter、format、尺寸乘法 overflow、GPU format support、mip generation、SRV 建立。任何失敗都記錄 texture path、stage、HRESULT；partial texture／SRV 必須釋放。執行時只由 executable-relative `textures/` 讀取。
 
+
+#### 7.1.1 HTML texture inventory 與 Runtime 資產分類
+
+source inventory 依「需要從檔案讀入」、「CPU 程序式生成」、「GPU render target」分開，不得把三者統稱為外部貼圖：
+
+| 資源 | HTML 來源與用途 | Native 處理 |
+|---|---|---|
+| photo | silk.html 第 38775–38776 行的 PNG Data URI；skin material 使用 | 將 Data URI payload 原樣抽出為 textures/skin_photo.png；不重新壓縮 |
+| grain | 第 38777–38780 行的 PNG Data URI；RepeatWrapping、anisotropy 上限 4 | 原樣抽出為 textures/skin_grain.png；建立 repeat sampler，anisotropy 上限 4 |
+| dermis | 第 38781–38785 行的 JPEG Data URI；其註解說明是 packed、seamless skin fields；RepeatWrapping、anisotropy 上限 8 | 原樣抽出為 textures/skin_dermis.jpg；建立 repeat sampler，anisotropy 上限 8 |
+| brushed wool | createTextiles.brushedWool() 於 512×512 Canvas 生成，供 default skirt flannel／pile 使用 | 由 silk_wool_generate CPU 產生，不從檔案載入 |
+| fishnet／lace／tartan | 其他 wardrobe/swatches 的 256／512 tile | 本專案固定衣料範圍不使用的 variants 不移植 |
+| edgeTexture | 192×1 RGBA DataTexture，依目前 skirt edge 更新 | 每 frame dirty 時由 CPU 建立／更新 GPU texture，不讀磁碟 |
+| integrity mask | 1024×1536、全白 CanvasTexture；原始 tear/hole 路徑的 mask | no-tear 專案應移除 damage-only map／分支，或以 shader constant intact=1 取代，不必建立全白動態 mask |
+| yarn shadow | 每腿 1024×1024 color target + unsigned depth texture，nearest、no mip | GPU render target；不從 textures/ 載入，不呼叫一般 image loader |
+| glove knit、tear stamps、audio Data URI | 手套／撕裂印記／聲音路徑 | 不屬於本專案固定範圍，不載入 |
+
+上述三個 skin image 的檔名是 native package contract，並非聲稱目前 dev branch 已有這些檔案。建立 assets 時必須從 silk.html 指定 Data URI 解碼出原始 bytes，核對 mime、檔案尺寸及 hash；禁止把 JPEG payload 改存為 PNG 副檔名或對影像重新取樣。source TextureLoader 的相應程式段：[photo/grain/dermis](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L38775-L38785)。程序式 textile inventory：[createTextiles](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L38342-L38600)。動態 edge texture：[DataTexture](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L38645-L38657)；skin mask：[CanvasTexture](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39716-L39729)；yarn targets：[render target setup](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L41457-L41535)。
+
+#### 7.1.2 silk_resources_load_texture：absolute path、WIC decode 與資源建立
+
+Runtime path 必須由 GetModuleFileNameW(NULL,...) 取得 executable 路徑，逐次擴大 buffer 直到確定沒有 truncation，截出 executable directory 後再組合 shader/ 或 textures/ 相對路徑。禁止依賴 GetCurrentDirectory、啟動 shell 的 working directory、source tree 或 MSYS2 安裝路徑。每個路徑組合都檢查長度加總與終止 NUL；錯誤訊息同時記錄 asset logical name、完整 absolute path、Win32 error 或 HRESULT。
+
+WIC image pipeline 的固定順序：
+
+1. 驗證 renderer/device、factory、logical name、filename、輸出 texture/SRV pointer；先將輸出 pointer 設為 NULL。
+2. 在負責 decode 的 thread 初始化 COM。若用 worker pool，每個 worker 必須在自己的 thread 呼叫 CoInitializeEx(NULL,COINIT_MULTITHREADED)；只有成功取得該次 initialization ownership 才配對 CoUninitialize。RPC_E_CHANGED_MODE 不代表可以任意 uninitialize。
+3. 建立 IWICImagingFactory；以 absolute filename 建立 decoder，讀 frame 0，建立 format converter，轉成 GUID_WICPixelFormat32bppRGBA。
+4. 讀取 width/height；width、height 必須大於零。以 uint64_t 計算 row_bytes=width×4、pixel_bytes=row_bytes×height，確認 row_bytes≤UINT_MAX、pixel_bytes≤UINT_MAX 且轉成 size_t 不溢位，再配置 pixel buffer。
+5. WIC CopyPixels 使用明確 row pitch／buffer size。若依 HTML UV convention 需要 vertical flip，使用一條 row scratch buffer 原地交換 row y 與 height−1−y；只翻轉一次，並用原圖四角／文字方向比對，避免 decoder、CPU 與 UV 三處重複翻轉。
+6. 檢查 DXGI format support：至少 TEXTURE2D、SHADER_SAMPLE；要自動 mipmap 時另檢查 MIP_AUTOGEN。依支援能力建立 Texture2D、SRV，必要時以 UpdateSubresource 載入 mip 0 後 GenerateMips。mip 數量為 1+floor(log2(max(width,height)))；若格式不支援自動 mip，退回單 mip 並配套調整 minification sampler，不得建立不存在的 mip view。
+7. Texture2D／SRV 都成功後才將 COM pointer 移交 renderer owner；任一步驟失敗，按建立順序逆向 Release decoder/frame/converter/texture/SRV，free pixel／row buffers，清空輸出 pointer，回報具體 step 與 HRESULT。
+
+若採用 WIC 的 file-based decoder，decoder 負責讀取影像檔；不得又先把整個 compressed file 載入另一個永久 buffer。若要做自訂 file reader，必須檢查 GetFileSizeEx、short read、ReadFile error 及檔案大小上限。CPU decode 可以在 MTA worker 執行；D3D resource creation、UpdateSubresource、GenerateMips、SRV bind 與任何 immediate-context call 仍在 renderer owner thread，worker 結束前不得交付仍指向 worker stack 的 pixel pointer。
+
+foundation branch 的 resources.c 已提供 WIC factory→decoder→frame→converter→RGBA8→尺寸檢查→CreateTexture2D→GenerateMips→SRV→partial cleanup 的參考流程：[resources.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/resources.c#L115-L371)。它不是 dev branch 現有 source；移植時仍須依本節核對 pixel orientation、format、COM ownership 及本專案實際 assets。
+
+#### 7.1.3 Color space、mip 與 sampler 約束
+
+HTML 的 photo、grain、dermis 沒有明確設定 Texture.colorSpace；grain 與 dermis 明確設 RepeatWrapping，anisotropy 上限分別是 4 與 8；photo 沒有額外改寫該兩項屬性。Native 第一版應保留這些可觀察 sampler 行為，不可只因 photo 看起來像色彩貼圖就自行套 sRGB，也不可把 dermis packed fields 當 display RGB 做 gamma correction。先用 UNORM 與 shader 原始 sample semantics 建立 baseline；若後續要採 UNORM_SRGB，必須逐項確認 RGB color channel 與 packed data channel 的語意，再以同一 lighting／UV 比較。
+
+- grain／dermis：U/V repeat、線性取樣、anisotropy cap 分別 4／8；mip chain 若支援，使用與 HTML minification 相同的 mip filtering。
+- photo：保留 HTML texture default wrap/filter／anisotropy 行為，不額外推斷為 repeat。
+- wool：tile repeat，anisotropy cap 8；其 RGB 三個 channel 共用同一 mip chain。
+- edgeTexture：192×1、RGBA8、U repeat、linear min/mag；它是動態高度／半徑影像，沒有 mip chain。
+- yarn shadow：nearest、no mip；depth sampling 與 color coverage 使用獨立 SRV／sampler，不得用一般 skin texture sampler 取代。
+- 任何 channel-packed map、normal-like field、height field 或 mask 都應使用 linear data path；若一張 texture 混有 color 與 data channels，需先拆圖或以明確 shader decode 處理，不能讓 GPU 自動 sRGB decode 改寫資料 channel。
+
+驗收應使用棋盤／四角方向測試影像、斜向細線與遠距 minification 測試；比較 UV wrap seam、mip transition、anisotropic highlight、channel 值與 skin shader 輸出。若缺少原始對照圖，不可宣稱色彩管理已完成。
+
+
 ### 7.2 `silk_wool_generate`
 
 CPU 一次性生成 default skirt wool RGBA tile：512×512、LCG seed 13259、17,500 fibre strokes（raised fibre subset 約末 1,250）。保持 periodic edge handling、stroke coverage blending、channel semantics。可將 tile generation rows/tiles 平行化，但固定 random stream 次序／每 pixel 輸出需可重現；不可因改 RNG order 造成不同外觀而不記錄。
+
+
+#### 7.2.1 silk_wool_generate：512² brushed-wool tile 數學
+
+Tile 是 512×512 RGBA、seed=13259 的 deterministic generator。32-bit LCG 每次更新為：
+
+$$s_{n+1}=(1664525s_n+1013904223)\bmod 2^{32},\qquad r_n=\frac{s_n}{2^{32}}$$
+
+對像素 x,y，u=x/512、v=y/512、tau=2π：
+
+$$warp=64u+0.13\sin(\tau(4v+2u)),\quad weft=64v+0.15\sin(\tau(3u-v))$$
+
+$$over=\left((\lfloor warp\rfloor+\lfloor weft\rfloor)\bmod 4\right)<2,\quad crown=-\cos(\tau(over?warp:weft))$$
+
+$$mottle=\sin(\tau(3u-2v)+\sin(4\tau v))$$
+
+Ground pixel RGB 為 clamp-round 到 [0,255] 的 (105+12crown+6mottle+13r, 93+21crown, 0)，A=255；其中 r 依 row-major pixel 順序消耗 LCG state。不能因為每個 pixel 看似獨立，就在多 worker 中各自從同 seed 重新取亂數，否則結果不再等於原始 RNG stream。
+
+之後依同一條 RNG stream 生成 17,500 根 fibre strokes，最後 1,250 根為 raised／proud fibres。每根先取隨機起點 (x,y)，再計算：
+
+$$swirl=0.45\sin\left(\frac{\tau(2x+y)}{512}\right)+0.35\sin\left(\frac{\tau(x-3y)}{512}\right)$$
+
+$$angle=-1.12+swirl+(r-0.5)2.4,\quad length=2+r^2(proud?20:12)$$
+
+令 dx=length cos(angle)、dy=length sin(angle)、bend=(r−0.5)×0.70。Quadratic Bezier 的控制點為 (x+0.55dx−dy×bend, y+0.55dy+dx×bend)，終點為 (x+dx,y+dy)；HTML Canvas 直接 stroke 二次曲線，native CPU reference 可分 16 個線段取樣，但 rasterization 必須以像素差／畫面差核對，不能宣稱 16-segment polyline 與 browser antialias 完全相同。Stroke width 一般為 0.55+r×1.40，proud 為 0.55+r×1.05；顏色 channel 使用來源 random ranges。
+
+Tile 邊界是 periodic：對距離邊界小於 length+2 的 stroke，將完整曲線複製至相鄰 ±512 offset；不是只複製起點或裁掉跨界 fiber。若要多執行緒化，必須保留 RNG 消耗順序與 stroke compositing order；重疊筆劃會讀取前一筆寫入的 pixel，未設計 private tile + stable ordered composite 前，維持單 worker。Ground pass 若要平行化，需用 RNG jump-ahead 或預先 serial 產生 random stream，否則逐 pixel 隨機值也會改變。
+
 
 ### 7.3 `silk_shadercheck_compile`
 
@@ -389,6 +468,18 @@ Entry point naming 遵照 convention，例如 `stocking_vs_main`、`stocking_ps_
 ### 7.5 `silk_renderer_create_resources`／`silk_renderer_load_shader_blobs`
 
 建立 swap chain、RTV/DSV、viewport、constant buffers、immutable/static mesh buffers、dynamic mesh buffers、structured particle buffers、SRV/UAV、sampler、blend/depth/rasterizer states。檢查 byte size overflow、stride、alignment、feature support 及所有 HRESULT。載入 exe 同目錄 `shader/*.cso`，建立 VS/PS/CS；缺檔／空檔／shader create failure 必須顯示具體階段。
+
+
+#### 7.5.1 silk_renderer_load_shader_blobs：CSO 模組讀取與 ABI 驗證
+
+本專案的 C 模組不是 runtime plugin。main.c、geometry.c、scene.c、stocking.c、skirt.c、resources.c、wool.c、renderer.c 等 translation units 由 build script 編譯並 link 進單一 exe；不使用 LoadLibrary 動態載入專案 DLL，也不從磁碟讀取 C source。Runtime 所稱 shader module 是 build-time 編譯的 DXBC CSO，texture module 是 §7.1.1 列出的 image assets。
+
+Shader loader 依 manifest 將每個 entrypoint 對應到固定的單數 runtime folder shader/ 與 CSO filename。每個檔案用 absolute path 開啟；檢查 handle、GetFileSizeEx、size>0、size≤SIZE_MAX、allocation 成功與 ReadFile 完整讀取。不得把 source shaders/ 路徑當 runtime path，也不得在 runtime 呼叫 D3DCompileFromFile。讀取 bytecode 後依 stage 呼叫 CreateVertexShader／CreatePixelShader／CreateComputeShader；成功建立 COM shader object 後即可釋放 temporary bytecode buffer。任何 shader create 失敗要回報檔案名、entrypoint、HRESULT 與 device removed reason（若適用），並 rollback 已建立的 shader objects。
+
+每個 CSO 在 manifest 記錄 stage、entrypoint、profile、預期 input signature、constant buffer 與 SRV/sampler/UAV slot。Build-time 需對 VS/PS/CS 使用明確 SM5.0 profile；shadercheck 驗證 entrypoint 可編譯與 bytecode 非空。Runtime 可用 D3DReflect 核對 input signature、resource binding 與 constant-buffer size/field offset；不一致時在建立 pipeline 前中止，而不是等到 draw 後出現黑畫面。
+
+C/HLSL 共用結構須以 offsetof、sizeof、_Static_assert 與 reflection 結果共同確認欄位 offset、stride、16-byte constant-buffer packing、padding、register slot 及 semantic。命名相同不代表 ABI 相同；不可藉由「欄位看起來一樣」就省略 layout assertion。建立 pipeline 時將 VS/PS、input layout、rasterizer、blend、depth-stencil、sampler、constant buffer、SRV binding 成完整 pass descriptor，避免 draw call 靠前一個 pass 殘留的 context state。
+
 
 ### 7.6 `silk_renderer_draw_stocking_leg`
 
@@ -422,6 +513,38 @@ Skin PS 保留 skin layer inputs、micro-normal/roughness、body light、cavity/
 
 120D 的來源 coverage 是視覺 heuristic，不是物理校準結果。HOSIERY_DENIER_AND_RENDERING §6 描述 foundation branch 的舊 native shader 問題，不是本 branch 的 C/HLSL audit；其 §7 建議的新材料模型全部是候選研究方向。先實作 HTML shader baseline，再依該文件 Phase 0 建立同光源／相機／尺度的比較；只有取得產品材料資料與參考量測後，才評估 §7 的 layered BSDF、pore/transmittance separation 或 multi-scale aggregation。
 
+
+#### 7.10.1 Stocking coverage、stretch retention 與 yarn relief 數學
+
+以下是 silk.html 黑色 hosiery shader 的視覺方程，不是物理透射模型。令 d=120、N 為當前 surface normal、V 為 view direction、e 為 source stretch extension：
+
+$$b=0.246+0.0060d=0.966,\quad f=\max(0.20,|N\cdot V|^{0.71})$$
+
+$$\rho_0=1-(1-b)^{1/f},\quad R(e)=\frac{1}{1+2.65\min(5,\max(0,e))}$$
+
+$$\rho_{sheet}=1-\left(1-\min(0.992,\max(0.001,\rho_0))\right)^{R(e)}$$
+
+黑色固定路徑的 patterned=0，因此 yarn pattern coverage 分支不執行；no-tear 的 intact=1、frayed contribution=0。source stretched knit term 為：
+
+$$rib=band(189u+0.13\cos(82\tau v)),\quad K=mix(0.53\,knit+0.47\,rib,rib,0.55\,smooth(0.65,1.8,pull))$$
+
+$$\rho=\rho_{sheet}+0.094K(1-R(e))\sqrt{R(e)},\quad alpha=\min(0.98,\max(0,\rho))$$
+
+這個 base=0.966 是 HTML 將 denier 直接代入的 empirical term；不能解讀為 96.6% 真實纖維覆蓋率或實測孔隙率。120D 的物理意義是 yarn linear density；沒有總絲數／DPF、纖維密度與截面、紗線結構、course/wale、stitch length、穿著伸長與 finish 資料，就不能從 120D 推導 opacity、fiber diameter 或 transmission。foundation branch 的 HOSIERY_DENIER_AND_RENDERING.md 頂端 50D temporary runtime override 僅是該 branch 歷史比較設定；不得覆蓋本 branch 120D。
+
+Yarn relief 以 open coverage 的 screen derivatives 建立 slope：令 P 為 surface point、C 為 yarn coverage：
+
+$$A=P_y\times N,\quad B=N\times P_x,\quad q=P_x\cdot A$$
+
+$$slope=\frac{(A\,C_x+B\,C_y)\,sign(q)}{\max(|q|,10^{-10})}\cdot\frac{0.0014}{\max(1,|slope|\cdot0.0035)}$$
+
+$$N_f=\widehat{N-slope}$$
+
+其中 P_x/P_y、C_x/C_y 分別是 screen-space derivatives；A、B 只是導數投影中間量，不是材質方向參數。這個細節是 filtered coverage 的 sub-millimetre relief approximation；在遠距 minification 時必須保留 derivative filtering，不能用固定 vertex normal bump 直接代替。
+
+本專案可移除 damage mask、holes、tear opening 與 fray contribution，但必須保留 intact coverage、stretch retention、knit/rib response、wale/course tangent frame、skin contact 與 §7.9 yarn shadow。HOSIERY_DENIER_AND_RENDERING.md §7 的多尺度紗線／孔隙／BSDF 只屬待校準研究方向；未取得實物 COA、顯微影像及受控透射／反射量測前，不得寫入假精確 DPF、IOR、roughness、孔隙率或纖維直徑。
+
+
 ## 8. Fixed-step main loop 與資料同步
 
 `silk_app_run_frame` 必須將 display clock 與 simulation clock 分開。
@@ -436,6 +559,22 @@ Skin PS 保留 skin layer inputs、micro-normal/roughness、body light、cavity/
 同一份 solver state 必須有單一 owner。固定 substep 次序：dressHull.clear → stocking physics／collision／strain state update → 對 y>2.54 的當前 patch nodes deposit contact → drape.step（讀取同 substep 已完成的 hull contact）→ accumulator decrement。render frame 全部 fixed steps 完成後才 drape.flush 一次；pose/reflex 與 normals/bounds update 在 render 前按依賴順序完成。
 
 若 stocking state 在 GPU，裙 solver需避免逐粒子 readback；可用 GPU contact reduction／structured buffer 或經驗證的低頻批次 CPU transfer。任何跨 CPU/GPU 資料流都要標出同步點與版本，不可在沒有明確 resource hazard/unbind/barrier ordering 的前提下讀寫同一資源。D3D11 immediate context 由單一 renderer thread 擁有；worker jobs 只可處理獨立 CPU data。
+
+
+### 8.1 Fixed-step CPU/GPU job schedule
+
+每一個 fixed substep 是有序 transaction，不可跨 substep 把 skirt、stocking 或 contact field 混合排程：
+
+1. caller thread 在 substep boundary 決定 dt=1/90、active patch、pose version 與 scene version；所有 worker 共用這份 immutable snapshot。
+2. 將 transient contact field 清零；此時 skirt step 尚未開始。
+3. Stocking force／neighbor coupling 可以先分成 read-only snapshot、per-node force、per-node next state 三個階段。若採 parallel-for，所有輸出寫入 disjoint scratch slots；等所有 next state 完成後才 commit positions／velocities。shared rise node 只更新 canonical ID 一次，隨後同步到所有 leg copies。
+4. 依來源次序執行 radial projection、face correction 與 final node projection；face correction 保留 source ordered samples／rounds，不能讓不同 worker 同時更動共享 triangle vertices。
+5. 等碰撞修正完成後，才 deposit contact。CPU workers 使用 thread-local max buffers，reduction 後才可讀 skirt contact。
+6. skirt integration 可評估 per-node force/prepass；但三輪 in-place PBD constraint projection、每輪的 collision projection 及其正反向 link order，先維持 caller-thread serial。若將來以 graph coloring parallelize，需把每個 wave 的 node conflict、wave order 與 barrier 寫成獨立測試。
+7. 所有 fixed substeps 結束後才 flush render mesh。render vertex 的四點 interpolation 可平行；panel angle separation、normal rebuild、hem/waist update 依序或依已證明 disjoint 的 phase 分割；GPU upload 與 draw 僅在所有 CPU write 完成後執行。
+
+每次 job barrier 同時是資料可見性與生命週期界線；不能只用「預期 workers 已經跑完」代替 wait。當本 frame 沒有 substep 時，不得清 contact 或更新 solver state；只允許 camera／render-only uniform 更新。當 frame 有多個 substeps，contact field 每 substep 重新 clear／deposit，而 skirt render mesh 只在最後一個 substep 後 flush 一次。
+
 
 ## 9. Error handling 與 cleanup
 
@@ -470,18 +609,26 @@ Build script 應檢查 UCRT64 compiler／make／shader compiler 工具可用；�
 
 ## 12. 來源與定位
 
-- [silk.html — textile generation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L38342-L38600)
-- [silk.html — material/shader](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L38601-L39103)
-- [silk.html — profile and geometry](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39104-L39886)
-- [silk.html — briefs and skirt geometry](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39887-L40920)
-- [silk.html — skirt drape](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L40922-L41348)
-- [silk.html — camera/picking/input](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L41749-L42783)
-- [silk.html — collision/physics](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L43033-L43324)
-- [silk.html — strain/animation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L43325-L43895)
-- [silk.html — yarn shadow pass](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L41457-L41555)
-- [SILK_REF.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_REF.md)
+- [silk.html — textile generation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L38342-L38600)
+- [silk.html — material/shader](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L38601-L39103)
+- [silk.html — profile and geometry](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39104-L39886)
+- [silk.html — briefs and skirt geometry](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39887-L40920)
+- [silk.html — skirt drape](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L40922-L41348)
+- [silk.html — camera/picking/input](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L41749-L42783)
+- [silk.html — collision/physics](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L43033-L43324)
+- [silk.html — strain/animation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L43325-L43895)
+- [silk.html — yarn shadow pass](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L41457-L41555)
+- [本 branch SILK_REF.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/SILK_REF.md)
+- [foundation branch 原始 SILK_REF.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_REF.md)
 - [本 branch HOSIERY_DENIER_AND_RENDERING.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/HOSIERY_DENIER_AND_RENDERING.md)
 - [foundation source HOSIERY_DENIER_AND_RENDERING.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/HOSIERY_DENIER_AND_RENDERING.md)
-- [Reference IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md)
+- [foundation jobs.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/jobs.c#L1-L159)
+- [foundation scene.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/scene.c#L104-L181)
+- [foundation resources.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/resources.c#L115-L371)
+- [foundation wool.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/wool.c#L1-L209)
+- [foundation skirt render-flush partitions](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/skirt.c#L771-L830)
+
+上述 src/*.c 連結皆是 foundation branch 的實際參考實作；native-d3d11-dev 目前仍是規格與 silk.html source branch，不能把這些檔案描述成 dev branch 已有功能。
+- [foundation branch Reference IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md)
 - [HOSIERY_DENIER_AND_RENDERING.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/HOSIERY_DENIER_AND_RENDERING.md)
 
