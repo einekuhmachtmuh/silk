@@ -629,6 +629,47 @@ static int silk_test_geometry_leg_skin_mesh(void)
 }
 
 
+static int silk_test_geometry_tights_course_mapping(void)
+{
+	SilkTightsCourse right_course;
+	SilkTightsCourse left_course;
+	SilkTightsCourse upper_course;
+	SilkTightsCourse preserved = {1.25f, 2.5f, 3.75f};
+	SilkTightsCourse result = preserved;
+	float saddle_parameter = 114.0f / 140.0f;
+
+	SILK_TEST_CHECK(silk_geometry_sample_tights_course(0.75f, saddle_parameter, 1, &right_course));
+	SILK_TEST_CHECK(silk_test_near(right_course.theta_radians, 0.0f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(right_course.course_offset, 0.0f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(right_course.height, 3.192f, 2.0e-5f));
+
+	SILK_TEST_CHECK(silk_geometry_sample_tights_course(0.75f, saddle_parameter, -1, &left_course));
+	SILK_TEST_CHECK(silk_test_near(left_course.theta_radians, 3.14159265f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(left_course.course_offset, -0.038f, 2.0e-5f));
+	SILK_TEST_CHECK(silk_test_near(left_course.height, 3.154f, 2.0e-5f));
+
+	SILK_TEST_CHECK(silk_geometry_sample_tights_course(0.75f, 1.0f, -1, &upper_course));
+	SILK_TEST_CHECK(silk_test_near(upper_course.height, 4.015f, 2.0e-5f));
+	SILK_TEST_CHECK(silk_test_near(upper_course.course_offset, left_course.course_offset, 2.0e-6f));
+
+	SILK_TEST_CHECK(!silk_geometry_sample_tights_course(-0.01f, 0.5f, 1, &result));
+	SILK_TEST_CHECK(result.theta_radians == preserved.theta_radians &&
+		result.course_offset == preserved.course_offset && result.height == preserved.height);
+	SILK_TEST_CHECK(!silk_geometry_sample_tights_course(0.5f, 1.01f, 1, &result));
+	SILK_TEST_CHECK(result.theta_radians == preserved.theta_radians &&
+		result.course_offset == preserved.course_offset && result.height == preserved.height);
+	SILK_TEST_CHECK(!silk_geometry_sample_tights_course(NAN, 0.5f, 1, &result));
+	SILK_TEST_CHECK(result.theta_radians == preserved.theta_radians &&
+		result.course_offset == preserved.course_offset && result.height == preserved.height);
+	SILK_TEST_CHECK(!silk_geometry_sample_tights_course(0.5f, 0.5f, 0, &result));
+	SILK_TEST_CHECK(result.theta_radians == preserved.theta_radians &&
+		result.course_offset == preserved.course_offset && result.height == preserved.height);
+	SILK_TEST_CHECK(!silk_geometry_sample_tights_course(0.5f, 0.5f, 1, NULL));
+	return 1;
+}
+
+
+
 int main(void)
 {
 	if (!silk_test_math_scalar_primitives() ||
@@ -640,6 +681,7 @@ int main(void)
 		!silk_test_geometry_profile_driven_surfaces() ||
 		!silk_test_geometry_thigh_surface_and_arch_offsets() ||
 		!silk_test_geometry_leg_point_pipeline() ||
+		!silk_test_geometry_tights_course_mapping() ||
 		!silk_test_geometry_leg_skin_mesh())
 		return 1;
 
