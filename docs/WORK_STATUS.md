@@ -38,3 +38,14 @@ WORK STATUS
 - 2026-12-17：回讀 WORK_PROMPT、D3D_11_1_OPT_GUIDE、IMPLEMENT_PLAN、IMPLEMENT_DETAIL、WORK_STATUS；核對新章節 anchors、Plan 索引、shader source links、heading hierarchy、單行 display math／前後空行，並檢查修改文件無 `\\operatorname`。所有 GitHub Contents API 更新均以當下 blob SHA 順序寫入。
 - 本次仍為文件規格深化與公開來源核對，未新增或修改 C/HLSL source、build script、Makefile、CSO、texture assets 或 tests；未執行 shader compile、UCRT build、PE import audit、D3D11 runtime／WARP、GPU timing、screen capture、CPU/GPU numerical comparison 或 benchmark。compute solver、shader stage 與 resource ABI 均屬待實作規格，不能宣稱已通過功能或效能驗收。
 - 2026-12-17：最終數學格式回讀另找到原有 yarn-relief 式與新 Rise ellipsoid 式兩個單美元公式，已依 repository math rules 改成完整單行 display-math；重新檢查後 Detail 共 31 個 display-math 行、Plan 1 個，全部 delimiter 成對且前後有空行，兩文件均無 operatorname。
+
+## 2026-12-17：骨盆／雙腿／褲襪幾何與拉扯回彈規格深化
+
+- 依 `docs/WORK_PROMPT.txt`，以 `native-d3d11-dev/silk.html` 作唯一行為基準，核對本 branch `SILK_REF.md`、`HOSIERY_DENIER_AND_RENDERING.md`，並參照 foundation branch 的 `IMPLEMENT_DETAIL.md` 與實際 C/HLSL 僅作 native data-layout／候選排程參考。
+- `IMPLEMENT_DETAIL.md` 新增 §§3.9–3.11：骨盆皮膚面、大腿與 medial/inguinal transition、左右 hosiery charts、rise/saddle、briefs panel/binding、幾何區域 ownership、radial collider 與 skirt hull 的責任界線；並加入 foot／hosiery foot／upper body／head／上身衣物的 comment-only 預留。
+- `IMPLEMENT_DETAIL.md` 新增 §§4.10–4.11：nearest-hit blocker 與 solver collider 的區分，以及從 picking、patch、bounded no-tear target、fixed-step physics、collision、strain、pose/reflex 到 release rebound 的順序。
+- `IMPLEMENT_DETAIL.md` 新增 §§7.11.7–7.11.9：分區到 GPU resource 的候選對應、ordinary/rise collision dispatch 分流、pose/reflex/rebound 的完整 state ownership。GPU compute 仍明確標為候選，不代表 dev branch 已有實作。
+- `IMPLEMENT_PLAN.md` 只擴充 Detail 索引，不複製幾何公式或逐函式敘述；既有段落與順序保留。
+- 關鍵限制已寫明：原始 hosiery solver 的 radial projection 是 own/peer leg collider；briefs 目前是 opaque pick blocker、tights support/overBrief 參考及 skirt-hull liner，沒有獨立 briefs triangle collision pass。
+- 此工作只修改規格文件；未新增或修改 C/HLSL、未執行 build、WARP/GPU、視覺或 benchmark 測試。不得將 foundation branch 的 native code 或 shader 描述為 dev branch 已完成。
+- Detail commit: `57c0de296ad6f0aa3b108b1a53254d67f584bb87`；Plan commit: `ba10981dbe485a0f65ba13b105ab8a59da75e860`。
