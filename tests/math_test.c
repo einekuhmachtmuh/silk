@@ -196,6 +196,67 @@ static int silk_test_profile_tables(void)
 	return 1;
 }
 
+
+static int silk_test_geometry_profile_driven_surfaces(void)
+{
+	SilkProfileSet profiles = {0};
+	SilkTorsoSection section;
+	SilkTorsoSection invalid_section = {0.0f, 0.0f, 0.0f};
+	SilkLegCenter center;
+	SilkVec3 point;
+	float half_depth = -9.0f;
+
+	SILK_TEST_CHECK(silk_profile_initialize(&profiles));
+
+	SILK_TEST_CHECK(silk_geometry_sample_torso_section(&profiles, 3.45f, &section));
+	SILK_TEST_CHECK(silk_test_near(section.width, 0.85123174f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(section.front, 0.407f, 1.0e-7f));
+	SILK_TEST_CHECK(silk_test_near(section.back, -0.63273627f, 2.0e-6f));
+
+	SILK_TEST_CHECK(silk_geometry_sample_torso_section(&profiles, 5.0f, &section));
+	SILK_TEST_CHECK(section.width == 0.515f);
+	SILK_TEST_CHECK(section.front == 0.385f);
+	SILK_TEST_CHECK(section.back == -0.290f);
+
+	SILK_TEST_CHECK(silk_geometry_sample_leg_center(&profiles, 1.63f, -1, &center));
+	SILK_TEST_CHECK(silk_test_near(center.x, -0.35402731f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(center.z, -0.02033457f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_geometry_sample_leg_center(&profiles, 1.63f, 1, &center));
+	SILK_TEST_CHECK(silk_test_near(center.x, 0.36301079f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(center.z, 0.07268378f, 2.0e-6f));
+	SILK_TEST_CHECK(!silk_geometry_sample_leg_center(&profiles, 1.63f, 0, &center));
+
+	SILK_TEST_CHECK(silk_geometry_sample_half_depth(&profiles, 1.63f, &half_depth));
+	SILK_TEST_CHECK(silk_test_near(half_depth, 0.25668378f, 2.0e-6f));
+
+	SILK_TEST_CHECK(silk_geometry_sample_torso_section(&profiles, 3.30f, &section));
+	SILK_TEST_CHECK(silk_geometry_sample_pelvic_surface(3.30f, 0.0f, 1.0f, &section, &point));
+	SILK_TEST_CHECK(point.x == 0.0f && point.y == 3.30f);
+	SILK_TEST_CHECK(silk_test_near(point.z, 0.41557132f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_geometry_sample_pelvic_surface(3.30f, 0.0f, -1.0f, &section, &point));
+	SILK_TEST_CHECK(silk_test_near(point.z, -0.47480189f, 2.0e-6f));
+
+	SILK_TEST_CHECK(silk_geometry_sample_half_pelvis(&profiles, 3.50f, 1, 0.0f, 1.0f, &point));
+	SILK_TEST_CHECK(silk_test_near(point.x, 0.42060404f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(point.y, 3.50f, 1.0e-7f));
+	SILK_TEST_CHECK(silk_test_near(point.z, 0.34146044f, 2.0e-6f));
+
+	SILK_TEST_CHECK(silk_geometry_sample_half_pelvis(&profiles, 3.30f, 1, -1.0f, 0.0f, &point));
+	SILK_TEST_CHECK(point.x == 0.0f);
+	SILK_TEST_CHECK(silk_test_near(point.z, -0.02961529f, 2.0e-6f));
+
+	point.x = 11.0f;
+	point.y = 12.0f;
+	point.z = 13.0f;
+	SILK_TEST_CHECK(!silk_geometry_sample_pelvic_surface(
+		3.30f, 0.0f, 1.0f, &invalid_section, &point));
+	SILK_TEST_CHECK(point.x == 11.0f && point.y == 12.0f && point.z == 13.0f);
+	SILK_TEST_CHECK(!silk_geometry_sample_half_pelvis(&profiles, NAN, 1, 0.0f, 1.0f, &point));
+	SILK_TEST_CHECK(point.x == 11.0f && point.y == 12.0f && point.z == 13.0f);
+
+	return 1;
+}
+
 int main(void)
 {
 	if (!silk_test_math_scalar_primitives() ||
@@ -203,7 +264,8 @@ int main(void)
 		!silk_test_geometry_curve_linear_columns() ||
 		!silk_test_geometry_curve_turning_point() ||
 		!silk_test_geometry_curve_rejects_invalid_input() ||
-		!silk_test_profile_tables())
+		!silk_test_profile_tables() ||
+		!silk_test_geometry_profile_driven_surfaces())
 		return 1;
 
 	printf("math/profile tests passed: %u assertions\n", silk_test_assertion_count);
