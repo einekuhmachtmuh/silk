@@ -48,10 +48,8 @@ skirt collision hull 需要已建立的 briefs／stocking surface；skirt simula
 
 原始頁面以離散 landmark 表示腿部 profile、torso section、fold、leg opening 等曲線。對嚴格遞增節點 $`x_i`$、$`y_i`$，相鄰 secant slope：
 
-$$
-a_i=\frac{y_i-y_{i-1}}{x_i-x_{i-1}},\qquad
-b_i=\frac{y_{i+1}-y_i}{x_{i+1}-x_i}.
-$$
+$$a_i=\frac{y_i-y_{i-1}}{x_i-x_{i-1}},\qquad$$
+$$b_i=\frac{y_{i+1}-y_i}{x_{i+1}-x_i}.$$
 
 若 $`a_ib_i\leq0`$，內部 tangent 設為零；否則使用 weighted harmonic mean。令 $`h_0=x_i-x_{i-1}`$、$`h_1=x_{i+1}-x_i`$、$`w_0=2h_1+h_0`$、$`w_1=h_1+2h_0`$：
 
@@ -61,12 +59,7 @@ $$
 
 在區間 $`i`$，令 $`h=x_{i+1}-x_i`$、$`t=clamp((x-x_i)/h,0,1)`$，cubic Hermite interpolation：
 
-$$
-\begin{aligned}
-f(x)={}&(2t^3-3t^2+1)y_i+(t^3-2t^2+t)hm_i\\
-&+(-2t^3+3t^2)y_{i+1}+(t^3-t^2)hm_{i+1}.
-\end{aligned}
-$$
+$$f(x)=(2t^3-3t^2+1)y_i+(t^3-2t^2+t)hm_i +(-2t^3+3t^2)y_{i+1}+(t^3-t^2)hm_{i+1}.$$
 
 端點 tangent 使用相鄰單側 secant；超出節點範圍時 clamp 到端點，不作外插。此法提供連續輪廓插值並抑制部分局部 overshoot；不能據此宣稱任意資料集都具有全域 monotonicity、最小曲率或真實解剖精度。
 
@@ -94,16 +87,14 @@ $$
 n_f=(p_1-p_0)\times(p_2-p_0).
 $$
 
-vertex normal 是 incident face normals 的總和再正規化。這是 area-weighted normal（cross-product 長度等於平行四邊形面積），不是對各 face unit normal 做等權平均。週期 UV seam 的兩端 normal 相加後共用，但 vertex position 與 UV chart 不合併。同一物理位置可因 UV chart 不同而有多個 render vertices；若物理更新只改其中一份，rise seam 便會裂開。
+vertex normal 是 incident face normals 的總和再正規化。公式中的帽號表示非零向量單位化；零向量保持零。這是 area-weighted normal（cross-product 長度等於平行四邊形面積），不是對各 face unit normal 做等權平均。週期 UV seam 的兩端 normal 相加後共用，但 vertex position 與 UV chart 不合併。同一物理位置可因 UV chart 不同而有多個 render vertices；若物理更新只改其中一份，rise seam 便會裂開。
 
 原始 Three.js `BufferGeometry.computeVertexNormals()` 只對 index buffer 中的 triangles 累加 face normals，之後仍遍歷整個 normal attribute 執行 normalization。其 `Vector3.normalize()` 以 `length() || 1` 作除數，所以未被任何 indexed triangle 引用的 vertex，其累積 normal `(0,0,0)` 正規化後仍是 `(0,0,0)`，不會被指定成任意單位方向。這一點對本頁很重要：`modalBriefs` 的 `fittedTriangle()` 會直接按 chart cell 取樣 skin vertices，即使該 cell 的 triangle 已從 skin index buffer 排除；因此「不參與 skin render topology」不等於「不會被 briefs fitted geometry 取樣」，而其 zero normal 會影響沿 normal 的 ease offset。
 
 對非退化 triangle，hit point 的 barycentric representation：
 
-$$
-p=\lambda_0p_0+\lambda_1p_1+\lambda_2p_2,\quad
-\lambda_0+\lambda_1+\lambda_2=1,\quad \lambda_i\geq0.
-$$
+$$p=\lambda_0p_0+\lambda_1p_1+\lambda_2p_2,\quad$$
+$$\lambda_0+\lambda_1+\lambda_2=1,\quad \lambda_i\geq0.$$
 
 $`\lambda_i`$ 是 barycentric weights，可將 hit point 映射至來源 surface 或 simulation nodes。若 triangle 退化，權重不再有唯一解；必須拒絕 mapping 或使用明確 fallback。
 
@@ -179,10 +170,8 @@ fwidth(q) 近似 fragment 在螢幕 x、y 方向的變化總量；當週期頻�
 
 各向異性 yarn reflection 使用 wale／course tangent frame。令 $`N`$ 為表面法線、$`V`$ 為視線方向、$`L`$ 為光線方向、$`H=normalize(L+V)`$；$`W`$ 是投影到切平面的 wale direction，$`T=W\times N`$。strip lobe：
 
-$$
-s=\left(\frac{H\cdot T}{w},\frac{H\cdot W}{\ell}\right),\qquad
-R=\exp(-s\cdot s)S(-0.15,0.30,N\cdot L)S(0.16,0.70,N\cdot H).
-$$
+$$s=\left(\frac{H\cdot T}{w},\frac{H\cdot W}{\ell}\right),\qquad$$
+$$R=\exp(-s\cdot s)S(-0.15,0.30,N\cdot L)S(0.16,0.70,N\cdot H).$$
 
 $`w`$ 與 $`\ell`$ 分別控制 course、wale 方向的 lobe width。這是沿紗線方向拉長的高光，不等同 isotropic Phong highlight。normal、wale 與 tangent frame 若未保持一致，高光會在 UV seam 或拉伸時跳動。
 
@@ -234,11 +223,9 @@ $$
 
 這是帶指數基礎阻尼與鄰點 velocity coupling 的顯式 spring 更新。Native 普通 leg patch 在 release 時以 Rayleigh damping 近似不同空間頻率的回復耗散；令 `$`L`$` 為有效四鄰接 graph Laplacian，阻尼模態係數為：
 
-$$
-\gamma(\lambda)=\alpha+\beta\lambda,\qquad
-\alpha=2\sqrt{k},\qquad
-\beta=\frac{2\sqrt{k+8c}-2\sqrt{k}}{8}.
-$$
+$$\gamma(\lambda)=\alpha+\beta\lambda,\qquad$$
+$$\alpha=2\sqrt{k},\qquad$$
+$$\beta=\frac{2\sqrt{k+8c}-2\sqrt{k}}{8}.$$
 
 HLSL 將 `$`\alpha`$` 用作指數 damping，並額外加入 `$`\beta\sum_{j\in N(i)}(v_j-v_i)`$` 的 velocity-coupling force。四鄰接 graph Laplacian 的 eigenvalues 位於 0–8，故線性 Rayleigh fit 在低頻與最高頻端點採 critical-damping 值；預設 release `$`k=245,c=110`$` 時 `$`\alpha\approx31.30,\;\beta\approx4.47`$`。此為抑制局部高頻回彈且避免整體回復 mode 過度阻尼的數值近似，不是對特定 120D hosiery 做出的實驗參數擬合。held damping=34 與 rise stitch branch 不變。rise patch 另把 target 分解為 normal load 與 tangential shear，依 lift 計算 slide，再組合 normal／outward component；此分支是 sewn rise 的特定接觸語意。
 
@@ -288,15 +275,11 @@ $$
 
 橢圓截面半寬及半深：
 
-$$
-w=1.123-0.353v-0.077v^2+0.032\sin(\pi v),\quad
-q=0.700-0.272v-0.071v^2+0.053\sin(\pi v)
-$$
+$$w=1.123-0.353v-0.077v^2+0.032\sin(\pi v),\quad$$
+$$q=0.700-0.272v-0.071v^2+0.053\sin(\pi v)$$
 
-$$
-r_0=\sqrt{(w\sin a)^2+(q\cos a)^2},\qquad
-n_x=\frac{w\sin a}{r_0},\quad n_z=\frac{q\cos a}{r_0}
-$$
+$$r_0=\sqrt{(w\sin a)^2+(q\cos a)^2},\qquad$$
+$$n_x=\frac{w\sin a}{r_0},\quad n_z=\frac{q\cos a}{r_0}$$
 
 高度由 waist seam height、arc、panel sag、fold depth 與 hem balance 組成：
 
@@ -306,10 +289,8 @@ $$
 
 其中 $`A_r=0.047\sin(3a+0.45)+0.024\sin(5a-1.1)+0.013\cos(8a)`$；$`A_s=-0.032\sin^2(\pi\,clamp((f-0.29)/0.71,0,1))`$；$`A_h=-0.054+0.015(1-\cos a)+0.008\sin^2a`$。令 $`h=hangingField(nx,y,z_c+n_z)+0.023`$、$`l=0.128A(0.94+0.06\sin(3b+0.4))`$、$`g=r_0-0.099A`$，則：
 
-$$
-r_v=\frac{g+h+\sqrt{(g-h)^2+0.035^2}}{2},\qquad
-\delta=\min(l,\max(0.034A,r_0+0.023A-r_v)),\qquad r=r_v+\delta F_d
-$$
+$$r_v=\frac{g+h+\sqrt{(g-h)^2+0.035^2}}{2},\qquad$$
+$$\delta=\min(l,\max(0.034A,r_0+0.023A-r_v)),\qquad r=r_v+\delta F_d$$
 
 最後以 $`waistFit(y)`$ 將半徑混合至 $`fittedWaistRadius(y,n_x,n_z)+seamThickness`$，位置為 $`(n_xr,y,z_c+n_zr)`$。因此短裙外形不是單一圓錐或 uniform pleat：它由 18 個 sector 的 phase warp、橢圓截面、隨高度變化的 arc／sag、hanging hull 及腰部 fit 共同決定。若只保留週期褶線而省略這些項目，無法視為同一 rest cut。
 
@@ -339,10 +320,8 @@ $$
 c=\frac{\ell-\ell_0}{\ell}\frac{k}{m_a+m_b}
 $$
 
-$$
-p_a\leftarrow p_a+m_a c d,\qquad
-p_b\leftarrow p_b-m_b c d.
-$$
+$$p_a\leftarrow p_a+m_a c d,\qquad$$
+$$p_b\leftarrow p_b-m_b c d.$$
 
 每個 fixed step 執行三輪；奇數輪反向遍歷 links，以降低固定 traversal direction 對 seam 的偏差。這是 sequential in-place PBD-style projection；共享端點使更新順序影響結果，三輪後也不保證所有 constraints 完全滿足。
 
@@ -372,10 +351,8 @@ $$
 
 zoom 不改變 camera-to-focus distance，而是改變 orthographic view height。若 overview height 為 $`H_0`$、zoom factor 為 $`z`$、viewport aspect ratio 為 $`A`$：
 
-$$
-H=\frac{H_0}{z},\qquad
-x\in[-AH/2,AH/2],\quad y\in[-H/2,H/2].
-$$
+$$H=\frac{H_0}{z},\qquad$$
+$$x\in[-AH/2,AH/2],\quad y\in[-H/2,H/2].$$
 
 HTML 的 yaw 可持續旋轉，pitch pointer target 限制在 [-0.13,0.17]。本專案要求 yaw／pitch 盡可能自由，因此 pitch 限制應依專案視覺與數值安全重新決定，不應把 HTML 的窄 pitch range 當成必須遵守的語意。絲襪近遠腿排序只依 yaw，判斷式為 `0.78 sin(yaw)+0.10 cos(yaw)>0`；pitch 不參與這項排序。
 
@@ -383,10 +360,8 @@ HTML wheel zoom 使用 exponential scale，並以 raycast hit 或 camera-facing 
 
 HTML 原始右鍵是 orbit；本專案要求右鍵 pan。令 camera world-space unit vectors 為 screen-right $`R_c`$、screen-up $`U_c`$，pointer pixel displacement 為 $`(\Delta x,\Delta y)`$，viewport height 為 $`H_{px}`$，orthographic view height 為 $`H`$。world-space pan magnitude：
 
-$$
-s_x=\frac{H}{H_{px}}\Delta x,\qquad
-s_y=\frac{H}{H_{px}}\Delta y.
-$$
+$$s_x=\frac{H}{H_{px}}\Delta x,\qquad$$
+$$s_y=\frac{H}{H_{px}}\Delta y.$$
 
 focus 位移為 $`-s_xR_c+s_yU_c`$ 或其對應的螢幕 y 軸符號版本；符號需由實際座標系與滑鼠向下為正的 convention 決定。關鍵是沿 camera right/up 平移，而不是沿 world X/Y，也不是沿 camera forward。zoom 改變時每 pixel 的 world displacement 必須同步改變。
 
@@ -396,10 +371,8 @@ focus 位移為 $`-s_xR_c+s_yU_c`$ 或其對應的螢幕 y 軸符號版本；符
 
 HTML 每個 display frame 計算 $`dt`$，clamp 最大 $`0.055s`$，再累加至 accumulator。physics 使用固定 $`\Delta t=1/90s`$：
 
-$$
-A\leftarrow A+dt,\qquad
-\text{while }A\geq\Delta t:\quad update(\Delta t),\quad A\leftarrow A-\Delta t.
-$$
+$$A\leftarrow A+dt,\qquad$$
+$$\text{while }A\geq\Delta t:\quad update(\Delta t),\quad A\leftarrow A-\Delta t.$$
 
 這使 solver 時間步長不隨螢幕 refresh rate 變化。render frame 與 simulation step 是兩個不同時間尺度；一個 render frame 可執行零個、一個或多個 fixed steps。
 
@@ -476,10 +449,8 @@ projection matrix 將此範圍映射到 normalized device coordinates；zoom 改
 
 HTML 先把 pointer 相對 stage 的 pixel position 轉成 NDC。令 stage rectangle 為 left、top、width、height，pointer 為 x、y：
 
-$$
-x_{ndc}=2\frac{x-left}{width}-1,\qquad
-y_{ndc}=1-2\frac{y-top}{height}.
-$$
+$$x_{ndc}=2\frac{x-left}{width}-1,\qquad$$
+$$y_{ndc}=1-2\frac{y-top}{height}.$$
 
 `Raycaster.setFromCamera()` 對 orthographic camera 的 ray origin，是將 NDC x/y 與 near／far 對應的 camera-space z unproject 到 world space；ray direction 則由 camera local `(0,0,-1)` 經 camera world rotation 轉換並正規化。因此正交相機下，不同螢幕位置的 ray 方向平行，origin 隨螢幕座標平移；這與 perspective camera 的共同 camera origin、不同 ray direction 不同。
 
@@ -502,17 +473,13 @@ $$
 $$
 d_{00}=u_0\cdot u_0,\quad d_{01}=u_0\cdot u_1,\quad d_{02}=u_0\cdot u_2,
 $$
-$$
-d_{11}=u_1\cdot u_1,\quad d_{12}=u_1\cdot u_2,\quad
-D=d_{00}d_{11}-d_{01}^{2}.
-$$
+$$d_{11}=u_1\cdot u_1,\quad d_{12}=u_1\cdot u_2,\quad$$
+$$D=d_{00}d_{11}-d_{01}^{2}.$$
 
 若 D 等於 0，函式把 target 設成零並回傳 null；否則：
 
-$$
-\alpha=\frac{d_{11}d_{02}-d_{01}d_{12}}{D},\qquad
-\beta=\frac{d_{00}d_{12}-d_{01}d_{02}}{D},
-$$
+$$\alpha=\frac{d_{11}d_{02}-d_{01}d_{12}}{D},\qquad$$
+$$\beta=\frac{d_{00}d_{12}-d_{01}d_{02}}{D}$$
 
 並回傳 $(\lambda_a,\lambda_b,\lambda_c)=(1-\alpha-\beta,\beta,\alpha)$。這是代數上的退化判定「D 等於 0」，不是帶 epsilon 的 condition-number check；非常瘦長但非精確退化的 triangle 仍可能產生數值敏感的 weights。native 若採 epsilon threshold，需選擇能防止不穩定、又不會大量拒絕原本可用 triangles 的尺度相依容差。
 
@@ -524,10 +491,8 @@ silk 以 `BufferGeometry` 保存 position、UV、index 及自訂 attributes。`g
 
 Three.js `BufferGeometry.computeVertexNormals()` 對 indexed geometry 逐三角形計算未正規化 face cross product，再把該向量累加到三個 vertex normal，最後對每個 vertex normalize。可寫為：
 
-$$
-n_f=(p_c-p_b)\times(p_a-p_b),\qquad
-n_v=\operatorname{normalize}\left(\sum_{f\ni v}n_f\right).
-$$
+$$n_f=(p_c-p_b)\times(p_a-p_b),\qquad$$
+$$n_v=\widehat{\sum_{f\ni v}n_f}.$$
 
 因此這是 area-weighted accumulation，不是 unit face normals 的 arithmetic mean。non-indexed geometry 沒有共享頂點；每個 triangle 的同一 face normal 會寫入該 triangle 的三個 vertices。silk 的 indexed leg／stocking grid 接著另行 close UV seam；rise seam 再由 stitch graph 聚合兩個 UV charts 相關 triangles 的 face crosses，重寫所有 copies 的 joined normals。這幾步不能互相替代。
 
