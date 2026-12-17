@@ -2095,8 +2095,8 @@ int silk_geometry_sample_briefs_surface(
 		for (iteration = 0u; iteration < 5u; ++iteration)
 		{
 			double mapped_height = corrected_height +
-				course_offset * silk_geometry_smooth(
-					0.0, 0.19, fabs(corrected_height - saddle_course));
+				course_offset * (1.0 - silk_geometry_smooth(
+					0.0, 0.19, fabs(corrected_height - saddle_course)));
 			double error = height - mapped_height;
 			if (!isfinite(mapped_height) || !isfinite(error))
 			{
