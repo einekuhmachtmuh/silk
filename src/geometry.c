@@ -557,18 +557,6 @@ int silk_geometry_calculate_thigh_surface_base(float u, float height, int side, 
 		point);
 }
 
-static float silk_geometry_calculate_thigh_inguinal_recess(float x, float height)
-{
-	const float absolute_x = fabsf(x);
-	const float recess_height = 3.14f + 1.34f * absolute_x - 0.52f * absolute_x * absolute_x;
-	const float reach = silk_geometry_smoothstep(.042f, .17f, absolute_x) *
-						(1.0f - silk_geometry_smoothstep(.53f, .76f, absolute_x));
-	const float width = .080f + .044f * absolute_x;
-
-	return .048f * reach * silk_geometry_gaussian_weight(height, recess_height, width) *
-		   (1.0f - silk_geometry_smoothstep(3.83f, 3.916f, height));
-}
-
 int silk_geometry_calculate_thigh_surface(float u, float height, int side, SilkGeometryPoint *point)
 {
 	SilkGeometryPoint result;
