@@ -1,0 +1,339 @@
+# 褲襪丹尼數、紡織測量與即時渲染模型研究報告
+
+> **本 branch 適用設定：固定 120D。** 原始文件的 50D temporary runtime override 僅屬於 `native-d3d11-foundation` 在 2026-12-14 的比較測試，不適用於 `native-d3d11-dev`；本 branch 依專案要求固定採用黑色 120D、elastic 65。此設定不代表 120D 可直接推導 shader alpha、孔隙率或真實材料覆蓋率。
+
+- 日期：2026-12-14
+- 原始研究分支：`native-d3d11-foundation`
+- 原始分析基準：`b12ee7e63a6dff1fb8c3b9e05eb720fb6f00eaf1`
+- 本 branch：`native-d3d11-dev`；專案固定設定為黑色 120D、elastic 65、default skirt。
+- 範圍：丹尼數的定義與測量、褲襪結構研究、紡織品外觀模型、原始 `silk.html` 與 foundation branch 當時 native 實作的差異。
+- 本文件是研究與實作規劃，不包含程式碼修改或材質參數定案。它的 §6.2–6.3 是 foundation branch 的歷史 native shader／source audit；`native-d3d11-dev` 目前沒有該 branch 的 C/HLSL source，不能把那些 audit findings 當成此 branch 的現況。
+
+## 1. 結論摘要
+
+1. **Denier（丹尼數，D）是線密度，不是布料厚度、透明度或不透明度。** 1 denier 表示 9,000 m 線狀材料的質量為 1 g。120D 換算為 13.333 tex、133.333 dtex，也就是每公里紗線 13.333 g。
+2. 120D 不能單獨推導出單絲直徑、單位面積紗線數、針織線圈大小、孔隙率、表面粗糙度或透射率。至少還需要總絲數／單絲丹尼數、纖維材料密度與截面、紗線結構、針織機規格、線圈長度、針距／線圈密度、整理方式及穿著伸長狀態。
+3. **廠商標示值、紗線供應商規格值、實驗室實測值、成品褲襪的外觀表現是不同層次的資料。** ISO 2060:1994 是包裝紗線線密度的絞紗法標準；WHO 的製品驗證指引採它作為紗線 denier 驗證參考。對從成品織物拆取的短紗段，ASTM D1059 明確將結果定位為近似值，並提醒織造／針織、後整理及拆紗過程會改變測得值。
+4. 目前原生 shader 將 120D 直接代入經驗式 `base = 0.246 + 0.0060 * DENIER`，得到 `base = 0.966`。這是程式自行定義的覆蓋率映射，不是 ISO 或紡織學定義。120D 的物理意義並不支持這個 alpha 數值。
+5. 現有「環狀棉質」觀感主要應從**程序式線圈訊號對顏色／alpha 的影響、反射模型、尺度過濾、紗線／針織結構參數**共同處理；不能只降低紋理對比或把 120D 當作增加透明度／密度的旋鈕。
+6. 最適合專案的方向是：保留單層可變形褲襪表面與 GPU 即時運算，採用纖維／紗線光學的解析近似、各向異性介電反射、針織孔隙／覆蓋率模型及多尺度抗混疊。先不要建立數百萬根實體纖維，也不要照搬厚針織毛衣的深線圈與視差外觀。
+
+## 2. 丹尼數的正式定義與單位換算
+
+### 2.1 線密度定義
+
+Denier 是直接式紗線編號系統中的線密度單位：
+
+$$D = \frac{m_{9000}}{1\ \mathrm{g}}$$
+
+其中 (m_{9000}) 是 9,000 m 紗線（或標準所指線狀纖維材料）的質量，以克表示。因此：
+
+- 1D = 1 g / 9,000 m；
+- 1D = 1/9 tex；
+- 1D = 10/9 dtex；
+- 120D = 13.333 tex = 133.333 dtex；
+- 120D 紗線每公里的質量為 13.333 g。
+
+ISO 1144:2016 的換算表將 denier 的質量／長度單位列為 g／9,000 m，並給出換算至 tex 的係數 0.1111。tex 定義為 g/km；dtex 則為 g/10 km。ISO 1144 的適用對象涵蓋紡織纖維、紗線及相關中間材料。
+
+### 2.2 D、dtex、tex、DPF 不可混為一談
+
+| 名稱 | 意義 | 120D 的例子 |
+|---|---|---:|
+| Denier（D） | 每 9,000 m 的克數 | 120D |
+| Tex | 每 1,000 m 的克數 | 13.333 tex |
+| dtex | 每 10,000 m 的克數 | 133.333 dtex |
+| DPF（denier per filament） | 每一根單絲的 denier | 取決於總絲數 |
+| Filament count | 一束長絲中的單絲根數 | 必須由規格或測量取得 |
+
+若規格為 120D/24F，則平均 DPF = 120/24 = 5D。這與「每一根單絲都是 120D」完全不同。多股、包覆紗、芯鞘紗或含彈性纖維的結構，還必須分辨總紗線線密度、各組分線密度及包覆方式。僅有「120D」標示，不能假定它描述的是尼龍單絲本身，也不能假定它包含或不包含彈性芯紗。
+
+### 2.3 丹尼數不能直接換算纖維直徑
+
+線密度是質量／長度；直徑還取決於材料密度、截面形狀、單絲根數與紗線內部空隙。
+
+若僅為說明而假設一根均質、實心、圓形、密度為 $`\rho`$ 的單絲，則：
+
+$$d = \sqrt{\frac{4\lambda}{\pi\rho}}$$
+
+其中 $`\lambda`$ 是該單絲的質量線密度。若 120D 是 24 根相同單絲的總線密度，則每根單絲的線密度是總值的 1/24，直徑在上述理想假設下是單絲總量假設直徑的 $`1/\sqrt{24}`$。真實紡織纖維可能具有非圓形截面、捲曲、表面紋理、複絲間空隙及加工變形，因此這個公式不能直接拿來設定 shader 的法線幅度或幾何半徑。
+
+## 3. 廠商規格與實際測量方法
+
+### 3.1 供應鏈中不同的「120D」
+
+實務上至少應區分四種數值：
+
+1. **產品標示／名目 denier：**品牌用來描述商品等級的標示。它可能未完整揭露尼龍紗、彈性紗及其包覆組成。
+2. **紗線供應商規格：**紗線型號、名目線密度、單絲數、DPF、材料組成、捻度／加工方式及允收公差。
+3. **品質檢驗實測：**依標準方法取樣、調濕、定長、稱重，並記錄批次與變異。
+4. **成品織物測量：**從褲襪拆取紗線、顯微觀察、量測單位面積質量、厚度、線圈密度、孔隙率與伸長後覆蓋率。這些量測回答的不是同一個問題，不能互相取代。
+
+WHO 2023 年的網布產品驗證指引要求對紗線 denier 作驗證，指定 ISO 2060:1994 為參考方法；自製紗線要提供批次代表資料，外購紗線或預織物則要有分析證明（certificate of analysis）及進料驗收準則。該文件不是褲襪產品標準，但它是可靠的製造品質驗證實例，能說明「廠商宣稱值」不應被當成「已實測值」。
+
+### 3.2 ISO 2060:1994：包裝紗線絞紗法
+
+ISO 2060:1994 的正式標題為 *Textiles — Yarn from packages — Determination of linear density (mass per unit length) by the skein method*。標準適用於包裝形式的單紗、股線及纜線，規定多種試樣調濕與製備程序。
+
+概念流程如下：
+
+1. 依指定標準大氣條件預調濕、調濕至質量平衡，或依標準選用其他程序。
+2. 從紗筒取樣，使用絞紗框及規定的捲繞張力，製備已知長度的試樣。
+3. 依程序處理並稱量試樣。
+4. 以質量除以長度計算 tex，再依 ISO 1144 換算至 denier。
+5. 報告所用程序、試樣長度、調濕／乾燥基準、試樣數與結果。
+
+ISO 2060 有不同調濕／製備選項，不同選項可能得到不同數值；因此報告不能只寫「依 ISO 2060 測得 120D」，還應記錄使用哪一個選項與試驗條件。標準全文需付費取得；本報告只依 ISO 公開摘要及可公開核對的標準預覽整理，不聲稱已核對付費全文的每一條款。
+
+### 3.3 ASTM D1059：成品織物短紗段的近似測定
+
+ASTM D1059-17(2022) 的標題為 *Standard Test Method for Yarn Number Based on Short-Length Specimens*。它允許對紗筒或可完整拆取的成品織物短紗段估計紗線號數，但標準明確將短試樣結果定位為近似值，且指出更精確程序可參考 ASTM D1907。
+
+尤其重要的是，ASTM D1059 的說明指出：成品布料中的紗線號數可能與原先使用的名目紗線號數不一致，原因包含針織／織造操作、後整理及拆取操作所造成的變化。因此：
+
+- 不能用成品褲襪的總重量除以腿部長度，就宣稱測得其紗線 denier。
+- 不能把從成品拆出的少量紗段視為原始供應紗線的無偏精確值。
+- 如果目標是確認原料紗線規格，優先向製造商取得供應商規格及批次 COA，再以 ISO 2060 類方法驗證。
+- 如果目標是重建成品褲襪，應另外測量成品的面密度、厚度、線圈密度、孔隙率與伸長後覆蓋率。
+
+### 3.4 廠商應提供的最小資料集
+
+若未來要把「120D」轉成可校準的 3D 材質，建議向製造商／紗線供應商索取：
+
+- 120D 指的是尼龍紗總線密度、彈性芯紗、包覆紗，還是整體紗線系統；
+- 尼龍／聚醯胺與彈性纖維（例如 elastane）的組成比例；
+- 總單絲數、DPF、單絲截面或顯微照片；
+- 紗線結構（單絲／複絲、包覆、假撚、合股等）；
+- denier 名目值、實測平均值、允收公差及批次變異；
+- 針織機 gauge、針數、course/wale 密度、stitch length；
+- 成品單位面積質量、厚度、顯微影像、孔隙率；
+- 放鬆狀態與指定雙軸伸長狀態下的覆蓋率／透射影像。
+
+若廠商只提供商品頁的「120D」，則在報告中應將它標為**產品名目規格**，不可宣稱已取得紗線實測物理參數。
+
+## 4. 褲襪研究：哪些量真正控制外觀
+
+### 4.1 直接相關的褲襪實驗
+
+Tomovska、Hes、Zafirova（2023）的 *Water vapour permeability of nylon pantyhose* 直接研究尼龍褲襪。研究使用工業圓編機製作樣本，包含純聚醯胺、微纖維聚醯胺及聚醯胺包覆彈性纖維等結構；樣本線密度涵蓋 17–88 dtex，並測量線圈密度、單位面積質量、厚度、密度、透氣與理論孔隙率。研究也在放鬆狀態及模擬穿著的雙軸伸長狀態下測試。
+
+這個研究對本專案最重要的訊息是：**即使在相同「褲襪」類別中，紗線細度、纖維成分、單絲數、針織結構及伸長狀態都會改變成品性質。** 其樣本表中，17 dtex 與 88 dtex 樣本的線圈密度、面密度、厚度及孔隙率均不同；聚醯胺與包覆彈性纖維的結構也不相同。
+
+120D 換算為 133.33 dtex，高於該研究 17–88 dtex 的樣本範圍。故這篇論文可支持「不能只用線密度推導成品外觀」的判斷，但不能直接拿它的數值外插成 120D 褲襪的孔隙率或透明度。
+
+### 4.2 細女襪的結構與伸長
+
+Lozo 與 Vrljicak（2016）的 *Structure and Elongation of fine Ladies’ Hosiery* 使用不同細度聚醯胺長絲與不同線圈沉降深度製作女襪樣本，分析紗線結構及針織物伸長性。其結果指出，紗線細度與線圈沉降深度都會影響襪料的伸長特性。
+
+此研究的價值在於把 yarn fineness 與 loop geometry 分開測試：即使紗線線密度相同，線圈形成方式不同，成品的伸長行為仍可能不同。它是 IOP Conference Series: Materials Science and Engineering 的會議論文；本報告將它視為補充實驗資料，不把它當作褲襪光學 BSDF 的直接證據。
+
+### 4.3 針織孔隙率
+
+Imrith、Unmar、Rosunee（2016）的 *Determination of Knitted Fabric Porosity Using Digital Imaging Techniques* 研究以影像二值化分析針織物孔隙率，並指出孔隙率與線圈長度、針織結構及線圈密度相關。文中整理的孔隙因素包括：單一孔隙截面積、孔隙深度／布料厚度，以及單位面積內孔隙數量（course/wale 密度）。
+
+這對渲染有直接啟示：alpha 不應由 denier 單獨決定。至少應有一個與線圈結構及伸長相關的有效孔隙／覆蓋率模型。影像二值化可用於取得參考值，但應控制顯微倍率、照明、背板、閾值及伸長狀態；一般商品照不能直接用來估計孔隙率。
+
+## 5. 3D 紡織外觀研究與開源渲染器
+
+### 5.1 纖維層級散射：Aliaga 等人（2017）
+
+*An Appearance Model for Textile Fibers* 研究單根紡織纖維的光散射，將纖維幾何與光學／製造參數連結，並以實際紗線散射量測驗證。它提醒我們，布料外觀不是只由一張平面顏色圖與粗糙度決定；纖維截面、材料與微觀散射會影響整體外觀。
+
+對本專案的適用方式：不必逐根建立纖維幾何，可以先以纖維散射的解析近似或預計算查找表，將微觀纖維效應整合到像素著色。但在沒有真實尼龍／聚醯胺樣本量測前，不應宣稱某組散射參數就是物理正確的褲襪參數。
+
+### 5.2 分層紗線著色：Zhu 等人（2023）
+
+*A Practical and Hierarchical Yarn-based Shading Model for Cloth* 將纖維、纖維束／ply、紗線與織物視為分層結構，使用 dual-scattering 理論解析聚合低層級光照，以較低計算與記憶體成本近似纖維層級著色。
+
+這是專案最值得借鑑的架構之一：保留表面網格與即時 GPU shader，把細節聚合成紗線方向、纖維散射、反射分布等可控參數。它比每根纖維都生成曲線或三角形更符合即時效能需求。
+
+### 5.3 針織物多尺度模型：Khattar 等人（2026）
+
+*A Texture-Free Multi-Scale Model for Surface-Based Rendering of Knitted Fabrics* 提出以參數化曲線表示針織線圈，直接映射至表面網格；另以 curvature-aware parallax mapping 處理斜視角下的線圈深度與輪廓，並以多尺度模型聚合 texture footprint 內的幾何與可見性、調整粗糙度，使遠景保持穩定。
+
+它對目前 shader 的價值很高：現在的 `fwidth` 已經用來降低高頻訊號，但並不代表整個線圈的顏色、alpha、反光與法線都已一致地做尺度聚合。可借鑑的是「依螢幕 footprint 聚合線圈幾何／可見性與粗糙度」，不是直接照搬厚針織毛衣的深線圈、parallax 或輪廓起伏。細薄褲襪的線圈深度與纖維尺寸應顯著不同，必須用實物影像校準。
+
+### 5.4 梭織反射研究：Irawan 與 Marschner（2012）
+
+*Specular Reflection from Woven Cloth* 以纖維鏡面反射分析梭織布料的反射與紋理，提出由纖維特性、紗線幾何與織法參數控制的程序式散射模型。它不是針織褲襪模型，但可作為紗線方向與纖維反射如何形成布料高光的理論參考。
+
+### 5.5 Filament 與 Mitsuba 3 的使用界線
+
+- **Google Filament：**其 cloth BRDF 使用 cloth-specific distribution／visibility，文件展示的材質取向包含 velvet-like 外觀。可參考其微表面 BRDF 的程式組織與能量處理，但不能把 cloth sheen 當成尼龍褲襪的完整材質模型。對褲襪而言，應先以非金屬介電反射為基礎，再依紗線方向加入有限度的各向異性。
+- **Mitsuba 3：**`principledthin` 將薄型半透明材質的反射、透射、粗糙度與各向異性分開，是檢查薄層 BSDF 概念的好參考；但它不是專門為開孔針織物設計的模型。褲襪的透光必須區分纖維本體透射與針織間隙透射，不能將兩者都簡化成單一薄片 transmission。
+- 兩者都應作為離線對照與數學實作參考，不應成為本專案的執行期依賴。原生專案仍以 MinGW UCRT 純 C、D3D11/HLSL 為目標。
+
+## 6. 對 silk.html 與 native 分支的核對
+
+> **分支範圍提醒：**本節 §6.1 的 HTML shader 記錄可供本 branch 重建原始材質；§6.2–6.3 所述的 native shader、`docs/PORTING.md` 與 foundation C/HLSL 路徑，僅是 `native-d3d11-foundation` 在撰寫當時的歷史審計。這些程式檔未隨本文件複製到 `native-d3d11-dev`，因此不能據此宣稱本 branch 已存在相同 shader、bug 或 GPU solver。
+
+### 6.1 原始 HTML 的實際材質設計
+
+本次核對的 `silk.html` 版本 blob 為 `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`，共 43,937 行。原始應用程式的絲襪 shader 已使用程序式 knit pattern、filament loop、slub noise、wale band、螢幕導數過濾、伸長後纖維保留率、方向性長條高光、grazing transmission 及 edge/rim lighting。
+
+原始頁面 UI 中 denier 滑桿的 HTML 初始值是 20，最大值是 120；專案要求固定 120D，因此 native 將 120 寫成 shader 常數，是專案設定覆蓋原始 UI 預設值，不是原始頁面一開始就以 120D 啟動。
+
+原始 HTML 的主要程序式線圈參數包括：
+- `uv * vec2(242, 660)` 的線圈頻率；
+- 兩組週期 band 合成 knit 訊號；
+- filament path 及 Gaussian 形狀的 filament 訊號；
+- slub noise 與 wale band；
+- 以 `fwidth` 形成的 resolved／footprint 權重。
+
+這些訊號會進一步參與覆蓋率、顏色、高光與拉伸表現。因此當線圈訊號在可見距離仍然具有強烈週期性時，視覺上容易形成一環一環的線圈，而不是遠看均勻、近看才見纖維的細薄褲襪。
+
+### 6.2 Native shader 的可確認問題
+
+目前 `shaders/stocking.hlsl` 與原始 HTML 的主要程序式線圈常數及反射結構相近。Native 並非完全另創一套材質；它大致延續了原始程序式外觀模型。
+
+目前 native 有以下明確問題：
+
+1. **Denier 到 alpha 的映射沒有物理校準。** `base = 0.246 + 0.0060 * DENIER` 在 120D 得到 0.966。後續又用視角函數、knit、loops、slub、retained 等項目改變 density。這只是經驗式，不能被解讀為 120D 對應 96.6% 覆蓋率，也不是由線密度定義推導出來。
+2. **週期性訊號同時影響多個外觀通道。** knit、loops、slub、wale 不只表達微觀結構，也直接增加顏色或 alpha，並進入 glints。這會把線圈圖案放大成肉眼可見的亮暗環。
+3. **反射仍是手工方向性高光函數。** `stripReflection` 以指定光向、視線、法線與 wale/course 方向產生 Gaussian strip。其結果可形成漂亮的展示光帶，但不是完整的能量一致介電微表面 BRDF，也沒有從尼龍纖維量測校準。
+4. **材質顏色與 alpha 資料路徑不完整。** `silk_renderer_draw()` 傳入 `hosiery_tint`，但 `stocking.hlsl` 的 PSMain 並未讀取 `gTint`；因此這個 tint 的 RGB／alpha 不會依一般預期控制絲襪輸出。PSMain 自行計算 density 並輸出 alpha。
+5. **GPU/CPU 分工已有良好基礎。** 幾何屬性由 CPU 建立並上傳，粒子／布料更新由 D3D11 compute shader 執行，絲襪 vertex shader 讀取 GPU 粒子與 stitch 資料。新材質模型應盡可能留在 pixel shader，必要的預計算資料以小型 LUT／紋理上傳，不應為了纖維細節把大量幾何交回 CPU。
+
+### 6.3 Native 目前缺少的關鍵校準資料
+
+`docs/PORTING.md` 已指出 native 只移植原始絲襪的核心黑色 120D 路徑，尚未完整移植原始 integrity、撕裂、frayed yarn、patterned yarn、projected yarn shadow、CPU strain 等流程。這些未移植項目與本次目標（不做撕裂、破洞及修補）相容，不需要為了本次材質改善而補回。
+
+真正缺少的是實際褲襪的：
+- 紗線成分、總 denier、DPF 與單絲數；
+- 針織 gauge、course/wale、stitch length；
+- 放鬆及伸長狀態的孔隙率／覆蓋率；
+- 顯微影像與標準化反射影像；
+- 在已知光源、相機與色彩管理下的參考照片。
+
+## 7. 建議的材質模型與分階段實作
+
+### Phase 0：建立可重複的量測／渲染基準
+
+先固定相機、曝光、色彩空間、光源方向及光源尺寸。建立同一腿部姿勢、同一放大倍率、同一背景的近／中／遠距離測試畫面。所有材質比較都使用同一組場景條件。
+
+若有實物樣本，拍攝：
+- 正面與斜視角；
+- 大面積柔光與較小光源；
+- 放鬆狀態與可控伸長狀態；
+- 顯微／近攝影像及一般觀看距離影像。
+
+商品照片只能當視覺目標，不是校準過的 BRDF／BTDF 測量。
+
+### Phase 1：把 denier 從「alpha 旋鈕」改成物理輸入
+
+固定 120D，但材質參數資料結構至少應分開：
+- `yarn_linear_density_tex`；
+- `filament_count` 或 `dpf`；
+- `fiber_material`（尼龍／聚醯胺、彈性纖維等）；
+- `knit_stitch_length`、`course_density`、`wale_density`；
+- `relaxed_coverage` 與 `stretched_coverage`。
+
+未取得資料前，這些欄位只能標為待校準參數，不能偽裝成由 120D 自動算出的真實數值。
+
+### Phase 2：分離纖維反射、紗線結構與孔隙透射
+
+將原本單一 density 拆成概念上不同的項目：
+
+1. **纖維本體：**黑色染色尼龍／聚醯胺的吸收與介電反射。
+2. **纖維束／紗線：**紗線方向、纖維微表面粗糙度與有限度的各向異性。
+3. **針織幾何：**線圈覆蓋率、紗線遮蔽與孔隙分布。
+4. **薄層透射：**纖維材料本身的透射（若有足夠量測資料）與孔隙透光分開處理。
+
+alpha blending 可以作為即時近似，但不能把 alpha 數值直接宣稱為真實孔隙率。若採 coverage／transmittance 混合，需明確定義它代表的是像素覆蓋率、有效透射率還是混合權重，並避免重複計入。
+
+### Phase 3：替換手工高光為介電微表面模型
+
+以非金屬介電反射為基礎，使用 Fresnel、微表面法線分布、visibility／masking-shadowing 及能量一致的漫反射／透射分配。再以紗線方向建立切線框架，控制各向異性粗糙度。
+
+先做 isotropic dielectric baseline，再逐步加入 anisotropy。不要一開始加入 velvet cloth sheen、固定青藍 rim 或多條人造亮帶。反光的形狀應主要由材質參數與實際光源共同決定。
+
+### Phase 4：多尺度針織訊號聚合
+
+以螢幕空間 texture footprint 決定可解析程度：
+- 遠距離：聚合線圈覆蓋率、平均法線分布與粗糙度，抑制單個線圈的週期明暗；
+- 中距離：保留低對比的 course/wale 結構；
+- 近距離：才逐漸顯示纖維／紗線細節。
+
+目前已有 `fwidth` 過濾，但必須檢查所有輸出通道是否一致使用 footprint；不能只過濾某一個訊號，卻讓同一訊號透過另一個 alpha／glints 分支重新出現。
+
+### Phase 5：GPU 成本與品質驗證
+
+優先採用 pixel shader 解析模型及小型 1D／2D LUT。只有在量測與視覺測試證明必要時才考慮更高成本的 parallax 或顯式曲線。測試項目：
+- 1080p、1440p、4K；
+- 近／中／遠距離；
+- 靜止與拖拉時；
+- GPU timestamp 與 CPU frame time；
+- 不同 GPU 的 shader 編譯及輸出一致性；
+- alpha 排序、深度狀態及與皮膚的交界。
+
+不可只以 FPS 判斷改善；也要比較相同像素條件下的高光形狀、遠景閃爍、線圈 aliasing、黑色均勻度及孔隙感。
+
+## 8. 研究結論與限制
+
+目前證據支持以下判斷：
+
+- 120D 是紗線線密度，不是布料厚度或透明度。
+- 褲襪外觀同時受紗線細度、單絲數、針織結構、線圈密度、材料組成、伸長及表面整理影響。
+- 現有 shader 把 denier 直接帶入 alpha 經驗式，且讓線圈訊號影響顏色、alpha 與高光，確實有結構性理由造成「環狀棉質」視覺。
+- 多尺度針織聚合、纖維／紗線分層散射與介電各向異性反射是有文獻根據的方向，但目前沒有證據足以給出 120D 黑色褲襪的精確 IOR、粗糙度、孔隙率或 DPF。
+- 2026 年多尺度針織論文主要面向具有明顯立體線圈的針織物，不能不加區別地套用到細薄褲襪；其多尺度聚合原理比其線圈幾何本身更適合借鑑。
+- 沒有取得實際產品的紗線 COA、顯微照片及受控光學量測前，任何「精確 120D 物理材質」的數值都只能是待驗證估計。
+
+因此，本專案應先修正模型分層與參數語意，再以實物資料校準。**不可把 120D 直接換算成 alpha、纖維直徑或固定的線圈頻率。**
+
+## 9. 參考資料
+
+### 標準與可靠公開技術資料
+
+1. International Organization for Standardization. (2016). *ISO 1144:2016 — Textiles — Universal system for designating linear density (Tex System).*  
+   https://www.iso.org/standard/70774.html
+2. International Organization for Standardization. (1994). *ISO 2060:1994 — Textiles — Yarn from packages — Determination of linear density (mass per unit length) by the skein method.* ISO 公開頁面於 2025 年確認仍為現行版本。  
+   https://www.iso.org/standard/6837.html
+3. ASTM International. *ASTM D1059-17(2022) — Standard Test Method for Yarn Number Based on Short-Length Specimens.*  
+   https://store.astm.org/standards/d1059
+4. World Health Organization. (2023). *Implementation guidance (Module 3): Phys/Chem tests for ITNs — Verification of denier and tensile strength.*  
+   https://extranet.who.int/prequal/sites/default/files/document_files/IG_Denier%20and%20tensile%20strength_v1.0_Nov_2023.pdf
+
+### 褲襪與針織物實驗研究
+
+5. Tomovska, E., Hes, L., & Zafirova, K. (2023). *Water vapour permeability of nylon pantyhose.* Hemijska Industrija, 77(3), 203–210. DOI: 10.2298/HEMIND230103019T.  
+   https://doi.org/10.2298/HEMIND230103019T
+6. Lozo, M., & Vrljicak, Z. (2016). *Structure and Elongation of fine Ladies’ Hosiery.* IOP Conference Series: Materials Science and Engineering, 141, 012017. DOI: 10.1088/1757-899X/141/1/012017.（會議論文，作補充實驗資料。）  
+   https://doi.org/10.1088/1757-899X/141/1/012017
+7. Imrith, M. K., Unmar, R., & Rosunee, S. (2016). *Determination of Knitted Fabric Porosity Using Digital Imaging Techniques.* Advances in Materials Science and Engineering, 2016, 6470351. DOI: 10.1155/2016/6470351.  
+   https://doi.org/10.1155/2016/6470351
+
+### 電腦圖學／紡織外觀模型
+
+8. Aliaga, C., Castillo, C., Gutierrez, D., Otaduy, M. A., Lopez-Moreno, J., & Jarabo, A. (2017). *An Appearance Model for Textile Fibers.* Computer Graphics Forum, 36(4), 35–45. DOI: 10.1111/cgf.13222.  
+   https://doi.org/10.1111/cgf.13222
+9. Zhu, J., Montazeri, Z., Aubry, J., Yan, L., & Weidlich, A. (2023). *A Practical and Hierarchical Yarn-based Shading Model for Cloth.* Computer Graphics Forum, 42(4), e14894. DOI: 10.1111/cgf.14894.  
+   https://doi.org/10.1111/cgf.14894
+10. Khattar, A., Aubry, J.-M., Yan, L.-Q., & Montazeri, Z. (2026). *A Texture-Free Multi-Scale Model for Surface-Based Rendering of Knitted Fabrics.* Computer Graphics Forum, e70356. DOI: 10.1111/cgf.70356.  
+    https://doi.org/10.1111/cgf.70356
+11. Irawan, P., & Marschner, S. (2012). *Specular Reflection from Woven Cloth.* ACM Transactions on Graphics, 31(1). DOI: 10.1145/2077341.2077352.  
+    https://doi.org/10.1145/2077341.2077352
+
+### 開源渲染器文件與程式碼
+
+12. Google Filament, *Material Models / Cloth BRDF documentation and implementation.*  
+    https://github.com/google/filament/blob/main/docs/Filament.md.html
+13. Mitsuba 3, *BSDF plugins — The Thin Principled BSDF (principledthin).*  
+    https://mitsuba.readthedocs.io/en/v3.7.0/src/generated/plugins_bsdfs.html
+14. Mitsuba 3 source, *principled.cpp.*  
+    https://github.com/mitsuba-renderer/mitsuba3/blob/master/src/bsdfs/principled.cpp
+
+### 專案內部依據
+
+15. Native source page: `silk.html`（本次核對 blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`）。  
+    https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
+16. Native HLSL: `shaders/stocking.hlsl`.  
+    https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/stocking.hlsl
+17. Porting status: `docs/PORTING.md`.  
+    https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/PORTING.md
+
+---
+
+## 附註：引用與可核實範圍
+
+本報告未使用未經核實的逐字外文引文；非中文文獻均以中文轉述其研究方法與結論，並列出原始出版者或標準機構網址。ISO／ASTM 標準全文部分需付費取得；因此對標準程序只採用官方公開摘要、公開預覽及 WHO 指引中明確引用的規範，不宣稱已取得或逐條核對付費全文。學術研究的作者、標題、年份、期刊／會議資訊及 DOI 已依出版者頁面或論文首頁核對。對 2016 IOP 會議論文，已明確標示其會議論文性質，不將其當作期刊論文證據。

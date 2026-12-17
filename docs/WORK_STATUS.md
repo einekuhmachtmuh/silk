@@ -11,3 +11,9 @@ WORK STATUS
 - 數學格式覆核：IMPLEMENT_PLAN.md 與 IMPLEMENT_DETAIL.md 的 display math 為單行；SILK_REF.md 有 56 行單行 display math，公式前後均留空行，沒有 operatorname。
 - 最後比對 main...native-d3d11-dev 確認 branch 沒有落後 main；指定文件與工作文件均已存在，silk.html 已由指定來源版本覆蓋。
 - 尚未新增 C/HLSL、build script、CSO、textures 或測試程式；未執行 MinGW UCRT build、PE import audit、shader compile、D3D11 runtime、debug.log、GPU timestamp、畫面對照或效能 benchmark。上述事項未被宣稱完成。
+
+- 2026-12-17：深化 `docs/IMPLEMENT_PLAN.md`，保留原 §1–§14 並新增 §15 索引；補足材料校準邊界、D3D11 immediate-context／compute 同步、完整 intact-yarn shadow、pull pose/reflex、精確 far/near leg predicate 與驗收條件。
+- 2026-12-17：深化 `docs/IMPLEMENT_DETAIL.md`，保留原 §§0–12 與原有分段；新增 §4.9 非破損 pose/reflex、§5.7 skirt collision hull、§7.9 yarn shadow、§7.10 HLSL/material contract，並補強 nearest-hit picking、bounded no-tear drag、skirt solver topology/contact sequencing、camera quaternion 與 D3D11 state ownership。
+- 2026-12-17：已從 `native-d3d11-foundation` 匯入 `docs/HOSIERY_DENIER_AND_RENDERING.md`（來源 blob `b4d0c31c7d9cfba8d066debdf366d457f0d726df`）；加註 50D override 僅屬 foundation 歷史測試、本 branch 固定 120D，並標示 §6.2–6.3 為 foundation native audit。display math 依 repository rules 改成單行並檢查前後空行。
+- 2026-12-17：依 silk.html 核對 skirt solver 為 162×19 = 3,078 nodes、render mesh 為 577×37 = 21,349 vertices；dressHull 為 144×128 intervals、y 範圍 2.39–4.39，contact deposit 為 5×5 max stencil。文件中的 no-tear drag cap 已標示為 project override，並非 source 在 tension>=1 後的既有定義。
+- 本次為文件規格深化；未新增／修改 C/HLSL、Makefile、`scripts/build.sh`、CSO、textures 或 tests。未執行 UCRT build、PE import audit、shader compilation、D3D11 runtime、人工 debug.log、GPU profiling、畫面比對或效能 benchmark。

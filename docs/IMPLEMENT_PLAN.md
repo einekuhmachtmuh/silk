@@ -23,12 +23,13 @@
 規格優先序如下：
 
 1. 本專案提示與本文件明列的固定限制。
-2. `silk.html` 實際執行的 application code、shader 公式及預設參數。
-3. `docs/SILK_REF.md` 的函式級語意、數學模型、執行次序及原始碼索引。
-4. foundation branch 的 `docs/IMPLEMENT_DETAIL.md`，只供參考過去 native 設計、實作陷阱及測試方法；它不是本 branch 的程式現況。
-5. foundation branch 的 `docs/HOSIERY_DENIER_AND_RENDERING.md`，用來界定紡織材料可推論與不可推論的範圍。
+2. 本 branch 的 silk.html 實際 application code、shader 公式及預設參數；它是原始顯示與互動行為的主要證據。
+3. 本 branch 的 docs/SILK_REF.md：函式級語意、數學模型、執行次序、Three.js API 審計與底層實作契約。
+4. foundation branch 的 docs/IMPLEMENT_DETAIL.md：只用來參考先前 native 分解方式、已知差異、測試及建置經驗。它描述的是另一 branch 的 C/HLSL 現況，不能視為本 branch 已有程式，也不能把其已完成狀態直接移植成目標規格。
+5. foundation branch 的 docs/HOSIERY_DENIER_AND_RENDERING.md：用來界定 denier、褲襪結構、渲染研究、校準資料與可採用候選模型的證據範圍。它是材料研究依據，不得凌駕本專案固定需求或 silk.html 的畫面基準。
+6. 本 branch 的 docs/NAMING_CONVENTIONS.md 與 docs/GITHUB_MARKDOWN_LATEX_RULES.txt：分別約束程式識別字及文件數學排版。
 
-每一項與來源不同的行為必須標記為「專案覆寫」，例如 120D、自由 pitch、右鍵 pan，以及無 tear 的拉伸飽和政策。不得為了讓規格表面一致，把專案覆寫寫成 HTML 原有行為。
+每一項與來源不同的行為必須標記為「專案覆寫」，例如固定 120D、自由 yaw/pitch、右鍵 pan、移除手模型與 skirt grabbing，以及 no-tear 拉伸上限。不得把專案覆寫寫成 HTML 原有行為；也不得把 foundation 分支的歷史 native 實作描述成此 branch 的現況。
 
 ## 3. 固定功能範圍
 
@@ -67,6 +68,10 @@ $$b=0.246+0.0060d$$
 其中 d 是 denier；120D 時 b=0.966。它是來源 shader 的畫面 coverage 起點，不是實際褲襪孔隙率、透明率、紗線質量分率或光學透射率。來源另以 facing、stretch retention、knit／loop／slub／wale 訊號及 anisotropic reflection 改變輸出。這些視覺訊號應按原始公式和畫面比對移植，不可把 120D 單獨換算成 IOR、fiber diameter、roughness 或實際 coverage。
 
 短裙 brushed-wool source tile 為 512×512，LCG seed 13259，生成 17,500 fibre strokes，其中末段約 1,250 條採 raised-fibre 路徑；pile layer 的法線 offset 約 0.0048 model units。這些是程式可直接核對的視覺參數，不是紡織品實測值。
+
+Denier 是紗線線密度：120D = 13.333 tex = 133.333 dtex；它不是布料厚度、透明率、孔隙率、紗線直徑或單位面積覆蓋率。從 120D 無法單獨推導 DPF、filament count、纖維截面、針織密度或放鬆／伸長後的透射率。HTML 的 base = 0.246 + 0.0060 * denier 在 120D 得到 0.966，必須視為原始 shader 的 empirical visual coverage term，而非實測物理量。後續任何 material model 改動，先保持 HTML baseline 可重現，再以實際 120D 樣本、紗線 COA、顯微影像及受控光學照片校準；沒有資料時，把參數標成 uncalibrated，不可填入貌似精確的 IOR、roughness、孔隙率或 fiber diameter。
+
+HOSIERY_DENIER_AND_RENDERING.md 專門記錄材料定義、公開研究、校準資料缺口與可考慮的 rendering research。Plan 只規定本專案應採取的決策順序，詳細研究不在本文件重複。foundation 研究文件頂端的 50D temporary runtime override 僅是來源 branch 的歷史比較設定；本 branch 仍固定 120D。
 
 ## 5. 系統架構
 
@@ -128,6 +133,8 @@ $$b=0.246+0.0060d$$
 - 對動態裙 mesh，只有 dirty 時 Map／upload；可考慮 persistent staging、分塊更新或 GPU mapping，但必須量測頻寬、同步及 API 成本。
 - 將昂貴的 shadow/render auxiliary pass 依 geometry/material/light version 做 dirty gating。
 - 以 GPU timestamp query ring 非阻塞回收舊 frame 結果；禁止每個 dispatch 後阻塞 GetData／Flush。
+- 將 hosiery 的 shading detail 優先留在 pixel shader；只有經過 footprint、ALU、texture bandwidth 與 image error 比較後，才加入 LUT、額外 render target 或顯式 yarn geometry。
+- 對每個資源記錄 owner、CPU/GPU residency、更新頻率及同步點；避免為了 profiling 而引入每 frame 的 GPU readback。
 
 ### 8.3 必須先證明再採用的優化
 
@@ -139,13 +146,26 @@ $$b=0.246+0.0060d$$
 - D3D11 immediate context 不可由多執行緒無同步地同時呼叫。Deferred context／command lists 必須先測試 driver feature、記憶體與實際收益。
 - 「減少指令」、「增加 threads」、「提高 shader complexity」不是可量化優化；必須記錄前後 build hash、硬體、driver、場景、影像條件及量測分布。
 
+### 8.4 Direct3D 11.1 執行模型與同步界線
+
+- Feature Level 11_1 是本專案必要目標，不等於可使用任意較新 shader feature。HLSL entrypoint、resource binding、thread-group size 與 UAV 操作必須符合實際編譯 target/profile 及 D3D11.1 API 限制。
+- D3D11 immediate context 由 renderer-owning thread 序列化提交；不得假設它是可由任意 worker thread 同時呼叫的 concurrent command queue。CPU jobs 可準備資料，但不能在缺少明確同步與 context ownership 設計時操作同一 immediate context。
+- D3D11.1 threading capability flags 只描述 runtime/device 支援的功能，不代表本程式已啟用 deferred contexts、command lists 或多 context submission。這些路徑必須先核對 capability，再量測 command-list recording、execution 與 resource synchronization 的總成本。
+- D3D11 compute shader 與 graphics pass 共用 D3D11 command stream；不可把它描述成具有獨立 asynchronous compute queue。dispatch 後的 UAV/SRV hazard、resource unbind 與後續 draw 的順序要明確處理。
+- build-time CSO 是 D3DCompiler 產生的 DXBC bytecode，不是可攜的最終 GPU ISA。runtime driver 仍可能在 Create*Shader 階段作 adapter／driver-specific translation；不得把 CSO 當成已離線固定的硬體機器碼。
+- GPU query 只用 timestamp/disjoint query，透過多 frame ring 非阻塞回收。資料未 ready 就略過該 slot；不可用 Flush、同步 readback 或 per-particle GetData 取得會改變執行節奏的數字。
+
 ## 9. Render pass 與視覺重建
 
-建議 pass 順序依來源物件相依核實後固定：skin/body → briefs → opaque skirt → skirt pile overlay → hem/facing → waistband → stocking legs（遠腿先、近腿後）。絲襪使用 alpha blending、LESS_EQUAL depth test、depth write disabled；double-sided surface 以 back-face pass 再 front-face pass 處理。不要把 per-leg ordering 描述成 per-triangle sorting 或 OIT。
+建議 pass 順序依來源物件相依核實後固定：skin/body → briefs → opaque skirt → skirt pile overlay → hem/facing → waistband → stocking legs（遠腿先、近腿後）。遠近腿必須依 HTML 的 predicate `0.78*sin(yaw)+0.10*cos(yaw)>0` 決定，不可只按固定 side order；每腿先執行 back-face pass（Cull Front），再執行 front-face pass（Cull Back）。絲襪使用 alpha blending、LESS_EQUAL depth test、depth write disabled。這是 per-leg ordering 與每腿 two-sided passes，不是 per-triangle sorting 或 OIT。
 
 Hosiery shader 保留原始黑色 dye、denier-derived coverage heuristic、view-angle compensation、fiber retention、knit/loop/slub/wale、screen derivative filtering、rest wale tangent frame 及 strip reflection。移除 tear/hole/fray-only branches，不移除完整衣料覆蓋及必要 shadow。短裙使用 default `fittedPleat` geometry、wool tile、flannel response、pile／hem／waistband；不建立其他 wardrobe branch。
 
-任何 shader 的參數調整都應先與原始公式及 reference screenshot 對照。當畫面無法判定時，以幾何、數值、光照與 sampling 的嚴格檢查釐清，不憑「看起來比較漂亮」任意改公式。
+絲襪除主材質 pass 外，必須保留完整 intact-yarn shadow 對皮膚的遮蔽。silk.html 的 yarn shadow 是每腿獨立 1024×1024 color/depth target，沿固定 softbox direction 建立 orthographic caster pass；skin shader 以 shadow depth、coverage 及加權 3×3 PCF 查詢。移除 tear/hole/fray 後，只能刪除 damage-only channels／frayed contribution，不能刪除 intact coverage、depth map 或 yarn shadow 的 dirty dependencies。完整函式規格見 IMPLEMENT_DETAIL §7.9。
+
+拉伸絲襪時，非破損的 load-induced pose/reflex 與 body swing 是可見場景的一部分；不移植 hand/glove mesh 不代表可以把它們一併刪掉。移植的是由 stocking pull state 驅動的 pose／collider／skin／cloth state update，並移除 tear-only pulse。逐函式規格見 IMPLEMENT_DETAIL §4.9。
+
+任何 shader 的參數調整都應先與原始公式及 reference screenshot 對照。當畫面無法判定時，以幾何、數值、光照與 sampling 的嚴格檢查釐清，不憑「看起來比較漂亮」任意改公式。研究提出的 fiber BSDF、孔隙模型或 multi-scale aggregation 不是預設替代方案；須先保持 HTML shader baseline，再證明目標樣本上的效果等價或更好且成本合理。
 
 ## 10. Camera 與 input
 
@@ -155,7 +175,8 @@ Hosiery shader 保留原始黑色 dye、denier-derived coverage heuristic、view
 - 前景 skin、briefs 等 hit 必須阻擋後方 hosiery hit；只有最近有效 stocking hit 可開始拉扯。
 - hosiery hit 由 triangle barycentric weights 映射到 chart／stitch patch，並在開始時鎖定 camera-facing drag plane。
 - pointer move 將 ray-plane intersection 位移從 world 轉 body-local，再求 drag target；pointer up／capture loss／focus loss 均須一致結束 held state，啟動 release settling。
-- 沒有有效 cloth hit 時左鍵進入 camera orbit。背景旋轉和布料 drag 狀態互斥。
+- 最近 hit 是 stocking 才可開始 patch drag。最近 hit 若是 skirt、hem、waistband、body、yoke、pelvic saddle 或 briefs，按本專案 scope 不啟動拖拉，也不可穿透該表面抓後方絲襪。
+- 只有 ray 沒有任何 scene hit 的空白背景，左鍵才進入 camera orbit。背景旋轉和布料 drag 狀態互斥；不移植 skirt pinch／skirt grabbing。
 
 ### 右鍵
 
@@ -166,7 +187,7 @@ Hosiery shader 保留原始黑色 dye、denier-derived coverage heuristic、view
 
 ### 自由 yaw/pitch
 
-yaw 不做累積角度限制。pitch 不沿用 HTML 的 [-0.13, 0.17] 限制，也不採用 ±89.9° clamp 作為功能上限。以 camera quaternion／連續 orientation basis 表示旋轉，避免在視線接近 world-up 極點時以 world-up cross forward 建立 basis 的奇異性。若以 yaw/pitch 儲存 UI state，應將其連續轉為 orientation，不能因 clamp 截斷使用者角度。pick、pan、drag plane、view/projection 必須共用同一 camera transform。
+HTML 的 positionCamera 以 radius=7 的 orthographic orbit model 建立相機；本專案保留可觀察的相機中心與 orthographic projection，但取消 HTML pitch target 的窄 clamp。yaw 可累積任意圈數；pitch 亦不得被 clamp 或在穿越垂直方向時反向摺返。實作應保存 unit quaternion orientation：yaw 以 world-up 為軸累積，pitch 以當前 camera-right 為軸累積，並由 quaternion 取得 right/up/forward。不要每次以固定 world-up 與 forward 外積重新建立 camera-right，因為視線穿越 pole 時該基底會退化／翻轉。右鍵 pan、左鍵空白 orbit、orthographic pick ray、drag plane 與 view matrix 必須使用同一份 orientation。
 
 ## 11. Diagnostics 與 Debug
 
@@ -190,8 +211,8 @@ Debug build 由 C macro 啟用 instrumentation；Release 不包含 profiling/tes
 | 1. Toolchain／window | UCRT build script、Win32 app、D3D11.1 device、debug/error handling | debug/release/clean；FL 11_1；無 MSYS2 DLL import |
 | 2. Geometry baseline | Math/profile/body/legs/briefs/stockings/skirt rest geometry | topology、數值、bounds、normals regression |
 | 3. Camera／picking | free orientation、right pan、nearest-hit picking、drag plane | yaw/pitch 全域測試；遮擋測試；pan 像素尺度測試 |
-| 4. Hosiery interaction | leg/rise patch、spring、collision、strain、release | CPU reference 每步數值與重複拖拉測試 |
-| 5. Skirt | fitted rest mesh、wool、drape、hull、flush | PBD 每步 reference、contact coupling、default appearance |
+| 4. Hosiery interaction | leg/rise patch、spring、collision、strain、non-tear pose/reflex、release | CPU reference 每步數值、跨 rise seam、no-tear 上限與重複拖拉測試 |
+| 5. Skirt | fitted rest mesh、wool、drape、hull、flush、stocking-induced indirect force | PBD 每步 reference、208-step calm pose、contact coupling、default appearance |
 | 6. GPU simulation | proven compute kernels、ping-pong、barriers | WARP/硬體逐步 comparison；不增加不當 CPU/GPU stalls |
 | 7. Rendering | all shaders、textures、shadow、blend/depth/cull/order | target GPU screenshot set、alpha order、aliasing |
 | 8. Optimization | profiling-driven CPU/GPU improvements | benchmark report、畫面及 state equivalence |
@@ -205,9 +226,12 @@ Debug build 由 C macro 啟用 instrumentation；Release 不包含 profiling/tes
 
 - 幾何：兩腿 UV seam、rise bridge、medial saddle、briefs fit、skirt hem／waist seam、bounds、zero-normal vertex。
 - 拾取：前景 body/briefs 遮擋、絲襪各區段、兩腿、極端 yaw/pitch、視窗縮放後 ray mapping。
-- 拉伸：普通 leg patch、跨 rise stitch patch、四周鄰接、own/peer radial collision、五種 face interior samples、release settling、超過原 tear threshold 的 no-tear saturation。
+- 拉伸：普通 leg patch、跨 rise stitch patch、四周鄰接、own/peer radial collision、五種 face interior samples、release settling、超過原 tear threshold 的 bounded no-tear policy；確認 pointer 保持 active，沒有 tear/release side effect。
+- Pose：在相同 pull trajectory 下比較 onset、reflex response、反側 leg follow、body balance、collider row center、skin/cloth vertices、normals/bounds；確認移除 tear pulse 不會移除非破損 pose response。
+- Yarn shadow：靜止、拉伸、不同 body orientation 與 geometry dirty 時比較 intact coverage、depth、PCF skin shading；確認 no-tear path 不會把完整 yarn shadow 清空。
 - Camera：yaw 多圈連續旋轉、pitch 穿越垂直方向、右鍵上下左右 pan、不同 zoom 下相同 pixel displacement、focus loss/capture loss。
-- Renderer：每個 pass 的 blend/depth/cull state、兩腿順序轉換、近遠透明交疊、貼圖缺失／CSO 缺失／resize／device removed。
+- Renderer：每個 pass 的 blend/depth/cull state、兩腿順序轉換、近遠透明交疊、intact yarn shadow 與 dirty refresh、貼圖缺失／CSO 缺失／resize／device removed。
+- Hosiery material：固定 120D／65 elastic／black dye；以相同 view/light/scale 比較 coverage、stretch retention、knit frequency、fwidth minification、wale direction 與 anisotropic strip lobe。所有未經產品測量的物理參數須標示 uncalibrated。
 - Skirt：重力初始 calm pose、wind cycle、stocking contact deposit、三輪 constraints、separatePanels、hem-facing／edge shadow 更新。
 - Packaging：debug/release/clean；執行檔旁的 shader/、textures/；UCRT imports；不在 MSYS2 環境下啟動。
 - Diagnostics：stderr、tests/debug.log、每個 fatal path、視窗關閉 summary、GPU query ring 未完成資料的安全關閉。
@@ -227,10 +251,27 @@ Debug build 由 C macro 啟用 instrumentation；Release 不包含 profiling/tes
 - [Camera/picking/drag input](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L41749-L42783)
 - [Collision/stocking physics](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L43033-L43324)
 - [Pose/strain/animation order](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L43325-L43895)
+- [Yarn shadow pass and update invalidation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L41457-L41555)
 
 ### 規格文件
 
 - `docs/SILK_REF.md`（本 branch）：完整函式契約及 Three.js r174 API 執行審計。
 - [Reference IMPLEMENT_DETAIL](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md)：舊 native 實作／測試設計參考；不得視為本 branch 目前實作。
-- [HOSIERY_DENIER_AND_RENDERING.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/HOSIERY_DENIER_AND_RENDERING.md)：120D 單位、針織結構、外觀模型及量測限制。
-- `docs/NAMING_CONVENTIONS.md`、`docs/GITHUB_MARKDOWN_LATEX_RULES.txt)：識別字與 Markdown 數學格式。
+- [HOSIERY_DENIER_AND_RENDERING.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/HOSIERY_DENIER_AND_RENDERING.md)：120D 單位、針織結構、外觀模型及量測限制。
+- `docs/NAMING_CONVENTIONS.md`、`docs/GITHUB_MARKDOWN_LATEX_RULES.txt`：識別字與 Markdown 數學格式。
+
+## 15. Plan 與逐函式規格索引
+
+本文件只回答「系統要建什麼、為何這樣分層、哪些優化值得測試、何時才可宣稱通過」；逐函式輸入輸出、資料 owner、狀態轉移與退化條件統一放在 `docs/IMPLEMENT_DETAIL.md`，避免兩份文件維護相同公式或函式敘述。
+
+| Plan | 逐函式細節 |
+|---|---|
+| §5 架構與資料 owner | IMPLEMENT_DETAIL §§1–3、§7 |
+| §7 fixed-step 與主要資料相依 | IMPLEMENT_DETAIL §§5、8 |
+| §8 CPU/GPU 最佳化與同步 | IMPLEMENT_DETAIL §§2.4、3.7、4.6–4.9、5.3–5.7、8 |
+| §9 材質、陰影與 draw passes | IMPLEMENT_DETAIL §§7.2、7.7、7.9–7.10 |
+| §10 相機、拾取及 pointer | IMPLEMENT_DETAIL §6、§4.1–4.5 |
+| §11 debug／量測 | IMPLEMENT_DETAIL §§2、10 |
+| §12–13 階段／驗收 | IMPLEMENT_DETAIL §§9–11 的錯誤、測試及非宣稱邊界 |
+
+尚未實測的 policy 及未校準材料參數，必須在 Detail 中標示狀態與驗收方式；Plan 不得只因列出候選優化，就把它們視為已批准或已達成。

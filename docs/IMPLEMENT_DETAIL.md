@@ -166,7 +166,11 @@ Scene 建置依賴：math/profile lookup → body/legs → stocking/rise/stitche
 
 ### 4.1 `silk_renderer_pick_surface`
 
-輸入 NDC、camera view/projection、SceneData；輸出最近 hit 的 surface enum、triangle indices、barycentric、UV、world position／normal、distance。採 orthographic ray，Möller–Trumbore 或經測試的等價 triangle intersection。先對所有可遮擋表面求最近 hit，再決定是否可抓；skin／briefs 命中不能忽略以便抓後方絲襪。禁止只掃絲襪而忽略遮擋。
+輸入 NDC、camera view/projection、SceneData；輸出最近 hit 的 surface enum、triangle indices、barycentric、UV、world position／normal、distance。採 orthographic ray，Möller–Trumbore 或經測試的等價 triangle intersection。scene hit collection 須涵蓋 HTML 的遮擋集合：skirt、hem-facing、waistband、upper body、yoke、pelvic saddle、briefs 及兩條 stocking charts；依實際 ray distance 取最近 hit，不可依固定物件類別順序假定前後關係。
+
+只有最近 hit 是 stocking 才回傳可拖曳 surface。最近 hit 是 skirt、hem、waistband、body、yoke、saddle 或 briefs 時回傳 BLOCKED；本專案不移植 skirt pinch，因此不得把 skirt hit 映射到 drape solver，也不得略過它而抓取其後絲襪。只有完全沒有 scene hit 時，input layer 才可把左鍵解釋為空白背景 orbit。這把「沒有布料可抓」與「ray 穿透遮擋物」分成兩種狀態。
+
+Stocking hit 需使用目前可見的 deformed vertex positions、目前 index/UV 與正確 body transform；不可在 cloth 已拉伸時仍只以 rest positions 作 ray intersection，否則畫面與 pick surface 會分離。靜態 BVH 若未隨 position 變化更新，必須設計 refit/rebuild 或先限制於 conservative bounds 並驗證 hit identity。
 
 加速結構（BVH、uniform bins、SIMD）可後續加入；必須和逐 triangle reference 比較 hit distance、surface id、triangle id 與 barycentric。不得先用低精度 bounds 讓可抓區域改變。
 
@@ -180,7 +184,7 @@ Scene 建置依賴：math/profile lookup → body/legs → stocking/rise/stitche
 
 ### 4.4 `silk_stocking_begin_drag`
 
-保存 body-local contact、triangle、barycentric weights、UV、world anchor、origin、target、held、age、anchor rest、contact node。以 pointer down 當刻 camera direction 建立固定 world-space drag plane；drag 期間 camera orientation 更新不得偷偷重建此 plane。不得建立 glove／hand mesh。
+保存 body-local contact、triangle、barycentric weights、UV、world anchor、origin、target、held、age、anchor rest、contact node 及 owning leg/mesh set。以 pointer down 當刻 camera forward 建立固定 world-space drag plane；drag 期間即使 camera state 由其他輸入改變，也不可偷偷重建 plane。world displacement 轉 body-local 時只套 inverse body rotation，不套 translation。pointer up、pointercancel、lost capture、window blur/focus loss 都必須進入同一 release transition。不得建立 glove／hand mesh。
 
 ### 4.5 `silk_stocking_update_drag_target`
 
@@ -188,7 +192,9 @@ pointer ray 與 drag plane 相交後得 world delta；套 inverse body rotation 
 
 `limit = 0.29 + 0.56*(elastic/100) + denier*0.0022`
 
-本專案 elastic=65、denier=120，limit=0.918 model units。來源 depth offset 為 `0.016 + min(0.40, length*0.57)`。專案禁止 tear；tension 達 1 之後不可呼叫 tear／release。定義明確的 no-tear policy：target magnitude 在 limit 以 smooth saturation 或 clamp 保持有限，仍允許受控持續拖拉；此飽和是專案新增策略，需獨立驗證手感與 solver 穩定性，不宣稱 HTML 原本如此。
+本專案 elastic=65、denier=120，source limit=0.918 model units。來源 depth offset 為 `0.016 + min(0.40, length*0.57)`。HTML 在 tension>=1 時會 tear、播放 rip cue 並 release；這些分支全部移除，不能把它們留下作「安全上限」。
+
+**No-tear 專案覆寫：**保留 raw pointer delta 與 raw tension 供 debug；先將拖曳平面內的 raw delta 長度限制在 source limit（超限時沿原方向縮放），再依來源公式加入 depth offset，最後轉成 body-local target。如此 pointer drag 可持續至使用者放開，但 solver input 不會隨 raw pointer distance 無界增加；由於 depth offset 仍存在，最終 target 長度不等於 0.918，且其上界須按 source depth cap 一併計算。tension>=1 不得呼叫 tear、rip cue 或 auto-release。這是 no-tear 的明確 bounded input policy，不是 silk.html 在 tension>=1 之後已定義的行為；必須用同一拖拉軌跡測試連續手感、釋放回復與數值穩定性，並在報告中標示為 project override。
 
 ### 4.6 `silk_stocking_step_cpu_reference`
 
@@ -204,47 +210,76 @@ GPU wavefront 只有在 face dependency graph 驗證後才可啟用：同一 wav
 
 ### 4.8 `silk_stocking_update_strain`／`silk_stocking_end_drag`
 
-Strain 依目前／rest tangent frame area ratio、axial ratio、anchor load 及 patch weight 計算；rise 另依 stitch adjacency edge extension 計算。將結果寫進 shader 使用的 per-vertex stretch，並正確標記 GPU upload。Release 不立刻 reset geometry；維持來源約 0.98 s settling window，最後才恢復 rest position、清理 patch／capture。tear/reflex pulse 不存在；非破損的 load pose response 如納入，需與可視需求及來源逐步核實。
+Strain 依目前／rest tangent frame area ratio、axial ratio、anchor load 及 patch weight 計算；rise 另依 stitch adjacency edge extension 計算。將結果寫進 shader 使用的 per-vertex stretch，並正確標記 GPU upload。Release 不立刻 reset geometry；維持來源約 0.98 s settling window，最後才恢復 rest position、清理 patch／capture。Park 時要同步 position/rest、stretch、normal seam 與 joined rise normals；不得只清除 solver state 而留下舊 visible vertices。
+
+tear、rip sound、tear pulse 與 damage-relief 分支全部移除；但原始 HTML 的非破損 load-induced leg/body pose 並非 tear-only，必須保留。其函式契約補於 §4.9。updateContactSkin 只在存在 holes 且 patch 非-rise 時生效；因本專案永不建立 holes，整個 hole-relief branch 應排除，不可誤刪完整 intact-yarn shadow。
+
+### 4.9 `silk_body_update_pull_pose`／`silk_body_update_reflex_pose`
+
+這是原始 HTML 隨絲襪拉伸產生的非破損姿勢回應，不依賴手模型，也不依賴 tearing。專案不移植 glove mesh，但不能因此刪除這個可見 body/leg response。
+
+1. `silk_body_calculate_pose_travel` 對每條腿、每個 collider row 與 geometry row 計算 rest-relative pose displacement。令 y 為 body-local height，side 為腿側；先計算 w=smooth(0.38,1.61,y)^1.18*(1-smooth(1.66,3.00,y))，再令 available=max(0,abs(legCenter(y,side).x)-sampleProfile(y,1)-0.023)；輸出 x 位移為 min(w*0.162,available)*(-side)，z 位移為 w*0.055。單位仍是 model-space，不轉成 SI。
+2. `silk_body_update_reflex_pose(dt)` 只在 stocking grab held 且 tension>0.065 時進入 loaded state。保留 onset、loadRate、excitation、lastLoad、active side、following 與 balance state；excitation 按 max(previous*exp(-dt/0.68),smooth(0.25,1.6,loadRate)) 更新，loaded onset 首次跨過 0.055 s 時設為 1。load 在 onset 已成立後按 smooth(0.065,0.66,tension) 更新。
+3. reflex target 僅保留非破損 load term：load*(0.49+0.51*excitation)。原始 pulse／tear pulse 的 0.19 s 觸發及 target 的 pulse max branch 移除。上升時 omega=18，下降時 omega=8.7；採來源的解析 critically-damped update：error=value-target、b=velocity+omega*error、e=exp(-omega*dt)、value=clamp(target+(error+b*dt)*e,0,1)、velocity=(velocity-omega*b*dt)*e。另一側跟隨目標為 active value×0.88、時間係數 8.2/s；body balance 以 6.5/s 跟隨。
+4. `silk_body_apply_leg_pose(leg,value)` 依 pose rows 更新 calmRest/rest、可見 stocking positions、skin positions、collider row centers。若該 leg 有 live patch，保留 current-visible position 相對 rest 的 patch displacement；若無 live patch，將 visible stocking position 設為新的 pose rest。每次更新 position 後重算 skin/cloth normals、normal seam、bounds；joined rise stitches 的 normals 在兩腿更新後合併更新。
+5. `silk_body_update_pull_swing(dt)` 保留來源的身體 swing coupling：當沒有 held pull（本專案沒有 skirt pinch）時 tension 按 exp(-9dt) 衰減；forcing 取 held stocking target，swayX=target.x×0.065、swayY=target.y×0.05，spring/damping 使用 62 與 6。render frame 將 body rotation.z 組合為 clamp(-swing.x×0.54 + reflex.balance×0.018,-0.045,0.045) 再加來源 idle term sin(elapsed×0.77)×0.0022；body.position.x=sin(body.rotation.z)×0.22。這些是視覺姿勢回應，不是人體生物力學或布料材料參數。
+6. pose update 同時影響 collider centers、pick surface、skin、stocking rest/current state；不可只旋轉 body transform 或只移動 GPU particles，否則下一次 pick/collision 會和畫面分離。
+
+Acceptance：固定 pointer trajectory／fixed-step timestamps，比較 onset、active/contralateral pose、body balance、skin/stocking positions、collider centers、normals 與 bounds。只刪除 tear pulse；不得以 no-tear 為由刪除非破損 load pose。
 
 ## 5. Skirt simulation
 
 ### 5.1 `silk_skirt_initialize`
 
 - default skirt rest mesh 由 `fittedPleat` 取樣；保持 panel/fold/waist/hem shape。
-- 低解析 simulation grid：N=162 circumferential columns、M=18 intervals，node count=162×19=3078（依來源 phases 數量核實）。
-- 每 node 保存 rest/pos/prev、mobility、hem weight、clearance、area response、left/right/up/down references。
-- 建立 circumference 1-hop／2-hop、pleat-memory、vertical、diagonal-shear、vertical 2-hop constraints；link order 和 rest length 必須與來源一致。
-- 依 gravity 預模擬 208 個 1/90 s steps 保存 calm pose。
-- 建 render-to-sim 4-node IDs/weights、hem／waist support、collision hull baseline。
+- `folds` 有 10 個 landmark（含終點 1.0）；simulation phases 是前 9 個 x 值，因此 N=9×18=162 circumferential columns；M=18 intervals，node count=162×19=3078。
+- high-resolution render skirt 為 576 columns × 36 rows，vertex count=577×37=21,349；不得將 render mesh count 與 solver node count 混用。
+- 每 node 保存 rest/pos/prev、mobility、hem weight、clearance、area response、air response、left/right/up/down references。
+- node base mobility=clamp((0.97-v)*7,0,1)；hem weight=(1-v)^1.27；clearance=0.016*foldDepth(phase)*pleating(v)。再以 mean local cell area / local area 的 clamp 及 air response 修正 mobility；極小 area 必須由 denominator floor 防止除零。
+- 建立 circumference 1-hop（0.86）、2-hop（0.21）、pleat-memory（18-columns offset，0.042）、vertical（0.95）、diagonal shear（0.38）、vertical 2-hop bend（0.35）constraints；link order 和 rest length 必須與來源一致。
+- 依 gravity 預模擬 208 個 1/90 s steps 保存 calm pose；初始化的 step 不施風、不施 stocking input，也沒有 skirt pinch。
+- 建 render-to-sim 每 vertex 四個 node IDs/weights、hem／waist support、collision hull baseline。
 - 初始化過程不得依賴任何 tear／repair 狀態。
 
 ### 5.2 `silk_skirt_update_air`
 
-保留來源兩秒 gust cycle、heading、per-column delay/exposure、envelope、variation 與 airResponse。預設仍使用來源 active wind 狀態（HTML 的 still-air checkbox 預設未勾）；但不得增加風力 UI。所有分母、rest radius、finite value 均需做有效性檢查。
+保留來源兩秒 gust cycle、heading、per-column delay/exposure、envelope、variation 與 airResponse。預設採來源 wind strength=1（HTML 的 still-air checkbox 初始未勾）；本專案移除 settings UI，因此固定使用 wind，不提供暫停風或調整風力的控制。gust cycle 為 2 s；heading=0.43+0.49*sin(2.39*cycle)+0.14*sin(0.81*cycle)；flow delay=0.09*(along+1.25)；exposure=0.81-0.19*along/sqrt(x*x+z*z)。按 SILK_REF §14.8.5 的 envelope、variation 與 airSpeed 公式更新各 column。所有分母、rest radius、finite value 均需做有效性檢查。
 
 ### 5.3 `silk_skirt_step_cpu_reference`
 
-單一 substep：判斷 forced/awake → gravity/wind/stocking-held force → Verlet-like velocity/position → 三輪 in-place PBD constraints（偶數正向、奇數反向）→ pinch pin（本專案不提供 skirt dragging，無 pin input）→ radial hull collision → quiet tail 對 pos/prev 同步 blend 至 calmPose。由於使用者只要求拉絲襪，skirt pinch／手動拉裙支線不建立；但 stocking pull 的 hull contact 仍傳入 skirt solver。
+單一 substep：更新 wind → 決定 awake/forced → gravity、wind、stocking-held force → Verlet-like position/previous update → 三輪 in-place PBD constraints（偶數輪正向、奇數輪反向）→ 每輪後 radial hull collision → quiet tail 對 pos/prev 同步 blend 至 calmPose。本專案不建立 skirt pinch 或 direct skirt drag input；因此 source 的 pinch pins、pinPosition、drape.begin、drape.release pin branch 不移植。但 stocking grab state 即使已 release、仍處於約 0.98 s patch settling 時間內，也會使 skirt awake；stocking force 只在 grab.held 為 true 時施加。這兩個條件不可合併成一個 held bool。
 
-每個 node 可在 force/integration phase 按獨立狀態平行，但 PBD link projection 若共享 endpoints，必須採來源順序或經驗證的 graph coloring/wavefront；未證明前保留 serial CPU reference。
+每個 node 在 force/integration 期間若讀寫完全獨立，可先以 CPU jobs 或 GPU ping-pong 測試；PBD link projection 共享 endpoints，必須先保存 source serial traversal 參考。可行候選是依 constraint endpoint conflict 建 wavefront，讓同 wave constraints 不共用 node，並保留來源 link index order 的 wave 序；但每一 wave 間同步／dispatch 的成本也須量測。未經逐 substep 對照前，serial in-place solver 是權威 reference。
 
 ### 5.4 `silk_skirt_deposit_stocking_contact`
 
-stocking solver 每 substep 對有效拉伸接觸更新 hull field。deposit 的 max accumulation 若平行化，需 thread-local buffers + deterministic max reduction，且 skirt step 等待 reduction 完成；不能讓裙 solver讀取半更新 contact。
+stocking solver 每 substep 對目前已完成碰撞修正的 patch nodes 作 contact deposit；來源只對 y>2.54 的 node 執行 deposit。deposit 是 max accumulation，不是加總力：對有效角／高度 cell 周圍 ±2 個 azimuth bins、±2 個 y rows 計算候選 radius，再以 max(existing,candidate) 更新；azimuth 有 periodic wrap，a=0 時同步 duplicate seam column。詳細 index、padding 與 candidate 公式見 SILK_REF §14.8.5。
+
+若 CPU 多執行緒化，不同 worker 不得無同步寫同一 contact cell；使用 thread-local contact buffers 並在 skirt step 前 deterministic max reduction。GPU atomic max 僅在所有輸入 finite 且非負、可安全轉成保序 uint key 並定義 NaN policy 時才可採用；不可假定 D3D11 支援一般 float InterlockedMax。contact clear、deposit completion、drape read 之間必須有明確依賴屏障。不得逐粒子 GPU readback。
 
 ### 5.5 `silk_skirt_collide`／`silk_skirt_separate_panels`
 
-collide 是固定 y slice radial projection，不是球體 collision。其 radius = dressHull sample + height-dependent padding；若 radial distance 退化，按來源政策不任意選新的方向，或設明確且穩定的 fallback。separate panels 的 angular unwrap、六輪鄰接 separation、hem angle bounds、waist seam restoration、由 seam 向下逐列 twist、每頂點 collide 的順序不得重排。
+collide 是固定 y slice radial projection，不是球體 collision。令 r 為 particle 的 x/z radial distance；只有 r<surfaceRadius 且 r>1e-6 時才投影，r<=1e-6 時來源不任意選新方向。simulation node padding 為 0.021+clearance；render vertex padding 為 0.016+renderClearance。其 radius = non-hanging dressHull sample + height-dependent padding。separate panels 的 angular unwrap、六輪鄰接 separation、hem angle bounds、waist seam restoration、由 seam 向下逐列 twist、每頂點 collide 的順序不得重排。
 
 ### 5.6 `silk_skirt_flush_render_mesh`
 
-只在 dirty 時執行；先由四個 simulation nodes/weights 加總 displacement 到 renderRest，再 separate panels；其後更新 position dirty、vertex normals、periodic normal seam、bounding sphere、hem facing、edge shadow。不能每 node 重複 flush，也不能讓 shader 使用新 position 配舊 normal／bounds。
+只在 dirty 時執行；先對每個 render vertex 以四個 simulation nodes/weights 加總 sim displacement 到 renderRest，再執行 separatePanels：waist seam restore、六輪 circumferential hem angle separation、每 column 從 waist 向 hem 逐列限制 y ceiling（每列至少低 0.003）、以 smooth(2.96,seamY,y) 轉換 hem angle 至 waist angle，保留當前 radial radius，再做 render clearance collision。隨後更新 position dirty、vertex normals、periodic normal seam、bounding sphere、hem facing 與 192-bin edge shadow。不能每 node 重複 flush，也不能讓 shader 使用新 position 配舊 normal／bounds。
+
+### 5.7 `silk_skirt_build_collision_hull`
+
+HTML dressHull 使用 Y=144 height intervals、A=128 azimuth intervals、y 範圍 [2.39,4.39]，以 (Y+1)×(A+1) arrays 保存 base radii 與 transient contact；最後一個 azimuth column 是 periodic duplicate。每個 y slice 由兩腿 skin/stocking polar sections、brief liner triangle sections、support envelope、central bridge 與 height padding 組成。這不是把兩腿各自 radial collider 直接拼接；它另外封閉大腿之間的 central hollow，避免裙褶滑進兩腿間。
+
+sample(x,y,z,false) 對 y/azimuth 作 bilinear interpolation，讀取 max(baseRadius,contactRadius)；sample(...,true) 使用 hanging radius field 供 fittedPleat rest geometry 建模，兩種模式不能混用。collision 時使用 non-hanging sample；fittedPleat 使用 hanging sample 加 0.023 support offset。
+
+deposit(x,y,z) 只接受 y∈[2.39,4.39]。以 x/z 相對 dressCenterZ 的 radial distance 及 atan2(x,z-centerZ) 得到 azimuth cell；若當前 radius 比 base hull 少超過 0.015，忽略該 contact。對 jy±2、ix±2 的 5×5 stencil 寫入候選 radius r+0.013-0.010*max(0,abs(i)-1)-0.012*max(0,abs(j-jy)-1)；每格採 max，不累加。azimuth wrap 必須週期一致，a=0 更新時同步 duplicate column。
+
+CPU baseline 應逐步與 HTML 的 contact field 比對。可平行化 deposit 時用 thread-local bins + max reduction；GPU atomic max 僅在有限、非負 float 可安全轉成保序 uint key 並有 NaN policy 時才可採用。不得假定 D3D11 對一般 float 提供原子 max，也不得讓 drape.step 在 contact reduction 完成前開始。
 
 ## 6. Camera 與 input
 
 ### 6.1 `silk_camera_set_orientation`／`silk_camera_build_basis`
 
-儲存 orientation 為 double precision yaw/pitch 或 unit quaternion。功能規格不允許 pitch clamp；跨過垂直方向時 camera up/right 必須連續，不因 world-up cross forward 近零而產生 NaN。可將 yaw 在三角函數輸入前做週期 reduction，但不得改變可觀察 orientation。建立 view basis 後同時供 renderer、pick、pan、drag plane 使用。
+以 unit quaternion 儲存 camera orientation，另可保存 yaw/pitch 累積量作 input state，但不可把 pitch clamp 成有限角。yaw 以 world-up axis 累積；pitch 以 camera-local/right axis 累積。由 quaternion 直接取得 normalized camera right/up/forward，避免固定 world-up cross forward 在視線穿越 pole 時變成零向量或翻轉。source 相機 eye-focus 半徑為 7 model units，projection 為 orthographic；相機平移與 zoom 不可混成 perspective dolly。所有 renderer、pick、pan、drag plane 與 shadow camera input 使用一致的 body/camera transform convention。
 
 ### 6.2 `silk_camera_pan`
 
@@ -256,7 +291,7 @@ Orthographic ray origin 由 camera eye 加 screen-right/up pixel offset；direct
 
 ### 6.4 `silk_input_process_pointer`
 
-Left button: hit hosiery → begin drag; hit occluder → blocked; no hit → orbit. Right button: pan only. On move, respect active pointer/capture owner. On up/lost capture/focus lost, terminate corresponding state. Escape closes window. 不移植 HTML touch gesture、keyboard clothing controls 或 setting panels，除非後續專案要求另行變更。
+Left button: nearest hit 是 hosiery → begin stocking drag；nearest hit 是任何其他 scene surface → consume/block click，不進行 skirt drag，也不穿透抓後方 hosiery；完全沒有 hit → orbit。不得把「hit exists but not draggable」和「no hit」混為一談。Right button: pan only，並與左鍵 drag/orbit 狀態互斥。On move，尊重 active pointer/capture owner；on up/pointercancel/lost capture/focus loss/window deactivation，終止當前狀態並進入一致的 release/settling path。context menu 禁用。Escape closes window。HTML 的 touch gestures、keyboard garment controls、settings panel 不移植。
 
 ## 7. Resources、HLSL 與 renderer
 
@@ -284,7 +319,7 @@ Entry point naming 遵照 convention，例如 `stocking_vs_main`、`stocking_ps_
 
 ### 7.6 `silk_renderer_draw_stocking_leg`
 
-先按 yaw 條件決定 far leg / near leg，遠腿先畫。每腿連續執行 backface pass（rasterizer cull front）及 frontface pass（rasterizer cull back）；使用 alpha blending、LESS_EQUAL depth test、depth write disabled。兩 pass winding convention 需以 runtime screenshot／GPU capture 確認。這是 per-leg object ordering + two-sided passes，不是 per-triangle sorting 或 OIT。
+以 HTML predicate `0.78*sin(yaw)+0.10*cos(yaw)>0` 配合兩腿建立時的 side/index mapping 決定 far leg / near leg，遠腿先畫；不要在 renderer 重新推測 side-to-leg index 對應。每腿連續執行 backface pass（rasterizer cull front）及 frontface pass（rasterizer cull back）；使用 alpha blending、LESS_EQUAL depth test、depth write disabled。兩 pass winding convention 需以 runtime screenshot／GPU capture 確認。這是 per-leg object ordering + two-sided passes，不是 per-triangle sorting 或 OIT。
 
 ### 7.7 `silk_renderer_draw`／`silk_renderer_present`
 
@@ -293,6 +328,26 @@ Entry point naming 遵照 convention，例如 `stocking_vs_main`、`stocking_ps_
 ### 7.8 `silk_renderer_destroy`
 
 先終止 GPU query profiler、ClearState/unbind resources，再釋放 SRV/UAV、buffers、shaders、states、textures、RTV/DSV、swap chain、context、device。每個 COM release 設 pointer null 或透過統一 safe-release helper；可重入而不 double release。
+
+### 7.9 `silk_renderer_update_yarn_shadow`
+
+HTML 為每條腿建立一組 1024×1024 color target 與 unsigned-int depth texture，nearest filtering、不產生 mipmaps；每個 target 各有一個 caster scene，caster 使用該腿目前 deformed stocking geometry。shadow camera 為 orthographic bounds x/y ±2.20、near=0.25、far=9，focus=(0,2.05,0)，eye 位於 focus + direction×5。世界光方向為 (-0.73,0.52,0.87)，正規化後以 inverse body quaternion 轉成 body-local direction。
+
+skin shader 將 body-local position 經 yarnLightMatrix 投影到 shadow texture。超出 [0,1]^3 的座標回傳零；bias=0.000075+0.00016*(1-max(dot(N,L),0))；depth gap=max(0,lightCoord.z-depthSample)；PCF step=clamp(0.80+gap*320,0.8,6)/1024。使用 3×3 tap，中心 row/column 權重為 2，其餘為 1，總權重除以 16。coverage/depth/contact attenuation 依 SILK_REF §14.6.2，不另創近似分支。
+
+更新 dirty 條件至少包括：light direction 變化平方距離大於 0.000018、stocking position/geometry version 改變、coverage texture version 改變、material color/denier 改變。固定黑色 120D 可移除不會變的 UI 更新 source，但不可移除 geometry dirty 或 light transform dirty。
+
+**No-tear 保留條件：**完整絲襪 yarn coverage 與 depth shadow 必須保留；frayed contribution 在本專案可常數化為零，tear mask／opening／repair 狀態分支可移除。不能因為移除 damage mask 就刪除 target、caster、skin sampling 或 intact-yarn coverage。
+
+### 7.10 `silk_shadercheck_validate_material_contracts`／HLSL entrypoint
+
+Shader pipeline 至少按責任分開：solid/body/skin VS+PS、stocking VS+PS、skirt VS+PS、skirt pile VS+PS、hem／waistband 專用 PS；yarn shadow caster 使用獨立 VS+PS 或明確可重用的 stocking shadow variant。D3D11.1 shader target 應以 VS/PS/CS Shader Model 5.0 profile 編譯；每個 entrypoint 必須明確 input signature、constant-buffer packing、SRV/sampler slot 與 raster/blend/depth state。
+
+Stocking VS 負責讀取 current particle/position、normal/stitch、rest wale、rise chart 與 stretch/elongation，輸出 world/local position、UV、normal 及材質 varying。Stocking PS 保留 black dye、facing compensation、fiber retention、knit/loop/slub/wale footprint attenuation、wale/course tangent frame 及 strip reflection；damage-only fray 分支可移除，但 intact coverage 不可移除。
+
+Skin PS 保留 skin layer inputs、micro-normal/roughness、body light、cavity/contact 及 §7.9 yarn shadow；skirt PS 保留 flannel、ribbon/selvage/groove、pile grazing；pile pass 以來源 0.0048 model-unit normal offset 與 wool channels 控制 fibre silhouette。不能將 skin, stocking, skirt 三種 shading 合併成單一 generic Blinn-Phong shader 後宣稱等價。
+
+120D 的來源 coverage 是視覺 heuristic，不是物理校準結果。HOSIERY_DENIER_AND_RENDERING §6 描述 foundation branch 的舊 native shader 問題，不是本 branch 的 C/HLSL audit；其 §7 建議的新材料模型全部是候選研究方向。先實作 HTML shader baseline，再依該文件 Phase 0 建立同光源／相機／尺度的比較；只有取得產品材料資料與參考量測後，才評估 §7 的 layered BSDF、pore/transmittance separation 或 multi-scale aggregation。
 
 ## 8. Fixed-step main loop 與資料同步
 
@@ -305,7 +360,9 @@ Entry point naming 遵照 convention，例如 `stocking_vs_main`、`stocking_ps_
 5. 所有 fixed steps 結束後 skirt flush 一次；更新 strain／normal／bounds／camera constants。
 6. renderer draw → Present；結束時回收已完成的非同步 GPU queries。
 
-同一份 solver state 必須有單一 owner。若 stocking state 在 GPU，裙 solver需避免逐粒子 readback；可用 GPU contact reduction／structured buffer 或經驗證的低頻批次 CPU transfer。任何跨 CPU/GPU 資料流都要標出同步點與版本，不可在沒有 fence/query 的前提下讀寫同一資源。
+同一份 solver state 必須有單一 owner。固定 substep 次序：dressHull.clear → stocking physics／collision／strain state update → 對 y>2.54 的當前 patch nodes deposit contact → drape.step（讀取同 substep 已完成的 hull contact）→ accumulator decrement。render frame 全部 fixed steps 完成後才 drape.flush 一次；pose/reflex 與 normals/bounds update 在 render 前按依賴順序完成。
+
+若 stocking state 在 GPU，裙 solver需避免逐粒子 readback；可用 GPU contact reduction／structured buffer 或經驗證的低頻批次 CPU transfer。任何跨 CPU/GPU 資料流都要標出同步點與版本，不可在沒有明確 resource hazard/unbind/barrier ordering 的前提下讀寫同一資源。D3D11 immediate context 由單一 renderer thread 擁有；worker jobs 只可處理獨立 CPU data。
 
 ## 9. Error handling 與 cleanup
 
@@ -332,6 +389,8 @@ Entry point naming 遵照 convention，例如 `stocking_vs_main`、`stocking_ps_
 
 Build script 應檢查 UCRT64 compiler／make／shader compiler 工具可用；缺少工具時報具體訊息而非執行半套流程。所有 compiler flags、link libraries 及 output path 集中管理。
 
+人工 debug 優先路徑：debug 模式 compile-time 定義 SILK_DEBUG（或等價且一致的 project macro），所有 test-only counters/assertions/profiling path 由 macro 包裹；log 預設寫 tests/debug.log，診斷同時送 stderr，正常 WM_CLOSE/fatal shutdown 結算一次。CPU timing 用 QPC；GPU timestamp/disjoint queries 使用多-frame ring、非阻塞回收，未 ready 不等待、不 Flush。Release 不應執行 profiler/test-only work。任何 debug 測試先確認 log 欄位足以回答問題，再決定是否需要獨立 test executable。
+
 ## 11. 本文件未宣稱的事項
 
 本文件沒有宣稱以下任何項目已完成：C/HLSL source、build script、CSO、texture assets、D3D11 runtime、GPU solver、WARP test、UCRT DLL audit、GPU timing、debug.log、visual screenshot 或效能 benchmark。這些只有在對應檔案實際存在且測試結果可查時，才可於 `LAST_WORK_REPORT.md` 標為完成。
@@ -346,7 +405,10 @@ Build script 應檢查 UCRT64 compiler／make／shader compiler 工具可用；�
 - [silk.html — camera/picking/input](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L41749-L42783)
 - [silk.html — collision/physics](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L43033-L43324)
 - [silk.html — strain/animation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L43325-L43895)
+- [silk.html — yarn shadow pass](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L41457-L41555)
 - [SILK_REF.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_REF.md)
+- [本 branch HOSIERY_DENIER_AND_RENDERING.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/HOSIERY_DENIER_AND_RENDERING.md)
+- [foundation source HOSIERY_DENIER_AND_RENDERING.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/HOSIERY_DENIER_AND_RENDERING.md)
 - [Reference IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md)
 - [HOSIERY_DENIER_AND_RENDERING.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/HOSIERY_DENIER_AND_RENDERING.md)
 
