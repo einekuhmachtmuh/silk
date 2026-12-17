@@ -1375,6 +1375,485 @@ static int silk_test_geometry_pelvic_saddle_mesh(void)
 	return 1;
 }
 
+
+static int silk_test_geometry_rise_expected_normal(
+	const SilkRiseStitchGraph *graph,
+	uint32_t node_id,
+	const SilkStockingMesh *const meshes[2],
+	const SilkVec3 *const positions[2],
+	SilkVec3 *result)
+{
+	const SilkRiseStitchNode *node;
+	double normal_x = 0.0;
+	double normal_y = 0.0;
+	double normal_z = 0.0;
+	double length;
+	size_t face_index;
+
+	if (graph == NULL || meshes == NULL || positions == NULL || result == NULL ||
+		(size_t)node_id >= graph->node_count || graph->nodes == NULL ||
+		graph->faces == NULL)
+	{
+		return 0;
+	}
+	node = &graph->nodes[node_id];
+	if (node->face_offset > graph->face_count ||
+		node->face_count > graph->face_count - node->face_offset)
+	{
+		return 0;
+	}
+	for (face_index = 0u; face_index < node->face_count; ++face_index)
+	{
+		SilkRiseStitchFace face = graph->faces[node->face_offset + face_index];
+		const SilkStockingMesh *mesh;
+		uint32_t index_a;
+		uint32_t index_b;
+		uint32_t index_c;
+		SilkVec3 point_a;
+		SilkVec3 point_b;
+		SilkVec3 point_c;
+		double edge_ab_x;
+		double edge_ab_y;
+		double edge_ab_z;
+		double edge_ac_x;
+		double edge_ac_y;
+		double edge_ac_z;
+
+		if (face.chart_index > 1u)
+		{
+			return 0;
+		}
+		mesh = meshes[face.chart_index];
+		if (mesh == NULL || positions[face.chart_index] == NULL ||
+			face.index_offset > mesh->index_count ||
+			mesh->index_count - face.index_offset < 3u)
+		{
+			return 0;
+		}
+		index_a = mesh->indices[face.index_offset];
+		index_b = mesh->indices[face.index_offset + 1u];
+		index_c = mesh->indices[face.index_offset + 2u];
+		if ((size_t)index_a >= mesh->vertex_count ||
+			(size_t)index_b >= mesh->vertex_count ||
+			(size_t)index_c >= mesh->vertex_count)
+		{
+			return 0;
+		}
+		point_a = positions[face.chart_index][index_a];
+		point_b = positions[face.chart_index][index_b];
+		point_c = positions[face.chart_index][index_c];
+		edge_ab_x = (double)point_b.x - (double)point_a.x;
+		edge_ab_y = (double)point_b.y - (double)point_a.y;
+		edge_ab_z = (double)point_b.z - (double)point_a.z;
+		edge_ac_x = (double)point_c.x - (double)point_a.x;
+		edge_ac_y = (double)point_c.y - (double)point_a.y;
+		edge_ac_z = (double)point_c.z - (double)point_a.z;
+		normal_x += edge_ab_y * edge_ac_z - edge_ab_z * edge_ac_y;
+		normal_y += edge_ab_z * edge_ac_x - edge_ab_x * edge_ac_z;
+		normal_z += edge_ab_x * edge_ac_y - edge_ab_y * edge_ac_x;
+	}
+	length = hypot(hypot(normal_x, normal_y), normal_z);
+	if (!isfinite(length))
+	{
+		return 0;
+	}
+	if (length > 0.0)
+	{
+		result->x = (float)(normal_x / length);
+		result->y = (float)(normal_y / length);
+		result->z = (float)(normal_z / length);
+	}
+	else
+	{
+		*result = (SilkVec3){0.0f, 0.0f, 0.0f};
+	}
+	return isfinite(result->x) && isfinite(result->y) && isfinite(result->z);
+}
+
+static int silk_test_geometry_rise_stitch_graph(void)
+{
+	SilkVec3 left_positions[5] = {
+		{0.0f, 2.1f, 0.0f},
+		{1.0f, 2.1f, 0.0f},
+		{0.0f, 3.1f, 0.0f},
+		{1.0f, 2.1f, 1.0f},
+		{0.1f, 1.9f, 0.0f}
+	};
+	SilkVec3 right_positions[5] = {
+		{-0.000004f, 2.1f, 0.0f},
+		{1.0f, 2.1f, 0.0f},
+		{0.0f, 3.1f, 0.0f},
+		{2.0f, 2.1f, 2.0f},
+		{0.1f, 1.9f, 0.0f}
+	};
+	SilkVec3 left_normals[5];
+	SilkVec3 right_normals[5];
+	SilkVec3 left_normals_before[5];
+	SilkVec3 right_normals_before[5];
+	SilkVec3 current_left_positions[5];
+	SilkVec3 current_right_positions[5];
+	SilkVec3 updated_left_normals[5];
+	SilkVec3 updated_right_normals[5];
+	SilkVec3 failed_left_normals[5];
+	SilkVec3 failed_right_normals[5];
+	uint32_t indices[15] = {
+		0u, 1u, 2u,
+		0u, 2u, 3u,
+		0u, 1u, 1u,
+		0u, 4u, 2u,
+		4u, 1u, 2u
+	};
+	uint32_t invalid_indices[15];
+	SilkStockingMesh left_mesh = {0};
+	SilkStockingMesh right_mesh = {0};
+	SilkStockingMesh invalid_left_mesh;
+	SilkStockingMesh invalid_right_mesh;
+	SilkRiseStitchGraph graph = {0};
+	SilkRiseStitchGraph failed_graph = {0};
+	SilkRiseStitchGraph occupied_graph = {0};
+	const SilkStockingMesh *normal_meshes[2] = {&left_mesh, &right_mesh};
+	const SilkVec3 *rest_position_arrays[2] = {left_positions, right_positions};
+	const SilkVec3 *current_position_arrays[2] = {
+		current_left_positions,
+		current_right_positions
+	};
+	const size_t expected_copy_offsets[5] = {0u, 2u, 4u, 6u, 7u};
+	const size_t expected_copy_counts[5] = {2u, 2u, 2u, 1u, 1u};
+	const size_t expected_adjacent_offsets[5] = {0u, 4u, 6u, 10u, 12u};
+	const size_t expected_adjacent_counts[5] = {4u, 2u, 4u, 2u, 2u};
+	const uint32_t expected_adjacent_ids[14] = {
+		1u, 2u, 3u, 4u,
+		0u, 2u,
+		1u, 0u, 3u, 4u,
+		2u, 0u,
+		2u, 0u
+	};
+	const size_t expected_face_offsets[3][8] = {
+		{0u, 3u, 6u, 9u, 0u, 3u, 6u, 9u},
+		{0u, 6u, 6u, 12u, 0u, 6u, 6u, 12u},
+		{0u, 3u, 9u, 12u, 0u, 3u, 9u, 12u}
+	};
+	const SilkRiseStitchCopy expected_copies[8] = {
+		{0u, 0u}, {1u, 0u},
+		{0u, 1u}, {1u, 1u},
+		{0u, 2u}, {1u, 2u},
+		{0u, 3u}, {1u, 3u}
+	};
+	size_t index;
+	size_t node_index;
+	size_t copy_cursor = 0u;
+	size_t adjacent_cursor = 0u;
+	size_t face_cursor = 0u;
+
+	left_mesh.rest_positions = left_positions;
+	left_mesh.rest_normals = left_normals;
+	left_mesh.indices = indices;
+	left_mesh.vertex_count = 5u;
+	left_mesh.index_count = 15u;
+	left_mesh.side = -1;
+	right_mesh.rest_positions = right_positions;
+	right_mesh.rest_normals = right_normals;
+	right_mesh.indices = indices;
+	right_mesh.vertex_count = 5u;
+	right_mesh.index_count = 15u;
+	right_mesh.side = 1;
+	for (index = 0u; index < 5u; ++index)
+	{
+		left_normals[index] = (SilkVec3){
+			-10.0f - (float)index,
+			-20.0f - (float)index,
+			-30.0f - (float)index
+		};
+		right_normals[index] = (SilkVec3){
+			10.0f + (float)index,
+			20.0f + (float)index,
+			30.0f + (float)index
+		};
+		current_left_positions[index] = left_positions[index];
+		current_right_positions[index] = right_positions[index];
+	}
+	SILK_TEST_CHECK(silk_geometry_build_rise_stitch_graph(
+		&left_mesh, &right_mesh, &graph));
+	SILK_TEST_CHECK(graph.left_vertex_count == 5u && graph.right_vertex_count == 5u);
+	SILK_TEST_CHECK(graph.node_count == 5u && graph.joined_stitch_count == 3u);
+	SILK_TEST_CHECK(graph.copy_count == 8u && graph.adjacent_count == 14u);
+	SILK_TEST_CHECK(graph.face_count == 24u);
+	SILK_TEST_CHECK(graph.left_rise_ids[0] == 0u &&
+		graph.left_rise_ids[1] == 1u && graph.left_rise_ids[2] == 2u &&
+		graph.left_rise_ids[3] == 3u);
+	SILK_TEST_CHECK(graph.right_rise_ids[0] == 0u &&
+		graph.right_rise_ids[1] == 1u && graph.right_rise_ids[2] == 2u &&
+		graph.right_rise_ids[3] == 4u);
+	SILK_TEST_CHECK(graph.left_rise_ids[4] == SILK_GEOMETRY_INVALID_RISE_ID &&
+		graph.right_rise_ids[4] == SILK_GEOMETRY_INVALID_RISE_ID);
+	SILK_TEST_CHECK(graph.nodes[0].rest_position.x == left_positions[0].x &&
+		graph.nodes[0].rest_position.y == left_positions[0].y &&
+		graph.nodes[0].rest_position.z == left_positions[0].z);
+
+	for (node_index = 0u; node_index < graph.node_count; ++node_index)
+	{
+		const SilkRiseStitchNode *node = &graph.nodes[node_index];
+		size_t copy_index;
+
+		SILK_TEST_CHECK(node->copy_offset == copy_cursor);
+		SILK_TEST_CHECK(node->copy_count == expected_copy_counts[node_index]);
+		SILK_TEST_CHECK(node->adjacent_offset == adjacent_cursor);
+		SILK_TEST_CHECK(node->adjacent_count == expected_adjacent_counts[node_index]);
+		SILK_TEST_CHECK(node->face_offset == face_cursor);
+		SILK_TEST_CHECK(node->copy_offset <= graph.copy_count &&
+			node->copy_count <= graph.copy_count - node->copy_offset);
+		SILK_TEST_CHECK(node->adjacent_offset <= graph.adjacent_count &&
+			node->adjacent_count <= graph.adjacent_count - node->adjacent_offset);
+		SILK_TEST_CHECK(node->face_offset <= graph.face_count &&
+			node->face_count <= graph.face_count - node->face_offset);
+		copy_cursor += node->copy_count;
+		adjacent_cursor += node->adjacent_count;
+		face_cursor += node->face_count;
+		for (copy_index = 0u; copy_index < node->copy_count; ++copy_index)
+		{
+			SilkRiseStitchCopy copy = graph.copies[node->copy_offset + copy_index];
+			const uint32_t *rise_ids = copy.chart_index == 0u ?
+				graph.left_rise_ids : graph.right_rise_ids;
+
+			SILK_TEST_CHECK(copy.chart_index <= 1u);
+			SILK_TEST_CHECK((size_t)copy.vertex_index <
+				(copy.chart_index == 0u ? graph.left_vertex_count : graph.right_vertex_count));
+			SILK_TEST_CHECK(copy.chart_index == expected_copies[node->copy_offset + copy_index].chart_index &&
+				copy.vertex_index == expected_copies[node->copy_offset + copy_index].vertex_index);
+			SILK_TEST_CHECK(rise_ids[copy.vertex_index] == node_index);
+		}
+	}
+	SILK_TEST_CHECK(copy_cursor == graph.copy_count &&
+		adjacent_cursor == graph.adjacent_count && face_cursor == graph.face_count);
+
+	for (index = 0u; index < graph.adjacent_count; ++index)
+	{
+		uint32_t node_id = UINT32_MAX;
+		uint32_t adjacent_id = graph.adjacent_ids[index];
+		size_t candidate;
+
+		for (node_index = 0u; node_index < graph.node_count; ++node_index)
+		{
+			const SilkRiseStitchNode *node = &graph.nodes[node_index];
+			if (index >= node->adjacent_offset &&
+				index < node->adjacent_offset + node->adjacent_count)
+			{
+				node_id = (uint32_t)node_index;
+				break;
+			}
+		}
+		SILK_TEST_CHECK(node_id != UINT32_MAX && adjacent_id < graph.node_count);
+		SILK_TEST_CHECK(adjacent_id == expected_adjacent_ids[index]);
+		SILK_TEST_CHECK(adjacent_id != node_id);
+		for (candidate = 0u; candidate < graph.nodes[node_id].adjacent_count; ++candidate)
+		{
+			size_t other;
+			SILK_TEST_CHECK(graph.adjacent_ids[
+				graph.nodes[node_id].adjacent_offset + candidate] != adjacent_id ||
+				candidate == index - graph.nodes[node_id].adjacent_offset);
+			for (other = candidate + 1u;
+				other < graph.nodes[node_id].adjacent_count;
+				++other)
+			{
+				SILK_TEST_CHECK(graph.adjacent_ids[
+					graph.nodes[node_id].adjacent_offset + candidate] !=
+					graph.adjacent_ids[graph.nodes[node_id].adjacent_offset + other]);
+			}
+		}
+		{
+			const SilkRiseStitchNode *neighbor = &graph.nodes[adjacent_id];
+			size_t reverse_index;
+			int found_reverse = 0;
+			for (reverse_index = 0u; reverse_index < neighbor->adjacent_count; ++reverse_index)
+			{
+				if (graph.adjacent_ids[neighbor->adjacent_offset + reverse_index] == node_id)
+				{
+					found_reverse = 1;
+					break;
+				}
+			}
+			SILK_TEST_CHECK(found_reverse);
+		}
+	}
+
+	for (node_index = 0u; node_index < 3u; ++node_index)
+	{
+		const SilkRiseStitchNode *node = &graph.nodes[node_index];
+		size_t face_index;
+		SILK_TEST_CHECK(node->face_count == 8u);
+		for (face_index = 0u; face_index < node->face_count; ++face_index)
+		{
+			SilkRiseStitchFace face = graph.faces[node->face_offset + face_index];
+			size_t expected_index_offset = expected_face_offsets[node_index][face_index];
+			uint32_t expected_chart_index = face_index < 4u ? 0u : 1u;
+
+			SILK_TEST_CHECK(face.chart_index == expected_chart_index);
+			SILK_TEST_CHECK(face.index_offset == expected_index_offset);
+			SILK_TEST_CHECK(face.index_offset % 3u == 0u);
+			SILK_TEST_CHECK(face.index_offset <=
+				(normal_meshes[face.chart_index]->index_count - 3u));
+		}
+	}
+	SILK_TEST_CHECK(graph.nodes[3].copy_count == 1u && graph.nodes[3].face_count == 0u);
+	SILK_TEST_CHECK(graph.nodes[4].copy_count == 1u && graph.nodes[4].face_count == 0u);
+
+	for (node_index = 0u; node_index < graph.joined_stitch_count; ++node_index)
+	{
+		SilkVec3 expected_normal;
+		const SilkRiseStitchNode *node = &graph.nodes[node_index];
+		size_t copy_index;
+
+		SILK_TEST_CHECK(silk_test_geometry_rise_expected_normal(
+			&graph, (uint32_t)node_index, normal_meshes,
+			rest_position_arrays, &expected_normal));
+		for (copy_index = 0u; copy_index < node->copy_count; ++copy_index)
+		{
+			SilkRiseStitchCopy copy = graph.copies[node->copy_offset + copy_index];
+			SilkVec3 actual = copy.chart_index == 0u ?
+				left_normals[copy.vertex_index] : right_normals[copy.vertex_index];
+
+			SILK_TEST_CHECK(silk_test_near(actual.x, expected_normal.x, 2.0e-6f));
+			SILK_TEST_CHECK(silk_test_near(actual.y, expected_normal.y, 2.0e-6f));
+			SILK_TEST_CHECK(silk_test_near(actual.z, expected_normal.z, 2.0e-6f));
+		}
+	}
+	SILK_TEST_CHECK(left_normals[3].x == -13.0f &&
+		left_normals[3].y == -23.0f && left_normals[3].z == -33.0f);
+	SILK_TEST_CHECK(right_normals[3].x == 13.0f &&
+		right_normals[3].y == 23.0f && right_normals[3].z == 33.0f);
+	SILK_TEST_CHECK(left_normals[4].x == -14.0f &&
+		left_normals[4].y == -24.0f && left_normals[4].z == -34.0f);
+	SILK_TEST_CHECK(right_normals[4].x == 14.0f &&
+		right_normals[4].y == 24.0f && right_normals[4].z == 34.0f);
+
+	current_right_positions[3] = (SilkVec3){2.0f, 2.35f, 2.2f};
+	for (index = 0u; index < 5u; ++index)
+	{
+		updated_left_normals[index] = (SilkVec3){-4.0f, -5.0f, -6.0f};
+		updated_right_normals[index] = (SilkVec3){-4.0f, -5.0f, -6.0f};
+	}
+	SILK_TEST_CHECK(silk_geometry_update_rise_stitch_normals(
+		&graph,
+		&left_mesh, current_left_positions, updated_left_normals,
+		&right_mesh, current_right_positions, updated_right_normals));
+	for (node_index = 0u; node_index < graph.joined_stitch_count; ++node_index)
+	{
+		SilkVec3 expected_normal;
+		const SilkRiseStitchNode *node = &graph.nodes[node_index];
+		size_t copy_index;
+
+		SILK_TEST_CHECK(silk_test_geometry_rise_expected_normal(
+			&graph, (uint32_t)node_index, normal_meshes,
+			current_position_arrays, &expected_normal));
+		for (copy_index = 0u; copy_index < node->copy_count; ++copy_index)
+		{
+			SilkRiseStitchCopy copy = graph.copies[node->copy_offset + copy_index];
+			SilkVec3 actual = copy.chart_index == 0u ?
+				updated_left_normals[copy.vertex_index] :
+				updated_right_normals[copy.vertex_index];
+
+			SILK_TEST_CHECK(silk_test_near(actual.x, expected_normal.x, 2.0e-6f));
+			SILK_TEST_CHECK(silk_test_near(actual.y, expected_normal.y, 2.0e-6f));
+			SILK_TEST_CHECK(silk_test_near(actual.z, expected_normal.z, 2.0e-6f));
+		}
+	}
+	SILK_TEST_CHECK(updated_left_normals[3].x == -4.0f &&
+		updated_left_normals[3].y == -5.0f && updated_left_normals[3].z == -6.0f);
+	SILK_TEST_CHECK(updated_right_normals[3].x == -4.0f &&
+		updated_right_normals[3].y == -5.0f && updated_right_normals[3].z == -6.0f);
+	SILK_TEST_CHECK(updated_left_normals[4].x == -4.0f &&
+		updated_left_normals[4].y == -5.0f && updated_left_normals[4].z == -6.0f);
+	SILK_TEST_CHECK(updated_right_normals[4].x == -4.0f &&
+		updated_right_normals[4].y == -5.0f && updated_right_normals[4].z == -6.0f);
+
+	for (index = 0u; index < 5u; ++index)
+	{
+		failed_left_normals[index] = (SilkVec3){7.0f, 8.0f, 9.0f};
+		failed_right_normals[index] = (SilkVec3){7.0f, 8.0f, 9.0f};
+		current_right_positions[index] = right_positions[index];
+	}
+	current_right_positions[3].x = NAN;
+	SILK_TEST_CHECK(!silk_geometry_update_rise_stitch_normals(
+		&graph,
+		&left_mesh, current_left_positions, failed_left_normals,
+		&right_mesh, current_right_positions, failed_right_normals));
+	for (index = 0u; index < 5u; ++index)
+	{
+		SILK_TEST_CHECK(failed_left_normals[index].x == 7.0f &&
+			failed_left_normals[index].y == 8.0f &&
+			failed_left_normals[index].z == 9.0f);
+		SILK_TEST_CHECK(failed_right_normals[index].x == 7.0f &&
+			failed_right_normals[index].y == 8.0f &&
+			failed_right_normals[index].z == 9.0f);
+	}
+
+	for (index = 0u; index < 5u; ++index)
+	{
+		left_normals_before[index] = left_normals[index];
+		right_normals_before[index] = right_normals[index];
+	}
+	for (index = 0u; index < 15u; ++index)
+	{
+		invalid_indices[index] = indices[index];
+	}
+	invalid_indices[0] = 99u;
+	invalid_right_mesh = right_mesh;
+	invalid_right_mesh.indices = invalid_indices;
+	SILK_TEST_CHECK(!silk_geometry_build_rise_stitch_graph(
+		&left_mesh, &invalid_right_mesh, &failed_graph));
+	SILK_TEST_CHECK(failed_graph.left_rise_ids == NULL &&
+		failed_graph.right_rise_ids == NULL && failed_graph.nodes == NULL &&
+		failed_graph.copies == NULL && failed_graph.adjacent_ids == NULL &&
+		failed_graph.faces == NULL && failed_graph.node_count == 0u &&
+		failed_graph.copy_count == 0u && failed_graph.adjacent_count == 0u &&
+		failed_graph.face_count == 0u && failed_graph.joined_stitch_count == 0u);
+	for (index = 0u; index < 5u; ++index)
+	{
+		SILK_TEST_CHECK(left_normals[index].x == left_normals_before[index].x &&
+			left_normals[index].y == left_normals_before[index].y &&
+			left_normals[index].z == left_normals_before[index].z);
+		SILK_TEST_CHECK(right_normals[index].x == right_normals_before[index].x &&
+			right_normals[index].y == right_normals_before[index].y &&
+			right_normals[index].z == right_normals_before[index].z);
+	}
+
+	invalid_left_mesh = left_mesh;
+	invalid_left_mesh.rest_positions = current_left_positions;
+	current_left_positions[0].x = NAN;
+	SILK_TEST_CHECK(!silk_geometry_build_rise_stitch_graph(
+		&invalid_left_mesh, &right_mesh, &failed_graph));
+	SILK_TEST_CHECK(failed_graph.left_rise_ids == NULL && failed_graph.nodes == NULL &&
+		failed_graph.copies == NULL && failed_graph.adjacent_ids == NULL &&
+		failed_graph.faces == NULL && failed_graph.node_count == 0u);
+	for (index = 0u; index < 5u; ++index)
+	{
+		SILK_TEST_CHECK(left_normals[index].x == left_normals_before[index].x &&
+			left_normals[index].y == left_normals_before[index].y &&
+			left_normals[index].z == left_normals_before[index].z);
+		SILK_TEST_CHECK(right_normals[index].x == right_normals_before[index].x &&
+			right_normals[index].y == right_normals_before[index].y &&
+			right_normals[index].z == right_normals_before[index].z);
+	}
+	current_left_positions[0] = left_positions[0];
+
+	occupied_graph.joined_stitch_count = 17u;
+	SILK_TEST_CHECK(!silk_geometry_build_rise_stitch_graph(
+		&left_mesh, &right_mesh, &occupied_graph));
+	SILK_TEST_CHECK(occupied_graph.joined_stitch_count == 17u &&
+		occupied_graph.left_rise_ids == NULL && occupied_graph.nodes == NULL);
+
+	silk_geometry_destroy_rise_stitch_graph(&graph);
+	silk_geometry_destroy_rise_stitch_graph(&failed_graph);
+	silk_geometry_destroy_rise_stitch_graph(&occupied_graph);
+	silk_geometry_destroy_rise_stitch_graph(NULL);
+	SILK_TEST_CHECK(graph.left_rise_ids == NULL && graph.right_rise_ids == NULL &&
+		graph.nodes == NULL && graph.copies == NULL && graph.adjacent_ids == NULL &&
+		graph.faces == NULL && graph.node_count == 0u &&
+		graph.copy_count == 0u && graph.adjacent_count == 0u &&
+		graph.face_count == 0u && graph.joined_stitch_count == 0u);
+	return 1;
+}
+
 int main(void)
 {
 	if (!silk_test_math_scalar_primitives() ||
@@ -1390,7 +1869,8 @@ int main(void)
 		!silk_test_geometry_tights_support() ||
 		!silk_test_geometry_leg_skin_mesh() ||
 		!silk_test_geometry_stocking_mesh() ||
-		!silk_test_geometry_pelvic_saddle_mesh())
+		!silk_test_geometry_pelvic_saddle_mesh() ||
+		!silk_test_geometry_rise_stitch_graph())
 		return 1;
 
 	printf("math/profile/geometry tests passed: %u assertions\n", silk_test_assertion_count);
