@@ -163,3 +163,16 @@ WORK STATUS
 - 本次未執行 GCC／Clang、`make clean test`、ASan／UBSan、MSYS2 UCRT64 debug/release／clean build、PE import audit 或 Windows D3D11 runtime；目前 GitHub connector 工作流程無可供本輪實際編譯的本機工作樹。故不能確認新 code 編譯、測試 assertion 數或運行時幾何結果。
 - 未修改 renderer、HLSL、shader、asset、build script 或 Makefile；未進行 shader optimization，因此未觸發 D3D_11_1_OPT_GUIDE gate。未建立 hosiery `tightsGeometry`、stocking attributes/material、rise canonical graph、pelvic saddle、briefs、skirt、colliders、body/scene orchestrator 或 render integration；Stage 2／geometry acceptance 仍未完成。
 - 下一步先在可用 host／MSYS2 UCRT64 環境執行最新 branch `make clean test` 與 debug/release/clean build，修正所有編譯／fixture 偏差；通過後再實作獨立 hosiery chart，並依 Plan／Detail 完成 rise graph、pelvic saddle、briefs、skirt、colliders 與 scene gate。
+
+
+## 2026-12-17：Hosiery UV course mapping prerequisite
+
+- 開工前 HEAD：`202d48ae1ca0d3b2c86c36ab540f394541c2a253`。依 `docs/WORK_PROMPT.txt` 的指定順序讀取提示、前次報告、完整 WORK_STATUS、人工 `tests/debug.log` 與 `tests/compile.log`，再核對 Plan、Detail、SILK_REF、命名／數學格式規則及本 branch `silk.html`。本次未把 foundation native source 當成本 branch 實作；這個切片只依本 branch HTML 與 SILK_REF。
+- 開工基線的人工 `tests/compile.log` 記錄 `make clean test` 為 1230 assertions PASS，且記錄 debug/release build、package／PE import audit 與 clean；人工 `tests/debug.log` 記錄 Feature Level 11_1、662 frames 及正常 renderer/window cleanup。該兩份 log 是本次開工時的最新人工測試紀錄；因為它們先於本次 source/test commits，不能當成這次新增 course-map API／fixtures 的測試結果。
+- 新增 `SilkTightsCourseMap`、`SilkTightsCourse`、`silk_geometry_prepare_tights_course_map` 與 `silk_geometry_sample_tights_course`。前者一次建立 36 個 leg-opening Hermite slopes 並將週期曲線首尾 tangent 設為零；後者重用已準備的唯讀 map，依 source order 執行 side-aware `legAzimuth`、`courseOffset`、`courseHeight`、`riseHeight`，輸出角度、course offset 及 model-space height。API 驗證 U/V domain、side、map initialization 與 finite input；失敗不改寫 output。
+- 新增 regression fixtures：左右側在 saddle course 的角度／offset／height、絲襪上緣 rise height、未初始化 map、超界 U/V、NaN、無效 side、NULL output 與 output preservation。測試程式已寫入，但本次沒有執行 GCC／Clang、Makefile、ASan／UBSan、MSYS2 UCRT64 build 或 Windows D3D11 runtime；不得將新增 assertions 標成 PASS。
+- 程式 commits：`src/geometry.h`（`09a5b800ab9825a90b65252e6b4fde1048462f15`）、`src/geometry.c`（`8c4ad64e18714229503867db6570f4ff89f067cb`）、`tests/math_test.c`（`10483784acb164d0f2ab44695250fc11ffdc29f2`）。初始版本後已把斜率建置改為 one-time prepared map，避免每個 chart vertex 重算；以上列出的是各檔目前版本的提交。
+- 文件同步：IMPLEMENT_DETAIL §3.4 記錄 API／尚未完成的 tightsGeometry 邊界；IMPLEMENT_PLAN Stage 2 與驗收矩陣標記 evaluator 已落地但 hosiery mesh 仍待建；SILK_REF §12.2／§14.3.2 加入目前 native implementation quick links 與明確限制。未重複搬入 SILK_REF 的 source 公式，也未重排原有主章節。
+- 未修改 `silk.html`、renderer、HLSL、shader、assets、Makefile、build script 或人工測試 logs；未做 shader optimization，因此不涉及 D3D_11_1_OPT_GUIDE 前置閘門。尚未建立 `tightsSupport`、hosiery vertex/index buffers、8-band rise bridge、canonical stitch graph、restWale／riseWeave、pelvic saddle、briefs、skirt、colliders 或 scene integration。
+- GitHub source 回讀已核對新 API 宣告、實作、test registration、文件 anchors 與 native quick-index links；尚未執行本機編譯／測試，故目前只能報告靜態檢查，不能宣稱 code compiles 或 fixtures pass。
+- 下一步先在可用 host／MSYS2 UCRT64 環境執行最新 `make clean test` 及 `scripts/build.sh debug`／`release`／`clean`；確認數值 fixtures 後，再實作 `tightsSupport` sample 與每腿 hosiery chart，接著才建 rise bridge／canonical stitch graph。
