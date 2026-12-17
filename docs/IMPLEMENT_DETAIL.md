@@ -235,11 +235,11 @@ x 必須先 clamp 到 profile domain；不 extrapolate。h_i≤0、非 finite la
 
 驗收時固定相同 U/V sample、side、profile landmarks 與 pose，逐點比較 position、normal、arch offset、section iteration count、collider radius；報告 max absolute error、RMS error 及失敗點位置。JavaScript double 與 C float 的誤差界線需用實際 build 測量後設定，不應先捏造一個看似精確的容差。
 
-## 3.9 骨盆、雙腿、褲襪與襠底的幾何分區契約
+### 3.9 骨盆、雙腿、褲襪與襠底的幾何分區契約
 
 本節將原始頁面的連續表面拆成可獨立建置、索引及驗收的幾何責任。這些名稱是 native module 的責任分區，不代表要將原始連續網格切成互不相接的可見物件。精確 profile landmark 與 scalar-field 常數仍以 SILK_REF §14.3–§14.5 為唯一數值來源；本節定義資料流、mesh ownership、拓樸與失敗條件，不複製第二份參數表。
 
-### 3.9.1 骨盆皮膚面與大腿上端過渡
+#### 3.9.1 骨盆皮膚面與大腿上端過渡
 
 - `silk_geometry_sample_pelvic_surface` 以 body-local torso section 為底，分別計算前側與後側的截面深度，再疊加 belly／iliac 與 sacrum／cheek／gluteal groove 等低頻 relief。前後 relief 的權重不能互換；`backArc` 的高度依賴形狀也不能改成固定橢圓。
 - `silk_geometry_sample_half_pelvis` 把左右腿 chart 的上端映射至同一骨盆周向面。正常角域依 side 與 theta 映射到 `pelvicSurface`；超出角域時使用前、後表面之間的閉合分支。此分支負責消除半骨盆 chart 的缺口，不可讓左右腿各自延伸成兩個獨立圓柱。
@@ -247,7 +247,7 @@ x 必須先 clamp 到 profile domain；不 extrapolate。h_i≤0、非 finite la
 - 骨盆皮膚、骨盆上方 hosiery support、briefs 上片雖共用 `pelvicSurface` 作為取樣來源，仍各自保留 surface/material/UV/normal ownership；共用 evaluator 不等於共用 vertex buffer 或共用 collision state。
 - Body-local profile、所有中心線、截面取樣與姿勢位移均以目前 model-space units 表示。不得把這些常數標成 SI 人體尺寸或物理組織測量值。
 
-### 3.9.2 左右腿皮膚面與 medial thigh／inguinal transition
+#### 3.9.2 左右腿皮膚面與 medial thigh／inguinal transition
 
 - 左右腿各以 side=-1／side=+1 建立獨立 skin chart；兩者共用 profile 與 evaluator，但 stance、center、medial sign、posterior relief 與上端接合條件依 side 計算。不可用單一中心對稱 mesh 事後鏡射，除非逐點證明鏡射後仍符合來源 side-specific terms。
 - `silk_geometry_prepare_arch_offsets` 必須在任何依賴它的腿部 mesh job 之前完成。它由 inner saddle rails/floor 的 contour 推導查表偏移，不是從任意 smooth mesh 產生的視覺修飾；輸入幾何未完成、排序失敗或 lookup 非 finite 時，腿部建置應失敗。
@@ -255,7 +255,7 @@ x 必須先 clamp 到 profile domain；不 extrapolate。h_i≤0、非 finite la
 - `silk_geometry_sample_leg_section_point` 反求指定 body-local height 的曲面截點，供 radial collider table、裙撐截面等消費者使用。呼叫端必須接受來源最多六輪的 iteration 限制；六輪後仍不符高度誤差時記錄 fallback／驗收差異，不可默默增加迭代輪數。
 - Skin normals 由三角形 area-weighted accumulation 產生；週期 U seam、saddle seam 的 normal closure 是 render continuity，不是物理焊接。位置、index、UV、normal seam 和物理 stitch identity 必須各自維護。
 
-### 3.9.3 褲襪雙腿部：兩個 leg charts 與皮膚支撐的分離
+#### 3.9.3 褲襪雙腿部：兩個 leg charts 與皮膚支撐的分離
 
 - 每側有獨立 skin mesh 與 hosiery mesh。兩者可使用相同 U/V 參數域，但幾何並不相同：skin 使用 `legPoint`，hosiery 下段使用固定 garment gap 的 `legPoint`，上段使用 `tightsSupport` 的法線偏移與前側／brief overlap 修正。
 - Hosiery chart 的固定拓樸為 U=128、V=140，每腿 `(U+1)(V+1)=18,189` 個 chart vertices；兩腿合計 36,378。這個數量不包括任何未來 foot chart，也不應把 rise bridge 的新 vertex count 混入每腿規則網格的計數。
@@ -264,7 +264,7 @@ x 必須先 clamp 到 profile domain；不 extrapolate。h_i≤0、非 finite la
 - 每個 hosiery vertex 保存 rest position、base/current position、rest wale、stretch scalar 與 rise weave 等各自的資料。`restWale` 是初始材料方向，`riseWeave` 是跨胯下連續材料 chart；兩者不是碰撞法線，也不是 rise stitch ID。
 - 本專案 no-tear/no-hole。原始 tear mask、hole list、damage gradient、frayed yarn 與 repair state 不建立；但完整 stocking coverage、拉伸回應、opaque/transparent depth ordering 與 intact-yarn shadow 不得因此省略。
 
-### 3.9.4 胯下襠底、褲襪骨盆部與跨 chart rise
+#### 3.9.4 胯下襠底、褲襪骨盆部與跨 chart rise
 
 - `tightsForm` 在較低高度取 `saddleRail`，較高高度取 `pelvicSurface`；`tightsSupport` 對此連續支撐面做有限差分與 layer offset。褲襪骨盆部因此是左右 chart 上段加上共同 rise bridge 的連續衣料，不是另造一個覆蓋在腹部的圓柱片。
 - `saddleRail` 由左右 legPoint 的內側邊界提供 rails；`saddleCrown` 依 rail tangent 與 section normal 建立橫跨胯下的弧度；`saddleSection` 再保存 rails、width、bow、normal 與淺 relief。`acrossSaddle` 不能改成單純線性 lerp，否則襠底會成為平面或尖 V 形。
@@ -273,7 +273,7 @@ x 必須先 clamp 到 profile domain；不 extrapolate。h_i≤0、非 finite la
 - `riseStitches` 的 canonical identity、render vertex identity、UV chart identity、normal-sharing membership 必須分離。相同位置不代表應刪除重複 vertex；若直接 weld vertices，會破壞左右 chart 的 UV、material mapping 與 index ownership。
 - joined rise normal 依所有 incident triangle 的未正規化 cross products 累加後才 normalize，再複製到全部 chart copies。若更新 pose 或 particle position，必須在所有相關 copy 更新後重新計算 canonical normal；不能先各自計算後用平均 unit normal 取代 area-weighted sum。
 
-### 3.9.5 內褲 panel、襠底縫合與 binding
+#### 3.9.5 內褲 panel、襠底縫合與 binding
 
 - `modalBriefs` 是獨立 opaque inner garment，不併入 body skin，也不是 hosiery mesh 的替代物。它由左右 panel、中央 joins、saddle seam、under-seat region、waist/leg-opening binding 組成；各 panel 的 index/winding、UV 與 normal ownership 獨立。
 - 兩側 panel 依 leg-opening cut height 與 brief waist profile 建立 64 個高度 rows。下段用 `fittedTriangle` 從相應 skin triangle 取得 barycentric position/normal，再沿局部 normal 加 ease；上段改從 pelvic surface 取樣。不得把整片 briefs 只投影到一個簡化 pelvis ellipse。
@@ -281,7 +281,7 @@ x 必須先 clamp 到 profile domain；不 extrapolate。h_i≤0、非 finite la
 - 左右 panel 透過 saddle stations、sew rows 與中央 binding 連接。binding 需由局部 normal/chord/inward frame 產生 turned edge profile；panel seam normal smoothing 的 spatial neighborhood 是 render normal 修飾，不應寫入物理 stitch graph。
 - Briefs 必須維持 opaque depth coverage，並出現在最近命中遮擋集合中。它也參與 `dressHull` 的 skirt liner 建置；但原始 hosiery drag solver 沒有逐粒子對 modalBriefs triangle 執行獨立 mesh projection，不能在移植規格中宣稱已有這種碰撞。
 
-### 3.9.6 幾何區域的建置與消費關係
+#### 3.9.6 幾何區域的建置與消費關係
 
 | 幾何區域 | CPU 建置／狀態 | 主要消費者 | 不可混淆的邊界 |
 |---|---|---|---|
@@ -294,7 +294,7 @@ x 必須先 clamp 到 profile domain；不 extrapolate。h_i≤0、非 finite la
 | modalBriefs | panel/saddle/binding mesh | opaque draw、picking blocker、dressHull liners | 無專屬 hosiery particle collider |
 | skirt hull | polar support/contact/hanging fields | fitted skirt、stocking-to-skirt contact | 不是 body collider 或 hosiery-vs-briefs solver |
 
-## 3.10 Collision proxy 分層與實際接觸邊界
+### 3.10 Collision proxy 分層與實際接觸邊界
 
 幾何 mesh、pickable surface 與 solver collider 是不同概念。native 不應因某物件能被 ray hit，就假定它一定參與粒子碰撞；也不應因 GPU shader 能讀取 vertex buffer，就假定該 mesh 已成為物理 authoritative state。
 
@@ -875,7 +875,7 @@ GPU-only deformed geometry 也會改變 picking：HTML raycaster 對實際 defor
 GPU solver 驗收須以相同 initial state、input event、fixed dt 與 substep 次數比較 CPU/GPU：逐 step 比較每 particle position／velocity、patch weight、collision touched flags、own／peer clearance、face sample corrections、stitch copies、contact grid、skirt nodes、render normals／vertices。報告 max／RMS error、最大碰撞穿透、anchor drift、no-tear invariants、視覺 pixel difference；另記 CPU simulation time、CPU submission time、GPU timestamp、readback latency、present interval 與 GPU memory footprint。只有 correctness threshold 通過且 end-to-end frame cost 實際下降，才可稱為採納的最佳化；單一 kernel timestamp 下降不代表整體收益。
 
 
-### 7.11.7 解剖／衣物區域到 GPU resource 的對應
+#### 7.11.7 解剖／衣物區域到 GPU resource 的對應
 
 本節只定義候選 resource mapping；凡標為 foundation reference 的 stride、entrypoint 或 HLSL 結構都不是 native-d3d11-dev 已驗證 ABI。
 
@@ -890,7 +890,7 @@ GPU solver 驗收須以相同 initial state、input event、fixed dt 與 substep
 
 靜態幾何、solver state、collision proxy 與 rendering-derived attributes 要分別記錄 owner。render vertex buffer 可以讀 particle state，但不能因為共享一個 D3D buffer 就把 skin、hosiery、briefs、saddle 與 skirt 的邏輯生命週期合併。
 
-### 7.11.8 GPU collision passes 的區域分流與同步
+#### 7.11.8 GPU collision passes 的區域分流與同步
 
 候選 compute schedule 應依 patch type 與 region ownership 分開，不可將全部可見 surfaces 當成同一 collider array：
 
@@ -903,7 +903,7 @@ GPU solver 驗收須以相同 initial state、input event、fixed dt 與 substep
 
 GPU compute 不能直接讀取 `modalBriefs` 的 mesh 並視為原始碰撞行為；除非新增專門 briefs collision algorithm、資料布局、兩面/單面規則、法線與摩擦模型，並以 CPU 對照驗證。這一點同樣適用於未來 foot/head/upper-garment placeholders。
 
-### 7.11.9 Non-tear pose、reflex 與 rebound 的 GPU ownership
+#### 7.11.9 Non-tear pose、reflex 與 rebound 的 GPU ownership
 
 - **CPU baseline。** 在 GPU solver 尚未通過逐 fixed-step 對照前，CPU 同時擁有 reflex scalar state、pose amount、skin/stocking rest/current state、collider row centers、contact deposit 與 skirt solver；GPU 只負責 render、shadow 與已驗證的 derived shading。這是最容易維持來源語意的初始方案。
 - **完整 GPU dynamic-state candidate。** 若要進一步侵略性遷移，pose/reflex amount 可由 CPU fixed-step input 轉成 per-leg constants，但 GPU pose pass 必須一次更新該 pose 所影響的 skin positions、hosiery rest/current positions、collider centers 與相關 bounds；後續 stocking solver、collision、stitch-copy、strain、contact、skirt 與 render passes 使用同一 authoritative GPU state。
