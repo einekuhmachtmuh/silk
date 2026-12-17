@@ -1452,6 +1452,48 @@ static int silk_test_geometry_briefs_surface(void)
 		-edge_angle, -1, 1.0f, &last));
 	SILK_TEST_CHECK(last.y > first.y + 0.1f);
 
+	/*
+	 * At the back-side opening endpoint, courseAtHeight inverts the cut
+	 * height to saddle-start row 114. At t=0 the ease is 0.0102 and the
+	 * distance-gated recess/fold terms are zero, so the fitted result is
+	 * the corresponding skin vertex plus its welded normal offset.
+	 */
+	{
+		const size_t stride = (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u;
+		const size_t row = (size_t)SILK_GEOMETRY_LEG_SADDLE_START_ROW;
+		const size_t column = 7u * (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS / 8u;
+		const size_t vertex_index = row * stride + column;
+		SilkVec3 expected = left_skin.positions[vertex_index];
+		SilkVec3 normal = left_skin.normals[vertex_index];
+		double fade_parameter = (fabs((double)expected.x) - 0.0001) / (0.026 - 0.0001);
+		double fade;
+		double normal_length;
+		double normal_x;
+		double normal_y;
+		double normal_z;
+
+		fade_parameter = fmin(1.0, fmax(0.0, fade_parameter));
+		fade = fade_parameter * fade_parameter * (3.0 - 2.0 * fade_parameter);
+		normal_x = (double)normal.x * fade;
+		normal_y = (double)normal.y;
+		normal_z = (double)normal.z;
+		normal_length = sqrt(
+			normal_x * normal_x + normal_y * normal_y + normal_z * normal_z);
+		SILK_TEST_CHECK(isfinite(normal_length));
+		if (normal_length > 0.0)
+		{
+			normal_x /= normal_length;
+			normal_y /= normal_length;
+			normal_z /= normal_length;
+		}
+		expected.x = (float)((double)expected.x + normal_x * 0.0102);
+		expected.y = (float)((double)expected.y + normal_y * 0.0102);
+		expected.z = (float)((double)expected.z + normal_z * 0.0102);
+		SILK_TEST_CHECK(silk_test_near(first.x, expected.x, 5.0e-6f));
+		SILK_TEST_CHECK(silk_test_near(first.y, expected.y, 5.0e-6f));
+		SILK_TEST_CHECK(silk_test_near(first.z, expected.z, 5.0e-6f));
+	}
+
 	result = preserved;
 	SILK_TEST_CHECK(!silk_geometry_sample_briefs_surface(
 		NULL, &course_map, &left_skin, &right_skin, 0.0f, -1, 0.5f, &result));
