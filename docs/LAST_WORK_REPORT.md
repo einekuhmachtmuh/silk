@@ -1,55 +1,62 @@
-# 工作報告：Release -O3 與 hosiery tightsSupport 前置 evaluator
+# 本次工作報告
 
 日期：2026-12-18  
-目標分支：native-d3d11-dev  
-本次開工前 HEAD：`2c6ca43ab5c57fe95bb0b11cda69f7e4c7852a39`  
-程式提交：`67c6e201508e7ff9faa308346252dc68376c2903`（build／geometry）、`652208822320ec16dab37f94aec170a99183a2f2`（tests）  
-文件提交：`137ccf4cd9a11050e7a231e7df80e8f93f1a000d`
+Repository：`einekuhmachtmuh/silk`  
+Branch：`native-d3d11-dev`  
+開工前 HEAD：`a18541f965cde4cc62c0a20e09b1073aff4e5fa1`
 
-## 1. 規格與工作基線
+## 1. 開工基線
 
-已依 `docs/WORK_PROMPT.txt` 的順序閱讀 WORK_PROMPT、前次 LAST_WORK_REPORT、完整 WORK_STATUS、人工 `tests/debug.log` 與 `tests/compile.log`，再核對本 branch 的 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、NAMING_CONVENTIONS、Markdown／LaTeX 規則及 `silk.html` 原始碼。沒有將 foundation branch 的 native C/HLSL 當成 dev branch 現有實作，也未從該分支複製程式碼。
+依 `docs/WORK_PROMPT.txt` 規定順序完整讀取 WORK_PROMPT、LAST_WORK_REPORT、WORK_STATUS、人工 `tests/debug.log)、`tests/compile.log)，再讀取 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、命名與 Markdown／LaTeX 規則，並核對本 branch 的 `silk.html`。
 
-開工時最新人工紀錄為：`tests/compile.log` 的 `make clean test` 顯示 1259 assertions PASS，另有 debug／release package 與 PE import audit 記錄；`tests/debug.log` 記錄 Feature Level 11_1、637 frames 與正常 renderer／window cleanup。`renderer.clear_present` 平均 16.4574 ms 是該局部 CPU timing scope，不是完整 frame time、GPU time 或 FPS。這些 log 均早於本次修改，不能當成這次的驗證結果。
+開工時最新人工 `tests/compile.log` 記錄：
+- `make clean test`：1291 assertions PASS，test compile 使用 `-O3)。
+- `scripts/build.sh debug)：Debug application 使用 `-O0 -g3)，test 使用 `-O2)，並完成 build/package 與 PE import audit。
+- `scripts/build.sh release)：application 與 tests 使用 `-O3)，並完成 build/package 與 PE import audit。
+- PE import audit 未發現 MSYS2／MinGW runtime DLL imports；其後執行 clean。
 
-## 2. Release GCC optimization
+開工時最新人工 `tests/debug.log` 記錄 D3D11 Feature Level 11_1、653 frames 及正常 renderer/window cleanup。其 `renderer.clear_present` CPU scope 平均 16.5327 ms 只代表該局部 scope，不是完整 frame time、GPU time 或 FPS。
 
-`scripts/build.sh release` 明確傳入 `OPT_LEVEL=-O3` 與 `TEST_OPT_LEVEL=-O3`；Makefile 以這兩個變數組合 application `CFLAGS` 與 test `TEST_CFLAGS`。Debug application 使用 `-O0 -g3`；Debug test 維持 `-O2`。因此 Release 的 application 與 regression test compile path 均設定為 `-O3`，而不只是其中一個 target。
+上述人工 logs 是本次修改前的最新測試基線；本次沒有修改它們，也不能把它們解讀成涵蓋本次新增 code。
 
-沒有加入 `-Ofast`、`-ffast-math`、`-ffinite-math-only` 或其他放寬浮點語意的旗標。`-O3` 是 compiler optimization setting，不構成效能改善證據；仍須以 regression tests、逐步數值對照及 end-to-end profiling 驗證。
+## 2. 實作內容
 
-## 3. `tightsSupport` scalar evaluator
+以本 branch `silk.html` 的 `tightsGeometry`、`grid`、`closeNormalSeam`、`createLeg` 與 `restWale` 為行為來源，並核對 SILK_REF §14.4.1–14.4.3。沒有從 `native-d3d11-foundation` 複製任何 C/HLSL。
 
-核對本 branch `silk.html` 的 `tightsForm`、`tightsSupport`、`saddleRail`、`saddleNormal`、`briefWaist`、`inguinalRecess` 與 `pelvicSurface`，並對照 SILK_REF §14.4.1。新增 `silk_geometry_sample_tights_support`：
+新增：
+- `SilkStockingMesh)：獨立 hosiery rest-chart owner。
+- `silk_geometry_build_stocking_mesh)：依 side 建立單側 hosiery chart。
+- `silk_geometry_destroy_stocking_mesh)：釋放該 owner 並清零結構。
 
-- torso height 以下透過 side-aware `saddleRail` mapping 取樣 `legPoint`；torso height 以上透過 `torsoSection`／`pelvicSurface` 取樣骨盆面。
-- across tangent 使用 `theta±0.002`；up tangent 使用 `y±0.001`；normal 依 `-side * cross(across,up)`。
-- 保留 bifurcation seam 對 `saddleNormal` 的混合、normal.x lateral fade、anterior normal blending、overBrief offset、inguinal recess 與中央 shallow recess 的原始次序。
-- API 要求 profile、arch lookup、course map 已初始化，theta 位於 [-π,π]，side 為 -1 或 +1，y 位於 [2.94,4.015]；失敗時不部分覆寫 result。
+每側使用 U=128、V=140，建立 18,189 個 vertices。保留 source saddle cut 與 winding，每側建立 102,528 個 indices。頂點位置依來源條件分流：course height 低於 2.94 使用 `legPoint` 並傳入 gap=0.004；saddle angular cut 上段頂點保持零位置；其餘位置由 `tightsSupport` 取樣。完成 area-weighted normals、週期 normal seam、side-specific saddle normal、bounds、同 column 相鄰 row 的 restWale，以及零初始化 stretch。
 
-這是 scalar support position evaluator，不會建立 vertex／UV／index、mesh normals／bounds、完整 `tightsGeometry`、8-band rise bridge 或 canonical stitch topology。
+新增 regression fixtures 覆蓋兩側 counts、winding、saddle omissions、UV、下段 gap、上段 support、cut vertices／normals、normal／wale finite-unit-or-zero、stretch、bounds、index range 與 owner destruction。
 
-## 4. Regression fixtures 與文件同步
+程式提交：
+- `6bb461c1c6ce00533ca03099b61e083647f4a71b)：builder、owner type、tests。
+- `32875d8a35cfcee8b095621eca73c08993aca6c8)：將共用 normal finalizer 改名為 `silk_geometry_finalize_leg_chart_normals`，使 helper scope 同時涵蓋 skin 與 hosiery charts。
 
-`tests/math_test.c` 新增左右兩側上段 pelvic support reference comparison、lower saddle 與 seam-region finite checks，以及 invalid dependencies、domain、side、NaN、NULL output 和 output-preservation fixtures。測試已登錄至 `main`，但本次沒有執行。
+文件同步更新 IMPLEMENT_DETAIL §3.4／§3.9.3、IMPLEMENT_PLAN Stage 2、SILK_REF §12.2、WORK_STATUS 與本報告。未新增重複公式表，亦未重排既有主章節。
 
-同步更新 IMPLEMENT_PLAN §8.2／Stage 2、IMPLEMENT_DETAIL §3.4／§10、SILK_REF §12.2／§14.3.2、WORK_STATUS 與本報告。保留既有章節順序；Plan 只記錄階段與最佳化政策，函式細節留在 Detail，原始演算法索引留在 SILK_REF。
+## 3. 尚未完成的範圍
 
-Source references:
+本次只完成左右兩側基本 hosiery rest charts，不包含：
+- 八條 rise bridge bands 及 bridge topology。
+- canonical stitch representatives、copies、adjacency、incident faces 與 joined normals。
+- restWeave／riseWeave、solver current/base positions、baseSkin／baseCloth。
+- pelvic saddle、briefs、skirt hull/rest geometry、colliders、scene builder。
+- renderer、HLSL、CSO、textures、GPU solver 或 interaction integration。
 
-- [本 branch hosiery／pelvis 原始碼](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39104-L39886)
-- [SILK_REF §14.4.1](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/SILK_REF.md#L975-L1005)
-- [新 C evaluator](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c#L1502-L1825)
-- [新增 regression fixtures](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/math_test.c#L686-L866)
+因此不可稱為完整 `tightsGeometry`、完整 stocking 或整個 Stage 2 完成。
 
-## 5. 驗證限制
+## 4. 驗證與限制
 
-本次完成 GitHub source readback 與靜態 diff／章節比對，但沒有可用本機 checkout／MSYS2 UCRT64 環境，因此沒有執行 GCC／Clang、`make clean test`、ASan／UBSan、`scripts/build.sh debug`／`release`／`clean`、PE import audit 或 Windows D3D11 runtime。不能宣稱新增 evaluator 編譯成功、tests PASS，或 `-O3` Release 實際建置完成。既有 compile.log 的 1259 assertions PASS 僅屬修改前人工基線；未修改 `tests/compile.log` 或 `tests/debug.log`。
+已完成 GitHub API source readback，確認新增 header／implementation／test registration 與文件索引均位於目標 branch。共用 normal finalizer 的更名也已回讀確認。
 
-本次沒有修改 `silk.html`、renderer、HLSL、shader、CSO、textures 或其他 assets；沒有做 shader optimization，因此沒有觸發 D3D_11_1_OPT_GUIDE 的 shader optimization gate。
+本次執行容器無法解析 github.com；`git clone` 回報 `Could not resolve host: github.com`，因此沒有取得本機工作樹。沒有執行 GCC／Clang、`make clean test`、ASan／UBSan、MSYS2 UCRT64 debug／release／clean、PE import audit 或 Windows D3D11 runtime。新增 regression fixtures 已寫入但未跑；開工前的 1291 assertions PASS 只能作為修改前基線，不能當成本次 code 的測試結果。
 
-## 6. 尚未完成與下一步
+未修改人工 compile/debug logs。未修改 Makefile／build script，因測試與 application source 已由既有 build graph 編譯 `src/geometry.c)，本次不新增 translation unit。沒有 HLSL 工作，故未進行 shader optimization。
 
-尚未實作每腿 hosiery chart positions／UV／indices、saddle face omission、8-band rise bridge、canonical rise stitch identities／copies／adjacency／incident faces、joined normals、restWale／riseWeave／stretch attributes，以及 pelvic saddle、briefs、skirt、colliders、scene integration。
+## 5. 下一步
 
-下一步先在 MSYS2 UCRT64 驗證 Release 的 application 與 test compile commands 均使用 `-O3`，並執行 `make clean test`、Debug／Release／clean 與 PE import audit；通過後再按 IMPLEMENT_DETAIL §3.4 建立每腿 hosiery chart 與 rise bridge。
+先在可用 host／MSYS2 UCRT64 環境對最新 branch 執行 `make clean test)、`scripts/build.sh debug`、`release)、`clean` 與 PE import audit，核實新增 fixtures。通過後依 HTML／SILK_REF 建立八條 rise bridge bands、canonical stitch graph、adjacency／incident faces 與 joined normals；再實作 pelvic saddle、briefs、skirt hull、colliders 及 scene completeness gate。

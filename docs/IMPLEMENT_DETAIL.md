@@ -252,16 +252,17 @@ scalar evaluators 的輸入必須 finite；腿側別只接受 -1 或 +1；torso 
 - 完整 mesh builders 須依各自 attribute contract 計算 bounds／normals；未被任何 triangle 引用的 vertex normal 保持零。
 - 任何 append/allocation failure 都向 scene builder 回傳狀態；不可只寫 log 後繼續使用不完整 arrays。
 
-### 3.4 `silk_geometry_build_stocking`／`silk_geometry_build_rise_bridge`
+### 3.4 `silk_geometry_build_stocking_mesh`／`silk_geometry_build_rise_bridge`
 
-目前已落地兩個 hosiery scalar 前置 evaluator，尚未建立完整 hosiery mesh：
+目前已落地 hosiery 的 course／support scalar evaluator，以及每側獨立的 rest-chart builder；完整 rise bridge 與 canonical stitch graph 尚未建立：
 
-- `SilkTightsCourseMap` 保存 36 個 leg-opening Hermite slopes；`silk_geometry_prepare_tights_course_map` 依來源 landmarks 建立 slopes，並將週期曲線首尾 tangent 設為零。`silk_geometry_sample_tights_course` 重用唯讀 map，依序執行 side-aware `legAzimuth`、`courseOffset`、`courseHeight`、`riseHeight`，回傳幾何角度、course offset 及 model-space height。
-- `silk_geometry_sample_tights_support` 依 `tightsForm`／`tightsSupport` 的 source order 取樣：torso height 以下由 side-aware `saddleRail`／`legPoint` 形成支撐點；其上由 `torsoSection`／`pelvicSurface` 形成骨盆支撐面。Across tangent 固定使用 `theta±0.002`，up tangent 固定使用 `y±0.001`，normal 依 `-side * cross(across,up)` 建立；再依 bifurcation seam／saddle normal、lateral x fade、anterior blend、overBrief offset、inguinal recess 與中央 shallow recess 的順序修正。輸入 theta 限於 [-π,π]、y 限於 [2.94,4.015]、side 僅接受 -1／+1，且 profile、arch lookup、course map 必須初始化；失敗時不改寫 output。
-- 這兩個 API 只提供 course／height mapping 與 support position；不建立 vertex、UV、indices、mesh normals、bounds、完整 `tightsGeometry` 或 `riseStitches`。它們也不代表 pelvic saddle、briefs、rest wale、rise weave 或 canonical stitch graph 已移植。
-- 後續每腿 chart 使用 U=128、V=140；下段仍呼叫 `legPoint(..., gap=0.004)`，上段呼叫 `tightsSupport`。保留 saddle cut 與有效 face，再以 8 bridge bands 連接左右 UV charts。左右 chart 的 coincident rest positions 不代表 vertex indices 相同。
-- 建立 rise stitch identities 時量化 coincident rest positions，保存 representative chart copies、adjacency、incident faces；position identity 與 UV/render vertex identity 分離。joined normal 依 incident face cross products 累加，更新代表點必須同步寫入所有 copies。
-- 建立 rest wale、rise weave 等每 vertex attributes；C/HLSL 格式與 stride 由靜態 assert 驗證。
+- `SilkTightsCourseMap` 保存 36 個 leg-opening Hermite slopes；`silk_geometry_prepare_tights_course_map` 依來源 landmarks 建立 slopes，並將週期曲線首尾 tangent 設為零。`silk_geometry_sample_tights_course` 重用唯讀 map，依序執行 side-aware `legAzimuth`、`courseOffset`、`courseHeight`、`riseHeight`，回傳角度、course offset 及 model-space height。
+- `silk_geometry_sample_tights_support` 依 `tightsForm`／`tightsSupport` 的 source order 取樣：torso height 以下由 side-aware `saddleRail`／`legPoint` 形成支撐點；其上由 `torsoSection`／`pelvicSurface` 形成骨盆支撐面。有限差分、seam／saddle normal、lateral fade、anterior blend、overBrief offset 與 recess 的次序保持來源順序。
+- `SilkStockingMesh`、`silk_geometry_build_stocking_mesh` 與 `silk_geometry_destroy_stocking_mesh` 現在建立及釋放單側 hosiery rest chart。左右側各自建立 U=128、V=140 的 chart，每側 18,189 個 vertices；依來源 saddle cut 保留 17,088 個 cells，建立 102,528 個 indices。這些計數不含 rise bridge 額外建立的 vertices／indices。
+- 每個 chart vertex 依來源分支選擇下段 `legPoint(..., gap=0.004)`、saddle cut 的零位置，或上段 `tightsSupport`。Index winding 仍為來源的兩個三角形順序；法線使用 area-weighted face cross products，並套用週期 normal seam 及 side-specific saddle normal 修正。
+- `SilkStockingMesh` 目前擁有 `rest_positions`、`rest_normals`、`rest_wale`、UV、初始為零的 `stretch`、indices 與 bounding sphere。Rest wale 由同一 U column 的相鄰 V rows 差向量單位化而得；zero-length tangent 保持零。這個 owner 尚不包含 solver 的 current/base position、`baseSkin`／`baseCloth` 副本或 GPU resources，這些仍屬後續 scene／solver／renderer 工作。
+- 這個 API 只建立每側基本 chart，不建立八條 rise bridge bands、`riseStitches`、canonical representatives、adjacency、incident-face lists 或跨 chart joined normals；也不代表完整 `tightsGeometry`、pelvic saddle、briefs、rest weave 或 renderer integration 已完成。
+- 下一步須先建立兩側 chart 之間的八條 bridge bands，再按 rest-position 量化建立 canonical stitch identities，分開保存 UV/render vertex copies、adjacency 與 incident faces，最後才可計算 joined normals。不得以直接 weld vertices 取代這些關係。
 
 ### 3.5 `silk_geometry_build_briefs`／`silk_geometry_build_skirt`
 
@@ -331,7 +332,8 @@ x 必須先 clamp 到 profile domain；不 extrapolate。h_i≤0、非 finite la
 - Hosiery chart 的固定拓樸為 U=128、V=140，每腿 `(U+1)(V+1)=18,189` 個 chart vertices；兩腿合計 36,378。這個數量不包括任何未來 foot chart，也不應把 rise bridge 的新 vertex count 混入每腿規則網格的計數。
 - `courseOffset`、`courseHeight`、`riseHeight` 將襪身 row 對齊 leg-opening cut、saddle course 與 tights top。計算時必須先轉換 side-aware azimuth，再取對應 offset；不可把左右腿共用一份未轉換的 theta lookup。
 - `tightsSupport` 以 theta 與 y 的有限差分建立 across/up tangent，再形成 side-aware normal；接近 bifurcation 時依 saddle normal 混合，接著處理 normal.x 淡入、anterior normal blend、overBrief offset 與 inguinal recess。此順序是幾何定義的一部分，不得以固定 radial normal 取代。
-- 每個 hosiery vertex 保存 rest position、base/current position、rest wale、stretch scalar 與 rise weave 等各自的資料。`restWale` 是初始材料方向，`riseWeave` 是跨胯下連續材料 chart；兩者不是碰撞法線，也不是 rise stitch ID。
+- 每個 hosiery vertex 保存 rest position、base/current position、rest wale、stretch scalar 與 rise weave 等各自的資料。
+- 目前 `SilkStockingMesh` 只負責建立 rest chart、rest normal／wale、UV 與零初始化 stretch；solver 的 current state、baseSkin／baseCloth copies 及 riseWeave 仍待各自的 scene／solver／material owner 建立，不可由 rest-chart builder 的完成推定為已存在。`restWale` 是初始材料方向，`riseWeave` 是跨胯下連續材料 chart；兩者不是碰撞法線，也不是 rise stitch ID。
 - 本專案 no-tear/no-hole。原始 tear mask、hole list、damage gradient、frayed yarn 與 repair state 不建立；但完整 stocking coverage、拉伸回應、opaque/transparent depth ordering 與 intact-yarn shadow 不得因此省略。
 
 #### 3.9.4 胯下襠底、褲襪骨盆部與跨 chart rise

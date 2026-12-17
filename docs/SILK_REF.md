@@ -701,14 +701,15 @@ native 可以將 particle／patch update、裙布 PBD、normal reduction 或 pic
 
 ### 12.2 本 branch native implementation（native-d3d11-dev）
 
-- [Geometry API／mesh data contract](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.h)：scalar evaluators、arch lookup、prepared hosiery course map 與 leg skin chart mesh owner。
-- [Geometry implementation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c)：profile-driven scalar fields、legPoint／legSectionPoint、course-map preparation／sampling 與 partial leg skin chart builder。
-- [Hosiery course map preparation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c#L1411-L1431)：一次建立 leg-opening Hermite slopes。
-- [Hosiery UV-to-course evaluator](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c#L1433-L1500)：side-aware legAzimuth、courseOffset、courseHeight 與 riseHeight。
+- [Geometry API／mesh data contract](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.h)：scalar evaluators、arch lookup、prepared hosiery course map、leg skin chart 與 `SilkStockingMesh` rest-chart owners。
+- [Geometry implementation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c)：profile-driven scalar fields、legPoint／legSectionPoint、hosiery course／support evaluators、leg skin chart 與 per-side hosiery rest-chart builder。
+- [Hosiery course map preparation／UV-to-course evaluator](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c#L1411-L1500)：一次建立 leg-opening Hermite slopes，並重用 side-aware course／rise-height mapping。
 - [Hosiery tightsSupport evaluator](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c#L1502-L1825)：saddleRail／pelvicSurface、finite-difference normal、seam、anterior、overBrief 與 inguinal-recess source order。
-- [Math／profile／geometry regression tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/math_test.c)：數值、topology、UV、normal seam、bounds、course mapping 與 output ownership fixtures。
+- [Per-side hosiery rest-chart builder](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c#L2263-L2504)：每側 18,189 vertices、102,528 indices、source saddle cut、rest wale、normal seam 與 bounds；不包含 rise bridge。
+- [Hosiery mesh destruction／owner release](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c#L2247)：釋放 stocking rest-chart owner 並清零結構。
+- [Math／profile／geometry regression tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/math_test.c)：數值、skin／hosiery topology、UV、normal seam、rest wale、bounds、course mapping 與 output ownership fixtures；本次新增的 hosiery builder fixtures 尚未重跑。
 
-以上是本 branch 目前存在的 native code。course-map evaluator 提供每個 hosiery chart vertex 的角度／高度映射；`tightsSupport` evaluator 提供 source-ordered scalar support position。兩者均不代表完整 `tightsGeometry` mesh、rise bridge 或 canonical stitch graph 已移植。函式／module 尚未出現在此清單中者，不可從 foundation 參考碼推定為已移植。
+目前 native code 已可分別建立左右 hosiery base charts，但八條 rise bridge bands、canonical stitch representatives／adjacency／incident faces／joined normals，以及完整 `tightsGeometry` scene integration 仍未實作。函式／module 尚未出現在此清單者，不可從 foundation 參考碼推定為已移植。
 
 ### 12.3 native-d3d11-foundation native source（reference only）
 
