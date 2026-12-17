@@ -89,3 +89,15 @@ WORK STATUS
 - 將 minimize wait 從 `WaitMessage` 改為 `MsgWaitForMultipleObjectsEx(..., MWMO_INPUTAVAILABLE)`，並保留 wake 後重設 QPC 的行為，降低 queue 已有訊息時的等待風險。
 - 同步更新 `IMPLEMENT_PLAN.md` §11／Stage 1 acceptance 與 `IMPLEMENT_DETAIL.md` §§1.1、1.3、2.1、2.3、8、8.2.2，明確界定 inherited stderr、fallback log、renderer-before-HWND teardown 與 minimized wait 契約。
 - 尚未執行 MinGW UCRT64 compile/link、PE import audit、Windows close/minimize runtime test 或實際檢查使用者指定的 `E:\\...` 檔案；目前只完成 GitHub source update 與後續靜態讀回，不能宣稱已在 Windows 執行驗證。
+
+
+## 2026-12-17：Session-start log gate 與 Stage 2 math/profile slice
+
+- 檢查原始 `docs/WORK_PROMPT.txt`：原本僅要求工作前閱讀 `LAST_WORK_REPORT.md`，沒有強制先讀 `tests/debug.log` 或 `tests/compile.log`。已加入明確讀取順序與證據規則：兩份 log 均為每次工作開始前必讀；缺檔、截斷、branch/source 對應不明時不得推定通過；提示詞提供的舊輸出必須標示 provenance，不能冒稱本次重跑。
+- 讀取 `tests/debug.log`：現有紀錄顯示一次 Feature Level 11_1 D3D11 啟動、853 frames、renderer 清理後 DestroyWindow、單次 shutdown summary。該次 inherited stderr redirect 被保留，因此 fallback log 未開啟。CPU 計時 scope 僅為 `renderer.clear_present`，不可解讀成完整 frame time 或 FPS。
+- 原 branch 沒有 `tests/compile.log`。依使用者本次提供的 gcc command、link/package 與 PE import 輸出建立此檔，並在檔首標示為 user-provided historical record、非本次執行。紀錄中的 import audit 結果為未發現 MSYS2／MinGW runtime DLL；該舊輸出只對應當時列出的四個 C translation units，不能證明本次新增程式已在 UCRT64 編譯。
+- Stage 2 首個切片新增 `src/silk_types.h`、`src/silk_math.h`、`src/math.c`、`src/geometry.h`、`src/geometry.c`：實作 finite validation、clamp、smoothstep、Gaussian weight、Vec3 dot/cross/normalize，以及 row-major 多欄位 shape-preserving Hermite curve slope build/sample。斜率輸出採 temporary buffer，無效輸入不會留下部分結果；sample 的失敗路徑不寫入輸出。
+- 新增 `tests/math_test.c`，覆蓋 scalar/vector edge cases、zero vector、large vector normalization、multi-column interpolation、turning point、domain clamp 與 invalid input。GCC 本機測試、AddressSanitizer/UndefinedBehaviorSanitizer、Clang 測試均各通過 250 assertions；另以 Makefile 的 `test` target 本機重跑通過。這些是目前 Linux host 測試，不是 UCRT64 或 Windows 測試。
+- 更新 Makefile 把 math/geometry 納入 application objects，新增 test target，將 `-lm` 納入連結；更新 `scripts/build.sh` 讓 debug/release 在 package 與 PE verify 前執行 regression test。保留既有 UCRT64 toolchain 檢查與 PE import audit。
+- 更新 `IMPLEMENT_DETAIL.md` §3.1，記錄 `SilkCurveView` row-major layout、借用資料生命週期及錯誤／輸出原子性；更新 `IMPLEMENT_PLAN.md` Stage 2 acceptance，加入 math/profile regression。不重複搬入 SILK_REF 的公式表。
+- 尚未執行本分支最新 source 的 MSYS2 UCRT64 debug/release build、PE import audit、Windows D3D runtime、scene geometry、shader compilation、WARP、視覺比對或 benchmark。Stage 2 僅完成數學/profile foundation slice，沒有宣稱完整 geometry 或 renderer 已實作。
