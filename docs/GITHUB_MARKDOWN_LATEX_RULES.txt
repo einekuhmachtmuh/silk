@@ -1,7 +1,7 @@
 GITHUB MARKDOWN MATHEMATICAL EXPRESSIONS RULES
 GitHub Markdown 數學表達式與 LaTeX 語法查核規則
 
-查核日期：2026-12-16
+查核日期：2026-12-17
 文件用途：供檢查本 repository 的 Markdown 文件是否使用 GitHub 官方文件列出的數學表達式語法，並額外遵守本專案的單行 display-math 約束。
 本檔是 UTF-8 純文字規則檔；以下語法範例是要寫入 .md 文件的內容，不是本 .txt 檔自身的排版要求。
 
@@ -96,3 +96,18 @@ https://blog.github.com/news-insights/product-news/math-support-in-markdown/
 6. 幾何插值、平均及累積使用有限求和與權重；三角形內點使用 barycentric weights。
 7. 每個符號第一次出現時須交代意義、索引範圍及適用條件；涉及退化情況時明確寫出 fallback，不能默認除數非零。
 8. 公式只保留解釋演算法或支撐推論所需的部分；不以形式化符號重複正文已清楚表達的內容。
+
+八、禁止使用 \\operatorname（專案數學表述規範）
+
+1. Repository Markdown 的數學公式禁止使用 \\operatorname{...} 建立自訂運算名稱。這是專案表述限制，不代表 GitHub／MathJax 不支援該命令。
+2. 已知運算應優先改寫為基礎符號：
+   - clamp：\\min(b,\\max(a,x))。
+   - 向量長度：\\lVert v\\rVert；若為二維分量，展開成平方和開根號。
+   - 單位化：以帽號表示，例如 \\widehat{v}；首次出現時定義非零向量為 v/\\lVert v\\rVert，並明定零向量的退化結果。
+   - smoothstep：明確定義 t=\\min(1,\\max(0,(x-a)/(b-a)))，再寫成 t^2(3-2t)，並標明 a<b。
+   - 插值、距離、投影、平均等運算，直接使用有限和、純量乘法、內積、範數及已定義的變數，不以自訂 operator name 包裝。
+3. 若運算名稱是程式 API／HTML function 的識別字，放在正文反引號程式碼或文字中；公式中應寫出其實際數學定義。不得只把 \\operatorname 改成 \\mathrm 或 \\text 來保留同一個未定義 operator。
+4. 標準數學函數／運算符 \\min、\\max、\\sin、\\cos、\\exp 等仍可使用；首次使用的自訂映射必須在正文定義。
+
+文件查核清單新增：
+8. 是否完全沒有 `\\operatorname`，並已將 clamp、length、normalize、smoothstep 等自訂運算改寫成等價基礎符號？

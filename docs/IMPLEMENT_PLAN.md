@@ -207,10 +207,10 @@ view-angle density：
 $$\rho=1-(1-b)^{1/\max(0.20,|N\cdot V|^{0.71})}$$
 fiber retention：
 
-$$r(e)=\frac{1}{1+2.65\operatorname{clamp}(e,0,5)}$$
+$r(e)=\frac{1}{1+2.65\min(5,\max(0,e))}$
 thin-sheet coverage：
 
-$$\alpha_s=1-(1-\operatorname{clamp}(\rho+0.039k+0.083s+0.115l,0.001,0.992))^{r(e)}$$
+$\alpha_s=1-(1-\min(0.992,\max(0.001,\rho+0.039k+0.083s+0.115l)))^{r(e)}$
 k、s、l 分別為 knit、slub、resolved filament terms。這不是 final fragment alpha；必須保留 rib、grazing、wale/course tangent frame、softbox／silk／rim highlights、黑色 dye 及 alpha blend。120D 的 b=0.966 不可直接當作 opaque 黑色替代材質。
 
 Pixel shader 必須使用 fwidth／screen derivatives 管理 knit minification；不可改為固定頻率、vertex attenuation 或低解析貼圖。Orthographic view vector 為全螢幕平行方向，不是逐 fragment 指向 camera eye。
@@ -243,7 +243,7 @@ Pixel shader 必須使用 fwidth／screen derivatives 管理 knit minification�
 
 **CI Gate（Release／Debug 雙組態，已通過）：** `.github/workflows/windows-ucrt.yml` 對 build-input push／pull_request 安裝 MSYS2 UCRT64、GCC、binutils、make，先執行 CPU function-oracle tests，再分別建置 Release GUI package 與 instrumented Debug Console package。Run #794（ID `49735205864`）驗證雙組態 build／package；Run #795（ID `49737240174`）通過 23 profile checks；Run #796（ID `49738917469`，source commit `9e1718b07f088ed15b4f94b0d9bd575642ab9069`）通過 57 個累計 checks，Release／Debug build、verify 與 artifact uploads 均成功。Run #796 Release artifact `16972235265`，36,554 bytes，SHA-256 `a821d8ea48ede5cc65b8dddade30a41a94fe2113f3cab597342678a07ca1ce33`；Debug artifact `16971995908`，150,354 bytes，SHA-256 `afd35c37f8fd71052fac40ed9cc532ccfcba87d300362c70137c7f606eb457ae`。CI 不啟動 application，也不提供 RTX 4060 GPU scene 驗收.
 
-**Manual Runtime Gate（硬體/API 部分已有四次使用者 log；portable-launch provenance 尚未獨立核實）：** 四份 instrumented Debug runtime logs 均記錄 `NVIDIA GeForce RTX 4060 Laptop GPU`、`feature_level=12_2`、`shader_model=6_5` 與 `process_exit_code=0`。最新紀錄是 repository `tests/debug.log`（使用者於 2026-12-17 提交，1440×895）：3 個完整 600-sample windows 加 1 個 102-sample partial window，共 1,902 samples。依 log 中四捨五入後 window means 與 sample count 加權，`frame_loop_wall` 約 6.030186 ms，`renderer_draw_wall` 約 6.029871 ms；前者各 window mean 為 6.065、6.066、5.955、6.057 ms，後者為 6.064、6.066、5.955、6.057 ms。兩個 scope 的 median 範圍皆為 5.995–6.044 ms，p95 為 6.473–6.761 ms，p99 為 6.568–7.238 ms，max 為 6.986–12.134 ms。另記錄 `renderer_init_wall_ms=2109.416`，這是獨立初始化量測，不計入 frame samples。前一份獨立 log 有 5,305 samples、weighted mean 約 6.1285 ms；不同執行批次不可合併為一個 run，也不可據此宣稱場景效能改善。所有這些數值都是目前 clear／Present path 的 host QPC wall-time，可能包含 fence wait、driver overhead 與 Present blocking，不是 GPU execution time。`frame_loop_wall` 與 `renderer_draw_wall` 非逐筆完全相同。`tests/debug.log` 沒有 executable 完整路徑、建置來源或啟動 shell，故不能單憑它證明 Release package 已在 MSYS2 外獨立啟動；目前也沒有 scene、simulation、GPU timestamp 或 GPU pass，不能作為場景正確性／GPU 效能驗收。
+**Manual Runtime Gate（硬體/API 部分已有五份使用者 log；portable-launch provenance 尚未獨立核實）：** 五份 instrumented Debug runtime logs 均記錄 `NVIDIA GeForce RTX 4060 Laptop GPU`、`feature_level=12_2`、`shader_model=6_5` 與 `process_exit_code=0`。最新紀錄是使用者於 2026-12-17 在 commit `24977228a93f1b9defd28f70273b1f8afde27f49` 更新的 repository `tests/debug.log`（1440×895）：5 個完整 600-sample windows 加 1 個 245-sample partial window，共 3,245 samples。依 log 中四捨五入後 window means 與 sample count 加權，`frame_loop_wall` 約 6.044151 ms，`renderer_draw_wall` 約 6.043966 ms；完整 windows 的 frame means 為 6.060、6.058、6.059、6.059、6.033 ms，partial mean 為 5.926 ms；renderer means 分別為 6.059、6.058、6.059、6.059、6.033、5.926 ms。Median 範圍 5.871–6.080 ms，p95 為 6.569–7.124 ms，p99 為 6.882–7.939 ms，max 為 8.448–18.485 ms。另記錄 `renderer_init_wall_ms=379.645`，這是獨立初始化量測，不計入 frame samples。先前 5,305-sample 與 1,902-sample logs 是不同執行批次，不可合併成一個 run，也不可據此宣稱場景效能改善。所有這些數值都是目前 clear／Present path 的 host QPC wall-time，可能包含 fence wait、driver overhead 與 Present blocking，不是 GPU execution time。`frame_loop_wall` 與 `renderer_draw_wall` scope 不同且逐筆統計並非完全相同。最新 `tests/debug.log` 沒有 executable 完整路徑、建置來源或啟動 shell，故不能單憑它證明 Release package 已在 MSYS2 外獨立啟動；目前也沒有 scene、simulation、GPU timestamp 或 GPU pass，不能作為場景正確性／GPU 效能驗收。
 
 ### Phase 1 — HTML ↔ Native function oracle
 

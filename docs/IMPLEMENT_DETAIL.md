@@ -105,9 +105,330 @@ halfPelvis 以 angle branch 在主要 pelvic surface 與前／後閉合弧之間
 
 target C 已完成這組純數學前置量，但尚未將它們組成完整 surface。`legCenter(y,side)` 的 X 由 support profile 與左腿 knee-bend correction 組成，Z 由 profile front/back 平均與 side-specific offset fade 組成；side 僅接受 -1（left）或 +1（right）。`halfDepth(y)` 是 profile front/back 差的一半。`stanceHeight(y,side)` 僅在 left side 於高度 2.76–3.19 間依 smoothstep 淡出 0.018 的 rest-space vertical offset。`adductorWidth(y,medial,c)` 由 12-row `thighArch` 取得 gap 與 front/rear rail，依 c 正負選 rail，再依 HTML 原式作 medial interpolation 與 quadratic extension；不額外 clamp medial。四個 helper 的 canonical HTML 行號為 L39220-L39271，均為 `thighSurface()` 的必要輸入，不是 thigh surface 替代品。
 
-legCenter、halfDepth 使用 profile 與側別 stance correction：
+legCenter、halfDepth 使用 profile 與側別 stance correction。令 # Native D3D12／RTX 4060 函式級實作細節
 
-$$h_{\mathrm{stance}}(y,side)= \begin{cases} 0.018(1-\operatorname{smooth}(2.76,3.19,y)),&side<0\\ 0,&side\geq0 \end{cases}$$
+基準日期：2026-12-17  
+Canonical HTML：native-d3d11-foundation/silk.html  
+HTML blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec  
+Native reference：native-d3d11-foundation 的 C／HLSL source
+
+本文件描述可由 source 重建的數學與資料流，並將 HTML 行為、D3D11 reference 現況、D3D12 目標實作分開。D3D12 部分是實作規格，不代表已實作或已通過測試。
+
+## 1. 座標、狀態與符號
+
+### 1.1 座標
+
+- 幾何與 solver 採 body-local model-space；y 是垂直軸，x/z 是截面方向。數值不是 SI 公尺。
+- HTML hit point 先由 world space 轉 body local，再計算 garment patch；camera-facing drag plane 在 world space 定義，轉成 local displacement 後才供 solver 使用。
+- Position、normal、direction 不可混用：position 使用 affine transform；direction 使用線性 transform；normal 必須使用 inverse-transpose 或在 uniform scale 下經驗證的等價方式。
+- D3D11 renderer 採 left-handed view／projection；D3D12 必須保持相同 clip convention、winding、depth direction 與 NDC-to-pixel mapping。
+
+### 1.2 時間與 state
+
+令 display frame index 為 f，fixed simulation step index 為 n。HTML 使用：
+
+$$\Delta t=\frac{1}{90}\ \mathrm{s}$$
+Display delta 先 clamp 至 0.055 秒，再累加：
+
+$$A\leftarrow A+\min(\Delta t_f,0.055)$$
+$$\text{while }A\geq\frac{1}{90}:\quad \mathrm{step}(1/90),\quad A\leftarrow A-\frac{1}{90}$$
+一個 display frame 可以執行零個、一個或多個 fixed substeps。所有 stocking／dressHull／skirt 的交互資料必須在同一 n 中消費；不能把 frame 更新視為只有一個物理 step。
+
+主要狀態：
+- S_n：絲襪 particle position、velocity、stretch、rise representatives。
+- H_n：該 fixed substep 的 dressHull contact field。
+- D_n：短裙 Verlet position／previous position、pins、panel state。
+- G_n：camera、body pose、geometry／normal／bounds versions。
+- R_f：本 display frame 的 render resources／command submission。
+
+## 2. HTML 完整執行資料流
+
+### 2.1 Initial construction
+
+| 順序 | 函式／函式群 | 主要輸入 | 輸出／依賴 |
+|---|---|---|---|
+| 1 | createTextiles、brushedWool | 固定 seed、tile size、筆觸參數 | default skirt wool texture |
+| 2 | profile、curveSlopes、sampleCurve、sampleProfile | landmarks | body／leg profile 與 tangent |
+| 3 | archOffsets、thighSurface、legPoint、legSectionPoint | profiles、stance、local fields | body／leg rest surfaces |
+| 4 | tightsForm、tightsSupport、tightsGeometry | leg、saddle、course mapping | stocking rest geometry、UV charts |
+| 5 | riseStitches、joinKnitNormals | rest vertices、triangle edges | shared stitch representatives、adjacency、joined normals |
+| 6 | modalBriefs、pelvicSaddle | body／leg charts | opaque inner briefs／saddle |
+| 7 | dressHull | body、briefs、stocking triangles | radial support、liners、hanging field |
+| 8 | fittedPleat／skirt grid、drape state | dressHull、waist support | render skirt、low-resolution solver |
+| 9 | yarnShadows | stocking geometry、intact coverage | per-leg depth／coverage targets |
+| 10 | camera、ray、input、animate | scene、state | interactive execution |
+
+依賴不可任意重排：dressHull liners 需要 legs／briefs；skirt waist fitting 會 sample dressHull；rise graph 需要 stockings 的 indexed triangles；yarn shadow caster 需要 stockings geometry 與材質 attributes。
+
+### 2.2 每個 display frame
+
+HTML animate(ms) 的關鍵次序：
+
+1. requestAnimationFrame 排程；document.hidden 時重置 lastClock 並暫停本 frame。
+2. display dt clamp 至 0.055 秒；空閒且視角穩定時可略過不必要 render。
+3. camera angle／pitch 向 goal 平滑移動，更新 positionCamera。
+4. keyboard pull input、tickReflex 更新 load-driven pose。
+5. accumulator 累積 display dt。
+6. 每個 fixed substep 執行 dressHull.clear()、physics(step)、drape.step(step, grab, windTime, windStrength)。
+7. substep 完成後 drape.flush()。
+8. 更新 body rotation／translation／world matrix。
+9. 有 grab 時更新 contact skin、strain、cloth normals、stitch joined normals。
+10. 更新 hosiery light phase、yarn shadows。
+11. renderer.render。
+
+D3D12 應保持此因果關係，但不必保持 JavaScript 函式呼叫形式。可以合併 compute passes、以 GPU buffer 直接串接，但 consumer 必須讀取正確的 substep version。
+
+## 3. Geometry functions 與公式
+
+### 3.1 Profile interpolation
+
+profile row 可抽象為 (x_i,p_i)。相鄰 secant：
+
+$$d_i=\frac{p_{i+1}-p_i}{x_{i+1}-x_i}$$
+若相鄰 secant 異號或其中之一為零，內部 tangent 設為零；否則使用 weighted harmonic mean：
+
+$$h_0=x_i-x_{i-1},\quad h_1=x_{i+1}-x_i$$
+$$w_0=2h_1+h_0,\quad w_1=h_1+2h_0$$
+$$m_i=\frac{w_0+w_1}{w_0/d_{i-1}+w_1/d_i}$$
+在 interval [x_i,x_{i+1}] 中令 t=(x-x_i)/h，h=x_{i+1}-x_i。Cubic Hermite：
+
+$$p(t)=(2t^3-3t^2+1)p_i+(t^3-2t^2+t)hm_i$$
+$$\quad+(-2t^3+3t^2)p_{i+1}+(t^3-t^2)hm_{i+1}$$
+前提：landmark x 嚴格遞增，h>0。HTML 與 C 的輸入 landmarks 是固定資料；native 外部化 profile 時仍須驗證 NaN、duplicate x、零寬 interval。
+
+函式責任：
+- curveSlopes：建立受 shape-preserving limiter 約束的 tangent。
+- sampleCurve：選 interval，clamp t 後評估 Hermite。
+- sampleProfile：以同一 tangent／curve 規則取得 torso 欄位。
+- torsoSection：取得 width/front/back；front/back 是截面相對邊界，不是 world-space z。
+
+D3D12 最佳化：profile 不隨 frame 改變，可先建立 compact lookup table 或 static structured buffer；若用 table，需比較 interpolation error 對 geometry landmarks、cut／seam、collision。可採 GPU vertex evaluation，但不能同時用 table approximation 和不等價的 linear interpolation。
+
+### 3.2 Pelvis、thigh 與 leg point
+
+pelvicSurface(y,sn,cs,section) 以 torso width、front、back 形成截面，再疊加 gluteal／groove／sacrum／belly／iliac scalar fields。前後場不是對稱項：groove、sacrum、cheek 依 posterior weight；belly、iliac 依 anterior weight。不得將此曲面簡化成固定橢圓。
+
+halfPelvis 以 angle branch 在主要 pelvic surface 與前／後閉合弧之間切換。外側 closure 使用 clamp interpolation；不是另一張獨立 sphere。
+
+target C 已完成這組純數學前置量，但尚未將它們組成完整 surface。`legCenter(y,side)` 的 X 由 support profile 與左腿 knee-bend correction 組成，Z 由 profile front/back 平均與 side-specific offset fade 組成；side 僅接受 -1（left）或 +1（right）。`halfDepth(y)` 是 profile front/back 差的一半。`stanceHeight(y,side)` 僅在 left side 於高度 2.76–3.19 間依 smoothstep 淡出 0.018 的 rest-space vertical offset。`adductorWidth(y,medial,c)` 由 12-row `thighArch` 取得 gap 與 front/rear rail，依 c 正負選 rail，再依 HTML 原式作 medial interpolation 與 quadratic extension；不額外 clamp medial。四個 helper 的 canonical HTML 行號為 L39220-L39271，均為 `thighSurface()` 的必要輸入，不是 thigh surface 替代品。
+
+S(a,b,x)=t^2(3-2t)`$，其中 # Native D3D12／RTX 4060 函式級實作細節
+
+基準日期：2026-12-17  
+Canonical HTML：native-d3d11-foundation/silk.html  
+HTML blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec  
+Native reference：native-d3d11-foundation 的 C／HLSL source
+
+本文件描述可由 source 重建的數學與資料流，並將 HTML 行為、D3D11 reference 現況、D3D12 目標實作分開。D3D12 部分是實作規格，不代表已實作或已通過測試。
+
+## 1. 座標、狀態與符號
+
+### 1.1 座標
+
+- 幾何與 solver 採 body-local model-space；y 是垂直軸，x/z 是截面方向。數值不是 SI 公尺。
+- HTML hit point 先由 world space 轉 body local，再計算 garment patch；camera-facing drag plane 在 world space 定義，轉成 local displacement 後才供 solver 使用。
+- Position、normal、direction 不可混用：position 使用 affine transform；direction 使用線性 transform；normal 必須使用 inverse-transpose 或在 uniform scale 下經驗證的等價方式。
+- D3D11 renderer 採 left-handed view／projection；D3D12 必須保持相同 clip convention、winding、depth direction 與 NDC-to-pixel mapping。
+
+### 1.2 時間與 state
+
+令 display frame index 為 f，fixed simulation step index 為 n。HTML 使用：
+
+$$\Delta t=\frac{1}{90}\ \mathrm{s}$$
+Display delta 先 clamp 至 0.055 秒，再累加：
+
+$$A\leftarrow A+\min(\Delta t_f,0.055)$$
+$$\text{while }A\geq\frac{1}{90}:\quad \mathrm{step}(1/90),\quad A\leftarrow A-\frac{1}{90}$$
+一個 display frame 可以執行零個、一個或多個 fixed substeps。所有 stocking／dressHull／skirt 的交互資料必須在同一 n 中消費；不能把 frame 更新視為只有一個物理 step。
+
+主要狀態：
+- S_n：絲襪 particle position、velocity、stretch、rise representatives。
+- H_n：該 fixed substep 的 dressHull contact field。
+- D_n：短裙 Verlet position／previous position、pins、panel state。
+- G_n：camera、body pose、geometry／normal／bounds versions。
+- R_f：本 display frame 的 render resources／command submission。
+
+## 2. HTML 完整執行資料流
+
+### 2.1 Initial construction
+
+| 順序 | 函式／函式群 | 主要輸入 | 輸出／依賴 |
+|---|---|---|---|
+| 1 | createTextiles、brushedWool | 固定 seed、tile size、筆觸參數 | default skirt wool texture |
+| 2 | profile、curveSlopes、sampleCurve、sampleProfile | landmarks | body／leg profile 與 tangent |
+| 3 | archOffsets、thighSurface、legPoint、legSectionPoint | profiles、stance、local fields | body／leg rest surfaces |
+| 4 | tightsForm、tightsSupport、tightsGeometry | leg、saddle、course mapping | stocking rest geometry、UV charts |
+| 5 | riseStitches、joinKnitNormals | rest vertices、triangle edges | shared stitch representatives、adjacency、joined normals |
+| 6 | modalBriefs、pelvicSaddle | body／leg charts | opaque inner briefs／saddle |
+| 7 | dressHull | body、briefs、stocking triangles | radial support、liners、hanging field |
+| 8 | fittedPleat／skirt grid、drape state | dressHull、waist support | render skirt、low-resolution solver |
+| 9 | yarnShadows | stocking geometry、intact coverage | per-leg depth／coverage targets |
+| 10 | camera、ray、input、animate | scene、state | interactive execution |
+
+依賴不可任意重排：dressHull liners 需要 legs／briefs；skirt waist fitting 會 sample dressHull；rise graph 需要 stockings 的 indexed triangles；yarn shadow caster 需要 stockings geometry 與材質 attributes。
+
+### 2.2 每個 display frame
+
+HTML animate(ms) 的關鍵次序：
+
+1. requestAnimationFrame 排程；document.hidden 時重置 lastClock 並暫停本 frame。
+2. display dt clamp 至 0.055 秒；空閒且視角穩定時可略過不必要 render。
+3. camera angle／pitch 向 goal 平滑移動，更新 positionCamera。
+4. keyboard pull input、tickReflex 更新 load-driven pose。
+5. accumulator 累積 display dt。
+6. 每個 fixed substep 執行 dressHull.clear()、physics(step)、drape.step(step, grab, windTime, windStrength)。
+7. substep 完成後 drape.flush()。
+8. 更新 body rotation／translation／world matrix。
+9. 有 grab 時更新 contact skin、strain、cloth normals、stitch joined normals。
+10. 更新 hosiery light phase、yarn shadows。
+11. renderer.render。
+
+D3D12 應保持此因果關係，但不必保持 JavaScript 函式呼叫形式。可以合併 compute passes、以 GPU buffer 直接串接，但 consumer 必須讀取正確的 substep version。
+
+## 3. Geometry functions 與公式
+
+### 3.1 Profile interpolation
+
+profile row 可抽象為 (x_i,p_i)。相鄰 secant：
+
+$$d_i=\frac{p_{i+1}-p_i}{x_{i+1}-x_i}$$
+若相鄰 secant 異號或其中之一為零，內部 tangent 設為零；否則使用 weighted harmonic mean：
+
+$$h_0=x_i-x_{i-1},\quad h_1=x_{i+1}-x_i$$
+$$w_0=2h_1+h_0,\quad w_1=h_1+2h_0$$
+$$m_i=\frac{w_0+w_1}{w_0/d_{i-1}+w_1/d_i}$$
+在 interval [x_i,x_{i+1}] 中令 t=(x-x_i)/h，h=x_{i+1}-x_i。Cubic Hermite：
+
+$$p(t)=(2t^3-3t^2+1)p_i+(t^3-2t^2+t)hm_i$$
+$$\quad+(-2t^3+3t^2)p_{i+1}+(t^3-t^2)hm_{i+1}$$
+前提：landmark x 嚴格遞增，h>0。HTML 與 C 的輸入 landmarks 是固定資料；native 外部化 profile 時仍須驗證 NaN、duplicate x、零寬 interval。
+
+函式責任：
+- curveSlopes：建立受 shape-preserving limiter 約束的 tangent。
+- sampleCurve：選 interval，clamp t 後評估 Hermite。
+- sampleProfile：以同一 tangent／curve 規則取得 torso 欄位。
+- torsoSection：取得 width/front/back；front/back 是截面相對邊界，不是 world-space z。
+
+D3D12 最佳化：profile 不隨 frame 改變，可先建立 compact lookup table 或 static structured buffer；若用 table，需比較 interpolation error 對 geometry landmarks、cut／seam、collision。可採 GPU vertex evaluation，但不能同時用 table approximation 和不等價的 linear interpolation。
+
+### 3.2 Pelvis、thigh 與 leg point
+
+pelvicSurface(y,sn,cs,section) 以 torso width、front、back 形成截面，再疊加 gluteal／groove／sacrum／belly／iliac scalar fields。前後場不是對稱項：groove、sacrum、cheek 依 posterior weight；belly、iliac 依 anterior weight。不得將此曲面簡化成固定橢圓。
+
+halfPelvis 以 angle branch 在主要 pelvic surface 與前／後閉合弧之間切換。外側 closure 使用 clamp interpolation；不是另一張獨立 sphere。
+
+target C 已完成這組純數學前置量，但尚未將它們組成完整 surface。`legCenter(y,side)` 的 X 由 support profile 與左腿 knee-bend correction 組成，Z 由 profile front/back 平均與 side-specific offset fade 組成；side 僅接受 -1（left）或 +1（right）。`halfDepth(y)` 是 profile front/back 差的一半。`stanceHeight(y,side)` 僅在 left side 於高度 2.76–3.19 間依 smoothstep 淡出 0.018 的 rest-space vertical offset。`adductorWidth(y,medial,c)` 由 12-row `thighArch` 取得 gap 與 front/rear rail，依 c 正負選 rail，再依 HTML 原式作 medial interpolation 與 quadratic extension；不額外 clamp medial。四個 helper 的 canonical HTML 行號為 L39220-L39271，均為 `thighSurface()` 的必要輸入，不是 thigh surface 替代品。
+
+t=\min(1,\max(0,(x-a)/(b-a)))`$ 且 # Native D3D12／RTX 4060 函式級實作細節
+
+基準日期：2026-12-17  
+Canonical HTML：native-d3d11-foundation/silk.html  
+HTML blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec  
+Native reference：native-d3d11-foundation 的 C／HLSL source
+
+本文件描述可由 source 重建的數學與資料流，並將 HTML 行為、D3D11 reference 現況、D3D12 目標實作分開。D3D12 部分是實作規格，不代表已實作或已通過測試。
+
+## 1. 座標、狀態與符號
+
+### 1.1 座標
+
+- 幾何與 solver 採 body-local model-space；y 是垂直軸，x/z 是截面方向。數值不是 SI 公尺。
+- HTML hit point 先由 world space 轉 body local，再計算 garment patch；camera-facing drag plane 在 world space 定義，轉成 local displacement 後才供 solver 使用。
+- Position、normal、direction 不可混用：position 使用 affine transform；direction 使用線性 transform；normal 必須使用 inverse-transpose 或在 uniform scale 下經驗證的等價方式。
+- D3D11 renderer 採 left-handed view／projection；D3D12 必須保持相同 clip convention、winding、depth direction 與 NDC-to-pixel mapping。
+
+### 1.2 時間與 state
+
+令 display frame index 為 f，fixed simulation step index 為 n。HTML 使用：
+
+$$\Delta t=\frac{1}{90}\ \mathrm{s}$$
+Display delta 先 clamp 至 0.055 秒，再累加：
+
+$$A\leftarrow A+\min(\Delta t_f,0.055)$$
+$$\text{while }A\geq\frac{1}{90}:\quad \mathrm{step}(1/90),\quad A\leftarrow A-\frac{1}{90}$$
+一個 display frame 可以執行零個、一個或多個 fixed substeps。所有 stocking／dressHull／skirt 的交互資料必須在同一 n 中消費；不能把 frame 更新視為只有一個物理 step。
+
+主要狀態：
+- S_n：絲襪 particle position、velocity、stretch、rise representatives。
+- H_n：該 fixed substep 的 dressHull contact field。
+- D_n：短裙 Verlet position／previous position、pins、panel state。
+- G_n：camera、body pose、geometry／normal／bounds versions。
+- R_f：本 display frame 的 render resources／command submission。
+
+## 2. HTML 完整執行資料流
+
+### 2.1 Initial construction
+
+| 順序 | 函式／函式群 | 主要輸入 | 輸出／依賴 |
+|---|---|---|---|
+| 1 | createTextiles、brushedWool | 固定 seed、tile size、筆觸參數 | default skirt wool texture |
+| 2 | profile、curveSlopes、sampleCurve、sampleProfile | landmarks | body／leg profile 與 tangent |
+| 3 | archOffsets、thighSurface、legPoint、legSectionPoint | profiles、stance、local fields | body／leg rest surfaces |
+| 4 | tightsForm、tightsSupport、tightsGeometry | leg、saddle、course mapping | stocking rest geometry、UV charts |
+| 5 | riseStitches、joinKnitNormals | rest vertices、triangle edges | shared stitch representatives、adjacency、joined normals |
+| 6 | modalBriefs、pelvicSaddle | body／leg charts | opaque inner briefs／saddle |
+| 7 | dressHull | body、briefs、stocking triangles | radial support、liners、hanging field |
+| 8 | fittedPleat／skirt grid、drape state | dressHull、waist support | render skirt、low-resolution solver |
+| 9 | yarnShadows | stocking geometry、intact coverage | per-leg depth／coverage targets |
+| 10 | camera、ray、input、animate | scene、state | interactive execution |
+
+依賴不可任意重排：dressHull liners 需要 legs／briefs；skirt waist fitting 會 sample dressHull；rise graph 需要 stockings 的 indexed triangles；yarn shadow caster 需要 stockings geometry 與材質 attributes。
+
+### 2.2 每個 display frame
+
+HTML animate(ms) 的關鍵次序：
+
+1. requestAnimationFrame 排程；document.hidden 時重置 lastClock 並暫停本 frame。
+2. display dt clamp 至 0.055 秒；空閒且視角穩定時可略過不必要 render。
+3. camera angle／pitch 向 goal 平滑移動，更新 positionCamera。
+4. keyboard pull input、tickReflex 更新 load-driven pose。
+5. accumulator 累積 display dt。
+6. 每個 fixed substep 執行 dressHull.clear()、physics(step)、drape.step(step, grab, windTime, windStrength)。
+7. substep 完成後 drape.flush()。
+8. 更新 body rotation／translation／world matrix。
+9. 有 grab 時更新 contact skin、strain、cloth normals、stitch joined normals。
+10. 更新 hosiery light phase、yarn shadows。
+11. renderer.render。
+
+D3D12 應保持此因果關係，但不必保持 JavaScript 函式呼叫形式。可以合併 compute passes、以 GPU buffer 直接串接，但 consumer 必須讀取正確的 substep version。
+
+## 3. Geometry functions 與公式
+
+### 3.1 Profile interpolation
+
+profile row 可抽象為 (x_i,p_i)。相鄰 secant：
+
+$$d_i=\frac{p_{i+1}-p_i}{x_{i+1}-x_i}$$
+若相鄰 secant 異號或其中之一為零，內部 tangent 設為零；否則使用 weighted harmonic mean：
+
+$$h_0=x_i-x_{i-1},\quad h_1=x_{i+1}-x_i$$
+$$w_0=2h_1+h_0,\quad w_1=h_1+2h_0$$
+$$m_i=\frac{w_0+w_1}{w_0/d_{i-1}+w_1/d_i}$$
+在 interval [x_i,x_{i+1}] 中令 t=(x-x_i)/h，h=x_{i+1}-x_i。Cubic Hermite：
+
+$$p(t)=(2t^3-3t^2+1)p_i+(t^3-2t^2+t)hm_i$$
+$$\quad+(-2t^3+3t^2)p_{i+1}+(t^3-t^2)hm_{i+1}$$
+前提：landmark x 嚴格遞增，h>0。HTML 與 C 的輸入 landmarks 是固定資料；native 外部化 profile 時仍須驗證 NaN、duplicate x、零寬 interval。
+
+函式責任：
+- curveSlopes：建立受 shape-preserving limiter 約束的 tangent。
+- sampleCurve：選 interval，clamp t 後評估 Hermite。
+- sampleProfile：以同一 tangent／curve 規則取得 torso 欄位。
+- torsoSection：取得 width/front/back；front/back 是截面相對邊界，不是 world-space z。
+
+D3D12 最佳化：profile 不隨 frame 改變，可先建立 compact lookup table 或 static structured buffer；若用 table，需比較 interpolation error 對 geometry landmarks、cut／seam、collision。可採 GPU vertex evaluation，但不能同時用 table approximation 和不等價的 linear interpolation。
+
+### 3.2 Pelvis、thigh 與 leg point
+
+pelvicSurface(y,sn,cs,section) 以 torso width、front、back 形成截面，再疊加 gluteal／groove／sacrum／belly／iliac scalar fields。前後場不是對稱項：groove、sacrum、cheek 依 posterior weight；belly、iliac 依 anterior weight。不得將此曲面簡化成固定橢圓。
+
+halfPelvis 以 angle branch 在主要 pelvic surface 與前／後閉合弧之間切換。外側 closure 使用 clamp interpolation；不是另一張獨立 sphere。
+
+target C 已完成這組純數學前置量，但尚未將它們組成完整 surface。`legCenter(y,side)` 的 X 由 support profile 與左腿 knee-bend correction 組成，Z 由 profile front/back 平均與 side-specific offset fade 組成；side 僅接受 -1（left）或 +1（right）。`halfDepth(y)` 是 profile front/back 差的一半。`stanceHeight(y,side)` 僅在 left side 於高度 2.76–3.19 間依 smoothstep 淡出 0.018 的 rest-space vertical offset。`adductorWidth(y,medial,c)` 由 12-row `thighArch` 取得 gap 與 front/rear rail，依 c 正負選 rail，再依 HTML 原式作 medial interpolation 與 quadratic extension；不額外 clamp medial。四個 helper 的 canonical HTML 行號為 L39220-L39271，均為 `thighSurface()` 的必要輸入，不是 thigh surface 替代品。
+
+a<b`$：
+
+$$h_{\mathrm{stance}}(y,side)= \begin{cases} 0.018(1-S(2.76,3.19,y)),&side<0\\ 0,&side\geq0 \end{cases}$$
 thighSurface(u,v,side) 由 u 繞腿部週期方向、v 高度方向取樣，再加入 kneecap、quadriceps、tibial ridge、tendon、calf heads、hamstring、popliteal、adductor 等 Gaussian fields。這些是實際 geometry displacement，不是可任意替換成 diffuse texture 的假陰影。
 
 prepare_arch_offsets 以 256 個 angular samples 將 contour 與 ellipse radial difference 建成 arch offset table。legPoint 依順序套用 inner arch、anterior fairing、inguinal recess、posterior seat、posterior fold、garment gap。函式次序會影響最終結果，不可只將所有 offset 堆成未排序 sum。
@@ -122,8 +443,900 @@ riseHeight 將 torso 上段 course height 混合至 tights top。tightsForm 在 
 
 $$a=p(\theta+0.002,y)-p(\theta-0.002,y)$$
 $$u=p(\theta,y+0.001)-p(\theta,y-0.001)$$
-$$n=\operatorname{normalize}(-side\,(a\times u))$$
-其後依 seam、saddle normal、x 分量、anterior direction 調整 normal，再沿該 normal 加入 skin separation／brief support／inguinal recess。兩方向 finite-difference step 不相同；foundation geometry.c 把二者都設成 0.002，需修正。
+$$n=\widehat{-side\,(a\times u)}$$
+此處帽號表示單位化：非零向量 # Native D3D12／RTX 4060 函式級實作細節
+
+基準日期：2026-12-17  
+Canonical HTML：native-d3d11-foundation/silk.html  
+HTML blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec  
+Native reference：native-d3d11-foundation 的 C／HLSL source
+
+本文件描述可由 source 重建的數學與資料流，並將 HTML 行為、D3D11 reference 現況、D3D12 目標實作分開。D3D12 部分是實作規格，不代表已實作或已通過測試。
+
+## 1. 座標、狀態與符號
+
+### 1.1 座標
+
+- 幾何與 solver 採 body-local model-space；y 是垂直軸，x/z 是截面方向。數值不是 SI 公尺。
+- HTML hit point 先由 world space 轉 body local，再計算 garment patch；camera-facing drag plane 在 world space 定義，轉成 local displacement 後才供 solver 使用。
+- Position、normal、direction 不可混用：position 使用 affine transform；direction 使用線性 transform；normal 必須使用 inverse-transpose 或在 uniform scale 下經驗證的等價方式。
+- D3D11 renderer 採 left-handed view／projection；D3D12 必須保持相同 clip convention、winding、depth direction 與 NDC-to-pixel mapping。
+
+### 1.2 時間與 state
+
+令 display frame index 為 f，fixed simulation step index 為 n。HTML 使用：
+
+$$\Delta t=\frac{1}{90}\ \mathrm{s}$$
+Display delta 先 clamp 至 0.055 秒，再累加：
+
+$$A\leftarrow A+\min(\Delta t_f,0.055)$$
+$$\text{while }A\geq\frac{1}{90}:\quad \mathrm{step}(1/90),\quad A\leftarrow A-\frac{1}{90}$$
+一個 display frame 可以執行零個、一個或多個 fixed substeps。所有 stocking／dressHull／skirt 的交互資料必須在同一 n 中消費；不能把 frame 更新視為只有一個物理 step。
+
+主要狀態：
+- S_n：絲襪 particle position、velocity、stretch、rise representatives。
+- H_n：該 fixed substep 的 dressHull contact field。
+- D_n：短裙 Verlet position／previous position、pins、panel state。
+- G_n：camera、body pose、geometry／normal／bounds versions。
+- R_f：本 display frame 的 render resources／command submission。
+
+## 2. HTML 完整執行資料流
+
+### 2.1 Initial construction
+
+| 順序 | 函式／函式群 | 主要輸入 | 輸出／依賴 |
+|---|---|---|---|
+| 1 | createTextiles、brushedWool | 固定 seed、tile size、筆觸參數 | default skirt wool texture |
+| 2 | profile、curveSlopes、sampleCurve、sampleProfile | landmarks | body／leg profile 與 tangent |
+| 3 | archOffsets、thighSurface、legPoint、legSectionPoint | profiles、stance、local fields | body／leg rest surfaces |
+| 4 | tightsForm、tightsSupport、tightsGeometry | leg、saddle、course mapping | stocking rest geometry、UV charts |
+| 5 | riseStitches、joinKnitNormals | rest vertices、triangle edges | shared stitch representatives、adjacency、joined normals |
+| 6 | modalBriefs、pelvicSaddle | body／leg charts | opaque inner briefs／saddle |
+| 7 | dressHull | body、briefs、stocking triangles | radial support、liners、hanging field |
+| 8 | fittedPleat／skirt grid、drape state | dressHull、waist support | render skirt、low-resolution solver |
+| 9 | yarnShadows | stocking geometry、intact coverage | per-leg depth／coverage targets |
+| 10 | camera、ray、input、animate | scene、state | interactive execution |
+
+依賴不可任意重排：dressHull liners 需要 legs／briefs；skirt waist fitting 會 sample dressHull；rise graph 需要 stockings 的 indexed triangles；yarn shadow caster 需要 stockings geometry 與材質 attributes。
+
+### 2.2 每個 display frame
+
+HTML animate(ms) 的關鍵次序：
+
+1. requestAnimationFrame 排程；document.hidden 時重置 lastClock 並暫停本 frame。
+2. display dt clamp 至 0.055 秒；空閒且視角穩定時可略過不必要 render。
+3. camera angle／pitch 向 goal 平滑移動，更新 positionCamera。
+4. keyboard pull input、tickReflex 更新 load-driven pose。
+5. accumulator 累積 display dt。
+6. 每個 fixed substep 執行 dressHull.clear()、physics(step)、drape.step(step, grab, windTime, windStrength)。
+7. substep 完成後 drape.flush()。
+8. 更新 body rotation／translation／world matrix。
+9. 有 grab 時更新 contact skin、strain、cloth normals、stitch joined normals。
+10. 更新 hosiery light phase、yarn shadows。
+11. renderer.render。
+
+D3D12 應保持此因果關係，但不必保持 JavaScript 函式呼叫形式。可以合併 compute passes、以 GPU buffer 直接串接，但 consumer 必須讀取正確的 substep version。
+
+## 3. Geometry functions 與公式
+
+### 3.1 Profile interpolation
+
+profile row 可抽象為 (x_i,p_i)。相鄰 secant：
+
+$$d_i=\frac{p_{i+1}-p_i}{x_{i+1}-x_i}$$
+若相鄰 secant 異號或其中之一為零，內部 tangent 設為零；否則使用 weighted harmonic mean：
+
+$$h_0=x_i-x_{i-1},\quad h_1=x_{i+1}-x_i$$
+$$w_0=2h_1+h_0,\quad w_1=h_1+2h_0$$
+$$m_i=\frac{w_0+w_1}{w_0/d_{i-1}+w_1/d_i}$$
+在 interval [x_i,x_{i+1}] 中令 t=(x-x_i)/h，h=x_{i+1}-x_i。Cubic Hermite：
+
+$$p(t)=(2t^3-3t^2+1)p_i+(t^3-2t^2+t)hm_i$$
+$$\quad+(-2t^3+3t^2)p_{i+1}+(t^3-t^2)hm_{i+1}$$
+前提：landmark x 嚴格遞增，h>0。HTML 與 C 的輸入 landmarks 是固定資料；native 外部化 profile 時仍須驗證 NaN、duplicate x、零寬 interval。
+
+函式責任：
+- curveSlopes：建立受 shape-preserving limiter 約束的 tangent。
+- sampleCurve：選 interval，clamp t 後評估 Hermite。
+- sampleProfile：以同一 tangent／curve 規則取得 torso 欄位。
+- torsoSection：取得 width/front/back；front/back 是截面相對邊界，不是 world-space z。
+
+D3D12 最佳化：profile 不隨 frame 改變，可先建立 compact lookup table 或 static structured buffer；若用 table，需比較 interpolation error 對 geometry landmarks、cut／seam、collision。可採 GPU vertex evaluation，但不能同時用 table approximation 和不等價的 linear interpolation。
+
+### 3.2 Pelvis、thigh 與 leg point
+
+pelvicSurface(y,sn,cs,section) 以 torso width、front、back 形成截面，再疊加 gluteal／groove／sacrum／belly／iliac scalar fields。前後場不是對稱項：groove、sacrum、cheek 依 posterior weight；belly、iliac 依 anterior weight。不得將此曲面簡化成固定橢圓。
+
+halfPelvis 以 angle branch 在主要 pelvic surface 與前／後閉合弧之間切換。外側 closure 使用 clamp interpolation；不是另一張獨立 sphere。
+
+target C 已完成這組純數學前置量，但尚未將它們組成完整 surface。`legCenter(y,side)` 的 X 由 support profile 與左腿 knee-bend correction 組成，Z 由 profile front/back 平均與 side-specific offset fade 組成；side 僅接受 -1（left）或 +1（right）。`halfDepth(y)` 是 profile front/back 差的一半。`stanceHeight(y,side)` 僅在 left side 於高度 2.76–3.19 間依 smoothstep 淡出 0.018 的 rest-space vertical offset。`adductorWidth(y,medial,c)` 由 12-row `thighArch` 取得 gap 與 front/rear rail，依 c 正負選 rail，再依 HTML 原式作 medial interpolation 與 quadratic extension；不額外 clamp medial。四個 helper 的 canonical HTML 行號為 L39220-L39271，均為 `thighSurface()` 的必要輸入，不是 thigh surface 替代品。
+
+legCenter、halfDepth 使用 profile 與側別 stance correction。令 # Native D3D12／RTX 4060 函式級實作細節
+
+基準日期：2026-12-17  
+Canonical HTML：native-d3d11-foundation/silk.html  
+HTML blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec  
+Native reference：native-d3d11-foundation 的 C／HLSL source
+
+本文件描述可由 source 重建的數學與資料流，並將 HTML 行為、D3D11 reference 現況、D3D12 目標實作分開。D3D12 部分是實作規格，不代表已實作或已通過測試。
+
+## 1. 座標、狀態與符號
+
+### 1.1 座標
+
+- 幾何與 solver 採 body-local model-space；y 是垂直軸，x/z 是截面方向。數值不是 SI 公尺。
+- HTML hit point 先由 world space 轉 body local，再計算 garment patch；camera-facing drag plane 在 world space 定義，轉成 local displacement 後才供 solver 使用。
+- Position、normal、direction 不可混用：position 使用 affine transform；direction 使用線性 transform；normal 必須使用 inverse-transpose 或在 uniform scale 下經驗證的等價方式。
+- D3D11 renderer 採 left-handed view／projection；D3D12 必須保持相同 clip convention、winding、depth direction 與 NDC-to-pixel mapping。
+
+### 1.2 時間與 state
+
+令 display frame index 為 f，fixed simulation step index 為 n。HTML 使用：
+
+$$\Delta t=\frac{1}{90}\ \mathrm{s}$$
+Display delta 先 clamp 至 0.055 秒，再累加：
+
+$$A\leftarrow A+\min(\Delta t_f,0.055)$$
+$$\text{while }A\geq\frac{1}{90}:\quad \mathrm{step}(1/90),\quad A\leftarrow A-\frac{1}{90}$$
+一個 display frame 可以執行零個、一個或多個 fixed substeps。所有 stocking／dressHull／skirt 的交互資料必須在同一 n 中消費；不能把 frame 更新視為只有一個物理 step。
+
+主要狀態：
+- S_n：絲襪 particle position、velocity、stretch、rise representatives。
+- H_n：該 fixed substep 的 dressHull contact field。
+- D_n：短裙 Verlet position／previous position、pins、panel state。
+- G_n：camera、body pose、geometry／normal／bounds versions。
+- R_f：本 display frame 的 render resources／command submission。
+
+## 2. HTML 完整執行資料流
+
+### 2.1 Initial construction
+
+| 順序 | 函式／函式群 | 主要輸入 | 輸出／依賴 |
+|---|---|---|---|
+| 1 | createTextiles、brushedWool | 固定 seed、tile size、筆觸參數 | default skirt wool texture |
+| 2 | profile、curveSlopes、sampleCurve、sampleProfile | landmarks | body／leg profile 與 tangent |
+| 3 | archOffsets、thighSurface、legPoint、legSectionPoint | profiles、stance、local fields | body／leg rest surfaces |
+| 4 | tightsForm、tightsSupport、tightsGeometry | leg、saddle、course mapping | stocking rest geometry、UV charts |
+| 5 | riseStitches、joinKnitNormals | rest vertices、triangle edges | shared stitch representatives、adjacency、joined normals |
+| 6 | modalBriefs、pelvicSaddle | body／leg charts | opaque inner briefs／saddle |
+| 7 | dressHull | body、briefs、stocking triangles | radial support、liners、hanging field |
+| 8 | fittedPleat／skirt grid、drape state | dressHull、waist support | render skirt、low-resolution solver |
+| 9 | yarnShadows | stocking geometry、intact coverage | per-leg depth／coverage targets |
+| 10 | camera、ray、input、animate | scene、state | interactive execution |
+
+依賴不可任意重排：dressHull liners 需要 legs／briefs；skirt waist fitting 會 sample dressHull；rise graph 需要 stockings 的 indexed triangles；yarn shadow caster 需要 stockings geometry 與材質 attributes。
+
+### 2.2 每個 display frame
+
+HTML animate(ms) 的關鍵次序：
+
+1. requestAnimationFrame 排程；document.hidden 時重置 lastClock 並暫停本 frame。
+2. display dt clamp 至 0.055 秒；空閒且視角穩定時可略過不必要 render。
+3. camera angle／pitch 向 goal 平滑移動，更新 positionCamera。
+4. keyboard pull input、tickReflex 更新 load-driven pose。
+5. accumulator 累積 display dt。
+6. 每個 fixed substep 執行 dressHull.clear()、physics(step)、drape.step(step, grab, windTime, windStrength)。
+7. substep 完成後 drape.flush()。
+8. 更新 body rotation／translation／world matrix。
+9. 有 grab 時更新 contact skin、strain、cloth normals、stitch joined normals。
+10. 更新 hosiery light phase、yarn shadows。
+11. renderer.render。
+
+D3D12 應保持此因果關係，但不必保持 JavaScript 函式呼叫形式。可以合併 compute passes、以 GPU buffer 直接串接，但 consumer 必須讀取正確的 substep version。
+
+## 3. Geometry functions 與公式
+
+### 3.1 Profile interpolation
+
+profile row 可抽象為 (x_i,p_i)。相鄰 secant：
+
+$$d_i=\frac{p_{i+1}-p_i}{x_{i+1}-x_i}$$
+若相鄰 secant 異號或其中之一為零，內部 tangent 設為零；否則使用 weighted harmonic mean：
+
+$$h_0=x_i-x_{i-1},\quad h_1=x_{i+1}-x_i$$
+$$w_0=2h_1+h_0,\quad w_1=h_1+2h_0$$
+$$m_i=\frac{w_0+w_1}{w_0/d_{i-1}+w_1/d_i}$$
+在 interval [x_i,x_{i+1}] 中令 t=(x-x_i)/h，h=x_{i+1}-x_i。Cubic Hermite：
+
+$$p(t)=(2t^3-3t^2+1)p_i+(t^3-2t^2+t)hm_i$$
+$$\quad+(-2t^3+3t^2)p_{i+1}+(t^3-t^2)hm_{i+1}$$
+前提：landmark x 嚴格遞增，h>0。HTML 與 C 的輸入 landmarks 是固定資料；native 外部化 profile 時仍須驗證 NaN、duplicate x、零寬 interval。
+
+函式責任：
+- curveSlopes：建立受 shape-preserving limiter 約束的 tangent。
+- sampleCurve：選 interval，clamp t 後評估 Hermite。
+- sampleProfile：以同一 tangent／curve 規則取得 torso 欄位。
+- torsoSection：取得 width/front/back；front/back 是截面相對邊界，不是 world-space z。
+
+D3D12 最佳化：profile 不隨 frame 改變，可先建立 compact lookup table 或 static structured buffer；若用 table，需比較 interpolation error 對 geometry landmarks、cut／seam、collision。可採 GPU vertex evaluation，但不能同時用 table approximation 和不等價的 linear interpolation。
+
+### 3.2 Pelvis、thigh 與 leg point
+
+pelvicSurface(y,sn,cs,section) 以 torso width、front、back 形成截面，再疊加 gluteal／groove／sacrum／belly／iliac scalar fields。前後場不是對稱項：groove、sacrum、cheek 依 posterior weight；belly、iliac 依 anterior weight。不得將此曲面簡化成固定橢圓。
+
+halfPelvis 以 angle branch 在主要 pelvic surface 與前／後閉合弧之間切換。外側 closure 使用 clamp interpolation；不是另一張獨立 sphere。
+
+target C 已完成這組純數學前置量，但尚未將它們組成完整 surface。`legCenter(y,side)` 的 X 由 support profile 與左腿 knee-bend correction 組成，Z 由 profile front/back 平均與 side-specific offset fade 組成；side 僅接受 -1（left）或 +1（right）。`halfDepth(y)` 是 profile front/back 差的一半。`stanceHeight(y,side)` 僅在 left side 於高度 2.76–3.19 間依 smoothstep 淡出 0.018 的 rest-space vertical offset。`adductorWidth(y,medial,c)` 由 12-row `thighArch` 取得 gap 與 front/rear rail，依 c 正負選 rail，再依 HTML 原式作 medial interpolation 與 quadratic extension；不額外 clamp medial。四個 helper 的 canonical HTML 行號為 L39220-L39271，均為 `thighSurface()` 的必要輸入，不是 thigh surface 替代品。
+
+S(a,b,x)=t^2(3-2t)`$，其中 # Native D3D12／RTX 4060 函式級實作細節
+
+基準日期：2026-12-17  
+Canonical HTML：native-d3d11-foundation/silk.html  
+HTML blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec  
+Native reference：native-d3d11-foundation 的 C／HLSL source
+
+本文件描述可由 source 重建的數學與資料流，並將 HTML 行為、D3D11 reference 現況、D3D12 目標實作分開。D3D12 部分是實作規格，不代表已實作或已通過測試。
+
+## 1. 座標、狀態與符號
+
+### 1.1 座標
+
+- 幾何與 solver 採 body-local model-space；y 是垂直軸，x/z 是截面方向。數值不是 SI 公尺。
+- HTML hit point 先由 world space 轉 body local，再計算 garment patch；camera-facing drag plane 在 world space 定義，轉成 local displacement 後才供 solver 使用。
+- Position、normal、direction 不可混用：position 使用 affine transform；direction 使用線性 transform；normal 必須使用 inverse-transpose 或在 uniform scale 下經驗證的等價方式。
+- D3D11 renderer 採 left-handed view／projection；D3D12 必須保持相同 clip convention、winding、depth direction 與 NDC-to-pixel mapping。
+
+### 1.2 時間與 state
+
+令 display frame index 為 f，fixed simulation step index 為 n。HTML 使用：
+
+$$\Delta t=\frac{1}{90}\ \mathrm{s}$$
+Display delta 先 clamp 至 0.055 秒，再累加：
+
+$$A\leftarrow A+\min(\Delta t_f,0.055)$$
+$$\text{while }A\geq\frac{1}{90}:\quad \mathrm{step}(1/90),\quad A\leftarrow A-\frac{1}{90}$$
+一個 display frame 可以執行零個、一個或多個 fixed substeps。所有 stocking／dressHull／skirt 的交互資料必須在同一 n 中消費；不能把 frame 更新視為只有一個物理 step。
+
+主要狀態：
+- S_n：絲襪 particle position、velocity、stretch、rise representatives。
+- H_n：該 fixed substep 的 dressHull contact field。
+- D_n：短裙 Verlet position／previous position、pins、panel state。
+- G_n：camera、body pose、geometry／normal／bounds versions。
+- R_f：本 display frame 的 render resources／command submission。
+
+## 2. HTML 完整執行資料流
+
+### 2.1 Initial construction
+
+| 順序 | 函式／函式群 | 主要輸入 | 輸出／依賴 |
+|---|---|---|---|
+| 1 | createTextiles、brushedWool | 固定 seed、tile size、筆觸參數 | default skirt wool texture |
+| 2 | profile、curveSlopes、sampleCurve、sampleProfile | landmarks | body／leg profile 與 tangent |
+| 3 | archOffsets、thighSurface、legPoint、legSectionPoint | profiles、stance、local fields | body／leg rest surfaces |
+| 4 | tightsForm、tightsSupport、tightsGeometry | leg、saddle、course mapping | stocking rest geometry、UV charts |
+| 5 | riseStitches、joinKnitNormals | rest vertices、triangle edges | shared stitch representatives、adjacency、joined normals |
+| 6 | modalBriefs、pelvicSaddle | body／leg charts | opaque inner briefs／saddle |
+| 7 | dressHull | body、briefs、stocking triangles | radial support、liners、hanging field |
+| 8 | fittedPleat／skirt grid、drape state | dressHull、waist support | render skirt、low-resolution solver |
+| 9 | yarnShadows | stocking geometry、intact coverage | per-leg depth／coverage targets |
+| 10 | camera、ray、input、animate | scene、state | interactive execution |
+
+依賴不可任意重排：dressHull liners 需要 legs／briefs；skirt waist fitting 會 sample dressHull；rise graph 需要 stockings 的 indexed triangles；yarn shadow caster 需要 stockings geometry 與材質 attributes。
+
+### 2.2 每個 display frame
+
+HTML animate(ms) 的關鍵次序：
+
+1. requestAnimationFrame 排程；document.hidden 時重置 lastClock 並暫停本 frame。
+2. display dt clamp 至 0.055 秒；空閒且視角穩定時可略過不必要 render。
+3. camera angle／pitch 向 goal 平滑移動，更新 positionCamera。
+4. keyboard pull input、tickReflex 更新 load-driven pose。
+5. accumulator 累積 display dt。
+6. 每個 fixed substep 執行 dressHull.clear()、physics(step)、drape.step(step, grab, windTime, windStrength)。
+7. substep 完成後 drape.flush()。
+8. 更新 body rotation／translation／world matrix。
+9. 有 grab 時更新 contact skin、strain、cloth normals、stitch joined normals。
+10. 更新 hosiery light phase、yarn shadows。
+11. renderer.render。
+
+D3D12 應保持此因果關係，但不必保持 JavaScript 函式呼叫形式。可以合併 compute passes、以 GPU buffer 直接串接，但 consumer 必須讀取正確的 substep version。
+
+## 3. Geometry functions 與公式
+
+### 3.1 Profile interpolation
+
+profile row 可抽象為 (x_i,p_i)。相鄰 secant：
+
+$$d_i=\frac{p_{i+1}-p_i}{x_{i+1}-x_i}$$
+若相鄰 secant 異號或其中之一為零，內部 tangent 設為零；否則使用 weighted harmonic mean：
+
+$$h_0=x_i-x_{i-1},\quad h_1=x_{i+1}-x_i$$
+$$w_0=2h_1+h_0,\quad w_1=h_1+2h_0$$
+$$m_i=\frac{w_0+w_1}{w_0/d_{i-1}+w_1/d_i}$$
+在 interval [x_i,x_{i+1}] 中令 t=(x-x_i)/h，h=x_{i+1}-x_i。Cubic Hermite：
+
+$$p(t)=(2t^3-3t^2+1)p_i+(t^3-2t^2+t)hm_i$$
+$$\quad+(-2t^3+3t^2)p_{i+1}+(t^3-t^2)hm_{i+1}$$
+前提：landmark x 嚴格遞增，h>0。HTML 與 C 的輸入 landmarks 是固定資料；native 外部化 profile 時仍須驗證 NaN、duplicate x、零寬 interval。
+
+函式責任：
+- curveSlopes：建立受 shape-preserving limiter 約束的 tangent。
+- sampleCurve：選 interval，clamp t 後評估 Hermite。
+- sampleProfile：以同一 tangent／curve 規則取得 torso 欄位。
+- torsoSection：取得 width/front/back；front/back 是截面相對邊界，不是 world-space z。
+
+D3D12 最佳化：profile 不隨 frame 改變，可先建立 compact lookup table 或 static structured buffer；若用 table，需比較 interpolation error 對 geometry landmarks、cut／seam、collision。可採 GPU vertex evaluation，但不能同時用 table approximation 和不等價的 linear interpolation。
+
+### 3.2 Pelvis、thigh 與 leg point
+
+pelvicSurface(y,sn,cs,section) 以 torso width、front、back 形成截面，再疊加 gluteal／groove／sacrum／belly／iliac scalar fields。前後場不是對稱項：groove、sacrum、cheek 依 posterior weight；belly、iliac 依 anterior weight。不得將此曲面簡化成固定橢圓。
+
+halfPelvis 以 angle branch 在主要 pelvic surface 與前／後閉合弧之間切換。外側 closure 使用 clamp interpolation；不是另一張獨立 sphere。
+
+target C 已完成這組純數學前置量，但尚未將它們組成完整 surface。`legCenter(y,side)` 的 X 由 support profile 與左腿 knee-bend correction 組成，Z 由 profile front/back 平均與 side-specific offset fade 組成；side 僅接受 -1（left）或 +1（right）。`halfDepth(y)` 是 profile front/back 差的一半。`stanceHeight(y,side)` 僅在 left side 於高度 2.76–3.19 間依 smoothstep 淡出 0.018 的 rest-space vertical offset。`adductorWidth(y,medial,c)` 由 12-row `thighArch` 取得 gap 與 front/rear rail，依 c 正負選 rail，再依 HTML 原式作 medial interpolation 與 quadratic extension；不額外 clamp medial。四個 helper 的 canonical HTML 行號為 L39220-L39271，均為 `thighSurface()` 的必要輸入，不是 thigh surface 替代品。
+
+t=\min(1,\max(0,(x-a)/(b-a)))`$ 且 # Native D3D12／RTX 4060 函式級實作細節
+
+基準日期：2026-12-17  
+Canonical HTML：native-d3d11-foundation/silk.html  
+HTML blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec  
+Native reference：native-d3d11-foundation 的 C／HLSL source
+
+本文件描述可由 source 重建的數學與資料流，並將 HTML 行為、D3D11 reference 現況、D3D12 目標實作分開。D3D12 部分是實作規格，不代表已實作或已通過測試。
+
+## 1. 座標、狀態與符號
+
+### 1.1 座標
+
+- 幾何與 solver 採 body-local model-space；y 是垂直軸，x/z 是截面方向。數值不是 SI 公尺。
+- HTML hit point 先由 world space 轉 body local，再計算 garment patch；camera-facing drag plane 在 world space 定義，轉成 local displacement 後才供 solver 使用。
+- Position、normal、direction 不可混用：position 使用 affine transform；direction 使用線性 transform；normal 必須使用 inverse-transpose 或在 uniform scale 下經驗證的等價方式。
+- D3D11 renderer 採 left-handed view／projection；D3D12 必須保持相同 clip convention、winding、depth direction 與 NDC-to-pixel mapping。
+
+### 1.2 時間與 state
+
+令 display frame index 為 f，fixed simulation step index 為 n。HTML 使用：
+
+$$\Delta t=\frac{1}{90}\ \mathrm{s}$$
+Display delta 先 clamp 至 0.055 秒，再累加：
+
+$$A\leftarrow A+\min(\Delta t_f,0.055)$$
+$$\text{while }A\geq\frac{1}{90}:\quad \mathrm{step}(1/90),\quad A\leftarrow A-\frac{1}{90}$$
+一個 display frame 可以執行零個、一個或多個 fixed substeps。所有 stocking／dressHull／skirt 的交互資料必須在同一 n 中消費；不能把 frame 更新視為只有一個物理 step。
+
+主要狀態：
+- S_n：絲襪 particle position、velocity、stretch、rise representatives。
+- H_n：該 fixed substep 的 dressHull contact field。
+- D_n：短裙 Verlet position／previous position、pins、panel state。
+- G_n：camera、body pose、geometry／normal／bounds versions。
+- R_f：本 display frame 的 render resources／command submission。
+
+## 2. HTML 完整執行資料流
+
+### 2.1 Initial construction
+
+| 順序 | 函式／函式群 | 主要輸入 | 輸出／依賴 |
+|---|---|---|---|
+| 1 | createTextiles、brushedWool | 固定 seed、tile size、筆觸參數 | default skirt wool texture |
+| 2 | profile、curveSlopes、sampleCurve、sampleProfile | landmarks | body／leg profile 與 tangent |
+| 3 | archOffsets、thighSurface、legPoint、legSectionPoint | profiles、stance、local fields | body／leg rest surfaces |
+| 4 | tightsForm、tightsSupport、tightsGeometry | leg、saddle、course mapping | stocking rest geometry、UV charts |
+| 5 | riseStitches、joinKnitNormals | rest vertices、triangle edges | shared stitch representatives、adjacency、joined normals |
+| 6 | modalBriefs、pelvicSaddle | body／leg charts | opaque inner briefs／saddle |
+| 7 | dressHull | body、briefs、stocking triangles | radial support、liners、hanging field |
+| 8 | fittedPleat／skirt grid、drape state | dressHull、waist support | render skirt、low-resolution solver |
+| 9 | yarnShadows | stocking geometry、intact coverage | per-leg depth／coverage targets |
+| 10 | camera、ray、input、animate | scene、state | interactive execution |
+
+依賴不可任意重排：dressHull liners 需要 legs／briefs；skirt waist fitting 會 sample dressHull；rise graph 需要 stockings 的 indexed triangles；yarn shadow caster 需要 stockings geometry 與材質 attributes。
+
+### 2.2 每個 display frame
+
+HTML animate(ms) 的關鍵次序：
+
+1. requestAnimationFrame 排程；document.hidden 時重置 lastClock 並暫停本 frame。
+2. display dt clamp 至 0.055 秒；空閒且視角穩定時可略過不必要 render。
+3. camera angle／pitch 向 goal 平滑移動，更新 positionCamera。
+4. keyboard pull input、tickReflex 更新 load-driven pose。
+5. accumulator 累積 display dt。
+6. 每個 fixed substep 執行 dressHull.clear()、physics(step)、drape.step(step, grab, windTime, windStrength)。
+7. substep 完成後 drape.flush()。
+8. 更新 body rotation／translation／world matrix。
+9. 有 grab 時更新 contact skin、strain、cloth normals、stitch joined normals。
+10. 更新 hosiery light phase、yarn shadows。
+11. renderer.render。
+
+D3D12 應保持此因果關係，但不必保持 JavaScript 函式呼叫形式。可以合併 compute passes、以 GPU buffer 直接串接，但 consumer 必須讀取正確的 substep version。
+
+## 3. Geometry functions 與公式
+
+### 3.1 Profile interpolation
+
+profile row 可抽象為 (x_i,p_i)。相鄰 secant：
+
+$$d_i=\frac{p_{i+1}-p_i}{x_{i+1}-x_i}$$
+若相鄰 secant 異號或其中之一為零，內部 tangent 設為零；否則使用 weighted harmonic mean：
+
+$$h_0=x_i-x_{i-1},\quad h_1=x_{i+1}-x_i$$
+$$w_0=2h_1+h_0,\quad w_1=h_1+2h_0$$
+$$m_i=\frac{w_0+w_1}{w_0/d_{i-1}+w_1/d_i}$$
+在 interval [x_i,x_{i+1}] 中令 t=(x-x_i)/h，h=x_{i+1}-x_i。Cubic Hermite：
+
+$$p(t)=(2t^3-3t^2+1)p_i+(t^3-2t^2+t)hm_i$$
+$$\quad+(-2t^3+3t^2)p_{i+1}+(t^3-t^2)hm_{i+1}$$
+前提：landmark x 嚴格遞增，h>0。HTML 與 C 的輸入 landmarks 是固定資料；native 外部化 profile 時仍須驗證 NaN、duplicate x、零寬 interval。
+
+函式責任：
+- curveSlopes：建立受 shape-preserving limiter 約束的 tangent。
+- sampleCurve：選 interval，clamp t 後評估 Hermite。
+- sampleProfile：以同一 tangent／curve 規則取得 torso 欄位。
+- torsoSection：取得 width/front/back；front/back 是截面相對邊界，不是 world-space z。
+
+D3D12 最佳化：profile 不隨 frame 改變，可先建立 compact lookup table 或 static structured buffer；若用 table，需比較 interpolation error 對 geometry landmarks、cut／seam、collision。可採 GPU vertex evaluation，但不能同時用 table approximation 和不等價的 linear interpolation。
+
+### 3.2 Pelvis、thigh 與 leg point
+
+pelvicSurface(y,sn,cs,section) 以 torso width、front、back 形成截面，再疊加 gluteal／groove／sacrum／belly／iliac scalar fields。前後場不是對稱項：groove、sacrum、cheek 依 posterior weight；belly、iliac 依 anterior weight。不得將此曲面簡化成固定橢圓。
+
+halfPelvis 以 angle branch 在主要 pelvic surface 與前／後閉合弧之間切換。外側 closure 使用 clamp interpolation；不是另一張獨立 sphere。
+
+target C 已完成這組純數學前置量，但尚未將它們組成完整 surface。`legCenter(y,side)` 的 X 由 support profile 與左腿 knee-bend correction 組成，Z 由 profile front/back 平均與 side-specific offset fade 組成；side 僅接受 -1（left）或 +1（right）。`halfDepth(y)` 是 profile front/back 差的一半。`stanceHeight(y,side)` 僅在 left side 於高度 2.76–3.19 間依 smoothstep 淡出 0.018 的 rest-space vertical offset。`adductorWidth(y,medial,c)` 由 12-row `thighArch` 取得 gap 與 front/rear rail，依 c 正負選 rail，再依 HTML 原式作 medial interpolation 與 quadratic extension；不額外 clamp medial。四個 helper 的 canonical HTML 行號為 L39220-L39271，均為 `thighSurface()` 的必要輸入，不是 thigh surface 替代品。
+
+a<b`$：
+
+$$h_{\mathrm{stance}}(y,side)= \begin{cases} 0.018(1-S(2.76,3.19,y)),&side<0\\ 0,&side\geq0 \end{cases}$$
+thighSurface(u,v,side) 由 u 繞腿部週期方向、v 高度方向取樣，再加入 kneecap、quadriceps、tibial ridge、tendon、calf heads、hamstring、popliteal、adductor 等 Gaussian fields。這些是實際 geometry displacement，不是可任意替換成 diffuse texture 的假陰影。
+
+prepare_arch_offsets 以 256 個 angular samples 將 contour 與 ellipse radial difference 建成 arch offset table。legPoint 依順序套用 inner arch、anterior fairing、inguinal recess、posterior seat、posterior fold、garment gap。函式次序會影響最終結果，不可只將所有 offset 堆成未排序 sum。
+
+legSectionPoint(u,y,side,gap) 是反解固定 y 截面的曲面取樣，從初始高度估計 v，最多 6 次 fixed-point correction；停止條件 abs(y-p.y)<=0.0001 或下一步不再改變。六次是演算法上限，不是任意曲面收斂保證。
+
+### 3.3 Course、rise、saddle
+
+cutHeight(theta) 取週期 Hermite cut curve；theta 正規化至 [-π,π] 後轉換成 degree domain。courseOffset 在 saddle angle 附近平滑補償不同腿根高度；courseHeight 將 offset 以 saddleStartRow 附近的 smooth window 混入；courseAtHeight 最多 5 次 fixed-point iteration 反解 course。
+
+riseHeight 將 torso 上段 course height 混合至 tights top。tightsForm 在 torso height 以下 sample saddleRail，以上 sample pelvicSurface。tightsSupport 先以 theta±0.002 估 across tangent，再以 y±0.001 估 up tangent：
+
+$$a=p(\theta+0.002,y)-p(\theta-0.002,y)$$
+$$u=p(\theta,y+0.001)-p(\theta,y-0.001)$$
+$$n=\widehat{-side\,(a\times u)}$$
+q`$ 取 # Native D3D12／RTX 4060 函式級實作細節
+
+基準日期：2026-12-17  
+Canonical HTML：native-d3d11-foundation/silk.html  
+HTML blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec  
+Native reference：native-d3d11-foundation 的 C／HLSL source
+
+本文件描述可由 source 重建的數學與資料流，並將 HTML 行為、D3D11 reference 現況、D3D12 目標實作分開。D3D12 部分是實作規格，不代表已實作或已通過測試。
+
+## 1. 座標、狀態與符號
+
+### 1.1 座標
+
+- 幾何與 solver 採 body-local model-space；y 是垂直軸，x/z 是截面方向。數值不是 SI 公尺。
+- HTML hit point 先由 world space 轉 body local，再計算 garment patch；camera-facing drag plane 在 world space 定義，轉成 local displacement 後才供 solver 使用。
+- Position、normal、direction 不可混用：position 使用 affine transform；direction 使用線性 transform；normal 必須使用 inverse-transpose 或在 uniform scale 下經驗證的等價方式。
+- D3D11 renderer 採 left-handed view／projection；D3D12 必須保持相同 clip convention、winding、depth direction 與 NDC-to-pixel mapping。
+
+### 1.2 時間與 state
+
+令 display frame index 為 f，fixed simulation step index 為 n。HTML 使用：
+
+$$\Delta t=\frac{1}{90}\ \mathrm{s}$$
+Display delta 先 clamp 至 0.055 秒，再累加：
+
+$$A\leftarrow A+\min(\Delta t_f,0.055)$$
+$$\text{while }A\geq\frac{1}{90}:\quad \mathrm{step}(1/90),\quad A\leftarrow A-\frac{1}{90}$$
+一個 display frame 可以執行零個、一個或多個 fixed substeps。所有 stocking／dressHull／skirt 的交互資料必須在同一 n 中消費；不能把 frame 更新視為只有一個物理 step。
+
+主要狀態：
+- S_n：絲襪 particle position、velocity、stretch、rise representatives。
+- H_n：該 fixed substep 的 dressHull contact field。
+- D_n：短裙 Verlet position／previous position、pins、panel state。
+- G_n：camera、body pose、geometry／normal／bounds versions。
+- R_f：本 display frame 的 render resources／command submission。
+
+## 2. HTML 完整執行資料流
+
+### 2.1 Initial construction
+
+| 順序 | 函式／函式群 | 主要輸入 | 輸出／依賴 |
+|---|---|---|---|
+| 1 | createTextiles、brushedWool | 固定 seed、tile size、筆觸參數 | default skirt wool texture |
+| 2 | profile、curveSlopes、sampleCurve、sampleProfile | landmarks | body／leg profile 與 tangent |
+| 3 | archOffsets、thighSurface、legPoint、legSectionPoint | profiles、stance、local fields | body／leg rest surfaces |
+| 4 | tightsForm、tightsSupport、tightsGeometry | leg、saddle、course mapping | stocking rest geometry、UV charts |
+| 5 | riseStitches、joinKnitNormals | rest vertices、triangle edges | shared stitch representatives、adjacency、joined normals |
+| 6 | modalBriefs、pelvicSaddle | body／leg charts | opaque inner briefs／saddle |
+| 7 | dressHull | body、briefs、stocking triangles | radial support、liners、hanging field |
+| 8 | fittedPleat／skirt grid、drape state | dressHull、waist support | render skirt、low-resolution solver |
+| 9 | yarnShadows | stocking geometry、intact coverage | per-leg depth／coverage targets |
+| 10 | camera、ray、input、animate | scene、state | interactive execution |
+
+依賴不可任意重排：dressHull liners 需要 legs／briefs；skirt waist fitting 會 sample dressHull；rise graph 需要 stockings 的 indexed triangles；yarn shadow caster 需要 stockings geometry 與材質 attributes。
+
+### 2.2 每個 display frame
+
+HTML animate(ms) 的關鍵次序：
+
+1. requestAnimationFrame 排程；document.hidden 時重置 lastClock 並暫停本 frame。
+2. display dt clamp 至 0.055 秒；空閒且視角穩定時可略過不必要 render。
+3. camera angle／pitch 向 goal 平滑移動，更新 positionCamera。
+4. keyboard pull input、tickReflex 更新 load-driven pose。
+5. accumulator 累積 display dt。
+6. 每個 fixed substep 執行 dressHull.clear()、physics(step)、drape.step(step, grab, windTime, windStrength)。
+7. substep 完成後 drape.flush()。
+8. 更新 body rotation／translation／world matrix。
+9. 有 grab 時更新 contact skin、strain、cloth normals、stitch joined normals。
+10. 更新 hosiery light phase、yarn shadows。
+11. renderer.render。
+
+D3D12 應保持此因果關係，但不必保持 JavaScript 函式呼叫形式。可以合併 compute passes、以 GPU buffer 直接串接，但 consumer 必須讀取正確的 substep version。
+
+## 3. Geometry functions 與公式
+
+### 3.1 Profile interpolation
+
+profile row 可抽象為 (x_i,p_i)。相鄰 secant：
+
+$$d_i=\frac{p_{i+1}-p_i}{x_{i+1}-x_i}$$
+若相鄰 secant 異號或其中之一為零，內部 tangent 設為零；否則使用 weighted harmonic mean：
+
+$$h_0=x_i-x_{i-1},\quad h_1=x_{i+1}-x_i$$
+$$w_0=2h_1+h_0,\quad w_1=h_1+2h_0$$
+$$m_i=\frac{w_0+w_1}{w_0/d_{i-1}+w_1/d_i}$$
+在 interval [x_i,x_{i+1}] 中令 t=(x-x_i)/h，h=x_{i+1}-x_i。Cubic Hermite：
+
+$$p(t)=(2t^3-3t^2+1)p_i+(t^3-2t^2+t)hm_i$$
+$$\quad+(-2t^3+3t^2)p_{i+1}+(t^3-t^2)hm_{i+1}$$
+前提：landmark x 嚴格遞增，h>0。HTML 與 C 的輸入 landmarks 是固定資料；native 外部化 profile 時仍須驗證 NaN、duplicate x、零寬 interval。
+
+函式責任：
+- curveSlopes：建立受 shape-preserving limiter 約束的 tangent。
+- sampleCurve：選 interval，clamp t 後評估 Hermite。
+- sampleProfile：以同一 tangent／curve 規則取得 torso 欄位。
+- torsoSection：取得 width/front/back；front/back 是截面相對邊界，不是 world-space z。
+
+D3D12 最佳化：profile 不隨 frame 改變，可先建立 compact lookup table 或 static structured buffer；若用 table，需比較 interpolation error 對 geometry landmarks、cut／seam、collision。可採 GPU vertex evaluation，但不能同時用 table approximation 和不等價的 linear interpolation。
+
+### 3.2 Pelvis、thigh 與 leg point
+
+pelvicSurface(y,sn,cs,section) 以 torso width、front、back 形成截面，再疊加 gluteal／groove／sacrum／belly／iliac scalar fields。前後場不是對稱項：groove、sacrum、cheek 依 posterior weight；belly、iliac 依 anterior weight。不得將此曲面簡化成固定橢圓。
+
+halfPelvis 以 angle branch 在主要 pelvic surface 與前／後閉合弧之間切換。外側 closure 使用 clamp interpolation；不是另一張獨立 sphere。
+
+target C 已完成這組純數學前置量，但尚未將它們組成完整 surface。`legCenter(y,side)` 的 X 由 support profile 與左腿 knee-bend correction 組成，Z 由 profile front/back 平均與 side-specific offset fade 組成；side 僅接受 -1（left）或 +1（right）。`halfDepth(y)` 是 profile front/back 差的一半。`stanceHeight(y,side)` 僅在 left side 於高度 2.76–3.19 間依 smoothstep 淡出 0.018 的 rest-space vertical offset。`adductorWidth(y,medial,c)` 由 12-row `thighArch` 取得 gap 與 front/rear rail，依 c 正負選 rail，再依 HTML 原式作 medial interpolation 與 quadratic extension；不額外 clamp medial。四個 helper 的 canonical HTML 行號為 L39220-L39271，均為 `thighSurface()` 的必要輸入，不是 thigh surface 替代品。
+
+legCenter、halfDepth 使用 profile 與側別 stance correction。令 # Native D3D12／RTX 4060 函式級實作細節
+
+基準日期：2026-12-17  
+Canonical HTML：native-d3d11-foundation/silk.html  
+HTML blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec  
+Native reference：native-d3d11-foundation 的 C／HLSL source
+
+本文件描述可由 source 重建的數學與資料流，並將 HTML 行為、D3D11 reference 現況、D3D12 目標實作分開。D3D12 部分是實作規格，不代表已實作或已通過測試。
+
+## 1. 座標、狀態與符號
+
+### 1.1 座標
+
+- 幾何與 solver 採 body-local model-space；y 是垂直軸，x/z 是截面方向。數值不是 SI 公尺。
+- HTML hit point 先由 world space 轉 body local，再計算 garment patch；camera-facing drag plane 在 world space 定義，轉成 local displacement 後才供 solver 使用。
+- Position、normal、direction 不可混用：position 使用 affine transform；direction 使用線性 transform；normal 必須使用 inverse-transpose 或在 uniform scale 下經驗證的等價方式。
+- D3D11 renderer 採 left-handed view／projection；D3D12 必須保持相同 clip convention、winding、depth direction 與 NDC-to-pixel mapping。
+
+### 1.2 時間與 state
+
+令 display frame index 為 f，fixed simulation step index 為 n。HTML 使用：
+
+$$\Delta t=\frac{1}{90}\ \mathrm{s}$$
+Display delta 先 clamp 至 0.055 秒，再累加：
+
+$$A\leftarrow A+\min(\Delta t_f,0.055)$$
+$$\text{while }A\geq\frac{1}{90}:\quad \mathrm{step}(1/90),\quad A\leftarrow A-\frac{1}{90}$$
+一個 display frame 可以執行零個、一個或多個 fixed substeps。所有 stocking／dressHull／skirt 的交互資料必須在同一 n 中消費；不能把 frame 更新視為只有一個物理 step。
+
+主要狀態：
+- S_n：絲襪 particle position、velocity、stretch、rise representatives。
+- H_n：該 fixed substep 的 dressHull contact field。
+- D_n：短裙 Verlet position／previous position、pins、panel state。
+- G_n：camera、body pose、geometry／normal／bounds versions。
+- R_f：本 display frame 的 render resources／command submission。
+
+## 2. HTML 完整執行資料流
+
+### 2.1 Initial construction
+
+| 順序 | 函式／函式群 | 主要輸入 | 輸出／依賴 |
+|---|---|---|---|
+| 1 | createTextiles、brushedWool | 固定 seed、tile size、筆觸參數 | default skirt wool texture |
+| 2 | profile、curveSlopes、sampleCurve、sampleProfile | landmarks | body／leg profile 與 tangent |
+| 3 | archOffsets、thighSurface、legPoint、legSectionPoint | profiles、stance、local fields | body／leg rest surfaces |
+| 4 | tightsForm、tightsSupport、tightsGeometry | leg、saddle、course mapping | stocking rest geometry、UV charts |
+| 5 | riseStitches、joinKnitNormals | rest vertices、triangle edges | shared stitch representatives、adjacency、joined normals |
+| 6 | modalBriefs、pelvicSaddle | body／leg charts | opaque inner briefs／saddle |
+| 7 | dressHull | body、briefs、stocking triangles | radial support、liners、hanging field |
+| 8 | fittedPleat／skirt grid、drape state | dressHull、waist support | render skirt、low-resolution solver |
+| 9 | yarnShadows | stocking geometry、intact coverage | per-leg depth／coverage targets |
+| 10 | camera、ray、input、animate | scene、state | interactive execution |
+
+依賴不可任意重排：dressHull liners 需要 legs／briefs；skirt waist fitting 會 sample dressHull；rise graph 需要 stockings 的 indexed triangles；yarn shadow caster 需要 stockings geometry 與材質 attributes。
+
+### 2.2 每個 display frame
+
+HTML animate(ms) 的關鍵次序：
+
+1. requestAnimationFrame 排程；document.hidden 時重置 lastClock 並暫停本 frame。
+2. display dt clamp 至 0.055 秒；空閒且視角穩定時可略過不必要 render。
+3. camera angle／pitch 向 goal 平滑移動，更新 positionCamera。
+4. keyboard pull input、tickReflex 更新 load-driven pose。
+5. accumulator 累積 display dt。
+6. 每個 fixed substep 執行 dressHull.clear()、physics(step)、drape.step(step, grab, windTime, windStrength)。
+7. substep 完成後 drape.flush()。
+8. 更新 body rotation／translation／world matrix。
+9. 有 grab 時更新 contact skin、strain、cloth normals、stitch joined normals。
+10. 更新 hosiery light phase、yarn shadows。
+11. renderer.render。
+
+D3D12 應保持此因果關係，但不必保持 JavaScript 函式呼叫形式。可以合併 compute passes、以 GPU buffer 直接串接，但 consumer 必須讀取正確的 substep version。
+
+## 3. Geometry functions 與公式
+
+### 3.1 Profile interpolation
+
+profile row 可抽象為 (x_i,p_i)。相鄰 secant：
+
+$$d_i=\frac{p_{i+1}-p_i}{x_{i+1}-x_i}$$
+若相鄰 secant 異號或其中之一為零，內部 tangent 設為零；否則使用 weighted harmonic mean：
+
+$$h_0=x_i-x_{i-1},\quad h_1=x_{i+1}-x_i$$
+$$w_0=2h_1+h_0,\quad w_1=h_1+2h_0$$
+$$m_i=\frac{w_0+w_1}{w_0/d_{i-1}+w_1/d_i}$$
+在 interval [x_i,x_{i+1}] 中令 t=(x-x_i)/h，h=x_{i+1}-x_i。Cubic Hermite：
+
+$$p(t)=(2t^3-3t^2+1)p_i+(t^3-2t^2+t)hm_i$$
+$$\quad+(-2t^3+3t^2)p_{i+1}+(t^3-t^2)hm_{i+1}$$
+前提：landmark x 嚴格遞增，h>0。HTML 與 C 的輸入 landmarks 是固定資料；native 外部化 profile 時仍須驗證 NaN、duplicate x、零寬 interval。
+
+函式責任：
+- curveSlopes：建立受 shape-preserving limiter 約束的 tangent。
+- sampleCurve：選 interval，clamp t 後評估 Hermite。
+- sampleProfile：以同一 tangent／curve 規則取得 torso 欄位。
+- torsoSection：取得 width/front/back；front/back 是截面相對邊界，不是 world-space z。
+
+D3D12 最佳化：profile 不隨 frame 改變，可先建立 compact lookup table 或 static structured buffer；若用 table，需比較 interpolation error 對 geometry landmarks、cut／seam、collision。可採 GPU vertex evaluation，但不能同時用 table approximation 和不等價的 linear interpolation。
+
+### 3.2 Pelvis、thigh 與 leg point
+
+pelvicSurface(y,sn,cs,section) 以 torso width、front、back 形成截面，再疊加 gluteal／groove／sacrum／belly／iliac scalar fields。前後場不是對稱項：groove、sacrum、cheek 依 posterior weight；belly、iliac 依 anterior weight。不得將此曲面簡化成固定橢圓。
+
+halfPelvis 以 angle branch 在主要 pelvic surface 與前／後閉合弧之間切換。外側 closure 使用 clamp interpolation；不是另一張獨立 sphere。
+
+target C 已完成這組純數學前置量，但尚未將它們組成完整 surface。`legCenter(y,side)` 的 X 由 support profile 與左腿 knee-bend correction 組成，Z 由 profile front/back 平均與 side-specific offset fade 組成；side 僅接受 -1（left）或 +1（right）。`halfDepth(y)` 是 profile front/back 差的一半。`stanceHeight(y,side)` 僅在 left side 於高度 2.76–3.19 間依 smoothstep 淡出 0.018 的 rest-space vertical offset。`adductorWidth(y,medial,c)` 由 12-row `thighArch` 取得 gap 與 front/rear rail，依 c 正負選 rail，再依 HTML 原式作 medial interpolation 與 quadratic extension；不額外 clamp medial。四個 helper 的 canonical HTML 行號為 L39220-L39271，均為 `thighSurface()` 的必要輸入，不是 thigh surface 替代品。
+
+S(a,b,x)=t^2(3-2t)`$，其中 # Native D3D12／RTX 4060 函式級實作細節
+
+基準日期：2026-12-17  
+Canonical HTML：native-d3d11-foundation/silk.html  
+HTML blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec  
+Native reference：native-d3d11-foundation 的 C／HLSL source
+
+本文件描述可由 source 重建的數學與資料流，並將 HTML 行為、D3D11 reference 現況、D3D12 目標實作分開。D3D12 部分是實作規格，不代表已實作或已通過測試。
+
+## 1. 座標、狀態與符號
+
+### 1.1 座標
+
+- 幾何與 solver 採 body-local model-space；y 是垂直軸，x/z 是截面方向。數值不是 SI 公尺。
+- HTML hit point 先由 world space 轉 body local，再計算 garment patch；camera-facing drag plane 在 world space 定義，轉成 local displacement 後才供 solver 使用。
+- Position、normal、direction 不可混用：position 使用 affine transform；direction 使用線性 transform；normal 必須使用 inverse-transpose 或在 uniform scale 下經驗證的等價方式。
+- D3D11 renderer 採 left-handed view／projection；D3D12 必須保持相同 clip convention、winding、depth direction 與 NDC-to-pixel mapping。
+
+### 1.2 時間與 state
+
+令 display frame index 為 f，fixed simulation step index 為 n。HTML 使用：
+
+$$\Delta t=\frac{1}{90}\ \mathrm{s}$$
+Display delta 先 clamp 至 0.055 秒，再累加：
+
+$$A\leftarrow A+\min(\Delta t_f,0.055)$$
+$$\text{while }A\geq\frac{1}{90}:\quad \mathrm{step}(1/90),\quad A\leftarrow A-\frac{1}{90}$$
+一個 display frame 可以執行零個、一個或多個 fixed substeps。所有 stocking／dressHull／skirt 的交互資料必須在同一 n 中消費；不能把 frame 更新視為只有一個物理 step。
+
+主要狀態：
+- S_n：絲襪 particle position、velocity、stretch、rise representatives。
+- H_n：該 fixed substep 的 dressHull contact field。
+- D_n：短裙 Verlet position／previous position、pins、panel state。
+- G_n：camera、body pose、geometry／normal／bounds versions。
+- R_f：本 display frame 的 render resources／command submission。
+
+## 2. HTML 完整執行資料流
+
+### 2.1 Initial construction
+
+| 順序 | 函式／函式群 | 主要輸入 | 輸出／依賴 |
+|---|---|---|---|
+| 1 | createTextiles、brushedWool | 固定 seed、tile size、筆觸參數 | default skirt wool texture |
+| 2 | profile、curveSlopes、sampleCurve、sampleProfile | landmarks | body／leg profile 與 tangent |
+| 3 | archOffsets、thighSurface、legPoint、legSectionPoint | profiles、stance、local fields | body／leg rest surfaces |
+| 4 | tightsForm、tightsSupport、tightsGeometry | leg、saddle、course mapping | stocking rest geometry、UV charts |
+| 5 | riseStitches、joinKnitNormals | rest vertices、triangle edges | shared stitch representatives、adjacency、joined normals |
+| 6 | modalBriefs、pelvicSaddle | body／leg charts | opaque inner briefs／saddle |
+| 7 | dressHull | body、briefs、stocking triangles | radial support、liners、hanging field |
+| 8 | fittedPleat／skirt grid、drape state | dressHull、waist support | render skirt、low-resolution solver |
+| 9 | yarnShadows | stocking geometry、intact coverage | per-leg depth／coverage targets |
+| 10 | camera、ray、input、animate | scene、state | interactive execution |
+
+依賴不可任意重排：dressHull liners 需要 legs／briefs；skirt waist fitting 會 sample dressHull；rise graph 需要 stockings 的 indexed triangles；yarn shadow caster 需要 stockings geometry 與材質 attributes。
+
+### 2.2 每個 display frame
+
+HTML animate(ms) 的關鍵次序：
+
+1. requestAnimationFrame 排程；document.hidden 時重置 lastClock 並暫停本 frame。
+2. display dt clamp 至 0.055 秒；空閒且視角穩定時可略過不必要 render。
+3. camera angle／pitch 向 goal 平滑移動，更新 positionCamera。
+4. keyboard pull input、tickReflex 更新 load-driven pose。
+5. accumulator 累積 display dt。
+6. 每個 fixed substep 執行 dressHull.clear()、physics(step)、drape.step(step, grab, windTime, windStrength)。
+7. substep 完成後 drape.flush()。
+8. 更新 body rotation／translation／world matrix。
+9. 有 grab 時更新 contact skin、strain、cloth normals、stitch joined normals。
+10. 更新 hosiery light phase、yarn shadows。
+11. renderer.render。
+
+D3D12 應保持此因果關係，但不必保持 JavaScript 函式呼叫形式。可以合併 compute passes、以 GPU buffer 直接串接，但 consumer 必須讀取正確的 substep version。
+
+## 3. Geometry functions 與公式
+
+### 3.1 Profile interpolation
+
+profile row 可抽象為 (x_i,p_i)。相鄰 secant：
+
+$$d_i=\frac{p_{i+1}-p_i}{x_{i+1}-x_i}$$
+若相鄰 secant 異號或其中之一為零，內部 tangent 設為零；否則使用 weighted harmonic mean：
+
+$$h_0=x_i-x_{i-1},\quad h_1=x_{i+1}-x_i$$
+$$w_0=2h_1+h_0,\quad w_1=h_1+2h_0$$
+$$m_i=\frac{w_0+w_1}{w_0/d_{i-1}+w_1/d_i}$$
+在 interval [x_i,x_{i+1}] 中令 t=(x-x_i)/h，h=x_{i+1}-x_i。Cubic Hermite：
+
+$$p(t)=(2t^3-3t^2+1)p_i+(t^3-2t^2+t)hm_i$$
+$$\quad+(-2t^3+3t^2)p_{i+1}+(t^3-t^2)hm_{i+1}$$
+前提：landmark x 嚴格遞增，h>0。HTML 與 C 的輸入 landmarks 是固定資料；native 外部化 profile 時仍須驗證 NaN、duplicate x、零寬 interval。
+
+函式責任：
+- curveSlopes：建立受 shape-preserving limiter 約束的 tangent。
+- sampleCurve：選 interval，clamp t 後評估 Hermite。
+- sampleProfile：以同一 tangent／curve 規則取得 torso 欄位。
+- torsoSection：取得 width/front/back；front/back 是截面相對邊界，不是 world-space z。
+
+D3D12 最佳化：profile 不隨 frame 改變，可先建立 compact lookup table 或 static structured buffer；若用 table，需比較 interpolation error 對 geometry landmarks、cut／seam、collision。可採 GPU vertex evaluation，但不能同時用 table approximation 和不等價的 linear interpolation。
+
+### 3.2 Pelvis、thigh 與 leg point
+
+pelvicSurface(y,sn,cs,section) 以 torso width、front、back 形成截面，再疊加 gluteal／groove／sacrum／belly／iliac scalar fields。前後場不是對稱項：groove、sacrum、cheek 依 posterior weight；belly、iliac 依 anterior weight。不得將此曲面簡化成固定橢圓。
+
+halfPelvis 以 angle branch 在主要 pelvic surface 與前／後閉合弧之間切換。外側 closure 使用 clamp interpolation；不是另一張獨立 sphere。
+
+target C 已完成這組純數學前置量，但尚未將它們組成完整 surface。`legCenter(y,side)` 的 X 由 support profile 與左腿 knee-bend correction 組成，Z 由 profile front/back 平均與 side-specific offset fade 組成；side 僅接受 -1（left）或 +1（right）。`halfDepth(y)` 是 profile front/back 差的一半。`stanceHeight(y,side)` 僅在 left side 於高度 2.76–3.19 間依 smoothstep 淡出 0.018 的 rest-space vertical offset。`adductorWidth(y,medial,c)` 由 12-row `thighArch` 取得 gap 與 front/rear rail，依 c 正負選 rail，再依 HTML 原式作 medial interpolation 與 quadratic extension；不額外 clamp medial。四個 helper 的 canonical HTML 行號為 L39220-L39271，均為 `thighSurface()` 的必要輸入，不是 thigh surface 替代品。
+
+t=\min(1,\max(0,(x-a)/(b-a)))`$ 且 # Native D3D12／RTX 4060 函式級實作細節
+
+基準日期：2026-12-17  
+Canonical HTML：native-d3d11-foundation/silk.html  
+HTML blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec  
+Native reference：native-d3d11-foundation 的 C／HLSL source
+
+本文件描述可由 source 重建的數學與資料流，並將 HTML 行為、D3D11 reference 現況、D3D12 目標實作分開。D3D12 部分是實作規格，不代表已實作或已通過測試。
+
+## 1. 座標、狀態與符號
+
+### 1.1 座標
+
+- 幾何與 solver 採 body-local model-space；y 是垂直軸，x/z 是截面方向。數值不是 SI 公尺。
+- HTML hit point 先由 world space 轉 body local，再計算 garment patch；camera-facing drag plane 在 world space 定義，轉成 local displacement 後才供 solver 使用。
+- Position、normal、direction 不可混用：position 使用 affine transform；direction 使用線性 transform；normal 必須使用 inverse-transpose 或在 uniform scale 下經驗證的等價方式。
+- D3D11 renderer 採 left-handed view／projection；D3D12 必須保持相同 clip convention、winding、depth direction 與 NDC-to-pixel mapping。
+
+### 1.2 時間與 state
+
+令 display frame index 為 f，fixed simulation step index 為 n。HTML 使用：
+
+$$\Delta t=\frac{1}{90}\ \mathrm{s}$$
+Display delta 先 clamp 至 0.055 秒，再累加：
+
+$$A\leftarrow A+\min(\Delta t_f,0.055)$$
+$$\text{while }A\geq\frac{1}{90}:\quad \mathrm{step}(1/90),\quad A\leftarrow A-\frac{1}{90}$$
+一個 display frame 可以執行零個、一個或多個 fixed substeps。所有 stocking／dressHull／skirt 的交互資料必須在同一 n 中消費；不能把 frame 更新視為只有一個物理 step。
+
+主要狀態：
+- S_n：絲襪 particle position、velocity、stretch、rise representatives。
+- H_n：該 fixed substep 的 dressHull contact field。
+- D_n：短裙 Verlet position／previous position、pins、panel state。
+- G_n：camera、body pose、geometry／normal／bounds versions。
+- R_f：本 display frame 的 render resources／command submission。
+
+## 2. HTML 完整執行資料流
+
+### 2.1 Initial construction
+
+| 順序 | 函式／函式群 | 主要輸入 | 輸出／依賴 |
+|---|---|---|---|
+| 1 | createTextiles、brushedWool | 固定 seed、tile size、筆觸參數 | default skirt wool texture |
+| 2 | profile、curveSlopes、sampleCurve、sampleProfile | landmarks | body／leg profile 與 tangent |
+| 3 | archOffsets、thighSurface、legPoint、legSectionPoint | profiles、stance、local fields | body／leg rest surfaces |
+| 4 | tightsForm、tightsSupport、tightsGeometry | leg、saddle、course mapping | stocking rest geometry、UV charts |
+| 5 | riseStitches、joinKnitNormals | rest vertices、triangle edges | shared stitch representatives、adjacency、joined normals |
+| 6 | modalBriefs、pelvicSaddle | body／leg charts | opaque inner briefs／saddle |
+| 7 | dressHull | body、briefs、stocking triangles | radial support、liners、hanging field |
+| 8 | fittedPleat／skirt grid、drape state | dressHull、waist support | render skirt、low-resolution solver |
+| 9 | yarnShadows | stocking geometry、intact coverage | per-leg depth／coverage targets |
+| 10 | camera、ray、input、animate | scene、state | interactive execution |
+
+依賴不可任意重排：dressHull liners 需要 legs／briefs；skirt waist fitting 會 sample dressHull；rise graph 需要 stockings 的 indexed triangles；yarn shadow caster 需要 stockings geometry 與材質 attributes。
+
+### 2.2 每個 display frame
+
+HTML animate(ms) 的關鍵次序：
+
+1. requestAnimationFrame 排程；document.hidden 時重置 lastClock 並暫停本 frame。
+2. display dt clamp 至 0.055 秒；空閒且視角穩定時可略過不必要 render。
+3. camera angle／pitch 向 goal 平滑移動，更新 positionCamera。
+4. keyboard pull input、tickReflex 更新 load-driven pose。
+5. accumulator 累積 display dt。
+6. 每個 fixed substep 執行 dressHull.clear()、physics(step)、drape.step(step, grab, windTime, windStrength)。
+7. substep 完成後 drape.flush()。
+8. 更新 body rotation／translation／world matrix。
+9. 有 grab 時更新 contact skin、strain、cloth normals、stitch joined normals。
+10. 更新 hosiery light phase、yarn shadows。
+11. renderer.render。
+
+D3D12 應保持此因果關係，但不必保持 JavaScript 函式呼叫形式。可以合併 compute passes、以 GPU buffer 直接串接，但 consumer 必須讀取正確的 substep version。
+
+## 3. Geometry functions 與公式
+
+### 3.1 Profile interpolation
+
+profile row 可抽象為 (x_i,p_i)。相鄰 secant：
+
+$$d_i=\frac{p_{i+1}-p_i}{x_{i+1}-x_i}$$
+若相鄰 secant 異號或其中之一為零，內部 tangent 設為零；否則使用 weighted harmonic mean：
+
+$$h_0=x_i-x_{i-1},\quad h_1=x_{i+1}-x_i$$
+$$w_0=2h_1+h_0,\quad w_1=h_1+2h_0$$
+$$m_i=\frac{w_0+w_1}{w_0/d_{i-1}+w_1/d_i}$$
+在 interval [x_i,x_{i+1}] 中令 t=(x-x_i)/h，h=x_{i+1}-x_i。Cubic Hermite：
+
+$$p(t)=(2t^3-3t^2+1)p_i+(t^3-2t^2+t)hm_i$$
+$$\quad+(-2t^3+3t^2)p_{i+1}+(t^3-t^2)hm_{i+1}$$
+前提：landmark x 嚴格遞增，h>0。HTML 與 C 的輸入 landmarks 是固定資料；native 外部化 profile 時仍須驗證 NaN、duplicate x、零寬 interval。
+
+函式責任：
+- curveSlopes：建立受 shape-preserving limiter 約束的 tangent。
+- sampleCurve：選 interval，clamp t 後評估 Hermite。
+- sampleProfile：以同一 tangent／curve 規則取得 torso 欄位。
+- torsoSection：取得 width/front/back；front/back 是截面相對邊界，不是 world-space z。
+
+D3D12 最佳化：profile 不隨 frame 改變，可先建立 compact lookup table 或 static structured buffer；若用 table，需比較 interpolation error 對 geometry landmarks、cut／seam、collision。可採 GPU vertex evaluation，但不能同時用 table approximation 和不等價的 linear interpolation。
+
+### 3.2 Pelvis、thigh 與 leg point
+
+pelvicSurface(y,sn,cs,section) 以 torso width、front、back 形成截面，再疊加 gluteal／groove／sacrum／belly／iliac scalar fields。前後場不是對稱項：groove、sacrum、cheek 依 posterior weight；belly、iliac 依 anterior weight。不得將此曲面簡化成固定橢圓。
+
+halfPelvis 以 angle branch 在主要 pelvic surface 與前／後閉合弧之間切換。外側 closure 使用 clamp interpolation；不是另一張獨立 sphere。
+
+target C 已完成這組純數學前置量，但尚未將它們組成完整 surface。`legCenter(y,side)` 的 X 由 support profile 與左腿 knee-bend correction 組成，Z 由 profile front/back 平均與 side-specific offset fade 組成；side 僅接受 -1（left）或 +1（right）。`halfDepth(y)` 是 profile front/back 差的一半。`stanceHeight(y,side)` 僅在 left side 於高度 2.76–3.19 間依 smoothstep 淡出 0.018 的 rest-space vertical offset。`adductorWidth(y,medial,c)` 由 12-row `thighArch` 取得 gap 與 front/rear rail，依 c 正負選 rail，再依 HTML 原式作 medial interpolation 與 quadratic extension；不額外 clamp medial。四個 helper 的 canonical HTML 行號為 L39220-L39271，均為 `thighSurface()` 的必要輸入，不是 thigh surface 替代品。
+
+a<b`$：
+
+$$h_{\mathrm{stance}}(y,side)= \begin{cases} 0.018(1-S(2.76,3.19,y)),&side<0\\ 0,&side\geq0 \end{cases}$$
+thighSurface(u,v,side) 由 u 繞腿部週期方向、v 高度方向取樣，再加入 kneecap、quadriceps、tibial ridge、tendon、calf heads、hamstring、popliteal、adductor 等 Gaussian fields。這些是實際 geometry displacement，不是可任意替換成 diffuse texture 的假陰影。
+
+prepare_arch_offsets 以 256 個 angular samples 將 contour 與 ellipse radial difference 建成 arch offset table。legPoint 依順序套用 inner arch、anterior fairing、inguinal recess、posterior seat、posterior fold、garment gap。函式次序會影響最終結果，不可只將所有 offset 堆成未排序 sum。
+
+legSectionPoint(u,y,side,gap) 是反解固定 y 截面的曲面取樣，從初始高度估計 v，最多 6 次 fixed-point correction；停止條件 abs(y-p.y)<=0.0001 或下一步不再改變。六次是演算法上限，不是任意曲面收斂保證。
+
+### 3.3 Course、rise、saddle
+
+cutHeight(theta) 取週期 Hermite cut curve；theta 正規化至 [-π,π] 後轉換成 degree domain。courseOffset 在 saddle angle 附近平滑補償不同腿根高度；courseHeight 將 offset 以 saddleStartRow 附近的 smooth window 混入；courseAtHeight 最多 5 次 fixed-point iteration 反解 course。
+
+riseHeight 將 torso 上段 course height 混合至 tights top。tightsForm 在 torso height 以下 sample saddleRail，以上 sample pelvicSurface。tightsSupport 先以 theta±0.002 估 across tangent，再以 y±0.001 估 up tangent：
+
+$$a=p(\theta+0.002,y)-p(\theta-0.002,y)$$
+$$u=p(\theta,y+0.001)-p(\theta,y-0.001)$$
+$$n=\widehat{-side\,(a\times u)}$$
+q/\lVert q\rVert`$；零向量保留為零，與 HTML 所用 Three.js `Vector3.normalize()` 的退化結果一致。其後依 seam、saddle normal、x 分量、anterior direction 調整 normal，再沿該 normal 加入 skin separation／brief support／inguinal recess。兩方向 finite-difference step 不相同；foundation geometry.c 把二者都設成 0.002，需修正。
 
 append_stocking_rise_station、append_stocking_rise_bands 形成跨 UV chart rise bridge；左右腿的 triangle winding 不同。UV chart copies 不等同物理節點。
 
@@ -160,12 +1373,12 @@ riseStitches／Native silk_stitch_build_topology 建立跨 chart 共享節點：
 
 令三角形為 a,b,c，area-weighted normal accumulation：
 
-$$n_v=\operatorname{normalize}\left(\sum_{f\ni v}(p_b-p_a)\times(p_c-p_a)\right)$$
+$$n_v=\widehat{\sum_{f\ni v}(p_b-p_a)\times(p_c-p_a)}$$
 先 normalize 每個 face normal 再平均，會改變面積權重，不等價。
 
 risePatch 沿 representative adjacency 做 BFS。對每個 node，先檢查 y boundary。如果 p.y >= tightsTop-.012，必須停止該 node 的 traversal；否則依距離決定 weight：
 
-$$d=\operatorname{length}\left(\frac{\Delta u}{r_u},\frac{\Delta v}{r_v}\right)$$
+$$d=\sqrt{\left(\frac{\Delta u}{r_u}\right)^2+\left(\frac{\Delta v}{r_v}\right)^2}$$
 $$w=(1-d)^{2.35},\qquad w_L=(1-d)^{1.35}\qquad(d<1)$$
 HTML 把上界判斷放在 BFS continuation 之前。Native 目前只把該 node weight 設零但仍 traversal，可能把 patch 傳到不應抵達的 node。
 
@@ -315,7 +1528,7 @@ knit_detail 由 wale/course band、filament、slub noise 與 resolved footprint 
 $$b_d=0.000075+0.00016(1-\max(N\cdot L,0))$$
 3×3 taps；中心列／欄權重各 2，總 weight 16。step size：
 
-$$s=\frac{\operatorname{clamp}(0.80+320\,gap,0.8,6)}{1024}$$
+$$s=\frac{\min(6,\max(0.8,0.80+320\,gap))}{1024}$$
 Dirty state 由 cloth geometry version、coverage texture version、fabric／denier、light direction 驅動。no-tear target 讓 intact coverage 照常輸出，frayed green component 固定 0。
 
 ## 8. Native function map 與 D3D12 target responsibility
@@ -879,16 +2092,16 @@ bash scripts/build.sh test
 
 ### 20.9 RTX 4060 runtime log update
 
-截至 2026-12-17，使用者已提供四份 instrumented Debug runtime logs；均記錄 adapter `NVIDIA GeForce RTX 4060 Laptop GPU`、`feature_level=12_2`、`shader_model=6_5` 與 `process_exit_code=0`。目前 renderer 仍只有 D3D12 clear／Present bootstrap，故 logs 證實的是各次執行成功建立指定 adapter/device 並完成目前 frame loop，不是任何 scene／simulation 的正確性或效能驗收。
+截至 2026-12-17，使用者已提供五份 instrumented Debug runtime logs；均記錄 adapter `NVIDIA GeForce RTX 4060 Laptop GPU`、`feature_level=12_2`、`shader_model=6_5` 與 `process_exit_code=0`。目前 renderer 仍只有 D3D12 clear／Present bootstrap，故 logs 證實的是各次執行成功建立指定 adapter/device 並完成目前 frame loop，不是任何 scene／simulation 的正確性或效能驗收。
 
-最新紀錄是 repository `tests/debug.log`（使用者於 2026-12-17 提交，1440×895）：3 個完整 600-sample windows 加 1 個 102-sample partial window，共 1,902 samples。window mean（ms）：
+最新紀錄是使用者於 commit `24977228a93f1b9defd28f70273b1f8afde27f49` 更新的 repository `tests/debug.log`（1440×895）：5 個完整 600-sample windows 加 1 個 245-sample partial window，共 3,245 samples。window mean（ms）：
 
-- `frame_loop_wall`：6.065、6.066、5.955、6.057；依 sample count 對已四捨五入 mean 加權約 6.030186 ms。
-- `renderer_draw_wall`：6.064、6.066、5.955、6.057；同法加權約 6.029871 ms。
+- `frame_loop_wall`：6.060、6.058、6.059、6.059、6.033、5.926；依 sample count 對已四捨五入 mean 加權約 6.044151 ms。
+- `renderer_draw_wall`：6.059、6.058、6.059、6.059、6.033、5.926；同法加權約 6.043966 ms。
 
-兩組 window median 範圍皆為 5.995–6.044 ms；p95 範圍 6.473–6.761 ms；p99 範圍 6.568–7.238 ms；max 範圍 6.986–12.134 ms。獨立初始化量測為 `renderer_init_wall_ms=2109.416`，不屬於 frame samples。
+Median 範圍 5.871–6.080 ms；p95 範圍 6.569–7.124 ms；p99 範圍 6.882–7.939 ms；max 範圍 8.448–18.485 ms。獨立初始化量測為 `renderer_init_wall_ms=379.645`，不屬於 frame samples。
 
-前一份不同 run 的 log（亦為 1440×895）有 8 個 600-sample windows 與 1 個 505-sample partial window，共 5,305 samples；其 weighted mean 約 6.1285 ms。更早 logs 亦只測 clear／Present。不同執行批次不可合併成同一分佈，也不可只憑這些數字推論場景效能改善。
+前兩份不同 run 的 log 分別為 5,305 samples 與 1,902 samples；各執行批次不可合併成同一分佈，也不可只憑這些數字推論場景效能改善。更早 logs 亦只測 clear／Present。
 
 `frame_loop_wall` scope 是 resize-if-any 加 renderer draw；`renderer_draw_wall` scope 包含可能的 fence wait、driver overhead 與 Present blocking。兩者均是 host QPC wall-time，並非 GPU execution time，而且逐筆統計並不完全相同。最新 `tests/debug.log` 也沒有 executable 完整路徑、建置來源或啟動 shell，因此 portable Release package 離開 MSYS2 的獨立啟動 provenance 仍待確認。
 
