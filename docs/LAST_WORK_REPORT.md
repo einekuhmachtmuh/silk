@@ -3,26 +3,34 @@
 日期：2026-12-18
 Repository：einekuhmachtmuh/silk
 Branch：native-d3d11-dev
-開工前 HEAD：`8168c0bf1098f2f74196b47e7b87790e9d9fe139`
+開工前 HEAD：ee837f71984c9fe4c14f9b1412d180680521e698
+本報告更新前 HEAD：c8b42002f9bec06eb7c6e7b60badc4645ebb293b
 
-## 1. 基線
+## 1. 基線與工作範圍
 
-依 `docs/WORK_PROMPT.txt` 讀取工作提示、前次報告、完整 `WORK_STATUS.md`、`tests/debug.log` 與 `tests/compile.log`，再核對 IMPLEMENT_PLAN Stage 2、IMPLEMENT_DETAIL §§2.5、3.4–3.9、8.2、SILK_REF §§12.2、14.5.1、命名／排版規則，以及本 branch `silk.html` 的 saddle rail／crown／normal／section、acrossSaddle、pelvicSaddle、grid 與 closeNormalSeam。
+依 docs/WORK_PROMPT.txt 規定順序讀取 WORK_PROMPT、前次 LAST_WORK_REPORT、完整 WORK_STATUS、tests/debug.log、tests/compile.log；再核對 IMPLEMENT_PLAN Stage 2／§13、IMPLEMENT_DETAIL §§3.4／3.5／8.2、SILK_REF §§12.2／14.4.3、NAMING_CONVENTIONS、Markdown 數學規則、riseStitches／joinKnitNormals 的 silk.html 原始碼與 native graph API。
 
-目前人工 `tests/compile.log` 記錄 357,094 assertions PASS、debug／release build、package 與 PE import audit 通過，最後 clean；`tests/debug.log` 記錄 Feature Level 11_1、599 frames 與正常 renderer/window shutdown。兩份目前 log 的內容與前一份報告／較早狀態文字中記載的 bridge assertion failure、路徑錯誤不同；依工作提示，以目前 log 內容作最新人工基線。它們不涵蓋本次 source/test 修改，且本次沒有改寫人工 logs。
+開工時人工 tests/compile.log 記錄 357,094 assertions PASS、debug／release build、package／PE import audit 通過並 clean；tests/debug.log 記錄 D3D11 Feature Level 11_1、599 frames 及正常 renderer/window shutdown。前次報告另記錄 pelvic saddle fixtures 後 UCRT debug／release 各 364,586 assertions PASS。兩組舊結果均早於本次 graph fixtures，不能用來宣稱新 fixtures 已通過。本次未修改兩份人工 logs。
 
-## 2. 實作與文件
+## 2. 實作與測試
 
-- 新增 `SILK_GEOMETRY_PELVIC_SADDLE_*` 常數與 `silk_geometry_build_pelvic_saddle_mesh`。輸出由 `SilkGeometryMesh.side=0` 表示共享 owner；按來源順序取樣 +saddle rail 9 個 sections、floor 33 個 sections、-saddle rail 9 個 sections，建立 16×50 grid、867 vertices 與 4,800 indices。
-- 保留 source grid winding reversal、area-weighted face normals、每列兩側 normal seam averaging 與 bounding sphere；builder 只讀 profiles／arch offsets／course map，以 temporary owner 建置，失敗時釋放 partial arrays 並保留 caller output。
-- 將 leg-grid normal finalization 抽成共用 `silk_geometry_finalize_grid_normals`。既有 skin／hosiery call sites 仍採 128×140 尺寸、normalize-then-seam 次序與 side-specific saddle normal 修正；回歸結果通過。
-- 新增 `silk_test_geometry_pelvic_saddle_mesh`，覆蓋 mesh/count owner、首組反向 winding、前／floor／後 rail junction positions、UV corner、normal seam、finite/unit normals、bounds、index range、invalid／occupied output 與 destroy。
-- 更新 IMPLEMENT_DETAIL §3.5 與 scene call schedule、IMPLEMENT_PLAN Stage 2／§12.1、SILK_REF native quick index、WORK_STATUS。沒有加入 briefs、scene consumer 或 renderer integration；維持原文件主章節與 Plan／Detail 分工。
+- 在 tests/math_test.c 新增 silk_test_geometry_rise_stitch_graph 及 expected-normal helper，並註冊至既有 test runner。
+- 以兩個小型 hosiery chart 和可預期的 indexed triangles 驗證：source-order canonical IDs；按 Math.round(x*1e5) 語意量化的跨 chart copies；低於 y=2.0 的 invalid IDs；node rest position；copies／adjacency／faces CSR offsets 與 counts；雙向、去重 adjacency 及其順序；incident-face 第二輪 corner traversal（包含重複 corner，及首頂點低於 y=1.95 的 triangle 仍被收錄）；joined area-weighted normals；以 current positions 更新 joined normals；unjoined normal preservation；invalid index／non-finite input 的 failure atomicity；occupied output preservation 與 destroy。
+- 測試程式提交：aec8c6f34c8bb63b3ae6502130e6a945a625c0e5。
 
-## 3. 驗證與限制
+## 3. 文件同步
 
-使用唯一入口 `scripts/build.sh debug`、`release`、`clean` 完成 UCRT64 驗收。Debug 與 Release regression 均為 **364,586 assertions PASS**；app build、package 及 PE import audit 均通過，未發現 MSYS2／MinGW runtime DLL；最後 clean 成功。這些是本次工作樹上的實際命令結果，但未寫入人工 `tests/compile.log`。
+- IMPLEMENT_DETAIL §3.4：記錄新增 graph fixtures 的範圍，並明確標示尚未執行、尚未接入 scene／solver。提交 32d8d9d27f41ffeaa01729355f205189b7fd6a6e。
+- IMPLEMENT_PLAN Stage 2／§13：將 graph acceptance 狀態從「尚待新增 fixtures」改成「fixtures 已加入、UCRT 執行待完成」。提交 d18a94cae091aff863fbedd51734a812618c992d。
+- SILK_REF §12.2：更新 native quick index，記錄新增 graph fixtures 及驗證限制。提交 ab8adaa38697769c2107e3ac466f973cf3e630ee。
+- WORK_STATUS：保留歷史內容並 append 本次工作記錄。提交 c8b42002f9bec06eb7c6e7b60badc4645ebb293b。
 
-本次沒有啟動 D3D11 application 或產生新的 runtime `tests/debug.log`，因此沒有新畫面／runtime 驗收。`tests/compile.log` 仍保存較早的 357,094 assertions 人工結果；`tests/debug.log` 仍保存較早的 599-frame FL 11_1 session。本次 `git diff --check` 通過。
+## 4. 驗證與限制
 
-新 saddle mesh 尚未接入 scene／renderer。Rise stitch graph 仍缺 graph-specific IDs、CSR、joined-normal 與 failure-atomicity fixtures；briefs、skirt hull、colliders、scene integration 及 renderer 均未由本工作完成。未修改 `silk.html`、人工 logs、Makefile、build script、HLSL、shader 或 assets；未使用 native-d3d11-foundation C/HLSL source，也未做 shader optimization。
+本次環境只完成 GitHub source readback 與靜態契約核對；沒有可用的本機 checkout／MSYS2 UCRT64／Windows D3D11 執行環境，因此未執行 GCC／Clang、make clean test、scripts/build.sh debug／release／clean、PE import audit、ASan／UBSan 或 D3D11 runtime。沒有新的 assertion count、build PASS、runtime log、畫面或效能結果；新增 graph fixtures 只能標記為「已加入、尚未執行」，不能宣稱通過。此次也沒有執行本機 git diff --check。
+
+tests/compile.log 與 tests/debug.log 未修改；src/geometry.c／src/geometry.h、Makefile、scripts/build.sh、renderer、HLSL／shader、CSO、textures、其他 assets 與 silk.html 均未修改。沒有使用 native-d3d11-foundation 的 C／HLSL source，也沒有進行 shader optimization。
+
+## 5. 尚未完成
+
+Rise stitch graph 與 pelvic saddle 仍未接入 scene／solver。modalBriefs、skirt collision hull、skirt rest／simulation geometry、leg colliders、scene completeness 與 renderer integration 尚未完成。下一步先在 MSYS2 UCRT64 執行 make clean test、scripts/build.sh debug、release、clean 及 PE import audit；依實際結果修正後，才能把新增 graph fixtures 標為通過，再繼續 briefs／scene 工作。
