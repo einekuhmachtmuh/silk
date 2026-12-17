@@ -112,6 +112,50 @@ Worker pool 僅負責沒有資料依賴的 CPU jobs。queue 操作以 SRW lock/c
 
 不把 D3D11 immediate context 傳給 worker；除非未來單獨驗證 deferred contexts，所有 immediate-context submission 由 renderer-owning thread 執行。
 
+
+### 2.5 初始化工作 DAG：silk_scene_build
+
+本專案的 worker pool 不是「把整個 scene build 丟進背景執行緒」；它只執行有明確資料 owner 的 CPU 子工作。初始排程採 foundation branch 已實際使用、可追溯的保守 DAG，先保留原始幾何依賴，再逐段擴大平行度：
+
+1. 呼叫執行緒先執行 arch offsets／共享 profile 等只讀預計算。此階段完成前，任何 body、leg 或 stocking job 都不可讀取尚未完成的表格。
+2. 建立兩個獨立 job context：body job 只寫 body／pelvic-saddle geometry 所有的 buffers 與 counts；hosiery job 只寫 particles、stocking UV、stocking indices 及其局部 attributes。兩者可同時讀取已完成的 immutable profile／configuration，但不可共同 append 至同一個可 realloc array，也不可讓一方讀取另一方尚未完成的輸出。
+3. 提交兩個 job 後執行 barrier。若某個 submit 失敗，先 wait 已提交的 job，再由 caller thread 執行未提交的同一工作；禁止在 job 尚在寫入 scene 時執行同一 callback 作 fallback。
+4. barrier 後依序建立 fitted briefs／pelvic saddle，再建立 skirt rest geometry。這些工作依賴前一階段的 body、stocking 或 briefs 資料；在未證明輸出記憶體完全分離前，不可互相重疊執行。
+5. 幾何全部完成後，依序建立 leg colliders、shared rise stitch topology、stocking attributes，最後做 scene completeness validation。這是第一個可驗證版本的保守順序；日後若要平行化，必須先逐函式證明 read/write set 不相交，再以 barrier 保留所有輸入已完成的條件。
+6. scene validation 成功後才允許 renderer 讀取 scene buffers、建立 GPU buffers 或建立 skirt simulation mapping。任何前置 job 失敗都必須阻止依賴階段執行，並保留已配置欄位可由 scene_destroy 安全回收。
+
+job context 的生命週期至少延續到對應 barrier 完成。stack context 不得在 worker 讀取前離開作用域；scene、mesh、profile、collider、stitch buffer 不得在 job 完成前 free／realloc。callback 以結果欄位回報成功、失敗階段與錯誤資料；不可把「已提交」誤當成「已成功完成」。foundation 的 scene 排程可作為參考實例：[scene.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/scene.c#L104-L181)。
+
+### 2.6 Runtime 工作切分與 barrier
+
+worker 僅處理 CPU memory。每個 task 必須先定義輸入 snapshot、唯一輸出範圍及完成條件；不得讓兩個 worker 同時改寫同一 vertex、particle、stitch node、constraint endpoint 或 contact cell。大型連續陣列使用半開區間分割：
+
+$$begin_k=\left\lfloor\frac{kN}{K}\right\rfloor,\qquad end_k=\left\lfloor\frac{(k+1)N}{K}\right\rfloor,\qquad 0\leq k<K$$
+
+其中 N 是元素數量、K 是實際提交的 partitions；每個工作只寫 [begin_k,end_k)，因此各工作範圍不重疊且聯集為 [0,N)。不得用每粒子一個 job；K 以 worker 數量及量測到的工作粒度決定，避免 queue／lock／wake overhead 大於工作本身。
+
+可採用的 CPU partitions 與限制：
+
+- Geometry grid：先完成 immutable profile／shared lookup；對不同 row 或 vertex range 寫入預先配置的 disjoint vertex slots。Index buffer 也必須先算出每個 cell 的固定 offset，不能讓 workers 同時 push 到同一個 vector。若需要 skip triangles，先做 count/prefix-sum，再各自寫入固定區段。
+- Leg collider：所有輸入 surface 完成後，每個 height row 寫自己的 collider row；相鄰 row interpolation 只能讀 immutable geometry，不能讀尚未 commit 的其他 row。
+- Stocking per-node force/integration：把 neighbor coupling 所需的舊 displacement／velocity 視為同一 substep snapshot；先計算各 node 的 force 或 coupling term，再以 disjoint output slots 寫 next state。commit barrier 前不可讓任何 node 讀到部分更新的新 state。shared rise stitch 必須以 canonical shared ID 更新一次，再將結果 fan-out 至兩腿 chart copies。
+- Contact deposit：它是 max reduction 而非加法。每個 worker 使用自己的 contact scratch field；所有 deposit 結束後逐 cell 做 deterministic max reduction，並同步 periodic seam，barrier 完成後 skirt 才能讀取。
+- Skirt render mapping／flush：每個 render vertex 的四個 simulation IDs/weights 是唯讀映射，position 可由 disjoint vertex ranges 計算；完成後才能進入 panel separation。若 panel angle 已預先完成，各 column 的頂點更新可再分區；normal generation 必須另設 face-normal 與 vertex-gather 階段，不能多 worker 對 shared vertex 同時累加而沒有明確 reduction。
+- Texture generation：獨立 tile 可分開生成；同一張圖的覆蓋筆劃若彼此重疊，像素 blend 是次序相依，不能任意分批後同時寫入。brushed-wool 的 17,500 strokes 依固定 RNG stream 與 stroke order 合成；未建立可重現的 partition／ordered-composite 前維持單 worker。
+- WIC decode：若移到 worker thread，每個 thread 必須先完成自己的 COM apartment 初始化並在該 thread 配對 uninitialize；CPU decode 結果可交給 renderer thread，但 D3D resource/context 操作仍由 renderer owner 執行。
+
+silk_stocking_correct_patch_faces 保留來源指定的 AB、AC、AD、ABD、ACD samples、最多三輪及 row-major dependency。只有 graph coloring／wavefront 已證明同 wave 不共享 vertices、且相鄰 wave 保留原順序時才能併行。silk_skirt_step_cpu_reference 的三輪 in-place PBD constraints 是 serial reference；同一 pass 的 link projection 會讀寫共享 endpoints，不能直接 parallel-for。把 solver 換成 Jacobi ping-pong、改 constraint order 或改成不同 wave schedule 都是演算法變更，必須逐 fixed-step 比對，不是單純效能優化。
+
+### 2.7 Worker pool budget、失敗與生命週期
+
+以 foundation 的 worker pool 作設計參考：queue capacity 128、worker 上限 8、預設 worker 數為 logical processor count 減一且最少 1；正式值仍須依目標機器及 CPU profiling 校準。queue full、worker 建立失敗或 pool 未初始化時，submit 回傳失敗，呼叫者必須在安全 barrier 執行同步 fallback。不可丟棄工作後仍標記 scene success。
+
+worker 在 lock 內只 dequeue、更新 queued/running、讀寫 stopping；callback 必須在 lock 外執行；callback 返回後再在 lock 內減少 running 並喚醒 idle waiter。idle 條件是 queued=0 且 running=0，不是只有 queue 空。shutdown 順序是停止新提交、喚醒 workers、等所有既有工作完成、join、close handles、最後才刪除 synchronization objects。worker callback 不得呼叫會等待整個 pool 的 wait，否則可能等待包含自己的 running count 而 deadlock；也不得在 callback 中無界遞迴提交子工作。
+
+D3D11 immediate context、swap chain、Present、render targets、GPU query ring 與所有 draw／dispatch command 只由 renderer owner thread 操作。不要把 ID3D11DeviceContext 指標交給 jobs。即使日後建立 deferred context，也必須逐一核對裝置支援、資源 creation flags、command-list state restoration 與 driver 效能；未取得數據前，workers 只產生 CPU data，不建立第二套隱含 GPU command stream。
+
+參考實作：[jobs.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/jobs.c#L1-L159)。該檔是 foundation branch 的具體設計參考，不是 native-d3d11-dev 已有的 source file。
+
 ## 3. 數學與 geometry
 
 ### 3.1 Primitive 函式
@@ -161,6 +205,35 @@ briefs/saddle 以 body/leg surface 為輸入，使用來源的 fitted sampling �
 ### 3.7 `silk_scene_build`／`silk_scene_destroy`
 
 Scene 建置依賴：math/profile lookup → body/legs → stocking/rise/stitches → briefs/saddle → skirt hull/rest/skirt simulation → colliders/attributes → completeness validation。獨立 body 與 stocking build 可以 job-parallel；briefs 與 skirt 必須等待相依 geometry。失敗即清理由 scene 擁有的資源。destroy 順序先停止 jobs，再釋放 solver/stitch/mesh arrays，最後清零資料結構。
+
+
+### 3.8 Geometry evaluator 的數學與退化條件
+
+本節將函式運算順序固定成可實作步驟；完整 profile table、pelvic relief、thigh relief、saddle 與各 field 的逐項參數仍以 SILK_REF §14.2–§14.5 為唯一數值表，不在此複製第二份常數表。
+
+**Profile interpolation。** 對相鄰 landmark x_i、x_(i+1)，令 h_i=x_(i+1)-x_i、d_i=(p_(i+1)-p_i)/h_i。端點 tangent 使用端點 secant；內點若 d_(i-1)d_i≤0，tangent 設為 0，避免穿越局部極值；否則依 shape-preserving weighted harmonic mean：
+
+$$w_0=2h_i+h_{i-1},\quad w_1=h_i+2h_{i-1},\quad m_i=\frac{w_0+w_1}{w_0/d_{i-1}+w_1/d_i}$$
+
+對 x∈[x_i,x_(i+1)]，t=(x-x_i)/h_i，採 cubic Hermite：
+
+$$P(x)=(2t^3-3t^2+1)p_i+(t^3-2t^2+t)h_im_i+(-2t^3+3t^2)p_{i+1}+(t^3-t^2)h_im_{i+1}$$
+
+x 必須先 clamp 到 profile domain；不 extrapolate。h_i≤0、非 finite landmark 或非 finite slope 都是 geometry build failure，不可讓除零／NaN 傳入 mesh。
+
+**Body 與腿表面。** 腿的參數化輸入是 u、v、side，其中 y=v×3.92，theta=2πu，周向以 sin(theta)、cos(theta) 表示；profile 提供沿 y 的 width/front/back/center。leg point 不能只取橢圓截面：其合成順序是 thigh base surface → arch-offset correction → anterior fairing／inguinal recess → posterior seat／gluteal-fold correction → garment gap。各 correction 的 center、width、Gaussian falloff、smooth interval 與 side sign 依 SILK_REF §14.3.3–§14.3.4；不得把多個 field 互換順序，也不得用視覺平滑器取代原始 signed offsets。Pelvic surface 同樣依 half-pelvis、front/back depth、sacral／cheek／groove／belly relief 合成；其 field 應在 body-local frame 評估。
+
+**Arch correction。** arch offset table 先建立 256 個 angular samples，contour 由 81 個 left saddle-rail samples、160 個 saddle-floor samples、81 個 right rail samples 組成；以 y=3.55、z=-0.035 為 reference center，依來源 half-depth（.454 或 .496）比較目標 ellipse／實際 contour 的 signed radial difference。leg point 只有在來源限定的 medial／height domain 內取得 offset，並以原始 influence 權重混入；不可將 arch 改成全腿一致的 radial expansion。
+
+**網格與 normal。** U/V grid 的頂點 index 固定為 id=j(U+1)+i；每個有效 quad 的兩個 triangle 使用 source winding (a,a+1,b+1)、(a,b+1,b)。saddle cut 外的 triangles 不建立。面積加權 normal 先累積每個 incident triangle 的 cross product，再單位化；零長度 normal 必須使用 source fallback，週期 seam 只平均相對應的 normal，不得因此焊接不同位置或改變 topology。vertex buffer 與 index buffer 應先按上界配置並寫入固定 offset，避免多執行緒 append 造成資料競爭。
+
+**Surface tangent／normal。** tights support 的 across tangent 以 theta±0.002 的兩次 sample 作中心差分，up tangent 以 y±0.001 的兩次 sample 作中心差分；normal 由 side-aware cross product 形成後單位化，再按 source seam／saddle weights 混合。若差分端點落在 profile domain 外，先依來源邊界規則處理，不得悄悄縮小 epsilon 或以零向量 normalize。Rise 使用八個 bridge bands；shared stitch node 的 copies 應得到同一個 rest position 與同一 canonical normal。
+
+**迭代 section point。** silk_geometry_sample_leg_section_point 的求解最多 6 次固定 point iteration；每輪依當前 y 重新取樣 profile／section，再更新 y estimate；若相鄰兩輪的絕對 y 差小於 1e-4 即收斂。六輪後仍未達條件時，記錄失敗／使用明確的 source fallback，不可靜默多做迭代而改變 runtime cost。
+
+**Collider。** 每個 height row 保存 body-local 的中心、半徑／表面 support 及兩腿側資料；azimuth 以 atan2 轉為週期座標後在相鄰 bins 插值，height 方向同樣在相鄰 rows 插值。計算 radial distance 前先扣 collider center，若 radial distance≤1e-6 使用來源 previous radial direction fallback；不能在中心點任意選 +X，否則左右腿與法線方向會不連續。所有 collider row 必須在 surface geometry 完成後才可讀取。
+
+驗收時固定相同 U/V sample、side、profile landmarks 與 pose，逐點比較 position、normal、arch offset、section iteration count、collider radius；報告 max absolute error、RMS error 及失敗點位置。JavaScript double 與 C float 的誤差界線需用實際 build 測量後設定，不應先捏造一個看似精確的容差。
 
 ## 4. Stocking picking 與拖拉
 
