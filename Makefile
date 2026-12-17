@@ -3,22 +3,26 @@ OBJDUMP := objdump
 TARGET := silk_native.exe
 BUILD_DIR := build
 DIST_DIR := dist
-SOURCES := src/debug.c src/main.c src/win32_app.c src/renderer.c
+SOURCES := src/debug.c src/main.c src/win32_app.c src/renderer.c src/math.c src/geometry.c
 OBJECTS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES))
 DEPFILES := $(OBJECTS:.o=.d)
 HEADERS := $(wildcard src/*.h)
+TEST_TARGET := $(BUILD_DIR)/math_test.exe
+TEST_SOURCES := tests/math_test.c src/math.c src/geometry.c
+TEST_HEADERS := src/geometry.h src/silk_math.h src/silk_types.h
+TEST_CFLAGS := -std=c11 -O2 -Wall -Wextra -Werror -Wstrict-prototypes
 
 CPPFLAGS := -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS
 CFLAGS := -std=c11 -O2 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections
 LDFLAGS := -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va
-LDLIBS := -ld3d11 -ldxgi -luuid -luser32 -lgdi32 -lkernel32
+LDLIBS := -ld3d11 -ldxgi -luuid -luser32 -lgdi32 -lkernel32 -lm
 
 ifeq ($(DEBUG),1)
 DEBUG_CPPFLAGS := -DSILK_DEBUG=1
 DEBUG_CFLAGS := -O0 -g3
 endif
 
-.PHONY: all package verify clean
+.PHONY: all package verify test clean
 -include $(DEPFILES)
 
 all: $(BUILD_DIR)/$(TARGET) $(BUILD_DIR)/runtime_dirs
@@ -35,6 +39,12 @@ $(BUILD_DIR)/%.o: src/%.c $(HEADERS) | $(BUILD_DIR)
 
 $(BUILD_DIR)/$(TARGET): $(OBJECTS) | $(BUILD_DIR)
 	$(CC) $(LDFLAGS) -o $@ $(OBJECTS) $(LDLIBS)
+
+$(TEST_TARGET): $(TEST_SOURCES) $(TEST_HEADERS) | $(BUILD_DIR)
+	$(CC) -Isrc $(TEST_CFLAGS) -o $@ $(TEST_SOURCES) -lm
+
+test: $(TEST_TARGET)
+	./$(TEST_TARGET)
 
 package: all
 	rm -rf $(DIST_DIR)
