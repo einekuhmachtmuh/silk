@@ -31,7 +31,7 @@
 
 ## 4. Regression fixtures 與文件同步
 
-`tests/math_test.c` 新增上段 pelvic support reference comparison、lower saddle 與 seam-region finite checks，以及 invalid dependencies、domain、side、NaN、NULL output 和 output-preservation fixtures。測試已登錄至 `main`，但本次沒有執行。
+`tests/math_test.c` 新增左右兩側上段 pelvic support reference comparison、lower saddle 與 seam-region finite checks，以及 invalid dependencies、domain、side、NaN、NULL output 和 output-preservation fixtures。測試已登錄至 `main`，但本次沒有執行。
 
 同步更新 IMPLEMENT_PLAN §8.2／Stage 2、IMPLEMENT_DETAIL §3.4／§10、SILK_REF §12.2／§14.3.2、WORK_STATUS 與本報告。保留既有章節順序；Plan 只記錄階段與最佳化政策，函式細節留在 Detail，原始演算法索引留在 SILK_REF。
 
@@ -40,7 +40,7 @@ Source references:
 - [本 branch hosiery／pelvis 原始碼](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39104-L39886)
 - [SILK_REF §14.4.1](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/SILK_REF.md#L975-L1005)
 - [新 C evaluator](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c#L1502-L1825)
-- [新增 regression fixtures](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/math_test.c#L686-L858)
+- [新增 regression fixtures](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/math_test.c#L686-L866)
 
 ## 5. 驗證限制
 
