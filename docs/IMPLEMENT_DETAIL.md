@@ -1106,14 +1106,14 @@ foundation branch 的舊 native frame 是先 CPU `silk_skirt_update`、再於 `s
 `scripts/build.sh` 需支援：
 
 - `debug`：clean build、SILK_DEBUG instrumentation、stderr／tests/debug.log、CPU/GPU metrics、package 及 PE import audit。
-- `release`：application 與 regression test 均以 GCC `-O3` 建置、無 debug test path、CSO precompile、package 及 PE import audit。
+- `release`：application 與 regression test 均以 GCC `-O3` 建置；不啟用 `SILK_DEBUG` debug instrumentation；CSO precompile、package 及 PE import audit。
 - `clean`：刪除 build/dist/generated objects/CSO staging；不得刪除 source assets 或 tests/debug.log（除非清楚分離為獨立 clean-log 操作）。
 
 Build script 應檢查 UCRT64 compiler／make／shader compiler 工具可用；缺少工具時報具體訊息而非執行半套流程。所有 compiler flags、link libraries 及 output path 集中管理。
 
 GCC optimization level 由 Makefile 的 `OPT_LEVEL` 與 `TEST_OPT_LEVEL` 管理。`scripts/build.sh release` 對兩者明確傳入 `-O3`；Debug application 傳入 `-O0` 並加 `-g3`，Debug test 維持 `-O2`。不加入 `-Ofast`、`-ffast-math`、`-ffinite-math-only` 或其他放寬浮點語意的旗標。`-O3` 的正確性與效能收益仍須以測試、固定輸入數值對照及 end-to-end profiling 驗證。
 
-人工 debug 優先路徑：debug 模式 compile-time 定義 SILK_DEBUG（或等價且一致的 project macro），所有 test-only counters/assertions/profiling path 由 macro 包裹；log 預設寫 tests/debug.log，診斷同時送 stderr，正常 WM_CLOSE/fatal shutdown 結算一次。CPU timing 用 QPC；GPU timestamp/disjoint queries 使用多-frame ring、非阻塞回收，未 ready 不等待、不 Flush。Release 不應執行 profiler/test-only work。任何 debug 測試先確認 log 欄位足以回答問題，再決定是否需要獨立 test executable。
+人工 debug 優先路徑：debug 模式 compile-time 定義 SILK_DEBUG（或等價且一致的 project macro），所有 test-only counters/assertions/profiling path 由 macro 包裹；log 預設寫 tests/debug.log，診斷同時送 stderr，正常 WM_CLOSE/fatal shutdown 結算一次。CPU timing 用 QPC；GPU timestamp/disjoint queries 使用多-frame ring、非阻塞回收，未 ready 不等待、不 Flush。Release application runtime 不應執行 profiler 或 debug-only instrumentation；`scripts/build.sh release` 仍會建置並執行獨立 regression test executable。任何 debug 測試先確認 log 欄位足以回答問題，再決定是否需要獨立 test executable。
 
 ## 11. 本文件未宣稱的事項
 
