@@ -1,55 +1,84 @@
-# 工作報告：深化 D3D11 移植計畫與逐函式規格
+# 工作報告：深化 D3D11 Detail 的數學、資源讀取與多執行緒規格
 
 日期：2026-12-17
 Repository：einekuhmachtmuh/silk
 Branch：native-d3d11-dev
-本次工作起點：36edf7d8c50b366f0efa0a9564bf446aa616e9fe
+本次工作起點 commit：e0840dc86ae02287bb89f04b88d9a168a23dc593
 
-## 1. 本次工作範圍
+## 1. 執行範圍與來源確認
 
-開始前讀取本 branch 的 docs/WORK_PROMPT.txt、docs/LAST_WORK_REPORT.md、docs/WORK_STATUS.md，再對照本 branch 的 silk.html、SILK_REF.md、NAMING_CONVENTIONS.md、GITHUB_MARKDOWN_LATEX_RULES.txt，以及 foundation branch 的 IMPLEMENT_DETAIL.md、SILK_REF.md、HOSIERY_DENIER_AND_RENDERING.md。
+依序讀取本 branch 的 docs/WORK_PROMPT.txt、docs/LAST_WORK_REPORT.md、docs/WORK_STATUS.md、docs/NAMING_CONVENTIONS.md、docs/GITHUB_MARKDOWN_LATEX_RULES.txt，並核對本 branch 的 IMPLEMENT_PLAN.md、IMPLEMENT_DETAIL.md、SILK_REF.md、silk.html；再比對 native-d3d11-foundation 的 docs/IMPLEMENT_DETAIL.md、docs/SILK_REF.md、docs/HOSIERY_DENIER_AND_RENDERING.md，以及其 jobs.c、scene.c、resources.c、wool.c、skirt.c 參考實作。
 
-已深化 IMPLEMENT_PLAN.md 與 IMPLEMENT_DETAIL.md，保留原本章節分段與順序。Plan 補充材料證據界線、D3D11 執行模型、yarn shadow／pose 的高層驗收、精確遠近腿排序 predicate 及 Plan-to-Detail 索引。Detail 補充 nearest-hit input contract、bounded no-tear policy、非破損 pose/reflex、精確 skirt solver topology／contact deposit／hull、camera orientation、intact yarn shadow、HLSL/material pipeline 及 CPU/GPU 同步限制。
+本次只修改文件，不移植 foundation 的 C/HLSL source。foundation source code 的連結均明確標成參考 branch；不代表 native-d3d11-dev 目前已有這些程式。
 
-## 2. 匯入 HOSIERY 研究文件
+## 2. IMPLEMENT_DETAIL.md 變更
 
-已將 foundation branch 的 docs/HOSIERY_DENIER_AND_RENDERING.md 帶入本 branch。來源 blob：b4d0c31c7d9cfba8d066debdf366d457f0d726df。
+保留既有 §§0–12 與原分段順序，新增／深化：
 
-為避免錯誤套用分支設定，已把原檔頂端的 50D temporary override 改成明確說明：該值只屬於 foundation branch 的歷史比較測試；本 branch 仍依專案要求固定為黑色 120D、elastic 65。亦已註明 §6.2–6.3 是 foundation branch 當時 native C/HLSL 的歷史審計，不代表本 branch 已有那些原始碼。原研究主體與參考資料保留，display math 改成符合 repository 規則的單行形式。
+- §2.5：scene initialization DAG。明確定義 arch precompute、body／hosiery 雙 job、barrier、同步 fallback、briefs/skirt/collider/stitch/attributes 的相依順序及 buffer ownership。
+- §2.6：CPU task 的半開區間 partition、snapshot／disjoint output、contact max reduction、skirt flush、normal reduction、WIC thread COM ownership 與 immediate-context owner。
+- §2.7：worker budget、queue full／thread creation failure、callback lock scope、job context lifetime、nested wait deadlock、shutdown/join。
+- §3.8：shape-preserving Hermite slope、cubic Hermite interpolation、arch offsets、body/leg correction order、surface finite differences、mesh index/winding、normal、section iteration 與 collider fallback。
+- §7.1.1–7.1.3：將 image file、Data URI、CPU procedural texture、dynamic DataTexture 與 GPU render target 分類；規格化 WIC decode、absolute path、pixel overflow、vertical orientation、mip support、color-space 與 sampler constraints。
+- §7.2.1：brushed wool 512² tile 的 LCG、warped weave、mottle、Bezier fibres、periodic boundary、RNG/compositing determinism。
+- §7.5.1：分清 C translation units 靜態 link 與 runtime CSO 載入，補充 shader binary read、D3D shader creation、build-time D3DReflect、C/HLSL ABI 驗證。
+- §7.10.1：補足 HTML black hosiery coverage、stretch retention、rib/knit mix、yarn relief derivative 方程及 no-tear 常數路徑。
+- §8.1：逐 substep 的 job/barrier 順序、contact transaction、fixed-step 後 flush 與 render owner。
 
-## 3. 重要規格深化與核實
+公式遵守 GITHUB_MARKDOWN_LATEX_RULES.txt：display math 每個公式在單一實體行，前後留空行，無 operatorname。
 
-- **Denier/material：**120D 是 yarn linear density，不是 opacity、厚度或孔隙率；HTML 的 coverage equation 是視覺 heuristic。材料研究文件負責完整測量與研究資訊，Plan/Detail 僅訂定不應過度推論及 baseline-first 的實作順序。
-- **Skirt topology：**原始 folds 有 10 個 landmark（含終點），使用前 9 個 phase；simulation grid 為 162×19 = 3,078 nodes。Render mesh 為 577×37 = 21,349 vertices，明確分開記錄。
-- **Collision hull/contact：**dressHull 有 Y=144、A=128 intervals，y 範圍 [2.39,4.39]；contact deposit 是 5×5 max accumulation，需保持 azimuth wrap、seam duplicate 及 clear/deposit/drape 的同 substep 依賴順序。
-- **No-tear：**移除 tear、rip cue 及自動 release；Detail 將 raw pointer delta 的 bounded input 寫成明確 project override，並要求以相同拖拉軌跡測試手感、release settling 與 solver stability。未把 tension>=1 後的行為冒稱為 HTML 定義。
-- **Pull pose/reflex：**非破損腿部 pose、另一腿 follow 及 body swing 是來源可見行為；不移植 hand/glove 不代表可以一起刪除。只移除 tear pulse 與 hole-only skin relief。
-- **Yarn shadow：**保留 intact yarn coverage、depth target、PCF skin shading 及 dirty dependencies；只移除 tear-only fray contribution。
-- **D3D11 optimization：**補入 immediate context 單一 owner、沒有獨立 async compute queue 的假設限制、deferred context 必須經 capability check 與量測、DXBC 非最終 GPU ISA，以及不阻塞的 GPU query ring。
+## 3. 資產讀取核對
 
-## 4. 文件結構與格式檢查
+dev branch silk.html 的原始資產情況：
 
-- IMPLEMENT_PLAN.md 原 §§1–14 保留，新增 §15 索引；沒有將逐函式規格重複貼入 Plan。
-- IMPLEMENT_DETAIL.md 原 §§0–12 保留，新增 §4.9、§5.7、§7.9–§7.10，並補強原章節的資料依賴和輸入／輸出契約。
-- HOSIERY_DENIER_AND_RENDERING.md 以 foundation 版本為主體，僅增加 branch applicability guard、歷史 native audit 範圍說明及單行 display math 排版。
-- 三份修改文件的 display math 均檢查為單一實體行、公式前後留空行，且沒有 operatorname。
-- 檢查 Plan-to-Detail 索引所指的 §4.9、§5.7、§7.9、§7.10 均存在。
+- photo、grain 是 PNG Data URI；dermis 是 JPEG Data URI。runtime package 名稱規格為 textures/skin_photo.png、textures/skin_grain.png、textures/skin_dermis.jpg；這些是未來需抽出原始 payload 的目標，不宣稱目前已存在。
+- grain 使用 RepeatWrapping、anisotropy cap 4；dermis 使用 RepeatWrapping、anisotropy cap 8；photo 沒有額外覆寫該兩項屬性。
+- brushedWool 是 512×512 程序式 Canvas tile，LCG seed 13259、17,500 fibres，末段約 1,250 為 raised fibre。
+- edgeTexture 是 192×1 RGBA DataTexture；integrity mask 是全白 1024×1536 CanvasTexture，no-tear 可移除 damage-only mask path。
+- yarn shadows 每腿各有 1024×1024 color/depth render target，nearest filter、no mipmaps；不是磁碟 image asset。
+- fishnet、lace、tartan wardrobe variants、glove knit、tear stamps、audio Data URI 不納入固定移植範圍。
 
-## 5. 未執行事項與限制
+此資產分類依 dev branch silk.html 對應程式段落；foundation resources.c 的 WIC 程式僅作流程參考。Foundation 的 50D temporary runtime override 只適用於該 branch 歷史比較測試，本 branch 仍依專案規格固定 120D。
 
-本次只修改文件，沒有新增或修改 C/HLSL source、Makefile、scripts/build.sh、CSO 或 texture assets。未執行 MinGW UCRT build、D3D11 Feature Level 11_1 runtime、shader compilation、PE import audit、人工 tests/debug.log、GPU timestamp、畫面比較或 benchmark。因此本次屬於設計規格深化及靜態來源核對，不代表任何程式功能已完成或通過測試。
+## 4. IMPLEMENT_PLAN.md 變更
 
-## 6. 參考文件
+Plan 仍只負責系統架構與索引：補充 C modules build-time static link、runtime 不載入 plugin DLL、CSO／textures asset boundary；更新 Plan-to-Detail matrix，指向新增的 Detail subsections。沒有把 WIC decode 細節、貼圖公式或 job callback 規格複製到 Plan；重複的 module boundary 敘述已收斂到 §5 與既有 §6 runtime 路徑規則。
 
-- 本 branch WORK_PROMPT.txt：
-  https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_PROMPT.txt
-- 本 branch silk.html：
-  https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html
-- foundation IMPLEMENT_DETAIL.md：
-  https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md
-- foundation SILK_REF.md：
-  https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_REF.md
-- foundation HOSIERY_DENIER_AND_RENDERING.md：
-  https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/HOSIERY_DENIER_AND_RENDERING.md
-- 本 branch GITHUB_MARKDOWN_LATEX_RULES.txt：
-  https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/GITHUB_MARKDOWN_LATEX_RULES.txt
+## 5. 影響範圍與靜態檢查
+
+修改檔案：
+- docs/IMPLEMENT_DETAIL.md
+- docs/IMPLEMENT_PLAN.md
+- docs/WORK_STATUS.md（append-only）
+- docs/LAST_WORK_REPORT.md（依 WORK_PROMPT 完整覆寫）
+
+檢查項目：
+- 原 Detail 與 Plan 既有 heading 集合及順序保持不變；新增 anchor 均存在。
+- Plan-to-Detail index 指向的 §2.5–2.7、§3.8、§7.1.1–7.1.3、§7.2.1、§7.5.1、§7.10.1、§8.1 均存在。
+- display math 均為單一實體行；沒有 operatorname。
+- 原始 HTML 的 source links 指向本 branch silk.html；foundation C source links 明確標示為 reference-only。
+- Data URI payload 只確認 mime/type 與來源位置，未將長 base64 資料抄入文件，也未創建／轉換 image files。
+- WIC 與 shader load 失敗路徑、partial cleanup、thread lifetime 與同步依賴已寫入 Detail。
+- yarn relief 方程把 raw gradient 與 magnitude limiting 分成兩個量，避免公式自我引用；resource partial cleanup 依建立順序逆向 release。
+- shader reflection 定位在 build-time／獨立驗證工具，避免未經決策將 D3DCompiler runtime dependency 帶入正式 executable。
+
+這是文件內容靜態檢查；GitHub Contents API 寫入成功後仍需重新讀回四個文件，檢查 branch refs、section anchors、hash 與最終內容。
+
+## 6. 未執行／不可宣稱事項
+
+本次未新增或修改 C/HLSL、build script、CSO、texture binary 或 tests；未抽取 Data URI 至 textures/；未執行 MinGW UCRT build、PE import audit、shader compile、D3D11 FL11_1 runtime、WARP、COM/WIC runtime、GPU timestamp、visual screenshot 或 benchmark。因此不宣稱 loader、renderer、worker pool 或物理 solver 已實作或通過測試。
+
+## 7. 核對來源
+
+- [WORK_PROMPT.txt — native-d3d11-dev](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_PROMPT.txt)
+- [silk.html — native-d3d11-dev](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html)
+- [SILK_REF.md — native-d3d11-dev](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/SILK_REF.md)
+- [IMPLEMENT_DETAIL.md — native-d3d11-foundation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md)
+- [SILK_REF.md — native-d3d11-foundation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_REF.md)
+- [HOSIERY_DENIER_AND_RENDERING.md — native-d3d11-foundation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/HOSIERY_DENIER_AND_RENDERING.md)
+- [jobs.c — native-d3d11-foundation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/jobs.c)
+- [scene.c — native-d3d11-foundation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/scene.c)
+- [resources.c — native-d3d11-foundation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/resources.c)
+- [wool.c — native-d3d11-foundation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/wool.c)
+- [skirt.c — native-d3d11-foundation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/skirt.c)
+- [GITHUB_MARKDOWN_LATEX_RULES.txt — native-d3d11-dev](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/GITHUB_MARKDOWN_LATEX_RULES.txt)
