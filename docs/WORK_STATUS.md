@@ -111,3 +111,12 @@ WORK STATUS
 - Host GCC、Clang C11 build 均以 -Wall -Wextra -Werror -Wstrict-prototypes 通過 280 assertions；GCC AddressSanitizer／UndefinedBehaviorSanitizer 通過；GCC -fanalyzer 對 profile.c 無診斷；更新後的 Makefile 在 Linux 執行 make clean test 通過；scripts/build.sh bash -n 通過。
 - 最新 tests/compile.log 已包含 math.c、geometry.c 的 UCRT compile/link、250 assertions 與 PE import audit，未發現 MSYS2／MinGW runtime DLL；但該 log 沒有可核對的 commit SHA／source hash，且未包含本次新增 profile.c，不能當作 profile slice 的 UCRT64 build proof。
 - 尚未執行包含 profile.c 的 MSYS2 UCRT64 debug/release build 或 PE import audit；亦未在 Windows 重新執行 D3D runtime。尚未建立 arch offsets、body／leg meshes、scene builder、renderer passes、HLSL、textures 或 skirt/stocking simulation；Stage 2 geometry acceptance 未完成。
+
+## 2026-12-17：Profile-driven pelvis and leg geometry primitives
+
+- 依最新 branch HEAD 的 profile slice，新增 geometry API：`silk_geometry_sample_torso_section`、`silk_geometry_sample_leg_center`、`silk_geometry_sample_half_depth`、`silk_geometry_sample_pelvic_surface`、`silk_geometry_sample_half_pelvis`。來源依本 branch `silk.html` 與 `SILK_REF.md` §14.3.3；未從 foundation 複製 geometry implementation。
+- 保留左右側差異與 source 的 half-pelvis angular closure；leg center.z 明確使用 profile front/back 平均，不使用同一 profile table 的 horizontal-center 欄位代替。
+- 新增 torso section、left/right leg center、half depth、pelvic anterior/posterior relief、half-pelvis regular/closure branch fixtures；並測試 invalid section、invalid side／non-finite input 時 caller output 不被部分覆寫。
+- 修改 `src/geometry.h`、`src/geometry.c`、`tests/math_test.c`；同步更新 `IMPLEMENT_DETAIL.md` §3.1 與 `IMPLEMENT_PLAN.md` Stage 2／驗收矩陣。沒有新增 translation unit，故 Makefile 不需變更。
+- 本次執行環境無法解析 GitHub host，無法取得本機 repository clone；因此沒有在此環境實際執行 GCC／Clang、Makefile test、ASan／UBSan、UCRT64 或 Windows build。新增 35 個 assertions 是已寫入測試的檢查數，不可宣稱已通過。既有 280 assertions 的 host 測試結果屬前一提交的歷史紀錄；現有 `tests/compile.log` 只包含 250 assertions，且未包含 `profile.c`，不能作為本次修改的編譯證據。
+- 下一步：先在可用的 host／MSYS2 UCRT64 環境跑最新 `make clean test` 及 `scripts/build.sh debug`、`release`、`clean`；修正任何編譯／數值偏差後，再實作 source-ordered `thighSurface`／`halfPelvis` transition、arch offset lookup 與 `legPoint` correction pipeline。此階段仍未建立 mesh、normals、bounds、colliders 或 scene DAG。
