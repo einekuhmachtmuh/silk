@@ -1,0 +1,26 @@
+DirectX 11.1 (Feature Level 11_1) & HLSL Optimization Constraints & Pitfalls Keywords [Final]:
+
+[Pipeline & API Overhead - D3D11.1]
+- ConstantBufferOffsetting: Strict 16-constant (256-byte) alignment requirement for pFirstConstant and pNumConstants [0..4096], both pointers must be either NULL or non-NULL together, runtime emulation overhead on FL 9.x, max 4096 float4s visible per shader bind.
+- ConstantBufferPartialUpdate: Hidden driver resource renaming or copy-on-write stall if updated sub-region overlaps in-flight GPU reads, requires D3D11_COPY_NO_OVERWRITE / D3D11_COPY_DISCARD flags properly set.
+- MapNoOverwriteOnDynamicConstantBuffer: Race conditions / visual corruption if overwriting memory still referenced by unexecuted GPU command lists, requires manual fence/query ring-buffer tracking, D3D11_1_CREATE_DEVICE_SINGLETHREADED flag impact.
+- MapNoOverwriteOnDynamicBufferSRV: Buffer size limits, cache invalidation latency, severe CPU read penalty on write-combined memory (never read back from mapped dynamic buffers).
+- DiscardAPIsSeenByDriver: Undefined garbage data if read before full overwrite, negligible performance gain on immediate-mode desktop GPUs (primarily optimizes Tile-Based Deferred Rendering / TBDR).
+- UAVOnlyRenderingForcedSampleCount: Fixed-function MSAA depth/stencil testing disabled (requires manual depth test or atomic min/max in shader), alpha-to-coverage disabled, ForcedSampleCount limited to 1, 4, 8, or 16 (and 1 when UAVs are bound on certain hardware tiers).
+- OutputMergerLogicOp: Mutually exclusive with alpha blending (LogicOpEnable and BlendEnable cannot both be TRUE), restricted to integer and UNORM/SNORM RTV formats (unsupported on FLOAT and sRGB formats).
+- ClearView: Format conversion overhead if clear color mismatches RTV/UAV format, driver-dependent fallback to full-screen quad draw call.
+- CopyWithOverlap: Optional hardware/driver capability (must check CopyWithOverlap via CheckFeatureSupport), restricted to same subresource, potential internal temp copy fallback.
+
+[HLSL Precision & Hardware Instructions - D3D11.1]
+- ShaderMinPrecisionSupport: Implicit promotion back to 32-bit float/int on desktop GPUs lacking native 16-bit ALU (causes conversion instruction overhead), precision loss / Z-fighting / banding artifacts, CheckFeatureSupport verification required.
+- SAD4ShaderInstructions: Optional hardware feature (often FALSE on non-Intel GPUs or emulated via multiple ALU instructions), strict 4-byte packed uint data layout requirement.
+- ExtendedDoublesShaderInstructions: Severe ALU throughput drop (1/16 to 1/32 rate vs FP32 on consumer GPUs), increased VGPR register pressure lowering wave occupancy, optional hardware support.
+
+[HLSL Memory, Synchronization & Execution - SM 5.0 / D3D11.1]
+- groupshared: LDS Bank Conflicts (32 banks x 4-byte stride on typical AMD/NVIDIA hardware; pad 2D arrays like [32][33] to avoid stride-32 conflicts), 32KB total capacity limit per thread group reducing wave occupancy if over-allocated, undefined behavior of GroupMemoryBarrierWithGroupSync() inside divergent flow control (if/else), uninitialized memory on shader start, RAW/WAW race conditions without barriers.
+- AllStageUAVs: Severe pixel shader throughput degradation due to disabled Early-Z (unless [earlydepthstencil] is forced), atomic contention / serialization stalls (InterlockedAdd/Min/Max on same address), 64 shared RTV+UAV bind slots across all pipeline stages in FL 11_1, helper lane invocation side-effects in Pixel Shaders (2x2 quad derivatives causing unintended UAV writes on edge pixels).
+- Gather4: Always samples mip level 0 (ignores mipmaps), returns 4 texels in counter-clockwise order starting from bottom-left (X=bottom-left, Y=bottom-right, Z=top-right, W=top-left), incompatible with integer or depth-comparison samplers unless using GatherCmp.
+- BitIntrinsics: Undefined result when input is 0 for firstbithigh/firstbitlow (returns -1 / 0xFFFFFFFF), scalarization vs vectorization divergence across wave lanes.
+- DynamicShaderLinking: Interface virtual call overhead, worst-case VGPR register allocation bloat (reserves max registers needed across all bound class implementations), supported only up to SM 5.0 / D3D11 (not supported in D3D12 / SM 5.1+).
+- StructuredBuffers & ByteAddressBuffers: Uncoalesced memory access / cache thrashing on non-contiguous thread indexing, 16-byte alignment requirement for ByteAddressBuffer.Load4, struct padding alignment rules (avoid float3 arrays due to 16-byte stride mismatches between C++ and HLSL), Append/Consume hidden atomic counter contention.
+- EarlyDepthStencil: Breaks transparency/alpha-test correctness if shader uses clip() or discard (depth is written BEFORE pixel shader discards pixel), prohibited if shader writes SV_Depth / SV_DepthGreaterEqual / SV_DepthLessEqual.
