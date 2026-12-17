@@ -57,7 +57,7 @@
 已完成：
 - GitHub branch source/document updates 成功。
 - 透過 GitHub fetch 讀回修改後的 C 與 Markdown 檔案，確認關鍵修改和文件契約已存在。
-- 比對修改前後 branch：本次修正涉及 `src/debug.c`、`src/win32_app.c`、`src/main.c`、`docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/WORK_STATUS.md) 與本報告。
+- 比對修改前後 branch：本次修正涉及 `src/debug.c`、`src/win32_app.c`、`src/main.c`、`docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/WORK_STATUS.md` 與本報告。
 - Microsoft Learn 文件核對 `GetFileType` 的 disk／pipe 類型，以及 `MWMO_INPUTAVAILABLE` 與 `WaitMessage` 的 queue semantics。
 
 未完成、不可宣稱通過：
