@@ -384,7 +384,7 @@ source inventory 依「需要從檔案讀入」、「CPU 程序式生成」、�
 | dermis | 第 38781–38785 行的 JPEG Data URI；其註解說明是 packed、seamless skin fields；RepeatWrapping、anisotropy 上限 8 | 原樣抽出為 textures/skin_dermis.jpg；建立 repeat sampler，anisotropy 上限 8 |
 | brushed wool | createTextiles.brushedWool() 於 512×512 Canvas 生成，供 default skirt flannel／pile 使用 | 由 silk_wool_generate CPU 產生，不從檔案載入 |
 | fishnet／lace／tartan | 其他 wardrobe/swatches 的 256／512 tile | 本專案固定衣料範圍不使用的 variants 不移植 |
-| edgeTexture | 192×1 RGBA DataTexture，依目前 skirt edge 更新 | 每 frame dirty 時由 CPU 建立／更新 GPU texture，不讀磁碟 |
+| edgeTexture | 192×1 RGBA DataTexture，依目前 skirt edge 更新 | 初始化時配置一次，dirty 時更新 GPU texture，不讀磁碟 |
 | integrity mask | 1024×1536、全白 CanvasTexture；原始 tear/hole 路徑的 mask | no-tear 專案應移除 damage-only map／分支，或以 shader constant intact=1 取代，不必建立全白動態 mask |
 | yarn shadow | 每腿 1024×1024 color target + unsigned depth texture，nearest、no mip | GPU render target；不從 textures/ 載入，不呼叫一般 image loader |
 | glove knit、tear stamps、audio Data URI | 手套／撕裂印記／聲音路徑 | 不屬於本專案固定範圍，不載入 |
@@ -403,7 +403,7 @@ WIC image pipeline 的固定順序：
 4. 讀取 width/height；width、height 必須大於零。以 uint64_t 計算 row_bytes=width×4、pixel_bytes=row_bytes×height，確認 row_bytes≤UINT_MAX、pixel_bytes≤UINT_MAX 且轉成 size_t 不溢位，再配置 pixel buffer。
 5. WIC CopyPixels 使用明確 row pitch／buffer size。若依 HTML UV convention 需要 vertical flip，使用一條 row scratch buffer 原地交換 row y 與 height−1−y；只翻轉一次，並用原圖四角／文字方向比對，避免 decoder、CPU 與 UV 三處重複翻轉。
 6. 檢查 DXGI format support：至少 TEXTURE2D、SHADER_SAMPLE；要自動 mipmap 時另檢查 MIP_AUTOGEN。依支援能力建立 Texture2D、SRV，必要時以 UpdateSubresource 載入 mip 0 後 GenerateMips。mip 數量為 1+floor(log2(max(width,height)))；若格式不支援自動 mip，退回單 mip 並配套調整 minification sampler，不得建立不存在的 mip view。
-7. Texture2D／SRV 都成功後才將 COM pointer 移交 renderer owner；任一步驟失敗，按建立順序逆向 Release decoder/frame/converter/texture/SRV，free pixel／row buffers，清空輸出 pointer，回報具體 step 與 HRESULT。
+7. Texture2D／SRV 都成功後才將 COM pointer 移交 renderer owner；任一步驟失敗，按建立順序逆向 Release SRV、texture、converter、frame、decoder、factory，free pixel／row buffers，清空輸出 pointer，回報具體 step 與 HRESULT。
 
 若採用 WIC 的 file-based decoder，decoder 負責讀取影像檔；不得又先把整個 compressed file 載入另一個永久 buffer。若要做自訂 file reader，必須檢查 GetFileSizeEx、short read、ReadFile error 及檔案大小上限。CPU decode 可以在 MTA worker 執行；D3D resource creation、UpdateSubresource、GenerateMips、SRV bind 與任何 immediate-context call 仍在 renderer owner thread，worker 結束前不得交付仍指向 worker stack 的 pixel pointer。
 
@@ -476,7 +476,7 @@ Entry point naming 遵照 convention，例如 `stocking_vs_main`、`stocking_ps_
 
 Shader loader 依 manifest 將每個 entrypoint 對應到固定的單數 runtime folder shader/ 與 CSO filename。每個檔案用 absolute path 開啟；檢查 handle、GetFileSizeEx、size>0、size≤SIZE_MAX、allocation 成功與 ReadFile 完整讀取。不得把 source shaders/ 路徑當 runtime path，也不得在 runtime 呼叫 D3DCompileFromFile。讀取 bytecode 後依 stage 呼叫 CreateVertexShader／CreatePixelShader／CreateComputeShader；成功建立 COM shader object 後即可釋放 temporary bytecode buffer。任何 shader create 失敗要回報檔案名、entrypoint、HRESULT 與 device removed reason（若適用），並 rollback 已建立的 shader objects。
 
-每個 CSO 在 manifest 記錄 stage、entrypoint、profile、預期 input signature、constant buffer 與 SRV/sampler/UAV slot。Build-time 需對 VS/PS/CS 使用明確 SM5.0 profile；shadercheck 驗證 entrypoint 可編譯與 bytecode 非空。Runtime 可用 D3DReflect 核對 input signature、resource binding 與 constant-buffer size/field offset；不一致時在建立 pipeline 前中止，而不是等到 draw 後出現黑畫面。
+每個 CSO 在 manifest 記錄 stage、entrypoint、profile、預期 input signature、constant buffer 與 SRV/sampler/UAV slot。Build-time 需對 VS/PS/CS 使用明確 SM5.0 profile；shadercheck 驗證 entrypoint 可編譯與 bytecode 非空。Build-time shadercheck 或獨立 ABI 驗證工具使用 D3DReflect 核對 input signature、resource binding 與 constant-buffer size/field offset；將檢查結果寫入 manifest／測試結果。Runtime 不必為反射額外引入 D3DCompiler dependency；若使用預先產出的 manifest，載入時核對版本及 layout ID，不一致便在建立 pipeline 前中止。
 
 C/HLSL 共用結構須以 offsetof、sizeof、_Static_assert 與 reflection 結果共同確認欄位 offset、stride、16-byte constant-buffer packing、padding、register slot 及 semantic。命名相同不代表 ABI 相同；不可藉由「欄位看起來一樣」就省略 layout assertion。建立 pipeline 時將 VS/PS、input layout、rasterizer、blend、depth-stencil、sampler、constant buffer、SRV binding 成完整 pass descriptor，避免 draw call 靠前一個 pass 殘留的 context state。
 
@@ -536,7 +536,7 @@ Yarn relief 以 open coverage 的 screen derivatives 建立 slope：令 P 為 su
 
 $$A=P_y\times N,\quad B=N\times P_x,\quad q=P_x\cdot A$$
 
-$$slope=\frac{(A\,C_x+B\,C_y)\,sign(q)}{\max(|q|,10^{-10})}\cdot\frac{0.0014}{\max(1,|slope|\cdot0.0035)}$$
+$g=\frac{(A\,C_x+B\,C_y)\,sign(q)}{\max(|q|,10^{-10})},\quad slope=g\cdot\frac{0.0014}{\max(1,\lVert g\rVert\cdot0.0035)}$
 
 $$N_f=\widehat{N-slope}$$
 
