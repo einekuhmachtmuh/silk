@@ -57,3 +57,12 @@ WORK STATUS
 - 2026-12-17：完整讀取本 branch `docs/WORK_PROMPT.txt` 與 `docs/D3D_11_1_OPT_GUIDE`。在 Plan／Detail 中加入 HLSL optimization 前置閘門及官方 Microsoft 文件回查要求；本次未實作或修改 HLSL，因此沒有變更該指南內容。
 - 2026-12-17：回讀兩份文件並檢查 Plan／Detail 原有 H2 主章節結構未變、Mermaid code fence 成對、階段索引 anchors 存在、流程節點不把 foundation native state 當成 dev 現況。
 - 2026-12-17：最終 Mermaid／措辭覆核，將 optimization migration 的 CPU/GPU readback 限制改為明確中文，並統一流程圖 Release 節點與階段表的編號；重新確認原有 H2 結構不變。
+
+## 2026-12-17：逐函式執行總圖與全專案 call schedule
+
+- 新增 `IMPLEMENT_PLAN.md` §12.1 函式級執行總圖，涵蓋 build-time、WinMain／scene DAG、renderer resources、pointer pick／patch、display-frame reflex、fixed-step stocking/contact/skirt、post-substep render 與 shutdown。
+- 新增 `IMPLEMENT_DETAIL.md` §8.2，逐步規範 target function 的呼叫時機與資料依賴；明確區分 `silk_body_calculate_pose_travel` 初始化預計算、`silk_body_update_reflex_pose(display_dt)` display clock 與 `silk_body_update_pull_swing(step)` fixed-step clock。
+- 固定同一 substep 的 `dressHull.clear → stocking integration/collision → contact deposit → skirt step` 順序；全部 substeps 完成後才 dirty-flush skirt render mesh、更新 strain／normals／shadow 並 draw。
+- 註明 foundation branch 舊 frame order／contact approximation 只是歷史實作，不可覆蓋本 branch HTML semantics；增加 HTML operation 到 native target function 的映射表。
+- 更新 Plan §15 與 Detail §0.4 索引；沒有重排原 H2 主章節或既有章節，沒有修改 C/HLSL、assets、build scripts。
+- 本次僅規格文件變更；未執行 UCRT build、shader compile、D3D11 runtime、WARP、visual comparison、CPU/GPU regression 或 benchmark。`silk_*` 仍是 target contracts，不宣稱已實作或驗證。
