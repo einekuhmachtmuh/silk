@@ -2,6 +2,7 @@
 
 #include <errno.h>
 #include <inttypes.h>
+#include <io.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -24,6 +25,47 @@ static LARGE_INTEGER silk_debug_qpc_frequency;
 static SRWLOCK silk_debug_output_lock = SRWLOCK_INIT;
 static SRWLOCK silk_debug_metric_lock = SRWLOCK_INIT;
 static SilkDebugCpuMetric silk_debug_cpu_metrics[SILK_DEBUG_CPU_METRIC_CAPACITY];
+
+static int silk_debug_stream_has_valid_handle(FILE *stream)
+{
+	int descriptor;
+	intptr_t native_handle;
+
+	if (stream == NULL)
+		return 0;
+
+	descriptor = _fileno(stream);
+	if (descriptor < 0)
+		return 0;
+
+	native_handle = _get_osfhandle(descriptor);
+	return native_handle != (intptr_t)-1 && native_handle != (intptr_t)0;
+}
+
+static int silk_debug_stream_is_redirected(FILE *stream)
+{
+	int descriptor;
+	intptr_t native_handle;
+	HANDLE handle;
+	DWORD file_type;
+	DWORD console_mode;
+
+	if (!silk_debug_stream_has_valid_handle(stream))
+		return 0;
+
+	descriptor = _fileno(stream);
+	native_handle = _get_osfhandle(descriptor);
+	handle = (HANDLE)native_handle;
+
+	SetLastError(ERROR_SUCCESS);
+	file_type = GetFileType(handle);
+	if (file_type == FILE_TYPE_CHAR && GetConsoleMode(handle, &console_mode))
+		return 0;
+	if (file_type == FILE_TYPE_UNKNOWN && GetLastError() != ERROR_SUCCESS)
+		return 0;
+
+	return 1;
+}
 
 #endif
 
@@ -138,7 +180,8 @@ void silk_debug_initialize(void)
 
 	if (GetConsoleWindow() != NULL)
 	{
-		(void)freopen("CONOUT$", "w", stderr);
+		if (!silk_debug_stream_has_valid_handle(stderr) && freopen("CONOUT$", "w", stderr) == NULL)
+			silk_debug_log("cannot attach CRT stderr to console: %s\n", strerror(errno));
 		setvbuf(stderr, NULL, _IONBF, 0);
 	}
 
@@ -152,6 +195,12 @@ void silk_debug_initialize(void)
 void silk_debug_open_log(void)
 {
 	DWORD error_code;
+
+	if (silk_debug_stream_is_redirected(stderr))
+	{
+		silk_debug_log("debug output: preserving the inherited stderr redirection; fallback tests/debug.log is not opened.\n");
+		return;
+	}
 
 	if (!CreateDirectoryA("tests", NULL))
 	{
@@ -298,9 +347,10 @@ void silk_debug_write_summary(uint64_t frame_count)
 
 void silk_debug_shutdown(void)
 {
+	silk_debug_log("----- debug session ended -----\n");
+
 	if (silk_debug_log_file != NULL)
 	{
-		silk_debug_log("----- debug session ended -----\n");
 		fflush(silk_debug_log_file);
 		fclose(silk_debug_log_file);
 		silk_debug_log_file = NULL;
