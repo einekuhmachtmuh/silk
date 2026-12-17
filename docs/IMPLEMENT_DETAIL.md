@@ -254,7 +254,13 @@ scalar evaluators 的輸入必須 finite；腿側別只接受 -1 或 +1；torso 
 
 ### 3.4 `silk_geometry_build_stocking`／`silk_geometry_build_rise_bridge`
 
-- 下段呼叫 `legPoint(..., gap=0.004))；rise 上段使用 `tightsSupport` 的 finite-difference tangents、seam normal blend、anterior normal adjustment、brief overlap offset 及 recess。
+目前已先落地絲襪 UV-to-course mapping 的獨立前置 API，尚未建立 hosiery mesh：
+
+- `SilkTightsCourseMap` 保存 36 個 leg-opening Hermite slopes；`silk_geometry_prepare_tights_course_map` 依來源 legOpening landmarks 建立 slopes，並將首尾 tangent 設為零。初始化成功後，`silk_geometry_sample_tights_course` 以唯讀 map 重用資料，不在每個 vertex sample 重算曲線斜率。
+- `silk_geometry_sample_tights_course` 接收 U/V chart coordinates 與 side，依來源次序執行 `legAzimuth`、`courseOffset`、`courseHeight`、`riseHeight`；回傳幾何角度、course offset 及最終 model-space height。U/V 必須位於 [0,1]，side 僅接受 -1／+1；輸入或 map 無效時失敗且不改寫 output。
+- 這個 API 只負責每個 hosiery chart vertex 的 course／height mapping；它不建立位置、UV、indices、normals、bounds、`tightsSupport`、saddle bridge、rest wale、rise weave 或 canonical stitch graph。不可把 mapping evaluator 描述為 `tightsGeometry` 已移植。
+
+後續 hosiery chart 的下段仍呼叫 `legPoint(..., gap=0.004)`；rise 上段使用 `tightsSupport` 的 finite-difference tangents、seam normal blend、anterior normal adjustment、brief overlap offset 及 recess。
 - 以 8 bridge bands 連接左右 UV charts。左右 chart positions 可在 rest space 重合但 vertex indices 不相同。
 - 建立 rise stitch identities：量化 coincident rest positions、保存每個代表點的 chart copies、adjacency、incident faces；position identity 與 UV/render vertex identity 分離。
 - joined normal 依 incident face cross products 累加；更新代表點必須同步寫入所有 copies。
