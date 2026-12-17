@@ -617,7 +617,8 @@ $$alpha=smoothstep(0.10,0.72,fibre_b)(0.23+0.65\cdot edge^2)(1-smoothstep(2.0,5.
 | Shader/pass | Constant buffer | SRV | Sampler | Output |
 |---|---|---|---|---|
 | solid/body/skin | b0: SilkCameraCB | t0 edge_shadow、t1 dermis、t2 grain、t3 photo | s0 edge_shadow、s1 skin | SV_TARGET |
-| stocking VS／PS | b0 SilkCameraCB、b1 SilkClothCB | t0 particles、t1 stitch_particle_nodes、t2 stitch_nodes、t3 stitch_faces、t4 stock_attributes、t5 stitch_adjacency；PS 另需其實際 yarn texture SRV | 依實際 material shader | SV_POSITION／SV_TARGET |
+| stocking VS | b0 SilkCameraCB、b1 SilkClothCB | t0 particles、t1 stitch_particle_nodes、t2 stitch_nodes、t3 stitch_faces、t4 stock_attributes、t5 stitch_adjacency | 無 | SV_POSITION + TEXCOORD varyings |
+| stocking PS（foundation baseline） | b0 SilkCameraCB | 無；材質由 VS varyings 與常數計算 | 無 | SV_TARGET |
 | skirt／hem／waistband／pile | b0 SilkCameraCB | t0 wool_texture | s0 wool_sampler | SV_POSITION／SV_TARGET |
 | cloth compute reference | b0 SilkClothCB | t0 particles、t1 stitch_nodes、t2 particle_to_node、t3 adjacency、t4 faces、t5 leg_colliders、t6 correction_state | 不需要 | u0 destination_particles、u1 correction_state |
 | yarn shadow caster | per-pass camera/light CB，依 caster entrypoint 定義 | 僅 caster 真正使用的 position／coverage inputs | 僅 caster 實際 texture sampler | color target + depth target |
@@ -687,7 +688,11 @@ Patch weight 來自 legPatch 橢圓度量：reach=min(0.68,2.6·radius)、dx=wra
 
 **Rise shared stitch graph**
 
-Rise patch 以 canonical stitch ID 做 BFS，不是單腿 UV rectangle。每個 node 記 representative particle、所有 chart copies、adjacency、incident faces、weight/loadWeight。有效 neighbor rest-edge 長度大於 0.002 才參與。Rest normal 由 incident rest faces 的 cross-product sum 正規化；沒有 faces 或 cross-product sum 近零時回退 rest-grid normal。令 normal n、target T、loadNormal=T·n、lift=max(0,loadNormal)、slide=0.08+0.60·smoothstep(0.09,0.44,lift)、shear=|T-loadNormal·n|、outward=(1-slide)·lift+0.25·shear；修正 target 為 slide·T+outward·n。每個 canonical node 只算一次新狀態，再把 position／velocity 複製至所有 copies，不能讓左右腿各自更新同一 stitch ID。
+Rise patch 以 canonical stitch ID 做 BFS，不是單腿 UV rectangle。以 anchor 的 dominant barycentric vertex 對應 stitch ID 作 queue 起點；每個 node 記 representative particle、所有 chart copies、adjacency、incident faces、weight/loadWeight。令 anchor center 為 C、node representative rest point 為 R，distance 使用 body-local 3D ellipsoid：
+
+$d=\sqrt{((R_x-C_x)/0.68)^2+((R_y-C_y)/0.73)^2+((R_z-C_z)/0.68)^2}$
+
+當 d≥1、node 高度低於 tightsTop−0.012、或有效 neighbor rest-edge 長度不大於 0.002 時不納入連通 patch；否則 weight=(1-d)^2.35、loadWeight=(1-d)^1.35，並將符合距離的相鄰 canonical nodes 加入 BFS。Rest normal 由 incident rest faces 的 cross-product sum 正規化；沒有 faces 或 cross-product sum 近零時回退 rest-grid normal。令 normal n、target T、loadNormal=T·n、lift=max(0,loadNormal)、slide=0.08+0.60·smoothstep(0.09,0.44,lift)、shear=|T-loadNormal·n|、outward=(1-slide)·lift+0.25·shear；修正 target 為 slide·T+outward·n。每個 canonical node 只算一次新狀態，再把 position／velocity 複製至所有 copies，不能讓左右腿各自更新同一 stitch ID。
 
 **Radial collider projection**
 
