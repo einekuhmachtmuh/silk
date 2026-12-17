@@ -84,7 +84,7 @@ WORK STATUS
 
 ## 2026-12-17：Debug stderr routing 與 Win32 close-path 修正
 
-- 修正 `src/debug.c`：以 CRT file descriptor／OS handle 判斷 `stderr` 是否已有有效目的地；console attach 只在 CRT handle 無效時才接至 `CONOUT$`。若 stderr 已被 shell 重導向，保留 inherited handle，並略過 executable-adjacent fallback `tests/debug.log`，使呼叫端指定的檔案（例如 `E:\coding\D3D\silk\tests\debug.log`）收到 diagnostics；沒有外部 redirect 時仍使用 exe 旁 `tests/debug.log`。
+- 修正 `src/debug.c`：在任何 console attach 前先以 CRT file descriptor／OS handle 與 `GetFileType` 判斷 `stderr`；disk／pipe redirect 會保留 inherited handle，並跳過 `AttachConsole`／`AllocConsole` 及 executable-adjacent fallback `tests/debug.log`，使呼叫端指定的檔案（例如 `E:\coding\D3D\silk\tests\debug.log`）收到 diagnostics；沒有外部 redirect 時才 attach／建立 console，並使用 exe 旁 `tests/debug.log`。
 - 修正 `src/win32_app.c`／`src/main.c`：`WM_CLOSE` 只清除 running 並 PostQuitMessage，不在 WindowProc 銷毀 HWND；主流程先釋放 renderer／swap chain，再 DestroyWindow，遵守反向資源生命週期。message pump 在處理訊息時檢查 running，避免 close 後繼續 dispatch/render。加入 close、destroy、loop exit 與 renderer cleanup 的 debug milestones。
 - 將 minimize wait 從 `WaitMessage` 改為 `MsgWaitForMultipleObjectsEx(..., MWMO_INPUTAVAILABLE)`，並保留 wake 後重設 QPC 的行為，降低 queue 已有訊息時的等待風險。
 - 同步更新 `IMPLEMENT_PLAN.md` §11／Stage 1 acceptance 與 `IMPLEMENT_DETAIL.md` §§1.1、1.3、2.1、2.3、8、8.2.2，明確界定 inherited stderr、fallback log、renderer-before-HWND teardown 與 minimized wait 契約。
