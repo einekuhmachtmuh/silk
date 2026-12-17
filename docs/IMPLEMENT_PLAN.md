@@ -139,7 +139,7 @@ C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設�
 2. **安全 CPU parallelism。** 在共享 profile／輸入 snapshot 已完成後，分派互不相依的 body／leg 或 hosiery rest-geometry work、獨立 collider rows、disjoint render-vertex gather。使用固定 output ranges、thread-local reduction 與明確 barriers；有重疊 pixel blending、共享節點或 in-place constraint 相依的工作不得任意切分。
 3. **資源更新與 render scheduling。** 靜態資源只建立／上傳一次；動態 skirt、shadow 與 auxiliary pass 依 dirty/version gating 更新；只在需要時 upload。GPU timestamp query 以多 frame ring 非阻塞回收，不以 Flush 或每 dispatch 阻塞 GetData 製造量測點。
 4. **Render／shader 候選。** 先保留 HTML shader baseline，再針對 pixel footprint、ALU、texture bandwidth、register pressure、render-target traffic 逐項測試 LUT、額外 target、yarn geometry 或 material model。任何 HLSL／D3D11 shader optimization 必須先通過 §8.4 的文件核對閘門。
-5. **Simulation GPU migration。** 只有 profiling 證明 CPU solver 是 end-to-end bottleneck，且可避免每 substep GPU→CPU stall 時才評估。若 GPU 成為 stocking authoritative owner，候選必須涵蓋 stocking integration／collision／face correction、rise canonical graph、contact max reduction、skirt PBD／collision、normals／strain、render mapping 與相依 picking；不得只搬 stocking kernel，仍讓 CPU skirt ingesting particle state on every step。
+5. **Simulation GPU migration。** 只有 profiling 證明 CPU solver 是 end-to-end bottleneck，且可避免每 substep GPU→CPU stall 時才評估。若 GPU 成為 stocking authoritative owner，候選必須涵蓋 stocking integration／collision／face correction、rise canonical graph、contact max reduction、skirt PBD／collision、normals／strain、render mapping 與相依 picking；不得只搬 stocking kernel，卻讓 CPU skirt solver 每個 substep 都必須讀取 GPU particle state。
 
 每個候選都要保留已驗證的 CPU reference，對固定輸入逐 substep 比較 state，再做相同場景的 pixel／timing／memory comparison。單一 kernel 變快、FPS 上升或使用更多 threads，不足以採納優化。
 
@@ -245,7 +245,7 @@ flowchart TD
     PASS -- "Yes" --> ADOPT["採納候選；保留 CPU reference／回退路徑"]
     PASS -- "No" --> REJECT["拒絕或回退；保留上一個已驗證版本"]
     REJECT --> A10
-    ADOPT --> RELEASE["10. Package、UCRT import、clean-machine acceptance"]
+    ADOPT --> RELEASE["9. Package、UCRT import、clean-machine acceptance"]
     KEEP --> RELEASE
 ```
 
