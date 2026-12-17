@@ -50,6 +50,9 @@ static const float silk_geometry_thigh_arch[][4] = {
 #define SILK_GEOMETRY_PI 3.14159265358979323846f
 #define SILK_GEOMETRY_PI_DOUBLE 3.14159265358979323846264338327950288
 #define SILK_GEOMETRY_THIGH_BASE_MAX_HEIGHT 2.48f
+#define SILK_GEOMETRY_TORSO_HEIGHT 3.92f
+#define SILK_GEOMETRY_MERGED_PELVIS_HEIGHT 3.68f
+#define SILK_GEOMETRY_WELDED_HEIGHT 3.444f
 
 static const float silk_geometry_torso_sections[][4] = {
 	{2.86f, .852f, .409f, -.450f},
@@ -422,7 +425,12 @@ int silk_geometry_calculate_adductor_width(float height, float medial, float azi
 	return 1;
 }
 
-int silk_geometry_calculate_thigh_surface_base(float u, float height, int side, SilkGeometryPoint *point)
+static int silk_geometry_calculate_thigh_surface_at_height(
+	float u,
+	float height,
+	int side,
+	float maximum_height,
+	SilkGeometryPoint *point)
 {
 	SilkLegCenter center;
 	float angle;
@@ -462,7 +470,7 @@ int silk_geometry_calculate_thigh_surface_base(float u, float height, int side, 
 	point->z = 0.0f;
 
 	if (!isfinite(u) || !isfinite(height) || u < 0.0f || u > 1.0f ||
-		height < 0.0f || height > SILK_GEOMETRY_THIGH_BASE_MAX_HEIGHT || (side != -1 && side != 1) ||
+		height < 0.0f || height > maximum_height || (side != -1 && side != 1) ||
 		!silk_geometry_sample_profile(height, SILK_GEOMETRY_PROFILE_HALF_WIDTH, &half_width) ||
 		!silk_geometry_calculate_half_depth(height, &half_depth) ||
 		!silk_geometry_calculate_leg_center(height, side, &center) ||
@@ -522,6 +530,175 @@ int silk_geometry_calculate_thigh_surface_base(float u, float height, int side, 
 	point->x = position_x;
 	point->y = position_y;
 	point->z = position_z;
+	return 1;
+}
+
+
+int silk_geometry_calculate_thigh_surface_base(float u, float height, int side, SilkGeometryPoint *point)
+{
+	if (point == NULL)
+	{
+		return 0;
+	}
+
+	if (!isfinite(height) || height > SILK_GEOMETRY_THIGH_BASE_MAX_HEIGHT)
+	{
+		point->x = 0.0f;
+		point->y = 0.0f;
+		point->z = 0.0f;
+		return 0;
+	}
+
+	return silk_geometry_calculate_thigh_surface_at_height(
+		u,
+		height,
+		side,
+		SILK_GEOMETRY_THIGH_BASE_MAX_HEIGHT,
+		point);
+}
+
+static float silk_geometry_calculate_thigh_inguinal_recess(float x, float height)
+{
+	const float absolute_x = fabsf(x);
+	const float recess_height = 3.14f + 1.34f * absolute_x - 0.52f * absolute_x * absolute_x;
+	const float reach = silk_geometry_smoothstep(.042f, .17f, absolute_x) *
+						(1.0f - silk_geometry_smoothstep(.53f, .76f, absolute_x));
+	const float width = .080f + .044f * absolute_x;
+
+	return .048f * reach * silk_geometry_gaussian_weight(height, recess_height, width) *
+		   (1.0f - silk_geometry_smoothstep(3.83f, 3.916f, height));
+}
+
+int silk_geometry_calculate_thigh_surface(float u, float height, int side, SilkGeometryPoint *point)
+{
+	SilkGeometryPoint result;
+	SilkGeometryPoint upper;
+	float angle;
+	float sine;
+	float cosine;
+	float medial;
+	float anterior;
+	float posterior;
+	float blend;
+	float saddle_height;
+	float medial_join;
+	float to_seat;
+	float to_belly;
+	float depth_blend;
+	float upper_volume;
+	float front;
+	float apron;
+	float underturn;
+	float influence;
+	float inner_width;
+	float upper_x;
+	float target;
+	float turn;
+	float inner;
+	int has_upper = 0;
+
+	if (point == NULL)
+	{
+		return 0;
+	}
+	point->x = 0.0f;
+	point->y = 0.0f;
+	point->z = 0.0f;
+
+	if (!silk_geometry_calculate_thigh_surface_at_height(
+			u,
+			height,
+			side,
+			SILK_GEOMETRY_TORSO_HEIGHT,
+			&result))
+	{
+		return 0;
+	}
+
+	angle = (u - 0.5f) * 2.0f * SILK_GEOMETRY_PI;
+	sine = sinf(angle);
+	cosine = cosf(angle);
+	medial = -sine * (float)side;
+	anterior = fmaxf(0.0f, cosine);
+	posterior = fmaxf(0.0f, -cosine);
+
+	if (height > 2.86f)
+	{
+		if (!silk_geometry_calculate_half_pelvis(height, side, sine, cosine, &upper))
+		{
+			return 0;
+		}
+		has_upper = 1;
+		blend = silk_geometry_smoothstep(2.86f, SILK_GEOMETRY_MERGED_PELVIS_HEIGHT, height);
+		saddle_height = 3.255f + .016f * fminf(1.0f, fabsf(cosine) / SILK_GEOMETRY_SQRT_HALF) -
+						(.036f + .033f * posterior) *
+						silk_geometry_smoothstep(.50f, .71f, medial) *
+						silk_geometry_smoothstep(.12f, .65f, fabsf(cosine));
+		medial_join = silk_geometry_smoothstep(saddle_height - .139f, saddle_height, height) *
+					  silk_geometry_smoothstep(.51f, .705f, medial);
+
+		result.y += (height - result.y) * medial_join;
+		result.x += (upper.x - result.x) * blend;
+		to_seat = silk_geometry_smoothstep(2.87f, 3.44f, height);
+		to_belly = silk_geometry_smoothstep(2.86f, 3.57f, height);
+		depth_blend = to_belly + (to_seat - to_belly) * posterior;
+		result.z += (upper.z - result.z) * (depth_blend + (1.0f - depth_blend) * medial_join);
+		result.z -= .023f * silk_geometry_gaussian_weight(height, 3.16f, .161f) * posterior;
+		upper_volume = silk_geometry_smoothstep(2.74f, 3.14f, height) *
+					   (1.0f - silk_geometry_smoothstep(3.31f, 3.67f, height));
+		result.z += .009f * upper_volume *
+					silk_geometry_gaussian_weight(medial, .10f, .82f) * anterior;
+
+		if (height < 3.918f)
+		{
+			front = silk_geometry_smoothstep(.015f, .24f, result.z);
+			apron = .018f * silk_geometry_gaussian_weight(result.x, 0.0f, .29f) *
+					silk_geometry_gaussian_weight(height, 3.64f, .21f);
+			underturn = .029f * silk_geometry_gaussian_weight(result.x, 0.0f, .23f) *
+						silk_geometry_gaussian_weight(height, 3.255f, .119f);
+			result.z += front * (.62f * apron - underturn) *
+						(1.0f - silk_geometry_smoothstep(3.81f, 3.916f, height));
+		}
+	}
+
+	if (medial > .42f && height > SILK_GEOMETRY_THIGH_BASE_MAX_HEIGHT &&
+		height < SILK_GEOMETRY_MERGED_PELVIS_HEIGHT)
+	{
+		influence = silk_geometry_smoothstep(2.48f, 2.71f, height) *
+					silk_geometry_smoothstep(.42f, SILK_GEOMETRY_SQRT_HALF - 1.0e-8f, medial);
+		if (!silk_geometry_calculate_adductor_width(height, medial, cosine, &inner_width))
+		{
+			return 0;
+		}
+
+		if (!has_upper)
+		{
+			if (!silk_geometry_calculate_half_pelvis(height, side, sine, cosine, &upper))
+			{
+				return 0;
+			}
+		}
+		upper_x = upper.x;
+		target = inner_width * (float)side +
+				 (upper_x - inner_width * (float)side) *
+					 silk_geometry_smoothstep(3.27f, SILK_GEOMETRY_WELDED_HEIGHT, height);
+		result.x += influence * (target - result.x);
+	}
+
+	if (height > 2.96f && height < 3.62f)
+	{
+		turn = silk_geometry_smoothstep(2.96f, 3.13f, height) *
+			   (1.0f - silk_geometry_smoothstep(3.15f, 3.61f, height));
+		inner = silk_geometry_gaussian_weight(result.x, 0.0f, .19f);
+		result.z -= (result.z + .034f) * turn * inner * .33f;
+	}
+
+	if (!isfinite(result.x) || !isfinite(result.y) || !isfinite(result.z))
+	{
+		return 0;
+	}
+
+	*point = result;
 	return 1;
 }
 
