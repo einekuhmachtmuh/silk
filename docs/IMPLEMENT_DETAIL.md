@@ -235,6 +235,118 @@ x 必須先 clamp 到 profile domain；不 extrapolate。h_i≤0、非 finite la
 
 驗收時固定相同 U/V sample、side、profile landmarks 與 pose，逐點比較 position、normal、arch offset、section iteration count、collider radius；報告 max absolute error、RMS error 及失敗點位置。JavaScript double 與 C float 的誤差界線需用實際 build 測量後設定，不應先捏造一個看似精確的容差。
 
+## 3.9 骨盆、雙腿、褲襪與襠底的幾何分區契約
+
+本節將原始頁面的連續表面拆成可獨立建置、索引及驗收的幾何責任。這些名稱是 native module 的責任分區，不代表要將原始連續網格切成互不相接的可見物件。精確 profile landmark 與 scalar-field 常數仍以 SILK_REF §14.3–§14.5 為唯一數值來源；本節定義資料流、mesh ownership、拓樸與失敗條件，不複製第二份參數表。
+
+### 3.9.1 骨盆皮膚面與大腿上端過渡
+
+- `silk_geometry_sample_pelvic_surface` 以 body-local torso section 為底，分別計算前側與後側的截面深度，再疊加 belly／iliac 與 sacrum／cheek／gluteal groove 等低頻 relief。前後 relief 的權重不能互換；`backArc` 的高度依賴形狀也不能改成固定橢圓。
+- `silk_geometry_sample_half_pelvis` 把左右腿 chart 的上端映射至同一骨盆周向面。正常角域依 side 與 theta 映射到 `pelvicSurface`；超出角域時使用前、後表面之間的閉合分支。此分支負責消除半骨盆 chart 的缺口，不可讓左右腿各自延伸成兩個獨立圓柱。
+- `silk_geometry_sample_thigh_surface` 在大腿高度仍取腿部 profile 與局部 relief；超過來源指定的高度區間後，才依 `halfPelvis`、saddle 與 medial-join 權重逐步過渡。`legPoint` 之後的 arch、前側 fairing、posterior seat/fold 和 garment gap 必須照來源次序執行，不能先把兩腿焊成一塊再做所有修正。
+- 骨盆皮膚、骨盆上方 hosiery support、briefs 上片雖共用 `pelvicSurface` 作為取樣來源，仍各自保留 surface/material/UV/normal ownership；共用 evaluator 不等於共用 vertex buffer 或共用 collision state。
+- Body-local profile、所有中心線、截面取樣與姿勢位移均以目前 model-space units 表示。不得把這些常數標成 SI 人體尺寸或物理組織測量值。
+
+### 3.9.2 左右腿皮膚面與 medial thigh／inguinal transition
+
+- 左右腿各以 side=-1／side=+1 建立獨立 skin chart；兩者共用 profile 與 evaluator，但 stance、center、medial sign、posterior relief 與上端接合條件依 side 計算。不可用單一中心對稱 mesh 事後鏡射，除非逐點證明鏡射後仍符合來源 side-specific terms。
+- `silk_geometry_prepare_arch_offsets` 必須在任何依賴它的腿部 mesh job 之前完成。它由 inner saddle rails/floor 的 contour 推導查表偏移，不是從任意 smooth mesh 產生的視覺修飾；輸入幾何未完成、排序失敗或 lookup 非 finite 時，腿部建置應失敗。
+- `silk_geometry_sample_leg_point` 是 skin 與褲襪下段共用的幾何映射入口。修正順序固定為 thigh base → inner arch → anterior fairing／inguinal recess → posterior seat → posterior fold → 可選 garment gap。每一步都使用當前已修正的 point；不可將所有 scalar offsets 同時累加到原始 point，否則結果不等價。
+- `silk_geometry_sample_leg_section_point` 反求指定 body-local height 的曲面截點，供 radial collider table、裙撐截面等消費者使用。呼叫端必須接受來源最多六輪的 iteration 限制；六輪後仍不符高度誤差時記錄 fallback／驗收差異，不可默默增加迭代輪數。
+- Skin normals 由三角形 area-weighted accumulation 產生；週期 U seam、saddle seam 的 normal closure 是 render continuity，不是物理焊接。位置、index、UV、normal seam 和物理 stitch identity 必須各自維護。
+
+### 3.9.3 褲襪雙腿部：兩個 leg charts 與皮膚支撐的分離
+
+- 每側有獨立 skin mesh 與 hosiery mesh。兩者可使用相同 U/V 參數域，但幾何並不相同：skin 使用 `legPoint`，hosiery 下段使用固定 garment gap 的 `legPoint`，上段使用 `tightsSupport` 的法線偏移與前側／brief overlap 修正。
+- Hosiery chart 的固定拓樸為 U=128、V=140，每腿 `(U+1)(V+1)=18,189` 個 chart vertices；兩腿合計 36,378。這個數量不包括任何未來 foot chart，也不應把 rise bridge 的新 vertex count 混入每腿規則網格的計數。
+- `courseOffset`、`courseHeight`、`riseHeight` 將襪身 row 對齊 leg-opening cut、saddle course 與 tights top。計算時必須先轉換 side-aware azimuth，再取對應 offset；不可把左右腿共用一份未轉換的 theta lookup。
+- `tightsSupport` 以 theta 與 y 的有限差分建立 across/up tangent，再形成 side-aware normal；接近 bifurcation 時依 saddle normal 混合，接著處理 normal.x 淡入、anterior normal blend、overBrief offset 與 inguinal recess。此順序是幾何定義的一部分，不得以固定 radial normal 取代。
+- 每個 hosiery vertex 保存 rest position、base/current position、rest wale、stretch scalar 與 rise weave 等各自的資料。`restWale` 是初始材料方向，`riseWeave` 是跨胯下連續材料 chart；兩者不是碰撞法線，也不是 rise stitch ID。
+- 本專案 no-tear/no-hole。原始 tear mask、hole list、damage gradient、frayed yarn 與 repair state 不建立；但完整 stocking coverage、拉伸回應、opaque/transparent depth ordering 與 intact-yarn shadow 不得因此省略。
+
+### 3.9.4 胯下襠底、褲襪骨盆部與跨 chart rise
+
+- `tightsForm` 在較低高度取 `saddleRail`，較高高度取 `pelvicSurface`；`tightsSupport` 對此連續支撐面做有限差分與 layer offset。褲襪骨盆部因此是左右 chart 上段加上共同 rise bridge 的連續衣料，不是另造一個覆蓋在腹部的圓柱片。
+- `saddleRail` 由左右 legPoint 的內側邊界提供 rails；`saddleCrown` 依 rail tangent 與 section normal 建立橫跨胯下的弧度；`saddleSection` 再保存 rails、width、bow、normal 與淺 relief。`acrossSaddle` 不能改成單純線性 lerp，否則襠底會成為平面或尖 V 形。
+- `pelvicSaddle` 是獨立支撐 mesh：按前側弧、saddle floor、後側弧組 section rows，再建立 indexed surface，依來源 winding 反轉並重算 normals。它與 hosiery rise、briefs saddle 具有幾何相依，但三者不是同一張 mesh。
+- 左右 hosiery charts 由八條 rise bridge bands 形成可渲染連接。每個 chart copy 保留自己的 UV、index、material coordinate；以 rest position 量化建立 canonical stitch identity（量化尺度依來源），再建立 copies、adjacency 與 incident-face references。
+- `riseStitches` 的 canonical identity、render vertex identity、UV chart identity、normal-sharing membership 必須分離。相同位置不代表應刪除重複 vertex；若直接 weld vertices，會破壞左右 chart 的 UV、material mapping 與 index ownership。
+- joined rise normal 依所有 incident triangle 的未正規化 cross products 累加後才 normalize，再複製到全部 chart copies。若更新 pose 或 particle position，必須在所有相關 copy 更新後重新計算 canonical normal；不能先各自計算後用平均 unit normal 取代 area-weighted sum。
+
+### 3.9.5 內褲 panel、襠底縫合與 binding
+
+- `modalBriefs` 是獨立 opaque inner garment，不併入 body skin，也不是 hosiery mesh 的替代物。它由左右 panel、中央 joins、saddle seam、under-seat region、waist/leg-opening binding 組成；各 panel 的 index/winding、UV 與 normal ownership 獨立。
+- 兩側 panel 依 leg-opening cut height 與 brief waist profile 建立 64 個高度 rows。下段用 `fittedTriangle` 從相應 skin triangle 取得 barycentric position/normal，再沿局部 normal 加 ease；上段改從 pelvic surface 取樣。不得把整片 briefs 只投影到一個簡化 pelvis ellipse。
+- `fittedTriangle` 的 cell 與對角線選擇必須和 skin grid 的 triangle topology 相同；否則 garment panel 在 cell 對角線兩側會取到不同支撐三角形，造成縫線漂移或局部穿面。
+- 左右 panel 透過 saddle stations、sew rows 與中央 binding 連接。binding 需由局部 normal/chord/inward frame 產生 turned edge profile；panel seam normal smoothing 的 spatial neighborhood 是 render normal 修飾，不應寫入物理 stitch graph。
+- Briefs 必須維持 opaque depth coverage，並出現在最近命中遮擋集合中。它也參與 `dressHull` 的 skirt liner 建置；但原始 hosiery drag solver 沒有逐粒子對 modalBriefs triangle 執行獨立 mesh projection，不能在移植規格中宣稱已有這種碰撞。
+
+### 3.9.6 幾何區域的建置與消費關係
+
+| 幾何區域 | CPU 建置／狀態 | 主要消費者 | 不可混淆的邊界 |
+|---|---|---|---|
+| 骨盆／腹部 skin | profile + pelvic/abdomen evaluators、static mesh | solid draw、picking blocker、leg upper transition | 不是獨立布料 solver |
+| 左右腿 skin | side-aware legPoint grid、skin normals | solid draw、腿部碰撞採樣基礎、pose 更新 | 與 hosiery positions 分開 |
+| 左右 hosiery leg charts | tightsGeometry、rest/current particles、stretch/wale | stocking draw、drag patch、shadow caster | U seam duplicates 不因 normal closure 焊接 |
+| rise／襠底 bridge | 8 bridge bands、canonical stitch graph、copies | continuous draw、rise patch、joined normals | render copies 與物理代表點分離 |
+| 褲襪骨盆部 | tightsSupport 上段 + rise chart | stocking draw、rise mechanics、shadow caster | 不能用單一 pelvic ellipse 代替 |
+| pelvicSaddle | rail/crown/section mesh | opaque support、brief/rise fitting、picking | 不等於 hosiery rise 或 briefs |
+| modalBriefs | panel/saddle/binding mesh | opaque draw、picking blocker、dressHull liners | 無專屬 hosiery particle collider |
+| skirt hull | polar support/contact/hanging fields | fitted skirt、stocking-to-skirt contact | 不是 body collider 或 hosiery-vs-briefs solver |
+
+## 3.10 Collision proxy 分層與實際接觸邊界
+
+幾何 mesh、pickable surface 與 solver collider 是不同概念。native 不應因某物件能被 ray hit，就假定它一定參與粒子碰撞；也不應因 GPU shader 能讀取 vertex buffer，就假定該 mesh 已成為物理 authoritative state。
+
+1. **腿部 radial support。** 每條腿從 `silk_geometry_build_leg_colliders` 產生 257 個高度 rows，每 row 129 個方位 samples，另保存 center、broad-phase bound、base radius。每個 sample 由 `legSectionPoint` 對指定 body-local height 求截面交點，故已包含 thigh relief、上端 half-pelvis transition 及 side-specific stance。不可將其替換成單一 capsule 或 sphere，否則 knee、calf、medial arch 與 pelvis transition 的方位輪廓都會消失。
+2. **Own／peer projection。** `silk_stocking_project_radial_collision` 將 particle 高度映射至相鄰 collider rows，先插值 center，再對方位 samples 插值半徑。Own padding 為 .005，peer padding 為 .010；越過另一腿時使用 previous xz 恢復進入側方向。這個投影只修正 xz，不是完整 3D continuous collision detection。
+3. **Face-interior projection。** 一般 leg patch 除 node projection 外，還需檢查兩個 edge midpoints、diagonal midpoint 與兩個 triangle centroids。命中時將相同 xz correction 分配至該 sample 的 participants；最多三輪，每輪後再作 node projection，沒有接觸時 early exit。此處的順序與 in-place dependency 不能被未驗證的 parallel scatter 取代。
+4. **Rise 支撐。** Rise particle 以 canonical stitch rest normal 維持 one-sided non-penetration；normal load、lift、tangential shear 與 slide factor 調整拖曳 target，並非對 briefs mesh 做逐三角形碰撞。這是來源的接觸近似模型，文件不得將它升格成經驗證的 garment-to-garment friction solver。
+5. **Briefs 與 saddle。** Briefs 是 opaque pick blocker、褲襪 overBrief 幾何偏移的參考面，並提供 `dressHull` liner。`clearLegSurface` 與 hosiery `physics(dt)` 的實際投影對象是 own/peer leg radial colliders；沒有 modalBriefs triangle collider、briefs friction solve 或 briefs particle contact buffer。若未來決定新增，必須標為新演算法並另行做穿透、穩定性與視覺等價驗收。
+6. **Skirt support field。** `dressHull` 是裙子的極座標支撐／接觸場：高度範圍 2.39–4.39、144 個垂直 intervals、128 個方位 bins，資料排列為 145×129 並保留週期 seam。`radii` 是基礎支撐，`liners` 從 briefs 與 hosiery rest triangles 取得截面外層限制，`contact` 儲存目前 substep 的 stocking deposit，`hanging` 則描述下垂支撐；四者不可合併成一張通用 collider。
+7. **Contact deposit。** `dressHull.deposit` 只接受高度範圍內且沒有落在基礎 hull 內部太多的 hosiery patch positions，更新中心及周圍 ±2 row/azimuth bins 的 max contact，並同步週期 seam。它在同一 fixed substep 的 skirt step 前執行；`sample` 讀取 max(radii,contact)，不能把 `deposit` 與 `sample` 合併或延後至 render frame。
+
+碰撞驗收至少分開記錄 own-leg penetration、peer-leg penetration、face sample penetration、rise one-sided violation、briefs visual overlap、skirt hull contact displacement。若報告只有一個總 penetration 數值，無法判斷是哪個 proxy 或 layer 造成偏差。
+
+### 3.11 未來 geometry extension 的 comment-only 預留
+
+以下程式碼區塊只保留設計註解與可能的責任邊界；不是函式原型、可編譯宣告或本階段工作項目。不得因此新增 foot/head/upper-garment mesh、buffer、texture、collider、draw pass 或 UI。
+
+```c
+/*
+ * FUTURE EXTENSION RESERVATION — comments only; no current implementation.
+ *
+ * Foot skin geometry:
+ * - Keep left/right foot region IDs separate from leg chart IDs.
+ * - Extend from the ankle boundary into heel, sole, dorsum and toe regions.
+ * - Define stable rest topology, UV charts, normal seams and ankle attachment
+ *   before adding any foot pose or contact state.
+ *
+ * Hosiery foot geometry:
+ * - Continue the hosiery material chart across the ankle with an explicit
+ *   ankle transition/seam policy; do not stretch the leg UV chart to fake it.
+ * - Reserve foot rest-wale, stretch and yarn-shadow attributes, plus toe/heel
+ *   and sole contact proxies; keep these distinct from the leg radial table.
+ *
+ * Upper body and head:
+ * - Reserve separate body-region builders for torso, shoulder, neck and head.
+ * - Keep each region's profile, topology, UV/material data and collision proxy
+ *   ownership explicit; connect them through named boundary loops.
+ *
+ * Other upper-body garments:
+ * - Give each garment a stable region/layer ID, rest mesh, material set,
+ *   pick priority and optional collision proxy.
+ * - Keep garment-to-body fitting and garment-to-garment contact as separate
+ *   contracts; do not assume every visible layer is a physical collider.
+ *
+ * Future resource/renderer slots:
+ * - Reserve per-region static/dynamic vertex data, index ranges, bounds,
+ *   material bindings and shadow invalidation dependencies.
+ * - No slot becomes an active resource until a separate plan and tests exist.
+ */
+```
+
+
 ## 4. Stocking picking 與拖拉
 
 ### 4.1 `silk_renderer_pick_surface`
@@ -299,6 +411,30 @@ tear、rip sound、tear pulse 與 damage-relief 分支全部移除；但原始 H
 6. pose update 同時影響 collider centers、pick surface、skin、stocking rest/current state；不可只旋轉 body transform 或只移動 GPU particles，否則下一次 pick/collision 會和畫面分離。
 
 Acceptance：固定 pointer trajectory／fixed-step timestamps，比較 onset、active/contralateral pose、body balance、skin/stocking positions、collider centers、normals 與 bounds。只刪除 tear pulse；不得以 no-tear 為由刪除非破損 load pose。
+
+### 4.10 分區 picking 與 solver collision 的責任界線
+
+`silk_renderer_pick_surface` 應先對可見遮擋集合作 nearest-hit，再決定該命中是否可拖。原始集合包括 skirt、hem-facing、waistband、upper body、yoke、pelvic saddle、briefs 與左右 hosiery charts；hem hit 先映射至 skirt attachment。命中非 stocking 的前景 surface 必須回傳 blocked，而不是略過該物件再抓取後方絲襪。
+
+- Stocking hit 使用目前 deformed positions、對應 index/UV、body transform 與 barycentric hit；CPU proxy 若不是當前 solver state，必須標示為近似並驗證 hit surface/triangle/barycentric 誤差。
+- 原始 hit 的低端 y<.02 被忽略；這個過濾屬於 hosiery 可拖曳範圍，不代表應刪除 leg skin geometry 或 ankle collider。
+- `pelvicSaddle`、`modalBriefs`、skirt、hem、waistband、body 與 yoke 目前作遮擋／阻擋選取之用，不會因 pickable 而自動進入 hosiery node collision。
+- 一般 leg patch 才執行 peer-leg face-interior correction；rise patch 由 canonical stitch graph、one-sided normal 與 rise target 分解處理。兩種 patch 的拓樸與 collision pass 不能共用一個假設「矩形 UV 區域」的 kernel。
+- `dressHull` 只供 skirt support/contact。它不代替 radial leg collider，也不能被當成 briefs-vs-hosiery collision cache。
+
+### 4.11 拉扯、回彈與 pose 的完整 CPU fixed-step 順序
+
+下列順序是把目前 §4.4–§4.9 的函式責任串接成一條可測試狀態路徑；各力常數、patch weights、normal fallback 與公式仍以各節及 SILK_REF §14.7 為準。
+
+1. **Pointer/pick（CPU）。** 對可見場景做 nearest-hit；取得 stocking triangle、barycentric、UV、world point。保存 anchor、owner leg、目前 camera-facing drag plane 與 patch type。前景 briefs/saddle/body/skirt hit 立即阻擋。
+2. **Patch construction（CPU topology）。** hit 在普通腿段時建 leg patch，沿 U seam wrap 並排除 saddle cut；hit 在 rise 時先取 dominant barycentric vertex，再沿 canonical stitch adjacency BFS，保存所有 chart copies 與 owner legs。建立 patch 後才切換到 held state。
+3. **Target update（CPU input）。** pointer ray 與固定 drag plane 相交，求 raw delta 與 raw tension。no-tear project policy 對平面內 delta 做 bounded input，移除 tear/rip/release branch；depth offset 按來源公式保留。這是 project override，不是 HTML 對 tension>=1 定義的原始行為。
+4. **每個 fixed substep 的 state update（CPU reference）。** 先由 neighbor 舊 displacement 求 coupling，再計算 spring/target 與 damping 更新 velocity/displacement；rise 另套 normal-load／slide／shear target。不可在未同步的 in-place loop 中讓後續 node 讀到部分新位移。
+5. **Collision與 seam copy。** 對每個 node 先維持 rest-normal one-sided constraint，再依高度做 own/peer radial projection；普通 patch 接著依固定 sample order 執行 face-interior correction，rise patch 則把 canonical representative state 寫回所有 copies。需保留三輪 face correction、early exit 與 projection 次序。
+6. **接觸、strain、pose 與 render invalidation。** 超過指定高度的 patch node 對 skirt contact field 作 max deposit；更新 stretch；拉扯 load 驅動 non-tear pose/reflex。姿勢改變時同步更新 rest/current stocking、skin positions、collider row centers、normal seams、joined rise normals、bounds 與相關 shadow dirty state。
+7. **Release／rebound。** pointer release 不會令 mesh 立即回到 rest。保留 patch velocity、release spring、damping 與 rise-specific release response；直到來源 settling window 超過約 0.98 s 才 park patch，整理 rest/current positions、stretch、seam copies 與 normals。reflex/balance 依各自阻尼回復，不能在 pointer-up 一刻直接清零。
+
+CPU reference 是語意基準。GPU 候選必須按 §7.11 將上述 state ownership 與依賴明確分派；GPU dispatch 不能跳過 CPU 端 patch 建立、input、固定步進或同步的等價契約。
 
 ## 5. Skirt simulation
 
@@ -739,6 +875,44 @@ GPU-only deformed geometry 也會改變 picking：HTML raycaster 對實際 defor
 GPU solver 驗收須以相同 initial state、input event、fixed dt 與 substep 次數比較 CPU/GPU：逐 step 比較每 particle position／velocity、patch weight、collision touched flags、own／peer clearance、face sample corrections、stitch copies、contact grid、skirt nodes、render normals／vertices。報告 max／RMS error、最大碰撞穿透、anchor drift、no-tear invariants、視覺 pixel difference；另記 CPU simulation time、CPU submission time、GPU timestamp、readback latency、present interval 與 GPU memory footprint。只有 correctness threshold 通過且 end-to-end frame cost 實際下降，才可稱為採納的最佳化；單一 kernel timestamp 下降不代表整體收益。
 
 
+### 7.11.7 解剖／衣物區域到 GPU resource 的對應
+
+本節只定義候選 resource mapping；凡標為 foundation reference 的 stride、entrypoint 或 HLSL 結構都不是 native-d3d11-dev 已驗證 ABI。
+
+| 區域／資料 | CPU 建置與變更 | GPU candidate | 生命週期與邊界 |
+|---|---|---|---|
+| 骨盆、腹部與腿部 skin | Profile/evaluator、rest mesh、index/UV、pose rows 與 collider samples | Static/default VB/IB；solid VS/PS；pose update 後更新對應 skin stream 或由 GPU pose pass 重建 | skin 不是 hosiery particle buffer；pose 更新要與 collider centers 同步 |
+| 左右 hosiery charts | U/V topology、rest/current 初值、rest wale、stretch、UV、固定 index | Particle ping-pong SRV/UAV；stocking VS/PS；shadow caster 使用當前 deformed geometry | 兩條腿可共用 shader，但保留 leg owner、index range 與 chart identity |
+| Rise canonical graph | Quantized rest-position keys、copies、adjacency、incident faces、canonical rest normals | Stitch/node/adjacency/face SRVs；rise compute 以 canonical node ID 工作，再 scatter 到 chart-copy indices | 不以焊接 render vertices 代替 identity graph |
+| `pelvicSaddle` 與 briefs | 獨立 rest mesh、opaque index、panel/saddle/binding normals | Static VB/IB + solid material pass；pick pass 的 blocker IDs | 原始 solver 沒有 briefs particle collider；不得自動添加 UAV collision state |
+| Leg radial collider | CPU 從 pose-aware section samples 建 257×129 table | Structured SRV 供 own/peer projection；pose changed 時由唯一 owner 更新 | collider layout 與 §7.11.1 ABI/stride 需 `sizeof`/`offsetof`/D3DReflect 驗證 |
+| Skirt hull/contact | CPU 建 radii/liners/hanging；fixed substep 更新 contact max field | CPU reference 初期保留 contact/skirt solver；整段 GPU migration 才可使用 GPU contact/skirt buffers | 不可每 substep readback contact grid；不可只移植 stocking kernel |
+
+靜態幾何、solver state、collision proxy 與 rendering-derived attributes 要分別記錄 owner。render vertex buffer 可以讀 particle state，但不能因為共享一個 D3D buffer 就把 skin、hosiery、briefs、saddle 與 skirt 的邏輯生命週期合併。
+
+### 7.11.8 GPU collision passes 的區域分流與同步
+
+候選 compute schedule 應依 patch type 與 region ownership 分開，不可將全部可見 surfaces 當成同一 collider array：
+
+1. **Ordinary leg patch pass。** 以 leg owner、patch bounds、unwrapped column 與 particle ID 限定輸出範圍。讀取 source particle ping-pong、neighbor displacement、rest normal 與本腿/對腿 radial table；寫 destination particle state。先完成全體 particle integration，再進 projection。
+2. **Ordinary node projection。** 對普通 patch node 依序執行 own radial projection，並在來源高度條件成立時執行 peer projection。保留 previous xz fallback、own/peer padding 與 collider bound broad-phase；不能在 GPU 端用不一致的 `atan2` sample mapping。
+3. **Ordinary face-interior correction。** 只對四 corner 都在 patch 的 contact faces 執行五個 sample。依 source row-major face order 或已證明等價的 vertex-disjoint wavefront 執行；每輪後重新 node-project，最多三輪。face pass 不適用於 rise patch。
+4. **Rise canonical pass。** 以 canonical stitch ID 唯一更新代表 particle；normal load／slide/shear 由 canonical rest normal 得到。更新後再以 copies map 寫回所有 leg/chart vertex slots，後續 normal 與 stretch pass 才可讀取。
+5. **Derived attributes。** 所有 positions 完成後，先 gather incident faces 或固定鄰點計算 normals，再產生 stretch、rest-wale/rise-weave 相關 render attributes 與 bounds。不可讓每個 copy 各自計算 canonical normal，也不可將 normal buffer 同時當 position correction buffer。
+6. **Skirt contact boundary。** Stocking node 的 contact deposit 與 skirt PBD 必須同一 substep 有序消費。若 GPU 擁有 stocking state，後續 contact reduction、skirt solver、collision與 render mapping 必須一起 GPU 化；否則維持整段 CPU reference solver，GPU 僅接收 dirty render data。
+
+GPU compute 不能直接讀取 `modalBriefs` 的 mesh 並視為原始碰撞行為；除非新增專門 briefs collision algorithm、資料布局、兩面/單面規則、法線與摩擦模型，並以 CPU 對照驗證。這一點同樣適用於未來 foot/head/upper-garment placeholders。
+
+### 7.11.9 Non-tear pose、reflex 與 rebound 的 GPU ownership
+
+- **CPU baseline。** 在 GPU solver 尚未通過逐 fixed-step 對照前，CPU 同時擁有 reflex scalar state、pose amount、skin/stocking rest/current state、collider row centers、contact deposit 與 skirt solver；GPU 只負責 render、shadow 與已驗證的 derived shading。這是最容易維持來源語意的初始方案。
+- **完整 GPU dynamic-state candidate。** 若要進一步侵略性遷移，pose/reflex amount 可由 CPU fixed-step input 轉成 per-leg constants，但 GPU pose pass 必須一次更新該 pose 所影響的 skin positions、hosiery rest/current positions、collider centers 與相關 bounds；後續 stocking solver、collision、stitch-copy、strain、contact、skirt 與 render passes 使用同一 authoritative GPU state。
+- 不可在 CPU 更新 `rest`、GPU 更新 `current position`，同一 fixed-step 又讓 CPU 使用舊 collider center 做 picking/collision，卻宣稱 GPU state 是唯一 authoritative。任何 mixed ownership 都必須有版本號、更新方向及明確同步點；否則先不採用。
+- Release/rebound 的 velocity 與 displacement 必須留在同一 solver owner 中連續演進至 park threshold。CPU 不可在 pointer-up 時覆寫 GPU position 為 rest；GPU 也不可清除 CPU 持有的 patch/pose state 而不經 release transition。
+- Pose changes invalidate skin/hosiery normals、normal seams、joined rise normals、bounds、collider centers、picking proxy 與 yarn-shadow caster data。dirty flags 應依 geometry/version dependency 傳播，不能只 dirty particle buffer。
+- 若 GPU geometry 成為 authoritative，picking 必須採 GPU ID/depth/barycentric result 或經逐 trajectory 驗證的 CPU proxy；不允許用舊 rest mesh 靜默代替實際 deformed surface。
+- GPU adoption 的 acceptance 要同時比較 reflex onset/response、雙腿 pose、body balance、rest/current preservation、collider center、rebound duration、patch park state、shadow/pick invalidation 與 end-to-end frame cost。只比較粒子 position 不足以證明整條 interaction path 等價。
+
 ## 8. Fixed-step main loop 與資料同步
 
 `silk_app_run_frame` 必須將 display clock 與 simulation clock 分開。
@@ -830,3 +1004,13 @@ Build script 應檢查 UCRT64 compiler／make／shader compiler 工具可用；�
 - [foundation branch Reference IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md)
 - [HOSIERY_DENIER_AND_RENDERING.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/HOSIERY_DENIER_AND_RENDERING.md)
 
+### 12.1 本次分區細化的原始碼定位
+
+- [骨盆、腿部、arch offsets、tights geometry 與 rise stitches](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39104-L39886)
+- [Saddle、pelvicSaddle、modalBriefs、dressHull 與 skirt support](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39887-L40920)
+- [Leg radial collision、face correction、fixed-step stocking physics 與 contact deposit](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L43033-L43324)
+- [Pose/reflex、leg pose、stretch attributes 與 animation ordering](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L43325-L43895)
+- [函式級幾何與衣料模型](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/SILK_REF.md#L821-L1302)
+- [foundation branch native geometry/stitch/compute 參考](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md#L116-L442)
+
+以上 `silk.html` 才是本 branch 的原始行為依據；foundation 的 `src/*.c` 與 `shaders/*.hlsl` 僅用於核對 native data layout、拓樸與候選 GPU pass，不代表 dev branch 已有其實作。
