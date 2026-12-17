@@ -3,7 +3,7 @@
 日期：2026-12-17  
 目標分支：native-d3d11-dev  
 本次開工前 HEAD：202d48ae1ca0d3b2c86c36ab540f394541c2a253  
-本次最後一個程式提交：10483784acb164d0f2ab44695250fc11ffdc29f2  
+本次最後一個程式提交：a3396f30ea29718ceb789cb3b5201ef0c6a98967  
 本次工作：建立絲襪 UV chart 到 source knit-course／rise height 的獨立 C evaluator，補充 regression fixtures，並同步 Plan、Detail、SILK_REF 與工作紀錄。
 
 ## 1. 規格與來源基線
@@ -37,9 +37,9 @@ Plan 的 Stage 2 已有單側 leg skin chart builder，但尚沒有獨立 hosier
 相關 commits：
 - src/geometry.h：[09a5b800ab9825a90b65252e6b4fde1048462f15](https://github.com/einekuhmachtmuh/silk/commit/09a5b800ab9825a90b65252e6b4fde1048462f15)
 - src/geometry.c：[8c4ad64e18714229503867db6570f4ff89f067cb](https://github.com/einekuhmachtmuh/silk/commit/8c4ad64e18714229503867db6570f4ff89f067cb)
-- tests/math_test.c：[10483784acb164d0f2ab44695250fc11ffdc29f2](https://github.com/einekuhmachtmuh/silk/commit/10483784acb164d0f2ab44695250fc11ffdc29f2)
+- tests/math_test.c：[a3396f30ea29718ceb789cb3b5201ef0c6a98967](https://github.com/einekuhmachtmuh/silk/commit/a3396f30ea29718ceb789cb3b5201ef0c6a98967)
 
-新增測試 fixtures 涵蓋左右腿在 saddle course 的角度／offset／height、上緣 rise height、未初始化 map、U/V 超界、NaN、無效 side、NULL output 與 output preservation。測試已登錄至 main，但本次沒有執行。
+新增測試 fixtures 涵蓋左右腿在 saddle course 的角度／offset／height、上緣 rise height、未初始化／NULL map、U/V 超界、NaN、無效 side、NULL output 與 output preservation。測試已登錄至 main，但本次沒有執行。
 
 ## 4. 文件同步
 
