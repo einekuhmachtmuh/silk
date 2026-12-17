@@ -821,8 +821,12 @@ Build script 應檢查 UCRT64 compiler／make／shader compiler 工具可用；�
 - [foundation resources.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/resources.c#L115-L371)
 - [foundation wool.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/wool.c#L1-L209)
 - [foundation skirt render-flush partitions](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/skirt.c#L771-L830)
+- [foundation solid／skin HLSL](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/solid.hlsl)
+- [foundation stocking VS／PS HLSL](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/stocking.hlsl)
+- [foundation skirt／hem／waistband／pile HLSL](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/skirt.hlsl)
+- [foundation cloth compute HLSL](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/cloth_cs.hlsl)
 
-上述 src/*.c 連結皆是 foundation branch 的實際參考實作；native-d3d11-dev 目前仍是規格與 silk.html source branch，不能把這些檔案描述成 dev branch 已有功能。
+上述 src/*.c 與 shaders/*.hlsl 連結皆是 foundation branch 的實際參考實作；native-d3d11-dev 目前仍是規格與 silk.html source branch，不能把這些檔案描述成 dev branch 已有功能。
 - [foundation branch Reference IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md)
 - [HOSIERY_DENIER_AND_RENDERING.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/HOSIERY_DENIER_AND_RENDERING.md)
 
