@@ -5,7 +5,7 @@
 
 ## 1. 工作依據與文件角色
 
-本次先讀取 [WORK_PROMPT.txt](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_PROMPT.txt)，並核對本 branch 的 `silk.html`、`SILK_REF.md`、`HOSIERY_DENIER_AND_RENDERING.md`。另參考 [foundation branch IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md)、[foundation branch SILK_REF.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_REF.md) 與 foundation branch 的 C/HLSL 實際檔案。
+本次先讀取 [WORK_PROMPT.txt](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_PROMPT.txt)，並核對本 branch 的 `silk.html`、`SILK_REF.md`、`HOSIERY_DENIER_AND_RENDERING.md`。另參考 [foundation branch IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md)、[foundation branch SILK_REF.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_REF.md)、[foundation branch HOSIERY_DENIER_AND_RENDERING.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/HOSIERY_DENIER_AND_RENDERING.md) 與 foundation branch 的 C/HLSL 實際檔案。
 
 文件角色維持原有分工：`IMPLEMENT_PLAN.md` 仍是架構與索引；`IMPLEMENT_DETAIL.md` 是逐函式、資料所有權、狀態轉移、退化條件與 CPU/GPU 候選資料流的細節規格。沒有把 Detail 的公式或函式敘述複製到 Plan。
 
@@ -62,6 +62,7 @@
 - [silk.html — pose/reflex/strain](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L43325-L43895)
 - [SILK_REF.md — geometry, rise, briefs and stocking solver](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/SILK_REF.md#L821-L1302)
 - [HOSIERY_DENIER_AND_RENDERING.md — project hosiery parameters and calibration limits](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/HOSIERY_DENIER_AND_RENDERING.md)
+- [foundation branch HOSIERY_DENIER_AND_RENDERING.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/HOSIERY_DENIER_AND_RENDERING.md)
 - [foundation branch IMPLEMENT_DETAIL.md — native geometry/stitch/compute reference](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md#L116-L442)
 - [foundation branch C geometry](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/geometry.c)
 - [foundation branch stitch topology](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/stitch.c)
