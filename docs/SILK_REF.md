@@ -692,14 +692,24 @@ native 可以將 particle／patch update、裙布 PBD、normal reduction 或 pic
 
 ### 12.1 原始 silk.html
 
-- [silk.html（完整原始頁面）](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html)
-- [Procedural textile texture generator，lines 38,342–38,600](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L38342-L38600)
-- [Renderer、shared shader、profile／body／leg／stocking geometry，lines 38,601–39,886](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L38601-L39886)
-- [Briefs、skirt geometry、dressHull 與 drape solver，lines 39,887–41,348](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39887-L41348)
-- [Tear relief 與 yarn shadow，lines 41,349–41,536](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L41349-L41536)
-- [Camera、ray picking、grab、physics、interaction 與 animate，lines 41,537–43,888](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L41537-L43888)
+- [silk.html（完整原始頁面）](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html)
+- [Procedural textile texture generator，lines 38,342–38,600](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L38342-L38600)
+- [Renderer、shared shader、profile／body／leg／stocking geometry，lines 38,601–39,886](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L38601-L39886)
+- [Briefs、skirt geometry、dressHull 與 drape solver，lines 39,887–41,348](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39887-L41348)
+- [Tear relief 與 yarn shadow，lines 41,349–41,536](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L41349-L41536)
+- [Camera、ray picking、grab、physics、interaction 與 animate，lines 41,537–43,888](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L41537-L43888)
 
-### 12.2 Native source
+### 12.2 本 branch native implementation（native-d3d11-dev）
+
+- [Geometry API／mesh data contract](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.h)：scalar evaluators、arch lookup、leg skin chart mesh owner。
+- [Geometry implementation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c)：profile-driven scalar fields、legPoint／legSectionPoint 與 partial leg skin chart builder。
+- [Math／profile／geometry regression tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/math_test.c)：數值、拓樸、UV、normal seam、bounds 與 output ownership fixtures。
+
+以上是本 branch 目前存在的 native code；函式／module 尚未出現在此清單中者，不可從 foundation 參考碼推定為已移植。
+
+### 12.3 native-d3d11-foundation native source（reference only）
+
+以下連結只作歷史實作與設計比較，不代表 `native-d3d11-dev` 已有相同檔案、行為或驗收狀態。任何參考均須先依 WORK_PROMPT、目前分支 `silk.html`、IMPLEMENT_PLAN 與 IMPLEMENT_DETAIL 過濾。
 
 - [Geometry／profile／mesh construction](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/geometry.c)
 - [Stitch representative graph](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/stitch.c)
@@ -713,7 +723,7 @@ native 可以將 particle／patch update、裙布 PBD、normal reduction 或 pic
 - [Scene build dependency order](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/scene.c)
 - [Brushed-wool texture generator](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/wool.c)
 
-### 12.3 專案文件與規則
+### 12.4 專案文件與規則
 
 - [SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md)：原始 HTML 的完整執行與數學分析。
 - [NAMING_CONVENTIONS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md)：C／HLSL 命名與跨語言資料規則。
@@ -817,6 +827,8 @@ grid(U,V,point,side) 的契約：
 4. 建立 normals 及 bounding sphere。動態更新 position 後，需重新計算法線及 bounding volume；若採自行管理的保守 bounds，必須涵蓋所有可能位移。
 
 closeNormalSeam(geometry,U,V) 對每一列的首尾頂點法線相加後 normalize，並寫回兩個 seam copies。腿部 saddle 的特定 row／column 另有 normal.x=0 的條件。這是**法線連續化**，不會焊接 position，也不會建立物理 adjacency。
+
+本 branch 的 partial native mapping：`src/geometry.h` 定義 `SilkGeometryMesh` 與固定 leg-grid dimensions；`src/geometry.c` 的 `silk_geometry_build_leg_skin_mesh` 只移植 `createLeg` 的 skin chart 部分，包含欄位 `courseOffset`、row-wise `courseHeight`、`legPoint` sampling、saddle face omission、area-weighted normals、normal seam 與 bounding sphere。它不包含 `tightsGeometry`、stocking material、rise stitching 或 renderer integration；測試位於 `tests/math_test.c`。
 
 #### 14.3.3 Pelvis 與 thigh surface 的 scalar field 公式
 
@@ -1397,15 +1409,15 @@ animate(ms) 的實際順序：
 
 所有來源均為目前 silk.html blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec。行號是 branch file 的原始碼位置：
 
-- [Procedural textiles / brushed wool](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L38342-L38600)
-- [Renderer、skin、stocking shader、shadow function](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L38601-L39103)
-- [Profile、pelvis、leg surface、saddle、tights geometry](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39104-L39886)
-- [Rise stitches、briefs、skirt rest geometry、dressHull](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39887-L40920)
-- [Skirt drape simulation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L40922-L41348)
-- [Camera、ray picking、patch creation、pointer drag](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L41749-L42783)
-- [Collision、stocking physics、radial collider setup](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L43033-L43324)
-- [Pose、reflex、contact skin、strain](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L43325-L43530)
-- [Main animation/fixed-step order](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L43820-L43895)
+- [Procedural textiles / brushed wool](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L38342-L38600)
+- [Renderer、skin、stocking shader、shadow function](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L38601-L39103)
+- [Profile、pelvis、leg surface、saddle、tights geometry](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39104-L39886)
+- [Rise stitches、briefs、skirt rest geometry、dressHull](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39887-L40920)
+- [Skirt drape simulation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L40922-L41348)
+- [Camera、ray picking、patch creation、pointer drag](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L41749-L42783)
+- [Collision、stocking physics、radial collider setup](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L43033-L43324)
+- [Pose、reflex、contact skin、strain](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L43325-L43530)
+- [Main animation/fixed-step order](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L43820-L43895)
 
 ## 15. 本次補充的覆核範圍與限制
 
