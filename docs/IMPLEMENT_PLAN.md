@@ -270,11 +270,11 @@ Debug build 由 C macro 啟用 instrumentation；Release 不包含 profiling/tes
 | Plan | 逐函式細節 |
 |---|---|
 | §4 原始參數、材料意義與校準界線 | IMPLEMENT_DETAIL §§0.3、7.10–7.10.1 |
-| §5–6 架構、build/package、runtime module boundary | IMPLEMENT_DETAIL §§1–3、2.5–2.7、7.1.1–7.1.3、7.5.1 |
-| §7 fixed-step 與主要資料相依 | IMPLEMENT_DETAIL §§2.6、5、8–8.1 |
-| §8 CPU/GPU 最佳化與同步 | IMPLEMENT_DETAIL §§2.4–2.7、3.7–3.8、4.6–4.9、5.3–5.7、7.11.1–7.11.6、8–8.1 |
-| §9 材質、陰影與 draw passes | IMPLEMENT_DETAIL §§7.1–7.2.1、7.5–7.10.3 |
-| §10 相機、拾取及 pointer | IMPLEMENT_DETAIL §6、§4.1–4.5 |
+| §5–6 架構、build/package、runtime module boundary | IMPLEMENT_DETAIL §§1–3、2.5–2.7、3.9–3.11、7.1.1–7.1.3、7.5.1 |
+| §7 fixed-step 與主要資料相依 | IMPLEMENT_DETAIL §§2.6、4.10–4.11、5、8–8.1 |
+| §8 CPU/GPU 最佳化與同步 | IMPLEMENT_DETAIL §§2.4–2.7、3.7–3.11、4.6–4.11、5.3–5.7、7.11.1–7.11.9、8–8.1 |
+| §9 材質、陰影與 draw passes | IMPLEMENT_DETAIL §§7.1–7.2.1、7.5–7.10.3、7.11.7 |
+| §10 相機、拾取及 pointer | IMPLEMENT_DETAIL §6、§4.1–4.5、§4.10 |
 | §11 debug／量測 | IMPLEMENT_DETAIL §§2、10 |
 | §12–13 階段／驗收 | IMPLEMENT_DETAIL §§9–11 的錯誤、測試及非宣稱邊界 |
 
