@@ -109,17 +109,21 @@ C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設�
 
 ## 7. Frame、simulation 與資料流
 
-使用 QPC 取得 display dt，將 dt 上限限制在 0.055 秒，再累積 fixed-step accumulator。來源固定 simulation step 為 1/90 秒。每一個 substep 的資料依賴應保持：
+使用 QPC 取得 display dt，將 dt 限制在 [0, 0.055] 秒，再累積 fixed-step accumulator；來源 simulation step 固定為 1/90 秒。必須把一個 display frame 拆成三個責任區段，不可把 display-clock 更新誤作 fixed-step solver：
 
-1. 清除本 substep skirt hull contact。
-2. 更新 stocking patch／rise stitch、own／peer leg collision。
-3. 將當前步驟的有效 stocking contact deposit 到 skirt hull。
-4. 執行 skirt drape step，讀取同一 substep 已完成的 contact。
-5. 扣除 accumulator。
+1. **Display-frame pre-step。** 處理已併入 app state 的 pointer／camera input，更新 camera；依來源順序以 display dt 呼叫 reflex／pose 更新。原始 `silk.html` 的 `tickReflex(dt)` 在 accumulator 與 fixed-step loop 之前執行，`setLegPose` 會更新 leg rest/current geometry、pose-aware collider row centers、normal、bounds 與 rise normal seam。這不是每個 1/90 s substep 各執行一次的工作；若 native 改用 fixed-step pose clock，必須視為時間語意變更並加入對照測試。
+2. **每個 fixed substep 的有序 transaction。**
+   1. 清除本 substep transient skirt-hull contact。
+   2. 執行 stocking `physics(step)`：由同一 substep 的舊 displacement／velocity state 求鄰接耦合，更新 spring／damping 與 node state，再依來源次序執行 one-sided constraint、own／peer radial projection、普通 patch face correction 或 rise canonical-copy 更新；碰撞修正完成後，對符合高度條件的 patch nodes deposit contact。
+   3. 執行 skirt `drape.step(step, ...)`，讀取剛完成的同一 substep contact field。
+   4. 扣除 accumulator。
+3. **Post-substep render preparation。** 全部 fixed steps 完成後只 flush 一次 dirty skirt render mesh；接著更新 body swing transform／world matrix、活動 patch 的 strain 與 derived normals／seams／bounds、camera／shader inputs 及 yarn-shadow dirty state，最後提交 render passes 與 Present。
 
-一個 render frame 可執行零個、一個或多個 substeps。固定步驟後才 flush skirt render mesh 一次；更新 pose、strain、normal、bounds、shader inputs，再執行 render passes。不要把 render-frame dt 直接當作 solver dt。
+一個 render frame 可執行零個、一個或多個 substeps。當本 frame 沒有 substep 時，不清 contact、不執行 stocking／skirt solver；仍可更新 display-clock reflex、camera 與 render-only state。當有多個 substeps 時，contact field 每個 substep 都重新 clear／deposit，而 skirt render mapping、panel separation、normal rebuild、hem／waist update 只在最後一次 substep 後 flush。來源 wind phase 以 display clock 取樣，再映射到各 fixed substep；不可因低 frame rate 而拉長 gust cycle。
 
-初始化依賴順序：數學/profile lookup → body/leg skin → stockings/rise bridge/stitch → briefs/saddle → skirt hull → skirt fitted rest mesh/simulation mapping → leg colliders／attributes → GPU buffers與shader資源。工作可平行的前提是輸入已就緒且寫入區域彼此獨立；不得在 body/rest geometry 尚未建立時建依賴它的 skirt hull。
+初始化依賴順序：immutable math/profile lookup → body／leg skin 與 hosiery charts 的獨立建置 → rise canonical stitch topology → pelvic saddle → fitted briefs → skirt collision hull → fitted skirt rest geometry／simulation mapping → pose rows、leg colliders 與 render attributes → scene completeness validation。只有在輸入已完成、write set 不相交且有明確 barrier 時才可平行工作；GPU resource creation／renderer initialization 必須等待 CPU scene validation 成功。
+
+每份 dynamic solver state 只能有一個 authoritative owner。初始 reference 由 CPU 擁有 stocking、contact field、skirt、pose/reflex 與 picking proxy；GPU 負責 render／shadow。若未來選擇 GPU solver，必須連同 contact reduction、skirt solver、derived geometry 與 picking 對應一併設計，不能靠每粒子同步 readback 拼接 CPU/GPU solver。
 
 ## 8. CPU／GPU 分工與侵略性最佳化政策
 
@@ -127,17 +131,17 @@ C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設�
 
 先實作清楚、可測試的 CPU baseline，保留來源更新次序。CPU reference 不必在 release 每 frame 執行，但必須能由測試程式以固定輸入執行，輸出每一步的粒子位置、速度、contact、stretch、skirt node 及 render vertex。其存在不是效能目標，而是 GPU 替代方案的可信比較基準。
 
-### 8.2 優先候選
+### 8.2 候選優化與採納順序
 
-- Profile、lookup、mesh topology、stitch graph、render-to-sim mapping、collider radial samples 及固定 procedural wool texture 在初始化預算一次。
-- CPU worker pool 平行處理不相依的 body／leg rest geometry、紋理像素區域及每-row collider 建置；完成後設明確 barrier。
-- GPU structured buffers 保存粒子／stitch／collider；compute shader 使用 ping-pong state，避免同一 dispatch 同時讀寫鄰居狀態。
-- GPU render pass 處理 vertex/fragment shading、shadow map 及不需 CPU readback 的可見資料。
-- 對動態裙 mesh，只有 dirty 時 Map／upload；可考慮 persistent staging、分塊更新或 GPU mapping，但必須量測頻寬、同步及 API 成本。
-- 將昂貴的 shadow/render auxiliary pass 依 geometry/material/light version 做 dirty gating。
-- 以 GPU timestamp query ring 非阻塞回收舊 frame 結果；禁止每個 dispatch 後阻塞 GetData／Flush。
-- 將 hosiery 的 shading detail 優先留在 pixel shader；只有經過 footprint、ALU、texture bandwidth 與 image error 比較後，才加入 LUT、額外 render target 或顯式 yarn geometry。
-- 對每個資源記錄 owner、CPU/GPU residency、更新頻率及同步點；避免為了 profiling 而引入每 frame 的 GPU readback。
+候選優化按「先消除重複工作、再處理可證明獨立的工作、最後才改變 solver ownership／演算法」排序；每一項都先由 end-to-end profiling 指出瓶頸：
+
+1. **Immutable precompute。** Profile、lookup、mesh topology、canonical stitch graph、render-to-sim mapping、collider radial samples 與固定 procedural wool tile 在初始化建立並重用；runtime 不重算不變資料。
+2. **安全 CPU parallelism。** 在共享 profile／輸入 snapshot 已完成後，分派互不相依的 body／leg 或 hosiery rest-geometry work、獨立 collider rows、disjoint render-vertex gather。使用固定 output ranges、thread-local reduction 與明確 barriers；有重疊 pixel blending、共享節點或 in-place constraint 相依的工作不得任意切分。
+3. **資源更新與 render scheduling。** 靜態資源只建立／上傳一次；動態 skirt、shadow 與 auxiliary pass 依 dirty/version gating 更新；只在需要時 upload。GPU timestamp query 以多 frame ring 非阻塞回收，不以 Flush 或每 dispatch 阻塞 GetData 製造量測點。
+4. **Render／shader 候選。** 先保留 HTML shader baseline，再針對 pixel footprint、ALU、texture bandwidth、register pressure、render-target traffic 逐項測試 LUT、額外 target、yarn geometry 或 material model。任何 HLSL／D3D11 shader optimization 必須先通過 §8.4 的文件核對閘門。
+5. **Simulation GPU migration。** 只有 profiling 證明 CPU solver 是 end-to-end bottleneck，且可避免每 substep GPU→CPU stall 時才評估。若 GPU 成為 stocking authoritative owner，候選必須涵蓋 stocking integration／collision／face correction、rise canonical graph、contact max reduction、skirt PBD／collision、normals／strain、render mapping 與相依 picking；不得只搬 stocking kernel，仍讓 CPU skirt ingesting particle state on every step。
+
+每個候選都要保留已驗證的 CPU reference，對固定輸入逐 substep 比較 state，再做相同場景的 pixel／timing／memory comparison。單一 kernel 變快、FPS 上升或使用更多 threads，不足以採納優化。
 
 ### 8.3 必須先證明再採用的優化
 
@@ -149,7 +153,9 @@ C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設�
 - D3D11 immediate context 不可由多執行緒無同步地同時呼叫。Deferred context／command lists 必須先測試 driver feature、記憶體與實際收益。
 - 「減少指令」、「增加 threads」、「提高 shader complexity」不是可量化優化；必須記錄前後 build hash、硬體、driver、場景、影像條件及量測分布。
 
-### 8.4 Direct3D 11.1 執行模型與同步界線
+### 8.4 Direct3D 11.1 執行模型、HLSL 前置閘門與同步界線
+
+**HLSL／D3D11 shader optimization 前置閘門：**凡開始規劃、評估、選擇或實作任何 HLSL／D3D11 shader optimization 前，先完整閱讀 `docs/D3D_11_1_OPT_GUIDE`。該文件只作快速記憶與風險索引，不是規範性 API 文件，也不是效能保證；涉及 API、Feature Level、Shader Model、resource binding、同步語意或 feature support 的主張，必須回查對應版本的 Microsoft 官方文件。效能假說須標示硬體／driver／compiler／場景條件並實測；完成 HLSL 相關工作時同步維護該指南。未通過此閘門，不開始 shader optimization。
 
 - Feature Level 11_1 是本專案必要目標，不等於可使用任意較新 shader feature。HLSL entrypoint、resource binding、thread-group size 與 UAV 操作必須符合實際編譯 target/profile 及 D3D11.1 API 限制。
 - D3D11 immediate context 由 renderer-owning thread 序列化提交；不得假設它是可由任意 worker thread 同時呼叫的 concurrent command queue。CPU jobs 可準備資料，但不能在缺少明確同步與 context ownership 設計時操作同一 immediate context。
@@ -208,20 +214,56 @@ Debug build 由 C macro 啟用 instrumentation；Release 不包含 profiling/tes
 
 ## 12. 實作階段與完成閘門
 
+以下總圖是跨文件的實作流程索引，不是已完成程式的現況圖。實線表示必要資料／驗收依賴；3A 與 3B 在靜態 scene contract 穩定後可平行開發；優化分支只有在 reference baseline 通過且 profiling 指出瓶頸後才能進入。
+
+```mermaid
+flowchart TD
+    A0["0. 規格、分支與 silk.html source audit"] --> A1["1. UCRT build、Win32 window、D3D11.1 device、diagnostics"]
+    A1 --> A2["2. Immutable math／profile／asset foundations"]
+    A2 --> A3A["2A. Body／leg skin geometry"]
+    A2 --> A3B["2B. Hosiery charts／rest state"]
+    A3A --> A4["3. Rise canonical graph → pelvic saddle → fitted briefs"]
+    A3B --> A4
+    A4 --> A5["4. Skirt hull → fitted rest mesh → simulation links／render map"]
+    A5 --> A6["5. Leg colliders／attributes → scene validation"]
+    A6 --> A7A["6A. Faithful renderer／shadow baseline"]
+    A6 --> A7B["6B. Camera／picking／CPU stocking reference"]
+    A7A --> A8["7. CPU skirt reference + display／fixed-step integration"]
+    A7B --> A8
+    A8 --> A9["8. Freeze numerical、interaction、visual baseline"]
+    A9 --> A10["9. End-to-end profiling／bottleneck attribution"]
+    A10 --> Q{"有可重現的 end-to-end bottleneck？"}
+    Q -- "No" --> KEEP["保留已驗證 baseline"]
+    Q -- "Yes" --> R{"候選優化所在路徑"}
+    R -- "CPU independent work" --> CPU["Immutable reuse、disjoint jobs、deterministic reductions"]
+    R -- "GPU rendering" --> SHADER["先讀 D3D_11_1_OPT_GUIDE，再核對 Microsoft API 文件"]
+    R -- "Coupled simulation" --> GPU["單一 authoritative owner；完整 stocking → contact → skirt → derived-data pipeline"]
+    CPU --> V["逐 fixed-step 數值、畫面與 end-to-end 成本驗證"]
+    SHADER --> V
+    GPU --> V
+    V --> PASS{"等價性閘門通過且 end-to-end 成本下降？"}
+    PASS -- "Yes" --> ADOPT["採納候選；保留 CPU reference／回退路徑"]
+    PASS -- "No" --> REJECT["拒絕或回退；保留上一個已驗證版本"]
+    REJECT --> A10
+    ADOPT --> RELEASE["10. Package、UCRT import、clean-machine acceptance"]
+    KEEP --> RELEASE
+```
+
 | 階段 | 交付內容 | 進入下一階段前的驗收 |
 |---|---|---|
-| 0. Repository／spec | 此文件、IMPLEMENT_DETAIL、WORK_PROMPT、規則／來源檔 | 所有來源路徑、分支、blob 與規格衝突清楚記錄 |
-| 1. Toolchain／window | UCRT build script、Win32 app、D3D11.1 device、debug/error handling | debug/release/clean；FL 11_1；無 MSYS2 DLL import |
-| 2. Geometry baseline | Math/profile/body/legs/briefs/stockings/skirt rest geometry | topology、數值、bounds、normals regression |
-| 3. Camera／picking | free orientation、right pan、nearest-hit picking、drag plane | yaw/pitch 全域測試；遮擋測試；pan 像素尺度測試 |
-| 4. Hosiery interaction | leg/rise patch、spring、collision、strain、non-tear pose/reflex、release | CPU reference 每步數值、跨 rise seam、no-tear 上限與重複拖拉測試 |
-| 5. Skirt | fitted rest mesh、wool、drape、hull、flush、stocking-induced indirect force | PBD 每步 reference、208-step calm pose、contact coupling、default appearance |
-| 6. GPU simulation | proven compute kernels、ping-pong、barriers | WARP/硬體逐步 comparison；不增加不當 CPU/GPU stalls |
-| 7. Rendering | all shaders、textures、shadow、blend/depth/cull/order | target GPU screenshot set、alpha order、aliasing |
-| 8. Optimization | profiling-driven CPU/GPU improvements | benchmark report、畫面及 state equivalence |
-| 9. Release | package、standalone verification、clean | clean machine launch、resource error tests、close summary |
+| 0. 規格／source audit | 讀取 WORK_PROMPT、兩分支規格、silk.html 與材料研究；記錄 branch／blob、來源優先序及 project override | HTML 函式與 shader source anchors、固定 scope、foundation-only native evidence、未知事項均有定位；不把 foundation 的實作狀態當成 dev 現況 |
+| 1. Build／platform skeleton | UCRT build script、Win32 window/message pump、D3D11.1 FL 11_1 device、QPC、diagnostics、partial-init cleanup | debug/release/clean；FL 11_1 明確成功或可定位失敗；PE import audit；錯誤路徑及 shutdown 可測 |
+| 2. Static scene／CPU geometry | immutable math/profile；body／leg 與 hosiery chart 的安全獨立建置；rise graph、pelvic saddle、briefs、skirt hull/rest geometry、colliders、attributes | topology、bounds、normals、canonical copies、hull／collider dimensions 與 zero-normal regression；scene completeness |
+| 3A. Renderer baseline | faithful source shader／texture port、static draw、transparent stocking pass、intact-yarn shadow、resource states | 固定相機／光源／姿勢的 baseline screenshot；blend/depth/cull/order、texture format/filter/wrap、shadow 對照 |
+| 3B. Camera／interaction／CPU reference | free yaw/pitch、right pan、nearest-hit blocker、drag plane、ordinary/rise patch、CPU stocking reference | input trajectory 可重複；前景遮擋、seam、own/peer collision、face sample order、no-tear invariant 與 release/rebound 每步測試 |
+| 4. Skirt／fixed-step integration | CPU skirt reference、同 substep contact coupling、display-frame reflex 與 fixed-step solver 整合、dirty render flush | 每步 contact／skirt state 對照；208-step calm pose、wind、PBD order、flush timing 與多 substep frame 測試 |
+| 5. Correctness baseline freeze | 凍結可重複的 CPU state fixtures、interaction trajectories、reference screenshots、硬體／driver／scene metadata | 幾何、狀態轉移、互動、材質／陰影各驗收項目有可量測容差；失敗可定位到函式／pass |
+| 6. Profiling／bottleneck attribution | CPU scope、GPU timestamp ring、upload／memory／sync metrics、end-to-end benchmark | 證明瓶頸所在；記錄 build hash、硬體、driver、解析度、場景及畫質；不以 FPS 單一指標決策 |
+| 7. Optimization candidates | 先做 immutable reuse／安全 CPU jobs／dirty updates；shader candidates 遵守 §8.4；simulation GPU migration 採完整耦合路徑 | 每候選有明確 owner、read/write set、barrier、precision、memory 與視覺風險；未通過逐步及整體驗證不採納 |
+| 8. Candidate acceptance | CPU/GPU fixed-step state comparison、collision/contact/strain/normals、pixel diff、GPU/CPU timings 與 memory footprint | 誤差在預先定義容差內，no-tear／ownership invariants 成立，且 end-to-end frame cost 確實下降；否則回退 |
+| 9. Release | package、CSO／textures staging、UCRT import audit、clean-machine launch、fatal-path／shutdown summary | 不依賴 MSYS2 runtime 或建置工作目錄；缺資產／CSO、device removed、resize、close 等路徑可定位 |
 
-任何一階段若無法達標，保留上一個已驗證 baseline，將差異記入 `WORK_STATUS.md` 和 `LAST_WORK_REPORT.md`，不要用未驗證的最佳化覆蓋正確版本。
+3A 與 3B 可在靜態 geometry layout、resource ownership 及測試輸入已凍結後平行開發；4 必須等兩者完成才能整合。GPU solver 不列為 CPU reference 的前置條件。任何階段未達標，保留上一個已驗證 baseline，記錄差異並回退；不可用未驗證的最佳化覆蓋正確版本。
 
 ## 13. 驗收矩陣
 
@@ -265,17 +307,18 @@ Debug build 由 C macro 啟用 instrumentation；Release 不包含 profiling/tes
 
 ## 15. Plan 與逐函式規格索引
 
-本文件只回答「系統要建什麼、為何這樣分層、哪些優化值得測試、何時才可宣稱通過」；逐函式輸入輸出、資料 owner、狀態轉移與退化條件統一放在 `docs/IMPLEMENT_DETAIL.md`，避免兩份文件維護相同公式或函式敘述。
+本文件只回答「系統要建什麼、為何這樣分層、實作順序與優化何時可以進入」；逐函式輸入輸出、資料 owner、狀態轉移、退化條件及同步細節統一放在 `docs/IMPLEMENT_DETAIL.md`，避免兩份文件維護相同公式或函式敘述。
 
 | Plan | 逐函式細節 |
 |---|---|
-| §4 原始參數、材料意義與校準界線 | IMPLEMENT_DETAIL §§0.3、7.10–7.10.1 |
-| §5–6 架構、build/package、runtime module boundary | IMPLEMENT_DETAIL §§1–3、2.5–2.7、3.9–3.11、7.1.1–7.1.3、7.5.1 |
-| §7 fixed-step 與主要資料相依 | IMPLEMENT_DETAIL §§2.6、4.10–4.11、5、8–8.1 |
-| §8 CPU/GPU 最佳化與同步 | IMPLEMENT_DETAIL §§2.4–2.7、3.7–3.11、4.6–4.11、5.3–5.7、7.11.1–7.11.9、8–8.1 |
+| §4 原始參數、材料意義與校準界線 | IMPLEMENT_DETAIL §§0.3、7.10–7.10.1；材料研究見 HOSIERY_DENIER_AND_RENDERING.md |
+| §5–6 架構、build/package、runtime module boundary | IMPLEMENT_DETAIL §§0.4、1–3、2.5–2.7、3.9–3.11、7.1.1–7.1.3、7.5.1 |
+| §7 display frame、fixed-step 與主要資料相依 | IMPLEMENT_DETAIL §§2.6、4.10–4.11、5、8–8.1 |
+| §8 CPU/GPU 最佳化、shader gate 與同步 | IMPLEMENT_DETAIL §§2.4–2.7、3.7–3.11、4.6–4.11、5.3–5.7、7.3、7.11.1–7.11.9、8–8.1；HLSL 前置閱讀為 D3D_11_1_OPT_GUIDE |
 | §9 材質、陰影與 draw passes | IMPLEMENT_DETAIL §§7.1–7.2.1、7.5–7.10.3、7.11.7 |
 | §10 相機、拾取及 pointer | IMPLEMENT_DETAIL §6、§4.1–4.5、§4.10 |
 | §11 debug／量測 | IMPLEMENT_DETAIL §§2、10 |
-| §12–13 階段／驗收 | IMPLEMENT_DETAIL §§9–11 的錯誤、測試及非宣稱邊界 |
+| §12 implementation flow 與完成閘門 | IMPLEMENT_DETAIL §0.4 提供階段索引；精確流程見 §§1–8、10 |
+| §13 驗收矩陣 | IMPLEMENT_DETAIL §§4–8、10–11 |
 
-尚未實測的 policy 及未校準材料參數，必須在 Detail 中標示狀態與驗收方式；Plan 不得只因列出候選優化，就把它們視為已批准或已達成。
+尚未實測的 policy、GPU candidate 與未校準材料參數，必須在 Detail 中標示狀態與驗收方式；Plan 列出候選流程不代表已批准、已實作或已達成。
