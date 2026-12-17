@@ -1446,10 +1446,10 @@ static int silk_test_geometry_briefs_surface(void)
 
 	SILK_TEST_CHECK(silk_geometry_sample_briefs_surface(
 		&profiles, &course_map, &left_skin, &right_skin,
-		0.0f, -1, 0.0f, &first));
+		(float)(0.5 * pi), -1, 0.0f, &first));
 	SILK_TEST_CHECK(silk_geometry_sample_briefs_surface(
 		&profiles, &course_map, &left_skin, &right_skin,
-		0.0f, -1, 1.0f, &last));
+		(float)(0.5 * pi), -1, 1.0f, &last));
 	SILK_TEST_CHECK(last.y > first.y + 0.1f);
 
 	SILK_TEST_CHECK(!silk_geometry_sample_briefs_surface(
