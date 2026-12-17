@@ -73,10 +73,11 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 	{
 		{
 			SILK_DEBUG_CPU_BEGIN(message_pump_timer);
-			while (PeekMessageW(&message, NULL, 0u, 0u, PM_REMOVE))
+			while (app.running && PeekMessageW(&message, NULL, 0u, 0u, PM_REMOVE))
 			{
 				if (message.message == WM_QUIT)
 				{
+					SILK_DEBUG_LOG("message pump received WM_QUIT.\n");
 					app.running = 0;
 					break;
 				}
@@ -87,11 +88,22 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 		}
 
 		if (!app.running)
+		{
+			SILK_DEBUG_LOG("main loop observed shutdown request.\n");
 			break;
+		}
 
 		if (app.minimized)
 		{
-			WaitMessage();
+			DWORD wait_result = MsgWaitForMultipleObjectsEx(0u, NULL, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+			if (wait_result == WAIT_FAILED)
+			{
+				DWORD error_code = GetLastError();
+				silk_debug_report_failure("MsgWaitForMultipleObjectsEx(minimized message pump)", E_FAIL, error_code);
+				exit_code = 3;
+				app.running = 0;
+				break;
+			}
 			if (!QueryPerformanceCounter(&previous_ticks))
 			{
 				silk_debug_report_failure("QueryPerformanceCounter(after minimize)", E_FAIL, GetLastError());
@@ -150,10 +162,21 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 	}
 
 shutdown:
+	SILK_DEBUG_LOG("shutdown: renderer cleanup begin.\n");
 	silk_renderer_destroy(&app.renderer);
+	SILK_DEBUG_LOG("shutdown: renderer cleanup complete.\n");
 	if (app.window != NULL && IsWindow(app.window))
-		DestroyWindow(app.window);
+	{
+		if (!DestroyWindow(app.window))
+		{
+			DWORD error_code = GetLastError();
+			silk_debug_report_failure("DestroyWindow(shutdown)", E_FAIL, error_code);
+			if (exit_code == 0)
+				exit_code = 5;
+		}
+	}
 
+	SILK_DEBUG_LOG("shutdown: writing diagnostic summary.\n");
 	SILK_DEBUG_WRITE_SUMMARY(app.frame_count);
 	SILK_DEBUG_SHUTDOWN();
 	return exit_code;
