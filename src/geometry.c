@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "profile.h"
 #include "silk_math.h"
 
 static double silk_geometry_curve_secant(
@@ -52,6 +53,39 @@ static int silk_geometry_curve_input_valid(
 	}
 
 	return 1;
+}
+
+static double silk_geometry_smooth(double lower, double upper, double value)
+{
+	double t = (value - lower) / (upper - lower);
+
+	if (t < 0.0)
+		t = 0.0;
+	else if (t > 1.0)
+		t = 1.0;
+
+	return t * t * (3.0 - 2.0 * t);
+}
+
+static double silk_geometry_gaussian(double value, double center, double width)
+{
+	double normalized = (value - center) / width;
+	return exp(-(normalized * normalized));
+}
+
+static int silk_geometry_valid_torso_section(const SilkTorsoSection *section)
+{
+	return section != NULL &&
+		silk_math_is_finite_float(section->width) &&
+		silk_math_is_finite_float(section->front) &&
+		silk_math_is_finite_float(section->back) &&
+		section->width > 0.0f &&
+		section->front > section->back;
+}
+
+static int silk_geometry_valid_point(SilkVec3 point)
+{
+	return isfinite((double)point.x) && isfinite((double)point.y) && isfinite((double)point.z);
 }
 
 int silk_geometry_build_curve_slopes(
@@ -203,5 +237,227 @@ int silk_geometry_sample_curve(const SilkCurveView *curve, float x, size_t colum
 		return 0;
 
 	*result = (float)sampled_value;
+	return 1;
+}
+
+int silk_geometry_sample_torso_section(
+	const struct SilkProfileSet *profiles,
+	float y,
+	SilkTorsoSection *result)
+{
+	SilkCurveView curve;
+	SilkTorsoSection section;
+
+	if (profiles == NULL || result == NULL || !silk_math_is_finite_float(y) ||
+		!silk_profile_get_torso_curve(profiles, &curve))
+		return 0;
+
+	if (!silk_geometry_sample_curve(&curve, y, SILK_TORSO_PROFILE_WIDTH, &section.width) ||
+		!silk_geometry_sample_curve(&curve, y, SILK_TORSO_PROFILE_FRONT, &section.front) ||
+		!silk_geometry_sample_curve(&curve, y, SILK_TORSO_PROFILE_BACK, &section.back) ||
+		!silk_geometry_valid_torso_section(&section))
+		return 0;
+
+	*result = section;
+	return 1;
+}
+
+int silk_geometry_sample_leg_center(
+	const struct SilkProfileSet *profiles,
+	float y,
+	int side,
+	SilkLegCenter *result)
+{
+	SilkCurveView curve;
+	float front;
+	float back;
+	double bend;
+	double support;
+	double center_x;
+	double center_z;
+	SilkLegCenter center;
+
+	if (profiles == NULL || result == NULL || !silk_math_is_finite_float(y) ||
+		(side != -1 && side != 1) || !silk_profile_get_leg_curve(profiles, &curve) ||
+		!silk_geometry_sample_curve(&curve, y, SILK_LEG_PROFILE_FRONT, &front) ||
+		!silk_geometry_sample_curve(&curve, y, SILK_LEG_PROFILE_BACK, &back))
+		return 0;
+
+	bend = silk_geometry_gaussian((double)y, 1.60, 0.70);
+	support = 0.407 + 0.063 * (1.0 - silk_geometry_smooth(0.32, 1.64, (double)y)) -
+		0.044 * silk_geometry_gaussian((double)y, 1.63, 0.56) +
+		0.022 * silk_geometry_smooth(2.10, 3.23, (double)y);
+	center_x = (double)side * support + (side < 0 ? 0.009 * bend : 0.0);
+	center_z = 0.5 * ((double)front + (double)back) +
+		(side < 0 ? -0.085 + 0.010 * bend : 0.018) *
+		(1.0 - silk_geometry_smooth(2.53, 3.09, (double)y));
+
+	center.x = (float)center_x;
+	center.z = (float)center_z;
+	if (!silk_math_is_finite_float(center.x) || !silk_math_is_finite_float(center.z))
+		return 0;
+
+	*result = center;
+	return 1;
+}
+
+int silk_geometry_sample_half_depth(
+	const struct SilkProfileSet *profiles,
+	float y,
+	float *result)
+{
+	SilkCurveView curve;
+	float front;
+	float back;
+	double half_depth;
+
+	if (profiles == NULL || result == NULL || !silk_math_is_finite_float(y) ||
+		!silk_profile_get_leg_curve(profiles, &curve) ||
+		!silk_geometry_sample_curve(&curve, y, SILK_LEG_PROFILE_FRONT, &front) ||
+		!silk_geometry_sample_curve(&curve, y, SILK_LEG_PROFILE_BACK, &back))
+		return 0;
+
+	half_depth = 0.5 * ((double)front - (double)back);
+	if (!isfinite(half_depth) || half_depth > (double)FLT_MAX || half_depth < -(double)FLT_MAX)
+		return 0;
+
+	*result = (float)half_depth;
+	return 1;
+}
+
+int silk_geometry_sample_pelvic_surface(
+	float y,
+	float sin_angle,
+	float cos_angle,
+	const SilkTorsoSection *section,
+	SilkVec3 *result)
+{
+	double x;
+	double absolute_x;
+	double middle;
+	double depth;
+	double front_weight;
+	double back_weight;
+	double shaped;
+	double height;
+	double seat;
+	double cheek;
+	double groove;
+	double sacrum;
+	double back_arc;
+	double belly;
+	double iliac;
+	double z;
+	SilkVec3 point;
+
+	if (result == NULL || !silk_math_is_finite_float(y) ||
+		!silk_math_is_finite_float(sin_angle) || !silk_math_is_finite_float(cos_angle) ||
+		!silk_geometry_valid_torso_section(section))
+		return 0;
+
+	x = (double)section->width * (double)sin_angle;
+	absolute_x = fabs(x);
+	middle = 0.5 * ((double)section->front + (double)section->back);
+	depth = 0.5 * ((double)section->front - (double)section->back);
+	front_weight = fmax(0.0, (double)cos_angle);
+	back_weight = fmax(0.0, -(double)cos_angle);
+	shaped = 1.0 - silk_geometry_smooth(3.80, 3.975, (double)y);
+
+	height = 3.008 + 0.72 * (absolute_x - 0.275) * (absolute_x - 0.275) +
+		0.035 * silk_geometry_gaussian(absolute_x, 0.0, 0.11);
+	seat = silk_geometry_gaussian((double)y, 3.38, 0.52) *
+		silk_geometry_smooth(height - 0.18, height + 0.14, (double)y);
+	cheek = 0.048 * silk_geometry_gaussian(absolute_x, 0.34, 0.32) * seat;
+	groove = (0.148 * silk_geometry_gaussian((double)y, 3.31, 0.36) +
+		0.041 * silk_geometry_gaussian((double)y, 3.65, 0.33)) *
+		silk_geometry_gaussian(x, 0.0, 0.096 +
+		0.055 * silk_geometry_smooth(3.30, 3.87, (double)y));
+	sacrum = 0.023 * silk_geometry_gaussian((double)y, 3.99, 0.24) *
+		silk_geometry_gaussian(x, 0.0, 0.091) +
+		0.008 * silk_geometry_gaussian((double)y, 3.91, 0.18) *
+		silk_geometry_gaussian(absolute_x, 0.245, 0.11);
+	back_arc = pow(back_weight, 1.0 - 0.27 * shaped);
+	belly = 0.030 * silk_geometry_gaussian(x, 0.0, 0.39) *
+		silk_geometry_gaussian((double)y, 3.86, 0.33) +
+		0.012 * silk_geometry_gaussian(x, 0.0, 0.30) *
+		silk_geometry_gaussian((double)y, 3.54, 0.25);
+	iliac = 0.023 * silk_geometry_gaussian(absolute_x, 0.55, 0.155) *
+		silk_geometry_gaussian((double)y, 4.00, 0.25);
+
+	z = middle + depth * (front_weight - back_arc) +
+		shaped * ((groove + sacrum - cheek) * back_weight + (belly + iliac) * front_weight);
+
+	if (!isfinite(x) || !isfinite(z) || fabs(x) > (double)FLT_MAX || fabs(z) > (double)FLT_MAX)
+		return 0;
+
+	point.x = (float)x;
+	point.y = y;
+	point.z = (float)z;
+	if (!silk_geometry_valid_point(point))
+		return 0;
+
+	*result = point;
+	return 1;
+}
+
+int silk_geometry_sample_half_pelvis(
+	const struct SilkProfileSet *profiles,
+	float y,
+	int side,
+	float sin_angle,
+	float cos_angle,
+	SilkVec3 *result)
+{
+	SilkTorsoSection section;
+	SilkVec3 point;
+	double theta;
+	double phi;
+
+	if (profiles == NULL || result == NULL || !silk_math_is_finite_float(y) ||
+		!silk_math_is_finite_float(sin_angle) || !silk_math_is_finite_float(cos_angle) ||
+		(side != -1 && side != 1) ||
+		!silk_geometry_sample_torso_section(profiles, y, &section))
+		return 0;
+
+	theta = atan2((double)cos_angle, (double)side * (double)sin_angle);
+	if (!isfinite(theta))
+		return 0;
+
+	if (fabs(theta) <= 0.75 * 3.14159265358979323846 + 1.0e-8)
+	{
+		phi = theta * (2.0 / 3.0);
+		if (!silk_geometry_sample_pelvic_surface(
+				y,
+				(float)((double)side * cos(phi)),
+				(float)sin(phi),
+				&section,
+				&point))
+			return 0;
+	}
+	else
+	{
+		SilkVec3 posterior_surface;
+		SilkVec3 anterior_surface;
+		double blend;
+
+		if (!silk_geometry_sample_pelvic_surface(y, 0.0f, -1.0f, &section, &posterior_surface) ||
+			!silk_geometry_sample_pelvic_surface(y, 0.0f, 1.0f, &section, &anterior_surface))
+			return 0;
+
+		blend = 0.5 + (double)cos_angle / 1.41421356237309504880;
+		if (blend < 0.0)
+			blend = 0.0;
+		else if (blend > 1.0)
+			blend = 1.0;
+
+		point.x = 0.0f;
+		point.y = y;
+		point.z = (float)((double)posterior_surface.z +
+			((double)anterior_surface.z - (double)posterior_surface.z) * blend);
+		if (!silk_geometry_valid_point(point))
+			return 0;
+	}
+
+	*result = point;
 	return 1;
 }
