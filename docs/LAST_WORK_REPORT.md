@@ -50,7 +50,7 @@
 |---|---|
 | `docs/IMPLEMENT_DETAIL.md` | b945d6a788169eb94cad4a1bb1927b07ce8d7a0e |
 | `docs/IMPLEMENT_PLAN.md` | dc6603b063cf4a842d9d486fe2dda072afb2c369 |
-| `docs/WORK_STATUS.md` | d6801ee6db143bf0549b37aefec93f94abd25403 |
+| `docs/WORK_STATUS.md` | 3687ea612fe04448acd782016c05e066cf3f18e7 |
 
 ## 6. 來源定位
 
