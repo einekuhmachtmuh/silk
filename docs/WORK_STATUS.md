@@ -56,3 +56,4 @@ WORK STATUS
 - 2026-12-17：比對 `native-d3d11-dev/silk.html` 的 `physics(dt)`、`tickReflex(dt)`／`setLegPose`、`animate(ms)`，以及本 branch `SILK_REF.md`；並參考 foundation branch `IMPLEMENT_DETAIL.md` 的舊 native frame implementation。確認 foundation 的「先 CPU skirt update、後 GPU stocking compute」是另一種實際實作及近似 contact 路徑，不可移植成 dev branch 的規範順序。
 - 2026-12-17：完整讀取本 branch `docs/WORK_PROMPT.txt` 與 `docs/D3D_11_1_OPT_GUIDE`。在 Plan／Detail 中加入 HLSL optimization 前置閘門及官方 Microsoft 文件回查要求；本次未實作或修改 HLSL，因此沒有變更該指南內容。
 - 2026-12-17：回讀兩份文件並檢查 Plan／Detail 原有 H2 主章節結構未變、Mermaid code fence 成對、階段索引 anchors 存在、流程節點不把 foundation native state 當成 dev 現況。
+- 2026-12-17：最終 Mermaid／措辭覆核，將 optimization migration 的 CPU/GPU readback 限制改為明確中文，並統一流程圖 Release 節點與階段表的編號；重新確認原有 H2 結構不變。
