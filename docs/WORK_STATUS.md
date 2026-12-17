@@ -68,3 +68,14 @@ WORK STATUS
 - 本次僅規格文件變更；未執行 UCRT build、shader compile、D3D11 runtime、WARP、visual comparison、CPU/GPU regression 或 benchmark。`silk_*` 仍是 target contracts，不宣稱已實作或驗證。
 - 最終順序覆核：將初始化平行工作具名為 `silk_geometry_build_body`／`silk_geometry_build_leg` 與 `silk_geometry_build_stocking`；依 `silk.html:animate(ms)` 將 body swing transform／world matrix 調整到 post-substep patch strain／normals 更新之前，再執行 yarn-shadow dirty update 與 render。
 - 回讀 GitHub branch 上的 Plan、Detail、WORK_STATUS、WORK_PROMPT、silk.html、SILK_REF 與 HOSIERY 文件；確認新舊章節錨點、函式索引、Mermaid fence 成對，Plan／Detail 原 H2 主章節仍在原位置。
+
+## 2026-12-17：Stage 1 原生平台骨架初次落地
+
+- 先核對指定分支的 `WORK_PROMPT.txt`、`IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、`SILK_REF.md`、`NAMING_CONVENTIONS.md)、數學排版規則與最新 `LAST_WORK_REPORT.md)。確認分支在本次開始前只有文件及 `silk.html`，不存在 `src/`、`scripts/`、`Makefile`、`tests/` 或 HLSL／texture assets。
+- 依 Stage 1 建立 `.clang-format`、`scripts/build.sh`、`Makefile`、`src/app.h`、`src/debug.h/.c`、`src/main.c`、`src/renderer.h/.c`、`src/win32_app.c`。
+- 建置入口限定為 `scripts/build.sh debug|release|clean`；僅接受 MSYS2 UCRT64 的 x86_64 MinGW-w64 toolchain。Makefile 將 C translation units 靜態連結為單一 exe，並在 PE import audit 中拒絕 MSYS2／MinGW runtime DLL。runtime package 會建立 exe 旁的單數 `shader/`、`textures/` 與 debug `tests/` 目錄；目前這些資產目錄尚無 CSO 或貼圖。
+- D3D 初始化僅要求 `D3D_FEATURE_LEVEL_11_1`，不嘗試降級至 11_0；取得 `ID3D11Device1`／`ID3D11DeviceContext1)，檢查 threading 與 RGBA8 render-target capability，建立 flip-sequential swap chain、back-buffer RTV，並提供安全 frame-boundary resize、clear／Present 及反向釋放。
+- Win32 window procedure 只處理視窗生命週期、minimize／resize 狀態；沒有搬入 foundation 的 skirt drag、舊右鍵 orbit 或其他與本專案不符的互動程式。
+- Debug build 以 `SILK_DEBUG` 編譯 console、`tests/debug.log`、QPC CPU scope 統計與 shutdown summary；Release 不執行這些 profiling 路徑。D3D／Win32 錯誤會列出 operation、HRESULT／Win32 code 及可取得的系統訊息；device operation failure 會另查 `GetDeviceRemovedReason`。
+- 此切片只呈現深色 clear frame。尚未實作 scene、body／hosiery／skirt geometry、shader、texture decode、camera interaction、picking、stocking／skirt solver、GPU timestamp ring 或完整 asset validation。
+- 驗證限制：本次執行環境是 Linux，只有 host GCC／Clang／make，未提供 `x86_64-w64-mingw32-gcc`、MSYS2 UCRT64、Windows SDK/runtime 或 D3D11.1 device；因此未執行 UCRT build、PE import audit、Windows runtime、resize/device-removed 測試或畫面比對。不得將程式碼落地描述為已編譯或已通過測試。
