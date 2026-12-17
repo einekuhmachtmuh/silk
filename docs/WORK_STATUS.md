@@ -50,3 +50,9 @@ WORK STATUS
 - 此工作只修改規格文件；未新增或修改 C/HLSL、未執行 build、WARP/GPU、視覺或 benchmark 測試。不得將 foundation branch 的 native code 或 shader 描述為 dev branch 已完成。
 - Detail commit: `420c0862582109769e9145d5cc2efd1cc9e30cfa`；Plan commit: `ba10981dbe485a0f65ba13b105ab8a59da75e860`。
 - 最終遞迴檢查發現新插入的 §3 與 §7.11 heading level 未完全沿用原文件層級；已修正為 §3.9–3.11 與既有 §3.x 同層、§3.9.x 為下層，以及 §7.11.7–7.11.9 與既有 §7.11.x 同層。Plan 主章節與 Detail 原有章節未移動。
+
+- 2026-12-17：依本次要求重整 `docs/IMPLEMENT_PLAN.md` §7–§8、§12、§15。新增 Mermaid 全專案實作流程總圖，分開標示 source／build、static geometry DAG、renderer baseline 與 CPU reference 的雙工作流、fixed-step integration、baseline freeze、profiling、CPU／render／GPU optimization gates 與 release acceptance；並更新 Plan-to-Detail 索引，避免將逐函式公式重複寫入 Plan。
+- 2026-12-17：更新 `docs/IMPLEMENT_DETAIL.md` §0.4、§2.5、§3.7、§4.11、§7.3、§8–§8.1。新增階段索引；修正 scene DAG 中 pelvicSaddle 被重複歸入 body job／後續再建置的責任歧義；將 display-frame `tickReflex(dt)`、1/90 s substep、同一步 contact deposit／skirt consumption、post-substep flush／derived data 分開；明確保留 CPU serial reference 與完整 GPU coupled-migration 的採納條件。
+- 2026-12-17：比對 `native-d3d11-dev/silk.html` 的 `physics(dt)`、`tickReflex(dt)`／`setLegPose`、`animate(ms)`，以及本 branch `SILK_REF.md`；並參考 foundation branch `IMPLEMENT_DETAIL.md` 的舊 native frame implementation。確認 foundation 的「先 CPU skirt update、後 GPU stocking compute」是另一種實際實作及近似 contact 路徑，不可移植成 dev branch 的規範順序。
+- 2026-12-17：完整讀取本 branch `docs/WORK_PROMPT.txt` 與 `docs/D3D_11_1_OPT_GUIDE`。在 Plan／Detail 中加入 HLSL optimization 前置閘門及官方 Microsoft 文件回查要求；本次未實作或修改 HLSL，因此沒有變更該指南內容。
+- 2026-12-17：回讀兩份文件並檢查 Plan／Detail 原有 H2 主章節結構未變、Mermaid code fence 成對、階段索引 anchors 存在、流程節點不把 foundation native state 當成 dev 現況。
