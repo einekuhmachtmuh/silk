@@ -1376,6 +1376,134 @@ static int silk_test_geometry_pelvic_saddle_mesh(void)
 }
 
 
+static int silk_test_geometry_briefs_surface(void)
+{
+	const double pi = acos(-1.0);
+	const float edge_angle = (float)(0.75 * pi);
+	const float theta_values[] = {
+		-edge_angle,
+		-0.5f,
+		0.0f,
+		0.5f,
+		edge_angle
+	};
+	const float t_values[] = {0.0f, 0.25f, 0.5f, 0.75f, 1.0f};
+	SilkProfileSet profiles = {0};
+	SilkArchOffsetLookup arch_offsets = {0};
+	SilkTightsCourseMap course_map = {0};
+	SilkGeometryMesh left_skin = {0};
+	SilkGeometryMesh right_skin = {0};
+	SilkGeometryMesh invalid_right_skin;
+	SilkGeometryMesh missing_positions_skin;
+	SilkTightsCourseMap invalid_course_map = {0};
+	SilkVec3 result = {1.25f, 2.5f, 3.75f};
+	SilkVec3 preserved = result;
+	SilkVec3 first;
+	SilkVec3 last;
+	size_t side_index;
+	size_t theta_index;
+	size_t t_index;
+
+	SILK_TEST_CHECK(silk_profile_initialize(&profiles));
+	SILK_TEST_CHECK(silk_geometry_prepare_arch_offsets(&profiles, &arch_offsets));
+	SILK_TEST_CHECK(silk_geometry_prepare_tights_course_map(&course_map));
+	SILK_TEST_CHECK(silk_geometry_build_leg_skin_mesh(
+		&profiles, &arch_offsets, -1, &left_skin));
+	SILK_TEST_CHECK(silk_geometry_build_leg_skin_mesh(
+		&profiles, &arch_offsets, 1, &right_skin));
+
+	SILK_TEST_CHECK(left_skin.side == -1 && right_skin.side == 1);
+	SILK_TEST_CHECK(left_skin.vertex_count == (size_t)SILK_GEOMETRY_LEG_GRID_VERTEX_COUNT);
+	SILK_TEST_CHECK(right_skin.vertex_count == (size_t)SILK_GEOMETRY_LEG_GRID_VERTEX_COUNT);
+
+	for (side_index = 0u; side_index < 2u; ++side_index)
+	{
+		int side = side_index == 0u ? -1 : 1;
+		for (theta_index = 0u;
+			theta_index < sizeof(theta_values) / sizeof(theta_values[0]);
+			++theta_index)
+		{
+			for (t_index = 0u;
+				t_index < sizeof(t_values) / sizeof(t_values[0]);
+				++t_index)
+			{
+				const SilkGeometryMesh *left = &left_skin;
+				const SilkGeometryMesh *right = &right_skin;
+				SilkVec3 repeated;
+				SILK_TEST_CHECK(silk_geometry_sample_briefs_surface(
+					&profiles, &course_map, left, right,
+					theta_values[theta_index], side, t_values[t_index], &result));
+				SILK_TEST_CHECK(isfinite(result.x) && isfinite(result.y) && isfinite(result.z));
+				repeated = result;
+				SILK_TEST_CHECK(silk_geometry_sample_briefs_surface(
+					&profiles, &course_map, left, right,
+					theta_values[theta_index], side, t_values[t_index], &result));
+				SILK_TEST_CHECK(result.x == repeated.x &&
+					result.y == repeated.y && result.z == repeated.z);
+			}
+		}
+	}
+
+	SILK_TEST_CHECK(silk_geometry_sample_briefs_surface(
+		&profiles, &course_map, &left_skin, &right_skin,
+		0.0f, -1, 0.0f, &first));
+	SILK_TEST_CHECK(silk_geometry_sample_briefs_surface(
+		&profiles, &course_map, &left_skin, &right_skin,
+		0.0f, -1, 1.0f, &last));
+	SILK_TEST_CHECK(last.y > first.y + 0.1f);
+
+	SILK_TEST_CHECK(!silk_geometry_sample_briefs_surface(
+		NULL, &course_map, &left_skin, &right_skin, 0.0f, -1, 0.5f, &result));
+	SILK_TEST_CHECK(result.x == preserved.x &&
+		result.y == preserved.y && result.z == preserved.z);
+	SILK_TEST_CHECK(!silk_geometry_sample_briefs_surface(
+		&profiles, &invalid_course_map, &left_skin, &right_skin,
+		0.0f, -1, 0.5f, &result));
+	SILK_TEST_CHECK(result.x == preserved.x &&
+		result.y == preserved.y && result.z == preserved.z);
+	SILK_TEST_CHECK(!silk_geometry_sample_briefs_surface(
+		&profiles, &course_map, &left_skin, &right_skin,
+		0.0f, 0, 0.5f, &result));
+	SILK_TEST_CHECK(!silk_geometry_sample_briefs_surface(
+		&profiles, &course_map, &left_skin, &right_skin,
+		(float)(0.75 * pi + 0.02), 1, 0.5f, &result));
+	SILK_TEST_CHECK(!silk_geometry_sample_briefs_surface(
+		&profiles, &course_map, &left_skin, &right_skin,
+		NAN, 1, 0.5f, &result));
+	SILK_TEST_CHECK(!silk_geometry_sample_briefs_surface(
+		&profiles, &course_map, &left_skin, &right_skin,
+		0.0f, 1, -0.01f, &result));
+	SILK_TEST_CHECK(!silk_geometry_sample_briefs_surface(
+		&profiles, &course_map, &left_skin, &right_skin,
+		0.0f, 1, 1.01f, &result));
+	SILK_TEST_CHECK(!silk_geometry_sample_briefs_surface(
+		&profiles, &course_map, NULL, &right_skin, 0.0f, -1, 0.5f, &result));
+	SILK_TEST_CHECK(result.x == preserved.x &&
+		result.y == preserved.y && result.z == preserved.z);
+
+	invalid_right_skin = right_skin;
+	invalid_right_skin.side = -1;
+	SILK_TEST_CHECK(!silk_geometry_sample_briefs_surface(
+		&profiles, &course_map, &left_skin, &invalid_right_skin,
+		0.0f, 1, 0.5f, &result));
+	missing_positions_skin = left_skin;
+	missing_positions_skin.positions = NULL;
+	SILK_TEST_CHECK(!silk_geometry_sample_briefs_surface(
+		&profiles, &course_map, &missing_positions_skin, &right_skin,
+		0.0f, -1, 0.5f, &result));
+	SILK_TEST_CHECK(result.x == preserved.x &&
+		result.y == preserved.y && result.z == preserved.z);
+
+	silk_geometry_destroy_mesh(&right_skin);
+	silk_geometry_destroy_mesh(&left_skin);
+	SILK_TEST_CHECK(right_skin.positions == NULL && right_skin.normals == NULL &&
+		right_skin.uvs == NULL && right_skin.indices == NULL);
+	SILK_TEST_CHECK(left_skin.positions == NULL && left_skin.normals == NULL &&
+		left_skin.uvs == NULL && left_skin.indices == NULL);
+	return 1;
+}
+
+
 static int silk_test_geometry_rise_expected_normal(
 	const SilkRiseStitchGraph *graph,
 	uint32_t node_id,
@@ -1872,6 +2000,7 @@ int main(void)
 		!silk_test_geometry_leg_skin_mesh() ||
 		!silk_test_geometry_stocking_mesh() ||
 		!silk_test_geometry_pelvic_saddle_mesh() ||
+		!silk_test_geometry_briefs_surface() ||
 		!silk_test_geometry_rise_stitch_graph())
 		return 1;
 
