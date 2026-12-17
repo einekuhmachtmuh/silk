@@ -4,7 +4,7 @@
 Repository：einekuhmachtmuh/silk
 Branch：native-d3d11-dev
 本次開工前 HEAD：b60f0dbc8feadaf9156eba98859e48d7c7e41ca3
-本報告更新前 HEAD：777f9d7e0cf84e29a3ec8fc1c9a2fffb1c45bc48
+本報告更新前 HEAD：1a3f18dfca813efb7fdd488013e0db4fa06625ee
 
 ## 1. 工作基線
 
@@ -20,7 +20,7 @@ Branch：native-d3d11-dev
 
 ## 3. Regression tests 與文件
 
-- `tests/math_test.c` 新增 `silk_test_geometry_briefs_surface` 並登錄至 test runner。測試左右 charts、5 個角度 × 5 個 panel parameters、輸出有限與 deterministic、背側 opening-to-waist 高度跨度，以及 invalid profile／course map／side／theta／t／NULL chart／chart side mismatch／missing positions 的失敗與 output preservation。
+- `tests/math_test.c` 新增 `silk_test_geometry_briefs_surface` 並登錄至 test runner。測試左右 charts、5 個角度 × 5 個 panel parameters、輸出有限與 deterministic、背側 opening-to-waist 高度跨度；另以背側 opening endpoint 的 row-114／column-112 skin vertex 與 welded-normal 0.0102 ease 建立獨立 source-reference oracle，並測試 invalid profile／course map／side／theta／t／NULL chart／chart side mismatch／missing positions 的失敗與 output preservation。
 - `docs/IMPLEMENT_DETAIL.md` §3.5／§3.9.5：記錄 evaluator 的已完成範圍及完整 mesh 的責任邊界。
 - `docs/IMPLEMENT_PLAN.md` Stage 2／§13：更新 graph fixtures 已包含在 365,012 assertions 人工紀錄中的狀態，並標明 briefs 新 fixtures 尚待執行。
 - `docs/SILK_REF.md` §12.2：加入 native API 與 source line index，明確區分單點 evaluator 和完整 mesh builder。
