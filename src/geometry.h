@@ -9,6 +9,7 @@
 #define SILK_GEOMETRY_ARCH_SAMPLE_COUNT 256u
 #define SILK_GEOMETRY_ARCH_OFFSET_COUNT (SILK_GEOMETRY_ARCH_SAMPLE_COUNT + 1u)
 #define SILK_GEOMETRY_ARCH_CONTOUR_COUNT 321u
+#define SILK_GEOMETRY_LEG_OPENING_POINT_COUNT 36u
 
 struct SilkProfileSet;
 
@@ -39,6 +40,12 @@ typedef struct SilkArchOffsetLookup
 	double offsets[SILK_GEOMETRY_ARCH_OFFSET_COUNT];
 	int initialized;
 } SilkArchOffsetLookup;
+
+typedef struct SilkTightsCourseMap
+{
+	float opening_slopes[SILK_GEOMETRY_LEG_OPENING_POINT_COUNT];
+	int initialized;
+} SilkTightsCourseMap;
 
 typedef struct SilkTightsCourse
 {
@@ -133,8 +140,14 @@ int silk_geometry_sample_leg_section_point(
 	float gap,
 	SilkVec3 *result);
 
-/* Source-ordered UV-to-course mapping used by the hosiery chart. */
-int silk_geometry_sample_tights_course(float u, float v, int side, SilkTightsCourse *result);
+/* Prepare once, then reuse the immutable source leg-opening course map. */
+int silk_geometry_prepare_tights_course_map(SilkTightsCourseMap *map);
+int silk_geometry_sample_tights_course(
+	const SilkTightsCourseMap *map,
+	float u,
+	float v,
+	int side,
+	SilkTightsCourse *result);
 
 
 #define SILK_GEOMETRY_LEG_GRID_COLUMNS 128u
