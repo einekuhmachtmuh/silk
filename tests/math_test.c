@@ -682,6 +682,181 @@ static int silk_test_geometry_tights_course_mapping(void)
 	return 1;
 }
 
+
+static double silk_test_geometry_tights_smooth(double lower, double upper, double value)
+{
+	double t = (value - lower) / (upper - lower);
+	if (t < 0.0)
+		t = 0.0;
+	else if (t > 1.0)
+		t = 1.0;
+	return t * t * (3.0 - 2.0 * t);
+}
+
+static double silk_test_geometry_tights_gaussian(double value, double center, double width)
+{
+	double normalized = (value - center) / width;
+	return exp(-(normalized * normalized));
+}
+
+static int silk_test_geometry_tights_pelvic_form(
+	const SilkProfileSet *profiles,
+	double theta,
+	int side,
+	double y,
+	SilkVec3 *result)
+{
+	const double pi = 3.14159265358979323846;
+	double phi = fmin(0.75 * pi, fmax(-0.75 * pi, theta)) * (2.0 / 3.0);
+	SilkTorsoSection section;
+
+	if (!silk_geometry_sample_torso_section(profiles, (float)y, &section))
+		return 0;
+	return silk_geometry_sample_pelvic_surface(
+		(float)y, (float)((double)side * cos(phi)), (float)sin(phi), &section, result);
+}
+
+static int silk_test_geometry_tights_support_upper_reference(
+	const SilkProfileSet *profiles,
+	double theta,
+	int side,
+	double y,
+	SilkVec3 *result)
+{
+	SilkVec3 center;
+	SilkVec3 across_before;
+	SilkVec3 across_after;
+	SilkVec3 up_before;
+	SilkVec3 up_after;
+	SilkVec3 across;
+	SilkVec3 up;
+	SilkVec3 normal;
+	double absolute_x;
+	double anterior;
+	double recess_height;
+	double reach;
+	double width;
+	double x;
+	double point_y;
+	double z;
+
+	if (profiles == NULL || result == NULL ||
+		!silk_test_geometry_tights_pelvic_form(profiles, theta, side, y, &center) ||
+		!silk_test_geometry_tights_pelvic_form(profiles, theta - 0.002, side, y, &across_before) ||
+		!silk_test_geometry_tights_pelvic_form(profiles, theta + 0.002, side, y, &across_after) ||
+		!silk_test_geometry_tights_pelvic_form(profiles, theta, side, y - 0.001, &up_before) ||
+		!silk_test_geometry_tights_pelvic_form(profiles, theta, side, y + 0.001, &up_after))
+	{
+		return 0;
+	}
+
+	across.x = across_after.x - across_before.x;
+	across.y = across_after.y - across_before.y;
+	across.z = across_after.z - across_before.z;
+	up.x = up_after.x - up_before.x;
+	up.y = up_after.y - up_before.y;
+	up.z = up_after.z - up_before.z;
+	normal = silk_math_cross_vec3(across, up);
+	normal.x *= (float)-side;
+	normal.y *= (float)-side;
+	normal.z *= (float)-side;
+	if (!silk_math_normalize_vec3(normal, &normal))
+		return 0;
+
+	absolute_x = fabs((double)center.x);
+	normal.x *= (float)silk_test_geometry_tights_smooth(0.0001, 0.073, absolute_x);
+	if (!silk_math_normalize_vec3(normal, &normal))
+		return 0;
+
+	anterior = silk_test_geometry_tights_smooth(0.06, 0.29, (double)center.z) *
+		(1.0 - silk_test_geometry_tights_smooth(0.46, 0.68, absolute_x)) *
+		silk_test_geometry_tights_smooth(2.97, 3.17, (double)center.y);
+	normal.x += (0.0f - normal.x) * (float)(0.82 * anterior);
+	normal.y += (0.0f - normal.y) * (float)(0.82 * anterior);
+	normal.z += (1.0f - normal.z) * (float)(0.82 * anterior);
+	if (!silk_math_normalize_vec3(normal, &normal))
+		return 0;
+
+	x = (double)center.x + (double)normal.x * 0.004;
+	point_y = (double)center.y + (double)normal.y * 0.004;
+	z = (double)center.z + (double)normal.z * 0.004;
+	absolute_x = fabs(x);
+	recess_height = 3.14 + 1.34 * absolute_x - 0.52 * absolute_x * absolute_x;
+	reach = silk_test_geometry_tights_smooth(0.042, 0.17, absolute_x) *
+		(1.0 - silk_test_geometry_tights_smooth(0.53, 0.76, absolute_x));
+	width = 0.080 + 0.044 * absolute_x;
+	z += anterior * 0.048 * reach *
+		silk_test_geometry_tights_gaussian(point_y, recess_height, width) *
+		(1.0 - silk_test_geometry_tights_smooth(3.83, 3.916, point_y));
+
+	result->x = (float)x;
+	result->y = (float)point_y;
+	result->z = (float)z;
+	return isfinite(result->x) && isfinite(result->y) && isfinite(result->z);
+}
+
+static int silk_test_geometry_tights_support(void)
+{
+	SilkProfileSet profiles;
+	SilkArchOffsetLookup arch_offsets = {0};
+	SilkTightsCourseMap course_map = {0};
+	SilkArchOffsetLookup invalid_arch_offsets = {0};
+	SilkTightsCourseMap invalid_course_map = {0};
+	SilkVec3 actual;
+	SilkVec3 expected;
+	SilkVec3 lower;
+	SilkVec3 seam;
+	SilkVec3 preserved = {1.25f, 2.5f, 3.75f};
+	SilkVec3 result = {1.25f, 2.5f, 3.75f};
+
+	SILK_TEST_CHECK(silk_profile_initialize(&profiles));
+	SILK_TEST_CHECK(silk_geometry_prepare_arch_offsets(&profiles, &arch_offsets));
+	SILK_TEST_CHECK(silk_geometry_prepare_tights_course_map(&course_map));
+
+	SILK_TEST_CHECK(silk_geometry_sample_tights_support(
+		&profiles, &arch_offsets, &course_map, 1.2f, 1, 4.0f, &actual));
+	SILK_TEST_CHECK(silk_test_geometry_tights_support_upper_reference(
+		&profiles, 1.2, 1, 4.0, &expected));
+	SILK_TEST_CHECK(silk_test_near(actual.x, expected.x, 4.0e-5f));
+	SILK_TEST_CHECK(silk_test_near(actual.y, expected.y, 4.0e-5f));
+	SILK_TEST_CHECK(silk_test_near(actual.z, expected.z, 4.0e-5f));
+
+	SILK_TEST_CHECK(silk_geometry_sample_tights_support(
+		&profiles, &arch_offsets, &course_map, 0.0f, 1, 3.35f, &lower));
+	SILK_TEST_CHECK(isfinite(lower.x) && isfinite(lower.y) && isfinite(lower.z));
+	SILK_TEST_CHECK(silk_geometry_sample_tights_support(
+		&profiles, &arch_offsets, &course_map, 2.30f, 1, 3.225f, &seam));
+	SILK_TEST_CHECK(isfinite(seam.x) && isfinite(seam.y) && isfinite(seam.z));
+
+	SILK_TEST_CHECK(!silk_geometry_sample_tights_support(
+		NULL, &arch_offsets, &course_map, 1.2f, 1, 4.0f, &result));
+	SILK_TEST_CHECK(result.x == preserved.x && result.y == preserved.y && result.z == preserved.z);
+	SILK_TEST_CHECK(!silk_geometry_sample_tights_support(
+		&profiles, NULL, &course_map, 1.2f, 1, 4.0f, &result));
+	SILK_TEST_CHECK(result.x == preserved.x && result.y == preserved.y && result.z == preserved.z);
+	SILK_TEST_CHECK(!silk_geometry_sample_tights_support(
+		&profiles, &invalid_arch_offsets, &course_map, 1.2f, 1, 4.0f, &result));
+	SILK_TEST_CHECK(!silk_geometry_sample_tights_support(
+		&profiles, &arch_offsets, NULL, 1.2f, 1, 4.0f, &result));
+	SILK_TEST_CHECK(!silk_geometry_sample_tights_support(
+		&profiles, &arch_offsets, &invalid_course_map, 1.2f, 1, 4.0f, &result));
+	SILK_TEST_CHECK(result.x == preserved.x && result.y == preserved.y && result.z == preserved.z);
+	SILK_TEST_CHECK(!silk_geometry_sample_tights_support(
+		&profiles, &arch_offsets, &course_map, 1.2f, 0, 4.0f, &result));
+	SILK_TEST_CHECK(!silk_geometry_sample_tights_support(
+		&profiles, &arch_offsets, &course_map, 4.0f, 1, 4.0f, &result));
+	SILK_TEST_CHECK(!silk_geometry_sample_tights_support(
+		&profiles, &arch_offsets, &course_map, 1.2f, 1, 2.939f, &result));
+	SILK_TEST_CHECK(!silk_geometry_sample_tights_support(
+		&profiles, &arch_offsets, &course_map, 1.2f, 1, 4.016f, &result));
+	SILK_TEST_CHECK(!silk_geometry_sample_tights_support(
+		&profiles, &arch_offsets, &course_map, NAN, 1, 4.0f, &result));
+	SILK_TEST_CHECK(result.x == preserved.x && result.y == preserved.y && result.z == preserved.z);
+	SILK_TEST_CHECK(!silk_geometry_sample_tights_support(
+		&profiles, &arch_offsets, &course_map, 1.2f, 1, 4.0f, NULL));
+	return 1;
+}
+
 int main(void)
 {
 	if (!silk_test_math_scalar_primitives() ||
@@ -694,6 +869,7 @@ int main(void)
 		!silk_test_geometry_thigh_surface_and_arch_offsets() ||
 		!silk_test_geometry_leg_point_pipeline() ||
 		!silk_test_geometry_tights_course_mapping() ||
+		!silk_test_geometry_tights_support() ||
 		!silk_test_geometry_leg_skin_mesh())
 		return 1;
 
