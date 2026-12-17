@@ -39,7 +39,7 @@ static int silk_debug_stream_has_valid_handle(FILE *stream)
 		return 0;
 
 	native_handle = _get_osfhandle(descriptor);
-	return native_handle > (intptr_t)0;
+	return native_handle != (intptr_t)-1 && native_handle != (intptr_t)-2 && native_handle != (intptr_t)0;
 }
 
 static int silk_debug_stream_is_redirected(FILE *stream)
