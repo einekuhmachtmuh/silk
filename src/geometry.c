@@ -1827,6 +1827,371 @@ int silk_geometry_sample_tights_support(
 	*result = temporary_result;
 	return 1;
 }
+static int silk_geometry_sample_briefs_skin_triangle(
+	const SilkGeometryMesh *skin,
+	double u,
+	double v,
+	double ease,
+	SilkVec3 *result)
+{
+	const size_t columns = (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS;
+	const size_t rows = (size_t)SILK_GEOMETRY_LEG_GRID_ROWS;
+	const size_t stride = columns + 1u;
+	double scaled_column;
+	double scaled_row;
+	size_t column;
+	size_t row;
+	size_t base_index;
+	size_t vertex_indices[3];
+	double weights[3];
+	double position_x = 0.0;
+	double position_y = 0.0;
+	double position_z = 0.0;
+	double normal_x = 0.0;
+	double normal_y = 0.0;
+	double normal_z = 0.0;
+	double normal_length;
+	SilkVec3 point;
+
+	if (skin == NULL || result == NULL || skin->positions == NULL ||
+		skin->normals == NULL || skin->vertex_count != (size_t)SILK_GEOMETRY_LEG_GRID_VERTEX_COUNT ||
+		!isfinite(u) || !isfinite(v) || !isfinite(ease) ||
+		u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0)
+	{
+		return 0;
+	}
+
+	scaled_column = u * (double)columns;
+	scaled_row = v * (double)rows;
+	if (!isfinite(scaled_column) || !isfinite(scaled_row))
+	{
+		return 0;
+	}
+	column = (size_t)floor(scaled_column);
+	row = (size_t)floor(scaled_row);
+	if (column >= columns)
+	{
+		column = columns - 1u;
+	}
+	if (row >= rows)
+	{
+		row = rows - 1u;
+	}
+
+	{
+		double delta_u = scaled_column - (double)column;
+		double delta_v = scaled_row - (double)row;
+		base_index = row * stride + column;
+		if (delta_u >= delta_v)
+		{
+			vertex_indices[0] = base_index;
+			vertex_indices[1] = base_index + 1u;
+			vertex_indices[2] = base_index + stride + 1u;
+			weights[0] = 1.0 - delta_u;
+			weights[1] = delta_u - delta_v;
+			weights[2] = delta_v;
+		}
+		else
+		{
+			vertex_indices[0] = base_index;
+			vertex_indices[1] = base_index + stride;
+			vertex_indices[2] = base_index + stride + 1u;
+			weights[0] = 1.0 - delta_v;
+			weights[1] = delta_v - delta_u;
+			weights[2] = delta_u;
+		}
+	}
+
+	{
+		size_t corner;
+		for (corner = 0u; corner < 3u; ++corner)
+		{
+			SilkVec3 position = skin->positions[vertex_indices[corner]];
+			SilkVec3 normal = skin->normals[vertex_indices[corner]];
+			if (!silk_geometry_valid_point(position) ||
+				!silk_geometry_valid_point(normal))
+			{
+				return 0;
+			}
+			position_x += (double)position.x * weights[corner];
+			position_y += (double)position.y * weights[corner];
+			position_z += (double)position.z * weights[corner];
+			normal_x += (double)normal.x * weights[corner];
+			normal_y += (double)normal.y * weights[corner];
+			normal_z += (double)normal.z * weights[corner];
+		}
+	}
+
+	/* Match modalBriefs.fittedTriangle(..., welded=true). */
+	normal_x *= silk_geometry_smooth(0.0001, 0.026, fabs(position_x));
+	normal_length = hypot(hypot(normal_x, normal_y), normal_z);
+	if (!isfinite(normal_length) || !isfinite(position_x) ||
+		!isfinite(position_y) || !isfinite(position_z))
+	{
+		return 0;
+	}
+	if (normal_length > 0.0)
+	{
+		normal_x /= normal_length;
+		normal_y /= normal_length;
+		normal_z /= normal_length;
+	}
+	position_x += normal_x * ease;
+	position_y += normal_y * ease;
+	position_z += normal_z * ease;
+	if (fabs(position_x) > (double)FLT_MAX ||
+		fabs(position_y) > (double)FLT_MAX ||
+		fabs(position_z) > (double)FLT_MAX)
+	{
+		return 0;
+	}
+
+	point.x = (float)position_x;
+	point.y = (float)position_y;
+	point.z = (float)position_z;
+	if (!silk_geometry_valid_point(point))
+	{
+		return 0;
+	}
+	*result = point;
+	return 1;
+}
+
+static int silk_geometry_sample_briefs_pelvic_point(
+	const struct SilkProfileSet *profiles,
+	double azimuth,
+	double y,
+	SilkVec3 *result)
+{
+	SilkTorsoSection section;
+
+	if (profiles == NULL || result == NULL ||
+		!isfinite(azimuth) || !isfinite(y) ||
+		fabs(y) > (double)FLT_MAX ||
+		!silk_geometry_sample_torso_section(profiles, (float)y, &section))
+	{
+		return 0;
+	}
+	return silk_geometry_sample_pelvic_surface(
+		(float)y,
+		(float)sin(azimuth),
+		(float)cos(azimuth),
+		&section,
+		result);
+}
+
+int silk_geometry_sample_briefs_surface(
+	const struct SilkProfileSet *profiles,
+	const SilkTightsCourseMap *course_map,
+	const SilkGeometryMesh *left_skin,
+	const SilkGeometryMesh *right_skin,
+	float theta_radians,
+	int side,
+	float t,
+	SilkVec3 *result)
+{
+	const double edge_angle = 0.75 * SILK_GEOMETRY_PI;
+	const double theta_tolerance = fabs((double)(float)edge_angle - edge_angle);
+	const SilkGeometryMesh *skin;
+	SilkCurveView leg_opening;
+	SilkVec3 temporary_result;
+	double theta = (double)theta_radians;
+	double parameter = (double)t;
+	double lower;
+	double upper;
+	double height;
+	double distance;
+	double arc;
+	double under_band;
+	double stress;
+	double course;
+	double ribs;
+	double spine;
+	double back_seam;
+	double edge_ease;
+	double ease;
+	double signed_theta;
+
+	if (profiles == NULL || profiles->initialized != 1 ||
+		course_map == NULL || course_map->initialized != 1 ||
+		left_skin == NULL || right_skin == NULL ||
+		left_skin->side != -1 || right_skin->side != 1 ||
+		left_skin->positions == NULL || left_skin->normals == NULL ||
+		right_skin->positions == NULL || right_skin->normals == NULL ||
+		left_skin->vertex_count != (size_t)SILK_GEOMETRY_LEG_GRID_VERTEX_COUNT ||
+		right_skin->vertex_count != (size_t)SILK_GEOMETRY_LEG_GRID_VERTEX_COUNT ||
+		result == NULL || !silk_math_is_finite_float(theta_radians) ||
+		!silk_math_is_finite_float(t) ||
+		(side != -1 && side != 1) ||
+		theta < -edge_angle - theta_tolerance ||
+		theta > edge_angle + theta_tolerance ||
+		parameter < 0.0 || parameter > 1.0)
+	{
+		return 0;
+	}
+	theta = fmin(edge_angle, fmax(-edge_angle, theta));
+	skin = side < 0 ? left_skin : right_skin;
+
+	leg_opening.landmark_x = silk_geometry_leg_opening_angles;
+	leg_opening.values = silk_geometry_leg_opening_heights;
+	leg_opening.slopes = course_map->opening_slopes;
+	leg_opening.point_count = SILK_GEOMETRY_LEG_OPENING_POINT_COUNT;
+	leg_opening.column_count = 1u;
+
+	if (!silk_geometry_sample_leg_cut_height(&leg_opening, theta, &lower))
+	{
+		return 0;
+	}
+	upper = silk_geometry_sample_brief_waist(theta);
+	height = lower + (upper - lower) * parameter;
+	distance = fmin(parameter, 1.0 - parameter) * (upper - lower);
+	if (!isfinite(upper) || !isfinite(height) || !isfinite(distance) ||
+		upper <= lower || distance < 0.0)
+	{
+		return 0;
+	}
+
+	arc = fabs(theta) / edge_angle;
+	under_band = upper - height;
+	stress = silk_geometry_gaussian(arc, 0.73, 0.22) *
+		silk_geometry_smooth(0.015, 0.065, distance);
+	course = 0.036 + 0.235 * arc * arc + 0.013 * (double)side +
+		0.013 * sin(4.5 * arc + (double)side);
+	ribs = silk_geometry_gaussian(under_band, course, 0.029) +
+		0.41 * silk_geometry_gaussian(under_band, course + 0.070, 0.031);
+	spine = silk_geometry_gaussian(1.0 - arc, 0.0, 0.039) *
+		silk_geometry_smooth(0.022, 0.080, distance);
+	back_seam = theta < 0.0 ?
+		spine * (0.0018 + 0.0009 * cos(under_band * 66.0) *
+			silk_geometry_gaussian(under_band, 0.17, 0.11)) : 0.0;
+	edge_ease = 0.009 + 0.0012 * silk_geometry_gaussian(distance, 0.0, 0.011) -
+		0.0062 * silk_geometry_gaussian(under_band, 0.0, 0.011);
+	ease = edge_ease +
+		0.0026 * (side > 0 ? 1.0 : 0.73) * stress * ribs + back_seam;
+	if (!isfinite(ease))
+	{
+		return 0;
+	}
+
+	if (height <= SILK_GEOMETRY_TORSO_HEIGHT)
+	{
+		double u = 0.5 + atan2((double)side * cos(theta), sin(theta)) /
+			SILK_GEOMETRY_TAU;
+		double course_offset;
+		double corrected_height = height;
+		double saddle_course =
+			(double)SILK_GEOMETRY_LEG_SADDLE_START_ROW *
+			SILK_GEOMETRY_TORSO_HEIGHT /
+			(double)SILK_GEOMETRY_LEG_GRID_ROWS;
+		size_t iteration;
+
+		signed_theta = atan2(sin(theta), cos(theta));
+		if (!isfinite(u) || u < 0.0 || u > 1.0 ||
+			!silk_geometry_sample_leg_course_offset(
+				&leg_opening, signed_theta, &course_offset))
+		{
+			return 0;
+		}
+		for (iteration = 0u; iteration < 5u; ++iteration)
+		{
+			double mapped_height = corrected_height +
+				course_offset * silk_geometry_smooth(
+					0.0, 0.19, fabs(corrected_height - saddle_course));
+			double error = height - mapped_height;
+			if (!isfinite(mapped_height) || !isfinite(error))
+			{
+				return 0;
+			}
+			corrected_height += error;
+		}
+		if (!isfinite(corrected_height) ||
+			corrected_height < 0.0 ||
+			corrected_height > SILK_GEOMETRY_TORSO_HEIGHT ||
+			!silk_geometry_sample_briefs_skin_triangle(
+				skin,
+				u,
+				corrected_height / SILK_GEOMETRY_TORSO_HEIGHT,
+				ease,
+				&temporary_result))
+		{
+			return 0;
+		}
+
+		temporary_result.z += (float)(
+			0.105 *
+			silk_geometry_sample_inguinal_recess(
+				(double)temporary_result.x,
+				(double)temporary_result.y) *
+			silk_geometry_smooth(0.02, 0.24, (double)temporary_result.z) *
+			silk_geometry_smooth(0.006, 0.055, distance));
+	}
+	else
+	{
+		double azimuth = (double)side *
+			(0.5 * SILK_GEOMETRY_PI - theta * (2.0 / 3.0));
+		SilkVec3 center;
+		SilkVec3 around_after;
+		SilkVec3 around_before;
+		SilkVec3 up_after;
+		SilkVec3 up_before;
+		double around_x;
+		double around_y;
+		double around_z;
+		double up_x;
+		double up_y;
+		double up_z;
+		double normal_x;
+		double normal_y;
+		double normal_z;
+		double normal_length;
+
+		if (!silk_geometry_sample_briefs_pelvic_point(
+				profiles, azimuth, height, &center) ||
+			!silk_geometry_sample_briefs_pelvic_point(
+				profiles, azimuth + 0.001, height, &around_after) ||
+			!silk_geometry_sample_briefs_pelvic_point(
+				profiles, azimuth - 0.001, height, &around_before) ||
+			!silk_geometry_sample_briefs_pelvic_point(
+				profiles, azimuth, height + 0.001, &up_after) ||
+			!silk_geometry_sample_briefs_pelvic_point(
+				profiles, azimuth, height - 0.001, &up_before))
+		{
+			return 0;
+		}
+
+		around_x = (double)around_after.x - (double)around_before.x;
+		around_y = (double)around_after.y - (double)around_before.y;
+		around_z = (double)around_after.z - (double)around_before.z;
+		up_x = (double)up_after.x - (double)up_before.x;
+		up_y = (double)up_after.y - (double)up_before.y;
+		up_z = (double)up_after.z - (double)up_before.z;
+		normal_x = around_y * up_z - around_z * up_y;
+		normal_y = around_z * up_x - around_x * up_z;
+		normal_z = around_x * up_y - around_y * up_x;
+		normal_length = hypot(hypot(normal_x, normal_y), normal_z);
+		if (!isfinite(normal_length))
+		{
+			return 0;
+		}
+		if (normal_length > 0.0)
+		{
+			normal_x /= normal_length;
+			normal_y /= normal_length;
+			normal_z /= normal_length;
+		}
+		temporary_result.x = (float)((double)center.x + normal_x * ease);
+		temporary_result.y = (float)((double)center.y + normal_y * ease);
+		temporary_result.z = (float)((double)center.z + normal_z * ease);
+	}
+
+	if (!silk_geometry_valid_point(temporary_result))
+	{
+		return 0;
+	}
+	*result = temporary_result;
+	return 1;
+}
+
 static int silk_geometry_accumulate_mesh_normal(
 	SilkVec3 *normal,
 	double x,
