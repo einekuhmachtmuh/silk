@@ -1,55 +1,61 @@
 # LAST_WORK_REPORT
 
-工作日期：2026-12-16（Asia/Taipei）
+工作日期：2026-12-17（Asia/Taipei）
 Repository／branch：einekuhmachtmuh/silk／native-d3d12-rtx4060-dev
-Source commit：41c11c52744122b36b8171cef0f6c0d5226e1bb5
-Documentation index／TEMP QA commit：148397d610db49e9cdf53f05dcc2ba5f1e8f6a99
-CI run：49741113291（Run #797）
+Source commit：c733bd12ce05fbcf40f081b2a77371fd1de767d6
+Previous user log commit：d829ffa50511869bf69da1c40a0469f46f4d41df
+CI：Run #832／ID 49995053232
 
 ## 1. 工作前核對與 HTML 對照
 
-先閱讀上一份 `docs/LAST_WORK_REPORT.md`，再核對 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、TEMP_WORK_STATUS、NAMING_CONVENTIONS 與 GITHUB_MARKDOWN_LATEX_RULES。Canonical `silk.html` blob 維持 `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`；本次按索引讀取 L39220-L39351 的 stance、thighArch、legCenter、halfDepth、完整 thighSurface 及其下游 legPoint/legSectionPoint，並對照 L39104-L39135 的 curve／smooth 規則與 L39135-L39220 的 halfPelvis/pelvicSurface 依賴。D3D11 foundation 的 geometry source 僅用來交叉檢查公式，沒有複製其實作。
+先讀取上一份 `docs/LAST_WORK_REPORT.md`，再檢查 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、TEMP_WORK_STATUS、NAMING_CONVENTIONS 與 GITHUB_MARKDOWN_LATEX_RULES。Canonical `silk.html` blob 仍為 `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`。本次依索引檢查 `torsoSections`、`torsoSection()`、`glutealFold()`、`pelvicSurface()`（L39150-L39200）、`halfPelvis()`（L39207-L39218）及後續 `thighSurface()` upper merge（L39304-L39351）；也檢查 leg opening／arch／`legPoint()` 接續資料流。D3D11 foundation 僅作公式交叉比對，沒有複製其 source。
 
-## 2. 使用者最新 RTX 4060 log
+## 2. 使用者最新人工 Debug log
 
-Adapter 為 NVIDIA GeForce RTX 4060 Laptop GPU、Feature Level 12_2、Shader Model 6.5，解析度 1440×895，process exit code 0。共有 8 個 600-sample windows 與 1 個 505-sample partial window，合計 5,305 samples。
+`tests/debug.log` 已由使用者在 commit `d829ffa50511869bf69da1c40a0469f46f4d41df` 提交；本次沒有修改或產生該檔。Log 顯示 RTX 4060 Laptop GPU、FL 12_2、SM 6_5、1440×895、`process_exit_code=0`。
 
-Window mean（ms）：6.120、6.173、6.102、6.137、6.149、6.087、6.159、6.119、6.107。以各 window sample count 對已四捨五入 mean 加權，約 6.1285 ms。Window median 範圍 5.974–6.063 ms；p95 範圍 6.708–6.958 ms；p99 範圍 8.289–12.637 ms；max 範圍 12.493–21.738 ms。另有獨立 renderer_init_wall_ms=2113.673。
+3 個完整 600-sample windows 加 1 個 102-sample partial window，共 1,902 samples。依 log 已四捨五入後的各 window mean 加權：
 
-這些是目前 clear／Present 路徑的 host wall-time，包含可能的 fence wait、driver overhead、Present blocking，不是 GPU execution time。frame_loop_wall 與 renderer_draw_wall 非逐筆完全相同。此 log 沒有 executable 路徑及 launch shell，不能證明 portable Release package 已在 MSYS2 外獨立啟動，也不能當成完整場景效能證據。
+- `frame_loop_wall` 約 6.030186 ms；window means 6.065、6.066、5.955、6.057 ms。
+- `renderer_draw_wall` 約 6.029871 ms；window means 6.064、6.066、5.955、6.057 ms。
+- Median 範圍 5.995–6.044 ms；p95 6.473–6.761 ms；p99 6.568–7.238 ms；max 6.986–12.134 ms。
+- `renderer_init_wall_ms=2109.416`，為獨立初始化量測，不計入 samples。
 
-## 3. 本次 source slice
+這些都是 clear／Present bootstrap 的 host QPC wall-time，可能包含 fence wait、driver overhead、Present blocking，不是 GPU execution time。`frame_loop_wall` 與 `renderer_draw_wall` scope 和數值略有差異。此 log 未記錄 executable path、建置來源或啟動 shell，所以不能據此證明 portable Release package 已在 MSYS2 外獨立啟動。
 
-依 `silk.html` L39273-L39303 實作 `silk_geometry_calculate_thigh_surface_base()`，新增 `SilkGeometryPoint`。它使用已完成的 profile／leg centre／half-depth／stance helper，重建 thighSurface 的基礎截面和 patella facet、recess、quadriceps、tibial ridge、thigh plane、tendon、calf heads、hamstrings、popliteal、calf、condyle Gaussian fields。
+## 3. 本次 source slice：pelvicSurface
 
-輸入範圍限制為 `u∈[0,1]`、`height∈[0,2.48]`、side=-1／+1。高度 2.48 以上不回傳 base-only 近似：HTML 在 y>2.48 開始 adductor／halfPelvis inner correction，在 y>2.86 開始 pelvis blend，y>2.96 又有 groin recess。故本 API 的 domain 是目前能不漏掉後續分支而直接等價於完整 HTML thighSurface 的區域。上半部依賴留待下一工作單元。
+依 HTML L39150-L39200 新增 14-row `silk_geometry_torso_sections` 與 `silk_geometry_calculate_pelvic_surface(height,sine,cosine,point)`。
 
-新增 20 個 double-precision oracle 點位，覆蓋左右腿前後內外、knee、calf、upper thigh、seam 及 height 上界，另有 7 個 invalid-input／output reset checks。Tolerance 為 2e-5；獨立重算 20 個 HTML oracle 座標皆與測試預期一致。
+實作保留 torso width/front/back 的 cubic Hermite interpolation 與 endpoint clamp，再依 HTML 公式計算 anterior／posterior weights、gluteal fold、seat／cheek、groove、sacrum、belly、iliac fields。前／後 scalar fields 維持分開加權，沒有簡化成對稱橢圓。函式接受 finite height 與 [-1,1] 的 sine/cosine components；對有效 output pointer 在失敗時先歸零。高度超出 torsoSections 範圍時，profile 欄位 clamp 到端點，但輸出 y 保留輸入高度，與 HTML `pelvicSurface()` 相同。
 
-## 4. UCRT64 CI
+新增 22 個 double-precision oracle 座標 fixtures，涵蓋左右前後、側面、斜向、seat、sacrum、iliac、belly、lumbar 及表格端點／clamp，另新增 6 個 invalid-input／null-output checks。Native float 相對 HTML Number/double 使用 3e-5 座標 tolerance。這些是代表點 fixtures，不構成連續曲面的全域誤差界。
 
-Run #797：  
-https://github.com/einekuhmachtmuh/silk/actions/runs/49741113291
+此 slice **只完成 `pelvicSurface()` primitive**。`halfPelvis()` 的角度分支與前後閉合，以及 `thighSurface()` 的 pelvis blend、medial saddle、adductor join、upper volume、apron／underturn、groin recess 都未完成。
 
-Job ID：153229775676，source commit：`41c11c52744122b36b8171cef0f6c0d5226e1bb5`，conclusion success。原始 job log 明確輸出：
+## 4. Windows UCRT64 CI
+
+[Run #832](https://github.com/einekuhmachtmuh/silk/actions/runs/49995053232)
+
+Job ID：154107588006，source commit：`c733bd12ce05fbcf40f081b2a77371fd1de767d6`，conclusion success。原始 job log 明確輸出：
 
 ```text
-Geometry curve tests passed: 84 checks.
+Geometry curve tests passed: 112 checks.
 ```
 
-Build-script syntax、84 checks、Release GUI package build／verify／upload、instrumented Debug Console package build／verify／upload 全部通過。PE GUI／CUI subsystem checks 通過，未檢出 MinGW／MSYS2 runtime DLL imports。MSYS2 setup 有 terminate-other-programs 與 .profile.pacnew warnings，但不是失敗。
+Build script syntax、112 checks、Release GUI package build／verify／upload、instrumented Debug Console package build／verify／upload 全部通過；PE GUI／CUI subsystem checks 通過，未檢出 MinGW／MSYS2 runtime DLL imports。
 
-- Release artifact：16973025739，38,571 bytes；archive SHA-256 `76861eb0ef25c085b9964269f3a96f1df01ddbe1b2a0f6ad97cba1c136a7319e`。
-- Debug artifact：16971948336，157,098 bytes；archive SHA-256 `eac9441f72de9279748bb0d91738bafe17c68cba1a9c7abe9cbe69a7efd0ff71`。
+- Release artifact：17088591734，39,949 bytes；archive SHA-256 `bea79a06b8737f39fa668935fe477fed67efc48025eeade7ada4e14df52ddb3d`。
+- Debug artifact：17088212271，162,298 bytes；archive SHA-256 `89e521d6b67016edda9d1e191b828cd52508f4fa6dc232e21695d085a8b7f525`。
 
-CI 未啟動 application；未驗證 MSYS2 外執行、RTX scene、GPU timestamps、DRED 或 visual/numerical scene regression。本次沒有在本地執行 UCRT64 compile。
+CI 未啟動 application、未產生 `tests/debug.log`、未測試 GPU scene、visual regression、DRED 或 PIX pass。`tests/debug.log` 是使用者提供的人工執行紀錄。本次沒有在本地 Windows UCRT64 環境或使用者 RTX 4060 主機上人工 compile／launch。
 
-## 5. 文件同步與 QA
+## 5. 文件同步
 
-更新 IMPLEMENT_PLAN.md 的 Phase 1 第三 slice 與最新 runtime gate；更新 IMPLEMENT_DETAIL.md §20.9 最新 runtime log並新增 §20.11；更新 SILK_REF.md §15.2／§15.3 consumer mapping。最後 QA 發現一個 §20.8–§20.10 舊指標，已修正為 §20.8–§20.11。TEMP_WORK_STATUS.txt 已保留本次 source slice、CI 結果、artifact IDs／hashes、QA 修正與下一步恢復資訊。本檔完全重寫，不沿用上一份報告內容。
+更新 IMPLEMENT_PLAN.md 的 runtime gate、Phase 1 第四 slice 與 source inventory；更新 IMPLEMENT_DETAIL.md 的 source inventory、§20.9 最新 user log、§20.4 CI 摘要及新增 §20.12；更新 SILK_REF.md 的 §20.8–§20.12 指標與 §15.4 pelvicSurface 索引；TEMP_WORK_STATUS.txt 已追加 CI 完成資料、artifact hashes、debug.log provenance 與下一步。`LAST_WORK_REPORT.md` 已完整清空並以本次工作重寫。
 
 ## 6. 現況與下一步
 
-目前有 profile interpolation、leg cross-section primitives、thighSurface pre-pelvis base，累計 84 checks 在 Windows UCRT64 通過。尚未完成 halfPelvis／pelvicSurface、thighSurface 上半部 merge、legPoint／legSectionPoint、tightsSupport、tights mesh、renderer scene、HLSL／DXIL／PSO、Picking、camera 與 GPU profiling。Phase 1 gate 仍開啟。
+目前累計 112 checks 在 Windows UCRT64 通過，涵蓋 profile interpolation、leg cross-section primitives、thighSurface pre-pelvis base 與 standalone pelvicSurface primitive。仍沒有完整 `halfPelvis()`、thighSurface upper merge、`legPoint()`／`legSectionPoint()`、tights support／mesh、scene rendering、HLSL／DXIL／PSO、Picking、camera 或 GPU timestamp profiling。Phase 1 gate 仍開啟。
 
-下一工作應先實作 halfPelvis/pelvicSurface 與 thighSurface 上半部 blend 的完整依賴及 fixtures，再進入 legPoint／legSectionPoint 與 tights support；不得把現有 base API 擴充成沒有 upper merge 的假完整函式。
+下一步先依 HTML L39207-L39218 實作 `halfPelvis()` angular branch／closure，再整合 `thighSurface()` upper blend；兩者必須分開建立 fixtures，不得把 standalone pelvicSurface primitive 說成完整 pelvis。
