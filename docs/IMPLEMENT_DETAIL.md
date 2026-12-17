@@ -108,7 +108,7 @@ $$b=0.246+0.0060(120)=0.966$$
 
 ### 2.1 `silk_debug_initialize`
 
-僅在 `SILK_DEBUG` 定義時編譯有效。嘗試 `AttachConsole(ATTACH_PARENT_PROCESS)`，失敗再嘗試 `AllocConsole()`；檢查 CRT stderr 與 Windows console handle。若 CRT `stderr` 已有有效 OS handle，必須保留該 handle；只有 handle 無效且已取得 console 時才以 `freopen("CONOUT$", ...)` 接上 console。不得無條件 freopen，因為這會覆蓋呼叫端透過 shell 設定的 `2>&1`。取得 executable directory 後再決定 log destination：若 `stderr` 已明確重導向到 disk／pipe／非 console character device，直接使用 inherited stderr 並略過 fallback file；否則建立 executable-adjacent `tests/debug.log`。任何 log 開啟失敗都提示實際錯誤並繼續執行，不可因此中止 app。
+僅在 `SILK_DEBUG` 定義時編譯有效。嘗試 `AttachConsole(ATTACH_PARENT_PROCESS)`，失敗再嘗試 `AllocConsole()`；檢查 CRT stderr 與 Windows console handle。若 CRT `stderr` 已有有效 OS handle，必須保留該 handle；只有 handle 無效且已取得 console 時才以 `freopen("CONOUT$", ...)` 接上 console。不得無條件 freopen，因為這會覆蓋呼叫端透過 shell 設定的 `2>&1`。取得 executable directory 後再決定 log destination：若 `stderr` 已明確重導向到 disk file／pipe，直接使用 inherited stderr 並略過 fallback file；否則建立 executable-adjacent `tests/debug.log`。任何 log 開啟失敗都提示實際錯誤並繼續執行，不可因此中止 app。
 
 ### 2.2 `silk_debug_log`、`silk_debug_record_cpu`、`silk_debug_record_gpu`
 
