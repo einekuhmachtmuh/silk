@@ -1,15 +1,14 @@
-
-[     0.000 ms][thread=12208] debug output: inherited stderr redirect detected; skipping console attach to preserve it.
-[53072505.021 ms][thread=12208] debug output: preserving the inherited stderr redirection; fallback tests/debug.log is not opened.
-[53072534.418 ms][thread=12208] D3D11 threading caps: DriverConcurrentCreates=1 DriverCommandLists=0; immediate context remains renderer-thread owned.
-[53072534.483 ms][thread=12208] D3D device ready: Feature Level 11_1, R8G8B8A8_UNORM render target support=0x33fef3f3.
-[53085253.038 ms][thread=12208] window close requested; leaving HWND alive until renderer cleanup.
-[53085253.285 ms][thread=12208] main loop observed shutdown request.
-[53085253.343 ms][thread=12208] shutdown: renderer cleanup begin.
-[53085260.414 ms][thread=12208] shutdown: renderer cleanup complete.
-[53085266.859 ms][thread=12208] window destroyed; posting WM_QUIT.
-[53085295.956 ms][thread=12208] shutdown: writing diagnostic summary.
-[53085296.897 ms][thread=12208] shutdown summary: frames=758, cpu_metrics=2
-[53085297.100 ms][thread=12208] [PERF][CPU] app.message_pump n=759 avg=0.2589 ms min=0.0024 ms max=99.0095 ms total=196.4778 ms
-[53085297.155 ms][thread=12208] [PERF][CPU] renderer.clear_present n=758 avg=16.4657 ms min=0.3043 ms max=17.3914 ms total=12481.0376 ms
-[53085297.202 ms][thread=12208] ----- debug session ended -----
+[     0.000 ms][thread=5316] debug output: inherited stderr redirect detected; skipping console attach to preserve it.
+[54448194.656 ms][thread=5316] debug output: preserving the inherited stderr redirection; fallback tests/debug.log is not opened.
+[54448224.873 ms][thread=5316] D3D11 threading caps: DriverConcurrentCreates=1 DriverCommandLists=0; immediate context remains renderer-thread owned.
+[54448224.933 ms][thread=5316] D3D device ready: Feature Level 11_1, R8G8B8A8_UNORM render target support=0x33fef3f3.
+[54457277.792 ms][thread=5316] window close requested; leaving HWND alive until renderer cleanup.
+[54457278.026 ms][thread=5316] main loop observed shutdown request.
+[54457278.094 ms][thread=5316] shutdown: renderer cleanup begin.
+[54457285.143 ms][thread=5316] shutdown: renderer cleanup complete.
+[54457291.534 ms][thread=5316] window destroyed; posting WM_QUIT.
+[54457323.012 ms][thread=5316] shutdown: writing diagnostic summary.
+[54457323.226 ms][thread=5316] shutdown summary: frames=539, cpu_metrics=2
+[54457323.432 ms][thread=5316] [PERF][CPU] app.message_pump n=540 avg=0.4873 ms min=0.0023 ms max=83.4463 ms total=263.1475 ms
+[54457323.500 ms][thread=5316] [PERF][CPU] renderer.clear_present n=539 avg=16.2174 ms min=0.2315 ms max=19.1191 ms total=8741.1776 ms
+[54457323.544 ms][thread=5316] ----- debug session ended -----
