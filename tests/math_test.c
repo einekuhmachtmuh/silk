@@ -1646,19 +1646,32 @@ static int silk_test_geometry_briefs_mesh(void)
 	SILK_TEST_CHECK(briefs.indices[5] == (uint32_t)stride);
 
 	{
+		const size_t all_panel_index_count = 2u * panel_index_count;
 		const size_t join_vertices_start = 2u * panel_side_vertices;
-		const uint32_t left_top = (uint32_t)(columns);
+		const uint32_t right_panel_base = (uint32_t)panel_side_vertices;
+		const uint32_t left_top = (uint32_t)columns;
 		const uint32_t left_next = (uint32_t)(stride + columns);
 		const uint32_t join_first = (uint32_t)join_vertices_start;
 		const uint32_t join_next = (uint32_t)(join_vertices_start +
 			(SILK_GEOMETRY_PELVIC_SADDLE_COLUMNS - 1u));
 
-		SILK_TEST_CHECK(briefs.indices[panel_index_count] == left_top);
-		SILK_TEST_CHECK(briefs.indices[panel_index_count + 1u] == join_first);
-		SILK_TEST_CHECK(briefs.indices[panel_index_count + 2u] == join_next);
-		SILK_TEST_CHECK(briefs.indices[panel_index_count + 3u] == left_top);
-		SILK_TEST_CHECK(briefs.indices[panel_index_count + 4u] == join_next);
-		SILK_TEST_CHECK(briefs.indices[panel_index_count + 5u] == left_next);
+		SILK_TEST_CHECK(briefs.indices[panel_index_count] == right_panel_base);
+		SILK_TEST_CHECK(briefs.indices[panel_index_count + 1u] ==
+			right_panel_base + (uint32_t)(stride + 1u));
+		SILK_TEST_CHECK(briefs.indices[panel_index_count + 2u] ==
+			right_panel_base + 1u);
+		SILK_TEST_CHECK(briefs.indices[panel_index_count + 3u] == right_panel_base);
+		SILK_TEST_CHECK(briefs.indices[panel_index_count + 4u] ==
+			right_panel_base + (uint32_t)stride);
+		SILK_TEST_CHECK(briefs.indices[panel_index_count + 5u] ==
+			right_panel_base + (uint32_t)(stride + 1u));
+
+		SILK_TEST_CHECK(briefs.indices[all_panel_index_count] == left_top);
+		SILK_TEST_CHECK(briefs.indices[all_panel_index_count + 1u] == join_first);
+		SILK_TEST_CHECK(briefs.indices[all_panel_index_count + 2u] == join_next);
+		SILK_TEST_CHECK(briefs.indices[all_panel_index_count + 3u] == left_top);
+		SILK_TEST_CHECK(briefs.indices[all_panel_index_count + 4u] == join_next);
+		SILK_TEST_CHECK(briefs.indices[all_panel_index_count + 5u] == left_next);
 	}
 
 	SILK_TEST_CHECK(silk_geometry_sample_briefs_surface(
