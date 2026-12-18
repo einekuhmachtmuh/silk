@@ -190,15 +190,13 @@ Hosiery shader 保留原始黑色 dye、denier-derived coverage heuristic、view
 
 ## 10. Camera 與 input
 
-## 10. Camera 與 input
-
 ### 目前已實作的診斷相機控制
 
 - `SilkCamera` 以 unit quaternion 保存 orientation，並快取由 quaternion 旋轉所得的 normalized right／up／forward basis。初始化值維持 focus=(0,2.36,0)、eye-focus radius=7、orthographic view height=3.96、初始 pitch=0.01 rad。
 - `silk_camera_rotate` 以 world-up yaw pre-multiply、camera-local-right pitch post-multiply；兩者均累積於 quaternion，不把 pitch clamp 至有限角，也不以 world-up × forward 重建 right，因此穿越垂直視線時不會因該外積退化而翻轉。
 - `silk_camera_pan` 的每 pixel world scale 為 H/P，沿 camera right/up 平移 focus；方向採用拖曳內容跟隨 pointer 的慣例，不改變 orientation 或 radius。
 - `silk_camera_build_orthographic_mvp` 以同一 basis 建立 row-vector orthographic view/projection matrix，與 `solid.hlsl` 的 `row_major`／`mul(position,mvp)` 契約一致。`renderer.c` 每 frame 使用 `SilkApp.camera`，不再使用獨立的固定 MVP。
-- Win32 已接上左鍵拖曳旋轉、右鍵拖曳 pan、mouse capture、capture loss／cancel／focus loss／application deactivation 清理；禁用 context menu，Escape 關閉視窗。WndProc 只更新 camera/input state，不建立 mesh 或呼叫 D3D draw。
+- Win32 已接上左鍵拖曳旋轉、右鍵拖曳 pan、`WM_MOUSEWHEEL` 游標錨定 zoom、mouse capture 與 gesture cleanup；禁用 context menu，Escape 關閉視窗。WndProc 不建立 mesh 或呼叫 D3D draw。
 - **目前功能邊界：**`silk_renderer_pick_surface` 尚未實作，故目前左鍵在模型上或背景上拖曳都會旋轉。這只是為了立即檢查 rest geometry 的臨時控制；不得視為已符合正式左鍵 hit-testing 契約。
 
 ### 正式左鍵 hit-testing（尚待實作）
@@ -206,7 +204,12 @@ Hosiery shader 保留原始黑色 dye、denier-derived coverage heuristic、view
 - pointer down 轉 NDC，對當前可見的 skin、briefs、saddle、skirt、hem、waistband、hosiery surfaces 取得 nearest hit。
 - nearest hit 是普通 hosiery／rise hosiery 時，分別建立 leg patch／rise patch，記錄 barycentric 對應與 camera-facing drag plane；其他任何前景 surface 都必須 BLOCKED，不能穿透拾取後方絲襪。
 - 只有完全沒有 scene hit 才進入 camera orbit。布料 drag、orbit、pan 必須互斥；release、pointer cancel、lost capture、focus loss、window deactivation 進入一致的 settling／release transition。
-- 目前尚無 zoom UI；後續若加入 zoom，須同步更新 orthographic span、near/far、bounds、MVP 與 pick ray，不能只改 projection。
+- `WM_MOUSEWHEEL` 更新 `zoom_factor`（1–8）及 orthographic span `overview_height / zoom_factor`，並以游標下的 camera view-plane point 錨定焦點；eye-focus `distance` 與 orientation 不變。MVP 由同一 zoom state 更新。因 nearest-hit picker 尚不存在，anchor 暫以穿過 focus 的 view plane 估算；未來 picker 完成後，才可比照 HTML 改用可見場景 hit 作 anchor。
+
+### 滾輪 zoom
+
+- `WM_MOUSEWHEEL` 只在沒有其他 camera／pointer gesture 時處理；Win32 screen point 先轉 client point，離開 client area 時忽略。
+- wheel `zDelta` 採 exponential curve，倍率限制 1–8；每次 zoom 以目前游標下的 view-plane point 保持 anchor，並同步影響 pan 的 H/P 尺度及 orthographic MVP。`distance=7` 是 eye-focus 半徑，不是 orthographic zoom 參數。
 
 ### 右鍵 pan
 
