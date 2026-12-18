@@ -1,6 +1,7 @@
 #include "geometry.h"
 #include "silk_math.h"
 #include "profile.h"
+#include "skirt.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -2213,6 +2214,203 @@ static int silk_test_geometry_rise_stitch_graph(void)
 	return 1;
 }
 
+
+static int silk_test_skirt_collision_hull(void)
+{
+	SilkProfileSet profiles = {0};
+	SilkArchOffsetLookup arch_offsets = {0};
+	const SilkVec3 briefs_positions[3] = {
+		{-0.78f, 3.45f, -0.44f},
+		{0.78f, 3.45f, -0.44f},
+		{0.0f, 4.39f, 0.72f}
+	};
+	const SilkVec3 left_positions[3] = {
+		{-0.92f, 3.45f, -0.30f},
+		{-0.18f, 3.45f, -0.36f},
+		{-0.55f, 4.39f, 0.46f}
+	};
+	const SilkVec3 right_positions[3] = {
+		{0.18f, 3.45f, -0.36f},
+		{0.92f, 3.45f, -0.30f},
+		{0.55f, 4.39f, 0.46f}
+	};
+	const uint32_t indices[3] = {0u, 1u, 2u};
+	uint32_t invalid_indices[3] = {0u, 1u, 9u};
+	SilkGeometryMesh briefs = {0};
+	SilkGeometryMesh invalid_briefs = {0};
+	SilkStockingMesh left_stocking = {0};
+	SilkStockingMesh right_stocking = {0};
+	SilkSkirtCollisionHull hull = {0};
+	SilkSkirtCollisionHull failed_hull = {0};
+	SilkSkirtCollisionHull occupied_hull = {0};
+	const size_t sample_row = 72u;
+	const size_t sample_offset =
+		sample_row * (size_t)SILK_SKIRT_HULL_STRIDE;
+	const double height_step =
+		((double)SILK_SKIRT_HULL_MAX_Y - (double)SILK_SKIRT_HULL_MIN_Y) /
+		(double)SILK_SKIRT_HULL_ROWS;
+	const float sample_y = (float)((double)SILK_SKIRT_HULL_MIN_Y +
+		height_step * (double)sample_row);
+	float collision_sample_before = -1.0f;
+	float pattern_sample = -1.0f;
+	float collision_sample_after = -1.0f;
+	float collision_sample_cleared = -1.0f;
+	float untouched_sample = -1.0f;
+	float sentinel = -123.0f;
+	float deposit_radius;
+	size_t row;
+	size_t column;
+
+	SILK_TEST_CHECK(silk_profile_initialize(&profiles));
+	SILK_TEST_CHECK(silk_geometry_prepare_arch_offsets(&profiles, &arch_offsets));
+
+	briefs.positions = (SilkVec3 *)briefs_positions;
+	briefs.indices = (uint32_t *)indices;
+	briefs.vertex_count = 3u;
+	briefs.index_count = 3u;
+	briefs.side = 0;
+
+	left_stocking.rest_positions = (SilkVec3 *)left_positions;
+	left_stocking.indices = (uint32_t *)indices;
+	left_stocking.vertex_count = 3u;
+	left_stocking.index_count = 3u;
+	left_stocking.side = -1;
+
+	right_stocking.rest_positions = (SilkVec3 *)right_positions;
+	right_stocking.indices = (uint32_t *)indices;
+	right_stocking.vertex_count = 3u;
+	right_stocking.index_count = 3u;
+	right_stocking.side = 1;
+
+	SILK_TEST_CHECK(silk_skirt_build_collision_hull(
+		&profiles, &arch_offsets, &briefs,
+		&left_stocking, &right_stocking, &hull));
+	SILK_TEST_CHECK(hull.initialized == 1);
+	SILK_TEST_CHECK(hull.sample_count == (size_t)SILK_SKIRT_HULL_SAMPLE_COUNT);
+	SILK_TEST_CHECK(hull.radii != NULL && hull.hanging != NULL && hull.contact != NULL);
+	SILK_TEST_CHECK(hull.center_z == SILK_SKIRT_HULL_CENTER_Z);
+
+	for (row = 0u; row <= (size_t)SILK_SKIRT_HULL_ROWS; ++row)
+	{
+		const size_t row_offset = row * (size_t)SILK_SKIRT_HULL_STRIDE;
+
+		SILK_TEST_CHECK(hull.radii[row_offset] ==
+			hull.radii[row_offset + (size_t)SILK_SKIRT_HULL_COLUMNS]);
+		SILK_TEST_CHECK(hull.hanging[row_offset] ==
+			hull.hanging[row_offset + (size_t)SILK_SKIRT_HULL_COLUMNS]);
+		SILK_TEST_CHECK(hull.contact[row_offset] ==
+			hull.contact[row_offset + (size_t)SILK_SKIRT_HULL_COLUMNS]);
+
+		for (column = 0u; column <= (size_t)SILK_SKIRT_HULL_COLUMNS; ++column)
+		{
+			const size_t offset = row_offset + column;
+
+			SILK_TEST_CHECK(silk_math_is_finite_float(hull.radii[offset]));
+			SILK_TEST_CHECK(hull.radii[offset] > 0.0f);
+			SILK_TEST_CHECK(silk_math_is_finite_float(hull.hanging[offset]));
+			SILK_TEST_CHECK(hull.hanging[offset] >= hull.radii[offset]);
+			SILK_TEST_CHECK(hull.contact[offset] == 0.0f);
+
+			if (row < (size_t)SILK_SKIRT_HULL_ROWS)
+			{
+				const double angle = (double)column *
+					6.283185307179586476925286766559 /
+					(double)SILK_SKIRT_HULL_COLUMNS;
+				const double slope = 0.052 + 0.036 * fabs(sin(angle));
+				const double expected = fmax(
+					(double)hull.radii[offset],
+					(double)hull.hanging[offset + (size_t)SILK_SKIRT_HULL_STRIDE] +
+						slope * height_step);
+
+				SILK_TEST_CHECK(silk_test_near(
+					hull.hanging[offset], (float)expected, 2.0e-6f));
+			}
+		}
+	}
+
+	SILK_TEST_CHECK(silk_skirt_sample_collision_hull(
+		&hull, 0.0f, sample_y,
+		SILK_SKIRT_HULL_CENTER_Z + hull.radii[sample_offset],
+		0, &collision_sample_before));
+	SILK_TEST_CHECK(silk_test_near(
+		collision_sample_before, hull.radii[sample_offset], 3.0e-4f));
+	SILK_TEST_CHECK(silk_skirt_sample_collision_hull(
+		&hull, 0.0f, sample_y,
+		SILK_SKIRT_HULL_CENTER_Z + hull.radii[sample_offset],
+		1, &pattern_sample));
+	SILK_TEST_CHECK(silk_test_near(
+		pattern_sample, hull.hanging[sample_offset], 3.0e-4f));
+
+	SILK_TEST_CHECK(silk_skirt_sample_collision_hull(
+		&hull, 0.0f, SILK_SKIRT_HULL_MIN_Y - 10.0f,
+		SILK_SKIRT_HULL_CENTER_Z + hull.radii[0u],
+		0, &untouched_sample));
+	SILK_TEST_CHECK(silk_test_near(untouched_sample, hull.radii[0u], 3.0e-4f));
+
+	SILK_TEST_CHECK(silk_skirt_deposit_collision_contact(
+		&hull, 0.0f, sample_y, SILK_SKIRT_HULL_CENTER_Z));
+	SILK_TEST_CHECK(silk_skirt_sample_collision_hull(
+		&hull, 0.0f, sample_y,
+		SILK_SKIRT_HULL_CENTER_Z + hull.radii[sample_offset],
+		0, &untouched_sample));
+	SILK_TEST_CHECK(silk_test_near(
+		untouched_sample, collision_sample_before, 3.0e-4f));
+
+	deposit_radius = hull.radii[sample_offset] + 0.08f;
+	SILK_TEST_CHECK(silk_skirt_deposit_collision_contact(
+		&hull, 0.0f, sample_y, SILK_SKIRT_HULL_CENTER_Z + deposit_radius));
+	SILK_TEST_CHECK(hull.contact[sample_offset] > 0.0f);
+	SILK_TEST_CHECK(hull.contact[sample_offset] ==
+		hull.contact[sample_offset + (size_t)SILK_SKIRT_HULL_COLUMNS]);
+	SILK_TEST_CHECK(silk_skirt_sample_collision_hull(
+		&hull, 0.0f, sample_y,
+		SILK_SKIRT_HULL_CENTER_Z + deposit_radius,
+		0, &collision_sample_after));
+	SILK_TEST_CHECK(collision_sample_after > collision_sample_before);
+	SILK_TEST_CHECK(silk_skirt_deposit_collision_contact(
+		&hull, 0.0f, SILK_SKIRT_HULL_MIN_Y - 0.01f, 0.0f));
+	SILK_TEST_CHECK(silk_skirt_deposit_collision_contact(
+		&hull, 0.0f, SILK_SKIRT_HULL_MAX_Y + 0.01f, 0.0f));
+
+	SILK_TEST_CHECK(silk_skirt_clear_collision_contact(&hull));
+	SILK_TEST_CHECK(hull.contact[sample_offset] == 0.0f);
+	SILK_TEST_CHECK(silk_skirt_sample_collision_hull(
+		&hull, 0.0f, sample_y,
+		SILK_SKIRT_HULL_CENTER_Z + deposit_radius,
+		0, &collision_sample_cleared));
+	SILK_TEST_CHECK(silk_test_near(
+		collision_sample_cleared, collision_sample_before, 3.0e-4f));
+	SILK_TEST_CHECK(!silk_skirt_sample_collision_hull(
+		&hull, NAN, sample_y, SILK_SKIRT_HULL_CENTER_Z, 0, &sentinel));
+	SILK_TEST_CHECK(sentinel == -123.0f);
+
+	invalid_briefs = briefs;
+	invalid_briefs.indices = invalid_indices;
+	SILK_TEST_CHECK(!silk_skirt_build_collision_hull(
+		&profiles, &arch_offsets, &invalid_briefs,
+		&left_stocking, &right_stocking, &failed_hull));
+	SILK_TEST_CHECK(failed_hull.radii == NULL &&
+		failed_hull.hanging == NULL && failed_hull.contact == NULL &&
+		failed_hull.sample_count == 0u && failed_hull.initialized == 0);
+
+	occupied_hull.initialized = 1;
+	SILK_TEST_CHECK(!silk_skirt_build_collision_hull(
+		&profiles, &arch_offsets, &briefs,
+		&left_stocking, &right_stocking, &occupied_hull));
+	SILK_TEST_CHECK(occupied_hull.initialized == 1);
+	occupied_hull.initialized = 0;
+
+	silk_skirt_destroy_collision_hull(&hull);
+	silk_skirt_destroy_collision_hull(&hull);
+	silk_skirt_destroy_collision_hull(&failed_hull);
+	silk_skirt_destroy_collision_hull(&occupied_hull);
+	silk_skirt_destroy_collision_hull(NULL);
+	SILK_TEST_CHECK(hull.radii == NULL && hull.hanging == NULL &&
+		hull.contact == NULL && hull.sample_count == 0u &&
+		hull.center_z == 0.0f && hull.initialized == 0);
+	return 1;
+}
+
 int main(void)
 {
 	if (!silk_test_math_scalar_primitives() ||
@@ -2231,9 +2429,10 @@ int main(void)
 		!silk_test_geometry_pelvic_saddle_mesh() ||
 		!silk_test_geometry_briefs_surface() ||
 		!silk_test_geometry_briefs_mesh() ||
-		!silk_test_geometry_rise_stitch_graph())
+		!silk_test_geometry_rise_stitch_graph() ||
+		!silk_test_skirt_collision_hull())
 		return 1;
 
-	printf("math/profile/geometry tests passed: %u assertions\n", silk_test_assertion_count);
+	printf("math/profile/geometry/skirt tests passed: %u assertions\n", silk_test_assertion_count);
 	return 0;
 }
