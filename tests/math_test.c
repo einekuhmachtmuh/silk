@@ -3592,6 +3592,51 @@ static int silk_test_scene_geometry_owner(void)
 		&scene.skirt_rest_geometry);
 	SILK_TEST_CHECK(!silk_scene_validate_geometry(&malformed));
 
+	/*
+	 * Material-input validation accepts the builder's unit-or-zero direction
+	 * attributes and normalized UV domain, but rejects corrupted data.
+	 */
+	{
+		float saved_uv = scene.stockings[0].uvs[0];
+		scene.stockings[0].uvs[0] = -0.01f;
+		malformed = scene;
+		{
+			int validation_result = silk_scene_validate_geometry(&malformed);
+			scene.stockings[0].uvs[0] = saved_uv;
+			SILK_TEST_CHECK(!validation_result);
+		}
+	}
+	{
+		SilkVec3 saved_wale = scene.stockings[0].rest_wale[0];
+		scene.stockings[0].rest_wale[0].x = 2.0f;
+		malformed = scene;
+		{
+			int validation_result = silk_scene_validate_geometry(&malformed);
+			scene.stockings[0].rest_wale[0] = saved_wale;
+			SILK_TEST_CHECK(!validation_result);
+		}
+	}
+	{
+		SilkVec3 saved_normal = scene.stockings[0].rest_normals[0];
+		scene.stockings[0].rest_normals[0].x = 0.5f;
+		malformed = scene;
+		{
+			int validation_result = silk_scene_validate_geometry(&malformed);
+			scene.stockings[0].rest_normals[0] = saved_normal;
+			SILK_TEST_CHECK(!validation_result);
+		}
+	}
+	{
+		float saved_stretch = scene.stockings[0].stretch[0];
+		scene.stockings[0].stretch[0] = -0.01f;
+		malformed = scene;
+		{
+			int validation_result = silk_scene_validate_geometry(&malformed);
+			scene.stockings[0].stretch[0] = saved_stretch;
+			SILK_TEST_CHECK(!validation_result);
+		}
+	}
+
 	/* A non-empty destination must be rejected without being overwritten. */
 	occupied.initialized = 1;
 	SILK_TEST_CHECK(!silk_scene_build_geometry(&occupied));
