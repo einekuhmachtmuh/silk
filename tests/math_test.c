@@ -2220,9 +2220,9 @@ static int silk_test_skirt_collision_hull(void)
 	SilkProfileSet profiles = {0};
 	SilkArchOffsetLookup arch_offsets = {0};
 	const SilkVec3 briefs_positions[3] = {
-		{-0.78f, 3.45f, -0.44f},
-		{0.78f, 3.45f, -0.44f},
-		{0.0f, 4.39f, 0.72f}
+		{-4.0f, 3.45f, 2.452f},
+		{4.0f, 3.45f, 2.452f},
+		{0.0f, 4.39f, 2.452f}
 	};
 	const SilkVec3 left_positions[3] = {
 		{-0.92f, 3.45f, -0.30f},
@@ -2289,6 +2289,7 @@ static int silk_test_skirt_collision_hull(void)
 	SILK_TEST_CHECK(hull.sample_count == (size_t)SILK_SKIRT_HULL_SAMPLE_COUNT);
 	SILK_TEST_CHECK(hull.radii != NULL && hull.hanging != NULL && hull.contact != NULL);
 	SILK_TEST_CHECK(hull.center_z == SILK_SKIRT_HULL_CENTER_Z);
+	SILK_TEST_CHECK(hull.radii[120u * (size_t)SILK_SKIRT_HULL_STRIDE] > 2.49f);
 
 	for (row = 0u; row <= (size_t)SILK_SKIRT_HULL_ROWS; ++row)
 	{
