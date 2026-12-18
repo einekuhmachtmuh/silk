@@ -502,7 +502,6 @@ int silk_geometry_sample_adductor_width(
 
 /* silk.html: (navelHeight - 0.149) - 0.023. */
 #define SILK_GEOMETRY_TIGHTS_TOP 4.015
-#define SILK_GEOMETRY_TORSO_HEIGHT 3.92
 #define SILK_GEOMETRY_MERGED_PELVIS 3.68
 #define SILK_GEOMETRY_ARCH_CENTER_Y 3.55
 #define SILK_GEOMETRY_ARCH_CENTER_Z (-0.035)
@@ -4722,7 +4721,6 @@ int silk_geometry_build_briefs_mesh(
 				SilkVec3 right_point;
 				uint32_t left_vertex;
 				uint32_t right_vertex;
-//				size_t across_index;
 
 				if (!silk_geometry_sample_leg_cut_height(
 						&leg_opening, theta, &lower) ||
