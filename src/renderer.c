@@ -190,6 +190,8 @@ static int silk_renderer_read_shader_blob(
 	void **result_data,
 	SIZE_T *result_size)
 {
+	wchar_t absolute_path[32768];
+	DWORD path_length;
 	HANDLE file_handle;
 	LARGE_INTEGER file_size;
 	void *data;
@@ -203,8 +205,16 @@ static int silk_renderer_read_shader_blob(
 
 	*result_data = NULL;
 	*result_size = 0u;
+	path_length = GetFullPathNameW(path, (DWORD)(sizeof(absolute_path) / sizeof(absolute_path[0])), absolute_path, NULL);
+	if (path_length == 0u || path_length >= (DWORD)(sizeof(absolute_path) / sizeof(absolute_path[0])))
+	{
+		DWORD error_code = path_length == 0u ? GetLastError() : ERROR_INSUFFICIENT_BUFFER;
+		silk_debug_report_failure("GetFullPathNameW(shader CSO)", HRESULT_FROM_WIN32(error_code), error_code);
+		return 0;
+	}
+	SILK_DEBUG_LOG("shader CSO resolved path: %ls\n", absolute_path);
 	file_handle = CreateFileW(
-		path,
+		absolute_path,
 		GENERIC_READ,
 		FILE_SHARE_READ,
 		NULL,
@@ -267,6 +277,7 @@ static int silk_renderer_create_solid_pipeline(SilkRenderer *renderer)
 	D3D11_INPUT_ELEMENT_DESC input_elements[2];
 	D3D11_BUFFER_DESC buffer_description;
 	D3D11_RASTERIZER_DESC rasterizer_description;
+	D3D11_BLEND_DESC blend_description;
 	D3D11_DEPTH_STENCIL_DESC depth_description;
 	HRESULT hresult;
 	int success = 0;
@@ -361,6 +372,18 @@ static int silk_renderer_create_solid_pipeline(SilkRenderer *renderer)
 	}
 
 	ZeroMemory(&depth_description, sizeof(depth_description));
+	ZeroMemory(&blend_description, sizeof(blend_description));
+	blend_description.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+	hresult = ID3D11Device1_CreateBlendState(
+		renderer->device,
+		&blend_description,
+		&renderer->solid_blend_state);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateBlendState(solid diagnostic pass)", hresult);
+		goto cleanup;
+	}
+
 	depth_description.DepthEnable = TRUE;
 	depth_description.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
 	depth_description.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
@@ -800,6 +823,7 @@ int silk_renderer_draw_frame(SilkRenderer *renderer)
 		!renderer->initialized ||
 		renderer->render_target_view == NULL ||
 		renderer->depth_stencil_view == NULL ||
+		renderer->solid_blend_state == NULL ||
 		renderer->solid_vertex_shader == NULL ||
 		renderer->solid_pixel_shader == NULL ||
 		renderer->solid_input_layout == NULL ||
@@ -824,6 +848,7 @@ int silk_renderer_draw_frame(SilkRenderer *renderer)
 	ID3D11DeviceContext1_RSSetViewports(renderer->context, 1u, &viewport);
 	ID3D11DeviceContext1_RSSetState(renderer->context, renderer->solid_rasterizer_state);
 	ID3D11DeviceContext1_OMSetDepthStencilState(renderer->context, renderer->solid_depth_state, 0u);
+	ID3D11DeviceContext1_OMSetBlendState(renderer->context, renderer->solid_blend_state, NULL, 0xffffffffu);
 	ID3D11DeviceContext1_IASetInputLayout(renderer->context, renderer->solid_input_layout);
 	ID3D11DeviceContext1_IASetPrimitiveTopology(renderer->context, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 	ID3D11DeviceContext1_VSSetShader(renderer->context, renderer->solid_vertex_shader, NULL, 0u);
@@ -914,6 +939,8 @@ void silk_renderer_destroy(SilkRenderer *renderer)
 
 	if (renderer->solid_depth_state != NULL)
 		ID3D11DepthStencilState_Release(renderer->solid_depth_state);
+	if (renderer->solid_blend_state != NULL)
+		ID3D11BlendState_Release(renderer->solid_blend_state);
 	if (renderer->solid_rasterizer_state != NULL)
 		ID3D11RasterizerState_Release(renderer->solid_rasterizer_state);
 	if (renderer->solid_constants != NULL)

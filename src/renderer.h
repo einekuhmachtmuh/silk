@@ -34,6 +34,7 @@ typedef struct SilkRenderer
 	ID3D11InputLayout *solid_input_layout;
 	ID3D11Buffer *solid_constants;
 	ID3D11RasterizerState *solid_rasterizer_state;
+	ID3D11BlendState *solid_blend_state;
 	ID3D11DepthStencilState *solid_depth_state;
 	SilkRendererDebugMesh debug_meshes[SILK_RENDERER_DEBUG_MESH_COUNT];
 	HWND window;

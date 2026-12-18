@@ -43,10 +43,10 @@ $(BUILD_DIR)/shader:
 	mkdir -p $@
 
 $(BUILD_DIR)/shader/solid_vs.cso: $(SHADER_SOURCE) | $(BUILD_DIR)/shader
-	$(FXC) /nologo /T vs_5_0 /E solid_vs_main /Fo $@ $<
+	"$(FXC)" /nologo /T vs_5_0 /E solid_vs_main /Fo $@ $<
 
 $(BUILD_DIR)/shader/solid_ps.cso: $(SHADER_SOURCE) | $(BUILD_DIR)/shader
-	$(FXC) /nologo /T ps_5_0 /E solid_ps_main /Fo $@ $<
+	"$(FXC)" /nologo /T ps_5_0 /E solid_ps_main /Fo $@ $<
 
 $(BUILD_DIR)/%.o: src/%.c $(HEADERS) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(DEBUG_CPPFLAGS) $(CFLAGS) $(DEBUG_CFLAGS) -MMD -MP -MF $(BUILD_DIR)/$*.d -c $< -o $@
