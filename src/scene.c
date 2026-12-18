@@ -30,6 +30,16 @@ static int silk_scene_mesh_is_empty(const SilkGeometryMesh *mesh)
 		mesh->index_count == 0u;
 }
 
+static int silk_scene_torso_geometry_is_empty(const SilkTorsoGeometry *torso)
+{
+	return torso != NULL &&
+		torso->initialized == 0 &&
+		silk_scene_mesh_is_empty(&torso->yoke) &&
+		silk_scene_mesh_is_empty(&torso->abdomen) &&
+		torso->height_above_band == NULL &&
+		torso->height_above_band_count == 0u;
+}
+
 static int silk_scene_stocking_is_empty(const SilkStockingMesh *mesh)
 {
 	return mesh != NULL &&
@@ -125,6 +135,7 @@ static int silk_scene_geometry_is_empty(const SilkSceneGeometry *scene)
 		scene->profiles.initialized != 0 ||
 		scene->arch_offsets.initialized != 0 ||
 		scene->tights_course_map.initialized != 0 ||
+		!silk_scene_torso_geometry_is_empty(&scene->torso) ||
 		!silk_scene_rise_graph_is_empty(&scene->rise_stitches) ||
 		!silk_scene_mesh_is_empty(&scene->pelvic_saddle) ||
 		!silk_scene_mesh_is_empty(&scene->briefs) ||
@@ -179,6 +190,42 @@ static int silk_scene_validate_mesh(
 
 	for (index = 0u; index < mesh->index_count; ++index)
 		if ((size_t)mesh->indices[index] >= mesh->vertex_count)
+			return 0;
+
+	return 1;
+}
+
+static int silk_scene_validate_torso_geometry(const SilkTorsoGeometry *torso)
+{
+	size_t index;
+
+	if (torso == NULL ||
+		torso->initialized != 1 ||
+		torso->height_above_band == NULL ||
+		torso->height_above_band_count !=
+			(size_t)SILK_GEOMETRY_ABDOMEN_VERTEX_COUNT ||
+		torso->yoke.side != 0 ||
+		torso->yoke.vertex_count !=
+			(size_t)SILK_GEOMETRY_TORSO_YOKE_VERTEX_COUNT ||
+		torso->yoke.index_count !=
+			(size_t)SILK_GEOMETRY_TORSO_YOKE_INDEX_COUNT ||
+		torso->abdomen.side != 0 ||
+		torso->abdomen.vertex_count !=
+			(size_t)SILK_GEOMETRY_ABDOMEN_VERTEX_COUNT ||
+		torso->abdomen.index_count !=
+			(size_t)SILK_GEOMETRY_ABDOMEN_INDEX_COUNT ||
+		!silk_scene_validate_mesh(
+			&torso->yoke, 0,
+			(size_t)SILK_GEOMETRY_TORSO_YOKE_VERTEX_COUNT,
+			(size_t)SILK_GEOMETRY_TORSO_YOKE_INDEX_COUNT) ||
+		!silk_scene_validate_mesh(
+			&torso->abdomen, 0,
+			(size_t)SILK_GEOMETRY_ABDOMEN_VERTEX_COUNT,
+			(size_t)SILK_GEOMETRY_ABDOMEN_INDEX_COUNT))
+		return 0;
+
+	for (index = 0u; index < torso->height_above_band_count; ++index)
+		if (!silk_scene_is_finite_float(torso->height_above_band[index]))
 			return 0;
 
 	return 1;
@@ -544,6 +591,9 @@ int silk_scene_validate_geometry(const SilkSceneGeometry *scene)
 		scene->tights_course_map.initialized != 1)
 		return 0;
 
+	if (!silk_scene_validate_torso_geometry(&scene->torso))
+		return 0;
+
 	if (!silk_scene_validate_mesh(
 			&scene->leg_skin[0], -1,
 			(size_t)SILK_GEOMETRY_LEG_GRID_VERTEX_COUNT,
@@ -589,6 +639,7 @@ void silk_scene_destroy_geometry(SilkSceneGeometry *scene)
 	silk_geometry_destroy_stocking_mesh(&scene->stockings[1]);
 	silk_geometry_destroy_mesh(&scene->leg_skin[0]);
 	silk_geometry_destroy_mesh(&scene->leg_skin[1]);
+	silk_geometry_destroy_torso_geometry(&scene->torso);
 
 	memset(scene, 0, sizeof(*scene));
 }
@@ -605,7 +656,9 @@ int silk_scene_build_geometry(SilkSceneGeometry *result)
 	if (!silk_profile_initialize(&temporary.profiles) ||
 		!silk_geometry_prepare_arch_offsets(
 			&temporary.profiles, &temporary.arch_offsets) ||
-		!silk_geometry_prepare_tights_course_map(&temporary.tights_course_map))
+		!silk_geometry_prepare_tights_course_map(&temporary.tights_course_map) ||
+		!silk_geometry_build_torso_geometry(
+			&temporary.profiles, &temporary.torso))
 		goto failure;
 
 	/* First build independent side charts and their source-mapped hosiery. */
