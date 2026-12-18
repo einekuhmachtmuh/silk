@@ -353,7 +353,7 @@ Laplanche、Drean、Convert 與 Schacher 的研究 *New method to measure compre
 | T_v (%) | 21.5 | 23.0 | 26.7 | 28.8 | 34.3 |
 | CV (%) | 1.3 | 1.7 | 0.9 | 1.0 | 1.5 |
 
-五款樣本的專家視覺排序與此 T_v 排序一致。這支持把穿著伸長、紗線結構及底層腿部的综合色度共同納入評估，而不是只調整 denier 或單一高光係數。
+五款樣本的專家視覺排序與此 T_v 排序一致。這支持把穿著伸長、紗線結構及底層腿部的綜合色度共同納入評估，而不是只調整 denier 或單一高光係數。
 
 **不能把 T_v 當成物理透射率。** 這個程序量到的是特定腿模、背條、照明及儀器幾何下的反射色度比值；它不是穿過織物的光譜 transmitted flux、BTDF、孔隙率、coverage fraction 或 shader alpha。論文本身也區分另一種以拉伸試樣及 spectrophotometer 量測 transmitted luminous flux 的方法。兩者回答的問題不同，不應合併為單一參數。
 
@@ -362,6 +362,26 @@ Laplanche、Drean、Convert 與 Schacher 的研究 *New method to measure compre
 - 應記錄 stitch／inlaid yarn count、needle count、course／wale density、縱橫伸長及樣本位置；不要只記產品包裝上的 denier。
 - 五款 class II 壓力襪的結構數據與 T_v 只可作量測方法及變因範例；不得直接指定本專案的 alpha、透射率、孔隙率、DPF、IOR 或 roughness。
 - 若需要 shader 的物理透射參數，仍須對目標黑色 120D 褲襪另作光譜透射／反射量測，並記錄伸長、光源、觀測角及底層材料。
+
+### 6.11 壓力襪紗線結構與伸長力學：Lozo et al. (2022)
+
+Lozo、Penava、Lovričević 與 Vrljičak 的研究 *The Structure and Compression of Medical Compression Stockings*，刊於 *Materials*, 15(1), 353（2022-01-04），DOI 10.3390/ma15010353。出版者頁面列出作者、日期、卷期及文章編號；MDPI 的正式 Editorial Process 說明一般期刊稿件須收集至少兩份 peer-review reports，而 Materials 屬 MDPI 期刊。本文依其期刊審查制度列為 peer-reviewed 研究。
+
+此研究比較醫療用 moderate- 與 high-compression pantyhose，重點是針織結構、紗線伸長／斷裂及穿著在木製腿模時的壓縮。論文沒有明確報告褲襪顏色，也不是本專案的時尚黑色 120D 樣本；因此只能作為可量測的 yarn／knit mechanics 參考，不能作為黑色光學材質證據。
+
+對 moderate-compression pantyhose，作者描述 420-needle hosiery machine 與 1+1 plain inlaid structure。兩種 double-covered elastane yarn 的名目線密度分別為：
+- **52 dtex ground yarn**：形成每針線圈；無 preload 的斷裂伸長為 364 ± 43%，可恢復／彈性變形區間為 140%。
+- **232 dtex inlaid yarn**：不形成線圈，而以彎折 weft 路徑跨越相鄰 loop；無 preload 的斷裂伸長為 251 ± 28%，彈性變形區間為 120%。
+
+作者指出 double-covered yarn 的 core 為 elastane、cover 為 nylon PA 6.6；文中所述該類紗線比例約為 70% elastane／30% PA 6.6。該 moderate-compression 褲襪腿部上方的 knitted fabric 在不同腿模與腿段的伸長也不同；例如 M7 木製腿模由踝部至 crotch 的伸長約 47% 至 127%，M9 約 60% 至 145%，M11 約 73% 至 164%。這些是該醫療襪及指定腿模的條件值，不是可直接套用於本專案的伸長分布。
+
+該研究另分析 high-compression pantyhose：以 **120 dtex** ground yarn 形成每一 course 的 loop，並以 **700 dtex** double-covered yarn 作 inlaid weft；420 needles、E28 circular knitting construction。請特別注意：120 dtex = 108 denier，而本專案 120D = 133.333 dtex。兩者不可因數字同為 120 而視為相同線密度。此 high-compression sample 的結構也不等同於 120D fashion tights。
+
+對本專案的可用結論：
+- 材質資料結構應分開保存 ground／stitch yarn 與 inlaid yarn 的 linear density、construction、filament material、knit gauge、course／wale density 與穿著伸長；不能把整件褲襪壓成單一 denier 參數。
+- Yarn tensile elongation、knitted-fabric elongation 與 hosiery-on-leg elongation 是不同量；不能互相替代，也不能把斷裂伸長當成日常穿著伸長。
+- 52／232 dtex 與 120／700 dtex 是醫療壓力襪的研究樣本數據，不應直接填入黑色 120D 專案設定。它們可以作為日後索取供應商規格、拆紗測量與 tensile testing 時的欄位／方法參照。
+- 本研究未提供黑色樣品的光譜反射、可見光透射、黑色染料吸收或 BRDF／BTDF；它不能補足黑色 120D 的光學參數缺口。
 
 ## 7. 建議的材質模型與分階段實作
 
@@ -377,7 +397,7 @@ Laplanche、Drean、Convert 與 Schacher 的研究 *New method to measure compre
 
 商品照片只能當視覺目標，不是校準過的 BRDF／BTDF 測量。
 
-對可取得的黑色實物樣本，可另採用 Laplanche 等人的穿著式色度比較程序：在固定腿模與位置分別使用黑／白背條、D65 illuminant、specular-included 測量，並保留樣本伸長狀態與重複量測紀錄。其 T_v=L_b*/L_w* 是相對反射亮度指標，適合樣本排序及校準流程參考，不是光譜透射率、孔隙率或 alpha；若需要實際光譜透射，必須另行使用透射量測並固定拉伸條件。
+對可取得的黑色實物樣本，可另採用 Laplanche 等人的穿著式色度比較程序：在固定腿模與位置分別使用黑／白背條、D65 illuminant、specular-included 測量，並保留樣本伸長狀態與重複量測紀錄。其 T_v=L_b*/L_w* 是相對反射式 CIE L* 指標，適合樣本排序及校準流程參考，不是光譜透射率、孔隙率或 alpha；若需要實際光譜透射，必須另行使用透射量測並固定拉伸條件。
 
 ### Phase 1：把 denier 從「alpha 旋鈕」改成物理輸入
 
@@ -531,6 +551,11 @@ https://onlinelibrary.wiley.com/page/journal/5928/homepage/author-guidelines
 
 22. Laplanche, M.-A., Drean, E., Convert, R., & Schacher, L. (2014). *New method to measure compression stockings transparency.* Journal of Industrial Textiles, 43(4), 577–592. DOI: 10.1177/1528083712471695.（五款黑色 class II 聚醯胺／彈性纖維壓力襪；提供結構參數與穿著式反射色度比較方法，不是 120D 時尚褲襪的透射率數據。）
     https://doi.org/10.1177/1528083712471695
+
+23. Lozo, M., Penava, Ž., Lovričević, I., & Vrljičak, Z. (2022). *The Structure and Compression of Medical Compression Stockings.* Materials, 15(1), 353. DOI: 10.3390/ma15010353.（醫療壓力褲襪的 ground／inlaid yarn、針織結構、紗線伸長與木製腿模量測；未提供黑色材料的光學參數。）
+    https://doi.org/10.3390/ma15010353
+
+MDPI 審查制度核實：[The MDPI Editorial Process](https://www.mdpi.com/editorial_process) 說明一般期刊稿件收集至少兩份審查報告；會議 proceedings series 的審查規則另行處理。本文是 *Materials* 期刊文章，非會議 proceedings。
 
 期刊審查制度核實：[Journal of Industrial Textiles — Submission Guidelines](https://journals.sagepub.com/author-instructions/JIT) 明確將該刊標示為 peer-reviewed，並列出 double-anonymized review；此為期刊層級審查政策，不表示研究樣本或測量方法因此可直接外推到其他 hosiery 類型。
 
