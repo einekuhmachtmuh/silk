@@ -2258,8 +2258,17 @@ static int silk_test_skirt_collision_hull(void)
 	float untouched_sample = -1.0f;
 	float sentinel = -123.0f;
 	float deposit_radius;
+	SilkSkirtRestGeometry rest_geometry = {0};
+	SilkSkirtRestGeometry failed_rest_geometry = {0};
+	SilkSkirtRestGeometry occupied_rest_geometry = {0};
+	SilkVec3 fitted_start = {0.0f, 0.0f, 0.0f};
+	SilkVec3 fitted_end = {0.0f, 0.0f, 0.0f};
+	SilkVec3 fitted_sample = {0.0f, 0.0f, 0.0f};
+	SilkVec3 fitted_sentinel = {91.0f, 92.0f, 93.0f};
 	size_t row;
 	size_t column;
+	size_t vertex_index;
+	size_t simulation_index;
 
 	SILK_TEST_CHECK(silk_profile_initialize(&profiles));
 	SILK_TEST_CHECK(silk_geometry_prepare_arch_offsets(&profiles, &arch_offsets));
@@ -2384,6 +2393,177 @@ static int silk_test_skirt_collision_hull(void)
 	SILK_TEST_CHECK(!silk_skirt_sample_collision_hull(
 		&hull, NAN, sample_y, SILK_SKIRT_HULL_CENTER_Z, 0, &sentinel));
 	SILK_TEST_CHECK(sentinel == -123.0f);
+
+	SILK_TEST_CHECK(silk_skirt_sample_fitted_pleat(
+		&profiles, &hull, 0.0f, 0.0f, &fitted_start));
+	SILK_TEST_CHECK(silk_skirt_sample_fitted_pleat(
+		&profiles, &hull, 1.0f, 0.0f, &fitted_end));
+	SILK_TEST_CHECK(silk_test_near(fitted_start.x, fitted_end.x, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(fitted_start.y, fitted_end.y, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(fitted_start.z, fitted_end.z, 2.0e-6f));
+	SILK_TEST_CHECK(!silk_skirt_sample_fitted_pleat(
+		&profiles, &hull, -0.01f, 0.5f, &fitted_sentinel));
+	SILK_TEST_CHECK(fitted_sentinel.x == 91.0f &&
+		fitted_sentinel.y == 92.0f && fitted_sentinel.z == 93.0f);
+	SILK_TEST_CHECK(!silk_skirt_sample_fitted_pleat(
+		&profiles, &hull, 0.5f, 1.01f, &fitted_sentinel));
+	SILK_TEST_CHECK(!silk_skirt_sample_fitted_pleat(
+		&profiles, &hull, 0.5f, 0.5f, NULL));
+
+	SILK_TEST_CHECK(silk_skirt_build_rest_geometry(
+		&profiles, &hull, &rest_geometry));
+	SILK_TEST_CHECK(rest_geometry.initialized == 1);
+	SILK_TEST_CHECK(rest_geometry.render_mesh.side == 0);
+	SILK_TEST_CHECK(rest_geometry.render_mesh.vertex_count ==
+		(size_t)SILK_SKIRT_RENDER_VERTEX_COUNT);
+	SILK_TEST_CHECK(rest_geometry.render_mesh.index_count ==
+		(size_t)SILK_SKIRT_RENDER_INDEX_COUNT);
+	SILK_TEST_CHECK(rest_geometry.render_vertex_count ==
+		(size_t)SILK_SKIRT_RENDER_VERTEX_COUNT);
+	SILK_TEST_CHECK(rest_geometry.simulation_node_count ==
+		(size_t)SILK_SKIRT_SIMULATION_NODE_COUNT);
+	SILK_TEST_CHECK(rest_geometry.render_mesh.positions != NULL &&
+		rest_geometry.render_mesh.normals != NULL &&
+		rest_geometry.render_mesh.uvs != NULL &&
+		rest_geometry.render_mesh.indices != NULL);
+	SILK_TEST_CHECK(rest_geometry.simulation_rest_positions != NULL &&
+		rest_geometry.render_node_ids != NULL &&
+		rest_geometry.render_node_weights != NULL &&
+		rest_geometry.render_clearance != NULL);
+	SILK_TEST_CHECK(rest_geometry.render_mesh.uvs[0] == 0.0f &&
+		rest_geometry.render_mesh.uvs[1] == 0.0f);
+	SILK_TEST_CHECK(rest_geometry.render_mesh.uvs[
+		((size_t)SILK_SKIRT_RENDER_VERTEX_COUNT - 1u) * 2u] == 1.0f &&
+		rest_geometry.render_mesh.uvs[
+		((size_t)SILK_SKIRT_RENDER_VERTEX_COUNT - 1u) * 2u + 1u] == 1.0f);
+
+	for (row = 0u; row <= (size_t)SILK_SKIRT_RENDER_ROWS; ++row)
+	{
+		const size_t first = row * (size_t)SILK_SKIRT_RENDER_STRIDE;
+		const size_t last = first + (size_t)SILK_SKIRT_RENDER_COLUMNS;
+		const SilkVec3 first_point = rest_geometry.render_mesh.positions[first];
+		const SilkVec3 last_point = rest_geometry.render_mesh.positions[last];
+
+		SILK_TEST_CHECK(silk_test_near(first_point.x, last_point.x, 2.0e-6f));
+		SILK_TEST_CHECK(silk_test_near(first_point.y, last_point.y, 2.0e-6f));
+		SILK_TEST_CHECK(silk_test_near(first_point.z, last_point.z, 2.0e-6f));
+	}
+
+	for (vertex_index = 0u;
+		vertex_index < rest_geometry.render_vertex_count;
+		++vertex_index)
+	{
+		const SilkVec3 point = rest_geometry.render_mesh.positions[vertex_index];
+		const SilkVec3 normal = rest_geometry.render_mesh.normals[vertex_index];
+		const size_t map_offset =
+			vertex_index * (size_t)SILK_SKIRT_RENDER_MAP_CORNER_COUNT;
+		double weight_sum = 0.0;
+		size_t corner;
+
+		SILK_TEST_CHECK(silk_math_is_finite_float(point.x) &&
+			silk_math_is_finite_float(point.y) &&
+			silk_math_is_finite_float(point.z));
+		SILK_TEST_CHECK(silk_math_is_finite_float(normal.x) &&
+			silk_math_is_finite_float(normal.y) &&
+			silk_math_is_finite_float(normal.z));
+		SILK_TEST_CHECK(silk_math_is_finite_float(
+			rest_geometry.render_clearance[vertex_index]));
+		SILK_TEST_CHECK(rest_geometry.render_clearance[vertex_index] >= 0.0f);
+		for (corner = 0u;
+			corner < (size_t)SILK_SKIRT_RENDER_MAP_CORNER_COUNT;
+			++corner)
+		{
+			const uint16_t node_id =
+				rest_geometry.render_node_ids[map_offset + corner];
+			const float weight =
+				rest_geometry.render_node_weights[map_offset + corner];
+
+			SILK_TEST_CHECK((size_t)node_id <
+				rest_geometry.simulation_node_count);
+			SILK_TEST_CHECK(silk_math_is_finite_float(weight));
+			SILK_TEST_CHECK(weight >= -1.0e-7f && weight <= 1.0f + 1.0e-7f);
+			weight_sum += (double)weight;
+		}
+		SILK_TEST_CHECK(fabs(weight_sum - 1.0) <= 2.0e-6);
+	}
+
+	for (vertex_index = 0u;
+		vertex_index < rest_geometry.render_mesh.index_count;
+		++vertex_index)
+		SILK_TEST_CHECK((size_t)rest_geometry.render_mesh.indices[vertex_index] <
+			rest_geometry.render_vertex_count);
+
+	for (simulation_index = 0u;
+		simulation_index < rest_geometry.simulation_node_count;
+		++simulation_index)
+	{
+		const SilkVec3 point =
+			rest_geometry.simulation_rest_positions[simulation_index];
+		SILK_TEST_CHECK(silk_math_is_finite_float(point.x) &&
+			silk_math_is_finite_float(point.y) &&
+			silk_math_is_finite_float(point.z));
+	}
+
+	SILK_TEST_CHECK(rest_geometry.render_node_ids[0u] == 0u &&
+		rest_geometry.render_node_ids[1u] == 1u &&
+		rest_geometry.render_node_ids[2u] ==
+			(uint16_t)SILK_SKIRT_SIMULATION_COLUMNS &&
+		rest_geometry.render_node_ids[3u] ==
+			(uint16_t)(SILK_SKIRT_SIMULATION_COLUMNS + 1u));
+	SILK_TEST_CHECK(rest_geometry.render_node_weights[0u] == 1.0f &&
+		rest_geometry.render_node_weights[1u] == 0.0f &&
+		rest_geometry.render_node_weights[2u] == 0.0f &&
+		rest_geometry.render_node_weights[3u] == 0.0f);
+
+	vertex_index = 13u * (size_t)SILK_SKIRT_RENDER_STRIDE + 237u;
+	SILK_TEST_CHECK(silk_skirt_sample_fitted_pleat(
+		&profiles, &hull,
+		rest_geometry.render_mesh.uvs[vertex_index * 2u],
+		rest_geometry.render_mesh.uvs[vertex_index * 2u + 1u],
+		&fitted_sample));
+	SILK_TEST_CHECK(silk_test_near(
+		fitted_sample.x, rest_geometry.render_mesh.positions[vertex_index].x, 3.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(
+		fitted_sample.y, rest_geometry.render_mesh.positions[vertex_index].y, 3.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(
+		fitted_sample.z, rest_geometry.render_mesh.positions[vertex_index].z, 3.0e-6f));
+
+	for (vertex_index = 0u;
+		vertex_index < rest_geometry.render_vertex_count;
+		++vertex_index)
+	{
+		const SilkVec3 point = rest_geometry.render_mesh.positions[vertex_index];
+		const double dx = (double)point.x -
+			(double)rest_geometry.render_mesh.bounds_center.x;
+		const double dy = (double)point.y -
+			(double)rest_geometry.render_mesh.bounds_center.y;
+		const double dz = (double)point.z -
+			(double)rest_geometry.render_mesh.bounds_center.z;
+		SILK_TEST_CHECK(sqrt(dx * dx + dy * dy + dz * dz) <=
+			(double)rest_geometry.render_mesh.bounds_radius + 2.0e-6);
+	}
+
+	SILK_TEST_CHECK(!silk_skirt_build_rest_geometry(
+		NULL, &hull, &failed_rest_geometry));
+	SILK_TEST_CHECK(failed_rest_geometry.initialized == 0 &&
+		failed_rest_geometry.render_mesh.positions == NULL &&
+		failed_rest_geometry.simulation_rest_positions == NULL);
+	occupied_rest_geometry.initialized = 1;
+	SILK_TEST_CHECK(!silk_skirt_build_rest_geometry(
+		&profiles, &hull, &occupied_rest_geometry));
+	SILK_TEST_CHECK(occupied_rest_geometry.initialized == 1);
+	occupied_rest_geometry.initialized = 0;
+	silk_skirt_destroy_rest_geometry(&rest_geometry);
+	silk_skirt_destroy_rest_geometry(&rest_geometry);
+	silk_skirt_destroy_rest_geometry(&failed_rest_geometry);
+	silk_skirt_destroy_rest_geometry(&occupied_rest_geometry);
+	silk_skirt_destroy_rest_geometry(NULL);
+	SILK_TEST_CHECK(rest_geometry.initialized == 0 &&
+		rest_geometry.render_mesh.positions == NULL &&
+		rest_geometry.simulation_rest_positions == NULL &&
+		rest_geometry.render_node_ids == NULL &&
+		rest_geometry.render_node_weights == NULL &&
+		rest_geometry.render_clearance == NULL);
 
 	invalid_briefs = briefs;
 	invalid_briefs.indices = invalid_indices;

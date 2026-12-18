@@ -61,4 +61,51 @@ int silk_skirt_clear_collision_contact(SilkSkirtCollisionHull *hull);
 
 void silk_skirt_destroy_collision_hull(SilkSkirtCollisionHull *hull);
 
+#define SILK_SKIRT_RENDER_COLUMNS 576u
+#define SILK_SKIRT_RENDER_ROWS 36u
+#define SILK_SKIRT_RENDER_STRIDE (SILK_SKIRT_RENDER_COLUMNS + 1u)
+#define SILK_SKIRT_RENDER_VERTEX_COUNT \
+	((SILK_SKIRT_RENDER_ROWS + 1u) * SILK_SKIRT_RENDER_STRIDE)
+#define SILK_SKIRT_RENDER_INDEX_COUNT \
+	(SILK_SKIRT_RENDER_COLUMNS * SILK_SKIRT_RENDER_ROWS * 6u)
+#define SILK_SKIRT_SIMULATION_PHASE_COUNT 9u
+#define SILK_SKIRT_SIMULATION_COLUMNS 162u
+#define SILK_SKIRT_SIMULATION_ROWS 18u
+#define SILK_SKIRT_SIMULATION_NODE_COUNT \
+	(SILK_SKIRT_SIMULATION_COLUMNS * (SILK_SKIRT_SIMULATION_ROWS + 1u))
+#define SILK_SKIRT_RENDER_MAP_CORNER_COUNT 4u
+
+/*
+ * Immutable fitted skirt baseline geometry. render_mesh is the HTML-sized
+ * 576x36 surface; simulation_rest_positions and the four-corner mapping
+ * reproduce the sparse 162x18 simulation lattice. This owner deliberately
+ * contains no dynamic pos/prev state, constraints, wind or solver state.
+ * The destination must be zero-initialized or previously destroyed.
+ */
+typedef struct SilkSkirtRestGeometry
+{
+	SilkGeometryMesh render_mesh;
+	SilkVec3 *simulation_rest_positions;
+	uint16_t *render_node_ids;
+	float *render_node_weights;
+	float *render_clearance;
+	size_t simulation_node_count;
+	size_t render_vertex_count;
+	int initialized;
+} SilkSkirtRestGeometry;
+
+int silk_skirt_sample_fitted_pleat(
+	const SilkProfileSet *profiles,
+	const SilkSkirtCollisionHull *hull,
+	float u,
+	float v,
+	SilkVec3 *result);
+
+int silk_skirt_build_rest_geometry(
+	const SilkProfileSet *profiles,
+	const SilkSkirtCollisionHull *hull,
+	SilkSkirtRestGeometry *result);
+
+void silk_skirt_destroy_rest_geometry(SilkSkirtRestGeometry *geometry);
+
 #endif

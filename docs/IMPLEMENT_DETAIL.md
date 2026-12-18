@@ -541,6 +541,14 @@ CPU reference 是語意基準。任何 jobs 或 GPU candidate 都必須按 §7.1
 - 建 render-to-sim 每 vertex 四個 node IDs/weights、hem／waist support、collision hull baseline。
 - 初始化過程不得依賴任何 tear／repair 狀態。
 
+Native CPU rest-geometry owner（2026-12-18）：
+
+- silk_skirt_sample_fitted_pleat 依 silk.html 的 fittedPleat 執行 fold Hermite warp、ellipse cut、panel sag／hem balance、hanging hull、layer separation 與 fitted-waist chord fairing。Fold landmarks 與 double-precision Hermite slopes 為 immutable source data；hull 的 pattern-support 與 collision-support 仍走既有 API，不另複製 hull arrays 或 waist profile。
+- silk_skirt_build_rest_geometry 建立 576×36 render grid（21,349 vertices、124,416 indices），另建 162×19 simulation rest lattice（3,078 nodes）；每個 render vertex 保存來源順序的四個 simulation node IDs、bilinear weights 與 fold clearance。Owner 只持有 immutable rest geometry／mapping，沒有 dynamic pos／prev、mobility、wind、constraints、calm pose 或 drape solver。
+- Normal 依 render triangles 的 area-weighted accumulation 建立，bounds 由最終 float positions 計算並向上保守取整。Builder 使用 temporary owner；任何 sample／allocation／mapping 失敗都釋放暫存 arrays 且不改寫 caller output。
+- silk_test_skirt_rest_geometry 已加入現有 regression runner，檢查 U seam、render／simulation counts、mapping ranges／weight sums、clearance、finite geometry／normals、indices、bounds、sampling consistency、invalid input、occupied output 與 destroy。這些新增 assertions 尚未執行；目前人工 1,289,184-assertion baseline 早於本次 rest-geometry source／fixtures，不能當作它們的 PASS。
+- 這個 slice 未建立 waistband／hem-facing shell、drape dynamic state／constraints／wind solver、per-leg colliders 或 scene／renderer／picking integration；不得將 rest geometry owner 描述成完整 skirt runtime。
+
 ### 5.2 `silk_skirt_update_air`
 
 保留來源兩秒 gust cycle、heading、per-column delay/exposure、envelope、variation 與 airResponse。預設採來源 wind strength=1（HTML 的 still-air checkbox 初始未勾）；本專案移除 settings UI，因此固定使用 wind，不提供暫停風或調整風力的控制。gust cycle 為 2 s；heading=0.43+0.49*sin(2.39*cycle)+0.14*sin(0.81*cycle)；flow delay=0.09*(along+1.25)；exposure=0.81-0.19*along/sqrt(x*x+z*z)。按 SILK_REF §14.8.5 的 envelope、variation 與 airSpeed 公式更新各 column。所有分母、rest radius、finite value 均需做有效性檢查。
@@ -582,7 +590,8 @@ Native CPU owner（2026-12-18）：
 - `silk_skirt_sample_collision_hull` 分開支援 collision radius 與 fittedPleat hanging radius；兩者皆按 y／azimuth bilinear interpolation。`silk_skirt_deposit_collision_contact` 依來源 5×5 max stencil 更新暫態 contact，並維持 azimuth duplicate seam；`silk_skirt_clear_collision_contact` 只清 contact，`silk_skirt_destroy_collision_hull` 釋放 owner。
 - `SILK_GEOMETRY_TORSO_HEIGHT` 已提升到 `geometry.h`，讓 leg／pelvis transition 使用同一個 3.92 source profile boundary；沒有在 skirt module 另複製一個 torso-height 常數。
 - `tests/math_test.c` 已加入 `silk_test_skirt_collision_hull`，覆蓋 145×129 arrays、periodic seam、finite／positive radii、hanging recurrence、pattern／collision sample、triangle liner、contact accepted／rejected、clear、invalid index、occupied output、output preservation 與 destroy；Makefile 已把 `src/skirt.c` 同時加入 app 與 test targets。
-- 這個 slice **只完成 `dressHull` CPU data owner／API**，未建立 fitted skirt rest mesh、drape simulation mesh、scene owner、per-leg colliders 或 renderer／picking integration。Fixtures 目前是已提交但未在本環境執行；現有人工 compile log 的測試／build 發生在這些新增程式之前，不能當作本 slice 的 PASS。實際 mesh coupling、完整 native source 數值逐步對照與 UCRT／runtime 驗收仍待目標環境執行。
+- 最新人工 `tests/compile.log` 記錄 **1,289,184 assertions PASS**，涵蓋既有 `silk_test_skirt_collision_hull`，並包含 Debug／Release build、package、PE import audit 與 clean；沒有發現 MSYS2／MinGW runtime DLL imports。人工 `tests/debug.log` 記錄 D3D11 Feature Level 11_1、935 frames 與正常 renderer/window shutdown。這些紀錄早於本次 fitted rest-geometry source／fixtures，不代表新 rest geometry 已通過驗證。
+- `dressHull` 仍只是 CPU collision-hull owner／API；本次另建立的 outer rest geometry owner 記於 §5.1。兩者尚未由 scene builder 串接真實 mesh lifecycle，也沒有接入 drape solver、per-leg colliders、renderer 或 picking。
 
 ## 6. Camera 與 input
 
