@@ -55,8 +55,10 @@ C 版本原先直接將 silk_skirt_fold_sample(f, 1u, &layer) 的原始第三欄
 
 1. 移除直接讀取 raw layer sample 的路徑。
 2. 改用既有 silk_skirt_fold_depth(f)，也就是 (sample + 0.109) / 0.144。
-3. 驗證結果為 finite 且位於 [0,1]；不以 clamp 掩蓋 fold interpolation 超出來源定義範圍的問題。
+3. 僅驗證 fold_depth 為 finite；不另行 clamp 或拒絕 spline 區間外插值，以保持 HTML foldDepth() 的線性正規化語意。
 4. 同一份 normalized fold_depth 同時供 skirt height 與 radius 使用，避免兩處採用不同尺度。
+
+最後的語意修正 commit：0197d9e4fb738ee921578b77318043ec626d0977（只保留 finite check，不額外限制 [0,1]）。
 
 沒有改變函式公開介面、資料 owner、struct layout、renderer、D3D resources、shader 或 build graph。
 
