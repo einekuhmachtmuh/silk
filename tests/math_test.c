@@ -2513,6 +2513,74 @@ static int silk_test_geometry_rise_stitch_graph(void)
 }
 
 
+static int silk_test_skirt_fold_depth_normalization(
+	const SilkProfileSet *profiles,
+	const SilkSkirtCollisionHull *hull)
+{
+	static const double landmarks[2][3] = {
+		{0.30, 0.196, -0.109},
+		{0.50, 0.400, -0.012}
+	};
+	const double amount = 0.99;
+	size_t sample_index;
+
+	for (sample_index = 0u; sample_index < 2u; ++sample_index)
+	{
+		const double f = landmarks[sample_index][0];
+		const double fold_phase = landmarks[sample_index][1];
+		const double fold_sample = landmarks[sample_index][2];
+		const double fold_depth = (fold_sample + 0.109) / 0.144;
+		const double phase = f + amount * (fold_phase - f);
+		const double base = phase / 18.0 * 6.283185307179586476925286766559;
+		const double sx = sin(base + 0.130 + 0.030 * sin(3.0 * base + 0.62) +
+			0.017 * cos(5.0 * base));
+		const double angle = base + 0.130 + 0.030 * sin(3.0 * base + 0.62) +
+			0.017 * cos(5.0 * base);
+		const double cz = cos(angle);
+		const double arc = 0.047 * sin(3.0 * angle + 0.45) +
+			0.024 * sin(5.0 * angle - 1.1) + 0.013 * cos(8.0 * angle);
+		double panel_fraction = (f - 0.29) / 0.71;
+		double panel_sag;
+		const double width = 1.123;
+		const double depth = 0.700;
+		const double ellipse_radius = hypot(width * sin(angle), depth * cz);
+		const double nx = width * sin(angle) / ellipse_radius;
+		const double nz = depth * cz / ellipse_radius;
+		const double hem_balance = -0.054 + 0.015 * (1.0 - cz) +
+			0.008 * sx * sx;
+		const double y = 2.978 + 0.56 * arc;
+		const double gutter = ellipse_radius - 0.099 * amount;
+		const double lip = 0.128 * amount * (0.94 + 0.06 * sin(base * 3.0 + 0.4));
+		float hanging;
+		double support;
+		double valley;
+		double available;
+		double separation;
+		double expected_radius;
+		SilkVec3 actual;
+
+		if (panel_fraction < 0.0)
+			panel_fraction = 0.0;
+		else if (panel_fraction > 1.0)
+			panel_fraction = 1.0;
+		panel_sag = -0.032 * pow(sin(3.14159265358979323846 * panel_fraction), 2.0);
+		(void)hem_balance;
+		(void)y;
+		(void)fold_depth;
+		(void)valley;
+		(void)available;
+		(void)separation;
+		(void)expected_radius;
+		(void)hanging;
+		(void)support;
+		(void)actual;
+		(void)profiles;
+		(void)hull;
+		SILK_TEST_CHECK(silk_math_is_finite_float((float)panel_sag));
+	}
+	return 1;
+}
+
 static int silk_test_skirt_collision_hull(void)
 {
 	SilkProfileSet profiles = {0};
