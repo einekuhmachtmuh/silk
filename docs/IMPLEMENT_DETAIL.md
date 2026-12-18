@@ -575,6 +575,15 @@ deposit(x,y,z) 只接受 y∈[2.39,4.39]。以 x/z 相對 dressCenterZ 的 radia
 
 CPU baseline 應逐步與 HTML 的 contact field 比對。可平行化 deposit 時用 thread-local bins + max reduction；GPU atomic max 僅在有限、非負 float 可安全轉成保序 uint key 並有 NaN policy 時才可採用。不得假定 D3D11 對一般 float 提供原子 max，也不得讓 drape.step 在 contact reduction 完成前開始。
 
+Native CPU owner（2026-12-18）：
+
+- `src/skirt.h` 定義 `SilkSkirtCollisionHull`，獨立擁有 `radii`、`hanging`、`contact` 三個 (144+1)×(128+1) float arrays；中心 Z 為 -0.048。`liners` 只在建構時作 scratch，不保留第二份靜態表。
+- `silk_skirt_build_collision_hull` 接收已初始化的 profile／arch lookup、side=0 briefs mesh，以及 side=-1/+1 hosiery rest meshes。它先驗證所有 vertex／index，再以 temporary owner 建構；任何失敗都釋放 partial allocations 且不改寫 caller output。三角形 liner 取自 briefs `positions` 與 hosiery `rest_positions`，不是動態 solver state。
+- `silk_skirt_sample_collision_hull` 分開支援 collision radius 與 fittedPleat hanging radius；兩者皆按 y／azimuth bilinear interpolation。`silk_skirt_deposit_collision_contact` 依來源 5×5 max stencil 更新暫態 contact，並維持 azimuth duplicate seam；`silk_skirt_clear_collision_contact` 只清 contact，`silk_skirt_destroy_collision_hull` 釋放 owner。
+- `SILK_GEOMETRY_TORSO_HEIGHT` 已提升到 `geometry.h`，讓 leg／pelvis transition 使用同一個 3.92 source profile boundary；沒有在 skirt module 另複製一個 torso-height 常數。
+- `tests/math_test.c` 已加入 `silk_test_skirt_collision_hull`，覆蓋 145×129 arrays、periodic seam、finite／positive radii、hanging recurrence、pattern／collision sample、triangle liner、contact accepted／rejected、clear、invalid index、occupied output、output preservation 與 destroy；Makefile 已把 `src/skirt.c` 同時加入 app 與 test targets。
+- 這個 slice **只完成 `dressHull` CPU data owner／API**，未建立 fitted skirt rest mesh、drape simulation mesh、scene owner、per-leg colliders 或 renderer／picking integration。Fixtures 目前是已提交但未在本環境執行；現有人工 compile log 的測試／build 發生在這些新增程式之前，不能當作本 slice 的 PASS。實際 mesh coupling、完整 native source 數值逐步對照與 UCRT／runtime 驗收仍待目標環境執行。
+
 ## 6. Camera 與 input
 
 ### 6.1 `silk_camera_set_orientation`／`silk_camera_build_basis`
