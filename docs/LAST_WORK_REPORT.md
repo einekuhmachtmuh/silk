@@ -4,7 +4,7 @@
 Repository：einekuhmachtmuh/silk
 Branch：native-d3d11-dev
 本次開工前 HEAD：f20272cc3e2230fd19b228354e9d95d354849d10
-本次程式最後提交：d5745f9d96e1856703d340efd0bbfe59831e4eda
+本次程式最後提交：f95d6a983b203ac3ce44a1f589dcba3cb2ada1d7
 
 ## 1. 工作基線
 
@@ -20,7 +20,7 @@ Branch：native-d3d11-dev
 
 ## 3. Regression tests 與文件
 
-- `tests/math_test.c`：新增並登錄 `silk_test_geometry_briefs_mesh`。檢查 owner／side、panel fitting reference、UV step、panel／join indices、deterministic repeated build、finite position／normal／UV、normal length、bounds、index ranges、invalid inputs、occupied destination 與 failure preservation。Static audit 亦修正 binding route 的生成順序，並將第一條 saddle-join winding assertion 改為實際 join-row indices。
+- `tests/math_test.c`：新增並登錄 `silk_test_geometry_briefs_mesh`。檢查 owner／side、panel fitting reference、UV step、兩側 panel／join indices、deterministic repeated build、finite position／normal／UV、normal length、bounds、index ranges、invalid inputs、occupied destination 與 failure preservation。Static audit 亦修正 binding route 的生成順序，並分離單側 panel index count 與兩側 panels 的 seam 起始 offset，分別驗證右側 panel winding 及第一條 saddle-join faces。
 - `docs/IMPLEMENT_DETAIL.md`：更新 §3.5 的 evaluator／builder 實作狀態與 §3.9.5 的 scene／consumer 邊界。
 - `docs/IMPLEMENT_PLAN.md`：更新 Stage 2 與 §13，區分已存在的 builder source 和仍待 UCRT 實測的驗收狀態。
 - `docs/SILK_REF.md`：更新 §12.2 API／source quick index、builder source range 與 test baseline 狀態。
