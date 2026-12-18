@@ -50,15 +50,19 @@ Test commit：`13b74bcd3078467011e994e348729d0f6959474d`。
 
 研究樣本是五款黑色 polyamide/elastane compression class II stockings，每款重複測量五次。它提供 stitch／inlaid yarn count、needle count、放鬆／伸長後 yarn-per-cm 及 length／width elongation；並用 D65、specular-included colorimetry，在 Hohenstein wooden leg 後側分別量黑／白背條，定義相對 CIE L* 比值 T_v=L_b*/L_w*。此 study 的 T_v 是穿著式反射色度比較值，不是 spectral transmittance、BTDF、porosity 或 shader alpha；樣本也不是本專案的時尚 120D 褲襪，沒有 denier 可供換算。
 
-將該研究納入 `HOSIERY_DENIER_AND_RENDERING.md` §6.10／References [22]，只採用其 measurement protocol 與結構變數。Phase 0 增補 D65、black/white backing、伸長狀態與 replicate 記錄建議；沒有將 class II 樣本的數字用作 120D 物理常數。現有學術資料仍不足以定值本專案黑色 120D 的 IOR、DPF、fibre diameter、roughness、porosity 或 transmission。
+將 Laplanche 研究納入 `HOSIERY_DENIER_AND_RENDERING.md` §6.10／References [22]，只採用其 measurement protocol 與結構變數。Phase 0 增補 D65、black/white backing、伸長狀態與 replicate 記錄建議；沒有將 class II 樣本的數字用作 120D 物理常數。
+
+另核對 Lozo, Penava, Lovričević & Vrljičak (2022), *The Structure and Compression of Medical Compression Stockings*, *Materials*, 15(1), 353, DOI 10.3390/ma15010353。該 peer-reviewed 研究提供醫療壓力襪 ground／inlaid yarn 與拉伸力學數據，例如 52／232 dtex 紗線、1+1 inlaid structure、420 needles，以及 high-compression 樣品的 120／700 dtex 紗線組合；論文沒有提供可用的黑色光學測量。注意其 120 dtex = 108 denier，並非本專案的 120D = 133.333 dtex。此資料只補充結構／力學的實測案例，不補足本專案的黑色光學參數。研究與期刊 peer-review policy 已納入 §6.11／References [23] 及 MDPI Editorial Process 網址。
+
+兩篇研究均不足以定值本專案黑色 120D 的 IOR、DPF、fibre diameter、roughness、porosity 或 transmission。
 
 ## 5. 文件更新
 
 - `docs/WORK_STATUS.md`：將 501 行歷史紀錄濃縮為目前已落地項目、證據界線、未完成工作、材料研究決策及下一步。
-- `docs/IMPLEMENT_PLAN.md`：Stage 2／3A／4 改為 debug5／release5 的最新診斷狀態；記錄新增 validator regression 未測的限制；在幾何 acceptance 加入 unit-or-zero directions、UV domain、nonnegative stretch checks；連結材料 §6.10 的外推限制。
-- `docs/IMPLEMENT_DETAIL.md`：更新 §3.7 validator contract、§7.5.2 目前 diagnostic path／最新截圖／log 值，並在 §7.10 的材質校準 gate 引用黑色壓力襪研究及其適用邊界。
+- `docs/IMPLEMENT_PLAN.md`：Stage 2／3A／4 改為 debug5／release5 的最新診斷狀態；記錄新增 validator regression 未測的限制；在幾何 acceptance 加入 unit-or-zero directions、UV domain、nonnegative stretch checks；連結材料 §§6.10–6.11 的外推限制。
+- `docs/IMPLEMENT_DETAIL.md`：更新 §3.7 validator contract、§7.5.2 目前 diagnostic path／最新截圖／log 值，並在 §7.10 的材質校準 gate 引用黑色壓力襪反射研究與獨立的壓力襪紗線／伸長力學研究及其外推邊界。
 - `docs/SILK_REF.md`：更新本 branch metadata、scene validator／renderer／test source index、debug5／release5 與 log 狀態。
-- `docs/HOSIERY_DENIER_AND_RENDERING.md`：新增 §6.10 黑色壓力襪樣本研究、量測條件、結構表及限制；更新摘要、Phase 0、結論與 peer-reviewed reference [22]。
+- `docs/HOSIERY_DENIER_AND_RENDERING.md`：新增 §6.10 黑色壓力襪反射色度研究與 §6.11 醫療壓力襪紗線／伸長力學研究，更新摘要、Phase 0、結論、單位換算警示與 peer-reviewed references [22]–[23]。
 - `docs/WORK_PROMPT.txt`、HLSL、renderer C、build scripts、manual logs、screenshots 未修改。white diagnostic clear color 按規範保留。
 
 ## 6. 影響檢查與未完成事項
