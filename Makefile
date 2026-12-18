@@ -3,13 +3,13 @@ OBJDUMP := objdump
 TARGET := silk_native.exe
 BUILD_DIR := build
 DIST_DIR := dist
-SOURCES := src/debug.c src/main.c src/win32_app.c src/renderer.c src/math.c src/geometry.c src/profile.c src/skirt.c
+SOURCES := src/debug.c src/main.c src/win32_app.c src/renderer.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c
 OBJECTS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES))
 DEPFILES := $(OBJECTS:.o=.d)
 HEADERS := $(wildcard src/*.h)
 TEST_TARGET := $(BUILD_DIR)/math_test.exe
-TEST_SOURCES := tests/math_test.c src/math.c src/geometry.c src/profile.c src/skirt.c
-TEST_HEADERS := src/geometry.h src/silk_math.h src/silk_types.h src/profile.h src/skirt.h
+TEST_SOURCES := tests/math_test.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c
+TEST_HEADERS := src/geometry.h src/silk_math.h src/silk_types.h src/profile.h src/skirt.h src/scene.h
 OPT_LEVEL ?= -O3
 TEST_OPT_LEVEL ?= $(OPT_LEVEL)
 TEST_CFLAGS := -std=c11 $(TEST_OPT_LEVEL) -Wall -Wextra -Werror -Wstrict-prototypes
