@@ -3437,6 +3437,13 @@ static int silk_test_scene_geometry_owner(void)
 	SILK_TEST_CHECK(scene.skirt_simulation.edge_count ==
 		(size_t)SILK_SKIRT_SIMULATION_EDGE_COUNT);
 
+	malformed = scene;
+	--malformed.skirt_hull.sample_count;
+	SILK_TEST_CHECK(!silk_scene_validate_geometry(&malformed));
+	malformed = scene;
+	malformed.skirt_simulation.rest_geometry = &malformed.skirt_rest_geometry;
+	SILK_TEST_CHECK(!silk_scene_validate_geometry(&malformed));
+
 	/* A non-empty destination must be rejected without being overwritten. */
 	occupied.initialized = 1;
 	SILK_TEST_CHECK(!silk_scene_build_geometry(&occupied));
