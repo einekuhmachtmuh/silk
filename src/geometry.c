@@ -1980,7 +1980,7 @@ static int silk_geometry_sample_briefs_pelvic_point(
 		result);
 }
 
-int silk_geometry_sample_briefs_surface(
+static int silk_geometry_sample_briefs_surface_internal(
 	const struct SilkProfileSet *profiles,
 	const SilkTightsCourseMap *course_map,
 	const SilkGeometryMesh *left_skin,
@@ -1988,10 +1988,14 @@ int silk_geometry_sample_briefs_surface(
 	float theta_radians,
 	int side,
 	float t,
+	int allow_underseat,
 	SilkVec3 *result)
 {
 	const double edge_angle = 0.75 * SILK_GEOMETRY_PI;
-	const double theta_tolerance = fabs((double)(float)edge_angle - edge_angle);
+	const double end_angle = SILK_GEOMETRY_TAU - edge_angle;
+	const double theta_tolerance = fmax(
+		fabs((double)(float)edge_angle - edge_angle),
+		fabs((double)(float)end_angle - end_angle));
 	const SilkGeometryMesh *skin;
 	SilkCurveView leg_opening;
 	SilkVec3 temporary_result;
@@ -2023,13 +2027,24 @@ int silk_geometry_sample_briefs_surface(
 		result == NULL || !silk_math_is_finite_float(theta_radians) ||
 		!silk_math_is_finite_float(t) ||
 		(side != -1 && side != 1) ||
-		theta < -edge_angle - theta_tolerance ||
-		theta > edge_angle + theta_tolerance ||
+		(!allow_underseat &&
+			(theta < -edge_angle - theta_tolerance ||
+				theta > edge_angle + theta_tolerance)) ||
+		(allow_underseat &&
+			(theta < edge_angle - theta_tolerance ||
+				theta > end_angle + theta_tolerance)) ||
 		parameter < 0.0 || parameter > 1.0)
 	{
 		return 0;
 	}
-	theta = fmin(edge_angle, fmax(-edge_angle, theta));
+	if (allow_underseat)
+	{
+		theta = fmin(end_angle, fmax(edge_angle, theta));
+	}
+	else
+	{
+		theta = fmin(edge_angle, fmax(-edge_angle, theta));
+	}
 	skin = side < 0 ? left_skin : right_skin;
 
 	leg_opening.landmark_x = silk_geometry_leg_opening_angles;
@@ -2190,6 +2205,21 @@ int silk_geometry_sample_briefs_surface(
 	}
 	*result = temporary_result;
 	return 1;
+}
+
+int silk_geometry_sample_briefs_surface(
+	const struct SilkProfileSet *profiles,
+	const SilkTightsCourseMap *course_map,
+	const SilkGeometryMesh *left_skin,
+	const SilkGeometryMesh *right_skin,
+	float theta_radians,
+	int side,
+	float t,
+	SilkVec3 *result)
+{
+	return silk_geometry_sample_briefs_surface_internal(
+		profiles, course_map, left_skin, right_skin,
+		theta_radians, side, t, 0, result);
 }
 
 static int silk_geometry_accumulate_mesh_normal(
