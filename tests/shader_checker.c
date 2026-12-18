@@ -1,4 +1,6 @@
+#ifndef COBJMACROS
 #define COBJMACROS
+#endif
 
 #include <windows.h>
 #include <d3dcompiler.h>
