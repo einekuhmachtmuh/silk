@@ -163,7 +163,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 				exit_code = 4;
 				break;
 			}
-			SILK_DEBUG_CPU_END(renderer_frame_timer, "renderer.clear_present");
+			SILK_DEBUG_CPU_END(renderer_frame_timer, "renderer.static_geometry");
 		}
 
 		++app.frame_count;

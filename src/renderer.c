@@ -19,6 +19,11 @@ typedef struct SilkRendererDebugConstants
 	float tint[4];
 } SilkRendererDebugConstants;
 
+_Static_assert(sizeof(SilkVec3) == 3u * sizeof(float), "SilkVec3 must match the HLSL float3 input layout.");
+_Static_assert(sizeof(SilkRendererDebugVertex) == 6u * sizeof(float), "Diagnostic vertex stride must match POSITION/NORMAL float3 inputs.");
+_Static_assert(offsetof(SilkRendererDebugVertex, normal) == 3u * sizeof(float), "Diagnostic NORMAL offset must follow POSITION.");
+_Static_assert(sizeof(SilkRendererDebugConstants) == 20u * sizeof(float), "Diagnostic constant buffer must match the 80-byte HLSL layout.");
+
 static void silk_renderer_report_failure(SilkRenderer *renderer, const char *operation, HRESULT hresult)
 {
 	silk_debug_report_failure(operation, hresult, ERROR_SUCCESS);
@@ -208,17 +213,22 @@ static int silk_renderer_read_shader_blob(
 		NULL);
 	if (file_handle == INVALID_HANDLE_VALUE)
 	{
-		silk_debug_report_failure(operation, HRESULT_FROM_WIN32(GetLastError()), GetLastError());
+		DWORD error_code = GetLastError();
+		silk_debug_report_failure(operation, HRESULT_FROM_WIN32(error_code), error_code);
 		return 0;
 	}
 
-	if (!GetFileSizeEx(file_handle, &file_size) ||
-		file_size.QuadPart <= 0 ||
-		file_size.QuadPart > (LONGLONG)UINT_MAX)
+	if (!GetFileSizeEx(file_handle, &file_size))
 	{
 		DWORD error_code = GetLastError();
 		CloseHandle(file_handle);
-		silk_debug_report_failure("GetFileSizeEx(shader CSO)", E_FAIL, error_code);
+		silk_debug_report_failure("GetFileSizeEx(shader CSO)", HRESULT_FROM_WIN32(error_code), error_code);
+		return 0;
+	}
+	if (file_size.QuadPart <= 0 || file_size.QuadPart > (LONGLONG)UINT_MAX)
+	{
+		CloseHandle(file_handle);
+		silk_debug_report_failure("shader CSO size must be within (0, UINT_MAX]", E_INVALIDARG, ERROR_SUCCESS);
 		return 0;
 	}
 
@@ -230,14 +240,16 @@ static int silk_renderer_read_shader_blob(
 		return 0;
 	}
 
-	if (!ReadFile(file_handle, data, (DWORD)file_size.QuadPart, &bytes_read, NULL) ||
-		bytes_read != (DWORD)file_size.QuadPart)
 	{
-		DWORD error_code = GetLastError();
-		free(data);
-		CloseHandle(file_handle);
-		silk_debug_report_failure("ReadFile(shader CSO)", E_FAIL, error_code);
-		return 0;
+		BOOL read_success = ReadFile(file_handle, data, (DWORD)file_size.QuadPart, &bytes_read, NULL);
+		if (!read_success || bytes_read != (DWORD)file_size.QuadPart)
+		{
+			DWORD error_code = read_success ? ERROR_HANDLE_EOF : GetLastError();
+			free(data);
+			CloseHandle(file_handle);
+			silk_debug_report_failure("ReadFile(shader CSO)", HRESULT_FROM_WIN32(error_code), error_code);
+			return 0;
+		}
 	}
 
 	CloseHandle(file_handle);
@@ -352,6 +364,14 @@ static int silk_renderer_create_solid_pipeline(SilkRenderer *renderer)
 	depth_description.DepthEnable = TRUE;
 	depth_description.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
 	depth_description.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+	depth_description.StencilEnable = FALSE;
+	depth_description.StencilReadMask = D3D11_DEFAULT_STENCIL_READ_MASK;
+	depth_description.StencilWriteMask = D3D11_DEFAULT_STENCIL_WRITE_MASK;
+	depth_description.FrontFace.StencilFailOp = D3D11_STENCIL_OP_KEEP;
+	depth_description.FrontFace.StencilDepthFailOp = D3D11_STENCIL_OP_KEEP;
+	depth_description.FrontFace.StencilPassOp = D3D11_STENCIL_OP_KEEP;
+	depth_description.FrontFace.StencilFunc = D3D11_COMPARISON_ALWAYS;
+	depth_description.BackFace = depth_description.FrontFace;
 	hresult = ID3D11Device1_CreateDepthStencilState(
 		renderer->device,
 		&depth_description,
