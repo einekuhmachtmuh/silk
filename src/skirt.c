@@ -1005,8 +1005,9 @@ static int silk_skirt_sample_fitted_pleat_internal(
 	amount = silk_skirt_pleating(v);
 	if (!silk_skirt_fold_sample(f, 0u, &fold_phase))
 		return 0;
+	/* Match HTML foldDepth(): normalize the raw third landmark sample. */
 	fold_depth = silk_skirt_fold_depth(f);
-	if (!isfinite(fold_depth) || fold_depth < 0.0 || fold_depth > 1.0)
+	if (!isfinite(fold_depth))
 		return 0;
 
 	phase = f + amount * (fold_phase - f);
