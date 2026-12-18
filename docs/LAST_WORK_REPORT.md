@@ -2,35 +2,36 @@
 
 ## 工作範圍
 
-本輪只處理實機測試截圖的文件規則，branch 為 native-d3d11-dev。開工前讀取 docs/WORK_PROMPT.txt、docs/LAST_WORK_REPORT.md、docs/WORK_STATUS.md、tests/debug.log、tests/compile.log，再檢查其餘規格文件及 docs/ 目錄的所有現有文件。
+Branch：`native-d3d11-dev`。本輪處理 CPU skirt simulation initialization 與 regression 對 source mobility range 的不一致，並同步更新實作狀態文件。
 
-## 原有規範檢查
+## 開工狀態
 
-目前文件已有以下分散要求：
+- 工作前 branch HEAD：`a0eaf5c2c546c66cc90186e038810b27f0b42028`。
+- 最新人工 `tests/compile.log`（本次修改前）顯示 `make clean test`、`scripts/build.sh debug`、`release` 均因 `tests/math_test.c:3012` 的 `SILK_TEST_CHECK(0)` 失敗；此 fallback 表示 `silk_skirt_initialize` 回傳失敗，但 log 沒有揭示初始化內部失敗條件。
+- `tests/debug.log` 以目前 UTF-8 讀取呈現不可辨識字元，無法可靠確認 D3D11 Feature Level、frame count 或 shutdown；不推定舊報告中的 149-frame session 仍代表最新狀態。
 
-- IMPLEMENT_PLAN.md Stage 3A 要求固定相機／光源／姿勢的 renderer baseline screenshot。
-- Stage 5 要求 correctness baseline freeze 保存 reference screenshots、硬體／driver／scene metadata。
-- IMPLEMENT_DETAIL.md 要求部分 winding／材質／renderer 行為以 runtime screenshot 或 GPU capture 確認，並在未有實際畫面時不得宣稱 visual screenshot 已完成。
-- SILK_REF.md 明確指出最終截圖不足以證明 GPU solver 的逐 fixed-step state equivalence。
+## 原始碼核對與修改
 
-但 docs/ 原先沒有統一的「何時向使用者索取、要求時要列出什麼、檔名、儲存位置、圖片完整性與證據效力」規則。因此本輪補的是流程與命名缺口，不是新增所有階段一律必須截圖的要求。
+1. 依 `docs/SILK_REF.md` §14.8 與本 branch `silk.html` skirt drape 原始碼核對 mobility。Source 只將 base mobility clamp 到 [0,1]，隨後乘以 area factor 與 airResponse，沒有再 clamp final result；由兩個乘數上界可得 final mobility 的 source-derived 上界小於 1.082。
+2. `src/skirt.c` 原有初始化驗證錯誤地拒絕 final mobility 大於 1.0。已移除此錯誤上限，仍保留有限值與非負檢查。
+3. `tests/math_test.c` 原有 regression 亦錯誤要求 final mobility ≤1.0。已改為檢查 source-derived 上界 `1.32/1.22`，並加入 Float32 rounding tolerance。
 
-## 文件變更
+## 文件同步
 
-1. docs/IMPLEMENT_DETAIL.md：在既有 §10 Build／test／debug 交付條件下新增 §10.1「實機測試截圖與視覺證據」，作為唯一完整規則。定義只在真實 D3D11 畫面屬必要驗收證據且其他檢查不足時才索取；索取時須提供 acceptance question、測試狀態／操作／相機條件、張數及確切檔名；圖片置於 repository root 的 tests/，以 test_測試目標簡寫_圖片編號.png 命名；簡寫使用小寫 ASCII snake_case，編號使用兩位流水號。另要求原始 PNG、禁止事後合成／美化，並說明截圖不能取代數值、GPU 或效能證據。
-2. docs/WORK_PROMPT.txt：新增簡短強制流程指引，要求助理只在真正需要實機視覺證據時提出一次性、具體的截圖要求，並引用 Detail §10.1。
-3. docs/IMPLEMENT_PLAN.md：Stage 3A Renderer baseline 與 Stage 5 Correctness baseline freeze 加入 §10.1 交叉引用；沒有複製詳細規則。
-4. docs/WORK_STATUS.md：追加本次歷史紀錄，沒有刪改舊工作紀錄。
-5. docs/LAST_WORK_REPORT.md：依工作提示完整覆寫為本報告。
+- `docs/IMPLEMENT_DETAIL.md` §5.1：補充 base clamp 與 final mobility 的差異及數學上界。
+- `docs/IMPLEMENT_PLAN.md` Stage 2／4：將過期的 PASS 描述改為最新人工 log 的 initialization failure，並記錄修正後尚待重跑。
+- `docs/SILK_REF.md` §12.2：補足 skirt simulation API／source index 的 mobility 語意，合併重複 regression 狀態文字，移除過期的 2,121,423 PASS 宣稱。
+- `docs/WORK_STATUS.md`：追加本輪 work log，未刪改舊歷史紀錄。
+- `tests/compile.log`、`tests/debug.log` 保留原樣，沒有偽造或改寫人工測試結果。
 
-SILK_REF.md、source、tests、Makefile、build scripts、assets、tests/debug.log 與 tests/compile.log 均未修改。
+## 靜態影響檢查
 
-## 使用流程
+檢查 mobility 唯一初始化寫入點、area／air response multiplier bounds、所有 solver/PBD mobility consumers、相關 regression assertion，以及 Plan／Detail／SILK_REF 的交叉引用。未變更 topology、constraint order、fixed-step、collision、wind、resource ownership 或 caller contract。未使用 foundation branch 的 C／HLSL 原始碼；本次修正直接根據 dev branch HTML source。未修改 Makefile、build scripts、HLSL、assets、scene 或 renderer。
 
-目前不需要使用者先提交截圖。後續只有在某個視覺驗收問題確實無法由 source、regression、debug log 或可取得的數值／GPU diagnostics 判定時，才會在回覆中提出要求，並列出目的、必要畫面狀態／操作／視角及唯一檔名。例：tests/test_skirt_calm_01.png、tests/test_hosiery_front_01.png。
+## 驗證結果與限制
 
-收到並能開啟 repository 中的原始 PNG 後，才將該圖片視為已檢視的視覺證據。截圖不會被當作 solver 數值等價、race-free、GPU precision 或效能提升的證明。
+本次執行環境沒有本機 checkout、MinGW UCRT64 toolchain 或 Windows D3D11 runtime，因此未能執行修正後的 `make clean test`、Debug／Release build、PE import audit、runtime 或 screenshot 測試。這項 source-level correction 尚未被編譯／執行驗證，不能宣稱已修復整個 initialization failure，更不能宣稱 regression PASS。修正前人工 log 只證明 initializer 失敗，沒有指出唯一根因；仍可能存在其他 failure path。因本輪沒有實際視覺驗收問題，不要求使用者提供 screenshot。
 
-## 驗證與限制
+## 下一步
 
-本輪是文件變更，未執行 build、regression、D3D11 runtime 或畫面測試。開工時人工 tests/compile.log 記錄 2,121,423 assertions PASS、Debug／Release build、package 與 PE import audit；檔尾有 scripts/build.sh clean 命令但沒有其後結果。人工 tests/debug.log 記錄 D3D11 Feature Level 11_1、149 frames 與正常 shutdown。兩份 log 均未修改，亦不構成本次文件變更的程式驗收。
+先在目標 UCRT64 執行最新 `make clean test`。通過後再執行 `scripts/build.sh debug`、`release`、`clean` 及 PE import audit；若仍失敗，先取得明確的初始化 failure location 再修正。通過後才繼續 dynamic skirt render flush、hem-facing regeneration、per-leg colliders 與 scene／fixed-step integration。

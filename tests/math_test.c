@@ -2771,7 +2771,7 @@ static int silk_test_skirt_collision_hull(void)
 					calm.y == repeated.y && calm.z == repeated.z);
 			}
 			SILK_TEST_CHECK(simulation.mobility[simulation_index] >= 0.0f &&
-				simulation.mobility[simulation_index] <= 1.0f);
+				simulation.mobility[simulation_index] <= (1.32f / 1.22f + 1.0e-5f));
 			SILK_TEST_CHECK(simulation.hem[simulation_index] >= 0.0f &&
 				simulation.hem[simulation_index] <= 1.0f);
 			SILK_TEST_CHECK(simulation.clearance[simulation_index] >= 0.0f);

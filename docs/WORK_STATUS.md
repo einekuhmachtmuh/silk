@@ -345,3 +345,15 @@ WORK STATUS
 - 本輪不要求使用者現在提供截圖；只有後續驗收確實需要真實 D3D11 畫面且其他證據不足時，才在回覆中列出測試目的、必要條件、數量與確切檔名。沒有新增、修改或宣稱已檢查任何 screenshot。
 - 本輪僅修改文件；未修改 C／HLSL、assets、build script、Makefile、test source 或人工 logs，未執行 build／regression／runtime test。開工時 tests/compile.log 記錄 2,121,423 assertions PASS、Debug／Release build、package 與 PE import audit；tests/debug.log 記錄 D3D11 FL 11_1、149 frames、正常 shutdown。這些既有人工紀錄保持原樣，與本次文件規則變更無關。
 - 變更保留 Plan／Detail 原有主章節與既有段落；詳細規範只保留在 Detail §10.1，WORK_PROMPT 與 Plan 僅做必要指引，避免重複維護同一套規則。
+
+
+## 2026-12-18：CPU skirt final mobility range correction
+
+- 開工依 `docs/WORK_PROMPT.txt` 指定順序回讀工作提示、前次報告、完整工作狀態及人工 `tests/debug.log`／`tests/compile.log`，再核對 Plan Stage 2／4、Detail §5.1–5.4、SILK_REF §12.2／§14.8、`src/skirt.h`／`src/skirt.c`、regression fixture 與本 branch `silk.html` skirt drape implementation。未修改 HLSL，未觸發 shader optimization 前置閘門。
+- 開工時人工 `tests/compile.log` 的最新紀錄顯示 `make clean test`、`scripts/build.sh debug` 與 `release` 均在 `tests/math_test.c:3012` 失敗；該行是 `silk_skirt_initialize` 回傳失敗後的 `SILK_TEST_CHECK(0)`。log 未指出初始化內部是哪個 predicate 失敗。此紀錄早於本次修改，未被覆寫。
+- 對照本 branch `silk.html` 與 SILK_REF §14.8.1：來源先將 base mobility clamp 到 [0,1]，再乘以 area factor（[0.55,1.32]）與 airResponse（最大值小於 1/1.22），沒有第二次 clamp。Native `src/skirt.c` 原先將 final stored mobility 大於 1.0 視為初始化失敗，`tests/math_test.c` 也錯誤要求 final mobility 不得超過 1.0。兩者均與來源 typed-array 運算不一致。
+- 修正 `src/skirt.c` 的 final mobility validation：保留 finite／non-negative 檢查，不再錯誤拒絕合法的 >1 final value。修正 regression bound 為 source-derived upper bound `1.32/1.22` 加 Float32 rounding tolerance。未放寬其他 validity／finite checks，也未刪除初始化失敗 fallback。
+- 更新 `docs/IMPLEMENT_DETAIL.md` §5.1 說明 base clamp 與 final mobility 的差別；更新 `docs/IMPLEMENT_PLAN.md` Stage 2／4，記錄目前人工測試失敗及修正後待重新驗證的狀態；更新 `docs/SILK_REF.md` §12.2 的 skirt API、mobility semantics、regression quick index，並刪除該段重複的舊 baseline 敘述。保留原文件主章節與其他歷史內容。
+- 靜態影響檢查涵蓋 mobility 的唯一生產端與測試上限、airResponse／area factor 的 source bounds、20,736 條 constraint weights 的讀取方式、solver/PBD 使用 mobility 的所有位置，以及 Plan／Detail／SILK_REF 交叉引用。未修改 Makefile、build scripts、人工 logs、rest geometry topology、constraint order、physics update order、HLSL、assets 或 scene code。
+- 驗證限制：目前工作環境沒有本機 checkout／MinGW UCRT64 toolchain／Windows D3D11 runtime，故未能執行 `make clean test`、Debug／Release、PE import audit 或 runtime。修正後結果尚未驗證；本次只能確認修正符合 HTML source formula，不能宣稱已排除原本 initialization failure。人工 `tests/debug.log` 經 UTF-8 讀取呈現 mojibake，未據此推定 D3D11 runtime 狀態；兩份 logs 均保留原樣。
+- 下一步先在目標 UCRT64 重跑 `make clean test`；通過後依序執行 `scripts/build.sh debug`、`release`、`clean` 與 PE import audit。若初始化仍失敗，需由目標環境提供更細的 failure location／debug output，再處理剩餘條件；通過後才繼續 dynamic skirt render flush、hem-facing regeneration、per-leg colliders 與 scene/frame integration。

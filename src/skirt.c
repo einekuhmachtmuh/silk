@@ -2839,7 +2839,7 @@ int silk_skirt_initialize(
 			!isfinite(mobility) ||
 			!silk_math_is_finite_float(stored_response) ||
 			!silk_math_is_finite_float(stored_mobility) ||
-			stored_mobility < 0.0f || stored_mobility > 1.0f)
+			stored_mobility < 0.0f)
 			goto failure;
 
 		temporary.air_response[node] = stored_response;

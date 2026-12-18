@@ -535,7 +535,7 @@ CPU reference 是語意基準。任何 jobs 或 GPU candidate 都必須按 §7.1
 - `folds` 有 10 個 landmark（含終點 1.0）；simulation phases 是前 9 個 x 值，因此 N=9×18=162 circumferential columns；M=18 intervals，node count=162×19=3078。
 - high-resolution render skirt 為 576 columns × 36 rows，vertex count=577×37=21,349；不得將 render mesh count 與 solver node count 混用。
 - 每 node 保存 rest/pos/prev、mobility、hem weight、clearance、area response、air response、left/right/up/down references。
-- node base mobility=clamp((0.97-v)*7,0,1)；hem weight=(1-v)^1.27；clearance=0.016*foldDepth(phase)*pleating(v)。再以 mean local cell area / local area 的 clamp 及 air response 修正 mobility；極小 area 必須由 denominator floor 防止除零。
+- node base mobility=clamp((0.97-v)*7,0,1)；hem weight=(1-v)^1.27；clearance=0.016*foldDepth(phase)*pleating(v)。再以 mean local cell area / local area 的 clamp 及 air response 修正 mobility；極小 area 必須由 denominator floor 防止除零。注意 `[0,1]` clamp 只作用於 base mobility；之後乘上 area factor（上限 1.32）與 air response（上限 `1/1.22`）後不再 clamp，因此 final mobility 可大於 1，source-derived 上界小於 1.082。Native validation／regression 不得把 final mobility 錯誤限制在 `[0,1]`。
 - 建立 circumference 1-hop（0.86）、2-hop（0.21）、pleat-memory（18-columns offset，0.042）、vertical（0.95）、diagonal shear（0.38）、vertical 2-hop bend（0.35）constraints；link order 和 rest length 必須與來源一致。
 - 依 gravity 預模擬 208 個 1/90 s steps 保存 calm pose；初始化的 step 不施風、不施 stocking input，也沒有 skirt pinch。
 - 建 render-to-sim 每 vertex 四個 node IDs/weights、hem／waist support、collision hull baseline。
