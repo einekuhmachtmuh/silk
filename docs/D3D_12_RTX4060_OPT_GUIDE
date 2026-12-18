@@ -272,6 +272,10 @@ Direct3D 12 Feature Level 12_2／HLSL Shader Model 6.5（RTX 4060）快速記憶
    https://learn.microsoft.com/en-us/windows/win32/direct3d12/memory-management
    https://learn.microsoft.com/en-us/windows/win32/direct3d12/residency
    https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ne-d3d12-d3d12_heap_type
+   “IDXGIAdapter3::QueryVideoMemoryInfo method (dxgi1_4.h)” 與 “DXGI_QUERY_VIDEO_MEMORY_INFO structure (dxgi1_4.h)”：
+   作者：未標示個人作者；發布者：Microsoft Learn。
+   https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/nf-dxgi1_4-idxgiadapter3-queryvideomemoryinfo
+   https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/ns-dxgi1_4-dxgi_query_video_memory_info
 
 7. “Descriptor Heaps”、“Resource Binding”、“Root Signatures Overview”、“Using a Root Signature”：
    作者：未標示個人作者；發布者：Microsoft Learn。
