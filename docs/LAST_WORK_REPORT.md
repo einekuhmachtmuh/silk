@@ -1,60 +1,52 @@
-# LAST WORK REPORT — 2026-12-18
+# 工作報告
 
-## 工作範圍
+日期：2026-12-18  
+Repository：`einekuhmachtmuh/silk`  
+Branch：`native-d3d11-dev`  
+本輪開工 HEAD：`1c91fcafd2404f45c5bc3b6dee882db150171e96`
 
-依 `native-d3d11-dev` 的 WORK_PROMPT、IMPLEMENT_PLAN、IMPLEMENT_DETAIL 與 SILK_REF，檢查最新人工 build/runtime logs 及 Debug／Release 實機圖片；針對診斷畫面過暗，將 `shaders/solid.hlsl` 的 pixel lighting 改為多項 diagnostic lighting，並同步修正階段狀態、逐函式限制與 source index。沒有將 diagnostic shading 描述為 HTML 正式材質。
+## 工作狀態
 
-## 開工基線
+本 branch 已建立 CPU scene geometry aggregate 與 11 組 static opaque D3D11 diagnostic meshes，能顯示 rest geometry；但尚未完成 Stage 3A faithful material renderer。最新已存的實機畫面為 `tests/test_scene_debug4.png`、`tests/test_scene_release4.png`。兩者均顯示幾何，Debug／Release 外觀接近；黑色 hosiery 與深色背景對比不足，腿部輪廓及細節仍不清楚。
 
-- Branch：`native-d3d11-dev`；開工 HEAD：`8f35fea606b698b296a19ea49eb3cc6b1a187832`。
-- 按 WORK_PROMPT 規定依序讀取 `docs/WORK_PROMPT.txt`、`docs/LAST_WORK_REPORT.md`、完整 `docs/WORK_STATUS.md`、`tests/debug.log`、`tests/compile.log`，再核對 Plan Stage 3A、Detail §§7.3–7.10、SILK_REF §12.2、D3D_11_1_OPT_GUIDE、Makefile、`scripts/build.sh`、`src/renderer.c/.h`、`shaders/solid.hlsl`。
-- 最新人工 `tests/compile.log` 記錄 **2,644,053 assertions PASS**，以及 `make clean test`、Debug／Release build、build-time D3DCompile checker 產生 VS／PS CSO、package、PE import audit（無 MSYS2／MinGW runtime DLL imports）與 clean。Debug app 使用 `-O0`、Debug tests 使用 `-O2`，Release app／tests 使用 `-O3`。
-- 最新人工 `tests/debug.log` 記錄 D3D11 Feature Level 11_1、1,877 frames、renderer／window 正常 shutdown；`renderer.static_geometry` mean 16.4131 ms 是包含 draw submission／Present 的局部 CPU scope，不是 GPU time、純 GPU frame time 或 FPS。
-- 直接查看 `tests/test_scene_debug3.png`、`tests/test_scene_release3.png`。兩張都已顯示靜態場景 geometry，Debug／Release 外觀接近；裙子及尤其兩腿 hosiery 太暗，輪廓與表面細節難以辨認。它們是本次 lighting source edit 前的基線。
+現有人工測試紀錄：
+- `tests/compile.log`：2,644,053 assertions PASS；列有 Debug／Release build、D3DCompile VS／PS CSO、package、PE import audit 及 clean。
+- `tests/debug.log`：D3D11 Feature Level 11_1、993 frames、正常 renderer／window shutdown；`renderer.static_geometry` mean 16.2390 ms 是局部 CPU scope（含 draw submission／Present），不是 GPU time、完整 frame time 或 FPS。
 
-## 實作
+以上是本輪修改前的人工基線，不代表白底 clear-color 修改已測試。
 
-### 1. Diagnostic pixel lighting
+## 本輪已完成
 
-只修改 `shaders/solid.hlsl` 的 `solid_ps_main`。保留原 vertex shader、cbuffer、80-byte C/HLSL constant layout、tint offset、POSITION／NORMAL input semantics、COLOR0／SV_POSITION output semantics、entrypoint name 與 CSO output path。
+1. `docs/WORK_PROMPT.txt` 新增 temporary white diagnostic background rule：只供目前 opaque rest-mesh silhouette／contrast 測試；擷取圖須註明 white background；明確規定刪除時機交由使用者決定，未經使用者決定不得自行還原。
+2. `src/renderer.c` 的 back-buffer clear color 改為純白 RGBA (1,1,1,1)。本輪唯一程式碼變更；沒有改動 shader、vertex layout、mesh、draw order、blend/depth state 或 resource ownership。
+3. 更新 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md` 與 `docs/SILK_REF.md`，同步記錄 debug4／release4、993-frame 最新人工紀錄及白底修改尚待實機驗證的界線。
+4. 更新 `docs/HOSIERY_DENIER_AND_RENDERING.md`，新增直接褲襪反射實驗、針織物 specular reflection 證據、silk.html strip-lobe 結構分析、現有 dev branch 的 renderer 限制，以及後續 anisotropic material 的分階段研究路線。
 
-新 pixel shader 在依 `SV_IsFrontFace` 翻轉背面 normal 後，組合：
-- hemisphere ambient：`0.66 + 0.10 * saturate(0.5 + 0.5 * normal.y)`；
-- key directional：方向 `(-0.73, 0.52, 0.87))，權重 0.26；
-- fill directional：方向 `(0.58, 0.30, 0.76))，權重 0.16；
-- grazing rim：`pow(saturate(1 - abs(dot(normal, view_direction))), 2)`，權重 0.10；
-- low-strength half-vector highlight：`pow(saturate(dot(normal, half_direction)), 24)`，權重 0.04；
-- total illumination 上限 1.32。
+## 褲襪反射研究結論
 
-最低 ambient contribution 0.66，使原有 0.055 hosiery diagnostic tint 的最低輸出約為 0.0363（target conversion 前），高於原本約 0.0176 的 darkest diffuse output，改善其與近黑背景的分離。這些固定係數只為 opaque rest-mesh diagnostics；不是 `silk.html` 的正式光源／材質模型、物理校準 BRDF 或效能最佳化。
+`silk.html` L38979 的 `stripReflection` 將 half vector 投影至 wale/course tangent basis，再由 Gaussian-like term 形成方向性反射；L39034–39081 疊加 soft、silk、rim 三個固定方向 lobe，並用 knit／loops／slub 訊號調制 glints。這是手工設計的 stylized anisotropic strip model，不是由真實褲襪角度量測校準的完整 dielectric BRDF。多個方向 lobe 與週期性 knit signals 互相調制，有形成強烈條帶／環狀高光的結構性風險；但在沒有讀取真實參考 PNG 及受控量測前，不能把這項分析宣稱為已驗證的單一根因。
 
-### 2. 遞迴影響檢查
+新增研究以出版者資料核對：
+- Morooka, H., Wakashima, K., Matsumoto, Y., & Morooka, H. (1999), “Reflective Properties of Pantyhose Cloth as Analyzed by an Image Analysis System,” *Textile Research Journal*, 69(1), 68–74. DOI: https://doi.org/10.1177/004051759906900111
+- Sirikasemlert, A., & Tao, X. (1999), “Effects of Fabric Parameters on Specular Reflection of Single-Jersey Knitted Fabrics,” *Textile Research Journal*, 69(9), 663–675. DOI: https://doi.org/10.1177/004051759906900907
 
-已檢查 pixel shader 唯一 entrypoint consumer 及所有相依 ABI：
-- `solid_vs_main`、input layout、vertex stride／normal offset 不變。
-- C／HLSL constant buffer 不變：MVP 64 bytes、tint offset 64 bytes、總長 80 bytes；既有 `sizeof`／`offsetof`／`_Static_assert` 不需調整。
-- `src/renderer.c` 的 11 組 immutable VB／IB、mesh tint、draw order、opaque/no-blend、LESS_EQUAL depth/write、DSV、resize release/recreate 與 reverse COM cleanup 不變。
-- Makefile 已將同一 HLSL source 作為 VS／PS CSO prerequisite；`make test`、Debug／Release build 均會透過現有 `tests/shader_checker.c` 的 D3DCompile path 重編 entrypoints。沒有新增 C state、resource、link dependency 或 runtime shader compiler。
-- 沒有改變 CPU geometry、simulation、scene ownership、draw topology、transparency、render target format 或 color-space conversion。
+出版者公開摘要支持的結論是：褲襪腿部細針織布的反射點分布／強度受入射角、觀測角及 yarn structure 影響；單面針織布研究亦將 fiber refractive index、yarn cross-section、incident angle、fiber ellipticity 列為反射曲線的因素。兩篇全文均受限，本報告沒有引用或假造未公開數值。SAGE 的 Textile Research Journal 審查政策及 IOP 141 卷會議論文審查聲明亦已核對並寫入材質文件。
 
-## 文件同步
+`tests/foundation_branch_test2.png` 已直接檢視，可見沿腿部延伸的亮帶；它只能證明既有 shader 產生該類效果，不能證明與實物褲襪一致。真實參考 `tests/ashy_black_tights.png` 已確認存在，blob SHA `e5269eadeb160aec7ebd3847e2eeebf46eebc573`，大小 13,521,752 bytes；GitHub file transport 本輪無法回傳其 bytes，因此未直接檢視、未完成像素比較。該限制已明確記錄於材質研究文件。
 
-- `docs/IMPLEMENT_DETAIL.md` §7.5.2：記錄新 diagnostic lighting 組成、係數、背面 normal 處理與可讀性目的；明確說明不是 HTML material／物理 BRDF。
-- `docs/IMPLEMENT_PLAN.md` Stage 2／3A：更新最新 2,644,053 assertion、Debug／Release／CSO／package／PE audit、1,877-frame runtime 與 debug3／release3 screenshot 狀態；明確標示它們早於這次 shader change，Stage 3A 尚未完成。
-- `docs/SILK_REF.md` §12.2：更新 renderer／HLSL quick index 及最新人工測試／圖片狀態。
-- `docs/D3D_11_1_OPT_GUIDE`：增加 diagnostic-lighting scope note；沒有把視覺亮度變化當作 shader optimization 或 performance evidence。
-- `docs/WORK_STATUS.md`：追加本次工作摘要，保留既有歷史。
-- `docs/LAST_WORK_REPORT.md`：依 WORK_PROMPT 全檔覆寫為本報告。
+本輪不將反射直接塞進 `solid.hlsl`：當前 diagnostic vertex 只有 position／normal，沒有 UV、rest-wale、stretch、coverage 等材質輸入；pass 亦是 opaque/no-blend，沒有正式透明 hosiery path。先把它做成泛用 highlight，會混淆 geometry visibility test 與 hosiery material。正式實作應先建立正式 attributes／resource ABI、coverage/transmission separation、far/near ordering、back/front passes 與 intact-yarn shadow，再以實物方向量測校準 lobe 或 anisotropic microfacet candidate。
 
-沒有修改 WORK_PROMPT、`silk.html`、`src/renderer.c/.h`、Makefile、build script、CPU geometry／solver、tests source、人工 logs 或既有 screenshots。沒有使用 `native-d3d11-foundation` 原始碼；本次診斷光照只涉及本 branch 現有 simple shader，foundation 的材質／pass/resource layout 不是所需依據。
+## 修改與影響範圍
 
-## 驗證限制
+- 程式：僅 `src/renderer.c` clear-color constant。
+- 工作規則：`docs/WORK_PROMPT.txt`。
+- 計畫／規格／索引：`docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`。
+- 材質研究：`docs/HOSIERY_DENIER_AND_RENDERING.md`。
+- 狀態／報告：`docs/WORK_STATUS.md`、本文件。
+- 未修改 `silk.html`、geometry／skirt solver、HLSL、Makefile、build script、manual logs、既有 screenshots 或 `native-d3d11-foundation` branch。
 
-- 已完成 GitHub source/document read-back 與靜態影響檢查；工作前人工 logs 的 2,644,053 assertions、Debug／Release build、D3DCompile CSO generation、package／PE audit、FL 11_1 runtime 與 1,877-frame shutdown 均按 WORK_PROMPT 信任其紀錄範圍。
-- 本輪 HLSL 修改晚於上述 compile/runtime logs 與 debug3／release3 screenshots。因此那些紀錄不能覆蓋新的 `solid_ps_main`；它們只證明修改前的 shader／renderer baseline。
-- 本執行環境沒有 MSYS2 UCRT64、Windows D3DCompiler runtime 或 D3D11 device；本輪**沒有執行** `make test`、`scripts/build.sh debug/release`、D3DCompile、CSO generation、package、PE import audit、硬體 runtime 或新 screenshots。沒有宣稱新 HLSL 已成功編譯或改善後畫面已經實測。
-- D3DReflect／shader manifest ABI audit 仍未實作；本次也沒有新增 shader resource binding 或 cbuffer 欄位，故沒有擴大該項工作。
+## 驗證限制與下一步
 
-## 下一步
+本輪執行環境沒有 MSYS2 UCRT64、Windows D3DCompiler runtime 或 D3D11 hardware device。因此沒有執行 `scripts/build.sh debug`／`release`、CPU tests、package、PE import audit、D3D11 runtime 或新 screenshots。沒有更新 `tests/compile.log`、`tests/debug.log`，亦沒有宣稱本輪修改已 build／實機通過。
 
-在目標 MSYS2 UCRT64 執行 `scripts/build.sh debug` 與 `scripts/build.sh release`，確認新 VS／PS CSO 編譯、CPU regression、package 及 PE import audit；再以相同解析度、相機與場景條件保存 `tests/test_scene_debug4.png`、`tests/test_scene_release4.png`，檢查兩腿、裙褶、接縫與 silhouette 可讀性。完成後依 Stage 3A 順序移植 HTML-faithful skin／hosiery／skirt materials、textures、透明排序、每腿 facing passes 與 intact-yarn shadow。
+下一步在目標 UCRT64 主機重跑 Debug／Release build，確認 app build／package，擷取白底 `tests/test_scene_debug5.png` 與 `tests/test_scene_release5.png`，檢查 silhouette、winding、camera framing、resize／DSV 與 shutdown。其後才依 Stage 3A 建立 HTML-faithful hosiery material，並在固定相機、姿勢、曝光、背景及 light shape 下比較實物反射。暫時白底的移除時機仍交由使用者決定。
