@@ -546,18 +546,28 @@ Native CPU rest-geometry owner（2026-12-18）：
 - silk_skirt_sample_fitted_pleat 依 silk.html 的 fittedPleat 執行 fold Hermite warp、ellipse cut、panel sag／hem balance、hanging hull、layer separation 與 fitted-waist chord fairing。Fold landmarks 與 double-precision Hermite slopes 為 immutable source data；hull 的 pattern-support 與 collision-support 仍走既有 API，不另複製 hull arrays 或 waist profile。
 - silk_skirt_build_rest_geometry 建立 576×36 outer render grid（21,349 vertices、124,416 indices）、162×19 simulation rest lattice（3,078 nodes），並為每個 render vertex 保存四個 simulation node IDs、bilinear weights 與 fold clearance。waistband_mesh 依 source waistbandTop／waistSupport／fittedWaistRadius 建立 577×17 grid（9,809 vertices、55,296 indices）；第一列精確接合 outer skirt 的 waist seam。hem_facing_mesh 依 10 個 initial hem-turn landmarks、source rows 3–36 與 terminal row 建立 577×45 grid（25,965 vertices、152,064 indices），保留 reversed winding、normal-inset、tangent-drop 與 UV-V source values。
 - 三個 mesh 均由 temporary owner 管理；area-weighted normals 依 triangle winding 建立，outer mesh 與 hem-facing mesh 的週期 seam copies 依來源規則相加並 normalize，waistband 保留 grid 自身的 normals。Shell bounds 以最終 float positions 與實際儲存的 float center 計算並向上保守取整。任何 sample／allocation／mapping 失敗都釋放 temporary meshes／arrays 且不改寫 caller output。
-- silk_test_skirt_collision_hull 現檢查 outer render／simulation mapping，以及 waistband／hem-facing counts、top／hem endpoint attachment、U-seam positions／指定 normals、UV、hem reversed winding、finite geometry／normals、indices、bounds、invalid／occupied output preservation 與 destroy。這批新 shell assertions 尚未執行；人工 tests/compile.log 的 1,801,102-assertion baseline 早於本輪 source／fixtures，不能當作它們的 PASS。
-- Owner 目前只提供 outer／waistband／hem-facing rest-pose meshes、simulation rest positions 與 render mapping；沒有 dynamic pos／prev、mobility、wind、constraints、calm pose 或 drape solver。hem_facing_mesh 是 rest baseline；silk_skirt_flush_render_mesh 仍須在動態 skirt positions 更新後重新生成 facing。Per-leg colliders 與 scene／renderer／picking integration 也尚未建立；不得將此 owner 描述成完整 skirt runtime。
+- silk_test_skirt_collision_hull 現檢查 outer render／simulation mapping，以及 waistband／hem-facing counts、top／hem endpoint attachment、U-seam positions／指定 normals、UV、hem reversed winding、finite geometry／normals、indices、bounds、invalid／occupied output preservation 與 destroy。開工時人工 tests/compile.log 的 2,121,423-assertion baseline 已包含 shell source／fixtures，但早於本輪 simulation source／fixtures；本輪新增的 shell 之後 assertions 與 simulation assertions 均尚未執行，不能以該 baseline 宣稱 PASS。
+- `SilkSkirtRestGeometry` 仍只擁有 outer／waistband／hem-facing rest-pose meshes、simulation rest positions 與 render mapping；動態 state 由分離的 `SilkSkirtSimulation` 擁有，避免混淆 immutable rest data 與 runtime data。Hem-facing 目前仍是 rest baseline；動態 positions 更新後的 `silk_skirt_flush_render_mesh` 與 facing regeneration 尚未實作。Per-leg colliders、scene／renderer／picking integration 也尚未建立。
+
+Native CPU dynamic owner（2026-12-18）：
+
+- `silk_skirt_initialize` 接收已建立的 rest geometry 與 collision hull，借用 rest owner、獨立配置動態 arrays；建立 3,078 nodes 的 mobility／hem／clearance／air response／neighbor references，以及依來源 row-major insertion order 建立的 20,736 條 links。Area 與 air-response 中間值遵守 source typed-array 的 Float32 rounding，再執行 208 次 1/90 s gravity-only steps，保存 calm positions。Temporary owner 在所有配置／初始化步驟成功後才交付；失敗釋放 partial allocations 且不覆寫 caller output。
+- `silk_skirt_step_cpu_reference` 每次只執行一個固定 1/90 s substep：gust update、gravity／wind／stocking-held force、Verlet-like integration、三輪 forward／reverse serial in-place PBD、每輪後 radial hull projection，以及 quiet-tail 的 pos／prev 同步回復。`awake` 保留 HTML `Number` 的 double 狀態，最後一個活躍 step 可使它降至非正值；之後的 step 仍是成功 no-op，不將此狀態誤判為 owner corruption。`SilkSkirtStockingPull` 的 pointer presence 與 `held` 分離：release settling 期間仍可喚醒 skirt，但只有 held 才施加 pull force。Source pinch／直接 skirt drag 不移植。
+- `silk_skirt_reset` 將 pos 與 prev 一併回復 calm pose；`silk_skirt_destroy_simulation` 釋放動態 owner 的 arrays。Simulation 借用 `SilkSkirtRestGeometry`，後者必須存活至 simulation destroy；collision hull 每 step 借用，讓 caller 可在該 substep 先完成 contact clear／stocking deposit。
+- Regression assertions 已加入 `silk_test_skirt_collision_hull`：覆蓋 owner arrays、3,078／20,736 counts、link order／stiffness、finite node state、重複初始化 calm-pose determinism、reset、invalid inputs、stocking pointer/held distinction、wind activation、inactive no-op 與 destroy。這些新 assertions 尚未執行；開工時人工 log 的 2,121,423 assertions 不涵蓋本次 source／fixtures。
+- 此切片尚未執行目標 UCRT64 compiler／runtime；不得標示 solver tests PASS。`SilkSkirtSimulation` 尚未由 scene builder 建立，亦未整合 fixed-step accumulator／stocking contact producer／render flush。
 
 ### 5.2 `silk_skirt_update_air`
 
-保留來源兩秒 gust cycle、heading、per-column delay/exposure、envelope、variation 與 airResponse。預設採來源 wind strength=1（HTML 的 still-air checkbox 初始未勾）；本專案移除 settings UI，因此固定使用 wind，不提供暫停風或調整風力的控制。gust cycle 為 2 s；heading=0.43+0.49*sin(2.39*cycle)+0.14*sin(0.81*cycle)；flow delay=0.09*(along+1.25)；exposure=0.81-0.19*along/sqrt(x*x+z*z)。按 SILK_REF §14.8.5 的 envelope、variation 與 airSpeed 公式更新各 column。所有分母、rest radius、finite value 均需做有效性檢查。
+保留來源兩秒 gust cycle、heading、per-column delay/exposure、envelope、variation 與 airResponse。預設採來源 wind strength=1（HTML 的 still-air checkbox 初始未勾）；本專案移除 settings UI，因此固定使用 wind，不提供暫停風或調整風力的控制。gust cycle 為 2 s；heading=0.43+0.49*sin(2.39*cycle)+0.14*sin(0.81*cycle)；flow delay=0.09*(along+1.25)；exposure=0.81-0.19*along/sqrt(x*x+z*z)。按 SILK_REF §14.8.5 的 envelope、variation 與 airSpeed 公式更新各 column。所有分母、rest radius、finite value 均需做有效性檢查。Native `silk_skirt_step_cpu_reference` 已實作此 source gust model；專案 runtime 預設由 caller 傳入 wind_strength=1，零值僅供初始化與靜風 reference 測試。
 
 ### 5.3 `silk_skirt_step_cpu_reference`
 
 單一 substep：更新 wind → 決定 awake/forced → gravity、wind、stocking-held force → Verlet-like position/previous update → 三輪 in-place PBD constraints（偶數輪正向、奇數輪反向）→ 每輪後 radial hull collision → quiet tail 對 pos/prev 同步 blend 至 calmPose。本專案不建立 skirt pinch 或 direct skirt drag input；因此 source 的 pinch pins、pinPosition、drape.begin、drape.release pin branch 不移植。但 stocking grab state 即使已 release、仍處於約 0.98 s patch settling 時間內，也會使 skirt awake；stocking force 只在 grab.held 為 true 時施加。這兩個條件不可合併成一個 held bool。
 
 每個 node 在 force/integration 期間若讀寫完全獨立，可先以 CPU jobs 或 GPU ping-pong 測試；PBD link projection 共享 endpoints，必須先保存 source serial traversal 參考。可行候選是依 constraint endpoint conflict 建 wavefront，讓同 wave constraints 不共用 node，並保留來源 link index order 的 wave 序；但每一 wave 間同步／dispatch 的成本也須量測。未經逐 substep 對照前，serial in-place solver 是權威 reference。
+
+Native reference status：`silk_skirt_step_cpu_reference` 現以 serial link traversal 保留此權威順序，並將 PBD projection 後的 radial hull collision 保留在每一輪之後。這是 source-ordered CPU baseline，不代表已完成 display-frame integration 或 GPU migration；之後如改成 parallel／compute solver，仍須逐 fixed-step 比對 state。
 
 ### 5.4 `silk_skirt_deposit_stocking_contact`
 
@@ -572,6 +582,8 @@ collide 是固定 y slice radial projection，不是球體 collision。令 r 為
 ### 5.6 `silk_skirt_flush_render_mesh`
 
 只在 dirty 時執行；先對每個 render vertex 以四個 simulation nodes/weights 加總 sim displacement 到 renderRest，再執行 separatePanels：waist seam restore、六輪 circumferential hem angle separation、每 column 從 waist 向 hem 逐列限制 y ceiling（每列至少低 0.003）、以 smooth(2.96,seamY,y) 轉換 hem angle 至 waist angle，保留當前 radial radius，再做 render clearance collision。隨後更新 position dirty、vertex normals、periodic normal seam、bounding sphere、hem facing 與 192-bin edge shadow。不能每 node 重複 flush，也不能讓 shader 使用新 position 配舊 normal／bounds。
+
+目前 `SilkSkirtSimulation` 只更新低解析度 solver state，尚未提供此 dynamic flush 函式；existing outer／waistband／hem-facing meshes 仍是 rest-pose baseline。動態 flush 必須等 scene／renderer consumer 與 derived-data owners 接妥後一次執行，不能把目前的 solver step 誤稱為 render mesh 已更新。
 
 ### 5.7 `silk_skirt_build_collision_hull`
 
@@ -590,7 +602,7 @@ Native CPU owner（2026-12-18）：
 - `silk_skirt_sample_collision_hull` 分開支援 collision radius 與 fittedPleat hanging radius；兩者皆按 y／azimuth bilinear interpolation。`silk_skirt_deposit_collision_contact` 依來源 5×5 max stencil 更新暫態 contact，並維持 azimuth duplicate seam；`silk_skirt_clear_collision_contact` 只清 contact，`silk_skirt_destroy_collision_hull` 釋放 owner。
 - `SILK_GEOMETRY_TORSO_HEIGHT` 已提升到 `geometry.h`，讓 leg／pelvis transition 使用同一個 3.92 source profile boundary；沒有在 skirt module 另複製一個 torso-height 常數。
 - `tests/math_test.c` 已加入 `silk_test_skirt_collision_hull`，覆蓋 145×129 arrays、periodic seam、finite／positive radii、hanging recurrence、pattern／collision sample、triangle liner、contact accepted／rejected、clear、invalid index、occupied output、output preservation 與 destroy；Makefile 已把 `src/skirt.c` 同時加入 app 與 test targets。
-- 最新人工 `tests/compile.log` 記錄 **1,801,102 assertions PASS**，並包含 Debug／Release build、package、PE import audit（沒有 MSYS2／MinGW runtime DLL imports）與 clean；人工 `tests/debug.log` 記錄 D3D11 Feature Level 11_1、705 frames 與正常 renderer/window shutdown。這組人工紀錄涵蓋 collision-hull 與 fitted outer-rest source／fixtures，但早於本輪 waistband／hem-facing source／fixtures；它不是新 shell assertions 的 PASS 證據。16.5311 ms 的 `renderer.clear_present` 是局部 CPU scope，不代表完整 frame time、GPU time 或 FPS。
+- 開工時人工 `tests/compile.log` 記錄 **2,121,423 assertions PASS**，並包含 Debug／Release build、package 與 PE import audit（沒有 MSYS2／MinGW runtime DLL imports）；檔尾只有 `scripts/build.sh clean` 命令而沒有結果輸出，故不宣稱 clean 已完成。人工 `tests/debug.log` 記錄 D3D11 Feature Level 11_1、149 frames 與正常 renderer/window shutdown。16.0384 ms 的 `renderer.clear_present` 是局部 CPU scope，不代表完整 frame time、GPU time 或 FPS。這組 log 是本輪 CPU simulation source／fixtures 修改前基線，不涵蓋新 solver assertions。
 - `dressHull` 仍只是 CPU collision-hull owner／API；本次另建立的 outer rest geometry owner 記於 §5.1。兩者尚未由 scene builder 串接真實 mesh lifecycle，也沒有接入 drape solver、per-leg colliders、renderer 或 picking。
 
 ## 6. Camera 與 input

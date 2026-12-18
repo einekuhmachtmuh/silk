@@ -2261,6 +2261,15 @@ static int silk_test_skirt_collision_hull(void)
 	SilkSkirtRestGeometry rest_geometry = {0};
 	SilkSkirtRestGeometry failed_rest_geometry = {0};
 	SilkSkirtRestGeometry occupied_rest_geometry = {0};
+	SilkSkirtSimulation simulation = {0};
+	SilkSkirtSimulation repeated_simulation = {0};
+	SilkSkirtSimulation failed_simulation = {0};
+	SilkSkirtSimulation occupied_simulation = {0};
+	SilkSkirtStockingPull stocking_pull = {
+		0, {0.0f, 3.3f, 0.0f}, {0.02f, 0.015f, -0.01f}
+	};
+	int simulation_moved;
+	int repeated_simulation_initialized;
 	SilkVec3 fitted_start = {0.0f, 0.0f, 0.0f};
 	SilkVec3 fitted_end = {0.0f, 0.0f, 0.0f};
 	SilkVec3 fitted_sample = {0.0f, 0.0f, 0.0f};
@@ -2703,6 +2712,304 @@ static int silk_test_skirt_collision_hull(void)
 			(double)rest_geometry.render_mesh.bounds_center.z;
 		SILK_TEST_CHECK(sqrt(dx * dx + dy * dy + dz * dz) <=
 			(double)rest_geometry.render_mesh.bounds_radius + 2.0e-6);
+	}
+
+	if (silk_skirt_initialize(&rest_geometry, &hull, &simulation))
+	{
+		SILK_TEST_CHECK(simulation.initialized == 1);
+		SILK_TEST_CHECK(simulation.rest_geometry == &rest_geometry);
+		SILK_TEST_CHECK(simulation.node_count ==
+			(size_t)SILK_SKIRT_SIMULATION_NODE_COUNT);
+		SILK_TEST_CHECK(simulation.edge_count ==
+			(size_t)SILK_SKIRT_SIMULATION_EDGE_COUNT);
+		SILK_TEST_CHECK(simulation.positions != NULL &&
+			simulation.previous_positions != NULL &&
+			simulation.calm_positions != NULL);
+		SILK_TEST_CHECK(simulation.mobility != NULL &&
+			simulation.hem != NULL && simulation.clearance != NULL &&
+			simulation.air_response != NULL);
+		SILK_TEST_CHECK(simulation.air_speed != NULL &&
+			simulation.flow_delay != NULL && simulation.exposure != NULL);
+		SILK_TEST_CHECK(simulation.neighbors != NULL &&
+			simulation.edge_nodes != NULL &&
+			simulation.edge_rest_lengths != NULL &&
+			simulation.edge_stiffness != NULL);
+		SILK_TEST_CHECK(simulation.awake == 0.0);
+		SILK_TEST_CHECK(simulation.dirty == 1);
+		SILK_TEST_CHECK(simulation.last_gust_cycle == -1);
+		repeated_simulation_initialized = silk_skirt_initialize(
+			&rest_geometry, &hull, &repeated_simulation);
+		SILK_TEST_CHECK(repeated_simulation_initialized != 0);
+		SILK_TEST_CHECK(!repeated_simulation_initialized ||
+			repeated_simulation.edge_count == simulation.edge_count);
+
+		for (simulation_index = 0u;
+			simulation_index < simulation.node_count;
+			++simulation_index)
+		{
+			const SilkVec3 position = simulation.positions[simulation_index];
+			const SilkVec3 previous =
+				simulation.previous_positions[simulation_index];
+			const SilkVec3 calm = simulation.calm_positions[simulation_index];
+
+			SILK_TEST_CHECK(silk_math_is_finite_float(position.x) &&
+				silk_math_is_finite_float(position.y) &&
+				silk_math_is_finite_float(position.z));
+			SILK_TEST_CHECK(silk_math_is_finite_float(previous.x) &&
+				silk_math_is_finite_float(previous.y) &&
+				silk_math_is_finite_float(previous.z));
+			SILK_TEST_CHECK(silk_math_is_finite_float(calm.x) &&
+				silk_math_is_finite_float(calm.y) &&
+				silk_math_is_finite_float(calm.z));
+			SILK_TEST_CHECK(position.x == calm.x &&
+				position.y == calm.y && position.z == calm.z);
+			if (repeated_simulation_initialized != 0)
+			{
+				const SilkVec3 repeated =
+					repeated_simulation.calm_positions[simulation_index];
+				SILK_TEST_CHECK(calm.x == repeated.x &&
+					calm.y == repeated.y && calm.z == repeated.z);
+			}
+			SILK_TEST_CHECK(simulation.mobility[simulation_index] >= 0.0f &&
+				simulation.mobility[simulation_index] <= 1.0f);
+			SILK_TEST_CHECK(simulation.hem[simulation_index] >= 0.0f &&
+				simulation.hem[simulation_index] <= 1.0f);
+			SILK_TEST_CHECK(simulation.clearance[simulation_index] >= 0.0f);
+			SILK_TEST_CHECK(simulation.air_response[simulation_index] > 0.0f &&
+				simulation.air_response[simulation_index] <= 1.0f);
+		}
+
+		for (simulation_index = 0u;
+			simulation_index < simulation.edge_count;
+			++simulation_index)
+		{
+			const uint16_t a = simulation.edge_nodes[simulation_index * 2u];
+			const uint16_t b = simulation.edge_nodes[simulation_index * 2u + 1u];
+
+			SILK_TEST_CHECK((size_t)a < simulation.node_count);
+			SILK_TEST_CHECK((size_t)b < simulation.node_count);
+			SILK_TEST_CHECK(silk_math_is_finite_float(
+				simulation.edge_rest_lengths[simulation_index]));
+			SILK_TEST_CHECK(simulation.edge_rest_lengths[simulation_index] > 0.0f);
+			SILK_TEST_CHECK(silk_math_is_finite_float(
+				simulation.edge_stiffness[simulation_index]));
+		}
+		SILK_TEST_CHECK(simulation.edge_nodes[0] == 0u &&
+			simulation.edge_nodes[1] == 1u &&
+			simulation.edge_nodes[2] == 0u &&
+			simulation.edge_nodes[3] == 2u &&
+			simulation.edge_nodes[4] == 0u &&
+			simulation.edge_nodes[5] ==
+				(uint16_t)SILK_SKIRT_SIMULATION_PHASE_COUNT);
+		SILK_TEST_CHECK(simulation.edge_stiffness[0] == 0.86f &&
+			simulation.edge_stiffness[1] == 0.21f &&
+			simulation.edge_stiffness[2] == 0.042f &&
+			simulation.edge_stiffness[3] == 0.95f &&
+			simulation.edge_stiffness[4] == 0.38f &&
+			simulation.edge_stiffness[5] == 0.38f &&
+			simulation.edge_stiffness[6] == 0.35f);
+		SILK_TEST_CHECK(simulation.edge_nodes[11] ==
+			(uint16_t)(SILK_SKIRT_SIMULATION_COLUMNS * 2u - 1u));
+
+		SILK_TEST_CHECK(silk_skirt_reset(&simulation));
+		if (repeated_simulation_initialized != 0)
+			SILK_TEST_CHECK(silk_skirt_reset(&repeated_simulation));
+		for (simulation_index = 0u;
+			simulation_index < simulation.node_count;
+			++simulation_index)
+		{
+			const SilkVec3 current = simulation.positions[simulation_index];
+			const SilkVec3 previous = simulation.previous_positions[simulation_index];
+			const SilkVec3 calm = simulation.calm_positions[simulation_index];
+			SILK_TEST_CHECK(current.x == calm.x && current.y == calm.y &&
+				current.z == calm.z);
+			SILK_TEST_CHECK(previous.x == calm.x && previous.y == calm.y &&
+				previous.z == calm.z);
+		}
+
+		{
+			const SilkVec3 before = simulation.positions[0];
+			const double awake_before = simulation.awake;
+			const int dirty_before = simulation.dirty;
+
+			SILK_TEST_CHECK(!silk_skirt_step_cpu_reference(
+				&simulation, &hull, NULL, NAN, 1.0f));
+			SILK_TEST_CHECK(!silk_skirt_step_cpu_reference(
+				&simulation, &hull, NULL, 0.0, NAN));
+			SILK_TEST_CHECK(simulation.positions[0].x == before.x &&
+				simulation.positions[0].y == before.y &&
+				simulation.positions[0].z == before.z);
+			SILK_TEST_CHECK(simulation.awake == awake_before &&
+				simulation.dirty == dirty_before);
+		}
+		SILK_TEST_CHECK(silk_skirt_step_cpu_reference(
+			&simulation, &hull, NULL, 0.0, 0.0f));
+		SILK_TEST_CHECK(simulation.awake == 0.0);
+
+		stocking_pull.held = 0;
+		{
+			SilkSkirtStockingPull no_force_pull = stocking_pull;
+			int states_match = 1;
+
+			no_force_pull.target = (SilkVec3){0.0f, 0.0f, 0.0f};
+			SILK_TEST_CHECK(silk_skirt_step_cpu_reference(
+				&simulation, &hull, &stocking_pull, 0.0, 0.0f));
+			SILK_TEST_CHECK(fabs(
+				simulation.awake -
+				(3.10 - SILK_SKIRT_FIXED_STEP_SECONDS)) < 1.0e-12);
+			if (repeated_simulation_initialized != 0)
+			{
+				SILK_TEST_CHECK(silk_skirt_step_cpu_reference(
+					&repeated_simulation, &hull, &no_force_pull, 0.0, 0.0f));
+				for (simulation_index = 0u;
+					simulation_index < simulation.node_count;
+					++simulation_index)
+				{
+					const SilkVec3 a = simulation.positions[simulation_index];
+					const SilkVec3 b = repeated_simulation.positions[simulation_index];
+					const SilkVec3 previous_a =
+						simulation.previous_positions[simulation_index];
+					const SilkVec3 previous_b =
+						repeated_simulation.previous_positions[simulation_index];
+
+					if (a.x != b.x || a.y != b.y || a.z != b.z ||
+						previous_a.x != previous_b.x ||
+						previous_a.y != previous_b.y ||
+						previous_a.z != previous_b.z)
+						states_match = 0;
+				}
+				SILK_TEST_CHECK(states_match != 0);
+			}
+		}
+		simulation_moved = 0;
+		for (simulation_index = 0u;
+			simulation_index < simulation.node_count;
+			++simulation_index)
+		{
+			const SilkVec3 current = simulation.positions[simulation_index];
+			const SilkVec3 calm = simulation.calm_positions[simulation_index];
+			if (current.x != calm.x || current.y != calm.y || current.z != calm.z)
+				simulation_moved = 1;
+		}
+		SILK_TEST_CHECK(simulation_moved != 0);
+		SILK_TEST_CHECK(silk_skirt_reset(&simulation));
+		if (repeated_simulation_initialized != 0)
+			SILK_TEST_CHECK(silk_skirt_reset(&repeated_simulation));
+
+		stocking_pull.held = 1;
+		{
+			SilkSkirtStockingPull no_force_pull = stocking_pull;
+			int states_differ = 0;
+
+			no_force_pull.held = 0;
+			SILK_TEST_CHECK(silk_skirt_step_cpu_reference(
+				&simulation, &hull, &stocking_pull, 0.0, 0.0f));
+			SILK_TEST_CHECK(simulation.awake > 3.08 &&
+				simulation.awake < 3.10);
+			if (repeated_simulation_initialized != 0)
+			{
+				SILK_TEST_CHECK(silk_skirt_step_cpu_reference(
+					&repeated_simulation, &hull, &no_force_pull, 0.0, 0.0f));
+				for (simulation_index = 0u;
+					simulation_index < simulation.node_count;
+					++simulation_index)
+				{
+					const SilkVec3 a = simulation.positions[simulation_index];
+					const SilkVec3 b = repeated_simulation.positions[simulation_index];
+					if (a.x != b.x || a.y != b.y || a.z != b.z)
+						states_differ = 1;
+				}
+				SILK_TEST_CHECK(states_differ != 0);
+			}
+		}
+		simulation_moved = 0;
+		for (simulation_index = 0u;
+			simulation_index < simulation.node_count;
+			++simulation_index)
+		{
+			const SilkVec3 current = simulation.positions[simulation_index];
+			const SilkVec3 calm = simulation.calm_positions[simulation_index];
+			if (current.x != calm.x || current.y != calm.y || current.z != calm.z)
+				simulation_moved = 1;
+			SILK_TEST_CHECK(silk_math_is_finite_float(current.x) &&
+				silk_math_is_finite_float(current.y) &&
+				silk_math_is_finite_float(current.z));
+		}
+		SILK_TEST_CHECK(simulation_moved != 0);
+		{
+			size_t settle_step;
+			for (settle_step = 0u; settle_step < 280u; ++settle_step)
+				SILK_TEST_CHECK(silk_skirt_step_cpu_reference(
+					&simulation, &hull, NULL, 1.30, 0.0f));
+			SILK_TEST_CHECK(simulation.awake <= 0.0);
+			{
+				const SilkVec3 before = simulation.positions[0];
+				const double awake_before = simulation.awake;
+				SILK_TEST_CHECK(silk_skirt_step_cpu_reference(
+					&simulation, &hull, NULL, 1.30, 0.0f));
+				SILK_TEST_CHECK(simulation.positions[0].x == before.x &&
+					simulation.positions[0].y == before.y &&
+					simulation.positions[0].z == before.z);
+				SILK_TEST_CHECK(simulation.awake == awake_before);
+			}
+		}
+		SILK_TEST_CHECK(silk_skirt_reset(&simulation));
+
+		stocking_pull.held = 0;
+		SILK_TEST_CHECK(silk_skirt_step_cpu_reference(
+			&simulation, &hull, NULL, 0.30, 1.0f));
+		SILK_TEST_CHECK(simulation.awake > 0.78 &&
+			simulation.awake < 0.80);
+		simulation_moved = 0;
+		for (simulation_index = 0u;
+			simulation_index < simulation.node_count;
+			++simulation_index)
+		{
+			const SilkVec3 current = simulation.positions[simulation_index];
+			const SilkVec3 calm = simulation.calm_positions[simulation_index];
+			if (current.x != calm.x || current.y != calm.y || current.z != calm.z)
+				simulation_moved = 1;
+		}
+		SILK_TEST_CHECK(simulation_moved != 0);
+		{
+			int has_wind_speed = 0;
+			for (column = 0u;
+				column < (size_t)SILK_SKIRT_SIMULATION_COLUMNS;
+				++column)
+				if (simulation.air_speed[column] > 0.0f)
+					has_wind_speed = 1;
+			SILK_TEST_CHECK(has_wind_speed != 0);
+		}
+		SILK_TEST_CHECK(silk_skirt_reset(&simulation));
+
+		SILK_TEST_CHECK(!silk_skirt_initialize(
+			NULL, &hull, &failed_simulation));
+		SILK_TEST_CHECK(failed_simulation.initialized == 0 &&
+			failed_simulation.positions == NULL &&
+			failed_simulation.edge_nodes == NULL);
+		occupied_simulation.initialized = 1;
+		SILK_TEST_CHECK(!silk_skirt_initialize(
+			&rest_geometry, &hull, &occupied_simulation));
+		SILK_TEST_CHECK(occupied_simulation.initialized == 1);
+
+		silk_skirt_destroy_simulation(&simulation);
+		silk_skirt_destroy_simulation(&simulation);
+		silk_skirt_destroy_simulation(&repeated_simulation);
+		silk_skirt_destroy_simulation(&failed_simulation);
+		occupied_simulation.initialized = 0;
+		silk_skirt_destroy_simulation(&occupied_simulation);
+		silk_skirt_destroy_simulation(NULL);
+		SILK_TEST_CHECK(simulation.initialized == 0 &&
+			simulation.positions == NULL &&
+			simulation.previous_positions == NULL &&
+			simulation.calm_positions == NULL &&
+			simulation.edge_nodes == NULL &&
+			simulation.edge_rest_lengths == NULL &&
+			simulation.edge_stiffness == NULL);
+	}
+	else
+	{
+		SILK_TEST_CHECK(0);
 	}
 
 	SILK_TEST_CHECK(!silk_skirt_build_rest_geometry(

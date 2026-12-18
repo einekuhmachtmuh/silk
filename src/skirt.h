@@ -73,6 +73,13 @@ void silk_skirt_destroy_collision_hull(SilkSkirtCollisionHull *hull);
 #define SILK_SKIRT_SIMULATION_ROWS 18u
 #define SILK_SKIRT_SIMULATION_NODE_COUNT \
 	(SILK_SKIRT_SIMULATION_COLUMNS * (SILK_SKIRT_SIMULATION_ROWS + 1u))
+#define SILK_SKIRT_SIMULATION_EDGE_COUNT \
+	((SILK_SKIRT_SIMULATION_NODE_COUNT * 3u) + \
+	 (SILK_SKIRT_SIMULATION_COLUMNS * SILK_SKIRT_SIMULATION_ROWS * 3u) + \
+	 (SILK_SKIRT_SIMULATION_COLUMNS * (SILK_SKIRT_SIMULATION_ROWS - 1u)))
+#define SILK_SKIRT_FIXED_STEP_SECONDS (1.0 / 90.0)
+#define SILK_SKIRT_SEAM_THICKNESS 0.006
+
 #define SILK_SKIRT_RENDER_MAP_CORNER_COUNT 4u
 #define SILK_SKIRT_WAISTBAND_ROWS 16u
 #define SILK_SKIRT_WAISTBAND_VERTEX_COUNT \
@@ -126,5 +133,79 @@ int silk_skirt_build_rest_geometry(
 	SilkSkirtRestGeometry *result);
 
 void silk_skirt_destroy_rest_geometry(SilkSkirtRestGeometry *geometry);
+
+/*
+ * Optional stocking input borrowed for one fixed step. A non-NULL pull keeps
+ * the skirt awake during the stocking patch's settling period; force is only
+ * applied while held is nonzero. This is not a skirt-drag or pinch interface.
+ */
+typedef struct SilkSkirtStockingPull
+{
+	int held;
+	SilkVec3 origin;
+	SilkVec3 target;
+} SilkSkirtStockingPull;
+
+/*
+ * CPU reference drape owner. rest_geometry is borrowed and must outlive this
+ * owner; the collision hull is borrowed per step so the caller can clear and
+ * deposit same-substep stocking contacts before invoking the solver.
+ * All other arrays are owned here. Do not shallow-copy an initialized owner.
+ * The solver uses serial in-place PBD.
+ */
+typedef struct SilkSkirtSimulation
+{
+	const SilkSkirtRestGeometry *rest_geometry;
+	SilkVec3 *positions;
+	SilkVec3 *previous_positions;
+	SilkVec3 *calm_positions;
+	float *mobility;
+	float *hem;
+	float *clearance;
+	float *air_response;
+	float *air_speed;
+	float *flow_delay;
+	float *exposure;
+	uint16_t *neighbors;
+	uint16_t *edge_nodes;
+	float *edge_rest_lengths;
+	float *edge_stiffness;
+	size_t node_count;
+	size_t edge_count;
+	int64_t last_gust_cycle;
+	double wind_x;
+	double wind_z;
+	double awake;
+	int dirty;
+	int initialized;
+} SilkSkirtSimulation;
+
+/*
+ * Build the HTML-derived drape state and its 208-step gravity calm pose.
+ * The input rest geometry and collision hull must remain valid throughout
+ * initialization. Destination must be zero-initialized; failure preserves it.
+ */
+int silk_skirt_initialize(
+	const SilkSkirtRestGeometry *rest_geometry,
+	const SilkSkirtCollisionHull *hull,
+	SilkSkirtSimulation *result);
+
+/*
+ * Execute exactly one 1/90-second CPU reference step. The caller owns the
+ * frame ordering: clear hull contact, update stocking physics, deposit its
+ * contacts, then call this function. Use wind_strength=1 for the fixed project
+ * runtime default; zero is reserved for still-air reference/test steps.
+ */
+int silk_skirt_step_cpu_reference(
+	SilkSkirtSimulation *simulation,
+	const SilkSkirtCollisionHull *hull,
+	const SilkSkirtStockingPull *stocking,
+	double wind_time,
+	float wind_strength);
+
+/* Restore both current and previous positions to the precomputed calm pose. */
+int silk_skirt_reset(SilkSkirtSimulation *simulation);
+
+void silk_skirt_destroy_simulation(SilkSkirtSimulation *simulation);
 
 #endif
