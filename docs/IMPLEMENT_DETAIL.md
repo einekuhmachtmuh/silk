@@ -147,11 +147,11 @@ worker pool 不代表把整個 scene build 丟入背景執行緒。先定義 imm
 
 #### 本 branch 已落地的 CPU geometry owner
 
-`SilkSceneGeometry`（`src/scene.h`）將目前已實作的 CPU owners 聚合為單一生命週期，`silk_scene_build_geometry`（`src/scene.c`）以 caller thread、serial order 執行：profile／arch／course lookup → 左右 leg skin 與 hosiery charts → canonical rise graph → pelvic saddle → fitted briefs → skirt collision hull → skirt rest geometry → 208-step skirt simulation initialization → bilateral leg radial colliders。這是現階段已有 builder 的實際依賴順序；上文兩個初始化 jobs 與 worker pool 仍是未落地的後續排程設計，不能當成本 branch 已有平行建置。
+`SilkSceneGeometry`（`src/scene.h`）將目前已實作的 CPU owners 聚合為單一生命週期，`silk_scene_build_geometry`（`src/scene.c`）以 caller thread、serial order 執行：profile／arch／course lookup → cropped torso yoke／abdomen skin → 左右 leg skin 與 hosiery charts → canonical rise graph → pelvic saddle → fitted briefs → skirt collision hull → skirt rest geometry → 208-step skirt simulation initialization → bilateral leg radial colliders。這是現階段已有 builder 的實際依賴順序；上文兩個初始化 jobs 與 worker pool 仍是未落地的後續排程設計，不能當成本 branch 已有平行建置。
 
-`silk_scene_validate_geometry` 只驗證目前聚合範圍：左右 mesh／stocking 的陣列、有限值及 index ranges，rise graph 的 CSR ranges／chart references，skirt hull 與 rest-mesh counts，render-to-simulation 四權重及 node IDs，skirt simulation arrays／neighbor／constraint references，以及雙腿 collider 的 row／radial data。建置使用 temporary aggregate；任一階段失敗即逆序銷毀，不改寫呼叫者輸出。`SilkSkirtSimulation` 借用 rest geometry，aggregate 移交到呼叫者位址後會重新綁定該 pointer，確保 owner lifetime 指向最終 scene 成員。
+`silk_scene_validate_geometry` 驗證目前聚合範圍：cropped torso 的 yoke／abdomen mesh counts、positions／normals／UV、indices 與 height_above_band；左右 leg／stocking arrays、finite values 及 index ranges；rise graph CSR ranges／chart references；skirt hull 與 rest-mesh counts；render-to-simulation 四權重及 node IDs；skirt simulation arrays／neighbor／constraint references；以及雙腿 collider 的 row／radial data。建置使用 temporary aggregate；任一階段失敗即逆序銷毀，不改寫呼叫者輸出。`SilkSkirtSimulation` 借用 rest geometry，aggregate 移交到呼叫者位址後會重新綁定該 pointer，確保 owner lifetime 指向最終 scene 成員。
 
-此 owner **不等於完整 runtime scene**：尚無 torso／完整 body skin owner、pose／reflex runtime state、stocking dynamic patch solver、camera／picking、GPU resources／draw passes，也尚未實作 skirt dynamic render flush／hem-facing regeneration。Completeness validation 只涵蓋上述已建 CPU owners；renderer resource validation 必須在後續資產與 renderer 模組建立後另行加入。
+此 owner **不等於完整 runtime scene**：目前只新增 cropped torso yoke／abdomen skin，並非完整 upper-body／full-body skin；pose／reflex runtime state、stocking dynamic patch solver、camera／picking、GPU resources／draw passes 仍未建立，也尚未實作 skirt dynamic render flush／hem-facing regeneration。Completeness validation 只涵蓋上述已建 CPU owners；renderer resource validation 必須在後續資產與 renderer 模組建立後另行加入。
 
 
 job context 的生命週期至少延續到對應 barrier 完成。stack context 不得在 worker 讀取前離開作用域；scene、mesh、profile、collider、stitch buffer 不得在 job 完成前 free／realloc。callback 以結果欄位回報成功、失敗階段與錯誤資料；「已提交」不等於「已成功完成」。foundation 的 scene 排程只作為可追溯的 worker-pool 參考，並非本 branch 現有 C source。
@@ -244,7 +244,7 @@ adductorWidth 的 gap 取 thighArch column 0；cosine >= 0 時 rail 取 column 1
 - `silk_geometry_sample_thigh_surface` 已實作 `thighSurface(u,v,side)` 的 scalar point mapping，保留 source field 與 pelvis/adductor 修正順序；尚未負責 triangle topology 或 normals。
 - `silk_geometry_prepare_arch_offsets` 已由 `thighSurface` 與 `saddleFloor` 建立 257 個 angular offsets；`silk_geometry_sample_arch_offset` 提供 source-style linear lookup。此 lookup 已由 `legPoint` 的 inner-arch correction 消費。
 
-scalar evaluators 的輸入必須 finite；腿側別只接受 -1 或 +1；torso section 必須有正 width 且 front > back。所有 scalar 函式先建構 local result，成功後才寫入 caller output，失敗不留下 partial output。計算使用 double intermediate，結果仍寫入 float model-space data。scalar evaluators 本身不建立 vertex/index buffers 或 collider；§3.3 已新增獨立的 leg skin chart builder，但 hosiery chart、rise graph、briefs、skirt 與 colliders 仍須按後續章節完成。
+scalar evaluators 的輸入必須 finite；腿側別只接受 -1 或 +1；torso section 必須有正 width 且 front > back。所有 scalar 函式先建構 local result，成功後才寫入 caller output，失敗不留下 partial output。計算使用 double intermediate，結果仍寫入 float model-space data。scalar evaluators 本身不建立 vertex/index buffers 或 collider；§3.3 已新增 cropped torso 與獨立 leg skin chart builders。各 garment／collision owner 的範圍與狀態依 §§3.4–3.7 分別說明。
 
 ### 3.2 `silk_geometry_prepare_arch_offsets`
 
@@ -252,7 +252,8 @@ scalar evaluators 的輸入必須 finite；腿側別只接受 -1 或 +1；torso 
 
 ### 3.3 `silk_geometry_build_body`／`silk_geometry_build_leg`
 
-- 現有 scalar geometry 已含 profile、torso sections、pelvis、thigh surface、leg center、half depth、adductor、archOffsets、inguinal、seat／gluteal fold fields。單側 leg skin chart 已有可獨立呼叫的 mesh builder；完整 body builder、hosiery chart、rise graph、briefs、skirt、colliders 與 scene builder 仍待實作。
+- 現有 scalar geometry 已含 profile、torso sections、pelvis、thigh surface、leg center、half depth、adductor、archOffsets、inguinal、seat／gluteal fold fields。cropped torso 與單側 leg skin chart 均已有獨立 mesh builder；完整 upper-body／full-body skin、pose/reflex state 與 runtime garment interaction 仍待實作。hosiery chart、rise graph、briefs、skirt、colliders 與 scene aggregate 已有獨立 builders，細節見 §§3.4–3.7。
+- `SilkTorsoGeometry`／`silk_geometry_build_torso_geometry` 建立兩個 source-mapped cropped torso charts：yoke 為 U=168、V=22（3,887 vertices／22,176 indices），覆蓋 y=3.92…4.004；abdomen 為 U=168、V=100（17,069 vertices／100,800 indices），覆蓋 y=4.004…4.395。保留 `abdomenAzimuth` 的 navel-centered parameterization、torso-section ellipse、腹部 relief／navel fields、source triangle winding、periodic normal seam、UV mapping 與 bounding sphere。Abdomen 額外保存與每個 vertex 一一對應的 `height_above_band`，依 source `dressCenterZ`／`waistbandTop` 計算；此 attribute 是後續 waistband／upper-body shader input，不是 mesh UV 或 collision distance cache。Builder 使用 temporary owners，失敗時釋放 partial allocations 並保持 caller output 不變；destroy 可重複呼叫。此 slice 只涵蓋 HTML 實際裁切出的 yoke／abdomen，不宣稱建立完整 torso、胸肩／手臂或完整 body skin。
 - 已新增 `silk_geometry_sample_leg_point`：以本 branch 的 `thighSurface` 為底，依序執行 arch lookup、anterior fairing／inguinal recess、seatSections 驅動的 posterior volume／fold，以及可選 garment gap；所有中間結果先保存在 local values，成功後才提交 output。
 - 已新增 `silk_geometry_sample_leg_section_point`：按來源 stance-height initial guess 與最多 6 次 fixed-point correction 求指定 body-local y slice；這是有界迭代，不宣稱任意曲面收斂。
 - 已新增 `SilkGeometryMesh` 與 `silk_geometry_build_leg_skin_mesh`：依本 branch `createLeg` 的 skin chart 部分建立單側 indexed mesh；依欄預算 `courseOffset`，每列套用 `courseHeight`，並呼叫 `legPoint` 產生位置。結果以 positions／normals／UVs／uint32 indices 表示，另保存 bounding sphere；API 要求 output 零初始化，透過 temporary owner 建構，失敗不改動 caller output，並提供 `silk_geometry_destroy_mesh` 釋放 owner。
