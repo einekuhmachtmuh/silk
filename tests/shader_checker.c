@@ -194,8 +194,8 @@ static void silk_shader_checker_print_diagnostics(ID3DBlob *error_blob)
 	if (error_blob == NULL)
 		return;
 
-	diagnostic_size = ID3DBlob_GetBufferSize(error_blob);
-	diagnostic_data = ID3DBlob_GetBufferPointer(error_blob);
+	diagnostic_size = ID3D10Blob_GetBufferSize(error_blob);
+	diagnostic_data = ID3D10Blob_GetBufferPointer(error_blob);
 	if (diagnostic_size == 0u || diagnostic_data == NULL)
 		return;
 
@@ -226,8 +226,8 @@ static int silk_shader_checker_write_blob(
 		return 0;
 	}
 
-	bytecode_size = ID3DBlob_GetBufferSize(shader_blob);
-	bytecode_data = (const BYTE *)ID3DBlob_GetBufferPointer(shader_blob);
+	bytecode_size = ID3D10Blob_GetBufferSize(shader_blob);
+	bytecode_data = (const BYTE *)ID3D10Blob_GetBufferPointer(shader_blob);
 	if (bytecode_size == 0u || bytecode_data == NULL)
 	{
 		fprintf(stderr, "[shader_checker] D3DCompile returned an empty bytecode blob.\n");
@@ -397,7 +397,7 @@ int main(int argument_count, char **arguments)
 		goto cleanup;
 	}
 
-	if (shader_blob == NULL || ID3DBlob_GetBufferSize(shader_blob) == 0u)
+	if (shader_blob == NULL || ID3D10Blob_GetBufferSize(shader_blob) == 0u)
 	{
 		fprintf(stderr, "[shader_checker] D3DCompile succeeded without a non-empty CSO blob.\n");
 		exit_code = 3;
@@ -416,14 +416,14 @@ int main(int argument_count, char **arguments)
 			arguments[3],
 			output_path,
 			(unsigned long)compile_flags,
-			(unsigned long long)ID3DBlob_GetBufferSize(shader_blob));
+			(unsigned long long)ID3D10Blob_GetBufferSize(shader_blob));
 	exit_code = 0;
 
 cleanup:
 	if (error_blob != NULL)
-		ID3DBlob_Release(error_blob);
+		ID3D10Blob_Release(error_blob);
 	if (shader_blob != NULL)
-		ID3DBlob_Release(shader_blob);
+		ID3D10Blob_Release(shader_blob);
 	free(source_data);
 	free(output_path);
 	free(source_path);
