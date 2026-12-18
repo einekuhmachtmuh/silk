@@ -1334,6 +1334,443 @@ int silk_geometry_sample_leg_section_point(
 }
 
 
+static int silk_geometry_leg_colliders_is_empty(const SilkLegColliders *colliders)
+{
+	size_t leg_index;
+
+	if (colliders == NULL || colliders->initialized != 0)
+	{
+		return 0;
+	}
+
+	for (leg_index = 0u; leg_index < 2u; ++leg_index)
+	{
+		const SilkLegCollider *leg = &colliders->legs[leg_index];
+
+		if (leg->rows != NULL || leg->row_count != 0u ||
+			leg->pose_amount != 0.0f || leg->side != 0 || leg->initialized != 0)
+		{
+			return 0;
+		}
+	}
+
+	return 1;
+}
+
+
+static int silk_geometry_build_leg_collider(
+	const struct SilkProfileSet *profiles,
+	const SilkArchOffsetLookup *arch_offsets,
+	const SilkCurveView *leg_curve,
+	int side,
+	SilkLegCollider *result)
+{
+	SilkLegCollider temporary = {0};
+	size_t row_index;
+
+	if (profiles == NULL || profiles->initialized != 1 ||
+		arch_offsets == NULL || arch_offsets->initialized != 1 ||
+		leg_curve == NULL || result == NULL ||
+		(side != -1 && side != 1))
+	{
+		return 0;
+	}
+
+	temporary.rows = (SilkLegColliderRow *)calloc(
+		(size_t)SILK_GEOMETRY_LEG_COLLIDER_ROW_COUNT,
+		sizeof(*temporary.rows));
+	if (temporary.rows == NULL)
+	{
+		return 0;
+	}
+
+	for (row_index = 0u; row_index < (size_t)SILK_GEOMETRY_LEG_COLLIDER_ROW_COUNT; ++row_index)
+	{
+		SilkLegColliderRow *row = &temporary.rows[row_index];
+		SilkLegCenter center;
+		double raw_angles[SILK_GEOMETRY_LEG_COLLIDER_ANGLE_COUNT];
+		double raw_radii[SILK_GEOMETRY_LEG_COLLIDER_ANGLE_COUNT];
+		double source_y =
+			(double)row_index * SILK_GEOMETRY_TORSO_HEIGHT /
+			(double)SILK_GEOMETRY_LEG_COLLIDER_ROW_INTERVALS;
+		double pose_weight;
+		double available;
+		double skin_y;
+		double maximum_radius = 0.0;
+		float row_y = (float)source_y;
+		float half_width;
+		size_t sample_index;
+		size_t angle_index;
+
+		if (!silk_geometry_sample_leg_center(profiles, row_y, side, &center) ||
+			!silk_geometry_sample_curve(
+				leg_curve, row_y, SILK_LEG_PROFILE_HALF_WIDTH, &half_width))
+		{
+			free(temporary.rows);
+			return 0;
+		}
+
+		row->center_x = center.x;
+		row->center_z = center.z;
+		row->bind_center_x = center.x;
+		row->bind_center_z = center.z;
+
+		pose_weight = pow(
+			silk_geometry_smooth(0.38, 1.61, source_y), 1.18) *
+			(1.0 - silk_geometry_smooth(1.66, 3.00, source_y));
+		available = fmax(
+			0.0, fabs((double)center.x) - (double)half_width - 0.023);
+		row->pose_travel_x = (float)(
+			fmin(pose_weight * 0.162, available) * (double)(-side));
+		row->pose_travel_z = (float)(pose_weight * 0.055);
+		skin_y = source_y + silk_geometry_stance_height(source_y, side);
+		if (!isfinite(pose_weight) || !isfinite(available) ||
+			!isfinite(skin_y) ||
+			!silk_math_is_finite_float(row->pose_travel_x) ||
+			!silk_math_is_finite_float(row->pose_travel_z))
+		{
+			free(temporary.rows);
+			return 0;
+		}
+
+		for (sample_index = 0u;
+			sample_index < (size_t)SILK_GEOMETRY_LEG_COLLIDER_ANGLE_COUNT;
+			++sample_index)
+		{
+			SilkVec3 point;
+			double delta_x;
+			double delta_z;
+			double angle;
+			double radius;
+			float parameter = (float)sample_index /
+				(float)SILK_GEOMETRY_LEG_COLLIDER_ANGLE_INTERVALS;
+
+			if (!silk_geometry_sample_leg_section_point(
+					profiles, arch_offsets, parameter, (float)skin_y, side, 0.0f, &point))
+			{
+				free(temporary.rows);
+				return 0;
+			}
+
+			delta_x = (double)point.x - (double)center.x;
+			delta_z = (double)point.z - (double)center.z;
+			angle = atan2(delta_x, delta_z) / SILK_GEOMETRY_TAU + 0.5;
+			if (sample_index != 0u)
+			{
+				while (angle < raw_angles[sample_index - 1u] - 1.0e-7)
+				{
+					angle += 1.0;
+				}
+			}
+			radius = hypot(delta_x, delta_z);
+			if (!isfinite(angle) || !isfinite(radius) ||
+				radius > (double)FLT_MAX || radius < 0.0)
+			{
+				free(temporary.rows);
+				return 0;
+			}
+
+			raw_angles[sample_index] = angle;
+			raw_radii[sample_index] = radius;
+		}
+
+		for (angle_index = 0u;
+			angle_index < (size_t)SILK_GEOMETRY_LEG_COLLIDER_ANGLE_COUNT;
+			++angle_index)
+		{
+			double target = (double)angle_index /
+				(double)SILK_GEOMETRY_LEG_COLLIDER_ANGLE_INTERVALS;
+			size_t lower_sample = 0u;
+			double interval;
+			double interpolation;
+			double radius;
+
+			target += ceil(raw_angles[0] - target - 1.0e-8);
+			while (lower_sample + 1u <
+				(size_t)SILK_GEOMETRY_LEG_COLLIDER_ANGLE_INTERVALS &&
+				raw_angles[lower_sample + 1u] < target)
+			{
+				++lower_sample;
+			}
+
+			interval = fmax(
+				1.0e-7, raw_angles[lower_sample + 1u] - raw_angles[lower_sample]);
+			interpolation = (target - raw_angles[lower_sample]) / interval;
+			interpolation = fmin(1.0, fmax(0.0, interpolation));
+			radius = raw_radii[lower_sample] +
+				(raw_radii[lower_sample + 1u] - raw_radii[lower_sample]) *
+				interpolation;
+			if (!isfinite(radius) || radius < 0.0 || radius > (double)FLT_MAX)
+			{
+				free(temporary.rows);
+				return 0;
+			}
+
+			row->radial[angle_index] = (float)radius;
+			if (!silk_math_is_finite_float(row->radial[angle_index]))
+			{
+				free(temporary.rows);
+				return 0;
+			}
+			if ((double)row->radial[angle_index] > maximum_radius)
+			{
+				maximum_radius = (double)row->radial[angle_index];
+			}
+		}
+
+		row->bound = (float)(maximum_radius +
+			(double)SILK_GEOMETRY_LEG_COLLIDER_BOUND_PADDING);
+		if (!silk_math_is_finite_float(row->bound) ||
+			!silk_math_is_finite_float(row->center_x) ||
+			!silk_math_is_finite_float(row->center_z))
+		{
+			free(temporary.rows);
+			return 0;
+		}
+	}
+
+	temporary.row_count = (size_t)SILK_GEOMETRY_LEG_COLLIDER_ROW_COUNT;
+	temporary.pose_amount = 0.0f;
+	temporary.side = side;
+	temporary.initialized = 1;
+	*result = temporary;
+	return 1;
+}
+
+
+int silk_geometry_build_leg_colliders(
+	const struct SilkProfileSet *profiles,
+	const SilkArchOffsetLookup *arch_offsets,
+	SilkLegColliders *result)
+{
+	SilkLegColliders temporary = {0};
+	SilkCurveView leg_curve;
+
+	if (profiles == NULL || profiles->initialized != 1 ||
+		arch_offsets == NULL || arch_offsets->initialized != 1 ||
+		!silk_geometry_leg_colliders_is_empty(result) ||
+		!silk_profile_get_leg_curve(profiles, &leg_curve))
+	{
+		return 0;
+	}
+
+	if (!silk_geometry_build_leg_collider(
+			profiles, arch_offsets, &leg_curve, -1, &temporary.legs[0]) ||
+		!silk_geometry_build_leg_collider(
+			profiles, arch_offsets, &leg_curve, 1, &temporary.legs[1]))
+	{
+		free(temporary.legs[0].rows);
+		free(temporary.legs[1].rows);
+		return 0;
+	}
+
+	temporary.initialized = 1;
+	*result = temporary;
+	return 1;
+}
+
+
+static const SilkLegCollider *silk_geometry_get_leg_collider(
+	const SilkLegColliders *colliders,
+	int side)
+{
+	const SilkLegCollider *leg;
+
+	if (colliders == NULL || colliders->initialized != 1 ||
+		(side != -1 && side != 1))
+	{
+		return NULL;
+	}
+
+	leg = &colliders->legs[side < 0 ? 0u : 1u];
+	if (leg->initialized != 1 || leg->side != side ||
+		leg->rows == NULL ||
+		leg->row_count != (size_t)SILK_GEOMETRY_LEG_COLLIDER_ROW_COUNT)
+	{
+		return NULL;
+	}
+
+	return leg;
+}
+
+
+int silk_geometry_sample_leg_collider(
+	const SilkLegColliders *colliders,
+	int side,
+	float y,
+	float direction_x,
+	float direction_z,
+	int peer,
+	SilkLegColliderSample *result)
+{
+	const SilkLegCollider *leg;
+	const SilkLegColliderRow *lower_row;
+	const SilkLegColliderRow *upper_row;
+	SilkLegColliderSample sample;
+	double height_coordinate;
+	double angle_coordinate;
+	double angle_fraction;
+	double row_fraction;
+	double lower_radius;
+	double upper_radius;
+	double radius;
+	size_t lower_row_index;
+	size_t lower_angle_index;
+
+	if (result == NULL || !silk_math_is_finite_float(y) ||
+		!silk_math_is_finite_float(direction_x) ||
+		!silk_math_is_finite_float(direction_z) ||
+		(peer != 0 && peer != 1))
+	{
+		return 0;
+	}
+
+	leg = silk_geometry_get_leg_collider(colliders, side);
+	if (leg == NULL)
+	{
+		return 0;
+	}
+
+	height_coordinate =
+		((double)y - silk_geometry_stance_height((double)y, side)) /
+		SILK_GEOMETRY_TORSO_HEIGHT *
+		(double)SILK_GEOMETRY_LEG_COLLIDER_ROW_INTERVALS;
+	height_coordinate = fmin(
+		(double)SILK_GEOMETRY_LEG_COLLIDER_ROW_INTERVALS - 1.0e-5,
+		fmax(0.0, height_coordinate));
+	lower_row_index = (size_t)floor(height_coordinate);
+	row_fraction = height_coordinate - (double)lower_row_index;
+	lower_row = &leg->rows[lower_row_index];
+	upper_row = &leg->rows[lower_row_index + 1u];
+
+	angle_coordinate =
+		(atan2((double)direction_x, (double)direction_z) /
+			SILK_GEOMETRY_TAU + 0.5) *
+		(double)SILK_GEOMETRY_LEG_COLLIDER_ANGLE_INTERVALS;
+	angle_coordinate = fmin(
+		(double)SILK_GEOMETRY_LEG_COLLIDER_ANGLE_INTERVALS,
+		fmax(0.0, angle_coordinate));
+	lower_angle_index = (size_t)floor(angle_coordinate);
+	if (lower_angle_index >=
+		(size_t)SILK_GEOMETRY_LEG_COLLIDER_ANGLE_INTERVALS)
+	{
+		lower_angle_index =
+			(size_t)SILK_GEOMETRY_LEG_COLLIDER_ANGLE_INTERVALS - 1u;
+	}
+	angle_fraction = angle_coordinate - (double)lower_angle_index;
+
+	if (!silk_math_is_finite_float(lower_row->center_x) ||
+		!silk_math_is_finite_float(lower_row->center_z) ||
+		!silk_math_is_finite_float(upper_row->center_x) ||
+		!silk_math_is_finite_float(upper_row->center_z) ||
+		!silk_math_is_finite_float(lower_row->bound) ||
+		!silk_math_is_finite_float(upper_row->bound) ||
+		!silk_math_is_finite_float(lower_row->radial[lower_angle_index]) ||
+		!silk_math_is_finite_float(lower_row->radial[lower_angle_index + 1u]) ||
+		!silk_math_is_finite_float(upper_row->radial[lower_angle_index]) ||
+		!silk_math_is_finite_float(upper_row->radial[lower_angle_index + 1u]))
+	{
+		return 0;
+	}
+
+	lower_radius = (double)lower_row->radial[lower_angle_index] +
+		((double)lower_row->radial[lower_angle_index + 1u] -
+			(double)lower_row->radial[lower_angle_index]) * angle_fraction;
+	upper_radius = (double)upper_row->radial[lower_angle_index] +
+		((double)upper_row->radial[lower_angle_index + 1u] -
+			(double)upper_row->radial[lower_angle_index]) * angle_fraction;
+	radius = lower_radius + (upper_radius - lower_radius) * row_fraction +
+		(peer ? (double)SILK_GEOMETRY_LEG_COLLIDER_PEER_PADDING :
+			(double)SILK_GEOMETRY_LEG_COLLIDER_OWN_PADDING);
+	sample.center_x = (float)(
+		(double)lower_row->center_x +
+		((double)upper_row->center_x - (double)lower_row->center_x) * row_fraction);
+	sample.center_z = (float)(
+		(double)lower_row->center_z +
+		((double)upper_row->center_z - (double)lower_row->center_z) * row_fraction);
+	sample.surface_radius = (float)radius;
+	sample.broadphase_bound = fmaxf(lower_row->bound, upper_row->bound);
+	if (!silk_math_is_finite_float(sample.center_x) ||
+		!silk_math_is_finite_float(sample.center_z) ||
+		!silk_math_is_finite_float(sample.surface_radius) ||
+		!silk_math_is_finite_float(sample.broadphase_bound) ||
+		sample.surface_radius < 0.0f)
+	{
+		return 0;
+	}
+
+	*result = sample;
+	return 1;
+}
+
+
+int silk_geometry_update_leg_collider_pose(
+	SilkLegColliders *colliders,
+	int side,
+	float pose_amount)
+{
+	SilkLegCollider *leg;
+	size_t row_index;
+
+	if (colliders == NULL || colliders->initialized != 1 ||
+		(side != -1 && side != 1) ||
+		!silk_math_is_finite_float(pose_amount) ||
+		pose_amount < 0.0f || pose_amount > 1.0f)
+	{
+		return 0;
+	}
+
+	leg = &colliders->legs[side < 0 ? 0u : 1u];
+	if (leg->initialized != 1 || leg->side != side ||
+		leg->rows == NULL ||
+		leg->row_count != (size_t)SILK_GEOMETRY_LEG_COLLIDER_ROW_COUNT)
+	{
+		return 0;
+	}
+
+	for (row_index = 0u; row_index < leg->row_count; ++row_index)
+	{
+		const SilkLegColliderRow *row = &leg->rows[row_index];
+		double center_x =
+			(double)row->bind_center_x + (double)row->pose_travel_x * (double)pose_amount;
+		double center_z =
+			(double)row->bind_center_z + (double)row->pose_travel_z * (double)pose_amount;
+
+		if (!silk_math_is_finite_float(row->bind_center_x) ||
+			!silk_math_is_finite_float(row->bind_center_z) ||
+			!silk_math_is_finite_float(row->pose_travel_x) ||
+			!silk_math_is_finite_float(row->pose_travel_z) ||
+			!isfinite(center_x) || !isfinite(center_z) ||
+			fabs(center_x) > (double)FLT_MAX || fabs(center_z) > (double)FLT_MAX)
+		{
+			return 0;
+		}
+	}
+
+	for (row_index = 0u; row_index < leg->row_count; ++row_index)
+	{
+		SilkLegColliderRow *row = &leg->rows[row_index];
+		row->center_x = row->bind_center_x + row->pose_travel_x * pose_amount;
+		row->center_z = row->bind_center_z + row->pose_travel_z * pose_amount;
+	}
+	leg->pose_amount = pose_amount;
+	return 1;
+}
+
+
+void silk_geometry_destroy_leg_colliders(SilkLegColliders *colliders)
+{
+	if (colliders == NULL)
+	{
+		return;
+	}
+
+	free(colliders->legs[0].rows);
+	free(colliders->legs[1].rows);
+	memset(colliders, 0, sizeof(*colliders));
+}
+
+
 /* The values below are source-derived from silk.html's createLeg/grid path. */
 static int silk_geometry_mesh_is_empty(const SilkGeometryMesh *mesh)
 {

@@ -10,6 +10,13 @@
 #define SILK_GEOMETRY_ARCH_OFFSET_COUNT (SILK_GEOMETRY_ARCH_SAMPLE_COUNT + 1u)
 #define SILK_GEOMETRY_ARCH_CONTOUR_COUNT 321u
 #define SILK_GEOMETRY_LEG_OPENING_POINT_COUNT 36u
+#define SILK_GEOMETRY_LEG_COLLIDER_ROW_INTERVALS 256u
+#define SILK_GEOMETRY_LEG_COLLIDER_ROW_COUNT (SILK_GEOMETRY_LEG_COLLIDER_ROW_INTERVALS + 1u)
+#define SILK_GEOMETRY_LEG_COLLIDER_ANGLE_INTERVALS 128u
+#define SILK_GEOMETRY_LEG_COLLIDER_ANGLE_COUNT (SILK_GEOMETRY_LEG_COLLIDER_ANGLE_INTERVALS + 1u)
+#define SILK_GEOMETRY_LEG_COLLIDER_BOUND_PADDING 0.032f
+#define SILK_GEOMETRY_LEG_COLLIDER_OWN_PADDING 0.005f
+#define SILK_GEOMETRY_LEG_COLLIDER_PEER_PADDING 0.010f
 
 struct SilkProfileSet;
 
@@ -207,6 +214,71 @@ typedef struct SilkGeometryMesh
 	float bounds_radius;
 	int side; /* -1/+1 for a leg chart; 0 for shared geometry. */
 } SilkGeometryMesh;
+
+typedef struct SilkLegColliderRow
+{
+	float center_x;
+	float center_z;
+	float bind_center_x;
+	float bind_center_z;
+	float pose_travel_x;
+	float pose_travel_z;
+	float radial[SILK_GEOMETRY_LEG_COLLIDER_ANGLE_COUNT];
+	float bound;
+} SilkLegColliderRow;
+
+typedef struct SilkLegCollider
+{
+	SilkLegColliderRow *rows;
+	size_t row_count;
+	float pose_amount;
+	int side;
+	int initialized;
+} SilkLegCollider;
+
+typedef struct SilkLegColliders
+{
+	SilkLegCollider legs[2]; /* index 0 is side=-1; index 1 is side=+1. */
+	int initialized;
+} SilkLegColliders;
+
+typedef struct SilkLegColliderSample
+{
+	float center_x;
+	float center_z;
+	float surface_radius;
+	float broadphase_bound;
+} SilkLegColliderSample;
+
+/*
+ * Build both source radial tables transactionally. The destination must be
+ * zero-initialized or previously destroyed; side -1 is stored at legs[0].
+ */
+int silk_geometry_build_leg_colliders(
+	const struct SilkProfileSet *profiles,
+	const SilkArchOffsetLookup *arch_offsets,
+	SilkLegColliders *result);
+
+/*
+ * Sample radius and center at body-local y and an x/z radial direction.
+ * peer selects the source peer-leg clearance; it does not perform projection.
+ */
+int silk_geometry_sample_leg_collider(
+	const SilkLegColliders *colliders,
+	int side,
+	float y,
+	float direction_x,
+	float direction_z,
+	int peer,
+	SilkLegColliderSample *result);
+
+/* Move only the sampled row centers; radial data and bounds remain immutable. */
+int silk_geometry_update_leg_collider_pose(
+	SilkLegColliders *colliders,
+	int side,
+	float pose_amount);
+
+void silk_geometry_destroy_leg_colliders(SilkLegColliders *colliders);
 
 /*
  * Sample the source modalBriefs fitted panel at its azimuth and lower-to-waist

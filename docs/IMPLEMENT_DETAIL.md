@@ -282,9 +282,15 @@ scalar evaluators 的輸入必須 finite；腿側別只接受 -1 或 +1；torso 
 
 短裙 render mesh 與較低解析 simulation mesh 分離；每個 render vertex 保存四個 simulation node ids 和 bilinear weights。skirt pile layer沿 normal 偏移約 0.0048 model units。hem facing、waistband 及 edge shadow 是獨立 render dependencies。
 
-### 3.6 `silk_geometry_build_leg_colliders`
+### 3.6 `silk_geometry_build_leg_colliders`／`silk_geometry_sample_leg_collider`
 
-預計算每腿 height row × azimuth radial samples、center、bound、radius、padding data。保留來源使用的 row interpolation、angle bin convention、own／peer clearance 及 near-center fallback。角度 sample coordinate 的範圍為 0…128，不可錯誤 saturate 成 0…1。所有查詢都驗證 row/buffer bounds。
+- `SilkLegColliders` 是左右兩腿共用的 radial-data owner；`legs[0]` 固定 side=-1、`legs[1]` 固定 side=+1。每腿 257 個高度 rows，每 row 129 個 radial samples；row 高度覆蓋 0…3.92 model units。每 row 保存 bind/current center、pose travel、radial radius 與 broad-phase bound。
+- 建置時以來源 `legCenter` 取得 row center；於加入該側 `stanceHeight` 的物理高度，對 `legSectionPoint` 的 U=0…1 取 129 個點，將由 `atan2(dx,dz)` 得到的角度 unwrap，再重採樣至均勻的 0…128 angular bins。Radial samples 以 float 儲存，並以最大 radial radius + 0.032 建立 row bound。
+- `silk_geometry_sample_leg_collider` 先扣除該腿 stance height，再在相鄰 height rows 間線性插值 center／radial。角度座標維持 0…128，使用 `min(127,floor(angle))` 及下一 bin 插值；own clearance 為 0.005、peer clearance 為 0.010。回傳相鄰兩 row 的最大 bound 供 broad phase 使用。
+- `silk_geometry_update_leg_collider_pose` 只按 §4.9 已定義的 pose travel 平移 row centers；radial samples 與 bound 保持 immutable。建置採 temporary owner，失敗不覆寫 caller output；destroy 釋放兩腿 rows。來源 HTML 同時建立的 `u` 與 `base=radial.slice()` 未在後續 collider query／pose update 讀取，native owner 不另配置這兩份重複資料。
+- 本節只定義 collider cache owner／sampling／pose-center update；實際 node projection、near-center previous-direction fallback 及 face-interior correction仍由 §4.7 的 stocking solver 負責，不在 geometry sampler 內執行。
+
+Acceptance：確認兩腿 row／bin counts、所有 radius／center／bound finite、bound 包含最大 radial radius、0／64／96／128 angle bins、non-uniform angular profile、row interpolation、own／peer padding、pose center update 不改 radial data，以及 invalid input／occupied output／destroy regression。
 
 ### 3.7 `silk_scene_build`／`silk_scene_destroy`
 
