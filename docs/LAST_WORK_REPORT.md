@@ -2,119 +2,87 @@
 
 目標 branch：native-d3d11-dev  
 Repository：einekuhmachtmuh/silk  
-Camera implementation source commits：
-- f67a852b406920037b37368ea1ed430df8126719 — camera module、Win32 input、renderer wiring、tests。
-- e09edf8c2883a165a6aa829be3cfa040b8a53946 — MVP regression expectation／Win32 formatting follow-up。
-- 910da16394df8f11bbca4f6e7ae7e3174051270a — 移除修正過程中建立的暫存根目錄 duplicate source。
-- c4644f5bec671c2f75952604082a271a1aa91bc3 — 修正實際 src/win32_app.c 格式。
-- 976bfee78fda4b761af373b756e15f91bc9520a3 — 為 Win32 WndProc 加入統一 DefWindowProcW fallback。
-文件更新 commits：
-- 39684c13deed2ff73df214fa95ad0a4744c0ae15 — IMPLEMENT_PLAN／IMPLEMENT_DETAIL。
-- 10b963828818ace306d70aaae0b8b9ff12d93bb0 — SILK_REF。
-- 0dcc84ef650f15f4144a0a90f70050fc20f6a386 — hosiery SI units／research。
-- 760cf82584ce9caf7e9b997b6a5abe4abbb343f4 — SILK_REF screenshot／camera status cleanup。
-- a4ede3d2341ec50eb762929ab2f895c703ab3d0b — 補入 pantyhose covering-level sheerness 證據，並把 120D SI 輸入閘門寫入 HOSIERY／IMPLEMENT_PLAN／IMPLEMENT_DETAIL。
+本次工作以 docs/WORK_PROMPT.txt、docs/WORK_STATUS.md、docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md、docs/SILK_REF.md 及本 branch 的 silk.html 為準。
 
-## 1. 工作範圍與依據
+## 1. 本次重新核對
 
-依使用者指定，先讀取本 branch 的 docs/WORK_PROMPT.txt、docs/LAST_WORK_REPORT.md、docs/WORK_STATUS.md、tests/debug.log、tests/compile.log，再核對 docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md、docs/SILK_REF.md、docs/D3D_11_1_OPT_GUIDE、silk.html、Makefile 與相關 C/HLSL source。
+- 完整讀取 WORK_PROMPT、LAST_WORK_REPORT、WORK_STATUS、tests/debug.log、tests/compile.log；再核對 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、NAMING_CONVENTIONS 與相機相關原始碼。
+- 以 SILK_REF 的索引回查 silk.html 的 camera、zoomAnchor、placeZoom、wheel handler、capturePointer 及 updateLens 實際區段（silk.html 約 41734–41924 行）。來源相機是 OrthographicCamera；放大縮小由 zoomFactor 及 orthographic span 控制，不是改變 eye-focus radius。
+- 重新讀取 HOSIERY_DENIER_AND_RENDERING.md。該檔存在、章節與 References [22]–[27] 完整，結尾連貫，未發現斷線造成的截斷或未完成段落；本次沒有重寫該研究檔。
+- 發現原有文件有落後及重複：IMPLEMENT_PLAN 的 camera heading 重複；WORK_STATUS、LAST_WORK_REPORT、SILK_REF 尚保留 2,644,057 assertions／1,299 frames／debug6-release6 的舊狀態，沒有反映最新人工測試及 debug7/release7 圖片。已同步修正。
 
-以 native-d3d11-dev 的 silk.html 為行為基準。沒有複製 native-d3d11-foundation 的大段程式；本輪沒有修改 HLSL，因此沒有宣稱進入 shader optimization stage。
+## 2. 原有 camera implementation 與實際基線
 
-## 2. 開工時的工作狀態
+原有 camera 程式並非只新增孤立數學函式：SilkApp 持有 camera state，main 每 frame 把相同 state 傳給 renderer；renderer 依 quaternion basis／focus／orthographic projection 建立 MVP；WndProc 已處理左鍵暫時 orbit、右鍵 pan、mouse capture、capture loss、cancel、focus loss、application deactivation、context menu suppression 及 Escape。其 gesture cleanup 與 renderer call site 已覆核。
 
-- CPU scene 已有 profile／lookup、cropped torso、雙腿 skin／hosiery rest charts、rise stitch graph、pelvic saddle、briefs、skirt collision/rest/simulation、hem／waistband、bilateral colliders；由 SilkSceneGeometry serial owner 管理。
-- D3D11 只有 11 組 opaque static-geometry diagnostic meshes、solid.hlsl VS/PS CSO、no-blend、depth-write enabled、white background。沒有正式透明 hosiery materials、textures、shadow 或 dynamic patch。
-- 最新實機圖為 tests/test_scene_debug6.png／tests/test_scene_release6.png：白色 diagnostic background 的靜態近正面 rest geometry；不可據此判斷透明覆蓋、側面包覆或 camera controls。
-- tests/compile.log 記錄 2,644,057 assertions PASS、UCRT64 Debug／Release、D3DCompile/shader CSO、package、PE import audit；tests/debug.log 記錄 D3D11 FL 11_1、1,299 frames 與正常 shutdown，renderer.static_geometry mean 16.3443 ms 是含 draw submission／Present 的局部 CPU scope，不是 GPU time。
+目前限制仍是 nearest-hit picker 尚未實作：診斷模式左鍵按在模型或背景都會 orbit，未能拖拉絲襪，也未能把其他前景表面判為 BLOCKED。這不是完整正式 pointer flow。
 
-這些人工結果是 camera source 修改前基線，沒有延伸用於本輪 camera 變更。
+最新人工測試檔在 wheel-zoom 修改前已更新：
+- tests/compile.log：2,644,120 assertions PASS；camera rotation／pan source 及當時 regression 已列入測試；UCRT64 Debug／Release、D3DCompile VS／PS CSO、package 與 PE import audit 通過。正式 app 無 D3DCompiler import，未匯入 MSYS2／MinGW runtime DLL，build-time checker 不進 dist/。
+- tests/debug.log：D3D11 Feature Level 11_1；4,990 frames；renderer 與 CPU scene 正常 shutdown。renderer.static_geometry mean 16.2912 ms 是含 draw submission／Present 的局部 CPU scope，不代表 GPU time、完整 frame time 或 FPS。
+- 最新實機檔案為 tests/test_scene_debug7.png、tests/test_scene_release7.png。使用者回報這兩張畫面尚未實作 hosiery transparency；下半身與 briefs 均沒有穿出，且包覆於 hosiery 內。opaque diagnostic renderer 無法確認 briefs 與下半身彼此的交界，也不能驗收透明層混合、depth ordering 或 transmission。
+- 本工作執行環境的 GitHub connector 可以確認 PNG 檔案及 blob metadata，但無法解碼 PNG 供獨立像素檢查；因此上述視覺結論依使用者觀察，不宣稱本次已獨立分析圖像。
 
-## 3. 相機功能實作
+上述 compile/debug logs 有效地證明其所記錄版本的 camera rotation／pan 與既有 build baseline；它們早於本次 wheel-zoom source/test 修改，不能延伸成新修改的測試通過證據。
 
-新增：
-- src/camera.h
-- src/camera.c
+## 3. 本次新增：游標錨定的 orthographic wheel zoom
 
-修改：
-- src/app.h：加入 camera state、互斥 gesture state 與 pointer pixel state。
-- src/renderer.h／src/renderer.c：renderer draw API 接收 const SilkCamera*，移除舊 fixed-MVP helper，以 camera focus／basis／orthographic projection 每 frame 產生 MVP。
-- src/main.c：在建立 scene/window 前初始化 camera，並將同一份 camera state 傳給每次 renderer draw。
-- src/win32_app.c：接入左鍵拖曳 rotate、右鍵拖曳 pan、mouse capture、capture/cancel/focus/application-deactivation cleanup、context-menu suppression 與 Escape close。
-- Makefile：camera source 加入 app 與 CPU test source list。
-- tests/math_test.c：新增 camera math regression source。
+原始 HTML 的 zoom 行為：
+- overviewHeight 作為基準視高，camHeight = overviewHeight / zoomFactor。
+- zoomFactor 限制 1–8。
+- 滾輪使用 exponential factor，並在游標位置取 zoomAnchor；原始 zoomAnchor 優先 raycast inspectable objects，無 hit 時才使用穿過 cameraFocus 的 view plane。
+- placeZoom 透過 camera screen-right／screen-up 調整 focus，讓 anchor 留在同一螢幕位置。
 
-主要數學與 state：
-1. SilkCamera 以 normalized unit quaternion 保存 orientation；預設 focus=(0,2.36,0)、radius=7、orthographic height=3.96、initial pitch=0.01 rad。
-2. silk_camera_rotate 先 pre-multiply world-up yaw，再 post-multiply camera-local-right pitch。沒有 pitch clamp，也不以 world-up × forward 產生 right basis；basis 由 quaternion 旋轉 local +X／+Y／−Z 得出。更新採 temporary candidate，非有限輸入失敗不改 caller state。
-3. silk_camera_pan 使用 H/P scale，沿 camera right/up 更新 focus；orientation、radius 不變。sign 以視覺物件跟隨滑鼠拖曳為準。
-4. silk_camera_build_orthographic_mvp 使用 row-vector view matrix 與 D3D [0,1] depth orthographic projection，符合 solid.hlsl 的 row_major／mul(position,mvp) layout；double intermediate 計算與 input/output validation。
-5. Win32 WndProc 只更新 camera/input state，不建 mesh、不跑 solver、不呼叫 draw；各 gesture 使用獨立 state 並在 button up、capture loss、cancel、focus loss、deactivation、close/destroy 路徑清理。
+本專案相機是 orthographic，因此改變 distance 不會產生透視放大效果。保留 eye-focus distance=7，改以 projection span 表達 zoom，才能符合 silk.html 的相機模型。
 
-**目前互動限制：**因尚無 silk_renderer_pick_surface，診斷模式左鍵在模型表面及背景都會旋轉。這使得目前可轉動視角觀察 rest geometry，但尚不能用左鍵抓絲襪，也尚未實作「最近 hit 非 hosiery 就 BLOCKED、完全 no hit 才 orbit」。這是未完成項，不把暫時控制寫成完整 input flow。
+本次修改：
+- src/camera.h：加入 zoom bounds、overview_height、zoom_factor 及 silk_camera_zoom_at API。
+- src/camera.c：加入游標錨定 zoom；倍率範圍 1–8，輪軸輸入限制於 ±500，按 Win32 wheel zDelta 的方向使用 exponential curve；以 double intermediate 計算舊、新 view-plane anchor 及 focus，通過 finite/range checks 後一次提交。zoom 不改 orientation 或 distance。pan 的 H/P 與 orthographic MVP 改用 overview_height / zoom_factor。
+- src/win32_app.c：加入 WM_MOUSEWHEEL；screen cursor 轉 client coordinates，只在 client area 且沒有 camera gesture 時執行 zoom。WndProc 只更新 camera state，不在訊息處理中建立 GPU resource 或呼叫 draw。
+- tests/math_test.c：新增 zoom regression source，涵蓋 Win32 wheel 方向、游標 anchor 保持、倍率上下限、distance／orientation 不變及非法輸入的 state preservation。
+- 沒有變更 shader、renderer resource ownership、D3D state、scene geometry ownership 或 build graph；Makefile 原已把 camera.c 加入 app／test targets，故無需修改。
 
-## 4. Camera regression 與驗證狀態
+重要差異／限制：原始 HTML 的 zoomAnchor 會先 raycast 畫面中可檢視物件；目前 native nearest-hit picker 不存在，所以本次先以穿過 camera focus 的 view plane 作 anchor。不能宣稱已完全符合 scene-hit anchored zoom；picker 完成後應再接上 scene-hit anchor。
 
-已寫入 tests/math_test.c 的檢查：
-- 初始 focus／distance／orthographic height／basis；
-- right/up/forward 單位長度與互相正交；
-- pitch 越過垂直視線後 basis 仍有效；
-- yaw 累積超過多圈；
-- 非有限旋轉輸入不修改原 state；
-- pan 的 H/P scale、right/up sign、orientation/radius 不變；
-- 初始 orthographic MVP 與舊診斷構圖對照；
-- invalid projection input 不部分覆寫 output。
+## 4. 文件同步
 
-**本次沒有執行這些測試。**工作環境沒有目標 Windows UCRT64 toolchain／D3D11 device；嘗試 clone 時 DNS 無法解析 github.com。此 branch 沒有 .github/workflows 或可用的 remote CI run。因此沒有新 camera test PASS、Debug／Release build、D3DCompile、PE audit、package、hardware runtime 或新 screenshot。舊 compile.log／debug.log 僅作上述人工 baseline。
+- WORK_PROMPT.txt：新增簡短的 orthographic wheel zoom、1–8 倍率、游標 view-plane anchor 與不改 eye-focus radius 要求。
+- IMPLEMENT_PLAN.md：移除重複的 camera heading；更新診斷相機控制、WM_MOUSEWHEEL、zoom span、anchor fallback 及後續 picker 限制。
+- IMPLEMENT_DETAIL.md：更新 SilkCamera 欄位、pan scale、MVP 驗證，新增 silk_camera_zoom_at／WM_MOUSEWHEEL 的方向、倍率、anchor 計算、交易式更新及與 HTML scene-hit anchor 的差異。
+- SILK_REF.md：更新 HTML camera／zoom 對照、native wheel zoom 現況、debug7/release7、最新人工 log 數值及 camera status。
+- WORK_STATUS.md：更新新舊功能、測試邊界、圖像觀察來源、材料研究狀態與後續工作順序。
+- LAST_WORK_REPORT.md：本檔為本次完整結果，不沿用舊版結論。
+- HOSIERY_DENIER_AND_RENDERING.md：已確認完整，本次未修改。
 
-## 5. 120D 與物理模擬單位
+## 5. 修改紀錄與遞迴影響覆核
 
-120D 本身不是不正確的紡織單位；它是線密度標籤，對供應鏈及產品規格仍有用。但若 solver 採 SI 單位，denier 不應直接作為內部 mass/length scalar。換算：
+本次新增／修改的程式 commit：
+- 0aed790d52553341face539e7ab0461c3938fe08 — camera.h zoom state/API。
+- 04bc8135a3e5bb1b5c6541abc4557637986331d2 — camera.c zoom implementation。
+- 6f8ed999e2d4098e7065bd473466f1b62e57c6a9 — Win32 WM_MOUSEWHEEL handler。
+- c9d6e564ddb6e4a71b429b2f46dd319eb3c71b82 — 修正正向 Win32 wheel delta 的 zoom-in 方向。
+- 9cf647d093549cb46aef7c2490cb9e9159b51beb — 更新 wheel direction／clamp regression。
 
-120D = 120 g / 9,000 m = 0.0133333 g/m = 13.333 tex = 133.333 dtex = 1.333333×10⁻⁵ kg/m。
+文件修改 commits：
+- WORK_PROMPT.txt、IMPLEMENT_PLAN.md、IMPLEMENT_DETAIL.md 分別已提交。
+- SILK_REF.md：16558da03eb4c528cc26a4d8524251764b1f17a4。
+- WORK_STATUS.md：37c085e26951355350b9f1f75c0404d0ab6f9e2f。
+- 本報告覆寫為本次結果。
 
-建議：
-- 保留 declared_yarn_denier=120 作產品／紗線標籤；
-- yarn-segment／beam mass 使用 yarn_linear_density_kg_per_m；element mass 可由 λ×segment length 得到；
-- shell／patch solver 另需要面密度 kg/m²。理想化關係為 μ_A = λ × (yarn length per fabric area)；後者依 stitch length、course/wale density、腿部曲率及伸長狀態而定，不能由 120D 單獨推導；
-- tensile、bending／torsion、shear、friction、filament count／DPF、cross-section、loop geometry 與 coverage 均須獨立量測或校準；
-- denier 不可直接變成 shader alpha、fiber diameter、porosity 或 loop frequency。沒有實物資料前不修改 shader material numbers。
+遞迴影響覆核：
+- SilkCamera 欄位改動僅影響 camera module 與 math tests；Win32 與 renderer 透過 camera API／state 使用，renderer draw signature 未變。
+- zoom 改變的只有 focus 與 zoom_factor；quaternion orientation、eye-focus distance、scene／mesh owner、COM lifetime 與 D3D immediate-context ownership 不變。
+- pan scale 及 MVP 均由同一個 overview_height / zoom_factor 計算，避免 zoom 後平移尺度與畫面不一致。
+- WM_MOUSEWHEEL 使用既有 Win32 message loop／WndProc，不新增 thread、heap allocation、GPU resource 或 shutdown owner。
+- tests/math_test.c 已登記新 regression；Makefile 已含 src/camera.c，無 build graph 修改。
+- 未把 native-d3d11-foundation 的程式碼大段複製進 dev branch；本次依 silk.html 正式 zoom 語意及 dev branch 自有 API 實作。
 
-研究補強並加入 HOSIERY_DENIER_AND_RENDERING.md：
-- Morooka, Hideo, Matsumoto, Yo-ichi, & Morooka, Harumi (1998), *A Geometric Analysis of the Stitch Form of a Circular Plain Knit Fabric Inserted Over a Cylinder*, Textile Research Journal, 68(12), 930–936, DOI 10.1177/004051759806801208。出版者摘要列明褲襪腿部 loop geometry 依 cylinder radius、yarn diameter、courses／wales、covered height、course yarn length 等變數。  
-  https://doi.org/10.1177/004051759806801208
-- Cherradi, Y., Kebir, H., Boukhriss, A., Ennamiri, H., & Benyoucef, M. (2022), *Mechanical behaviour of 3D monofilament knitted fabrics: Modeling, simulation and validation*, Journal of Industrial Textiles, 51(4S), 5774S–5793S, DOI 10.1177/15280837221091578。研究以 nonlinear 3D beam 表示 yarn，實驗建立紗線機械參數與 loop geometry，並以 wale-wise tensile data 驗證；只取模型化／驗證方法，不移植 engineering 3D knit 的數值到 fashion hosiery。  
-  https://doi.org/10.1177/15280837221091578
-- Ishizawa, H., Wakako, L., Kanai, H., Shinohara, K., Nishimatsu, T., Shirai, H., Matsumoto, Y., & Morooka, H. (2004), *Control of Sheerness in Pantyhose Fabric*, Journal of Textile Engineering 50(1), 12–16, DOI 10.4188/jte.50.12。J-STAGE 核對完整作者、題名、摘要與卷頁；J-STAGE 期刊介紹頁標示 Journal of Textile Engineering 為 peer-reviewed journal。摘要指出 single-covered yarn covering level 會改變 sheerness，並以 knee-to-ankle lightness-difference mean／standard deviation 評估視覺印象。網址：https://doi.org/10.4188/jte.50.12 及 https://www.jstage.jst.go.jp/browse/jte/-char/en
-- ISO 1144:2016, *Textiles — Universal system for designating linear density (Tex System)*。ISO 官方頁面確認 2021 review 後仍為 current，網址：https://www.iso.org/standard/70774.html
-- Journal of Industrial Textiles 官方 peer-review 政策確認 peer-reviewed、double-anonymized review：  
-  https://journals.sagepub.com/author-instructions/jit
+## 6. 尚未驗證與下一步
 
-上述新研究不提供本專案黑色 120D 的 IOR、DPF、fiber diameter、roughness、porosity、BTDF 或透射率。
+本次嘗試 clone native-d3d11-dev 作本機重建，但執行環境 DNS 無法解析 github.com；同時沒有目標 Windows UCRT64 toolchain／D3D11 device。因此：
+- 新增的 wheel-zoom C source 尚未在本次執行環境編譯。
+- 新增的 wheel-zoom CPU regression 尚未執行；舊 2,644,120 assertions 不是新 zoom 測試的 PASS。
+- 沒有新 Debug／Release build、PE audit、D3D11 runtime 操作、zoom screenshot、GPU profiling 或 benchmark。
+- 必須在目標 UCRT64 主機重新執行 scripts/build.sh debug 與 scripts/build.sh release，再實機確認 wheel up/down、1×／8× bounds、cursor anchor、zoom 後 pan、active gesture 與 focus/capture loss。完成前不得把新 zoom 宣稱為驗收通過。
 
-## 6. 文件同步與影響檢查
-
-本輪修改：
-- IMPLEMENT_PLAN.md：更新 camera/input 實作狀態、stage 2／3A／3B／4 evidence 及 call-flow。
-- IMPLEMENT_DETAIL.md：新增實際 camera API／quaternion／matrix／pan／Win32 input 契約，分清 picker target 與目前缺口；更新 diagnostic renderer、log、screenshot evidence。
-- SILK_REF.md：修正錯誤的 ±89.9° pitch clamp 與已實作透明 far/near／two-pass 描述；加入 source API 對照索引；把 foundation-only renderer code 標成歷史比較，並更新 debug6/release6 及 camera status。
-- HOSIERY_DENIER_AND_RENDERING.md：加入 SI kg/m 換算、分辨 yarn-level mass line density 與 shell areal density，補入褲襪 loop geometry／knit mechanics peer-reviewed studies，及 Ishizawa et al. (2004) 的 pantyhose covering-level／sheerness 研究與 ISO 1144:2016 Tex System 標準。
-- IMPLEMENT_PLAN.md：新增 120D → SI 線密度與 shell 面密度區分，並加入 hosiery 物理／光學 input gate。
-- IMPLEMENT_DETAIL.md：新增 yarn metadata、紗線／針織幾何、appearance metrics、transmission measurements 及 renderer calibration gate；明確標示不是目前已有 shader 或實物數值。
-- WORK_STATUS.md：更新實作、驗證邊界、材料決策及後續順序。
-- LAST_WORK_REPORT.md：覆寫成本輪完整結果；未改寫使用者提供的 tests/compile.log、tests/debug.log 或既有 screenshots。
-
-影響檢查：
-- renderer draw signature 的 call site（src/main.c）已更新；Makefile app/test source lists 已更新。
-- camera state 不新增 heap／COM resource owner；Renderer 只借用 caller-owned camera state。沒有新增 COM cleanup order。
-- Win32 gesture cleanup 涵蓋 button up、capture change、cancel mode、focus loss、app deactivation、close/destroy；WndProc 的所有未處理／break 分支現在都有 `DefWindowProcW` fallback，不再存在非 void control path 落出 switch 後無 return 的情形。
-- 沒有修改 scene geometry ownership、solver、HLSL／shader ABI、shader checker、build script 或現有 runtime assets。
-- 沒有把 foundation branch 程式碼複製到 dev branch；沒有修改 silk.html。
-- Camera regression source 尚未執行；實機 pan sign、pole crossing、capture loss 仍需 Windows 驗收。
-
-## 7. 明確待辦
-
-1. 使用者端目標 UCRT64 先執行 scripts/build.sh debug／release，重跑 camera CPU regression；不把舊 log 當作新 PASS。
-2. 實機操作左鍵穿越上下極點、多圈 yaw、右鍵四方向 pan、capture/focus loss；取得新的 Debug／Release screenshot 與 log。
-3. 實作 orthographic nearest-hit picker 及 foreground blocker，再接 hosiery ordinary/rise patch、drag plane、release settling。
-4. 接 display-frame pose/reflex、fixed-step stocking→contact→skirt pipeline，之後再進正式透明材質／shadow／render pass。
+下一個主要實作工作仍是 orthographic nearest-hit picker 與 foreground blocker，接著才是 hosiery patch／drag plane／release settling、pose/reflex、fixed-step stocking-to-skirt coupling，最後進入正式透明 hosiery/material/shadow pipeline。
