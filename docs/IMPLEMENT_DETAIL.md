@@ -455,13 +455,19 @@ x 必須先 clamp 到 profile domain；不 extrapolate。h_i≤0、非 finite la
 
 ### 4.1 `silk_renderer_pick_surface`
 
-輸入 NDC、camera view/projection、SceneData；輸出最近 hit 的 surface enum、triangle indices、barycentric、UV、world position／normal、distance。採 orthographic ray，Möller–Trumbore 或經測試的等價 triangle intersection。scene hit collection 須涵蓋 HTML 的遮擋集合：skirt、hem-facing、waistband、upper body、yoke、pelvic saddle、briefs 及兩條 stocking charts；依實際 ray distance 取最近 hit，不可依固定物件類別順序假定前後關係。
+**目前已實作的第一階段（static rest-pose reference）：**
 
-只有最近 hit 是 stocking 才回傳可拖曳 surface。最近 hit 是 skirt、hem、waistband、body、yoke、saddle 或 briefs 時回傳 BLOCKED；本專案不移植 skirt pinch，因此不得把 skirt hit 映射到 drape solver，也不得略過它而抓取其後絲襪。只有完全沒有 scene hit 時，input layer 才可把左鍵解釋為空白背景 orbit。這把「沒有布料可抓」與「ray 穿透遮擋物」分成兩種狀態。
+- API 位於 `src/renderer_pick.h`／`src/renderer_pick.c`。輸入 `SilkSceneGeometry`、`SilkCamera`、client pointer pixel 與 viewport 尺寸；輸出 disposition、surface enum、mesh-local triangle index、三個 vertex indices、barycentric、UV、position／normal 及 ray distance。
+- Orthographic ray 由 `focus - forward × distance` 建立 origin，再加 pointer 對應的 camera right/up offset；orthographic height 使用 `overview_height / zoom_factor`。near/far clipping 與 renderer 共用 camera render constants 0.03／25.0。
+- 目前掃描 renderer 真正 draw 的 11 個 rest meshes：torso yoke／abdomen、左右 leg skin、pelvic saddle、briefs、左右 hosiery、skirt、waistband、hem-facing。Triangle intersection 使用 double intermediate 的 Möller–Trumbore；不做 backface culling，與當前 diagnostic rasterizer 的 no-cull state 一致。以實際 ray distance 決定 nearest hit，不以 mesh traversal order 決定；距離相同（1e-7 tolerance）時保守優先 BLOCKED surface。
+- disposition：無 hit 為 `NONE`；最近 hit 為非 hosiery surface 時為 `BLOCKED`；最近 hit 為任一 hosiery chart 時為 `STOCKING`。錯誤 index／非有限 hit data 使呼叫失敗，result 保持原值。零長度 vertex-normal interpolation 以 hit triangle geometric normal 作 fallback。
+- Win32 左鍵 down 先確認 renderer viewport 未待 resize 且尺寸一致，再呼叫 picker。只有 `NONE` 才開始背景 orbit；`BLOCKED` 完全抑制 orbit；`STOCKING` 已識別但記錄「drag solver not connected」並抑制 orbit。右鍵 pan 與 wheel zoom 不變。這是 hit classification，不是 hosiery drag 已完成。
+- 本切片使用與現行 static diagnostic renderer 相同的 rest positions，因目前 draw 也只使用 rest meshes。這不能沿用到 deformed hosiery rendering；dynamic solver 接通後，picker 必須讀取同一份 current positions，且 triangle／UV／normal owner 仍須與 draw buffer 對應。
+- 目前是每次 click 的逐 triangle reference scan，沒有 BVH／uniform bins／SIMD，尚無 benchmark；不可宣稱已最佳化或可支援高頻動態 picking。CPU regression source 已覆蓋 nearest ordering、blocker precedence、coincident blocker tie、stocking classification、UV/barycentric、normal fallback、no-hit、invalid index transactionality；本次新增 source 尚未在目標 UCRT64 執行。
 
-Stocking hit 需使用目前可見的 deformed vertex positions、目前 index/UV 與正確 body transform；不可在 cloth 已拉伸時仍只以 rest positions 作 ray intersection，否則畫面與 pick surface 會分離。靜態 BVH 若未隨 position 變化更新，必須設計 refit/rebuild 或先限制於 conservative bounds 並驗證 hit identity。
+正式場景的遮擋集合仍須包含 skirt、hem-facing、waistband、upper body、yoke、pelvic saddle、briefs 及兩條 stocking charts。只有最近 hit 是 stocking 才可建立 hosiery drag patch；最近 hit 是 skirt、hem、waistband、body、yoke、saddle 或 briefs 時回傳 BLOCKED，不得映射到 skirt pinch／drape solver，也不得略過前景去抓其後絲襪。只有完全沒有 scene hit 時，input layer 才可把左鍵解釋為空白背景 orbit。
 
-加速結構（BVH、uniform bins、SIMD）可後續加入；必須和逐 triangle reference 比較 hit distance、surface id、triangle id 與 barycentric。不得先用低精度 bounds 讓可抓區域改變。
+**動態 picking／拖拉尚待實作：**目前 stocking hit 仍是 static rest chart 分類，尚未回傳 patch owner、drag plane 或 drag state。動態階段必須使用 renderer 當前可見的 deformed vertex positions、index／UV 與正確 body transform；不能在 cloth 已拉伸時仍只以 rest positions 作 ray intersection，否則畫面與 pick surface 會分離。動態加速結構若未隨 position 變化更新，必須設計 refit/rebuild 或使用已驗證的 conservative bounds，並與逐 triangle reference 比較 hit distance、surface id、triangle id 與 barycentric。不得先用低精度 bounds 讓可抓區域改變。
 
 ### 4.2 `silk_stocking_build_leg_patch`
 
