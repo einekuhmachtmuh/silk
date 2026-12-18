@@ -51,12 +51,12 @@ Branch：`native-d3d11-dev`。本輪把既有 CPU `SilkSceneGeometry` 接到一�
 
 本輪連續提交 source commits：
 - `b963d43af646d960f802ec93afd4a40d45ac6d6d`：建立 scene-to-static-diagnostic renderer 與 build-time shader path。
-- `c4592c6129d711a576c4c62788eb4ec1038d4e26`：修正成功 frame timer label、還原 PE import audit 原始 `libstdc++` regex、增加 C/HLSL layout assertions、改善 CSO file size/read failure reporting、處理 zero normal，並明確設定 stencil descriptor。
+- `c4592c6129d711a576c4c62788eb4ec1038d4e26`：修正成功 frame timer label、調整 PE import audit regex（當時仍有多餘跳脫，後續 commit 才完成修正）、增加 C/HLSL layout assertions、改善 CSO file size/read failure reporting、處理 zero normal，並明確設定 stencil descriptor。
 - `24216eca94a23e59cb6a5605aa80d1fd6aff588a`：將 CSO path 解析成 absolute path、建立／綁定 explicit no-blend state、resize／cleanup 納入完整資源。
 - `447e854a6251724961f0c07b75b2a65273994e5c`：補入 `<math.h>` 並使用 `cosf`／`sinf`，使 fixed diagnostic camera 的 math calls 有明確 declarations。
 - `874180c093472617bbe369ab10e6a3c1bc86e9b1`：修正 PE audit 的 `libstdc++` regex escape、逐一初始化 8 個 opaque blend target descriptors，並補上 cbuffer `tint` offset=64 bytes 的 compile-time assertion。
 
-Impact review 檢查唯一 `silk_renderer_initialize` caller、app scene owner、scene build failure path、renderer partial-init rollback、11 組 GPU buffer ownership、constant-buffer／vertex layout、CSO runtime folder／package staging、resize target lifetime、renderer-before-scene cleanup，以及 Makefile PE import audit regex（最終 pattern 已逐字核對為 `libstdc\\+\\+` 的 source representation，即實際 grep pattern `libstdc\+\+`）。未修改 CPU geometry／skirt algorithms、scene builders、test fixtures、HTML source 或 texture assets。
+Impact review 檢查唯一 `silk_renderer_initialize` caller、app scene owner、scene build／failure path、renderer partial-init rollback、11 組 GPU buffer ownership、constant-buffer／vertex layout、CSO runtime folder／package staging、resize target lifetime、renderer-before-scene cleanup，以及 Makefile PE import audit regex；最終 ERE pattern 為 `libstdc\+\+`，可匹配 PE import 名稱中的 literal `libstdc++`。未修改 CPU geometry／skirt algorithms、scene builders、test fixtures、HTML source 或 texture assets。
 
 ## 文件同步
 
@@ -69,7 +69,7 @@ Impact review 檢查唯一 `silk_renderer_initialize` caller、app scene owner�
 ## 驗證結果與限制
 
 - 執行環境檢查結果：Linux；存在 `/usr/bin/gcc` 與 clang，但沒有 `x86_64-w64-mingw32-gcc`、`fxc.exe`／`fxc`／`dxc`，也沒有 Windows D3D11 runtime／hardware device。
-- 因而本輪**未執行** `make clean test`、`scripts/build.sh debug`、`scripts/build.sh release`、package、PE import audit、HLSL compile、D3D11 runtime 或新 screenshot。以上三個 source commits 已寫入 branch，但沒有聲稱通過編譯或實機驗收。
+- 因而本輪**未執行** `make clean test`、`scripts/build.sh debug`、`scripts/build.sh release`、package、PE import audit、HLSL compile、D3D11 runtime 或新 screenshot。以上五個 source commits 已寫入 branch，但沒有聲稱通過編譯或實機驗收。
 - 既有 2,644,053 assertions 與 Debug／Release build log 只覆蓋 renderer 改動之前的 source baseline；test target 本身也不編譯 `renderer.c`。不能將它們作為新 renderer 的通過證據。
 - 沒有修改人工 test logs 或 screenshot files。
 
