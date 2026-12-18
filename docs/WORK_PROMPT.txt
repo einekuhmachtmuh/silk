@@ -49,4 +49,5 @@ SILK native D3D11 專案工作提示（最低限度規格）
 - `tests/compile.log` 用來確認最近人工 build 的實際編譯／連結命令、編譯器旗標、package 結果、PE import table 與 MSYS2／MinGW runtime DLL audit。完全信任紀錄所載的測試結果，但只將通過範圍歸於 log 實際列出的命令、source 與檢查項目；若該次測試之後又有 source 修改，不可把新修改說成已由舊測試覆蓋。
 - 若任一報告或 log 缺失、無法讀取或內容截斷，須在工作狀態與報告中明確指出，不得假造紀錄或測試結果。除這些可直接確認的完整性問題外，不得自行質疑兩份 log 的人工 push／清除歷史機制或其最新測試結果。
 - 涉及既有原始碼時，先閱讀 SILK_REF 對應段落及 silk.html 實際程式段落；參考 native-d3d11-foundation 前，先按本專案 scope、HTML 原始語意與文件優先序過濾，不得大段照抄。
+- **實機測試截圖規則：** 只有在驗收必須觀察真實 D3D11 runtime 畫面、而 source／數值 regression／debug log 不足以判定時，才於回覆中一次列明測試目標、必要操作／姿勢／相機視角與確切檔名並向使用者索取；不得預先或為純編譯／數值測試索取。截圖存放 repository root 的 tests/，依 test_測試目標簡寫_圖片編號.png 命名；完整觸發條件、檔名與畫面要求見 docs/IMPLEMENT_DETAIL.md §10.1。
 

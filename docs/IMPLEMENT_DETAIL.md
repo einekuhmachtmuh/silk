@@ -1160,6 +1160,36 @@ GCC optimization level 由 Makefile 的 `OPT_LEVEL` 與 `TEST_OPT_LEVEL` 管理�
 
 人工 debug 優先路徑：debug 模式 compile-time 定義 SILK_DEBUG（或等價且一致的 project macro），所有 test-only counters/assertions/profiling path 由 macro 包裹；log 預設寫 tests/debug.log，診斷同時送 stderr，正常 WM_CLOSE/fatal shutdown 結算一次。CPU timing 用 QPC；GPU timestamp/disjoint queries 使用多-frame ring、非阻塞回收，未 ready 不等待、不 Flush。Release application runtime 不應執行 profiler 或 debug-only instrumentation；`scripts/build.sh release` 仍會建置並執行獨立 regression test executable。任何 debug 測試先確認 log 欄位足以回答問題，再決定是否需要獨立 test executable。
 
+### 10.1 實機測試截圖與視覺證據
+
+實機截圖是視覺驗收證據，不是每次工作的例行附件。只有在驗收項目必須觀察目標 Windows／D3D11 實際執行畫面，而且 source review、CPU regression、debug log 或可取得的數值／GPU diagnostics 仍不足以判定時，才要求使用者提供。典型情況包括透明材質重疊與 draw order、實際 GPU rasterization／shadow、120D hosiery 外觀、skirt 動態輪廓／hem-facing，以及 camera／picking／interaction 的可見結果。純編譯、ownership、fixed-step 數值或 state-transition 測試不得只為了形式而索取截圖。
+
+需要截圖時，助理必須在回覆中先說明要確認的具體 acceptance question，並一次列明：
+- 測試目標與需要的畫面數量；
+- 執行條件：對應 build／commit、必要 scene／pose／input 操作、相機角度／距離、光源或解析度（只列該測試真正需要固定的條件）；
+- 每張圖的用途，以及各自唯一且確切的檔名。
+
+使用者不必預先準備或上傳截圖。助理應等到實作／驗收進入確實需要真實畫面證據的階段才提出要求；如果既有程式、數值測試或 log 已足以回答問題，就不要求截圖。多個視角應分成多張原始圖片，不要求拼貼。
+
+檔案統一放在 repository root 的 tests/，遵守指定格式：
+
+```text
+tests/test_<測試目標簡寫>_<圖片編號>.png
+```
+
+其中測試目標簡寫使用小寫 ASCII snake_case，圖片編號使用兩位十進位流水號（01、02……）；同一目標新增圖片時續號，不覆蓋既有檔案。例如：
+
+```text
+tests/test_skirt_calm_01.png
+tests/test_skirt_wind_02.png
+tests/test_hosiery_front_01.png
+tests/test_yarn_shadow_side_01.png
+```
+
+截圖應由目標實機執行中的 native application 直接擷取並保留原始 PNG；畫面須足以辨識應用程式內容與被驗收的幾何／材質／互動狀態。不要事後美化、加註、合成或以壓縮格式替代。若需要比較多個 view／state，逐張存檔並以檔名區分。將圖片提交到目前工作 branch 的 tests/ 後，助理才可讀取並引用該畫面作為已檢視的證據；未收到或未能開啟的圖片不得描述成已檢查。
+
+截圖只能支持它實際顯示的視覺判斷，不能單獨證明 solver state、fixed-step 數值等價、沒有 race、GPU precision 或效能提升。這些仍須搭配 CPU reference／regression、debug log、GPU capture／timestamp 或對應數值檢查；若截圖與數值證據回答不同問題，須分別記錄，不互相替代。
+
 ## 11. 本文件未宣稱的事項
 
 本文件沒有宣稱以下任何項目已完成：C/HLSL source、build script、CSO、texture assets、D3D11 runtime、GPU solver、WARP test、UCRT DLL audit、GPU timing、debug.log、visual screenshot 或效能 benchmark。這些只有在對應檔案實際存在且測試結果可查時，才可於 `LAST_WORK_REPORT.md` 標為完成。

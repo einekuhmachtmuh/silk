@@ -335,3 +335,13 @@ WORK STATUS
 - 靜態 impact review 包含 `src/skirt.h` 新增 owner/API、`src/skirt.c` allocations／temporary init／failure cleanup／destroy、既有 rest geometry 與 hull 的 borrowed lifetime、fixed-step caller contract、test runner 與既有 Makefile 對 `src/skirt.c` 的 app/test coverage。尚未有 scene consumer，因此沒有假稱完成 frame coupling 或 render mesh update。
 - 本環境無本機 checkout；`git clone` 受 DNS 無法解析 `github.com` 阻擋，無 MSYS2 UCRT64／Windows D3D11 runtime。未執行 GCC／Clang、`make clean test`、Debug／Release／clean build、PE import audit、ASan／UBSan 或實機畫面測試。新 source／tests 仍待目標環境編譯與執行；如編譯／數值 regression 失敗，先修正再進入 scene integration。
 - 下一個明確工作單元：在目標 UCRT64 執行最新測試／build；通過後實作 dynamic `silk_skirt_flush_render_mesh`（render-to-sim displacement、separatePanels、normals／bounds／hem-facing／edge-shadow refresh），再接 per-leg colliders 與 scene／renderer／picking，最後 fixed-step coupling。
+
+
+## 2026-12-18：實機測試截圖規則
+
+- 依 docs/WORK_PROMPT.txt 的工作順序回讀工作提示、前次報告、完整工作狀態及人工 tests/debug.log／tests/compile.log；逐一檢查本 branch docs/ 目錄中的現有文件。既有內容有 baseline screenshot、runtime screenshot／GPU capture 與「截圖不足以證明 state equivalence」等零散驗收敘述，但沒有統一的索取時機、檔名或存放流程。
+- 在 docs/IMPLEMENT_DETAIL.md §10 新增 §10.1，集中規定截圖觸發條件、助理提出要求時必須列明的測試狀態／操作／相機條件、repository root tests/ 路徑、test_測試目標簡寫_圖片編號.png 格式、小寫 ASCII snake_case 目標簡寫、兩位流水號、原始 PNG、不可事後合成／美化，以及截圖不能取代數值／GPU／效能證據的界線。
+- docs/WORK_PROMPT.txt 加入簡短強制指引並指向 Detail §10.1；docs/IMPLEMENT_PLAN.md 的 Stage 3A Renderer baseline 與 Stage 5 Correctness baseline freeze 僅加入交叉引用，不重複完整規則。未修改 SILK_REF.md，因截圖收集流程不是 HTML 演算法或 native API 契約。
+- 本輪不要求使用者現在提供截圖；只有後續驗收確實需要真實 D3D11 畫面且其他證據不足時，才在回覆中列出測試目的、必要條件、數量與確切檔名。沒有新增、修改或宣稱已檢查任何 screenshot。
+- 本輪僅修改文件；未修改 C／HLSL、assets、build script、Makefile、test source 或人工 logs，未執行 build／regression／runtime test。開工時 tests/compile.log 記錄 2,121,423 assertions PASS、Debug／Release build、package 與 PE import audit；tests/debug.log 記錄 D3D11 FL 11_1、149 frames、正常 shutdown。這些既有人工紀錄保持原樣，與本次文件規則變更無關。
+- 變更保留 Plan／Detail 原有主章節與既有段落；詳細規範只保留在 Detail §10.1，WORK_PROMPT 與 Plan 僅做必要指引，避免重複維護同一套規則。
