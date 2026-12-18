@@ -164,6 +164,8 @@ int silk_geometry_sample_tights_support(
 
 
 
+/* Source profile extent used by leg charts and the pelvis transition. */
+#define SILK_GEOMETRY_TORSO_HEIGHT 3.92
 #define SILK_GEOMETRY_LEG_GRID_COLUMNS 128u
 #define SILK_GEOMETRY_LEG_GRID_ROWS 140u
 #define SILK_GEOMETRY_BRIEFS_PANEL_ROWS 64u
