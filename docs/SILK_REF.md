@@ -743,6 +743,7 @@ native 可以將 particle／patch update、裙布 PBD、normal reduction 或 pic
 - [SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md)：原始 HTML 的完整執行與數學分析。
 - [NAMING_CONVENTIONS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/NAMING_CONVENTIONS.md)：C／HLSL 命名與跨語言資料規則。
 - [GITHUB_MARKDOWN_LATEX_RULES.txt](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/GITHUB_MARKDOWN_LATEX_RULES.txt)：本文件的 inline／display math 格式依據。
+- [HOSIERY_DENIER_AND_RENDERING.md](../docs/HOSIERY_DENIER_AND_RENDERING.md)：本 branch 固定黑色 120D／elastic 65 的材料定義與研究索引；§6.10 是黑色 class II 壓力襪的穿著式反射色度比較，§6.11 是醫療壓力襪 ground／inlaid yarn 與伸長力學資料。兩者只提供測量變因與 protocol 參考，不提供本專案可直接套用的物理 shader constants。
 
 ### 12.4 Three.js r174 官方原始碼
 
