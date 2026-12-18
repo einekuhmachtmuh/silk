@@ -9,7 +9,7 @@
 - **CPU geometry／scene owners：**已建立 profile／lookup、cropped torso yoke／abdomen、左右 leg skin 與 hosiery rest charts、canonical rise stitch graph、pelvic saddle、briefs、skirt collision hull／rest geometry／CPU simulation、waistband／hem-facing rest meshes、雙腿 radial colliders；由 caller-thread serial `SilkSceneGeometry` aggregate 管理、validation 及 reverse destruction。
 - **Renderer baseline：**scene aggregate 已接上 11 組 immutable rest-mesh VB／IB 與 `solid.hlsl` VS／PS CSO 的 D3D11 indexed draw。現行 pass 是 opaque/no-blend、depth-write enabled 的 static geometry diagnostic path，固定 orthographic camera、diagnostic lighting 及 white diagnostic background。debug5／release5 的白底輪廓可辨，Debug／Release 畫面接近。
 - **Build baseline：**人工 UCRT64 `tests/compile.log` 記錄 Debug／Release build、2,644,053 assertions PASS、D3DCompile VS／PS SM5.0 CSO、package、PE audit（正式 app 無 D3DCompiler import、無 MSYS2／MinGW runtime DLL imports，checker 不進 package）及 clean。
-- **Hardware baseline：**人工 `tests/debug.log` 記錄 D3D11 Feature Level 11_1、1,074 frames、renderer／CPU scene 正常 cleanup 與 shutdown。 `renderer.static_geometry` 平均 16.2459 ms 的 scope 包含 draw submission／Present，是局部 CPU metric，不是 GPU time、完整 frame time 或 FPS。
+- **Hardware baseline：**人工 `tests/debug.log` 記錄 D3D11 Feature Level 11_1、1,074 frames、renderer／CPU scene 正常 cleanup 與 shutdown。`renderer.static_geometry` 平均 16.2459 ms 的 scope 包含 draw submission／Present，是局部 CPU metric，不是 GPU time、完整 frame time 或 FPS。
 - **本輪新增的 scene contract：**`silk_scene_validate_stocking` 現檢查 rest position finite、rest normal／rest wale finite 且 unit-or-zero、UV finite 且落在 [0,1]、stretch finite 且非負。對應 UV 越界、rest wale 非單位、rest normal 非單位、負 stretch 四類 malformed-input assertions 已加入 `silk_test_scene_geometry_owner`。Code commits：`212b64479209a90e03fd68e2bfa21aab112ba1c9`、`13b74bcd3078467011e994e348729d0f6959474d`。
 
 ## 目前尚未完成
@@ -17,7 +17,7 @@
 - 尚非完整 full-body skin；pose／reflex runtime state、stocking dynamic patch solver、camera／picking／pointer interaction、display/fixed-step loop、stocking contact producer、同 substep skirt coupling、dynamic skirt flush／hem-facing regeneration 均未接通。
 - Renderer 仍只有 position／normal diagnostic vertex input，未上傳 UV／rest wale／stretch／dynamic positions；尚無 HTML-faithful skin／hosiery／skirt shaders、textures、正式 C/HLSL material ABI／reflection manifest、透明 hosiery blend、far／near leg ordering、per-leg back/front passes、intact-yarn shadow、hem／waistband material passes。
 - 因此 debug5／release5 只能證明 opaque rest geometry 的可見性；不能用來判定透明度、hosiery material、shadow、畫面等價或 GPU 效能。
-- **新增 validator／tests 尚未經 UCRT64 執行。**目前 `compile.log` 的 2,644,053 assertions 與 build/package/PE audit 是這些新增 regression 之前的人工基線；不得將其視為新 checks 已 PASS。本工作環境無 Windows D3D11 device／UCRT64 toolchain，無法在此執行目標 build 或 hardware runtime。
+- **新增 validator／tests 尚未經 UCRT64 執行。**目前 `compile.log` 的 2,644,053 assertions 與 build/package/PE audit 是這些新增 regression 之前的人工基線；不得將其視為新 checks 已 PASS。本工作環境無 Windows D3D11 device／UCRT64 toolchain；嘗試 clone repo 作本地測試時，執行環境 DNS 無法解析 github.com。此 branch 沒有 `.github/workflows/` 檔案，GitHub Actions API 亦回報 0 runs；因此沒有可用的 remote CI 結果。
 
 ## 材料研究決策
 
