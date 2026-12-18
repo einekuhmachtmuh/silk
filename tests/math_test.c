@@ -3441,7 +3441,8 @@ static int silk_test_scene_geometry_owner(void)
 	--malformed.skirt_hull.sample_count;
 	SILK_TEST_CHECK(!silk_scene_validate_geometry(&malformed));
 	malformed = scene;
-	malformed.skirt_simulation.rest_geometry = &malformed.skirt_rest_geometry;
+	SILK_TEST_CHECK(malformed.skirt_simulation.rest_geometry ==
+		&scene.skirt_rest_geometry);
 	SILK_TEST_CHECK(!silk_scene_validate_geometry(&malformed));
 
 	/* A non-empty destination must be rejected without being overwritten. */
