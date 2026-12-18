@@ -940,6 +940,32 @@ silk.html 明確設定 renderer output color space 為 sRGB；native render targ
 - Dynamic skirt render vertex 可由 CPU solver 寫入 staging array，等 CPU job barrier 完成後一次 Map／upload。若採 buffer ring，使用 WRITE_DISCARD／WRITE_NO_OVERWRITE 的精確區間契約，參照 D3D_11_1_OPT_GUIDE；不可覆寫 GPU 尚在讀取的區域。
 - HLSL input/output semantics、buffer stride、CB offsets、SRV/UAV slots、sampler slots 都應在 build-time D3DReflect test 與 C sizeof／offsetof／_Static_assert 中驗證。VS／PS varying count、interpolation mode、precision、SV_IsFrontFace 使用逐 pass 核對；欄位名稱相同不代表 ABI 相同。
 
+#### 7.10.4 HOSIERY denier、紗線結構與光學校準輸入
+
+本節是未來 Stage 3A material parameter data contract，不表示目前已有相應 HLSL material 或實物測量值。
+
+**SI physical inputs**
+- 保留 `declared_yarn_denier=120` 作為固定產品／供應鏈規格；依 denier 定義轉換為 `yarn_linear_density_kg_per_m=1.333333×10⁻⁵`。若採 yarn-beam model，segment mass 使用 `m_e=λΔs`；不得把 120 直接放入以 kg、m、s 為單位的 mass／force equation。
+- 若採 hosiery shell／patch solver，需取得 `yarn_length_per_fabric_area`（m/m²），才能計算 `areal_mass_density_kg_per_m2=λ(L_y/A)`。其值受 stitch length、course/wale density、腿部周長、knit topology 與伸長狀態影響；未量測前不得把 line density 當成 surface density。
+- Yarn metadata 至少區分 total yarn、ground/core yarn、cover yarn、filament count／DPF、fiber material、yarn construction、covering level、截面與各組分 linear density。covering level 只在供應商資料或實驗確認時填入，禁止從總 denier 推算。
+
+**Mechanical／geometric measurements**
+- 建立放鬆與各受控 biaxial／uniaxial extension state 的 yarn stress–strain、fabric force–extension、loop length、course／wale density、fabric dimensions、areal mass、thickness、friction、bending／torsional response 與 leg surrogate radius。
+- 研究中的 3D monofilament nonlinear beam 只可作 yarn-level model／validation 方法參考；其工程 3D knit 數值不可直接移植至黑色 120D fashion hosiery。
+- 對 shell model，先以實測 areal mass 與 biaxial／shear response 建 constitutive baseline；若未取得 yarn-level data，不可只因 denier 已知便聲稱 shell solver 的 inertial／bending parameters 物理正確。
+
+**Optical／appearance measurements**
+- 以同一腿模、同一 knee-to-ankle sample zones、已記錄的 leg circumference／extension、照明光譜／方向、camera response、exposure、color space 與背景建立 repeatable image/calibration set；保留樣本批次、重複次數、mean／standard deviation。
+- lightness difference mean/stddev 與黑／白 backing 的 CIE L* ratio 可作 pantyhose appearance／reflection comparison；不是 spectral transmittance、BTDF、porosity 或 alpha。需要透射模型時必須另量 wavelength-dependent transmission／angular distribution，並獨立記錄 sample stretch。
+- 若樣本為 covered yarn，covering level 必須作為獨立 metadata／experimental factor。Pantyhose-specific peer-reviewed research 顯示 covering level 會改變 sheerness；這證明總 denier 不足以唯一決定 visual result，但不提供本專案材質常數。
+
+**Renderer integration gate**
+- `solid.hlsl`／目前 opaque diagnostic pass 保留為 geometry baseline。正式 hosiery shader 先重現 `silk.html` 的黑色染色、120D legacy coverage heuristic、view-angle／stretch／knit signals，再逐一導入有來源的 measured parameters；反射、吸收、transmission、pore coverage 與 shadow contribution 使用不同語意欄位。
+- 原始 `base=0.246+0.0060×120=0.966` 只標示 legacy empirical visual term。不可將其改稱物理 coverage／opacity；也不可把 CIE L* ratio 或 covering-level trend 直接塞入 alpha。任何 calibration 需記錄來源樣本、量測幾何、stretch、illumination、background、reference image、parameter fit 及 uncertainty。
+- `docs/HOSIERY_DENIER_AND_RENDERING.md` §§2、6.10–6.13、7 與 References [18]–[27] 是 research/data provenance；缺少實物 COA／樣本和測量時，本節的參數只可標為 unknown／uncalibrated。
+
+### 7.11 Compute solver
+
 ### 7.11 Compute solver：候選 GPU 資料流、碰撞與 Dispatch 規格
 
 本節是 native GPU solver 候選設計，不是目前 dev branch 功能。silk.html 原始 stocking physics、collision、rise stitch、dressHull.deposit、skirt PBD 及 render-geometry update 都在 CPU 執行；原 GPU 工作主要是 VS／PS、texture sampling 與 shadow rasterization。foundation branch 的 cloth_cs.hlsl、stocking.hlsl 與 renderer dispatch 可提供具體 D3D11 參考，但其演算法差異仍須逐 fixed-step 對照 §4、§5 CPU reference；能 compile 或 FPS 上升都不足以證明等價。

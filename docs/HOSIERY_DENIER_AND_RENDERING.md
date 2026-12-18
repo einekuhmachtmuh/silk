@@ -16,7 +16,7 @@
 3. **廠商標示值、紗線供應商規格值、實驗室實測值、成品褲襪的外觀表現是不同層次的資料。** ISO 2060:1994 是包裝紗線線密度的絞紗法標準；WHO 的製品驗證指引採它作為紗線 denier 驗證參考。對從成品織物拆取的短紗段，ASTM D1059 明確將結果定位為近似值，並提醒織造／針織、後整理及拆紗過程會改變測得值。
 4. 目前原生 shader 將 120D 直接代入經驗式 `base = 0.246 + 0.0060 * DENIER`，得到 `base = 0.966`。這是程式自行定義的覆蓋率映射，不是 ISO 或紡織學定義。120D 的物理意義並不支持這個 alpha 數值。
 5. 現有「環狀棉質」觀感主要應從**程序式線圈訊號對顏色／alpha 的影響、反射模型、尺度過濾、紗線／針織結構參數**共同處理；不能只降低紋理對比或把 120D 當作增加透明度／密度的旋鈕。
-6. Morooka 等人（1999）的直接褲襪反射實驗顯示，covered yarn 與 regular multifilament yarn 樣本具有不同的反射點數量／面積分布，且反射表現隨入射角及樣本方向改變；但三種樣本的 stitch density 與 elongation characteristics 也不同，不能把差異單獨歸因於 yarn construction。
+6. Morooka 等人（1999）的直接褲襪反射實驗顯示，covered yarn 與 regular multifilament yarn 樣本具有不同的反射點數量／面積分布，且反射表現隨入射角及樣本方向改變；但三種樣本的 stitch density 與 elongation characteristics 也不同，不能把差異單獨歸因於 yarn construction。Ishizawa 等人（2004）另直接研究 pantyhose 的 single-covered yarn，指出 covering level 會顯著影響 sheerness 與視覺印象；因此總 denier 相同也不保證外觀相同。
 7. Laplanche 等人（2014）直接測量五款黑色聚醯胺／彈性纖維壓力襪，提供穿著伸長、紗線線密度及黑／白背條色度比值的可重複比較方法；研究樣本不是本專案的時尚 120D 褲襪，且其 T_v 是反射色度比值，不是光譜透射率或 shader alpha。
 8. 最適合專案的方向是：保留單層可變形褲襪表面與 GPU 即時運算，採用纖維／紗線光學的解析近似、各向異性介電反射、針織孔隙／覆蓋率模型及多尺度抗混疊。先不要建立數百萬根實體纖維，也不要照搬厚針織毛衣的深線圈與視差外觀。
 
@@ -394,6 +394,19 @@ Cherradi、Kebir、Boukhriss、Ennamiri 與 Benyoucef（2022）的 *Mechanical b
 
 **對本專案的用途限制：**Morooka 1998 可補強 leg cylinder／loop geometry 的輸入欄位；Cherradi 2022 可補強紗線層級力學模型與實驗驗證方法。兩者都不能提供本專案黑色 120D 的纖維直徑、F0、IOR、roughness、透射率、孔隙率或彈性常數。
 
+### 6.13 褲襪 covering level 與視覺 sheerness
+
+Ishizawa、Wakako、Kanai、Shinohara、Nishimatsu、Shirai、Matsumoto 與 Morooka（2004）的 *Control of Sheerness in Pantyhose Fabric*，刊於 *Journal of Textile Engineering*, 50(1), 12–16，DOI 10.4188/jte.50.12。J-STAGE 出版者紀錄列出八位作者、2004 年卷期頁碼及摘要；摘要指出研究以 single-covered yarn 製成 circular plain-knitted pantyhose，比較不同 covering levels，並發現 covering level 會顯著影響腿部 sheerness 與視覺印象。研究亦指出，膝至踝小腿區域穿著／未穿著褲襪時的 lightness difference，其 mean 與 standard deviation 是重要評估量。
+
+信州大學研究者資料庫將此篇標示為 refereed；富山大學研究者資料庫將其標示為 peer-reviewed journal article。本文因此作為受同儕審查的直接褲襪研究使用。此證據支持：**denier 不是完整的 hosiery material descriptor**；即使總線密度相同，covered yarn 組成與 covering level 仍會影響外觀。不能把單一 120D 值當成唯一的 knit／optical input。
+
+**對本專案的實作意義：**
+- 保留 `declared_yarn_denier=120` 作為固定產品／供應鏈規格；同時確認它描述的是總紗線、ground/core yarn、cover yarn 或成品標稱值。
+- 若樣本使用 covered yarn，將 covering construction／covering level 納入樣本 metadata；不得在沒有紗線規格或實驗資料時，推定包覆圈數或 covering ratio。
+- 在固定腿模曲率與伸長率下，記錄 knee-to-ankle 分區的穿著／未穿著 lightness difference mean／standard deviation，作為外觀比對量；它不能替代光譜透射率。
+- 將反射外觀、光譜透射、布面孔隙與紗線／線圈幾何分開量測。Ishizawa 2004 的 sheerness 結果不提供本專案黑色 120D 的 IOR、F0、roughness、DPF 或 shader alpha。
+
+
 ## 7. 建議的材質模型與分階段實作
 
 ### Phase 0：建立可重複的量測／渲染基準
@@ -406,7 +419,7 @@ Cherradi、Kebir、Boukhriss、Ennamiri 與 Benyoucef（2022）的 *Mechanical b
 - 放鬆狀態與可控伸長狀態；
 - 顯微／近攝影像及一般觀看距離影像。
 
-商品照片只能當視覺目標，不是校準過的 BRDF／BTDF 測量。
+商品照片只能當視覺目標，不是校準過的 BRDF／BTDF 測量。Pantyhose 實物測試還應記錄 yarn construction 與 covering level。Ishizawa 等人（2004）指出 single-covered yarn 的 covering level 會影響腿部 sheerness；研究亦將 knee-to-ankle 區域穿著／未穿著褲襪時的 lightness difference mean 與 standard deviation 作為外觀評估量。這些是 colorimetric／appearance metrics，不是 spectral transmittance；若渲染模型需要 transmission／BTDF，必須另作光譜及角度透射量測，不能由 ΔL* 或 covering level 代替。
 
 對可取得的黑色實物樣本，可另採用 Laplanche 等人的穿著式色度比較程序：在固定腿模與位置分別使用黑／白背條、D65 illuminant、specular-included 測量，並保留樣本伸長狀態與重複量測紀錄。其 T_v=L_b*/L_w* 是相對反射式 CIE L* 指標，適合樣本排序及校準流程參考，不是光譜透射率、孔隙率或 alpha；若需要實際光譜透射，必須另行使用透射量測並固定拉伸條件。
 
@@ -424,6 +437,7 @@ $$\lambda = \frac{D\times10^{-3}\ \mathrm{kg}}{9{,}000\ \mathrm{m}} = \frac{D}{9
 
 至少應分開保存：
 - `declared_yarn_denier`、`yarn_linear_density_tex`、`yarn_linear_density_kg_per_m`：標稱及換算後的線密度，並註明標稱值描述總紗線、ground yarn、cover yarn 或其他組分。
+- `yarn_construction`、`covering_level`（若為 single-covered／double-covered yarn）、covering yarn 與 ground/core yarn 的線密度及其規格來源；不能只存一個 120D scalar。
 - `filament_count`／`dpf`、`fiber_material`、各組分 linear density、`yarn_construction`（covered yarn／regular multifilament／core／cover／inlaid yarn）與 covering configuration。
 - `yarn_cross_section`、等效截面面積／形狀、`knit_stitch_length`、局部腿部半徑、`course_density`、`wale_density`、`yarn_length_per_fabric_area`。
 - yarn tensile stress–strain、彎曲／扭轉剛度、紗線間摩擦與接觸參數；布面放鬆／伸長狀態的面密度及 biaxial／shear response。
@@ -584,6 +598,15 @@ https://onlinelibrary.wiley.com/page/journal/5928/homepage/author-guidelines
     https://doi.org/10.1177/15280837221091578
 
 *Journal of Industrial Textiles* peer-review policy 核實：[SAGE Submission Guidelines](https://journals.sagepub.com/author-instructions/jit) 將該刊明確標示為 peer-reviewed，並列出 double-anonymized review。此為期刊層級審查政策，不支持將 3D monofilament knitted textiles 的物理數值外推到 hosiery。
+
+
+26. Ishizawa, H., Wakako, L., Kanai, H., Shinohara, K., Nishimatsu, T., Shirai, H., Matsumoto, Y., & Morooka, H. (2004). *Control of Sheerness in Pantyhose Fabric.* Journal of Textile Engineering, 50(1), 12–16. DOI: 10.4188/jte.50.12.（直接研究 pantyhose single-covered yarn 的 covering level 與 sheerness；J-STAGE 出版者頁核對作者、題名、摘要及卷頁；大學研究者資料庫標示為 peer-reviewed／refereed。）  
+    https://doi.org/10.4188/jte.50.12  
+    https://www.jstage.jst.go.jp/article/jte/50/1/50_1_12/_article/-char/en  
+    https://u-toyama.elsevierpure.com/en/publications/control-of-sheerness-in-pantyhose-fabric/
+
+27. ISO 1144:2016. *Textiles — Universal system for designating linear density (Tex System).* International Organization for Standardization.（官方頁面說明 Tex System 用於表示線密度並包含不同編號系統間的換算表；頁面記載 2021 年 review 後 confirmed，仍為 current。）  
+    https://www.iso.org/standard/70774.html
 
 期刊審查制度核實：[Materials — Instructions for Authors](https://www.mdpi.com/journal/materials/instructions) 的「Editorial Process and Peer Review」明載該刊投稿由領域專家 peer-review，進入審查的稿件至少取得兩份 review reports；本文刊於 *Materials* 正式期刊，而非 MDPI Proceedings Series。
 

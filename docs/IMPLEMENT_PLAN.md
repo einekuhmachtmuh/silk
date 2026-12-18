@@ -69,7 +69,9 @@ $$b=0.246+0.0060d$$
 
 短裙 brushed-wool source tile 為 512×512，LCG seed 13259，生成 17,500 fibre strokes，其中末段約 1,250 條採 raised-fibre 路徑；pile layer 的法線 offset 約 0.0048 model units。這些是程式可直接核對的視覺參數，不是紡織品實測值。
 
-Denier 是紗線線密度：120D = 13.333 tex = 133.333 dtex；它不是布料厚度、透明率、孔隙率、紗線直徑或單位面積覆蓋率。從 120D 無法單獨推導 DPF、filament count、纖維截面、針織密度或放鬆／伸長後的透射率。HTML 的 base = 0.246 + 0.0060 * denier 在 120D 得到 0.966，必須視為原始 shader 的 empirical visual coverage term，而非實測物理量。後續任何 material model 改動，先保持 HTML baseline 可重現，再以實際 120D 樣本、紗線 COA、顯微影像及受控光學照片校準；沒有資料時，把參數標成 uncalibrated，不可填入貌似精確的 IOR、roughness、孔隙率或 fiber diameter。
+Denier 是紗線線密度：120D = 13.333 tex = 133.333 dtex = 1.333333×10⁻⁵ kg/m；後者是 SI 線質量密度 λ，不是布料面密度。若 solver 採 yarn segment／beam，element mass 可按 λ×segment length 計算；若採整片 shell／patch，必須另取得 yarn length per fabric area，才能由 μ_A=λ(L_y/A) 建立面密度（kg/m²）。從 120D 無法單獨推導 DPF、filament count、纖維截面、covered-yarn covering level、針織密度或放鬆／伸長後的透射率。HTML 的 base = 0.246 + 0.0060 * denier 在 120D 得到 0.966，必須視為原始 shader 的 empirical visual coverage term，而非實測物理量。後續任何 material model 改動，先保持 HTML baseline 可重現，再以實際 120D 樣本、紗線 COA、顯微影像及受控光學照片校準；沒有資料時，把參數標成 uncalibrated，不可填入貌似精確的 IOR、roughness、孔隙率或 fiber diameter。
+
+ISO 1144:2016 是 Tex System 線密度表示與其他編號系統換算的現行標準；其官方公開頁面記載 2021 review 後確認仍為 current。HOSIERY_DENIER_AND_RENDERING.md §6.12–§6.13 的研究進一步要求保留 yarn construction／covering level、stitch geometry 與 pantyhose-specific appearance metrics，不得只用 denier 作材質輸入。
 
 HOSIERY_DENIER_AND_RENDERING.md 專門記錄材料定義、公開研究、校準資料缺口與可考慮的 rendering research。其 §6.10 新增五款黑色 class II compression stockings 的穿著式反射色度測量方法；§6.11 另整理醫療壓力襪的 ground／inlaid yarn 線密度與伸長力學。前者的 T_v 是黑／白背條的相對 CIE L* 指標，後者的 120 dtex 等結構資料也不是本專案 120D 的物理參數；兩者都只提供測量變因與 protocol 參考，不提供本專案可直接套用的 alpha／透射率常數。Plan 只規定本專案應採取的決策順序，詳細研究不在本文件重複。foundation 研究文件頂端的 50D temporary runtime override 僅是來源 branch 的歷史比較設定；本 branch 仍固定 120D。
 
@@ -177,6 +179,16 @@ Hosiery shader 保留原始黑色 dye、denier-derived coverage heuristic、view
 拉伸絲襪時，非破損的 load-induced pose/reflex 與 body swing 是可見場景的一部分；不移植 hand/glove mesh 不代表可以把它們一併刪掉。移植的是由 stocking pull state 驅動的 pose／collider／skin／cloth state update，並移除 tear-only pulse。逐函式規格見 IMPLEMENT_DETAIL §4.9。
 
 任何 shader 的參數調整都應先與原始公式及 reference screenshot 對照。當畫面無法判定時，以幾何、數值、光照與 sampling 的嚴格檢查釐清，不憑「看起來比較漂亮」任意改公式。研究提出的 fiber BSDF、孔隙模型或 multi-scale aggregation 不是預設替代方案；須先保持 HTML shader baseline，再證明目標樣本上的效果等價或更好且成本合理。
+
+### 9.1 HOSIERY 物理／光學輸入閘門
+
+- 保留固定設定 120D／elastic 65；120D 只作產品／紗線標稱欄位。SI yarn-level solver 使用 λ=1.333333×10⁻⁵ kg/m；shell／patch solver 另需 μ_A（kg/m²），由線圈幾何及單位面積紗長量測／估算，不能由 D 單獨推導。
+- 材料樣本輸入至少區分總紗線、ground/core yarn、cover yarn、filament count／DPF、yarn construction、covering level（若適用）、yarn cross-section、stitch length、course／wale density 與受控伸長狀態。不得由 120D 自動猜測上述欄位。
+- 外觀 calibration 記錄固定腿模曲率／伸長下的 knee-to-ankle lightness difference mean／standard deviation、反射幾何與背景條件；若 shader 要用 spectral transmission／BTDF，必須另做透射量測。Laplanche 的 T_v 與 Ishizawa 的 ΔL* 是反射／色度外觀指標，不可直接當 transmission 或 alpha。
+- 120D 的 HTML empirical term base=0.966 僅作 legacy baseline 保留；未取得可追溯樣本量測前，不將它改名為 physical coverage、porosity 或 opacity，也不設定推測性的 IOR／F0／roughness／DPF。
+- 本閘門先交付 metadata schema、量測方法與 reference data；不表示已取得本專案 120D 實物數據或可開始定案 shader 常數。詳細研究與研究限制見 docs/HOSIERY_DENIER_AND_RENDERING.md §§2、6.10–6.13、7。
+
+## 10. Camera 與 input
 
 ## 10. Camera 與 input
 
