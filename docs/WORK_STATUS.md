@@ -8,17 +8,18 @@
 
 - **CPU geometry／scene owners：**profile／lookup、cropped torso yoke／abdomen、左右 leg skin／hosiery rest charts、canonical rise stitch graph、pelvic saddle、briefs、skirt collision hull／rest geometry／CPU simulation、waistband／hem-facing rest meshes、雙腿 radial colliders。由 caller-thread serial SilkSceneGeometry aggregate 管理、validation 及 reverse destruction。
 - **Static diagnostic renderer：**11 組 immutable rest-mesh VB／IB，使用 build-time D3DCompile 產生的 solid.hlsl VS／PS CSO，opaque/no-blend、depth-write enabled、white diagnostic background。這不是正式透明 hosiery/material renderer。
-- **Camera rotation／pan：**src/camera.h、src/camera.c 提供 SilkCamera、unit quaternion orientation、world-up yaw、camera-local-right pitch、right/up/forward basis、orthographic MVP 與 right/up pan。Renderer 每 frame 使用同一份 camera state。Win32 已接診斷模式左鍵拖曳 rotate、右鍵拖曳 pan、mouse-capture／capture-loss／cancel／focus-loss／application-deactivation cleanup、context-menu suppression 與 Escape close。
-- **Camera wheel zoom（本次新增，尚未重新 build）：**新增 overview_height、zoom_factor（1–8）及 silk_camera_zoom_at；WM_MOUSEWHEEL 依游標 client position 更新 orthographic span，將游標下、穿過 camera focus 的 view-plane point 固定為 zoom anchor。zoom 不改變 orientation 或 eye-focus distance=7；pan 的 H/P 與 MVP 使用 zoom 後的 view height。因 picker 尚未建立，尚未像 HTML zoomAnchor 一樣優先 raycast 可見物件。
-- **Static nearest-hit picker：**src/renderer_pick.h／src/renderer_pick.c 以相同 orthographic camera／zoom span 建立 ray，逐 triangle 掃描 renderer 繪製的 11 組 rest meshes；依實際 ray distance 取得 nearest surface，回傳 NONE／BLOCKED／STOCKING、triangle、barycentric、UV、position、normal。左鍵只有 no-hit 才 orbit；前景 surface 阻擋；hosiery hit 已辨識但因 drag solver 未接通而暫不動作。這是 unaccelerated rest-pose reference，不支援 deformed positions。
-- **最新人工 build baseline：**tests/compile.log 記錄 2,644,120 assertions PASS、UCRT64 Debug／Release build、D3DCompile VS／PS SM5.0 CSO、package 與 PE import audit；正式 app 無 D3DCompiler／MSYS2／MinGW runtime imports，checker 不進 package。此 log 已包含當時的 camera rotation／pan source 與 regression，但**早於本次 wheel-zoom source／tests 修改**。
-- **最新人工 hardware baseline：**tests/debug.log 記錄 D3D11 Feature Level 11_1、4,990 frames 與正常 renderer／CPU scene shutdown。renderer.static_geometry mean 16.2912 ms 包含 draw submission／Present，是局部 CPU scope，不是 GPU time、完整 frame time 或 FPS。此 log 早於本次 wheel-zoom 修改。
-- **最新實機圖：**tests/test_scene_debug7.png／tests/test_scene_release7.png 已存在於 branch。依使用者提供的觀察，畫面尚未實作 hosiery transparency；下半身與 briefs 都沒有穿出，且位於 hosiery 包覆內。opaque diagnostic pass 無法確認 briefs 與下半身彼此的交界，也不能驗收透明混合、depth ordering 或透射。此工作環境的 GitHub connector 無法解碼 PNG 作獨立像素檢視，因此圖像觀察以使用者描述為依據。
+- **Camera rotation／pan：**src/camera.h、src/camera.c 提供 SilkCamera、unit quaternion orientation、world-up yaw、camera-local-right pitch、right/up/forward basis、orthographic MVP 與 right/up pan。Renderer 每 frame 使用同一份 camera state。Win32 已接左鍵 nearest-hit gate（只有 NONE 才 orbit）、右鍵拖曳 pan、mouse-capture／capture-loss／cancel／focus-loss／application-deactivation cleanup、context-menu suppression 與 Escape close。
+- **Camera wheel zoom：**`overview_height`、`zoom_factor`（1–8）及 `silk_camera_zoom_at` 已接入 `WM_MOUSEWHEEL`；以游標下、穿過 camera focus 的 view-plane point 作 anchor，zoom 不改變 orientation 或 eye-focus distance=7，pan 的 H/P 與 MVP 使用 zoom 後的 view height。這是 WORK_PROMPT 對 HTML scene-hit zoom anchor 的明確專案覆寫；static picker 不參與 zoom anchor。
+- **Static nearest-hit picker：**`src/renderer_pick.h`／`.c` 以相同 orthographic camera／zoom span 建立 ray，逐 triangle 掃描 renderer 繪製的 11 組 rest meshes，回傳 nearest `NONE`／`BLOCKED`／`STOCKING` 與 triangle、barycentric、UV、position、normal。左鍵只有 no-hit 才 orbit；前景 surface 阻擋；hosiery hit 暫不拖拉。這是 unaccelerated rest-pose reference，不支援 deformed positions。
+- **Ordinary leg-patch topology builder（本輪新增 source）：**`src/stocking.h`／`src/stocking.c` 提供 `silk_stocking_build_leg_patch`，驗證 picker triangle/barycentric/UV/position 後，依 SILK_REF §14.7.2 建立 static ordinary patch 的 node weights、seam-wrapped neighbors、saddle-cut exclusion、contact-face offsets 與 anchor float offset。patch arrays 自有、transactional build／destroy；僅接受 `0.02 <= y <= 2.72`；低端 ankle hit 忽略，高端 rise hit 被拒絕。此 builder 尚未由 Win32/app 呼叫，也不含 deformed positions、rise patch、drag plane 或 solver。
+- **最新人工 build baseline：**`tests/compile.log` 記錄 2,644,189 assertions PASS、UCRT64 Debug／Release build、D3DCompile VS／PS SM5.0 CSO、package 與 PE import audit；正式 app 無 D3DCompiler／MSYS2／MinGW runtime imports，checker 不進 package。該 log 包含當時的 camera zoom／static picker source 與 regression，但**不包含本輪新增的 `src/stocking.c`／ordinary-patch tests**。
+- **最新人工 hardware baseline：**`tests/debug.log` 記錄 D3D11 Feature Level 11_1、6,732 frames 與正常 renderer／CPU scene shutdown。`renderer.static_geometry` mean 16.4614 ms 包含 draw submission／Present，是局部 CPU scope，不是 GPU time、完整 frame time 或 FPS。
+- **最新實機圖：**`tests/test_scene_debug8.png`／`tests/test_scene_release8.png` 已存在且本次已解碼檢視；均為拉近後的 opaque rest-mesh diagnostic output，Debug／Release 畫面相近。這只支持近距離畫面檢查，不能證明 anchor 數值、picker 或新 patch builder 正確。尚無 hosiery transparency；opaque pass 無法確認 briefs 與下半身彼此交界，也不能驗收透明混合、depth ordering 或透射。
 
 ## 目前尚未完成
 
-- **相機左鍵仍是診斷切片：**static rest-mesh `silk_renderer_pick_surface` 與 orthographic nearest-hit blocker 已實作；no-hit 才 orbit，前景 mesh hit 為 BLOCKED，hosiery hit 為 STOCKING 但暫不拖拉。仍無 deformed-position picking、BVH、ordinary/rise patch、drag plane、stocking dynamic patch／release settling。
-- Wheel zoom 暫以通過 camera focus 的 view plane 錨定，不是 HTML 的 scene-hit anchor。Picker 與 zoom 的新 source／tests 均尚未取得本次 UCRT64 build 或 runtime 驗證；picker 逐 triangle scan 亦尚無 benchmark。
+- **相機左鍵仍是診斷切片：**static rest-mesh nearest-hit 與 ordinary leg-patch topology builder 已實作，但 builder 尚未接至 Win32/app。仍無 deformed-position picking、BVH/refit、rise patch、drag plane／target、stocking dynamic solver、contact producer 或 release settling。
+- Wheel zoom 暫以通過 camera focus 的 view plane 錨定，這是 WORK_PROMPT 的專案覆寫，不是 HTML scene-hit anchor。Picker／zoom 的舊人工 source/test baseline 已在最新 compile.log；本輪新增 patch-builder source／tests 尚未取得 UCRT64 build／test 驗證，picker 逐 triangle scan 亦尚無 benchmark。
 - 尚非完整 full-body skin；pose/reflex runtime、display/fixed-step loop、stocking contact producer、同 substep skirt coupling、dynamic skirt render flush／hem-facing regeneration 未接通。
 - Renderer 未上傳 UV／rest wale／stretch／dynamic positions；尚無 HTML-faithful skin／hosiery／skirt shaders、textures、正式 C/HLSL material ABI／reflection manifest、transparent hosiery blend、far/near leg ordering、per-leg back/front passes、intact-yarn shadow、hem／waistband material passes。
 - 尚無可支持黑色 120D 褲襪精確 IOR、DPF、fibre diameter、roughness、孔隙率或 transmission 的直接量測；不得把醫療壓力襪、一般 knitted textile 或其他 denier 數值直接外插。
@@ -34,10 +35,10 @@
 
 ## 後續工作順序
 
-1. 在目標 UCRT64 主機執行 scripts/build.sh debug、scripts/build.sh release，重跑全部 camera CPU regression；舊 compile.log 不涵蓋新 wheel-zoom code。
-2. 實機確認 wheel up/down 的縮放方向、1×／8×邊界、游標 anchor、視窗邊界處理，以及 zoom 後右鍵 pan 的比例；確認 active gesture／capture-loss 不會意外縮放。
-3. 將 static reference picker 擴充為 deformed-position picker，並以 BVH/refit 或其他候選結構和逐 triangle reference 比較；保留 nearest foreground blocker 規則。
-4. 建立 ordinary/rise stocking patch、固定 drag plane、pointer delta 與 release-settling CPU reference，再整合 pose/reflex、fixed-step stocking contact → skirt transaction 與 dynamic skirt render flush。
+1. 在目標 UCRT64 主機執行 `scripts/build.sh debug`、`scripts/build.sh release`，先驗證本輪 ordinary-patch builder 與新增 regression；若失敗，先修正再更新 compile.log。
+2. 將普通 leg-patch builder 接入 app/input owner，建立固定 drag plane／target 與 release state；繼而按 canonical rise graph 實作獨立 rise patch。
+3. 建立 deformed-position picking，與逐 triangle rest/reference path 比較 hit distance、surface、triangle、barycentric；再評估 BVH/refit。
+4. 接入 CPU stocking solver、pose/reflex、fixed-step stocking contact → skirt transaction 與 dynamic skirt render flush。
 5. 依 silk.html baseline 建立正式 hosiery vertex/resource ABI、transparent blend／depth-write、far/near per-leg order、back/front passes、intact-yarn shadow 及 skin/skirt materials；以實物紗線 COA、幾何、力學與光學量測校準物理／渲染值。
 6. 任何 shader optimization 先遵守 docs/D3D_11_1_OPT_GUIDE；沒有 pass/state 等價性與效能證據前，不將候選近似標為已採納。
 

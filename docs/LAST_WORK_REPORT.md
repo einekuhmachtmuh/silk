@@ -4,13 +4,23 @@ Repository：einekuhmachtmuh/silk
 Target branch：native-d3d11-dev  
 依據：docs/WORK_PROMPT.txt、docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md、docs/SILK_REF.md、docs/HOSIERY_DENIER_AND_RENDERING.md 與同分支 silk.html。
 
+## 0. 本輪續作（2026-12-18）
+
+- 重新依 WORK_PROMPT → IMPLEMENT_PLAN／IMPLEMENT_DETAIL → SILK_REF 的優先序核對 native-d3d11-dev；並回查 `silk.html` 的 ordinary `legPatch` 來源資料流程。
+- 目前最新既有實機證據仍是 `tests/compile.log` 的 2,644,189 assertions、UCRT64 Debug／Release／shader/package/PE audit，以及 `tests/debug.log` 的 FL 11_1、6,732 frames、正常 shutdown。CPU timing 16.4614 ms 包含 draw submission／Present，非 GPU time 或 FPS。最新實機圖 `tests/test_scene_debug8.png`／`tests/test_scene_release8.png` 已解碼檢視，兩者都是 close-up opaque diagnostic output；不能驗收透明材質或 patch interaction。
+- 新增 `src/stocking.h`／`src/stocking.c`：`silk_stocking_build_leg_patch` 將 static stocking pick triangle／barycentric／UV／position 驗證後，按 SILK_REF §14.7.2 建立 ordinary patch topology（elliptical support、U seam wrap、saddle cut、weights、neighbors、contact-face xyz offsets、anchor float offset）。只接受 `0.02 <= local y <= 2.72` 的 ordinary leg hit；建立具 transactional failure semantics；`silk_stocking_destroy_patch` 釋放所有 patch-owned arrays。
+- 新增 regression 到 `tests/math_test.c`，涵蓋 seam neighbor、weights、neighbors、contact-face offsets、anchor component offset、rise-height rejection、side mismatch、NaN／occupied destination rejection 與 idempotent destroy；`Makefile` 已把 module 納入 app/test source lists 及 test header dependencies。
+- 功能界線：目前只建立 ordinary leg patch topology，尚未連接 Win32／app、dynamic-position picking、rise patch、drag plane／target、CPU stocking solver、release/settling 或 skirt contact transaction。
+- 本輪同步更新 `IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、`WORK_STATUS.md`、`SILK_REF.md`，修正已實作 picker 的舊狀態矛盾與測試／圖片基線。沒有修改 HLSL、`silk.html`、build script 或既有人工 logs/screenshots。
+- **驗證限制：**本環境沒有 MinGW UCRT64／D3D11 toolchain，clone 因 DNS 無法解析 github.com 失敗，repo 無可用 Actions workflow。故本輪 source/test 未編譯或執行；2,644,189 assertions 不包含新 patch builder，不能標記新回歸為 PASS。
+
 ## 1. 重連後核對與舊狀態修正
 
 - 重新讀取 WORK_PROMPT、WORK_STATUS、LAST_WORK_REPORT、IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、HOSIERY_DENIER_AND_RENDERING，以及人工 compile/debug logs。
 - 以 SILK_REF index 回查 silk.html 的 camera／zoomAnchor／placeZoom／wheel／capturePointer／updateLens。HTML 使用 OrthographicCamera；視野高度由 overviewHeight / zoomFactor 決定，zoomFactor 限制 1–8。eye-focus radius=7 是相機 orbit 半徑，不是 orthographic zoom 倍率。
 - HOSIERY_DENIER_AND_RENDERING.md 重新檢查後，檔案完整，章節與 References [22]–[27] 連貫，結尾沒有截斷或未完成段落。本次未重寫該研究文件。
-- 舊文件有落後：IMPLEMENT_PLAN 的 camera heading 重複；多份文件仍記載 2,644,057 assertions、1,299 frames、debug6／release6。已更正為最新人工記錄 2,644,120 assertions、4,990 frames、debug7／release7。
-- GitHub connector 能核對 PNG 的存在與 blob metadata，但無法解碼 PNG 作獨立像素檢視。下半身與 briefs 被 hosiery 包覆、沒有穿出的描述，明確按使用者對 debug7/release7 的觀察記錄；opaque pass 不能確認 briefs 與下半身彼此交界。
+- 舊文件的測試／截圖紀錄曾落後；截至本輪重新核對，最新人工記錄為 2,644,189 assertions、6,732 frames、debug8／release8。
+- 本輪已從 GitHub blob 解碼檢視 debug8/release8 PNG。兩圖均為拉近後 opaque diagnostic output，Debug／Release 相近；這不能驗收透明材質、picker 或數值 anchor。
 
 ## 2. 原有 camera subsystem 與基線
 
@@ -19,8 +29,8 @@ Target branch：native-d3d11-dev
 原先尚未有正式 hit-test，因此左鍵在任何位置都會 orbit；這不是 HTML 左鍵拖布語意。其後本次已實作第一階段 static rest-mesh picker，詳見 §4。
 
 舊人工證據（僅適用於其記錄版本）：
-- tests/compile.log：2,644,120 assertions PASS；UCRT64 Debug／Release、D3DCompile VS／PS CSO、package 與 PE import audit 通過。此版本已涵蓋 camera rotation／pan regression。
-- tests/debug.log：D3D11 FL 11_1、4,990 frames、正常 renderer／CPU scene shutdown。renderer.static_geometry mean 16.2912 ms 是包含 draw submission／Present 的局部 CPU scope，不是 GPU time、完整 frame time 或 FPS。
+- tests/compile.log：2,644,189 assertions PASS；UCRT64 Debug／Release、D3DCompile VS／PS CSO、package 與 PE import audit 通過。此 log 涵蓋當時 camera zoom／static picker source 與 regression，但不含本輪新增 ordinary-patch builder。
+- tests/debug.log：D3D11 FL 11_1、6,732 frames、正常 renderer／CPU scene shutdown。renderer.static_geometry mean 16.4614 ms 是包含 draw submission／Present 的局部 CPU scope，不是 GPU time、完整 frame time 或 FPS。
 - 以上均早於本次 wheel zoom／static picker source 變更，不得作為新程式的 PASS。
 
 ## 3. 本次新增：orthographic 滑鼠滾輪 zoom
@@ -32,7 +42,7 @@ Target branch：native-d3d11-dev
 - src/camera.c：以 Win32 signed wheel delta 更新 exponential zoom；wheel delta 先限制 ±500，倍率限制 1–8。用 double intermediate 計算舊／新 view-plane anchor 與 focus，finite/range validation 通過後一次提交。wheel zoom 不改 orientation 或 distance；pan 的 H/P 與 MVP 使用同一有效 view height。
 - src/win32_app.c：加入 WM_MOUSEWHEEL，screen pointer 轉 client point；只在 client area 內且沒有 active camera gesture 時縮放。
 - tests/math_test.c：加入 anchor 不漂移、wheel up/down 方向、倍率邊界、distance／orientation 不變、invalid input transactionality regression。
-- 目前 anchor 是穿過 camera focus 的 view plane；雖然 native static picker 已建立，但尚未把 scene-hit 輸出接入 zoom anchor，故不宣稱完全等同 HTML zoomAnchor 的可見物件 raycast。
+- 目前 anchor 是穿過 camera focus 的 view plane；這是 WORK_PROMPT 的專案覆寫。Static picker 僅供左鍵 hit classification，不接入 zoom anchor，因此不宣稱等同 HTML zoomAnchor 的可見物件 raycast。
 
 ## 4. 本次新增：static rest-mesh nearest-hit picker
 
@@ -92,12 +102,12 @@ Target branch：native-d3d11-dev
 
 ## 7. 無法執行的驗證及下一步
 
-本工作環境沒有目標 Windows UCRT64／D3D11 runtime；嘗試本地 clone 時 DNS 無法解析 github.com。因此本次沒有執行新 source 的編譯、CPU test、Debug／Release build、PE audit、D3D11 runtime、zoom/picker screenshot、GPU profiling 或 benchmark。所有新增 regression 目前只可稱為 source 已加入，不能稱為 PASS。舊 2,644,120 assertions／4,990-frame logs 僅屬於先前版本。
+本工作環境沒有目標 Windows UCRT64／D3D11 runtime；嘗試本地 clone 時 DNS 無法解析 github.com，repo 亦沒有可用 GitHub Actions workflow。因此本輪新增的 `stocking.c` 與 ordinary-patch regression 沒有執行編譯、CPU test、Debug／Release build、PE audit 或 D3D11 runtime；只能稱為 source 已加入，不能稱為 PASS。舊 2,644,189 assertions／6,732-frame logs 僅屬於其記錄時的 source。
 
 在目標 UCRT64 主機下一步：
 1. 執行 scripts/build.sh debug、scripts/build.sh release，重跑所有 tests，先處理 compiler/test failures。
 2. 實機驗收 wheel up/down、倍率 1–8、游標 anchor、zoom 後 pan、viewport resize、pointer 在非 client 區域時的處理。
 3. 驗收 picker 的 front/back ordering、遮擋集合、side mapping、coincident blocker、no-hit orbit，以及不同 zoom／orbit angles 的實際 hit locations。
 4. 建立 deformed-position picking；與 reference scan 比較後再加入 BVH/refit。
-5. 實作 ordinary/rise stocking patches、固定 drag plane、drag target、release/settling，然後接 pose/reflex、stocking contact 與 same-substep skirt coupling。
-6. 最後才接正式透明 hosiery、far/near passes、intact-yarn shadow 與 calibrated materials。透明度未完成前，不可從 debug7/release7 的 opaque output 推論 hosiery transmission 或 briefs／下半身彼此的關係。
+5. 將本輪 ordinary patch builder 接至 app/input owner；另行實作 canonical rise patch、固定 drag plane、drag target、CPU stocking solver 與 release/settling，再接 pose/reflex、stocking contact 與 same-substep skirt coupling。
+6. 最後才接正式透明 hosiery、far/near passes、intact-yarn shadow 與 calibrated materials。透明度未完成前，不可從 debug8/release8 的 opaque output 推論 hosiery transmission 或 briefs／下半身彼此的關係。

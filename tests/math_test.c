@@ -5,6 +5,7 @@
 #include "scene.h"
 #include "camera.h"
 #include "renderer_pick.h"
+#include "stocking.h"
 
 #include <float.h>
 #include <math.h>
@@ -3812,6 +3813,251 @@ static int silk_test_geometry_torso_geometry(void)
 	return 1;
 }
 
+static int silk_test_prepare_stocking_pick(
+	const SilkStockingMesh *mesh,
+	size_t row,
+	size_t column,
+	SilkRendererPick *pick)
+{
+	const size_t columns = (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS;
+	const size_t stride = columns + 1u;
+	const size_t a = row * stride + column;
+	const uint32_t expected_vertices[3] = {
+		(uint32_t)a,
+		(uint32_t)(a + 1u),
+		(uint32_t)(a + stride + 1u)
+	};
+	const double weights[3] = {0.6, 0.3, 0.1};
+	size_t index_offset;
+	size_t corner;
+	int found = 0;
+	double position[3] = {0.0, 0.0, 0.0};
+
+	if (mesh == NULL || pick == NULL ||
+		row >= (size_t)SILK_GEOMETRY_LEG_GRID_ROWS ||
+		column >= columns)
+		return 0;
+
+	for (index_offset = 0u; index_offset + 2u < mesh->index_count; index_offset += 3u)
+	{
+		if (mesh->indices[index_offset] == expected_vertices[0] &&
+			mesh->indices[index_offset + 1u] == expected_vertices[1] &&
+			mesh->indices[index_offset + 2u] == expected_vertices[2])
+		{
+			found = 1;
+			break;
+		}
+	}
+	if (!found)
+		return 0;
+
+	*pick = (SilkRendererPick){0};
+	pick->disposition = SILK_RENDERER_PICK_DISPOSITION_STOCKING;
+	pick->surface = mesh->side < 0 ?
+		SILK_RENDERER_PICK_SURFACE_STOCKING_LEFT :
+		SILK_RENDERER_PICK_SURFACE_STOCKING_RIGHT;
+	pick->triangle_index = index_offset / 3u;
+	pick->ray_distance = 1.0f;
+	for (corner = 0u; corner < 3u; ++corner)
+	{
+		const uint32_t vertex_index = mesh->indices[index_offset + corner];
+		const SilkVec3 vertex = mesh->rest_positions[vertex_index];
+
+		pick->vertex_indices[corner] = vertex_index;
+		pick->barycentric[corner] = (float)weights[corner];
+		pick->uv[0] += (float)(weights[corner] *
+			(double)mesh->uvs[(size_t)vertex_index * 2u]);
+		pick->uv[1] += (float)(weights[corner] *
+			(double)mesh->uvs[(size_t)vertex_index * 2u + 1u]);
+		position[0] += weights[corner] * (double)vertex.x;
+		position[1] += weights[corner] * (double)vertex.y;
+		position[2] += weights[corner] * (double)vertex.z;
+	}
+	pick->position = (SilkVec3){
+		(float)position[0], (float)position[1], (float)position[2]};
+	return 1;
+}
+
+static int silk_test_stocking_leg_patch(const SilkSceneGeometry *scene)
+{
+	const SilkStockingMesh *mesh;
+	SilkStockingPatch patch = {0};
+	SilkStockingPatch failed_patch = {0};
+	SilkStockingPatch occupied_patch = {0};
+	SilkStockingPatch saddle_patch = {0};
+	SilkRendererPick pick = {0};
+	SilkRendererPick saddle_pick = {0};
+	SilkRendererPick bad_pick;
+	SilkRendererPick rise_pick = {0};
+	const size_t columns = (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS;
+	const size_t rows = (size_t)SILK_GEOMETRY_LEG_GRID_ROWS;
+	const size_t stride = columns + 1u;
+	const size_t seam_row = 80u;
+	const size_t seam_zero_vertex = seam_row * stride;
+	const size_t seam_last_vertex = seam_zero_vertex + columns - 1u;
+	size_t center_x;
+	size_t center_y;
+	size_t center_vertex;
+	size_t seam_zero_node = 0u;
+	size_t seam_last_node = 0u;
+	size_t node_index;
+	int found_seam_zero = 0;
+	int found_seam_last = 0;
+
+	SILK_TEST_CHECK(scene != NULL && scene->initialized == 1);
+	mesh = &scene->stockings[0];
+	SILK_TEST_CHECK(mesh->side == -1);
+	SILK_TEST_CHECK(silk_test_prepare_stocking_pick(
+		mesh, seam_row, columns - 1u, &pick));
+	SILK_TEST_CHECK(pick.position.y <= 2.72f);
+	SILK_TEST_CHECK(silk_stocking_build_leg_patch(
+		&scene->profiles, mesh, &pick, &patch));
+	SILK_TEST_CHECK(patch.initialized == 1);
+	SILK_TEST_CHECK(patch.side == -1);
+	SILK_TEST_CHECK(patch.node_count > 0u);
+	SILK_TEST_CHECK(patch.neighbor_count > 0u);
+	SILK_TEST_CHECK(patch.contact_face_count > 0u);
+
+	center_x = (size_t)floor((double)pick.uv[0] * (double)columns + 0.5);
+	center_y = (size_t)floor((double)pick.uv[1] * (double)rows + 0.5);
+	center_vertex = center_y * stride + center_x;
+	SILK_TEST_CHECK(center_x == columns - 1u);
+	SILK_TEST_CHECK(center_y == seam_row);
+	SILK_TEST_CHECK(patch.anchor_position_offset == 3u * center_vertex);
+	SILK_TEST_CHECK(patch.anchor_position_offset != center_vertex);
+
+	for (node_index = 0u; node_index < patch.node_count; ++node_index)
+	{
+		const SilkStockingPatchNode *node = &patch.nodes[node_index];
+		size_t neighbor;
+
+		SILK_TEST_CHECK((size_t)node->vertex_index < mesh->vertex_count);
+		SILK_TEST_CHECK(node->row == (uint32_t)(node->vertex_index / stride));
+		SILK_TEST_CHECK(isfinite((double)node->weight) &&
+			node->weight > 0.0f && node->weight <= 1.0f);
+		SILK_TEST_CHECK(isfinite((double)node->load_weight) &&
+			node->load_weight > 0.0f && node->load_weight <= 1.0f);
+		SILK_TEST_CHECK(silk_test_near(node->displacement.x, 0.0f, 0.0f) &&
+			silk_test_near(node->displacement.y, 0.0f, 0.0f) &&
+			silk_test_near(node->displacement.z, 0.0f, 0.0f));
+		SILK_TEST_CHECK(silk_test_near(node->velocity.x, 0.0f, 0.0f) &&
+			silk_test_near(node->velocity.y, 0.0f, 0.0f) &&
+			silk_test_near(node->velocity.z, 0.0f, 0.0f));
+		SILK_TEST_CHECK(node->neighbor_offset <= patch.neighbor_count);
+		SILK_TEST_CHECK(node->neighbor_count <=
+			patch.neighbor_count - node->neighbor_offset);
+		for (neighbor = 0u; neighbor < node->neighbor_count; ++neighbor)
+			SILK_TEST_CHECK(
+				(size_t)patch.neighbors[node->neighbor_offset + neighbor] <
+				patch.node_count);
+
+		if ((size_t)node->vertex_index == seam_zero_vertex)
+		{
+			seam_zero_node = node_index;
+			found_seam_zero = 1;
+		}
+		if ((size_t)node->vertex_index == seam_last_vertex)
+		{
+			seam_last_node = node_index;
+			found_seam_last = 1;
+		}
+	}
+	SILK_TEST_CHECK(found_seam_zero);
+	SILK_TEST_CHECK(found_seam_last);
+	if (found_seam_zero && found_seam_last)
+	{
+		const SilkStockingPatchNode *node = &patch.nodes[seam_zero_node];
+		size_t neighbor;
+		int wraps_left = 0;
+
+		for (neighbor = 0u; neighbor < node->neighbor_count; ++neighbor)
+			if ((size_t)patch.neighbors[node->neighbor_offset + neighbor] ==
+				seam_last_node)
+				wraps_left = 1;
+		SILK_TEST_CHECK(wraps_left);
+	}
+
+	for (node_index = 0u;
+		node_index < patch.contact_face_count * 4u;
+		++node_index)
+	{
+		const uint32_t offset = patch.contact_face_position_offsets[node_index];
+		SILK_TEST_CHECK(offset % 3u == 0u);
+		SILK_TEST_CHECK((size_t)(offset / 3u) < mesh->vertex_count);
+	}
+
+	bad_pick = pick;
+	bad_pick.uv[0] = NAN;
+	SILK_TEST_CHECK(!silk_stocking_build_leg_patch(
+		&scene->profiles, mesh, &bad_pick, &failed_patch));
+	SILK_TEST_CHECK(failed_patch.initialized == 0 &&
+		failed_patch.nodes == NULL &&
+		failed_patch.neighbors == NULL &&
+		failed_patch.contact_face_position_offsets == NULL);
+
+	bad_pick = pick;
+	bad_pick.position.y = 0.0f;
+	SILK_TEST_CHECK(!silk_stocking_build_leg_patch(
+		&scene->profiles, mesh, &bad_pick, &failed_patch));
+	SILK_TEST_CHECK(failed_patch.initialized == 0 &&
+		failed_patch.nodes == NULL);
+
+	SILK_TEST_CHECK(silk_test_prepare_stocking_pick(
+		mesh, 130u, columns / 2u, &rise_pick));
+	SILK_TEST_CHECK(rise_pick.position.y > 2.72f);
+	SILK_TEST_CHECK(!silk_stocking_build_leg_patch(
+		&scene->profiles, mesh, &rise_pick, &failed_patch));
+	SILK_TEST_CHECK(failed_patch.initialized == 0 &&
+		failed_patch.nodes == NULL);
+
+	bad_pick = pick;
+	bad_pick.surface = SILK_RENDERER_PICK_SURFACE_STOCKING_RIGHT;
+	SILK_TEST_CHECK(!silk_stocking_build_leg_patch(
+		&scene->profiles, mesh, &bad_pick, &failed_patch));
+
+	SILK_TEST_CHECK(silk_test_prepare_stocking_pick(
+		mesh, 90u, 96u, &saddle_pick));
+	SILK_TEST_CHECK(saddle_pick.position.y <= 2.72f);
+	SILK_TEST_CHECK(silk_stocking_build_leg_patch(
+		&scene->profiles, mesh, &saddle_pick, &saddle_patch));
+	{
+		const size_t before_cut_vertex = 113u * stride + 96u;
+		const size_t in_cut_vertex = 115u * stride + 96u;
+		int found_before_cut = 0;
+		int found_in_cut = 0;
+		size_t patch_node;
+
+		for (patch_node = 0u; patch_node < saddle_patch.node_count; ++patch_node)
+		{
+			if ((size_t)saddle_patch.nodes[patch_node].vertex_index == before_cut_vertex)
+				found_before_cut = 1;
+			if ((size_t)saddle_patch.nodes[patch_node].vertex_index == in_cut_vertex)
+				found_in_cut = 1;
+		}
+		SILK_TEST_CHECK(found_before_cut);
+		SILK_TEST_CHECK(!found_in_cut);
+	}
+
+	occupied_patch.initialized = 1;
+	SILK_TEST_CHECK(!silk_stocking_build_leg_patch(
+		&scene->profiles, mesh, &pick, &occupied_patch));
+	SILK_TEST_CHECK(occupied_patch.initialized == 1 &&
+		occupied_patch.nodes == NULL);
+
+	silk_stocking_destroy_patch(&patch);
+	silk_stocking_destroy_patch(&patch);
+	silk_stocking_destroy_patch(&failed_patch);
+	silk_stocking_destroy_patch(&saddle_patch);
+	silk_stocking_destroy_patch(&occupied_patch);
+	silk_stocking_destroy_patch(NULL);
+	SILK_TEST_CHECK(patch.initialized == 0 &&
+		patch.nodes == NULL && patch.neighbors == NULL &&
+		patch.contact_face_position_offsets == NULL &&
+		patch.node_count == 0u && patch.neighbor_count == 0u &&
+		patch.contact_face_count == 0u);
+	return 1;
+}
+
 static int silk_test_scene_geometry_owner(void)
 {
 	SilkSceneGeometry scene = {0};
@@ -3847,6 +4093,7 @@ static int silk_test_scene_geometry_owner(void)
 		(size_t)SILK_SKIRT_SIMULATION_EDGE_COUNT);
 	SILK_TEST_CHECK(scene.skirt_simulation.rest_geometry ==
 		&scene.skirt_rest_geometry);
+	SILK_TEST_CHECK(silk_test_stocking_leg_patch(&scene));
 	SILK_TEST_CHECK(scene.leg_colliders.legs[0].row_count ==
 		(size_t)SILK_GEOMETRY_LEG_COLLIDER_ROW_COUNT);
 	SILK_TEST_CHECK(scene.leg_colliders.legs[1].row_count ==
