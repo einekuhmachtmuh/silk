@@ -3,8 +3,7 @@ rm -rf build dist
 mkdir -p build
 gcc -Isrc -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/math.c src/geometry.c src/profile.c src/skirt.c -lm
 ./build/math_test.exe
-FAIL tests/math_test.c:3012: 0
-make: *** [Makefile:49: test] Error 1
+math/profile/geometry/skirt tests passed: 2262370 assertions
 
 David@DESKTOP-AOHQ633 UCRT64 /e/coding/D3D/silk
 $ ./scripts/build.sh debug
@@ -12,8 +11,36 @@ rm -rf build dist
 mkdir -p build
 gcc -Isrc -std=c11 -O2 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/math.c src/geometry.c src/profile.c src/skirt.c -lm
 ./build/math_test.exe
-FAIL tests/math_test.c:3012: 0
-make: *** [Makefile:49: test] Error 1
+math/profile/geometry/skirt tests passed: 2262370 assertions
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/main.d -c src/main.c -o build/main.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/win32_app.d -c src/win32_app.c -o build/win32_app.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/renderer.d -c src/renderer.c -o build/renderer.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/math.d -c src/math.c -o build/math.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/geometry.d -c src/geometry.c -o build/geometry.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/profile.d -c src/profile.c -o build/profile.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/skirt.d -c src/skirt.c -o build/skirt.o
+gcc -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va -o build/silk_native.exe build/debug.o build/main.o build/win32_app.o build/renderer.o build/math.o build/geometry.o build/profile.o build/skirt.o -ld3d11 -ldxgi -luuid -luser32 -lgdi32 -lkernel32 -lm
+mkdir -p build/shader build/textures build/tests
+touch build/runtime_dirs
+rm -rf dist
+mkdir -p dist/shader dist/textures dist/tests
+cp build/silk_native.exe dist/silk_native.exe
+PE imports for build/silk_native.exe:
+        DLL Name: d3d11.dll
+        DLL Name: dxgi.dll
+        DLL Name: KERNEL32.dll
+        DLL Name: api-ms-win-crt-environment-l1-1-0.dll
+        DLL Name: api-ms-win-crt-heap-l1-1-0.dll
+        DLL Name: api-ms-win-crt-locale-l1-1-0.dll
+        DLL Name: api-ms-win-crt-math-l1-1-0.dll
+        DLL Name: api-ms-win-crt-private-l1-1-0.dll
+        DLL Name: api-ms-win-crt-runtime-l1-1-0.dll
+        DLL Name: api-ms-win-crt-stdio-l1-1-0.dll
+        DLL Name: api-ms-win-crt-string-l1-1-0.dll
+        DLL Name: api-ms-win-crt-utility-l1-1-0.dll
+        DLL Name: USER32.dll
+No MSYS2/MinGW runtime DLL imports detected.
 
 David@DESKTOP-AOHQ633 UCRT64 /e/coding/D3D/silk
 $ ./scripts/build.sh release
@@ -21,8 +48,36 @@ rm -rf build dist
 mkdir -p build
 gcc -Isrc -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/math.c src/geometry.c src/profile.c src/skirt.c -lm
 ./build/math_test.exe
-FAIL tests/math_test.c:3012: 0
-make: *** [Makefile:49: test] Error 1
+math/profile/geometry/skirt tests passed: 2262370 assertions
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/main.d -c src/main.c -o build/main.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/win32_app.d -c src/win32_app.c -o build/win32_app.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/renderer.d -c src/renderer.c -o build/renderer.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/math.d -c src/math.c -o build/math.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/geometry.d -c src/geometry.c -o build/geometry.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/profile.d -c src/profile.c -o build/profile.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/skirt.d -c src/skirt.c -o build/skirt.o
+gcc -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va -o build/silk_native.exe build/debug.o build/main.o build/win32_app.o build/renderer.o build/math.o build/geometry.o build/profile.o build/skirt.o -ld3d11 -ldxgi -luuid -luser32 -lgdi32 -lkernel32 -lm
+mkdir -p build/shader build/textures build/tests
+touch build/runtime_dirs
+rm -rf dist
+mkdir -p dist/shader dist/textures dist/tests
+cp build/silk_native.exe dist/silk_native.exe
+PE imports for build/silk_native.exe:
+        DLL Name: d3d11.dll
+        DLL Name: dxgi.dll
+        DLL Name: KERNEL32.dll
+        DLL Name: api-ms-win-crt-environment-l1-1-0.dll
+        DLL Name: api-ms-win-crt-heap-l1-1-0.dll
+        DLL Name: api-ms-win-crt-locale-l1-1-0.dll
+        DLL Name: api-ms-win-crt-math-l1-1-0.dll
+        DLL Name: api-ms-win-crt-private-l1-1-0.dll
+        DLL Name: api-ms-win-crt-runtime-l1-1-0.dll
+        DLL Name: api-ms-win-crt-stdio-l1-1-0.dll
+        DLL Name: api-ms-win-crt-string-l1-1-0.dll
+        DLL Name: api-ms-win-crt-utility-l1-1-0.dll
+        DLL Name: USER32.dll
+No MSYS2/MinGW runtime DLL imports detected.
 
 David@DESKTOP-AOHQ633 UCRT64 /e/coding/D3D/silk
 $ ./scripts/build.sh clean
