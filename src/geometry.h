@@ -173,6 +173,20 @@ int silk_geometry_sample_tights_support(
 
 /* Source profile extent used by leg charts and the pelvis transition. */
 #define SILK_GEOMETRY_TORSO_HEIGHT 3.92
+#define SILK_GEOMETRY_TORSO_YOKE_COLUMNS 168u
+#define SILK_GEOMETRY_TORSO_YOKE_ROWS 22u
+#define SILK_GEOMETRY_ABDOMEN_COLUMNS 168u
+#define SILK_GEOMETRY_ABDOMEN_ROWS 100u
+#define SILK_GEOMETRY_TORSO_YOKE_VERTEX_COUNT \
+	((SILK_GEOMETRY_TORSO_YOKE_COLUMNS + 1u) * \
+		(SILK_GEOMETRY_TORSO_YOKE_ROWS + 1u))
+#define SILK_GEOMETRY_TORSO_YOKE_INDEX_COUNT \
+	(SILK_GEOMETRY_TORSO_YOKE_COLUMNS * SILK_GEOMETRY_TORSO_YOKE_ROWS * 6u)
+#define SILK_GEOMETRY_ABDOMEN_VERTEX_COUNT \
+	((SILK_GEOMETRY_ABDOMEN_COLUMNS + 1u) * \
+		(SILK_GEOMETRY_ABDOMEN_ROWS + 1u))
+#define SILK_GEOMETRY_ABDOMEN_INDEX_COUNT \
+	(SILK_GEOMETRY_ABDOMEN_COLUMNS * SILK_GEOMETRY_ABDOMEN_ROWS * 6u)
 #define SILK_GEOMETRY_LEG_GRID_COLUMNS 128u
 #define SILK_GEOMETRY_LEG_GRID_ROWS 140u
 #define SILK_GEOMETRY_BRIEFS_PANEL_ROWS 64u
@@ -214,6 +228,19 @@ typedef struct SilkGeometryMesh
 	float bounds_radius;
 	int side; /* -1/+1 for a leg chart; 0 for shared geometry. */
 } SilkGeometryMesh;
+
+/*
+ * The cropped source torso consists of the lower yoke and navel/abdomen skin.
+ * height_above_band is the source's per-vertex heightAboveBand shader input.
+ */
+typedef struct SilkTorsoGeometry
+{
+	SilkGeometryMesh yoke;
+	SilkGeometryMesh abdomen;
+	float *height_above_band;
+	size_t height_above_band_count;
+	int initialized;
+} SilkTorsoGeometry;
 
 typedef struct SilkLegColliderRow
 {
@@ -369,6 +396,17 @@ typedef struct SilkRiseStitchGraph
  * The destination must be zero-initialized (or previously destroyed).
  * Failure leaves it unchanged; successful output owns all four arrays.
  */
+/*
+ * Build the source cropped torso skin: a 168x22 lower yoke and a 168x100
+ * abdomen chart, including the heightAboveBand vertex attribute. The
+ * destination must be zero-initialized or destroyed; failure is atomic.
+ */
+int silk_geometry_build_torso_geometry(
+	const struct SilkProfileSet *profiles,
+	SilkTorsoGeometry *result);
+
+void silk_geometry_destroy_torso_geometry(SilkTorsoGeometry *torso);
+
 int silk_geometry_build_leg_skin_mesh(
 	const struct SilkProfileSet *profiles,
 	const SilkArchOffsetLookup *arch_offsets,
