@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "renderer.h"
+#include "scene.h"
 
 typedef struct SilkApp
 {
@@ -13,6 +14,7 @@ typedef struct SilkApp
 	int running;
 	int minimized;
 	uint64_t frame_count;
+	SilkSceneGeometry scene;
 	SilkRenderer renderer;
 } SilkApp;
 

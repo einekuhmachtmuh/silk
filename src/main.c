@@ -34,6 +34,15 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 
 	SILK_DEBUG_OPEN_LOG();
 
+	if (!silk_scene_build_geometry(&app.scene))
+	{
+		silk_debug_report_failure("silk_scene_build_geometry", E_FAIL, ERROR_SUCCESS);
+		silk_main_show_error(L"Silk Native - scene error", L"CPU scene geometry construction or validation failed. See diagnostics.");
+		exit_code = 1;
+		goto shutdown;
+	}
+	SILK_DEBUG_LOG("CPU scene geometry built and validated; renderer will upload the immutable rest meshes.\n");
+
 	if (!silk_win32_create_window(&app))
 	{
 		silk_main_show_error(L"Silk Native - window creation error", L"Win32 window creation failed. See diagnostics.");
@@ -41,7 +50,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 		goto shutdown;
 	}
 
-	if (!silk_renderer_initialize(&app.renderer, app.window))
+	if (!silk_renderer_initialize(&app.renderer, app.window, &app.scene))
 	{
 		silk_main_show_error(L"Silk Native - D3D11 initialization error",
 							 L"Direct3D 11.1 initialization failed. See HRESULT and device diagnostics.");
@@ -148,7 +157,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 			SILK_DEBUG_CPU_BEGIN(renderer_frame_timer);
 			if (!silk_renderer_draw_frame(&app.renderer))
 			{
-				SILK_DEBUG_CPU_END(renderer_frame_timer, "renderer.clear_present");
+				SILK_DEBUG_CPU_END(renderer_frame_timer, "renderer.static_geometry");
 				silk_main_show_error(L"Silk Native - rendering error",
 									 L"Direct3D rendering or Present failed. See HRESULT and device-removal diagnostics.");
 				exit_code = 4;
@@ -165,6 +174,12 @@ shutdown:
 	SILK_DEBUG_LOG("shutdown: renderer cleanup begin.\n");
 	silk_renderer_destroy(&app.renderer);
 	SILK_DEBUG_LOG("shutdown: renderer cleanup complete.\n");
+	if (app.scene.initialized)
+	{
+		SILK_DEBUG_LOG("shutdown: CPU scene cleanup begin.\n");
+		silk_scene_destroy_geometry(&app.scene);
+		SILK_DEBUG_LOG("shutdown: CPU scene cleanup complete.\n");
+	}
 	if (app.window != NULL && IsWindow(app.window))
 	{
 		if (!DestroyWindow(app.window))

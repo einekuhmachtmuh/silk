@@ -9,12 +9,33 @@
 #include <d3d11_1.h>
 #include <dxgi1_2.h>
 
+#include "scene.h"
+
+#define SILK_RENDERER_DEBUG_MESH_COUNT 11u
+
+typedef struct SilkRendererDebugMesh
+{
+	ID3D11Buffer *vertex_buffer;
+	ID3D11Buffer *index_buffer;
+	UINT index_count;
+	FLOAT tint[4];
+} SilkRendererDebugMesh;
+
 typedef struct SilkRenderer
 {
 	ID3D11Device1 *device;
 	ID3D11DeviceContext1 *context;
 	IDXGISwapChain1 *swap_chain;
 	ID3D11RenderTargetView *render_target_view;
+	ID3D11Texture2D *depth_stencil_texture;
+	ID3D11DepthStencilView *depth_stencil_view;
+	ID3D11VertexShader *solid_vertex_shader;
+	ID3D11PixelShader *solid_pixel_shader;
+	ID3D11InputLayout *solid_input_layout;
+	ID3D11Buffer *solid_constants;
+	ID3D11RasterizerState *solid_rasterizer_state;
+	ID3D11DepthStencilState *solid_depth_state;
+	SilkRendererDebugMesh debug_meshes[SILK_RENDERER_DEBUG_MESH_COUNT];
 	HWND window;
 	D3D_FEATURE_LEVEL feature_level;
 	UINT width;
@@ -25,7 +46,10 @@ typedef struct SilkRenderer
 	int initialized;
 } SilkRenderer;
 
-int silk_renderer_initialize(SilkRenderer *renderer, HWND window);
+int silk_renderer_initialize(
+	SilkRenderer *renderer,
+	HWND window,
+	const SilkSceneGeometry *scene);
 int silk_renderer_apply_pending_resize(SilkRenderer *renderer);
 int silk_renderer_draw_frame(SilkRenderer *renderer);
 void silk_renderer_destroy(SilkRenderer *renderer);

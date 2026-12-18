@@ -1,5 +1,6 @@
 CC := gcc
 OBJDUMP := objdump
+FXC ?= fxc.exe
 TARGET := silk_native.exe
 BUILD_DIR := build
 DIST_DIR := dist
@@ -10,6 +11,8 @@ HEADERS := $(wildcard src/*.h)
 TEST_TARGET := $(BUILD_DIR)/math_test.exe
 TEST_SOURCES := tests/math_test.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c
 TEST_HEADERS := src/geometry.h src/silk_math.h src/silk_types.h src/profile.h src/skirt.h src/scene.h
+SHADER_SOURCE := shaders/solid.hlsl
+SHADER_OUTPUTS := $(BUILD_DIR)/shader/solid_vs.cso $(BUILD_DIR)/shader/solid_ps.cso
 OPT_LEVEL ?= -O3
 TEST_OPT_LEVEL ?= $(OPT_LEVEL)
 TEST_CFLAGS := -std=c11 $(TEST_OPT_LEVEL) -Wall -Wextra -Werror -Wstrict-prototypes
@@ -27,7 +30,7 @@ endif
 .PHONY: all package verify test clean
 -include $(DEPFILES)
 
-all: $(BUILD_DIR)/$(TARGET) $(BUILD_DIR)/runtime_dirs
+all: $(BUILD_DIR)/$(TARGET) $(BUILD_DIR)/runtime_dirs $(SHADER_OUTPUTS)
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
@@ -35,6 +38,15 @@ $(BUILD_DIR):
 $(BUILD_DIR)/runtime_dirs: | $(BUILD_DIR)
 	mkdir -p $(BUILD_DIR)/shader $(BUILD_DIR)/textures $(BUILD_DIR)/tests
 	touch $@
+
+$(BUILD_DIR)/shader:
+	mkdir -p $@
+
+$(BUILD_DIR)/shader/solid_vs.cso: $(SHADER_SOURCE) | $(BUILD_DIR)/shader
+	$(FXC) /nologo /T vs_5_0 /E solid_vs_main /Fo $@ $<
+
+$(BUILD_DIR)/shader/solid_ps.cso: $(SHADER_SOURCE) | $(BUILD_DIR)/shader
+	$(FXC) /nologo /T ps_5_0 /E solid_ps_main /Fo $@ $<
 
 $(BUILD_DIR)/%.o: src/%.c $(HEADERS) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(DEBUG_CPPFLAGS) $(CFLAGS) $(DEBUG_CFLAGS) -MMD -MP -MF $(BUILD_DIR)/$*.d -c $< -o $@
@@ -52,11 +64,12 @@ package: all
 	rm -rf $(DIST_DIR)
 	mkdir -p $(DIST_DIR)/shader $(DIST_DIR)/textures $(DIST_DIR)/tests
 	cp $(BUILD_DIR)/$(TARGET) $(DIST_DIR)/$(TARGET)
+	cp $(SHADER_OUTPUTS) $(DIST_DIR)/shader/
 
 verify: $(BUILD_DIR)/$(TARGET)
 	@echo "PE imports for $(BUILD_DIR)/$(TARGET):"
 	@$(OBJDUMP) -p $(BUILD_DIR)/$(TARGET) | grep "DLL Name:" || true
-	@if $(OBJDUMP) -p $(BUILD_DIR)/$(TARGET) | grep -E -i 'DLL Name: (msys-|cygwin|libgcc|libstdc\+\+|libwinpthread|libatomic|libssp|libgomp|libquadmath)'; then \
+	@if $(OBJDUMP) -p $(BUILD_DIR)/$(TARGET) | grep -E -i 'DLL Name: (msys-|cygwin|libgcc|libstdc\\+\\+|libwinpthread|libatomic|libssp|libgomp|libquadmath)'; then \
 		echo "ERROR: executable imports an MSYS2/MinGW runtime DLL." >&2; \
 		exit 1; \
 	else \
