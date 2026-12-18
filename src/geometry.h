@@ -166,6 +166,7 @@ int silk_geometry_sample_tights_support(
 
 #define SILK_GEOMETRY_LEG_GRID_COLUMNS 128u
 #define SILK_GEOMETRY_LEG_GRID_ROWS 140u
+#define SILK_GEOMETRY_BRIEFS_PANEL_ROWS 64u
 #define SILK_GEOMETRY_LEG_GRID_VERTEX_COUNT \
 	((SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) * (SILK_GEOMETRY_LEG_GRID_ROWS + 1u))
 #define SILK_GEOMETRY_LEG_SADDLE_START_ROW 114u
@@ -219,6 +220,21 @@ int silk_geometry_sample_briefs_surface(
 	int side,
 	float t,
 	SilkVec3 *result);
+
+/*
+ * Build the opaque source modalBriefs mesh: paired 64-row panels, pelvic
+ * saddle sewing, under-seat bridge and waist/leg-opening bindings. The skin
+ * charts and pelvic saddle must be the matching source geometry owners.
+ * The destination must be zero-initialized (or previously destroyed);
+ * failure leaves it unchanged and success returns a shared side=0 owner.
+ */
+int silk_geometry_build_briefs_mesh(
+	const struct SilkProfileSet *profiles,
+	const SilkTightsCourseMap *course_map,
+	const SilkGeometryMesh *left_skin,
+	const SilkGeometryMesh *right_skin,
+	const SilkGeometryMesh *pelvic_saddle,
+	SilkGeometryMesh *result);
 
 typedef struct SilkStockingMesh
 {
