@@ -2,40 +2,42 @@
 
 ## 工作範圍
 
-Branch：`native-d3d11-dev`。本輪依 Stage 2 缺口實作 per-leg radial collider data owner，提供左右腿查表、own／peer 半徑取樣及 pose-dependent row-center 更新；同步回歸測試與相關文件。
+Branch：`native-d3d11-dev`。本輪修正雙腿 radial collider regression fixture 中的 height-row expectation；依 source 的 stance-adjusted mapping，以實際傳入的 float y 建立 expected row pair。同步更新 Detail、Plan、SILK_REF、WORK_STATUS。本輪沒有修改 collider production implementation。
 
 ## 開工狀態
 
-- 工作前 HEAD：`b4b2281e373cf8204ff7e15e82358e1095ce17de`。
-- 依 `docs/WORK_PROMPT.txt` 順序完整回讀最新工作報告、工作狀態及人工 `tests/debug.log`／`tests/compile.log`；另核對 Plan §12、Detail §§3.6／3.7／4.7／4.9／5.6、SILK_REF §§12.2／14.7.5／14.7.6、命名規範及本 branch `silk.html` lines 43033–43324。
-- 開工時最新人工 `tests/compile.log` 記錄 2,262,370 assertions PASS；`make clean test`、Debug／Release build、package、PE import audit（無 MSYS2／MinGW runtime DLL imports）及 clean 成功。`tests/debug.log` 記錄 D3D11 Feature Level 11_1、246 frames、正常 renderer/window shutdown。依工作規範信任這些人工紀錄；它們是本次 source／fixture 修改前的 baseline。
+- 工作前 HEAD：`1f28828070a1486c0ce1d0a554c2b7601aa4fdb3`。
+- 依 `docs/WORK_PROMPT.txt` 的順序讀取工作提示、完整 `docs/LAST_WORK_REPORT.md`、完整 `docs/WORK_STATUS.md`、`tests/debug.log` 與 `tests/compile.log`；另核對 Plan §12、Detail §§3.6／3.7／4.7、SILK_REF §§12.2／14.7.5／14.7.6、命名／LaTeX 規範、目前 source 與 test runner。
+- 最新人工 `tests/compile.log` 顯示 `make clean test`、`scripts/build.sh debug` 與 `release` 均在 `tests/math_test.c:3185` 的 `sample.broadphase_bound` fixture assertion 失敗。這是目前接受的最新測試狀態；先前 2,262,370 assertions PASS 是 collider fixture 修改前的紀錄，不代表目前版本通過。
+- `tests/debug.log` 從 GitHub 文字介面讀取時呈現不可辨識字元，本輪無法確認其中的 runtime／shutdown details。未修改該 log。
 
-## 原始碼與設計
+## 失敗原因
 
-1. 直接以本 branch `silk.html` collider cache builder、`clearLegSurface` 及 `setLegPose` 為行為依據；幾何採樣重用既有 `silk_geometry_sample_leg_center`、`silk_geometry_sample_leg_section_point` 與 profile curve，不另複製腿部曲面公式。
-2. 新增 `SilkLegColliders` pair owner。side=-1／+1 各有 257 height rows，每 row 129 radial bins；每 row 保存 bind/current center、pose travel、radial values、bound。Builder 使用 temporary owner，只有左右兩腿完整成功才交付。
-3. 每 row 在 stance-adjusted physical height 取樣 129 個 U positions，將 `atan2(dx,dz)` angle unwrap 後重採樣至 0…128 uniform bins；sampler 對 signed-zero directions 保留來源 `±π` endpoints；bound 取最大 radial radius + 0.032。Sampler 依高度及角度線性插值，own／peer padding 分別為 0.005／0.010。Pose update 僅平移 row centers，不重建 radius／bound。
-4. HTML 一併建立的 `u` 與 `base=radial.slice()` 在後續 `clearLegSurface`／`setLegPose` 沒有被讀取；本 owner 不配置這些重複 arrays。碰撞方向 fallback／node projection／face-interior correction仍由 stocking solver 負責，本輪沒有擴張到該功能。
+HTML `clearLegSurface`（`silk.html` lines 43033–43049）及 native `silk_geometry_sample_leg_collider` 都以實際查詢 y 扣除 stance height，再計算 height coordinate、floor 並選取相鄰 rows。
 
-## 修改檔案
+舊 fixture 先以 row 120 的 nominal height 產生 `float row_y`。實際 float 值約為 `1.837499976158142`；除以 3.92 並乘 256，height coordinate 約為 `119.99999844298071`，因此 lower／upper rows 是 119／120，不是測試原先預期的 120／121。舊 fixture 的 surface-radius tolerance 剛好容許接近 row 120 的值，但 broadphase bound 是兩個 row bounds 的最大值，故該 assertion 率先失敗。
 
-- `src/geometry.h`：新增 collider constants、owner／row／sample types 與 public APIs。
-- `src/geometry.c`：新增 transactional pair builder、radial sampler、pose-center update、destroy。
-- `tests/math_test.c`：新增並註冊 `silk_test_geometry_leg_colliders`。
-- `docs/IMPLEMENT_DETAIL.md` §3.6：補充 data layout、sampling／pose contract 及驗收範圍。
-- `docs/IMPLEMENT_PLAN.md`：更新 Stage 2／4 狀態及 scene initialization flow。
-- `docs/SILK_REF.md` §12.2：加入實作索引、測試 baseline 與目前待整合邊界。
-- `docs/WORK_STATUS.md`：追加本輪恢復資訊。
-- 本檔完整覆寫；沒有修改人工 `tests/compile.log`／`tests/debug.log`。
+這是 regression fixture 對 float round-trip 的假設錯誤；沒有證據支持修改 production sampler 的 source row mapping。
+
+## 修改內容
+
+- `tests/math_test.c`：新增測試側 radial radius interpolation helper。針對該查詢，以實際 float y 重算 height coordinate、clamp、lower row、upper row 與 row fraction，再核對 bin 64、96、128、0 的 radius、own／peer padding，以及相鄰 row 的 broadphase bound。
+- `docs/IMPLEMENT_DETAIL.md` §3.6：說明 fixture 的 expected row pair 必須由實際 float y（含 stance-height subtraction）推導，不能假設名義高度轉 float 後仍精確位於整數 row。
+- `docs/IMPLEMENT_PLAN.md` Stage 2／4：更新 gate，明確記錄最新人工 build/test failure、fixture 已修正及目標 UCRT64 重跑待辦。
+- `docs/SILK_REF.md` §12.2：更新 regression quick index，避免舊的 2,262,370 PASS 被誤認為最新狀態。
+- `docs/WORK_STATUS.md`：追加本輪完整恢復資訊。
+- 本檔全檔覆寫；沒有修改人工 `tests/compile.log`／`tests/debug.log`。
 
 ## 靜態影響檢查
 
-檢查 owner 空狀態契約、左右 side/index mapping、兩層配置／失敗釋放、257×129 indexing、row clamp 與 stance height、0…128 angle conversion、bin 127／128 endpoint handling、own／peer clearance、broad-phase bound、pose update preflight 與 immutable radial data、profile／arch borrowed lifetime，以及測試 runner 和三份規格文件的交叉引用。新增 source 只依賴既有 geometry/profile API；未改變既有 mesh layout、leg surface evaluator、skirt owner、Makefile、scene、renderer、shader 或人工 logs。
+production `src/geometry.c`、`src/geometry.h` 與 collider API 均未修改。核對 fixture 中 side=+1（stance offset 為零）、實際 float query height、height clamp、floor、row fraction、lower／upper row selection、四個 angular endpoints、own／peer padding、broadphase bound 與後續 height-interpolation fixture。Test runner 的既有 collider test registration 不變；沒有 runtime ABI、solver 或 resource ownership 影響。
+
+直接依據是本 branch `silk.html` 與 `SILK_REF.md` §14.7.5；不需使用 foundation branch source。本輪沒有改動 HLSL／CSO、renderer、scene、Makefile、assets 或人工 logs，也沒有進行 shader optimization。
 
 ## 驗證結果與限制
 
-新增 regression fixtures 已寫入，但目前執行環境沒有可用本機 checkout、MinGW UCRT64 toolchain 或 Windows D3D11 runtime，故未能執行新增 tests、GCC build、Debug／Release／clean 或 PE import audit。開工時 2,262,370 assertions 與 246-frame session 是可信的最新人工 baseline，但早於本輪 source／fixtures，不能視為本輪程式已通過測試。沒有 HLSL／shader 修改，不涉及 shader optimization；沒有需以 D3D11 畫面判定的工作，不要求 screenshot。
+這次只完成 source-level diagnosis、test fixture 修正及文件同步。執行環境沒有本機 checkout、MinGW UCRT64 compiler 或 Windows D3D11 runtime，故未執行 `make clean test`、Debug／Release／clean build、package 或 PE import audit。最新人工 log 的第一個 fixture failure 已針對性修正，但目前沒有新的 UCRT64 結果；不能宣稱 regression 已通過，也不能推定後續 assertions 沒有其他失敗。Debug log 的文字內容無法辨識，本輪不能據此報告 runtime initialization／shutdown。
 
 ## 下一步
 
-先在目標 UCRT64 重跑 `make clean test`、`scripts/build.sh debug`、`release`、`clean` 及 PE import audit。通過後把 collider owner 接入 scene／stocking solver，完成 scene attributes／validation，再處理 renderer／picking 與固定步長耦合；dynamic skirt flush 仍須等 scene／renderer consumers 與 derived-data ownership 就緒。
+先在目標 UCRT64 重跑 `make clean test`、`scripts/build.sh debug`、`release`、`clean` 及 PE import audit。完成並通過此 gate 後，依 Stage 2 DAG 補齊 scene derived attributes 與 completeness validation，再進入 renderer／picking 及 CPU stocking interaction；fixed-step skirt coupling 必須等前置 owners 與驗收條件穩定後才整合。
