@@ -70,7 +70,15 @@ package: all
 	cp $(BUILD_DIR)/$(TARGET) $(DIST_DIR)/$(TARGET)
 	cp $(SHADER_OUTPUTS) $(DIST_DIR)/shader/
 
-verify: $(BUILD_DIR)/$(TARGET)
+verify: $(BUILD_DIR)/$(TARGET) $(SHADER_CHECKER)
+	@echo "PE imports for build-time shader checker:"
+	@$(OBJDUMP) -p $(SHADER_CHECKER) | grep "DLL Name:" || true
+	@if ! $(OBJDUMP) -p $(SHADER_CHECKER) | grep -E -i 'DLL Name: d3dcompiler(_[0-9]+)?\.dll'; then \
+		echo "ERROR: shader_checker does not import a D3DCompiler runtime DLL." >&2; \
+		exit 1; \
+	else \
+		echo "Build-time shader_checker imports D3DCompiler; the build host must provide it."; \
+	fi
 	@echo "PE imports for $(BUILD_DIR)/$(TARGET):"
 	@$(OBJDUMP) -p $(BUILD_DIR)/$(TARGET) | grep "DLL Name:" || true
 	@if $(OBJDUMP) -p $(BUILD_DIR)/$(TARGET) | grep -E -i 'DLL Name: (msys-|cygwin|libgcc|libstdc\+\+|libwinpthread|libatomic|libssp|libgomp|libquadmath)'; then \
@@ -78,6 +86,18 @@ verify: $(BUILD_DIR)/$(TARGET)
 		exit 1; \
 	else \
 		echo "No MSYS2/MinGW runtime DLL imports detected."; \
+	fi
+	@if $(OBJDUMP) -p $(BUILD_DIR)/$(TARGET) | grep -E -i 'DLL Name: d3dcompiler(_[0-9]+)?\.dll'; then \
+		echo "ERROR: application must not import D3DCompiler; only the build-time checker may use it." >&2; \
+		exit 1; \
+	else \
+		echo "Application has no D3DCompiler runtime dependency."; \
+	fi
+	@if test -e $(DIST_DIR)/$(notdir $(SHADER_CHECKER)); then \
+		echo "ERROR: build-time shader_checker was copied into dist/." >&2; \
+		exit 1; \
+	else \
+		echo "Build-time shader_checker is not packaged."; \
 	fi
 
 clean:
