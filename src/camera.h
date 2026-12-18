@@ -5,6 +5,8 @@
 
 #define SILK_CAMERA_MIN_ZOOM_FACTOR 1.0f
 #define SILK_CAMERA_MAX_ZOOM_FACTOR 8.0f
+#define SILK_CAMERA_RENDER_NEAR_PLANE 0.03f
+#define SILK_CAMERA_RENDER_FAR_PLANE 25.0f
 
 typedef struct SilkQuaternion
 {
