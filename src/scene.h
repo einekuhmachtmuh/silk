@@ -15,6 +15,7 @@ typedef struct SilkSceneGeometry
 	SilkProfileSet profiles;
 	SilkArchOffsetLookup arch_offsets;
 	SilkTightsCourseMap tights_course_map;
+	SilkTorsoGeometry torso;
 	SilkGeometryMesh leg_skin[2]; /* index 0 is side=-1; index 1 is side=+1. */
 	SilkStockingMesh stockings[2];
 	SilkRiseStitchGraph rise_stitches;
