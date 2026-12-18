@@ -4320,6 +4320,55 @@ static int silk_geometry_briefs_bind_route(
 	return 1;
 }
 
+static int silk_geometry_briefs_segment_steps(
+	double from_angle,
+	double to_angle,
+	double from_height,
+	double to_height,
+	size_t *result)
+{
+	double required_steps;
+	double nearest_integer;
+
+	if (result == NULL ||
+		!isfinite(from_angle) || !isfinite(to_angle) ||
+		!isfinite(from_height) || !isfinite(to_height) ||
+		to_angle <= from_angle)
+	{
+		return 0;
+	}
+
+	required_steps = fmax(
+		(to_angle - from_angle) / 1.6,
+		fabs(to_height - from_height) / 0.009);
+	if (!isfinite(required_steps) || required_steps <= 0.0)
+	{
+		return 0;
+	}
+
+	/*
+	 * Source landmarks are decimal JavaScript numbers. The native curve
+	 * tables are floats, so a mathematically integral source ratio can land
+	 * a few float ULPs above the integer. Snap only near-integer ratios;
+	 * do not subtract a global epsilon before ceil(), which can under-tessellate
+	 * non-integral intervals.
+	 */
+	nearest_integer = round(required_steps);
+	if (fabs(required_steps - nearest_integer) <= 2.0e-5)
+	{
+		required_steps = nearest_integer;
+	}
+	required_steps = ceil(required_steps);
+	if (!isfinite(required_steps) || required_steps < 1.0 ||
+		required_steps > (double)SIZE_MAX)
+	{
+		return 0;
+	}
+
+	*result = (size_t)required_steps;
+	return 1;
+}
+
 int silk_geometry_build_briefs_mesh(
 	const struct SilkProfileSet *profiles,
 	const SilkTightsCourseMap *course_map,
@@ -4410,27 +4459,18 @@ int silk_geometry_build_briefs_mesh(
 	{
 		size_t previous = selected_stations[station_index - 1u];
 		size_t current = selected_stations[station_index];
-		double angle_steps =
-			((double)silk_geometry_leg_opening_angles[current] -
-				(double)silk_geometry_leg_opening_angles[previous]) / 1.6;
-		double height_steps =
-			fabs((double)silk_geometry_leg_opening_heights[current] -
-				(double)silk_geometry_leg_opening_heights[previous]) / 0.009;
-		/*
-		 * The HTML source divides decimal literals before ceil(). The native
-		 * landmark tables are float arrays, so remove bounded float-rounding
-		 * residue at exact source step boundaries (for example 0.045 / 0.009).
-		 */
-		double required_steps = ceil(fmax(angle_steps, height_steps) - 1.0e-5);
 		size_t steps;
 
-		if (!isfinite(required_steps) || required_steps < 1.0 ||
-			required_steps > (double)SIZE_MAX ||
-			columns > SIZE_MAX - (size_t)required_steps)
+		if (!silk_geometry_briefs_segment_steps(
+				(double)silk_geometry_leg_opening_angles[previous],
+				(double)silk_geometry_leg_opening_angles[current],
+				(double)silk_geometry_leg_opening_heights[previous],
+				(double)silk_geometry_leg_opening_heights[current],
+				&steps) ||
+			columns > SIZE_MAX - steps)
 		{
 			return 0;
 		}
-		steps = (size_t)required_steps;
 		columns += steps;
 	}
 	if (columns == 0u || columns > (SIZE_MAX - 4299u) / 158u ||
@@ -4483,11 +4523,14 @@ int silk_geometry_build_briefs_mesh(
 		double to = (double)silk_geometry_leg_opening_angles[current];
 		double from_height = (double)silk_geometry_leg_opening_heights[previous];
 		double to_height = (double)silk_geometry_leg_opening_heights[current];
-		size_t steps = (size_t)ceil(fmax(
-			(to - from) / 1.6,
-			fabs(to_height - from_height) / 0.009) - 1.0e-5);
+		size_t steps;
 		size_t step;
 
+		if (!silk_geometry_briefs_segment_steps(
+				from, to, from_height, to_height, &steps))
+		{
+			goto failure;
+		}
 		for (step = 1u; step <= steps; ++step)
 		{
 			double degrees = from + (to - from) *
