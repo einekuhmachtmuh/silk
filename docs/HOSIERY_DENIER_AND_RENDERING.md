@@ -283,7 +283,7 @@ alpha blending 可以作為即時近似，但不能把 alpha 數值直接宣稱�
 
 在 tangent frame 穩定且測試條件固定後，可將 anisotropic GGX 作為待驗證候選，而不是未經校準的預設替代品。令 W 為 wale 方向、T 為其切平面正交方向，H 為 normalized half vector，則候選 NDF 可寫成：
 
-$D_{anisoGGX}(H)=\frac{1}{\pi\alpha_W\alpha_T\left[\left(\frac{H\cdot W}{\alpha_W}\right)^2+\left(\frac{H\cdot T}{\alpha_T}\right)^2+(H\cdot N)^2\right]^2}$
+$$D_{anisoGGX}(H)=\frac{1}{\pi\alpha_W\alpha_T\left[\left(\frac{H\cdot W}{\alpha_W}\right)^2+\left(\frac{H\cdot T}{\alpha_T}\right)^2+(H\cdot N)^2\right]^2}$$
 
 並以 `f_s = D G F / (4 max(N·L,ε) max(N·V,ε))` 組成 microfacet specular term；`F`、`G` 分別代表 Fresnel 與 masking-shadowing。此式只定義候選數學結構，並未指定任何未量測的 nylon `F0` 或兩軸 roughness。比較時應保留 HTML strip model 作 A/B baseline，逐一隔離 lobe、microstructure modulation 與 light-source size；不能同時更改幾何、alpha、光照及 shader 係數後再把差異歸因於 BRDF。
 
