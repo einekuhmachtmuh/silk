@@ -444,6 +444,26 @@ $$D_{anisoGGX}(H)=\frac{1}{\pi\alpha_W\alpha_T\left[\left(\frac{H\cdot W}{\alpha
 11. Irawan, P., & Marschner, S. (2012). *Specular Reflection from Woven Cloth.* ACM Transactions on Graphics, 31(1). DOI: 10.1145/2077341.2077352.  
     https://doi.org/10.1145/2077341.2077352
 
+### 開源渲染器文件與程式碼
+
+12. Google Filament, *Material Models / Cloth BRDF documentation and implementation.*  
+    https://github.com/google/filament/blob/main/docs/Filament.md.html
+13. Mitsuba 3, *BSDF plugins — The Thin Principled BSDF (principledthin).*  
+    https://mitsuba.readthedocs.io/en/v3.7.0/src/generated/plugins_bsdfs.html
+14. Mitsuba 3 source, *principled.cpp.*  
+    https://github.com/mitsuba-renderer/mitsuba3/blob/master/src/bsdfs/principled.cpp
+
+### 專案內部依據
+
+15. Native source page: `silk.html`（本次核對 blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`）。  
+    https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
+16. Native HLSL: `shaders/stocking.hlsl`.  
+    https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/stocking.hlsl
+17. Porting status: `docs/PORTING.md`.  
+    https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/PORTING.md
+
+### 補充之褲襪反射與透射研究
+
 18. Morooka, H., Wakashima, K., Matsumoto, Y., & Morooka, H. (1999). *Reflective Properties of Pantyhose Cloth as Analyzed by an Image Analysis System*（以影像分析系統分析褲襪布料的反射性質）. Textile Research Journal, 69(1), 68–74. DOI: 10.1177/004051759906900111.（直接褲襪反射實驗；已核讀七頁全文。）  
    https://doi.org/10.1177/004051759906900111  
    https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/ref/morooka1999.pdf
@@ -466,23 +486,7 @@ https://onlinelibrary.wiley.com/page/journal/5928/homepage/author-guidelines
    https://www.jstage.jst.go.jp/article/transjtmsj1972/52/9/52_9_T186/_article/-char/en
 21. Matsumoto, Y., Shinohara, K., Takatera, M., Azuma, Y., & Morooka, H. (1999). *Light Transmittivity of an Extended Circular Plain Knitted Fabric.* Textile Research Journal, 69(9), 641–647. DOI: 10.1177/004051759906900904.（透射率、covered-yarn covering level 與針織伸長的關係；出版者公開摘要。）
    https://doi.org/10.1177/004051759906900904
-### 開源渲染器文件與程式碼
 
-12. Google Filament, *Material Models / Cloth BRDF documentation and implementation.*  
-    https://github.com/google/filament/blob/main/docs/Filament.md.html
-13. Mitsuba 3, *BSDF plugins — The Thin Principled BSDF (principledthin).*  
-    https://mitsuba.readthedocs.io/en/v3.7.0/src/generated/plugins_bsdfs.html
-14. Mitsuba 3 source, *principled.cpp.*  
-    https://github.com/mitsuba-renderer/mitsuba3/blob/master/src/bsdfs/principled.cpp
-
-### 專案內部依據
-
-15. Native source page: `silk.html`（本次核對 blob：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec`）。  
-    https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
-16. Native HLSL: `shaders/stocking.hlsl`.  
-    https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/stocking.hlsl
-17. Porting status: `docs/PORTING.md`.  
-    https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/PORTING.md
 
 ---
 
