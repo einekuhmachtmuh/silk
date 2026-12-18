@@ -261,6 +261,20 @@ static int silk_test_renderer_pick_nearest_surface(void)
 	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_STOCKING_LEFT);
 	SILK_TEST_CHECK(pick.ray_distance > 1.9f && pick.ray_distance < 2.1f);
 
+	/* Degenerate interpolated vertex normals fall back to the hit face normal. */
+	normals[0] = (SilkVec3){0.0f, 0.0f, 0.0f};
+	normals[1] = (SilkVec3){0.0f, 0.0f, 0.0f};
+	normals[2] = (SilkVec3){0.0f, 0.0f, 0.0f};
+	SILK_TEST_CHECK(silk_renderer_pick_surface(
+		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
+	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_STOCKING);
+	SILK_TEST_CHECK(isfinite(pick.normal.x) && isfinite(pick.normal.y) &&
+		isfinite(pick.normal.z));
+	SILK_TEST_CHECK(silk_test_near(fabsf(pick.normal.z), 1.0f, 2.0e-6f));
+	normals[0] = (SilkVec3){0.0f, 0.0f, 1.0f};
+	normals[1] = (SilkVec3){0.0f, 0.0f, 1.0f};
+	normals[2] = (SilkVec3){0.0f, 0.0f, 1.0f};
+
 	/* At a coincident surface tie, conservatively prefer the blocker. */
 	for (i = 0u; i < 3u; ++i)
 		blocker_positions[i].z = 5.0f;
