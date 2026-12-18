@@ -156,7 +156,7 @@ static int silk_test_camera_zoom_anchor(void)
 	SILK_TEST_CHECK(silk_test_near(camera.zoom_factor, 1.0f, 1.0e-7f));
 	before = camera;
 	anchor_before = silk_test_camera_screen_anchor(&camera, 1010.0f, 240.0f, 1280.0f, 900.0f);
-	SILK_TEST_CHECK(silk_camera_zoom_at(&camera, -120.0f, 1010.0f, 240.0f, 1280.0f, 900.0f));
+	SILK_TEST_CHECK(silk_camera_zoom_at(&camera, 120.0f, 1010.0f, 240.0f, 1280.0f, 900.0f));
 	expected_zoom = expf(120.0f * 0.0019f);
 	SILK_TEST_CHECK(silk_test_near(camera.zoom_factor, expected_zoom, 2.0e-6f));
 	anchor_after = silk_test_camera_screen_anchor(&camera, 1010.0f, 240.0f, 1280.0f, 900.0f);
@@ -168,15 +168,15 @@ static int silk_test_camera_zoom_anchor(void)
 		camera.orientation.y == before.orientation.y &&
 		camera.orientation.z == before.orientation.z &&
 		camera.orientation.w == before.orientation.w);
-	SILK_TEST_CHECK(silk_camera_zoom_at(&camera, 120.0f, 1010.0f, 240.0f, 1280.0f, 900.0f));
+	SILK_TEST_CHECK(silk_camera_zoom_at(&camera, -120.0f, 1010.0f, 240.0f, 1280.0f, 900.0f));
 	SILK_TEST_CHECK(silk_test_near(camera.zoom_factor, 1.0f, 2.0e-6f));
 	for (i = 0u; i < 10u; ++i)
-		SILK_TEST_CHECK(silk_camera_zoom_at(&camera, -500.0f, 640.0f, 450.0f, 1280.0f, 900.0f));
+		SILK_TEST_CHECK(silk_camera_zoom_at(&camera, 500.0f, 640.0f, 450.0f, 1280.0f, 900.0f));
 	SILK_TEST_CHECK(camera.zoom_factor == SILK_CAMERA_MAX_ZOOM_FACTOR);
 	SILK_TEST_CHECK(silk_test_near(
 		camera.overview_height / camera.zoom_factor, 3.96f / 8.0f, 1.0e-7f));
 	for (i = 0u; i < 10u; ++i)
-		SILK_TEST_CHECK(silk_camera_zoom_at(&camera, 500.0f, 640.0f, 450.0f, 1280.0f, 900.0f));
+		SILK_TEST_CHECK(silk_camera_zoom_at(&camera, -500.0f, 640.0f, 450.0f, 1280.0f, 900.0f));
 	SILK_TEST_CHECK(camera.zoom_factor == SILK_CAMERA_MIN_ZOOM_FACTOR);
 	before = camera;
 	SILK_TEST_CHECK(!silk_camera_zoom_at(&camera, NAN, 640.0f, 450.0f, 1280.0f, 900.0f));
