@@ -2,7 +2,7 @@
 
 > **本 branch 適用設定：固定 120D。** 原始文件的 50D temporary runtime override 僅屬於 `native-d3d11-foundation` 在 2026-12-14 的比較測試，不適用於 `native-d3d11-dev`；本 branch 依專案要求固定採用黑色 120D、elastic 65。此設定不代表 120D 可直接推導 shader alpha、孔隙率或真實材料覆蓋率。
 
-- 日期：2026-12-14
+- 日期：2026-12-18
 - 原始研究分支：`native-d3d11-foundation`
 - 原始分析基準：`b12ee7e63a6dff1fb8c3b9e05eb720fb6f00eaf1`
 - 本 branch：`native-d3d11-dev`；專案固定設定為黑色 120D、elastic 65、default skirt。
@@ -17,7 +17,8 @@
 4. 目前原生 shader 將 120D 直接代入經驗式 `base = 0.246 + 0.0060 * DENIER`，得到 `base = 0.966`。這是程式自行定義的覆蓋率映射，不是 ISO 或紡織學定義。120D 的物理意義並不支持這個 alpha 數值。
 5. 現有「環狀棉質」觀感主要應從**程序式線圈訊號對顏色／alpha 的影響、反射模型、尺度過濾、紗線／針織結構參數**共同處理；不能只降低紋理對比或把 120D 當作增加透明度／密度的旋鈕。
 6. Morooka 等人（1999）的直接褲襪反射實驗顯示，covered yarn 與 regular multifilament yarn 樣本具有不同的反射點數量／面積分布，且反射表現隨入射角及樣本方向改變；但三種樣本的 stitch density 與 elongation characteristics 也不同，不能把差異單獨歸因於 yarn construction。
-7. 最適合專案的方向是：保留單層可變形褲襪表面與 GPU 即時運算，採用纖維／紗線光學的解析近似、各向異性介電反射、針織孔隙／覆蓋率模型及多尺度抗混疊。先不要建立數百萬根實體纖維，也不要照搬厚針織毛衣的深線圈與視差外觀。
+7. Laplanche 等人（2014）直接測量五款黑色聚醯胺／彈性纖維壓力襪，提供穿著伸長、紗線線密度及黑／白背條色度比值的可重複比較方法；研究樣本不是本專案的時尚 120D 褲襪，且其 T_v 是反射色度比值，不是光譜透射率或 shader alpha。
+8. 最適合專案的方向是：保留單層可變形褲襪表面與 GPU 即時運算，採用纖維／紗線光學的解析近似、各向異性介電反射、針織孔隙／覆蓋率模型及多尺度抗混疊。先不要建立數百萬根實體纖維，也不要照搬厚針織毛衣的深線圈與視差外觀。
 
 ## 2. 丹尼數的正式定義與單位換算
 
@@ -325,6 +326,43 @@ Morooka 的反射實驗補上一個重要限制：不能因 JPG 沒有清楚可�
 
 這篇視感／透射研究與 §6.4 的反射研究是兩篇不同論文，測量對象與量不同；其透射率與主觀 gloss 結果不可與反射點 step-illumination 直接合併。
 
+### 6.10 直接黑色褲襪樣本的透明外觀測量：Laplanche et al. (2014)
+
+Laplanche、Drean、Convert 與 Schacher 的研究 *New method to measure compression stockings transparency*，刊於 *Journal of Industrial Textiles*, 43(4), 577–592（2014）；線上先行發表日期為 2013-01-28，DOI 10.1177/1528083712471695。期刊官方作者指南將該刊標示為 peer-reviewed，並採 double-anonymized review。作者、題名、卷期、頁碼及日期均依出版者頁面核對。
+
+此研究是本文件目前找到的直接黑色襪品量測資料，但適用範圍必須嚴格限定：五款商業黑色 compression stockings，均屬 compression class II，由 polyamide／elastane filaments 製成；每款重複測量五次。研究沒有把樣本標示為本專案所需的 120D 時尚褲襪，也沒有提供可將樣本換算成 120D 的資訊。
+
+研究同時記錄 stitch yarn、inlaid yarn、針數、每公分紗線數及穿著伸長前後的結構變化：
+
+| 結構參數 | A | B | C | D | E |
+|---|---:|---:|---:|---:|---:|
+| 針數 | 360 | 360 | 394 | 420 | 420 |
+| Stitch yarn count (tex) | 4.8 | 4.8 | 3.9 | 4.6 | 5.6 |
+| Inlaid yarn count (tex) | 36.3 | 36.3 | 36.4 | 57.4 | 62.4 |
+| Inlaid yarn / cm（放鬆） | 25.5 | 25.5 | 27.5 | 22.0 | 21.5 |
+| Length elongation (%) | 106.4 | 90.5 | 124.1 | 66.7 | 46.1 |
+| Inlaid yarn / cm（長向伸長後） | 12.4 | 13.4 | 12.3 | 13.2 | 13.1 |
+| Stitch yarn / cm（放鬆） | 17.0 | 17.0 | 19.7 | 18.0 | 16.8 |
+| Width elongation (%) | 69.8 | 69.8 | 80.0 | 66.7 | 56.0 |
+| Stitch yarn / cm（寬向伸長後） | 10.0 | 10.0 | 11.0 | 10.8 | 10.8 |
+
+量測採 Datacolor Microflash V4.0 spectrocolorimeter、D65 illuminant 與 specular-included 設定；研究把襪品穿在 Hohenstein wooden leg 上，在小腿後側分別以黑色背條及白色背條作反射色度量測，以降低腿部底色對比較的干擾。定義 T_v=L_b*/L_w*，其中 L_b*、L_w* 分別是黑／白背條條件下襪品量得的 CIE L*。該研究中 T_v 越小，代表以其方法判定的視覺透明度越高。
+
+| 樣本 | A | B | C | D | E |
+|---|---:|---:|---:|---:|---:|
+| T_v (%) | 21.5 | 23.0 | 26.7 | 28.8 | 34.3 |
+| CV (%) | 1.3 | 1.7 | 0.9 | 1.0 | 1.5 |
+
+五款樣本的專家視覺排序與此 T_v 排序一致。這支持把穿著伸長、紗線結構及底層腿部的综合色度共同納入評估，而不是只調整 denier 或單一高光係數。
+
+**不能把 T_v 當成物理透射率。** 這個程序量到的是特定腿模、背條、照明及儀器幾何下的反射色度比值；它不是穿過織物的光譜 transmitted flux、BTDF、孔隙率、coverage fraction 或 shader alpha。論文本身也區分另一種以拉伸試樣及 spectrophotometer 量測 transmitted luminous flux 的方法。兩者回答的問題不同，不應合併為單一參數。
+
+對本專案的可用結論只有：
+- 可把黑／白背條、固定 D65 與 specular-included 條件、穿著式腿模及重複量測，列為日後取得黑色 120D 實物時的**外觀比較 protocol 候選**。
+- 應記錄 stitch／inlaid yarn count、needle count、course／wale density、縱橫伸長及樣本位置；不要只記產品包裝上的 denier。
+- 五款 class II 壓力襪的結構數據與 T_v 只可作量測方法及變因範例；不得直接指定本專案的 alpha、透射率、孔隙率、DPF、IOR 或 roughness。
+- 若需要 shader 的物理透射參數，仍須對目標黑色 120D 褲襪另作光譜透射／反射量測，並記錄伸長、光源、觀測角及底層材料。
+
 ## 7. 建議的材質模型與分階段實作
 
 ### Phase 0：建立可重複的量測／渲染基準
@@ -338,6 +376,8 @@ Morooka 的反射實驗補上一個重要限制：不能因 JPG 沒有清楚可�
 - 顯微／近攝影像及一般觀看距離影像。
 
 商品照片只能當視覺目標，不是校準過的 BRDF／BTDF 測量。
+
+對可取得的黑色實物樣本，可另採用 Laplanche 等人的穿著式色度比較程序：在固定腿模與位置分別使用黑／白背條、D65 illuminant、specular-included 測量，並保留樣本伸長狀態與重複量測紀錄。其 T_v=L_b*/L_w* 是相對反射亮度指標，適合樣本排序及校準流程參考，不是光譜透射率、孔隙率或 alpha；若需要實際光譜透射，必須另行使用透射量測並固定拉伸條件。
 
 ### Phase 1：把 denier 從「alpha 旋鈕」改成物理輸入
 
@@ -404,6 +444,7 @@ $$D_{anisoGGX}(H)=\frac{1}{\pi\alpha_W\alpha_T\left[\left(\frac{H\cdot W}{\alpha
 
 - 120D 是紗線線密度，不是布料厚度或透明度。
 - 褲襪外觀同時受紗線細度、單絲數、針織結構、線圈密度、材料組成、伸長及表面整理影響。
+- Laplanche 等人提供直接黑色襪品的穿著式色度比較方法，但只涵蓋五款 class II 壓力襪，並未提供 120D 時尚褲襪的物理參數。
 - 現有 shader 把 denier 直接帶入 alpha 經驗式，且讓線圈訊號影響顏色、alpha 與高光，確實有結構性理由造成「環狀棉質」視覺。
 - 多尺度針織聚合、纖維／紗線分層散射與介電各向異性反射是有文獻根據的方向，但目前沒有證據足以給出 120D 黑色褲襪的精確 IOR、粗糙度、孔隙率或 DPF。
 - 2026 年多尺度針織論文主要面向具有明顯立體線圈的針織物，不能不加區別地套用到細薄褲襪；其多尺度聚合原理比其線圈幾何本身更適合借鑑。
@@ -487,6 +528,11 @@ https://onlinelibrary.wiley.com/page/journal/5928/homepage/author-guidelines
 
 21. Matsumoto, Y., Shinohara, K., Takatera, M., Azuma, Y., & Morooka, H. (1999). *Light Transmittivity of an Extended Circular Plain Knitted Fabric.* Textile Research Journal, 69(9), 641–647. DOI: 10.1177/004051759906900904.（透射率、covered-yarn covering level 與針織伸長的關係；出版者公開摘要。）
    https://doi.org/10.1177/004051759906900904
+
+22. Laplanche, M.-A., Drean, E., Convert, R., & Schacher, L. (2014). *New method to measure compression stockings transparency.* Journal of Industrial Textiles, 43(4), 577–592. DOI: 10.1177/1528083712471695.（五款黑色 class II 聚醯胺／彈性纖維壓力襪；提供結構參數與穿著式反射色度比較方法，不是 120D 時尚褲襪的透射率數據。）
+    https://doi.org/10.1177/1528083712471695
+
+期刊審查制度核實：[Journal of Industrial Textiles — Submission Guidelines](https://journals.sagepub.com/author-instructions/JIT) 明確將該刊標示為 peer-reviewed，並列出 double-anonymized review；此為期刊層級審查政策，不表示研究樣本或測量方法因此可直接外推到其他 hosiery 類型。
 
 
 ---
