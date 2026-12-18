@@ -1,54 +1,75 @@
-# 工作報告
+# Latest Work Report — 2026-12-18
 
-日期：2026-12-18  
-Repository：einekuhmachtmuh/silk  
-Branch：native-d3d11-dev  
-工作起始 HEAD：1ed8215a5e43beb7fd69ba1b7d4369431bb16dd8
+目標 branch：`native-d3d11-dev`  
+Repository：`einekuhmachtmuh/silk`
 
-## 完成項目
+## 1. 本次工作範圍與依據
 
-已完整研讀使用者新上傳的 `morooka1999.pdf` 七頁全文，並逐頁檢查 render images、Table I、Figures 1–9；以 pdftotext -layout 輔助搜尋，沒有用摘要替代正文。檔案大小 598,405 bytes，Git blob SHA-1 `5804be6fb61593af29cec1d1a0a792d626eb0c9e`，與 repository `ref/morooka1999.pdf` 完全相同。
+依 `docs/WORK_PROMPT.txt` 指定順序讀取工作提示、前次報告、完整工作狀態及人工 `tests/debug.log`／`tests/compile.log)，再核對 `IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、本 branch 的 `SILK_REF.md)、`D3D_11_1_OPT_GUIDE)、命名／Markdown-LaTeX 規則及對應 C／HLSL／HTML source。
 
-書目核對：
-- Hideo Morooka、Kiyohito Wakashima、Yoichi Matsumoto、Harumi Morooka。
-- *Reflective Properties of Pantyhose Cloth as Analyzed by an Image Analysis System*（以影像分析系統分析褲襪布料的反射性質）。
-- Textile Research Journal, 69(1), 68–74，January 1999。
-- DOI：https://doi.org/10.1177/004051759906900111
-- SAGE 出版者紀錄：https://journals.sagepub.com/doi/10.1177/004051759906900111
-- 期刊 peer-review policy：https://journals.sagepub.com/author-instructions/TRJ
+以本 branch `silk.html` 為行為基準；核對原始 shader/material section（SILK_REF §12.1 的 lines 38,601–39,886 索引）及 current scene／geometry owners。沒有把 `native-d3d11-foundation` 的 shader／renderer 實作複製進 dev；本輪也沒有修改 HLSL，因此未觸發 shader optimization implementation 或修改 D3D11 optimization guide。完整閱讀 `docs/D3D_11_1_OPT_GUIDE`，以備後續 shader work。
 
-## 全文研究重點
+## 2. 工作前可確認的現況
 
-樣本包括 Zokki（Pu17d/N8d-5f、全 SCY）、Kohhen（Pu20d/N10d-5f × N15d-3f、SCY/RFY 每隔 course 交替）及 Sheer（N13d-2f、全 RFY）。這些紗線組分規格不可當成成品褲襪商品 denier，也不能代替本專案 120D 材料資料。作者指出樣本的 stitch density 與 elongation characteristics 也有差異，不能只把反射差異歸因於 yarn construction。
+- `SilkSceneGeometry` 已以 serial CPU builder 管理 cropped torso、bilateral leg／hosiery rest charts、rise graph、pelvic saddle、briefs、skirt hull／rest／simulation 及 leg colliders。
+- Renderer 僅有 11 組 immutable rest-mesh VB／IB 的 opaque static-geometry diagnostic path，使用 build-time D3DCompile 產生的 `solid.hlsl` VS／PS CSO、white diagnostic background、固定 orthographic camera 及 diagnostic lighting。沒有正式 skin／hosiery／skirt material pipeline。
+- 已直接讀取最新 `tests/test_scene_debug5.png`、`tests/test_scene_release5.png`：白底下黑色腿部 silhouette 可辨，Debug／Release 構圖接近；畫面仍是 opaque diagnostic mesh，沒有透明 hosiery coverage、正式 yarn reflection 或 intact-yarn shadow。
+- 人工 `tests/compile.log` 記錄 2,644,053 assertions PASS、Debug／Release build、D3DCompile VS／PS CSO、package、PE import audit 及 clean。正式 app 無 D3DCompiler import、無 MSYS2／MinGW runtime DLL imports，checker 不進 package。
+- 人工 `tests/debug.log` 記錄 D3D11 Feature Level 11_1、1,074 frames 及正常 cleanup／shutdown；`renderer.static_geometry` mean 16.2459 ms 包含 draw submission／Present，是局部 CPU timing，不是 GPU time、完整 frame time 或 FPS。
 
-實驗使用 3100 K tungsten-halogen lamp、可調入射／接收角、monochrome zoom camera 與 image analyzer。高倍率影像 0.005 mm/pixel（1.6×1.2 mm），低倍率 0.0375 mm/pixel（12×9 mm）。step-illumination 是 256 級影像灰階，校正式為 `E_lux=-19.3411+2.85358S`；它不是 wavelength-resolved reflectance 或 BRDF。
+上述人工 logs 是本輪 source/test 修改前的基線；完全保留其所記錄的測試結果，但不把其 PASS 延伸到本輪新增程式碼。
 
-Figure 4 在 receptor angle 45° 下測 incident angle 0–75°；Sheer 最低，Zokki／Kohhen 約為 Sheer 的兩倍，且 Zokki/Kohhen 排序在約 45° 附近交替。Figures 5–7 顯示三種樣本在不同空間尺度、longitudinal／lateral 方向及 incident angle 下，有不同反射點數、面積與分布。作者提出 covered yarn 的 winding 方向可能讓局部入射角在一個 winding 週期內改變 360°，因而出現不同位置的 specular reflection；文件已明確標示這是作者針對樣本的機理解釋。
+## 3. 程式碼修改
 
-Figure 9 定量數據：
+### `src/scene.c`
 
-| Step bin | Zokki 面積 mm² | Zokki 點數 | Sheer 面積 mm² | Sheer 點數 |
-|---|---:|---:|---:|---:|
-| 100–150 | 6.36 | 704 | 3.26 | 692 |
-| 150–200 | 2.85 | 769 | 1.25 | 497 |
-| 200–255 | 0.945 | 355 | 0.94 | 204 |
+新增 `silk_scene_is_unit_or_zero_vec3`，以 double precision 累加 vector length-squared，允許零向量（≤ 1e-12）或接近單位長度（|length-squared − 1| ≤ 1e-3）的有限向量。這符合目前 stocking chart builder 對退化頂點保留零方向、對有效 normal／rest wale 正規化的輸出契約。
 
-結果顯示反射點數、總面積及亮度門檻不可互相取代。文件也記錄原文正文稱高亮點數約 1.5 倍、表列數值相除則約 1.74 倍，以及 Figure 9 軸標 mm²、p.74 正文卻以 cm² 描述單點 rank-width 的單位不一致；所以保留表列總面積與點數，不採用該寬度門檻作 calibration。
+`silk_scene_validate_stocking` 現額外要求：
+- rest position finite；
+- rest normal、rest wale finite 且 unit-or-zero；
+- UV 兩分量 finite 且各在 [0,1]；
+- stretch finite 且非負；
+- 原有 index range 等檢查仍保留。
 
-## 文件修改
+此項修正是 CPU scene／renderer-input precondition；沒有宣稱 UV／wale／stretch 已上傳 GPU、正式 material ABI 已存在，或 hosiery shader 已完成。
 
-已修改 `docs/HOSIERY_DENIER_AND_RENDERING.md`：
-- §1 摘要新增 Morooka 直接褲襪反射研究及樣本混淆因子。
-- §6.4 新增完整實驗方法、三種 yarn construction、角度／方向、step-illumination 校正、Figure 4–9 定量結果及適用限制。
-- §6.6 移除過時的 PDF 未能讀取聲明；§6.7 修正 JPG／foundation 的反射解讀，不再把所有局部 specular 當成不應存在的 artifact；§6.8 改為全文核讀紀錄與頁面索引。
-- §6.9 保留另一篇視感／透射論文，並明確區分其量測量與本篇反射點 step-illumination。
-- Phase 1／3／4 加入 yarn construction、covering winding orientation、反射點 density／area distribution 及 multiscale 驗證方向。
-- 更新參考資料 [18] 的全文狀態、補充 DOI 與 repository PDF URL，並整理 [18]–[21] 的文獻位置。
+Source commit：`212b64479209a90e03fd68e2bfa21aab112ba1c9`。
 
-文件驗證：保留原有主要分段與 §6.1–§6.9／Phase 0–5；確認 section order、sample table、Figure 9 數值、DOI／PDF／peer-review links、單行 display math、無 `operatorname`，並確認沒有殘留 PDF 未核讀的過時陳述。
+### `tests/math_test.c`
 
-## 未執行項目與測試基線
+在 `silk_test_scene_geometry_owner` 新增四種 malformed-input rejection checks：UV < 0、非 unit rest wale、非 unit rest normal、negative stretch。每個測試在 validator 回傳後恢復原 owner buffer，避免污染後續 assertions。normal fixture 明確設為 (0.5, 0, 0)，確保不是單位向量。
 
-本輪沒有修改 C／HLSL 或 runtime source，因此未執行 build、CPU tests、package、PE audit 或 D3D11 runtime。沒有修改 `tests/compile.log`、`tests/debug.log` 或 screenshots。現有人工基線仍記錄 2,644,053 assertions、Debug／Release build/package/PE audit，以及 D3D11 FL 11_1、993 frames、正常 shutdown；`renderer.static_geometry` mean 16.2390 ms 仍是局部 CPU scope，不是 GPU frame time 或 FPS。
+Test commit：`13b74bcd3078467011e994e348729d0f6959474d`。
 
-本輪研究工作已完成；Morooka (1999) 的直接褲襪反射全文不再是待核讀項目。
+**未執行新測試。**新增 assertions 目前沒有被人工 `compile.log` 覆蓋；本工作環境沒有目標 Windows UCRT64 toolchain／D3D11 device，不能在此聲稱 regression、Debug／Release build 或 hardware runtime 已通過。
+
+## 4. 黑色 hosiery 研究與決策
+
+核對 Laplanche, Drean, Convert & Schacher (2014), *New method to measure compression stockings transparency*, *Journal of Industrial Textiles*, 43(4), 577–592, DOI 10.1177/1528083712471695。出版者資料確認作者、題名、年份／卷期／頁碼及 DOI；期刊官方指南將該刊標示為 peer-reviewed、double-anonymized review。
+
+研究樣本是五款黑色 polyamide/elastane compression class II stockings，每款重複測量五次。它提供 stitch／inlaid yarn count、needle count、放鬆／伸長後 yarn-per-cm 及 length／width elongation；並用 D65、specular-included colorimetry，在 Hohenstein wooden leg 後側分別量黑／白背條，定義相對 CIE L* 比值 T_v=L_b*/L_w*。此 study 的 T_v 是穿著式反射色度比較值，不是 spectral transmittance、BTDF、porosity 或 shader alpha；樣本也不是本專案的時尚 120D 褲襪，沒有 denier 可供換算。
+
+將該研究納入 `HOSIERY_DENIER_AND_RENDERING.md` §6.10／References [22]，只採用其 measurement protocol 與結構變數。Phase 0 增補 D65、black/white backing、伸長狀態與 replicate 記錄建議；沒有將 class II 樣本的數字用作 120D 物理常數。現有學術資料仍不足以定值本專案黑色 120D 的 IOR、DPF、fibre diameter、roughness、porosity 或 transmission。
+
+## 5. 文件更新
+
+- `docs/WORK_STATUS.md`：將 501 行歷史紀錄濃縮為目前已落地項目、證據界線、未完成工作、材料研究決策及下一步。
+- `docs/IMPLEMENT_PLAN.md`：Stage 2／3A／4 改為 debug5／release5 的最新診斷狀態；記錄新增 validator regression 未測的限制；在幾何 acceptance 加入 unit-or-zero directions、UV domain、nonnegative stretch checks；連結材料 §6.10 的外推限制。
+- `docs/IMPLEMENT_DETAIL.md`：更新 §3.7 validator contract、§7.5.2 目前 diagnostic path／最新截圖／log 值，並在 §7.10 的材質校準 gate 引用黑色壓力襪研究及其適用邊界。
+- `docs/SILK_REF.md`：更新本 branch metadata、scene validator／renderer／test source index、debug5／release5 與 log 狀態。
+- `docs/HOSIERY_DENIER_AND_RENDERING.md`：新增 §6.10 黑色壓力襪樣本研究、量測條件、結構表及限制；更新摘要、Phase 0、結論與 peer-reviewed reference [22]。
+- `docs/WORK_PROMPT.txt`、HLSL、renderer C、build scripts、manual logs、screenshots 未修改。white diagnostic clear color 按規範保留。
+
+## 6. 影響檢查與未完成事項
+
+- Scene validator 只讀取既有 CPU mesh arrays，不改動 geometry allocation／ownership、mesh topology、indices、solver state、renderer vertex layout、D3D11 resource state 或 cleanup order。
+- Regression tests 對 owner arrays 進行暫時性非法值注入，validation 後還原資料；沒有更改正式 scene fixture 或 test lifecycle。
+- Detail／Plan／SILK_REF／WORK_STATUS／LAST_WORK_REPORT 已同步更新，將已實作、人工 log 基線、最新視覺證據及未測 source change 分開。
+- 沒有執行 Windows build、CPU test、D3DCompile、PE audit、package、D3D11 runtime 或新截圖；未修改既有人工 logs。此為本輪最主要的驗證限制。
+
+## 7. 下一步
+
+1. 目標 UCRT64 重新執行 `scripts/build.sh debug`、`scripts/build.sh release`，驗證新 validator tests、編譯、package 與 PE import audit。
+2. 在 HTML／SILK_REF 契約下建立 hosiery renderer 的 vertex/resource ABI，承接 UV、rest wale、stretch、rise chart identity 與 dynamic position；不移植 foundation shader。
+3. 依 Detail §§7.6–7.10 落地 HTML-baseline material shader、透明 pass、far／near 排序、每腿 back/front pass 與 intact-yarn shadow，後續再整合 skin／skirt、camera／picking 及 fixed-step coupling。
