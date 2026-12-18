@@ -253,7 +253,7 @@ $$E_{lux}=-19.3411+2.85358S$$
 
 ### 6.5 `silk.html` 的 strip reflection 與環狀高光風險
 
-本 branch 的 `silk.html` 在 L38979 定義 `stripReflection`：先建立 half vector `H=normalize(L+V))，再把 H 投影到 course/wale tangent basis，以兩個 width 形成 Gaussian-like lobe，並乘上 `N·L`、`N·H` 的 smoothstep gate。L39034–39081 對同一組方向框架計算 `soft`、`silk`、`rim` 三個 lobe；其參數分別為 (0.48, 0.86)、(0.215, 0.72)、(0.24, 0.76)，最後以固定 RGB 係數加總。黑色 plain hosiery 下 `gloss` 為 1；反射還會乘上 `glints=clamp(1+0.40·knit+0.85·loops+0.34·slub,0.52,1.55)`。因此這不是從量測資料擬合的完整 dielectric BRDF，而是沿針織方向設計的 stylized anisotropic strip highlight。
+本 branch 的 `silk.html` 在 L38979 定義 `stripReflection`：先建立 half vector `H=normalize(L+V)`，再把 H 投影到 course/wale tangent basis，以兩個 width 形成 Gaussian-like lobe，並乘上 `N·L`、`N·H` 的 smoothstep gate。L39034–39081 對同一組方向框架計算 `soft`、`silk`、`rim` 三個 lobe；其參數分別為 (0.48, 0.86)、(0.215, 0.72)、(0.24, 0.76)，最後以固定 RGB 係數加總。黑色 plain hosiery 下 `gloss` 為 1；反射還會乘上 `glints=clamp(1+0.40·knit+0.85·loops+0.34·slub,0.52,1.55)`。因此這不是從量測資料擬合的完整 dielectric BRDF，而是沿針織方向設計的 stylized anisotropic strip highlight。
 
 其環狀／條帶外觀風險不是 denier 單一造成，而是數個項目相乘的結果：
 
@@ -267,16 +267,9 @@ $$E_{lux}=-19.3411+2.85358S$$
 ### 6.6 本 branch 的實際實作邊界與影像證據
 
 截至目前 `native-d3d11-dev` 只有 static opaque diagnostic renderer：11 組 mesh 的 debug vertex 只包含 position/normal，`solid.hlsl` 也沒有 UV、rest-wale、stretch、hosiery texture、coverage 或 anisotropic reflection 輸入；renderer 使用 opaque/no-blend 與 depth-write enabled。故不能在這個 pass 中把泛用 highlight 調整宣稱為褲襪反射，也不應把 foundation 的 `stocking.hlsl` 大段移植過來。正式 hosiery pass 至少要先建立相符的 UV／wale／stretch／rise attributes、材質 constant/resource ABI、透明 blend/depth state、far/near leg ordering、每腿 back/front passes，並保留 intact-yarn skin shadow 的資料相依。
+本次直接檢視 `tests/foundation_branch_test2.png`，可見多條高對比、近似水平環繞的細長反光帶及偏青色邊緣光；這只確認該 foundation shader 會產生此視覺型態。`tests/test_scene_debug4.png` 與 `tests/test_scene_release4.png` 是 opaque diagnostic meshes，腿部與深色背景對比不足，不能用來評價 hosiery BRDF。
 
-本次已直接檢視 `tests/foundation_branch_test2.png`：腿部表面有多條高對比、近似水平環繞的細長亮帶，並伴隨偏青色的邊緣光；這證明舊 shader 會產生強烈條帶效果，但不證明它符合實物反射。`tests/test_scene_debug4.png` 與 `tests/test_scene_release4.png` 則是 opaque diagnostic meshes，腿部與深色背景對比不足，不能用來評價 hosiery BRDF。
-
-使用者已將實物參考改為 `tests/ashy_black_tights.jpg`；本次已成功讀取並直接檢視，blob `a67af612f561345dd45d1bf97254f09739378e63`。影像顯示一雙穿著灰黑／灰褐色褲襪的腿，表面呈細密而均勻的微紋理，整體明暗主要是沿腿部曲率平緩變化的寬廣漸層；沒有 foundation 圖中那種高對比、規律重複的環狀亮帶，也沒有明顯青色 rim。局部可見輕微柔和反光，但單張商品／參考照片的光源尺寸、入射方向、曝光、色彩管理、後製與實物材質規格未知，因此不能由此反推出 BRDF、roughness、IOR、opacity 或 coverage 數值。它足以作為「避免強烈週期條帶、保留寬廣曲率明暗與細微 knit texture」的定性視覺目標，不是校準過的光學量測。
-
-同一 branch 的 `ref/morooka1999.pdf` 已確認存在（blob `5804be6fb61593af29cec1d1a0a792d626eb0c9e`，598,405 bytes）。但目前 GitHub file reader 僅能將 PDF 以 Base64 bytes 取回，沒有提供 PDF text extraction 或頁面影像；本輪未能讀取該 PDF 的正文、圖表及結果表，故不能宣稱已完成全文核讀。下述 Morooka 研究結論仍只依 SAGE 出版者頁面公開摘要；PDF 內容核讀是明確未完成項目。待可用 PDF page/text reader 讀取該檔後，應逐頁核對樣本紗線結構、角度定義、反射點分布／強度結果與圖表，再補入可追溯的定量資料。參考網址：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/ref/morooka1999.pdf
-
-因此，現在可以確定的視覺差異是「foundation shader 的週期性窄亮帶過強；JPG 參考呈現較均勻、低對比且沿腿部曲率變化的寬廣明暗」。但尚不能確定差異究竟主要來自 BRDF lobe、knit modulation、光源形狀、曝光／色彩管理，或其組合。後續 A/B 必須先統一相機、pose、曝光、色彩空間、背景及 light shape，再分別隔離 lobe、microstructure modulation 與 footprint aggregation。
-
-### 6.7 實物 JPG 與 foundation renderer 的定性比較
+`tests/ashy_black_tights.jpg` 已成功讀取，blob SHA `a67af612f561345dd45d1bf97254f09739378e63`；其外觀比較與證據限制集中於 §6.7。`ref/morooka1999.pdf` 已完成全文核讀，PDF 身分與頁面索引集中於 §6.8。這兩類證據都不能取代固定光源、角度、背景及伸長狀態下的受控 material A/B。### 6.7 實物 JPG 與 foundation renderer 的定性比較
 
 `tests/ashy_black_tights.jpg` 是目前可讀取的實物視覺參考；`tests/foundation_branch_test2.png` 是 foundation branch 的 renderer 輸出。兩張影像的相機、姿勢、光源、曝光、色彩空間、背景及後製均未證明相同，因此不能把兩者的 pixel value 直接相減，也不能把亮度差解讀成材料反射率差。
 
