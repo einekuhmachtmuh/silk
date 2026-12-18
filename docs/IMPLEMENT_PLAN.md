@@ -204,8 +204,6 @@ Hosiery shader 保留原始黑色 dye、denier-derived coverage heuristic、view
 - pointer down 轉 NDC，對當前可見的 skin、briefs、saddle、skirt、hem、waistband、hosiery surfaces 取得 nearest hit。
 - nearest hit 是普通 hosiery／rise hosiery 時，分別建立 leg patch／rise patch，記錄 barycentric 對應與 camera-facing drag plane；其他任何前景 surface 都必須 BLOCKED，不能穿透拾取後方絲襪。
 - 只有完全沒有 scene hit 才進入 camera orbit。布料 drag、orbit、pan 必須互斥；release、pointer cancel、lost capture、focus loss、window deactivation 進入一致的 settling／release transition。
-- `WM_MOUSEWHEEL` 更新 `zoom_factor`（1–8）及 orthographic span `overview_height / zoom_factor`，並以游標下的 camera view-plane point 錨定焦點；eye-focus `distance` 與 orientation 不變。MVP 由同一 zoom state 更新。因 nearest-hit picker 尚不存在，anchor 暫以穿過 focus 的 view plane 估算；未來 picker 完成後，才可比照 HTML 改用可見場景 hit 作 anchor。
-
 ### 滾輪 zoom
 
 - `WM_MOUSEWHEEL` 只在沒有其他 camera／pointer gesture 時處理；Win32 screen point 先轉 client point，離開 client area 時忽略。
