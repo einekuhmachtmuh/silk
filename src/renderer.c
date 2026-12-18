@@ -833,8 +833,8 @@ int silk_renderer_draw_frame(SilkRenderer *renderer, const SilkCamera *camera)
 	if (!silk_camera_build_orthographic_mvp(
 			camera,
 			(float)renderer->width / (float)renderer->height,
-			0.03f,
-			25.0f,
+			SILK_CAMERA_RENDER_NEAR_PLANE,
+			SILK_CAMERA_RENDER_FAR_PLANE,
 			constants.mvp))
 	{
 		silk_debug_report_failure("Build orthographic camera MVP", E_INVALIDARG, ERROR_SUCCESS);
