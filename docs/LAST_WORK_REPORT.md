@@ -71,6 +71,7 @@ Target branch：native-d3d11-dev
 - f237497285774a29c5c6fb1b7e7e58dfe69aaa8b — WndProc nearest-hit gate。
 - e1b3177ea6a2279e39819651b6b06c9d77101113、8f51fbce522144d5c490ec346e7723b7f9ac968a — shared camera near/far clip constants。
 - b9c1cd4d91d446d4c885cfb66dea9c429d580a62 — zero-normal geometric fallback。
+- 4d70c46ed10b1f97f99c997b4a3308e1601cb452 — picker 使用共享 far clip constant。
 - 316abcbd48f68ad9b01147fc40f918add4aba0c3、b5ae19ae137dec8653237ffcb55f9ac1b8b530ae — picker regressions。
 
 文件更新 commits：
@@ -79,6 +80,7 @@ Target branch：native-d3d11-dev
 - 9ade24a31cc08749330fd9d72273e163be25585d、2253fd8bfe07117c4df7ea4ba9f28d3977a48be5、95ebb3e03f968ed9ee806ab17e23f2cd2f51609a、751e109c4e010496dfb1b1db61a3d933df216edf — IMPLEMENT_DETAIL。
 - 16558da03eb4c528cc26a4d8524251764b1f17a、1c67734e7cba906afc61bef12e86b22d47cfdab1、a25d6fc002ff0068a2537a5a00d48e5ada757af1 — SILK_REF。
 - 37c085e26951355350b9f1f75c0404d0ab6f9e2f、1970ab69900371746a75eff08f9d598581a5c7eb — WORK_STATUS。
+- b16a71fcc8fc1e81e7b411ce73d71b714eb88b57 — SILK_REF Stage 3B partial-status clarification。
 
 遞迴影響檢查：
 - SilkCamera 新增 fields 只影響 camera state、camera tests 與讀取它的 renderer/picker；MVP 和 pan 都讀同一 effective orthographic height。
