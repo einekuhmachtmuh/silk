@@ -4337,7 +4337,7 @@ int silk_geometry_build_briefs_mesh(
 	const SilkGeometryMesh *pelvic_saddle,
 	SilkGeometryMesh *result)
 {
-	const size_t rows = 64u;
+	const size_t rows = (size_t)SILK_GEOMETRY_BRIEFS_PANEL_ROWS;
 	const size_t panel_row_count = rows + 1u;
 	const size_t saddle_across =
 		(size_t)SILK_GEOMETRY_PELVIC_SADDLE_COLUMNS;
@@ -4359,7 +4359,7 @@ int silk_geometry_build_briefs_mesh(
 	uint32_t *panel_vertices = NULL;
 	SilkGeometryBriefsEdge *route = NULL;
 	SilkVec3 *cloth_normals = NULL;
-	uint32_t joins[2][65][SILK_GEOMETRY_PELVIC_SADDLE_COLUMNS + 1u];
+	uint32_t joins[2][SILK_GEOMETRY_BRIEFS_PANEL_ROWS + 1u][SILK_GEOMETRY_PELVIC_SADDLE_COLUMNS + 1u];
 	uint32_t edge_loops[2][SILK_GEOMETRY_PELVIC_SADDLE_INTERVALS * 2u - 1u][2];
 	size_t edge_loop_counts[2] = {0u, 0u};
 	size_t panel_index_count;
