@@ -4,6 +4,7 @@
 #include "skirt.h"
 #include "scene.h"
 #include "camera.h"
+#include "renderer_pick.h"
 
 #include <float.h>
 #include <math.h>
@@ -185,6 +186,118 @@ static int silk_test_camera_zoom_anchor(void)
 	SILK_TEST_CHECK(camera.focus.x == before.focus.x &&
 		camera.focus.y == before.focus.y &&
 		camera.focus.z == before.focus.z);
+	return 1;
+}
+
+static int silk_test_renderer_pick_nearest_surface(void)
+{
+	SilkSceneGeometry scene = {0};
+	SilkCamera camera = {0};
+	SilkRendererPick pick = {0};
+	SilkVec3 blocker_positions[3] =
+	{
+		{-2.0f, 0.0f, 6.0f},
+		{2.0f, 0.0f, 6.0f},
+		{0.0f, 5.0f, 6.0f}
+	};
+	SilkVec3 stocking_positions[3] =
+	{
+		{-2.0f, 0.0f, 5.0f},
+		{2.0f, 0.0f, 5.0f},
+		{0.0f, 5.0f, 5.0f}
+	};
+	SilkVec3 normals[3] =
+	{
+		{0.0f, 0.0f, 1.0f},
+		{0.0f, 0.0f, 1.0f},
+		{0.0f, 0.0f, 1.0f}
+	};
+	float blocker_uvs[6] = {0.0f, 0.0f, 1.0f, 0.0f, 0.5f, 1.0f};
+	float stocking_uvs[6] = {0.0f, 0.0f, 1.0f, 0.0f, 0.5f, 1.0f};
+	uint32_t indices[3] = {0u, 1u, 2u};
+	unsigned int i;
+
+	SILK_TEST_CHECK(silk_camera_initialize(&camera));
+	scene.initialized = 1;
+
+	scene.briefs.positions = blocker_positions;
+	scene.briefs.normals = normals;
+	scene.briefs.uvs = blocker_uvs;
+	scene.briefs.indices = indices;
+	scene.briefs.vertex_count = 3u;
+	scene.briefs.index_count = 3u;
+	scene.briefs.side = 0;
+
+	scene.stockings[0].rest_positions = stocking_positions;
+	scene.stockings[0].rest_normals = normals;
+	scene.stockings[0].uvs = stocking_uvs;
+	scene.stockings[0].indices = indices;
+	scene.stockings[0].vertex_count = 3u;
+	scene.stockings[0].index_count = 3u;
+	scene.stockings[0].side = -1;
+
+	/* A nearer briefs triangle must block the stocking behind it. */
+	SILK_TEST_CHECK(silk_renderer_pick_surface(
+		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
+	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_BLOCKED);
+	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_BRIEFS);
+	SILK_TEST_CHECK(pick.triangle_index == 0u);
+	SILK_TEST_CHECK(pick.vertex_indices[0] == 0u &&
+		pick.vertex_indices[1] == 1u && pick.vertex_indices[2] == 2u);
+	SILK_TEST_CHECK(silk_test_near(
+		pick.barycentric[0] + pick.barycentric[1] + pick.barycentric[2],
+		1.0f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(pick.uv[0],
+		pick.barycentric[1] + 0.5f * pick.barycentric[2], 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(pick.normal.z, 1.0f, 2.0e-6f));
+	SILK_TEST_CHECK(pick.ray_distance > 0.9f && pick.ray_distance < 1.1f);
+
+	/* Move the blocker behind the stocking: actual ray distance wins over scan order. */
+	for (i = 0u; i < 3u; ++i)
+		blocker_positions[i].z = 4.0f;
+	SILK_TEST_CHECK(silk_renderer_pick_surface(
+		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
+	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_STOCKING);
+	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_STOCKING_LEFT);
+	SILK_TEST_CHECK(pick.ray_distance > 1.9f && pick.ray_distance < 2.1f);
+
+	/* At a coincident surface tie, conservatively prefer the blocker. */
+	for (i = 0u; i < 3u; ++i)
+		blocker_positions[i].z = 5.0f;
+	SILK_TEST_CHECK(silk_renderer_pick_surface(
+		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
+	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_BLOCKED);
+	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_BRIEFS);
+
+	/* A pointer outside the triangle footprint, or an empty scene, is no hit. */
+	SILK_TEST_CHECK(silk_renderer_pick_surface(
+		&scene, &camera, 1279.0f, 450.0f, 1280.0f, 900.0f, &pick));
+	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_NONE);
+	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_NONE);
+	scene.briefs = (SilkGeometryMesh){0};
+	scene.stockings[0] = (SilkStockingMesh){0};
+	SILK_TEST_CHECK(silk_renderer_pick_surface(
+		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
+	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_NONE);
+
+	/* Malformed indices fail transactionally instead of returning a partial hit. */
+	scene.briefs.positions = blocker_positions;
+	scene.briefs.normals = normals;
+	scene.briefs.uvs = blocker_uvs;
+	scene.briefs.indices = indices;
+	scene.briefs.vertex_count = 3u;
+	scene.briefs.index_count = 3u;
+	indices[0] = 99u;
+	pick.disposition = SILK_RENDERER_PICK_DISPOSITION_STOCKING;
+	pick.surface = SILK_RENDERER_PICK_SURFACE_STOCKING_RIGHT;
+	pick.triangle_index = 123u;
+	pick.ray_distance = 456.0f;
+	SILK_TEST_CHECK(!silk_renderer_pick_surface(
+		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
+	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_STOCKING);
+	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_STOCKING_RIGHT);
+	SILK_TEST_CHECK(pick.triangle_index == 123u);
+	SILK_TEST_CHECK(pick.ray_distance == 456.0f);
 	return 1;
 }
 
@@ -3821,6 +3934,7 @@ int main(void)
 		!silk_test_camera_basis_and_free_rotation() ||
 		!silk_test_camera_zoom_anchor() ||
 		!silk_test_camera_pan_and_orthographic_mvp() ||
+		!silk_test_renderer_pick_nearest_surface() ||
 		!silk_test_geometry_curve_linear_columns() ||
 		!silk_test_geometry_curve_turning_point() ||
 		!silk_test_geometry_curve_rejects_invalid_input() ||
