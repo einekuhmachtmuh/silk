@@ -3,6 +3,9 @@
 
 #include "silk_types.h"
 
+#define SILK_CAMERA_MIN_ZOOM_FACTOR 1.0f
+#define SILK_CAMERA_MAX_ZOOM_FACTOR 8.0f
+
 typedef struct SilkQuaternion
 {
 	float x;
@@ -19,11 +22,19 @@ typedef struct SilkCamera
 	SilkVec3 up;
 	SilkVec3 forward;
 	float distance;
-	float orthographic_height;
+	float overview_height;
+	float zoom_factor;
 } SilkCamera;
 
 int silk_camera_initialize(SilkCamera *camera);
 int silk_camera_rotate(SilkCamera *camera, float delta_yaw_radians, float delta_pitch_radians);
+int silk_camera_zoom_at(
+	SilkCamera *camera,
+	float wheel_delta,
+	float pointer_x_pixels,
+	float pointer_y_pixels,
+	float viewport_width_pixels,
+	float viewport_height_pixels);
 int silk_camera_pan(SilkCamera *camera, float delta_x_pixels, float delta_y_pixels, float viewport_height_pixels);
 int silk_camera_build_orthographic_mvp(
 	const SilkCamera *camera,
