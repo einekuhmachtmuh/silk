@@ -303,9 +303,9 @@ scalar evaluators 的輸入必須 finite；腿側別只接受 -1 或 +1；torso 
 
 Acceptance：確認兩腿 row／bin counts、所有 radius／center／bound finite、bound 包含最大 radial radius、0／64／96／128 angle bins、non-uniform angular profile、row interpolation、own／peer padding、pose center update 不改 radial data，以及 invalid input／occupied output／destroy regression。測試的 expected row pair 必須由實際傳入的 float y（含 stance-height subtraction）重新計算；不可假設 nominal row height 經 float round-trip 後仍精確落在該整數 row。
 
-### 3.7 `silk_scene_build`／`silk_scene_destroy`
+### 3.7 `silk_scene_build_geometry`／`silk_scene_destroy_geometry`
 
-建置順序與 §2.5 DAG 保持一致：immutable math/profile → body／leg skin 與 hosiery charts 的獨立建置及 join barrier → rise canonical stitch graph → pelvicSaddle → fitted modalBriefs → dressHull → fitted skirt rest geometry／simulation mapping／208-step calm pre-roll → pose rows、leg colliders 與 render attributes → scene completeness validation。此處只列 scene-level 依賴；job ownership、fallback、barrier 與生命週期由 §2.5–2.7 定義。renderer 只在 scene validation 成功後建立 GPU resources。destroy 先停止並 join jobs，再按 owner 釋放 solver／stitch／mesh arrays，最後清零資料結構。
+本 branch 已落地的 scene builder 是 caller-thread serial implementation，實際順序為：`silk_profile_initialize` → arch offsets／tights course map → cropped torso yoke／abdomen → 左右 leg skin 與 hosiery charts → rise canonical stitch graph → pelvic saddle → fitted modalBriefs → dressHull → fitted skirt rest geometry／simulation mapping／208-step calm pre-roll → bilateral leg radial colliders → scene completeness validation。此處描述的是目前 C source，不代表 §2.5 所規劃的 worker jobs／join barrier 已實作。renderer 尚未消費這個 aggregate；未來只有 scene validation 成功後才可建立 GPU resources。destroy 依 consumer、borrowed data、stitch／mesh、torso 的相反依賴順序釋放 owner，最後清零資料結構。
 
 ### 3.8 Geometry evaluator 的數學與退化條件
 
@@ -387,7 +387,7 @@ x 必須先 clamp 到 profile domain；不 extrapolate。h_i≤0、非 finite la
 
 | 幾何區域 | CPU 建置／狀態 | 主要消費者 | 不可混淆的邊界 |
 |---|---|---|---|
-| 骨盆／腹部 skin | profile + pelvic/abdomen evaluators、static mesh | solid draw、picking blocker、leg upper transition | 不是獨立布料 solver |
+| cropped torso yoke／abdomen skin | profile／pelvic evaluator + `SilkTorsoGeometry` static meshes；abdomen 另存 `heightAboveBand` | 待 renderer 接入後供 solid draw、picking blocker、leg upper transition 與 waistband shader 使用 | 只含 HTML 裁切 torso 區域，不是完整 upper body，也不是獨立布料 solver |
 | 左右腿 skin | side-aware legPoint grid、skin normals | solid draw、腿部碰撞採樣基礎、pose 更新 | 與 hosiery positions 分開 |
 | 左右 hosiery leg charts | tightsGeometry、rest/current particles、stretch/wale | stocking draw、drag patch、shadow caster | U seam duplicates 不因 normal closure 焊接 |
 | rise／襠底 bridge | 8 bridge bands、canonical stitch graph、copies | continuous draw、rise patch、joined normals | render copies 與物理代表點分離 |
