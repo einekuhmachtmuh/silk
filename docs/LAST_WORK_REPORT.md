@@ -2,46 +2,57 @@
 
 ## 工作範圍
 
-Branch：`native-d3d11-dev`。本輪新增目前已實作 CPU geometry owners 的 aggregate owner、建置／驗證／逆序銷毀流程及 regression test，並更新 IMPLEMENT_DETAIL、IMPLEMENT_PLAN、SILK_REF、WORK_STATUS。未修改既有 geometry／skirt 演算法，也未接入 application runtime。
+Branch：`native-d3d11-dev`。本輪依本 branch 的 `silk.html` 補上 cropped torso yoke／abdomen CPU geometry owner，納入既有 `SilkSceneGeometry` build／validation／destroy dependency graph，新增 regression fixtures，並同步更新 Plan、Detail、SILK_REF、WORK_STATUS。沒有修改 HLSL／CSO、renderer、WinMain、Makefile、build scripts 或人工測試 logs。
 
-## 開工狀態
+## 開工基線
 
-- 工作前 HEAD：`1a2c1e8723db01a6b08abead88444dbfff64cc98`。
-- 按 WORK_PROMPT 順序完整讀取 WORK_PROMPT、前次 LAST_WORK_REPORT、WORK_STATUS、`tests/debug.log`、`tests/compile.log`；再核對 Plan §12、Detail §§2.5／5.5–5.7、SILK_REF §§12.2／14.7／14.8、`src/geometry.h`、`src/skirt.h`、builders／tests、Makefile、命名與 LaTeX 規範。
-- 工作前最新人工 `tests/compile.log` 記錄 `make clean test`、Debug、Release 均通過 2,399,156 assertions，Debug／Release package、PE import audit（無 MSYS2／MinGW runtime DLL imports）與 clean 成功。最新 `tests/debug.log` 記錄 FL 11_1、194 frames、正常 renderer／window shutdown。這些紀錄早於本輪 source／test changes；其 renderer 當時仍只執行 clear／Present。
+- 開工 HEAD：`2f26d1dc7af93507c172b96600524e8f116dce0c`（`native-d3d11-dev`）。
+- 依 `docs/WORK_PROMPT.txt` 的順序完整讀取 WORK_PROMPT、`docs/LAST_WORK_REPORT.md`、`docs/WORK_STATUS.md`、`tests/debug.log`、`tests/compile.log`，再檢查 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、命名／LaTeX 規範、相關 C API／builders／tests 及 HTML source。
+- 實際文件路徑是 `docs/IMPLEMENT_PLAN.md`；沒有假設使用者訊息中省略副檔名的 `docs/IMPLEMENT_PLAN` 是另一個檔案。
+- `docs/IMPLEMENT_DETAIL.md` §2.5 將 torso／body skin 列在 Body／skin job 的建置責任；本 branch 的實際 scene builder 仍是 caller-thread serial implementation，沒有把文件中的 worker DAG 當成已存在功能。
+- 本輪不需要參考 `native-d3d11-foundation`：dev branch 的 HTML source、profile／pelvic evaluators 與 mesh helpers 已足以定義此切片。沒有複製 foundation code。
+
+## 原始 HTML 對照
+
+- `silk.html` 的 `abdomenAzimuth` 與 yoke 位於 [lines 39,887–39,960](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39887-L39960)。Yoke 由 `grid(168, 22, ...)` 建立；y 從 `torsoHeight=3.92` 插值到 `lowerAbdomenY=4.004)，角度從完整周向過渡至 `abdomenAzimuth(u)`，UV.x 再映射為 `0.5 + a / TAU`。
+- `abdomenChart`／abdomen grid 與 relief 位於 [lines 40,846–40,905](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L40846-L40905)。網格是 U=168、V=100；y 分三段集中 navel 附近的列，保留 abdomen relief、navel hollow／hood／fold 與 source winding。
+- HTML 的 `heightAboveBand` vertex attribute 使用 `dressCenterZ=-0.048`、`waistbandTop(nx,nz)` 與 vertex position 計算；`waistbandTop` 定義見 [lines 40,604 之後](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L40604-L40620)，attribute 寫入與 shader consumption 見 [lines 40,887–40,940](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L40887-L40940)。
+- HTML 的共用 `grid()` 以每個 cell 的兩個三角形 `(a,a+1,b+1)`、`(a,b+1,b)` 建 index，接著計算法線、關閉週期 normal seam 並計算 bounds；native builder 使用相同 winding 與本 branch 的 grid-normal／bounds helpers。
 
 ## 實作內容
 
-- 新增 `src/scene.h`：宣告 `SilkSceneGeometry`，明確定義這是目前可用 CPU geometry owners 的 aggregate，不是完整 rendered scene；要求 caller zero-initialize／destroy，不可 shallow-copy。
-- 新增 `src/scene.c`：
-  - `silk_scene_build_geometry` 依 caller-thread serial order 建立 profile／arch／course lookup、左右 leg skin／hosiery、canonical rise graph、pelvic saddle、fitted briefs、skirt collision hull、skirt rest geometry、208-step CPU skirt simulation 及雙腿 radial colliders。
-  - 建置先使用 temporary aggregate；任何 builder 失敗即逆序清理 partial owners，呼叫端輸出不變。
-  - Aggregate 移交到呼叫端後，重新綁定 `SilkSkirtSimulation.rest_geometry`，避免借用指標繼續指向 temporary stack member。
-  - `silk_scene_validate_geometry` 驗證目前 owner 範圍的必要 arrays、finite values、mesh indices、rise graph CSR／chart references、skirt hull values、rest-mesh／mapping counts、mapping weights／node IDs、simulation nodes／neighbors／constraints 及雙腿 collider rows／radial bounds。
-  - `silk_scene_destroy_geometry` 依 consumer／borrowed data／support owners 的相反順序釋放，且可重複呼叫。
-- Makefile 將 `src/scene.c` 納入 application／test sources，將 `src/scene.h` 納入 test header dependencies。
-- `tests/math_test.c` 新增並註冊 `silk_test_scene_geometry_owner`，覆核 scene build／validation、side/count contracts、borrowed pointer rebasing、錯誤 metadata rejection、occupied destination preservation、shallow-copy rejection 與 destroy 行為。
+- `src/geometry.h` 新增 `SilkTorsoGeometry`、yoke／abdomen grid constants、頂點／索引計數及 `silk_geometry_build_torso_geometry`／`silk_geometry_destroy_torso_geometry` API。
+- `src/geometry.c` 新增 cropped torso mesh generation：
+  - Yoke：U=168、V=22，3,887 vertices、22,176 indices，範圍 y=3.92…4.004。
+  - Abdomen：U=168、V=100，17,069 vertices、100,800 indices，範圍 y=4.004…4.395。
+  - 保留 `abdomenAzimuth`、yoke angular interpolation、torso-section ellipse、腹部 relief／navel fields、UV mapping、source triangle winding、periodic normal seam、area-weighted normals 與 bounding sphere。
+  - Abdomen 額外配置每 vertex 一個 `height_above_band` float，依 float-rounded mesh position、`dressCenterZ` 與 `waistbandTop` 建立，對應 HTML 的 `heightAboveBand` attribute。它不是 UV 或 collision cache。
+  - Build 使用 temporary owners；allocation／sampling／finalization failure 會釋放 partial allocations 並保持 caller output 不變。Destroy 釋放兩 mesh 與 attribute，可重複呼叫。
+- `src/scene.h`／`src/scene.c` 將 torso owner 加入 `SilkSceneGeometry`。Build 順序為 profile／arch／course lookup → torso → 左右 leg skin／hosiery → rise graph → pelvic saddle → briefs → skirt hull／rest／simulation → leg colliders。Validator 檢查固定 counts、mesh arrays、有限 positions／normals／UV、index ranges、attribute count／finite values。Destroy 按相反依賴順序回收。
+- 此切片只移植 HTML 裁切範圍內的 yoke／abdomen skin；不是完整 upper-body／full-body skin，也未建立肩、頸、頭、手臂、pose/reflex runtime state 或 torso renderer／picking resources。
+- `tests/math_test.c` 新增並註冊 `silk_test_geometry_torso_geometry`，檢查 counts、yoke／abdomen cut continuity、UV cut、waistband-top attribute、triangle winding、finite position／normal／UV、zero-or-unit normal semantics、bounds、indices、invalid profile／occupied output 與 destroy。Scene regression 增加 torso owner／count 與 malformed abdomen index-count rejection。
+- 由於新增程式都位於既有 `geometry.c`／`scene.c` translation units，且 regression 已加到既有 test runner，不需修改 Makefile source list 或 header dependencies。
 
 ## 文件同步
 
-- IMPLEMENT_DETAIL §2.5：把實際 API 名稱更新為 `silk_scene_build_geometry`，補充目前 serial aggregate 的真實建置順序、驗證範圍、temporary cleanup／borrowed pointer rebase，以及尚未落地的完整 scene／runtime 邊界。保留原先 worker DAG 為目標設計，不把它描述成已實作。
-- IMPLEMENT_PLAN Stage 2／4：更新已完成項目與剩餘工作；以新 scene test 尚未驗證為當前 gate。修正舊文字把 `sample.broadphase_bound` fixture failure 當成最新狀態的問題；其後人工 log 已記錄前一版 2,399,156 assertions PASS。
-- SILK_REF §12.2：增加 scene module 索引，修正 collider、briefs、hull、skirt simulation 的 scene integration 描述，並把 runtime log 的 FL 11_1／194 frames 正確限定在 clear／Present baseline。
-- WORK_STATUS：追加本輪完整恢復資訊；本檔保留既有工作歷史。LAST_WORK_REPORT 全檔覆寫。
+- `docs/IMPLEMENT_DETAIL.md`：更新 §2.5 實際 serial scene build／validator／runtime boundary；§3.3 記錄 torso API、source dimensions、資料語意、attribute 與 ownership；§3.7 改用現有 `silk_scene_build_geometry`／`silk_scene_destroy_geometry` 實際依賴順序；更新幾何區域責任表。
+- `docs/IMPLEMENT_PLAN.md`：更新 Stage 2／4 的交付項目與驗收 gate；明確記錄 2,399,189 是本輪變更前的人工 baseline、torso fixtures 尚未重跑，且最新場景 PNG 不是 visual acceptance。
+- `docs/SILK_REF.md`：更新 geometry API／implementation／scene aggregate／test index，加入 HTML source anchors，修正 log timing 的解讀，並記錄兩張 clear-only screenshots。
+- `docs/WORK_STATUS.md`：追加本輪恢復資訊，保留歷史紀錄。
+- 本文件全檔覆寫，不沿用上一份報告的完成狀態。
 
-## 靜態影響檢查
+## 影響檢查
 
-檢查 Makefile application／test source lists、header dependency、test runner registration、scene build dependency order、所有新增 aggregate owners、owned／borrowed pointers、failure cleanup、temporary-to-final pointer rebasing、validator 檢查範圍，以及 Plan／Detail／SILK_REF 的狀態一致性。既有 production geometry／skirt builder 與其數值／拓撲未修改。
-
-本輪未修改 WinMain／app startup，故新 owner 尚未由 runtime 建立；未修改 renderer、HLSL／CSO、assets、build scripts 或人工 logs。未使用 foundation branch source，因 native branch 文件與 builders 已足以定義此切片，沒有必要複製其實作。未進行 shader optimization。
+檢查 `geometry.h` data layout／API、torso source formulas、yoke 與 abdomen UV、共用 grid topology／normal seam／bounds helpers、temporary allocation／failure cleanup、scene build dependency order、validator 對新 owner 的固定 count／finite／index 檢查、destroy order、test runner registration、既有 Makefile inclusion，以及 Plan／Detail／SILK_REF／WORK_STATUS 的狀態一致性。沒有改動既有 leg／hosiery／briefs／skirt algorithms，也沒有引入新的 owner borrowing relationship。
 
 ## 驗證結果與限制
 
-- GitHub branch 已寫入程式碼、測試、build list 與文件。
-- 本環境沒有本機 checkout、MinGW UCRT64 compiler 或 Windows D3D11 runtime；嘗試 clone 時，執行環境無法解析 `github.com`。因此沒有執行新增後的 `make clean test`、Debug／Release build、package、PE import audit 或 runtime。
-- 工作前人工 logs 的 2,399,156 assertions、Debug／Release、PE audit 與 194-frame FL 11_1 runtime 是本輪修改之前的 baseline，不能當作新增 scene code／test 通過的證據。新增 scene test 尚未有實際執行結果。
-- 沒有進行 HLSL 改動；無需索取 runtime screenshot。
+- 分支原有人工 `tests/compile.log` 記錄 `make clean test`、Debug／Release regression 通過 **2,399,189 assertions**，Debug／Release package、PE import audit（無 MSYS2／MinGW runtime DLL imports）及 clean 成功。這是最新人工 log 的實際紀錄，但早於本輪 torso source／test changes；不能用來宣稱新增 torso assertions 已通過。
+- 分支原有人工 `tests/debug.log` 記錄 D3D11 Feature Level 11_1 與正常 renderer／window shutdown。唯一 renderer timing scope 為 `renderer.clear_present`，mean 16.4018 ms；這不是完整 frame time，也不能推導 FPS。
+- 已檢視 [`tests/test_scene_debug1.png`](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/test_scene_debug1.png) 與 [`tests/test_scene_release1.png`](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/test_scene_release1.png)：兩者均只有黑色 clear-only window，沒有可見 mesh。這與目前 renderer 只做 clear／Present 的程式狀態一致。
+- 本環境沒有本機 checkout、MinGW UCRT64 compiler 或 Windows D3D11 runtime；因此沒有執行本輪新增後的 `make clean test`、Debug／Release／clean、PE import audit 或 runtime。新增 regression 已寫入 branch，但尚未驗證通過。
+- 沒有修改 HLSL／CSO 或進行 shader optimization，因此未觸發 D3D 11.1 optimization guide gate。
 
 ## 下一步
 
-先在目標 UCRT64 執行 `make clean test`、`scripts/build.sh debug`、`release`、`clean` 與 PE import audit。處理新 scene test／validator 可能暴露的 source-bound 或 builder composition 問題，確認通過後再繼續完整 torso/body 與 scene-derived attributes，之後才連接 renderer／picking、stocking interaction 和 same-substep contact／skirt frame integration。
+先由目標 UCRT64 環境執行 `make clean test`、`scripts/build.sh debug`、`release`、`clean` 與 PE import audit；先修正新 regression 或 build 發現的問題，再進入 Plan Stage 3A 的 static draw／renderer resource integration。不要把 CPU geometry owner 的存在當成場景已經可見繪製。
