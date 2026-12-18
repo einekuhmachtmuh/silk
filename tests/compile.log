@@ -1,29 +1,17 @@
 $ make clean test
 rm -rf build dist
 mkdir -p build
-gcc -Isrc -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/math.c src/geometry.c src/profile.c -lm
-src/geometry.c: In function 'silk_geometry_build_briefs_mesh':
-src/geometry.c:4725:40: error: unused variable 'across_index' [-Werror=unused-variable]
- 4725 |                                 size_t across_index;
-      |                                        ^~~~~~~~~~~~
-cc1.exe: all warnings being treated as errors
-make: *** [Makefile:46: build/math_test.exe] Error 1
-
-David@DESKTOP-AOHQ633 UCRT64 /e/coding/D3D/silk
-$ make clean test
-rm -rf build dist
-mkdir -p build
-gcc -Isrc -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/math.c src/geometry.c src/profile.c -lm
+gcc -Isrc -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/math.c src/geometry.c src/profile.c src/skirt.c -lm
 ./build/math_test.exe
-math/profile/geometry tests passed: 1176613 assertions
+math/profile/geometry/skirt tests passed: 1289184 assertions
 
 David@DESKTOP-AOHQ633 UCRT64 /e/coding/D3D/silk
 $ ./scripts/build.sh debug
 rm -rf build dist
 mkdir -p build
-gcc -Isrc -std=c11 -O2 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/math.c src/geometry.c src/profile.c -lm
+gcc -Isrc -std=c11 -O2 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/math.c src/geometry.c src/profile.c src/skirt.c -lm
 ./build/math_test.exe
-math/profile/geometry tests passed: 1176613 assertions
+math/profile/geometry/skirt tests passed: 1289184 assertions
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/main.d -c src/main.c -o build/main.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/win32_app.d -c src/win32_app.c -o build/win32_app.o
@@ -31,7 +19,8 @@ gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACRO
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/math.d -c src/math.c -o build/math.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/geometry.d -c src/geometry.c -o build/geometry.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/profile.d -c src/profile.c -o build/profile.o
-gcc -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va -o build/silk_native.exe build/debug.o build/main.o build/win32_app.o build/renderer.o build/math.o build/geometry.o build/profile.o -ld3d11 -ldxgi -luuid -luser32 -lgdi32 -lkernel32 -lm
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/skirt.d -c src/skirt.c -o build/skirt.o
+gcc -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va -o build/silk_native.exe build/debug.o build/main.o build/win32_app.o build/renderer.o build/math.o build/geometry.o build/profile.o build/skirt.o -ld3d11 -ldxgi -luuid -luser32 -lgdi32 -lkernel32 -lm
 mkdir -p build/shader build/textures build/tests
 touch build/runtime_dirs
 rm -rf dist
@@ -57,9 +46,9 @@ David@DESKTOP-AOHQ633 UCRT64 /e/coding/D3D/silk
 $ ./scripts/build.sh release
 rm -rf build dist
 mkdir -p build
-gcc -Isrc -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/math.c src/geometry.c src/profile.c -lm
+gcc -Isrc -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/math.c src/geometry.c src/profile.c src/skirt.c -lm
 ./build/math_test.exe
-math/profile/geometry tests passed: 1176613 assertions
+math/profile/geometry/skirt tests passed: 1289184 assertions
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/main.d -c src/main.c -o build/main.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/win32_app.d -c src/win32_app.c -o build/win32_app.o
@@ -67,7 +56,8 @@ gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACRO
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/math.d -c src/math.c -o build/math.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/geometry.d -c src/geometry.c -o build/geometry.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/profile.d -c src/profile.c -o build/profile.o
-gcc -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va -o build/silk_native.exe build/debug.o build/main.o build/win32_app.o build/renderer.o build/math.o build/geometry.o build/profile.o -ld3d11 -ldxgi -luuid -luser32 -lgdi32 -lkernel32 -lm
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/skirt.d -c src/skirt.c -o build/skirt.o
+gcc -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va -o build/silk_native.exe build/debug.o build/main.o build/win32_app.o build/renderer.o build/math.o build/geometry.o build/profile.o build/skirt.o -ld3d11 -ldxgi -luuid -luser32 -lgdi32 -lkernel32 -lm
 mkdir -p build/shader build/textures build/tests
 touch build/runtime_dirs
 rm -rf dist
