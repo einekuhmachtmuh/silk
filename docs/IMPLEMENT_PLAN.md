@@ -71,7 +71,7 @@ $$b=0.246+0.0060d$$
 
 Denier 是紗線線密度：120D = 13.333 tex = 133.333 dtex；它不是布料厚度、透明率、孔隙率、紗線直徑或單位面積覆蓋率。從 120D 無法單獨推導 DPF、filament count、纖維截面、針織密度或放鬆／伸長後的透射率。HTML 的 base = 0.246 + 0.0060 * denier 在 120D 得到 0.966，必須視為原始 shader 的 empirical visual coverage term，而非實測物理量。後續任何 material model 改動，先保持 HTML baseline 可重現，再以實際 120D 樣本、紗線 COA、顯微影像及受控光學照片校準；沒有資料時，把參數標成 uncalibrated，不可填入貌似精確的 IOR、roughness、孔隙率或 fiber diameter。
 
-HOSIERY_DENIER_AND_RENDERING.md 專門記錄材料定義、公開研究、校準資料缺口與可考慮的 rendering research。其 §6.10 新增五款黑色 class II compression stockings 的穿著式反射色度測量方法，但該 T_v 是黑／白背條的相對 CIE L* 指標，不是光譜透射率，也不是本專案 120D 的參數。Plan 只規定本專案應採取的決策順序，詳細研究不在本文件重複。foundation 研究文件頂端的 50D temporary runtime override 僅是來源 branch 的歷史比較設定；本 branch 仍固定 120D。
+HOSIERY_DENIER_AND_RENDERING.md 專門記錄材料定義、公開研究、校準資料缺口與可考慮的 rendering research。其 §6.10 新增五款黑色 class II compression stockings 的穿著式反射色度測量方法；§6.11 另整理醫療壓力襪的 ground／inlaid yarn 線密度與伸長力學。前者的 T_v 是黑／白背條的相對 CIE L* 指標，後者的 120 dtex 等結構資料也不是本專案 120D 的物理參數；兩者都只提供測量變因與 protocol 參考，不提供本專案可直接套用的 alpha／透射率常數。Plan 只規定本專案應採取的決策順序，詳細研究不在本文件重複。foundation 研究文件頂端的 50D temporary runtime override 僅是來源 branch 的歷史比較設定；本 branch 仍固定 120D。
 
 ## 5. 系統架構
 
