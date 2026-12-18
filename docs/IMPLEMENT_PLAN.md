@@ -197,13 +197,14 @@ Hosiery shader 保留原始黑色 dye、denier-derived coverage heuristic、view
 - `silk_camera_pan` 的每 pixel world scale 為 H/P，沿 camera right/up 平移 focus；方向採用拖曳內容跟隨 pointer 的慣例，不改變 orientation 或 radius。
 - `silk_camera_build_orthographic_mvp` 以同一 basis 建立 row-vector orthographic view/projection matrix，與 `solid.hlsl` 的 `row_major`／`mul(position,mvp)` 契約一致。`renderer.c` 每 frame 使用 `SilkApp.camera`，不再使用獨立的固定 MVP。
 - Win32 已接上左鍵拖曳旋轉、右鍵拖曳 pan、`WM_MOUSEWHEEL` 游標錨定 zoom、mouse capture 與 gesture cleanup；禁用 context menu，Escape 關閉視窗。WndProc 不建立 mesh 或呼叫 D3D draw。
-- **目前功能邊界：**`silk_renderer_pick_surface` 尚未實作，故目前左鍵在模型上或背景上拖曳都會旋轉。這只是為了立即檢查 rest geometry 的臨時控制；不得視為已符合正式左鍵 hit-testing 契約。
+- **目前左鍵狀態：**`silk_renderer_pick_surface` 已建立 static rest-mesh nearest-hit reference；它掃描 renderer 目前繪製的 11 組 rest meshes，按 ray distance 判斷 `NONE`／`BLOCKED`／`STOCKING`。Win32 只有 `NONE` 才開始背景 orbit；前景 blocker 會阻止 orbit；stocking hit 已識別但 drag solver 未接通，因此暫不執行拖拉，也不降級成 orbit。
+- **功能限制：**picker 尚是逐 triangle CPU scan，使用和目前 opaque diagnostic draw 相同的 rest positions；新 picker source／regression 尚未在目標 UCRT64 build／執行。它不等於 deformed hosiery nearest-hit 或正式 drag。
 
-### 正式左鍵 hit-testing（尚待實作）
+### Dynamic hit-testing 與 hosiery drag（尚待實作）
 
-- pointer down 轉 NDC，對當前可見的 skin、briefs、saddle、skirt、hem、waistband、hosiery surfaces 取得 nearest hit。
-- nearest hit 是普通 hosiery／rise hosiery 時，分別建立 leg patch／rise patch，記錄 barycentric 對應與 camera-facing drag plane；其他任何前景 surface 都必須 BLOCKED，不能穿透拾取後方絲襪。
-- 只有完全沒有 scene hit 才進入 camera orbit。布料 drag、orbit、pan 必須互斥；release、pointer cancel、lost capture、focus loss、window deactivation 進入一致的 settling／release transition。
+- 動態 renderer 接通後，picker 必須使用當 frame 真正繪製的 deformed positions、index／UV、normal 與 body transform；不得沿用靜態 rest positions。任何 BVH/refit 都要與逐 triangle reference 比較 hit distance、surface、triangle、barycentric。
+- nearest hit 是 ordinary hosiery／rise hosiery 時，分別建立 leg patch／rise patch，記錄 barycentric mapping 與 camera-facing drag plane；其他任何前景 surface 均為 BLOCKED。只有完全 no-hit 才進入 camera orbit。
+- 布料 drag、orbit、pan 必須互斥；release、pointer cancel、lost capture、focus loss、window deactivation 進入一致 settling/release transition。現階段只辨識 stocking hit，不可宣稱已能拉布。
 ### 滾輪 zoom
 
 - `WM_MOUSEWHEEL` 只在沒有其他 camera／pointer gesture 時處理；Win32 screen point 先轉 client point，離開 client area 時忽略。
