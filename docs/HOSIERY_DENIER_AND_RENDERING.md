@@ -365,7 +365,7 @@ Laplanche、Drean、Convert 與 Schacher 的研究 *New method to measure compre
 
 ### 6.11 壓力襪紗線結構與伸長力學：Lozo et al. (2022)
 
-Lozo、Penava、Lovričević 與 Vrljičak 的研究 *The Structure and Compression of Medical Compression Stockings*，刊於 *Materials*, 15(1), 353（2022-01-04），DOI 10.3390/ma15010353。出版者頁面列出作者、日期、卷期及文章編號；MDPI 的正式 Editorial Process 說明一般期刊稿件須收集至少兩份 peer-review reports，而 Materials 屬 MDPI 期刊。本文依其期刊審查制度列為 peer-reviewed 研究。
+Lozo、Penava、Lovričević 與 Vrljičak 的研究 *The Structure and Compression of Medical Compression Stockings*，刊於 *Materials*, 15(1), 353（2022-01-04），DOI 10.3390/ma15010353。出版者頁面列出作者、日期、卷期及文章編號；*Materials* 官方 Instructions for Authors 的「Editorial Process and Peer Review」明確說明該刊投稿均由領域專家 peer-review，並規定進入審查的稿件至少收集兩份 review reports。本文依該期刊政策列為 peer-reviewed 研究。
 
 此研究比較醫療用 moderate- 與 high-compression pantyhose，重點是針織結構、紗線伸長／斷裂及穿著在木製腿模時的壓縮。論文沒有明確報告褲襪顏色，也不是本專案的時尚黑色 120D 樣本；因此只能作為可量測的 yarn／knit mechanics 參考，不能作為黑色光學材質證據。
 
@@ -555,7 +555,7 @@ https://onlinelibrary.wiley.com/page/journal/5928/homepage/author-guidelines
 23. Lozo, M., Penava, Ž., Lovričević, I., & Vrljičak, Z. (2022). *The Structure and Compression of Medical Compression Stockings.* Materials, 15(1), 353. DOI: 10.3390/ma15010353.（醫療壓力褲襪的 ground／inlaid yarn、針織結構、紗線伸長與木製腿模量測；未提供黑色材料的光學參數。）
     https://doi.org/10.3390/ma15010353
 
-MDPI 審查制度核實：[The MDPI Editorial Process](https://www.mdpi.com/editorial_process) 說明一般期刊稿件收集至少兩份審查報告；會議 proceedings series 的審查規則另行處理。本文是 *Materials* 期刊文章，非會議 proceedings。
+期刊審查制度核實：[Materials — Instructions for Authors](https://www.mdpi.com/journal/materials/instructions) 的「Editorial Process and Peer Review」明載該刊投稿由領域專家 peer-review，進入審查的稿件至少取得兩份 review reports；本文刊於 *Materials* 正式期刊，而非 MDPI Proceedings Series。
 
 期刊審查制度核實：[Journal of Industrial Textiles — Submission Guidelines](https://journals.sagepub.com/author-instructions/JIT) 明確將該刊標示為 peer-reviewed，並列出 double-anonymized review；此為期刊層級審查政策，不表示研究樣本或測量方法因此可直接外推到其他 hosiery 類型。
 
