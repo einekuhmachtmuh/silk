@@ -19,6 +19,26 @@ static int silk_scene_is_finite_vec3(SilkVec3 value)
 		silk_scene_is_finite_float(value.z);
 }
 
+/*
+ * Source chart directions are normalized when defined; degenerate vertices
+ * intentionally retain a zero vector. Reject partially normalized attributes.
+ */
+static int silk_scene_is_unit_or_zero_vec3(SilkVec3 value)
+{
+	double length_squared;
+
+	if (!silk_scene_is_finite_vec3(value))
+		return 0;
+
+	length_squared =
+		(double)value.x * (double)value.x +
+		(double)value.y * (double)value.y +
+		(double)value.z * (double)value.z;
+
+	return length_squared <= 1.0e-12 ||
+		fabs(length_squared - 1.0) <= 1.0e-3;
+}
+
 static int silk_scene_mesh_is_empty(const SilkGeometryMesh *mesh)
 {
 	return mesh != NULL &&
@@ -256,11 +276,15 @@ static int silk_scene_validate_stocking(
 
 	for (vertex_index = 0u; vertex_index < mesh->vertex_count; ++vertex_index)
 	{
+		const float u = mesh->uvs[vertex_index * 2u];
+		const float v = mesh->uvs[vertex_index * 2u + 1u];
+
 		if (!silk_scene_is_finite_vec3(mesh->rest_positions[vertex_index]) ||
-			!silk_scene_is_finite_vec3(mesh->rest_normals[vertex_index]) ||
-			!silk_scene_is_finite_vec3(mesh->rest_wale[vertex_index]) ||
-			!silk_scene_is_finite_float(mesh->uvs[vertex_index * 2u]) ||
-			!silk_scene_is_finite_float(mesh->uvs[vertex_index * 2u + 1u]) ||
+			!silk_scene_is_unit_or_zero_vec3(mesh->rest_normals[vertex_index]) ||
+			!silk_scene_is_unit_or_zero_vec3(mesh->rest_wale[vertex_index]) ||
+			!silk_scene_is_finite_float(u) ||
+			!silk_scene_is_finite_float(v) ||
+			u < 0.0f || u > 1.0f || v < 0.0f || v > 1.0f ||
 			!silk_scene_is_finite_float(mesh->stretch[vertex_index]) ||
 			mesh->stretch[vertex_index] < 0.0f)
 			return 0;
