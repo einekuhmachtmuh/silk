@@ -42,7 +42,7 @@ Source commit：`212b64479209a90e03fd68e2bfa21aab112ba1c9`。
 
 Test commit：`13b74bcd3078467011e994e348729d0f6959474d`。
 
-**未執行新測試。**新增 assertions 目前沒有被人工 `compile.log` 覆蓋；本工作環境沒有目標 Windows UCRT64 toolchain／D3D11 device，不能在此聲稱 regression、Debug／Release build 或 hardware runtime 已通過。
+**未執行新測試。**新增 assertions 目前沒有被人工 `compile.log` 覆蓋；本工作環境沒有目標 Windows UCRT64 toolchain／D3D11 device。嘗試 clone repository 作本地測試時，執行環境 DNS 無法解析 github.com；此 branch 也沒有 `.github/workflows/` 檔案，GitHub Actions API 回報 0 runs。因此不能聲稱 regression、Debug／Release build 或 hardware runtime 已通過。
 
 ## 4. 黑色 hosiery 研究與決策
 
@@ -52,7 +52,7 @@ Test commit：`13b74bcd3078467011e994e348729d0f6959474d`。
 
 將 Laplanche 研究納入 `HOSIERY_DENIER_AND_RENDERING.md` §6.10／References [22]，只採用其 measurement protocol 與結構變數。Phase 0 增補 D65、black/white backing、伸長狀態與 replicate 記錄建議；沒有將 class II 樣本的數字用作 120D 物理常數。
 
-另核對 Lozo, Penava, Lovričević & Vrljičak (2022), *The Structure and Compression of Medical Compression Stockings*, *Materials*, 15(1), 353, DOI 10.3390/ma15010353。該 peer-reviewed 研究提供醫療壓力襪 ground／inlaid yarn 與拉伸力學數據，例如 52／232 dtex 紗線、1+1 inlaid structure、420 needles，以及 high-compression 樣品的 120／700 dtex 紗線組合；論文沒有提供可用的黑色光學測量。注意其 120 dtex = 108 denier，並非本專案的 120D = 133.333 dtex。此資料只補充結構／力學的實測案例，不補足本專案的黑色光學參數。研究與期刊 peer-review policy 已納入 §6.11／References [23] 及 MDPI Editorial Process 網址。
+另核對 Lozo, Penava, Lovričević & Vrljičak (2022), *The Structure and Compression of Medical Compression Stockings*, *Materials*, 15(1), 353, DOI 10.3390/ma15010353。該 peer-reviewed 研究提供醫療壓力襪 ground／inlaid yarn 與拉伸力學數據，例如 52／232 dtex 紗線、1+1 inlaid structure、420 needles，以及 high-compression 樣品的 120／700 dtex 紗線組合；論文沒有提供可用的黑色光學測量。注意其 120 dtex = 108 denier，並非本專案的 120D = 133.333 dtex。此資料只補充結構／力學的實測案例，不補足本專案的黑色光學參數。研究與期刊 peer-review policy 已納入 §6.11／References [23] 及 Materials 官方 Instructions for Authors 的 peer-review policy。
 
 兩篇研究均不足以定值本專案黑色 120D 的 IOR、DPF、fibre diameter、roughness、porosity 或 transmission。
 
