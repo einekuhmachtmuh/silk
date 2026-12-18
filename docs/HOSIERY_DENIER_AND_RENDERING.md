@@ -234,8 +234,49 @@ Sirikasemlert 與 Tao（1999）研究 single-jersey knitted fabrics，而非褲�
 
 截至目前 `native-d3d11-dev` 只有 static opaque diagnostic renderer：11 組 mesh 的 debug vertex 只包含 position/normal，`solid.hlsl` 也沒有 UV、rest-wale、stretch、hosiery texture、coverage 或 anisotropic reflection 輸入；renderer 使用 opaque/no-blend 與 depth-write enabled。故不能在這個 pass 中把泛用 highlight 調整宣稱為褲襪反射，也不應把 foundation 的 `stocking.hlsl` 大段移植過來。正式 hosiery pass 至少要先建立相符的 UV／wale／stretch／rise attributes、材質 constant/resource ABI、透明 blend/depth state、far/near leg ordering、每腿 back/front passes，並保留 intact-yarn skin shadow 的資料相依。
 
-本次已直接檢視 `tests/foundation_branch_test2.png`：其腿部表面可見明顯的延伸反光帶；亦檢視了本 branch 的 `tests/test_scene_debug4.png` 與 `tests/test_scene_release4.png`，兩者屬 opaque diagnostic mesh，黑色腿部與深色背景對比不足。真實參考 `tests/ashy_black_tights.png` 已在 repository 確認存在（blob `e5269eadeb160aec7ebd3847e2eeebf46eebc573`，13,521,752 bytes），但本次 GitHub file transport 無法傳回該大型 PNG，故未能檢視其像素，也未完成與該圖的直接圖像比較；本節不把使用者對該圖的描述冒充成獨立影像分析。後續須在同一相機、pose、曝光、色彩空間及已知 light shape 下完成實物／render A/B，才可決定 strip lobe 應保留、削弱或替換。
+本次已直接檢視 `tests/foundation_branch_test2.png`：腿部表面有多條高對比、近似水平環繞的細長亮帶，並伴隨偏青色的邊緣光；這證明舊 shader 會產生強烈條帶效果，但不證明它符合實物反射。`tests/test_scene_debug4.png` 與 `tests/test_scene_release4.png` 則是 opaque diagnostic meshes，腿部與深色背景對比不足，不能用來評價 hosiery BRDF。
 
+使用者已將實物參考改為 `tests/ashy_black_tights.jpg`；本次已成功讀取並直接檢視，blob `a67af612f561345dd45d1bf97254f09739378e63`。影像顯示一雙穿著灰黑／灰褐色褲襪的腿，表面呈細密而均勻的微紋理，整體明暗主要是沿腿部曲率平緩變化的寬廣漸層；沒有 foundation 圖中那種高對比、規律重複的環狀亮帶，也沒有明顯青色 rim。局部可見輕微柔和反光，但單張商品／參考照片的光源尺寸、入射方向、曝光、色彩管理、後製與實物材質規格未知，因此不能由此反推出 BRDF、roughness、IOR、opacity 或 coverage 數值。它足以作為「避免強烈週期條帶、保留寬廣曲率明暗與細微 knit texture」的定性視覺目標，不是校準過的光學量測。
+
+同一 branch 的 `ref/morooka1999.pdf` 已確認存在（blob `5804be6fb61593af29cec1d1a0a792d626eb0c9e`，598,405 bytes）。但目前 GitHub file reader 僅能將 PDF 以 Base64 bytes 取回，沒有提供 PDF text extraction 或頁面影像；本輪未能讀取該 PDF 的正文、圖表及結果表，故不能宣稱已完成全文核讀。下述 Morooka 研究結論仍只依 SAGE 出版者頁面公開摘要；PDF 內容核讀是明確未完成項目。待可用 PDF page/text reader 讀取該檔後，應逐頁核對樣本紗線結構、角度定義、反射點分布／強度結果與圖表，再補入可追溯的定量資料。參考網址：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/ref/morooka1999.pdf
+
+因此，現在可以確定的視覺差異是「foundation shader 的週期性窄亮帶過強；JPG 參考呈現較均勻、低對比且沿腿部曲率變化的寬廣明暗」。但尚不能確定差異究竟主要來自 BRDF lobe、knit modulation、光源形狀、曝光／色彩管理，或其組合。後續 A/B 必須先統一相機、pose、曝光、色彩空間、背景及 light shape，再分別隔離 lobe、microstructure modulation 與 footprint aggregation。
+
+### 6.7 實物 JPG 與 foundation renderer 的定性比較
+
+`tests/ashy_black_tights.jpg` 是目前可讀取的實物視覺參考；`tests/foundation_branch_test2.png` 是 foundation branch 的 renderer 輸出。兩張影像的相機、姿勢、光源、曝光、色彩空間、背景及後製均未證明相同，因此不能把兩者的 pixel value 直接相減，也不能把亮度差解讀成材料反射率差。
+
+可直接觀察到的形態差異：
+
+| 比較項目 | JPG 實物參考 | foundation renderer |
+|---|---|---|
+| 高光尺度 | 寬廣、低對比的曲率明暗漸層；局部反光柔和 | 多條窄而明顯、沿腿部橫向重複的亮帶 |
+| 週期性 | 可見細密微紋理，但沒有同等強度的規律環帶 | course／wale 類週期訊號在畫面尺度上可辨識 |
+| 邊緣色 | 未見明顯青色 rim | 腿部邊緣有偏青色輪廓光 |
+| 整體觀感 | 灰黑、細密、較均勻，亮度主要隨腿部形狀緩慢變化 | 反光更戲劇化，呈現強烈方向性與條帶感 |
+
+這項比較支持優先降低「可見尺度的週期亮暗調制」，而不是先增加 specular intensity。實作上應分開檢查：
+1. `stripReflection` 的三個 lobe 是否在不同腿部位置重複產生相似亮帶；
+2. knit／loops／slub 對 base color、coverage 與 `glints` 的耦合是否把微觀訊號提升成可見條紋；
+3. tangent frame 是否在 UV seam、腿部彎曲及伸長時保持連續；
+4. 方向光／rim 的光源模型是否與參考照明條件不符；
+5. mip／footprint 聚合是否同時作用於 coverage、normal distribution、roughness 與 specular energy。
+
+不應只將三條 lobe 的係數一律縮小：若條帶主要由 `glints` 的週期調制造成，單純降低 specular 可能令材質失去柔和光澤，卻仍保留暗亮環紋。建議先保留 HTML shader 為 baseline，建立可獨立切換的 lobe-only、microstructure-only、combined 三組 render variant；固定光源與相機後逐項比較。JPG 只作定性 appearance target；若要校準 BRDF，仍需多入射／觀測角的受控照片或 goniophotometric measurements。
+
+### 6.8 Morooka (1999) PDF 的核讀狀態
+
+Repository 已保存使用者提供的 `ref/morooka1999.pdf`，但本輪可用的 GitHub file interface 僅回傳 Base64 bytes，未能提供 PDF 頁面影像或可檢索文字。因此本節及 §6.4 對該論文的敘述仍限於 SAGE 公開摘要明確支持的內容：樣本是三種 yarn structure 不同的 pantyhose leg fine-knit fabrics；使用可調角度的 optical imaging device、zoom videocamera 與 image analyzer；分析入射光與接收器角度、樣本相對入射方向，以及反射點分布與強度。摘要沒有公開具體角度、紗線規格、反射曲線數值或最佳參數，本報告不補造這些資訊。
+
+全文待核讀項目：
+- PDF 首頁：作者、完整標題、期刊、卷期、頁碼及 DOI；
+- 實驗裝置：incident angle、receptor/view angle 的零點、正負方向與量測範圍；
+- 三種 yarn structure 的組成／線密度／針織條件；
+- 反射點位置、數量、分布與 intensity 的定義及計算方法；
+- 各圖表的軸、單位、誤差／重複量測與作者實際結論；
+- 結果是否能支持方向性 lobe 的形狀，或只支持 yarn structure／angle 對反射分布有影響。
+
+在上述項目完成前，Morooka et al. (1999) 只能作為直接褲襪反射研究的定性方法依據，不得用來指定 shader roughness、anisotropy ratio、F0、IOR 或任何數值參數。
 
 ## 7. 建議的材質模型與分階段實作
 
