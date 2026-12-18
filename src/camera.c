@@ -218,7 +218,7 @@ int silk_camera_zoom_at(
 		return 0;
 
 	clamped_wheel_delta = fmax(-500.0, fmin(500.0, (double)wheel_delta));
-	next_zoom_factor = (double)candidate.zoom_factor * exp(-clamped_wheel_delta * 0.0019);
+	next_zoom_factor = (double)candidate.zoom_factor * exp(clamped_wheel_delta * 0.0019);
 	if (!isfinite(next_zoom_factor))
 		return 0;
 	if (next_zoom_factor < SILK_CAMERA_MIN_ZOOM_FACTOR)
