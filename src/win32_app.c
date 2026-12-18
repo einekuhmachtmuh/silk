@@ -48,7 +48,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 
 	switch (message)
 	{
- 		case WM_ERASEBKGND:
+		case WM_ERASEBKGND:
 			return 1;
 
 		case WM_LBUTTONDOWN:
