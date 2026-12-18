@@ -78,6 +78,7 @@ silk_<module>_<verb>_<object>
 | `skirt.c` | `silk_skirt_` |
 | `wool.c` | `silk_wool_` |
 | `tools/shadercheck.c` | `silk_shadercheck_` |
+| `tests/shader_checker.c` | `silk_shader_checker_`（build-time D3DCompile tool） |
 | 測試輔助函式 | `silk_test_<area>_<action>` |
 
 模組以前述程式碼責任為準，不單以呼叫者所在檔案決定。例如幾何建構函式即使由 `scene.c` 呼叫，仍屬於 `geometry` 模組。

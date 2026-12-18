@@ -55,6 +55,7 @@ Direct3D 11.1 FL11_1／HLSL Shader Model 5.0 快速記憶表
 - Group size 64／128／256 等僅是候選實驗點。需量測 dispatch overhead、occupancy、memory coalescing、registers、groupshared 使用量與實際 frame cost；不能把 wave size 或理論 occupancy 當成實測效能。
 - groupshared bank conflict 取決於硬體與 address pattern。padding 可能改善某些 pattern，也可能增加 shared-memory footprint／降低 occupancy；須比較有／無 padding 的 profiler 結果。
 - GPU atomics、texture fetch、ALU 與 memory bandwidth 的相對成本不是常數；不要只因「少指令」或「放進 compute shader」就宣稱更快。
+- 本 branch 的 build-time shader compiler 使用 `D3DCompile`，預設 `Flags1` 包含 `D3DCOMPILE_OPTIMIZATION_LEVEL3`；這是最高 HLSL compile optimization level，不是 GPU 最終 ISA，也不能單獨證明執行效能改善。Debug／Release application 的 C compiler optimization level 不改變 shader compiler flags，兩種 build 使用同一 HLSL optimization level。
 - 本專案的 HLSL solver 優化須另依 CPU reference 逐 fixed-step 比較 positions、velocities、collision、contact、stretch、normals／render vertices；再量測 GPU timestamp、CPU submission time、同步與畫面差異。
 
 [Microsoft 官方核對來源]
@@ -103,6 +104,10 @@ Direct3D 11.1 FL11_1／HLSL Shader Model 5.0 快速記憶表
    https://learn.microsoft.com/en-us/windows/win32/api/d3d11_1/ns-d3d11_1-d3d11_render_target_blend_desc1
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/sm5-attributes-earlydepthstencil
    https://learn.microsoft.com/en-us/windows/win32/direct3d11/overviews-direct3d-11-devices-intro
+10. “D3DCompile function (d3dcompiler.h)” 與 “D3DCOMPILE Constants”：
+   作者：頁面未標示個人作者；發布者：Microsoft Learn。
+   https://learn.microsoft.com/en-us/windows/win32/api/d3dcompiler/nf-d3dcompiler-d3dcompile
+   https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/d3dcompile-constants
 9. “Dynamic Linking”：
    作者：頁面未標示個人作者；發布者：Microsoft Learn。
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/overviews-direct3d-11-hlsl-dynamic-linking
