@@ -8,7 +8,7 @@
 
 - Branch：`native-d3d11-dev`；開工 HEAD：`8f35fea606b698b296a19ea49eb3cc6b1a187832`。
 - 按 WORK_PROMPT 規定依序讀取 `docs/WORK_PROMPT.txt`、`docs/LAST_WORK_REPORT.md`、完整 `docs/WORK_STATUS.md`、`tests/debug.log`、`tests/compile.log`，再核對 Plan Stage 3A、Detail §§7.3–7.10、SILK_REF §12.2、D3D_11_1_OPT_GUIDE、Makefile、`scripts/build.sh`、`src/renderer.c/.h`、`shaders/solid.hlsl`。
-- 最新人工 `tests/compile.log` 記錄 **2,644,053 assertions PASS**，以及 `make clean test)、Debug／Release build、build-time D3DCompile checker 產生 VS／PS CSO、package、PE import audit（無 MSYS2／MinGW runtime DLL imports）與 clean。Debug app 使用 `-O0)、Debug tests 使用 `-O2)，Release app／tests 使用 `-O3`。
+- 最新人工 `tests/compile.log` 記錄 **2,644,053 assertions PASS**，以及 `make clean test`、Debug／Release build、build-time D3DCompile checker 產生 VS／PS CSO、package、PE import audit（無 MSYS2／MinGW runtime DLL imports）與 clean。Debug app 使用 `-O0`、Debug tests 使用 `-O2`，Release app／tests 使用 `-O3`。
 - 最新人工 `tests/debug.log` 記錄 D3D11 Feature Level 11_1、1,877 frames、renderer／window 正常 shutdown；`renderer.static_geometry` mean 16.4131 ms 是包含 draw submission／Present 的局部 CPU scope，不是 GPU time、純 GPU frame time 或 FPS。
 - 直接查看 `tests/test_scene_debug3.png`、`tests/test_scene_release3.png`。兩張都已顯示靜態場景 geometry，Debug／Release 外觀接近；裙子及尤其兩腿 hosiery 太暗，輪廓與表面細節難以辨認。它們是本次 lighting source edit 前的基線。
 
