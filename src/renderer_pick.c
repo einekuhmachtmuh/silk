@@ -2,7 +2,6 @@
 
 #include <float.h>
 #include <math.h>
-#include <string.h>
 
 typedef struct SilkRendererPickRay
 {
@@ -243,7 +242,9 @@ static int silk_renderer_pick_mesh(
 
 		distance = silk_renderer_pick_dot3(
 			edge2_x, edge2_y, edge2_z, q_x, q_y, q_z) * inverse_determinant;
-		if (!isfinite(distance) || distance <= 0.03 || distance >= 25.0)
+		if (!isfinite(distance) ||
+			distance <= (double)SILK_CAMERA_RENDER_NEAR_PLANE ||
+			distance >= (double)SILK_CAMERA_RENDER_FAR_PLANE)
 			continue;
 
 		is_closer = best->disposition == SILK_RENDERER_PICK_DISPOSITION_NONE ||
@@ -302,8 +303,28 @@ static int silk_renderer_pick_mesh(
 			interpolated_normal_x,
 			interpolated_normal_y,
 			interpolated_normal_z));
-		if (!isfinite(normal_length) || normal_length <= 1.0e-20)
+		if (!isfinite(normal_length))
 			return 0;
+		if (normal_length <= 1.0e-20)
+		{
+			/*
+			 * Some valid rest-chart vertices intentionally carry zero normals.
+			 * A hit triangle still has a geometric normal because the ray is
+			 * non-parallel; use that face normal as the fallback.
+			 */
+			interpolated_normal_x = edge1_y * edge2_z - edge1_z * edge2_y;
+			interpolated_normal_y = edge1_z * edge2_x - edge1_x * edge2_z;
+			interpolated_normal_z = edge1_x * edge2_y - edge1_y * edge2_x;
+			normal_length = sqrt(silk_renderer_pick_dot3(
+				interpolated_normal_x,
+				interpolated_normal_y,
+				interpolated_normal_z,
+				interpolated_normal_x,
+				interpolated_normal_y,
+				interpolated_normal_z));
+			if (!isfinite(normal_length) || normal_length <= 1.0e-20)
+				return 0;
+		}
 
 		interpolated_u =
 			weight_a * uvs[(size_t)index_a * 2u] +
