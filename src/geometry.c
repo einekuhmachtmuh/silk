@@ -4328,37 +4328,34 @@ static int silk_geometry_briefs_segment_steps(
 	size_t *result)
 {
 	double required_steps;
-	double nearest_integer;
 
 	if (result == NULL ||
 		!isfinite(from_angle) || !isfinite(to_angle) ||
-		!isfinite(from_height) || !isfinite(to_height) ||
-		to_angle <= from_angle)
-	{
-		return 0;
-	}
-
-	required_steps = fmax(
-		(to_angle - from_angle) / 1.6,
-		fabs(to_height - from_height) / 0.009);
-	if (!isfinite(required_steps) || required_steps <= 0.0)
+		!isfinite(from_height) || !isfinite(to_height))
 	{
 		return 0;
 	}
 
 	/*
-	 * Source landmarks are decimal JavaScript numbers. The native curve
-	 * tables are floats, so a mathematically integral source ratio can land
-	 * a few float ULPs above the integer. Snap only near-integer ratios;
-	 * do not subtract a global epsilon before ceil(), which can under-tessellate
-	 * non-integral intervals.
+	 * These source landmark tables contain decimal values at two angle
+	 * places and three height places. Reconstruct those decimals after loading
+	 * them from the native float tables, then perform the same double-precision
+	 * divisions and ceil() as the JavaScript source. A global epsilon would
+	 * incorrectly remove source intervals whose ratio is slightly above an
+	 * integer in JavaScript (for example 0.09 / 0.009).
 	 */
-	nearest_integer = round(required_steps);
-	if (fabs(required_steps - nearest_integer) <= 2.0e-5)
+	from_angle = round(from_angle * 100.0) / 100.0;
+	to_angle = round(to_angle * 100.0) / 100.0;
+	from_height = round(from_height * 1000.0) / 1000.0;
+	to_height = round(to_height * 1000.0) / 1000.0;
+	if (to_angle <= from_angle)
 	{
-		required_steps = nearest_integer;
+		return 0;
 	}
-	required_steps = ceil(required_steps);
+
+	required_steps = ceil(fmax(
+		(to_angle - from_angle) / 1.6,
+		fabs(to_height - from_height) / 0.009));
 	if (!isfinite(required_steps) || required_steps < 1.0 ||
 		required_steps > (double)SIZE_MAX)
 	{
