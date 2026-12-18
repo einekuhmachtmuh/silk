@@ -8,9 +8,9 @@
 #define SILK_SKIRT_HULL_STRIDE (SILK_SKIRT_HULL_COLUMNS + 1u)
 #define SILK_SKIRT_HULL_SAMPLE_COUNT \
 	((SILK_SKIRT_HULL_ROWS + 1u) * SILK_SKIRT_HULL_STRIDE)
-#define SILK_SKIRT_HULL_MIN_Y 2.39f
-#define SILK_SKIRT_HULL_MAX_Y 4.39f
-#define SILK_SKIRT_HULL_CENTER_Z (-0.048f)
+#define SILK_SKIRT_HULL_MIN_Y 2.39
+#define SILK_SKIRT_HULL_MAX_Y 4.39
+#define SILK_SKIRT_HULL_CENTER_Z (-0.048)
 
 typedef struct SilkSkirtCollisionHull
 {
@@ -18,7 +18,7 @@ typedef struct SilkSkirtCollisionHull
 	float *hanging;
 	float *contact;
 	size_t sample_count;
-	float center_z;
+	double center_z;
 	int initialized;
 } SilkSkirtCollisionHull;
 
