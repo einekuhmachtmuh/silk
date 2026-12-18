@@ -1,6 +1,6 @@
 # 褲襪丹尼數、紡織測量與即時渲染模型研究報告
 
-> **本 branch 適用設定：固定 120D。** 原始文件的 50D temporary runtime override 僅屬於 `native-d3d11-foundation` 在 2026-12-14 的比較測試，不適用於 `native-d3d11-dev`；本 branch 依專案要求固定採用黑色 120D、elastic 65。此設定不代表 120D 可直接推導 shader alpha、孔隙率或真實材料覆蓋率。
+> **本 branch 適用設定：固定 120D。** 原始文件的 50D temporary runtime override 僅屬於 `native-d3d11-foundation` 在 2026-12-14 的比較測試，不適用於 `native-d3d11-dev`；本 branch 依專案要求固定採用黑色 120D、elastic 65。120D 作為產品／紗線標稱值保留；若進入 SI 物理模型，應轉成線質量密度 λ=1.333333×10⁻⁵ kg/m，不能將數字 120 直接當成直徑、孔隙率或 shader alpha。
 
 - 日期：2026-12-18
 - 原始研究分支：`native-d3d11-foundation`
@@ -34,7 +34,8 @@ $$D = \frac{m_{9000}}{1\ \mathrm{g}}$$
 - 1D = 1/9 tex；
 - 1D = 10/9 dtex；
 - 120D = 13.333 tex = 133.333 dtex；
-- 120D 紗線每公里的質量為 13.333 g。
+- 120D 紗線每公里的質量為 13.333 g；
+- 若以 SI 質量線密度表示，λ = m/L = 120 g / 9,000,000 m = 1.333333×10⁻⁵ kg/m。
 
 ISO 1144:2016 的換算表將 denier 的質量／長度單位列為 g／9,000 m，並給出換算至 tex 的係數 0.1111。tex 定義為 g/km；dtex 則為 g/10 km。ISO 1144 的適用對象涵蓋紡織纖維、紗線及相關中間材料。
 
@@ -383,6 +384,16 @@ Lozo、Penava、Lovričević 與 Vrljičak 的研究 *The Structure and Compress
 - 52／232 dtex 與 120／700 dtex 是醫療壓力襪的研究樣本數據，不應直接填入黑色 120D 專案設定。它們可以作為日後索取供應商規格、拆紗測量與 tensile testing 時的欄位／方法參照。
 - 本研究未提供黑色樣品的光譜反射、可見光透射、黑色染料吸收或 BRDF／BTDF；它不能補足黑色 120D 的光學參數缺口。
 
+### 6.12 褲襪線圈幾何與紗線層級力學模型
+
+Morooka、Matsumoto 與 Morooka（1998）的 *A Geometric Analysis of the Stitch Form of a Circular Plain Knit Fabric Inserted Over a Cylinder*，刊於 *Textile Research Journal*, 68(12)，DOI 10.1177/004051759806801208。出版者紀錄列出三位作者、題名、卷期與 1998 年 12 月首次出版；摘要直接針對褲襪腿部 circular plain-knit stitch，指出 loop length 的幾何計算會依 cylinder radius、yarn diameter、courses、wales、covered height 及 each-course yarn length 等量變化。這支持將穿著腿部半徑、紗線截面、course／wale 與 stitch length 納入幾何輸入，而非只用 denier 決定 loop frequency。該文是幾何模型，不提供本專案 120D 紗線或黑色 hosiery 的實測光學常數。
+
+Cherradi、Kebir、Boukhriss、Ennamiri 與 Benyoucef（2022）的 *Mechanical behaviour of 3D monofilament knitted fabrics: Modeling, simulation and validation*，刊於 *Journal of Industrial Textiles*, 51(4S), 5774S–5793S，DOI 10.1177/15280837221091578。出版者 PDF 首頁核對作者與卷頁；論文採 yarn-level model，將 yarn 離散為 nonlinear 3D beams，機械特性及 loop 幾何以實驗取得，再用 wale-wise tensile test 對模型驗證。這支持「線密度、幾何、機械曲線與接觸」需分開作輸入，以及 yarn-level simulation 必須由實測材料特性驗證；研究對象是工程用 3D monofilament knitted textile，不能把它的參數直接移植到細薄 fashion pantyhose。
+
+*Journal of Industrial Textiles* 官方投稿政策將期刊列為 peer-reviewed，且採 double-anonymized review。這是期刊層級的審查政策核實，不表示不同紡織結構的參數可互相外推。
+
+**對本專案的用途限制：**Morooka 1998 可補強 leg cylinder／loop geometry 的輸入欄位；Cherradi 2022 可補強紗線層級力學模型與實驗驗證方法。兩者都不能提供本專案黑色 120D 的纖維直徑、F0、IOR、roughness、透射率、孔隙率或彈性常數。
+
 ## 7. 建議的材質模型與分階段實作
 
 ### Phase 0：建立可重複的量測／渲染基準
@@ -401,15 +412,26 @@ Lozo、Penava、Lovričević 與 Vrljičak 的研究 *The Structure and Compress
 
 ### Phase 1：把 denier 從「alpha 旋鈕」改成物理輸入
 
-固定 120D，但材質參數資料結構至少應分開：
-- `yarn_linear_density_tex`；
-- `filament_count` 或 `dpf`；
-- `fiber_material`（尼龍／聚醯胺、彈性纖維等）；
-- `yarn_construction`（covered yarn／regular multifilament／混合 courses），以及可取得時的 core yarn、covering yarn 線密度與 wrapping configuration；
-- `knit_stitch_length`、`course_density`、`wale_density`；
-- `relaxed_coverage` 與 `stretched_coverage`。
+固定產品標示 120D、elastic 65，但將「產品規格標籤」、「紗線線質量密度」、「針織結構」及「渲染光學參數」分開保存。120D 本身不需改名或從產品設定移除；它只是不適合直接充當 SI 物理 solver 的基礎數值。
 
-未取得資料前，這些欄位只能標為待校準參數，不能偽裝成由 120D 自動算出的真實數值。
+**若 solver 以 yarn segment／beam 為物理單位，主線密度應使用 SI：**
+
+$$\lambda = \frac{D\times10^{-3}\ \mathrm{kg}}{9{,}000\ \mathrm{m}} = \frac{D}{9{,}000{,}000}\ \mathrm{kg/m}$$
+
+因此 120D 對應 $\lambda=1.333333\times10^{-5}\ \mathrm{kg/m}$。單一離散 yarn element 的質量可由 $m_e=\lambda\,\Delta s$ 得到，其中 $\Delta s$ 是該 element 的實際 rest/current yarn arc length（依求解器所定義的質量更新方式而定）。使用 kg、m、s 可與重力、慣性、力、應力及時間步長保持一致量綱；D／tex／dtex 則保留作供應鏈和紡織規格交換欄位。
+
+**若 solver 仍以整片 hosiery shell／patch 為單位，不能把 λ 直接當成面密度。** 需要每單位布面積內的紗線總長 $L_y/A$，才可計算理想化面密度 $\mu_A=\lambda(L_y/A)$。$L_y/A$ 又取決於 stitch length、course／wale density、局部腿圍與穿著伸長狀態；不能只用 120D 推得。對即時 shell solver，可優先使用實測或校準所得的面密度（kg/m²）及有效 membrane／bending constitutive response；yarn-beam 模型可先作離線 reference，不必預設逐根紗線即時求解。
+
+至少應分開保存：
+- `declared_yarn_denier`、`yarn_linear_density_tex`、`yarn_linear_density_kg_per_m`：標稱及換算後的線密度，並註明標稱值描述總紗線、ground yarn、cover yarn 或其他組分。
+- `filament_count`／`dpf`、`fiber_material`、各組分 linear density、`yarn_construction`（covered yarn／regular multifilament／core／cover／inlaid yarn）與 covering configuration。
+- `yarn_cross_section`、等效截面面積／形狀、`knit_stitch_length`、局部腿部半徑、`course_density`、`wale_density`、`yarn_length_per_fabric_area`。
+- yarn tensile stress–strain、彎曲／扭轉剛度、紗線間摩擦與接觸參數；布面放鬆／伸長狀態的面密度及 biaxial／shear response。
+- `relaxed_coverage`、`stretched_coverage`、孔隙分布及其量測影像／方法；另存 rendering-only `F0`、roughness、absorption、reflection 與 effective transmission／coverage parameters。
+
+線密度只能直接提供每單位長度的質量。只有在材料密度已知、截面均勻且視作實心圓形單絲的理想模型下，才可由 $\lambda=\rho A$ 推得直徑；複絲、包覆紗、彈性芯紗、非圓截面及內部空隙都會破壞這個簡化假設。請勿把 120D 推成纖維半徑、針織頻率、孔隙率、布面厚度或 alpha。
+
+在未取得供應商 COA、紗線拆解／截面影像及受控 tensile／knit measurements 前，以上未量得項目全部標示為待校準，不得填入看似精確的常數。
 
 ### Phase 2：分離纖維反射、紗線結構與孔隙透射
 
@@ -462,15 +484,15 @@ $$D_{anisoGGX}(H)=\frac{1}{\pi\alpha_W\alpha_T\left[\left(\frac{H\cdot W}{\alpha
 
 目前證據支持以下判斷：
 
-- 120D 是紗線線密度，不是布料厚度或透明度。
-- 褲襪外觀同時受紗線細度、單絲數、針織結構、線圈密度、材料組成、伸長及表面整理影響。
+- 120D 是紗線線密度，不是布料厚度或透明度；產品標示可保留 D，但 yarn-level SI dynamics 應使用 λ（kg/m），shell-level dynamics 應另行取得 μ_A（kg/m²）。120D 換算得 λ=1.333333×10⁻⁵ kg/m，不能直接當成布面密度。
+- 褲襪外觀與力學同時受紗線線密度、單絲數／DPF、紗線截面與組成、loop length、course／wale density、腿部曲率、紗線間接觸、伸長及表面整理影響；denier 只提供線質量密度的一個維度。
 - Laplanche 等人提供直接黑色襪品的穿著式色度比較方法，但只涵蓋五款 class II 壓力襪，並未提供 120D 時尚褲襪的物理參數。
 - 現有 shader 把 denier 直接帶入 alpha 經驗式，且讓線圈訊號影響顏色、alpha 與高光，確實有結構性理由造成「環狀棉質」視覺。
 - 多尺度針織聚合、纖維／紗線分層散射與介電各向異性反射是有文獻根據的方向，但目前沒有證據足以給出 120D 黑色褲襪的精確 IOR、粗糙度、孔隙率或 DPF。
 - 2026 年多尺度針織論文主要面向具有明顯立體線圈的針織物，不能不加區別地套用到細薄褲襪；其多尺度聚合原理比其線圈幾何本身更適合借鑑。
 - 沒有取得實際產品的紗線 COA、顯微照片及受控光學量測前，任何「精確 120D 物理材質」的數值都只能是待驗證估計。
 
-因此，本專案應先修正模型分層與參數語意，再以實物資料校準。**不可把 120D 直接換算成 alpha、纖維直徑或固定的線圈頻率。**
+因此，120D **不必從產品設定中移除**，但不應是物理 solver 內部唯一或主要的原始變數：保留 declared denier，轉成 SI 線質量密度 λ（kg/m）；若使用 shell／patch solver，則另由可量測的 yarn length per fabric area 求／校準面密度 μ_A（kg/m²），並取得 tensile、bending、shear、friction 與 knit geometry。沒有這些資料前，不能由 120D 宣稱得到物理厚度、直徑、孔隙率或光學 alpha。**不可把 120D 直接換算成 shader alpha、纖維直徑或固定的線圈頻率。**
 
 ## 9. 參考資料
 
@@ -554,6 +576,14 @@ https://onlinelibrary.wiley.com/page/journal/5928/homepage/author-guidelines
 
 23. Lozo, M., Penava, Ž., Lovričević, I., & Vrljičak, Z. (2022). *The Structure and Compression of Medical Compression Stockings.* Materials, 15(1), 353. DOI: 10.3390/ma15010353.（醫療壓力褲襪的 ground／inlaid yarn、針織結構、紗線伸長與木製腿模量測；未提供黑色材料的光學參數。）
     https://doi.org/10.3390/ma15010353
+
+24. Morooka, H., Matsumoto, Y., & Morooka, H. (1998). *A Geometric Analysis of the Stitch Form of a Circular Plain Knit Fabric Inserted Over a Cylinder.* Textile Research Journal, 68(12). DOI: 10.1177/004051759806801208.（直接針對褲襪腿部圓筒上的 circular plain-knit loop geometry；出版者摘要所列幾何變數包括腿部圓筒半徑、紗線直徑、courses／wales、covered height 與每 course 紗長。）  
+    https://doi.org/10.1177/004051759806801208
+
+25. Cherradi, Y., Kebir, H., Boukhriss, A., Ennamiri, H., & Benyoucef, M. (2022). *Mechanical behaviour of 3D monofilament knitted fabrics: Modeling, simulation and validation.* Journal of Industrial Textiles, 51(4S), 5774S–5793S. DOI: 10.1177/15280837221091578.（紗線以 nonlinear 3D beams 表示，紗線力學特性與 loop 幾何由實驗取得，並以 wale-wise tensile test 驗證；其研究對象並非細薄 fashion hosiery，僅作模型結構／驗證方法參考。）  
+    https://doi.org/10.1177/15280837221091578
+
+*Journal of Industrial Textiles* peer-review policy 核實：[SAGE Submission Guidelines](https://journals.sagepub.com/author-instructions/jit) 將該刊明確標示為 peer-reviewed，並列出 double-anonymized review。此為期刊層級審查政策，不支持將 3D monofilament knitted textiles 的物理數值外推到 hosiery。
 
 期刊審查制度核實：[Materials — Instructions for Authors](https://www.mdpi.com/journal/materials/instructions) 的「Editorial Process and Peer Review」明載該刊投稿由領域專家 peer-review，進入審查的稿件至少取得兩份 review reports；本文刊於 *Materials* 正式期刊，而非 MDPI Proceedings Series。
 
