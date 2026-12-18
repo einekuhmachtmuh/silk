@@ -2547,8 +2547,7 @@ static int silk_test_skirt_fold_depth_normalization(
 		const double nz = depth * cz / ellipse_radius;
 		const double hem_balance = -0.054 + 0.015 * (1.0 - cz) +
 			0.008 * sx * sx;
-		const double y = 2.978 +
-			0.56 * arc + 0.012 * (1.0 - fold_depth) + hem_balance;
+		double y;
 		const double gutter = ellipse_radius - 0.099 * amount;
 		const double lip = 0.128 * amount *
 			(0.94 + 0.06 * sin(base * 3.0 + 0.4));
@@ -2566,7 +2565,8 @@ static int silk_test_skirt_fold_depth_normalization(
 			panel_fraction = 1.0;
 		panel_sag = -0.032 * pow(
 			sin(3.14159265358979323846 * panel_fraction), 2.0);
-		(void)panel_sag;
+		y = 2.978 + 0.56 * arc + 0.68 * panel_sag +
+			0.012 * (1.0 - fold_depth) + hem_balance;
 		SILK_TEST_CHECK(silk_skirt_sample_collision_hull(
 			hull, (float)nx, (float)y,
 			(float)(hull->center_z + nz), 1, &hanging));
