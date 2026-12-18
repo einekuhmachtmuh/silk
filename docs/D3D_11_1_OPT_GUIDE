@@ -104,11 +104,11 @@ Direct3D 11.1 FL11_1／HLSL Shader Model 5.0 快速記憶表
    https://learn.microsoft.com/en-us/windows/win32/api/d3d11_1/ns-d3d11_1-d3d11_render_target_blend_desc1
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/sm5-attributes-earlydepthstencil
    https://learn.microsoft.com/en-us/windows/win32/direct3d11/overviews-direct3d-11-devices-intro
-10. “D3DCompile function (d3dcompiler.h)” 與 “D3DCOMPILE Constants”：
+9. “D3DCompile function (d3dcompiler.h)” 與 “D3DCOMPILE Constants”：
    作者：頁面未標示個人作者；發布者：Microsoft Learn。
    https://learn.microsoft.com/en-us/windows/win32/api/d3dcompiler/nf-d3dcompiler-d3dcompile
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/d3dcompile-constants
-9. “Dynamic Linking”：
+10. “Dynamic Linking”：
    作者：頁面未標示個人作者；發布者：Microsoft Learn。
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/overviews-direct3d-11-hlsl-dynamic-linking
 
