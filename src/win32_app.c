@@ -1,5 +1,6 @@
 #include "app.h"
 #include "debug.h"
+#include "renderer_pick.h"
 
 #include <wchar.h>
 #include <windowsx.h>
@@ -55,6 +56,64 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 		case WM_RBUTTONDOWN:
 			if (app == NULL || app->camera_gesture != SILK_CAMERA_GESTURE_NONE)
 				return 0;
+
+			if (message == WM_LBUTTONDOWN)
+			{
+				SilkRendererPick pick = {0};
+				int client_width;
+				int client_height;
+				int pointer_x = GET_X_LPARAM(lparam);
+				int pointer_y = GET_Y_LPARAM(lparam);
+
+				/*
+				 * Picking and drawing must use the same viewport. A pending or
+				 * uncommitted resize makes the current screen-to-ray mapping stale.
+				 */
+				if (!app->renderer.initialized ||
+					app->renderer.resize_pending ||
+					!silk_win32_client_size(window, &client_width, &client_height) ||
+					(UINT)client_width != app->renderer.width ||
+					(UINT)client_height != app->renderer.height ||
+					pointer_x < 0 || pointer_y < 0 ||
+					pointer_x >= client_width || pointer_y >= client_height)
+				{
+					SILK_DEBUG_LOG("left pointer ignored: renderer viewport is not current.\n");
+					return 0;
+				}
+
+				if (!silk_renderer_pick_surface(
+						&app->scene,
+						&app->camera,
+						(float)pointer_x,
+						(float)pointer_y,
+						(float)client_width,
+						(float)client_height,
+						&pick))
+				{
+					silk_debug_report_failure("silk_renderer_pick_surface(left pointer)", E_FAIL, ERROR_SUCCESS);
+					return 0;
+				}
+
+				if (pick.disposition == SILK_RENDERER_PICK_DISPOSITION_BLOCKED)
+				{
+					SILK_DEBUG_LOG(
+						"left pointer blocked by nearest static surface=%u triangle=%llu distance=%.9g.\n",
+						(unsigned int)pick.surface,
+						(unsigned long long)pick.triangle_index,
+						(double)pick.ray_distance);
+					return 0;
+				}
+
+				if (pick.disposition == SILK_RENDERER_PICK_DISPOSITION_STOCKING)
+				{
+					SILK_DEBUG_LOG(
+						"left pointer hit static stocking surface=%u triangle=%llu; drag solver is not connected.\n",
+						(unsigned int)pick.surface,
+						(unsigned long long)pick.triangle_index);
+					return 0;
+				}
+			}
+
 			app->camera_gesture = message == WM_LBUTTONDOWN
 				? SILK_CAMERA_GESTURE_ROTATE
 				: SILK_CAMERA_GESTURE_PAN;
