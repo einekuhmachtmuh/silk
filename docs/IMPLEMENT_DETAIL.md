@@ -756,6 +756,22 @@ Shader loader 依 manifest 將每個 entrypoint 對應到固定的單數 runtime
 
 C/HLSL 共用結構須以 offsetof、sizeof、_Static_assert 與 reflection 結果共同確認欄位 offset、stride、16-byte constant-buffer packing、padding、register slot 及 semantic。命名相同不代表 ABI 相同；不可藉由「欄位看起來一樣」就省略 layout assertion。建立 pipeline 時將 VS/PS、input layout、rasterizer、blend、depth-stencil、sampler、constant buffer、SRV binding 成完整 pass descriptor，避免 draw call 靠前一個 pass 殘留的 context state。
 
+#### 7.5.2 本 branch 暫用 static geometry diagnostic pass（非正式 Stage 3A renderer）
+
+目前 `src/main.c` 在建立 HWND 前呼叫 `silk_scene_build_geometry`；成功後才建立視窗並以 `silk_renderer_initialize(&app.renderer, app.window, &app.scene)` 建立 renderer。`SilkApp` 持有 CPU `SilkSceneGeometry`，其生命週期涵蓋 renderer；shutdown 先 `silk_renderer_destroy`、再 `silk_scene_destroy_geometry`，確保 renderer 的 GPU resources 不會在 CPU source owner 已釋放後仍被初始化／重建。
+
+現階段 renderer 只為確認 scene geometry 能否穿過 D3D11 input assembler 與 indexed draw path，建立 11 組 immutable vertex／index buffers：torso yoke、abdomen、左右 leg skin、pelvic saddle、briefs、左右 stocking rest mesh、skirt outer render mesh、waistband、hem-facing。每個 vertex 僅複製 position／normal 兩個 float3；index 使用 32-bit unsigned integer。此切片不把 UV、height_above_band、rest_wale、stretch 或 render-to-simulation mapping 上傳，也不建立 dynamic vertex buffer。
+
+`shaders/solid.hlsl` 提供 `solid_vs_main`／`solid_ps_main`，由 build-time `FXC` 以 `vs_5_0`／`ps_5_0` 編譯成 `build/shader/solid_vs.cso`、`solid_ps.cso`；package 將 CSO 放到執行檔旁單數目錄 `shader/`。Runtime 先由 `GetFullPathNameW` 解析 exe-directory-relative CSO 路徑，再以 Win32 file API 完整讀取 bytecode 並建立 VS／PS；runtime 不載入 HLSL、不呼叫 D3DCompile。`scripts/build.sh debug|release` 需要 Windows SDK `fxc.exe`，可從 PATH 尋找或以 `FXC` 指定可執行檔路徑；Makefile 對 FXC command path 加引號以支援含空格路徑。
+
+C/HLSL preliminary layout checks 為：`SilkVec3` 12 bytes、diagnostic vertex 24 bytes、NORMAL offset 12 bytes，以及 constant buffer 80 bytes；均以 `_Static_assert`／`offsetof` 編譯期檢查。這些 assertion 只覆核目前這個簡單 diagnostic ABI，尚未建立 shader manifest、D3DReflect input／constant-buffer reflection 或正式 ABI version gate；不得把它們視為 §7.5.1 的完整 ABI 驗收。
+
+Diagnostic pass 使用暫時固定 orthographic camera（view height 3.96、camera distance 7、pitch 0.01、focus Y 2.36）及單一方向光 Lambert tint。Pipeline 明確綁定 no-cull rasterizer、opaque/no-blend state、LESS_EQUAL depth test、depth write enabled 的 depth-stencil state，與 D24_UNORM_S8_UINT DSV。Resize 時先 ClearState/unbind 並釋放 RTV／DSV／depth texture，ResizeBuffers 後重建；任一初始化階段失敗會由 renderer destroy 逆序回收已建立 COM objects。此 fixed camera 只是初始取景近似，不是 camera subsystem。
+
+**明確限制：**這不是 `silk.html` faithful material renderer，也不代表 Stage 3A 通過。Tint 不是 skin／hosiery／wool material；沒有 photo／grain／dermis／edge／wool textures、HTML skin／stocking／skirt shader、120D knit／wale／anisotropic response、透明絲襪 alpha blending、far/near leg predicate、每腿 backface/frontface two-pass、intact-yarn shadow、hem／waistband material pass、dynamic stocking patch、skirt render flush、pose/reflex、camera interaction 或 picking。Stockings 在此 pass 被當成 opaque diagnostic geometry；不能用這張畫面判定正式透明排序、coverage 或材質等價。`silk_renderer_draw_frame` 的 CPU scope 包含目前 draw submission／Present，不能單獨當成 GPU time。
+
+本切片的用途只在目標 UCRT64／D3D11 環境先證明 CPU rest meshes 能建立 GPU buffers 並實際執行 indexed draw；後續仍須依 §7.6–§7.10 移植正式材質、排序、shadow 與資源 ABI，並依 Plan Stage 3A 的硬體截圖與 pass 檢查驗收。
+
 
 ### 7.6 `silk_renderer_draw_stocking_leg`
 
