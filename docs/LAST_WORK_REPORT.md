@@ -60,12 +60,15 @@ Repository：einekuhmachtmuh/silk
 - 0aed790d52553341face539e7ab0461c3938fe08 — camera.h zoom state/API。
 - 04bc8135a3e5bb1b5c6541abc4557637986331d2 — camera.c zoom implementation。
 - 6f8ed999e2d4098e7065bd473466f1b62e57c6a9 — Win32 WM_MOUSEWHEEL handler。
+- ad630b8af404faae58c956fec0da2281128d5602 — 新增 wheel zoom anchor／bounds／invalid-input regression。
 - c9d6e564ddb6e4a71b429b2f46dd319eb3c71b82 — 修正正向 Win32 wheel delta 的 zoom-in 方向。
-- 9cf647d093549cb46aef7c2490cb9e9159b51beb — 更新 wheel direction／clamp regression。
+- 9cf647d093549cb46aef7c2490cb9e9159b51beb — 對齊 Win32 wheel direction 與 regression。
 
 文件修改 commits：
-- WORK_PROMPT.txt、IMPLEMENT_PLAN.md、IMPLEMENT_DETAIL.md 分別已提交。
-- SILK_REF.md：16558da03eb4c528cc26a4d8524251764b1f17a4。
+- WORK_PROMPT.txt：8ff0b80a4a2056d92476035ef14f8320d9cb1f2a。
+- IMPLEMENT_PLAN.md：25863ab38c0f2f408ca8704517f4c1a0cde107c4，後續清除重複 zoom 說明：3297451cfdf6c3c664ffb5c12d2045456e1f179b。
+- IMPLEMENT_DETAIL.md：9ade24a31cc08749330fd9d72273e163be25585d、2253fd8bfe07117c4df7ea4ba9f28d3977a48be5、95ebb3e03f968ed9ee806ab17e23f2cd2f51609a。
+- SILK_REF.md：16558da03eb4c528cc26a4d8524251764b1f17a4、1c67734e7cba906afc61bef12e86b22d47cfdab1。
 - WORK_STATUS.md：37c085e26951355350b9f1f75c0404d0ab6f9e2f。
 - 本報告覆寫為本次結果。
 
