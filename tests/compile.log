@@ -3,6 +3,12 @@ $ make clean test
 rm -rf build dist
 mkdir -p build
 gcc -Isrc -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c -lm
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -static -static-libgcc -o build/shader_checker.exe tests/shader_checker.c -ld3dcompiler
+mkdir -p build/shader
+build/shader_checker.exe "shaders/solid.hlsl" solid_vs_main vs_5_0 "build/shader/solid_vs.cso"
+[shader_checker] compiled solid_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\solid_vs.cso; flags=0x00008800; bytes=1076
+build/shader_checker.exe "shaders/solid.hlsl" solid_ps_main ps_5_0 "build/shader/solid_ps.cso"
+[shader_checker] compiled solid_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\solid_ps.cso; flags=0x00008800; bytes=920
 ./build/math_test.exe
 math/profile/geometry/skirt tests passed: 2644053 assertions
 
@@ -11,6 +17,12 @@ $ ./scripts/build.sh debug
 rm -rf build dist
 mkdir -p build
 gcc -Isrc -std=c11 -O2 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c -lm
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -std=c11 -O2 -Wall -Wextra -Werror -Wstrict-prototypes -static -static-libgcc -o build/shader_checker.exe tests/shader_checker.c -ld3dcompiler
+mkdir -p build/shader
+build/shader_checker.exe "shaders/solid.hlsl" solid_vs_main vs_5_0 "build/shader/solid_vs.cso"
+[shader_checker] compiled solid_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\solid_vs.cso; flags=0x00008800; bytes=1076
+build/shader_checker.exe "shaders/solid.hlsl" solid_ps_main ps_5_0 "build/shader/solid_ps.cso"
+[shader_checker] compiled solid_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\solid_ps.cso; flags=0x00008800; bytes=920
 ./build/math_test.exe
 math/profile/geometry/skirt tests passed: 2644053 assertions
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
@@ -28,6 +40,20 @@ touch build/runtime_dirs
 rm -rf dist
 mkdir -p dist/shader dist/textures dist/tests
 cp build/silk_native.exe dist/silk_native.exe
+cp build/shader/solid_vs.cso build/shader/solid_ps.cso dist/shader/
+PE imports for build-time shader checker:
+        DLL Name: D3DCOMPILER_47.dll
+        DLL Name: KERNEL32.dll
+        DLL Name: api-ms-win-crt-environment-l1-1-0.dll
+        DLL Name: api-ms-win-crt-heap-l1-1-0.dll
+        DLL Name: api-ms-win-crt-locale-l1-1-0.dll
+        DLL Name: api-ms-win-crt-math-l1-1-0.dll
+        DLL Name: api-ms-win-crt-private-l1-1-0.dll
+        DLL Name: api-ms-win-crt-runtime-l1-1-0.dll
+        DLL Name: api-ms-win-crt-stdio-l1-1-0.dll
+        DLL Name: api-ms-win-crt-string-l1-1-0.dll
+        DLL Name: D3DCOMPILER_47.dll
+Build-time shader_checker imports D3DCompiler; the build host must provide it.
 PE imports for build/silk_native.exe:
         DLL Name: d3d11.dll
         DLL Name: dxgi.dll
@@ -43,12 +69,20 @@ PE imports for build/silk_native.exe:
         DLL Name: api-ms-win-crt-utility-l1-1-0.dll
         DLL Name: USER32.dll
 No MSYS2/MinGW runtime DLL imports detected.
+Application has no D3DCompiler runtime dependency.
+Build-time shader_checker is not packaged.
 
 David@DESKTOP-AOHQ633 UCRT64 /e/coding/D3D/silk
 $ ./scripts/build.sh release
 rm -rf build dist
 mkdir -p build
 gcc -Isrc -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c -lm
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -static -static-libgcc -o build/shader_checker.exe tests/shader_checker.c -ld3dcompiler
+mkdir -p build/shader
+build/shader_checker.exe "shaders/solid.hlsl" solid_vs_main vs_5_0 "build/shader/solid_vs.cso"
+[shader_checker] compiled solid_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\solid_vs.cso; flags=0x00008800; bytes=1076
+build/shader_checker.exe "shaders/solid.hlsl" solid_ps_main ps_5_0 "build/shader/solid_ps.cso"
+[shader_checker] compiled solid_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\solid_ps.cso; flags=0x00008800; bytes=920
 ./build/math_test.exe
 math/profile/geometry/skirt tests passed: 2644053 assertions
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
@@ -66,6 +100,20 @@ touch build/runtime_dirs
 rm -rf dist
 mkdir -p dist/shader dist/textures dist/tests
 cp build/silk_native.exe dist/silk_native.exe
+cp build/shader/solid_vs.cso build/shader/solid_ps.cso dist/shader/
+PE imports for build-time shader checker:
+        DLL Name: D3DCOMPILER_47.dll
+        DLL Name: KERNEL32.dll
+        DLL Name: api-ms-win-crt-environment-l1-1-0.dll
+        DLL Name: api-ms-win-crt-heap-l1-1-0.dll
+        DLL Name: api-ms-win-crt-locale-l1-1-0.dll
+        DLL Name: api-ms-win-crt-math-l1-1-0.dll
+        DLL Name: api-ms-win-crt-private-l1-1-0.dll
+        DLL Name: api-ms-win-crt-runtime-l1-1-0.dll
+        DLL Name: api-ms-win-crt-stdio-l1-1-0.dll
+        DLL Name: api-ms-win-crt-string-l1-1-0.dll
+        DLL Name: D3DCOMPILER_47.dll
+Build-time shader_checker imports D3DCompiler; the build host must provide it.
 PE imports for build/silk_native.exe:
         DLL Name: d3d11.dll
         DLL Name: dxgi.dll
@@ -81,6 +129,8 @@ PE imports for build/silk_native.exe:
         DLL Name: api-ms-win-crt-utility-l1-1-0.dll
         DLL Name: USER32.dll
 No MSYS2/MinGW runtime DLL imports detected.
+Application has no D3DCompiler runtime dependency.
+Build-time shader_checker is not packaged.
 
 David@DESKTOP-AOHQ633 UCRT64 /e/coding/D3D/silk
 $ ./scripts/build.sh clean
