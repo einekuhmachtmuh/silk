@@ -3,38 +3,29 @@
 日期：2026-12-18
 Repository：einekuhmachtmuh/silk
 Branch：native-d3d11-dev
-本次開工前 HEAD：f20272cc3e2230fd19b228354e9d95d354849d10
-本次程式最後提交：f95d6a983b203ac3ce44a1f589dcba3cb2ada1d7
 
-## 1. 工作基線
+## 1. 工作目標與閱讀範圍
 
-依 `docs/WORK_PROMPT.txt` 指定順序重新核對前次工作報告、完整 `docs/WORK_STATUS.md`、人工 `tests/debug.log`／`tests/compile.log`，再讀取 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、命名及 Markdown 規範、native geometry API／owner、既有 regression fixtures，以及本 branch `silk.html` 的 `modalBriefs` 實作。實際計畫檔名為 `docs/IMPLEMENT_PLAN.md`。
+本次是與程式實作無關的規範整理。依 `docs/WORK_PROMPT.txt` 要求，先讀取原工作提示、`docs/LAST_WORK_REPORT.md`、完整 `docs/WORK_STATUS.md`、`tests/debug.log`、`tests/compile.log`，再核對本次涉及的 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、`docs/NAMING_CONVENTIONS.md` 與 `docs/GITHUB_MARKDOWN_LATEX_RULES.txt`。
 
-開工時人工 `tests/compile.log` 記錄 `make clean test` 為 **365,243 assertions PASS**，且 Debug／Release build、package、PE import audit 與 clean 均成功；PE import audit 未發現 MSYS2／MinGW runtime DLL imports。人工 `tests/debug.log` 記錄 D3D11 Feature Level 11_1、667 frames 與正常 renderer／window shutdown。兩份 log 均早於本次完整 briefs mesh builder 及其新 regression test，只能作為修改前基線；本次未修改人工 logs。
+## 2. 核對結果
 
-## 2. 程式實作
+- **侵略性優化：已明確規定。** 原 `WORK_PROMPT.txt`「效能與等價性」已要求侵略性優化，且每項優化必須交代資料依賴、同步、精度、記憶體與視覺效果，並經 CPU reference／逐 fixed-step 數值對照、GPU timestamp、CPU timing 及畫面比對驗證。
+- **先消除重複工作：已有規定。** `IMPLEMENT_PLAN.md` §8.2 將候選優化排序為先消除重複工作，再處理可證明獨立的工作，最後才改變 solver ownership／演算法；且要求以 end-to-end profiling 找出瓶頸。
+- **程式碼邏輯與去冗餘：只有局部規定，缺少通用要求。** `IMPLEMENT_DETAIL.md` 已限制特定路徑不要重複建立 D3D resources、不要重複 flush、不要把不同互動狀態混用，也有共享 geometry helper 與 ownership 的局部契約；`NAMING_CONVENTIONS.md` 規範命名、ABI 與模組邊界。但這些文件沒有明確要求所有新增／修改程式碼都維持連貫、清晰、可追蹤的控制流程與資料流，並普遍避免重複實作、計算、狀態及不必要間接層。`WORK_STATUS.md` 是累積的工作歷史，不是此類規範的適當存放位置。
 
-- `src/geometry.h`：新增 `SILK_GEOMETRY_BRIEFS_PANEL_ROWS=64` 與公開 API `silk_geometry_build_briefs_mesh`。API 要求來源 profile／course map、左右 skin charts、pelvic saddle 為相符 owners；destination 必須空／已 destroy，成功回傳獨立 `SilkGeometryMesh.side=0` owner。
-- `src/geometry.c`：將原 public `silk_geometry_sample_briefs_surface` 保留為 panel-angle API，底層改由 private evaluator 支援 builder 對 under-seat arc 的取樣。新增完整 mesh builder 及其 helpers：左右各 64 height intervals 的 fitted panels、252 angular intervals、pelvic-saddle sew rows、under-seat bridge、waist／leg turned-edge bindings、UV／indices、area-weighted normals、join blending、panel spatial normal smoothing 與 bounds。配置寫入 temporary mesh；輸入、索引、finite values 與 bounds 驗證成功後才交付 caller，失敗路徑釋放 partial allocations 並保留 caller output。
-- Tessellation：HTML landmark 為 JavaScript decimal，而 native tables 是 float。靜態核對發現直接 float ratio 會多算 source interval；全域 epsilon 又會低估其他非整數 interval。最終實作先還原來源角度兩位、小數高度三位，再使用 double division／`ceil`；逐段計算結果為 252 angular intervals，與 HTML 來源及 regression fixture 一致。這僅是靜態數值比對，不是執行測試。
+## 3. 文件修改
 
-## 3. Regression tests 與文件
+選擇 `docs/WORK_PROMPT.txt`「效能與等價性」內原有的侵略性優化條款作為合併位置。將其擴充為一條完整規則：所有新增或修改的程式碼以侵略性優化為目標，同時要求控制流程、資料流及 ownership 邏輯連貫、清晰、可追蹤；避免不必要的重複實作、重複計算、重複狀態、無效資料搬移／配置及多餘間接層。對相同語意、依賴與生命週期的邏輯優先共用實作；不得為形式 DRY 合併具有不同 ownership、同步／依賴順序或效能特性的路徑；若因 specialization 保留重複，須說明依據並驗證效益。原本每項優化必須說明風險並以 reference／量測驗證的要求完整保留。
 
-- `tests/math_test.c`：新增並登錄 `silk_test_geometry_briefs_mesh`。檢查 owner／side、panel fitting reference、UV step、兩側 panel／join indices、deterministic repeated build、finite position／normal／UV、normal length、bounds、index ranges、invalid inputs、occupied destination 與 failure preservation。Static audit 亦修正 binding route 的生成順序，並分離單側 panel index count 與兩側 panels 的 seam 起始 offset，分別驗證右側 panel winding 及第一條 saddle-join faces。
-- `docs/IMPLEMENT_DETAIL.md`：更新 §3.5 的 evaluator／builder 實作狀態與 §3.9.5 的 scene／consumer 邊界。
-- `docs/IMPLEMENT_PLAN.md`：更新 Stage 2 與 §13，區分已存在的 builder source 和仍待 UCRT 實測的驗收狀態。
-- `docs/SILK_REF.md`：更新 §12.2 API／source quick index、builder source range 與 test baseline 狀態。
-- `docs/WORK_STATUS.md`：追加本次 work log，保留此前歷史。
-- `docs/LAST_WORK_REPORT.md`：以本報告完整取代前次報告。
+沒有再將同一規則複製到 `IMPLEMENT_PLAN.md` 或 `IMPLEMENT_DETAIL.md`：前者負責系統層級優化順序及採納條件，後者負責函式級資料依賴／ownership／同步契約；重複貼入會產生多份需同步維護的政策文本。
 
-## 4. 驗證限制
+## 4. 驗證與未執行事項
 
-本環境可透過 GitHub connector 讀寫 repository，但沒有本機 checkout；嘗試取得 GitHub checkout 時，container DNS 無法解析 `github.com`。亦沒有 MSYS2 UCRT64、Windows D3D11 runtime 或可用的本機 Windows build host。因此本次未執行 GCC／Clang、`make clean test`、`scripts/build.sh debug`／`release`／`clean`、PE import audit、ASan／UBSan 或 D3D11 runtime／畫面檢查。**365,243 assertions、Debug／Release build 與 667-frame runtime 都是本次 builder 加入前的人工基線，不是本次新 code／fixtures 的 PASS 結果。**沒有新 runtime log、畫面驗收或 benchmark。
+已使用 GitHub Contents API 以當前 blob SHA 更新文件；本報告與 `WORK_STATUS.md` 亦依工作提示更新。完成後應回讀 `WORK_PROMPT.txt`、`WORK_STATUS.md` 與本報告，確認規則只出現於上位提示的合併位置，歷史紀錄保留。
 
-本次沒有修改 `tests/compile.log`／`tests/debug.log`、`silk.html`、Makefile、build script、renderer、HLSL／shader、CSO 或 textures；沒有將 `native-d3d11-foundation` 的 C／HLSL 實作大段複製至 dev branch，也沒有進行 shader optimization。
+本次未修改 C／HLSL、tests、Makefile、build scripts、shader guide 或人工 `tests/compile.log`／`tests/debug.log`；未執行編譯、測試、shader compile、D3D11 runtime 或效能 benchmark。這些不是本次文件任務的驗收項目，亦沒有產生新的程式測試結果。
 
-## 5. 尚未完成與下一步
+## 5. 最終結論
 
-`silk_geometry_build_briefs_mesh` 已有 source 與 regression test，但尚未經 UCRT compile／test 驗收，也尚未接入 scene、renderer、picking 或 `dressHull` liner construction。Skirt hull/rest geometry、colliders、scene completeness、整體 Stage 2、renderer 與 runtime image parity 仍待實作／驗收。
-
-下一步先在目標 MSYS2 UCRT64 執行 `make clean test`、`scripts/build.sh debug`、`scripts/build.sh release`、`scripts/build.sh clean` 與 PE import audit；只有實際通過後，才能把新 builder／fixtures 標記為 PASS，再依既定 DAG 接入 scene 與下游 consumers。
+閱讀後可以確認：專案原本已要求侵略性優化，但對「邏輯連貫、清晰，以及普遍避免不必要的重複與冗餘」只有分散的局部限制，尚不足以構成對所有程式碼均適用的明文原則。已在 `WORK_PROMPT.txt` 既有優化條款內完成合併，避免新增平行章節或在 Plan／Detail 重複維護同一政策。
