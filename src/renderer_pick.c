@@ -432,7 +432,7 @@ int silk_renderer_pick_surface(
 {
 	SilkRendererPickRay ray;
 	SilkRendererPick candidate = {0};
-	double best_distance = 25.0;
+	double best_distance = (double)SILK_CAMERA_RENDER_FAR_PLANE;
 
 	if (scene == NULL || !scene->initialized || result == NULL ||
 		!isfinite(pointer_x_pixels) ||
