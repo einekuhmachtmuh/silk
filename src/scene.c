@@ -4,6 +4,7 @@
 #include <string.h>
 
 #define SILK_SCENE_SIDE_COUNT 2u
+#define SILK_SCENE_LEG_SKIN_INDEX_COUNT 102528u
 #define SILK_SCENE_VECTOR_WEIGHT_TOLERANCE 1.0e-4
 
 static int silk_scene_is_finite_float(float value)
@@ -307,6 +308,34 @@ static int silk_scene_validate_rise_graph(
 	return 1;
 }
 
+
+static int silk_scene_validate_skirt_hull(const SilkSkirtCollisionHull *hull)
+{
+	size_t sample_index;
+
+	if (hull == NULL ||
+		hull->initialized != 1 ||
+		hull->radii == NULL ||
+		hull->hanging == NULL ||
+		hull->contact == NULL ||
+		hull->sample_count != (size_t)SILK_SKIRT_HULL_SAMPLE_COUNT ||
+		!isfinite(hull->center_z))
+		return 0;
+
+	for (sample_index = 0u; sample_index < hull->sample_count; ++sample_index)
+	{
+		if (!silk_scene_is_finite_float(hull->radii[sample_index]) ||
+			!silk_scene_is_finite_float(hull->hanging[sample_index]) ||
+			!silk_scene_is_finite_float(hull->contact[sample_index]) ||
+			hull->radii[sample_index] < 0.0f ||
+			hull->hanging[sample_index] < 0.0f ||
+			hull->contact[sample_index] < 0.0f)
+			return 0;
+	}
+
+	return 1;
+}
+
 static int silk_scene_validate_skirt_rest_geometry(
 	const SilkSkirtRestGeometry *geometry)
 {
@@ -441,7 +470,7 @@ static int silk_scene_validate_skirt_simulation(
 			(size_t)simulation->edge_nodes[edge_index * 2u + 1u] >= node_count ||
 			!silk_scene_is_finite_float(simulation->edge_rest_lengths[edge_index]) ||
 			!silk_scene_is_finite_float(simulation->edge_stiffness[edge_index]) ||
-			simulation->edge_rest_lengths[edge_index] <= 0.0f)
+			simulation->edge_rest_lengths[edge_index] < 0.0f)
 			return 0;
 	}
 
@@ -517,7 +546,8 @@ int silk_scene_validate_geometry(const SilkSceneGeometry *scene)
 
 	if (!silk_scene_validate_mesh(
 			&scene->leg_skin[0], -1,
-			(size_t)SILK_GEOMETRY_LEG_GRID_VERTEX_COUNT, 102528u) ||
+			(size_t)SILK_GEOMETRY_LEG_GRID_VERTEX_COUNT,
+			(size_t)SILK_SCENE_LEG_SKIN_INDEX_COUNT) ||
 		!silk_scene_validate_mesh(
 			&scene->leg_skin[1], 1,
 			(size_t)SILK_GEOMETRY_LEG_GRID_VERTEX_COUNT, 102528u) ||
@@ -529,12 +559,7 @@ int silk_scene_validate_geometry(const SilkSceneGeometry *scene)
 		!silk_scene_validate_mesh(&scene->briefs, 0, 2u, 3u))
 		return 0;
 
-	if (scene->skirt_hull.initialized != 1 ||
-		scene->skirt_hull.radii == NULL ||
-		scene->skirt_hull.hanging == NULL ||
-		scene->skirt_hull.contact == NULL ||
-		scene->skirt_hull.sample_count != (size_t)SILK_SKIRT_HULL_SAMPLE_COUNT ||
-		!isfinite(scene->skirt_hull.center_z))
+	if (!silk_scene_validate_skirt_hull(&scene->skirt_hull))
 		return 0;
 
 	if (!silk_scene_validate_skirt_rest_geometry(&scene->skirt_rest_geometry) ||
