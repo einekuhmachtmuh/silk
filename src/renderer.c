@@ -827,7 +827,7 @@ static void silk_renderer_build_debug_mvp(const SilkRenderer *renderer, float mv
 
 int silk_renderer_draw_frame(SilkRenderer *renderer)
 {
-	const FLOAT clear_color[4] = {0.018f, 0.020f, 0.024f, 1.0f};
+	const FLOAT clear_color[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 	const UINT vertex_stride = (UINT)sizeof(SilkRendererDebugVertex);
 	const UINT vertex_offset = 0u;
 	D3D11_VIEWPORT viewport;
