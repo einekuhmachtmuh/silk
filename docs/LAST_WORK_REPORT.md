@@ -45,7 +45,7 @@ Branch：`native-d3d11-dev`。本輪把既有 CPU `SilkSceneGeometry` 接到一�
 - Makefile 使用 FXC 以 `vs_5_0`／`ps_5_0` 編譯，輸出 `build/shader/solid_vs.cso`、`solid_ps.cso`；package 複製到執行檔旁 `dist/shader/`。
 - `scripts/build.sh debug|release` 搜尋 `fxc.exe`／`fxc`，亦允許透過 `FXC` 指定 executable path。FXC command path 在 Makefile recipe 中加引號以支援含空格路徑。
 - Runtime 解析 `shader/solid_vs.cso` 與 `solid_ps.cso` 的 absolute path，再以 CreateFile／GetFileSizeEx／ReadFile 載入；不讀取 HLSL source，也不在 runtime 呼叫 D3DCompile。
-- C 端以 `_Static_assert`／`offsetof` 檢查 diagnostic vertex stride、NORMAL offset、SilkVec3 size 及 80-byte constants layout。這還不是 Detail §7.5.1 要求的 shader reflection／manifest ABI gate。
+- C 端以 `_Static_assert`／`offsetof` 檢查 diagnostic vertex stride、NORMAL offset、SilkVec3 size、80-byte constants layout 與 `tint` offset=64。這還不是 Detail §7.5.1 要求的 shader reflection／manifest ABI gate。
 
 ## 主要修正與影響檢查
 
@@ -53,8 +53,10 @@ Branch：`native-d3d11-dev`。本輪把既有 CPU `SilkSceneGeometry` 接到一�
 - `b963d43af646d960f802ec93afd4a40d45ac6d6d`：建立 scene-to-static-diagnostic renderer 與 build-time shader path。
 - `c4592c6129d711a576c4c62788eb4ec1038d4e26`：修正成功 frame timer label、還原 PE import audit 原始 `libstdc++` regex、增加 C/HLSL layout assertions、改善 CSO file size/read failure reporting、處理 zero normal，並明確設定 stencil descriptor。
 - `24216eca94a23e59cb6a5605aa80d1fd6aff588a`：將 CSO path 解析成 absolute path、建立／綁定 explicit no-blend state、resize／cleanup 納入完整資源。
+- `447e854a6251724961f0c07b75b2a65273994e5c`：補入 `<math.h>` 並使用 `cosf`／`sinf`，使 fixed diagnostic camera 的 math calls 有明確 declarations。
+- `874180c093472617bbe369ab10e6a3c1bc86e9b1`：修正 PE audit 的 `libstdc++` regex escape、逐一初始化 8 個 opaque blend target descriptors，並補上 cbuffer `tint` offset=64 bytes 的 compile-time assertion。
 
-Impact review 檢查唯一 `silk_renderer_initialize` caller、app scene owner、scene build failure path、renderer partial-init rollback、11 組 GPU buffer ownership、constant-buffer／vertex layout、CSO runtime folder／package staging、resize target lifetime、renderer-before-scene cleanup，以及 Makefile PE import audit regex。未修改 CPU geometry／skirt algorithms、scene builders、test fixtures、HTML source 或 texture assets。
+Impact review 檢查唯一 `silk_renderer_initialize` caller、app scene owner、scene build failure path、renderer partial-init rollback、11 組 GPU buffer ownership、constant-buffer／vertex layout、CSO runtime folder／package staging、resize target lifetime、renderer-before-scene cleanup，以及 Makefile PE import audit regex（最終 pattern 已逐字核對為 `libstdc\\+\\+` 的 source representation，即實際 grep pattern `libstdc\+\+`）。未修改 CPU geometry／skirt algorithms、scene builders、test fixtures、HTML source 或 texture assets。
 
 ## 文件同步
 

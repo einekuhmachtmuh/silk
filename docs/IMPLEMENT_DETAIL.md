@@ -764,7 +764,7 @@ C/HLSL 共用結構須以 offsetof、sizeof、_Static_assert 與 reflection 結�
 
 `shaders/solid.hlsl` 提供 `solid_vs_main`／`solid_ps_main`，由 build-time `FXC` 以 `vs_5_0`／`ps_5_0` 編譯成 `build/shader/solid_vs.cso`、`solid_ps.cso`；package 將 CSO 放到執行檔旁單數目錄 `shader/`。Runtime 先由 `GetFullPathNameW` 解析 exe-directory-relative CSO 路徑，再以 Win32 file API 完整讀取 bytecode 並建立 VS／PS；runtime 不載入 HLSL、不呼叫 D3DCompile。`scripts/build.sh debug|release` 需要 Windows SDK `fxc.exe`，可從 PATH 尋找或以 `FXC` 指定可執行檔路徑；Makefile 對 FXC command path 加引號以支援含空格路徑。
 
-C/HLSL preliminary layout checks 為：`SilkVec3` 12 bytes、diagnostic vertex 24 bytes、NORMAL offset 12 bytes，以及 constant buffer 80 bytes；均以 `_Static_assert`／`offsetof` 編譯期檢查。這些 assertion 只覆核目前這個簡單 diagnostic ABI，尚未建立 shader manifest、D3DReflect input／constant-buffer reflection 或正式 ABI version gate；不得把它們視為 §7.5.1 的完整 ABI 驗收。
+C/HLSL preliminary layout checks 為：`SilkVec3` 12 bytes、diagnostic vertex 24 bytes、NORMAL offset 12 bytes、constant buffer 80 bytes，以及其中 `tint` offset 64 bytes；均以 `_Static_assert`／`offsetof` 編譯期檢查。這些 assertion 只覆核目前這個簡單 diagnostic ABI，尚未建立 shader manifest、D3DReflect input／constant-buffer reflection 或正式 ABI version gate；不得把它們視為 §7.5.1 的完整 ABI 驗收。
 
 Diagnostic pass 使用暫時固定 orthographic camera（view height 3.96、camera distance 7、pitch 0.01、focus Y 2.36）及單一方向光 Lambert tint。Pipeline 明確綁定 no-cull rasterizer、opaque/no-blend state、LESS_EQUAL depth test、depth write enabled 的 depth-stencil state，與 D24_UNORM_S8_UINT DSV。Resize 時先 ClearState/unbind 並釋放 RTV／DSV／depth texture，ResizeBuffers 後重建；任一初始化階段失敗會由 renderer destroy 逆序回收已建立 COM objects。此 fixed camera 只是初始取景近似，不是 camera subsystem。
 
