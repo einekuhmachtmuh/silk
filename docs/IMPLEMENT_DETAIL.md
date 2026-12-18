@@ -630,14 +630,23 @@ Native CPU owner（2026-12-18）：
 
 目前實際 API 位於 `src/camera.h`／`src/camera.c`：
 
-- `SilkCamera.orientation` 保存 normalized `SilkQuaternion`；`focus`、`right`、`up`、`forward`、`distance` 與 `orthographic_height` 是目前 camera state。basis 由 quaternion 將 local +X／+Y／−Z 旋轉後正規化取得，不用 world-up × forward 重建 right。
-- `silk_camera_initialize` 設定 focus=(0,2.36,0)、distance=7、orthographic_height=3.96，再套用初始 pitch=0.01 rad；這保留目前診斷構圖的初值。
+- `SilkCamera.orientation` 保存 normalized `SilkQuaternion`；`focus`、`right`、`up`、`forward`、`distance`、`overview_height` 與 `zoom_factor` 是目前 camera state。當前 orthographic view height 為 `overview_height / zoom_factor`。basis 由 quaternion 將 local +X／+Y／−Z 旋轉後正規化取得，不用 world-up × forward 重建 right。
+- `silk_camera_initialize` 設定 focus=(0,2.36,0)、distance=7、overview_height=3.96、zoom_factor=1，再套用初始 pitch=0.01 rad；這保留目前診斷構圖的初值。
 - `silk_camera_rotate(camera, delta_yaw, delta_pitch)` 先以 world +Y 的 yaw quaternion pre-multiply 現有 orientation，再以 local +X 的 pitch quaternion post-multiply；程式以負 pitch angle 對應目前畫面 y-down input 的方向。每次乘法後 normalize，並以 temporary candidate 計算 basis；任何非有限／退化輸入失敗時不改寫 caller state。沒有 pitch clamp，也沒有把 pitch 摺回 Euler 範圍。
-- `silk_camera_build_orthographic_mvp` 以 camera eye = focus − forward × distance 建立 view matrix，再乘 D3D orthographic projection（depth range [0,1]）。矩陣採 row-vector 組合，符合 `solid.hlsl` 的 `row_major` constant buffer 與 `mul(float4(position,1),mvp)`。near/far、aspect、distance、view height 及輸出值均先檢查有限性／正值；失敗不部分覆寫輸出。
+- `silk_camera_build_orthographic_mvp` 以 camera eye = focus − forward × distance 建立 view matrix，再乘 D3D orthographic projection（depth range [0,1]）。矩陣採 row-vector 組合，符合 `solid.hlsl` 的 `row_major` constant buffer 與 `mul(float4(position,1),mvp)`。near/far、aspect、distance、overview height、zoom factor 及輸出值均先檢查有限性／正值與倍率範圍；失敗不部分覆寫輸出。
 
 ### 6.2 `silk_camera_pan`
 
-輸入 pointer delta（pixel）、viewport height（pixel）及目前 `SilkCamera`。令 orthographic world height 為 H、viewport pixel height 為 P，scale = H/P。focus 位移為 `−dx × scale × right + dy × scale × up`，使診斷物件的視覺平移方向跟隨滑鼠拖曳；相機 orientation 與 eye-focus distance 不變。更新先在 double precision 計算及檢查，再一次性提交 focus。回歸測試檢查 right/up 分量、orientation/distance 不變及無效 viewport rejection。若日後變更 input sign，須同時更新測試與實機控制驗收。
+輸入 pointer delta（pixel）、viewport height（pixel）及目前 `SilkCamera`。令 orthographic world height 為 H、viewport pixel height 為 P，scale = H/P。此處 H 是 `overview_height / zoom_factor`，P 是 viewport pixel height。focus 位移為 `−dx × scale × right + dy × scale × up`，使診斷物件的視覺平移方向跟隨滑鼠拖曳；相機 orientation 與 eye-focus distance 不變。更新先在 double precision 計算及檢查，再一次性提交 focus。回歸測試檢查 right/up 分量、orientation/distance 不變及無效 viewport rejection。若日後變更 input sign，須同時更新測試與實機控制驗收。
+
+### 6.2.1 `silk_camera_zoom_at`／`WM_MOUSEWHEEL`
+
+- WndProc 取得 Win32 signed `zDelta`、screen pointer 與 client viewport；只有 pointer 位於 client area 且 camera gesture 為 `NONE` 時才縮放。WndProc 僅更新 camera state，不建立資源或呼叫 D3D draw。
+- `zoom_factor` 初始為 1，限制在 [1,8]；每次輸入先限制於 ±500，再按 `zoom_factor' = clamp(zoom_factor × exp(zDelta × 0.0019), 1, 8)` 更新。正的 Win32 wheel delta 放大，負值縮小。
+- `H = overview_height / zoom_factor`。以 client pointer 相對 viewport 中心的 right/up 偏移，在舊 H 下求 view-plane anchor，再移動 focus，使新 H 下同一 anchor 留在相同 pointer 座標。運算以 double intermediate、finite/range checks 及 candidate state 完成後一次提交。
+- zoom 不改變 orientation 或 `distance`；`distance=7` 是 eye-focus 半徑，orthographic 縮放由 projection span 控制。pan 的 H/P 亦使用縮放後的 H，MVP 使用同一 H。
+- 原始 HTML 的 `zoomAnchor` 會優先 raycast 可檢視物件；目前 native picker 尚不存在，故這一階段只錨定穿過 camera focus 的 view plane。這是明確的暫時近似，不能宣稱與 HTML 的 scene-hit anchor 完全等價。
+- CPU regression 應檢查 anchor 不漂移、zoom 上下限、wheel 方向、distance／orientation 不變及 invalid input transactionality；新加入的 zoom regression 尚待目標 UCRT64 重跑。
 
 ### 6.3 `silk_renderer_pick_surface`（尚未實作）
 
@@ -645,7 +654,7 @@ Orthographic ray origin 應由 camera eye 加上 screen-right/up 的 pixel offse
 
 ### 6.4 Win32 pointer state 與正式 `silk_input_process_pointer` 契約
 
-目前 `src/win32_app.c` 的 WndProc 處理 `WM_LBUTTONDOWN/UP`、`WM_RBUTTONDOWN/UP`、`WM_MOUSEMOVE`、`WM_CAPTURECHANGED`、`WM_CANCELMODE`、`WM_KILLFOCUS` 及 application deactivation。`SilkApp` 持有單一 mutually exclusive gesture enum 與 pointer pixel position；左鍵暫時選擇 orbit，右鍵選擇 pan，取得 mouse capture 後才處理 move。capture 被其他視窗取走、按鍵放開、cancel、focus loss、deactivation、close／destroy 都會清除 gesture 並適時釋放 capture；context menu 被抑制，Escape 傳送 `WM_CLOSE`。WndProc 只更新 input/camera state，不建立 mesh、不執行 solver、不直接提交 D3D draw。
+目前 `src/win32_app.c` 的 WndProc 處理 `WM_LBUTTONDOWN/UP`、`WM_RBUTTONDOWN/UP`、`WM_MOUSEMOVE`、`WM_MOUSEWHEEL`、`WM_CAPTURECHANGED`、`WM_CANCELMODE`、`WM_KILLFOCUS` 及 application deactivation。`SilkApp` 持有單一 mutually exclusive gesture enum 與 pointer pixel position；左鍵暫時選擇 orbit，右鍵選擇 pan，滾輪在沒有 active gesture 時做游標錨定 orthographic zoom；取得 mouse capture 後才處理 drag move。capture 被其他視窗取走、按鍵放開、cancel、focus loss、deactivation、close／destroy 都會清除 gesture 並適時釋放 capture；context menu 被抑制，Escape 傳送 `WM_CLOSE`。WndProc 只更新 input/camera state，不建立 mesh、不執行 solver、不直接提交 D3D draw。
 
 **重要限制：**因 nearest-hit picker 尚不存在，目前左鍵不論按在模型或背景都會旋轉；尚不能以左鍵拖拉褲襪，亦未實現「非 hosiery 前景 hit 必須 BLOCKED、只有 no-hit 才 orbit」。右鍵 pan 已接通。正式整合時，Win32 event 僅記錄 pointer/capture state，之後由 app update 呼叫 `silk_input_process_pointer`／`silk_renderer_pick_surface`，再於合適的 owner 更新 patch／release state；不可把物理或 draw 工作搬進 WndProc。
 
