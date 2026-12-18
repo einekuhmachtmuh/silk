@@ -811,7 +811,7 @@ Stocking VS 負責讀取 current particle/position、normal/stitch、rest wale�
 
 Skin PS 保留 skin layer inputs、micro-normal/roughness、body light、cavity/contact 及 §7.9 yarn shadow；skirt PS 保留 flannel、ribbon/selvage/groove、pile grazing；pile pass 以來源 0.0048 model-unit normal offset 與 wool channels 控制 fibre silhouette。不能將 skin, stocking, skirt 三種 shading 合併成單一 generic Blinn-Phong shader 後宣稱等價。
 
-120D 的來源 coverage 是視覺 heuristic，不是物理校準結果。HOSIERY_DENIER_AND_RENDERING §6 描述 foundation branch 的舊 native shader 問題，不是本 branch 的 C/HLSL audit；其 §7 建議的新材料模型全部是候選研究方向。先實作 HTML shader baseline，再依該文件 Phase 0 建立同光源／相機／尺度的比較；只有取得產品材料資料與參考量測後，才評估 §7 的 layered BSDF、pore/transmittance separation 或 multi-scale aggregation。
+120D 的來源 coverage 是視覺 heuristic，不是物理校準結果。HOSIERY_DENIER_AND_RENDERING §6 描述 foundation branch 的舊 native shader 問題，不是本 branch 的 C/HLSL audit；其 §7 建議的新材料模型全部是候選研究方向。該研究文件 §6.10 新增 Laplanche et al. (2014) 五款黑色 class II compression stockings 的穿著式色度測量：這可支援未來黑色樣本的反射外觀比較 protocol，但 T_v 是黑／白背條的相對 CIE L* 比值，不是光譜透射率，也不是本專案 120D 的 shader alpha／coverage。先實作 HTML shader baseline，再依該文件 Phase 0 建立同光源／相機／尺度的比較；只有取得目標產品的材料資料與受控光學量測後，才評估 §7 的 layered BSDF、pore/transmittance separation 或 multi-scale aggregation。
 
 
 #### 7.10.1 Stocking coverage、stretch retention 與 yarn relief 數學
