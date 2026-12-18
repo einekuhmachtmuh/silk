@@ -22,8 +22,9 @@
 ## 材料研究決策
 
 - 固定需求仍是黑色 120D、elastic 65、HTML 預設短裙。Denier 是 yarn linear density；HTML 的 `0.246 + 0.0060 × 120 = 0.966` 是 source shader visual heuristic，不是實測 coverage／opacity／transmission。
-- 新增 Laplanche et al. (2014) 黑色 hosiery 研究：五款 class II polyamide/elastane compression stockings，提供 yarn／inlay count、needle count、伸長及 black/white backing 的 D65 反射色度比較。它是壓力襪樣本而非 120D fashion tights；`T_v=L_b^*/L_w^*` 是相對 CIE L* 反射比值，不是 spectral transmittance、BTDF、porosity 或 shader alpha。研究及 peer-review policy 已列入 HOSIERY_DENIER_AND_RENDERING §6.10／References [22]。
-- 目前仍無可支持黑色 120D 褲襪精確 IOR、DPF、fibre diameter、roughness、孔隙率或 transmission 的直接量測；不得把其他 50D–80D nude hosiery、class II compression hosiery 或一般 knitted fabric 數值直接外插。
+- Laplanche et al. (2014) 研究五款黑色 class II polyamide/elastane compression stockings，提供 yarn／inlay count、needle count、伸長及 black/white backing 的 D65 反射色度比較。它是壓力襪而非 120D fashion tights；`T_v=L_b^*/L_w^*` 是相對 CIE L* 反射比值，不是 spectral transmittance、BTDF、porosity 或 shader alpha。
+- Lozo et al. (2022) 研究醫療壓力褲襪的 52／232 dtex ground／inlaid yarn、stretch mechanics 與 120／700 dtex high-compression construction；論文未報告能作為黑色光學校準的數據。120 dtex = 108 denier，不能誤當 120D。本兩篇研究及期刊 peer-review policy 已列入 HOSIERY_DENIER_AND_RENDERING §§6.10–6.11／References [22]–[23]。
+- 目前仍無可支持黑色 120D 褲襪精確 IOR、DPF、fibre diameter、roughness、孔隙率或 transmission 的直接量測；不得把醫療壓力襪、50D–80D nude hosiery 或一般 knitted fabric 數值直接外插。
 
 ## 後續工作順序
 
