@@ -71,7 +71,7 @@ $$b=0.246+0.0060d$$
 
 Denier 是紗線線密度：120D = 13.333 tex = 133.333 dtex；它不是布料厚度、透明率、孔隙率、紗線直徑或單位面積覆蓋率。從 120D 無法單獨推導 DPF、filament count、纖維截面、針織密度或放鬆／伸長後的透射率。HTML 的 base = 0.246 + 0.0060 * denier 在 120D 得到 0.966，必須視為原始 shader 的 empirical visual coverage term，而非實測物理量。後續任何 material model 改動，先保持 HTML baseline 可重現，再以實際 120D 樣本、紗線 COA、顯微影像及受控光學照片校準；沒有資料時，把參數標成 uncalibrated，不可填入貌似精確的 IOR、roughness、孔隙率或 fiber diameter。
 
-HOSIERY_DENIER_AND_RENDERING.md 專門記錄材料定義、公開研究、校準資料缺口與可考慮的 rendering research。Plan 只規定本專案應採取的決策順序，詳細研究不在本文件重複。foundation 研究文件頂端的 50D temporary runtime override 僅是來源 branch 的歷史比較設定；本 branch 仍固定 120D。
+HOSIERY_DENIER_AND_RENDERING.md 專門記錄材料定義、公開研究、校準資料缺口與可考慮的 rendering research。其 §6.10 新增五款黑色 class II compression stockings 的穿著式反射色度測量方法，但該 T_v 是黑／白背條的相對 CIE L* 指標，不是光譜透射率，也不是本專案 120D 的參數。Plan 只規定本專案應採取的決策順序，詳細研究不在本文件重複。foundation 研究文件頂端的 50D temporary runtime override 僅是來源 branch 的歷史比較設定；本 branch 仍固定 120D。
 
 ## 5. 系統架構
 
@@ -352,7 +352,7 @@ foundation branch 的舊 native frame 曾先更新 CPU skirt，再於 renderer d
 最低測試場景：
 
 - Math/profile／geometry scalar：20 個 leg landmarks、14 個 torso sections、12 個 thighArch landmarks、adductorWidth 的 cosine rail selection／medial interpolation、thighSurface 的左右側與 pelvis blend fixtures、257-entry archOffsets 的 contour／端點取樣、derived torso top、profile owner copy、Hermite interpolation 與 endpoint clamp；torsoSection、legCenter、halfDepth、pelvicSurface、halfPelvis 的左右側／anterior-posterior／closure fixtures。 Hosiery UV course mapping 另測左右 legAzimuth、saddle course offset、rise top height 與 invalid-input output preservation。
- - 幾何：左右 leg skin chart（18,189 vertices／102,528 indices per side）、source winding、side-specific saddle omission、UV／normal seam、bounds 與 zero-normal vertices；hosiery chart／八條 rise bridge、共享 pelvic saddle、rise graph、briefs evaluator／完整 mesh builder，以及 skirt collision-hull owner 均有 regression fixtures。silk_scene_validate_stocking 另須拒絕非 finite 或非 unit-or-zero 的 rest normal／rest wale、超出 [0,1] 的 UV 及負 stretch；silk_test_scene_geometry_owner 已新增四類 malformed-input assertions，但尚未執行。silk_test_skirt_collision_hull 另檢查 skirt simulation owner、3,078 nodes、20,736 constraints、calm-pose repeatability、wind／stocking wake、reset 與 destroy。
+- 幾何：左右 leg skin chart（18,189 vertices／102,528 indices per side）、source winding、side-specific saddle omission、UV／normal seam、bounds 與 zero-normal vertices；hosiery chart／八條 rise bridge、共享 pelvic saddle、rise graph、briefs evaluator／完整 mesh builder，以及 skirt collision-hull owner 均有 regression fixtures。silk_scene_validate_stocking 另須拒絕非 finite 或非 unit-or-zero 的 rest normal／rest wale、超出 [0,1] 的 UV 及負 stretch；silk_test_scene_geometry_owner 已新增四類 malformed-input assertions，但尚未執行。silk_test_skirt_collision_hull 另檢查 skirt simulation owner、3,078 nodes、20,736 constraints、calm-pose repeatability、wind／stocking wake、reset 與 destroy。
 - 拾取：前景 body/briefs 遮擋、絲襪各區段、兩腿、極端 yaw/pitch、視窗縮放後 ray mapping。
 - 拉伸：普通 leg patch、跨 rise stitch patch、四周鄰接、own/peer radial collision、五種 face interior samples、release settling、超過原 tear threshold 的 bounded no-tear policy；確認 pointer 保持 active，沒有 tear/release side effect。
 - Pose：在相同 pull trajectory 下比較 onset、reflex response、反側 leg follow、body balance、collider row center、skin/cloth vertices、normals/bounds；確認移除 tear pulse 不會移除非破損 pose response。
