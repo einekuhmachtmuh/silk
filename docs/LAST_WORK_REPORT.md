@@ -7,11 +7,13 @@ Camera implementation source commits：
 - e09edf8c2883a165a6aa829be3cfa040b8a53946 — MVP regression expectation／Win32 formatting follow-up。
 - 910da16394df8f11bbca4f6e7ae7e3174051270a — 移除修正過程中建立的暫存根目錄 duplicate source。
 - c4644f5bec671c2f75952604082a271a1aa91bc3 — 修正實際 src/win32_app.c 格式。
+- 976bfee78fda4b761af373b756e15f91bc9520a3 — 為 Win32 WndProc 加入統一 DefWindowProcW fallback。
 文件更新 commits：
 - 39684c13deed2ff73df214fa95ad0a4744c0ae15 — IMPLEMENT_PLAN／IMPLEMENT_DETAIL。
 - 10b963828818ace306d70aaae0b8b9ff12d93bb0 — SILK_REF。
 - 0dcc84ef650f15f4144a0a90f70050fc20f6a386 — hosiery SI units／research。
 - 760cf82584ce9caf7e9b997b6a5abe4abbb343f4 — SILK_REF screenshot／camera status cleanup。
+- a4ede3d2341ec50eb762929ab2f895c703ab3d0b — 補入 pantyhose covering-level sheerness 證據，並把 120D SI 輸入閘門寫入 HOSIERY／IMPLEMENT_PLAN／IMPLEMENT_DETAIL。
 
 ## 1. 工作範圍與依據
 
@@ -83,6 +85,8 @@ Camera implementation source commits：
   https://doi.org/10.1177/004051759806801208
 - Cherradi, Y., Kebir, H., Boukhriss, A., Ennamiri, H., & Benyoucef, M. (2022), *Mechanical behaviour of 3D monofilament knitted fabrics: Modeling, simulation and validation*, Journal of Industrial Textiles, 51(4S), 5774S–5793S, DOI 10.1177/15280837221091578。研究以 nonlinear 3D beam 表示 yarn，實驗建立紗線機械參數與 loop geometry，並以 wale-wise tensile data 驗證；只取模型化／驗證方法，不移植 engineering 3D knit 的數值到 fashion hosiery。  
   https://doi.org/10.1177/15280837221091578
+- Ishizawa, H., Wakako, L., Kanai, H., Shinohara, K., Nishimatsu, T., Shirai, H., Matsumoto, Y., & Morooka, H. (2004), *Control of Sheerness in Pantyhose Fabric*, Journal of Textile Engineering 50(1), 12–16, DOI 10.4188/jte.50.12。J-STAGE 核對完整作者、題名、摘要與卷頁；Toyama University researcher record 標示為 peer-reviewed journal article。摘要指出 single-covered yarn covering level 會改變 sheerness，並以 knee-to-ankle lightness-difference mean／standard deviation 評估視覺印象。網址：https://doi.org/10.4188/jte.50.12 及 https://u-toyama.elsevierpure.com/en/publications/control-of-sheerness-in-pantyhose-fabric/
+- ISO 1144:2016, *Textiles — Universal system for designating linear density (Tex System)*。ISO 官方頁面確認 2021 review 後仍為 current，網址：https://www.iso.org/standard/70774.html
 - Journal of Industrial Textiles 官方 peer-review 政策確認 peer-reviewed、double-anonymized review：  
   https://journals.sagepub.com/author-instructions/jit
 
@@ -94,14 +98,16 @@ Camera implementation source commits：
 - IMPLEMENT_PLAN.md：更新 camera/input 實作狀態、stage 2／3A／3B／4 evidence 及 call-flow。
 - IMPLEMENT_DETAIL.md：新增實際 camera API／quaternion／matrix／pan／Win32 input 契約，分清 picker target 與目前缺口；更新 diagnostic renderer、log、screenshot evidence。
 - SILK_REF.md：修正錯誤的 ±89.9° pitch clamp 與已實作透明 far/near／two-pass 描述；加入 source API 對照索引；把 foundation-only renderer code 標成歷史比較，並更新 debug6/release6 及 camera status。
-- HOSIERY_DENIER_AND_RENDERING.md：加入 SI kg/m 換算、分辨 yarn-level mass line density 與 shell areal density，補入褲襪 loop geometry／knit mechanics peer-reviewed studies。
+- HOSIERY_DENIER_AND_RENDERING.md：加入 SI kg/m 換算、分辨 yarn-level mass line density 與 shell areal density，補入褲襪 loop geometry／knit mechanics peer-reviewed studies，及 Ishizawa et al. (2004) 的 pantyhose covering-level／sheerness 研究與 ISO 1144:2016 Tex System 標準。
+- IMPLEMENT_PLAN.md：新增 120D → SI 線密度與 shell 面密度區分，並加入 hosiery 物理／光學 input gate。
+- IMPLEMENT_DETAIL.md：新增 yarn metadata、紗線／針織幾何、appearance metrics、transmission measurements 及 renderer calibration gate；明確標示不是目前已有 shader 或實物數值。
 - WORK_STATUS.md：更新實作、驗證邊界、材料決策及後續順序。
 - LAST_WORK_REPORT.md：覆寫成本輪完整結果；未改寫使用者提供的 tests/compile.log、tests/debug.log 或既有 screenshots。
 
 影響檢查：
 - renderer draw signature 的 call site（src/main.c）已更新；Makefile app/test source lists 已更新。
 - camera state 不新增 heap／COM resource owner；Renderer 只借用 caller-owned camera state。沒有新增 COM cleanup order。
-- Win32 gesture cleanup 涵蓋 button up、capture change、cancel mode、focus loss、app deactivation、close/destroy。
+- Win32 gesture cleanup 涵蓋 button up、capture change、cancel mode、focus loss、app deactivation、close/destroy；WndProc 的所有未處理／break 分支現在都有 `DefWindowProcW` fallback，不再存在非 void control path 落出 switch 後無 return 的情形。
 - 沒有修改 scene geometry ownership、solver、HLSL／shader ABI、shader checker、build script 或現有 runtime assets。
 - 沒有把 foundation branch 程式碼複製到 dev branch；沒有修改 silk.html。
 - Camera regression source 尚未執行；實機 pan sign、pole crossing、capture loss 仍需 Windows 驗收。
