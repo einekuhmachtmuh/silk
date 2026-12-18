@@ -293,7 +293,7 @@ scalar evaluators 的輸入必須 finite；腿側別只接受 -1 或 +1；torso 
 
 短裙 render mesh 與較低解析 simulation mesh 分離；每個 render vertex 保存四個 simulation node ids 和 bilinear weights。skirt pile layer沿 normal 偏移約 0.0048 model units。hem facing、waistband 及 edge shadow 是獨立 render dependencies。
 
-Native static diagnostic pass 的 opaque 提交順序固定為 skirt → hem-facing → waistband，對應 silk.html 的 material creation／opaque material-id 排序。三者均啟用 depth write，DepthFunc 為 LESS_EQUAL；waistband 的 row 0 與 skirt render row 36 共用 cut edge，因此 waistband 必須最後提交，避免 hem-facing 在共面邊界取得最後寫入權。
+Native static diagnostic pass 的 opaque 提交順序固定為 skirt → hem-facing → waistband，對應 silk.html 的 material creation／opaque material-id 排序。三者均啟用 depth write，DepthFunc 為 LESS_EQUAL；waistband 的 row 0 與 skirt render row 36 共用 cut edge，因此 waistband 必須最後提交，避免 hem-facing 在共面邊界取得最後寫入權。此排序只作用於 renderer 的 debug mesh array；`silk_renderer_pick_surface()` 直接依 scene geometry fields 執行 picking，不讀取該 array，因此 pick surface enum、tie handling 與 nearest-hit traversal 順序不變。
 
 ### 3.6 `silk_geometry_build_leg_colliders`／`silk_geometry_sample_leg_collider`
 

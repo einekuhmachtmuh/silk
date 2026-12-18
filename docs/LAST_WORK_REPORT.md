@@ -88,6 +88,7 @@ native `silk_skirt_fold_depth()` 現在採用相同正規化，並將結果用�
 
 - 修改範圍僅限 renderer debug mesh upload order／tint association；不改變 mesh positions、indices、vertex layouts、D3D buffers、ownership、lifetime、scene aggregation、camera、input、simulation 或 collision hull。
 - Mesh count 仍是 11；GPU upload／destroy loop 仍按 0…10 遍歷，resource creation／cleanup 數量不變。
+- `silk_renderer_pick_surface()` 在 `src/renderer_pick.c` 直接依序讀取 scene 的 skirt、waistband、hem-facing owners，沒有讀取 renderer debug mesh array；因此本次 array reordering 不改變 picker surface identity、tie handling 或 nearest-hit semantics。
 - 調整後的順序只影響 static opaque diagnostic rendering；不代表正式透明 hosiery renderer 或最終 material pass 的排序已完成。
 - 測試範圍只新增 scene geometry test assertions；沒有改變 public API 或 production state.
 - 文件同步：IMPLEMENT_DETAIL 說明 geometry cut-edge ownership 與 opaque draw order；IMPLEMENT_PLAN／WORK_STATUS 更新最新 logs、images 與待驗證狀態；本報告完整覆寫。
