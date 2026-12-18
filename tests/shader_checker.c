@@ -161,11 +161,18 @@ static int silk_shader_checker_read_source(
 	success = 1;
 
 cleanup:
-	if (file_handle != INVALID_HANDLE_VALUE)
-		CloseHandle(file_handle);
-	free(data);
+	if (file_handle != INVALID_HANDLE_VALUE && !CloseHandle(file_handle) && success)
+	{
+		silk_shader_checker_report_win32_failure("CloseHandle(HLSL source)", GetLastError());
+		success = 0;
+	}
 	if (!success)
+	{
+		free(data);
+		free(*source_data);
+		*source_data = NULL;
 		*source_size = 0u;
+	}
 	return success;
 }
 
@@ -299,7 +306,6 @@ static int silk_shader_checker_write_blob(
 	if (!CloseHandle(file_handle))
 	{
 		error_code = GetLastError();
-		file_handle = INVALID_HANDLE_VALUE;
 		goto cleanup;
 	}
 	file_handle = INVALID_HANDLE_VALUE;
