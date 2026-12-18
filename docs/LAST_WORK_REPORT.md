@@ -6,26 +6,49 @@ Branch：native-d3d11-dev
 
 ## 1. 工作目標與閱讀範圍
 
-本次是與程式實作無關的規範整理。依 `docs/WORK_PROMPT.txt` 要求，先讀取原工作提示、`docs/LAST_WORK_REPORT.md`、完整 `docs/WORK_STATUS.md`、`tests/debug.log`、`tests/compile.log`，再核對本次涉及的 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、`docs/NAMING_CONVENTIONS.md` 與 `docs/GITHUB_MARKDOWN_LATEX_RULES.txt`。
+依工作提示指定順序閱讀 docs/WORK_PROMPT.txt、docs/LAST_WORK_REPORT.md、完整 docs/WORK_STATUS.md、tests/debug.log、tests/compile.log，再核對 docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md、docs/SILK_REF.md、docs/NAMING_CONVENTIONS.md、Makefile、geometry/profile APIs、tests/math_test.c 及 silk.html 對應的 pelvic／briefs／dressHull／fittedPleat source。實際計畫檔名為 docs/IMPLEMENT_PLAN.md；repository 中的 compile log 位於 tests/compile.log，並不存在 docs/compile.log。
 
-## 2. 核對結果
+## 2. 目前工作基線與 across_index 判斷
 
-- **侵略性優化：已明確規定。** 原 `WORK_PROMPT.txt`「效能與等價性」已要求侵略性優化，且每項優化必須交代資料依賴、同步、精度、記憶體與視覺效果，並經 CPU reference／逐 fixed-step 數值對照、GPU timestamp、CPU timing 及畫面比對驗證。
-- **先消除重複工作：已有規定。** `IMPLEMENT_PLAN.md` §8.2 將候選優化排序為先消除重複工作，再處理可證明獨立的工作，最後才改變 solver ownership／演算法；且要求以 end-to-end profiling 找出瓶頸。
-- **程式碼邏輯與去冗餘：只有局部規定，缺少通用要求。** `IMPLEMENT_DETAIL.md` 已限制特定路徑不要重複建立 D3D resources、不要重複 flush、不要把不同互動狀態混用，也有共享 geometry helper 與 ownership 的局部契約；`NAMING_CONVENTIONS.md` 規範命名、ABI 與模組邊界。但這些文件沒有明確要求所有新增／修改程式碼都維持連貫、清晰、可追蹤的控制流程與資料流，並普遍避免重複實作、計算、狀態及不必要間接層。`WORK_STATUS.md` 是累積的工作歷史，不是此類規範的適當存放位置。
+- tests/compile.log 先記錄 silk_geometry_build_briefs_mesh 編譯時在 src/geometry.c 發生 -Werror=unused-variable，錯誤為 unused variable 'across_index'。使用者註解該宣告後，人工 make clean test 記錄 1,176,613 assertions PASS；scripts/build.sh debug 與 release 均完成 regression tests、application build、package 及 PE import audit，沒有 MSYS2／MinGW runtime DLL imports；scripts/build.sh clean 亦成功。
+- tests/debug.log 記錄 D3D11 Feature Level 11_1、756 frames 與正常 renderer／window shutdown。renderer.clear_present 的平均 16.2052 ms 是該局部 CPU 計時 scope，不可解讀為完整 frame time、GPU time 或 FPS。
+- 核對目前 geometry.c 後，under-seat bridge 區塊內的那個 across_index 宣告沒有任何讀寫；同函式其他作用域的三組 across_index 仍用於 join rows、index generation 或 normal traversal。故這不是待保留的未來變數，而是該局部區塊的 dead declaration。本次刪除已註解的殘留行，不改動 bridge vertex／index／normal 算法；其他有用的 across_index 保留。
+- 上述人工 log 是本次新增 skirt hull source／fixtures 之前的測試結果。依 WORK_PROMPT 對使用者人工 logs 的規定保留並信任其記錄，但不將舊結果擴張成新程式的測試證據。
 
-## 3. 文件修改
+## 3. 本次實作
 
-選擇 `docs/WORK_PROMPT.txt`「效能與等價性」內原有的侵略性優化條款作為合併位置。將其擴充為一條完整規則：所有新增或修改的程式碼以侵略性優化為目標，同時要求控制流程、資料流及 ownership 邏輯連貫、清晰、可追蹤；避免不必要的重複實作、重複計算、重複狀態、無效資料搬移／配置及多餘間接層。對相同語意、依賴與生命週期的邏輯優先共用實作；不得為形式 DRY 合併具有不同 ownership、同步／依賴順序或效能特性的路徑；若因 specialization 保留重複，須說明依據並驗證效益。原本每項優化必須說明風險並以 reference／量測驗證的要求完整保留。
+新增 src/skirt.h 與 src/skirt.c，先完成 dressHull 的 CPU collision-hull owner，而非一次移植完整 skirt solver。SilkSkirtCollisionHull 管理三個 (144+1)×(128+1) float fields：base radii、hanging support 與 transient contact。
 
-沒有再將同一規則複製到 `IMPLEMENT_PLAN.md` 或 `IMPLEMENT_DETAIL.md`：前者負責系統層級優化順序及採納條件，後者負責函式級資料依賴／ownership／同步契約；重複貼入會產生多份需同步維護的政策文本。
+silk_skirt_build_collision_hull 以 profile／arch lookup、side=0 briefs mesh、side=-1/+1 hosiery rest meshes 為輸入；驗證 position／index data 後，以 temporary owner 建立兩腿 leg-section rings 或上段 pelvic ring、briefs／hosiery triangle liners、support envelope、central bridge、waist padding，以及由下向上遞推的 hanging support。失敗時釋放 partial allocations 並保留 caller output。Triangle liner 使用 mesh rest geometry，不讀取尚未建立的動態 solver state。
 
-## 4. 驗證與未執行事項
+另提供 silk_skirt_sample_collision_hull，以雙線性插值分別取 collision radius 或 fittedPleat hanging radius；silk_skirt_deposit_collision_contact 依 source 5×5 stencil 取 max 並同步 periodic duplicate column；silk_skirt_clear_collision_contact 只清除 contact；silk_skirt_destroy_collision_hull 釋放 owner。
 
-已使用 GitHub Contents API 以當前 blob SHA 更新文件；本報告與 `WORK_STATUS.md` 亦依工作提示更新。完成後應回讀 `WORK_PROMPT.txt`、`WORK_STATUS.md` 與本報告，確認規則只出現於上位提示的合併位置，歷史紀錄保留。
+將 SILK_GEOMETRY_TORSO_HEIGHT 提升到 geometry.h，讓 geometry／skirt module 共用 3.92 的 profile transition，不在 skirt module 另外複製該數值。Makefile 已把 src/skirt.c 加入 application 與 test targets，並把 src/skirt.h 加入 test headers。
 
-本次未修改 C／HLSL、tests、Makefile、build scripts、shader guide 或人工 `tests/compile.log`／`tests/debug.log`；未執行編譯、測試、shader compile、D3D11 runtime 或效能 benchmark。這些不是本次文件任務的驗收項目，亦沒有產生新的程式測試結果。
+tests/math_test.c 新增 silk_test_skirt_collision_hull 並登錄 test runner。Fixture 用已初始化 profiles／arch lookup 與 synthetic briefs／stocking triangle meshes，覆蓋 owner dimensions、finite／positive radii、periodic seam、hanging recurrence、triangle-liner contribution、pattern／collision sampling、contact acceptance／rejection、clear、invalid index、occupied destination、failure preservation 及 destruction。它尚未用實際 briefs／hosiery builder output 驗證 scene-level coupling。
 
-## 5. 最終結論
+## 4. 文件同步與修改範圍
 
-閱讀後可以確認：專案原本已要求侵略性優化，但對「邏輯連貫、清晰，以及普遍避免不必要的重複與冗餘」只有分散的局部限制，尚不足以構成對所有程式碼均適用的明文原則。已在 `WORK_PROMPT.txt` 既有優化條款內完成合併，避免新增平行章節或在 Plan／Detail 重複維護同一政策。
+- docs/IMPLEMENT_DETAIL.md §5.7：新增 C owner、輸入／輸出、資料生命週期、failure atomicity 及目前尚未完成的 integration 範圍。
+- docs/IMPLEMENT_PLAN.md Stage 2／§13：修正過時的 365,243 assertions／667-frame 基線，改記目前人工 log 的 1,176,613 assertions／756 frames，並明確標示 skirt hull fixtures 不在該 log 涵蓋範圍。
+- docs/SILK_REF.md §12.2：加入 skirt hull header、實作與 regression fixture 的快速索引，保留原有 source hierarchy。
+- docs/WORK_STATUS.md：追加本次工作歷史；docs/LAST_WORK_REPORT.md：依工作提示完整覆寫本報告。
+- foundation branch 的 src/skirt.c 曾作為候選 native data layout／collision code 參照；本次實作以本 branch silk.html 及 IMPLEMENT_DETAIL §5.7 篩選，沒有大段照抄 foundation 的 PBD solver、jobs、renderer 或 HLSL。
+
+主要程式／測試提交：geometry.h cfd0481550411b9164ee5a1c68d944b6da624074；geometry.c 8f3afaad1371e73507e778300d95e52584e35bcc；skirt.h fbd6033a1c7ff453f9b55e8740d19007e6298ebd；skirt.c b425a719a8613a3f7efa3d401a54cdb9b4419199；Makefile fb761c4b3fd4d0ea0cb5ef32e5b55b98f95a4f40；tests/math_test.c 最後 fixture 提交 c903f374f483fd627040f61a4a20e5416935b967。
+
+主要文件提交：IMPLEMENT_DETAIL 7361611df574e8800ac780b0f7150ffcca68d82e；IMPLEMENT_PLAN d994dba30ef43d9e107e222dd7aa7bff37ad0886；SILK_REF 9642a23697913d494c39d8676e274fd92a747741；WORK_STATUS be9c3dc5da81eab2ecf60b33b368e0d80e155e19。
+
+## 5. 影響檢查與驗證限制
+
+已回讀更新後的 Makefile、geometry.h／geometry.c、skirt.h／skirt.c、tests/math_test.c 與主要計畫／索引文件；靜態核對 torso-height macro 的原有引用、application／test source lists、輸入 mesh owners、triangle index bounds、row／azimuth array bounds、periodic duplicate column、bilinear sample、contact stencil、temporary owner 與 cleanup。geometry.c 中未使用的 commented declaration 已不存在，其他有實際用途的 across_index 均保留。
+
+本執行環境只能透過 GitHub repository connector 讀寫檔案，沒有可用的本機 checkout、MSYS2 UCRT64 compiler／linker 或 Windows D3D11 runtime。因此本次沒有執行 GCC／Clang compile、make clean test、scripts/build.sh debug／release／clean、PE import audit、ASan／UBSan、Windows runtime 或 screenshot。1,176,613 assertions、Debug／Release package／PE audit 及 756-frame D3D11 session 都早於新增 skirt module；新 fixtures 目前只能標記為已加入，不能標記 PASS。沒有修改或偽造 tests/compile.log／tests/debug.log。
+
+沒有修改 silk.html、HLSL／CSO、texture assets、renderer 或 shader guide；未進行 shader optimization，不觸發 D3D_11_1_OPT_GUIDE 前置閘門。
+
+## 6. 目前狀態與下一步
+
+已完成本 branch 的數學／profile、skin／hosiery geometry、rise graph、pelvic saddle、briefs fitted-surface evaluator／mesh builder，以及 dressHull collision-hull CPU owner。仍未完成 skirt fitted rest mesh、waistband、drape simulation、per-leg colliders、scene construction／destruction、renderer／picking integration，也沒有實際 mesh-to-hull coupling 或完整場景視覺驗收。
+
+下一步先在目標 MSYS2 UCRT64 環境執行最新 make clean test、scripts/build.sh debug、release、clean 及 PE import audit，依實際 compiler／fixture failure 修正；通過後再以真實 briefs／hosiery builder outputs 驗證 hull，然後實作 skirt rest geometry、waistband、drape solver、colliders 與 scene integration。
