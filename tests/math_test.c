@@ -2532,10 +2532,9 @@ static int silk_test_skirt_fold_depth_normalization(
 		const double fold_depth = (fold_sample + 0.109) / 0.144;
 		const double phase = f + amount * (fold_phase - f);
 		const double base = phase / 18.0 * 6.283185307179586476925286766559;
-		const double sx = sin(base + 0.130 + 0.030 * sin(3.0 * base + 0.62) +
-			0.017 * cos(5.0 * base));
 		const double angle = base + 0.130 + 0.030 * sin(3.0 * base + 0.62) +
 			0.017 * cos(5.0 * base);
+		const double sx = sin(angle);
 		const double cz = cos(angle);
 		const double arc = 0.047 * sin(3.0 * angle + 0.45) +
 			0.024 * sin(5.0 * angle - 1.1) + 0.013 * cos(8.0 * angle);
@@ -2543,14 +2542,16 @@ static int silk_test_skirt_fold_depth_normalization(
 		double panel_sag;
 		const double width = 1.123;
 		const double depth = 0.700;
-		const double ellipse_radius = hypot(width * sin(angle), depth * cz);
-		const double nx = width * sin(angle) / ellipse_radius;
+		const double ellipse_radius = hypot(width * sx, depth * cz);
+		const double nx = width * sx / ellipse_radius;
 		const double nz = depth * cz / ellipse_radius;
 		const double hem_balance = -0.054 + 0.015 * (1.0 - cz) +
 			0.008 * sx * sx;
-		const double y = 2.978 + 0.56 * arc;
+		const double y = 2.978 +
+			0.56 * arc + 0.012 * (1.0 - fold_depth) + hem_balance;
 		const double gutter = ellipse_radius - 0.099 * amount;
-		const double lip = 0.128 * amount * (0.94 + 0.06 * sin(base * 3.0 + 0.4));
+		const double lip = 0.128 * amount *
+			(0.94 + 0.06 * sin(base * 3.0 + 0.4));
 		float hanging;
 		double support;
 		double valley;
@@ -2563,20 +2564,26 @@ static int silk_test_skirt_fold_depth_normalization(
 			panel_fraction = 0.0;
 		else if (panel_fraction > 1.0)
 			panel_fraction = 1.0;
-		panel_sag = -0.032 * pow(sin(3.14159265358979323846 * panel_fraction), 2.0);
-		(void)hem_balance;
-		(void)y;
-		(void)fold_depth;
-		(void)valley;
-		(void)available;
-		(void)separation;
-		(void)expected_radius;
-		(void)hanging;
-		(void)support;
-		(void)actual;
-		(void)profiles;
-		(void)hull;
-		SILK_TEST_CHECK(silk_math_is_finite_float((float)panel_sag));
+		panel_sag = -0.032 * pow(
+			sin(3.14159265358979323846 * panel_fraction), 2.0);
+		(void)panel_sag;
+		SILK_TEST_CHECK(silk_skirt_sample_collision_hull(
+			hull, (float)nx, (float)y,
+			(float)(hull->center_z + nz), 1, &hanging));
+		support = (double)hanging + 0.023;
+		valley = 0.5 * (gutter + support +
+			hypot(gutter - support, 0.035));
+		available = ellipse_radius + 0.023 * amount - valley;
+		separation = fmin(lip, fmax(0.034 * amount, available));
+		expected_radius = valley + separation * fold_depth;
+
+		SILK_TEST_CHECK(silk_skirt_sample_fitted_pleat(
+			profiles, hull, (float)(f / 18.0), 0.0f, &actual));
+		SILK_TEST_CHECK(silk_test_near(
+			actual.x, (float)(nx * expected_radius), 3.0e-5f));
+		SILK_TEST_CHECK(silk_test_near(actual.y, (float)y, 3.0e-5f));
+		SILK_TEST_CHECK(silk_test_near(
+			actual.z, (float)(hull->center_z + nz * expected_radius), 3.0e-5f));
 	}
 	return 1;
 }
@@ -2675,6 +2682,7 @@ static int silk_test_skirt_collision_hull(void)
 	SILK_TEST_CHECK(hull.sample_count == (size_t)SILK_SKIRT_HULL_SAMPLE_COUNT);
 	SILK_TEST_CHECK(hull.radii != NULL && hull.hanging != NULL && hull.contact != NULL);
 	SILK_TEST_CHECK(hull.center_z == SILK_SKIRT_HULL_CENTER_Z);
+	SILK_TEST_CHECK(silk_test_skirt_fold_depth_normalization(&profiles, &hull));
 	SILK_TEST_CHECK(hull.radii[120u * (size_t)SILK_SKIRT_HULL_STRIDE] > 2.49f);
 
 	for (row = 0u; row <= (size_t)SILK_SKIRT_HULL_ROWS; ++row)
