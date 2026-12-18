@@ -191,8 +191,10 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 			return 0;
 
 		default:
-			return DefWindowProcW(window, message, wparam, lparam);
+			break;
 	}
+
+	return DefWindowProcW(window, message, wparam, lparam);
 }
 
 int silk_win32_create_window(SilkApp *app)
