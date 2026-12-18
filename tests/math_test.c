@@ -3205,6 +3205,20 @@ static int silk_test_geometry_leg_colliders(void)
 			sample.surface_radius,
 			row->radial[64u] + SILK_GEOMETRY_LEG_COLLIDER_OWN_PADDING,
 			2.0e-5f));
+
+		/* Signed-zero directions preserve the source +/-pi endpoint bins. */
+		SILK_TEST_CHECK(silk_geometry_sample_leg_collider(
+			&colliders, 1, row_y, 0.0f, -0.0f, 0, &sample));
+		SILK_TEST_CHECK(silk_test_near(
+			sample.surface_radius,
+			row->radial[128u] + SILK_GEOMETRY_LEG_COLLIDER_OWN_PADDING,
+			2.0e-5f));
+		SILK_TEST_CHECK(silk_geometry_sample_leg_collider(
+			&colliders, 1, row_y, -0.0f, -0.0f, 0, &sample));
+		SILK_TEST_CHECK(silk_test_near(
+			sample.surface_radius,
+			row->radial[0u] + SILK_GEOMETRY_LEG_COLLIDER_OWN_PADDING,
+			2.0e-5f));
 	}
 
 	/* Height interpolation is linear between adjacent source rows. */

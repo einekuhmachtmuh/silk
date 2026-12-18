@@ -1643,10 +1643,30 @@ int silk_geometry_sample_leg_collider(
 	lower_row = &leg->rows[lower_row_index];
 	upper_row = &leg->rows[lower_row_index + 1u];
 
-	angle_coordinate =
-		(atan2((double)direction_x, (double)direction_z) /
-			SILK_GEOMETRY_TAU + 0.5) *
-		(double)SILK_GEOMETRY_LEG_COLLIDER_ANGLE_INTERVALS;
+	/*
+	 * Match JavaScript Math.atan2 for signed-zero directions as well as
+	 * ordinary vectors: (+0,-0) maps to +pi and (-0,-0) maps to -pi.
+	 */
+	if (direction_x == 0.0f && direction_z == 0.0f)
+	{
+		if (signbit(direction_z))
+		{
+			angle_coordinate = signbit(direction_x) ? 0.0 :
+				(double)SILK_GEOMETRY_LEG_COLLIDER_ANGLE_INTERVALS;
+		}
+		else
+		{
+			angle_coordinate =
+				(double)SILK_GEOMETRY_LEG_COLLIDER_ANGLE_INTERVALS * 0.5;
+		}
+	}
+	else
+	{
+		angle_coordinate =
+			(atan2((double)direction_x, (double)direction_z) /
+				SILK_GEOMETRY_TAU + 0.5) *
+			(double)SILK_GEOMETRY_LEG_COLLIDER_ANGLE_INTERVALS;
+	}
 	angle_coordinate = fmin(
 		(double)SILK_GEOMETRY_LEG_COLLIDER_ANGLE_INTERVALS,
 		fmax(0.0, angle_coordinate));
@@ -1665,10 +1685,15 @@ int silk_geometry_sample_leg_collider(
 		!silk_math_is_finite_float(upper_row->center_z) ||
 		!silk_math_is_finite_float(lower_row->bound) ||
 		!silk_math_is_finite_float(upper_row->bound) ||
+		lower_row->bound < 0.0f || upper_row->bound < 0.0f ||
 		!silk_math_is_finite_float(lower_row->radial[lower_angle_index]) ||
 		!silk_math_is_finite_float(lower_row->radial[lower_angle_index + 1u]) ||
 		!silk_math_is_finite_float(upper_row->radial[lower_angle_index]) ||
-		!silk_math_is_finite_float(upper_row->radial[lower_angle_index + 1u]))
+		!silk_math_is_finite_float(upper_row->radial[lower_angle_index + 1u]) ||
+		lower_row->radial[lower_angle_index] < 0.0f ||
+		lower_row->radial[lower_angle_index + 1u] < 0.0f ||
+		upper_row->radial[lower_angle_index] < 0.0f ||
+		upper_row->radial[lower_angle_index + 1u] < 0.0f)
 	{
 		return 0;
 	}

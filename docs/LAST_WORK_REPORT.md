@@ -14,7 +14,7 @@ Branch：`native-d3d11-dev`。本輪依 Stage 2 缺口實作 per-leg radial coll
 
 1. 直接以本 branch `silk.html` collider cache builder、`clearLegSurface` 及 `setLegPose` 為行為依據；幾何採樣重用既有 `silk_geometry_sample_leg_center`、`silk_geometry_sample_leg_section_point` 與 profile curve，不另複製腿部曲面公式。
 2. 新增 `SilkLegColliders` pair owner。side=-1／+1 各有 257 height rows，每 row 129 radial bins；每 row 保存 bind/current center、pose travel、radial values、bound。Builder 使用 temporary owner，只有左右兩腿完整成功才交付。
-3. 每 row 在 stance-adjusted physical height 取樣 129 個 U positions，將 `atan2(dx,dz)` angle unwrap 後重採樣至 0…128 uniform bins；bound 取最大 radial radius + 0.032。Sampler 依高度及角度線性插值，own／peer padding 分別為 0.005／0.010。Pose update 僅平移 row centers，不重建 radius／bound。
+3. 每 row 在 stance-adjusted physical height 取樣 129 個 U positions，將 `atan2(dx,dz)` angle unwrap 後重採樣至 0…128 uniform bins；sampler 對 signed-zero directions 保留來源 `±π` endpoints；bound 取最大 radial radius + 0.032。Sampler 依高度及角度線性插值，own／peer padding 分別為 0.005／0.010。Pose update 僅平移 row centers，不重建 radius／bound。
 4. HTML 一併建立的 `u` 與 `base=radial.slice()` 在後續 `clearLegSurface`／`setLegPose` 沒有被讀取；本 owner 不配置這些重複 arrays。碰撞方向 fallback／node projection／face-interior correction仍由 stocking solver 負責，本輪沒有擴張到該功能。
 
 ## 修改檔案
