@@ -2269,6 +2269,8 @@ static int silk_test_skirt_collision_hull(void)
 	size_t column;
 	size_t vertex_index;
 	size_t simulation_index;
+	size_t shell_row;
+	size_t shell_column;
 
 	SILK_TEST_CHECK(silk_profile_initialize(&profiles));
 	SILK_TEST_CHECK(silk_geometry_prepare_arch_offsets(&profiles, &arch_offsets));
@@ -2432,6 +2434,25 @@ static int silk_test_skirt_collision_hull(void)
 		rest_geometry.render_clearance != NULL);
 	SILK_TEST_CHECK(rest_geometry.render_mesh.uvs[0] == 0.0f &&
 		rest_geometry.render_mesh.uvs[1] == 0.0f);
+	SILK_TEST_CHECK(rest_geometry.waistband_mesh.vertex_count ==
+		(size_t)SILK_SKIRT_WAISTBAND_VERTEX_COUNT);
+	SILK_TEST_CHECK(rest_geometry.waistband_mesh.index_count ==
+		(size_t)SILK_SKIRT_WAISTBAND_INDEX_COUNT);
+	SILK_TEST_CHECK(rest_geometry.waistband_mesh.side == 0);
+	SILK_TEST_CHECK(rest_geometry.waistband_mesh.positions != NULL &&
+		rest_geometry.waistband_mesh.normals != NULL &&
+		rest_geometry.waistband_mesh.uvs != NULL &&
+		rest_geometry.waistband_mesh.indices != NULL);
+	SILK_TEST_CHECK(rest_geometry.hem_facing_mesh.vertex_count ==
+		(size_t)SILK_SKIRT_HEM_VERTEX_COUNT);
+	SILK_TEST_CHECK(rest_geometry.hem_facing_mesh.index_count ==
+		(size_t)SILK_SKIRT_HEM_INDEX_COUNT);
+	SILK_TEST_CHECK(rest_geometry.hem_facing_mesh.side == 0);
+	SILK_TEST_CHECK(rest_geometry.hem_facing_mesh.positions != NULL &&
+		rest_geometry.hem_facing_mesh.normals != NULL &&
+		rest_geometry.hem_facing_mesh.uvs != NULL &&
+		rest_geometry.hem_facing_mesh.indices != NULL);
+
 	SILK_TEST_CHECK(rest_geometry.render_mesh.uvs[
 		((size_t)SILK_SKIRT_RENDER_VERTEX_COUNT - 1u) * 2u] == 1.0f &&
 		rest_geometry.render_mesh.uvs[
@@ -2443,10 +2464,15 @@ static int silk_test_skirt_collision_hull(void)
 		const size_t last = first + (size_t)SILK_SKIRT_RENDER_COLUMNS;
 		const SilkVec3 first_point = rest_geometry.render_mesh.positions[first];
 		const SilkVec3 last_point = rest_geometry.render_mesh.positions[last];
+		const SilkVec3 first_normal = rest_geometry.render_mesh.normals[first];
+		const SilkVec3 last_normal = rest_geometry.render_mesh.normals[last];
 
 		SILK_TEST_CHECK(silk_test_near(first_point.x, last_point.x, 2.0e-6f));
 		SILK_TEST_CHECK(silk_test_near(first_point.y, last_point.y, 2.0e-6f));
 		SILK_TEST_CHECK(silk_test_near(first_point.z, last_point.z, 2.0e-6f));
+		SILK_TEST_CHECK(silk_test_near(first_normal.x, last_normal.x, 1.0e-7f));
+		SILK_TEST_CHECK(silk_test_near(first_normal.y, last_normal.y, 1.0e-7f));
+		SILK_TEST_CHECK(silk_test_near(first_normal.z, last_normal.z, 1.0e-7f));
 	}
 
 	for (vertex_index = 0u;
@@ -2504,6 +2530,142 @@ static int silk_test_skirt_collision_hull(void)
 			silk_math_is_finite_float(point.z));
 	}
 
+	for (shell_column = 0u;
+		shell_column <= (size_t)SILK_SKIRT_RENDER_COLUMNS;
+		++shell_column)
+	{
+		const size_t skirt_top_index =
+			(size_t)SILK_SKIRT_RENDER_ROWS *
+			(size_t)SILK_SKIRT_RENDER_STRIDE + shell_column;
+		const SilkVec3 skirt_top = rest_geometry.render_mesh.positions[skirt_top_index];
+		const SilkVec3 waistband_top = rest_geometry.waistband_mesh.positions[shell_column];
+		const SilkVec3 hem_bottom = rest_geometry.hem_facing_mesh.positions[shell_column];
+		const size_t hem_top_index =
+			(size_t)SILK_SKIRT_HEM_ROWS *
+			(size_t)SILK_SKIRT_RENDER_STRIDE + shell_column;
+		const SilkVec3 hem_top = rest_geometry.hem_facing_mesh.positions[hem_top_index];
+		const SilkVec3 skirt_bottom = rest_geometry.render_mesh.positions[shell_column];
+
+		SILK_TEST_CHECK(silk_test_near(waistband_top.x, skirt_top.x, 1.0e-7f));
+		SILK_TEST_CHECK(silk_test_near(waistband_top.y, skirt_top.y, 1.0e-7f));
+		SILK_TEST_CHECK(silk_test_near(waistband_top.z, skirt_top.z, 1.0e-7f));
+		SILK_TEST_CHECK(silk_test_near(hem_bottom.x, skirt_bottom.x, 1.0e-7f));
+		SILK_TEST_CHECK(silk_test_near(hem_bottom.y, skirt_bottom.y, 1.0e-7f));
+		SILK_TEST_CHECK(silk_test_near(hem_bottom.z, skirt_bottom.z, 1.0e-7f));
+		SILK_TEST_CHECK(silk_test_near(hem_top.x, skirt_top.x, 1.0e-7f));
+		SILK_TEST_CHECK(silk_test_near(hem_top.y, skirt_top.y, 1.0e-7f));
+		SILK_TEST_CHECK(silk_test_near(hem_top.z, skirt_top.z, 1.0e-7f));
+	}
+
+	for (shell_row = 0u;
+		shell_row <= (size_t)SILK_SKIRT_WAISTBAND_ROWS;
+		++shell_row)
+	{
+		const size_t first = shell_row * (size_t)SILK_SKIRT_RENDER_STRIDE;
+		const size_t last = first + (size_t)SILK_SKIRT_RENDER_COLUMNS;
+		const SilkVec3 first_point = rest_geometry.waistband_mesh.positions[first];
+		const SilkVec3 last_point = rest_geometry.waistband_mesh.positions[last];
+
+		SILK_TEST_CHECK(silk_test_near(first_point.x, last_point.x, 2.0e-6f));
+		SILK_TEST_CHECK(silk_test_near(first_point.y, last_point.y, 2.0e-6f));
+		SILK_TEST_CHECK(silk_test_near(first_point.z, last_point.z, 2.0e-6f));
+	}
+	for (shell_row = 0u;
+		shell_row <= (size_t)SILK_SKIRT_HEM_ROWS;
+		++shell_row)
+	{
+		const size_t first = shell_row * (size_t)SILK_SKIRT_RENDER_STRIDE;
+		const size_t last = first + (size_t)SILK_SKIRT_RENDER_COLUMNS;
+		const SilkVec3 first_point = rest_geometry.hem_facing_mesh.positions[first];
+		const SilkVec3 last_point = rest_geometry.hem_facing_mesh.positions[last];
+		const SilkVec3 first_normal = rest_geometry.hem_facing_mesh.normals[first];
+		const SilkVec3 last_normal = rest_geometry.hem_facing_mesh.normals[last];
+
+		SILK_TEST_CHECK(silk_test_near(first_point.x, last_point.x, 2.0e-6f));
+		SILK_TEST_CHECK(silk_test_near(first_point.y, last_point.y, 2.0e-6f));
+		SILK_TEST_CHECK(silk_test_near(first_point.z, last_point.z, 2.0e-6f));
+		SILK_TEST_CHECK(silk_test_near(first_normal.x, last_normal.x, 1.0e-7f));
+		SILK_TEST_CHECK(silk_test_near(first_normal.y, last_normal.y, 1.0e-7f));
+		SILK_TEST_CHECK(silk_test_near(first_normal.z, last_normal.z, 1.0e-7f));
+	}
+	SILK_TEST_CHECK(rest_geometry.waistband_mesh.uvs[0] == 0.0f &&
+		rest_geometry.waistband_mesh.uvs[1] == 0.0f);
+	SILK_TEST_CHECK(rest_geometry.waistband_mesh.uvs[
+		((size_t)SILK_SKIRT_WAISTBAND_VERTEX_COUNT - 1u) * 2u] == 1.0f &&
+		rest_geometry.waistband_mesh.uvs[
+		((size_t)SILK_SKIRT_WAISTBAND_VERTEX_COUNT - 1u) * 2u + 1u] == 1.0f);
+	SILK_TEST_CHECK(rest_geometry.hem_facing_mesh.uvs[1] == 0.0f);
+	SILK_TEST_CHECK(rest_geometry.hem_facing_mesh.uvs[
+		((size_t)10u * (size_t)SILK_SKIRT_RENDER_STRIDE) * 2u + 1u] ==
+		(float)((double)SILK_SKIRT_HEM_FIRST_GRID_ROW /
+			(double)SILK_SKIRT_RENDER_ROWS));
+	SILK_TEST_CHECK(rest_geometry.hem_facing_mesh.uvs[
+		((size_t)SILK_SKIRT_HEM_VERTEX_COUNT - 1u) * 2u + 1u] == 1.0f);
+	SILK_TEST_CHECK(rest_geometry.hem_facing_mesh.indices[0] == 0u &&
+		rest_geometry.hem_facing_mesh.indices[1] ==
+			(uint32_t)(SILK_SKIRT_RENDER_STRIDE + 1u) &&
+		rest_geometry.hem_facing_mesh.indices[2] == 1u &&
+		rest_geometry.hem_facing_mesh.indices[3] == 0u &&
+		rest_geometry.hem_facing_mesh.indices[4] ==
+			(uint32_t)SILK_SKIRT_RENDER_STRIDE &&
+		rest_geometry.hem_facing_mesh.indices[5] ==
+			(uint32_t)(SILK_SKIRT_RENDER_STRIDE + 1u));
+
+	for (vertex_index = 0u;
+		vertex_index < rest_geometry.waistband_mesh.vertex_count;
+		++vertex_index)
+	{
+		const SilkVec3 point = rest_geometry.waistband_mesh.positions[vertex_index];
+		const SilkVec3 normal = rest_geometry.waistband_mesh.normals[vertex_index];
+		const double dx = (double)point.x -
+			(double)rest_geometry.waistband_mesh.bounds_center.x;
+		const double dy = (double)point.y -
+			(double)rest_geometry.waistband_mesh.bounds_center.y;
+		const double dz = (double)point.z -
+			(double)rest_geometry.waistband_mesh.bounds_center.z;
+
+		SILK_TEST_CHECK(silk_math_is_finite_float(point.x) &&
+			silk_math_is_finite_float(point.y) &&
+			silk_math_is_finite_float(point.z));
+		SILK_TEST_CHECK(silk_math_is_finite_float(normal.x) &&
+			silk_math_is_finite_float(normal.y) &&
+			silk_math_is_finite_float(normal.z));
+		SILK_TEST_CHECK(sqrt(dx * dx + dy * dy + dz * dz) <=
+			(double)rest_geometry.waistband_mesh.bounds_radius + 2.0e-6);
+	}
+	for (vertex_index = 0u;
+		vertex_index < rest_geometry.hem_facing_mesh.vertex_count;
+		++vertex_index)
+	{
+		const SilkVec3 point = rest_geometry.hem_facing_mesh.positions[vertex_index];
+		const SilkVec3 normal = rest_geometry.hem_facing_mesh.normals[vertex_index];
+		const double dx = (double)point.x -
+			(double)rest_geometry.hem_facing_mesh.bounds_center.x;
+		const double dy = (double)point.y -
+			(double)rest_geometry.hem_facing_mesh.bounds_center.y;
+		const double dz = (double)point.z -
+			(double)rest_geometry.hem_facing_mesh.bounds_center.z;
+
+		SILK_TEST_CHECK(silk_math_is_finite_float(point.x) &&
+			silk_math_is_finite_float(point.y) &&
+			silk_math_is_finite_float(point.z));
+		SILK_TEST_CHECK(silk_math_is_finite_float(normal.x) &&
+			silk_math_is_finite_float(normal.y) &&
+			silk_math_is_finite_float(normal.z));
+		SILK_TEST_CHECK(sqrt(dx * dx + dy * dy + dz * dz) <=
+			(double)rest_geometry.hem_facing_mesh.bounds_radius + 2.0e-6);
+	}
+	for (vertex_index = 0u;
+		vertex_index < rest_geometry.waistband_mesh.index_count;
+		++vertex_index)
+		SILK_TEST_CHECK((size_t)rest_geometry.waistband_mesh.indices[vertex_index] <
+			rest_geometry.waistband_mesh.vertex_count);
+	for (vertex_index = 0u;
+		vertex_index < rest_geometry.hem_facing_mesh.index_count;
+		++vertex_index)
+		SILK_TEST_CHECK((size_t)rest_geometry.hem_facing_mesh.indices[vertex_index] <
+			rest_geometry.hem_facing_mesh.vertex_count);
+
 	SILK_TEST_CHECK(rest_geometry.render_node_ids[0u] == 0u &&
 		rest_geometry.render_node_ids[1u] == 1u &&
 		rest_geometry.render_node_ids[2u] ==
@@ -2547,6 +2709,8 @@ static int silk_test_skirt_collision_hull(void)
 		NULL, &hull, &failed_rest_geometry));
 	SILK_TEST_CHECK(failed_rest_geometry.initialized == 0 &&
 		failed_rest_geometry.render_mesh.positions == NULL &&
+		failed_rest_geometry.waistband_mesh.positions == NULL &&
+		failed_rest_geometry.hem_facing_mesh.positions == NULL &&
 		failed_rest_geometry.simulation_rest_positions == NULL);
 	occupied_rest_geometry.initialized = 1;
 	SILK_TEST_CHECK(!silk_skirt_build_rest_geometry(
@@ -2560,6 +2724,8 @@ static int silk_test_skirt_collision_hull(void)
 	silk_skirt_destroy_rest_geometry(NULL);
 	SILK_TEST_CHECK(rest_geometry.initialized == 0 &&
 		rest_geometry.render_mesh.positions == NULL &&
+		rest_geometry.waistband_mesh.positions == NULL &&
+		rest_geometry.hem_facing_mesh.positions == NULL &&
 		rest_geometry.simulation_rest_positions == NULL &&
 		rest_geometry.render_node_ids == NULL &&
 		rest_geometry.render_node_weights == NULL &&

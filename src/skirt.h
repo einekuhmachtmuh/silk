@@ -74,17 +74,36 @@ void silk_skirt_destroy_collision_hull(SilkSkirtCollisionHull *hull);
 #define SILK_SKIRT_SIMULATION_NODE_COUNT \
 	(SILK_SKIRT_SIMULATION_COLUMNS * (SILK_SKIRT_SIMULATION_ROWS + 1u))
 #define SILK_SKIRT_RENDER_MAP_CORNER_COUNT 4u
+#define SILK_SKIRT_WAISTBAND_ROWS 16u
+#define SILK_SKIRT_WAISTBAND_VERTEX_COUNT \
+	((SILK_SKIRT_WAISTBAND_ROWS + 1u) * SILK_SKIRT_RENDER_STRIDE)
+#define SILK_SKIRT_WAISTBAND_INDEX_COUNT \
+	(SILK_SKIRT_RENDER_COLUMNS * SILK_SKIRT_WAISTBAND_ROWS * 6u)
+#define SILK_SKIRT_HEM_TURN_INITIAL_COUNT 10u
+#define SILK_SKIRT_HEM_FIRST_GRID_ROW 3u
+#define SILK_SKIRT_HEM_GRID_TURN_COUNT \
+	(SILK_SKIRT_RENDER_ROWS - SILK_SKIRT_HEM_FIRST_GRID_ROW + 1u)
+#define SILK_SKIRT_HEM_TURN_COUNT \
+	(SILK_SKIRT_HEM_TURN_INITIAL_COUNT + SILK_SKIRT_HEM_GRID_TURN_COUNT + 1u)
+#define SILK_SKIRT_HEM_ROWS (SILK_SKIRT_HEM_TURN_COUNT - 1u)
+#define SILK_SKIRT_HEM_VERTEX_COUNT \
+	((SILK_SKIRT_HEM_ROWS + 1u) * SILK_SKIRT_RENDER_STRIDE)
+#define SILK_SKIRT_HEM_INDEX_COUNT \
+	(SILK_SKIRT_RENDER_COLUMNS * SILK_SKIRT_HEM_ROWS * 6u)
 
 /*
- * Immutable fitted skirt baseline geometry. render_mesh is the HTML-sized
- * 576x36 surface; simulation_rest_positions and the four-corner mapping
- * reproduce the sparse 162x18 simulation lattice. This owner deliberately
- * contains no dynamic pos/prev state, constraints, wind or solver state.
- * The destination must be zero-initialized or previously destroyed.
+ * Immutable fitted skirt rest geometry. render_mesh is the HTML-sized
+ * 576x36 outer surface; waistband_mesh and hem_facing_mesh are attached
+ * rest-pose surfaces derived from it. simulation_rest_positions and the
+ * four-corner mapping reproduce the sparse 162x18 simulation lattice.
+ * This owner contains no dynamic pos/prev state, constraints, wind or solver
+ * state. The destination must be zero-initialized or previously destroyed.
  */
 typedef struct SilkSkirtRestGeometry
 {
 	SilkGeometryMesh render_mesh;
+	SilkGeometryMesh waistband_mesh;
+	SilkGeometryMesh hem_facing_mesh;
 	SilkVec3 *simulation_rest_positions;
 	uint16_t *render_node_ids;
 	float *render_node_weights;
