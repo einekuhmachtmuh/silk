@@ -2,6 +2,7 @@
 #include "debug.h"
 
 #include <limits.h>
+#include <math.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -790,8 +791,8 @@ static void silk_renderer_build_debug_mvp(const SilkRenderer *renderer, float mv
 	const float aspect = (float)renderer->width / (float)renderer->height;
 	const float view_width = view_height * aspect;
 	const float pitch = 0.01f;
-	const float cosine = (float)cos(pitch);
-	const float sine = (float)sin(pitch);
+	const float cosine = cosf(pitch);
+	const float sine = sinf(pitch);
 	const float near_plane = 0.03f;
 	const float far_plane = 25.0f;
 	const float camera_distance = 7.0f;
