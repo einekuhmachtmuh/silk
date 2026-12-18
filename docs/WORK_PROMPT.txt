@@ -18,6 +18,7 @@ SILK native D3D11 專案工作提示（最低限度規格）
 - 左鍵拖拉絲襪；空白背景以左鍵旋轉 yaw/pitch；yaw 與 pitch 均須自由，不得照搬 HTML 狹窄 pitch clamp。
 - 按住右鍵沿 camera screen-right / screen-up 平移視角；不是 orbit，也不是 world X/Y 固定方向。
 - 滑鼠滾輪縮放 orthographic view，zoomFactor 限制 1–8，並維持游標下的 view-plane anchor；不改變 eye-focus radius。
+- **既有滑鼠視角功能為實機驗收 PASS 的不可回歸契約：**wheel up/down、倍率 1–8、游標 view-plane anchor、zoom 後 pan、viewport resize，以及 pointer 位於非 client 區域時的既有處理；後續任何功能修改均須維持原行為，不得重置或繞過 camera input。
 - 移除背景音樂、設定／材質選單、可變衣料 UI；不做 tearing、holes、gradient damage、undo、repair。
 - 不因刪除撕裂而誤刪完整 hosiery coverage 或必要的 garment/skin contact shading。
 - 短裙保留預設 rest geometry、材質與顯示；不可自行增加款式、材質或控制 UI。
