@@ -1,0 +1,322 @@
+#include "app.h"
+#include "debug.h"
+
+#include <wchar.h>
+#include <windowsx.h>
+
+static void silk_win32_end_camera_gesture(HWND window, SilkApp *app, int release_capture)
+{
+	if (app == NULL)
+		return;
+	app->camera_gesture = SILK_CAMERA_GESTURE_NONE;
+	SetCursor(LoadCursorW(NULL, IDC_ARROW));
+	if (release_capture && GetCapture() == window)
+		ReleaseCapture();
+}
+
+static int silk_win32_client_size(HWND window, int *width, int *height)
+{
+	RECT client_rect;
+	if (width == NULL || height == NULL || !GetClientRect(window, &client_rect))
+		return 0;
+	*width = (int)(client_rect.right - client_rect.left);
+	*height = (int)(client_rect.bottom - client_rect.top);
+	return *width > 0 && *height > 0;
+}
+
+static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+{
+	SilkApp *app = (SilkApp *)GetWindowLongPtrW(window, GWLP_USERDATA);
+
+	if (message == WM_NCCREATE)
+	{
+		CREATESTRUCTW *creation = (CREATESTRUCTW *)lparam;
+		LONG_PTR previous_data;
+
+		app = (SilkApp *)creation->lpCreateParams;
+		if (app == NULL)
+			return FALSE;
+
+		SetLastError(ERROR_SUCCESS);
+		previous_data = SetWindowLongPtrW(window, GWLP_USERDATA, (LONG_PTR)app);
+		if (previous_data == 0 && GetLastError() != ERROR_SUCCESS)
+		{
+			silk_debug_report_failure("SetWindowLongPtrW(GWLP_USERDATA)", E_FAIL, GetLastError());
+			return FALSE;
+		}
+	}
+
+	switch (message)
+	{
+		case WM_ERASEBKGND:
+			return 1;
+
+		case WM_LBUTTONDOWN:
+		case WM_RBUTTONDOWN:
+			if (app == NULL || app->camera_gesture != SILK_CAMERA_GESTURE_NONE)
+				return 0;
+			app->camera_gesture = message == WM_LBUTTONDOWN
+				? SILK_CAMERA_GESTURE_ROTATE
+				: SILK_CAMERA_GESTURE_PAN;
+			app->pointer_x = GET_X_LPARAM(lparam);
+			app->pointer_y = GET_Y_LPARAM(lparam);
+			SetCapture(window);
+			SetFocus(window);
+			if (GetCapture() != window)
+			{
+				silk_debug_report_failure("SetCapture(camera gesture)", E_FAIL, GetLastError());
+				silk_win32_end_camera_gesture(window, app, 0);
+				return 0;
+			}
+			SetCursor(LoadCursorW(NULL, IDC_SIZEALL));
+			return 0;
+
+		case WM_MOUSEMOVE:
+			if (app != NULL && app->camera_gesture != SILK_CAMERA_GESTURE_NONE)
+			{
+				int x = GET_X_LPARAM(lparam);
+				int y = GET_Y_LPARAM(lparam);
+				int dx = x - app->pointer_x;
+				int dy = y - app->pointer_y;
+				int client_width;
+				int client_height;
+				app->pointer_x = x;
+				app->pointer_y = y;
+				SetCursor(LoadCursorW(NULL, IDC_SIZEALL));
+				if ((dx == 0 && dy == 0) ||
+					!silk_win32_client_size(window, &client_width, &client_height))
+					return 0;
+
+				if (app->camera_gesture == SILK_CAMERA_GESTURE_ROTATE)
+				{
+					double orbit_width = (double)client_width * 0.9;
+					float delta_yaw;
+					float delta_pitch;
+					if (orbit_width < 340.0)
+						orbit_width = 340.0;
+					delta_yaw = (float)(-(double)dx * 6.28318530717958647692 / orbit_width);
+					delta_pitch = (float)((double)dy * 0.0021);
+					if (!silk_camera_rotate(&app->camera, delta_yaw, delta_pitch))
+						silk_debug_report_failure("silk_camera_rotate(mouse move)", E_FAIL, ERROR_SUCCESS);
+				}
+				else if (app->camera_gesture == SILK_CAMERA_GESTURE_PAN)
+				{
+					if (!silk_camera_pan(&app->camera, (float)dx, (float)dy, (float)client_height))
+						silk_debug_report_failure("silk_camera_pan(mouse move)", E_FAIL, ERROR_SUCCESS);
+				}
+				return 0;
+			}
+			break;
+
+		case WM_LBUTTONUP:
+			if (app != NULL && app->camera_gesture == SILK_CAMERA_GESTURE_ROTATE)
+				silk_win32_end_camera_gesture(window, app, 1);
+			return 0;
+
+		case WM_RBUTTONUP:
+			if (app != NULL && app->camera_gesture == SILK_CAMERA_GESTURE_PAN)
+				silk_win32_end_camera_gesture(window, app, 1);
+			return 0;
+
+		case WM_CAPTURECHANGED:
+			if (app != NULL && app->camera_gesture != SILK_CAMERA_GESTURE_NONE &&
+				(HWND)lparam != window)
+				silk_win32_end_camera_gesture(window, app, 0);
+			return 0;
+
+		case WM_CANCELMODE:
+		case WM_KILLFOCUS:
+			if (app != NULL)
+				silk_win32_end_camera_gesture(window, app, 1);
+			return 0;
+
+		case WM_ACTIVATEAPP:
+			if (wparam == FALSE && app != NULL)
+				silk_win32_end_camera_gesture(window, app, 1);
+			break;
+
+		case WM_CONTEXTMENU:
+			return 0;
+
+		case WM_KEYDOWN:
+			if (wparam == VK_ESCAPE)
+			{
+				PostMessageW(window, WM_CLOSE, 0u, 0);
+				return 0;
+			}
+			break;
+
+		case WM_SETCURSOR:
+			if (app != NULL && app->camera_gesture != SILK_CAMERA_GESTURE_NONE &&
+				LOWORD(lparam) == HTCLIENT)
+			{
+				SetCursor(LoadCursorW(NULL, IDC_SIZEALL));
+				return TRUE;
+			}
+			break;
+
+		case WM_SIZE:
+			if (app != NULL)
+			{
+				if (wparam == SIZE_MINIMIZED)
+				{
+					app->minimized = 1;
+				}
+				else
+				{
+					app->minimized = 0;
+					app->renderer.pending_width = (UINT)LOWORD(lparam);
+					app->renderer.pending_height = (UINT)HIWORD(lparam);
+					app->renderer.resize_pending = 1;
+				}
+			}
+			return 0;
+
+		case WM_CLOSE:
+			if (app != NULL)
+				silk_win32_end_camera_gesture(window, app, 1);
+			SILK_DEBUG_LOG("window close requested; leaving HWND alive until renderer cleanup.\n");
+			if (app != NULL)
+				app->running = 0;
+			PostQuitMessage(0);
+			return 0;
+
+		case WM_DESTROY:
+			if (app != NULL)
+				silk_win32_end_camera_gesture(window, app, 1);
+			SILK_DEBUG_LOG("window destroyed; posting WM_QUIT.\n");
+			if (app != NULL)
+				app->running = 0;
+			PostQuitMessage(0);
+			return 0;
+
+		default:
+			return DefWindowProcW(window, message, wparam, lparam);
+	}
+}
+
+int silk_win32_create_window(SilkApp *app)
+{
+	static const wchar_t class_name[] = L"SilkNativeD3D11Window";
+	WNDCLASSEXW window_class;
+	RECT window_rect = {0, 0, 1280, 900};
+	DWORD window_style = WS_OVERLAPPEDWINDOW;
+	ATOM class_atom;
+	HWND window;
+
+	if (app == NULL || app->instance == NULL)
+	{
+		silk_debug_report_failure("silk_win32_create_window arguments", E_INVALIDARG, ERROR_SUCCESS);
+		return 0;
+	}
+
+	ZeroMemory(&window_class, sizeof(window_class));
+	window_class.cbSize = sizeof(window_class);
+	window_class.style = CS_HREDRAW | CS_VREDRAW;
+	window_class.lpfnWndProc = silk_win32_window_proc;
+	window_class.hInstance = app->instance;
+	window_class.hCursor = LoadCursorW(NULL, IDC_ARROW);
+	window_class.hbrBackground = NULL;
+	window_class.lpszClassName = class_name;
+
+	if (window_class.hCursor == NULL)
+	{
+		silk_debug_report_failure("LoadCursorW(IDC_ARROW)", E_FAIL, GetLastError());
+		return 0;
+	}
+
+	class_atom = RegisterClassExW(&window_class);
+	if (class_atom == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+	{
+		silk_debug_report_failure("RegisterClassExW", E_FAIL, GetLastError());
+		return 0;
+	}
+
+	if (!AdjustWindowRectEx(&window_rect, window_style, FALSE, 0u))
+	{
+		silk_debug_report_failure("AdjustWindowRectEx", E_FAIL, GetLastError());
+		return 0;
+	}
+
+	window = CreateWindowExW(0u,
+							 class_name,
+							 L"Silk Native - Direct3D 11.1",
+							 window_style,
+							 CW_USEDEFAULT,
+							 CW_USEDEFAULT,
+							 window_rect.right - window_rect.left,
+							 window_rect.bottom - window_rect.top,
+							 NULL,
+							 NULL,
+							 app->instance,
+							 app);
+	if (window == NULL)
+	{
+		silk_debug_report_failure("CreateWindowExW", E_FAIL, GetLastError());
+		return 0;
+	}
+
+	app->window = window;
+	return 1;
+}
+
+int silk_win32_set_executable_directory(void)
+{
+	wchar_t executable_path[32768];
+	DWORD capacity = (DWORD)(sizeof(executable_path) / sizeof(executable_path[0]));
+	DWORD path_length;
+	DWORD attributes;
+	DWORD index;
+	int has_directory_separator = 0;
+
+	path_length = GetModuleFileNameW(NULL, executable_path, capacity);
+	if (path_length == 0u)
+	{
+		silk_debug_report_failure("GetModuleFileNameW", E_FAIL, GetLastError());
+		return 0;
+	}
+	if (path_length >= capacity)
+	{
+		silk_debug_report_failure("GetModuleFileNameW path buffer", HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER), ERROR_INSUFFICIENT_BUFFER);
+		return 0;
+	}
+
+	for (index = path_length; index > 0u; --index)
+	{
+		if (executable_path[index - 1u] == L'\\' || executable_path[index - 1u] == L'/')
+		{
+			executable_path[index - 1u] = L'\0';
+			has_directory_separator = 1;
+			break;
+		}
+	}
+
+	if (!has_directory_separator)
+	{
+		silk_debug_report_failure("Resolve executable directory", E_INVALIDARG, ERROR_SUCCESS);
+		return 0;
+	}
+	if (!SetCurrentDirectoryW(executable_path))
+	{
+		silk_debug_report_failure("SetCurrentDirectoryW(executable directory)", E_FAIL, GetLastError());
+		return 0;
+	}
+
+	attributes = GetFileAttributesW(L"shader");
+	if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0u)
+	{
+		DWORD error_code = attributes == INVALID_FILE_ATTRIBUTES ? GetLastError() : ERROR_DIRECTORY;
+		silk_debug_report_failure("Executable-adjacent shader/ directory", E_FAIL, error_code);
+		return 0;
+	}
+
+	attributes = GetFileAttributesW(L"textures");
+	if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0u)
+	{
+		DWORD error_code = attributes == INVALID_FILE_ATTRIBUTES ? GetLastError() : ERROR_DIRECTORY;
+		silk_debug_report_failure("Executable-adjacent textures/ directory", E_FAIL, error_code);
+		return 0;
+	}
+
+	return 1;
+}

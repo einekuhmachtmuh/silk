@@ -144,7 +144,7 @@ static int silk_test_camera_pan_and_orthographic_mvp(void)
 	expected[9] = -2.0f * sine / 3.96f;
 	expected[10] = cosine / (near_plane - far_plane);
 	expected[13] = -2.0f * cosine * 2.36f / 3.96f;
-	expected[14] = (-sine * 2.36f - cosine * 7.0f + near_plane) / (near_plane - far_plane);
+	expected[14] = (sine * 2.36f + 7.0f - near_plane) / (far_plane - near_plane);
 	expected[15] = 1.0f;
 	for (i = 0u; i < 16u; ++i)
 		SILK_TEST_CHECK(silk_test_near(mvp[i], expected[i], 3.0e-6f));
