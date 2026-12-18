@@ -10,7 +10,7 @@ build/shader_checker.exe "shaders/solid.hlsl" solid_vs_main vs_5_0 "build/shader
 build/shader_checker.exe "shaders/solid.hlsl" solid_ps_main ps_5_0 "build/shader/solid_ps.cso"
 [shader_checker] compiled solid_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\solid_ps.cso; flags=0x00008800; bytes=1336
 ./build/math_test.exe
-math/profile/geometry/skirt tests passed: 2644053 assertions
+math/profile/geometry/skirt tests passed: 2644057 assertions
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/main.d -c src/main.c -o build/main.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/win32_app.d -c src/win32_app.c -o build/win32_app.o
@@ -70,7 +70,7 @@ build/shader_checker.exe "shaders/solid.hlsl" solid_vs_main vs_5_0 "build/shader
 build/shader_checker.exe "shaders/solid.hlsl" solid_ps_main ps_5_0 "build/shader/solid_ps.cso"
 [shader_checker] compiled solid_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\solid_ps.cso; flags=0x00008800; bytes=1336
 ./build/math_test.exe
-math/profile/geometry/skirt tests passed: 2644053 assertions
+math/profile/geometry/skirt tests passed: 2644057 assertions
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/main.d -c src/main.c -o build/main.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/win32_app.d -c src/win32_app.c -o build/win32_app.o
