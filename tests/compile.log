@@ -2,8 +2,20 @@ $ make clean test
 rm -rf build dist
 mkdir -p build
 gcc -Isrc -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/math.c src/geometry.c src/profile.c -lm
+src/geometry.c: In function 'silk_geometry_build_briefs_mesh':
+src/geometry.c:4725:40: error: unused variable 'across_index' [-Werror=unused-variable]
+ 4725 |                                 size_t across_index;
+      |                                        ^~~~~~~~~~~~
+cc1.exe: all warnings being treated as errors
+make: *** [Makefile:46: build/math_test.exe] Error 1
+
+David@DESKTOP-AOHQ633 UCRT64 /e/coding/D3D/silk
+$ make clean test
+rm -rf build dist
+mkdir -p build
+gcc -Isrc -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/math.c src/geometry.c src/profile.c -lm
 ./build/math_test.exe
-math/profile/geometry tests passed: 365243 assertions
+math/profile/geometry tests passed: 1176613 assertions
 
 David@DESKTOP-AOHQ633 UCRT64 /e/coding/D3D/silk
 $ ./scripts/build.sh debug
@@ -11,7 +23,7 @@ rm -rf build dist
 mkdir -p build
 gcc -Isrc -std=c11 -O2 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/math.c src/geometry.c src/profile.c -lm
 ./build/math_test.exe
-math/profile/geometry tests passed: 365243 assertions
+math/profile/geometry tests passed: 1176613 assertions
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/main.d -c src/main.c -o build/main.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/win32_app.d -c src/win32_app.c -o build/win32_app.o
@@ -37,6 +49,7 @@ PE imports for build/silk_native.exe:
         DLL Name: api-ms-win-crt-runtime-l1-1-0.dll
         DLL Name: api-ms-win-crt-stdio-l1-1-0.dll
         DLL Name: api-ms-win-crt-string-l1-1-0.dll
+        DLL Name: api-ms-win-crt-utility-l1-1-0.dll
         DLL Name: USER32.dll
 No MSYS2/MinGW runtime DLL imports detected.
 
@@ -46,7 +59,7 @@ rm -rf build dist
 mkdir -p build
 gcc -Isrc -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/math.c src/geometry.c src/profile.c -lm
 ./build/math_test.exe
-math/profile/geometry tests passed: 365243 assertions
+math/profile/geometry tests passed: 1176613 assertions
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/main.d -c src/main.c -o build/main.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/win32_app.d -c src/win32_app.c -o build/win32_app.o
@@ -72,6 +85,7 @@ PE imports for build/silk_native.exe:
         DLL Name: api-ms-win-crt-runtime-l1-1-0.dll
         DLL Name: api-ms-win-crt-stdio-l1-1-0.dll
         DLL Name: api-ms-win-crt-string-l1-1-0.dll
+        DLL Name: api-ms-win-crt-utility-l1-1-0.dll
         DLL Name: USER32.dll
 No MSYS2/MinGW runtime DLL imports detected.
 

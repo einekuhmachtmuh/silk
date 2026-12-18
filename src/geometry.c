@@ -4722,7 +4722,7 @@ int silk_geometry_build_briefs_mesh(
 				SilkVec3 right_point;
 				uint32_t left_vertex;
 				uint32_t right_vertex;
-				size_t across_index;
+//				size_t across_index;
 
 				if (!silk_geometry_sample_leg_cut_height(
 						&leg_opening, theta, &lower) ||
