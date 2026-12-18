@@ -9,6 +9,7 @@
 #include <d3d11_1.h>
 #include <dxgi1_2.h>
 
+#include "camera.h"
 #include "scene.h"
 
 #define SILK_RENDERER_DEBUG_MESH_COUNT 11u
@@ -52,7 +53,7 @@ int silk_renderer_initialize(
 	HWND window,
 	const SilkSceneGeometry *scene);
 int silk_renderer_apply_pending_resize(SilkRenderer *renderer);
-int silk_renderer_draw_frame(SilkRenderer *renderer);
+int silk_renderer_draw_frame(SilkRenderer *renderer, const SilkCamera *camera);
 void silk_renderer_destroy(SilkRenderer *renderer);
 
 #endif

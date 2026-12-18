@@ -3,6 +3,7 @@
 #include "profile.h"
 #include "skirt.h"
 #include "scene.h"
+#include "camera.h"
 
 #include <float.h>
 #include <math.h>
@@ -84,6 +85,96 @@ static int silk_test_math_vector_primitives(void)
 	SILK_TEST_CHECK(silk_math_normalize_vec3(large, &normalized));
 	SILK_TEST_CHECK(silk_test_near(silk_math_dot_vec3(normalized, normalized), 1.0f, 2.0e-7f));
 	SILK_TEST_CHECK(!silk_math_normalize_vec3(non_finite, &normalized));
+	return 1;
+}
+
+static int silk_test_camera_basis_and_free_rotation(void)
+{
+	SilkCamera camera = {0};
+	SilkCamera original;
+	SILK_TEST_CHECK(silk_camera_initialize(&camera));
+	SILK_TEST_CHECK(silk_test_near(camera.focus.y, 2.36f, 1.0e-7f));
+	SILK_TEST_CHECK(silk_test_near(camera.distance, 7.0f, 1.0e-7f));
+	SILK_TEST_CHECK(silk_test_near(camera.orthographic_height, 3.96f, 1.0e-7f));
+	SILK_TEST_CHECK(silk_test_near(camera.right.x, 1.0f, 1.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(camera.forward.y, -sinf(0.01f), 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(camera.forward.z, -cosf(0.01f), 2.0e-6f));
+	SILK_TEST_CHECK(silk_camera_rotate(&camera, 0.7f, 2.0f));
+	SILK_TEST_CHECK(silk_test_near(silk_math_dot_vec3(camera.right, camera.right), 1.0f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(silk_math_dot_vec3(camera.up, camera.up), 1.0f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(silk_math_dot_vec3(camera.forward, camera.forward), 1.0f, 2.0e-6f));
+	SILK_TEST_CHECK(fabsf(silk_math_dot_vec3(camera.right, camera.up)) < 2.0e-6f);
+	SILK_TEST_CHECK(fabsf(silk_math_dot_vec3(camera.right, camera.forward)) < 2.0e-6f);
+	SILK_TEST_CHECK(fabsf(silk_math_dot_vec3(camera.up, camera.forward)) < 2.0e-6f);
+	SILK_TEST_CHECK(camera.forward.z > 0.0f);
+	original = camera;
+	SILK_TEST_CHECK(!silk_camera_rotate(&camera, NAN, 0.0f));
+	SILK_TEST_CHECK(camera.orientation.x == original.orientation.x &&
+		camera.orientation.y == original.orientation.y &&
+		camera.orientation.z == original.orientation.z &&
+		camera.orientation.w == original.orientation.w);
+	SILK_TEST_CHECK(camera.right.x == original.right.x &&
+		camera.right.y == original.right.y &&
+		camera.right.z == original.right.z);
+	SILK_TEST_CHECK(silk_camera_initialize(&camera));
+	SILK_TEST_CHECK(silk_camera_rotate(&camera, 6.28318530717958647692f * 12.0f + 0.4f, 0.0f));
+	SILK_TEST_CHECK(silk_test_near(camera.forward.x, -sinf(0.4f) * cosf(0.01f), 2.0e-5f));
+	SILK_TEST_CHECK(silk_test_near(camera.forward.z, -cosf(0.4f) * cosf(0.01f), 2.0e-5f));
+	return 1;
+}
+
+static int silk_test_camera_pan_and_orthographic_mvp(void)
+{
+	SilkCamera camera = {0};
+	SilkCamera before;
+	float mvp[16];
+	float invalid_mvp[16];
+	float near_plane = 0.03f;
+	float far_plane = 25.0f;
+	float aspect = 1280.0f / 900.0f;
+	float cosine = cosf(0.01f);
+	float sine = sinf(0.01f);
+	float expected[16] = {0.0f};
+	unsigned int i;
+	SILK_TEST_CHECK(silk_camera_initialize(&camera));
+	SILK_TEST_CHECK(silk_camera_build_orthographic_mvp(&camera, aspect, near_plane, far_plane, mvp));
+	expected[0] = 2.0f / (3.96f * aspect);
+	expected[5] = 2.0f * cosine / 3.96f;
+	expected[6] = sine / (near_plane - far_plane);
+	expected[9] = -2.0f * sine / 3.96f;
+	expected[10] = cosine / (near_plane - far_plane);
+	expected[13] = -2.0f * cosine * 2.36f / 3.96f;
+	expected[14] = (-sine * 2.36f - cosine * 7.0f + near_plane) / (near_plane - far_plane);
+	expected[15] = 1.0f;
+	for (i = 0u; i < 16u; ++i)
+		SILK_TEST_CHECK(silk_test_near(mvp[i], expected[i], 3.0e-6f));
+	before = camera;
+	SILK_TEST_CHECK(silk_camera_pan(&camera, 100.0f, 50.0f, 900.0f));
+	SILK_TEST_CHECK(silk_test_near(
+		silk_math_dot_vec3((SilkVec3){
+			camera.focus.x - before.focus.x,
+			camera.focus.y - before.focus.y,
+			camera.focus.z - before.focus.z
+		}, before.right),
+		-100.0f * 3.96f / 900.0f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(
+		silk_math_dot_vec3((SilkVec3){
+			camera.focus.x - before.focus.x,
+			camera.focus.y - before.focus.y,
+			camera.focus.z - before.focus.z
+		}, before.up),
+		50.0f * 3.96f / 900.0f, 2.0e-6f));
+	SILK_TEST_CHECK(camera.orientation.x == before.orientation.x &&
+		camera.orientation.y == before.orientation.y &&
+		camera.orientation.z == before.orientation.z &&
+		camera.orientation.w == before.orientation.w);
+	SILK_TEST_CHECK(camera.distance == before.distance);
+	SILK_TEST_CHECK(!silk_camera_pan(&camera, 1.0f, 1.0f, 0.0f));
+	for (i = 0u; i < 16u; ++i)
+		invalid_mvp[i] = 17.0f;
+	SILK_TEST_CHECK(!silk_camera_build_orthographic_mvp(&camera, aspect, 0.03f, 0.03f, invalid_mvp));
+	for (i = 0u; i < 16u; ++i)
+		SILK_TEST_CHECK(invalid_mvp[i] == 17.0f);
 	return 1;
 }
 
@@ -3662,6 +3753,8 @@ int main(void)
 {
 	if (!silk_test_math_scalar_primitives() ||
 		!silk_test_math_vector_primitives() ||
+		!silk_test_camera_basis_and_free_rotation() ||
+		!silk_test_camera_pan_and_orthographic_mvp() ||
 		!silk_test_geometry_curve_linear_columns() ||
 		!silk_test_geometry_curve_turning_point() ||
 		!silk_test_geometry_curve_rejects_invalid_input() ||

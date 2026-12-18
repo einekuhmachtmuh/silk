@@ -1,0 +1,286 @@
+#include "camera.h"
+#include "silk_math.h"
+
+#include <float.h>
+#include <math.h>
+#include <stddef.h>
+
+static int silk_camera_quaternion_normalize(SilkQuaternion value, SilkQuaternion *result)
+{
+	double length_squared;
+	double inverse_length;
+	SilkQuaternion normalized;
+
+	if (result == NULL ||
+		!silk_math_is_finite_float(value.x) ||
+		!silk_math_is_finite_float(value.y) ||
+		!silk_math_is_finite_float(value.z) ||
+		!silk_math_is_finite_float(value.w))
+		return 0;
+
+	length_squared =
+		(double)value.x * value.x + (double)value.y * value.y +
+		(double)value.z * value.z + (double)value.w * value.w;
+	if (!isfinite(length_squared) || length_squared <= 1.0e-24)
+		return 0;
+
+	inverse_length = 1.0 / sqrt(length_squared);
+	normalized.x = (float)((double)value.x * inverse_length);
+	normalized.y = (float)((double)value.y * inverse_length);
+	normalized.z = (float)((double)value.z * inverse_length);
+	normalized.w = (float)((double)value.w * inverse_length);
+	if (!silk_math_is_finite_float(normalized.x) ||
+		!silk_math_is_finite_float(normalized.y) ||
+		!silk_math_is_finite_float(normalized.z) ||
+		!silk_math_is_finite_float(normalized.w))
+		return 0;
+
+	*result = normalized;
+	return 1;
+}
+
+static SilkQuaternion silk_camera_quaternion_multiply(SilkQuaternion a, SilkQuaternion b)
+{
+	SilkQuaternion result;
+
+	result.x = a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y;
+	result.y = a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x;
+	result.z = a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w;
+	result.w = a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z;
+	return result;
+}
+
+static int silk_camera_axis_angle_x(float angle, SilkQuaternion *result)
+{
+	double half;
+
+	if (result == NULL || !silk_math_is_finite_float(angle))
+		return 0;
+	half = (double)angle * 0.5;
+	*result = (SilkQuaternion){(float)sin(half), 0.0f, 0.0f, (float)cos(half)};
+	return silk_math_is_finite_float(result->x) && silk_math_is_finite_float(result->w);
+}
+
+static int silk_camera_axis_angle_y(float angle, SilkQuaternion *result)
+{
+	double half;
+
+	if (result == NULL || !silk_math_is_finite_float(angle))
+		return 0;
+	half = (double)angle * 0.5;
+	*result = (SilkQuaternion){0.0f, (float)sin(half), 0.0f, (float)cos(half)};
+	return silk_math_is_finite_float(result->y) && silk_math_is_finite_float(result->w);
+}
+
+static SilkVec3 silk_camera_rotate_vector(SilkQuaternion q, SilkVec3 v)
+{
+	SilkVec3 qv = {q.x, q.y, q.z};
+	SilkVec3 cross = silk_math_cross_vec3(qv, v);
+	SilkVec3 twice = {2.0f * cross.x, 2.0f * cross.y, 2.0f * cross.z};
+	SilkVec3 second = silk_math_cross_vec3(qv, twice);
+
+	return (SilkVec3){
+		v.x + q.w * twice.x + second.x,
+		v.y + q.w * twice.y + second.y,
+		v.z + q.w * twice.z + second.z
+	};
+}
+
+static int silk_camera_update_basis(SilkCamera *camera)
+{
+	SilkVec3 right;
+	SilkVec3 up;
+	SilkVec3 forward;
+
+	if (camera == NULL)
+		return 0;
+
+	right = silk_camera_rotate_vector(camera->orientation, (SilkVec3){1.0f, 0.0f, 0.0f});
+	up = silk_camera_rotate_vector(camera->orientation, (SilkVec3){0.0f, 1.0f, 0.0f});
+	forward = silk_camera_rotate_vector(camera->orientation, (SilkVec3){0.0f, 0.0f, -1.0f});
+	if (!silk_math_normalize_vec3(right, &right) ||
+		!silk_math_normalize_vec3(up, &up) ||
+		!silk_math_normalize_vec3(forward, &forward) ||
+		silk_math_dot_vec3(right, right) < 0.999f ||
+		silk_math_dot_vec3(up, up) < 0.999f ||
+		silk_math_dot_vec3(forward, forward) < 0.999f)
+		return 0;
+
+	camera->right = right;
+	camera->up = up;
+	camera->forward = forward;
+	return 1;
+}
+
+int silk_camera_initialize(SilkCamera *camera)
+{
+	SilkCamera initial;
+
+	if (camera == NULL)
+		return 0;
+
+	initial.orientation = (SilkQuaternion){0.0f, 0.0f, 0.0f, 1.0f};
+	initial.focus = (SilkVec3){0.0f, 2.36f, 0.0f};
+	initial.right = (SilkVec3){1.0f, 0.0f, 0.0f};
+	initial.up = (SilkVec3){0.0f, 1.0f, 0.0f};
+	initial.forward = (SilkVec3){0.0f, 0.0f, -1.0f};
+	initial.distance = 7.0f;
+	initial.orthographic_height = 3.96f;
+	if (!silk_camera_rotate(&initial, 0.0f, 0.01f))
+		return 0;
+
+	*camera = initial;
+	return 1;
+}
+
+int silk_camera_rotate(SilkCamera *camera, float delta_yaw_radians, float delta_pitch_radians)
+{
+	SilkCamera candidate;
+	SilkQuaternion yaw;
+	SilkQuaternion pitch;
+	SilkQuaternion intermediate;
+	SilkQuaternion orientation;
+
+	if (camera == NULL ||
+		!silk_math_is_finite_float(delta_yaw_radians) ||
+		!silk_math_is_finite_float(delta_pitch_radians))
+		return 0;
+
+	candidate = *camera;
+	if (!silk_camera_axis_angle_y(delta_yaw_radians, &yaw) ||
+		!silk_camera_axis_angle_x(-delta_pitch_radians, &pitch))
+		return 0;
+
+	/* World-up yaw is pre-multiplied; local-right pitch is post-multiplied. */
+	intermediate = silk_camera_quaternion_multiply(yaw, candidate.orientation);
+	if (!silk_camera_quaternion_normalize(intermediate, &intermediate))
+		return 0;
+	orientation = silk_camera_quaternion_multiply(intermediate, pitch);
+	if (!silk_camera_quaternion_normalize(orientation, &candidate.orientation) ||
+		!silk_camera_update_basis(&candidate))
+		return 0;
+
+	*camera = candidate;
+	return 1;
+}
+
+int silk_camera_pan(
+	SilkCamera *camera,
+	float delta_x_pixels,
+	float delta_y_pixels,
+	float viewport_height_pixels)
+{
+	SilkCamera candidate;
+	double scale;
+	double right_offset;
+	double up_offset;
+	double x;
+	double y;
+	double z;
+
+	if (camera == NULL ||
+		!silk_math_is_finite_float(delta_x_pixels) ||
+		!silk_math_is_finite_float(delta_y_pixels) ||
+		!silk_math_is_finite_float(viewport_height_pixels) ||
+		!silk_math_is_finite_float(camera->orthographic_height) ||
+		viewport_height_pixels <= 0.0f ||
+		camera->orthographic_height <= 0.0f)
+		return 0;
+
+	scale = (double)camera->orthographic_height / (double)viewport_height_pixels;
+	right_offset = -(double)delta_x_pixels * scale;
+	up_offset = (double)delta_y_pixels * scale;
+	x = (double)camera->focus.x + camera->right.x * right_offset + camera->up.x * up_offset;
+	y = (double)camera->focus.y + camera->right.y * right_offset + camera->up.y * up_offset;
+	z = (double)camera->focus.z + camera->right.z * right_offset + camera->up.z * up_offset;
+	if (!isfinite(x) || !isfinite(y) || !isfinite(z) ||
+		fabs(x) > FLT_MAX || fabs(y) > FLT_MAX || fabs(z) > FLT_MAX)
+		return 0;
+
+	candidate = *camera;
+	candidate.focus = (SilkVec3){(float)x, (float)y, (float)z};
+	*camera = candidate;
+	return 1;
+}
+
+int silk_camera_build_orthographic_mvp(
+	const SilkCamera *camera,
+	float aspect_ratio,
+	float near_plane,
+	float far_plane,
+	float mvp[16])
+{
+	double view[16] = {0.0};
+	double projection[16] = {0.0};
+	double combined[16] = {0.0};
+	double eye_x;
+	double eye_y;
+	double eye_z;
+	double height;
+	double width;
+	double depth;
+	size_t row;
+	size_t column;
+	size_t inner;
+
+	if (camera == NULL || mvp == NULL ||
+		!silk_math_is_finite_float(aspect_ratio) ||
+		!silk_math_is_finite_float(near_plane) ||
+		!silk_math_is_finite_float(far_plane) ||
+		!silk_math_is_finite_float(camera->distance) ||
+		!silk_math_is_finite_float(camera->orthographic_height) ||
+		aspect_ratio <= 0.0f || near_plane <= 0.0f ||
+		far_plane <= near_plane || camera->distance <= 0.0f ||
+		camera->orthographic_height <= 0.0f)
+		return 0;
+
+	height = camera->orthographic_height;
+	width = height * aspect_ratio;
+	depth = (double)far_plane - near_plane;
+	if (!isfinite(width) || !isfinite(depth) || width <= 0.0 || depth <= 0.0)
+		return 0;
+
+	eye_x = (double)camera->focus.x - (double)camera->forward.x * camera->distance;
+	eye_y = (double)camera->focus.y - (double)camera->forward.y * camera->distance;
+	eye_z = (double)camera->focus.z - (double)camera->forward.z * camera->distance;
+	if (!isfinite(eye_x) || !isfinite(eye_y) || !isfinite(eye_z))
+		return 0;
+
+	/* Row-vector view matrix, matching row_major HLSL and mul(position, mvp). */
+	view[0] = camera->right.x;
+	view[1] = camera->up.x;
+	view[2] = camera->forward.x;
+	view[4] = camera->right.y;
+	view[5] = camera->up.y;
+	view[6] = camera->forward.y;
+	view[8] = camera->right.z;
+	view[9] = camera->up.z;
+	view[10] = camera->forward.z;
+	view[12] = -((double)camera->right.x * eye_x +
+		(double)camera->right.y * eye_y + (double)camera->right.z * eye_z);
+	view[13] = -((double)camera->up.x * eye_x +
+		(double)camera->up.y * eye_y + (double)camera->up.z * eye_z);
+	view[14] = -((double)camera->forward.x * eye_x +
+		(double)camera->forward.y * eye_y + (double)camera->forward.z * eye_z);
+	view[15] = 1.0;
+
+	projection[0] = 2.0 / width;
+	projection[5] = 2.0 / height;
+	projection[10] = 1.0 / depth;
+	projection[14] = -(double)near_plane / depth;
+	projection[15] = 1.0;
+
+	for (row = 0u; row < 4u; ++row)
+		for (column = 0u; column < 4u; ++column)
+			for (inner = 0u; inner < 4u; ++inner)
+				combined[row * 4u + column] +=
+					view[row * 4u + inner] * projection[inner * 4u + column];
+
+	for (row = 0u; row < 16u; ++row)
+		if (!isfinite(combined[row]) || fabs(combined[row]) > FLT_MAX)
+			return 0;
+
+	for (row = 0u; row < 16u; ++row)
+		mvp[row] = (float)combined[row];
+	return 1;
+}

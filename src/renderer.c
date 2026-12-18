@@ -800,32 +800,7 @@ int silk_renderer_apply_pending_resize(SilkRenderer *renderer)
 	return 1;
 }
 
-static void silk_renderer_build_debug_mvp(const SilkRenderer *renderer, float mvp[16])
-{
-	const float view_height = 3.96f;
-	const float aspect = (float)renderer->width / (float)renderer->height;
-	const float view_width = view_height * aspect;
-	const float pitch = 0.01f;
-	const float cosine = cosf(pitch);
-	const float sine = sinf(pitch);
-	const float near_plane = 0.03f;
-	const float far_plane = 25.0f;
-	const float camera_distance = 7.0f;
-	const float focus_y = 2.36f;
-	const float depth_span = near_plane - far_plane;
-
-	ZeroMemory(mvp, sizeof(float) * 16u);
-	mvp[0] = 2.0f / view_width;
-	mvp[5] = 2.0f * cosine / view_height;
-	mvp[6] = sine / depth_span;
-	mvp[9] = -2.0f * sine / view_height;
-	mvp[10] = cosine / depth_span;
-	mvp[13] = -2.0f * cosine * focus_y / view_height;
-	mvp[14] = (-sine * focus_y - cosine * camera_distance + near_plane) / depth_span;
-	mvp[15] = 1.0f;
-}
-
-int silk_renderer_draw_frame(SilkRenderer *renderer)
+int silk_renderer_draw_frame(SilkRenderer *renderer, const SilkCamera *camera)
 {
 	const FLOAT clear_color[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 	const UINT vertex_stride = (UINT)sizeof(SilkRendererDebugVertex);
@@ -836,6 +811,7 @@ int silk_renderer_draw_frame(SilkRenderer *renderer)
 	HRESULT hresult;
 
 	if (renderer == NULL ||
+		camera == NULL ||
 		!renderer->initialized ||
 		renderer->render_target_view == NULL ||
 		renderer->depth_stencil_view == NULL ||
@@ -854,7 +830,16 @@ int silk_renderer_draw_frame(SilkRenderer *renderer)
 	viewport.Height = (FLOAT)renderer->height;
 	viewport.MinDepth = 0.0f;
 	viewport.MaxDepth = 1.0f;
-	silk_renderer_build_debug_mvp(renderer, constants.mvp);
+	if (!silk_camera_build_orthographic_mvp(
+			camera,
+			(float)renderer->width / (float)renderer->height,
+			0.03f,
+			25.0f,
+			constants.mvp))
+	{
+		silk_debug_report_failure("Build orthographic camera MVP", E_INVALIDARG, ERROR_SUCCESS);
+		return 0;
+	}
 
 	ID3D11DeviceContext1_OMSetRenderTargets(
 		renderer->context,

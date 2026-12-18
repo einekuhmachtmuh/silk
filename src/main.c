@@ -34,6 +34,14 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 
 	SILK_DEBUG_OPEN_LOG();
 
+	if (!silk_camera_initialize(&app.camera))
+	{
+		silk_debug_report_failure("silk_camera_initialize", E_FAIL, ERROR_SUCCESS);
+		silk_main_show_error(L"Silk Native - camera error", L"Unable to initialize the diagnostic camera.");
+		exit_code = 1;
+		goto shutdown;
+	}
+
 	if (!silk_scene_build_geometry(&app.scene))
 	{
 		silk_debug_report_failure("silk_scene_build_geometry", E_FAIL, ERROR_SUCCESS);
@@ -155,7 +163,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 
 		{
 			SILK_DEBUG_CPU_BEGIN(renderer_frame_timer);
-			if (!silk_renderer_draw_frame(&app.renderer))
+			if (!silk_renderer_draw_frame(&app.renderer, &app.camera))
 			{
 				SILK_DEBUG_CPU_END(renderer_frame_timer, "renderer.static_geometry");
 				silk_main_show_error(L"Silk Native - rendering error",
