@@ -1,6 +1,5 @@
 CC := gcc
 OBJDUMP := objdump
-FXC ?= fxc.exe
 TARGET := silk_native.exe
 BUILD_DIR := build
 DIST_DIR := dist
@@ -12,6 +11,8 @@ TEST_TARGET := $(BUILD_DIR)/math_test.exe
 TEST_SOURCES := tests/math_test.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c
 TEST_HEADERS := src/geometry.h src/silk_math.h src/silk_types.h src/profile.h src/skirt.h src/scene.h
 SHADER_SOURCE := shaders/solid.hlsl
+SHADER_CHECKER := $(BUILD_DIR)/shader_checker.exe
+SHADER_CHECKER_LIBS := -ld3dcompiler
 SHADER_OUTPUTS := $(BUILD_DIR)/shader/solid_vs.cso $(BUILD_DIR)/shader/solid_ps.cso
 OPT_LEVEL ?= -O3
 TEST_OPT_LEVEL ?= $(OPT_LEVEL)
@@ -42,11 +43,14 @@ $(BUILD_DIR)/runtime_dirs: | $(BUILD_DIR)
 $(BUILD_DIR)/shader:
 	mkdir -p $@
 
-$(BUILD_DIR)/shader/solid_vs.cso: $(SHADER_SOURCE) | $(BUILD_DIR)/shader
-	"$(FXC)" /nologo /T vs_5_0 /E solid_vs_main /Fo $@ $<
+$(SHADER_CHECKER): tests/shader_checker.c | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(TEST_CFLAGS) -static -static-libgcc -o $@ $< $(SHADER_CHECKER_LIBS)
 
-$(BUILD_DIR)/shader/solid_ps.cso: $(SHADER_SOURCE) | $(BUILD_DIR)/shader
-	"$(FXC)" /nologo /T ps_5_0 /E solid_ps_main /Fo $@ $<
+$(BUILD_DIR)/shader/solid_vs.cso: $(SHADER_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
+	$(SHADER_CHECKER) "$<" solid_vs_main vs_5_0 "$@"
+
+$(BUILD_DIR)/shader/solid_ps.cso: $(SHADER_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
+	$(SHADER_CHECKER) "$<" solid_ps_main ps_5_0 "$@"
 
 $(BUILD_DIR)/%.o: src/%.c $(HEADERS) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(DEBUG_CPPFLAGS) $(CFLAGS) $(DEBUG_CFLAGS) -MMD -MP -MF $(BUILD_DIR)/$*.d -c $< -o $@
@@ -57,7 +61,7 @@ $(BUILD_DIR)/$(TARGET): $(OBJECTS) | $(BUILD_DIR)
 $(TEST_TARGET): $(TEST_SOURCES) $(TEST_HEADERS) | $(BUILD_DIR)
 	$(CC) -Isrc $(TEST_CFLAGS) -o $@ $(TEST_SOURCES) -lm
 
-test: $(TEST_TARGET)
+test: $(TEST_TARGET) $(SHADER_OUTPUTS)
 	./$(TEST_TARGET)
 
 package: all

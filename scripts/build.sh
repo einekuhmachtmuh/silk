@@ -37,15 +37,6 @@ for tool in gcc make objdump; do
     fi
 done
 
-shader_compiler="${FXC:-}"
-if [ -z "$shader_compiler" ]; then
-    shader_compiler="$(command -v fxc.exe || command -v fxc || true)"
-fi
-if [ -z "$shader_compiler" ] || ! command -v "$shader_compiler" >/dev/null 2>&1; then
-    echo "The Windows SDK legacy HLSL compiler (fxc.exe) is required. Set FXC to its executable path." >&2
-    exit 2
-fi
-
 target="$(gcc -dumpmachine)"
 if [ "$target" != "x86_64-w64-mingw32" ]; then
     echo "Expected x86_64 MinGW-w64 UCRT64 GCC; got: $target" >&2
@@ -56,7 +47,7 @@ mkdir -p tests
 make clean
 
 if [ "$mode" = "debug" ]; then
-    make FXC="$shader_compiler" DEBUG=1 OPT_LEVEL=-O0 TEST_OPT_LEVEL=-O2 test package verify
+    make DEBUG=1 OPT_LEVEL=-O0 TEST_OPT_LEVEL=-O2 test package verify
 else
-    make FXC="$shader_compiler" OPT_LEVEL=-O3 TEST_OPT_LEVEL=-O3 test package verify
+    make OPT_LEVEL=-O3 TEST_OPT_LEVEL=-O3 test package verify
 fi
