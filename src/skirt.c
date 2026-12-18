@@ -963,7 +963,7 @@ static int silk_skirt_sample_fitted_pleat_internal(
 	double amount;
 	double fold_phase;
 	double phase;
-	double layer;
+	double fold_depth;
 	double base;
 	double drop;
 	double angle;
@@ -1003,8 +1003,10 @@ static int silk_skirt_sample_fitted_pleat_internal(
 		(size_t)SILK_SKIRT_FOLD_SECTOR_COUNT - 1u : (size_t)sector_value;
 	f = u * (double)SILK_SKIRT_FOLD_SECTOR_COUNT - (double)sector;
 	amount = silk_skirt_pleating(v);
-	if (!silk_skirt_fold_sample(f, 0u, &fold_phase) ||
-		!silk_skirt_fold_sample(f, 1u, &layer))
+	if (!silk_skirt_fold_sample(f, 0u, &fold_phase))
+		return 0;
+	fold_depth = silk_skirt_fold_depth(f);
+	if (!isfinite(fold_depth) || fold_depth < 0.0 || fold_depth > 1.0)
 		return 0;
 
 	phase = f + amount * (fold_phase - f);
@@ -1041,7 +1043,7 @@ static int silk_skirt_sample_fitted_pleat_internal(
 	hem_balance = -0.054 + 0.015 * (1.0 - cz) + 0.008 * sx * sx;
 	y = 2.978 + (seam_y - 2.978) * v +
 		pow(drop, 1.35) *
-		(0.56 * arc + 0.68 * panel_sag + 0.012 * (1.0 - layer) +
+		(0.56 * arc + 0.68 * panel_sag + 0.012 * (1.0 - fold_depth) +
 			hem_balance);
 	if (!isfinite(y) ||
 		!silk_skirt_sample_collision_hull(
@@ -1055,7 +1057,7 @@ static int silk_skirt_sample_fitted_pleat_internal(
 	valley = 0.5 * (gutter + support + hypot(gutter - support, 0.035));
 	available = ellipse_radius + 0.023 * amount - valley;
 	separation = silk_skirt_clamp_double(available, 0.034 * amount, lip);
-	radius = valley + separation * layer;
+	radius = valley + separation * fold_depth;
 	waist_fit = silk_skirt_hull_waist_fit(y);
 	if (waist_fit > 0.0)
 	{
