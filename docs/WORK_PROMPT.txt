@@ -28,6 +28,7 @@ SILK native D3D11 專案工作提示（最低限度規格）
 - runtime shader 目錄是執行檔旁的單數 shader/；貼圖目錄是執行檔旁的 textures/。runtime 不讀 HLSL source。
 - 完整 HRESULT / Win32 error / D3D device removed 錯誤訊息、部分初始化 cleanup、可定位的失敗階段。
 - Debug 測試碼以 SILK_DEBUG 等 compile-time C macro 包裹；需要的診斷與效能資料寫 stderr，人工 log 預設 tests/debug.log；視窗關閉時輸出摘要。
+- **暫時診斷背景（移除時機由使用者決定）：**目前 Stage 3A static-geometry diagnostic pass 的 back-buffer clear color 暫設純白（RGBA 1,1,1,1），供黑色 opaque rest meshes 的 silhouette 與可讀性測試。此設定僅供測試，不代表最終場景背景、材質光照或透明絲襪參考條件；不得自行改回或刪除，須等使用者明確決定移除時機。以此條件擷取的 screenshots 必須標註 white diagnostic background；正式透明材質比較另須固定並記錄背景與透射場景。
 - 優先以此人工 debug instrumentation 取得測試結果，再決定是否需要其他測試機制。
 
 效能與等價性
