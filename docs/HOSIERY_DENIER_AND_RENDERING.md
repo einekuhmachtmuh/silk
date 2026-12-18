@@ -386,7 +386,7 @@ Lozo、Penava、Lovričević 與 Vrljičak 的研究 *The Structure and Compress
 
 ### 6.12 褲襪線圈幾何與紗線層級力學模型
 
-Morooka、Matsumoto 與 Morooka（1998）的 *A Geometric Analysis of the Stitch Form of a Circular Plain Knit Fabric Inserted Over a Cylinder*，刊於 *Textile Research Journal*, 68(12)，DOI 10.1177/004051759806801208。出版者紀錄列出三位作者、題名、卷期與 1998 年 12 月首次出版；摘要直接針對褲襪腿部 circular plain-knit stitch，指出 loop length 的幾何計算會依 cylinder radius、yarn diameter、courses、wales、covered height 及 each-course yarn length 等量變化。這支持將穿著腿部半徑、紗線截面、course／wale 與 stitch length 納入幾何輸入，而非只用 denier 決定 loop frequency。該文是幾何模型，不提供本專案 120D 紗線或黑色 hosiery 的實測光學常數。
+Hideo Morooka、Yo-ichi Matsumoto 與 Harumi Morooka（1998）的 *A Geometric Analysis of the Stitch Form of a Circular Plain Knit Fabric Inserted Over a Cylinder*，刊於 *Textile Research Journal*, 68(12)，DOI 10.1177/004051759806801208。出版者紀錄列出三位作者、題名、卷期與 1998 年 12 月首次出版；摘要直接針對褲襪腿部 circular plain-knit stitch，指出 loop length 的幾何計算會依 cylinder radius、yarn diameter、courses、wales、covered height 及 each-course yarn length 等量變化。這支持將穿著腿部半徑、紗線截面、course／wale 與 stitch length 納入幾何輸入，而非只用 denier 決定 loop frequency。該文是幾何模型，不提供本專案 120D 紗線或黑色 hosiery 的實測光學常數。
 
 Cherradi、Kebir、Boukhriss、Ennamiri 與 Benyoucef（2022）的 *Mechanical behaviour of 3D monofilament knitted fabrics: Modeling, simulation and validation*，刊於 *Journal of Industrial Textiles*, 51(4S), 5774S–5793S，DOI 10.1177/15280837221091578。出版者 PDF 首頁核對作者與卷頁；論文採 yarn-level model，將 yarn 離散為 nonlinear 3D beams，機械特性及 loop 幾何以實驗取得，再用 wale-wise tensile test 對模型驗證。這支持「線密度、幾何、機械曲線與接觸」需分開作輸入，以及 yarn-level simulation 必須由實測材料特性驗證；研究對象是工程用 3D monofilament knitted textile，不能把它的參數直接移植到細薄 fashion pantyhose。
 
@@ -398,7 +398,7 @@ Cherradi、Kebir、Boukhriss、Ennamiri 與 Benyoucef（2022）的 *Mechanical b
 
 Ishizawa、Wakako、Kanai、Shinohara、Nishimatsu、Shirai、Matsumoto 與 Morooka（2004）的 *Control of Sheerness in Pantyhose Fabric*，刊於 *Journal of Textile Engineering*, 50(1), 12–16，DOI 10.4188/jte.50.12。J-STAGE 出版者紀錄列出八位作者、2004 年卷期頁碼及摘要；摘要指出研究以 single-covered yarn 製成 circular plain-knitted pantyhose，比較不同 covering levels，並發現 covering level 會顯著影響腿部 sheerness 與視覺印象。研究亦指出，膝至踝小腿區域穿著／未穿著褲襪時的 lightness difference，其 mean 與 standard deviation 是重要評估量。
 
-信州大學研究者資料庫將此篇標示為 refereed；富山大學研究者資料庫將其標示為 peer-reviewed journal article。本文因此作為受同儕審查的直接褲襪研究使用。此證據支持：**denier 不是完整的 hosiery material descriptor**；即使總線密度相同，covered yarn 組成與 covering level 仍會影響外觀。不能把單一 120D 值當成唯一的 knit／optical input。
+J-STAGE 的期刊介紹頁明確將 *Journal of Textile Engineering* 標示為 peer-reviewed journal；本篇在同刊中標示為 Original Paper。本文因此作為受同儕審查的直接褲襪研究使用。此證據支持：**denier 不是完整的 hosiery material descriptor**；即使總線密度相同，covered yarn 組成與 covering level 仍會影響外觀。不能把單一 120D 值當成唯一的 knit／optical input。
 
 **對本專案的實作意義：**
 - 保留 `declared_yarn_denier=120` 作為固定產品／供應鏈規格；同時確認它描述的是總紗線、ground/core yarn、cover yarn 或成品標稱值。
@@ -591,8 +591,9 @@ https://onlinelibrary.wiley.com/page/journal/5928/homepage/author-guidelines
 23. Lozo, M., Penava, Ž., Lovričević, I., & Vrljičak, Z. (2022). *The Structure and Compression of Medical Compression Stockings.* Materials, 15(1), 353. DOI: 10.3390/ma15010353.（醫療壓力褲襪的 ground／inlaid yarn、針織結構、紗線伸長與木製腿模量測；未提供黑色材料的光學參數。）
     https://doi.org/10.3390/ma15010353
 
-24. Morooka, H., Matsumoto, Y., & Morooka, H. (1998). *A Geometric Analysis of the Stitch Form of a Circular Plain Knit Fabric Inserted Over a Cylinder.* Textile Research Journal, 68(12). DOI: 10.1177/004051759806801208.（直接針對褲襪腿部圓筒上的 circular plain-knit loop geometry；出版者摘要所列幾何變數包括腿部圓筒半徑、紗線直徑、courses／wales、covered height 與每 course 紗長。）  
-    https://doi.org/10.1177/004051759806801208
+24. Morooka, Hideo; Matsumoto, Yo-ichi; & Morooka, Harumi. (1998). *A Geometric Analysis of the Stitch Form of a Circular Plain Knit Fabric Inserted Over a Cylinder.* Textile Research Journal, 68(12), 930–936. DOI: 10.1177/004051759806801208.（直接針對褲襪腿部圓筒上的 circular plain-knit loop geometry；出版者摘要所列幾何變數包括腿部圓筒半徑、紗線直徑、courses／wales、covered height 與每 course 紗長。SAGE 的期刊審查政策說明 Textile Research Journal 採 double-anonymized peer review。）  
+    https://doi.org/10.1177/004051759806801208  
+    https://journals.sagepub.com/author-instructions/TRJ
 
 25. Cherradi, Y., Kebir, H., Boukhriss, A., Ennamiri, H., & Benyoucef, M. (2022). *Mechanical behaviour of 3D monofilament knitted fabrics: Modeling, simulation and validation.* Journal of Industrial Textiles, 51(4S), 5774S–5793S. DOI: 10.1177/15280837221091578.（紗線以 nonlinear 3D beams 表示，紗線力學特性與 loop 幾何由實驗取得，並以 wale-wise tensile test 驗證；其研究對象並非細薄 fashion hosiery，僅作模型結構／驗證方法參考。）  
     https://doi.org/10.1177/15280837221091578
@@ -603,7 +604,7 @@ https://onlinelibrary.wiley.com/page/journal/5928/homepage/author-guidelines
 26. Ishizawa, H., Wakako, L., Kanai, H., Shinohara, K., Nishimatsu, T., Shirai, H., Matsumoto, Y., & Morooka, H. (2004). *Control of Sheerness in Pantyhose Fabric.* Journal of Textile Engineering, 50(1), 12–16. DOI: 10.4188/jte.50.12.（直接研究 pantyhose single-covered yarn 的 covering level 與 sheerness；J-STAGE 出版者頁核對作者、題名、摘要及卷頁；大學研究者資料庫標示為 peer-reviewed／refereed。）  
     https://doi.org/10.4188/jte.50.12  
     https://www.jstage.jst.go.jp/article/jte/50/1/50_1_12/_article/-char/en  
-    https://u-toyama.elsevierpure.com/en/publications/control-of-sheerness-in-pantyhose-fabric/
+    https://www.jstage.jst.go.jp/browse/jte/-char/en
 
 27. ISO 1144:2016. *Textiles — Universal system for designating linear density (Tex System).* International Organization for Standardization.（官方頁面說明 Tex System 用於表示線密度並包含不同編號系統間的換算表；頁面記載 2021 年 review 後 confirmed，仍為 current。）  
     https://www.iso.org/standard/70774.html
