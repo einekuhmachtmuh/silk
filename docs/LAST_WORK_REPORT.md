@@ -71,7 +71,7 @@ Camera implementation source commits：
 
 120D 本身不是不正確的紡織單位；它是線密度標籤，對供應鏈及產品規格仍有用。但若 solver 採 SI 單位，denier 不應直接作為內部 mass/length scalar。換算：
 
-120D = 120 g / 9,000,000 m = 13.333 tex = 133.333 dtex = 1.333333×10⁻⁵ kg/m。
+120D = 120 g / 9,000 m = 0.0133333 g/m = 13.333 tex = 133.333 dtex = 1.333333×10⁻⁵ kg/m。
 
 建議：
 - 保留 declared_yarn_denier=120 作產品／紗線標籤；
