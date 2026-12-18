@@ -205,11 +205,43 @@ Imrith、Unmar、Rosunee（2016）的 *Determination of Knitted Fabric Porosity 
 - 顯微影像與標準化反射影像；
 - 在已知光源、相機與色彩管理下的參考照片。
 
+
+
+### 6.4 直接針對褲襪與針織布反射的實驗證據
+
+Morooka、Wakashima、Matsumoto 與 Morooka（1999）直接研究 pantyhose 腿部細針織布的反射性質，以可調整入射角與接收角的光學影像設備，分析反射點的位置分布及強度；不同 yarn structure 會改變布面的反射表現 [18]。這是本報告中與褲襪最直接相關的反射實驗。出版者公開頁面只提供摘要，全文為 restricted access；因此目前只能確認研究設計與摘要所述結論，不能從摘要推導特定角度、數值或最佳材質參數。
+
+Sirikasemlert 與 Tao（1999）研究 single-jersey knitted fabrics，而非褲襪本身；其 goniophotometric model 指出 fiber refractive index、yarn cross-section、incident angle 與 fiber ellipticity 會影響 specular-reflection distribution 與 luster index [19]。它可支持「紗線與纖維結構、光源角度共同決定反射形狀」的建模方法，但其單面針織樣本不可直接充當 120D 褲襪參數。該文同樣為 restricted-access；本報告不宣稱已取得全文中的係數。
+
+既有褲襪伸長研究亦須謹慎解讀：Tomovska 等人量測的是水蒸氣透過性，不是可見光反射或 alpha；其結果顯示不同細度樣本對伸長的反應不同，不能把其透濕率直接換算成 shader coverage [5]。Lozo 與 Vrljicak 的細女襪樣本研究指出紗線細度與 loop sinking depth 影響伸長特性；它支持幾何／機械參數不能由 denier 單獨代替，但屬會議論文，這裡只作輔助，不用來設定光學數值 [6]。針織孔隙研究則指出孔隙的截面、深度與單位面積 course/wale 數量都是結構變數；影像 threshold/pixel-count 方法也只能在受控拍攝條件下使用 [7]。
+
+上述證據共同否定兩種過度簡化：第一，不能只由 120D 決定反射強度、roughness 或透明度；第二，不能只用一組固定的 anisotropic highlight width 代表不同方向的真實反射。直接褲襪研究證明入射／觀測角及 yarn structure 是必要自變數；單面針織研究補充纖維折射率、截面與橢圓度等因素。若沒有實物紗線與角度量測，這些因素只能成為待校準參數，不能填入貌似精確的數值。
+
+### 6.5 `silk.html` 的 strip reflection 與環狀高光風險
+
+本 branch 的 `silk.html` 在 L38979 定義 `stripReflection`：先建立 half vector `H=normalize(L+V))，再把 H 投影到 course/wale tangent basis，以兩個 width 形成 Gaussian-like lobe，並乘上 `N·L`、`N·H` 的 smoothstep gate。L39034–39081 對同一組方向框架計算 `soft`、`silk`、`rim` 三個 lobe；其參數分別為 (0.48, 0.86)、(0.215, 0.72)、(0.24, 0.76)，最後以固定 RGB 係數加總。黑色 plain hosiery 下 `gloss` 為 1；反射還會乘上 `glints=clamp(1+0.40·knit+0.85·loops+0.34·slub,0.52,1.55)`。因此這不是從量測資料擬合的完整 dielectric BRDF，而是沿針織方向設計的 stylized anisotropic strip highlight。
+
+其環狀／條帶外觀風險不是 denier 單一造成，而是數個項目相乘的結果：
+
+- `knitDetail` 使用 UV frequency (242,660)，並另外產生 filament loop、slub、wale；`rib` 另使用 189 與 82 的週期訊號。
+- 這些訊號除表達 knit microstructure 外，也參與 density／alpha、base color、stretched-knit contribution 與 `glints`。雖然部分頻率已用 `fwidth` 或 footprint 估計衰減，但這不等於對 coverage、color、normal、roughness、specular 作一致的多尺度 footprint integration。
+- `soft`、`silk` 與 `rim` 是三條分開調整的手工反射帶；它們共同疊加後可能形成可辨識的週期亮暗條紋。若 wale/tangent frame 在 UV seam、姿勢或伸長中不連續，反射帶亦可能跳動或轉向。
+- 固定方向光與 RGB rim term 不等同實際 softbox 的面積、形狀及光譜；單純提高 strip intensity 或增加更多 lobe，可能讓褲襪看起來像有規律反光紋路的褲料，而不是由腿部曲率形成的柔和整體光澤。
+
+因此，foundation screenshot 中可見的亮帶能證明該 shader 產生了可見的方向性反光，卻不能證明它符合實物褲襪的反射分布。Morooka 等人的褲襪實驗要求至少把入射角、觀測角與紗線結構列入比較；Sirikasemlert 與 Tao 的針織反射研究則支持以角度分布而不是單張畫面來評估 specular lobe [18][19]。本項分析是對程式結構的風險定位，不是聲稱已從受限全文取得數值證明。
+
+### 6.6 本 branch 的實際實作邊界與影像證據
+
+截至目前 `native-d3d11-dev` 只有 static opaque diagnostic renderer：11 組 mesh 的 debug vertex 只包含 position/normal，`solid.hlsl` 也沒有 UV、rest-wale、stretch、hosiery texture、coverage 或 anisotropic reflection 輸入；renderer 使用 opaque/no-blend 與 depth-write enabled。故不能在這個 pass 中把泛用 highlight 調整宣稱為褲襪反射，也不應把 foundation 的 `stocking.hlsl` 大段移植過來。正式 hosiery pass 至少要先建立相符的 UV／wale／stretch／rise attributes、材質 constant/resource ABI、透明 blend/depth state、far/near leg ordering、每腿 back/front passes，並保留 intact-yarn skin shadow 的資料相依。
+
+本次已直接檢視 `tests/foundation_branch_test2.png`：其腿部表面可見明顯的延伸反光帶；亦檢視了本 branch 的 `tests/test_scene_debug4.png` 與 `tests/test_scene_release4.png`，兩者屬 opaque diagnostic mesh，黑色腿部與深色背景對比不足。真實參考 `tests/ashy_black_tights.png` 已在 repository 確認存在（blob `e5269eadeb160aec7ebd3847e2eeebf46eebc573`，13,521,752 bytes），但本次 GitHub file transport 無法傳回該大型 PNG，故未能檢視其像素，也未完成與該圖的直接圖像比較；本節不把使用者對該圖的描述冒充成獨立影像分析。後續須在同一相機、pose、曝光、色彩空間及已知 light shape 下完成實物／render A/B，才可決定 strip lobe 應保留、削弱或替換。
+
+
 ## 7. 建議的材質模型與分階段實作
 
 ### Phase 0：建立可重複的量測／渲染基準
 
-先固定相機、曝光、色彩空間、光源方向及光源尺寸。建立同一腿部姿勢、同一放大倍率、同一背景的近／中／遠距離測試畫面。所有材質比較都使用同一組場景條件。
+先固定相機、曝光、色彩空間、光源方向及光源尺寸。建立同一腿部姿勢、同一放大倍率、同一背景的近／中／遠距離測試畫面。所有材質比較都使用同一組場景條件。現階段的純白 clear color 僅供 opaque diagnostic geometry 檢查 silhouette；它不是透明絲襪的校準背景，亦不能代替固定的皮膚／背景透射場景。透明材質 A/B 必須另外記錄背景顏色、底層物件、曝光與 alpha blend convention。
 
 若有實物樣本，拍攝：
 - 正面與斜視角；
@@ -239,6 +271,8 @@ Imrith、Unmar、Rosunee（2016）的 *Determination of Knitted Fabric Porosity 
 3. **針織幾何：**線圈覆蓋率、紗線遮蔽與孔隙分布。
 4. **薄層透射：**纖維材料本身的透射（若有足夠量測資料）與孔隙透光分開處理。
 
+並將 reflection、coverage 與 transmission 作獨立輸出／參數：纖維本體的 dielectric reflection 不應被 denier coverage 直接當作亮度旋鈕；未解析孔隙的 coverage mixture 應在 compositing 時只套用一次，避免把 alpha 預乘後又使用 straight-alpha blend 而重複衰減。所有 `F0`、roughness 與孔隙參數在實物量測前標記為 uncalibrated。
+
 alpha blending 可以作為即時近似，但不能把 alpha 數值直接宣稱為真實孔隙率。若採 coverage／transmittance 混合，需明確定義它代表的是像素覆蓋率、有效透射率還是混合權重，並避免重複計入。
 
 ### Phase 3：替換手工高光為介電微表面模型
@@ -246,6 +280,12 @@ alpha blending 可以作為即時近似，但不能把 alpha 數值直接宣稱�
 以非金屬介電反射為基礎，使用 Fresnel、微表面法線分布、visibility／masking-shadowing 及能量一致的漫反射／透射分配。再以紗線方向建立切線框架，控制各向異性粗糙度。
 
 先做 isotropic dielectric baseline，再逐步加入 anisotropy。不要一開始加入 velvet cloth sheen、固定青藍 rim 或多條人造亮帶。反光的形狀應主要由材質參數與實際光源共同決定。
+
+在 tangent frame 穩定且測試條件固定後，可將 anisotropic GGX 作為待驗證候選，而不是未經校準的預設替代品。令 W 為 wale 方向、T 為其切平面正交方向，H 為 normalized half vector，則候選 NDF 可寫成：
+
+$D_{anisoGGX}(H)=\\frac{1}{\\pi\\alpha_W\\alpha_T\\left[\\left(\\frac{H\\cdot W}{\\alpha_W}\\right)^2+\\left(\\frac{H\\cdot T}{\\alpha_T}\\right)^2+(H\\cdot N)^2\\right]^2}$
+
+並以 `f_s = D G F / (4 max(N·L,ε) max(N·V,ε))` 組成 microfacet specular term；`F`、`G` 分別代表 Fresnel 與 masking-shadowing。此式只定義候選數學結構，並未指定任何未量測的 nylon `F0` 或兩軸 roughness。比較時應保留 HTML strip model 作 A/B baseline，逐一隔離 lobe、microstructure modulation 與 light-source size；不能同時更改幾何、alpha、光照及 shader 係數後再把差異歸因於 BRDF。
 
 ### Phase 4：多尺度針織訊號聚合
 
@@ -255,6 +295,7 @@ alpha blending 可以作為即時近似，但不能把 alpha 數值直接宣稱�
 - 近距離：才逐漸顯示纖維／紗線細節。
 
 目前已有 `fwidth` 過濾，但必須檢查所有輸出通道是否一致使用 footprint；不能只過濾某一個訊號，卻讓同一訊號透過另一個 alpha／glints 分支重新出現。
+此外，遠景聚合要同時穩定 coverage、mean normal distribution、roughness 與 specular energy；不能只把週期圖案降對比，卻保留高頻訊號對 `glints` 的放大。細薄褲襪不應套用厚針織物的明顯 loop parallax／silhouette displacement；2026 的 surface-based knitted-fabric multi-scale 研究可借用 footprint aggregation 與 roughness adaptation 原理，但其 thick-stitch geometry 不應直接移植到 pantyhose [10]。
 
 ### Phase 5：GPU 成本與品質驗證
 
@@ -313,6 +354,14 @@ alpha blending 可以作為即時近似，但不能把 alpha 數值直接宣稱�
     https://doi.org/10.1111/cgf.70356
 11. Irawan, P., & Marschner, S. (2012). *Specular Reflection from Woven Cloth.* ACM Transactions on Graphics, 31(1). DOI: 10.1145/2077341.2077352.  
     https://doi.org/10.1145/2077341.2077352
+
+18. Morooka, H., Wakashima, K., Matsumoto, Y., & Morooka, H. (1999). *Reflective Properties of Pantyhose Cloth as Analyzed by an Image Analysis System.* Textile Research Journal, 69(1), 68–74. DOI: 10.1177/004051759906900111.（直接褲襪反射實驗；出版者頁面全文受限，本報告僅依可見摘要陳述方法與摘要結論。）  
+   https://doi.org/10.1177/004051759906900111
+19. Sirikasemlert, A., & Tao, X. (1999). *Effects of Fabric Parameters on Specular Reflection of Single-Jersey Knitted Fabrics.* Textile Research Journal, 69(9), 663–675. DOI: 10.1177/004051759906900907.（單面針織布反射研究，作為纖維／紗線光學方法參考，不直接等同褲襪。）  
+   https://doi.org/10.1177/004051759906900907
+
+期刊審查制度核實：SAGE 公開的 Textile Research Journal author instructions 說明該刊採 double-anonymized peer review，且一般研究稿需兩份 independent reviews；此為期刊政策，不代表可取得受限論文全文。  
+https://journals.sagepub.com/author-instructions/TRJ
 
 ### 開源渲染器文件與程式碼
 
