@@ -3393,6 +3393,141 @@ static int silk_test_geometry_leg_colliders(void)
 
 
 
+static int silk_test_geometry_torso_geometry(void)
+{
+	SilkProfileSet profiles = {0};
+	SilkTorsoGeometry torso = {0};
+	SilkTorsoGeometry failed = {0};
+	SilkTorsoGeometry occupied = {0};
+	SilkProfileSet invalid_profiles;
+	const size_t yoke_stride =
+		(size_t)SILK_GEOMETRY_TORSO_YOKE_COLUMNS + 1u;
+	const size_t abdomen_stride =
+		(size_t)SILK_GEOMETRY_ABDOMEN_COLUMNS + 1u;
+	const size_t sample_column = 42u;
+	size_t mesh_index;
+
+	SILK_TEST_CHECK(silk_profile_initialize(&profiles));
+	SILK_TEST_CHECK(!silk_geometry_build_torso_geometry(NULL, &failed));
+	SILK_TEST_CHECK(silk_geometry_build_torso_geometry(&profiles, &torso));
+	SILK_TEST_CHECK(torso.initialized == 1);
+	SILK_TEST_CHECK(torso.yoke.side == 0);
+	SILK_TEST_CHECK(torso.abdomen.side == 0);
+	SILK_TEST_CHECK(torso.yoke.vertex_count ==
+		(size_t)SILK_GEOMETRY_TORSO_YOKE_VERTEX_COUNT);
+	SILK_TEST_CHECK(torso.yoke.index_count ==
+		(size_t)SILK_GEOMETRY_TORSO_YOKE_INDEX_COUNT);
+	SILK_TEST_CHECK(torso.abdomen.vertex_count ==
+		(size_t)SILK_GEOMETRY_ABDOMEN_VERTEX_COUNT);
+	SILK_TEST_CHECK(torso.abdomen.index_count ==
+		(size_t)SILK_GEOMETRY_ABDOMEN_INDEX_COUNT);
+	SILK_TEST_CHECK(torso.height_above_band != NULL);
+	SILK_TEST_CHECK(torso.height_above_band_count == torso.abdomen.vertex_count);
+
+	/* The yoke's final row and the abdomen's first row share the same cut. */
+	{
+		size_t yoke_index =
+			(size_t)SILK_GEOMETRY_TORSO_YOKE_ROWS * yoke_stride + sample_column;
+		size_t abdomen_index = sample_column;
+		SilkVec3 upper = torso.yoke.positions[yoke_index];
+		SilkVec3 lower = torso.abdomen.positions[abdomen_index];
+
+		SILK_TEST_CHECK(silk_test_near(upper.x, lower.x, 1.0e-6f));
+		SILK_TEST_CHECK(silk_test_near(upper.y, lower.y, 1.0e-6f));
+		SILK_TEST_CHECK(silk_test_near(upper.z, lower.z, 1.0e-6f));
+		SILK_TEST_CHECK(silk_test_near(
+			torso.yoke.uvs[2u * yoke_index],
+			torso.abdomen.uvs[2u * abdomen_index], 1.0e-6f));
+		SILK_TEST_CHECK(torso.yoke.uvs[2u * yoke_index + 1u] == 1.0f);
+		SILK_TEST_CHECK(torso.abdomen.uvs[2u * abdomen_index + 1u] == 0.0f);
+	}
+
+	/* The shader attribute is measured from the source waistband top. */
+	{
+		size_t row = 64u;
+		size_t index = row * abdomen_stride + sample_column;
+		SilkVec3 point = torso.abdomen.positions[index];
+		double radius = hypot((double)point.x, (double)point.z + 0.048);
+		double normal_x = (double)point.x / radius;
+		double normal_z = ((double)point.z + 0.048) / radius;
+		double front = normal_z / hypot(0.55 * normal_x, normal_z);
+		double top = (4.187 - 0.149) +
+			0.066 * (1.0 - front * front) + 0.023 * (1.0 - front);
+		double expected = (double)point.y - top;
+
+		SILK_TEST_CHECK(radius > 0.0 && isfinite(radius));
+		SILK_TEST_CHECK(silk_test_near(
+			torso.height_above_band[index], (float)expected, 2.0e-6f));
+	}
+
+	SILK_TEST_CHECK(torso.yoke.indices[0] == 0u);
+	SILK_TEST_CHECK(torso.yoke.indices[1] == 1u);
+	SILK_TEST_CHECK(torso.yoke.indices[2] == (uint32_t)(yoke_stride + 1u));
+	SILK_TEST_CHECK(torso.yoke.indices[3] == 0u);
+	SILK_TEST_CHECK(torso.yoke.indices[4] == (uint32_t)(yoke_stride + 1u));
+	SILK_TEST_CHECK(torso.yoke.indices[5] == (uint32_t)yoke_stride);
+	SILK_TEST_CHECK(torso.abdomen.indices[0] == 0u);
+	SILK_TEST_CHECK(torso.abdomen.indices[1] == 1u);
+	SILK_TEST_CHECK(torso.abdomen.indices[2] == (uint32_t)(abdomen_stride + 1u));
+
+	for (mesh_index = 0u; mesh_index < 2u; ++mesh_index)
+	{
+		const SilkGeometryMesh *mesh =
+			mesh_index == 0u ? &torso.yoke : &torso.abdomen;
+		size_t vertex_index;
+		size_t index;
+
+		for (vertex_index = 0u; vertex_index < mesh->vertex_count; ++vertex_index)
+		{
+			SilkVec3 position = mesh->positions[vertex_index];
+			SilkVec3 normal = mesh->normals[vertex_index];
+			double normal_length = hypot(
+				hypot((double)normal.x, (double)normal.y), (double)normal.z);
+			double dx = (double)position.x - (double)mesh->bounds_center.x;
+			double dy = (double)position.y - (double)mesh->bounds_center.y;
+			double dz = (double)position.z - (double)mesh->bounds_center.z;
+
+			SILK_TEST_CHECK(isfinite(position.x) && isfinite(position.y) &&
+				isfinite(position.z));
+			SILK_TEST_CHECK(isfinite(normal.x) && isfinite(normal.y) &&
+				isfinite(normal.z));
+			SILK_TEST_CHECK(silk_test_near((float)normal_length, 1.0f, 2.0e-4f));
+			SILK_TEST_CHECK(isfinite(mesh->uvs[2u * vertex_index]) &&
+				isfinite(mesh->uvs[2u * vertex_index + 1u]));
+			SILK_TEST_CHECK(dx * dx + dy * dy + dz * dz <=
+				(double)mesh->bounds_radius * (double)mesh->bounds_radius + 1.0e-6);
+		}
+		for (index = 0u; index < mesh->index_count; ++index)
+			SILK_TEST_CHECK((size_t)mesh->indices[index] < mesh->vertex_count);
+	}
+
+	for (mesh_index = 0u; mesh_index < torso.height_above_band_count; ++mesh_index)
+		SILK_TEST_CHECK(isfinite(torso.height_above_band[mesh_index]));
+
+	invalid_profiles = profiles;
+	invalid_profiles.initialized = 0;
+	SILK_TEST_CHECK(!silk_geometry_build_torso_geometry(
+		&invalid_profiles, &failed));
+	SILK_TEST_CHECK(failed.initialized == 0 &&
+		failed.yoke.positions == NULL && failed.abdomen.positions == NULL &&
+		failed.height_above_band == NULL);
+	occupied.initialized = 1;
+	SILK_TEST_CHECK(!silk_geometry_build_torso_geometry(&profiles, &occupied));
+	SILK_TEST_CHECK(occupied.initialized == 1 &&
+		occupied.yoke.positions == NULL && occupied.height_above_band == NULL);
+
+	silk_geometry_destroy_torso_geometry(&torso);
+	silk_geometry_destroy_torso_geometry(&torso);
+	silk_geometry_destroy_torso_geometry(&failed);
+	silk_geometry_destroy_torso_geometry(&occupied);
+	silk_geometry_destroy_torso_geometry(NULL);
+	SILK_TEST_CHECK(torso.initialized == 0 &&
+		torso.yoke.positions == NULL && torso.abdomen.positions == NULL &&
+		torso.height_above_band == NULL &&
+		torso.height_above_band_count == 0u);
+	return 1;
+}
+
 static int silk_test_scene_geometry_owner(void)
 {
 	SilkSceneGeometry scene = {0};
@@ -3407,6 +3542,14 @@ static int silk_test_scene_geometry_owner(void)
 	SILK_TEST_CHECK(scene.profiles.initialized == 1);
 	SILK_TEST_CHECK(scene.arch_offsets.initialized == 1);
 	SILK_TEST_CHECK(scene.tights_course_map.initialized == 1);
+
+	SILK_TEST_CHECK(scene.torso.initialized == 1);
+	SILK_TEST_CHECK(scene.torso.yoke.vertex_count ==
+		(size_t)SILK_GEOMETRY_TORSO_YOKE_VERTEX_COUNT);
+	SILK_TEST_CHECK(scene.torso.abdomen.vertex_count ==
+		(size_t)SILK_GEOMETRY_ABDOMEN_VERTEX_COUNT);
+	SILK_TEST_CHECK(scene.torso.height_above_band_count ==
+		(size_t)SILK_GEOMETRY_ABDOMEN_VERTEX_COUNT);
 	SILK_TEST_CHECK(scene.leg_skin[0].side == -1);
 	SILK_TEST_CHECK(scene.leg_skin[1].side == 1);
 	SILK_TEST_CHECK(scene.stockings[0].side == -1);
@@ -3426,6 +3569,9 @@ static int silk_test_scene_geometry_owner(void)
 		(size_t)SILK_GEOMETRY_LEG_COLLIDER_ROW_COUNT);
 
 	/* Validation must reject broken owner metadata without mutating the owner. */
+	malformed = scene;
+	--malformed.torso.abdomen.index_count;
+	SILK_TEST_CHECK(!silk_scene_validate_geometry(&malformed));
 	malformed = scene;
 	--malformed.leg_colliders.legs[1].row_count;
 	SILK_TEST_CHECK(!silk_scene_validate_geometry(&malformed));
@@ -3484,6 +3630,7 @@ int main(void)
 		!silk_test_geometry_briefs_mesh() ||
 		!silk_test_geometry_rise_stitch_graph() ||
 		!silk_test_geometry_leg_colliders() ||
+		!silk_test_geometry_torso_geometry() ||
 		!silk_test_skirt_collision_hull() ||
 		!silk_test_scene_geometry_owner())
 		return 1;
