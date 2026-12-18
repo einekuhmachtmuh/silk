@@ -7,7 +7,7 @@ silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
 
 ## 1. 證據範圍與判斷原則
 
-本文件以指定 branch 的 silk.html 作為行為基準，並以同一 branch 的 C／HLSL 原始碼核對 native 實作映射。原始頁面自製程式碼位於 Three.js r174 bundle 之後；bundle 是第三方引擎，不把其內部實作誤稱為 silk 的演算法。
+本文件以指定 branch 的 silk.html 作為行為基準與原始函式索引。HTML 行為分析、native-d3d11-dev 的實際實作、native-d3d11-foundation 的歷史比較必須分開閱讀；出現 foundation branch 路徑或 shader／renderer_draw.c 名稱時，僅表示歷史比較資料，不代表目前 dev branch 含有該檔案或功能。dev 實作狀態以本文件 §14.9、§14.13、§14.15 及 docs/WORK_STATUS.md 的核對結果為準。原始頁面自製程式碼位於 Three.js r174 bundle 之後；bundle 是第三方引擎，不把其內部實作誤稱為 silk 的演算法。
 
 原始頁面自製程式的責任分為：
 
@@ -139,7 +139,7 @@ $$\rho_f=\rho_s+0.094K(1-r(e))\sqrt{r(e)}$$
 
 其中 $`K`$ 是 stretched-knit signal；最終 alpha 受 0…0.98 限制，並乘上 surviving-yarn integrity。patterned branch 使用另一個 yarn-coverage 模型，但本專案固定 plain black stocking，不需要 patterned material 分支。
 
-native **stocking.hlsl** 將 denier 固定為 120，並保留相同 base coverage、view-angle compensation、retention 與 knit-detail attenuation 概念。要注意 stretch attribute 的定義：原始 HTML 以局部 area ratio、axial ratio 與 anchor load 組合；native vertex shader 以相鄰方向長度比的最大值形成 elongation。兩者不是相同數學量，不能只因都叫 stretch 就宣稱完全相同。應以 shader 實際使用的 $`e`$ 值及 coverage 輸出為比較對象。
+foundation branch 的歷史 **stocking.hlsl** 曾將 denier 固定為 120，並採 base coverage、view-angle compensation、retention 與 knit-detail attenuation 等概念；該 shader 不在目前 dev tree。其 stretch attribute 定義亦不同於 HTML：HTML 以局部 area ratio、axial ratio 與 anchor load 組合；foundation vertex shader 以相鄰方向長度比形成 elongation。這些差異僅供歷史 source 比較，不可視為 dev 已有 shader 的行為。
 
 ### 4.3 Knit filtering 與 anisotropic reflection
 
@@ -161,7 +161,7 @@ $`w`$ 與 $`\ell`$ 分別控制 course、wale 方向的 lobe width。這是沿�
 
 原始 stockings 是 transparent、DoubleSide、depthWrite=false；兩腿依 camera angle 調整 renderOrder。`createLeg(-1)` 建立 side=-1（`legs[0]`），`createLeg(1)` 建立 side=+1（`legs[1]`）。`positionCamera()` 以 `rightIsNear = 0.78 sin(yaw) + 0.10 cos(yaw) > 0` 判斷：條件成立時 side=-1 的 `renderOrder=1`、side=+1 的 `renderOrder=2`；否則交換。Three.js transparent list 按 `renderOrder` 升序，因此較遠腿先畫、較近腿後畫。這是 per-object/per-leg ordering，不是 mesh triangles 的逐三角形排序或 OIT。
 
-native D3D11 需明確設定 blend state、depth-stencil state、rasterizer 與 draw order。透明面不寫 depth 的效果，不能以一般 opaque depth-write state 代替。native 已複製同一 yaw 判斷式，以每腿 index ranges 保留遠腿先、近腿後；每條腿再先使用 `D3D11_CULL_FRONT`（剔除 front faces，留下 back faces），再使用 `D3D11_CULL_BACK`（留下 front faces）各提交一次。兩個 state 使用 `FrontCounterClockwise=FALSE`，固定 D3D11 render-target winding convention。`stocking.hlsl` 的 `normal_light` 依 `dot(normal, view_direction)` 將法線轉向視線，因此兩 pass 共用同一 shader；alpha blending、LESS_EQUAL depth test、depth-write disabled 均維持不變。每條腿的兩個 pass 連續提交後才畫下一腿，對應 Three.js `renderObject()` 的 BackSide pass 再 FrontSide pass。這只補齊 per-leg object order 與 per-object two-sided passes，不是 per-triangle sorting 或 OIT；透明重疊結果仍須在 D3D11 runtime 逐 yaw/pitch 驗證。
+native D3D11 需明確設定 blend state、depth-stencil state、rasterizer 與 draw order。透明面不寫 depth 的效果，不能以一般 opaque depth-write state 代替。foundation branch 的歷史 renderer 曾以每腿 index ranges 保留遠腿先、近腿後，並對每腿依序提交 back-face／front-face passes；相應的 stocking shader 會依 view direction 翻轉 shading normal。這些 source 並不在目前 dev tree。native-d3d11-dev 現行 renderer 仍是 opaque/no-blend、depth-write enabled 的 static diagnostic pass；尚無 transparent blend、depth-write disabled、yaw-dependent far/near order 或 per-leg two-sided passes。
 
 ## 5. Stocking drag 的輸入與物理狀態
 
@@ -491,7 +491,7 @@ Three.js 的內建 `WebGLShadowMap.enabled` 預設為 false，app 沒有把它�
 4. 執行 shadow maps；再依 material 類別提交 opaque、transmissive、transparent draw calls。
 5. per object 設 modelView matrix、normal matrix，綁定 geometry attributes／index、shader program、textures、uniforms 及 render state，最後呼叫 GL draw。
 
-透明 stockings 的 material 明確為 `transparent=true`、`depthWrite=false`、`side=DoubleSide`、`forceSinglePass=false`，兩腿 renderOrder 是 1／2。r174 的 transparent DoubleSide 且 forceSinglePass=false 路徑會分別提交 back-side 與 front-side draw，再還原 material side；因此不能把原始材質簡化描述成「一次雙面透明 draw」。native `silk_renderer_draw()` 依 `0.78 sin(yaw)+0.10 cos(yaw)>0` 決定 side=-1／side=+1 兩腿遠近順序；`silk_renderer_draw_stocking_leg()` 對每一腿依序提交 back-face 與 front-face 兩個 `DrawIndexed` pass。其 per-leg order 與 two-pass face order 對應 HTML，但仍不是 per-triangle sorting。opaque skin／briefs 與 transparent stocking 的 depth-write、排序與 pass 數量不同。D3D11 每 frame 的 stocking draw calls 因雙面 pass 而增加；效能與透明重疊視覺仍須實測。
+透明 stockings 的原始 material 明確為 `transparent=true`、`depthWrite=false`、`side=DoubleSide`、`forceSinglePass=false`，兩腿 renderOrder 是 1／2。r174 的 transparent DoubleSide 且 forceSinglePass=false 路徑會分別提交 back-side 與 front-side draw，再還原 material side；因此不能把原始材質簡化描述成「一次雙面透明 draw」。foundation branch 的歷史 renderer 曾依 `0.78 sin(yaw)+0.10 cos(yaw)>0` 決定兩腿遠近順序，並對每一腿依序提交 back-face／front-face 兩個 pass；目前 dev tree 沒有這個 renderer path。dev 仍使用 opaque diagnostic meshes，故尚不能套用上述 transparent draw-call 或 blending 結論。
 
 ### 9.7 Texture、render target 與 skin yarn shadow
 
@@ -623,7 +623,7 @@ Native mapping note：舊 snapshot gather 使後續 sample 讀不到先前 verte
 - WebGLRenderer.render() 更新 scene／camera matrices、projection frustum；projectObject() 跳過 invisible／layer mismatch objects，對可見 mesh 做 frustum culling 並建立 render lists。renderScene() 依 opaque、transmissive、transparent 順序提交 render objects。
 - WebGLRenderLists 的 opaque sort 依 groupOrder、renderOrder、material.id、z、id 排序；transparent sort 依 groupOrder、renderOrder、反向 z、id 排序。這是 object sorting，不能保證透明 mesh 內每個 triangle 都 back-to-front。
 - WebGLRenderer.renderObject() 對 transparent、DoubleSide 且 forceSinglePass=false 的 material，先把 side 暫設 BackSide draw 一次，再設 FrontSide draw 一次，最後還原 DoubleSide；這是本頁絲襪材質的實際 two-pass 條件。若 native 改 single pass，須核對 back-face normals、two-sided lighting、blend 及 depth write。
-- Native `silk_renderer_draw_stocking_leg()` 已使用兩個 rasterizer states 複製 pass 次序：`D3D11_CULL_FRONT` 先留下 back-facing triangles，`D3D11_CULL_BACK` 再留下 front-facing triangles；兩者共用原有 stocking VS/PS、alpha blend 與 no-depth-write state。每腿的兩 pass 相鄰執行，兩腿仍依 HTML `renderOrder` 先遠後近。`stocking.hlsl` 的 `normal_light` 會依 view direction 翻轉 shading normal；未增加 shader variant 或 C/HLSL buffer ABI。
+- foundation branch 的歷史 `silk_renderer_draw_stocking_leg()` 曾使用兩個 rasterizer states 對應 back/front face passes；這只是原始 HTML 與 foundation source 的對照案例，不是目前 dev 實作。dev 的目前 draw path 以 `solid.hlsl` 繪製 opaque diagnostic rest meshes，沒有 stocking VS/PS、alpha blend 或 no-depth-write state。
 - app 設 stocking transparent、depthWrite=false，兩腿 renderOrder 為 1／2；opaque skin／briefs 的 depth write 與 stocking transparency 必須分開處理。triangle order、face side 及兩層 stockings 的重疊順序共同決定最終顏色。
 
 #### 9.13.5 Texture 與 offscreen render target
@@ -702,7 +702,7 @@ native 可以將 particle／patch update、裙布 PBD、normal reduction 或 pic
 
 - [Geometry API／mesh data contract](../src/geometry.h)：scalar evaluators、arch lookup、prepared hosiery course map、`SilkTorsoGeometry` cropped yoke／abdomen charts 與 `height_above_band` attribute、leg skin chart、`modalBriefs` fitted-surface sampler／mesh builder、pelvic saddle API、共享 `SILK_GEOMETRY_TORSO_HEIGHT` 與 `SilkStockingMesh` rest-chart owners。
 - [Geometry implementation](../src/geometry.c#L2947-L3376)：`silk_geometry_build_torso_geometry` 對應原始 HTML 的 [yoke／`abdomenAzimuth`](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39887-L39960) 與 [168×100 abdomen chart／`heightAboveBand`](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L40846-L40905)；建立 cropped yoke 168×22、abdomen 168×100 meshes，含腹部 relief／navel fields、UV、source winding、periodic normal seam、bounds 及 `height_above_band` attribute。其餘實作包含 profile-driven scalar fields、legPoint／legSectionPoint、hosiery course／support evaluators、leg skin chart、`modalBriefs` fitted-surface evaluator／complete mesh builder、pelvic saddle mesh 與 per-side hosiery rise mesh builder。
-- [CPU scene geometry aggregate](../src/scene.h) 與 [build／validation／reverse destruction](../src/scene.c)：`SilkSceneGeometry` 以 caller-thread serial order 聚合 profile／lookup、cropped torso yoke／abdomen、左右 leg skin／hosiery、rise graph、pelvic saddle、briefs、skirt hull／rest／simulation 與雙腿 colliders；temporary build 失敗時逆序回收，成功移交時重綁 skirt simulation 對 rest geometry 的 borrowed pointer。Validator 檢查目前各 CPU owners 的 counts、finite values、index／CSR references、mapping weights 與 node IDs；stocking 還要求 rest normal／rest wale 為 finite unit-or-zero vectors、UV 位於 [0,1]、stretch finite 且非負。對應 malformed-input regression 已在 `silk_test_scene_geometry_owner` 新增，但尚未經目標 UCRT64 執行。這不是完整 runtime scene；camera、picking、stocking patch solver 與 dynamic skirt flush 尚未接入。其 11 組 rest meshes 已由暫用 opaque diagnostic renderer 消費，但尚未有正式材質／透明／shadow passes。
+- [CPU scene geometry aggregate](../src/scene.h) 與 [builder／validation／reverse destruction](../src/scene.c)：目前 dev 的 serial CPU aggregate 管理 profile、torso、leg／hosiery rest charts、rise graph、briefs／saddle、skirt geometry／simulation 與 bilateral colliders。Camera quaternion／MVP／Win32 orbit-pan 已接通；nearest-hit picking、patch solver、pose/reflex runtime 與 dynamic skirt render flush 仍未連接。此為 CPU rest-scene owner，不是完整 runtime scene 或正式 material renderer。
 - [Static geometry diagnostic renderer](../src/renderer.h) 與 [implementation](../src/renderer.c)：建立 11 組 immutable VB/IB（torso yoke／abdomen、雙腿 skin、pelvic saddle、briefs、雙腿 stocking、skirt／waistband／hem-facing），載入 build-time VS／PS CSO，執行 opaque indexed draw；depth／blend／rasterizer state、resize DSV 與 reverse COM cleanup 已接入。最新 `tests/test_scene_debug5.png`／`tests/test_scene_release5.png` 已檢視，白色 diagnostic background 下 11 組 opaque rest meshes 的輪廓可辨，Debug／Release 外觀接近。這兩張圖只驗收 opaque diagnostic path，不是正式 material／transparent hosiery／yarn-shadow renderer。`src/renderer.c` 的白色 diagnostic clear color 依 WORK_PROMPT 保留，移除時機由使用者決定。
 - [Diagnostic HLSL source](../shaders/solid.hlsl) 與 [D3DCompile checker](../tests/shader_checker.c)：`solid_vs_main`／`solid_ps_main` 由 build-time C checker 呼叫 `D3DCompile`，以 `vs_5_0`／`ps_5_0` 及 `D3DCOMPILE_OPTIMIZATION_LEVEL3` 產生 CSO；pixel shader 以 hemisphere ambient、key／fill directional、rim 與低強度 half-vector highlight 改善 static rest-mesh 可讀性。這些固定係數是 diagnostic-only，不是 `silk.html` 正式 skin／stocking／skirt lighting 或物理材質模型；checker 不進 package，runtime CSO 位於 executable-adjacent `shader/`。
 - [Application startup／shutdown and renderer ownership](../src/main.c) 與 [app owner](../src/app.h)：先建立／驗證 CPU scene，再建立 Win32 window 與 renderer；shutdown 先釋放 renderer GPU resources，再釋放 scene CPU owners。
@@ -717,7 +717,7 @@ native 可以將 particle／patch update、裙布 PBD、normal reduction 或 pic
 - [Skirt collision-hull API](../src/skirt.h) 與 [implementation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/skirt.c#L260-L777)：144×128 polar support owner，包含 base radii、briefs／hosiery triangle liners、hanging support、bilinear sample、contact max-stencil、clear 與 destruction。目前由 CPU scene geometry owner 建立，並作為 skirt rest geometry／simulation 的輸入；stocking contact runtime coupling 與 frame integration 尚未接入。
 - [Fitted skirt rest geometry API](../src/skirt.h) 與 implementation：`silk_skirt_build_rest_geometry` 建立 576×36 outer render grid、3,078 simulation rest positions／四點 render mapping；waistband（577×17）與 hem-facing（577×45）rest meshes 接合 outer rest surface，並保留 source turn profile、reversed winding、normal inset／tangent drop 與 periodic normal seam。`SilkSkirtRestGeometry` 是 immutable rest-pose owner；它不持有 runtime solver state。
 - [CPU skirt reference simulation API](../src/skirt.h#L76-L209) 與 implementation（[`silk_skirt_initialize`](../src/skirt.c#L2647-L2924)、[`silk_skirt_step_cpu_reference`](../src/skirt.c#L2925-L2938)、[`silk_skirt_reset`](../src/skirt.c#L2939-L2954)）：動態 owner 保存 3,078 nodes、source-order 20,736 constraints、208-step gravity calm pose、gust／stocking-pull state 與 serial in-place PBD／radial hull collision。`mobility` 只在 base value 上 clamp；乘上 area factor／air response 後的 final value 可大於 1，source-derived 上界小於 1.082。Regression fixture 為 [`silk_test_skirt_collision_hull`](../tests/math_test.c#L2218-L3066)。演算法與 caller 的 same-substep contact contract 詳見 IMPLEMENT_DETAIL §5.1–5.4 及本文件 §14.8；目前已由 CPU scene geometry owner 建立；尚未整合到 frame accumulator／同 substep stocking-contact transaction，亦未建立 dynamic render flush／hem-facing regeneration。
-- [Math／profile／geometry／skirt regression tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/math_test.c)：現含 scalar／profile 數值、skin／hosiery topology、bridge／normal seam、cropped torso yoke／abdomen geometry 與 `heightAboveBand`、pelvic saddle、rise graph、briefs surface／mesh、per-leg radial colliders、skirt collision-hull、outer／waistband／hem-facing rest geometry，以及 skirt simulation owner／state-transition、CPU scene aggregate build／validation、borrowed-owner lifetime、occupied-output rejection 與新增 stocking malformed UV／normal／wale／stretch assertions。人工 `tests/compile.log` 最新記錄 2,644,053 assertions PASS，包含 `make clean test`、Debug／Release app build、D3DCompile VS／PS CSO、package、PE import audit（無 MSYS2／MinGW runtime DLL imports）及 clean；該測試執行早於本輪新增四項 stocking validation checks，新增 assertions 尚待重跑。`tests/debug.log` 記錄 D3D11 Feature Level 11_1、1,074 frames、正常 shutdown；`renderer.static_geometry` mean 16.2459 ms 是包含 draw submission／Present 的局部 CPU scope，不是 GPU time／完整 GPU frame time／FPS。最新 `tests/test_scene_debug5.png`／`tests/test_scene_release5.png` 已顯示白底 opaque diagnostic geometry，不能作為透明 hosiery／BRDF 驗收。
+- [Math／profile／camera／geometry／skirt regression tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/math_test.c)：目前 test source 含 scalar／profile、geometry／scene、skirt owner 及新增 camera initialization／basis／pole-crossing／multi-turn yaw／pan／orthographic MVP／invalid-input checks。人工 `tests/compile.log` 記錄 2,644,057 assertions PASS、UCRT64 Debug／Release、D3DCompile、package、PE import audit；其時間早於本輪 camera source/tests，故不代表這些新增 checks 已通過。`tests/debug.log` 記錄 FL 11_1、1,299 frames，`renderer.static_geometry` mean 16.3443 ms（包含 draw submission／Present 的局部 CPU scope，非 GPU time）。`debug6.png`／`release6.png` 是 camera 修改前的白底 opaque diagnostic screenshots。
 
 目前 native branch 已由 CPU scene aggregate 接上暫用的 static opaque diagnostic draw path；debug5／release5 已顯示 11 組 rest meshes 可送入 D3D11 indexed draw，白底下黑色腿部 silhouette 可辨。`solid.hlsl` 的 multi-component lighting 不代表 HTML material／transparent hosiery／yarn-shadow 等 Stage 3A 功能已完成。新增的 stocking UV／direction／stretch validation 與 regression checks 尚待目標 UCRT64 build／test；人工 2,644,053-assertion log 不包含這些新 checks。
 
@@ -1338,11 +1338,11 @@ render = renderRest + Σ(weight[k]*(simPos[node[k]]-simRest[node[k]]))。
 
 原始 capturePointer 的控制語意：左鍵碰到布料開始拉扯；沒有 hit 時開始 orbit；右鍵或 shift+left 視為 rotate/orbit。原始 pitch clamp 約為 [-.13,.17] radians。這與本專案要求不同：
 
-- native yaw 不限制累積角度；pitch 使用對稱 ±89.9° clamp，距 ±90° look-at pole 保留 0.1°，避免 world-up × forward 退化；非有限輸入回到 0。camera transform、pan、pick、drag target 共用同一 clamp。這比原始窄 pitch 範圍更符合本專案的自由檢視要求，但不宣稱包含精確垂直視線的奇異姿態。
-- native 右鍵必須執行 camera pan，不可呼叫原始 startOrbit。Pan 位移必須沿相機 world horizontal/right 及 vertical/up basis，而非固定 world X/Y。螢幕拖曳方向與 focus 位移的正負號需依實際使用者控制測試確認。
-- native 左鍵仍用 ray hit／drag plane 操作絲襪；空白處是否 orbit 依專案 UI 決策處理，不應讓右鍵 pan 與左鍵布料 drag 共用同一狀態。
-- 可近距離觀察絲襪時，須同步調整 orthographic span、near/far、bounds 及 pick ray；不能只把 camera zoom 加大而讓模型裁切或 pick ray 仍使用舊 projection matrix。
-- `positionCamera()` 的腿部 renderOrder 以 `0.78 sin(yaw)+0.10 cos(yaw)>0` 判斷。native 已在 `silk_geometry_build_stockings()` 記錄 side=-1、side=+1 兩段 index ranges，`silk_scene_is_complete()` 驗證它們連續、非空且三角形對齊；`silk_renderer_draw()` 依相同 yaw 決定遠腿與近腿，並由 `silk_renderer_draw_stocking_leg()` 對每腿先執行 back-face pass（`CULL_FRONT`），再執行 front-face pass（`CULL_BACK`）。每腿兩個 pass 連續完成，順序為遠腿後近腿。`stock_blend` 與 `stock_depth` 維持 alpha blend、LESS_EQUAL depth test、depth-write disabled；其他物件仍使用一般 `CULL_NONE` state。這補齊 per-leg object ordering 和 DoubleSide two-pass，但不代表已實現 per-triangle sorting 或 OIT，亦未完成多角度畫面比對。
+- native camera 已使用 normalized unit quaternion 保存 orientation：world-up yaw pre-multiply、camera-local-right pitch post-multiply；不設 pitch clamp，right/up/forward 由 quaternion 旋轉 local basis 取得。這是本專案覆寫 HTML 原始窄 pitch clamp 的明確規格。
+- native 右鍵已接通 camera pan：以 orthographic height／viewport pixel height 計算 H/P，沿 camera right/up 更新 focus，不改 orientation 或 radius。程式及 CPU regression source 已定義 y-down input sign；實機手感尚待目標 Windows 驗收。
+- 目前診斷視窗左鍵拖曳會在任意位置旋轉，因 `silk_renderer_pick_surface` 尚未實作；這是暫時檢視控制，不是正式左鍵語意。正式行為必須先 hit-test：絲襪 hit 建立 drag patch，其他前景 hit BLOCKED，只有 no-hit 才 orbit。左鍵 gesture 與右鍵 pan 已用不同 state 互斥。
+- 目前未提供 zoom control。若後續加入 zoom，須同步調整 orthographic span、near/far、bounds、MVP 及 pick ray；目前 MVP 由 `silk_camera_build_orthographic_mvp` 隨 orientation／focus／viewport aspect 每 frame 更新。
+- `positionCamera()` 的腿部 renderOrder 以 `0.78 sin(yaw)+0.10 cos(yaw)>0` 判斷。這是 HTML 行為規格；目前 dev renderer 仍只有 opaque diagnostic meshes、no-blend、depth-write enabled，尚無 yaw-dependent far/near leg order、transparent blend、depth-write disabled 或 per-leg back/front passes。foundation branch 曾有歷史實作，但不屬於目前 dev tree。
 
 ### 14.10 Main frame 與互動的嚴格執行順序
 
@@ -1419,9 +1419,14 @@ animate(ms) 的實際順序：
 
 ### 14.13 DirectX 11.1 implementation readiness 判斷
 
-完成本章後，以下部分已具備可依原始數學及資料流程直接建立 native 對應的規格：profile interpolation、body/leg parametric surfaces、grid topology、tights/rise support、stitch graph、briefs/saddle、dressHull、stocking patch selection、normal/strain、radial/face collision、skirt PBD state/link/update/map、camera ray/pick 與主要 material/shadow equations。
+本文件前述章節提供可供 native 對照的原始 HTML 數學／資料流程規格；這不等於目前 branch 已完成相應模組。以本次核對的 native-d3d11-dev source 為準：
 
-透明絲襪的 per-leg yaw ordering 與 DoubleSide back/front two-pass 已在 native draw path 實作：前者由 scene completeness／geometry test 驗證 index range partition，後者由獨立 rasterizer states 與 range bounds checks 實現。此靜態證據不等於 D3D11 runtime 畫面已通過視覺核對。仍不能只憑本文件宣稱完成「視覺上等價」：blend/depth/cull state 的實機行為、resource formats、GPU precision、相機各角度透明重疊、120D opacity/shadow 調校及 runtime profiling 仍需驗證；本章沒有新增 benchmark 或 screenshot 的虛構結論。
+- **已建立：**CPU profile／geometry／scene owners、11 組 opaque rest-mesh diagnostic draw、camera quaternion／basis／orthographic MVP，以及 Win32 左鍵 orbit／右鍵 pan 的初始控制切片。
+- **部分完成：**camera rotation 與 pan 已實作，但目前沒有 nearest-hit pick；因此左鍵按在模型上也會旋轉。尚未建立 visible-surface blocker、hosiery patch、drag plane 或 release/settling。
+- **尚未完成：**完整 body/pose/reflex、stocking dynamic solver/contact、skirt fixed-step integration／dynamic flush、正式 skin／hosiery／skirt materials、透明 blending、far/near leg ordering、per-leg back/front passes、intact-yarn shadow 與實物 120D optical/mechanical calibration。
+- **驗證狀態：**目前可見的 compile/debug logs 與 debug6/release6 screenshots 均早於本輪 camera source；camera regression source 已新增但未執行。本文件不將舊 logs、foundation branch 的 shader/draw source 或原始 HTML 行為當成 dev 的通過證據。
+
+因此，Stage 3A／3B 均未完成。D3D11 resource／state contracts、material output、transparent overlap、camera hit-testing 及 target GPU profiling 仍須分別驗證；沒有新的 runtime screenshot 或 test log 就不宣稱視覺等價或效能提升。
 
 ### 14.14 本章原始碼定位
 
@@ -1437,8 +1442,22 @@ animate(ms) 的實際順序：
 - [Pose、reflex、contact skin、strain](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L43325-L43530)
 - [Main animation/fixed-step order](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L43820-L43895)
 
+### 14.15 本次 native camera module 對照
+
+本 branch camera implementation 主要 commit：`f67a852b406920037b37368ea1ed430df8126719`；後續修正／清理 commits：`e09edf8c2883a165a6aa829be3cfa040b8a53946`、`910da16394df8f11bbca4f6e7ae7e3174051270a`、`c4644f5bec671c2f75952604082a271a1aa91bc3`。
+
+- [src/camera.h](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/camera.h)／[src/camera.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/camera.c)：`SilkCamera`、quaternion rotation、basis、orthographic MVP、pan。
+- [src/app.h](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/app.h)／[src/main.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/main.c)：`SilkApp` 持有 camera state，main 每 frame 傳入 renderer。
+- [src/win32_app.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/win32_app.c)：diagnostic left-drag orbit、right-drag pan、capture/focus cancellation、Escape。
+- [src/renderer.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.c)／[src/renderer.h](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.h)：以 camera state 重建 orthographic MVP。
+- [tests/math_test.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/math_test.c)：測試初始 camera、basis 正交／單位長度、穿越 pole、multi-turn yaw、非有限輸入不變性、pan sign／scale、MVP baseline 及 invalid parameter output preservation。測試 source 已加入，但尚未在目標 UCRT64 執行。
+
+目前沒有 nearest-hit picker，因此 diagnostic left-drag 會旋轉 mesh 或背景；此控制不代表已完成 hosiery drag／front-surface blocker。`tests/test_scene_debug6.png`／`release6.png` 是相機修改前的實機畫面，不可引用為 camera runtime 證據。
+
 ## 15. 本次補充的覆核範圍與限制
 
-本次完整重讀 `silk.html`（43,937 lines），並聚焦 `createLeg()` 的 `transparent=true`／`DoubleSide`／`forceSinglePass=false` 材質設定、`positionCamera()` 的左右腿 renderOrder，以及 Three.js r174 `renderObject()` 的 back/front pass 語意；再對照 native rasterizer state creation、stocking draw path、shader two-sided normal、COM cleanup 和既有 per-leg index ranges。未將第三方 Three.js bundle 的實作誤稱為本專案演算法；HTML/CSS UI、base64 assets、音訊及 tear/repair 專屬路徑不屬於本次移植範圍。
+本次覆核聚焦目前 native-d3d11-dev branch 的相機接線、renderer API call site、Win32 gesture cleanup、Makefile app/test source list，以及文件對目前 branch 狀態的正確描述。另重新核對 silk.html 的 positionCamera／startOrbit／capturePointer 語意；原始 HTML 的窄 pitch clamp 不是本專案的 native 約束，本專案要求 quaternion free pitch。
 
-本次修改 `shaders/cloth_cs.hlsl`、`src/renderer.h`、`src/renderer_draw.c` 與 `tools/shadercheck.c`，並同步更新 `IMPLEMENT_DETAIL.md`、`NAMING_CONVENTIONS.md` 及本文件。`silk.html` 與 `scripts/build.sh` 未修改；`D3DCOMPILE_OPTIMIZATION_LEVEL3` 已原先套用全部 shader entrypoints。Windows UCRT64 workflow [49709531135](https://github.com/einekuhmachtmuh/silk/actions/runs/49709531135) 已成功編譯 13 個 shader、執行 WARP regression、C tests、incremental shader compilation 與 portable package。仍未執行目標 GPU frame capture、相同軌跡 screenshot comparison、GPU profiling 或 FPS benchmark，因此沒有宣稱實際 FPS 已提升。
+此 branch 本輪新增 src/camera.h／src/camera.c，修改 src/app.h、src/main.c、src/win32_app.c、src/renderer.h／src/renderer.c、tests/math_test.c 與 Makefile。沒有修改 silk.html、HLSL、D3D11 shader checker、build script、既有人工 logs 或 screenshot。foundation branch 的 renderer/shader 程式僅作歷史比較，不被複製或記為 dev 功能。
+
+本輪人工 baseline 為 tests/compile.log 的 2,644,057 assertions、Debug／Release build 與 PE/package audit，以及 tests/debug.log 的 D3D11 FL 11_1／1,299 frames；這些資料早於 camera source。camera tests 已加入但未執行；未產生新的 Windows build、D3D11 runtime screenshot、GPU profiling 或 benchmark。工作環境無 UCRT64/D3D11 toolchain，且 GitHub clone 因 DNS 失敗，故此限制必須保留。
