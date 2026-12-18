@@ -3939,154 +3939,6 @@ static int silk_geometry_briefs_saddle_station(
 	return 1;
 }
 
-static int silk_geometry_briefs_make_saddle_row(
-	SilkGeometryMesh *mesh,
-	size_t vertex_capacity,
-	size_t index_capacity,
-	const struct SilkProfileSet *profiles,
-	const SilkTightsCourseMap *course_map,
-	const SilkGeometryMesh *left_skin,
-	const SilkGeometryMesh *right_skin,
-	const SilkGeometryMesh *pelvic_saddle,
-	const SilkCurveView *leg_opening,
-	uint32_t left_vertex,
-	uint32_t right_vertex,
-	double theta,
-	double y,
-	double binding,
-	uint32_t row[SILK_GEOMETRY_PELVIC_SADDLE_COLUMNS + 1u])
-{
-	const size_t across = (size_t)SILK_GEOMETRY_PELVIC_SADDLE_COLUMNS;
-	SilkVec3 left_point;
-	SilkVec3 right_point;
-	SilkVec3 left_sample;
-	SilkVec3 right_sample;
-	SilkVec3 left_offset;
-	SilkVec3 right_offset;
-	double width_x;
-	double width_y;
-	double width_z;
-	double width;
-	double active;
-	double saddle_v;
-	size_t column;
-
-	if (mesh == NULL || row == NULL ||
-		(size_t)left_vertex >= mesh->vertex_count ||
-		(size_t)right_vertex >= mesh->vertex_count ||
-		!isfinite(theta) || !isfinite(y) || !isfinite(binding) ||
-		!silk_geometry_briefs_saddle_station(leg_opening, theta, y, &saddle_v))
-	{
-		return 0;
-	}
-
-	left_point = mesh->positions[left_vertex];
-	right_point = mesh->positions[right_vertex];
-	width_x = (double)right_point.x - (double)left_point.x;
-	width_y = (double)right_point.y - (double)left_point.y;
-	width_z = (double)right_point.z - (double)left_point.z;
-	width = sqrt(width_x * width_x + width_y * width_y + width_z * width_z);
-	if (!isfinite(width) ||
-		!silk_geometry_briefs_sample_saddle_triangle(
-			pelvic_saddle, across,
-			(size_t)SILK_GEOMETRY_PELVIC_SADDLE_ROWS,
-			0.0, saddle_v, 0.010, &left_sample) ||
-		!silk_geometry_briefs_sample_saddle_triangle(
-			pelvic_saddle, across,
-			(size_t)SILK_GEOMETRY_PELVIC_SADDLE_ROWS,
-			1.0, saddle_v, 0.010, &right_sample))
-	{
-		return 0;
-	}
-
-	left_offset.x = left_point.x - left_sample.x;
-	left_offset.y = left_point.y - left_sample.y;
-	left_offset.z = left_point.z - left_sample.z;
-	right_offset.x = right_point.x - right_sample.x;
-	right_offset.y = right_point.y - right_sample.y;
-	right_offset.z = right_point.z - right_sample.z;
-	row[0] = left_vertex;
-	row[across] = right_vertex;
-	active = silk_geometry_smooth(0.0003, 0.022, width);
-
-	for (column = 1u; column < across; ++column)
-	{
-		double fraction = (double)column / (double)across;
-		double inward_left = 1.0 - silk_geometry_smooth(0.0, 0.32, fraction);
-		double inward_right = silk_geometry_smooth(0.68, 1.0, fraction);
-		double position_x =
-			(double)left_point.x + width_x * fraction;
-		double position_y =
-			(double)left_point.y + width_y * fraction;
-		double position_z =
-			(double)left_point.z + width_z * fraction;
-		SilkVec3 point;
-		uint32_t vertex;
-
-		if (active > 0.0)
-		{
-			SilkVec3 sample;
-			double target_x;
-			double target_y;
-			double target_z;
-
-			if (!silk_geometry_briefs_sample_saddle_triangle(
-					pelvic_saddle, across,
-					(size_t)SILK_GEOMETRY_PELVIC_SADDLE_ROWS,
-					fraction, saddle_v, 0.010, &sample))
-			{
-				return 0;
-			}
-			target_x = (double)sample.x +
-				(double)left_offset.x * inward_left +
-				(double)right_offset.x * inward_right;
-			target_y = (double)sample.y +
-				(double)left_offset.y * inward_left +
-				(double)right_offset.y * inward_right;
-			target_z = (double)sample.z +
-				(double)left_offset.z * inward_left +
-				(double)right_offset.z * inward_right;
-			position_x += (target_x - position_x) * active;
-			position_y += (target_y - position_y) * active;
-			position_z += (target_z - position_z) * active;
-		}
-
-		if (!isfinite(position_x) || !isfinite(position_y) ||
-			!isfinite(position_z) ||
-			fabs(position_x) > (double)FLT_MAX ||
-			fabs(position_y) > (double)FLT_MAX ||
-			fabs(position_z) > (double)FLT_MAX)
-		{
-			return 0;
-		}
-		point.x = (float)position_x;
-		point.y = (float)position_y;
-		point.z = (float)position_z;
-		if (!silk_geometry_briefs_append_vertex(
-				mesh, vertex_capacity, point, fraction,
-				binding + fmin(fraction, 1.0 - fraction) * width,
-				&vertex))
-		{
-			return 0;
-		}
-		row[column] = vertex;
-	}
-
-	for (column = 0u; column < across; ++column)
-	{
-		if (!silk_geometry_briefs_append_quad(
-				mesh, index_capacity,
-				row[column], row[column + 1u],
-				row[column + across + 1u], row[column + across + 1u],
-				0))
-		{
-			/* The caller emits the strip quads after all rows are built. */
-			return 0;
-		}
-	}
-	return 1;
-}
-
 static int silk_geometry_briefs_make_saddle_row_vertices(
 	SilkGeometryMesh *mesh,
 	size_t vertex_capacity,
@@ -4730,12 +4582,6 @@ int silk_geometry_build_briefs_mesh(
 	}
 
 	panel_index_count = temporary_mesh.index_count;
-	for (side_index = 0u; side_index < 2u; ++side_index)
-	{
-		size_t panel_offset = side_index * panel_stride;
-		uint32_t first = panel_vertices[panel_offset];
-		(void)first;
-	}
 	if (panel_index_count != 2u * rows * columns * 6u)
 	{
 		goto failure;
@@ -4745,6 +4591,7 @@ int silk_geometry_build_briefs_mesh(
 	{
 		size_t column = side_index == 0u ? columns : 0u;
 		double theta = column != 0u ? edge_angle : -edge_angle;
+		uint32_t previous_join_row[SILK_GEOMETRY_PELVIC_SADDLE_COLUMNS + 1u];
 
 		for (row_index = 0u; row_index <= rows; ++row_index)
 		{
@@ -4758,7 +4605,6 @@ int silk_geometry_build_briefs_mesh(
 			double height;
 			double binding;
 			uint32_t *join_row = joins[side_index][row_index];
-			uint32_t previous_row[SILK_GEOMETRY_PELVIC_SADDLE_COLUMNS + 1u];
 
 			if (!silk_geometry_sample_leg_cut_height(
 					&leg_opening, theta, &lower) ||
@@ -4785,8 +4631,8 @@ int silk_geometry_build_briefs_mesh(
 				{
 					if (!silk_geometry_briefs_append_quad(
 							&temporary_mesh, index_capacity,
-							previous_row[across_index],
-							previous_row[across_index + 1u],
+							previous_join_row[across_index],
+							previous_join_row[across_index + 1u],
 							join_row[across_index],
 							join_row[across_index + 1u],
 							column == 0u))
@@ -4795,7 +4641,7 @@ int silk_geometry_build_briefs_mesh(
 					}
 				}
 			}
-			memcpy(previous_row, join_row, sizeof(previous_row));
+			memcpy(previous_join_row, join_row, sizeof(previous_join_row));
 		}
 	}
 
@@ -4851,10 +4697,6 @@ int silk_geometry_build_briefs_mesh(
 				edge_loops[1][edge_loop_counts[1]][1] = row[saddle_across - 1u];
 				++edge_loop_counts[0];
 				++edge_loop_counts[1];
-				for (across_index = 0u; across_index < saddle_across; ++across_index)
-				{
-					(void)across_index;
-				}
 			}
 
 			{
