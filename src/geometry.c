@@ -4238,10 +4238,14 @@ static int silk_geometry_briefs_bind_route(
 
 	{
 		size_t first_vertex = mesh->vertex_count;
+		/*
+		 * Emit every cross-section before writing indices. The next ring
+		 * has a higher vertex range and must already exist when the
+		 * append-quad bounds checks validate the connecting strip.
+		 */
 		for (index = 0u; index < ring_count; ++index)
 		{
 			SilkGeometryBriefsFrame frame = frames[index];
-			size_t next_index = index + 1u == ring_count ? 0u : index + 1u;
 			double local_width = width;
 			size_t profile_index;
 
@@ -4297,6 +4301,12 @@ static int silk_geometry_briefs_bind_route(
 					return 0;
 				}
 			}
+		}
+
+		for (index = 0u; index < ring_count; ++index)
+		{
+			size_t next_index = index + 1u == ring_count ? 0u : index + 1u;
+			size_t profile_index;
 
 			for (profile_index = 1u; profile_index < profile_count; ++profile_index)
 			{
