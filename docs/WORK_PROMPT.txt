@@ -24,7 +24,7 @@ SILK native D3D11 專案工作提示（最低限度規格）
 平台、建置與執行
 - 純 C、MinGW UCRT、Direct3D 11.1 FL 11_1；執行檔不得依賴 MSYS2 runtime DLL。
 - 建置唯一入口 scripts/build.sh，支援 debug、release、clean；shader 在 build-time 編譯為 CSO。
-- **Shader 編譯規則：**由 `tests/shader_checker.c` 建置暫用 C 工具並呼叫 `D3DCompile` 產生 CSO；不得呼叫外部 FXC 或其他 shader compiler。預設 flags 使用 `D3DCOMPILE_OPTIMIZATION_LEVEL3`（可搭配 strictness）；Debug／Release application build 不改變 HLSL optimization level。checker 只留在 `build/`，不得打包，正式 app 不連結 D3DCompiler；build/test 主機須能載入 `d3dcompiler_47.dll`。
+- **Shader 編譯規則：**由 `tests/shader_checker.c` 建置暫用 C 工具並呼叫 `D3DCompile` 產生 CSO；不得呼叫外部 FXC 或其他 shader compiler。預設 flags 使用 `D3DCOMPILE_OPTIMIZATION_LEVEL3`（可搭配 strictness）；Debug／Release application build 不改變 HLSL optimization level。checker 只留在 `build/`，不得打包，正式 app 不連結 D3DCompiler；build/test 主機須能載入 `d3dcompiler_47.dll`。PE audit 必須確認 checker 有 D3DCompiler import、正式 app 無此 import，且 checker 不進 `dist/`。
 - runtime shader 目錄是執行檔旁的單數 shader/；貼圖目錄是執行檔旁的 textures/。runtime 不讀 HLSL source。
 - 完整 HRESULT / Win32 error / D3D device removed 錯誤訊息、部分初始化 cleanup、可定位的失敗階段。
 - Debug 測試碼以 SILK_DEBUG 等 compile-time C macro 包裹；需要的診斷與效能資料寫 stderr，人工 log 預設 tests/debug.log；視窗關閉時輸出摘要。
