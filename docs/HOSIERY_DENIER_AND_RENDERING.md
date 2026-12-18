@@ -360,8 +360,15 @@ $$D_{anisoGGX}(H)=\frac{1}{\pi\alpha_W\alpha_T\left[\left(\frac{H\cdot W}{\alpha
 19. Sirikasemlert, A., & Tao, X. (1999). *Effects of Fabric Parameters on Specular Reflection of Single-Jersey Knitted Fabrics.* Textile Research Journal, 69(9), 663–675. DOI: 10.1177/004051759906900907.（單面針織布反射研究，作為纖維／紗線光學方法參考，不直接等同褲襪。）  
    https://doi.org/10.1177/004051759906900907
 
-期刊審查制度核實：SAGE 公開的 Textile Research Journal author instructions 說明該刊採 double-anonymized peer review，且一般研究稿需兩份 independent reviews；此為期刊政策，不代表可取得受限論文全文。  
+審查制度核實：SAGE 公開的 Textile Research Journal author instructions 說明該刊採 double-anonymized peer review，且一般研究稿需兩份 independent reviews；此為期刊政策，不代表可取得受限論文全文。  
 https://journals.sagepub.com/author-instructions/TRJ
+
+同卷 IOP Conference Series: Materials Science and Engineering, 141 的 publisher peer-review statement 確認該卷論文經 proceedings editors 管理的 expert-referee review；因此 [6] 可作為經同行審查的會議論文，但仍僅作伸長結構的輔助證據，不作褲襪光學數值。  
+https://doi.org/10.1088/1757-899X/141/1/011002
+
+Hemijska Industrija 官方期刊頁面明載所有投稿均經 peer review；Wiley 對 Advances in Materials Science and Engineering 的 author guidelines 亦確認其原創研究稿採 single-anonymized peer review。  
+https://www.ache-pub.org.rs/index.php/HemInd/en/about  
+https://onlinelibrary.wiley.com/page/journal/5928/homepage/author-guidelines
 
 ### 開源渲染器文件與程式碼
 
