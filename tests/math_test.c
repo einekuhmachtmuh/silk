@@ -25,6 +25,18 @@ static int silk_test_near(float actual, float expected, float tolerance)
 	return isfinite(actual) && fabsf(actual - expected) <= tolerance;
 }
 
+
+static double silk_test_leg_collider_expected_radius(
+	const SilkLegColliderRow *lower_row,
+	const SilkLegColliderRow *upper_row,
+	size_t angle_index,
+	double row_fraction)
+{
+	return (double)lower_row->radial[angle_index] +
+		((double)upper_row->radial[angle_index] -
+			(double)lower_row->radial[angle_index]) * row_fraction;
+}
+
 static int silk_test_math_scalar_primitives(void)
 {
 	float result = -99.0f;
@@ -3173,29 +3185,52 @@ static int silk_test_geometry_leg_colliders(void)
 		float row_y = (float)(
 			(double)row_index * SILK_GEOMETRY_TORSO_HEIGHT /
 			(double)SILK_GEOMETRY_LEG_COLLIDER_ROW_INTERVALS);
-		const SilkLegColliderRow *row = &right_rows[row_index];
-		float expected_bound = fmaxf(row->bound, right_rows[row_index + 1u].bound);
+		const SilkLegColliderRow *lower_row;
+		const SilkLegColliderRow *upper_row;
+		float expected_bound;
+
+		/*
+		 * The actual float query may round just below its nominal row. Side +1
+		 * has no stance offset, so derive the pair from that exact float input.
+		 */
+		height_coordinate =
+			(double)row_y / SILK_GEOMETRY_TORSO_HEIGHT *
+			(double)SILK_GEOMETRY_LEG_COLLIDER_ROW_INTERVALS;
+		height_coordinate = fmin(
+			(double)SILK_GEOMETRY_LEG_COLLIDER_ROW_INTERVALS - 1.0e-5,
+			fmax(0.0, height_coordinate));
+		lower_row_index = (size_t)floor(height_coordinate);
+		row_fraction = height_coordinate - (double)lower_row_index;
+		lower_row = &right_rows[lower_row_index];
+		upper_row = &right_rows[lower_row_index + 1u];
+		expected_bound = fmaxf(lower_row->bound, upper_row->bound);
 
 		SILK_TEST_CHECK(silk_geometry_sample_leg_collider(
 			&colliders, 1, row_y, 0.0f, 1.0f, 0, &sample));
+		expected_radius = silk_test_leg_collider_expected_radius(
+			lower_row, upper_row, 64u, row_fraction);
 		SILK_TEST_CHECK(silk_test_near(
 			sample.surface_radius,
-			row->radial[64u] + SILK_GEOMETRY_LEG_COLLIDER_OWN_PADDING,
+			(float)(expected_radius + (double)SILK_GEOMETRY_LEG_COLLIDER_OWN_PADDING),
 			2.0e-5f));
 		SILK_TEST_CHECK(silk_test_near(
 			sample.broadphase_bound, expected_bound, 1.0e-6f));
 
 		SILK_TEST_CHECK(silk_geometry_sample_leg_collider(
 			&colliders, 1, row_y, 1.0f, 0.0f, 0, &sample));
+		expected_radius = silk_test_leg_collider_expected_radius(
+			lower_row, upper_row, 96u, row_fraction);
 		SILK_TEST_CHECK(silk_test_near(
 			sample.surface_radius,
-			row->radial[96u] + SILK_GEOMETRY_LEG_COLLIDER_OWN_PADDING,
+			(float)(expected_radius + (double)SILK_GEOMETRY_LEG_COLLIDER_OWN_PADDING),
 			2.0e-5f));
 
 		SILK_TEST_CHECK(silk_geometry_sample_leg_collider(
 			&colliders, 1, row_y, 0.0f, 1.0f, 1, &sample));
+		expected_radius = silk_test_leg_collider_expected_radius(
+			lower_row, upper_row, 64u, row_fraction);
 		SILK_TEST_CHECK(silk_test_near(
-			sample.surface_radius - row->radial[64u],
+			sample.surface_radius - (float)expected_radius,
 			SILK_GEOMETRY_LEG_COLLIDER_PEER_PADDING,
 			2.0e-5f));
 
@@ -3203,21 +3238,25 @@ static int silk_test_geometry_leg_colliders(void)
 			&colliders, 1, row_y, 0.0f, 0.0f, 0, &sample));
 		SILK_TEST_CHECK(silk_test_near(
 			sample.surface_radius,
-			row->radial[64u] + SILK_GEOMETRY_LEG_COLLIDER_OWN_PADDING,
+			(float)(expected_radius + (double)SILK_GEOMETRY_LEG_COLLIDER_OWN_PADDING),
 			2.0e-5f));
 
 		/* Signed-zero directions preserve the source +/-pi endpoint bins. */
 		SILK_TEST_CHECK(silk_geometry_sample_leg_collider(
 			&colliders, 1, row_y, 0.0f, -0.0f, 0, &sample));
+		expected_radius = silk_test_leg_collider_expected_radius(
+			lower_row, upper_row, 128u, row_fraction);
 		SILK_TEST_CHECK(silk_test_near(
 			sample.surface_radius,
-			row->radial[128u] + SILK_GEOMETRY_LEG_COLLIDER_OWN_PADDING,
+			(float)(expected_radius + (double)SILK_GEOMETRY_LEG_COLLIDER_OWN_PADDING),
 			2.0e-5f));
 		SILK_TEST_CHECK(silk_geometry_sample_leg_collider(
 			&colliders, 1, row_y, -0.0f, -0.0f, 0, &sample));
+		expected_radius = silk_test_leg_collider_expected_radius(
+			lower_row, upper_row, 0u, row_fraction);
 		SILK_TEST_CHECK(silk_test_near(
 			sample.surface_radius,
-			row->radial[0u] + SILK_GEOMETRY_LEG_COLLIDER_OWN_PADDING,
+			(float)(expected_radius + (double)SILK_GEOMETRY_LEG_COLLIDER_OWN_PADDING),
 			2.0e-5f));
 	}
 
