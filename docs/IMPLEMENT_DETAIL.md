@@ -293,6 +293,8 @@ scalar evaluators 的輸入必須 finite；腿側別只接受 -1 或 +1；torso 
 
 短裙 render mesh 與較低解析 simulation mesh 分離；每個 render vertex 保存四個 simulation node ids 和 bilinear weights。skirt pile layer沿 normal 偏移約 0.0048 model units。hem facing、waistband 及 edge shadow 是獨立 render dependencies。
 
+Native static diagnostic pass 的 opaque 提交順序固定為 skirt → hem-facing → waistband，對應 silk.html 的 material creation／opaque material-id 排序。三者均啟用 depth write，DepthFunc 為 LESS_EQUAL；waistband 的 row 0 與 skirt render row 36 共用 cut edge，因此 waistband 必須最後提交，避免 hem-facing 在共面邊界取得最後寫入權。
+
 ### 3.6 `silk_geometry_build_leg_colliders`／`silk_geometry_sample_leg_collider`
 
 - `SilkLegColliders` 是左右兩腿共用的 radial-data owner；`legs[0]` 固定 side=-1、`legs[1]` 固定 side=+1。每腿 257 個高度 rows，每 row 129 個 radial samples；row 高度覆蓋 0…3.92 model units。每 row 保存 bind/current center、pose travel、radial radius 與 broad-phase bound。
@@ -570,6 +572,7 @@ Native CPU rest-geometry owner（2026-12-18）：
 
 - silk_skirt_sample_fitted_pleat 依 silk.html 的 fittedPleat 執行 fold Hermite warp、ellipse cut、panel sag／hem balance、hanging hull、layer separation 與 fitted-waist chord fairing。Fold landmarks 與 double-precision Hermite slopes 為 immutable source data；hull 的 pattern-support 與 collision-support 仍走既有 API，不另複製 hull arrays 或 waist profile。
 - silk_skirt_build_rest_geometry 建立 576×36 outer render grid（21,349 vertices、124,416 indices）、162×19 simulation rest lattice（3,078 nodes），並為每個 render vertex 保存四個 simulation node IDs、bilinear weights 與 fold clearance。waistband_mesh 依 source waistbandTop／waistSupport／fittedWaistRadius 建立 577×17 grid（9,809 vertices、55,296 indices）；第一列精確接合 outer skirt 的 waist seam。hem_facing_mesh 依 10 個 initial hem-turn landmarks、source rows 3–36 與 terminal row 建立 577×45 grid（25,965 vertices、152,064 indices），保留 reversed winding、normal-inset、tangent-drop 與 UV-V source values。
+- 新增的 scene geometry regression 對 577 個 waist-edge 頂點逐點比較 waistband row 0 與 outer render row 36，並對 576 條相鄰 edge 逐線比較方向向量；同時檢查 top edge 相對 collision-support sample 的 seam allowance。這驗證的是 native 幾何資料與 hull field，不等同於對實際 GPU rasterization 或三角形間 hosiery 穿插的證明；尚待目標 UCRT64 regression 執行。
 - 三個 mesh 均由 temporary owner 管理；area-weighted normals 依 triangle winding 建立，outer mesh 與 hem-facing mesh 的週期 seam copies 依來源規則相加並 normalize，waistband 保留 grid 自身的 normals。Shell bounds 以最終 float positions 與實際儲存的 float center 計算並向上保守取整。任何 sample／allocation／mapping 失敗都釋放 temporary meshes／arrays 且不改寫 caller output。
 - silk_test_skirt_collision_hull 現檢查 outer render／simulation mapping，以及 waistband／hem-facing counts、top／hem endpoint attachment、U-seam positions／指定 normals、UV、hem reversed winding、finite geometry／normals、indices、bounds、invalid／occupied output preservation 與 destroy。開工時人工 tests/compile.log 的 2,121,423-assertion baseline 已包含 shell source／fixtures，但早於本輪 simulation source／fixtures；本輪新增的 shell 之後 assertions 與 simulation assertions 均尚未執行，不能以該 baseline 宣稱 PASS。
 - `SilkSkirtRestGeometry` 仍只擁有 outer／waistband／hem-facing rest-pose meshes、simulation rest positions 與 render mapping；動態 state 由分離的 `SilkSkirtSimulation` 擁有，避免混淆 immutable rest data 與 runtime data。Hem-facing 目前仍是 rest baseline；動態 positions 更新後的 `silk_skirt_flush_render_mesh` 與 facing regeneration 尚未實作。Per-leg collider 已由 scene 建立；static scene／renderer／nearest-hit picker 已接通，但 skirt dynamic render／contact integration 尚未建立。

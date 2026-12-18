@@ -4170,6 +4170,63 @@ static int silk_test_scene_geometry_owner(void)
 	SILK_TEST_CHECK(scene.skirt_simulation.rest_geometry ==
 		&scene.skirt_rest_geometry);
 	SILK_TEST_CHECK(silk_test_stocking_leg_patch(&scene));
+
+	/*
+	 * The waistband's row zero is the skirt's complete waist cut edge.
+	 * Compare every vertex and every segment, not merely the endpoints.
+	 */
+	{
+		const SilkSkirtRestGeometry *skirt = &scene.skirt_rest_geometry;
+		const size_t stride = (size_t)SILK_SKIRT_RENDER_STRIDE;
+		const size_t skirt_top = (size_t)SILK_SKIRT_RENDER_ROWS * stride;
+		size_t column;
+
+		for (column = 0u;
+			column <= (size_t)SILK_SKIRT_RENDER_COLUMNS;
+			++column)
+		{
+			const SilkVec3 skirt_point =
+				skirt->render_mesh.positions[skirt_top + column];
+			const SilkVec3 waistband_point =
+				skirt->waistband_mesh.positions[column];
+			float support_radius;
+			const double radial = hypot(
+				(double)skirt_point.x,
+				(double)skirt_point.z - scene.skirt_hull.center_z);
+
+			SILK_TEST_CHECK(
+				waistband_point.x == skirt_point.x &&
+				waistband_point.y == skirt_point.y &&
+				waistband_point.z == skirt_point.z);
+			SILK_TEST_CHECK(silk_skirt_sample_collision_hull(
+				&scene.skirt_hull,
+				skirt_point.x,
+				skirt_point.y,
+				skirt_point.z,
+				0,
+				&support_radius));
+			SILK_TEST_CHECK(
+				radial + 1.0e-5 >=
+				(double)support_radius +
+				(double)SILK_SKIRT_SEAM_THICKNESS - 0.001);
+
+			if (column < (size_t)SILK_SKIRT_RENDER_COLUMNS)
+			{
+				const SilkVec3 skirt_next =
+					skirt->render_mesh.positions[skirt_top + column + 1u];
+				const SilkVec3 waistband_next =
+					skirt->waistband_mesh.positions[column + 1u];
+
+				SILK_TEST_CHECK(
+					skirt_next.x - skirt_point.x ==
+						waistband_next.x - waistband_point.x &&
+					skirt_next.y - skirt_point.y ==
+						waistband_next.y - waistband_point.y &&
+					skirt_next.z - skirt_point.z ==
+						waistband_next.z - waistband_point.z);
+			}
+		}
+	}
 	SILK_TEST_CHECK(scene.leg_colliders.legs[0].row_count ==
 		(size_t)SILK_GEOMETRY_LEG_COLLIDER_ROW_COUNT);
 	SILK_TEST_CHECK(scene.leg_colliders.legs[1].row_count ==

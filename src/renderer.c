@@ -445,8 +445,8 @@ static int silk_renderer_create_debug_meshes(
 		{0.055f, 0.055f, 0.064f, 1.0f},
 		{0.055f, 0.055f, 0.064f, 1.0f},
 		{0.22f, 0.27f, 0.23f, 1.0f},
-		{0.16f, 0.20f, 0.17f, 1.0f},
-		{0.27f, 0.31f, 0.27f, 1.0f}
+		{0.27f, 0.31f, 0.27f, 1.0f},
+		{0.16f, 0.20f, 0.17f, 1.0f}
 	};
 
 	if (renderer == NULL || scene == NULL || !silk_scene_validate_geometry(scene))
@@ -464,8 +464,8 @@ static int silk_renderer_create_debug_meshes(
 		!silk_renderer_debug_upload_stocking_mesh(renderer, &renderer->debug_meshes[6], &scene->stockings[0], tints[6]) ||
 		!silk_renderer_debug_upload_stocking_mesh(renderer, &renderer->debug_meshes[7], &scene->stockings[1], tints[7]) ||
 		!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[8], &scene->skirt_rest_geometry.render_mesh, tints[8]) ||
-		!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[9], &scene->skirt_rest_geometry.waistband_mesh, tints[9]) ||
-		!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[10], &scene->skirt_rest_geometry.hem_facing_mesh, tints[10]))
+		!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[9], &scene->skirt_rest_geometry.hem_facing_mesh, tints[9]) ||
+		!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[10], &scene->skirt_rest_geometry.waistband_mesh, tints[10]))
 		return 0;
 
 	SILK_DEBUG_LOG("Uploaded %u immutable CPU rest meshes into the solid diagnostic renderer.\n",
