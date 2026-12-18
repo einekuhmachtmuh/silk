@@ -131,7 +131,7 @@ Worker pool 僅負責沒有資料依賴的 CPU jobs。queue 操作以 SRW lock/c
 不把 D3D11 immediate context 傳給 worker；除非未來單獨驗證 deferred contexts，所有 immediate-context submission 由 renderer-owning thread 執行。
 
 
-### 2.5 初始化工作 DAG：silk_scene_build
+### 2.5 初始化工作 DAG：silk_scene_build_geometry
 
 worker pool 不代表把整個 scene build 丟入背景執行緒。先定義 immutable inputs、每個 job 的唯一 output owner 與依賴 barrier；第一個正確版本採保守 DAG：
 
@@ -143,6 +143,16 @@ worker pool 不代表把整個 scene build 丟入背景執行緒。先定義 imm
 6. **Skirt dependency chain。** 以已完成的 legs、hosiery 與 briefs liners 建立 dressHull（分開保存 base／hanging／transient contact fields）；再由 hanging hull 建立 fitted skirt rest mesh、pile／hem／waistband、simulation nodes／links、render-to-simulation map，最後執行 208 個 1/90 s gravity pre-roll steps 並保存 calm pose。
 7. **Derived scene data。** 建立 pose rows、leg radial colliders、rest-wale／rise attributes 與其他 shader lookup；其輸入 mesh、pose baseline 及 canonical stitch graph 必須已完成。第一個版本保持此階段 caller-thread serial；有 read/write-set 證明後才可分區平行化。
 8. **Completeness gate。** 檢查必要 mesh、particle、collider、stitch、skirt simulation、mapping、資產描述與計數；通過後才允許 renderer 建立 GPU buffers／views／states。任何前置 job 或建置階段失敗都禁止依賴階段執行，並保留可由 scene_destroy 回收的 partial state。
+
+
+#### 本 branch 已落地的 CPU geometry owner
+
+`SilkSceneGeometry`（`src/scene.h`）將目前已實作的 CPU owners 聚合為單一生命週期，`silk_scene_build_geometry`（`src/scene.c`）以 caller thread、serial order 執行：profile／arch／course lookup → 左右 leg skin 與 hosiery charts → canonical rise graph → pelvic saddle → fitted briefs → skirt collision hull → skirt rest geometry → 208-step skirt simulation initialization → bilateral leg radial colliders。這是現階段已有 builder 的實際依賴順序；上文兩個初始化 jobs 與 worker pool 仍是未落地的後續排程設計，不能當成本 branch 已有平行建置。
+
+`silk_scene_validate_geometry` 只驗證目前聚合範圍：左右 mesh／stocking 的陣列、有限值及 index ranges，rise graph 的 CSR ranges／chart references，skirt hull 與 rest-mesh counts，render-to-simulation 四權重及 node IDs，skirt simulation arrays／neighbor／constraint references，以及雙腿 collider 的 row／radial data。建置使用 temporary aggregate；任一階段失敗即逆序銷毀，不改寫呼叫者輸出。`SilkSkirtSimulation` 借用 rest geometry，aggregate 移交到呼叫者位址後會重新綁定該 pointer，確保 owner lifetime 指向最終 scene 成員。
+
+此 owner **不等於完整 runtime scene**：尚無 torso／完整 body skin owner、pose／reflex runtime state、stocking dynamic patch solver、camera／picking、GPU resources／draw passes，也尚未實作 skirt dynamic render flush／hem-facing regeneration。Completeness validation 只涵蓋上述已建 CPU owners；renderer resource validation 必須在後續資產與 renderer 模組建立後另行加入。
+
 
 job context 的生命週期至少延續到對應 barrier 完成。stack context 不得在 worker 讀取前離開作用域；scene、mesh、profile、collider、stitch buffer 不得在 job 完成前 free／realloc。callback 以結果欄位回報成功、失敗階段與錯誤資料；「已提交」不等於「已成功完成」。foundation 的 scene 排程只作為可追溯的 worker-pool 參考，並非本 branch 現有 C source。
 
