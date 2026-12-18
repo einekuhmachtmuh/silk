@@ -208,6 +208,7 @@ static int silk_shader_checker_write_blob(
 	size_t temporary_path_capacity;
 	int temporary_path_length;
 	int success = 0;
+	int temporary_created = 0;
 	DWORD error_code = ERROR_SUCCESS;
 
 	if (output_path == NULL || shader_blob == NULL)
@@ -259,6 +260,7 @@ static int silk_shader_checker_write_blob(
 		error_code = GetLastError();
 		goto cleanup;
 	}
+	temporary_created = 1;
 
 	while (bytes_written_total < bytecode_size)
 	{
@@ -320,7 +322,8 @@ cleanup:
 	{
 		if (error_code != ERROR_SUCCESS)
 			silk_shader_checker_report_win32_failure("Write/replace CSO output", error_code);
-		DeleteFileA(temporary_path);
+		if (temporary_created)
+			DeleteFileA(temporary_path);
 	}
 	free(temporary_path);
 	return success;
