@@ -1,18 +1,4 @@
 David@DESKTOP-AOHQ633 UCRT64 /e/coding/D3D/silk
-$ make clean test
-rm -rf build dist
-mkdir -p build
-gcc -Isrc -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c -lm
-gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -static -static-libgcc -o build/shader_checker.exe tests/shader_checker.c -ld3dcompiler
-mkdir -p build/shader
-build/shader_checker.exe "shaders/solid.hlsl" solid_vs_main vs_5_0 "build/shader/solid_vs.cso"
-[shader_checker] compiled solid_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\solid_vs.cso; flags=0x00008800; bytes=1076
-build/shader_checker.exe "shaders/solid.hlsl" solid_ps_main ps_5_0 "build/shader/solid_ps.cso"
-[shader_checker] compiled solid_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\solid_ps.cso; flags=0x00008800; bytes=920
-./build/math_test.exe
-math/profile/geometry/skirt tests passed: 2644053 assertions
-
-David@DESKTOP-AOHQ633 UCRT64 /e/coding/D3D/silk
 $ ./scripts/build.sh debug
 rm -rf build dist
 mkdir -p build
@@ -22,7 +8,7 @@ mkdir -p build/shader
 build/shader_checker.exe "shaders/solid.hlsl" solid_vs_main vs_5_0 "build/shader/solid_vs.cso"
 [shader_checker] compiled solid_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\solid_vs.cso; flags=0x00008800; bytes=1076
 build/shader_checker.exe "shaders/solid.hlsl" solid_ps_main ps_5_0 "build/shader/solid_ps.cso"
-[shader_checker] compiled solid_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\solid_ps.cso; flags=0x00008800; bytes=920
+[shader_checker] compiled solid_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\solid_ps.cso; flags=0x00008800; bytes=1336
 ./build/math_test.exe
 math/profile/geometry/skirt tests passed: 2644053 assertions
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
@@ -82,7 +68,7 @@ mkdir -p build/shader
 build/shader_checker.exe "shaders/solid.hlsl" solid_vs_main vs_5_0 "build/shader/solid_vs.cso"
 [shader_checker] compiled solid_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\solid_vs.cso; flags=0x00008800; bytes=1076
 build/shader_checker.exe "shaders/solid.hlsl" solid_ps_main ps_5_0 "build/shader/solid_ps.cso"
-[shader_checker] compiled solid_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\solid_ps.cso; flags=0x00008800; bytes=920
+[shader_checker] compiled solid_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\solid_ps.cso; flags=0x00008800; bytes=1336
 ./build/math_test.exe
 math/profile/geometry/skirt tests passed: 2644053 assertions
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
@@ -136,4 +122,4 @@ David@DESKTOP-AOHQ633 UCRT64 /e/coding/D3D/silk
 $ ./scripts/build.sh clean
 
 David@DESKTOP-AOHQ633 UCRT64 /e/coding/D3D/silk
-$
+$ 
