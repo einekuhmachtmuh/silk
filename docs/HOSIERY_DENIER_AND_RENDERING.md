@@ -264,6 +264,20 @@ Sirikasemlert 與 Tao（1999）研究 single-jersey knitted fabrics，而非褲�
 
 不應只將三條 lobe 的係數一律縮小：若條帶主要由 `glints` 的週期調制造成，單純降低 specular 可能令材質失去柔和光澤，卻仍保留暗亮環紋。建議先保留 HTML shader 為 baseline，建立可獨立切換的 lobe-only、microstructure-only、combined 三組 render variant；固定光源與相機後逐項比較。JPG 只作定性 appearance target；若要校準 BRDF，仍需多入射／觀測角的受控照片或 goniophotometric measurements。
 
+### 6.8 Morooka (1999) PDF 的核讀狀態
+
+Repository 已保存使用者提供的 `ref/morooka1999.pdf`，但本輪可用的 GitHub file interface 僅回傳 Base64 bytes，未能提供 PDF 頁面影像或可檢索文字。因此本節及 §6.4 對該論文的敘述仍限於 SAGE 公開摘要明確支持的內容：樣本是三種 yarn structure 不同的 pantyhose leg fine-knit fabrics；使用可調角度的 optical imaging device、zoom videocamera 與 image analyzer；分析入射光與接收器角度、樣本相對入射方向，以及反射點分布與強度。摘要沒有公開具體角度、紗線規格、反射曲線數值或最佳參數，本報告不補造這些資訊。
+
+全文待核讀項目：
+- PDF 首頁：作者、完整標題、期刊、卷期、頁碼及 DOI；
+- 實驗裝置：incident angle、receptor/view angle 的零點、正負方向與量測範圍；
+- 三種 yarn structure 的組成／線密度／針織條件；
+- 反射點位置、數量、分布與 intensity 的定義及計算方法；
+- 各圖表的軸、單位、誤差／重複量測與作者實際結論；
+- 結果是否能支持方向性 lobe 的形狀，或只支持 yarn structure／angle 對反射分布有影響。
+
+在上述項目完成前，Morooka et al. (1999) 只能作為直接褲襪反射研究的定性方法依據，不得用來指定 shader roughness、anisotropy ratio、F0、IOR 或任何數值參數。
+
 ### 6.9 可直接讀取的褲襪透射與視感研究：Morooka et al. (1999)
 
 與 §6.4 的反射研究同一研究團隊，另有一篇 J-STAGE 免費全文論文 *Visual Impression and Optical Properties of Pantyhose and Tights* [20]。本次已讀取其 PDF 全文（9 頁），可核對樣本、量測方法與結果。期刊 J-STAGE 頁面標示該刊為 peer-reviewed；論文頁面記載 1998-10-21 收稿、1999-07-16 接受，1999 年刊於 *Sen'i Kikai Gakkaishi*, 52(9), T186–T194。
@@ -281,21 +295,6 @@ Sirikasemlert 與 Tao（1999）研究 single-jersey knitted fabrics，而非褲�
 - 此研究的米色 50D–80D 數值不能直接指定本專案黑色 120D 的材質參數。
 
 該全文是與使用者提供的 Morooka 反射論文不同的一篇研究；它不能替代 `ref/morooka1999.pdf` 的全文核讀。該 PDF 的限制仍見 §6.8。
-
-### 6.8 Morooka (1999) PDF 的核讀狀態
-
-Repository 已保存使用者提供的 `ref/morooka1999.pdf`，但本輪可用的 GitHub file interface 僅回傳 Base64 bytes，未能提供 PDF 頁面影像或可檢索文字。因此本節及 §6.4 對該論文的敘述仍限於 SAGE 公開摘要明確支持的內容：樣本是三種 yarn structure 不同的 pantyhose leg fine-knit fabrics；使用可調角度的 optical imaging device、zoom videocamera 與 image analyzer；分析入射光與接收器角度、樣本相對入射方向，以及反射點分布與強度。摘要沒有公開具體角度、紗線規格、反射曲線數值或最佳參數，本報告不補造這些資訊。
-
-全文待核讀項目：
-- PDF 首頁：作者、完整標題、期刊、卷期、頁碼及 DOI；
-- 實驗裝置：incident angle、receptor/view angle 的零點、正負方向與量測範圍；
-- 三種 yarn structure 的組成／線密度／針織條件；
-- 反射點位置、數量、分布與 intensity 的定義及計算方法；
-- 各圖表的軸、單位、誤差／重複量測與作者實際結論；
-- 結果是否能支持方向性 lobe 的形狀，或只支持 yarn structure／angle 對反射分布有影響。
-
-在上述項目完成前，Morooka et al. (1999) 只能作為直接褲襪反射研究的定性方法依據，不得用來指定 shader roughness、anisotropy ratio、F0、IOR 或任何數值參數。
-
 ## 7. 建議的材質模型與分階段實作
 
 ### Phase 0：建立可重複的量測／渲染基準
