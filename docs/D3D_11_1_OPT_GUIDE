@@ -57,6 +57,7 @@ Direct3D 11.1 FL11_1／HLSL Shader Model 5.0 快速記憶表
 - GPU atomics、texture fetch、ALU 與 memory bandwidth 的相對成本不是常數；不要只因「少指令」或「放進 compute shader」就宣稱更快。
 - 本 branch 的 build-time shader compiler 使用 `D3DCompile`，預設 `Flags1` 包含 `D3DCOMPILE_OPTIMIZATION_LEVEL3`；這是最高 HLSL compile optimization level，不是 GPU 最終 ISA，也不能單獨證明執行效能改善。Debug／Release application 的 C compiler optimization level 不改變 shader compiler flags，兩種 build 使用同一 HLSL optimization level。
 - 本專案的 HLSL solver 優化須另依 CPU reference 逐 fixed-step 比較 positions、velocities、collision、contact、stretch、normals／render vertices；再量測 GPU timestamp、CPU submission time、同步與畫面差異。
+- `shaders/solid.hlsl` 的 static-geometry diagnostic lighting 使用固定 hemisphere ambient、key／fill directional、grazing rim 與低強度 half-vector highlight，目的僅是讓 rest meshes 在早期實機檢查中更容易辨識；這些係數不是 `silk.html` material model、物理校準或 shader optimization，也不構成效能改善證據。
 
 [Microsoft 官方核對來源]
 ------------------------
