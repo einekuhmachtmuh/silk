@@ -23,6 +23,7 @@ typedef struct SilkRendererDebugConstants
 _Static_assert(sizeof(SilkVec3) == 3u * sizeof(float), "SilkVec3 must match the HLSL float3 input layout.");
 _Static_assert(sizeof(SilkRendererDebugVertex) == 6u * sizeof(float), "Diagnostic vertex stride must match POSITION/NORMAL float3 inputs.");
 _Static_assert(offsetof(SilkRendererDebugVertex, normal) == 3u * sizeof(float), "Diagnostic NORMAL offset must follow POSITION.");
+_Static_assert(offsetof(SilkRendererDebugConstants, tint) == 16u * sizeof(float), "Diagnostic tint offset must match the HLSL cbuffer register boundary.");
 _Static_assert(sizeof(SilkRendererDebugConstants) == 20u * sizeof(float), "Diagnostic constant buffer must match the 80-byte HLSL layout.");
 
 static void silk_renderer_report_failure(SilkRenderer *renderer, const char *operation, HRESULT hresult)
@@ -374,7 +375,21 @@ static int silk_renderer_create_solid_pipeline(SilkRenderer *renderer)
 
 	ZeroMemory(&depth_description, sizeof(depth_description));
 	ZeroMemory(&blend_description, sizeof(blend_description));
-	blend_description.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+	{
+		UINT render_target_index;
+		for (render_target_index = 0u; render_target_index < 8u; ++render_target_index)
+		{
+			D3D11_RENDER_TARGET_BLEND_DESC *target = &blend_description.RenderTarget[render_target_index];
+			target->BlendEnable = FALSE;
+			target->SrcBlend = D3D11_BLEND_ONE;
+			target->DestBlend = D3D11_BLEND_ZERO;
+			target->BlendOp = D3D11_BLEND_OP_ADD;
+			target->SrcBlendAlpha = D3D11_BLEND_ONE;
+			target->DestBlendAlpha = D3D11_BLEND_ZERO;
+			target->BlendOpAlpha = D3D11_BLEND_OP_ADD;
+			target->RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+		}
+	}
 	hresult = ID3D11Device1_CreateBlendState(
 		renderer->device,
 		&blend_description,

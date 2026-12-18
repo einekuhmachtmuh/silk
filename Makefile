@@ -69,7 +69,7 @@ package: all
 verify: $(BUILD_DIR)/$(TARGET)
 	@echo "PE imports for $(BUILD_DIR)/$(TARGET):"
 	@$(OBJDUMP) -p $(BUILD_DIR)/$(TARGET) | grep "DLL Name:" || true
-	@if $(OBJDUMP) -p $(BUILD_DIR)/$(TARGET) | grep -E -i 'DLL Name: (msys-|cygwin|libgcc|libstdc\\+\\+|libwinpthread|libatomic|libssp|libgomp|libquadmath)'; then \
+	@if $(OBJDUMP) -p $(BUILD_DIR)/$(TARGET) | grep -E -i 'DLL Name: (msys-|cygwin|libgcc|libstdc\+\+|libwinpthread|libatomic|libssp|libgomp|libquadmath)'; then \
 		echo "ERROR: executable imports an MSYS2/MinGW runtime DLL." >&2; \
 		exit 1; \
 	else \
