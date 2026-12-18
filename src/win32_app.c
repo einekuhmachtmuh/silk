@@ -108,6 +108,36 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 			}
 			break;
 
+		case WM_MOUSEWHEEL:
+			if (app != NULL && app->camera_gesture == SILK_CAMERA_GESTURE_NONE)
+			{
+				POINT pointer = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+				int client_width;
+				int client_height;
+				int wheel_delta = GET_WHEEL_DELTA_WPARAM(wparam);
+
+				if (!ScreenToClient(window, &pointer))
+				{
+					silk_debug_report_failure("ScreenToClient(WM_MOUSEWHEEL)", E_FAIL, GetLastError());
+					break;
+				}
+				if (!silk_win32_client_size(window, &client_width, &client_height) ||
+					pointer.x < 0 || pointer.y < 0 ||
+					pointer.x >= client_width || pointer.y >= client_height)
+					break;
+				if (wheel_delta != 0 &&
+					!silk_camera_zoom_at(
+						&app->camera,
+						(float)wheel_delta,
+						(float)pointer.x,
+						(float)pointer.y,
+						(float)client_width,
+						(float)client_height))
+					silk_debug_report_failure("silk_camera_zoom_at(mouse wheel)", E_FAIL, ERROR_SUCCESS);
+				return 0;
+			}
+			break;
+
 		case WM_LBUTTONUP:
 			if (app != NULL && app->camera_gesture == SILK_CAMERA_GESTURE_ROTATE)
 				silk_win32_end_camera_gesture(window, app, 1);
