@@ -87,7 +87,6 @@ static int silk_skirt_hull_validate_surface(
 
 static int silk_skirt_hull_accumulate_triangle_liners(
 	const SilkVec3 *positions,
-	size_t vertex_count,
 	const uint32_t *indices,
 	size_t index_count,
 	const double sine[SILK_SKIRT_HULL_COLUMNS],
@@ -96,7 +95,6 @@ static int silk_skirt_hull_accumulate_triangle_liners(
 {
 	size_t triangle_offset;
 
-	(void)vertex_count;
 	for (triangle_offset = 0u; triangle_offset < index_count; triangle_offset += 3u)
 	{
 		const SilkVec3 p0 = positions[indices[triangle_offset]];
@@ -306,14 +304,12 @@ int silk_skirt_build_collision_hull(
 	}
 
 	if (!silk_skirt_hull_accumulate_triangle_liners(
-			briefs->positions, briefs->vertex_count, briefs->indices, briefs->index_count,
+			briefs->positions, briefs->indices, briefs->index_count,
 			sine, cosine, liners) ||
 		!silk_skirt_hull_accumulate_triangle_liners(
-			left_stocking->rest_positions, left_stocking->vertex_count,
-			left_stocking->indices, left_stocking->index_count, sine, cosine, liners) ||
+			left_stocking->rest_positions, left_stocking->indices, left_stocking->index_count, sine, cosine, liners) ||
 		!silk_skirt_hull_accumulate_triangle_liners(
-			right_stocking->rest_positions, right_stocking->vertex_count,
-			right_stocking->indices, right_stocking->index_count, sine, cosine, liners))
+			right_stocking->rest_positions, right_stocking->indices, right_stocking->index_count, sine, cosine, liners))
 	{
 		goto failure;
 	}
