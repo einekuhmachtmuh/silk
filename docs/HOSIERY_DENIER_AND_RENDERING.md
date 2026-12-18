@@ -213,7 +213,7 @@ Morooka、Wakashima、Matsumoto 與 Morooka（1999）直接研究 pantyhose 腿�
 
 Sirikasemlert 與 Tao（1999）研究 single-jersey knitted fabrics，而非褲襪本身；其 goniophotometric model 指出 fiber refractive index、yarn cross-section、incident angle 與 fiber ellipticity 會影響 specular-reflection distribution 與 luster index [19]。它可支持「紗線與纖維結構、光源角度共同決定反射形狀」的建模方法，但其單面針織樣本不可直接充當 120D 褲襪參數。該文同樣為 restricted-access；本報告不宣稱已取得全文中的係數。
 
-既有褲襪伸長研究亦須謹慎解讀：Tomovska 等人量測的是水蒸氣透過性，不是可見光反射或 alpha；其結果顯示不同細度樣本對伸長的反應不同，不能把其透濕率直接換算成 shader coverage [5]。Lozo 與 Vrljicak 的細女襪樣本研究指出紗線細度與 loop sinking depth 影響伸長特性；它支持幾何／機械參數不能由 denier 單獨代替，但屬會議論文，這裡只作輔助，不用來設定光學數值 [6]。針織孔隙研究則指出孔隙的截面、深度與單位面積 course/wale 數量都是結構變數；影像 threshold/pixel-count 方法也只能在受控拍攝條件下使用 [7]。
+既有褲襪伸長研究亦須謹慎解讀：Tomovska 等人量測的是水蒸氣透過性，不是可見光反射或 alpha；其結果顯示不同細度樣本對伸長的反應不同，不能把其透濕率直接換算成 shader coverage [5]。 Morooka 等人同年另有開放全文的同行評審研究 *Visual Impression and Optical Properties of Pantyhose and Tights* [20]，直接把三種不同紗線結構的 pantyhose（sheer、kohhen、zokki）與 50D／60D／80D tights 比較。研究以 30 名觀察者作 SD 視感評估，並在 D65 人工光環境、約 1,500 lux 下拍攝腿部；另以 D65 光源量測穿著狀態模擬試樣的透射率。樣本平均透射率分別為 S 93.30%、K 93.77%、Z 92.54%，而 T(50)、T(60)、T(80) 分別為 75.88%、62.85%、56.92%。這些是該研究特定米色樣本及其量測程序的結果，不能外插成黑色 120D 褲襪的 alpha 或 transmission。研究亦發現 hosiery 類型會改變腿部灰階亮度分布；Z 類褲襪疊穿在 80D tights 上時，主觀 glossy 評價可改善至接近單穿褲襪，但這是特定疊穿組合的視感結果，不等同單層黑色褲襪的 BRDF。該研究的實際價值是證明 yarn construction、fabric extension、transmission 與 leg-level luminance distribution 必須分開量測，而不是以 denier 或單一 gloss scalar 取代。Lozo 與 Vrljicak 的細女襪樣本研究指出紗線細度與 loop sinking depth 影響伸長特性；它支持幾何／機械參數不能由 denier 單獨代替，但屬會議論文，這裡只作輔助，不用來設定光學數值 [6]。針織孔隙研究則指出孔隙的截面、深度與單位面積 course/wale 數量都是結構變數；影像 threshold/pixel-count 方法也只能在受控拍攝條件下使用 [7]。
 
 上述證據共同否定兩種過度簡化：第一，不能只由 120D 決定反射強度、roughness 或透明度；第二，不能只用一組固定的 anisotropic highlight width 代表不同方向的真實反射。直接褲襪研究證明入射／觀測角及 yarn structure 是必要自變數；單面針織研究補充纖維折射率、截面與橢圓度等因素。若沒有實物紗線與角度量測，這些因素只能成為待校準參數，不能填入貌似精確的數值。
 
@@ -263,6 +263,24 @@ Sirikasemlert 與 Tao（1999）研究 single-jersey knitted fabrics，而非褲�
 5. mip／footprint 聚合是否同時作用於 coverage、normal distribution、roughness 與 specular energy。
 
 不應只將三條 lobe 的係數一律縮小：若條帶主要由 `glints` 的週期調制造成，單純降低 specular 可能令材質失去柔和光澤，卻仍保留暗亮環紋。建議先保留 HTML shader 為 baseline，建立可獨立切換的 lobe-only、microstructure-only、combined 三組 render variant；固定光源與相機後逐項比較。JPG 只作定性 appearance target；若要校準 BRDF，仍需多入射／觀測角的受控照片或 goniophotometric measurements。
+
+### 6.9 可直接讀取的褲襪透射與視感研究：Morooka et al. (1999)
+
+與 §6.4 的反射研究同一研究團隊，另有一篇 J-STAGE 免費全文論文 *Visual Impression and Optical Properties of Pantyhose and Tights* [20]。本次已讀取其 PDF 全文（9 頁），可核對樣本、量測方法與結果。期刊 J-STAGE 頁面標示該刊為 peer-reviewed；論文頁面記載 1998-10-21 收稿、1999-07-16 接受，1999 年刊於 *Sen'i Kikai Gakkaishi*, 52(9), T186–T194。
+
+該研究的樣本不是本專案的黑色 120D，而是三種米色 pantyhose：sheer (S)、kohhen (K)、zokki (Z)，以及 50D、60D、80D tights。表 1 顯示它們的 yarn construction 並不相同，例如 S 是 nylon 13d/2f regular multifilament yarn；K、Z 與 tights 則包含 polyurethane core／nylon covered yarn 的不同組合。研究以 30 名觀察者評估視感；光學量測包括色彩、透射率與穿著腿部的灰階亮度分布。觀察室使用 D65 光源，腿部前方照度約 1,500 lux，觀察距離 2.5 m；透射率試樣則以 D65 標準光源及照度計測量。
+
+表 2 報告的平均透射率為 S 93.30%、K 93.77%、Z 92.54%、T(50) 75.88%、T(60) 62.85%、T(80) 56.92%。這些數字是該研究指定的米色紗線／針織樣本，在其特定試樣與光源程序下的測量結果；不是黑色染色、120D、穿著雙軸伸長狀態下的通用參數。不得把 56.92% 或其他數值直接當成本專案 120D shader alpha、孔隙率或透射係數。
+
+研究的視感評估指出，單穿三種 pantyhose 的整體評價高於該研究的 tights；三種 pantyhose 中 sheer 的「not wearing」感受評價最高。對 80D tights 疊穿時，zokki pantyhose 在 glossy 一項的評價改善到接近單穿 pantyhose；對 50D tights 疊穿則未出現相同結果。研究作者亦報告 hosiery 穿著會改變腿部灰階亮度分布，tights 的亮度分布與 bare leg／pantyhose 有明顯差異。這說明「glossy」是觀察者對整體影像的視感評價，會受 yarn construction、透射、色彩及 leg-level luminance distribution 共同影響，不能單以 shader specular peak 判定。
+
+對本專案可採用的結論限於：
+- yarn count 不是 sheerness 的充分描述；covering level、yarn construction 與 fabric extension 同樣重要。
+- transmission measurement、灰階亮度分布及主觀 gloss 評價是不同量，shader 應分別建模與驗證。
+- 真實褲襪的視覺目標不等於高強度窄 specular stripes；應在固定光照下比較整體腿部 luminance profile，而不只比較最大高光值。
+- 此研究的米色 50D–80D 數值不能直接指定本專案黑色 120D 的材質參數。
+
+該全文是與使用者提供的 Morooka 反射論文不同的一篇研究；它不能替代 `ref/morooka1999.pdf` 的全文核讀。該 PDF 的限制仍見 §6.8。
 
 ### 6.8 Morooka (1999) PDF 的核讀狀態
 
@@ -411,6 +429,11 @@ Hemijska Industrija 官方期刊頁面明載所有投稿均經 peer review；Wil
 https://www.ache-pub.org.rs/index.php/HemInd/en/about  
 https://onlinelibrary.wiley.com/page/journal/5928/homepage/author-guidelines
 
+20. Morooka, H., Wakashima, K., Azuma, Y., Matsumoto, Y., & Morooka, H. (1999). *Visual Impression and Optical Properties of Pantyhose and Tights.* Sen'i Kikai Gakkaishi (Journal of the Textile Machinery Society of Japan), 52(9), T186–T194. DOI: 10.4188/transjtmsj.52.9_T186.（J-STAGE 免費全文；該刊標示 peer-reviewed。）
+   https://doi.org/10.4188/transjtmsj.52.9_T186
+   https://www.jstage.jst.go.jp/article/transjtmsj1972/52/9/52_9_T186/_article/-char/en
+21. Matsumoto, Y., Shinohara, K., Takatera, M., Azuma, Y., & Morooka, H. (1999). *Light Transmittivity of an Extended Circular Plain Knitted Fabric.* Textile Research Journal, 69(9), 641–647. DOI: 10.1177/004051759906900904.（透射率、covered-yarn covering level 與針織伸長的關係；出版者公開摘要。）
+   https://doi.org/10.1177/004051759906900904
 ### 開源渲染器文件與程式碼
 
 12. Google Filament, *Material Models / Cloth BRDF documentation and implementation.*  
