@@ -267,9 +267,12 @@ $$E_{lux}=-19.3411+2.85358S$$
 ### 6.6 本 branch 的實際實作邊界與影像證據
 
 截至目前 `native-d3d11-dev` 只有 static opaque diagnostic renderer：11 組 mesh 的 debug vertex 只包含 position/normal，`solid.hlsl` 也沒有 UV、rest-wale、stretch、hosiery texture、coverage 或 anisotropic reflection 輸入；renderer 使用 opaque/no-blend 與 depth-write enabled。故不能在這個 pass 中把泛用 highlight 調整宣稱為褲襪反射，也不應把 foundation 的 `stocking.hlsl` 大段移植過來。正式 hosiery pass 至少要先建立相符的 UV／wale／stretch／rise attributes、材質 constant/resource ABI、透明 blend/depth state、far/near leg ordering、每腿 back/front passes，並保留 intact-yarn skin shadow 的資料相依。
+
 本次直接檢視 `tests/foundation_branch_test2.png`，可見多條高對比、近似水平環繞的細長反光帶及偏青色邊緣光；這只確認該 foundation shader 會產生此視覺型態。`tests/test_scene_debug4.png` 與 `tests/test_scene_release4.png` 是 opaque diagnostic meshes，腿部與深色背景對比不足，不能用來評價 hosiery BRDF。
 
-`tests/ashy_black_tights.jpg` 已成功讀取，blob SHA `a67af612f561345dd45d1bf97254f09739378e63`；其外觀比較與證據限制集中於 §6.7。`ref/morooka1999.pdf` 已完成全文核讀，PDF 身分與頁面索引集中於 §6.8。這兩類證據都不能取代固定光源、角度、背景及伸長狀態下的受控 material A/B。### 6.7 實物 JPG 與 foundation renderer 的定性比較
+`tests/ashy_black_tights.jpg` 已成功讀取，blob SHA `a67af612f561345dd45d1bf97254f09739378e63`；其外觀比較與證據限制集中於 §6.7。`ref/morooka1999.pdf` 已完成全文核讀，PDF 身分與頁面索引集中於 §6.8。這兩類證據都不能取代固定光源、角度、背景及伸長狀態下的受控 material A/B。
+
+### 6.7 實物 JPG 與 foundation renderer 的定性比較
 
 `tests/ashy_black_tights.jpg` 是目前可讀取的實物視覺參考；`tests/foundation_branch_test2.png` 是 foundation branch 的 renderer 輸出。兩張影像的相機、姿勢、光源、曝光、色彩空間、背景及後製均未證明相同，因此不能把兩者的 pixel value 直接相減，也不能把亮度差解讀成材料反射率差。
 
@@ -321,6 +324,7 @@ Morooka 的反射實驗補上一個重要限制：不能因 JPG 沒有清楚可�
 - 此研究的米色 50D–80D 數值不能直接指定本專案黑色 120D 的材質參數。
 
 這篇視感／透射研究與 §6.4 的反射研究是兩篇不同論文，測量對象與量不同；其透射率與主觀 gloss 結果不可與反射點 step-illumination 直接合併。
+
 ## 7. 建議的材質模型與分階段實作
 
 ### Phase 0：建立可重複的量測／渲染基準
