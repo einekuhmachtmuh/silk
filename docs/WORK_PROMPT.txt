@@ -30,7 +30,7 @@ SILK native D3D11 專案工作提示（最低限度規格）
 - 優先以此人工 debug instrumentation 取得測試結果，再決定是否需要其他測試機制。
 
 效能與等價性
-- 侵略性優化，但每項優化必須說明資料依賴、同步、精度、記憶體與視覺效果，並以 CPU reference／逐 fixed-step 數值對照、GPU timestamp、CPU timing、畫面對照驗證。
+- 所有新增或修改的程式碼均以侵略性優化為目標，且控制流程、資料流與 ownership 必須邏輯連貫、清晰、可追蹤；消除不必要的重複實作、重複計算、重複狀態、無效資料搬移／配置及多餘間接層。相同語意、輸入依賴與生命週期的邏輯優先共用實作；不得為形式上的 DRY 合併具有不同 ownership、同步／依賴順序或效能特性的路徑。若為 specialization 等技術理由保留重複，須說明依據並驗證其效益。每項優化必須說明資料依賴、同步、精度、記憶體與視覺效果，並以 CPU reference／逐 fixed-step 數值對照、GPU timestamp、CPU timing、畫面對照驗證。
 - **HLSL 優化前置閘門：**凡規劃、評估、選擇或實作任何 HLSL／D3D11 shader 優化之前，必須先完整閱讀 `docs/D3D_11_1_OPT_GUIDE`。該文件只作快速記憶與風險索引，不視為規範性依據；凡涉及 API／Shader Model／Feature Level 限制、功能支援、同步語意或效能結論，均須回查對應版本的 Microsoft 官方文件，必要時以可核實的研究或硬體資料補充，明確標示適用條件及證據層級，並修正過時、錯誤或過度概括的條目。不得把特定 GPU 架構慣例當成 D3D11 通用規則，也不得把可能的效能風險寫成必然結果。完成 HLSL 相關工作時，須同步維護此指南。
 - 不以 FPS、使用 compute shader 或多執行緒本身作為等價證明。
 - 不允許每粒子同步 GPU readback；避免多執行緒同時任意操作 immediate context。
