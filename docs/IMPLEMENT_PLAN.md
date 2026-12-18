@@ -180,25 +180,30 @@ Hosiery shader 保留原始黑色 dye、denier-derived coverage heuristic、view
 
 ## 10. Camera 與 input
 
-### 左鍵
+### 目前已實作的診斷相機控制
 
-- pointer down 先轉 NDC，取得最近 scene hit。
-- 前景 skin、briefs 等 hit 必須阻擋後方 hosiery hit；只有最近有效 stocking hit 可開始拉扯。
-- hosiery hit 由 triangle barycentric weights 映射到 chart／stitch patch，並在開始時鎖定 camera-facing drag plane。
-- pointer move 將 ray-plane intersection 位移從 world 轉 body-local，再求 drag target；pointer up／capture loss／focus loss 均須一致結束 held state，啟動 release settling。
-- 最近 hit 是 stocking 才可開始 patch drag。最近 hit 若是 skirt、hem、waistband、body、yoke、pelvic saddle 或 briefs，按本專案 scope 不啟動拖拉，也不可穿透該表面抓後方絲襪。
-- 只有 ray 沒有任何 scene hit 的空白背景，左鍵才進入 camera orbit。背景旋轉和布料 drag 狀態互斥；不移植 skirt pinch／skirt grabbing。
+- `SilkCamera` 以 unit quaternion 保存 orientation，並快取由 quaternion 旋轉所得的 normalized right／up／forward basis。初始化值維持 focus=(0,2.36,0)、eye-focus radius=7、orthographic view height=3.96、初始 pitch=0.01 rad。
+- `silk_camera_rotate` 以 world-up yaw pre-multiply、camera-local-right pitch post-multiply；兩者均累積於 quaternion，不把 pitch clamp 至有限角，也不以 world-up × forward 重建 right，因此穿越垂直視線時不會因該外積退化而翻轉。
+- `silk_camera_pan` 的每 pixel world scale 為 H/P，沿 camera right/up 平移 focus；方向採用拖曳內容跟隨 pointer 的慣例，不改變 orientation 或 radius。
+- `silk_camera_build_orthographic_mvp` 以同一 basis 建立 row-vector orthographic view/projection matrix，與 `solid.hlsl` 的 `row_major`／`mul(position,mvp)` 契約一致。`renderer.c` 每 frame 使用 `SilkApp.camera`，不再使用獨立的固定 MVP。
+- Win32 已接上左鍵拖曳旋轉、右鍵拖曳 pan、mouse capture、capture loss／cancel／focus loss／application deactivation 清理；禁用 context menu，Escape 關閉視窗。WndProc 只更新 camera/input state，不建立 mesh 或呼叫 D3D draw。
+- **目前功能邊界：**`silk_renderer_pick_surface` 尚未實作，故目前左鍵在模型上或背景上拖曳都會旋轉。這只是為了立即檢查 rest geometry 的臨時控制；不得視為已符合正式左鍵 hit-testing 契約。
 
-### 右鍵
+### 正式左鍵 hit-testing（尚待實作）
 
-- 按住時只執行 camera pan，沿 camera right/up basis 更新 focus。
-- orthographic view height 為 H、viewport pixel height 為 P，pixel displacement 的 world scale 是 H/P；x、y 分量分別投影到 camera right 與 camera up。滑鼠座標 y 向下的符號須以實測核對。
-- 右鍵 pan 不改變 yaw/pitch、不沿 forward 移動，也不固定沿 world X/Y。
-- context menu 禁用；capture loss 必須解除 pan。
+- pointer down 轉 NDC，對當前可見的 skin、briefs、saddle、skirt、hem、waistband、hosiery surfaces 取得 nearest hit。
+- nearest hit 是普通 hosiery／rise hosiery 時，分別建立 leg patch／rise patch，記錄 barycentric 對應與 camera-facing drag plane；其他任何前景 surface 都必須 BLOCKED，不能穿透拾取後方絲襪。
+- 只有完全沒有 scene hit 才進入 camera orbit。布料 drag、orbit、pan 必須互斥；release、pointer cancel、lost capture、focus loss、window deactivation 進入一致的 settling／release transition。
+- 目前尚無 zoom UI；後續若加入 zoom，須同步更新 orthographic span、near/far、bounds、MVP 與 pick ray，不能只改 projection。
 
-### 自由 yaw/pitch
+### 右鍵 pan
 
-HTML 的 positionCamera 以 radius=7 的 orthographic orbit model 建立相機；本專案保留可觀察的相機中心與 orthographic projection，但取消 HTML pitch target 的窄 clamp。yaw 可累積任意圈數；pitch 亦不得被 clamp 或在穿越垂直方向時反向摺返。實作應保存 unit quaternion orientation：yaw 以 world-up 為軸累積，pitch 以當前 camera-right 為軸累積，並由 quaternion 取得 right/up/forward。不要每次以固定 world-up 與 forward 外積重新建立 camera-right，因為視線穿越 pole 時該基底會退化／翻轉。右鍵 pan、左鍵空白 orbit、orthographic pick ray、drag plane 與 view matrix 必須使用同一份 orientation。
+- 右鍵只執行 pan，沿同一份 camera right/up basis 更新 focus；`H/P` 是每 pixel world displacement。不得沿固定 world X/Y 或 camera forward 平移，也不得更改 yaw／pitch／radius。
+- context menu 禁用；capture loss／cancel／focus loss／視窗停用均須解除 pan 狀態。
+
+### 自由 yaw／pitch
+
+`silk.html` 的 `positionCamera` 提供 radius=7 的 orthographic orbit 語意；本專案刻意不採用 HTML 原本窄 pitch clamp。yaw 可累積任意圈數；pitch 亦不 clamp、不在穿越垂直方向時反向摺返。camera、renderer、未來 pick ray、drag plane、pan 與 shadow camera input 必須共用同一 orientation／basis。
 
 ## 11. Diagnostics 與 Debug
 
@@ -255,10 +260,10 @@ flowchart TD
 |---|---|---|
 | 0. 規格／source audit | 讀取 WORK_PROMPT、兩分支規格、silk.html 與材料研究；記錄 branch／blob、來源優先序及 project override | HTML 函式與 shader source anchors、固定 scope、foundation-only native evidence、未知事項均有定位；不把 foundation 的實作狀態當成 dev 現況 |
 | 1. Build／platform skeleton | UCRT build script、Win32 window/message pump、D3D11.1 FL 11_1 device、QPC、diagnostics、partial-init cleanup | debug/release/clean；FL 11_1 明確成功或可定位失敗；PE import audit；stderr 重導向不被 console attach 覆蓋；一般／最小化狀態下 close 均可結束程序；錯誤路徑及單次 shutdown summary 可測 |
-| 2. Static scene／CPU geometry | Immutable math/profile primitives、HTML-derived geometry evaluators、cropped torso skin（yoke 168×22、abdomen 168×100）、左右 leg skin／hosiery charts、rise bridge／canonical stitch graph、pelvic saddle、briefs、dressHull、fittedPleat rest mesh（576×36）、3,078 simulation positions／render mapping、waistband／hem-facing rest meshes、CPU skirt simulation owner（3,078 nodes、20,736 constraints、208-step calm pre-roll）及雙腿 radial colliders 均已建立；SilkSceneGeometry 以 serial CPU aggregate 管理並驗證目前 owners。這不是完整 upper-body／full-body skin；pose/reflex、stocking dynamic patch solver、camera／picking、skirt render flush／hem-facing regeneration 仍待建置。Stocking scene validator 現已額外限制 rest normal／wale 為 finite unit-or-zero vectors、UV 位於 [0,1]、stretch finite 且非負；對應 malformed-input regression 已新增，但尚未執行。 | 人工 tests/compile.log 記錄 2,644,053 assertions PASS、Debug／Release build、D3DCompile CSO、package 與 PE import audit；該 log 早於本輪 validator／regression 修改，不能覆蓋新增測試。人工 tests/debug.log 記錄 FL 11_1、1,074 frames、正常 renderer／window shutdown；renderer.static_geometry 平均 16.2459 ms 是包含 draw submission／Present 的局部 CPU scope，不是 GPU time 或 FPS。最新 tests/test_scene_debug5.png／tests/test_scene_release5.png 已檢視，白色 diagnostic background 下 11 組 opaque rest meshes 可辨、Debug／Release 接近；不能據此判定透明材質或物理 hosiery coverage。 |
-| 3A. Renderer baseline | 目前只有 opaque static-geometry diagnostic path：CPU scene → 11 組 immutable VB/IB → build-time VS／PS SM5.0 CSO → indexed draw；固定 orthographic camera、diagnostic hemisphere／key／fill／rim／highlight lighting、no-blend、LESS_EQUAL depth／depth-write 與 DSV。白色 clear color 依 WORK_PROMPT 保留作 silhouette diagnostic；debug5／release5 已顯示黑色 rest geometry 輪廓，僅驗收此 diagnostic path。**Stage 3A 尚未完成**：仍缺 HTML-faithful skin／hosiery／skirt materials、textures、透明 blend／depth-write disabled、far／near ordering、per-leg back/front passes、intact-yarn shadow 及正式 camera／interaction rendering。 | tests/compile.log 的 Debug／Release build、D3DCompile、package、PE audit 與 2,644,053 assertions PASS 是本輪新 validator 變更前的人工基線；tests/debug.log 為 FL 11_1、1,074 frames 與正常 shutdown。debug5／release5 已核對白底 diagnostic 畫面，幾何輪廓可辨且兩種 build 相近；這不驗證正式透明材質、shadow、排序或材質等價。後續實作需依 HTML source 與 Detail §§7.6–7.10 建立正式 shader/resource/pass contract，再按 §10.1 要求真正必要的視覺驗收。 |
-| 3B. Camera／interaction／CPU reference | free yaw/pitch、right pan、nearest-hit blocker、drag plane、ordinary/rise patch、CPU stocking reference | input trajectory 可重複；前景遮擋、seam、own/peer collision、face sample order、no-tear invariant 與 release/rebound 每步測試 |
-| 4. Skirt／fixed-step integration | CPU skirt reference owner／serial solver 與 `SilkSceneGeometry` CPU aggregate 已建立；目前已有 static diagnostic renderer consumer，但尚未有 display-frame reflex／fixed-step accumulator、stocking-contact producer／same-substep skirt coupling、dynamic skirt render flush／hem-facing regeneration。 | 人工 2,644,053-assertion baseline 覆蓋先前 scene source；新增 stocking validator regressions 尚未執行。Stage 3A 的 white-background diagnostic screenshot 已更新為 debug5／release5，但不代表 formal material renderer 通過。下一步先在目標 UCRT64 重跑 `scripts/build.sh debug`／`release` 及 regression，再按固定輸入整合 display/fixed-step runtime，逐步驗證 contact／skirt state、208-step calm pose、wind、PBD order、flush timing 與 multi-substep frame。 |
+| 2. Static scene／CPU geometry | Immutable math/profile primitives、HTML-derived geometry evaluators、cropped torso skin、左右 leg skin／hosiery rest charts、rise stitch graph、pelvic saddle、briefs、skirt collision hull／rest geometry／CPU simulation、waistband／hem-facing meshes 及 bilateral radial colliders 均已建立，並由 `SilkSceneGeometry` serial aggregate 管理／驗證。新增 `SilkCamera` quaternion orientation、camera basis、orthographic MVP 及診斷視窗 mouse orbit/pan；**尚無 nearest-hit picking、dynamic hosiery patch 或完整 pose/reflex runtime**。 | `tests/compile.log` 的 2,644,057 assertions／UCRT64 Debug／Release／D3DCompile／package／PE audit 是 camera source/tests 之前的人工基線。`tests/debug.log` 是 1,299 frames，`renderer.static_geometry` mean 16.3443 ms（包含 draw submission／Present 的局部 CPU scope，不是 GPU time）。debug6／release6 是 camera 修改前的 white-background opaque rest-mesh 截圖；不能驗證相機輸入或透明 hosiery。新增 camera tests 尚未執行。 |
+| 3A. Renderer baseline | 目前仍是 11 組 immutable rest-mesh VB／IB、`solid.hlsl` VS／PS CSO、opaque/no-blend、depth-write enabled 的 static diagnostic pass；camera MVP 已改由 quaternion `SilkCamera` 每 frame 產生，並非 fixed camera。白色 clear color 依 WORK_PROMPT 保留。**Stage 3A 尚未完成**：仍缺 HTML-faithful skin／hosiery／skirt materials、textures、透明 blend／depth-write disabled、far／near ordering、per-leg back/front passes、intact-yarn shadow 與正式 material rendering。 | debug6／release6 僅為相機改動前的 opaque geometry visibility 基線；camera integration 尚未經 UCRT64 build 或硬體驗收。材料／透明 pass 不能由 diagnostic screenshot 推定通過。 |
+| 3B. Camera／interaction／CPU reference | 已實作 quaternion free yaw/pitch、camera basis、orthographic MVP、right-button pan 與 Win32 capture/focus cancellation；新增 camera basis／multi-turn／pole-crossing／pan／MVP regression source。**尚未實作** nearest-hit blocker、orthographic pick ray、hosiery ordinary/rise patch、drag plane、CPU stocking reference 及 release/rebound。 | Camera regression 已加入 `tests/math_test.c`，但尚無目標 UCRT64 執行結果；Stage 3B 不可標為完成。正式 hit-testing 需按 Detail §6 與 `silk.html` source index 驗收。 |
+| 4. Skirt／fixed-step integration | CPU skirt reference owner／serial solver 與 `SilkSceneGeometry` aggregate 已建立；display-frame reflex／fixed-step accumulator、stocking-contact producer／same-substep skirt coupling、dynamic skirt render flush／hem-facing regeneration 仍未接通。 | 最新人工 compile log 的 2,644,057 assertions 不涵蓋 camera tests；debug6／release6 是舊 camera 的 opaque geometry 畫面。下一步先在目標 UCRT64 執行全部 tests/build，再依固定 input trajectory 接通 pose、stocking contact 與 skirt transaction。 |
 | 5. Correctness baseline freeze | 凍結可重複的 CPU state fixtures、interaction trajectories、reference screenshots（截圖依 Detail §10.1 索取及歸檔）、硬體／driver／scene metadata | 幾何、狀態轉移、互動、材質／陰影各驗收項目有可量測容差；失敗可定位到函式／pass |
 | 6. Profiling／bottleneck attribution | CPU scope、GPU timestamp ring、upload／memory／sync metrics、end-to-end benchmark | 證明瓶頸所在；記錄 build hash、硬體、driver、解析度、場景及畫質；不以 FPS 單一指標決策 |
 | 7. Optimization candidates | 先做 immutable reuse／安全 CPU jobs／dirty updates；shader candidates 遵守 §8.4；simulation GPU migration 採完整耦合路徑 | 每候選有明確 owner、read/write set、barrier、precision、memory 與視覺風險；未通過逐步及整體驗證不採納 |
@@ -307,8 +312,8 @@ flowchart TD
         I5 --> I7["silk_stocking_begin_drag"]
         I6 --> I7
         I4 -- "Other foreground surface" --> I8["BLOCKED：consume；do not pick through"]
-        I4 -- "No hit" --> I9["silk_camera_set_orientation → silk_camera_build_basis（orbit）"]
-        I2 -- "Right button" --> I10["silk_camera_build_basis → silk_camera_pan"]
+        I4 -- "No hit" --> I9["silk_camera_rotate → quaternion basis（orbit；目前 diagnostic 暫不 hit-test）"]
+        I2 -- "Right button" --> I10["quaternion basis → silk_camera_pan"]
         I2 -- "Held stocking move" --> I11["silk_stocking_update_drag_target（ray-plane / no-tear bound）"]
         I2 -- "Up / cancel / lost capture / blur" --> I12["silk_stocking_end_drag → release settling"]
     end

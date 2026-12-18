@@ -626,21 +626,28 @@ Native CPU owner（2026-12-18）：
 
 ## 6. Camera 與 input
 
-### 6.1 `silk_camera_set_orientation`／`silk_camera_build_basis`
+### 6.1 `SilkCamera` 與 quaternion orientation
 
-以 unit quaternion 儲存 camera orientation，另可保存 yaw/pitch 累積量作 input state，但不可把 pitch clamp 成有限角。yaw 以 world-up axis 累積；pitch 以 camera-local/right axis 累積。由 quaternion 直接取得 normalized camera right/up/forward，避免固定 world-up cross forward 在視線穿越 pole 時變成零向量或翻轉。source 相機 eye-focus 半徑為 7 model units，projection 為 orthographic；相機平移與 zoom 不可混成 perspective dolly。所有 renderer、pick、pan、drag plane 與 shadow camera input 使用一致的 body/camera transform convention。
+目前實際 API 位於 `src/camera.h`／`src/camera.c`：
+
+- `SilkCamera.orientation` 保存 normalized `SilkQuaternion`；`focus`、`right`、`up`、`forward`、`distance` 與 `orthographic_height` 是目前 camera state。basis 由 quaternion 將 local +X／+Y／−Z 旋轉後正規化取得，不用 world-up × forward 重建 right。
+- `silk_camera_initialize` 設定 focus=(0,2.36,0)、distance=7、orthographic_height=3.96，再套用初始 pitch=0.01 rad；這保留目前診斷構圖的初值。
+- `silk_camera_rotate(camera, delta_yaw, delta_pitch)` 先以 world +Y 的 yaw quaternion pre-multiply 現有 orientation，再以 local +X 的 pitch quaternion post-multiply；程式以負 pitch angle 對應目前畫面 y-down input 的方向。每次乘法後 normalize，並以 temporary candidate 計算 basis；任何非有限／退化輸入失敗時不改寫 caller state。沒有 pitch clamp，也沒有把 pitch 摺回 Euler 範圍。
+- `silk_camera_build_orthographic_mvp` 以 camera eye = focus − forward × distance 建立 view matrix，再乘 D3D orthographic projection（depth range [0,1]）。矩陣採 row-vector 組合，符合 `solid.hlsl` 的 `row_major` constant buffer 與 `mul(float4(position,1),mvp)`。near/far、aspect、distance、view height 及輸出值均先檢查有限性／正值；失敗不部分覆寫輸出。
 
 ### 6.2 `silk_camera_pan`
 
-輸入 pointer pixel delta、viewport height、orthographic world height、camera basis。每 pixel world scale = view_height / viewport_pixel_height。沿 camera right/up 更新 focus；滑鼠 y down sign 要由測試確認。pan 不更動 yaw/pitch 或 camera radius。zoom 改變時 pan scale 依 view height 同步變化。
+輸入 pointer delta（pixel）、viewport height（pixel）及目前 `SilkCamera`。令 orthographic world height 為 H、viewport pixel height 為 P，scale = H/P。focus 位移為 `−dx × scale × right + dy × scale × up`，使診斷物件的視覺平移方向跟隨滑鼠拖曳；相機 orientation 與 eye-focus distance 不變。更新先在 double precision 計算及檢查，再一次性提交 focus。回歸測試檢查 right/up 分量、orientation/distance 不變及無效 viewport rejection。若日後變更 input sign，須同時更新測試與實機控制驗收。
 
-### 6.3 `silk_renderer_pick_surface`
+### 6.3 `silk_renderer_pick_surface`（尚未實作）
 
-Orthographic ray origin 由 camera eye 加 screen-right/up pixel offset；direction 為 camera forward。依可遮擋物件及 hosiery triangle 求最近 hit。後續可加入 BVH／SIMD，但 CPU reference 仍需能檢查精確 hit identity。每次 resize、zoom、orientation change 後更新 projection/basis，避免 stale pick transform。
+Orthographic ray origin 應由 camera eye 加上 screen-right/up 的 pixel offset，direction 為 camera forward。候選 hit 必須涵蓋所有可見 blocker 與 hosiery triangle，依 ray parameter 取得最近 hit，不能只測 hosiery 後再穿透前景 body／briefs。hosiery hit identity／triangle barycentric weights 必須保留，供 ordinary leg chart、rise canonical stitch graph 及 patch mapping 使用。每次 orientation／focus／viewport／projection 變更後，ray transform 必須與 `silk_camera_build_orthographic_mvp` 使用同一份 camera state。未建立 renderer pick module 前，不得宣稱 hit ordering 或 cloth selection 已存在。
 
-### 6.4 `silk_input_process_pointer`
+### 6.4 Win32 pointer state 與正式 `silk_input_process_pointer` 契約
 
-Left button: nearest hit 是 hosiery → begin stocking drag；nearest hit 是任何其他 scene surface → consume/block click，不進行 skirt drag，也不穿透抓後方 hosiery；完全沒有 hit → orbit。不得把「hit exists but not draggable」和「no hit」混為一談。Right button: pan only，並與左鍵 drag/orbit 狀態互斥。On move，尊重 active pointer/capture owner；on up/pointercancel/lost capture/focus loss/window deactivation，終止當前狀態並進入一致的 release/settling path。context menu 禁用。Escape closes window。HTML 的 touch gestures、keyboard garment controls、settings panel 不移植。
+目前 `src/win32_app.c` 的 WndProc 處理 `WM_LBUTTONDOWN/UP`、`WM_RBUTTONDOWN/UP`、`WM_MOUSEMOVE`、`WM_CAPTURECHANGED`、`WM_CANCELMODE`、`WM_KILLFOCUS` 及 application deactivation。`SilkApp` 持有單一 mutually exclusive gesture enum 與 pointer pixel position；左鍵暫時選擇 orbit，右鍵選擇 pan，取得 mouse capture 後才處理 move。capture 被其他視窗取走、按鍵放開、cancel、focus loss、deactivation、close／destroy 都會清除 gesture 並適時釋放 capture；context menu 被抑制，Escape 傳送 `WM_CLOSE`。WndProc 只更新 input/camera state，不建立 mesh、不執行 solver、不直接提交 D3D draw。
+
+**重要限制：**因 nearest-hit picker 尚不存在，目前左鍵不論按在模型或背景都會旋轉；尚不能以左鍵拖拉褲襪，亦未實現「非 hosiery 前景 hit 必須 BLOCKED、只有 no-hit 才 orbit」。右鍵 pan 已接通。正式整合時，Win32 event 僅記錄 pointer/capture state，之後由 app update 呼叫 `silk_input_process_pointer`／`silk_renderer_pick_surface`，再於合適的 owner 更新 patch／release state；不可把物理或 draw 工作搬進 WndProc。
 
 ## 7. Resources、HLSL 與 renderer
 
@@ -762,7 +769,7 @@ C/HLSL 共用結構須以 offsetof、sizeof、_Static_assert 與 reflection 結�
 
 #### 7.5.2 本 branch 暫用 static geometry diagnostic pass（非正式 Stage 3A renderer）
 
-目前 `src/main.c` 在建立 HWND 前呼叫 `silk_scene_build_geometry`；成功後才建立視窗並以 `silk_renderer_initialize(&app.renderer, app.window, &app.scene)` 建立 renderer。`SilkApp` 持有 CPU `SilkSceneGeometry`，其生命週期涵蓋 renderer；shutdown 先 `silk_renderer_destroy`、再 `silk_scene_destroy_geometry`，確保 renderer 的 GPU resources 不會在 CPU source owner 已釋放後仍被初始化／重建。
+目前 `src/main.c` 先初始化 `SilkApp.camera`，再建立 CPU scene／HWND／renderer。`SilkApp` 同時持有 CPU `SilkSceneGeometry` 與 `SilkCamera`；camera 不持有 heap／COM resource。Renderer 每 frame 只讀取 camera state，沒有另行複製一份 orientation owner。Shutdown 仍先 `silk_renderer_destroy`、再 `silk_scene_destroy_geometry`；camera state 隨 stack-owned `SilkApp` 結束，不新增清理順序或 GPU resource dependency。
 
 現階段 renderer 只為確認 scene geometry 能否穿過 D3D11 input assembler 與 indexed draw path，建立 11 組 immutable vertex／index buffers：torso yoke、abdomen、左右 leg skin、pelvic saddle、briefs、左右 stocking rest mesh、skirt outer render mesh、waistband、hem-facing。每個 vertex 僅複製 position／normal 兩個 float3；index 使用 32-bit unsigned integer。此切片不把 UV、height_above_band、rest_wale、stretch 或 render-to-simulation mapping 上傳，也不建立 dynamic vertex buffer。
 
@@ -770,15 +777,15 @@ C/HLSL 共用結構須以 offsetof、sizeof、_Static_assert 與 reflection 結�
 
 C/HLSL preliminary layout checks 為：`SilkVec3` 12 bytes、diagnostic vertex 24 bytes、NORMAL offset 12 bytes、constant buffer 80 bytes，以及其中 `tint` offset 64 bytes；均以 `_Static_assert`／`offsetof` 編譯期檢查。這些 assertion 只覆核目前這個簡單 diagnostic ABI，尚未建立 shader manifest、D3DReflect input／constant-buffer reflection 或正式 ABI version gate；不得把它們視為 §7.5.1 的完整 ABI 驗收。
 
-Diagnostic pass 使用暫時固定 orthographic camera（view height 3.96、camera distance 7、pitch 0.01、focus Y 2.36），以 hemisphere ambient、key directional、fill directional、grazing rim 與低強度 half-vector highlight 提升 rest-mesh 的形狀可讀性。`solid_ps_main` 先依 `SV_IsFrontFace` 翻轉背面 normal，再計算 `hemisphere=saturate(0.5+0.5*normal.y)`、`key=saturate(dot(normal,key_light_direction))`、`fill=saturate(dot(normal,fill_light_direction))`、`rim=pow(saturate(1-abs(dot(normal,view_direction))),2)` 與 `specular=pow(saturate(dot(normal,half_direction)),24)`；最後使用 `min(1.32,0.66+0.10*hemisphere+0.26*key+0.16*fill+0.10*rim+0.04*specular)` 作 diagnostic illumination。固定 key／fill／view vectors 與係數只服務於目前 orthographic rest-mesh inspection；它們不是 silk.html 的正式 light/material model、校準過的 BRDF 或效能最佳化。現有 stocking diagnostic tint 的最低 ambient contribution 因此提高至約 0.036（target conversion 前），目的在分離黑色 tights 與背景，而非宣稱真實透射率。Pipeline 明確綁定 no-cull rasterizer、opaque/no-blend state、LESS_EQUAL depth test、depth write enabled 的 depth-stencil state，與 D24_UNORM_S8_UINT DSV。Resize 時先 ClearState/unbind 並釋放 RTV／DSV／depth texture，ResizeBuffers 後重建；任一初始化階段失敗會由 renderer destroy 逆序回收已建立 COM objects。此 fixed camera 只是初始取景近似，不是 camera subsystem。
+Diagnostic pass 現由 `SilkCamera` 提供可變 orthographic MVP；初始值仍為 view height 3.96、camera distance 7、pitch 0.01、focus Y 2.36。使用者可左鍵拖曳旋轉／右鍵拖曳 pan，但因目前沒有 picking，左鍵在 mesh 上也會旋轉。Camera control 只改 view transform，不改 scene geometry／simulation state。原有 hemisphere ambient、key directional、fill directional、grazing rim 與低強度 half-vector highlight 仍只用於 rest-mesh visibility。`solid_ps_main` 先依 `SV_IsFrontFace` 翻轉背面 normal，再計算 `hemisphere=saturate(0.5+0.5*normal.y)`、`key=saturate(dot(normal,key_light_direction))`、`fill=saturate(dot(normal,fill_light_direction))`、`rim=pow(saturate(1-abs(dot(normal,view_direction))),2)` 與 `specular=pow(saturate(dot(normal,half_direction)),24)`；最後使用 `min(1.32,0.66+0.10*hemisphere+0.26*key+0.16*fill+0.10*rim+0.04*specular)` 作 diagnostic illumination。固定 key／fill／view vectors 與係數只服務於目前 orthographic rest-mesh inspection；它們不是 silk.html 的正式 light/material model、校準過的 BRDF 或效能最佳化。現有 stocking diagnostic tint 的最低 ambient contribution 因此提高至約 0.036（target conversion 前），目的在分離黑色 tights 與背景，而非宣稱真實透射率。Pipeline 明確綁定 no-cull rasterizer、opaque/no-blend state、LESS_EQUAL depth test、depth write enabled 的 depth-stencil state，與 D24_UNORM_S8_UINT DSV。Resize 時先 ClearState/unbind 並釋放 RTV／DSV／depth texture，ResizeBuffers 後重建；任一初始化階段失敗會由 renderer destroy 逆序回收已建立 COM objects。此 fixed camera 只是初始取景近似，不是 camera subsystem。
 
-目前 `src/renderer.c` 的 back-buffer clear color 依 WORK_PROMPT 暫設純白，目的是在 opaque diagnostic pass 中檢查黑色 rest meshes 的 silhouette／contrast。最新 `tests/test_scene_debug5.png` 與 `tests/test_scene_release5.png` 已檢視：11 組 rest meshes 可辨，黑色腿部輪廓與白底分離，Debug／Release 構圖接近。這兩張圖只證明 white-background opaque diagnostic path 的可見性；不代表透明 hosiery 的透射、coverage、材質或光學校準。白底只適用於目前 opaque geometry 診斷，不可作為正式透明 hosiery 的中性背景或光學校準條件；後續透明測試必須固定並記錄背景／透射場景。移除時機由使用者決定，依 WORK_PROMPT 不得自行還原。
+目前 `src/renderer.c` 的 back-buffer clear color 依 WORK_PROMPT 暫設純白，目的是在 opaque diagnostic pass 中檢查黑色 rest meshes 的 silhouette／contrast。最新 `tests/test_scene_debug6.png` 與 `tests/test_scene_release6.png` 是相機程式碼提交前的實機截圖：11 組 rest meshes 在白底下可辨，Debug／Release 構圖接近；兩張均為靜態近正面視角，不是相機控制驗收。這兩張圖只證明 white-background opaque diagnostic path 的可見性；不代表透明 hosiery 的透射、coverage、材質或光學校準。白底只適用於目前 opaque geometry 診斷，不可作為正式透明 hosiery 的中性背景或光學校準條件；後續透明測試必須固定並記錄背景／透射場景。移除時機由使用者決定，依 WORK_PROMPT 不得自行還原。
 
-人工 `tests/compile.log` 最新記錄 2,644,053 assertions PASS、Debug／Release build、D3DCompile VS／PS CSO、package 與 PE import audit；`tests/debug.log` 記錄 D3D11 FL 11_1、1,074 frames 與正常 shutdown。`renderer.static_geometry` mean 16.2459 ms 包含 draw submission／Present，是局部 CPU scope，不是 GPU time／完整 frame time／FPS。上述 log 未包含本輪新增的 stocking validator 與四項 malformed-input regression；不可把其 PASS 數字延伸到這次修改，必須在目標 UCRT64 重跑 `scripts/build.sh debug`／`release`。
+人工 `tests/compile.log` 最新記錄 2,644,057 assertions PASS、UCRT64 Debug／Release build、D3DCompile VS／PS CSO、package 與 PE import audit；這份 log 已涵蓋先前 stocking validator regression，但早於本輪 camera source 與新增 camera tests。`tests/debug.log` 記錄 D3D11 FL 11_1、1,299 frames 與正常 shutdown；`renderer.static_geometry` mean 16.3443 ms 包含 draw submission／Present，是局部 CPU scope，不是 GPU time／完整 frame time／FPS。新增 camera tests 尚未執行，不能把舊 log 的 PASS 延伸到 camera 變更；須在目標 UCRT64 重跑 `scripts/build.sh debug`／`release`。
 
-**明確限制：**這不是 `silk.html` faithful material renderer，也不代表 Stage 3A 通過。Per-mesh tint 與上述合成 lighting 僅供 rest-mesh visibility／winding inspection，不是 skin／hosiery／wool material 或物理 BRDF；目前仍沒有 photo／grain／dermis／edge／wool textures、HTML skin／stocking／skirt shader、120D knit／wale／anisotropic response、透明絲襪 alpha blending、far/near leg predicate、每腿 backface/frontface two-pass、intact-yarn shadow、hem／waistband material pass、dynamic stocking patch、skirt render flush、pose/reflex、camera interaction 或 picking。Stockings 在此 pass 被當成 opaque diagnostic geometry；不能用這張畫面判定正式透明排序、coverage 或材質等價。`silk_renderer_draw_frame` 的 CPU scope 包含目前 draw submission／Present，不能單獨當成 GPU time。
+**明確限制：**這不是 `silk.html` faithful material renderer，也不代表 Stage 3A 通過。Per-mesh tint 與上述合成 lighting 僅供 rest-mesh visibility／winding inspection，不是 skin／hosiery／wool material 或物理 BRDF；目前仍沒有 photo／grain／dermis／edge／wool textures、HTML skin／stocking／skirt shader、120D knit／wale／anisotropic response、透明絲襪 alpha blending、far/near leg predicate、每腿 backface/frontface two-pass、intact-yarn shadow、hem／waistband material pass、dynamic stocking patch、skirt render flush 或 pose/reflex。Camera quaternion／orthographic MVP 與診斷視窗 orbit/pan 已接通，但 nearest-hit picking、前景 blocker、hosiery drag patch／drag plane 尚未實作；不能把相機可旋轉等同於完整互動或材質驗收。Stockings 在此 pass 被當成 opaque diagnostic geometry；不能用這張畫面判定正式透明排序、coverage 或材質等價。`silk_renderer_draw_frame` 的 CPU scope 包含目前 draw submission／Present，不能單獨當成 GPU time。
 
-本切片的用途只在目標 UCRT64／D3D11 環境先證明 CPU rest meshes 能建立 GPU buffers 並實際執行 indexed draw；後續仍須依 §7.6–§7.10 移植正式材質、排序、shadow 與資源 ABI，並依 Plan Stage 3A 的硬體截圖與 pass 檢查驗收。
+本切片的用途仍是檢查 CPU rest meshes 能否建立 GPU buffers 並執行 indexed draw；現在可旋轉／平移 camera 以觀察不同視角，但此程式修改尚未經 UCRT64 build 或 D3D11 runtime 驗收。後續仍須依 §7.6–§7.10 建立正式材質、排序、shadow 與資源 ABI，並依 Plan Stage 3A 的實機 pass／截圖檢查驗收。
 
 
 ### 7.6 `silk_renderer_draw_stocking_leg`
@@ -1123,10 +1130,10 @@ Plan §12.1 是此執行鏈的圖形索引；本節規定 target function 的呼
 
 #### 8.2.3 Pointer event 與互動狀態
 
-1. `silk_win32_window_proc` 只更新 button／pointer、capture、focus、resize dirty、close 等 app state；不建 mesh、不執行 solver、不提交一般 draw。Resize 在安全 frame boundary 由 renderer-owning thread unbind target、`ResizeBuffers` 並重建 RTV／DSV。
-2. `silk_app_update` → `silk_input_process_pointer`。左鍵 down 呼叫 `silk_renderer_pick_surface`，以當前 deformed hosiery positions 及完整可見 blocker 集合取 nearest hit。普通腿段 → `silk_stocking_build_leg_patch`；rise → `silk_stocking_build_rise_patch`；成功後 → `silk_stocking_begin_drag`。
-3. 最近 hit 若為 skin、briefs、saddle、skirt、hem 或 waistband，必須 BLOCKED 並消耗 click；不能穿透抓後方 hosiery。只有完全無 hit 才進 camera orbit（`silk_camera_set_orientation`／`silk_camera_build_basis`）。右鍵只走 `silk_camera_build_basis`／`silk_camera_pan`，沿 camera right/up 平移。
-4. 活動絲襪拖曳 move → `silk_stocking_update_drag_target`，用固定 camera-facing drag plane 求 target，再套 bounded no-tear policy。pointer up、cancel、capture loss、focus loss 匯入一致 release transition：held=false，保留速度進入 settling；約 0.98 s 後才 park／清理，不能 pointer-up 即 reset geometry。
+1. 目前 `silk_win32_window_proc` 對左／右鍵、mouse move、capture／focus／activation loss 更新 `SilkApp` 的 gesture 與 pointer state；左鍵選 ROTATE、右鍵選 PAN。WndProc 不建 mesh、不執行 solver、不提交 D3D draw。Resize 仍由 renderer-owning thread 在 frame boundary 處理。
+2. 目前 `silk_main` message/frame loop 將同一份 `SilkApp.camera` 傳給 `silk_renderer_draw_frame`；`silk_camera_rotate`／`silk_camera_pan` 在 pointer move 時更新 camera，renderer 每 frame 重建 MVP。此切片沒有 `silk_app_update`、`silk_input_process_pointer` 或 `silk_renderer_pick_surface` 的實際實作。
+3. 正式整合後，left down 必須先 pick nearest visible hit：ordinary hosiery → `silk_stocking_build_leg_patch`；rise → `silk_stocking_build_rise_patch`；其他 foreground hit → BLOCKED；only no-hit → orbit。不能以目前 diagnostic mode 的 left-drag-anywhere 行為代替此契約。Right button 只走 camera basis／`silk_camera_pan`。
+4. 未來 patch move 以 camera-facing drag plane 求 ray-plane intersection，再轉 body-local drag target；pointer up、cancel、capture loss、focus loss 匯入同一 release transition，保留速度進入 settling。以上 patch／physics flow 尚未接通，不得記為已實作。
 
 #### 8.2.4 Display-frame pre-step
 
