@@ -2,6 +2,7 @@
 #include "silk_math.h"
 #include "profile.h"
 #include "skirt.h"
+#include "scene.h"
 
 #include <float.h>
 #include <math.h>
@@ -3391,6 +3392,70 @@ static int silk_test_geometry_leg_colliders(void)
 }
 
 
+
+static int silk_test_scene_geometry_owner(void)
+{
+	SilkSceneGeometry scene = {0};
+	SilkSceneGeometry malformed;
+	SilkSceneGeometry occupied = {0};
+	const SilkVec3 *rest_positions;
+
+	SILK_TEST_CHECK(!silk_scene_validate_geometry(&scene));
+	SILK_TEST_CHECK(silk_scene_build_geometry(&scene));
+	SILK_TEST_CHECK(scene.initialized == 1);
+	SILK_TEST_CHECK(silk_scene_validate_geometry(&scene));
+	SILK_TEST_CHECK(scene.profiles.initialized == 1);
+	SILK_TEST_CHECK(scene.arch_offsets.initialized == 1);
+	SILK_TEST_CHECK(scene.tights_course_map.initialized == 1);
+	SILK_TEST_CHECK(scene.leg_skin[0].side == -1);
+	SILK_TEST_CHECK(scene.leg_skin[1].side == 1);
+	SILK_TEST_CHECK(scene.stockings[0].side == -1);
+	SILK_TEST_CHECK(scene.stockings[1].side == 1);
+	SILK_TEST_CHECK(scene.rise_stitches.joined_stitch_count > 0u);
+	SILK_TEST_CHECK(scene.pelvic_saddle.side == 0);
+	SILK_TEST_CHECK(scene.briefs.side == 0);
+	SILK_TEST_CHECK(scene.skirt_rest_geometry.simulation_node_count ==
+		(size_t)SILK_SKIRT_SIMULATION_NODE_COUNT);
+	SILK_TEST_CHECK(scene.skirt_simulation.edge_count ==
+		(size_t)SILK_SKIRT_SIMULATION_EDGE_COUNT);
+	SILK_TEST_CHECK(scene.skirt_simulation.rest_geometry ==
+		&scene.skirt_rest_geometry);
+	SILK_TEST_CHECK(scene.leg_colliders.legs[0].row_count ==
+		(size_t)SILK_GEOMETRY_LEG_COLLIDER_ROW_COUNT);
+	SILK_TEST_CHECK(scene.leg_colliders.legs[1].row_count ==
+		(size_t)SILK_GEOMETRY_LEG_COLLIDER_ROW_COUNT);
+
+	/* Validation must reject broken owner metadata without mutating the owner. */
+	malformed = scene;
+	--malformed.leg_colliders.legs[1].row_count;
+	SILK_TEST_CHECK(!silk_scene_validate_geometry(&malformed));
+	SILK_TEST_CHECK(scene.leg_colliders.legs[1].row_count ==
+		(size_t)SILK_GEOMETRY_LEG_COLLIDER_ROW_COUNT);
+	malformed = scene;
+	--malformed.skirt_simulation.edge_count;
+	SILK_TEST_CHECK(!silk_scene_validate_geometry(&malformed));
+	SILK_TEST_CHECK(scene.skirt_simulation.edge_count ==
+		(size_t)SILK_SKIRT_SIMULATION_EDGE_COUNT);
+
+	/* A non-empty destination must be rejected without being overwritten. */
+	occupied.initialized = 1;
+	SILK_TEST_CHECK(!silk_scene_build_geometry(&occupied));
+	SILK_TEST_CHECK(occupied.initialized == 1);
+	SILK_TEST_CHECK(occupied.profiles.initialized == 0);
+
+	rest_positions = scene.skirt_rest_geometry.simulation_rest_positions;
+	SILK_TEST_CHECK(rest_positions != NULL);
+	SILK_TEST_CHECK(scene.skirt_simulation.rest_geometry->simulation_rest_positions ==
+		rest_positions);
+
+	silk_scene_destroy_geometry(&scene);
+	SILK_TEST_CHECK(scene.initialized == 0);
+	SILK_TEST_CHECK(!silk_scene_validate_geometry(&scene));
+	silk_scene_destroy_geometry(&scene);
+	silk_scene_destroy_geometry(NULL);
+	return 1;
+}
+
 int main(void)
 {
 	if (!silk_test_math_scalar_primitives() ||
@@ -3411,7 +3476,8 @@ int main(void)
 		!silk_test_geometry_briefs_mesh() ||
 		!silk_test_geometry_rise_stitch_graph() ||
 		!silk_test_geometry_leg_colliders() ||
-		!silk_test_skirt_collision_hull())
+		!silk_test_skirt_collision_hull() ||
+		!silk_test_scene_geometry_owner())
 		return 1;
 
 	printf("math/profile/geometry/skirt tests passed: %u assertions\n", silk_test_assertion_count);
