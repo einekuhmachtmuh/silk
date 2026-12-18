@@ -1,0 +1,334 @@
+Direct3D 12 Feature Level 12_2／HLSL Shader Model 6.5（RTX 4060）快速記憶表
+==========================================================================
+
+定位與證據層級
+--------------
+
+- 本表是實作前的 D3D12／HLSL 優化快速索引，不是 API 規格全文，也不是 RTX 4060 的效能保證。使用前應回查末尾 Microsoft Learn 官方文件。
+- API 語意、限制及 capability 以 Microsoft 文件和執行期查詢為準；shader compiler／GPU 架構研究只用來解釋可能的效能原因，不可取代 API 規格，也不能直接推導 RTX 4060 的最佳參數。
+- Feature Level、Shader Model、DXR tier、Mesh Shader tier、VRS tier、Resource Binding tier 等是不同能力維度。支援某個 Feature Level 不代表所有 optional feature 都可用，更不代表啟用後一定更快。
+- 本專案正式目標是實際建立 D3D_FEATURE_LEVEL_12_2 device，並確認 Shader Model 6.5；啟動時必須查詢並記錄實際 adapter、Feature Level、Shader Model、driver 與所需 optional capabilities。不能只由「RTX 4060」產品名稱推定 driver、OS、runtime、SDK 及每項功能都符合。
+- Microsoft 的 Hardware Feature Levels 說明頁目前列出的功能矩陣範圍到 12_1；不可把該表當成 FL12_2 的完整逐項證明。FL12_2 的實際建立與 optional feature 支援應以本機 SDK 定義、D3D12CreateDevice、CheckFeatureSupport 及實際裝置結果核實。
+- 本專案目前 Renderer 僅有 NVIDIA adapter／device、Direct queue、雙 buffer flip-discard swapchain、RTV、command allocator／list、fence，以及 backbuffer transition、clear、Present。尚未完成 graphics／compute PSO、root signature、shader、mesh、texture upload、simulation 或 draw call。以下分為可先建立的正確性基礎與必須經測量才採用的優化候選。
+- 原始 silk.html 的固定 timestep、絲襪／短裙同一 substep 的資料相依、120D 墨黑絲襪的近距離針織細節、透明絲襪排序及 intact yarn shadow 是執行效果基準。不得為了減少 pass、barrier、draw 或 shading rate 而改變可觀察結果。停用 tear／hole 不代表可以刪除完整絲襪的 yarn shadow。
+- 本專案使用 UCRT64 的 scripts/build.sh；HLSL 應在 build-time 以 DXC 預編譯 DXIL，執行時由 executable sibling 的 shader/ 載入，貼圖位於 textures/。D3D11 的 DXBC／SM5 .cso 不是 D3D12 DXIL，不能改副檔名充當 D3D12 shader。
+
+[Adapter、Feature Level 與 capability]
+--------------------------------------
+
+- Adapter enumeration：優先選取實際目標 NVIDIA adapter，並記錄 description、VendorId、DeviceId、DedicatedVideoMemory、driver version。不可只以 VendorId=0x10DE 就假定選到 RTX 4060；也不可把 DXGI adapter enumeration 的順序當成固定。
+- D3D12CreateDevice：以專案要求的 D3D_FEATURE_LEVEL_12_2 建立 device；建立失敗即記錄 HRESULT、adapter、DXGI／driver 資訊並依專案 Gate 回報失敗。不要無聲降級到 WARP 或 12_0／12_1 後仍宣稱正式 target pass。
+- ID3D12Device::CheckFeatureSupport：逐項查詢 D3D12_FEATURE_FEATURE_LEVELS、D3D12_FEATURE_SHADER_MODEL、D3D12_FEATURE_D3D12_OPTIONS、OPTIONS1…後續版本、ROOT_SIGNATURE、ARCHITECTURE、FORMAT_SUPPORT、MULTISAMPLE_QUALITY_LEVELS 等實際會用到的能力。結構大小、查詢 enum 與 SDK 版本須相符；查詢失敗不可當作支援。
+- Shader Model：檢查回報值是否至少為 D3D_SHADER_MODEL_6_5；不能將 Feature Level 12_2 與 SM6.5 混成單一查詢。DXC 編譯成功也不等於目標 device 能執行所有 bytecode feature。
+- Format support：對 render target、depth/stencil、UAV、typed load/store、filtering、blend、MSAA 等用途分別查詢格式支援。不要只因 DXGI_FORMAT 存在就推斷該 format 能作所有用途。
+- Optional features：Wave Operations、Enhanced Barriers、DXR、Mesh Shader、VRS、Sampler Feedback、Render Passes、cross-node／UMA 相關能力等，逐項 query 並記錄 tier／旗標。未查詢或 query 失敗的功能不得放入必需路徑。
+- Feature Level 表示功能集合，不是 shader throughput、memory bandwidth、occupancy 或 frame-time 指標。FL12_2 不保證某項功能對本場景有益。
+- 保留 capability report：adapter identity、OS／runtime、driver、SDK／DXC version、Feature Level、Shader Model、各 optional tier、format／MSAA 支援及失敗 HRESULT。發生裝置移除時一併記錄 GetDeviceRemovedReason。
+
+[Command Queue、Command List 與 CPU 多執行緒]
+--------------------------------------------
+
+- Direct queue：第一階段維持單一 Direct queue，明確控制一個 frame 的 compute → graphics → present 資料順序。單 queue 可以先建立正確的 GPU pipeline；多 queue 不是 D3D12 的必要起點。
+- Command allocator：allocator 保存 command recording 所需記憶體；只有確認 GPU 已完成所有引用該 allocator 的 command lists，才能 Reset。以 fence value 管理每個 frame／allocator slot 的生命週期。過早 Reset 會造成 GPU 使用已被重用的 command memory。
+- Command list：command list Close 後才可提交；執行中的 command list 可在符合 API 規則時 Reset／重錄，但其 allocator 仍不可在 GPU 使用期間 Reset。不要把 command list Reset 與 allocator Reset 的安全條件混為一談。
+- Frame resources：每個 in-flight frame 配置對應 allocator、fence value、動態 descriptor／upload 區段及其他需延遲回收的資源。Frame index 由 swapchain 取得；不可把 frame index 當成 fence value。
+- Parallel recording：只有 CPU command recording 已被 QPC／CPU profiler 證明為瓶頸，而且 render passes 可以獨立記錄時，才把 passes 分配給 worker threads。避免多執行緒同時修改同一 command list、descriptor allocator、resource-state tracker 或共享資料結構。
+- 每個 worker 使用獨立 command list／allocator 或有明確同步的 recording context；合併及提交次序仍須依 resource dependencies。多個 command lists 不會自動讓 GPU 平行執行，也不會消除 queue 上的序列化。
+- Bundle：適合重複執行且狀態穩定的 command sequence；若每 frame 資料、PSO、descriptor 或 draw topology 經常改變，bundle 管理成本可能抵銷收益。必須比較普通 command list 與 bundle 的 CPU recording／submission cost。
+- Command-list pool：重用 allocator、command list、descriptor ranges 和 upload ranges；以 fence 回收，不在每 frame 無條件建立／釋放大量 COM objects 或 heap。
+- CPU worker pool：優先用於彼此獨立的 rest geometry、profile lookup、stitch／topology 建立、貼圖解碼、wool procedural generation 及 upload staging preparation。存在先後依賴的 geometry／solver 工作不可任意平行；共享輸出需分區寫入，再以 deterministic reduction／正確 atomic 合併。
+- 專案 command recording 起初使用單一 recording thread；只有量測證明 CPU submission 是瓶頸，才增加 command-list recording threads。不要因為 CPU 有多核心就固定建立同數量的 D3D12 queues。
+
+[Queue、Fence 與跨 Queue 同步]
+------------------------------
+
+- Queue type：Direct queue 執行 graphics／compute／copy 工作；Compute queue 執行 compute；Copy queue 執行 copy。額外 queue 只有在工作可獨立且資料傳輸成本合理時才建立。
+- ID3D12CommandQueue::Signal：在 queue 上排入 GPU signal，建立 queue 的完成時間點；CPU 端的 ID3D12Fence::GetCompletedValue 可輪詢完成進度。
+- ID3D12CommandQueue::Wait：在指定 queue 插入 GPU-side wait，不等於呼叫執行緒同步阻塞。用於跨 queue 的 producer／consumer dependency；避免沒有依賴的多餘 wait。
+- ID3D12Fence::SetEventOnCompletion：可讓 CPU 等待指定 fence value；應只在資源回收、resize、shutdown 或確實需要 CPU 讀取結果時等待。每 frame 無條件 WaitForSingleObject 會把 CPU／GPU pipeline 串行化。
+- Fence value：使用單調遞增且不重複的值；每一個 allocator、upload range、descriptor range、temporary resource 的最後使用點都必須能追溯到對應 fence。不同 queue 的 fence ownership 與 signal／wait 順序要明確。
+- Queue ownership：同一 resource 的跨 queue 寫入應避免同時發生；用 producer queue signal、consumer queue wait，再進行正確 resource-state transition。多 queue 讀取與讀寫混合仍須遵守 resource access／state 規則。
+- Async compute：只有 compute workload 與 graphics workload 有真正可重疊的時間區段，且無相依讀寫／資源競爭時才試驗。PIX 必須顯示 overlap 且 total frame time 下降；只看到兩條 queue 都有工作不代表更快。
+- 專案固定 substep 的 dependency 不可因 async compute 改變：每一個 fixed step 需依正確次序更新 stocking、把有效 contact deposit 到 hull，再由 skirt solver 讀取同一步 contact。不可先跑完多個 stocking substeps，最後才讓 skirt 一次讀取彙總結果。
+- CPU／GPU ownership：GPU-owned particle positions／velocities、patch、strain、collision、contact、skirt solver、dynamic vertices／normals 等不得每 frame 整份 readback 到 CPU；CPU 負責 input、camera、immutable initialization、resource metadata、diagnostics 及 CPU reference tests。
+
+[Resource State、Resource Barrier 與 Enhanced Barriers]
+------------------------------------------------------
+
+- Resource state：每個 resource／subresource 追蹤目前及預期 state。常見狀態包括 COMMON、COPY_SOURCE、COPY_DEST、VERTEX_AND_CONSTANT_BUFFER、INDEX_BUFFER、NON_PIXEL_SHADER_RESOURCE、PIXEL_SHADER_RESOURCE、UNORDERED_ACCESS、RENDER_TARGET、DEPTH_WRITE、DEPTH_READ、PRESENT 等。
+- Transition barrier：在 consumer 需要的 state 之前轉換資源；StateBefore 必須符合實際 state tracker。不要因某個 draw／dispatch「看起來完成」就假設 resource 自動進入下一個 state。
+- UAV barrier：用於同一 UAV resource 的前後 UAV access 需要依序完成、且不能僅靠 resource state transition 表達的情況。不是每個 Dispatch 後都盲目插入；無相依或有其他充分同步方式時，冗餘 barrier 會限制排程。
+- Aliasing barrier：不同 placed resources 共用同一 heap memory 時，切換實際使用資源前處理 aliasing hazard。不能只因兩個 resource 不同名稱就推斷不會重疊使用同一 heap 區段。
+- Barrier batching：可把同一時點所需的多個 barriers 一次傳入 ResourceBarrier；但不能為減少 API calls 而合併掉必要的先後順序或跨 queue synchronization。
+- Read states：適用時可組合多個 read-only state；寫入 state 與讀取 state 的相容性不同。依 resource 用途精確設定，不以「一律 COMMON」或「一律 UAV」代替追蹤。
+- Implicit promotion／decay：部分 COMMON 資源可按 API 規則隱式升級或在指定執行點衰退；promotion／decay 有 resource type、queue、使用方式及同步條件。除非已逐條核對規則，不要把它當成省略所有 transition 的捷徑。
+- Split transition barrier：可把 BEGIN_ONLY 與 END_ONLY 分置於可合法重疊的區段；BEGIN 與 END 必須配對，完成前不可讀寫該 resource。若沒有可重疊工作，split barrier 只會增加追蹤複雜度。
+- Enhanced Barriers：若 runtime/device 回報支援，可評估 texture、buffer、global barrier 的更精確同步；先保留 legacy ResourceBarrier 正確路徑，再以 PIX／validation 比較。Global barrier 的範圍可能過廣，不應代替精確 resource／subresource scope。
+- Barrier 不是 queue fence。跨 queue 的執行順序仍需要 signal／wait；resource state 正確也不代表 producer queue 已完成。
+- Resize、resource aliasing、copy／compute／graphics 間的用途轉換、depth／RTV／SRV／UAV 角色轉換，都要走同一套 resource-state tracking；不要由不同 subsystem 各自猜測狀態。
+
+[GPU Memory、Heap、Upload 與 Residency]
+---------------------------------------
+
+- DEFAULT heap：適合 GPU 長期讀寫的主要資源，例如 solver particle、render vertex／index、texture、depth／render target。CPU 不可直接 map 讀寫；由 upload／copy 或 GPU 工作填入。
+- UPLOAD heap：適合 CPU 寫入後供 GPU 讀取的 staging／小型動態資料；其記憶體布局與 cache／bandwidth 性質不同於 DEFAULT，不可因 CPU 可 map 就把大型、長期 GPU 熱資料永久放在 UPLOAD。
+- READBACK heap：供 GPU 寫入、CPU 讀取；應只用於必要的小型結果或非同步診斷。先 fence 完成再讀，避免每 frame 全量 readback。
+- Resource heap 與 committed resource：大量小資源可透過 suballocation／placed resources 減少 heap 與 allocation overhead；但要自行管理 alignment、heap type、resource compatibility、aliasing、lifetime 與 residency。不要為了「少建幾個 object」把無關資源錯誤 alias。
+- GetResourceAllocationInfo：取得 resource 在 heap 中配置所需的 size／alignment；不要猜 texture、buffer 或特殊 layout 的 heap footprint。Copyable footprints 則使用 GetCopyableFootprints，不可自行假設 row pitch。
+- Upload ring：使用足夠對齊的循環區段；每段以 fence 追蹤最後 GPU 使用點，只有完成後才可重用。CPU 寫入與 GPU 讀取同一區段若沒有 lifetime protocol，會造成競爭或資料損毀。
+- Constant buffer：CBV GPU virtual address／size 必須符合 API 的 256-byte alignment／size 規則；資料實際欄位 layout 仍須依 HLSL cbuffer packing 驗證。大量小 constant data 可測試 root constants、descriptor table 或合併 upload buffer，不可只因一次 draw 一個 CBV 就建立一個 committed resource。
+- Buffer／texture footprint：texture upload 依 GetCopyableFootprints 提供的 placed footprint、row pitch、row count 與 offset 建立 copy；row pitch 對齊不可假定等於 width × bytes-per-pixel。忘記 padding 會造成錯位貼圖或越界。
+- Residency：監控 DXGI_QUERY_VIDEO_MEMORY_INFO 的 Budget、CurrentUsage、AvailableForReservation 等資訊；分類、budget、stream 資源，避免過度配置導致 eviction、paging 或明顯 hitch。DedicatedVideoMemory 不等於應用程式可獨佔使用的預算。
+- UMA 與 discrete GPU 的最佳 heap 策略不同。RTX 4060 是 discrete GPU 的目標情境，但仍應根據實際 adapter、budget、resource usage 及 profiler 決定；不要把某一類 GPU 的 upload 最佳做法無條件套用到另一類。
+- GPU_UPLOAD 或其他較新的 heap／feature 若要採用，先查 SDK、runtime、driver、adapter 支援；再比較 CPU write cost、GPU read throughput、cache coherence、同步及 end-to-end frame time。不可把「可使用 GPU 可見 upload memory」等同於「一定比 DEFAULT 快」。
+- Resource lifetime：resource、descriptor、heap 區段、upload bytes、command allocator 與 PSO 都必須活到最後一個 GPU 使用點。只保留 ID3D12Resource 指標而提前釋放 heap 或 descriptor storage，仍會造成無效引用。
+
+[Descriptor、Root Signature 與 Resource Binding]
+-----------------------------------------------
+
+- Descriptor Heap：CBV／SRV／UAV descriptor 與 sampler descriptor 屬不同 heap type。Shader-visible heap 供 GPU 使用；每個 command list 同時可綁定的 shader-visible CBV／SRV／UAV heap 與 sampler heap 數量受 API 限制。切換 heap 前須安排所有 descriptor table 的重新綁定。
+- Descriptor lifetime：descriptor 是資源 view／sampler 的描述，不會自動延長 underlying resource 的生命週期。更新或回收 descriptor slot 前，必須確認 GPU 已不再使用舊 descriptor。
+- Descriptor allocator：以長壽命 heap、free-list 或 ring allocator 分配 ranges；搭配 fence deferred reclamation。避免每 draw 建一個 heap，亦不可在 in-flight command list 使用 descriptor 時覆寫。
+- Descriptor increment：以 ID3D12Device::GetDescriptorHandleIncrementSize 查詢每一 heap type 的 increment size。不得硬編碼 descriptor handle 的 byte distance。
+- Descriptor table：適合大量、可批次變動的 SRV／UAV／CBV／sampler 綁定；將常用資料聚集並減少 heap switch。Root signature parameter、table range、register space 及 HLSL binding 必須一致。
+- Root constants：適合每 draw／dispatch 少量、頻繁變動的 scalar／小型資料；root signature 成本與可用 DWORD 數有限，不適合把整個大型 constant structure 塞進 root。
+- Root descriptors：適合符合限制的直接 GPU virtual address buffer 綁定；不等同 descriptor table，也不能承載所有 texture／sampler view。
+- Root Signature：只放真正需要快速變動或直接存取的少量項目；大型資料使用 descriptor table。Root Signature 的版本及 flags 依裝置支援查詢；PSO 的 root signature 與 shader resource binding 必須相容。
+- Static／volatile descriptor flags、DATA_STATIC／DATA_VOLATILE 等承諾會限制 CPU／GPU 修改 descriptor 或資料的時間。只有實際 lifetime、更新頻率與同步符合承諾才設定；錯誤承諾可能令 driver 做出不成立的假設。
+- Resource Binding Tier：依查詢到的 tier 決定 descriptor heap／binding strategy；不可把 Tier 3 的 bindless 能力假定為所有 D3D12 device 的通用 baseline。
+- Bindless／direct heap indexing：僅在 shader model、root signature flags、binding tier 與 runtime 條件全部支援時採用。索引要做範圍與生命週期管理；未驗證的 descriptor index 可能讀取錯誤資源或觸發 GPU validation error。
+- C／HLSL ABI：對共享結構使用 sizeof、offsetof、_Static_assert、DXC reflection 與實際 GPU readback／debug tests 驗證 size、offset、stride、padding、register、space、descriptor range。C 的 float3／struct layout 不可直接假定與 HLSL structured element layout 相同。
+
+[Graphics／Compute PSO、DXIL 與 Pipeline Cache]
+----------------------------------------------
+
+- Pipeline State Object 是建立 graphics／compute pipeline 的主要固定狀態集合。按用途建立少量明確 PSO variants，避免在每個 draw 前反覆改變大量狀態。
+- PSO creation：在初始化或背景 loading 階段建立及驗證必要 PSO，避免第一次 draw／dispatch 才同步編譯／建立造成 hitch。PSO 建立失敗時記錄 HRESULT、shader hash、root signature、render-target／depth format、sample count 與完整 variant key。
+- DXC：使用明確的 entry point、target profile、optimization flags、defines、include paths 與 compiler version，build-time 編譯 VS／PS／CS 至 vs_6_5／ps_6_5／cs_6_5 等專案需要的 profile。編譯後執行 DXIL validation、reflection、resource binding／thread-group／ABI checks。
+- DXIL：是 D3D12 shader bytecode，不是 NVIDIA SASS／RTX 4060 最終 machine instructions。D3D12 PSO 接受 shader bytecode blob；公開 PSO API 不接受將 SASS 當作一般 HLSL shader 輸入。
+- Build manifest：記錄 HLSL source hash、include hash、DXC version、profile、entry point、flags、defines、ABI version 與 DXIL hash。執行時載入 executable sibling shader/ 的預編譯產物，不要求目標機有 DXC、HLSL source 或 MSYS2。
+- 舊 D3D11 branch 的 DXBC／SM5 .cso 不可當成 SM6.5 DXIL；D3DCompile／FXC 輸出與 DXC 的 DXIL pipeline 不可混淆。
+- Pipeline Library：可將 PSO cache 保存於本機以降低重複建立成本；cache miss、driver／adapter 變動、格式不相容、blob invalid 或 library 載入失敗時，必須安全 fallback 至正常 PSO creation。Cache key／validity 不可只依檔名。
+- PSO variant count：僅為材質、blend、depth、rasterizer、format、sample、shader defines 等真實必要差異建立 variants；過量 variants 會增加 compile time、memory、cache misses 與管理成本。
+- Root signature、shader bytecode、render target formats、depth format、sample descriptions、input layout、blend／rasterizer／depth state 必須互相一致。若 PSO 與實際 bound resources／render target 不符，錯誤可能只在特定 draw path 出現。
+- Pipeline State Stream／cached PSO 等機制應以支援的 SDK/API 使用；不要將本機 cache blob 當成可跨 GPU／driver 通用的安裝檔。
+
+[HLSL：數值、指令與資料流]
+-------------------------
+
+- 優化前先定義 correctness tolerance。幾何、物理與 shader 計算要比較 positions、velocities、collision/contact、strain、normals、coverage、alpha、depth 及 final pixels；只比較 FPS 或只看 shader 編譯成功不足以證明效果等價。
+- Move invariant work：不隨 vertex／pixel／thread 變化的計算可考慮移到 CPU 初始化、constant data、vertex stage 或 shared computation。但搬移 stage 會改變插值、precision、interpolation、derivative 與結果，必須逐項驗證。
+- Vertex／pixel cost：vertex shader 通常按 vertex 執行，pixel shader 按 covered samples／pixels 執行；昂貴操作放錯 stage 可能成倍增加成本。但把 per-pixel 計算移到 vertex shader 會引入 interpolation error，尤其高頻 knit、specular highlight、view-angle coverage 與 screen-space derivatives。
+- Instruction count：少指令不必然更快。compiler 可能合併、重排、展開或選用不同硬體指令；需同時檢查 register pressure、occupancy、memory latency、branch divergence、texture latency 與實際 GPU time。
+- Loop unrolling：可降低 loop control／branch overhead，但可能增加 code size、register live range、instruction-cache pressure 及 compile time；比較明確展開、部分展開與 compiler 保留 loop 的版本。
+- Arithmetic reassociation：改變浮點運算順序可能改變 rounding、cancellation、overflow／underflow、NaN 與結果；即使數學實數等價，也不保證 IEEE floating-point 結果逐 bit 相同。shader compiler optimization 需以數值與畫面 tests 驗證。
+- FMA：乘加融合可能降低指令與 rounding 次數，但會改變與分開乘法／加法的結果。只有確實需要嚴格對應參考運算時才使用 precise 或限制特定 fast-math rewrites；precise 可能限制 compiler optimization，不能全域濫用。
+- Register pressure：過多同時 live values 可能增加 register use、降低 occupancy 或引發 spill。拆分計算、縮短 live range、減少不必要暫存可能有益；但增加 pass／重算又會增加 memory traffic／dispatch cost，必須量測。
+- Branching：uniform branch、divergent branch 與 predication／branchless arithmetic 成本不同。不要把所有 if 改成 lerp／select；branchless 可能讓原本不需要的昂貴計算全部執行，也可能增加暫存值。
+- Precision：min16float／min16int 等 minimum-precision declaration 不保證硬體一定以 16-bit 執行；實際 precision 由 shader model、device capability、compiler 與 driver 決定。對 120D knit、深度、碰撞及長時間積分，先量化誤差、banding、temporal drift，再決定是否降精度。
+- 16-bit types：若使用 native 16-bit arithmetic／storage，查詢 D3D12_OPTIONS 的相關 flags、SM profile 與 DXC 語意；不要把 min16float 的「最低精度要求」與 native half arithmetic 當成同一契約。
+- Constant buffer packing：HLSL cbuffer 以 16-byte register packing 規則安排欄位，array／struct 有特殊 padding／alignment；不要把規則直接套用到 StructuredBuffer、ByteAddressBuffer 或任意 C struct。
+- StructuredBuffer／RWStructuredBuffer：StructureByteStride 應與 CPU 定義的 record stride 精確一致。顯式定義 padding，使用 static assertions 與 reflection 確認 field offsets；不要假設 float3 一定佔 12 bytes 或下一欄一定緊接其後。
+- Interpolants：減少不必要 VS→PS interpolants 可降低 attribute／interpolator 壓力；但若刪除、重算或降低精度會影響 normal、UV、tangent、rest wale、stretch、rise weave、view-dependent yarn 或 alpha coverage，不能為省 bandwidth 犧牲材質效果。
+- Texture sampling：避免重複且等值的 sample、合理使用 sampler 與 mipmaps；但不要將不同 UV、gradients、LOD 或 addressing mode 的 sample 合併成不等價操作。Texture cache locality 需由實際 UV pattern 和 GPU profile 驗證。
+- Shader specialization：材質固定且分支會造成明確負擔時，可將必要 variant 編譯為專用 entry point／defines；過度 specialization 會增加 PSO／DXIL 數量及 cache pressure。
+- HLSL intrinsic：先核對 intrinsic 的 stage、profile、precision、edge case 與回傳 sentinel。不得只因 intrinsic 名稱類似 CPU instruction 就假定 GPU instruction cost 或語意完全一致。
+- Shader compiler flags：保留 DXC version／flags 作為 benchmark metadata；每次改變 optimization level、fast-math、wave、16-bit、unroll 或 precision flags，都需要相同輸入與同一目標 driver 下的 correctness／performance 對照。
+
+[Compute Shader、Wave Operations、groupshared 與 Atomic]
+------------------------------------------------------
+
+- Thread group size：以演算法資料形狀及目標 GPU 實測選擇候選值，例如 64／128／256 threads；不能把任何值視為 RTX 4060 的固定最佳值。需同時量測 Dispatch 數、occupancy、register use、shared memory、memory transaction 與 tail waste。
+- Dispatch dimensions：以整數上取整計算 group counts，shader 內使用 id guard 處理尾端 threads。驗證乘法 overflow、零尺寸、buffer bounds 及最後一個 group 的越界寫入。
+- One-thread-one-output：適合粒子、獨立 vertex、grid cell 等每個輸出只有一個 owner 的工作。以 source／destination ping-pong 避免同一 dispatch 多 thread 競寫同一位置；consumer 讀取完整 source snapshot。
+- Memory access：盡量形成相鄰 lanes 讀寫相鄰地址的連續存取；依資料相依、重用與 bandwidth 來選 AoS／SoA／AoSoA。資料布局應由實際 shader access pattern 決定，不可把某一種布局列為所有 kernel 的通用答案。
+- groupshared：當同一 thread group 內資料有足夠重用、可降低 global memory traffic，或需要 group-local scan／reduction 時考慮。初始化、有效元素數、尾端 lanes、barrier 與 shared-memory footprint 都必須正確。
+- Bank conflicts：bank count、bank width、broadcast／multicast 與 conflict 行為不是 D3D12/HLSL 對所有 GPU 的固定常數。不要硬編碼「32 banks／4 bytes」或一律用 [32][33] padding；用 indexing 推導候選，再在 RTX 4060 profiler 實測。Padding 可能降低 conflict，也可能增加 shared-memory footprint、降低 occupancy。
+- GroupMemoryBarrierWithGroupSync：只同步同一 thread group；所有 threads 必須一致到達 barrier。不得放進 per-thread divergent branch、提前 return 的不同路徑或只有部分 lanes 參與的 loop。Device memory、groupshared memory 與 UAV 的可見性依 barrier 語意分別確認。
+- Cross-group synchronization：Wave barrier 或 group barrier 都不是整個 Dispatch 的全域 barrier。跨 group phase 應分成不同 Dispatch，並以正確 resource barrier／queue dependency 建立執行順序；不要用 spin-wait 假定其他 group 已完成。
+- Wave Operations：WaveIsFirstLane、WaveActiveBallot、WaveActiveSum、WavePrefixSum、WaveReadLaneAt 等可能減少 group shared memory／barrier／多階段 reduction，但只在演算法所需同步範圍符合 wave scope 時才等價。使用 WaveGetLaneCount／WaveGetLaneIndex 等查詢實際 lane count／index，不能假定 NVIDIA warp 固定為 32 並把它當 HLSL API 保證。
+- Wave vs group：wave intrinsic 只作用於同一 wave；thread group 可由多個 waves 組成。跨 wave reduction 仍需 group-level coordination；不能用 WaveActiveSum 取代任意 group-wide sum。
+- Atomics：Interlocked operations 提供該操作的 atomicity，不自動提供任意記憶體排序或全域 barrier。高度集中於同一 address 的 atomic contention 會序列化；可考慮分桶、局部累積、分段 reduction，但需保留順序、determinism 與數值結果。
+- Floating-point atomics：若以整數 bit pattern 編碼浮點比較，必須證明正負值、NaN、±0、無限大與排序映射都符合需求；不可只測一般正值。
+- UAV visibility：同一 dispatch 內跨 thread 的資料依賴要使用合法的原子／同步模型；需要跨 dispatch 的 producer-consumer phase 時，安排正確 UAV barrier／state transition／queue wait。Barrier 不能讓本來不合法的跨 group 演算法變合法。
+- 專案 solver：粒子積分、strain、collision projection、contact deposit、skirt PBD、normal rebuild 的輸出 owner、讀寫版本、iteration 次序都須明確。任何 color／wave scheduling、atomic accumulation 或 parallel reduction 都需與 CPU oracle／原始 HTML 的資料順序和可觀察結果比較。
+
+[Rasterization、Depth、Blend 與 Draw]
+------------------------------------
+
+- Draw batching：按 PSO、root signature、descriptor heap、材質與 mesh 分組，減少頻繁 state changes；但透明物件仍需依可見性和原始效果排序，不能只為 batching 改變 draw order。
+- Indexed draw：固定 topology 優先評估 indexed geometry；index width 可在頂點數及 index range 確定符合時採用 16-bit，否則使用 32-bit。轉換前需驗證所有 index、base vertex、submesh range 與 primitive topology。
+- Instancing：重複 mesh／material 且 per-instance data 可合併時可減少 draw calls；不重複的高變形服裝 mesh 不會只因使用 instancing 就變快。
+- Front-to-back：對 opaque geometry 可評估 front-to-back 減少 overdraw；若 geometry shader／pixel shader 有 side effects、depth output 或特殊 blending，需檢查是否仍等價。
+- Depth pre-pass：只有 pixel shading cost／overdraw 足以補償額外 geometry pass 時採用。額外 vertex work、depth bandwidth、MSAA、alpha test、transparent geometry 均會改變盈虧。
+- Early depth／stencil：受 shader discard、SV_Depth、UAV side effects、PSO state 及 driver 限制。不可將 [earlydepthstencil] 當作無條件 Early-Z 開關；需驗證深度／可見性行為。
+- Depth format／MSAA：依 format support 與 MULTISAMPLE_QUALITY_LEVELS 查詢；建立同時匹配 color／depth sample count 的 PSO。MSAA 增加 sample storage／bandwidth／pixel work，不能僅以畫面平滑判斷效能。
+- Reversed-Z：可改善浮點 depth precision 的分布，但需要一致改 projection、clear depth、comparison function、depth reconstruction、shadow compare 及所有相關 shader。這不是單純把 LESS 改 GREATER；必須比較 z-fighting、影子與拾取結果。
+- Transparency：傳統 alpha blending 依賴 draw order；sorting 只能解決一定層級的物件順序，無法對單 mesh 所有 triangles 提供完美 order-independent transparency。OIT 需要額外 memory／pass，且會改變效能及合成結果。
+- 本專案絲襪：原始 stockings 為 transparent、DoubleSide、depthWrite=false，並按 camera yaw 決定兩腿遠近 render order；DoubleSide 路徑包含 back/front face passes。不可為減少 draw calls 改成單 pass、depthWrite=true 或任意排序，除非逐視角證明效果等價。
+- Culling：Back-face／front-face culling、winding convention、two-sided lighting、normal orientation 必須一致。剔除錯誤會造成局部消失或背面光照錯誤；對透明雙面材料尤其不能只按一般 opaque 假設設定。
+
+[Texture、Filtering、Color Space 與 Yarn Shadow]
+-----------------------------------------------
+
+- Texture format：依材質動態範圍、alpha、filtering、UAV／RT 用途與格式支援選擇。BC 壓縮可降低 memory footprint／bandwidth，但可能造成 knit fibres、細線、alpha coverage 或高頻法線的 block／ringing artifact；必須做近距離比較。
+- Color space：base color／albedo 等色彩貼圖通常按 sRGB 語意解碼；normal、roughness、mask、position、depth、lookup data 等非色彩資料不可誤用 sRGB。RT write／sampling 的 color-space conversion 要明確。
+- Mipmaps：遠距離或斜視時需要 mip／適當 LOD 抗 aliasing；高頻 knit detail 應保留 screen-space footprint filtering。錯誤 mip generation、alpha coverage 與 sRGB filtering 可能使絲襪變得過白、過黑或細節消失。
+- Anisotropic filtering：對斜視細長紋理可能改善細節，但受 device maximum、sampler設定與 texture access pattern 影響；在近距離與遠距離比較實際效果及成本。
+- Gradient sampling：ddx／ddy／fwidth 是 pixel shader 的 screen-space derivative；不可直接搬到 VS／CS。若在 compute path 重現，需要以可證明等價的 screen projection／LOD 資料建立 footprint。
+- Texture upload：使用 GetCopyableFootprints 建立 upload buffer、subresource offsets、row pitch 與 copy commands；copy 完成後再轉為 PIXEL_SHADER_RESOURCE／NON_PIXEL_SHADER_RESOURCE 等 consumer state。靜態貼圖只 upload 一次；動態貼圖只更新 dirty regions 或 dirty resources。
+- Texture streaming：固定小型 texture set 不值得為了「D3D12 advanced」而引入 Sampler Feedback／streaming residency。只有資源規模、memory budget 與實際 streaming pressure 足以證明收益時才加入。
+- Sampler state：採用明確的 filter、address mode、mip bias、anisotropy；重用 sampler descriptors。不同 UV chart／tile wrap 的 addressing mode 不可為合併 sampler 而改變。
+- Yarn shadow：原始效果包含完整絲襪的 intact yarn depth／coverage shadow；本專案排除 tear／hole 專用增量，不代表可以刪除 intact yarn shadow pass。每腿 1024×1024 yarn depth／coverage 的解析度、filter、dirty-state gating 與皮膚接收端 sampling 必須按原始效果比較。
+- Render target reuse：可重用相容的 transient render target／depth resources，並以 aliasing/lifetime 管理；但不要重用仍被 GPU 或後續 pass 使用的內容，也不可把兩個不同用途的 format／sample／state 當成可直接 alias。
+- VRS：可降低部分像素著色成本，但對 120D hosiery 近距離高頻 knit、fine yarn shadow、specular highlight 不應降低 shading rate。只有遠離細節且視覺差異可接受的區域才是候選；要做 per-region image comparison。
+
+[Swapchain、Present 與 Frame Pacing]
+-----------------------------------
+
+- Flip model：使用 flip-discard／flip-sequential swapchain 的前提是依 DXGI 規則建立 buffer count、format、usage 與 presentation flags。Resize 時先等待相關 GPU 工作、釋放所有 backbuffer views／references，再 ResizeBuffers 並重建 RTV。
+- Backbuffer count：雙 buffer 或更多 buffer 需依 latency、memory、GPU pipeline 測量決定。Buffer count 增加可能增加 CPU/GPU overlap，也可能增加 queued frames、input latency 與 memory use。
+- Frame latency：限制 CPU 預先提交的 frames，避免 GPU queue 無限制堆積造成延遲；使用 waitable swapchain object 時需依旗標與 handle lifetime 正確等待。
+- Present sync：Present interval、tearing support、fullscreen/windowed 狀態與 frame pacing 相互影響。只有查詢 DXGI tearing support 並按要求設定 flags 才可使用 tearing；不要把 Present(0,...) 當成自動保證低 latency 或高 FPS。
+- Frame fence：在 reuse 對應 backbuffer allocator 前等待該 buffer 的最後 fence value；不要等待全 GPU idle 來完成每一幀的正常循環。
+- Minimized／zero-size window：不要建立 0×0 render target 或以舊 width／height 除零；resize event、occlusion、device loss 與 shutdown 都需有明確狀態處理。
+- Present 與 GPU time：CPU 在 Present 前後量到的 wall time 可能包含 driver queueing、v-sync、OS compositor、等待或 throttling；不可當成單一 GPU pass execution time。
+
+[Debug Layer、GPU Validation、PIX 與效能量測]
+--------------------------------------------
+
+- Debug Layer：開發／驗證時啟用 D3D12 Debug Layer，及早發現 invalid API usage、resource state、descriptor、lifetime 與 command list 錯誤；Release benchmark 不應將 Debug Layer 成本混入正式效能數據。
+- GPU-Based Validation：可偵測 shader descriptor indexing、incompatible resource state、deleted resource、descriptor out-of-bounds 等問題；成本可能很高，適合 correctness validation，不適合拿 GBV 數據作效能結論。
+- DRED：裝置移除或 GPU fault 時保存 DRED breadcrumbs、page fault data、GetDeviceRemovedReason、最後提交的 pass／fence／PSO key；不要只輸出泛用「Present failed」。
+- PIX GPU capture：檢查 draw／dispatch、resource bindings、PSO、barriers、resource states、texture、shader、overdraw 與 pipeline；先確認 correctness 再比較優化。
+- PIX Timing Capture：檢查 CPU/GPU queue timeline、queue overlap、pass duration、wait、idle、barrier 與 bottleneck。用它驗證 async compute、multiple queues、command-list parallel recording 是否真的降低 total frame time。
+- GPU timestamps：在正確 queue／timestamp query heap 上記錄 pass 起訖 timestamp，並用該 queue 的 timestamp frequency 換算；不要把 CPU QPC 的 milliseconds 當作 GPU execution time。
+- CPU timing：以 QPC 分開量測 input、simulation preparation、command recording、submission、fence wait、Present 與初始化；避免把 Present blocking 或 OS scheduling 誤判為 shader 成本。
+- Reproducibility：記錄 RTX 4060 型號／Laptop 或 Desktop、driver、OS、resolution、display refresh、window mode、shader hash、DXC version／flags、scene state、warm-up、sample count 及 temperature／power 狀態。跨 driver／機器不可直接把一組毫秒數當成普遍結論。
+- Statistics：報告 warm-up 後的 p50、p95、p99、最大值與 sample count；分開報告 CPU frame time、GPU frame time、simulation pass、render pass、Present latency。平均值不能掩蓋偶發 hitch。
+- A/B test：一次只改一項因素，使用同一輸入／camera／geometry／build／driver／resolution；比較 reference output、GPU timing、CPU timing、memory use、PSO compile/cache hit 和畫面品質。若結果落在測量 noise 內，不應宣稱有改善。
+- Debug output：錯誤訊息應包含 API stage、HRESULT、device removed reason、resource／PSO／shader identity；人工 Debug executable 的 runtime output 依專案規則保存至 tests/debug.log。CI build 成功不等於實際 GPU 執行成功。
+
+[Optional Hardware Features：採用門檻]
+------------------------------------
+
+- Wave Operations：優先評估 reduction／scan／ballot／compaction；先確認 Wave Operations 支援並查詢實際 lane count。只在減少 group synchronization／memory traffic 且結果等價時採用。
+- DXR／Raytracing：只有原始功能確實需要 ray query／ray tracing，且 BVH build、update、trace 與 shader cost 的總和勝過 raster／compute path 才考慮。本專案完整絲襪 yarn shadow 原本是 rasterized depth／coverage，DXR 不是自動等價或更快的替代品。
+- Mesh Shader／Amplification Shader：動態 meshlet culling、procedural geometry 或傳統 input assembler 成為瓶頸時可比較；固定 indexed mesh 沒有證據顯示一定更快。另需確認 Mesh Shader tier、SM 與 DXC profile。
+- VRS：僅低細節／低對比區域候選。絲襪近距離 knit pattern、fine shadow、透明層與 specular 不得為了省 pixel shading 任意降 rate。
+- Sampler Feedback：texture streaming／mip residency 壓力足夠大才值得引入；本專案固定且小型的預設 texture set 不應先行增加複雜度。
+- Render Passes：有 tile-based GPU、支援的 render pass tier、attachment locality 及可合併的 subpass／attachments 時才評估。RTX 4060 discrete GPU 不可因文件存在此功能就推論有收益。
+- Enhanced Barriers：在實際 SDK／runtime／driver 支援且資源狀態追蹤完成後比較；先以 legacy barriers 作 correctness baseline。
+- Async Compute／Copy queue：只在 timeline 顯示可重疊、無相依且 total frame time 下降時採用；多 queue 可能增加等待、ownership transfer、memory contention 和 debug 成本。
+- Tensor Cores：一般 graphics／physics shader 不會因使用 D3D12 就自動利用 Tensor Cores；沒有適合的 matrix／ML workload 與精確度契約時不導入。
+- 不以「盡用所有硬體功能」為目標；以相同 silk.html 可觀察效果下的端到端 frame time、穩定性和正確性為唯一採用依據。
+
+[本專案建議採用順序]
+--------------------
+
+1. 先完成 device capability report：實際 FL12_2、SM6.5、必要 formats、shader model、wave、binding tier 及各 optional feature。
+2. 建立 resource-state tracker、frame allocator、fence lifetime、descriptor／upload ring、device-loss diagnostics；先以單一 Direct queue 正確運行。
+3. 以 DXC build-time 產生 DXIL，完成 validation、reflection、C／HLSL ABI checks；初始化時建立必要 PSO，接上 shader/ 執行期載入路徑。
+4. 明確劃分 CPU immutable initialization 與 GPU-owned simulation/render state；使用 DEFAULT heap、ping-pong 與必要的 upload staging；避免每 frame readback。
+5. 依 silk.html 的 fixed-step 資料依賴建構 compute graph；每一步逐 pass 比較 CPU reference／HTML 數學模型，保留 stocking → contact deposit → skirt 的步序。
+6. 建立 opaque／transparent raster pipeline，逐 yaw／pitch 核對絲襪的透明排序、雙面 pass、depth state、alpha coverage、120D knit 與 intact yarn shadow。
+7. 使用 PIX／GPU timestamps 定位實際瓶頸後，再依序測試 group size、wave intrinsics、groupshared、descriptor layout、PSO variants、multi-thread command recording、async compute 等候選。
+8. 每項優化均需保存 baseline、A/B 測量、畫面差異與數值誤差；無法證明等價或未改善端到端結果的修改不採用。
+
+[Microsoft 官方核對來源]
+------------------------
+
+以下頁面均以 Microsoft Learn／Microsoft 官方文件為來源；頁面未標示個人作者者，作者記為「未標示個人作者」，發布者為 Microsoft。頁面可能隨 SDK／runtime 更新，實作時仍須核對當前 SDK 定義與目標系統。
+
+1. “Hardware Feature Levels”：
+   作者：未標示個人作者；發布者：Microsoft Learn。
+   https://learn.microsoft.com/en-us/windows/win32/direct3d12/hardware-feature-levels
+
+2. “D3D12_FEATURE enumeration (d3d12.h)”、 “Checking Hardware Feature Support”：
+   作者：未標示個人作者；發布者：Microsoft Learn。
+   https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ne-d3d12-d3d12_feature
+   https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/checking-hardware-feature-support
+
+3. “Important Changes from Direct3D 11 to Direct3D 12”、“Work submission in Direct3D 12”、“Creating and recording command lists and bundles”、“ID3D12CommandAllocator::Reset method (d3d12.h)”：
+   作者：未標示個人作者；發布者：Microsoft Learn。
+   https://learn.microsoft.com/en-us/windows/win32/direct3d12/important-changes-from-directx-11-to-directx-12
+   https://learn.microsoft.com/en-us/windows/win32/direct3d12/command-queues-and-command-lists
+   https://learn.microsoft.com/en-us/windows/win32/direct3d12/recording-command-lists-and-bundles
+   https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12commandallocator-reset
+
+4. “Executing and Synchronizing Command Lists”、“ID3D12CommandQueue::Wait method (d3d12.h)”：
+   作者：未標示個人作者；發布者：Microsoft Learn。
+   https://learn.microsoft.com/en-us/windows/win32/direct3d12/executing-and-synchronizing-command-lists
+   https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-id3d12commandqueue-wait
+
+5. “Using Resource Barriers to Synchronize Resource States in Direct3D 12”、“D3D12_RESOURCE_BARRIER structure (d3d12.h)”、“D3D12 Enhanced Barriers - Windows drivers”：
+   作者：未標示個人作者；發布者：Microsoft Learn／Microsoft。
+   https://learn.microsoft.com/en-us/windows/win32/direct3d12/using-resource-barriers-to-synchronize-resource-states-in-direct3d-12
+   https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ns-d3d12-d3d12_resource_barrier
+   https://learn.microsoft.com/en-us/windows-hardware/drivers/display/enhanced-barriers
+
+6. “Memory Management in Direct3D 12”、“Residency”、“D3D12_HEAP_TYPE enumeration (d3d12.h)”：
+   作者：未標示個人作者；發布者：Microsoft Learn。
+   https://learn.microsoft.com/en-us/windows/win32/direct3d12/memory-management
+   https://learn.microsoft.com/en-us/windows/win32/direct3d12/residency
+   https://learn.microsoft.com/en-us/windows/win32/api/d3d12/ne-d3d12-d3d12_heap_type
+
+7. “Descriptor Heaps”、“Resource Binding”、“Root Signatures Overview”、“Using a Root Signature”：
+   作者：未標示個人作者；發布者：Microsoft Learn。
+   https://learn.microsoft.com/en-us/windows/win32/direct3d12/descriptor-heaps
+   https://learn.microsoft.com/en-us/windows/win32/direct3d12/resource-binding
+   https://learn.microsoft.com/en-us/windows/win32/direct3d12/root-signatures-overview
+   https://learn.microsoft.com/en-us/windows/win32/direct3d12/using-a-root-signature
+
+8. “Managing Graphics Pipeline State in Direct3D 12”、“Pipelines and Shaders with Direct3D 12”、“Compiling shaders”：
+   作者：未標示個人作者；發布者：Microsoft Learn。
+   https://learn.microsoft.com/en-us/windows/win32/direct3d12/managing-graphics-pipeline-state-in-direct3d-12
+   https://learn.microsoft.com/en-us/windows/win32/direct3d12/pipelines-and-shaders-with-directx-12
+   https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-part1
+
+9. “HLSL Shader Model 6.0”、“Optimizing HLSL Shaders”、“Precise”、“Packing rules for constant variables”：
+   作者：未標示個人作者；發布者：Microsoft Learn。
+   https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/hlsl-shader-model-6-0-features-for-direct3d-12
+   https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-optimize
+   https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/precise
+   https://learn.microsoft.com/en-us/windows/desktop/direct3dhlsl/dx-graphics-hlsl-packing-rules
+
+10. “Direct3D 12 render passes”、“Variable-rate shading (VRS)”：
+    作者：未標示個人作者；發布者：Microsoft Learn。
+    https://learn.microsoft.com/en-us/windows/win32/direct3d12/direct3d-12-render-passes
+    https://learn.microsoft.com/en-us/windows/win32/direct3d12/vrs
+
+11. “Swap Chains”、“Timing (Direct3D 12 Graphics)”、“Get started with PIX”：
+    作者：未標示個人作者；發布者：Microsoft Learn。
+    https://learn.microsoft.com/en-us/windows/win32/direct3d12/swap-chains
+    https://learn.microsoft.com/en-us/windows/win32/direct3d12/timing
+    https://learn.microsoft.com/en-us/windows/win32/direct3dtools/pix/articles/general/pix-overview
+
+12. “GPU-based validation and the Direct3D 12 Debug Layer”：
+    作者：未標示個人作者；發布者：Microsoft Learn。
+    https://learn.microsoft.com/en-us/windows/win32/direct3d12/using-d3d12-debug-layer-gpu-based-validation
+
+[同行評審 GPU Shader／Compiler 研究]
+-----------------------------------
+
+以下研究是 graphics shader compiler、GPU register allocation 與 shader optimization 研究，不是 Direct3D 12 API 規格，也不是 HLSL 語言規範本身。研究結果可用來形成測試假設，不能直接當成 RTX 4060／DXC／SM6.5 的固定結論。
+
+1. Lewis Crawford 與 Michael O'Boyle（2018），“A Cross-platform Evaluation of Graphics Shader Compiler Optimization”，Proceedings of the 2018 IEEE International Symposium on Performance Analysis of Systems and Software (ISPASS 2018)，pp. 219–228，DOI: 10.1109/ISPASS.2018.00035。
+   https://doi.org/10.1109/ISPASS.2018.00035
+   研究用途：比較 graphics shader compiler optimization 在不同平台的效果，可支持 loop unrolling、arithmetic reassociation 等轉換必須按 shader／平台量測，而不是假定普遍增益。
+
+2. Yi-Ping You 與 Szu Chien Chen（2016），“VecRA: A vector-aware register allocator for GPU shader processors”，ACM Transactions on Embedded Computing Systems，Vol. 15，Issue 4，Article 64，DOI: 10.1145/2961026。
+   https://doi.org/10.1145/2961026
+   研究用途：GPU shader register allocation 與 vector register 管理。可用來理解 register pressure／allocation 對 shader 的影響；不能由論文模型直接推斷 RTX 4060 的最佳 register 數或 thread-group size。
+
+3. Yong He、Tim Foley 與 Kayvon Fatahalian（2016），“A System for Rapid Exploration of Shader Optimization Choices”，ACM Transactions on Graphics，Vol. 35，No. 4，Article 112，pp. 112:1–112:12；Proceedings of ACM SIGGRAPH 2016，DOI: 10.1145/2897824.2925923。
+   https://doi.org/10.1145/2897824.2925923
+   研究用途：系統化探索 shader optimization choices，支持以多版本比較與實驗方法評估 shader 變換；研究平台與 compiler 不等於本專案 DXC／RTX 4060。
+
+研究結論的使用限制
+------------------
+
+- Microsoft Learn 定義 D3D12、DXGI、HLSL 的 API contract；學術論文提供特定 compiler／GPU／benchmark 條件下的實驗或模型。兩種證據不可互相取代。
+- 上述研究支持「shader compiler optimization、register allocation 與 GPU 執行成本具有平台及程式相依性」，不支持任何固定的 warp width、bank count、register 數、occupancy、unroll factor 或 HLSL 指令替換為普遍最佳值。
+- 目前列出的 peer-reviewed 研究是 graphics shader／compiler 層級的相關研究，不應誤稱為 HLSL language specification 的研究。對 HLSL intrinsic、binding、barrier、resource state、precision 語意，仍以 Microsoft 官方文件為依據。
+- 每個候選優化都必須回到本專案：先證明 shader／solver 的資料依賴與畫面結果等價，再用目標 RTX 4060、固定 driver、固定 build 與相同場景測量端到端 CPU／GPU frame time。未經該流程，不得標示為已確認優化。
