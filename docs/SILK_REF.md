@@ -1427,7 +1427,7 @@ animate(ms) 的實際順序：
 - **尚未完成：**完整 body/pose/reflex、stocking dynamic solver/contact、skirt fixed-step integration／dynamic flush、正式 skin／hosiery／skirt materials、透明 blending、far/near leg ordering、per-leg back/front passes、intact-yarn shadow 與實物 120D optical/mechanical calibration。
 - **驗證狀態：**`tests/compile.log` 記錄 2,644,120 assertions、UCRT64 Debug／Release build、D3DCompile、package 與 PE audit；`tests/debug.log` 記錄 FL 11_1、4,990 frames 及正常 shutdown。兩份人工 log 的 camera baseline 已包含當時 camera source/tests，但早於本次 wheel-zoom source/test 變更。最新實機檔案為 `tests/test_scene_debug7.png`／`tests/test_scene_release7.png`。不把上述 log 當成新 zoom code 的通過證據。
 
-因此，Stage 3A／3B 均未完成。D3D11 resource／state contracts、material output、transparent overlap、camera hit-testing 及 target GPU profiling 仍須分別驗證；沒有新的 runtime screenshot 或 test log 就不宣稱視覺等價或效能提升。
+因此，Stage 3A／3B 均未完成；Stage 3B 已有 static rest-mesh nearest-hit reference，但 dynamic deformed-position picking、BVH/refit、hosiery patch／drag solver 仍未完成。新 camera zoom／picker regression 尚未在 UCRT64 重跑；D3D11 resource／state contracts、material output、transparent overlap、runtime pointer behavior 與 target GPU profiling 仍須分別驗證，沒有新的 runtime screenshot 或 test log 就不宣稱視覺等價或效能提升。
 
 ### 14.14 本章原始碼定位
 
@@ -1443,7 +1443,7 @@ animate(ms) 的實際順序：
 - [Pose、reflex、contact skin、strain](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L43325-L43530)
 - [Main animation/fixed-step order](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L43820-L43895)
 
-### 14.15 本次 native camera module 對照
+### 14.15 本次 native camera／picking module 對照
 
 本 branch camera implementation 主要 commit：`f67a852b406920037b37368ea1ed430df8126719`；後續修正／清理 commits：`e09edf8c2883a165a6aa829be3cfa040b8a53946`、`910da16394df8f11bbca4f6e7ae7e3174051270a`、`c4644f5bec671c2f75952604082a271a1aa91bc3`。
 
