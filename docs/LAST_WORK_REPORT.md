@@ -35,9 +35,11 @@ tests/math_test.c 新增 silk_test_skirt_collision_hull 並登錄 test runner。
 - docs/WORK_STATUS.md：追加本次工作歷史；docs/LAST_WORK_REPORT.md：依工作提示完整覆寫本報告。
 - foundation branch 的 src/skirt.c 曾作為候選 native data layout／collision code 參照；本次實作以本 branch silk.html 及 IMPLEMENT_DETAIL §5.7 篩選，沒有大段照抄 foundation 的 PBD solver、jobs、renderer 或 HLSL。
 
-主要程式／測試提交：geometry.h cfd0481550411b9164ee5a1c68d944b6da624074；geometry.c 8f3afaad1371e73507e778300d95e52584e35bcc；skirt.h fbd6033a1c7ff453f9b55e8740d19007e6298ebd；skirt.c b425a719a8613a3f7efa3d401a54cdb9b4419199；Makefile fb761c4b3fd4d0ea0cb5ef32e5b55b98f95a4f40；tests/math_test.c 最後 fixture 提交 c903f374f483fd627040f61a4a20e5416935b967。
+完成靜態複核後另做兩項內部修整：`SILK_SKIRT_HULL_MIN_Y`、`MAX_Y`、`CENTER_Z` 與 `SilkSkirtCollisionHull.center_z` 改用 double，避免把 silk.html JavaScript constants 先量化成 float；triangle-liner helper 移除預先驗證後不再使用的 vertex_count 參數及 `(void)` suppression。這些不改變數學流程或 owner layout 的 array precision。
 
-主要文件提交：IMPLEMENT_DETAIL 7361611df574e8800ac780b0f7150ffcca68d82e；IMPLEMENT_PLAN d994dba30ef43d9e107e222dd7aa7bff37ad0886；SILK_REF 9642a23697913d494c39d8676e274fd92a747741；WORK_STATUS be9c3dc5da81eab2ecf60b33b368e0d80e155e19。
+最終程式／測試提交：geometry.h cfd0481550411b9164ee5a1c68d944b6da624074；geometry.c 8f3afaad1371e73507e778300d95e52584e35bcc；skirt.h d321f9835c85e94d2415aefe097114370844588a；skirt.c f12c40fbe48abb90599ea34c7d5834ad5e28eaf1；Makefile fb761c4b3fd4d0ea0cb5ef32e5b55b98f95a4f40；tests/math_test.c 最後 fixture 提交 c903f374f483fd627040f61a4a20e5416935b967。
+
+最終文件提交：IMPLEMENT_DETAIL 18ab23884bd8554ea711da4f1ab584cf1ab77208；IMPLEMENT_PLAN d994dba30ef43d9e107e222dd7aa7bff37ad0886；SILK_REF 9642a23697913d494c39d8676e274fd92a747741；WORK_STATUS 41bb291665a7134a6b33c704d68fb6d342a58cf5；LAST_WORK_REPORT 目前為本次報告的後續提交。
 
 ## 5. 影響檢查與驗證限制
 
