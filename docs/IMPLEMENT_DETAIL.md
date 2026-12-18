@@ -290,7 +290,7 @@ scalar evaluators 的輸入必須 finite；腿側別只接受 -1 或 +1；torso 
 - `silk_geometry_update_leg_collider_pose` 只按 §4.9 已定義的 pose travel 平移 row centers；radial samples 與 bound 保持 immutable。建置採 temporary owner，失敗不覆寫 caller output；destroy 釋放兩腿 rows。來源 HTML 同時建立的 `u` 與 `base=radial.slice()` 未在後續 collider query／pose update 讀取，native owner 不另配置這兩份重複資料。
 - 本節只定義 collider cache owner／sampling／pose-center update；實際 node projection、near-center previous-direction fallback 及 face-interior correction仍由 §4.7 的 stocking solver 負責，不在 geometry sampler 內執行。
 
-Acceptance：確認兩腿 row／bin counts、所有 radius／center／bound finite、bound 包含最大 radial radius、0／64／96／128 angle bins、non-uniform angular profile、row interpolation、own／peer padding、pose center update 不改 radial data，以及 invalid input／occupied output／destroy regression。
+Acceptance：確認兩腿 row／bin counts、所有 radius／center／bound finite、bound 包含最大 radial radius、0／64／96／128 angle bins、non-uniform angular profile、row interpolation、own／peer padding、pose center update 不改 radial data，以及 invalid input／occupied output／destroy regression。測試的 expected row pair 必須由實際傳入的 float y（含 stance-height subtraction）重新計算；不可假設 nominal row height 經 float round-trip 後仍精確落在該整數 row。
 
 ### 3.7 `silk_scene_build`／`silk_scene_destroy`
 
