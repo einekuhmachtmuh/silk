@@ -484,6 +484,7 @@ https://onlinelibrary.wiley.com/page/journal/5928/homepage/author-guidelines
 20. Morooka, H., Wakashima, K., Azuma, Y., Matsumoto, Y., & Morooka, H. (1999). *Visual Impression and Optical Properties of Pantyhose and Tights.* Sen'i Kikai Gakkaishi (Journal of the Textile Machinery Society of Japan), 52(9), T186–T194. DOI: 10.4188/transjtmsj.52.9_T186.（J-STAGE 免費全文；該刊標示 peer-reviewed。）
    https://doi.org/10.4188/transjtmsj.52.9_T186
    https://www.jstage.jst.go.jp/article/transjtmsj1972/52/9/52_9_T186/_article/-char/en
+
 21. Matsumoto, Y., Shinohara, K., Takatera, M., Azuma, Y., & Morooka, H. (1999). *Light Transmittivity of an Extended Circular Plain Knitted Fabric.* Textile Research Journal, 69(9), 641–647. DOI: 10.1177/004051759906900904.（透射率、covered-yarn covering level 與針織伸長的關係；出版者公開摘要。）
    https://doi.org/10.1177/004051759906900904
 
