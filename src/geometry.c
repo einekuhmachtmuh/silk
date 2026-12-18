@@ -3942,10 +3942,6 @@ static int silk_geometry_briefs_saddle_station(
 static int silk_geometry_briefs_make_saddle_row_vertices(
 	SilkGeometryMesh *mesh,
 	size_t vertex_capacity,
-	const struct SilkProfileSet *profiles,
-	const SilkTightsCourseMap *course_map,
-	const SilkGeometryMesh *left_skin,
-	const SilkGeometryMesh *right_skin,
 	const SilkGeometryMesh *pelvic_saddle,
 	const SilkCurveView *leg_opening,
 	uint32_t left_vertex,
@@ -3969,11 +3965,6 @@ static int silk_geometry_briefs_make_saddle_row_vertices(
 	double active;
 	double saddle_v;
 	size_t column;
-
-	(void)profiles;
-	(void)course_map;
-	(void)left_skin;
-	(void)right_skin;
 
 	if (mesh == NULL || row == NULL ||
 		(size_t)left_vertex >= mesh->vertex_count ||
@@ -4391,6 +4382,17 @@ int silk_geometry_build_briefs_mesh(
 	}
 
 	for (station_index = 0u;
+		station_index < pelvic_saddle->index_count;
+		++station_index)
+	{
+		if ((size_t)pelvic_saddle->indices[station_index] >=
+			pelvic_saddle->vertex_count)
+		{
+			return 0;
+		}
+	}
+
+	for (station_index = 0u;
 		station_index < (size_t)SILK_GEOMETRY_LEG_OPENING_POINT_COUNT;
 		++station_index)
 	{
@@ -4414,7 +4416,12 @@ int silk_geometry_build_briefs_mesh(
 		double height_steps =
 			fabs((double)silk_geometry_leg_opening_heights[current] -
 				(double)silk_geometry_leg_opening_heights[previous]) / 0.009;
-		double required_steps = ceil(fmax(angle_steps, height_steps));
+		/*
+		 * The HTML source divides decimal literals before ceil(). The native
+		 * landmark tables are float arrays, so remove bounded float-rounding
+		 * residue at exact source step boundaries (for example 0.045 / 0.009).
+		 */
+		double required_steps = ceil(fmax(angle_steps, height_steps) - 1.0e-5);
 		size_t steps;
 
 		if (!isfinite(required_steps) || required_steps < 1.0 ||
@@ -4478,7 +4485,7 @@ int silk_geometry_build_briefs_mesh(
 		double to_height = (double)silk_geometry_leg_opening_heights[current];
 		size_t steps = (size_t)ceil(fmax(
 			(to - from) / 1.6,
-			fabs(to_height - from_height) / 0.009));
+			fabs(to_height - from_height) / 0.009) - 1.0e-5);
 		size_t step;
 
 		for (step = 1u; step <= steps; ++step)
@@ -4616,7 +4623,6 @@ int silk_geometry_build_briefs_mesh(
 			binding = (double)temporary_mesh.uvs[2u * left_vertex + 1u];
 			if (!silk_geometry_briefs_make_saddle_row_vertices(
 					&temporary_mesh, vertex_capacity,
-					profiles, course_map, left_skin, right_skin,
 					pelvic_saddle, &leg_opening,
 					left_vertex, right_vertex, theta, height,
 					binding, join_row))
@@ -4684,7 +4690,6 @@ int silk_geometry_build_briefs_mesh(
 						1.0, 0.0, &right_vertex) ||
 					!silk_geometry_briefs_make_saddle_row_vertices(
 						&temporary_mesh, vertex_capacity,
-						profiles, course_map, left_skin, right_skin,
 						pelvic_saddle, &leg_opening,
 						left_vertex, right_vertex, theta, lower, 0.0, row))
 				{
