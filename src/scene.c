@@ -408,7 +408,7 @@ static int silk_scene_validate_skirt_simulation(
 		simulation->edge_stiffness == NULL ||
 		!isfinite(simulation->wind_x) ||
 		!isfinite(simulation->wind_z) ||
-		!silk_scene_is_finite_float(simulation->awake))
+		!isfinite(simulation->awake))
 		return 0;
 
 	for (node_index = 0u; node_index < node_count; ++node_index)
