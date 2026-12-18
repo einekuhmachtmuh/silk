@@ -3619,6 +3619,8 @@ static int silk_test_scene_geometry_owner(void)
 	{
 		SilkVec3 saved_normal = scene.stockings[0].rest_normals[0];
 		scene.stockings[0].rest_normals[0].x = 0.5f;
+		scene.stockings[0].rest_normals[0].y = 0.0f;
+		scene.stockings[0].rest_normals[0].z = 0.0f;
 		malformed = scene;
 		{
 			int validation_result = silk_scene_validate_geometry(&malformed);
