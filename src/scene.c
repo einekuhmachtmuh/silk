@@ -72,7 +72,15 @@ static int silk_scene_stocking_is_empty(const SilkStockingMesh *mesh)
 		mesh->stretch == NULL &&
 		mesh->indices == NULL &&
 		mesh->vertex_count == 0u &&
-		mesh->index_count == 0u;
+		mesh->index_count == 0u &&
+		mesh->bounds_center.x == 0.0f &&
+		mesh->bounds_center.y == 0.0f &&
+		mesh->bounds_center.z == 0.0f &&
+		mesh->bounds_radius == 0.0f &&
+		mesh->rest_bounds_center.x == 0.0f &&
+		mesh->rest_bounds_center.y == 0.0f &&
+		mesh->rest_bounds_center.z == 0.0f &&
+		mesh->rest_bounds_radius == 0.0f;
 }
 
 static int silk_scene_rise_graph_is_empty(const SilkRiseStitchGraph *graph)
@@ -275,7 +283,10 @@ static int silk_scene_validate_stocking(
 		mesh->index_count % 3u != 0u ||
 		!silk_scene_is_finite_vec3(mesh->bounds_center) ||
 		!silk_scene_is_finite_float(mesh->bounds_radius) ||
-		mesh->bounds_radius < 0.0f)
+		mesh->bounds_radius < 0.0f ||
+		!silk_scene_is_finite_vec3(mesh->rest_bounds_center) ||
+		!silk_scene_is_finite_float(mesh->rest_bounds_radius) ||
+		mesh->rest_bounds_radius < 0.0f)
 		return 0;
 
 	for (vertex_index = 0u; vertex_index < mesh->vertex_count; ++vertex_index)
