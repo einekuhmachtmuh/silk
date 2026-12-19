@@ -343,7 +343,8 @@ flowchart TD
         I0["Win32 message dispatch → silk_win32_window_proc"] --> I1["silk_app_update → silk_input_process_pointer"]
         I1 --> I2{"left / right / move / release"}
         I2 -- "Left down" --> I3["silk_renderer_pick_surface：visible nearest hit"]
-        I3 --> I4{"hit type"}
+        I3 --> I3a["silk_renderer_pick_classify_region：region mapping"]
+        I3a --> I4{"hit region"}
         I4 -- "Ordinary hosiery" --> I5["silk_stocking_build_leg_patch"]
         I4 -- "Rise hosiery" --> I6["silk_stocking_build_rise_patch"]
         I5 --> I7["silk_stocking_begin_drag"]

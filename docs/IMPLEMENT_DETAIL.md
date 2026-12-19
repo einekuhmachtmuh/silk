@@ -1466,33 +1466,6 @@ The current WndProc performs nearest-hit classification for every left-button do
 The user reports that the pre-change Debug and Release builds both show correct stocking-to-skirt response and noticeably improved frame pacing; their remaining issue was the settling-period click classification. These are user-provided hardware observations, not a test of the new source. The new job core, range callbacks, WndProc fix, and regression tests have **not** been compiled or run in the target MSYS2 UCRT64 / Windows D3D11.1 environment here. Existing `tests/compile.log` and `tests/debug.log` predate these source changes and remain untouched; they are not evidence for this update.
 
 
-## 14.20 2026-12-19 left-button hit-test latch and gesture ownership
-
-The left-button gesture is a press-scoped transaction. Its hit classification happens once, on `WM_LBUTTONDOWN`; the resulting owner is immutable until `WM_LBUTTONUP` or a cancellation event.
-
-| `SilkLeftButtonState` | Mouse-down classification | During `WM_MOUSEMOVE` | `WM_LBUTTONUP` |
-|---|---|---|---|
-| `CONSUMED` | Nearest surface is BLOCKED (skirt／hem／waistband／body／briefs etc.); stocking hit while an older patch is settling; invalid viewport; picker or patch setup failure | Ignore movement; do not orbit, drag or re-pick | Clear owner and release capture |
-| `STOCKING_DRAG` | Nearest hit is STOCKING and ordinary／rise patch plus drag setup succeeds | Update only the already-selected patch's drag target; never reclassify the surface | End held drag, retain patch for CPU release settling, clear owner and release capture |
-| `CAMERA_ORBIT` | Nearest hit is NONE | Update only camera orbit; never reclassify the surface | End orbit, clear owner and release capture |
-
-The implementation first assigns `CONSUMED` and captures the window before viewport validation／picker execution. This is intentional: invalid or blocked presses cannot fall through to another action, and a release outside the client area still reaches the captured window. On successful STOCKING／NONE classification, the owner changes to `STOCKING_DRAG`／`CAMERA_ORBIT`; no later mouse-move event can change that choice. While any left owner is active, a second left/right gesture and wheel zoom are blocked. A left-up with no left owner must not release a right-button PAN capture.
-
-Cancellation is the explicit exception to physical mouse-up. `WM_CAPTURECHANGED`, `WM_CANCELMODE`, `WM_KILLFOCUS`, `WM_ACTIVATEAPP(FALSE)`, close/destroy and main shutdown run both owner-specific release transitions: left-button state is ended as for `WM_LBUTTONUP`, and right PAN is ended as for `WM_RBUTTONUP`. Both transitions run before shared capture is released once. A stocking drag releases `held` but preserves the selected patch for solver settling; it does not discard the deformed state. Repeated or re-entrant cancellation is idempotent. A click on hosiery while that retained patch is settling receives `CONSUMED` until mouse-up.
-
-This design prevents a press that began on skirt／body from becoming a stocking drag merely because the pointer later crosses hosiery, and prevents a press that began on hosiery from changing into camera orbit while held. The picker now classifies skirt outer／hem-facing from the same dynamic CPU meshes uploaded by the renderer; waistband and still-static body／briefs／saddle continue to use their rest meshes. Dynamic geometry owner synchronization is therefore complete for the current skirt outer／hem streams, but remains a separate requirement for future deformed body or garment streams.
-
-**Manual regression matrix (target UCRT64／Windows only):**
-1. Press on hosiery, move across skirt／background／other leg while held: the original STOCKING_DRAG owner remains; only the original patch target changes.
-2. Press on skirt／hem／body, move onto hosiery while held: CONSUMED remains; no stocking patch, orbit or pan is started.
-3. Press on empty background, move across hosiery／skirt while held: CAMERA_ORBIT remains; no picker call occurs after mouse-down.
-4. During release settling, press on hosiery: CONSUMED remains until up; retained patch remains unchanged and no orbit begins.
-5. Release each gesture outside the client area: capture routes WM_LBUTTONUP back to this WndProc and clears the owner.
-6. Force capture loss／focus loss／deactivation during each state: verify both left and right release transitions are applied, right PAN is ended, and a held stocking patch enters／continues settling rather than being prematurely freed.
-7. Verify that an unrelated left-up while a right-button PAN gesture owns capture is a no-op; then verify focus loss ends PAN and releases capture.
-
-No target Windows build or hardware execution has been performed for this source change yet.
-
 ## 14.20 2026-12-20 left-button hit-region classification and gesture ownership
 
 The left-button gesture is a press-scoped transaction. `WM_LBUTTONDOWN` first assigns `SILK_LEFT_BUTTON_STATE_CONSUMED`, captures the window, validates the current viewport, and performs exactly one nearest-hit query. The input-facing region classifier validates the disposition/surface pair before the owner is changed.
@@ -1500,19 +1473,19 @@ The left-button gesture is a press-scoped transaction. `WM_LBUTTONDOWN` first as
 | `SilkRendererPickRegion` | Meaning | Left-button owner | `WM_MOUSEMOVE` |
 |---|---|---|---|
 | `BACKGROUND` | `NONE` disposition paired with `NONE` surface | `CAMERA_ORBIT` | Rotate camera only |
-| `OTHER` | Nearest hit is torso／abdomen／leg skin／pelvic saddle／briefs; it is outside hosiery and skirt regions | `CAMERA_ORBIT` | Rotate camera only |
-| `STOCKING` | Nearest hit is left or right stocking | `STOCKING_DRAG` only after patch and drag initialization succeed | Update the selected ordinary／rise patch target only |
-| `SKIRT` | Nearest hit is skirt outer／waistband／hem-facing | `CONSUMED` until release; skirt dragging does not yet exist | Ignore movement |
+| `OTHER` | Nearest hit is torso／abdomen／leg skin／pelvic saddle／briefs; outside hosiery/skirt regions | `CAMERA_ORBIT` | Rotate camera only |
+| `STOCKING` | Nearest hit is left or right stocking | `STOCKING_DRAG` after patch and drag initialization succeed | Update selected ordinary／rise patch target only |
+| `SKIRT` | Nearest hit is skirt outer／waistband／hem-facing | `CONSUMED` until release; native skirt drag is not implemented | Ignore movement |
 | `INVALID` | Null pick or inconsistent/unknown disposition-surface pair | `CONSUMED` until release | Ignore movement |
 
-CONSUMED is also retained for invalid/out-of-date viewport, picker failure, stocking hit during an existing patch's release settling, and patch/drag setup failure. The default CONSUMED assignment prevents a failed or partially initialized gesture from falling through into orbit or a solver. The nearest-hit result is never bypassed: an OTHER surface may start orbit because that is the selected control mapping, not because the picker re-tests through that surface.
+CONSUMED is also retained for an invalid/out-of-date viewport, picker failure, stocking hit during another patch's release settling, and patch/drag setup failure. The default CONSUMED assignment prevents a failed or partially initialized gesture from falling through into orbit or a solver. The nearest-hit result is never bypassed: an OTHER surface may start orbit because that is the selected control mapping, not because the picker re-tests through that surface.
 
 The skirt region is deliberately not mapped to STOCKING_DRAG. The original application has a separate skirt drape interaction, but the native branch does not yet have its skirt drag state/target lifecycle. A future implementation must introduce a dedicated skirt-drag owner and corresponding pointer-move/release/solver path. Until then a skirt press is consumed and cannot accidentally start hosiery physics or camera orbit.
 
-The owner remains immutable until `WM_LBUTTONUP` or cancellation. `WM_MOUSEMOVE` does not call the picker or change region. `WM_LBUTTONUP` changes the left owner to NONE and ends only its owned action; a stocking patch releases `held` but remains alive for CPU release settling. `WM_KILLFOCUS`, `WM_CAPTURECHANGED`, `WM_CANCELMODE`, application deactivation, close/destroy and main shutdown use common cleanup to end both left and right gesture owners, clear left state and camera gesture, then release shared capture once. Wheel zoom and competing mouse gestures remain gated while a left owner is active.
+The owner remains immutable until `WM_LBUTTONUP` or cancellation. `WM_MOUSEMOVE` does not call the picker or change region. `WM_LBUTTONUP` ends only the left owner and sets it to NONE; a stocking patch releases `held` but remains alive for CPU release settling. `WM_KILLFOCUS`, `WM_CAPTURECHANGED`, `WM_CANCELMODE`, application deactivation, close/destroy and main shutdown use common cleanup to end both left and right gesture owners, clear left state and camera gesture, then release shared capture once. Wheel zoom and competing mouse gestures remain gated while a left owner is active.
 
-Regression coverage added to `tests/math_test.c` checks every known region surface, both hosiery sides, empty background, null pick, inconsistent disposition/surface pairs and unknown enum values. The nearest-hit fixture additionally checks that real SKIRT, STOCKING, OTHER and BACKGROUND picks map to the intended region. These are source-level tests only until they are run by the target UCRT64 build.
+Regression coverage added to `tests/math_test.c` checks every known region surface, both hosiery sides, empty background, null pick, inconsistent disposition/surface pairs and unknown enum values. The nearest-hit fixture additionally checks that real SKIRT, STOCKING, OTHER and BACKGROUND picks map to the intended region. These are source-level tests only until run by the target UCRT64 build.
 
-**Manual target regression matrix:** (1) press on either stocking chart, move across skirt／other surface／background, and confirm the original stocking patch alone receives updates; (2) press on skirt outer／waistband／hem-facing and confirm CONSUMED until up, with no orbit or stocking patch; (3) press on body／skin／saddle／briefs and confirm CAMERA_ORBIT; (4) press on empty background and confirm CAMERA_ORBIT; (5) repeat with the old stocking patch settling and verify another stocking hit is CONSUMED but OTHER/background can orbit; (6) release each state outside the client area; (7) force focus/capture loss in each state and verify owner/camera gesture are NONE and right PAN ends; (8) verify unrelated left-up does not terminate right PAN.
+**Manual target regression matrix:** (1) press on either stocking chart, move across skirt／other surface／background, and confirm the original stocking patch alone receives updates; (2) press on skirt outer／waistband／hem-facing and confirm CONSUMED until up, with no orbit or stocking patch; (3) press on body／skin／saddle／briefs and confirm CAMERA_ORBIT; (4) press on empty background and confirm CAMERA_ORBIT; (5) during release settling, press on hosiery and confirm CONSUMED while OTHER/background can orbit; (6) release each state outside the client area; (7) force focus/capture loss in each state and verify owner/camera gesture are NONE and right PAN ends; (8) verify unrelated left-up does not terminate right PAN.
 
-Build, `make test`, PE/package audit, and Windows D3D11.1 runtime validation for this change are pending; do not infer PASS from logs generated before this commit.
+Build, `make test`, PE/package audit, and Windows D3D11.1 runtime validation for this change are pending.
