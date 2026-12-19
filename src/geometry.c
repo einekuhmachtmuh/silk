@@ -302,6 +302,88 @@ int silk_geometry_sample_leg_center(
 	return 1;
 }
 
+static int silk_geometry_sample_leg_pose_travel_at_height(
+	const struct SilkProfileSet *profiles,
+	const SilkCurveView *leg_curve,
+	double y,
+	int side,
+	SilkLegCenter *center_result,
+	SilkLegPoseTravel *result)
+{
+	SilkLegCenter center;
+	SilkLegPoseTravel travel;
+	float sample_y;
+	float half_width;
+	double pose_weight;
+	double available;
+	double travel_x;
+	double travel_z;
+
+	if (profiles == NULL || profiles->initialized != 1 ||
+		leg_curve == NULL || result == NULL ||
+		!isfinite(y) || fabs(y) > (double)FLT_MAX ||
+		(side != -1 && side != 1))
+	{
+		return 0;
+	}
+
+	sample_y = (float)y;
+	if (!silk_geometry_sample_leg_center(profiles, sample_y, side, &center) ||
+		!silk_geometry_sample_curve(
+			leg_curve, sample_y, SILK_LEG_PROFILE_HALF_WIDTH, &half_width))
+	{
+		return 0;
+	}
+
+	pose_weight = pow(
+		silk_geometry_smooth(0.38, 1.61, y), 1.18) *
+		(1.0 - silk_geometry_smooth(1.66, 3.00, y));
+	available = fmax(
+		0.0, fabs((double)center.x) - (double)half_width - 0.023);
+	travel_x = fmin(pose_weight * 0.162, available) * (double)(-side);
+	travel_z = pose_weight * 0.055;
+	if (!isfinite(pose_weight) || !isfinite(available) ||
+		!isfinite(travel_x) || !isfinite(travel_z) ||
+		fabs(travel_x) > (double)FLT_MAX ||
+		fabs(travel_z) > (double)FLT_MAX)
+	{
+		return 0;
+	}
+
+	travel.x = (float)travel_x;
+	travel.z = (float)travel_z;
+	if (!silk_math_is_finite_float(travel.x) ||
+		!silk_math_is_finite_float(travel.z))
+	{
+		return 0;
+	}
+
+	if (center_result != NULL)
+		*center_result = center;
+	*result = travel;
+	return 1;
+}
+
+int silk_geometry_sample_leg_pose_travel(
+	const struct SilkProfileSet *profiles,
+	float y,
+	int side,
+	SilkLegPoseTravel *result)
+{
+	SilkCurveView leg_curve;
+
+	if (profiles == NULL || profiles->initialized != 1 ||
+		result == NULL || !silk_math_is_finite_float(y) ||
+		(side != -1 && side != 1) ||
+		!silk_profile_get_leg_curve(profiles, &leg_curve))
+	{
+		return 0;
+	}
+
+	return silk_geometry_sample_leg_pose_travel_at_height(
+		profiles, &leg_curve, (double)y, side, NULL, result);
+}
+
 int silk_geometry_sample_half_depth(
 	const struct SilkProfileSet *profiles,
 	float y,
@@ -1389,23 +1471,20 @@ static int silk_geometry_build_leg_collider(
 	{
 		SilkLegColliderRow *row = &temporary.rows[row_index];
 		SilkLegCenter center;
+		SilkLegPoseTravel pose_travel;
 		double raw_angles[SILK_GEOMETRY_LEG_COLLIDER_ANGLE_COUNT];
 		double raw_radii[SILK_GEOMETRY_LEG_COLLIDER_ANGLE_COUNT];
 		double source_y =
 			(double)row_index * SILK_GEOMETRY_TORSO_HEIGHT /
 			(double)SILK_GEOMETRY_LEG_COLLIDER_ROW_INTERVALS;
-		double pose_weight;
-		double available;
 		double skin_y;
 		double maximum_radius = 0.0;
 		float row_y = (float)source_y;
-		float half_width;
 		size_t sample_index;
 		size_t angle_index;
 
-		if (!silk_geometry_sample_leg_center(profiles, row_y, side, &center) ||
-			!silk_geometry_sample_curve(
-				leg_curve, row_y, SILK_LEG_PROFILE_HALF_WIDTH, &half_width))
+		if (!silk_geometry_sample_leg_pose_travel_at_height(
+				profiles, leg_curve, source_y, side, &center, &pose_travel))
 		{
 			free(temporary.rows);
 			return 0;
@@ -1416,17 +1495,10 @@ static int silk_geometry_build_leg_collider(
 		row->bind_center_x = center.x;
 		row->bind_center_z = center.z;
 
-		pose_weight = pow(
-			silk_geometry_smooth(0.38, 1.61, source_y), 1.18) *
-			(1.0 - silk_geometry_smooth(1.66, 3.00, source_y));
-		available = fmax(
-			0.0, fabs((double)center.x) - (double)half_width - 0.023);
-		row->pose_travel_x = (float)(
-			fmin(pose_weight * 0.162, available) * (double)(-side));
-		row->pose_travel_z = (float)(pose_weight * 0.055);
+		row->pose_travel_x = pose_travel.x;
+		row->pose_travel_z = pose_travel.z;
 		skin_y = source_y + silk_geometry_stance_height(source_y, side);
-		if (!isfinite(pose_weight) || !isfinite(available) ||
-			!isfinite(skin_y) ||
+		if (!isfinite(skin_y) ||
 			!silk_math_is_finite_float(row->pose_travel_x) ||
 			!silk_math_is_finite_float(row->pose_travel_z))
 		{
