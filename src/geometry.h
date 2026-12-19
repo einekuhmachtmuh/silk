@@ -351,7 +351,7 @@ typedef struct SilkStockingMesh
 	size_t index_count;
 	SilkVec3 bounds_center; /* Mutable current-state bounding sphere. */
 	float bounds_radius;
-	SilkVec3 rest_bounds_center; /* Immutable rest-pose bounding sphere. */
+	SilkVec3 rest_bounds_center; /* Rest-pose sphere; refresh when rest geometry changes. */
 	float rest_bounds_radius;
 	int side;
 } SilkStockingMesh;
