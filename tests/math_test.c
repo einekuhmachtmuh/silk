@@ -5834,8 +5834,8 @@ static int silk_test_stocking_cpu_reference_step(SilkSceneGeometry *scene)
 	{
 		int has_distinct_rest_copy = 0;
 		for (node_index = 0u; node_index < rise_patch.node_count; ++node_index)
-	{
-		const SilkStockingRisePatchNode *node = &rise_patch.nodes[node_index];
+		{
+			const SilkStockingRisePatchNode *node = &rise_patch.nodes[node_index];
 		const SilkRiseStitchCopy *copies =
 			&rise_patch.copies[node->copy_offset];
 		const SilkVec3 representative =
