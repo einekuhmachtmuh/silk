@@ -208,7 +208,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 					pointer_x >= client_width || pointer_y >= client_height)
 				{
 					SILK_DEBUG_LOG(
-						"left pointer press captured but hit-test skipped: renderer viewport is not current.\\n");
+						"left pointer press captured but hit-test skipped: renderer viewport is not current.\n");
 					return 0;
 				}
 
@@ -229,7 +229,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 				if (pick.disposition == SILK_RENDERER_PICK_DISPOSITION_BLOCKED)
 				{
 					SILK_DEBUG_LOG(
-						"left pointer locked on blocked surface=%u triangle=%llu distance=%.9g settling=%d; no re-pick before button-up.\\n",
+						"left pointer locked on blocked surface=%u triangle=%llu distance=%.9g settling=%d; no re-pick before button-up.\n",
 						(unsigned int)pick.surface,
 						(unsigned long long)pick.triangle_index,
 						(double)pick.ray_distance,
@@ -245,7 +245,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 					if (release_settling)
 					{
 						SILK_DEBUG_LOG(
-							"left pointer locked on stocking during release settling; retained solver patch unchanged until button-up.\\n");
+							"left pointer locked on stocking during release settling; retained solver patch unchanged until button-up.\n");
 						return 0;
 					}
 
@@ -256,7 +256,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 					else
 					{
 						SILK_DEBUG_LOG(
-							"stocking pick has unsupported surface=%u; left press consumed until button-up.\\n",
+							"stocking pick has unsupported surface=%u; left press consumed until button-up.\n",
 							(unsigned int)pick.surface);
 						return 0;
 					}
@@ -287,7 +287,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 					if (!patch_built)
 					{
 						SILK_DEBUG_LOG(
-							"stocking patch selection rejected: surface=%u y=%.7g triangle=%llu; left press consumed until button-up.\\n",
+							"stocking patch selection rejected: surface=%u y=%.7g triangle=%llu; left press consumed until button-up.\n",
 							(unsigned int)pick.surface,
 							(double)pick.position.y,
 							(unsigned long long)pick.triangle_index);
@@ -317,7 +317,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 						SILK_STOCKING_INTERACTION_LEG_PATCH)
 					{
 						SILK_DEBUG_LOG(
-							"stocking leg patch selected: side=%d nodes=%zu neighbors=%zu; left-button owner locked until release.\\n",
+							"stocking leg patch selected: side=%d nodes=%zu neighbors=%zu; left-button owner locked until release.\n",
 							app->stocking_interaction.leg_patch.side,
 							app->stocking_interaction.leg_patch.node_count,
 							app->stocking_interaction.leg_patch.neighbor_count);
@@ -325,7 +325,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 					else
 					{
 						SILK_DEBUG_LOG(
-							"stocking rise patch selected: nodes=%zu copies=%zu neighbors=%zu; left-button owner locked until release.\\n",
+							"stocking rise patch selected: nodes=%zu copies=%zu neighbors=%zu; left-button owner locked until release.\n",
 							app->stocking_interaction.rise_patch.node_count,
 							app->stocking_interaction.rise_patch.copy_count,
 							app->stocking_interaction.rise_patch.neighbor_count);
@@ -342,7 +342,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 				}
 
 				SILK_DEBUG_LOG(
-					"left pointer has unsupported pick disposition=%u surface=%u; left press remains consumed until button-up.\\n",
+					"left pointer has unsupported pick disposition=%u surface=%u; left press remains consumed until button-up.\n",
 					(unsigned int)pick.disposition, (unsigned int)pick.surface);
 				return 0;
 			}
