@@ -1445,23 +1445,25 @@ animate(ms) 的實際順序：
 
 ### 14.15 本次 native camera／picking module 對照
 
-camera／picking／input-target 的模組與 lifecycle 索引如下；dynamic simulation 尚未接通。
+camera／picking／input-target 的模組與 lifecycle 索引如下；solver 與 visible deformation 尚未接通。
 
 - src/camera.h／src/camera.c：SilkCamera、quaternion rotation、basis、orthographic MVP、cursor-anchored wheel zoom 與 pan。
-- src/renderer_pick.h／src/renderer_pick.c：共用 SilkRendererRay、silk_renderer_build_pointer_ray、silk_renderer_intersect_ray_plane、nearest static rest-mesh hit、surface classification、barycentric／UV／normal interpolation 與 BLOCKED precedence。
+- src/renderer_pick.h／src/renderer_pick.c：共用 SilkRendererRay、silk_renderer_build_pointer_ray、silk_renderer_intersect_ray_plane、nearest-hit surface classification、barycentric／UV／normal interpolation 與 BLOCKED precedence。Stocking hit 使用 SilkStockingMesh.positions／normals current-state arrays；阻擋物使用其 geometry mesh arrays。
+- src/geometry.h／src/geometry.c：SilkStockingMesh 同時擁有 rest_positions／rest_normals 與 mutable positions／normals；builder 配置 current arrays 並複製 rest state，destroy／empty check 釋放並驗證 ownership。
+- src/scene.c：rise stitch graph 建成後，以 current positions 再同步 current rise-copy normals；目前 current buffers 尚未由 solver 更新。
 - src/stocking.h／src/stocking.c：ordinary leg patch 與 canonical cross-chart rise patch builders；SilkStockingDrag、silk_stocking_begin_drag、silk_stocking_update_drag_target 負責 fixed-plane input target，未執行 particle update。
 - src/app.h／src/main.c／src/win32_app.c：app-owned selection／drag state、identity body orientation、pointer capture、mouse-move target update 與終止／cleanup lifecycle。
 - src/skirt.h／src/skirt.c：SilkSkirtCollisionHull、native-only waist margin、fitted rest geometry／simulation owners；margin 的來源差異與衍生幾何影響見 IMPLEMENT_DETAIL §5.7。
-- tests/math_test.c：upper-skirt 35,719-point indexed-triangle clearance diagnostic、128-bucket／exhaustive reference check、clearance gates，以及本次新增的 ray-plane／no-tear drag-target regression source（後者尚待目標 UCRT64 build）。
+- tests/math_test.c：upper-skirt 35,719-point indexed-triangle clearance diagnostic、bucket／exhaustive reference check、current-state buffer initialization／picker regression，以及 ray-plane／no-tear drag-target regression。現有 compile log 未涵蓋本次 current-state buffer／picker 修改，須於目標 UCRT64 重建。
 
-tests/test_scene_debug2.png／tests/test_scene_release2.png 與目前 compile log 支持裙腰幾何缺陷已解決；既有 camera hardware acceptance 不因 input-target slice 而改變。新加的 drag-target source 尚未 build 或實機驗收；未接通 deformed picking、solver、contact 或 render integration。
+現有人工測試記錄涵蓋 UCRT64 Debug／Release ray-plane／drag-target regression、35,719-point skirt diagnostic 與 70-ray bucket／exhaustive cross-check；本次使用者另回報 Debug／Release cursor／background pan 實機驗收 PASS，沒有提供圖片。Current positions／normals 目前仍等於 rest state；renderer 仍畫 static rest geometry，無 visible hosiery deformation。
 
 ## 15. 本次補充的覆核範圍與限制
 
-本次依 WORK_PROMPT 指定次序讀取 WORK_PROMPT、LAST_WORK_REPORT、WORK_STATUS、tests/debug.log、tests/compile.log，再核對 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、命名／Markdown-LaTeX 規則與 silk.html 的 camera ray／drag target 語意。native-d3d11-foundation 只作可選歷史參考；本切片直接依本 branch source 與專案 no-tear 規格設計，未複製 foundation 程式碼。
+本次先閱讀 WORK_PROMPT、LAST_WORK_REPORT、WORK_STATUS、tests/debug.log、tests/compile.log，再依工作需要核對 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、命名及 Markdown／LaTeX 規範。native-d3d11-foundation 未用作本次程式碼來源；未複製其實作。
 
-最新實機圖片 tests/test_scene_debug2.png 與 tests/test_scene_release2.png 已檢視，裙腰／短裙交界連續，未再見先前露出褲襪的縫隙。最新人工 tests/compile.log 記錄 UCRT64 Debug／Release 各通過 2,805,273 assertions；upper-skirt diagnostic 35,719／35,719 samples hit、0 misses、minimum clearance 0.00567703593、maximum penetration 0、maximum hull underestimate 0，並通過 70-ray bucket／exhaustive cross-check。tests/debug.log 記錄 D3D11 Feature Level 11_1、4,197 frames 與正常 shutdown；renderer.static_geometry mean 16.5204 ms 是局部 CPU scope，不是 GPU time、完整 frame time 或 FPS。
+最新既有 tests/compile.log 記錄 UCRT64 Debug／Release build 成功，math_test 各通過 2,805,324 assertions；upper-skirt diagnostic 35,719／35,719 samples hit、0 misses、minimum clearance 0.00567703593、maximum penetration 0、maximum hull underestimate 0，70-ray bucket／exhaustive cross-check 通過。tests/debug.log 記錄 D3D11 Feature Level 11_1、19,550 frames 與正常 shutdown；app.message_pump mean 0.2305 ms、renderer.static_geometry mean 16.4646 ms 均屬各自局部 CPU timing scope，不是 GPU time、完整 frame time 或 FPS。這份 build log 早於本次 current-state buffer／picker source changes。
 
-本次 source slice 新增共用 public pointer ray 與 transactional ray-plane intersection、SilkStockingDrag fixed-plane state、raw tension／bounded no-tear body-local target、Win32 WM_MOUSEMOVE target update，以及 ray-plane／drag-target unit regression source。Picker 仍用 static rest positions；SilkApp.body_orientation 目前為 identity；target 尚無 solver consumer，沒有 vertices／normals deformation、rise-copy sync、contact deposition 或 release settling。相機 controls、renderer state、shader、build graph、resource owner 與既有 patch allocation／cleanup API 均未改；完整檔案影響列於 docs/LAST_WORK_REPORT.md。
+使用者回報 Debug 與 Release 實機均通過左鍵按住褲襪時游標變手型、放開恢復；褲襪以外按住左鍵時游標變 move cursor 並可正常平移。本次未取得圖片，也未自行執行該實機驗收。
 
-**驗證限制：**本次執行環境沒有符合 scripts/build.sh 要求的 MSYS2 UCRT64／Windows D3D11.1 target；新 source／test 修改尚未編譯、執行或實機拖拉。既有 compile/debug logs 與 debug2/release2 screenshots 驗證的是 skirt margin／Stage 3A 幾何狀態，不涵蓋本次 drag-input revision，不能拿來當作新修改的 PASS。下一步先在目標 UCRT64 執行 Debug／Release build 與 math_test，通過後才進入 deformed-position picking／CPU solver。
+本次新增 current positions／normals ownership、建立時由 rest state 初始化、scene 完成 rise graph 後同步 current rise-copy normals，並讓 stocking picker 使用 current arrays；tests 增加 current-state picking 與初始化／cleanup regression。Current arrays 尚未由 solver 更新，renderer 仍使用 static rest mesh，因此目前沒有 hosiery deformation。**驗證限制：**執行環境沒有符合 scripts/build.sh 的 MSYS2 UCRT64／Windows D3D11.1 target；本次新增 source／tests 未編譯或執行。必須先在目標 UCRT64 執行 Debug／Release build，通過後才能將此 slice 標為 build PASS；solver、dynamic renderer upload、collision/contact、fixed-step coupling 與 release settling 仍未完成。

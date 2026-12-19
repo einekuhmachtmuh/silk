@@ -540,7 +540,7 @@ Acceptance：固定 pointer trajectory／fixed-step timestamps，比較 onset、
 
 `silk_renderer_pick_surface` 應先對可見遮擋集合作 nearest-hit，再決定該命中是否可拖。原始集合包括 skirt、hem-facing、waistband、upper body、yoke、pelvic saddle、briefs 與左右 hosiery charts；hem hit 先映射至 skirt attachment。命中非 stocking 的前景 surface 必須回傳 blocked，而不是略過該物件再抓取後方絲襪。
 
-- Stocking hit 使用目前 deformed positions、對應 index/UV、body transform 與 barycentric hit；CPU proxy 若不是當前 solver state，必須標示為近似並驗證 hit surface/triangle/barycentric 誤差。
+- Stocking hit 使用 SilkStockingMesh.positions／normals 目前緩衝、對應 index/UV 與 barycentric hit。rest_positions／rest_normals 保留作不可變 rest reference；ordinary／rise patch、collider 與 skirt rest builder 繼續使用 rest state。Builder 配置 current arrays 並複製 rest state；scene 建立 canonical rise graph 後，另以相同 current positions 更新 current rise-copy normals。Picker 已讀取 current arrays，但目前沒有 solver 寫入它們，故仍等於 rest state；static diagnostic renderer 仍上傳 rest arrays。此切片只建立 mutable-state／deformed-pick data path，未形成可見形變。Solver 日後寫入 current arrays 後，renderer upload、current bounds／acceleration structure 與同一 frame 的 picking 必須讀取一致狀態。
 - 原始 hit 的低端 y<.02 被忽略；這個過濾屬於 hosiery 可拖曳範圍，不代表應刪除 leg skin geometry 或 ankle collider。
 - `pelvicSaddle`、`modalBriefs`、skirt、hem、waistband、body 與 yoke 目前作遮擋／阻擋選取之用，不會因 pickable 而自動進入 hosiery node collision。
 - 一般 leg patch 才執行 peer-leg face-interior correction；rise patch 由 canonical stitch graph、one-sided normal 與 rise target 分解處理。兩種 patch 的拓樸與 collision pass 不能共用一個假設「矩形 UV 區域」的 kernel。

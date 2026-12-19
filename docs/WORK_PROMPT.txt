@@ -44,6 +44,7 @@ SILK native D3D11 專案工作提示（最低限度規格）
 程式與文件規則
 - C/HLSL 排版遵守 Allman style；縮排依 .clang-format／既有規則。
 - 命名嚴守 docs/NAMING_CONVENTIONS.md。
+- 修改文件採最小必要修訂：不得重複既有內容或製造冗餘；維持原有章節、分段與層級，依邏輯順序清楚表達。若修改本文件或 docs/D3D_11_1_OPT_GUIDE，須維持精簡、可快速掌握重點的索引式風格。
 - Markdown 數學式嚴守 docs/GITHUB_MARKDOWN_LATEX_RULES.txt：行內公式使用反引號數學分隔；display math 的雙美元符號、公式內容與關閉符號必須完整在同一實體行；不使用 operatorname。
 - 每一工作小段完成後，把最低限度恢復資訊 append 到 docs/WORK_STATUS.md。
 - 每次工作結束完全覆寫 docs/LAST_WORK_REPORT.md，不延續過時結論。
