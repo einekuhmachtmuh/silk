@@ -30,7 +30,7 @@
 
 ## 3. 本輪程式修改
 
-1. src/stocking.h／src/stocking.c 新增 silk_stocking_park_released_patch()。僅接受一個 initialized、released 的 ordinary／rise patch；驗證兩側 mesh owner、patch topology、drag state，以及 rise copy mask 與 copy chart 一致。驗證失敗不變更 owner；成功後使用既有 park operation，恢復 affected chart(s) 的 rest positions／normals、zero stretch、rest bounds，銷毀 patch 並清零 drag。
+1. src/stocking.h／src/stocking.c 新增 silk_stocking_park_released_patch()。僅接受一個 initialized、released 的 ordinary／rise patch；驗證兩側 mesh owner、patch topology、drag state，以及 rise copy mask 與 copy chart 一致。驗證失敗不變更 owner；成功後使用既有 park operation，恢復 affected chart(s) 的 rest positions／normals、zero stretch、rest bounds，銷毀 patch 並清零 drag。另新增 leg／rise `_from_captured_hit()` builder variants：它們允許 hit point 保持 park 前 current/deformed contact，不要求它等於 rest-position interpolation，但仍驗證 triangle／vertex indices、barycentric 與 UV；rise BFS 使用 captured contact。原本的 static builders 保持嚴格 rest-position 驗證。
 2. src/win32_app.c：當當次 nearest hit 分類為 STOCKING 且舊 interaction 正在 settling，先呼叫上述 API，清除舊 interaction，然後使用這次按下已捕捉的 pick 資料建立新 ordinary／rise patch。若 park／build／drag 初始化失敗，當次 left owner 保持 CONSUMED；不 fall through orbit。
 3. src/app.h／src/main.c：新增 stocking_render_upload_pending。即時 park 發生於 Win32 message handling，不在 callback 直接呼叫 D3D；main loop 會在同一 frame 的 solver batches 後同步 stocking VBs，即使該 frame 沒有 fixed substep。只有 upload 成功後清除 pending。
 4. tests/math_test.c：新增 ordinary 與跨 chart rise park/replacement fixture，檢查 held patch 拒絕、positions／normals／stretch／bounds 回復、rise copies 同步重置，並使用同一份 pre-park captured pick 重建 ordinary／rise patch、重新開始 drag。
@@ -39,7 +39,7 @@
 ## 4. 遞迴影響檢查
 
 - **Input ownership：** hit test 仍只呼叫一次；pointer capture 與 press-scoped owner 不變；成功 re-grab 後 left owner 才轉為 STOCKING_DRAG；失敗仍 CONSUMED。
-- **Hit data：** pick 的位置、triangle、barycentric、UV 均在 park 前取得並保留。這與 HTML beginGrab() 先計算 contact，再 parkPatch() 的次序一致；沒有在 reset 後二次 pick。
+- **Hit data：** pick 的 dynamic contact、triangle、barycentric、UV 均在 park 前取得並保留。因 normal builders 將 hit position 與 rest geometry 作嚴格等值驗證，re-grab 專用 builder 只放寬該 position 等值檢查，仍驗證 topology／barycentric／UV；rise BFS 和 `silk_stocking_begin_drag()` 保留 dynamic contact。沒有在 reset 後二次 pick。
 - **Solver ownership：** old patch 在同一 UI thread 被同步 park；main fixed-step 不會同時 step 同一 patch。普通 patch 只恢復所屬 chart；rise patch 依 mesh_mask 恢復全部 copy charts。
 - **Render consistency：** park 改動 CPU mesh 後設 pending；main loop 上傳 current mesh，避免 renderer GPU VB 留在前一次變形狀態。Upload failure 會走既有 fatal error path，pending 不會被錯誤清除。
 - **Failure paths：** park API 在修改前完成驗證；若驗證失敗，舊 patch 仍由 main solver 持有，press consumed。新 patch build／drag setup 失敗時清理局部 patch，press consumed；pending upload 仍會同步已 park 的 rest mesh。
@@ -63,3 +63,7 @@
 - 58ba162adb12914cef3de586585b3b596136284f — main-loop pending GPU upload
 - 7d13c629869424fc04fc718f929da301fecda662 — initial ordinary/rise park regression source
 - 0ab8c2b3525dfb86d259a9ce04c3423860d580aa — verify ordinary/rise re-grab rebuilds from captured hits
+- 791c066edaf02bbda91eab72ea453ab9569307d1 — add captured-deformed-hit patch builder paths
+- 71e1e7e300db6c669197bf20aef772794eb6b8b9 — declare captured-hit builders
+- 6e8600b3786e2e0319ce333fdc958a788707cef1 — use captured-hit builders in Win32 re-grab
+- 6d962ea7ade88cdcbb2ca83febf84b4b8b3ac3bc — test deformed captured-hit re-grab validation
