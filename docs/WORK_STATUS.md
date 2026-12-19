@@ -71,3 +71,25 @@
 ## 恢復點
 
 下次先讀 `docs/WORK_PROMPT.txt`、本文件、`docs/LAST_WORK_REPORT.md`，再讀 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md` 和對應 source。優先完成 UCRT64 build／test 與 release-settling hosiery-hit 實機驗證。
+
+
+## 追加修正：左鍵 press-scoped hit-test latch（2026-12-19）
+
+使用者建議將 hit classification 綁定於一次 mouse-down／mouse-up，避免按住滑鼠時因游標跨區而改變操作 owner。本輪已採納並修改：
+
+- `src/app.h` 新增 `SilkLeftButtonState`：NONE、CONSUMED、STOCKING_DRAG、CAMERA_ORBIT。
+- `src/win32_app.c`：每次接受的 `WM_LBUTTONDOWN` 先設 CONSUMED 並取得 mouse capture，再做一次 nearest-hit picker。成功的 STOCKING hit 才轉為 STOCKING_DRAG；NONE 才轉為 CAMERA_ORBIT；BLOCKED、settling 中 STOCKING、invalid viewport、picker／patch setup failure 保持 CONSUMED。
+- `WM_MOUSEMOVE` 不再做任何 hit-test：只更新原本 STOCKING_DRAG target、更新原本 CAMERA_ORBIT，或在 CONSUMED 狀態忽略移動。
+- 只有 `WM_LBUTTONUP` 或 capture/focus/cancel/deactivation cleanup 才解除 owner。左鍵 owner 活躍期間，第二個左／右鍵 gesture 與 wheel zoom 均受 gate。
+- 修正 left-up 在沒有左鍵 owner 時不會 release 正在執行的 right-button PAN capture。
+
+這個模型讓「先在 skirt/body 上按下、移動到 hosiery」仍維持 BLOCKED／CONSUMED；「先在 hosiery 上按下、移到背景」仍維持同一個 stocking patch；「背景按下、移過 model」仍只做 orbit。Settling patch 若仍由 solver 使用，按到 hosiery 會保持 CONSUMED 至該次 mouse-up，不替換舊 patch。
+
+**幾何判定限制：**nearest-hit picker 目前讀取 live stocking positions／normals，但 skirt、hem、waistband 及其他 blocker 仍使用 rest geometry。這次修改鎖定的是現有 picker 結果，不是 dynamic skirt hit-test 的完成。
+
+**驗證：**此追加 source 尚未在目標 UCRT64 編譯或於 Windows D3D11.1 實機執行；新增的手勢狀態矩陣待測。舊 compile/debug logs 未修改。
+
+Microsoft API 依據：
+- SetCapture：https://learn.microsoft.com/en-us/windows/desktop/api/winuser/nf-winuser-setcapture
+- WM_LBUTTONUP：https://learn.microsoft.com/en-us/windows/desktop/inputdev/wm-lbuttonup
+- Mouse Input：https://learn.microsoft.com/en-us/windows/desktop/inputdev/mouse-input
