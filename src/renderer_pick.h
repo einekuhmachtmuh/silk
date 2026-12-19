@@ -30,6 +30,13 @@ typedef enum SilkRendererPickSurface
 	SILK_RENDERER_PICK_SURFACE_HEM_FACING
 } SilkRendererPickSurface;
 
+/* Shared orthographic pointer ray; doubles preserve ray/plane precision. */
+typedef struct SilkRendererRay
+{
+	double origin[3];
+	double direction[3];
+} SilkRendererRay;
+
 typedef struct SilkRendererPick
 {
 	SilkRendererPickDisposition disposition;
@@ -43,12 +50,26 @@ typedef struct SilkRendererPick
 	float ray_distance;
 } SilkRendererPick;
 
+/* Build the same orthographic pointer ray used by picking and drag input. */
+int silk_renderer_build_pointer_ray(
+	const SilkCamera *camera,
+	float pointer_x_pixels,
+	float pointer_y_pixels,
+	float viewport_width_pixels,
+	float viewport_height_pixels,
+	SilkRendererRay *ray);
+
+/* Intersect a forward ray with a plane; failure leaves result unchanged. */
+int silk_renderer_intersect_ray_plane(
+	const SilkRendererRay *ray,
+	SilkVec3 plane_point_world,
+	SilkVec3 plane_normal_world,
+	SilkVec3 *result_world);
+
 /*
  * Pick the nearest triangle from the currently rendered static rest meshes.
- * The orthographic ray uses the same camera basis and zoom span as the MVP.
  * A non-stocking hit is BLOCKED; either stocking chart is STOCKING; no hit
  * inside the camera near/far range is NONE. The output is transactional.
- *
  * Until dynamic stocking positions are wired to the renderer, this function
  * intentionally uses the same rest positions currently uploaded for drawing.
  */

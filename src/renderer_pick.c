@@ -3,12 +3,6 @@
 #include <float.h>
 #include <math.h>
 
-typedef struct SilkRendererPickRay
-{
-	double origin[3];
-	double direction[3];
-} SilkRendererPickRay;
-
 static double silk_renderer_pick_dot3(
 	double ax,
 	double ay,
@@ -25,13 +19,13 @@ static int silk_renderer_pick_finite_vec3(SilkVec3 value)
 	return isfinite(value.x) && isfinite(value.y) && isfinite(value.z);
 }
 
-static int silk_renderer_pick_build_ray(
+int silk_renderer_build_pointer_ray(
 	const SilkCamera *camera,
 	float pointer_x_pixels,
 	float pointer_y_pixels,
 	float viewport_width_pixels,
 	float viewport_height_pixels,
-	SilkRendererPickRay *ray)
+	SilkRendererRay *ray)
 {
 	double right_length_squared;
 	double up_length_squared;
@@ -47,6 +41,9 @@ static int silk_renderer_pick_build_ray(
 	double eye_z;
 
 	if (camera == NULL || ray == NULL ||
+		!isfinite(pointer_x_pixels) || !isfinite(pointer_y_pixels) ||
+		!isfinite(viewport_width_pixels) || !isfinite(viewport_height_pixels) ||
+		viewport_width_pixels <= 0.0f || viewport_height_pixels <= 0.0f ||
 		!silk_renderer_pick_finite_vec3(camera->focus) ||
 		!silk_renderer_pick_finite_vec3(camera->right) ||
 		!silk_renderer_pick_finite_vec3(camera->up) ||
@@ -119,12 +116,72 @@ static int silk_renderer_pick_build_ray(
 		isfinite(ray->origin[0]) && isfinite(ray->origin[1]) && isfinite(ray->origin[2]);
 }
 
+
+int silk_renderer_intersect_ray_plane(
+	const SilkRendererRay *ray,
+	SilkVec3 plane_point_world,
+	SilkVec3 plane_normal_world,
+	SilkVec3 *result_world)
+{
+	double direction_length_squared;
+	double normal_length_squared;
+	double denominator;
+	double numerator;
+	double distance;
+	double x;
+	double y;
+	double z;
+
+	if (ray == NULL || result_world == NULL ||
+		!silk_renderer_pick_finite_vec3(plane_point_world) ||
+		!silk_renderer_pick_finite_vec3(plane_normal_world) ||
+		!isfinite(ray->origin[0]) || !isfinite(ray->origin[1]) || !isfinite(ray->origin[2]) ||
+		!isfinite(ray->direction[0]) || !isfinite(ray->direction[1]) || !isfinite(ray->direction[2]))
+		return 0;
+
+	direction_length_squared = silk_renderer_pick_dot3(
+		ray->direction[0], ray->direction[1], ray->direction[2],
+		ray->direction[0], ray->direction[1], ray->direction[2]);
+	normal_length_squared = silk_renderer_pick_dot3(
+		plane_normal_world.x, plane_normal_world.y, plane_normal_world.z,
+		plane_normal_world.x, plane_normal_world.y, plane_normal_world.z);
+	if (!isfinite(direction_length_squared) || !isfinite(normal_length_squared) ||
+		direction_length_squared <= 1.0e-20 || normal_length_squared <= 1.0e-20)
+		return 0;
+
+	denominator = silk_renderer_pick_dot3(
+		ray->direction[0], ray->direction[1], ray->direction[2],
+		plane_normal_world.x, plane_normal_world.y, plane_normal_world.z);
+	if (!isfinite(denominator) ||
+		fabs(denominator) <= 1.0e-12 * sqrt(direction_length_squared * normal_length_squared))
+		return 0;
+
+	numerator = silk_renderer_pick_dot3(
+		(double)plane_point_world.x - ray->origin[0],
+		(double)plane_point_world.y - ray->origin[1],
+		(double)plane_point_world.z - ray->origin[2],
+		plane_normal_world.x, plane_normal_world.y, plane_normal_world.z);
+	distance = numerator / denominator;
+	if (!isfinite(distance) || distance < 0.0)
+		return 0;
+
+	x = ray->origin[0] + distance * ray->direction[0];
+	y = ray->origin[1] + distance * ray->direction[1];
+	z = ray->origin[2] + distance * ray->direction[2];
+	if (!isfinite(x) || !isfinite(y) || !isfinite(z) ||
+		fabs(x) > FLT_MAX || fabs(y) > FLT_MAX || fabs(z) > FLT_MAX)
+		return 0;
+
+	*result_world = (SilkVec3){(float)x, (float)y, (float)z};
+	return 1;
+}
+
 /*
  * Returns one for valid mesh data, zero for malformed data. A miss is a
  * successful scan and leaves the current best result untouched.
  */
 static int silk_renderer_pick_mesh(
-	const SilkRendererPickRay *ray,
+	const SilkRendererRay *ray,
 	const SilkVec3 *positions,
 	const SilkVec3 *normals,
 	const float *uvs,
@@ -373,7 +430,7 @@ static int silk_renderer_pick_mesh(
 }
 
 static int silk_renderer_pick_geometry_mesh(
-	const SilkRendererPickRay *ray,
+	const SilkRendererRay *ray,
 	const SilkGeometryMesh *mesh,
 	SilkRendererPickDisposition disposition,
 	SilkRendererPickSurface surface,
@@ -398,7 +455,7 @@ static int silk_renderer_pick_geometry_mesh(
 }
 
 static int silk_renderer_pick_stocking_mesh(
-	const SilkRendererPickRay *ray,
+	const SilkRendererRay *ray,
 	const SilkStockingMesh *mesh,
 	SilkRendererPickSurface surface,
 	SilkRendererPick *best,
@@ -430,7 +487,7 @@ int silk_renderer_pick_surface(
 	float viewport_height_pixels,
 	SilkRendererPick *result)
 {
-	SilkRendererPickRay ray;
+	SilkRendererRay ray;
 	SilkRendererPick candidate = {0};
 	double best_distance = (double)SILK_CAMERA_RENDER_FAR_PLANE;
 
@@ -445,7 +502,7 @@ int silk_renderer_pick_surface(
 		pointer_y_pixels < 0.0f ||
 		pointer_x_pixels >= viewport_width_pixels ||
 		pointer_y_pixels >= viewport_height_pixels ||
-		!silk_renderer_pick_build_ray(
+		!silk_renderer_build_pointer_ray(
 			camera,
 			pointer_x_pixels,
 			pointer_y_pixels,

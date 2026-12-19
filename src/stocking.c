@@ -1,5 +1,7 @@
 #include "stocking.h"
+#include "silk_math.h"
 
+#include <float.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -796,4 +798,184 @@ failure:
 	free(local_indices);
 	silk_stocking_destroy_rise_patch(&temporary);
 	return 0;
+}
+
+/*
+ * Capture a fixed camera-facing plane at the selected rest-pose hit. The
+ * renderer currently has an identity body transform; callers pass the
+ * active body orientation when updating the target.
+ */
+int silk_stocking_begin_drag(
+	const SilkRendererPick *pick,
+	SilkVec3 camera_forward,
+	SilkStockingDrag *result)
+{
+	SilkStockingDrag temporary = {0};
+	SilkVec3 plane_normal;
+	double normal_length_squared;
+
+	if (pick == NULL || result == NULL || result->initialized != 0 ||
+		pick->disposition != SILK_RENDERER_PICK_DISPOSITION_STOCKING ||
+		(pick->surface != SILK_RENDERER_PICK_SURFACE_STOCKING_LEFT &&
+			pick->surface != SILK_RENDERER_PICK_SURFACE_STOCKING_RIGHT) ||
+		!silk_stocking_is_finite_vec3(pick->position) ||
+		!silk_stocking_is_finite_vec3(camera_forward) ||
+		!silk_math_normalize_vec3(camera_forward, &plane_normal))
+		return 0;
+
+	normal_length_squared =
+		(double)plane_normal.x * (double)plane_normal.x +
+		(double)plane_normal.y * (double)plane_normal.y +
+		(double)plane_normal.z * (double)plane_normal.z;
+	if (!isfinite(normal_length_squared) || normal_length_squared <= 1.0e-20)
+		return 0;
+
+	temporary.world_anchor = pick->position;
+	temporary.plane_normal_world = plane_normal;
+	temporary.initialized = 1;
+	temporary.held = 1;
+	*result = temporary;
+	return 1;
+}
+
+static int silk_stocking_rotate_vector_by_inverse_quaternion(
+	SilkQuaternion orientation,
+	SilkVec3 value,
+	SilkVec3 *result)
+{
+	double length_squared;
+	double inverse_length;
+	double qx;
+	double qy;
+	double qz;
+	double qw;
+	double tx;
+	double ty;
+	double tz;
+	double x;
+	double y;
+	double z;
+
+	if (result == NULL ||
+		!isfinite(orientation.x) || !isfinite(orientation.y) ||
+		!isfinite(orientation.z) || !isfinite(orientation.w) ||
+		!silk_stocking_is_finite_vec3(value))
+		return 0;
+
+	length_squared =
+		(double)orientation.x * (double)orientation.x +
+		(double)orientation.y * (double)orientation.y +
+		(double)orientation.z * (double)orientation.z +
+		(double)orientation.w * (double)orientation.w;
+	if (!isfinite(length_squared) || length_squared <= 1.0e-24)
+		return 0;
+
+	inverse_length = 1.0 / sqrt(length_squared);
+	qx = -(double)orientation.x * inverse_length;
+	qy = -(double)orientation.y * inverse_length;
+	qz = -(double)orientation.z * inverse_length;
+	qw = (double)orientation.w * inverse_length;
+
+	/* q is the normalized conjugate; rotate with v + 2w(q.xyz x v) + q.xyz x 2(q.xyz x v). */
+	tx = 2.0 * (qy * (double)value.z - qz * (double)value.y);
+	ty = 2.0 * (qz * (double)value.x - qx * (double)value.z);
+	tz = 2.0 * (qx * (double)value.y - qy * (double)value.x);
+	x = (double)value.x + qw * tx + qy * tz - qz * ty;
+	y = (double)value.y + qw * ty + qz * tx - qx * tz;
+	z = (double)value.z + qw * tz + qx * ty - qy * tx;
+
+	if (!isfinite(x) || !isfinite(y) || !isfinite(z) ||
+		fabs(x) > FLT_MAX || fabs(y) > FLT_MAX || fabs(z) > FLT_MAX)
+		return 0;
+
+	*result = (SilkVec3){(float)x, (float)y, (float)z};
+	return 1;
+}
+
+int silk_stocking_update_drag_target(
+	const SilkCamera *camera,
+	float pointer_x_pixels,
+	float pointer_y_pixels,
+	float viewport_width_pixels,
+	float viewport_height_pixels,
+	SilkQuaternion body_orientation,
+	SilkStockingDrag *drag)
+{
+	const double drag_limit = 0.29 + 0.56 * 0.65 + 120.0 * 0.0022;
+	SilkStockingDrag temporary;
+	SilkRendererRay ray;
+	SilkVec3 intersection;
+	SilkVec3 raw_delta;
+	SilkVec3 bounded_delta;
+	SilkVec3 target_world;
+	SilkVec3 target_body_local;
+	double delta_x;
+	double delta_y;
+	double delta_z;
+	double raw_length;
+	double bounded_length;
+	double scale;
+	double depth;
+	double tension;
+
+	if (camera == NULL || drag == NULL || drag->initialized != 1 || drag->held != 1 ||
+		!silk_renderer_build_pointer_ray(
+			camera,
+			pointer_x_pixels,
+			pointer_y_pixels,
+			viewport_width_pixels,
+			viewport_height_pixels,
+			&ray) ||
+		!silk_renderer_intersect_ray_plane(
+			&ray,
+			drag->world_anchor,
+			drag->plane_normal_world,
+			&intersection))
+		return 0;
+
+	delta_x = (double)intersection.x - (double)drag->world_anchor.x;
+	delta_y = (double)intersection.y - (double)drag->world_anchor.y;
+	delta_z = (double)intersection.z - (double)drag->world_anchor.z;
+	raw_length = sqrt(delta_x * delta_x + delta_y * delta_y + delta_z * delta_z);
+	if (!isfinite(raw_length) || raw_length > FLT_MAX || drag_limit <= 0.0)
+		return 0;
+
+	bounded_length = fmin(raw_length, drag_limit);
+	scale = raw_length > drag_limit ? drag_limit / raw_length : 1.0;
+	depth = 0.016 + fmin(0.40, bounded_length * 0.57);
+	tension = raw_length / drag_limit;
+	if (!isfinite(depth) || !isfinite(tension) || tension > FLT_MAX)
+		return 0;
+
+	raw_delta = (SilkVec3){
+		(float)delta_x,
+		(float)delta_y,
+		(float)delta_z};
+	bounded_delta = (SilkVec3){
+		(float)(delta_x * scale),
+		(float)(delta_y * scale),
+		(float)(delta_z * scale)};
+	target_world = (SilkVec3){
+		(float)((double)bounded_delta.x -
+			(double)drag->plane_normal_world.x * depth),
+		(float)((double)bounded_delta.y -
+			(double)drag->plane_normal_world.y * depth),
+		(float)((double)bounded_delta.z -
+			(double)drag->plane_normal_world.z * depth)};
+	if (!silk_stocking_is_finite_vec3(raw_delta) ||
+		!silk_stocking_is_finite_vec3(bounded_delta) ||
+		!silk_stocking_is_finite_vec3(target_world) ||
+		!silk_stocking_rotate_vector_by_inverse_quaternion(
+			body_orientation, target_world, &target_body_local))
+		return 0;
+
+	temporary = *drag;
+	temporary.raw_delta_world = raw_delta;
+	temporary.bounded_delta_world = bounded_delta;
+	temporary.target_body_local = target_body_local;
+	temporary.raw_delta_length = (float)raw_length;
+	temporary.raw_tension = (float)tension;
+	temporary.depth_offset = (float)depth;
+	*drag = temporary;
+	return 1;
 }

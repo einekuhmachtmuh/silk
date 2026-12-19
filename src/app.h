@@ -27,6 +27,7 @@ typedef struct SilkStockingInteraction
 {
 	SilkStockingInteractionKind kind;
 	SilkRendererPick pick;
+	SilkStockingDrag drag;
 	SilkStockingPatch leg_patch;
 	SilkStockingRisePatch rise_patch;
 } SilkStockingInteraction;
@@ -39,6 +40,7 @@ typedef struct SilkApp
 	int minimized;
 	uint64_t frame_count;
 	SilkCamera camera;
+	SilkQuaternion body_orientation; /* Identity until body pose/render transform is integrated. */
 	SilkCameraGesture camera_gesture;
 	SilkStockingInteraction stocking_interaction;
 	int pointer_x;

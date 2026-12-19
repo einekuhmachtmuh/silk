@@ -317,6 +317,160 @@ static int silk_test_renderer_pick_nearest_surface(void)
 	return 1;
 }
 
+
+static int silk_test_renderer_pointer_ray_plane(void)
+{
+	SilkCamera camera = {0};
+	SilkRendererRay ray = {0};
+	SilkVec3 intersection = {91.0f, 92.0f, 93.0f};
+	SilkVec3 unchanged;
+	SilkVec3 plane_point;
+	SilkVec3 plane_normal;
+	SilkVec3 offset;
+
+	SILK_TEST_CHECK(silk_camera_initialize(&camera));
+	plane_point = camera.focus;
+	plane_normal = camera.forward;
+	SILK_TEST_CHECK(silk_renderer_build_pointer_ray(
+		&camera, 640.0f, 450.0f, 1280.0f, 900.0f, &ray));
+	SILK_TEST_CHECK(silk_renderer_intersect_ray_plane(
+		&ray, plane_point, plane_normal, &intersection));
+	SILK_TEST_CHECK(silk_test_near(intersection.x, camera.focus.x, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(intersection.y, camera.focus.y, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(intersection.z, camera.focus.z, 2.0e-6f));
+
+	SILK_TEST_CHECK(silk_renderer_build_pointer_ray(
+		&camera, 740.0f, 450.0f, 1280.0f, 900.0f, &ray));
+	SILK_TEST_CHECK(silk_renderer_intersect_ray_plane(
+		&ray, plane_point, plane_normal, &intersection));
+	offset = (SilkVec3){
+		intersection.x - camera.focus.x,
+		intersection.y - camera.focus.y,
+		intersection.z - camera.focus.z};
+	SILK_TEST_CHECK(silk_test_near(
+		silk_math_dot_vec3(offset, camera.right), 0.44f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(
+		silk_math_dot_vec3(offset, camera.up), 0.0f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(
+		silk_math_dot_vec3(offset, camera.forward), 0.0f, 2.0e-6f));
+
+	unchanged = (SilkVec3){91.0f, 92.0f, 93.0f};
+	intersection = unchanged;
+	SILK_TEST_CHECK(silk_renderer_build_pointer_ray(
+		&camera, 640.0f, 450.0f, 1280.0f, 900.0f, &ray));
+	SILK_TEST_CHECK(!silk_renderer_intersect_ray_plane(
+		&ray, plane_point, camera.right, &intersection));
+	SILK_TEST_CHECK(intersection.x == unchanged.x &&
+		intersection.y == unchanged.y && intersection.z == unchanged.z);
+
+	plane_point = (SilkVec3){
+		camera.focus.x - camera.forward.x * 8.0f,
+		camera.focus.y - camera.forward.y * 8.0f,
+		camera.focus.z - camera.forward.z * 8.0f};
+	SILK_TEST_CHECK(!silk_renderer_intersect_ray_plane(
+		&ray, plane_point, plane_normal, &intersection));
+	SILK_TEST_CHECK(intersection.x == unchanged.x &&
+		intersection.y == unchanged.y && intersection.z == unchanged.z);
+	SILK_TEST_CHECK(!silk_renderer_build_pointer_ray(
+		&camera, 640.0f, 450.0f, 0.0f, 900.0f, &ray));
+	return 1;
+}
+
+static int silk_test_stocking_drag_target(void)
+{
+	SilkCamera camera = {0};
+	SilkRendererPick pick = {0};
+	SilkStockingDrag drag = {0};
+	SilkStockingDrag previous;
+	SilkQuaternion identity = {0.0f, 0.0f, 0.0f, 1.0f};
+	SilkQuaternion quarter_turn = {
+		0.0f, 0.70710678118654752440f, 0.0f, 0.70710678118654752440f};
+	SilkQuaternion invalid_orientation = {0.0f, 0.0f, 0.0f, 0.0f};
+	SilkVec3 expected_world;
+	SilkVec3 expected_local;
+	float source_limit = 0.29f + 0.56f * 0.65f + 120.0f * 0.0022f;
+	float expected_depth;
+
+	SILK_TEST_CHECK(silk_camera_initialize(&camera));
+	pick.disposition = SILK_RENDERER_PICK_DISPOSITION_BLOCKED;
+	pick.surface = SILK_RENDERER_PICK_SURFACE_BRIEFS;
+	pick.position = camera.focus;
+	SILK_TEST_CHECK(!silk_stocking_begin_drag(&pick, camera.forward, &drag));
+	SILK_TEST_CHECK(drag.initialized == 0);
+
+	pick.disposition = SILK_RENDERER_PICK_DISPOSITION_STOCKING;
+	pick.surface = SILK_RENDERER_PICK_SURFACE_STOCKING_LEFT;
+	SILK_TEST_CHECK(silk_stocking_begin_drag(&pick, camera.forward, &drag));
+	SILK_TEST_CHECK(drag.initialized == 1 && drag.held == 1);
+	SILK_TEST_CHECK(drag.world_anchor.x == camera.focus.x &&
+		drag.world_anchor.y == camera.focus.y && drag.world_anchor.z == camera.focus.z);
+	SILK_TEST_CHECK(silk_test_near(
+		silk_math_dot_vec3(drag.plane_normal_world, camera.forward), 1.0f, 2.0e-6f));
+	SILK_TEST_CHECK(!silk_stocking_begin_drag(&pick, camera.forward, &drag));
+
+	SILK_TEST_CHECK(silk_stocking_update_drag_target(
+		&camera, 640.0f, 450.0f, 1280.0f, 900.0f, identity, &drag));
+	SILK_TEST_CHECK(silk_test_near(drag.raw_delta_length, 0.0f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(drag.raw_tension, 0.0f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(drag.depth_offset, 0.016f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(
+		silk_math_dot_vec3(drag.target_body_local, drag.plane_normal_world),
+		-0.016f, 2.0e-6f));
+
+	SILK_TEST_CHECK(silk_stocking_update_drag_target(
+		&camera, 740.0f, 450.0f, 1280.0f, 900.0f, identity, &drag));
+	SILK_TEST_CHECK(silk_test_near(drag.raw_delta_length, 0.44f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(drag.raw_tension, 0.44f / source_limit, 3.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(
+		silk_math_dot_vec3(drag.bounded_delta_world, camera.right), 0.44f, 2.0e-6f));
+	expected_depth = 0.016f + 0.44f * 0.57f;
+	SILK_TEST_CHECK(silk_test_near(drag.depth_offset, expected_depth, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(
+		silk_math_dot_vec3(drag.target_body_local, drag.plane_normal_world),
+		-expected_depth, 2.0e-6f));
+
+	/* Captured pointer coordinates may leave the viewport; raw tension remains observable. */
+	SILK_TEST_CHECK(silk_stocking_update_drag_target(
+		&camera, 1640.0f, 450.0f, 1280.0f, 900.0f, quarter_turn, &drag));
+	SILK_TEST_CHECK(silk_test_near(drag.raw_delta_length, 4.4f, 3.0e-6f));
+	SILK_TEST_CHECK(drag.raw_tension > 1.0f);
+	SILK_TEST_CHECK(drag.held == 1);
+	SILK_TEST_CHECK(silk_test_near(drag.bounded_delta_world.x, source_limit, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(drag.bounded_delta_world.y, 0.0f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(drag.bounded_delta_world.z, 0.0f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(drag.depth_offset, 0.416f, 2.0e-6f));
+	expected_world = (SilkVec3){
+		source_limit * camera.right.x - drag.depth_offset * camera.forward.x,
+		source_limit * camera.right.y - drag.depth_offset * camera.forward.y,
+		source_limit * camera.right.z - drag.depth_offset * camera.forward.z};
+	/* Inverse +90-degree yaw maps world (x,y,z) to body-local (-z,y,x). */
+	expected_local = (SilkVec3){
+		-expected_world.z, expected_world.y, expected_world.x};
+	SILK_TEST_CHECK(silk_test_near(
+		drag.target_body_local.x, expected_local.x, 3.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(
+		drag.target_body_local.y, expected_local.y, 3.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(
+		drag.target_body_local.z, expected_local.z, 3.0e-6f));
+
+	previous = drag;
+	SILK_TEST_CHECK(!silk_stocking_update_drag_target(
+		&camera, NAN, 450.0f, 1280.0f, 900.0f, identity, &drag));
+	SILK_TEST_CHECK(drag.raw_delta_length == previous.raw_delta_length &&
+		drag.raw_tension == previous.raw_tension &&
+		drag.target_body_local.x == previous.target_body_local.x &&
+		drag.target_body_local.y == previous.target_body_local.y &&
+		drag.target_body_local.z == previous.target_body_local.z);
+	SILK_TEST_CHECK(!silk_stocking_update_drag_target(
+		&camera, 1640.0f, 450.0f, 1280.0f, 900.0f, invalid_orientation, &drag));
+	SILK_TEST_CHECK(drag.raw_delta_length == previous.raw_delta_length &&
+		drag.raw_tension == previous.raw_tension &&
+		drag.target_body_local.x == previous.target_body_local.x &&
+		drag.target_body_local.y == previous.target_body_local.y &&
+		drag.target_body_local.z == previous.target_body_local.z);
+	return 1;
+}
+
 static int silk_test_camera_pan_and_orthographic_mvp(void)
 {
 	SilkCamera camera = {0};
@@ -5689,6 +5843,8 @@ int main(void)
 		!silk_test_camera_zoom_anchor() ||
 		!silk_test_camera_pan_and_orthographic_mvp() ||
 		!silk_test_renderer_pick_nearest_surface() ||
+		!silk_test_renderer_pointer_ray_plane() ||
+		!silk_test_stocking_drag_target() ||
 		!silk_test_geometry_curve_linear_columns() ||
 		!silk_test_geometry_curve_turning_point() ||
 		!silk_test_geometry_curve_rejects_invalid_input() ||

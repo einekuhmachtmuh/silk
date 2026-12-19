@@ -21,6 +21,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 	(void)command_line;
 	ZeroMemory(&app, sizeof(app));
 	app.instance = instance;
+	app.body_orientation = (SilkQuaternion){0.0f, 0.0f, 0.0f, 1.0f};
 
 	SILK_DEBUG_INITIALIZE();
 

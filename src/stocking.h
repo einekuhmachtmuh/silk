@@ -4,8 +4,41 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "camera.h"
 #include "profile.h"
 #include "renderer_pick.h"
+
+/*
+ * Pointer-owned drag input state. It captures a fixed camera-facing plane and
+ * computes a bounded body-local target; it does not deform the mesh or run physics.
+ */
+typedef struct SilkStockingDrag
+{
+	SilkVec3 world_anchor;
+	SilkVec3 plane_normal_world;
+	SilkVec3 raw_delta_world;
+	SilkVec3 bounded_delta_world;
+	SilkVec3 target_body_local;
+	float raw_delta_length;
+	float raw_tension;
+	float depth_offset;
+	int initialized;
+	int held;
+} SilkStockingDrag;
+
+int silk_stocking_begin_drag(
+	const SilkRendererPick *pick,
+	SilkVec3 camera_forward,
+	SilkStockingDrag *result);
+
+int silk_stocking_update_drag_target(
+	const SilkCamera *camera,
+	float pointer_x_pixels,
+	float pointer_y_pixels,
+	float viewport_width_pixels,
+	float viewport_height_pixels,
+	SilkQuaternion body_orientation,
+	SilkStockingDrag *drag);
 
 typedef struct SilkStockingPatchNode
 {
