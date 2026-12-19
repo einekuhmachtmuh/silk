@@ -1526,7 +1526,7 @@ Current CPU partitions:
 - Skirt render-to-simulation map, render vertex interpolation, final panel-column correction and hem-facing vertex construction.
 - Stocking face correction, contact max reduction, skirt in-place Verlet/PBD, shared-vertex normals/seam reduction, edge-shadow binning and D3D11 immediate-context calls remain serial. The current range set does not change solver traversal or authoritative state ownership.
 
-At this 2026-12-19 revision the input used NONE→CAMERA_ORBIT and treated all BLOCKED surfaces as CONSUMED. That mapping was superseded on 2026-12-20 by §14.22. The current mapping keeps the one-hit press latch, but routes BACKGROUND／OTHER to CAMERA_ORBIT, successfully initialized STOCKING to STOCKING_DRAG, and SKIRT／INVALID／settling STOCKING to CONSUMED. It does **not** enable immediate re-grab with a new independent patch before the retained patch parks; a correct re-grab needs an explicit patch rebase/state-transfer design. The picker continues to use simulation-owned dynamic CPU meshes for skirt outer／hem-facing blockers; waistband and static body／briefs／saddle remain on rest geometry.
+At the 2026-12-19 revision the input used NONE→CAMERA_ORBIT and treated all BLOCKED surfaces as CONSUMED; that mapping was superseded by §14.22. The intermediate §14.22 snapshot routed BACKGROUND／OTHER to CAMERA_ORBIT, successfully initialized STOCKING to STOCKING_DRAG, and SKIRT／INVALID／settling STOCKING to CONSUMED. The settling-time rule and its statement that immediate re-grab required a separate patch-rebase design were themselves superseded by §14.23: a new STOCKING hit now parks the released patch and builds a replacement from the captured hit. The picker continues to use simulation-owned dynamic CPU meshes for skirt outer／hem-facing blockers; waistband and static body／briefs／saddle remain on rest geometry.
 
 The user reports the pre-change Debug and Release builds have correct visible stocking-to-skirt response and noticeably improved frame pacing, while the settling-period hosiery click remained misclassified. New worker-pool and input source changes have not been built or run in target MSYS2 UCRT64 / Windows D3D11.1 here. Existing artificial logs predate these changes and have not been edited or relabelled.
 
@@ -1537,7 +1537,7 @@ At the 2026-12-19 revision, each left press was treated as one input transaction
 
 This historical implementation established the press/release boundary and prevented a press beginning on skirt／body from becoming a hosiery drag after the cursor moved over stockings. The picker used simulation-owned dynamic CPU meshes for skirt outer／hem-facing blockers; waistband and static body／briefs／saddle remained on rest-pose geometry. Current region routing and regression coverage are documented in §14.22 and IMPLEMENT_DETAIL §14.20. This section records the first press-scoped owner implementation and is retained as historical context. Its BLOCKED→CONSUMED mapping was superseded by the region-aware mapping in §14.22. This source change was not built or hardware-verified at that earlier point.
 
-## 14.22 2026-12-20 left-button hit-region routing
+## 14.22 2026-12-20 left-button hit-region routing (intermediate snapshot; STOCKING settling rule superseded by §14.23)
 
 The previous §14.21 records the first press-scoped owner implementation. The current native input mapping adds a second, explicit hit-region classification stage without changing the nearest-hit ray algorithm:
 
@@ -1545,11 +1545,11 @@ The previous §14.21 records the first press-scoped owner implementation. The cu
 - BACKGROUND (`NONE/NONE`) and OTHER (nearest torso／leg skin／saddle／briefs surface) are outside the hosiery/skirt interaction region and route to CAMERA_ORBIT.
 - STOCKING (left/right hosiery) routes to STOCKING_DRAG only after ordinary/rise patch and drag initialization both succeed.
 - SKIRT (outer／waistband／hem-facing) remains CONSUMED until button-up because native skirt dragging is not implemented. Future skirt interaction requires its own state and solver path.
-- INVALID, stale viewport, picker failure, settling-time stocking hit and patch setup failure remain CONSUMED.
+- In this intermediate snapshot, INVALID, stale viewport, picker failure, settling-time stocking hit and patch setup failure remained CONSUMED. The settling-time STOCKING rule is superseded by §14.23; the other CONSUMED cases remain current.
 
 `WM_MOUSEMOVE` preserves the press-selected owner and performs no new hit test. `WM_LBUTTONUP` or common focus/capture/cancel cleanup clears the left owner; cancellation also clears camera gesture and releases the shared capture after both button-specific release transitions. The regression source now covers the region map and adds assertions for real nearest-hit results.
 
-This is source status only. Target UCRT64 build/tests and D3D11.1 runtime confirmation are still pending.
+This section records the intermediate region-routing change only. Its settling-time STOCKING behavior is historical and is superseded by §14.23. Target UCRT64 build/tests and D3D11.1 runtime confirmation for the immediate re-grab change are still pending.
 
 
 ## 14.23 2026-12-20 immediate re-grab during stocking release settling
