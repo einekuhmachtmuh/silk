@@ -507,19 +507,25 @@ silk_stocking_update_drag_target 先以共用 orthographic pointer ray 與 mouse
 
 ### 4.6 silk_stocking_step_cpu_reference
 
-**已落地的第一個 integration slice（2026-12-19）：**src/stocking.c 已實作 silk_stocking_step_cpu_reference，只接受 1/90 s fixed step，且要求 ordinary／rise patch 恰有一個 active owner。它先完整讀取舊 displacement 以計算 neighbor coupling，再更新 velocity；下一 pass 才積分 displacement，並執行 one-sided rest-normal constraint。held spring=760、release spring=180+100×0.65=245，coupling held=70／release=110，damping held=34／ordinary release=12.55／rise release=2×sqrt(245)。Rise force 另依 rest normal 分解 normal load、tangent shear 與 slide/outward components。普通 chart 同步 U seam；rise 以 canonical node displacement 寫入所有 chart copies。target 的 anchor-rest compensation 由 solver 首次 step 擷取 anchor rest position。
+**已落地的 CPU reference integration／collision slice（2026-12-19，尚待目標平台驗證）：**silk_stocking_step_cpu_reference 只接受 1/90 s fixed step，要求 ordinary／rise patch 恰有一個 active owner，並明確接收 scene-owned SilkLegColliders。Velocity pass 先完整讀取舊 displacement 計算 neighbor coupling；下一 pass 才積分 displacement，執行 one-sided rest-normal constraint 與 collision correction。held spring=760、release spring=180+100×0.65=245，coupling held=70／release=110，damping held=34／ordinary release=12.55／rise release=2×sqrt(245)。Rise force 另依 rest normal 分解 normal load、tangent shear 與 slide/outward components。
+
+Ordinary patch 依序執行 own radial projection、y<3.23 的 peer projection、ordinary face correction；face correction 在每個 complete quad 內依 AB、AC、AD、ABD、ACD 順序取樣，最多三輪，未觸碰時 early exit，每輪有修正後重新執行 node radial projection。Radial projection 使用既有 collider sampler、own／peer padding、peer previous-direction fallback 與退化距離 fallback；collision correction 後依來源閾值同步 x/z displacement 與 velocity（velocity clamp 為 ±4）。U seam 在所有 face corrections 後同步。
+
+Rise patch 只對 canonical representative 的 rest position／current position 執行一次積分與 lower-rise collision，再將同一 current position 逐分量寫給所有 chart copies。這是必要語意：rise stitch key 以座標量化建立，copies 的 rest positions 不保證逐位元相同；不可對每個 copy 各自計算 rest_position + displacement。Solver 將上一 substep current position 暫存於 patch node，供 peer fallback 與 collision velocity reconciliation 使用。
 
 silk_stocking_end_drag 會清除 held target，保留 node velocity／displacement 進入 release spring；release tension 以 exp(-9dt) 衰減。release age 嚴格超過 0.98 s 時 park helper 將受影響 chart current positions／normals 恢復 rest、stretch 清零並釋放 patch／drag state。
 
-**尚未達成完整 CPU reference：**目前 step 尚未執行 own／peer radial projection、ordinary face correction、skirt contact deposit、strain、current normals／bounds refresh；此 API 尚未由 main.c frame loop 呼叫，Win32 pointer cleanup 也尚未改用 silk_stocking_end_drag。renderer 仍上傳／繪製 immutable rest meshes，因此本 slice 不代表可見形變。新 regression source 涵蓋 ordinary／rise integration、rise copies、invalid dt rejection 與 release park，但尚未編譯／執行。
+**尚未達成完整 CPU reference：**stocking-to-skirt contact deposit、ordinary／rise strain、current normals／normal seam／joined rise normals、bounds refresh、pose/reflex、main fixed-step frame-loop hookup、Win32 release/capture-loss lifecycle 與 dynamic renderer upload 仍未完成。renderer 仍繪製 immutable rest meshes，因此本 slice 不代表可見形變。Regression source 現已覆蓋 canonical copies 的 exact equality 與 distinct-rest-copy fixture，以及 ordinary／rise integration、invalid dt rejection 與 release park；尚未重新編譯／執行。
 
 不得以 simultaneous in-place multithread writes 取代先讀舊狀態的流程。若改成 ping-pong，記錄 source/destination state version 並逐步比對 reference。
 
 ### 4.7 silk_stocking_project_radial_collision／silk_stocking_correct_patch_faces
 
-**目前尚未實作。**目標 Radial projection 使用預建 collider height rows 與 angular interpolation；須保留 own/peer margin、peer previous radial direction fallback 及退化距離 fallback。Face correction 每個 quad 內順序檢查兩個 edge midpoints、diagonal midpoint、兩個 triangle centroids（AB、AC、AD、ABD、ACD）；若穿入 peer collider，將 sample xz correction 分配回參與頂點。來源最多 3 rounds，未觸碰可 early exit，每輪後再做 node radial projection。它不是 continuous collision detection。現有 integration slice 不含這兩項，不能把它當成已完成的 collision solver。
+**Source 已實作（2026-12-19，尚待目標平台驗證）。**Radial projection 透過既有 silk_geometry_sample_leg_collider 取得 height-row／angular interpolation，保留 own／peer padding、peer previous radial direction fallback 及退化距離 fallback。Ordinary patch 先對 own leg 做 radial projection，再於 y<3.23 時投影 peer leg。Rise patch 僅在 canonical representative rest y<=3.00 的 lower-rise nodes 做同樣 own／peer projection；上方 continuous hip panel 不套用腿部圓柱碰撞。
 
-GPU wavefront 只有在 face dependency graph 驗證後才可啟用：同一 wave faces 不共享 vertices；所有共享 vertex face 的 wave order 必須保留 HTML row-major dependency；wave barrier 必須由所有 threads 一致通過。不得只因 workgroup 內不衝突就省略跨 group ordering。
+Face correction 只用於 ordinary patch。每個 quad 以第一個 vertex 的 source collider row bound+0.13 做 broadphase，之後依序檢查 AB、AC、AD、ABD、ACD 的 edge midpoint／triangle centroid；穿入 peer collider 時，將同一 x/z correction 加回該 sample 的參與頂點。最多三輪，未觸碰時 early exit；每輪有更動後重新執行所有 patch nodes 的 own／peer radial projection。最後依來源 0.00001 threshold 修正 displacement 與 velocity，velocity 夾限 ±4。這是 source 的離散 face-interior correction，不是 continuous collision detection。
+
+**尚未有的驗收：**以上是已寫入 C source 的 implementation description，不代表碰撞數值結果已通過；使用者提供的失敗 build 早於本次修正，修改後尚未在 MSYS2 UCRT64 執行 Debug／Release 或 collision fixtures。GPU wavefront 只有在 face dependency graph 驗證後才可啟用：同一 wave faces 不共享 vertices；所有共享 vertex face 的 wave order 必須保留 HTML row-major dependency；wave barrier 必須由所有 threads 一致通過。不得只因 workgroup 內不衝突就省略跨 group ordering。
 
 ### 4.8 silk_stocking_update_strain／silk_stocking_end_drag
 
