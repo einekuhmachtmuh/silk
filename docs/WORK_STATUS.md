@@ -8,16 +8,16 @@
 - **Static diagnostic renderer：**11 組 immutable rest-mesh VB／IB，opaque/no-blend、depth-write enabled、white diagnostic background；正式透明 hosiery／material renderer 尚未完成。
 - **Camera：**quaternion free yaw/pitch、orthographic MVP、right-button screen-space pan、cursor-anchored wheel zoom（1–8）已接入；既有 wheel／pan／orbit／resize 等實機驗收維持 PASS。
 - **Picker／current-state ownership：**stocking mesh 現有 immutable rest_positions／rest_normals 及 mutable positions／normals；builder 配置 current buffers 並複製 rest state，scene 在 rise graph 完成後同步 current rise-copy normals。nearest-hit picker 對 hosiery 使用 current buffers；blocking geometry 維持各 mesh 自身 arrays。
-- **Stocking input／CPU reference：**ordinary／rise topology patches、app-owned drag lifecycle、固定 camera-facing plane、0.918 no-tear bounded body-local target、pointer capture 與 target update 已接通。CPU silk_stocking_step_cpu_reference 包含 90 Hz integration、own／peer radial projection、ordinary five-sample face correction、collision velocity reconciliation、U seam、rise canonical-copy exact fan-out、release park，以及 y>2.54 contact deposit。tests/math_test.c 已新增 own／peer padding、peer previous／near-zero fallback、五種 face sample participant、in-place order、three-round cap 與 early-exit source fixtures；尚未在目標平台 build／run。**使用者回報 Debug／Release 實機 PASS：**左鍵按住褲襪時游標變手型，放開恢復；褲襪外按住左鍵時游標變 move cursor，且可正常平移。
+- **Stocking input／CPU reference：**ordinary／rise patches、app-owned drag lifecycle、camera-facing plane、0.918 no-tear target 與 pointer capture 已接通。CPU solver source 包含 90 Hz integration、own／peer radial collision、ordinary five-sample face correction、velocity reconciliation、U seam、rise canonical-copy exact fan-out、release park 與 y>2.54 contact deposit。`silk_stocking_update_derived_data` 也已實作 ordinary tangent-frame／rise graph edge strain、current chart normals／U／saddle seams、joined rise normals 與 current bounds；兩 chart outputs 經 staging／finite checks 後 atomic commit。`SilkStockingMesh` 新增 immutable rest bounds，park 時同步恢復 current bounds。新增 collision／derived-data regression source 均尚未在目標平台 build／run。**使用者先前回報的互動 PASS 僅限** hosiery hand cursor／release restore 及非 hosiery move cursor／background pan，不代表 solver 或可見形變 PASS。
 - **裙腰幾何：**35,719-point upper-skirt diagnostic、70-ray bucket／exhaustive cross-check 與裙腰交界視覺 gate 已通過；詳見既有 compile log／已歸檔圖片。
 
 ## 目前尚未完成
 
-- silk_stocking_step_cpu_reference 現已在 source 實作 90 Hz ordinary／rise integration、one-sided rest-normal constraint、own／peer radial collision、ordinary five-sample face correction、collision velocity reconciliation、ordinary U seam、rise canonical-copy exact fan-out、release 約 0.98 s park 與 y>2.54 contact producer。此 API 目前只在 regression source 中呼叫，尚未接入 Win32／main fixed-step loop；本輪新增 collision fixtures 尚未 build／run。
-- CPU stocking-to-skirt contact producer 已實作，但 main fixed-step loop 尚未呼叫；skirt solver 尚未在同一 substep 消費 contact field。ordinary／rise strain、current normals／normal seams／joined rise normals、bounds refresh、pose/reflex、dynamic renderer upload 與 skirt fixed-step coupling 仍未完成；renderer 仍繪製 static rest meshes，故尚無 visible hosiery deformation。
-- dynamic renderer upload、current bounds／BVH/refit、main loop 的 contact clear→stocking solver→skirt solver 同步呼叫、dynamic skirt render flush／hem-facing regeneration 未接通。
+- `silk_stocking_step_cpu_reference` 與 `silk_stocking_update_derived_data` 都已有 CPU source，可由 C regression 呼叫；但尚未接入 Win32／main fixed-step loop。
+- Stocking contact producer 已實作 source，但 main loop 尚未每個 fixed substep 執行 clear → stocking solver/contact deposit → skirt solver；post-substep derived-data helper 也尚未由 frame loop 呼叫。
+- Dynamic renderer upload、current-state GPU buffer、BVH/refit、main fixed-step transaction、dynamic skirt flush／hem-facing regeneration 尚未接通。
 - 正式 HTML-faithful skin／hosiery／skirt material、textures、transparent hosiery blend、far／near leg ordering、per-leg back/front passes 與 intact-yarn shadow 未完成。
-- 目前人工 tests/compile.log 的 Debug／Release math_test baseline 各為 2,818,258 assertions；tests/debug.log 記錄 306 frames。兩份 log 均早於本輪 source／test 修改，不能宣稱本輪 regression PASS。依工作規則，不自動改寫人工 tests/compile.log 或 tests/debug.log。
+- 最新人工 `tests/compile.log`（commit `4ac71a8`）的 Debug／Release `math_test` baseline 各為 **2,821,477 assertions**；`tests/debug.log` 記錄 **345 frames**。兩者均早於 derived-data source commits 及本輪 regression，不能宣稱本輪 PASS。人工 logs 不由助理改寫。
 
 ## 材料研究決策
 
@@ -30,10 +30,10 @@
 
 ## 後續工作順序
 
-1. 在目標 MSYS2 UCRT64 執行 ./scripts/build.sh debug 與 ./scripts/build.sh release，並執行 math_test；確認本輪新增 collision fixtures，修正 compiler 或 test failures。依工作規則，不自動改寫人工 tests/compile.log 或 tests/debug.log。
-2. 已新增 radial／face collision source fixtures；在目標平台執行後依實際失敗修正。若 sampler 測試覆蓋不足，再補 height／angular interpolation 的 solver-coupled numeric fixtures。
-3. 實作 ordinary／rise strain、current normals／normal seam／joined rise normals、bounds；確認 current state、picker 與 derived data 同步，並補 release／park owner lifecycle。
-4. 在 main frame loop 接 display clock／1/90 accumulator，依 clear → stocking CPU step/contact deposit → skirt CPU step → post-substep derived data 的順序接線；再做 pose/reflex、dynamic renderer upload 與 skirt flush。
+1. 先在目標 MSYS2 UCRT64 執行 `./scripts/build.sh debug`、`./scripts/build.sh release` 並執行 `math_test`，檢查 collision 與 derived-data 新增 assertions；若失敗，依實際 compiler／assertion 結果修正。人工 logs 保持原樣，新的結果由使用者依既定流程更新。
+2. 驗證 bounds builder／scene owner／solver validation／ordinary-release park／rise-release park 的新欄位生命週期；目前 source 已包含對應 assertions，尚未執行。
+3. 接入 main frame loop：display dt、1/90 accumulator、每步 contact clear → stocking CPU solver/deposit → skirt CPU solver，以及 all-substeps 後一次 `silk_stocking_update_derived_data`。保留 display-frame reflex 與 fixed-step physics 的時間邊界。
+4. 再實作 pose/reflex、Win32 release／capture-loss settling lifecycle、dynamic stocking/skirt renderer upload、current-state picker／bounds coherence 與 skirt render flush；完成後才能進 visible deformation 驗收。
 5. 凍結 CPU correctness baseline 後才評估 BVH/refit、CPU parallelism 或 GPU simulation；shader 工作先讀 docs/D3D_11_1_OPT_GUIDE 並回查 Microsoft 官方文件。
 
 ## 不可變更的工作限制
@@ -102,3 +102,16 @@
 - 參考本分支 silk.html／SILK_REF 與目前 CPU solver，未從 native-d3d11-foundation 複製程式碼。Height-row／angular interpolation 仍由既有 silk_test_geometry_leg_colliders 覆核；新增 solver fixtures 著重 padding／fallback／face correction。
 - **驗證限制：**新 fixtures 僅已寫入 source，尚未在 UCRT64 編譯或執行。查詢此 commit 的 GitHub push workflow runs 未找到 run；目前不能宣稱 compile／test PASS。最新人工 compile baseline 仍是 Debug／Release 各 2,818,258 assertions；runtime log 為 306 frames，兩者均早於本輪測試。
 - **恢復位置：**先在目標 MSYS2 UCRT64 執行 ./scripts/build.sh debug、./scripts/build.sh release 並執行 math_test。若數值 fixture 失敗，先確認 source expectation 與 actual collider sample，再修正；通過後實作 strain、current normals／seams／bounds，之後才接 main fixed-step／skirt coupling。
+
+
+## 2026-12-19 斷線提交核對與 derived-data 收尾（本輪最新）
+
+- Repository：`einekuhmachtmuh/silk`；working branch：`native-d3d11-dev`。
+- **斷線前狀態核對：**上一份 `LAST_WORK_REPORT.md` 記載 HEAD `36f7a1b6b8d0cc454110efbb964f62888984af78`；實際分支之後還有人工 log commit `4ac71a81c9ac0b48f894e3c78ce050e9d813740f`，以及四個連續 source commits：`46e69c5909012da99d7ffab553086d049e7ecc99`（current normals／bounds rebuild）、`116f69dbab2fffdc6d28bd9ee50a3bc995fad52a`（公開 geometry API）、`98ed38d668ecac887317f64b6775e434f2f6e4f0`（ordinary／rise strain 與 derived-data transaction）、`6b1437374a6f9e27167abc981e61567e323dbc7f`（公開 stocking derived-data API）。這些提交均已存在於本分支，但舊 report／status／plan 尚未記載；已逐一讀取 commit diff 及 parent chain。`native-d3d11-foundation` 僅作參照，本輪沒有從該分支複製程式碼。
+- **本輪 source 修正：**`SilkStockingMesh` 新增 immutable `rest_bounds_center/rest_bounds_radius`；builder 初始化、geometry empty validation、scene empty／validation、solver input validation 均同步更新。普通與 rise release park 在還原 positions／normals、清零 stretch 時，也同步將 current bounds 還原至 rest bounds。這修正了 derived-data 已更新 bounds、但 park 未還原 bounds 的 lifecycle mismatch。
+- **本輪 regression source：**`tests/math_test.c` 新增 ordinary／rise strain、current normals／U seam、joined rise-copy normal／stretch equality、current bounds containment、NaN input failure atomicity，以及普通／rise park bounds restore assertions；stocking mesh builder 另測 rest bounds 初始化與 failure-empty state。所有新 assertions 尚未執行。
+- **遞迴影響檢查：**已檢查 `geometry.h/c`、`scene.h/c`、`stocking.h/c`、`renderer_pick.c/h`、`renderer.c/h`、`main.c`、`win32_app.c`、`app.h` 與 `tests/math_test.c` 的 `SilkStockingMesh` consumers／field access。空 owner、builder／destroy、scene validation、solver validation、release park 及 regression fixture 均已更新；renderer／picker 只讀 mesh pointers，app/main 無 positional struct initializer，未發現 external ABI boundary。未修改 HLSL、Makefile、build scripts、main loop、renderer implementation 或使用者人工 logs。
+- **文件已同步：**`IMPLEMENT_PLAN.md` Stage 2／3A／3B／4、post-substep flow 與 §13；`IMPLEMENT_DETAIL.md` §§4.6–4.8、4.11、8.2.3／8.2.5／8.2.6；`SILK_REF.md` §12.2 native code quick index。此檔與 `LAST_WORK_REPORT.md` 記錄最新恢復狀態。
+- **驗證邊界：**最新人工 `tests/compile.log` 記錄 Debug／Release 各 2,821,477 assertions、35,719／35,719 skirt samples hit、0 misses、70-ray bucket／exhaustive cross-check PASS；它來自 commit `4ac71a8`，早於 derived-data implementation commits 與本輪新增 tests。最新人工 `tests/debug.log` 記錄 D3D11 FL 11_1、345 frames、正常 shutdown；同樣早於本輪 source。GitHub push workflow run／commit status 查詢沒有結果。本環境沒有 MSYS2 UCRT64／Windows D3D11.1 runtime，因此未執行本輪 Debug／Release build、math_test 或實機 runtime；不能宣稱新增功能 PASS。
+- **當前缺口：**main fixed-step／contact-to-skirt same-substep 呼叫、post-substep derived-data call、pose/reflex、Win32 release settling lifecycle、dynamic stocking／skirt renderer upload、hem-facing regeneration、正式 materials／transparent hosiery／yarn shadow 均未完成；目前仍沒有可見 hosiery deformation。本輪沒有索取或分析實機圖片。
+- **恢復順序：**先於目標 UCRT64 執行 Debug／Release build 與 `math_test`；依結果修正，再把 fixed-step transaction 接進 main loop，並只在所有 substeps 後更新 derived data；接著處理 pose／release lifecycle 與 dynamic uploads／flush。`tests/compile.log`、`tests/debug.log` 仍由使用者人工維護。
