@@ -15,26 +15,42 @@ static void silk_win32_end_camera_gesture(HWND window, SilkApp *app, int release
 		ReleaseCapture();
 }
 
-static void silk_win32_end_stocking_interaction(HWND window, SilkApp *app, int release_capture)
+static void silk_win32_end_stocking_interaction(
+	HWND window,
+	SilkApp *app,
+	int release_capture,
+	int preserve_for_settling)
 {
+	SilkStockingDrag *drag;
+
 	if (app == NULL)
 		return;
 
-	if (app->stocking_interaction.drag.initialized)
+	drag = &app->stocking_interaction.drag;
+	if (preserve_for_settling && drag->initialized == 1)
 	{
-		SILK_DEBUG_LOG(
-			"stocking drag input ended: raw_delta=%.7g tension=%.7g target=(%.7g,%.7g,%.7g); solver not connected.\n",
-			(double)app->stocking_interaction.drag.raw_delta_length,
-			(double)app->stocking_interaction.drag.raw_tension,
-			(double)app->stocking_interaction.drag.target_body_local.x,
-			(double)app->stocking_interaction.drag.target_body_local.y,
-			(double)app->stocking_interaction.drag.target_body_local.z);
+		if (drag->held == 1)
+		{
+			SILK_DEBUG_LOG(
+				"stocking drag released: raw_delta=%.7g tension=%.7g target=(%.7g,%.7g,%.7g); CPU patch retained for release settling.\n",
+				(double)drag->raw_delta_length,
+				(double)drag->raw_tension,
+				(double)drag->target_body_local.x,
+				(double)drag->target_body_local.y,
+				(double)drag->target_body_local.z);
+			if (!silk_stocking_end_drag(drag))
+				silk_debug_report_failure("silk_stocking_end_drag(pointer release)", E_FAIL, ERROR_SUCCESS);
+		}
+		SetCursor(LoadCursorW(NULL, IDC_ARROW));
+	}
+	else
+	{
+		silk_stocking_destroy_patch(&app->stocking_interaction.leg_patch);
+		silk_stocking_destroy_rise_patch(&app->stocking_interaction.rise_patch);
+		ZeroMemory(&app->stocking_interaction, sizeof(app->stocking_interaction));
+		SetCursor(LoadCursorW(NULL, IDC_ARROW));
 	}
 
-	silk_stocking_destroy_patch(&app->stocking_interaction.leg_patch);
-	silk_stocking_destroy_rise_patch(&app->stocking_interaction.rise_patch);
-	ZeroMemory(&app->stocking_interaction, sizeof(app->stocking_interaction));
-	SetCursor(LoadCursorW(NULL, IDC_ARROW));
 	if (release_capture && window != NULL && GetCapture() == window)
 		ReleaseCapture();
 }
@@ -45,7 +61,7 @@ void silk_win32_cancel_pointer_interaction(HWND window, SilkApp *app)
 		return;
 
 	silk_win32_end_camera_gesture(window, app, 0);
-	silk_win32_end_stocking_interaction(window, app, 0);
+	silk_win32_end_stocking_interaction(window, app, 0, 1);
 	if (window != NULL && GetCapture() == window)
 		ReleaseCapture();
 }
@@ -198,7 +214,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 							&app->stocking_interaction.drag))
 					{
 						silk_debug_report_failure("silk_stocking_begin_drag", E_FAIL, ERROR_SUCCESS);
-						silk_win32_end_stocking_interaction(window, app, 0);
+						silk_win32_end_stocking_interaction(window, app, 0, 0);
 						return 0;
 					}
 					app->pointer_x = pointer_x;
@@ -209,7 +225,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 					{
 						silk_debug_report_failure(
 							"SetCapture(stocking patch selection)", E_FAIL, GetLastError());
-						silk_win32_end_stocking_interaction(window, app, 0);
+						silk_win32_end_stocking_interaction(window, app, 0, 0);
 						return 0;
 					}
 					SetCursor(LoadCursorW(NULL, IDC_HAND));
@@ -217,7 +233,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 						SILK_STOCKING_INTERACTION_LEG_PATCH)
 					{
 						SILK_DEBUG_LOG(
-							"stocking leg patch selected: side=%d nodes=%zu neighbors=%zu; drag target is active; dynamic solver is not connected.\n",
+							"stocking leg patch selected: side=%d nodes=%zu neighbors=%zu; CPU reference solver and dynamic diagnostic upload are active.\n",
 							app->stocking_interaction.leg_patch.side,
 							app->stocking_interaction.leg_patch.node_count,
 							app->stocking_interaction.leg_patch.neighbor_count);
@@ -225,7 +241,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 					else
 					{
 						SILK_DEBUG_LOG(
-							"stocking rise patch selected: nodes=%zu copies=%zu neighbors=%zu; drag target is active; dynamic solver is not connected.\n",
+							"stocking rise patch selected: nodes=%zu copies=%zu neighbors=%zu; CPU reference solver and dynamic diagnostic upload are active.\n",
 							app->stocking_interaction.rise_patch.node_count,
 							app->stocking_interaction.rise_patch.copy_count,
 							app->stocking_interaction.rise_patch.neighbor_count);
@@ -256,6 +272,13 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 			{
 				int client_width;
 				int client_height;
+
+				if (!app->stocking_interaction.drag.held)
+				{
+					SetCursor(LoadCursorW(NULL, IDC_ARROW));
+					return 0;
+				}
+
 				app->pointer_x = GET_X_LPARAM(lparam);
 				app->pointer_y = GET_Y_LPARAM(lparam);
 				SetCursor(LoadCursorW(NULL, IDC_HAND));
@@ -348,7 +371,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 		case WM_LBUTTONUP:
 			if (app != NULL &&
 				app->stocking_interaction.kind != SILK_STOCKING_INTERACTION_NONE)
-				silk_win32_end_stocking_interaction(window, app, 1);
+				silk_win32_end_stocking_interaction(window, app, 1, 1);
 			else if (app != NULL && app->camera_gesture == SILK_CAMERA_GESTURE_ROTATE)
 				silk_win32_end_camera_gesture(window, app, 1);
 			return 0;
@@ -390,7 +413,9 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 			{
 				if (app->stocking_interaction.kind != SILK_STOCKING_INTERACTION_NONE)
 				{
-					SetCursor(LoadCursorW(NULL, IDC_HAND));
+					SetCursor(LoadCursorW(
+						NULL,
+						app->stocking_interaction.drag.held ? IDC_HAND : IDC_ARROW));
 					return TRUE;
 				}
 				if (app->camera_gesture != SILK_CAMERA_GESTURE_NONE)
