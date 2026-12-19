@@ -168,6 +168,19 @@ int silk_stocking_step_cpu_reference(
 	float delta_seconds);
 
 /* Release the pointer target while retaining patch state for CPU settling. */
+
+/*
+ * Recompute active-patch stretch, current chart normals/seams, joined rise
+ * normals and current bounds after all fixed substeps. All mesh outputs are
+ * staged and committed together; no active patch is a successful no-op.
+ */
+int silk_stocking_update_derived_data(
+	const SilkStockingPatch *leg_patch,
+	const SilkStockingRisePatch *rise_patch,
+	const SilkStockingDrag *drag,
+	SilkStockingMesh meshes[2],
+	const SilkRiseStitchGraph *rise_graph);
+
 int silk_stocking_end_drag(SilkStockingDrag *drag);
 
 #endif
