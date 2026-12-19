@@ -1,21 +1,55 @@
-[     0.000 ms][thread=13504] debug output: inherited stderr redirect detected; skipping console attach to preserve it.
-[14698915.953 ms][thread=13504] debug output: preserving the inherited stderr redirection; fallback tests/debug.log is not opened.
-[14702531.982 ms][thread=13504] CPU scene geometry built and validated; renderer will upload the immutable rest meshes.
-[14702581.520 ms][thread=13504] D3D11 threading caps: DriverConcurrentCreates=1 DriverCommandLists=0; immediate context remains renderer-thread owned.
-[14702581.638 ms][thread=13504] D3D device ready: Feature Level 11_1, R8G8B8A8_UNORM render target support=0x33fef3f3.
-[14702586.161 ms][thread=13504] shader CSO resolved path: E:\coding\D3D\silk\dist\shader\solid_vs.cso
-[14702586.346 ms][thread=13504] shader CSO resolved path: E:\coding\D3D\silk\dist\shader\solid_ps.cso
-[14702589.264 ms][thread=13504] Loaded build-time solid diagnostic VS/PS CSOs and created static opaque geometry pipeline. This is not the final HTML material renderer.
-[14702612.036 ms][thread=13504] Uploaded 11 immutable CPU rest meshes into the solid diagnostic renderer.
-[14772888.545 ms][thread=13504] window close requested; leaving HWND alive until renderer cleanup.
-[14772888.707 ms][thread=13504] main loop observed shutdown request.
-[14772888.822 ms][thread=13504] shutdown: renderer cleanup begin.
-[14772903.348 ms][thread=13504] shutdown: renderer cleanup complete.
-[14772903.463 ms][thread=13504] shutdown: CPU scene cleanup begin.
-[14772906.042 ms][thread=13504] shutdown: CPU scene cleanup complete.
-[14772913.005 ms][thread=13504] window destroyed; posting WM_QUIT.
-[14772953.181 ms][thread=13504] shutdown: writing diagnostic summary.
-[14772953.423 ms][thread=13504] shutdown summary: frames=4197, cpu_metrics=2
-[14772953.730 ms][thread=13504] [PERF][CPU] app.message_pump n=4198 avg=0.2035 ms min=0.0018 ms max=92.5694 ms total=854.0899 ms
-[14772953.789 ms][thread=13504] [PERF][CPU] renderer.static_geometry n=4197 avg=16.5204 ms min=0.1843 ms max=93.0191 ms total=69336.0824 ms
-[14772953.820 ms][thread=13504] ----- debug session ended -----
+[     0.000 ms][thread=1592] debug output: inherited stderr redirect detected; skipping console attach to preserve it.
+[21948938.745 ms][thread=1592] debug output: preserving the inherited stderr redirection; fallback tests/debug.log is not opened.
+[21952455.936 ms][thread=1592] CPU scene geometry built and validated; renderer will upload the immutable rest meshes.
+[21952514.547 ms][thread=1592] D3D11 threading caps: DriverConcurrentCreates=1 DriverCommandLists=0; immediate context remains renderer-thread owned.
+[21952514.607 ms][thread=1592] D3D device ready: Feature Level 11_1, R8G8B8A8_UNORM render target support=0x33fef3f3.
+[21952520.007 ms][thread=1592] shader CSO resolved path: E:\coding\D3D\silk\dist\shader\solid_vs.cso
+[21952520.228 ms][thread=1592] shader CSO resolved path: E:\coding\D3D\silk\dist\shader\solid_ps.cso
+[21952523.318 ms][thread=1592] Loaded build-time solid diagnostic VS/PS CSOs and created static opaque geometry pipeline. This is not the final HTML material renderer.
+[21952547.403 ms][thread=1592] Uploaded 11 immutable CPU rest meshes into the solid diagnostic renderer.
+[21953623.066 ms][thread=1592] stocking leg patch selected: side=1 nodes=2993 neighbors=11722; drag target is active; dynamic solver is not connected.
+[21954197.457 ms][thread=1592] stocking drag input ended: raw_delta=0.6234507 tension=0.6791402 target=(0.5764,-0.2338746,0.3737243); solver not connected.
+[21954773.249 ms][thread=1592] stocking leg patch selected: side=1 nodes=3036 neighbors=11892; drag target is active; dynamic solver is not connected.
+[21956047.354 ms][thread=1592] stocking drag input ended: raw_delta=0.6557329 tension=0.7143059 target=(0.5324,-0.3788832,0.3935761); solver not connected.
+[21958655.201 ms][thread=1592] stocking leg patch selected: side=1 nodes=2955 neighbors=11570; drag target is active; dynamic solver is not connected.
+[21959147.066 ms][thread=1592] stocking drag input ended: raw_delta=0.3673407 tension=0.4001533 target=(0.2068,-0.301331,0.2284089); solver not connected.
+[21961439.332 ms][thread=1592] stocking leg patch selected: side=1 nodes=3166 neighbors=12406; drag target is active; dynamic solver is not connected.
+[21961997.151 ms][thread=1592] stocking drag input ended: raw_delta=1.171301 tension=1.275927 target=(0.8736441,-0.2606236,0.4296526); solver not connected.
+[22003455.624 ms][thread=1592] stocking leg patch selected: side=1 nodes=3326 neighbors=13038; drag target is active; dynamic solver is not connected.
+[22004063.736 ms][thread=1592] stocking drag input ended: raw_delta=0.7856186 tension=0.8557937 target=(0.5806303,-0.5280232,0.4175076); solver not connected.
+[22015705.324 ms][thread=1592] stocking leg patch selected: side=1 nodes=3631 neighbors=14242; drag target is active; dynamic solver is not connected.
+[22016296.812 ms][thread=1592] stocking drag input ended: raw_delta=0.7594175 tension=0.8272523 target=(0.6313795,-0.5810108,0.1164364); solver not connected.
+[22016588.813 ms][thread=1592] stocking leg patch selected: side=1 nodes=3178 neighbors=12452; drag target is active; dynamic solver is not connected.
+[22016997.384 ms][thread=1592] stocking drag input ended: raw_delta=1.10233 tension=1.200795 target=(0.9296507,-0.3842302,-0.06242337); solver not connected.
+[22017323.133 ms][thread=1592] stocking leg patch selected: side=1 nodes=3229 neighbors=12652; drag target is active; dynamic solver is not connected.
+[22017630.635 ms][thread=1592] stocking drag input ended: raw_delta=1.12175 tension=1.22195 target=(0.9571393,-0.3054937,-0.07961135); solver not connected.
+[22018654.660 ms][thread=1592] stocking leg patch selected: side=1 nodes=3334 neighbors=13070; drag target is active; dynamic solver is not connected.
+[22021846.738 ms][thread=1592] stocking drag input ended: raw_delta=0.1404739 tension=0.1530217 target=(0.1390262,-0.09331726,0.03043028); solver not connected.
+[22022538.256 ms][thread=1592] stocking leg patch selected: side=1 nodes=3158 neighbors=12374; drag target is active; dynamic solver is not connected.
+[22027713.317 ms][thread=1592] stocking drag input ended: raw_delta=0.2879134 tension=0.3136311 target=(0.3044188,-0.1473552,0.03081525); solver not connected.
+[22028655.677 ms][thread=1592] stocking leg patch selected: side=1 nodes=3360 neighbors=13172; drag target is active; dynamic solver is not connected.
+[22030063.405 ms][thread=1592] stocking drag input ended: raw_delta=0.133499 tension=0.1454238 target=(0.1417515,-0.07506423,0.02398447); solver not connected.
+[22030438.383 ms][thread=1592] stocking leg patch selected: side=1 nodes=3105 neighbors=12164; drag target is active; dynamic solver is not connected.
+[22032364.047 ms][thread=1592] stocking drag input ended: raw_delta=0.2110993 tension=0.2299556 target=(0.2033767,-0.1421642,0.03968713); solver not connected.
+[22086005.083 ms][thread=1592] stocking leg patch selected: side=1 nodes=3126 neighbors=12248; drag target is active; dynamic solver is not connected.
+[22092446.225 ms][thread=1592] stocking drag input ended: raw_delta=0.4278686 tension=0.4660878 target=(0.3942737,-0.2999349,0.07210515); solver not connected.
+[22094381.638 ms][thread=1592] stocking leg patch selected: side=1 nodes=3359 neighbors=13168; drag target is active; dynamic solver is not connected.
+[22096746.536 ms][thread=1592] stocking drag input ended: raw_delta=0.3962072 tension=0.4315983 target=(0.4352228,-0.159402,0.0252573); solver not connected.
+[22110287.639 ms][thread=1592] stocking leg patch selected: side=1 nodes=3032 neighbors=11876; drag target is active; dynamic solver is not connected.
+[22115695.484 ms][thread=1592] stocking drag input ended: raw_delta=0.3909747 tension=0.4258984 target=(0.3952979,-0.2269741,0.04621149); solver not connected.
+[22178901.484 ms][thread=1592] stocking leg patch selected: side=1 nodes=3009 neighbors=11784; drag target is active; dynamic solver is not connected.
+[22181995.458 ms][thread=1592] stocking drag input ended: raw_delta=0.4464185 tension=0.4862947 target=(0.4250677,-0.2956076,0.06611306); solver not connected.
+[22182510.324 ms][thread=1592] stocking leg patch selected: side=1 nodes=3010 neighbors=11788; drag target is active; dynamic solver is not connected.
+[22185678.540 ms][thread=1592] stocking drag input ended: raw_delta=0.4194507 tension=0.4569179 target=(0.3640715,-0.3182756,0.08462141); solver not connected.
+[22279044.913 ms][thread=1592] window close requested; leaving HWND alive until renderer cleanup.
+[22279045.044 ms][thread=1592] main loop observed shutdown request.
+[22279045.083 ms][thread=1592] shutdown: renderer cleanup begin.
+[22279064.139 ms][thread=1592] shutdown: renderer cleanup complete.
+[22279064.203 ms][thread=1592] shutdown: CPU scene cleanup begin.
+[22279065.987 ms][thread=1592] shutdown: CPU scene cleanup complete.
+[22279077.617 ms][thread=1592] window destroyed; posting WM_QUIT.
+[22279118.231 ms][thread=1592] shutdown: writing diagnostic summary.
+[22279118.355 ms][thread=1592] shutdown summary: frames=19550, cpu_metrics=2
+[22279118.407 ms][thread=1592] [PERF][CPU] app.message_pump n=19551 avg=0.2305 ms min=0.0015 ms max=337.9810 ms total=4506.5886 ms
+[22279119.030 ms][thread=1592] [PERF][CPU] renderer.static_geometry n=19550 avg=16.4646 ms min=0.1198 ms max=144.0158 ms total=321883.3859 ms
+[22279119.214 ms][thread=1592] ----- debug session ended -----
