@@ -193,6 +193,79 @@ static int silk_test_camera_zoom_anchor(void)
 	return 1;
 }
 
+static int silk_test_renderer_pick_region_classification(void)
+{
+	SilkRendererPick pick = {0};
+	static const SilkRendererPickSurface skirt_surfaces[] =
+	{
+		SILK_RENDERER_PICK_SURFACE_SKIRT,
+		SILK_RENDERER_PICK_SURFACE_WAISTBAND,
+		SILK_RENDERER_PICK_SURFACE_HEM_FACING
+	};
+	static const SilkRendererPickSurface other_surfaces[] =
+	{
+		SILK_RENDERER_PICK_SURFACE_TORSO_YOKE,
+		SILK_RENDERER_PICK_SURFACE_TORSO_ABDOMEN,
+		SILK_RENDERER_PICK_SURFACE_LEG_SKIN_LEFT,
+		SILK_RENDERER_PICK_SURFACE_LEG_SKIN_RIGHT,
+		SILK_RENDERER_PICK_SURFACE_PELVIC_SADDLE,
+		SILK_RENDERER_PICK_SURFACE_BRIEFS
+	};
+	size_t surface_index;
+
+	SILK_TEST_CHECK(silk_renderer_pick_classify_region(NULL) ==
+		SILK_RENDERER_PICK_REGION_INVALID);
+
+	pick.disposition = SILK_RENDERER_PICK_DISPOSITION_NONE;
+	pick.surface = SILK_RENDERER_PICK_SURFACE_NONE;
+	SILK_TEST_CHECK(silk_renderer_pick_classify_region(&pick) ==
+		SILK_RENDERER_PICK_REGION_BACKGROUND);
+
+	pick.disposition = SILK_RENDERER_PICK_DISPOSITION_STOCKING;
+	pick.surface = SILK_RENDERER_PICK_SURFACE_STOCKING_LEFT;
+	SILK_TEST_CHECK(silk_renderer_pick_classify_region(&pick) ==
+		SILK_RENDERER_PICK_REGION_STOCKING);
+	pick.surface = SILK_RENDERER_PICK_SURFACE_STOCKING_RIGHT;
+	SILK_TEST_CHECK(silk_renderer_pick_classify_region(&pick) ==
+		SILK_RENDERER_PICK_REGION_STOCKING);
+
+	pick.disposition = SILK_RENDERER_PICK_DISPOSITION_BLOCKED;
+	for (surface_index = 0u;
+		surface_index < sizeof(skirt_surfaces) / sizeof(skirt_surfaces[0]);
+		++surface_index)
+	{
+		pick.surface = skirt_surfaces[surface_index];
+		SILK_TEST_CHECK(silk_renderer_pick_classify_region(&pick) ==
+			SILK_RENDERER_PICK_REGION_SKIRT);
+	}
+	for (surface_index = 0u;
+		surface_index < sizeof(other_surfaces) / sizeof(other_surfaces[0]);
+		++surface_index)
+	{
+		pick.surface = other_surfaces[surface_index];
+		SILK_TEST_CHECK(silk_renderer_pick_classify_region(&pick) ==
+			SILK_RENDERER_PICK_REGION_OTHER);
+	}
+
+	pick.disposition = SILK_RENDERER_PICK_DISPOSITION_NONE;
+	pick.surface = SILK_RENDERER_PICK_SURFACE_BRIEFS;
+	SILK_TEST_CHECK(silk_renderer_pick_classify_region(&pick) ==
+		SILK_RENDERER_PICK_REGION_INVALID);
+	pick.disposition = SILK_RENDERER_PICK_DISPOSITION_STOCKING;
+	pick.surface = SILK_RENDERER_PICK_SURFACE_SKIRT;
+	SILK_TEST_CHECK(silk_renderer_pick_classify_region(&pick) ==
+		SILK_RENDERER_PICK_REGION_INVALID);
+	pick.disposition = SILK_RENDERER_PICK_DISPOSITION_BLOCKED;
+	pick.surface = SILK_RENDERER_PICK_SURFACE_STOCKING_LEFT;
+	SILK_TEST_CHECK(silk_renderer_pick_classify_region(&pick) ==
+		SILK_RENDERER_PICK_REGION_INVALID);
+	pick.surface = (SilkRendererPickSurface)999;
+	SILK_TEST_CHECK(silk_renderer_pick_classify_region(&pick) ==
+		SILK_RENDERER_PICK_REGION_INVALID);
+	return 1;
+}
+
+
 static int silk_test_renderer_pick_nearest_surface(void)
 {
 	SilkSceneGeometry scene = {0};
@@ -259,6 +332,7 @@ static int silk_test_renderer_pick_nearest_surface(void)
 		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
 	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_BLOCKED);
 	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_BRIEFS);
+	SILK_TEST_CHECK(silk_renderer_pick_classify_region(&pick) == SILK_RENDERER_PICK_REGION_OTHER);
 	SILK_TEST_CHECK(pick.triangle_index == 0u);
 	SILK_TEST_CHECK(pick.vertex_indices[0] == 0u &&
 		pick.vertex_indices[1] == 1u && pick.vertex_indices[2] == 2u);
@@ -277,6 +351,7 @@ static int silk_test_renderer_pick_nearest_surface(void)
 		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
 	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_STOCKING);
 	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_STOCKING_LEFT);
+	SILK_TEST_CHECK(silk_renderer_pick_classify_region(&pick) == SILK_RENDERER_PICK_REGION_STOCKING);
 	SILK_TEST_CHECK(pick.ray_distance > 1.9f && pick.ray_distance < 2.1f);
 	SILK_TEST_CHECK(pick.normal.z > 0.99f);
 
@@ -307,6 +382,7 @@ static int silk_test_renderer_pick_nearest_surface(void)
 		&scene, &camera, 1279.0f, 450.0f, 1280.0f, 900.0f, &pick));
 	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_NONE);
 	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_NONE);
+	SILK_TEST_CHECK(silk_renderer_pick_classify_region(&pick) == SILK_RENDERER_PICK_REGION_BACKGROUND);
 	scene.briefs = (SilkGeometryMesh){0};
 	scene.stockings[0] = (SilkStockingMesh){0};
 	SILK_TEST_CHECK(silk_renderer_pick_surface(
@@ -340,6 +416,7 @@ static int silk_test_renderer_pick_nearest_surface(void)
 		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
 	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_BLOCKED);
 	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_SKIRT);
+	SILK_TEST_CHECK(silk_renderer_pick_classify_region(&pick) == SILK_RENDERER_PICK_REGION_SKIRT);
 	SILK_TEST_CHECK(pick.ray_distance > 0.9f && pick.ray_distance < 1.1f);
 	for (i = 0u; i < 3u; ++i)
 		blocker_positions[i].z = 4.0f;
@@ -7042,6 +7119,7 @@ int main(void)
 		!silk_test_camera_zoom_anchor() ||
 		!silk_test_camera_pan_and_orthographic_mvp() ||
 		!silk_test_renderer_pick_nearest_surface() ||
+		!silk_test_renderer_pick_region_classification() ||
 		!silk_test_renderer_pointer_ray_plane() ||
 		!silk_test_stocking_drag_target() ||
 		!silk_test_geometry_curve_linear_columns() ||

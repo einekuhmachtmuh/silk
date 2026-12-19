@@ -30,6 +30,16 @@ typedef enum SilkRendererPickSurface
 	SILK_RENDERER_PICK_SURFACE_HEM_FACING
 } SilkRendererPickSurface;
 
+/* Input-facing region derived from the nearest-hit disposition/surface pair. */
+typedef enum SilkRendererPickRegion
+{
+	SILK_RENDERER_PICK_REGION_INVALID = 0,
+	SILK_RENDERER_PICK_REGION_BACKGROUND,
+	SILK_RENDERER_PICK_REGION_STOCKING,
+	SILK_RENDERER_PICK_REGION_SKIRT,
+	SILK_RENDERER_PICK_REGION_OTHER
+} SilkRendererPickRegion;
+
 /* Shared orthographic pointer ray; doubles preserve ray/plane precision. */
 typedef struct SilkRendererRay
 {
@@ -81,5 +91,8 @@ int silk_renderer_pick_surface(
 	float viewport_width_pixels,
 	float viewport_height_pixels,
 	SilkRendererPick *result);
+
+/* Invalid or inconsistent disposition/surface pairs fail closed as INVALID. */
+SilkRendererPickRegion silk_renderer_pick_classify_region(const SilkRendererPick *pick);
 
 #endif

@@ -163,6 +163,10 @@ void silk_win32_cancel_pointer_interaction(HWND window, SilkApp *app)
 	if (silk_win32_stocking_drag_is_held(app))
 		silk_win32_end_stocking_interaction(window, app, 0, 1);
 
+	/* Cancellation always leaves no left owner or camera movement active. */
+	app->left_button_state = SILK_LEFT_BUTTON_STATE_NONE;
+	app->camera_gesture = SILK_CAMERA_GESTURE_NONE;
+
 	if (window != NULL && GetCapture() == window)
 		ReleaseCapture();
 }
@@ -240,6 +244,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 				const int release_settling =
 					silk_win32_stocking_release_is_settling(app);
 				SilkRendererPick pick = {0};
+				SilkRendererPickRegion pick_region;
 				const int pointer_x = GET_X_LPARAM(lparam);
 				const int pointer_y = GET_Y_LPARAM(lparam);
 				int client_width;
@@ -277,18 +282,41 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 					return 0;
 				}
 
-				if (pick.disposition == SILK_RENDERER_PICK_DISPOSITION_BLOCKED)
+				pick_region = silk_renderer_pick_classify_region(&pick);
+
+				if (pick_region == SILK_RENDERER_PICK_REGION_SKIRT)
 				{
+					/* Native skirt dragging is not implemented; do not orbit or enter the hosiery solver. */
 					SILK_DEBUG_LOG(
-						"left pointer locked on blocked surface=%u triangle=%llu distance=%.9g settling=%d; no re-pick before button-up.\n",
+						"left pointer locked on skirt surface=%u triangle=%llu; skirt drag is not implemented, press consumed until button-up.\n",
 						(unsigned int)pick.surface,
-						(unsigned long long)pick.triangle_index,
-						(double)pick.ray_distance,
-						release_settling);
+						(unsigned long long)pick.triangle_index);
 					return 0;
 				}
 
-				if (pick.disposition == SILK_RENDERER_PICK_DISPOSITION_STOCKING)
+				if (pick_region == SILK_RENDERER_PICK_REGION_BACKGROUND ||
+					pick_region == SILK_RENDERER_PICK_REGION_OTHER)
+				{
+					app->left_button_state = SILK_LEFT_BUTTON_STATE_CAMERA_ORBIT;
+					app->camera_gesture = SILK_CAMERA_GESTURE_ROTATE;
+					SetCursor(LoadCursorW(NULL, IDC_SIZEALL));
+					SILK_DEBUG_LOG(
+						"left pointer classified outside hosiery/skirt region=%u surface=%u; camera orbit owner locked until button-up.\n",
+						(unsigned int)pick_region,
+						(unsigned int)pick.surface);
+					return 0;
+				}
+
+				if (pick_region != SILK_RENDERER_PICK_REGION_STOCKING)
+				{
+					SILK_DEBUG_LOG(
+						"left pointer hit classification invalid (disposition=%u surface=%u); press remains consumed until button-up.\n",
+						(unsigned int)pick.disposition,
+						(unsigned int)pick.surface);
+					return 0;
+				}
+
+				if (pick_region == SILK_RENDERER_PICK_REGION_STOCKING)
 				{
 					size_t chart_index;
 					int patch_built = 0;
@@ -384,17 +412,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 					return 0;
 				}
 
-				if (pick.disposition == SILK_RENDERER_PICK_DISPOSITION_NONE)
-				{
-					app->left_button_state = SILK_LEFT_BUTTON_STATE_CAMERA_ORBIT;
-					app->camera_gesture = SILK_CAMERA_GESTURE_ROTATE;
-					SetCursor(LoadCursorW(NULL, IDC_SIZEALL));
-					return 0;
-				}
-
-				SILK_DEBUG_LOG(
-					"left pointer has unsupported pick disposition=%u surface=%u; left press remains consumed until button-up.\n",
-					(unsigned int)pick.disposition, (unsigned int)pick.surface);
+				SILK_DEBUG_LOG("left stocking region dispatch unexpectedly fell through; press remains consumed.\n");
 				return 0;
 			}
 
