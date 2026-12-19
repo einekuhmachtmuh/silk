@@ -439,6 +439,18 @@ int silk_geometry_build_stocking_mesh(
 void silk_geometry_destroy_stocking_mesh(SilkStockingMesh *mesh);
 
 /*
+ * Rebuild current chart normals (including U/saddle seams) and the enclosing
+ * bounds from a candidate position array. Output arrays are unchanged on
+ * failure; the caller controls when the staged data becomes authoritative.
+ */
+int silk_geometry_rebuild_stocking_derived_data(
+	const SilkStockingMesh *mesh,
+	const SilkVec3 *positions,
+	SilkVec3 *normals,
+	SilkVec3 *bounds_center,
+	float *bounds_radius);
+
+/*
  * Build source-quantized cross-chart rise identities and CSR topology.
  * chart_index 0 is the side=-1 mesh; chart_index 1 is side=+1.
  * Missing rise_ids entries use SILK_GEOMETRY_INVALID_RISE_ID. Node ranges
