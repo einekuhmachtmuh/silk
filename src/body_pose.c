@@ -570,6 +570,7 @@ int silk_body_pose_apply(
 			state->stage_stocking_rest_wale[chart_index];
 		const size_t vertex_count = state->vertex_count[chart_index];
 		const size_t byte_count = vertex_count * sizeof(SilkVec3);
+		const float target_amount = state->target_pose_amount[chart_index];
 
 		if (!chart_changed[chart_index])
 		{
