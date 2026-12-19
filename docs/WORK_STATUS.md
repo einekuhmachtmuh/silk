@@ -13,11 +13,11 @@
 
 ## 目前尚未完成
 
-- current positions／normals 尚未由 stocking solver 寫入；目前與 rest state 相同。picker 已切換讀取 current arrays，但 renderer 仍繪製 static rest meshes，故尚無 visible hosiery deformation。
-- CPU stocking solver、solver-driven rise-copy positions／normals 與每步同步、radial collision、ordinary face correction、strain、release settling、pose/reflex 與 fixed-step contact producer 尚未實作。
+- silk_stocking_step_cpu_reference 已有 integration-only 90 Hz CPU slice，可更新 ordinary／rise current positions、one-sided rest-normal constraint、ordinary U seam 與 rise canonical copies；release 約 0.98 s 後 park 至 rest。此 API 目前只在 regression source 中呼叫，尚未接入 Win32／main fixed-step loop。
+- Radial／peer collision、ordinary face correction、contact deposit、strain、current normals／bounds refresh、pose/reflex、dynamic renderer upload 與 skirt fixed-step coupling 尚未完成；renderer 仍繪製 static rest meshes，故尚無 visible hosiery deformation。
 - dynamic renderer upload、current bounds／BVH/refit、stocking contact deposition、同一 fixed substep 的 skirt coupling、dynamic skirt render flush／hem-facing regeneration 未接通。
 - 正式 HTML-faithful skin／hosiery／skirt material、textures、transparent hosiery blend、far／near leg ordering、per-leg back/front passes 與 intact-yarn shadow 未完成。
-- 目前可用的 compile/debug logs 不涵蓋本次 current-state buffer／picker 修改；這一輪 source 與新增 tests 必須重新 build。
+- 目前 compile/debug logs 是使用者最後一次人工 UCRT64／runtime baseline，assertion count 已更新為 2,805,347；它們不涵蓋本輪新增 CPU integration source／tests，必須重新 build／執行後才能宣稱該 slice PASS。
 
 ## 材料研究決策
 
@@ -30,10 +30,10 @@
 
 ## 後續工作順序
 
-1. 在目標 MSYS2 UCRT64 執行 ./scripts/build.sh debug 與 ./scripts/build.sh release；確認 current-state allocation、rise-copy normal sync、picker tests、既有 skirt gates、PE import audit，並以新結果更新人工 logs。
-2. 建立 CPU stocking reference solver；逐 fixed-step 核對 target spring、neighbor coupling、rest-normal restriction、own／peer radial projection 與 ordinary face correction。
-3. 加入 rise canonical-node position／chart-copy synchronization、current normals／bounds 更新及 release settling；再接 deformed-position picker 與 renderer 同步 upload。
-4. 依 IMPLEMENT_DETAIL §8.2 接 stocking contact producer → skirt simulation fixed-step transaction，再完成 pose/reflex 與 dynamic skirt render flush。
+1. 在目標 MSYS2 UCRT64 執行 ./scripts/build.sh debug 與 ./scripts/build.sh release；確認本輪 integration-only solver regressions、current-state ownership、existing geometry/skirt gates 與 PE import audit，並以實際新結果更新人工 logs。
+2. 在 CPU solver 中實作 own／peer radial projection、ordinary face five-sample correction 與 correction velocity reconciliation；以碰撞邊界 fixtures 驗證。
+3. 加入 contact deposit、strain、current normals／bounds 更新；確認 rise copy normals，並把 release／park API 接入 Win32 lifecycle。
+4. 在 main frame loop 接入 display clock／1/90 accumulator，再接同一 substep 的 stocking contact → skirt simulation transaction；之後才做 dynamic renderer upload、pose/reflex 與 dynamic skirt flush。
 5. 凍結 CPU correctness baseline 後才評估 BVH/refit、CPU parallelism 或 GPU simulation；shader 工作先讀 docs/D3D_11_1_OPT_GUIDE 並回查 Microsoft 官方文件。
 
 ## 不可變更的工作限制
@@ -57,3 +57,15 @@
 - **實機互動：**依使用者回報，Debug／Release 左鍵 hosiery hand cursor／release restore，以及非 hosiery move cursor／background pan 均 PASS；未提供圖片，也未由本輪 assistant 自行執行。
 - **Current-state slice：**rest 與 current buffers 分離；picker 已讀 current positions／normals；current state 尚無 solver writer，renderer 仍畫 rest geometry。需先通過 UCRT64 Debug／Release rebuild，才能確認本輪 source／tests。
 - **下一步：**先重建驗證，再實作 CPU stocking solver 與 rise-copy synchronization；不可將 input cursor／pan PASS 當成 cloth deformation PASS。
+
+
+## 2026-12-19 本輪 CPU integration slice
+
+- 本輪開始 HEAD：afbe17f739636cd4d389103c0361da304ea3a5b1；程式碼／regression source commits：ad378e40、f7ec6401、5646f0df、f78d6f8d、c21b6a78、af0d038c、a042aaa2（均在 native-d3d11-dev）。
+- src/stocking.h/.c：新增 drag solver state、silk_stocking_step_cpu_reference 與 silk_stocking_end_drag。範圍限於 ordinary／rise integration、one-sided rest-normal restriction、ordinary U seam／rise copy synchronization，以及 release park。
+- tests/math_test.c：新增 ordinary／rise step、rise copy equality、invalid dt rejection、release park／rest restore 的 regression source；已納入 silk_test_scene_geometry_owner。本輪未實際執行。
+- 最後人工測試 baseline（修改 solver source/tests 以前）：tests/compile.log 的 Debug／Release math_test 各通過 2,805,347 assertions；35,719／35,719 samples hit、0 misses，70-ray bucket／exhaustive cross-check 通過，minimum clearance 0.00567703593、maximum penetration 0、maximum hull underestimate 0。不得把此數字當成本輪新增 tests 的結果。
+- 最後人工 runtime baseline：tests/debug.log 記錄 Feature Level 11_1、701 frames、正常 shutdown；app.message_pump mean 1.0710 ms、renderer.static_geometry mean 15.6407 ms，均是局部 CPU timing scopes，不是 GPU time／完整 frame time／FPS。
+- GitHub push workflow run 與 commit status 查詢均無結果；本輪沒有 CI build。當前執行環境沒有 MSYS2 UCRT64／Windows D3D11.1 runtime，故無法替本輪程式碼完成目標平台 build。
+- 沒有索取或分析實機圖片；舊有 pointer cursor／pan PASS 仍僅為使用者先前回報，不是本輪 solver／visible deformation 驗收。
+- 下一步先在目標 UCRT64 執行 Debug／Release build；發現任何 compile/test failure 先修正，再進入 radial／face collision。
