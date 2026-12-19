@@ -1,4 +1,5 @@
 #include "geometry.h"
+#include "jobs.h"
 
 #include <float.h>
 #include <math.h>
@@ -1538,6 +1539,37 @@ static int silk_geometry_build_leg_collider(
 }
 
 
+typedef struct SilkGeometryLegColliderBuildContext
+{
+	const struct SilkProfileSet *profiles;
+	const SilkArchOffsetLookup *arch_offsets;
+	const SilkCurveView *leg_curve;
+	SilkLegColliders *result;
+} SilkGeometryLegColliderBuildContext;
+
+static int silk_geometry_build_leg_collider_range(
+	void *opaque,
+	size_t begin,
+	size_t end)
+{
+	static const int sides[2] = {-1, 1};
+	SilkGeometryLegColliderBuildContext *context =
+		(SilkGeometryLegColliderBuildContext *)opaque;
+	size_t side_index;
+
+	if (context == NULL || context->profiles == NULL ||
+		context->arch_offsets == NULL || context->leg_curve == NULL ||
+		context->result == NULL || end > 2u || begin > end)
+		return 0;
+
+	for (side_index = begin; side_index < end; ++side_index)
+		if (!silk_geometry_build_leg_collider(
+				context->profiles, context->arch_offsets, context->leg_curve,
+				sides[side_index], &context->result->legs[side_index]))
+			return 0;
+	return 1;
+}
+
 int silk_geometry_build_leg_colliders(
 	const struct SilkProfileSet *profiles,
 	const SilkArchOffsetLookup *arch_offsets,
@@ -1554,14 +1586,19 @@ int silk_geometry_build_leg_colliders(
 		return 0;
 	}
 
-	if (!silk_geometry_build_leg_collider(
-			profiles, arch_offsets, &leg_curve, -1, &temporary.legs[0]) ||
-		!silk_geometry_build_leg_collider(
-			profiles, arch_offsets, &leg_curve, 1, &temporary.legs[1]))
 	{
-		free(temporary.legs[0].rows);
-		free(temporary.legs[1].rows);
-		return 0;
+		SilkGeometryLegColliderBuildContext context;
+		context.profiles = profiles;
+		context.arch_offsets = arch_offsets;
+		context.leg_curve = &leg_curve;
+		context.result = &temporary;
+		if (!silk_jobs_parallel_for(
+				2u, 1u, silk_geometry_build_leg_collider_range, &context))
+		{
+			free(temporary.legs[0].rows);
+			free(temporary.legs[1].rows);
+			return 0;
+		}
 	}
 
 	temporary.initialized = 1;
