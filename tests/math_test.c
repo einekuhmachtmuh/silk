@@ -5446,6 +5446,9 @@ static int silk_test_measure_skirt_triangle_clearance(const SilkSceneGeometry *s
 		(double)measurement.maximum_underestimate_point.z,
 		silk_test_skirt_surface_name(measurement.maximum_underestimate_mesh),
 		measurement.maximum_underestimate_triangle);
+	SILK_TEST_CHECK(measurement.miss_count == 0u);
+	SILK_TEST_CHECK(measurement.minimum_clearance >= -1.0e-5);
+	SILK_TEST_CHECK(measurement.maximum_hull_underestimate <= 1.0e-5);
 	return 1;
 
 failure:
