@@ -1,6 +1,6 @@
 # Native D3D11 專案工作狀態
 
-更新日期：2026-12-18  
+更新日期：2026-12-19  
 目標 branch：native-d3d11-dev  
 行為基準：本 branch 的 silk.html；函式／數學索引：docs/SILK_REF.md。本檔保留目前實作與驗證狀態；完整規格及研究分別維護於 IMPLEMENT_PLAN、IMPLEMENT_DETAIL 與 HOSIERY_DENIER_AND_RENDERING。
 
@@ -15,12 +15,12 @@
 - **Ordinary leg-patch topology builder（本輪新增 source）：**`src/stocking.h`／`src/stocking.c` 提供 `silk_stocking_build_leg_patch`，驗證 picker triangle/barycentric/UV/position 後，依 SILK_REF §14.7.2 建立 static ordinary patch 的 node weights、seam-wrapped neighbors、saddle-cut exclusion、contact-face offsets 與 anchor float offset。patch arrays 自有、transactional build／destroy；僅接受 `0.02 <= y <= 2.72`；低端 ankle hit 忽略，高端 rise hit 被拒絕。此 builder 尚未由 Win32/app 呼叫，也不含 deformed positions、rise patch、drag plane 或 solver。
 - **最新人工 build log（本輪 renderer／seam regression 修改前）：**`tests/compile.log` 記錄 Debug／Release 各 2,705,143 assertions PASS、UCRT64 build、D3DCompile VS／PS SM5.0 CSO、package 與 PE import audit；正式 app 無 D3DCompiler／MSYS2／MinGW runtime imports，checker 不進 package。此 log 已包含 `foldDepth` normalization regression，但早於本輪 renderer draw-order 修正及新 seam tests，不能替目前 source 背書。
 - **最新人工 hardware log（本輪 renderer 修改前）：**`tests/debug.log` 記錄 D3D11 Feature Level 11_1、4,774 frames、兩項 CPU metrics 與正常 renderer／CPU scene shutdown。`renderer.static_geometry` mean 16.4862 ms 包含 draw submission／Present，是局部 CPU scope，不是 GPU time、完整 frame time 或 FPS。該 log 早於本輪 renderer draw-order 修改。
-- **裙腰／褲襪交界問題（2026-12-19 重新覆核，仍未解決）：**實際接口是 `SilkSkirtRestGeometry.render_mesh` row 36 與 `waistband_mesh` row 0。HTML 與 C 均直接以 skirt 最後一列建立 waistband row 0，因此兩者逐點相等是共享邊的 construction invariant，不是獨立的無穿透證明。前次 foldDepth normalization 數學正確，但 (v=1) 時 `pleating=0)、`drop=0)，對 waist edge 沒有作用；renderer 改為 skirt → hem-facing → waistband 雖符合 HTML opaque order，使用者回報畫面完全相同，不能當作根因修正。前次 577 seam-point／576 segment checks 的 hull clearance 只檢查離散 collision hull，沒有逐一比對原始 briefs／hosiery triangles。HTML 的 `dressHull` 與 native hull 都以離散 polar grid／bilinear interpolation 表示實際 triangle sections，局部低估仍未排除。2026-12-19 已將完整分析與下一步獨立 triangle-section test 記錄於 `docs/LAST_WORK_REPORT.md`；本次沒有提交未經證明的幾何位移，也沒有宣稱修復。依使用者回報，Debug／Release 畫面與前次相同；新 log／圖片未上傳，現有 branch logs 仍只覆蓋先前 source。**狀態維持未修復。**
+- **裙腰／褲襪交界問題（2026-12-19，仍未解決）：**實際接口是 `SilkSkirtRestGeometry.render_mesh` row 36 與 `waistband_mesh` row 0。HTML 與 C 均直接以 skirt 最後一列建立 waistband row 0，因此逐點相等只是共享邊的 construction invariant；foldDepth normalization 在 `v=1` 時 `pleating=0`、`drop=0`，對 cut edge 沒有作用；renderer 順序 skirt → hem-facing → waistband 雖符合 HTML opaque order，使用者回報畫面未變。前次 clearance 只查離散 polar collision hull，未直接查來源 triangles。**本輪已在 `tests/math_test.c` 加入獨立 radial triangle 診斷**：對 577 個 skirt seam vertices 及 576 個 seam segment midpoints（共 1,153 samples），沿水平徑向射線直接檢查 torso yoke／abdomen、briefs 與左右 hosiery 原始 indexed triangles；包含 two-sided Möller–Trumbore 及水平共面 triangle 的 x/z edge fallback。輸出 hits／misses、候選 triangles、最小 clearance、最大 penetration、hull underestimate、mesh／triangle index 與 seam column／segment fraction。另加入 ray hit／miss／parallel／coplanar fixtures。**這些 source changes 尚未在目標 UCRT64 build／run；沒有新數值或 assertion PASS，現有人工 logs 不覆蓋本輪修改。**使用者回報本輪畫面與前次相同；新截圖／log 未提交。未修改 skirt／hull geometry，狀態維持未修復。
 
 ## 目前尚未完成
 
 - **相機左鍵仍是診斷切片：**static rest-mesh nearest-hit 與 ordinary leg-patch topology builder 已實作，但 builder 尚未接至 Win32/app。仍無 deformed-position picking、BVH/refit、rise patch、drag plane／target、stocking dynamic solver、contact producer 或 release settling。
-- Wheel zoom 暫以通過 camera focus 的 view plane 錨定，這是 WORK_PROMPT 的專案覆寫，不是 HTML scene-hit anchor。相機六項實機操作已由使用者驗收 PASS，未來只維持相容；picker 仍是逐 triangle static rest-pose scan，尚無 benchmark。最新人工 compile.log 已涵蓋 fold-depth regression，但不涵蓋本輪新增的 seam regression 與 renderer draw-order 修改。
+- Wheel zoom 暫以通過 camera focus 的 view plane 錨定，這是 WORK_PROMPT 的專案覆寫，不是 HTML scene-hit anchor。相機六項實機操作已由使用者驗收 PASS，未來只維持相容；picker 仍是逐 triangle static rest-pose scan，尚無 benchmark。最新人工 `compile.log`／`debug.log` 早於本輪 triangle-ray 診斷，不能視為本輪測試結果。
 - 尚非完整 full-body skin；pose/reflex runtime、display/fixed-step loop、stocking contact producer、同 substep skirt coupling、dynamic skirt render flush／hem-facing regeneration 未接通。
 - Renderer 未上傳 UV／rest wale／stretch／dynamic positions；尚無 HTML-faithful skin／hosiery／skirt shaders、textures、正式 C/HLSL material ABI／reflection manifest、transparent hosiery blend、far/near leg ordering、per-leg back/front passes、intact-yarn shadow、hem／waistband material passes。
 - 尚無可支持黑色 120D 褲襪精確 IOR、DPF、fibre diameter、roughness、孔隙率或 transmission 的直接量測；不得把醫療壓力襪、一般 knitted textile 或其他 denier 數值直接外插。
@@ -36,7 +36,7 @@
 
 ## 後續工作順序
 
-1. 在目標 UCRT64 主機執行 Debug／Release build 與全部 tests，確認 renderer draw order、577 個 seam points、576 條 seam segments 與 seam-clearance regression；接著以相同 static scene／相機構圖擷取 `tests/test_scene_debug11.png` 與 `tests/test_scene_release11.png`。兩處縫隙若仍存在，需再擷取單一位置的高倍率幾何診斷，不得先行 PASS。
+1. 在目標 UCRT64 主機執行 `./scripts/build.sh debug` 與 `./scripts/build.sh release`，先取得新 triangle-ray regression 的輸出：確認 1,153 samples、misses、minimum clearance、maximum penetration、hull underestimate 及 mesh／triangle 定位；記錄新的 `tests/compile.log`。若數值顯示幾何無穿透而畫面仍有縫隙，再檢查 opaque draw／raster coverage；若數值確認局部穿透或 hull 低估，再依具體 triangle／column 修正 source geometry 或 collision hull。只有在數值診斷仍不能決定實際顯示問題時，才依 IMPLEMENT_DETAIL §10.1 索取對應實機截圖。
 2. 問題實機確認 PASS 後，才恢復 Stage 3B／4 工作：將普通 leg-patch builder 接入 app/input owner，建立固定 drag plane／target 與 release state；繼而按 canonical rise graph 實作獨立 rise patch。維持已驗收 camera controls。
 3. 建立 deformed-position picking，與逐 triangle rest/reference path 比較 hit distance、surface、triangle、barycentric；再評估 BVH/refit。
 4. 接入 CPU stocking solver、pose/reflex、fixed-step stocking contact → skirt transaction 與 dynamic skirt render flush。
