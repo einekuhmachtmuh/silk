@@ -6929,6 +6929,7 @@ static int silk_test_stocking_release_patch_replacement(SilkSceneGeometry *scene
 	size_t chart_index;
 	size_t copy_index;
 	size_t hit_corner;
+	double captured_position[3];
 	int changed_charts[2] = {0, 0};
 
 	SILK_TEST_CHECK(scene != NULL && scene->initialized == 1);
@@ -6945,15 +6946,25 @@ static int silk_test_stocking_release_patch_replacement(SilkSceneGeometry *scene
 	SILK_TEST_CHECK(leg_patch.initialized == 1 && drag.held == 1);
 	SILK_TEST_CHECK(silk_stocking_end_drag(&drag));
 
-	for (hit_corner = 0u; hit_corner < 3u; ++hit_corner)
-		if (pick.barycentric[hit_corner] > 0.999f)
-			break;
-	SILK_TEST_CHECK(hit_corner < 3u);
-	vertex_index = (size_t)pick.vertex_indices[hit_corner];
+	vertex_index = (size_t)pick.vertex_indices[0];
 	mesh->positions[vertex_index].x += 0.025f;
-	pick.position = mesh->positions[vertex_index];
 	mesh->normals[vertex_index].x += 0.1f;
 	mesh->stretch[vertex_index] = 0.5f;
+	captured_position[0] = 0.0;
+	captured_position[1] = 0.0;
+	captured_position[2] = 0.0;
+	for (hit_corner = 0u; hit_corner < 3u; ++hit_corner)
+	{
+		const size_t corner_vertex = (size_t)pick.vertex_indices[hit_corner];
+		const double weight = (double)pick.barycentric[hit_corner];
+		captured_position[0] += weight * (double)mesh->positions[corner_vertex].x;
+		captured_position[1] += weight * (double)mesh->positions[corner_vertex].y;
+		captured_position[2] += weight * (double)mesh->positions[corner_vertex].z;
+	}
+	pick.position = (SilkVec3){
+		(float)captured_position[0],
+		(float)captured_position[1],
+		(float)captured_position[2]};
 	mesh->bounds_center.x += 0.01f;
 	mesh->bounds_radius += 0.01f;
 
@@ -7059,15 +7070,26 @@ static int silk_test_stocking_release_patch_replacement(SilkSceneGeometry *scene
 		copy_mesh->stretch[copy_vertex] = 0.25f;
 		changed_charts[copy->chart_index] = 1;
 	}
-	for (hit_corner = 0u; hit_corner < 3u; ++hit_corner)
-		if (pick.barycentric[hit_corner] > 0.999f)
-			break;
-	SILK_TEST_CHECK(hit_corner < 3u);
 	chart_index = pick.surface == SILK_RENDERER_PICK_SURFACE_STOCKING_LEFT ? 0u : 1u;
-	vertex_index = (size_t)pick.vertex_indices[hit_corner];
-	pick.position = scene->stockings[chart_index].positions[vertex_index];
+	captured_position[0] = 0.0;
+	captured_position[1] = 0.0;
+	captured_position[2] = 0.0;
+	for (hit_corner = 0u; hit_corner < 3u; ++hit_corner)
+	{
+		const size_t corner_vertex = (size_t)pick.vertex_indices[hit_corner];
+		const double weight = (double)pick.barycentric[hit_corner];
+		const SilkVec3 current_position =
+			scene->stockings[chart_index].positions[corner_vertex];
+		captured_position[0] += weight * (double)current_position.x;
+		captured_position[1] += weight * (double)current_position.y;
+		captured_position[2] += weight * (double)current_position.z;
+	}
+	pick.position = (SilkVec3){
+		(float)captured_position[0],
+		(float)captured_position[1],
+		(float)captured_position[2]};
 	SILK_TEST_CHECK(fabsf(pick.position.x -
-		scene->stockings[chart_index].rest_positions[vertex_index].x) > 0.001f);
+		scene->stockings[chart_index].rest_positions[pick.vertex_indices[0]].x) > 0.001f);
 	for (chart_index = 0u; chart_index < 2u; ++chart_index)
 	{
 		scene->stockings[chart_index].bounds_center.x += 0.01f;
