@@ -1041,6 +1041,9 @@ static int silk_stocking_validate_leg_solver_patch(
 	if (patch == NULL || patch->initialized != 1 ||
 		patch->nodes == NULL || patch->neighbors == NULL ||
 		patch->node_count == 0u ||
+		(patch->contact_face_count > 0u &&
+			patch->contact_face_position_offsets == NULL) ||
+		patch->contact_face_count > SIZE_MAX / 4u ||
 		patch->side != mesh->side ||
 		patch->anchor_position_offset % 3u != 0u ||
 		patch->anchor_position_offset / 3u >= mesh->vertex_count ||
@@ -1065,7 +1068,8 @@ static int silk_stocking_validate_leg_solver_patch(
 			node->neighbor_count > patch->neighbor_count - node->neighbor_offset ||
 			!silk_stocking_is_finite_vec3(node->rest_normal) ||
 			!silk_stocking_is_finite_vec3(node->displacement) ||
-			!silk_stocking_is_finite_vec3(node->velocity))
+			!silk_stocking_is_finite_vec3(node->velocity) ||
+			!silk_stocking_is_finite_vec3(node->previous_position))
 		{
 			return 0;
 		}
@@ -1126,7 +1130,8 @@ static int silk_stocking_validate_rise_solver_patch(
 			node->neighbor_count > patch->neighbor_count - node->neighbor_offset ||
 			!silk_stocking_is_finite_vec3(node->rest_normal) ||
 			!silk_stocking_is_finite_vec3(node->displacement) ||
-			!silk_stocking_is_finite_vec3(node->velocity))
+			!silk_stocking_is_finite_vec3(node->velocity) ||
+			!silk_stocking_is_finite_vec3(node->previous_position))
 		{
 			return 0;
 		}
@@ -1299,6 +1304,7 @@ static int silk_stocking_correct_face_sample(
 	size_t corner;
 	double inverse_count = 1.0 / (double)vertex_count;
 	double original_x = 0.0;
+	double original_y = 0.0;
 	double original_z = 0.0;
 	double correction_x;
 	double correction_z;
@@ -1310,14 +1316,13 @@ static int silk_stocking_correct_face_sample(
 	{
 		const SilkVec3 position = mesh->positions[vertex_indices[corner]];
 		original_x += (double)position.x * inverse_count;
+		original_y += (double)position.y * inverse_count;
 		original_z += (double)position.z * inverse_count;
-		sample_position.x = (float)(sample_position.x +
-			(float)((double)position.x * inverse_count));
-		sample_position.y = (float)(sample_position.y +
-			(float)((double)position.y * inverse_count));
-		sample_position.z = (float)(sample_position.z +
-			(float)((double)position.z * inverse_count));
 	}
+	sample_position = (SilkVec3){
+		(float)original_x,
+		(float)original_y,
+		(float)original_z};
 
 	if (!silk_stocking_project_radial_collision(
 			colliders, peer_side, 1,
@@ -1992,6 +1997,7 @@ int silk_stocking_step_cpu_reference(
 				leg_patch,
 				drag,
 				&meshes[chart_index],
+				colliders,
 				delta,
 				spring,
 				coupling,
@@ -2004,6 +2010,7 @@ int silk_stocking_step_cpu_reference(
 			rise_patch,
 			drag,
 			meshes,
+			colliders,
 			delta,
 			spring,
 			coupling,
