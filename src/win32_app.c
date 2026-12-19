@@ -472,13 +472,28 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 		case WM_LBUTTONUP:
 			if (app != NULL)
 			{
-				if (app->left_button_state == SILK_LEFT_BUTTON_STATE_CAMERA_ORBIT &&
-					app->camera_gesture == SILK_CAMERA_GESTURE_ROTATE)
-					silk_win32_end_camera_gesture(window, app, 1);
-				else if (app->left_button_state == SILK_LEFT_BUTTON_STATE_STOCKING_DRAG)
-					silk_win32_end_stocking_interaction(window, app, 1, 1);
-				else
-					silk_win32_end_consumed_left_button_press(window, app);
+				switch (app->left_button_state)
+				{
+					case SILK_LEFT_BUTTON_STATE_CAMERA_ORBIT:
+						if (app->camera_gesture == SILK_CAMERA_GESTURE_ROTATE)
+							silk_win32_end_camera_gesture(window, app, 1);
+						else
+							silk_win32_end_consumed_left_button_press(window, app);
+						break;
+
+					case SILK_LEFT_BUTTON_STATE_STOCKING_DRAG:
+						silk_win32_end_stocking_interaction(window, app, 1, 1);
+						break;
+
+					case SILK_LEFT_BUTTON_STATE_CONSUMED:
+						silk_win32_end_consumed_left_button_press(window, app);
+						break;
+
+					case SILK_LEFT_BUTTON_STATE_NONE:
+					default:
+						/* A left-up must not release an active right-button pan capture. */
+						break;
+				}
 			}
 			return 0;
 
