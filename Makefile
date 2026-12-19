@@ -3,14 +3,14 @@ OBJDUMP := objdump
 TARGET := silk_native.exe
 BUILD_DIR := build
 DIST_DIR := dist
-SOURCES := src/debug.c src/main.c src/win32_app.c src/camera.c src/renderer.c src/renderer_pick.c src/stocking.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c src/jobs.c
+SOURCES := src/debug.c src/main.c src/win32_app.c src/camera.c src/renderer.c src/renderer_pick.c src/stocking.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c src/body_pose.c src/jobs.c
 OBJECTS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES))
 DEPFILES := $(OBJECTS:.o=.d)
 HEADERS := $(wildcard src/*.h)
 TEST_TARGET := $(BUILD_DIR)/math_test.exe
 JOBS_TEST_TARGET := $(BUILD_DIR)/jobs_test.exe
-TEST_SOURCES := tests/math_test.c src/renderer_pick.c src/stocking.c src/camera.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c src/jobs.c
-TEST_HEADERS := src/renderer_pick.h src/stocking.h src/camera.h src/geometry.h src/silk_math.h src/silk_types.h src/profile.h src/skirt.h src/scene.h src/jobs.h
+TEST_SOURCES := tests/math_test.c src/renderer_pick.c src/stocking.c src/camera.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c src/body_pose.c src/jobs.c
+TEST_HEADERS := src/renderer_pick.h src/stocking.h src/camera.h src/geometry.h src/silk_math.h src/silk_types.h src/profile.h src/skirt.h src/scene.h src/body_pose.h src/jobs.h
 SHADER_SOURCE := shaders/solid.hlsl
 SHADER_CHECKER := $(BUILD_DIR)/shader_checker.exe
 SHADER_CHECKER_LIBS := -ld3dcompiler

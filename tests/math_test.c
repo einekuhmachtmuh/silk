@@ -1,4 +1,5 @@
 #include "geometry.h"
+#include "body_pose.h"
 #include "silk_math.h"
 #include "profile.h"
 #include "skirt.h"
@@ -7193,6 +7194,165 @@ static int silk_test_stocking_release_patch_replacement(SilkSceneGeometry *scene
 	return 1;
 }
 
+static int silk_test_body_pose(SilkSceneGeometry *scene)
+{
+	SilkBodyPose pose = {0};
+	SilkStockingPatch patch = {0};
+	SilkRendererPick pick = {0};
+	SilkStockingDrag drag = {0};
+	SilkVec3 zero_travel = {1.0f, 1.0f, 1.0f};
+	SilkVec3 left_travel;
+	SilkVec3 right_travel;
+	SilkVec3 original_skin;
+	SilkVec3 original_left_rest;
+	SilkVec3 original_right_rest;
+	SilkVec3 original_anchor_rest;
+	SilkVec3 test_travel;
+	float expected_pose_delta;
+	const size_t stride =
+		(size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u;
+	const size_t test_vertex = 80u * stride + 63u;
+	const size_t collider_row = 100u;
+	const SilkLegColliderRow *left_collider_row;
+	float expected_center_x;
+	float expected_center_z;
+	int geometry_changed = 0;
+	size_t node_index;
+	unsigned int frame_index;
+
+	SILK_TEST_CHECK(scene != NULL && scene->initialized == 1);
+	SILK_TEST_CHECK(silk_geometry_sample_leg_pose_travel(
+		&scene->profiles, 0.0f, -1, &zero_travel));
+	SILK_TEST_CHECK(zero_travel.x == 0.0f &&
+		zero_travel.y == 0.0f && zero_travel.z == 0.0f);
+	SILK_TEST_CHECK(silk_geometry_sample_leg_pose_travel(
+		&scene->profiles, 1.2f, -1, &left_travel));
+	SILK_TEST_CHECK(silk_geometry_sample_leg_pose_travel(
+		&scene->profiles, 1.2f, 1, &right_travel));
+	SILK_TEST_CHECK(left_travel.x > 0.0f && right_travel.x < 0.0f);
+	SILK_TEST_CHECK(silk_test_near(left_travel.z, right_travel.z, 1.0e-7f));
+	SILK_TEST_CHECK(!silk_geometry_sample_leg_pose_travel(
+		&scene->profiles, -0.01f, -1, &zero_travel));
+
+	SILK_TEST_CHECK(silk_body_pose_initialize(&pose, scene));
+	SILK_TEST_CHECK(silk_test_prepare_stocking_pick(
+		&scene->stockings[0], 80u,
+		(size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS / 2u, &pick));
+	SILK_TEST_CHECK(silk_stocking_build_leg_patch(
+		&scene->profiles, &scene->stockings[0], &pick, &patch));
+	SILK_TEST_CHECK(silk_stocking_begin_drag(
+		&pick, (SilkVec3){0.0f, 0.0f, 1.0f}, &drag));
+	drag.solver_initialized = 1;
+
+	original_skin = scene->leg_skin[0].positions[test_vertex];
+	original_left_rest = scene->stockings[0].rest_positions[test_vertex];
+	original_right_rest = scene->stockings[1].rest_positions[test_vertex];
+	original_anchor_rest = drag.anchor_rest_position;
+
+	for (frame_index = 0u; frame_index < 4u; ++frame_index)
+	{
+		SILK_TEST_CHECK(silk_body_pose_advance_reflex(
+			&pose, 0.055, 1, 1.0f, -1));
+	}
+	SILK_TEST_CHECK(silk_body_pose_apply(
+		&pose, scene, &patch, NULL, &geometry_changed));
+	SILK_TEST_CHECK(geometry_changed == 1);
+	{
+		const float row_y = (float)(
+			80.0 * SILK_GEOMETRY_TORSO_HEIGHT /
+			(double)SILK_GEOMETRY_LEG_GRID_ROWS);
+		SILK_TEST_CHECK(silk_geometry_sample_leg_pose_travel(
+			&scene->profiles, row_y, -1, &test_travel));
+		expected_pose_delta = test_travel.x *
+			scene->leg_colliders.legs[0].pose_amount;
+		SILK_TEST_CHECK(silk_test_near(
+			scene->stockings[0].rest_positions[test_vertex].x -
+				original_left_rest.x,
+			expected_pose_delta,
+			1.0e-6f));
+	}
+	SILK_TEST_CHECK(
+		scene->leg_skin[0].positions[test_vertex].x > original_skin.x);
+	SILK_TEST_CHECK(
+		scene->stockings[0].rest_positions[test_vertex].x >
+		original_left_rest.x);
+	SILK_TEST_CHECK(
+		scene->stockings[1].rest_positions[test_vertex].x <
+		original_right_rest.x);
+	SILK_TEST_CHECK(
+		scene->stockings[0].positions[test_vertex].x ==
+		scene->stockings[0].rest_positions[test_vertex].x);
+	SILK_TEST_CHECK(
+		drag.anchor_rest_position.x == original_anchor_rest.x &&
+		drag.anchor_rest_position.y == original_anchor_rest.y &&
+		drag.anchor_rest_position.z == original_anchor_rest.z);
+
+	left_collider_row = &scene->leg_colliders.legs[0].rows[collider_row];
+	expected_center_x = left_collider_row->bind_center_x +
+		left_collider_row->pose_travel_x *
+		scene->leg_colliders.legs[0].pose_amount;
+	expected_center_z = left_collider_row->bind_center_z +
+		left_collider_row->pose_travel_z *
+		scene->leg_colliders.legs[0].pose_amount;
+	SILK_TEST_CHECK(silk_test_near(
+		left_collider_row->center_x, expected_center_x, 1.0e-7f));
+	SILK_TEST_CHECK(silk_test_near(
+		left_collider_row->center_z, expected_center_z, 1.0e-7f));
+	for (node_index = 0u; node_index < patch.node_count; ++node_index)
+	{
+		const SilkStockingPatchNode *node = &patch.nodes[node_index];
+		const size_t vertex_index = (size_t)node->vertex_index;
+		const SilkVec3 current = scene->stockings[0].positions[vertex_index];
+		const SilkVec3 normal = scene->stockings[0].rest_normals[vertex_index];
+		SILK_TEST_CHECK(node->previous_position.x == current.x &&
+			node->previous_position.y == current.y &&
+			node->previous_position.z == current.z);
+		SILK_TEST_CHECK(silk_test_near(
+			node->rest_normal.x, normal.x, 1.0e-6f));
+		SILK_TEST_CHECK(silk_test_near(
+			node->rest_normal.y, normal.y, 1.0e-6f));
+		SILK_TEST_CHECK(silk_test_near(
+			node->rest_normal.z, normal.z, 1.0e-6f));
+	}
+	SILK_TEST_CHECK(scene->stockings[0].rest_bounds_radius > 0.0f);
+	SILK_TEST_CHECK(scene->stockings[0].bounds_radius > 0.0f);
+
+	SILK_TEST_CHECK(silk_stocking_update_derived_data(
+		&patch, NULL, &drag, scene->stockings, &scene->rise_stitches));
+	for (node_index = 0u; node_index < patch.node_count; ++node_index)
+	{
+		const uint32_t vertex_index = patch.nodes[node_index].vertex_index;
+		SILK_TEST_CHECK(silk_test_near(
+			scene->stockings[0].stretch[vertex_index], 0.0f, 1.0e-5f));
+	}
+	SILK_TEST_CHECK(silk_stocking_end_drag(&drag));
+
+	for (frame_index = 0u; frame_index < 240u; ++frame_index)
+	{
+		SILK_TEST_CHECK(silk_body_pose_advance_reflex(
+			&pose, 0.055, 0, 0.0f, -1));
+	}
+	geometry_changed = 0;
+	SILK_TEST_CHECK(silk_body_pose_apply(
+		&pose, scene, &patch, NULL, &geometry_changed));
+	SILK_TEST_CHECK(geometry_changed == 1);
+	SILK_TEST_CHECK(silk_test_near(
+		scene->leg_skin[0].positions[test_vertex].x, original_skin.x, 1.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(
+		scene->stockings[0].rest_positions[test_vertex].x,
+		original_left_rest.x, 1.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(
+		scene->leg_colliders.legs[0].pose_amount, 0.0f, 1.0e-6f));
+
+	geometry_changed = 1;
+	SILK_TEST_CHECK(silk_body_pose_apply(
+		&pose, scene, &patch, NULL, &geometry_changed));
+	SILK_TEST_CHECK(geometry_changed == 0);
+	silk_stocking_destroy_patch(&patch);
+	silk_body_pose_destroy(&pose);
+	return 1;
+}
+
 static int silk_test_scene_geometry_owner(void)
 {
 	SilkSceneGeometry scene = {0};
@@ -7233,6 +7393,7 @@ static int silk_test_scene_geometry_owner(void)
 	SILK_TEST_CHECK(silk_test_stocking_cpu_reference_step(&scene));
 	SILK_TEST_CHECK(silk_test_stocking_release_patch_replacement(&scene));
 	SILK_TEST_CHECK(silk_test_stocking_cpu_collision_regressions(&scene));
+	SILK_TEST_CHECK(silk_test_body_pose(&scene));
 
 	/*
 	 * The waistband's row zero is the skirt's complete waist cut edge.

@@ -176,6 +176,30 @@ static int silk_renderer_debug_upload_geometry_mesh(
 		0);
 }
 
+static int silk_renderer_debug_upload_dynamic_geometry_mesh(
+	SilkRenderer *renderer,
+	SilkRendererDebugMesh *destination,
+	const SilkGeometryMesh *source,
+	const FLOAT tint[4])
+{
+	if (source == NULL)
+	{
+		silk_debug_report_failure("dynamic leg skin mesh source", E_INVALIDARG, ERROR_SUCCESS);
+		return 0;
+	}
+
+	return silk_renderer_debug_upload_mesh(
+		renderer,
+		destination,
+		source->positions,
+		source->normals,
+		source->indices,
+		source->vertex_count,
+		source->index_count,
+		tint,
+		1);
+}
+
 static int silk_renderer_debug_upload_stocking_mesh(
 	SilkRenderer *renderer,
 	SilkRendererDebugMesh *destination,
@@ -471,8 +495,8 @@ static int silk_renderer_create_debug_meshes(
 
 	if (!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[0], &scene->torso.yoke, tints[0]) ||
 		!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[1], &scene->torso.abdomen, tints[1]) ||
-		!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[2], &scene->leg_skin[0], tints[2]) ||
-		!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[3], &scene->leg_skin[1], tints[3]) ||
+		!silk_renderer_debug_upload_dynamic_geometry_mesh(renderer, &renderer->debug_meshes[2], &scene->leg_skin[0], tints[2]) ||
+		!silk_renderer_debug_upload_dynamic_geometry_mesh(renderer, &renderer->debug_meshes[3], &scene->leg_skin[1], tints[3]) ||
 		!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[4], &scene->pelvic_saddle, tints[4]) ||
 		!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[5], &scene->briefs, tints[5]) ||
 		!silk_renderer_debug_upload_stocking_mesh(renderer, &renderer->debug_meshes[SILK_RENDERER_DEBUG_STOCKING_LEFT_INDEX], &scene->stockings[0], tints[6]) ||
@@ -499,7 +523,7 @@ static int silk_renderer_create_debug_meshes(
 			tints[SILK_RENDERER_DEBUG_SKIRT_WAISTBAND_INDEX]))
 		return 0;
 
-	SILK_DEBUG_LOG("Uploaded %u CPU meshes: seven static scene streams and four dynamic stocking/skirt vertex streams; all index streams are immutable.\n",
+	SILK_DEBUG_LOG("Uploaded %u CPU meshes: five static scene streams and six dynamic leg/hosiery/skirt vertex streams; all index streams are immutable.\n",
 				   (unsigned int)SILK_RENDERER_DEBUG_MESH_COUNT);
 	return 1;
 }
@@ -944,7 +968,7 @@ static int silk_renderer_update_one_geometry_mesh(
 		destination->vertex_count != source->vertex_count ||
 		source->positions == NULL || source->normals == NULL)
 	{
-		silk_debug_report_failure("dynamic skirt vertex stream state", E_INVALIDARG, ERROR_SUCCESS);
+		silk_debug_report_failure("dynamic geometry vertex stream state", E_INVALIDARG, ERROR_SUCCESS);
 		return 0;
 	}
 	for (vertex_index = 0u; vertex_index < source->vertex_count; ++vertex_index)
@@ -955,7 +979,7 @@ static int silk_renderer_update_one_geometry_mesh(
 			!isfinite((double)position.z) || !isfinite((double)normal.x) ||
 			!isfinite((double)normal.y) || !isfinite((double)normal.z))
 		{
-			silk_debug_report_failure("dynamic skirt vertex finite validation", E_FAIL, ERROR_SUCCESS);
+			silk_debug_report_failure("dynamic geometry vertex finite validation", E_FAIL, ERROR_SUCCESS);
 			return 0;
 		}
 	}
@@ -965,14 +989,14 @@ static int silk_renderer_update_one_geometry_mesh(
 		D3D11_MAP_WRITE_DISCARD, 0u, &mapped);
 	if (FAILED(hresult))
 	{
-		silk_renderer_report_failure(renderer, "Map(dynamic skirt vertex buffer)", hresult);
+		silk_renderer_report_failure(renderer, "Map(dynamic geometry vertex buffer)", hresult);
 		return 0;
 	}
 	if (mapped.pData == NULL)
 	{
 		ID3D11DeviceContext1_Unmap(renderer->context,
 			(ID3D11Resource *)destination->vertex_buffer, 0u);
-		silk_debug_report_failure("Map(dynamic skirt vertex buffer) returned null data", E_FAIL, ERROR_SUCCESS);
+		silk_debug_report_failure("Map(dynamic geometry vertex buffer) returned null data", E_FAIL, ERROR_SUCCESS);
 		return 0;
 	}
 	vertices = (SilkRendererDebugVertex *)mapped.pData;
@@ -984,6 +1008,24 @@ static int silk_renderer_update_one_geometry_mesh(
 	ID3D11DeviceContext1_Unmap(renderer->context,
 		(ID3D11Resource *)destination->vertex_buffer, 0u);
 	return 1;
+}
+
+int silk_renderer_update_leg_skin_meshes(
+	SilkRenderer *renderer,
+	const SilkSceneGeometry *scene)
+{
+	if (renderer == NULL || scene == NULL ||
+		!renderer->initialized || scene->initialized != 1)
+	{
+		silk_debug_report_failure("silk_renderer_update_leg_skin_meshes arguments or scene",
+			E_INVALIDARG, ERROR_SUCCESS);
+		return 0;
+	}
+
+	return silk_renderer_update_one_geometry_mesh(
+			renderer, &renderer->debug_meshes[2], &scene->leg_skin[0]) &&
+		silk_renderer_update_one_geometry_mesh(
+			renderer, &renderer->debug_meshes[3], &scene->leg_skin[1]);
 }
 
 int silk_renderer_update_skirt_meshes(

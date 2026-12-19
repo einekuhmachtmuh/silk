@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "camera.h"
+#include "body_pose.h"
 #include "renderer.h"
 #include "scene.h"
 #include "stocking.h"
@@ -53,6 +54,8 @@ typedef struct SilkApp
 	SilkCameraGesture camera_gesture;
 	SilkStockingInteraction stocking_interaction;
 	int stocking_render_upload_pending;
+	int leg_skin_render_upload_pending;
+	SilkBodyPose body_pose;
 	int pointer_x;
 	int pointer_y;
 	SilkSceneGeometry scene;
