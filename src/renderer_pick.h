@@ -67,11 +67,11 @@ int silk_renderer_intersect_ray_plane(
 	SilkVec3 *result_world);
 
 /*
- * Pick the nearest triangle from the currently rendered static rest meshes.
+ * Pick the nearest triangle from the CPU meshes used by the current renderer
+ * streams: live stocking charts, dynamic skirt/hem meshes when the simulation
+ * owner is initialized, and immutable rest geometry for the remaining slots.
  * A non-stocking hit is BLOCKED; either stocking chart is STOCKING; no hit
  * inside the camera near/far range is NONE. The output is transactional.
- * Until dynamic stocking positions are wired to the renderer, this function
- * intentionally uses the same rest positions currently uploaded for drawing.
  */
 int silk_renderer_pick_surface(
 	const SilkSceneGeometry *scene,
