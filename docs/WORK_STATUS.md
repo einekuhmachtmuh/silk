@@ -2,7 +2,7 @@
 
 更新日期：2026-12-19
 工作分支：native-d3d11-dev
-本輪起始 HEAD：4eca972bc16a1dc4d01334b5aa8d108baa6a1785
+本輪起始 HEAD：a757c3e3bd4a2b4165a0d6e46b21199beff8cdf2
 
 ## 使用者最近一次實機回報（本輪 source 修改前）
 
@@ -98,3 +98,10 @@ Microsoft API 依據：
 ## 左鍵按下時的裙身幾何來源
 
 `src/renderer_pick.c` 現在在 `scene.skirt_simulation.initialized == 1` 時，使用 `skirt_simulation.render_mesh`／`hem_facing_mesh` 判定 skirt／hem blocker；這與 renderer slot 8／9 動態 VB 的 CPU source arrays 相同。只有沒有 initialized simulation owner 的 geometry-only fixture 才 fallback 到 rest meshes。Waistband 仍是 immutable rest mesh。新增的 `tests/math_test.c` regression 以動態 skirt triangle 在絲襪前後移動，檢查最近 hit 由 BLOCKED/SKIRT 切換至 STOCKING。此 regression 尚未執行。
+
+
+## 本輪追加修正：動態 skirt picker regression 與失焦 release（2026-12-19）
+
+使用者回報 `./scripts/build.sh debug` 在執行 `math_test.exe` 時，`tests/math_test.c:342` 的 dynamic skirt blocker regression 失敗。已依 camera ray 與既有 picker 測試查明 fixture 的前後景 Z 值顛倒：初始 camera 沿負 Z 方向觀察，較大的 Z 較近；測試卻把 skirt blocker 設為 z=4、stocking 設為 z=5，卻預期 blocker 在前。已改為 skirt z=6／stocking z=5，並將 blocker 移至 z=4 後預期 STOCKING；兩個階段另驗證 ray distance 約為 1／2。這是測試 fixture 修正，沒有更改 picker 最近命中演算法。
+
+NaNNaNNaNNaN
