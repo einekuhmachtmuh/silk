@@ -55,4 +55,61 @@ int silk_stocking_build_leg_patch(
 
 void silk_stocking_destroy_patch(SilkStockingPatch *patch);
 
+
+typedef struct SilkStockingPatchCopy
+{
+	uint32_t chart_index;
+	uint32_t vertex_index;
+} SilkStockingPatchCopy;
+
+typedef struct SilkStockingRisePatchNode
+{
+	uint32_t stitch_id;
+	uint32_t vertex_index;
+	uint32_t chart_index;
+	uint32_t row;
+	size_t neighbor_offset;
+	size_t neighbor_count;
+	size_t copy_offset;
+	size_t copy_count;
+	float weight;
+	float load_weight;
+	SilkVec3 rest_normal;
+	SilkVec3 displacement;
+	SilkVec3 velocity;
+} SilkStockingRisePatchNode;
+
+/*
+ * A temporary patch over the canonical cross-chart rise graph. Copies address
+ * scene.stockings[chart_index], where 0 is side=-1 and 1 is side=+1.
+ * The patch owns its nodes, local-neighbor indices and chart-copy descriptors.
+ */
+typedef struct SilkStockingRisePatch
+{
+	SilkStockingRisePatchNode *nodes;
+	uint32_t *neighbors;
+	SilkStockingPatchCopy *copies;
+	size_t node_count;
+	size_t neighbor_count;
+	size_t copy_count;
+	size_t anchor_position_offset;
+	uint32_t anchor_chart_index;
+	uint32_t mesh_mask;
+	int initialized;
+} SilkStockingRisePatch;
+
+
+/*
+ * Build the source risePatch BFS from a static rest-chart stocking hit.
+ * The graph and both chart meshes must outlive the patch. The destination
+ * must be zero-initialized or destroyed; failure leaves it unchanged.
+ */
+int silk_stocking_build_rise_patch(
+	const SilkRiseStitchGraph *graph,
+	const SilkStockingMesh meshes[2],
+	const SilkRendererPick *pick,
+	SilkStockingRisePatch *result);
+
+void silk_stocking_destroy_rise_patch(SilkStockingRisePatch *patch);
+
 #endif
