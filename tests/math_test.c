@@ -314,14 +314,13 @@ static int silk_test_renderer_pick_nearest_surface(void)
 	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_NONE);
 
 	/*
-	 * Dynamic skirt hit-testing must track the same render owner as the
-	 * renderer: a deformed skirt in front blocks hosiery; moved behind it
-	 * no longer steals the nearest hit.
+	 * The camera looks along -Z, so larger Z is nearer: a deformed skirt
+	 * in front blocks hosiery; moved behind it no longer steals the hit.
 	 */
 	for (i = 0u; i < 3u; ++i)
 	{
 		stocking_positions[i].z = 5.0f;
-		blocker_positions[i].z = 4.0f;
+		blocker_positions[i].z = 6.0f;
 	}
 	scene.stockings[0].positions = stocking_positions;
 	scene.stockings[0].normals = normals;
@@ -341,12 +340,14 @@ static int silk_test_renderer_pick_nearest_surface(void)
 		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
 	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_BLOCKED);
 	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_SKIRT);
+	SILK_TEST_CHECK(pick.ray_distance > 0.9f && pick.ray_distance < 1.1f);
 	for (i = 0u; i < 3u; ++i)
-		blocker_positions[i].z = 6.0f;
+		blocker_positions[i].z = 4.0f;
 	SILK_TEST_CHECK(silk_renderer_pick_surface(
 		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
 	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_STOCKING);
 	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_STOCKING_LEFT);
+	SILK_TEST_CHECK(pick.ray_distance > 1.9f && pick.ray_distance < 2.1f);
 	scene.skirt_simulation = (SilkSkirtSimulation){0};
 	scene.stockings[0] = (SilkStockingMesh){0};
 
