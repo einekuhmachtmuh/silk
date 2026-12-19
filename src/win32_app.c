@@ -9,9 +9,48 @@ static void silk_win32_end_camera_gesture(HWND window, SilkApp *app, int release
 {
 	if (app == NULL)
 		return;
+	if (app->left_button_state == SILK_LEFT_BUTTON_STATE_CAMERA_ORBIT)
+		app->left_button_state = SILK_LEFT_BUTTON_STATE_NONE;
 	app->camera_gesture = SILK_CAMERA_GESTURE_NONE;
 	SetCursor(LoadCursorW(NULL, IDC_ARROW));
 	if (release_capture && GetCapture() == window)
+		ReleaseCapture();
+}
+
+static int silk_win32_begin_left_button_press(
+	HWND window,
+	SilkApp *app,
+	SilkLeftButtonState state,
+	int pointer_x,
+	int pointer_y)
+{
+	if (window == NULL || app == NULL ||
+		state == SILK_LEFT_BUTTON_STATE_NONE ||
+		app->left_button_state != SILK_LEFT_BUTTON_STATE_NONE)
+		return 0;
+
+	app->left_button_state = state;
+	app->pointer_x = pointer_x;
+	app->pointer_y = pointer_y;
+	SetCapture(window);
+	SetFocus(window);
+	if (GetCapture() != window)
+	{
+		app->left_button_state = SILK_LEFT_BUTTON_STATE_NONE;
+		silk_debug_report_failure(
+			"SetCapture(left-button gesture)", E_FAIL, ERROR_SUCCESS);
+		return 0;
+	}
+	return 1;
+}
+
+static void silk_win32_end_consumed_left_button_press(HWND window, SilkApp *app)
+{
+	if (app == NULL)
+		return;
+	app->left_button_state = SILK_LEFT_BUTTON_STATE_NONE;
+	SetCursor(LoadCursorW(NULL, IDC_ARROW));
+	if (window != NULL && GetCapture() == window)
 		ReleaseCapture();
 }
 
@@ -26,6 +65,8 @@ static void silk_win32_end_stocking_interaction(
 	if (app == NULL)
 		return;
 
+	if (app->left_button_state == SILK_LEFT_BUTTON_STATE_STOCKING_DRAG)
+		app->left_button_state = SILK_LEFT_BUTTON_STATE_NONE;
 	drag = &app->stocking_interaction.drag;
 	if (preserve_for_settling && drag->initialized == 1)
 	{
@@ -60,6 +101,7 @@ void silk_win32_cancel_pointer_interaction(HWND window, SilkApp *app)
 	if (app == NULL)
 		return;
 
+	app->left_button_state = SILK_LEFT_BUTTON_STATE_NONE;
 	silk_win32_end_camera_gesture(window, app, 0);
 	silk_win32_end_stocking_interaction(window, app, 0, 1);
 	if (window != NULL && GetCapture() == window)
@@ -132,25 +174,31 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 			return 1;
 
 		case WM_LBUTTONDOWN:
-		case WM_RBUTTONDOWN:
 			if (app == NULL ||
+				app->left_button_state != SILK_LEFT_BUTTON_STATE_NONE ||
 				app->camera_gesture != SILK_CAMERA_GESTURE_NONE ||
 				silk_win32_stocking_interaction_blocks_camera(app))
 				return 0;
 
-			if (message == WM_LBUTTONDOWN)
+			/*
+			 * Acquire a single left-button owner before classifying the hit.
+			 * CONSUMED is the safe default: invalid/blocked/settling hits cannot
+			 * fall through to orbit, and no second area test runs before button-up.
+			 */
 			{
-				const int release_settling = silk_win32_stocking_release_is_settling(app);
+				const int release_settling =
+					silk_win32_stocking_release_is_settling(app);
 				SilkRendererPick pick = {0};
+				const int pointer_x = GET_X_LPARAM(lparam);
+				const int pointer_y = GET_Y_LPARAM(lparam);
 				int client_width;
 				int client_height;
-				int pointer_x = GET_X_LPARAM(lparam);
-				int pointer_y = GET_Y_LPARAM(lparam);
 
-				/*
-				 * Picking and drawing must use the same viewport. A pending or
-				 * uncommitted resize makes the current screen-to-ray mapping stale.
-				 */
+				if (!silk_win32_begin_left_button_press(
+						window, app, SILK_LEFT_BUTTON_STATE_CONSUMED,
+						pointer_x, pointer_y))
+					return 0;
+
 				if (!app->renderer.initialized ||
 					app->renderer.resize_pending ||
 					!silk_win32_client_size(window, &client_width, &client_height) ||
@@ -159,7 +207,8 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 					pointer_x < 0 || pointer_y < 0 ||
 					pointer_x >= client_width || pointer_y >= client_height)
 				{
-					SILK_DEBUG_LOG("left pointer ignored: renderer viewport is not current.\n");
+					SILK_DEBUG_LOG(
+						"left pointer press captured but hit-test skipped: renderer viewport is not current.\\n");
 					return 0;
 				}
 
@@ -172,14 +221,15 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 						(float)client_height,
 						&pick))
 				{
-					silk_debug_report_failure("silk_renderer_pick_surface(left pointer)", E_FAIL, ERROR_SUCCESS);
+					silk_debug_report_failure(
+						"silk_renderer_pick_surface(left pointer)", E_FAIL, ERROR_SUCCESS);
 					return 0;
 				}
 
 				if (pick.disposition == SILK_RENDERER_PICK_DISPOSITION_BLOCKED)
 				{
 					SILK_DEBUG_LOG(
-						"left pointer blocked by nearest surface=%u triangle=%llu distance=%.9g settling=%d.\n",
+						"left pointer locked on blocked surface=%u triangle=%llu distance=%.9g settling=%d; no re-pick before button-up.\\n",
 						(unsigned int)pick.surface,
 						(unsigned long long)pick.triangle_index,
 						(double)pick.ray_distance,
@@ -189,16 +239,15 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 
 				if (pick.disposition == SILK_RENDERER_PICK_DISPOSITION_STOCKING)
 				{
+					size_t chart_index;
+					int patch_built = 0;
+
 					if (release_settling)
 					{
 						SILK_DEBUG_LOG(
-							"left pointer hit stocking surface=%u triangle=%llu during release settling; retained solver patch keeps ownership, click consumed.\n",
-							(unsigned int)pick.surface,
-							(unsigned long long)pick.triangle_index);
+							"left pointer locked on stocking during release settling; retained solver patch unchanged until button-up.\\n");
 						return 0;
 					}
-					size_t chart_index;
-					int patch_built = 0;
 
 					if (pick.surface == SILK_RENDERER_PICK_SURFACE_STOCKING_LEFT)
 						chart_index = 0u;
@@ -207,7 +256,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 					else
 					{
 						SILK_DEBUG_LOG(
-							"stocking pick has unsupported surface=%u; pointer consumed.\n",
+							"stocking pick has unsupported surface=%u; left press consumed until button-up.\\n",
 							(unsigned int)pick.surface);
 						return 0;
 					}
@@ -238,7 +287,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 					if (!patch_built)
 					{
 						SILK_DEBUG_LOG(
-							"stocking patch selection rejected: surface=%u y=%.7g triangle=%llu.\n",
+							"stocking patch selection rejected: surface=%u y=%.7g triangle=%llu; left press consumed until button-up.\\n",
 							(unsigned int)pick.surface,
 							(double)pick.position.y,
 							(unsigned long long)pick.triangle_index);
@@ -251,27 +300,24 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 							app->camera.forward,
 							&app->stocking_interaction.drag))
 					{
-						silk_debug_report_failure("silk_stocking_begin_drag", E_FAIL, ERROR_SUCCESS);
-						silk_win32_end_stocking_interaction(window, app, 0, 0);
-						return 0;
-					}
-					app->pointer_x = pointer_x;
-					app->pointer_y = pointer_y;
-					SetCapture(window);
-					SetFocus(window);
-					if (GetCapture() != window)
-					{
 						silk_debug_report_failure(
-							"SetCapture(stocking patch selection)", E_FAIL, GetLastError());
-						silk_win32_end_stocking_interaction(window, app, 0, 0);
+							"silk_stocking_begin_drag", E_FAIL, ERROR_SUCCESS);
+						silk_stocking_destroy_patch(
+							&app->stocking_interaction.leg_patch);
+						silk_stocking_destroy_rise_patch(
+							&app->stocking_interaction.rise_patch);
+						ZeroMemory(&app->stocking_interaction,
+							sizeof(app->stocking_interaction));
 						return 0;
 					}
+
+					app->left_button_state = SILK_LEFT_BUTTON_STATE_STOCKING_DRAG;
 					SetCursor(LoadCursorW(NULL, IDC_HAND));
 					if (app->stocking_interaction.kind ==
 						SILK_STOCKING_INTERACTION_LEG_PATCH)
 					{
 						SILK_DEBUG_LOG(
-							"stocking leg patch selected: side=%d nodes=%zu neighbors=%zu; CPU reference solver and dynamic diagnostic upload are active.\n",
+							"stocking leg patch selected: side=%d nodes=%zu neighbors=%zu; left-button owner locked until release.\\n",
 							app->stocking_interaction.leg_patch.side,
 							app->stocking_interaction.leg_patch.node_count,
 							app->stocking_interaction.leg_patch.neighbor_count);
@@ -279,25 +325,36 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 					else
 					{
 						SILK_DEBUG_LOG(
-							"stocking rise patch selected: nodes=%zu copies=%zu neighbors=%zu; CPU reference solver and dynamic diagnostic upload are active.\n",
+							"stocking rise patch selected: nodes=%zu copies=%zu neighbors=%zu; left-button owner locked until release.\\n",
 							app->stocking_interaction.rise_patch.node_count,
 							app->stocking_interaction.rise_patch.copy_count,
 							app->stocking_interaction.rise_patch.neighbor_count);
 					}
 					return 0;
 				}
-				if (pick.disposition != SILK_RENDERER_PICK_DISPOSITION_NONE)
+
+				if (pick.disposition == SILK_RENDERER_PICK_DISPOSITION_NONE)
 				{
-					SILK_DEBUG_LOG(
-						"left pointer has unsupported pick disposition=%u surface=%u; input consumed.\n",
-						(unsigned int)pick.disposition, (unsigned int)pick.surface);
+					app->left_button_state = SILK_LEFT_BUTTON_STATE_CAMERA_ORBIT;
+					app->camera_gesture = SILK_CAMERA_GESTURE_ROTATE;
+					SetCursor(LoadCursorW(NULL, IDC_SIZEALL));
 					return 0;
 				}
+
+				SILK_DEBUG_LOG(
+					"left pointer has unsupported pick disposition=%u surface=%u; left press remains consumed until button-up.\\n",
+					(unsigned int)pick.disposition, (unsigned int)pick.surface);
+				return 0;
 			}
 
-			app->camera_gesture = message == WM_LBUTTONDOWN
-				? SILK_CAMERA_GESTURE_ROTATE
-				: SILK_CAMERA_GESTURE_PAN;
+		case WM_RBUTTONDOWN:
+			if (app == NULL ||
+				app->left_button_state != SILK_LEFT_BUTTON_STATE_NONE ||
+				app->camera_gesture != SILK_CAMERA_GESTURE_NONE ||
+				silk_win32_stocking_interaction_blocks_camera(app))
+				return 0;
+
+			app->camera_gesture = SILK_CAMERA_GESTURE_PAN;
 			app->pointer_x = GET_X_LPARAM(lparam);
 			app->pointer_y = GET_Y_LPARAM(lparam);
 			SetCapture(window);
@@ -312,7 +369,12 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 			return 0;
 
 		case WM_MOUSEMOVE:
-			if (app != NULL && silk_win32_stocking_drag_is_held(app))
+			if (app != NULL &&
+				app->left_button_state == SILK_LEFT_BUTTON_STATE_CONSUMED)
+				return 0;
+			if (app != NULL &&
+				app->left_button_state == SILK_LEFT_BUTTON_STATE_STOCKING_DRAG &&
+				silk_win32_stocking_drag_is_held(app))
 			{
 				int client_width;
 				int client_height;
@@ -376,6 +438,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 
 		case WM_MOUSEWHEEL:
 			if (app != NULL &&
+				app->left_button_state == SILK_LEFT_BUTTON_STATE_NONE &&
 				app->camera_gesture == SILK_CAMERA_GESTURE_NONE &&
 				!silk_win32_stocking_interaction_blocks_camera(app))
 			{
@@ -407,10 +470,16 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 			break;
 
 		case WM_LBUTTONUP:
-			if (app != NULL && app->camera_gesture == SILK_CAMERA_GESTURE_ROTATE)
-				silk_win32_end_camera_gesture(window, app, 1);
-			else if (silk_win32_stocking_drag_is_held(app))
-				silk_win32_end_stocking_interaction(window, app, 1, 1);
+			if (app != NULL)
+			{
+				if (app->left_button_state == SILK_LEFT_BUTTON_STATE_CAMERA_ORBIT &&
+					app->camera_gesture == SILK_CAMERA_GESTURE_ROTATE)
+					silk_win32_end_camera_gesture(window, app, 1);
+				else if (app->left_button_state == SILK_LEFT_BUTTON_STATE_STOCKING_DRAG)
+					silk_win32_end_stocking_interaction(window, app, 1, 1);
+				else
+					silk_win32_end_consumed_left_button_press(window, app);
+			}
 			return 0;
 
 		case WM_RBUTTONUP:
@@ -448,6 +517,11 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 		case WM_SETCURSOR:
 			if (app != NULL && LOWORD(lparam) == HTCLIENT)
 			{
+				if (app->left_button_state == SILK_LEFT_BUTTON_STATE_CONSUMED)
+				{
+					SetCursor(LoadCursorW(NULL, IDC_ARROW));
+					return TRUE;
+				}
 				if (silk_win32_stocking_drag_is_held(app))
 				{
 					SetCursor(LoadCursorW(NULL, IDC_HAND));
