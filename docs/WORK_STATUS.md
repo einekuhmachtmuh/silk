@@ -55,9 +55,9 @@
 - **最後人工 UCRT64 build baseline（solver 修改前）：**Debug／Release 均成功，math_test 各通過 2,805,347 assertions；35,719／35,719 skirt samples hit、0 misses，70-ray bucket／exhaustive cross-check 通過，minimum clearance 0.00567703593、maximum penetration 0、maximum hull underestimate 0。這份 log 不涵蓋本輪新增 solver source／tests。
 - **最後人工 Debug runtime baseline：**Feature Level 11_1、701 frames、正常 shutdown；app.message_pump mean 1.0710 ms、renderer.static_geometry mean 15.6407 ms，均為局部 CPU timing scope，不是 GPU time／完整 frame time／FPS。
 - **實機互動：**依使用者先前回報，Debug／Release 左鍵 hosiery hand cursor／release restore，以及非 hosiery move cursor／background pan 均 PASS；未由本輪 assistant 重做。
-- **Current-state／CPU slice：**rest/current arrays 分離、picker 讀 current arrays。新增 integration-only 1/90 CPU step，涵蓋 ordinary／rise spring-coupling、one-sided rest-normal、ordinary U seam、rise copies 與 release park；regression 已寫入 math_test，但未 build／run。Win32 release lifecycle 與 main fixed-step loop 尚未接入，renderer 仍畫 rest meshes。
-- **仍待完成：**own／peer radial collision、ordinary face correction、contact deposit、strain、current normals／bounds、pose/reflex、main accumulator、dynamic stocking／skirt renderer。不可將 input cursor／pan PASS 當成 cloth deformation PASS。
-- **下一步：**先在 UCRT64 執行 Debug／Release build 和新增 regression；通過後才繼續 radial／face collision。
+- **Current-state／CPU slice：**rest/current arrays 分離、picker 讀 current arrays。CPU step source 現已含 ordinary／rise spring-coupling、one-sided rest-normal、own／peer radial projection、ordinary five-sample face correction、collision velocity reconciliation、ordinary U seam、rise canonical-copy exact fan-out 與 release park。solver regression source 已更新，但本輪修改後尚未 build／run。Win32 release lifecycle 與 main fixed-step loop 尚未接入，renderer 仍畫 rest meshes。
+- **仍待完成：**collision-specific numerical fixtures、stocking-to-skirt contact deposit、strain、current normals／normal seams／joined rise normals、bounds、pose/reflex、main accumulator、Win32 release lifecycle、dynamic stocking／skirt renderer 與 skirt coupling。不可將 input cursor／pan PASS 當成 cloth deformation PASS。
+- **下一步：**先在目標 UCRT64 執行 Debug／Release build 並修正 compiler／regression failures，再以獨立 fixtures 驗證 radial／peer fallback、face sample order 與 three-round convergence。
 ## 2026-12-19 本輪 CPU integration slice
 
 - 本輪開始 HEAD：afbe17f739636cd4d389103c0361da304ea3a5b1；程式碼／regression source commits：ad378e40、f7ec6401、5646f0df、f78d6f8d、c21b6a78、af0d038c、a042aaa2（均在 native-d3d11-dev）。
