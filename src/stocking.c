@@ -1,6 +1,7 @@
 #include "stocking.h"
 #include "skirt.h"
 #include "silk_math.h"
+#include "jobs.h"
 
 #include <float.h>
 #include <math.h>
@@ -1643,33 +1644,32 @@ static int silk_stocking_reconcile_rise_node_position(
 }
 
 
-static int silk_stocking_step_leg_patch(
-	SilkStockingPatch *patch,
-	SilkStockingDrag *drag,
-	SilkStockingMesh *mesh,
-	const SilkLegColliders *colliders,
-	double delta_seconds,
-	double spring,
-	double coupling,
-	double damping)
+typedef struct SilkStockingLegVelocityContext
 {
-	const size_t stride = (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u;
-	const size_t columns = (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS;
-	const size_t anchor_vertex = patch->anchor_position_offset / 3u;
-	SilkVec3 target = drag->held ? drag->target_body_local :
-		(SilkVec3){0.0f, 0.0f, 0.0f};
-	const SilkVec3 anchor_rest = mesh->rest_positions[anchor_vertex];
-	const double drag_factor = exp(-damping * delta_seconds);
+	SilkStockingPatch *patch;
+	SilkVec3 target;
+	double spring;
+	double coupling;
+	double delta_seconds;
+	double drag_factor;
+} SilkStockingLegVelocityContext;
+
+static int silk_stocking_step_leg_velocity_range(
+	void *opaque,
+	size_t begin,
+	size_t end)
+{
+	SilkStockingLegVelocityContext *context =
+		(SilkStockingLegVelocityContext *)opaque;
+	SilkStockingPatch *patch;
 	size_t node_index;
 
-	target.x -= anchor_rest.x - drag->anchor_rest_position.x;
-	target.z -= anchor_rest.z - drag->anchor_rest_position.z;
+	if (context == NULL || context->patch == NULL ||
+		end > context->patch->node_count || begin > end)
+		return 0;
+	patch = context->patch;
 
-	/*
-	 * This pass reads only the previous displacement snapshot. It updates
-	 * velocity but deliberately does not advance any displacement.
-	 */
-	for (node_index = 0u; node_index < patch->node_count; ++node_index)
+	for (node_index = begin; node_index < end; ++node_index)
 	{
 		SilkStockingPatchNode *node = &patch->nodes[node_index];
 		double neighbor_x = 0.0;
@@ -1693,20 +1693,62 @@ static int silk_stocking_step_leg_patch(
 
 		node->velocity.x = (float)(
 			((double)node->velocity.x +
-				(((double)target.x * (double)node->weight -
-					(double)node->displacement.x) * spring +
-					neighbor_x * coupling) * delta_seconds) * drag_factor);
+				(((double)context->target.x * (double)node->weight -
+					(double)node->displacement.x) * context->spring +
+					neighbor_x * context->coupling) * context->delta_seconds) *
+			context->drag_factor);
 		node->velocity.y = (float)(
 			((double)node->velocity.y +
-				(((double)target.y * (double)node->weight -
-					(double)node->displacement.y) * spring +
-					neighbor_y * coupling) * delta_seconds) * drag_factor);
+				(((double)context->target.y * (double)node->weight -
+					(double)node->displacement.y) * context->spring +
+					neighbor_y * context->coupling) * context->delta_seconds) *
+			context->drag_factor);
 		node->velocity.z = (float)(
 			((double)node->velocity.z +
-				(((double)target.z * (double)node->weight -
-					(double)node->displacement.z) * spring +
-					neighbor_z * coupling) * delta_seconds) * drag_factor);
+				(((double)context->target.z * (double)node->weight -
+					(double)node->displacement.z) * context->spring +
+					neighbor_z * context->coupling) * context->delta_seconds) *
+			context->drag_factor);
 		if (!silk_stocking_is_finite_vec3(node->velocity))
+			return 0;
+	}
+	return 1;
+}
+
+static int silk_stocking_step_leg_patch(
+	SilkStockingPatch *patch,
+	SilkStockingDrag *drag,
+	SilkStockingMesh *mesh,
+	const SilkLegColliders *colliders,
+	double delta_seconds,
+	double spring,
+	double coupling,
+	double damping)
+{
+	const size_t stride = (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u;
+	const size_t columns = (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS;
+	const size_t anchor_vertex = patch->anchor_position_offset / 3u;
+	SilkVec3 target = drag->held ? drag->target_body_local :
+		(SilkVec3){0.0f, 0.0f, 0.0f};
+	const SilkVec3 anchor_rest = mesh->rest_positions[anchor_vertex];
+	const double drag_factor = exp(-damping * delta_seconds);
+	size_t node_index;
+
+	target.x -= anchor_rest.x - drag->anchor_rest_position.x;
+	target.z -= anchor_rest.z - drag->anchor_rest_position.z;
+
+	/* Neighbour terms read the immutable displacement snapshot. */
+	{
+		SilkStockingLegVelocityContext context;
+		context.patch = patch;
+		context.target = target;
+		context.spring = spring;
+		context.coupling = coupling;
+		context.delta_seconds = delta_seconds;
+		context.drag_factor = drag_factor;
+		if (!silk_jobs_parallel_for(
+				patch->node_count, 32u,
+				silk_stocking_step_leg_velocity_range, &context))
 			return 0;
 	}
 
@@ -1768,38 +1810,38 @@ static int silk_stocking_step_leg_patch(
 	return 1;
 }
 
-static int silk_stocking_step_rise_patch(
-	SilkStockingRisePatch *patch,
-	SilkStockingDrag *drag,
-	SilkStockingMesh meshes[2],
-	const SilkLegColliders *colliders,
-	double delta_seconds,
-	double spring,
-	double coupling,
-	double damping)
+typedef struct SilkStockingRiseVelocityContext
 {
-	const size_t anchor_vertex = patch->anchor_position_offset / 3u;
-	const SilkVec3 anchor_rest =
-		meshes[patch->anchor_chart_index].rest_positions[anchor_vertex];
-	SilkVec3 target = drag->held ? drag->target_body_local :
-		(SilkVec3){0.0f, 0.0f, 0.0f};
-	const double drag_factor = exp(-damping * delta_seconds);
+	SilkStockingRisePatch *patch;
+	SilkVec3 target;
+	double spring;
+	double coupling;
+	double delta_seconds;
+	double drag_factor;
+} SilkStockingRiseVelocityContext;
+
+static int silk_stocking_step_rise_velocity_range(
+	void *opaque,
+	size_t begin,
+	size_t end)
+{
+	SilkStockingRiseVelocityContext *context =
+		(SilkStockingRiseVelocityContext *)opaque;
+	SilkStockingRisePatch *patch;
 	size_t node_index;
 
-	target.x -= anchor_rest.x - drag->anchor_rest_position.x;
-	target.z -= anchor_rest.z - drag->anchor_rest_position.z;
+	if (context == NULL || context->patch == NULL ||
+		end > context->patch->node_count || begin > end)
+		return 0;
+	patch = context->patch;
 
-	/*
-	 * All neighbour terms are read before any displacement is advanced, so
-	 * every node observes the same old-state snapshot.
-	 */
-	for (node_index = 0u; node_index < patch->node_count; ++node_index)
+	for (node_index = begin; node_index < end; ++node_index)
 	{
 		SilkStockingRisePatchNode *node = &patch->nodes[node_index];
 		double neighbor_x = 0.0;
 		double neighbor_y = 0.0;
 		double neighbor_z = 0.0;
-		SilkVec3 force = target;
+		SilkVec3 force = context->target;
 		double normal_load;
 		double lift;
 		double slide;
@@ -1835,33 +1877,70 @@ static int silk_stocking_step_rise_patch(
 		shear_x = (double)force.x - normal_load * (double)node->rest_normal.x;
 		shear_y = (double)force.y - normal_load * (double)node->rest_normal.y;
 		shear_z = (double)force.z - normal_load * (double)node->rest_normal.z;
-		shear = sqrt(
-			shear_x * shear_x + shear_y * shear_y + shear_z * shear_z);
+		shear = sqrt(shear_x * shear_x + shear_y * shear_y + shear_z * shear_z);
 		outward = (1.0 - slide) * lift + 0.25 * shear;
 		force = (SilkVec3){
-			(float)(slide * (double)force.x +
-				outward * (double)node->rest_normal.x),
-			(float)(slide * (double)force.y +
-				outward * (double)node->rest_normal.y),
-			(float)(slide * (double)force.z +
-				outward * (double)node->rest_normal.z)};
+			(float)(slide * (double)force.x + outward * (double)node->rest_normal.x),
+			(float)(slide * (double)force.y + outward * (double)node->rest_normal.y),
+			(float)(slide * (double)force.z + outward * (double)node->rest_normal.z)};
 
 		node->velocity.x = (float)(
 			((double)node->velocity.x +
 				(((double)force.x * (double)node->weight -
-					(double)node->displacement.x) * spring +
-					neighbor_x * coupling) * delta_seconds) * drag_factor);
+					(double)node->displacement.x) * context->spring +
+					neighbor_x * context->coupling) * context->delta_seconds) *
+			context->drag_factor);
 		node->velocity.y = (float)(
 			((double)node->velocity.y +
 				(((double)force.y * (double)node->weight -
-					(double)node->displacement.y) * spring +
-					neighbor_y * coupling) * delta_seconds) * drag_factor);
+					(double)node->displacement.y) * context->spring +
+					neighbor_y * context->coupling) * context->delta_seconds) *
+			context->drag_factor);
 		node->velocity.z = (float)(
 			((double)node->velocity.z +
 				(((double)force.z * (double)node->weight -
-					(double)node->displacement.z) * spring +
-					neighbor_z * coupling) * delta_seconds) * drag_factor);
+					(double)node->displacement.z) * context->spring +
+					neighbor_z * context->coupling) * context->delta_seconds) *
+			context->drag_factor);
 		if (!silk_stocking_is_finite_vec3(node->velocity))
+			return 0;
+	}
+	return 1;
+}
+
+static int silk_stocking_step_rise_patch(
+	SilkStockingRisePatch *patch,
+	SilkStockingDrag *drag,
+	SilkStockingMesh meshes[2],
+	const SilkLegColliders *colliders,
+	double delta_seconds,
+	double spring,
+	double coupling,
+	double damping)
+{
+	const size_t anchor_vertex = patch->anchor_position_offset / 3u;
+	const SilkVec3 anchor_rest =
+		meshes[patch->anchor_chart_index].rest_positions[anchor_vertex];
+	SilkVec3 target = drag->held ? drag->target_body_local :
+		(SilkVec3){0.0f, 0.0f, 0.0f};
+	const double drag_factor = exp(-damping * delta_seconds);
+	size_t node_index;
+
+	target.x -= anchor_rest.x - drag->anchor_rest_position.x;
+	target.z -= anchor_rest.z - drag->anchor_rest_position.z;
+
+	/* Neighbour terms read the immutable pre-integration displacement snapshot. */
+	{
+		SilkStockingRiseVelocityContext context;
+		context.patch = patch;
+		context.target = target;
+		context.spring = spring;
+		context.coupling = coupling;
+		context.delta_seconds = delta_seconds;
+		context.drag_factor = drag_factor;
+		if (!silk_jobs_parallel_for(
+				patch->node_count, 32u,
+				silk_stocking_step_rise_velocity_range, &context))
 			return 0;
 	}
 
@@ -2408,6 +2487,40 @@ static int silk_stocking_update_rise_strain(
  * The caller invokes this after all fixed substeps; it is intentionally not
  * wired into the Win32 display loop until the frame schedule is implemented.
  */
+typedef struct SilkStockingDerivedChartContext
+{
+	const SilkStockingMesh *meshes;
+	SilkVec3 **normal_buffers;
+	SilkVec3 *bounds_centers;
+	float *bounds_radii;
+} SilkStockingDerivedChartContext;
+
+static int silk_stocking_rebuild_chart_range(
+	void *opaque,
+	size_t begin,
+	size_t end)
+{
+	SilkStockingDerivedChartContext *context =
+		(SilkStockingDerivedChartContext *)opaque;
+	size_t chart_index;
+
+	if (context == NULL || context->meshes == NULL ||
+		context->normal_buffers == NULL || context->bounds_centers == NULL ||
+		context->bounds_radii == NULL || end > 2u || begin > end)
+		return 0;
+
+	for (chart_index = begin; chart_index < end; ++chart_index)
+	{
+		const SilkStockingMesh *mesh = &context->meshes[chart_index];
+		if (!silk_geometry_rebuild_stocking_derived_data(
+				mesh, mesh->positions, context->normal_buffers[chart_index],
+				&context->bounds_centers[chart_index],
+				&context->bounds_radii[chart_index]))
+			return 0;
+	}
+	return 1;
+}
+
 int silk_stocking_update_derived_data(
 	const SilkStockingPatch *leg_patch,
 	const SilkStockingRisePatch *rise_patch,
@@ -2478,15 +2591,17 @@ int silk_stocking_update_derived_data(
 			stretch_buffers[chart_index],
 			mesh->stretch,
 			mesh->vertex_count * sizeof(*stretch_buffers[chart_index]));
-		if (!silk_geometry_rebuild_stocking_derived_data(
-				mesh,
-				mesh->positions,
-				normal_buffers[chart_index],
-				&bounds_centers[chart_index],
-				&bounds_radii[chart_index]))
-		{
+	}
+
+	{
+		SilkStockingDerivedChartContext context;
+		context.meshes = meshes;
+		context.normal_buffers = normal_buffers;
+		context.bounds_centers = bounds_centers;
+		context.bounds_radii = bounds_radii;
+		if (!silk_jobs_parallel_for(
+				2u, 1u, silk_stocking_rebuild_chart_range, &context))
 			goto cleanup;
-		}
 	}
 
 	if (has_leg_patch)
