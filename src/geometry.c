@@ -3586,6 +3586,10 @@ static int silk_geometry_stocking_mesh_is_empty(const SilkStockingMesh *mesh)
 		mesh->bounds_center.y == 0.0f &&
 		mesh->bounds_center.z == 0.0f &&
 		mesh->bounds_radius == 0.0f &&
+		mesh->rest_bounds_center.x == 0.0f &&
+		mesh->rest_bounds_center.y == 0.0f &&
+		mesh->rest_bounds_center.z == 0.0f &&
+		mesh->rest_bounds_radius == 0.0f &&
 		mesh->side == 0;
 }
 
@@ -6326,6 +6330,8 @@ int silk_geometry_build_stocking_mesh(
 	}
 	temporary_mesh.bounds_center = normal_view.bounds_center;
 	temporary_mesh.bounds_radius = normal_view.bounds_radius;
+	temporary_mesh.rest_bounds_center = normal_view.bounds_center;
+	temporary_mesh.rest_bounds_radius = normal_view.bounds_radius;
 
 	for (row_index = 0u; row_index <= SILK_GEOMETRY_LEG_GRID_ROWS; ++row_index)
 	{
@@ -6409,6 +6415,8 @@ int silk_geometry_rebuild_stocking_derived_data(
 		bounds_center == NULL || bounds_radius == NULL ||
 		positions == normals ||
 		(mesh->side != -1 && mesh->side != 1) ||
+		!silk_geometry_valid_point(mesh->rest_bounds_center) ||
+		!isfinite((double)mesh->rest_bounds_radius) || mesh->rest_bounds_radius < 0.0f ||
 		mesh->vertex_count != (size_t)SILK_GEOMETRY_LEG_GRID_VERTEX_COUNT ||
 		mesh->index_count == 0u || mesh->index_count % 3u != 0u ||
 		mesh->indices == NULL ||
