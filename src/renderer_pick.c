@@ -489,6 +489,8 @@ int silk_renderer_pick_surface(
 {
 	SilkRendererRay ray;
 	SilkRendererPick candidate = {0};
+	const SilkGeometryMesh *skirt_outer;
+	const SilkGeometryMesh *skirt_hem;
 	double best_distance = (double)SILK_CAMERA_RENDER_FAR_PLANE;
 
 	if (scene == NULL || !scene->initialized || result == NULL ||
@@ -513,6 +515,18 @@ int silk_renderer_pick_surface(
 
 	candidate.disposition = SILK_RENDERER_PICK_DISPOSITION_NONE;
 	candidate.surface = SILK_RENDERER_PICK_SURFACE_NONE;
+
+	/* Hit-test the same current CPU buffers that back the dynamic skirt VBs. */
+	if (scene->skirt_simulation.initialized == 1)
+	{
+		skirt_outer = &scene->skirt_simulation.render_mesh;
+		skirt_hem = &scene->skirt_simulation.hem_facing_mesh;
+	}
+	else
+	{
+		skirt_outer = &scene->skirt_rest_geometry.render_mesh;
+		skirt_hem = &scene->skirt_rest_geometry.hem_facing_mesh;
+	}
 
 	if (!silk_renderer_pick_geometry_mesh(
 			&ray, &scene->torso.yoke,
@@ -545,7 +559,7 @@ int silk_renderer_pick_surface(
 			&ray, &scene->stockings[1],
 			SILK_RENDERER_PICK_SURFACE_STOCKING_RIGHT, &candidate, &best_distance) ||
 		!silk_renderer_pick_geometry_mesh(
-			&ray, &scene->skirt_rest_geometry.render_mesh,
+			&ray, skirt_outer,
 			SILK_RENDERER_PICK_DISPOSITION_BLOCKED,
 			SILK_RENDERER_PICK_SURFACE_SKIRT, &candidate, &best_distance) ||
 		!silk_renderer_pick_geometry_mesh(
@@ -553,7 +567,7 @@ int silk_renderer_pick_surface(
 			SILK_RENDERER_PICK_DISPOSITION_BLOCKED,
 			SILK_RENDERER_PICK_SURFACE_WAISTBAND, &candidate, &best_distance) ||
 		!silk_renderer_pick_geometry_mesh(
-			&ray, &scene->skirt_rest_geometry.hem_facing_mesh,
+			&ray, skirt_hem,
 			SILK_RENDERER_PICK_DISPOSITION_BLOCKED,
 			SILK_RENDERER_PICK_SURFACE_HEM_FACING, &candidate, &best_distance))
 		return 0;
