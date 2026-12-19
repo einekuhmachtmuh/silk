@@ -88,3 +88,28 @@
 2. 重複同一 release trajectory，測試 settling 時點選 hosiery／foreground blocker／background 的分類，並確認 RButton pan／wheel zoom 可用。
 3. 確認舊 patch park 後可正常開始下一個 stocking drag；如需求包含 settling 中立即 re-grab，再設計 state-rebase，不可簡單重建 zero-displacement patch。
 4. 同一硬體與 trajectory 比較 Debug／Release CPU phase timings、frame pacing、solver state／skirt visual；目前不宣稱多執行緒已有量化效能增益。
+
+
+## 9. User-proposed left-button state latch
+
+The input audit found that the previous source already performed picking only on `WM_LBUTTONDOWN`; its mouse-move path did not call the picker. However, the BLOCKED path returned without taking mouse capture or storing a left-button owner. This made the press/release boundary implicit and could lose the `WM_LBUTTONUP` if the pointer left the client area. A later drag begun on a blocked skirt/body hit therefore had no explicit CONSUMED state to preserve.
+
+The implementation now follows a press-scoped transaction:
+
+1. `WM_LBUTTONDOWN` initializes `left_button_state=CONSUMED` and calls `SetCapture`／`SetFocus` before validating the viewport and performing one nearest-hit test.
+2. A successfully created stocking patch changes the owner to `STOCKING_DRAG`; a `NONE` hit changes it to `CAMERA_ORBIT`; `BLOCKED`, settling-time stocking hits, invalid viewport and setup failures remain `CONSUMED`.
+3. `WM_MOUSEMOVE` never calls the picker. It dispatches exclusively to the established owner: update the selected stocking drag, update camera orbit, or ignore movement.
+4. `WM_LBUTTONUP` clears the corresponding owner and releases capture. Capture/focus/cancel/deactivation/close paths use common cleanup. A left-up with no left owner is explicitly a no-op, so it cannot release a right-button PAN capture.
+
+This enforces the proposed behavior for skirt/body as well as hosiery: pressing on a blocker and moving over hosiery cannot start a new stocking patch during the same press. Pressing on hosiery and moving across other geometry cannot change the selected patch. A background press stays camera orbit until release. Wheel and right-button pan initiation are gated while a left owner is active.
+
+The current picker still uses rest geometry for skirt／hem／waistband blockers; only stocking geometry is current-state. The latch therefore stabilizes the result of the existing nearest-hit query but does not solve dynamic skirt picking.
+
+The target regression matrix is recorded in IMPLEMENT_DETAIL §14.20. It includes cross-region movement for all three owners, settling clicks, releasing outside the window, capture/focus loss, and ensuring unrelated left-up does not terminate right-pan.
+
+**Not verified:** no target UCRT64 Debug／Release build, `make test`, Windows D3D11.1 runtime, or mouse hardware test was performed. The host has GCC／Clang but no MinGW cross-compiler or Windows SDK headers; existing logs predate this change and remain untouched.
+
+Microsoft documentation used for capture routing:
+- https://learn.microsoft.com/en-us/windows/desktop/api/winuser/nf-winuser-setcapture
+- https://learn.microsoft.com/en-us/windows/desktop/inputdev/wm-lbuttonup
+- https://learn.microsoft.com/en-us/windows/desktop/inputdev/mouse-input
