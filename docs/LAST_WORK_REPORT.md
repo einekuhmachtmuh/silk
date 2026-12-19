@@ -24,6 +24,11 @@
 | WM_MOUSEMOVE | 左鍵下分派至 stocking drag、skirt drag 或 camera drag。 | 依 press-time SilkLeftButtonState 更新既定 stocking drag／camera gesture；不重新 pick。 | 不變；owner 仍由 button-down 決定，re-grab 成功後只更新新 patch。 |
 | WM_LBUTTONUP | drag_enabled==1 改為 settling state 2 並 reset settle timer；release capture。 | silk_stocking_end_drag() 將 held 清零並保留 patch；release capture。 | 不變；保留原 solver release response。 |
 | main fixed-step | drag_enabled==2 累積 settle time，達 .98s 後清 patch weights／drag id。 | silk_main_fixed_substep() 持續呼叫 stocking solver，後者在 age > .98s park 並讓 main 清 interaction。 | 保留自動 settle fallback；只有使用者在 settling 中再次命中 STOCKING 時才提前 park。 |
+| `silk_win32_end_stocking_interaction()` | 新 press 時先清舊 stitch／input state，再做 picker。 | `WM_LBUTTONUP`／cancel cleanup 呼叫 `silk_stocking_end_drag()`；`held` 清零，但 patch owner 保留給 solver settle。 | 新 press 命中 STOCKING 時才呼叫 validated park API；BACKGROUND／OTHER 不會破壞舊 solver patch。 |
+| `silk_stocking_end_drag()` | `WM_LBUTTONUP` 將 `drag_enabled` 轉為 release-settling state 2 並重置 timer。 | 只將 `drag.held` 清零、age 歸零，solver patch／interaction kind 仍存在。 | 保持原 release velocity／solver lifecycle，不把 mouse-up 改成立即 destroy。 |
+| `silk_stocking_step_cpu_reference()` | foundation 的 main timer 直接累積 settle time，沒有 dev 這套 ordinary／rise patch CPU solver API。 | released patch 每個 fixed substep 繼續更新，age 超過 `SILK_STOCKING_RELEASE_SETTLE_SECONDS`（0.98 simulation seconds）時 park。 | 未改 solver settle fallback；只有 subsequent STOCKING press 才提前 park。使用者觀察的 2–3 秒是 wall-clock 症狀，不能直接等同 0.98 simulation seconds。 |
+| `silk_stocking_park_cpu_patch()` | `silk_stitch_end_patch()` 只清 stitch weights／load_weights、active／dirty；不將 particle positions 復原到 rest。 | dev park 對所屬 chart(s) 恢復 rest positions／normals、zero stretch、rest bounds，並 destroy patch／drag。 | `silk_stocking_park_released_patch()` 先驗證 owner／topology／mesh mask／released drag，再委派既有 park path；不複製 foundation weight-only 清理。 |
+| captured-hit builders／`silk_stocking_begin_drag()` | foundation 的 `silk_stitch_begin_patch()` 依當次 hit 初始化 stitch weights／drag anchor。 | normal builders 將 pick position 嚴格比對 rest interpolation；picker 卻讀 current/deformed positions。 | re-grab 專用 builder 僅放寬 dynamic contact 與 rest XYZ 等值檢查，仍核對 triangle／indices／barycentric／UV；`begin_drag` 使用原 captured contact。首次抓取仍用 strict normal builder。 |
 | HTML source contract | 不適用於 foundation 的原生 C ownership。 | silk.html beginGrab() 在保存 contact／triangle／barycentric／UV 後呼叫 parkPatch()，再建新 patch。 | 依此順序：不二次 ray-pick；保存當次 hit，park 舊 patch，再建 replacement。 |
 
 **結論：** foundation 的 WM_LBUTTONDOWN 具有「新 press 先結束舊 patch」的 lifecycle；dev 先前保留了 patch settling，但又將 settling-time STOCKING press 明確 consume，導致 re-grab gate。原始 HTML 更直接定義 beginGrab() → parkPatch() → build patch。本輪按 HTML 契約完成 dev-side ownership/reset，而不是複製 foundation 的 stitch weights code。
@@ -71,3 +76,4 @@
 - 6d962ea7ade88cdcbb2ca83febf84b4b8b3ac3bc — test deformed captured-hit re-grab validation
 - bdade87c1643280a053e2f04a483f26bf77d0f2b — use barycentric interpolation for deformed test hits
 - bc14c3e62198a0c01252a4a934dc9742bf73627d — reject inconsistent inactive patch owners before park
+- bdade87c1643280a053e2f04a483f26bf77d0f2b — use barycentric interpolation for deformed test hits
