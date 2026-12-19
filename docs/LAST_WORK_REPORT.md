@@ -3,6 +3,7 @@
 更新日期：2026-12-20  
 工作分支：`native-d3d11-dev`  
 本輪起始 HEAD：`5d93615ef743b58195f46d01959715be555d2977`  
+報告更新前 source HEAD：`2881225a81da6b5266dd47ba89e518d11b71acfd`  
 本報告記錄 source 修改與靜態檢查；不代表已通過 Windows build、HLSL compiler 或 D3D11 runtime。
 
 ## 1. 本輪修改
@@ -22,9 +23,10 @@
 
 ### 1.2 HOSIERY appearance：softbox phase
 
-- `silk.html` 的原始相位公式為 `(ms * 0.00068) % TAU`（HTML source line 43884）。
-- `silk_renderer_draw_frame` 現在接收 main loop 的 `wind_clock_seconds`，以 `0.68 rad/s` 換算後寫入 HOSIERY constant buffer 的 `phase[0]`，不再固定為零。
-- 此變更只驅動既有 HLSL softbox 方向；不改 denier、dye、coverage、stretch retention、CPU cloth state 或既有布料求解。
+- 原始 HTML 的 phase source 是 `silk.html:43884`：`silkLightPhase.value = reduced ? 0 : (ms * 0.00068) % TAU`。
+- `silk_renderer_draw_frame` 接收明確命名的 `elapsed_display_seconds`，main loop 以獨立的 `display_clock_seconds` 累加完整 frame delta，並以 `0.68 rad/s` 換算後寫入 HOSIERY constant buffer 的 `phase[0]`。
+- 獨立 display clock 不受 physics `wind_clock_seconds` 的 55 ms frame-delta clamp 影響；原有 `wind_clock_seconds` 留給 skirt／physics，沒有改變物理時鐘。
+- 此變更只驅動既有 HLSL softbox 方向；不改 denier、dye、coverage、stretch retention 或 CPU cloth state。
 - HTML 的 `reduced` 分支會停用 phase；native 尚未接入等價的 reduced-motion preference，因此目前 app 活躍時會持續推進 phase。這是已知行為差異。
 
 相關 source：
@@ -36,7 +38,7 @@
 ## 2. 靜態一致性檢查
 
 - 掃描 Makefile 列出的 14 個 production C source 與兩個 test source，共 16 個檔案：沒有殘留 `SilkLegPoseTravel`。
-- `silk_renderer_draw_frame` 的定義在 `renderer.c`，唯一呼叫點在 `main.c`；宣告、定義與呼叫已同步新增 elapsed-seconds 參數。
+- `silk_renderer_draw_frame` 的定義在 `renderer.c`，唯一呼叫點在 `main.c`；宣告、定義與呼叫已同步新增 `elapsed_display_seconds`。
 - `body_pose.c` 的 `target_amount` 分別在兩個迴圈的 scope 內宣告；第二個迴圈的 travel 縮放讀取該 chart 的 target amount。
 - 手動檢視 geometry sampler 的 failure path：只有所有輸入與插值成功後才寫入 result；無效輸入不會改寫呼叫者輸出。
 - 上述均為 source-level review／文字掃描，不等於 C compiler、unit test 或 runtime test。
@@ -89,4 +91,5 @@
 2. 編譯並檢查 HOSIERY shader，完成 PE import audit。
 3. 以單獨 shader／renderer slice 實作每腿 yarn-shadow target 與 caster，再接 skin-side PCF；不要把 hem edge map 混作 yarn shadow。
 4. 實作 WIC loader 並載入獨立 skin maps，接上 skin shader；最後核對 sRGB。
-5. 在 D3D11.1 實機檢查 leg ordering、alpha back/front pass、cloth drag／release 期間 shadow 更新、skin contact 及 camera yaw；完成前不宣稱 Stage 3A acceptance。
+5. 對應 reduced-motion preference，再做 120D 實機 calibration。
+6. 在 D3D11.1 實機檢查 leg ordering、alpha back/front pass、cloth drag／release 期間 shadow 更新、skin contact 及 camera yaw；完成前不宣稱 Stage 3A acceptance。
