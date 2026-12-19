@@ -23,6 +23,14 @@ typedef enum SilkStockingInteractionKind
 	SILK_STOCKING_INTERACTION_RISE_PATCH
 } SilkStockingInteractionKind;
 
+typedef enum SilkLeftButtonState
+{
+	SILK_LEFT_BUTTON_STATE_NONE = 0,
+	SILK_LEFT_BUTTON_STATE_CONSUMED,
+	SILK_LEFT_BUTTON_STATE_STOCKING_DRAG,
+	SILK_LEFT_BUTTON_STATE_CAMERA_ORBIT
+} SilkLeftButtonState;
+
 typedef struct SilkStockingInteraction
 {
 	SilkStockingInteractionKind kind;
@@ -41,6 +49,7 @@ typedef struct SilkApp
 	uint64_t frame_count;
 	SilkCamera camera;
 	SilkQuaternion body_orientation; /* Identity until body pose/render transform is integrated. */
+	SilkLeftButtonState left_button_state;
 	SilkCameraGesture camera_gesture;
 	SilkStockingInteraction stocking_interaction;
 	int pointer_x;
