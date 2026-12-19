@@ -110,5 +110,7 @@ Pose lifecycle note：目前尚未實作的 `silk_body_apply_leg_pose` 會更新
 - `b12fbe9d52d67691f36571c41f691f79c3d94995` — specify pose-epoch rest bounds in implementation detail.
 - `9e514880f513e51abfca1b3a480e3f1a1fae7c46` — correct report references and document pose lifecycle.
 - `0f1a4ca0383a7acb45d4b3000f2544e43abcc95e` — qualify plan rest bounds by pose epoch.
-- `84b3639761e15afd25df10cfefecebc8703594` — clarify pose-epoch rest bounds in SILK_REF.
+- `84b3639761e15afd25df10cfefececebc8703594` — clarify pose-epoch rest bounds in SILK_REF.
 - `6cc5b98f4319492da86355618e4d1979cc7191d3` — update current status terminology.
+- `cd04be6ddecb4a5220519f6497287283bf72b8c6` — expand pose-epoch lifecycle report.
+- `6e7a667de94f25780b83e17fa251ce047a5703df` — synchronize work status with pose-epoch bounds.
