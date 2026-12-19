@@ -2490,6 +2490,7 @@ static int silk_skirt_separate_panels(
 			silk_skirt_separate_panels_column_range, &context);
 	}
 }
+
 static int silk_skirt_update_edge_shadow(
 	const SilkGeometryMesh *mesh,
 	uint8_t *pixels)
