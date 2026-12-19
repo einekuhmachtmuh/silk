@@ -42,6 +42,13 @@ typedef struct SilkLegCenter
 	float z;
 } SilkLegCenter;
 
+/* Rest-relative, full-load leg displacement in body-local model-space units. */
+typedef struct SilkLegPoseTravel
+{
+	float x;
+	float z;
+} SilkLegPoseTravel;
+
 typedef struct SilkArchOffsetLookup
 {
 	double offsets[SILK_GEOMETRY_ARCH_OFFSET_COUNT];
@@ -81,6 +88,17 @@ int silk_geometry_sample_leg_center(
 	float y,
 	int side,
 	SilkLegCenter *result);
+
+/*
+ * Sample the source non-tear leg-pose travel at body-local height y.
+ * The result is the full-load rest-relative displacement; it does not mutate
+ * geometry, collider state, or renderer buffers.
+ */
+int silk_geometry_sample_leg_pose_travel(
+	const struct SilkProfileSet *profiles,
+	float y,
+	int side,
+	SilkLegPoseTravel *result);
 
 int silk_geometry_sample_half_depth(
 	const struct SilkProfileSet *profiles,
