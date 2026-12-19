@@ -15,7 +15,7 @@
 ### Input／hit-test
 
 - `src/win32_app.c`：release-settling 不再略過 nearest-hit picker。最近 hit 為 `BLOCKED` 或 `STOCKING` 時都消耗左鍵事件；settling 中的 STOCKING hit 保留現有 solver patch，不啟動 camera orbit、不覆寫 patch arrays。只有 picker 回傳 `NONE` 才啟動背景 orbit。
-- `src/renderer_pick.h`：修正文檔註解，picker 使用目前 stocking positions／normals；skirt、waistband、hem blocker 仍使用 rest geometry。
+- `src/renderer_pick.h`／`src/renderer_pick.c`：picker 使用 current stocking positions／normals，以及 skirt simulation-owned current outer／hem meshes；waistband、body／briefs／saddle 仍用 rest geometry。
 - 限制：舊 patch park 前不會建立第二個獨立 stocking patch。因此這次修正保證 hosiery hit 不會誤進 camera orbit，但不提供 settling 中即時 re-grab；若需要 re-grab，必須另設 patch topology／state rebase，不可直接以 zero-displacement 新 patch 取代仍在回彈的 patch。
 
 ### CPU 多執行緒（核心執行層）
@@ -85,7 +85,7 @@
 
 這個模型讓「先在 skirt/body 上按下、移動到 hosiery」仍維持 BLOCKED／CONSUMED；「先在 hosiery 上按下、移到背景」仍維持同一個 stocking patch；「背景按下、移過 model」仍只做 orbit。Settling patch 若仍由 solver 使用，按到 hosiery 會保持 CONSUMED 至該次 mouse-up，不替換舊 patch。
 
-**幾何判定限制：**nearest-hit picker 目前讀取 live stocking positions／normals，但 skirt、hem、waistband 及其他 blocker 仍使用 rest geometry。這次修改鎖定的是現有 picker 結果，不是 dynamic skirt hit-test 的完成。
+**幾何判定限制：**nearest-hit picker 現在讀取 live stocking positions／normals 與 simulation-owned dynamic skirt outer／hem meshes；waistband、body／briefs／saddle 尚未變形，仍使用 rest geometry。Picker 仍是逐 triangle scan，未建立 BVH/refit。
 
 **驗證：**此追加 source 尚未在目標 UCRT64 編譯或於 Windows D3D11.1 實機執行；新增的手勢狀態矩陣待測。舊 compile/debug logs 未修改。
 
@@ -93,3 +93,8 @@ Microsoft API 依據：
 - SetCapture：https://learn.microsoft.com/en-us/windows/desktop/api/winuser/nf-winuser-setcapture
 - WM_LBUTTONUP：https://learn.microsoft.com/en-us/windows/desktop/inputdev/wm-lbuttonup
 - Mouse Input：https://learn.microsoft.com/en-us/windows/desktop/inputdev/mouse-input
+
+
+## 左鍵按下時的裙身幾何來源
+
+`src/renderer_pick.c` 現在在 `scene.skirt_simulation.initialized == 1` 時，使用 `skirt_simulation.render_mesh`／`hem_facing_mesh` 判定 skirt／hem blocker；這與 renderer slot 8／9 動態 VB 的 CPU source arrays 相同。只有沒有 initialized simulation owner 的 geometry-only fixture 才 fallback 到 rest meshes。Waistband 仍是 immutable rest mesh。新增的 `tests/math_test.c` regression 以動態 skirt triangle 在絲襪前後移動，檢查最近 hit 由 BLOCKED/SKIRT 切換至 STOCKING。此 regression 尚未執行。
