@@ -6,11 +6,12 @@
 typedef int (*SilkJobRangeCallback)(void *context, size_t begin, size_t end);
 
 /*
- * The pool runs CPU-only half-open ranges. parallel_for is synchronous: every
- * submitted range has completed before it returns. The caller also executes a
- * range, so worker_count is the number of background workers, not total
- * participating threads. A missing pool or rejected queue submission falls
- * back to caller-thread execution.
+ * The pool runs CPU-only half-open ranges. parallel_for is synchronous: all
+ * ranges have completed before it returns, including when a callback fails.
+ * The caller also executes one range, so worker_count counts background
+ * workers only. A missing pool or rejected queue submission falls back to
+ * caller-thread execution. Callbacks must not recursively dispatch, wait, or
+ * shut down the pool. The app owner must stop dispatch before shutdown.
  */
 int silk_jobs_init(unsigned worker_count);
 unsigned silk_jobs_worker_count(void);
