@@ -1114,6 +1114,8 @@ knitDetail 以 UV 導數控制 minification 下是否仍解析 loops；來源的
 
 Stretch 會同時影響 coverage retention、rib emphasis、反光及局部 yarn highlight；不得只改顏色或 alpha 而忽略 stretch 的視覺用途。120D 的高密度使 coverage 大幅改變，因此 120D 是專案要求的刻意材質差異，必須按 120D 重新核對 opacity／透膚與 lighting，而不能拿 20D 的截圖當成等價基準。
 
+Softbox phase animation is driven by the HTML display clock at `(ms * .00068) % TAU`; native wiring is recorded in `src/renderer.c`. [HTML source anchor](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L43884).
+
 #### 14.6.2 Skin 與 stocking contact shadow
 
 skinAtUV 輸入 outward normal、warmth、golden、dryness、u、tiles、offset；從 dermis map 的 field/broad samples 推導 blood、pigment、follicle、albedo、grain、ridge slope、roughness，並在 tangent/bitangent frame 中建立微法線。sampleSkin 使用目前 skin UV；pelvicSkin 使用 atan2(vLocal.x,vLocal.z+.05) 重建 pelvis 周向 UV。illuminateSkin 輸入 SkinLayer、contact、cavity，結合 key light、fill、edge、back lamp 及兩個 microfacet-like reflection lobes。這些輸入值都是 shader 參數，不應在 CPU 每個 vertex 預先烘焙成固定光照。
