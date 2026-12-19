@@ -209,7 +209,7 @@ int silk_jobs_parallel_for(
 	{
 		SilkJob job;
 		const size_t begin = partition_index * base_count +
-			(partition_index < remainder ? partition_index : remainder);
+			(partition_index <= remainder ? partition_index : remainder);
 		const size_t end = begin + base_count +
 			(partition_index < remainder ? 1u : 0u);
 
