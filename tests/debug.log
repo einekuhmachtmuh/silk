@@ -1,83 +1,111 @@
-[     0.000 ms][thread=13616] debug output: inherited stderr redirect detected; skipping console attach to preserve it.
-[44327106.082 ms][thread=13616] debug output: preserving the inherited stderr redirection; fallback tests/debug.log is not opened.
-[44330798.584 ms][thread=13616] CPU scene geometry built and validated; static scene meshes and dynamic stocking streams will be uploaded by the diagnostic renderer.
-[44330849.263 ms][thread=13616] D3D11 threading caps: DriverConcurrentCreates=1 DriverCommandLists=0; immediate context remains renderer-thread owned.
-[44330849.329 ms][thread=13616] D3D device ready: Feature Level 11_1, R8G8B8A8_UNORM render target support=0x33fef3f3.
-[44330853.823 ms][thread=13616] shader CSO resolved path: E:\coding\D3D\silk\dist\shader\solid_vs.cso
-[44330854.002 ms][thread=13616] shader CSO resolved path: E:\coding\D3D\silk\dist\shader\solid_ps.cso
-[44330856.910 ms][thread=13616] Loaded build-time solid diagnostic VS/PS CSOs and created static opaque geometry pipeline. This is not the final HTML material renderer.
-[44330886.152 ms][thread=13616] Uploaded 11 CPU meshes: seven static scene streams and four dynamic stocking/skirt vertex streams; all index streams are immutable.
-[44333932.822 ms][thread=13616] stocking leg patch selected: side=1 nodes=2836 neighbors=11100; CPU reference solver and dynamic diagnostic upload are active.
-[44334391.960 ms][thread=13616] stocking drag released: raw_delta=1.035506 tension=1.128002 target=(0.9231707,-0.1483105,-0.3762178); CPU patch retained for release settling.
-[44335993.719 ms][thread=13616] stocking release settling completed; CPU patch returned to its rest state.
-[44336772.159 ms][thread=13616] stocking leg patch selected: side=1 nodes=2822 neighbors=11046; CPU reference solver and dynamic diagnostic upload are active.
-[44337422.128 ms][thread=13616] stocking drag released: raw_delta=0.816375 tension=0.8892973 target=(0.8505589,-0.1707321,-0.2948291); CPU patch retained for release settling.
-[44339039.755 ms][thread=13616] stocking release settling completed; CPU patch returned to its rest state.
-[44340820.482 ms][thread=13616] stocking rise patch selected: nodes=3182 copies=3218 neighbors=18618; CPU reference solver and dynamic diagnostic upload are active.
-[44341677.769 ms][thread=13616] stocking drag released: raw_delta=0.2625916 tension=0.2860475 target=(0.283902,-0.1139111,-0.05317142); CPU patch retained for release settling.
-[44343357.862 ms][thread=13616] stocking release settling completed; CPU patch returned to its rest state.
-[44344961.017 ms][thread=13616] stocking rise patch selected: nodes=3199 copies=3240 neighbors=18720; CPU reference solver and dynamic diagnostic upload are active.
-[44346091.610 ms][thread=13616] stocking drag released: raw_delta=0.3303458 tension=0.3598538 target=(0.3718882,0.03575331,-0.1062382); CPU patch retained for release settling.
-[44347825.828 ms][thread=13616] stocking release settling completed; CPU patch returned to its rest state.
-[44348548.492 ms][thread=13616] stocking rise patch selected: nodes=3224 copies=3264 neighbors=18866; CPU reference solver and dynamic diagnostic upload are active.
-[44350176.943 ms][thread=13616] stocking drag released: raw_delta=0.3430521 tension=0.3736951 target=(0.3847871,-0.06644958,-0.09978575); CPU patch retained for release settling.
-[44351835.132 ms][thread=13616] stocking release settling completed; CPU patch returned to its rest state.
-[44353168.188 ms][thread=13616] stocking leg patch selected: side=1 nodes=2870 neighbors=11236; CPU reference solver and dynamic diagnostic upload are active.
-[44354070.111 ms][thread=13616] stocking drag released: raw_delta=1.963056 tension=2.138405 target=(0.9277959,-0.03885119,-0.3917465); CPU patch retained for release settling.
-[44355686.405 ms][thread=13616] stocking release settling completed; CPU patch returned to its rest state.
-[44356333.918 ms][thread=13616] stocking leg patch selected: side=1 nodes=2814 neighbors=11014; CPU reference solver and dynamic diagnostic upload are active.
-[44357348.556 ms][thread=13616] stocking drag released: raw_delta=1.495515 tension=1.629101 target=(0.9236111,-0.1429454,-0.3772123); CPU patch retained for release settling.
-[44358978.446 ms][thread=13616] stocking release settling completed; CPU patch returned to its rest state.
-[44359632.609 ms][thread=13616] stocking leg patch selected: side=1 nodes=2857 neighbors=11184; CPU reference solver and dynamic diagnostic upload are active.
-[44360360.889 ms][thread=13616] stocking drag released: raw_delta=1.352261 tension=1.473051 target=(0.9236029,-0.1430487,-0.3771933); CPU patch retained for release settling.
-[44361936.014 ms][thread=13616] stocking release settling completed; CPU patch returned to its rest state.
-[44363751.172 ms][thread=13616] stocking leg patch selected: side=1 nodes=2951 neighbors=11556; CPU reference solver and dynamic diagnostic upload are active.
-[44364547.702 ms][thread=13616] stocking drag released: raw_delta=1.639554 tension=1.786006 target=(0.9223613,-0.1575296,-0.3744518); CPU patch retained for release settling.
-[44366101.498 ms][thread=13616] stocking release settling completed; CPU patch returned to its rest state.
-[44371691.549 ms][thread=13616] stocking leg patch selected: side=1 nodes=3352 neighbors=13140; CPU reference solver and dynamic diagnostic upload are active.
-[44372236.103 ms][thread=13616] stocking drag released: raw_delta=0.3877942 tension=0.4224338 target=(0.4347864,-0.06213175,-0.1169359); CPU patch retained for release settling.
-[44373853.289 ms][thread=13616] stocking release settling completed; CPU patch returned to its rest state.
-[44374086.754 ms][thread=13616] stocking leg patch selected: side=1 nodes=3319 neighbors=13008; CPU reference solver and dynamic diagnostic upload are active.
-[44375148.818 ms][thread=13616] stocking drag released: raw_delta=0.4841492 tension=0.5273957 target=(0.5383118,-0.09329771,-0.1454645); CPU patch retained for release settling.
-[44376721.609 ms][thread=13616] stocking release settling completed; CPU patch returned to its rest state.
-[44377154.236 ms][thread=13616] stocking leg patch selected: side=1 nodes=3352 neighbors=13140; CPU reference solver and dynamic diagnostic upload are active.
-[44378132.777 ms][thread=13616] stocking drag released: raw_delta=0.464775 tension=0.5062909 target=(0.5185342,-0.07709982,-0.1418123); CPU patch retained for release settling.
-[44379687.860 ms][thread=13616] stocking release settling completed; CPU patch returned to its rest state.
-[44379926.201 ms][thread=13616] stocking leg patch selected: side=1 nodes=3437 neighbors=13474; CPU reference solver and dynamic diagnostic upload are active.
-[44380661.034 ms][thread=13616] stocking drag released: raw_delta=0.5056945 tension=0.5508655 target=(0.5656695,-0.04711277,-0.1615267); CPU patch retained for release settling.
-[44382237.487 ms][thread=13616] stocking release settling completed; CPU patch returned to its rest state.
-[44383840.942 ms][thread=13616] stocking leg patch selected: side=1 nodes=2830 neighbors=11078; CPU reference solver and dynamic diagnostic upload are active.
-[44384575.591 ms][thread=13616] stocking drag released: raw_delta=1.533102 tension=1.670045 target=(0.901755,-0.2965321,-0.3386541); CPU patch retained for release settling.
-[44386200.376 ms][thread=13616] stocking release settling completed; CPU patch returned to its rest state.
-[44386371.181 ms][thread=13616] stocking rise patch selected: nodes=3113 copies=3145 neighbors=18208; CPU reference solver and dynamic diagnostic upload are active.
-[44387129.083 ms][thread=13616] stocking drag released: raw_delta=1.022894 tension=1.114263 target=(0.9112805,-0.2450439,-0.3539794); CPU patch retained for release settling.
-[44388798.955 ms][thread=13616] stocking release settling completed; CPU patch returned to its rest state.
-[44388911.359 ms][thread=13616] stocking leg patch selected: side=1 nodes=2811 neighbors=11002; CPU reference solver and dynamic diagnostic upload are active.
-[44390280.530 ms][thread=13616] stocking drag released: raw_delta=1.182913 tension=1.288576 target=(0.9260374,-0.1060375,-0.383394); CPU patch retained for release settling.
-[44391881.602 ms][thread=13616] stocking release settling completed; CPU patch returned to its rest state.
-[44394390.764 ms][thread=13616] stocking leg patch selected: side=1 nodes=2846 neighbors=11140; CPU reference solver and dynamic diagnostic upload are active.
-[44396461.868 ms][thread=13616] stocking drag released: raw_delta=1.659506 tension=1.807741 target=(0.8884016,-0.1510765,0.4513296); CPU patch retained for release settling.
-[44398057.992 ms][thread=13616] stocking release settling completed; CPU patch returned to its rest state.
-[44399063.470 ms][thread=13616] stocking leg patch selected: side=-1 nodes=2873 neighbors=11248; CPU reference solver and dynamic diagnostic upload are active.
-[44401796.151 ms][thread=13616] stocking drag released: raw_delta=0.7857173 tension=0.8559012 target=(-0.7568001,0.2838587,0.3702506); CPU patch retained for release settling.
-[44403563.596 ms][thread=13616] stocking release settling completed; CPU patch returned to its rest state.
-[44404183.912 ms][thread=13616] window close requested; leaving HWND alive until renderer cleanup.
-[44404184.047 ms][thread=13616] main loop observed shutdown request.
-[44404184.106 ms][thread=13616] shutdown: renderer cleanup begin.
-[44404196.580 ms][thread=13616] shutdown: renderer cleanup complete.
-[44404196.658 ms][thread=13616] shutdown: CPU scene cleanup begin.
-[44404200.274 ms][thread=13616] shutdown: CPU scene cleanup complete.
-[44404211.117 ms][thread=13616] window destroyed; posting WM_QUIT.
-[44404253.040 ms][thread=13616] shutdown: writing diagnostic summary.
-[44404253.833 ms][thread=13616] shutdown summary: frames=930, cpu_metrics=10
-[44404253.975 ms][thread=13616] [PERF][CPU] app.message_pump n=931 avg=1.1283 ms min=0.0014 ms max=64.5099 ms total=1050.4623 ms
-[44404254.073 ms][thread=13616] [PERF][CPU] simulation.fixed_step_batch n=930 avg=44.3564 ms min=0.0000 ms max=90.7307 ms total=41251.4155 ms
-[44404254.131 ms][thread=13616] [PERF][CPU] skirt.render_flush n=924 avg=24.4366 ms min=22.4313 ms max=50.2585 ms total=22579.4529 ms
-[44404254.175 ms][thread=13616] [PERF][CPU] skirt.render_upload n=924 avg=1.2148 ms min=1.1342 ms max=2.4409 ms total=1122.4678 ms
-[44404254.220 ms][thread=13616] [PERF][CPU] renderer.diagnostic_pass n=930 avg=0.2893 ms min=0.1024 ms max=15.1545 ms total=269.0210 ms
-[44404254.242 ms][thread=13616] [PERF][CPU] skirt.contact_clear n=4558 avg=0.0038 ms min=0.0022 ms max=0.0233 ms total=17.3338 ms
-[44404254.263 ms][thread=13616] [PERF][CPU] skirt.fixed_step n=4558 avg=6.9016 ms min=0.0001 ms max=12.6994 ms total=31457.5275 ms
-[44404254.333 ms][thread=13616] [PERF][CPU] stocking.fixed_step n=2588 avg=3.7740 ms min=2.7283 ms max=11.7893 ms total=9767.0995 ms
-[44404254.397 ms][thread=13616] [PERF][CPU] stocking.derived_data n=506 avg=12.8031 ms min=11.3882 ms max=23.8264 ms total=6478.3681 ms
-[44404254.425 ms][thread=13616] [PERF][CPU] stocking.render_upload n=524 avg=0.9646 ms min=0.8752 ms max=1.7717 ms total=505.4510 ms
-[44404254.451 ms][thread=13616] ----- debug session ended -----
+[     0.000 ms][thread=4184] debug output: inherited stderr redirect detected; skipping console attach to preserve it.
+[46194060.566 ms][thread=4184] debug output: preserving the inherited stderr redirection; fallback tests/debug.log is not opened.
+[46197593.090 ms][thread=4184] CPU scene geometry built and validated; static scene meshes and dynamic stocking streams will be uploaded by the diagnostic renderer.
+[46197644.013 ms][thread=4184] D3D11 threading caps: DriverConcurrentCreates=1 DriverCommandLists=0; immediate context remains renderer-thread owned.
+[46197644.072 ms][thread=4184] D3D device ready: Feature Level 11_1, R8G8B8A8_UNORM render target support=0x33fef3f3.
+[46197648.640 ms][thread=4184] shader CSO resolved path: E:\coding\D3D\silk\dist\shader\solid_vs.cso
+[46197648.828 ms][thread=4184] shader CSO resolved path: E:\coding\D3D\silk\dist\shader\solid_ps.cso
+[46197651.742 ms][thread=4184] Loaded build-time solid diagnostic VS/PS CSOs and created static opaque geometry pipeline. This is not the final HTML material renderer.
+[46197679.198 ms][thread=4184] Uploaded 11 CPU meshes: seven static scene streams and four dynamic stocking/skirt vertex streams; all index streams are immutable.
+[46198516.148 ms][thread=4184] stocking leg patch selected: side=1 nodes=2843 neighbors=11130; CPU reference solver and dynamic diagnostic upload are active.
+[46199157.379 ms][thread=4184] stocking drag released: raw_delta=0.7788124 tension=0.8483796 target=(0.7172,-0.2994249,0.4190152); CPU patch retained for release settling.
+[46200767.447 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46203910.566 ms][thread=4184] stocking leg patch selected: side=-1 nodes=2872 neighbors=11244; CPU reference solver and dynamic diagnostic upload are active.
+[46204560.512 ms][thread=4184] stocking drag released: raw_delta=0.6781406 tension=0.7387153 target=(-0.5262391,-0.1111854,0.5767353); CPU patch retained for release settling.
+[46206139.147 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46207227.164 ms][thread=4184] stocking leg patch selected: side=1 nodes=2933 neighbors=11484; CPU reference solver and dynamic diagnostic upload are active.
+[46207779.785 ms][thread=4184] stocking drag released: raw_delta=1.273882 tension=1.387671 target=(0.6130767,-0.07588622,0.7963405); CPU patch retained for release settling.
+[46209366.833 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46211170.979 ms][thread=4184] stocking leg patch selected: side=-1 nodes=2851 neighbors=11162; CPU reference solver and dynamic diagnostic upload are active.
+[46212578.290 ms][thread=4184] stocking drag released: raw_delta=0.6047785 tension=0.6588001 target=(-0.3130967,0.03127405,0.629977); CPU patch retained for release settling.
+[46214158.093 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46214525.960 ms][thread=4184] stocking leg patch selected: side=1 nodes=2993 neighbors=11722; CPU reference solver and dynamic diagnostic upload are active.
+[46215163.491 ms][thread=4184] stocking drag released: raw_delta=1.477195 tension=1.609145 target=(0.6047384,0.02063602,0.806006); CPU patch retained for release settling.
+[46216719.091 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46217122.200 ms][thread=4184] stocking leg patch selected: side=1 nodes=3022 neighbors=11836; CPU reference solver and dynamic diagnostic upload are active.
+[46218048.693 ms][thread=4184] stocking drag released: raw_delta=0.663893 tension=0.723195 target=(0.3885092,0.0136481,0.6672291); CPU patch retained for release settling.
+[46219658.003 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46220834.147 ms][thread=4184] stocking leg patch selected: side=-1 nodes=3053 neighbors=11960; CPU reference solver and dynamic diagnostic upload are active.
+[46221726.280 ms][thread=4184] stocking drag released: raw_delta=0.5471591 tension=0.5960339 target=(0.2518587,-0.140435,0.5689763); CPU patch retained for release settling.
+[46223280.216 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46223832.591 ms][thread=4184] stocking leg patch selected: side=-1 nodes=2905 neighbors=11372; CPU reference solver and dynamic diagnostic upload are active.
+[46224392.523 ms][thread=4184] stocking drag released: raw_delta=1.212972 tension=1.321321 target=(-0.2966675,0.5082825,-0.8181793); CPU patch retained for release settling.
+[46225976.749 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46226624.231 ms][thread=4184] stocking leg patch selected: side=1 nodes=2934 neighbors=11490; CPU reference solver and dynamic diagnostic upload are active.
+[46227278.797 ms][thread=4184] stocking drag released: raw_delta=0.3251836 tension=0.3542305 target=(0.2358054,-0.02513482,0.3000868); CPU patch retained for release settling.
+[46228878.065 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46229945.944 ms][thread=4184] stocking rise patch selected: nodes=5783 copies=5789 neighbors=33816; CPU reference solver and dynamic diagnostic upload are active.
+[46236083.933 ms][thread=4184] stocking drag released: raw_delta=1.15031 tension=1.253061 target=(0.09915888,0.9859402,0.1840367); CPU patch retained for release settling.
+[46237961.669 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46239448.127 ms][thread=4184] left pointer blocked by nearest static surface=9 triangle=7984 distance=5.09435987.
+[46240573.316 ms][thread=4184] stocking leg patch selected: side=1 nodes=2708 neighbors=10590; CPU reference solver and dynamic diagnostic upload are active.
+[46241518.505 ms][thread=4184] stocking drag released: raw_delta=1.272907 tension=1.386608 target=(0.3017129,0.1333702,0.9523454); CPU patch retained for release settling.
+[46243173.748 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46243947.947 ms][thread=4184] stocking leg patch selected: side=1 nodes=2799 neighbors=10954; CPU reference solver and dynamic diagnostic upload are active.
+[46244796.741 ms][thread=4184] stocking drag released: raw_delta=0.9594419 tension=1.045144 target=(-0.01560491,0.07736267,1.004764); CPU patch retained for release settling.
+[46246494.418 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46247132.641 ms][thread=4184] stocking leg patch selected: side=1 nodes=2822 neighbors=11044; CPU reference solver and dynamic diagnostic upload are active.
+[46247876.393 ms][thread=4184] stocking drag released: raw_delta=1.129979 tension=1.230914 target=(0.4102207,0.01693217,0.9204413); CPU patch retained for release settling.
+[46249483.249 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46250126.335 ms][thread=4184] stocking leg patch selected: side=1 nodes=2818 neighbors=11030; CPU reference solver and dynamic diagnostic upload are active.
+[46251126.448 ms][thread=4184] stocking drag released: raw_delta=1.093206 tension=1.190856 target=(0.6053079,0.03473078,0.8050939); CPU patch retained for release settling.
+[46252745.870 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46252981.282 ms][thread=4184] stocking leg patch selected: side=1 nodes=2831 neighbors=11080; CPU reference solver and dynamic diagnostic upload are active.
+[46253914.480 ms][thread=4184] stocking drag released: raw_delta=1.100194 tension=1.198469 target=(0.6965144,0.06105963,0.7258922); CPU patch retained for release settling.
+[46255531.608 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46255999.221 ms][thread=4184] stocking leg patch selected: side=1 nodes=2859 neighbors=11192; CPU reference solver and dynamic diagnostic upload are active.
+[46257122.124 ms][thread=4184] stocking drag released: raw_delta=1.015763 tension=1.106496 target=(0.7691154,0.06833468,0.6477436); CPU patch retained for release settling.
+[46258746.885 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46259083.927 ms][thread=4184] stocking leg patch selected: side=1 nodes=2879 neighbors=11270; CPU reference solver and dynamic diagnostic upload are active.
+[46259913.884 ms][thread=4184] stocking drag released: raw_delta=0.9894946 tension=1.077881 target=(0.9016941,0.03546876,0.4488538); CPU patch retained for release settling.
+[46261523.965 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46262004.963 ms][thread=4184] stocking leg patch selected: side=1 nodes=2927 neighbors=11460; CPU reference solver and dynamic diagnostic upload are active.
+[46262820.366 ms][thread=4184] stocking drag released: raw_delta=1.110737 tension=1.209953 target=(0.9857985,0.02323586,0.2084261); CPU patch retained for release settling.
+[46264424.182 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46264905.938 ms][thread=4184] stocking leg patch selected: side=1 nodes=2925 neighbors=11454; CPU reference solver and dynamic diagnostic upload are active.
+[46265886.720 ms][thread=4184] stocking drag released: raw_delta=1.138113 tension=1.239775 target=(0.9959887,0.01343395,0.1536424); CPU patch retained for release settling.
+[46267435.824 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46268348.243 ms][thread=4184] stocking leg patch selected: side=1 nodes=2948 neighbors=11544; CPU reference solver and dynamic diagnostic upload are active.
+[46269067.794 ms][thread=4184] stocking drag released: raw_delta=0.8487953 tension=0.9246137 target=(0.9293957,0.02068291,0.1711881); CPU patch retained for release settling.
+[46270658.600 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46271310.494 ms][thread=4184] stocking leg patch selected: side=1 nodes=2919 neighbors=11430; CPU reference solver and dynamic diagnostic upload are active.
+[46272156.148 ms][thread=4184] stocking drag released: raw_delta=0.7225204 tension=0.7870592 target=(0.6493991,0.03804637,0.5214643); CPU patch retained for release settling.
+[46273760.225 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46274299.492 ms][thread=4184] stocking leg patch selected: side=1 nodes=2908 neighbors=11386; CPU reference solver and dynamic diagnostic upload are active.
+[46275380.575 ms][thread=4184] stocking drag released: raw_delta=0.6937271 tension=0.755694 target=(0.575964,0.03722716,0.5633889); CPU patch retained for release settling.
+[46277014.862 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46277678.677 ms][thread=4184] stocking leg patch selected: side=1 nodes=2953 neighbors=11564; CPU reference solver and dynamic diagnostic upload are active.
+[46278583.235 ms][thread=4184] stocking drag released: raw_delta=0.7822741 tension=0.8521505 target=(0.7275994,-0.1116576,0.4930929); CPU patch retained for release settling.
+[46280151.049 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46283455.448 ms][thread=4184] stocking leg patch selected: side=1 nodes=2991 neighbors=11714; CPU reference solver and dynamic diagnostic upload are active.
+[46284497.832 ms][thread=4184] stocking drag released: raw_delta=1.097295 tension=1.195311 target=(-0.4707466,0.5237633,-0.721006); CPU patch retained for release settling.
+[46286162.988 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46288852.046 ms][thread=4184] stocking leg patch selected: side=1 nodes=3183 neighbors=12470; CPU reference solver and dynamic diagnostic upload are active.
+[46290467.961 ms][thread=4184] stocking drag released: raw_delta=0.3859327 tension=0.420406 target=(0.2105574,-0.002745772,0.4003617); CPU patch retained for release settling.
+[46292038.622 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46292639.426 ms][thread=4184] stocking leg patch selected: side=1 nodes=3207 neighbors=12568; CPU reference solver and dynamic diagnostic upload are active.
+[46293739.938 ms][thread=4184] stocking drag released: raw_delta=0.4132419 tension=0.4501546 target=(0.1780078,-0.02030382,0.4493842); CPU patch retained for release settling.
+[46295341.113 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46295631.814 ms][thread=4184] stocking leg patch selected: side=1 nodes=3250 neighbors=12738; CPU reference solver and dynamic diagnostic upload are active.
+[46296730.744 ms][thread=4184] stocking drag released: raw_delta=0.4411214 tension=0.4805245 target=(0.3522373,0.007862162,0.3768009); CPU patch retained for release settling.
+[46298307.352 ms][thread=4184] stocking release settling completed; CPU patch returned to its rest state.
+[46300714.711 ms][thread=4184] window close requested; leaving HWND alive until renderer cleanup.
+[46300714.814 ms][thread=4184] main loop observed shutdown request.
+[46300714.845 ms][thread=4184] shutdown: renderer cleanup begin.
+[46300727.396 ms][thread=4184] shutdown: renderer cleanup complete.
+[46300727.465 ms][thread=4184] shutdown: CPU scene cleanup begin.
+[46300730.691 ms][thread=4184] shutdown: CPU scene cleanup complete.
+[46300738.058 ms][thread=4184] window destroyed; posting WM_QUIT.
+[46300757.789 ms][thread=4184] shutdown: writing diagnostic summary.
+[46300757.905 ms][thread=4184] shutdown summary: frames=1249, cpu_metrics=10
+[46300757.957 ms][thread=4184] [PERF][CPU] app.message_pump n=1250 avg=1.9988 ms min=0.0023 ms max=1111.8276 ms total=2498.4957 ms
+[46300758.008 ms][thread=4184] [PERF][CPU] simulation.fixed_step_batch n=1249 avg=46.6090 ms min=0.0000 ms max=103.5790 ms total=58214.6128 ms
+[46300758.057 ms][thread=4184] [PERF][CPU] skirt.render_flush n=1249 avg=24.0338 ms min=22.1562 ms max=40.5223 ms total=30018.1571 ms
+[46300758.135 ms][thread=4184] [PERF][CPU] skirt.render_upload n=1249 avg=1.2059 ms min=1.1327 ms max=2.2615 ms total=1506.1812 ms
+[46300758.264 ms][thread=4184] [PERF][CPU] renderer.diagnostic_pass n=1249 avg=0.2674 ms min=0.1980 ms max=3.1986 ms total=333.9488 ms
+[46300758.326 ms][thread=4184] [PERF][CPU] skirt.contact_clear n=6172 avg=0.0039 ms min=0.0022 ms max=0.0550 ms total=24.2960 ms
+[46300758.376 ms][thread=4184] [PERF][CPU] skirt.fixed_step n=6172 avg=6.9657 ms min=0.0417 ms max=12.8563 ms total=42992.3604 ms
+[46300758.427 ms][thread=4184] [PERF][CPU] stocking.fixed_step n=3955 avg=3.8391 ms min=2.8082 ms max=19.1987 ms total=15183.8089 ms
+[46300758.533 ms][thread=4184] [PERF][CPU] stocking.derived_data n=772 avg=12.5129 ms min=11.3957 ms max=20.9712 ms total=9659.9617 ms
+[46300758.583 ms][thread=4184] [PERF][CPU] stocking.render_upload n=799 avg=0.9495 ms min=0.8732 ms max=1.6958 ms total=758.6823 ms
+[46300758.674 ms][thread=4184] ----- debug session ended -----
