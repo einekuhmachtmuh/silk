@@ -5836,35 +5836,38 @@ static int silk_test_stocking_cpu_reference_step(SilkSceneGeometry *scene)
 		for (node_index = 0u; node_index < rise_patch.node_count; ++node_index)
 		{
 			const SilkStockingRisePatchNode *node = &rise_patch.nodes[node_index];
-		const SilkRiseStitchCopy *copies =
-			&rise_patch.copies[node->copy_offset];
-		const SilkVec3 representative =
-			scene->stockings[node->chart_index].positions[node->vertex_index];
-		const SilkVec3 representative_rest =
-			scene->stockings[node->chart_index].rest_positions[node->vertex_index];
-		size_t copy_index;
+			const SilkRiseStitchCopy *copies =
+				&rise_patch.copies[node->copy_offset];
+			const SilkVec3 representative =
+				scene->stockings[node->chart_index].positions[node->vertex_index];
+			const SilkVec3 representative_rest =
+				scene->stockings[node->chart_index].rest_positions[node->vertex_index];
+			size_t copy_index;
 
-		if (fabs((double)node->displacement.x) > 1.0e-7 ||
-			fabs((double)node->displacement.y) > 1.0e-7 ||
-			fabs((double)node->displacement.z) > 1.0e-7)
-			changed = 1;
-
-		for (copy_index = 0u; copy_index < node->copy_count; ++copy_index)
-		{
-			const SilkRiseStitchCopy *copy = &copies[copy_index];
-			const SilkVec3 position =
-				scene->stockings[copy->chart_index].positions[copy->vertex_index];
-			const SilkVec3 rest_position =
-				scene->stockings[copy->chart_index].rest_positions[copy->vertex_index];
-			if (rest_position.x != representative_rest.x ||
-				rest_position.y != representative_rest.y ||
-				rest_position.z != representative_rest.z)
+			if (fabs((double)node->displacement.x) > 1.0e-7 ||
+				fabs((double)node->displacement.y) > 1.0e-7 ||
+				fabs((double)node->displacement.z) > 1.0e-7)
 			{
-				has_distinct_rest_copy = 1;
+				changed = 1;
 			}
-			SILK_TEST_CHECK(position.x == representative.x);
-			SILK_TEST_CHECK(position.y == representative.y);
-			SILK_TEST_CHECK(position.z == representative.z);
+
+			for (copy_index = 0u; copy_index < node->copy_count; ++copy_index)
+			{
+				const SilkRiseStitchCopy *copy = &copies[copy_index];
+				const SilkVec3 position =
+					scene->stockings[copy->chart_index].positions[copy->vertex_index];
+				const SilkVec3 rest_position =
+					scene->stockings[copy->chart_index].rest_positions[copy->vertex_index];
+				if (rest_position.x != representative_rest.x ||
+					rest_position.y != representative_rest.y ||
+					rest_position.z != representative_rest.z)
+				{
+					has_distinct_rest_copy = 1;
+				}
+				SILK_TEST_CHECK(position.x == representative.x);
+				SILK_TEST_CHECK(position.y == representative.y);
+				SILK_TEST_CHECK(position.z == representative.z);
+			}
 		}
 		SILK_TEST_CHECK(has_distinct_rest_copy);
 	}
