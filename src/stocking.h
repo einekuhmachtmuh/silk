@@ -91,6 +91,17 @@ int silk_stocking_build_leg_patch(
 	const SilkRendererPick *pick,
 	SilkStockingPatch *result);
 
+/*
+ * Build from a picker hit captured on current/deformed mesh positions before
+ * a released patch is parked. Triangle, barycentric and UV are still checked
+ * against the rest chart; pick->position remains the captured contact.
+ */
+int silk_stocking_build_leg_patch_from_captured_hit(
+	const SilkProfileSet *profiles,
+	const SilkStockingMesh *mesh,
+	const SilkRendererPick *pick,
+	SilkStockingPatch *result);
+
 void silk_stocking_destroy_patch(SilkStockingPatch *patch);
 
 
@@ -139,6 +150,16 @@ typedef struct SilkStockingRisePatch
  * must be zero-initialized or destroyed; failure leaves it unchanged.
  */
 int silk_stocking_build_rise_patch(
+	const SilkRiseStitchGraph *graph,
+	const SilkStockingMesh meshes[2],
+	const SilkRendererPick *pick,
+	SilkStockingRisePatch *result);
+
+/*
+ * Captured-hit variant: validates the picked triangle/UV against rest geometry
+ * while retaining the pre-park deformed contact for the rise-patch BFS.
+ */
+int silk_stocking_build_rise_patch_from_captured_hit(
 	const SilkRiseStitchGraph *graph,
 	const SilkStockingMesh meshes[2],
 	const SilkRendererPick *pick,
