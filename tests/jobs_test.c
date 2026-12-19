@@ -92,7 +92,7 @@ int main(void)
 	if (!silk_jobs_parallel_for(
 			SILK_JOBS_TEST_ITEM_COUNT - 1u, 128u,
 			silk_test_jobs_mark_range, &context) ||
-		!silk_jobs_test_verify_visits(
+		!silk_test_jobs_verify_visits(
 			silk_jobs_test_remainder_one_visits,
 			SILK_JOBS_TEST_ITEM_COUNT - 1u, 1u) ||
 		atomic_load_explicit(
