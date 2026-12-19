@@ -1439,7 +1439,11 @@ static int silk_test_geometry_stocking_mesh(void)
 		failed_mesh.rest_normals == NULL && failed_mesh.positions == NULL &&
 		failed_mesh.normals == NULL && failed_mesh.rest_wale == NULL &&
 		failed_mesh.uvs == NULL && failed_mesh.stretch == NULL &&
-		failed_mesh.indices == NULL && failed_mesh.vertex_count == 0u);
+		failed_mesh.indices == NULL && failed_mesh.vertex_count == 0u &&
+		failed_mesh.rest_bounds_center.x == 0.0f &&
+		failed_mesh.rest_bounds_center.y == 0.0f &&
+		failed_mesh.rest_bounds_center.z == 0.0f &&
+		failed_mesh.rest_bounds_radius == 0.0f);
 	SILK_TEST_CHECK(!silk_geometry_build_stocking_mesh(
 		&profiles, &invalid_arch_offsets, &course_map, 1, &failed_mesh));
 	SILK_TEST_CHECK(!silk_geometry_build_stocking_mesh(
@@ -1459,6 +1463,16 @@ static int silk_test_geometry_stocking_mesh(void)
 	SILK_TEST_CHECK(silk_geometry_build_stocking_mesh(
 		&profiles, &arch_offsets, &course_map, -1, &left_mesh));
 	SILK_TEST_CHECK(right_mesh.side == 1 && left_mesh.side == -1);
+	SILK_TEST_CHECK(
+		right_mesh.bounds_center.x == right_mesh.rest_bounds_center.x &&
+		right_mesh.bounds_center.y == right_mesh.rest_bounds_center.y &&
+		right_mesh.bounds_center.z == right_mesh.rest_bounds_center.z &&
+		right_mesh.bounds_radius == right_mesh.rest_bounds_radius);
+	SILK_TEST_CHECK(
+		left_mesh.bounds_center.x == left_mesh.rest_bounds_center.x &&
+		left_mesh.bounds_center.y == left_mesh.rest_bounds_center.y &&
+		left_mesh.bounds_center.z == left_mesh.rest_bounds_center.z &&
+		left_mesh.bounds_radius == left_mesh.rest_bounds_radius);
 	SILK_TEST_CHECK(right_mesh.positions != NULL && right_mesh.normals != NULL);
 	SILK_TEST_CHECK(left_mesh.positions != NULL && left_mesh.normals != NULL);
 	SILK_TEST_CHECK(right_mesh.vertex_count == 18189u);
@@ -6154,6 +6168,87 @@ cleanup:
 }
 
 
+static int silk_test_stocking_derived_data_failure_is_atomic(
+	SilkSceneGeometry *scene,
+	const SilkStockingPatch *leg_patch,
+	const SilkStockingDrag *drag)
+{
+	SilkVec3 *saved_normals[2] = {NULL, NULL};
+	float *saved_stretch[2] = {NULL, NULL};
+	SilkVec3 saved_bounds_center[2];
+	float saved_bounds_radius[2];
+	float saved_position_x = 0.0f;
+	size_t chart_index;
+	int position_is_invalid = 0;
+	int result = 0;
+
+#define SILK_FIXTURE_CHECK(condition) if (!silk_test_fixture_check((condition), __LINE__, #condition)) goto cleanup
+
+	SILK_FIXTURE_CHECK(scene != NULL && scene->initialized == 1);
+	SILK_FIXTURE_CHECK(leg_patch != NULL && leg_patch->initialized == 1);
+	SILK_FIXTURE_CHECK(drag != NULL && drag->initialized == 1);
+	for (chart_index = 0u; chart_index < 2u; ++chart_index)
+	{
+		const SilkStockingMesh *mesh = &scene->stockings[chart_index];
+		saved_normals[chart_index] = (SilkVec3 *)malloc(
+			mesh->vertex_count * sizeof(*saved_normals[chart_index]));
+		saved_stretch[chart_index] = (float *)malloc(
+			mesh->vertex_count * sizeof(*saved_stretch[chart_index]));
+		SILK_FIXTURE_CHECK(
+			saved_normals[chart_index] != NULL &&
+			saved_stretch[chart_index] != NULL);
+		memcpy(
+			saved_normals[chart_index],
+			mesh->normals,
+			mesh->vertex_count * sizeof(*saved_normals[chart_index]));
+		memcpy(
+			saved_stretch[chart_index],
+			mesh->stretch,
+			mesh->vertex_count * sizeof(*saved_stretch[chart_index]));
+		saved_bounds_center[chart_index] = mesh->bounds_center;
+		saved_bounds_radius[chart_index] = mesh->bounds_radius;
+	}
+
+	saved_position_x = scene->stockings[1].positions[0].x;
+	scene->stockings[1].positions[0].x = NAN;
+	position_is_invalid = 1;
+	SILK_FIXTURE_CHECK(!silk_stocking_update_derived_data(
+		leg_patch, NULL, drag, scene->stockings, &scene->rise_stitches));
+	scene->stockings[1].positions[0].x = saved_position_x;
+	position_is_invalid = 0;
+
+	for (chart_index = 0u; chart_index < 2u; ++chart_index)
+	{
+		const SilkStockingMesh *mesh = &scene->stockings[chart_index];
+		SILK_FIXTURE_CHECK(memcmp(
+			mesh->normals,
+			saved_normals[chart_index],
+			mesh->vertex_count * sizeof(*mesh->normals)) == 0);
+		SILK_FIXTURE_CHECK(memcmp(
+			mesh->stretch,
+			saved_stretch[chart_index],
+			mesh->vertex_count * sizeof(*mesh->stretch)) == 0);
+		SILK_FIXTURE_CHECK(
+			mesh->bounds_center.x == saved_bounds_center[chart_index].x &&
+			mesh->bounds_center.y == saved_bounds_center[chart_index].y &&
+			mesh->bounds_center.z == saved_bounds_center[chart_index].z &&
+			mesh->bounds_radius == saved_bounds_radius[chart_index]);
+	}
+
+	result = 1;
+
+cleanup:
+	if (position_is_invalid)
+		scene->stockings[1].positions[0].x = saved_position_x;
+	free(saved_normals[0]);
+	free(saved_normals[1]);
+	free(saved_stretch[0]);
+	free(saved_stretch[1]);
+#undef SILK_FIXTURE_CHECK
+	return result;
+}
+
+
 static int silk_test_stocking_cpu_reference_step(SilkSceneGeometry *scene)
 {
 	const double fixed_step = 1.0 / 90.0;
@@ -6230,6 +6325,63 @@ static int silk_test_stocking_cpu_reference_step(SilkSceneGeometry *scene)
 			isfinite((double)node->displacement.z));
 	}
 	SILK_TEST_CHECK(changed);
+	SILK_TEST_CHECK(silk_stocking_update_derived_data(
+		&leg_patch, NULL, &drag, scene->stockings, &scene->rise_stitches));
+	{
+		size_t chart_index;
+		size_t vertex_index;
+		size_t row;
+		int has_nonzero_stretch = 0;
+
+		for (chart_index = 0u; chart_index < 2u; ++chart_index)
+		{
+			const SilkStockingMesh *current_mesh = &scene->stockings[chart_index];
+			SILK_TEST_CHECK(isfinite((double)current_mesh->bounds_center.x) &&
+				isfinite((double)current_mesh->bounds_center.y) &&
+				isfinite((double)current_mesh->bounds_center.z) &&
+				isfinite((double)current_mesh->bounds_radius) &&
+				current_mesh->bounds_radius > 0.0f);
+			for (vertex_index = 0u; vertex_index < current_mesh->vertex_count; ++vertex_index)
+			{
+				const SilkVec3 position = current_mesh->positions[vertex_index];
+				const SilkVec3 normal = current_mesh->normals[vertex_index];
+				const double dx = (double)position.x - (double)current_mesh->bounds_center.x;
+				const double dy = (double)position.y - (double)current_mesh->bounds_center.y;
+				const double dz = (double)position.z - (double)current_mesh->bounds_center.z;
+				const double distance = sqrt(dx * dx + dy * dy + dz * dz);
+
+				SILK_TEST_CHECK(isfinite((double)position.x) &&
+					isfinite((double)position.y) && isfinite((double)position.z));
+				SILK_TEST_CHECK(isfinite((double)normal.x) &&
+					isfinite((double)normal.y) && isfinite((double)normal.z));
+				SILK_TEST_CHECK(silk_math_is_finite_float(
+					current_mesh->stretch[vertex_index]));
+				SILK_TEST_CHECK(isfinite(distance) &&
+					distance <= (double)current_mesh->bounds_radius + 2.0e-5);
+			}
+			for (row = 0u; row <= (size_t)SILK_GEOMETRY_LEG_GRID_ROWS; ++row)
+			{
+				const size_t first =
+					row * ((size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u);
+				const size_t last = first + (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS;
+				const SilkVec3 first_normal = current_mesh->normals[first];
+				const SilkVec3 last_normal = current_mesh->normals[last];
+
+				SILK_TEST_CHECK(first_normal.x == last_normal.x &&
+					first_normal.y == last_normal.y &&
+					first_normal.z == last_normal.z);
+			}
+		}
+		for (node_index = 0u; node_index < leg_patch.node_count; ++node_index)
+		{
+			const size_t vertex_index = (size_t)leg_patch.nodes[node_index].vertex_index;
+			if (mesh->stretch[vertex_index] > 1.0e-7f)
+				has_nonzero_stretch = 1;
+		}
+		SILK_TEST_CHECK(has_nonzero_stretch);
+	}
+	SILK_TEST_CHECK(silk_test_stocking_derived_data_failure_is_atomic(
+		scene, &leg_patch, &drag));
 	SILK_TEST_CHECK(silk_stocking_step_cpu_reference(
 		&leg_patch, &rise_patch, &drag,
 		scene->stockings, &scene->leg_colliders, &contact_hull, 0.0f) == 0);
@@ -6257,6 +6409,11 @@ static int silk_test_stocking_cpu_reference_step(SilkSceneGeometry *scene)
 		mesh->normals,
 		mesh->rest_normals,
 		mesh->vertex_count * sizeof(*mesh->normals)) == 0);
+	SILK_TEST_CHECK(
+		mesh->bounds_center.x == mesh->rest_bounds_center.x &&
+		mesh->bounds_center.y == mesh->rest_bounds_center.y &&
+		mesh->bounds_center.z == mesh->rest_bounds_center.z &&
+		mesh->bounds_radius == mesh->rest_bounds_radius);
 	SILK_TEST_CHECK(silk_stocking_step_cpu_reference(
 		&leg_patch, &rise_patch, &drag,
 		scene->stockings, &scene->leg_colliders, &contact_hull, (float)fixed_step) == 0);
@@ -6390,6 +6547,46 @@ static int silk_test_stocking_cpu_reference_step(SilkSceneGeometry *scene)
 		SILK_TEST_CHECK(has_distinct_rest_copy);
 	}
 	SILK_TEST_CHECK(changed);
+	SILK_TEST_CHECK(silk_stocking_update_derived_data(
+		NULL, &rise_patch, &drag, scene->stockings, &scene->rise_stitches));
+	{
+		size_t patch_node_index;
+		int has_nonzero_stretch = 0;
+
+		for (patch_node_index = 0u;
+			patch_node_index < rise_patch.node_count;
+			++patch_node_index)
+		{
+			const SilkStockingRisePatchNode *node =
+				&rise_patch.nodes[patch_node_index];
+			const SilkRiseStitchCopy *copies =
+				&rise_patch.copies[node->copy_offset];
+			const SilkStockingMesh *representative_mesh =
+				&scene->stockings[node->chart_index];
+			const SilkVec3 representative_normal =
+				representative_mesh->normals[node->vertex_index];
+			const float representative_stretch =
+				representative_mesh->stretch[node->vertex_index];
+			size_t copy_index;
+
+			if (representative_stretch > 1.0e-7f)
+				has_nonzero_stretch = 1;
+			for (copy_index = 0u; copy_index < node->copy_count; ++copy_index)
+			{
+				const SilkRiseStitchCopy *copy = &copies[copy_index];
+				const SilkStockingMesh *copy_mesh =
+					&scene->stockings[copy->chart_index];
+				const SilkVec3 copy_normal = copy_mesh->normals[copy->vertex_index];
+
+				SILK_TEST_CHECK(copy_mesh->stretch[copy->vertex_index] ==
+					representative_stretch);
+				SILK_TEST_CHECK(copy_normal.x == representative_normal.x &&
+					copy_normal.y == representative_normal.y &&
+					copy_normal.z == representative_normal.z);
+			}
+		}
+		SILK_TEST_CHECK(has_nonzero_stretch);
+	}
 	SILK_TEST_CHECK(silk_stocking_end_drag(&drag));
 	for (step_index = 0u; step_index < 100u && drag.initialized == 1; ++step_index)
 	{
@@ -6416,6 +6613,15 @@ static int silk_test_stocking_cpu_reference_step(SilkSceneGeometry *scene)
 		scene->stockings[1].normals,
 		scene->stockings[1].rest_normals,
 		scene->stockings[1].vertex_count * sizeof(*scene->stockings[1].normals)) == 0);
+	for (node_index = 0u; node_index < 2u; ++node_index)
+	{
+		const SilkStockingMesh *parked_mesh = &scene->stockings[node_index];
+		SILK_TEST_CHECK(
+			parked_mesh->bounds_center.x == parked_mesh->rest_bounds_center.x &&
+			parked_mesh->bounds_center.y == parked_mesh->rest_bounds_center.y &&
+			parked_mesh->bounds_center.z == parked_mesh->rest_bounds_center.z &&
+			parked_mesh->bounds_radius == parked_mesh->rest_bounds_radius);
+	}
 
 	silk_stocking_destroy_patch(&leg_patch);
 	silk_stocking_destroy_rise_patch(&rise_patch);
