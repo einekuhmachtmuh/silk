@@ -56,6 +56,7 @@
 ## 本次工作恢復點
 
 - 前一工作階段（2026-12-19）：裙腰 diagnostic source 為 `634ba47a473cabf43d83f561546dcd76978f3b3c`；當時修正 format-string build blocker（`05b771d8a03bc5a2f8e0b2a6390c95a3cb031835`），並完成 app-owned ordinary／rise patch selection lifecycle（`6d120c5930991d2ab477f045ed98db160c647c05`、`c46d5b35d836b4706267cf1e194ab59d65b10256`、`5ee1ea9e216a33ef9a42a1936a627936797f60ae`）。該階段的測試限制由下方最新 logs 狀態取代；本次最新 margin source changes 仍待重新執行 UCRT64 Debug／Release。
+
 ## 2026-12-19 最新工作狀態
 
 - 最新已提交人工 tests/compile.log：UCRT64 Debug／Release build 均成功，math_test 各 2,805,270 assertions；35,719/35,719 skirt upper-band samples 命中 underlay、0 misses，70-ray bucket／exhaustive reference check 通過。但 minimum clearance -0.000273275128、maximum hull underestimate 0.00264084316，定位於 row 33／column 235、skirt triangle 38486、stocking_right triangle 33025。
