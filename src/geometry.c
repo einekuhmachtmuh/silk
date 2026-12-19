@@ -308,10 +308,10 @@ static int silk_geometry_sample_leg_pose_travel_at_height(
 	double y,
 	int side,
 	SilkLegCenter *center_result,
-	SilkLegPoseTravel *result)
+	SilkVec3 *result)
 {
 	SilkLegCenter center;
-	SilkLegPoseTravel travel;
+	SilkVec3 travel = {0.0f, 0.0f, 0.0f};
 	float sample_y;
 	float half_width;
 	double pose_weight;
@@ -368,7 +368,7 @@ int silk_geometry_sample_leg_pose_travel(
 	const struct SilkProfileSet *profiles,
 	float y,
 	int side,
-	SilkLegPoseTravel *result)
+	SilkVec3 *result)
 {
 	SilkCurveView leg_curve;
 
@@ -1471,7 +1471,7 @@ static int silk_geometry_build_leg_collider(
 	{
 		SilkLegColliderRow *row = &temporary.rows[row_index];
 		SilkLegCenter center;
-		SilkLegPoseTravel pose_travel;
+		SilkVec3 pose_travel = {0.0f, 0.0f, 0.0f};
 		double raw_angles[SILK_GEOMETRY_LEG_COLLIDER_ANGLE_COUNT];
 		double raw_radii[SILK_GEOMETRY_LEG_COLLIDER_ANGLE_COUNT];
 		double source_y =
