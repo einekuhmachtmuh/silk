@@ -10,8 +10,8 @@ build/shader_checker.exe "shaders/solid.hlsl" solid_vs_main vs_5_0 "build/shader
 build/shader_checker.exe "shaders/solid.hlsl" solid_ps_main ps_5_0 "build/shader/solid_ps.cso"
 [shader_checker] compiled solid_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\solid_ps.cso; flags=0x00008800; bytes=1336
 ./build/math_test.exe
-skirt/triangle-clearance samples=1153 hits=1153 misses=0 candidate_triangles=1012294 min_clearance=0.00614155315 column=261 t=0.50 mesh=stocking_right triangle=33624 max_penetration=0 max_hull_underestimate=0 column=0 t=0.00 mesh=none triangle=18446744073709551615
-math/profile/geometry/skirt tests passed: 2805269 assertions
+skirt/triangle-clearance rows=30..36 samples=35719 hits=35719 misses=0 candidate_triangles=51640759 min_clearance=-0.000273275128 row=33 column=235 skirt_triangle=38486 sample=triangle_interior:0 point=(0.3606802,3.868375,-0.5093984) underlay=stocking_right triangle=33025 max_penetration=0.000273275128 max_hull_underestimate=0.00264084316 row=33 column=235 skirt_triangle=38486 sample=triangle_interior:0 point=(0.3606802,3.868375,-0.5093984) underlay=stocking_right triangle=33025
+math/profile/geometry/skirt tests passed: 2805270 assertions
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/main.d -c src/main.c -o build/main.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/win32_app.d -c src/win32_app.c -o build/win32_app.o
@@ -74,8 +74,8 @@ build/shader_checker.exe "shaders/solid.hlsl" solid_vs_main vs_5_0 "build/shader
 build/shader_checker.exe "shaders/solid.hlsl" solid_ps_main ps_5_0 "build/shader/solid_ps.cso"
 [shader_checker] compiled solid_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\solid_ps.cso; flags=0x00008800; bytes=1336
 ./build/math_test.exe
-skirt/triangle-clearance samples=1153 hits=1153 misses=0 candidate_triangles=1012294 min_clearance=0.00614155315 column=261 t=0.50 mesh=stocking_right triangle=33624 max_penetration=0 max_hull_underestimate=0 column=0 t=0.00 mesh=none triangle=18446744073709551615
-math/profile/geometry/skirt tests passed: 2805269 assertions
+skirt/triangle-clearance rows=30..36 samples=35719 hits=35719 misses=0 candidate_triangles=51640759 min_clearance=-0.000273275128 row=33 column=235 skirt_triangle=38486 sample=triangle_interior:0 point=(0.3606802,3.868375,-0.5093984) underlay=stocking_right triangle=33025 max_penetration=0.000273275128 max_hull_underestimate=0.00264084316 row=33 column=235 skirt_triangle=38486 sample=triangle_interior:0 point=(0.3606802,3.868375,-0.5093984) underlay=stocking_right triangle=33025
+math/profile/geometry/skirt tests passed: 2805270 assertions
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/main.d -c src/main.c -o build/main.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/win32_app.d -c src/win32_app.c -o build/win32_app.o

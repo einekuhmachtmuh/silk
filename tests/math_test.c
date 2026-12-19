@@ -4442,8 +4442,6 @@ typedef struct SilkTestSkirtTriangleClearance
 	size_t maximum_underestimate_triangle;
 } SilkTestSkirtTriangleClearance;
 
-TriangleClearance;
-
 static const char *silk_test_skirt_surface_name(int mesh)
 {
 	switch (mesh)
