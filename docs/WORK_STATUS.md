@@ -104,4 +104,8 @@ Microsoft API 依據：
 
 使用者回報 `./scripts/build.sh debug` 在執行 `math_test.exe` 時，`tests/math_test.c:342` 的 dynamic skirt blocker regression 失敗。已依 camera ray 與既有 picker 測試查明 fixture 的前後景 Z 值顛倒：初始 camera 沿負 Z 方向觀察，較大的 Z 較近；測試卻把 skirt blocker 設為 z=4、stocking 設為 z=5，卻預期 blocker 在前。已改為 skirt z=6／stocking z=5，並將 blocker 移至 z=4 後預期 STOCKING；兩個階段另驗證 ray distance 約為 1／2。這是測試 fixture 修正，沒有更改 picker 最近命中演算法。
 
-NaNNaNNaNNaN
+本輪 source commit：
+- Input release transitions：`05dbd29ff556da8dc7216fb8e7ced596bfd2c7c0`；helper declaration-order correction：`e8ca289f514c5ce53ba4702c49981c3ad937cba1`。
+- Dynamic skirt test fixture：`7361952045081f03306a915176db0aa0aa928565`。
+
+實際驗收邊界：本環境只有 Linux GCC，沒有 MinGW-w64 UCRT toolchain 或 Windows SDK／D3D11 headers，因此無法在此重建 `math_test.exe` 或執行 Win32 focus-loss 實機測試。使用者在修改前提供的 log 顯示 `math_test.exe` 已成功編譯並運行到 line 342 assertion；它不是修改後 source 的結果。修改後應由目標 UCRT64 環境重新跑 Debug／Release；不可把現有 `tests/compile.log`／`tests/debug.log` 當成此次修正的驗收證據。
