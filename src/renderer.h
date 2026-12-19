@@ -19,6 +19,8 @@ typedef struct SilkRendererDebugMesh
 	ID3D11Buffer *vertex_buffer;
 	ID3D11Buffer *index_buffer;
 	UINT index_count;
+	UINT vertex_count;
+	int dynamic_vertex_buffer;
 	FLOAT tint[4];
 } SilkRendererDebugMesh;
 
@@ -54,6 +56,9 @@ int silk_renderer_initialize(
 	const SilkSceneGeometry *scene);
 int silk_renderer_apply_pending_resize(SilkRenderer *renderer);
 int silk_renderer_draw_frame(SilkRenderer *renderer, const SilkCamera *camera);
+int silk_renderer_update_stocking_meshes(
+	SilkRenderer *renderer,
+	const SilkSceneGeometry *scene);
 void silk_renderer_destroy(SilkRenderer *renderer);
 
 #endif
