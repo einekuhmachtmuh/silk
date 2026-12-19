@@ -343,7 +343,7 @@ flowchart TD
         T1 --> T2{"held / release-settling patch？"}
         T2 -- "Yes" --> T3["silk_stocking_step_cpu_reference：old-state coupling / integration"]
         T3 --> T4["one-sided + own/peer radial collision；face correction OR rise-copy sync"]
-        T4 --> T5["silk_skirt_deposit_stocking_contact（post-collision max）"]
+        T4 --> T5["stocking contact deposit：silk_stocking_deposit_leg_patch_contact／silk_stocking_deposit_rise_patch_contact → silk_skirt_deposit_collision_contact（post-collision max）"]
         T2 -- "No" --> T6["skip stocking solver / contact deposit"]
         T5 --> T7["silk_skirt_step_cpu_reference：air → Verlet → PBD → hull collision"]
         T6 --> T7
