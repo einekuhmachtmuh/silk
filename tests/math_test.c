@@ -4416,7 +4416,7 @@ static int silk_test_sample_skirt_triangle_clearance(
 {
 	const SilkVec3 *surface_positions[8];
 	const uint32_t *surface_indices[8];
-	size_t surface_index_counts[5];
+	size_t surface_index_counts[8];
 	SilkVec3 point;
 	double center_z;
 	double relative_z;
