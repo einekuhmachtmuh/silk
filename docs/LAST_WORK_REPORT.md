@@ -7,7 +7,7 @@ Branch：native-d3d11-dev
 ## 0. 結論
 
 - **裙腰／褲襪穿出問題仍未修復。**依最近使用者回報，Debug／Release 畫面與前次相同；本輪沒有收到新的實機截圖或人工 build/runtime log。
-- 本輪在 `tests/math_test.c` 新增來源 indexed triangles 的水平徑向 ray 診斷。它檢查 skirt waist row 36 的 577 個頂點及 576 條 seam segment 的各一個中點，共 1,153 個 sample，並直接檢查 torso yoke／abdomen、briefs、左右 hosiery rest meshes。這補足了舊 regression 只比較共享邊、再查離散 collision hull 的主要證明缺口。
+- 本輪在 `tests/math_test.c` 新增來源 indexed triangles 的水平徑向 ray 診斷。它檢查 skirt waist row 36 的 577 個頂點及 576 條 seam segment 的各一個中點，共 1,153 個 sample，並直接檢查 renderer static diagnostic pass 上傳的八組 rest meshes：torso yoke／abdomen、左右 leg skin、pelvic saddle、briefs、左右 hosiery。這補足了舊 regression 只比較共享邊、再查離散 collision hull 的主要證明缺口。
 - 新測試會輸出 hits／misses、候選 triangle 數、最小 radial clearance、最大 penetration、hull underestimate，以及其 sample column、segment fraction、mesh 和 triangle index；也新增 ray hit／miss／parallel／coplanar fixtures。
 - **本輪沒有修改 skirt geometry、waistband、collision hull 或 renderer。**目前沒有實際量測結果能證明是哪個三角面、哪個高度或哪一段 hull interpolation 造成畫面縫隙。先套入 seam offset 或全域擴大 hull，會是沒有證據的猜測，也可能破壞 HTML rest geometry。
 - 新增的 C test source 與文件修改均已提交至目標 branch；但沒有在本工作環境執行 UCRT64 Debug／Release build、math tests 或 D3D11 runtime。現有 `tests/compile.log`、`tests/debug.log` 是前一版 source 的人工紀錄，不能當作本輪新增診斷的 PASS。
@@ -21,7 +21,7 @@ Branch：native-d3d11-dev
 - `silk_test_ray_triangle_intersection`：two-sided Möller–Trumbore ray／triangle test，使用 double intermediate。
 - `silk_test_ray_horizontal_triangle`：處理射線位於水平三角形所在平面的退化情況；把 triangle 投影至 x/z，以 ray／edge intersection 求射線離開三角形的最遠非負參數。
 - `silk_test_ray_mesh_support`：利用 triangle y bounds 排除不可能候選後，逐一檢查 indexed triangles，記錄每個 mesh 的最大 radial hit 與 triangle index。
-- `silk_test_sample_skirt_triangle_clearance`：對給定 skirt edge sample 建立水平徑向射線，檢查五個原始 mesh owner：`scene.torso.yoke`、`scene.torso.abdomen`、`scene.briefs`、`scene.stockings[0]`、`scene.stockings[1]`；並將 triangle-derived support 與 `silk_skirt_sample_collision_hull` 的輸出比較。
+- `silk_test_sample_skirt_triangle_clearance`：對給定 skirt edge sample 建立水平徑向射線，檢查八個原始 mesh owner：`scene.torso.yoke`、`scene.torso.abdomen`、`scene.leg_skin[0]`、`scene.leg_skin[1]`、`scene.pelvic_saddle`、`scene.briefs`、`scene.stockings[0]`、`scene.stockings[1]`；並將 triangle-derived support 與 `silk_skirt_sample_collision_hull` 的輸出比較。
 - `silk_test_measure_skirt_triangle_clearance`：取樣 row 36 的所有 577 個 vertices，並對 576 條相鄰 seam segments 各取一個中點，共 1,153 個 sample；輸出 clearance、penetration、hull underestimate 與來源 triangle。
 - `silk_test_triangle_ray_reference`：覆蓋一般命中、外部 miss、平行射線及水平共面 triangle。
 
@@ -31,7 +31,7 @@ Branch：native-d3d11-dev
 
 - `minimum_clearance = skirt radial - maximum source-triangle radial support`。負值代表該 sample 的來源 triangle support 超出 skirt seam radius；`maximum_penetration` 是其正值幅度。
 - `hull_underestimate = source-triangle radial support - sampled collision-hull radius`。正值代表在該 sample，離散 hull sample 低於直接 triangle support。
-- `misses` 表示在指定高度及方向上，五個 mesh 都沒有取得有效 ray／triangle hit；不可把 miss 靜默視為 clearance=positive。測試目前記錄 miss，並只要求整組測試至少有一個 hit，實際 UCRT64 輸出必須檢查 miss 數。
+- `misses` 表示在指定高度及方向上，八個 mesh 都沒有取得有效 ray／triangle hit；不可把 miss 靜默視為 clearance=positive。測試目前記錄 miss，並只要求整組測試至少有一個 hit，實際 UCRT64 輸出必須檢查 miss 數。
 - 對 seam segment 目前只檢查 endpoints 與單一 midpoint；它不是連續 segment proof，也不是整片 skirt surface 的全域 collision proof。
 - 這是 rest-pose、水平徑向截面診斷，並不涵蓋 dynamic pose、裙面內部所有 triangles、waistband row 1–16、GPU rasterization、transparent blending 或 draw order。
 - Ray／triangle traversal 目前逐 sample 掃描各 owner 的完整 index arrays，僅以 y bounds 做 early rejection。實際執行時間尚未測量；若成為 test bottleneck，再以不改變 query semantics 的候選 triangle acceleration 改善，並與此 reference 比較。
@@ -42,7 +42,7 @@ Branch：native-d3d11-dev
 - foldDepth normalization 仍是符合 HTML 的 source-port correction，但在 top row (v=1) `pleating=0` 且 `drop=0`，不會移動 waist cut edge。
 - renderer static opaque order skirt → hem-facing → waistband 保留為 HTML order parity；它不是幾何非穿透的證明。使用者回報該次排序修改後畫面未變。
 - `SilkSkirtCollisionHull` 的 liners 由 briefs／hosiery triangles 與固定高度切面建構，儲存到 polar grid 後再 bilinear sample。這是 source 的離散 support approximation，不是逐位置的 continuous triangle collision。HTML `dressHull` 也採取同類型的 polar-grid approximation，因此 source-parity 不會自動證明沒有局部低估。
-- `silk_skirt_sample_waist_support` 會混合 torso section radius 與 collision-hull layer support；因此新的 direct triangle test 同時加入 torso yoke／abdomen，而不只檢查 hosiery／briefs。
+- `silk_skirt_sample_waist_support` 會混合 torso section radius 與 collision-hull layer support；此外 renderer static diagnostic pass 也會上傳兩側 leg skin 與 pelvic saddle，因此新的 direct triangle test 同時納入八組 rest meshes，避免只檢查 hosiery／briefs。
 
 ## 3. 變更範圍與提交
 
