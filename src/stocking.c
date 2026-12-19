@@ -2054,6 +2054,69 @@ static void silk_stocking_park_cpu_patch(
 	memset(drag, 0, sizeof(*drag));
 }
 
+
+int silk_stocking_park_released_patch(
+	SilkStockingPatch *leg_patch,
+	SilkStockingRisePatch *rise_patch,
+	SilkStockingDrag *drag,
+	SilkStockingMesh meshes[2])
+{
+	const int has_leg_patch =
+		leg_patch != NULL && leg_patch->initialized == 1;
+	const int has_rise_patch =
+		rise_patch != NULL && rise_patch->initialized == 1;
+	uint32_t expected_rise_mesh_mask = 0u;
+	size_t copy_index;
+
+	if (drag == NULL || meshes == NULL ||
+		has_leg_patch == has_rise_patch ||
+		drag->initialized != 1 || drag->held != 0 ||
+		(drag->solver_initialized != 0 && drag->solver_initialized != 1) ||
+		!silk_math_is_finite_float(drag->age_seconds) ||
+		drag->age_seconds < 0.0f ||
+		!silk_math_is_finite_float(drag->tension) ||
+		drag->tension < 0.0f ||
+		!silk_stocking_is_finite_vec3(drag->target_body_local) ||
+		!silk_stocking_validate_solver_mesh(&meshes[0], -1) ||
+		!silk_stocking_validate_solver_mesh(&meshes[1], 1))
+	{
+		return 0;
+	}
+
+	if (has_leg_patch)
+	{
+		const size_t chart_index = leg_patch->side < 0 ? 0u : 1u;
+		if (!silk_stocking_validate_leg_solver_patch(
+				leg_patch, &meshes[chart_index]))
+		{
+			return 0;
+		}
+	}
+	else
+	{
+		if (!silk_stocking_validate_rise_solver_patch(rise_patch, meshes) ||
+			(rise_patch->mesh_mask & ~3u) != 0u)
+		{
+			return 0;
+		}
+
+		for (copy_index = 0u; copy_index < rise_patch->copy_count; ++copy_index)
+		{
+			expected_rise_mesh_mask |=
+				1u << rise_patch->copies[copy_index].chart_index;
+		}
+		if (expected_rise_mesh_mask == 0u ||
+			expected_rise_mesh_mask != rise_patch->mesh_mask)
+		{
+			return 0;
+		}
+	}
+
+	silk_stocking_park_cpu_patch(
+		leg_patch, rise_patch, drag, meshes);
+	return 1;
+}
+
 int silk_stocking_end_drag(SilkStockingDrag *drag)
 {
 	if (drag == NULL || drag->initialized != 1 || drag->held != 1)
