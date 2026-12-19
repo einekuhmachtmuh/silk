@@ -4157,9 +4157,11 @@ static const char *silk_test_skirt_surface_name(int mesh)
 {
 	switch (mesh)
 	{
-		case 0: return "briefs";
-		case 1: return "stocking_left";
-		case 2: return "stocking_right";
+		case 0: return "torso_yoke";
+		case 1: return "torso_abdomen";
+		case 2: return "briefs";
+		case 3: return "stocking_left";
+		case 4: return "stocking_right";
 		default: return "none";
 	}
 }
@@ -4285,7 +4287,7 @@ static int silk_test_ray_mesh_support(
 		if (!silk_test_ray_triangle_intersection(
 				origin, direction, a, b, c, &distance, &intersects))
 			return 0;
-		if (intersects && distance > maximum)
+		if (intersects && (maximum_triangle == SIZE_MAX || distance > maximum))
 		{
 			maximum = distance;
 			maximum_triangle = offset / 3u;
@@ -4305,9 +4307,9 @@ static int silk_test_sample_skirt_triangle_clearance(
 	double fraction,
 	SilkTestSkirtTriangleClearance *measurement)
 {
-	const SilkVec3 *surface_positions[3];
-	const uint32_t *surface_indices[3];
-	size_t surface_index_counts[3];
+	const SilkVec3 *surface_positions[5];
+	const uint32_t *surface_indices[5];
+	size_t surface_index_counts[5];
 	SilkVec3 point;
 	double center_z;
 	double relative_z;
@@ -4327,15 +4329,21 @@ static int silk_test_sample_skirt_triangle_clearance(
 		!isfinite(fraction) || fraction < 0.0 || fraction > 1.0)
 		return 0;
 
-	surface_positions[0] = scene->briefs.positions;
-	surface_positions[1] = scene->stockings[0].rest_positions;
-	surface_positions[2] = scene->stockings[1].rest_positions;
-	surface_indices[0] = scene->briefs.indices;
-	surface_indices[1] = scene->stockings[0].indices;
-	surface_indices[2] = scene->stockings[1].indices;
-	surface_index_counts[0] = scene->briefs.index_count;
-	surface_index_counts[1] = scene->stockings[0].index_count;
-	surface_index_counts[2] = scene->stockings[1].index_count;
+	surface_positions[0] = scene->torso.yoke.positions;
+	surface_positions[1] = scene->torso.abdomen.positions;
+	surface_positions[2] = scene->briefs.positions;
+	surface_positions[3] = scene->stockings[0].rest_positions;
+	surface_positions[4] = scene->stockings[1].rest_positions;
+	surface_indices[0] = scene->torso.yoke.indices;
+	surface_indices[1] = scene->torso.abdomen.indices;
+	surface_indices[2] = scene->briefs.indices;
+	surface_indices[3] = scene->stockings[0].indices;
+	surface_indices[4] = scene->stockings[1].indices;
+	surface_index_counts[0] = scene->torso.yoke.index_count;
+	surface_index_counts[1] = scene->torso.abdomen.index_count;
+	surface_index_counts[2] = scene->briefs.index_count;
+	surface_index_counts[3] = scene->stockings[0].index_count;
+	surface_index_counts[4] = scene->stockings[1].index_count;
 
 	point.x = (float)((double)from->x + ((double)to->x - (double)from->x) * fraction);
 	point.y = (float)((double)from->y + ((double)to->y - (double)from->y) * fraction);
@@ -4353,7 +4361,7 @@ static int silk_test_sample_skirt_triangle_clearance(
 	direction[1] = 0.0;
 	direction[2] = relative_z / radial;
 
-	for (mesh = 0u; mesh < 3u; ++mesh)
+	for (mesh = 0u; mesh < 5u; ++mesh)
 	{
 		double mesh_support = 0.0;
 		size_t mesh_triangle = SIZE_MAX;
