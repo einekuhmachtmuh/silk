@@ -1053,6 +1053,12 @@ static int silk_stocking_validate_leg_solver_patch(
 		size_t neighbor_index;
 
 		if ((size_t)node->vertex_index >= mesh->vertex_count ||
+			!silk_stocking_is_finite_vec3(mesh->rest_positions[node->vertex_index]) ||
+			!silk_stocking_is_finite_vec3(mesh->positions[node->vertex_index]) ||
+			!isfinite((double)node->weight) || node->weight <= 0.0f ||
+			node->weight > 1.0f ||
+			!isfinite((double)node->load_weight) || node->load_weight <= 0.0f ||
+			node->load_weight > 1.0f ||
 			node->neighbor_offset > patch->neighbor_count ||
 			node->neighbor_count > patch->neighbor_count - node->neighbor_offset ||
 			!silk_stocking_is_finite_vec3(node->rest_normal) ||
@@ -1103,6 +1109,14 @@ static int silk_stocking_validate_rise_solver_patch(
 
 		if (node->chart_index > 1u ||
 			(size_t)node->vertex_index >= meshes[node->chart_index].vertex_count ||
+			!silk_stocking_is_finite_vec3(
+				meshes[node->chart_index].rest_positions[node->vertex_index]) ||
+			!silk_stocking_is_finite_vec3(
+				meshes[node->chart_index].positions[node->vertex_index]) ||
+			!isfinite((double)node->weight) || node->weight <= 0.0f ||
+			node->weight > 1.0f ||
+			!isfinite((double)node->load_weight) || node->load_weight <= 0.0f ||
+			node->load_weight > 1.0f ||
 			node->copy_offset > patch->copy_count ||
 			node->copy_count > patch->copy_count - node->copy_offset ||
 			node->copy_count == 0u ||
@@ -1442,10 +1456,11 @@ int silk_stocking_step_cpu_reference(
 
 	if (drag == NULL || drag->initialized != 1 ||
 		(drag->held != 0 && drag->held != 1) ||
+		(drag->solver_initialized != 0 && drag->solver_initialized != 1) ||
 		has_leg_patch == has_rise_patch ||
 		meshes == NULL ||
 		!silk_math_is_finite_float(delta_seconds) ||
-		delta <= 0.0 || delta > 0.055 ||
+		fabs(delta - (double)(float)SILK_STOCKING_FIXED_STEP_SECONDS) > 1.0e-7 ||
 		!silk_math_is_finite_float(drag->tension) ||
 		drag->tension < 0.0f ||
 		!silk_math_is_finite_float(drag->age_seconds) ||
@@ -1483,6 +1498,9 @@ int silk_stocking_step_cpu_reference(
 	anchor_mesh = &meshes[anchor_chart_index];
 	if (!drag->solver_initialized)
 	{
+		if (!silk_stocking_is_finite_vec3(
+				anchor_mesh->rest_positions[anchor_vertex_index]))
+			return 0;
 		drag->anchor_rest_position =
 			anchor_mesh->rest_positions[anchor_vertex_index];
 		drag->solver_initialized = 1;
