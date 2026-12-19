@@ -1,4 +1,5 @@
 #include "skirt.h"
+#include "jobs.h"
 
 #include <float.h>
 #include <math.h>
@@ -1333,11 +1334,31 @@ static int silk_skirt_close_mesh_normal_seam(
 	return 1;
 }
 
-static int silk_skirt_build_render_to_simulation_map(SilkSkirtRestGeometry *geometry)
+typedef struct SilkSkirtRenderMapContext
 {
+	SilkSkirtRestGeometry *geometry;
+} SilkSkirtRenderMapContext;
+
+static int silk_skirt_build_render_to_simulation_range(
+	void *opaque,
+	size_t begin,
+	size_t end)
+{
+	SilkSkirtRenderMapContext *context = (SilkSkirtRenderMapContext *)opaque;
+	SilkSkirtRestGeometry *geometry;
 	size_t vertex_index;
 
-	for (vertex_index = 0u; vertex_index < geometry->render_vertex_count; ++vertex_index)
+	if (context == NULL || context->geometry == NULL)
+		return 0;
+	geometry = context->geometry;
+	if (geometry->render_mesh.uvs == NULL ||
+		geometry->render_node_ids == NULL ||
+		geometry->render_node_weights == NULL ||
+		geometry->render_clearance == NULL ||
+		end > geometry->render_vertex_count || begin > end)
+		return 0;
+
+	for (vertex_index = begin; vertex_index < end; ++vertex_index)
 	{
 		const double across = (double)geometry->render_mesh.uvs[vertex_index * 2u] *
 			(double)SILK_SKIRT_FOLD_SECTOR_COUNT;
@@ -1406,6 +1427,16 @@ static int silk_skirt_build_render_to_simulation_map(SilkSkirtRestGeometry *geom
 	return 1;
 }
 
+static int silk_skirt_build_render_to_simulation_map(SilkSkirtRestGeometry *geometry)
+{
+	SilkSkirtRenderMapContext context;
+	if (geometry == NULL)
+		return 0;
+	context.geometry = geometry;
+	return silk_jobs_parallel_for(
+		geometry->render_vertex_count, 256u,
+		silk_skirt_build_render_to_simulation_range, &context);
+}
 static int silk_skirt_allocate_grid_mesh(
 	SilkGeometryMesh *mesh,
 	size_t columns,
@@ -1778,28 +1809,30 @@ static int silk_skirt_get_hem_turn(
 	return isfinite(*v) && isfinite(*inset) && isfinite(*drop);
 }
 
-static int silk_skirt_update_hem_facing_mesh(
-	const SilkGeometryMesh *render_mesh,
-	double center_z,
-	SilkGeometryMesh *mesh)
+typedef struct SilkSkirtHemFacingContext
 {
-	size_t turn_index;
-	size_t column;
+	const SilkGeometryMesh *render_mesh;
+	double center_z;
+	SilkGeometryMesh *mesh;
+} SilkSkirtHemFacingContext;
 
-	if (render_mesh == NULL || render_mesh->positions == NULL ||
-		render_mesh->normals == NULL ||
-		render_mesh->vertex_count != (size_t)SILK_SKIRT_RENDER_VERTEX_COUNT ||
-		!isfinite(center_z) ||
-		mesh == NULL || mesh->positions == NULL || mesh->normals == NULL ||
-		mesh->uvs == NULL || mesh->indices == NULL ||
-		mesh->vertex_count != (size_t)SILK_SKIRT_HEM_VERTEX_COUNT ||
-		mesh->index_count != (size_t)SILK_SKIRT_HEM_INDEX_COUNT)
+static int silk_skirt_update_hem_facing_range(
+	void *opaque,
+	size_t begin,
+	size_t end)
+{
+	SilkSkirtHemFacingContext *context = (SilkSkirtHemFacingContext *)opaque;
+	const size_t stride = (size_t)SILK_SKIRT_RENDER_STRIDE;
+	size_t vertex_index;
+
+	if (context == NULL || context->render_mesh == NULL || context->mesh == NULL ||
+		end > (size_t)SILK_SKIRT_HEM_VERTEX_COUNT || begin > end)
 		return 0;
 
-	for (turn_index = 0u;
-		turn_index <= (size_t)SILK_SKIRT_HEM_ROWS;
-		++turn_index)
+	for (vertex_index = begin; vertex_index < end; ++vertex_index)
 	{
+		const size_t turn_index = vertex_index / stride;
+		const size_t column = vertex_index % stride;
 		double v;
 		double inset;
 		double drop;
@@ -1808,9 +1841,7 @@ static int silk_skirt_update_hem_facing_mesh(
 		size_t lower_row;
 
 		if (!silk_skirt_get_hem_turn(turn_index, &v, &inset, &drop))
-		{
 			return 0;
-		}
 		row_position = v * (double)SILK_SKIRT_RENDER_ROWS;
 		lower_row = (size_t)floor(row_position);
 		if (lower_row >= (size_t)SILK_SKIRT_RENDER_ROWS)
@@ -1821,16 +1852,13 @@ static int silk_skirt_update_hem_facing_mesh(
 		else
 			fraction = row_position - (double)lower_row;
 
-		for (column = 0u; column <= (size_t)SILK_SKIRT_RENDER_COLUMNS; ++column)
 		{
-			const size_t stride = (size_t)SILK_SKIRT_RENDER_STRIDE;
 			const size_t source_a = lower_row * stride + column;
 			const size_t source_b = source_a + stride;
-			const size_t vertex_index = turn_index * stride + column;
-			const SilkVec3 a = render_mesh->positions[source_a];
-			const SilkVec3 b = render_mesh->positions[source_b];
-			const SilkVec3 normal_a = render_mesh->normals[source_a];
-			const SilkVec3 normal_b = render_mesh->normals[source_b];
+			const SilkVec3 a = context->render_mesh->positions[source_a];
+			const SilkVec3 b = context->render_mesh->positions[source_b];
+			const SilkVec3 normal_a = context->render_mesh->normals[source_a];
+			const SilkVec3 normal_b = context->render_mesh->normals[source_b];
 			const double dx = (double)b.x - (double)a.x;
 			const double dy = (double)b.y - (double)a.y;
 			const double dz = (double)b.z - (double)a.z;
@@ -1843,7 +1871,7 @@ static int silk_skirt_update_hem_facing_mesh(
 				fraction * ((double)normal_b.y - (double)normal_a.y);
 			double nz = (double)normal_a.z +
 				fraction * ((double)normal_b.z - (double)normal_a.z);
-			const double relative_z = z - center_z;
+			const double relative_z = z - context->center_z;
 			double radial = hypot(x, relative_z);
 			double radial_x;
 			double radial_z;
@@ -1858,9 +1886,7 @@ static int silk_skirt_update_hem_facing_mesh(
 				!isfinite(dx) || !isfinite(dy) || !isfinite(dz) ||
 				!isfinite(nx) || !isfinite(ny) || !isfinite(nz) ||
 				!isfinite(radial))
-			{
 				return 0;
-			}
 			if (radial <= 0.0)
 				radial = 1.0;
 			radial_x = x / radial;
@@ -1873,9 +1899,7 @@ static int silk_skirt_update_hem_facing_mesh(
 			normal_length = hypot(hypot(nx, ny), nz);
 			tangent_length = hypot(hypot(dx, dy), dz);
 			if (!isfinite(normal_length) || !isfinite(tangent_length))
-			{
 				return 0;
-			}
 			if (normal_length <= 0.0)
 				normal_length = 1.0;
 			if (tangent_length <= 0.0)
@@ -1889,25 +1913,47 @@ static int silk_skirt_update_hem_facing_mesh(
 				!silk_math_is_finite_float(point.x) ||
 				!silk_math_is_finite_float(point.y) ||
 				!silk_math_is_finite_float(point.z))
-			{
 				return 0;
-			}
-			mesh->positions[vertex_index] = point;
-			mesh->uvs[vertex_index * 2u + 1u] = (float)v;
+			context->mesh->positions[vertex_index] = point;
+			context->mesh->uvs[vertex_index * 2u + 1u] = (float)v;
 		}
 	}
+	return 1;
+}
+
+static int silk_skirt_update_hem_facing_mesh(
+	const SilkGeometryMesh *render_mesh,
+	double center_z,
+	SilkGeometryMesh *mesh)
+{
+	SilkSkirtHemFacingContext context;
+
+	if (render_mesh == NULL || render_mesh->positions == NULL ||
+		render_mesh->normals == NULL ||
+		render_mesh->vertex_count != (size_t)SILK_SKIRT_RENDER_VERTEX_COUNT ||
+		!isfinite(center_z) ||
+		mesh == NULL || mesh->positions == NULL || mesh->normals == NULL ||
+		mesh->uvs == NULL || mesh->indices == NULL ||
+		mesh->vertex_count != (size_t)SILK_SKIRT_HEM_VERTEX_COUNT ||
+		mesh->index_count != (size_t)SILK_SKIRT_HEM_INDEX_COUNT)
+		return 0;
+
+	context.render_mesh = render_mesh;
+	context.center_z = center_z;
+	context.mesh = mesh;
+	if (!silk_jobs_parallel_for(
+			mesh->vertex_count, 64u,
+			silk_skirt_update_hem_facing_range, &context))
+		return 0;
 
 	if (!silk_skirt_build_mesh_normals(mesh) ||
 		!silk_skirt_close_mesh_normal_seam(
 			mesh, (size_t)SILK_SKIRT_RENDER_COLUMNS,
 			(size_t)SILK_SKIRT_HEM_ROWS) ||
 		!silk_skirt_build_mesh_bounds(mesh))
-	{
 		return 0;
-	}
 	return 1;
 }
-
 static int silk_skirt_build_hem_facing_mesh(
 	const SilkGeometryMesh *render_mesh,
 	double center_z,
@@ -2302,6 +2348,77 @@ static int silk_skirt_collide_render_vertex(
 		silk_math_is_finite_float(point->z);
 }
 
+typedef struct SilkSkirtSeparatePanelsContext
+{
+	SilkSkirtSimulation *simulation;
+	const SilkSkirtCollisionHull *hull;
+	const double *hem_angles;
+	const double *waist_angles;
+} SilkSkirtSeparatePanelsContext;
+
+static int silk_skirt_separate_panels_column_range(
+	void *opaque,
+	size_t begin,
+	size_t end)
+{
+	SilkSkirtSeparatePanelsContext *context =
+		(SilkSkirtSeparatePanelsContext *)opaque;
+	const size_t rows = (size_t)SILK_SKIRT_RENDER_ROWS;
+	const size_t stride = (size_t)SILK_SKIRT_RENDER_STRIDE;
+	const size_t columns = (size_t)SILK_SKIRT_RENDER_COLUMNS;
+	size_t column;
+
+	if (context == NULL || context->simulation == NULL || context->hull == NULL ||
+		context->hem_angles == NULL || context->waist_angles == NULL ||
+		end > columns + 1u || begin > end)
+		return 0;
+
+	for (column = begin; column < end; ++column)
+	{
+		const size_t seam_index = rows * stride + column;
+		const SilkVec3 rest_seam =
+			context->simulation->rest_geometry->render_mesh.positions[seam_index];
+		SilkVec3 *seam = &context->simulation->render_mesh.positions[seam_index];
+		const double seam_y = (double)rest_seam.y;
+		double ceiling = seam_y - 0.003;
+		size_t row;
+
+		*seam = rest_seam;
+		for (row = rows; row > 0u; --row)
+		{
+			const size_t vertex_index = (row - 1u) * stride + column;
+			SilkVec3 *point = &context->simulation->render_mesh.positions[vertex_index];
+			const double y = fmin((double)point->y, ceiling);
+			const double weight = silk_skirt_hull_smoothstep(2.96, seam_y, y);
+			const double hem_angle = context->hem_angles[column];
+			const double angle = hem_angle +
+				(context->waist_angles[column] - hem_angle) * weight;
+			const double radial = hypot(
+				(double)point->x,
+				(double)point->z - context->hull->center_z);
+			const double x = sin(angle) * radial;
+			const double z = context->hull->center_z + cos(angle) * radial;
+
+			if (!isfinite(y) || !isfinite(weight) || !isfinite(angle) ||
+				!isfinite(radial) || radial <= 0.0 ||
+				!isfinite(x) || !isfinite(z) ||
+				fabs(x) > (double)FLT_MAX || fabs(y) > (double)FLT_MAX ||
+				fabs(z) > (double)FLT_MAX)
+				return 0;
+			point->x = (float)x;
+			point->y = (float)y;
+			point->z = (float)z;
+			if (!silk_skirt_collide_render_vertex(
+					context->hull,
+					0.016 + (double)context->simulation->rest_geometry->render_clearance[vertex_index],
+					point))
+				return 0;
+			ceiling = y - 0.003;
+		}
+	}
+	return 1;
+}
+
 static int silk_skirt_separate_panels(
 	SilkSkirtSimulation *simulation,
 	const SilkSkirtCollisionHull *hull)
@@ -2362,45 +2479,17 @@ static int silk_skirt_separate_panels(
 		}
 		hem_angles[columns] = end;
 	}
-	for (column = 0u; column <= columns; ++column)
 	{
-		const size_t seam_index = rows * stride + column;
-		const SilkVec3 rest_seam = simulation->rest_geometry->render_mesh.positions[seam_index];
-		SilkVec3 *seam = &simulation->render_mesh.positions[seam_index];
-		const double seam_y = (double)rest_seam.y;
-		double ceiling = seam_y - 0.003;
-		size_t row;
-		*seam = rest_seam;
-		for (row = rows; row > 0u; --row)
-		{
-			const size_t vertex_index = (row - 1u) * stride + column;
-			SilkVec3 *point = &simulation->render_mesh.positions[vertex_index];
-			const double y = fmin((double)point->y, ceiling);
-			const double weight = silk_skirt_hull_smoothstep(2.96, seam_y, y);
-			const double hem_angle = hem_angles[column];
-			const double angle = hem_angle + (waist_angles[column] - hem_angle) * weight;
-			const double radial = hypot((double)point->x, (double)point->z - hull->center_z);
-			const double x = sin(angle) * radial;
-			const double z = hull->center_z + cos(angle) * radial;
-			if (!isfinite(y) || !isfinite(weight) || !isfinite(angle) ||
-				!isfinite(radial) || radial <= 0.0 ||
-				!isfinite(x) || !isfinite(z) ||
-				fabs(x) > (double)FLT_MAX || fabs(y) > (double)FLT_MAX ||
-				fabs(z) > (double)FLT_MAX)
-				return 0;
-			point->x = (float)x;
-			point->y = (float)y;
-			point->z = (float)z;
-			if (!silk_skirt_collide_render_vertex(hull,
-					0.016 + (double)simulation->rest_geometry->render_clearance[vertex_index],
-					point))
-				return 0;
-			ceiling = y - 0.003;
-		}
+		SilkSkirtSeparatePanelsContext context;
+		context.simulation = simulation;
+		context.hull = hull;
+		context.hem_angles = hem_angles;
+		context.waist_angles = waist_angles;
+		return silk_jobs_parallel_for(
+			columns + 1u, 16u,
+			silk_skirt_separate_panels_column_range, &context);
 	}
-	return 1;
 }
-
 static int silk_skirt_update_edge_shadow(
 	const SilkGeometryMesh *mesh,
 	uint8_t *pixels)
@@ -2482,6 +2571,67 @@ static int silk_skirt_update_edge_shadow(
 	return 1;
 }
 
+typedef struct SilkSkirtRenderFlushContext
+{
+	SilkSkirtSimulation *simulation;
+	const SilkSkirtRestGeometry *geometry;
+} SilkSkirtRenderFlushContext;
+
+static int silk_skirt_flush_render_range(void *opaque, size_t begin, size_t end)
+{
+	SilkSkirtRenderFlushContext *context = (SilkSkirtRenderFlushContext *)opaque;
+	const size_t corner_count = (size_t)SILK_SKIRT_RENDER_MAP_CORNER_COUNT;
+	size_t vertex_index;
+
+	if (context == NULL || context->simulation == NULL || context->geometry == NULL ||
+		context->geometry->render_node_ids == NULL ||
+		context->geometry->render_node_weights == NULL ||
+		end > (size_t)SILK_SKIRT_RENDER_VERTEX_COUNT || begin > end)
+		return 0;
+
+	for (vertex_index = begin; vertex_index < end; ++vertex_index)
+	{
+		const SilkVec3 rest_point = context->geometry->render_mesh.positions[vertex_index];
+		double x = (double)rest_point.x;
+		double y = (double)rest_point.y;
+		double z = (double)rest_point.z;
+		size_t corner;
+
+		for (corner = 0u; corner < corner_count; ++corner)
+		{
+			const size_t map_index = vertex_index * corner_count + corner;
+			const size_t node = (size_t)context->geometry->render_node_ids[map_index];
+			const double weight =
+				(double)context->geometry->render_node_weights[map_index];
+			SilkVec3 current;
+			SilkVec3 rest;
+
+			if (node >= context->simulation->node_count ||
+				!isfinite(weight) || weight < 0.0)
+				return 0;
+			current = context->simulation->positions[node];
+			rest = context->geometry->simulation_rest_positions[node];
+			if (!silk_math_is_finite_float(current.x) ||
+				!silk_math_is_finite_float(current.y) ||
+				!silk_math_is_finite_float(current.z) ||
+				!silk_math_is_finite_float(rest.x) ||
+				!silk_math_is_finite_float(rest.y) ||
+				!silk_math_is_finite_float(rest.z))
+				return 0;
+			x += ((double)current.x - (double)rest.x) * weight;
+			y += ((double)current.y - (double)rest.y) * weight;
+			z += ((double)current.z - (double)rest.z) * weight;
+		}
+		if (!isfinite(x) || !isfinite(y) || !isfinite(z) ||
+			fabs(x) > (double)FLT_MAX || fabs(y) > (double)FLT_MAX ||
+			fabs(z) > (double)FLT_MAX)
+			return 0;
+		context->simulation->render_mesh.positions[vertex_index] =
+			(SilkVec3){(float)x, (float)y, (float)z};
+	}
+	return 1;
+}
+
 int silk_skirt_flush_render_mesh(
 	SilkSkirtSimulation *simulation,
 	const SilkSkirtCollisionHull *hull)
@@ -2498,38 +2648,13 @@ int silk_skirt_flush_render_mesh(
 	if (simulation->dirty == 0)
 		return 1;
 	geometry = simulation->rest_geometry;
-	for (vertex_index = 0u; vertex_index < vertex_count; ++vertex_index)
 	{
-		const SilkVec3 rest_point = geometry->render_mesh.positions[vertex_index];
-		double x = (double)rest_point.x, y = (double)rest_point.y, z = (double)rest_point.z;
-		size_t corner;
-		for (corner = 0u; corner < (size_t)SILK_SKIRT_RENDER_MAP_CORNER_COUNT; ++corner)
-		{
-			const size_t map_index = vertex_index * (size_t)SILK_SKIRT_RENDER_MAP_CORNER_COUNT + corner;
-			const size_t node = (size_t)geometry->render_node_ids[map_index];
-			const double weight = (double)geometry->render_node_weights[map_index];
-			SilkVec3 current;
-			SilkVec3 rest;
-			if (node >= simulation->node_count || !isfinite(weight) || weight < 0.0)
-				return 0;
-			current = simulation->positions[node];
-			rest = geometry->simulation_rest_positions[node];
-			if (!silk_math_is_finite_float(current.x) ||
-				!silk_math_is_finite_float(current.y) ||
-				!silk_math_is_finite_float(current.z) ||
-				!silk_math_is_finite_float(rest.x) ||
-				!silk_math_is_finite_float(rest.y) ||
-				!silk_math_is_finite_float(rest.z))
-				return 0;
-			x += ((double)current.x - (double)rest.x) * weight;
-			y += ((double)current.y - (double)rest.y) * weight;
-			z += ((double)current.z - (double)rest.z) * weight;
-		}
-		if (!isfinite(x) || !isfinite(y) || !isfinite(z) ||
-			fabs(x) > (double)FLT_MAX || fabs(y) > (double)FLT_MAX ||
-			fabs(z) > (double)FLT_MAX)
+		SilkSkirtRenderFlushContext context;
+		context.simulation = simulation;
+		context.geometry = geometry;
+		if (!silk_jobs_parallel_for(
+				vertex_count, 256u, silk_skirt_flush_render_range, &context))
 			return 0;
-		simulation->render_mesh.positions[vertex_index] = (SilkVec3){(float)x, (float)y, (float)z};
 	}
 	if (!silk_skirt_separate_panels(simulation, hull) ||
 		!silk_skirt_build_mesh_normals(&simulation->render_mesh) ||
