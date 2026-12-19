@@ -69,3 +69,5 @@
 - 71e1e7e300db6c669197bf20aef772794eb6b8b9 — declare captured-hit builders
 - 6e8600b3786e2e0319ce333fdc958a788707cef1 — use captured-hit builders in Win32 re-grab
 - 6d962ea7ade88cdcbb2ca83febf84b4b8b3ac3bc — test deformed captured-hit re-grab validation
+- bdade87c1643280a053e2f04a483f26bf77d0f2b — use barycentric interpolation for deformed test hits
+- bc14c3e62198a0c01252a4a934dc9742bf73627d — reject inconsistent inactive patch owners before park
