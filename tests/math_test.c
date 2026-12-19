@@ -4315,7 +4315,7 @@ static int silk_test_stocking_rise_patch(const SilkSceneGeometry *scene)
 
 		for (copy_index = 0u; copy_index < node->copy_count; ++copy_index)
 		{
-			const SilkStockingPatchCopy *copy =
+			const SilkRiseStitchCopy *copy =
 				&patch.copies[node->copy_offset + copy_index];
 			const SilkRiseStitchCopy *source_copy =
 				&source_copies[copy_index];
