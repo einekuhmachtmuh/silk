@@ -360,22 +360,34 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 
 					if (pick.position.y >= 0.02f && pick.position.y <= 2.72f)
 					{
-						patch_built = silk_stocking_build_leg_patch(
-							&app->scene.profiles,
-							&app->scene.stockings[chart_index],
-							&pick,
-							&app->stocking_interaction.leg_patch);
+						patch_built = release_settling ?
+							silk_stocking_build_leg_patch_from_captured_hit(
+								&app->scene.profiles,
+								&app->scene.stockings[chart_index],
+								&pick,
+								&app->stocking_interaction.leg_patch) :
+							silk_stocking_build_leg_patch(
+								&app->scene.profiles,
+								&app->scene.stockings[chart_index],
+								&pick,
+								&app->stocking_interaction.leg_patch);
 						if (patch_built)
 							app->stocking_interaction.kind =
 								SILK_STOCKING_INTERACTION_LEG_PATCH;
 					}
 					else if (pick.position.y > 2.72f)
 					{
-						patch_built = silk_stocking_build_rise_patch(
-							&app->scene.rise_stitches,
-							app->scene.stockings,
-							&pick,
-							&app->stocking_interaction.rise_patch);
+						patch_built = release_settling ?
+							silk_stocking_build_rise_patch_from_captured_hit(
+								&app->scene.rise_stitches,
+								app->scene.stockings,
+								&pick,
+								&app->stocking_interaction.rise_patch) :
+							silk_stocking_build_rise_patch(
+								&app->scene.rise_stitches,
+								app->scene.stockings,
+								&pick,
+								&app->stocking_interaction.rise_patch);
 						if (patch_built)
 							app->stocking_interaction.kind =
 								SILK_STOCKING_INTERACTION_RISE_PATCH;
