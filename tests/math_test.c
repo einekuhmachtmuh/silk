@@ -5686,7 +5686,7 @@ static int silk_test_triangle_ray_reference(void)
 }
 
 
-static int silk_test_stocking_cpu_reference_step(const SilkSceneGeometry *scene)
+static int silk_test_stocking_cpu_reference_step(SilkSceneGeometry *scene)
 {
 	const double fixed_step = 1.0 / 90.0;
 	SilkStockingMesh *mesh;
@@ -5699,7 +5699,7 @@ static int silk_test_stocking_cpu_reference_step(const SilkSceneGeometry *scene)
 	int changed = 0;
 
 	SILK_TEST_CHECK(scene != NULL && scene->initialized == 1);
-	mesh = (SilkStockingMesh *)&scene->stockings[0];
+	mesh = &scene->stockings[0];
 	SILK_TEST_CHECK(silk_test_prepare_stocking_pick(
 		mesh, 80u, 127u, &pick));
 	SILK_TEST_CHECK(silk_stocking_build_leg_patch(
@@ -5712,7 +5712,7 @@ static int silk_test_stocking_cpu_reference_step(const SilkSceneGeometry *scene)
 	for (step_index = 0u; step_index < 4u; ++step_index)
 		SILK_TEST_CHECK(silk_stocking_step_cpu_reference(
 			&leg_patch, &rise_patch, &drag,
-			(SilkStockingMesh *)scene->stockings, (float)fixed_step));
+			scene->stockings, (float)fixed_step));
 
 	for (node_index = 0u; node_index < leg_patch.node_count; ++node_index)
 	{
@@ -5734,7 +5734,7 @@ static int silk_test_stocking_cpu_reference_step(const SilkSceneGeometry *scene)
 	SILK_TEST_CHECK(changed);
 	SILK_TEST_CHECK(silk_stocking_step_cpu_reference(
 		&leg_patch, &rise_patch, &drag,
-		(SilkStockingMesh *)scene->stockings, 0.0f) == 0);
+		scene->stockings, 0.0f) == 0);
 	SILK_TEST_CHECK(drag.initialized == 1);
 	SILK_TEST_CHECK(silk_stocking_end_drag(&drag));
 	SILK_TEST_CHECK(drag.held == 0);
@@ -5745,7 +5745,7 @@ static int silk_test_stocking_cpu_reference_step(const SilkSceneGeometry *scene)
 	for (step_index = 0u; step_index < 100u && drag.initialized == 1; ++step_index)
 		SILK_TEST_CHECK(silk_stocking_step_cpu_reference(
 			&leg_patch, &rise_patch, &drag,
-			(SilkStockingMesh *)scene->stockings, (float)fixed_step));
+			scene->stockings, (float)fixed_step));
 	SILK_TEST_CHECK(drag.initialized == 0);
 	SILK_TEST_CHECK(leg_patch.initialized == 0);
 	SILK_TEST_CHECK(memcmp(
@@ -5758,7 +5758,7 @@ static int silk_test_stocking_cpu_reference_step(const SilkSceneGeometry *scene)
 		mesh->vertex_count * sizeof(*mesh->normals)) == 0);
 	SILK_TEST_CHECK(silk_stocking_step_cpu_reference(
 		&leg_patch, &rise_patch, &drag,
-		(SilkStockingMesh *)scene->stockings, (float)fixed_step) == 0);
+		scene->stockings, (float)fixed_step) == 0);
 
 	/*
 	 * Select a real cross-chart joined rise vertex, then exercise canonical
@@ -5817,7 +5817,7 @@ static int silk_test_stocking_cpu_reference_step(const SilkSceneGeometry *scene)
 
 	SILK_TEST_CHECK(silk_stocking_build_rise_patch(
 		&scene->rise_stitches,
-		(SilkStockingMesh *)scene->stockings,
+		scene->stockings,
 		&pick,
 		&rise_patch));
 	SILK_TEST_CHECK(silk_stocking_begin_drag(
@@ -5828,7 +5828,7 @@ static int silk_test_stocking_cpu_reference_step(const SilkSceneGeometry *scene)
 	for (step_index = 0u; step_index < 4u; ++step_index)
 		SILK_TEST_CHECK(silk_stocking_step_cpu_reference(
 			&leg_patch, &rise_patch, &drag,
-			(SilkStockingMesh *)scene->stockings, (float)fixed_step));
+			scene->stockings, (float)fixed_step));
 
 	changed = 0;
 	for (node_index = 0u; node_index < rise_patch.node_count; ++node_index)
@@ -5860,7 +5860,7 @@ static int silk_test_stocking_cpu_reference_step(const SilkSceneGeometry *scene)
 	for (step_index = 0u; step_index < 100u && drag.initialized == 1; ++step_index)
 		SILK_TEST_CHECK(silk_stocking_step_cpu_reference(
 			&leg_patch, &rise_patch, &drag,
-			(SilkStockingMesh *)scene->stockings, (float)fixed_step));
+			scene->stockings, (float)fixed_step));
 	SILK_TEST_CHECK(drag.initialized == 0);
 	SILK_TEST_CHECK(rise_patch.initialized == 0);
 	SILK_TEST_CHECK(memcmp(
