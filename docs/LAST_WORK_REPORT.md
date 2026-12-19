@@ -1,59 +1,156 @@
-# Latest Work Report — 2026-12-19
+# Native D3D11 工作報告
 
 Repository：einekuhmachtmuh/silk  
 Branch：native-d3d11-dev  
-Diagnostic source commit：634ba47a473cabf43d83f561546dcd76978f3b3c  
-Previous UCRT64 log baseline：3bfaf84627afa08aeab1d182072936db513186ad  
-工作依據：WORK_PROMPT、IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、目前 branch 的 tests/debug.log／tests/compile.log，以及最新 Debug／Release 實機截圖。
+本次 source HEAD（文件更新前）：`66febd401592b58947b574407b027aa197e75ae7`  
+本次範圍：修復 math_test 編譯語法錯誤；完成 Stage 3B 第一個 app-owned static patch-selection lifecycle 切片；同步計畫、函式規格、原始碼索引及工作狀態。
 
 ## 0. 結論
 
-- **裙腰上緣黑縫仍未解決。** Debug／Release 圖片都可見紅圈內兩處細縫；截圖不單獨證明露出部分的材質來源必為 tights。
-- **上緣幾何 diagnostic source 已擴充。** 掃描 skirt render rows 30–36 的 vertices／horizontal edge midpoints，以及六個 row bands 所有實際 indexed triangles 的 centroid／三個內部 barycentric points，預期 35,719 個主要 samples。
-- **bucket search 有 exhaustive reference check。** 另取 70 條固定 reference rays，比對 bucket 與 exhaustive scan 的候選 triangle 數、最大支撐半徑、mesh／triangle identity；不一致即使測試失敗。
-- **新測試尚未在目標 UCRT64 執行。** repository 最新人工 logs 仍記錄前一版 1,153-point row-36 test；它們仍是有效的既有測試紀錄，但不涵蓋本次擴充程式。本環境沒有 UCRT64 MinGW compiler／Windows D3D11 runtime，沒有宣稱新的 build、test 或實機驗收已通過。
-- 本次沒有修改 production skirt geometry、collision hull、renderer、shader、build scripts 或 screenshots；沒有宣稱視覺 defect closure。
+- **已修正明確的 C 語法錯誤。**`tests/math_test.c` 第 5418 行 skirt-clearance 診斷輸出字串缺少結束雙引號，下一行才出現 `",`。已改為完整的單一 format string，以 `\\n",` 結尾（commit `05b771d8a03bc5a2f8e0b2a6390c95a3cb031835`）。
+- **未逐一修改連鎖 warnings。**未終止字串使 parser 無法正確辨識後續函式與 `SILK_TEST_CHECK` macro argument，故使用者輸出中的 macro／unused-function 錯誤是該語法錯誤後的連鎖診斷。已核對 scene-owner test 仍呼叫 ordinary／rise patch tests，main runner 仍呼叫 scene-owner test。
+- **Stage 3B 有一個有限切片完成 source integration。**Win32 static stocking hit 現可依 y 範圍建立 ordinary leg patch 或 canonical rise patch；`SilkApp` 持有 pick 與 patch owner，並在 pointer release、capture／focus loss、cancel、application deactivation、window close／destroy 及 main shutdown 時釋放 patch。
+- **這不是可拖拉的絲襪。**Selection capture 期間 mouse move 只更新 pointer 座標；沒有 drag plane／target、deformed-position picking、vertex update、CPU solver、rise-copy synchronization 或 release settling。
+- **本輪沒有執行 UCRT64 build／test，也沒有 D3D11 實機驗收。**因此不能宣稱語法修正或新 Win32 lifecycle 已由 compiler／runtime 驗證。沒有更新 `tests/compile.log`、`tests/debug.log` 或 screenshots。
 
-## 1. 截圖與既有測試證據
+## 1. 編譯錯誤修正
 
-- 已讀取 `tests/test_scene_debug1.png` 與 `tests/test_scene_release1.png`。兩張 opaque diagnostic screenshots 的紅圈內都可見相同裙面上緣黑縫。現有 draw order 是 skirt → hem-facing → waistband，與 `silk.html` object order 一致；此排序不能視為修復。
-- repository 最新人工 `tests/compile.log` 的 UCRT64 Debug／Release 均 build 成功，兩種 math_test 各通過 2,805,269 assertions。舊版 skirt radial diagnostic 為 1,153 samples、1,153 hits、0 misses、candidate_triangles=1,012,294、min_clearance=0.00614155315（column=261、t=0.50、stocking_right triangle=33624）、max_penetration=0、max_hull_underestimate=0。
-- 舊診斷只覆蓋 row 36 的 577 個 vertices 與 576 個 horizontal segment midpoints；它不能排除更低裙面 rows、triangle interiors、動態 pose 或 GPU raster/depth coverage。
-- `tests/debug.log` 記錄 D3D11 Feature Level 11_1、3,606 frames、正常 renderer／CPU scene cleanup。renderer.static_geometry mean 16.3305 ms 是包含 draw submission／Present 的局部 CPU scope，不是 GPU time、完整 frame time 或 FPS。
-- 依 WORK_PROMPT，這些 logs 視為 repository 最新人工測試紀錄；其 PASS 僅適用於 log 中實際執行的上一版 source／tests，不外推到其後擴充的 test code。
+修改檔案：`tests/math_test.c`
 
-## 2. 程式實作
+原始程式的 format string 跨行時遺漏結束引號：
 
-僅修改 `tests/math_test.c`：
+```c
+		"sample=%s:%u point=(%.7g,%.7g,%.7g) underlay=%s triangle=%zu
+		",
+```
 
-1. 對 rows 30–36 的七列各取 577 個 vertices 與 576 個 horizontal edge midpoints，共 8,071 個 samples。
-2. 對 rows 30–35 的六個 bands，每個 576-column cell 的兩個 indexed triangles 各取 centroid 及三個內部 barycentric points，共 27,648 個 samples。主要 diagnostic 合計預期 35,719 個 samples。
-3. 底層八組 indexed meshes 依 triangle y interval 建立 128 個 buckets；query 時再以原始 triangle y bounds 精確過濾候選。Prefix sums、cursor、index bounds 與 allocation size 均檢查。
-4. 另在 rows 30–36 各取 10 個固定 columns，共 70 條 reference rays；bucket query 與 exhaustive scan 比對 candidate count、support radius、underlay mesh／triangle。這是索引正確性檢查，不計入上述 35,719 個主要 measurement samples。
-5. 最終輸出最小 radial clearance、最大 penetration、hull support underestimate，以及 skirt row／column／triangle、sample kind／index／point 與 underlay mesh／triangle。
+修正後：
 
-此診斷只對離散 points 做 radial measurement，不是連續曲面 intersection proof，也不驗證 GPU rasterization。若幾何 samples 無異常而截圖仍有縫，仍須另查 raster／depth coverage。
+```c
+		"sample=%s:%u point=(%.7g,%.7g,%.7g) underlay=%s triangle=%zu\\n",
+```
 
-## 3. 遞迴影響覆核
+遞迴檢查結果：
 
-- 新增 `<stdlib.h>`，只供 test helper 的 bucket entry allocation／release。
-- 保留原 `silk_test_measure_skirt_triangle_clearance()` 呼叫入口；沒有更動 test runner、production header／ABI、scene ownership、renderer resource ownership 或 runtime cleanup。
-- Bucket entries 為 local test state；成功及失敗路徑均釋放。建表時驗證 mesh index、triangle index、prefix sum、cursor 與配置大小；reference check 對代表性樣本確認 bucket query 不漏掉 exhaustive scan 的候選或支撐面。
-- 已核對既有 math_test build command 會編譯 `tests/math_test.c` 及必要的 geometry／profile／skirt source；未改動 `scripts/build.sh`、Makefile、HLSL、PE packaging 或 runtime files。
-- 上述為 source-level review；沒有 UCRT64 compile 或 runtime test，不能以此取代實際建置驗收。
+- `silk_test_scene_geometry_owner()` 仍呼叫 `silk_test_stocking_leg_patch()` 與 `silk_test_stocking_rise_patch()`；main test runner 仍呼叫 `silk_test_scene_geometry_owner()`。
+- 沒有移除或改寫任何 assertions、測試函式、macro 或 runner 順序。
+- 沒有改動 skirt diagnostic 的計算、35,719 samples 規劃、128 y-bucket index 或 70-ray exhaustive reference check。
+- 此修正只處理 C string literal 結構；format placeholders 與後續 variadic arguments 保持原樣。
+
+因此，使用者所見由第 5418 行開始的 parser／macro／unused-function diagnostics 有明確的單一根因；仍需以目標 GCC 實際重新編譯確認，不將 source review 當成 build PASS。
+
+## 2. Stage 3B：app-owned static patch selection
+
+### 2.1 App state
+
+修改 `src/app.h`：
+
+- 引入 `stocking.h`。
+- 新增 `SilkStockingInteractionKind`：NONE、LEG_PATCH、RISE_PATCH。
+- 新增 `SilkStockingInteraction`，保存原始 `SilkRendererPick`、`SilkStockingPatch` 與 `SilkStockingRisePatch`。
+- `SilkApp` 增加 `stocking_interaction` owner。
+- 宣告 `silk_win32_cancel_pointer_interaction()`，供視窗事件及 main shutdown 共用。
+
+### 2.2 Win32 selection path
+
+修改 `src/win32_app.c`：
+
+- 保留既有 nearest-hit picker、viewport／resize gate、BLOCKED surface precedence，以及只有 NONE 才開始背景 orbit 的規則。
+- 命中左／右 stocking chart 後，先依 side 選擇 scene chart：side=-1 使用 `scene.stockings[0]`，side=+1 使用 `scene.stockings[1]`。
+- `0.02 <= pick.position.y <= 2.72` 呼叫 `silk_stocking_build_leg_patch()`；`y > 2.72` 呼叫 `silk_stocking_build_rise_patch()`。低於 ordinary patch 範圍或 builder 拒絕的 hit 仍被消耗，不降級成背景 orbit。
+- 成功後將 pick／patch 留在 `SilkApp.stocking_interaction`，取得 mouse capture。Selection 期間 `WM_MOUSEMOVE` 只記錄 pointer pixel position 並保持 hand cursor，不改動 mesh 或 patch particles。
+- Button up、`WM_CAPTURECHANGED`、`WM_CANCELMODE`、`WM_KILLFOCUS`、application deactivation、`WM_CLOSE`、`WM_DESTROY` 共用清理函式。Camera gesture 與 stocking selection 不能同時開始；stocking selection 期間 wheel zoom 亦不執行。
+- Shared cleanup 會 idempotently destroy 兩種 patch、清空 interaction state，並適時釋放 capture。
+
+### 2.3 Shutdown ownership
+
+修改 `src/main.c`：
+
+- 在 renderer／scene cleanup 前呼叫 `silk_win32_cancel_pointer_interaction()`。
+- 因此 patch arrays 先於 renderer 與 scene owner 釋放；scene geometry 的建置／reverse-destruction 次序未更動。
+
+### 2.4 功能界線
+
+目前實作是 rest-pose static mesh hit → topology builder → app-owned patch selection → pointer capture／cleanup。它沒有：
+
+- deformed/current-position picking 或 BVH/refit；
+- camera-facing drag plane、bounded drag target 或 body-local displacement；
+- patch node position／normal 更新；
+- CPU stocking physics、peer collision、face correction 或 rise-copy synchronization；
+- release velocity、settling／rebound、pose/reflex 或 stocking-to-skirt contact。
+
+所以不可將這次變更描述為「已可拖動絲襪」或「已完成 Stage 3B」。
+
+## 3. 遞迴影響檢查
+
+已覆核的 dependency／ownership：
+
+- `SilkApp` 是 Win32 application owner；新增的 patch arrays 由現有 `silk_stocking_destroy_patch()`／`silk_stocking_destroy_rise_patch()` 釋放，沒有改動 `SilkSceneGeometry` 的 owner layout。
+- Win32 WndProc 只負責 hit selection、pointer state、capture 與 cleanup；不在 WndProc 建立 production mesh、不執行 solver、不提交 D3D draw。
+- `stocking.h` 已依賴 `renderer_pick.h`／scene geometry 型別；`app.h` 使用完整 stocking patch types，沒有增加另一套平行 patch representation。
+- `src/stocking.c` 已列在既有 math-test／application build graph；本輪未改 Makefile、build script、shader compiler、CSO、runtime DLL 或 PE packaging。
+- Button up／capture loss 的 cleanup 在清除 owner state 後才 release capture；重入的 capture-change cleanup 可再次呼叫 destroy，destroy API 本身為可重複呼叫。
+- `main.c` 在 renderer 與 scene teardown 前清除 app-owned patch owner，未讓 patch arrays 借用的 scene graph 先被銷毀。
+- Camera rotation、pan、wheel zoom 的計算路徑未更動。現有相機實機驗收仍需在後續修改中維持。
+
+本輪未從 `native-d3d11-foundation` 複製任何程式碼；只依本 branch 的 `IMPLEMENT_PLAN`、`IMPLEMENT_DETAIL`、`SILK_REF` 與既有 builder contract 完成整合。
 
 ## 4. 文件同步
 
-- `docs/IMPLEMENT_DETAIL.md)：記錄 35,719 個主要 samples、128 y buckets、70-ray exhaustive cross-check 及未執行限制；修正較早切片中過期的 rise-patch 狀態敘述。
-- `docs/IMPLEMENT_PLAN.md)：Stage 3A 設為 source 已加入、待目標 UCRT64 執行；舊 1,153-point PASS 不作新程式結果。
-- `docs/WORK_STATUS.md)：區分先前人工 hardware baseline、本次 source revision 及尚未解決的 visual blocker，並追加恢復點。
-- `docs/SILK_REF.md)：同步 readiness、測試索引與 hardware-log 的適用範圍。
+已更新：
+
+- `docs/IMPLEMENT_PLAN.md`：將 Stage 3B 狀態改為 static patch selection lifecycle 已接入，但未經本輪 UCRT64 驗證；明列 deformed picker／drag solver 仍未完成。
+- `docs/IMPLEMENT_DETAIL.md`：更新 §4 picker／leg patch／rise patch、§6.4 pointer state、§8.2.3 runtime pointer flow；保留 static rest-pose 與無 solver 的界線。
+- `docs/SILK_REF.md`：更新 readiness、native source mapping、current HEAD 及既有 hardware log 適用範圍。
+- `docs/WORK_STATUS.md`：記錄 format-string source fix、app-owned patch lifecycle、歷史 log 限制及新的恢復點。
 - `docs/LAST_WORK_REPORT.md`：本次完整覆寫。
-- 沒有修改 `tests/compile.log`、`tests/debug.log`、兩張實機圖片。
 
-## 5. 下一步
+沒有修改 `docs/WORK_PROMPT.txt`、`tests/compile.log`、`tests/debug.log`、實機 screenshots、`silk.html`、production geometry、renderer 或 HLSL。
 
-1. 在目標 UCRT64 主機執行 `./scripts/build.sh debug` 與 `./scripts/build.sh release`，確認新測試完成且主要 sample count 為 35,719、70-ray bucket／exhaustive 比對通過；將實際結果更新至人工 log。
-2. 依最小 clearance、最大 penetration／hull underestimate 與 row／column／underlay triangle 定位，再決定是否有證據支持修改 skirt surface 或 collision hull。
-3. 若 CPU geometry diagnostic 沒有異常而相同視角仍見黑縫，才隔離 raster／depth coverage；未定位前不盲改 hull、seam offset 或 render state。
-4. 完成 Stage 3A visual gate 後，按既定計畫接續 Stage 3B app-owned interaction lifecycle，並維持已驗收 camera controls。
+## 5. 驗證狀態與限制
+
+### 本輪 source-level checks
+
+- 已由 GitHub branch 讀取並核對修改前後檔案、commit diff 與最新 branch HEAD。
+- 已核對 format string 修正前後的行內容與該 commit diff。
+- 已核對 app owner、Win32 pointer path、main shutdown 的變更 diff。
+- GitHub branch 查無本次 commit 對應的 push workflow run；repository 亦未讀到 `.github/workflows` 目錄，因此沒有可報告的 CI build/test 結果。
+
+### 歷史 UCRT64 evidence（不可外推）
+
+repository 內現存 `tests/compile.log` 是舊 source/test baseline `3bfaf84627afa08aeab1d182072936db513186ad` 的人工紀錄：Debug／Release build 曾成功，各跑過 2,805,269 assertions；舊 row-36 radial diagnostic 為 1,153／1,153 hits、0 misses、min clearance 0.00614155315、max penetration／hull underestimate=0。此記錄包含當時已有的 patch topology regression，但不涵蓋：
+
+1. `tests/math_test.c` 後來增加的 rows 30–36／triangle-interior 35,719-point diagnostic 與 70-ray bucket cross-check；
+2. 本輪修正後的最新 test source；
+3. 本輪新增的 `app.h`／`win32_app.c`／`main.c` lifecycle changes。
+
+`tests/debug.log` 是舊實機記錄：D3D11 Feature Level 11_1、3,606 frames、正常 cleanup；`renderer.static_geometry` mean 16.3305 ms 只是局部 CPU scope，不能當成 GPU timing、完整 frame time 或 FPS。
+
+### 本輪未執行
+
+目前環境沒有可用的 MSYS2 UCRT64／MinGW target toolchain，也沒有 Windows D3D11 runtime；嘗試取得本地 clone 時網路 DNS 不可用。因此本輪沒有執行：
+
+- `./scripts/build.sh debug`；
+- `./scripts/build.sh release`；
+- `math_test.exe`、package、PE import audit；
+- Windows pointer/capture 實機操作或 D3D11 rendering。
+
+沒有新 log、screenshots 或 runtime result。上述限制不可用舊 log 的 PASS 取代。
+
+## 6. 未解決項目與下一步
+
+1. 在目標 MSYS2 UCRT64 主機先執行 `./scripts/build.sh debug`，確認 format-string parser error 與 macro cascade 消失，並檢查新 lifecycle 的 warnings／errors。
+2. 再執行 `./scripts/build.sh release`。兩者都成功後才更新 `tests/compile.log`，並確認 expanded skirt diagnostic 的主要 sample count 為 35,719、70-ray bucket／exhaustive cross-check 成功。
+3. 在實機用 static scene 驗證普通腿段／rise hit、BLOCKED surface、background orbit、patch capture／release、capture loss／focus loss／cancel／close cleanup；同時回歸 wheel zoom、pan 與 orbit。此步只驗收 topology selection／lifecycle，不驗收拖拉。
+4. 按 Stage 3B 後續規格加入 current/deformed-position picker，與逐 triangle reference 比較 hit distance、surface、triangle 與 barycentric，再考慮 BVH/refit。
+5. 建立固定 camera-facing drag plane 與 bounded target，之後實作 CPU reference solver、collision／face correction、rise-copy synchronization、release settling、pose/reflex 及同 substep stocking-contact → skirt transaction。
+6. Stage 3A 的裙腰細縫仍未定位。先讀取新 35,719-point diagnostic 的 clearance／penetration／hull-underestimate 與 underlay triangle 結果；若 CPU samples 無異常，才進一步隔離 raster／depth coverage。未取得證據前不調整 collision hull、seam offset 或 draw state。
+
+## 7. 本次 commits
+
+- `05b771d8a03bc5a2f8e0b2a6390c95a3cb031835` — 修復 skirt diagnostic format string。
+- `6d120c5930991d2ab477f045ed98db160c647c05` — 新增 app-owned stocking interaction state。
+- `c46d5b35d836b4706267cf1e194ab59d65b10256` — 接入 Win32 ordinary／rise patch selection 與 lifecycle cleanup。
+- `5ee1ea9e216a33ef9a42a1936a627936797f60ae` — main shutdown 前清理 app-owned pointer／patch state。
+- `30d25428c6ae261ba1490fdfff6e872fdd04bb58`、`620a736c418d08ea5b5907c5bf3b7067399d645d`、`da72a2603520084c83119dc6b5023efd0534ff2e`、`66febd401592b58947b574407b027aa197e75ae` — 同步計畫、實作細節、來源索引與工作狀態。
+
