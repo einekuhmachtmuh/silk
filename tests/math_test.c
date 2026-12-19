@@ -4386,7 +4386,8 @@ static int silk_test_stocking_rise_patch(const SilkSceneGeometry *scene)
 		patch.copies == NULL && patch.node_count == 0u &&
 		patch.neighbor_count == 0u && patch.copy_count == 0u);
 	return 1;
-}#define SILK_TEST_SKIRT_CLEARANCE_SURFACE_COUNT 8u
+}
+#define SILK_TEST_SKIRT_CLEARANCE_SURFACE_COUNT 8u
 #define SILK_TEST_SKIRT_CLEARANCE_BUCKET_COUNT 128u
 #define SILK_TEST_SKIRT_CLEARANCE_FIRST_ROW (SILK_SKIRT_RENDER_ROWS - 6u)
 

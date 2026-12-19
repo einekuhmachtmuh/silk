@@ -23,8 +23,7 @@ Branch：native-d3d11-dev
 	SILK_TEST_CHECK(patch.initialized == 0 &&
 		patch.nodes == NULL && patch.neighbors == NULL &&
 		patch.copies == NULL && patch.node_count == 0u &&
-		patch.neighbor_count == 0u && patch.copy_count ==
-#define SILK_TEST_SKIRT_CLEARANCE_SURFACE_COUNT 8u
+		patch.neighbor_count == 0u && patch.copy_count ==#define SILK_TEST_SKIRT_CLEARANCE_SURFACE_COUNT 8u
 ```
 
 已恢復為：
