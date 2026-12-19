@@ -25,9 +25,11 @@ typedef struct SilkSkirtCollisionHull
 } SilkSkirtCollisionHull;
 
 /*
- * Build the source dressHull from the initial briefs and hosiery geometry.
- * The two stocking owners must be side=-1/+1 rest charts; briefs must be a
- * shared side=0 geometry owner. The destination must be zero-initialized.
+ * Build the native collision hull from initial briefs and hosiery geometry.
+ * The source dressHull support calculation is retained, with the native-only
+ * fitted-waist margin documented by SILK_SKIRT_HULL_NATIVE_WAIST_MARGIN.
+ * Stocking owners must be side=-1/+1 rest charts; briefs must be a shared
+ * side=0 geometry owner. The destination must be zero-initialized.
  * Failure leaves the destination unchanged.
  */
 int silk_skirt_build_collision_hull(
