@@ -44,13 +44,53 @@ static int silk_win32_begin_left_button_press(
 	return 1;
 }
 
-static void silk_win32_end_consumed_left_button_press(HWND window, SilkApp *app)
+/*
+ * End a left-button gesture exactly as WM_LBUTTONUP would. The NONE case is
+ * deliberately a no-op so an unrelated left-up cannot terminate right PAN.
+ */
+static void silk_win32_end_left_button_press(
+	HWND window,
+	SilkApp *app,
+	int release_capture)
 {
 	if (app == NULL)
 		return;
-	app->left_button_state = SILK_LEFT_BUTTON_STATE_NONE;
-	SetCursor(LoadCursorW(NULL, IDC_ARROW));
-	if (window != NULL && GetCapture() == window)
+
+	switch (app->left_button_state)
+	{
+		case SILK_LEFT_BUTTON_STATE_CAMERA_ORBIT:
+			silk_win32_end_camera_gesture(window, app, 0);
+			break;
+
+		case SILK_LEFT_BUTTON_STATE_STOCKING_DRAG:
+			silk_win32_end_stocking_interaction(window, app, 0, 1);
+			break;
+
+		case SILK_LEFT_BUTTON_STATE_CONSUMED:
+			app->left_button_state = SILK_LEFT_BUTTON_STATE_NONE;
+			SetCursor(LoadCursorW(NULL, IDC_ARROW));
+			break;
+
+		case SILK_LEFT_BUTTON_STATE_NONE:
+		default:
+			return;
+	}
+
+	if (release_capture && window != NULL && GetCapture() == window)
+		ReleaseCapture();
+}
+
+/* End right-button PAN exactly as WM_RBUTTONUP would. */
+static void silk_win32_end_right_button_press(
+	HWND window,
+	SilkApp *app,
+	int release_capture)
+{
+	if (app == NULL || app->camera_gesture != SILK_CAMERA_GESTURE_PAN)
+		return;
+
+	silk_win32_end_camera_gesture(window, app, 0);
+	if (release_capture && window != NULL && GetCapture() == window)
 		ReleaseCapture();
 }
 
@@ -101,9 +141,20 @@ void silk_win32_cancel_pointer_interaction(HWND window, SilkApp *app)
 	if (app == NULL)
 		return;
 
-	app->left_button_state = SILK_LEFT_BUTTON_STATE_NONE;
-	silk_win32_end_camera_gesture(window, app, 0);
-	silk_win32_end_stocking_interaction(window, app, 0, 1);
+	/*
+	 * Losing focus/capture is equivalent to releasing both physical mouse
+	 * buttons. Run both owner-specific release transitions, then release the
+	 * shared Win32 capture once after the state is consistent.
+	 */
+	silk_win32_end_left_button_press(window, app, 0);
+	silk_win32_end_right_button_press(window, app, 0);
+
+	/* Recover safely if an earlier failure left an inconsistent owner pair. */
+	if (app->camera_gesture != SILK_CAMERA_GESTURE_NONE)
+		silk_win32_end_camera_gesture(window, app, 0);
+	if (silk_win32_stocking_drag_is_held(app))
+		silk_win32_end_stocking_interaction(window, app, 0, 1);
+
 	if (window != NULL && GetCapture() == window)
 		ReleaseCapture();
 }
@@ -471,32 +522,12 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 
 		case WM_LBUTTONUP:
 			if (app != NULL)
-			{
-				switch (app->left_button_state)
-				{
-					case SILK_LEFT_BUTTON_STATE_CAMERA_ORBIT:
-						silk_win32_end_camera_gesture(window, app, 1);
-						break;
-
-					case SILK_LEFT_BUTTON_STATE_STOCKING_DRAG:
-						silk_win32_end_stocking_interaction(window, app, 1, 1);
-						break;
-
-					case SILK_LEFT_BUTTON_STATE_CONSUMED:
-						silk_win32_end_consumed_left_button_press(window, app);
-						break;
-
-					case SILK_LEFT_BUTTON_STATE_NONE:
-					default:
-						/* A left-up must not release an active right-button pan capture. */
-						break;
-				}
-			}
+				silk_win32_end_left_button_press(window, app, 1);
 			return 0;
 
 		case WM_RBUTTONUP:
-			if (app != NULL && app->camera_gesture == SILK_CAMERA_GESTURE_PAN)
-				silk_win32_end_camera_gesture(window, app, 1);
+			if (app != NULL)
+				silk_win32_end_right_button_press(window, app, 1);
 			return 0;
 
 		case WM_CAPTURECHANGED:
