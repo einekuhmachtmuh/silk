@@ -55,6 +55,8 @@ Branch：native-d3d11-dev
 3. `acb109ae534dbf156dc91a12b7ae508f5eb24132` — 加入 torso yoke／abdomen 支撐面及 max-hit triangle bookkeeping。
 4. `2219410c21897b1bdc465e3519963234321a4272` — 加入 ray／triangle reference fixtures。
 5. `34b1f5443527f1b6006dc26f9017c95ee2a1e3b1` — 加入 horizontal coplanar triangle fallback 與 fixture。
+6. `d07064068f50460a45e7c7056124888633d8db17` — 將直接量測擴充至 renderer diagnostic pass 實際上傳的八組 static scene meshes。
+7. `0d1feac448359f3bef344d30179414f81460b7c8` — 修正八組 mesh 對應的 `surface_index_counts` 陣列長度。
 
 文件更新：
 - `docs/IMPLEMENT_DETAIL.md`：§3.5 說明新診斷的取樣範圍、輸出與證明限制。
