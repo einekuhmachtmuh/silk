@@ -1428,7 +1428,7 @@ animate(ms) 的實際順序：
 - **尚未完成：**完整 body/pose/reflex、stocking dynamic solver/contact、skirt fixed-step integration／dynamic flush、正式 skin／hosiery／skirt materials、透明 blending、far/near leg ordering、per-leg back/front passes、intact-yarn shadow 與實物 120D optical/mechanical calibration。
 - **驗證狀態：**`tests/compile.log` 記錄 Debug／Release 各 2,705,132 assertions、UCRT64 Debug／Release build、D3DCompile、package 與 PE audit；`tests/debug.log` 記錄 FL 11_1、8,888 frames 及正常 shutdown。該組人工 log 已包含 camera zoom／picker／ordinary-patch source/tests，但早於本輪 foldDepth 修正與新 regression。最新實機檔案為 `tests/test_scene_debug9.png`／`tests/test_scene_release9.png`。不把舊 log 的 PASS 當成本輪 skirt 修正的通過證據。
 
-因此，Stage 3A／3B 均未完成；Stage 3B 的相機六項實機操作已 PASS，static rest-mesh nearest-hit reference 與 ordinary leg-patch topology builder source 已建立，但後者尚未接入 pointer interaction。Stage 3A 的 skirt foldDepth 修正尚未 build／實機確認；在這項問題 PASS 前不續作後續實作。Dynamic deformed-position picking、BVH/refit、rise patch、drag solver、D3D11 resource／state contracts、material output、transparent overlap 與 GPU profiling 仍須分別驗證。
+因此，Stage 3A／3B 均未完成；Stage 3B 的相機六項實機操作已 PASS，static rest-mesh nearest-hit reference、ordinary leg-patch topology builder 與 canonical cross-chart rise-patch topology builder source 已建立，但兩種 patch builder 尚未接入 pointer interaction。Stage 3A 的 skirt foldDepth 修正仍待完整視覺驗收；使用者後續回報的 1,153 個 rest-pose radial triangle samples 全部命中且 minimum clearance 為正，但畫面細縫仍存在，該 diagnostic 不等於連續幾何或 GPU rasterization proof。Dynamic deformed-position picking、BVH/refit、drag solver、D3D11 resource／state contracts、material output、transparent overlap 與 GPU profiling 仍須分別驗證。
 
 ### 14.14 本章原始碼定位
 
