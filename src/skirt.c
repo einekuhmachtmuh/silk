@@ -2638,7 +2638,6 @@ int silk_skirt_flush_render_mesh(
 {
 	const SilkSkirtRestGeometry *geometry;
 	const size_t vertex_count = (size_t)SILK_SKIRT_RENDER_VERTEX_COUNT;
-	size_t vertex_index;
 	if (!silk_skirt_simulation_is_valid(simulation) ||
 		!silk_skirt_hull_is_usable(hull) ||
 		simulation->rest_geometry->render_node_ids == NULL ||
