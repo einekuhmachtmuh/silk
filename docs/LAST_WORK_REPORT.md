@@ -23,7 +23,7 @@
 
 這項修改避免「在絲襪表面點擊被當成移動視角」。它刻意不在舊 patch park 前建立第二個獨立 patch，因此不等於 settling 中可即時 re-grab。若未來要支援 re-grab，必須設計現有 topology、anchor、displacement／velocity 與 drag plane 的 state rebase，不能直接丟棄 active patch 並以零位移新 patch 取代。
 
-另修正 `src/renderer_pick.h` 的過時說明：hosiery 使用 live CPU positions／normals；skirt／waistband／hem blocker 目前仍使用 rest geometry。
+另修正 `src/renderer_pick.h` 的過時說明：hosiery 使用 live CPU positions／normals；skirt outer／hem-facing blocker 已改用 simulation-owned dynamic render meshes；waistband 與尚未變形的 body／briefs／saddle 使用 rest geometry。
 
 ## 3. CPU worker-pool design and implementation
 
@@ -103,7 +103,7 @@ The implementation now follows a press-scoped transaction:
 
 This enforces the proposed behavior for skirt/body as well as hosiery: pressing on a blocker and moving over hosiery cannot start a new stocking patch during the same press. Pressing on hosiery and moving across other geometry cannot change the selected patch. A background press stays camera orbit until release. Wheel and right-button pan initiation are gated while a left owner is active.
 
-The current picker still uses rest geometry for skirt／hem／waistband blockers; only stocking geometry is current-state. The latch therefore stabilizes the result of the existing nearest-hit query but does not solve dynamic skirt picking.
+The picker now uses simulation-owned dynamic CPU meshes for skirt outer／hem-facing blockers, matching renderer dynamic VBs; waistband and static body／briefs／saddle remain rest geometry. A new regression checks dynamic skirt front/behind nearest-hit ordering; it is not yet executed.
 
 The target regression matrix is recorded in IMPLEMENT_DETAIL §14.20. It includes cross-region movement for all three owners, settling clicks, releasing outside the window, capture/focus loss, and ensuring unrelated left-up does not terminate right-pan.
 
@@ -113,3 +113,10 @@ Microsoft documentation used for capture routing:
 - https://learn.microsoft.com/en-us/windows/desktop/api/winuser/nf-winuser-setcapture
 - https://learn.microsoft.com/en-us/windows/desktop/inputdev/wm-lbuttonup
 - https://learn.microsoft.com/en-us/windows/desktop/inputdev/mouse-input
+
+
+## 10. Dynamic skirt hit-test owner alignment
+
+A source audit found that the renderer uploads `SilkSkirtSimulation.render_mesh` and `hem_facing_mesh`, while `silk_renderer_pick_surface` previously tested `SilkSkirtRestGeometry.render_mesh`／`hem_facing_mesh`. This could make the left-down classification disagree with the visible deformed skirt. The picker now selects the simulation-owned current outer／hem CPU meshes whenever the simulation owner is initialized; the renderer and picker therefore share the same positions, normals, UV and indices. Geometry-only test fixtures without an initialized simulation retain a rest-mesh fallback. Waistband remains immutable rest geometry.
+
+`tests/math_test.c` adds a front/behind nearest-hit regression: the dynamic skirt blocks a stocking behind it while it is in front, and ceases to block when moved behind the stocking. This source has not been compiled or run in target UCRT64.
