@@ -299,6 +299,7 @@ int silk_stocking_build_leg_patch(
 			node->rest_normal = normal;
 			node->displacement = (SilkVec3){0.0f, 0.0f, 0.0f};
 			node->velocity = (SilkVec3){0.0f, 0.0f, 0.0f};
+			node->previous_position = mesh->positions[vertex_index];
 			vertex_to_node[vertex_index] = (uint32_t)temporary.node_count;
 			++temporary.node_count;
 		}
@@ -708,7 +709,8 @@ int silk_stocking_build_rise_patch(
 			(float)load_weight,
 			normal,
 			{0.0f, 0.0f, 0.0f},
-			{0.0f, 0.0f, 0.0f}
+			{0.0f, 0.0f, 0.0f},
+			position
 		};
 		local_indices[stitch_id] = (uint32_t)temporary.node_count;
 		++temporary.node_count;
@@ -1155,10 +1157,417 @@ static int silk_stocking_validate_rise_solver_patch(
 	return 1;
 }
 
+
+static int silk_stocking_validate_solver_colliders(const SilkLegColliders *colliders)
+{
+	return colliders != NULL &&
+		colliders->initialized == 1 &&
+		colliders->legs[0].initialized == 1 &&
+		colliders->legs[0].side == -1 &&
+		colliders->legs[0].rows != NULL &&
+		colliders->legs[0].row_count ==
+			(size_t)SILK_GEOMETRY_LEG_COLLIDER_ROW_COUNT &&
+		colliders->legs[1].initialized == 1 &&
+		colliders->legs[1].side == 1 &&
+		colliders->legs[1].rows != NULL &&
+		colliders->legs[1].row_count ==
+			(size_t)SILK_GEOMETRY_LEG_COLLIDER_ROW_COUNT;
+}
+
+
+static int silk_stocking_project_radial_collision(
+	const SilkLegColliders *colliders,
+	int side,
+	int peer,
+	float previous_x,
+	float previous_z,
+	SilkVec3 *position,
+	int *projected)
+{
+	SilkLegColliderSample sample;
+	double dx;
+	double dz;
+	double distance;
+
+	if (position == NULL || projected == NULL ||
+		(side != -1 && side != 1) ||
+		(peer != 0 && peer != 1) ||
+		!silk_stocking_is_finite_vec3(*position) ||
+		!silk_math_is_finite_float(previous_x) ||
+		!silk_math_is_finite_float(previous_z) ||
+		!silk_geometry_sample_leg_collider(
+			colliders, side, position->y, 0.0f, 1.0f, peer, &sample))
+	{
+		return 0;
+	}
+
+	*projected = 0;
+	dx = (double)position->x - (double)sample.center_x;
+	dz = (double)position->z - (double)sample.center_z;
+	distance = hypot(dx, dz);
+	if (!isfinite(distance) ||
+		!silk_geometry_sample_leg_collider(
+			colliders, side, position->y, (float)dx, (float)dz, peer, &sample))
+	{
+		return 0;
+	}
+
+	/* Match clearLegSurface's row-bound broad phase before the radial test. */
+	if (distance > (double)sample.broadphase_bound ||
+		distance >= (double)sample.surface_radius)
+	{
+		return 1;
+	}
+
+	/*
+	 * Peer-leg projection must preserve the side from which a node entered.
+	 * Re-sample the radial profile when the previous direction is required,
+	 * because its angle can select a different source radial bin.
+	 */
+	if (peer &&
+		(distance < 0.0001 ||
+			((double)previous_x - (double)sample.center_x) * dx +
+			((double)previous_z - (double)sample.center_z) * dz <= 0.0))
+	{
+		dx = (double)previous_x - (double)sample.center_x;
+		dz = (double)previous_z - (double)sample.center_z;
+		distance = hypot(dx, dz);
+		if (!isfinite(distance) ||
+			!silk_geometry_sample_leg_collider(
+				colliders, side, position->y,
+				(float)dx, (float)dz, peer, &sample))
+		{
+			return 0;
+		}
+	}
+
+	if (distance < 1.0e-7)
+	{
+		dx = -(double)side;
+		dz = 0.0;
+		distance = 1.0;
+	}
+
+	position->x = (float)(
+		(double)sample.center_x + dx * (double)sample.surface_radius / distance);
+	position->z = (float)(
+		(double)sample.center_z + dz * (double)sample.surface_radius / distance);
+	if (!silk_stocking_is_finite_vec3(*position))
+		return 0;
+
+	*projected = 1;
+	return 1;
+}
+
+
+static int silk_stocking_project_node_collisions(
+	const SilkLegColliders *colliders,
+	int side,
+	int project_own,
+	float previous_x,
+	float previous_z,
+	SilkVec3 *position)
+{
+	int projected;
+
+	if (project_own &&
+		!silk_stocking_project_radial_collision(
+			colliders, side, 0, previous_x, previous_z, position, &projected))
+	{
+		return 0;
+	}
+	if (position->y < 3.23f &&
+		!silk_stocking_project_radial_collision(
+			colliders, -side, 1, previous_x, previous_z, position, &projected))
+	{
+		return 0;
+	}
+	return 1;
+}
+
+
+static int silk_stocking_correct_face_sample(
+	const SilkLegColliders *colliders,
+	int peer_side,
+	SilkStockingMesh *mesh,
+	const size_t vertex_indices[3],
+	size_t vertex_count,
+	int *touched)
+{
+	SilkVec3 sample_position = {0.0f, 0.0f, 0.0f};
+	int projected;
+	size_t corner;
+	double inverse_count = 1.0 / (double)vertex_count;
+	double original_x = 0.0;
+	double original_z = 0.0;
+	double correction_x;
+	double correction_z;
+
+	if (vertex_count < 2u || vertex_count > 3u || touched == NULL)
+		return 0;
+
+	for (corner = 0u; corner < vertex_count; ++corner)
+	{
+		const SilkVec3 position = mesh->positions[vertex_indices[corner]];
+		original_x += (double)position.x * inverse_count;
+		original_z += (double)position.z * inverse_count;
+		sample_position.x = (float)(sample_position.x +
+			(float)((double)position.x * inverse_count));
+		sample_position.y = (float)(sample_position.y +
+			(float)((double)position.y * inverse_count));
+		sample_position.z = (float)(sample_position.z +
+			(float)((double)position.z * inverse_count));
+	}
+
+	if (!silk_stocking_project_radial_collision(
+			colliders, peer_side, 1,
+			sample_position.x, sample_position.z,
+			&sample_position, &projected))
+	{
+		return 0;
+	}
+	if (!projected)
+		return 1;
+
+	/* Apply one common x/z correction to every vertex of this sample. */
+	correction_x = (double)sample_position.x - original_x;
+	correction_z = (double)sample_position.z - original_z;
+	for (corner = 0u; corner < vertex_count; ++corner)
+	{
+		SilkVec3 *position = &mesh->positions[vertex_indices[corner]];
+		position->x = (float)((double)position->x + correction_x);
+		position->z = (float)((double)position->z + correction_z);
+		if (!silk_stocking_is_finite_vec3(*position))
+			return 0;
+	}
+
+	*touched = 1;
+	return 1;
+}
+
+
+static int silk_stocking_project_face_nodes(
+	const SilkLegColliders *colliders,
+	int side,
+	SilkStockingPatch *patch,
+	SilkStockingMesh *mesh)
+{
+	size_t node_index;
+
+	for (node_index = 0u; node_index < patch->node_count; ++node_index)
+	{
+		SilkStockingPatchNode *node = &patch->nodes[node_index];
+		SilkVec3 *position = &mesh->positions[node->vertex_index];
+
+		if (!silk_stocking_project_node_collisions(
+				colliders, side, 1,
+				position->x, position->z, position))
+		{
+			return 0;
+		}
+	}
+	return 1;
+}
+
+
+static int silk_stocking_correct_patch_faces(
+	const SilkLegColliders *colliders,
+	int peer_side,
+	SilkStockingPatch *patch,
+	SilkStockingMesh *mesh)
+{
+	const SilkLegCollider *peer_collider;
+	size_t pass_index;
+
+	if (patch->contact_face_count == 0u)
+		return 1;
+
+	peer_collider = &colliders->legs[peer_side < 0 ? 0u : 1u];
+	if (peer_collider->rows == NULL ||
+		peer_collider->row_count != (size_t)SILK_GEOMETRY_LEG_COLLIDER_ROW_COUNT)
+	{
+		return 0;
+	}
+
+	for (pass_index = 0u; pass_index < 3u; ++pass_index)
+	{
+		int touched = 0;
+		size_t face_index;
+
+		for (face_index = 0u; face_index < patch->contact_face_count; ++face_index)
+		{
+			const uint32_t *offsets =
+				&patch->contact_face_position_offsets[face_index * 4u];
+			size_t vertex_indices[4];
+			SilkVec3 first_position;
+			double row_coordinate;
+			size_t row_index;
+			const SilkLegColliderRow *row;
+			double broadphase_margin;
+			size_t corner;
+
+			for (corner = 0u; corner < 4u; ++corner)
+			{
+				if (offsets[corner] % 3u != 0u ||
+					(size_t)(offsets[corner] / 3u) >= mesh->vertex_count)
+				{
+					return 0;
+				}
+				vertex_indices[corner] = (size_t)(offsets[corner] / 3u);
+			}
+
+			first_position = mesh->positions[vertex_indices[0]];
+			if (!silk_stocking_is_finite_vec3(first_position))
+				return 0;
+			if (first_position.y > 3.23f)
+				continue;
+
+			row_coordinate =
+				(double)first_position.y /
+				(double)SILK_GEOMETRY_TORSO_HEIGHT *
+				(double)SILK_GEOMETRY_LEG_COLLIDER_ROW_INTERVALS;
+			row_coordinate = fmin(
+				(double)SILK_GEOMETRY_LEG_COLLIDER_ROW_INTERVALS,
+				fmax(0.0, floor(row_coordinate + 0.5)));
+			row_index = (size_t)row_coordinate;
+			row = &peer_collider->rows[row_index];
+			if (!silk_math_is_finite_float(row->center_x) ||
+				!silk_math_is_finite_float(row->center_z) ||
+				!silk_math_is_finite_float(row->bound) ||
+				row->bound < 0.0f)
+			{
+				return 0;
+			}
+			broadphase_margin = (double)row->bound + 0.13;
+			if (fabs((double)first_position.x - (double)row->center_x) >
+					broadphase_margin ||
+				fabs((double)first_position.z - (double)row->center_z) >
+					broadphase_margin)
+			{
+				continue;
+			}
+
+			/* Preserve the HTML's in-place sample order: AB, AC, AD, ABD, ACD. */
+			{
+				const size_t edge_ab[3] = {
+					vertex_indices[0], vertex_indices[1], vertex_indices[1]};
+				const size_t edge_ac[3] = {
+					vertex_indices[0], vertex_indices[2], vertex_indices[2]};
+				const size_t edge_ad[3] = {
+					vertex_indices[0], vertex_indices[3], vertex_indices[3]};
+				const size_t triangle_abd[3] = {
+					vertex_indices[0], vertex_indices[1], vertex_indices[3]};
+				const size_t triangle_acd[3] = {
+					vertex_indices[0], vertex_indices[2], vertex_indices[3]};
+
+				if (!silk_stocking_correct_face_sample(
+						colliders, peer_side, mesh, edge_ab, 2u, &touched) ||
+					!silk_stocking_correct_face_sample(
+						colliders, peer_side, mesh, edge_ac, 2u, &touched) ||
+					!silk_stocking_correct_face_sample(
+						colliders, peer_side, mesh, edge_ad, 2u, &touched) ||
+					!silk_stocking_correct_face_sample(
+						colliders, peer_side, mesh, triangle_abd, 3u, &touched) ||
+					!silk_stocking_correct_face_sample(
+						colliders, peer_side, mesh, triangle_acd, 3u, &touched))
+				{
+					return 0;
+				}
+			}
+		}
+
+		if (!touched)
+			break;
+		if (!silk_stocking_project_face_nodes(
+				colliders, patch->side, patch, mesh))
+		{
+			return 0;
+		}
+	}
+
+	return 1;
+}
+
+
+static int silk_stocking_reconcile_node_position(
+	SilkStockingPatchNode *node,
+	const SilkVec3 *rest_position,
+	const SilkVec3 *current_position,
+	double delta_seconds)
+{
+	const double expected_x =
+		(double)rest_position->x + (double)node->displacement.x;
+	const double expected_z =
+		(double)rest_position->z + (double)node->displacement.z;
+	const double correction =
+		fabs(expected_x - (double)current_position->x) +
+		fabs(expected_z - (double)current_position->z);
+
+	if (!isfinite(correction))
+		return 0;
+	if (correction > 0.00001)
+	{
+		const double velocity_x =
+			((double)current_position->x - (double)node->previous_position.x) /
+			delta_seconds;
+		const double velocity_z =
+			((double)current_position->z - (double)node->previous_position.z) /
+			delta_seconds;
+		if (!isfinite(velocity_x) || !isfinite(velocity_z))
+			return 0;
+
+		node->displacement.x = current_position->x - rest_position->x;
+		node->displacement.z = current_position->z - rest_position->z;
+		node->velocity.x = (float)fmin(4.0, fmax(-4.0, velocity_x));
+		node->velocity.z = (float)fmin(4.0, fmax(-4.0, velocity_z));
+	}
+	return silk_stocking_is_finite_vec3(node->displacement) &&
+		silk_stocking_is_finite_vec3(node->velocity);
+}
+
+
+static int silk_stocking_reconcile_rise_node_position(
+	SilkStockingRisePatchNode *node,
+	const SilkVec3 *rest_position,
+	const SilkVec3 *current_position,
+	double delta_seconds)
+{
+	const double expected_x =
+		(double)rest_position->x + (double)node->displacement.x;
+	const double expected_z =
+		(double)rest_position->z + (double)node->displacement.z;
+	const double correction =
+		fabs(expected_x - (double)current_position->x) +
+		fabs(expected_z - (double)current_position->z);
+
+	if (!isfinite(correction))
+		return 0;
+	if (correction > 0.00001)
+	{
+		const double velocity_x =
+			((double)current_position->x - (double)node->previous_position.x) /
+			delta_seconds;
+		const double velocity_z =
+			((double)current_position->z - (double)node->previous_position.z) /
+			delta_seconds;
+		if (!isfinite(velocity_x) || !isfinite(velocity_z))
+			return 0;
+
+		node->displacement.x = current_position->x - rest_position->x;
+		node->displacement.z = current_position->z - rest_position->z;
+		node->velocity.x = (float)fmin(4.0, fmax(-4.0, velocity_x));
+		node->velocity.z = (float)fmin(4.0, fmax(-4.0, velocity_z));
+	}
+	return silk_stocking_is_finite_vec3(node->displacement) &&
+		silk_stocking_is_finite_vec3(node->velocity);
+}
+
+
 static int silk_stocking_step_leg_patch(
 	SilkStockingPatch *patch,
 	SilkStockingDrag *drag,
 	SilkStockingMesh *mesh,
+	const SilkLegColliders *colliders,
 	double delta_seconds,
 	double spring,
 	double coupling,
@@ -1231,15 +1640,42 @@ static int silk_stocking_step_leg_patch(
 			0.0, silk_stocking_dot_vec3(displacement, node->rest_normal));
 		const size_t vertex_index = (size_t)node->vertex_index;
 		const SilkVec3 rest_position = mesh->rest_positions[vertex_index];
-		const size_t column = vertex_index % stride;
+		SilkVec3 current_position;
 
+		node->previous_position = mesh->positions[vertex_index];
 		displacement = silk_stocking_subtract_vec3(
 			displacement,
 			silk_stocking_scale_vec3(node->rest_normal, inward));
 		node->displacement = displacement;
-		mesh->positions[vertex_index] = silk_stocking_add_vec3(
-			rest_position, displacement);
+		current_position = silk_stocking_add_vec3(rest_position, displacement);
+		if (!silk_stocking_project_node_collisions(
+				colliders, mesh->side, 1,
+				node->previous_position.x, node->previous_position.z,
+				&current_position))
+		{
+			return 0;
+		}
+		mesh->positions[vertex_index] = current_position;
+	}
 
+	if (!silk_stocking_correct_patch_faces(
+			colliders, -mesh->side, patch, mesh))
+	{
+		return 0;
+	}
+
+	for (node_index = 0u; node_index < patch->node_count; ++node_index)
+	{
+		SilkStockingPatchNode *node = &patch->nodes[node_index];
+		const size_t vertex_index = (size_t)node->vertex_index;
+		const SilkVec3 rest_position = mesh->rest_positions[vertex_index];
+		const size_t column = vertex_index % stride;
+
+		if (!silk_stocking_reconcile_node_position(
+				node, &rest_position, &mesh->positions[vertex_index], delta_seconds))
+		{
+			return 0;
+		}
 		/* The source chart stores a duplicate U seam at column U. */
 		if (column == 0u)
 		{
@@ -1256,6 +1692,7 @@ static int silk_stocking_step_rise_patch(
 	SilkStockingRisePatch *patch,
 	SilkStockingDrag *drag,
 	SilkStockingMesh meshes[2],
+	const SilkLegColliders *colliders,
 	double delta_seconds,
 	double spring,
 	double coupling,
@@ -1351,6 +1788,10 @@ static int silk_stocking_step_rise_patch(
 	for (node_index = 0u; node_index < patch->node_count; ++node_index)
 	{
 		SilkStockingRisePatchNode *node = &patch->nodes[node_index];
+		SilkStockingMesh *representative_mesh = &meshes[node->chart_index];
+		const size_t representative_vertex = (size_t)node->vertex_index;
+		const SilkVec3 rest_position =
+			representative_mesh->rest_positions[representative_vertex];
 		SilkVec3 displacement = silk_stocking_add_vec3(
 			node->displacement,
 			silk_stocking_scale_vec3(node->velocity, delta_seconds));
@@ -1358,19 +1799,46 @@ static int silk_stocking_step_rise_patch(
 			0.0, silk_stocking_dot_vec3(displacement, node->rest_normal));
 		const SilkRiseStitchCopy *copies =
 			&patch->copies[node->copy_offset];
+		SilkVec3 current_position;
 		size_t copy_index;
 
+		node->previous_position = representative_mesh->positions[representative_vertex];
 		displacement = silk_stocking_subtract_vec3(
 			displacement,
 			silk_stocking_scale_vec3(node->rest_normal, inward));
 		node->displacement = displacement;
+		current_position = silk_stocking_add_vec3(rest_position, displacement);
+
+		/*
+		 * The source applies lower-rise own/peer collision only through the
+		 * original y=3.00 boundary; upper rise stitches remain on the joined
+		 * panel path without leg-cylinder projection.
+		 */
+		if (rest_position.y <= 3.00f &&
+			!silk_stocking_project_node_collisions(
+				colliders, representative_mesh->side, 1,
+				node->previous_position.x, node->previous_position.z,
+				&current_position))
+		{
+			return 0;
+		}
+		if (!silk_stocking_reconcile_rise_node_position(
+				node, &rest_position, &current_position, delta_seconds))
+		{
+			return 0;
+		}
+
+		/*
+		 * Rise stitch IDs are quantized position identities. The first graph
+		 * copy is canonical; every UV-chart copy must receive its exact
+		 * current position rather than independently adding displacement
+		 * to a potentially slightly different rest coordinate.
+		 */
 		for (copy_index = 0u; copy_index < node->copy_count; ++copy_index)
 		{
 			const SilkRiseStitchCopy *copy = &copies[copy_index];
 			SilkStockingMesh *mesh = &meshes[copy->chart_index];
-			const size_t vertex_index = (size_t)copy->vertex_index;
-			mesh->positions[vertex_index] = silk_stocking_add_vec3(
-				mesh->rest_positions[vertex_index], displacement);
+			mesh->positions[copy->vertex_index] = current_position;
 		}
 	}
 
@@ -1439,6 +1907,7 @@ int silk_stocking_step_cpu_reference(
 	SilkStockingRisePatch *rise_patch,
 	SilkStockingDrag *drag,
 	SilkStockingMesh meshes[2],
+	const SilkLegColliders *colliders,
 	float delta_seconds)
 {
 	const int has_leg_patch =
@@ -1459,6 +1928,7 @@ int silk_stocking_step_cpu_reference(
 		(drag->solver_initialized != 0 && drag->solver_initialized != 1) ||
 		has_leg_patch == has_rise_patch ||
 		meshes == NULL ||
+		!silk_stocking_validate_solver_colliders(colliders) ||
 		!silk_math_is_finite_float(delta_seconds) ||
 		fabs(delta - (double)(float)SILK_STOCKING_FIXED_STEP_SECONDS) > 1.0e-7 ||
 		!silk_math_is_finite_float(drag->tension) ||
