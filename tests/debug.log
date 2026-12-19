@@ -1,21 +1,21 @@
-[     0.000 ms][thread=9288] debug output: inherited stderr redirect detected; skipping console attach to preserve it.
-[56517193.871 ms][thread=9288] debug output: preserving the inherited stderr redirection; fallback tests/debug.log is not opened.
-[56520713.078 ms][thread=9288] CPU scene geometry built and validated; renderer will upload the immutable rest meshes.
-[56520759.728 ms][thread=9288] D3D11 threading caps: DriverConcurrentCreates=1 DriverCommandLists=0; immediate context remains renderer-thread owned.
-[56520759.790 ms][thread=9288] D3D device ready: Feature Level 11_1, R8G8B8A8_UNORM render target support=0x33fef3f3.
-[56520764.658 ms][thread=9288] shader CSO resolved path: E:\coding\D3D\silk\dist\shader\solid_vs.cso
-[56520764.852 ms][thread=9288] shader CSO resolved path: E:\coding\D3D\silk\dist\shader\solid_ps.cso
-[56520767.948 ms][thread=9288] Loaded build-time solid diagnostic VS/PS CSOs and created static opaque geometry pipeline. This is not the final HTML material renderer.
-[56520790.490 ms][thread=9288] Uploaded 11 immutable CPU rest meshes into the solid diagnostic renderer.
-[56601862.630 ms][thread=9288] window close requested; leaving HWND alive until renderer cleanup.
-[56601862.764 ms][thread=9288] main loop observed shutdown request.
-[56601862.800 ms][thread=9288] shutdown: renderer cleanup begin.
-[56601876.186 ms][thread=9288] shutdown: renderer cleanup complete.
-[56601876.252 ms][thread=9288] shutdown: CPU scene cleanup begin.
-[56601878.348 ms][thread=9288] shutdown: CPU scene cleanup complete.
-[56601888.483 ms][thread=9288] window destroyed; posting WM_QUIT.
-[56601903.552 ms][thread=9288] shutdown: writing diagnostic summary.
-[56601903.983 ms][thread=9288] shutdown summary: frames=4774, cpu_metrics=2
-[56601904.209 ms][thread=9288] [PERF][CPU] app.message_pump n=4775 avg=0.4838 ms min=0.0014 ms max=836.2598 ms total=2310.1833 ms
-[56601904.321 ms][thread=9288] [PERF][CPU] renderer.static_geometry n=4774 avg=16.4862 ms min=0.1180 ms max=47.6831 ms total=78705.1721 ms
-[56601904.384 ms][thread=9288] ----- debug session ended -----
+[     0.000 ms][thread=1860] debug output: inherited stderr redirect detected; skipping console attach to preserve it.
+[3960827.614 ms][thread=1860] debug output: preserving the inherited stderr redirection; fallback tests/debug.log is not opened.
+[3964421.029 ms][thread=1860] CPU scene geometry built and validated; renderer will upload the immutable rest meshes.
+[3964470.745 ms][thread=1860] D3D11 threading caps: DriverConcurrentCreates=1 DriverCommandLists=0; immediate context remains renderer-thread owned.
+[3964470.847 ms][thread=1860] D3D device ready: Feature Level 11_1, R8G8B8A8_UNORM render target support=0x33fef3f3.
+[3964476.231 ms][thread=1860] shader CSO resolved path: E:\coding\D3D\silk\dist\shader\solid_vs.cso
+[3964476.416 ms][thread=1860] shader CSO resolved path: E:\coding\D3D\silk\dist\shader\solid_ps.cso
+[3964479.477 ms][thread=1860] Loaded build-time solid diagnostic VS/PS CSOs and created static opaque geometry pipeline. This is not the final HTML material renderer.
+[3964502.044 ms][thread=1860] Uploaded 11 immutable CPU rest meshes into the solid diagnostic renderer.
+[4025128.312 ms][thread=1860] window close requested; leaving HWND alive until renderer cleanup.
+[4025128.469 ms][thread=1860] main loop observed shutdown request.
+[4025128.509 ms][thread=1860] shutdown: renderer cleanup begin.
+[4025149.049 ms][thread=1860] shutdown: renderer cleanup complete.
+[4025149.120 ms][thread=1860] shutdown: CPU scene cleanup begin.
+[4025150.933 ms][thread=1860] shutdown: CPU scene cleanup complete.
+[4025158.178 ms][thread=1860] window destroyed; posting WM_QUIT.
+[4025188.473 ms][thread=1860] shutdown: writing diagnostic summary.
+[4025188.581 ms][thread=1860] shutdown summary: frames=3606, cpu_metrics=2
+[4025188.657 ms][thread=1860] [PERF][CPU] app.message_pump n=3607 avg=0.4663 ms min=0.0016 ms max=404.6967 ms total=1681.8843 ms
+[4025188.826 ms][thread=1860] [PERF][CPU] renderer.static_geometry n=3606 avg=16.3305 ms min=0.1294 ms max=33.3676 ms total=58887.7220 ms
+[4025188.871 ms][thread=1860] ----- debug session ended -----
