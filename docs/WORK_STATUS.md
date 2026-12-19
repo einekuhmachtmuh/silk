@@ -1,8 +1,10 @@
 # Native D3D11 專案工作狀態
 
-更新日期：2026-12-19
+更新日期：2026-12-20
 工作分支：native-d3d11-dev
-本輪起始 HEAD：a757c3e3bd4a2b4165a0d6e46b21199beff8cdf2
+
+本檔前段 2026-12-19 記錄保留為歷史工作狀態；目前左鍵 hit-region routing 以本檔最後的 2026-12-20 追加段落及 docs/IMPLEMENT_DETAIL.md §14.20 為準。
+本輪起始 HEAD：471bc559c5fdc469f8b7a7e22c75f9a914a33ac2
 
 ## 使用者最近一次實機回報（本輪 source 修改前）
 
