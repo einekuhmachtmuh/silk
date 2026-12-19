@@ -351,7 +351,7 @@ flowchart TD
         T8 --> F5["all substeps complete"]
         F5 --> F6["dirty only：silk_skirt_flush_render_mesh（once）"]
         F6 --> F7["body swing transform / world matrix"]
-        F7 --> F8["active patch：silk_stocking_update_strain → normals / seams / bounds"]
+        F7 --> F8["active patch：silk_stocking_update_derived_data → strain / current normals / seams / bounds"]
         F8 --> F9["silk_renderer_update_yarn_shadow（dirty only；intact coverage）"]
         F9 --> F10["silk_renderer_draw → far leg first / backface then frontface"]
         F10 --> F11["silk_renderer_present；non-blocking GPU query collection"]
