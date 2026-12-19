@@ -27,7 +27,7 @@ Derived-data API 更新 current chart bounds；但舊的 `silk_stocking_park_cpu
 
 本輪修改：
 
-- `src/geometry.h`：`SilkStockingMesh` 增加 `rest_bounds_center` 與 `rest_bounds_radius`，保存當前 rest-geometry epoch 的 bounding sphere；既有 `bounds_center/bounds_radius` 保持 mutable current-state bounds。
+- `src/geometry.h`：`SilkStockingMesh` 增加 `rest_bounds_center` 與 `rest_bounds_radius`，保存當前 rest-geometry epoch 的 bounding sphere；fixed-step solver 期間保持穩定，rest geometry 改變時由 pose update 同步刷新；既有 `bounds_center/bounds_radius` 保持 mutable current-state bounds。
 - `src/geometry.c`：mesh builder 在初始 rest bounds 計算完成後，同步初始化 rest bounds；empty-owner validation 與 derived-data input validation 納入新欄位。
 - `src/scene.c`：scene empty-owner 與 stocking validation 納入 rest bounds finite／nonnegative checks。
 - `src/stocking.c`：solver mesh validation 納入 current／rest bounds；ordinary 與 rise release park 在還原 positions／normals、清除 stretch 時，同步還原 current bounds 至當前 rest-geometry epoch 的 rest bounds。
@@ -104,3 +104,11 @@ Pose lifecycle note：目前尚未實作的 `silk_body_apply_leg_pose` 會更新
 - `fd14b56b26cbef8447aa91d5b722ac072c0c76e0` — align plan flow API name.
 - `058b66e20ae48b4814cb77fb6a837e83e3cc8723` — update SILK_REF quick index.
 - `d4e5afc6dd5007524a232e1a860133e11631db36`、`c874998f3b988b963563eaf553adeacda4d17dcf` — update work status and recovery summary.
+未來 pose integration 注意事項：`silk_body_apply_leg_pose` 依 Detail §4.9 會改動 pose-dependent rest chart positions；實作時必須同步重算 rest bounds，並與 rest/current geometry 一起發布，不能只在 mesh builder 設定一次。
+
+- `3a22ec38caf4465af4a3962b0304dbe06e446395` — clarify pose-epoch rest bounds in geometry type contract.
+- `b12fbe9d52d67691f36571c41f691f79c3d94995` — specify pose-epoch rest bounds in implementation detail.
+- `9e514880f513e51abfca1b3a480e3f1a1fae7c46` — correct report references and document pose lifecycle.
+- `0f1a4ca0383a7acb45d4b3000f2544e43abcc95e` — qualify plan rest bounds by pose epoch.
+- `84b3639761e15afd25df10cfefecebc8703594` — clarify pose-epoch rest bounds in SILK_REF.
+- `6cc5b98f4319492da86355618e4d1979cc7191d3` — update current status terminology.
