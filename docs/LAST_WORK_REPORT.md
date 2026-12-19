@@ -67,7 +67,7 @@
 - `docs/IMPLEMENT_DETAIL.md)：更新 jobs API contract、scene DAG、已接入 runtime ranges、serial boundaries、settling hit-test semantics 與驗證限制。
 - `docs/IMPLEMENT_PLAN.md)：CPU jobs 正式列為 core execution pillar，更新 architecture table、startup/shutdown DAG、stage 2 與 current work record。
 - `docs/SILK_REF.md)：更新 dev source status、picker/input semantics、worker-pool execution mapping。
-- `docs/WORK_STATUS.md) 與本報告：更新實機回報、source changes、驗證限制與恢復步驟。
+- `docs/WORK_STATUS.md`) 與本報告：更新實機回報、source changes、驗證限制與恢復步驟。
 
 ## 6. 驗證狀態與限制
 
