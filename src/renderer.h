@@ -73,7 +73,7 @@ int silk_renderer_apply_pending_resize(SilkRenderer *renderer);
 int silk_renderer_draw_frame(
 	SilkRenderer *renderer,
 	const SilkCamera *camera,
-	double elapsed_seconds);
+	double elapsed_display_seconds);
 int silk_renderer_update_leg_skin_meshes(
 	SilkRenderer *renderer,
 	const SilkSceneGeometry *scene);
