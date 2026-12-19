@@ -635,7 +635,7 @@ deposit(x,y,z) 只接受 y∈[2.39,4.39]。以 x/z 相對 dressCenterZ 的 radia
 
 CPU baseline 應逐步與 HTML 的 contact field 比對。可平行化 deposit 時用 thread-local bins + max reduction；GPU atomic max 僅在有限、非負 float 可安全轉成保序 uint key 並有 NaN policy 時才可採用。不得假定 D3D11 對一般 float 提供原子 max，也不得讓 drape.step 在 contact reduction 完成前開始。
 
-Native CPU owner（2026-12-18）：
+Native CPU owner 與裙腰 clearance follow-up（2026-12-19）：
 
 - `src/skirt.h` 定義 `SilkSkirtCollisionHull`，獨立擁有 `radii`、`hanging`、`contact` 三個 (144+1)×(128+1) float arrays；y 範圍與中心 Z（-0.048）以 double constants／field 保留 `silk.html` 的 JavaScript 數值精度。`liners` 只在建構時作 scratch，不保留第二份靜態表。
 - `silk_skirt_build_collision_hull` 接收已初始化的 profile／arch lookup、side=0 briefs mesh，以及 side=-1/+1 hosiery rest meshes。它先驗證所有 vertex／index，再以 temporary owner 建構；任何失敗都釋放 partial allocations 且不改寫 caller output。三角形 liner 取自 briefs `positions` 與 hosiery `rest_positions`，不是動態 solver state。
