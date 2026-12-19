@@ -369,7 +369,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 			 * current-state stocking positions/normals. Upload once after all
 			 * fixed substeps, never from inside the solver.
 			 */
-			if (stocking_state_changed)
+			if (stocking_state_changed || app.stocking_render_upload_pending)
 			{
 				int stocking_upload_succeeded;
 				SILK_DEBUG_CPU_BEGIN(stocking_upload_timer);
@@ -384,6 +384,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 					exit_code = 4;
 					break;
 				}
+				app.stocking_render_upload_pending = 0;
 			}
 		}
 
