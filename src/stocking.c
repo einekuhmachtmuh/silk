@@ -498,7 +498,6 @@ static int silk_stocking_validate_rise_pick(
 	mesh = &meshes[selected_chart];
 	rise_ids = selected_chart == 0u ? graph->left_rise_ids : graph->right_rise_ids;
 	index_offset = pick->triangle_index * 3u;
-	selected_vertex = pick->vertex_indices[0];
 	for (corner = 0u; corner < 3u; ++corner)
 	{
 		const uint32_t vertex_index = mesh->indices[index_offset + corner];
@@ -727,7 +726,7 @@ int silk_stocking_build_rise_patch(
 		goto failure;
 	}
 
-	temporary.copies = (SilkStockingPatchCopy *)malloc(
+	temporary.copies = (SilkRiseStitchCopy *)malloc(
 		copy_capacity * sizeof(*temporary.copies));
 	if (neighbor_capacity > 0u)
 	{
@@ -757,8 +756,7 @@ int silk_stocking_build_rise_patch(
 			{
 				goto failure;
 			}
-			temporary.copies[temporary.copy_count++] = (SilkStockingPatchCopy){
-				copy->chart_index, copy->vertex_index};
+			temporary.copies[temporary.copy_count++] = *copy;
 			temporary.mesh_mask |= 1u << copy->chart_index;
 		}
 
