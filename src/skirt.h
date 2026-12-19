@@ -1,6 +1,8 @@
 #ifndef SILK_SKIRT_H
 #define SILK_SKIRT_H
 
+#include <stdint.h>
+
 #include "profile.h"
 
 #define SILK_SKIRT_HULL_ROWS 144u
@@ -64,6 +66,9 @@ int silk_skirt_deposit_collision_contact(
 int silk_skirt_clear_collision_contact(SilkSkirtCollisionHull *hull);
 
 void silk_skirt_destroy_collision_hull(SilkSkirtCollisionHull *hull);
+
+#define SILK_SKIRT_EDGE_SHADOW_BIN_COUNT 192u
+#define SILK_SKIRT_EDGE_SHADOW_PIXEL_COUNT (SILK_SKIRT_EDGE_SHADOW_BIN_COUNT * 4u)
 
 #define SILK_SKIRT_RENDER_COLUMNS 576u
 #define SILK_SKIRT_RENDER_ROWS 36u
@@ -174,6 +179,10 @@ typedef struct SilkSkirtSimulation
 	uint16_t *edge_nodes;
 	float *edge_rest_lengths;
 	float *edge_stiffness;
+	/* Dynamic render derivatives owned separately from immutable rest geometry. */
+	SilkGeometryMesh render_mesh;
+	SilkGeometryMesh hem_facing_mesh;
+	uint8_t *edge_shadow_rgba;
 	size_t node_count;
 	size_t edge_count;
 	int64_t last_gust_cycle;
@@ -209,6 +218,11 @@ int silk_skirt_step_cpu_reference(
 
 /* Restore both current and previous positions to the precomputed calm pose. */
 int silk_skirt_reset(SilkSkirtSimulation *simulation);
+
+/* Flush one dirty simulation snapshot into the owned outer/hem meshes and edge profile. */
+int silk_skirt_flush_render_mesh(
+	SilkSkirtSimulation *simulation,
+	const SilkSkirtCollisionHull *hull);
 
 void silk_skirt_destroy_simulation(SilkSkirtSimulation *simulation);
 

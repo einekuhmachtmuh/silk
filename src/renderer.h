@@ -13,6 +13,9 @@
 #include "scene.h"
 
 #define SILK_RENDERER_DEBUG_MESH_COUNT 11u
+#define SILK_RENDERER_DEBUG_SKIRT_OUTER_INDEX 8u
+#define SILK_RENDERER_DEBUG_SKIRT_HEM_INDEX 9u
+#define SILK_RENDERER_DEBUG_SKIRT_WAISTBAND_INDEX 10u
 
 typedef struct SilkRendererDebugMesh
 {
@@ -57,6 +60,9 @@ int silk_renderer_initialize(
 int silk_renderer_apply_pending_resize(SilkRenderer *renderer);
 int silk_renderer_draw_frame(SilkRenderer *renderer, const SilkCamera *camera);
 int silk_renderer_update_stocking_meshes(
+	SilkRenderer *renderer,
+	const SilkSceneGeometry *scene);
+int silk_renderer_update_skirt_meshes(
 	SilkRenderer *renderer,
 	const SilkSceneGeometry *scene);
 void silk_renderer_destroy(SilkRenderer *renderer);

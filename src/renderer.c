@@ -477,12 +477,29 @@ static int silk_renderer_create_debug_meshes(
 		!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[5], &scene->briefs, tints[5]) ||
 		!silk_renderer_debug_upload_stocking_mesh(renderer, &renderer->debug_meshes[SILK_RENDERER_DEBUG_STOCKING_LEFT_INDEX], &scene->stockings[0], tints[6]) ||
 		!silk_renderer_debug_upload_stocking_mesh(renderer, &renderer->debug_meshes[SILK_RENDERER_DEBUG_STOCKING_RIGHT_INDEX], &scene->stockings[1], tints[7]) ||
-		!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[8], &scene->skirt_rest_geometry.render_mesh, tints[8]) ||
-		!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[9], &scene->skirt_rest_geometry.hem_facing_mesh, tints[9]) ||
-		!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[10], &scene->skirt_rest_geometry.waistband_mesh, tints[10]))
+		!silk_renderer_debug_upload_mesh(
+			renderer, &renderer->debug_meshes[SILK_RENDERER_DEBUG_SKIRT_OUTER_INDEX],
+			scene->skirt_simulation.render_mesh.positions,
+			scene->skirt_simulation.render_mesh.normals,
+			scene->skirt_simulation.render_mesh.indices,
+			scene->skirt_simulation.render_mesh.vertex_count,
+			scene->skirt_simulation.render_mesh.index_count,
+			tints[SILK_RENDERER_DEBUG_SKIRT_OUTER_INDEX], 1) ||
+		!silk_renderer_debug_upload_mesh(
+			renderer, &renderer->debug_meshes[SILK_RENDERER_DEBUG_SKIRT_HEM_INDEX],
+			scene->skirt_simulation.hem_facing_mesh.positions,
+			scene->skirt_simulation.hem_facing_mesh.normals,
+			scene->skirt_simulation.hem_facing_mesh.indices,
+			scene->skirt_simulation.hem_facing_mesh.vertex_count,
+			scene->skirt_simulation.hem_facing_mesh.index_count,
+			tints[SILK_RENDERER_DEBUG_SKIRT_HEM_INDEX], 1) ||
+		!silk_renderer_debug_upload_geometry_mesh(
+			renderer, &renderer->debug_meshes[SILK_RENDERER_DEBUG_SKIRT_WAISTBAND_INDEX],
+			&scene->skirt_rest_geometry.waistband_mesh,
+			tints[SILK_RENDERER_DEBUG_SKIRT_WAISTBAND_INDEX]))
 		return 0;
 
-	SILK_DEBUG_LOG("Uploaded %u CPU meshes: static scene rest streams and two dynamic stocking vertex streams.\n",
+	SILK_DEBUG_LOG("Uploaded %u CPU meshes: seven static scene streams and four dynamic stocking/skirt vertex streams; all index streams are immutable.\n",
 				   (unsigned int)SILK_RENDERER_DEBUG_MESH_COUNT);
 	return 1;
 }
@@ -909,6 +926,83 @@ int silk_renderer_update_stocking_meshes(
 			renderer, &renderer->debug_meshes[SILK_RENDERER_DEBUG_STOCKING_LEFT_INDEX], &scene->stockings[0]) &&
 		silk_renderer_update_one_stocking_mesh(
 			renderer, &renderer->debug_meshes[SILK_RENDERER_DEBUG_STOCKING_RIGHT_INDEX], &scene->stockings[1]);
+}
+
+
+static int silk_renderer_update_one_geometry_mesh(
+	SilkRenderer *renderer,
+	SilkRendererDebugMesh *destination,
+	const SilkGeometryMesh *source)
+{
+	SilkRendererDebugVertex *vertices;
+	D3D11_MAPPED_SUBRESOURCE mapped;
+	size_t vertex_index;
+	HRESULT hresult;
+	if (renderer == NULL || destination == NULL || source == NULL ||
+		renderer->context == NULL || destination->vertex_buffer == NULL ||
+		destination->dynamic_vertex_buffer != 1 ||
+		destination->vertex_count != source->vertex_count ||
+		source->positions == NULL || source->normals == NULL)
+	{
+		silk_debug_report_failure("dynamic skirt vertex stream state", E_INVALIDARG, ERROR_SUCCESS);
+		return 0;
+	}
+	for (vertex_index = 0u; vertex_index < source->vertex_count; ++vertex_index)
+	{
+		const SilkVec3 position = source->positions[vertex_index];
+		const SilkVec3 normal = source->normals[vertex_index];
+		if (!isfinite((double)position.x) || !isfinite((double)position.y) ||
+			!isfinite((double)position.z) || !isfinite((double)normal.x) ||
+			!isfinite((double)normal.y) || !isfinite((double)normal.z))
+		{
+			silk_debug_report_failure("dynamic skirt vertex finite validation", E_FAIL, ERROR_SUCCESS);
+			return 0;
+		}
+	}
+	ZeroMemory(&mapped, sizeof(mapped));
+	hresult = ID3D11DeviceContext1_Map(renderer->context,
+		(ID3D11Resource *)destination->vertex_buffer, 0u,
+		D3D11_MAP_WRITE_DISCARD, 0u, &mapped);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "Map(dynamic skirt vertex buffer)", hresult);
+		return 0;
+	}
+	if (mapped.pData == NULL)
+	{
+		ID3D11DeviceContext1_Unmap(renderer->context,
+			(ID3D11Resource *)destination->vertex_buffer, 0u);
+		silk_debug_report_failure("Map(dynamic skirt vertex buffer) returned null data", E_FAIL, ERROR_SUCCESS);
+		return 0;
+	}
+	vertices = (SilkRendererDebugVertex *)mapped.pData;
+	for (vertex_index = 0u; vertex_index < source->vertex_count; ++vertex_index)
+	{
+		vertices[vertex_index].position = source->positions[vertex_index];
+		vertices[vertex_index].normal = source->normals[vertex_index];
+	}
+	ID3D11DeviceContext1_Unmap(renderer->context,
+		(ID3D11Resource *)destination->vertex_buffer, 0u);
+	return 1;
+}
+
+int silk_renderer_update_skirt_meshes(
+	SilkRenderer *renderer,
+	const SilkSceneGeometry *scene)
+{
+	if (renderer == NULL || scene == NULL ||
+		!renderer->initialized || scene->initialized != 1)
+	{
+		silk_debug_report_failure("silk_renderer_update_skirt_meshes arguments or scene",
+			E_INVALIDARG, ERROR_SUCCESS);
+		return 0;
+	}
+	return silk_renderer_update_one_geometry_mesh(renderer,
+			&renderer->debug_meshes[SILK_RENDERER_DEBUG_SKIRT_OUTER_INDEX],
+			&scene->skirt_simulation.render_mesh) &&
+		silk_renderer_update_one_geometry_mesh(renderer,
+			&renderer->debug_meshes[SILK_RENDERER_DEBUG_SKIRT_HEM_INDEX],
+			&scene->skirt_simulation.hem_facing_mesh);
 }
 
 int silk_renderer_draw_frame(SilkRenderer *renderer, const SilkCamera *camera)

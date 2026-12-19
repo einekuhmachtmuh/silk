@@ -523,6 +523,15 @@ static int silk_scene_validate_skirt_simulation(
 		simulation->edge_nodes == NULL ||
 		simulation->edge_rest_lengths == NULL ||
 		simulation->edge_stiffness == NULL ||
+		!silk_scene_validate_mesh(
+			&simulation->render_mesh, 0,
+			(size_t)SILK_SKIRT_RENDER_VERTEX_COUNT,
+			(size_t)SILK_SKIRT_RENDER_INDEX_COUNT) ||
+		!silk_scene_validate_mesh(
+			&simulation->hem_facing_mesh, 0,
+			(size_t)SILK_SKIRT_HEM_VERTEX_COUNT,
+			(size_t)SILK_SKIRT_HEM_INDEX_COUNT) ||
+		simulation->edge_shadow_rgba == NULL ||
 		!isfinite(simulation->wind_x) ||
 		!isfinite(simulation->wind_z) ||
 		!isfinite(simulation->awake))

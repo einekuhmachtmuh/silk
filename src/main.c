@@ -275,6 +275,30 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 				break;
 			}
 
+			if (app.scene.skirt_simulation.dirty)
+			{
+				if (!silk_skirt_flush_render_mesh(
+						&app.scene.skirt_simulation, &app.scene.skirt_hull))
+				{
+					silk_debug_report_failure(
+						"silk_skirt_flush_render_mesh(post-substep)",
+						E_FAIL, ERROR_SUCCESS);
+					silk_main_show_error(
+						L"Silk Native - skirt flush error",
+						L"Skirt simulation could not update its render mesh. See diagnostics.");
+					exit_code = 4;
+					break;
+				}
+				if (!silk_renderer_update_skirt_meshes(&app.renderer, &app.scene))
+				{
+					silk_main_show_error(
+						L"Silk Native - skirt upload error",
+						L"Dynamic skirt vertex-buffer upload failed. See diagnostics.");
+					exit_code = 4;
+					break;
+				}
+			}
+
 			if (fixed_step_count != 0u &&
 				app.stocking_interaction.kind != SILK_STOCKING_INTERACTION_NONE &&
 				app.stocking_interaction.drag.initialized == 1)

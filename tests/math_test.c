@@ -3316,6 +3316,17 @@ static int silk_test_skirt_collision_hull(void)
 			simulation.edge_nodes != NULL &&
 			simulation.edge_rest_lengths != NULL &&
 			simulation.edge_stiffness != NULL);
+		SILK_TEST_CHECK(simulation.render_mesh.positions != NULL &&
+			simulation.render_mesh.normals != NULL &&
+			simulation.render_mesh.uvs != NULL &&
+			simulation.render_mesh.indices != NULL);
+		SILK_TEST_CHECK(simulation.render_mesh.vertex_count ==
+			(size_t)SILK_SKIRT_RENDER_VERTEX_COUNT);
+		SILK_TEST_CHECK(simulation.hem_facing_mesh.positions != NULL &&
+			simulation.hem_facing_mesh.normals != NULL &&
+			simulation.edge_shadow_rgba != NULL);
+		SILK_TEST_CHECK(simulation.render_mesh.positions !=
+			rest_geometry.render_mesh.positions);
 		SILK_TEST_CHECK(simulation.awake == 0.0);
 		SILK_TEST_CHECK(simulation.dirty == 1);
 		SILK_TEST_CHECK(simulation.last_gust_cycle == -1);
@@ -3474,6 +3485,62 @@ static int silk_test_skirt_collision_hull(void)
 				simulation_moved = 1;
 		}
 		SILK_TEST_CHECK(simulation_moved != 0);
+		SILK_TEST_CHECK(simulation.dirty == 1);
+		SILK_TEST_CHECK(silk_skirt_flush_render_mesh(&simulation, &hull));
+		SILK_TEST_CHECK(simulation.dirty == 0);
+		for (vertex_index = 0u;
+			vertex_index < simulation.render_mesh.vertex_count;
+			++vertex_index)
+		{
+			const SilkVec3 point = simulation.render_mesh.positions[vertex_index];
+			const SilkVec3 normal = simulation.render_mesh.normals[vertex_index];
+			const double dx = (double)point.x - (double)simulation.render_mesh.bounds_center.x;
+			const double dy = (double)point.y - (double)simulation.render_mesh.bounds_center.y;
+			const double dz = (double)point.z - (double)simulation.render_mesh.bounds_center.z;
+			const size_t column = vertex_index % (size_t)SILK_SKIRT_RENDER_STRIDE;
+			const size_t row = vertex_index / (size_t)SILK_SKIRT_RENDER_STRIDE;
+			SILK_TEST_CHECK(silk_math_is_finite_float(point.x) &&
+				silk_math_is_finite_float(point.y) && silk_math_is_finite_float(point.z));
+			SILK_TEST_CHECK(silk_math_is_finite_float(normal.x) &&
+				silk_math_is_finite_float(normal.y) && silk_math_is_finite_float(normal.z));
+			SILK_TEST_CHECK(sqrt(dx * dx + dy * dy + dz * dz) <=
+				(double)simulation.render_mesh.bounds_radius + 2.0e-6);
+			if (row == (size_t)SILK_SKIRT_RENDER_ROWS)
+			{
+				const SilkVec3 rest = rest_geometry.render_mesh.positions[vertex_index];
+				SILK_TEST_CHECK(point.x == rest.x && point.y == rest.y && point.z == rest.z);
+			}
+			if (column == 0u)
+			{
+				const SilkVec3 last = simulation.render_mesh.normals[
+					row * (size_t)SILK_SKIRT_RENDER_STRIDE +
+					(size_t)SILK_SKIRT_RENDER_COLUMNS];
+				SILK_TEST_CHECK(normal.x == last.x && normal.y == last.y && normal.z == last.z);
+			}
+		}
+		for (vertex_index = 0u; vertex_index < simulation.hem_facing_mesh.vertex_count; ++vertex_index)
+		{
+			const SilkVec3 point = simulation.hem_facing_mesh.positions[vertex_index];
+			const SilkVec3 normal = simulation.hem_facing_mesh.normals[vertex_index];
+			SILK_TEST_CHECK(silk_math_is_finite_float(point.x) &&
+				silk_math_is_finite_float(point.y) && silk_math_is_finite_float(point.z));
+			SILK_TEST_CHECK(silk_math_is_finite_float(normal.x) &&
+				silk_math_is_finite_float(normal.y) && silk_math_is_finite_float(normal.z));
+		}
+		for (vertex_index = 0u; vertex_index < (size_t)SILK_SKIRT_EDGE_SHADOW_BIN_COUNT; ++vertex_index)
+		{
+			const size_t offset = vertex_index * 4u;
+			SILK_TEST_CHECK(simulation.edge_shadow_rgba[offset + 2u] == 0u);
+			SILK_TEST_CHECK(simulation.edge_shadow_rgba[offset + 3u] == 255u);
+		}
+		{
+			const SilkVec3 before = simulation.render_mesh.positions[237u];
+			SILK_TEST_CHECK(silk_skirt_flush_render_mesh(&simulation, &hull));
+			SILK_TEST_CHECK(simulation.render_mesh.positions[237u].x == before.x &&
+				simulation.render_mesh.positions[237u].y == before.y &&
+				simulation.render_mesh.positions[237u].z == before.z);
+			SILK_TEST_CHECK(simulation.dirty == 0);
+		}
 		SILK_TEST_CHECK(silk_skirt_reset(&simulation));
 		if (repeated_simulation_initialized != 0)
 			SILK_TEST_CHECK(silk_skirt_reset(&repeated_simulation));

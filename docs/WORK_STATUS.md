@@ -1,49 +1,56 @@
 # Native D3D11 專案工作狀態
 
-本檔是短版恢復索引。執行順序以 [IMPLEMENT_PLAN.md](IMPLEMENT_PLAN.md) 為準；演算法、資料契約與執行順序以 [IMPLEMENT_DETAIL.md](IMPLEMENT_DETAIL.md) 為準；silk.html 原始碼函式定位以 [SILK_REF.md](SILK_REF.md) 為準。
+更新日期：2026-12-19
+工作分支：native-d3d11-dev
+本輪起始 HEAD：d3299364acef1a4e30f928c4fb81d3da18177c56
 
 ## 目前已落地
 
-- **CPU scene／geometry owners：**profile、torso、左右 leg skin／hosiery rest charts、rise stitch graph、pelvic saddle、briefs、skirt collision hull／rest geometry／CPU simulation、waistband／hem-facing rest meshes 與 bilateral radial colliders；serial SilkSceneGeometry 負責建立、驗證及 reverse destruction。
-- **Camera／picker／input：**quaternion yaw/pitch、orthographic MVP、right-button pan、cursor-anchored wheel zoom（1–8）、nearest-hit NONE／BLOCKED／STOCKING picker、ordinary／rise patches、camera-facing drag plane 與 bounded no-tear target 已接線。既有 camera／cursor 操作的 PASS 是使用者歷史回報，非本輪重測。
-- **Stocking CPU solver：**1/90 s spring／damping、one-sided rest-normal constraint、own／peer radial collision、ordinary face correction、U seam、rise canonical-copy exact fan-out、collision velocity reconciliation、release settling／park、y>2.54 contact deposit 已有 source；post-substep strain／current normals／seams／bounds transaction 也已實作。
-- **Main fixed-step integration（本輪新接線）：**display dt clamp 0.055 s、1/90 s accumulator；每個實際 substep 依序 clear transient contact → active stocking solver／deposit → skirt CPU solver。Pointer-up、capture/focus loss 與 cancel 會釋放 held 狀態、保留 patch／velocity 進入 release settling；solver park 後才清除 app interaction。所有 substeps 完成後，若 patch 仍 active，呼叫一次 silk_stocking_update_derived_data。
-- **Stocking diagnostic GPU streams（本輪新接線）：**左右 stocking 使用 DYNAMIC／CPU_WRITE vertex buffers，其餘 9 組 scene vertex buffers 仍 immutable；11 組 index buffers 皆 immutable。兩側 stocking buffers 從 current positions／normals 初始化；stocking solver 在該 display frame 有執行時，全部 fixed substeps／derived-data 後以 D3D11_MAP_WRITE_DISCARD 同步 current state，令 renderer 與 current-state picker 使用同一份 hosiery positions／normals。
-- **Diagnostic renderer：**目前仍是白色 clear color、opaque／depth-write diagnostic pass；沒有正式 skin／hosiery／skirt material、透明排序或 yarn-shadow pass。
+- Win32 window/message loop、D3D11.1 Feature Level 11_1 renderer、診斷紀錄與 cleanup。
+- Quaternion camera、orthographic MVP、左鍵 orbit、右鍵 pan、游標錨定 wheel zoom；此既有輸入行為列為不可回歸條件。
+- CPU geometry owners、skirt collision hull／3,078-node CPU solver、stocking ordinary／rise patches、current-state hosiery picking、CPU stocking solver、release settling／park 與 stocking contact → skirt fixed-step transaction。
+- 本輪新增 skirt render pipeline source：simulation-owned outer／hem-facing mesh；dirty-only four-node displacement mapping；panel separation、waist seam restore、render clearance collision、outer normals／periodic seam／bounds、hem-facing regeneration、192-bin CPU RGBA edge profile。
+- Renderer slot 8／9 為 dynamic skirt outer／hem-facing vertex buffers，以 D3D11_MAP_WRITE_DISCARD 更新；slot 10 waistband 維持 immutable。11 組 index buffers 均 immutable。兩側 stocking VBs 仍為 dynamic。
+- main 在全部 fixed substeps 後最多 flush 一次 dirty skirt，再更新 skirt VBs；CPU skirt simulation 與 renderer resource ownership 分離。
+- tests/math_test.c 新增 skirt flush ownership、finite／bounds、waist seam、periodic normals、hem-facing、edge-profile 與 clean-flush no-op regressions。
+- IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、LAST_WORK_REPORT 與本文件已同步。
 
 ## 尚未完成
 
-- silk_body_update_pull_swing 每 substep 更新、display-frame reflex／pose、collider row-center／body transform／world matrix 尚未實作或接線。
-- silk_skirt_flush_render_mesh 尚無 source：skirt low-resolution simulation state 雖已每 fixed step 推進，但 outer skirt／waistband／hem-facing render meshes 與 GPU buffers 仍保持 rest pose；hem-facing／edge-shadow regeneration 未完成。
-- 正式 HTML-faithful materials／textures、transparent hosiery blend 與 far／near leg/backface ordering、intact-yarn shadow 尚未完成。
-- BVH/refit、CPU parallelism、GPU simulation 與 profiling-driven optimization 尚未進入；必須先凍結並驗證 CPU reference baseline。
+- body pull-swing、display-frame reflex／pose 與 body world transform。
+- Skirt picker 尚未消費 simulation-owned dynamic outer／hem meshes；目前裙身 hit-test blocker 仍使用 rest geometry。
+- 192-bin edge profile 目前僅為 CPU-owned bytes，尚未建立 GPU shadow texture／shader consumer。
+- 正式 skin／hosiery／wool materials、透明 pass／depth ordering、far／near leg ordering、intact-yarn shadow、正式 skirt material pass。
+- BVH/refit、CPU/GPU solver migration、profiling／optimization acceptance。
 
 ## 驗證狀態
 
-- **本輪新增 source 尚未驗證：**沒有在目標 MSYS2 UCRT64 執行 Debug／Release build、math_test，亦沒有 Windows D3D11.1 runtime／ordinary／rise drag／release-settling 實機測試。
-- tests/compile.log 最近的人工 baseline：Debug／Release math_test 各 **2,973,559 assertions**；35,719／35,719 skirt samples hit、0 misses；minimum clearance 0.00567703593、maximum penetration 0、maximum hull underestimate 0；70-ray bucket／exhaustive cross-check PASS。此紀錄來自本輪開始時 HEAD 560fcfe 的 source snapshot，早於本輪 main／Win32／renderer 修改，不能視為目前 HEAD 的 PASS。
-- tests/debug.log 最近的人工 runtime baseline：D3D11 Feature Level 11_1、444 frames、正常 shutdown。app.message_pump 與 renderer.static_geometry 是舊 log 中的 local CPU timing scopes，不是 GPU time、完整 frame time 或 FPS；該 log 亦早於本輪修改。
-- GitHub push workflow runs 與本輪 source commit combined status 未回傳 records；沒有 CI 結果。人工 logs 由使用者維護，本輪沒有修改 tests/compile.log／tests/debug.log。
-- 本輪沒有要求實機圖片，也沒有取得或分析本輪實機截圖；不宣稱 visible stocking deformation 或 skirt visual acceptance PASS。
+### 修改前的既有人工基線
+
+- tests/compile.log：UCRT64 Debug 與 Release build 均有紀錄；math_test 各通過 2,973,559 assertions。裙身 rows 30–36 診斷共 35,719 samples，35,719 hits、0 misses；minimum clearance 0.00567703593、maximum penetration 0、maximum hull underestimate 0。Build-time shader checker 使用 D3DCompile；PE audit 記錄正式 app 沒有 D3DCompiler runtime dependency，也沒有 MSYS2／MinGW runtime DLL imports。
+- tests/debug.log：D3D11 Feature Level 11_1；stocking drag／release-settling 四次循環；shutdown summary frames=4092；renderer.diagnostic_pass CPU scope mean 4.6669 ms（包含 draw submission／Present，不是 GPU time 或 FPS）；renderer 與 CPU scene 正常 cleanup。
+- tests/test_stocking_debug1.png、tests/test_stocking_release1.png：兩檔均存在於本分支並已開啟檢視；Debug／Release app window 均成功啟動。這些圖不能證明本輪 skirt flush source 已被執行。
+
+### 本輪新增 source
+
+**未驗證。**上述 compile.log／debug.log 均早於本輪修改；本輪新增的 skirt flush、scene validation、dynamic skirt VBs 及 math regressions 尚未執行目標 UCRT64 Debug／Release build、math_test 或 Windows D3D11.1 runtime。工作環境無法連線完成本機 clone；repository 目前沒有可用 GitHub Actions workflow。不得把既有 baseline 或兩張 app-launch 截圖標示為本輪新 source 的 PASS。
+
+tests/compile.log 與 tests/debug.log 為人工維護測試紀錄，本輪未修改。
 
 ## 下一步
 
-1. **先驗證本輪 source：**在目標 MSYS2 UCRT64 執行 ./scripts/build.sh debug、./scripts/build.sh release 並執行 math_test；對 compile／assertion failures 依實際結果修正。不要沿用上述舊 log 數字作本輪 PASS。
-2. 在 Windows D3D11.1 驗證 ordinary／rise drag、same-substep skirt contact、release settling、capture-loss／focus-loss、dynamic stocking VB 與 current-state picker／render coherence。
-3. 實作 pull-swing、display-frame reflex／pose 及 pose-epoch rest bounds 更新，再接 body transform／collider rows。
-4. 實作 skirt simulation-to-render flush、outer／waistband／hem-facing dynamic update 與相關 regression，完成裙身動態驗收。
-5. 最後才進正式 materials／transparency／yarn shadow；CPU baseline 通過且 profiling 定位瓶頸後才評估 BVH、jobs 或 GPU candidate。
+1. 在目標 MSYS2 UCRT64 執行 scripts/build.sh debug、release 與 math_test；修正所有 compiler warnings/errors 及 regression failures。
+2. 在 Windows D3D11.1 實機重測 launch、普通腿部／rise drag、release settling、裙身動態、waist seam、hem-facing、resize 與 clean shutdown；保存本輪新截圖及 log。
+3. 修正 skirt picker 與 dynamic skirt render meshes 的 owner 不一致，再處理 pull-swing／reflex／pose／body transform。
+4. 最後接入 GPU edge-shadow consumer、正式 hosiery／skirt materials、transparent draw ordering 與 intact-yarn shadow；每一階段先建立可驗證 baseline。
 
-## 不可變更的工作限制
+## 不可變更的限制
 
-- 黑色 120D／elastic 65、default skirt；不加入 hands/gloves、tears/holes/damage/repair/undo 或不必要 UI；維持 hosiery coverage 與必要 contact shading。
-- 白色 diagnostic clear color 暫時保留，移除時機由使用者決定。
-- Build 唯一入口 scripts/build.sh；UCRT64／D3D11.1 FL 11_1；runtime 不讀 HLSL source、不連結 D3DCompiler、不匯入 MSYS2 runtime。
-- 人工 logs 的結果只適用於其實際涵蓋的 source／tests；後續 source/test 變更不可沿用舊 PASS。
-- 既有程式修改須遞迴檢查所有 consumers、ownership、cleanup、ABI、build graph 與文件。Foundation branch 僅供比較；必須先按本分支 silk.html、WORK_PROMPT 與詳細規格過濾，禁止大段照抄。
+- 依 WORK_PROMPT 保留白色 diagnostic clear color，除非使用者明確要求移除。
+- 不引入 hands／gloves、tears／holes／damage UI 或音樂功能；保持 intact hosiery coverage。
+- build 只透過 scripts/build.sh；HLSL 變更前先完整讀取 D3D 11.1 optimization guide。
+- 不修改人工 compile.log／debug.log 以製造測試紀錄；未實際執行的項目不得標 PASS。
 
-## 本輪恢復點
+## 恢復點
 
-- Repository：einekuhmachtmuh/silk；branch：native-d3d11-dev。
-- 本輪起始 HEAD：560fcfe6666bb5f4e0d0a46e395b19f7d8eedffc。
-- 本輪程式與文件 commits、未完成工作及驗證限制見 docs/LAST_WORK_REPORT.md。
+下次先閱讀 docs/WORK_PROMPT.txt、docs/LAST_WORK_REPORT.md、本文件、tests/compile.log、tests/debug.log，再依 docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md 與 docs/SILK_REF.md 繼續。先驗證本輪 source，不要直接進行 shader／GPU optimization。
