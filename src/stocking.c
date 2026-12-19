@@ -52,6 +52,7 @@ static int silk_stocking_validate_leg_pick(
 	const SilkProfileSet *profiles,
 	const SilkStockingMesh *mesh,
 	const SilkRendererPick *pick,
+	int allow_captured_hit_position,
 	size_t *center_x,
 	size_t *center_y,
 	float *radius)
@@ -137,10 +138,11 @@ static int silk_stocking_validate_leg_pick(
 		!isfinite(interpolated_position[2]) ||
 		fabs(interpolated_uv[0] - (double)pick->uv[0]) > SILK_STOCKING_PICK_TOLERANCE ||
 		fabs(interpolated_uv[1] - (double)pick->uv[1]) > SILK_STOCKING_PICK_TOLERANCE ||
-		fabs(interpolated_position[0] - (double)pick->position.x) > SILK_STOCKING_PICK_TOLERANCE ||
-		fabs(interpolated_position[1] - (double)pick->position.y) > SILK_STOCKING_PICK_TOLERANCE ||
-		fabs(interpolated_position[2] - (double)pick->position.z) > SILK_STOCKING_PICK_TOLERANCE ||
-		interpolated_position[1] > SILK_STOCKING_RISE_THRESHOLD_Y)
+		(!allow_captured_hit_position &&
+			(fabs(interpolated_position[0] - (double)pick->position.x) > SILK_STOCKING_PICK_TOLERANCE ||
+			 fabs(interpolated_position[1] - (double)pick->position.y) > SILK_STOCKING_PICK_TOLERANCE ||
+			 fabs(interpolated_position[2] - (double)pick->position.z) > SILK_STOCKING_PICK_TOLERANCE ||
+			 interpolated_position[1] > SILK_STOCKING_RISE_THRESHOLD_Y)))
 	{
 		return 0;
 	}
@@ -162,11 +164,12 @@ static int silk_stocking_validate_leg_pick(
 	return 1;
 }
 
-int silk_stocking_build_leg_patch(
+static int silk_stocking_build_leg_patch_internal(
 	const SilkProfileSet *profiles,
 	const SilkStockingMesh *mesh,
 	const SilkRendererPick *pick,
-	SilkStockingPatch *result)
+	SilkStockingPatch *result,
+	int allow_captured_hit_position)
 {
 	const size_t columns = (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS;
 	const size_t rows = (size_t)SILK_GEOMETRY_LEG_GRID_ROWS;
@@ -194,7 +197,8 @@ int silk_stocking_build_leg_patch(
 
 	if (!silk_stocking_patch_is_empty(result) ||
 		!silk_stocking_validate_leg_pick(
-			profiles, mesh, pick, &center_x, &center_y, &radius))
+			profiles, mesh, pick, allow_captured_hit_position,
+			&center_x, &center_y, &radius))
 	{
 		return 0;
 	}
@@ -415,6 +419,28 @@ failure:
 }
 
 
+
+int silk_stocking_build_leg_patch(
+	const SilkProfileSet *profiles,
+	const SilkStockingMesh *mesh,
+	const SilkRendererPick *pick,
+	SilkStockingPatch *result)
+{
+	return silk_stocking_build_leg_patch_internal(
+		profiles, mesh, pick, result, 0);
+}
+
+
+int silk_stocking_build_leg_patch_from_captured_hit(
+	const SilkProfileSet *profiles,
+	const SilkStockingMesh *mesh,
+	const SilkRendererPick *pick,
+	SilkStockingPatch *result)
+{
+	return silk_stocking_build_leg_patch_internal(
+		profiles, mesh, pick, result, 1);
+}
+
 #define SILK_STOCKING_RISE_TIGHTS_TOP_Y 4.015
 #define SILK_STOCKING_RISE_TIGHTS_TOP_EPSILON 0.012
 #define SILK_STOCKING_VISITED_WITHOUT_PATCH (UINT32_MAX - 1u)
@@ -449,6 +475,7 @@ static int silk_stocking_validate_rise_pick(
 	const SilkStockingMesh meshes[2],
 	const SilkRiseStitchGraph *graph,
 	const SilkRendererPick *pick,
+	int allow_captured_hit_position,
 	uint32_t *chart_index,
 	uint32_t *anchor_vertex,
 	uint32_t *anchor_stitch)
@@ -550,9 +577,10 @@ static int silk_stocking_validate_rise_pick(
 		!isfinite(interpolated_position[2]) ||
 		fabs(interpolated_uv[0] - (double)pick->uv[0]) > SILK_STOCKING_PICK_TOLERANCE ||
 		fabs(interpolated_uv[1] - (double)pick->uv[1]) > SILK_STOCKING_PICK_TOLERANCE ||
-		fabs(interpolated_position[0] - (double)pick->position.x) > SILK_STOCKING_PICK_TOLERANCE ||
-		fabs(interpolated_position[1] - (double)pick->position.y) > SILK_STOCKING_PICK_TOLERANCE ||
-		fabs(interpolated_position[2] - (double)pick->position.z) > SILK_STOCKING_PICK_TOLERANCE ||
+		(!allow_captured_hit_position &&
+			(fabs(interpolated_position[0] - (double)pick->position.x) > SILK_STOCKING_PICK_TOLERANCE ||
+			 fabs(interpolated_position[1] - (double)pick->position.y) > SILK_STOCKING_PICK_TOLERANCE ||
+			 fabs(interpolated_position[2] - (double)pick->position.z) > SILK_STOCKING_PICK_TOLERANCE)) ||
 		!isfinite((double)mesh->rest_positions[selected_vertex].y) ||
 		selected_stitch == SILK_GEOMETRY_INVALID_RISE_ID ||
 		(size_t)selected_stitch >= graph->node_count)
@@ -566,11 +594,12 @@ static int silk_stocking_validate_rise_pick(
 	return 1;
 }
 
-int silk_stocking_build_rise_patch(
+static int silk_stocking_build_rise_patch_internal(
 	const SilkRiseStitchGraph *graph,
 	const SilkStockingMesh meshes[2],
 	const SilkRendererPick *pick,
-	SilkStockingRisePatch *result)
+	SilkStockingRisePatch *result,
+	int allow_captured_hit_position)
 {
 	SilkStockingRisePatch temporary = {0};
 	uint32_t *queue = NULL;
@@ -586,7 +615,8 @@ int silk_stocking_build_rise_patch(
 
 	if (!silk_stocking_rise_patch_is_empty(result) ||
 		!silk_stocking_validate_rise_pick(
-			meshes, graph, pick, &anchor_chart, &anchor_vertex, &anchor_stitch) ||
+			meshes, graph, pick, allow_captured_hit_position,
+			&anchor_chart, &anchor_vertex, &anchor_stitch) ||
 		graph->node_count > SIZE_MAX / sizeof(*temporary.nodes) ||
 		graph->node_count > SIZE_MAX / sizeof(*queue) ||
 		graph->node_count > SIZE_MAX / sizeof(*local_indices))
@@ -802,6 +832,28 @@ failure:
 	free(local_indices);
 	silk_stocking_destroy_rise_patch(&temporary);
 	return 0;
+}
+
+
+int silk_stocking_build_rise_patch(
+	const SilkRiseStitchGraph *graph,
+	const SilkStockingMesh meshes[2],
+	const SilkRendererPick *pick,
+	SilkStockingRisePatch *result)
+{
+	return silk_stocking_build_rise_patch_internal(
+		graph, meshes, pick, result, 0);
+}
+
+
+int silk_stocking_build_rise_patch_from_captured_hit(
+	const SilkRiseStitchGraph *graph,
+	const SilkStockingMesh meshes[2],
+	const SilkRendererPick *pick,
+	SilkStockingRisePatch *result)
+{
+	return silk_stocking_build_rise_patch_internal(
+		graph, meshes, pick, result, 1);
 }
 
 /*
