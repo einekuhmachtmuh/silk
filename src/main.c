@@ -179,6 +179,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 	}
 
 shutdown:
+	silk_win32_cancel_pointer_interaction(app.window, &app);
 	SILK_DEBUG_LOG("shutdown: renderer cleanup begin.\n");
 	silk_renderer_destroy(&app.renderer);
 	SILK_DEBUG_LOG("shutdown: renderer cleanup complete.\n");
