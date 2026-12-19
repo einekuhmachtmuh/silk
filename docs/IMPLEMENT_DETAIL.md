@@ -548,7 +548,7 @@ Face correction 只用於 ordinary patch。每個 quad 以第一個 vertex 的 s
 
 **Regression source（尚未執行）：**tests/math_test.c 已加入 ordinary／rise derived-data fixtures，檢查 current strain、兩 chart bounds containment、U seam normals、rise-copy stretch／joined normals exact equality、非 finite input 導致失敗時所有 chart outputs 保持不變，以及 ordinary／rise park 後 bounds exact restore。現有人工 compile.log 不含這些新增 assertions。
 
-這些 source functions 尚無 main-loop caller、dynamic renderer upload 或 GPU buffer invalidation；因此 current-state CPU data path 已建立，但沒有 visible hosiery deformation，也不能視為 runtime integration 完成。
+Main loop 已在全部 fixed substeps 後呼叫 derived-data transaction，並在 state changed 時更新 dynamic stocking vertex buffers；active release-settling patch 保留至 park。使用者已在 Debug／Release 實機確認 stocking pull 能正確影響 skirt solver 的可見形變。此項 runtime integration 已接線，但本輪新增的 Win32 input-state 與 render-collision broadphase source 尚未完成目標 UCRT64 regression／實機驗證；正式 hosiery material／shadow pipeline 仍未完成。
 
 tear、rip sound、tear pulse 與 damage-relief 分支全部移除；但原始 HTML 的非破損 load-induced leg/body pose 並非 tear-only，必須保留。其函式契約補於 §4.9。updateContactSkin 只在存在 holes 且 patch 非-rise 時生效；因本專案永不建立 holes，整個 hole-relief branch 應排除，不可誤刪完整 intact-yarn shadow。
 
@@ -569,7 +569,7 @@ Acceptance：固定 pointer trajectory／fixed-step timestamps，比較 onset、
 
 `silk_renderer_pick_surface` 應先對可見遮擋集合作 nearest-hit，再決定該命中是否可拖。原始集合包括 skirt、hem-facing、waistband、upper body、yoke、pelvic saddle、briefs 與左右 hosiery charts；hem hit 先映射至 skirt attachment。命中非 stocking 的前景 surface 必須回傳 blocked，而不是略過該物件再抓取後方絲襪。
 
-- Stocking hit 使用 SilkStockingMesh.positions／normals 目前緩衝、對應 index/UV 與 barycentric hit。rest_positions／rest_normals 保留作不可變 rest reference；ordinary／rise patch、collider 與 skirt rest builder 繼續使用 rest state。Builder 配置 current arrays 並複製 rest state；scene 建立 canonical rise graph 後，另以相同 current positions 更新 current rise-copy normals。Picker 已讀取 current arrays，但目前沒有 solver 寫入它們，故仍等於 rest state；static diagnostic renderer 仍上傳 rest arrays。此切片只建立 mutable-state／deformed-pick data path，未形成可見形變。Solver 日後寫入 current arrays 後，renderer upload、current bounds／acceleration structure 與同一 frame 的 picking 必須讀取一致狀態。
+- Stocking hit 使用 SilkStockingMesh.positions／normals current arrays、對應 index/UV 與 barycentric hit。rest_positions／rest_normals 保留作不可變 rest reference；ordinary／rise patch、collider 與 skirt rest builder 繼續使用 rest state。Builder 配置 current arrays 並複製 rest state；scene 建立 canonical rise graph 後，另以相同 current positions 更新 current rise-copy normals。Main fixed-step solver 寫入 current stocking positions；全部 substeps 完成後，derived-data transaction 更新 strain、current normals、rise-copy normals 與 bounds，再由 renderer 將同一組 current positions／normals 更新至 dynamic stocking VBs。Nearest-hit picker 同樣讀取 current arrays，因此同一 frame 的可見 diagnostic mesh 與 picking 使用一致狀態。Picker 仍是逐 triangle CPU scan，尚未建立 BVH/refit。
 - 原始 hit 的低端 y<.02 被忽略；這個過濾屬於 hosiery 可拖曳範圍，不代表應刪除 leg skin geometry 或 ankle collider。
 - `pelvicSaddle`、`modalBriefs`、skirt、hem、waistband、body 與 yoke 目前作遮擋／阻擋選取之用，不會因 pickable 而自動進入 hosiery node collision。
 - 一般 leg patch 才執行 peer-leg face-interior correction；rise patch 由 canonical stitch graph、one-sided normal 與 rise target 分解處理。兩種 patch 的拓樸與 collision pass 不能共用一個假設「矩形 UV 區域」的 kernel。
@@ -726,7 +726,7 @@ Native CPU owner 與裙腰 clearance follow-up（2026-12-19）：
 
 目前 src/win32_app.c 的 WndProc 處理 WM_LBUTTONDOWN/UP、WM_RBUTTONDOWN/UP、WM_MOUSEMOVE、WM_MOUSEWHEEL、WM_CAPTURECHANGED、WM_CANCELMODE、WM_KILLFOCUS 及 application deactivation。SilkApp 分別持有 camera gesture 與 mutually exclusive stocking-interaction owner；左鍵先做 nearest-hit classification，NONE 選擇 orbit，BLOCKED 阻止穿透抓取，STOCKING 則依 y 區間建立 ordinary／rise topology patch，並擷取固定 drag plane；右鍵選擇 pan，沒有 pointer owner 時滾輪才做游標錨定 orthographic zoom。Stocking capture 期間的 mouse move 在 viewport 與 renderer 尺寸一致時更新 bounded body-local drag target；captured pointer 可移出 client area，resize pending 或 target 計算失敗時保留上一個有效 target。Button up、capture loss、cancel、focus loss、deactivation、close／destroy 與 main shutdown 都經 shared cleanup 釋放 patch arrays／pointer capture並清除 drag state；context menu 被抑制，Escape 傳送 WM_CLOSE。WndProc 不建立 production mesh、不執行 solver、不直接提交 D3D draw。
 
-**目前限制：**picker 仍使用 static rest positions；SilkApp.body_orientation 目前固定為 identity，因 body pose／renderer transform 尚未接通。拖曳路徑只計算 input target，沒有 mesh position／normal update、rise-copy synchronization、CPU solver、contact deposit 或 release settling，故目前仍不能觀察到絲襪被拉動或回彈。右鍵 pan 與 wheel zoom 的既有行為不變；不得把 target input 誤稱成完整 drag physics。
+**目前限制：**picker 仍是逐 triangle CPU scan，尚未建立 dynamic BVH/refit；SilkApp.body_orientation 目前固定為 identity，body pose／renderer transform 尚未接通。Stocking CPU solver、rise-copy synchronization、contact deposit、release settling 與 post-substep derived-data／dynamic diagnostic VB upload 已接線，使用者已確認 Debug／Release 的 stocking-to-skirt visual response 正常。Release settling 時 patch 保留供 solver 使用，但 pointer ownership 已與 held drag 分離；本輪 camera input 修正尚待目標 UCRT64／D3D11.1 驗證。正式 stocking/skirt material、shadow、transparency 與 body pose 仍未完成。
 
 ## 7. Resources、HLSL 與 renderer
 
