@@ -620,9 +620,9 @@ Native CPU dynamic owner（2026-12-18）：
 
 Native reference status：`silk_skirt_step_cpu_reference` 現以 serial link traversal 保留此權威順序，並將 PBD projection 後的 radial hull collision 保留在每一輪之後。這是 source-ordered CPU baseline，不代表已完成 display-frame integration 或 GPU migration；之後如改成 parallel／compute solver，仍須逐 fixed-step 比對 state。
 
-### 5.4 `silk_skirt_deposit_stocking_contact`
+### 5.4 Stocking contact deposit
 
-Native connection status（2026-12-19）：silk_stocking_step_cpu_reference 已接收 caller-owned SilkSkirtCollisionHull *，在 collision／U-seam／rise-copy 修正後，對 y>2.54 的 ordinary patch nodes 或 rise canonical representatives 呼叫 silk_skirt_deposit_collision_contact。Caller 必須在該 fixed substep 開始時先 clear；solver 不清除、不擁有 hull，並在 release park 前完成 deposit。此項只完成 CPU contact producer，尚未把 main loop 的 clear → stocking step/deposit → silk_skirt_step_cpu_reference 串接，也未完成 post-substep flush。
+Native connection status（2026-12-19）：silk_stocking_step_cpu_reference 已接收 caller-owned SilkSkirtCollisionHull *，在 collision／U-seam／rise-copy 修正後，對 y>2.54 的 ordinary patch nodes 或 rise canonical representatives 執行 contact deposit。具體呼叫鏈為：ordinary patch 使用 silk_stocking_deposit_leg_patch_contact，rise patch 使用 silk_stocking_deposit_rise_patch_contact；兩者再呼叫 silk_skirt_deposit_collision_contact。Caller 必須在該 fixed substep 開始時先 clear；solver 不清除、不擁有 hull，並在 release park 前完成 deposit。此項已完成 CPU contact producer，但 main loop 的 clear → stocking step/deposit → silk_skirt_step_cpu_reference 尚未串接，也未完成 post-substep flush。
 
 stocking solver 每 substep 對目前已完成碰撞修正的 patch nodes 作 contact deposit；來源只對 y>2.54 的 node 執行 deposit。deposit 是 max accumulation，不是加總力：對有效角／高度 cell 周圍 ±2 個 azimuth bins、±2 個 y rows 計算候選 radius，再以 max(existing,candidate) 更新；azimuth 有 periodic wrap，a=0 時同步 duplicate seam column。詳細 index、padding 與 candidate 公式見 SILK_REF §14.8.5。
 
@@ -1218,7 +1218,7 @@ Plan §12.1 是此執行鏈的圖形索引；本節規定 target function 的呼
 1. dressHull.clear() 只清 transient contact field，不清 base／hanging hull。
 2. silk_body_update_pull_swing(step) 更新 swing velocity／position 與 tension decay；此步驟對應 HTML physics(step) 開頭，即使沒有 active stocking patch 也要執行。
 3. 若 patch held 或仍在 release settling，執行 silk_stocking_step_cpu_reference。目前落地的 slice 僅完成舊 displacement snapshot coupling、spring／damping、velocity／displacement integration、one-sided rest-normal constraint、ordinary U seam 與 rise canonical-copy sync，以及 0.98 s release park；own／peer radial projection 與 ordinary face correction 尚未加入（目標契約見 §§4.7、SILK_REF §14.7.5）。
-4. 完整流程必須在碰撞修正及 seam／canonical-copy 同步後，才呼叫 silk_skirt_deposit_stocking_contact，對 y>2.54 的 node 以 max accumulation 寫入本 substep contact field。此 producer 尚未接入；不可提前 deposit，也不可讓 skirt solver 在 contact 完成前讀取。
+4. Stocking solver 必須在碰撞修正及 seam／canonical-copy 同步後才執行 contact deposit：ordinary patch 經 silk_stocking_deposit_leg_patch_contact，rise patch 經 silk_stocking_deposit_rise_patch_contact；兩者均呼叫 silk_skirt_deposit_collision_contact，對 y>2.54 的 ordinary patch nodes／rise canonical representatives 以 max accumulation 寫入本 substep contact field。這段 producer 已在 silk_stocking_step_cpu_reference 內實作；main fixed-step loop 尚未接線，因此接線時不可提前 deposit，也不可讓 skirt solver 在 contact 完成前讀取。
 5. silk_skirt_step_cpu_reference(step, ...) 消費同一步 contact；內部依序 silk_skirt_update_air、Verlet-like integration、三輪 in-place PBD constraints 與 silk_skirt_collide。PBD endpoint 共用相依未經 graph coloring／wavefront 驗證前維持 serial。
 6. 扣除 accumulator 後重複。若本 frame 沒有足夠 accumulator 執行 substep，不得 clear contact 或推進 stocking／skirt solver。Release-settling patch 仍執行 spring／damping 與接觸耦合；到期才 park。
 
