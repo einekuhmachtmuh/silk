@@ -2419,7 +2419,6 @@ static int silk_stocking_measure_tangent_frame(
 static int silk_stocking_update_leg_strain(
 	const SilkStockingPatch *patch,
 	const SilkStockingMesh *mesh,
-	const SilkStockingDrag *drag,
 	float *stretch)
 {
 	const size_t columns = (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS;
@@ -2427,12 +2426,13 @@ static int silk_stocking_update_leg_strain(
 	const size_t stride = columns + 1u;
 	const size_t anchor_vertex = patch->anchor_position_offset / 3u;
 	const SilkVec3 current_anchor = mesh->positions[anchor_vertex];
+	const SilkVec3 current_rest_anchor = mesh->rest_positions[anchor_vertex];
 	const double load_x =
-		(double)current_anchor.x - (double)drag->anchor_rest_position.x;
+		(double)current_anchor.x - (double)current_rest_anchor.x;
 	const double load_y =
-		(double)current_anchor.y - (double)drag->anchor_rest_position.y;
+		(double)current_anchor.y - (double)current_rest_anchor.y;
 	const double load_z =
-		(double)current_anchor.z - (double)drag->anchor_rest_position.z;
+		(double)current_anchor.z - (double)current_rest_anchor.z;
 	const double load = hypot(hypot(load_x, load_y), load_z);
 	size_t node_index;
 
@@ -2505,18 +2505,19 @@ static int silk_stocking_update_leg_strain(
 static int silk_stocking_update_rise_strain(
 	const SilkStockingRisePatch *patch,
 	const SilkStockingMesh meshes[2],
-	const SilkStockingDrag *drag,
 	float *stretch[2])
 {
 	const SilkStockingMesh *anchor_mesh = &meshes[patch->anchor_chart_index];
 	const size_t anchor_vertex = patch->anchor_position_offset / 3u;
 	const SilkVec3 current_anchor = anchor_mesh->positions[anchor_vertex];
+	const SilkVec3 current_rest_anchor =
+		anchor_mesh->rest_positions[anchor_vertex];
 	const double load_x =
-		(double)current_anchor.x - (double)drag->anchor_rest_position.x;
+		(double)current_anchor.x - (double)current_rest_anchor.x;
 	const double load_y =
-		(double)current_anchor.y - (double)drag->anchor_rest_position.y;
+		(double)current_anchor.y - (double)current_rest_anchor.y;
 	const double load_z =
-		(double)current_anchor.z - (double)drag->anchor_rest_position.z;
+		(double)current_anchor.z - (double)current_rest_anchor.z;
 	const double load = hypot(hypot(load_x, load_y), load_z);
 	size_t node_index;
 
@@ -2732,16 +2733,14 @@ int silk_stocking_update_derived_data(
 	{
 		const size_t chart_index = leg_patch->side < 0 ? 0u : 1u;
 		if (!silk_stocking_update_leg_strain(
-				leg_patch,
-				&meshes[chart_index],
-				drag,
-				stretch_buffers[chart_index]))
+			leg_patch, &meshes[chart_index],
+			stretch_buffers[chart_index]))
 		{
 			goto cleanup;
 		}
 	}
 	else if (!silk_stocking_update_rise_strain(
-			rise_patch, meshes, drag, stretch_buffers))
+			rise_patch, meshes, stretch_buffers))
 	{
 		goto cleanup;
 	}

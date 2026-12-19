@@ -3,7 +3,7 @@
 更新日期：2026-12-20
 工作分支：native-d3d11-dev
 
-本檔前段 2026-12-19 記錄保留為歷史工作狀態；目前左鍵 hit-region routing 以本檔最後的 2026-12-20 追加段落及 docs/IMPLEMENT_DETAIL.md §14.20 為準。
+本檔前段與各追加段落保留歷史紀錄；目前左鍵 re-grab 狀態以 2026-12-20 immediate re-grab 修正為準，最新 reflex／leg-pose 接線與驗證限制見本檔最後一節及 docs/IMPLEMENT_DETAIL.md §14.24。
 本輪起始 HEAD：471bc559c5fdc469f8b7a7e22c75f9a914a33ac2
 
 ## 使用者最近一次實機回報（本輪 source 修改前）
@@ -167,7 +167,7 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 ## 2026-12-20：共用 non-tear leg pose-travel sampler
 
 ### 本輪 source 修改
-- `src/geometry.h` 新增 `SilkLegPoseTravel` 與 `silk_geometry_sample_leg_pose_travel`，回傳指定 body-local height／side 的 full-load rest-relative displacement，不改動 caller geometry 或 collider。
+- `src/geometry.h` 新增 `silk_geometry_sample_leg_pose_travel(..., SilkVec3 *result)`，回傳指定 body-local height／side 的 full-load rest-relative displacement，不改動 caller geometry 或 collider。
 - `src/geometry.c` 將原本藏在 radial collider builder 的 pose-travel 公式抽為共用 helper。Collider 257 rows 仍以原本 double-precision `source_y` 計算 smoothstep／weight；profile sampling 仍按原本 float row height 取樣，避免因抽取 helper 改變既有數值路徑。
 - `tests/math_test.c` 對左右腿所有 257 rows 獨立重算公式，核對 collider 存下的 x/z travel；另測公開 sampler 與 invalid NaN／side／null output 的 atomic preservation。
 - `docs/IMPLEMENT_DETAIL.md` 已將此 API 記為 body pose 的前置能力，並修正 §4.11 對 skirt flush／dynamic VBs 的過期狀態；`docs/IMPLEMENT_PLAN.md` 增加本輪切片與未完成界線。
@@ -176,9 +176,44 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - 改動只影響 geometry public type/API、collider builder 內 pose-travel 公式來源、相應 math regression 與規格狀態文件。
 - radial collider center／radial samples／bound、own/peer projection、skirt contact、hosiery solver、patch topology、pick/current mesh、renderer resources、shader、camera 與 Win32 gesture state 均未改動。
 - collider builder 的 row height 仍使用原本 double `source_y`；center／half-width profile query 仍轉成原本 float `row_y`。抽離後公式在 builder 的數值取樣精度與呼叫次序不變；新公開 API 則遵循既有 geometry API 的 float height contract。
-- 此 API 尚未應用於 skin／hosiery geometry。Live patch displacement、rest-wale、rest/current normals／bounds、rise-stitch rest anchors、display-frame reflex 與 body transform 仍需在後續整體 transaction 中一起處理。
+- 此段記錄 sampler-only 的中間狀態，已由本檔 §21 supersede；目前已由 src/body_pose.c 將 sampler 用於 skin／hosiery pose transaction，並同步 live patch frame、rest-wale、normals／bounds、rise-stitch anchors 與 collider centers。Body transform 仍待實作。
 
 ### 驗證狀態
 - 已完成相關 source call-site／header／collider data owner／math test fixture／detail mapping 的 source-level consistency review。
 - 本環境沒有目標 MSYS2 UCRT64／MinGW-w64 toolchain、Windows SDK 或 D3D11 runtime；本輪未執行 `scripts/build.sh debug`、`scripts/build.sh release` 或 `make test`，因此新增 regression **尚未 PASS**。既有 compile/debug logs 不代表此 commit。
 - 使用者另行確認的連續拉絲襪功能 Debug／Release 通過，記作使用者回報的既有結果；本輪沒有最新實機圖片，也沒有重新執行該實機測試。正式 HTML-faithful material／transparent pass／intact-yarn shadow／body reflex pose 均未完成。
+
+## 2026-12-20 display-frame reflex／bilateral leg-pose integration
+
+### 最新使用者實機回報
+- 使用者確認連續拖拉／連續拉絲襪功能在 Debug 與 Release 均通過。這是本輪使用者提供的測試結果，不是我在目前工具環境重新建置或執行的結果。
+- 本輪沒有新的實機圖片；因此不對本次新增的 reflex pose 做視覺驗收判定，也不嵌入過往圖片代替。
+
+### 本輪 source 修改
+- src/geometry.h／src/geometry.c：保留 source-derived full-load pose-travel sampler，並新增 leg-chart candidate positions 的 normals／bounds rebuild helper。
+- 新增 src/body_pose.h／src/body_pose.c：app-owned reflex state、display-frame active／contralateral response，以及雙側 skin／hosiery／collider／rise seam 的 CPU pose transaction。Full-load travel 必須乘以 current pose amount；transaction 在 candidate validation 後才 commit。
+- Live ordinary／rise patch 保留 current-minus-rest displacement；active patch node 的 rest_normal 與 previous_position 會 rebased 到 posed geometry，避免下一 fixed step 將 pose translation 誤判為 velocity。drag.anchor_rest_position 保留給 solver target offset compensation。
+- src/stocking.c：strain anchor load 改為 current anchor 相對當前 posed rest anchor；solver 的 drag anchor reference 與 target compensation 未改。
+- src/renderer.h／src/renderer.c：leg skin slots 2／3 由 immutable 改為 DYNAMIC／CPU_WRITE，新增 silk_renderer_update_leg_skin_meshes；main 在 CPU pose／fixed-step 後同步 leg skin 與 stocking streams。
+- src/app.h／src/main.c／Makefile：加入 pose owner、display-frame hook、upload pending、startup／shutdown lifecycle 與 source/test build registration。
+- tests/math_test.c：新增 pose amount scaling、bilateral skin／hosiery／collider、active patch frame rebase、release restore 與 no-op regression source。
+- docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md、docs/SILK_REF.md 同步更新；本檔追加本紀錄，LAST_WORK_REPORT 依規範完整重寫。
+
+### 遞迴影響檢查
+- **Frame order：**reflex 每 display frame 執行一次，位於 fixed-step accumulator 前；沒有將 display clock 混入 1/90 s physics loop。
+- **Geometry consistency：**雙側 skin positions／normals／bounds、hosiery rest/current positions／rest wale／normals／bounds、rise joined normals／canonical rest anchors 與 collider centers 同步更新；CPU picker／collision 讀取的 owner arrays 因而與 GPU VBs 使用相同 pose epoch。
+- **Live solver state：**保留 patch node displacement／velocity 與 current-minus-rest offset；只更新 rest normal／previous position。原始 drag anchor 不重設；strain load 改用目前 rest anchor，以免把 reflex translation 當作 fabric strain。
+- **Renderer ownership：**只有 leg skin slots 2／3 改成 dynamic；stocking／skirt 的既有 slot 與 upload 時點不變。所有 D3D11 immediate-context 呼叫仍在 renderer/main owner thread。
+- **Other contracts：**未修改 HLSL、D3D11 device/import policy、camera／picker region contract、fixed-step stocking/skirt ordering、skirt constraints、right-pan、white clear color、no-tear scope 或 HTML source。
+- **Known pending：**body reflex balance 尚未輸入 body rotation；pull-swing、body transform／world matrix、yarn shadow、正式 materials／transparency 仍未接線。
+
+### 驗證狀態
+- 本輪完成 source-level call-site、data-owner、commit ordering、live-patch solver state、renderer dynamic slot、startup／shutdown 與 test registration review。
+- 本環境無 MSYS2 UCRT64／MinGW-w64、Windows SDK、D3D11 runtime；本輪未執行 scripts/build.sh debug、scripts/build.sh release、make test、package／PE audit 或 Windows runtime。
+- tests/compile.log／tests/debug.log 保持未修改；兩者皆早於本輪新 source，不能代表本輪 pose source 已 PASS。使用者回報的 continuous-pull Debug／Release PASS 僅確認該既有功能，不可延伸到新增 pose source。
+
+### 下一步
+1. 先在目標 UCRT64 執行 Debug／Release build 與 make test；修正任何 compiler／regression failure。
+2. 實機測試 held pull 時 active leg 與 contralateral response、pose amount 回復、普通／rise patch 拖動時無跳動、release settling／re-grab 與 skirt contact 同步。
+3. 補 Debug／Release 圖片及 runtime log，確認 skin／hosiery／collider／pick 同一 pose epoch。
+4. 再實作 pull-swing fixed-step state 與 body rotation／position／world matrix；不要在完成前把 body transform 或 Stage 3B／4 標記為 complete。

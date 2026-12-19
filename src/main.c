@@ -154,7 +154,16 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 		exit_code = 1;
 		goto shutdown;
 	}
-	SILK_DEBUG_LOG("CPU scene geometry built and validated; static scene meshes and dynamic stocking streams will be uploaded by the diagnostic renderer.\n");
+	if (!silk_body_pose_initialize(&app.body_pose, &app.scene))
+	{
+		silk_debug_report_failure("silk_body_pose_initialize", E_FAIL, ERROR_SUCCESS);
+		silk_main_show_error(
+			L"Silk Native - body pose error",
+			L"Source-derived leg-pose baselines or staging buffers could not be initialized.");
+		exit_code = 1;
+		goto shutdown;
+	}
+	SILK_DEBUG_LOG("CPU scene geometry and bilateral body-pose baselines initialized; leg skin, hosiery and skirt vertex streams are ready for dynamic updates.\n");
 
 	if (!silk_win32_create_window(&app))
 	{
@@ -264,11 +273,72 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 				(double)qpc_frequency.QuadPart;
 			unsigned int fixed_step_count = 0u;
 			int stocking_state_changed = 0;
+			int body_pose_changed = 0;
 			int simulation_failed = 0;
 			double clamped_frame_dt_seconds = frame_dt_seconds;
 
 			if (clamped_frame_dt_seconds > 0.055)
 				clamped_frame_dt_seconds = 0.055;
+
+			/*
+			 * The source reflex state advances once per display frame, before the
+			 * fixed-step batch. Geometry, collision centres and CPU picking are
+			 * committed together; the GPU streams are uploaded after simulation.
+			 */
+			{
+				SilkStockingInteraction *interaction =
+					&app.stocking_interaction;
+				const int held =
+					interaction->kind != SILK_STOCKING_INTERACTION_NONE &&
+					interaction->drag.initialized == 1 &&
+					interaction->drag.held == 1;
+				const float tension =
+					held ? interaction->drag.tension : 0.0f;
+				int active_side = 1;
+				SilkStockingPatch *leg_patch = NULL;
+				SilkStockingRisePatch *rise_patch = NULL;
+
+				if (interaction->kind == SILK_STOCKING_INTERACTION_LEG_PATCH)
+				{
+					leg_patch = &interaction->leg_patch;
+					active_side = interaction->leg_patch.side;
+				}
+				else if (interaction->kind == SILK_STOCKING_INTERACTION_RISE_PATCH)
+				{
+					rise_patch = &interaction->rise_patch;
+					active_side =
+						interaction->rise_patch.anchor_chart_index == 0u ? -1 : 1;
+				}
+
+				if (!silk_body_pose_advance_reflex(
+						&app.body_pose,
+						clamped_frame_dt_seconds,
+						held,
+						tension,
+						active_side) ||
+					!silk_body_pose_apply(
+						&app.body_pose,
+						&app.scene,
+						leg_patch,
+						rise_patch,
+						&body_pose_changed))
+				{
+					silk_debug_report_failure(
+						"silk_body_pose_advance_reflex/apply",
+						E_FAIL, ERROR_SUCCESS);
+					silk_main_show_error(
+						L"Silk Native - body pose error",
+						L"Source-derived reflex pose could not be applied atomically to both leg charts.");
+					exit_code = 4;
+					break;
+				}
+				if (body_pose_changed)
+				{
+					app.leg_skin_render_upload_pending = 1;
+					app.stocking_render_upload_pending = 1;
+					stocking_state_changed = 1;
+				}
+			}
 
 			wind_clock_seconds += clamped_frame_dt_seconds;
 			simulation_accumulator_seconds += clamped_frame_dt_seconds;
@@ -340,7 +410,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 				}
 			}
 
-			if (fixed_step_count != 0u &&
+			if ((fixed_step_count != 0u || body_pose_changed) &&
 				app.stocking_interaction.kind != SILK_STOCKING_INTERACTION_NONE &&
 				app.stocking_interaction.drag.initialized == 1)
 			{
@@ -362,6 +432,24 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 					exit_code = 4;
 					break;
 				}
+			}
+
+			/*
+			 * Skin and hosiery bounds/picking are already committed on the CPU.
+			 * Publish both dynamic leg-skin streams after the fixed-step batch.
+			 */
+			if (app.leg_skin_render_upload_pending)
+			{
+				if (!silk_renderer_update_leg_skin_meshes(
+						&app.renderer, &app.scene))
+				{
+					silk_main_show_error(
+						L"Silk Native - leg-skin upload error",
+						L"Dynamic leg-skin vertex-buffer upload failed. See diagnostics.");
+					exit_code = 4;
+					break;
+				}
+				app.leg_skin_render_upload_pending = 0;
 			}
 
 			/*
@@ -415,6 +503,7 @@ shutdown:
 	SILK_DEBUG_LOG("shutdown: renderer cleanup complete.\n");
 	/* No worker may retain a scene pointer when the CPU owners are released. */
 	silk_jobs_shutdown();
+	silk_body_pose_destroy(&app.body_pose);
 	if (app.scene.initialized)
 	{
 		SILK_DEBUG_LOG("shutdown: CPU scene cleanup begin.\n");

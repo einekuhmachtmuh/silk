@@ -6567,6 +6567,121 @@ failure:
  * array. Normals and bounds are staged so callers can update multiple charts
  * transactionally before publishing the results.
  */
+int silk_geometry_rebuild_mesh_derived_data(
+	const SilkGeometryMesh *mesh,
+	const SilkVec3 *positions,
+	SilkVec3 *normals,
+	SilkVec3 *bounds_center,
+	float *bounds_radius)
+{
+	SilkGeometryMesh normal_view = {0};
+	SilkVec3 *temporary_normals = NULL;
+	SilkVec3 temporary_bounds_center;
+	float temporary_bounds_radius;
+	size_t vertex_index;
+	size_t index_offset;
+
+	if (mesh == NULL || positions == NULL || normals == NULL ||
+		bounds_center == NULL || bounds_radius == NULL ||
+		positions == normals ||
+		(mesh->side != -1 && mesh->side != 1) ||
+		mesh->vertex_count != (size_t)SILK_GEOMETRY_LEG_GRID_VERTEX_COUNT ||
+		mesh->index_count == 0u || mesh->index_count % 3u != 0u ||
+		mesh->indices == NULL ||
+		mesh->vertex_count > SIZE_MAX / sizeof(*temporary_normals))
+	{
+		return 0;
+	}
+
+	for (vertex_index = 0u; vertex_index < mesh->vertex_count; ++vertex_index)
+	{
+		if (!silk_geometry_valid_point(positions[vertex_index]))
+		{
+			return 0;
+		}
+	}
+
+	temporary_normals = (SilkVec3 *)calloc(
+		mesh->vertex_count, sizeof(*temporary_normals));
+	if (temporary_normals == NULL)
+	{
+		return 0;
+	}
+
+	for (index_offset = 0u; index_offset < mesh->index_count; index_offset += 3u)
+	{
+		const uint32_t index_a = mesh->indices[index_offset];
+		const uint32_t index_b = mesh->indices[index_offset + 1u];
+		const uint32_t index_c = mesh->indices[index_offset + 2u];
+		SilkVec3 point_a;
+		SilkVec3 point_b;
+		SilkVec3 point_c;
+		double edge_ab_x;
+		double edge_ab_y;
+		double edge_ab_z;
+		double edge_ac_x;
+		double edge_ac_y;
+		double edge_ac_z;
+		double normal_x;
+		double normal_y;
+		double normal_z;
+
+		if ((size_t)index_a >= mesh->vertex_count ||
+			(size_t)index_b >= mesh->vertex_count ||
+			(size_t)index_c >= mesh->vertex_count)
+		{
+			goto failure;
+		}
+
+		point_a = positions[index_a];
+		point_b = positions[index_b];
+		point_c = positions[index_c];
+		edge_ab_x = (double)point_b.x - (double)point_a.x;
+		edge_ab_y = (double)point_b.y - (double)point_a.y;
+		edge_ab_z = (double)point_b.z - (double)point_a.z;
+		edge_ac_x = (double)point_c.x - (double)point_a.x;
+		edge_ac_y = (double)point_c.y - (double)point_a.y;
+		edge_ac_z = (double)point_c.z - (double)point_a.z;
+		normal_x = edge_ab_y * edge_ac_z - edge_ab_z * edge_ac_y;
+		normal_y = edge_ab_z * edge_ac_x - edge_ab_x * edge_ac_z;
+		normal_z = edge_ab_x * edge_ac_y - edge_ab_y * edge_ac_x;
+
+		if (!silk_geometry_accumulate_mesh_normal(
+				&temporary_normals[index_a], normal_x, normal_y, normal_z) ||
+			!silk_geometry_accumulate_mesh_normal(
+				&temporary_normals[index_b], normal_x, normal_y, normal_z) ||
+			!silk_geometry_accumulate_mesh_normal(
+				&temporary_normals[index_c], normal_x, normal_y, normal_z))
+		{
+			goto failure;
+		}
+	}
+
+	normal_view.positions = (SilkVec3 *)positions;
+	normal_view.normals = temporary_normals;
+	normal_view.indices = mesh->indices;
+	normal_view.vertex_count = mesh->vertex_count;
+	normal_view.index_count = mesh->index_count;
+	normal_view.side = mesh->side;
+	if (!silk_geometry_finalize_leg_chart_normals(&normal_view) ||
+		!silk_geometry_compute_mesh_bounds(&normal_view))
+	{
+		goto failure;
+	}
+
+	temporary_bounds_center = normal_view.bounds_center;
+	temporary_bounds_radius = normal_view.bounds_radius;
+	memcpy(normals, temporary_normals, mesh->vertex_count * sizeof(*normals));
+	*bounds_center = temporary_bounds_center;
+	*bounds_radius = temporary_bounds_radius;
+	free(temporary_normals);
+	return 1;
+
+failure:
+	free(temporary_normals);
+	return 0;
+}
+
 int silk_geometry_rebuild_stocking_derived_data(
 	const SilkStockingMesh *mesh,
 	const SilkVec3 *positions,
