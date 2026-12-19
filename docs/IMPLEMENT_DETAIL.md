@@ -471,7 +471,7 @@ x 必須先 clamp 到 profile domain；不 extrapolate。h_i≤0、非 finite la
 - disposition：無 hit 為 `NONE`；最近 hit 為非 hosiery surface 時為 `BLOCKED`；最近 hit 為任一 hosiery chart 時為 `STOCKING`。錯誤 index／非有限 hit data 使呼叫失敗，result 保持原值。零長度 vertex-normal interpolation 以 hit triangle geometric normal 作 fallback。
 - Win32 左鍵 down 先確認 renderer viewport 未待 resize 且尺寸一致，再呼叫 picker。只有 `NONE` 才開始背景 orbit；`BLOCKED` 完全抑制 orbit；`STOCKING` 已識別但記錄「drag solver not connected」並抑制 orbit。右鍵 pan 與 wheel zoom 不變。這是 hit classification，不是 hosiery drag 已完成。
 - 本切片使用與現行 static diagnostic renderer 相同的 rest positions，因目前 draw 也只使用 rest meshes。這不能沿用到 deformed hosiery rendering；dynamic solver 接通後，picker 必須讀取同一份 current positions，且 triangle／UV／normal owner 仍須與 draw buffer 對應。
-- 目前是每次 click 的逐 triangle reference scan，沒有 BVH／uniform bins／SIMD，尚無 benchmark；不可宣稱已最佳化或可支援高頻動態 picking。最後人工 `tests/compile.log` 的 Debug／Release 各 2,705,132 assertions 已涵蓋 camera zoom、picker 與 ordinary-patch builder regressions；但早於本輪 fitted-pleat foldDepth 修正與新 regression，這次新增測試尚未在目標 UCRT64 執行。
+- 目前是每次 click 的逐 triangle reference scan，沒有 BVH／uniform bins／SIMD，尚無 benchmark；不可宣稱已最佳化或可支援高頻動態 picking。最新人工 `tests/compile.log` 的 Debug／Release 各 2,805,269 assertions PASS，已包含 camera zoom、picker、ordinary／rise patch、foldDepth 與 row-36 skirt triangle diagnostic regressions。這些結果來自目前 branch source/test baseline；本執行環境未自行重跑 UCRT64 build。
 
 正式場景的遮擋集合仍須包含 skirt、hem-facing、waistband、upper body、yoke、pelvic saddle、briefs 及兩條 stocking charts。只有最近 hit 是 stocking 才可建立 hosiery drag patch；最近 hit 是 skirt、hem、waistband、body、yoke、saddle 或 briefs 時回傳 BLOCKED，不得映射到 skirt pinch／drape solver，也不得略過前景去抓其後絲襪。只有完全沒有 scene hit 時，input layer 才可把左鍵解釋為空白背景 orbit。
 
@@ -665,7 +665,7 @@ Native CPU owner（2026-12-18）：
 - `H = overview_height / zoom_factor`。以 client pointer 相對 viewport 中心的 right/up 偏移，在舊 H 下求 view-plane anchor，再移動 focus，使新 H 下同一 anchor 留在相同 pointer 座標。運算以 double intermediate、finite/range checks 及 candidate state 完成後一次提交。
 - zoom 不改變 orientation 或 `distance`；`distance=7` 是 eye-focus 半徑，orthographic 縮放由 projection span 控制。pan 的 H/P 亦使用縮放後的 H，MVP 使用同一 H。
 - 原始 HTML 的 `zoomAnchor` 會優先 raycast 可檢視物件；本專案 WORK_PROMPT 將 zoom anchor 明確覆寫為穿過 camera focus 的 view plane，因此 native 保留 view-plane anchor。已存在的 static picker 僅供左鍵 nearest-hit classification，並不改變 zoom anchor。此處是專案規格選擇，不宣稱與 HTML 的 scene-hit zoom anchor 完全等價。
-- CPU regression 檢查 anchor 不漂移、zoom 上下限、wheel 方向、distance／orientation 不變及 invalid input transactionality；最後人工 compile.log 的 Debug／Release 各 2,705,132 assertions 已包含這些 zoom regression（但早於本輪 skirt 修正）。**實機驗收 PASS（依使用者 2026-12-18 確認）：**wheel up/down、倍率 1–8、游標 anchor、zoom 後 pan、viewport resize 與非 client pointer 處理。後續修改只需保持原行為，不再列為待驗收。
+- CPU regression 檢查 anchor 不漂移、zoom 上下限、wheel 方向、distance／orientation 不變及 invalid input transactionality；目前 `tests/compile.log` 的 Debug／Release 各 2,805,269 assertions PASS，涵蓋這些 zoom regression 與目前已加入的 geometry／patch tests。**實機驗收 PASS（依使用者 2026-12-18 確認）：**wheel up/down、倍率 1–8、游標 anchor、zoom 後 pan、viewport resize 與非 client pointer 處理。後續修改只需保持原行為，不再列為待驗收。
 
 ### 6.3 `silk_renderer_pick_surface`
 
