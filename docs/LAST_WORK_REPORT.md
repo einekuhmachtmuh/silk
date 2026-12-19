@@ -1,106 +1,88 @@
-# Latest Work Report — 2026-12-18
+# Latest Work Report — 2026-12-19
 
 Repository：einekuhmachtmuh/silk  
 Branch：native-d3d11-dev  
-工作範圍：覆核 foldDepth 修正、逐點逐線檢查 skirt／waistband cut edge、核對 silk.html 的幾何與 opaque draw order，並修正 native diagnostic submission order、補 seam regression。
+工作範圍：重新驗證 skirt waist cut edge／waistband 幾何、前次 foldDepth 與 draw-order 修正的有效性，檢查 silk.html 原始實作及現有 seam regression。
 
-## 0. 結果摘要
+## 0. 結論
 
-- debug10／release10 仍顯示兩處細黑縫。兩個位置都在 skirt 上端附近；目前只能確認是 rest-mesh opaque pass 可見的黑色表面，不足以單憑畫面證明一定是褲襪 mesh 穿出。
-- 上一輪 foldDepth normalization 在數學上正確，符合 HTML；但它不是這兩處縫隙的充分解釋。當裙面參數 (v=1) 時，`pleating(1)=0`、`drop=0`、`separation=0`，所以 foldDepth 對最上列 cut edge 沒有影響。上一輪 regression 只測 v=0 的兩個 landmark，不能驗收腰部接口。
-- 程式中的實際接口是 `SilkSkirtRestGeometry.render_mesh` 的 row 36 與 `waistband_mesh` 的 row 0。C builder 直接複製每個 row-36 position 到 waistband row 0；HTML 的 waistband callback 也在 row 0 直接回傳 outer skirt position。因此，目前沒有證據顯示兩側 cut-edge coordinates 不一致。
-- 找到一項真正的 native／HTML rendering-order 差異：native diagnostic renderer 原先是 skirt → waistband → hem-facing；HTML opaque material creation／material-id sorting 的順序是 skirt → hem-facing → waistband。因三者採 opaque、depth-write，且 depth function 是 LESS_EQUAL，順序會影響共面 cut-edge 像素的最後寫入者。
-- 已將 native diagnostic submission 改為 skirt → hem-facing → waistband，並新增逐點、逐線與 seam-support regression。**目前沒有目標 Windows／UCRT64 build 或修改後實機測試，因此這次排序修正尚未證明會消除兩處縫隙。**
+- **穿出／露出問題仍未解決。**依使用者回報，最新 Debug／Release 畫面與前次完全相同；本次未收到新圖與新 log，因此沿用「兩處黑色細縫／短片仍存在」作為驗收狀態，不把它們當成本次直接檢視的影像證據。
+- 前次 foldDepth normalization 是正確的 HTML source port，但對腰部 cut edge 沒有作用：在裙面頂列 (v=1)，HTML 的 `pleating(1)=0)、`drop=0`，因此該項修正不能消除 waist seam 穿出。
+- 前次 renderer order 改成 skirt → hem-facing → waistband，方向上符合 HTML opaque material 建立／排序順序；但使用者回報畫面完全相同，故它不是已證實的問題修正。保留此 parity 修正不等於宣稱它解決穿出。
+- 上次的 577 點／576 線測試有明顯證明力缺口：waistband row 0 本來就是直接複製 skirt row 36，逐點相等及線向量相等主要是在驗證複製流程，並非獨立驗證兩個幾何是否穿插。其 clearance assertion 取樣的是同一個離散 collision hull，而不是逐一檢查原始 briefs／hosiery triangles；不能據此證明裙面位於實際絲襪外側。
+- silk.html 不是可以排除的可能性。原始 HTML 與 native 都使用離散 radial collision hull／liner approximation；即使 waistband 與 skirt cut edge 完全共座標，collision support 的取樣／插值仍可能低估局部真實三角面。需要把裙邊線段與原始 hosiery／briefs triangle sections 作獨立幾何比較，才能定位是否為 HTML 原始模型的近似誤差，或 native port 的差異。
+- 本次**沒有提交猜測性的幾何位移或加厚修正**。在沒有實際 triangle intersection／clearance 證據及可執行 regression 的情況下，任意增加 seam offset 可能只把裙腰推離身體、改變 HTML 預設版型，或掩蓋真正的錯誤位置，並不符合本專案的 source-parity 要求。
 
-## 1. 依規格讀取與最新證據
+## 1. 圖學與原始碼核對
 
-已依 `docs/WORK_PROMPT.txt` 的指定順序讀取 WORK_PROMPT、LAST_WORK_REPORT、WORK_STATUS、tests/debug.log、tests/compile.log，再讀取本次相關的 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、src/skirt.c、src/renderer.c、src/scene.c、tests/math_test.c 及 silk.html。
+### 1.1 實際幾何對應
 
-### 最新人工 build／runtime logs（涵蓋本次修改之前）
+- skirt outer surface：`SilkSkirtRestGeometry.render_mesh`，576 columns × 36 rows；腰部 cut edge 是 row 36。
+- waistband：`SilkSkirtRestGeometry.waistband_mesh`，576 columns × 16 rows；與 skirt 相接的是 row 0。
+- C builder `silk_skirt_build_waistband_mesh()` 以 `render_mesh->vertex_count - SILK_SKIRT_RENDER_STRIDE + column` 取得 row 36，row 0 直接複製 position。
+- silk.html 的 `waistband` grid callback 同樣從 `skirt.geometry.attributes.position` 取最後一列；row 0 直接回傳該位置。因此，接口點座標相等是設計本身，不足以證明 skirt 對 hosiery 的 clearance。
 
-- `tests/compile.log`：Debug 與 Release 各記錄 2,705,143 assertions PASS；涵蓋 fitted-pleat foldDepth normalization regression、UCRT64 Debug／Release build、D3DCompile SM5.0 VS／PS CSO、package 與 PE import audit。正式 app 無 D3DCompiler／MSYS2／MinGW runtime DLL imports，checker 不進 package。
-- `tests/debug.log`：D3D11 Feature Level 11_1、4,774 frames、兩項 CPU metrics、正常 renderer／CPU scene shutdown。`renderer.static_geometry` mean 16.4862 ms 包含 draw submission／Present，不是 GPU time、完整 frame time 或 FPS。
-- 上述 logs 是 branch 上最新的人工測試結果，依 WORK_PROMPT 完全採信；但它們早於本報告新增的 renderer draw-order 修改與 seam regression，不可延伸成目前 source 的 PASS。
+### 1.2 foldDepth 與 seam 的數學關係
 
-### 最新圖片
+HTML 的 `fittedPleat(u,v)` 在 (v=1) 時：
+- `pleating(v)=0`，故 fold phase 不再扭曲；
+- `drop=1-v=0`，故 arc、panel sag、fold-depth height correction 均不再影響 y；
+- `lip=0`、`separation=0`；
+- `waistFit(y)=1`，頂列半徑由 `fittedWaistRadius(y,nx,nz)+seamThickness` 決定。
 
-- `tests/test_scene_debug10.png`，blob SHA：`1f6af277c08f113f76710dee4e03009be3c7df63`。
-- `tests/test_scene_release10.png`，blob SHA：`beaf3de7d84e8c9661d3bdd15afeec1a73feebc6`。
-- 兩張都是 white-background opaque rest-mesh diagnostic output；兩處黑色細縫在 Debug／Release 均可見。圖片只能證明該視角下有黑色表面可見，不能僅憑影像辨識它是 hosiery、hem-facing 或 raster edge artifact。
+故 foldDepth 正規化正確與否，不會改變 waist cut edge 的位置。前次修正應保留為下方 pleat 的 HTML parity 修正，但不得再列為 seam fix。
 
-## 2. 上一輪 foldDepth 修正的圖學驗證
+### 1.3 Waistband 逐列公式
 
-HTML 定義：
+C 的 `silk_skirt_build_waistband_mesh()` 與 HTML waistband callback 對應相同資料流：
+1. 從 skirt row 36 取 source position；
+2. 以 radial direction 求 `nx,nz`；
+3. 由 `waistbandTop` 算 band top；
+4. 以 `fittedWaistRadius` 求 source 下方與當前高度的支撐半徑；
+5. 依 `continued`、`seam_start`、`along_seam` 混合 cut continuation 與 fitted support；
+6. 加入 waistband ease、seam thickness、turn offset 及 inside drop。
 
-`foldDepth(phase) = (sampleCurve(folds, foldSlopes, phase, 2) + 0.109) / 0.144`
+目前讀到的 C 公式與 HTML 對應式在結構上相符；尚未完成所有 577 columns × 17 rows 的獨立數值 differential test，因此不能宣稱逐列逐點已證明完全等價。
 
-native `silk_skirt_fold_depth()` 現在採用相同正規化，並將結果用在 fitted-pleat 的高度與徑向層位置；這是正確的 source port，應保留，不應因為畫面仍有縫隙就回退。
+## 2. 前次修正的有效性判定
 
-但這項修正與腰部 cut edge 的關係有限：
+| 前次項目 | 圖學判定 | 對本問題的結論 |
+|---|---|---|
+| foldDepth normalization | 數學正確，符合 HTML | 不影響 (v=1) waist edge，不能修復本問題 |
+| renderer draw order | skirt → hem-facing → waistband 符合 HTML opaque order 的意圖 | 使用者回報畫面未變，非已證實根因 |
+| 577 seam points equality | waistband row 0 直接複製 skirt row 36 | 屬於 owner/copy invariant，不是獨立的 non-intersection proof |
+| 576 seam segment equality | 兩側端點均由相同複製來源取得 | 只能證明共享邊，不證明線段相對 hosiery 的 clearance |
+| collision-hull clearance | 對同一離散 hull 取樣 | 不能取代原始 hosiery／briefs triangles 的直接檢查 |
 
-- `pleating(1)=0)，所以 top row 的 fold phase warp amount 為零。
-- `drop=1-v=0)，高度修正項為零。
-- `lip=0)，separation 被夾到零。
-- 因此 top row 的 y 與 radius 不依賴 foldDepth。
+## 3. 下一個必要的獨立幾何驗證
 
-上一輪新 test `silk_test_skirt_fold_depth_normalization()` 只以兩個 landmark、v=0 驗證高度與半徑，無法檢查 waistband 邊界，也不能作為縫隙修復的視覺證據。最新人工 compile.log 證明這項數學 regression 通過，但不證明穿出問題已解決。
+在改動 seam positions 前，應新增獨立 reference test，而不是再測 waistband 對 skirt 的複製相等：
 
-## 3. 接口逐點、逐線比對
+1. 對 skirt row 36 的每一點，依其 (y)、radial direction，直接切取兩側 `scene.stockings[]` 及 `scene.briefs` 的原始 triangles，求與該 radial ray 相交的最大半徑。
+2. 比較 skirt seam radius 與實際 triangle support radius，記錄每個 column 的最小 clearance、最大穿透量及對應 mesh／triangle index。
+3. 對 576 條 seam segments 取內插樣本；不可只檢查端點，因為 render surface 是 triangle mesh，segment／adjacent face 可能在端點之間低於實際支撐面。
+4. 另作 HTML-vs-C differential sampling：相同 (u,v) 下比較 skirt positions、waist support、waistband rows；將 HTML 函式值與 native C 值分項記錄，區分 source 原有的 hull approximation 與 native port drift。
+5. 若直接 triangle test 證明 hull interpolation 低估，才依測得的最大誤差修正 hull sampling／conservative margin；若只有特定 triangle 或局部高度失敗，則只修該幾何／取樣，不應全域加大 waistband。
 
-### 實際幾何名稱
+## 4. silk.html 的可能性
 
-使用者所稱的「腰帶／裙子接口」在本 branch 對應：
+不能排除原始 HTML 的 collision hull approximation。HTML `dressHull` 將 briefs／hosiery triangle sections rasterize 到 144 × 128 polar grid，再以 bilinear interpolation 提供 skirt support；這不是 exact triangle collision。native `silk_skirt_build_collision_hull()` 也採相同類型的離散 polar hull。故即使 C 完全照抄 HTML，兩者仍可能保留相同的局部低估或三角面交錯；source parity 本身不等於幾何無穿透。
 
-- outer skirt：`SilkSkirtRestGeometry.render_mesh`，576 columns × 36 rows。
-- waistband：`SilkSkirtRestGeometry.waistband_mesh`，576 columns × 16 rows。
-- shared cut edge：outer `render_mesh` row 36 與 `waistband_mesh` row 0。
+此外，HTML 的 `skirt`、`hemFacing`、`waistband` 均有各自的 material／side／depth 行為；native 目前只顯示 opaque static rest meshes，不能以這個 diagnostic renderer 判定正式 transparent hosiery 的最終遮蔽結果。這是渲染驗收限制，不代表可忽略幾何交錯。
 
-在 `silk_skirt_build_waistband_mesh()` 中，row 0 的 source index 是 outer render mesh 最後一列同 column，並直接複製 position；不是再次執行一條近似曲線。HTML 對應的 waistband grid callback 在 row 0 亦直接回傳 outer skirt 的位置。故接縫點的 construction 本身已是共享座標。
+## 5. 本次修改與驗證狀態
 
-### 新增 regression
+- 本次已重新核對 `docs/WORK_PROMPT.txt`、前次報告、工作狀態、人工 logs、`docs/SILK_REF.md`、`src/skirt.c`、`src/renderer.c`、`tests/math_test.c` 及 `silk.html` 的相關 skirt／waistband 區段。
+- 使用者回報本次 Debug／Release 編譯成功且 PE audit 成功，並指定新畫面與上次完全相同；新 log／圖片未上傳。本分支現有 `tests/compile.log` 與 `tests/debug.log` 仍是前次 source 的人工紀錄，不能拿來聲稱本次新增或修改程式已受測。
+- 本次沒有修改 C/HLSL 幾何程式，也沒有新增可執行 regression；原因是現有 seam regression 的證明對象不充分，而本工作環境無法執行目標 UCRT64／D3D11 build。沒有證據支持任何特定幾何位移量。
+- 未執行新的 HTML browser render、triangle-level numerical test、Debug／Release runtime capture 或 GPU raster comparison。
+- **狀態：未修復。**不把前次 draw-order parity 或 foldDepth source-port correction 改稱成功修復。
 
-`silk_test_scene_geometry_owner()` 現新增以下逐項驗證：
+## 6. 恢復資訊
 
-1. 逐點比較 577 個 waistband row-0 vertices 與 outer skirt row-36 vertices 的 x/y/z，要求 float 值完全相同。
-2. 逐線比較 576 條相鄰 seam segments 的方向向量，要求每段的 dx/dy/dz 完全相同。
-3. 對每個 cut-edge point 取樣 collision-support radius，檢查 radial seam allowance 不低於 `SILK_SKIRT_SEAM_THICKNESS - 0.001`（另留 1e-5 numerical tolerance）。
-
-第三項是對 native collision-hull sample 的幾何 invariant，不等同於逐個實際 stocking triangle 的精確 triangle-intersection，也不能取代 GPU screenshot。
-
-## 4. Native／HTML draw-order discrepancy 與修正
-
-檢查依據：
-
-- `src/renderer.c` 的 debug mesh 原順序：index 8 outer skirt、index 9 waistband、index 10 hem-facing。
-- Renderer 的 depth state：depth write enabled，`D3D11_COMPARISON_LESS_EQUAL`。
-- `silk.html` 建立／加入順序：skirt → hemFacing → waistband；opaque sorter 以 renderOrder 後的 material.id 排序，相關 material 按此順序建立。
-
-已修改 `src/renderer.c`：
-
-- index 8 保持 outer skirt。
-- index 9 改為 hem-facing。
-- index 10 改為 waistband。
-- 對應調整 tints，讓 mesh 與顏色仍一一匹配。
-
-這是一項可驗證的 source-order parity 修正，能使共享 cut edge 的 waistband 在 diagnostic pass 最後提交；但目前不能斷言它就是兩處黑縫的根因。若黑色表面在遠離 cut edge 的裙面內部，仍可能是 collision-hull approximation、underlying geometry intersection 或其他 mesh overlap，而不是 draw order。
-
-## 5. 遞迴影響檢查
-
-- 修改範圍僅限 renderer debug mesh upload order／tint association；不改變 mesh positions、indices、vertex layouts、D3D buffers、ownership、lifetime、scene aggregation、camera、input、simulation 或 collision hull。
-- Mesh count 仍是 11；GPU upload／destroy loop 仍按 0…10 遍歷，resource creation／cleanup 數量不變。
-- `silk_renderer_pick_surface()` 在 `src/renderer_pick.c` 直接依序讀取 scene 的 skirt、waistband、hem-facing owners，沒有讀取 renderer debug mesh array；因此本次 array reordering 不改變 picker surface identity、tie handling 或 nearest-hit semantics。
-- 調整後的順序只影響 static opaque diagnostic rendering；不代表正式透明 hosiery renderer 或最終 material pass 的排序已完成。
-- 測試範圍只新增 scene geometry test assertions；沒有改變 public API 或 production state.
-- 文件同步：IMPLEMENT_DETAIL 說明 geometry cut-edge ownership 與 opaque draw order；IMPLEMENT_PLAN／WORK_STATUS 更新最新 logs、images 與待驗證狀態；本報告完整覆寫。
-
-## 6. 未執行項目與下一步驗收
-
-目前工作環境沒有可用的 Windows／MinGW UCRT64／D3D11 runtime，也沒有本地 clone，因此本輪未執行 build、math_test 或 GPU rasterization；不得把 branch 上的前一輪人工 logs 說成本次修改已通過。
-
-請在目標主機執行：
-
-1. `./scripts/build.sh debug`，確認全部 tests PASS，並以同一 static scene、同一相機構圖擷取 `tests/test_scene_debug11.png`。
-2. `./scripts/build.sh release`，確認全部 tests PASS，並以同一 static scene、同一相機構圖擷取 `tests/test_scene_release11.png`。
-3. 圖片保持原始 PNG，不要事後加圈或合成。確認兩處細縫是否消失；若仍在，再依縫隙位置擷取單一高倍率局部圖，才能區分 seam raster artifact 與 skirt／hosiery surface intersection。
-
-在上述兩種 build 與兩張新圖確認以前，裙面問題狀態維持 **未解決／待實機驗證**；不開始下一階段 skirt／interaction 功能。
+- Branch：`native-d3d11-dev`
+- 主要幾何：`src/skirt.c` — `silk_skirt_sample_fitted_pleat_internal`、`silk_skirt_build_waistband_mesh`、`silk_skirt_build_collision_hull`
+- Renderer：`src/renderer.c` — static diagnostic upload order：skirt → hem-facing → waistband
+- 現有測試：`tests/math_test.c` — `silk_test_scene_geometry_owner` 的 seam copy／collision-hull checks
+- HTML 參考：`silk.html` — `dressHull`、`waistSupport`、`fittedWaistRadius`、`fittedPleat`、`waistband`
+- 問題狀態：仍有相同兩處黑色細縫／短片（依使用者回報）；等待 triangle-level independent clearance test 後才可決定幾何修正。
