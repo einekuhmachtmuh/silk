@@ -10,6 +10,7 @@
 #include <float.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 static unsigned int silk_test_assertion_count = 0u;
 
@@ -4383,9 +4384,33 @@ static int silk_test_stocking_rise_patch(const SilkSceneGeometry *scene)
 	SILK_TEST_CHECK(patch.initialized == 0 &&
 		patch.nodes == NULL && patch.neighbors == NULL &&
 		patch.copies == NULL && patch.node_count == 0u &&
-		patch.neighbor_count == 0u && patch.copy_count == 0u);
-	return 1;
-}
+		patch.neighbor_count == 0u && patch.copy_count ==#define SILK_TEST_SKIRT_CLEARANCE_SURFACE_COUNT 8u
+#define SILK_TEST_SKIRT_CLEARANCE_BUCKET_COUNT 128u
+#define SILK_TEST_SKIRT_CLEARANCE_FIRST_ROW (SILK_SKIRT_RENDER_ROWS - 6u)
+
+typedef enum SilkTestSkirtClearanceSampleKind
+{
+	SILK_TEST_SKIRT_CLEARANCE_SAMPLE_VERTEX = 0,
+	SILK_TEST_SKIRT_CLEARANCE_SAMPLE_EDGE_MIDPOINT = 1,
+	SILK_TEST_SKIRT_CLEARANCE_SAMPLE_TRIANGLE_INTERIOR = 2
+} SilkTestSkirtClearanceSampleKind;
+
+typedef struct SilkTestSkirtTriangleRef
+{
+	size_t mesh_index;
+	size_t triangle_index;
+} SilkTestSkirtTriangleRef;
+
+typedef struct SilkTestSkirtTriangleBuckets
+{
+	const SilkVec3 *surface_positions[SILK_TEST_SKIRT_CLEARANCE_SURFACE_COUNT];
+	const uint32_t *surface_indices[SILK_TEST_SKIRT_CLEARANCE_SURFACE_COUNT];
+	size_t surface_vertex_counts[SILK_TEST_SKIRT_CLEARANCE_SURFACE_COUNT];
+	size_t surface_index_counts[SILK_TEST_SKIRT_CLEARANCE_SURFACE_COUNT];
+	SilkTestSkirtTriangleRef *entries;
+	size_t entry_count;
+	size_t bucket_offsets[SILK_TEST_SKIRT_CLEARANCE_BUCKET_COUNT + 1u];
+} SilkTestSkirtTriangleBuckets;
 
 typedef struct SilkTestSkirtTriangleClearance
 {
@@ -4396,15 +4421,25 @@ typedef struct SilkTestSkirtTriangleClearance
 	double minimum_clearance;
 	double maximum_penetration;
 	double maximum_hull_underestimate;
+	size_t minimum_row;
 	size_t minimum_column;
-	double minimum_fraction;
+	size_t minimum_skirt_triangle;
+	unsigned int minimum_sample_index;
+	SilkTestSkirtClearanceSampleKind minimum_sample_kind;
+	SilkVec3 minimum_point;
 	int minimum_mesh;
 	size_t minimum_triangle;
+	size_t maximum_underestimate_row;
 	size_t maximum_underestimate_column;
-	double maximum_underestimate_fraction;
+	size_t maximum_underestimate_skirt_triangle;
+	unsigned int maximum_underestimate_sample_index;
+	SilkTestSkirtClearanceSampleKind maximum_underestimate_sample_kind;
+	SilkVec3 maximum_underestimate_point;
 	int maximum_underestimate_mesh;
 	size_t maximum_underestimate_triangle;
 } SilkTestSkirtTriangleClearance;
+
+TriangleClearance;
 
 static const char *silk_test_skirt_surface_name(int mesh)
 {
@@ -4604,72 +4639,372 @@ static int silk_test_ray_triangle_intersection(
 	return 1;
 }
 
-static int silk_test_ray_mesh_support(
-	const SilkVec3 *positions,
-	const uint32_t *indices,
-	size_t index_count,
+static int silk_test_skirt_triangle_bucket_range(
+	double minimum_y,
+	double maximum_y,
+	size_t *first_bucket,
+	size_t *last_bucket,
+	int *overlaps)
+{
+	const double range_minimum = (double)SILK_SKIRT_HULL_MIN_Y;
+	const double range_maximum = (double)SILK_SKIRT_HULL_MAX_Y;
+	const double bucket_height =
+		(range_maximum - range_minimum) /
+		(double)SILK_TEST_SKIRT_CLEARANCE_BUCKET_COUNT;
+	double clipped_minimum;
+	double clipped_maximum;
+	size_t first;
+	size_t last;
+
+	if (first_bucket == NULL || last_bucket == NULL || overlaps == NULL ||
+		!isfinite(minimum_y) || !isfinite(maximum_y) ||
+		minimum_y > maximum_y || !isfinite(bucket_height) || bucket_height <= 0.0)
+		return 0;
+
+	*overlaps = 0;
+	if (maximum_y < range_minimum - 1.0e-7 ||
+		minimum_y > range_maximum + 1.0e-7)
+		return 1;
+
+	clipped_minimum = fmax(range_minimum, minimum_y - 1.0e-7);
+	clipped_maximum = fmin(range_maximum, maximum_y + 1.0e-7);
+	if (clipped_minimum > clipped_maximum)
+		return 1;
+
+	first = (size_t)floor((clipped_minimum - range_minimum) / bucket_height);
+	last = (size_t)floor((clipped_maximum - range_minimum) / bucket_height);
+	if (first >= (size_t)SILK_TEST_SKIRT_CLEARANCE_BUCKET_COUNT)
+		first = (size_t)SILK_TEST_SKIRT_CLEARANCE_BUCKET_COUNT - 1u;
+	if (last >= (size_t)SILK_TEST_SKIRT_CLEARANCE_BUCKET_COUNT)
+		last = (size_t)SILK_TEST_SKIRT_CLEARANCE_BUCKET_COUNT - 1u;
+	if (first > last)
+		return 0;
+
+	*first_bucket = first;
+	*last_bucket = last;
+	*overlaps = 1;
+	return 1;
+}
+
+static int silk_test_build_skirt_triangle_buckets(
+	const SilkSceneGeometry *scene,
+	SilkTestSkirtTriangleBuckets *buckets)
+{
+	size_t bucket_counts[SILK_TEST_SKIRT_CLEARANCE_BUCKET_COUNT] = {0};
+	size_t bucket_cursors[SILK_TEST_SKIRT_CLEARANCE_BUCKET_COUNT];
+	size_t mesh_index;
+	size_t total_entries = 0u;
+
+	if (scene == NULL || scene->initialized != 1 || buckets == NULL)
+		return 0;
+
+	*buckets = (SilkTestSkirtTriangleBuckets){0};
+	buckets->surface_positions[0] = scene->torso.yoke.positions;
+	buckets->surface_positions[1] = scene->torso.abdomen.positions;
+	buckets->surface_positions[2] = scene->leg_skin[0].positions;
+	buckets->surface_positions[3] = scene->leg_skin[1].positions;
+	buckets->surface_positions[4] = scene->pelvic_saddle.positions;
+	buckets->surface_positions[5] = scene->briefs.positions;
+	buckets->surface_positions[6] = scene->stockings[0].rest_positions;
+	buckets->surface_positions[7] = scene->stockings[1].rest_positions;
+	buckets->surface_indices[0] = scene->torso.yoke.indices;
+	buckets->surface_indices[1] = scene->torso.abdomen.indices;
+	buckets->surface_indices[2] = scene->leg_skin[0].indices;
+	buckets->surface_indices[3] = scene->leg_skin[1].indices;
+	buckets->surface_indices[4] = scene->pelvic_saddle.indices;
+	buckets->surface_indices[5] = scene->briefs.indices;
+	buckets->surface_indices[6] = scene->stockings[0].indices;
+	buckets->surface_indices[7] = scene->stockings[1].indices;
+	buckets->surface_vertex_counts[0] = scene->torso.yoke.vertex_count;
+	buckets->surface_vertex_counts[1] = scene->torso.abdomen.vertex_count;
+	buckets->surface_vertex_counts[2] = scene->leg_skin[0].vertex_count;
+	buckets->surface_vertex_counts[3] = scene->leg_skin[1].vertex_count;
+	buckets->surface_vertex_counts[4] = scene->pelvic_saddle.vertex_count;
+	buckets->surface_vertex_counts[5] = scene->briefs.vertex_count;
+	buckets->surface_vertex_counts[6] = scene->stockings[0].vertex_count;
+	buckets->surface_vertex_counts[7] = scene->stockings[1].vertex_count;
+	buckets->surface_index_counts[0] = scene->torso.yoke.index_count;
+	buckets->surface_index_counts[1] = scene->torso.abdomen.index_count;
+	buckets->surface_index_counts[2] = scene->leg_skin[0].index_count;
+	buckets->surface_index_counts[3] = scene->leg_skin[1].index_count;
+	buckets->surface_index_counts[4] = scene->pelvic_saddle.index_count;
+	buckets->surface_index_counts[5] = scene->briefs.index_count;
+	buckets->surface_index_counts[6] = scene->stockings[0].index_count;
+	buckets->surface_index_counts[7] = scene->stockings[1].index_count;
+
+	for (mesh_index = 0u;
+		mesh_index < (size_t)SILK_TEST_SKIRT_CLEARANCE_SURFACE_COUNT;
+		++mesh_index)
+	{
+		const SilkVec3 *positions = buckets->surface_positions[mesh_index];
+		const uint32_t *indices = buckets->surface_indices[mesh_index];
+		const size_t vertex_count = buckets->surface_vertex_counts[mesh_index];
+		const size_t index_count = buckets->surface_index_counts[mesh_index];
+		size_t index_offset;
+
+		if (positions == NULL || indices == NULL || vertex_count == 0u ||
+			index_count == 0u || index_count % 3u != 0u)
+			goto failure;
+
+		for (index_offset = 0u; index_offset < index_count; index_offset += 3u)
+		{
+			const size_t index_a = (size_t)indices[index_offset];
+			const size_t index_b = (size_t)indices[index_offset + 1u];
+			const size_t index_c = (size_t)indices[index_offset + 2u];
+			const SilkVec3 *a;
+			const SilkVec3 *b;
+			const SilkVec3 *c;
+			double minimum_y;
+			double maximum_y;
+			size_t first_bucket = 0u;
+			size_t last_bucket = 0u;
+			size_t bucket;
+			int overlaps;
+
+			if (index_a >= vertex_count || index_b >= vertex_count || index_c >= vertex_count)
+				goto failure;
+			a = &positions[index_a];
+			b = &positions[index_b];
+			c = &positions[index_c];
+			minimum_y = fmin((double)a->y, fmin((double)b->y, (double)c->y));
+			maximum_y = fmax((double)a->y, fmax((double)b->y, (double)c->y));
+			if (!silk_test_skirt_triangle_bucket_range(
+					minimum_y, maximum_y, &first_bucket, &last_bucket, &overlaps))
+				goto failure;
+			if (!overlaps)
+				continue;
+
+			for (bucket = first_bucket; bucket <= last_bucket; ++bucket)
+			{
+				if (bucket_counts[bucket] == SIZE_MAX)
+					goto failure;
+				++bucket_counts[bucket];
+			}
+		}
+	}
+
+	buckets->bucket_offsets[0] = 0u;
+	for (mesh_index = 0u;
+		mesh_index < (size_t)SILK_TEST_SKIRT_CLEARANCE_BUCKET_COUNT;
+		++mesh_index)
+	{
+		if (bucket_counts[mesh_index] > SIZE_MAX - buckets->bucket_offsets[mesh_index])
+			goto failure;
+		buckets->bucket_offsets[mesh_index + 1u] =
+			buckets->bucket_offsets[mesh_index] + bucket_counts[mesh_index];
+		bucket_cursors[mesh_index] = buckets->bucket_offsets[mesh_index];
+	}
+	total_entries =
+		buckets->bucket_offsets[SILK_TEST_SKIRT_CLEARANCE_BUCKET_COUNT];
+	if (total_entries == 0u ||
+		total_entries > SIZE_MAX / sizeof(*buckets->entries))
+		goto failure;
+
+	buckets->entries =
+		(SilkTestSkirtTriangleRef *)malloc(total_entries * sizeof(*buckets->entries));
+	if (buckets->entries == NULL)
+		goto failure;
+	buckets->entry_count = total_entries;
+
+	for (mesh_index = 0u;
+		mesh_index < (size_t)SILK_TEST_SKIRT_CLEARANCE_SURFACE_COUNT;
+		++mesh_index)
+	{
+		const SilkVec3 *positions = buckets->surface_positions[mesh_index];
+		const uint32_t *indices = buckets->surface_indices[mesh_index];
+		const size_t vertex_count = buckets->surface_vertex_counts[mesh_index];
+		const size_t index_count = buckets->surface_index_counts[mesh_index];
+		size_t index_offset;
+
+		for (index_offset = 0u; index_offset < index_count; index_offset += 3u)
+		{
+			const size_t index_a = (size_t)indices[index_offset];
+			const size_t index_b = (size_t)indices[index_offset + 1u];
+			const size_t index_c = (size_t)indices[index_offset + 2u];
+			const SilkVec3 *a;
+			const SilkVec3 *b;
+			const SilkVec3 *c;
+			double minimum_y;
+			double maximum_y;
+			size_t first_bucket = 0u;
+			size_t last_bucket = 0u;
+			size_t bucket;
+			int overlaps;
+
+			if (index_a >= vertex_count || index_b >= vertex_count || index_c >= vertex_count)
+				goto failure;
+			a = &positions[index_a];
+			b = &positions[index_b];
+			c = &positions[index_c];
+			minimum_y = fmin((double)a->y, fmin((double)b->y, (double)c->y));
+			maximum_y = fmax((double)a->y, fmax((double)b->y, (double)c->y));
+			if (!silk_test_skirt_triangle_bucket_range(
+					minimum_y, maximum_y, &first_bucket, &last_bucket, &overlaps))
+				goto failure;
+			if (!overlaps)
+				continue;
+
+			for (bucket = first_bucket; bucket <= last_bucket; ++bucket)
+			{
+				const size_t cursor = bucket_cursors[bucket];
+				if (cursor >= buckets->bucket_offsets[bucket + 1u])
+					goto failure;
+				buckets->entries[cursor] = (SilkTestSkirtTriangleRef){
+					mesh_index, index_offset / 3u
+				};
+				++bucket_cursors[bucket];
+			}
+		}
+	}
+
+	for (mesh_index = 0u;
+		mesh_index < (size_t)SILK_TEST_SKIRT_CLEARANCE_BUCKET_COUNT;
+		++mesh_index)
+	{
+		if (bucket_cursors[mesh_index] != buckets->bucket_offsets[mesh_index + 1u])
+			goto failure;
+	}
+	return 1;
+
+failure:
+	free(buckets->entries);
+	*buckets = (SilkTestSkirtTriangleBuckets){0};
+	return 0;
+}
+
+static void silk_test_destroy_skirt_triangle_buckets(
+	SilkTestSkirtTriangleBuckets *buckets)
+{
+	if (buckets == NULL)
+		return;
+	free(buckets->entries);
+	*buckets = (SilkTestSkirtTriangleBuckets){0};
+}
+
+static int silk_test_ray_skirt_triangle_buckets(
+	const SilkTestSkirtTriangleBuckets *buckets,
 	const double origin[3],
 	const double direction[3],
 	double *support_radius,
+	int *support_mesh,
 	size_t *support_triangle,
 	size_t *candidate_triangle_count)
 {
+	const double range_minimum = (double)SILK_SKIRT_HULL_MIN_Y;
+	const double range_maximum = (double)SILK_SKIRT_HULL_MAX_Y;
+	const double bucket_height =
+		(range_maximum - range_minimum) /
+		(double)SILK_TEST_SKIRT_CLEARANCE_BUCKET_COUNT;
 	double maximum = 0.0;
+	size_t bucket;
+	size_t entry_index;
+	int found = 0;
+	int maximum_mesh = -1;
 	size_t maximum_triangle = SIZE_MAX;
-	size_t offset;
 
-	if (positions == NULL || indices == NULL || index_count == 0u ||
-		index_count % 3u != 0u || origin == NULL || direction == NULL ||
-		support_radius == NULL || support_triangle == NULL ||
-		candidate_triangle_count == NULL)
+	if (buckets == NULL || buckets->entries == NULL || buckets->entry_count == 0u ||
+		origin == NULL || direction == NULL || support_radius == NULL ||
+		support_mesh == NULL || support_triangle == NULL ||
+		candidate_triangle_count == NULL ||
+		!isfinite(origin[1]) || !isfinite(bucket_height) || bucket_height <= 0.0)
 		return 0;
 
-	for (offset = 0u; offset < index_count; offset += 3u)
+	if (origin[1] < range_minimum - 1.0e-7 ||
+		origin[1] > range_maximum + 1.0e-7)
 	{
-		const size_t index_a = (size_t)indices[offset];
-		const size_t index_b = (size_t)indices[offset + 1u];
-		const size_t index_c = (size_t)indices[offset + 2u];
-		const SilkVec3 *a = &positions[index_a];
-		const SilkVec3 *b = &positions[index_b];
-		const SilkVec3 *c = &positions[index_c];
-		const double minimum_y = fmin(
-			(double)a->y, fmin((double)b->y, (double)c->y));
-		const double maximum_y = fmax(
-			(double)a->y, fmax((double)b->y, (double)c->y));
+		*support_radius = 0.0;
+		*support_mesh = -1;
+		*support_triangle = SIZE_MAX;
+		return 1;
+	}
+
+	bucket = (size_t)floor((origin[1] - range_minimum) / bucket_height);
+	if (bucket >= (size_t)SILK_TEST_SKIRT_CLEARANCE_BUCKET_COUNT)
+		bucket = (size_t)SILK_TEST_SKIRT_CLEARANCE_BUCKET_COUNT - 1u;
+
+	for (entry_index = buckets->bucket_offsets[bucket];
+		entry_index < buckets->bucket_offsets[bucket + 1u];
+		++entry_index)
+	{
+		const SilkTestSkirtTriangleRef reference = buckets->entries[entry_index];
+		const SilkVec3 *positions;
+		const uint32_t *indices;
+		size_t index_offset;
+		const SilkVec3 *a;
+		const SilkVec3 *b;
+		const SilkVec3 *c;
+		double minimum_y;
+		double maximum_y;
 		double distance = 0.0;
 		int intersects;
 
+		if (reference.mesh_index >= (size_t)SILK_TEST_SKIRT_CLEARANCE_SURFACE_COUNT)
+			return 0;
+		positions = buckets->surface_positions[reference.mesh_index];
+		indices = buckets->surface_indices[reference.mesh_index];
+		if (reference.triangle_index > SIZE_MAX / 3u)
+			return 0;
+		index_offset = reference.triangle_index * 3u;
+		if (index_offset > buckets->surface_index_counts[reference.mesh_index] - 3u)
+			return 0;
+		a = &positions[indices[index_offset]];
+		b = &positions[indices[index_offset + 1u]];
+		c = &positions[indices[index_offset + 2u]];
+		minimum_y = fmin((double)a->y, fmin((double)b->y, (double)c->y));
+		maximum_y = fmax((double)a->y, fmax((double)b->y, (double)c->y));
 		if (origin[1] < minimum_y - 1.0e-7 ||
 			origin[1] > maximum_y + 1.0e-7)
 			continue;
-
+		if (*candidate_triangle_count == SIZE_MAX)
+			return 0;
 		++*candidate_triangle_count;
 		if (!silk_test_ray_triangle_intersection(
 				origin, direction, a, b, c, &distance, &intersects))
 			return 0;
-		if (intersects && (maximum_triangle == SIZE_MAX || distance > maximum))
+		if (intersects && (!found || distance > maximum))
 		{
 			maximum = distance;
-			maximum_triangle = offset / 3u;
+			maximum_mesh = (int)reference.mesh_index;
+			maximum_triangle = reference.triangle_index;
+			found = 1;
 		}
 	}
 
 	*support_radius = maximum;
+	*support_mesh = maximum_mesh;
 	*support_triangle = maximum_triangle;
 	return 1;
 }
 
+static const char *silk_test_skirt_clearance_sample_name(
+	SilkTestSkirtClearanceSampleKind sample_kind)
+{
+	switch (sample_kind)
+	{
+		case SILK_TEST_SKIRT_CLEARANCE_SAMPLE_VERTEX:
+			return "vertex";
+		case SILK_TEST_SKIRT_CLEARANCE_SAMPLE_EDGE_MIDPOINT:
+			return "edge_midpoint";
+		case SILK_TEST_SKIRT_CLEARANCE_SAMPLE_TRIANGLE_INTERIOR:
+			return "triangle_interior";
+		default:
+			return "unknown";
+	}
+}
+
 static int silk_test_sample_skirt_triangle_clearance(
 	const SilkSceneGeometry *scene,
+	const SilkTestSkirtTriangleBuckets *buckets,
 	const SilkVec3 *from,
 	const SilkVec3 *to,
-	size_t column,
 	double fraction,
+	size_t row,
+	size_t column,
+	size_t skirt_triangle,
+	SilkTestSkirtClearanceSampleKind sample_kind,
+	unsigned int sample_index,
 	SilkTestSkirtTriangleClearance *measurement)
 {
-	const SilkVec3 *surface_positions[8];
-	const uint32_t *surface_indices[8];
-	size_t surface_index_counts[8];
 	SilkVec3 point;
 	double center_z;
 	double relative_z;
@@ -4682,41 +5017,21 @@ static int silk_test_sample_skirt_triangle_clearance(
 	double clearance;
 	double hull_underestimate;
 	size_t exact_triangle = SIZE_MAX;
-	size_t mesh;
 	int exact_mesh = -1;
 
-	if (scene == NULL || from == NULL || to == NULL || measurement == NULL ||
-		!isfinite(fraction) || fraction < 0.0 || fraction > 1.0)
+	if (scene == NULL || buckets == NULL || from == NULL || to == NULL ||
+		measurement == NULL || !isfinite(fraction) ||
+		fraction < 0.0 || fraction > 1.0)
 		return 0;
-
-	surface_positions[0] = scene->torso.yoke.positions;
-	surface_positions[1] = scene->torso.abdomen.positions;
-	surface_positions[2] = scene->leg_skin[0].positions;
-	surface_positions[3] = scene->leg_skin[1].positions;
-	surface_positions[4] = scene->pelvic_saddle.positions;
-	surface_positions[5] = scene->briefs.positions;
-	surface_positions[6] = scene->stockings[0].rest_positions;
-	surface_positions[7] = scene->stockings[1].rest_positions;
-	surface_indices[0] = scene->torso.yoke.indices;
-	surface_indices[1] = scene->torso.abdomen.indices;
-	surface_indices[2] = scene->leg_skin[0].indices;
-	surface_indices[3] = scene->leg_skin[1].indices;
-	surface_indices[4] = scene->pelvic_saddle.indices;
-	surface_indices[5] = scene->briefs.indices;
-	surface_indices[6] = scene->stockings[0].indices;
-	surface_indices[7] = scene->stockings[1].indices;
-	surface_index_counts[0] = scene->torso.yoke.index_count;
-	surface_index_counts[1] = scene->torso.abdomen.index_count;
-	surface_index_counts[2] = scene->leg_skin[0].index_count;
-	surface_index_counts[3] = scene->leg_skin[1].index_count;
-	surface_index_counts[4] = scene->pelvic_saddle.index_count;
-	surface_index_counts[5] = scene->briefs.index_count;
-	surface_index_counts[6] = scene->stockings[0].index_count;
-	surface_index_counts[7] = scene->stockings[1].index_count;
 
 	point.x = (float)((double)from->x + ((double)to->x - (double)from->x) * fraction);
 	point.y = (float)((double)from->y + ((double)to->y - (double)from->y) * fraction);
 	point.z = (float)((double)from->z + ((double)to->z - (double)from->z) * fraction);
+	if (!silk_math_is_finite_float(point.x) ||
+		!silk_math_is_finite_float(point.y) ||
+		!silk_math_is_finite_float(point.z))
+		return 0;
+
 	center_z = scene->skirt_hull.center_z;
 	relative_z = (double)point.z - center_z;
 	radial = hypot((double)point.x, relative_z);
@@ -4730,24 +5045,10 @@ static int silk_test_sample_skirt_triangle_clearance(
 	direction[1] = 0.0;
 	direction[2] = relative_z / radial;
 
-	for (mesh = 0u; mesh < 8u; ++mesh)
-	{
-		double mesh_support = 0.0;
-		size_t mesh_triangle = SIZE_MAX;
-
-		if (!silk_test_ray_mesh_support(
-				surface_positions[mesh], surface_indices[mesh],
-				surface_index_counts[mesh], origin, direction,
-				&mesh_support, &mesh_triangle,
-				&measurement->candidate_triangle_count))
-			return 0;
-		if (mesh_triangle != SIZE_MAX && mesh_support > exact_support)
-		{
-			exact_support = mesh_support;
-			exact_triangle = mesh_triangle;
-			exact_mesh = (int)mesh;
-		}
-	}
+	if (!silk_test_ray_skirt_triangle_buckets(
+			buckets, origin, direction, &exact_support, &exact_mesh,
+			&exact_triangle, &measurement->candidate_triangle_count))
+		return 0;
 
 	if (!silk_skirt_sample_collision_hull(
 			&scene->skirt_hull,
@@ -4768,8 +5069,12 @@ static int silk_test_sample_skirt_triangle_clearance(
 	if (clearance < measurement->minimum_clearance)
 	{
 		measurement->minimum_clearance = clearance;
+		measurement->minimum_row = row;
 		measurement->minimum_column = column;
-		measurement->minimum_fraction = fraction;
+		measurement->minimum_skirt_triangle = skirt_triangle;
+		measurement->minimum_sample_index = sample_index;
+		measurement->minimum_sample_kind = sample_kind;
+		measurement->minimum_point = point;
 		measurement->minimum_mesh = exact_mesh;
 		measurement->minimum_triangle = exact_triangle;
 	}
@@ -4779,8 +5084,12 @@ static int silk_test_sample_skirt_triangle_clearance(
 	if (hull_underestimate > measurement->maximum_hull_underestimate)
 	{
 		measurement->maximum_hull_underestimate = hull_underestimate;
+		measurement->maximum_underestimate_row = row;
 		measurement->maximum_underestimate_column = column;
-		measurement->maximum_underestimate_fraction = fraction;
+		measurement->maximum_underestimate_skirt_triangle = skirt_triangle;
+		measurement->maximum_underestimate_sample_index = sample_index;
+		measurement->maximum_underestimate_sample_kind = sample_kind;
+		measurement->maximum_underestimate_point = point;
 		measurement->maximum_underestimate_mesh = exact_mesh;
 		measurement->maximum_underestimate_triangle = exact_triangle;
 	}
@@ -4790,64 +5099,188 @@ static int silk_test_sample_skirt_triangle_clearance(
 static int silk_test_measure_skirt_triangle_clearance(const SilkSceneGeometry *scene)
 {
 	const SilkSkirtRestGeometry *skirt;
+	const size_t first_row = (size_t)SILK_TEST_SKIRT_CLEARANCE_FIRST_ROW;
+	const size_t last_row = (size_t)SILK_SKIRT_RENDER_ROWS;
+	const size_t columns = (size_t)SILK_SKIRT_RENDER_COLUMNS;
 	const size_t stride = (size_t)SILK_SKIRT_RENDER_STRIDE;
-	const size_t top = (size_t)SILK_SKIRT_RENDER_ROWS * stride;
+	const size_t row_sample_count =
+		(last_row - first_row + 1u) * (2u * columns + 1u);
+	const size_t triangle_sample_count =
+		(last_row - first_row) * columns * 2u * 4u;
+	const size_t expected_sample_count = row_sample_count + triangle_sample_count;
+	SilkTestSkirtTriangleBuckets buckets = {0};
 	SilkTestSkirtTriangleClearance measurement = {0};
+	size_t row;
 	size_t column;
 
 	if (scene == NULL || scene->initialized != 1)
 		return 0;
 
 	skirt = &scene->skirt_rest_geometry;
+	if (skirt->initialized != 1 || skirt->render_mesh.positions == NULL ||
+		skirt->render_mesh.indices == NULL ||
+		skirt->render_mesh.vertex_count != (size_t)SILK_SKIRT_RENDER_VERTEX_COUNT ||
+		skirt->render_mesh.index_count != (size_t)SILK_SKIRT_RENDER_INDEX_COUNT ||
+		!silk_test_build_skirt_triangle_buckets(scene, &buckets))
+		return 0;
+
 	measurement.minimum_clearance = DBL_MAX;
 	measurement.maximum_hull_underestimate = 0.0;
+	measurement.minimum_row = SIZE_MAX;
+	measurement.minimum_column = SIZE_MAX;
+	measurement.minimum_skirt_triangle = SIZE_MAX;
 	measurement.minimum_mesh = -1;
 	measurement.minimum_triangle = SIZE_MAX;
+	measurement.maximum_underestimate_row = SIZE_MAX;
+	measurement.maximum_underestimate_column = SIZE_MAX;
+	measurement.maximum_underestimate_skirt_triangle = SIZE_MAX;
 	measurement.maximum_underestimate_mesh = -1;
 	measurement.maximum_underestimate_triangle = SIZE_MAX;
 
-	for (column = 0u; column <= (size_t)SILK_SKIRT_RENDER_COLUMNS; ++column)
+	/* Scan every vertex and horizontal edge midpoint across the upper six bands. */
+	for (row = first_row; row <= last_row; ++row)
 	{
-		const SilkVec3 *point = &skirt->render_mesh.positions[top + column];
+		const size_t row_offset = row * stride;
 
-		if (!silk_test_sample_skirt_triangle_clearance(
-				scene, point, point, column, 0.0, &measurement))
-			return 0;
-
-		if (column < (size_t)SILK_SKIRT_RENDER_COLUMNS)
+		for (column = 0u; column <= columns; ++column)
 		{
-			const SilkVec3 *next = &skirt->render_mesh.positions[top + column + 1u];
+			const SilkVec3 *point = &skirt->render_mesh.positions[row_offset + column];
 
 			if (!silk_test_sample_skirt_triangle_clearance(
-					scene, point, next, column, 0.5, &measurement))
-				return 0;
+					scene, &buckets, point, point, 0.0, row, column, SIZE_MAX,
+					SILK_TEST_SKIRT_CLEARANCE_SAMPLE_VERTEX, 0u, &measurement))
+				goto failure;
+
+			if (column < columns)
+			{
+				const SilkVec3 *next =
+					&skirt->render_mesh.positions[row_offset + column + 1u];
+				if (!silk_test_sample_skirt_triangle_clearance(
+						scene, &buckets, point, next, 0.5, row, column, SIZE_MAX,
+						SILK_TEST_SKIRT_CLEARANCE_SAMPLE_EDGE_MIDPOINT, 0u,
+						&measurement))
+					goto failure;
+			}
 		}
 	}
 
-	SILK_TEST_CHECK(measurement.sample_count ==
-		(size_t)(2u * SILK_SKIRT_RENDER_COLUMNS + 1u));
+	/* Sample each upper-band render triangle at its centroid and three interior points. */
+	for (row = first_row; row < last_row; ++row)
+	{
+		for (column = 0u; column < columns; ++column)
+		{
+			const size_t cell_index = row * columns + column;
+			size_t local_triangle;
+
+			for (local_triangle = 0u; local_triangle < 2u; ++local_triangle)
+			{
+				const size_t index_offset = cell_index * 6u + local_triangle * 3u;
+				SilkVec3 triangle_points[3];
+				size_t corner;
+				unsigned int sample_index;
+
+				for (corner = 0u; corner < 3u; ++corner)
+				{
+					const size_t vertex_index =
+						(size_t)skirt->render_mesh.indices[index_offset + corner];
+					if (vertex_index >= skirt->render_mesh.vertex_count)
+						goto failure;
+					triangle_points[corner] =
+						skirt->render_mesh.positions[vertex_index];
+				}
+
+				for (sample_index = 0u; sample_index < 4u; ++sample_index)
+				{
+					SilkVec3 from;
+					SilkVec3 to;
+					double fraction;
+
+					if (sample_index == 0u)
+					{
+						from = triangle_points[0];
+						to.x = (float)(0.5 *
+							((double)triangle_points[1].x + (double)triangle_points[2].x));
+						to.y = (float)(0.5 *
+							((double)triangle_points[1].y + (double)triangle_points[2].y));
+						to.z = (float)(0.5 *
+							((double)triangle_points[1].z + (double)triangle_points[2].z));
+						fraction = 2.0 / 3.0;
+					}
+					else
+					{
+						const size_t dominant_corner = (size_t)sample_index - 1u;
+						const size_t other_a = (dominant_corner + 1u) % 3u;
+						const size_t other_b = (dominant_corner + 2u) % 3u;
+
+						from = triangle_points[dominant_corner];
+						to.x = (float)(0.5 *
+							((double)triangle_points[other_a].x +
+								(double)triangle_points[other_b].x));
+						to.y = (float)(0.5 *
+							((double)triangle_points[other_a].y +
+								(double)triangle_points[other_b].y));
+						to.z = (float)(0.5 *
+							((double)triangle_points[other_a].z +
+								(double)triangle_points[other_b].z));
+						fraction = 0.5;
+					}
+
+					if (!silk_test_sample_skirt_triangle_clearance(
+							scene, &buckets, &from, &to, fraction, row, column,
+							index_offset / 3u,
+							SILK_TEST_SKIRT_CLEARANCE_SAMPLE_TRIANGLE_INTERIOR,
+							sample_index, &measurement))
+						goto failure;
+				}
+			}
+		}
+	}
+
+	silk_test_destroy_skirt_triangle_buckets(&buckets);
+	SILK_TEST_CHECK(measurement.sample_count == expected_sample_count);
 	SILK_TEST_CHECK(measurement.hit_count > 0u);
 	printf(
-		"skirt/triangle-clearance samples=%zu hits=%zu misses=%zu "
-		"candidate_triangles=%zu min_clearance=%.9g column=%zu t=%.2f "
-		"mesh=%s triangle=%zu max_penetration=%.9g "
-		"max_hull_underestimate=%.9g column=%zu t=%.2f mesh=%s triangle=%zu\n",
+		"skirt/triangle-clearance rows=%zu..%zu samples=%zu hits=%zu misses=%zu "
+		"candidate_triangles=%zu min_clearance=%.9g row=%zu column=%zu "
+		"skirt_triangle=%zu sample=%s:%u point=(%.7g,%.7g,%.7g) "
+		"underlay=%s triangle=%zu max_penetration=%.9g "
+		"max_hull_underestimate=%.9g row=%zu column=%zu skirt_triangle=%zu "
+		"sample=%s:%u point=(%.7g,%.7g,%.7g) underlay=%s triangle=%zu
+",
+		first_row,
+		last_row,
 		measurement.sample_count,
 		measurement.hit_count,
 		measurement.miss_count,
 		measurement.candidate_triangle_count,
 		measurement.minimum_clearance,
+		measurement.minimum_row,
 		measurement.minimum_column,
-		measurement.minimum_fraction,
+		measurement.minimum_skirt_triangle,
+		silk_test_skirt_clearance_sample_name(measurement.minimum_sample_kind),
+		measurement.minimum_sample_index,
+		(double)measurement.minimum_point.x,
+		(double)measurement.minimum_point.y,
+		(double)measurement.minimum_point.z,
 		silk_test_skirt_surface_name(measurement.minimum_mesh),
 		measurement.minimum_triangle,
 		measurement.maximum_penetration,
 		measurement.maximum_hull_underestimate,
+		measurement.maximum_underestimate_row,
 		measurement.maximum_underestimate_column,
-		measurement.maximum_underestimate_fraction,
+		measurement.maximum_underestimate_skirt_triangle,
+		silk_test_skirt_clearance_sample_name(measurement.maximum_underestimate_sample_kind),
+		measurement.maximum_underestimate_sample_index,
+		(double)measurement.maximum_underestimate_point.x,
+		(double)measurement.maximum_underestimate_point.y,
+		(double)measurement.maximum_underestimate_point.z,
 		silk_test_skirt_surface_name(measurement.maximum_underestimate_mesh),
 		measurement.maximum_underestimate_triangle);
 	return 1;
+
+failure:
+	silk_test_destroy_skirt_triangle_buckets(&buckets);
+	return 0;
 }
 
 static int silk_test_triangle_ray_reference(void)
