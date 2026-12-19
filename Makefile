@@ -12,9 +12,12 @@ JOBS_TEST_TARGET := $(BUILD_DIR)/jobs_test.exe
 TEST_SOURCES := tests/math_test.c src/renderer_pick.c src/stocking.c src/camera.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c src/body_pose.c src/jobs.c
 TEST_HEADERS := src/renderer_pick.h src/stocking.h src/camera.h src/geometry.h src/silk_math.h src/silk_types.h src/profile.h src/skirt.h src/scene.h src/body_pose.h src/jobs.h
 SHADER_SOURCE := shaders/solid.hlsl
+HOSE_SOURCE := shaders/hosiery.hlsl
+TEXTURE_ASSETS := textures/skin_photo.png textures/skin_grain.png textures/skin_dermis.jpg
 SHADER_CHECKER := $(BUILD_DIR)/shader_checker.exe
 SHADER_CHECKER_LIBS := -ld3dcompiler
-SHADER_OUTPUTS := $(BUILD_DIR)/shader/solid_vs.cso $(BUILD_DIR)/shader/solid_ps.cso
+SHADER_OUTPUTS := $(BUILD_DIR)/shader/solid_vs.cso $(BUILD_DIR)/shader/solid_ps.cso \
+	$(BUILD_DIR)/shader/hosiery_vs.cso $(BUILD_DIR)/shader/hosiery_ps.cso
 OPT_LEVEL ?= -O3
 TEST_OPT_LEVEL ?= $(OPT_LEVEL)
 TEST_CFLAGS := -std=c11 $(TEST_OPT_LEVEL) -Wall -Wextra -Werror -Wstrict-prototypes
@@ -37,8 +40,9 @@ all: $(BUILD_DIR)/$(TARGET) $(BUILD_DIR)/runtime_dirs $(SHADER_OUTPUTS)
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
-$(BUILD_DIR)/runtime_dirs: | $(BUILD_DIR)
+$(BUILD_DIR)/runtime_dirs: $(TEXTURE_ASSETS) | $(BUILD_DIR)
 	mkdir -p $(BUILD_DIR)/shader $(BUILD_DIR)/textures $(BUILD_DIR)/tests
+	cp $(TEXTURE_ASSETS) $(BUILD_DIR)/textures/
 	touch $@
 
 $(BUILD_DIR)/shader:
@@ -52,6 +56,12 @@ $(BUILD_DIR)/shader/solid_vs.cso: $(SHADER_SOURCE) $(SHADER_CHECKER) | $(BUILD_D
 
 $(BUILD_DIR)/shader/solid_ps.cso: $(SHADER_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
 	$(SHADER_CHECKER) "$<" solid_ps_main ps_5_0 "$@"
+
+$(BUILD_DIR)/shader/hosiery_vs.cso: $(HOSE_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
+	$(SHADER_CHECKER) "$<" hosiery_vs_main vs_5_0 "$@"
+
+$(BUILD_DIR)/shader/hosiery_ps.cso: $(HOSE_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
+	$(SHADER_CHECKER) "$<" hosiery_ps_main ps_5_0 "$@"
 
 $(BUILD_DIR)/%.o: src/%.c $(HEADERS) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(DEBUG_CPPFLAGS) $(CFLAGS) $(DEBUG_CFLAGS) -MMD -MP -MF $(BUILD_DIR)/$*.d -c $< -o $@
@@ -74,6 +84,7 @@ package: all
 	mkdir -p $(DIST_DIR)/shader $(DIST_DIR)/textures $(DIST_DIR)/tests
 	cp $(BUILD_DIR)/$(TARGET) $(DIST_DIR)/$(TARGET)
 	cp $(SHADER_OUTPUTS) $(DIST_DIR)/shader/
+	cp $(TEXTURE_ASSETS) $(DIST_DIR)/textures/
 
 verify: $(BUILD_DIR)/$(TARGET) $(SHADER_CHECKER)
 	@echo "PE imports for build-time shader checker:"

@@ -3,8 +3,8 @@
 更新日期：2026-12-20
 工作分支：native-d3d11-dev
 
-本檔前段與各追加段落保留歷史紀錄；目前左鍵 re-grab 狀態以 2026-12-20 immediate re-grab 修正為準，最新 reflex／leg-pose 接線與驗證限制見本檔最後一節及 docs/IMPLEMENT_DETAIL.md §14.24。
-本輪起始 HEAD：471bc559c5fdc469f8b7a7e22c75f9a914a33ac2
+本檔前段與各追加段落保留歷史紀錄；目前左鍵 re-grab 與 reflex／bilateral leg-pose 狀態，分別見 2026-12-20 immediate re-grab 與 §21；最新 HOSIERY shader／transparent pass source slice 及驗證限制見本檔 §22 與 docs/IMPLEMENT_DETAIL.md §7.10.5／§14.25。
+本輪起始 HEAD：5d93615ef743b58195f46d01959715be555d2977
 
 ## 使用者最近一次實機回報（本輪 source 修改前）
 
@@ -217,3 +217,30 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 2. 實機測試 held pull 時 active leg 與 contralateral response、pose amount 回復、普通／rise patch 拖動時無跳動、release settling／re-grab 與 skirt contact 同步。
 3. 補 Debug／Release 圖片及 runtime log，確認 skin／hosiery／collider／pick 同一 pose epoch。
 4. 再實作 pull-swing fixed-step state 與 body rotation／position／world matrix；不要在完成前把 body transform 或 Stage 3B／4 標記為 complete。
+
+
+## 22. 2026-12-20 HOSIERY shader／transparent draw pass
+
+### 本輪起點與來源過濾
+- Repository：einekuhmachtmuh/silk；branch：native-d3d11-dev；本輪起始 HEAD：5d93615ef743b58195f46d01959715be555d2977。
+- 已讀 docs/WORK_PROMPT.txt、docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md、docs/SILK_REF.md、docs/D3D_11_1_OPT_GUIDE，並以 HTML source anchors 核實 shader／edge／createLeg／shadow 資料流。
+- foundation branch 的 stocking shader／renderer 假設 GPU StructuredBuffer／SV_VertexID 與 GPU-owned particle data；本 branch 的 scene／picker／solver 仍以 CPU arrays 為 authoritative owner。故只採原始 shader formula 與 192×1 edge-map 語意，不移植其 compute／renderer architecture。
+
+### 本輪 source 變更
+- 新增 shaders/hosiery.hlsl：SM5.0 VS／PS entrypoints；固定 black dye、120D legacy base=0.966、angle coverage、stretch retention、knit／loop／slub／wale、fwidth filtering、rest-wale tangent、rise chart、softbox／silk／rim reflection、hemLight、seatContact；排除 integrity／tear／hole／fray／patterned／ivory 的非目標 branch。
+- src/renderer.h／src/renderer.c：絲襪新增第二個 dynamic vertex stream，36 bytes／vertex，承載 UV、rest-wale、rest-position、stretch；每次 stocking upload 與 CPU authoritative mesh 同步。新 pipeline 使用 alpha blend、LESS_EQUAL、depth-write disabled、per-leg Cull Front 後 Cull Back，且依 HTML predicate far→near。其他 meshes 保留原 white-background opaque diagnostic pass。
+- edgeTexture：由 576-segment skirt top row 計算 192×1 RGBA map，建立 GPU texture／SRV／sampler；skirt dirty render flush 後更新，PS 使用於 hem-light。這不是 yarn shadow map。
+- textures/skin_photo.png（256×512）、skin_grain.png（192×192）、skin_dermis.jpg（768×768）已原樣抽出，保留 MIME 與副檔名；Makefile 複製到 build／dist textures。它們尚未由 WIC 載入或接上 skin material。因固定 HOSIERY patterned=0，未建立 pattern-only yarnTile；brushed wool 仍應 CPU procedural generate。
+- 修改 Makefile 以既有 shader checker build hosiery VS／PS CSOs，且不更動應用程式 D3DCompiler link contract。
+
+### 遞迴影響檢查
+- Dynamic geometry／picker／solver 的 CPU authoritative arrays 不變；新 VB 只作 render mirror，沒有把 renderer GPU stream 反向當成 physics/picking input。
+- 左右 stocking existing position／normal stream layout 未變；新 attribute stream 使用獨立 slot 1，避免破壞其他 geometry 的 24-byte diagnostic layout。
+- 初始化順序為 device／swapchain／targets → solid／hosiery pipelines → diagnostic meshes／stocking attribute VBs → edge texture；任一 partial failure 走同一 renderer destroy cleanup。每 frame draw 後 unbind edge SRV，skirt dirty update 才寫入該 resource。
+- Fixed-step order、stocking patch／drag、skirt solver／contact ownership、camera／picker／WndProc、body pose、white clear color、no-tear 功能範圍與 app D3DCompiler link policy均不應受此 slice 改動。
+- 尚未加入 skin shader，因此 skin maps 目前只 stage，不對其 texture loading／shadow reception 做完成宣稱。
+
+### 驗證狀態與未完成項目
+- source-level review 檢查 VS／PS entrypoints、C／HLSL input stride／offset／CB packing、dynamic VB create/update/destroy、renderer init／partial cleanup、far/near ordering、two-sided culling、alpha/depth state、edge map dirty refresh、SRV unbind 與 Makefile asset／CSO staging。
+- 已修正 renderer cleanup 新增資源釋放及 C file tail replacement；目前沒有目標 MinGW-w64／UCRT64、Windows SDK、HLSL compiler 或 D3D11 runtime，因此未執行 Debug／Release build、shader checker、math test、package／PE audit 或實機畫面。舊 compile.log／debug.log 均不得作為本輪 PASS。
+- 下一個必要依賴：每腿 1024×1024 intact-yarn color/depth targets、固定 softbox caster、skin shader depth／coverage 3×3 PCF；並須完成 WIC skin maps 與 sRGB backbuffer output contract。之後再做 FL 11_1 runtime、camera-yaw leg ordering、transparent back/front blending、drag／release、screenshot acceptance。Stage 3A 尚未完成。

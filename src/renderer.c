@@ -2,6 +2,7 @@
 #include "debug.h"
 
 #include <limits.h>
+#include <float.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -23,8 +24,34 @@ typedef struct SilkRendererDebugConstants
 	float tint[4];
 } SilkRendererDebugConstants;
 
+typedef struct SilkRendererHosieryVertex
+{
+	float uv[2];
+	SilkVec3 rest_wale;
+	SilkVec3 rest_position;
+	float stretch;
+} SilkRendererHosieryVertex;
+
+typedef struct SilkRendererHosieryConstants
+{
+	float mvp[16];
+	float view_direction[4];
+	float key_light_direction[4];
+	float edge_light_direction[4];
+	float phase[4];
+} SilkRendererHosieryConstants;
+
 _Static_assert(sizeof(SilkVec3) == 3u * sizeof(float), "SilkVec3 must match the HLSL float3 input layout.");
 _Static_assert(sizeof(SilkRendererDebugVertex) == 6u * sizeof(float), "Diagnostic vertex stride must match POSITION/NORMAL float3 inputs.");
+_Static_assert(sizeof(SilkRendererHosieryVertex) == 9u * sizeof(float), "Hosiery attribute stride must match UV/rest-wale/rest-position/stretch.");
+_Static_assert(offsetof(SilkRendererHosieryVertex, rest_wale) == 2u * sizeof(float), "Hosiery rest-wale offset must match TEXCOORD1.");
+_Static_assert(offsetof(SilkRendererHosieryVertex, rest_position) == 5u * sizeof(float), "Hosiery rest-position offset must match TEXCOORD2.");
+_Static_assert(offsetof(SilkRendererHosieryVertex, stretch) == 8u * sizeof(float), "Hosiery stretch offset must match TEXCOORD3.");
+_Static_assert(offsetof(SilkRendererHosieryConstants, view_direction) == 16u * sizeof(float), "Hosiery view direction must match HLSL packing.");
+_Static_assert(offsetof(SilkRendererHosieryConstants, key_light_direction) == 20u * sizeof(float), "Hosiery key light must match HLSL packing.");
+_Static_assert(offsetof(SilkRendererHosieryConstants, edge_light_direction) == 24u * sizeof(float), "Hosiery edge light must match HLSL packing.");
+_Static_assert(offsetof(SilkRendererHosieryConstants, phase) == 28u * sizeof(float), "Hosiery phase must match HLSL packing.");
+_Static_assert(sizeof(SilkRendererHosieryConstants) == 32u * sizeof(float), "Hosiery constant buffer must be 128 bytes.");
 _Static_assert(offsetof(SilkRendererDebugVertex, normal) == 3u * sizeof(float), "Diagnostic NORMAL offset must follow POSITION.");
 _Static_assert(offsetof(SilkRendererDebugConstants, tint) == 16u * sizeof(float), "Diagnostic tint offset must match the HLSL cbuffer register boundary.");
 _Static_assert(sizeof(SilkRendererDebugConstants) == 20u * sizeof(float), "Diagnostic constant buffer must match the 80-byte HLSL layout.");
@@ -48,6 +75,8 @@ static void silk_renderer_debug_mesh_destroy(SilkRendererDebugMesh *mesh)
 
 	if (mesh->index_buffer != NULL)
 		ID3D11Buffer_Release(mesh->index_buffer);
+	if (mesh->hosiery_vertex_buffer != NULL)
+		ID3D11Buffer_Release(mesh->hosiery_vertex_buffer);
 	if (mesh->vertex_buffer != NULL)
 		ID3D11Buffer_Release(mesh->vertex_buffer);
 
@@ -200,6 +229,80 @@ static int silk_renderer_debug_upload_dynamic_geometry_mesh(
 		1);
 }
 
+static int silk_renderer_create_hosiery_vertex_buffer(
+	SilkRenderer *renderer,
+	SilkRendererDebugMesh *destination,
+	const SilkStockingMesh *source)
+{
+	SilkRendererHosieryVertex *vertices = NULL;
+	D3D11_BUFFER_DESC buffer_description;
+	D3D11_SUBRESOURCE_DATA initial_data;
+	size_t vertex_index;
+	size_t vertex_size_bytes;
+	HRESULT hresult;
+
+	if (renderer == NULL || destination == NULL || source == NULL ||
+		source->uvs == NULL || source->rest_wale == NULL ||
+		source->rest_positions == NULL || source->stretch == NULL ||
+		source->vertex_count == 0u ||
+		source->vertex_count > (size_t)(UINT_MAX / sizeof(*vertices)))
+	{
+		silk_debug_report_failure("Hosiery attribute stream arguments or size", E_INVALIDARG, ERROR_SUCCESS);
+		return 0;
+	}
+	vertex_size_bytes = source->vertex_count * sizeof(*vertices);
+	vertices = (SilkRendererHosieryVertex *)malloc(vertex_size_bytes);
+	if (vertices == NULL)
+	{
+		silk_debug_report_failure("Allocate hosiery attribute stream", E_OUTOFMEMORY, ERROR_SUCCESS);
+		return 0;
+	}
+	for (vertex_index = 0u; vertex_index < source->vertex_count; ++vertex_index)
+	{
+		const SilkVec3 rest_wale = source->rest_wale[vertex_index];
+		const SilkVec3 rest_position = source->rest_positions[vertex_index];
+		const float u = source->uvs[2u * vertex_index];
+		const float v = source->uvs[2u * vertex_index + 1u];
+		const float stretch = source->stretch[vertex_index];
+
+		if (!isfinite((double)u) || !isfinite((double)v) ||
+			!isfinite((double)rest_wale.x) || !isfinite((double)rest_wale.y) ||
+			!isfinite((double)rest_wale.z) ||
+			!isfinite((double)rest_position.x) || !isfinite((double)rest_position.y) ||
+			!isfinite((double)rest_position.z) || !isfinite((double)stretch))
+		{
+			free(vertices);
+			silk_debug_report_failure("Hosiery attribute stream finite validation", E_FAIL, ERROR_SUCCESS);
+			return 0;
+		}
+		vertices[vertex_index].uv[0] = u;
+		vertices[vertex_index].uv[1] = v;
+		vertices[vertex_index].rest_wale = rest_wale;
+		vertices[vertex_index].rest_position = rest_position;
+		vertices[vertex_index].stretch = stretch;
+	}
+
+	ZeroMemory(&buffer_description, sizeof(buffer_description));
+	buffer_description.ByteWidth = (UINT)vertex_size_bytes;
+	buffer_description.Usage = D3D11_USAGE_DYNAMIC;
+	buffer_description.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+	buffer_description.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+	ZeroMemory(&initial_data, sizeof(initial_data));
+	initial_data.pSysMem = vertices;
+	hresult = ID3D11Device1_CreateBuffer(
+		renderer->device,
+		&buffer_description,
+		&initial_data,
+		&destination->hosiery_vertex_buffer);
+	free(vertices);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateBuffer(dynamic hosiery attributes)", hresult);
+		return 0;
+	}
+	return 1;
+}
+
 static int silk_renderer_debug_upload_stocking_mesh(
 	SilkRenderer *renderer,
 	SilkRendererDebugMesh *destination,
@@ -212,16 +315,23 @@ static int silk_renderer_debug_upload_stocking_mesh(
 		return 0;
 	}
 
-	return silk_renderer_debug_upload_mesh(
-		renderer,
-		destination,
-		source->positions,
-		source->normals,
-		source->indices,
-		source->vertex_count,
-		source->index_count,
-		tint,
-		1);
+	if (!silk_renderer_debug_upload_mesh(
+			renderer,
+			destination,
+			source->positions,
+			source->normals,
+			source->indices,
+			source->vertex_count,
+			source->index_count,
+			tint,
+			1))
+		return 0;
+	if (!silk_renderer_create_hosiery_vertex_buffer(renderer, destination, source))
+	{
+		silk_renderer_debug_mesh_destroy(destination);
+		return 0;
+	}
+	return 1;
 }
 
 static int silk_renderer_read_shader_blob(
@@ -528,6 +638,327 @@ static int silk_renderer_create_debug_meshes(
 	return 1;
 }
 
+static int silk_renderer_create_hosiery_pipeline(SilkRenderer *renderer)
+{
+	void *vertex_shader_data = NULL;
+	void *pixel_shader_data = NULL;
+	SIZE_T vertex_shader_size = 0u;
+	SIZE_T pixel_shader_size = 0u;
+	D3D11_INPUT_ELEMENT_DESC input_elements[6];
+	D3D11_BUFFER_DESC buffer_description;
+	D3D11_RASTERIZER_DESC rasterizer_description;
+	D3D11_BLEND_DESC blend_description;
+	D3D11_DEPTH_STENCIL_DESC depth_description;
+	D3D11_RENDER_TARGET_BLEND_DESC *target;
+	HRESULT hresult;
+	int success = 0;
+
+	if (!silk_renderer_read_shader_blob(
+			L"shader\\hosiery_vs.cso",
+			"Open executable-adjacent shader/hosiery_vs.cso",
+			&vertex_shader_data,
+			&vertex_shader_size) ||
+		!silk_renderer_read_shader_blob(
+			L"shader\\hosiery_ps.cso",
+			"Open executable-adjacent shader/hosiery_ps.cso",
+			&pixel_shader_data,
+			&pixel_shader_size))
+		goto cleanup;
+
+	hresult = ID3D11Device1_CreateVertexShader(
+		renderer->device, vertex_shader_data, vertex_shader_size, NULL,
+		&renderer->hosiery_vertex_shader);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateVertexShader(hosiery)", hresult);
+		goto cleanup;
+	}
+	ZeroMemory(input_elements, sizeof(input_elements));
+	input_elements[0].SemanticName = "POSITION";
+	input_elements[0].Format = DXGI_FORMAT_R32G32B32_FLOAT;
+	input_elements[0].InputSlot = 0u;
+	input_elements[0].AlignedByteOffset = (UINT)offsetof(SilkRendererDebugVertex, position);
+	input_elements[1].SemanticName = "NORMAL";
+	input_elements[1].Format = DXGI_FORMAT_R32G32B32_FLOAT;
+	input_elements[1].InputSlot = 0u;
+	input_elements[1].AlignedByteOffset = (UINT)offsetof(SilkRendererDebugVertex, normal);
+	input_elements[2].SemanticName = "TEXCOORD";
+	input_elements[2].SemanticIndex = 0u;
+	input_elements[2].Format = DXGI_FORMAT_R32G32_FLOAT;
+	input_elements[2].InputSlot = 1u;
+	input_elements[2].AlignedByteOffset = (UINT)offsetof(SilkRendererHosieryVertex, uv);
+	input_elements[3].SemanticName = "TEXCOORD";
+	input_elements[3].SemanticIndex = 1u;
+	input_elements[3].Format = DXGI_FORMAT_R32G32B32_FLOAT;
+	input_elements[3].InputSlot = 1u;
+	input_elements[3].AlignedByteOffset = (UINT)offsetof(SilkRendererHosieryVertex, rest_wale);
+	input_elements[4].SemanticName = "TEXCOORD";
+	input_elements[4].SemanticIndex = 2u;
+	input_elements[4].Format = DXGI_FORMAT_R32G32B32_FLOAT;
+	input_elements[4].InputSlot = 1u;
+	input_elements[4].AlignedByteOffset = (UINT)offsetof(SilkRendererHosieryVertex, rest_position);
+	input_elements[5].SemanticName = "TEXCOORD";
+	input_elements[5].SemanticIndex = 3u;
+	input_elements[5].Format = DXGI_FORMAT_R32_FLOAT;
+	input_elements[5].InputSlot = 1u;
+	input_elements[5].AlignedByteOffset = (UINT)offsetof(SilkRendererHosieryVertex, stretch);
+	{
+		UINT index;
+		for (index = 0u; index < 6u; ++index)
+			input_elements[index].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
+	}
+	hresult = ID3D11Device1_CreateInputLayout(
+		renderer->device, input_elements, 6u, vertex_shader_data, vertex_shader_size,
+		&renderer->hosiery_input_layout);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateInputLayout(hosiery)", hresult);
+		goto cleanup;
+	}
+
+	hresult = ID3D11Device1_CreatePixelShader(
+		renderer->device, pixel_shader_data, pixel_shader_size, NULL,
+		&renderer->hosiery_pixel_shader);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreatePixelShader(hosiery)", hresult);
+		goto cleanup;
+	}
+	ZeroMemory(&buffer_description, sizeof(buffer_description));
+	buffer_description.ByteWidth = (UINT)sizeof(SilkRendererHosieryConstants);
+	buffer_description.Usage = D3D11_USAGE_DYNAMIC;
+	buffer_description.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+	buffer_description.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+	hresult = ID3D11Device1_CreateBuffer(
+		renderer->device, &buffer_description, NULL, &renderer->hosiery_constants);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateBuffer(hosiery constants)", hresult);
+		goto cleanup;
+	}
+
+	ZeroMemory(&rasterizer_description, sizeof(rasterizer_description));
+	rasterizer_description.FillMode = D3D11_FILL_SOLID;
+	rasterizer_description.CullMode = D3D11_CULL_FRONT;
+	rasterizer_description.DepthClipEnable = TRUE;
+	hresult = ID3D11Device1_CreateRasterizerState(
+		renderer->device, &rasterizer_description,
+		&renderer->hosiery_backface_rasterizer_state);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateRasterizerState(hosiery back faces)", hresult);
+		goto cleanup;
+	}
+	rasterizer_description.CullMode = D3D11_CULL_BACK;
+	hresult = ID3D11Device1_CreateRasterizerState(
+		renderer->device, &rasterizer_description,
+		&renderer->hosiery_frontface_rasterizer_state);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateRasterizerState(hosiery front faces)", hresult);
+		goto cleanup;
+	}
+
+	ZeroMemory(&blend_description, sizeof(blend_description));
+	target = &blend_description.RenderTarget[0];
+	target->BlendEnable = TRUE;
+	target->SrcBlend = D3D11_BLEND_SRC_ALPHA;
+	target->DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+	target->BlendOp = D3D11_BLEND_OP_ADD;
+	target->SrcBlendAlpha = D3D11_BLEND_ONE;
+	target->DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+	target->BlendOpAlpha = D3D11_BLEND_OP_ADD;
+	target->RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+	hresult = ID3D11Device1_CreateBlendState(
+		renderer->device, &blend_description, &renderer->hosiery_blend_state);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateBlendState(hosiery alpha)", hresult);
+		goto cleanup;
+	}
+
+	ZeroMemory(&depth_description, sizeof(depth_description));
+	depth_description.DepthEnable = TRUE;
+	depth_description.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+	depth_description.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+	depth_description.StencilEnable = FALSE;
+	depth_description.StencilReadMask = D3D11_DEFAULT_STENCIL_READ_MASK;
+	depth_description.StencilWriteMask = D3D11_DEFAULT_STENCIL_WRITE_MASK;
+	depth_description.FrontFace.StencilFailOp = D3D11_STENCIL_OP_KEEP;
+	depth_description.FrontFace.StencilDepthFailOp = D3D11_STENCIL_OP_KEEP;
+	depth_description.FrontFace.StencilPassOp = D3D11_STENCIL_OP_KEEP;
+	depth_description.FrontFace.StencilFunc = D3D11_COMPARISON_ALWAYS;
+	depth_description.BackFace = depth_description.FrontFace;
+	hresult = ID3D11Device1_CreateDepthStencilState(
+		renderer->device, &depth_description, &renderer->hosiery_depth_state);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateDepthStencilState(hosiery no-write)", hresult);
+		goto cleanup;
+	}
+
+	SILK_DEBUG_LOG("Created dedicated black 120D hosiery alpha pipeline with stretch-aware knit shading and per-leg two-sided passes.\\n");
+	success = 1;
+
+cleanup:
+	free(pixel_shader_data);
+	free(vertex_shader_data);
+	return success;
+}
+
+static int silk_renderer_build_edge_shadow_pixels(
+	const SilkGeometryMesh *skirt,
+	uint8_t pixels[SILK_SKIRT_EDGE_SHADOW_PIXEL_COUNT])
+{
+	float edge_height[SILK_SKIRT_EDGE_SHADOW_BIN_COUNT];
+	float edge_radius[SILK_SKIRT_EDGE_SHADOW_BIN_COUNT];
+	const float bins = (float)SILK_SKIRT_EDGE_SHADOW_BIN_COUNT;
+	const float tau = 6.2831853071795864769f;
+	size_t bin;
+	size_t segment;
+
+	if (skirt == NULL || skirt->positions == NULL || pixels == NULL ||
+		skirt->vertex_count < (size_t)SILK_SKIRT_RENDER_COLUMNS + 1u)
+	{
+		silk_debug_report_failure("Build hosiery hem-light edge map from an incomplete skirt", E_INVALIDARG, ERROR_SUCCESS);
+		return 0;
+	}
+	for (bin = 0u; bin < (size_t)SILK_SKIRT_EDGE_SHADOW_BIN_COUNT; ++bin)
+	{
+		edge_height[bin] = FLT_MAX;
+		edge_radius[bin] = 0.0f;
+	}
+	for (segment = 0u; segment < (size_t)SILK_SKIRT_RENDER_COLUMNS; ++segment)
+	{
+		const SilkVec3 first = skirt->positions[segment];
+		const SilkVec3 second = skirt->positions[segment + 1u];
+		const float angle_a = atan2f(first.x, first.z + 0.048f) * bins / tau;
+		float angle_b = atan2f(second.x, second.z + 0.048f) * bins / tau;
+		const float delta_y = second.y - first.y;
+		int column;
+
+		if (!isfinite((double)first.x) || !isfinite((double)first.y) || !isfinite((double)first.z) ||
+			!isfinite((double)second.x) || !isfinite((double)second.y) || !isfinite((double)second.z))
+		{
+			silk_debug_report_failure("Hosiery hem-light edge map finite validation", E_FAIL, ERROR_SUCCESS);
+			return 0;
+		}
+		if (angle_b - angle_a > bins * 0.5f)
+			angle_b -= bins;
+		if (angle_b - angle_a < -bins * 0.5f)
+			angle_b += bins;
+		for (column = (int)ceilf(fminf(angle_a, angle_b) - 0.5f);
+			column <= (int)floorf(fmaxf(angle_a, angle_b) - 0.5f);
+			++column)
+		{
+			const float delta = angle_b - angle_a;
+			const float t = ((float)column + 0.5f - angle_a) /
+				(fabsf(delta) < 1.0e-12f ? 1.0f : delta);
+			int wrapped = column % (int)SILK_SKIRT_EDGE_SHADOW_BIN_COUNT;
+			const float height = first.y + delta_y * t;
+			if (wrapped < 0)
+				wrapped += (int)SILK_SKIRT_EDGE_SHADOW_BIN_COUNT;
+			if (height < edge_height[(size_t)wrapped])
+			{
+				const float x = first.x + (second.x - first.x) * t;
+				const float z = first.z + (second.z - first.z) * t + 0.048f;
+				edge_height[(size_t)wrapped] = height;
+				edge_radius[(size_t)wrapped] = hypotf(x, z);
+			}
+		}
+	}
+	for (bin = 0u; bin < (size_t)SILK_SKIRT_EDGE_SHADOW_BIN_COUNT; ++bin)
+	{
+		const float red = fminf(1.0f, fmaxf(0.0f, (edge_height[bin] - 2.1f) / 1.9f));
+		const float green = fminf(1.0f, fmaxf(0.0f, edge_radius[bin] / 1.95f));
+		pixels[4u * bin] = (uint8_t)(255.0f * red);
+		pixels[4u * bin + 1u] = (uint8_t)(255.0f * green);
+		pixels[4u * bin + 2u] = 0u;
+		pixels[4u * bin + 3u] = 255u;
+	}
+	return 1;
+}
+
+static int silk_renderer_update_edge_shadow(
+	SilkRenderer *renderer,
+	const SilkGeometryMesh *skirt)
+{
+	uint8_t pixels[SILK_SKIRT_EDGE_SHADOW_PIXEL_COUNT];
+	if (renderer == NULL || renderer->context == NULL ||
+		renderer->edge_shadow_texture == NULL ||
+		!silk_renderer_build_edge_shadow_pixels(skirt, pixels))
+		return 0;
+	ID3D11DeviceContext1_UpdateSubresource(
+		renderer->context,
+		(ID3D11Resource *)renderer->edge_shadow_texture,
+		0u,
+		NULL,
+		pixels,
+		SILK_SKIRT_EDGE_SHADOW_BIN_COUNT * 4u,
+		0u);
+	return 1;
+}
+
+static int silk_renderer_create_edge_shadow_resources(
+	SilkRenderer *renderer,
+	const SilkGeometryMesh *skirt)
+{
+	D3D11_TEXTURE2D_DESC texture_description;
+	D3D11_SUBRESOURCE_DATA initial_data;
+	D3D11_SAMPLER_DESC sampler_description;
+	uint8_t pixels[SILK_SKIRT_EDGE_SHADOW_PIXEL_COUNT];
+	HRESULT hresult;
+
+	if (renderer == NULL || renderer->device == NULL || renderer->context == NULL ||
+		!silk_renderer_build_edge_shadow_pixels(skirt, pixels))
+		return 0;
+
+	ZeroMemory(&texture_description, sizeof(texture_description));
+	texture_description.Width = SILK_SKIRT_EDGE_SHADOW_BIN_COUNT;
+	texture_description.Height = 1u;
+	texture_description.MipLevels = 1u;
+	texture_description.ArraySize = 1u;
+	texture_description.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	texture_description.SampleDesc.Count = 1u;
+	texture_description.Usage = D3D11_USAGE_DEFAULT;
+	texture_description.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	ZeroMemory(&initial_data, sizeof(initial_data));
+	initial_data.pSysMem = pixels;
+	initial_data.SysMemPitch = SILK_SKIRT_EDGE_SHADOW_BIN_COUNT * 4u;
+	hresult = ID3D11Device1_CreateTexture2D(
+		renderer->device, &texture_description, &initial_data,
+		&renderer->edge_shadow_texture);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateTexture2D(192x1 hosiery hem light)", hresult);
+		return 0;
+	}
+	hresult = ID3D11Device1_CreateShaderResourceView(
+		renderer->device, (ID3D11Resource *)renderer->edge_shadow_texture,
+		NULL, &renderer->edge_shadow_srv);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateShaderResourceView(hosiery hem light)", hresult);
+		return 0;
+	}
+	ZeroMemory(&sampler_description, sizeof(sampler_description));
+	sampler_description.Filter = D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT;
+	sampler_description.AddressU = D3D11_TEXTURE_ADDRESS_WRAP;
+	sampler_description.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
+	sampler_description.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+	sampler_description.ComparisonFunc = D3D11_COMPARISON_ALWAYS;
+	sampler_description.MinLOD = 0.0f;
+	sampler_description.MaxLOD = 0.0f;
+	hresult = ID3D11Device1_CreateSamplerState(
+		renderer->device, &sampler_description, &renderer->edge_shadow_sampler);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateSamplerState(hosiery hem light)", hresult);
+		return 0;
+	}
+	return 1;
+}
+
 static int silk_renderer_create_device(SilkRenderer *renderer)
 {
 	ID3D11Device *base_device = NULL;
@@ -780,7 +1211,11 @@ int silk_renderer_initialize(
 		goto failure;
 	if (!silk_renderer_create_solid_pipeline(renderer))
 		goto failure;
+	if (!silk_renderer_create_hosiery_pipeline(renderer))
+		goto failure;
 	if (!silk_renderer_create_debug_meshes(renderer, scene))
+		goto failure;
+	if (!silk_renderer_create_edge_shadow_resources(renderer, &scene->skirt_simulation.render_mesh))
 		goto failure;
 
 	renderer->resize_pending = 0;
@@ -860,76 +1295,93 @@ static int silk_renderer_update_one_stocking_mesh(
 	SilkRendererDebugMesh *destination,
 	const SilkStockingMesh *source)
 {
-	SilkRendererDebugVertex *vertices;
-	D3D11_MAPPED_SUBRESOURCE mapped;
+	SilkRendererDebugVertex *positions;
+	SilkRendererHosieryVertex *attributes;
+	D3D11_MAPPED_SUBRESOURCE mapped_positions;
+	D3D11_MAPPED_SUBRESOURCE mapped_attributes;
 	size_t vertex_index;
 	HRESULT hresult;
 
-	if (renderer == NULL ||
-		destination == NULL ||
-		source == NULL ||
-		renderer->context == NULL ||
-		destination->vertex_buffer == NULL ||
+	if (renderer == NULL || destination == NULL || source == NULL ||
+		renderer->context == NULL || destination->vertex_buffer == NULL ||
+		destination->hosiery_vertex_buffer == NULL ||
 		destination->dynamic_vertex_buffer != 1 ||
 		destination->vertex_count != source->vertex_count ||
-		source->positions == NULL ||
-		source->normals == NULL)
+		source->positions == NULL || source->normals == NULL ||
+		source->rest_positions == NULL || source->rest_wale == NULL ||
+		source->uvs == NULL || source->stretch == NULL)
 	{
-		silk_debug_report_failure("dynamic stocking vertex stream state", E_INVALIDARG, ERROR_SUCCESS);
+		silk_debug_report_failure("dynamic stocking vertex/attribute stream state", E_INVALIDARG, ERROR_SUCCESS);
 		return 0;
 	}
-
 	for (vertex_index = 0u; vertex_index < source->vertex_count; ++vertex_index)
 	{
 		const SilkVec3 position = source->positions[vertex_index];
 		const SilkVec3 normal = source->normals[vertex_index];
-
-		if (!isfinite((double)position.x) ||
-			!isfinite((double)position.y) ||
-			!isfinite((double)position.z) ||
-			!isfinite((double)normal.x) ||
-			!isfinite((double)normal.y) ||
-			!isfinite((double)normal.z))
+		const SilkVec3 rest_position = source->rest_positions[vertex_index];
+		const SilkVec3 rest_wale = source->rest_wale[vertex_index];
+		const float u = source->uvs[2u * vertex_index];
+		const float v = source->uvs[2u * vertex_index + 1u];
+		const float stretch = source->stretch[vertex_index];
+		if (!isfinite((double)position.x) || !isfinite((double)position.y) || !isfinite((double)position.z) ||
+			!isfinite((double)normal.x) || !isfinite((double)normal.y) || !isfinite((double)normal.z) ||
+			!isfinite((double)rest_position.x) || !isfinite((double)rest_position.y) || !isfinite((double)rest_position.z) ||
+			!isfinite((double)rest_wale.x) || !isfinite((double)rest_wale.y) || !isfinite((double)rest_wale.z) ||
+			!isfinite((double)u) || !isfinite((double)v) || !isfinite((double)stretch))
 		{
-			silk_debug_report_failure("dynamic stocking vertex finite validation", E_FAIL, ERROR_SUCCESS);
+			silk_debug_report_failure("dynamic stocking/hosiery attribute finite validation", E_FAIL, ERROR_SUCCESS);
 			return 0;
 		}
 	}
 
-	ZeroMemory(&mapped, sizeof(mapped));
+	ZeroMemory(&mapped_positions, sizeof(mapped_positions));
 	hresult = ID3D11DeviceContext1_Map(
-		renderer->context,
-		(ID3D11Resource *)destination->vertex_buffer,
-		0u,
-		D3D11_MAP_WRITE_DISCARD,
-		0u,
-		&mapped);
+		renderer->context, (ID3D11Resource *)destination->vertex_buffer,
+		0u, D3D11_MAP_WRITE_DISCARD, 0u, &mapped_positions);
 	if (FAILED(hresult))
 	{
-		silk_renderer_report_failure(renderer, "Map(dynamic stocking vertex buffer)", hresult);
+		silk_renderer_report_failure(renderer, "Map(dynamic stocking position/normal buffer)", hresult);
 		return 0;
 	}
-	if (mapped.pData == NULL)
+	if (mapped_positions.pData == NULL)
 	{
-		ID3D11DeviceContext1_Unmap(
-			renderer->context,
-			(ID3D11Resource *)destination->vertex_buffer,
-			0u);
-		silk_debug_report_failure("Map(dynamic stocking vertex buffer) returned null data", E_FAIL, ERROR_SUCCESS);
+		ID3D11DeviceContext1_Unmap(renderer->context, (ID3D11Resource *)destination->vertex_buffer, 0u);
+		silk_debug_report_failure("Map(dynamic stocking position/normal buffer) returned null", E_FAIL, ERROR_SUCCESS);
 		return 0;
 	}
 
-	vertices = (SilkRendererDebugVertex *)mapped.pData;
+	ZeroMemory(&mapped_attributes, sizeof(mapped_attributes));
+	hresult = ID3D11DeviceContext1_Map(
+		renderer->context, (ID3D11Resource *)destination->hosiery_vertex_buffer,
+		0u, D3D11_MAP_WRITE_DISCARD, 0u, &mapped_attributes);
+	if (FAILED(hresult))
+	{
+		ID3D11DeviceContext1_Unmap(renderer->context, (ID3D11Resource *)destination->vertex_buffer, 0u);
+		silk_renderer_report_failure(renderer, "Map(dynamic hosiery attribute buffer)", hresult);
+		return 0;
+	}
+	if (mapped_attributes.pData == NULL)
+	{
+		ID3D11DeviceContext1_Unmap(renderer->context, (ID3D11Resource *)destination->hosiery_vertex_buffer, 0u);
+		ID3D11DeviceContext1_Unmap(renderer->context, (ID3D11Resource *)destination->vertex_buffer, 0u);
+		silk_debug_report_failure("Map(dynamic hosiery attribute buffer) returned null", E_FAIL, ERROR_SUCCESS);
+		return 0;
+	}
+
+	positions = (SilkRendererDebugVertex *)mapped_positions.pData;
+	attributes = (SilkRendererHosieryVertex *)mapped_attributes.pData;
 	for (vertex_index = 0u; vertex_index < source->vertex_count; ++vertex_index)
 	{
-		vertices[vertex_index].position = source->positions[vertex_index];
-		vertices[vertex_index].normal = source->normals[vertex_index];
+		positions[vertex_index].position = source->positions[vertex_index];
+		positions[vertex_index].normal = source->normals[vertex_index];
+		attributes[vertex_index].uv[0] = source->uvs[2u * vertex_index];
+		attributes[vertex_index].uv[1] = source->uvs[2u * vertex_index + 1u];
+		attributes[vertex_index].rest_wale = source->rest_wale[vertex_index];
+		attributes[vertex_index].rest_position = source->rest_positions[vertex_index];
+		attributes[vertex_index].stretch = source->stretch[vertex_index];
 	}
-
-	ID3D11DeviceContext1_Unmap(
-		renderer->context,
-		(ID3D11Resource *)destination->vertex_buffer,
-		0u);
+	ID3D11DeviceContext1_Unmap(renderer->context, (ID3D11Resource *)destination->hosiery_vertex_buffer, 0u);
+	ID3D11DeviceContext1_Unmap(renderer->context, (ID3D11Resource *)destination->vertex_buffer, 0u);
 	return 1;
 }
 
@@ -1039,12 +1491,14 @@ int silk_renderer_update_skirt_meshes(
 			E_INVALIDARG, ERROR_SUCCESS);
 		return 0;
 	}
-	return silk_renderer_update_one_geometry_mesh(renderer,
+	if (!silk_renderer_update_one_geometry_mesh(renderer,
 			&renderer->debug_meshes[SILK_RENDERER_DEBUG_SKIRT_OUTER_INDEX],
-			&scene->skirt_simulation.render_mesh) &&
-		silk_renderer_update_one_geometry_mesh(renderer,
+			&scene->skirt_simulation.render_mesh) ||
+		!silk_renderer_update_one_geometry_mesh(renderer,
 			&renderer->debug_meshes[SILK_RENDERER_DEBUG_SKIRT_HEM_INDEX],
-			&scene->skirt_simulation.hem_facing_mesh);
+			&scene->skirt_simulation.hem_facing_mesh))
+		return 0;
+	return silk_renderer_update_edge_shadow(renderer, &scene->skirt_simulation.render_mesh);
 }
 
 int silk_renderer_draw_frame(SilkRenderer *renderer, const SilkCamera *camera)
@@ -1052,21 +1506,28 @@ int silk_renderer_draw_frame(SilkRenderer *renderer, const SilkCamera *camera)
 	const FLOAT clear_color[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 	const UINT vertex_stride = (UINT)sizeof(SilkRendererDebugVertex);
 	const UINT vertex_offset = 0u;
+	const UINT hosiery_strides[2] = {
+		(UINT)sizeof(SilkRendererDebugVertex),
+		(UINT)sizeof(SilkRendererHosieryVertex)
+	};
+	const UINT hosiery_offsets[2] = {0u, 0u};
 	D3D11_VIEWPORT viewport;
 	SilkRendererDebugConstants constants;
+	SilkRendererHosieryConstants hosiery_constants;
 	UINT mesh_index;
 	HRESULT hresult;
 
-	if (renderer == NULL ||
-		camera == NULL ||
-		!renderer->initialized ||
-		renderer->render_target_view == NULL ||
-		renderer->depth_stencil_view == NULL ||
-		renderer->solid_blend_state == NULL ||
-		renderer->solid_vertex_shader == NULL ||
-		renderer->solid_pixel_shader == NULL ||
-		renderer->solid_input_layout == NULL ||
-		renderer->solid_constants == NULL)
+	if (renderer == NULL || camera == NULL || !renderer->initialized ||
+		renderer->render_target_view == NULL || renderer->depth_stencil_view == NULL ||
+		renderer->solid_blend_state == NULL || renderer->solid_vertex_shader == NULL ||
+		renderer->solid_pixel_shader == NULL || renderer->solid_input_layout == NULL ||
+		renderer->solid_constants == NULL ||
+		renderer->hosiery_vertex_shader == NULL || renderer->hosiery_pixel_shader == NULL ||
+		renderer->hosiery_input_layout == NULL || renderer->hosiery_constants == NULL ||
+		renderer->hosiery_blend_state == NULL || renderer->hosiery_depth_state == NULL ||
+		renderer->hosiery_backface_rasterizer_state == NULL ||
+		renderer->hosiery_frontface_rasterizer_state == NULL ||
+		renderer->edge_shadow_srv == NULL || renderer->edge_shadow_sampler == NULL)
 	{
 		silk_debug_report_failure("silk_renderer_draw_frame state", E_FAIL, ERROR_SUCCESS);
 		return 0;
@@ -1078,21 +1539,31 @@ int silk_renderer_draw_frame(SilkRenderer *renderer, const SilkCamera *camera)
 	viewport.MinDepth = 0.0f;
 	viewport.MaxDepth = 1.0f;
 	if (!silk_camera_build_orthographic_mvp(
-			camera,
-			(float)renderer->width / (float)renderer->height,
-			SILK_CAMERA_RENDER_NEAR_PLANE,
-			SILK_CAMERA_RENDER_FAR_PLANE,
+			camera, (float)renderer->width / (float)renderer->height,
+			SILK_CAMERA_RENDER_NEAR_PLANE, SILK_CAMERA_RENDER_FAR_PLANE,
 			constants.mvp))
 	{
 		silk_debug_report_failure("Build orthographic camera MVP", E_INVALIDARG, ERROR_SUCCESS);
 		return 0;
 	}
+	ZeroMemory(&hosiery_constants, sizeof(hosiery_constants));
+	memcpy(hosiery_constants.mvp, constants.mvp, sizeof(hosiery_constants.mvp));
+	hosiery_constants.view_direction[0] = -camera->forward.x;
+	hosiery_constants.view_direction[1] = -camera->forward.y;
+	hosiery_constants.view_direction[2] = -camera->forward.z;
+	hosiery_constants.view_direction[3] = 0.0f;
+	hosiery_constants.key_light_direction[0] = -0.72f;
+	hosiery_constants.key_light_direction[1] = 0.64f;
+	hosiery_constants.key_light_direction[2] = 0.91f;
+	hosiery_constants.key_light_direction[3] = 0.0f;
+	hosiery_constants.edge_light_direction[0] = 0.81f;
+	hosiery_constants.edge_light_direction[1] = 0.34f;
+	hosiery_constants.edge_light_direction[2] = -0.91f;
+	hosiery_constants.edge_light_direction[3] = 0.0f;
+	hosiery_constants.phase[0] = 0.0f;
 
-	ID3D11DeviceContext1_OMSetRenderTargets(
-		renderer->context,
-		1u,
-		&renderer->render_target_view,
-		renderer->depth_stencil_view);
+	ID3D11DeviceContext1_OMSetRenderTargets(renderer->context, 1u,
+		&renderer->render_target_view, renderer->depth_stencil_view);
 	ID3D11DeviceContext1_RSSetViewports(renderer->context, 1u, &viewport);
 	ID3D11DeviceContext1_RSSetState(renderer->context, renderer->solid_rasterizer_state);
 	ID3D11DeviceContext1_OMSetDepthStencilState(renderer->context, renderer->solid_depth_state, 0u);
@@ -1103,63 +1574,128 @@ int silk_renderer_draw_frame(SilkRenderer *renderer, const SilkCamera *camera)
 	ID3D11DeviceContext1_PSSetShader(renderer->context, renderer->solid_pixel_shader, NULL, 0u);
 	ID3D11DeviceContext1_ClearRenderTargetView(renderer->context, renderer->render_target_view, clear_color);
 	ID3D11DeviceContext1_ClearDepthStencilView(
-		renderer->context,
-		renderer->depth_stencil_view,
-		D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL,
-		1.0f,
-		0u);
+		renderer->context, renderer->depth_stencil_view,
+		D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0u);
 
+	/* Keep the white diagnostic background and draw all non-hosiery depth owners first. */
 	for (mesh_index = 0u; mesh_index < SILK_RENDERER_DEBUG_MESH_COUNT; ++mesh_index)
 	{
 		const SilkRendererDebugMesh *mesh = &renderer->debug_meshes[mesh_index];
 		ID3D11Buffer *constant_buffers[1];
 		ID3D11Buffer *vertex_buffers[1];
 		D3D11_MAPPED_SUBRESOURCE mapped;
-		UINT index_count;
-
+		if (mesh_index == SILK_RENDERER_DEBUG_STOCKING_LEFT_INDEX ||
+			mesh_index == SILK_RENDERER_DEBUG_STOCKING_RIGHT_INDEX)
+			continue;
 		if (mesh->vertex_buffer == NULL || mesh->index_buffer == NULL || mesh->index_count == 0u)
 		{
 			silk_debug_report_failure("solid diagnostic mesh resources", E_FAIL, ERROR_SUCCESS);
 			return 0;
 		}
-
 		memcpy(constants.tint, mesh->tint, sizeof(constants.tint));
 		hresult = ID3D11DeviceContext1_Map(
-			renderer->context,
-			(ID3D11Resource *)renderer->solid_constants,
-			0u,
-			D3D11_MAP_WRITE_DISCARD,
-			0u,
-			&mapped);
+			renderer->context, (ID3D11Resource *)renderer->solid_constants,
+			0u, D3D11_MAP_WRITE_DISCARD, 0u, &mapped);
 		if (FAILED(hresult))
 		{
 			silk_renderer_report_failure(renderer, "Map(solid diagnostic constants)", hresult);
 			return 0;
 		}
+		if (mapped.pData == NULL)
+		{
+			ID3D11DeviceContext1_Unmap(renderer->context, (ID3D11Resource *)renderer->solid_constants, 0u);
+			silk_debug_report_failure("Map(solid diagnostic constants) returned null", E_FAIL, ERROR_SUCCESS);
+			return 0;
+		}
 		memcpy(mapped.pData, &constants, sizeof(constants));
-		ID3D11DeviceContext1_Unmap(
-			renderer->context,
-			(ID3D11Resource *)renderer->solid_constants,
-			0u);
+		ID3D11DeviceContext1_Unmap(renderer->context, (ID3D11Resource *)renderer->solid_constants, 0u);
 
 		constant_buffers[0] = renderer->solid_constants;
 		vertex_buffers[0] = mesh->vertex_buffer;
 		ID3D11DeviceContext1_VSSetConstantBuffers(renderer->context, 0u, 1u, constant_buffers);
 		ID3D11DeviceContext1_PSSetConstantBuffers(renderer->context, 0u, 1u, constant_buffers);
 		ID3D11DeviceContext1_IASetVertexBuffers(
-			renderer->context,
-			0u,
-			1u,
-			vertex_buffers,
-			&vertex_stride,
-			&vertex_offset);
+			renderer->context, 0u, 1u, vertex_buffers, &vertex_stride, &vertex_offset);
 		ID3D11DeviceContext1_IASetIndexBuffer(
-			renderer->context,
-			mesh->index_buffer,
-			DXGI_FORMAT_R32_UINT,
-			0u);
-		index_count = mesh->index_count;
-		ID3D11DeviceContext1_DrawIndexed(renderer->context, index_count, 0u, 0);
+			renderer->context, mesh->index_buffer, DXGI_FORMAT_R32_UINT, 0u);
+		ID3D11DeviceContext1_DrawIndexed(renderer->context, mesh->index_count, 0u, 0);
+	}
+
+	{
+		D3D11_MAPPED_SUBRESOURCE mapped;
+		ID3D11Buffer *constant_buffers[1] = {renderer->hosiery_constants};
+		ID3D11ShaderResourceView *resources[1] = {renderer->edge_shadow_srv};
+		ID3D11SamplerState *samplers[1] = {renderer->edge_shadow_sampler};
+		const UINT left_far = SILK_RENDERER_DEBUG_STOCKING_LEFT_INDEX;
+		const UINT right_far = SILK_RENDERER_DEBUG_STOCKING_RIGHT_INDEX;
+		UINT ordered_legs[2];
+		float yaw = atan2f(-camera->forward.x, -camera->forward.z);
+		UINT leg_order;
+
+		hresult = ID3D11DeviceContext1_Map(
+			renderer->context, (ID3D11Resource *)renderer->hosiery_constants,
+			0u, D3D11_MAP_WRITE_DISCARD, 0u, &mapped);
+		if (FAILED(hresult))
+		{
+			silk_renderer_report_failure(renderer, "Map(hosiery constants)", hresult);
+			return 0;
+		}
+		if (mapped.pData == NULL)
+		{
+			ID3D11DeviceContext1_Unmap(renderer->context, (ID3D11Resource *)renderer->hosiery_constants, 0u);
+			silk_debug_report_failure("Map(hosiery constants) returned null", E_FAIL, ERROR_SUCCESS);
+			return 0;
+		}
+		memcpy(mapped.pData, &hosiery_constants, sizeof(hosiery_constants));
+		ID3D11DeviceContext1_Unmap(renderer->context, (ID3D11Resource *)renderer->hosiery_constants, 0u);
+
+		if (0.78f * sinf(yaw) + 0.10f * cosf(yaw) > 0.0f)
+		{
+			ordered_legs[0] = left_far;
+			ordered_legs[1] = right_far;
+		}
+		else
+		{
+			ordered_legs[0] = right_far;
+			ordered_legs[1] = left_far;
+		}
+
+		ID3D11DeviceContext1_IASetInputLayout(renderer->context, renderer->hosiery_input_layout);
+		ID3D11DeviceContext1_VSSetShader(renderer->context, renderer->hosiery_vertex_shader, NULL, 0u);
+		ID3D11DeviceContext1_PSSetShader(renderer->context, renderer->hosiery_pixel_shader, NULL, 0u);
+		ID3D11DeviceContext1_VSSetConstantBuffers(renderer->context, 0u, 1u, constant_buffers);
+		ID3D11DeviceContext1_PSSetConstantBuffers(renderer->context, 0u, 1u, constant_buffers);
+		ID3D11DeviceContext1_PSSetShaderResources(renderer->context, 0u, 1u, resources);
+		ID3D11DeviceContext1_PSSetSamplers(renderer->context, 0u, 1u, samplers);
+		ID3D11DeviceContext1_OMSetBlendState(renderer->context, renderer->hosiery_blend_state, NULL, 0xffffffffu);
+		ID3D11DeviceContext1_OMSetDepthStencilState(renderer->context, renderer->hosiery_depth_state, 0u);
+
+		for (leg_order = 0u; leg_order < 2u; ++leg_order)
+		{
+			const SilkRendererDebugMesh *mesh = &renderer->debug_meshes[ordered_legs[leg_order]];
+			ID3D11Buffer *vertex_buffers[2];
+			if (mesh->vertex_buffer == NULL || mesh->hosiery_vertex_buffer == NULL ||
+				mesh->index_buffer == NULL || mesh->index_count == 0u)
+			{
+				silk_debug_report_failure("hosiery mesh resource streams", E_FAIL, ERROR_SUCCESS);
+				return 0;
+			}
+			vertex_buffers[0] = mesh->vertex_buffer;
+			vertex_buffers[1] = mesh->hosiery_vertex_buffer;
+			ID3D11DeviceContext1_IASetVertexBuffers(
+				renderer->context, 0u, 2u, vertex_buffers, hosiery_strides, hosiery_offsets);
+			ID3D11DeviceContext1_IASetIndexBuffer(
+				renderer->context, mesh->index_buffer, DXGI_FORMAT_R32_UINT, 0u);
+
+			ID3D11DeviceContext1_RSSetState(renderer->context, renderer->hosiery_backface_rasterizer_state);
+			ID3D11DeviceContext1_DrawIndexed(renderer->context, mesh->index_count, 0u, 0);
+			ID3D11DeviceContext1_RSSetState(renderer->context, renderer->hosiery_frontface_rasterizer_state);
+			ID3D11DeviceContext1_DrawIndexed(renderer->context, mesh->index_count, 0u, 0);
+		}
+		{
+			ID3D11ShaderResourceView *null_resources[1] = {NULL};
+			ID3D11DeviceContext1_PSSetShaderResources(renderer->context, 0u, 1u, null_resources);
+		}
 	}
 
 	hresult = IDXGISwapChain1_Present(renderer->swap_chain, 1u, 0u);
@@ -1168,7 +1704,6 @@ int silk_renderer_draw_frame(SilkRenderer *renderer, const SilkCamera *camera)
 		silk_renderer_report_failure(renderer, "IDXGISwapChain1::Present", hresult);
 		return 0;
 	}
-
 	return 1;
 }
 
@@ -1178,12 +1713,35 @@ void silk_renderer_destroy(SilkRenderer *renderer)
 
 	if (renderer == NULL)
 		return;
-
 	if (renderer->context != NULL)
 		ID3D11DeviceContext1_ClearState(renderer->context);
 
 	for (mesh_index = 0u; mesh_index < SILK_RENDERER_DEBUG_MESH_COUNT; ++mesh_index)
 		silk_renderer_debug_mesh_destroy(&renderer->debug_meshes[mesh_index]);
+
+	if (renderer->edge_shadow_sampler != NULL)
+		ID3D11SamplerState_Release(renderer->edge_shadow_sampler);
+	if (renderer->edge_shadow_srv != NULL)
+		ID3D11ShaderResourceView_Release(renderer->edge_shadow_srv);
+	if (renderer->edge_shadow_texture != NULL)
+		ID3D11Texture2D_Release(renderer->edge_shadow_texture);
+
+	if (renderer->hosiery_depth_state != NULL)
+		ID3D11DepthStencilState_Release(renderer->hosiery_depth_state);
+	if (renderer->hosiery_blend_state != NULL)
+		ID3D11BlendState_Release(renderer->hosiery_blend_state);
+	if (renderer->hosiery_frontface_rasterizer_state != NULL)
+		ID3D11RasterizerState_Release(renderer->hosiery_frontface_rasterizer_state);
+	if (renderer->hosiery_backface_rasterizer_state != NULL)
+		ID3D11RasterizerState_Release(renderer->hosiery_backface_rasterizer_state);
+	if (renderer->hosiery_constants != NULL)
+		ID3D11Buffer_Release(renderer->hosiery_constants);
+	if (renderer->hosiery_input_layout != NULL)
+		ID3D11InputLayout_Release(renderer->hosiery_input_layout);
+	if (renderer->hosiery_pixel_shader != NULL)
+		ID3D11PixelShader_Release(renderer->hosiery_pixel_shader);
+	if (renderer->hosiery_vertex_shader != NULL)
+		ID3D11VertexShader_Release(renderer->hosiery_vertex_shader);
 
 	if (renderer->solid_depth_state != NULL)
 		ID3D11DepthStencilState_Release(renderer->solid_depth_state);
@@ -1211,6 +1769,5 @@ void silk_renderer_destroy(SilkRenderer *renderer)
 		ID3D11DeviceContext1_Release(renderer->context);
 	if (renderer->device != NULL)
 		ID3D11Device1_Release(renderer->device);
-
 	ZeroMemory(renderer, sizeof(*renderer));
 }
