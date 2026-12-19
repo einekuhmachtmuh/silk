@@ -44,6 +44,56 @@ static int silk_win32_begin_left_button_press(
 	return 1;
 }
 
+static void silk_win32_end_stocking_interaction(
+	HWND window,
+	SilkApp *app,
+	int release_capture,
+	int preserve_for_settling)
+{
+	SilkStockingDrag *drag;
+
+	if (app == NULL)
+		return;
+
+	if (app->left_button_state == SILK_LEFT_BUTTON_STATE_STOCKING_DRAG)
+		app->left_button_state = SILK_LEFT_BUTTON_STATE_NONE;
+	drag = &app->stocking_interaction.drag;
+	if (preserve_for_settling && drag->initialized == 1)
+	{
+		if (drag->held == 1)
+		{
+			SILK_DEBUG_LOG(
+				"stocking drag released: raw_delta=%.7g tension=%.7g target=(%.7g,%.7g,%.7g); CPU patch retained for release settling.\n",
+				(double)drag->raw_delta_length,
+				(double)drag->raw_tension,
+				(double)drag->target_body_local.x,
+				(double)drag->target_body_local.y,
+				(double)drag->target_body_local.z);
+			if (!silk_stocking_end_drag(drag))
+				silk_debug_report_failure("silk_stocking_end_drag(pointer release)", E_FAIL, ERROR_SUCCESS);
+		}
+		SetCursor(LoadCursorW(NULL, IDC_ARROW));
+	}
+	else
+	{
+		silk_stocking_destroy_patch(&app->stocking_interaction.leg_patch);
+		silk_stocking_destroy_rise_patch(&app->stocking_interaction.rise_patch);
+		ZeroMemory(&app->stocking_interaction, sizeof(app->stocking_interaction));
+		SetCursor(LoadCursorW(NULL, IDC_ARROW));
+	}
+
+	if (release_capture && window != NULL && GetCapture() == window)
+		ReleaseCapture();
+}
+
+static int silk_win32_stocking_drag_is_held(const SilkApp *app)
+{
+	return app != NULL &&
+		app->stocking_interaction.kind != SILK_STOCKING_INTERACTION_NONE &&
+		app->stocking_interaction.drag.initialized == 1 &&
+		app->stocking_interaction.drag.held == 1;
+}
+
 /*
  * End a left-button gesture exactly as WM_LBUTTONUP would. The NONE case is
  * deliberately a no-op so an unrelated left-up cannot terminate right PAN.
@@ -94,48 +144,6 @@ static void silk_win32_end_right_button_press(
 		ReleaseCapture();
 }
 
-static void silk_win32_end_stocking_interaction(
-	HWND window,
-	SilkApp *app,
-	int release_capture,
-	int preserve_for_settling)
-{
-	SilkStockingDrag *drag;
-
-	if (app == NULL)
-		return;
-
-	if (app->left_button_state == SILK_LEFT_BUTTON_STATE_STOCKING_DRAG)
-		app->left_button_state = SILK_LEFT_BUTTON_STATE_NONE;
-	drag = &app->stocking_interaction.drag;
-	if (preserve_for_settling && drag->initialized == 1)
-	{
-		if (drag->held == 1)
-		{
-			SILK_DEBUG_LOG(
-				"stocking drag released: raw_delta=%.7g tension=%.7g target=(%.7g,%.7g,%.7g); CPU patch retained for release settling.\n",
-				(double)drag->raw_delta_length,
-				(double)drag->raw_tension,
-				(double)drag->target_body_local.x,
-				(double)drag->target_body_local.y,
-				(double)drag->target_body_local.z);
-			if (!silk_stocking_end_drag(drag))
-				silk_debug_report_failure("silk_stocking_end_drag(pointer release)", E_FAIL, ERROR_SUCCESS);
-		}
-		SetCursor(LoadCursorW(NULL, IDC_ARROW));
-	}
-	else
-	{
-		silk_stocking_destroy_patch(&app->stocking_interaction.leg_patch);
-		silk_stocking_destroy_rise_patch(&app->stocking_interaction.rise_patch);
-		ZeroMemory(&app->stocking_interaction, sizeof(app->stocking_interaction));
-		SetCursor(LoadCursorW(NULL, IDC_ARROW));
-	}
-
-	if (release_capture && window != NULL && GetCapture() == window)
-		ReleaseCapture();
-}
-
 void silk_win32_cancel_pointer_interaction(HWND window, SilkApp *app)
 {
 	if (app == NULL)
@@ -157,14 +165,6 @@ void silk_win32_cancel_pointer_interaction(HWND window, SilkApp *app)
 
 	if (window != NULL && GetCapture() == window)
 		ReleaseCapture();
-}
-
-static int silk_win32_stocking_drag_is_held(const SilkApp *app)
-{
-	return app != NULL &&
-		app->stocking_interaction.kind != SILK_STOCKING_INTERACTION_NONE &&
-		app->stocking_interaction.drag.initialized == 1 &&
-		app->stocking_interaction.drag.held == 1;
 }
 
 /*
