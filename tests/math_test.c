@@ -5995,7 +5995,7 @@ static int silk_test_stocking_cpu_collision_regressions(SilkSceneGeometry *scene
 
 	/*
 	 * If both current and previous radial directions are degenerate, the
-	 * implementation uses the deterministic -peer-side fallback (bin 64).
+	 * implementation uses the deterministic -peer-side fallback (bin 32).
 	 */
 	SILK_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
 		&patch, &meshes[0], NULL, NULL, 0));
@@ -6014,11 +6014,11 @@ static int silk_test_stocking_cpu_collision_regressions(SilkSceneGeometry *scene
 	/* Isolate each of the five source face samples and verify its participants. */
 	{
 		static const float sample_positions[5][4][2] = {
-			{{3.0f, 0.0f}, {-3.0f, 0.0f}, {0.0f, 10.0f}, {0.0f, -10.0f}},
-			{{3.0f, 0.0f}, {0.0f, 10.0f}, {-3.0f, 0.0f}, {0.0f, -10.0f}},
-			{{3.0f, 0.0f}, {0.0f, 10.0f}, {0.0f, -10.0f}, {-3.0f, 0.0f}},
-			{{3.0f, 0.0f}, {0.0f, 3.0f}, {0.0f, 10.0f}, {-3.0f, -3.0f}},
-			{{3.0f, 0.0f}, {0.0f, 10.0f}, {0.0f, 3.0f}, {-3.0f, -3.0f}}
+			{{3.0f, 0.0f}, {-3.0f, 0.0f}, {10.0f, 10.0f}, {10.0f, -10.0f}},
+			{{3.0f, 0.0f}, {10.0f, 10.0f}, {-3.0f, 0.0f}, {10.0f, -10.0f}},
+			{{3.0f, 0.0f}, {10.0f, 10.0f}, {10.0f, -10.0f}, {-3.0f, 0.0f}},
+			{{3.0f, 0.0f}, {0.0f, 3.0f}, {10.0f, 10.0f}, {-3.0f, -3.0f}},
+			{{3.0f, 0.0f}, {10.0f, 10.0f}, {0.0f, 3.0f}, {-3.0f, -3.0f}}
 		};
 		static const unsigned char participants[5][4] = {
 			{1u, 1u, 0u, 0u},
