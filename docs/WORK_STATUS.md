@@ -134,3 +134,31 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - 已完成 source diff／WndProc dispatch／release lifecycle／分類對照與文件一致性檢查。
 - 已新增 regression source，但尚未在本輪執行目標 MSYS2 UCRT64 Debug／Release build、`make test`、package／PE audit 或 Windows D3D11.1 實機測試。現存 `tests/compile.log`／`tests/debug.log` 不涵蓋 commit `073b02c9`；未修改兩份人工 log，也不宣稱新測試 PASS。
 - 實機仍須驗證：絲襪 press＋cross-region move；裙面 press 不觸發 solver／orbit；body／skin 等 OTHER press 啟動 orbit；背景 press orbit；settling hosiery press consumes；各 owner 在 client 外 mouse-up 與 focus/capture loss 時均清零；右鍵 PAN 不被無關 left-up 終止。
+
+
+## 2026-12-20 release-settling immediate re-grab 修正
+
+### 根因與函式追蹤
+- native-d3d11-dev 的 WM_LBUTTONUP 呼叫 silk_win32_end_stocking_interaction()，將 drag.held 設為 0，但保留 interaction／patch，讓 solver 繼續回彈。
+- silk_main_fixed_substep() 將 released patch 繼續送入 silk_stocking_step_cpu_reference()；該 solver 在 age_seconds > 0.98 時才呼叫 silk_stocking_park_cpu_patch() 恢復 mesh 並銷毀 patch。
+- 舊 WM_LBUTTONDOWN 對 settling-time STOCKING hit 直接 return，這是 2–3 秒內不能 re-grab 的直接 gate；不是 ray picker miss，也不是 camera move 分派本身錯誤。
+- native-d3d11-foundation 的 WM_LBUTTONDOWN 會在新 hit 前呼叫 silk_stitch_end_patch()，並清除 drag_enabled／drag_index 等舊 input state；silk_stitch_end_patch() 本身只清空 stitch weights／active flag，不等同 HTML 的 mesh reset。
+- 原始 silk.html 的 beginGrab() 先取得 contact、triangle、barycentric、UV，再呼叫 parkPatch()，最後用保存的 hit 建立新 patch。Native 新實作依此順序，不從 foundation 大段複製程式。
+
+### 本輪修改
+- src/stocking.h／src/stocking.c 新增 silk_stocking_park_released_patch()：僅接受一個初始化且已 released 的 ordinary／rise patch；驗證兩側 mesh owner、patch topology、drag state 及 rise copy mask，通過後呼叫既有 park path。驗證失敗不改動原 interaction。
+- src/win32_app.c：settling 時若當次 nearest hit 是 STOCKING，先 park 舊 patch，再清空舊 SilkStockingInteraction，並使用該次捕捉的 pick 建立新 patch／drag；沒有第二次 ray query。其他區域不 park 舊 patch。
+- src/app.h／src/main.c：新增 stocking_render_upload_pending；main loop 在 solver update 或 pending park upload 時同步 stocking vertex buffers，成功才清除 pending，避免 WndProc 即時恢復 CPU mesh 後 GPU 仍停在前一姿態。
+- tests/math_test.c 新增 ordinary 與 cross-chart rise 的 park/replacement fixture，涵蓋 held 狀態拒絕、rest positions／normals／stretch／bounds 復原及 interaction destroy。
+- docs/IMPLEMENT_DETAIL.md、docs/IMPLEMENT_PLAN.md、docs/SILK_REF.md 同步更新；docs/LAST_WORK_REPORT.md 本次重寫。
+
+### 影響範圍
+- 改動僅涉及 stocking patch lifecycle、Win32 left-button dispatch、stocking renderer upload trigger 及對應文件／math regression。
+- 未改動 ray／triangle picker、camera quaternion/orbit/pan/zoom、mouse-move owner dispatch、right-button PAN、skirt solver/contact equations、CPU jobs scheduling、renderer resource formats 或 shaders。
+- Immediate re-grab 會在新 click 時將舊 patch 影響的 chart(s) 整體恢復 rest；這是原始 HTML parkPatch() 語意。它不是平滑的雙 patch state transfer，也不保留舊 patch 剩餘速度。
+- BACKGROUND／OTHER click during settling continues camera orbit while old solver patch remains; SKIRT／INVALID continues consumed.
+
+### 驗證
+- **先前已要求的驗證全部 PASS（依使用者本次明確確認）**；本輪未讀取 tests/debug.log／tests/compile.log，也未修改兩份人工 log。
+- 本輪新加的 park API、Win32 replacement path、pending GPU upload 與 regression source 是在該確認之後提交；本輪未執行最新 source 的 UCRT64 Debug／Release build、make test、package／PE audit 或 Windows D3D11.1 實機 re-grab，因此不可把先前 PASS 延伸宣稱為本輪新程式 PASS。
+- Source review 已完成：park 前 validation 不改寫 owner；ordinary 只 park 所屬 chart；rise 依 copy mask 同步 park 所有 charts；failed setup 留下 consumed owner；成功 upload 才清 pending。
