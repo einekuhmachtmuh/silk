@@ -60,10 +60,10 @@ $(BUILD_DIR)/$(TARGET): $(OBJECTS) | $(BUILD_DIR)
 	$(CC) $(LDFLAGS) -o $@ $(OBJECTS) $(LDLIBS)
 
 $(TEST_TARGET): $(TEST_SOURCES) $(TEST_HEADERS) | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc $(TEST_CFLAGS) -o $@ $(TEST_SOURCES) -lm
+	$(CC) $(CPPFLAGS) -Isrc $(TEST_CFLAGS) -o $@ $(TEST_SOURCES) -lkernel32 -lm
 
 $(JOBS_TEST_TARGET): tests/jobs_test.c src/jobs.c src/jobs.h | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) -Isrc $(TEST_CFLAGS) -o $@ tests/jobs_test.c src/jobs.c
+	$(CC) $(CPPFLAGS) -Isrc $(TEST_CFLAGS) -o $@ tests/jobs_test.c src/jobs.c -lkernel32
 
 test: $(TEST_TARGET) $(JOBS_TEST_TARGET) $(SHADER_OUTPUTS)
 	./$(TEST_TARGET)
