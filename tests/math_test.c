@@ -7235,8 +7235,15 @@ static int silk_test_body_pose(SilkSceneGeometry *scene)
 		&scene->profiles, 1.2f, 1, &right_travel));
 	SILK_TEST_CHECK(left_travel.x > 0.0f && right_travel.x < 0.0f);
 	SILK_TEST_CHECK(silk_test_near(left_travel.z, right_travel.z, 1.0e-7f));
+	zero_travel = (SilkVec3){1.25f, -2.5f, 5.0f};
 	SILK_TEST_CHECK(!silk_geometry_sample_leg_pose_travel(
 		&scene->profiles, -0.01f, -1, &zero_travel));
+	SILK_TEST_CHECK(zero_travel.x == 1.25f &&
+		zero_travel.y == -2.5f && zero_travel.z == 5.0f);
+	SILK_TEST_CHECK(!silk_geometry_sample_leg_pose_travel(
+		&scene->profiles, 3.93f, 1, &zero_travel));
+	SILK_TEST_CHECK(zero_travel.x == 1.25f &&
+		zero_travel.y == -2.5f && zero_travel.z == 5.0f);
 
 	SILK_TEST_CHECK(silk_body_pose_initialize(&pose, scene));
 	SILK_TEST_CHECK(silk_test_prepare_stocking_pick(
