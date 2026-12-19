@@ -5861,6 +5861,19 @@ static int silk_test_stocking_cpu_collision_regressions(SilkSceneGeometry *scene
 
 #define SILK_TEST_FIXTURE_CHECK(condition) do { ++silk_test_assertion_count; if (!(condition)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition); goto cleanup; } } while (0)
 
+	memset(meshes, 0, sizeof(meshes));
+	memset(&colliders, 0, sizeof(colliders));
+	memset(&contact_hull, 0, sizeof(contact_hull));
+	if (scene == NULL || scene->initialized != 1)
+	{
+		fprintf(stderr, "FAIL %s:%d: scene is not initialized\\n", __FILE__, __LINE__);
+		goto cleanup;
+	}
+	meshes[0] = scene->stockings[0];
+	meshes[1] = scene->stockings[1];
+	colliders = scene->leg_colliders;
+	contact_hull = scene->skirt_hull;
+
 	for (mesh_index = 0u; mesh_index < 2u; ++mesh_index)
 	{
 		meshes[mesh_index].positions = NULL;
