@@ -321,8 +321,11 @@ static int silk_geometry_sample_leg_pose_travel_at_height(
 
 	if (profiles == NULL || profiles->initialized != 1 ||
 		leg_curve == NULL || result == NULL ||
+		leg_curve->landmark_x == NULL || leg_curve->point_count < 2u ||
 		!isfinite(y) || fabs(y) > (double)FLT_MAX ||
-		(side != -1 && side != 1))
+		(side != -1 && side != 1) ||
+		y < (double)leg_curve->landmark_x[0] ||
+		y > (double)leg_curve->landmark_x[leg_curve->point_count - 1u])
 	{
 		return 0;
 	}
