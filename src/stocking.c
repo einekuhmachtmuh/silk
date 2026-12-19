@@ -2121,7 +2121,15 @@ int silk_stocking_park_released_patch(
 	size_t copy_index;
 
 	if (drag == NULL || meshes == NULL ||
+		(leg_patch != NULL &&
+			leg_patch->initialized != 0 && leg_patch->initialized != 1) ||
+		(rise_patch != NULL &&
+			rise_patch->initialized != 0 && rise_patch->initialized != 1) ||
 		has_leg_patch == has_rise_patch ||
+		(has_leg_patch && rise_patch != NULL &&
+			!silk_stocking_rise_patch_is_empty(rise_patch)) ||
+		(has_rise_patch && leg_patch != NULL &&
+			!silk_stocking_patch_is_empty(leg_patch)) ||
 		drag->initialized != 1 || drag->held != 0 ||
 		(drag->solver_initialized != 0 && drag->solver_initialized != 1) ||
 		!silk_math_is_finite_float(drag->age_seconds) ||
