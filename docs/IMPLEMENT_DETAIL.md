@@ -293,7 +293,9 @@ scalar evaluators 的輸入必須 finite；腿側別只接受 -1 或 +1；torso 
 
 短裙 render mesh 與較低解析 simulation mesh 分離；每個 render vertex 保存四個 simulation node ids 和 bilinear weights。skirt pile layer沿 normal 偏移約 0.0048 model units。hem facing、waistband 及 edge shadow 是獨立 render dependencies。
 
-Native static diagnostic pass 的 opaque 提交順序固定為 skirt → hem-facing → waistband，對應 silk.html 的 material creation／opaque material-id 排序。三者均啟用 depth write，DepthFunc 為 LESS_EQUAL；waistband 的 row 0 與 skirt render row 36 共用 cut edge，因此 waistband 必須最後提交，避免 hem-facing 在共面邊界取得最後寫入權。此排序只作用於 renderer 的 debug mesh array；`silk_renderer_pick_surface()` 直接依 scene geometry fields 執行 picking，不讀取該 array，因此 pick surface enum、tie handling 與 nearest-hit traversal 順序不變。
+Native static diagnostic pass 的 opaque 提交順序為 skirt → hem-facing → waistband，作為 silk.html material creation／opaque material-id 排序的 source-parity 對照。三者均啟用 depth write，DepthFunc 為 LESS_EQUAL；此順序可能影響共面像素的最後寫入者，但不構成 skirt／hosiery 幾何無穿透的證明。使用者回報排序調整後畫面與前次完全相同，因此不得把它標示為穿出問題的修正。此排序只作用於 renderer 的 debug mesh array；`silk_renderer_pick_surface()` 直接依 scene geometry fields 執行 picking，不讀取該 array，因此 pick surface enum、tie handling 與 nearest-hit traversal 順序不變。
+
+**Skirt waist cut-edge 驗證限制（2026-12-19）：**實際接縫是 `SilkSkirtRestGeometry.render_mesh` row 36 與 `waistband_mesh` row 0。兩者 row coordinates 在 HTML 與 C 都是直接複製／回傳同一 cut edge；577 個逐點相等及 576 個 segment vector 相等只驗證共享邊，不是獨立的 intersection test。現有 seam clearance assertion 取樣離散 `SilkSkirtCollisionHull`，而該 hull 本身是由 briefs／hosiery triangle sections rasterize 至 polar grid 後再 bilinear sample；不能證明原始三角面在兩點之間均位於裙面內側。foldDepth normalization 雖符合 HTML，但在 skirt top row (v=1) 時 `pleating=0` 且 `drop=0`，不影響 waist cut edge。故本問題仍標示未解決；下一個幾何修改前，必須獨立逐點及沿 seam segments 比對 skirt surface 與原始 `scene.stockings[]`／`scene.briefs` triangle sections，並記錄最小 clearance、穿透量及來源 triangle。若 native／HTML 在相同 (u,v) 下不一致，再修 port drift；若兩者同樣低估 triangle support，才修正 source hull approximation，不能先任意增加 seam offset。
 
 ### 3.6 `silk_geometry_build_leg_colliders`／`silk_geometry_sample_leg_collider`
 
