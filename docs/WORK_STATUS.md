@@ -14,7 +14,7 @@
 ## 目前尚未完成
 
 - current positions／normals 尚未由 stocking solver 寫入；目前與 rest state 相同。picker 已切換讀取 current arrays，但 renderer 仍繪製 static rest meshes，故尚無 visible hosiery deformation。
-- CPU stocking solver、rise-copy position／normal synchronization、radial collision、ordinary face correction、strain、release settling、pose/reflex 與 fixed-step contact producer 尚未實作。
+- CPU stocking solver、solver-driven rise-copy positions／normals 與每步同步、radial collision、ordinary face correction、strain、release settling、pose/reflex 與 fixed-step contact producer 尚未實作。
 - dynamic renderer upload、current bounds／BVH/refit、stocking contact deposition、同一 fixed substep 的 skirt coupling、dynamic skirt render flush／hem-facing regeneration 未接通。
 - 正式 HTML-faithful skin／hosiery／skirt material、textures、transparent hosiery blend、far／near leg ordering、per-leg back/front passes 與 intact-yarn shadow 未完成。
 - 目前可用的 compile/debug logs 不涵蓋本次 current-state buffer／picker 修改；這一輪 source 與新增 tests 必須重新 build。
