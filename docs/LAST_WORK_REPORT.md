@@ -15,7 +15,7 @@
 1. **測試隔離與資源生命週期。**複製左右 stocking mesh descriptor，但為 current `positions` 各自配置 private buffers；左右 collider rows 另配置 private copies；contact hull 使用 shallow view，借用 scene 的 immutable／read-only hanging pointer，但使用測試自有的 zeroed radii／contact arrays。Patch 與所有 private allocations 均在 cleanup 路徑釋放。Fixture 不把合成資料寫回 scene-owned mesh、collider 或 hull storage。
 2. **Own／peer radial padding。**Own collider 的固定半徑 fixture 檢查 +0.005；peer fixture 透過 +0.010 的輸出位置檢查 peer padding。
 3. **Previous-direction re-sampling。**建立非均勻 angular profile：current -X 查詢 bin 32、previous +X 查詢 bin 96；當 current direction 已反轉時，預期重新依 previous direction 取樣，位置到達 +10.010，而不是使用 current-direction radius。
-4. **退化方向。**分別測試 current radial distance 接近零但 previous direction 有效，以及 current／previous direction 都退化時的 deterministic -peer-side fallback（本 fixture 對應 bin 32）。
+4. **退化方向。**分別測試 current radial distance 接近零但 previous direction 有效，以及 current／previous direction 都退化時的 deterministic -peer-side position fallback；該退化路徑的 radius lookup 仍使用 zero-vector bin 64，與 HTML 的先取樣、後套用 fallback direction 順序一致。
 5. **五種 face sample。**分別隔離 AB、AC、AD、ABD、ACD 五個 source samples，檢查 sample correction 是否只施加到參與頂點，且四角的預期 x/z 均有 assertion。樣本座標經 source review 調整，避免其他 sample 同時進入碰撞半徑；參與頂點亦保持在 node projection 半徑之外，避免把 common face correction 與回合末 node projection 混為一談。
 6. **順序、輪數與 early exit。**另設 AB 修正會改變同一輪後續 AC sample 的 fixture；固定結果檢查 source-order in-place semantics 及三輪上限。No-contact fixture 檢查未觸碰樣本時 corner positions 不變。
 7. 將該測試呼叫加入 `silk_test_scene_geometry_owner`。既有 `silk_test_geometry_leg_colliders` 已覆核 height-row／angular interpolation，本輪沒有重複建立第二套 sampler 測試。
