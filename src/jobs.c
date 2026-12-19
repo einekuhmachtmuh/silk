@@ -191,7 +191,8 @@ int silk_jobs_parallel_for(
 		item_count <= minimum_grain)
 		return callback(context, 0u, item_count);
 
-	range_count = (item_count - 1u) / minimum_grain + 1u;
+	/* Keep every submitted range at least minimum_grain elements wide. */
+	range_count = item_count / minimum_grain;
 	partition_count = (size_t)silk_jobs_pool.worker_count + 1u;
 	if (partition_count > range_count)
 		partition_count = range_count;
