@@ -8,6 +8,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define SILK_RENDERER_DEBUG_STOCKING_LEFT_INDEX 6u
+#define SILK_RENDERER_DEBUG_STOCKING_RIGHT_INDEX 7u
+
 typedef struct SilkRendererDebugVertex
 {
 	SilkVec3 position;
@@ -181,7 +184,7 @@ static int silk_renderer_debug_upload_stocking_mesh(
 {
 	if (source == NULL)
 	{
-		silk_debug_report_failure("static scene stocking mesh source", E_INVALIDARG, ERROR_SUCCESS);
+		silk_debug_report_failure("dynamic stocking mesh source", E_INVALIDARG, ERROR_SUCCESS);
 		return 0;
 	}
 
@@ -472,8 +475,8 @@ static int silk_renderer_create_debug_meshes(
 		!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[3], &scene->leg_skin[1], tints[3]) ||
 		!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[4], &scene->pelvic_saddle, tints[4]) ||
 		!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[5], &scene->briefs, tints[5]) ||
-		!silk_renderer_debug_upload_stocking_mesh(renderer, &renderer->debug_meshes[6], &scene->stockings[0], tints[6]) ||
-		!silk_renderer_debug_upload_stocking_mesh(renderer, &renderer->debug_meshes[7], &scene->stockings[1], tints[7]) ||
+		!silk_renderer_debug_upload_stocking_mesh(renderer, &renderer->debug_meshes[SILK_RENDERER_DEBUG_STOCKING_LEFT_INDEX], &scene->stockings[0], tints[6]) ||
+		!silk_renderer_debug_upload_stocking_mesh(renderer, &renderer->debug_meshes[SILK_RENDERER_DEBUG_STOCKING_RIGHT_INDEX], &scene->stockings[1], tints[7]) ||
 		!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[8], &scene->skirt_rest_geometry.render_mesh, tints[8]) ||
 		!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[9], &scene->skirt_rest_geometry.hem_facing_mesh, tints[9]) ||
 		!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[10], &scene->skirt_rest_geometry.waistband_mesh, tints[10]))
@@ -903,9 +906,9 @@ int silk_renderer_update_stocking_meshes(
 	}
 
 	return silk_renderer_update_one_stocking_mesh(
-			renderer, &renderer->debug_meshes[6], &scene->stockings[0]) &&
+			renderer, &renderer->debug_meshes[SILK_RENDERER_DEBUG_STOCKING_LEFT_INDEX], &scene->stockings[0]) &&
 		silk_renderer_update_one_stocking_mesh(
-			renderer, &renderer->debug_meshes[7], &scene->stockings[1]);
+			renderer, &renderer->debug_meshes[SILK_RENDERER_DEBUG_STOCKING_RIGHT_INDEX], &scene->stockings[1]);
 }
 
 int silk_renderer_draw_frame(SilkRenderer *renderer, const SilkCamera *camera)
