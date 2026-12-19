@@ -5693,12 +5693,20 @@ static int silk_test_stocking_cpu_reference_step(SilkSceneGeometry *scene)
 	SilkStockingPatch leg_patch = {0};
 	SilkStockingRisePatch rise_patch = {0};
 	SilkStockingDrag drag = {0};
+	SilkSkirtCollisionHull contact_hull = {0};
+	float contact_radii[SILK_SKIRT_HULL_SAMPLE_COUNT] = {0.0f};
+	float contact_values[SILK_SKIRT_HULL_SAMPLE_COUNT] = {0.0f};
 	SilkRendererPick pick = {0};
 	size_t node_index;
 	size_t step_index;
+	size_t contact_index;
 	int changed = 0;
+	int deposited = 0;
 
 	SILK_TEST_CHECK(scene != NULL && scene->initialized == 1);
+	contact_hull = scene->skirt_hull;
+	contact_hull.radii = contact_radii;
+	contact_hull.contact = contact_values;
 	mesh = &scene->stockings[0];
 	SILK_TEST_CHECK(silk_test_prepare_stocking_pick(
 		mesh, 80u, 127u, &pick));
@@ -5709,10 +5717,32 @@ static int silk_test_stocking_cpu_reference_step(SilkSceneGeometry *scene)
 	drag.target_body_local = (SilkVec3){0.055f, 0.035f, -0.018f};
 	drag.tension = 0.5f;
 
+	SILK_TEST_CHECK(!silk_stocking_step_cpu_reference(
+		&leg_patch, &rise_patch, &drag,
+		scene->stockings, &scene->leg_colliders, NULL, (float)fixed_step));
+	SILK_TEST_CHECK(drag.solver_initialized == 0 &&
+		leg_patch.initialized == 1 && drag.held == 1);
+
 	for (step_index = 0u; step_index < 4u; ++step_index)
+	{
+		SILK_TEST_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
 		SILK_TEST_CHECK(silk_stocking_step_cpu_reference(
 			&leg_patch, &rise_patch, &drag,
-			scene->stockings, &scene->leg_colliders, (float)fixed_step));
+			scene->stockings, &scene->leg_colliders, &contact_hull, (float)fixed_step));
+	}
+
+	for (contact_index = 0u;
+		contact_index < (size_t)SILK_SKIRT_HULL_SAMPLE_COUNT;
+		++contact_index)
+	{
+		if (contact_values[contact_index] > 0.0f)
+		{
+			deposited = 1;
+			break;
+		}
+	}
+	SILK_TEST_CHECK(deposited);
+	SILK_TEST_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
 
 	for (node_index = 0u; node_index < leg_patch.node_count; ++node_index)
 	{
@@ -5734,7 +5764,7 @@ static int silk_test_stocking_cpu_reference_step(SilkSceneGeometry *scene)
 	SILK_TEST_CHECK(changed);
 	SILK_TEST_CHECK(silk_stocking_step_cpu_reference(
 		&leg_patch, &rise_patch, &drag,
-		scene->stockings, &scene->leg_colliders, 0.0f) == 0);
+		scene->stockings, &scene->leg_colliders, &contact_hull, 0.0f) == 0);
 	SILK_TEST_CHECK(drag.initialized == 1);
 	SILK_TEST_CHECK(silk_stocking_end_drag(&drag));
 	SILK_TEST_CHECK(drag.held == 0);
@@ -5743,9 +5773,12 @@ static int silk_test_stocking_cpu_reference_step(SilkSceneGeometry *scene)
 		drag.target_body_local.z == 0.0f);
 
 	for (step_index = 0u; step_index < 100u && drag.initialized == 1; ++step_index)
+	{
+		SILK_TEST_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
 		SILK_TEST_CHECK(silk_stocking_step_cpu_reference(
 			&leg_patch, &rise_patch, &drag,
-			scene->stockings, &scene->leg_colliders, (float)fixed_step));
+			scene->stockings, &scene->leg_colliders, &contact_hull, (float)fixed_step));
+	}
 	SILK_TEST_CHECK(drag.initialized == 0);
 	SILK_TEST_CHECK(leg_patch.initialized == 0);
 	SILK_TEST_CHECK(memcmp(
@@ -5758,7 +5791,7 @@ static int silk_test_stocking_cpu_reference_step(SilkSceneGeometry *scene)
 		mesh->vertex_count * sizeof(*mesh->normals)) == 0);
 	SILK_TEST_CHECK(silk_stocking_step_cpu_reference(
 		&leg_patch, &rise_patch, &drag,
-		scene->stockings, &scene->leg_colliders, (float)fixed_step) == 0);
+		scene->stockings, &scene->leg_colliders, &contact_hull, (float)fixed_step) == 0);
 
 	/*
 	 * Select a real cross-chart joined rise vertex, then exercise canonical
@@ -5826,9 +5859,26 @@ static int silk_test_stocking_cpu_reference_step(SilkSceneGeometry *scene)
 	drag.tension = 0.5f;
 
 	for (step_index = 0u; step_index < 4u; ++step_index)
+	{
+		SILK_TEST_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
 		SILK_TEST_CHECK(silk_stocking_step_cpu_reference(
 			&leg_patch, &rise_patch, &drag,
-			scene->stockings, &scene->leg_colliders, (float)fixed_step));
+			scene->stockings, &scene->leg_colliders, &contact_hull, (float)fixed_step));
+	}
+
+	deposited = 0;
+	for (contact_index = 0u;
+		contact_index < (size_t)SILK_SKIRT_HULL_SAMPLE_COUNT;
+		++contact_index)
+	{
+		if (contact_values[contact_index] > 0.0f)
+		{
+			deposited = 1;
+			break;
+		}
+	}
+	SILK_TEST_CHECK(deposited);
+	SILK_TEST_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
 
 	changed = 0;
 	{
@@ -5874,9 +5924,12 @@ static int silk_test_stocking_cpu_reference_step(SilkSceneGeometry *scene)
 	SILK_TEST_CHECK(changed);
 	SILK_TEST_CHECK(silk_stocking_end_drag(&drag));
 	for (step_index = 0u; step_index < 100u && drag.initialized == 1; ++step_index)
+	{
+		SILK_TEST_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
 		SILK_TEST_CHECK(silk_stocking_step_cpu_reference(
 			&leg_patch, &rise_patch, &drag,
-			scene->stockings, &scene->leg_colliders, (float)fixed_step));
+			scene->stockings, &scene->leg_colliders, &contact_hull, (float)fixed_step));
+	}
 	SILK_TEST_CHECK(drag.initialized == 0);
 	SILK_TEST_CHECK(rise_patch.initialized == 0);
 	SILK_TEST_CHECK(memcmp(

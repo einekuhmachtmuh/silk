@@ -1,4 +1,5 @@
 #include "stocking.h"
+#include "skirt.h"
 #include "silk_math.h"
 
 #include <float.h>
@@ -1180,6 +1181,68 @@ static int silk_stocking_validate_solver_colliders(const SilkLegColliders *colli
 }
 
 
+static int silk_stocking_validate_contact_hull(
+	const SilkSkirtCollisionHull *contact_hull)
+{
+	return contact_hull != NULL &&
+		contact_hull->initialized == 1 &&
+		contact_hull->radii != NULL &&
+		contact_hull->hanging != NULL &&
+		contact_hull->contact != NULL &&
+		contact_hull->sample_count == (size_t)SILK_SKIRT_HULL_SAMPLE_COUNT &&
+		isfinite(contact_hull->center_z);
+}
+
+
+static int silk_stocking_deposit_leg_patch_contact(
+	const SilkStockingPatch *patch,
+	const SilkStockingMesh *mesh,
+	SilkSkirtCollisionHull *contact_hull)
+{
+	size_t node_index;
+
+	for (node_index = 0u; node_index < patch->node_count; ++node_index)
+	{
+		const size_t vertex_index = (size_t)patch->nodes[node_index].vertex_index;
+		const SilkVec3 position = mesh->positions[vertex_index];
+
+		if (position.y > 2.54f &&
+			!silk_skirt_deposit_collision_contact(
+				contact_hull, position.x, position.y, position.z))
+		{
+			return 0;
+		}
+	}
+
+	return 1;
+}
+
+
+static int silk_stocking_deposit_rise_patch_contact(
+	const SilkStockingRisePatch *patch,
+	SilkStockingMesh meshes[2],
+	SilkSkirtCollisionHull *contact_hull)
+{
+	size_t node_index;
+
+	for (node_index = 0u; node_index < patch->node_count; ++node_index)
+	{
+		const SilkStockingRisePatchNode *node = &patch->nodes[node_index];
+		const SilkVec3 position =
+			meshes[node->chart_index].positions[node->vertex_index];
+
+		if (position.y > 2.54f &&
+			!silk_skirt_deposit_collision_contact(
+				contact_hull, position.x, position.y, position.z))
+		{
+			return 0;
+		}
+	}
+
+	return 1;
+}
+
+
 static int silk_stocking_project_radial_collision(
 	const SilkLegColliders *colliders,
 	int side,
@@ -1914,6 +1977,7 @@ int silk_stocking_step_cpu_reference(
 	SilkStockingDrag *drag,
 	SilkStockingMesh meshes[2],
 	const SilkLegColliders *colliders,
+	SilkSkirtCollisionHull *contact_hull,
 	float delta_seconds)
 {
 	const int has_leg_patch =
@@ -1930,6 +1994,7 @@ int silk_stocking_step_cpu_reference(
 	SilkStockingMesh *anchor_mesh;
 
 	if (drag == NULL || drag->initialized != 1 ||
+		!silk_stocking_validate_contact_hull(contact_hull) ||
 		(drag->held != 0 && drag->held != 1) ||
 		(drag->solver_initialized != 0 && drag->solver_initialized != 1) ||
 		has_leg_patch == has_rise_patch ||
@@ -2016,6 +2081,26 @@ int silk_stocking_step_cpu_reference(
 			spring,
 			coupling,
 			damping))
+	{
+		return 0;
+	}
+
+	/*
+	 * Deposit only after all node/face collision and chart-copy corrections.
+	 * Rise stitches are deposited once from their canonical representative;
+	 * their chart copies are exact duplicates and must not multiply contact.
+	 */
+	if (has_leg_patch)
+	{
+		const size_t chart_index = leg_patch->side < 0 ? 0u : 1u;
+		if (!silk_stocking_deposit_leg_patch_contact(
+				leg_patch, &meshes[chart_index], contact_hull))
+		{
+			return 0;
+		}
+	}
+	else if (!silk_stocking_deposit_rise_patch(
+			rise_patch, meshes, contact_hull))
 	{
 		return 0;
 	}
