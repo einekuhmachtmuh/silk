@@ -667,7 +667,7 @@ Native CPU owner（2026-12-18）：
 - `H = overview_height / zoom_factor`。以 client pointer 相對 viewport 中心的 right/up 偏移，在舊 H 下求 view-plane anchor，再移動 focus，使新 H 下同一 anchor 留在相同 pointer 座標。運算以 double intermediate、finite/range checks 及 candidate state 完成後一次提交。
 - zoom 不改變 orientation 或 `distance`；`distance=7` 是 eye-focus 半徑，orthographic 縮放由 projection span 控制。pan 的 H/P 亦使用縮放後的 H，MVP 使用同一 H。
 - 原始 HTML 的 `zoomAnchor` 會優先 raycast 可檢視物件；本專案 WORK_PROMPT 將 zoom anchor 明確覆寫為穿過 camera focus 的 view plane，因此 native 保留 view-plane anchor。已存在的 static picker 僅供左鍵 nearest-hit classification，並不改變 zoom anchor。此處是專案規格選擇，不宣稱與 HTML 的 scene-hit zoom anchor 完全等價。
-- CPU regression 檢查 anchor 不漂移、zoom 上下限、wheel 方向、distance／orientation 不變及 invalid input transactionality；目前 `tests/compile.log` 的 Debug／Release 各 2,805,269 assertions PASS，涵蓋這些 zoom regression 與目前已加入的 geometry／patch tests。**實機驗收 PASS（依使用者 2026-12-18 確認）：**wheel up/down、倍率 1–8、游標 anchor、zoom 後 pan、viewport resize 與非 client pointer 處理。後續修改只需保持原行為，不再列為待驗收。
+- CPU regression 檢查 anchor 不漂移、zoom 上下限、wheel 方向、distance／orientation 不變及 invalid input transactionality；repository 最新人工 `tests/compile.log` 的 Debug／Release 各 2,805,269 assertions PASS，涵蓋 zoom regression 與當時已加入的 geometry／patch tests。該 log 不涵蓋 source/test revision 634ba47a473cabf43d83f561546dcd76978f3b3c 的 upper-skirt multi-row／triangle-interior diagnostic。**實機驗收 PASS（依使用者 2026-12-18 確認）：**wheel up/down、倍率 1–8、游標 anchor、zoom 後 pan、viewport resize 與非 client pointer 處理。後續修改只需保持原行為，不再列為待驗收。
 
 ### 6.3 `silk_renderer_pick_surface`
 
