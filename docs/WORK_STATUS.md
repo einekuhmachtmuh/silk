@@ -2,56 +2,63 @@
 
 更新日期：2026-12-19
 工作分支：native-d3d11-dev
-本輪起始 HEAD：3697022cf35e705c8b9082982df71e8de3b45e52
+本輪起始 HEAD：4eca972bc16a1dc4d01334b5aa8d108baa6a1785
 
-## 目前已落地
+## 使用者最近一次實機回報（本輪 source 修改前）
 
-- Win32 window/message loop、D3D11.1 Feature Level 11_1 renderer、quaternion camera、orbit／pan／wheel zoom。
-- CPU stocking ordinary／rise patch、drag solver、release settling、stocking contact → skirt fixed-step transaction。
-- 3,078-node／20,736-link CPU skirt solver；simulation-owned outer／hem dynamic meshes、dirty-only flush、panel separation、normals／bounds、hem-facing、192-bin CPU edge profile；renderer slot 8／9 dynamic VBs、slot 10 waistband immutable。
-- CPU optimization candidates：stocking height-only collider broadphase、skirt hull row-maxima、PBD edge-factor precompute、Debug CPU scopes。
-- 本輪 source 變更：Win32 held／settling input ownership 分離；skirt render-vertex collision 新增 row-maximum broadphase。
+- Debug／Release 的視覺功能正常，絲襪拉扯能正確影響 skirt solver。
+- 相較上一版，掉幀已明顯改善；這是使用者提供的觀察，尚無本輪 profiler 對照數據。
+- 殘餘問題：彈回後約 2–3 秒內，在絲襪區域按左鍵會被當成 camera movement。
 
-## 使用者實機回報（本輪修改前）
+## 本輪已提交的 source 變更
 
-- Debug／Release 的絲襪拖拉均正確影響 skirt solver，視覺功能正常。
-- 拉起與回彈期間兩組態皆明顯掉幀。
-- 回彈結束前左／右鍵 camera control 無效。Source audit 找到 WndProc 將 retained patch existence 當成 pointer ownership。
-- 新 source 尚未實機驗證。
+### Input／hit-test
 
-## 本輪 source 變更
+- `src/win32_app.c`：release-settling 不再略過 nearest-hit picker。最近 hit 為 `BLOCKED` 或 `STOCKING` 時都消耗左鍵事件；settling 中的 STOCKING hit 保留現有 solver patch，不啟動 camera orbit、不覆寫 patch arrays。只有 picker 回傳 `NONE` 才啟動背景 orbit。
+- `src/renderer_pick.h`：修正文檔註解，picker 使用目前 stocking positions／normals；skirt、waistband、hem blocker 仍使用 rest geometry。
+- 限制：舊 patch park 前不會建立第二個獨立 stocking patch。因此這次修正保證 hosiery hit 不會誤進 camera orbit，但不提供 settling 中即時 re-grab；若需要 re-grab，必須另設 patch topology／state rebase，不可直接以 zero-displacement 新 patch 取代仍在回彈的 patch。
 
-- src/win32_app.c：新增 held／settling predicates。Held drag 保持 pointer capture 與 camera exclusion；settling patch 保留給 solver，但允許 orbit／pan／wheel；左鍵 settling 時跳過 picker，避免覆寫 retained patch；更新 LButton-up precedence 與 cursor priority。
-- src/skirt.c：render vertex collision 使用 adjacent current row maxima + 相同 effective padding 作 conservative squared-radius reject；確定 misses 跳過 exact angular sample，candidate 沿用原 exact sampler／projection。
-- tests/math_test.c：新增 fractional-height／non-grid-angle row-bound regression，涵蓋 base hull、contact deposit、contact clear。
-- docs/IMPLEMENT_PLAN.md、IMPLEMENT_DETAIL.md、SILK_REF.md、WORK_STATUS.md、LAST_WORK_REPORT.md 更新。
-- 未從 native-d3d11-foundation 大段複製 source；未修改 solver force／ordering、contact transaction、mesh ownership、renderer resources、HLSL／CSO／materials、Makefile、build script 或人工 logs。
+### CPU 多執行緒（核心執行層）
 
-## 最新既有驗證（本輪 source 修改前）
+- 新增 `src/jobs.h`／`src/jobs.c`：Windows bounded worker pool、capacity 128 queue、最多 8 個 background workers、caller-thread participation、synchronous `silk_jobs_parallel_for`、完成 barrier、callback failure propagation、queue／pool 不可用時的 caller-thread fallback。
+- `src/main.c`：scene construction 前初始化 jobs；renderer destroy 後、CPU scene owners 釋放前 shutdown／join workers。
+- `src/scene.c`：左右 leg skin／hosiery chart side builders 分區執行，join 後才建立 canonical rise graph。
+- `src/geometry.c`：左右 radial colliders 寫入獨立 outputs。
+- `src/stocking.c`：ordinary／rise patch 的 old-displacement snapshot velocity pass 分區；左右 chart derived-data 寫入 staging buffers，joined rise normals 與 commit 維持 serial。
+- `src/skirt.c`：render-to-simulation map、render-vertex interpolation、panel final-column correction、hem-facing vertex construction 分區；mesh normals／edge-shadow reduction 與 in-place solver 維持 serial。
+- `tests/jobs_test.c`：新增 serial fallback、32771（remainder 2）與 32770（remainder 1）partition coverage、callback failure barrier、shutdown fallback 測試；`Makefile` 的 `make test` 已納入獨立 jobs test target 與 `kernel32` linkage。
+- 在 source audit 時發現 partition remainder=1 的 begin offset 錯誤，已修正並補上專項 regression；尚未執行測試。
 
-- tests/compile.log：UCRT64 Debug／Release build 成功；math_test 各 3,132,464 assertions；shader checker、package、PE import audit 有完成紀錄。這不是本輪新增 source 的 build。
-- Skirt geometry diagnostic：35,719／35,719 hits、0 misses、minimum clearance 0.00567703593、maximum penetration 0、maximum hull underestimate 0。
-- tests/debug.log：D3D11 FL 11_1、930 frames、正常 shutdown。CPU scopes：
-  - simulation.fixed_step_batch n=930 avg=44.3564 ms max=90.7307 ms
-  - skirt.render_flush n=924 avg=24.4366 ms max=50.2585 ms
-  - stocking.derived_data n=506 avg=12.8031 ms max=23.8264 ms
-  - skirt.fixed_step n=4558 avg=6.9016 ms max=12.6994 ms
-  - stocking.fixed_step n=2588 avg=3.7740 ms max=11.7893 ms
-  - app.message_pump n=931 avg=1.1283 ms max=64.5099 ms
-  - renderer.diagnostic_pass n=930 avg=0.2893 ms max=15.1545 ms；CPU submission／Present scope，不是 GPU timestamp。
-- simulation.fixed_step_batch 包含 solver nested scopes，不能與 nested averages 相加。以上只是修改前 baseline，沒有本輪改善數據。
+## 刻意保留的 serial boundaries
 
-## 本輪新增 source 驗證限制
+- Stocking face correction、collision projection、rise canonical-copy fan-out。
+- Contact-field max deposit／clear 與跨來源 reduction。
+- Skirt Verlet in-place integration、三輪 in-place PBD。
+- Shared-vertex normal accumulation、periodic seam reduction、edge-shadow bins。
+- 全部 D3D11 immediate-context、resource map、draw、Present 與 GPU query 操作。
 
-**尚未驗證。**目前無法使用目標 MSYS2 UCRT64／Windows D3D11.1 執行 build、math_test 或實機互動。新 broadphase regression、settling camera controls、render-flush timing 改善、rebound frame-time 改善與新版 Debug／Release 視覺都不能標示 PASS。未修改人工 tests/compile.log／tests/debug.log。
+以上工作目前的 read/write sets 或順序相依未證明可安全分區；不因 worker pool 已建立就改變 solver algorithm 或 constraint traversal。
 
-## 下一步
+## 文件更新
 
-1. 目標 UCRT64 執行 Debug／Release build 與 math_test，檢查新增 broadphase、既有 flush/contact/solver regressions。
-2. Windows 實機驗證 held drag camera lock；release settling 時 LButton orbit、RButton pan、wheel zoom 可用；禁止第二次 stocking patch pick；capture/focus loss cleanup 正常。
-3. 相同 lift/release trajectory 比較 skirt.render_flush、stocking.derived_data、simulation.fixed_step_batch、app.message_pump；CPU scopes 不可當 GPU time 或直接換算 FPS。
-4. 若 flush 改善有限，再審核 derived-data 的 two-chart normal／joined-rise dependencies。
-5. 其後續做 dynamic skirt picker，再實作 pull-swing/reflex/pose/body transform；GPU edge shadow、正式材質與 transparency 維持既定階段。
+- `docs/IMPLEMENT_DETAIL.md`：worker API、scene DAG、runtime ranges、barriers、serial boundaries、settling hit-test 與驗證限制。
+- `docs/IMPLEMENT_PLAN.md`：將 CPU jobs 提升為核心 architecture pillar，更新 build DAG、acceptance stages 與本輪進度。
+- `docs/SILK_REF.md`：更新 dev source status、pointer behavior 與 multi-threading mapping。
+- 本檔與 `docs/LAST_WORK_REPORT.md`：記錄 current state、impact review 與未完成驗證。
+
+## 驗證狀態
+
+**本輪新增 source 尚未編譯或執行。**此工作環境無法完成本機 clone（DNS 無法解析 github.com），且未能取得可用的 repository Actions workflow 結果。未在目標 MSYS2 UCRT64 執行 Debug／Release build、`make test`、PE import audit，也未在 Windows D3D11.1 硬體測試 input 或 frame timing。
+
+現有 `tests/compile.log`／`tests/debug.log` 都早於本輪 source 變更，保持未修改；不能用作這次 worker pool、partition callbacks 或 WndProc 修正的 PASS 證據。使用者先前回報的 Debug／Release 視覺及掉幀改善屬於本輪修改前版本，也不能視為本輪 source 的驗證。
+
+## 下一步驗收
+
+1. 在目標 UCRT64 執行 Debug／Release build、`make test`，確認 math tests 與 jobs tests 均通過，再執行 package／PE import audit。
+2. 實機檢查 release-settling 時：左鍵命中絲襪不得 orbit；命中其他場景 surface 應 blocked；點擊空白背景仍可 orbit；右鍵 pan／wheel zoom 仍可用。
+3. 舊 patch park 後再點絲襪，確認新 ordinary／rise patch 可以正常開始；settling 中目前只 consume hosiery click，不會 re-grab。
+4. 相同 lift／release trajectory 比較 Debug／Release 的 CPU scopes、frame pacing、solver response 與 skirt deformation；分開記錄 CPU time 和 GPU time，不以單一 FPS 或使用 threads 宣稱改善。
+5. 若需要 settling 中立即 re-grab，另行設計並測試 patch rebase/state transfer，不能覆寫 active solver state。
 
 ## 不可變更的限制
 
@@ -59,7 +66,8 @@
 - 不引入 hands/gloves、tears/holes/damage UI 或音樂；保持 intact hosiery coverage。
 - HLSL／D3D11 shader optimization 前完整閱讀 docs/D3D_11_1_OPT_GUIDE。
 - 不以舊 log 或未執行測試宣稱 PASS；未量化不得宣稱效能改善。
+- 不將 D3D11 immediate context 交給 CPU workers；不任意改變 solver／PBD in-place ordering。
 
 ## 恢復點
 
-下次先讀 docs/WORK_PROMPT.txt、docs/LAST_WORK_REPORT.md、本文件、tests/compile.log、tests/debug.log，再讀 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF 並依 dev branch silk.html quick index 恢復。優先驗證本輪 UCRT64 regression 與 release-settling camera interaction。
+下次先讀 `docs/WORK_PROMPT.txt`、本文件、`docs/LAST_WORK_REPORT.md`，再讀 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md` 和對應 source。優先完成 UCRT64 build／test 與 release-settling hosiery-hit 實機驗證。
