@@ -59,7 +59,8 @@ static int silk_renderer_debug_upload_mesh(
 	const uint32_t *indices,
 	size_t vertex_count,
 	size_t index_count,
-	const FLOAT tint[4])
+	const FLOAT tint[4],
+	int dynamic_vertex_buffer)
 {
 	SilkRendererDebugVertex *vertices = NULL;
 	D3D11_BUFFER_DESC buffer_description;
@@ -78,6 +79,7 @@ static int silk_renderer_debug_upload_mesh(
 		vertex_count == 0u ||
 		index_count == 0u ||
 		index_count % 3u != 0u ||
+		(dynamic_vertex_buffer != 0 && dynamic_vertex_buffer != 1) ||
 		vertex_count > (size_t)(UINT_MAX / sizeof(*vertices)) ||
 		index_count > (size_t)(UINT_MAX / sizeof(*indices)))
 	{
@@ -102,8 +104,11 @@ static int silk_renderer_debug_upload_mesh(
 
 	ZeroMemory(&buffer_description, sizeof(buffer_description));
 	buffer_description.ByteWidth = (UINT)vertex_size_bytes;
-	buffer_description.Usage = D3D11_USAGE_IMMUTABLE;
+	buffer_description.Usage = dynamic_vertex_buffer
+		? D3D11_USAGE_DYNAMIC : D3D11_USAGE_IMMUTABLE;
 	buffer_description.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+	buffer_description.CPUAccessFlags = dynamic_vertex_buffer
+		? D3D11_CPU_ACCESS_WRITE : 0u;
 
 	ZeroMemory(&initial_data, sizeof(initial_data));
 	initial_data.pSysMem = vertices;
@@ -121,7 +126,9 @@ static int silk_renderer_debug_upload_mesh(
 	}
 
 	buffer_description.ByteWidth = (UINT)index_size_bytes;
+	buffer_description.Usage = D3D11_USAGE_IMMUTABLE;
 	buffer_description.BindFlags = D3D11_BIND_INDEX_BUFFER;
+	buffer_description.CPUAccessFlags = 0u;
 	initial_data.pSysMem = indices;
 	hresult = ID3D11Device1_CreateBuffer(
 		renderer->device,
@@ -136,6 +143,8 @@ static int silk_renderer_debug_upload_mesh(
 	}
 
 	destination->index_count = (UINT)index_count;
+	destination->vertex_count = (UINT)vertex_count;
+	destination->dynamic_vertex_buffer = dynamic_vertex_buffer;
 	memcpy(destination->tint, tint, sizeof(destination->tint));
 	return 1;
 }
@@ -160,7 +169,8 @@ static int silk_renderer_debug_upload_geometry_mesh(
 		source->indices,
 		source->vertex_count,
 		source->index_count,
-		tint);
+		tint,
+		0);
 }
 
 static int silk_renderer_debug_upload_stocking_mesh(
@@ -183,7 +193,8 @@ static int silk_renderer_debug_upload_stocking_mesh(
 		source->indices,
 		source->vertex_count,
 		source->index_count,
-		tint);
+		tint,
+		1);
 }
 
 static int silk_renderer_read_shader_blob(
@@ -468,7 +479,7 @@ static int silk_renderer_create_debug_meshes(
 		!silk_renderer_debug_upload_geometry_mesh(renderer, &renderer->debug_meshes[10], &scene->skirt_rest_geometry.waistband_mesh, tints[10]))
 		return 0;
 
-	SILK_DEBUG_LOG("Uploaded %u immutable CPU rest meshes into the solid diagnostic renderer.\n",
+	SILK_DEBUG_LOG("Uploaded %u CPU meshes: static scene rest streams and two dynamic stocking vertex streams.\n",
 				   (unsigned int)SILK_RENDERER_DEBUG_MESH_COUNT);
 	return 1;
 }
@@ -798,6 +809,103 @@ int silk_renderer_apply_pending_resize(SilkRenderer *renderer)
 
 	renderer->resize_pending = 0;
 	return 1;
+}
+
+static int silk_renderer_update_one_stocking_mesh(
+	SilkRenderer *renderer,
+	SilkRendererDebugMesh *destination,
+	const SilkStockingMesh *source)
+{
+	SilkRendererDebugVertex *vertices;
+	D3D11_MAPPED_SUBRESOURCE mapped;
+	size_t vertex_index;
+	HRESULT hresult;
+
+	if (renderer == NULL ||
+		destination == NULL ||
+		source == NULL ||
+		renderer->context == NULL ||
+		destination->vertex_buffer == NULL ||
+		destination->dynamic_vertex_buffer != 1 ||
+		destination->vertex_count != source->vertex_count ||
+		source->positions == NULL ||
+		source->normals == NULL)
+	{
+		silk_debug_report_failure("dynamic stocking vertex stream state", E_INVALIDARG, ERROR_SUCCESS);
+		return 0;
+	}
+
+	for (vertex_index = 0u; vertex_index < source->vertex_count; ++vertex_index)
+	{
+		const SilkVec3 position = source->positions[vertex_index];
+		const SilkVec3 normal = source->normals[vertex_index];
+
+		if (!isfinite((double)position.x) ||
+			!isfinite((double)position.y) ||
+			!isfinite((double)position.z) ||
+			!isfinite((double)normal.x) ||
+			!isfinite((double)normal.y) ||
+			!isfinite((double)normal.z))
+		{
+			silk_debug_report_failure("dynamic stocking vertex finite validation", E_FAIL, ERROR_SUCCESS);
+			return 0;
+		}
+	}
+
+	ZeroMemory(&mapped, sizeof(mapped));
+	hresult = ID3D11DeviceContext1_Map(
+		renderer->context,
+		(ID3D11Resource *)destination->vertex_buffer,
+		0u,
+		D3D11_MAP_WRITE_DISCARD,
+		0u,
+		&mapped);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "Map(dynamic stocking vertex buffer)", hresult);
+		return 0;
+	}
+	if (mapped.pData == NULL)
+	{
+		ID3D11DeviceContext1_Unmap(
+			renderer->context,
+			(ID3D11Resource *)destination->vertex_buffer,
+			0u);
+		silk_debug_report_failure("Map(dynamic stocking vertex buffer) returned null data", E_FAIL, ERROR_SUCCESS);
+		return 0;
+	}
+
+	vertices = (SilkRendererDebugVertex *)mapped.pData;
+	for (vertex_index = 0u; vertex_index < source->vertex_count; ++vertex_index)
+	{
+		vertices[vertex_index].position = source->positions[vertex_index];
+		vertices[vertex_index].normal = source->normals[vertex_index];
+	}
+
+	ID3D11DeviceContext1_Unmap(
+		renderer->context,
+		(ID3D11Resource *)destination->vertex_buffer,
+		0u);
+	return 1;
+}
+
+int silk_renderer_update_stocking_meshes(
+	SilkRenderer *renderer,
+	const SilkSceneGeometry *scene)
+{
+	if (renderer == NULL ||
+		scene == NULL ||
+		!renderer->initialized ||
+		scene->initialized != 1)
+	{
+		silk_debug_report_failure("silk_renderer_update_stocking_meshes arguments or scene", E_INVALIDARG, ERROR_SUCCESS);
+		return 0;
+	}
+
+	return silk_renderer_update_one_stocking_mesh(
+			renderer, &renderer->debug_meshes[6], &scene->stockings[0]) &&
+		silk_renderer_update_one_stocking_mesh(
+			renderer, &renderer->debug_meshes[7], &scene->stockings[1]);
 }
 
 int silk_renderer_draw_frame(SilkRenderer *renderer, const SilkCamera *camera)
