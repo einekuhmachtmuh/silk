@@ -1302,7 +1302,7 @@ static int silk_stocking_correct_face_sample(
 	SilkVec3 sample_position = {0.0f, 0.0f, 0.0f};
 	int projected;
 	size_t corner;
-	double inverse_count = 1.0 / (double)vertex_count;
+	double inverse_count;
 	double original_x = 0.0;
 	double original_y = 0.0;
 	double original_z = 0.0;
@@ -1312,6 +1312,7 @@ static int silk_stocking_correct_face_sample(
 	if (vertex_count < 2u || vertex_count > 3u || touched == NULL)
 		return 0;
 
+	inverse_count = 1.0 / (double)vertex_count;
 	for (corner = 0u; corner < vertex_count; ++corner)
 	{
 		const SilkVec3 position = mesh->positions[vertex_indices[corner]];
