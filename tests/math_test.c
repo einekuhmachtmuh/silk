@@ -4481,6 +4481,33 @@ static int silk_test_measure_skirt_triangle_clearance(const SilkSceneGeometry *s
 	return 1;
 }
 
+static int silk_test_triangle_ray_reference(void)
+{
+	const SilkVec3 a = {-1.0f, -1.0f, 2.0f};
+	const SilkVec3 b = {1.0f, -1.0f, 2.0f};
+	const SilkVec3 c = {0.0f, 1.0f, 2.0f};
+	const double origin[3] = {0.0, 0.0, 0.0};
+	const double direction[3] = {0.0, 0.0, 1.0};
+	const double outside_origin[3] = {3.0, 0.0, 0.0};
+	const double parallel_direction[3] = {1.0, 0.0, 0.0};
+	double distance = -1.0;
+	int intersects = 0;
+
+	SILK_TEST_CHECK(silk_test_ray_triangle_intersection(
+		origin, direction, &a, &b, &c, &distance, &intersects));
+	SILK_TEST_CHECK(intersects == 1);
+	SILK_TEST_CHECK(fabs(distance - 2.0) <= 1.0e-12);
+
+	SILK_TEST_CHECK(silk_test_ray_triangle_intersection(
+		outside_origin, direction, &a, &b, &c, &distance, &intersects));
+	SILK_TEST_CHECK(intersects == 0);
+
+	SILK_TEST_CHECK(silk_test_ray_triangle_intersection(
+		origin, parallel_direction, &a, &b, &c, &distance, &intersects));
+	SILK_TEST_CHECK(intersects == 0);
+	return 1;
+}
+
 static int silk_test_scene_geometry_owner(void)
 {
 	SilkSceneGeometry scene = {0};
@@ -4695,6 +4722,7 @@ int main(void)
 		!silk_test_geometry_leg_colliders() ||
 		!silk_test_geometry_torso_geometry() ||
 		!silk_test_skirt_collision_hull() ||
+		!silk_test_triangle_ray_reference() ||
 		!silk_test_scene_geometry_owner())
 		return 1;
 
