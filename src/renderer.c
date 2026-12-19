@@ -1501,7 +1501,10 @@ int silk_renderer_update_skirt_meshes(
 	return silk_renderer_update_edge_shadow(renderer, &scene->skirt_simulation.render_mesh);
 }
 
-int silk_renderer_draw_frame(SilkRenderer *renderer, const SilkCamera *camera)
+int silk_renderer_draw_frame(
+	SilkRenderer *renderer,
+	const SilkCamera *camera,
+	double elapsed_seconds)
 {
 	const FLOAT clear_color[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 	const UINT vertex_stride = (UINT)sizeof(SilkRendererDebugVertex);
@@ -1517,7 +1520,8 @@ int silk_renderer_draw_frame(SilkRenderer *renderer, const SilkCamera *camera)
 	UINT mesh_index;
 	HRESULT hresult;
 
-	if (renderer == NULL || camera == NULL || !renderer->initialized ||
+	if (renderer == NULL || camera == NULL || !isfinite(elapsed_seconds) ||
+		elapsed_seconds < 0.0 || !renderer->initialized ||
 		renderer->render_target_view == NULL || renderer->depth_stencil_view == NULL ||
 		renderer->solid_blend_state == NULL || renderer->solid_vertex_shader == NULL ||
 		renderer->solid_pixel_shader == NULL || renderer->solid_input_layout == NULL ||
@@ -1560,7 +1564,13 @@ int silk_renderer_draw_frame(SilkRenderer *renderer, const SilkCamera *camera)
 	hosiery_constants.edge_light_direction[1] = 0.34f;
 	hosiery_constants.edge_light_direction[2] = -0.91f;
 	hosiery_constants.edge_light_direction[3] = 0.0f;
-	hosiery_constants.phase[0] = 0.0f;
+	/*
+	 * silk.html maps its millisecond clock with (ms * 0.00068) % TAU.
+	 * The native display clock is in seconds, giving 0.68 radians/second.
+	 */
+	hosiery_constants.phase[0] = (float)fmod(
+		elapsed_seconds,
+		6.2831853071795864769 / 0.68) * 0.68f;
 
 	ID3D11DeviceContext1_OMSetRenderTargets(renderer->context, 1u,
 		&renderer->render_target_view, renderer->depth_stencil_view);
