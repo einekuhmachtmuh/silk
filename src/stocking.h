@@ -86,9 +86,10 @@ typedef struct SilkStockingRisePatch
 	size_t node_count;
 	size_t neighbor_count;
 	size_t copy_count;
+	/* xyz-component offset; anchor_chart_index selects the owning chart. */
 	size_t anchor_position_offset;
 	uint32_t anchor_chart_index;
-	uint32_t mesh_mask;
+	uint32_t mesh_mask; /* bit 0: side=-1; bit 1: side=+1. */
 	int initialized;
 } SilkStockingRisePatch;
 
