@@ -6917,6 +6917,168 @@ static int silk_test_stocking_cpu_reference_step(SilkSceneGeometry *scene)
 	return 1;
 }
 
+
+static int silk_test_stocking_release_patch_replacement(SilkSceneGeometry *scene)
+{
+	SilkStockingPatch leg_patch = {0};
+	SilkStockingRisePatch rise_patch = {0};
+	SilkStockingDrag drag = {0};
+	SilkRendererPick pick = {0};
+	SilkStockingMesh *mesh;
+	size_t vertex_index;
+	size_t chart_index;
+	size_t copy_index;
+	int changed_charts[2] = {0, 0};
+
+	SILK_TEST_CHECK(scene != NULL && scene->initialized == 1);
+
+	/* A held patch cannot be parked by a replacement press. */
+	mesh = &scene->stockings[0];
+	SILK_TEST_CHECK(silk_test_prepare_stocking_pick(mesh, 80u, 127u, &pick));
+	SILK_TEST_CHECK(silk_stocking_build_leg_patch(
+		&scene->profiles, mesh, &pick, &leg_patch));
+	SILK_TEST_CHECK(silk_stocking_begin_drag(
+		&pick, (SilkVec3){0.0f, 0.0f, 1.0f}, &drag));
+	SILK_TEST_CHECK(!silk_stocking_park_released_patch(
+		&leg_patch, &rise_patch, &drag, scene->stockings));
+	SILK_TEST_CHECK(leg_patch.initialized == 1 && drag.held == 1);
+	SILK_TEST_CHECK(silk_stocking_end_drag(&drag));
+
+	vertex_index = (size_t)leg_patch.nodes[0].vertex_index;
+	mesh->positions[vertex_index].x += 0.025f;
+	mesh->normals[vertex_index].x += 0.1f;
+	mesh->stretch[vertex_index] = 0.5f;
+	mesh->bounds_center.x += 0.01f;
+	mesh->bounds_radius += 0.01f;
+
+	SILK_TEST_CHECK(silk_stocking_park_released_patch(
+		&leg_patch, &rise_patch, &drag, scene->stockings));
+	SILK_TEST_CHECK(drag.initialized == 0 &&
+		leg_patch.initialized == 0 && leg_patch.nodes == NULL);
+	SILK_TEST_CHECK(memcmp(
+		mesh->positions, mesh->rest_positions,
+		mesh->vertex_count * sizeof(*mesh->positions)) == 0);
+	SILK_TEST_CHECK(memcmp(
+		mesh->normals, mesh->rest_normals,
+		mesh->vertex_count * sizeof(*mesh->normals)) == 0);
+	for (vertex_index = 0u; vertex_index < mesh->vertex_count; ++vertex_index)
+		SILK_TEST_CHECK(mesh->stretch[vertex_index] == 0.0f);
+	SILK_TEST_CHECK(
+		mesh->bounds_center.x == mesh->rest_bounds_center.x &&
+		mesh->bounds_center.y == mesh->rest_bounds_center.y &&
+		mesh->bounds_center.z == mesh->rest_bounds_center.z &&
+		mesh->bounds_radius == mesh->rest_bounds_radius);
+
+	/*
+	 * Repeat against a cross-chart rise patch: both UV copies must return to
+	 * rest together, otherwise the next pick can see a split rise seam.
+	 */
+	{
+		const SilkRiseStitchGraph *graph = &scene->rise_stitches;
+		size_t graph_node_index;
+		int found_pick = 0;
+
+		for (graph_node_index = 0u;
+			graph_node_index < graph->node_count && !found_pick;
+			++graph_node_index)
+		{
+			const SilkRiseStitchNode *node = &graph->nodes[graph_node_index];
+			size_t graph_copy_index;
+			int has_left = 0;
+			int has_right = 0;
+
+			if (node->copy_count < 2u ||
+				node->rest_position.y <= 2.72f ||
+				node->rest_position.y >= 4.003f)
+				continue;
+			for (graph_copy_index = 0u;
+				graph_copy_index < node->copy_count; ++graph_copy_index)
+			{
+				const SilkRiseStitchCopy *copy =
+					&graph->copies[node->copy_offset + graph_copy_index];
+				if (copy->chart_index == 0u)
+					has_left = 1;
+				else if (copy->chart_index == 1u)
+					has_right = 1;
+			}
+			if (!has_left || !has_right)
+				continue;
+			for (graph_copy_index = 0u;
+				graph_copy_index < node->copy_count; ++graph_copy_index)
+			{
+				const SilkRiseStitchCopy *copy =
+					&graph->copies[node->copy_offset + graph_copy_index];
+				if (copy->chart_index > 1u ||
+					!silk_test_prepare_stocking_vertex_pick(
+						&scene->stockings[copy->chart_index],
+						copy->vertex_index, &pick) ||
+					pick.position.y <= 2.72f)
+				{
+					continue;
+				}
+				found_pick = 1;
+				break;
+			}
+		}
+		SILK_TEST_CHECK(found_pick);
+	}
+
+	SILK_TEST_CHECK(silk_stocking_build_rise_patch(
+		&scene->rise_stitches, scene->stockings, &pick, &rise_patch));
+	SILK_TEST_CHECK(rise_patch.initialized == 1 && rise_patch.mesh_mask == 3u);
+	SILK_TEST_CHECK(silk_stocking_begin_drag(
+		&pick, (SilkVec3){0.0f, 0.0f, 1.0f}, &drag));
+	SILK_TEST_CHECK(silk_stocking_end_drag(&drag));
+
+	for (copy_index = 0u; copy_index < rise_patch.copy_count; ++copy_index)
+	{
+		const SilkRiseStitchCopy *copy = &rise_patch.copies[copy_index];
+		SilkStockingMesh *copy_mesh = &scene->stockings[copy->chart_index];
+		const size_t copy_vertex = (size_t)copy->vertex_index;
+
+		copy_mesh->positions[copy_vertex].x += 0.015f;
+		copy_mesh->normals[copy_vertex].x += 0.05f;
+		copy_mesh->stretch[copy_vertex] = 0.25f;
+		changed_charts[copy->chart_index] = 1;
+	}
+	for (chart_index = 0u; chart_index < 2u; ++chart_index)
+	{
+		scene->stockings[chart_index].bounds_center.x += 0.01f;
+		scene->stockings[chart_index].bounds_radius += 0.01f;
+		SILK_TEST_CHECK(changed_charts[chart_index] == 1);
+	}
+
+	SILK_TEST_CHECK(silk_stocking_park_released_patch(
+		&leg_patch, &rise_patch, &drag, scene->stockings));
+	SILK_TEST_CHECK(drag.initialized == 0 &&
+		rise_patch.initialized == 0 && rise_patch.copies == NULL);
+	for (chart_index = 0u; chart_index < 2u; ++chart_index)
+	{
+		const SilkStockingMesh *parked_mesh = &scene->stockings[chart_index];
+
+		SILK_TEST_CHECK(memcmp(
+			parked_mesh->positions, parked_mesh->rest_positions,
+			parked_mesh->vertex_count * sizeof(*parked_mesh->positions)) == 0);
+		SILK_TEST_CHECK(memcmp(
+			parked_mesh->normals, parked_mesh->rest_normals,
+			parked_mesh->vertex_count * sizeof(*parked_mesh->normals)) == 0);
+		for (vertex_index = 0u;
+			vertex_index < parked_mesh->vertex_count; ++vertex_index)
+		{
+			SILK_TEST_CHECK(parked_mesh->stretch[vertex_index] == 0.0f);
+		}
+		SILK_TEST_CHECK(
+			parked_mesh->bounds_center.x == parked_mesh->rest_bounds_center.x &&
+			parked_mesh->bounds_center.y == parked_mesh->rest_bounds_center.y &&
+			parked_mesh->bounds_center.z == parked_mesh->rest_bounds_center.z &&
+			parked_mesh->bounds_radius == parked_mesh->rest_bounds_radius);
+	}
+
+	silk_stocking_destroy_patch(&leg_patch);
+	silk_stocking_destroy_rise_patch(&rise_patch);
+	return 1;
+}
+
 static int silk_test_scene_geometry_owner(void)
 {
 	SilkSceneGeometry scene = {0};
@@ -6955,6 +7117,7 @@ static int silk_test_scene_geometry_owner(void)
 	SILK_TEST_CHECK(silk_test_stocking_leg_patch(&scene));
 	SILK_TEST_CHECK(silk_test_stocking_rise_patch(&scene));
 	SILK_TEST_CHECK(silk_test_stocking_cpu_reference_step(&scene));
+	SILK_TEST_CHECK(silk_test_stocking_release_patch_replacement(&scene));
 	SILK_TEST_CHECK(silk_test_stocking_cpu_collision_regressions(&scene));
 
 	/*
