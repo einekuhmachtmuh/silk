@@ -172,9 +172,9 @@ void silk_win32_cancel_pointer_interaction(HWND window, SilkApp *app)
 }
 
 /*
- * A released patch remains alive while the CPU solver settles. It no longer
- * owns pointer input: camera gestures may run, but picking a second patch must
- * stay disabled until the retained patch is parked and destroyed.
+ * A released patch remains solver-owned while settling. A later stocking hit
+ * may explicitly park it before constructing a replacement patch; other
+ * regions remain available to their normal camera/consumed routing.
  */
 static int silk_win32_stocking_release_is_settling(const SilkApp *app)
 {
@@ -323,9 +323,27 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 
 					if (release_settling)
 					{
+						if (!silk_stocking_park_released_patch(
+								&app->stocking_interaction.leg_patch,
+								&app->stocking_interaction.rise_patch,
+								&app->stocking_interaction.drag,
+								app->scene.stockings))
+						{
+							silk_debug_report_failure(
+								"silk_stocking_park_released_patch(re-grab)",
+								E_FAIL, ERROR_SUCCESS);
+							return 0;
+						}
+
+						/*
+						 * Match silk.html beginGrab(): retain this press's hit/contact
+						 * data, park the previous patch, then build its replacement.
+						 */
+						ZeroMemory(&app->stocking_interaction,
+							sizeof(app->stocking_interaction));
+						app->stocking_render_upload_pending = 1;
 						SILK_DEBUG_LOG(
-							"left pointer locked on stocking during release settling; retained solver patch unchanged until button-up.\n");
-						return 0;
+							"released stocking patch parked for immediate re-grab; rebuilding from the captured hit.\n");
 					}
 
 					if (pick.surface == SILK_RENDERER_PICK_SURFACE_STOCKING_LEFT)
