@@ -21,7 +21,11 @@ typedef struct SilkStockingDrag
 	SilkVec3 target_body_local;
 	float raw_delta_length;
 	float raw_tension;
+	float tension;
 	float depth_offset;
+	SilkVec3 anchor_rest_position;
+	float age_seconds;
+	int solver_initialized;
 	int initialized;
 	int held;
 } SilkStockingDrag;
@@ -139,5 +143,22 @@ int silk_stocking_build_rise_patch(
 	SilkStockingRisePatch *result);
 
 void silk_stocking_destroy_rise_patch(SilkStockingRisePatch *patch);
+
+/*
+ * Advance one CPU integration-only reference step for exactly one active
+ * ordinary or rise patch. This first slice updates displacement, velocity,
+ * current positions and rise copies. Radial/face collision, contact deposit,
+ * strain, derived normals/bounds and runtime frame integration remain separate
+ * pending stages. dt is a finite display-independent step in (0, 0.055].
+ */
+int silk_stocking_step_cpu_reference(
+	SilkStockingPatch *leg_patch,
+	SilkStockingRisePatch *rise_patch,
+	SilkStockingDrag *drag,
+	SilkStockingMesh meshes[2],
+	float delta_seconds);
+
+/* Release the pointer target while retaining patch state for CPU settling. */
+int silk_stocking_end_drag(SilkStockingDrag *drag);
 
 #endif
