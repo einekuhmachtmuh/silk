@@ -147,6 +147,18 @@ int silk_stocking_build_rise_patch(
 void silk_stocking_destroy_rise_patch(SilkStockingRisePatch *patch);
 
 /*
+ * Immediately park a released ordinary/rise patch before replacing it with a
+ * new pointer grab. Rest positions, normals, stretch and bounds are restored.
+ * The call is valid only for one initialized, released patch and leaves all
+ * owners unchanged on validation failure.
+ */
+int silk_stocking_park_released_patch(
+	SilkStockingPatch *leg_patch,
+	SilkStockingRisePatch *rise_patch,
+	SilkStockingDrag *drag,
+	SilkStockingMesh meshes[2]);
+
+/*
  * Advance one fixed-step CPU reference update for exactly one active ordinary
  * or rise patch. It updates displacement, velocity and current positions, then
  * applies source-ordered own/peer radial projection and ordinary five-sample
