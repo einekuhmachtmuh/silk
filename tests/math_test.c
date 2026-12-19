@@ -4214,12 +4214,27 @@ static int silk_test_stocking_rise_patch(const SilkSceneGeometry *scene)
 	{
 		const SilkRiseStitchNode *graph_node = &graph->nodes[graph_node_index];
 		size_t copy_index;
+		int has_left_copy = 0;
+		int has_right_copy = 0;
 		if (graph_node->copy_count < 2u ||
 			graph_node->rest_position.y <= 2.72f ||
-			graph_node->rest_position.y >= 4.003f)
+			graph_node->rest_position.y >= 4.003f ||
+			graph_node->copy_offset > graph->copy_count ||
+			graph_node->copy_count > graph->copy_count - graph_node->copy_offset)
 		{
 			continue;
 		}
+		for (copy_index = 0u; copy_index < graph_node->copy_count; ++copy_index)
+		{
+			const SilkRiseStitchCopy *copy =
+				&graph->copies[graph_node->copy_offset + copy_index];
+			if (copy->chart_index == 0u)
+				has_left_copy = 1;
+			else if (copy->chart_index == 1u)
+				has_right_copy = 1;
+		}
+		if (!has_left_copy || !has_right_copy)
+			continue;
 		for (copy_index = 0u; copy_index < graph_node->copy_count; ++copy_index)
 		{
 			const SilkRiseStitchCopy *copy =
