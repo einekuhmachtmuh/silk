@@ -1479,7 +1479,6 @@ static int silk_geometry_build_leg_collider(
 			(double)SILK_GEOMETRY_LEG_COLLIDER_ROW_INTERVALS;
 		double skin_y;
 		double maximum_radius = 0.0;
-		float row_y = (float)source_y;
 		size_t sample_index;
 		size_t angle_index;
 
