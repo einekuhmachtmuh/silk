@@ -478,7 +478,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 
 		{
 			SILK_DEBUG_CPU_BEGIN(renderer_frame_timer);
-			if (!silk_renderer_draw_frame(&app.renderer, &app.camera))
+			if (!silk_renderer_draw_frame(
+					&app.renderer, &app.camera, wind_clock_seconds))
 			{
 				SILK_DEBUG_CPU_END(renderer_frame_timer, "renderer.diagnostic_pass");
 				silk_main_show_error(L"Silk Native - rendering error",
