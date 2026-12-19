@@ -411,6 +411,7 @@ int silk_skirt_build_collision_hull(
 			double hull_radius = DBL_MAX;
 			double surface_radius = 0.0;
 			double bridge;
+			double waist_fit;
 			double padding;
 			double radius;
 
@@ -473,7 +474,14 @@ int silk_skirt_build_collision_hull(
 			bridge = 0.046 * fmax(-direction_z, 0.0) *
 				silk_skirt_hull_smoothstep(3.01, 3.31, y) *
 				(1.0 - silk_skirt_hull_smoothstep(3.77, 4.18, y));
-			padding = 0.012 - 0.011 * silk_skirt_hull_waist_fit(y);
+			waist_fit = silk_skirt_hull_waist_fit(y);
+			/*
+			 * The source padding remains unchanged. A small native-only margin
+			 * compensates for the measured radial underlay deficit at the fitted
+			 * waist; the waistFit envelope makes it vanish outside that join.
+			 */
+			padding = 0.012 - 0.011 * waist_fit +
+				SILK_SKIRT_HULL_NATIVE_WAIST_MARGIN * waist_fit;
 			radius = fmax(
 				fmax(surface_radius, hull_radius - bridge),
 				(double)liners[row * (size_t)SILK_SKIRT_HULL_STRIDE + column]) + padding;
