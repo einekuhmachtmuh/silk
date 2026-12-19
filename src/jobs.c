@@ -2,7 +2,7 @@
 
 #include <windows.h>
 #include <process.h>
-#include <string.h>
+#include <stdint.h>
 
 #define SILK_JOBS_QUEUE_CAPACITY 128u
 #define SILK_JOBS_MAX_WORKERS 8u
