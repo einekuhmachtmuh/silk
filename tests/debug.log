@@ -1,33 +1,50 @@
-[     0.000 ms][thread=8456] debug output: inherited stderr redirect detected; skipping console attach to preserve it.
-[36464273.942 ms][thread=8456] debug output: preserving the inherited stderr redirection; fallback tests/debug.log is not opened.
-[36467758.578 ms][thread=8456] CPU scene geometry built and validated; static scene meshes and dynamic stocking streams will be uploaded by the diagnostic renderer.
-[36467811.318 ms][thread=8456] D3D11 threading caps: DriverConcurrentCreates=1 DriverCommandLists=0; immediate context remains renderer-thread owned.
-[36467811.386 ms][thread=8456] D3D device ready: Feature Level 11_1, R8G8B8A8_UNORM render target support=0x33fef3f3.
-[36467816.457 ms][thread=8456] shader CSO resolved path: E:\coding\D3D\silk\dist\shader\solid_vs.cso
-[36467816.724 ms][thread=8456] shader CSO resolved path: E:\coding\D3D\silk\dist\shader\solid_ps.cso
-[36467820.001 ms][thread=8456] Loaded build-time solid diagnostic VS/PS CSOs and created static opaque geometry pipeline. This is not the final HTML material renderer.
-[36467845.276 ms][thread=8456] Uploaded 11 CPU meshes: static scene rest streams and two dynamic stocking vertex streams.
-[36468642.023 ms][thread=8456] stocking leg patch selected: side=1 nodes=3249 neighbors=12734; CPU reference solver and dynamic diagnostic upload are active.
-[36469340.972 ms][thread=8456] stocking drag released: raw_delta=1.023423 tension=1.11484 target=(0.8919663,-0.2129007,0.4181499); CPU patch retained for release settling.
-[36470564.725 ms][thread=8456] stocking release settling completed; CPU patch returned to its rest state.
-[36471726.257 ms][thread=8456] stocking leg patch selected: side=1 nodes=3059 neighbors=11982; CPU reference solver and dynamic diagnostic upload are active.
-[36472975.751 ms][thread=8456] stocking drag released: raw_delta=0.5531529 tension=0.602563 target=(0.5262943,-0.1669501,0.3329833); CPU patch retained for release settling.
-[36474233.983 ms][thread=8456] stocking release settling completed; CPU patch returned to its rest state.
-[36474524.999 ms][thread=8456] stocking leg patch selected: side=1 nodes=3095 neighbors=12124; CPU reference solver and dynamic diagnostic upload are active.
-[36478001.040 ms][thread=8456] stocking drag released: raw_delta=0.5028839 tension=0.5478038 target=(0.4531196,-0.2150792,0.3048098); CPU patch retained for release settling.
-[36479323.240 ms][thread=8456] stocking release settling completed; CPU patch returned to its rest state.
-[36502477.021 ms][thread=8456] stocking leg patch selected: side=1 nodes=2997 neighbors=11738; CPU reference solver and dynamic diagnostic upload are active.
-[36505819.146 ms][thread=8456] stocking drag released: raw_delta=0.5336774 tension=0.5813479 target=(0.4756349,-0.2388251,0.3226005); CPU patch retained for release settling.
-[36507093.707 ms][thread=8456] stocking release settling completed; CPU patch returned to its rest state.
-[36549204.384 ms][thread=8456] window close requested; leaving HWND alive until renderer cleanup.
-[36549204.499 ms][thread=8456] main loop observed shutdown request.
-[36549204.542 ms][thread=8456] shutdown: renderer cleanup begin.
-[36549217.148 ms][thread=8456] shutdown: renderer cleanup complete.
-[36549217.216 ms][thread=8456] shutdown: CPU scene cleanup begin.
-[36549219.788 ms][thread=8456] shutdown: CPU scene cleanup complete.
-[36549227.819 ms][thread=8456] window destroyed; posting WM_QUIT.
-[36549254.332 ms][thread=8456] shutdown: writing diagnostic summary.
-[36549254.448 ms][thread=8456] shutdown summary: frames=4092, cpu_metrics=2
-[36549254.495 ms][thread=8456] [PERF][CPU] app.message_pump n=4093 avg=0.1400 ms min=0.0015 ms max=238.9595 ms total=573.1388 ms
-[36549254.546 ms][thread=8456] [PERF][CPU] renderer.diagnostic_pass n=4092 avg=4.6669 ms min=0.1125 ms max=18.6024 ms total=19096.8184 ms
-[36549254.576 ms][thread=8456] ----- debug session ended -----
+[     0.000 ms][thread=5744] debug output: inherited stderr redirect detected; skipping console attach to preserve it.
+[42134717.075 ms][thread=5744] debug output: preserving the inherited stderr redirection; fallback tests/debug.log is not opened.
+[42138407.844 ms][thread=5744] CPU scene geometry built and validated; static scene meshes and dynamic stocking streams will be uploaded by the diagnostic renderer.
+[42138460.588 ms][thread=5744] D3D11 threading caps: DriverConcurrentCreates=1 DriverCommandLists=0; immediate context remains renderer-thread owned.
+[42138460.656 ms][thread=5744] D3D device ready: Feature Level 11_1, R8G8B8A8_UNORM render target support=0x33fef3f3.
+[42138465.421 ms][thread=5744] shader CSO resolved path: E:\coding\D3D\silk\dist\shader\solid_vs.cso
+[42138465.613 ms][thread=5744] shader CSO resolved path: E:\coding\D3D\silk\dist\shader\solid_ps.cso
+[42138468.531 ms][thread=5744] Loaded build-time solid diagnostic VS/PS CSOs and created static opaque geometry pipeline. This is not the final HTML material renderer.
+[42138495.046 ms][thread=5744] Uploaded 11 CPU meshes: seven static scene streams and four dynamic stocking/skirt vertex streams; all index streams are immutable.
+[42140667.463 ms][thread=5744] left pointer blocked by nearest static surface=9 triangle=7010 distance=6.50520563.
+[42142480.744 ms][thread=5744] left pointer blocked by nearest static surface=9 triangle=13698 distance=6.47560024.
+[42143555.090 ms][thread=5744] left pointer blocked by nearest static surface=9 triangle=1320 distance=6.67395735.
+[42145351.970 ms][thread=5744] left pointer blocked by nearest static surface=9 triangle=1306 distance=6.64328671.
+[42146076.329 ms][thread=5744] left pointer blocked by nearest static surface=9 triangle=3629 distance=6.68595886.
+[42148454.300 ms][thread=5744] stocking leg patch selected: side=1 nodes=2907 neighbors=11382; CPU reference solver and dynamic diagnostic upload are active.
+[42149348.694 ms][thread=5744] stocking drag released: raw_delta=0.6550527 tension=0.7135651 target=(0.6677452,0.002878273,0.367177); CPU patch retained for release settling.
+[42151053.247 ms][thread=5744] stocking release settling completed; CPU patch returned to its rest state.
+[42151103.226 ms][thread=5744] stocking leg patch selected: side=1 nodes=3028 neighbors=11858; CPU reference solver and dynamic diagnostic upload are active.
+[42152200.634 ms][thread=5744] stocking drag released: raw_delta=0.6546901 tension=0.7131701 target=(0.6669437,0.00989049,0.3676456); CPU patch retained for release settling.
+[42153921.931 ms][thread=5744] stocking release settling completed; CPU patch returned to its rest state.
+[42155127.892 ms][thread=5744] stocking leg patch selected: side=1 nodes=3012 neighbors=11796; CPU reference solver and dynamic diagnostic upload are active.
+[42156098.191 ms][thread=5744] stocking drag released: raw_delta=0.824301 tension=0.8979314 target=(0.775781,0.0108744,0.5005734); CPU patch retained for release settling.
+[42157807.807 ms][thread=5744] stocking release settling completed; CPU patch returned to its rest state.
+[42159130.085 ms][thread=5744] stocking leg patch selected: side=1 nodes=3082 neighbors=12074; CPU reference solver and dynamic diagnostic upload are active.
+[42160380.971 ms][thread=5744] stocking drag released: raw_delta=0.7584535 tension=0.8262022 target=(0.738561,0.05834879,0.4465767); CPU patch retained for release settling.
+[42162116.163 ms][thread=5744] stocking release settling completed; CPU patch returned to its rest state.
+[42165933.998 ms][thread=5744] left pointer blocked by nearest static surface=9 triangle=2484 distance=6.80433512.
+[42167285.581 ms][thread=5744] left pointer blocked by nearest static surface=9 triangle=4787 distance=6.78216791.
+[42168242.646 ms][thread=5744] left pointer blocked by nearest static surface=9 triangle=3628 distance=6.77194309.
+[42169542.272 ms][thread=5744] left pointer blocked by nearest static surface=9 triangle=9203 distance=6.50600004.
+[42170730.309 ms][thread=5744] left pointer blocked by nearest static surface=9 triangle=2299 distance=6.52535057.
+[42171700.390 ms][thread=5744] left pointer blocked by nearest static surface=9 triangle=3438 distance=6.53615046.
+[42172632.476 ms][thread=5744] left pointer blocked by nearest static surface=9 triangle=3430 distance=6.55813122.
+[42173731.494 ms][thread=5744] left pointer blocked by nearest static surface=9 triangle=3456 distance=6.5080657.
+[42174428.776 ms][thread=5744] left pointer blocked by nearest static surface=9 triangle=1313 distance=6.75096893.
+[42175163.709 ms][thread=5744] left pointer blocked by nearest static surface=9 triangle=1323 distance=6.77212667.
+[42176380.632 ms][thread=5744] left pointer blocked by nearest static surface=9 triangle=13784 distance=6.54440928.
+[42177146.911 ms][thread=5744] left pointer blocked by nearest static surface=9 triangle=18312 distance=6.63359642.
+[42181183.525 ms][thread=5744] window close requested; leaving HWND alive until renderer cleanup.
+[42181183.635 ms][thread=5744] main loop observed shutdown request.
+[42181183.680 ms][thread=5744] shutdown: renderer cleanup begin.
+[42181199.042 ms][thread=5744] shutdown: renderer cleanup complete.
+[42181199.127 ms][thread=5744] shutdown: CPU scene cleanup begin.
+[42181202.716 ms][thread=5744] shutdown: CPU scene cleanup complete.
+[42181210.961 ms][thread=5744] window destroyed; posting WM_QUIT.
+[42181232.316 ms][thread=5744] shutdown: writing diagnostic summary.
+[42181232.629 ms][thread=5744] shutdown summary: frames=633, cpu_metrics=2
+[42181232.759 ms][thread=5744] [PERF][CPU] app.message_pump n=634 avg=1.9021 ms min=0.0015 ms max=304.6727 ms total=1205.9166 ms
+[42181232.866 ms][thread=5744] [PERF][CPU] renderer.diagnostic_pass n=633 avg=0.5754 ms min=0.1088 ms max=20.2892 ms total=364.2101 ms
+[42181232.915 ms][thread=5744] ----- debug session ended -----
