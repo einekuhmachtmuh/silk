@@ -7,7 +7,7 @@ Branch：native-d3d11-dev
 
 ## 0. 結論
 
-- **已修正明確的 C 語法錯誤。**`tests/math_test.c` 第 5418 行 skirt-clearance 診斷輸出字串缺少結束雙引號，下一行才出現 `",`。已改為完整的單一 format string，以 `\\n",` 結尾（commit `05b771d8a03bc5a2f8e0b2a6390c95a3cb031835`）。
+- **已修正明確的 C 語法錯誤。**`tests/math_test.c` 第 5418 行 skirt-clearance 診斷輸出字串缺少結束雙引號，下一行才出現 `",`。已改為完整的單一 format string，以 `\n",` 結尾（commit `05b771d8a03bc5a2f8e0b2a6390c95a3cb031835`）。
 - **未逐一修改連鎖 warnings。**未終止字串使 parser 無法正確辨識後續函式與 `SILK_TEST_CHECK` macro argument，故使用者輸出中的 macro／unused-function 錯誤是該語法錯誤後的連鎖診斷。已核對 scene-owner test 仍呼叫 ordinary／rise patch tests，main runner 仍呼叫 scene-owner test。
 - **Stage 3B 有一個有限切片完成 source integration。**Win32 static stocking hit 現可依 y 範圍建立 ordinary leg patch 或 canonical rise patch；`SilkApp` 持有 pick 與 patch owner，並在 pointer release、capture／focus loss、cancel、application deactivation、window close／destroy 及 main shutdown 時釋放 patch。
 - **這不是可拖拉的絲襪。**Selection capture 期間 mouse move 只更新 pointer 座標；沒有 drag plane／target、deformed-position picking、vertex update、CPU solver、rise-copy synchronization 或 release settling。
@@ -27,7 +27,7 @@ Branch：native-d3d11-dev
 修正後：
 
 ```c
-		"sample=%s:%u point=(%.7g,%.7g,%.7g) underlay=%s triangle=%zu\\n",
+		"sample=%s:%u point=(%.7g,%.7g,%.7g) underlay=%s triangle=%zu\n",
 ```
 
 遞迴檢查結果：
