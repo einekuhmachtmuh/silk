@@ -1082,7 +1082,7 @@ silk.html 明確設定 renderer output color space 為 sRGB；native render targ
 - VS／PS ABI 分成兩個 vertex slots：slot 0 是既有 position／normal（24 bytes）；slot 1 是新增 UV／restWale／restPosition／stretch（36 bytes）。C 以 sizeof／offsetof static assertions 固定欄位 offsets；每次 stocking upload 同步兩個 dynamic VBs。
 - 固定 path 為 black dye RGB=(0.092,0.091,0.098)、denier=120、legacy base=0.246+0.0060×120=0.966、patterned=0、ivory=0、intact=1。保留 view-angle coverage、stretch retention、knit／loop／slub／wale screen filtering、rise chart、rest-wale tangent frame、softbox／silk／rim elongated reflection、hemLight 與 seatContact。0.966 是 legacy visual heuristic，並非 physical opacity／porosity。Integrity mask、tear／hole／fray、pattern-only open-weave branches 不移植。
 - HLSL 使用 fwidth／ddx／ddy 的衍生量只在 PS 執行；VS 僅傳遞 attributes 並產生 rise chart。Shader model 固定 SM5.0。
-- HOSIERY `phase[0]` 已接上 display clock：native 以 `0.68 rad/s` 換算 HTML 的 `(ms * 0.00068) % TAU`，驅動 HLSL softbox 方向；source 已接通，尚待 UCRT64／實機驗證。
+- HOSIERY `phase[0]` 已接上 display clock：native 以 `0.68 rad/s` 換算 HTML 的 `(ms * 0.00068) % TAU`，驅動 HLSL softbox 方向；source 已接通，尚待 UCRT64／實機驗證。HTML 的 `reduced` 分支會停用 phase；native 尚未接入等價的 reduced-motion preference，因此目前在 app 前景執行時持續動畫。
 
 **D3D11 pass／resource ownership**
 
