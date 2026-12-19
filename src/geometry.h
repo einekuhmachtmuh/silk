@@ -349,8 +349,10 @@ typedef struct SilkStockingMesh
 	uint32_t *indices;
 	size_t vertex_count;
 	size_t index_count;
-	SilkVec3 bounds_center;
+	SilkVec3 bounds_center; /* Mutable current-state bounding sphere. */
 	float bounds_radius;
+	SilkVec3 rest_bounds_center; /* Immutable rest-pose bounding sphere. */
+	float rest_bounds_radius;
 	int side;
 } SilkStockingMesh;
 
