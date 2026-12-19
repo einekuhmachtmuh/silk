@@ -11,6 +11,8 @@
 #define SILK_SKIRT_HULL_MIN_Y 2.39
 #define SILK_SKIRT_HULL_MAX_Y 4.39
 #define SILK_SKIRT_HULL_CENTER_Z (-0.048)
+/* Native-only conservative clearance at the fitted waist / garment join. */
+#define SILK_SKIRT_HULL_NATIVE_WAIST_MARGIN 0.006
 
 typedef struct SilkSkirtCollisionHull
 {
