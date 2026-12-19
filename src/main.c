@@ -113,6 +113,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 	MSG message;
 	double simulation_accumulator_seconds = 0.0;
 	double wind_clock_seconds = 0.0;
+	double display_clock_seconds = 0.0;
 	int exit_code = 0;
 
 	(void)previous_instance;
@@ -276,6 +277,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 			int body_pose_changed = 0;
 			int simulation_failed = 0;
 			double clamped_frame_dt_seconds = frame_dt_seconds;
+
+			/* Keep visual phase time independent from the clamped physics clock. */
+			display_clock_seconds += frame_dt_seconds;
 
 			if (clamped_frame_dt_seconds > 0.055)
 				clamped_frame_dt_seconds = 0.055;
@@ -479,7 +483,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 		{
 			SILK_DEBUG_CPU_BEGIN(renderer_frame_timer);
 			if (!silk_renderer_draw_frame(
-					&app.renderer, &app.camera, wind_clock_seconds))
+					&app.renderer, &app.camera, display_clock_seconds))
 			{
 				SILK_DEBUG_CPU_END(renderer_frame_timer, "renderer.diagnostic_pass");
 				silk_main_show_error(L"Silk Native - rendering error",
