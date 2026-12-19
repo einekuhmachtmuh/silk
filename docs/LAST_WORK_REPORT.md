@@ -4,7 +4,7 @@
 
 - Repository：`einekuhmachtmuh/silk`；branch：`native-d3d11-dev`。
 - 本輪開始時實際 HEAD：`6b1437374a6f9e27167abc981e61567e323dbc7f`。
-- 已先讀取 `docs/WORK_PROMPT.txt`、前次 `docs/LAST_WORK_REPORT.md`、`docs/WORK_STATUS.md`、人工 `tests/compile.log`／`tests/debug.log`，再依序核對 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md) 與 `docs/NAMING_CONVENTIONS.md`。原始語意依本 branch `silk.html`；foundation branch 僅作 reference，未複製其 native source。
+- 已先讀取 `docs/WORK_PROMPT.txt`、前次 `docs/LAST_WORK_REPORT.md`、`docs/WORK_STATUS.md`、人工 `tests/compile.log`／`tests/debug.log`，再依序核對 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md` 與 `docs/NAMING_CONVENTIONS.md`。原始語意依本 branch `silk.html`；foundation branch 僅作 reference，未複製其 native source。
 - 本輪沒有要求實機圖片：處理範圍是 CPU source、bounds lifecycle 與 regression source，且尚未到必須靠實機畫面判斷的階段。
 
 ## 2. 斷線前 commit 核對
@@ -27,10 +27,10 @@ Derived-data API 更新 current chart bounds；但舊的 `silk_stocking_park_cpu
 
 本輪修改：
 
-- `src/geometry.h`：`SilkStockingMesh` 增加 `rest_bounds_center` 與 `rest_bounds_radius`，保存 immutable rest-pose bounding sphere；既有 `bounds_center/bounds_radius` 保持 mutable current-state bounds。
-- `src/geometry.c)：mesh builder 在初始 rest bounds 計算完成後，同步初始化 rest bounds；empty-owner validation 與 derived-data input validation 納入新欄位。
+- `src/geometry.h`：`SilkStockingMesh` 增加 `rest_bounds_center` 與 `rest_bounds_radius`，保存當前 rest-geometry epoch 的 bounding sphere；既有 `bounds_center/bounds_radius` 保持 mutable current-state bounds。
+- `src/geometry.c`：mesh builder 在初始 rest bounds 計算完成後，同步初始化 rest bounds；empty-owner validation 與 derived-data input validation 納入新欄位。
 - `src/scene.c`：scene empty-owner 與 stocking validation 納入 rest bounds finite／nonnegative checks。
-- `src/stocking.c`：solver mesh validation 納入 current／rest bounds；ordinary 與 rise release park 在還原 positions／normals、清除 stretch 時，同步還原 current bounds 至 immutable rest bounds。
+- `src/stocking.c`：solver mesh validation 納入 current／rest bounds；ordinary 與 rise release park 在還原 positions／normals、清除 stretch 時，同步還原 current bounds 至當前 rest-geometry epoch 的 rest bounds。
 
 ### 3.2 新增 derived-data regression source
 
@@ -44,6 +44,7 @@ Derived-data API 更新 current chart bounds；但舊的 `silk_stocking_park_cpu
 
 以上是新增的 regression source，不是已執行的測試結果。
 
+Pose lifecycle note：目前尚未實作的 `silk_body_apply_leg_pose` 會更新 rest chart geometry；未來若它改動 rest positions，必須同步重算 `rest_bounds_center/rest_bounds_radius`，並與 rest/current geometry 一起發布。Rest bounds 只在同一 pose epoch 的 fixed-step solver 期間保持不變，不能跨 pose epoch 沿用。
 ## 4. 遞迴影響檢查
 
 已檢查 `SilkStockingMesh` 的建立、擁有、驗證、讀取及釋放路徑：
