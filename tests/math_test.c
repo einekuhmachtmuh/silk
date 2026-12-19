@@ -4134,6 +4134,248 @@ static int silk_test_stocking_leg_patch(const SilkSceneGeometry *scene)
 	return 1;
 }
 
+
+static int silk_test_prepare_stocking_vertex_pick(
+	const SilkStockingMesh *mesh,
+	uint32_t vertex_index,
+	SilkRendererPick *pick)
+{
+	size_t index_offset;
+	size_t corner;
+	if (mesh == NULL || pick == NULL ||
+		(size_t)vertex_index >= mesh->vertex_count ||
+		mesh->indices == NULL || mesh->rest_positions == NULL ||
+		mesh->uvs == NULL)
+	{
+		return 0;
+	}
+
+	for (index_offset = 0u;
+		index_offset + 2u < mesh->index_count;
+		index_offset += 3u)
+	{
+		size_t hit_corner = 3u;
+		for (corner = 0u; corner < 3u; ++corner)
+			if (mesh->indices[index_offset + corner] == vertex_index)
+				hit_corner = corner;
+		if (hit_corner < 3u)
+		{
+			*pick = (SilkRendererPick){0};
+			pick->disposition = SILK_RENDERER_PICK_DISPOSITION_STOCKING;
+			pick->surface = mesh->side < 0 ?
+				SILK_RENDERER_PICK_SURFACE_STOCKING_LEFT :
+				SILK_RENDERER_PICK_SURFACE_STOCKING_RIGHT;
+			pick->triangle_index = index_offset / 3u;
+			pick->ray_distance = 1.0f;
+			for (corner = 0u; corner < 3u; ++corner)
+			{
+				const uint32_t index = mesh->indices[index_offset + corner];
+				pick->vertex_indices[corner] = index;
+				pick->barycentric[corner] = corner == hit_corner ? 1.0f : 0.0f;
+			}
+			pick->uv[0] = mesh->uvs[(size_t)vertex_index * 2u];
+			pick->uv[1] = mesh->uvs[(size_t)vertex_index * 2u + 1u];
+			pick->position = mesh->rest_positions[vertex_index];
+			return 1;
+		}
+	}
+	return 0;
+}
+
+static int silk_test_stocking_rise_patch(const SilkSceneGeometry *scene)
+{
+	const SilkRiseStitchGraph *graph;
+	SilkStockingRisePatch patch = {0};
+	SilkStockingRisePatch failed_patch = {0};
+	SilkStockingRisePatch occupied_patch = {0};
+	SilkRendererPick pick = {0};
+	SilkRendererPick bad_pick;
+	uint32_t anchor_stitch = SILK_GEOMETRY_INVALID_RISE_ID;
+	uint32_t anchor_vertex = SILK_GEOMETRY_INVALID_RISE_ID;
+	uint32_t anchor_chart = UINT32_MAX;
+	size_t graph_node_index;
+	size_t node_index;
+	int found_anchor = 0;
+	int found_anchor_node = 0;
+	int found_cross_chart_copy = 0;
+
+	SILK_TEST_CHECK(scene != NULL && scene->initialized == 1);
+	graph = &scene->rise_stitches;
+	SILK_TEST_CHECK(graph->node_count > 0u);
+	SILK_TEST_CHECK(graph->joined_stitch_count > 0u);
+
+	/*
+	 * Pick a joined stitch below the source tightsTop cutoff. This forces the
+	 * patch to cross the two UV charts while still testing a real indexed hit.
+	 */
+	for (graph_node_index = 0u;
+		graph_node_index < graph->node_count && !found_anchor;
+		++graph_node_index)
+	{
+		const SilkRiseStitchNode *graph_node = &graph->nodes[graph_node_index];
+		size_t copy_index;
+		if (graph_node->copy_count < 2u ||
+			graph_node->rest_position.y <= 2.72f ||
+			graph_node->rest_position.y >= 4.003f)
+		{
+			continue;
+		}
+		for (copy_index = 0u; copy_index < graph_node->copy_count; ++copy_index)
+		{
+			const SilkRiseStitchCopy *copy =
+				&graph->copies[graph_node->copy_offset + copy_index];
+			if (copy->chart_index > 1u)
+				continue;
+			if (!silk_test_prepare_stocking_vertex_pick(
+				&scene->stockings[copy->chart_index],
+				copy->vertex_index,
+				&pick))
+			{
+				continue;
+			}
+			if (pick.position.y <= 2.72f)
+				continue;
+			anchor_stitch = (uint32_t)graph_node_index;
+			anchor_vertex = copy->vertex_index;
+			anchor_chart = copy->chart_index;
+			found_anchor = 1;
+			break;
+		}
+	}
+	SILK_TEST_CHECK(found_anchor);
+	if (!found_anchor)
+		return 0;
+
+	SILK_TEST_CHECK(silk_stocking_build_rise_patch(
+		graph, scene->stockings, &pick, &patch));
+	SILK_TEST_CHECK(patch.initialized == 1);
+	SILK_TEST_CHECK(patch.node_count > 0u);
+	SILK_TEST_CHECK(patch.copy_count >= 2u);
+	SILK_TEST_CHECK(patch.anchor_chart_index == anchor_chart);
+	SILK_TEST_CHECK(patch.anchor_position_offset == (size_t)anchor_vertex * 3u);
+	SILK_TEST_CHECK(patch.mesh_mask == 3u);
+
+	for (node_index = 0u; node_index < patch.node_count; ++node_index)
+	{
+		const SilkStockingRisePatchNode *node = &patch.nodes[node_index];
+		const SilkRiseStitchNode *source_node;
+		const SilkStockingPatchCopy *source_copies;
+		const SilkStockingMesh *representative_mesh;
+		size_t copy_index;
+		size_t neighbor_index;
+		int found_anchor_neighbor = 0;
+
+		SILK_TEST_CHECK((size_t)node->stitch_id < graph->node_count);
+		source_node = &graph->nodes[node->stitch_id];
+		source_copies = &graph->copies[source_node->copy_offset];
+		SILK_TEST_CHECK(node->chart_index == source_copies[0].chart_index);
+		SILK_TEST_CHECK(node->vertex_index == source_copies[0].vertex_index);
+		SILK_TEST_CHECK(node->row ==
+			node->vertex_index / (uint32_t)(SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u));
+		SILK_TEST_CHECK(node->copy_count == source_node->copy_count);
+		SILK_TEST_CHECK(node->copy_offset <= patch.copy_count);
+		SILK_TEST_CHECK(node->copy_count <= patch.copy_count - node->copy_offset);
+		SILK_TEST_CHECK(node->neighbor_offset <= patch.neighbor_count);
+		SILK_TEST_CHECK(node->neighbor_count <=
+			patch.neighbor_count - node->neighbor_offset);
+		SILK_TEST_CHECK(isfinite((double)node->weight) &&
+			node->weight > 0.0f && node->weight <= 1.0f);
+		SILK_TEST_CHECK(isfinite((double)node->load_weight) &&
+			node->load_weight > 0.0f && node->load_weight <= 1.0f);
+		SILK_TEST_CHECK(node->rest_normal.x ==
+			scene->stockings[node->chart_index].rest_normals[node->vertex_index].x);
+		SILK_TEST_CHECK(node->rest_normal.y ==
+			scene->stockings[node->chart_index].rest_normals[node->vertex_index].y);
+		SILK_TEST_CHECK(node->rest_normal.z ==
+			scene->stockings[node->chart_index].rest_normals[node->vertex_index].z);
+		SILK_TEST_CHECK(silk_test_near(node->displacement.x, 0.0f, 0.0f) &&
+			silk_test_near(node->displacement.y, 0.0f, 0.0f) &&
+			silk_test_near(node->displacement.z, 0.0f, 0.0f));
+		SILK_TEST_CHECK(silk_test_near(node->velocity.x, 0.0f, 0.0f) &&
+			silk_test_near(node->velocity.y, 0.0f, 0.0f) &&
+			silk_test_near(node->velocity.z, 0.0f, 0.0f));
+		representative_mesh = &scene->stockings[node->chart_index];
+		SILK_TEST_CHECK((size_t)node->vertex_index < representative_mesh->vertex_count);
+		SILK_TEST_CHECK(representative_mesh->rest_positions[node->vertex_index].y <
+			4.003f);
+
+		for (copy_index = 0u; copy_index < node->copy_count; ++copy_index)
+		{
+			const SilkStockingPatchCopy *copy =
+				&patch.copies[node->copy_offset + copy_index];
+			const SilkStockingPatchCopy *source_copy =
+				&source_copies[copy_index];
+			SILK_TEST_CHECK(copy->chart_index == source_copy->chart_index);
+			SILK_TEST_CHECK(copy->vertex_index == source_copy->vertex_index);
+			if (copy->chart_index == 0u)
+				found_cross_chart_copy |= 1;
+			if (copy->chart_index == 1u)
+				found_cross_chart_copy |= 2;
+		}
+
+		for (neighbor_index = 0u;
+			neighbor_index < node->neighbor_count;
+			++neighbor_index)
+		{
+			const uint32_t local_neighbor =
+				patch.neighbors[node->neighbor_offset + neighbor_index];
+			const uint32_t neighbor_stitch;
+			size_t source_neighbor;
+			int found_source_edge = 0;
+
+			SILK_TEST_CHECK((size_t)local_neighbor < patch.node_count);
+			if ((size_t)local_neighbor >= patch.node_count)
+				continue;
+			neighbor_stitch = patch.nodes[local_neighbor].stitch_id;
+			for (source_neighbor = 0u;
+				source_neighbor < source_node->adjacent_count;
+				++source_neighbor)
+				if (graph->adjacent_ids[
+					source_node->adjacent_offset + source_neighbor] == neighbor_stitch)
+					found_source_edge = 1;
+			SILK_TEST_CHECK(found_source_edge);
+			if (neighbor_stitch == anchor_stitch)
+				found_anchor_neighbor = 1;
+		}
+
+		if (node->stitch_id == anchor_stitch)
+		{
+			found_anchor_node = 1;
+			SILK_TEST_CHECK(node->weight > 0.999f);
+			SILK_TEST_CHECK(node->load_weight > 0.999f);
+			SILK_TEST_CHECK(node->copy_count >= 2u);
+		}
+		(void)found_anchor_neighbor;
+	}
+	SILK_TEST_CHECK(found_anchor_node);
+	SILK_TEST_CHECK(found_cross_chart_copy == 3);
+
+	bad_pick = pick;
+	bad_pick.barycentric[0] = NAN;
+	SILK_TEST_CHECK(!silk_stocking_build_rise_patch(
+		graph, scene->stockings, &bad_pick, &failed_patch));
+	SILK_TEST_CHECK(failed_patch.initialized == 0 &&
+		failed_patch.nodes == NULL && failed_patch.neighbors == NULL &&
+		failed_patch.copies == NULL);
+
+	occupied_patch.initialized = 1;
+	SILK_TEST_CHECK(!silk_stocking_build_rise_patch(
+		graph, scene->stockings, &pick, &occupied_patch));
+	SILK_TEST_CHECK(occupied_patch.initialized == 1 &&
+		occupied_patch.nodes == NULL && occupied_patch.copies == NULL);
+
+	silk_stocking_destroy_rise_patch(&patch);
+	silk_stocking_destroy_rise_patch(&patch);
+	silk_stocking_destroy_rise_patch(&failed_patch);
+	silk_stocking_destroy_rise_patch(&occupied_patch);
+	silk_stocking_destroy_rise_patch(NULL);
+	SILK_TEST_CHECK(patch.initialized == 0 &&
+		patch.nodes == NULL && patch.neighbors == NULL &&
+		patch.copies == NULL && patch.node_count == 0u &&
+		patch.neighbor_count == 0u && patch.copy_count == 0u);
+	return 1;
+}
+
 typedef struct SilkTestSkirtTriangleClearance
 {
 	size_t sample_count;
@@ -4669,6 +4911,7 @@ static int silk_test_scene_geometry_owner(void)
 	SILK_TEST_CHECK(scene.skirt_simulation.rest_geometry ==
 		&scene.skirt_rest_geometry);
 	SILK_TEST_CHECK(silk_test_stocking_leg_patch(&scene));
+	SILK_TEST_CHECK(silk_test_stocking_rise_patch(&scene));
 
 	/*
 	 * The waistband's row zero is the skirt's complete waist cut edge.
