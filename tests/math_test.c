@@ -3925,8 +3925,8 @@ static int silk_test_geometry_leg_colliders(void)
 	SilkLegColliderBroadphase broadphase_sentinel = {81.0f, 82.0f, 83.0f};
 	SilkLegColliderBroadphase invalid_broadphase;
 	SilkCurveView leg_curve;
-	SilkLegPoseTravel pose_travel;
-	SilkLegPoseTravel invalid_pose_travel;
+	SilkVec3 pose_travel;
+	SilkVec3 invalid_pose_travel;
 	SilkLegColliderRow *right_rows;
 	size_t side_index;
 	size_t row_index;
@@ -3988,6 +3988,7 @@ static int silk_test_geometry_leg_colliders(void)
 				&leg_curve, row_y, SILK_LEG_PROFILE_HALF_WIDTH, &half_width));
 			SILK_TEST_CHECK(silk_geometry_sample_leg_pose_travel(
 				&profiles, row_y, side, &pose_travel));
+			SILK_TEST_CHECK(pose_travel.y == 0.0f);
 			expected_pose_weight = pow(
 				silk_test_geometry_tights_smooth(0.38, 1.61, source_y), 1.18) *
 				(1.0 - silk_test_geometry_tights_smooth(1.66, 3.00, source_y));
@@ -4225,15 +4226,18 @@ static int silk_test_geometry_leg_colliders(void)
 
 	/* Invalid pose-travel queries leave caller output untouched. */
 	invalid_pose_travel.x = 71.0f;
+	invalid_pose_travel.y = 73.0f;
 	invalid_pose_travel.z = 72.0f;
 	pose_travel = invalid_pose_travel;
 	SILK_TEST_CHECK(!silk_geometry_sample_leg_pose_travel(
 		&profiles, NAN, 1, &pose_travel));
 	SILK_TEST_CHECK(pose_travel.x == invalid_pose_travel.x &&
+		pose_travel.y == invalid_pose_travel.y &&
 		pose_travel.z == invalid_pose_travel.z);
 	SILK_TEST_CHECK(!silk_geometry_sample_leg_pose_travel(
 		&profiles, 1.0f, 0, &pose_travel));
 	SILK_TEST_CHECK(pose_travel.x == invalid_pose_travel.x &&
+		pose_travel.y == invalid_pose_travel.y &&
 		pose_travel.z == invalid_pose_travel.z);
 	SILK_TEST_CHECK(!silk_geometry_sample_leg_pose_travel(
 		&profiles, 1.0f, 1, NULL));
