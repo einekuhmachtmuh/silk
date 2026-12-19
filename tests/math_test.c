@@ -4274,7 +4274,7 @@ static int silk_test_stocking_rise_patch(const SilkSceneGeometry *scene)
 	{
 		const SilkStockingRisePatchNode *node = &patch.nodes[node_index];
 		const SilkRiseStitchNode *source_node;
-		const SilkStockingPatchCopy *source_copies;
+		const SilkRiseStitchCopy *source_copies;
 		const SilkStockingMesh *representative_mesh;
 		size_t copy_index;
 		size_t neighbor_index;
@@ -4317,7 +4317,7 @@ static int silk_test_stocking_rise_patch(const SilkSceneGeometry *scene)
 		{
 			const SilkStockingPatchCopy *copy =
 				&patch.copies[node->copy_offset + copy_index];
-			const SilkStockingPatchCopy *source_copy =
+			const SilkRiseStitchCopy *source_copy =
 				&source_copies[copy_index];
 			SILK_TEST_CHECK(copy->chart_index == source_copy->chart_index);
 			SILK_TEST_CHECK(copy->vertex_index == source_copy->vertex_index);
