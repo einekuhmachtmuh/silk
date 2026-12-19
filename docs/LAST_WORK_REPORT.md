@@ -35,7 +35,7 @@
 1. src/stocking.h／src/stocking.c 新增 silk_stocking_park_released_patch()。僅接受一個 initialized、released 的 ordinary／rise patch；驗證兩側 mesh owner、patch topology、drag state，以及 rise copy mask 與 copy chart 一致。驗證失敗不變更 owner；成功後使用既有 park operation，恢復 affected chart(s) 的 rest positions／normals、zero stretch、rest bounds，銷毀 patch 並清零 drag。另新增 leg／rise `_from_captured_hit()` builder variants：它們允許 hit point 保持 park 前 current/deformed contact，不要求它等於 rest-position interpolation，但仍驗證 triangle／vertex indices、barycentric 與 UV；rise BFS 使用 captured contact。原本的 static builders 保持嚴格 rest-position 驗證。
 2. src/win32_app.c：當當次 nearest hit 分類為 STOCKING 且舊 interaction 正在 settling，先呼叫上述 API，清除舊 interaction，然後使用這次按下已捕捉的 pick 資料建立新 ordinary／rise patch。若 park／build／drag 初始化失敗，當次 left owner 保持 CONSUMED；不 fall through orbit。
 3. src/app.h／src/main.c：新增 stocking_render_upload_pending。即時 park 發生於 Win32 message handling，不在 callback 直接呼叫 D3D；main loop 會在同一 frame 的 solver batches 後同步 stocking VBs，即使該 frame 沒有 fixed substep。只有 upload 成功後清除 pending。
-4. tests/math_test.c：新增 ordinary 與跨 chart rise park/replacement fixture，檢查 held patch 拒絕、positions／normals／stretch／bounds 回復、rise copies 同步重置，並使用同一份 pre-park captured pick 重建 ordinary／rise patch、重新開始 drag。
+4. tests/math_test.c：新增 ordinary 與跨 chart rise park/replacement fixture，檢查 held patch 拒絕、非零 deformed hit、strict builder 拒絕 dynamic hit、captured-hit builder 成功、positions／normals／stretch／bounds 回復、rise copies 同步重置，並使用同一份 pre-park captured pick 重建 ordinary／rise patch、重新開始 drag。
 5. 同步更新 docs/IMPLEMENT_DETAIL.md、docs/IMPLEMENT_PLAN.md、docs/SILK_REF.md、docs/WORK_STATUS.md；依工作規範重寫本檔。
 
 ## 4. 遞迴影響檢查
