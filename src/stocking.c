@@ -2099,7 +2099,7 @@ int silk_stocking_step_cpu_reference(
 			return 0;
 		}
 	}
-	else if (!silk_stocking_deposit_rise_patch(
+	else if (!silk_stocking_deposit_rise_patch_contact(
 			rise_patch, meshes, contact_hull))
 	{
 		return 0;
