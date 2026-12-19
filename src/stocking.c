@@ -535,6 +535,8 @@ static int silk_stocking_validate_rise_pick(
 				maximum_corner = corner;
 		selected_vertex = pick->vertex_indices[maximum_corner];
 	}
+	if ((size_t)selected_vertex >= mesh->vertex_count)
+		return 0;
 	selected_stitch = rise_ids[selected_vertex];
 	if (!isfinite(barycentric_sum) ||
 		fabs(barycentric_sum - 1.0) > 1.0e-4 ||
@@ -604,7 +606,7 @@ int silk_stocking_build_rise_patch(
 	{
 		const uint32_t stitch_id = queue[queue_cursor];
 		const SilkRiseStitchNode *stitch = &graph->nodes[stitch_id];
-		const SilkStockingPatchCopy *representative_copy;
+		const SilkRiseStitchCopy *representative_copy;
 		const SilkStockingMesh *representative_mesh;
 		SilkVec3 position;
 		SilkVec3 normal;
@@ -747,7 +749,7 @@ int silk_stocking_build_rise_patch(
 		patch_node->copy_offset = temporary.copy_count;
 		for (copy_index = 0u; copy_index < stitch->copy_count; ++copy_index)
 		{
-			const SilkStockingPatchCopy *copy =
+			const SilkRiseStitchCopy *copy =
 				&graph->copies[stitch->copy_offset + copy_index];
 			if (copy->chart_index > 1u ||
 				(size_t)copy->vertex_index >= meshes[copy->chart_index].vertex_count ||
@@ -755,7 +757,8 @@ int silk_stocking_build_rise_patch(
 			{
 				goto failure;
 			}
-			temporary.copies[temporary.copy_count++] = *copy;
+			temporary.copies[temporary.copy_count++] = (SilkStockingPatchCopy){
+				copy->chart_index, copy->vertex_index};
 			temporary.mesh_mask |= 1u << copy->chart_index;
 		}
 
