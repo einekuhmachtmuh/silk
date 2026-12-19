@@ -13,6 +13,7 @@ typedef struct SilkJobsTestContext
 
 static atomic_uint silk_jobs_test_serial_visits[SILK_JOBS_TEST_ITEM_COUNT];
 static atomic_uint silk_jobs_test_parallel_visits[SILK_JOBS_TEST_ITEM_COUNT];
+static atomic_uint silk_jobs_test_remainder_one_visits[SILK_JOBS_TEST_ITEM_COUNT];
 static atomic_uint silk_jobs_test_failure_visits[SILK_JOBS_TEST_ITEM_COUNT];
 
 static int silk_test_jobs_mark_range(void *opaque, size_t begin, size_t end)
@@ -81,6 +82,24 @@ int main(void)
 		atomic_load_explicit(&context.callback_count, memory_order_relaxed) < 2u)
 	{
 		fprintf(stderr, "jobs_test failed: parallel range coverage\n");
+		silk_jobs_shutdown();
+		return 1;
+	}
+
+	/* 32770 items / 3 partitions leaves remainder 1; no range may overlap or disappear. */
+	context.visits = silk_jobs_test_remainder_one_visits;
+	atomic_store_explicit(&context.callback_count, 0u, memory_order_relaxed);
+	if (!silk_jobs_parallel_for(
+			SILK_JOBS_TEST_ITEM_COUNT - 1u, 128u,
+			silk_test_jobs_mark_range, &context) ||
+		!silk_jobs_test_verify_visits(
+			silk_jobs_test_remainder_one_visits,
+			SILK_JOBS_TEST_ITEM_COUNT - 1u, 1u) ||
+		atomic_load_explicit(
+			&silk_jobs_test_remainder_one_visits[SILK_JOBS_TEST_ITEM_COUNT - 1u],
+			memory_order_relaxed) != 0u)
+	{
+		fprintf(stderr, "jobs_test failed: remainder-one range partitioning\\n");
 		silk_jobs_shutdown();
 		return 1;
 	}
