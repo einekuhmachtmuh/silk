@@ -773,12 +773,12 @@ source inventory 依「需要從檔案讀入」、「CPU 程序式生成」、�
 | dermis | 第 38781–38785 行的 JPEG Data URI；其註解說明是 packed、seamless skin fields；RepeatWrapping、anisotropy 上限 8 | 原樣抽出為 textures/skin_dermis.jpg；建立 repeat sampler，anisotropy 上限 8 |
 | brushed wool | createTextiles.brushedWool() 於 512×512 Canvas 生成，供 default skirt flannel／pile 使用 | 由 silk_wool_generate CPU 產生，不從檔案載入 |
 | fishnet／lace／tartan | 其他 wardrobe/swatches 的 256／512 tile | 本專案固定衣料範圍不使用的 variants 不移植 |
-| edgeTexture | 192×1 RGBA DataTexture，依目前 skirt edge 更新 | 初始化時配置一次，dirty 時更新 GPU texture，不讀磁碟 |
+| edgeTexture | 192×1 RGBA DataTexture，依目前 skirt edge 更新 | 本輪已由 silk_renderer_build_edge_shadow_pixels 依 skirt render mesh hem boundary（576 segments）產生 RGBA bytes，建立 192×1 R8G8B8A8_UNORM texture／SRV／wrap-U linear sampler；dirty skirt flush 後 UpdateSubresource。它只供 hosiery hem-light，不等同每腿 yarn shadow。 |
 | integrity mask | 1024×1536、全白 CanvasTexture；原始 tear/hole 路徑的 mask | no-tear 專案應移除 damage-only map／分支，或以 shader constant intact=1 取代，不必建立全白動態 mask |
 | yarn shadow | 每腿 1024×1024 color target + unsigned depth texture，nearest、no mip | GPU render target；不從 textures/ 載入，不呼叫一般 image loader |
 | glove knit、tear stamps、audio Data URI | 手套／撕裂印記／聲音路徑 | 不屬於本專案固定範圍，不載入 |
 
-上述三個 skin image 的檔名是 native package contract，並非聲稱目前 dev branch 已有這些檔案。建立 assets 時必須從 silk.html 指定 Data URI 解碼出原始 bytes，核對 mime、檔案尺寸及 hash；禁止把 JPEG payload 改存為 PNG 副檔名或對影像重新取樣。source TextureLoader 的相應程式段：[photo/grain/dermis](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L38775-L38785)。程序式 textile inventory：[createTextiles](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L38342-L38600)。動態 edge texture：[DataTexture](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L38645-L38657)；skin mask：[CanvasTexture](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39716-L39729)；yarn targets：[render target setup](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L41457-L41535)。
+三張 skin image 已由 silk.html 對應 Data URI 原樣抽出並建立為獨立 Git assets；尺寸與 Git blob ID：skin_photo.png 256×512（4818a8d54c882f4fef362b2e88d694533bceef9b）、skin_grain.png 192×192（7c15180926162d95bbdd8f901223abba86613263）、skin_dermis.jpg 768×768（c3954b17635291b5f5066091d72c7212ef326ae1）。PNG/JPEG MIME 與副檔名相符，未重採樣或重壓縮；Makefile 已將三檔 stage 至 build/textures/ 與 dist/textures/。它們目前尚未由 WIC loader 載入，也尚無 skin material consumer。不得把 package staging 誤報為 skin renderer 已完成。source TextureLoader 的相應程式段：[photo/grain/dermis](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L38775-L38785)。程序式 textile inventory：[createTextiles](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L38342-L38600)。動態 edge texture：[DataTexture](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L38645-L38657)；skin mask：[CanvasTexture](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39716-L39729)；yarn targets：[render target setup](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L41457-L41535)。
 
 #### 7.1.2 silk_resources_load_texture：absolute path、WIC decode 與資源建立
 
@@ -1048,7 +1048,7 @@ silk.html 明確設定 renderer output color space 為 sRGB；native render targ
 
 #### 7.10.4 HOSIERY denier、紗線結構與光學校準輸入
 
-本節是未來 Stage 3A material parameter data contract，不表示目前已有相應 HLSL material 或實物測量值。
+本節是 Stage 3A material parameter data／校準 contract；本輪已新增部分 hosiery HLSL 與透明 pass（見 §7.10.5），但尚無實物測量值，也不表示正式 skin／skirt materials 或完整 yarn-shadow pipeline 已完成。
 
 **SI physical inputs**
 - 保留 `declared_yarn_denier=120` 作為固定產品／供應鏈規格；依 denier 定義轉換為 `yarn_linear_density_kg_per_m=1.333333×10⁻⁵`。若採 yarn-beam model，segment mass 使用 `m_e=λΔs`；不得把 120 直接放入以 kg、m、s 為單位的 mass／force equation。
@@ -1066,9 +1066,40 @@ silk.html 明確設定 renderer output color space 為 sRGB；native render targ
 - 若樣本為 covered yarn，covering level 必須作為獨立 metadata／experimental factor。Pantyhose-specific peer-reviewed research 顯示 covering level 會改變 sheerness；這證明總 denier 不足以唯一決定 visual result，但不提供本專案材質常數。
 
 **Renderer integration gate**
-- `solid.hlsl`／目前 opaque diagnostic pass 保留為 geometry baseline。正式 hosiery shader 先重現 `silk.html` 的黑色染色、120D legacy coverage heuristic、view-angle／stretch／knit signals，再逐一導入有來源的 measured parameters；反射、吸收、transmission、pore coverage 與 shadow contribution 使用不同語意欄位。
+- solid.hlsl 仍作非 hosiery geometry 的 opaque diagnostic baseline；hosiery 已有部分 shaders/hosiery.hlsl source／transparent renderer pass（詳 §7.10.5）。其 120D base=0.966 只作 HTML legacy empirical term；正式 skin／skirt materials、實物參數、per-leg 1024² intact-yarn shadow 與 skin PCF consumer 仍待完成。反射、吸收、transmission、pore coverage 與 shadow contribution 必須使用不同語意欄位。
 - 原始 `base=0.246+0.0060×120=0.966` 只標示 legacy empirical visual term。不可將其改稱物理 coverage／opacity；也不可把 CIE L* ratio 或 covering-level trend 直接塞入 alpha。任何 calibration 需記錄來源樣本、量測幾何、stretch、illumination、background、reference image、parameter fit 及 uncertainty。
 - `docs/HOSIERY_DENIER_AND_RENDERING.md` §§2、6.10–6.13、7 與 References [18]–[27] 是 research/data provenance；缺少實物 COA／樣本和測量時，本節的參數只可標為 unknown／uncalibrated。
+
+
+
+### 7.10.5 Native HOSIERY shader／alpha renderer：dev branch first source slice
+
+本節記錄實際加入的 source，不宣稱通過編譯或 runtime acceptance。
+
+**HLSL／material path**
+
+- Makefile 現已加入 hosiery_vs_main／hosiery_ps_main 的 shader_checker build rules，目標 profiles 為 vs_5_0／ps_5_0；本輪沒有執行 checker。D3DCompiler 仍只供 build-time checker 使用，不加入應用程式 link。
+- VS／PS ABI 分成兩個 vertex slots：slot 0 是既有 position／normal（24 bytes）；slot 1 是新增 UV／restWale／restPosition／stretch（36 bytes）。C 以 sizeof／offsetof static assertions 固定欄位 offsets；每次 stocking upload 同步兩個 dynamic VBs。
+- 固定 path 為 black dye RGB=(0.092,0.091,0.098)、denier=120、legacy base=0.246+0.0060×120=0.966、patterned=0、ivory=0、intact=1。保留 view-angle coverage、stretch retention、knit／loop／slub／wale screen filtering、rise chart、rest-wale tangent frame、softbox／silk／rim elongated reflection、hemLight 與 seatContact。0.966 是 legacy visual heuristic，並非 physical opacity／porosity。Integrity mask、tear／hole／fray、pattern-only open-weave branches 不移植。
+- HLSL 使用 fwidth／ddx／ddy 的衍生量只在 PS 執行；VS 僅傳遞 attributes 並產生 rise chart。Shader model 固定 SM5.0。
+- 目前 HOSIERY constants 的 phase[0] 暫固定為 0；HTML silkPhase 的 display-time animation 尚未接線，動態 softbox phase 仍待補。
+
+**D3D11 pass／resource ownership**
+
+- HOSIERY 使用獨立 VS／PS、input layout、128-byte constant buffer、alpha blend state（SRC_ALPHA／INV_SRC_ALPHA）、LESS_EQUAL depth test、depth-write disabled。每腿先 Cull Front 再 Cull Back，兩腿先後依 HTML predicate 0.78*sin(yaw)+0.10*cos(yaw)>0 排 far／near；沒有使用 OIT 或 per-triangle sorting。
+- 192×1 edge map 從當前 skirt render mesh hem boundary（576 segments）CPU 產生，RGBA8 texture、SRV 與 wrap-U linear sampler 在 renderer initialize 建立；silk_renderer_update_skirt_meshes 完成 dirty mesh upload 後更新 texture；draw 後 unbind SRV，避免後續 UpdateSubresource 的 resource hazard。
+- Renderer cleanup 釋放 hosiery second VB、VS／PS、input layout、constant buffer、rasterizer／blend／depth states、edge texture／SRV／sampler；partial initialization 仍走既有 renderer destroy path。
+
+**Assets**
+
+- textures/skin_photo.png（256×512）、skin_grain.png（192×192）、skin_dermis.jpg（768×768）已逐一獨立抽出；Makefile 複製至 executable-adjacent build tree 與 dist package。這些是 skin material images，當前沒有 WIC loading 或 shader consumer。Fixed black hosiery 的 patterned=0，不會建立 pattern-only yarnTile；brushedWool 仍是 skirt 的 CPU procedural tile。
+
+**仍未完成的 hosiery appearance dependencies**
+
+- 原始 HTML 每腿 1024×1024 yarn-shadow color/depth targets、固定 softbox caster pass、skin shader 的 yarn depth／coverage 加權 3×3 PCF consumer。
+- WIC texture loader／photo、grain、dermis 的實際取樣；skin material、skirt wool material 與透射下 skin appearance。
+- backbuffer sRGB output conversion／encoding 的 API-format 核對；實物 120D calibration。
+- UCRT64 Debug／Release build、HLSL checker execution、math test、PE import audit、D3D11.1 runtime／visual acceptance。
 
 ### 7.11 Compute solver
 

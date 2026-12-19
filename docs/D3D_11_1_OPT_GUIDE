@@ -125,3 +125,10 @@ Direct3D 11.1 FL11_1／HLSL Shader Model 5.0 快速記憶表
 研究結論的使用限制
 ------------------
 上述研究支持「GPU memory parallelism、shared-memory bank conflicts 與實際效能取決於架構和存取模式，需模型化／量測」；不支持將特定 NVIDIA／AMD 世代的 bank 數、bank width、warp size 或 FP64 throughput 當成 D3D11 的通用常數。Microsoft 文件定義 API 與 HLSL 語意；研究論文只提供架構分析方法和經其實驗驗證的研究結果。
+
+
+[2026-12-20 HOSIERY HLSL integration note]
+--------------------------------------------------------
+本 branch 的第一個 hosiery pass source 位於 shaders/hosiery.hlsl，由 tests/shader_checker.c 在建置時呼叫 D3DCompile，entrypoints 分別為 hosiery_vs_main（vs_5_0）與 hosiery_ps_main（ps_5_0）。應用程式仍只讀 executable-adjacent shader/*.cso，不新增 d3dcompiler import。HLSL 的 fwidth／ddx／ddy 只在 pixel shader 使用；vertex shader 只處理 attribute passthrough 與 rise-chart mapping。C／HLSL ABI 使用 24-byte position/normal slot 0、36-byte hosiery attribute slot 1，以及 128-byte constant buffer；C 的 sizeof／offsetof static assertions 是必要的 source guard，仍須由目標 compiler／D3DReflect 或 runtime InputLayout creation 驗證，不能取代實際編譯。
+
+Hosiery pass 使用 SRC_ALPHA／INV_SRC_ALPHA、LESS_EQUAL、depth-write disabled；每腿先 Cull Front 再 Cull Back，遠腿排序由 HTML yaw predicate 決定。192×1 edge map 是動態 skirt-derived contact input，不是 1024×1024 yarn-shadow depth target。HLSL 的 base=0.966 只代表 HTML 120D legacy empirical response，不是物理 opacity／porosity。這些是 source design facts；沒有 UCRT64／HLSL compiler／D3D11 runtime 的 build 或硬體驗證結果，不能宣稱 shader 可編譯、input layout 可建立或透明結果正確。
