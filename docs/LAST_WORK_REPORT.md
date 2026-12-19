@@ -2,126 +2,83 @@
 
 Repository：einekuhmachtmuh/silk  
 Branch：native-d3d11-dev  
-工作範圍：先記錄使用者回報的 skirt triangle-clearance／Debug／Release 結果，再依 IMPLEMENT_PLAN Stage 3B、IMPLEMENT_DETAIL §4.3、SILK_REF §14.7.3 實作 canonical cross-chart rise-patch topology builder，加入 regression source 並更新相應文件。
+Source／test baseline HEAD：3bfaf84627afa08aeab1d182072936db513186ad（2026-12-19 09:40:07 Asia/Taipei；其後本輪只更新文件）  
+工作範圍：依 WORK_PROMPT 核對目前 branch、工作狀態、實作計畫、source index、UCRT64 logs 與最新 Debug／Release screenshots；釐清 skirt waist／hosiery 可見細縫是否應修正，並同步過時文件。
 
 ## 0. 結論
 
-- **本輪新增 rise-patch topology builder source。**`silk_stocking_build_rise_patch` 以 hit triangle 最大 barycentric vertex 對應 canonical rise ID，依來源 ellipsoid support 與 adjacency 做 BFS；建立代表 node、兩張 hosiery chart 的 copy descriptors、patch-local neighbors、weights、anchor chart／component offset 與 owner mask。Builder 有 input validation、transactional allocation／failure 與 idempotent destroy。
-- **rise patch 尚不是可互動的拖拉功能。**它只使用 rest positions 建立 topology；尚未連接 Win32／app interaction owner，沒有 deformed-position picking、drag plane／target、solver、particle update，也不會把動態代表位置同步回 chart copies。這些工作不能由 topology builder 代替。
-- **裙腰／褲襪交界沒有因本輪實作而修復。**使用者回報的 triangle-ray 診斷在 1,153 個指定 rest-pose samples 全部 hit，minimum clearance 為正，max penetration 與 hull underestimate 均為 0；但使用者也回報畫面現象仍存在。這不構成 continuous surface collision 或 GPU rasterization 無縫隙的證明，故沒有改 skirt／hull geometry。
-- **本輪新增的 rise-patch regression 尚未編譯或執行。**使用者提供的 2,707,463 assertions、Debug／Release build 與 PE 結果發生在 rise-patch builder 加入前，不能當作目前 HEAD 的驗收結果。沒有新增 log／截圖上傳；remote 的 tests/compile.log 與 tests/debug.log 仍是舊紀錄。
+- **Stage 2／CPU geometry regression：**目標 UCRT64 Debug／Release builds 均成功；兩種組態的 math_test 各通過 **2,805,269 assertions**。包含 canonical rise-patch regression 與 row-36 skirt radial triangle diagnostic。
+- **Skirt waist diagnostic：**1,153 個 row-36 cut-edge samples 全部 hit，0 misses；min clearance 0.00614155315，max penetration 與 hull underestimate 皆為 0。此結果只涵蓋 577 個 cut-edge vertices 與 576 個 segment midpoints。
+- **視覺缺陷：**目前 source/test baseline 同時提交的 tests/test_scene_debug1.png 與 tests/test_scene_release1.png 仍有相同的兩處上緣黑色細縫。renderer draw order 已是 skirt → hem-facing → waistband，符合 HTML object order；排序修正不能視為缺陷已解決。
+- **一句判斷：**依 Stage 3A 尚未完成且 Debug／Release 仍穩定重現，應把細縫列為目前的視覺阻塞項並繼續定位修正，不應先忽略；但不得在沒有 triangle／coverage 證據前盲目修改 skirt geometry 或擴大 collision hull。
+- **本輪沒有修改 C／HLSL／build/test source，也未修改 hull／seam geometry。**現有證據不足以指定安全修正點；本執行環境缺少 UCRT64 MinGW compiler 與 Windows D3D11 runtime，無法自行完成該專案要求的 Debug／Release 與實機回歸。本輪完成 source／log／screenshot audit 及相應文件同步。
 
-## 1. 使用者回報的前一版驗證結果
+## 1. Source 與 branch 狀態
 
-使用者提供的 `math_test` 輸出：
+- Source／test baseline：3bfaf84627afa08aeab1d182072936db513186ad，commit message update tests。
+- 該 commit 更新 tests/compile.log、tests/debug.log，並提交 test_scene_debug1.png／test_scene_release1.png；這兩張圖與目前 test log 同屬該 baseline。
+- src/renderer.c 上傳 11 組 immutable rest meshes，skirt outer mesh、hem-facing、waistband 的 debug mesh index 順序為 skirt → hem-facing → waistband。Draw pass 仍為 opaque/no-blend、LESS_EQUAL depth test、depth write enabled。
+- src/skirt.c 的 foldDepth normalization 已與 silk.html 公式一致；但在 skirt top row v=1 時 pleating=0、drop=0，該修正不改變 row-36 waist cut edge。
+- waistband_mesh row 0 直接複製 render_mesh row 36；這項 exact edge equality 只保證兩 mesh 共用 cut edge，不是和 underlay 的獨立 intersection proof。
+
+## 2. UCRT64 test／hardware evidence（讀取 repository 的人工紀錄）
+
+tests/compile.log：
 
 ```text
-skirt/triangle-clearance samples=1153 hits=1153 misses=0 candidate_triangles=1012294 min_clearance=0.00614155315 column=261 t=0.50 mesh=stocking_right triangle=33624 max_penetration=0 max_hull_underestimate=0 column=0 t=0.00 mesh=none triangle=18446744073709551615
-math/profile/geometry/skirt tests passed: 2707463 assertions
+skirt/triangle-clearance samples=1153 hits=1153 misses=0 candidate_triangles=1012294 min_clearance=0.00614155315 column=261 t=0.50 mesh=stocking_right triangle=33624 max_penetration=0 max_hull_underestimate=0
+math/profile/geometry/skirt tests passed: 2805269 assertions
 ```
 
-同時回報 Debug／Release 均編譯成功，PE 結構／匯入檢查符合預期；畫面上原有的裙襬／褲襪可見現象仍存在。使用者未上傳新 log 或實機截圖，因此 remote branch 的 `tests/compile.log`、`tests/debug.log` 未被本輪輸出取代。
+Debug 與 Release 均有相同 assertion count；build scripts、D3DCompile VS／PS CSO、package 與 PE import audit 均記錄成功。PE audit 指出正式 app 不匯入 D3DCompiler 或 MSYS2/MinGW runtime；shader checker 僅為 build-time dependency，且未 package。
 
-解讀範圍：
+tests/debug.log 記錄 D3D11 Feature Level 11_1、3,606 frames、正常 renderer／CPU scene shutdown。renderer.static_geometry mean 16.3305 ms 包含 draw submission 與 Present，是局部 CPU measurement；不是 GPU execution time、full-frame time 或 FPS。
 
-- 1,153 個取樣點全部有直接 triangle hit，未出現 ray miss。
-- 取樣點的 minimum radial clearance 為正值 `0.00614155315`，位置為 column 261、segment fraction 0.50、`stocking_right` triangle 33624。
-- 該組取樣的 maximum penetration 與 maximum hull underestimate 皆為 0。這表示該組 sample 沒有量到 skirt seam radial support 被來源 triangles 穿出，也沒有量到 polar hull 在該 sample 低估 triangle support。
-- 這仍只涵蓋指定的 seam vertices／segment midpoints、八組靜態 meshes、水平 radial rest-pose query；不涵蓋連續 seam segment、整片裙面、動態 pose、waistband 其他 rows、GPU rasterization、transparent blending 或 draw-order／depth interaction。不能因此宣稱畫面細縫已解決。
+**證據性質：**這些是 branch source/test baseline 中由目標 UCRT64 主機提交的人工 logs；本環境讀取並核對了內容，沒有自行執行 build 或硬體測試。
 
-## 2. 本輪原始碼實作
+## 3. Screenshot 與裙腰細縫判讀
 
-### 2.1 `src/stocking.h`
+目前兩張圖：
 
-新增：
+- [Debug screenshot](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/test_scene_debug1.png)
+- [Release screenshot](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/test_scene_release1.png)
 
-- `SilkStockingRisePatchNode`：canonical stitch ID、representative chart／vertex／row、local-neighbor range、chart-copy range、node/load weights、rest normal、displacement 與 velocity。
-- `SilkStockingRisePatch`：owned nodes、neighbors、`SilkRiseStitchCopy` descriptors、counts、anchor xyz-component offset、anchor chart index 與兩張 chart 的 owner bitmask。
-- `silk_stocking_build_rise_patch`／`silk_stocking_destroy_rise_patch` API。
+兩者的紅圈都指出 skirt 上緣附近的兩處黑色細縫。現有畫面可證明 diagnostic render 中有可見黑色缺口／underlay，但不能單憑畫面確定黑色像素的 material owner 一定是 tights。
 
-Copy descriptors 直接沿用 `SilkRiseStitchCopy`，避免重複定義與 graph copy 格式漂移。Chart index 0 對應 side=-1，1 對應 side=+1；mask bit 0／1 分別代表左右 chart。Anchor offset 是三倍 vertex index 的 xyz-component offset，不是 vertex index 或 byte offset。
+現有 silk_test_measure_skirt_triangle_clearance 只取樣 render_mesh row 36：577 vertices + 576 horizontal segment midpoints。每個 sample 以 horizontal radial ray 測試 torso yoke／abdomen、雙腿 skin、pelvic saddle、briefs 與雙 hosiery 的原始 indexed triangles。這個測試可排除該 1,153 點的負 radial clearance／hull underestimate；它未檢查 row 36 以下的裙面 rows、triangle interiors、動態 pose、screen-space coverage 或 GPU raster/depth。
 
-### 2.2 `src/stocking.c`
+因此目前仍不能在以下原因間做出可靠區分：
+1. 裙面上緣以下的 skirt triangle 與 underlying mesh 局部穿透；
+2. 裙面三角面內部 coverage／tessellation gap；
+3. opaque depth/raster state 或相鄰 mesh draw interaction。
 
-Builder 的輸入檢查包括：
+下一步須把 triangle diagnostic 擴至腰口以下多個 skirt render rows，包含 triangle interior samples，記錄 row／column／triangle／underlying mesh；若 CPU geometry clearance 正常而 slit 仍可見，再以同一 camera view 隔離 raster/depth coverage。沒有定位之前不調整 collision hull padding、waistband ease 或 seam offset。
 
-- graph arrays／counts、兩個 mesh 的 side／vertex counts／rest arrays。
-- pick disposition、left／right surface、triangle index、triangle vertex IDs、barycentric range／sum、UV 與 barycentric position 一致性。
-- dominant barycentric vertex 的 rise ID 必須有效；最大值相等時保留原始 triangle corner 的第一個 maximum，符合 HTML ternary selection。
+## 4. 目前實作階段
 
-BFS／node construction：
+- **Stage 2：**CPU profile／geometry／scene owners、rest mesh、skirt reference simulation、waistband／hem-facing 與 radial colliders 已建立；目前 baseline 的 regression PASS。
+- **Stage 3A：**只有 11-mesh opaque diagnostic renderer。尚缺正式 skin／hosiery／skirt material、textures、transparent blend／depth-write-disabled、far/near ordering、per-leg back/front passes、intact-yarn shadow 與 shader/resource ABI。視覺細縫仍是此階段的 acceptance blocker。
+- **Stage 3B：**quaternion camera、pan、wheel zoom、static rest-mesh picker，以及 ordinary／rise patch topology builders 已建立；camera 的六項實機操作已由使用者驗收。兩種 patch builder 尚未由 Win32/app 呼叫，沒有 deformed picking、BVH/refit、drag plane／target、stocking solver 或 release settling。
+- **Stage 4：**CPU skirt reference solver 已有 owner，但 display/fixed-step accumulator、stocking contact producer、同 substep skirt coupling、dynamic render flush／hem-facing regeneration 尚未接通。
+- 後續 profiling／optimization 需等正確性 baseline 與可重現 bottleneck；不以目前 renderer CPU scope 當 GPU benchmark。
 
-1. 從 selected chart 的 dominant-barycentric vertex 取 canonical rise ID。
-2. 每個 stitch 使用第一個 graph copy 對應的 mesh rest position／normal 作 representative，metric 為 `sqrt(((x-cx)/.68)^2 + ((y-cy)/.73)^2 + ((z-cz)/.68)^2)`。
-3. 若 `d >= 1`，不加入 patch，亦不展開該 stitch 的 adjacency；若 `d < 1`，先 enqueue adjacency，再執行 source height exclusion。這個順序保留了 HTML 在 tights top 以上仍可穿越 graph adjacency 的行為。
-4. HTML 常數為 `navelHeight=4.187`、`skirtFrontWaist=navelHeight-.149`、`tightsTop=skirtFrontWaist-.023=4.015`；`y >= tightsTop-.012=4.003` 的 stitch 不加入 nodes。
-5. Included nodes 保存 `(1-d)^2.35` node weight、`(1-d)^1.35` load weight、zero displacement／velocity、representative rest normal、全部 chart copies；neighbors 轉為 patch-local node indices。
-6. Patch 記錄所有已包含 copy 的 chart mask，並保留 hit anchor 所屬 chart 與 `3 * vertex_index` offset。
+## 5. 修改與文件同步
 
-記憶體所有權採 temporary aggregate：nodes／neighbors／copies 均由 patch 持有；任一 validation／allocation／graph range failure 都清除暫存且不改 destination。Destroy 可重複呼叫。Builder 不改 scene graph 或 mesh owner。
+本輪沒有改動 C/HLSL、Makefile、shader、geometry、collision hull 或 screenshots。原因是目前 test 的 positive clearance 僅針對 row-36 edge，無法支援對裙面 geometry 的定向修改；本機環境亦不能執行目標 UCRT64／D3D11 regression。
 
-### 2.3 `tests/math_test.c`
+已更新：
+- docs/WORK_STATUS.md：改用目前 source/test baseline 的 assertions、hardware metrics、screenshots 與下一步。
+- docs/IMPLEMENT_PLAN.md：更新 Stage 2／3A／3B／4 的驗收狀態。
+- docs/IMPLEMENT_DETAIL.md：修正 radial test 與 renderer screenshot／log 的過時狀態。
+- docs/SILK_REF.md：同步 regression、stage readiness 與 branch status。
+- docs/LAST_WORK_REPORT.md：本報告。
 
-新增真實 scene graph regression：
+文件更新 commits 緊接 source/test baseline；沒有變更 source、tests、build scripts 或 screenshots。
 
-- 尋找 y 範圍內、同時具有 side=-1／side=+1 copies 的 joined stitch，建立 indexed triangle vertex pick。
-- 驗證 anchor chart／xyz offset、兩張 chart 的 owner mask、node representative、row、rest normal、weights、zero displacement／velocity。
-- 比較 patch copy descriptors 與原始 canonical graph copies。
-- 驗證每個 patch-local neighbor 都對應 graph 上的 adjacency edge，並確認 patch nodes 遵守 `y < 4.003` cutoff。
-- 覆蓋 invalid barycentric input、occupied destination、不修改失敗目的物及 idempotent destroy。
+## 6. 下一項實作順序
 
-本 regression 尚未由目標 UCRT64 編譯／執行，assertion 結果未知。使用者提供的 2,707,463 assertions 早於此 test source。
-
-## 3. 影響面與未修改項目
-
-- `Makefile` 原本已把 `src/stocking.c` 納入 production app 與 math test；新增 API／test 不需增加 translation unit 或改 build graph。
-- `src/win32_app.c`、`src/app.h`、`src/main.c` 未修改。沒有把 patch allocation／BFS／solver 工作放進 WndProc；兩種 patch builder 仍未由 Win32/app 呼叫。
-- `src/renderer_pick.c` 仍是 static rest-mesh picker；尚無 deformed-position query、BVH/refit 或 current-pose surface correspondence。
-- 未修改 camera、pointer capture cleanup、renderer、HLSL、`silk.html`、skirt／waistband／hull geometry、build scripts、`tests/compile.log` 或 `tests/debug.log`。
-- 沒有執行 D3D11 app、沒有新實機畫面，也沒有 GPU／CPU performance benchmark。白色 diagnostic clear color 與既有 camera acceptance invariants 保持不變。
-
-## 4. 文件同步
-
-- `docs/IMPLEMENT_DETAIL.md` §4.3：記錄 builder 的輸入契約、BFS／height cutoff、copies／neighbors、ownership 與尚未整合的界線。
-- `docs/IMPLEMENT_PLAN.md`：更新 Stage 2 使用者回報的 triangle diagnostic 結果，以及 Stage 3B rise-patch source／未驗收狀態；Stage 4 仍等待互動／solver prerequisites。
-- `docs/SILK_REF.md` §14.15：更新 stocking module 與 regression quick index。
-- `docs/WORK_STATUS.md`：分別記錄 user-reported skirt test 與本輪新增尚未執行的 rise regression，更新目前已落地／尚未完成項目。
-- 本文件完整取代前一份 `LAST_WORK_REPORT.md`。
-
-## 5. 變更提交
-
-以下為各檔目前最後一次更新的 commit：
-
-- `src/stocking.h` — `69c884d6c463be768cbe9115ee8ab3fe458d0a76`
-- `src/stocking.c` — `5aa1267dc17446f2eed8fff59fc02f7d0b0580a7`
-- `tests/math_test.c` — `9989b4fa2de3be05e5bab59baafd9bea55239ed9`
-- `docs/IMPLEMENT_DETAIL.md` — `fb20b5128f8857324c4a8ebfb8f9a74d6f7562dc`
-- `docs/IMPLEMENT_PLAN.md` — `9b423c0bd00984f2087f40abedf606900d164667`
-- `docs/SILK_REF.md` — `b11176841096a2b9eb671a3dd63129d4e017767c`
-- `docs/WORK_STATUS.md` — `71c15005a51f8df1ee516ea6bfbb865479be20a2`
-
-## 6. 驗證狀態
-
-| 項目 | 狀態 |
-|---|---|
-| WORK_PROMPT → LAST_WORK_REPORT → WORK_STATUS → debug.log → compile.log 順序閱讀 | 已完成 |
-| IMPLEMENT_PLAN／IMPLEMENT_DETAIL／SILK_REF 與相關 HTML／C source 閱讀 | 已完成 |
-| Rise-patch builder／header API | 已提交 |
-| Cross-chart rise-patch regression source | 已提交，未編譯／未執行 |
-| 使用者回報的 skirt triangle diagnostic／2,707,463 assertions | 使用者已回報 PASS；發生於 rise-patch source 加入前 |
-| 使用者回報的 Debug／Release／PE 檢查 | 使用者已回報成功；未上傳新 log |
-| 本輪 HEAD 的 UCRT64 Debug／Release build | 未執行 |
-| 本輪 HEAD 的 math_test | 未執行；新 assertion 結果未知 |
-| D3D11 runtime／新截圖／visual acceptance | 未執行／未收到 |
-| skirt／waistband／hull production geometry fix | 未修改；畫面現象仍未解決 |
-
-本工作環境無法解析 `github.com` DNS，嘗試 clone working tree 失敗；亦沒有目標 Windows UCRT64／D3D11 toolchain。因此可以由 GitHub connector 確認 source／docs 已提交，但不能宣稱本輪程式已 build、test 或 runtime PASS。Remote `tests/compile.log`／`tests/debug.log` 仍是較早紀錄，不應將其當成目前 HEAD 的驗收。
-
-## 7. 下一步
-
-1. 在目標 UCRT64 主機執行 `./scripts/build.sh debug`、`./scripts/build.sh release`，並執行完整 `math_test`；先確認新增 rise-patch regression 編譯／通過，再更新並提交對應的人工 `tests/compile.log`。不要沿用前一版 2,707,463 assertions 作為新 source 的結果。
-2. 若 topology regression PASS，進入 Stage 3B app/input owner：定義 patch type／patch lifetime、owner mesh mask、pointer down／capture／up／cancel／lost-capture／focus-loss 的 state transition，且維持已驗收 camera controls。避免在 WndProc 內建 patch 或執行 solver。
-3. 接續建立 deformed-position picking、固定 drag plane／target、bounded no-tear input 與 CPU stocking solver；在每個 fixed-step 中更新 canonical representative 並同步所有 rise chart copies。
-4. 之後再接 release settling、pose/reflex、stocking contact producer 與同 substep skirt coupling。裙襬目前的正 clearance 結果不支持任意擴大 hull；若視覺縫隙仍在，後續需轉向 raster coverage／depth／opaque pass 的獨立證據，而非把 sample result 當成完整 surface proof。
-
-**最終狀態：rise-patch topology builder 與 regression source 已提交，文件已同步；新程式尚未 build／test，互動／solver 未接通，裙腰／褲襪畫面現象仍未解決。**
+1. 擴充 row-36 以外的 upper-skirt triangle-clearance diagnostic，取樣相鄰 render rows 與 triangle interiors，取得可定位的 row／column／underlying mesh／triangle。
+2. 按量測結果判斷修改 skirt surface、underlying geometry 或 raster/depth pass；保留現有 hull／geometry baseline，除非量測證實需改。
+3. Stage 3B：將 stocking hit、ordinary／rise patch topology builders、app-owned interaction state、pointer capture／cancel／focus-loss／release lifecycle 接通；維持既有 camera 操作。
+4. 完成 deformed picking、drag plane／target、CPU stocking solver、rise-copy synchronization，再接 pose/reflex／fixed-step stocking-contact-to-skirt transaction。
+5. 按 silk.html 建立正式 renderer material／texture／blend／depth／per-leg pass／yarn-shadow baseline；其後才做 profiling 與候選 optimization。
