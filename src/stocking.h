@@ -55,6 +55,7 @@ typedef struct SilkStockingPatchNode
 	SilkVec3 rest_normal;
 	SilkVec3 displacement;
 	SilkVec3 velocity;
+	SilkVec3 previous_position;
 } SilkStockingPatchNode;
 
 /*
@@ -108,6 +109,7 @@ typedef struct SilkStockingRisePatchNode
 	SilkVec3 rest_normal;
 	SilkVec3 displacement;
 	SilkVec3 velocity;
+	SilkVec3 previous_position;
 } SilkStockingRisePatchNode;
 
 /*
@@ -147,15 +149,17 @@ void silk_stocking_destroy_rise_patch(SilkStockingRisePatch *patch);
 /*
  * Advance one CPU integration-only reference step for exactly one active
  * ordinary or rise patch. This first slice updates displacement, velocity,
- * current positions and rise copies. Radial/face collision, contact deposit,
- * strain, derived normals/bounds and runtime frame integration remain separate
- * pending stages. dt must equal the project fixed step (1/90 second).
+ * current positions and rise copies. It then applies source-ordered own/peer
+ * radial projection and ordinary five-sample face correction. Contact deposit,
+ * strain, derived normals/bounds and runtime frame integration remain pending.
+ * dt must equal the project fixed step (1/90 second).
  */
 int silk_stocking_step_cpu_reference(
 	SilkStockingPatch *leg_patch,
 	SilkStockingRisePatch *rise_patch,
 	SilkStockingDrag *drag,
 	SilkStockingMesh meshes[2],
+	const SilkLegColliders *colliders,
 	float delta_seconds);
 
 /* Release the pointer target while retaining patch state for CPU settling. */
