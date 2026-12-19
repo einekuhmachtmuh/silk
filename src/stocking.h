@@ -149,7 +149,7 @@ void silk_stocking_destroy_rise_patch(SilkStockingRisePatch *patch);
  * ordinary or rise patch. This first slice updates displacement, velocity,
  * current positions and rise copies. Radial/face collision, contact deposit,
  * strain, derived normals/bounds and runtime frame integration remain separate
- * pending stages. dt is a finite display-independent step in (0, 0.055].
+ * pending stages. dt must equal the project fixed step (1/90 second).
  */
 int silk_stocking_step_cpu_reference(
 	SilkStockingPatch *leg_patch,
