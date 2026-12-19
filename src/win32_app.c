@@ -15,6 +15,30 @@ static void silk_win32_end_camera_gesture(HWND window, SilkApp *app, int release
 		ReleaseCapture();
 }
 
+static void silk_win32_end_stocking_interaction(HWND window, SilkApp *app, int release_capture)
+{
+	if (app == NULL)
+		return;
+
+	silk_stocking_destroy_patch(&app->stocking_interaction.leg_patch);
+	silk_stocking_destroy_rise_patch(&app->stocking_interaction.rise_patch);
+	ZeroMemory(&app->stocking_interaction, sizeof(app->stocking_interaction));
+	SetCursor(LoadCursorW(NULL, IDC_ARROW));
+	if (release_capture && window != NULL && GetCapture() == window)
+		ReleaseCapture();
+}
+
+void silk_win32_cancel_pointer_interaction(HWND window, SilkApp *app)
+{
+	if (app == NULL)
+		return;
+
+	silk_win32_end_camera_gesture(window, app, 0);
+	silk_win32_end_stocking_interaction(window, app, 0);
+	if (window != NULL && GetCapture() == window)
+		ReleaseCapture();
+}
+
 static int silk_win32_client_size(HWND window, int *width, int *height)
 {
 	RECT client_rect;
@@ -54,7 +78,9 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 
 		case WM_LBUTTONDOWN:
 		case WM_RBUTTONDOWN:
-			if (app == NULL || app->camera_gesture != SILK_CAMERA_GESTURE_NONE)
+			if (app == NULL ||
+				app->camera_gesture != SILK_CAMERA_GESTURE_NONE ||
+				app->stocking_interaction.kind != SILK_STOCKING_INTERACTION_NONE)
 				return 0;
 
 			if (message == WM_LBUTTONDOWN)
@@ -106,10 +132,84 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 
 				if (pick.disposition == SILK_RENDERER_PICK_DISPOSITION_STOCKING)
 				{
-					SILK_DEBUG_LOG(
-						"left pointer hit static stocking surface=%u triangle=%llu; drag solver is not connected.\n",
-						(unsigned int)pick.surface,
-						(unsigned long long)pick.triangle_index);
+					size_t chart_index;
+					int patch_built = 0;
+
+					if (pick.surface == SILK_RENDERER_PICK_SURFACE_STOCKING_LEFT)
+						chart_index = 0u;
+					else if (pick.surface == SILK_RENDERER_PICK_SURFACE_STOCKING_RIGHT)
+						chart_index = 1u;
+					else
+					{
+						SILK_DEBUG_LOG(
+							"stocking pick has unsupported surface=%u; pointer consumed.\n",
+							(unsigned int)pick.surface);
+						return 0;
+					}
+
+					if (pick.position.y >= 0.02f && pick.position.y <= 2.72f)
+					{
+						patch_built = silk_stocking_build_leg_patch(
+							&app->scene.profiles,
+							&app->scene.stockings[chart_index],
+							&pick,
+							&app->stocking_interaction.leg_patch);
+						if (patch_built)
+							app->stocking_interaction.kind =
+								SILK_STOCKING_INTERACTION_LEG_PATCH;
+					}
+					else if (pick.position.y > 2.72f)
+					{
+						patch_built = silk_stocking_build_rise_patch(
+							&app->scene.rise_stitches,
+							app->scene.stockings,
+							&pick,
+							&app->stocking_interaction.rise_patch);
+						if (patch_built)
+							app->stocking_interaction.kind =
+								SILK_STOCKING_INTERACTION_RISE_PATCH;
+					}
+
+					if (!patch_built)
+					{
+						SILK_DEBUG_LOG(
+							"stocking patch selection rejected: surface=%u y=%.7g triangle=%llu.\n",
+							(unsigned int)pick.surface,
+							(double)pick.position.y,
+							(unsigned long long)pick.triangle_index);
+						return 0;
+					}
+
+					app->stocking_interaction.pick = pick;
+					app->pointer_x = pointer_x;
+					app->pointer_y = pointer_y;
+					SetCapture(window);
+					SetFocus(window);
+					if (GetCapture() != window)
+					{
+						silk_debug_report_failure(
+							"SetCapture(stocking patch selection)", E_FAIL, GetLastError());
+						silk_win32_end_stocking_interaction(window, app, 0);
+						return 0;
+					}
+					SetCursor(LoadCursorW(NULL, IDC_HAND));
+					if (app->stocking_interaction.kind ==
+						SILK_STOCKING_INTERACTION_LEG_PATCH)
+					{
+						SILK_DEBUG_LOG(
+							"stocking leg patch selected: side=%d nodes=%zu neighbors=%zu; dynamic drag is not connected.\n",
+							app->stocking_interaction.leg_patch.side,
+							app->stocking_interaction.leg_patch.node_count,
+							app->stocking_interaction.leg_patch.neighbor_count);
+					}
+					else
+					{
+						SILK_DEBUG_LOG(
+							"stocking rise patch selected: nodes=%zu copies=%zu neighbors=%zu; dynamic drag is not connected.\n",
+							app->stocking_interaction.rise_patch.node_count,
+							app->stocking_interaction.rise_patch.copy_count,
+							app->stocking_interaction.rise_patch.neighbor_count);
+					}
 					return 0;
 				}
 			}
@@ -131,6 +231,14 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 			return 0;
 
 		case WM_MOUSEMOVE:
+			if (app != NULL &&
+				app->stocking_interaction.kind != SILK_STOCKING_INTERACTION_NONE)
+			{
+				app->pointer_x = GET_X_LPARAM(lparam);
+				app->pointer_y = GET_Y_LPARAM(lparam);
+				SetCursor(LoadCursorW(NULL, IDC_HAND));
+				return 0;
+			}
 			if (app != NULL && app->camera_gesture != SILK_CAMERA_GESTURE_NONE)
 			{
 				int x = GET_X_LPARAM(lparam);
@@ -168,7 +276,9 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 			break;
 
 		case WM_MOUSEWHEEL:
-			if (app != NULL && app->camera_gesture == SILK_CAMERA_GESTURE_NONE)
+			if (app != NULL &&
+				app->camera_gesture == SILK_CAMERA_GESTURE_NONE &&
+				app->stocking_interaction.kind == SILK_STOCKING_INTERACTION_NONE)
 			{
 				POINT pointer = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
 				int client_width;
@@ -198,7 +308,10 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 			break;
 
 		case WM_LBUTTONUP:
-			if (app != NULL && app->camera_gesture == SILK_CAMERA_GESTURE_ROTATE)
+			if (app != NULL &&
+				app->stocking_interaction.kind != SILK_STOCKING_INTERACTION_NONE)
+				silk_win32_end_stocking_interaction(window, app, 1);
+			else if (app != NULL && app->camera_gesture == SILK_CAMERA_GESTURE_ROTATE)
 				silk_win32_end_camera_gesture(window, app, 1);
 			return 0;
 
@@ -208,20 +321,19 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 			return 0;
 
 		case WM_CAPTURECHANGED:
-			if (app != NULL && app->camera_gesture != SILK_CAMERA_GESTURE_NONE &&
-				(HWND)lparam != window)
-				silk_win32_end_camera_gesture(window, app, 0);
+			if (app != NULL && (HWND)lparam != window)
+				silk_win32_cancel_pointer_interaction(window, app);
 			return 0;
 
 		case WM_CANCELMODE:
 		case WM_KILLFOCUS:
 			if (app != NULL)
-				silk_win32_end_camera_gesture(window, app, 1);
+				silk_win32_cancel_pointer_interaction(window, app);
 			return 0;
 
 		case WM_ACTIVATEAPP:
 			if (wparam == FALSE && app != NULL)
-				silk_win32_end_camera_gesture(window, app, 1);
+				silk_win32_cancel_pointer_interaction(window, app);
 			break;
 
 		case WM_CONTEXTMENU:
@@ -236,11 +348,18 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 			break;
 
 		case WM_SETCURSOR:
-			if (app != NULL && app->camera_gesture != SILK_CAMERA_GESTURE_NONE &&
-				LOWORD(lparam) == HTCLIENT)
+			if (app != NULL && LOWORD(lparam) == HTCLIENT)
 			{
-				SetCursor(LoadCursorW(NULL, IDC_SIZEALL));
-				return TRUE;
+				if (app->stocking_interaction.kind != SILK_STOCKING_INTERACTION_NONE)
+				{
+					SetCursor(LoadCursorW(NULL, IDC_HAND));
+					return TRUE;
+				}
+				if (app->camera_gesture != SILK_CAMERA_GESTURE_NONE)
+				{
+					SetCursor(LoadCursorW(NULL, IDC_SIZEALL));
+					return TRUE;
+				}
 			}
 			break;
 
@@ -263,7 +382,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 
 		case WM_CLOSE:
 			if (app != NULL)
-				silk_win32_end_camera_gesture(window, app, 1);
+				silk_win32_cancel_pointer_interaction(window, app);
 			SILK_DEBUG_LOG("window close requested; leaving HWND alive until renderer cleanup.\n");
 			if (app != NULL)
 				app->running = 0;
@@ -272,7 +391,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 
 		case WM_DESTROY:
 			if (app != NULL)
-				silk_win32_end_camera_gesture(window, app, 1);
+				silk_win32_cancel_pointer_interaction(window, app);
 			SILK_DEBUG_LOG("window destroyed; posting WM_QUIT.\n");
 			if (app != NULL)
 				app->running = 0;
