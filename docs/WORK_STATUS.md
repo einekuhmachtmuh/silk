@@ -254,23 +254,23 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - Connected the HTML hosiery silk-light phase to the display clock: `(elapsed_display_seconds * 0.68) mod 2π`, equivalent to `silkLightPhase.value = (ms * 0.00068) % TAU`; this clock accumulates the full frame delta independently of the physics clock's 55 ms clamp. This updates the HLSL softbox direction without changing material constants or CPU cloth state. The HTML reduced-motion branch is not yet represented in the native app, so phase currently runs whenever the app is active.
 - Validation status: source-level checks only. The current execution host is Linux with GCC/Clang but no MinGW UCRT64 cross-compiler, Windows SDK, D3DCompiler, Wine, or D3D11 runtime. No build, shader compilation, math test, PE import audit, or runtime image was executed after these edits. Earlier `tests/compile.log` and `tests/debug.log` remain historical evidence for earlier diagnostic source only.
 - Remaining hosiery appearance dependencies: intact-yarn shadow caster and per-leg 1024² depth+coverage targets; skin-side 3×3 PCF consumer; WIC-backed skin image loading/sampling; swap-chain sRGB/output color-space verification. The skin maps remain separate assets; the hem edge map is not a per-leg yarn shadow.
-## 2026-12-20 pose-travel domain regression correction
+## 2026-12-20 pose-travel domain regression 修正
 
-### Root cause
-- The first reported failure was the negative-height rejection assertion. The generic curve sampler intentionally clamps out-of-range inputs to an endpoint; the pose-travel internal sampler had reused that behavior and incorrectly accepted y=-0.01 as a valid leg pose sample.
-- SILK_TEST_CHECK returns immediately on the first failed assertion. Therefore the reported failure of silk_test_body_pose at the later scene-owner check is a cascade from the earlier assertion, not evidence of an independent body-pose transaction defect.
+### 根因
+- 首發失敗是負高度拒絕測試。通用 curve sampler 的既定行為是將超出範圍的輸入 clamp 到 endpoint；pose-travel internal sampler 沿用這個行為，因而錯誤接受 y=-0.01。
+- SILK_TEST_CHECK 在第一個 assertion 失敗後立即返回，因此後續 silk_test_body_pose／scene-owner 的失敗是前一個 assertion 的 cascade，並無證據顯示另有 body-pose transaction defect。
 
-### Source changes
-- src/geometry.c: the shared pose-travel sampler now validates the leg curve landmark pointer/count and rejects y below its first landmark or above its last landmark. The generic curve sampler's endpoint-clamp contract and the in-domain pose formula are unchanged.
-- tests/math_test.c: retains the negative-height regression, adds an above-maximum query, and checks that all three caller output components remain unchanged on both failures.
-- IMPLEMENT_DETAIL.md, IMPLEMENT_PLAN.md and SILK_REF.md now document this API-specific closed-domain contract.
+### Source 修改
+- src/geometry.c：共用 pose-travel sampler 現在驗證 leg curve 的 landmark pointer／point count，拒絕低於首 landmark 或高於末 landmark 的 y。generic curve sampler 的 endpoint-clamp 契約及合法範圍內的 pose 公式不變。
+- tests/math_test.c：保留負高度 regression，新增高於最大高度的查詢；兩次 invalid query 都以非零 sentinel 驗證 caller output 的 x/y/z 不被改寫。
+- IMPLEMENT_DETAIL.md、IMPLEMENT_PLAN.md 與 SILK_REF.md 已補充 API 的 closed-domain 契約。
 
-### Recursive impact review
-- The domain check is in the internal sampler shared by the public API and the 257-row radial-collider builder. The legitimate collider-row interval remains 0…3.92 model units.
-- No changes were made to the generic curve sampler, in-domain geometry formula, body-pose transaction, collider radii/bounds, stocking solver, stitch graph, skirt, renderer resources, HLSL, camera or Win32 input.
-- The guard executes before any caller output is written; the updated tests check failure atomicity for both boundaries.
+### 遞迴影響檢查
+- Public sampler、body-pose geometry-row sampling 與 257-row radial-collider build 共用同一 internal sampler；合法高度範圍仍為 0…3.92 model units。
+- 沒有修改 generic curve sampler、合法範圍內的幾何公式、body-pose transaction、collider radii／bounds、stocking solver、stitch graph、skirt、renderer、HLSL、camera 或 Win32 input。
+- Domain guard 在寫入 caller output 前執行；新增 regression 覆蓋上下界失敗及 output preservation。
 
-### Validation status and remaining work
-- Source and regression updates were pushed to native-d3d11-dev. This environment cannot run the target MSYS2 UCRT64/MinGW Windows build, make test, shader checker, PE import audit or Windows D3D11.1 runtime. The regression has not been executed here; do not label either reported FAIL as runtime-verified PASS.
-- Existing tests/compile.log and tests/debug.log remain historical user-provided baselines and were not altered or used as evidence for this change.
-- HOSIERY appearance remains incomplete: per-leg 1024×1024 intact-yarn color/depth targets and caster pass, skin-side weighted 3×3 PCF, WIC loading/sampling of the separately staged skin maps, and output color-space verification are still outstanding. No hardware screenshots were requested or generated.
+### 驗證狀態與待辦
+- Source 與 regression 已推送至 native-d3d11-dev。此環境無法執行目標 MSYS2 UCRT64／MinGW Windows build、make test、shader checker、PE import audit 或 Windows D3D11.1 runtime；新增 regression 尚未執行，不得標示為 PASS。
+- tests/compile.log 與 tests/debug.log 保持原樣，僅作較早版本的人工基線，不作為本輪驗證證據。
+- HOSIERY appearance 仍待實作：每腿 1024×1024 intact-yarn color/depth target 與 caster pass、skin-side weighted 3×3 PCF、以 WIC 載入並取樣獨立 skin maps，以及 backbuffer sRGB／output color-space 驗證。本輪未要求亦未產生實機圖片。
