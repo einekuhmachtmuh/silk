@@ -5842,6 +5842,15 @@ static int silk_test_stocking_set_radial_target(
 }
 
 
+static int silk_test_fixture_check(int condition, int line, const char *expression)
+{
+	++silk_test_assertion_count;
+	if (!condition)
+		fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, line, expression);
+	return condition;
+}
+
+
 static int silk_test_stocking_cpu_collision_regressions(SilkSceneGeometry *scene)
 {
 	SilkStockingMesh meshes[2];
@@ -5859,14 +5868,14 @@ static int silk_test_stocking_cpu_collision_regressions(SilkSceneGeometry *scene
 	int result = 0;
 	const float fixed_step = (float)(1.0 / 90.0);
 
-#define SILK_TEST_FIXTURE_CHECK(condition) do { ++silk_test_assertion_count; if (!(condition)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition); goto cleanup; } } while (0)
+#define SILK_FIXTURE_CHECK(condition) if (!silk_test_fixture_check((condition), __LINE__, #condition)) goto cleanup
 
 	memset(meshes, 0, sizeof(meshes));
 	memset(&colliders, 0, sizeof(colliders));
 	memset(&contact_hull, 0, sizeof(contact_hull));
 	if (scene == NULL || scene->initialized != 1)
 	{
-		fprintf(stderr, "FAIL %s:%d: scene is not initialized\\n", __FILE__, __LINE__);
+		fprintf(stderr, "FAIL %s:%d: scene is not initialized\n", __FILE__, __LINE__);
 		goto cleanup;
 	}
 	meshes[0] = scene->stockings[0];
@@ -5886,7 +5895,7 @@ static int silk_test_stocking_cpu_collision_regressions(SilkSceneGeometry *scene
 			meshes[mesh_index].vertex_count * sizeof(*meshes[mesh_index].positions));
 		colliders.legs[mesh_index].rows = (SilkLegColliderRow *)malloc(
 			colliders.legs[mesh_index].row_count * sizeof(*colliders.legs[mesh_index].rows));
-		SILK_TEST_FIXTURE_CHECK(
+		SILK_FIXTURE_CHECK(
 			meshes[mesh_index].positions != NULL &&
 			colliders.legs[mesh_index].rows != NULL);
 		memcpy(
@@ -5903,38 +5912,38 @@ static int silk_test_stocking_cpu_collision_regressions(SilkSceneGeometry *scene
 		(size_t)SILK_SKIRT_HULL_SAMPLE_COUNT, sizeof(*contact_radii));
 	contact_values = (float *)calloc(
 		(size_t)SILK_SKIRT_HULL_SAMPLE_COUNT, sizeof(*contact_values));
-	SILK_TEST_FIXTURE_CHECK(contact_radii != NULL && contact_values != NULL);
+	SILK_FIXTURE_CHECK(contact_radii != NULL && contact_values != NULL);
 	contact_hull.radii = contact_radii;
 	contact_hull.contact = contact_values;
 
-	SILK_TEST_FIXTURE_CHECK(silk_test_prepare_stocking_pick(
+	SILK_FIXTURE_CHECK(silk_test_prepare_stocking_pick(
 		&meshes[0], 80u, (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS - 1u, &pick));
-	SILK_TEST_FIXTURE_CHECK(silk_stocking_build_leg_patch(
+	SILK_FIXTURE_CHECK(silk_stocking_build_leg_patch(
 		&scene->profiles, &meshes[0], &pick, &patch));
-	SILK_TEST_FIXTURE_CHECK(patch.contact_face_count > 0u);
+	SILK_FIXTURE_CHECK(patch.contact_face_count > 0u);
 	for (node_index = 0u; node_index < 4u; ++node_index)
 	{
 		face_vertex_indices_size[node_index] =
 			(size_t)(patch.contact_face_position_offsets[node_index] / 3u);
-		SILK_TEST_FIXTURE_CHECK(
+		SILK_FIXTURE_CHECK(
 			patch.contact_face_position_offsets[node_index] % 3u == 0u);
-		SILK_TEST_FIXTURE_CHECK(
+		SILK_FIXTURE_CHECK(
 			face_vertex_indices_size[node_index] < meshes[0].vertex_count);
 		face_vertices[node_index] = (uint32_t)face_vertex_indices_size[node_index];
 	}
-	SILK_TEST_FIXTURE_CHECK(silk_stocking_begin_drag(
+	SILK_FIXTURE_CHECK(silk_stocking_begin_drag(
 		&pick, (SilkVec3){0.0f, 0.0f, 1.0f}, &drag));
-	SILK_TEST_FIXTURE_CHECK(silk_stocking_end_drag(&drag));
-	SILK_TEST_FIXTURE_CHECK(drag.initialized == 1 && drag.held == 0);
+	SILK_FIXTURE_CHECK(silk_stocking_end_drag(&drag));
+	SILK_FIXTURE_CHECK(drag.initialized == 1 && drag.held == 0);
 
 	/* Own-leg projection must use the source's +0.005 padding. */
 	patch.contact_face_count = 0u;
 	silk_test_stocking_configure_collision_profile(
 		&colliders, 0.0f, 10.0f, 0.0f, 0.0f, 0);
-	SILK_TEST_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
+	SILK_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
 		&patch, &meshes[0], NULL, NULL, 0));
-	SILK_TEST_FIXTURE_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
-	SILK_TEST_FIXTURE_CHECK(silk_stocking_step_cpu_reference(
+	SILK_FIXTURE_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
+	SILK_FIXTURE_CHECK(silk_stocking_step_cpu_reference(
 		&patch, NULL, &drag, meshes, &colliders, &contact_hull, fixed_step));
 	for (node_index = 0u; node_index < patch.node_count; ++node_index)
 	{
@@ -5942,7 +5951,7 @@ static int silk_test_stocking_cpu_collision_regressions(SilkSceneGeometry *scene
 		const SilkVec3 position = meshes[0].positions[vertex_index];
 		const float radius = hypotf(position.x, position.z);
 
-		SILK_TEST_FIXTURE_CHECK(silk_test_near(radius, 10.005f, 0.0002f));
+		SILK_FIXTURE_CHECK(silk_test_near(radius, 10.005f, 0.0002f));
 	}
 
 	/*
@@ -5952,35 +5961,35 @@ static int silk_test_stocking_cpu_collision_regressions(SilkSceneGeometry *scene
 	 */
 	silk_test_stocking_configure_collision_profile(
 		&colliders, 100.0f, 0.0f, 0.0f, 8.0f, 1);
-	SILK_TEST_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
+	SILK_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
 		&patch, &meshes[0], NULL, NULL, 0));
 	patch.contact_face_count = 0u;
 	{
 		size_t target_vertex = SIZE_MAX;
-		SILK_TEST_FIXTURE_CHECK(silk_test_stocking_set_radial_target(
+		SILK_FIXTURE_CHECK(silk_test_stocking_set_radial_target(
 			&patch, &meshes[0], 1.0f, 0.0f, -1.0f, 0.0f, &target_vertex));
 		drag.age_seconds = 0.0f;
-		SILK_TEST_FIXTURE_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
-		SILK_TEST_FIXTURE_CHECK(silk_stocking_step_cpu_reference(
+		SILK_FIXTURE_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
+		SILK_FIXTURE_CHECK(silk_stocking_step_cpu_reference(
 			&patch, NULL, &drag, meshes, &colliders, &contact_hull, fixed_step));
-		SILK_TEST_FIXTURE_CHECK(silk_test_near(
+		SILK_FIXTURE_CHECK(silk_test_near(
 			meshes[0].positions[target_vertex].x, 10.010f, 0.0002f));
-		SILK_TEST_FIXTURE_CHECK(silk_test_near(
+		SILK_FIXTURE_CHECK(silk_test_near(
 			meshes[0].positions[target_vertex].z, 0.0f, 0.00001f));
 	}
 
 	/* A node at the peer center uses its previous +X direction when available. */
-	SILK_TEST_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
+	SILK_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
 		&patch, &meshes[0], NULL, NULL, 0));
 	{
 		size_t target_vertex = SIZE_MAX;
-		SILK_TEST_FIXTURE_CHECK(silk_test_stocking_set_radial_target(
+		SILK_FIXTURE_CHECK(silk_test_stocking_set_radial_target(
 			&patch, &meshes[0], 1.0f, 0.0f, 0.0f, 0.0f, &target_vertex));
 		drag.age_seconds = 0.0f;
-		SILK_TEST_FIXTURE_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
-		SILK_TEST_FIXTURE_CHECK(silk_stocking_step_cpu_reference(
+		SILK_FIXTURE_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
+		SILK_FIXTURE_CHECK(silk_stocking_step_cpu_reference(
 			&patch, NULL, &drag, meshes, &colliders, &contact_hull, fixed_step));
-		SILK_TEST_FIXTURE_CHECK(silk_test_near(
+		SILK_FIXTURE_CHECK(silk_test_near(
 			meshes[0].positions[target_vertex].x, 10.010f, 0.0002f));
 	}
 
@@ -5988,17 +5997,17 @@ static int silk_test_stocking_cpu_collision_regressions(SilkSceneGeometry *scene
 	 * If both current and previous radial directions are degenerate, the
 	 * implementation uses the deterministic -peer-side fallback (bin 64).
 	 */
-	SILK_TEST_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
+	SILK_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
 		&patch, &meshes[0], NULL, NULL, 0));
 	{
 		size_t target_vertex = SIZE_MAX;
-		SILK_TEST_FIXTURE_CHECK(silk_test_stocking_set_radial_target(
+		SILK_FIXTURE_CHECK(silk_test_stocking_set_radial_target(
 			&patch, &meshes[0], 0.0f, 0.0f, 0.0f, 0.0f, &target_vertex));
 		drag.age_seconds = 0.0f;
-		SILK_TEST_FIXTURE_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
-		SILK_TEST_FIXTURE_CHECK(silk_stocking_step_cpu_reference(
+		SILK_FIXTURE_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
+		SILK_FIXTURE_CHECK(silk_stocking_step_cpu_reference(
 			&patch, NULL, &drag, meshes, &colliders, &contact_hull, fixed_step));
-		SILK_TEST_FIXTURE_CHECK(silk_test_near(
+		SILK_FIXTURE_CHECK(silk_test_near(
 			meshes[0].positions[target_vertex].x, -8.010f, 0.0002f));
 	}
 
@@ -6035,11 +6044,11 @@ static int silk_test_stocking_cpu_collision_regressions(SilkSceneGeometry *scene
 					meshes[0].rest_positions[face_vertices[corner]].y,
 					sample_positions[sample_index][corner][1]};
 			}
-			SILK_TEST_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
+			SILK_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
 				&patch, &meshes[0], face_vertices, desired, 1));
 			drag.age_seconds = 0.0f;
-			SILK_TEST_FIXTURE_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
-			SILK_TEST_FIXTURE_CHECK(silk_stocking_step_cpu_reference(
+			SILK_FIXTURE_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
+			SILK_FIXTURE_CHECK(silk_stocking_step_cpu_reference(
 				&patch, NULL, &drag, meshes, &colliders, &contact_hull, fixed_step));
 			for (corner = 0u; corner < 4u; ++corner)
 			{
@@ -6048,9 +6057,9 @@ static int silk_test_stocking_cpu_collision_regressions(SilkSceneGeometry *scene
 				const float expected_x = desired[corner].x -
 					(participants[sample_index][corner] ? 0.51f : 0.0f);
 
-				SILK_TEST_FIXTURE_CHECK(silk_test_near(
+				SILK_FIXTURE_CHECK(silk_test_near(
 					actual.x, expected_x, 0.00003f));
-				SILK_TEST_FIXTURE_CHECK(silk_test_near(
+				SILK_FIXTURE_CHECK(silk_test_near(
 					actual.z, desired[corner].z, 0.00003f));
 			}
 		}
@@ -6074,18 +6083,18 @@ static int silk_test_stocking_cpu_collision_regressions(SilkSceneGeometry *scene
 				meshes[0].rest_positions[face_vertices[corner]].y,
 				desired[corner].z};
 		}
-		SILK_TEST_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
+		SILK_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
 			&patch, &meshes[0], face_vertices, positioned, 1));
 		drag.age_seconds = 0.0f;
-		SILK_TEST_FIXTURE_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
-		SILK_TEST_FIXTURE_CHECK(silk_stocking_step_cpu_reference(
+		SILK_FIXTURE_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
+		SILK_FIXTURE_CHECK(silk_stocking_step_cpu_reference(
 			&patch, NULL, &drag, meshes, &colliders, &contact_hull, fixed_step));
 		for (corner = 0u; corner < 4u; ++corner)
 		{
 			const SilkVec3 actual = meshes[0].positions[face_vertices[corner]];
-			SILK_TEST_FIXTURE_CHECK(silk_test_near(
+			SILK_FIXTURE_CHECK(silk_test_near(
 				actual.x, positioned[corner].x, 0.00001f));
-			SILK_TEST_FIXTURE_CHECK(silk_test_near(
+			SILK_FIXTURE_CHECK(silk_test_near(
 				actual.z, positioned[corner].z, 0.00001f));
 		}
 	}
@@ -6112,19 +6121,19 @@ static int silk_test_stocking_cpu_collision_regressions(SilkSceneGeometry *scene
 				meshes[0].rest_positions[face_vertices[corner]].y,
 				desired[corner].z};
 		}
-		SILK_TEST_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
+		SILK_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
 			&patch, &meshes[0], face_vertices, positioned, 1));
 		drag.age_seconds = 0.0f;
-		SILK_TEST_FIXTURE_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
-		SILK_TEST_FIXTURE_CHECK(silk_stocking_step_cpu_reference(
+		SILK_FIXTURE_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
+		SILK_FIXTURE_CHECK(silk_stocking_step_cpu_reference(
 			&patch, NULL, &drag, meshes, &colliders, &contact_hull, fixed_step));
-		SILK_TEST_FIXTURE_CHECK(silk_test_near(
+		SILK_FIXTURE_CHECK(silk_test_near(
 			meshes[0].positions[face_vertices[0]].x, 2.5003125f, 0.00001f));
-		SILK_TEST_FIXTURE_CHECK(silk_test_near(
+		SILK_FIXTURE_CHECK(silk_test_near(
 			meshes[0].positions[face_vertices[1]].x, -3.519375f, 0.00001f));
-		SILK_TEST_FIXTURE_CHECK(silk_test_near(
+		SILK_FIXTURE_CHECK(silk_test_near(
 			meshes[0].positions[face_vertices[2]].x, -1.4803125f, 0.00001f));
-		SILK_TEST_FIXTURE_CHECK(silk_test_near(
+		SILK_FIXTURE_CHECK(silk_test_near(
 			meshes[0].positions[face_vertices[3]].z, 10.0f, 0.00001f));
 	}
 
@@ -6139,7 +6148,7 @@ cleanup:
 	}
 	free(contact_radii);
 	free(contact_values);
-#undef SILK_TEST_FIXTURE_CHECK
+#undef SILK_FIXTURE_CHECK
 	return result;
 }
 
