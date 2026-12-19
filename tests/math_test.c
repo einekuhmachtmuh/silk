@@ -5995,7 +5995,8 @@ static int silk_test_stocking_cpu_collision_regressions(SilkSceneGeometry *scene
 
 	/*
 	 * If both current and previous radial directions are degenerate, the
-	 * implementation uses the deterministic -peer-side fallback (bin 32).
+	 * position uses the deterministic -peer-side direction. The radius
+	 * lookup remains the zero-vector bin (64), as in the HTML source.
 	 */
 	SILK_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
 		&patch, &meshes[0], NULL, NULL, 0));
