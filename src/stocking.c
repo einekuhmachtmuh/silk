@@ -526,11 +526,6 @@ static int silk_stocking_validate_rise_pick(
 		interpolated_position[0] += weight * (double)position.x;
 		interpolated_position[1] += weight * (double)position.y;
 		interpolated_position[2] += weight * (double)position.z;
-		if (corner > 0u && (double)pick->barycentric[corner] >
-			(double)pick->barycentric[(size_t)(selected_vertex == pick->vertex_indices[0] ? 0u : 0u)])
-		{
-			/* The anchor is selected below using the source's first-maximum rule. */
-		}
 	}
 
 	{
@@ -786,8 +781,6 @@ int silk_stocking_build_rise_patch(
 		}
 	}
 
-	if (anchor_vertex > SIZE_MAX / 3u)
-		goto failure;
 	temporary.anchor_position_offset = (size_t)anchor_vertex * 3u;
 	temporary.anchor_chart_index = anchor_chart;
 	temporary.initialized = 1;
