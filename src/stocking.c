@@ -1030,7 +1030,11 @@ static int silk_stocking_validate_solver_mesh(const SilkStockingMesh *mesh, int 
 		mesh->rest_normals != NULL &&
 		mesh->positions != NULL &&
 		mesh->normals != NULL &&
-		mesh->stretch != NULL;
+		mesh->stretch != NULL &&
+		!silk_stocking_is_finite_vec3(mesh->bounds_center) == 0 &&
+		silk_math_is_finite_float(mesh->bounds_radius) && mesh->bounds_radius >= 0.0f &&
+		!silk_stocking_is_finite_vec3(mesh->rest_bounds_center) == 0 &&
+		silk_math_is_finite_float(mesh->rest_bounds_radius) && mesh->rest_bounds_radius >= 0.0f;
 }
 
 static int silk_stocking_validate_leg_solver_patch(
@@ -1934,6 +1938,8 @@ static void silk_stocking_park_cpu_patch(
 			mesh->rest_normals,
 			mesh->vertex_count * sizeof(*mesh->normals));
 		memset(mesh->stretch, 0, mesh->vertex_count * sizeof(*mesh->stretch));
+		mesh->bounds_center = mesh->rest_bounds_center;
+		mesh->bounds_radius = mesh->rest_bounds_radius;
 		silk_stocking_destroy_patch(leg_patch);
 	}
 	else if (rise_patch != NULL && rise_patch->initialized == 1)
@@ -1953,6 +1959,8 @@ static void silk_stocking_park_cpu_patch(
 				mesh->rest_normals,
 				mesh->vertex_count * sizeof(*mesh->normals));
 			memset(mesh->stretch, 0, mesh->vertex_count * sizeof(*mesh->stretch));
+			mesh->bounds_center = mesh->rest_bounds_center;
+			mesh->bounds_radius = mesh->rest_bounds_radius;
 		}
 		silk_stocking_destroy_rise_patch(rise_patch);
 	}
