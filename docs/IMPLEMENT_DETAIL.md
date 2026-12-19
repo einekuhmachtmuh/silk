@@ -516,6 +516,8 @@ Rise patch 只對 canonical representative 的 rest position／current position 
 silk_stocking_end_drag 會清除 held target，保留 node velocity／displacement 進入 release spring；release tension 以 exp(-9dt) 衰減。release age 嚴格超過 0.98 s 時 park helper 將受影響 chart current positions／normals 恢復 rest、stretch 清零並釋放 patch／drag state。
 
 **本輪新增（2026-12-19）：**silk_stocking_step_cpu_reference 現於 ordinary／rise collision 與 seam／canonical-copy 修正後，對 current patch nodes 中 y>2.54 的點呼叫 silk_skirt_deposit_collision_contact；rise 只從 canonical representative deposit 一次。Contact hull 在 solver 開始前驗證為 initialized、arrays／sample_count 完整且 center_z finite；storage 由 caller 借用，solver 不持有或清除。Deposit 位於 release age 累進與 0.98 s park 之前，最後一個 settling substep 仍會留下 contact field。
+
+**本輪新增 collision regression source（2026-12-19，尚未執行）：**tests/math_test.c 的 silk_test_stocking_cpu_collision_regressions 以獨立 mesh positions、collider rows 與 contact arrays 建立 isolated fixture，不寫回 scene-owned storage。它直接執行 CPU reference，驗證 own +0.005／peer +0.010 padding、非均勻 angular radius 下從 current -X 改採 previous +X 後重新取樣、current／previous near-zero 及 deterministic degenerate fallback；另以 synthetic face quad 分別隔離 AB、AC、AD、ABD、ACD，檢查參與頂點的共同 correction。額外 fixture 驗證 AB correction 對同一 pass 後續 AC sample 的 in-place 影響、三輪上限及 no-contact early exit。既有 silk_test_geometry_leg_colliders 覆核 collider height-row／angular interpolation；這些均為 regression source，尚無本輪執行結果。
 **尚未達成完整 CPU reference：**ordinary／rise strain、current normals／normal seam／joined rise normals、bounds refresh、pose/reflex、main fixed-step frame-loop hookup、Win32 release/capture-loss lifecycle、skirt solver 同 substep 呼叫與 dynamic renderer upload 仍未完成。Renderer 仍繪製 immutable rest meshes，因此本 slice 不代表可見形變。Regression source 新增 ordinary／rise contact-deposit 與 invalid-hull rejection assertions，但尚未在目標平台執行。
 
 不得以 simultaneous in-place multithread writes 取代先讀舊狀態的流程。若改成 ping-pong，記錄 source/destination state version 並逐步比對 reference。
@@ -526,7 +528,7 @@ silk_stocking_end_drag 會清除 held target，保留 node velocity／displaceme
 
 Face correction 只用於 ordinary patch。每個 quad 以第一個 vertex 的 source collider row bound+0.13 做 broadphase，之後依序檢查 AB、AC、AD、ABD、ACD 的 edge midpoint／triangle centroid；穿入 peer collider 時，將同一 x/z correction 加回該 sample 的參與頂點。最多三輪，未觸碰時 early exit；每輪有更動後重新執行所有 patch nodes 的 own／peer radial projection。最後依來源 0.00001 threshold 修正 displacement 與 velocity，velocity 夾限 ±4。這是 source 的離散 face-interior correction，不是 continuous collision detection。
 
-**尚未有的驗收：**以上是已寫入 C source 的 implementation description，不代表碰撞數值結果已通過；使用者提供的失敗 build 早於本次修正，修改後尚未在 MSYS2 UCRT64 執行 Debug／Release 或 collision fixtures。GPU wavefront 只有在 face dependency graph 驗證後才可啟用：同一 wave faces 不共享 vertices；所有共享 vertex face 的 wave order 必須保留 HTML row-major dependency；wave barrier 必須由所有 threads 一致通過。不得只因 workgroup 內不衝突就省略跨 group ordering。
+**驗收狀態：**上述 numeric fixtures 已寫入 tests/math_test.c，並納入 silk_test_scene_geometry_owner，但本輪未在目標 MSYS2 UCRT64 執行 Debug／Release build 或 math_test；tests/compile.log 的 2,818,258 assertions 是 fixture 加入前的人工 baseline，不能宣稱新測試通過。CPU face correction 仍是 source-order serial in-place implementation。GPU wavefront 只有在 face dependency graph 驗證後才可啟用：同一 wave faces 不共享 vertices；所有共享 vertex face 的 wave order 必須保留 HTML row-major dependency；wave barrier 必須由所有 threads 一致通過。不得只因 workgroup 內不衝突就省略跨 group ordering。
 
 ### 4.8 silk_stocking_update_strain／silk_stocking_end_drag
 
