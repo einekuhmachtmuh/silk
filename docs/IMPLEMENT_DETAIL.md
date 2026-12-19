@@ -129,7 +129,7 @@ $$b=0.246+0.0060(120)=0.966$$
 本 branch 已有可同步 join 的 CPU worker pool，API 位於 `src/jobs.h`／`src/jobs.c`：
 
 - `silk_jobs_init(0)` 依 logical processor count 設定 worker 數（processor count 減一、最少 1、最多 8）；非零參數可指定背景 worker 數。Pool 在 `WinMain` 的 scene build 前初始化，初始化失敗不阻斷 app，所有範圍工作改走 caller-thread fallback。
-- `silk_jobs_parallel_for(N, grain, callback, context)` 以半開區間把 N 個元素分配給背景 workers 與呼叫者 thread；呼叫者本身亦執行一個 partition。每個 range 只覆蓋一次、範圍不重疊，並在返回前等待所有已提交／inline 工作完成。grain 為 0 時視為 1；工作量不足時直接在 caller thread 執行。
+- `silk_jobs_parallel_for(N, grain, callback, context)` 以半開區間把 N 個元素分配給背景 workers 與呼叫者 thread；呼叫者本身亦執行一個 partition。每個 range 只覆蓋一次、範圍不重疊，並在返回前等待所有已提交／inline 工作完成。grain 為 0 時視為 1；partition 數不超過 floor(N/grain)，因此每個 range 至少有 grain 個元素；工作量不足以形成兩個 range 時直接在 caller thread 執行。
 - Queue 是 capacity 128 的 bounded ring；worker 上限 8。Queue 無法接受某個 range 時，該 range 改由 caller thread 執行，已排入 queue 的工作仍會 join。任何 callback 回報失敗都會令整個 batch 回傳 false，但不會提早釋放 stack context 或放任其他 ranges 在 owner cleanup 後繼續寫入。
 - `silk_jobs_wait` 等待 queued 與 running worker jobs 都歸零；`silk_jobs_shutdown` 在 app owner 停止提交後等待 idle、通知 worker 結束、join 並 close handles，再刪除 synchronization objects。Main 在 renderer destroy 後、scene memory 釋放前 shutdown；所有 dispatch 都是 synchronous，因此正常呼叫返回時沒有 outstanding batch。
 - Callback 只處理 CPU memory；不呼叫 D3D11 immediate context、renderer、Present 或 GPU query。Callback 不得巢狀呼叫 `parallel_for`、`wait` 或 `shutdown`；App owner 不得與 dispatch 同時 shutdown pool。每個 callback 必須自行驗證 context 與 range bounds，並只寫入自己的 output range。
