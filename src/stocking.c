@@ -2128,3 +2128,418 @@ int silk_stocking_step_cpu_reference(
 
 	return 1;
 }
+
+typedef struct SilkStockingTangentFrame
+{
+	double across[3];
+	double up[3];
+	double cross_length;
+	double across_length;
+	double up_length;
+} SilkStockingTangentFrame;
+
+static double silk_stocking_length3(const double value[3])
+{
+	return hypot(hypot(value[0], value[1]), value[2]);
+}
+
+static int silk_stocking_measure_tangent_frame(
+	const SilkVec3 *positions,
+	size_t left_index,
+	size_t right_index,
+	size_t below_index,
+	size_t above_index,
+	SilkStockingTangentFrame *result)
+{
+	SilkStockingTangentFrame frame;
+	double cross_x;
+	double cross_y;
+	double cross_z;
+	size_t index;
+
+	if (positions == NULL || result == NULL)
+		return 0;
+
+	for (index = 0u; index < 4u; ++index)
+	{
+		size_t vertex_index = index == 0u ? left_index :
+			(index == 1u ? right_index :
+				(index == 2u ? below_index : above_index));
+		if (!silk_stocking_is_finite_vec3(positions[vertex_index]))
+			return 0;
+	}
+
+	frame.across[0] =
+		(double)positions[right_index].x - (double)positions[left_index].x;
+	frame.across[1] =
+		(double)positions[right_index].y - (double)positions[left_index].y;
+	frame.across[2] =
+		(double)positions[right_index].z - (double)positions[left_index].z;
+	frame.up[0] =
+		(double)positions[above_index].x - (double)positions[below_index].x;
+	frame.up[1] =
+		(double)positions[above_index].y - (double)positions[below_index].y;
+	frame.up[2] =
+		(double)positions[above_index].z - (double)positions[below_index].z;
+
+	cross_x = frame.across[1] * frame.up[2] - frame.across[2] * frame.up[1];
+	cross_y = frame.across[2] * frame.up[0] - frame.across[0] * frame.up[2];
+	cross_z = frame.across[0] * frame.up[1] - frame.across[1] * frame.up[0];
+	frame.cross_length = hypot(hypot(cross_x, cross_y), cross_z);
+	frame.across_length = silk_stocking_length3(frame.across);
+	frame.up_length = silk_stocking_length3(frame.up);
+	if (!isfinite(frame.cross_length) ||
+		!isfinite(frame.across_length) ||
+		!isfinite(frame.up_length))
+	{
+		return 0;
+	}
+
+	*result = frame;
+	return 1;
+}
+
+static int silk_stocking_update_leg_strain(
+	const SilkStockingPatch *patch,
+	const SilkStockingMesh *mesh,
+	const SilkStockingDrag *drag,
+	float *stretch)
+{
+	const size_t columns = (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS;
+	const size_t rows = (size_t)SILK_GEOMETRY_LEG_GRID_ROWS;
+	const size_t stride = columns + 1u;
+	const size_t anchor_vertex = patch->anchor_position_offset / 3u;
+	const SilkVec3 current_anchor = mesh->positions[anchor_vertex];
+	const double load_x =
+		(double)current_anchor.x - (double)drag->anchor_rest_position.x;
+	const double load_y =
+		(double)current_anchor.y - (double)drag->anchor_rest_position.y;
+	const double load_z =
+		(double)current_anchor.z - (double)drag->anchor_rest_position.z;
+	const double load = hypot(hypot(load_x, load_y), load_z);
+	size_t node_index;
+
+	if (!isfinite(load) || load > (double)FLT_MAX)
+		return 0;
+
+	for (node_index = 0u; node_index < patch->node_count; ++node_index)
+	{
+		const SilkStockingPatchNode *node = &patch->nodes[node_index];
+		const size_t vertex_index = (size_t)node->vertex_index;
+		const size_t row = (size_t)node->row;
+		const size_t row_offset = row * stride;
+		const size_t column = vertex_index - row_offset;
+		const size_t left_index = row_offset + (column + columns - 1u) % columns;
+		const size_t right_index = row_offset + (column + 1u) % columns;
+		const size_t below_index = vertex_index - stride;
+		const size_t above_index = vertex_index + stride;
+		SilkStockingTangentFrame rest_frame;
+		SilkStockingTangentFrame current_frame;
+		double area;
+		double axial;
+		double extension;
+		float area_blend;
+		float stretch_value;
+
+		if (row == 0u || row >= rows ||
+			vertex_index < row_offset || column > columns ||
+			vertex_index >= mesh->vertex_count ||
+			above_index >= mesh->vertex_count ||
+			!silk_stocking_measure_tangent_frame(
+				mesh->rest_positions,
+				left_index, right_index, below_index, above_index,
+				&rest_frame) ||
+			!silk_stocking_measure_tangent_frame(
+				mesh->positions,
+				left_index, right_index, below_index, above_index,
+				&current_frame) ||
+			!silk_math_smoothstep(
+				0.50f, 1.0f,
+				(float)(current_frame.cross_length /
+					fmax(0.000001, rest_frame.cross_length)),
+				&area_blend))
+		{
+			return 0;
+		}
+
+		area = current_frame.cross_length /
+			fmax(0.000001, rest_frame.cross_length);
+		axial = fmax(
+			current_frame.across_length / fmax(0.0001, rest_frame.across_length),
+			current_frame.up_length / fmax(0.0001, rest_frame.up_length));
+		extension =
+			0.74 * fmax(0.0, area - 1.0) +
+			0.42 * fmax(0.0, axial - 1.0) +
+			0.95 * load * (double)node->load_weight * (double)area_blend;
+		if (!isfinite(extension) || extension < 0.0 || extension > (double)FLT_MAX)
+			return 0;
+
+		stretch_value = (float)extension;
+		if (!silk_math_is_finite_float(stretch_value))
+			return 0;
+		stretch[vertex_index] = stretch_value;
+		if (column == 0u)
+			stretch[vertex_index + columns] = stretch_value;
+	}
+
+	return 1;
+}
+
+static int silk_stocking_update_rise_strain(
+	const SilkStockingRisePatch *patch,
+	const SilkStockingMesh meshes[2],
+	const SilkStockingDrag *drag,
+	float *stretch[2])
+{
+	const SilkStockingMesh *anchor_mesh = &meshes[patch->anchor_chart_index];
+	const size_t anchor_vertex = patch->anchor_position_offset / 3u;
+	const SilkVec3 current_anchor = anchor_mesh->positions[anchor_vertex];
+	const double load_x =
+		(double)current_anchor.x - (double)drag->anchor_rest_position.x;
+	const double load_y =
+		(double)current_anchor.y - (double)drag->anchor_rest_position.y;
+	const double load_z =
+		(double)current_anchor.z - (double)drag->anchor_rest_position.z;
+	const double load = hypot(hypot(load_x, load_y), load_z);
+	size_t node_index;
+
+	if (!isfinite(load) || load > (double)FLT_MAX)
+		return 0;
+
+	for (node_index = 0u; node_index < patch->node_count; ++node_index)
+	{
+		const SilkStockingRisePatchNode *node = &patch->nodes[node_index];
+		const SilkStockingMesh *node_mesh = &meshes[node->chart_index];
+		const SilkVec3 node_rest = node_mesh->rest_positions[node->vertex_index];
+		double extension = 0.0;
+		size_t neighbor_index;
+		size_t copy_index;
+		double stretch_value;
+
+		if (!silk_stocking_is_finite_vec3(node_rest) ||
+			!silk_stocking_is_finite_vec3(node->displacement))
+		{
+			return 0;
+		}
+
+		for (neighbor_index = 0u;
+			neighbor_index < node->neighbor_count;
+			++neighbor_index)
+		{
+			const size_t local_neighbor =
+				(size_t)patch->neighbors[node->neighbor_offset + neighbor_index];
+			const SilkStockingRisePatchNode *neighbor = &patch->nodes[local_neighbor];
+			const SilkStockingMesh *neighbor_mesh = &meshes[neighbor->chart_index];
+			const SilkVec3 neighbor_rest =
+				neighbor_mesh->rest_positions[neighbor->vertex_index];
+			double rest_edge[3];
+			double current_edge[3];
+			double rest_length;
+			double current_length;
+
+			if (!silk_stocking_is_finite_vec3(neighbor_rest) ||
+				!silk_stocking_is_finite_vec3(neighbor->displacement))
+			{
+				return 0;
+			}
+
+			rest_edge[0] = (double)node_rest.x - (double)neighbor_rest.x;
+			rest_edge[1] = (double)node_rest.y - (double)neighbor_rest.y;
+			rest_edge[2] = (double)node_rest.z - (double)neighbor_rest.z;
+			rest_length = silk_stocking_length3(rest_edge);
+			if (!isfinite(rest_length))
+				return 0;
+			if (rest_length <= 0.002)
+				continue;
+
+			current_edge[0] = rest_edge[0] +
+				(double)node->displacement.x - (double)neighbor->displacement.x;
+			current_edge[1] = rest_edge[1] +
+				(double)node->displacement.y - (double)neighbor->displacement.y;
+			current_edge[2] = rest_edge[2] +
+				(double)node->displacement.z - (double)neighbor->displacement.z;
+			current_length = silk_stocking_length3(current_edge);
+			if (!isfinite(current_length))
+				return 0;
+			extension = fmax(extension, current_length / rest_length - 1.0);
+		}
+
+		stretch_value =
+			extension + 0.95 * load * (double)node->load_weight;
+		if (!isfinite(stretch_value) ||
+			stretch_value < 0.0 || stretch_value > (double)FLT_MAX)
+		{
+			return 0;
+		}
+
+		for (copy_index = 0u; copy_index < node->copy_count; ++copy_index)
+		{
+			const SilkRiseStitchCopy *copy =
+				&patch->copies[node->copy_offset + copy_index];
+			if (copy->chart_index > 1u ||
+				(size_t)copy->vertex_index >= meshes[copy->chart_index].vertex_count)
+			{
+				return 0;
+			}
+			stretch[copy->chart_index][copy->vertex_index] = (float)stretch_value;
+		}
+	}
+
+	return 1;
+}
+
+/*
+ * Publish the CPU reference's post-substep material and geometry attributes.
+ * The caller invokes this after all fixed substeps; it is intentionally not
+ * wired into the Win32 display loop until the frame schedule is implemented.
+ */
+int silk_stocking_update_derived_data(
+	const SilkStockingPatch *leg_patch,
+	const SilkStockingRisePatch *rise_patch,
+	const SilkStockingDrag *drag,
+	SilkStockingMesh meshes[2],
+	const SilkRiseStitchGraph *rise_graph)
+{
+	const int has_leg_patch =
+		leg_patch != NULL && leg_patch->initialized == 1;
+	const int has_rise_patch =
+		rise_patch != NULL && rise_patch->initialized == 1;
+	SilkVec3 *normal_buffers[2] = {NULL, NULL};
+	float *stretch_buffers[2] = {NULL, NULL};
+	SilkVec3 bounds_centers[2];
+	float bounds_radii[2];
+	size_t chart_index;
+	int result = 0;
+
+	if (!has_leg_patch && !has_rise_patch)
+		return 1;
+
+	if (has_leg_patch == has_rise_patch ||
+		drag == NULL || drag->initialized != 1 ||
+		drag->solver_initialized != 1 ||
+		!silk_stocking_is_finite_vec3(drag->anchor_rest_position) ||
+		meshes == NULL || rise_graph == NULL ||
+		!silk_stocking_validate_solver_mesh(&meshes[0], -1) ||
+		!silk_stocking_validate_solver_mesh(&meshes[1], 1))
+	{
+		return 0;
+	}
+
+	if (has_leg_patch)
+	{
+		const size_t chart_index = leg_patch->side < 0 ? 0u : 1u;
+		if (!silk_stocking_validate_leg_solver_patch(
+				leg_patch, &meshes[chart_index]) ||
+			leg_patch->anchor_position_offset % 3u != 0u ||
+			leg_patch->anchor_position_offset / 3u >= meshes[chart_index].vertex_count)
+		{
+			return 0;
+		}
+	}
+	else if (!silk_stocking_validate_rise_solver_patch(rise_patch, meshes))
+	{
+		return 0;
+	}
+
+	for (chart_index = 0u; chart_index < 2u; ++chart_index)
+	{
+		const SilkStockingMesh *mesh = &meshes[chart_index];
+
+		if (mesh->vertex_count > SIZE_MAX / sizeof(*normal_buffers[chart_index]) ||
+			mesh->vertex_count > SIZE_MAX / sizeof(*stretch_buffers[chart_index]))
+		{
+			goto cleanup;
+		}
+		normal_buffers[chart_index] = (SilkVec3 *)malloc(
+			mesh->vertex_count * sizeof(*normal_buffers[chart_index]));
+		stretch_buffers[chart_index] = (float *)malloc(
+			mesh->vertex_count * sizeof(*stretch_buffers[chart_index]));
+		if (normal_buffers[chart_index] == NULL ||
+			stretch_buffers[chart_index] == NULL)
+		{
+			goto cleanup;
+		}
+		memcpy(
+			stretch_buffers[chart_index],
+			mesh->stretch,
+			mesh->vertex_count * sizeof(*stretch_buffers[chart_index]));
+		if (!silk_geometry_rebuild_stocking_derived_data(
+				mesh,
+				mesh->positions,
+				normal_buffers[chart_index],
+				&bounds_centers[chart_index],
+				&bounds_radii[chart_index]))
+		{
+			goto cleanup;
+		}
+	}
+
+	if (has_leg_patch)
+	{
+		const size_t chart_index = leg_patch->side < 0 ? 0u : 1u;
+		if (!silk_stocking_update_leg_strain(
+				leg_patch,
+				&meshes[chart_index],
+				drag,
+				stretch_buffers[chart_index]))
+		{
+			goto cleanup;
+		}
+	}
+	else if (!silk_stocking_update_rise_strain(
+			rise_patch, meshes, drag, stretch_buffers))
+	{
+		goto cleanup;
+	}
+
+	if (!silk_geometry_update_rise_stitch_normals(
+			rise_graph,
+			&meshes[0],
+			meshes[0].positions,
+			normal_buffers[0],
+			&meshes[1],
+			meshes[1].positions,
+			normal_buffers[1]))
+	{
+		goto cleanup;
+	}
+
+	for (chart_index = 0u; chart_index < 2u; ++chart_index)
+	{
+		const SilkStockingMesh *mesh = &meshes[chart_index];
+		size_t vertex_index;
+
+		for (vertex_index = 0u; vertex_index < mesh->vertex_count; ++vertex_index)
+		{
+			if (!silk_stocking_is_finite_vec3(normal_buffers[chart_index][vertex_index]) ||
+				!silk_math_is_finite_float(stretch_buffers[chart_index][vertex_index]))
+			{
+				goto cleanup;
+			}
+		}
+	}
+
+	for (chart_index = 0u; chart_index < 2u; ++chart_index)
+	{
+		SilkStockingMesh *mesh = &meshes[chart_index];
+		memcpy(
+			mesh->normals,
+			normal_buffers[chart_index],
+			mesh->vertex_count * sizeof(*mesh->normals));
+		memcpy(
+			mesh->stretch,
+			stretch_buffers[chart_index],
+			mesh->vertex_count * sizeof(*mesh->stretch));
+		mesh->bounds_center = bounds_centers[chart_index];
+		mesh->bounds_radius = bounds_radii[chart_index];
+	}
+
+	result = 1;
+
+cleanup:
+	free(normal_buffers[0]);
+	free(normal_buffers[1]);
+	free(stretch_buffers[0]);
+	free(stretch_buffers[1]);
+	return result;
+}
