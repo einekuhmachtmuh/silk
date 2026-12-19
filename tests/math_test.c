@@ -5844,15 +5844,14 @@ static int silk_test_stocking_set_radial_target(
 
 static int silk_test_stocking_cpu_collision_regressions(SilkSceneGeometry *scene)
 {
-	SilkStockingMesh meshes[2] = {scene->stockings[0], scene->stockings[1]};
-	SilkLegColliders colliders = scene->leg_colliders;
-	SilkSkirtCollisionHull contact_hull = scene->skirt_hull;
+	SilkStockingMesh meshes[2];
+	SilkLegColliders colliders;
+	SilkSkirtCollisionHull contact_hull;
 	SilkStockingPatch patch = {0};
 	SilkStockingDrag drag = {0};
 	SilkRendererPick pick = {0};
 	float *contact_radii = NULL;
 	float *contact_values = NULL;
-	size_t row_index;
 	size_t mesh_index;
 	size_t face_vertex_indices_size[4];
 	uint32_t face_vertices[4];
@@ -5881,6 +5880,10 @@ static int silk_test_stocking_cpu_collision_regressions(SilkSceneGeometry *scene
 			colliders.legs[mesh_index].rows,
 			scene->leg_colliders.legs[mesh_index].rows,
 			colliders.legs[mesh_index].row_count * sizeof(*colliders.legs[mesh_index].rows));
+		memcpy(
+			meshes[mesh_index].positions,
+			meshes[mesh_index].rest_positions,
+			meshes[mesh_index].vertex_count * sizeof(*meshes[mesh_index].positions));
 	}
 
 	contact_radii = (float *)calloc(
@@ -6434,6 +6437,7 @@ static int silk_test_scene_geometry_owner(void)
 	SILK_TEST_CHECK(silk_test_stocking_leg_patch(&scene));
 	SILK_TEST_CHECK(silk_test_stocking_rise_patch(&scene));
 	SILK_TEST_CHECK(silk_test_stocking_cpu_reference_step(&scene));
+	SILK_TEST_CHECK(silk_test_stocking_cpu_collision_regressions(&scene));
 
 	/*
 	 * The waistband's row zero is the skirt's complete waist cut edge.
