@@ -2484,8 +2484,9 @@ static int silk_stocking_update_rise_strain(
 
 /*
  * Publish the CPU reference's post-substep material and geometry attributes.
- * The caller invokes this after all fixed substeps; it is intentionally not
- * wired into the Win32 display loop until the frame schedule is implemented.
+ * The caller invokes this once after all fixed substeps. The two chart-local
+ * geometry rebuilds use disjoint staging buffers and join before rise normals
+ * are reconciled across the shared stitch graph and results are committed.
  */
 typedef struct SilkStockingDerivedChartContext
 {
