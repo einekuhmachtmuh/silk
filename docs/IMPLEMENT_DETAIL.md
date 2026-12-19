@@ -574,6 +574,7 @@ Acceptance：固定 pointer trajectory／fixed-step timestamps，比較 onset、
 ### 4.11 拉扯、回彈與 pose 的完整執行順序
 
 本節串接 §§4.1–4.9 的函式，但必須區分 display clock、fixed-step physics 與 post-substep derived-data；三者在原始 `silk.html` 中不是同一個迴圈。
+**Native connection status（2026-12-19）：**main loop 已接入 1/90 s accumulator、每 substep transient contact clear → active stocking solver/contact deposit → skirt CPU solver；pointer-up／capture-loss／focus-loss 會保留 patch 並以 held=false 執行 release settling；所有 substeps 完成後對仍 active 的 patch 呼叫一次 derived-data update，並更新兩側 stocking dynamic diagnostic VB。此接線尚未在目標 UCRT64 build／run。Pull-swing、display-frame reflex／pose、body transform 與 skirt render flush 仍未實作。
 
 1. **Pointer／pick（事件階段）。** 對可見場景做 nearest-hit；取得 stocking triangle、barycentric、UV、world point。保存 anchor、owner leg、camera-facing drag plane 與 patch type。前景 skin／briefs／saddle／skirt 等 blocker hit 立即阻擋，不得穿透拾取後方 hosiery。
 2. **Patch construction（CPU topology）。** hit 位於普通腿段時建 leg patch，處理 U seam wrap 並排除 saddle cut；hit 位於 rise 時取 dominant barycentric vertex，再沿 canonical stitch adjacency 建立 rise patch，保存所有 chart copies 與 owner legs。patch 完成後才切換 held state。
@@ -636,7 +637,7 @@ Native reference status：`silk_skirt_step_cpu_reference` 現以 serial link tra
 
 ### 5.4 Stocking contact deposit
 
-Native connection status（2026-12-19）：silk_stocking_step_cpu_reference 已接收 caller-owned SilkSkirtCollisionHull *，在 collision／U-seam／rise-copy 修正後，對 y>2.54 的 ordinary patch nodes 或 rise canonical representatives 執行 contact deposit。具體呼叫鏈為：ordinary patch 使用 silk_stocking_deposit_leg_patch_contact，rise patch 使用 silk_stocking_deposit_rise_patch_contact；兩者再呼叫 silk_skirt_deposit_collision_contact。Caller 必須在該 fixed substep 開始時先 clear；solver 不清除、不擁有 hull，並在 release park 前完成 deposit。此項已完成 CPU contact producer，但 main loop 的 clear → stocking step/deposit → silk_skirt_step_cpu_reference 尚未串接，也未完成 post-substep flush。
+Native connection status（2026-12-19）：silk_stocking_step_cpu_reference 接收 caller-owned SilkSkirtCollisionHull *，在 collision／U-seam／rise-copy 修正後，對 y>2.54 的 ordinary patch nodes 或 rise canonical representatives 執行 contact deposit。ordinary patch 使用 silk_stocking_deposit_leg_patch_contact，rise patch 使用 silk_stocking_deposit_rise_patch_contact；兩者再呼叫 silk_skirt_deposit_collision_contact。Caller 必須在該 fixed substep 開始時先 clear；solver 不清除、不擁有 hull，並在 release park 前完成 deposit。**Main loop 已接入** clear → stocking step/deposit → silk_skirt_step_cpu_reference 的同一步順序。Skirt CPU simulation 也已推進；post-substep stocking derived-data 已接線，但 skirt render flush 尚未實作。
 
 stocking solver 每 substep 對目前已完成碰撞修正的 patch nodes 作 contact deposit；來源只對 y>2.54 的 node 執行 deposit。deposit 是 max accumulation，不是加總力：對有效角／高度 cell 周圍 ±2 個 azimuth bins、±2 個 y rows 計算候選 radius，再以 max(existing,candidate) 更新；azimuth 有 periodic wrap，a=0 時同步 duplicate seam column。詳細 index、padding 與 candidate 公式見 SILK_REF §14.8.5。
 
@@ -650,7 +651,7 @@ collide 是固定 y slice radial projection，不是球體 collision。令 r 為
 
 只在 dirty 時執行；先對每個 render vertex 以四個 simulation nodes/weights 加總 sim displacement 到 renderRest，再執行 separatePanels：waist seam restore、六輪 circumferential hem angle separation、每 column 從 waist 向 hem 逐列限制 y ceiling（每列至少低 0.003）、以 smooth(2.96,seamY,y) 轉換 hem angle 至 waist angle，保留當前 radial radius，再做 render clearance collision。隨後更新 position dirty、vertex normals、periodic normal seam、bounding sphere、hem facing 與 192-bin edge shadow。不能每 node 重複 flush，也不能讓 shader 使用新 position 配舊 normal／bounds。
 
-目前 `SilkSkirtSimulation` 只更新低解析度 solver state，尚未提供此 dynamic flush 函式；existing outer／waistband／hem-facing meshes 仍是 rest-pose baseline。動態 flush 必須等 scene／renderer consumer 與 derived-data owners 接妥後一次執行，不能把目前的 solver step 誤稱為 render mesh 已更新。
+目前 `SilkSkirtSimulation` 只更新低解析度 solver state，尚未提供此 dynamic flush 函式；existing outer／waistband／hem-facing meshes 仍是 rest-pose baseline。Main loop 已每個 1/90 s fixed substep 呼叫 silk_skirt_step_cpu_reference，但沒有把低解析度 positions／weights 映射回 render mesh，也沒有更新 outer／waistband／hem-facing vertex buffers。動態 flush 必須等 scene／renderer consumer 與 derived-data owners 接妥後一次執行，不能把目前的 solver step 誤稱為 render mesh 已更新。
 
 ### 5.7 `silk_skirt_build_collision_hull`
 
@@ -1229,20 +1230,20 @@ Plan §12.1 是此執行鏈的圖形索引；本節規定 target function 的呼
 
 #### 8.2.5 Fixed substep transaction（每步 1/90 s）
 
-1. dressHull.clear() 只清 transient contact field，不清 base／hanging hull。
-2. silk_body_update_pull_swing(step) 更新 swing velocity／position 與 tension decay；此步驟對應 HTML physics(step) 開頭，即使沒有 active stocking patch 也要執行。
-3. 若 patch held 或仍在 release settling，執行 silk_stocking_step_cpu_reference。現有 source 已包含舊 displacement snapshot coupling、spring／damping、velocity／displacement integration、one-sided rest-normal constraint、own／peer radial projection、ordinary face correction、collision velocity reconciliation、ordinary U seam、rise canonical-copy sync、contact deposit 與 0.98 s release park；此 solver 尚未由 main loop 呼叫。
-4. Stocking solver 必須在碰撞修正及 seam／canonical-copy 同步後才執行 contact deposit：ordinary patch 經 silk_stocking_deposit_leg_patch_contact，rise patch 經 silk_stocking_deposit_rise_patch_contact；兩者均呼叫 silk_skirt_deposit_collision_contact，對 y>2.54 的 ordinary patch nodes／rise canonical representatives 以 max accumulation 寫入本 substep contact field。這段 producer 已在 silk_stocking_step_cpu_reference 內實作；main fixed-step loop 尚未接線，因此接線時不可提前 deposit，也不可讓 skirt solver 在 contact 完成前讀取。
-5. silk_skirt_step_cpu_reference(step, ...) 消費同一步 contact；內部依序 silk_skirt_update_air、Verlet-like integration、三輪 in-place PBD constraints 與 silk_skirt_collide。PBD endpoint 共用相依未經 graph coloring／wavefront 驗證前維持 serial。
-6. 扣除 accumulator 後重複。若本 frame 沒有足夠 accumulator 執行 substep，不得 clear contact 或推進 stocking／skirt solver。Release-settling patch 仍執行 spring／damping 與接觸耦合；到期才 park。
+1. silk_skirt_clear_collision_contact(&scene.skirt_hull) 只清 transient contact field，不清 base／hanging hull。**已由** silk_main_fixed_substep 在每個固定步開頭呼叫。
+2. silk_body_update_pull_swing(step) 更新 swing velocity／position 與 tension decay；此步驟對應 HTML physics(step) 開頭，即使沒有 active stocking patch 也要執行。**尚未實作／接線**；目前 main helper 尚未呼叫此項，不能把它算作本輪已完成。
+3. 若 patch held 或仍在 release settling，執行 silk_stocking_step_cpu_reference。其舊 displacement snapshot coupling、spring／damping、velocity／displacement integration、one-sided rest-normal constraint、own／peer radial projection、ordinary face correction、collision velocity reconciliation、ordinary U seam、rise canonical-copy sync、contact deposit 與約 0.98 s release park，**已由** silk_main_fixed_substep 接入 main loop；沒有 active patch 時略過 stocking solver。
+4. Stocking solver 必須在碰撞修正及 seam／canonical-copy 同步後才執行 contact deposit：ordinary patch 經 silk_stocking_deposit_leg_patch_contact，rise patch 經 silk_stocking_deposit_rise_patch_contact；兩者均呼叫 silk_skirt_deposit_collision_contact，對 y>2.54 的 ordinary patch nodes／rise canonical representatives 以 max accumulation 寫入本 substep contact field。此 producer 在 solver 內執行；main helper 先 clear、後 stocking step/deposit，才呼叫 skirt step，故同一步讀取順序已接通。
+5. silk_skirt_step_cpu_reference(step, ...) 消費同一步 contact；內部依序 silk_skirt_update_air、Verlet-like integration、三輪 in-place PBD constraints 與 silk_skirt_collide。**已由** main helper 在每個 1/90 s substep 呼叫，即使沒有 active stocking patch 也會執行。PBD endpoint 共用相依未經 graph coloring／wavefront 驗證前維持 serial。
+6. 扣除 accumulator 後重複。若本 frame 沒有足夠 accumulator 執行 substep，不得 clear contact 或推進 stocking／skirt solver。Win32 pointer-up／capture-loss／focus-loss 會呼叫 silk_stocking_end_drag 保留 patch、改為 held=false；release-settling 期間仍執行 stocking 與 skirt step，直到 stocking solver park。park 後清除 app interaction，並於該 display frame 更新兩側 stocking VB。
 
 #### 8.2.6 Post-substep、render 與 diagnostics
 
-1. 所有 fixed substeps 完成後，若 skirt render data dirty，呼叫一次 `silk_skirt_flush_render_mesh`：simulation-to-render mapping、panel／waist／hem separation、render clearance、normals／periodic seam／bounds、hem-facing 與 edge shadow。不可每個 substep 或每個 node flush。
-2. 先使用最新 swing／reflex state 更新 body rotation／position 與 world matrix。此步驟必須排在 active-patch 的 post-step derived-data 更新之前，與 HTML `animate(ms)` 的呼叫次序一致。
-3. 若 patch 仍 active，呼叫 `silk_stocking_update_derived_data` 一次更新 shader stretch、current chart normals／U／saddle seams、joined rise normals 與 bounds。該 source API 會先 staging 兩 chart outputs 並在所有 finite checks 通過後 atomic commit；目前仍未由 main loop 接線。no-tear 路徑不執行 hole-dependent `updateContactSkin` relief，但保留完整 intact hosiery coverage、必要 garment／skin contact shading 及 yarn shadow。
-4. body transform 與 patch-derived data 完成後，若 shadow input version 改變才呼叫 `silk_renderer_update_yarn_shadow`。材質第一版先重現 `silk.html` 黑色 120D／elastic 65 shader baseline；來源 `base=0.966` 是 empirical visual term，不是實測 opacity／孔隙率。HOSIERY_DENIER_AND_RENDERING.md 的多尺度 knit、pore/transmittance 分離與 layered BSDF 屬需量測校準的候選方向，不可假造 DPF、IOR、roughness 或孔隙率。
-5. `silk_renderer_draw` 執行固定 pass order；`silk_renderer_draw_stocking_leg` 遠腿先畫、每腿 backface 後 frontface；最後呼叫 `silk_renderer_present`。CPU/GPU diagnostics 在 scope 邊界記錄，GPU query 非阻塞回收，不使用 Flush 或 synchronous readback。
+1. 所有 fixed substeps 完成後，若 skirt render data dirty，呼叫一次 silk_skirt_flush_render_mesh：simulation-to-render mapping、panel／waist／hem separation、render clearance、normals／periodic seam／bounds、hem-facing 與 edge shadow。不可每個 substep 或每個 node flush。**尚未實作**，所以目前裙身畫面仍是 rest pose。
+2. 先使用最新 swing／reflex state 更新 body rotation／position 與 world matrix。此步驟必須排在 active-patch 的 post-step derived-data 更新之前，與 HTML `animate(ms)` 的呼叫次序一致。**尚未實作／接線**；目前 body orientation 保持 identity。
+3. 若 patch 仍 active，呼叫 silk_stocking_update_derived_data 一次更新 shader stretch、current chart normals／U／saddle seams、joined rise normals 與 bounds。該 source API 先 staging 兩 chart outputs，並在所有 finite checks 通過後 atomic commit。**已由** main loop 在所有 substeps 完成後呼叫。接著 silk_renderer_update_stocking_meshes 對左右 stocking DYNAMIC VB 使用 D3D11_MAP_WRITE_DISCARD 同步 current positions／normals；release park 時即使 active patch 已清除，仍會同步該 frame 的 rest-state buffers。no-tear 路徑不執行 hole-dependent updateContactSkin relief，但保留完整 intact hosiery coverage、必要 garment/skin contact shading 及 yarn shadow。
+4. body transform 與 patch-derived data 完成後，若 shadow input version 改變才呼叫 silk_renderer_update_yarn_shadow。材質第一版先重現 silk.html 黑色 120D／elastic 65 shader baseline；來源 base=0.966 是 empirical visual term，不是實測 opacity／孔隙率。HOSIERY_DENIER_AND_RENDERING.md 的多尺度 knit、pore/transmittance 分離與 layered BSDF 屬需量測校準的候選方向，不可假造 DPF、IOR、roughness 或孔隙率。**尚未實作**。
+5. 目前 silk_renderer_draw_frame 執行 11-slot opaque diagnostic indexed draw／Present；兩側 stocking VB 已改成動態 vertex streams，其餘 body／skirt meshes 仍是 rest-pose streams。正式 silk_renderer_draw pass order、遠腿優先、每腿 backface/frontface、透明 hosiery、intact yarn shadow 與非阻塞 GPU query collection 均尚未實作。CPU/GPU diagnostics 維持 scope 邊界，不以 GPU readback／Flush 阻塞。
 
 #### 8.2.7 Shutdown
 
