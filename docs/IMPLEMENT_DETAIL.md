@@ -471,13 +471,13 @@ x 必須先 clamp 到 profile domain；不 extrapolate。h_i≤0、非 finite la
 - Orthographic ray 由 `focus - forward × distance` 建立 origin，再加 pointer 對應的 camera right/up offset；orthographic height 使用 `overview_height / zoom_factor`。near/far clipping 與 renderer 共用 camera render constants 0.03／25.0。
 - 目前掃描 renderer 真正 draw 的 11 個 rest meshes：torso yoke／abdomen、左右 leg skin、pelvic saddle、briefs、左右 hosiery、skirt、waistband、hem-facing。Triangle intersection 使用 double intermediate 的 Möller–Trumbore；不做 backface culling，與當前 diagnostic rasterizer 的 no-cull state 一致。以實際 ray distance 決定 nearest hit，不以 mesh traversal order 決定；距離相同（1e-7 tolerance）時保守優先 BLOCKED surface。
 - disposition：無 hit 為 `NONE`；最近 hit 為非 hosiery surface 時為 `BLOCKED`；最近 hit 為任一 hosiery chart 時為 `STOCKING`。錯誤 index／非有限 hit data 使呼叫失敗，result 保持原值。零長度 vertex-normal interpolation 以 hit triangle geometric normal 作 fallback。
-- Win32 左鍵 down 先確認 renderer viewport 未待 resize 且尺寸一致，再呼叫 picker。只有 `NONE` 才開始背景 orbit；`BLOCKED` 完全抑制 orbit；`STOCKING` 依 surface side 與 y 範圍呼叫 ordinary leg-patch 或 canonical rise-patch builder，並將 pick／patch 存入 `SilkApp.stocking_interaction`、取得 pointer capture。Mouse move 目前只更新 pointer 座標，不改變 patch 或 mesh；button up／cancel 等事件會釋放 topology。這是 static patch selection，不是 hosiery drag 已完成。
+- Win32 左鍵 down 先確認 renderer viewport 未待 resize 且尺寸一致，再呼叫 picker。只有 `NONE` 才開始背景 orbit；`BLOCKED` 完全抑制 orbit；`STOCKING` 依 surface side 與 y 範圍建立 ordinary leg-patch 或 canonical rise-patch，並呼叫 silk_stocking_begin_drag 擷取 mouse-down 當刻的固定 camera-facing plane。WM_MOUSEMOVE 在 viewport 仍與 renderer 一致時呼叫 silk_stocking_update_drag_target；captured pointer 可移出 client area，ray builder 不會把它裁掉。target update 失敗時保留上一個有效 target。button up／capture loss／cancel 等既有共同 cleanup 會釋放 patch arrays 並清除 drag state。這已接通拖曳輸入目標，不代表 vertices 已變形。
 - 本切片使用與現行 static diagnostic renderer 相同的 rest positions，因目前 draw 也只使用 rest meshes。這不能沿用到 deformed hosiery rendering；dynamic solver 接通後，picker 必須讀取同一份 current positions，且 triangle／UV／normal owner 仍須與 draw buffer 對應。
 - 目前是每次 click 的逐 triangle reference scan，沒有 BVH／uniform bins／SIMD，尚無 benchmark；不可宣稱已最佳化或可支援高頻動態 picking。repository 中最新人工 `tests/compile.log` 的 Debug／Release 各 2,805,269 assertions PASS，涵蓋 camera zoom、picker、ordinary／rise patch、foldDepth 與舊版 row-36 skirt triangle diagnostic。該 log 早於 source/test revision 634ba47a473cabf43d83f561546dcd76978f3b3c 的上緣 multi-row／bucket-reference 擴充，不代表 35,719-point sampling 或 70-ray exhaustive cross-check 已執行；本執行環境未自行重跑 UCRT64 build。
 
 正式場景的遮擋集合仍須包含 skirt、hem-facing、waistband、upper body、yoke、pelvic saddle、briefs 及兩條 stocking charts。只有最近 hit 是 stocking 才可建立 hosiery drag patch；最近 hit 是 skirt、hem、waistband、body、yoke、saddle 或 briefs 時回傳 BLOCKED，不得映射到 skirt pinch／drape solver，也不得略過前景去抓其後絲襪。只有完全沒有 scene hit 時，input layer 才可把左鍵解釋為空白背景 orbit。
 
-**目前功能界線：**ordinary builder 只接受 `0.02 <= pick.position.y <= 2.72` 的腿段；低於 0.02 的 ankle-end hit 依來源規則忽略；高於 2.72 的 hit 交由 canonical rise-stitch BFS patch。兩個 builder 現已由 Win32 左鍵 hit path 呼叫，成功的 topology 與原始 pick 由 `SilkApp` 持有；button up、capture loss、cancel／focus loss、application deactivation、close／destroy 與 main shutdown 會釋放 patch arrays。這是 rest-pose patch selection／capture lifecycle，沒有 drag plane、drag target、dynamic positions、CPU physics、release settling 或 mesh deformation。動態階段必須使用 renderer 當前可見的 deformed vertex positions、index／UV 與正確 body transform；不能在 cloth 已拉伸時仍只以 rest positions 作 ray intersection，否則畫面與 pick surface 會分離。動態加速結構若未隨 position 變化更新，必須設計 refit/rebuild 或使用已驗證的 conservative bounds，並與逐 triangle reference 比較 hit distance、surface id、triangle id 與 barycentric。不得先用低精度 bounds 讓可抓區域改變。
+**目前功能界線：**ordinary builder 只接受 `0.02 <= pick.position.y <= 2.72` 的腿段；低於 0.02 的 ankle-end hit 依來源規則忽略；高於 2.72 的 hit 交由 canonical rise-stitch BFS patch。Topology、原始 pick 與 SilkStockingDrag 由 SilkApp.stocking_interaction 持有；drag plane normal 是 button-down 當刻正規化的 camera forward，之後不隨 camera 更新。silk_renderer_build_pointer_ray 與 static picker 共用相同 orthographic projection mapping；silk_renderer_intersect_ray_plane 以 double intermediate 求 forward-ray intersection，平行、退化或交點在 camera 後方時失敗且不改寫輸出。silk_stocking_update_drag_target 保存 raw delta／tension，將平面內位移依 no-tear project override 限制至 0.918 model units，再套 bounded-length depth offset 並轉 body-local。當前 app 的 body_orientation 明確初始化為 identity；待 body pose／renderer transform 接通後，呼叫端才可傳入實際 body rotation。此切片尚未讀取 deformed positions、更新 vertices／normals、同步 rise copies、執行 CPU physics 或 release settling；既有 cleanup 會釋放 patch arrays 並清除 drag state。動態階段必須使用 renderer 當前可見的 deformed vertex positions、index／UV 與正確 body transform；任何 BVH/refit 均須與逐 triangle reference 比較 hit distance、surface、triangle 與 barycentric。
 
 ### 4.2 `silk_stocking_build_leg_patch`
 
@@ -493,17 +493,17 @@ Regression 在 `tests/math_test.c` 以實際 scene graph 尋找一個 y 位於�
 
 ### 4.4 `silk_stocking_begin_drag`
 
-保存 body-local contact、triangle、barycentric weights、UV、world anchor、origin、target、held、age、anchor rest、contact node 及 owning leg/mesh set。以 pointer down 當刻 camera forward 建立固定 world-space drag plane；drag 期間即使 camera state 由其他輸入改變，也不可偷偷重建 plane。world displacement 轉 body-local 時只套 inverse body rotation，不套 translation。pointer up、pointercancel、lost capture、window blur/focus loss 都必須進入同一 release transition。不得建立 glove／hand mesh。
+目前 SilkStockingDrag 保存 world anchor、固定 plane normal、raw／bounded world delta、body-local target、raw length／tension、depth offset、initialized 與 held。silk_stocking_begin_drag 只接受 nearest-hit picker 判定的左／右 hosiery hit；以 mouse-down 當刻 camera forward 正規化後固定 drag plane，並採 temporary aggregate 成功後才提交。Triangle、barycentric、UV 與 patch owner 仍分開保存在 SilkRendererPick／SilkStockingPatch。source solver 所需的 origin、age、anchor-rest、contact-node 或 release velocity state 尚未實作，不得把規格欄位視為已落地。現階段不建立 glove／hand mesh。
 
 ### 4.5 `silk_stocking_update_drag_target`
 
-pointer ray 與 drag plane 相交後得 world delta；套 inverse body rotation 轉 body-local。來源 limit：
+silk_stocking_update_drag_target 先以共用 orthographic pointer ray 與 mouse-down 固定 plane 求交點，得到 world-space delta，再以 body orientation 的 inverse rotation（不套 translation）轉成 body-local target。來源 limit：
 
 `limit = 0.29 + 0.56*(elastic/100) + denier*0.0022`
 
-本專案 elastic=65、denier=120，source limit=0.918 model units。來源 depth offset 為 `0.016 + min(0.40, length*0.57)`。HTML 在 tension>=1 時會 tear、播放 rip cue 並 release；這些分支全部移除，不能把它們留下作「安全上限」。
+本專案 elastic=65、denier=120，source limit=`0.918` model units。來源 depth offset 為 `0.016 + min(0.40, length*0.57)`。
 
-**No-tear 專案覆寫：**保留 raw pointer delta 與 raw tension 供 debug；先將拖曳平面內的 raw delta 長度限制在 source limit（超限時沿原方向縮放），再依來源公式加入 depth offset，最後轉成 body-local target。如此 pointer drag 可持續至使用者放開，但 solver input 不會隨 raw pointer distance 無界增加；由於 depth offset 仍存在，最終 target 長度不等於 0.918，且其上界須按 source depth cap 一併計算。tension>=1 不得呼叫 tear、rip cue 或 auto-release。這是 no-tear 的明確 bounded input policy，不是 silk.html 在 tension>=1 之後已定義的行為；必須用同一拖拉軌跡測試連續手感、釋放回復與數值穩定性，並在報告中標示為 project override。
+**No-tear 專案覆寫：**目前 C input path 保留未截斷的 raw_delta_world、raw_delta_length 與 raw_tension（所以 tension 可大於 1），但先將 drag-plane 平面內的位移長度限制在 0.918，再依 bounded length 計算 depth offset，最後轉成 body-local target_body_local。這讓輸入可持續至 button-up，而 solver input 不會隨 pointer 距離無界增加；depth offset 仍使 target 長度不等於 0.918。tension>=1 不呼叫 tear、rip cue 或 auto-release。這是專案覆寫，不是 HTML 在 tension>=1 後的行為。**目前只產生 target，尚無 solver 消費 target、vertices deformation、release settling 或實機連續拖拉驗收；新 regression source 尚待目標 UCRT64 build。**
 
 ### 4.6 `silk_stocking_step_cpu_reference`
 
@@ -674,13 +674,13 @@ Native CPU owner 與裙腰 clearance follow-up（2026-12-19）：
 
 ### 6.3 `silk_renderer_pick_surface`
 
-已實作於 `src/renderer_pick.h`／`src/renderer_pick.c`，目前是 static rest-mesh reference。Orthographic ray 與 camera MVP 共用 basis／zoom span／near-far constants；對 renderer 繪製的 11 組 rest meshes 做 nearest-hit scan，回傳 surface、triangle、vertex indices、barycentric、UV、position、normal 與 ray distance。`NONE` 才允許背景 orbit；最近 hit 為非 hosiery surface 時是 `BLOCKED`；最近 hit 為 hosiery 時是 `STOCKING`。目前不讀 deformed positions，也沒有 BVH/refit；完整限制見 §4.1。
+已實作於 src/renderer_pick.h／src/renderer_pick.c。silk_renderer_build_pointer_ray 公開 picker 原本使用的 orthographic ray 建構，picker 與 drag-plane mapping 因而共用 camera basis／zoom span；ray 可在 pointer capture 時接受 viewport 外座標，但 viewport 尺寸本身必須有效。silk_renderer_intersect_ray_plane 以 double intermediate 計算 forward ray-plane intersection，失敗時不改寫輸出。Picker 仍逐 triangle 掃描 renderer 繪製的 11 組 static rest meshes，回傳 surface、triangle、vertex indices、barycentric、UV、position、normal 與 ray distance；NONE 才允許背景 orbit，最近非 hosiery hit 為 BLOCKED，hosiery 為 STOCKING。仍不讀 deformed positions，也沒有 BVH/refit；完整限制見 §4.1。
 
 ### 6.4 Win32 pointer state 與正式 `silk_input_process_pointer` 契約
 
-目前 `src/win32_app.c` 的 WndProc 處理 `WM_LBUTTONDOWN/UP`、`WM_RBUTTONDOWN/UP`、`WM_MOUSEMOVE`、`WM_MOUSEWHEEL`、`WM_CAPTURECHANGED`、`WM_CANCELMODE`、`WM_KILLFOCUS` 及 application deactivation。`SilkApp` 分別持有 camera gesture 與 mutually exclusive stocking-interaction owner；左鍵先做 nearest-hit classification，`NONE` 選擇 orbit，`BLOCKED` 阻止穿透抓取，`STOCKING` 則依 y 區間建立並持有 ordinary／rise topology patch；右鍵選擇 pan，沒有 pointer owner 時滾輪才做游標錨定 orthographic zoom。Stocking selection capture 期間的 mouse move 只更新 pointer pixel position，不執行形變。Button up、capture loss、cancel、focus loss、deactivation、close／destroy 與 main shutdown 都經 shared cleanup 釋放 patch arrays／pointer capture；context menu 被抑制，Escape 傳送 `WM_CLOSE`。WndProc 不建立 production mesh、不執行 solver、不直接提交 D3D draw。
+目前 src/win32_app.c 的 WndProc 處理 WM_LBUTTONDOWN/UP、WM_RBUTTONDOWN/UP、WM_MOUSEMOVE、WM_MOUSEWHEEL、WM_CAPTURECHANGED、WM_CANCELMODE、WM_KILLFOCUS 及 application deactivation。SilkApp 分別持有 camera gesture 與 mutually exclusive stocking-interaction owner；左鍵先做 nearest-hit classification，NONE 選擇 orbit，BLOCKED 阻止穿透抓取，STOCKING 則依 y 區間建立 ordinary／rise topology patch，並擷取固定 drag plane；右鍵選擇 pan，沒有 pointer owner 時滾輪才做游標錨定 orthographic zoom。Stocking capture 期間的 mouse move 在 viewport 與 renderer 尺寸一致時更新 bounded body-local drag target；captured pointer 可移出 client area，resize pending 或 target 計算失敗時保留上一個有效 target。Button up、capture loss、cancel、focus loss、deactivation、close／destroy 與 main shutdown 都經 shared cleanup 釋放 patch arrays／pointer capture並清除 drag state；context menu 被抑制，Escape 傳送 WM_CLOSE。WndProc 不建立 production mesh、不執行 solver、不直接提交 D3D draw。
 
-**目前限制：**左鍵已呼叫 `silk_renderer_pick_surface`；只有 `NONE` 才 orbit，`BLOCKED` 不可穿透，`STOCKING` 依 y 區間呼叫 ordinary／rise topology builder。`SilkApp` 持有選取的 pick 與 patch，WndProc 負責 capture 與一致清理，但 move 尚無 drag target／mesh update，因此尚不能拖拉褲襪。右鍵 pan 與 wheel zoom 已接通。後續仍應由 app/input owner 管理 drag plane、target 與 solver state；不可把 patch allocation、solver 或 draw 工作搬進 WndProc。
+**目前限制：**picker 仍使用 static rest positions；SilkApp.body_orientation 目前固定為 identity，因 body pose／renderer transform 尚未接通。拖曳路徑只計算 input target，沒有 mesh position／normal update、rise-copy synchronization、CPU solver、contact deposit 或 release settling，故目前仍不能觀察到絲襪被拉動或回彈。右鍵 pan 與 wheel zoom 的既有行為不變；不得把 target input 誤稱成完整 drag physics。
 
 ## 7. Resources、HLSL 與 renderer
 
@@ -1189,10 +1189,10 @@ Plan §12.1 是此執行鏈的圖形索引；本節規定 target function 的呼
 
 #### 8.2.3 Pointer event 與互動狀態
 
-1. `silk_win32_window_proc` 對左／右鍵、mouse move、capture／focus／activation loss 更新 `SilkApp` 的 camera gesture、stocking interaction 與 pointer state；左鍵先 nearest-hit classification，ordinary／rise stocking hit 建立 topology patch，`BLOCKED` 消耗輸入，only no-hit 才選 ROTATE；右鍵選 PAN。WndProc 不執行 solver、不提交 D3D draw。Resize 仍由 renderer-owning thread 在 frame boundary 處理。
-2. `silk_main` message/frame loop 將同一份 `SilkApp.camera` 傳給 `silk_renderer_draw_frame`；`silk_camera_rotate`／`silk_camera_pan` 在 pointer move 時更新 camera，renderer 每 frame 重建 MVP。`silk_renderer_pick_surface` 現已由 WndProc 呼叫；本輪新增的 patch selection lifecycle 尚未經 UCRT64 編譯或執行。
-3. Stocking selection 成功後，`SilkApp.stocking_interaction` 持有原 pick 與 leg／rise patch arrays，並取得 pointer capture；move 不改 mesh。Button up、capture loss、cancel、focus loss、application deactivation、close／destroy 及 main shutdown 都釋放 topology owner。其他 foreground hit 維持 BLOCKED，only no-hit 可 orbit；Right button 只走 camera basis／`silk_camera_pan`。
-4. 未來 patch move 才會以 camera-facing drag plane 求 ray-plane intersection，再轉 body-local drag target；之後接 CPU solver、copy synchronization 與 release settling。上述 dynamic patch／physics flow 尚未接通，不得記為已實作。
+1. silk_win32_window_proc 對左／右鍵、mouse move、capture／focus／activation loss 更新 SilkApp 的 camera gesture、stocking interaction 與 pointer state；左鍵先 nearest-hit classification，ordinary／rise stocking hit 建立 topology patch 並擷取 fixed camera-facing drag plane，BLOCKED 消耗輸入，only no-hit 才選 ROTATE；右鍵選 PAN。WndProc 只計算 target，不執行 solver、不提交 D3D draw。Resize 仍由 renderer-owning thread 在 frame boundary 處理。
+2. silk_main message/frame loop 將同一份 SilkApp.camera 傳給 silk_renderer_draw_frame；silk_camera_rotate／silk_camera_pan 在 pointer move 時更新 camera，renderer 每 frame 重建 MVP。Picker 與 drag 共用 silk_renderer_build_pointer_ray；silk_renderer_intersect_ray_plane 只負責幾何相交。
+3. Stocking capture 期間的 move 會更新 SilkStockingDrag raw／bounded delta、tension、depth offset 與 body-local target；目前 body orientation 由 app 初始化為 identity。Button up、capture loss、cancel、focus loss、application deactivation、close／destroy 及 main shutdown 都經共同 cleanup 釋放 topology owner 並清除 drag state。其他 foreground hit 維持 BLOCKED，only no-hit 可 orbit；right button 只走 camera basis／silk_camera_pan。
+4. 新增 ray-plane／drag target regressions 已加入 tests/math_test.c，但現有 tests/compile.log 早於這次 source/test revision，不能視為 PASS。target 尚未被 CPU solver 消費；deformed-position picking、rise-copy synchronization、fixed-step physics、contact 與 release settling 仍未接通。
 
 #### 8.2.4 Display-frame pre-step
 

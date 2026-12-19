@@ -1342,7 +1342,7 @@ render = renderRest + Σ(weight[k]*(simPos[node[k]]-simRest[node[k]]))。
 
 - native camera 已使用 normalized unit quaternion 保存 orientation：world-up yaw pre-multiply、camera-local-right pitch post-multiply；不設 pitch clamp，right/up/forward 由 quaternion 旋轉 local basis 取得。這是本專案覆寫 HTML 原始窄 pitch clamp 的明確規格。
 - native 右鍵已接通 camera pan：以 orthographic height／viewport pixel height 計算 H/P，沿 camera right/up 更新 focus，不改 orientation 或 radius。程式及 CPU regression source 已定義 y-down input sign；實機手感尚待目標 Windows 驗收。
-- 靜態 rest-mesh picker 已接入左鍵 down：只有 `NONE` 才啟動背景 orbit；nearest 非 hosiery hit 為 `BLOCKED` 並不啟動 gesture；hosiery hit 回傳 `STOCKING` 並暫不啟動 gesture，因 patch／drag solver 尚未接通。picker 目前使用 renderer 同一批 static rest positions，逐 triangle 掃描；dynamic deformed mesh 與加速結構尚未實作。左鍵／右鍵 gesture 互斥。
+- Static rest-mesh picker 已接入左鍵 down：只有 NONE 才啟動背景 orbit；nearest 非 hosiery hit 為 BLOCKED 並不啟動 gesture；hosiery hit 回傳 STOCKING 並建立 ordinary／rise topology patch。共有 silk_renderer_build_pointer_ray 與 silk_renderer_intersect_ray_plane 提供拖曳映射；silk_stocking_begin_drag 固定 mouse-down camera-facing plane，silk_stocking_update_drag_target 產生 no-tear bounded body-local target。這仍是 static rest-pose picking 和 input target；SilkApp.body_orientation 目前為 identity，尚無 deformed positions、solver 或可見 mesh deformation。左鍵／右鍵 gesture 互斥。左鍵／右鍵 gesture 互斥。
 - native `WM_MOUSEWHEEL` 已加入 orthographic zoom：`zoom_factor` 限制 1–8，`H=overview_height/zoom_factor`，以游標下穿過 camera focus 的 view-plane point 保持 anchor；`distance=7` 與 orientation 不變。MVP、pan 的 H/P 尺度及 picker ray 均讀取同一縮放後 view height。原始 HTML 會先 raycast inspectable objects；native picker 已有 nearest static rest-mesh hit，但尚未把其 scene hit 接入 zoom anchor。
 - `positionCamera()` 的腿部 renderOrder 以 `0.78 sin(yaw)+0.10 cos(yaw)>0` 判斷。這是 HTML 行為規格；目前 dev renderer 仍只有 opaque diagnostic meshes、no-blend、depth-write enabled，尚無 yaw-dependent far/near leg order、transparent blend、depth-write disabled 或 per-leg back/front passes。foundation branch 曾有歷史實作，但不屬於目前 dev tree。
 
@@ -1421,15 +1421,14 @@ animate(ms) 的實際順序：
 
 ### 14.13 DirectX 11.1 implementation readiness 判斷
 
-以下狀態以本次工作開始時 branch HEAD 20007b212f37f15c7d3f502166eaaedab96465bc 及本次追加的 native waist-clearance source changes 為準；各次提交記錄可由 branch history 追溯。
+以下狀態以 2026-12-19 已檢視的 debug2／release2 實機圖及最新人工 UCRT64 log 為準；本次新增的 drag-input source 尚未由目標主機 build。
 
-- **已建立：**CPU profile／geometry／scene owners、11 組 opaque rest-mesh diagnostic draw、camera quaternion／basis／orthographic MVP、static rest-mesh nearest-hit picker、Win32 no-hit left orbit／right pan／wheel zoom，以及 ordinary／canonical rise-patch topology builders 與 app-owned selection lifecycle。
-- **部分完成：**camera 六項既有實機操作維持先前驗收 PASS；stocking selection 已有 capture／cancel／focus-loss／shutdown cleanup，但仍是 static rest-pose topology selection，不是 dynamic drag。Stage 3A renderer 仍只有 opaque diagnostic meshes。
-- **尚未完成：**deformed-position picking、BVH/refit、drag plane／target、CPU stocking solver／release settling、pose/reflex、stocking contact → skirt fixed-step integration、dynamic render flush、HTML-faithful materials、transparent passes、far/near leg ordering、intact-yarn shadow 與實物 120D calibration。
-- **最近人工驗證（本次 margin 修改前）：**tests/compile.log 記錄 UCRT64 Debug／Release build 成功，math_test 各通過 2,805,270 assertions；35,719 upper-skirt samples 皆 hit、70-ray bucket／exhaustive cross-check 通過，但 minimum clearance -0.000273275128、maximum hull underestimate 0.00264084316，最差位置 row 33／column 235、skirt triangle 38486、stocking_right triangle 33025。tests/debug.log 記錄 FL 11_1、1,379 frames 與正常 shutdown；局部 renderer.static_geometry 平均 16.1607 ms 不是 GPU 或完整 frame time。
-- **本次 source-only 修正：**src/skirt.c 在保留 HTML 原始 0.012 - 0.011 * waistFit(y) 的前提下，額外加上 0.006 * waistFit(y) native-only support margin；tests/math_test.c 增加 zero-miss、clearance ≥ -1e-5 與 hull underestimate ≤ 1e-5 gates。既有 log 不涵蓋這些修改，必須重新執行 Debug／Release。
+- **已建立：**CPU profile／geometry／scene owners、11 組 opaque rest-mesh diagnostic draw、camera quaternion／basis／orthographic MVP、static rest-mesh nearest-hit picker、ordinary／canonical rise-patch topology builders、Win32 selection lifecycle，以及 fixed camera-facing drag plane／bounded body-local target input。
+- **Stage 3A 幾何驗收：**tests/compile.log 記錄 UCRT64 Debug／Release build 成功，math_test 各 2,805,273 assertions；35,719／35,719 upper-skirt samples hit、0 misses，70-ray bucket／exhaustive check 通過，minimum clearance 0.00567703593、maximum penetration 0、maximum hull underestimate 0。tests/test_scene_debug2.png 與 tests/test_scene_release2.png 均未再顯示先前裙腰開縫／露出褲襪。這只代表該幾何與 diagnostic-scene gate 通過，Stage 3A 正式材質 renderer 仍未完成。
+- **既有相機驗收：**camera wheel、zoom anchor、pan、orbit、resize 等實機操作由使用者確認 PASS；本次未改 camera controls 或 renderer pass/state。
+- **尚未完成：**deformed-position picking、BVH/refit、CPU stocking solver／release settling、pose/reflex、stocking contact → skirt fixed-step integration、dynamic render flush、HTML-faithful materials、transparent passes、far/near leg ordering、intact-yarn shadow 與實物 120D calibration。
+- **本次 source-only input extension：**共用 ray／plane helper、SilkStockingDrag state、no-tear bounded target、Win32 mouse-move update 與兩組 math regression source 已新增。既有 compile.log 早於該修改，不能作為新 source 的 build/test PASS。SilkApp.body_orientation 目前固定 identity；尚無 solver 消費 target 或可見 mesh deformation。
 
-Stage 3A 仍未完成；既有 Debug／Release screenshot 可見相同裙面上緣黑縫。這次 margin 尚未有新 build/test 或實機影像，不能描述成已修復。Stage 3B 仍未有 deformed picking／drag solver。
 ### 14.14 本章原始碼定位
 
 所有來源均為目前 silk.html blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec。行號是 branch file 的原始碼位置：
@@ -1446,22 +1445,23 @@ Stage 3A 仍未完成；既有 Debug／Release screenshot 可見相同裙面上�
 
 ### 14.15 本次 native camera／picking module 對照
 
-camera／picking 的模組與 lifecycle 索引維持如下；動態 drag 尚未完成。
+camera／picking／input-target 的模組與 lifecycle 索引如下；dynamic simulation 尚未接通。
 
-- [src/camera.h](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/camera.h)／[src/camera.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/camera.c)：SilkCamera、quaternion rotation、basis、orthographic MVP、cursor-anchored wheel zoom 與 pan。
-- [src/renderer_pick.h](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer_pick.h)／[src/renderer_pick.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer_pick.c)：orthographic ray、nearest static rest-mesh hit、surface classification、barycentric／UV／normal interpolation 與 BLOCKED precedence。
-- [src/stocking.h](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/stocking.h)／[src/stocking.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/stocking.c)：ordinary leg patch 與 canonical cross-chart rise patch topology builders；static selection 使用，不會更新 deformed positions。
-- [src/app.h](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/app.h)／[src/main.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/main.c)／[src/win32_app.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/win32_app.c)：app-owned selection、pointer capture 與終止／cleanup lifecycle。
-- [src/skirt.h](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/skirt.h)／[src/skirt.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/skirt.c)：SilkSkirtCollisionHull、native-only waist margin、fitted rest geometry／simulation owners；margin 的來源差異與衍生幾何影響見 [IMPLEMENT_DETAIL §5.7](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md#L625-L653)。
-- [tests/math_test.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/math_test.c)：upper-skirt 35,719-point indexed-triangle clearance test、128-bucket／exhaustive candidate cross-check，以及本次新增的 clearance／hull-containment gates；新 gates 尚待目標 UCRT64 執行。
+- src/camera.h／src/camera.c：SilkCamera、quaternion rotation、basis、orthographic MVP、cursor-anchored wheel zoom 與 pan。
+- src/renderer_pick.h／src/renderer_pick.c：共用 SilkRendererRay、silk_renderer_build_pointer_ray、silk_renderer_intersect_ray_plane、nearest static rest-mesh hit、surface classification、barycentric／UV／normal interpolation 與 BLOCKED precedence。
+- src/stocking.h／src/stocking.c：ordinary leg patch 與 canonical cross-chart rise patch builders；SilkStockingDrag、silk_stocking_begin_drag、silk_stocking_update_drag_target 負責 fixed-plane input target，未執行 particle update。
+- src/app.h／src/main.c／src/win32_app.c：app-owned selection／drag state、identity body orientation、pointer capture、mouse-move target update 與終止／cleanup lifecycle。
+- src/skirt.h／src/skirt.c：SilkSkirtCollisionHull、native-only waist margin、fitted rest geometry／simulation owners；margin 的來源差異與衍生幾何影響見 IMPLEMENT_DETAIL §5.7。
+- tests/math_test.c：upper-skirt 35,719-point indexed-triangle clearance diagnostic、128-bucket／exhaustive reference check、clearance gates，以及本次新增的 ray-plane／no-tear drag-target regression source（後者尚待目標 UCRT64 build）。
 
-既有 camera hardware acceptance 不因 skirt geometry 調整而更動；未接通 dynamic picker、drag solver 或 render integration。
+tests/test_scene_debug2.png／tests/test_scene_release2.png 與目前 compile log 支持裙腰幾何缺陷已解決；既有 camera hardware acceptance 不因 input-target slice 而改變。新加的 drag-target source 尚未 build 或實機驗收；未接通 deformed picking、solver、contact 或 render integration。
+
 ## 15. 本次補充的覆核範圍與限制
 
-本次依 WORK_PROMPT 的次序讀取 WORK_PROMPT、LAST_WORK_REPORT、WORK_STATUS、tests/debug.log 與 tests/compile.log，再檢查 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、NAMING_CONVENTIONS、GITHUB_MARKDOWN_LATEX_RULES、SILK_REF 及 silk.html 的 dressHull／fittedPleat 原始碼。foundation branch 的舊裙物理模組在資料 owner/API 上與本 branch 不同，僅作差異比較，未複製其程式碼。
+本次依 WORK_PROMPT 指定次序讀取 WORK_PROMPT、LAST_WORK_REPORT、WORK_STATUS、tests/debug.log、tests/compile.log，再核對 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、命名／Markdown-LaTeX 規則與 silk.html 的 camera ray／drag target 語意。native-d3d11-foundation 只作可選歷史參考；本切片直接依本 branch source 與專案 no-tear 規格設計，未複製 foundation 程式碼。
 
-本次讀取的兩張 repository 實機圖為 tests/test_scene_debug1.png 與 tests/test_scene_release1.png；兩者均呈現相同裙面上緣黑縫，與使用者所述一致。修改前最新人工 logs 的 Debug／Release build 均成功，math_test 各 2,805,270 assertions；35,719 samples 全部 hit、0 misses，70-ray bucket／exhaustive cross-check 通過；但 minimum clearance 為 -0.000273275128、maximum hull underestimate 為 0.00264084316。debug log 為 FL 11_1、1,379 frames、正常 shutdown；renderer.static_geometry mean 16.1607 ms 是局部 CPU scope。
+最新實機圖片 tests/test_scene_debug2.png 與 tests/test_scene_release2.png 已檢視，裙腰／短裙交界連續，未再見先前露出褲襪的縫隙。最新人工 tests/compile.log 記錄 UCRT64 Debug／Release 各通過 2,805,273 assertions；upper-skirt diagnostic 35,719／35,719 samples hit、0 misses、minimum clearance 0.00567703593、maximum penetration 0、maximum hull underestimate 0，並通過 70-ray bucket／exhaustive cross-check。tests/debug.log 記錄 D3D11 Feature Level 11_1、4,197 frames 與正常 shutdown；renderer.static_geometry mean 16.5204 ms 是局部 CPU scope，不是 GPU time、完整 frame time 或 FPS。
 
-本次已將 SILK_SKIRT_HULL_NATIVE_WAIST_MARGIN=0.006 僅依 waistFit(y) 加入 native hull padding，並在 math test 加上 zero-miss／clearance／containment gates；HTML 原始 hull padding 公式保持不變。hull 的變更會沿 hanging support 影響 fittedPleat、outer skirt rest geometry、simulation rest positions、render mapping、waistband 與 hem-facing；這些 downstream owners 已檢查，未更改 owner／ABI／API，也未改 renderer、camera、shader 或 build graph。
+本次 source slice 新增共用 public pointer ray 與 transactional ray-plane intersection、SilkStockingDrag fixed-plane state、raw tension／bounded no-tear body-local target、Win32 WM_MOUSEMOVE target update，以及 ray-plane／drag-target unit regression source。Picker 仍用 static rest positions；SilkApp.body_orientation 目前為 identity；target 尚無 solver consumer，沒有 vertices／normals deformation、rise-copy sync、contact deposition 或 release settling。相機 controls、renderer state、shader、build graph、resource owner 與既有 patch allocation／cleanup API 均未改；完整檔案影響列於 docs/LAST_WORK_REPORT.md。
 
-修改後的 UCRT64 Debug／Release build、數值 regression 與 D3D11 runtime 截圖均尚未執行。此次環境無法啟動目標 Windows UCRT64／D3D11 runtime；既有 compile/debug logs 在 source patch 之前，不能視作新修改的通過證據。
+**驗證限制：**本次執行環境沒有符合 scripts/build.sh 要求的 MSYS2 UCRT64／Windows D3D11.1 target；新 source／test 修改尚未編譯、執行或實機拖拉。既有 compile/debug logs 與 debug2/release2 screenshots 驗證的是 skirt margin／Stage 3A 幾何狀態，不涵蓋本次 drag-input revision，不能拿來當作新修改的 PASS。下一步先在目標 UCRT64 執行 Debug／Release build 與 math_test，通過後才進入 deformed-position picking／CPU solver。

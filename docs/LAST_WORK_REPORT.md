@@ -4,53 +4,38 @@
 
 - Repository：einekuhmachtmuh/silk
 - Branch：native-d3d11-dev
-- 本次開始時 HEAD：20007b212f37f15c7d3f502166eaaedab96465bc
-- 已讀取 WORK_PROMPT、LAST_WORK_REPORT、WORK_STATUS、tests/debug.log、tests/compile.log；並依任務檢查 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、命名及 Markdown／LaTeX 規範。
-- 原始行為以本 branch silk.html 的 dressHull／fittedPleat 為準。foundation branch 的舊 skirt module 使用不同 owner／API，未能直接滿足本 branch 規格；本次只作過濾比較，沒有複製其程式碼。
+- 本次開始時 HEAD：6e193037dd6f284e3c4b0eb45fddc3f986521859
+- input-target source commit：c1568c90c8ac8ee29cf94440b1f74601b32ceab6
+- 依 WORK_PROMPT 指定次序讀取 WORK_PROMPT、LAST_WORK_REPORT、WORK_STATUS、tests/debug.log、tests/compile.log，再核對 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、命名／Markdown-LaTeX 規則與本 branch silk.html camera／drag 來源。
+- 本輪實作採本 branch 的 source／HTML contract 與 no-tear project override；未從 native-d3d11-foundation 複製程式碼。
 
-## 2. 本次開始時可採信的實測
+## 2. 工作狀態與可採信的驗證
 
-本次修改前最新的人工紀錄如下；這些是 repository 當時的最新紀錄，但不涵蓋本次新增的 source/test changes：
+### Stage 3A：裙腰交界
 
-- tests/compile.log：UCRT64 Debug／Release build 均成功；兩者 math_test 各通過 2,805,270 assertions；CSO build、package 與 PE import audit 完成。正式 app 沒有 D3DCompiler 或 MSYS2／MinGW runtime DLL imports，build-only shader checker 未進 package。
-- Upper-skirt diagnostic：35,719／35,719 samples hit、0 misses；70-ray bucket／exhaustive reference check 通過；candidate triangle evaluations 為 51,640,759。最小 clearance 為 -0.000273275128（row 33、column 235、skirt triangle 38486、triangle interior sample 0），最差 underlay 為 stocking_right triangle 33025；maximum hull underestimate 為 0.00264084316。因此原 test 雖然通過 assertion，幾何 containment 指標仍未達標。
-- tests/debug.log：D3D11 Feature Level 11_1、1,379 frames、正常 shutdown。renderer.static_geometry mean 16.1607 ms 是局部 CPU scope，不是 GPU time、完整 frame time 或 FPS。
-- 已讀取 tests/test_scene_debug1.png 與 tests/test_scene_release1.png。兩張皆顯示裙面上緣相同的兩處黑縫；未收到新截圖，且依使用者說明，新結果與 repository 既有兩張圖相同。
+- 已檢視最新實機圖 tests/test_scene_debug2.png、tests/test_scene_release2.png；兩張圖的裙腰／短裙交界均連續，沒有先前縫隙露出褲襪的問題。
+- 最新人工 tests/compile.log 記錄 UCRT64 Debug／Release build 成功，math_test 各通過 2,805,273 assertions；35,719／35,719 samples hit、0 misses，70-ray bucket／exhaustive cross-check 通過，minimum clearance 0.00567703593、maximum penetration 0、maximum hull underestimate 0。
+- 最新 tests/debug.log 記錄 D3D11 Feature Level 11_1、4,197 frames 與正常 shutdown。renderer.static_geometry mean 16.5204 ms 是含 draw submission／Present 的局部 CPU scope，不是 GPU time、完整 frame time 或 FPS。
+- 結論：本輪裙腰幾何／diagnostic-scene 視覺缺陷已解決。Stage 3A 正式 HTML-faithful material renderer、transparent passes、far/near ordering、shadow 等工作仍未完成。
 
-## 3. 根因判斷與實作
+## 3. Stage 3B input-target 實作
 
-silk.html 的 dressHull 與目前 C hull builder 在三角形 liner、雙腿／pelvis support、central bridge、height padding、hanging field 的主要計算對應一致。新 diagnostic 顯示上緣實際 indexed stocking triangle 支撐半徑略大於 bilinear hull sample，並使裙面 interior sample 出現小幅負 clearance；因此不能只用 screenshot 推定是 draw-order 問題。
+- src/renderer_pick.h／.c：將原本 picker 私有 orthographic ray type／builder 提升為共用 SilkRendererRay、silk_renderer_build_pointer_ray；新增 silk_renderer_intersect_ray_plane。Picker 改用同一 ray builder，保留原有 nearest-hit／BLOCKED precedence／static rest-mesh semantics。Ray-plane intersection 以 double intermediate 計算，拒絕退化／平行 ray、負距離及非有限結果，失敗時不改寫輸出。
+- src/stocking.h／.c：新增 SilkStockingDrag、silk_stocking_begin_drag、silk_stocking_update_drag_target。Begin 只接受最近 hit 為左右 stocking 的有效結果，捕捉 button-down camera-forward plane。Update 保留 raw delta／tension，將平面位移限制至 0.918 model units，再按 bounded length 算 depth offset 並套 inverse body quaternion；沒有 tear、rip cue 或 tension-based auto-release。
+- src/app.h／main.c／win32_app.c：由 app-owned interaction 持有 drag state；body orientation 目前明確初始化為 identity。Win32 left-down 在 patch 建立後 capture fixed plane；mouse move 在 renderer viewport 有效且未 pending resize 時更新 target。captured pointer 可移出 client area；計算失敗時保留上次 target。既有 button-up、capture／focus loss、cancel、deactivation、close／destroy 與 main shutdown cleanup 未改。WndProc 不執行 solver 或 draw。
+- tests/math_test.c：新增 pointer-ray／plane intersection 與 drag-target regressions，涵蓋 pointer-to-world mapping、平行／反向交點、0.918 clamp、raw tension > 1 no-tear 行為、depth offset、inverse body rotation 及 invalid-input transactionality。
 
-本次採取局部 native correction：
+## 4. 遞迴影響檢查
 
-- src/skirt.h 新增 SILK_SKIRT_HULL_NATIVE_WAIST_MARGIN=0.006 model units。
-- src/skirt.c 保留 HTML 原始 0.012 - 0.011 * waistFit(y) padding，另加 0.006 * waistFit(y)。margin 只在 waist-fit 區域生效，並明確標示為 native-only conservative tolerance，不宣稱是 HTML 原始常數。
-- tests/math_test.c 在既有 35,719-point diagnostic 後增加 regression gates：zero misses、minimum clearance ≥ -1e-5、maximum hull underestimate ≤ 1e-5。
+- **Picker consumers：**silk_renderer_pick_surface 是原本 private ray builder 的唯一 consumer，現改呼叫 public shared builder；ray origin／direction 的 camera basis、zoom span 與 near/far semantics 未變，無其他 consumer 使用被移除的 private type／symbol。
+- **Input／ownership：**SilkStockingDrag 是 SilkStockingInteraction 的 value member，沒有額外 heap allocation；ordinary／rise patch arrays 仍由原 patch owners 管理，既有 cleanup 的 destroy + ZeroMemory 同時清除新增 drag state。SilkApp.body_orientation 是內部 app state，不改 renderer／scene public mesh ABI。
+- **Coordinate transform：**目前 renderer／scene 仍未有 body transform，故 app quaternion 固定為 identity；helper 已按 inverse rotation contract 計算 body-local target，但不能宣稱 body pose 已整合。
+- **Event sequencing：**只有 stocking hit 擷取 pointer；BLOCKED 仍阻擋穿透，NONE 才 orbit；stocking capture move 不會進入 camera rotate／pan；wheel 在 pointer owner 存在時仍被抑制。resize pending 或 viewport mismatch 不消耗舊 target。
+- **Build／shader／resource：**未修改 Makefile、scripts/build.sh、HLSL、CSO、renderer pass/state、GPU resource ownership、scene geometry ABI 或 camera control functions。Makefile 已將 src/stocking.c、src/renderer_pick.c 同時列入 app 與 math_test source sets，新增 tests 不需另改 build graph。
+- **文件：**同步更新 IMPLEMENT_DETAIL、IMPLEMENT_PLAN、SILK_REF、WORK_STATUS；本報告完整替換舊的裙縫未解決狀態，避免沿用過期 screenshot／negative-clearance 敘述。
 
-## 4. 影響範圍覆核
+## 5. 驗證限制與下一步
 
-- SilkSkirtCollisionHull 的 struct layout、owner、allocation／destroy contract、sample／deposit API 均未改；只改建構時的 base radii 數值。
-- 已遞迴檢查 hull downstream：hanging support → fittedPleat → outer skirt rest positions／bounds／normals → simulation rest positions／render mapping → waistband／hem-facing。上述幾何在 scene build 中依序建立；新 margin 會影響其 rest-pose 尺寸，因此必須由新增的 triangle clearance regression 一併驗證。
-- 未修改 scene ownership、COM／GPU resource lifetime、renderer pass／depth／blend state、camera／Win32 input、shader、build script 或 Makefile；既有 camera hardware-accepted wheel／pan／orbit 契約不受此 patch 直接影響。
-- 本次沒有引入 shader optimization，不涉及 HLSL 前置閘門。
-
-## 5. 文件同步
-
-- docs/IMPLEMENT_DETAIL.md：記錄 native-only waist margin、診斷數據、test gates 及 hull 衍生幾何影響。
-- docs/IMPLEMENT_PLAN.md：更新 Stage 2／3A 驗收狀態，清楚區分修改前通過的 build/test 與本次尚未驗證的 source changes。
-- docs/SILK_REF.md：更新 readiness、native module 索引及驗證範圍；不重複 HTML 數學細節。
-- docs/WORK_STATUS.md：追加本輪恢復資訊。
-- docs/LAST_WORK_REPORT.md：本檔已完整覆寫為本次報告。
-
-## 6. 尚未完成與驗收閘門
-
-本次環境無法執行目標 Windows UCRT64／D3D11 runtime，因此本次 source／test changes 尚未經 compiler 或 runtime 驗證。既有 tests/compile.log、tests/debug.log 是修改前結果，不可當成本次 patch 的 PASS。沒有新增或修改 test logs／screenshots。
-
-下一個必要步驟是在目標 UCRT64 主機執行：
-
-1. ./scripts/build.sh debug
-2. ./scripts/build.sh release
-
-先確認兩種組態的新 clearance assertions、35,719 samples 與 70-ray exhaustive cross-check。若 regression gates 未通過，依列印出的 row／column／mesh／triangle 重新定位，不可宣稱裙腰細縫已修復。數值 gates 通過後，才需要依 Detail §10.1 使用相同 camera／scene 條件擷取修正後 Debug／Release 原始實機圖；可分別命名為 tests/test_skirt_join_debug_01.png、tests/test_skirt_join_release_01.png。
-
-Stage 3A 仍未完成：renderer 目前仍是 opaque diagnostic pass，正式 skin／hosiery／skirt material、透明排序與 yarn shadow 尚未實作。Stage 3B 仍只有 static patch selection lifecycle，deformed-position picking、drag plane／target、CPU stocking solver、release settling 與 pose/reflex integration 尚未接通。
+- 本次可取得的 UCRT64 compile/debug logs 與 debug2/release2 screenshots 驗證的是 skirt geometry／diagnostic state；它們早於本次 drag-input source/test revision，不能視為新程式的 build/test PASS。
+- 此執行環境沒有符合 scripts/build.sh 的 MSYS2 UCRT64、Windows D3D11.1 target；本輪新 source／tests 尚未實際編譯、執行或做實機 drag test。
+- 下一步必須在目標 UCRT64 執行 ./scripts/build.sh debug 與 ./scripts/build.sh release，確認新 ray-plane／drag-target tests、既有 skirt clearance tests 及 PE import audit。通過後再做 pointer capture／drag trajectory 實機驗收，才可連接 deformed-position picking、CPU stocking solver、rise-copy／normal synchronization、contact 與 release settling。
