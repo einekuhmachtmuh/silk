@@ -244,3 +244,13 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - source-level review 檢查 VS／PS entrypoints、C／HLSL input stride／offset／CB packing、dynamic VB create/update/destroy、renderer init／partial cleanup、far/near ordering、two-sided culling、alpha/depth state、edge map dirty refresh、SRV unbind 與 Makefile asset／CSO staging。
 - 已修正 renderer cleanup 新增資源釋放及 C file tail replacement；目前沒有目標 MinGW-w64／UCRT64、Windows SDK、HLSL compiler 或 D3D11 runtime，因此未執行 Debug／Release build、shader checker、math test、package／PE audit 或實機畫面。舊 compile.log／debug.log 均不得作為本輪 PASS。
 - 下一個必要依賴：每腿 1024×1024 intact-yarn color/depth targets、固定 softbox caster、skin shader depth／coverage 3×3 PCF；並須完成 WIC skin maps 與 sRGB backbuffer output contract。之後再做 FL 11_1 runtime、camera-yaw leg ordering、transparent back/front blending、drag／release、screenshot acceptance。Stage 3A 尚未完成。
+
+
+### 23. 2026-12-20 compile repair and HOSIERY phase integration
+
+- Fixed pose-travel type mismatch by using the public API's existing `SilkVec3` consistently in `src/geometry.c` and `tests/math_test.c`; the travel vector is zero-initialized so its unused Y component is deterministic.
+- Extended geometry regression checks to assert `pose_travel.y == 0` on valid samples and that invalid queries preserve all three caller-provided components.
+- Fixed `target_amount` scope in the second chart-application loop of `src/body_pose.c` by reading `state->target_pose_amount[chart_index]` in that scope.
+- Connected the HTML hosiery silk-light phase to the display clock: `(elapsed_seconds * 0.68) mod 2π`, equivalent to `silkLightPhase.value = (ms * 0.00068) % TAU`. This updates the HLSL softbox direction without changing material constants or CPU cloth state.
+- Validation status: source-level checks only. The current execution host is Linux with GCC/Clang but no MinGW UCRT64 cross-compiler, Windows SDK, D3DCompiler, Wine, or D3D11 runtime. No build, shader compilation, math test, PE import audit, or runtime image was executed after these edits. Earlier `tests/compile.log` and `tests/debug.log` remain historical evidence for earlier diagnostic source only.
+- Remaining hosiery appearance dependencies: intact-yarn shadow caster and per-leg 1024² depth+coverage targets; skin-side 3×3 PCF consumer; WIC-backed skin image loading/sampling; swap-chain sRGB/output color-space verification. The skin maps remain separate assets; the hem edge map is not a per-leg yarn shadow.
