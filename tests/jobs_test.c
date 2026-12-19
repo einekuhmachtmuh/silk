@@ -99,7 +99,7 @@ int main(void)
 			&silk_jobs_test_remainder_one_visits[SILK_JOBS_TEST_ITEM_COUNT - 1u],
 			memory_order_relaxed) != 0u)
 	{
-		fprintf(stderr, "jobs_test failed: remainder-one range partitioning\\n");
+		fprintf(stderr, "jobs_test failed: remainder-one range partitioning\n");
 		silk_jobs_shutdown();
 		return 1;
 	}
