@@ -6,6 +6,7 @@
 #include "camera.h"
 #include "renderer_pick.h"
 #include "stocking.h"
+#include "jobs.h"
 
 #include <float.h>
 #include <math.h>
@@ -6994,6 +6995,9 @@ static int silk_test_scene_geometry_owner(void)
 
 int main(void)
 {
+	if (!silk_jobs_init(2u))
+		fprintf(stderr, "CPU job pool unavailable; scene build will use serial fallback.\n");
+
 	if (!silk_test_math_scalar_primitives() ||
 		!silk_test_math_vector_primitives() ||
 		!silk_test_camera_basis_and_free_rotation() ||
@@ -7022,8 +7026,12 @@ int main(void)
 		!silk_test_skirt_collision_hull() ||
 		!silk_test_triangle_ray_reference() ||
 		!silk_test_scene_geometry_owner())
+	{
+		silk_jobs_shutdown();
 		return 1;
+	}
 
 	printf("math/profile/geometry/skirt tests passed: %u assertions\n", silk_test_assertion_count);
+	silk_jobs_shutdown();
 	return 0;
 }
