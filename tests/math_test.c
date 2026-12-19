@@ -3403,7 +3403,7 @@ static int silk_test_skirt_collision_hull(void)
 			mobility_sum =
 				(double)simulation.mobility[a] + (double)simulation.mobility[b];
 			expected_factor = mobility_sum > 0.0 ?
-				(double)simulation.edge_stiffness[simulation_index] / mobility_sum;
+				(double)simulation.edge_stiffness[simulation_index] / mobility_sum : 0.0;
 			SILK_TEST_CHECK(silk_math_is_finite_float(
 				simulation.edge_rest_lengths[simulation_index]));
 			SILK_TEST_CHECK(simulation.edge_rest_lengths[simulation_index] > 0.0f);
