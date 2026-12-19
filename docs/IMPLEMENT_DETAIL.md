@@ -37,7 +37,7 @@
 | Camera yaw | unrestricted | 專案要求 |
 | Camera pitch | unrestricted; no functional clamp | 專案要求，需使用穩定 orientation basis |
 | Right mouse | camera right/up pan | 專案覆寫 HTML orbit |
-| Left mouse | stocking drag; empty background rotates | 專案要求 |
+| Left mouse | stocking drag; skirt hit reserved for a future independent skirt-drag state; all other regions outside hosiery/skirt rotate | 專案要求與 native current input mapping |
 | Tears/holes | not implemented | 專案排除 |
 
 120D 的 base coverage 計算是來源 shader 的 visual heuristic：
@@ -490,7 +490,7 @@ x 必須先 clamp 到 profile domain；不 extrapolate。h_i≤0、非 finite la
 - disposition：無 hit 為 `NONE`；最近 hit 為非 hosiery surface 時為 `BLOCKED`；最近 hit 為任一 hosiery chart 時為 `STOCKING`。錯誤 index／非有限 hit data 使呼叫失敗，result 保持原值。零長度 vertex-normal interpolation 以 hit triangle geometric normal 作 fallback。
 - 每次 `WM_LBUTTONDOWN` 都先建立明確的 `SilkLeftButtonState`，預設為 `CONSUMED`，並立即 `SetCapture`／`SetFocus`；之後才驗證 viewport 並呼叫一次 nearest-hit picker。`silk_renderer_pick_classify_region` 再依 disposition＋surface 的一致組合分類為 `BACKGROUND`、`STOCKING`、`SKIRT`、`OTHER` 或 `INVALID`。`BACKGROUND`（`NONE/NONE`）與 `OTHER`（最近命中為 torso／leg skin／saddle／briefs 等非絲襪、非裙子表面）均視為位於絲襪／裙子區域之外，改為 `CAMERA_ORBIT`；`STOCKING` 只有在 ordinary／rise patch 與 drag 初始化成功後才改為 `STOCKING_DRAG`。`SKIRT` 包含 skirt outer、waistband、hem-facing；native skirt drag 尚未實作，因此目前保持 `CONSUMED` 至 mouse-up，未來必須新增獨立 skirt-drag owner，不可借用 `STOCKING_DRAG`。settling 中再次命中 STOCKING、viewport 無效、picker／分類不一致或 patch 建立失敗也保持 `CONSUMED`。前景 hit 仍先以 nearest distance 決定，不會穿透到後方絲襪。
 - `WM_MOUSEMOVE` 不會再執行任何區域判定或 picker：`STOCKING_DRAG` 只更新同一 patch 的 bounded drag target；`CAMERA_ORBIT` 只更新 camera；`CONSUMED` 完全忽略移動。owner 在該次 press 期間不可改變，即使游標跨越絲襪、裙子或背景。第二次左鍵按下與右鍵 pan 起始在左鍵 owner 尚未解除時均被拒絕；wheel zoom 也在 consumed／active left owner 期間被 gate。`WM_LBUTTONUP` 僅結束 left owner；`WM_RBUTTONUP` 僅結束 right PAN。left owner 為 NONE 時，額外的 left-up 必須是 no-op，不能釋放 right PAN 的 capture。`WM_CAPTURECHANGED`、`WM_CANCELMODE`、`WM_KILLFOCUS`、`WM_ACTIVATEAPP(FALSE)`、close／destroy 與 main shutdown 會透過共同 cleanup，明確執行 left-up 與 right-up 兩條 owner-specific release transition，再統一釋放共用 capture。Stocking owner 在此轉移中結束 held drag 並保留 patch 進入 solver settling。Windows capture 使 mouse-up 即使發生在 client area 外仍路由回 capture window；詳見 Microsoft `SetCapture`／`WM_LBUTTONUP` 文件。
-- Stocking drag 的 button-up 會將 drag held 設為 false，但保留 patch 進入 release settling；CPU solver park 後才由 main loop 清除 app interaction。Settling 中若按在 STOCKING 區域，這一輪按壓會保持 `CONSUMED` 至 mouse-up，不啟動 orbit，也不建立第二個 patch；只有按在真正的 `NONE` 背景才可以 orbit。這是保護目前 patch topology／displacement ownership 的明確限制。這已接通 input／CPU solver，但不是可見材質或 skirt material 驗收。
+- Stocking drag 的 button-up 會將 drag held 設為 false，但保留 patch 進入 release settling；CPU solver park 後才由 main loop 清除 app interaction。Settling 中若按在 STOCKING 區域，該次按壓保持 `CONSUMED` 至 mouse-up，不建立第二個 patch；若按在 SKIRT 區域也保持 `CONSUMED`（native skirt drag 尚未實作）；BACKGROUND 與 OTHER 則依目前 region map 允許 orbit。這是保護目前 patch topology／displacement ownership 的限制。
 - hosiery picker 讀取 dynamic current positions／normals，與 stocking diagnostic VB 共用 CPU owner；skirt outer／hem-facing picker 亦讀取 simulation-owned current render meshes，與 renderer dynamic VBs 共用 positions／normals／indices／UV。Waistband、body、briefs 與 saddle 仍是 immutable rest geometry。日後若加入其他可見變形，hit-test owner 必須同步 draw data／transform，保持 triangle／UV／normal owner 對應。
 - repository 中人工 tests/compile.log 的 Debug／Release 各 2,973,559 assertions PASS，並記錄 rows 30–36 共 35,719 samples、35,719 hits、0 misses、min clearance 0.00567703593、max penetration 0 與 max hull underestimate 0；本輪新加的 skirt flush regression 尚未進入該 log。
 
@@ -737,7 +737,7 @@ Native CPU owner 與裙腰 clearance follow-up（2026-12-19）：
 
 ### 6.3 `silk_renderer_pick_surface`
 
-已實作於 src/renderer_pick.h／src/renderer_pick.c。silk_renderer_build_pointer_ray 公開 picker 原本使用的 orthographic ray 建構，picker 與 drag-plane mapping 因而共用 camera basis／zoom span；ray 可在 pointer capture 時接受 viewport 外座標，但 viewport 尺寸本身必須有效。silk_renderer_intersect_ray_plane 以 double intermediate 計算 forward ray-plane intersection，失敗時不改寫輸出。Picker 仍逐 triangle 掃描 renderer 的 11 個 scene slots：hosiery 讀 current positions／normals；skirt outer／hem-facing 讀 simulation-owned dynamic meshes；waistband 與尚未變形的 body／briefs／saddle 讀 rest geometry。回傳 surface、triangle、vertex indices、barycentric、UV、position、normal 與 ray distance；NONE 才允許背景 orbit，最近非 hosiery hit 為 BLOCKED，hosiery 為 STOCKING。仍沒有 BVH/refit；完整限制見 §4.1。
+已實作於 `src/renderer_pick.h`／`src/renderer_pick.c`。`silk_renderer_build_pointer_ray` 公開 picker 使用的 orthographic ray 建構，picker 與 drag-plane mapping 共用 camera basis／zoom span；ray 可在 pointer capture 時接受 viewport 外座標，但 viewport 尺寸本身必須有效。`silk_renderer_intersect_ray_plane` 以 double intermediate 計算 forward ray-plane intersection。Picker 逐 triangle 掃描 11 個 scene slots，回傳 nearest surface／triangle／barycentric／UV／position／normal／distance；`silk_renderer_pick_classify_region` 將一致的 disposition／surface pair 分為 BACKGROUND／STOCKING／SKIRT／OTHER，其他無效組合為 INVALID。背景及 OTHER route 到 CAMERA_ORBIT；絲襪 route 到 STOCKING_DRAG（須 patch setup 成功）；裙面目前 CONSUMED，待獨立 skirt drag state。Picker 本身仍採 nearest-hit，不穿透前景；仍沒有 BVH/refit。
 
 ### 6.4 Win32 pointer state 與正式 `silk_input_process_pointer` 契約
 
@@ -1414,9 +1414,11 @@ tests/test_yarn_shadow_side_01.png
 
 ## 13. 2026-12-19 release-settling input and render-collision follow-up
 
+**Historical input state:** the pointer description below records the 2026-12-19 revision and is superseded by the region-aware current contract in §14.20.
+
 ### Pointer ownership versus retained solver state
 
-A retained non-NONE stocking interaction kind means the solver patch still exists; it does not mean the pointer is still held. The current input owner is tracked separately by `SilkLeftButtonState`. Every left-button down first captures the pointer with the temporary `CONSUMED` owner, then performs exactly one nearest-hit classification. A normal STOCKING hit that successfully builds a patch changes owner to `STOCKING_DRAG`; NONE changes owner to `CAMERA_ORBIT`; BLOCKED hits, invalid viewport/picker/build failures, and STOCKING hits during release settling remain `CONSUMED`. No mouse-move path calls the picker or changes the hit classification. Until WM_LBUTTONUP, STOCKING_DRAG updates only the selected patch target, CAMERA_ORBIT updates only the camera, and CONSUMED ignores movement. Mouse-up clears the matching owner and releases capture; capture/focus/cancel/deactivation paths also clear the owner. A settling patch remains solver-owned after its original mouse-up, while a later left click on that hosiery is consumed until its own mouse-up and cannot replace the patch or start orbit.
+A retained non-NONE stocking interaction kind means the solver patch still exists; it does not mean the pointer is still held. The current input owner is tracked separately by `SilkLeftButtonState`. The original 2026-12-19 implementation used NONE→CAMERA_ORBIT and treated other blocked surfaces as CONSUMED; this historical mapping was superseded by §14.20. The current mapping validates each nearest pick into BACKGROUND／STOCKING／SKIRT／OTHER／INVALID: BACKGROUND and OTHER→CAMERA_ORBIT; successfully initialized STOCKING→STOCKING_DRAG; SKIRT, invalid input and settling-time STOCKING→CONSUMED. The press-scoped owner remains immutable until release. No mouse-move path calls the picker or changes region. A settling patch remains solver-owned after its original mouse-up, while a later left click on that hosiery is consumed until its own mouse-up and cannot replace the patch or start orbit.
 
 This only fixes pointer gating. Main-loop CPU phases remain synchronous and can still delay the message pump; frame drop and input ownership are separate acceptance questions.
 
@@ -1459,7 +1461,7 @@ No multi-threading was added to stocking shared-face corrections, contact max re
 
 The previous WndProc skipped `silk_renderer_pick_surface` while a release-settling patch existed, then fell through to the camera ROTATE path. Since the retained patch kind describes solver ownership rather than a physically held pointer, any left click during settling could be interpreted as background orbit, even above visible hosiery.
 
-The current WndProc performs nearest-hit classification for every left-button down. A nearest `BLOCKED` hit is consumed. A nearest `STOCKING` hit during settling is also consumed, and the existing patch remains unchanged; the click cannot fall through to camera orbit. Only `NONE` starts orbit. This prevents the reported surface-click-to-orbit misclassification, while intentionally deferring a new independent stocking grab until the existing solver patch parks. A future re-grab feature would need an explicit topology/state rebase design; replacing the active patch with a newly initialized zero-displacement patch is not safe.
+The 2026-12-19 WndProc revision performed nearest-hit classification during settling: BLOCKED and settling-time STOCKING hits were consumed, and NONE alone started orbit. That was the behavior at that revision, not the current routing rule. §14.20 now supersedes the BLOCKED→CONSUMED mapping with explicit region classification: OTHER surfaces can orbit, while SKIRT remains consumed pending its own drag state. The settling-time STOCKING hit remains consumed to protect the solver patch; a future re-grab feature requires an explicit topology/state rebase rather than replacing the active patch with a zero-displacement patch.
 
 ### Verification status
 
