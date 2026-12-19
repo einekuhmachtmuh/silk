@@ -466,8 +466,8 @@ static int silk_renderer_pick_stocking_mesh(
 
 	return silk_renderer_pick_mesh(
 		ray,
-		mesh->rest_positions,
-		mesh->rest_normals,
+		mesh->positions,
+		mesh->normals,
 		mesh->uvs,
 		mesh->indices,
 		mesh->vertex_count,

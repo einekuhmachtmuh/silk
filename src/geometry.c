@@ -3574,6 +3574,8 @@ static int silk_geometry_stocking_mesh_is_empty(const SilkStockingMesh *mesh)
 	return mesh != NULL &&
 		mesh->rest_positions == NULL &&
 		mesh->rest_normals == NULL &&
+		mesh->positions == NULL &&
+		mesh->normals == NULL &&
 		mesh->rest_wale == NULL &&
 		mesh->uvs == NULL &&
 		mesh->stretch == NULL &&
@@ -3596,6 +3598,8 @@ void silk_geometry_destroy_stocking_mesh(SilkStockingMesh *mesh)
 
 	free(mesh->rest_positions);
 	free(mesh->rest_normals);
+	free(mesh->positions);
+	free(mesh->normals);
 	free(mesh->rest_wale);
 	free(mesh->uvs);
 	free(mesh->stretch);
@@ -5981,6 +5985,8 @@ int silk_geometry_build_stocking_mesh(
 		vertex_count > (size_t)UINT32_MAX ||
 		vertex_count > SIZE_MAX / sizeof(*temporary_mesh.rest_positions) ||
 		vertex_count > SIZE_MAX / sizeof(*temporary_mesh.rest_normals) ||
+		vertex_count > SIZE_MAX / sizeof(*temporary_mesh.positions) ||
+		vertex_count > SIZE_MAX / sizeof(*temporary_mesh.normals) ||
 		vertex_count > SIZE_MAX / sizeof(*temporary_mesh.rest_wale) ||
 		vertex_count > SIZE_MAX / (2u * sizeof(*temporary_mesh.uvs)) ||
 		vertex_count > SIZE_MAX / sizeof(*temporary_mesh.stretch) ||
@@ -5993,6 +5999,10 @@ int silk_geometry_build_stocking_mesh(
 		vertex_count * sizeof(*temporary_mesh.rest_positions));
 	temporary_mesh.rest_normals = (SilkVec3 *)calloc(
 		vertex_count, sizeof(*temporary_mesh.rest_normals));
+	temporary_mesh.positions = (SilkVec3 *)malloc(
+		vertex_count * sizeof(*temporary_mesh.positions));
+	temporary_mesh.normals = (SilkVec3 *)malloc(
+		vertex_count * sizeof(*temporary_mesh.normals));
 	temporary_mesh.rest_wale = (SilkVec3 *)malloc(
 		vertex_count * sizeof(*temporary_mesh.rest_wale));
 	temporary_mesh.uvs = (float *)malloc(
@@ -6003,6 +6013,8 @@ int silk_geometry_build_stocking_mesh(
 		maximum_index_count * sizeof(*temporary_mesh.indices));
 	if (temporary_mesh.rest_positions == NULL ||
 		temporary_mesh.rest_normals == NULL ||
+		temporary_mesh.positions == NULL ||
+		temporary_mesh.normals == NULL ||
 		temporary_mesh.rest_wale == NULL ||
 		temporary_mesh.uvs == NULL ||
 		temporary_mesh.stretch == NULL ||
@@ -6357,6 +6369,15 @@ int silk_geometry_build_stocking_mesh(
 			temporary_mesh.rest_wale[vertex_index].z = (float)z;
 		}
 	}
+
+	memcpy(
+		temporary_mesh.positions,
+		temporary_mesh.rest_positions,
+		vertex_count * sizeof(*temporary_mesh.positions));
+	memcpy(
+		temporary_mesh.normals,
+		temporary_mesh.rest_normals,
+		vertex_count * sizeof(*temporary_mesh.normals));
 
 	*result = temporary_mesh;
 	return 1;

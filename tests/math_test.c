@@ -202,11 +202,23 @@ static int silk_test_renderer_pick_nearest_surface(void)
 		{2.0f, 0.0f, 6.0f},
 		{0.0f, 5.0f, 6.0f}
 	};
+	SilkVec3 stocking_rest_positions[3] =
+	{
+		{-2.0f, 0.0f, 6.5f},
+		{2.0f, 0.0f, 6.5f},
+		{0.0f, 5.0f, 6.5f}
+	};
 	SilkVec3 stocking_positions[3] =
 	{
 		{-2.0f, 0.0f, 5.0f},
 		{2.0f, 0.0f, 5.0f},
 		{0.0f, 5.0f, 5.0f}
+	};
+	SilkVec3 stocking_rest_normals[3] =
+	{
+		{0.0f, 0.0f, -1.0f},
+		{0.0f, 0.0f, -1.0f},
+		{0.0f, 0.0f, -1.0f}
 	};
 	SilkVec3 normals[3] =
 	{
@@ -230,8 +242,10 @@ static int silk_test_renderer_pick_nearest_surface(void)
 	scene.briefs.index_count = 3u;
 	scene.briefs.side = 0;
 
-	scene.stockings[0].rest_positions = stocking_positions;
-	scene.stockings[0].rest_normals = normals;
+	scene.stockings[0].rest_positions = stocking_rest_positions;
+	scene.stockings[0].rest_normals = stocking_rest_normals;
+	scene.stockings[0].positions = stocking_positions;
+	scene.stockings[0].normals = normals;
 	scene.stockings[0].uvs = stocking_uvs;
 	scene.stockings[0].indices = indices;
 	scene.stockings[0].vertex_count = 3u;
@@ -262,6 +276,7 @@ static int silk_test_renderer_pick_nearest_surface(void)
 	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_STOCKING);
 	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_STOCKING_LEFT);
 	SILK_TEST_CHECK(pick.ray_distance > 1.9f && pick.ray_distance < 2.1f);
+	SILK_TEST_CHECK(pick.normal.z > 0.99f);
 
 	/* Degenerate interpolated vertex normals fall back to the hit face normal. */
 	normals[0] = (SilkVec3){0.0f, 0.0f, 0.0f};
@@ -1420,7 +1435,8 @@ static int silk_test_geometry_stocking_mesh(void)
 	SILK_TEST_CHECK(!silk_geometry_build_stocking_mesh(
 		&invalid_profiles, &arch_offsets, &course_map, 1, &failed_mesh));
 	SILK_TEST_CHECK(failed_mesh.rest_positions == NULL &&
-		failed_mesh.rest_normals == NULL && failed_mesh.rest_wale == NULL &&
+		failed_mesh.rest_normals == NULL && failed_mesh.positions == NULL &&
+		failed_mesh.normals == NULL && failed_mesh.rest_wale == NULL &&
 		failed_mesh.uvs == NULL && failed_mesh.stretch == NULL &&
 		failed_mesh.indices == NULL && failed_mesh.vertex_count == 0u);
 	SILK_TEST_CHECK(!silk_geometry_build_stocking_mesh(
@@ -1442,8 +1458,28 @@ static int silk_test_geometry_stocking_mesh(void)
 	SILK_TEST_CHECK(silk_geometry_build_stocking_mesh(
 		&profiles, &arch_offsets, &course_map, -1, &left_mesh));
 	SILK_TEST_CHECK(right_mesh.side == 1 && left_mesh.side == -1);
+	SILK_TEST_CHECK(right_mesh.positions != NULL && right_mesh.normals != NULL);
+	SILK_TEST_CHECK(left_mesh.positions != NULL && left_mesh.normals != NULL);
 	SILK_TEST_CHECK(right_mesh.vertex_count == 18189u);
 	SILK_TEST_CHECK(left_mesh.vertex_count == 18189u);
+	for (index = 0u; index < right_mesh.vertex_count; index += 4096u)
+	{
+		SILK_TEST_CHECK(right_mesh.positions[index].x == right_mesh.rest_positions[index].x &&
+			right_mesh.positions[index].y == right_mesh.rest_positions[index].y &&
+			right_mesh.positions[index].z == right_mesh.rest_positions[index].z);
+		SILK_TEST_CHECK(right_mesh.normals[index].x == right_mesh.rest_normals[index].x &&
+			right_mesh.normals[index].y == right_mesh.rest_normals[index].y &&
+			right_mesh.normals[index].z == right_mesh.rest_normals[index].z);
+	}
+	for (index = 0u; index < left_mesh.vertex_count; index += 4096u)
+	{
+		SILK_TEST_CHECK(left_mesh.positions[index].x == left_mesh.rest_positions[index].x &&
+			left_mesh.positions[index].y == left_mesh.rest_positions[index].y &&
+			left_mesh.positions[index].z == left_mesh.rest_positions[index].z);
+		SILK_TEST_CHECK(left_mesh.normals[index].x == left_mesh.rest_normals[index].x &&
+			left_mesh.normals[index].y == left_mesh.rest_normals[index].y &&
+			left_mesh.normals[index].z == left_mesh.rest_normals[index].z);
+	}
 	SILK_TEST_CHECK(right_mesh.index_count == bridge_index_start +
 		SILK_GEOMETRY_RISE_BRIDGE_INDEX_COUNT);
 	SILK_TEST_CHECK(left_mesh.index_count == bridge_index_start +
@@ -1643,12 +1679,14 @@ static int silk_test_geometry_stocking_mesh(void)
 	silk_geometry_destroy_stocking_mesh(&occupied_mesh);
 	silk_geometry_destroy_stocking_mesh(NULL);
 	SILK_TEST_CHECK(right_mesh.rest_positions == NULL &&
-		right_mesh.rest_normals == NULL && right_mesh.rest_wale == NULL &&
+		right_mesh.rest_normals == NULL && right_mesh.positions == NULL &&
+		right_mesh.normals == NULL && right_mesh.rest_wale == NULL &&
 		right_mesh.uvs == NULL && right_mesh.stretch == NULL &&
 		right_mesh.indices == NULL && right_mesh.vertex_count == 0u &&
 		right_mesh.index_count == 0u && right_mesh.side == 0);
 	SILK_TEST_CHECK(left_mesh.rest_positions == NULL &&
-		left_mesh.rest_normals == NULL && left_mesh.rest_wale == NULL &&
+		left_mesh.rest_normals == NULL && left_mesh.positions == NULL &&
+		left_mesh.normals == NULL && left_mesh.rest_wale == NULL &&
 		left_mesh.uvs == NULL && left_mesh.stretch == NULL &&
 		left_mesh.indices == NULL && left_mesh.vertex_count == 0u &&
 		left_mesh.index_count == 0u && left_mesh.side == 0);

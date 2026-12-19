@@ -341,6 +341,8 @@ typedef struct SilkStockingMesh
 {
 	SilkVec3 *rest_positions;
 	SilkVec3 *rest_normals;
+	SilkVec3 *positions; /* Mutable CPU current-state positions. */
+	SilkVec3 *normals; /* Mutable CPU current-state normals. */
 	SilkVec3 *rest_wale;
 	float *uvs;
 	float *stretch;

@@ -65,6 +65,8 @@ static int silk_scene_stocking_is_empty(const SilkStockingMesh *mesh)
 	return mesh != NULL &&
 		mesh->rest_positions == NULL &&
 		mesh->rest_normals == NULL &&
+		mesh->positions == NULL &&
+		mesh->normals == NULL &&
 		mesh->rest_wale == NULL &&
 		mesh->uvs == NULL &&
 		mesh->stretch == NULL &&
@@ -261,6 +263,8 @@ static int silk_scene_validate_stocking(
 	if (mesh == NULL ||
 		mesh->rest_positions == NULL ||
 		mesh->rest_normals == NULL ||
+		mesh->positions == NULL ||
+		mesh->normals == NULL ||
 		mesh->rest_wale == NULL ||
 		mesh->uvs == NULL ||
 		mesh->stretch == NULL ||
@@ -281,6 +285,8 @@ static int silk_scene_validate_stocking(
 
 		if (!silk_scene_is_finite_vec3(mesh->rest_positions[vertex_index]) ||
 			!silk_scene_is_unit_or_zero_vec3(mesh->rest_normals[vertex_index]) ||
+			!silk_scene_is_finite_vec3(mesh->positions[vertex_index]) ||
+			!silk_scene_is_unit_or_zero_vec3(mesh->normals[vertex_index]) ||
 			!silk_scene_is_unit_or_zero_vec3(mesh->rest_wale[vertex_index]) ||
 			!silk_scene_is_finite_float(u) ||
 			!silk_scene_is_finite_float(v) ||
@@ -709,6 +715,14 @@ int silk_scene_build_geometry(SilkSceneGeometry *result)
 			&temporary.stockings[0],
 			&temporary.stockings[1],
 			&temporary.rise_stitches) ||
+		!silk_geometry_update_rise_stitch_normals(
+			&temporary.rise_stitches,
+			&temporary.stockings[0],
+			temporary.stockings[0].positions,
+			temporary.stockings[0].normals,
+			&temporary.stockings[1],
+			temporary.stockings[1].positions,
+			temporary.stockings[1].normals) ||
 		!silk_geometry_build_pelvic_saddle_mesh(
 			&temporary.profiles,
 			&temporary.arch_offsets,
