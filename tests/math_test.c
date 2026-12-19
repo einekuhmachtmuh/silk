@@ -4263,7 +4263,6 @@ static int silk_test_stocking_rise_patch(const SilkSceneGeometry *scene)
 		const SilkStockingMesh *representative_mesh;
 		size_t copy_index;
 		size_t neighbor_index;
-		int found_anchor_neighbor = 0;
 
 		SILK_TEST_CHECK((size_t)node->stitch_id < graph->node_count);
 		source_node = &graph->nodes[node->stitch_id];
@@ -4319,7 +4318,7 @@ static int silk_test_stocking_rise_patch(const SilkSceneGeometry *scene)
 		{
 			const uint32_t local_neighbor =
 				patch.neighbors[node->neighbor_offset + neighbor_index];
-			const uint32_t neighbor_stitch;
+			uint32_t neighbor_stitch;
 			size_t source_neighbor;
 			int found_source_edge = 0;
 
@@ -4334,8 +4333,6 @@ static int silk_test_stocking_rise_patch(const SilkSceneGeometry *scene)
 					source_node->adjacent_offset + source_neighbor] == neighbor_stitch)
 					found_source_edge = 1;
 			SILK_TEST_CHECK(found_source_edge);
-			if (neighbor_stitch == anchor_stitch)
-				found_anchor_neighbor = 1;
 		}
 
 		if (node->stitch_id == anchor_stitch)
@@ -4345,7 +4342,6 @@ static int silk_test_stocking_rise_patch(const SilkSceneGeometry *scene)
 			SILK_TEST_CHECK(node->load_weight > 0.999f);
 			SILK_TEST_CHECK(node->copy_count >= 2u);
 		}
-		(void)found_anchor_neighbor;
 	}
 	SILK_TEST_CHECK(found_anchor_node);
 	SILK_TEST_CHECK(found_cross_chart_copy == 3);
