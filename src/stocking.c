@@ -1031,9 +1031,9 @@ static int silk_stocking_validate_solver_mesh(const SilkStockingMesh *mesh, int 
 		mesh->positions != NULL &&
 		mesh->normals != NULL &&
 		mesh->stretch != NULL &&
-		!silk_stocking_is_finite_vec3(mesh->bounds_center) == 0 &&
+		silk_stocking_is_finite_vec3(mesh->bounds_center) &&
 		silk_math_is_finite_float(mesh->bounds_radius) && mesh->bounds_radius >= 0.0f &&
-		!silk_stocking_is_finite_vec3(mesh->rest_bounds_center) == 0 &&
+		silk_stocking_is_finite_vec3(mesh->rest_bounds_center) &&
 		silk_math_is_finite_float(mesh->rest_bounds_radius) && mesh->rest_bounds_radius >= 0.0f;
 }
 
