@@ -95,7 +95,7 @@ static int silk_renderer_debug_upload_mesh(
 	vertices = (SilkRendererDebugVertex *)malloc(vertex_size_bytes);
 	if (vertices == NULL)
 	{
-		silk_debug_report_failure("allocate static render vertices", E_OUTOFMEMORY, ERROR_SUCCESS);
+		silk_debug_report_failure("allocate diagnostic render vertices", E_OUTOFMEMORY, ERROR_SUCCESS);
 		return 0;
 	}
 
@@ -124,7 +124,7 @@ static int silk_renderer_debug_upload_mesh(
 	vertices = NULL;
 	if (FAILED(hresult))
 	{
-		silk_renderer_report_failure(renderer, "CreateBuffer(static scene vertex buffer)", hresult);
+		silk_renderer_report_failure(renderer, "CreateBuffer(diagnostic scene vertex buffer)", hresult);
 		return 0;
 	}
 
@@ -140,7 +140,7 @@ static int silk_renderer_debug_upload_mesh(
 		&destination->index_buffer);
 	if (FAILED(hresult))
 	{
-		silk_renderer_report_failure(renderer, "CreateBuffer(static scene index buffer)", hresult);
+		silk_renderer_report_failure(renderer, "CreateBuffer(diagnostic scene index buffer)", hresult);
 		silk_renderer_debug_mesh_destroy(destination);
 		return 0;
 	}
@@ -191,8 +191,8 @@ static int silk_renderer_debug_upload_stocking_mesh(
 	return silk_renderer_debug_upload_mesh(
 		renderer,
 		destination,
-		source->rest_positions,
-		source->rest_normals,
+		source->positions,
+		source->normals,
 		source->indices,
 		source->vertex_count,
 		source->index_count,
