@@ -1,93 +1,56 @@
-# Native D3D11 工作報告
+# 本次工作報告（2026-12-19）
 
-Repository：einekuhmachtmuh/silk  
-Branch：native-d3d11-dev  
-本次檢查基準 HEAD：`0d0d9a4f2bc9c9b61f009ecd377e891ef3f2525d`（2026-12-19）  
-本次範圍：修復使用者回報的 `tests/math_test.c` 語法截斷；覆核測試呼叫鏈、destroy postcondition 與相關文件索引。
+## 1. 分支與依據
 
-## 0. 結論
+- Repository：einekuhmachtmuh/silk
+- Branch：native-d3d11-dev
+- 本次開始時 HEAD：20007b212f37f15c7d3f502166eaaedab96465bc
+- 已讀取 WORK_PROMPT、LAST_WORK_REPORT、WORK_STATUS、tests/debug.log、tests/compile.log；並依任務檢查 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、命名及 Markdown／LaTeX 規範。
+- 原始行為以本 branch silk.html 的 dressHull／fittedPleat 為準。foundation branch 的舊 skirt module 使用不同 owner／API，未能直接滿足本 branch 規格；本次只作過濾比較，沒有複製其程式碼。
 
-- **已修復 source 中的 C syntax defect。**`silk_test_stocking_rise_patch()` 最後一個 `SILK_TEST_CHECK` 原本截斷於 `patch.copy_count ==`，其後直接接上 skirt diagnostic 的 `#define`。現已補回 `0u);`、`return 1;` 及函式結尾 `}`。
-- **沒有逐項處理連鎖 warnings。**巨集呼叫及函式本體未閉合會使後續 translation unit 無法正常解析；使用者看到的大量 `-Wunused-function` 應在語法修復後重新判斷，不能先當成獨立缺陷。
-- **測試呼叫鏈保持完整。**`silk_test_scene_geometry_owner()` 呼叫 ordinary／rise patch regression；`main()` 呼叫 scene-owner test。沒有刪除或改變測試 runner 順序。
-- **這不是 Stage 3B drag 完成。**本次只恢復 test source 結構；deformed picking、drag plane／target、CPU stocking solver、rise-copy runtime synchronization、release settling、pose/reflex 及 skirt contact transaction 仍未實作。
-- **本次未執行 UCRT64 build／test。**因此只報 source correction，不聲稱 Debug／Release build 或 regression PASS；沒有更新 `tests/compile.log`、`tests/debug.log` 或 screenshots。
+## 2. 本次開始時可採信的實測
 
-## 1. 編譯錯誤根因與修正
+本次修改前最新的人工紀錄如下；這些是 repository 當時的最新紀錄，但不涵蓋本次新增的 source/test changes：
 
-修改檔案：`tests/math_test.c`
+- tests/compile.log：UCRT64 Debug／Release build 均成功；兩者 math_test 各通過 2,805,270 assertions；CSO build、package 與 PE import audit 完成。正式 app 沒有 D3DCompiler 或 MSYS2／MinGW runtime DLL imports，build-only shader checker 未進 package。
+- Upper-skirt diagnostic：35,719／35,719 samples hit、0 misses；70-ray bucket／exhaustive reference check 通過；candidate triangle evaluations 為 51,640,759。最小 clearance 為 -0.000273275128（row 33、column 235、skirt triangle 38486、triangle interior sample 0），最差 underlay 為 stocking_right triangle 33025；maximum hull underestimate 為 0.00264084316。因此原 test 雖然通過 assertion，幾何 containment 指標仍未達標。
+- tests/debug.log：D3D11 Feature Level 11_1、1,379 frames、正常 shutdown。renderer.static_geometry mean 16.1607 ms 是局部 CPU scope，不是 GPU time、完整 frame time 或 FPS。
+- 已讀取 tests/test_scene_debug1.png 與 tests/test_scene_release1.png。兩張皆顯示裙面上緣相同的兩處黑縫；未收到新截圖，且依使用者說明，新結果與 repository 既有兩張圖相同。
 
-原始片段在函式尾端截斷：
+## 3. 根因判斷與實作
 
-```c
-	SILK_TEST_CHECK(patch.initialized == 0 &&
-		patch.nodes == NULL && patch.neighbors == NULL &&
-		patch.copies == NULL && patch.node_count == 0u &&
-		patch.neighbor_count == 0u && patch.copy_count ==#define SILK_TEST_SKIRT_CLEARANCE_SURFACE_COUNT 8u
-```
+silk.html 的 dressHull 與目前 C hull builder 在三角形 liner、雙腿／pelvis support、central bridge、height padding、hanging field 的主要計算對應一致。新 diagnostic 顯示上緣實際 indexed stocking triangle 支撐半徑略大於 bilinear hull sample，並使裙面 interior sample 出現小幅負 clearance；因此不能只用 screenshot 推定是 draw-order 問題。
 
-已恢復為：
+本次採取局部 native correction：
 
-```c
-	SILK_TEST_CHECK(patch.initialized == 0 &&
-		patch.nodes == NULL && patch.neighbors == NULL &&
-		patch.copies == NULL && patch.node_count == 0u &&
-		patch.neighbor_count == 0u && patch.copy_count == 0u);
-	return 1;
-}
-```
+- src/skirt.h 新增 SILK_SKIRT_HULL_NATIVE_WAIST_MARGIN=0.006 model units。
+- src/skirt.c 保留 HTML 原始 0.012 - 0.011 * waistFit(y) padding，另加 0.006 * waistFit(y)。margin 只在 waist-fit 區域生效，並明確標示為 native-only conservative tolerance，不宣稱是 HTML 原始常數。
+- tests/math_test.c 在既有 35,719-point diagnostic 後增加 regression gates：zero misses、minimum clearance ≥ -1e-5、maximum hull underestimate ≤ 1e-5。
 
-### 為何這個 postcondition 正確
+## 4. 影響範圍覆核
 
-`silk_stocking_destroy_rise_patch()` 對 NULL pointer 直接返回；對有效 owner 則釋放 `nodes`、`neighbors`、`copies`，再以 `memset(patch, 0, sizeof(*patch))` 清空整個結構。因此測試所檢查的 `initialized`、三個 pointers、三個 counts 都應為零。恢復的 assertion 是對既有 destructor contract 的驗證，沒有改變 production behavior。
+- SilkSkirtCollisionHull 的 struct layout、owner、allocation／destroy contract、sample／deposit API 均未改；只改建構時的 base radii 數值。
+- 已遞迴檢查 hull downstream：hanging support → fittedPleat → outer skirt rest positions／bounds／normals → simulation rest positions／render mapping → waistband／hem-facing。上述幾何在 scene build 中依序建立；新 margin 會影響其 rest-pose 尺寸，因此必須由新增的 triangle clearance regression 一併驗證。
+- 未修改 scene ownership、COM／GPU resource lifetime、renderer pass／depth／blend state、camera／Win32 input、shader、build script 或 Makefile；既有 camera hardware-accepted wheel／pan／orbit 契約不受此 patch 直接影響。
+- 本次沒有引入 shader optimization，不涉及 HLSL 前置閘門。
 
-### 為何 unused-function warnings 不應逐一修
+## 5. 文件同步
 
-`silk_test_scene_geometry_owner()` 仍以 assertions 呼叫 `silk_test_stocking_leg_patch()` 與 `silk_test_stocking_rise_patch()`；`main()` 仍呼叫 `silk_test_scene_geometry_owner()`。當 parser 因未閉合的 function-like macro argument 無法辨識後續語法時，後續函式被判定未使用是可能的連鎖診斷。沒有為消除這些診斷而移除測試或改寫呼叫關係。
+- docs/IMPLEMENT_DETAIL.md：記錄 native-only waist margin、診斷數據、test gates 及 hull 衍生幾何影響。
+- docs/IMPLEMENT_PLAN.md：更新 Stage 2／3A 驗收狀態，清楚區分修改前通過的 build/test 與本次尚未驗證的 source changes。
+- docs/SILK_REF.md：更新 readiness、native module 索引及驗證範圍；不重複 HTML 數學細節。
+- docs/WORK_STATUS.md：追加本輪恢復資訊。
+- docs/LAST_WORK_REPORT.md：本檔已完整覆寫為本次報告。
 
-### 與前次 format-string 修正的區別
+## 6. 尚未完成與驗收閘門
 
-較早的 commit `05b771d8a03bc5a2f8e0b2a6390c95a3cb031835` 修正的是第 5418 行附近 skirt diagnostic `printf` 的字串結尾。它與本次第 4384 行的 test-function truncation 是兩個不同的 source defect；前者保留，不可將其誤認為已涵蓋本次錯誤。
+本次環境無法執行目標 Windows UCRT64／D3D11 runtime，因此本次 source／test changes 尚未經 compiler 或 runtime 驗證。既有 tests/compile.log、tests/debug.log 是修改前結果，不可當成本次 patch 的 PASS。沒有新增或修改 test logs／screenshots。
 
-## 2. 遞迴影響檢查
+下一個必要步驟是在目標 UCRT64 主機執行：
 
-- **Test owner／runner：**確認 rise-patch fixture 位於 `silk_test_scene_geometry_owner()` 內，且主測試入口仍呼叫該 owner。沒有改動 fixture registration、runner 順序或其他 regression assertion。
-- **Destructor contract：**確認 `silk_stocking_destroy_rise_patch()` 會釋放 patch 自有 arrays 並清零整個 owner；新增回復的 test assertion 與其一致。
-- **Preprocessor scope：**補回 function closing brace 後，緊接的 `SILK_TEST_SKIRT_CLEARANCE_*` definitions 回到 file scope；沒有改動 macro 定義或 skirt diagnostic 實作。
-- **Production dependency：**本次沒有改動 `src/`、public headers、ABI、scene ownership、renderer、Win32 input、shader、resource packaging 或 build graph。
-- **Native source index：**修正 `docs/SILK_REF.md` §12.2 兩條過時描述：目前 Win32 已把 static stocking picker 接到 ordinary／rise topology builders，且由 `SilkApp` 持有選取狀態；但明確標示這不是動態 drag。
+1. ./scripts/build.sh debug
+2. ./scripts/build.sh release
 
-## 3. 文件同步
+先確認兩種組態的新 clearance assertions、35,719 samples 與 70-ray exhaustive cross-check。若 regression gates 未通過，依列印出的 row／column／mesh／triangle 重新定位，不可宣稱裙腰細縫已修復。數值 gates 通過後，才需要依 Detail §10.1 使用相同 camera／scene 條件擷取修正後 Debug／Release 原始實機圖；可分別命名為 tests/test_skirt_join_debug_01.png、tests/test_skirt_join_release_01.png。
 
-- `docs/WORK_STATUS.md`：區分先前第 5418 行 format-string 修正與本次第 4384 行 macro truncation；記錄本次 source 修正及尚待 UCRT64 驗證的狀態。
-- `docs/SILK_REF.md` §12.2：更正 Win32 picker／ordinary／rise patch builder 的接線狀態，並保留 no-drag／no-solver 限制。
-- `docs/LAST_WORK_REPORT.md`：以本次工作覆寫。
-- `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`：沒有修改。其 Stage 3B／drag／fixed-step 契約已正確描述尚未完成事項；本次只是恢復測試檔案語法，不應把實作規格重複寫入兩份文件。
-- `docs/WORK_PROMPT.txt`、`tests/compile.log`、`tests/debug.log` 及 screenshots：沒有修改。
-
-## 4. 驗證狀態與限制
-
-### 已完成的 source-level verification
-
-- 由 branch `native-d3d11-dev` 讀取完整 `tests/math_test.c`、相關 `stocking.c` destructor、測試 macro、scene-owner test 及 main runner。
-- 核對修改位置只恢復缺失的 assertion tail、函式回傳及 closing brace。
-- 核對 `SILK_REF.md` 修訂只涉及目前 native implementation index，沒有變更 HTML source semantics 或材料／solver 公式。
-
-### 本次未執行
-
-目前執行環境無法解析 GitHub 主機，無法取得 repository 本機 clone；亦沒有使用者的 MSYS2 UCRT64／MinGW 環境或 Windows D3D11 runtime。因此未執行：
-
-- `./scripts/build.sh debug`；
-- `./scripts/build.sh release`；
-- `math_test.exe`、skirt diagnostic、PE import audit；
-- Windows／D3D11 實機測試。
-
-repository 既有 `tests/compile.log` 的 2,805,269 assertions 與 1,153-point skirt diagnostic 是較早 source/test revision 的結果，不涵蓋這次修正或後續 35,719-point／70-ray diagnostic。不能沿用舊紀錄宣稱本次 PASS。
-
-## 5. 下一步
-
-1. 在目標 MSYS2 UCRT64 主機執行 `./scripts/build.sh debug`，先確認第 4384 行的未終止 macro error 與連鎖 `unused-function` diagnostics 消失。
-2. 再執行 `./scripts/build.sh release`；兩者成功後才更新 `tests/compile.log`，並核對 35,719-point samples 與 70-ray bucket／exhaustive cross-check 結果。
-3. 若 build/test 通過，Stage 3A 先按新 diagnostic 定位裙腰細縫；Stage 3B 再接 deformed-position picking、固定 camera-facing drag plane／bounded target 與 CPU reference solver。不要在 test source 尚未由目標 compiler 驗證前疊加未測的 solver／renderer 變更。
-
-本次只提交可由現有 destructor 與測試呼叫關係證實的 syntax repair；目標機 build/test 仍是下一個必要驗收閘門。
+Stage 3A 仍未完成：renderer 目前仍是 opaque diagnostic pass，正式 skin／hosiery／skirt material、透明排序與 yarn shadow 尚未實作。Stage 3B 仍只有 static patch selection lifecycle，deformed-position picking、drag plane／target、CPU stocking solver、release settling 與 pose/reflex integration 尚未接通。
