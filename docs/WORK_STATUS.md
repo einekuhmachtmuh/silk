@@ -133,7 +133,7 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 ### 驗證狀態
 - 已完成 source diff／WndProc dispatch／release lifecycle／分類對照與文件一致性檢查。
 - 已新增 regression source，但尚未在本輪執行目標 MSYS2 UCRT64 Debug／Release build、`make test`、package／PE audit 或 Windows D3D11.1 實機測試。現存 `tests/compile.log`／`tests/debug.log` 不涵蓋 commit `073b02c9`；未修改兩份人工 log，也不宣稱新測試 PASS。
-- 實機仍須驗證：絲襪 press＋cross-region move；裙面 press 不觸發 solver／orbit；body／skin 等 OTHER press 啟動 orbit；背景 press orbit；settling hosiery press consumes；各 owner 在 client 外 mouse-up 與 focus/capture loss 時均清零；右鍵 PAN 不被無關 left-up 終止。
+- 實機仍須驗證：絲襪 press＋cross-region move；裙面 press 不觸發 solver／orbit；body／skin 等 OTHER press 啟動 orbit；背景 press orbit；settling 中 hosiery press 應先 park 舊 patch，並以該次 captured hit 立即建立新 ordinary／rise patch；settling 中 BACKGROUND／OTHER 不應中斷舊回彈；各 owner 在 client 外 mouse-up 與 focus/capture loss 時均清零；右鍵 PAN 不被無關 left-up 終止。
 
 
 ## 2026-12-20 release-settling immediate re-grab 修正
@@ -146,10 +146,10 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - 原始 silk.html 的 beginGrab() 先取得 contact、triangle、barycentric、UV，再呼叫 parkPatch()，最後用保存的 hit 建立新 patch。Native 新實作依此順序，不從 foundation 大段複製程式。
 
 ### 本輪修改
-- src/stocking.h／src/stocking.c 新增 silk_stocking_park_released_patch()：僅接受一個初始化且已 released 的 ordinary／rise patch；驗證兩側 mesh owner、patch topology、drag state 及 rise copy mask，通過後呼叫既有 park path。驗證失敗不改動原 interaction。
+- src/stocking.h／src/stocking.c 新增 silk_stocking_park_released_patch()：僅接受一個初始化且已 released 的 ordinary／rise patch；驗證兩側 mesh owner、patch topology、drag state 及 rise copy mask，通過後呼叫既有 park path。另新增 leg／rise 的 `_from_captured_hit()` builder；它們略過 captured contact 與 rest-position 的錯誤等值要求，但仍驗證 triangle／indices／barycentric／UV，rise BFS 使用原始 dynamic contact。一般 builder 的嚴格 rest-hit 驗證不變。驗證失敗不改動原 interaction。
 - src/win32_app.c：settling 時若當次 nearest hit 是 STOCKING，先 park 舊 patch，再清空舊 SilkStockingInteraction，並使用該次捕捉的 pick 建立新 patch／drag；沒有第二次 ray query。其他區域不 park 舊 patch。
 - src/app.h／src/main.c：新增 stocking_render_upload_pending；main loop 在 solver update 或 pending park upload 時同步 stocking vertex buffers，成功才清除 pending，避免 WndProc 即時恢復 CPU mesh 後 GPU 仍停在前一姿態。
-- tests/math_test.c 新增 ordinary 與 cross-chart rise 的 park/replacement fixture，涵蓋 held 狀態拒絕、rest positions／normals／stretch／bounds 復原及 interaction destroy。
+- tests/math_test.c 新增 ordinary 與 cross-chart rise 的 park/replacement fixture，涵蓋 held 狀態拒絕、非零變形 hit、一般 builder 拒絕 dynamic hit、captured-hit builder 成功、rest positions／normals／stretch／bounds 復原，以及用同一 captured pick 重建 patch 並重新開始 drag。
 - docs/IMPLEMENT_DETAIL.md、docs/IMPLEMENT_PLAN.md、docs/SILK_REF.md 同步更新；docs/LAST_WORK_REPORT.md 本次重寫。
 
 ### 影響範圍
