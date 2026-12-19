@@ -1,5 +1,6 @@
 #include "app.h"
 #include "debug.h"
+#include "jobs.h"
 
 #include <stdint.h>
 
@@ -139,6 +140,12 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 		exit_code = 1;
 		goto shutdown;
 	}
+
+	if (!silk_jobs_init(0u))
+		SILK_DEBUG_LOG("CPU job pool unavailable; independent work will use caller-thread fallback.\n");
+	else
+		SILK_DEBUG_LOG("CPU job pool initialized: %u background workers plus caller thread.\n",
+			silk_jobs_worker_count());
 
 	if (!silk_scene_build_geometry(&app.scene))
 	{
@@ -405,6 +412,8 @@ shutdown:
 	SILK_DEBUG_LOG("shutdown: renderer cleanup begin.\n");
 	silk_renderer_destroy(&app.renderer);
 	SILK_DEBUG_LOG("shutdown: renderer cleanup complete.\n");
+	/* No worker may retain a scene pointer when the CPU owners are released. */
+	silk_jobs_shutdown();
 	if (app.scene.initialized)
 	{
 		SILK_DEBUG_LOG("shutdown: CPU scene cleanup begin.\n");

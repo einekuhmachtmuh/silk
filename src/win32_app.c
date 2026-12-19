@@ -138,9 +138,9 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 				silk_win32_stocking_interaction_blocks_camera(app))
 				return 0;
 
-			if (message == WM_LBUTTONDOWN &&
-				!silk_win32_stocking_release_is_settling(app))
+			if (message == WM_LBUTTONDOWN)
 			{
+				const int release_settling = silk_win32_stocking_release_is_settling(app);
 				SilkRendererPick pick = {0};
 				int client_width;
 				int client_height;
@@ -179,15 +179,24 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 				if (pick.disposition == SILK_RENDERER_PICK_DISPOSITION_BLOCKED)
 				{
 					SILK_DEBUG_LOG(
-						"left pointer blocked by nearest static surface=%u triangle=%llu distance=%.9g.\n",
+						"left pointer blocked by nearest surface=%u triangle=%llu distance=%.9g settling=%d.\n",
 						(unsigned int)pick.surface,
 						(unsigned long long)pick.triangle_index,
-						(double)pick.ray_distance);
+						(double)pick.ray_distance,
+						release_settling);
 					return 0;
 				}
 
 				if (pick.disposition == SILK_RENDERER_PICK_DISPOSITION_STOCKING)
 				{
+					if (release_settling)
+					{
+						SILK_DEBUG_LOG(
+							"left pointer hit stocking surface=%u triangle=%llu during release settling; retained solver patch keeps ownership, click consumed.\n",
+							(unsigned int)pick.surface,
+							(unsigned long long)pick.triangle_index);
+						return 0;
+					}
 					size_t chart_index;
 					int patch_built = 0;
 
@@ -275,6 +284,13 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 							app->stocking_interaction.rise_patch.copy_count,
 							app->stocking_interaction.rise_patch.neighbor_count);
 					}
+					return 0;
+				}
+				if (pick.disposition != SILK_RENDERER_PICK_DISPOSITION_NONE)
+				{
+					SILK_DEBUG_LOG(
+						"left pointer has unsupported pick disposition=%u surface=%u; input consumed.\n",
+						(unsigned int)pick.disposition, (unsigned int)pick.surface);
 					return 0;
 				}
 			}

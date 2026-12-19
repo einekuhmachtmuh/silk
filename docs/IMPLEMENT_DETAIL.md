@@ -124,37 +124,52 @@ $$b=0.246+0.0060(120)=0.966$$
 
 人工 log 預設固定為 executable directory 下的 `tests/debug.log`。若呼叫端已把 `stderr` 明確重導向，該 redirect 是本次啟動的 log path override：保留 inherited handle 並不另開相對路徑 fallback file；否則建立並追加至 executable-adjacent `tests/debug.log`。若 fallback 目錄或檔案不可寫，stderr 提示實際錯誤，不可靜默改寫到不明路徑。shutdown marker 無論使用外部 redirect 或 fallback file 都應輸出；先 flush，再關閉程式自己開啟的 file handle。重複 shutdown 不可重複 free 或重複輸出 summary。
 
-### 2.4 `silk_jobs_init`／`silk_jobs_submit`／`silk_jobs_wait`／`silk_jobs_shutdown`
+### 2.4 `silk_jobs_init`／`silk_jobs_parallel_for`／`silk_jobs_wait`／`silk_jobs_shutdown`
 
-Worker pool 僅負責沒有資料依賴的 CPU jobs。queue 操作以 SRW lock/condition variable 或 Critical Section/event 組合保護；callback 在 lock 外執行。submit 失敗必須回傳錯誤，呼叫端可選擇 caller-thread fallback。wait 必須涵蓋 queued 與 running count。shutdown 先阻止新工作、等待／取消策略明確，再 join threads 與釋放 handles。
+本 branch 已有可同步 join 的 CPU worker pool，API 位於 `src/jobs.h`／`src/jobs.c`：
 
-不把 D3D11 immediate context 傳給 worker；除非未來單獨驗證 deferred contexts，所有 immediate-context submission 由 renderer-owning thread 執行。
+- `silk_jobs_init(0)` 依 logical processor count 設定 worker 數（processor count 減一、最少 1、最多 8）；非零參數可指定背景 worker 數。Pool 在 `WinMain` 的 scene build 前初始化，初始化失敗不阻斷 app，所有範圍工作改走 caller-thread fallback。
+- `silk_jobs_parallel_for(N, grain, callback, context)` 以半開區間把 N 個元素分配給背景 workers 與呼叫者 thread；呼叫者本身亦執行一個 partition。每個 range 只覆蓋一次、範圍不重疊，並在返回前等待所有已提交／inline 工作完成。grain 為 0 時視為 1；partition 數不超過 floor(N/grain)，因此每個 range 至少有 grain 個元素；工作量不足以形成兩個 range 時直接在 caller thread 執行。
+- Queue 是 capacity 128 的 bounded ring；worker 上限 8。Queue 無法接受某個 range 時，該 range 改由 caller thread 執行，已排入 queue 的工作仍會 join。任何 callback 回報失敗都會令整個 batch 回傳 false，但不會提早釋放 stack context 或放任其他 ranges 在 owner cleanup 後繼續寫入。
+- `silk_jobs_wait` 等待 queued 與 running worker jobs 都歸零；`silk_jobs_shutdown` 在 app owner 停止提交後等待 idle、通知 worker 結束、join 並 close handles，再刪除 synchronization objects。Main 在 renderer destroy 後、scene memory 釋放前 shutdown；所有 dispatch 都是 synchronous，因此正常呼叫返回時沒有 outstanding batch。
+- Callback 只處理 CPU memory；不呼叫 D3D11 immediate context、renderer、Present 或 GPU query。Callback 不得巢狀呼叫 `parallel_for`、`wait` 或 `shutdown`；App owner 不得與 dispatch 同時 shutdown pool。每個 callback 必須自行驗證 context 與 range bounds，並只寫入自己的 output range。
 
+`tests/jobs_test.c` 對 pool 未初始化時的 serial fallback、32771（partition remainder 2）與 32770（remainder 1）範圍覆蓋、callback failure 時的 completion barrier、shutdown 後 fallback 作逐元素 atomic visit-count 檢查。測試已納入 `make test`，但目前尚未在目標 UCRT64 執行。
+
+不把 D3D11 immediate context 傳給 worker；所有 immediate-context submission 仍由 renderer-owning thread 執行。此 pool 是專案的 CPU execution core，不是 GPU queue，也不代表所有 solver pass 均可平行化。
 
 ### 2.5 初始化工作 DAG：silk_scene_build_geometry
 
 worker pool 不代表把整個 scene build 丟入背景執行緒。先定義 immutable inputs、每個 job 的唯一 output owner 與依賴 barrier；第一個正確版本採保守 DAG：
 
 1. **Caller-thread immutable preparation。** 初始化共用 math、arch offsets、profile landmarks／slopes、scene configuration 與固定 lookup。此階段完成前，body、leg 或 hosiery jobs 不可讀取未完成的表格。
-2. **兩個互不寫入對方資料的建置工作。** Body／skin job 建立 torso、pelvis 基礎 skin 與左右 leg skin mesh；hosiery job 以 `silk_geometry_build_stocking_mesh` 建立左右 hosiery charts、source-mapped rise bridge bands、rest positions、UV、indices 與 chart-local normals。兩者只讀已完成的 immutable profile／configuration，輸出寫入預先配置且彼此分離的 buffers；此階段不建立 pelvicSaddle、modalBriefs 或跨 chart rise graph。
+2. **左右 side 的獨立建置工作。** `silk_scene_build_side_range` 以 side index 分派 `-1` 與 `+1`；每個 range 在自己的 `leg_skin[side]` 與 `stockings[side]` slots 建立該側 leg skin、hosiery chart 與 source-mapped rise bridge bands。兩側只讀已完成的 immutable profiles／arch offsets／course map，寫入不同 mesh owners；不在此階段建立跨 chart canonical rise graph、pelvic saddle 或 briefs。
 3. **Join barrier。** 等待兩個 job 都完成後才讀取其輸出。若 submit 失敗，先 wait 已提交的工作，再由 caller thread 執行未提交的工作；不可在 job 尚寫入 scene 時對同一 output 啟動同步 fallback。
 4. **跨 chart stitching。** Rise bridge bands 已由 hosiery chart builder 建立；barrier 後呼叫 `silk_geometry_build_rise_stitch_graph`，依完成的 rest positions 建立 canonical identities、copies、adjacency、incident faces 與初始 joined normals。不得把 UV seam copies 直接焊接成單一 render vertex。
 5. **支撐幾何。** 先呼叫 `silk_geometry_build_pelvic_saddle_mesh` 建立 pelvicSaddle，再建立 fitted modalBriefs；briefs 的 fitted surface 會讀取已完成的 skin／saddle／hosiery 支撐資料，因此不可提早執行，也不可把 saddle 同時列為 body job 的輸出。
 6. **Skirt dependency chain。** 以已完成的 legs、hosiery 與 briefs liners 建立 dressHull（分開保存 base／hanging／transient contact fields）；再由 hanging hull 建立 fitted skirt rest mesh、pile／hem／waistband、simulation nodes／links、render-to-simulation map，最後執行 208 個 1/90 s gravity pre-roll steps 並保存 calm pose。
-7. **Derived scene data。** 建立 pose rows、leg radial colliders、rest-wale／rise attributes 與其他 shader lookup；其輸入 mesh、pose baseline 及 canonical stitch graph 必須已完成。第一個版本保持此階段 caller-thread serial；有 read/write-set 證明後才可分區平行化。
+7. **Derived scene data。** 建立 pose rows、leg radial colliders、rest-wale／rise attributes 與其他 shader lookup；其輸入 mesh、pose baseline 及 canonical stitch graph 必須已完成。現況 `silk_geometry_build_leg_colliders` 將左右 radial collider 建置分配到兩個 disjoint outputs；其他仍依賴 shared reductions 或跨 chart graph 的 derived fields 保持序列。
 8. **Completeness gate。** 檢查必要 mesh、particle、collider、stitch、skirt simulation、mapping、資產描述與計數；通過後才允許 renderer 建立 GPU buffers／views／states。任何前置 job 或建置階段失敗都禁止依賴階段執行，並保留可由 scene_destroy 回收的 partial state。
 
 
 #### 本 branch 已落地的 CPU geometry owner
 
-`SilkSceneGeometry`（`src/scene.h`）將目前已實作的 CPU owners 聚合為單一生命週期，`silk_scene_build_geometry`（`src/scene.c`）以 caller thread、serial order 執行：profile／arch／course lookup → cropped torso yoke／abdomen skin → 左右 leg skin 與 hosiery charts → canonical rise graph → pelvic saddle → fitted briefs → skirt collision hull → skirt rest geometry → 208-step skirt simulation initialization → bilateral leg radial colliders。這是現階段已有 builder 的實際依賴順序；上文兩個初始化 jobs 與 worker pool 仍是未落地的後續排程設計，不能當成本 branch 已有平行建置。
+`SilkSceneGeometry`（`src/scene.h`）將 CPU owners 聚合為單一生命週期。Main 在 scene build 前初始化 worker pool；`silk_scene_build_geometry`（`src/scene.c`）仍由 caller thread 控制 phase order，但 profile／arch／course lookup 與 torso yoke／abdomen skin 先完成，左右 side 的 leg skin＋hosiery chart 由 `silk_jobs_parallel_for` 分區建置，join 後才建立 canonical rise graph → pelvic saddle → fitted briefs → skirt collision hull → skirt rest geometry → 208-step skirt simulation initialization；最後 bilateral leg radial colliders 亦以兩個 disjoint side outputs 平行建立。Pool 未建立時所有這些 ranges 同步執行，builder 的依賴次序不變。
 
 `silk_scene_validate_geometry` 驗證目前聚合範圍：cropped torso 的 yoke／abdomen mesh counts、positions／normals／UV、indices 與 height_above_band；左右 leg／stocking arrays、finite values 及 index ranges；rise graph CSR ranges／chart references；skirt hull 與 rest-mesh counts；render-to-simulation 四權重及 node IDs；skirt simulation arrays／neighbor／constraint references；以及雙腿 collider 的 row／radial data。建置使用 temporary aggregate；任一階段失敗即逆序銷毀，不改寫呼叫者輸出。`SilkSkirtSimulation` 借用 rest geometry，aggregate 移交到呼叫者位址後會重新綁定該 pointer，確保 owner lifetime 指向最終 scene 成員。
 
 此 owner **不等於完整 runtime scene**：目前只新增 cropped torso yoke／abdomen skin，並非完整 upper-body／full-body skin。Camera／current-position hosiery picking、ordinary／rise patch builders、Win32 drag target、CPU stocking solver／release settling、stocking contact→skirt fixed-step、post-substep derived-data 與 D3D11 opaque diagnostic renderer 已有 source connection；本輪再新增 skirt dirty flush 與 dynamic outer／hem VBs。Body pull-swing、display-frame reflex／pose 與 world transform 尚未接線；skirt／hem blocker picker 仍讀 rest geometry；正式 material／transparent draw passes 與 GPU edge-shadow consumer 尚未建立。Completeness validation 只涵蓋 CPU owners，renderer resource validation 另由 renderer 建立時執行。
 
 
-job context 的生命週期至少延續到對應 barrier 完成。stack context 不得在 worker 讀取前離開作用域；scene、mesh、profile、collider、stitch buffer 不得在 job 完成前 free／realloc。callback 以結果欄位回報成功、失敗階段與錯誤資料；「已提交」不等於「已成功完成」。foundation 的 scene 排程只作為可追溯的 worker-pool 參考，並非本 branch 現有 C source。
+每個 range context 的生命週期必須延續到同步 barrier 完成；stack context 不可提早離開作用域，任何 scene／mesh／profile／collider／stitch buffer 在完成前不可 free 或 realloc。callback 只回傳成功／失敗旗標；批次失敗時呼叫端不得 publish staging outputs，且仍須等待其餘 ranges 結束。foundation 的 jobs source 與文件僅作為 queue／worker lifecycle 的設計參考；dev branch 的 API、ownership、partition granularity 與實際 callback 均依本分支需求重新設計。
+
+#### 本 branch 已接通的 ranges 與保留的 serial phases
+
+- Scene：左右 side 的 leg skin／hosiery builders；rise stitch graph 僅在兩側 join 後執行。Bilateral leg radial colliders 也分側建置。
+- Stocking：ordinary leg patch 與 canonical rise patch 的第一個 velocity／force pass 以舊 displacement snapshot 讀取鄰點、各 node 只寫自己的 velocity；同步 join 後才進入 serial integration、collision projection、face correction 與 rise-copy fan-out。
+- Stocking derived data：左右 chart 的 normals／bounds 寫入各自 staging buffers；跨 chart joined-rise normals、stretch propagation、finite validation 與 final commit 維持 serial。
+- Skirt：render-to-simulation mapping、simulation-to-render vertex interpolation、panel separation 的 final column pass、hem-facing vertex mapping 以 disjoint ranges 執行；各 phase 之間有 synchronous barrier。
+- 目前不平行化：stocking face correction 的 shared-vertex rounds、stocking collision／canonical copy fan-out、contact-field max deposit／clear、skirt Verlet in-place integration、三輪 in-place PBD、shared-vertex normals、periodic normal seam reduction、edge-shadow bins/reduction。這些工作不是因為 worker pool 已存在就自動安全；要另做 read/write-set、order-preservation 與 numerical regression 才能調整。
 
 ### 2.6 Runtime 工作切分與 barrier
 
@@ -178,13 +193,13 @@ silk_stocking_correct_patch_faces 保留來源指定的 AB、AC、AD、ABD、ACD
 
 ### 2.7 Worker pool budget、失敗與生命週期
 
-以 foundation 的 worker pool 作設計參考：queue capacity 128、worker 上限 8、預設 worker 數為 logical processor count 減一且最少 1；正式值仍須依目標機器及 CPU profiling 校準。queue full、worker 建立失敗或 pool 未初始化時，submit 回傳失敗，呼叫者必須在安全 barrier 執行同步 fallback。不可丟棄工作後仍標記 scene success。
+以 foundation 的 worker pool 作設計參考：queue capacity 128、worker 上限 8、預設 worker 數為 logical processor count 減一且最少 1；正式值仍須依目標機器及 CPU profiling 校準。Pool 未初始化、worker 未成功建立、工作量低於 grain 或 queue 拒絕單一 range 時，`silk_jobs_parallel_for` 由 caller thread 執行對應 range；不可丟棄工作後仍標記 scene success。Callback 失敗會被 batch 記錄，其他 ranges 仍全部完成，最後由 caller 收到 false 並中止 publish／依賴階段。
 
-worker 在 lock 內只 dequeue、更新 queued/running、讀寫 stopping；callback 必須在 lock 外執行；callback 返回後再在 lock 內減少 running 並喚醒 idle waiter。idle 條件是 queued=0 且 running=0，不是只有 queue 空。shutdown 順序是停止新提交、喚醒 workers、等所有既有工作完成、join、close handles、最後才刪除 synchronization objects。worker callback 不得呼叫會等待整個 pool 的 wait，否則可能等待包含自己的 running count 而 deadlock；也不得在 callback 中無界遞迴提交子工作。
+worker 在 lock 內只 dequeue、更新 queued/running、讀寫 stopping；callback 必須在 lock 外執行；callback 返回後再在 lock 內減少 running 並喚醒 idle waiter。idle 條件是 queued=0 且 running=0，不是只有 queue 空。shutdown 只可由 app owner 在停止新 dispatch 後呼叫；先等待 queued/running 歸零，再標記 stopping、喚醒 workers、join、close handles，最後刪除 synchronization objects。Worker callback 不得遞迴 dispatch、wait 或 shutdown，否則可能使所有 workers 等待包含自己的 batch 而 deadlock。
 
 D3D11 immediate context、swap chain、Present、render targets、GPU query ring 與所有 draw／dispatch command 只由 renderer owner thread 操作。不要把 ID3D11DeviceContext 指標交給 jobs。即使日後建立 deferred context，也必須逐一核對裝置支援、資源 creation flags、command-list state restoration 與 driver 效能；未取得數據前，workers 只產生 CPU data，不建立第二套隱含 GPU command stream。
 
-參考實作：[jobs.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/jobs.c#L1-L159)。該檔是 foundation branch 的具體設計參考，不是 native-d3d11-dev 已有的 source file。
+設計參考：[foundation src/jobs.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/jobs.c) 與 [foundation src/jobs.h](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/jobs.h)。目前 dev implementation 為 [src/jobs.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/jobs.c)、[src/jobs.h](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/jobs.h)，並以 [tests/jobs_test.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/jobs_test.c) 驗證 range coverage、failure barrier 與 fallback。
 
 ## 3. 數學與 geometry
 
@@ -467,13 +482,13 @@ x 必須先 clamp 到 profile domain；不 extrapolate。h_i≤0、非 finite la
 
 ### 4.1 `silk_renderer_pick_surface`
 
-**目前已實作的第一階段（static rest-pose reference）：**
+**目前已實作的第一階段（current hosiery positions／nearest-hit reference）：**
 
 - API 位於 `src/renderer_pick.h`／`src/renderer_pick.c`。輸入 `SilkSceneGeometry`、`SilkCamera`、client pointer pixel 與 viewport 尺寸；輸出 disposition、surface enum、mesh-local triangle index、三個 vertex indices、barycentric、UV、position／normal 及 ray distance。
 - Orthographic ray 由 `focus - forward × distance` 建立 origin，再加 pointer 對應的 camera right/up offset；orthographic height 使用 `overview_height / zoom_factor`。near/far clipping 與 renderer 共用 camera render constants 0.03／25.0。
 - 目前掃描 renderer 的 11 個 scene slots：torso yoke／abdomen、左右 leg skin、pelvic saddle、briefs、左右 hosiery、skirt outer、waistband、hem-facing。左右 hosiery slots 讀取 SilkStockingMesh 的 current positions／normals；其他 slots 仍取 rest geometry，因此 skirt outer／hem 的動態 flush 尚未同步到 picker，當 skirt deformation 明顯時可能出現可見表面與 hit-test surface 不一致。Triangle intersection 使用 double intermediate 的 Möller–Trumbore；不做 backface culling，與當前 diagnostic rasterizer 的 no-cull state 一致。以實際 ray distance 決定 nearest hit，不以 mesh traversal order 決定；距離相同（1e-7 tolerance）時保守優先 BLOCKED surface。
 - disposition：無 hit 為 `NONE`；最近 hit 為非 hosiery surface 時為 `BLOCKED`；最近 hit 為任一 hosiery chart 時為 `STOCKING`。錯誤 index／非有限 hit data 使呼叫失敗，result 保持原值。零長度 vertex-normal interpolation 以 hit triangle geometric normal 作 fallback。
-- Win32 左鍵 down 先確認 renderer viewport 未待 resize 且尺寸一致，再呼叫 picker。只有 NONE 才開始背景 orbit；BLOCKED 完全抑制 orbit；STOCKING 依 surface side 與 y 範圍建立 ordinary leg-patch 或 canonical rise-patch，並呼叫 silk_stocking_begin_drag 擷取 mouse-down 當刻的固定 camera-facing plane。WM_MOUSEMOVE 在 viewport 仍與 renderer 一致時呼叫 silk_stocking_update_drag_target；captured pointer 可移出 client area，ray builder 不會把它裁掉。target update 失敗時保留上一個有效 target。Button up／capture loss／cancel／focus loss 會將 drag held 設為 false 並保留 patch 進入 release settling；CPU solver park 後才由 main loop 清除 app interaction。這已接通 input／CPU solver，但不是可見材質或 skirt material 驗收。
+- Win32 左鍵 down 先確認 renderer viewport 未待 resize 且尺寸一致，再呼叫 picker。只有 NONE 才開始背景 orbit；BLOCKED 完全抑制 orbit；STOCKING 依 surface side 與 y 範圍建立 ordinary leg-patch 或 canonical rise-patch，並呼叫 silk_stocking_begin_drag 擷取 mouse-down 當刻的固定 camera-facing plane。WM_MOUSEMOVE 在 viewport 仍與 renderer 一致時呼叫 silk_stocking_update_drag_target；captured pointer 可移出 client area，ray builder 不會把它裁掉。target update 失敗時保留上一個有效 target。Button up／capture loss／cancel／focus loss 會將 drag held 設為 false 並保留 patch 進入 release settling；CPU solver park 後才由 main loop 清除 app interaction。Settling 中左鍵仍執行 nearest-hit picker：BLOCKED surface 與 STOCKING hit 都消耗點擊，保留目前 solver patch 且不啟動 camera orbit；只有 NONE 才視為空白背景並開始 orbit。此時不建立第二個 patch，因此舊 patch park 前不能立即重新開始一個獨立 stocking drag；這是保護目前 patch topology／displacement ownership 的明確限制。這已接通 input／CPU solver，但不是可見材質或 skirt material 驗收。
 - hosiery picker 已改讀 dynamic current positions／normals，與 stocking diagnostic VB 共用 CPU owner；其他 body／briefs／saddle／skirt blockers 目前仍以 rest geometry picker。Skirt outer／hem VBs 本輪已新增 dirty flush，但 picker 尚未改為讀取 simulation-owned skirt meshes；後續若啟用可見裙身變形，必須同步 hit-test owner，保持 triangle／UV／normal owner 與 draw data 對應。
 - repository 中人工 tests/compile.log 的 Debug／Release 各 2,973,559 assertions PASS，並記錄 rows 30–36 共 35,719 samples、35,719 hits、0 misses、min clearance 0.00567703593、max penetration 0 與 max hull underestimate 0；本輪新加的 skirt flush regression 尚未進入該 log。
 
@@ -1407,3 +1422,38 @@ Regression samples fractional positions within every hull height interval and no
 ### Baseline and limits
 
 Latest pre-change Debug CPU profiles: fixed-step batch avg 44.3564 ms; render flush avg 24.4366 ms; stocking derived-data avg 12.8031 ms; skirt fixed-step avg 6.9016 ms; stocking fixed-step avg 3.7740 ms. Batch timing contains nested solver scopes; do not add nested averages to it. These are CPU measurements, not GPU timings or before/after evidence. No claim of performance gain can be made before identical UCRT64 Debug/Release tests and the same lift/release hardware scenario are rerun.
+
+
+## 14. 2026-12-19 synchronous CPU jobs and settling hit-test correction
+
+### CPU job system is a core execution pillar
+
+`src/jobs.c`／`src/jobs.h` now provide a bounded Windows worker pool and synchronous fork-join `silk_jobs_parallel_for`. The caller thread participates; up to eight background workers receive disjoint half-open ranges. The queue capacity is 128. Default worker count is logical processors minus one, clamped to [1,8]. A missing pool, small workload, or rejected enqueue runs the affected range on the caller thread. Every submitted range is joined before return; callback failure is aggregated without abandoning other ranges. This API intentionally does not expose detached/asynchronous jobs.
+
+Runtime lifetime: WinMain initializes the pool before scene construction. Every dispatch returns before its caller can continue to the next dependent phase. Shutdown occurs after renderer destruction and before CPU scene owners are freed. Worker callbacks access CPU memory only; all D3D11 immediate-context calls remain on the renderer owner thread.
+
+### Actual parallel ranges
+
+| Module / function | Independent range | Join / serial dependency retained |
+|---|---|---|
+| `silk_scene_build_geometry` | Left/right leg skin + hosiery chart builders | Join before canonical rise graph and all dependent scene geometry |
+| `silk_geometry_build_leg_colliders` | Left/right radial collider owners | Join before scene validation / publication |
+| `silk_stocking_step_leg_patch` | Per-node velocity from old displacement snapshot | Join before serial integration / collision / face correction |
+| `silk_stocking_step_rise_patch` | Per-node force/velocity from old displacement snapshot | Join before serial integration / collision / canonical copy fan-out |
+| `silk_stocking_update_derived_data` | Two chart-local normals / bounds staging outputs | Rise-stitch joined normals, validation and commit remain ordered |
+| Skirt render-map construction | Per-render-vertex four-node map | Join before use by the skirt solver |
+| `silk_skirt_flush_render_mesh` | Per-render-vertex interpolation | Join before panel separation and derived mesh data |
+| `silk_skirt_separate_panels` | Final per-column panel correction | Angle preparation and per-column row traversal remain ordered |
+| Hem-facing update | Per-hem vertex construction | Join before normal generation / seam closure / bounds |
+
+No multi-threading was added to stocking shared-face corrections, contact max reduction, skirt Verlet in-place integration, three-round in-place PBD, shared-vertex normal accumulation, periodic seam reduction, or edge-shadow bins. Their dependency/read-write sets are not disjoint under the current algorithms. In particular, changing the skirt PBD to Jacobi or reordering the original constraints would change the reference solver rather than merely improve scheduling.
+
+### Settling click classification
+
+The previous WndProc skipped `silk_renderer_pick_surface` while a release-settling patch existed, then fell through to the camera ROTATE path. Since the retained patch kind describes solver ownership rather than a physically held pointer, any left click during settling could be interpreted as background orbit, even above visible hosiery.
+
+The current WndProc performs nearest-hit classification for every left-button down. A nearest `BLOCKED` hit is consumed. A nearest `STOCKING` hit during settling is also consumed, and the existing patch remains unchanged; the click cannot fall through to camera orbit. Only `NONE` starts orbit. This prevents the reported surface-click-to-orbit misclassification, while intentionally deferring a new independent stocking grab until the existing solver patch parks. A future re-grab feature would need an explicit topology/state rebase design; replacing the active patch with a newly initialized zero-displacement patch is not safe.
+
+### Verification status
+
+The user reports that the pre-change Debug and Release builds both show correct stocking-to-skirt response and noticeably improved frame pacing; their remaining issue was the settling-period click classification. These are user-provided hardware observations, not a test of the new source. The new job core, range callbacks, WndProc fix, and regression tests have **not** been compiled or run in the target MSYS2 UCRT64 / Windows D3D11.1 environment here. Existing `tests/compile.log` and `tests/debug.log` predate these source changes and remain untouched; they are not evidence for this update.

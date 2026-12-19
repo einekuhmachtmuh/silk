@@ -84,7 +84,7 @@ HOSIERY_DENIER_AND_RENDERING.md 專門記錄材料定義、公開研究、校準
 | Win32 application | `src/main.c`、`src/win32_app.c` | Window、message pump、pointer capture、resize、QPC frame clock、shutdown |
 | Core types/math | `src/silk_types.h`、`src/math.c` | 對齊 C/HLSL 的型別、向量／矩陣／曲線數學、有限值檢查 |
 | Scene/geometry | `src/scene.c`、`src/geometry.c` | profile、body、legs、briefs、stockings、rise、skirt rest geometry、colliders |
-| Jobs | `src/jobs.c` | CPU worker pool；僅負責可獨立工作的初始化／預計算 |
+| Jobs | `src/jobs.c`、`src/jobs.h` | 專案核心 CPU execution pool；以 synchronous fork-join ranges 支援 scene、solver 的獨立 CPU 工作與 render-data preparation；D3D11 immediate context 不交給 workers |
 | Stocking simulation | `src/stocking.c`、`src/stocking.h` | patch、stitch、drag target、CPU reference、stretch、collision |
 | Skirt simulation | `src/skirt.c`、`src/skirt.h` | 固定預設裙型、rest/prev/pos、PBD constraints、wind、hull contact、render mapping |
 | Camera/input | `src/camera.c`、`src/renderer_pick.c` | 無限 yaw/pitch orientation、camera basis、pan、nearest-hit picking |
@@ -138,7 +138,7 @@ C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設�
 候選優化按「先消除重複工作、再處理可證明獨立的工作、最後才改變 solver ownership／演算法」排序；每一項都先由 end-to-end profiling 指出瓶頸：
 
 1. **Immutable precompute。** Profile、lookup、mesh topology、canonical stitch graph、render-to-sim mapping、collider radial samples 與固定 procedural wool tile 在初始化建立並重用；runtime 不重算不變資料。
-2. **安全 CPU parallelism。** 在共享 profile／輸入 snapshot 已完成後，分派互不相依的 body／leg 或 hosiery rest-geometry work、獨立 collider rows、disjoint render-vertex gather。使用固定 output ranges、thread-local reduction 與明確 barriers；有重疊 pixel blending、共享節點或 in-place constraint 相依的工作不得任意切分。
+2. **安全 CPU parallelism（本專案核心路徑）。** 以專案自有 worker pool 執行 disjoint scene side builders、bilateral colliders、stocking old-state velocity ranges、chart-local derived-data staging、skirt render mapping／flush／panel-column／hem-vertex ranges。使用固定 output ranges 與同步 join barriers；有共享節點、共享頂點 reduction 或 in-place constraint 相依的工作不得任意切分。
 3. **資源更新與 render scheduling。** 靜態資源只建立／上傳一次；動態 skirt、shadow 與 auxiliary pass 依 dirty/version gating 更新；只在需要時 upload。GPU timestamp query 以多 frame ring 非阻塞回收，不以 Flush 或每 dispatch 阻塞 GetData 製造量測點。
 4. **Render／shader 候選。** 先保留 HTML shader baseline，再針對 pixel footprint、ALU、texture bandwidth、register pressure、render-target traffic 逐項測試 LUT、額外 target、yarn geometry 或 material model。任何 HLSL／D3D11 shader optimization 必須先通過 §8.4 的文件核對閘門。
 5. **Simulation GPU migration。** 只有 profiling 證明 CPU solver 是 end-to-end bottleneck，且可避免每 substep GPU→CPU stall 時才評估。若 GPU 成為 stocking authoritative owner，候選必須涵蓋 stocking integration／collision／face correction、rise canonical graph、contact max reduction、skirt PBD／collision、normals／strain、render mapping 與相依 picking；不得只搬 stocking kernel，卻讓 CPU skirt solver 每個 substep 都必須讀取 GPU particle state。
@@ -163,6 +163,19 @@ C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設�
 - CPU/GPU 混合時避免每粒子 readback；由單一 solver 擁有 authoritative state。
 - D3D11 immediate context 不可由多執行緒無同步地同時呼叫。Deferred context／command lists 必須先測試 driver feature、記憶體與實際收益。
 - 「減少指令」、「增加 threads」、「提高 shader complexity」不是可量化優化；必須記錄前後 build hash、硬體、driver、場景、影像條件及量測分布。
+
+### 8.5 CPU jobs：正式架構與目前落地範圍
+
+CPU 多執行緒不是臨時 optimization toggle，而是專案核心 execution pillar；其責任是執行可證明沒有資料相依的 CPU ranges。API 是 `silk_jobs_init`／`silk_jobs_parallel_for`／`silk_jobs_wait`／`silk_jobs_shutdown`，具體契約見 IMPLEMENT_DETAIL §2.4。
+
+- 一次同步 `parallel_for` 把連續元素切成 non-overlapping half-open ranges；partition count 不超過 floor(N/minimum_grain)，確保每個 range 至少達 grain；呼叫 thread 亦參與。所有 range 完成後才返回，callback failure 仍須 join 全部工作，再向 caller 回報失敗。
+- Worker pool 採 bounded queue（128 entries）、最多 8 個 background workers；預設為 logical processors minus one，clamp 到 1–8。未初始化、worker 建立失敗、工作量小於 grain 或 enqueue 無法接受時，缺少的 range 由 caller thread 執行，不丟棄工作。
+- Main 在 scene construction 前初始化 pool；每個 callback context 與輸出 owner 活到同步 barrier；shutdown 只在停止 dispatch 後執行，並在 scene owners 釋放前 join。
+- 已接入：左右 leg／hosiery scene-side builders、雙腿 radial colliders、stocking ordinary／rise velocity snapshot pass、左右 stocking chart derived-data staging、skirt render-to-simulation mapping、render-vertex interpolation、panel final-column correction 與 hem-facing vertex construction。
+- 保持 serial：stocking face correction／collision／canonical-copy fan-out、contact-field max reduction、skirt in-place Verlet/PBD、shared-vertex normal／seam reductions、edge-shadow bins，以及所有 D3D11 immediate-context 操作。未通過 read/write-set 與數值 regression，不因 pool 存在而擅自平行化。
+- `tests/jobs_test.c` 已接入 `make test`，覆蓋 serial fallback、partition remainder 1／2 的每元素唯一覆蓋、callback failure barrier 與 shutdown 後 fallback；目前仍待目標 UCRT64 實際 build/run。
+
+CPU workers 只建立或更新 CPU memory。GPU command submission、resource mapping、Present、GPU query 仍由 renderer owner thread 執行。效能採納仍須在相同硬體／driver／scene 下比較 fixed-step state、visual output、CPU timing 與 end-to-end frame cost；目前 source 接入不等於已量測效能提升。
 
 ### 8.4 Direct3D 11.1 執行模型、HLSL 前置閘門與同步界線
 
@@ -283,7 +296,7 @@ flowchart TD
 |---|---|---|
 | 0. 規格／source audit | 讀取 WORK_PROMPT、兩分支規格、silk.html 與材料研究；記錄 branch／blob、來源優先序及 project override | HTML 函式與 shader source anchors、固定 scope、foundation-only native evidence、未知事項均有定位；不把 foundation 的實作狀態當成 dev 現況 |
 | 1. Build／platform skeleton | UCRT build script、Win32 window/message pump、D3D11.1 FL 11_1 device、QPC、diagnostics、partial-init cleanup | debug/release/clean；FL 11_1 明確成功或可定位失敗；PE import audit；stderr 重導向不被 console attach 覆蓋；一般／最小化狀態下 close 均可結束程序；錯誤路徑及單次 shutdown summary 可測 |
-| 2. Static scene／CPU geometry | Immutable math／profile、body／leg skin、hosiery rest charts、rise stitch graph、pelvic saddle、briefs、skirt hull／rest geometry／CPU simulation、waistband／hem-facing meshes 與 bilateral radial colliders 已由 caller-thread serial scene builder 建立。 | 最新人工 tests/compile.log 的 UCRT64 Debug／Release build 均成功，math_test 各通過 2,973,559 assertions；35,719 個 upper-skirt samples 全部命中 underlay、0 misses，70-ray bucket／exhaustive cross-check 通過；minimum clearance 0.00567703593、maximum penetration 0、maximum hull underestimate 0。這是本輪 skirt render flush 修改前的 UCRT64 baseline；不得用來宣稱本輪新 regression 或 renderer 接線已驗證。|
+| 2. Static scene／CPU geometry | Immutable math／profile 與其依賴階段仍由 caller thread 管理；左右 leg skin／hosiery side builders 與 bilateral radial colliders 使用同步 disjoint CPU ranges，join 後才執行 rise graph、saddle、briefs、skirt 依賴階段。Pool 不可用時 caller-thread fallback 保持相同依賴順序。 | 最新人工 tests/compile.log 的 UCRT64 Debug／Release build 均成功，math_test 各通過 2,973,559 assertions；35,719 個 upper-skirt samples 全部命中 underlay、0 misses，70-ray bucket／exhaustive cross-check 通過；minimum clearance 0.00567703593、maximum penetration 0、maximum hull underestimate 0。這是本輪 skirt render flush 修改前的 UCRT64 baseline；不得用來宣稱本輪新 regression 或 renderer 接線已驗證。|
 | 3A. Renderer baseline | 目前為 11 組 immutable index buffers；vertex streams 則是 7 組 immutable（body／inner garment／waistband）與 4 組 dynamic（左右 stocking、skirt outer、hem-facing）。使用 solid.hlsl VS／PS CSO，opaque/no-blend、depth-write enabled 的 diagnostic pass；camera MVP 由 quaternion SilkCamera 每 frame 產生，白色 clear color 依 WORK_PROMPT 保留。Stage 3A 正式 renderer 整體仍未完成：仍缺 HTML-faithful skin／hosiery／skirt materials、textures、透明 blend／depth-write disabled、far／near ordering、per-leg back/front passes、intact-yarn shadow 與正式 material rendering。 | 裙腰／短裙交界幾何缺陷已解決；最新人工 Debug／Release math_test 各通過 2,973,559 assertions，35,719／35,719 samples hit、0 misses，minimum clearance 0.00567703593、maximum penetration 0、maximum hull underestimate 0，70-ray bucket／exhaustive cross-check 通過。這仍只驗證 compile.log 所涵蓋的修改前 CPU geometry／collision source；本輪 flush regression 尚未進入該 log，也不代表正式材質 renderer。|
 | 3B. Camera／interaction／CPU reference | 已實作 quaternion free yaw/pitch、orthographic camera/MVP、right-button pan、cursor-anchored wheel zoom（1–8）、ordinary／rise topology patches、app-owned drag lifecycle、fixed camera-facing plane 與 0.918 no-tear bounded body-local target。SilkStockingMesh.positions／normals mutable CPU buffers、current-state hosiery picker 與 joined rise normals 已建立。CPU reference 包含 1/90 s spring／damping、one-sided rest-normal constraint、own／peer radial projection、ordinary face correction（最多三輪）、ordinary U seam、rise canonical-copy exact fan-out、collision velocity reconciliation、release settling／park、y>2.54 contact deposit，以及 post-substep strain／current normals／seams／bounds transaction。**本輪已接入** main accumulator：每 fixed substep clear → stocking solver/contact deposit（active patch 時）→ skirt CPU solver；全部 substeps 後 active patch 執行 derived-data update。Win32 pointer-up／capture-loss／focus-loss 改為釋放 held 狀態並保留 patch 至 solver park。Renderer 的兩個 stocking VB 改為 DYNAMIC／CPU_WRITE，從 current positions／normals 初始化，並在 stocking state 改變後於所有 substeps 完成時以 WRITE_DISCARD 同步；skirt outer／hem-facing 亦在 dirty flush 後使用 dynamic VB WRITE_DISCARD 同步，waistband 保持 immutable。 | Regression source 包含 ordinary／rise solver、collision deposit／radial／face fixtures，以及 derived-data ordinary／rise strain、current normals、U seam、joined-copy exact equality、current-bounds containment、transaction failure atomicity 與 release/park bounds restoration。**本輪新增 main／Win32／D3D11 接線尚未在目標 UCRT64 build／run**；最新人工 tests/compile.log 的 Debug／Release 各 2,973,559 assertions，及 tests/debug.log 的 4,092-frame runtime，均早於本輪 skirt flush source；不能視為新接線的 PASS。Pose/reflex／pull-swing、body transform、GPU edge-shadow consumer 與正式 material renderer 仍未完成；skirt render flush／hem-facing source 已新增但尚未驗證。Pointer cursor／background pan PASS 不代表 visible deformation。|
 | 4. Skirt／fixed-step integration | CPU skirt reference owner／serial solver 與 SilkSceneGeometry aggregate 已建立。**本輪已接通** main 的 1/90 s accumulator、每個 fixed substep 的 transient contact clear → active stocking CPU solver／contact deposit → skirt CPU solver，並將 release-settling grab 以 held=false 傳給 skirt，直到 stocking park；全部 substeps 後對仍 active 的 patch 執行一次 silk_stocking_update_derived_data，並將當前兩側 stocking positions／normals 上傳到 dynamic diagnostic VB。Skirt solver 的 dirty-only silk_skirt_flush_render_mesh 已新增：四-node displacement mapping、panel separation／waist seam restore／render clearance、normals／periodic seam／bounds、hem-facing regeneration 與 192-bin CPU edge profile；Renderer slot 8／9 以 dynamic VB 顯示 outer／hem-facing，waistband 仍 immutable。**這些新 source 與 regression 尚未在目標 UCRT64／D3D11.1 驗證**。silk_body_update_pull_swing、display-frame reflex／pose 與 body transform 仍未實作／接線。 | 首先在目標 UCRT64 執行 Debug／Release build 與 math_test，確認本輪 mapping、separatePanels、hem-facing、ownership／cleanup regression；再作 Windows D3D11.1 runtime／ordinary 與 rise drag／release settling／裙身動態實機驗收。本輪沒有新 build/test/runtime 結果。通過後補齊 pull-swing／reflex／pose、body transform 與正式 renderer/material/shadow，再驗收完整互動；未驗證前不得標記 Stage 4 complete。|
@@ -309,15 +322,16 @@ flowchart TD
         W0["WinMain"] --> W1["silk_debug_initialize（debug only）"] --> W2["silk_win32_set_executable_directory"]
         W2 --> W3{"shader/、textures/ 有效？"}
         W3 -- "No" --> Z0["silk_app_shutdown"]
-        W3 -- "Yes" --> S0["silk_scene_build → silk_geometry_prepare_arch_offsets"]
-        S0 --> S1{"silk_jobs_init 成功？"}
-        S1 -- "Yes" --> S2["silk_geometry_build_body / silk_geometry_build_leg + silk_geometry_build_stocking_mesh → silk_jobs_wait barrier"]
-        S1 -- "No" --> S3["same geometry builders；caller-thread serial fallback"]
+        W3 -- "Yes" --> J0["silk_jobs_init：before scene construction"]
+        J0 --> S0["silk_scene_build_geometry → immutable profile / arch / course preparation"]
+        S0 --> S1{"worker pool available？"}
+        S1 -- "Yes" --> S2["left/right leg skin + hosiery side ranges → synchronous join"]
+        S1 -- "No" --> S3["same side builders；caller-thread fallback"]
         S2 --> S4["silk_geometry_build_rise_stitch_graph + initial joined normals"]
         S3 --> S4
         S4 --> S5["silk_geometry_build_pelvic_saddle_mesh → silk_geometry_build_briefs：modalBriefs"]
         S5 --> S6["silk_skirt_build_collision_hull → silk_geometry_build_skirt → silk_skirt_initialize"]
-        S6 --> S7["208-step calm pre-roll → silk_geometry_build_leg_colliders → pose rows / stock attributes"]
+        S6 --> S7["208-step calm pre-roll → bilateral leg colliders via disjoint side ranges"]
         S7 --> S8{"scene completeness gate passed？"}
         S8 -- "No" --> Z0
         S8 -- "Yes" --> W3a["silk_win32_create_window → silk_renderer_create_device（FL 11_1）"]
@@ -368,7 +382,7 @@ flowchart TD
     W5 --> F0
     I1 -. "next frame consumes state" .-> F2
     F11 --> Z0
-    Z0 --> Z1["silk_renderer_destroy"] --> Z2["silk_scene_destroy：stop / join jobs then free scene"] --> Z3["silk_debug_write_summary → silk_debug_shutdown"]
+    Z0 --> Z1["silk_renderer_destroy"] --> Z2["silk_jobs_shutdown：join workers"] --> Z3["silk_scene_destroy：free CPU scene owners"] --> Z4["silk_debug_write_summary → silk_debug_shutdown"]
 ```
 
 `silk_body_calculate_pose_travel` 是 scene 建置時的 pose-row／collider-travel 預計算，不是每 frame 重算；`silk_body_update_reflex_pose(display_dt)` 在 accumulator 前每 display frame 執行一次。`silk_body_update_pull_swing(step)` 對應 HTML `physics(step)` 開頭，必須每個 fixed substep 執行，即使沒有 active patch。每一 substep 保持 `dressHull.clear → stocking physics/collision → contact deposit → skirt step`；全部 substeps 完成後才 flush 一次 skirt render mesh。
@@ -444,3 +458,19 @@ The retained release patch has solver ownership but must not retain pointer owne
 The latest pre-follow-up Debug log reports skirt.render_flush avg 24.4366 ms (n=924), stocking.derived_data avg 12.8031 ms (n=506), skirt.fixed_step avg 6.9016 ms (n=4558), and stocking.fixed_step avg 3.7740 ms (n=2588). simulation.fixed_step_batch avg 44.3564 ms includes the nested solver scopes and must not be added to them. renderer.diagnostic_pass is a CPU scope around diagnostic submission/Present, not GPU time. These are baseline diagnostics, not a before/after result.
 
 Extend the existing conservative row-maximum rejection into render-vertex collision: definite misses skip exact angle interpolation, while potential candidates preserve the exact sampler and projection. Test fractional heights and angular positions before deposit, after deposit, and after clear. Do not yet change full-chart derived-data, normal accumulation, solver iteration/order, D3D context ownership, shader/material path, or GPU migration. Re-run UCRT64 Debug/Release and the same lift/release trajectory before adopting any performance claim.
+
+
+## 17. 2026-12-19 CPU jobs core and release-settling hit-test follow-up
+
+This update turns the CPU worker pool from a proposed optimization into a project execution pillar while retaining the existing CPU reference algorithms and dependency order.
+
+- `src/jobs.c`／`src/jobs.h`: bounded Windows worker pool, synchronous `parallel_for`, caller-thread participation, bounded queue fallback, callback failure aggregation, completion barrier and explicit shutdown. Pool initialization occurs before scene construction; shutdown joins workers before CPU scene owners are freed.
+- Scene construction: parallel left/right leg-skin and hosiery chart builders, then join before rise-stitch graph construction; bilateral radial colliders use independent side outputs.
+- Runtime: ordinary/rise stocking force-velocity snapshot passes, two chart-local derived-data staging ranges, skirt render-map construction, render-vertex flush interpolation, final panel-column correction and hem-facing vertex construction.
+- Serial boundaries remain explicit: shared-face correction, collision and canonical-copy operations; contact-field max reductions; skirt in-place Verlet and three-round PBD; shared-vertex normals, seam reductions, edge-shadow profile; every D3D11 immediate-context call.
+- `tests/jobs_test.c` and a separate `jobs_test.exe` target are added to `make test`; exact-coverage cases include both remainder 1 and remainder 2 for three partitions. The tests are source changes, not a recorded PASS.
+- WndProc now classifies each left-button down during settling. A nearest STOCKING or BLOCKED hit is consumed without orbit and without replacing the retained solver patch; only NONE starts background orbit. A fresh stocking patch is intentionally unavailable until the previous patch parks.
+
+User-reported pre-change state: Debug and Release both show correct stocking pull affecting the skirt solver, with noticeably improved frame pacing versus the earlier build. The remaining reported defect was a left-click on the hosiery region during roughly 2–3 seconds after rebound being treated as camera motion. The source correction addresses the identified picker bypass, but has not been built or hardware-tested here. The added CPU jobs may change performance, but no improvement is claimed until same-machine measurements are recorded.
+
+The existing compile/debug logs predate this update and were not edited. Local clone/build is unavailable in this tool environment; target MSYS2 UCRT64 Debug/Release build, `make test`, package/import audit and Windows D3D11.1 interaction remain mandatory acceptance steps.
