@@ -168,7 +168,7 @@ C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設�
 
 CPU 多執行緒不是臨時 optimization toggle，而是專案核心 execution pillar；其責任是執行可證明沒有資料相依的 CPU ranges。API 是 `silk_jobs_init`／`silk_jobs_parallel_for`／`silk_jobs_wait`／`silk_jobs_shutdown`，具體契約見 IMPLEMENT_DETAIL §2.4。
 
-- 一次同步 `parallel_for` 把連續元素切成 non-overlapping half-open ranges；呼叫 thread 亦參與。所有 range 完成後才返回，callback failure 仍須 join 全部工作，再向 caller 回報失敗。
+- 一次同步 `parallel_for` 把連續元素切成 non-overlapping half-open ranges；partition count 不超過 floor(N/minimum_grain)，確保每個 range 至少達 grain；呼叫 thread 亦參與。所有 range 完成後才返回，callback failure 仍須 join 全部工作，再向 caller 回報失敗。
 - Worker pool 採 bounded queue（128 entries）、最多 8 個 background workers；預設為 logical processors minus one，clamp 到 1–8。未初始化、worker 建立失敗、工作量小於 grain 或 enqueue 無法接受時，缺少的 range 由 caller thread 執行，不丟棄工作。
 - Main 在 scene construction 前初始化 pool；每個 callback context 與輸出 owner 活到同步 barrier；shutdown 只在停止 dispatch 後執行，並在 scene owners 釋放前 join。
 - 已接入：左右 leg／hosiery scene-side builders、雙腿 radial colliders、stocking ordinary／rise velocity snapshot pass、左右 stocking chart derived-data staging、skirt render-to-simulation mapping、render-vertex interpolation、panel final-column correction 與 hem-facing vertex construction。
