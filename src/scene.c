@@ -1,4 +1,5 @@
 #include "scene.h"
+#include "jobs.h"
 
 #include <math.h>
 #include <string.h>
@@ -6,6 +7,40 @@
 #define SILK_SCENE_SIDE_COUNT 2u
 #define SILK_SCENE_LEG_SKIN_INDEX_COUNT 102528u
 #define SILK_SCENE_VECTOR_WEIGHT_TOLERANCE 1.0e-4
+
+typedef struct SilkSceneSideBuildContext
+{
+	const SilkProfileSet *profiles;
+	const SilkArchOffsetLookup *arch_offsets;
+	const SilkTightsCourseMap *course_map;
+	SilkSceneGeometry *scene;
+} SilkSceneSideBuildContext;
+
+static int silk_scene_build_side_range(void *opaque, size_t begin, size_t end)
+{
+	static const int scene_sides[SILK_SCENE_SIDE_COUNT] = {-1, 1};
+	SilkSceneSideBuildContext *context = (SilkSceneSideBuildContext *)opaque;
+	size_t side_index;
+
+	if (context == NULL || context->profiles == NULL ||
+		context->arch_offsets == NULL || context->course_map == NULL ||
+		context->scene == NULL || end > SILK_SCENE_SIDE_COUNT || begin > end)
+		return 0;
+
+	for (side_index = begin; side_index < end; ++side_index)
+	{
+		const int side = scene_sides[side_index];
+		if (!silk_geometry_build_leg_skin_mesh(
+				context->profiles, context->arch_offsets, side,
+				&context->scene->leg_skin[side_index]) ||
+			!silk_geometry_build_stocking_mesh(
+				context->profiles, context->arch_offsets, context->course_map, side,
+				&context->scene->stockings[side_index]))
+			return 0;
+	}
+
+	return 1;
+}
 
 static int silk_scene_is_finite_float(float value)
 {
@@ -748,8 +783,7 @@ void silk_scene_destroy_geometry(SilkSceneGeometry *scene)
 int silk_scene_build_geometry(SilkSceneGeometry *result)
 {
 	SilkSceneGeometry temporary = {0};
-	static const int scene_sides[SILK_SCENE_SIDE_COUNT] = {-1, 1};
-	size_t side_index;
+	SilkSceneSideBuildContext side_build_context;
 
 	if (result == NULL || !silk_scene_geometry_is_empty(result))
 		return 0;
@@ -762,24 +796,15 @@ int silk_scene_build_geometry(SilkSceneGeometry *result)
 			&temporary.profiles, &temporary.torso))
 		goto failure;
 
-	/* First build independent side charts and their source-mapped hosiery. */
-	for (side_index = 0u; side_index < SILK_SCENE_SIDE_COUNT; ++side_index)
-	{
-		const int side = scene_sides[side_index];
-
-		if (!silk_geometry_build_leg_skin_mesh(
-				&temporary.profiles,
-				&temporary.arch_offsets,
-				side,
-				&temporary.leg_skin[side_index]) ||
-			!silk_geometry_build_stocking_mesh(
-				&temporary.profiles,
-				&temporary.arch_offsets,
-				&temporary.tights_course_map,
-				side,
-				&temporary.stockings[side_index]))
-			goto failure;
-	}
+	/* Each side owns disjoint skin/hosiery outputs; join before rise stitching. */
+	side_build_context.profiles = &temporary.profiles;
+	side_build_context.arch_offsets = &temporary.arch_offsets;
+	side_build_context.course_map = &temporary.tights_course_map;
+	side_build_context.scene = &temporary;
+	if (!silk_jobs_parallel_for(
+			SILK_SCENE_SIDE_COUNT, 1u, silk_scene_build_side_range,
+			&side_build_context))
+		goto failure;
 
 	/* The canonical rise graph is built only after both charts are complete. */
 	if (!silk_geometry_build_rise_stitch_graph(
