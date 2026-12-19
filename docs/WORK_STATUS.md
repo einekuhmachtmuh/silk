@@ -52,13 +52,13 @@
 
 ## 2026-12-19 最新工作狀態
 
-- **最後人工 UCRT64 build baseline（本輪新 source／tests 修改以前）：**Debug／Release 均成功，math_test 各通過 2,818,258 assertions；35,719／35,719 skirt samples hit、0 misses，70-ray bucket／exhaustive cross-check 通過，minimum clearance 0.00567703593、maximum penetration 0、maximum hull underestimate 0。該 log 反映較早的人工 build，不涵蓋本輪新增 contact producer 與 collision regression fixtures。
-- **最後人工 Debug runtime baseline（本輪修改以前）：**Feature Level 11_1、306 frames、正常 shutdown；app.message_pump mean 1.0484 ms、renderer.static_geometry mean 15.7405 ms，均為局部 CPU timing scope，不是 GPU time／完整 frame time／FPS。
-- **實機互動：**依使用者先前回報，Debug／Release 左鍵 hosiery hand cursor／release restore，以及非 hosiery move cursor／background pan 均 PASS；未由本輪 assistant 重做。
-- **Current-state／CPU slice：**rest/current arrays 分離、picker 讀 current arrays。CPU step 含 ordinary／rise spring-coupling、one-sided rest-normal、own／peer radial projection、ordinary five-sample face correction、collision velocity reconciliation、ordinary U seam、rise canonical-copy exact fan-out、release park；本輪再加入 borrowed skirt contact hull，於碰撞與 copy 修正後對 y>2.54 nodes deposit，且在 release park 前完成。對應 tests 已更新，尚未 build／run。
-- **仍待完成：**本輪新增 radial／face fixtures 尚待 UCRT64 執行；ordinary／rise strain、current normals／normal seams／joined rise normals、bounds、pose/reflex、main accumulator／fixed-step hookup、Win32 release lifecycle、skirt solver same-substep call、dynamic stocking／skirt renderer 與 flush。不可將 input cursor／pan PASS 當成 cloth deformation PASS。
-- **下一步：**先在目標 UCRT64 執行 Debug／Release build／math_test 並處理新 fixtures 的結果，再實作 strain／current normals／seams／bounds；其後才接 main loop 的 clear → stocking solver/contact deposit → skirt solver → post-substep flush。
-
+- **最新人工 UCRT64 build baseline：**`tests/compile.log` 的 Debug／Release `math_test` 各通過 2,821,477 assertions；35,719／35,719 skirt samples hit、0 misses，70-ray bucket／exhaustive cross-check 通過，minimum clearance 0.00567703593、maximum penetration 0、maximum hull underestimate 0。這份 log 來自 commit `4ac71a8`，早於後續 derived-data production commits 與本輪 derived-data tests，不能代表目前 HEAD。
+- **最新人工 Debug runtime baseline：**`tests/debug.log` 記錄 Feature Level 11_1、345 frames、正常 shutdown；`app.message_pump` mean 1.2060 ms、`renderer.static_geometry` mean 15.6862 ms，均為局部 CPU timing scope，不是 GPU time／完整 frame time／FPS。這份 log 同樣早於 derived-data source。
+- **Source implementation：**rest/current arrays 分離、current-state picker、ordinary／rise CPU fixed-step solver、own／peer radial projection、face correction、rise canonical-copy exact fan-out、release settling／park、stocking-to-skirt contact producer，以及 `silk_stocking_update_derived_data`（ordinary／rise strain、current normals／seams、joined rise normals、current bounds）均已有 source。`rest_bounds_center/rest_bounds_radius` 保存 immutable rest bounds；release park 會同步恢復。
+- **Regression source：**collision regression 及 derived-data ordinary／rise、bounds containment、normal／stretch seam propagation、failure atomicity、release bounds restore tests 均在 `tests/math_test.c`；derived-data 新 assertions 尚未在目標 UCRT64 執行。
+- **Runtime 尚未接線：**main accumulator、每 substep contact clear → stocking solver/deposit → skirt solver、post-substep derived-data call、pose/reflex、Win32 release settling lifecycle、dynamic stocking/skirt renderer upload、skirt render flush 均未完成；renderer 仍畫 immutable rest meshes，沒有 visible hosiery deformation。
+- **實機互動：**Debug／Release hosiery hand cursor／release restore 及非 hosiery move cursor／background pan PASS 是使用者先前回報，未由本輪重新測試，亦非 cloth deformation 驗收。
+- **下一步：**先在目標 MSYS2 UCRT64 執行 Debug／Release build 與 `math_test`，依新 regression 的實際結果修正；其後才接 main fixed-step transaction 與 post-substep derived data。人工 logs 不由助理改寫。
 ## 2026-12-19 本輪 CPU integration slice
 
 - 本輪開始 HEAD：afbe17f739636cd4d389103c0361da304ea3a5b1；程式碼／regression source commits：ad378e40、f7ec6401、5646f0df、f78d6f8d、c21b6a78、af0d038c、a042aaa2（均在 native-d3d11-dev）。
