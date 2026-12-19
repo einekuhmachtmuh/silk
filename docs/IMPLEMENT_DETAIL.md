@@ -483,7 +483,11 @@ x 必須先 clamp 到 profile domain；不 extrapolate。h_i≤0、非 finite la
 
 ### 4.3 `silk_stocking_build_rise_patch`
 
-以 hit triangle 最大 barycentric vertex 對應 stitch representative，沿 rise adjacency 做 BFS；距離支撐、height limit、seen queue、跨 legs owner、copies、neighbor references 依 SILK_REF §14.7.3。Rise patch 不是單一 leg UV rectangle。每次 particle update 後將同一 stitch 代表點的 position 寫入全部 copies。
+**已建立 topology-only builder（尚未接 app）：**`src/stocking.h`／`src/stocking.c` 提供 `silk_stocking_build_rise_patch` 與 `silk_stocking_destroy_rise_patch`。輸入 canonical `SilkRiseStitchGraph`、依序為 side=-1／side=+1 的兩張 `SilkStockingMesh`、及 static rest-chart `SilkRendererPick`。Builder 驗證 pick surface／side、triangle indices、barycentric sum／range、UV／position interpolation 與 rise ID；dominant barycentric vertex 採 source 的 first-maximum tie rule 作 anchor。它從 anchor rise ID 開始，依第一個 stitch copy 讀取代表位置，以 `sqrt(((x-cx)/.68)^2+((y-cy)/.73)^2+((z-cz)/.68)^2)` 決定 traversal；距離 `d>=1` 時不加 node 且不繼續展開。對 `d<1` 的 stitch，先依 adjacency enqueue，再依 source 順序排除 `y>=tightsTop-.012` 的 node；本 branch source 常數為 `tightsTop=4.015`，故納入條件為 `y<4.003`，但被高度排除的 stitch 仍可連通其下方 adjacency。納入的 node 保存 representative chart／vertex／row／rest normal、`(1-d)^2.35` weight、`(1-d)^1.35` load weight、zero displacement／velocity、全部 canonical chart copies，以及只指向 patch-local node 的 neighbor indices。Patch 同時保存 anchor chart／xyz-component offset 與左右 chart bitmask；三組 arrays 由 patch 擁有，建置失敗不改寫 destination，destroy 可重複呼叫。
+
+Regression source 在 `tests/math_test.c` 以實際 scene graph 尋找一個 y 位於範圍內且同時有左右 chart copies 的 joined stitch，驗證 anchor、跨 chart mask／copy identity、代表 normal、row、weights、zero dynamics、local adjacency、height cutoff、invalid barycentric input、occupied destination 與 idempotent destroy。這是 source-level regression；目前尚未在 UCRT64 編譯／執行。
+
+**刻意保留的後續界線：**目前 pick 與圖表都使用 rest positions；builder 只建立 topology 與 copy descriptors，尚未把代表 position 寫回各 chart copy，也沒有 deformed-position picking、drag plane／target、dynamic normal update、solver 或 Win32/app call site。所有 copies 的 position／normal 同步屬於後續 particle update／solver transaction，不能把 topology 建立誤認為已完成動態 rise simulation。
 
 ### 4.4 `silk_stocking_begin_drag`
 
