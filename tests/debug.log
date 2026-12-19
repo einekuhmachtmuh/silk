@@ -1,28 +1,25 @@
-[     0.000 ms][thread=10796] debug output: inherited stderr redirect detected; skipping console attach to preserve it.
-[30303636.849 ms][thread=10796] debug output: preserving the inherited stderr redirection; fallback tests/debug.log is not opened.
-[30307153.071 ms][thread=10796] CPU scene geometry built and validated; renderer will upload the immutable rest meshes.
-[30307204.390 ms][thread=10796] D3D11 threading caps: DriverConcurrentCreates=1 DriverCommandLists=0; immediate context remains renderer-thread owned.
-[30307204.456 ms][thread=10796] D3D device ready: Feature Level 11_1, R8G8B8A8_UNORM render target support=0x33fef3f3.
-[30307209.094 ms][thread=10796] shader CSO resolved path: E:\coding\D3D\silk\dist\shader\solid_vs.cso
-[30307209.271 ms][thread=10796] shader CSO resolved path: E:\coding\D3D\silk\dist\shader\solid_ps.cso
-[30307212.220 ms][thread=10796] Loaded build-time solid diagnostic VS/PS CSOs and created static opaque geometry pipeline. This is not the final HTML material renderer.
-[30307236.505 ms][thread=10796] Uploaded 11 immutable CPU rest meshes into the solid diagnostic renderer.
-[30308186.628 ms][thread=10796] left pointer blocked by nearest static surface=9 triangle=11694 distance=6.71696615.
-[30309073.046 ms][thread=10796] stocking leg patch selected: side=1 nodes=2828 neighbors=11070; drag target is active; dynamic solver is not connected.
-[30309596.381 ms][thread=10796] stocking drag input ended: raw_delta=0.6053 tension=0.6593682 target=(0.5720001,-0.19438,0.3629829); solver not connected.
-[30310257.972 ms][thread=10796] stocking leg patch selected: side=1 nodes=3115 neighbors=12204; drag target is active; dynamic solver is not connected.
-[30310712.974 ms][thread=10796] stocking drag input ended: raw_delta=0.7941481 tension=0.8650851 target=(0.7744,-0.1718311,0.4177392); solver not connected.
-[30311688.014 ms][thread=10796] stocking leg patch selected: side=1 nodes=2883 neighbors=11288; drag target is active; dynamic solver is not connected.
-[30312113.646 ms][thread=10796] stocking drag input ended: raw_delta=0.9729175 tension=1.059823 target=(0.9050568,-0.1494428,0.4175153); solver not connected.
-[30313102.893 ms][thread=10796] window close requested; leaving HWND alive until renderer cleanup.
-[30313103.032 ms][thread=10796] main loop observed shutdown request.
-[30313103.094 ms][thread=10796] shutdown: renderer cleanup begin.
-[30313115.226 ms][thread=10796] shutdown: renderer cleanup complete.
-[30313115.303 ms][thread=10796] shutdown: CPU scene cleanup begin.
-[30313118.255 ms][thread=10796] shutdown: CPU scene cleanup complete.
-[30313126.234 ms][thread=10796] window destroyed; posting WM_QUIT.
-[30313143.150 ms][thread=10796] shutdown: writing diagnostic summary.
-[30313143.529 ms][thread=10796] shutdown summary: frames=345, cpu_metrics=2
-[30313143.632 ms][thread=10796] [PERF][CPU] app.message_pump n=346 avg=1.2060 ms min=0.0019 ms max=123.9583 ms total=417.2827 ms
-[30313143.742 ms][thread=10796] [PERF][CPU] renderer.static_geometry n=345 avg=15.6862 ms min=0.1857 ms max=16.9489 ms total=5411.7318 ms
-[30313143.843 ms][thread=10796] ----- debug session ended -----
+[     0.000 ms][thread=14160] debug output: inherited stderr redirect detected; skipping console attach to preserve it.
+[34207167.993 ms][thread=14160] debug output: preserving the inherited stderr redirection; fallback tests/debug.log is not opened.
+[34210649.610 ms][thread=14160] CPU scene geometry built and validated; renderer will upload the immutable rest meshes.
+[34210704.390 ms][thread=14160] D3D11 threading caps: DriverConcurrentCreates=1 DriverCommandLists=0; immediate context remains renderer-thread owned.
+[34210704.459 ms][thread=14160] D3D device ready: Feature Level 11_1, R8G8B8A8_UNORM render target support=0x33fef3f3.
+[34210715.888 ms][thread=14160] shader CSO resolved path: E:\coding\D3D\silk\dist\shader\solid_vs.cso
+[34210716.089 ms][thread=14160] shader CSO resolved path: E:\coding\D3D\silk\dist\shader\solid_ps.cso
+[34210719.231 ms][thread=14160] Loaded build-time solid diagnostic VS/PS CSOs and created static opaque geometry pipeline. This is not the final HTML material renderer.
+[34210743.856 ms][thread=14160] Uploaded 11 immutable CPU rest meshes into the solid diagnostic renderer.
+[34211885.840 ms][thread=14160] left pointer blocked by nearest static surface=9 triangle=132 distance=6.57373619.
+[34215753.591 ms][thread=14160] stocking leg patch selected: side=1 nodes=2939 neighbors=11508; drag target is active; dynamic solver is not connected.
+[34216211.220 ms][thread=14160] stocking drag input ended: raw_delta=1.856179 tension=2.021982 target=(0.9047019,-0.1526984,-0.4171062); solver not connected.
+[34216868.249 ms][thread=14160] left pointer blocked by nearest static surface=9 triangle=25599 distance=6.21696663.
+[34218239.497 ms][thread=14160] window close requested; leaving HWND alive until renderer cleanup.
+[34218239.628 ms][thread=14160] main loop observed shutdown request.
+[34218239.689 ms][thread=14160] shutdown: renderer cleanup begin.
+[34218252.398 ms][thread=14160] shutdown: renderer cleanup complete.
+[34218252.468 ms][thread=14160] shutdown: CPU scene cleanup begin.
+[34218255.189 ms][thread=14160] shutdown: CPU scene cleanup complete.
+[34218265.330 ms][thread=14160] window destroyed; posting WM_QUIT.
+[34218273.055 ms][thread=14160] shutdown: writing diagnostic summary.
+[34218273.580 ms][thread=14160] shutdown summary: frames=444, cpu_metrics=2
+[34218273.627 ms][thread=14160] [PERF][CPU] app.message_pump n=445 avg=0.7955 ms min=0.0015 ms max=95.8845 ms total=353.9795 ms
+[34218273.671 ms][thread=14160] [PERF][CPU] renderer.static_geometry n=444 avg=15.9912 ms min=0.1863 ms max=16.9041 ms total=7100.0754 ms
+[34218273.694 ms][thread=14160] ----- debug session ended -----
