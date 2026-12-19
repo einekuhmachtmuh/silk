@@ -3923,6 +3923,9 @@ static int silk_test_geometry_leg_colliders(void)
 	SilkLegColliderBroadphase broadphase;
 	SilkLegColliderBroadphase broadphase_sentinel = {81.0f, 82.0f, 83.0f};
 	SilkLegColliderBroadphase invalid_broadphase;
+	SilkCurveView leg_curve;
+	SilkLegPoseTravel pose_travel;
+	SilkLegPoseTravel invalid_pose_travel;
 	SilkLegColliderRow *right_rows;
 	size_t side_index;
 	size_t row_index;
@@ -3942,6 +3945,7 @@ static int silk_test_geometry_leg_colliders(void)
 
 	SILK_TEST_CHECK(silk_profile_initialize(&profiles));
 	SILK_TEST_CHECK(silk_geometry_prepare_arch_offsets(&profiles, &arch_offsets));
+	SILK_TEST_CHECK(silk_profile_get_leg_curve(&profiles, &leg_curve));
 	SILK_TEST_CHECK(silk_geometry_build_leg_colliders(
 		&profiles, &arch_offsets, &colliders));
 	SILK_TEST_CHECK(colliders.initialized == 1);
@@ -3970,10 +3974,44 @@ static int silk_test_geometry_leg_colliders(void)
 				(double)row_index * SILK_GEOMETRY_TORSO_HEIGHT /
 				(double)SILK_GEOMETRY_LEG_COLLIDER_ROW_INTERVALS;
 			SilkLegCenter expected_center;
+			double expected_pose_weight;
+			double expected_pose_available;
+			double expected_pose_x;
+			double expected_pose_z;
+			float half_width;
 			float row_y = (float)source_y;
 
 			SILK_TEST_CHECK(silk_geometry_sample_leg_center(
 				&profiles, row_y, side, &expected_center));
+			SILK_TEST_CHECK(silk_geometry_sample_curve(
+				&leg_curve, row_y, SILK_LEG_PROFILE_HALF_WIDTH, &half_width));
+			SILK_TEST_CHECK(silk_geometry_sample_leg_pose_travel(
+				&profiles, row_y, side, &pose_travel));
+			expected_pose_weight = pow(
+				silk_test_geometry_tights_smooth(0.38, 1.61, source_y), 1.18) *
+				(1.0 - silk_test_geometry_tights_smooth(1.66, 3.00, source_y));
+			expected_pose_available = fmax(
+				0.0, fabs((double)expected_center.x) - (double)half_width - 0.023);
+			expected_pose_x = fmin(expected_pose_weight * 0.162,
+				expected_pose_available) * (double)(-side);
+			expected_pose_z = expected_pose_weight * 0.055;
+			SILK_TEST_CHECK(silk_test_near(
+				row->pose_travel_x, (float)expected_pose_x, 1.0e-7f));
+			SILK_TEST_CHECK(silk_test_near(
+				row->pose_travel_z, (float)expected_pose_z, 1.0e-7f));
+			{
+				double public_weight = pow(
+					silk_test_geometry_tights_smooth(0.38, 1.61, (double)row_y), 1.18) *
+					(1.0 - silk_test_geometry_tights_smooth(1.66, 3.00, (double)row_y));
+				double public_available = fmax(
+					0.0, fabs((double)expected_center.x) - (double)half_width - 0.023);
+				SILK_TEST_CHECK(silk_test_near(
+					pose_travel.x,
+					(float)(fmin(public_weight * 0.162, public_available) *
+						(double)(-side)), 2.0e-7f));
+				SILK_TEST_CHECK(silk_test_near(
+					pose_travel.z, (float)(public_weight * 0.055), 2.0e-7f));
+			}
 			SILK_TEST_CHECK(silk_test_near(
 				row->center_x, expected_center.x, 1.0e-6f));
 			SILK_TEST_CHECK(silk_test_near(
@@ -4183,6 +4221,21 @@ static int silk_test_geometry_leg_colliders(void)
 		SILK_TEST_CHECK(right_rows[120u].center_x == previous_x);
 		SILK_TEST_CHECK(right_rows[120u].center_z == previous_z);
 	}
+
+	/* Invalid pose-travel queries leave caller output untouched. */
+	invalid_pose_travel.x = 71.0f;
+	invalid_pose_travel.z = 72.0f;
+	pose_travel = invalid_pose_travel;
+	SILK_TEST_CHECK(!silk_geometry_sample_leg_pose_travel(
+		&profiles, NAN, 1, &pose_travel));
+	SILK_TEST_CHECK(pose_travel.x == invalid_pose_travel.x &&
+		pose_travel.z == invalid_pose_travel.z);
+	SILK_TEST_CHECK(!silk_geometry_sample_leg_pose_travel(
+		&profiles, 1.0f, 0, &pose_travel));
+	SILK_TEST_CHECK(pose_travel.x == invalid_pose_travel.x &&
+		pose_travel.z == invalid_pose_travel.z);
+	SILK_TEST_CHECK(!silk_geometry_sample_leg_pose_travel(
+		&profiles, 1.0f, 1, NULL));
 
 	/* Invalid queries leave caller output untouched. */
 	invalid_broadphase = broadphase_sentinel;
