@@ -56,3 +56,10 @@
 ## 本次工作恢復點
 
 - 2026-12-19：裙腰 diagnostic source 為 `634ba47a473cabf43d83f561546dcd76978f3b3c`；本輪修正 format-string build blocker（`05b771d8a03bc5a2f8e0b2a6390c95a3cb031835`），並完成 app-owned ordinary／rise patch selection lifecycle（`6d120c5930991d2ab477f045ed98db160c647c05`、`c46d5b35d836b4706267cf1e194ab59d65b10256`、`5ee1ea9e216a33ef9a42a1936a627936797f60ae`）。已同步 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF。**本輪沒有目標 UCRT64 build／test，未更新 compile.log、debug.log 或 screenshots。**本次另修復 `silk_test_stocking_rise_patch()` 第 4384 行被截斷的 `SILK_TEST_CHECK`、測試函式回傳與結尾；該錯誤與較早的第 5418 行 format-string 修正是不同問題。此修正仍待目標 UCRT64 build/test。下一步在目標主機先執行 `./scripts/build.sh debug` 與 `./scripts/build.sh release`，確認兩處語法及新 Win32 lifecycle，再讀取 35,719-point skirt diagnostic／70-ray cross-check；若無法通過，先修正 build/test regression，不改 production geometry。
+## 2026-12-19 最新工作狀態
+
+- 最新已提交人工 tests/compile.log：UCRT64 Debug／Release build 均成功，math_test 各 2,805,270 assertions；35,719/35,719 skirt upper-band samples 命中 underlay、0 misses，70-ray bucket／exhaustive reference check 通過。但 minimum clearance -0.000273275128、maximum hull underestimate 0.00264084316，定位於 row 33／column 235、skirt triangle 38486、stocking_right triangle 33025。
+- 最新 tests/debug.log：D3D11 Feature Level 11_1、1,379 frames、正常 shutdown；renderer.static_geometry mean 16.1607 ms 是局部 CPU scope，不是 GPU／完整 frame time。repository 兩張 Debug／Release 圖已檢視，裙面上緣仍有相同兩處黑縫。
+- 本輪修改 src/skirt.h／src/skirt.c，加入 SILK_SKIRT_HULL_NATIVE_WAIST_MARGIN=0.006，僅乘 waistFit(y) 額外加入 native hull padding；HTML 原始 padding 公式不變。tests/math_test.c 新增 zero-miss、minimum-clearance ≥ -1e-5、maximum-hull-underestimate ≤ 1e-5 的 regression gates。
+- 新 margin 會傳遞影響 hanging support、fittedPleat、outer skirt rest mesh、simulation rest positions、render mapping、waistband／hem-facing；相關 owner／API／ABI 未改，camera、renderer state、build graph、shader 未改。以上新 source/test 尚未由目標 UCRT64 執行；不要引用現有 compile.log 宣稱修正已通過。
+- 下一步：在目標 UCRT64 執行 ./scripts/build.sh debug、./scripts/build.sh release，確認新的 clearance gates 與既有 70-ray cross-check；若通過，再用相同構圖擷取修正後的 Debug／Release 實機圖。Stage 3A 仍未完成；Stage 3B 仍只有 static patch selection lifecycle，沒有 deformed picking／drag solver。
