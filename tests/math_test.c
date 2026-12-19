@@ -4177,23 +4177,10 @@ static int silk_test_ray_triangle_intersection(
 	double *distance,
 	int *intersects)
 {
-	const double edge1[3] = {
-		(double)b->x - (double)a->x,
-		(double)b->y - (double)a->y,
-		(double)b->z - (double)a->z
-	};
-	const double edge2[3] = {
-		(double)c->x - (double)a->x,
-		(double)c->y - (double)a->y,
-		(double)c->z - (double)a->z
-	};
-	const double p[3] = {
-		direction[1] * edge2[2] - direction[2] * edge2[1],
-		direction[2] * edge2[0] - direction[0] * edge2[2],
-		direction[0] * edge2[1] - direction[1] * edge2[0]
-	};
-	const double determinant =
-		edge1[0] * p[0] + edge1[1] * p[1] + edge1[2] * p[2];
+	double edge1[3];
+	double edge2[3];
+	double p[3];
+	double determinant;
 	double inverse_determinant;
 	double translated[3];
 	double u;
@@ -4206,6 +4193,17 @@ static int silk_test_ray_triangle_intersection(
 		return 0;
 
 	*intersects = 0;
+	edge1[0] = (double)b->x - (double)a->x;
+	edge1[1] = (double)b->y - (double)a->y;
+	edge1[2] = (double)b->z - (double)a->z;
+	edge2[0] = (double)c->x - (double)a->x;
+	edge2[1] = (double)c->y - (double)a->y;
+	edge2[2] = (double)c->z - (double)a->z;
+	p[0] = direction[1] * edge2[2] - direction[2] * edge2[1];
+	p[1] = direction[2] * edge2[0] - direction[0] * edge2[2];
+	p[2] = direction[0] * edge2[1] - direction[1] * edge2[0];
+	determinant = edge1[0] * p[0] + edge1[1] * p[1] + edge1[2] * p[2];
+
 	if (!isfinite(determinant))
 		return 0;
 	if (fabs(determinant) <= 1.0e-12)
@@ -4307,33 +4305,18 @@ static int silk_test_sample_skirt_triangle_clearance(
 	double fraction,
 	SilkTestSkirtTriangleClearance *measurement)
 {
-	const SilkVec3 *surface_positions[3] = {
-		scene->briefs.positions,
-		scene->stockings[0].rest_positions,
-		scene->stockings[1].rest_positions
-	};
-	const uint32_t *surface_indices[3] = {
-		scene->briefs.indices,
-		scene->stockings[0].indices,
-		scene->stockings[1].indices
-	};
-	const size_t surface_index_counts[3] = {
-		scene->briefs.index_count,
-		scene->stockings[0].index_count,
-		scene->stockings[1].index_count
-	};
-	const double center_z = scene->skirt_hull.center_z;
-	const SilkVec3 point = {
-		(float)((double)from->x + ((double)to->x - (double)from->x) * fraction),
-		(float)((double)from->y + ((double)to->y - (double)from->y) * fraction),
-		(float)((double)from->z + ((double)to->z - (double)from->z) * fraction)
-	};
-	const double relative_z = (double)point.z - center_z;
-	const double radial = hypot((double)point.x, relative_z);
-	const double origin[3] = {0.0, (double)point.y, center_z};
+	const SilkVec3 *surface_positions[3];
+	const uint32_t *surface_indices[3];
+	size_t surface_index_counts[3];
+	SilkVec3 point;
+	double center_z;
+	double relative_z;
+	double radial;
+	double origin[3];
 	double direction[3];
 	double exact_support = 0.0;
 	double hull_support;
+	float hull_support_sample;
 	double clearance;
 	double hull_underestimate;
 	size_t exact_triangle = SIZE_MAX;
@@ -4341,9 +4324,31 @@ static int silk_test_sample_skirt_triangle_clearance(
 	int exact_mesh = -1;
 
 	if (scene == NULL || from == NULL || to == NULL || measurement == NULL ||
-		!isfinite(radial) || radial <= 1.0e-12)
+		!isfinite(fraction) || fraction < 0.0 || fraction > 1.0)
 		return 0;
 
+	surface_positions[0] = scene->briefs.positions;
+	surface_positions[1] = scene->stockings[0].rest_positions;
+	surface_positions[2] = scene->stockings[1].rest_positions;
+	surface_indices[0] = scene->briefs.indices;
+	surface_indices[1] = scene->stockings[0].indices;
+	surface_indices[2] = scene->stockings[1].indices;
+	surface_index_counts[0] = scene->briefs.index_count;
+	surface_index_counts[1] = scene->stockings[0].index_count;
+	surface_index_counts[2] = scene->stockings[1].index_count;
+
+	point.x = (float)((double)from->x + ((double)to->x - (double)from->x) * fraction);
+	point.y = (float)((double)from->y + ((double)to->y - (double)from->y) * fraction);
+	point.z = (float)((double)from->z + ((double)to->z - (double)from->z) * fraction);
+	center_z = scene->skirt_hull.center_z;
+	relative_z = (double)point.z - center_z;
+	radial = hypot((double)point.x, relative_z);
+	if (!isfinite(radial) || radial <= 1.0e-12)
+		return 0;
+
+	origin[0] = 0.0;
+	origin[1] = (double)point.y;
+	origin[2] = center_z;
 	direction[0] = (double)point.x / radial;
 	direction[1] = 0.0;
 	direction[2] = relative_z / radial;
@@ -4369,8 +4374,9 @@ static int silk_test_sample_skirt_triangle_clearance(
 
 	if (!silk_skirt_sample_collision_hull(
 			&scene->skirt_hull,
-			point.x, point.y, point.z, 0, (float *)&hull_support))
+			point.x, point.y, point.z, 0, &hull_support_sample))
 		return 0;
+	hull_support = (double)hull_support_sample;
 
 	++measurement->sample_count;
 	if (exact_triangle == SIZE_MAX)
