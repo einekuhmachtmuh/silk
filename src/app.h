@@ -52,6 +52,7 @@ typedef struct SilkApp
 	SilkLeftButtonState left_button_state;
 	SilkCameraGesture camera_gesture;
 	SilkStockingInteraction stocking_interaction;
+	int stocking_render_upload_pending;
 	int pointer_x;
 	int pointer_y;
 	SilkSceneGeometry scene;
