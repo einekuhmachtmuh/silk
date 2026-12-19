@@ -4166,6 +4166,102 @@ static const char *silk_test_skirt_surface_name(int mesh)
 	}
 }
 
+static double silk_test_cross_2d(double ax, double az, double bx, double bz)
+{
+	return ax * bz - az * bx;
+}
+
+/*
+ * A horizontal triangle is coplanar with the radial ray plane. The 3D
+ * Moller-Trumbore determinant is zero, so intersect the projected x/z
+ * triangle edges and return the farthest non-negative ray parameter.
+ */
+static int silk_test_ray_horizontal_triangle(
+	const double origin[3],
+	const double direction[3],
+	const SilkVec3 *a,
+	const SilkVec3 *b,
+	const SilkVec3 *c,
+	double *distance,
+	int *intersects)
+{
+	const SilkVec3 *vertices[3] = {a, b, c};
+	const double direction_length_squared =
+		direction[0] * direction[0] + direction[2] * direction[2];
+	double maximum = 0.0;
+	int found = 0;
+	size_t edge;
+
+	if (direction_length_squared <= 1.0e-24 ||
+		!isfinite(direction_length_squared))
+		return 0;
+
+	for (edge = 0u; edge < 3u; ++edge)
+	{
+		const SilkVec3 *from = vertices[edge];
+		const SilkVec3 *to = vertices[edge == 2u ? 0u : edge + 1u];
+		const double edge_x = (double)to->x - (double)from->x;
+		const double edge_z = (double)to->z - (double)from->z;
+		const double offset_x = (double)from->x - origin[0];
+		const double offset_z = (double)from->z - origin[2];
+		const double denominator = silk_test_cross_2d(
+			direction[0], direction[2], edge_x, edge_z);
+
+		if (fabs(denominator) > 1.0e-12)
+		{
+			const double ray_t = silk_test_cross_2d(
+				offset_x, offset_z, edge_x, edge_z) / denominator;
+			const double edge_t = silk_test_cross_2d(
+				offset_x, offset_z, direction[0], direction[2]) / denominator;
+
+			if (!isfinite(ray_t) || !isfinite(edge_t))
+				return 0;
+			if (ray_t >= -1.0e-8 &&
+				edge_t >= -1.0e-9 && edge_t <= 1.0 + 1.0e-9)
+			{
+				const double candidate = fmax(0.0, ray_t);
+				if (!found || candidate > maximum)
+					maximum = candidate;
+				found = 1;
+			}
+		}
+		else if (fabs(silk_test_cross_2d(
+				offset_x, offset_z, direction[0], direction[2])) <= 1.0e-9)
+		{
+			const double to_x = (double)to->x - origin[0];
+			const double to_z = (double)to->z - origin[2];
+			const double first_t =
+				(offset_x * direction[0] + offset_z * direction[2]) /
+				direction_length_squared;
+			const double last_t =
+				(to_x * direction[0] + to_z * direction[2]) /
+				direction_length_squared;
+
+			if (!isfinite(first_t) || !isfinite(last_t))
+				return 0;
+			if (first_t >= -1.0e-8)
+			{
+				const double candidate = fmax(0.0, first_t);
+				if (!found || candidate > maximum)
+					maximum = candidate;
+				found = 1;
+			}
+			if (last_t >= -1.0e-8)
+			{
+				const double candidate = fmax(0.0, last_t);
+				if (!found || candidate > maximum)
+					maximum = candidate;
+				found = 1;
+			}
+		}
+	}
+
+	*intersects = found;
+	if (found)
+		*distance = maximum;
+	return 1;
+}
+
 /*
  * Independent Moller-Trumbore query against the original indexed triangles.
  * The ray is horizontal and starts at the skirt hull's radial center.
@@ -4209,7 +4305,15 @@ static int silk_test_ray_triangle_intersection(
 	if (!isfinite(determinant))
 		return 0;
 	if (fabs(determinant) <= 1.0e-12)
+	{
+		if (a->y == b->y && a->y == c->y &&
+			fabs(origin[1] - (double)a->y) <= 1.0e-7)
+		{
+			return silk_test_ray_horizontal_triangle(
+				origin, direction, a, b, c, distance, intersects);
+		}
 		return 1;
+	}
 
 	inverse_determinant = 1.0 / determinant;
 	translated[0] = origin[0] - (double)a->x;
@@ -4486,6 +4590,9 @@ static int silk_test_triangle_ray_reference(void)
 	const SilkVec3 a = {-1.0f, -1.0f, 2.0f};
 	const SilkVec3 b = {1.0f, -1.0f, 2.0f};
 	const SilkVec3 c = {0.0f, 1.0f, 2.0f};
+	const SilkVec3 horizontal_a = {-1.0f, 0.0f, 2.0f};
+	const SilkVec3 horizontal_b = {1.0f, 0.0f, 2.0f};
+	const SilkVec3 horizontal_c = {0.0f, 0.0f, 3.0f};
 	const double origin[3] = {0.0, 0.0, 0.0};
 	const double direction[3] = {0.0, 0.0, 1.0};
 	const double outside_origin[3] = {3.0, 0.0, 0.0};
@@ -4505,6 +4612,12 @@ static int silk_test_triangle_ray_reference(void)
 	SILK_TEST_CHECK(silk_test_ray_triangle_intersection(
 		origin, parallel_direction, &a, &b, &c, &distance, &intersects));
 	SILK_TEST_CHECK(intersects == 0);
+
+	SILK_TEST_CHECK(silk_test_ray_triangle_intersection(
+		origin, direction, &horizontal_a, &horizontal_b, &horizontal_c,
+		&distance, &intersects));
+	SILK_TEST_CHECK(intersects == 1);
+	SILK_TEST_CHECK(fabs(distance - 3.0) <= 1.0e-12);
 	return 1;
 }
 
