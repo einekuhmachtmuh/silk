@@ -1,76 +1,92 @@
-# Last Work Report — 2026-12-20
+# 本輪工作報告：編譯錯誤修正與 HOSIERY appearance source slice
 
-## 1. Repository／revision
-- Repository：`einekuhmachtmuh/silk`
-- Branch：`native-d3d11-dev`
-- 本輪起始 HEAD：`5d93615ef743b58195f46d01959715be555d2977`
-- 本輪 source commit：`e726d0064ebbb0a79c57b97531f4eae24025b5e8`
+更新日期：2026-12-20  
+工作分支：`native-d3d11-dev`  
+本輪起始 HEAD：`5d93615ef743b58195f46d01959715be555d2977`  
+本報告記錄 source 修改與靜態檢查；不代表已通過 Windows build、HLSL compiler 或 D3D11 runtime。
 
-本輪已閱讀 `docs/WORK_PROMPT.txt`、`docs/LAST_WORK_REPORT.md`、`docs/WORK_STATUS.md`、`tests/debug.log`、`tests/compile.log`，並核對 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、`docs/D3D_11_1_OPT_GUIDE` 及 `silk.html` 原始 shader／texture／leg／yarn-shadow 區段。
+## 1. 本輪修改
 
-## 2. 工作基線與 foundation 過濾
-本輪起點已有 CPU-authoritative stocking／skirt geometry、picker、drag／release settling、fixed-step solver、dynamic mesh upload，以及 body reflex／bilateral leg pose source integration。Renderer 原先仍以 `solid.hlsl` 做 opaque diagnostic pass；沒有正式 HOSIERY material／transparent pass。
+### 1.1 編譯錯誤修正
 
-`native-d3d11-foundation` 的 stocking shader／renderer 使用 GPU `StructuredBuffer`、`SV_VertexID` 與 compute-owned particle data，與本 branch CPU-owned `SilkStockingMesh`、picker 及 solver ownership 不同。本輪沒有整段移植 foundation renderer；僅依本 branch 文件與 `silk.html` 對照可相容的 material 公式、vertex attributes、transparent two-sided pass 與 edge-map 行為。
+- `src/geometry.c` 的 pose-travel helper／public sampler 改用 `SilkVec3 *`，與 `src/geometry.h` 既有 API 完全一致；collider builder 的區域變數亦改為 `SilkVec3`。
+- pose-travel 暫存值以 `{0.0f, 0.0f, 0.0f}` 初始化，只計算 X/Z 位移，明確保證 Y 為零。
+- `tests/math_test.c` 改用 `SilkVec3`；有效取樣增加 Y=0 檢查，無效取樣則以 X/Y/Z 三個 sentinel 檢查輸出保持不變。
+- `src/body_pose.c` 第二個 chart-application 迴圈，在當前 scope 重新讀取 `state->target_pose_amount[chart_index]`，修正原本第一個迴圈內區域變數無法在第二個迴圈使用的問題。
 
-## 3. 本輪實際修改
+相關 source：
+- [geometry.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c)
+- [geometry.h](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.h)
+- [body_pose.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/body_pose.c)
+- [math_test.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/math_test.c)
 
-### 3.1 HOSIERY shader 與 renderer pass
-- 新增 `shaders/hosiery.hlsl`，包含 `hosiery_vs_main`／`hosiery_ps_main`。固定黑色 dye RGB=(0.092, 0.091, 0.098)、120D legacy empirical base=0.966；保留 view-angle coverage、stretch fiber retention、knit／loop／slub／wale、pixel-stage `fwidth` filtering、rest-wale tangent、rise chart、softbox／silk／rim elongated reflection、hemLight 與 seatContact。
-- 固定設定下 patterned／ivory 為關閉路徑；沒有移植 integrity mask、tear、hole、fray 或 damage UI。0.966 是原始 HTML 的 legacy visual heuristic，不是實測物理 opacity／porosity。
-- `src/renderer.h`／`src/renderer.c` 增加獨立 36-byte hosiery attribute vertex stream（UV、rest-wale、rest-position、stretch），與原有 24-byte position／normal stream分開；每次 stocking mesh upload 同步兩條 stream。新增 C／HLSL stride、offset 與 128-byte constant-buffer layout static assertions。
-- 新增 HOSIERY VS／PS、input layout、constant buffer、alpha blend state、LESS_EQUAL／depth-write disabled state，以及 Cull Front 後 Cull Back 的 per-leg two-sided passes。兩腿依原始 HTML yaw predicate 遠腿先、近腿後；其他 meshes 仍先走 white-background opaque diagnostic pass。
-- 原始 HTML 的 192×1 `edgeTexture` 已改由目前 skirt render mesh hem boundary 的 576 segments 建立 RGBA texture／SRV／sampler，並在 skirt dirty render flush 後更新；HOSIERY PS 以此處理 hem-light／air response。此 texture 不是 yarn-shadow depth map。
-- HOSIERY constants 的 `phase[0]` 目前固定為 0；HTML `silkPhase` 的 display-time animation 尚未接線。
+### 1.2 HOSIERY appearance：softbox phase
 
-### 3.2 獨立 texture assets
-從 `silk.html` 原始 Data URI 原樣抽出三張 skin maps，未重採樣或重壓縮，副檔名與 MIME 相符：
+- `silk.html` 的原始相位公式為 `(ms * 0.00068) % TAU`（HTML source line 43884）。
+- `silk_renderer_draw_frame` 現在接收 main loop 的 `wind_clock_seconds`，以 `0.68 rad/s` 換算後寫入 HOSIERY constant buffer 的 `phase[0]`，不再固定為零。
+- 此變更只驅動既有 HLSL softbox 方向；不改 denier、dye、coverage、stretch retention、CPU cloth state 或既有布料求解。
+- HTML 的 `reduced` 分支會停用 phase；native 尚未接入等價的 reduced-motion preference，因此目前 app 活躍時會持續推進 phase。這是已知行為差異。
 
-| Asset | 尺寸 | Git blob SHA |
-|---|---:|---|
-| `textures/skin_photo.png` | 256×512 | `4818a8d54c882f4fef362b2e88d694533bceef9b` |
-| `textures/skin_grain.png` | 192×192 | `7c15180926162d95bbdd8f901223abba86613263` |
-| `textures/skin_dermis.jpg` | 768×768 | `c3954b17635291b5f5066091d72c7212ef326ae1` |
+相關 source：
+- [renderer.h](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.h)
+- [renderer.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.c)
+- [main.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/main.c)
+- [HTML phase source](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L43884)
 
-這三張是 skin material maps，不是 hosiery knit tile。固定黑色 hosiery path 的 patterned 設定為 0，原始 knit／wale detail 由 shader 程序式產生；沒有虛構額外 fabric texture。Makefile 已安排複製上述 maps 至 executable-adjacent `build/textures/` 及 `dist/textures/`。WIC loading 與 skin shader consumer 尚未實作，故目前只完成獨立檔案及 package staging。
+## 2. 靜態一致性檢查
 
-### 3.3 Build／文件
-- Makefile 加入 HOSIERY VS／PS SM5.0 CSO build rules，並將 texture assets stage 至 build／dist；正式 app 的 link libraries 未新增 D3DCompiler。
-- 更新 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、`docs/WORK_STATUS.md)、`docs/D3D_11_1_OPT_GUIDE`。
-- Stage 3A 明確維持 incomplete；沒有把 source addition 誤報為 compiler、runtime 或 visual acceptance PASS。
+- 掃描 Makefile 列出的 14 個 production C source 與兩個 test source，共 16 個檔案：沒有殘留 `SilkLegPoseTravel`。
+- `silk_renderer_draw_frame` 的定義在 `renderer.c`，唯一呼叫點在 `main.c`；宣告、定義與呼叫已同步新增 elapsed-seconds 參數。
+- `body_pose.c` 的 `target_amount` 分別在兩個迴圈的 scope 內宣告；第二個迴圈的 travel 縮放讀取該 chart 的 target amount。
+- 手動檢視 geometry sampler 的 failure path：只有所有輸入與插值成功後才寫入 result；無效輸入不會改寫呼叫者輸出。
+- 上述均為 source-level review／文字掃描，不等於 C compiler、unit test 或 runtime test。
 
-## 4. Recursive impact review
-- CPU geometry、stocking solver、skirt solver、picker、collision、drag／release state 與 fixed-step ownership 沒有改成 GPU authoritative；新增 hosiery VB 僅是 renderer mirror。
-- 原有 position／normal stream layout 保持 24 bytes；hosiery attributes 使用 slot 1，避免改變其他 scene mesh 的 input layout。
-- 每次 stocking dynamic upload 同步 UV／rest-wale／rest-position／stretch；edge texture 只在 skirt render mesh flush 後更新。
-- Renderer partial initialization 仍走同一 destroy path；新增第二 vertex buffer、shader、input layout、constant buffer、rasterizer／blend／depth state、edge texture／SRV／sampler 均加入 cleanup。
-- 每 frame hosiery draw 完成後 unbind edge SRV，避免後續 skirt dirty update 對同一 resource 執行 `UpdateSubresource` 時留下 binding hazard。
-- WndProc、camera input／zoom／pan、pointer capture、solver ordering、scene geometry ownership、body pose owner、white clear color 與 no-tear scope 未改動。
-- Source review 核對 skirt hem boundary 的首列與原始 edge profile 使用位置；192 bins 對應 576 skirt segments。未把它誤稱為完整 yarn shadow。
+## 3. Hosiery 外觀完成度
 
-## 5. Validation／limitations
+目前分支已有的第一版 hosiery source slice仍包含：黑色 120D material heuristic、view-angle coverage、stretch retention、procedural knit／loop／slub／wale、rest-wale tangent、softbox／silk／rim reflection、hem／seat contact、alpha blending、LESS_EQUAL depth test、depth-write disabled、每腿 back/front 兩面 pass，以及按 HTML predicate 的 far/near leg order。
 
-### 既有人工測試紀錄（僅屬本輪起始 source）
-依本分支當時的 `tests/compile.log`：
-- `scripts/build.sh debug` 與 `scripts/build.sh release` 均有成功紀錄。
-- 兩次 math／profile／geometry／skirt test 各報告 3,181,721 assertions passed。
-- 當時 `shader_checker` 只編譯 `solid.hlsl` 的 VS／PS；PE audit 顯示 checker 有 D3DCompiler import，正式 app 沒有 D3DCompiler runtime dependency，未檢出 MSYS2／MinGW runtime DLL imports，且 checker 未打包。
+獨立貼圖資產已存在並由 Makefile stage：
+- `textures/skin_photo.png`（256×512）
+- `textures/skin_grain.png`（192×192）
+- `textures/skin_dermis.jpg`（768×768）
 
-依 `tests/debug.log`，當時 D3D device 為 Feature Level 11_1；該 session 有 1,209 frames，renderer metric 是 `renderer.diagnostic_pass`。這些紀錄證明當時 diagnostic renderer 與既有互動路徑的測試範圍，不涵蓋本輪新增的 HOSIERY HLSL、vertex stream、alpha state、edge texture 或 Makefile rules。
+這三個是 skin material maps，不是 hosiery pattern tile。固定黑色 hosiery 的 `patterned=0`，因此 pattern-only yarn tile 不應為了形式而新增。當前 192×1 edge texture 是 skirt hem／hosiery contact 的 edge map，**不是** HTML 使用的 per-leg yarn-shadow map。
 
-### 本輪未執行的項目
-目前執行環境是 Linux，只有 host GCC／Clang／Make，沒有 MSYS2 UCRT64／MinGW-w64 cross-compiler、Windows SDK／D3D11 headers、FXC／DXC 或 Wine。因此本輪沒有執行：
-- Debug／Release target build、`make test`；
-- `tests/shader_checker.exe` 對 HOSIERY VS／PS 的 D3DCompile；
-- package／PE import audit；
-- D3D11.1 runtime、透明排序／雙面 rasterization／texture upload、camera yaw、drag／release 的硬體測試。
+仍未完成、且應繼續優先處理的 appearance dependencies：
+1. 每腿 1024×1024 yarn-shadow coverage／depth targets、softbox caster pass、更新條件及 light matrix。
+2. Skin shader 對 yarn depth／coverage 的 3×3 PCF consumer。
+3. WIC runtime texture loader，實際載入並取樣上述 photo／grain／dermis 獨立資產。
+4. Skin material／透射下 skin appearance，以及 backbuffer sRGB／output color-space contract。
+5. reduced-motion preference 對 phase animation 的對應。
+6. 120D 實機 calibration 與完整 HOSIERY visual acceptance。
 
-本輪只完成 source-level review 與 Git source／asset／documentation updates；不得把上述既有 log 標示成新 source 的測試結果。沒有要求或製作實機截圖，本報告不作 hosiery 視覺效果已驗收的聲稱。
+因此本輪只完成第一版 shader 上的 phase 接線，不宣稱 HOSIERY 外觀或 Stage 3A 已完成。
 
-## 6. 仍未完成的 HOSIERY appearance dependencies
-1. **Intact-yarn shadow**：每腿 1024×1024 color／depth targets、固定 softbox caster pass、skin shader 的 yarn depth／coverage 加權 3×3 PCF consumer。
-2. **Skin material**：WIC loader 及 photo／grain／dermis sampling，正式 leg-skin shader 對 yarn shadow 的接收；這是上述獨立 skin maps 產生可見效果的必要消費端。
-3. **Remaining render fidelity**：backbuffer sRGB output format／conversion contract、HTML `silkPhase` dynamic phase、inspection-light state 與實際 120D appearance calibration。
-4. **Acceptance**：目標 UCRT64 Debug／Release build、math regression、HLSL checker、PE import audit、D3D11.1 runtime；之後做透明重疊、雙面、shadow 與 hosiery visual acceptance。
+## 4. Build／test／runtime 驗證限制
 
-下一輪應優先完成 yarn-shadow targets／caster 與 skin PCF consumer，而不是先進入 skirt wool 或其他非 hosiery materials。Stage 3A 仍未完成。
+本輪工作容器為 Linux；可見到 `gcc` 與 `clang`，但沒有：
+- MinGW UCRT64 cross-compiler（`x86_64-w64-mingw32-gcc`）
+- Windows SDK／D3D11 runtime
+- D3DCompiler／FXC／DXC
+- Wine
+
+專案 Makefile 是 Windows UCRT64／D3D11 專用建置；因此本輪沒有執行 `scripts/build.sh`、Debug／Release build、`tests/math_test.c`、`tests/jobs_test.c`、shader checker、PE import audit 或實機畫面測試。**你提供的編譯錯誤已按 source 根因修正，但尚未有本輪 compiler output 證明 build 已通過。**
+
+既有 `tests/compile.log` 與 `tests/debug.log` 是前一版本 diagnostic renderer 的人工 log：前者未涵蓋本輪的 body-pose／hosiery source，shader checker 僅編譯舊 diagnostic shader；後者亦不是本輪 material pass 的 runtime evidence。不得把它們延伸當作本輪 PASS。
+
+## 5. 文件同步
+
+本輪已更新：
+- `docs/WORK_STATUS.md`：追加編譯修正、phase 接線、驗證狀態及剩餘依賴。
+- `docs/IMPLEMENT_DETAIL.md`：更新 HOSIERY phase 狀態及 reduced-motion 差異。
+- `docs/SILK_REF.md`：加入 HTML phase 的快速 source anchor。
+
+`docs/IMPLEMENT_PLAN.md` 保留原有階段順序；yarn-shadow／skin PCF／WIC／sRGB 仍是未完成工作，未將它們標成完成。
+
+## 6. 建議恢復順序
+
+1. 在 Windows UCRT64 環境先跑 `scripts/build.sh debug`，確認本輪編譯修正；再跑 Release 與完整 test target。
+2. 編譯並檢查 HOSIERY shader，完成 PE import audit。
+3. 以單獨 shader／renderer slice 實作每腿 yarn-shadow target 與 caster，再接 skin-side PCF；不要把 hem edge map 混作 yarn shadow。
+4. 實作 WIC loader 並載入獨立 skin maps，接上 skin shader；最後核對 sRGB。
+5. 在 D3D11.1 實機檢查 leg ordering、alpha back/front pass、cloth drag／release 期間 shadow 更新、skin contact 及 camera yaw；完成前不宣稱 Stage 3A acceptance。
