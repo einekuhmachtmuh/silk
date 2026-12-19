@@ -1594,39 +1594,21 @@ static const SilkLegCollider *silk_geometry_get_leg_collider(
 }
 
 
-int silk_geometry_sample_leg_collider(
+static int silk_geometry_get_leg_collider_height_rows(
 	const SilkLegColliders *colliders,
 	int side,
 	float y,
-	float direction_x,
-	float direction_z,
-	int peer,
-	SilkLegColliderSample *result)
+	const SilkLegColliderRow **lower_row,
+	const SilkLegColliderRow **upper_row,
+	double *row_fraction)
 {
-	const SilkLegCollider *leg;
-	const SilkLegColliderRow *lower_row;
-	const SilkLegColliderRow *upper_row;
-	SilkLegColliderSample sample;
+	const SilkLegCollider *leg = silk_geometry_get_leg_collider(colliders, side);
 	double height_coordinate;
-	double angle_coordinate;
-	double angle_fraction;
-	double row_fraction;
-	double lower_radius;
-	double upper_radius;
-	double radius;
 	size_t lower_row_index;
-	size_t lower_angle_index;
+	double fraction;
 
-	if (result == NULL || !silk_math_is_finite_float(y) ||
-		!silk_math_is_finite_float(direction_x) ||
-		!silk_math_is_finite_float(direction_z) ||
-		(peer != 0 && peer != 1))
-	{
-		return 0;
-	}
-
-	leg = silk_geometry_get_leg_collider(colliders, side);
-	if (leg == NULL)
+	if (leg == NULL || lower_row == NULL || upper_row == NULL ||
+		row_fraction == NULL || !silk_math_is_finite_float(y))
 	{
 		return 0;
 	}
@@ -1639,9 +1621,88 @@ int silk_geometry_sample_leg_collider(
 		(double)SILK_GEOMETRY_LEG_COLLIDER_ROW_INTERVALS - 1.0e-5,
 		fmax(0.0, height_coordinate));
 	lower_row_index = (size_t)floor(height_coordinate);
-	row_fraction = height_coordinate - (double)lower_row_index;
-	lower_row = &leg->rows[lower_row_index];
-	upper_row = &leg->rows[lower_row_index + 1u];
+	fraction = height_coordinate - (double)lower_row_index;
+
+	*lower_row = &leg->rows[lower_row_index];
+	*upper_row = &leg->rows[lower_row_index + 1u];
+	*row_fraction = fraction;
+	return 1;
+}
+
+
+int silk_geometry_sample_leg_collider_broadphase(
+	const SilkLegColliders *colliders,
+	int side,
+	float y,
+	SilkLegColliderBroadphase *result)
+{
+	const SilkLegColliderRow *lower_row;
+	const SilkLegColliderRow *upper_row;
+	SilkLegColliderBroadphase sample;
+	double row_fraction;
+
+	if (result == NULL ||
+		!silk_geometry_get_leg_collider_height_rows(
+			colliders, side, y, &lower_row, &upper_row, &row_fraction) ||
+		!silk_math_is_finite_float(lower_row->center_x) ||
+		!silk_math_is_finite_float(lower_row->center_z) ||
+		!silk_math_is_finite_float(upper_row->center_x) ||
+		!silk_math_is_finite_float(upper_row->center_z) ||
+		!silk_math_is_finite_float(lower_row->bound) ||
+		!silk_math_is_finite_float(upper_row->bound) ||
+		lower_row->bound < 0.0f || upper_row->bound < 0.0f)
+	{
+		return 0;
+	}
+
+	sample.center_x = (float)(
+		(double)lower_row->center_x +
+		((double)upper_row->center_x - (double)lower_row->center_x) * row_fraction);
+	sample.center_z = (float)(
+		(double)lower_row->center_z +
+		((double)upper_row->center_z - (double)lower_row->center_z) * row_fraction);
+	sample.radial_bound = fmaxf(lower_row->bound, upper_row->bound);
+	if (!silk_math_is_finite_float(sample.center_x) ||
+		!silk_math_is_finite_float(sample.center_z) ||
+		!silk_math_is_finite_float(sample.radial_bound))
+	{
+		return 0;
+	}
+
+	*result = sample;
+	return 1;
+}
+
+
+int silk_geometry_sample_leg_collider(
+	const SilkLegColliders *colliders,
+	int side,
+	float y,
+	float direction_x,
+	float direction_z,
+	int peer,
+	SilkLegColliderSample *result)
+{
+	const SilkLegColliderRow *lower_row;
+	const SilkLegColliderRow *upper_row;
+	SilkLegColliderSample sample;
+	double angle_coordinate;
+	double angle_fraction;
+	double row_fraction;
+	double lower_radius;
+	double upper_radius;
+	double radius;
+	size_t lower_angle_index;
+
+	if (result == NULL ||
+		!silk_math_is_finite_float(direction_x) ||
+		!silk_math_is_finite_float(direction_z) ||
+		(peer != 0 && peer != 1) ||
+		!silk_geometry_get_leg_collider_height_rows(
+			colliders, side, y, &lower_row, &upper_row, &row_fraction))
+	{
+		return 0;
+	}
 
 	/*
 	 * Match JavaScript Math.atan2 for signed-zero directions as well as

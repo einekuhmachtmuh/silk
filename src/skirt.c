@@ -41,6 +41,8 @@ static int silk_skirt_hull_is_empty(const SilkSkirtCollisionHull *hull)
 		hull->radii == NULL &&
 		hull->hanging == NULL &&
 		hull->contact == NULL &&
+		hull->base_row_max_radius == NULL &&
+		hull->row_max_radius == NULL &&
 		hull->sample_count == 0u &&
 		hull->center_z == 0.0f &&
 		hull->initialized == 0;
@@ -296,9 +298,17 @@ int silk_skirt_build_collision_hull(
 	temporary.radii = (float *)malloc(sample_count * sizeof(*temporary.radii));
 	temporary.hanging = (float *)malloc(sample_count * sizeof(*temporary.hanging));
 	temporary.contact = (float *)calloc(sample_count, sizeof(*temporary.contact));
+	temporary.base_row_max_radius = (float *)malloc(
+		((size_t)SILK_SKIRT_HULL_ROWS + 1u) *
+		sizeof(*temporary.base_row_max_radius));
+	temporary.row_max_radius = (float *)malloc(
+		((size_t)SILK_SKIRT_HULL_ROWS + 1u) *
+		sizeof(*temporary.row_max_radius));
 	liners = (float *)calloc(sample_count, sizeof(*liners));
 	if (temporary.radii == NULL || temporary.hanging == NULL ||
-		temporary.contact == NULL || liners == NULL)
+		temporary.contact == NULL ||
+		temporary.base_row_max_radius == NULL ||
+		temporary.row_max_radius == NULL || liners == NULL)
 	{
 		goto failure;
 	}
@@ -322,6 +332,7 @@ int silk_skirt_build_collision_hull(
 		size_t ring_count;
 		size_t ring_index;
 		size_t ring_column;
+		float row_max_radius = 0.0f;
 
 		if (y <= (double)SILK_GEOMETRY_TORSO_HEIGHT)
 		{
@@ -490,12 +501,20 @@ int silk_skirt_build_collision_hull(
 
 			temporary.radii[
 				row * (size_t)SILK_SKIRT_HULL_STRIDE + column] = (float)radius;
+			if (temporary.radii[
+					row * (size_t)SILK_SKIRT_HULL_STRIDE + column] > row_max_radius)
+			{
+				row_max_radius = temporary.radii[
+					row * (size_t)SILK_SKIRT_HULL_STRIDE + column];
+			}
 		}
 
 		temporary.radii[
 			row * (size_t)SILK_SKIRT_HULL_STRIDE +
 			(size_t)SILK_SKIRT_HULL_COLUMNS] =
 			temporary.radii[row * (size_t)SILK_SKIRT_HULL_STRIDE];
+		temporary.base_row_max_radius[row] = row_max_radius;
+		temporary.row_max_radius[row] = row_max_radius;
 	}
 
 	memcpy(temporary.hanging, temporary.radii, sample_count * sizeof(*temporary.hanging));
@@ -561,6 +580,7 @@ int silk_skirt_sample_collision_hull(
 
 	if (hull == NULL || hull->initialized != 1 ||
 		hull->radii == NULL || hull->hanging == NULL || hull->contact == NULL ||
+		hull->base_row_max_radius == NULL || hull->row_max_radius == NULL ||
 		hull->sample_count != (size_t)SILK_SKIRT_HULL_SAMPLE_COUNT ||
 		radius == NULL ||
 		!silk_math_is_finite_float(x) ||
@@ -650,6 +670,7 @@ int silk_skirt_deposit_collision_contact(
 
 	if (hull == NULL || hull->initialized != 1 ||
 		hull->radii == NULL || hull->hanging == NULL || hull->contact == NULL ||
+		hull->base_row_max_radius == NULL || hull->row_max_radius == NULL ||
 		hull->sample_count != (size_t)SILK_SKIRT_HULL_SAMPLE_COUNT ||
 		!silk_math_is_finite_float(x) ||
 		!silk_math_is_finite_float(y) ||
@@ -748,6 +769,8 @@ int silk_skirt_deposit_collision_contact(
 			value = (float)candidate;
 			if (value > hull->contact[offset])
 				hull->contact[offset] = value;
+			if (value > hull->row_max_radius[target_row])
+				hull->row_max_radius[target_row] = value;
 			if (target_column == 0)
 			{
 				hull->contact[offset + (size_t)SILK_SKIRT_HULL_COLUMNS] =
@@ -763,12 +786,17 @@ int silk_skirt_clear_collision_contact(SilkSkirtCollisionHull *hull)
 {
 	if (hull == NULL || hull->initialized != 1 ||
 		hull->contact == NULL ||
+		hull->base_row_max_radius == NULL || hull->row_max_radius == NULL ||
 		hull->sample_count != (size_t)SILK_SKIRT_HULL_SAMPLE_COUNT)
 	{
 		return 0;
 	}
 
 	memset(hull->contact, 0, hull->sample_count * sizeof(*hull->contact));
+	memcpy(
+		hull->row_max_radius,
+		hull->base_row_max_radius,
+		((size_t)SILK_SKIRT_HULL_ROWS + 1u) * sizeof(*hull->row_max_radius));
 	return 1;
 }
 
@@ -780,6 +808,8 @@ void silk_skirt_destroy_collision_hull(SilkSkirtCollisionHull *hull)
 	free(hull->radii);
 	free(hull->hanging);
 	free(hull->contact);
+	free(hull->base_row_max_radius);
+	free(hull->row_max_radius);
 	memset(hull, 0, sizeof(*hull));
 }
 
@@ -827,6 +857,8 @@ static int silk_skirt_hull_is_usable(const SilkSkirtCollisionHull *hull)
 		hull->radii != NULL &&
 		hull->hanging != NULL &&
 		hull->contact != NULL &&
+		hull->base_row_max_radius != NULL &&
+		hull->row_max_radius != NULL &&
 		hull->sample_count == (size_t)SILK_SKIRT_HULL_SAMPLE_COUNT &&
 		isfinite(hull->center_z) &&
 		hull->center_z == (double)SILK_SKIRT_HULL_CENTER_Z;
@@ -2154,6 +2186,7 @@ static int silk_skirt_simulation_is_empty(const SilkSkirtSimulation *simulation)
 		simulation->edge_nodes == NULL &&
 		simulation->edge_rest_lengths == NULL &&
 		simulation->edge_stiffness == NULL &&
+		simulation->edge_constraint_factors == NULL &&
 		simulation->node_count == 0u &&
 		simulation->edge_count == 0u &&
 		simulation->last_gust_cycle == 0 &&
@@ -2184,6 +2217,7 @@ static int silk_skirt_simulation_is_valid(const SilkSkirtSimulation *simulation)
 		simulation->edge_nodes == NULL ||
 		simulation->edge_rest_lengths == NULL ||
 		simulation->edge_stiffness == NULL ||
+		simulation->edge_constraint_factors == NULL ||
 		simulation->render_mesh.positions == NULL ||
 		simulation->render_mesh.normals == NULL ||
 		simulation->render_mesh.uvs == NULL ||
@@ -2499,6 +2533,8 @@ static int silk_skirt_simulation_add_link(
 	double dy;
 	double dz;
 	double length;
+	double mobility_sum;
+	double constraint_factor;
 	size_t offset;
 	float rest_length;
 
@@ -2517,15 +2553,23 @@ static int silk_skirt_simulation_add_link(
 	length = hypot(hypot(dx, dy), dz);
 	offset = *edge_cursor * 2u;
 	rest_length = (float)length;
+	mobility_sum =
+		(double)simulation->mobility[node_a] +
+		(double)simulation->mobility[node_b];
+	constraint_factor = mobility_sum > 0.0 ?
+		(double)stiffness / mobility_sum : 0.0;
 
 	if (!isfinite(length) || length <= 0.0 ||
-		!silk_math_is_finite_float(rest_length) || rest_length <= 0.0f)
+		!silk_math_is_finite_float(rest_length) || rest_length <= 0.0f ||
+		!isfinite(mobility_sum) || mobility_sum < 0.0 ||
+		!isfinite(constraint_factor) || constraint_factor < 0.0)
 		return 0;
 
 	simulation->edge_nodes[offset] = (uint16_t)node_a;
 	simulation->edge_nodes[offset + 1u] = (uint16_t)node_b;
 	simulation->edge_rest_lengths[*edge_cursor] = rest_length;
 	simulation->edge_stiffness[*edge_cursor] = stiffness;
+	simulation->edge_constraint_factors[*edge_cursor] = constraint_factor;
 	++*edge_cursor;
 	return 1;
 }
@@ -2640,6 +2684,50 @@ static int silk_skirt_simulation_update_air(
 	return 1;
 }
 
+static int silk_skirt_collision_hull_broadphase_radius(
+	const SilkSkirtCollisionHull *hull,
+	double y,
+	double effective_padding,
+	double *radius_bound)
+{
+	double vertical;
+	size_t row;
+	double maximum_support;
+	double bound;
+
+	if (hull == NULL || radius_bound == NULL ||
+		hull->row_max_radius == NULL ||
+		!isfinite(y) || !isfinite(effective_padding) ||
+		effective_padding < 0.0)
+	{
+		return 0;
+	}
+
+	vertical = (y - (double)SILK_SKIRT_HULL_MIN_Y) /
+		((double)SILK_SKIRT_HULL_MAX_Y - (double)SILK_SKIRT_HULL_MIN_Y) *
+		(double)SILK_SKIRT_HULL_ROWS;
+	vertical = fmin(
+		(double)SILK_SKIRT_HULL_ROWS - 0.00001,
+		fmax(0.0, vertical));
+	if (!isfinite(vertical))
+		return 0;
+
+	row = (size_t)floor(vertical);
+	maximum_support = fmax(
+		(double)hull->row_max_radius[row],
+		(double)hull->row_max_radius[row + 1u]);
+	bound = maximum_support + effective_padding;
+	if (!isfinite(maximum_support) || maximum_support < 0.0 ||
+		!isfinite(bound) || bound <= 0.0)
+	{
+		return 0;
+	}
+
+	*radius_bound = bound;
+	return 1;
+}
+
+
 static int silk_skirt_simulation_collide_node(
 	SilkSkirtSimulation *simulation,
 	const SilkSkirtCollisionHull *hull,
@@ -2650,16 +2738,35 @@ static int silk_skirt_simulation_collide_node(
 	const double x = (double)position->x;
 	const double radial_z =
 		(double)position->z - (double)hull->center_z;
-	const double radius = sqrt(x * x + radial_z * radial_z);
+	const double radius_squared = x * x + radial_z * radial_z;
 	const double y = (double)position->y;
 	const double fitted = silk_skirt_hull_waist_fit(y);
 	const double effective_padding =
 		padding + ((double)SILK_SKIRT_SEAM_THICKNESS - padding) * fitted;
+	double broadphase_radius;
+	double radius;
 	float hull_radius;
 	double target_radius;
 	double scale;
 
-	if (!isfinite(radius) || !isfinite(effective_padding) ||
+	if (!isfinite(radius_squared) || !isfinite(effective_padding) ||
+		!silk_skirt_collision_hull_broadphase_radius(
+			hull, y, effective_padding, &broadphase_radius))
+	{
+		return 0;
+	}
+
+	/*
+	 * A bilinear radius sample cannot exceed the largest support value in
+	 * either interpolated height row. A squared-radius rejection avoids sqrt
+	 * and atan2 for definite misses; candidates retain the exact source
+	 * angular/height interpolation below.
+	 */
+	if (radius_squared >= broadphase_radius * broadphase_radius)
+		return 1;
+
+	radius = sqrt(radius_squared);
+	if (!isfinite(radius) ||
 		!silk_skirt_sample_collision_hull(
 			hull, position->x, position->y, position->z, 0, &hull_radius))
 		return 0;
@@ -2883,9 +2990,8 @@ static int silk_skirt_simulation_step_internal(
 				const size_t edge_offset = edge * 2u;
 				const size_t a = (size_t)simulation->edge_nodes[edge_offset];
 				const size_t b = (size_t)simulation->edge_nodes[edge_offset + 1u];
-				const double weight =
-					(double)simulation->mobility[a] +
-					(double)simulation->mobility[b];
+				const double constraint_factor =
+					simulation->edge_constraint_factors[edge];
 				const SilkVec3 pa = simulation->positions[a];
 				const SilkVec3 pb = simulation->positions[b];
 				const double dx = (double)pb.x - (double)pa.x;
@@ -2893,7 +2999,7 @@ static int silk_skirt_simulation_step_internal(
 				const double dz = (double)pb.z - (double)pa.z;
 				const double length = sqrt(dx * dx + dy * dy + dz * dz);
 
-				if (weight == 0.0 || length < 1.0e-6)
+				if (constraint_factor == 0.0 || length < 1.0e-6)
 					continue;
 				if (!isfinite(length))
 					return 0;
@@ -2901,8 +3007,7 @@ static int silk_skirt_simulation_step_internal(
 					const double correction =
 						(length -
 						(double)simulation->edge_rest_lengths[edge]) /
-						length *
-						(double)simulation->edge_stiffness[edge] / weight;
+						length * constraint_factor;
 					const double weight_a =
 						correction * (double)simulation->mobility[a];
 					const double weight_b =
@@ -2994,6 +3099,7 @@ void silk_skirt_destroy_simulation(SilkSkirtSimulation *simulation)
 	free(simulation->edge_nodes);
 	free(simulation->edge_rest_lengths);
 	free(simulation->edge_stiffness);
+	free(simulation->edge_constraint_factors);
 	silk_geometry_destroy_mesh(&simulation->render_mesh);
 	silk_geometry_destroy_mesh(&simulation->hem_facing_mesh);
 	free(simulation->edge_shadow_rgba);
@@ -3034,7 +3140,8 @@ int silk_skirt_initialize(
 		node_count > SIZE_MAX / sizeof(*temporary.mobility) ||
 		neighbor_count > SIZE_MAX / sizeof(*temporary.neighbors) ||
 		edge_count > SIZE_MAX / (2u * sizeof(*temporary.edge_nodes)) ||
-		edge_count > SIZE_MAX / sizeof(*temporary.edge_rest_lengths))
+		edge_count > SIZE_MAX / sizeof(*temporary.edge_rest_lengths) ||
+		edge_count > SIZE_MAX / sizeof(*temporary.edge_constraint_factors))
 		return 0;
 
 	temporary.rest_geometry = rest_geometry;
@@ -3087,6 +3194,8 @@ int silk_skirt_initialize(
 		(float *)malloc(edge_count * sizeof(*temporary.edge_rest_lengths));
 	temporary.edge_stiffness =
 		(float *)malloc(edge_count * sizeof(*temporary.edge_stiffness));
+	temporary.edge_constraint_factors =
+		(double *)malloc(edge_count * sizeof(*temporary.edge_constraint_factors));
 
 	if (areas == NULL || temporary.positions == NULL ||
 		temporary.previous_positions == NULL ||
@@ -3101,7 +3210,8 @@ int silk_skirt_initialize(
 		temporary.neighbors == NULL ||
 		temporary.edge_nodes == NULL ||
 		temporary.edge_rest_lengths == NULL ||
-		temporary.edge_stiffness == NULL)
+		temporary.edge_stiffness == NULL ||
+		temporary.edge_constraint_factors == NULL)
 		goto failure;
 
 	rest = rest_geometry->simulation_rest_positions;

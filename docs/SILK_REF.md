@@ -1478,6 +1478,19 @@ Main 在全部 fixed substeps 後 flush 一次並更新 Renderer slot 8／9 的 
 
 尚未完成／接線：silk_body_update_pull_swing、display-frame reflex／pose、body transform、GPU edge-shadow texture consumer、formal hosiery／skirt material、transparency／draw ordering、intact yarn shadow。這次只有 C source path；未宣稱目標 GPU 上裙身動態可見驗收通過。
 
+## 14.17 2026-12-19 CPU stocking／skirt pull-path optimization candidate
+
+本輪只調整 CPU simulation／collision 資料路徑，並新增 Debug phase timing；不修改 silk.html 的 reference model，也不修改任何 HLSL、CSO、renderer material input、alpha／transparency state 或未實作的 hosiery material CPU binding。
+
+- `src/geometry.h`／`src/geometry.c`：`SilkLegColliderBroadphase`、`silk_geometry_sample_leg_collider_broadphase`；height-row helper 與完整 angular sampler 共用同一 row selection。
+- `src/stocking.c`：`silk_stocking_project_radial_collision` 先執行 height-only conservative reject；只有 candidate 才執行完整 angular radial sample，own／peer fallback 保留。
+- `src/skirt.h`／`src/skirt.c`：`SilkSkirtCollisionHull` 保存 base/current row maxima；contact deposit 更新 current maxima，clear 還原 base；`silk_skirt_simulation_collide_node` 以兩 row maximum 做 squared-radius conservative reject。每條 PBD link 的 immutable `edge_constraint_factors` 在 init 預先計算，三輪 serial in-place order 不變。
+- `src/scene.c`：scene empty／validation 檢查 row maxima 與 edge factors 的 ownership、finite 與計算一致性。
+- `src/main.c`：Debug-only scopes 拆分 fixed-step batch、stocking／skirt solver、contact clear、derived data、render flush／upload。
+- `tests/math_test.c`：新增 leg broadphase parity／failure preservation、hull row maximum build/deposit/clear、edge coefficient consistency 及 owner cleanup regressions。
+
+這些是 source-level candidates，尚待 UCRT64 Debug／Release build、math_test、同場景 phase timing 與實機 Debug／Release drag comparison。使用者回報修改前的 Debug／Release 已能正確呈現 stocking pull 推動 skirt solver，但 lift 時 frame rate 明顯下降；這是動機與人工觀察，不是本輪修改的效能數據。
+
 ## 15. 本輪驗證範圍與限制
 
 本輪讀取 WORK_PROMPT、LAST_WORK_REPORT、WORK_STATUS、人工 tests/debug.log／tests/compile.log，再對照 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、本文件 quick index、NAMING_CONVENTIONS 與本分支 silk.html。沒有從 native-d3d11-foundation 大段移植 source；本輪程式修改依目前分支 API／HTML 呼叫順序實作。

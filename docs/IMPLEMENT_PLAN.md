@@ -147,6 +147,13 @@ C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設�
 
 **GCC CPU optimization profile：**`scripts/build.sh release` 對 application 與 regression test 明確傳入 `OPT_LEVEL=-O3`、`TEST_OPT_LEVEL=-O3`；Debug application 使用 `OPT_LEVEL=-O0`，Debug test 保留 `TEST_OPT_LEVEL=-O2`。旗標由 Makefile 集中管理。`-O3` 不代表可使用 `-Ofast` 或 `-ffast-math`；本專案保留嚴格浮點語意，最佳化的正確性與收益仍須由 regression fixtures、逐步數值對照及 end-to-end profiling 驗證。
 
+**2026-12-19 CPU pull-path candidate（source 已修改、效能採納仍待新量測）：**
+
+- Stocking radial collision 新增 height-only collider query。先以兩個相鄰 row 的 interpolated center 與 conservative bound 排除確定不會接觸的節點；只有 broadphase candidate 才計算 `atan2`／angular radius。Candidate 的原始 radial interpolation、own／peer padding、previous-direction fallback 及 projection 保持原順序。
+- Skirt collision hull 對每個 y row 保存 immutable base maximum 與含 contact 的 current maximum。Stocking contact deposit 更新 current maximum；每 substep clear contact 同時恢復 base maximum。Skirt node 先用相鄰兩 row 的最大支持半徑作 conservative squared-radius reject，候選才執行既有 angular sample／radial projection。
+- 每條 skirt PBD link 在初始化時計算 `stiffness/(mobility[a]+mobility[b])`，runtime 三輪只載入預計算係數；原 link traversal、奇偶輪方向與 serial in-place endpoint update 不改。
+- Debug 增加 fixed-step batch、stocking solver、skirt solver、contact clear、derived-data、render flush／upload 的 CPU scopes；Release scopes 為 no-op。這些是下一次量測工具，不是效能改善已驗證的證據。
+- 上述皆限於 CPU collision／PBD bookkeeping；不修改 HLSL／CSO、material／alpha／texture inputs、stocking render attributes 或其未實作的 CPU material binding。不得以這批 solver cache 代替未來 material data owner。未經 UCRT64 Debug／Release regression、同一場景 CPU timing 與實機視覺比較前，仍列為 candidate，不宣稱已通過最佳化採納門檻。
 ### 8.3 必須先證明再採用的優化
 
 - 原始普通 stocking patch 先讀鄰接位移，再更新節點；直接原地多執行緒寫會讀到部分新狀態。需 ping-pong 或相依排程。

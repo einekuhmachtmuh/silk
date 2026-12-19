@@ -1256,6 +1256,7 @@ static int silk_stocking_project_radial_collision(
 	SilkVec3 *position,
 	int *projected)
 {
+	SilkLegColliderBroadphase broadphase;
 	SilkLegColliderSample sample;
 	double dx;
 	double dz;
@@ -1267,29 +1268,33 @@ static int silk_stocking_project_radial_collision(
 		!silk_stocking_is_finite_vec3(*position) ||
 		!silk_math_is_finite_float(previous_x) ||
 		!silk_math_is_finite_float(previous_z) ||
-		!silk_geometry_sample_leg_collider(
-			colliders, side, position->y, 0.0f, 1.0f, peer, &sample))
+		!silk_geometry_sample_leg_collider_broadphase(
+			colliders, side, position->y, &broadphase))
 	{
 		return 0;
 	}
 
 	*projected = 0;
-	dx = (double)position->x - (double)sample.center_x;
-	dz = (double)position->z - (double)sample.center_z;
+	dx = (double)position->x - (double)broadphase.center_x;
+	dz = (double)position->z - (double)broadphase.center_z;
 	distance = hypot(dx, dz);
-	if (!isfinite(distance) ||
-		!silk_geometry_sample_leg_collider(
+	if (!isfinite(distance))
+		return 0;
+
+	/*
+	 * The row bound is conservative for every angular sample in both
+	 * interpolated rows. Avoid atan2/radial interpolation when it cannot hit.
+	 */
+	if (distance > (double)broadphase.radial_bound)
+		return 1;
+
+	if (!silk_geometry_sample_leg_collider(
 			colliders, side, position->y, (float)dx, (float)dz, peer, &sample))
 	{
 		return 0;
 	}
-
-	/* Match clearLegSurface's row-bound broad phase before the radial test. */
-	if (distance > (double)sample.broadphase_bound ||
-		distance >= (double)sample.surface_radius)
-	{
+	if (distance >= (double)sample.surface_radius)
 		return 1;
-	}
 
 	/*
 	 * Peer-leg projection must preserve the side from which a node entered.

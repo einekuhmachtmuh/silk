@@ -104,6 +104,8 @@ static int silk_scene_hull_is_empty(const SilkSkirtCollisionHull *hull)
 		hull->radii == NULL &&
 		hull->hanging == NULL &&
 		hull->contact == NULL &&
+		hull->base_row_max_radius == NULL &&
+		hull->row_max_radius == NULL &&
 		hull->sample_count == 0u &&
 		hull->initialized == 0;
 }
@@ -141,6 +143,7 @@ static int silk_scene_simulation_is_empty(const SilkSkirtSimulation *simulation)
 		simulation->edge_nodes == NULL &&
 		simulation->edge_rest_lengths == NULL &&
 		simulation->edge_stiffness == NULL &&
+		simulation->edge_constraint_factors == NULL &&
 		simulation->node_count == 0u &&
 		simulation->edge_count == 0u &&
 		simulation->initialized == 0;
@@ -406,6 +409,8 @@ static int silk_scene_validate_skirt_hull(const SilkSkirtCollisionHull *hull)
 		hull->radii == NULL ||
 		hull->hanging == NULL ||
 		hull->contact == NULL ||
+		hull->base_row_max_radius == NULL ||
+		hull->row_max_radius == NULL ||
 		hull->sample_count != (size_t)SILK_SKIRT_HULL_SAMPLE_COUNT ||
 		!isfinite(hull->center_z))
 		return 0;
@@ -419,6 +424,35 @@ static int silk_scene_validate_skirt_hull(const SilkSkirtCollisionHull *hull)
 			hull->hanging[sample_index] < 0.0f ||
 			hull->contact[sample_index] < 0.0f)
 			return 0;
+	}
+
+	{
+		size_t row;
+		for (row = 0u; row <= (size_t)SILK_SKIRT_HULL_ROWS; ++row)
+		{
+			const size_t row_offset = row * (size_t)SILK_SKIRT_HULL_STRIDE;
+			float base_maximum = 0.0f;
+			float current_maximum = 0.0f;
+			size_t column;
+
+			for (column = 0u; column < (size_t)SILK_SKIRT_HULL_COLUMNS; ++column)
+			{
+				const size_t offset = row_offset + column;
+				const float base = hull->radii[offset];
+				const float current = fmaxf(base, hull->contact[offset]);
+
+				if (base > base_maximum)
+					base_maximum = base;
+				if (current > current_maximum)
+					current_maximum = current;
+			}
+
+			if (!silk_scene_is_finite_float(hull->base_row_max_radius[row]) ||
+				!silk_scene_is_finite_float(hull->row_max_radius[row]) ||
+				hull->base_row_max_radius[row] != base_maximum ||
+				hull->row_max_radius[row] != current_maximum)
+				return 0;
+		}
 	}
 
 	return 1;
@@ -523,6 +557,7 @@ static int silk_scene_validate_skirt_simulation(
 		simulation->edge_nodes == NULL ||
 		simulation->edge_rest_lengths == NULL ||
 		simulation->edge_stiffness == NULL ||
+		simulation->edge_constraint_factors == NULL ||
 		!silk_scene_validate_mesh(
 			&simulation->render_mesh, 0,
 			(size_t)SILK_SKIRT_RENDER_VERTEX_COUNT,
@@ -563,11 +598,27 @@ static int silk_scene_validate_skirt_simulation(
 
 	for (edge_index = 0u; edge_index < edge_count; ++edge_index)
 	{
-		if ((size_t)simulation->edge_nodes[edge_index * 2u] >= node_count ||
-			(size_t)simulation->edge_nodes[edge_index * 2u + 1u] >= node_count ||
+		const size_t node_a = (size_t)simulation->edge_nodes[edge_index * 2u];
+		const size_t node_b = (size_t)simulation->edge_nodes[edge_index * 2u + 1u];
+		double mobility_sum;
+		double expected_factor;
+
+		if (node_a >= node_count || node_b >= node_count ||
 			!silk_scene_is_finite_float(simulation->edge_rest_lengths[edge_index]) ||
 			!silk_scene_is_finite_float(simulation->edge_stiffness[edge_index]) ||
-			simulation->edge_rest_lengths[edge_index] < 0.0f)
+			!isfinite(simulation->edge_constraint_factors[edge_index]) ||
+			simulation->edge_rest_lengths[edge_index] < 0.0f ||
+			simulation->edge_constraint_factors[edge_index] < 0.0)
+			return 0;
+
+		mobility_sum =
+			(double)simulation->mobility[node_a] +
+			(double)simulation->mobility[node_b];
+		expected_factor = mobility_sum > 0.0 ?
+			(double)simulation->edge_stiffness[edge_index] / mobility_sum : 0.0;
+		if (!isfinite(expected_factor) ||
+			fabs(simulation->edge_constraint_factors[edge_index] -
+				expected_factor) > 1.0e-15 * fmax(1.0, fabs(expected_factor)))
 			return 0;
 	}
 

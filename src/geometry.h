@@ -277,6 +277,13 @@ typedef struct SilkLegColliderSample
 	float broadphase_bound;
 } SilkLegColliderSample;
 
+typedef struct SilkLegColliderBroadphase
+{
+	float center_x;
+	float center_z;
+	float radial_bound;
+} SilkLegColliderBroadphase;
+
 /*
  * Build both source radial tables transactionally. The destination must be
  * zero-initialized or previously destroyed; side -1 is stored at legs[0].
@@ -285,6 +292,17 @@ int silk_geometry_build_leg_colliders(
 	const struct SilkProfileSet *profiles,
 	const SilkArchOffsetLookup *arch_offsets,
 	SilkLegColliders *result);
+
+/*
+ * Sample interpolated center and conservative radial bound at body-local y.
+ * This height-only query does not evaluate angular coordinates. The result is
+ * a CPU collision broadphase only, not a hosiery material/shader input.
+ */
+int silk_geometry_sample_leg_collider_broadphase(
+	const SilkLegColliders *colliders,
+	int side,
+	float y,
+	SilkLegColliderBroadphase *result);
 
 /*
  * Sample radius and center at body-local y and an x/z radial direction.

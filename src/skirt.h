@@ -21,12 +21,19 @@ typedef struct SilkSkirtCollisionHull
 	float *radii;
 	float *hanging;
 	float *contact;
+	float *base_row_max_radius;
+	float *row_max_radius;
 	size_t sample_count;
 	double center_z;
 	int initialized;
 } SilkSkirtCollisionHull;
 
 /*
+ * Per-row maxima conservatively bound every angular support sample. The
+ * current maxima include transient contact deposits; clearing contact restores
+ * the immutable base maxima. They are CPU collision accelerators only: never
+ * expose or repurpose them as material, yarn, stretch, coverage or shader data.
+ *
  * Build the native collision hull from initial briefs and hosiery geometry.
  * The source dressHull support calculation is retained, with the native-only
  * fitted-waist margin documented by SILK_SKIRT_HULL_NATIVE_WAIST_MARGIN.
@@ -159,8 +166,11 @@ typedef struct SilkSkirtStockingPull
  * CPU reference drape owner. rest_geometry is borrowed and must outlive this
  * owner; the collision hull is borrowed per step so the caller can clear and
  * deposit same-substep stocking contacts before invoking the solver.
- * All other arrays are owned here. Do not shallow-copy an initialized owner.
- * The solver uses serial in-place PBD.
+ * All other arrays are owned here. edge_constraint_factors are simulation-only
+ * immutable PBD coefficients; they are not render/material properties. They
+ * cache stiffness/(mobility[a]+mobility[b]) so PBD iterations do not repeat
+ * endpoint mobility loads, addition and division. Do not shallow-copy an
+ * initialized owner. The solver uses serial in-place PBD.
  */
 typedef struct SilkSkirtSimulation
 {
@@ -179,6 +189,7 @@ typedef struct SilkSkirtSimulation
 	uint16_t *edge_nodes;
 	float *edge_rest_lengths;
 	float *edge_stiffness;
+	double *edge_constraint_factors;
 	/* Dynamic render derivatives owned separately from immutable rest geometry. */
 	SilkGeometryMesh render_mesh;
 	SilkGeometryMesh hem_facing_mesh;

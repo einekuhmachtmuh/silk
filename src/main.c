@@ -14,11 +14,20 @@ static int silk_main_fixed_substep(SilkApp *app, double wind_time_seconds)
 	SilkSkirtStockingPull stocking_pull;
 	const SilkSkirtStockingPull *stocking_pull_pointer = NULL;
 
-	if (app == NULL || app->scene.initialized != 1 ||
-		!silk_skirt_clear_collision_contact(&app->scene.skirt_hull))
-	{
-		silk_debug_report_failure("silk_skirt_clear_collision_contact(fixed substep)", E_FAIL, ERROR_SUCCESS);
+	if (app == NULL || app->scene.initialized != 1)
 		return 0;
+
+	{
+		int contact_cleared;
+		SILK_DEBUG_CPU_BEGIN(skirt_contact_clear_timer);
+		contact_cleared =
+			silk_skirt_clear_collision_contact(&app->scene.skirt_hull);
+		SILK_DEBUG_CPU_END(skirt_contact_clear_timer, "skirt.contact_clear");
+		if (!contact_cleared)
+		{
+			silk_debug_report_failure("silk_skirt_clear_collision_contact(fixed substep)", E_FAIL, ERROR_SUCCESS);
+			return 0;
+		}
 	}
 
 	interaction = &app->stocking_interaction;
@@ -36,7 +45,10 @@ static int silk_main_fixed_substep(SilkApp *app, double wind_time_seconds)
 		stocking_pull.target = interaction->drag.target_body_local;
 		stocking_pull_pointer = &stocking_pull;
 
-		if (!silk_stocking_step_cpu_reference(
+		{
+			int stocking_step_succeeded;
+			SILK_DEBUG_CPU_BEGIN(stocking_step_timer);
+			stocking_step_succeeded = silk_stocking_step_cpu_reference(
 				interaction->kind == SILK_STOCKING_INTERACTION_LEG_PATCH
 					? &interaction->leg_patch : NULL,
 				interaction->kind == SILK_STOCKING_INTERACTION_RISE_PATCH
@@ -45,10 +57,13 @@ static int silk_main_fixed_substep(SilkApp *app, double wind_time_seconds)
 				app->scene.stockings,
 				&app->scene.leg_colliders,
 				&app->scene.skirt_hull,
-				(float)SILK_SKIRT_FIXED_STEP_SECONDS))
-		{
-			silk_debug_report_failure("silk_stocking_step_cpu_reference(fixed substep)", E_FAIL, ERROR_SUCCESS);
-			return 0;
+				(float)SILK_SKIRT_FIXED_STEP_SECONDS);
+			SILK_DEBUG_CPU_END(stocking_step_timer, "stocking.fixed_step");
+			if (!stocking_step_succeeded)
+			{
+				silk_debug_report_failure("silk_stocking_step_cpu_reference(fixed substep)", E_FAIL, ERROR_SUCCESS);
+				return 0;
+			}
 		}
 	}
 	else if (interaction->kind != SILK_STOCKING_INTERACTION_NONE)
@@ -61,15 +76,21 @@ static int silk_main_fixed_substep(SilkApp *app, double wind_time_seconds)
 	 * A non-NULL stocking pull keeps the skirt awake during release settling;
 	 * held=false suppresses the pull force while preserving that wake interval.
 	 */
-	if (!silk_skirt_step_cpu_reference(
+	{
+		int skirt_step_succeeded;
+		SILK_DEBUG_CPU_BEGIN(skirt_step_timer);
+		skirt_step_succeeded = silk_skirt_step_cpu_reference(
 			&app->scene.skirt_simulation,
 			&app->scene.skirt_hull,
 			stocking_pull_pointer,
 			wind_time_seconds,
-			1.0f))
-	{
-		silk_debug_report_failure("silk_skirt_step_cpu_reference(fixed substep)", E_FAIL, ERROR_SUCCESS);
-		return 0;
+			1.0f);
+		SILK_DEBUG_CPU_END(skirt_step_timer, "skirt.fixed_step");
+		if (!skirt_step_succeeded)
+		{
+			silk_debug_report_failure("silk_skirt_step_cpu_reference(fixed substep)", E_FAIL, ERROR_SUCCESS);
+			return 0;
+		}
 	}
 
 	if (stocking_pull_pointer != NULL && interaction->drag.initialized == 0)
@@ -245,6 +266,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 			wind_clock_seconds += clamped_frame_dt_seconds;
 			simulation_accumulator_seconds += clamped_frame_dt_seconds;
 
+			SILK_DEBUG_CPU_BEGIN(fixed_step_batch_timer);
 			while (simulation_accumulator_seconds >= fixed_step_seconds)
 			{
 				double wind_time_seconds =
@@ -265,6 +287,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 				simulation_accumulator_seconds -= fixed_step_seconds;
 				++fixed_step_count;
 			}
+			SILK_DEBUG_CPU_END(fixed_step_batch_timer, "simulation.fixed_step_batch");
 
 			if (simulation_failed)
 			{
@@ -277,8 +300,12 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 
 			if (app.scene.skirt_simulation.dirty)
 			{
-				if (!silk_skirt_flush_render_mesh(
-						&app.scene.skirt_simulation, &app.scene.skirt_hull))
+				int skirt_flush_succeeded;
+				SILK_DEBUG_CPU_BEGIN(skirt_flush_timer);
+				skirt_flush_succeeded = silk_skirt_flush_render_mesh(
+					&app.scene.skirt_simulation, &app.scene.skirt_hull);
+				SILK_DEBUG_CPU_END(skirt_flush_timer, "skirt.render_flush");
+				if (!skirt_flush_succeeded)
 				{
 					silk_debug_report_failure(
 						"silk_skirt_flush_render_mesh(post-substep)",
@@ -289,13 +316,20 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 					exit_code = 4;
 					break;
 				}
-				if (!silk_renderer_update_skirt_meshes(&app.renderer, &app.scene))
 				{
-					silk_main_show_error(
-						L"Silk Native - skirt upload error",
-						L"Dynamic skirt vertex-buffer upload failed. See diagnostics.");
-					exit_code = 4;
-					break;
+					int skirt_upload_succeeded;
+					SILK_DEBUG_CPU_BEGIN(skirt_upload_timer);
+					skirt_upload_succeeded =
+						silk_renderer_update_skirt_meshes(&app.renderer, &app.scene);
+					SILK_DEBUG_CPU_END(skirt_upload_timer, "skirt.render_upload");
+					if (!skirt_upload_succeeded)
+					{
+						silk_main_show_error(
+							L"Silk Native - skirt upload error",
+							L"Dynamic skirt vertex-buffer upload failed. See diagnostics.");
+						exit_code = 4;
+						break;
+					}
 				}
 			}
 
@@ -303,12 +337,16 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 				app.stocking_interaction.kind != SILK_STOCKING_INTERACTION_NONE &&
 				app.stocking_interaction.drag.initialized == 1)
 			{
-				if (!silk_stocking_update_derived_data(
-						&app.stocking_interaction.leg_patch,
-						&app.stocking_interaction.rise_patch,
-						&app.stocking_interaction.drag,
-						app.scene.stockings,
-						&app.scene.rise_stitches))
+				int stocking_derived_succeeded;
+				SILK_DEBUG_CPU_BEGIN(stocking_derived_timer);
+				stocking_derived_succeeded = silk_stocking_update_derived_data(
+					&app.stocking_interaction.leg_patch,
+					&app.stocking_interaction.rise_patch,
+					&app.stocking_interaction.drag,
+					app.scene.stockings,
+					&app.scene.rise_stitches);
+				SILK_DEBUG_CPU_END(stocking_derived_timer, "stocking.derived_data");
+				if (!stocking_derived_succeeded)
 				{
 					silk_debug_report_failure("silk_stocking_update_derived_data(post-substep)", E_FAIL, ERROR_SUCCESS);
 					silk_main_show_error(
@@ -324,14 +362,21 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 			 * current-state stocking positions/normals. Upload once after all
 			 * fixed substeps, never from inside the solver.
 			 */
-			if (stocking_state_changed &&
-				!silk_renderer_update_stocking_meshes(&app.renderer, &app.scene))
+			if (stocking_state_changed)
 			{
-				silk_main_show_error(
-					L"Silk Native - stocking upload error",
-					L"Dynamic stocking vertex-buffer upload failed. See diagnostics.");
-				exit_code = 4;
-				break;
+				int stocking_upload_succeeded;
+				SILK_DEBUG_CPU_BEGIN(stocking_upload_timer);
+				stocking_upload_succeeded =
+					silk_renderer_update_stocking_meshes(&app.renderer, &app.scene);
+				SILK_DEBUG_CPU_END(stocking_upload_timer, "stocking.render_upload");
+				if (!stocking_upload_succeeded)
+				{
+					silk_main_show_error(
+						L"Silk Native - stocking upload error",
+						L"Dynamic stocking vertex-buffer upload failed. See diagnostics.");
+					exit_code = 4;
+					break;
+				}
 			}
 		}
 

@@ -2889,6 +2889,8 @@ static int silk_test_skirt_collision_hull(void)
 	SILK_TEST_CHECK(hull.initialized == 1);
 	SILK_TEST_CHECK(hull.sample_count == (size_t)SILK_SKIRT_HULL_SAMPLE_COUNT);
 	SILK_TEST_CHECK(hull.radii != NULL && hull.hanging != NULL && hull.contact != NULL);
+	SILK_TEST_CHECK(hull.base_row_max_radius != NULL &&
+		hull.row_max_radius != NULL);
 	SILK_TEST_CHECK(hull.center_z == SILK_SKIRT_HULL_CENTER_Z);
 	SILK_TEST_CHECK(silk_test_skirt_fold_depth_normalization(&profiles, &hull));
 	SILK_TEST_CHECK(hull.radii[120u * (size_t)SILK_SKIRT_HULL_STRIDE] > 2.49f);
@@ -2896,6 +2898,7 @@ static int silk_test_skirt_collision_hull(void)
 	for (row = 0u; row <= (size_t)SILK_SKIRT_HULL_ROWS; ++row)
 	{
 		const size_t row_offset = row * (size_t)SILK_SKIRT_HULL_STRIDE;
+		float expected_row_maximum = 0.0f;
 
 		SILK_TEST_CHECK(hull.radii[row_offset] ==
 			hull.radii[row_offset + (size_t)SILK_SKIRT_HULL_COLUMNS]);
@@ -2913,6 +2916,11 @@ static int silk_test_skirt_collision_hull(void)
 			SILK_TEST_CHECK(silk_math_is_finite_float(hull.hanging[offset]));
 			SILK_TEST_CHECK(hull.hanging[offset] >= hull.radii[offset]);
 			SILK_TEST_CHECK(hull.contact[offset] == 0.0f);
+			if (column < (size_t)SILK_SKIRT_HULL_COLUMNS &&
+				hull.radii[offset] > expected_row_maximum)
+			{
+				expected_row_maximum = hull.radii[offset];
+			}
 
 			if (row < (size_t)SILK_SKIRT_HULL_ROWS)
 			{
@@ -2929,6 +2937,8 @@ static int silk_test_skirt_collision_hull(void)
 					hull.hanging[offset], (float)expected, 2.0e-6f));
 			}
 		}
+		SILK_TEST_CHECK(hull.base_row_max_radius[row] == expected_row_maximum);
+		SILK_TEST_CHECK(hull.row_max_radius[row] == expected_row_maximum);
 	}
 
 	SILK_TEST_CHECK(silk_skirt_sample_collision_hull(
@@ -2959,9 +2969,13 @@ static int silk_test_skirt_collision_hull(void)
 	SILK_TEST_CHECK(silk_test_near(
 		untouched_sample, collision_sample_before, 3.0e-4f));
 
-	deposit_radius = hull.radii[sample_offset] + 0.08f;
-	SILK_TEST_CHECK(silk_skirt_deposit_collision_contact(
-		&hull, 0.0f, sample_y, SILK_SKIRT_HULL_CENTER_Z + deposit_radius));
+	deposit_radius = hull.row_max_radius[sample_row] + 0.08f;
+	{
+		const float base_row_maximum = hull.base_row_max_radius[sample_row];
+		SILK_TEST_CHECK(silk_skirt_deposit_collision_contact(
+			&hull, 0.0f, sample_y, SILK_SKIRT_HULL_CENTER_Z + deposit_radius));
+		SILK_TEST_CHECK(hull.row_max_radius[sample_row] > base_row_maximum);
+	}
 	SILK_TEST_CHECK(hull.contact[sample_offset] > 0.0f);
 	SILK_TEST_CHECK(hull.contact[sample_offset] ==
 		hull.contact[sample_offset + (size_t)SILK_SKIRT_HULL_COLUMNS]);
@@ -2977,6 +2991,8 @@ static int silk_test_skirt_collision_hull(void)
 
 	SILK_TEST_CHECK(silk_skirt_clear_collision_contact(&hull));
 	SILK_TEST_CHECK(hull.contact[sample_offset] == 0.0f);
+	for (row = 0u; row <= (size_t)SILK_SKIRT_HULL_ROWS; ++row)
+		SILK_TEST_CHECK(hull.row_max_radius[row] == hull.base_row_max_radius[row]);
 	SILK_TEST_CHECK(silk_skirt_sample_collision_hull(
 		&hull, 0.0f, sample_y,
 		SILK_SKIRT_HULL_CENTER_Z + deposit_radius,
@@ -3315,7 +3331,8 @@ static int silk_test_skirt_collision_hull(void)
 		SILK_TEST_CHECK(simulation.neighbors != NULL &&
 			simulation.edge_nodes != NULL &&
 			simulation.edge_rest_lengths != NULL &&
-			simulation.edge_stiffness != NULL);
+			simulation.edge_stiffness != NULL &&
+			simulation.edge_constraint_factors != NULL);
 		SILK_TEST_CHECK(simulation.render_mesh.positions != NULL &&
 			simulation.render_mesh.normals != NULL &&
 			simulation.render_mesh.uvs != NULL &&
@@ -3378,14 +3395,25 @@ static int silk_test_skirt_collision_hull(void)
 		{
 			const uint16_t a = simulation.edge_nodes[simulation_index * 2u];
 			const uint16_t b = simulation.edge_nodes[simulation_index * 2u + 1u];
+			double mobility_sum;
+			double expected_factor;
 
 			SILK_TEST_CHECK((size_t)a < simulation.node_count);
 			SILK_TEST_CHECK((size_t)b < simulation.node_count);
+			mobility_sum =
+				(double)simulation.mobility[a] + (double)simulation.mobility[b];
+			expected_factor = mobility_sum > 0.0 ?
+				(double)simulation.edge_stiffness[simulation_index] / mobility_sum;
 			SILK_TEST_CHECK(silk_math_is_finite_float(
 				simulation.edge_rest_lengths[simulation_index]));
 			SILK_TEST_CHECK(simulation.edge_rest_lengths[simulation_index] > 0.0f);
 			SILK_TEST_CHECK(silk_math_is_finite_float(
 				simulation.edge_stiffness[simulation_index]));
+			SILK_TEST_CHECK(isfinite(
+				simulation.edge_constraint_factors[simulation_index]));
+			SILK_TEST_CHECK(fabs(
+				simulation.edge_constraint_factors[simulation_index] -
+				expected_factor) <= 1.0e-15 * fmax(1.0, fabs(expected_factor)));
 		}
 		SILK_TEST_CHECK(simulation.edge_nodes[0] == 0u &&
 			simulation.edge_nodes[1] == 1u &&
@@ -3635,7 +3663,8 @@ static int silk_test_skirt_collision_hull(void)
 			NULL, &hull, &failed_simulation));
 		SILK_TEST_CHECK(failed_simulation.initialized == 0 &&
 			failed_simulation.positions == NULL &&
-			failed_simulation.edge_nodes == NULL);
+			failed_simulation.edge_nodes == NULL &&
+			failed_simulation.edge_constraint_factors == NULL);
 		occupied_simulation.initialized = 1;
 		SILK_TEST_CHECK(!silk_skirt_initialize(
 			&rest_geometry, &hull, &occupied_simulation));
@@ -3654,7 +3683,8 @@ static int silk_test_skirt_collision_hull(void)
 			simulation.calm_positions == NULL &&
 			simulation.edge_nodes == NULL &&
 			simulation.edge_rest_lengths == NULL &&
-			simulation.edge_stiffness == NULL);
+			simulation.edge_stiffness == NULL &&
+			simulation.edge_constraint_factors == NULL);
 	}
 	else
 	{
@@ -3694,6 +3724,8 @@ static int silk_test_skirt_collision_hull(void)
 		&left_stocking, &right_stocking, &failed_hull));
 	SILK_TEST_CHECK(failed_hull.radii == NULL &&
 		failed_hull.hanging == NULL && failed_hull.contact == NULL &&
+		failed_hull.base_row_max_radius == NULL &&
+		failed_hull.row_max_radius == NULL &&
 		failed_hull.sample_count == 0u && failed_hull.initialized == 0);
 
 	occupied_hull.initialized = 1;
@@ -3709,7 +3741,8 @@ static int silk_test_skirt_collision_hull(void)
 	silk_skirt_destroy_collision_hull(&occupied_hull);
 	silk_skirt_destroy_collision_hull(NULL);
 	SILK_TEST_CHECK(hull.radii == NULL && hull.hanging == NULL &&
-		hull.contact == NULL && hull.sample_count == 0u &&
+		hull.contact == NULL && hull.base_row_max_radius == NULL &&
+		hull.row_max_radius == NULL && hull.sample_count == 0u &&
 		hull.center_z == 0.0f && hull.initialized == 0);
 	return 1;
 }
@@ -3726,6 +3759,9 @@ static int silk_test_geometry_leg_colliders(void)
 	SilkLegColliderSample sample;
 	SilkLegColliderSample sentinel = {91.0f, 92.0f, 93.0f, 94.0f};
 	SilkLegColliderSample invalid_sample;
+	SilkLegColliderBroadphase broadphase;
+	SilkLegColliderBroadphase broadphase_sentinel = {81.0f, 82.0f, 83.0f};
+	SilkLegColliderBroadphase invalid_broadphase;
 	SilkLegColliderRow *right_rows;
 	size_t side_index;
 	size_t row_index;
@@ -3843,6 +3879,13 @@ static int silk_test_geometry_leg_colliders(void)
 
 		SILK_TEST_CHECK(silk_geometry_sample_leg_collider(
 			&colliders, 1, row_y, 0.0f, 1.0f, 0, &sample));
+		SILK_TEST_CHECK(silk_geometry_sample_leg_collider_broadphase(
+			&colliders, 1, row_y, &broadphase));
+		SILK_TEST_CHECK(silk_test_near(
+			broadphase.center_x, sample.center_x, 1.0e-7f));
+		SILK_TEST_CHECK(silk_test_near(
+			broadphase.center_z, sample.center_z, 1.0e-7f));
+		SILK_TEST_CHECK(broadphase.radial_bound == sample.broadphase_bound);
 		expected_radius = silk_test_leg_collider_expected_radius(
 			lower_row, upper_row, 64u, row_fraction);
 		SILK_TEST_CHECK(silk_test_near(
@@ -3920,6 +3963,15 @@ static int silk_test_geometry_leg_colliders(void)
 			(double)right_rows[lower_row_index].center_z) * row_fraction;
 	SILK_TEST_CHECK(silk_geometry_sample_leg_collider(
 		&colliders, 1, interpolated_y, 0.0f, 1.0f, 0, &sample));
+	SILK_TEST_CHECK(silk_geometry_sample_leg_collider_broadphase(
+		&colliders, 1, interpolated_y, &broadphase));
+	SILK_TEST_CHECK(silk_test_near(
+		broadphase.center_x, (float)expected_center_x, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(
+		broadphase.center_z, (float)expected_center_z, 2.0e-6f));
+	SILK_TEST_CHECK(broadphase.radial_bound ==
+		fmaxf(right_rows[lower_row_index].bound,
+			right_rows[lower_row_index + 1u].bound));
 	SILK_TEST_CHECK(silk_test_near(
 		sample.surface_radius, (float)expected_radius, 2.0e-5f));
 	SILK_TEST_CHECK(silk_test_near(
@@ -3972,6 +4024,15 @@ static int silk_test_geometry_leg_colliders(void)
 	}
 
 	/* Invalid queries leave caller output untouched. */
+	invalid_broadphase = broadphase_sentinel;
+	SILK_TEST_CHECK(!silk_geometry_sample_leg_collider_broadphase(
+		&colliders, 1, NAN, &invalid_broadphase));
+	SILK_TEST_CHECK(
+		invalid_broadphase.center_x == broadphase_sentinel.center_x &&
+		invalid_broadphase.center_z == broadphase_sentinel.center_z &&
+		invalid_broadphase.radial_bound == broadphase_sentinel.radial_bound);
+	SILK_TEST_CHECK(!silk_geometry_sample_leg_collider_broadphase(
+		&malformed_colliders, 1, 3.0f, &invalid_broadphase));
 	invalid_sample = sentinel;
 	SILK_TEST_CHECK(!silk_geometry_sample_leg_collider(
 		&colliders, 1, NAN, 0.0f, 1.0f, 0, &invalid_sample));

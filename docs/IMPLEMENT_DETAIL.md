@@ -309,6 +309,8 @@ Native static diagnostic pass 的 opaque 提交順序為 skirt → hem-facing �
 - 建置時以來源 `legCenter` 取得 row center；於加入該側 `stanceHeight` 的物理高度，對 `legSectionPoint` 的 U=0…1 取 129 個點，將由 `atan2(dx,dz)` 得到的角度 unwrap，再重採樣至均勻的 0…128 angular bins。Radial samples 以 float 儲存，並以最大 radial radius + 0.032 建立 row bound。
 - `silk_geometry_sample_leg_collider` 先扣除該腿 stance height，再在相鄰 height rows 間線性插值 center／radial。角度座標維持 0…128，使用 `min(127,floor(angle))` 及下一 bin 插值；own clearance 為 0.005、peer clearance 為 0.010。回傳相鄰兩 row 的最大 bound 供 broad phase 使用。
 - `silk_geometry_update_leg_collider_pose` 只按 §4.9 已定義的 pose travel 平移 row centers；radial samples 與 bound 保持 immutable。建置採 temporary owner，失敗不覆寫 caller output；destroy 釋放兩腿 rows。來源 HTML 同時建立的 `u` 與 `base=radial.slice()` 未在後續 collider query／pose update 讀取，native owner 不另配置這兩份重複資料。
+- 新增 `silk_geometry_sample_leg_collider_broadphase`：只做 stance-height row selection、center interpolation 及兩 row maximum bound，不計算角度或 radial samples。完整 sampler 與 height-only API 共用同一個 row-pair helper，避免兩條路徑的 stance／clamp／float-y 語意分歧。
+- `silk_stocking_project_radial_collision` 先取得 height-only result，若距離已大於 conservative row bound，直接回傳 no projection；只有可能碰撞時才計算 source `atan2`／angular interpolation，並保留既有 exact surface test、own／peer clearance、previous-direction fallback 與 degenerate fallback。這只刪除舊路徑中為取得 center／bound 而重複執行的 angular sampling；不改 solver node／face traversal。
 - 本節只定義 collider cache owner／sampling／pose-center update；實際 node projection、near-center previous-direction fallback 及 face-interior correction仍由 §4.7 的 stocking solver 負責，不在 geometry sampler 內執行。
 
 Acceptance：確認兩腿 row／bin counts、所有 radius／center／bound finite、bound 包含最大 radial radius、0／64／96／128 angle bins、non-uniform angular profile、row interpolation、own／peer padding、pose center update 不改 radial data，以及 invalid input／occupied output／destroy regression。測試的 expected row pair 必須由實際傳入的 float y（含 stance-height subtraction）重新計算；不可假設 nominal row height 經 float round-trip 後仍精確落在該整數 row。
@@ -511,6 +513,8 @@ silk_stocking_update_drag_target 先以共用 orthographic pointer ray 與 mouse
 
 Ordinary patch 依序執行 own radial projection、y<3.23 的 peer projection、ordinary face correction；face correction 在每個 complete quad 內依 AB、AC、AD、ABD、ACD 順序取樣，最多三輪，未觸碰時 early exit，每輪有修正後重新執行 node radial projection。Radial projection 使用既有 collider sampler、own／peer padding、peer previous-direction fallback 與退化距離 fallback；collision correction 後依來源閾值同步 x/z displacement 與 velocity（velocity clamp 為 ±4）。U seam 在所有 face corrections 後同步。
 
+**2026-12-19 broadphase source optimization（採納驗證 pending）：**先由 `silk_geometry_sample_leg_collider_broadphase` 取得 height-only interpolated center／row bound；若 candidate 距離大於該 bound，直接保留原位置，跳過 angular `atan2` 與 radial interpolation。其餘 candidate 仍執行完整 sampler，previous-direction fallback 仍可再次依 fallback angle 取樣。Height-only API 與 exact sampler 共用 row-pair calculation；目前未改變 own／peer padding、ordinary/rise node order、face AB／AC／AD／ABD／ACD 次序、三輪限制、U seam 或 displacement/velocity reconciliation。
+
 Rise patch 只對 canonical representative 的 rest position／current position 執行一次積分與 lower-rise collision，再將同一 current position 逐分量寫給所有 chart copies。這是必要語意：rise stitch key 以座標量化建立，copies 的 rest positions 不保證逐位元相同；不可對每個 copy 各自計算 rest_position + displacement。Solver 將上一 substep current position 暫存於 patch node，供 peer fallback 與 collision velocity reconciliation 使用。
 
 silk_stocking_end_drag 會清除 held target，保留 node velocity／displacement 進入 release spring；release tension 以 exp(-9dt) 衰減。release age 嚴格超過 0.98 s 時 park helper 將受影響 chart current positions／normals 恢復 rest、stretch 清零並釋放 patch／drag state。
@@ -602,6 +606,7 @@ CPU reference 是語意基準。任何 jobs 或 GPU candidate 都必須按 §7.1
 - 每 node 保存 rest/pos/prev、mobility、hem weight、clearance、area response、air response、left/right/up/down references。
 - node base mobility=clamp((0.97-v)*7,0,1)；hem weight=(1-v)^1.27；clearance=0.016*foldDepth(phase)*pleating(v)。再以 mean local cell area / local area 的 clamp 及 air response 修正 mobility；極小 area 必須由 denominator floor 防止除零。注意 `[0,1]` clamp 只作用於 base mobility；之後乘上 area factor（上限 1.32）與 air response（上限 `1/1.22`）後不再 clamp，因此 final mobility 可大於 1，source-derived 上界小於 1.082。Native validation／regression 不得把 final mobility 錯誤限制在 `[0,1]`。
 - 建立 circumference 1-hop（0.86）、2-hop（0.21）、pleat-memory（18-columns offset，0.042）、vertical（0.95）、diagonal shear（0.38）、vertical 2-hop bend（0.35）constraints；link order 和 rest length 必須與來源一致。
+- 建立每條 link 時同步保存 `edge_constraint_factors[edge] = stiffness/(mobility[a]+mobility[b])`；兩端 mobility 總和為零時 factor=0。原始 `edge_stiffness` 仍保留，作為 source parameter 與驗證依據；新陣列由 simulation owner 單獨配置、scene validator 覆核、destroy 釋放。
 - 依 gravity 預模擬 208 個 1/90 s steps 保存 calm pose；初始化的 step 不施風、不施 stocking input，也沒有 skirt pinch。
 - 建 render-to-sim 每 vertex 四個 node IDs/weights、hem／waist support、collision hull baseline。
 - 初始化過程不得依賴任何 tear／repair 狀態。
@@ -635,11 +640,17 @@ Native CPU dynamic owner（2026-12-18）：
 
 Native reference status：`silk_skirt_step_cpu_reference` 現以 serial link traversal 保留此權威順序，並將 PBD projection 後的 radial hull collision 保留在每一輪之後。這是 source-ordered CPU baseline，不代表已完成 display-frame integration 或 GPU migration；之後如改成 parallel／compute solver，仍須逐 fixed-step 比對 state。
 
+**2026-12-19 CPU hot-path candidate：**每條 link 的 `stiffness/(mobility[a]+mobility[b])` 在 initialization 時計算一次，runtime 三輪讀取 immutable double factor，避免每條 link 每輪重複載入兩端 mobility、相加及除法。link endpoints、rest length、stiffness source value、even-forward／odd-reverse traversal、serial in-place positions update、per-round node collision 均不變。移動除法會改變少量 floating-point rounding，故必須由既有 calm-pose／wind／stocking contact regressions 與新係數 invariant test 檢查，並以目標平台逐步數值比較確認可接受差異；未執行前不可標示 PASS。
+
 ### 5.4 Stocking contact deposit
 
 Native connection status（2026-12-19）：silk_stocking_step_cpu_reference 接收 caller-owned SilkSkirtCollisionHull *，在 collision／U-seam／rise-copy 修正後，對 y>2.54 的 ordinary patch nodes 或 rise canonical representatives 執行 contact deposit。ordinary patch 使用 silk_stocking_deposit_leg_patch_contact，rise patch 使用 silk_stocking_deposit_rise_patch_contact；兩者再呼叫 silk_skirt_deposit_collision_contact。Caller 必須在該 fixed substep 開始時先 clear；solver 不清除、不擁有 hull，並在 release park 前完成 deposit。**Main loop 已接入** clear → stocking step/deposit → silk_skirt_step_cpu_reference 的同一步順序。Skirt CPU simulation 與 post-substep stocking derived-data 已接線；本輪亦新增 skirt dirty-only render flush 與 outer／hem dynamic VB upload source，尚待目標環境驗證。
 
 stocking solver 每 substep 對目前已完成碰撞修正的 patch nodes 作 contact deposit；來源只對 y>2.54 的 node 執行 deposit。deposit 是 max accumulation，不是加總力：對有效角／高度 cell 周圍 ±2 個 azimuth bins、±2 個 y rows 計算候選 radius，再以 max(existing,candidate) 更新；azimuth 有 periodic wrap，a=0 時同步 duplicate seam column。詳細 index、padding 與 candidate 公式見 SILK_REF §14.8.5。
+
+**2026-12-19 row-maximum cache：**`SilkSkirtCollisionHull` 新增 `base_row_max_radius[rows+1]` 與 `row_max_radius[rows+1]`。Build 時每列從 collision `radii`（不含重複 seam column）計算最大值，兩陣列初始化相同。每個 contact stencil cell 更新 `contact` 時，同步以 max 擴張該目標 row 的 current maximum；clear contact 時清零 contact，並以 base array 恢復 current maximum。兩者由 hull owner 配置／釋放；empty／usable／scene validator／failed-build regression 均須檢查。
+
+Skirt node collision 的 height coordinate 與既有 sample 共用同一 min/max/row mapping。Bilinear angular interpolation 是相鄰角 samples 的 convex combination；height interpolation 又是相鄰兩列的 convex combination。因此 sample 不會超過兩個 height rows 的 maximum；`max(row_max[r],row_max[r+1]) + effective_padding` 是保守上界。只有當 x/z squared radius 大於等於此上界平方時才 reject；其餘點仍走原始 `atan2`、bilinear sample 與 exact radial projection。Contact maxima 的同步更新與 clear restore 是這個無 false-negative rejection 的必要條件；不可移除任何一項或只追蹤 base radii。
 
 若 CPU 多執行緒化，不同 worker 不得無同步寫同一 contact cell；使用 thread-local contact buffers 並在 skirt step 前 deterministic max reduction。GPU atomic max 僅在所有輸入 finite 且非負、可安全轉成保序 uint key 並定義 NaN policy 時才可採用；不可假定 D3D11 支援一般 float InterlockedMax。contact clear、deposit completion、drape read 之間必須有明確依賴屏障。不得逐粒子 GPU readback。
 
@@ -1272,6 +1283,8 @@ Plan §12.1 是此執行鏈的圖形索引；本節規定 target function 的呼
 | `yarnShadows`／`renderer.render` | `silk_renderer_update_yarn_shadow`／`silk_renderer_draw`／`silk_renderer_present` | post-substep |
 
 foundation branch 的舊 native frame 是先 CPU `silk_skirt_update`、再於 `silk_renderer_draw` 執行 GPU stocking compute，且以 drag-path approximation 產生 skirt contact；詳見 [foundation IMPLEMENT_DETAIL §1.3–1.4](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md#L39-L62) 與 [§8.1](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md#L387-L402)。那是另一 branch 的歷史取捨，不是本 branch `dressHull.clear → physics/contact → drape.step` 語意，不得直接複製。GPU migration 仍受 §7.11 與 Plan §8 的完整 ownership／contact／skirt／derived-data／no-readback 閘門約束。
+
+Debug CPU timing scopes（2026-12-19 source candidate）：main loop 將輸出 `simulation.fixed_step_batch`、`stocking.fixed_step`、`skirt.fixed_step`、`skirt.contact_clear`、`stocking.derived_data`、`skirt.render_flush`、`skirt.render_upload`、`stocking.render_upload`。其目的在 lift path 中區分 stocking integration／collision、skirt PBD／collision、post-substep mapping 與 dynamic VB upload；batch scope 用來與子 scope 比較，不可將兩者相加。這些 scope 只在 `SILK_DEBUG` 編譯為 QPC measurement，Release 為 no-op。既有 `tests/debug.log` 沒有這批 scopes，必須由新 binary 執行相同 drag trajectory 才有資料；renderer 的 CPU Present scope 不代表 GPU time 或 FPS。
 
 ## 9. Error handling 與 cleanup
 
