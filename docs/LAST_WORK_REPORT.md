@@ -33,7 +33,7 @@
 1. src/stocking.h／src/stocking.c 新增 silk_stocking_park_released_patch()。僅接受一個 initialized、released 的 ordinary／rise patch；驗證兩側 mesh owner、patch topology、drag state，以及 rise copy mask 與 copy chart 一致。驗證失敗不變更 owner；成功後使用既有 park operation，恢復 affected chart(s) 的 rest positions／normals、zero stretch、rest bounds，銷毀 patch 並清零 drag。
 2. src/win32_app.c：當當次 nearest hit 分類為 STOCKING 且舊 interaction 正在 settling，先呼叫上述 API，清除舊 interaction，然後使用這次按下已捕捉的 pick 資料建立新 ordinary／rise patch。若 park／build／drag 初始化失敗，當次 left owner 保持 CONSUMED；不 fall through orbit。
 3. src/app.h／src/main.c：新增 stocking_render_upload_pending。即時 park 發生於 Win32 message handling，不在 callback 直接呼叫 D3D；main loop 會在同一 frame 的 solver batches 後同步 stocking VBs，即使該 frame 沒有 fixed substep。只有 upload 成功後清除 pending。
-4. tests/math_test.c：新增 ordinary 與跨 chart rise park/replacement fixture，檢查 held patch 拒絕、positions／normals／stretch／bounds 回復、rise copies 同步重置及 patch／drag owners 被銷毀。
+4. tests/math_test.c：新增 ordinary 與跨 chart rise park/replacement fixture，檢查 held patch 拒絕、positions／normals／stretch／bounds 回復、rise copies 同步重置，並使用同一份 pre-park captured pick 重建 ordinary／rise patch、重新開始 drag。
 5. 同步更新 docs/IMPLEMENT_DETAIL.md、docs/IMPLEMENT_PLAN.md、docs/SILK_REF.md、docs/WORK_STATUS.md；依工作規範重寫本檔。
 
 ## 4. 遞迴影響檢查
@@ -61,4 +61,5 @@
 - 42524c95e6494287232aa1284a773b58bf959b3f — validated park implementation
 - 3636103daf9c2ff86264bc4b75f5180df2331a77 — Win32 immediate re-grab
 - 58ba162adb12914cef3de586585b3b596136284f — main-loop pending GPU upload
-- 7d13c629869424fc04fc718f929da301fecda662 — ordinary/rise replacement regression source
+- 7d13c629869424fc04fc718f929da301fecda662 — initial ordinary/rise park regression source
+- 0ab8c2b3525dfb86d259a9ce04c3423860d580aa — verify ordinary/rise re-grab rebuilds from captured hits
