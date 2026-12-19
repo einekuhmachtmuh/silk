@@ -109,3 +109,26 @@ Microsoft API 依據：
 - Dynamic skirt test fixture：`7361952045081f03306a915176db0aa0aa928565`。
 
 實際驗收邊界：本環境只有 Linux GCC，沒有 MinGW-w64 UCRT toolchain 或 Windows SDK／D3D11 headers，因此無法在此重建 `math_test.exe` 或執行 Win32 focus-loss 實機測試。使用者在修改前提供的 log 顯示 `math_test.exe` 已成功編譯並運行到 line 342 assertion；它不是修改後 source 的結果。修改後應由目標 UCRT64 環境重新跑 Debug／Release；不可把現有 `tests/compile.log`／`tests/debug.log` 當成此次修正的驗收證據。
+
+## 2026-12-20 左鍵 hit-region routing 修正
+
+Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5fdc469f8b7a7e22c75f9a914a33ac2`）。
+
+### 本輪修改
+- `src/renderer_pick.h`／`src/renderer_pick.c` 新增 `SilkRendererPickRegion` 與 `silk_renderer_pick_classify_region`。分類依 nearest pick 的 disposition＋surface pair，會拒絕 null、錯誤配對與未知 surface。
+- `src/win32_app.c` 的 `WM_LBUTTONDOWN` 維持先將 owner 設為 CONSUMED、取得 capture，再做一次 picker。BACKGROUND／OTHER 轉 CAMERA_ORBIT；STOCKING 只有 patch 與 drag 都成功才轉 STOCKING_DRAG；SKIRT、settling 中 hosiery、viewport／picker／分類／setup failure 保持 CONSUMED。
+- SKIRT 包含 skirt outer、waistband、hem-facing。Native skirt drag 尚未實作，沒有新增假性的 skirt drag solver；未來必須另增 skirt-drag state。裙子 hit 不會啟動 hosiery solver，也不會誤 orbit。
+- OTHER 包含 nearest torso／abdomen／leg skin／pelvic saddle／briefs surface。因為它們不在 hosiery/skirt 區域，依使用者要求改為 CAMERA_ORBIT。這是 control mapping 改變，不是穿透 picking；nearest hit 仍唯一。
+- `WM_MOUSEMOVE` 的現有 dispatch 不變。`WM_LBUTTONUP` 按 owner 結束動作並清除 left state；共同 focus/capture/cancel cleanup 最終強制清除 `left_button_state` 與 `camera_gesture`，再釋放共用 capture。Stocking release 仍保留 solver patch 進入 settling。
+- `tests/math_test.c` 新增 region mapping regression：涵蓋 null、BACKGROUND、左右 STOCKING、三種 SKIRT surface、六種 OTHER surface，以及不一致／未知 pair；既有 nearest-hit fixture 增加真實 surface 對應區域的斷言。
+
+### 影響範圍檢查
+- Camera quaternion、rotate／pan／zoom 數學、MVP、renderer draw、D3D resource、CPU solver、stocking patch topology、skirt solver 與 jobs pool 均未修改。
+- Picker 的 ray 建構、triangle intersection、nearest-distance tie precedence、11 個 mesh slots 與 CPU mesh ownership 未修改；只在 picker 結果後新增 semantic region mapping。
+- `WM_MOUSEMOVE` 不新增 picker call，不改變原 owner；`WM_LBUTTONUP`／`WM_RBUTTONUP` 仍各自只結束所屬 gesture。focus／capture loss 會同時結束左右 owner，且最終清除 camera gesture。
+- `silk.html` 沒有被修改；dev 與 `native-d3d11-foundation` 的 blob SHA 均為 `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`，不需從 foundation 還原。
+
+### 驗證狀態
+- 已完成 source diff／WndProc dispatch／release lifecycle／分類對照與文件一致性檢查。
+- 已新增 regression source，但尚未在本輪執行目標 MSYS2 UCRT64 Debug／Release build、`make test`、package／PE audit 或 Windows D3D11.1 實機測試。現存 `tests/compile.log`／`tests/debug.log` 不涵蓋 commit `073b02c9`；未修改兩份人工 log，也不宣稱新測試 PASS。
+- 實機仍須驗證：絲襪 press＋cross-region move；裙面 press 不觸發 solver／orbit；body／skin 等 OTHER press 啟動 orbit；背景 press orbit；settling hosiery press consumes；各 owner 在 client 外 mouse-up 與 focus/capture loss 時均清零；右鍵 PAN 不被無關 left-up 終止。

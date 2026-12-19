@@ -1536,3 +1536,17 @@ The user reports the pre-change Debug and Release builds have correct visible st
 The dev branch now treats each left press as one input transaction. It captures the window and initializes owner `CONSUMED` before doing one nearest-hit test. A successfully created stocking patch changes owner to `STOCKING_DRAG`; a true no-hit changes it to `CAMERA_ORBIT`; a nearest non-stocking surface, settling-time hosiery hit, invalid viewport, or setup failure remains `CONSUMED`. The owner does not change during `WM_MOUSEMOVE`, and the picker is not called again until another press after `WM_LBUTTONUP`. Capture/focus loss and cancellation run both left-button and right-PAN release transitions, equivalent to both physical buttons being released, then release shared capture once.
 
 This matches the explicit press/release boundary suggested for pointer classification. It also prevents a press beginning on skirt／body from becoming a hosiery drag after the cursor moves over stockings. The picker now uses the simulation-owned dynamic CPU meshes for skirt outer／hem-facing blockers, so these hits track the same current positions/normals/indices/UV uploaded by the renderer. Waistband and static body／briefs／saddle blockers still use rest-pose geometry; future deformation of those owners requires corresponding hit-test synchronization. See IMPLEMENT_DETAIL §14.20 for the state table and target regression matrix. This source change is not yet built or hardware-verified.
+
+## 14.22 2026-12-20 left-button hit-region routing
+
+The previous §14.21 records the first press-scoped owner implementation. The current native input mapping adds a second, explicit hit-region classification stage without changing the nearest-hit ray algorithm:
+
+- `silk_renderer_pick_classify_region()` accepts only consistent disposition/surface pairs and returns BACKGROUND, STOCKING, SKIRT, OTHER or INVALID.
+- BACKGROUND (`NONE/NONE`) and OTHER (nearest torso／leg skin／saddle／briefs surface) are outside the hosiery/skirt interaction region and route to CAMERA_ORBIT.
+- STOCKING (left/right hosiery) routes to STOCKING_DRAG only after ordinary/rise patch and drag initialization both succeed.
+- SKIRT (outer／waistband／hem-facing) remains CONSUMED until button-up because native skirt dragging is not implemented. Future skirt interaction requires its own state and solver path.
+- INVALID, stale viewport, picker failure, settling-time stocking hit and patch setup failure remain CONSUMED.
+
+`WM_MOUSEMOVE` preserves the press-selected owner and performs no new hit test. `WM_LBUTTONUP` or common focus/capture/cancel cleanup clears the left owner; cancellation also clears camera gesture and releases the shared capture after both button-specific release transitions. The regression source now covers the region map and adds assertions for real nearest-hit results.
+
+This is source status only. Target UCRT64 build/tests and D3D11.1 runtime confirmation are still pending.
