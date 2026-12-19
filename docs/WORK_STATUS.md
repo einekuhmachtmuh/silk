@@ -112,13 +112,13 @@ Microsoft API 依據：
 
 實際驗收邊界：本環境只有 Linux GCC，沒有 MinGW-w64 UCRT toolchain 或 Windows SDK／D3D11 headers，因此無法在此重建 `math_test.exe` 或執行 Win32 focus-loss 實機測試。使用者在修改前提供的 log 顯示 `math_test.exe` 已成功編譯並運行到 line 342 assertion；它不是修改後 source 的結果。修改後應由目標 UCRT64 環境重新跑 Debug／Release；不可把現有 `tests/compile.log`／`tests/debug.log` 當成此次修正的驗收證據。
 
-## 2026-12-20 左鍵 hit-region routing 修正
+## 2026-12-20 左鍵 hit-region routing 修正（後續 settling re-grab 規則見下節）
 
 Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5fdc469f8b7a7e22c75f9a914a33ac2`）。
 
 ### 本輪修改
 - `src/renderer_pick.h`／`src/renderer_pick.c` 新增 `SilkRendererPickRegion` 與 `silk_renderer_pick_classify_region`。分類依 nearest pick 的 disposition＋surface pair，會拒絕 null、錯誤配對與未知 surface。
-- `src/win32_app.c` 的 `WM_LBUTTONDOWN` 維持先將 owner 設為 CONSUMED、取得 capture，再做一次 picker。BACKGROUND／OTHER 轉 CAMERA_ORBIT；STOCKING 只有 patch 與 drag 都成功才轉 STOCKING_DRAG；SKIRT、settling 中 hosiery、viewport／picker／分類／setup failure 保持 CONSUMED。
+- `src/win32_app.c` 的 `WM_LBUTTONDOWN` 維持先將 owner 設為 CONSUMED、取得 capture，再做一次 picker。BACKGROUND／OTHER 轉 CAMERA_ORBIT；STOCKING 只有 patch 與 drag 都成功才轉 STOCKING_DRAG；SKIRT、當時的 settling 中 hosiery、viewport／picker／分類／setup failure 保持 CONSUMED。此處 settling hit 的 CONSUMED 是當時版本行為，已由文件下方 immediate re-grab 修正取代。
 - SKIRT 包含 skirt outer、waistband、hem-facing。Native skirt drag 尚未實作，沒有新增假性的 skirt drag solver；未來必須另增 skirt-drag state。裙子 hit 不會啟動 hosiery solver，也不會誤 orbit。
 - OTHER 包含 nearest torso／abdomen／leg skin／pelvic saddle／briefs surface。因為它們不在 hosiery/skirt 區域，依使用者要求改為 CAMERA_ORBIT。這是 control mapping 改變，不是穿透 picking；nearest hit 仍唯一。
 - `WM_MOUSEMOVE` 的現有 dispatch 不變。`WM_LBUTTONUP` 按 owner 結束動作並清除 left state；共同 focus/capture/cancel cleanup 最終強制清除 `left_button_state` 與 `camera_gesture`，再釋放共用 capture。Stocking release 仍保留 solver patch 進入 settling。
