@@ -12,7 +12,7 @@
 
 先前 branch 已具備 nearest-hit region routing、press-scoped left owner、stocking release settling、ordinary／rise CPU solver、stocking-to-skirt contact transaction、current-state picker 與 dynamic stocking buffers。本次確認的殘留缺陷是：釋放絲襪後，約 2–3 秒內再按絲襪不能重新開始拖拉。
 
-已定位根因並修改 source：以前 settling-time STOCKING hit 直接保持 CONSUMED，舊 patch 要等 solver 的 0.98 simulation-second auto-park 才被銷毀；期間無法建立下一個 patch。現在同一個新 STOCKING press 會先 park 舊 released patch，再建立新 patch。
+已定位兩層 gate 並修改 source：第一層是舊 WndProc 將 settling-time STOCKING hit 直接保持 CONSUMED，舊 patch 要等 solver 的 0.98 simulation-second auto-park 才被銷毀；第二層是一般 patch builder 將 picker hit position 與 rest-position interpolation 以 0.0001 容差嚴格比較，而 picker 讀 current/deformed positions。只移除第一層仍可能在 patch build 失敗。現在 settling re-grab 先 park 舊 patch，再用專用 captured-hit builder：保留原 dynamic contact 給 rise BFS／drag plane，同時驗證 triangle／indices／barycentric／UV 對應 rest topology；一般初次抓取仍使用嚴格 static builder。
 
 ## 2. 與 native-d3d11-foundation 的左鍵行為逐函式比較
 
@@ -28,6 +28,8 @@
 
 **結論：** foundation 的 WM_LBUTTONDOWN 具有「新 press 先結束舊 patch」的 lifecycle；dev 先前保留了 patch settling，但又將 settling-time STOCKING press 明確 consume，導致 re-grab gate。原始 HTML 更直接定義 beginGrab() → parkPatch() → build patch。本輪按 HTML 契約完成 dev-side ownership/reset，而不是複製 foundation 的 stitch weights code。
 
+
+**逐函式原始碼位置：** [foundation `WM_LBUTTONDOWN`／`WM_LBUTTONUP`／`WM_MOUSEMOVE`](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/win32_app.c)、[foundation `silk_stitch_end_patch()`／`silk_stitch_begin_patch()`](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/stitch.c)、[foundation release-settle timer](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/main.c)；[dev Win32 input lifecycle](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/win32_app.c)、[dev picker validation／patch builders／park solver](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/stocking.c)、[dev main fixed-step and D3D upload](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/main.c)、[HTML `beginGrab()`／`parkPatch()` contract](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html).
 ## 3. 本輪程式修改
 
 1. src/stocking.h／src/stocking.c 新增 silk_stocking_park_released_patch()。僅接受一個 initialized、released 的 ordinary／rise patch；驗證兩側 mesh owner、patch topology、drag state，以及 rise copy mask 與 copy chart 一致。驗證失敗不變更 owner；成功後使用既有 park operation，恢復 affected chart(s) 的 rest positions／normals、zero stretch、rest bounds，銷毀 patch 並清零 drag。另新增 leg／rise `_from_captured_hit()` builder variants：它們允許 hit point 保持 park 前 current/deformed contact，不要求它等於 rest-position interpolation，但仍驗證 triangle／vertex indices、barycentric 與 UV；rise BFS 使用 captured contact。原本的 static builders 保持嚴格 rest-position 驗證。
