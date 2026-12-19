@@ -6969,6 +6969,16 @@ static int silk_test_stocking_release_patch_replacement(SilkSceneGeometry *scene
 		mesh->bounds_center.z == mesh->rest_bounds_center.z &&
 		mesh->bounds_radius == mesh->rest_bounds_radius);
 
+	/* Rebuild the ordinary patch from its captured pre-park hit. */
+	SILK_TEST_CHECK(silk_stocking_build_leg_patch(
+		&scene->profiles, mesh, &pick, &leg_patch));
+	SILK_TEST_CHECK(silk_stocking_begin_drag(
+		&pick, (SilkVec3){0.0f, 0.0f, 1.0f}, &drag));
+	SILK_TEST_CHECK(leg_patch.initialized == 1 && drag.held == 1);
+	SILK_TEST_CHECK(silk_stocking_end_drag(&drag));
+	SILK_TEST_CHECK(silk_stocking_park_released_patch(
+		&leg_patch, &rise_patch, &drag, scene->stockings));
+
 	/*
 	 * Repeat against a cross-chart rise patch: both UV copies must return to
 	 * rest together, otherwise the next pick can see a split rise seam.
@@ -7073,6 +7083,16 @@ static int silk_test_stocking_release_patch_replacement(SilkSceneGeometry *scene
 			parked_mesh->bounds_center.z == parked_mesh->rest_bounds_center.z &&
 			parked_mesh->bounds_radius == parked_mesh->rest_bounds_radius);
 	}
+
+	/* Rebuild the rise patch from its captured pre-park hit as well. */
+	SILK_TEST_CHECK(silk_stocking_build_rise_patch(
+		&scene->rise_stitches, scene->stockings, &pick, &rise_patch));
+	SILK_TEST_CHECK(silk_stocking_begin_drag(
+		&pick, (SilkVec3){0.0f, 0.0f, 1.0f}, &drag));
+	SILK_TEST_CHECK(rise_patch.initialized == 1 && drag.held == 1);
+	SILK_TEST_CHECK(silk_stocking_end_drag(&drag));
+	SILK_TEST_CHECK(silk_stocking_park_released_patch(
+		&leg_patch, &rise_patch, &drag, scene->stockings));
 
 	silk_stocking_destroy_patch(&leg_patch);
 	silk_stocking_destroy_rise_patch(&rise_patch);
