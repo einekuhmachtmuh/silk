@@ -147,12 +147,11 @@ int silk_stocking_build_rise_patch(
 void silk_stocking_destroy_rise_patch(SilkStockingRisePatch *patch);
 
 /*
- * Advance one CPU integration-only reference step for exactly one active
- * ordinary or rise patch. This first slice updates displacement, velocity,
- * current positions and rise copies. It then applies source-ordered own/peer
- * radial projection and ordinary five-sample face correction. Contact deposit,
- * strain, derived normals/bounds and runtime frame integration remain pending.
- * dt must equal the project fixed step (1/90 second).
+ * Advance one fixed-step CPU reference update for exactly one active ordinary
+ * or rise patch. It updates displacement, velocity and current positions, then
+ * applies source-ordered own/peer radial projection and ordinary five-sample
+ * face correction. Contact deposit, strain, derived normals/bounds and runtime
+ * frame integration remain pending. dt must equal 1/90 second.
  */
 int silk_stocking_step_cpu_reference(
 	SilkStockingPatch *leg_patch,
