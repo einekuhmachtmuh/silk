@@ -1193,6 +1193,8 @@ static int silk_stocking_validate_contact_hull(
 		contact_hull->radii != NULL &&
 		contact_hull->hanging != NULL &&
 		contact_hull->contact != NULL &&
+		contact_hull->base_row_max_radius != NULL &&
+		contact_hull->row_max_radius != NULL &&
 		contact_hull->sample_count == (size_t)SILK_SKIRT_HULL_SAMPLE_COUNT &&
 		isfinite(contact_hull->center_z);
 }
