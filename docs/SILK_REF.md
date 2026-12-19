@@ -1585,3 +1585,6 @@ Regression source 新增 pose amount scaling、bilateral geometry／collider、p
 - foundation branch 的 GPU stocking shader 依賴 StructuredBuffer／SV_VertexID／GPU particle owner；本 branch 保留 CPU-authoritative mesh 與 dynamic VBs，只借用文件中可對應的原始公式／資源思想，未複製 renderer／compute pipeline。
 
 不可宣稱已完成：每腿 1024×1024 yarn-shadow color/depth render targets、caster pass、skin shader 的 depth＋coverage 3×3 PCF、photo/grain/dermis 的 WIC sampling、sRGB output conversion、正式 skin／skirt materials、物理校準與目標平台驗收仍待做。本節 source 尚無 UCRT64／HLSL／D3D11.1 build/run 結果。
+## 14.26 2026-12-20 leg pose-travel domain guard
+
+silk_geometry_sample_leg_pose_travel is defined only over the leg curve's closed height interval (0…3.92 model units on this branch). Unlike the generic curve sampler, which clamps out-of-range x to an endpoint, pose-travel rejects out-of-domain y because the displacement has no meaning outside the leg chart. The public sampler and collider-row builder share this check; failure preserves caller output. Regression source covers both lower and upper out-of-domain queries and output preservation. Target UCRT64 execution is still pending.
