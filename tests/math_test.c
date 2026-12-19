@@ -5415,8 +5415,7 @@ static int silk_test_measure_skirt_triangle_clearance(const SilkSceneGeometry *s
 		"skirt_triangle=%zu sample=%s:%u point=(%.7g,%.7g,%.7g) "
 		"underlay=%s triangle=%zu max_penetration=%.9g "
 		"max_hull_underestimate=%.9g row=%zu column=%zu skirt_triangle=%zu "
-		"sample=%s:%u point=(%.7g,%.7g,%.7g) underlay=%s triangle=%zu
-",
+		"sample=%s:%u point=(%.7g,%.7g,%.7g) underlay=%s triangle=%zu\n",
 		first_row,
 		last_row,
 		measurement.sample_count,
