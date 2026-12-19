@@ -48,7 +48,7 @@
 
 - Repository：einekuhmachtmuh/silk；branch：native-d3d11-dev。
 - 本次開始 HEAD：d9b2a63874cee8deb2e209ea449f1a8e53d282d5。本輪加入 SilkStockingMesh.positions／normals mutable CPU buffers，current rise-copy normal initialization 與 current-state picker path；新增對應 regression tests。
-- 本次 source／tests 未在 UCRT64 編譯或實機執行；上一份 tests/compile.log 的 2,805,324 assertions 只涵蓋本次修改以前的 source。
+- 當時 source／tests 未在 UCRT64 編譯或實機執行；該時點 tests/compile.log 記錄 2,805,324 assertions。後續人工更新的最新 log 為 2,805,347 assertions；本輪新增 solver source／tests 仍未由該 log 覆蓋。
 
 ## 2026-12-19 最新工作狀態
 
