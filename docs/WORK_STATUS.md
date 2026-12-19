@@ -30,10 +30,10 @@
 
 ## 後續工作順序
 
-1. 在目標 MSYS2 UCRT64 執行 ./scripts/build.sh debug 與 ./scripts/build.sh release；先處理本輪 canonical-copy regression 與新碰撞程式的 compiler/test failures，再以碰撞邊界 fixtures 驗證 own／peer projection、peer fallback、face sample order 與 three-round convergence。依使用者要求，本次不自動修改人工 logs。
-2. 加入 stocking-to-skirt contact deposit、ordinary／rise strain、current normals／normal seam／joined rise normals 與 bounds 更新；確認 copy normals 並將 release／park API 接入 Win32 lifecycle。
-3. 在 main frame loop 接 display clock／1/90 accumulator，再接同一 substep 的 stocking contact → skirt simulation transaction；之後才做 dynamic renderer upload、pose/reflex 與 dynamic skirt flush。
-4. 在 main frame loop 接入 display clock／1/90 accumulator，再接同一 substep 的 stocking contact → skirt simulation transaction；之後才做 dynamic renderer upload、pose/reflex 與 dynamic skirt flush。
+1. 在目標 MSYS2 UCRT64 執行 ./scripts/build.sh debug 與 ./scripts/build.sh release；驗證本輪 contact producer／regression，修正 compiler 或 test failures。依使用者要求，不自動改寫人工 tests/compile.log 或 tests/debug.log。
+2. 補 radial／face collision 數值 fixtures：own／peer padding、peer previous-direction／near-zero fallback、height／angular interpolation、AB／AC／AD／ABD／ACD sample order、participant correction、three-round cap 與 early exit。
+3. 實作 ordinary／rise strain、current normals／normal seam／joined rise normals、bounds；確認 current state、picker 與 derived data 同步，並補 release／park owner lifecycle。
+4. 在 main frame loop 接 display clock／1/90 accumulator，依 clear → stocking CPU step/contact deposit → skirt CPU step → post-substep derived data 的順序接線；再做 pose/reflex、dynamic renderer upload 與 skirt flush。
 5. 凍結 CPU correctness baseline 後才評估 BVH/refit、CPU parallelism 或 GPU simulation；shader 工作先讀 docs/D3D_11_1_OPT_GUIDE 並回查 Microsoft 官方文件。
 
 ## 不可變更的工作限制
@@ -52,12 +52,13 @@
 
 ## 2026-12-19 最新工作狀態
 
-- **最後人工 UCRT64 build baseline（solver 修改前）：**Debug／Release 均成功，math_test 各通過 2,805,347 assertions；35,719／35,719 skirt samples hit、0 misses，70-ray bucket／exhaustive cross-check 通過，minimum clearance 0.00567703593、maximum penetration 0、maximum hull underestimate 0。這份 log 不涵蓋本輪新增 solver source／tests。
-- **最後人工 Debug runtime baseline：**Feature Level 11_1、701 frames、正常 shutdown；app.message_pump mean 1.0710 ms、renderer.static_geometry mean 15.6407 ms，均為局部 CPU timing scope，不是 GPU time／完整 frame time／FPS。
+- **最後人工 UCRT64 build baseline（本輪新 source／tests 修改以前）：**Debug／Release 均成功，math_test 各通過 2,818,066 assertions；35,719／35,719 skirt samples hit、0 misses，70-ray bucket／exhaustive cross-check 通過，minimum clearance 0.00567703593、maximum penetration 0、maximum hull underestimate 0。該 log 反映本輪開始前 HEAD fa015a1，不涵蓋本輪新增 contact producer 與 regression source。
+- **最後人工 Debug runtime baseline（本輪修改以前）：**Feature Level 11_1、455 frames、正常 shutdown；app.message_pump mean 1.3381 ms、renderer.static_geometry mean 15.4275 ms，均為局部 CPU timing scope，不是 GPU time／完整 frame time／FPS。
 - **實機互動：**依使用者先前回報，Debug／Release 左鍵 hosiery hand cursor／release restore，以及非 hosiery move cursor／background pan 均 PASS；未由本輪 assistant 重做。
-- **Current-state／CPU slice：**rest/current arrays 分離、picker 讀 current arrays。CPU step source 現已含 ordinary／rise spring-coupling、one-sided rest-normal、own／peer radial projection、ordinary five-sample face correction、collision velocity reconciliation、ordinary U seam、rise canonical-copy exact fan-out 與 release park。solver regression source 已更新，但本輪修改後尚未 build／run。Win32 release lifecycle 與 main fixed-step loop 尚未接入，renderer 仍畫 rest meshes。
-- **仍待完成：**collision-specific numerical fixtures、stocking-to-skirt contact deposit、strain、current normals／normal seams／joined rise normals、bounds、pose/reflex、main accumulator、Win32 release lifecycle、dynamic stocking／skirt renderer 與 skirt coupling。不可將 input cursor／pan PASS 當成 cloth deformation PASS。
-- **下一步：**先在目標 UCRT64 執行 Debug／Release build 並修正 compiler／regression failures，再以獨立 fixtures 驗證 radial／peer fallback、face sample order 與 three-round convergence。
+- **Current-state／CPU slice：**rest/current arrays 分離、picker 讀 current arrays。CPU step 含 ordinary／rise spring-coupling、one-sided rest-normal、own／peer radial projection、ordinary five-sample face correction、collision velocity reconciliation、ordinary U seam、rise canonical-copy exact fan-out、release park；本輪再加入 borrowed skirt contact hull，於碰撞與 copy 修正後對 y>2.54 nodes deposit，且在 release park 前完成。對應 tests 已更新，尚未 build／run。
+- **仍待完成：**radial／face collision-specific numerical fixtures、ordinary／rise strain、current normals／normal seams／joined rise normals、bounds、pose/reflex、main accumulator／fixed-step hookup、Win32 release lifecycle、skirt solver same-substep call、dynamic stocking／skirt renderer 與 flush。不可將 input cursor／pan PASS 當成 cloth deformation PASS。
+- **下一步：**先在目標 UCRT64 執行 Debug／Release build；通過後補 radial／face fixtures，再接 main loop 的 clear → stocking solver/contact deposit → skirt solver → post-substep flush。
+
 ## 2026-12-19 本輪 CPU integration slice
 
 - 本輪開始 HEAD：afbe17f739636cd4d389103c0361da304ea3a5b1；程式碼／regression source commits：ad378e40、f7ec6401、5646f0df、f78d6f8d、c21b6a78、af0d038c、a042aaa2（均在 native-d3d11-dev）。
@@ -80,3 +81,14 @@
 - 未修改：tests/compile.log、tests/debug.log、HLSL、Makefile、build scripts、renderer、main frame loop。沒有依賴 native-d3d11-foundation 大段移植程式；本輪按本分支 silk.html 與專案規格實作。
 - 驗證限制：本輪未執行目標 MSYS2 UCRT64 Debug／Release build，也未執行修改後 math_test 或碰撞 fixtures；因此目前只能標示為 source implemented／not yet verified。先前使用者提供的 build failure 是修改前結果，不可用作修改後 PASS。
 - 未完成：contact deposit、strain、normals／seams／bounds、pose/reflex、release lifecycle 接線、main fixed-step loop、dynamic renderer upload 與 skirt coupling；目前仍沒有可見 hosiery deformation。
+
+## 2026-12-19 CPU stocking-to-skirt contact bridge
+
+- 本輪開始 HEAD：fa015a1ed3cbed222e92b8a142a27efaa04dee8c（native-d3d11-dev）；以本分支 silk.html、docs/SILK_REF.md §§5.4／14.7.4、docs/IMPLEMENT_DETAIL.md §§4.11／5.4 為語意依據，未從 foundation branch 搬入程式。
+- src/stocking.h：silk_stocking_step_cpu_reference 增加 borrowed mutable struct SilkSkirtCollisionHull *contact_hull 參數；forward declaration 避免將 skirt implementation header 引入 public stocking header。
+- src/stocking.c：include skirt.h；step 開始即驗證 contact owner、arrays、sample_count 與 finite center_z；ordinary patch 每個 node 取 correction 後 current position，rise patch 每個 canonical representative 取 position，只有 y>2.54 時呼叫 silk_skirt_deposit_collision_contact。執行點在 radial／face correction、ordinary U seam／rise exact-copy fan-out 之後，release age／park 之前。Solver 不清除、不擁有 hull，也沒有額外 runtime allocation。
+- tests/math_test.c：六個既有 solver call sites 全數傳入 contact hull；測試使用 scene hull 的 shallow view，借用原 hanging array，以本地 zero-radius／contact arrays 形成 deterministic deposit fixture；ordinary／rise 各驗證 deposit 非空，且每個 1/90 s substep 先 clear 再 step；另驗證 null contact hull 在 solver state 初始化前即被拒絕。這些 assertions 是 source-only，未在本輪執行。
+- 文件：更新 IMPLEMENT_DETAIL §§4.6／4.11／5.4、IMPLEMENT_PLAN Stage 3B／4、SILK_REF §12.2、WORK_STATUS 與本報告。未改 tests/compile.log、tests/debug.log、HLSL、Makefile、build scripts、scene builder、main loop 或 renderer。
+- 影響檢查：repository 目前六個 solver consumers 均在 tests/math_test.c 並已更新；src/main.c 尚未呼叫此 API。Struct layout 未變，API function signature 改變且所有已知呼叫點更新。Hull storage 由 scene／caller 管理，必須存活至 step 返回；tests 的 shallow view 不呼叫 destroy。Deposit 在 park 前執行，因此 release 最後一個 substep 可更新 contact field；rise chart copies 只 deposit canonical representative 一次。
+- 驗證限制：HEAD fa015a1 的人工 logs 是本輪修改前 baseline（Debug／Release math_test 各 2,818,066 assertions）；不能用來宣稱本輪 source／tests PASS。當前環境無 MSYS2 UCRT64／Windows D3D11.1，未執行本輪 build、math_test 或 runtime。沒有要求實機圖片；本輪只新增 CPU contact path，尚無 visible deformation。
+- 下一步：目標平台 Debug／Release build；radial／face numerical fixtures；strain／current normals／seams／bounds；最後才接 main fixed-step loop、skirt step 與 post-substep flush。

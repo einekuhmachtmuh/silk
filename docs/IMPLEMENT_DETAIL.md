@@ -507,7 +507,7 @@ silk_stocking_update_drag_target 先以共用 orthographic pointer ray 與 mouse
 
 ### 4.6 silk_stocking_step_cpu_reference
 
-**已落地的 CPU reference integration／collision slice（2026-12-19，尚待目標平台驗證）：**silk_stocking_step_cpu_reference 只接受 1/90 s fixed step，要求 ordinary／rise patch 恰有一個 active owner，並明確接收 scene-owned SilkLegColliders。Velocity pass 先完整讀取舊 displacement 計算 neighbor coupling；下一 pass 才積分 displacement，執行 one-sided rest-normal constraint 與 collision correction。held spring=760、release spring=180+100×0.65=245，coupling held=70／release=110，damping held=34／ordinary release=12.55／rise release=2×sqrt(245)。Rise force 另依 rest normal 分解 normal load、tangent shear 與 slide/outward components。
+**已落地的 CPU reference integration／collision slice（2026-12-19，尚待目標平台驗證）：**silk_stocking_step_cpu_reference 只接受 1/90 s fixed step，要求 ordinary／rise patch 恰有一個 active owner，並明確接收 scene-owned SilkLegColliders 與 borrowed SilkSkirtCollisionHull contact owner；caller 每個 fixed substep 先 clear contact field，solver 在碰撞修正／chart-copy 同步完成後 deposit，且不自行 clear。Velocity pass 先完整讀取舊 displacement 計算 neighbor coupling；下一 pass 才積分 displacement，執行 one-sided rest-normal constraint 與 collision correction。held spring=760、release spring=180+100×0.65=245，coupling held=70／release=110，damping held=34／ordinary release=12.55／rise release=2×sqrt(245)。Rise force 另依 rest normal 分解 normal load、tangent shear 與 slide/outward components。
 
 Ordinary patch 依序執行 own radial projection、y<3.23 的 peer projection、ordinary face correction；face correction 在每個 complete quad 內依 AB、AC、AD、ABD、ACD 順序取樣，最多三輪，未觸碰時 early exit，每輪有修正後重新執行 node radial projection。Radial projection 使用既有 collider sampler、own／peer padding、peer previous-direction fallback 與退化距離 fallback；collision correction 後依來源閾值同步 x/z displacement 與 velocity（velocity clamp 為 ±4）。U seam 在所有 face corrections 後同步。
 
@@ -515,7 +515,8 @@ Rise patch 只對 canonical representative 的 rest position／current position 
 
 silk_stocking_end_drag 會清除 held target，保留 node velocity／displacement 進入 release spring；release tension 以 exp(-9dt) 衰減。release age 嚴格超過 0.98 s 時 park helper 將受影響 chart current positions／normals 恢復 rest、stretch 清零並釋放 patch／drag state。
 
-**尚未達成完整 CPU reference：**stocking-to-skirt contact deposit、ordinary／rise strain、current normals／normal seam／joined rise normals、bounds refresh、pose/reflex、main fixed-step frame-loop hookup、Win32 release/capture-loss lifecycle 與 dynamic renderer upload 仍未完成。renderer 仍繪製 immutable rest meshes，因此本 slice 不代表可見形變。Regression source 現已覆蓋 canonical copies 的 exact equality 與 distinct-rest-copy fixture，以及 ordinary／rise integration、invalid dt rejection 與 release park；尚未重新編譯／執行。
+**本輪新增（2026-12-19）：**silk_stocking_step_cpu_reference 現於 ordinary／rise collision 與 seam／canonical-copy 修正後，對 current patch nodes 中 y>2.54 的點呼叫 silk_skirt_deposit_collision_contact；rise 只從 canonical representative deposit 一次。Contact hull 在 solver 開始前驗證為 initialized、arrays／sample_count 完整且 center_z finite；storage 由 caller 借用，solver 不持有或清除。Deposit 位於 release age 累進與 0.98 s park 之前，最後一個 settling substep 仍會留下 contact field。
+**尚未達成完整 CPU reference：**ordinary／rise strain、current normals／normal seam／joined rise normals、bounds refresh、pose/reflex、main fixed-step frame-loop hookup、Win32 release/capture-loss lifecycle、skirt solver 同 substep 呼叫與 dynamic renderer upload 仍未完成。Renderer 仍繪製 immutable rest meshes，因此本 slice 不代表可見形變。Regression source 新增 ordinary／rise contact-deposit 與 invalid-hull rejection assertions，但尚未在目標平台執行。
 
 不得以 simultaneous in-place multithread writes 取代先讀舊狀態的流程。若改成 ping-pong，記錄 source/destination state version 並逐步比對 reference。
 
@@ -568,7 +569,7 @@ Acceptance：固定 pointer trajectory／fixed-step timestamps，比較 onset、
    1. `dressHull.clear()` 清除 transient contact field；base／hanging hull 不清除。
    2. `physics(step)` 先更新 swing／tension，再以同一份舊 displacement／velocity snapshot 求 neighbor coupling、spring target 與 damping；更新 node displacement／velocity。
    3. 將 nodes 投影回 rest-normal 的允許側，再依來源高度條件執行 own／peer radial collision；普通 patch 依 AB、AC、AD、ABD、ACD sample 順序執行最多三輪 face correction，必要時重做 node projection；rise patch 更新 canonical representative 並同步所有 chart copies，普通 patch 同步 U seam。
-   4. 僅在上述 collision／copy 修正完成後，對 y>2.54 的活動 patch nodes deposit 到 dressHull contact field；使用 max accumulation，不能改成加總力。release age 在 fixed step 累進，超過約 0.98 s 才 park patch；pointer-up 不會直接把粒子設回 rest。
+   4. 每個 substep 開始由 caller 呼叫 silk_skirt_clear_collision_contact 清除 transient field；stocking solver 僅在上述 collision／copy 修正完成後，對 y>2.54 的活動 patch nodes 呼叫 silk_skirt_deposit_collision_contact，使用 max accumulation，不能改成加總力。Rise 每個 canonical stitch 只 deposit 一次。Deposit 必須先於 release age 累進及超過約 0.98 s 的 park；pointer-up 不會直接把粒子設回 rest。
    5. 呼叫 `drape.step(step, ...)`，使 skirt solver 讀取同一 substep 已完成的 contact field；最後才扣除 accumulator。wind phase 以 display clock 取樣並映射到各 substep。
 6. **Post-substep flush／derived data。** 所有 fixed steps 完成後，對 dirty skirt mesh 呼叫一次 `drape.flush()`，依序完成 render mapping、panel separation、normal、hem／waistband 與 bounds 更新。再更新 body swing transform／world matrix；活動 patch 更新 strain、cloth normals、U seam 與 joined rise normals，然後更新 yarn-shadow dirty state 並 render。不可在每個 node 或每個 substep 重複 flush 高解析 render mesh。
 7. **No-tear 與 contact-shading 邊界。** 原始 `updateContactSkin()` 的局部 pressure-relief path 依賴 holes；在本專案 no-tear scope 下不構成完整 hosiery coverage 或必要 intact-yarn shadow 的替代物，故可排除 damage-dependent branch。必須保留獨立的 intact-yarn shadow caster／depth／coverage 路徑及必要 garment/skin contact shading。
@@ -620,6 +621,8 @@ Native CPU dynamic owner（2026-12-18）：
 Native reference status：`silk_skirt_step_cpu_reference` 現以 serial link traversal 保留此權威順序，並將 PBD projection 後的 radial hull collision 保留在每一輪之後。這是 source-ordered CPU baseline，不代表已完成 display-frame integration 或 GPU migration；之後如改成 parallel／compute solver，仍須逐 fixed-step 比對 state。
 
 ### 5.4 `silk_skirt_deposit_stocking_contact`
+
+Native connection status（2026-12-19）：silk_stocking_step_cpu_reference 已接收 caller-owned SilkSkirtCollisionHull *，在 collision／U-seam／rise-copy 修正後，對 y>2.54 的 ordinary patch nodes 或 rise canonical representatives 呼叫 silk_skirt_deposit_collision_contact。Caller 必須在該 fixed substep 開始時先 clear；solver 不清除、不擁有 hull，並在 release park 前完成 deposit。此項只完成 CPU contact producer，尚未把 main loop 的 clear → stocking step/deposit → silk_skirt_step_cpu_reference 串接，也未完成 post-substep flush。
 
 stocking solver 每 substep 對目前已完成碰撞修正的 patch nodes 作 contact deposit；來源只對 y>2.54 的 node 執行 deposit。deposit 是 max accumulation，不是加總力：對有效角／高度 cell 周圍 ±2 個 azimuth bins、±2 個 y rows 計算候選 radius，再以 max(existing,candidate) 更新；azimuth 有 periodic wrap，a=0 時同步 duplicate seam column。詳細 index、padding 與 candidate 公式見 SILK_REF §14.8.5。
 
