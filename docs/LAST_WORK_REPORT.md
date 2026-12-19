@@ -1,61 +1,105 @@
-# 本輪工作報告：stocking radial／face regression source（2026-12-19）
+# 本輪工作報告：stocking derived-data lifecycle 與 regression（2026-12-19）
 
-## 1. 工作狀態與範圍
+## 1. 工作範圍與起始狀態
 
 - Repository：`einekuhmachtmuh/silk`；branch：`native-d3d11-dev`。
-- 本輪開始 HEAD：`36f7a1b6b8d0cc454110efbb964f62888984af78`。
-- 已先閱讀 `docs/WORK_PROMPT.txt`、`docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md)、前次工作報告／狀態，以及 `tests/compile.log`、`tests/debug.log`。
-- 本輪依 Stage 3B／§13 的下一個驗收缺口，補充 radial／face collision 的數值 regression source。這是測試覆蓋切片，不是新增 solver production behavior，也不是 main-loop／renderer integration。
-- 直接以本分支 `silk.html` 與 `SILK_REF.md` 的 source order、collider sampler、face samples 和現有 CPU solver 作依據；本輪沒有複製 `native-d3d11-foundation` 的 native implementation。
+- 本輪開始時實際 HEAD：`6b1437374a6f9e27167abc981e61567e323dbc7f`。
+- 已先讀取 `docs/WORK_PROMPT.txt`、前次 `docs/LAST_WORK_REPORT.md`、`docs/WORK_STATUS.md`、人工 `tests/compile.log`／`tests/debug.log`，再依序核對 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md) 與 `docs/NAMING_CONVENTIONS.md`。原始語意依本 branch `silk.html`；foundation branch 僅作 reference，未複製其 native source。
+- 本輪沒有要求實機圖片：處理範圍是 CPU source、bounds lifecycle 與 regression source，且尚未到必須靠實機畫面判斷的階段。
 
-## 2. 程式修改
+## 2. 斷線前 commit 核對
 
-僅修改 `tests/math_test.c`，新增並接入 `silk_test_stocking_cpu_collision_regressions`：
+前次 `LAST_WORK_REPORT.md` 記錄的最後 HEAD 是 `36f7a1b6b8d0cc454110efbb964f62888984af78`。實際 branch history 在其後還包含：
 
-1. **測試隔離與資源生命週期。**複製左右 stocking mesh descriptor，但為 current `positions` 各自配置 private buffers；左右 collider rows 另配置 private copies；contact hull 使用 shallow view，借用 scene 的 immutable／read-only hanging pointer，但使用測試自有的 zeroed radii／contact arrays。Patch 與所有 private allocations 均在 cleanup 路徑釋放。Fixture 不把合成資料寫回 scene-owned mesh、collider 或 hull storage。
-2. **Own／peer radial padding。**Own collider 的固定半徑 fixture 檢查 +0.005；peer fixture 透過 +0.010 的輸出位置檢查 peer padding。
-3. **Previous-direction re-sampling。**建立非均勻 angular profile：current -X 查詢 bin 32、previous +X 查詢 bin 96；當 current direction 已反轉時，預期重新依 previous direction 取樣，位置到達 +10.010，而不是使用 current-direction radius。
-4. **退化方向。**分別測試 current radial distance 接近零但 previous direction 有效，以及 current／previous direction 都退化時的 deterministic -peer-side position fallback；該退化路徑的 radius lookup 仍使用 zero-vector bin 64，與 HTML 的先取樣、後套用 fallback direction 順序一致。
-5. **五種 face sample。**分別隔離 AB、AC、AD、ABD、ACD 五個 source samples，檢查 sample correction 是否只施加到參與頂點，且四角的預期 x/z 均有 assertion。樣本座標經 source review 調整，避免其他 sample 同時進入碰撞半徑；參與頂點亦保持在 node projection 半徑之外，避免把 common face correction 與回合末 node projection 混為一談。
-6. **順序、輪數與 early exit。**另設 AB 修正會改變同一輪後續 AC sample 的 fixture；固定結果檢查 source-order in-place semantics 及三輪上限。No-contact fixture 檢查未觸碰樣本時 corner positions 不變。
-7. 將該測試呼叫加入 `silk_test_scene_geometry_owner`。既有 `silk_test_geometry_leg_colliders` 已覆核 height-row／angular interpolation，本輪沒有重複建立第二套 sampler 測試。
+1. `4ac71a81c9ac0b48f894e3c78ce050e9d813740f`：人工 log 更新 commit。其測試數字屬於這個舊 source snapshot，不能當作後續 derived-data commit 的驗證。
+2. `46e69c5909012da99d7ffab553086d049e7ecc99`：加入 current stocking normals／bounds rebuild。
+3. `116f69dbab2fffdc6d28bd9ee50a3bc995fad52a`：公開 stocking geometry derived-data rebuild API。
+4. `98ed38d668ecac887317f64b6775e434f2f6e4f0`：加入 ordinary／rise strain 與兩 chart derived-data transaction。
+5. `6b1437374a6f9e27167abc981e61567e323dbc7f`：公開 `silk_stocking_update_derived_data` API。
 
-## 3. 遞迴影響檢查
+已核對以上 commit 的 metadata、parent chain 與 diff；均是 `native-d3d11-dev` 上連續提交，前次 report/status 沒有記載這四個 source commits。這次把它們納入狀態與規格文件，不把它們誤報成本輪新寫的功能。
 
-- **Production scope：**沒有修改 `src/`、public headers、solver function signature、struct layout、ABI、build scripts、Makefile、main frame loop、Win32 input、renderer 或 HLSL。
-- **Test call graph：**新增一個 helper，並由既有 `silk_test_scene_geometry_owner` 呼叫；沒有更改其他 test entry points。Fixture 只依賴已存在的 scene geometry、patch builder、collider owner、CPU reference step 與 skirt contact API。
-- **Ownership：**current positions、collider row copies、contact radii／contact values 均由 fixture 配置及釋放；scene rest arrays 與 source topology 僅作讀取。Local hull 不呼叫 destroy，避免釋放借用的 scene hanging storage。
-- **Failure cleanup：**assertion 失敗會跳至共同 cleanup；patch destroy 與 private allocations free 均執行。場景未初始化時，owner descriptors 先清零再走 cleanup。
-- **Formatting：**新增 test helper 無超過 120 columns 的行，遵守本分支 tab／Allman formatting。
-- **Foundation branch：**沒有將 foundation 的 solver／GPU implementation 移植進 dev；本輪只以 dev 自身現有 source contract 建立測試。
+## 3. 本輪程式修改
 
-## 4. 文件同步
+### 3.1 修正 current bounds 與 release park 不一致
+
+Derived-data API 更新 current chart bounds；但舊的 `silk_stocking_park_cpu_patch` 只將 positions／normals 還原 rest 並清零 stretch，沒有恢復 bounds。這會留下「positions 已是 rest pose、bounds 卻仍是最後 deformed pose」的生命週期不一致。
+
+本輪修改：
+
+- `src/geometry.h`：`SilkStockingMesh` 增加 `rest_bounds_center` 與 `rest_bounds_radius`，保存 immutable rest-pose bounding sphere；既有 `bounds_center/bounds_radius` 保持 mutable current-state bounds。
+- `src/geometry.c)：mesh builder 在初始 rest bounds 計算完成後，同步初始化 rest bounds；empty-owner validation 與 derived-data input validation 納入新欄位。
+- `src/scene.c`：scene empty-owner 與 stocking validation 納入 rest bounds finite／nonnegative checks。
+- `src/stocking.c`：solver mesh validation 納入 current／rest bounds；ordinary 與 rise release park 在還原 positions／normals、清除 stretch 時，同步還原 current bounds 至 immutable rest bounds。
+
+### 3.2 新增 derived-data regression source
+
+`tests/math_test.c` 增加：
+
+- Stocking mesh builder 的 rest bounds 初始化，以及 failed build 後 empty owner 仍為全零的檢查。
+- Ordinary patch：呼叫 `silk_stocking_update_derived_data` 後，檢查 current positions／normals／stretch finite、current bounds 包住 chart vertices、U seam normals 相等，以及 active patch 有非零 strain。
+- Rise patch：檢查同一 canonical stitch 的 chart copies 取得相同 stretch 與 joined normal，並確認有非零 strain。
+- Failure atomicity：先複製兩個 charts 的 normals／stretch／bounds，再把一個 current position 暫時設成 NaN，要求 derived-data transaction 失敗；恢復輸入後確認兩個 charts 的 outputs 均維持原值。
+- Ordinary 與 rise release park：檢查 current positions／normals／stretch／bounds 恢復 rest state。
+
+以上是新增的 regression source，不是已執行的測試結果。
+
+## 4. 遞迴影響檢查
+
+已檢查 `SilkStockingMesh` 的建立、擁有、驗證、讀取及釋放路徑：
+
+- `src/geometry.h`、`src/geometry.c)：struct layout、builder、empty-owner validator、destroy（以 memset 清空）、derived-data rebuild。
+- `src/scene.h`、`src/scene.c)：scene owner、empty-owner validator、mesh finite／bounds validation。
+- `src/stocking.h`、`src/stocking.c)：solver mesh validation、ordinary／rise release park、derived-data transaction。
+- `src/renderer_pick.c)、`src/renderer.c)：均只透過 mesh pointers 讀取對應資料；沒有新增 positional initializer 或改變這些 consumer 的 interface。
+- `src/main.c`、`src/win32_app.c)、`src/app.h)：本輪未接 main loop；未發現對該 struct 的 positional initializer 或需同步修改的 field consumer。
+- `tests/math_test.c)：新增測試使用既有 scene-owned meshes，另以 malloc 保存比較用 outputs，且 cleanup 路徑釋放 allocation、恢復暫時注入的 NaN。
+
+未發現 external ABI boundary。未修改 HLSL、Makefile、build scripts、main loop、renderer implementation 或人工 logs。由於新增 struct fields 改變內部 struct size，以上 source consumers 與 validation 路徑均已逐一核對；仍須以目標 compiler 完成實際 build 才能排除 ABI／compile 層問題。
+
+## 5. 文件同步
 
 已更新：
 
-- `docs/IMPLEMENT_PLAN.md`：Stage 3B／Stage 4 與 §13 regression coverage、未驗證狀態。
-- `docs/IMPLEMENT_DETAIL.md`：§4.6／§4.7 的 CPU collision/contact coverage 與新 fixtures 說明。
-- `docs/SILK_REF.md`：§12.2 native source quick index。
-- `docs/WORK_STATUS.md`：目前完成／未完成項目、baseline log 校正、下一步與本輪恢復點。
-- 本文件：完整取代前次 report，記錄本輪修改與限制。
+- `docs/IMPLEMENT_PLAN.md`：Stage 2／3A／3B／4、post-substep flow 與 §13 acceptance matrix；flow node 使用實際 API 名稱 `silk_stocking_update_derived_data`。
+- `docs/IMPLEMENT_DETAIL.md`：§§4.6–4.8、4.11、8.2.3／8.2.5／8.2.6；明確區分 CPU source 已實作、main loop 尚未接線及 regression 尚未驗證。
+- `docs/SILK_REF.md`：§12.2 native source quick index；補充 derived-data、rest bounds、park reset 及測試狀態。
+- `docs/WORK_STATUS.md`：更新目前狀態、人工 baseline、後續工作順序及斷線 commit 恢復點。
+- 本文件：取代前次報告，完整記錄本輪工作。
 
-沒有修改 `tests/compile.log` 或 `tests/debug.log`；兩者仍是使用者人工維護的既有 log。
+沒有修改 `tests/compile.log` 或 `tests/debug.log`。
 
-## 5. 驗證結果與限制
+## 6. 驗證結果與限制
 
-**本輪沒有 build 或執行 math_test。**目前執行環境沒有目標 Windows／MSYS2 UCRT64 toolchain 與 D3D11.1 runtime，不能在此執行專案指定的 `./scripts/build.sh debug`、`./scripts/build.sh release`、shader build 或實機 runtime。查詢本輪 commit 的 GitHub push workflow runs 亦未取得任何 run。因此：
+**本輪沒有執行 build 或 math_test。**本次執行環境沒有目標 MSYS2 UCRT64 toolchain／Windows D3D11.1 runtime，無法執行專案要求的 `./scripts/build.sh debug`、`./scripts/build.sh release)、`math_test) 或實機 runtime。
 
-- 新增 assertions 目前只能標示為 **source implemented／not yet verified**。
-- 不宣稱新增 test PASS，不宣稱本輪 Debug／Release build PASS，也不宣稱 runtime／visible deformation PASS。
-- 原有人工 `tests/compile.log` 是較早的 baseline：Debug／Release math_test 各為 **2,818,258 assertions**，skirt diagnostic 35,719／35,719 hit、0 miss；這不包含本輪新 fixtures。
-- 原有人工 `tests/debug.log` 記錄 **D3D11 Feature Level 11_1、306 frames、正常 shutdown**。CPU scopes 為 app.message_pump avg 1.0484 ms、renderer.static_geometry avg 15.7405 ms；這些是局部 CPU scope，並非 GPU time、完整 frame time 或 FPS，也不包含本輪 solver regression。
-- 沒有索取或分析實機圖片；本輪工作是 CPU regression source，沒有視覺驗收依賴。
+可核實的舊人工基線：
 
-## 6. 後續順序
+- `tests/compile.log`：Debug／Release `math_test` 各 2,821,477 assertions；35,719／35,719 upper-skirt samples hit、0 misses；70-ray bucket／exhaustive cross-check 通過；minimum clearance 0.00567703593、maximum penetration 0、maximum hull underestimate 0。該 log 的 source snapshot 截止於 `4ac71a8`，早於其後四個 derived-data source commits 與本輪 regression source。
+- `tests/debug.log)：D3D11 Feature Level 11_1、345 frames、正常 shutdown；`app.message_pump` mean 1.2060 ms、`renderer.static_geometry` mean 15.6862 ms。這些是局部 CPU timing scopes，不是 GPU time、完整 frame time 或 FPS；該 log 同樣早於 derived-data source。
+- 查詢 branch HEAD `6b1437374a6f9e27167abc981e61567e323dbc7f` 的 GitHub push workflow runs 與 combined commit status，均沒有回傳 workflow／status records。
 
-1. 在目標 MSYS2 UCRT64 先執行 `./scripts/build.sh debug`、`./scripts/build.sh release`，並確認兩種 build 的 `math_test` 實際結果。若 fixture 失敗，依失敗 assertion 回查 source sampler、projection 與 face correction 次序；不可沿用舊 log 的 PASS。
-2. 通過 numerical regression 後，再實作 ordinary／rise strain、current normals／normal seams／joined rise normals 與 bounds refresh，並補對應 regression。
-3. 其後才將 display clock／1/90 accumulator 接入 main loop，依每 substep `clear → stocking solver/contact deposit → skirt solver` 順序整合，全部 substeps 後再做 dynamic skirt render flush／hem-facing regeneration。
-4. 再接 pose/reflex、dynamic stocking／skirt upload、current-state picking／bounds lifecycle；完成後才可進行可見形變及實機驗收。
+因此，新 bounds lifecycle code 及 derived-data regression 只能標示為 **source implemented／not yet verified**。不宣稱本輪 Debug／Release build、math_test、runtime 或 visible deformation PASS。
 
-**目前恢復點：**`native-d3d11-dev` 的本輪測試與文件已提交；最新測試 source 包含上述 fixtures，但尚待目標 UCRT64 編譯及執行。
+## 7. 當前狀態與恢復順序
+
+已落地的 CPU source：ordinary／rise fixed-step stocking solver、own／peer radial collision、ordinary face correction、rise canonical-copy synchronization、stocking-to-skirt contact producer，以及 post-substep ordinary／rise strain、current normals／seams、joined rise normals 與 bounds transaction。
+
+仍未完成：main fixed-step accumulator 與同 substep contact clear → stocking solver/deposit → skirt solver call；all-substeps 後 derived-data call；display-frame pose/reflex；Win32 release／capture-loss settling lifecycle；dynamic stocking／skirt renderer upload、skirt render flush／hem-facing regeneration；正式 material／transparent hosiery／yarn shadow。Renderer 仍繪製 immutable rest meshes，故目前沒有 visible hosiery deformation。
+
+下一步應先在目標 MSYS2 UCRT64 執行 Debug／Release build 及 `math_test`，依實際 compile／assertion failures 修正；通過後才接 main loop 的 fixed-step transaction 與 post-substep derived-data。人工 logs 仍由使用者維護。
+
+## 8. 本輪新增 commits
+
+- `71641546bcf0152af6c562db12c268aa5c22caa1` — add immutable stocking rest bounds to mesh owner.
+- `e9729978594fc372910c0b9e6568f929e54daeb8` — initialize／validate rest bounds in geometry.
+- `c3f8d2d14f8afa7427bd5a207716343c1d24348b` — validate rest bounds in scene owner.
+- `111b32286177328ce793738fb254057e09210f05` — restore rest bounds on ordinary／rise park.
+- `37ae9f83666faa5f63358730ee717acc8f4be975` — clarify stocking derived-data call contract.
+- `6cc46ee7387a63752c2bf658c4912ee338bd14f8` — add derived-data／park regression source.
+- `df215bedbeef04a5fb1631651127e851c3d221cd` — clarify solver bounds predicates.
+- `4042ea538f754027c09b716d7c9fed42bca0186c` — update implementation plan.
+- `6fa2b69fe7582d7b6f98a7d42f101bf05b6b84e0` — update implementation detail.
+- `fd14b56b26cbef8447aa91d5b722ac072c0c76e0` — align plan flow API name.
+- `058b66e20ae48b4814cb77fb6a837e83e3cc8723` — update SILK_REF quick index.
+- `d4e5afc6dd5007524a232e1a860133e11631db36`、`c874998f3b988b963563eaf553adeacda4d17dcf` — update work status and recovery summary.
