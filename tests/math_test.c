@@ -5686,6 +5686,448 @@ static int silk_test_triangle_ray_reference(void)
 }
 
 
+static void silk_test_stocking_configure_collision_profile(
+	SilkLegColliders *colliders,
+	float own_center_x,
+	float own_radius,
+	float peer_center_x,
+	float peer_radius,
+	int varied_peer_radius)
+{
+	size_t side_index;
+
+	for (side_index = 0u; side_index < 2u; ++side_index)
+	{
+		SilkLegCollider *leg = &colliders->legs[side_index];
+		size_t row_index;
+
+		for (row_index = 0u; row_index < leg->row_count; ++row_index)
+		{
+			SilkLegColliderRow *row = &leg->rows[row_index];
+			size_t angle_index;
+
+			row->center_x = side_index == 0u ? own_center_x : peer_center_x;
+			row->center_z = 0.0f;
+			row->bound = 200.0f;
+			for (angle_index = 0u;
+				angle_index < (size_t)SILK_GEOMETRY_LEG_COLLIDER_ANGLE_COUNT;
+				++angle_index)
+			{
+				float radius = side_index == 0u ? own_radius : peer_radius;
+
+				if (side_index == 1u && varied_peer_radius &&
+					(angle_index == 96u || angle_index == 97u))
+				{
+					radius = 10.0f;
+				}
+				row->radial[angle_index] = radius;
+			}
+		}
+	}
+}
+
+
+static int silk_test_stocking_configure_fixture_nodes(
+	SilkStockingPatch *patch,
+	SilkStockingMesh *mesh,
+	const uint32_t face_vertices[4],
+	const SilkVec3 face_positions[4],
+	int move_non_face_nodes)
+{
+	const double fixed_step = 1.0 / 90.0;
+	const double spring = 245.0;
+	size_t node_index;
+	unsigned int found_face_vertices = 0u;
+
+	if (patch == NULL || mesh == NULL ||
+		(mesh->positions == NULL || mesh->rest_positions == NULL) ||
+		((face_vertices == NULL) != (face_positions == NULL)))
+	{
+		return 0;
+	}
+
+	memcpy(
+		mesh->positions,
+		mesh->rest_positions,
+		mesh->vertex_count * sizeof(*mesh->positions));
+
+	for (node_index = 0u; node_index < patch->node_count; ++node_index)
+	{
+		SilkStockingPatchNode *node = &patch->nodes[node_index];
+		const size_t vertex_index = (size_t)node->vertex_index;
+		const SilkVec3 rest = mesh->rest_positions[vertex_index];
+		SilkVec3 target = rest;
+		SilkVec3 displacement;
+		size_t face_index;
+
+		for (face_index = 0u; face_vertices != NULL && face_index < 4u; ++face_index)
+		{
+			if (node->vertex_index == face_vertices[face_index])
+			{
+				target = face_positions[face_index];
+				++found_face_vertices;
+				break;
+			}
+		}
+		if (face_index == 4u && move_non_face_nodes)
+		{
+			target.x = 20.0f + (float)node_index * 0.01f;
+			target.z = 20.0f;
+		}
+
+		displacement = (SilkVec3){
+			target.x - rest.x,
+			target.y - rest.y,
+			target.z - rest.z};
+		node->neighbor_offset = 0u;
+		node->neighbor_count = 0u;
+		node->rest_normal = (SilkVec3){0.0f, 1.0f, 0.0f};
+		node->displacement = displacement;
+		node->velocity = (SilkVec3){
+			(float)((double)displacement.x * spring * fixed_step),
+			(float)((double)displacement.y * spring * fixed_step),
+			(float)((double)displacement.z * spring * fixed_step)};
+		node->previous_position = target;
+		mesh->positions[vertex_index] = target;
+	}
+
+	return face_vertices == NULL || found_face_vertices == 4u;
+}
+
+
+static int silk_test_stocking_set_radial_target(
+	SilkStockingPatch *patch,
+	SilkStockingMesh *mesh,
+	float previous_x,
+	float previous_z,
+	float target_x,
+	float target_z,
+	size_t *target_vertex)
+{
+	const double fixed_step = 1.0 / 90.0;
+	const double spring = 245.0;
+	size_t node_index;
+
+	for (node_index = 0u; node_index < patch->node_count; ++node_index)
+	{
+		SilkStockingPatchNode *node = &patch->nodes[node_index];
+		const size_t vertex_index = (size_t)node->vertex_index;
+		const SilkVec3 rest = mesh->rest_positions[vertex_index];
+
+		if (rest.y > 3.23f)
+			continue;
+
+		node->rest_normal = (SilkVec3){0.0f, 1.0f, 0.0f};
+		node->neighbor_offset = 0u;
+		node->neighbor_count = 0u;
+		node->displacement = (SilkVec3){
+			target_x - rest.x,
+			0.0f,
+			target_z - rest.z};
+		node->velocity = (SilkVec3){
+			(float)((double)node->displacement.x * spring * fixed_step),
+			0.0f,
+			(float)((double)node->displacement.z * spring * fixed_step)};
+		mesh->positions[vertex_index] = (SilkVec3){
+			previous_x,
+			rest.y,
+			previous_z};
+		node->previous_position = mesh->positions[vertex_index];
+		if (target_vertex != NULL)
+			*target_vertex = vertex_index;
+		return 1;
+	}
+
+	return 0;
+}
+
+
+static int silk_test_stocking_cpu_collision_regressions(SilkSceneGeometry *scene)
+{
+	SilkStockingMesh meshes[2] = {scene->stockings[0], scene->stockings[1]};
+	SilkLegColliders colliders = scene->leg_colliders;
+	SilkSkirtCollisionHull contact_hull = scene->skirt_hull;
+	SilkStockingPatch patch = {0};
+	SilkStockingDrag drag = {0};
+	SilkRendererPick pick = {0};
+	float *contact_radii = NULL;
+	float *contact_values = NULL;
+	size_t row_index;
+	size_t mesh_index;
+	size_t face_vertex_indices_size[4];
+	uint32_t face_vertices[4];
+	size_t node_index;
+	int result = 0;
+	const float fixed_step = (float)(1.0 / 90.0);
+
+#define SILK_TEST_FIXTURE_CHECK(condition) do { ++silk_test_assertion_count; if (!(condition)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition); goto cleanup; } } while (0)
+
+	for (mesh_index = 0u; mesh_index < 2u; ++mesh_index)
+	{
+		meshes[mesh_index].positions = NULL;
+		colliders.legs[mesh_index].rows = NULL;
+	}
+
+	for (mesh_index = 0u; mesh_index < 2u; ++mesh_index)
+	{
+		meshes[mesh_index].positions = (SilkVec3 *)malloc(
+			meshes[mesh_index].vertex_count * sizeof(*meshes[mesh_index].positions));
+		colliders.legs[mesh_index].rows = (SilkLegColliderRow *)malloc(
+			colliders.legs[mesh_index].row_count * sizeof(*colliders.legs[mesh_index].rows));
+		SILK_TEST_FIXTURE_CHECK(
+			meshes[mesh_index].positions != NULL &&
+			colliders.legs[mesh_index].rows != NULL);
+		memcpy(
+			colliders.legs[mesh_index].rows,
+			scene->leg_colliders.legs[mesh_index].rows,
+			colliders.legs[mesh_index].row_count * sizeof(*colliders.legs[mesh_index].rows));
+	}
+
+	contact_radii = (float *)calloc(
+		(size_t)SILK_SKIRT_HULL_SAMPLE_COUNT, sizeof(*contact_radii));
+	contact_values = (float *)calloc(
+		(size_t)SILK_SKIRT_HULL_SAMPLE_COUNT, sizeof(*contact_values));
+	SILK_TEST_FIXTURE_CHECK(contact_radii != NULL && contact_values != NULL);
+	contact_hull.radii = contact_radii;
+	contact_hull.contact = contact_values;
+
+	SILK_TEST_FIXTURE_CHECK(silk_test_prepare_stocking_pick(
+		&meshes[0], 80u, (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS - 1u, &pick));
+	SILK_TEST_FIXTURE_CHECK(silk_stocking_build_leg_patch(
+		&scene->profiles, &meshes[0], &pick, &patch));
+	SILK_TEST_FIXTURE_CHECK(patch.contact_face_count > 0u);
+	for (node_index = 0u; node_index < 4u; ++node_index)
+	{
+		face_vertex_indices_size[node_index] =
+			(size_t)(patch.contact_face_position_offsets[node_index] / 3u);
+		SILK_TEST_FIXTURE_CHECK(
+			patch.contact_face_position_offsets[node_index] % 3u == 0u);
+		SILK_TEST_FIXTURE_CHECK(
+			face_vertex_indices_size[node_index] < meshes[0].vertex_count);
+		face_vertices[node_index] = (uint32_t)face_vertex_indices_size[node_index];
+	}
+	SILK_TEST_FIXTURE_CHECK(silk_stocking_begin_drag(
+		&pick, (SilkVec3){0.0f, 0.0f, 1.0f}, &drag));
+	SILK_TEST_FIXTURE_CHECK(silk_stocking_end_drag(&drag));
+	SILK_TEST_FIXTURE_CHECK(drag.initialized == 1 && drag.held == 0);
+
+	/* Own-leg projection must use the source's +0.005 padding. */
+	patch.contact_face_count = 0u;
+	silk_test_stocking_configure_collision_profile(
+		&colliders, 0.0f, 10.0f, 0.0f, 0.0f, 0);
+	SILK_TEST_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
+		&patch, &meshes[0], NULL, NULL, 0));
+	SILK_TEST_FIXTURE_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
+	SILK_TEST_FIXTURE_CHECK(silk_stocking_step_cpu_reference(
+		&patch, NULL, &drag, meshes, &colliders, &contact_hull, fixed_step));
+	for (node_index = 0u; node_index < patch.node_count; ++node_index)
+	{
+		const size_t vertex_index = (size_t)patch.nodes[node_index].vertex_index;
+		const SilkVec3 position = meshes[0].positions[vertex_index];
+		const float radius = hypotf(position.x, position.z);
+
+		SILK_TEST_FIXTURE_CHECK(silk_test_near(radius, 10.005f, 0.0002f));
+	}
+
+	/*
+	 * The peer profile is deliberately non-uniform: current -X samples bin 32
+	 * (8.0), while the previous +X direction samples bin 96 (10.0). Re-sampling
+	 * after fallback must therefore produce +10.010, not +8.010.
+	 */
+	silk_test_stocking_configure_collision_profile(
+		&colliders, 100.0f, 0.0f, 0.0f, 8.0f, 1);
+	SILK_TEST_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
+		&patch, &meshes[0], NULL, NULL, 0));
+	patch.contact_face_count = 0u;
+	{
+		size_t target_vertex = SIZE_MAX;
+		SILK_TEST_FIXTURE_CHECK(silk_test_stocking_set_radial_target(
+			&patch, &meshes[0], 1.0f, 0.0f, -1.0f, 0.0f, &target_vertex));
+		drag.age_seconds = 0.0f;
+		SILK_TEST_FIXTURE_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
+		SILK_TEST_FIXTURE_CHECK(silk_stocking_step_cpu_reference(
+			&patch, NULL, &drag, meshes, &colliders, &contact_hull, fixed_step));
+		SILK_TEST_FIXTURE_CHECK(silk_test_near(
+			meshes[0].positions[target_vertex].x, 10.010f, 0.0002f));
+		SILK_TEST_FIXTURE_CHECK(silk_test_near(
+			meshes[0].positions[target_vertex].z, 0.0f, 0.00001f));
+	}
+
+	/* A node at the peer center uses its previous +X direction when available. */
+	SILK_TEST_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
+		&patch, &meshes[0], NULL, NULL, 0));
+	{
+		size_t target_vertex = SIZE_MAX;
+		SILK_TEST_FIXTURE_CHECK(silk_test_stocking_set_radial_target(
+			&patch, &meshes[0], 1.0f, 0.0f, 0.0f, 0.0f, &target_vertex));
+		drag.age_seconds = 0.0f;
+		SILK_TEST_FIXTURE_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
+		SILK_TEST_FIXTURE_CHECK(silk_stocking_step_cpu_reference(
+			&patch, NULL, &drag, meshes, &colliders, &contact_hull, fixed_step));
+		SILK_TEST_FIXTURE_CHECK(silk_test_near(
+			meshes[0].positions[target_vertex].x, 10.010f, 0.0002f));
+	}
+
+	/*
+	 * If both current and previous radial directions are degenerate, the
+	 * implementation uses the deterministic -peer-side fallback (bin 64).
+	 */
+	SILK_TEST_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
+		&patch, &meshes[0], NULL, NULL, 0));
+	{
+		size_t target_vertex = SIZE_MAX;
+		SILK_TEST_FIXTURE_CHECK(silk_test_stocking_set_radial_target(
+			&patch, &meshes[0], 0.0f, 0.0f, 0.0f, 0.0f, &target_vertex));
+		drag.age_seconds = 0.0f;
+		SILK_TEST_FIXTURE_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
+		SILK_TEST_FIXTURE_CHECK(silk_stocking_step_cpu_reference(
+			&patch, NULL, &drag, meshes, &colliders, &contact_hull, fixed_step));
+		SILK_TEST_FIXTURE_CHECK(silk_test_near(
+			meshes[0].positions[target_vertex].x, -8.010f, 0.0002f));
+	}
+
+	/* Isolate each of the five source face samples and verify its participants. */
+	{
+		static const float sample_positions[5][4][2] = {
+			{{3.0f, 0.0f}, {-3.0f, 0.0f}, {0.0f, 10.0f}, {0.0f, -10.0f}},
+			{{3.0f, 0.0f}, {0.0f, 10.0f}, {-3.0f, 0.0f}, {0.0f, -10.0f}},
+			{{3.0f, 0.0f}, {0.0f, 10.0f}, {0.0f, -10.0f}, {-3.0f, 0.0f}},
+			{{3.0f, 0.0f}, {0.0f, 3.0f}, {0.0f, 10.0f}, {-3.0f, -3.0f}},
+			{{3.0f, 0.0f}, {0.0f, 10.0f}, {0.0f, 3.0f}, {-3.0f, -3.0f}}
+		};
+		static const unsigned char participants[5][4] = {
+			{1u, 1u, 0u, 0u},
+			{1u, 0u, 1u, 0u},
+			{1u, 0u, 0u, 1u},
+			{1u, 1u, 0u, 1u},
+			{1u, 0u, 1u, 1u}
+		};
+		size_t sample_index;
+
+		silk_test_stocking_configure_collision_profile(
+			&colliders, 100.0f, 0.0f, 0.0f, 0.5f, 0);
+		patch.contact_face_count = 1u;
+		for (sample_index = 0u; sample_index < 5u; ++sample_index)
+		{
+			SilkVec3 desired[4];
+			size_t corner;
+
+			for (corner = 0u; corner < 4u; ++corner)
+			{
+				desired[corner] = (SilkVec3){
+					sample_positions[sample_index][corner][0],
+					meshes[0].rest_positions[face_vertices[corner]].y,
+					sample_positions[sample_index][corner][1]};
+			}
+			SILK_TEST_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
+				&patch, &meshes[0], face_vertices, desired, 1));
+			drag.age_seconds = 0.0f;
+			SILK_TEST_FIXTURE_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
+			SILK_TEST_FIXTURE_CHECK(silk_stocking_step_cpu_reference(
+				&patch, NULL, &drag, meshes, &colliders, &contact_hull, fixed_step));
+			for (corner = 0u; corner < 4u; ++corner)
+			{
+				const SilkVec3 actual =
+					meshes[0].positions[face_vertices[corner]];
+				const float expected_x = desired[corner].x -
+					(participants[sample_index][corner] ? 0.51f : 0.0f);
+
+				SILK_TEST_FIXTURE_CHECK(silk_test_near(
+					actual.x, expected_x, 0.00003f));
+				SILK_TEST_FIXTURE_CHECK(silk_test_near(
+					actual.z, desired[corner].z, 0.00003f));
+			}
+		}
+	}
+
+	/* No colliding sample must take the early-out path without changing corners. */
+	{
+		const SilkVec3 desired[4] = {
+			{10.0f, 0.0f, 10.0f},
+			{10.0f, 0.0f, 11.0f},
+			{11.0f, 0.0f, 10.0f},
+			{11.0f, 0.0f, 11.0f}
+		};
+		size_t corner;
+		SilkVec3 positioned[4];
+
+		for (corner = 0u; corner < 4u; ++corner)
+		{
+			positioned[corner] = (SilkVec3){
+				desired[corner].x,
+				meshes[0].rest_positions[face_vertices[corner]].y,
+				desired[corner].z};
+		}
+		SILK_TEST_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
+			&patch, &meshes[0], face_vertices, positioned, 1));
+		drag.age_seconds = 0.0f;
+		SILK_TEST_FIXTURE_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
+		SILK_TEST_FIXTURE_CHECK(silk_stocking_step_cpu_reference(
+			&patch, NULL, &drag, meshes, &colliders, &contact_hull, fixed_step));
+		for (corner = 0u; corner < 4u; ++corner)
+		{
+			const SilkVec3 actual = meshes[0].positions[face_vertices[corner]];
+			SILK_TEST_FIXTURE_CHECK(silk_test_near(
+				actual.x, positioned[corner].x, 0.00001f));
+			SILK_TEST_FIXTURE_CHECK(silk_test_near(
+				actual.z, positioned[corner].z, 0.00001f));
+		}
+	}
+
+	/*
+	 * AB correction changes the later AC sample in the same pass. The
+	 * expected result also records the three-round cap; a fourth round would
+	 * move these vertices by more than the assertion tolerance.
+	 */
+	{
+		const SilkVec3 desired[4] = {
+			{3.0f, 0.0f, 0.0f},
+			{-3.0f, 0.0f, 0.0f},
+			{-1.5f, 0.0f, 0.0f},
+			{0.0f, 0.0f, 10.0f}
+		};
+		SilkVec3 positioned[4];
+		size_t corner;
+
+		for (corner = 0u; corner < 4u; ++corner)
+		{
+			positioned[corner] = (SilkVec3){
+				desired[corner].x,
+				meshes[0].rest_positions[face_vertices[corner]].y,
+				desired[corner].z};
+		}
+		SILK_TEST_FIXTURE_CHECK(silk_test_stocking_configure_fixture_nodes(
+			&patch, &meshes[0], face_vertices, positioned, 1));
+		drag.age_seconds = 0.0f;
+		SILK_TEST_FIXTURE_CHECK(silk_skirt_clear_collision_contact(&contact_hull));
+		SILK_TEST_FIXTURE_CHECK(silk_stocking_step_cpu_reference(
+			&patch, NULL, &drag, meshes, &colliders, &contact_hull, fixed_step));
+		SILK_TEST_FIXTURE_CHECK(silk_test_near(
+			meshes[0].positions[face_vertices[0]].x, 2.5003125f, 0.00001f));
+		SILK_TEST_FIXTURE_CHECK(silk_test_near(
+			meshes[0].positions[face_vertices[1]].x, -3.519375f, 0.00001f));
+		SILK_TEST_FIXTURE_CHECK(silk_test_near(
+			meshes[0].positions[face_vertices[2]].x, -1.4803125f, 0.00001f));
+		SILK_TEST_FIXTURE_CHECK(silk_test_near(
+			meshes[0].positions[face_vertices[3]].z, 10.0f, 0.00001f));
+	}
+
+	result = 1;
+
+cleanup:
+	silk_stocking_destroy_patch(&patch);
+	for (mesh_index = 0u; mesh_index < 2u; ++mesh_index)
+	{
+		free(meshes[mesh_index].positions);
+		free(colliders.legs[mesh_index].rows);
+	}
+	free(contact_radii);
+	free(contact_values);
+#undef SILK_TEST_FIXTURE_CHECK
+	return result;
+}
+
+
 static int silk_test_stocking_cpu_reference_step(SilkSceneGeometry *scene)
 {
 	const double fixed_step = 1.0 / 90.0;
