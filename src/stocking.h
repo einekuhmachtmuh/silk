@@ -153,8 +153,9 @@ void silk_stocking_destroy_rise_patch(SilkStockingRisePatch *patch);
  * face correction. Corrected patch nodes above y=2.54 are deposited into the
  * caller-owned skirt contact field before release parking. The caller clears
  * that field once before the stocking step; this function never clears it.
- * The contact hull is borrowed and must remain alive for this call. Strain,
- * derived normals/bounds and runtime frame integration remain pending.
+ * The contact hull is borrowed and must remain alive for this call. After all
+ * fixed substeps, refresh strain, current normals and bounds with
+ * silk_stocking_update_derived_data; display-frame integration remains pending.
  * dt must equal 1/90 second.
  */
 struct SilkSkirtCollisionHull;
