@@ -1388,3 +1388,22 @@ tests/test_yarn_shadow_side_01.png
 - [foundation branch native geometry/stitch/compute 參考](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md#L116-L442)
 
 以上 `silk.html` 才是本 branch 的原始行為依據；foundation 的 `src/*.c` 與 `shaders/*.hlsl` 僅用於核對 native data layout、拓樸與候選 GPU pass，不代表 dev branch 已有其實作。
+
+
+## 13. 2026-12-19 release-settling input and render-collision follow-up
+
+### Pointer ownership versus retained solver state
+
+A non-NONE stocking interaction kind means the patch still exists; it does not mean the user still holds the pointer. Only initialized && held drag owns pointer capture. After button-up, the retained patch remains available to the CPU release solver, but does not block camera orbit, pan, or wheel zoom. During settling, left-button down skips picking and starts orbit; it must not replace the existing patch arrays with a second pick. Mouse move updates stocking target only for a genuinely held drag, otherwise the active camera gesture receives it. Left-button up ends an active camera rotate before considering a still-held stocking drag. Cursor priority is held stocking hand, camera gesture, retained settling arrow. Capture/focus/cancel paths continue through the shared cleanup and must not release a settling patch just because a camera gesture ends.
+
+This only fixes pointer gating. Main-loop CPU phases remain synchronous and can still delay the message pump; frame drop and input ownership are separate acceptance questions.
+
+### Render-vertex collision broadphase
+
+`silk_skirt_collide_render_vertex` now uses the existing two-adjacent-row current maximum plus the same effective waist-dependent padding as a conservative squared-radius rejection. Because the exact collision sampler uses bilinear angular and height interpolation, a candidate support radius cannot exceed the maximum support in either adjacent height row. Definite misses skip the exact angular sample; candidates preserve the original exact sampler, padding and radial projection. The current maxima include stocking contact deposits and return to base maxima when contact is cleared. This does not change simulation-node collision, face correction order, render mapping, panel separation, or flush scheduling.
+
+Regression samples fractional positions within every hull height interval and non-grid azimuths; it checks the invariant for base hull, after contact deposit, and after contact clear. This regression is source-only until executed by the target UCRT64 test binary.
+
+### Baseline and limits
+
+Latest pre-change Debug CPU profiles: fixed-step batch avg 44.3564 ms; render flush avg 24.4366 ms; stocking derived-data avg 12.8031 ms; skirt fixed-step avg 6.9016 ms; stocking fixed-step avg 3.7740 ms. Batch timing contains nested solver scopes; do not add nested averages to it. These are CPU measurements, not GPU timings or before/after evidence. No claim of performance gain can be made before identical UCRT64 Debug/Release tests and the same lift/release hardware scenario are rerun.

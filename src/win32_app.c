@@ -66,6 +66,34 @@ void silk_win32_cancel_pointer_interaction(HWND window, SilkApp *app)
 		ReleaseCapture();
 }
 
+static int silk_win32_stocking_drag_is_held(const SilkApp *app)
+{
+	return app != NULL &&
+		app->stocking_interaction.kind != SILK_STOCKING_INTERACTION_NONE &&
+		app->stocking_interaction.drag.initialized == 1 &&
+		app->stocking_interaction.drag.held == 1;
+}
+
+/*
+ * A released patch remains alive while the CPU solver settles. It no longer
+ * owns pointer input: camera gestures may run, but picking a second patch must
+ * stay disabled until the retained patch is parked and destroyed.
+ */
+static int silk_win32_stocking_release_is_settling(const SilkApp *app)
+{
+	return app != NULL &&
+		app->stocking_interaction.kind != SILK_STOCKING_INTERACTION_NONE &&
+		app->stocking_interaction.drag.initialized == 1 &&
+		app->stocking_interaction.drag.held == 0;
+}
+
+static int silk_win32_stocking_interaction_blocks_camera(const SilkApp *app)
+{
+	return app != NULL &&
+		app->stocking_interaction.kind != SILK_STOCKING_INTERACTION_NONE &&
+		!silk_win32_stocking_release_is_settling(app);
+}
+
 static int silk_win32_client_size(HWND window, int *width, int *height)
 {
 	RECT client_rect;
@@ -107,10 +135,11 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 		case WM_RBUTTONDOWN:
 			if (app == NULL ||
 				app->camera_gesture != SILK_CAMERA_GESTURE_NONE ||
-				app->stocking_interaction.kind != SILK_STOCKING_INTERACTION_NONE)
+				silk_win32_stocking_interaction_blocks_camera(app))
 				return 0;
 
-			if (message == WM_LBUTTONDOWN)
+			if (message == WM_LBUTTONDOWN &&
+				!silk_win32_stocking_release_is_settling(app))
 			{
 				SilkRendererPick pick = {0};
 				int client_width;
@@ -267,17 +296,10 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 			return 0;
 
 		case WM_MOUSEMOVE:
-			if (app != NULL &&
-				app->stocking_interaction.kind != SILK_STOCKING_INTERACTION_NONE)
+			if (app != NULL && silk_win32_stocking_drag_is_held(app))
 			{
 				int client_width;
 				int client_height;
-
-				if (!app->stocking_interaction.drag.held)
-				{
-					SetCursor(LoadCursorW(NULL, IDC_ARROW));
-					return 0;
-				}
 
 				app->pointer_x = GET_X_LPARAM(lparam);
 				app->pointer_y = GET_Y_LPARAM(lparam);
@@ -339,7 +361,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 		case WM_MOUSEWHEEL:
 			if (app != NULL &&
 				app->camera_gesture == SILK_CAMERA_GESTURE_NONE &&
-				app->stocking_interaction.kind == SILK_STOCKING_INTERACTION_NONE)
+				!silk_win32_stocking_interaction_blocks_camera(app))
 			{
 				POINT pointer = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
 				int client_width;
@@ -369,11 +391,10 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 			break;
 
 		case WM_LBUTTONUP:
-			if (app != NULL &&
-				app->stocking_interaction.kind != SILK_STOCKING_INTERACTION_NONE)
-				silk_win32_end_stocking_interaction(window, app, 1, 1);
-			else if (app != NULL && app->camera_gesture == SILK_CAMERA_GESTURE_ROTATE)
+			if (app != NULL && app->camera_gesture == SILK_CAMERA_GESTURE_ROTATE)
 				silk_win32_end_camera_gesture(window, app, 1);
+			else if (silk_win32_stocking_drag_is_held(app))
+				silk_win32_end_stocking_interaction(window, app, 1, 1);
 			return 0;
 
 		case WM_RBUTTONUP:
@@ -411,16 +432,19 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 		case WM_SETCURSOR:
 			if (app != NULL && LOWORD(lparam) == HTCLIENT)
 			{
-				if (app->stocking_interaction.kind != SILK_STOCKING_INTERACTION_NONE)
+				if (silk_win32_stocking_drag_is_held(app))
 				{
-					SetCursor(LoadCursorW(
-						NULL,
-						app->stocking_interaction.drag.held ? IDC_HAND : IDC_ARROW));
+					SetCursor(LoadCursorW(NULL, IDC_HAND));
 					return TRUE;
 				}
 				if (app->camera_gesture != SILK_CAMERA_GESTURE_NONE)
 				{
 					SetCursor(LoadCursorW(NULL, IDC_SIZEALL));
+					return TRUE;
+				}
+				if (app->stocking_interaction.kind != SILK_STOCKING_INTERACTION_NONE)
+				{
+					SetCursor(LoadCursorW(NULL, IDC_ARROW));
 					return TRUE;
 				}
 			}

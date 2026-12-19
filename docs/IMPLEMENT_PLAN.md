@@ -435,3 +435,12 @@ foundation branch 的舊 native frame 曾先更新 CPU skirt，再於 renderer d
 | §13 驗收矩陣 | IMPLEMENT_DETAIL §§3–8、10–11 |
 
 尚未實測的 policy、GPU candidate 與未校準材料參數，必須在 Detail 中標示狀態與驗收方式；Plan 列出候選流程不代表已批准、已實作或已達成。
+
+
+## 16. 2026-12-19 release-settling input and render-flush follow-up
+
+The retained release patch has solver ownership but must not retain pointer ownership. While a stocking drag is held, it continues to own capture and camera gestures remain blocked. After button-up, retain the patch for CPU release settling but allow orbit, pan, and wheel zoom; do not run a second stocking pick or replace retained patch data. Button-up and cursor priority must respect a camera gesture started during settling. Capture/focus loss continues through common cleanup.
+
+The latest pre-follow-up Debug log reports skirt.render_flush avg 24.4366 ms (n=924), stocking.derived_data avg 12.8031 ms (n=506), skirt.fixed_step avg 6.9016 ms (n=4558), and stocking.fixed_step avg 3.7740 ms (n=2588). simulation.fixed_step_batch avg 44.3564 ms includes the nested solver scopes and must not be added to them. renderer.diagnostic_pass is a CPU scope around diagnostic submission/Present, not GPU time. These are baseline diagnostics, not a before/after result.
+
+Extend the existing conservative row-maximum rejection into render-vertex collision: definite misses skip exact angle interpolation, while potential candidates preserve the exact sampler and projection. Test fractional heights and angular positions before deposit, after deposit, and after clear. Do not yet change full-chart derived-data, normal accumulation, solver iteration/order, D3D context ownership, shader/material path, or GPU migration. Re-run UCRT64 Debug/Release and the same lift/release trajectory before adopting any performance claim.

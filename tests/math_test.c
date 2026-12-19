@@ -2796,6 +2796,48 @@ static int silk_test_skirt_fold_depth_normalization(
 	return 1;
 }
 
+static int silk_test_skirt_hull_row_bounds_conservative(
+	const SilkSkirtCollisionHull *hull)
+{
+	const double height_step =
+		((double)SILK_SKIRT_HULL_MAX_Y - (double)SILK_SKIRT_HULL_MIN_Y) /
+		(double)SILK_SKIRT_HULL_ROWS;
+	const double tau = 6.283185307179586476925286766559;
+	size_t row;
+	size_t column;
+	size_t height_sample;
+
+	SILK_TEST_CHECK(hull != NULL && hull->initialized == 1);
+	SILK_TEST_CHECK(hull->row_max_radius != NULL);
+	for (row = 0u; row < (size_t)SILK_SKIRT_HULL_ROWS; ++row)
+	{
+		const double support_bound = fmax(
+			(double)hull->row_max_radius[row],
+			(double)hull->row_max_radius[row + 1u]);
+		for (height_sample = 1u; height_sample <= 3u; ++height_sample)
+		{
+			const float y = (float)(
+				(double)SILK_SKIRT_HULL_MIN_Y +
+				height_step * ((double)row + (double)height_sample * 0.25));
+			for (column = 0u;
+				column < (size_t)SILK_SKIRT_HULL_COLUMNS;
+				column += 7u)
+			{
+				const double angle = ((double)column + 0.375) * tau /
+					(double)SILK_SKIRT_HULL_COLUMNS;
+				const float x = (float)sin(angle);
+				const float z = (float)((double)hull->center_z + cos(angle));
+				float exact_radius = -1.0f;
+
+				SILK_TEST_CHECK(silk_skirt_sample_collision_hull(
+					hull, x, y, z, 0, &exact_radius));
+				SILK_TEST_CHECK((double)exact_radius <= support_bound + 2.0e-5);
+			}
+		}
+	}
+	return 1;
+}
+
 static int silk_test_skirt_collision_hull(void)
 {
 	SilkProfileSet profiles = {0};
@@ -2940,6 +2982,7 @@ static int silk_test_skirt_collision_hull(void)
 		SILK_TEST_CHECK(hull.base_row_max_radius[row] == expected_row_maximum);
 		SILK_TEST_CHECK(hull.row_max_radius[row] == expected_row_maximum);
 	}
+	SILK_TEST_CHECK(silk_test_skirt_hull_row_bounds_conservative(&hull));
 
 	SILK_TEST_CHECK(silk_skirt_sample_collision_hull(
 		&hull, 0.0f, sample_y,
@@ -2984,6 +3027,7 @@ static int silk_test_skirt_collision_hull(void)
 		SILK_SKIRT_HULL_CENTER_Z + deposit_radius,
 		0, &collision_sample_after));
 	SILK_TEST_CHECK(collision_sample_after > collision_sample_before);
+	SILK_TEST_CHECK(silk_test_skirt_hull_row_bounds_conservative(&hull));
 	SILK_TEST_CHECK(silk_skirt_deposit_collision_contact(
 		&hull, 0.0f, SILK_SKIRT_HULL_MIN_Y - 0.01f, 0.0f));
 	SILK_TEST_CHECK(silk_skirt_deposit_collision_contact(
@@ -2993,6 +3037,7 @@ static int silk_test_skirt_collision_hull(void)
 	SILK_TEST_CHECK(hull.contact[sample_offset] == 0.0f);
 	for (row = 0u; row <= (size_t)SILK_SKIRT_HULL_ROWS; ++row)
 		SILK_TEST_CHECK(hull.row_max_radius[row] == hull.base_row_max_radius[row]);
+	SILK_TEST_CHECK(silk_test_skirt_hull_row_bounds_conservative(&hull));
 	SILK_TEST_CHECK(silk_skirt_sample_collision_hull(
 		&hull, 0.0f, sample_y,
 		SILK_SKIRT_HULL_CENTER_Z + deposit_radius,

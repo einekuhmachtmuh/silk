@@ -2244,31 +2244,58 @@ static int silk_skirt_simulation_is_valid(const SilkSkirtSimulation *simulation)
 }
 
 
+static int silk_skirt_collision_hull_broadphase_radius(
+	const SilkSkirtCollisionHull *hull,
+	double y,
+	double effective_padding,
+	double *radius_bound);
+
 static int silk_skirt_collide_render_vertex(
 	const SilkSkirtCollisionHull *hull,
 	double requested_padding,
 	SilkVec3 *point)
 {
-	float support_radius;
+	const double x = (double)point->x;
 	const double y = (double)point->y;
+	const double relative_z = (double)point->z - (double)hull->center_z;
 	const double padding = requested_padding +
 		((double)SILK_SKIRT_SEAM_THICKNESS - requested_padding) *
 		silk_skirt_hull_waist_fit(y);
-	const double relative_z = (double)point->z - hull->center_z;
-	const double radial = hypot((double)point->x, relative_z);
-	double radius;
-	if (!isfinite(y) || !isfinite(padding) || !isfinite(radial) ||
+	const double radius_squared = x * x + relative_z * relative_z;
+	double broadphase_radius;
+	double radial;
+	double target_radius;
+	float support_radius;
+
+	if (!isfinite(y) || !isfinite(padding) || !isfinite(radius_squared) ||
+		!silk_skirt_collision_hull_broadphase_radius(
+			hull, y, padding, &broadphase_radius) ||
+		!isfinite(broadphase_radius * broadphase_radius))
+		return 0;
+
+	/*
+	 * Bilinear angular/height sampling cannot exceed the maximum support in
+	 * either adjacent height row. Definite misses skip atan2 and interpolation;
+	 * candidates still use the unchanged exact sampler and radial projection.
+	 */
+	if (radius_squared >= broadphase_radius * broadphase_radius)
+		return silk_math_is_finite_float(point->x) &&
+			silk_math_is_finite_float(point->y) &&
+			silk_math_is_finite_float(point->z);
+
+	radial = hypot(x, relative_z);
+	if (!isfinite(radial) ||
 		!silk_skirt_sample_collision_hull(
 			hull, point->x, point->y, point->z, 0, &support_radius))
 		return 0;
-	radius = (double)support_radius + padding;
-	if (!isfinite(radius) || radius < 0.0)
+	target_radius = (double)support_radius + padding;
+	if (!isfinite(target_radius) || target_radius < 0.0)
 		return 0;
-	if (radial < radius && radial > 1.0e-6)
+	if (radial < target_radius && radial > 1.0e-6)
 	{
-		const double scale = radius / radial;
-		point->x = (float)((double)point->x * scale);
-		point->z = (float)(hull->center_z + relative_z * scale);
+		const double scale = target_radius / radial;
+		point->x = (float)(x * scale);
+		point->z = (float)((double)hull->center_z + relative_z * scale);
 	}
 	return silk_math_is_finite_float(point->x) &&
 		silk_math_is_finite_float(point->y) &&

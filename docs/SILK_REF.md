@@ -1500,3 +1500,15 @@ Main 在全部 fixed substeps 後 flush 一次並更新 Renderer slot 8／9 的 
 既有人工 build log（修改前 source）：Debug／Release math_test 各 2,973,559 assertions；35,719／35,719 skirt samples hit、0 misses；minimum clearance 0.00567703593、maximum penetration 0、maximum hull underestimate 0；70-ray bucket/exhaustive cross-check PASS。既有 debug log（修改前 source）：D3D11 Feature Level 11_1、4,092 frames、stocking interaction／release-settling messages與正常 shutdown。上述數據均不是本輪新增 flush／renderer source 的測試結果。兩張本輪使用者指出的 tests/test_stocking_debug1.png、tests/test_stocking_release1.png 已在 branch 找到並開啟；兩者均呈現 app window 成功啟動，不能單獨證明本輪修改後的 skirt flush 已執行。
 
 **本輪沒有在目標 MSYS2 UCRT64 執行 Debug／Release build、math_test，也沒有在 Windows D3D11.1 硬體執行新 binary。**目前工具環境不能連線完成本機 clone，repository 亦沒有可用 Actions workflow，因此不能宣稱新 regression PASS 或硬體驗收完成。下一步先在目標 UCRT64 build／run tests，再作真實 D3D11.1 drag／release／skirt deformation 驗收。
+
+
+## 14.18 2026-12-19 release-settling camera input and render-collision broadphase
+
+This follow-up uses dev-branch ownership and source-order contracts; it does not import foundation-branch solver or renderer code.
+
+- src/win32_app.c separates held stocking drag from retained release-settling patch. A held drag owns capture and blocks camera interaction. After release, the patch remains for solver settling but no longer blocks orbit, pan or wheel zoom. A left click during settling starts orbit without running picker or replacing patch data. Camera release takes precedence over stocking release dispatch; capture/focus cancellation uses shared cleanup.
+- src/skirt.c uses the hull's two-row current maximum as a conservative radial broadphase in silk_skirt_collide_render_vertex. Definite misses skip atan2 and bilinear sampling; candidates retain exact sample and projection. Contact deposit expands current maxima; contact clear restores base maxima.
+- tests/math_test.c samples fractional heights and non-grid angular positions across each hull row pair, checking exact bilinear radius against the two-row maximum before deposit, after deposit and after clear. Existing skirt flush tests still exercise the render collision caller.
+- No change to stocking force, collision traversal, face correction order, skirt PBD order, contact transaction order, dynamic mesh ownership, renderer VBs, HLSL/CSO, material state or D3D context/thread ownership.
+
+Latest user observations before this follow-up: Debug/Release visually show correct stocking pull affecting the skirt solver, but still have conspicuous lift/rebound frame drops. Camera input was gated until settling finished; the source audit found the retained interaction kind was treated as an active pointer owner. This source fix is not yet built or tested on the target Windows/UCRT64 environment.
