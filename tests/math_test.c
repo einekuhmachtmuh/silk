@@ -313,6 +313,43 @@ static int silk_test_renderer_pick_nearest_surface(void)
 		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
 	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_NONE);
 
+	/*
+	 * Dynamic skirt hit-testing must track the same render owner as the
+	 * renderer: a deformed skirt in front blocks hosiery; moved behind it
+	 * no longer steals the nearest hit.
+	 */
+	for (i = 0u; i < 3u; ++i)
+	{
+		stocking_positions[i].z = 5.0f;
+		blocker_positions[i].z = 4.0f;
+	}
+	scene.stockings[0].positions = stocking_positions;
+	scene.stockings[0].normals = normals;
+	scene.stockings[0].uvs = stocking_uvs;
+	scene.stockings[0].indices = indices;
+	scene.stockings[0].vertex_count = 3u;
+	scene.stockings[0].index_count = 3u;
+	scene.stockings[0].side = -1;
+	scene.skirt_simulation.initialized = 1;
+	scene.skirt_simulation.render_mesh.positions = blocker_positions;
+	scene.skirt_simulation.render_mesh.normals = normals;
+	scene.skirt_simulation.render_mesh.uvs = blocker_uvs;
+	scene.skirt_simulation.render_mesh.indices = indices;
+	scene.skirt_simulation.render_mesh.vertex_count = 3u;
+	scene.skirt_simulation.render_mesh.index_count = 3u;
+	SILK_TEST_CHECK(silk_renderer_pick_surface(
+		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
+	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_BLOCKED);
+	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_SKIRT);
+	for (i = 0u; i < 3u; ++i)
+		blocker_positions[i].z = 6.0f;
+	SILK_TEST_CHECK(silk_renderer_pick_surface(
+		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
+	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_STOCKING);
+	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_STOCKING_LEFT);
+	scene.skirt_simulation = (SilkSkirtSimulation){0};
+	scene.stockings[0] = (SilkStockingMesh){0};
+
 	/* Malformed indices fail transactionally instead of returning a partial hit. */
 	scene.briefs.positions = blocker_positions;
 	scene.briefs.normals = normals;
