@@ -108,5 +108,7 @@ src/renderer.h／src/renderer.c：
 - 26252037d11ccf1565759c1c55c99f8e5b8dd5d5 — document fixed-step and release integration（docs/IMPLEMENT_DETAIL.md）。
 - bde9d3099e8a1f7a65aa540a0d0a3c5ed57c4652 — refresh native runtime source index（docs/SILK_REF.md）。
 - 5c7385ef6474cda0acbbe334737aa009d0c1b818 — refresh native project work status（docs/WORK_STATUS.md）。
+- c1d716f80ce35fc23ddbf327682b632e8a09b38b — correct picker and solver status（docs/IMPLEMENT_PLAN.md）。
+- 29f3644e79648290885a6a98b3dc779436533759 — correct derived-data integration status（docs/IMPLEMENT_DETAIL.md）。
 
-本報告自身的 commit 將是上述文件更新之後的下一筆 branch commit；最終 HEAD 以 native-d3d11-dev branch metadata 為準。
+第一次寫入本報告的 commit 為 c0430ac0c469a04f0311418629efd385fca7a27c；之後的兩筆文件修正均已再度納入本報告。本次最後更新本報告後的 branch HEAD 以 GitHub branch metadata 為準。
