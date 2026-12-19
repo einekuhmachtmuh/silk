@@ -6928,6 +6928,7 @@ static int silk_test_stocking_release_patch_replacement(SilkSceneGeometry *scene
 	size_t vertex_index;
 	size_t chart_index;
 	size_t copy_index;
+	size_t hit_corner;
 	int changed_charts[2] = {0, 0};
 
 	SILK_TEST_CHECK(scene != NULL && scene->initialized == 1);
@@ -6944,8 +6945,13 @@ static int silk_test_stocking_release_patch_replacement(SilkSceneGeometry *scene
 	SILK_TEST_CHECK(leg_patch.initialized == 1 && drag.held == 1);
 	SILK_TEST_CHECK(silk_stocking_end_drag(&drag));
 
-	vertex_index = (size_t)leg_patch.nodes[0].vertex_index;
+	for (hit_corner = 0u; hit_corner < 3u; ++hit_corner)
+		if (pick.barycentric[hit_corner] > 0.999f)
+			break;
+	SILK_TEST_CHECK(hit_corner < 3u);
+	vertex_index = (size_t)pick.vertex_indices[hit_corner];
 	mesh->positions[vertex_index].x += 0.025f;
+	pick.position = mesh->positions[vertex_index];
 	mesh->normals[vertex_index].x += 0.1f;
 	mesh->stretch[vertex_index] = 0.5f;
 	mesh->bounds_center.x += 0.01f;
@@ -6970,7 +6976,9 @@ static int silk_test_stocking_release_patch_replacement(SilkSceneGeometry *scene
 		mesh->bounds_radius == mesh->rest_bounds_radius);
 
 	/* Rebuild the ordinary patch from its captured pre-park hit. */
-	SILK_TEST_CHECK(silk_stocking_build_leg_patch(
+	SILK_TEST_CHECK(!silk_stocking_build_leg_patch(
+		&scene->profiles, mesh, &pick, &leg_patch));
+	SILK_TEST_CHECK(silk_stocking_build_leg_patch_from_captured_hit(
 		&scene->profiles, mesh, &pick, &leg_patch));
 	SILK_TEST_CHECK(silk_stocking_begin_drag(
 		&pick, (SilkVec3){0.0f, 0.0f, 1.0f}, &drag));
@@ -7051,6 +7059,15 @@ static int silk_test_stocking_release_patch_replacement(SilkSceneGeometry *scene
 		copy_mesh->stretch[copy_vertex] = 0.25f;
 		changed_charts[copy->chart_index] = 1;
 	}
+	for (hit_corner = 0u; hit_corner < 3u; ++hit_corner)
+		if (pick.barycentric[hit_corner] > 0.999f)
+			break;
+	SILK_TEST_CHECK(hit_corner < 3u);
+	chart_index = pick.surface == SILK_RENDERER_PICK_SURFACE_STOCKING_LEFT ? 0u : 1u;
+	vertex_index = (size_t)pick.vertex_indices[hit_corner];
+	pick.position = scene->stockings[chart_index].positions[vertex_index];
+	SILK_TEST_CHECK(fabsf(pick.position.x -
+		scene->stockings[chart_index].rest_positions[vertex_index].x) > 0.001f);
 	for (chart_index = 0u; chart_index < 2u; ++chart_index)
 	{
 		scene->stockings[chart_index].bounds_center.x += 0.01f;
@@ -7085,7 +7102,9 @@ static int silk_test_stocking_release_patch_replacement(SilkSceneGeometry *scene
 	}
 
 	/* Rebuild the rise patch from its captured pre-park hit as well. */
-	SILK_TEST_CHECK(silk_stocking_build_rise_patch(
+	SILK_TEST_CHECK(!silk_stocking_build_rise_patch(
+		&scene->rise_stitches, scene->stockings, &pick, &rise_patch));
+	SILK_TEST_CHECK(silk_stocking_build_rise_patch_from_captured_hit(
 		&scene->rise_stitches, scene->stockings, &pick, &rise_patch));
 	SILK_TEST_CHECK(silk_stocking_begin_drag(
 		&pick, (SilkVec3){0.0f, 0.0f, 1.0f}, &drag));
