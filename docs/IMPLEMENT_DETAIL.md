@@ -505,21 +505,25 @@ silk_stocking_update_drag_target 先以共用 orthographic pointer ray 與 mouse
 
 **No-tear 專案覆寫：**目前 C input path 保留未截斷的 raw_delta_world、raw_delta_length 與 raw_tension（所以 tension 可大於 1），但先將 drag-plane 平面內的位移長度限制在 0.918，再依 bounded length 計算 depth offset，最後轉成 body-local target_body_local。這讓輸入可持續至 button-up，而 solver input 不會隨 pointer 距離無界增加；depth offset 仍使 target 長度不等於 0.918。tension>=1 不呼叫 tear、rip cue 或 auto-release。這是專案覆寫，不是 HTML 在 tension>=1 後的行為。**目前只產生 target，尚無 solver 消費 target、vertices deformation、release settling 或實機連續拖拉驗收；新 regression source 尚待目標 UCRT64 build。**
 
-### 4.6 `silk_stocking_step_cpu_reference`
+### 4.6 silk_stocking_step_cpu_reference
 
-每個 fixed step 以舊狀態讀取 neighbor displacement，再計算 spring/coupling force；held spring=760、release spring=180+100*elastic，coupling held=70／release=110，damping held=34／普通 release=11.5+3*(1-elastic)，rise release damping=2*sqrt(spring)。其後更新 velocity/displacement、one-sided rest-normal constraint、own/peer radial projection、ordinary patch face correction、rise copies，並更新 dirty state。完整順序及公式以 SILK_REF §14.7.4–14.7.6 為準。
+**已落地的第一個 integration slice（2026-12-19）：**src/stocking.c 已實作 silk_stocking_step_cpu_reference，只接受 1/90 s fixed step，且要求 ordinary／rise patch 恰有一個 active owner。它先完整讀取舊 displacement 以計算 neighbor coupling，再更新 velocity；下一 pass 才積分 displacement，並執行 one-sided rest-normal constraint。held spring=760、release spring=180+100×0.65=245，coupling held=70／release=110，damping held=34／ordinary release=12.55／rise release=2×sqrt(245)。Rise force 另依 rest normal 分解 normal load、tangent shear 與 slide/outward components。普通 chart 同步 U seam；rise 以 canonical node displacement 寫入所有 chart copies。target 的 anchor-rest compensation 由 solver 首次 step 擷取 anchor rest position。
+
+silk_stocking_end_drag 會清除 held target，保留 node velocity／displacement 進入 release spring；release tension 以 exp(-9dt) 衰減。release age 嚴格超過 0.98 s 時 park helper 將受影響 chart current positions／normals 恢復 rest、stretch 清零並釋放 patch／drag state。
+
+**尚未達成完整 CPU reference：**目前 step 尚未執行 own／peer radial projection、ordinary face correction、skirt contact deposit、strain、current normals／bounds refresh；此 API 尚未由 main.c frame loop 呼叫，Win32 pointer cleanup 也尚未改用 silk_stocking_end_drag。renderer 仍上傳／繪製 immutable rest meshes，因此本 slice 不代表可見形變。新 regression source 涵蓋 ordinary／rise integration、rise copies、invalid dt rejection 與 release park，但尚未編譯／執行。
 
 不得以 simultaneous in-place multithread writes 取代先讀舊狀態的流程。若改成 ping-pong，記錄 source/destination state version 並逐步比對 reference。
 
-### 4.7 `silk_stocking_project_radial_collision`／`silk_stocking_correct_patch_faces`
+### 4.7 silk_stocking_project_radial_collision／silk_stocking_correct_patch_faces
 
-Radial projection 使用預建 collider height rows 與 angular interpolation；保留 own/peer margin、peer previous radial direction fallback 及退化距離 fallback。Face correction 每個 quad 內順序檢查兩個 edge midpoints、diagonal midpoint、兩個 triangle centroids（AB、AC、AD、ABD、ACD）；若穿入 peer collider，將 sample xz correction 分配回參與頂點。來源最多 3 rounds，未觸碰可 early exit，每輪後再做 node radial projection。它不是 continuous collision detection。
+**目前尚未實作。**目標 Radial projection 使用預建 collider height rows 與 angular interpolation；須保留 own/peer margin、peer previous radial direction fallback 及退化距離 fallback。Face correction 每個 quad 內順序檢查兩個 edge midpoints、diagonal midpoint、兩個 triangle centroids（AB、AC、AD、ABD、ACD）；若穿入 peer collider，將 sample xz correction 分配回參與頂點。來源最多 3 rounds，未觸碰可 early exit，每輪後再做 node radial projection。它不是 continuous collision detection。現有 integration slice 不含這兩項，不能把它當成已完成的 collision solver。
 
 GPU wavefront 只有在 face dependency graph 驗證後才可啟用：同一 wave faces 不共享 vertices；所有共享 vertex face 的 wave order 必須保留 HTML row-major dependency；wave barrier 必須由所有 threads 一致通過。不得只因 workgroup 內不衝突就省略跨 group ordering。
 
-### 4.8 `silk_stocking_update_strain`／`silk_stocking_end_drag`
+### 4.8 silk_stocking_update_strain／silk_stocking_end_drag
 
-Strain 依目前／rest tangent frame area ratio、axial ratio、anchor load 及 patch weight 計算；rise 另依 stitch adjacency edge extension 計算。將結果寫進 shader 使用的 per-vertex stretch，並正確標記 GPU upload。Release 不立刻 reset geometry；維持來源約 0.98 s settling window，最後才恢復 rest position、清理 patch／capture。Park 時要同步 position/rest、stretch、normal seam 與 joined rise normals；不得只清除 solver state 而留下舊 visible vertices。
+**部分實作：**silk_stocking_end_drag 已清除 held flag／target 並保留速度進行 release integration；silk_stocking_step_cpu_reference 在 release age 超過 0.98 s 時 park，將 affected chart positions／normals 還原 rest、stretch 清零及釋放 patch／drag。**尚未實作：**一般 patch tangent-frame area／axial strain、rise graph edge strain、動態 current normals／normal seam／joined rise normals 更新與 GPU upload invalidation。Park 目前重設整張 affected chart，假設同一時間只有一個 stocking patch；後續 pose／多 patch owner 整合前須重新確認 reset 範圍。
 
 tear、rip sound、tear pulse 與 damage-relief 分支全部移除；但原始 HTML 的非破損 load-induced leg/body pose 並非 tear-only，必須保留。其函式契約補於 §4.9。updateContactSkin 只在存在 holes 且 patch 非-rise 時生效；因本專案永不建立 holes，整個 hole-relief branch 應排除，不可誤刪完整 intact-yarn shadow。
 
@@ -1191,8 +1195,8 @@ Plan §12.1 是此執行鏈的圖形索引；本節規定 target function 的呼
 
 1. silk_win32_window_proc 對左／右鍵、mouse move、capture／focus／activation loss 更新 SilkApp 的 camera gesture、stocking interaction 與 pointer state；左鍵先 nearest-hit classification，ordinary／rise stocking hit 建立 topology patch 並擷取 fixed camera-facing drag plane，BLOCKED 消耗輸入，only no-hit 才選 ROTATE；右鍵選 PAN。WndProc 只計算 target，不執行 solver、不提交 D3D draw。Resize 仍由 renderer-owning thread 在 frame boundary 處理。
 2. silk_main message/frame loop 將同一份 SilkApp.camera 傳給 silk_renderer_draw_frame；silk_camera_rotate／silk_camera_pan 在 pointer move 時更新 camera，renderer 每 frame 重建 MVP。Picker 與 drag 共用 silk_renderer_build_pointer_ray；silk_renderer_intersect_ray_plane 只負責幾何相交。
-3. Stocking capture 期間的 move 會更新 SilkStockingDrag raw／bounded delta、tension、depth offset 與 body-local target；目前 body orientation 由 app 初始化為 identity。Button up、capture loss、cancel、focus loss、application deactivation、close／destroy 及 main shutdown 都經共同 cleanup 釋放 topology owner 並清除 drag state。其他 foreground hit 維持 BLOCKED，only no-hit 可 orbit；right button 只走 camera basis／silk_camera_pan。
-4. 新增 ray-plane／drag target regressions 已加入 tests/math_test.c，但現有 tests/compile.log 早於這次 source/test revision，不能視為 PASS。target 尚未被 CPU solver 消費；deformed-position picking、rise-copy synchronization、fixed-step physics、contact 與 release settling 仍未接通。
+3. Stocking capture 期間的 move 會更新 SilkStockingDrag raw／bounded delta、raw_tension／tension、depth offset 與 body-local target；目前 body orientation 由 app 初始化為 identity。現有 Win32 button-up／capture-loss／cancel cleanup 仍直接銷毀 topology owner 並清除 drag state；新增的 silk_stocking_end_drag 尚未接入 Win32 lifecycle，因此實機 release 仍未進入 CPU settling。其他 foreground hit 維持 BLOCKED，only no-hit 可 orbit；right button 只走 camera basis／silk_camera_pan。
+4. silk_stocking_step_cpu_reference 已可由 C regression 直接呼叫，但 main.c 尚未將 display dt／fixed-step accumulator 連到它。新增 tests source 尚未編譯或執行；tests/compile.log 是本輪 source／test 修改前的人工 UCRT64 baseline。Picker 已讀 current positions，但 current normal 仍是 rest 初始化值；deformed-position picking 的視覺一致性、collision、contact 與 renderer upload 仍未接通。
 
 #### 8.2.4 Display-frame pre-step
 
@@ -1202,11 +1206,11 @@ Plan §12.1 是此執行鏈的圖形索引；本節規定 target function 的呼
 
 #### 8.2.5 Fixed substep transaction（每步 1/90 s）
 
-1. `dressHull.clear()` 只清 transient contact field，不清 base／hanging hull。
-2. `silk_body_update_pull_swing(step)` 更新 swing velocity／position 與 tension decay；此步驟對應 HTML `physics(step)` 開頭，即使沒有 active stocking patch 也要執行。
-3. 若 patch held 或仍在 release settling，執行 `silk_stocking_step_cpu_reference(step)`：以同一份舊 displacement／velocity snapshot 計算 neighbor coupling、spring／damping，再 integration；之後 one-sided constraint、own／peer radial projection、普通 patch face correction，或 rise canonical representative 更新與 copies sync。普通 face sample 順序及最多三輪見 §4.7。
-4. 碰撞修正及 seam／canonical-copy 同步後，`silk_skirt_deposit_stocking_contact` 才能對符合高度條件的 nodes 以 max accumulation 寫入本 substep contact field。不可提前 deposit，也不可讓 skirt solver 在 contact 完成前讀取。
-5. `silk_skirt_step_cpu_reference(step, ...)` 消費同一步 contact；內部依序 `silk_skirt_update_air`、Verlet-like integration、三輪 in-place PBD constraints 與 `silk_skirt_collide`。PBD endpoint 共用相依未經 graph coloring／wavefront 驗證前維持 serial。
+1. dressHull.clear() 只清 transient contact field，不清 base／hanging hull。
+2. silk_body_update_pull_swing(step) 更新 swing velocity／position 與 tension decay；此步驟對應 HTML physics(step) 開頭，即使沒有 active stocking patch 也要執行。
+3. 若 patch held 或仍在 release settling，執行 silk_stocking_step_cpu_reference。目前落地的 slice 僅完成舊 displacement snapshot coupling、spring／damping、velocity／displacement integration、one-sided rest-normal constraint、ordinary U seam 與 rise canonical-copy sync，以及 0.98 s release park；own／peer radial projection 與 ordinary face correction 尚未加入（目標契約見 §§4.7、SILK_REF §14.7.5）。
+4. 完整流程必須在碰撞修正及 seam／canonical-copy 同步後，才呼叫 silk_skirt_deposit_stocking_contact，對 y>2.54 的 node 以 max accumulation 寫入本 substep contact field。此 producer 尚未接入；不可提前 deposit，也不可讓 skirt solver 在 contact 完成前讀取。
+5. silk_skirt_step_cpu_reference(step, ...) 消費同一步 contact；內部依序 silk_skirt_update_air、Verlet-like integration、三輪 in-place PBD constraints 與 silk_skirt_collide。PBD endpoint 共用相依未經 graph coloring／wavefront 驗證前維持 serial。
 6. 扣除 accumulator 後重複。若本 frame 沒有足夠 accumulator 執行 substep，不得 clear contact 或推進 stocking／skirt solver。Release-settling patch 仍執行 spring／damping 與接觸耦合；到期才 park。
 
 #### 8.2.6 Post-substep、render 與 diagnostics
