@@ -162,3 +162,23 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - **先前已要求的驗證全部 PASS（依使用者本次明確確認）**；本輪未讀取 tests/debug.log／tests/compile.log，也未修改兩份人工 log。
 - 本輪新加的 park API、Win32 replacement path、pending GPU upload 與 regression source 是在該確認之後提交；本輪未執行最新 source 的 UCRT64 Debug／Release build、make test、package／PE audit 或 Windows D3D11.1 實機 re-grab，因此不可把先前 PASS 延伸宣稱為本輪新程式 PASS。
 - Source review 已完成：park 前 validation 不改寫 owner；ordinary 只 park 所屬 chart；rise 依 copy mask 同步 park 所有 charts；failed setup 留下 consumed owner；成功 upload 才清 pending。
+
+
+## 2026-12-20：共用 non-tear leg pose-travel sampler
+
+### 本輪 source 修改
+- `src/geometry.h` 新增 `SilkLegPoseTravel` 與 `silk_geometry_sample_leg_pose_travel`，回傳指定 body-local height／side 的 full-load rest-relative displacement，不改動 caller geometry 或 collider。
+- `src/geometry.c` 將原本藏在 radial collider builder 的 pose-travel 公式抽為共用 helper。Collider 257 rows 仍以原本 double-precision `source_y` 計算 smoothstep／weight；profile sampling 仍按原本 float row height 取樣，避免因抽取 helper 改變既有數值路徑。
+- `tests/math_test.c` 對左右腿所有 257 rows 獨立重算公式，核對 collider 存下的 x/z travel；另測公開 sampler 與 invalid NaN／side／null output 的 atomic preservation。
+- `docs/IMPLEMENT_DETAIL.md` 已將此 API 記為 body pose 的前置能力，並修正 §4.11 對 skirt flush／dynamic VBs 的過期狀態；`docs/IMPLEMENT_PLAN.md` 增加本輪切片與未完成界線。
+
+### 影響範圍檢查
+- 改動只影響 geometry public type/API、collider builder 內 pose-travel 公式來源、相應 math regression 與規格狀態文件。
+- radial collider center／radial samples／bound、own/peer projection、skirt contact、hosiery solver、patch topology、pick/current mesh、renderer resources、shader、camera 與 Win32 gesture state 均未改動。
+- collider builder 的 row height 仍使用原本 double `source_y`；center／half-width profile query 仍轉成原本 float `row_y`。抽離後公式在 builder 的數值取樣精度與呼叫次序不變；新公開 API 則遵循既有 geometry API 的 float height contract。
+- 此 API 尚未應用於 skin／hosiery geometry。Live patch displacement、rest-wale、rest/current normals／bounds、rise-stitch rest anchors、display-frame reflex 與 body transform 仍需在後續整體 transaction 中一起處理。
+
+### 驗證狀態
+- 已完成相關 source call-site／header／collider data owner／math test fixture／detail mapping 的 source-level consistency review。
+- 本環境沒有目標 MSYS2 UCRT64／MinGW-w64 toolchain、Windows SDK 或 D3D11 runtime；本輪未執行 `scripts/build.sh debug`、`scripts/build.sh release` 或 `make test`，因此新增 regression **尚未 PASS**。既有 compile/debug logs 不代表此 commit。
+- 使用者另行確認的連續拉絲襪功能 Debug／Release 通過，記作使用者回報的既有結果；本輪沒有最新實機圖片，也沒有重新執行該實機測試。正式 HTML-faithful material／transparent pass／intact-yarn shadow／body reflex pose 均未完成。
