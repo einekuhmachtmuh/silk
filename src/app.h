@@ -7,6 +7,7 @@
 #include "camera.h"
 #include "renderer.h"
 #include "scene.h"
+#include "stocking.h"
 
 typedef enum SilkCameraGesture
 {
@@ -14,6 +15,21 @@ typedef enum SilkCameraGesture
 	SILK_CAMERA_GESTURE_ROTATE,
 	SILK_CAMERA_GESTURE_PAN
 } SilkCameraGesture;
+
+typedef enum SilkStockingInteractionKind
+{
+	SILK_STOCKING_INTERACTION_NONE = 0,
+	SILK_STOCKING_INTERACTION_LEG_PATCH,
+	SILK_STOCKING_INTERACTION_RISE_PATCH
+} SilkStockingInteractionKind;
+
+typedef struct SilkStockingInteraction
+{
+	SilkStockingInteractionKind kind;
+	SilkRendererPick pick;
+	SilkStockingPatch leg_patch;
+	SilkStockingRisePatch rise_patch;
+} SilkStockingInteraction;
 
 typedef struct SilkApp
 {
@@ -24,6 +40,7 @@ typedef struct SilkApp
 	uint64_t frame_count;
 	SilkCamera camera;
 	SilkCameraGesture camera_gesture;
+	SilkStockingInteraction stocking_interaction;
 	int pointer_x;
 	int pointer_y;
 	SilkSceneGeometry scene;
@@ -32,5 +49,6 @@ typedef struct SilkApp
 
 int silk_win32_set_executable_directory(void);
 int silk_win32_create_window(SilkApp *app);
+void silk_win32_cancel_pointer_interaction(HWND window, SilkApp *app);
 
 #endif
