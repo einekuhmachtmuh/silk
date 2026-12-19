@@ -56,12 +56,6 @@ int silk_stocking_build_leg_patch(
 void silk_stocking_destroy_patch(SilkStockingPatch *patch);
 
 
-typedef struct SilkStockingPatchCopy
-{
-	uint32_t chart_index;
-	uint32_t vertex_index;
-} SilkStockingPatchCopy;
-
 typedef struct SilkStockingRisePatchNode
 {
 	uint32_t stitch_id;
@@ -88,7 +82,7 @@ typedef struct SilkStockingRisePatch
 {
 	SilkStockingRisePatchNode *nodes;
 	uint32_t *neighbors;
-	SilkStockingPatchCopy *copies;
+	SilkRiseStitchCopy *copies;
 	size_t node_count;
 	size_t neighbor_count;
 	size_t copy_count;
