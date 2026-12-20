@@ -1,9 +1,9 @@
 # SILK 參考：silk.html 的執行語意、數學模型與 native 實作映射
 
-查核日期：2026-12-18  
-行為基準 branch：native-d3d11-dev  
-本次 native source audit 起始 HEAD：13b74bcd3078467011e994e348729d0f6959474d  
-silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
+原始靜態 source audit 日期：2026-12-18
+行為基準 branch：native-d3d11-dev
+原始 native source audit 起始 HEAD：13b74bcd3078467011e994e348729d0f6959474d
+silk.html blob（原始 audit 時）：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
 
 ## 1. 證據範圍與判斷原則
 
@@ -1507,7 +1507,7 @@ animate(ms) 的實際順序：
 - src/main.c：1/90 s accumulator、frame dt clamp 0.055 s；每 fixed substep clear contact → body swing/tension → active stocking solver/contact deposit → skirt solver；release settling 仍把 non-null held=false pull 傳給 skirt。所有 substeps 後若 skirt dirty，flush 一次並同步 outer／hem dynamic VBs；再執行 active stocking derived-data，並上傳 dirty leg-skin／stocking VBs。最後 `silk_main_update_body_transform` 在 draw 前更新共享 body Z rotation／world-X translation。Picker／drag／renderer／yarn-shadow light mapping 均使用相同 `SilkBodyTransform` 座標契約。最新 Debug／Release build/test 與 Debug runtime smoke 已見 §14.33；固定 input trajectory 的逐步 solver-state equivalence 仍待 Stage 5 驗收.
 - src/renderer.h／src/renderer.c：slot 0／1／4／5 body／inner garment、slot 10 waistband 共 5 組 immutable vertex streams；slot 2／3 leg skin、slot 6／7 stocking、slot 8／9 skirt outer／hem-facing 共 6 組 dynamic vertex streams；11 組 index streams 全 immutable。Body-composed MVP 已整合；skin slots 使用 `skin.hlsl`／WIC maps／per-leg yarn-shadow PCF；hosiery 使用 far/near ordering、Cull Front／Cull Back passes、alpha blend 與 depth-write disabled；briefs、skirt wool／pile、torso yoke／abdomen／pelvic saddle 均已使用專用 material pipelines。Debug-only GPU timestamp/disjoint profiler 已經由最新 FL 11_1 runtime log 初始化並產生兩組 metric，詳細 evidence 見 §14.33；這兩組 metrics 並非完整 frame time／FPS.
 - src/skirt.h／src/skirt.c：contact hull 與 3,078-node CPU simulation 仍由 main loop 同 fixed-step transaction 耦合。新增 simulation-owned outer／hem dynamic mesh、四-node displacement flush、panel separation／render collision、normal seam／bounds、hem-facing regeneration 與 192-bin CPU edge profile；waistband 保持 rest mesh。silk_skirt_flush_render_mesh 只在 dirty 時呼叫一次，並於 draw 前同步 slot 8／9。192-bin CPU edge profile 供 192×1 edgeTexture／hem-light resource update 使用，不是每腿 yarn-shadow texture.
-- tests/math_test.c：新增 flush ownership、finite／bounds、waist seam、periodic normals、hem-facing、edge-profile、body-transform math、picker inverse-ray、drag world-anchor／local-target 等 regression source。最新 `tests/compile.log` 已記錄 Debug／Release 各 3,258,546 assertions、jobs／wool tests、19 個 SM5.0 outputs 與 package／PE audit；最新 `tests/debug.log` 為 957 frames，含 CPU QPC 與兩組 GPU timestamp metrics。詳細 scope、數值與限制見 §14.33；舊 snapshot 數字只保留於歷史工作紀錄。
+- tests/math_test.c：新增 flush ownership、finite／bounds、waist seam、periodic normals、hem-facing、edge-profile、body-transform math、picker inverse-ray、drag world-anchor／local-target 等 regression source。§14.15 當時可用的人工 tests/compile.log snapshot 記錄 Debug／Release 各 3,258,511 assertions 與 SM5.0 shader compile／package／PE audit；它早於 body-transform C/HLSL/test source 與 renderer include fix，不能驗證後續 source。tests/debug.log 887 frames 的數值是當時 CPU QPC scopes，不是 GPU timing；後續整合版本的最新紀錄見 §14.33。
 
 ## 14.16 2026-12-19 main／skirt render integration slice
 
@@ -1690,7 +1690,7 @@ HTML semantic baseline remains the skirt drape／collision step indexed under `s
 ### Regression／acceptance
 - tests/math_test.c: silk_test_body_transform_math checks point/vector round-trip, body matrix and MVP composition, invalid-input failure atomicity. silk_test_renderer_pick_nearest_surface checks inverse-ray picking under rotation／translation. silk_test_stocking_drag_target checks world-anchor conversion and inverse local target.
 - C/HLSL constant-buffer ABI is guarded by sizeof／offsetof static assertions: Solid 144 bytes, Skin 224 bytes; renderer uses sizeof for D3D11 buffer creation.
-- 這組 transform math／inverse-ray picker／drag regression 已包含於最新人工 log snapshot `585e5a2c22442108e96ad1c873659382199862d6`：Debug／Release 各通過 3,258,546 assertions；同一 commit 的 compile.log 亦記錄 SM5.0 shader compile、package／PE audit pass。使用者另口述 Debug／Release 光照、絲襪拖曳、姿勢改變及相機旋轉均正常。這些結果涵蓋 body-transform source；不涵蓋後續 GPU profiler commits。
+- 該 body-transform slice 當時最新的人工 log snapshot `585e5a2c22442108e96ad1c873659382199862d6` 包含 transform math／inverse-ray picker／drag regressions：Debug／Release 各通過 3,258,546 assertions；同一 commit 的 compile.log 亦記錄當時的 SM5.0 shader compile、package／PE audit。使用者另回報 Debug／Release 光照、絲襪拖曳、姿勢改變與相機旋轉正常。後續 profiler、skirt wool／pile、briefs 與 torso passes 的 build／runtime 證據以 §14.33 為準。
 - Existing camera orbit／pan／zoom functions and CPU local solver ownership are unchanged. Runtime validation must explicitly verify picker／drag, both hosiery charts, world-space lighting／normals, shadow refresh threshold and camera input non-regression.
 
 
