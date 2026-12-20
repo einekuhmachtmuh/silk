@@ -1167,8 +1167,8 @@ HTML material contract：
 
 Native 對應為 `shaders/skin.hlsl` 的 `torso_skin_vs_main`、`pelvic_skin_ps_main`、`abdomen_skin_ps_main`：
 
-- POSITION／NORMAL 從既有 24-byte slot 0 讀取；slot 1 提供 12-byte UV float2 + height float。Yoke／pelvic saddle height 設 0；abdomen height 由 `SilkTorsoGeometry.height_above_band` 逐 vertex 上傳。
-- VS 以 body_rotation 將 normal 轉至 world-space，local position／UV／height 保持 source-local semantics；PS 在 world-space 建立 skin tangent frame，使用既有 dermis／grain／edge-shadow maps。這個 torso pass 不綁定 per-leg yarn-shadow t4／t5。
+- POSITION／NORMAL 從既有 24-byte slot 0 讀取；slot 1 提供 12-byte UV float2 + height float。Yoke／pelvic saddle height 設 0；abdomen height 由非 null 的 `SilkTorsoGeometry.height_above_band` 逐 vertex 上傳，renderer upload 再驗證 pointer 與 vertex count。
+- VS 以 body_rotation 將 normal 轉至 world-space，local position／UV／height 保持 source-local semantics；PS 在 world-space 建立 skin tangent frame，使用既有 dermis／grain／edge-shadow maps；dermis ridge 以 HLSL integer texel-offset sampling 對應 GLSL `textureOffset`，不以 texture base-level dimensions 換算 UV offset。這個 torso pass 不綁定 per-leg yarn-shadow t4／t5。
 - Native renderer slots 0／4 先繪製 yoke／pelvic saddle，位於 leg skin 後、briefs 前；slot 1 abdomen 位於 waistband／pile 後、hosiery 前。三者均從 solid diagnostic loop 排除。使用既有 224-byte `SilkRendererSkinConstants`，並沒有更動腿部 skin ABI。
 - Makefile 新增 torso VS、pelvic PS、abdomen PS 三個 SM5.0 CSO outputs。這三個新增 entrypoints 尚未有目標 D3DCompile／UCRT64 build／D3D11.1 runtime 證據；人工 compile／debug logs 早於本次新增，不得據此宣稱驗收通過。
 
