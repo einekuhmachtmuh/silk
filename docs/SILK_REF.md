@@ -1658,7 +1658,7 @@ silk_geometry_sample_leg_pose_travel is defined only over the leg curve's closed
 - Held stocking drag 使用 target_body_local；sway input 為 x×0.065、y×0.05，velocity-first spring／damping 為 62／6，velocity 更新後才更新 offset。Held tension 由目前 drag 輸入更新。
 - Released 或無 patch 時 forcing 為零；swing 仍持續 spring／damping settle，tension 依 exp(-9dt) 衰減。原頁的 drape.pinch path 不屬本專案 scope。
 - 此 bullet 記錄 pull-swing 初次落地時的狀態；body rotation／position、rigid transform、renderer／picker／drag 與 body-aware yarn-shadow mapping 已在後續 §14.32 整合。現況以 §14.32 及最新 quick index 為準。
-- `tests/math_test.c::silk_test_body_swing` 的固定 target／release oracle 已存在於先前 regression；目前人工 Debug log 的 math suite 為 3,261,268 assertions。最新 450-step multi-target extension 見 §14.37，尚未由該 log 覆蓋。
+- `tests/math_test.c::silk_test_body_swing` 的固定 target／release oracle 與 §14.37 的 450-step multi-target extension 均已由目前人工 Debug log 覆蓋；math suite 為 3,263,968 assertions。該 extension 增加的 2,700 checks 恰為 450 steps × 六項逐步 assertions。
 
 
 ## 14.31 2026-12-20 skirt collision projection native optimization index
@@ -1726,11 +1726,17 @@ HTML semantic baseline remains the skirt drape／collision step indexed under `s
 - HTML source：`silk.html:43325–43416` 涵蓋 `setLegPose` 與 `tickReflex(dt)`；`tickReflex` 起始於第 43369 行。`silk.html:43825–43875` 定位 `animate(ms)` 的 display-frame 更新：第 43853 行呼叫 `tickReflex(dt)`，隨後累積 dt 並以 1/90 s 執行 fixed-step solver，全部 substeps 完成後再呼叫 `drape.flush()` 並更新 body transform。
 - Non-tear recurrence：loaded 條件為 stocking grab held 且 tension 嚴格大於 0.065；onset 必須超過 0.055 s；excitation 取 0.68 s exponential decay 與正向 load rate smoothstep 的較大值；active load 使用 `smooth(0.065,0.66,tension)`。Critically-damped response 的 omega 上升／下降值為 18／8.7；contralateral following 的比例／速率為 0.88／8.2 s⁻¹，body balance 速率為 6.5 s⁻¹。專案只移除 tear pulse target branch，保留 non-tear load response。
 - Native owner：`src/body_pose.c:270` 的 `silk_body_pose_advance_reflex` 以 display dt 推進相同狀態；`silk_body_pose_apply` 發布 bilateral pose geometry／collider state。`tests/math_test.c:8184` 的 `silk_test_body_pose_reflex_reference` 以獨立 test oracle 對照 HTML non-tear branch，每個 sample 比較 balance，並在 phase boundaries 檢查左右 collider pose amounts。
-- 此 fixture 只驗證 time-domain recurrence 與 pose amount routing；不代表 HTML full-scene numerical golden equivalence、Win32 pointer／capture replay、D3D11 runtime 成功或 pixel identity。最新人工 Debug log 已包含此 fixture（math suite 3,261,268 assertions）；該 log 不包含本輪新增的 450-step body-swing extension。
+- 此 fixture 只驗證 time-domain recurrence 與 pose amount routing；不代表 HTML full-scene numerical golden equivalence、Win32 pointer／capture replay、D3D11 runtime 成功或 pixel identity。最新人工 Debug log 已包含此 fixture，math suite 為 3,263,968 assertions；後續 450-step body-swing extension亦已由同一 log 覆蓋。
 
 
 ## 14.37 2026-12-20 body-swing HTML trajectory regression extension
 
 - HTML reference: `silk.html` 的 `physics(dt)` 位於 [lines 43133–43145](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L43133-L43145)。No-pinch path 先在未 held 時讓 tension 乘 `exp(-9dt)`，再取 held target 的 x／y 分量乘 0.065／0.05，依 velocity-first spring／damping（62／6）更新速度，最後以新速度更新 swing offset。`drape.pinch` 是本專案明確排除的分支。
 - Native owner 是 `SilkBodySwing`／`silk_body_swing_step`（`src/body_pose.h`／`src/body_pose.c`）；main 每個 1/90 s fixed substep 在 contact clear 後、stocking solver 前呼叫。既有 unit test 已覆蓋固定 held target、release decay 與 invalid-input atomicity；新增的 `silk_test_body_swing` trajectory extension 以 450 個 fixed steps 覆蓋三段變動 target／tension、兩次 re-grab、release tail、stale target／tension 忽略及 z 分量不影響 sway。
-- Test oracle 每步獨立推導 tension、velocity、offset，並逐項比對五個 state values；這只驗證 no-pinch swing recurrence，不證明 main-loop call timing、完整 HTML scene state、body-transform pixel equivalence 或 Win32 capture replay。最新人工 logs 早於此 test extension，尚未記錄它的 PASS。
+- Test oracle 每步獨立推導 tension、velocity、offset，並逐項比對五個 state values；這只驗證 no-pinch swing recurrence，不證明 main-loop call timing、完整 HTML scene state、body-transform pixel equivalence 或 Win32 capture replay。最新人工 Debug log 為 3,263,968 assertions PASS；其相對舊基線增加的 2,700 checks 與此 450-step extension 完全相符。
+## 14.38 2026-12-20 body-group transform evaluator and display-frame trajectory regression
+
+- HTML source：`silk.html:43865–43869`。在全部 fixed substeps 與 `drape.flush()` 後、renderer draw 前，先計算 `clamp(-swing.x×0.54 + reflex.balance×0.018, -0.045, 0.045)`，再加預設 breathing term `sin(elapsed×0.77)×0.0022`；`body.position.x` 等於最終 rotation 的 sine 乘 0.22。這是 HTML default non-reduced-motion path。
+- Native calculation owner：`src/body_pose.c::silk_body_pose_evaluate_body_transform`，declaration `src/body_pose.h`。Main 在原有 render 前時點取 reflex balance、body swing offset x 與 display elapsed time，呼叫 helper 後一次提交 `SilkBodyTransform` candidate；結構 layout 與 renderer／picker／drag／yarn-shadow consumers 不變。
+- Regression：`tests/math_test.c::silk_test_body_transform_animation` 用 450 個變動 display-dt samples 獨立比較 rotation／translation，並檢查正負 clamp、NaN／infinity／negative elapsed rejection 與 failure atomicity。此 fixture 僅測 pure mapping，不證明 main-loop schedule、Win32 capture replay、D3D11 runtime 或 pixel equivalence。
+- 本輪 source/test 晚於目前人工 logs，未宣稱 PASS；現有 logs 只證明 body-swing 450-step fixture 及之前的 checks。Native 尚未建立對應瀏覽器 `prefers-reduced-motion` 的 OS preference path；本 helper 保留 HTML 預設 breathing path。
