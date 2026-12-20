@@ -897,6 +897,16 @@ static int silk_renderer_create_debug_meshes(
 			tints[SILK_RENDERER_DEBUG_SKIRT_WAISTBAND_INDEX]))
 		return 0;
 
+	if (scene->torso.height_above_band == NULL ||
+		scene->torso.height_above_band_count != scene->torso.abdomen.vertex_count)
+	{
+		silk_debug_report_failure(
+			"Abdomen height_above_band stream is required and must match vertex_count",
+			E_INVALIDARG,
+			ERROR_SUCCESS);
+		return 0;
+	}
+
 	if (!silk_renderer_create_torso_vertex_buffer(
 			renderer, &renderer->debug_meshes[0], &scene->torso.yoke, NULL, 0u) ||
 		!silk_renderer_create_torso_vertex_buffer(
