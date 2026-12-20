@@ -1635,3 +1635,20 @@ HTML semantic baseline remains the skirt drape／collision step indexed under `s
 - `src/skirt.c:3236` — each of the three serial in-place PBD rounds dispatches the collision callback via synchronous `silk_jobs_parallel_for` (minimum grain 64); the barrier completes before the next edge traversal.
 - `tests/math_test.c` — `silk_test_skirt_collision_parallel_equivalence`: compares serial caller-thread fallback and two-worker pool state exactly, then restores the pool and both simulation states.
 - Detailed dependency proof, profiling scope and acceptance boundary: `docs/IMPLEMENT_DETAIL.md` §14.31 and `docs/IMPLEMENT_PLAN.md` §27. This source slice has not been built or executed in the target environment.
+
+## 14.32 下一個完整 body transform integration 的來源索引（尚未實作）
+
+原始語意：silk.html 的 animate(ms)（約 lines 43825–43920）先推進 reflex／simulation，再於 render 前設定 body.rotation.z、body.position.x 並呼叫 body.updateMatrixWorld(true)。核心變換為：
+
+- body.rotation.z = clamp(-swing.x * 0.54 + reflex.balance * 0.018, -0.045, 0.045) + sin(elapsed * 0.77) * 0.0022（reduced-motion 時省略呼吸項）。
+- body.position.x = sin(body.rotation.z) * 0.22。
+- 同一 world matrix 必須供 rendering、ray picking／drag、lighting 與 yarn-shadow projection 使用。
+
+Native 受影響的整合入口（此索引表示待整合，不表示已完成）：
+
+- State／frame order：src/app.h、src/main.c、src/body_pose.h、src/body_pose.c。
+- Camera／ray／hit：src/camera.c、src/renderer_pick.h、src/renderer_pick.c、src/win32_app.c。
+- Drag anchor／body-local displacement：src/stocking.h、src/stocking.c。
+- World transform／materials／shadow cache：src/renderer.h、src/renderer.c、shaders/solid.hlsl、shaders/skin.hlsl、shaders/hosiery.hlsl。
+
+驗收時要確認 picker ray 與 mesh 使用相反方向的同一 transform、drag anchor／plane 使用 world space 而 solver patch 仍維持 source-defined local chart、normal 使用正確 inverse-transpose transform，且 yarn-shadow matrix／dirty generation 在 body transform 改變時同步更新。不得以只旋轉頂點或只修改 MVP 取代整體座標契約。詳細依賴與驗收閘門見 docs/IMPLEMENT_DETAIL.md §14.32 及 docs/IMPLEMENT_PLAN.md §28。
