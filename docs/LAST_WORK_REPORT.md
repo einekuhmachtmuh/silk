@@ -1,32 +1,32 @@
 # Latest Work Report — 2026-12-20
 
 Branch: `native-d3d11-dev`
-Latest source commit from this work: `2bacb24247e2f605c0998aee069672cc92b2a58f`
+Latest source slice commit: `233dfb2dbfb1d5655553bb774b0b48b2158453e8`
 
 ## Current project status
 
-- User reports all latest Debug／Release visual features are functioning normally. This is a user-reported runtime smoke result, not pixel-diff or material-equivalence evidence.
-- The current manually maintained `tests/compile.log` records Debug math/profile/geometry/skirt tests at **3,263,968 assertions PASS**, the 113-step serial/parallel stocking-to-skirt trajectory match, jobs regression, and deterministic wool test. Debug and Release each compile 19 SM5.0 entrypoints; both package／PE audits pass. Release intentionally skips standalone math／jobs／wool regression executables.
-- The current `tests/debug.log` records D3D11 Feature Level 11_1 and a shutdown summary of **329 frames, 13 CPU metrics, 2 GPU metrics, 4 dropped queries, 0 query errors**. GPU averages are scene draw 25.9422 ms (n=325) and yarn-shadow 0.7807 ms (n=213); neither is full-frame time or FPS.
-- The 3,263,968 assertion total is 2,700 above the preceding 3,261,268 baseline. That delta exactly matches the 450-step body-swing fixture's six checks per step, so the current manual Debug log covers that fixture.
+- User reports all current Debug／Release visual features are functioning normally. This is user-reported visual smoke evidence, not pixel-diff or per-material equivalence evidence.
+- The current manually maintained `tests/compile.log` records Debug regression **3,265,333 assertions PASS**, a 113-step serial／parallel stocking-to-skirt trajectory match, jobs regression, and deterministic wool test. Debug／Release each compile 19 SM5.0 entrypoints; both package／PE audits pass. Release intentionally skips standalone math／jobs／wool regression executables.
+- The current `tests/debug.log` records D3D11 Feature Level 11_1 and shutdown summary **271 frames, 13 CPU metrics, 2 GPU metrics, 4 dropped queries, 0 query errors**. GPU scopes average 28.3179 ms for `renderer.scene_draw_gpu` (n=267) and 0.7897 ms for `renderer.yarn_shadow_gpu` (n=100); neither represents full-frame time or FPS.
+- The 3,265,333 Debug count is 1,365 above the previous 3,263,968 snapshot. That delta matches the 450-sample body-transform fixture's 1,350 per-sample checks plus 15 boundary／failure checks; the latest manual Debug log therefore covers `silk_test_body_transform_animation`.
 
 ## Work completed this round
 
-- Added `silk_body_pose_evaluate_body_transform` to `src/body_pose.c`, declared it in `src/body_pose.h`, and made the header explicitly include `silk_types.h`.
-- Refactored the sole production caller, `silk_main_update_body_transform` in `src/main.c`, to evaluate into a candidate and commit only on success. The call site remains after simulation／derived-data upload and before rendering.
-- Added `silk_test_body_transform_animation` to `tests/math_test.c`: 450 display-frame samples with variable display dt, independent rotation／translation expectations, both clamp limits, and invalid-input failure-atomicity checks.
-- Updated `IMPLEMENT_DETAIL.md`, `SILK_REF.md`, `IMPLEMENT_PLAN.md`, `WORK_STATUS.md`, and fully replaced this report. Manual logs were not edited.
+- Added `silk_camera_rotate_by_pointer_delta` to `src/camera.c` and declared it in `src/camera.h`. It centralizes the existing Win32 orbit conversion without changing its sensitivity: `orbit_width=max(0.9×viewport_width,340)`, `delta_yaw=−dx×2π/orbit_width`, `delta_pitch=dy×0.0021`. Double intermediates and finite/range checks reject invalid input before camera mutation.
+- Changed the CAMERA_ORBIT branch in `src/win32_app.c` to call the shared camera API. Right-button PAN, wheel zoom, pointer ownership, capture/focus cleanup, hit classification and stocking drag are unchanged.
+- Added `silk_test_camera_orbit_trajectory_step` and extended `silk_test_camera_input_trajectory` in `tests/math_test.c`. The tests independently derive expected yaw／pitch, check quaternion/basis invariants, exercise viewport widths 320, 800, 1,024, 1,920, 2,560 and 3,440 pixels, and verify NaN／infinity／zero-width failure atomicity.
+- Updated `IMPLEMENT_DETAIL.md`, `IMPLEMENT_PLAN.md`, `SILK_REF.md`, `WORK_STATUS.md`, and fully replaced this report. Manual test logs were not altered.
 
 ## Recursive impact review
 
-The change preserves the HTML default body-transform formula and ordering. It does not alter `SilkBodyTransform` layout, `SilkApp` ownership, renderer／picker／drag／yarn-shadow consumers, constant-buffer ABI, D3D resource lifetime, fixed-step solver order, HLSL／CSO, or Makefile target dependencies. Existing Makefile application/test source lists already include `src/body_pose.c`; `body_pose.h` and `silk_types.h` are already test dependencies.
-
-The new regression tests the pure display-frame mapping only. It is not a complete HTML animation golden-state test, Win32 message/capture replay, D3D11 runtime test, or pixel comparison. The native project does not currently wire the browser reduced-motion preference to an OS setting; the helper maps the default breathing path.
+- The previous pixel-to-orbit conversion existed only in the Win32 ROTATE branch. `silk_camera_rotate` remains the quaternion primitive used by initialization and mathematical tests; other production consumers are unchanged.
+- The existing Makefile already compiles `src/camera.c` in application and Debug-test source sets and includes `src/camera.h` in `TEST_HEADERS`; no build graph change is required.
+- No changes were made to `SilkCamera` layout, ABI, orientation convention, PAN／zoom math, pointer state machine, picker, stocking／skirt solver, fixed-step schedule, renderer, D3D resources／COM ownership, HLSL／CSO or threads. No source was copied from `native-d3d11-foundation`.
+- The helper follows `docs/NAMING_CONVENTIONS.md` and the repository Tab／Allman formatting.
 
 ## Verification boundary
 
-The existing manual logs cover the previous 450-step body-swing fixture, but predate the body-transform helper and the new 450-frame regression. **The new source/test has not been built or run.**
-
-This execution environment is Linux x86_64 with GCC／Clang／Make, but without MinGW-w64 UCRT64, D3D11 headers, or Windows runtime. A local GitHub clone attempt failed because this environment could not resolve github.com; repository edits were made through the connected GitHub integration. No Debug／Release build, new math regression, shader compilation, package／PE audit, or native runtime validation is claimed for this source slice.
-
-Next target-machine validation: run `scripts/build.sh debug` first, then `scripts/build.sh release`. Stage 5 remains in progress pending full HTML numerical golden data, Win32 capture／focus／resize replay, pose／strain／normal trajectory checks, and hardware／driver／scene metadata. Stage 3A still needs debug-layer hazard checks, per-material pixel evidence, 120D sample calibration, and clean-machine acceptance. No new optimization is justified without same-trajectory A/B evidence.
+- The latest manual logs predate this camera helper and the updated camera trajectory. **The new source/test slice has not been built or run.** Do not treat the existing 3,265,333 assertions as a PASS for the new orbit fixture.
+- This environment lacks MinGW-w64 UCRT64, D3D11 headers and Windows runtime. No new Debug regression, Release build, shader compilation, package／PE audit or native D3D11 runtime replay was performed. `tests/compile.log` and `tests/debug.log` were not fabricated or edited.
+- Next target-machine validation: run `scripts/build.sh debug` and then `scripts/build.sh release`; inspect the updated assertion count and package／PE audit. Follow with Win32 mouse／capture／focus／resize replay.
+- Stage 5 remains in progress pending complete HTML numerical golden values／tolerances, Win32 message/capture replay, stocking／contact／skirt／pose／strain／normal per-step comparisons, and hardware／driver／scene metadata. Stage 3A still needs D3D11 debug-layer hazard audit, per-material pixel evidence, 120D physical sample calibration and clean-machine acceptance.
