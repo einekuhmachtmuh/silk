@@ -2,34 +2,26 @@
 
 更新日期：2026-12-20
 工作分支：native-d3d11-dev
-本輪 source slice：Win32 camera-orbit pixel-delta mapping shared API + camera trajectory regression（Stage 5）。
+本輪狀態重核：latest manual Debug／Release logs 已覆蓋 camera-orbit pixel-delta helper／API trajectory（Stage 5）。
 最新 source slice commit：`233dfb2dbfb1d5655553bb774b0b48b2158453e8`。
+最新 build／runtime evidence commit：`08d084331297c0150270d39adac51f0ba1f75183`。
 
 ## 目前狀態
 
 - 使用者回報最新 Debug／Release 的所有畫面功能正常。這是使用者實機視覺 smoke-test 回報；沒有附原始 PNG，因此不等同 pixel diff、逐材質 reference equivalence 或 D3D11 debug-layer audit。
-- 最新人工 `tests/compile.log` 記錄 Debug math/profile/geometry/skirt regression **3,265,333 assertions PASS**；113-step serial／parallel stocking-to-skirt trajectory matched；jobs regression 與 deterministic wool test 通過。Debug／Release 各編譯 19 個 SM5.0 entrypoints，兩組 package／PE audit 通過；Release 依 build policy 不執行獨立 regression executables。
-- 相較先前 3,263,968 assertions snapshot，最新 count 增加 1,365；這與 450-sample `silk_test_body_transform_animation` 的 1,350 個逐 sample checks 加 15 個 boundary／failure checks 相符。因此 body-transform fixture 已由更新後的人工 Debug log 覆蓋。
-- 最新人工 `tests/debug.log` 記錄 D3D11 Feature Level 11_1。Shutdown summary：**271 frames、13 CPU metrics、2 GPU metrics、4 dropped queries、0 query errors**。GPU scopes：`renderer.scene_draw_gpu` 平均 **28.3179 ms（n=267）**；`renderer.yarn_shadow_gpu` 平均 **0.7897 ms（n=100）**。兩者不是完整 frame time／FPS，CPU scopes 亦不可彼此相加。
-- 本輪新增 `silk_camera_rotate_by_pointer_delta`，將 Win32 orbit 的 pixel-to-radian mapping 集中於 `src/camera.c`；WndProc 與 CPU trajectory regression 共用同一 API。既有換算值保持不變：`orbit_width=max(0.9×client_width,340)`、`yaw=−dx×2π/orbit_width`、`pitch=dy×0.0021`。
-- `silk_test_camera_input_trajectory` 現在加入六種 viewport 寬度的 pointer-delta orbit steps，覆蓋 340-pixel minimum clamp 與 invalid-input failure atomicity。最新人工 logs 早於此 camera helper／test slice，**不能用 3,265,333 PASS 宣稱新 orbit regression 已通過**。
-- 沒有修改 HLSL／CSO、renderer／picker／drag consumers、camera quaternion representation、RMB pan／wheel zoom、pointer-owner transitions、solver、D3D resource owners 或 ABI；沒有從 `native-d3d11-foundation` 複製 source。
+- 最新人工 `tests/compile.log` 記錄 Debug math/profile/geometry/skirt regression **3,265,455 assertions PASS**；113-step serial／parallel stocking-to-skirt trajectory matched；jobs regression 與 deterministic wool test 通過（512×512 RGBA8、26,165 raised-fibre pixels、green-channel [72,229]）。Debug／Release 各編譯 19 個 SM5.0 entrypoints；兩組 package／PE audit 均通過。Release 依 build policy 不執行獨立 regression executables。
+- 最新人工 `tests/debug.log` 記錄 D3D11 Feature Level 11_1、three background workers plus caller；shutdown summary 為 **508 frames、13 CPU metrics、2 GPU metrics、4 dropped queries、0 query errors**。
+- GPU scopes：`renderer.scene_draw_gpu` 平均 **26.2681 ms（n=504）**；`renderer.yarn_shadow_gpu` 平均 **0.7684 ms（n=113）**。前者排除 yarn-shadow 與 Present，後者只記錄 dirty caster redraw；兩者均不是完整 frame time／FPS。CPU scopes 有巢狀計時，不可相加。
+- 最新 Debug log 已覆蓋 `silk_camera_rotate_by_pointer_delta` 及 `silk_test_camera_input_trajectory`：測試序列包括六種 viewport 寬度、340-pixel orbit-width lower clamp、NaN／Infinity／zero-width rejection、quaternion output 與 camera basis invariants。測試亦由 `tests/math_test.c::main` 註冊。Orbit source/test commit 後至最新 build-log commit 的 13 個 commits 只修改 docs／manual logs，沒有 C／HLSL source changes；所以這項 API-level Debug regression 可視為已通過。
+- **驗收邊界：**上述 CPU regression 不等同真實 Win32 message／mouse capture／focus-loss／resize／screen-to-client replay。該項仍待目標 Windows 實機逐事件驗收；目前不把 helper regression 擴大解讀成 Win32 integration proof。
+- Release build／shader／package／PE import audit 通過，但 Release 沒有 runtime timing；目前沒有同軌跡 Debug／Release A/B、完整 HTML fixed-step golden states、per-material pixel diff、D3D11 debug-layer hazard audit、120D physical sample calibration 或 clean-machine acceptance。
+- 本輪只同步文件狀態，未改動 C／HLSL／CSO、Makefile、pointer ownership、camera／renderer／solver 或 ABI；沒有從 `native-d3d11-foundation` 複製 source。
 
-## 本輪修改與遞迴影響檢查
+## 驗證環境與下一工作切片
 
-- 修改 `src/camera.h`／`.c`：宣告並實作 `silk_camera_rotate_by_pointer_delta`。輸入 pixel deltas 與 client width；用 double 中間值計算既有 yaw／pitch mapping，先驗證有限性、角度範圍與正 viewport width，再呼叫既有 quaternion rotation。無效輸入不改寫 camera。
-- 修改 `src/win32_app.c`：ROTATE branch 改呼叫共用 camera API。`WM_MOUSEMOVE` 的 pointer-owner dispatch、SetCapture／ReleaseCapture、focus cleanup、hit test 與 stocking drag 分支保持不變；PAN 與 wheel zoom 仍走原 API。
-- 修改 `tests/math_test.c`：新增 `silk_test_camera_orbit_trajectory_step`，以獨立公式算預期 yaw／pitch，與 production helper 的 quaternion output 比較，並核對 camera basis／invariants。操作序列包含 viewport widths 320、800、1,024、1,920、2,560、3,440，以及 NaN／infinity／zero-width rejection。
-- Build graph：`Makefile` 的 app `SOURCES` 與 Debug `TEST_SOURCES` 已包含 `src/camera.c`，`TEST_HEADERS` 已包含 `src/camera.h`；不需變更 target dependency。Naming／format：符合 `docs/NAMING_CONVENTIONS.md` 的 `silk_<module>_<verb>_<object>` 及 `.clang-format` Tab／Allman 規則。
-- Call graph：原本 pixel-to-orbit 的 inline mapping 只在 `src/win32_app.c` 的 CAMERA_ORBIT 分支；`silk_camera_rotate` 保留為 quaternion primitive，camera initialization 與數學測試繼續直接使用。未更動其他呼叫端或 renderer／picker／drag／solver consumers。
-- 不新增 heap、COM、D3D resource、constant-buffer field、shader entrypoint、HLSL／CSO、thread 或 cleanup path。沒有更改 `SilkCamera` 結構布局、camera orientation semantics、fixed-step order、build policy 或 package ABI。
-
-## 驗證狀態與環境限制
-
-- 最新人工 logs 可證明上述 3,265,333 assertion Debug baseline、113-step serial／parallel trajectory、jobs／wool tests、19 個 Debug／Release SM5.0 entrypoints、package／PE audits，以及 FL 11_1 runtime summary；亦記錄使用者回報的 Debug／Release 畫面正常。
-- **本輪新 camera pointer-delta helper／trajectory 尚未由上述 logs 覆蓋。**執行環境沒有 MinGW-w64 UCRT64 compiler、D3D11 headers 或 Windows runtime；本輪沒有執行新 Debug regression、Release build、shader compile、package／PE audit 或 native runtime。沒有修改人工 `tests/compile.log`／`tests/debug.log`。
-- 下一步目標機依序執行 `scripts/build.sh debug` 與 `scripts/build.sh release`，核對新增 assertions、19 個 runtime CSO 與 package／PE audit；再以真實 Win32 mouse／capture／focus／resize replay 驗收實際輸入路徑。
-- Stage 5 仍進行中：完整 HTML golden values／容差、Win32 message／capture／focus／resize replay、stocking／contact／skirt／pose／strain／normal per-step comparison、hardware／driver／scene metadata 尚未齊備。Stage 3A 仍缺 D3D11 debug-layer hazard audit、per-material pixel/reference comparison、120D 樣本校準與 clean-machine acceptance。沒有同軌跡 A/B，不擴大侵略性 solver／shader optimization。
+- 此工作容器是 Linux，只有 GCC 14.2.0；沒有 MinGW-w64 UCRT64 compiler、Windows SDK／D3D11 headers 或 Windows runtime。因此本輪沒有在此容器重跑 `scripts/build.sh debug`／`release`，也沒有執行 Win32 event replay。現有 logs 是 branch 中最新的人工目標機紀錄，按 `docs/WORK_PROMPT.txt` 的專案規則作為當前證據。
+- Stage 5 下一個驗收重點是：真實 Win32 LMB／RMB／wheel message routing、capture changed、focus loss、cancel mode、resize 與 client-coordinate replay；同時補完整 HTML per-step golden values／tolerances，特別是 pose／strain／normals／collider／contact／skirt state。API-level camera test 已不再是待 build 項目。
+- Stage 3A 仍缺 D3D11 debug-layer resource-hazard audit、per-material pixel/reference comparison、120D physical calibration 與 clean-machine acceptance。沒有同軌跡 A/B，不開始侵略性 solver／shader optimization；白色 diagnostic background 依規格保持不變。
 
 ## 歷史紀錄
 
@@ -708,3 +700,11 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 ### Verification boundary
 - Current manual logs report 3,265,333 Debug assertions and 271 runtime frames, but predate this source/test change. They do not verify the new camera helper or trajectory fixture.
 - No target UCRT64 build/test, Release build, shader／package／PE audit or D3D11 runtime replay was performed in this environment. Run `scripts/build.sh debug` then `scripts/build.sh release` on the target machine.
+
+
+## 2026-12-20 latest log reconciliation and recovery note
+
+- 最新 branch log commit：`08d084331297c0150270d39adac51f0ba1f75183`；camera-orbit source/test slice commit：`233dfb2dbfb1d5655553bb774b0b48b2158453e8`。兩者間比較為 13 commits，檔案差異僅 docs 與人工 build/runtime logs，無後續 C／HLSL source edits。
+- `tests/compile.log` 的 3,265,455 assertions 包含 `silk_test_camera_input_trajectory`；`tests/debug.log` 的 508-frame trace 是該 source/test 版本之後的人工 runtime evidence。不要再沿用舊版 3,265,333／271-frame 摘要來判定 orbit helper 未驗證。
+- API regression 仍不能代替真實 Win32 mouse／capture／focus／resize replay；也不能代替完整 HTML fixed-step golden data、per-material pixel comparison、debug-layer audit 或材料校準。
+- 本次同步的文件：`docs/WORK_STATUS.md`、`docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、`docs/LAST_WORK_REPORT.md`。沒有修改手動維護的 `tests/compile.log`／`tests/debug.log`，也沒有變更 production source。
