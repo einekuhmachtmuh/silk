@@ -23,7 +23,7 @@ typedef struct SilkRendererDebugMesh
 {
 	ID3D11Buffer *vertex_buffer;
 	ID3D11Buffer *hosiery_vertex_buffer;
-	ID3D11Buffer *skin_vertex_buffer;
+	ID3D11Buffer *uv_vertex_buffer;
 	ID3D11Buffer *index_buffer;
 	UINT index_count;
 	UINT vertex_count;
@@ -85,6 +85,19 @@ typedef struct SilkRenderer
 	ID3D11RasterizerState *solid_rasterizer_state;
 	ID3D11BlendState *solid_blend_state;
 	ID3D11DepthStencilState *solid_depth_state;
+	ID3D11VertexShader *skirt_vertex_shader;
+	ID3D11VertexShader *skirt_pile_vertex_shader;
+	ID3D11PixelShader *skirt_pixel_shader;
+	ID3D11PixelShader *skirt_hem_pixel_shader;
+	ID3D11PixelShader *skirt_waistband_pixel_shader;
+	ID3D11PixelShader *skirt_pile_pixel_shader;
+	ID3D11InputLayout *skirt_input_layout;
+	ID3D11Buffer *skirt_constants;
+	ID3D11Texture2D *wool_texture;
+	ID3D11ShaderResourceView *wool_srv;
+	ID3D11SamplerState *wool_sampler;
+	ID3D11BlendState *skirt_pile_blend_state;
+	ID3D11DepthStencilState *skirt_pile_depth_state;
 	ID3D11VertexShader *skin_vertex_shader;
 	ID3D11PixelShader *skin_pixel_shader;
 	ID3D11InputLayout *skin_input_layout;
