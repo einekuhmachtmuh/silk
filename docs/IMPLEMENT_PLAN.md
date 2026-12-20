@@ -248,12 +248,13 @@ Debug build 由 C macro 啟用 instrumentation；Release 不包含 profiling/tes
 - 先檢查 inherited CRT `stderr`：若 `GetFileType` 為 disk／pipe，保留該 handle 並跳過 `AttachConsole`／`AllocConsole`，避免 console attach 替換 process standard handles；否則才 attach parent console，失敗再建立 console。只有 CRT handle 無效時才將 `stderr` 接至 `CONOUT$`，不得覆蓋 shell 的 `2>&1` 重導向。
 - 人工 log 預設寫至 executable directory 下的 `tests/debug.log`；若 `stderr` 已明確重導向至 disk file／pipe，則保留該外部目的地並略過 fallback log file，讓呼叫端指定的路徑成為唯一 log destination。記錄 timestamp、thread、module、event、重要數值、HRESULT／Win32 error。
 - QPC CPU scopes 聚合 count、min、max、average、total。
-- GPU timestamp／disjoint query 以多 frame ring 延遲非阻塞讀回；不在 dispatch 後等待，不呼叫 Flush 來取得單次數字。
+- **Source 已接入 Debug-only GPU profiler：**8-slot timestamp/disjoint ring；每個 render frame 最多一個 disjoint query，至少延後 3 frames 才 poll；使用 immediate context 與 `D3D11_ASYNC_GETDATA_DONOTFLUSH`，每 frame 只輪詢 oldest slot 一次。`S_FALSE` 不等待、不 busy-loop；不呼叫 `Flush`。
+- GPU summary 分別記錄 `renderer.scene_draw_gpu`（back-buffer clear／opaque／skin／hosiery draws，不含 yarn-shadow／Present）與 `renderer.yarn_shadow_gpu`（只有 dirty caster redraw 時有樣本）；另列 count/min/max/average/total、dropped samples 與 query errors。這些 scope 不等同完整 frame time 或 FPS。
 - 收集關鍵物理與渲染資料：patch size、rise-node count、substep count、collision corrections、face samples、skirt constraints、upload bytes、draw calls、shader failures、device removed。
-- WM_CLOSE 只發出 shutdown request；由主流程先釋放 renderer／swap chain，再銷毀 HWND，最後輸出一次 summary、flush log 並關閉。正常與 fatal shutdown 均遵守反向資源生命週期。
-- 缺少 GPU timing support 時保留 CPU timing／錯誤記錄，不使 renderer 初始化失敗。
+- WM_CLOSE 只發出 shutdown request；由主流程先釋放 renderer／swap chain，再銷毀 HWND，最後輸出一次 summary、flush log 並關閉。正常與 fatal shutdown 均遵守反向資源生命週期；未完成 query 不阻塞 shutdown。
+- 缺少 GPU timing support 時停用 profiler 並保留 CPU timing／錯誤記錄，不使 renderer 初始化失敗。
 
-測試優先使用上述人工 debug data。仍需自動化的 regression 才加入 tests executable；測試碼必須受相同 compile-time debug/test 設定約束。
+上述 GPU profiler 目前只有 source integration，尚未由目標 UCRT64 Debug build 或 D3D11.1 runtime 驗證；在新 log 出現 `[PERF][GPU]` 前，不可引用任何 GPU 數值或據此判斷 shader bottleneck。
 
 ## 12. 實作階段與完成閘門
 
@@ -446,7 +447,7 @@ foundation branch 的舊 native frame 曾先更新 CPU skirt，再於 renderer d
 | §8 CPU/GPU 最佳化、shader gate 與同步 | IMPLEMENT_DETAIL §§2.4–2.7、3.7–3.11、4.6–4.11、5.3–5.7、7.3、7.11.1–7.11.9、8–8.1；HLSL 前置閱讀為 D3D_11_1_OPT_GUIDE |
 | §9 材質、陰影與 draw passes | IMPLEMENT_DETAIL §§7.1–7.2.1、7.5–7.10.3、7.11.7 |
 | §10 相機、拾取及 pointer | IMPLEMENT_DETAIL §6、§4.1–4.5、§4.10 |
-| §11 debug／量測 | IMPLEMENT_DETAIL §§2、10 |
+| §11 debug／量測 | IMPLEMENT_DETAIL §§2、10、14.34；D3D_11_1_OPT_GUIDE 的 GPU timestamp query 小節 |
 | §12 implementation phases；§12.1 逐函式 runtime call flow | IMPLEMENT_DETAIL §0.4 提供階段定位；函式呼叫次序與 display／fixed-step 邊界見 §8.2；詳細契約見 §§1–8、10 |
 | §13 驗收矩陣 | IMPLEMENT_DETAIL §§3–8、10–11 |
 
@@ -582,17 +583,36 @@ Next functional integration remains source-derived `body.rotation.z`／`body.pos
 
 ## 29. 2026-12-20 source-derived body-group transform integration
 
-- SilkBodyTransform 已跨 src/main.c、src/math.c、renderer、picker、Win32 input 與 stocking drag 接線，保留 CPU geometry／solver 的 body-local ownership。HTML rotation／translation formula 在每個 display frame、render 前更新。
-- Renderer 用 body-composed MVP；Solid／Skin normals 轉 world light space；HOSIERY view／light vectors inverse-transform 至 local。Yarn shadow 維持 body-local caster／receiver 與 local light matrix，按 HTML direction threshold 0.000018 及 stocking geometry version dirty refresh；新增 renderer.yarn_shadow_update timing scope。
-- tests/math_test.c 已新增 transform math、picker inverse-ray、drag world-anchor／local-target regression。這些仍是 source tests，未在本輪目標機執行。
-- 最新人工 logs（source snapshot 71882b2c2cc5d6fa6cd7e4402852aabb32e870bd）顯示 Debug／Release 各 3,258,511 assertions、jobs test pass、solid／hosiery／hosiery-shadow／skin SM5.0 shader compile、package／PE audit pass；887-frame Debug log 包含 collision projection profiling。這些結果涵蓋 near rename 與 collision-range source，但不涵蓋本節後續 body transform source/HLSL/test 修改。
-- debug.log 最新 CPU scope：simulation.fixed_step_batch 50.2063 ms、skirt.render_flush 20.9772 ms、skirt.fixed_step 6.9133 ms、skirt.fixed.collision_projection 0.4576 ms、stocking.derived_data 10.0797 ms、skirt.render_upload 1.4626 ms。Scopes 有巢狀關係，不能相加；均為 CPU timings，不是 GPU time／完整 frame time。此 log 沒有 Release timing，因此不可量化 Release／Debug 差距或端到端掉幀。
-- 優化閘門：保留已通過該 snapshot regression 的 disjoint collision partition；暫不擴大 PBD／shared-data 平行化或 GPU migration。先在目標 UCRT64 重跑兩種 build、make test、shader checker／PE audit，再驗證 transform picking／drag、兩腿材質光照、shadow threshold cache、camera controls 與 Release frame pacing。Body transform 的視覺效果需目標 D3D11.1 runtime 驗收；在此之前不宣稱整個 Stage 3A／3B／4 完成。
+- `SilkBodyTransform` 已跨 `src/main.c`、`src/math.c`、renderer、picker、Win32 input 與 stocking drag 接線，保留 CPU geometry／solver 的 body-local ownership。HTML rotation／translation formula 在每個 display frame、render 前更新。
+- Renderer 用 body-composed MVP；Solid／Skin normals 轉 world light space；HOSIERY view／light vectors inverse-transform 至 local。Yarn shadow 維持 body-local caster／receiver 與 local light matrix，按 HTML direction threshold 0.000018 及 stocking geometry version dirty refresh；新增 `renderer.yarn_shadow_update` CPU timing scope。
+- `tests/math_test.c` 已新增 transform math、picker inverse-ray、drag world-anchor／local-target regression。
+- 最新人工 log commit 為 `585e5a2c22442108e96ad1c873659382199862d6`，它位於 body-transform integration 與 `243886b7ac7f52057e401a3f9b63a6514c8efb7a` math-header fix 之後。`tests/compile.log` 的 Debug／Release math tests 各為 3,258,546 assertions；jobs test、solid／hosiery／hosiery-shadow／skin SM5.0 shader compile、package／PE audit 均有 PASS 紀錄。
+- 同一 snapshot 的 `tests/debug.log` 記錄 1,541 frames、FL 11_1、3 background workers plus caller，且正常 shutdown。CPU scope averages：`simulation.fixed_step_batch` 35.8812 ms、`skirt.render_flush` 21.5536 ms、`skirt.fixed_step` 6.7626 ms、`stocking.derived_data` 9.7462 ms、`renderer.yarn_shadow_update` 0.0483 ms、`renderer.diagnostic_pass` 0.8216 ms、`skirt.fixed.collision_projection` 0.4364 ms。Scopes 有巢狀關係，不能相加；均為 CPU QPC scope，不是 GPU time、完整 frame time 或 dropped-frame counter。
+- 因為 `585e5a2` 是最新人工 log commit，這些 build/test/runtime 紀錄涵蓋至 math-header fix；不涵蓋後續 `0242306`／`54127ea` 的 GPU profiler source。這個區分不否定 log 對其實際 snapshot 的有效性。
+- 使用者最新口述 Debug／Release 實機驗收：光照、絲襪拖曳、姿勢改變、相機旋轉均正常。此為使用者提供的 runtime 結果；沒有附新 screenshots。掉幀依使用者要求暫不列入本輪優化目標。
+- Stage 3A／3B／4 尚未整體完成；skirt wool／pile material、其餘 renderer／solver correctness gate 與新 profiler target validation 仍待完成。
 
+## 30. 2026-12-20 renderer math declaration repair and HLSL optimization gate
 
-## 30. 2026-12-20 renderer math prototype dependency and HLSL optimization gate
+- `src/renderer.c` 直接 include `src/silk_math.h`，確保 body-transform／vector utility prototypes 在 call site 可見。四個 implicit-declaration diagnostics 的 root cause 是缺少直接 header dependency，不是缺少函式或 shader entrypoint。該修正已由 `585e5a2` 後的人工 Debug／Release build log 涵蓋。
+- `tests/shader_checker.c` 以 `D3DCOMPILE_OPTIMIZATION_LEVEL3`（/O3）編譯 entrypoints；這是 compiler optimization，不是 GPU runtime cost 已下降的證據。
+- 不先改寫 HLSL。`skin.hlsl` 的 texture／PCF sampling 與 `hosiery.hlsl` 的 derivative／noise／anisotropic-reflection 都只是 profiling candidates；保留 pixel shader 的 `ddx`／`ddy`／`fwidth` filtering，除非另有非等價近似的驗證。
+- HLSL 前置閱讀及官方 API 核對遵守 `docs/D3D_11_1_OPT_GUIDE` §8.4；本次只新增 GPU timestamp instrumentation，沒有修改 HLSL、CSO 或 shader compiler flags。
 
-- src/renderer.c directly includes src/silk_math.h so body-transform／vector utility prototypes are visible at the call site. The four reported implicit-declaration diagnostics were caused by a missing direct header dependency, not missing functions or shader entrypoints. The fix is source-only; target UCRT64 compilation has not yet verified it.
-- Existing tests/shader_checker.c compiles shader entrypoints with D3DCOMPILE_OPTIMIZATION_LEVEL3 (/O3). That is compiler optimization, not evidence of optimal GPU execution. The current renderer.c／debug.c／debug.h contain no D3D11 timestamp/disjoint query ring; available profiling is CPU QPC only.
-- Do not apply invasive HLSL rewrites before current body-transform／CB ABI source changes pass Debug／Release builds, make test, SM5.0 shader checks and D3D11.1 runtime acceptance. Next establish GPU per-pass timestamp/disjoint measurements, then select one narrowly scoped shader candidate and compare pixel output, resource/ABI contracts, GPU time and end-to-end frame cost. Keep ddx／ddy／fwidth-dependent filtering in pixel shader unless a deliberate non-equivalent approximation is separately validated.
-- No HLSL source was changed in this slice. skin.hlsl texture／PCF sampling and hosiery.hlsl derivative/noise/anisotropic-reflection work are measurable candidates, not proven bottlenecks. No foundation-branch shader or renderer code was copied.
+## 31. 2026-12-20 Debug GPU timestamp profiler
+
+### Source integration
+- `0242306b4cfd9dc3e2c7c12c31c564de4e9ebf02` 在 `src/renderer.h`／`src/renderer.c` 加入 Debug-only 8-slot query ring；`src/debug.h`／`src/debug.c` 新增 GPU metric aggregation 與 shutdown summary。
+- 每個 render frame 最多一組 `TIMESTAMP_DISJOINT` Begin／End。Ring slot 包含 yarn-shadow 與 main scene draw 的 timestamp pairs；3 frames 後才 poll oldest。每次 frame 最多輪詢一次，不 busy-loop、不 Flush、不在 shader dispatch 或 particle 粒度 readback。
+- `GetData` 使用 `D3D11_ASYNC_GETDATA_DONOTFLUSH`，`S_FALSE` 保留 slot；Disjoint 或 Frequency=0 樣本丟棄；ring full、失敗 frame 與 shutdown 未完成 slot 計入 dropped。Query error 停用 profiler，query creation 不支援則 renderer 繼續執行。
+- `renderer.scene_draw_gpu` 包含 back-buffer clear、opaque／skin／hosiery draws，排除 yarn-shadow caster 與 `Present`；`renderer.yarn_shadow_gpu` 只在 dirty yarn-shadow caster pass 真的重繪時記錄。兩者不代表 full frame time／FPS，不能直接與 CPU scope 相加。
+- Query COM owners 由 renderer 管理，僅 immediate-context thread 發出與 poll；renderer shutdown 在 `ClearState` 後釋放 query objects，未完成 slot 不等待。
+
+### Control-flow correction and impact
+- Source review 發現第一版 profiler hook 插入到 5 個原本無 braces 的單行 failure `if` 時，可能把 `return 0` 變為 unconditional。`54127ea6f2181c1796a18c5c07216fc60207d327` 已把 abort hook 與 return 放回相同條件 block（yarn-shadow update、三個方向向量 transform、skin draw）。這是必要的 control-flow correction，不是功能更改。
+- 其餘 renderer state validation、CB Map／Unmap、draw ordering、透明 blend/depth state、camera input、body transform、CPU solver／jobs、dynamic VB updates 與 white diagnostic clear 均未改動。沒有新增 HLSL／shader output 或正式 app 對 D3DCompiler 的 dependency。
+
+### Verification gate
+- 這兩個 source commits 晚於目前人工 `tests/compile.log`／`tests/debug.log` 的 snapshot `585e5a2`；故目前可確認 profiler 已 source-integrated，但 target compiler、`make test`、SM5.0 shader/package/PE audit、FL 11_1 query creation／readback／shutdown 與 GPU timing summary 均尚未驗證。
+- 下一次目標機先執行 `scripts/build.sh debug`、`scripts/build.sh release`、`make test`；再 Debug 啟動並確認 profiler initialization、`renderer.scene_draw_gpu`、dirty `renderer.yarn_shadow_gpu` 與 shutdown counters。以新 `tests/debug.log` 查看 GPU summary；若 query unsupported，應只見 profiler disabled／error counters，renderer 仍應正常。
+- 不索取截圖；本切片驗證 query lifecycle 與數值 log 即可。使用者已口述 Debug／Release lighting、hosiery drag、pose change、camera rotation 正常；掉幀依使用者要求延後處理。

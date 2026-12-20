@@ -114,13 +114,14 @@ $$b=0.246+0.0060(120)=0.966$$
 
 - log 欄位至少包含 monotonic timestamp、thread id、module、event、狀態值及錯誤碼。
 - CPU timing 用 QPC，累計 count/min/max/mean/total。
-- GPU timing 用 timestamp + disjoint query ring，延遲數 frame 非阻塞讀取；不在同一 frame 立即等待結果。
-- query slot 未 ready 時略過該輪，不呼叫 Flush，不做同步 GPU readback。
-- compile-time macro 在 Release 需完全不執行 profiler／測試專用操作。
+- Debug source 已建立 8-slot `TIMESTAMP`／`TIMESTAMP_DISJOINT` ring；每個有效 render frame 最多 Begin／End 一個 disjoint query，並延後至少 3 個 frame 才開始 poll。
+- `GetData(..., D3D11_ASYNC_GETDATA_DONOTFLUSH)` 只在 renderer-owning immediate-context thread 每 frame 輪詢 oldest slot 一次；`S_FALSE` 保留 slot 等下次輪詢，不 busy-loop、不呼叫 Flush、不做同步等待。Disjoint／zero frequency 樣本丟棄。
+- `renderer.scene_draw_gpu` 量測 main back-buffer clear 與 opaque／skin／hosiery draw region，排除 yarn-shadow caster 與 `Present`；`renderer.yarn_shadow_gpu` 只在 dirty yarn-shadow pass 實際重繪時記錄，不把 cache hit 假報為 0 ms draw。
+- Query 初始化失敗會停用 GPU profiler、保留 renderer；查詢錯誤停用後續 poll；Release 不建立 query objects，也不執行 profiler callbacks。此為 source integration，尚待目標 UCRT64 build／實機執行。
 
 ### 2.3 `silk_debug_write_summary`／`silk_debug_shutdown`
 
-在 window close 或 fatal shutdown 輸出一次結算。總結各 CPU/GPU scope、query dropped／error、錯誤事件、frame／substep 數、最大 patch/node count、collision correction、upload bytes。先 flush log，再關閉 file/console handle。重複 shutdown 不可重複 free 或重複輸出 summary。
+在 window close 或 fatal shutdown 輸出一次結算。總結各 CPU/GPU scope、GPU query dropped／error、錯誤事件、frame／substep 數、最大 patch/node count、collision correction、upload bytes。GPU summary 另列 count／average／min／max／total；renderer shutdown 時先 ClearState，再釋放 query COM owners，未完成 slot 計為 dropped，不為了取得最後樣本而等待。先 flush log，再關閉 file/console handle。重複 shutdown 不可重複 free 或重複輸出 summary。
 
 人工 log 預設固定為 executable directory 下的 `tests/debug.log`。若呼叫端已把 `stderr` 明確重導向，該 redirect 是本次啟動的 log path override：保留 inherited handle 並不另開相對路徑 fallback file；否則建立並追加至 executable-adjacent `tests/debug.log`。若 fallback 目錄或檔案不可寫，stderr 提示實際錯誤，不可靜默改寫到不明路徑。shutdown marker 無論使用外部 redirect 或 fallback file 都應輸出；先 flush，再關閉程式自己開啟的 file handle。重複 shutdown 不可重複 free 或重複輸出 summary。
 
@@ -908,7 +909,7 @@ repository 目前保存的人工 tests/compile.log 記錄 UCRT64 Debug／Release
 
 ### 7.8 `silk_renderer_destroy`
 
-ClearState／unbind resources，再按 COM ownership 釋放 SRV/UAV、buffers、shaders、states、textures、RTV/DSV、swap chain、context、device。當前 source 尚無 GPU timestamp/disjoint query profiler；未來若加入 query owners，shutdown 必須先停止 query collection／recycling，再釋放其 COM resources。每個 COM release 設 pointer null 或透過統一 safe-release helper；可重入而不 double release。
+`silk_renderer_destroy` 先停止 query collection／recycling，呼叫 `ClearState`／解除 context bindings，再釋放 Debug-only timestamp/disjoint query COM owners；其後按 COM ownership 釋放 SRV/UAV、buffers、shaders、states、textures、RTV/DSV、swap chain、context、device。Partial initialization 與 query creation failure 仍走同一 destroy path；未完成 query 不等待 readback，而以 dropped 統計。每個 COM release 設 pointer null 或透過統一 safe-release helper；可重入而不 double release。
 
 ### 7.9 `silk_renderer_update_yarn_shadow`
 
@@ -1329,12 +1330,12 @@ Plan §12.1 是此執行鏈的圖形索引；本節規定 target function 的呼
 2. 若 ordinary／rise patch 仍 active，呼叫 `silk_stocking_update_derived_data` 一次更新 strain、current chart normals／U／saddle seams、joined rise normals 與 bounds；其 API 先 staging 兩 chart outputs，通過 finite checks 才 atomic commit。接著更新兩側 leg-skin dynamic VBs（pose dirty 時），再以 `D3D11_MAP_WRITE_DISCARD` 將 stocking current positions／normals 同步至左右 stocking dynamic VBs。release park 時即使 patch 已清除，仍需同步該 frame 的 rest-state buffers。
 3. 所有 post-substep dynamic uploads 完成後，`silk_main_update_body_transform` 將 `SilkBodySwing.offset_x`、reflex balance 與 elapsed breathing 項映射至 body Z rotation，並依 `sin(rotation) * 0.22` 設定 world-X translation。此函式在 `silk_renderer_draw_frame` 前執行；renderer、picker、drag 與 yarn-shadow light mapping 共用同一 `SilkBodyTransform`，CPU solver state 不離開 body-local。這是 source integration，目標平台 build／test／runtime 尚待驗證。
 4. Body transform 與 current stocking derived data 完成後，若 geometry version 或 body-local light direction dirty，呼叫 `silk_renderer_update_yarn_shadow`。固定黑色 120D／elastic 65 的 hosiery material、skin WIC maps／`skin.hlsl` 與每腿 intact-yarn caster／depth＋coverage 的 skin-side weighted 3×3 PCF receiver均已 source-integrated；來源 coverage `base=0.966` 仍是 empirical visual term，不是實測 opacity／孔隙率。多尺度 knit、pore/transmittance 分離與 layered BSDF 仍是需實物資料／量測校準的研究候選，不是假定已採用的材質模型。目標 HLSL／C build、D3D11.1 debug-layer 與視覺驗收尚未完成；skirt wool／pile material 仍未移植。
-5. Renderer 目前已 source-integrate 11-slot pass：先清除白色 diagnostic background 並繪製非 hosiery depth owners；skin slots 2／3 使用 `skin.hlsl`、各自的 skin maps 與 per-leg yarn-shadow PCF；再依 HTML yaw predicate 將 hosiery far-to-near 排序，每腿依序執行 Cull Front／Cull Back 兩個透明 passes，採 alpha blend、LESS_EQUAL 與 depth-write disabled。Hosiery caster pass 以兩組 1024×1024 intact coverage／depth targets 更新 skin receiver。Body、inner garment、briefs、skirt outer／hem-facing 與 waistband 等非 skin／hosiery material 仍使用 `solid.hlsl` diagnostic shading；skirt wool／pile material 尚未移植。11 組 index buffers 全 immutable；body／inner garment／waistband 為 immutable VB，其餘 pose／hosiery／skirt render streams 為 dynamic VB。**GPU timestamp/disjoint query ring 尚未實作**；目前人工 profiling 只有 Debug CPU QPC scopes，不能據此宣稱 GPU pass bottleneck 或 shader 效能收益。
+5. Renderer 目前已 source-integrate 11-slot pass：先清除白色 diagnostic background 並繪製非 hosiery depth owners；skin slots 2／3 使用 `skin.hlsl`、各自的 skin maps 與 per-leg yarn-shadow PCF；再依 HTML yaw predicate 將 hosiery far-to-near 排序，每腿依序執行 Cull Front／Cull Back 兩個透明 passes，採 alpha blend、LESS_EQUAL 與 depth-write disabled。Hosiery caster pass 以兩組 1024×1024 intact coverage／depth targets 更新 skin receiver。Body、inner garment、briefs、skirt outer／hem-facing 與 waistband 等非 skin／hosiery material 仍使用 `solid.hlsl` diagnostic shading；skirt wool／pile material 尚未移植。11 組 index buffers 全 immutable；body／inner garment／waistband 為 immutable VB，其餘 pose／hosiery／skirt render streams 為 dynamic VB。Debug-only 8-slot timestamp/disjoint ring 已 source-integrated：`renderer.scene_draw_gpu` 量測 back-buffer clear／opaque／skin／hosiery draws（不含 yarn-shadow 或 Present），`renderer.yarn_shadow_gpu` 只量測實際 dirty refresh 的 caster redraw。結果以 disjoint Frequency 換算，延遲至少 3 frames、使用 DONOTFLUSH 非阻塞輪詢；尚無本次 profiler 的目標 build／runtime log，因此目前沒有可報告的 GPU timing 數值，也不能宣稱已定位 GPU bottleneck 或改善效能。
 
 #### 8.2.7 Shutdown
 
 1. WM_CLOSE、fatal error 或 loop exit 進入 `silk_app_shutdown`：結束 active drag、釋放 pointer capture，停止接受新工作。
-2. `silk_renderer_destroy` 解除 context bindings，按 COM ownership 釋放 D3D resources。當前 source 尚未建立 GPU timestamp/disjoint query profiler；未來加入 query ring 時，須在 renderer shutdown 先停止回收再釋放 query owners。
+2. `silk_renderer_destroy` 先停止新增 query／poll，對 immediate context 呼叫 `ClearState`，再釋放 GPU query ring 的 COM owners；尚未回收的 slots 計入 dropped，禁止 shutdown 等待 GPU readback。其後按既有 COM ownership 釋放 render／shader／texture resources、context 與 device。
 3. `silk_scene_destroy` 先 `silk_jobs_shutdown` 並 join workers，再釋放 skirt／stocking solver、stitch、collider、mesh 與 profile arrays；不能在 worker 持有 scene pointer 時 free/realloc。
 4. 最後 `silk_debug_write_summary` → `silk_debug_shutdown`；summary 只輸出一次，shutdown 可安全重入。
 
@@ -1381,7 +1382,7 @@ Build script 應檢查 UCRT64 compiler／make／shader compiler 工具可用；�
 
 GCC optimization level 由 Makefile 的 `OPT_LEVEL` 與 `TEST_OPT_LEVEL` 管理。`scripts/build.sh release` 對兩者明確傳入 `-O3`；Debug application 傳入 `-O0` 並加 `-g3`，Debug test 維持 `-O2`。不加入 `-Ofast`、`-ffast-math`、`-ffinite-math-only` 或其他放寬浮點語意的旗標。`-O3` 的正確性與效能收益仍須以測試、固定輸入數值對照及 end-to-end profiling 驗證。
 
-人工 debug 優先路徑：debug 模式 compile-time 定義 SILK_DEBUG（或等價且一致的 project macro），所有 test-only counters/assertions/profiling path 由 macro 包裹；log 預設寫 tests/debug.log，診斷同時送 stderr，正常 WM_CLOSE/fatal shutdown 結算一次。CPU timing 用 QPC；GPU timestamp/disjoint queries 使用多-frame ring、非阻塞回收，未 ready 不等待、不 Flush。Release application runtime 不應執行 profiler 或 debug-only instrumentation；`scripts/build.sh release` 仍會建置並執行獨立 regression test executable。任何 debug 測試先確認 log 欄位足以回答問題，再決定是否需要獨立 test executable。
+人工 debug 優先路徑：debug 模式 compile-time 定義 SILK_DEBUG（或等價且一致的 project macro），所有 test-only counters/assertions/profiling path 由 macro 包裹；log 預設寫 tests/debug.log，診斷同時送 stderr，正常 WM_CLOSE/fatal shutdown 結算一次。CPU timing 用 QPC；Debug source 已接入 8-slot GPU timestamp/disjoint ring，延遲至少 3 frames、每 frame 單次 DONOTFLUSH poll，彙總 scene draw／dirty yarn-shadow GPU scope。Release application runtime 不應建立 query objects 或執行 profiler／debug-only instrumentation；`scripts/build.sh release` 仍會建置並執行獨立 regression test executable。任何 debug 測試先確認 log 欄位足以回答問題，再決定是否需要獨立 test executable。
 
 ### 10.1 實機測試截圖與視覺證據
 
@@ -1415,7 +1416,7 @@ tests/test_yarn_shadow_side_01.png
 
 ## 11. 本文件未宣稱的事項
 
-本文件沒有宣稱以下任何項目已完成：C/HLSL source、build script、CSO、texture assets、D3D11 runtime、GPU solver、WARP test、UCRT DLL audit、GPU timing、debug.log、visual screenshot 或效能 benchmark。這些只有在對應檔案實際存在且測試結果可查時，才可於 `LAST_WORK_REPORT.md` 標為完成。
+本文件不宣稱 GPU timestamp profiler 已經通過目標平台驗證或已產生有效 GPU timing。Profiler 的 Debug-only source integration 已存在；其 UCRT64 編譯、FL 11_1 runtime query 支援、非阻塞 readback、summary 數值與測試 log 仍待實機確認。GPU solver、WARP test、視覺 screenshot、效能 benchmark 等項目亦只有在對應證據存在時才可標示完成。
 
 ## 12. 來源與定位
 
@@ -1643,7 +1644,7 @@ C SilkRendererSkinConstants 與 HLSL SilkSkinConstants 為 160 bytes：mvp[16]�
 
 此切片只把原有每輪 collision node loop 換成 synchronous disjoint ranges；碰撞函式與參數、三輪次序、edge traversal、Verlet integration、calm-pose settle、contact deposit、render flush、shared-vertex normals、seam／edge-shadow reductions、CPU/GPU ownership與 D3D11 immediate-context thread 均不變。Range callback 不分配記憶體、不持有長生命週期 owner，也不增加 cleanup route。
 
-目前 `tests/compile.log` 與 `tests/debug.log` 是本輪修改前的人工基線；它們不能證明此 source 或新增 regression 已通過。此環境不能執行目標 MSYS2 UCRT64／Windows D3D11.1 build／run，因此這是 source-level optimization，尚未獲得性能 PASS。下一個目標平台驗收必須重跑 `scripts/build.sh debug`、`scripts/build.sh release`、`make test`，並以相同姿勢／drag trajectory 比較 Debug collision scope、Release CPU frame time、skirt flush、render upload、掉幀及畫面；不得只憑 worker count 宣稱更快。
+最新人工測試 snapshot `585e5a2c22442108e96ad1c873659382199862d6` 已涵蓋此 collision-range source 與 math regression：Debug／Release math tests 各通過 3,258,546 assertions，jobs test pass；Debug log 的 `skirt.fixed.collision_projection` n=21,630、平均 0.4364 ms。這是 CPU QPC dispatch scope，不能單獨證明相對 serial 的 A/B 效能改善，也不是 GPU timing。沒有相同 trajectory 的 pre/post baseline；掉幀依使用者本次指示暫不處理。
 
 ## 14.32 2026-12-20 Windows legacy identifier collision and optimization gate
 
@@ -1692,4 +1693,35 @@ CPU geometry／solver／collider／patch topology、camera controls、fixed-step
 
 ### Acceptance boundary
 
-本節 source 變更發生在最新人工 tests/compile.log／tests/debug.log 之後；該兩份 log 的 PASS 不能延伸至本節新增 C/HLSL 或 regression。目標 UCRT64 Debug／Release build、make test、SM5.0 shader checker、PE audit、D3D11.1 runtime picking／drag／lighting／yarn-shadow／camera non-regression 均待重跑。無新實機截圖，本節不宣稱視覺效果或平滑度已驗收。
+本節 body-transform source 先於最新人工測試紀錄；最新 `tests/compile.log`／`tests/debug.log` 所屬 commit 為 `585e5a2c22442108e96ad1c873659382199862d6`，其測試已涵蓋 body-transform／144-byte Solid CB／224-byte Skin CB 與 `src/renderer.c` 的 math-header fix；但不涵蓋後續 GPU profiler source commits `0242306b4cfd9dc3e2c7c12c31c564de4e9ebf02`／`54127ea6f2181c1796a18c5c07216fc60207d327`。該 log 之後的 profiler 仍須在目標 UCRT64 build、`make test`、shader checker／PE audit 與 FL 11_1 runtime 驗證；口述視覺 PASS 另見本次工作報告。
+
+
+
+## 14.34 2026-12-20 Debug-only non-blocking GPU timestamp profiler
+
+### Query ownership and schedule
+
+- `src/renderer.h` 讓 `SilkRenderer` 在 `SILK_DEBUG` 下持有 8 個 query slots；每 slot 具一個 `D3D11_QUERY_TIMESTAMP_DISJOINT` 及 scene／yarn-shadow 起訖 timestamp。Query objects 由 renderer device 建立，僅 renderer-owning thread 的 immediate context 操作；CPU jobs 不接觸 context。
+- 每個 render frame 最多 Begin／End 一次 disjoint query。`GetData` 最早在 3 個後續 frame 之後開始輪詢；每次 `draw_frame` 只 poll 最舊 slot 一次。`S_FALSE` 保留 slot，不 busy-loop；ring 滿時丟棄新樣本並累計 dropped。
+- 以 `D3D11_ASYNC_GETDATA_DONOTFLUSH` 輪詢，不呼叫 `Flush`／不同步等待。Disjoint 或 Frequency=0 的結果不換算；有效頻率存於 slot 的 `timestamp_frequency`，避免與 frame index 混用。
+- Query create／GetData failure 會記錄錯誤並停用 profiler，不使 query-support failure 成為 renderer 初始化的必要條件。Draw 中途失敗會 End disjoint 並將 slot 標為 discarded；shutdown 不等待未 ready queries。
+
+### Measurement scope
+
+- `renderer.scene_draw_gpu`：從主 back-buffer clear 前的 scene marker 至 opaque／skin／hosiery draws 結束後；包含 back-buffer clear 和 scene draws，不包括 yarn-shadow caster 或 swap-chain `Present`。
+- `renderer.yarn_shadow_gpu`：只在 `silk_renderer_update_yarn_shadow` 判定 dirty 並實際提交兩腿 caster redraw 時記錄；cache hit 不記錄 0 ms，也不產生虛構 pass 樣本。
+- GPU summary 於既有 shutdown summary 列出各 label 的 count、average、min、max、total，並列 `gpu_dropped`／`gpu_query_errors`。這些 scope 不是完整 frame time，不等同 FPS，也不能直接與 CPU QPC scopes 相加。
+
+### Recursive impact and verification boundary
+
+- Query COM owners 在 `silk_renderer_destroy` 的 `ClearState` 之後、context/device release 之前釋放；renderer partial initialization／query creation failure 可重入同一 cleanup，未完成 slot 只計入 dropped。
+- `SILK_DEBUG` 以外不建立 profiler state／query objects；`scripts/build.sh release` 的 app 不帶 profiler，shader checker 的 build-time D3DCompiler 路徑不變。
+- 本次沒有修改 HLSL、CSO、material constant buffers、shader slots、D3D resources used by scene rendering、camera、input、CPU solver、fixed-step schedule、CPU jobs 或 render ordering。白色 diagnostic background 保留。
+- Source commits：`0242306b4cfd9dc3e2c7c12c31c564de4e9ebf02` 加入 profiler；`54127ea6f2181c1796a18c5c07216fc60207d327` 修正 5 個失敗分支，確保 profiler abort hook 不改變原本 `if` 的控制範圍。
+- 尚未執行目標 MSYS2 UCRT64 Debug／Release build、`make test`、SM5.0 shader checker、PE audit 或 D3D11.1 實機 query 測試；因此尚無 GPU timing 數值。現行 `tests/compile.log`／`tests/debug.log` 不含這兩個 profiler commits。下一輪需在 Debug 實機確認 profiler initialization、`renderer.scene_draw_gpu`、dirty `renderer.yarn_shadow_gpu`、query drop/error summary 與正常 shutdown，再以新 log 判斷各 pass cost；不要求截圖。
+
+Microsoft API references (Microsoft Learn; these pages do not display individual authors):
+- “D3D11_QUERY enumeration (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_query
+- “D3D11_QUERY_DATA_TIMESTAMP_DISJOINT structure (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ns-d3d11-d3d11_query_data_timestamp_disjoint
+- “ID3D11DeviceContext::GetData method (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-getdata
+- “D3D11_ASYNC_GETDATA_FLAG enumeration (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_async_getdata_flag

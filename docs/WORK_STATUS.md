@@ -2,9 +2,10 @@
 
 更新日期：2026-12-20
 工作分支：native-d3d11-dev
+最新補記：本次 source profiler commit `0242306b4cfd9dc3e2c7c12c31c564de4e9ebf02`；控制流程修正 `54127ea6f2181c1796a18c5c07216fc60207d327`。兩者均晚於最新人工測試 snapshot `585e5a2c22442108e96ad1c873659382199862d6`，故 profiler 尚未由該 log 覆蓋；本次口述視覺驗收與新 profiler 狀態見 §31。
 
 本檔前段與各追加段落保留歷史紀錄；目前左鍵 re-grab 與 reflex／bilateral leg-pose 狀態，分別見 2026-12-20 immediate re-grab 與 §21；最新 HOSIERY shader／transparent pass source slice 及驗證限制見本檔 §22 與 docs/IMPLEMENT_DETAIL.md §7.10.5／§14.25。
-本輪起始 HEAD：5d93615ef743b58195f46d01959715be555d2977
+前一工作回合起始 HEAD：`5d93615ef743b58195f46d01959715be555d2977`；本次續接起始 source HEAD：`585e5a2c22442108e96ad1c873659382199862d6`
 
 ## 使用者最近一次實機回報（本輪 source 修改前）
 
@@ -471,3 +472,32 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - 已修正 `docs/SILK_REF.md` §14.9，使 current region routing／captured-hit re-grab／body transform／skin and transparent hosiery source status 不再沿用舊 identity／opaque-only 記述。
 - HLSL／shader checker／GPU resource 本輪均未修改；沒有移植或大段複製 native-d3d11-foundation 的程式碼。Stage 3A／3B／4 目前是 source integration，target build／runtime acceptance pending；不標示 complete。
 - 下一個必要切片是目標 UCRT64 Debug／Release build、`make test`、SM5.0 shader check、PE audit；修正實際產生的新錯誤後，再驗證 FL 11_1 transform-aware pick／drag、camera non-regression、skin／hosiery／yarn-shadow、sRGB／alpha blend。此驗收前不開始 HLSL invasive optimization。
+
+## 31. 2026-12-20 Debug GPU timestamp profiler 與最新驗收狀態
+
+### 最新人工測試紀錄與本次實機口述
+
+- 最新人工 log commit：`585e5a2c22442108e96ad1c873659382199862d6`（`test log`）。其 parent source 已包含 body-group transform、Solid 144-byte／Skin 224-byte CB ABI 與 `src/renderer.c` 對 `src/silk_math.h` 的 direct include fix；從 `243886b7ac7f52057e401a3f9b63a6514c8efb7a` 到 log commit 之間沒有新的 C／HLSL source 修改。因此，該 log 是上述 source snapshot 的最新人工 build/runtime 紀錄，不應再標成早於 body transform。
+- `tests/compile.log`：Debug／Release `scripts/build.sh` 均成功；兩種模式 math/profile/geometry/skirt tests 各 `3,258,546 assertions`；jobs test pass；Solid／Hosiery／Hosiery-shadow／Skin 的 SM5.0 VS／PS entrypoints compile；package／PE import audit pass。正式 application 沒有 D3DCompiler runtime dependency，沒有 MSYS2／MinGW runtime DLL import，build-time shader checker 未打包。
+- `tests/debug.log`：1,541 frames、3 background workers plus caller、D3D Feature Level 11_1、正常 renderer／scene cleanup 與 shutdown summary。CPU QPC averages：`simulation.fixed_step_batch` 35.8812 ms；`skirt.render_flush` 21.5536 ms；`skirt.fixed_step` 6.7626 ms；`stocking.fixed_step` 3.9425 ms；`stocking.derived_data` 9.7462 ms；`skirt.fixed.collision_projection` 0.4364 ms；`renderer.yarn_shadow_update` 0.0483 ms；`renderer.diagnostic_pass` 0.8216 ms。
+- CPU scopes 有巢狀關係，不可相加；`renderer.diagnostic_pass` 是 CPU QPC scope，不能視為 GPU pass time、完整 frame time 或 FPS。該 log 沒有 GPU query metrics，也沒有 dropped-frame counter。
+- 使用者本次口述實機測試：Debug／Release 的光照、絲襪拖曳、姿勢改變及相機旋轉均正常。這是本次使用者提供的 runtime 結果；沒有新截圖。掉幀依使用者要求暫不列為本輪優化目標。
+
+### Source changes
+
+- `0242306b4cfd9dc3e2c7c12c31c564de4e9ebf02`：`src/renderer.h`／`src/renderer.c` 新增 Debug-only 8-slot GPU query ring；每 slot 具 1 個 timestamp-disjoint query 與 scene／yarn-shadow timestamp pairs。`src/debug.h`／`src/debug.c` 新增 GPU metrics、dropped／error counters 與 shutdown summary。
+- Ring 在每個有效 render frame 最多 Begin／End 一次 disjoint query；至少延後 3 frames 才開始 poll，每次 frame 最多 poll oldest slot 一次。`GetData` 使用 `D3D11_ASYNC_GETDATA_DONOTFLUSH`，`S_FALSE` 保留 slot；不 busy-loop、不 Flush、不同步等待。Disjoint／Frequency=0、ring full、失敗 frame 與 shutdown 未完成 slot 計為 dropped。
+- `renderer.scene_draw_gpu` 包含 back-buffer clear、opaque／skin／hosiery draws，排除 yarn-shadow caster 與 `Present`；`renderer.yarn_shadow_gpu` 只在 dirty yarn-shadow caster pass 實際重繪時記錄。它們不是 full frame time／FPS，也不能與 CPU QPC scopes 相加。
+- `54127ea6f2181c1796a18c5c07216fc60207d327`：source review 發現初版 instrumentation 在 5 個原本沒有 braces 的 failure `if` 插入額外敘述，會改變 `return 0` 的條件作用域。已將 abort hook／return 放回原條件 block：yarn-shadow update、三個 view／light vector transforms、skin draw。此 control-flow correction 已提交；仍待 target compiler 驗證。
+
+### Recursive impact review
+
+- Query COM objects 由 renderer 擁有，總計 8 slots × 每 slot 5 queries；只由 renderer-owning immediate-context thread 建立、Begin／End／GetData／release。CPU workers 不接觸 D3D context。
+- Renderer destroy 在 `ClearState` 後釋放 query COM owners，再釋放既有 renderer resources／context／device；partial query creation failure 會走同一 cleanup。Query support failure 只停用 profiler，不中止 renderer initialization；GetData error 停用後續 poll。Shutdown 不等待最後一批未完成 query。
+- 沒有修改 HLSL／CSO／shader compiler flags、material constant buffers、shader resource slots、透明 blend/depth state、white diagnostic clear、camera／input、body transform、CPU solver／fixed-step／jobs scheduling、dynamic VB update 或 draw order。沒有複製 foundation branch renderer／shader 原始碼。
+
+### Validation boundary and next gate
+
+- 新 profiler source commits `0242306...` 與 `54127...` 晚於 `585e5a2` 人工 log。此環境沒有 MSYS2 UCRT64／MinGW-w64 Windows toolchain、Windows SDK／D3D11 headers/runtime 或目標 GPU，未執行 `scripts/build.sh debug`、`scripts/build.sh release`、`make test`、shader checker、PE audit 或實機 query readback。因此目前只能標示 source-integrated；不能宣稱新 profiler 已編譯、查詢可用或已有 GPU 數值。
+- 下一輪於目標機重跑 Debug／Release build、`make test`、shader checker／package／PE audit；再 Debug 啟動檢查 profiler initialized、`renderer.scene_draw_gpu`、dirty `renderer.yarn_shadow_gpu`、drop/error counters 與正常 shutdown。產生新人工 `tests/compile.log`／`tests/debug.log` 後，再根據 GPU timings 判斷 GPU bottleneck；沒有數據之前不改寫 shader。
+- 不索取截圖：這個 instrumentation slice 的驗收重點是 compiler、query lifecycle、GPU summary 數值與 shutdown，不是新視覺內容。Stage 3A／3B／4 的完整 acceptance、skirt wool／pile material、以及 shader／CPU 優化採納均未因此自動完成。

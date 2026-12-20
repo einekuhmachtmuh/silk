@@ -59,6 +59,16 @@ Direct3D 11.1 FL11_1／HLSL Shader Model 5.0 快速記憶表
 - 本專案的 HLSL solver 優化須另依 CPU reference 逐 fixed-step 比較 positions、velocities、collision、contact、stretch、normals／render vertices；再量測 GPU timestamp、CPU submission time、同步與畫面差異。
 - `shaders/solid.hlsl` 的 static-geometry diagnostic lighting 使用固定 hemisphere ambient、key／fill directional、grazing rim 與低強度 half-vector highlight，目的僅是讓 rest meshes 在早期實機檢查中更容易辨識；這些係數不是 `silk.html` material model、物理校準或 shader optimization，也不構成效能改善證據。
 
+
+[GPU timestamp query／非阻塞回收]
+---------------------------------
+- `D3D11_QUERY_TIMESTAMP` 只用於兩個 timestamp 位於同一 `D3D11_QUERY_TIMESTAMP_DISJOINT` Begin／End 區間內的差值；disjoint query 應每 frame 一次或更少。不可把單一 timestamp 當成 CPU clock 或直接換算成毫秒。
+- 以 `D3D11_QUERY_DATA_TIMESTAMP_DISJOINT.Frequency`（GPU counter 每秒 tick 數）換算 `(end - begin) * 1000 / Frequency`；`Disjoint == TRUE` 或 `Frequency == 0` 時丟棄該 interval，不能報告為有效 timing。
+- `ID3D11DeviceContext::GetData` 是非同步取得 GPU query data；`S_OK` 表示結果可讀，`S_FALSE` 表示尚未 ready。應延遲數個 frame 再 poll；單次 poll 未 ready 時保留 query slot，避免同一 frame busy-loop。
+- `D3D11_ASYNC_GETDATA_DONOTFLUSH` 不會提交／flush command buffer；若緊密迴圈反覆呼叫 `GetData`，待提交命令可能無法執行而令查詢永遠不 ready。因此不可將 DONOTFLUSH 與 busy-wait 組合，也不可為了讀取單次 timing 呼叫 Flush。
+- Query command submission／GetData 只由專案 renderer-owning immediate-context thread 執行；CPU workers 不操作 immediate context。Ring slot 未回收時不可重用 query object；ring 滿、disjoint、invalid timing、query error 與 shutdown 未完成 slot 要分別計入 dropped／error。
+- Per-pass timestamp 範圍必須明確標記包含的 GPU commands；不包含 Present 的 scene draw duration 不等於完整 frame time、FPS 或 end-to-end frame pacing。Cache hit 未實際提交 pass 時不得建立零毫秒樣本。
+
 [Microsoft 官方核對來源]
 ------------------------
 以下 Microsoft Learn 頁面均已按頁面標題核對；頁面沒有列出個人作者時，作者欄記為「未標示個人作者」，發布者／文件平台為 Microsoft Learn。
@@ -112,6 +122,15 @@ Direct3D 11.1 FL11_1／HLSL Shader Model 5.0 快速記憶表
 10. “Dynamic Linking”：
    作者：頁面未標示個人作者；發布者：Microsoft Learn。
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/overviews-direct3d-11-hlsl-dynamic-linking
+
+11. “D3D11_QUERY enumeration (d3d11.h)”：作者：頁面未標示個人作者；發布者：Microsoft Learn。
+    https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_query
+12. “D3D11_QUERY_DATA_TIMESTAMP_DISJOINT structure (d3d11.h)”：作者：頁面未標示個人作者；發布者：Microsoft Learn。
+    https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ns-d3d11-d3d11_query_data_timestamp_disjoint
+13. “ID3D11DeviceContext::GetData method (d3d11.h)”：作者：頁面未標示個人作者；發布者：Microsoft Learn。
+    https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-getdata
+14. “D3D11_ASYNC_GETDATA_FLAG enumeration (d3d11.h)”：作者：頁面未標示個人作者；發布者：Microsoft Learn。
+    https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_async_getdata_flag
 
 [同行評審 GPU 研究：用來理解架構相依性，不是 API 規範]
 --------------------------------------------------------
