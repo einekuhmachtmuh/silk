@@ -2,12 +2,44 @@
 #include "debug.h"
 #include "jobs.h"
 
+#include <math.h>
 #include <stdint.h>
 
 static void silk_main_show_error(const wchar_t *title, const wchar_t *message)
 {
 	MessageBoxW(NULL, message, title, MB_OK | MB_ICONERROR);
 }
+
+
+static int silk_main_update_body_transform(
+	SilkApp *app,
+	double elapsed_animation_seconds)
+{
+	double reflex_balance;
+	double rotation;
+
+	if (app == NULL || !isfinite(elapsed_animation_seconds) ||
+		elapsed_animation_seconds < 0.0 ||
+		!silk_body_pose_get_reflex_balance(&app->body_pose, &reflex_balance) ||
+		!isfinite(app->body_swing.offset_x))
+		return 0;
+
+	rotation = -(double)app->body_swing.offset_x * 0.54 +
+		reflex_balance * 0.018;
+	if (rotation < -0.045)
+		rotation = -0.045;
+	else if (rotation > 0.045)
+		rotation = 0.045;
+
+	rotation += sin(elapsed_animation_seconds * 0.77) * 0.0022;
+	if (!isfinite(rotation) || fabs(rotation) > (double)FLT_MAX)
+		return 0;
+
+	app->body_transform.rotation_z_radians = (float)rotation;
+	app->body_transform.translation_x = (float)(sin(rotation) * 0.22);
+	return isfinite((double)app->body_transform.translation_x);
+}
+
 
 static int silk_main_fixed_substep(SilkApp *app, double wind_time_seconds)
 {
@@ -148,7 +180,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 	(void)command_line;
 	ZeroMemory(&app, sizeof(app));
 	app.instance = instance;
-	app.body_orientation = (SilkQuaternion){0.0f, 0.0f, 0.0f, 1.0f};
+	app.body_transform = (SilkBodyTransform){0.0f, 0.0f};
 
 	SILK_DEBUG_INITIALIZE();
 
@@ -506,6 +538,19 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 				}
 				app.stocking_render_upload_pending = 0;
 			}
+		}
+
+
+		if (!silk_main_update_body_transform(&app, wind_clock_seconds))
+		{
+			silk_debug_report_failure(
+				"silk_main_update_body_transform",
+				E_FAIL, ERROR_SUCCESS);
+			silk_main_show_error(
+				L"Silk Native - body transform error",
+				L"Source-derived body rotation or translation could not be evaluated.");
+			exit_code = 4;
+			break;
 		}
 
 		{
