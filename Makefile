@@ -20,13 +20,15 @@ TEXTURE_ASSETS := textures/skin_photo.png textures/skin_grain.png textures/skin_
 SHADER_CHECKER := $(BUILD_DIR)/shader_checker.exe
 SHADER_CHECKER_LIBS := -ld3dcompiler
 SKIRT_SOURCE := shaders/skirt.hlsl
+BRIEFS_SOURCE := shaders/briefs.hlsl
 SHADER_OUTPUTS := $(BUILD_DIR)/shader/solid_vs.cso $(BUILD_DIR)/shader/solid_ps.cso \
 	$(BUILD_DIR)/shader/hosiery_vs.cso $(BUILD_DIR)/shader/hosiery_ps.cso \
 	$(BUILD_DIR)/shader/hosiery_shadow_vs.cso $(BUILD_DIR)/shader/hosiery_shadow_ps.cso \
 	$(BUILD_DIR)/shader/skin_vs.cso $(BUILD_DIR)/shader/skin_ps.cso \
 	$(BUILD_DIR)/shader/skirt_vs.cso $(BUILD_DIR)/shader/skirt_pile_vs.cso \
 	$(BUILD_DIR)/shader/skirt_ps.cso $(BUILD_DIR)/shader/skirt_hem_ps.cso \
-	$(BUILD_DIR)/shader/skirt_waistband_ps.cso $(BUILD_DIR)/shader/skirt_pile_ps.cso
+	$(BUILD_DIR)/shader/skirt_waistband_ps.cso $(BUILD_DIR)/shader/skirt_pile_ps.cso \
+	$(BUILD_DIR)/shader/briefs_vs.cso $(BUILD_DIR)/shader/briefs_ps.cso
 OPT_LEVEL ?= -O3
 TEST_OPT_LEVEL ?= $(OPT_LEVEL)
 TEST_CFLAGS := -std=c11 $(TEST_OPT_LEVEL) -Wall -Wextra -Werror -Wstrict-prototypes
@@ -101,6 +103,12 @@ $(BUILD_DIR)/shader/skirt_waistband_ps.cso: $(SKIRT_SOURCE) $(SHADER_CHECKER) | 
 
 $(BUILD_DIR)/shader/skirt_pile_ps.cso: $(SKIRT_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
 	$(SHADER_CHECKER) "$<" skirt_pile_ps_main ps_5_0 "$@"
+
+$(BUILD_DIR)/shader/briefs_vs.cso: $(BRIEFS_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
+	$(SHADER_CHECKER) "$<" briefs_vs_main vs_5_0 "$@"
+
+$(BUILD_DIR)/shader/briefs_ps.cso: $(BRIEFS_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
+	$(SHADER_CHECKER) "$<" briefs_ps_main ps_5_0 "$@"
 
 $(BUILD_DIR)/%.o: src/%.c $(HEADERS) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(DEBUG_CPPFLAGS) $(CFLAGS) $(DEBUG_CFLAGS) -MMD -MP -MF $(BUILD_DIR)/$*.d -c $< -o $@
