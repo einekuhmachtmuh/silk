@@ -1,4 +1,5 @@
 #include "renderer.h"
+#include "silk_math.h"
 #include "resources.h"
 #include "debug.h"
 
