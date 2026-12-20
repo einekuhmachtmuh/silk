@@ -23,6 +23,12 @@ build/shader_checker.exe "shaders/skin.hlsl" skin_vs_main vs_5_0 "build/shader/s
 [shader_checker] compiled skin_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\skin_vs.cso; flags=0x00008800; bytes=1344
 build/shader_checker.exe "shaders/skin.hlsl" skin_ps_main ps_5_0 "build/shader/skin_ps.cso"
 [shader_checker] compiled skin_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\skin_ps.cso; flags=0x00008800; bytes=22728
+build/shader_checker.exe "shaders/skin.hlsl" torso_skin_vs_main vs_5_0 "build/shader/torso_skin_vs.cso"
+[shader_checker] compiled torso_skin_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\torso_skin_vs.cso; flags=0x00008800; bytes=1604
+build/shader_checker.exe "shaders/skin.hlsl" pelvic_skin_ps_main ps_5_0 "build/shader/pelvic_skin_ps.cso"
+[shader_checker] compiled pelvic_skin_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\pelvic_skin_ps.cso; flags=0x00008800; bytes=16156
+build/shader_checker.exe "shaders/skin.hlsl" abdomen_skin_ps_main ps_5_0 "build/shader/abdomen_skin_ps.cso"
+[shader_checker] compiled abdomen_skin_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\abdomen_skin_ps.cso; flags=0x00008800; bytes=11932
 build/shader_checker.exe "shaders/skirt.hlsl" skirt_vs_main vs_5_0 "build/shader/skirt_vs.cso"
 [shader_checker] compiled skirt_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\skirt_vs.cso; flags=0x00008800; bytes=1292
 build/shader_checker.exe "shaders/skirt.hlsl" skirt_pile_vs_main vs_5_0 "build/shader/skirt_pile_vs.cso"
@@ -69,7 +75,7 @@ touch build/runtime_dirs
 rm -rf dist
 mkdir -p dist/shader dist/textures dist/tests
 cp build/silk_native.exe dist/silk_native.exe
-cp build/shader/solid_vs.cso build/shader/solid_ps.cso build/shader/hosiery_vs.cso build/shader/hosiery_ps.cso build/shader/hosiery_shadow_vs.cso build/shader/hosiery_shadow_ps.cso build/shader/skin_vs.cso build/shader/skin_ps.cso build/shader/skirt_vs.cso build/shader/skirt_pile_vs.cso build/shader/skirt_ps.cso build/shader/skirt_hem_ps.cso build/shader/skirt_waistband_ps.cso build/shader/skirt_pile_ps.cso build/shader/briefs_vs.cso build/shader/briefs_ps.cso dist/shader/
+cp build/shader/solid_vs.cso build/shader/solid_ps.cso build/shader/hosiery_vs.cso build/shader/hosiery_ps.cso build/shader/hosiery_shadow_vs.cso build/shader/hosiery_shadow_ps.cso build/shader/skin_vs.cso build/shader/skin_ps.cso build/shader/torso_skin_vs.cso build/shader/pelvic_skin_ps.cso build/shader/abdomen_skin_ps.cso build/shader/skirt_vs.cso build/shader/skirt_pile_vs.cso build/shader/skirt_ps.cso build/shader/skirt_hem_ps.cso build/shader/skirt_waistband_ps.cso build/shader/skirt_pile_ps.cso build/shader/briefs_vs.cso build/shader/briefs_ps.cso dist/shader/
 cp textures/skin_photo.png textures/skin_grain.png textures/skin_dermis.jpg dist/textures/
 PE imports for build-time shader checker:
         DLL Name: D3DCOMPILER_47.dll
@@ -128,6 +134,12 @@ build/shader_checker.exe "shaders/skin.hlsl" skin_vs_main vs_5_0 "build/shader/s
 [shader_checker] compiled skin_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\skin_vs.cso; flags=0x00008800; bytes=1344
 build/shader_checker.exe "shaders/skin.hlsl" skin_ps_main ps_5_0 "build/shader/skin_ps.cso"
 [shader_checker] compiled skin_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\skin_ps.cso; flags=0x00008800; bytes=22728
+build/shader_checker.exe "shaders/skin.hlsl" torso_skin_vs_main vs_5_0 "build/shader/torso_skin_vs.cso"
+[shader_checker] compiled torso_skin_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\torso_skin_vs.cso; flags=0x00008800; bytes=1604
+build/shader_checker.exe "shaders/skin.hlsl" pelvic_skin_ps_main ps_5_0 "build/shader/pelvic_skin_ps.cso"
+[shader_checker] compiled pelvic_skin_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\pelvic_skin_ps.cso; flags=0x00008800; bytes=16156
+build/shader_checker.exe "shaders/skin.hlsl" abdomen_skin_ps_main ps_5_0 "build/shader/abdomen_skin_ps.cso"
+[shader_checker] compiled abdomen_skin_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\abdomen_skin_ps.cso; flags=0x00008800; bytes=11932
 build/shader_checker.exe "shaders/skirt.hlsl" skirt_vs_main vs_5_0 "build/shader/skirt_vs.cso"
 [shader_checker] compiled skirt_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\skirt_vs.cso; flags=0x00008800; bytes=1292
 build/shader_checker.exe "shaders/skirt.hlsl" skirt_pile_vs_main vs_5_0 "build/shader/skirt_pile_vs.cso"
@@ -174,7 +186,7 @@ touch build/runtime_dirs
 rm -rf dist
 mkdir -p dist/shader dist/textures dist/tests
 cp build/silk_native.exe dist/silk_native.exe
-cp build/shader/solid_vs.cso build/shader/solid_ps.cso build/shader/hosiery_vs.cso build/shader/hosiery_ps.cso build/shader/hosiery_shadow_vs.cso build/shader/hosiery_shadow_ps.cso build/shader/skin_vs.cso build/shader/skin_ps.cso build/shader/skirt_vs.cso build/shader/skirt_pile_vs.cso build/shader/skirt_ps.cso build/shader/skirt_hem_ps.cso build/shader/skirt_waistband_ps.cso build/shader/skirt_pile_ps.cso build/shader/briefs_vs.cso build/shader/briefs_ps.cso dist/shader/
+cp build/shader/solid_vs.cso build/shader/solid_ps.cso build/shader/hosiery_vs.cso build/shader/hosiery_ps.cso build/shader/hosiery_shadow_vs.cso build/shader/hosiery_shadow_ps.cso build/shader/skin_vs.cso build/shader/skin_ps.cso build/shader/torso_skin_vs.cso build/shader/pelvic_skin_ps.cso build/shader/abdomen_skin_ps.cso build/shader/skirt_vs.cso build/shader/skirt_pile_vs.cso build/shader/skirt_ps.cso build/shader/skirt_hem_ps.cso build/shader/skirt_waistband_ps.cso build/shader/skirt_pile_ps.cso build/shader/briefs_vs.cso build/shader/briefs_ps.cso dist/shader/
 cp textures/skin_photo.png textures/skin_grain.png textures/skin_dermis.jpg dist/textures/
 PE imports for build-time shader checker:
         DLL Name: D3DCOMPILER_47.dll
