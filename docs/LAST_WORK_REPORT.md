@@ -2,7 +2,8 @@
 
 日期：2026-12-20
 分支：native-d3d11-dev
-起始 branch HEAD：bb8bd8ca7a7133ea86c94af9826689357fc2acba（本輪 test source commit）
+起始 branch HEAD：d7e5742619e0f9a05dc61b494c9677d79c8bbd77
+本輪 test source commit：bb8bd8ca7a7133ea86c94af9826689357fc2acba
 本輪 source slice：HTML non-tear reflex／pose recurrence reference regression（Stage 5）
 
 ## 工作狀態
