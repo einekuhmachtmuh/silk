@@ -790,6 +790,160 @@ static int silk_renderer_create_debug_meshes(
 	return 1;
 }
 
+static int silk_renderer_create_skin_pipeline(SilkRenderer *renderer)
+{
+	void *vertex_shader_data = NULL;
+	void *pixel_shader_data = NULL;
+	SIZE_T vertex_shader_size = 0u;
+	SIZE_T pixel_shader_size = 0u;
+	D3D11_INPUT_ELEMENT_DESC input_elements[3];
+	D3D11_BUFFER_DESC buffer_description;
+	D3D11_SAMPLER_DESC sampler_description;
+	HRESULT hresult;
+	int success = 0;
+
+	if (renderer == NULL ||
+		renderer->skin_photo_srv == NULL ||
+		renderer->skin_dermis_srv == NULL ||
+		renderer->skin_grain_srv == NULL)
+	{
+		silk_debug_report_failure("skin pipeline texture dependencies", E_INVALIDARG, ERROR_SUCCESS);
+		return 0;
+	}
+
+	if (!silk_renderer_read_shader_blob(
+			L"shader\\skin_vs.cso",
+			"Open executable-adjacent shader/skin_vs.cso",
+			&vertex_shader_data,
+			&vertex_shader_size) ||
+		!silk_renderer_read_shader_blob(
+			L"shader\\skin_ps.cso",
+			"Open executable-adjacent shader/skin_ps.cso",
+			&pixel_shader_data,
+			&pixel_shader_size))
+		goto cleanup;
+
+	hresult = ID3D11Device1_CreateVertexShader(
+		renderer->device,
+		vertex_shader_data,
+		vertex_shader_size,
+		NULL,
+		&renderer->skin_vertex_shader);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateVertexShader(skin)", hresult);
+		goto cleanup;
+	}
+
+	ZeroMemory(input_elements, sizeof(input_elements));
+	input_elements[0].SemanticName = "POSITION";
+	input_elements[0].Format = DXGI_FORMAT_R32G32B32_FLOAT;
+	input_elements[0].InputSlot = 0u;
+	input_elements[0].AlignedByteOffset = (UINT)offsetof(SilkRendererDebugVertex, position);
+	input_elements[1].SemanticName = "NORMAL";
+	input_elements[1].Format = DXGI_FORMAT_R32G32B32_FLOAT;
+	input_elements[1].InputSlot = 0u;
+	input_elements[1].AlignedByteOffset = (UINT)offsetof(SilkRendererDebugVertex, normal);
+	input_elements[2].SemanticName = "TEXCOORD";
+	input_elements[2].SemanticIndex = 0u;
+	input_elements[2].Format = DXGI_FORMAT_R32G32_FLOAT;
+	input_elements[2].InputSlot = 1u;
+	input_elements[2].AlignedByteOffset = (UINT)offsetof(SilkRendererSkinVertex, uv);
+	{
+		UINT input_index;
+		for (input_index = 0u; input_index < 3u; ++input_index)
+			input_elements[input_index].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
+	}
+	hresult = ID3D11Device1_CreateInputLayout(
+		renderer->device,
+		input_elements,
+		(UINT)(sizeof(input_elements) / sizeof(input_elements[0])),
+		vertex_shader_data,
+		vertex_shader_size,
+		&renderer->skin_input_layout);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateInputLayout(skin)", hresult);
+		goto cleanup;
+	}
+
+	hresult = ID3D11Device1_CreatePixelShader(
+		renderer->device,
+		pixel_shader_data,
+		pixel_shader_size,
+		NULL,
+		&renderer->skin_pixel_shader);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreatePixelShader(skin)", hresult);
+		goto cleanup;
+	}
+
+	ZeroMemory(&buffer_description, sizeof(buffer_description));
+	buffer_description.ByteWidth = (UINT)sizeof(SilkRendererSkinConstants);
+	buffer_description.Usage = D3D11_USAGE_DYNAMIC;
+	buffer_description.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+	buffer_description.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+	hresult = ID3D11Device1_CreateBuffer(
+		renderer->device,
+		&buffer_description,
+		NULL,
+		&renderer->skin_constants);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateBuffer(skin constants)", hresult);
+		goto cleanup;
+	}
+
+	ZeroMemory(&sampler_description, sizeof(sampler_description));
+	sampler_description.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+	sampler_description.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
+	sampler_description.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
+	sampler_description.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+	sampler_description.MipLODBias = 0.0f;
+	sampler_description.MaxAnisotropy = 1u;
+	sampler_description.ComparisonFunc = D3D11_COMPARISON_NEVER;
+	sampler_description.MinLOD = 0.0f;
+	sampler_description.MaxLOD = FLT_MAX;
+	hresult = ID3D11Device1_CreateSamplerState(
+		renderer->device, &sampler_description, &renderer->skin_photo_sampler);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateSamplerState(skin photo)", hresult);
+		goto cleanup;
+	}
+
+	sampler_description.Filter = D3D11_FILTER_ANISOTROPIC;
+	sampler_description.AddressU = D3D11_TEXTURE_ADDRESS_WRAP;
+	sampler_description.AddressV = D3D11_TEXTURE_ADDRESS_WRAP;
+	sampler_description.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
+	sampler_description.MaxAnisotropy = 8u;
+	hresult = ID3D11Device1_CreateSamplerState(
+		renderer->device, &sampler_description, &renderer->skin_dermis_sampler);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateSamplerState(skin dermis)", hresult);
+		goto cleanup;
+	}
+
+	sampler_description.MaxAnisotropy = 4u;
+	hresult = ID3D11Device1_CreateSamplerState(
+		renderer->device, &sampler_description, &renderer->skin_grain_sampler);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateSamplerState(skin grain)", hresult);
+		goto cleanup;
+	}
+
+	SILK_DEBUG_LOG("Created source-derived skin pipeline with independent photo, dermis and grain maps.\\n");
+	success = 1;
+
+cleanup:
+	free(pixel_shader_data);
+	free(vertex_shader_data);
+	return success;
+}
+
 static int silk_renderer_create_hosiery_pipeline(SilkRenderer *renderer)
 {
 	void *vertex_shader_data = NULL;
