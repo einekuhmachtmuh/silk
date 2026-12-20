@@ -858,8 +858,8 @@ int silk_stocking_build_rise_patch_from_captured_hit(
 
 /*
  * Capture a fixed camera-facing plane at the selected rest-pose hit. The
- * renderer currently has an identity body transform; callers pass the
- * active body orientation when updating the target.
+ * pick positions are body-local; the captured drag plane and world anchor
+ * are converted through the shared body-group transform.
  */
 int silk_stocking_begin_drag_with_transform(
 	const SilkRendererPick *pick,
