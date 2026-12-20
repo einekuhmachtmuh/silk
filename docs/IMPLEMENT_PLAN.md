@@ -726,11 +726,11 @@ Next functional integration remains source-derived `body.rotation.z`／`body.pos
 - 目前 `tests/compile.log` 已記錄包含此 reflex fixture 的 Debug regression（3,261,268 assertions PASS）；Release 依 policy 跳過 regression executable，但完成 19 個 CSO 與 package／PE audit。這只核對 reflex／pose recurrence，不等同完整 HTML geometry golden dataset、Win32 capture replay 或 pixel equivalence。
 
 
-## 39. 2026-12-20 body-swing reference trajectory regression extension
+## 39. 2026-12-20 body-swing reference trajectory regression extension（當時紀錄；log 覆蓋狀態見 §35／§40）
 
 - 擴充 `tests/math_test.c::silk_test_body_swing`，加入 450 個 1/90 s fixed steps 的 test-only HTML `physics(dt)` no-pinch oracle；三段 held pull 以變動 x／y target 與 tension 驅動，中間 release 並重新抓取，最後進入完整 settle。
 - 每步獨立更新 tension decay／held tension、0.065／0.05 sway、62／6 velocity-first oscillator 與 offset；released steps 傳入 stale target／tension，並改變 target.z 以確認 no-pinch source path 不消費它。逐步比較 offset、velocity、tension；production C、main-loop ordering、solver、renderer 與 HLSL 不變。
-- 此 source extension 晚於目前人工 log `0411c793938e6f6fdfaeff6021899af4c64ae41a`，尚未宣稱 PASS。下一步於 UCRT64 執行 `scripts/build.sh debug`（自動跑完整 regression）及 `scripts/build.sh release`；之後再進行 HTML full-state golden values／Win32 capture replay／材質與 GPU acceptance。
+- 本條保留新增 fixture 當時的驗證狀態：它尚未由當時的人工 log 覆蓋。後續 log 覆蓋證據已在本計畫階段表與 §40 更新，現況不可再以本歷史句判斷。新增 display-frame body-transform regression 的目標機驗證仍待執行。
 
 ## 40. 2026-12-20 body-group transform evaluator and display-frame trajectory regression
 
