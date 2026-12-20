@@ -25,6 +25,8 @@ SHADER_OUTPUTS := $(BUILD_DIR)/shader/solid_vs.cso $(BUILD_DIR)/shader/solid_ps.
 	$(BUILD_DIR)/shader/hosiery_vs.cso $(BUILD_DIR)/shader/hosiery_ps.cso \
 	$(BUILD_DIR)/shader/hosiery_shadow_vs.cso $(BUILD_DIR)/shader/hosiery_shadow_ps.cso \
 	$(BUILD_DIR)/shader/skin_vs.cso $(BUILD_DIR)/shader/skin_ps.cso \
+	$(BUILD_DIR)/shader/torso_skin_vs.cso $(BUILD_DIR)/shader/pelvic_skin_ps.cso \
+	$(BUILD_DIR)/shader/abdomen_skin_ps.cso \
 	$(BUILD_DIR)/shader/skirt_vs.cso $(BUILD_DIR)/shader/skirt_pile_vs.cso \
 	$(BUILD_DIR)/shader/skirt_ps.cso $(BUILD_DIR)/shader/skirt_hem_ps.cso \
 	$(BUILD_DIR)/shader/skirt_waistband_ps.cso $(BUILD_DIR)/shader/skirt_pile_ps.cso \
@@ -85,6 +87,15 @@ $(BUILD_DIR)/shader/skin_vs.cso: $(SKIN_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)
 
 $(BUILD_DIR)/shader/skin_ps.cso: $(SKIN_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
 	$(SHADER_CHECKER) "$<" skin_ps_main ps_5_0 "$@"
+
+$(BUILD_DIR)/shader/torso_skin_vs.cso: $(SKIN_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
+	$(SHADER_CHECKER) "$<" torso_skin_vs_main vs_5_0 "$@"
+
+$(BUILD_DIR)/shader/pelvic_skin_ps.cso: $(SKIN_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
+	$(SHADER_CHECKER) "$<" pelvic_skin_ps_main ps_5_0 "$@"
+
+$(BUILD_DIR)/shader/abdomen_skin_ps.cso: $(SKIN_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
+	$(SHADER_CHECKER) "$<" abdomen_skin_ps_main ps_5_0 "$@"
 
 $(BUILD_DIR)/shader/skirt_vs.cso: $(SKIRT_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
 	$(SHADER_CHECKER) "$<" skirt_vs_main vs_5_0 "$@"
