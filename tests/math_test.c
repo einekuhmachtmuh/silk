@@ -499,6 +499,9 @@ static int silk_test_pointer_state_transitions(void)
 	SILK_TEST_CHECK(camera_gesture == SILK_CAMERA_GESTURE_ROTATE);
 	SILK_TEST_CHECK(silk_pointer_state_move_action(
 		&left_state, &camera_gesture, 0) == SILK_POINTER_MOVE_CAMERA_GESTURE);
+	silk_pointer_state_end_right(&left_state, &camera_gesture);
+	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_CAMERA_ORBIT);
+	SILK_TEST_CHECK(camera_gesture == SILK_CAMERA_GESTURE_ROTATE);
 	SILK_TEST_CHECK(!silk_pointer_state_can_begin(
 		&left_state, &camera_gesture, 0));
 	SILK_TEST_CHECK(!silk_pointer_state_begin_stocking_drag(
