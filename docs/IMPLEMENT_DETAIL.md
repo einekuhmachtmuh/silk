@@ -1172,7 +1172,7 @@ silk.html 明確設定 renderer output color space 為 sRGB。Native 選擇：sw
 
 #### 7.10.8 Native torso yoke／abdomen／pelvic saddle skin：source integration（2026-12-20）
 
-本節依本 branch `silk.html` 的 torso material／geometry contracts；原始位置以 [yoke](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39893-L39920)、[pelvic saddle](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39922-L40030)、[abdomen／heightAboveBand](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L40845-L40920) 為準。這是 source integration，尚未由目標 D3DCompile／UCRT64 build／D3D11.1 runtime 驗收。
+本節依本 branch `silk.html` 的 torso material／geometry contracts；原始位置以 [yoke](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39893-L39920)、[pelvic saddle](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39922-L40030)、[abdomen／heightAboveBand](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L40845-L40920) 為準。此節原先記錄 source integration；後續目標 Debug／Release build、19 個 SM5.0 outputs 與 D3D11.1 runtime smoke 的更新狀態見 §14.36。
 
 **Mesh／vertex input contract**
 
@@ -1197,7 +1197,7 @@ silk.html 明確設定 renderer output color space 為 sRGB。Native 選擇：sw
 
 - Source review 覆核 HTML UV／height／navel constants、world/local coordinate split、input semantics／stream stride、224-byte CB reuse、SRV binding／unbind、slot exclusion、draw order、resource lifetime 及 Makefile output list。Leg skin shader、hosiery shadow、briefs／skirt cbuffer、CPU geometry／picker／camera／solver、workers、GPU profiler schedule 與白色 diagnostic clear 未改。
 - Existing tests/compile.log／debug.log 早於這三個新 entrypoints；使用者回報的 Debug／Release 畫面正常亦是 source change 前的基線。未修改人工 logs。此輪未執行 Debug／Release build、`make test`、三個新增 entrypoints 的 SM5.0 compile、package／PE audit 或 D3D11.1 runtime／visual test。
-- 目標機須重新跑全部 19 個 shader outputs 的 Debug／Release build／checker／package audit，及 make test；D3D11.1 實機檢查 yoke／saddle seam、abdomen navel detail、waistband concealment、body Z rotation 下 world-space tangent／lighting，並重測 briefs／skirt／hosiery、camera／picker／drag。未通過前不得標示 Stage 3A complete 或宣稱 visual equivalence。
+- 目前這些目標 build／shader／package／PE audit 已由最新 `tests/compile.log` 記錄，D3D11.1 pipeline creation／正常 shutdown 亦見最新 `tests/debug.log`，使用者另回報 Debug／Release 畫面功能正常；精確紀錄見 §14.36。仍需保留 yoke／saddle seam、abdomen navel detail、waistband concealment、body Z rotation 下 world-space tangent／lighting、briefs／skirt／hosiery 與 camera／picker／drag 的逐項 reference acceptance。最新 log 沒有獨立記錄 D3D11 debug-layer hazard audit、pixel diff 或材料校準，因此不據此宣稱 visual equivalence 或 Stage 3A complete。
 
 ### 7.11 Compute solver
 
@@ -1503,7 +1503,7 @@ tests/test_yarn_shadow_side_01.png
 
 ## 11. 本文件未宣稱的事項
 
-本文件保留 profiler 與 renderer source／acceptance 邊界：tests/debug.log 的 FL 11_1 GPU timestamp baseline（詳細 count／average 見 §14.34–§14.35）與 tests/compile.log 只支持其記錄的舊 source snapshot；不涵蓋之後新增的 skirt wool／pile（§7.10.6）、modalBriefs（§7.10.7）或 torso skin（§7.10.8）passes。這些新材質須各自通過目標 UCRT64 C build、所有對應 SM5.0 entries、package／PE audit、D3D11.1 resource／draw runtime 與 visual acceptance 後，才能標示驗收完成。GPU solver、WARP test、visual screenshot、performance benchmark 等項目亦只有在對應證據存在時才可標示完成。
+本文件的最新人工 build／runtime evidence 見 §14.36：目前 logs 已涵蓋 skirt wool／pile（§7.10.6）、modalBriefs（§7.10.7）及 torso skin（§7.10.8）的 Debug／Release build、19 個 SM5.0 outputs、package／PE audit 與 D3D11.1 pipeline creation。GPU timestamp scope 見 §14.34／§14.36；它們不是完整 frame time／FPS。使用者回報畫面功能正常，但沒有提交原始 screenshot／pixel diff；因此仍不宣稱逐材質 visual equivalence、debug-layer resource-hazard PASS 或 120D physical calibration。GPU solver、WARP test、reference screenshot 與 performance benchmark 只有在各自對應證據存在時才可標示完成。
 
 ## 12. 來源與定位
 
@@ -1806,7 +1806,7 @@ CPU geometry／solver／collider／patch topology、camera controls、fixed-step
 - 本次沒有修改 HLSL、CSO、material constant buffers、shader slots、D3D resources used by scene rendering、camera、input、CPU solver、fixed-step schedule、CPU jobs 或 render ordering。白色 diagnostic background 保留。
 - Source commits：`0242306b4cfd9dc3e2c7c12c31c564de4e9ebf02` 加入 profiler；`54127ea6f2181c1796a18c5c07216fc60207d327` 修正 5 個失敗分支，確保 profiler abort hook 不改變原本 `if` 的控制範圍。
 - `3284cde0b156bb571c3e3c5eff51914bb77fc02c` 將六個 `Begin`／`End` 呼叫的 `ID3D11Query *` 引數明確轉型為 `ID3D11Asynchronous *`。Query slot fields、CreateQuery output、GetData results、Release calls、COM reference ownership 與 query issue／poll order 均不變。
-- 六個 `Begin`／`End` pointer-type compiler diagnostics 已由 source commit `3284cde0b156bb571c3e3c5eff51914bb77fc02c` 修正。repository 目前的 `tests/compile.log` 記錄 Debug／Release build、各 3,258,546 math assertions、jobs test、Solid／Hosiery／Hosiery-shadow／Skin SM5.0 shader compile、package／PE audit；目前的 `tests/debug.log` 記錄 FL 11_1、384 frames、`renderer.scene_draw_gpu` 381 samples／18.1370 ms average、`renderer.yarn_shadow_gpu` 230 samples／0.8074 ms average、3 dropped 與 0 query errors。這些 log 是既有基線，不涵蓋本節之後加入的 skirt wool／pile source。
+- 六個 `Begin`／`End` pointer-type compiler diagnostics 已由 source commit `3284cde0b156bb571c3e3c5eff51914bb77fc02c` 修正。其後最新 `tests/compile.log` 已涵蓋 19 個 SM5.0 entries（Debug／Release 各一輪）、math/jobs/wool test outputs 與 package／PE audit；最新 `tests/debug.log` 記錄 FL 11_1、957 frames、`renderer.scene_draw_gpu` 953 samples／26.2997 ms average、`renderer.yarn_shadow_gpu` 469 samples／0.7791 ms average、4 dropped 與 0 query errors。完整 scope 與 acceptance boundary 見 §14.36；上述 GPU scopes 不是完整 frame time／FPS。
 
 Microsoft API references (Microsoft Learn; these pages do not display individual authors):
 - “D3D11_QUERY enumeration (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_query
@@ -1818,9 +1818,34 @@ Microsoft API references (Microsoft Learn; these pages do not display individual
 - “ID3D11Query interface (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nn-d3d11-id3d11query
 
 
-## 14.35 2026-12-20 current skirt wool pipeline status and existing profiler log baseline
+## 14.35 2026-12-20 historical skirt wool pipeline status before target verification (superseded by §14.36)
 
 - §7.10.6 已新增 default skirt wool／flannel／hem／waistband／pile source integration：src/wool.c／h、shaders/skirt.hlsl、renderer resource／draw passes、Makefile CSOs 與 wool_test source。這些變更晚於目前已提交的 tests/compile.log／tests/debug.log，故不得由舊 log 宣稱新 source 已編譯、測試或在 D3D11.1 實機顯示正常。
 - 目前 tests/compile.log 仍記錄既有 Debug／Release build 與 3,258,546 assertions、jobs test、Solid／Hosiery／Hosiery-shadow／Skin shader compilation、package／PE audit。它沒有 skirt HLSL entries 或 wool_test result。
 - 目前 tests/debug.log 記錄 384 frames、D3D11 Feature Level 11_1、GPU metrics 2 labels、gpu_dropped=3、gpu_query_errors=0；renderer.scene_draw_gpu n=381 average=18.1370 ms，renderer.yarn_shadow_gpu n=230 average=0.8074 ms。這是既有 profiler baseline，不含新 skirt draw／pile overlay；scene_draw_gpu 也不是完整 frame time／FPS。
 - 沒有覆寫兩份人工測試紀錄，沒有將 source-only changes 偽裝成 target validation。目標 UCRT64 Debug／Release、make test、six skirt SM5.0 entrypoints、package／PE audit、D3D11.1 runtime 與 visual acceptance 均待實際執行。
+
+
+## 14.36 2026-12-20 latest integrated Debug／Release build, runtime and profiling evidence
+
+### Build／test／shader／package evidence
+
+- Current branch HEAD at report time: `4db86e474263f5e25485b8540e4d0bd061434ba3` (log update commit). The latest `tests/compile.log` contains `./scripts/build.sh debug` and `./scripts/build.sh release` invocations.
+- Both configurations record `math/profile/geometry/skirt tests passed: 3258546 assertions`; `jobs tests passed` with parallel range, serial fallback and failure barrier; and a successful-returning `wool_test` output for deterministic 512×512 RGBA8 data with 26,165 raised-fibre pixels and green-channel range [72,229].
+- Exactly 19 SM5.0 entrypoints are recorded per configuration (38 compilation records total): solid (2), hosiery (2), hosiery shadow (2), skin (2), torso/pelvic/abdomen skin (3), skirt/pile/hem/waistband (6), and briefs (2). Debug and Release both include all 19.
+- Both package／PE audit sections report no MSYS2／MinGW runtime DLL imports in the application, no D3DCompiler runtime dependency in the application, and the build-time shader_checker is not packaged. The shader checker itself is expected to import D3DCompiler at build time.
+- The log explicitly records `scripts/build.sh debug/release`; it does not show an independent `make test` command. Do not relabel it as a separately invoked `make test`.
+
+### D3D11.1 runtime smoke
+
+- `tests/debug.log` records D3D11 Feature Level 11_1, three background workers plus caller, and initialization of the Debug-only 8-slot timestamp profiler.
+- It records successful creation of the independent skin photo／dermis／grain pipeline; yoke／pelvic-saddle／abdomen torso skin pipelines; hosiery transparent pipeline; six skirt wool／pile pipelines; modalBriefs knit pipeline; and both 1024×1024 hosiery yarn-shadow targets. It also records upload of 11 CPU meshes with torso UV／height streams.
+- Interaction log events include ordinary left/right leg patch selection, rise-patch selection, release settling, captured-hit re-grab, background orbit ownership, and a skirt-region click remaining consumed. Shutdown logs show renderer cleanup complete, CPU scene cleanup complete, and one summary: 957 frames, 13 CPU metrics, 2 GPU metrics, gpu_dropped=4, gpu_query_errors=0.
+- User reports that all visual functions in the latest Debug／Release builds are normal. This is a user-provided visual smoke-test result; no new original PNGs were attached in this revision.
+
+### Timing interpretation and remaining limits
+
+- CPU QPC average scopes: `skirt.fixed.collision_projection` 0.4139 ms; `simulation.fixed_step_batch` 40.5640 ms; `skirt.render_flush` 20.0490 ms; `skirt.render_upload` 1.3988 ms; `skirt.fixed_step` 6.5411 ms; `stocking.fixed_step` 3.9243 ms; `stocking.derived_data` 9.8353 ms; `stocking.render_upload` 2.4008 ms.
+- GPU timestamp averages: `renderer.scene_draw_gpu` n=953／26.2997 ms; `renderer.yarn_shadow_gpu` n=469／0.7791 ms. Per §14.34, scene_draw excludes yarn-shadow and Present; yarn-shadow records only dirty caster redraws. Neither scope is full-frame time／FPS. CPU scopes are nested and must not be summed with each other or with GPU scopes.
+- This is one Debug trace; no Release runtime metrics or same-trajectory before／after A/B data are included. The scene GPU scope aggregates multiple material passes and cannot identify a specific shader bottleneck. The collision-projection scope is substantially smaller than render flush／stocking derived-data in this trace, but this alone is not an A/B optimization result.
+- The latest evidence updates the prior source-only status: current integrated source has passed logged Debug／Release builds, 19-entrypoint shader compilation, included regression targets, package／PE audit, and a D3D11.1 runtime smoke. It does not establish per-material pixel equivalence, complete HTML fixed-step equivalence, D3D11 debug-layer resource-hazard cleanliness, 120D sample calibration, or clean-machine Release acceptance. Stage completion is still governed by the Plan acceptance matrix.
