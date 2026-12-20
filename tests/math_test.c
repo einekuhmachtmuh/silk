@@ -179,6 +179,97 @@ static int silk_test_body_transform_math(void)
 
 
 
+static int silk_test_body_transform_animation(void)
+{
+	static const double display_delta_samples[] = {
+		1.0 / 120.0,
+		1.0 / 60.0,
+		1.0 / 30.0,
+		0.055
+	};
+	SilkBodyTransform actual = {0.125f, -0.25f};
+	SilkBodyTransform unchanged;
+	double elapsed_animation_seconds = 0.0;
+	size_t sample_index;
+
+	/*
+	 * animate() advances elapsed on the display clock, then combines the
+	 * clamped pull/reflex angle with the default breathing term before render.
+	 */
+	for (sample_index = 0u; sample_index < 450u; ++sample_index)
+	{
+		const double phase = (double)sample_index;
+		const double delta_seconds =
+			display_delta_samples[sample_index % 4u];
+		const double swing_offset_x =
+			0.14 * sin(phase * 0.031) - 0.025 * cos(phase * 0.013);
+		const double reflex_balance =
+			0.82 * sin(phase * 0.017) + 0.11 * cos(phase * 0.009);
+		double expected_rotation =
+			-swing_offset_x * 0.54 + reflex_balance * 0.018;
+		double expected_translation;
+
+		elapsed_animation_seconds += delta_seconds;
+		if (expected_rotation < -0.045)
+			expected_rotation = -0.045;
+		else if (expected_rotation > 0.045)
+			expected_rotation = 0.045;
+		expected_rotation +=
+			sin(elapsed_animation_seconds * 0.77) * 0.0022;
+		expected_translation = sin(expected_rotation) * 0.22;
+
+		SILK_TEST_CHECK(silk_body_pose_evaluate_body_transform(
+			swing_offset_x,
+			reflex_balance,
+			elapsed_animation_seconds,
+			&actual));
+		SILK_TEST_CHECK(silk_test_near(
+			actual.rotation_z_radians,
+			(float)expected_rotation,
+			1.0e-7f));
+		SILK_TEST_CHECK(silk_test_near(
+			actual.translation_x,
+			(float)expected_translation,
+			1.0e-7f));
+	}
+
+	/* Both clamp limits are applied before the breathing contribution. */
+	SILK_TEST_CHECK(silk_body_pose_evaluate_body_transform(
+		-10.0, 10.0, 0.0, &actual));
+	SILK_TEST_CHECK(actual.rotation_z_radians == 0.045f);
+	SILK_TEST_CHECK(silk_test_near(
+		actual.translation_x, (float)(sin(0.045) * 0.22), 1.0e-7f));
+	SILK_TEST_CHECK(silk_body_pose_evaluate_body_transform(
+		10.0, -10.0, 0.0, &actual));
+	SILK_TEST_CHECK(actual.rotation_z_radians == -0.045f);
+	SILK_TEST_CHECK(silk_test_near(
+		actual.translation_x, (float)(sin(-0.045) * 0.22), 1.0e-7f));
+
+	/* Invalid inputs must leave the caller's transform unchanged. */
+	actual = (SilkBodyTransform){0.125f, -0.25f};
+	unchanged = actual;
+	SILK_TEST_CHECK(!silk_body_pose_evaluate_body_transform(
+		NAN, 0.0, 0.0, &actual));
+	SILK_TEST_CHECK(actual.rotation_z_radians == unchanged.rotation_z_radians &&
+		actual.translation_x == unchanged.translation_x);
+	SILK_TEST_CHECK(!silk_body_pose_evaluate_body_transform(
+		0.0, INFINITY, 0.0, &actual));
+	SILK_TEST_CHECK(actual.rotation_z_radians == unchanged.rotation_z_radians &&
+		actual.translation_x == unchanged.translation_x);
+	SILK_TEST_CHECK(!silk_body_pose_evaluate_body_transform(
+		0.0, 0.0, -1.0, &actual));
+	SILK_TEST_CHECK(actual.rotation_z_radians == unchanged.rotation_z_radians &&
+		actual.translation_x == unchanged.translation_x);
+	SILK_TEST_CHECK(!silk_body_pose_evaluate_body_transform(
+		0.0, 0.0, NAN, &actual));
+	SILK_TEST_CHECK(actual.rotation_z_radians == unchanged.rotation_z_radians &&
+		actual.translation_x == unchanged.translation_x);
+	SILK_TEST_CHECK(!silk_body_pose_evaluate_body_transform(
+		0.0, 0.0, 0.0, NULL));
+	return 1;
+}
+
+
 static int silk_test_camera_basis_and_free_rotation(void)
 {
 	SilkCamera camera = {0};
@@ -8973,6 +9064,7 @@ int main(void)
 	if (!silk_test_math_scalar_primitives() ||
 		!silk_test_math_vector_primitives() ||
 		!silk_test_body_transform_math() ||
+		!silk_test_body_transform_animation() ||
 		!silk_test_body_swing() ||
 		!silk_test_camera_basis_and_free_rotation() ||
 		!silk_test_camera_zoom_anchor() ||
