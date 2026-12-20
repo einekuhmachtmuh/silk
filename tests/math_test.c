@@ -7980,6 +7980,8 @@ static uint64_t silk_test_hash_stocking_mesh(
 		hash = silk_test_hash_bytes(
 			hash, &mesh->stretch[vertex_index], sizeof(mesh->stretch[vertex_index]));
 	}
+	hash = silk_test_hash_vec3(hash, mesh->bounds_center);
+	hash = silk_test_hash_bytes(hash, &mesh->bounds_radius, sizeof(mesh->bounds_radius));
 	return hash;
 }
 
@@ -7995,6 +7997,8 @@ static uint64_t silk_test_hash_patch_and_drag(
 	hash = silk_test_hash_bytes(hash, &patch->node_count, sizeof(patch->node_count));
 	hash = silk_test_hash_bytes(hash, &patch->neighbor_count, sizeof(patch->neighbor_count));
 	hash = silk_test_hash_bytes(hash, &patch->contact_face_count, sizeof(patch->contact_face_count));
+	hash = silk_test_hash_bytes(
+		hash, &patch->anchor_position_offset, sizeof(patch->anchor_position_offset));
 	for (node_index = 0u; node_index < patch->node_count; ++node_index)
 	{
 		const SilkStockingPatchNode *node = &patch->nodes[node_index];
@@ -8010,6 +8014,12 @@ static uint64_t silk_test_hash_patch_and_drag(
 		hash = silk_test_hash_vec3(hash, node->velocity);
 		hash = silk_test_hash_vec3(hash, node->previous_position);
 	}
+	hash = silk_test_hash_bytes(
+		hash, patch->neighbors,
+		patch->neighbor_count * sizeof(*patch->neighbors));
+	hash = silk_test_hash_bytes(
+		hash, patch->contact_face_position_offsets,
+		patch->contact_face_count * sizeof(*patch->contact_face_position_offsets));
 
 	hash = silk_test_hash_vec3(hash, drag->world_anchor);
 	hash = silk_test_hash_vec3(hash, drag->plane_normal_world);
@@ -8131,7 +8141,8 @@ static int silk_test_run_pull_trajectory(SilkTestTrajectoryTrace *trace)
 	SilkStockingDrag drag = {0};
 	SilkBodySwing body_swing = {0};
 	SilkRendererPick pick = {0};
-	const float fixed_step = (float)SILK_SKIRT_FIXED_STEP_SECONDS;
+	const double fixed_step_seconds = SILK_SKIRT_FIXED_STEP_SECONDS;
+	const float fixed_step = (float)fixed_step_seconds;
 	double wind_time = 0.0;
 	size_t step_index;
 	int succeeded = 0;
@@ -8160,7 +8171,7 @@ static int silk_test_run_pull_trajectory(SilkTestTrajectoryTrace *trace)
 
 		if (!silk_skirt_clear_collision_contact(&scene.skirt_hull) ||
 			!silk_body_swing_step(
-				&body_swing, (double)fixed_step, drag.held,
+				&body_swing, fixed_step_seconds, drag.held,
 				drag.target_body_local, drag.tension))
 			goto cleanup;
 
@@ -8186,7 +8197,7 @@ static int silk_test_run_pull_trajectory(SilkTestTrajectoryTrace *trace)
 		if (!silk_test_capture_trajectory(
 				&scene, &leg_patch, &drag, &body_swing, trace))
 			goto cleanup;
-		wind_time += (double)fixed_step;
+		wind_time += fixed_step_seconds;
 	}
 
 	if (!silk_stocking_end_drag(&drag))
@@ -8199,7 +8210,7 @@ static int silk_test_run_pull_trajectory(SilkTestTrajectoryTrace *trace)
 
 		if (!silk_skirt_clear_collision_contact(&scene.skirt_hull) ||
 			!silk_body_swing_step(
-				&body_swing, (double)fixed_step, drag.held,
+				&body_swing, fixed_step_seconds, drag.held,
 				drag.target_body_local, drag.held ? drag.tension : 0.0f))
 			goto cleanup;
 
@@ -8225,7 +8236,7 @@ static int silk_test_run_pull_trajectory(SilkTestTrajectoryTrace *trace)
 		if (!silk_test_capture_trajectory(
 				&scene, &leg_patch, &drag, &body_swing, trace))
 			goto cleanup;
-		wind_time += (double)fixed_step;
+		wind_time += fixed_step_seconds;
 	}
 
 	if (drag.initialized != 0 || leg_patch.initialized != 0)
@@ -8236,7 +8247,7 @@ static int silk_test_run_pull_trajectory(SilkTestTrajectoryTrace *trace)
 	{
 		if (!silk_skirt_clear_collision_contact(&scene.skirt_hull) ||
 			!silk_body_swing_step(
-				&body_swing, (double)fixed_step, 0,
+				&body_swing, fixed_step_seconds, 0,
 				(SilkVec3){0.0f, 0.0f, 0.0f}, 0.0f) ||
 			!silk_skirt_step_cpu_reference(
 				&scene.skirt_simulation, &scene.skirt_hull,
@@ -8250,7 +8261,7 @@ static int silk_test_run_pull_trajectory(SilkTestTrajectoryTrace *trace)
 		if (!silk_test_capture_trajectory(
 				&scene, &leg_patch, &drag, &body_swing, trace))
 			goto cleanup;
-		wind_time += (double)fixed_step;
+		wind_time += fixed_step_seconds;
 	}
 
 	succeeded = trace->count != 0u;
