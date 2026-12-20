@@ -1546,3 +1546,41 @@ src/stocking.c strain anchor load 已從 current_anchor - drag.anchor_rest_posit
 Renderer leg skin slots 2／3 改用 DYNAMIC／CPU_WRITE vertex buffers，silk_renderer_update_leg_skin_meshes 在 CPU geometry transaction 後更新。Stocking slots 6／7、skirt slots 8／9 仍依原本 post-solver／post-flush 時點更新。新 test source 涵蓋 full-load sampler sign／range、pose amount scaling、bilateral skin／hosiery movement、collider center、active patch frame rebase、release restore 與 unchanged no-op。
 
 本輪未修改 HLSL、camera／picker contract、fixed-step solver ordering、skirt constraints、white clear color 或 material scope。Pull-swing、body transform／world matrix、GPU edge-shadow consumer、正式 skin／hosiery／skirt material 與透明 draw ordering 仍未完成。新增 source/regression 未在目標 MSYS2 UCRT64 執行；未宣稱 compile／math test／D3D11.1 PASS。
+
+## 14.28 2026-12-20 independent skin maps／WIC loader／yarn-shadow receiver
+
+本節記錄 HOSIERY 外觀的 skin-side consumer source slice；不代表 Stage 3A 已通過目標平台驗收。
+
+### 資產及 owner
+
+- 既有 textures/skin_dermis.jpg（768×768）、textures/skin_grain.png（192×192）、textures/skin_photo.png（256×512）維持三個獨立 asset、三個 ID3D11Texture2D 與三個 SRV。它們是 skin appearance maps，不是 hosiery yarn tile；本 branch 固定 patterned=0，不應為 plain black 120D 另造 pattern-only texture。
+- src/resources.c 以 GetModuleFileNameW 建立 executable-adjacent textures/ absolute path，透過 WIC decoder frame 0 → GUID_WICPixelFormat32bppRGBA converter → dimensions/overflow validation → CopyPixels 取得 top-down RGBA8。
+- CoInitializeEx(COINIT_MULTITHREADED) 只有在 SUCCEEDED 時配對 CoUninitialize；RPC_E_CHANGED_MODE 沿用呼叫執行緒原 apartment，不執行錯誤的 uninitialize。WIC factory／decoder／frame／converter 只在 loader scope 存活；D3D texture／SRV 由 renderer owner 持有並在共同 destroy 釋放。
+- WIC top-down row 0 對應 D3D texture v=0。原 HTML TextureLoader 的 flipY 是對 OpenGL upload convention 的補償；D3D11 不再做第二次 vertical flip。這項座標判斷仍須在 Windows 畫面驗證。
+- Photo 使用 linear clamp sampler；dermis 使用 wrap／anisotropy 8；grain 使用 wrap／anisotropy 4。RGBA8 UNORM 不會自動將 dermis/grain packed data 當 sRGB 轉換。Mip autogen 僅在 format support 同時允許 MIP_AUTOGEN 與 render-target 時啟用，否則退化成 single-level texture。
+
+### Skin shader／binding ABI
+
+shaders/skin.hlsl 的 skin_vs_main／skin_ps_main 由既有 tests/shader_checker.c 編譯為 SM5.0。POSITION/NORMAL 使用既有 24-byte SilkRendererDebugVertex slot 0；TEXCOORD0 使用獨立 8-byte immutable SilkRendererSkinVertex slot 1。UV 不屬於 pose transaction 的 mutable fields；pose 只更新既有 dynamic position/normal VB。
+
+| HLSL slot | Resource | Owner |
+|---|---|---|
+| t0／s0 | skin photo | skin_photo_texture／linear clamp |
+| t1／s1 | packed dermis | skin_dermis_texture／wrap anisotropy 8 |
+| t2／s2 | skin grain | skin_grain_texture／wrap anisotropy 4 |
+| t3／s3 | 192×1 skirt edge／hem input | existing edge SRV／wrap |
+| t4／s4 | this leg's depth | per-leg R32_FLOAT SRV／point clamp |
+| t5／s4 | this leg's intact-yarn coverage | per-leg RGBA8 SRV／point clamp |
+
+C SilkRendererSkinConstants 與 HLSL SilkSkinConstants 為 160 bytes：mvp[16]、已完成 D3D [0,1] UV/depth bias 的 yarn_light_matrix[16]、view_direction[4]、skin_parameters[4]。_Static_assert 固定總大小及各 register-boundary offsets。左右 skin owner 分別套用 HTML 的 side 與 skinOffset 參數；不要把這些值與 hosiery chart side 混為一談。
+
+### Yarn contact／pass order
+
+- Skin pixel shader 對該腿 local position 乘已 bias 的 row-vector light matrix；矩陣不再重複乘 bias。UV／depth 出界直接不接收 yarn shadow。
+- Weighted 3×3 PCF 延用 §7.10.2 的 bias、depth gap、distance-dependent step、coverage (R×0.15 + G×0.40)、contact attenuation 與 16-weight normalization。Caster 的 G/fray channel 目前固定為 0；保留公式是為了完整對應 reference contract，不代表啟用 damage/fray feature。
+- Opaque skin depth pass 在 hosiery transparent pass 前執行；每腿只取相同 index 的 depth／coverage SRV。Draw 後解除 t0…t5 SRV，避免下一 display frame 將同一資源重新綁成 offscreen RTV／DSV 時觸發 D3D11 resource hazard。D3D immediate context 操作仍只在 renderer owner thread。
+- Makefile 將 src/resources.c 加入 application sources，link ole32／windowscodecs，並以既有 shader checker 建立 skin_vs.cso／skin_ps.cso。runtime_dirs／package 原有 texture staging 規則不變。
+
+### 尚未驗證／不可宣稱
+
+這是 source integration，不是 compiler 或畫面 PASS。當前執行環境沒有 MSYS2 UCRT64／MinGW-w64、Windows SDK、D3DCompiler 或 D3D11.1 runtime；WIC ABI、SM5 compile、Debug／Release link、D3D debug-layer hazards、texture orientation、material output、PCF direction／bias、sRGB backbuffer contract 均未經目標平台驗證。skin shader 目前沿用 UNORM/backbuffer 的既有 output path；sRGB conversion／encoding 未完成或確認。不得據此宣稱 120D 材質已校準或 Stage 3A 完成。
