@@ -49,7 +49,7 @@ Dataflow 與影響檢查：
 
 ## 5. 文件同步與遞迴檢查
 
-已更新 `docs/WORK_PROMPT.txt`、`docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、`docs/WORK_STATUS.md` 與本報告。`IMPLEMENT_PLAN.md` §8.2 已記錄單一 edge profile owner 與尚待 target acceptance 的狀態；CPU collision／PBD candidate 的適用範圍與 renderer edge-profile 切片分開，重複的 profiler bullet 已清除。`SILK_REF.md` §14.35 與 `WORK_STATUS.md` §38 記錄 HTML／native contract、變更及測試限制。
+已更新 `docs/WORK_PROMPT.txt`、`docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、`docs/WORK_STATUS.md` 與本報告。`IMPLEMENT_PLAN.md` §8.2 已記錄單一 edge profile owner 與尚待 target acceptance 的狀態；CPU collision／PBD candidate 的適用範圍與 renderer edge-profile 切片分開，重複的 profiler bullet 已清除，並完成段落間距整理。`SILK_REF.md` §14.35 與 `WORK_STATUS.md` §38 記錄 HTML／native contract、變更及測試限制。
 
 遞迴檢查範圍包括：Makefile 的 `package → all → SHADER_OUTPUTS → SHADER_CHECKER` target chain；Debug／Release `scripts/build.sh` target list；Debug-only instrumentation 與 Release query exclusion；renderer texture initialization／partial failure／destroy；`initial_data.pSysMem` 使用的 scene-owned buffer lifetime；`UpdateSubresource` 的 192×4 row pitch；scene validity gate；main fixed-step／post-substep flush 與 dynamic uploads；skin／briefs／hosiery hem-light consumers；SRV／sampler bindings。檢查結果未發現需要改動其他 production owner 或 texture format 的依賴。
 
