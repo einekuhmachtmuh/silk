@@ -2436,9 +2436,9 @@ static int silk_skirt_separate_panels(
 		const size_t waist_index = rows * stride + column;
 		const SilkVec3 waist = simulation->rest_geometry->render_mesh.positions[waist_index];
 		const double angle = atan2((double)waist.x, (double)waist.z - hull->center_z);
-		const double near = (double)column / (double)columns * SILK_SKIRT_HULL_TAU;
+		const double column_reference_angle = (double)column / (double)columns * SILK_SKIRT_HULL_TAU;
 		waist_angles[column] = angle + SILK_SKIRT_HULL_TAU *
-			round((near - angle) / SILK_SKIRT_HULL_TAU);
+			round((column_reference_angle - angle) / SILK_SKIRT_HULL_TAU);
 		if (!isfinite(waist_angles[column]))
 			return 0;
 	}
