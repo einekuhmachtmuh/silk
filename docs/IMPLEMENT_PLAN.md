@@ -730,7 +730,7 @@ Next functional integration remains source-derived `body.rotation.z`／`body.pos
 
 - 擴充 `tests/math_test.c::silk_test_body_swing`，加入 450 個 1/90 s fixed steps 的 test-only HTML `physics(dt)` no-pinch oracle；三段 held pull 以變動 x／y target 與 tension 驅動，中間 release 並重新抓取，最後進入完整 settle。
 - 每步獨立更新 tension decay／held tension、0.065／0.05 sway、62／6 velocity-first oscillator 與 offset；released steps 傳入 stale target／tension，並改變 target.z 以確認 no-pinch source path 不消費它。逐步比較 offset、velocity、tension；production C、main-loop ordering、solver、renderer 與 HLSL 不變。
-- 本條保留新增 fixture 當時的驗證狀態：它尚未由當時的人工 log 覆蓋。後續 log 覆蓋證據已在本計畫階段表與 §40 更新，現況不可再以本歷史句判斷。新增 display-frame body-transform regression 的目標機驗證仍待執行。
+- 本條保留新增 fixture 當時的驗證狀態：它尚未由當時的人工 log 覆蓋。後續 log 覆蓋證據已在本計畫階段表與 §40 更新，現況不可再以本歷史句判斷。body-transform regression 後續已由 3,265,333-assertion Debug log 覆蓋；目前仍待目標機驗證的是 §41 的 camera pointer-delta orbit regression。
 
 ## 40. 2026-12-20 body-group transform evaluator and display-frame trajectory regression
 
