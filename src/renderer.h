@@ -84,8 +84,8 @@ typedef struct SilkRenderer
 	UINT stocking_geometry_version;
 	UINT yarn_shadow_version;
 	SilkBodyTransform body_transform;
-	UINT body_transform_version;
-	UINT yarn_shadow_body_transform_version;
+	SilkVec3 yarn_shadow_light_direction_local;
+	int yarn_shadow_light_direction_valid;
 	int body_transform_initialized;
 	ID3D11Texture2D *edge_shadow_texture;
 	ID3D11ShaderResourceView *edge_shadow_srv;
