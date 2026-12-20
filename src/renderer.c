@@ -2239,6 +2239,139 @@ int silk_renderer_update_skirt_meshes(
 	return silk_renderer_update_edge_shadow(renderer, &scene->skirt_simulation.render_mesh);
 }
 
+static int silk_renderer_draw_skin_mesh(
+	SilkRenderer *renderer,
+	const SilkCamera *camera,
+	const SilkRendererDebugMesh *mesh,
+	UINT leg_index,
+	const float mvp[16])
+{
+	const UINT strides[2] = {
+		(UINT)sizeof(SilkRendererDebugVertex),
+		(UINT)sizeof(SilkRendererSkinVertex)
+	};
+	const UINT offsets[2] = {0u, 0u};
+	ID3D11Buffer *vertex_buffers[2];
+	ID3D11Buffer *constant_buffers[1];
+	ID3D11ShaderResourceView *resources[6];
+	ID3D11SamplerState *samplers[5];
+	ID3D11ShaderResourceView *null_resources[6] = {NULL, NULL, NULL, NULL, NULL, NULL};
+	D3D11_MAPPED_SUBRESOURCE mapped;
+	SilkRendererSkinConstants constants;
+	HRESULT hresult;
+
+	if (renderer == NULL || camera == NULL || mesh == NULL || mvp == NULL ||
+		leg_index >= SILK_RENDERER_HOSIERY_SHADOW_LEG_COUNT ||
+		renderer->skin_vertex_shader == NULL || renderer->skin_pixel_shader == NULL ||
+		renderer->skin_input_layout == NULL || renderer->skin_constants == NULL ||
+		renderer->skin_photo_srv == NULL || renderer->skin_dermis_srv == NULL ||
+		renderer->skin_grain_srv == NULL || renderer->edge_shadow_srv == NULL ||
+		renderer->yarn_shadow_depth_srv[leg_index] == NULL ||
+		renderer->yarn_shadow_coverage_srv[leg_index] == NULL ||
+		renderer->skin_photo_sampler == NULL || renderer->skin_dermis_sampler == NULL ||
+		renderer->skin_grain_sampler == NULL || renderer->edge_shadow_sampler == NULL ||
+		renderer->hosiery_shadow_sampler == NULL ||
+		mesh->vertex_buffer == NULL || mesh->skin_vertex_buffer == NULL ||
+		mesh->index_buffer == NULL || mesh->index_count == 0u)
+	{
+		silk_debug_report_failure("skin draw resource state", E_INVALIDARG, ERROR_SUCCESS);
+		return 0;
+	}
+
+	ZeroMemory(&constants, sizeof(constants));
+	memcpy(constants.mvp, mvp, sizeof(constants.mvp));
+	memcpy(
+		constants.yarn_light_matrix,
+		renderer->yarn_shadow_light_matrix,
+		sizeof(constants.yarn_light_matrix));
+	constants.view_direction[0] = -camera->forward.x;
+	constants.view_direction[1] = -camera->forward.y;
+	constants.view_direction[2] = -camera->forward.z;
+	if (leg_index == 0u)
+	{
+		/* HTML createLeg(side=-1): skin material side=+1, offset=(0.23,0.64). */
+		constants.skin_parameters[0] = 1.0f;
+		constants.skin_parameters[1] = 3.0f;
+		constants.skin_parameters[2] = 0.23f;
+		constants.skin_parameters[3] = 0.64f;
+	}
+	else
+	{
+		/* HTML createLeg(side=+1): skin material side=-1, offset=(0.78,0.17). */
+		constants.skin_parameters[0] = -1.0f;
+		constants.skin_parameters[1] = 3.0f;
+		constants.skin_parameters[2] = 0.78f;
+		constants.skin_parameters[3] = 0.17f;
+	}
+
+	ZeroMemory(&mapped, sizeof(mapped));
+	hresult = ID3D11DeviceContext1_Map(
+		renderer->context,
+		(ID3D11Resource *)renderer->skin_constants,
+		0u,
+		D3D11_MAP_WRITE_DISCARD,
+		0u,
+		&mapped);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "Map(skin constants)", hresult);
+		return 0;
+	}
+	if (mapped.pData == NULL)
+	{
+		ID3D11DeviceContext1_Unmap(
+			renderer->context, (ID3D11Resource *)renderer->skin_constants, 0u);
+		silk_debug_report_failure("Map(skin constants) returned null", E_FAIL, ERROR_SUCCESS);
+		return 0;
+	}
+	memcpy(mapped.pData, &constants, sizeof(constants));
+	ID3D11DeviceContext1_Unmap(
+		renderer->context, (ID3D11Resource *)renderer->skin_constants, 0u);
+
+	vertex_buffers[0] = mesh->vertex_buffer;
+	vertex_buffers[1] = mesh->skin_vertex_buffer;
+	constant_buffers[0] = renderer->skin_constants;
+	resources[0] = renderer->skin_photo_srv;
+	resources[1] = renderer->skin_dermis_srv;
+	resources[2] = renderer->skin_grain_srv;
+	resources[3] = renderer->edge_shadow_srv;
+	resources[4] = renderer->yarn_shadow_depth_srv[leg_index];
+	resources[5] = renderer->yarn_shadow_coverage_srv[leg_index];
+	samplers[0] = renderer->skin_photo_sampler;
+	samplers[1] = renderer->skin_dermis_sampler;
+	samplers[2] = renderer->skin_grain_sampler;
+	samplers[3] = renderer->edge_shadow_sampler;
+	samplers[4] = renderer->hosiery_shadow_sampler;
+
+	ID3D11DeviceContext1_RSSetState(renderer->context, renderer->solid_rasterizer_state);
+	ID3D11DeviceContext1_OMSetDepthStencilState(renderer->context, renderer->solid_depth_state, 0u);
+	ID3D11DeviceContext1_OMSetBlendState(renderer->context, renderer->solid_blend_state, NULL, 0xffffffffu);
+	ID3D11DeviceContext1_IASetInputLayout(renderer->context, renderer->skin_input_layout);
+	ID3D11DeviceContext1_IASetPrimitiveTopology(
+		renderer->context, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+	ID3D11DeviceContext1_IASetVertexBuffers(
+		renderer->context, 0u, 2u, vertex_buffers, strides, offsets);
+	ID3D11DeviceContext1_IASetIndexBuffer(
+		renderer->context, mesh->index_buffer, DXGI_FORMAT_R32_UINT, 0u);
+	ID3D11DeviceContext1_VSSetShader(renderer->context, renderer->skin_vertex_shader, NULL, 0u);
+	ID3D11DeviceContext1_PSSetShader(renderer->context, renderer->skin_pixel_shader, NULL, 0u);
+	ID3D11DeviceContext1_VSSetConstantBuffers(renderer->context, 0u, 1u, constant_buffers);
+	ID3D11DeviceContext1_PSSetConstantBuffers(renderer->context, 0u, 1u, constant_buffers);
+	ID3D11DeviceContext1_PSSetShaderResources(renderer->context, 0u, 6u, resources);
+	ID3D11DeviceContext1_PSSetSamplers(renderer->context, 0u, 5u, samplers);
+	ID3D11DeviceContext1_DrawIndexed(renderer->context, mesh->index_count, 0u, 0);
+
+	/* Do not retain yarn SRVs across the next frame's shadow render-target bind. */
+	ID3D11DeviceContext1_PSSetShaderResources(renderer->context, 0u, 6u, null_resources);
+	ID3D11DeviceContext1_RSSetState(renderer->context, renderer->solid_rasterizer_state);
+	ID3D11DeviceContext1_OMSetDepthStencilState(renderer->context, renderer->solid_depth_state, 0u);
+	ID3D11DeviceContext1_OMSetBlendState(renderer->context, renderer->solid_blend_state, NULL, 0xffffffffu);
+	ID3D11DeviceContext1_IASetInputLayout(renderer->context, renderer->solid_input_layout);
+	ID3D11DeviceContext1_VSSetShader(renderer->context, renderer->solid_vertex_shader, NULL, 0u);
+	ID3D11DeviceContext1_PSSetShader(renderer->context, renderer->solid_pixel_shader, NULL, 0u);
+	return 1;
+}
+
 int silk_renderer_draw_frame(
 	SilkRenderer *renderer,
 	const SilkCamera *camera,
