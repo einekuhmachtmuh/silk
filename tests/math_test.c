@@ -2955,6 +2955,85 @@ static int silk_test_skirt_hull_row_bounds_conservative(
 	return 1;
 }
 
+static int silk_test_skirt_collision_parallel_equivalence(
+	SilkSkirtSimulation *serial_simulation,
+	SilkSkirtSimulation *parallel_simulation,
+	const SilkSkirtCollisionHull *hull)
+{
+	const SilkSkirtStockingPull wake = {
+		0, {0.0f, 3.3f, 0.0f}, {0.0f, 0.0f, 0.0f}
+	};
+	int worker_pool_stopped = 0;
+	int worker_pool_restored = 1;
+	int success = 0;
+	size_t node;
+
+	if (serial_simulation == NULL || parallel_simulation == NULL ||
+		hull == NULL || serial_simulation->initialized != 1 ||
+		parallel_simulation->initialized != 1 ||
+		serial_simulation->node_count != parallel_simulation->node_count)
+		return 0;
+
+	if (!silk_skirt_reset(serial_simulation) ||
+		!silk_skirt_reset(parallel_simulation))
+		goto cleanup;
+
+	/* First run uses the job system's caller-thread fallback as the reference. */
+	silk_jobs_shutdown();
+	worker_pool_stopped = 1;
+	if (!silk_skirt_step_cpu_reference(
+			serial_simulation, hull, &wake, 0.0, 0.0f))
+		goto cleanup;
+
+	worker_pool_restored = silk_jobs_init(2u);
+	if (worker_pool_restored)
+		worker_pool_stopped = 0;
+	if (!worker_pool_restored ||
+		!silk_skirt_step_cpu_reference(
+			parallel_simulation, hull, &wake, 0.0, 0.0f))
+		goto cleanup;
+
+	if (serial_simulation->awake != parallel_simulation->awake ||
+		serial_simulation->dirty != parallel_simulation->dirty ||
+		serial_simulation->last_gust_cycle != parallel_simulation->last_gust_cycle ||
+		serial_simulation->wind_x != parallel_simulation->wind_x ||
+		serial_simulation->wind_z != parallel_simulation->wind_z)
+		goto cleanup;
+
+	for (node = 0u; node < serial_simulation->node_count; ++node)
+	{
+		const SilkVec3 serial_position = serial_simulation->positions[node];
+		const SilkVec3 parallel_position = parallel_simulation->positions[node];
+		const SilkVec3 serial_previous = serial_simulation->previous_positions[node];
+		const SilkVec3 parallel_previous = parallel_simulation->previous_positions[node];
+
+		if (serial_position.x != parallel_position.x ||
+			serial_position.y != parallel_position.y ||
+			serial_position.z != parallel_position.z ||
+			serial_previous.x != parallel_previous.x ||
+			serial_previous.y != parallel_previous.y ||
+			serial_previous.z != parallel_previous.z)
+			goto cleanup;
+	}
+
+	success = 1;
+
+cleanup:
+	if (worker_pool_stopped)
+	{
+		worker_pool_restored = silk_jobs_init(2u);
+		if (worker_pool_restored)
+			worker_pool_stopped = 0;
+	}
+	if (!worker_pool_stopped)
+	{
+		if (!silk_skirt_reset(serial_simulation) ||
+			!silk_skirt_reset(parallel_simulation))
+			success = 0;
+	}
+	return success && worker_pool_restored;
+}
+
 static int silk_test_skirt_collision_hull(void)
 {
 	SilkProfileSet profiles = {0};
@@ -3512,6 +3591,8 @@ static int silk_test_skirt_collision_hull(void)
 		repeated_simulation_initialized = silk_skirt_initialize(
 			&rest_geometry, &hull, &repeated_simulation);
 		SILK_TEST_CHECK(repeated_simulation_initialized != 0);
+		SILK_TEST_CHECK(silk_test_skirt_collision_parallel_equivalence(
+			&simulation, &repeated_simulation, &hull));
 		SILK_TEST_CHECK(!repeated_simulation_initialized ||
 			repeated_simulation.edge_count == simulation.edge_count);
 
