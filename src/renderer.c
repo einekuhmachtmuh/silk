@@ -1927,6 +1927,16 @@ int silk_renderer_initialize(
 		goto failure;
 	if (!silk_renderer_create_solid_pipeline(renderer))
 		goto failure;
+	{
+		char resource_error[512];
+		if (!silk_resources_load_skin_textures(renderer, resource_error, sizeof(resource_error)))
+		{
+			SILK_DEBUG_LOG("Skin texture initialization failed: %s\\n", resource_error);
+			goto failure;
+		}
+	}
+	if (!silk_renderer_create_skin_pipeline(renderer))
+		goto failure;
 	if (!silk_renderer_create_hosiery_pipeline(renderer))
 		goto failure;
 	if (!silk_renderer_create_debug_meshes(renderer, scene))
@@ -2254,6 +2264,11 @@ int silk_renderer_draw_frame(
 		renderer->solid_blend_state == NULL || renderer->solid_vertex_shader == NULL ||
 		renderer->solid_pixel_shader == NULL || renderer->solid_input_layout == NULL ||
 		renderer->solid_constants == NULL ||
+		renderer->skin_vertex_shader == NULL || renderer->skin_pixel_shader == NULL ||
+		renderer->skin_input_layout == NULL || renderer->skin_constants == NULL ||
+		renderer->skin_photo_srv == NULL || renderer->skin_dermis_srv == NULL ||
+		renderer->skin_grain_srv == NULL || renderer->skin_photo_sampler == NULL ||
+		renderer->skin_dermis_sampler == NULL || renderer->skin_grain_sampler == NULL ||
 		renderer->hosiery_vertex_shader == NULL || renderer->hosiery_pixel_shader == NULL ||
 		renderer->hosiery_input_layout == NULL || renderer->hosiery_constants == NULL ||
 		renderer->hosiery_blend_state == NULL || renderer->hosiery_depth_state == NULL ||
@@ -2455,6 +2470,22 @@ void silk_renderer_destroy(SilkRenderer *renderer)
 		return;
 	if (renderer->context != NULL)
 		ID3D11DeviceContext1_ClearState(renderer->context);
+
+	silk_resources_release_skin_textures(renderer);
+	if (renderer->skin_grain_sampler != NULL)
+		ID3D11SamplerState_Release(renderer->skin_grain_sampler);
+	if (renderer->skin_dermis_sampler != NULL)
+		ID3D11SamplerState_Release(renderer->skin_dermis_sampler);
+	if (renderer->skin_photo_sampler != NULL)
+		ID3D11SamplerState_Release(renderer->skin_photo_sampler);
+	if (renderer->skin_constants != NULL)
+		ID3D11Buffer_Release(renderer->skin_constants);
+	if (renderer->skin_input_layout != NULL)
+		ID3D11InputLayout_Release(renderer->skin_input_layout);
+	if (renderer->skin_pixel_shader != NULL)
+		ID3D11PixelShader_Release(renderer->skin_pixel_shader);
+	if (renderer->skin_vertex_shader != NULL)
+		ID3D11VertexShader_Release(renderer->skin_vertex_shader);
 
 	for (mesh_index = 0u; mesh_index < SILK_RENDERER_DEBUG_MESH_COUNT; ++mesh_index)
 		silk_renderer_debug_mesh_destroy(&renderer->debug_meshes[mesh_index]);
