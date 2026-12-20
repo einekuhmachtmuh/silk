@@ -3655,6 +3655,32 @@ void silk_renderer_destroy(SilkRenderer *renderer)
 #endif
 
 	silk_resources_release_skin_textures(renderer);
+	if (renderer->skirt_pile_depth_state != NULL)
+		ID3D11DepthStencilState_Release(renderer->skirt_pile_depth_state);
+	if (renderer->skirt_pile_blend_state != NULL)
+		ID3D11BlendState_Release(renderer->skirt_pile_blend_state);
+	if (renderer->wool_sampler != NULL)
+		ID3D11SamplerState_Release(renderer->wool_sampler);
+	if (renderer->wool_srv != NULL)
+		ID3D11ShaderResourceView_Release(renderer->wool_srv);
+	if (renderer->wool_texture != NULL)
+		ID3D11Texture2D_Release(renderer->wool_texture);
+	if (renderer->skirt_constants != NULL)
+		ID3D11Buffer_Release(renderer->skirt_constants);
+	if (renderer->skirt_input_layout != NULL)
+		ID3D11InputLayout_Release(renderer->skirt_input_layout);
+	if (renderer->skirt_pile_pixel_shader != NULL)
+		ID3D11PixelShader_Release(renderer->skirt_pile_pixel_shader);
+	if (renderer->skirt_waistband_pixel_shader != NULL)
+		ID3D11PixelShader_Release(renderer->skirt_waistband_pixel_shader);
+	if (renderer->skirt_hem_pixel_shader != NULL)
+		ID3D11PixelShader_Release(renderer->skirt_hem_pixel_shader);
+	if (renderer->skirt_pixel_shader != NULL)
+		ID3D11PixelShader_Release(renderer->skirt_pixel_shader);
+	if (renderer->skirt_pile_vertex_shader != NULL)
+		ID3D11VertexShader_Release(renderer->skirt_pile_vertex_shader);
+	if (renderer->skirt_vertex_shader != NULL)
+		ID3D11VertexShader_Release(renderer->skirt_vertex_shader);
 	if (renderer->skin_grain_sampler != NULL)
 		ID3D11SamplerState_Release(renderer->skin_grain_sampler);
 	if (renderer->skin_dermis_sampler != NULL)
