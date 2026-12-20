@@ -278,6 +278,198 @@ static int silk_test_camera_zoom_anchor(void)
 	return 1;
 }
 
+static int silk_test_camera_basis_invariants(const SilkCamera *camera)
+{
+	double orientation_length_squared;
+	SilkVec3 right_cross_up;
+
+	SILK_TEST_CHECK(camera != NULL);
+	orientation_length_squared =
+		(double)camera->orientation.x * camera->orientation.x +
+		(double)camera->orientation.y * camera->orientation.y +
+		(double)camera->orientation.z * camera->orientation.z +
+		(double)camera->orientation.w * camera->orientation.w;
+	SILK_TEST_CHECK(fabs(orientation_length_squared - 1.0) < 5.0e-6);
+	SILK_TEST_CHECK(silk_test_near(
+		silk_math_dot_vec3(camera->right, camera->right), 1.0f, 6.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(
+		silk_math_dot_vec3(camera->up, camera->up), 1.0f, 6.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(
+		silk_math_dot_vec3(camera->forward, camera->forward), 1.0f, 6.0e-6f));
+	SILK_TEST_CHECK(fabsf(silk_math_dot_vec3(camera->right, camera->up)) < 6.0e-6f);
+	SILK_TEST_CHECK(fabsf(silk_math_dot_vec3(camera->right, camera->forward)) < 6.0e-6f);
+	SILK_TEST_CHECK(fabsf(silk_math_dot_vec3(camera->up, camera->forward)) < 6.0e-6f);
+	right_cross_up = silk_math_cross_vec3(camera->right, camera->up);
+	SILK_TEST_CHECK(silk_test_near(
+		silk_math_dot_vec3(right_cross_up, camera->forward), -1.0f, 1.0e-5f));
+	return 1;
+}
+
+static int silk_test_camera_zoom_trajectory_step(
+	SilkCamera *camera,
+	float wheel_delta,
+	float pointer_x_pixels,
+	float pointer_y_pixels,
+	float viewport_width_pixels,
+	float viewport_height_pixels)
+{
+	SilkCamera before;
+	SilkVec3 anchor_before;
+	SilkVec3 anchor_after;
+	double clamped_wheel_delta;
+	double expected_zoom_factor;
+
+	SILK_TEST_CHECK(camera != NULL);
+	before = *camera;
+	anchor_before = silk_test_camera_screen_anchor(
+		&before, pointer_x_pixels, pointer_y_pixels,
+		viewport_width_pixels, viewport_height_pixels);
+	clamped_wheel_delta = fmax(-500.0, fmin(500.0, (double)wheel_delta));
+	expected_zoom_factor =
+		(double)before.zoom_factor * exp(clamped_wheel_delta * 0.0019);
+	if (expected_zoom_factor < (double)SILK_CAMERA_MIN_ZOOM_FACTOR)
+		expected_zoom_factor = (double)SILK_CAMERA_MIN_ZOOM_FACTOR;
+	else if (expected_zoom_factor > (double)SILK_CAMERA_MAX_ZOOM_FACTOR)
+		expected_zoom_factor = (double)SILK_CAMERA_MAX_ZOOM_FACTOR;
+
+	SILK_TEST_CHECK(silk_camera_zoom_at(
+		camera, wheel_delta, pointer_x_pixels, pointer_y_pixels,
+		viewport_width_pixels, viewport_height_pixels));
+	anchor_after = silk_test_camera_screen_anchor(
+		camera, pointer_x_pixels, pointer_y_pixels,
+		viewport_width_pixels, viewport_height_pixels);
+	SILK_TEST_CHECK(silk_test_near(
+		anchor_after.x, anchor_before.x, 6.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(
+		anchor_after.y, anchor_before.y, 6.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(
+		anchor_after.z, anchor_before.z, 6.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(
+		camera->zoom_factor, (float)expected_zoom_factor, 4.0e-6f));
+	SILK_TEST_CHECK(camera->distance == before.distance);
+	SILK_TEST_CHECK(camera->overview_height == before.overview_height);
+	SILK_TEST_CHECK(camera->orientation.x == before.orientation.x &&
+		camera->orientation.y == before.orientation.y &&
+		camera->orientation.z == before.orientation.z &&
+		camera->orientation.w == before.orientation.w);
+	SILK_TEST_CHECK(silk_test_camera_basis_invariants(camera));
+	return 1;
+}
+
+static int silk_test_camera_pan_trajectory_step(
+	SilkCamera *camera,
+	float delta_x_pixels,
+	float delta_y_pixels,
+	float viewport_height_pixels)
+{
+	SilkCamera before;
+	SilkVec3 expected_focus;
+	double world_scale;
+
+	SILK_TEST_CHECK(camera != NULL);
+	before = *camera;
+	world_scale =
+		((double)before.overview_height / (double)before.zoom_factor) /
+		(double)viewport_height_pixels;
+	expected_focus.x = (float)(
+		(double)before.focus.x -
+		(double)delta_x_pixels * world_scale * (double)before.right.x +
+		(double)delta_y_pixels * world_scale * (double)before.up.x);
+	expected_focus.y = (float)(
+		(double)before.focus.y -
+		(double)delta_x_pixels * world_scale * (double)before.right.y +
+		(double)delta_y_pixels * world_scale * (double)before.up.y);
+	expected_focus.z = (float)(
+		(double)before.focus.z -
+		(double)delta_x_pixels * world_scale * (double)before.right.z +
+		(double)delta_y_pixels * world_scale * (double)before.up.z);
+
+	SILK_TEST_CHECK(silk_camera_pan(
+		camera, delta_x_pixels, delta_y_pixels, viewport_height_pixels));
+	SILK_TEST_CHECK(silk_test_near(camera->focus.x, expected_focus.x, 5.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(camera->focus.y, expected_focus.y, 5.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(camera->focus.z, expected_focus.z, 5.0e-6f));
+	SILK_TEST_CHECK(camera->zoom_factor == before.zoom_factor);
+	SILK_TEST_CHECK(camera->distance == before.distance);
+	SILK_TEST_CHECK(camera->overview_height == before.overview_height);
+	SILK_TEST_CHECK(camera->orientation.x == before.orientation.x &&
+		camera->orientation.y == before.orientation.y &&
+		camera->orientation.z == before.orientation.z &&
+		camera->orientation.w == before.orientation.w);
+	SILK_TEST_CHECK(silk_test_camera_basis_invariants(camera));
+	return 1;
+}
+
+static int silk_test_camera_input_trajectory(void)
+{
+	SilkCamera camera = {0};
+	float mvp[16];
+	double clip_x;
+	double clip_y;
+	double clip_z;
+	double clip_w;
+	unsigned int step;
+
+	SILK_TEST_CHECK(silk_camera_initialize(&camera));
+	SILK_TEST_CHECK(silk_test_camera_basis_invariants(&camera));
+	SILK_TEST_CHECK(silk_camera_rotate(&camera, 1.35f, 2.25f));
+	SILK_TEST_CHECK(silk_test_camera_basis_invariants(&camera));
+	SILK_TEST_CHECK(silk_test_camera_zoom_trajectory_step(
+		&camera, 180.0f, 1480.0f, 263.0f, 1920.0f, 1080.0f));
+	SILK_TEST_CHECK(silk_test_camera_pan_trajectory_step(
+		&camera, 57.0f, -36.0f, 1080.0f));
+
+	SILK_TEST_CHECK(silk_camera_rotate(&camera, -4.75f, -5.2f));
+	SILK_TEST_CHECK(silk_test_camera_basis_invariants(&camera));
+	SILK_TEST_CHECK(silk_test_camera_zoom_trajectory_step(
+		&camera, -180.0f, 165.0f, 620.0f, 1024.0f, 768.0f));
+	SILK_TEST_CHECK(silk_test_camera_pan_trajectory_step(
+		&camera, -44.0f, 67.0f, 768.0f));
+
+	SILK_TEST_CHECK(silk_camera_rotate(&camera, 13.0f, 9.3f));
+	SILK_TEST_CHECK(silk_test_camera_basis_invariants(&camera));
+	for (step = 0u; step < 3u; ++step)
+		SILK_TEST_CHECK(silk_test_camera_zoom_trajectory_step(
+			&camera, 500.0f, 1510.0f, 890.0f, 2560.0f, 1440.0f));
+	SILK_TEST_CHECK(camera.zoom_factor == SILK_CAMERA_MAX_ZOOM_FACTOR);
+	for (step = 0u; step < 3u; ++step)
+		SILK_TEST_CHECK(silk_test_camera_zoom_trajectory_step(
+			&camera, -500.0f, 790.0f, 410.0f, 2560.0f, 1440.0f));
+	SILK_TEST_CHECK(camera.zoom_factor == SILK_CAMERA_MIN_ZOOM_FACTOR);
+	SILK_TEST_CHECK(silk_test_camera_pan_trajectory_step(
+		&camera, 19.0f, -23.0f, 1440.0f));
+
+	SILK_TEST_CHECK(silk_camera_rotate(&camera, 20.0f, -15.5f));
+	SILK_TEST_CHECK(silk_test_camera_basis_invariants(&camera));
+	SILK_TEST_CHECK(camera.distance == 7.0f);
+	SILK_TEST_CHECK(camera.overview_height == 3.96f);
+	SILK_TEST_CHECK(silk_camera_build_orthographic_mvp(
+		&camera, 2560.0f / 1440.0f, 0.03f, 25.0f, mvp));
+
+	clip_x =
+		(double)camera.focus.x * mvp[0] +
+		(double)camera.focus.y * mvp[4] +
+		(double)camera.focus.z * mvp[8] + mvp[12];
+	clip_y =
+		(double)camera.focus.x * mvp[1] +
+		(double)camera.focus.y * mvp[5] +
+		(double)camera.focus.z * mvp[9] + mvp[13];
+	clip_z =
+		(double)camera.focus.x * mvp[2] +
+		(double)camera.focus.y * mvp[6] +
+		(double)camera.focus.z * mvp[10] + mvp[14];
+	clip_w =
+		(double)camera.focus.x * mvp[3] +
+		(double)camera.focus.y * mvp[7] +
+		(double)camera.focus.z * mvp[11] + mvp[15];
+	SILK_TEST_CHECK(fabs(clip_x) < 2.0e-5);
+	SILK_TEST_CHECK(fabs(clip_y) < 2.0e-5);
+	SILK_TEST_CHECK(clip_z > 0.0 && clip_z < 1.0);
+	SILK_TEST_CHECK(fabs(clip_w - 1.0) < 2.0e-6);
+	return 1;
+}
+
+
 static int silk_test_renderer_pick_region_classification(void)
 {
 	SilkRendererPick pick = {0};
@@ -8369,6 +8561,7 @@ int main(void)
 		!silk_test_camera_basis_and_free_rotation() ||
 		!silk_test_camera_zoom_anchor() ||
 		!silk_test_camera_pan_and_orthographic_mvp() ||
+		!silk_test_camera_input_trajectory() ||
 		!silk_test_renderer_pick_nearest_surface() ||
 		!silk_test_renderer_pick_region_classification() ||
 		!silk_test_renderer_pointer_ray_plane() ||

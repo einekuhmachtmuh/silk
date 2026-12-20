@@ -761,6 +761,15 @@ Native CPU owner 與裙腰 clearance follow-up（2026-12-19）：
 目前 picker 仍是逐 triangle CPU scan，尚未建立 dynamic BVH/refit；ray 在 world space 建立後 inverse-transform 為 body-local，`SilkRendererPick.position` 保持 body-local。Display-frame bilateral leg pose、pull-swing、body-group transform 與 transform-aware renderer／picker／drag／yarn-shadow mapping 均已 source-integrated，目標 UCRT64／D3D11.1 build／runtime 尚待驗證。Stocking CPU solver、rise-copy synchronization、contact deposit、release settling 與 post-substep derived-data／dynamic VBs 已接線；skin maps／skin shader、intact-yarn shadow PCF、透明 hosiery far/near back/front draw passes亦已 source-integrated。此段為較早 renderer snapshot；目前 torso yoke／abdomen／pelvic saddle 已由 §7.10.8 source-integrate，briefs 已由 §7.10.7 source-integrate；其他尚未列出專用 pass 的 geometry 仍依其各自 acceptance 狀態處理；skirt wool/pile 已於 §7.10.6 source-integrated，待目標 acceptance；此處不得稱為正式 material renderer 完成。使用者先前確認的 Debug／Release stocking-to-skirt visual response 僅適用舊 source snapshot，不代表本次 source 已通過 build／runtime。
 
 
+
+### 6.5 Deterministic camera-control trajectory regression
+
+tests/math_test.c adds silk_test_camera_input_trajectory as a deterministic CPU regression over the project camera API. It composes unrestricted quaternion yaw／pitch rotations, view-plane anchored wheel zoom, screen-right／screen-up pan, and orthographic MVP construction in one ordered sequence. The sequence changes the supplied viewport dimensions between zoom／pan operations to exercise the pixel-to-world scale after a client-size change.
+
+The test checks quaternion normalization and basis orthogonality／handedness after rotations; for every zoom step it independently computes the expected exponential zoom factor and verifies that the view-plane point under the pointer does not drift; for every pan step it independently computes the expected focus displacement from the pre-operation camera basis and current orthographic height; it also checks that zoom／pan preserve camera radius and orientation as required. At the end, the world-space focus must project to the orthographic viewport center with depth inside the D3D [0,1] range.
+
+This is a camera-math trajectory, not a Win32 message／capture-state replay. It does not test WM_SIZE, pointer ownership, capture loss, hit-region classification, or actual client-coordinate conversion; those remain target-runtime acceptance. It also does not claim HTML camera equivalence: the project intentionally overrides HTML's pitch clamp／right-button orbit, and native zoom uses the camera-facing view plane rather than HTML's scene-hit-first anchor.
+
 ## 7. Resources、HLSL 與 renderer
 
 ### 7.1 `silk_resources_load_texture`
