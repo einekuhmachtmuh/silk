@@ -1,6 +1,7 @@
 cbuffer SilkBriefsCB : register(b0)
 {
 	row_major float4x4 mvp;
+	row_major float4x4 body_rotation;
 	float4 view_direction;
 	float4 key_light_direction;
 	float4 fill_light_direction;
@@ -30,7 +31,7 @@ SilkBriefsVertexShaderOutput briefs_vs_main(SilkBriefsVertexShaderInput input)
 {
 	SilkBriefsVertexShaderOutput output;
 	output.position = mul(float4(input.position, 1.0), mvp);
-	output.normal = normalize(input.normal);
+	output.normal = normalize(mul(float4(input.normal, 0.0), body_rotation).xyz);
 	output.uv = input.uv;
 	output.local_position = input.position;
 	return output;
