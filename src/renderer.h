@@ -31,6 +31,45 @@ typedef struct SilkRendererDebugMesh
 	FLOAT tint[4];
 } SilkRendererDebugMesh;
 
+#ifdef SILK_DEBUG
+#define SILK_RENDERER_GPU_QUERY_RING_SIZE 8u
+
+typedef struct SilkRendererGpuQuerySlot
+{
+	ID3D11Query *disjoint_query;
+	ID3D11Query *shadow_begin_query;
+	ID3D11Query *shadow_end_query;
+	ID3D11Query *scene_begin_query;
+	ID3D11Query *scene_end_query;
+	UINT64 frame_index;
+	UINT64 timestamp_frequency;
+	UINT64 shadow_begin_ticks;
+	UINT64 shadow_end_ticks;
+	UINT64 scene_begin_ticks;
+	UINT64 scene_end_ticks;
+	int active;
+	int discarded;
+	int disjoint_ready;
+	int shadow_valid;
+	int shadow_begin_ready;
+	int shadow_end_ready;
+	int scene_begin_issued;
+	int scene_end_issued;
+	int scene_begin_ready;
+	int scene_end_ready;
+} SilkRendererGpuQuerySlot;
+
+typedef struct SilkRendererGpuProfiler
+{
+	SilkRendererGpuQuerySlot slots[SILK_RENDERER_GPU_QUERY_RING_SIZE];
+	UINT next_write;
+	UINT next_read;
+	UINT pending_count;
+	UINT64 frame_index;
+	int enabled;
+} SilkRendererGpuProfiler;
+#endif
+
 typedef struct SilkRenderer
 {
 	ID3D11Device1 *device;
@@ -99,6 +138,9 @@ typedef struct SilkRenderer
 	UINT pending_height;
 	int resize_pending;
 	int initialized;
+#ifdef SILK_DEBUG
+	SilkRendererGpuProfiler gpu_profiler;
+#endif
 } SilkRenderer;
 
 int silk_renderer_initialize(

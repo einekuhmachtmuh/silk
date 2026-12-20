@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <inttypes.h>
 #include <io.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -10,6 +11,16 @@
 #ifdef SILK_DEBUG
 
 #define SILK_DEBUG_CPU_METRIC_CAPACITY 32u
+#define SILK_DEBUG_GPU_METRIC_CAPACITY 8u
+
+typedef struct SilkDebugGpuMetric
+{
+	char label[96];
+	uint64_t count;
+	double minimum_ms;
+	double maximum_ms;
+	double total_ms;
+} SilkDebugGpuMetric;
 
 typedef struct SilkDebugCpuMetric
 {
@@ -25,6 +36,9 @@ static LARGE_INTEGER silk_debug_qpc_frequency;
 static SRWLOCK silk_debug_output_lock = SRWLOCK_INIT;
 static SRWLOCK silk_debug_metric_lock = SRWLOCK_INIT;
 static SilkDebugCpuMetric silk_debug_cpu_metrics[SILK_DEBUG_CPU_METRIC_CAPACITY];
+static SilkDebugGpuMetric silk_debug_gpu_metrics[SILK_DEBUG_GPU_METRIC_CAPACITY];
+static uint64_t silk_debug_gpu_dropped_samples;
+static uint64_t silk_debug_gpu_query_errors;
 
 static int silk_debug_stream_has_valid_handle(FILE *stream)
 {
@@ -313,28 +327,116 @@ void silk_debug_cpu_end(const char *label, const SilkDebugCpuTimer *timer)
 	ReleaseSRWLockExclusive(&silk_debug_metric_lock);
 }
 
+void silk_debug_gpu_record(const char *label, double elapsed_ms)
+{
+	SilkDebugGpuMetric *metric = NULL;
+	uint32_t index;
+
+	if (label == NULL || !isfinite(elapsed_ms) || elapsed_ms < 0.0)
+	{
+		silk_debug_gpu_note_error();
+		return;
+	}
+
+	AcquireSRWLockExclusive(&silk_debug_metric_lock);
+	for (index = 0u; index < SILK_DEBUG_GPU_METRIC_CAPACITY; ++index)
+	{
+		if (silk_debug_gpu_metrics[index].count != 0u &&
+			strcmp(silk_debug_gpu_metrics[index].label, label) == 0)
+		{
+			metric = &silk_debug_gpu_metrics[index];
+			break;
+		}
+		if (metric == NULL && silk_debug_gpu_metrics[index].count == 0u)
+			metric = &silk_debug_gpu_metrics[index];
+	}
+
+	if (metric != NULL)
+	{
+		if (metric->count == 0u)
+		{
+			snprintf(metric->label, sizeof(metric->label), "%s", label);
+			metric->minimum_ms = elapsed_ms;
+			metric->maximum_ms = elapsed_ms;
+		}
+		else
+		{
+			if (elapsed_ms < metric->minimum_ms)
+				metric->minimum_ms = elapsed_ms;
+			if (elapsed_ms > metric->maximum_ms)
+				metric->maximum_ms = elapsed_ms;
+		}
+		++metric->count;
+		metric->total_ms += elapsed_ms;
+	}
+	else
+	{
+		++silk_debug_gpu_query_errors;
+	}
+	ReleaseSRWLockExclusive(&silk_debug_metric_lock);
+}
+
+void silk_debug_gpu_note_drop(void)
+{
+	AcquireSRWLockExclusive(&silk_debug_metric_lock);
+	++silk_debug_gpu_dropped_samples;
+	ReleaseSRWLockExclusive(&silk_debug_metric_lock);
+}
+
+void silk_debug_gpu_note_error(void)
+{
+	AcquireSRWLockExclusive(&silk_debug_metric_lock);
+	++silk_debug_gpu_query_errors;
+	ReleaseSRWLockExclusive(&silk_debug_metric_lock);
+}
+
 void silk_debug_write_summary(uint64_t frame_count)
 {
-	SilkDebugCpuMetric snapshot[SILK_DEBUG_CPU_METRIC_CAPACITY];
-	uint32_t metric_count = 0u;
+	SilkDebugCpuMetric cpu_snapshot[SILK_DEBUG_CPU_METRIC_CAPACITY];
+	SilkDebugGpuMetric gpu_snapshot[SILK_DEBUG_GPU_METRIC_CAPACITY];
+	uint32_t cpu_metric_count = 0u;
+	uint32_t gpu_metric_count = 0u;
+	uint64_t gpu_dropped_samples;
+	uint64_t gpu_query_errors;
 	uint32_t index;
 
 	AcquireSRWLockExclusive(&silk_debug_metric_lock);
 	for (index = 0u; index < SILK_DEBUG_CPU_METRIC_CAPACITY; ++index)
 	{
 		if (silk_debug_cpu_metrics[index].count != 0u)
-			snapshot[metric_count++] = silk_debug_cpu_metrics[index];
+			cpu_snapshot[cpu_metric_count++] = silk_debug_cpu_metrics[index];
 	}
+	for (index = 0u; index < SILK_DEBUG_GPU_METRIC_CAPACITY; ++index)
+	{
+		if (silk_debug_gpu_metrics[index].count != 0u)
+			gpu_snapshot[gpu_metric_count++] = silk_debug_gpu_metrics[index];
+	}
+	gpu_dropped_samples = silk_debug_gpu_dropped_samples;
+	gpu_query_errors = silk_debug_gpu_query_errors;
 	ReleaseSRWLockExclusive(&silk_debug_metric_lock);
 
-	silk_debug_log("shutdown summary: frames=%" PRIu64 ", cpu_metrics=%u\n",
+	silk_debug_log("shutdown summary: frames=%" PRIu64 ", cpu_metrics=%u, gpu_metrics=%u, gpu_dropped=%" PRIu64 ", gpu_query_errors=%" PRIu64 "\n",
 				   frame_count,
-				   metric_count);
+				   cpu_metric_count,
+				   gpu_metric_count,
+				   gpu_dropped_samples,
+				   gpu_query_errors);
 
-	for (index = 0u; index < metric_count; ++index)
+	for (index = 0u; index < cpu_metric_count; ++index)
 	{
-		const SilkDebugCpuMetric *metric = &snapshot[index];
+		const SilkDebugCpuMetric *metric = &cpu_snapshot[index];
 		silk_debug_log("[PERF][CPU] %s n=%" PRIu64 " avg=%.4f ms min=%.4f ms max=%.4f ms total=%.4f ms\n",
+					   metric->label,
+					   metric->count,
+					   metric->total_ms / (double)metric->count,
+					   metric->minimum_ms,
+					   metric->maximum_ms,
+					   metric->total_ms);
+	}
+	for (index = 0u; index < gpu_metric_count; ++index)
+	{
+		const SilkDebugGpuMetric *metric = &gpu_snapshot[index];
+		silk_debug_log("[PERF][GPU] %s n=%" PRIu64 " avg=%.4f ms min=%.4f ms max=%.4f ms total=%.4f ms\n",
 					   metric->label,
 					   metric->count,
 					   metric->total_ms / (double)metric->count,

@@ -17,6 +17,9 @@ void silk_debug_open_log(void);
 void silk_debug_log(const char *format, ...);
 void silk_debug_cpu_begin(SilkDebugCpuTimer *timer);
 void silk_debug_cpu_end(const char *label, const SilkDebugCpuTimer *timer);
+void silk_debug_gpu_record(const char *label, double elapsed_ms);
+void silk_debug_gpu_note_drop(void);
+void silk_debug_gpu_note_error(void);
 void silk_debug_write_summary(uint64_t frame_count);
 void silk_debug_shutdown(void);
 
