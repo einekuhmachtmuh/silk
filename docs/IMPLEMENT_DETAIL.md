@@ -590,7 +590,7 @@ Fixed-step pull-swing 亦已 source-integrated：SilkApp.body_swing 持有 body-
 
 Pose transaction 將兩側 skin positions／normals／bounds、hosiery rest/current positions／rest wale／rest-current normals／bounds、joined rise normals、rise graph rest anchors 與 radial collider centers 一致更新；candidate arrays 在 commit 前完成 finite、patch index 與 collider data checks。若 ordinary／rise patch 仍 active，保留每個 current vertex 相對舊 rest 的 displacement，並更新該 patch node 的 rest normal／previous position；drag.anchor_rest_position 保持不變，仍供 solver anchor offset compensation。Strain anchor load 已改用 current anchor 相對當前 posed rest anchor。Skin renderer slots 2／3 也已改為 dynamic vertex buffers，與 stocking slot 6／7 在 frame update 中同步。
 
-Regression source 已新增 pose amount scaling、雙側更新、collider center、patch node frame rebasing、zero-pose restore 與 no-op checks；但目前尚未在目標 UCRT64 執行。
+Regression source 已新增 pose amount scaling、雙側更新、collider center、patch node frame rebasing、zero-pose restore 與 no-op checks；另新增 silk_test_body_pose_reflex_reference，以獨立 HTML non-tear recurrence oracle 比對每步 balance 及 phase-boundary bilateral pose amount。兩者均尚未由本輪 target build 執行。
 Acceptance：固定 pointer trajectory／fixed-step timestamps，比較 onset、active/contralateral pose、body balance、skin/stocking positions、collider centers、normals 與 bounds。只刪除 tear pulse；不得以 no-tear 為由刪除非破損 load pose。
 
 ### 4.10 分區 picking 與 solver collision 的責任界線
@@ -788,6 +788,15 @@ The transition contract is:
 The Win32 layer still owns `SetCapture`/`ReleaseCapture`, cursor changes, focus, `WM_CAPTURECHANGED`/`WM_KILLFOCUS`/`WM_CANCELMODE`, client-coordinate extraction, `ScreenToClient`, viewport/resize checks, picker calls, drag patch construction and camera math. The helper does not simulate or claim to validate those OS APIs or messages. It also does not change HTML/native camera mapping: native left-drag orbit and right-button pan remain the project override.
 
 The regression covers null state pointers, blocked/new gesture gates, CONSUMED latching, orbit promotion and end, stocking-drag promotion and held/not-held move dispatch, PAN start/end, unmatched left-up during PAN, right-up during orbit, and unconditional cancellation. It is a deterministic state-transition regression, not a Win32 message/capture replay. Actual capture acquisition/loss, WM_SIZE, coordinate conversion and end-to-end pointer replay remain target-runtime acceptance items.
+
+
+### 6.7 Deterministic source-derived reflex trajectory regression
+
+tests/math_test.c adds silk_test_body_pose_reflex_reference, a test-only reference recurrence copied independently from the non-tear portion of silk.html tickReflex(dt). The oracle is separate from src/body_pose.c; the test compares silk_body_pose_get_reflex_balance after every display-frame update, then calls silk_body_pose_apply at phase boundaries and compares both collider pose_amount values with the reference active-side／contralateral targets.
+
+The fixed input schedule exercises the strict held-and-tension-above-0.065 load gate (including exactly 0.065), the 0.055 s onset crossing, rising and falling load rates, variable display dt up to 0.055 s, active-side switching while held, release despite stale nonzero tension, re-grab on the opposite side, critically-damped decay, follower／balance decay and final zero settling. The test oracle retains the source exponential／critical-damping recurrence and explicitly omits the reflex.pulse target because tear pulse is excluded by this project's no-tear scope.
+
+This is a deterministic recurrence／pose-state regression, not an HTML full-scene golden dataset, a Win32 pointer/capture replay, a D3D11 runtime test or a pixel-equivalence test. The production pose geometry and collider integration remain covered by silk_test_body_pose; this fixture adds independent time-domain reference coverage. It was added after the current target-log snapshot and has not yet been run on the target UCRT64 build.
 
 ## 7. Resources、HLSL 與 renderer
 

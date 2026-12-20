@@ -2,68 +2,40 @@
 
 日期：2026-12-20
 分支：native-d3d11-dev
-起始 target-log HEAD：d491075ce340c22290da3aece741e539a0d0a9c4
-本輪 source slice commits：b591d1e、b48fab0、24254c2、46eef78、89a5c1e、a9bcd8e、cb1cc49
+起始 branch HEAD：bb8bd8ca7a7133ea86c94af9826689357fc2acba（本輪 test source commit）
+本輪 source slice：HTML non-tear reflex／pose recurrence reference regression（Stage 5）
 
 ## 工作狀態
 
-使用者回報最新 Debug／Release 的所有畫面功能正常。最新已提交的 target logs 在本輪 source 修改之前；因此本報告只把它們視為上一個 verified snapshot，不延伸成新 source 的 build／runtime PASS。
+最新已核對的 target logs 已包含上一輪 pointer-owner state machine：Debug regression **3,259,560 assertions PASS**、113-step serial／parallel stocking-to-skirt trajectory matched、jobs regression 與 deterministic wool test PASS；Debug／Release 各編譯 19 個 SM5.0 entrypoints，package／PE audit 通過。Release 按 build policy 不執行獨立 regression executables。Debug runtime log 記錄 D3D11 Feature Level 11_1、515 frames、13 CPU metrics、2 GPU metrics、4 dropped queries、0 query errors。使用者回報最新 Debug／Release 畫面功能正常；這是視覺 smoke 回報，不是 pixel diff。
 
-該 snapshot 的 `tests/compile.log` 記錄：
-- Debug math/profile/geometry/skirt tests：**3,259,510 assertions PASS**。
-- 113 fixed-step serial／parallel stocking-to-skirt trajectory matched；jobs regression、deterministic wool test 通過。
-- Debug／Release 各編譯 19 個 SM5.0 entrypoints，並完成 package／PE audit。Release 依政策不建置／執行 regression executables。
-- 這次 assertion count 已包含前一輪 camera API trajectory fixture；不包含本輪新增 pointer-state fixture。
-
-該 snapshot 的 `tests/debug.log` 記錄 D3D11 Feature Level 11_1、材質與資源初始化、普通／rise patch drag、release settling、immediate re-grab、skirt-region consumed、background orbit 及正常 shutdown。Summary 為 **502 frames、13 CPU metrics、2 GPU metrics、4 dropped queries、0 query errors**。GPU scopes：scene draw 28.8406 ms（n=498），yarn-shadow redraw 0.7662 ms（n=281）；均非完整 frame time／FPS。
+本輪新 fixture 尚晚於上述 log snapshot，不能將 3,259,560 assertions 說成本輪新 regression 的 PASS。
 
 ## 本輪實作
 
-### 共用 pointer-owner state machine
+### Independent HTML reflex reference
 
-新增 `src/pointer_state.h`，將 pointer ownership 純狀態轉移抽出為 header-only C，避免測試複製另一套模擬規則。包含：
-- LMB owner：NONE／CONSUMED／STOCKING_DRAG／CAMERA_ORBIT。
-- Camera gesture：NONE／ROTATE／PAN。
-- Mouse-move dispatch：NONE／CONSUMED／STOCKING_DRAG／CAMERA_GESTURE。
-- Admission、left／right begin、orbit／stocking promotion、move classification、owner-specific end 及 cancellation helpers。
+tests/math_test.c 新增 SilkTestBodyReflexReference 與 silk_test_body_pose_reflex_reference。Test oracle 從 silk.html::tickReflex(dt) 獨立轉寫 non-tear branch，與 production src/body_pose.c 分開實作，避免測試只重用同一段函式而無法發現 recurrence drift。
 
-### Win32 integration
+每個 display-step 呼叫 silk_body_pose_advance_reflex 後，以 silk_body_pose_get_reflex_balance 比對 oracle balance；在 phase boundaries 使用正式 silk_body_pose_apply，檢查 left／right collider pose amounts 對應 active side 與 contralateral following。
 
-`src/win32_app.c` 現在在 LMB／RMB admission、背景／其他區域 orbit promotion、成功 hosiery drag promotion、mouse-move dispatch、left/right button-up 與 cancellation path 使用相同的 helper。原本的 Win32 side effects 和業務邏輯留在 WndProc／其 helper：`SetCapture`／`ReleaseCapture`、focus／cursor、nearest-hit picker、patch setup／solver release、client-coordinate conversion、resize gate、camera rotate／pan／zoom 都沒有搬進 portable module。
+輸入 schedule 覆蓋：
+- tension 恰為 0.065 時不載入、onset 跨越 0.055 s。
+- 上升／下降 load rate、excitation decay、不同 display dt（最高 0.055 s）。
+- held 狀態下 active-side 切換、release 時 stale nonzero tension、另一側 re-grab。
+- critically-damped recovery、following／balance decay 及最終 zero settling。
 
-重要 owner invariants 由共用邏輯維持：
-- 一次 LMB 從 CONSUMED 開始，按下期間不因游標移動而重新 hit-test。
-- 只有成功的 background／other hit 才轉 CAMERA_ORBIT；只有成功建立 stocking drag 才轉 STOCKING_DRAG。
-- 不匹配的 LMB-up 不會終止仍作用中的 RMB PAN。
-- RMB-up 只終止 PAN，不會取消 LMB orbit。
-- Capture/focus/cancel cleanup 最終重置兩個 state fields；stocking patch 的 release settling 仍由原有 solver owner 管理。
-
-### Regression and build dependencies
-
-`tests/math_test.c` 新增並註冊 `silk_test_pointer_state_transitions`，覆蓋 null input、blocked gate、CONSUMED latch、orbit／stocking drag／PAN transition、held/not-held move dispatch、independent button-up、right-up during orbit 及 cancellation。Makefile 的 `TEST_HEADERS` 加入 `src/pointer_state.h`，確保 header 修改會使 regression target rebuild。
+依專案 no-tear scope，oracle 不包含 HTML tear-pulse target branch；非破損 load-induced pose 完整保留。
 
 ## 影響檢查
 
-- `src/app.h` 只將 enum definition 移至 `pointer_state.h`；`SilkApp` 欄位順序與內容未變。
-- `src/win32_app.c` 保留原本 hit classification、capture／focus／cursor、mouse coordinate、viewport、drag solver、camera math 與 cleanup side effects；狀態決策改由 shared helper 提供。
-- `src/camera.c`、`src/renderer_pick.c`、stocking／skirt／body solver、renderer／D3D resources、HLSL／CSO 均未修改。
-- 沒有改動 `silk.html` 行為基準、manual test logs 或 diagnostic clear；沒有複製 `native-d3d11-foundation` source。
-- 文件更新 `IMPLEMENT_DETAIL.md` §6.6、`IMPLEMENT_PLAN.md` Stage 2／3B／5 與最新 target log snapshot、`WORK_STATUS.md` current state，以及本報告。
+- 僅新增 test oracle／fixture 並註冊於 scene geometry regression；沒有修改 production C、Win32 pointer owner、camera、picker、stocking／skirt solver、resource／renderer、HLSL／CSO、Makefile 或 build policy。
+- 幾個 phase boundary 會透過正式 pose transaction 將 scene 套用至 expected pose，最後在 release 完全歸零後還原。測試另驗證每一步 balance；不新增 test-only production API。
+- 已核對 HTML setLegPose／tickReflex 與 animate(ms) 的 display-frame 呼叫位置；已更新 IMPLEMENT_DETAIL.md §6.7、SILK_REF.md §14.36、IMPLEMENT_PLAN.md §38、WORK_STATUS.md §40。
+- 未修改 silk.html、人工 tests/compile.log／tests/debug.log；未從 native-d3d11-foundation 複製 source。
 
-## 已執行的有限驗證
+## 驗證界線
 
-以 GCC 14.2 對 portable pointer-state helper 建立獨立 C harness，採用 C11、pedantic、`-Wall -Wextra -Werror -Wstrict-prototypes` 編譯；包含主要 owner transition、LMB/RMB release isolation 與 cancel scenario，執行結果 PASS。
+現有 target logs 驗證的是先前 source snapshot，不包含本輪新 reflex-reference fixture。目前執行環境沒有 MSYS2 UCRT64／MinGW-w64、Windows SDK、D3D11 runtime 或 D3DCompile；因此沒有在此執行本輪 Debug regression、Release link、shader compile、package／PE audit 或 GPU runtime。不能宣稱新測試 PASS。
 
-這不是整個 `tests/math_test.c` 的建置或執行，也不是 UCRT64／Windows regression。此次新增的 `silk_test_pointer_state_transitions` 尚未在目標機編譯或執行。現有 target logs 早於本輪 source commits，不能當成本輪新 source 的驗收。
-
-## 尚待目標環境完成
-
-1. `scripts/build.sh debug`：確認新 pointer-state regression、camera trajectory fixture、113-step solver trajectory 與其餘 regression。
-2. `scripts/build.sh release`：重新完成 shader、package、PE audit。
-3. Windows runtime：真實 `SetCapture`／capture loss、focus loss、`WM_SIZE`、client-coordinate conversion、LMB／RMB interleaving、wheel gating。
-4. Stage 5：HTML numerical golden values／tolerance、完整 Win32 input replay、pose／strain／normal 每步比較、hardware／driver／scene metadata。
-5. Stage 3A／4：D3D11 debug-layer audit、per-material pixel comparison、transparent overlap／no-tear acceptance、120D sample calibration。沒有 Release runtime timing／A-B 時不宣稱效能改善或擴張 optimization。
-
-## 執行環境限制
-
-目前環境沒有 MSYS2 UCRT64／MinGW-w64 Windows toolchain、Windows SDK、D3D11 runtime 或 D3DCompile。已完成的內容是 GitHub source changes、portable helper harness、source review 及文件更新；無法在此誠實宣稱本輪原生 Debug／Release build 或 GPU runtime PASS。
+下一步需在目標 UCRT64 執行 scripts/build.sh debug，檢查新增 fixture 與整套 regression，再跑 scripts/build.sh release 確認所有 19 個 CSO 及 package／PE audit。之後繼續完整 HTML golden-state、Win32 message/capture trajectory、pose／strain／normal 每步比較及 debug-layer／pixel acceptance。

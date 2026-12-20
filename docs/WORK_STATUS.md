@@ -2,42 +2,44 @@
 
 更新日期：2026-12-20
 工作分支：native-d3d11-dev
-本輪 source slice：pointer ownership state extraction／regression。
-Source commits：b591d1e、b48fab0、24254c2、46eef78、89a5c1e、a9bcd8e、cb1cc49（均在本分支）。
-最新已完成的 target log snapshot：d491075ce340c22290da3aece741e539a0d0a9c4；該 snapshot 早於本輪 pointer-state source/test 修改。
+本輪 source slice：HTML non-tear reflex／pose recurrence reference regression（Stage 5）。
+最新已完成的 target log snapshot：d7e5742619e0f9a05dc61b494c9677d79c8bbd77；本輪新加入的 reflex-reference fixture 晚於此 snapshot，尚未由該 log 覆蓋。
 
 ## 目前狀態
 
-- 使用者回報最新 Debug／Release 的所有畫面功能正常。這是實機視覺 smoke-test 回報；未提供原始 PNG，因此不等同 pixel diff、逐材質 reference equivalence 或 D3D11 debug-layer audit。
-- 最新可核對的 `tests/compile.log`：Debug 的 math/profile/geometry/skirt regression 為 **3,259,510 assertions**；113-step serial／parallel stocking-to-skirt trajectory matched；jobs regression 與 deterministic wool test 通過。Debug／Release 各編譯 19 個 SM5.0 entrypoints，並完成 package／PE audit；Release 依 build policy 不執行獨立 regression executables。Assertion 數字已包含前一輪 `silk_test_camera_input_trajectory`，但不包含本輪新加的 pointer-state fixture。
-- 最新可核對的 `tests/debug.log`：D3D11 Feature Level 11_1；記錄 ordinary／rise stocking patch、release settling、captured-hit immediate re-grab、skirt-region consumed、background orbit 及正常 cleanup。Shutdown summary：**502 frames、13 CPU metrics、2 GPU metrics、4 dropped queries、0 query errors**。
-- 該次 Debug GPU scopes：`renderer.scene_draw_gpu` 平均 **28.8406 ms（n=498）**；`renderer.yarn_shadow_gpu` 平均 **0.7662 ms（n=281）**。兩者都不是完整 frame time／FPS，且 CPU scopes 有巢狀或不同量測範圍，不可相加。
-- 本輪新增 `src/pointer_state.h`，把 LMB/RMB pointer owner 狀態轉移抽成無 Win32 相依的 header-only C helper；`src/win32_app.c` 與 `tests/math_test.c` 共用它。新 regression 覆蓋 CONSUMED latch、orbit／stocking drag／PAN promotion、move dispatch、獨立 button-up 與 cancel cleanup。
-- 以 GCC 對 portable helper 建立的獨立 C harness 已通過（C11、pedantic、Wall／Wextra／Werror）；這不是完整 `math_test.exe`，也不是 MinGW UCRT Debug／Release build。
-- **本輪 pointer-state production source 與 regression 尚未經目標 UCRT64 Debug／Release build 或 Windows runtime 驗證。**目前 compile/debug logs 早於這些修改，不能用作本輪新程式的 PASS 證據。
+- 使用者回報最新 Debug／Release 的所有畫面功能正常。這是使用者實機視覺 smoke-test 回報；沒有附本輪原始 PNG，因此不等同 pixel diff、逐材質 reference equivalence 或 D3D11 debug-layer audit。
+- 最新可核對的 tests/compile.log：最新 Debug math/profile/geometry/skirt regression 為 **3,259,560 assertions PASS**；113-step serial／parallel stocking-to-skirt trajectory matched；jobs regression 與 deterministic wool test 通過。Debug／Release 各編譯 19 個 SM5.0 entrypoints，兩組 package／PE audit 通過；Release 依 build policy 不執行獨立 regression executables。此 snapshot 已包括 camera trajectory 與 pointer-owner transition fixtures。
+- 最新可核對的 tests/debug.log：D3D11 Feature Level 11_1；記錄 material／shadow pipeline、ordinary／rise stocking patch、release settling、immediate re-grab、background orbit 及正常 cleanup。Shutdown summary：**515 frames、13 CPU metrics、2 GPU metrics、4 dropped queries、0 query errors**。
+- 該次 Debug GPU scopes：renderer.scene_draw_gpu 平均 **26.8745 ms（n=511）**；renderer.yarn_shadow_gpu 平均 **0.7767 ms（n=228）**。兩者都不是完整 frame time／FPS，不能與 CPU scopes 相加或據此推算 FPS。
+- 本輪新增 silk_test_body_pose_reflex_reference：使用獨立 test oracle 逐 display update 比對 HTML non-tear reflex recurrence 的 balance，並於幾個階段檢查兩側 collider 的 pose amount。它尚未包含於上述 logs；不宣稱 PASS。
+- 現有 silk_test_body_pose 已測試 pose geometry／collider scaling、live-patch displacement preservation、patch frame rebasing、zero-pose restore；新 fixture 補足 time-domain recurrence，兩者測試面向不同。
+- 未修改 production C、Win32 input、camera、picker、stocking／skirt solver、renderer／D3D resource owners、HLSL／CSO、Makefile 或 manual logs；未從 native-d3d11-foundation 複製 source。
 
 ## 本輪修改與影響範圍
 
-- 新增 `src/pointer_state.h`：定義 `SilkCameraGesture`、`SilkLeftButtonState`、`SilkPointerMoveAction` 與 begin／move／end／cancel 純狀態轉移。
-- 修改 `src/app.h`：將兩個 enum 定義移至新 header；`SilkApp` 的欄位與欄位順序不變。
-- 修改 `src/win32_app.c`：LMB／RMB gesture admission、orbit／stocking promotion、mouse-move dispatch、left/right release 及 cancel reset 改用共用 helper。Win32 capture、cursor、focus、hit test、drag solver、client-coordinate／resize handling 與 camera operations 留在原層。
-- 修改 `tests/math_test.c`：新增並註冊 `silk_test_pointer_state_transitions`。測試不冒稱 WndProc／Win32 message replay。
-- 修改 `Makefile`：把新 header 加入 `TEST_HEADERS` dependency。
-- 修改 `docs/IMPLEMENT_DETAIL.md` §6.6、`docs/IMPLEMENT_PLAN.md` Stage 2／3B／5 與最新 log snapshot、`docs/WORK_STATUS.md` 和本報告。
-- 未修改 camera math、picker 演算法、body pose、stocking／skirt solver、renderer/resource ownership、HLSL／CSO、manual logs 或 diagnostic clear；本輪未從 foundation branch 複製程式碼。
+- 僅修改 tests/math_test.c：加入獨立的 SilkTestBodyReflexReference oracle、non-tear recurrence step、native state comparison 與 bilateral pose-amount phase checks，並在 scene geometry owner test 中註冊。
+- 修改 docs/IMPLEMENT_DETAIL.md：新增 §6.7，說明 fixture input coverage、HTML source mapping 與驗收邊界；更新 §4.9 regression status。
+- 修改 docs/SILK_REF.md：新增 §14.36，定位 silk.html source lines、native owner 與 test fixture。
+- 修改 docs/IMPLEMENT_PLAN.md：更新 Stage 2／3A／3B／4／5 的 target evidence status，將舊的 d491／3,259,510／502-frame 摘要更正為 d7e／3,259,560／515-frame snapshot，新增 §38。
+- 更新本文件，並完整替換 docs/LAST_WORK_REPORT.md。沒有改寫人工 tests/compile.log／tests/debug.log。
 
-## 仍待完成的驗收
+## 本輪測試模型與遞迴影響檢查
 
-1. 目標 UCRT64 執行 `scripts/build.sh debug`，確認新 `silk_test_pointer_state_transitions`、既有 camera fixture 與 113-step solver fixture 全部 PASS。
-2. 執行 `scripts/build.sh release`，重新驗證 19 個 CSO、package／PE audit 及最新 production source 的 Release link。
-3. Windows 實機驗證 `SetCapture`／capture loss、`WM_SIZE`、focus loss、client coordinate conversion、LMB／RMB 同時序及 wheel gating；純狀態 regression 不替代這些測試。
-4. Stage 5 仍需 HTML numerical golden values／容差、完整 input replay、pose／strain／normal trajectory comparisons 及 hardware／driver／scene metadata。
-5. Stage 3A／4 仍需 D3D11 debug-layer resource-hazard audit、per-material pixel evidence、transparent overlap／no-tear acceptance 與 120D 樣本校準。Stage 6 仍缺 Release runtime timing、before／after A/B 與 end-to-end frame benchmark；不採納無量測支持的 optimization。
+- Test oracle 獨立於 src/body_pose.c，對照 silk.html tickReflex(dt) 的 loaded gate、onset、loadRate／excitation、critically-damped response、following、balance 及 zero snap；依 no-tear 專案覆寫排除 tear pulse target。
+- 固定 schedule 覆蓋 tension 恰等於 0.065、onset 跨越 0.055 s、上升與下降 load rate、不同 display dt、held active-side switching、release 時 stale nonzero tension、opposite-side re-grab、release settling。
+- 每個 display sample 比較 native／reference balance；階段邊界呼叫正式 silk_body_pose_apply，比對左右 collider pose_amount 與 oracle active／contralateral target。既有幾何 fixture 另負責 positions／normals／bounds／patch frame invariants。
+- 此測試不改 production owner／fixed-step schedule／solver arithmetic／render order；scene geometry 會在幾個 phase boundary 套用 pose，最後待 release 完全歸零後還原。沒有新增 test-only production hook。
+- 沒有修改 silk.html；HTML 只作為 oracle 的來源，且不包括其 tear-pulse 分支。沒有以 native 內部的 helper 作為 oracle 計算，避免測試與 production 同源而失去獨立性。
 
-## 環境限制與恢復點
+## 驗證狀態與環境限制
 
-目前執行環境有 GCC，但沒有 MSYS2 UCRT64／MinGW-w64 Windows toolchain、Windows SDK、D3D11 runtime 或 D3DCompile。因此只能做 portable helper harness、source review 與文件維護；不能在此執行原生 Debug／Release、shader compilation、PE audit 或 GPU runtime。恢復時先讀 `docs/WORK_PROMPT.txt`、本文件及 `docs/LAST_WORK_REPORT.md`；在目標 UCRT64 先跑 Debug，再跑 Release，之後繼續 HTML golden／Win32 input acceptance，不先擴大 optimization。
+- 已核對最新手動 target evidence：Debug **3,259,560 assertions PASS**、113-step serial／parallel trajectory match、jobs／wool tests PASS；Debug／Release 各 19 個 shader entrypoints 與 package／PE audit 通過；Debug runtime FL 11_1、515 frames、0 query errors。
+- 上述 log snapshot 不包含本輪新增的 reflex-reference fixture。此環境無 MSYS2 UCRT64／MinGW-w64 Windows toolchain、Windows SDK、D3D11 runtime 或 D3DCompile；本輪沒有執行目標 scripts/build.sh debug／release，也沒有新 log，因此不能宣稱新 fixture、最新 source 的原生 link、shader、PE 或 GPU runtime PASS。
+- 下一個目標機步驟：先執行 scripts/build.sh debug，確認 reflex fixture、既有 3,259,560 assertions 與 113-step trajectory；再執行 scripts/build.sh release，重新確認 19 個 CSO 與 package／PE audit；最後再補 HTML golden-state、Win32 message/capture replay 及逐材質 pixel acceptance。
 
+## 歷史紀錄
+
+以下章節保留前次 source snapshots 的工作歷史；其中較早的 target-log 數字與待辦只代表當時狀態。當前證據以本節及最新追加段落為準。
 ## 歷史紀錄
 
 
@@ -655,3 +657,10 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - 新增 silk_test_camera_input_trajectory，將 camera rotate／zoom／pan／MVP 的既有分開測試提升為一條 deterministic 操作序列。Zoom helper 用舊／新 view-plane anchor 比較；pan helper 由操作前 basis 和 zoom 後 orthographic height 獨立算出預期 focus；最後檢查 focus 經 row-vector orthographic MVP 落於 NDC 中心。多個 viewport width／height 用來覆蓋 resize 後 pixel scale／anchor 計算。
 - Test-only change；production camera／Win32 input owner／renderer／solver／HLSL／Makefile／logs 不變。新 fixture 尚未進入現存 manual compile.log，因此未宣稱 PASS。由於環境無 UCRT64／Windows SDK／D3D11 runtime，本輪未執行 build 或 native test。
 - 文件更新同步 IMPLEMENT_PLAN Stage 5／camera acceptance matrix、IMPLEMENT_DETAIL §6.5、LAST_WORK_REPORT。SILK_REF／silk.html 沒有語意修改需求：本輪是測試覆蓋，不是改寫 source behavior。
+
+## 40. 2026-12-20 HTML non-tear reflex reference trajectory regression
+
+- 新增 tests/math_test.c::silk_test_body_pose_reflex_reference，以 test-only independent oracle 對照 silk.html::tickReflex(dt) 的 non-tear recurrence。每一 display dt 比對 native／reference body balance；在 load／release／side-switch phase boundaries 對正式 pose apply 後的左右 collider pose amount 作比較。
+- 驗證時間條件包括 strict tension threshold、onset crossing、load rate／excitation、critically-damped response、contralateral following／balance、active side switching、release／re-grab 與 zero settling。No-tear scope 排除 tear pulse，但保留 intact load-induced pose。
+- 本輪只改 test 與文件；production C／Win32／renderer／shader／build scripts／logs 均未改。沒有從 foundation branch 複製 code。
+- 新 regression 尚未在目標 UCRT64 執行；目前 target log 不含此 fixture。完整 HTML golden values、Win32 capture／focus／resize replay、D3D11 debug-layer audit、逐材質 pixel evidence 與 hardware／driver metadata 仍是 Stage 5／3A 驗收項目。
