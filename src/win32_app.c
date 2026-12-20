@@ -271,6 +271,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 				if (!silk_renderer_pick_surface(
 						&app->scene,
 						&app->camera,
+						&app->body_transform,
 						(float)pointer_x,
 						(float)pointer_y,
 						(float)client_width,
@@ -404,9 +405,10 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 					}
 
 					app->stocking_interaction.pick = pick;
-					if (!silk_stocking_begin_drag(
+					if (!silk_stocking_begin_drag_with_transform(
 							&pick,
 							app->camera.forward,
+							&app->body_transform,
 							&app->stocking_interaction.drag))
 					{
 						silk_debug_report_failure(
@@ -492,7 +494,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 						(float)app->pointer_y,
 						(float)client_width,
 						(float)client_height,
-						app->body_orientation,
+						&app->body_transform,
 						&app->stocking_interaction.drag))
 				{
 					SILK_DEBUG_LOG("stocking drag target update rejected; previous target retained.\n");
