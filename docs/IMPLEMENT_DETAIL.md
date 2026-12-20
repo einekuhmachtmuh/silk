@@ -1618,3 +1618,29 @@ C SilkRendererSkinConstants 與 HLSL SilkSkinConstants 為 160 bytes：mvp[16]�
 - tests/math_test.c 新增固定 dt 的 held response、no-force release settle、tension decay、release 時忽略 stale target，以及負 dt／invalid held／NaN target／NaN tension 的 failure-atomicity checks。Test 已加入 make test 既有 math_test target；本輪未執行。
 - 此 source slice 只建立 pull-swing numerical state。Body rotation.z、body.position.x、world matrix、body quaternion／world-space picker conversion、renderer transforms、yarn-shadow light transform／dirty key 尚未接線；不能宣稱視覺 body swing 或完整 body transform 已完成。
 - 本環境沒有 MSYS2 UCRT64／MinGW-w64、Windows SDK／D3DCompiler／D3D11.1 runtime；沒有執行 Debug／Release build、make test、shader checker 或實機驗收。Stage 3A／3B／4 仍 incomplete。
+
+
+## 14.31 2026-12-20 disjoint-node skirt collision projection
+
+### Partition boundary and execution order
+
+`silk_skirt_simulation_step_internal` 仍保留 serial Verlet integration 與三輪 in-place PBD edge traversal。每輪的 edge constraints 完成後，才執行獨立的 node collision projection；新增 `silk_skirt_simulation_collide_range`，以既有 `silk_jobs_parallel_for` 將 node index 切成互不重疊的 half-open ranges（minimum grain 64）。
+
+每個 callback：
+- 讀取共享且在整段 collision phase 內不變的 collision hull，以及該 node 的 mobility／clearance／position；
+- 只修改自己負責的 `positions[node]`，不讀寫其他 node 的 position；
+- 不修改 contact hull、simulation flags 或 renderer resources。
+
+`parallel_for` 是 synchronous：所有 range callback 完成後才返回，因此下一輪 PBD edge traversal 不會與前一輪 collision projection 重疊。沒有 worker pool 或 queue submission fallback 時，沿用 caller-thread serial execution。Callback failure 會在 barrier 後回傳失敗，呼叫端維持原本 solver failure path。
+
+### Instrumentation and regression
+
+- Debug profile 新增 `skirt.fixed.collision_projection`，只計量每一輪 collision range；Release 的 debug macros 仍為 no-op。既有 `skirt.fixed_step` 與 `simulation.fixed_step_batch` scope 不變，巢狀指標不可相加。
+- `tests/math_test.c` 新增 serial-fallback／worker-pool equivalence fixture：同一份 initialized calm state 分別在 pool shutdown 與兩個 worker 的 pool 中執行相同 fixed step，逐 node exact 比較 current／previous position，並比對 awake、dirty、gust cycle 與 wind state；完成後重設兩份 simulation，並恢復測試主流程的 worker pool。
+- 這項比較檢查的是本輪 collision range 的確定性與 state equivalence，不表示測試已執行，也不單獨證明 frame-time 改善。
+
+### Recursive impact review and acceptance gate
+
+此切片只把原有每輪 collision node loop 換成 synchronous disjoint ranges；碰撞函式與參數、三輪次序、edge traversal、Verlet integration、calm-pose settle、contact deposit、render flush、shared-vertex normals、seam／edge-shadow reductions、CPU/GPU ownership與 D3D11 immediate-context thread 均不變。Range callback 不分配記憶體、不持有長生命週期 owner，也不增加 cleanup route。
+
+目前 `tests/compile.log` 與 `tests/debug.log` 是本輪修改前的人工基線；它們不能證明此 source 或新增 regression 已通過。此環境不能執行目標 MSYS2 UCRT64／Windows D3D11.1 build／run，因此這是 source-level optimization，尚未獲得性能 PASS。下一個目標平台驗收必須重跑 `scripts/build.sh debug`、`scripts/build.sh release`、`make test`，並以相同姿勢／drag trajectory 比較 Debug collision scope、Release CPU frame time、skirt flush、render upload、掉幀及畫面；不得只憑 worker count 宣稱更快。
