@@ -492,7 +492,7 @@ x 必須先 clamp 到 profile domain；不 extrapolate。h_i≤0、非 finite la
 - `WM_MOUSEMOVE` 不會再執行任何區域判定或 picker：`STOCKING_DRAG` 只更新同一 patch 的 bounded drag target；`CAMERA_ORBIT` 只更新 camera；`CONSUMED` 完全忽略移動。owner 在該次 press 期間不可改變，即使游標跨越絲襪、裙子或背景。第二次左鍵按下與右鍵 pan 起始在左鍵 owner 尚未解除時均被拒絕；wheel zoom 也在 consumed／active left owner 期間被 gate。`WM_LBUTTONUP` 僅結束 left owner；`WM_RBUTTONUP` 僅結束 right PAN。left owner 為 NONE 時，額外的 left-up 必須是 no-op，不能釋放 right PAN 的 capture。`WM_CAPTURECHANGED`、`WM_CANCELMODE`、`WM_KILLFOCUS`、`WM_ACTIVATEAPP(FALSE)`、close／destroy 與 main shutdown 會透過共同 cleanup，明確執行 left-up 與 right-up 兩條 owner-specific release transition，再統一釋放共用 capture。Stocking owner 在此轉移中結束 held drag 並保留 patch 進入 solver settling。Windows capture 使 mouse-up 即使發生在 client area 外仍路由回 capture window；詳見 Microsoft `SetCapture`／`WM_LBUTTONUP` 文件。
 - Stocking drag 的 button-up 會將 drag held 設為 false，但保留 patch 進入 release settling；CPU solver park 後才由 main loop 清除 app interaction。Settling 中若 nearest hit 為 STOCKING，Win32 會以同一次 press 捕獲的 hit 先 park released patch，再經 captured-hit builder 建立新 patch；若命中 BACKGROUND／OTHER，則允許 orbit 且不 park 舊 patch；SKIRT／INVALID 仍保持 `CONSUMED`。這個 re-grab 路徑不會同時持有兩個 patch，亦不會穿透 nearest surface。
 - hosiery picker 讀取 dynamic current positions／normals，與 stocking diagnostic VB 共用 CPU owner；skirt outer／hem-facing picker 亦讀取 simulation-owned current render meshes，與 renderer dynamic VBs 共用 positions／normals／indices／UV。Waistband、body、briefs 與 saddle 仍是 immutable rest geometry。日後若加入其他可見變形，hit-test owner 必須同步 draw data／transform，保持 triangle／UV／normal owner 對應。
-- repository 中人工 tests/compile.log 的 Debug／Release 各 2,973,559 assertions PASS，並記錄 rows 30–36 共 35,719 samples、35,719 hits、0 misses、min clearance 0.00567703593、max penetration 0 與 max hull underestimate 0；本輪新加的 skirt flush regression 尚未進入該 log。
+- Earlier tests/compile.log snapshot 曾記錄 Debug／Release 各 2,973,559 assertions PASS，以及 rows 30–36 共 35,719 samples、35,719 hits、0 misses、min clearance 0.00567703593、max penetration 0 與 max hull underestimate 0。這是舊 baseline，已由 WORK_STATUS §29 所列較新的 3,258,511-assertion snapshot 取代；兩者均早於 body-transform integration／本次 include 修正，不得視為目前 source PASS。
 
 正式場景的 11 個 hit-test scene slots 仍以 ray distance 選出唯一 nearest surface，不得穿透前景去選後方絲襪。Nearest STOCKING 才能建立 hosiery patch；nearest skirt／waistband／hem-facing 分類為 `SKIRT`，目前消耗左鍵等待 release；nearest torso／leg skin／saddle／briefs 等其他場景 surface 分類為 `OTHER`，依本輪控制要求視為絲襪／裙子區域之外而啟動 camera orbit；`NONE/NONE` 的空白背景亦啟動 orbit。`OTHER` 的 orbit 是明確的 input mapping，不代表 picker 將該 surface 誤認為背景，也不代表對該 mesh 執行穿透 picking。裙子 hit 不得映射到 stocking solver；待裙子拖拉功能實作時，需新增獨立 state、drag data、solver handoff 與 release lifecycle。
 
@@ -908,7 +908,7 @@ repository 目前保存的人工 tests/compile.log 記錄 UCRT64 Debug／Release
 
 ### 7.8 `silk_renderer_destroy`
 
-先終止 GPU query profiler、ClearState/unbind resources，再釋放 SRV/UAV、buffers、shaders、states、textures、RTV/DSV、swap chain、context、device。每個 COM release 設 pointer null 或透過統一 safe-release helper；可重入而不 double release。
+ClearState／unbind resources，再按 COM ownership 釋放 SRV/UAV、buffers、shaders、states、textures、RTV/DSV、swap chain、context、device。當前 source 尚無 GPU timestamp/disjoint query profiler；未來若加入 query owners，shutdown 必須先停止 query collection／recycling，再釋放其 COM resources。每個 COM release 設 pointer null 或透過統一 safe-release helper；可重入而不 double release。
 
 ### 7.9 `silk_renderer_update_yarn_shadow`
 
