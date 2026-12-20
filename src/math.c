@@ -1,7 +1,9 @@
 #include "silk_math.h"
 
+#include <float.h>
 #include <math.h>
 #include <stddef.h>
+#include <string.h>
 
 int silk_math_is_finite_float(float value)
 {
