@@ -1,6 +1,7 @@
 cbuffer SilkRendererDebugConstants : register(b0)
 {
 	row_major float4x4 mvp;
+	row_major float4x4 body_rotation;
 	float4 tint;
 };
 
@@ -21,7 +22,7 @@ SilkDebugVertexShaderOutput solid_vs_main(SilkDebugVertexShaderInput input)
 {
 	SilkDebugVertexShaderOutput output;
 	output.position = mul(float4(input.position, 1.0f), mvp);
-	output.normal = input.normal;
+	output.normal = mul(float4(input.normal, 0.0f), body_rotation).xyz;
 	output.tint = tint;
 	return output;
 }
