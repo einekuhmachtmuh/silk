@@ -770,6 +770,25 @@ The test checks quaternion normalization and basis orthogonality／handedness af
 
 This is a camera-math trajectory, not a Win32 message／capture-state replay. It does not test WM_SIZE, pointer ownership, capture loss, hit-region classification, or actual client-coordinate conversion; those remain target-runtime acceptance. It also does not claim HTML camera equivalence: the project intentionally overrides HTML's pitch clamp／right-button orbit, and native zoom uses the camera-facing view plane rather than HTML's scene-hit-first anchor.
 
+### 6.6 Deterministic pointer-owner transition regression
+
+`src/pointer_state.h` extracts the pointer ownership state machine into a Win32-independent, header-only C module. The same transition functions are called by `src/win32_app.c` and by `silk_test_pointer_state_transitions` in `tests/math_test.c`; this avoids maintaining a separate test-only model of the interaction rules.
+
+The shared state includes:
+- Left-button owner: NONE, CONSUMED, STOCKING_DRAG, CAMERA_ORBIT.
+- Camera gesture: NONE, ROTATE, PAN.
+- Mouse-move dispatch: NONE, CONSUMED, STOCKING_DRAG, CAMERA_GESTURE.
+
+The transition contract is:
+1. A new left or right gesture is accepted only when both owners are NONE and the existing stocking interaction does not block camera input. Left-down first becomes CONSUMED; only successful background/other-region classification promotes it to CAMERA_ORBIT/ROTATE, and only a successfully initialized hosiery drag promotes it to STOCKING_DRAG.
+2. CONSUMED remains latched until left-up/cancel; mouse movement cannot reclassify a hit. STOCKING_DRAG dispatches only while the native drag remains held. Camera movement dispatches only for an active camera gesture.
+3. Right-down starts PAN only when no left owner or other camera gesture exists. A left-up with no left owner is a no-op and therefore cannot terminate right PAN. Right-up only ends PAN; it does not cancel a left-owned orbit.
+4. Camera-orbit completion clears both the orbit owner and camera gesture. Focus/capture/cancel cleanup explicitly resets both state fields. Stocking solver release/settling remains owned by the existing Win32 interaction cleanup, not by the pure state helper.
+
+The Win32 layer still owns `SetCapture`/`ReleaseCapture`, cursor changes, focus, `WM_CAPTURECHANGED`/`WM_KILLFOCUS`/`WM_CANCELMODE`, client-coordinate extraction, `ScreenToClient`, viewport/resize checks, picker calls, drag patch construction and camera math. The helper does not simulate or claim to validate those OS APIs or messages. It also does not change HTML/native camera mapping: native left-drag orbit and right-button pan remain the project override.
+
+The regression covers null state pointers, blocked/new gesture gates, CONSUMED latching, orbit promotion and end, stocking-drag promotion and held/not-held move dispatch, PAN start/end, unmatched left-up during PAN, right-up during orbit, and unconditional cancellation. It is a deterministic state-transition regression, not a Win32 message/capture replay. Actual capture acquisition/loss, WM_SIZE, coordinate conversion and end-to-end pointer replay remain target-runtime acceptance items.
+
 ## 7. Resources、HLSL 與 renderer
 
 ### 7.1 `silk_resources_load_texture`
