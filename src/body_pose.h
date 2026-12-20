@@ -3,6 +3,7 @@
 
 #include "scene.h"
 #include "stocking.h"
+#include "silk_types.h"
 
 typedef struct SilkBodyPose
 {
@@ -46,6 +47,16 @@ int silk_body_pose_apply(
 	SilkStockingRisePatch *rise_patch,
 	int *geometry_changed);
 void silk_body_pose_destroy(SilkBodyPose *pose);
+
+/*
+ * Evaluate the source animate() body-group transform for the default
+ * non-reduced-motion path. Output is unchanged on invalid input.
+ */
+int silk_body_pose_evaluate_body_transform(
+	double swing_offset_x,
+	double reflex_balance,
+	double elapsed_animation_seconds,
+	SilkBodyTransform *transform);
 
 /*
  * Advance the source pull-swing oscillator once per fixed physics substep.
