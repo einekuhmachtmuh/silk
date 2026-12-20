@@ -11,8 +11,8 @@ int main(void)
 	size_t pixel_index;
 	size_t raised_pixels = 0u;
 	size_t coloured_pixels = 0u;
-	uint8_t minimum_height = 255u;
-	uint8_t maximum_height = 0u;
+	uint8_t minimum_green = 255u;
+	uint8_t maximum_green = 0u;
 
 	if (first == NULL || second == NULL)
 	{
@@ -35,7 +35,7 @@ int main(void)
 		++pixel_index)
 	{
 		const size_t offset = pixel_index * 4u;
-		const uint8_t height = first[offset + 1u];
+		const uint8_t green = first[offset + 1u];
 
 		if (first[offset + 3u] != 255u)
 		{
@@ -60,7 +60,7 @@ int main(void)
 	{
 		fprintf(stderr,
 			"wool texture channels are outside the expected ranges "
-			"(raised=%zu, coloured=%zu, height=[%u,%u])\n",
+			"(raised=%zu, coloured=%zu, green=[%u,%u])\n",
 			raised_pixels, coloured_pixels,
 			(unsigned int)minimum_height, (unsigned int)maximum_height);
 		free(second);
@@ -70,7 +70,7 @@ int main(void)
 
 	printf(
 		"wool_test: deterministic 512x512 RGBA8 tile, %zu raised-fibre pixels, "
-		"pile-height range [%u,%u]\n",
+		"green-channel range [%u,%u]\n",
 		raised_pixels, (unsigned int)minimum_height, (unsigned int)maximum_height);
 
 	free(second);
