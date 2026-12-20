@@ -34,6 +34,11 @@ int silk_stocking_begin_drag(
 	const SilkRendererPick *pick,
 	SilkVec3 camera_forward,
 	SilkStockingDrag *result);
+int silk_stocking_begin_drag_with_transform(
+	const SilkRendererPick *pick,
+	SilkVec3 camera_forward,
+	const SilkBodyTransform *body_transform,
+	SilkStockingDrag *result);
 
 int silk_stocking_update_drag_target(
 	const SilkCamera *camera,
@@ -41,7 +46,7 @@ int silk_stocking_update_drag_target(
 	float pointer_y_pixels,
 	float viewport_width_pixels,
 	float viewport_height_pixels,
-	SilkQuaternion body_orientation,
+	const SilkBodyTransform *body_transform,
 	SilkStockingDrag *drag);
 
 typedef struct SilkStockingPatchNode
