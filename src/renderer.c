@@ -37,6 +37,15 @@ typedef struct SilkRendererSkirtConstants
 	float fill_light_direction[4];
 } SilkRendererSkirtConstants;
 
+typedef struct SilkRendererBriefsConstants
+{
+	float mvp[16];
+	float body_rotation[16];
+	float view_direction[4];
+	float key_light_direction[4];
+	float fill_light_direction[4];
+} SilkRendererBriefsConstants;
+
 typedef struct SilkRendererUvVertex
 {
 	float uv[2];
@@ -80,6 +89,11 @@ _Static_assert(offsetof(SilkRendererSkirtConstants, view_direction) == 16u * siz
 _Static_assert(offsetof(SilkRendererSkirtConstants, key_light_direction) == 20u * sizeof(float), "Skirt key light must match HLSL cbuffer packing.");
 _Static_assert(offsetof(SilkRendererSkirtConstants, fill_light_direction) == 24u * sizeof(float), "Skirt fill light must match HLSL cbuffer packing.");
 _Static_assert(sizeof(SilkRendererSkirtConstants) == 28u * sizeof(float), "Skirt material constants must be 112 bytes.");
+_Static_assert(offsetof(SilkRendererBriefsConstants, body_rotation) == 16u * sizeof(float), "Briefs body rotation must match HLSL cbuffer packing.");
+_Static_assert(offsetof(SilkRendererBriefsConstants, view_direction) == 32u * sizeof(float), "Briefs view direction must match HLSL cbuffer packing.");
+_Static_assert(offsetof(SilkRendererBriefsConstants, key_light_direction) == 36u * sizeof(float), "Briefs key light must match HLSL cbuffer packing.");
+_Static_assert(offsetof(SilkRendererBriefsConstants, fill_light_direction) == 40u * sizeof(float), "Briefs fill light must match HLSL cbuffer packing.");
+_Static_assert(sizeof(SilkRendererBriefsConstants) == 44u * sizeof(float), "Briefs material constants must be 176 bytes.");
 _Static_assert(sizeof(SilkRendererHosieryVertex) == 9u * sizeof(float), "Hosiery attribute stride must match UV/rest-wale/rest-position/stretch.");
 _Static_assert(sizeof(SilkRendererUvVertex) == 2u * sizeof(float), "UV vertex stream must match TEXCOORD0 float2.");
 _Static_assert(offsetof(SilkRendererSkinConstants, yarn_light_matrix) == 16u * sizeof(float), "Skin light matrix must match HLSL packing.");
@@ -1447,6 +1461,7 @@ static int silk_renderer_create_briefs_pipeline(SilkRenderer *renderer)
 	SIZE_T vertex_shader_size = 0u;
 	SIZE_T pixel_shader_size = 0u;
 	D3D11_INPUT_ELEMENT_DESC input_elements[3];
+	D3D11_BUFFER_DESC buffer_description;
 	HRESULT hresult;
 	int success = 0;
 
@@ -1510,6 +1525,19 @@ static int silk_renderer_create_briefs_pipeline(SilkRenderer *renderer)
 	if (FAILED(hresult))
 	{
 		silk_renderer_report_failure(renderer, "CreatePixelShader(modal briefs)", hresult);
+		goto cleanup;
+	}
+
+	ZeroMemory(&buffer_description, sizeof(buffer_description));
+	buffer_description.ByteWidth = (UINT)sizeof(SilkRendererBriefsConstants);
+	buffer_description.Usage = D3D11_USAGE_DYNAMIC;
+	buffer_description.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+	buffer_description.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+	hresult = ID3D11Device1_CreateBuffer(
+		renderer->device, &buffer_description, NULL, &renderer->briefs_constants);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateBuffer(modal briefs constants)", hresult);
 		goto cleanup;
 	}
 
@@ -3267,7 +3295,7 @@ static int silk_renderer_draw_uv_mesh(
 
 static int silk_renderer_draw_briefs_materials(
 	SilkRenderer *renderer,
-	const SilkRendererSkirtConstants *constants)
+	const SilkRendererBriefsConstants *constants)
 {
 	ID3D11Buffer *constant_buffers[1];
 	ID3D11ShaderResourceView *resources[1];
@@ -3282,7 +3310,7 @@ static int silk_renderer_draw_briefs_materials(
 		renderer->briefs_vertex_shader == NULL ||
 		renderer->briefs_pixel_shader == NULL ||
 		renderer->briefs_input_layout == NULL ||
-		renderer->skirt_constants == NULL ||
+		renderer->briefs_constants == NULL ||
 		renderer->edge_shadow_srv == NULL ||
 		renderer->edge_shadow_sampler == NULL ||
 		renderer->solid_rasterizer_state == NULL ||
@@ -3296,7 +3324,7 @@ static int silk_renderer_draw_briefs_materials(
 	ZeroMemory(&mapped, sizeof(mapped));
 	hresult = ID3D11DeviceContext1_Map(
 		renderer->context,
-		(ID3D11Resource *)renderer->skirt_constants,
+		(ID3D11Resource *)renderer->briefs_constants,
 		0u, D3D11_MAP_WRITE_DISCARD, 0u, &mapped);
 	if (FAILED(hresult))
 	{
@@ -3306,15 +3334,15 @@ static int silk_renderer_draw_briefs_materials(
 	if (mapped.pData == NULL)
 	{
 		ID3D11DeviceContext1_Unmap(
-			renderer->context, (ID3D11Resource *)renderer->skirt_constants, 0u);
+			renderer->context, (ID3D11Resource *)renderer->briefs_constants, 0u);
 		silk_debug_report_failure("Map(modal briefs material constants) returned null", E_FAIL, ERROR_SUCCESS);
 		return 0;
 	}
 	memcpy(mapped.pData, constants, sizeof(*constants));
 	ID3D11DeviceContext1_Unmap(
-		renderer->context, (ID3D11Resource *)renderer->skirt_constants, 0u);
+		renderer->context, (ID3D11Resource *)renderer->briefs_constants, 0u);
 
-	constant_buffers[0] = renderer->skirt_constants;
+	constant_buffers[0] = renderer->briefs_constants;
 	resources[0] = renderer->edge_shadow_srv;
 	samplers[0] = renderer->edge_shadow_sampler;
 
@@ -3481,7 +3509,7 @@ int silk_renderer_draw_frame(
 	SilkRendererDebugConstants constants;
 	SilkRendererHosieryConstants hosiery_constants;
 	SilkRendererSkirtConstants skirt_constants;
-	SilkRendererSkirtConstants briefs_constants;
+	SilkRendererBriefsConstants briefs_constants;
 	UINT mesh_index;
 	HRESULT hresult;
 #ifdef SILK_DEBUG
@@ -3497,7 +3525,7 @@ int silk_renderer_draw_frame(
 		renderer->skirt_vertex_shader == NULL || renderer->skirt_pile_vertex_shader == NULL ||
 		renderer->skirt_pixel_shader == NULL || renderer->skirt_hem_pixel_shader == NULL ||
 		renderer->briefs_vertex_shader == NULL || renderer->briefs_pixel_shader == NULL ||
-		renderer->briefs_input_layout == NULL ||
+		renderer->briefs_input_layout == NULL || renderer->briefs_constants == NULL ||
 		renderer->skirt_waistband_pixel_shader == NULL || renderer->skirt_pile_pixel_shader == NULL ||
 		renderer->skirt_input_layout == NULL || renderer->skirt_constants == NULL ||
 		renderer->wool_texture == NULL || renderer->wool_srv == NULL || renderer->wool_sampler == NULL ||
@@ -3629,33 +3657,18 @@ int silk_renderer_draw_frame(
 	ZeroMemory(&briefs_constants, sizeof(briefs_constants));
 	memcpy(briefs_constants.mvp, constants.mvp, sizeof(briefs_constants.mvp));
 	memcpy(
-		briefs_constants.view_direction,
-		skirt_constants.view_direction,
-		sizeof(briefs_constants.view_direction));
-	{
-		SilkVec3 local_direction;
-		if (!silk_math_body_transform_vector_to_local(
-				body_transform, (SilkVec3){-0.81f, 0.70f, 0.65f}, &local_direction))
-		{
-			SILK_RENDERER_GPU_FRAME_ABORT();
-			return 0;
-		}
-		briefs_constants.key_light_direction[0] = local_direction.x;
-		briefs_constants.key_light_direction[1] = local_direction.y;
-		briefs_constants.key_light_direction[2] = local_direction.z;
-	}
-	{
-		SilkVec3 local_direction;
-		if (!silk_math_body_transform_vector_to_local(
-				body_transform, (SilkVec3){0.67f, 0.58f, -0.84f}, &local_direction))
-		{
-			SILK_RENDERER_GPU_FRAME_ABORT();
-			return 0;
-		}
-		briefs_constants.fill_light_direction[0] = local_direction.x;
-		briefs_constants.fill_light_direction[1] = local_direction.y;
-		briefs_constants.fill_light_direction[2] = local_direction.z;
-	}
+		briefs_constants.body_rotation,
+		body_rotation,
+		sizeof(briefs_constants.body_rotation));
+	briefs_constants.view_direction[0] = -camera->forward.x;
+	briefs_constants.view_direction[1] = -camera->forward.y;
+	briefs_constants.view_direction[2] = -camera->forward.z;
+	briefs_constants.key_light_direction[0] = -0.81f;
+	briefs_constants.key_light_direction[1] = 0.70f;
+	briefs_constants.key_light_direction[2] = 0.65f;
+	briefs_constants.fill_light_direction[0] = 0.67f;
+	briefs_constants.fill_light_direction[1] = 0.58f;
+	briefs_constants.fill_light_direction[2] = -0.84f;
 	briefs_constants.view_direction[3] = 0.0f;
 	briefs_constants.key_light_direction[3] = 0.0f;
 	briefs_constants.fill_light_direction[3] = 0.0f;
@@ -3876,6 +3889,8 @@ void silk_renderer_destroy(SilkRenderer *renderer)
 		ID3D11InputLayout_Release(renderer->briefs_input_layout);
 	if (renderer->briefs_pixel_shader != NULL)
 		ID3D11PixelShader_Release(renderer->briefs_pixel_shader);
+	if (renderer->briefs_constants != NULL)
+		ID3D11Buffer_Release(renderer->briefs_constants);
 	if (renderer->briefs_vertex_shader != NULL)
 		ID3D11VertexShader_Release(renderer->briefs_vertex_shader);
 	if (renderer->skirt_pile_depth_state != NULL)
