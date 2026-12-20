@@ -167,6 +167,3 @@ PE imports for build/silk_native.exe:
 No MSYS2/MinGW runtime DLL imports detected.
 Application has no D3DCompiler runtime dependency.
 Build-time shader_checker is not packaged.
-
-David@DESKTOP-AOHQ633 UCRT64 /e/coding/D3D/silk
-$ 
