@@ -26,7 +26,7 @@
 修改 `shaders/skin.hlsl`：
 
 - 新增 `torso_skin_vs_main`（`vs_5_0`）、`pelvic_skin_ps_main` 與 `abdomen_skin_ps_main`（`ps_5_0`）。
-- 抽出共用 `silk_skin_sample_surface`，按 HTML skin sampling 保留 dermis fine／broad coordinates、blood／pigment／follicle、albedo、grain、ridge slope、TBN 與 roughness。
+- 抽出共用 `silk_skin_sample_surface`，按 HTML skin sampling 保留 dermis fine／broad coordinates、blood／pigment／follicle、albedo、grain、ridge slope、TBN 與 roughness；ridge 使用 HLSL integer texel-offset overload，對應 GLSL `textureOffset` 的 selected-mip 語意。
 - Yoke／pelvic saddle 使用同一 pelvic skin material；yoke 上緣按 local y 與 UV.x 混合 waist sample。Abdomen 保留 navel hollow／inner fold、warmth／golden、navelY=4.187、heightAboveBand waistband concealment 與 hem-light under-cloth mix。
 - 遞迴比對後，torso VS 已將 normal 先透過 body_rotation 轉到 world space，再由 PS 建立 tangent frame；local position／UV／height 仍保留 source-local 語意。既有 leg skin entrypoints 未改。
 
@@ -35,7 +35,7 @@
 修改 `src/renderer.h`／`src/renderer.c`：
 
 - 新增 `SilkRendererTorsoVertex` 12-byte stream（UV float2 + height float），以 C static assertions 固定 stride／offset。POSITION／NORMAL 仍沿用既有 slot 0；TEXCOORD0／TEXCOORD1 位於 slot 1。
-- Yoke／pelvic saddle 的 height input 設 0；abdomen 從 `scene->torso.height_above_band` 逐 vertex upload，檢查 array count 與 UV／height finite。
+- Yoke／pelvic saddle 的 height input 設 0；abdomen 從 `scene->torso.height_above_band` 逐 vertex upload，renderer 邊界強制 pointer 非 null 且 count exact-match，並檢查 UV／height finite。
 - 新增 torso VS、pelvic／abdomen PS、input layout；沿用既有 224-byte `SilkRendererSkinConstants`，未更改 leg skin cbuffer ABI。
 - Draw order：leg skin → yoke → pelvic saddle → briefs → skirt outer／hem-facing／waistband／outer pile → abdomen → HOSIERY。Slots 0／1／4 自 solid diagnostic loop 排除。
 - Torso pass 綁定 dermis／grain／edge resources t0–t3，draw 後解除 SRV；不接入 per-leg yarn-shadow t4／t5。新 shader、input layout 與 torso vertex buffers 均納入 partial-init／normal-shutdown cleanup。
@@ -75,9 +75,9 @@
 
 本輪 source commits：
 
-- `shaders/skin.hlsl`：`b32d12c01858be6fd3604deea3718f5145b9c8a9`；world-space tangent-frame correction：`6cd3f081d9dadbd7e8cf911ca8279b0a4c7a6c4d`。
+- `shaders/skin.hlsl`：`b32d12c01858be6fd3604deea3718f5145b9c8a9`；world-space tangent-frame correction：`6cd3f081d9dadbd7e8cf911ca8279b0a4c7a6c4d`；GLSL integer texel-offset sampling correction：`161177364bdf58155f9c9d09a334323dddaaa5cd`。
 - `src/renderer.h`：`28aec7eb1dcac8867bb21aa0f94aa881b1ea3ec1`。
-- `src/renderer.c`：`f11df44306ed864befdcb25f15278d9ed1e5725e`、`ddab102cbef8e34cf55bbad51509a99625c4f6e7`、`72a2c7c94056f8875991b762bf775ba83b5bc802`、`f15b33e55f4e4f6d6accd917517649c8ba06b9d1`。
+- `src/renderer.c`：`f11df44306ed864befdcb25f15278d9ed1e5725e`、`ddab102cbef8e34cf55bbad51509a99625c4f6e7`、`72a2c7c94056f8875991b762bf775ba83b5bc802`、`f15b33e55f4e4f6d6accd917517649c8ba06b9d1`、abdomen HBA non-null／count guard：`1592279d1d93e6d33ccbc01762f1ad0eea33ad74`。
 - `Makefile`：`f08e91eb0ec74dd4f8ee130f3b98f99d2f779312`。
 
 Documentation commits：
