@@ -102,6 +102,7 @@ typedef struct SilkRenderer
 	ID3D11VertexShader *briefs_vertex_shader;
 	ID3D11PixelShader *briefs_pixel_shader;
 	ID3D11InputLayout *briefs_input_layout;
+	ID3D11Buffer *briefs_constants;
 	ID3D11VertexShader *skin_vertex_shader;
 	ID3D11PixelShader *skin_pixel_shader;
 	ID3D11InputLayout *skin_input_layout;
