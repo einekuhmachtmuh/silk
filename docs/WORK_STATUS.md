@@ -2,13 +2,13 @@
 
 更新日期：2026-12-20
 工作分支：native-d3d11-dev
-最新補記：§35 已新增 torso yoke／abdomen／pelvic saddle skin source integration；§34 是此前的 modalBriefs slice，已被 §35 更新目前 renderer 狀態。§33 skirt wool／pile、§34 modalBriefs、§35 torso 的 source 均晚於 tests/compile.log／tests/debug.log baseline；目前 logs 僅有 16 個 shader entries，不含本輪新增 torso 三個 CSOs。
+最新補記：§36 已根據目前 HEAD 的人工 logs 更新 target verification：Debug／Release builds、19 個 SM5.0 outputs、regression targets 與 package／PE audit 均有紀錄；Debug FL 11_1 runtime 957 frames，且使用者回報最新 Debug／Release 畫面功能正常。§35 保留為 torso source integration 當時的歷史狀態，後續證據以 §36 為準。
 
-本檔前段與各追加段落保留歷史紀錄；left-button re-grab、reflex／bilateral leg-pose、HOSIERY shader／transparent pass、body transform、GPU profiler 與 skirt wool／pile 的先前紀錄見 §21–§33；modalBriefs source 狀態見 §34；目前 torso material 與驗收狀態以 §35 為準。
+本檔前段與各追加段落保留歷史紀錄；left-button re-grab、reflex／bilateral leg-pose、HOSIERY shader／transparent pass、body transform、GPU profiler、skirt wool／pile、modalBriefs 與 torso source integration 見 §21–§35；最新 target build／runtime／profiling evidence 見 §36。
 
-## 使用者最近一次實機回報（torso material source 修改前）
+## 最新使用者實機回報與人工測試 logs
 
-- 使用者最新確認 Debug／Release 的畫面功能均正常。這是本輪 torso shader／renderer 修改之前的實機狀態；新增 torso materials 尚未因此獲得視覺驗收。
+- 使用者確認最新 Debug／Release 的所有畫面功能均正常。最新 `tests/compile.log` 與 `tests/debug.log` 已涵蓋目前整合 source 的 build／shader／package 與 Debug FL 11_1 runtime smoke；細節與不能推論的範圍見 §36。
 
 ## 本輪已提交的 source 變更
 
@@ -580,7 +580,7 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - 舊 tests logs 不涵蓋本節 changes，使用者的正常畫面回報亦是本節 changes 前的狀態。當前狀態僅為 source integration + static checks，不是 Debug／Release build PASS 或視覺 PASS。
 - 本節是 §34 modalBriefs slice 當時的驗收紀錄；其兩個 briefs CSOs 已納入目前 16-entry compile.log，但本輪 §35 的三個 torso CSOs 不在該 log。最新驗收 gate 以 §35 為準：目標機須 build／test 19 個 shader outputs 並進行 D3D11.1 torso visual checks。
 
-## 35. 2026-12-20 torso yoke／abdomen／pelvic saddle skin material source integration
+## 35. 2026-12-20 torso yoke／abdomen／pelvic saddle skin material source integration（當時 source-only 狀態；由 §36 最新 logs 更新）
 
 ### 使用者基線與人工 logs
 
@@ -609,3 +609,28 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - 本環境沒有 MSYS2 UCRT64／MinGW-w64、Windows SDK／D3D11 runtime、D3DCompile shader checker 或 GPU；目前只有通用 clang，且未有本地 repository checkout。故未執行本節後的 Debug／Release build、`make test`、19 個 SM5.0 entries、package／PE audit、D3D11.1 runtime、Debug layer 或視覺驗收。
 - 舊 compile.log 僅列出 16 個 shaders；舊 debug.log 及使用者的正常畫面回報皆早於本節變更。不得以它們聲稱新增 torso materials 已 PASS。Logs 保持原樣。
 - 下一 gate：目標 UCRT64 pull 最新 branch 後執行 Debug／Release build、`make test`、完整 19 個 SM5.0 outputs 與 package／PE audit；再以 D3D11.1 實機檢查 yoke／saddle seam、abdomen navel、waistband concealment、body Z rotation 下 world-space tangent／lighting，並重測 briefs／skirt／hosiery、camera／picker／drag。Stage 3A／correctness freeze 仍未完成。
+
+
+## 36. 2026-12-20 latest integrated build／runtime／profiling status
+
+### Latest branch and logs
+- Current branch HEAD at the time of this report: `4db86e474263f5e25485b8540e4d0bd061434ba3` (`test log`). This commit updates the manually maintained test logs; it does not itself modify C／HLSL source.
+- `tests/compile.log` records `scripts/build.sh debug` and `scripts/build.sh release`. Both configurations record math/profile/geometry/skirt tests at 3,258,546 assertions; jobs regression passes parallel range／serial fallback／failure-barrier checks; wool_test prints deterministic 512×512 RGBA8 output with 26,165 raised-fibre pixels and green-channel range [72,229].
+- 19 SM5.0 shader entrypoints are compiled under each configuration (38 compilation records total): solid (2), hosiery (2), hosiery shadow (2), skin (2), torso/pelvic/abdomen skin (3), skirt/hem/waistband/pile (6), briefs (2). Both configuration sections include package／PE audit: no MSYS2／MinGW runtime DLL imports in the application, no D3DCompiler runtime dependency in the application, and the build-time shader_checker is not packaged.
+- The log shows the regression targets invoked from the build scripts; it does not show a separate `make test` command. Do not report a separately invoked `make test`.
+
+### Latest Debug runtime and user visual report
+- `tests/debug.log` records D3D11 Feature Level 11_1; three background workers plus caller; initialization of the Debug-only 8-slot GPU timestamp profiler; loading/creation of the skin photo／dermis／grain pipeline, torso yoke／pelvic saddle／abdomen pipelines, modalBriefs knit pipeline, skirt wool／pile passes, HOSIERY transparent pipeline, and two 1024×1024 hosiery yarn-shadow targets; upload of 11 CPU meshes with torso UV／height streams.
+- Interaction events include ordinary left/right stocking patches, rise patches, release/settling, captured-hit re-grab, background orbit ownership and consumed skirt-region input. Shutdown completed renderer cleanup and CPU scene cleanup, with one summary: 957 frames, 13 CPU metrics, 2 GPU metrics, 4 dropped queries, 0 query errors.
+- User explicitly reports all visual functions in the latest Debug／Release builds are normal. No new original PNGs were attached; this is recorded as a user-reported visual smoke test, not as pixel-diff or per-material visual-equivalence evidence.
+
+### Profiling and interpretation
+- CPU QPC averages in this Debug trace: `skirt.fixed.collision_projection` 0.4139 ms; `simulation.fixed_step_batch` 40.5640 ms; `skirt.render_flush` 20.0490 ms; `skirt.render_upload` 1.3988 ms; `skirt.fixed_step` 6.5411 ms; `stocking.fixed_step` 3.9243 ms; `stocking.derived_data` 9.8353 ms; `stocking.render_upload` 2.4008 ms.
+- GPU timestamp averages: `renderer.scene_draw_gpu` n=953／26.2997 ms; `renderer.yarn_shadow_gpu` n=469／0.7791 ms. Scene draw includes backbuffer clear and scene material draws, excludes yarn-shadow caster and Present; yarn-shadow records only actual dirty caster redraws. Neither is complete frame time／FPS. CPU scopes are nested and must not be added together or to GPU scopes.
+- Only one Debug trace is available here; there is no Release runtime timing, same-trajectory pre/post A/B, per-material GPU breakdown, or clean frame-time benchmark. Collision projection is much smaller than skirt flush／stocking derived-data in this trace, but this does not prove a speedup or authorize more parallelism. Scene-draw time aggregates multiple passes and does not identify a specific shader bottleneck.
+
+### Updated acceptance boundary
+- The previous §35 statements that the available logs contained only 16 shader entries and pre-dated torso／briefs／skirt materials are historical and superseded by this section. The current logs provide build／test／shader／package evidence for the integrated 19-entrypoint source and a Debug D3D11.1 runtime smoke. The user's latest visual report applies to the latest Debug／Release app.
+- Stage 3A／3B／4 are not automatically marked complete: D3D11 debug-layer resource-hazard audit, fixed interaction trajectories with stepwise CPU state／contact／strain／normal comparisons, per-material pixel/reference acceptance, hardware／driver／scene baseline, and 120D physical sample calibration are not all represented in the logs.
+- Stage 5 correctness baseline freeze remains the next gate. Capture only the specific original PNGs required by IMPLEMENT_DETAIL §10.1 once a comparison question needs them; do not ask for decorative screenshots. Do not change or rewrite the manual `tests/compile.log`／`tests/debug.log`.
+- No C／HLSL／HTML source was changed in this documentation update. No source was copied from `native-d3d11-foundation`. No target builds or runtime tests were executed in this assistant environment; the build/runtime results above are read from the repository's current manually maintained logs plus the user's explicit visual report.
