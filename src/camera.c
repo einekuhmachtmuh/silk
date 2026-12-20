@@ -170,7 +170,6 @@ int silk_camera_rotate(SilkCamera *camera, float delta_yaw_radians, float delta_
 	return 1;
 }
 
-
 int silk_camera_rotate_by_pointer_delta(
 	SilkCamera *camera,
 	float delta_x_pixels,
