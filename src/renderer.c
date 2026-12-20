@@ -51,6 +51,12 @@ typedef struct SilkRendererUvVertex
 	float uv[2];
 } SilkRendererUvVertex;
 
+typedef struct SilkRendererTorsoVertex
+{
+	float uv[2];
+	float height_above_band;
+} SilkRendererTorsoVertex;
+
 typedef struct SilkRendererHosieryVertex
 {
 	float uv[2];
@@ -96,6 +102,8 @@ _Static_assert(offsetof(SilkRendererBriefsConstants, fill_light_direction) == 40
 _Static_assert(sizeof(SilkRendererBriefsConstants) == 44u * sizeof(float), "Briefs material constants must be 176 bytes.");
 _Static_assert(sizeof(SilkRendererHosieryVertex) == 9u * sizeof(float), "Hosiery attribute stride must match UV/rest-wale/rest-position/stretch.");
 _Static_assert(sizeof(SilkRendererUvVertex) == 2u * sizeof(float), "UV vertex stream must match TEXCOORD0 float2.");
+_Static_assert(offsetof(SilkRendererTorsoVertex, height_above_band) == 2u * sizeof(float), "Torso height stream must match TEXCOORD1 float.");
+_Static_assert(sizeof(SilkRendererTorsoVertex) == 3u * sizeof(float), "Torso UV/height stream must be 12 bytes.");
 _Static_assert(offsetof(SilkRendererSkinConstants, yarn_light_matrix) == 16u * sizeof(float), "Skin light matrix must match HLSL packing.");
 _Static_assert(offsetof(SilkRendererSkinConstants, body_rotation) == 32u * sizeof(float), "Skin body rotation must match HLSL packing.");
 _Static_assert(offsetof(SilkRendererSkinConstants, view_direction) == 48u * sizeof(float), "Skin view direction must match HLSL packing.");
@@ -138,6 +146,8 @@ static void silk_renderer_debug_mesh_destroy(SilkRendererDebugMesh *mesh)
 		ID3D11Buffer_Release(mesh->hosiery_vertex_buffer);
 	if (mesh->uv_vertex_buffer != NULL)
 		ID3D11Buffer_Release(mesh->uv_vertex_buffer);
+	if (mesh->torso_vertex_buffer != NULL)
+		ID3D11Buffer_Release(mesh->torso_vertex_buffer);
 	if (mesh->vertex_buffer != NULL)
 		ID3D11Buffer_Release(mesh->vertex_buffer);
 
@@ -322,6 +332,75 @@ static int silk_renderer_create_uv_vertex_buffer(
 	if (FAILED(hresult))
 	{
 		silk_renderer_report_failure(renderer, "CreateBuffer(immutable UV vertex stream)", hresult);
+		return 0;
+	}
+	return 1;
+}
+
+static int silk_renderer_create_torso_vertex_buffer(
+	SilkRenderer *renderer,
+	SilkRendererDebugMesh *destination,
+	const SilkGeometryMesh *source,
+	const float *height_above_band,
+	size_t height_above_band_count)
+{
+	SilkRendererTorsoVertex *vertices = NULL;
+	D3D11_BUFFER_DESC buffer_description;
+	D3D11_SUBRESOURCE_DATA initial_data;
+	size_t vertex_index;
+	size_t vertex_size_bytes;
+	HRESULT hresult;
+
+	if (renderer == NULL || renderer->device == NULL || destination == NULL ||
+		source == NULL || source->uvs == NULL || source->vertex_count == 0u ||
+		source->vertex_count > (size_t)(UINT_MAX / sizeof(*vertices)) ||
+		(height_above_band == NULL && height_above_band_count != 0u) ||
+		(height_above_band != NULL && height_above_band_count != source->vertex_count))
+	{
+		silk_debug_report_failure("Torso skin vertex stream arguments or size", E_INVALIDARG, ERROR_SUCCESS);
+		return 0;
+	}
+
+	vertex_size_bytes = source->vertex_count * sizeof(*vertices);
+	vertices = (SilkRendererTorsoVertex *)malloc(vertex_size_bytes);
+	if (vertices == NULL)
+	{
+		silk_debug_report_failure("Allocate torso skin vertex stream", E_OUTOFMEMORY, ERROR_SUCCESS);
+		return 0;
+	}
+
+	for (vertex_index = 0u; vertex_index < source->vertex_count; ++vertex_index)
+	{
+		const float u = source->uvs[2u * vertex_index];
+		const float v = source->uvs[2u * vertex_index + 1u];
+		const float belt_distance = height_above_band != NULL ? height_above_band[vertex_index] : 0.0f;
+
+		if (!isfinite((double)u) || !isfinite((double)v) || !isfinite((double)belt_distance))
+		{
+			free(vertices);
+			silk_debug_report_failure("Torso skin UV/height finite validation", E_FAIL, ERROR_SUCCESS);
+			return 0;
+		}
+		vertices[vertex_index].uv[0] = u;
+		vertices[vertex_index].uv[1] = v;
+		vertices[vertex_index].height_above_band = belt_distance;
+	}
+
+	ZeroMemory(&buffer_description, sizeof(buffer_description));
+	buffer_description.ByteWidth = (UINT)vertex_size_bytes;
+	buffer_description.Usage = D3D11_USAGE_IMMUTABLE;
+	buffer_description.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+	ZeroMemory(&initial_data, sizeof(initial_data));
+	initial_data.pSysMem = vertices;
+	hresult = ID3D11Device1_CreateBuffer(
+		renderer->device,
+		&buffer_description,
+		&initial_data,
+		&destination->torso_vertex_buffer);
+	free(vertices);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateBuffer(immutable torso skin UV/height stream)", hresult);
 		return 0;
 	}
 	return 1;
