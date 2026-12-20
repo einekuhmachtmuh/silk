@@ -729,7 +729,7 @@ native 可以將 particle／patch update、裙布 PBD、normal reduction 或 pic
 - [Skirt renderer integration](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.c)／[resource fields](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.h)：slots 8／9／10 使用 current outer、hem-facing 及 rest waistband geometry；POSITION／NORMAL slot 0 + immutable UV slot 1。Opaque passes 先繪製，outer pile 以 alpha blend／LESS_EQUAL／depth-write disabled 疊加。
 - [Wool generator regression source](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/wool_test.c)：檢查 deterministic output、alpha、raised-fibre channel 與 ground channel；已加入 Makefile 的 make test，但尚未執行。
 
-目前 native branch 保留 11-slot scene geometry layout 與 immutable index buffers；五組 static body／inner-garment／waistband vertex streams及六組 dynamic leg-skin／hosiery／skirt outer／hem vertex streams維持既有 owner。Skin 與 HOSIERY 使用各自的材質 pass；skirt slots 8／9／10 已改由 shaders/skirt.hlsl 的 wool／flannel／hem／waistband／pile passes 消費，body／briefs／pelvic saddle 等其餘 diagnostic geometry 仍使用 solid.hlsl。Skirt material draw 使用 body-composed MVP 與 body-local lighting；white diagnostic background、CPU skirt simulation／flush、picker ownership、camera 與 HOSIERY draw order保留。
+目前 native branch 保留 11-slot scene geometry layout 與 immutable index buffers；五組 static base POSITION／NORMAL streams（yoke、abdomen、兩側 leg skin、pelvic saddle、briefs、waistband 的實際固定 streams 依 scene slot owner）及六組 dynamic leg-skin／hosiery／skirt outer／hem streams 維持原 owner。Yoke／abdomen／pelvic saddle slots 0／1／4 另有獨立 12-byte UV／height immutable streams，並由 shaders/skin.hlsl 的 torso passes 消費；腿部 skin slots 2／3 維持既有 skin shader／per-leg yarn-shadow receiver；briefs slot 5 走專用 knitted material；skirt slots 8／9／10 走 wool／flannel／hem／waistband／pile passes。Draw order 為 leg skin → yoke／pelvic saddle → briefs → skirt outer／hem／waistband／pile → abdomen → HOSIERY。Skirt material draw 使用 body-composed MVP 與 body-local lighting；white diagnostic background、CPU skirt simulation／flush、picker ownership、camera 與 HOSIERY draw order保留。
 
 目前 tests/debug.log 記錄 D3D11 FL 11_1、384 frames、GPU metrics 2 labels、gpu_dropped=3、gpu_query_errors=0；renderer.scene_draw_gpu n=381 average=18.1370 ms，renderer.yarn_shadow_gpu n=230 average=0.8074 ms。這些是既有 profiler baseline，不涵蓋本輪 skirt material source，也不是完整 frame time／FPS。使用者本輪回報 Debug／Release 畫面功能正常，屬新 skirt source 修改前的使用者基線。tests/compile.log／tests/debug.log 未修改；本輪 skirt C／HLSL source 尚未在目標 UCRT64／D3D11.1 build／runtime／visual acceptance。
 
@@ -1154,7 +1154,25 @@ createTextiles 的 brushedWool() 建立 512² procedural tile；LCG seed 為 132
 
 Native 對應為 `shaders/briefs.hlsl`。VS 以 body_rotation 將 local normal 轉至 world-space，local position／UV 則原樣傳至 PS；view direction 使用 `-camera.forward`，key／fill 保持 HTML world-space 常數。獨立 `SilkRendererBriefsConstants` 為 176 bytes（MVP + body rotation + view/key/fill），不與 skirt 的 112-byte cbuffer 共用。POSITION／NORMAL 為 slot 0，UV 為 slot 1；renderer debug-mesh slot 5 由專用 opaque no-cull pass 繪製，在 pelvic saddle diagnostic 之後、skirt material 之前。這是 source integration，須經 target SM5 compile、C build、D3D11.1 runtime 與視覺檢查才能驗收。
 
-原始 shader 與 mesh 定位：[silk.html modalBriefs](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L40315-L40387)；native 實作：[briefs.hlsl](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/shaders/briefs.hlsl)、[renderer.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.c)、[renderer.h](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.h)、[Makefile](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/Makefile)。Yoke／abdomen／pelvic saddle 的正式 skin/material pass 仍未完成。
+原始 shader 與 mesh 定位：[silk.html modalBriefs](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L40315-L40387)；native 實作：[briefs.hlsl](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/shaders/briefs.hlsl)、[renderer.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.c)、[renderer.h](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.h)、[Makefile](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/Makefile)。Yoke／abdomen／pelvic saddle 的正式 skin/material pass 已由 §14.6.5 source-integrated；target build／runtime／visual acceptance pending。
+
+
+#### 14.6.5 Torso yoke／abdomen／pelvic saddle skin
+
+HTML material contract：
+
+- Yoke mesh 位於 `silk.html` L39893–39920，使用獨立 surfaceMaterial。Fragment 先以 `pelvicSkin(N)` 依 local position 重建 pelvis azimuth，再呼叫 `illuminateSkin`／`lightTorso`；local y>3.93 時以 UV.x 的 `sampleSkin(N,.04,.22,0)` 混合腰部皮膚，最後乘 `hemLight(vLocal)`。
+- Pelvic saddle 是獨立 mesh，但 HTML 明確使用 yoke 的同一 material；不可因 native renderer slots 不同就複製或合併 CPU geometry owner。
+- Abdomen mesh 位於 L40845–40920。UV.x 由 `abdomenAzimuth(u)` 轉為周向 chart；UV.y 依 `(y-lowerAbdomenY)/1.72)。額外 vertex attribute `heightAboveBand` 保存 `position.y-waistbandTop(nx,nz)`。Fragment 的 navelY 為 4.187，使用 `dx=x-.085*dy`、hollow／innerFold、warmth／golden 與 dryness=-.016，再以 `smoothstep(-.072,-.008,beltDistance)` 混合 hem-light／under-cloth response。
+
+Native 對應為 `shaders/skin.hlsl` 的 `torso_skin_vs_main`、`pelvic_skin_ps_main`、`abdomen_skin_ps_main`：
+
+- POSITION／NORMAL 從既有 24-byte slot 0 讀取；slot 1 提供 12-byte UV float2 + height float。Yoke／pelvic saddle height 設 0；abdomen height 由 `SilkTorsoGeometry.height_above_band` 逐 vertex 上傳。
+- VS 以 body_rotation 將 normal 轉至 world-space，local position／UV／height 保持 source-local semantics；PS 在 world-space 建立 skin tangent frame，使用既有 dermis／grain／edge-shadow maps。這個 torso pass 不綁定 per-leg yarn-shadow t4／t5。
+- Native renderer slots 0／4 先繪製 yoke／pelvic saddle，位於 leg skin 後、briefs 前；slot 1 abdomen 位於 waistband／pile 後、hosiery 前。三者均從 solid diagnostic loop 排除。使用既有 224-byte `SilkRendererSkinConstants`，並沒有更動腿部 skin ABI。
+- Makefile 新增 torso VS、pelvic PS、abdomen PS 三個 SM5.0 CSO outputs。這三個新增 entrypoints 尚未有目標 D3DCompile／UCRT64 build／D3D11.1 runtime 證據；人工 compile／debug logs 早於本次新增，不得據此宣稱驗收通過。
+
+原始來源：[yoke](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39893-L39920)、[abdomen／heightAboveBand](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L40845-L40920)。Native source：[skin.hlsl](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/shaders/skin.hlsl)、[renderer.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.c)、[renderer.h](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.h)、[Makefile](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/Makefile)。
 
 ### 14.7 Stocking drag patch 與力學
 
