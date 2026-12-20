@@ -683,7 +683,7 @@ Next functional integration remains source-derived `body.rotation.z`／`body.pos
 
 ## 35. 2026-12-20 最新整合版本 Debug／Release build 與 runtime smoke
 
-- 最新 branch HEAD：`4db86e474263f5e25485b8540e4d0bd061434ba3`（commit message：`test log`）。目前 `tests/compile.log` 與 `tests/debug.log` 已更新；本節取代前述各 source slice 在當時記錄的「logs 尚早於該 slice」狀態。歷史章節仍保留當時資訊，不應單獨作為最新驗證狀態。
+- 最新測試紀錄提交：`4db86e474263f5e25485b8540e4d0bd061434ba3`（commit message：`test log`；其後為文件狀態更新提交）。目前 `tests/compile.log` 與 `tests/debug.log` 已更新；本節取代前述各 source slice 在當時記錄的「logs 尚早於該 slice」狀態。歷史章節仍保留當時資訊，不應單獨作為最新驗證狀態。
 - `tests/compile.log`：`scripts/build.sh debug` 與 `scripts/build.sh release` 均有完整建置輸出；Debug／Release math/profile/geometry/skirt tests 各通過 3,258,546 assertions，jobs tests 通過 serial fallback／parallel range／failure barrier，wool_test 執行 deterministic 512×512 RGBA8 tile 並記錄 26,165 raised-fibre pixels。19 個 SM5.0 shader outputs 在 Debug 與 Release 各編譯一次（共 38 個 entrypoint results），包含 torso、briefs、skirt wool／pile、skin、hosiery 與 shadow entries。兩組 package／PE audit 均記錄無 MSYS2／MinGW runtime DLL imports、application 無 D3DCompiler runtime dependency，且 build-time shader_checker 未打包。
 - 此 log 明確執行的是 `scripts/build.sh debug/release` 所帶的 regression targets；沒有獨立的 `make test` command line，故不把它寫成 `make test` 已執行。
 - `tests/debug.log`：D3D11 Feature Level 11_1、3 個 background workers plus caller、8-slot GPU timestamp profiler 初始化；skin photo／dermis／grain、torso yoke／saddle／abdomen、briefs knit、skirt wool／pile、HOSIERY transparent 與兩腿 1024² yarn-shadow resources 均記錄建立成功；11 meshes upload；普通腿 patch、rise patch、release／settling／captured-hit re-grab、background orbit 路徑均留下 event。最後 renderer／CPU scene cleanup 完成，summary 為 957 frames、13 CPU metrics、2 GPU metrics、4 dropped、0 query errors。
