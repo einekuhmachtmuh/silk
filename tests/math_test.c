@@ -397,6 +397,48 @@ static int silk_test_camera_basis_invariants(const SilkCamera *camera)
 	return 1;
 }
 
+static int silk_test_camera_orbit_trajectory_step(
+	SilkCamera *camera,
+	float delta_x_pixels,
+	float delta_y_pixels,
+	float viewport_width_pixels)
+{
+	SilkCamera expected;
+	double orbit_width;
+	double expected_yaw;
+	double expected_pitch;
+
+	SILK_TEST_CHECK(camera != NULL);
+	SILK_TEST_CHECK(isfinite((double)viewport_width_pixels));
+	SILK_TEST_CHECK(viewport_width_pixels > 0.0f);
+	orbit_width = fmax((double)viewport_width_pixels * 0.9, 340.0);
+	expected_yaw =
+		-(double)delta_x_pixels * 6.28318530717958647692 / orbit_width;
+	expected_pitch = (double)delta_y_pixels * 0.0021;
+	expected = *camera;
+
+	SILK_TEST_CHECK(silk_camera_rotate(
+		&expected, (float)expected_yaw, (float)expected_pitch));
+	SILK_TEST_CHECK(silk_camera_rotate_by_pointer_delta(
+		camera, delta_x_pixels, delta_y_pixels, viewport_width_pixels));
+	SILK_TEST_CHECK(silk_test_near(
+		camera->orientation.x, expected.orientation.x, 1.0e-7f));
+	SILK_TEST_CHECK(silk_test_near(
+		camera->orientation.y, expected.orientation.y, 1.0e-7f));
+	SILK_TEST_CHECK(silk_test_near(
+		camera->orientation.z, expected.orientation.z, 1.0e-7f));
+	SILK_TEST_CHECK(silk_test_near(
+		camera->orientation.w, expected.orientation.w, 1.0e-7f));
+	SILK_TEST_CHECK(camera->focus.x == expected.focus.x &&
+		camera->focus.y == expected.focus.y &&
+		camera->focus.z == expected.focus.z);
+	SILK_TEST_CHECK(camera->distance == expected.distance &&
+		camera->overview_height == expected.overview_height &&
+		camera->zoom_factor == expected.zoom_factor);
+	SILK_TEST_CHECK(silk_test_camera_basis_invariants(camera));
+	return 1;
+}
+
 static int silk_test_camera_zoom_trajectory_step(
 	SilkCamera *camera,
 	float wheel_delta,
@@ -504,21 +546,27 @@ static int silk_test_camera_input_trajectory(void)
 
 	SILK_TEST_CHECK(silk_camera_initialize(&camera));
 	SILK_TEST_CHECK(silk_test_camera_basis_invariants(&camera));
-	SILK_TEST_CHECK(silk_camera_rotate(&camera, 1.35f, 2.25f));
-	SILK_TEST_CHECK(silk_test_camera_basis_invariants(&camera));
+	SILK_TEST_CHECK(silk_test_camera_orbit_trajectory_step(
+		&camera, 12.0f, -4.0f, 320.0f));
+	SILK_TEST_CHECK(silk_test_camera_orbit_trajectory_step(
+		&camera, -180.0f, 72.0f, 1920.0f));
+	SILK_TEST_CHECK(silk_test_camera_orbit_trajectory_step(
+		&camera, 45.0f, 18.0f, 1024.0f));
 	SILK_TEST_CHECK(silk_test_camera_zoom_trajectory_step(
 		&camera, 180.0f, 1480.0f, 263.0f, 1920.0f, 1080.0f));
 	SILK_TEST_CHECK(silk_test_camera_pan_trajectory_step(
 		&camera, 57.0f, -36.0f, 1080.0f));
 
-	SILK_TEST_CHECK(silk_camera_rotate(&camera, -4.75f, -5.2f));
+	SILK_TEST_CHECK(silk_test_camera_orbit_trajectory_step(
+		&camera, -64.0f, -28.0f, 800.0f));
 	SILK_TEST_CHECK(silk_test_camera_basis_invariants(&camera));
 	SILK_TEST_CHECK(silk_test_camera_zoom_trajectory_step(
 		&camera, -180.0f, 165.0f, 620.0f, 1024.0f, 768.0f));
 	SILK_TEST_CHECK(silk_test_camera_pan_trajectory_step(
 		&camera, -44.0f, 67.0f, 768.0f));
 
-	SILK_TEST_CHECK(silk_camera_rotate(&camera, 13.0f, 9.3f));
+	SILK_TEST_CHECK(silk_test_camera_orbit_trajectory_step(
+		&camera, 145.0f, 93.0f, 2560.0f));
 	SILK_TEST_CHECK(silk_test_camera_basis_invariants(&camera));
 	for (step = 0u; step < 3u; ++step)
 		SILK_TEST_CHECK(silk_test_camera_zoom_trajectory_step(
@@ -531,10 +579,24 @@ static int silk_test_camera_input_trajectory(void)
 	SILK_TEST_CHECK(silk_test_camera_pan_trajectory_step(
 		&camera, 19.0f, -23.0f, 1440.0f));
 
-	SILK_TEST_CHECK(silk_camera_rotate(&camera, 20.0f, -15.5f));
+	SILK_TEST_CHECK(silk_test_camera_orbit_trajectory_step(
+		&camera, -310.0f, -155.0f, 3440.0f));
 	SILK_TEST_CHECK(silk_test_camera_basis_invariants(&camera));
 	SILK_TEST_CHECK(camera.distance == 7.0f);
 	SILK_TEST_CHECK(camera.overview_height == 3.96f);
+	{
+		SilkCamera before_invalid_orbit = camera;
+		SILK_TEST_CHECK(!silk_camera_rotate_by_pointer_delta(
+			&camera, NAN, 0.0f, 1280.0f));
+		SILK_TEST_CHECK(!silk_camera_rotate_by_pointer_delta(
+			&camera, 0.0f, INFINITY, 1280.0f));
+		SILK_TEST_CHECK(!silk_camera_rotate_by_pointer_delta(
+			&camera, 0.0f, 0.0f, 0.0f));
+		SILK_TEST_CHECK(camera.orientation.x == before_invalid_orbit.orientation.x &&
+			camera.orientation.y == before_invalid_orbit.orientation.y &&
+			camera.orientation.z == before_invalid_orbit.orientation.z &&
+			camera.orientation.w == before_invalid_orbit.orientation.w);
+	}
 	SILK_TEST_CHECK(silk_camera_build_orthographic_mvp(
 		&camera, 2560.0f / 1440.0f, 0.03f, 25.0f, mvp));
 
