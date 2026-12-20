@@ -1636,19 +1636,24 @@ HTML semantic baseline remains the skirt drape／collision step indexed under `s
 - `tests/math_test.c` — `silk_test_skirt_collision_parallel_equivalence`: compares serial caller-thread fallback and two-worker pool state exactly, then restores the pool and both simulation states.
 - Detailed dependency proof, profiling scope and acceptance boundary: `docs/IMPLEMENT_DETAIL.md` §14.31 and `docs/IMPLEMENT_PLAN.md` §27. This source slice has not been built or executed in the target environment.
 
-## 14.32 下一個完整 body transform integration 的來源索引（尚未實作）
+## 14.32 body-group transform source mapping（Native source integration complete; target acceptance pending）
 
-原始語意：silk.html 的 animate(ms)（約 lines 43825–43920）先推進 reflex／simulation，再於 render 前設定 body.rotation.z、body.position.x 並呼叫 body.updateMatrixWorld(true)。核心變換為：
+### HTML source
+- body group is created at silk.html:38645–38646; skin、cloth、yoke、pelvic saddle、briefs、skirt、hem-facing、waistband 及 upperBody are children. Scene HemisphereLight／DirectionalLight are added outside body at lines 42158–42161.
+- beginGrab at lines 42441–42471 converts the world hit with body.worldToLocal for patch construction, but retains worldAnchor and a camera-facing dragPlane in world space.
+- targetFromVector at lines 42667–42674 subtracts the world anchor, applies plane-depth correction, and inverse-rotates the result through body.quaternion for the local solver target.
+- animate at lines 43865–43869 updates body.rotation.z and body.position.x after fixed-step／drape.flush and before renderer.render. Rotation uses clamp(-swing.x×0.54 + reflex.balance×0.018, -0.045, 0.045) plus the elapsed breathing term sin(elapsed×0.77)×0.0022; position.x = sin(rotation)×0.22.
+- yarnShadows at lines 41457–41555 keeps caster／receiver meshes body-local; it inverse-rotates the scene light direction into body-local space and refreshes when geometry changes or squared direction difference exceeds 0.000018. Body translation does not change this local projection.
 
-- body.rotation.z = clamp(-swing.x * 0.54 + reflex.balance * 0.018, -0.045, 0.045) + sin(elapsed * 0.77) * 0.0022（reduced-motion 時省略呼吸項）。
-- body.position.x = sin(body.rotation.z) * 0.22。
-- 同一 world matrix 必須供 rendering、ray picking／drag、lighting 與 yarn-shadow projection 使用。
+### Native implementation map
+- Transform type and math: src/silk_types.h (SilkBodyTransform); src/silk_math.h／src/math.c (point/vector local↔world, rigid row-vector matrix and MVP composition).
+- Display update: src/body_pose.h／src/body_pose.c (read-only reflex balance); src/main.c (silk_main_update_body_transform; update after simulation／uploads and before renderer draw); src/app.h (app-owned transform).
+- Rendering／lighting: src/renderer.h／src/renderer.c (shared body-composed MVP, Solid／Skin body rotation, local HOSIERY light/view vectors, local yarn-shadow direction/cache); shaders/solid.hlsl and shaders/skin.hlsl transform normals for world-space lighting. shaders/hosiery.hlsl and shaders/hosiery_shadow.hlsl keep local-space mesh contracts.
+- Picking/input: src/renderer_pick.h／src/renderer_pick.c (world pointer ray inverse-transformed to body-local mesh); src/win32_app.c passes the same transform to pick and drag.
+- Drag/solver boundary: src/stocking.h／src/stocking.c (world drag anchor／camera plane, local solver target); patch origin, rest chart and CPU simulation remain body-local.
 
-Native 受影響的整合入口（此索引表示待整合，不表示已完成）：
-
-- State／frame order：src/app.h、src/main.c、src/body_pose.h、src/body_pose.c。
-- Camera／ray／hit：src/camera.c、src/renderer_pick.h、src/renderer_pick.c、src/win32_app.c。
-- Drag anchor／body-local displacement：src/stocking.h、src/stocking.c。
-- World transform／materials／shadow cache：src/renderer.h、src/renderer.c、shaders/solid.hlsl、shaders/skin.hlsl、shaders/hosiery.hlsl。
-
-驗收時要確認 picker ray 與 mesh 使用相反方向的同一 transform、drag anchor／plane 使用 world space 而 solver patch 仍維持 source-defined local chart、normal 使用正確 inverse-transpose transform，且 yarn-shadow matrix／dirty generation 在 body transform 改變時同步更新。不得以只旋轉頂點或只修改 MVP 取代整體座標契約。詳細依賴與驗收閘門見 docs/IMPLEMENT_DETAIL.md §14.32 及 docs/IMPLEMENT_PLAN.md §28。
+### Regression／acceptance
+- tests/math_test.c: silk_test_body_transform_math checks point/vector round-trip, body matrix and MVP composition, invalid-input failure atomicity. silk_test_renderer_pick_nearest_surface checks inverse-ray picking under rotation／translation. silk_test_stocking_drag_target checks world-anchor conversion and inverse local target.
+- C/HLSL constant-buffer ABI is guarded by sizeof／offsetof static assertions: Solid 144 bytes, Skin 224 bytes; renderer uses sizeof for D3D11 buffer creation.
+- Source integration is complete, but these new tests, C builds, SM5.0 shaders, PE audit and D3D11.1 runtime have not been executed after this source change. See docs/IMPLEMENT_DETAIL.md §14.33 and docs/IMPLEMENT_PLAN.md §29.
+- Existing camera orbit／pan／zoom functions and CPU local solver ownership are unchanged. Runtime validation must explicitly verify picker／drag, both hosiery charts, world-space lighting／normals, shadow refresh threshold and camera input non-regression.
