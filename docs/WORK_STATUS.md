@@ -2,13 +2,13 @@
 
 更新日期：2026-12-20
 工作分支：native-d3d11-dev
-最新補記：§34 已新增 modalBriefs knitted material source integration，詳見 docs/IMPLEMENT_DETAIL.md §7.10.7 與 docs/SILK_REF.md §14.6.4。§33 skirt wool／pile 與 §34 briefs 的 source 均晚於 tests/compile.log／tests/debug.log 所記錄的 baseline（source HEAD e6eabdfadcc14c162d06b14f78c075dee8b60d0d）；既有 Debug／Release、math/jobs/wool、skirt SM5.0、package／PE 與 FL 11_1 GPU profiler 結果不涵蓋新增 briefs CSOs／176-byte CB。
+最新補記：§35 已新增 torso yoke／abdomen／pelvic saddle skin source integration；§34 是此前的 modalBriefs slice，已被 §35 更新目前 renderer 狀態。§33 skirt wool／pile、§34 modalBriefs、§35 torso 的 source 均晚於 tests/compile.log／tests/debug.log baseline；目前 logs 僅有 16 個 shader entries，不含本輪新增 torso 三個 CSOs。
 
-本檔前段與各追加段落保留歷史紀錄；left-button re-grab、reflex／bilateral leg-pose、HOSIERY shader／transparent pass、body transform、GPU profiler 與 skirt wool／pile 的先前紀錄見 §21–§33。本輪 modalBriefs renderer／HLSL／Makefile／文件狀態以 §34 為準。
+本檔前段與各追加段落保留歷史紀錄；left-button re-grab、reflex／bilateral leg-pose、HOSIERY shader／transparent pass、body transform、GPU profiler 與 skirt wool／pile 的先前紀錄見 §21–§33；modalBriefs source 狀態見 §34；目前 torso material 與驗收狀態以 §35 為準。
 
-## 使用者最近一次實機回報（modalBriefs source 修改前）
+## 使用者最近一次實機回報（torso material source 修改前）
 
-- 使用者最新確認 Debug／Release 的畫面功能均正常。這是本次 modalBriefs shader／renderer 修改之前的實機狀態；新增材質 pass 尚未因此獲得視覺驗收。
+- 使用者最新確認 Debug／Release 的畫面功能均正常。這是本輪 torso shader／renderer 修改之前的實機狀態；新增 torso materials 尚未因此獲得視覺驗收。
 
 ## 本輪已提交的 source 變更
 
@@ -578,7 +578,7 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 
 - 本執行環境無法解析 github.com 以 clone／checkout repository，亦未具備可用的 Windows UCRT64／D3D11.1 target toolchain／GPU。此輪未執行新的 `scripts/build.sh debug`、`scripts/build.sh release`、`make test`、`briefs.hlsl` D3DCompile、package／PE audit 或 runtime／screenshot。
 - 舊 tests logs 不涵蓋本節 changes，使用者的正常畫面回報亦是本節 changes 前的狀態。當前狀態僅為 source integration + static checks，不是 Debug／Release build PASS 或視覺 PASS。
-- 下一 gate：目標機 pull 最新 branch 後執行 Debug／Release build、`make test`、確認兩個 briefs SM5.0 CSOs 生成與 package／PE audit；D3D11.1 啟動後檢查 default front view knit／stitch／seat cavity／hem light，並轉動 body／camera 檢查 world-space normal／lighting。需要截圖時按 Detail §10.1 存為 `tests/test_briefs_front_01.png`。Yoke／abdomen／pelvic saddle 的 torso skin/material 仍是後續 Stage 3A 工作。
+- 本節是 §34 modalBriefs slice 當時的驗收紀錄；其兩個 briefs CSOs 已納入目前 16-entry compile.log，但本輪 §35 的三個 torso CSOs 不在該 log。最新驗收 gate 以 §35 為準：目標機須 build／test 19 個 shader outputs 並進行 D3D11.1 torso visual checks。
 
 ## 35. 2026-12-20 torso yoke／abdomen／pelvic saddle skin material source integration
 
