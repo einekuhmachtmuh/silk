@@ -591,9 +591,9 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 
 ### 本節 source changes
 
-- `shaders/skin.hlsl` 新增 `torso_skin_vs_main`、`pelvic_skin_ps_main`、`abdomen_skin_ps_main` 三個 SM5.0 entrypoints，並抽出 `silk_skin_sample_surface`，重用 HTML skinAtUV／sampleSkin 的雙頻 dermis、pigment、grain、ridge、TBN 與 roughness 公式。Yoke／pelvic saddle 共用 pelvic material；abdomen 保留 navel、inner fold 與 waistband concealment。
+- `shaders/skin.hlsl` 新增 `torso_skin_vs_main`、`pelvic_skin_ps_main`、`abdomen_skin_ps_main` 三個 SM5.0 entrypoints，並抽出 `silk_skin_sample_surface`，重用 HTML skinAtUV／sampleSkin 的雙頻 dermis、pigment、grain、ridge、TBN 與 roughness 公式；ridge 改用 HLSL integer texel-offset overload，對應 GLSL `textureOffset` 的 selected-mip 語意。Yoke／pelvic saddle 共用 pelvic material；abdomen 保留 navel、inner fold 與 waistband concealment。
 - Source review 發現 HTML torso tangent frame 使用已轉為 world-space 的 `vNormal`。已修正 torso VS 在輸出前以 body_rotation 轉 normal；PS 在 world-space 建立 tangent／bitangent；local position／UV／height 保持 source-local 語意。既有 leg skin VS／PS 未改。
-- `src/renderer.h`／`src/renderer.c`：新增 12-byte immutable torso UV／height stream；yoke／saddle height 為 0，abdomen stream 逐 vertex 讀取 `scene->torso.height_above_band` 並檢查 count／finite values。新增 torso VS／兩個 PS／input layout owners，沿用 224-byte `SilkRendererSkinConstants`，不擴張 leg skin cbuffer。
+- `src/renderer.h`／`src/renderer.c`：新增 12-byte immutable torso UV／height stream；yoke／saddle height 為 0，abdomen stream 逐 vertex 讀取 `scene->torso.height_above_band`，upload 前要求 pointer 非 null 且 count 與 abdomen vertex_count 完全相符，並檢查 UV／height finite values。新增 torso VS／兩個 PS／input layout owners，沿用 224-byte `SilkRendererSkinConstants`，不擴張 leg skin cbuffer。
 - Renderer slots 0／4（yoke／pelvic saddle）在 leg skin 後、briefs 前繪製；slot 1（abdomen）在 skirt outer／hem／waistband／pile 後、hosiery 前繪製。三者從 solid diagnostic loop 排除；SRV t0–t3 draw 後 unbind；新增 buffer／shader／layout 均納入 partial-init／normal-shutdown cleanup。
 - `Makefile` 新增 `torso_skin_vs.cso`、`pelvic_skin_ps.cso`、`abdomen_skin_ps.cso` 三個 SM5.0 outputs；目前完整 outputs 預期 19 個。Runtime 仍讀 executable-adjacent CSO，不新增 D3DCompiler runtime dependency。
 - 更新 `IMPLEMENT_PLAN.md` §34／Stage 3A／pass order、`IMPLEMENT_DETAIL.md` §7.5.2／§7.10.8／§11、`SILK_REF.md` §14.6.4–§14.6.5／native quick index，以及本輪 `LAST_WORK_REPORT.md`。
