@@ -6222,6 +6222,9 @@ static int silk_test_stocking_cpu_collision_regressions(SilkSceneGeometry *scene
 	SilkRendererPick pick = {0};
 	float *contact_radii = NULL;
 	float *contact_values = NULL;
+	float *contact_hanging = NULL;
+	float *contact_base_row_max_radius = NULL;
+	float *contact_row_max_radius = NULL;
 	size_t mesh_index;
 	size_t face_vertex_indices_size[4];
 	uint32_t face_vertices[4];
@@ -6273,9 +6276,38 @@ static int silk_test_stocking_cpu_collision_regressions(SilkSceneGeometry *scene
 		(size_t)SILK_SKIRT_HULL_SAMPLE_COUNT, sizeof(*contact_radii));
 	contact_values = (float *)calloc(
 		(size_t)SILK_SKIRT_HULL_SAMPLE_COUNT, sizeof(*contact_values));
-	SILK_FIXTURE_CHECK(contact_radii != NULL && contact_values != NULL);
+	contact_hanging = (float *)malloc(
+		(size_t)SILK_SKIRT_HULL_SAMPLE_COUNT * sizeof(*contact_hanging));
+	contact_base_row_max_radius = (float *)malloc(
+		((size_t)SILK_SKIRT_HULL_ROWS + 1u) *
+		sizeof(*contact_base_row_max_radius));
+	contact_row_max_radius = (float *)malloc(
+		((size_t)SILK_SKIRT_HULL_ROWS + 1u) *
+		sizeof(*contact_row_max_radius));
+	SILK_FIXTURE_CHECK(
+		contact_radii != NULL && contact_values != NULL &&
+		contact_hanging != NULL &&
+		contact_base_row_max_radius != NULL &&
+		contact_row_max_radius != NULL);
+	memcpy(
+		contact_hanging,
+		scene->skirt_hull.hanging,
+		(size_t)SILK_SKIRT_HULL_SAMPLE_COUNT * sizeof(*contact_hanging));
+	memcpy(
+		contact_base_row_max_radius,
+		scene->skirt_hull.base_row_max_radius,
+		((size_t)SILK_SKIRT_HULL_ROWS + 1u) *
+			sizeof(*contact_base_row_max_radius));
+	memcpy(
+		contact_row_max_radius,
+		scene->skirt_hull.row_max_radius,
+		((size_t)SILK_SKIRT_HULL_ROWS + 1u) *
+			sizeof(*contact_row_max_radius));
 	contact_hull.radii = contact_radii;
 	contact_hull.contact = contact_values;
+	contact_hull.hanging = contact_hanging;
+	contact_hull.base_row_max_radius = contact_base_row_max_radius;
+	contact_hull.row_max_radius = contact_row_max_radius;
 
 	SILK_FIXTURE_CHECK(silk_test_prepare_stocking_pick(
 		&meshes[0], 80u, (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS - 1u, &pick));
@@ -6510,6 +6542,9 @@ cleanup:
 	}
 	free(contact_radii);
 	free(contact_values);
+	free(contact_hanging);
+	free(contact_base_row_max_radius);
+	free(contact_row_max_radius);
 #undef SILK_FIXTURE_CHECK
 	return result;
 }
@@ -6606,6 +6641,9 @@ static int silk_test_stocking_cpu_reference_step(SilkSceneGeometry *scene)
 	SilkSkirtCollisionHull contact_hull = {0};
 	float contact_radii[SILK_SKIRT_HULL_SAMPLE_COUNT] = {0.0f};
 	float contact_values[SILK_SKIRT_HULL_SAMPLE_COUNT] = {0.0f};
+	float contact_hanging[SILK_SKIRT_HULL_SAMPLE_COUNT];
+	float contact_base_row_max_radius[SILK_SKIRT_HULL_ROWS + 1u];
+	float contact_row_max_radius[SILK_SKIRT_HULL_ROWS + 1u];
 	SilkRendererPick pick = {0};
 	size_t node_index;
 	size_t step_index;
@@ -6615,8 +6653,23 @@ static int silk_test_stocking_cpu_reference_step(SilkSceneGeometry *scene)
 
 	SILK_TEST_CHECK(scene != NULL && scene->initialized == 1);
 	contact_hull = scene->skirt_hull;
+	memcpy(
+		contact_hanging,
+		scene->skirt_hull.hanging,
+		sizeof(contact_hanging));
+	memcpy(
+		contact_base_row_max_radius,
+		scene->skirt_hull.base_row_max_radius,
+		sizeof(contact_base_row_max_radius));
+	memcpy(
+		contact_row_max_radius,
+		scene->skirt_hull.row_max_radius,
+		sizeof(contact_row_max_radius));
 	contact_hull.radii = contact_radii;
 	contact_hull.contact = contact_values;
+	contact_hull.hanging = contact_hanging;
+	contact_hull.base_row_max_radius = contact_base_row_max_radius;
+	contact_hull.row_max_radius = contact_row_max_radius;
 	mesh = &scene->stockings[0];
 	SILK_TEST_CHECK(silk_test_prepare_stocking_pick(
 		mesh, 80u, 127u, &pick));
@@ -7406,8 +7459,11 @@ static int silk_test_scene_geometry_owner(void)
 	SILK_TEST_CHECK(silk_test_stocking_leg_patch(&scene));
 	SILK_TEST_CHECK(silk_test_stocking_rise_patch(&scene));
 	SILK_TEST_CHECK(silk_test_stocking_cpu_reference_step(&scene));
+	SILK_TEST_CHECK(silk_scene_validate_geometry(&scene));
 	SILK_TEST_CHECK(silk_test_stocking_release_patch_replacement(&scene));
+	SILK_TEST_CHECK(silk_scene_validate_geometry(&scene));
 	SILK_TEST_CHECK(silk_test_stocking_cpu_collision_regressions(&scene));
+	SILK_TEST_CHECK(silk_scene_validate_geometry(&scene));
 	SILK_TEST_CHECK(silk_test_body_pose(&scene));
 
 	/*
