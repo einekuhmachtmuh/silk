@@ -758,7 +758,7 @@ Native CPU owner 與裙腰 clearance follow-up（2026-12-19）：
 
 左鍵 owner 一旦建立，在 WM_LBUTTONUP 前不再執行 picker；WM_MOUSEMOVE 只 dispatch 到既有 stocking drag／camera orbit／consumed 分支。右鍵選擇 pan；左鍵 owner 活躍時禁止右鍵另開 pan 與 wheel zoom。`WM_LBUTTONUP` 與 `WM_RBUTTONUP` 分別結束 left owner 與 right PAN。Capture／focus loss、cancel、deactivation、close／destroy 與 main shutdown 都透過 shared cleanup 執行兩條 release transition（等同兩個按鍵都已放開），再統一解除 pointer capture；Stocking drag 會結束 held 狀態並保留 patch settling。left owner 為 NONE 時，正常 left-up 不得終止右鍵 PAN。Context menu 被抑制，Escape 傳送 WM_CLOSE。WndProc 不建立 production mesh、不執行 solver、不直接提交 D3D draw。
 
-目前 picker 仍是逐 triangle CPU scan，尚未建立 dynamic BVH/refit；ray 在 world space 建立後 inverse-transform 為 body-local，`SilkRendererPick.position` 保持 body-local。Display-frame bilateral leg pose、pull-swing、body-group transform 與 transform-aware renderer／picker／drag／yarn-shadow mapping 均已 source-integrated，目標 UCRT64／D3D11.1 build／runtime 尚待驗證。Stocking CPU solver、rise-copy synchronization、contact deposit、release settling 與 post-substep derived-data／dynamic VBs 已接線；skin maps／skin shader、intact-yarn shadow PCF、透明 hosiery far/near back/front draw passes亦已 source-integrated。Body／inner garment／briefs／skirt／waistband 的完整材質，尤其 skirt wool/pile，仍未移植；此處不得稱為正式 material renderer 完成。使用者先前確認的 Debug／Release stocking-to-skirt visual response 僅適用舊 source snapshot，不代表本次 source 已通過 build／runtime。
+目前 picker 仍是逐 triangle CPU scan，尚未建立 dynamic BVH/refit；ray 在 world space 建立後 inverse-transform 為 body-local，`SilkRendererPick.position` 保持 body-local。Display-frame bilateral leg pose、pull-swing、body-group transform 與 transform-aware renderer／picker／drag／yarn-shadow mapping 均已 source-integrated，目標 UCRT64／D3D11.1 build／runtime 尚待驗證。Stocking CPU solver、rise-copy synchronization、contact deposit、release settling 與 post-substep derived-data／dynamic VBs 已接線；skin maps／skin shader、intact-yarn shadow PCF、透明 hosiery far/near back/front draw passes亦已 source-integrated。Body／inner garment／briefs 的完整材質仍未移植；skirt wool/pile 已於 §7.10.6 source-integrated，待目標 acceptance；此處不得稱為正式 material renderer 完成。使用者先前確認的 Debug／Release stocking-to-skirt visual response 僅適用舊 source snapshot，不代表本次 source 已通過 build／runtime。
 
 
 ## 7. Resources、HLSL 與 renderer
@@ -1077,7 +1077,7 @@ silk.html 明確設定 renderer output color space 為 sRGB。Native 選擇：sw
 - 若樣本為 covered yarn，covering level 必須作為獨立 metadata／experimental factor。Pantyhose-specific peer-reviewed research 顯示 covering level 會改變 sheerness；這證明總 denier 不足以唯一決定 visual result，但不提供本專案材質常數。
 
 **Renderer integration gate**
-- solid.hlsl 仍作非 skin／非 hosiery geometry 的 opaque diagnostic baseline；skin shader、獨立 WIC skin maps、每腿 1024² intact-yarn caster／depth＋coverage targets、weighted 3×3 PCF receiver，以及 HOSIERY transparent pass 均已完成 source integration（§7.9、§7.10.5、§14.27–§14.29）。120D base=0.966 仍只是 HTML legacy empirical term；實物材料量測／校準、完整 skirt wool material 與目標平台 acceptance 尚未完成。反射、吸收、transmission、pore coverage 與 shadow contribution 必須使用不同語意欄位。
+- solid.hlsl 仍作非 skin／非 hosiery geometry 的 opaque diagnostic baseline；skin shader、獨立 WIC skin maps、每腿 1024² intact-yarn caster／depth＋coverage targets、weighted 3×3 PCF receiver，以及 HOSIERY transparent pass 均已完成 source integration（§7.9、§7.10.5、§14.27–§14.29）。120D base=0.966 仍只是 HTML legacy empirical term；實物材料量測／校準、skirt wool/pile pipeline 已於 §7.10.6 source-integrated；目標平台 acceptance 尚未完成。反射、吸收、transmission、pore coverage 與 shadow contribution 必須使用不同語意欄位。
 - 原始 `base=0.246+0.0060×120=0.966` 只標示 legacy empirical visual term。不可將其改稱物理 coverage／opacity；也不可把 CIE L* ratio 或 covering-level trend 直接塞入 alpha。任何 calibration 需記錄來源樣本、量測幾何、stretch、illumination、background、reference image、parameter fit 及 uncertainty。
 - `docs/HOSIERY_DENIER_AND_RENDERING.md` §§2、6.10–6.13、7 與 References [18]–[27] 是 research/data provenance；缺少實物 COA／樣本和測量時，本節的參數只可標為 unknown／uncalibrated。
 
@@ -1110,8 +1110,40 @@ silk.html 明確設定 renderer output color space 為 sRGB。Native 選擇：sw
 - 目標 Windows toolchain 尚未編譯 WIC／skin／hosiery／shadow HLSL，亦未執行 Debug／Release build、shader checker、math tests、package／PE import audit。
 - Skin map 的 top-down orientation、UV、packed-channel 語意與 minification sampling 尚未用目標畫面／測試圖核實；不可只憑 source 推論視覺相等。
 - sRGB backbuffer 已在 source 使用 UNORM swap-chain + UNORM_SRGB RTV，並檢查 render-target／blend support；實際 RTV 建立、sRGB output 與透明混合結果仍待 D3D11.1 runtime acceptance。
-- 120D empirical shader constants 尚未以實物樣本校準；不得推定物理 opacity、孔隙率或纖維尺寸。完整 default skirt wool material 亦未完成。
+- 120D empirical shader constants 尚未以實物樣本校準；不得推定物理 opacity、孔隙率或纖維尺寸。default skirt wool source 已於 §7.10.6 integrated；目標平台 acceptance pending。
 - Body quaternion／world transform 對 yarn-shadow light direction 的更新與 dirty key 擴充仍待 body transform integration；Stage 3A 不得標為 complete。
+
+
+
+#### 7.10.6 Native default skirt wool／flannel／pile pipeline：source integration（2026-12-20）
+
+本節記錄 dev branch 新增的來源程式，不代表 target compiler、D3D11.1 runtime 或畫面驗收已通過。原始數學與視覺契約仍以本章 §7.10.2 及 silk.html 的 createTextiles.brushedWool() 為準。
+
+**CPU wool tile**
+
+- 新增 src/wool.h／src/wool.c。產物為 512×512 RGBA8；LCG seed=13259；17,500 fibre strokes，其中最後 1,250 條採 raised-fibre 參數。Ground／stroke channel roles 與 shader 的 R/G/B 消費一致；alpha 固定為 255。
+- 保留 periodic edge copy、stroke coverage compositing 及來源 RNG 呼叫順序。Quadratic Bézier 由 16 個 line segments 近似，再以 segment-distance coverage rasterize；這不是 Canvas renderer 的逐像素相同實作，必須保留 target screenshot 比對這項驗收。
+- 新增 tests/wool_test.c，檢查兩次生成逐 byte deterministic、alpha 全為 255、raised-fibre B channel 非空、ground channels 非空與 G-channel range。Makefile 的 wool_test 已加入 make test，但尚未執行。
+
+**HLSL／C ABI**
+
+- 新增 shaders/skirt.hlsl，entrypoints 為 skirt_vs_main、skirt_pile_vs_main、skirt_ps_main、skirt_hem_ps_main、skirt_waistband_ps_main、skirt_pile_ps_main；Makefile 以既有 D3DCompile checker 編譯六個 SM5.0 CSO。Runtime 只載入 executable-adjacent shader/ CSO，不讀 HLSL，也不增加 D3DCompiler runtime dependency。
+- SilkRendererSkirtConstants 由 mvp、view、key、fill 組成 112-byte／7-register b0；src/renderer.c 以 offsetof／sizeof assertions 固定 view/key/fill offsets 及總大小。Input layout 的 POSITION／NORMAL 在 slot 0，TEXCOORD0 在 slot 1；slot 1 stride 為兩個 float。
+- UV immutable vertex buffers 由 CPU current skirt outer render mesh、hem-facing mesh，以及 rest waistband mesh 分別建立。Skirt position／normal buffers 保留既有 dynamic outer／hem、immutable waistband ownership；不改 simulation-to-render flush 或 index ownership。
+
+**Pipeline／resource lifecycle**
+
+- src/renderer.c 初始化時呼叫 silk_wool_generate_rgba8，檢查 RGBA8 texture／shader-sample support，建立 512×512 SRV texture；硬體支援 MIP_AUTOGEN 與 RENDER_TARGET 時建立自動 mip chain，否則使用一層。Sampler 使用 WRAP 與 8× anisotropic filtering。
+- Outer skirt、hem-facing、waistband 各使用專用 pixel shader，作 opaque／depth-writing draws；outer skirt pile 再以 pile VS 沿 normal offset 0.0048 model units，pile PS 按 fibre B、grazing angle 與 screen footprint 輸出 alpha。Overlay 使用 SRC_ALPHA／INV_SRC_ALPHA、LESS_EQUAL 與 depth-write disabled。
+- 新增 COM resources 均由 SilkRenderer 擁有；partial initialization failure 交由既有 destroy path 回收。Renderer destroy 先 ClearState，再釋放 pile depth/blend states、sampler、SRV／texture、CB、input layout 與各 shader。Draw 完成後解除 t0 SRV binding，避免後續 resource hazard。Immediate context 仍只由 renderer owner thread 操作。
+- Skirt draw slots 8／9／10 已從 solid diagnostic loop 排除；其餘 body／briefs diagnostic、skin shader、HOSIERY shader／透明 passes 保留既有路徑。Skirt 仍沿 body-local normal／view／lighting contract，MVP 使用既有 body-composed matrix；沒有改動 camera、fixed-step、CPU solver、picker 或 worker pool。
+- Backbuffer clear 仍為白色 diagnostic background。No-tear HOSIERY contract、fixed black 120D／elastic 65、skin maps／shadow PCF、GPU profiler schedule 與原始 silk.html 均未在此切片修改。
+
+**尚待驗收**
+
+- 本工作環境沒有目標 MSYS2 UCRT64／MinGW-w64、Windows SDK／D3D11 runtime 或可用 HLSL compiler；尚未執行 Debug／Release build、make test、六個 skirt shader entries、package／PE audit 或 D3D11.1 hardware runtime。
+- 現有 tests/compile.log、tests/debug.log 未修改；其 GPU timing baseline 不代表新增 skirt pass 的 GPU cost。使用者提供的 Debug／Release 畫面正常回報是本次 source 修改之前的基線，不能代替新 skirt material 畫面檢查。
+- 需在目標機核對 wool tile UV／orientation／mip、flannel appearance、raised fibre silhouette、pile z-fighting／depth gap、hem／waistband continuity、camera angle 與 body pose 下 lighting，以及 hosiery／skin／shadow non-regression。通過前不得標示 Stage 3A complete，亦不宣稱與 Canvas／WebGL output 逐像素等價。
 
 ### 7.11 Compute solver
 
@@ -1330,8 +1362,8 @@ Plan §12.1 是此執行鏈的圖形索引；本節規定 target function 的呼
 1. 所有 fixed substeps 完成後，若 skirt render data dirty，呼叫一次 silk_skirt_flush_render_mesh：simulation-to-render mapping、panel／waist／hem separation、render clearance、normals／periodic seam／bounds、hem-facing 與 192-bin CPU edge profile。**source 已接線；尚待本輪目標環境 build／math_test／D3D11 runtime 驗證**。Renderer slot 8／9 隨後以 D3D11_MAP_WRITE_DISCARD 更新 outer／hem-facing VBs；waistband slot 10 保持 immutable。不可每個 substep 或每個 node flush。
 2. 若 ordinary／rise patch 仍 active，呼叫 `silk_stocking_update_derived_data` 一次更新 strain、current chart normals／U／saddle seams、joined rise normals 與 bounds；其 API 先 staging 兩 chart outputs，通過 finite checks 才 atomic commit。接著更新兩側 leg-skin dynamic VBs（pose dirty 時），再以 `D3D11_MAP_WRITE_DISCARD` 將 stocking current positions／normals 同步至左右 stocking dynamic VBs。release park 時即使 patch 已清除，仍需同步該 frame 的 rest-state buffers。
 3. 所有 post-substep dynamic uploads 完成後，`silk_main_update_body_transform` 將 `SilkBodySwing.offset_x`、reflex balance 與 elapsed breathing 項映射至 body Z rotation，並依 `sin(rotation) * 0.22` 設定 world-X translation。此函式在 `silk_renderer_draw_frame` 前執行；renderer、picker、drag 與 yarn-shadow light mapping 共用同一 `SilkBodyTransform`，CPU solver state 不離開 body-local。這是 source integration，目標平台 build／test／runtime 尚待驗證。
-4. Body transform 與 current stocking derived data 完成後，若 geometry version 或 body-local light direction dirty，呼叫 `silk_renderer_update_yarn_shadow`。固定黑色 120D／elastic 65 的 hosiery material、skin WIC maps／`skin.hlsl` 與每腿 intact-yarn caster／depth＋coverage 的 skin-side weighted 3×3 PCF receiver均已 source-integrated；來源 coverage `base=0.966` 仍是 empirical visual term，不是實測 opacity／孔隙率。多尺度 knit、pore/transmittance 分離與 layered BSDF 仍是需實物資料／量測校準的研究候選，不是假定已採用的材質模型。目標 HLSL／C build、D3D11.1 debug-layer 與視覺驗收尚未完成；skirt wool／pile material 仍未移植。
-5. Renderer 目前已 source-integrate 11-slot pass：先清除白色 diagnostic background 並繪製非 hosiery depth owners；skin slots 2／3 使用 `skin.hlsl`、各自的 skin maps 與 per-leg yarn-shadow PCF；再依 HTML yaw predicate 將 hosiery far-to-near 排序，每腿依序執行 Cull Front／Cull Back 兩個透明 passes，採 alpha blend、LESS_EQUAL 與 depth-write disabled。Hosiery caster pass 以兩組 1024×1024 intact coverage／depth targets 更新 skin receiver。Body、inner garment、briefs、skirt outer／hem-facing 與 waistband 等非 skin／hosiery material 仍使用 `solid.hlsl` diagnostic shading；skirt wool／pile material 尚未移植。11 組 index buffers 全 immutable；body／inner garment／waistband 為 immutable VB，其餘 pose／hosiery／skirt render streams 為 dynamic VB。Debug-only 8-slot timestamp/disjoint ring 已 source-integrated：`renderer.scene_draw_gpu` 量測 back-buffer clear／opaque／skin／hosiery draws（不含 yarn-shadow 或 Present），`renderer.yarn_shadow_gpu` 只量測實際 dirty refresh 的 caster redraw。結果以 disjoint Frequency 換算，延遲至少 3 frames、使用 DONOTFLUSH 非阻塞輪詢；尚無本次 profiler 的目標 build／runtime log，因此目前沒有可報告的 GPU timing 數值，也不能宣稱已定位 GPU bottleneck 或改善效能。
+4. Body transform 與 current stocking derived data 完成後，若 geometry version 或 body-local light direction dirty，呼叫 `silk_renderer_update_yarn_shadow`。固定黑色 120D／elastic 65 的 hosiery material、skin WIC maps／`skin.hlsl` 與每腿 intact-yarn caster／depth＋coverage 的 skin-side weighted 3×3 PCF receiver均已 source-integrated；來源 coverage `base=0.966` 仍是 empirical visual term，不是實測 opacity／孔隙率。多尺度 knit、pore/transmittance 分離與 layered BSDF 仍是需實物資料／量測校準的研究候選，不是假定已採用的材質模型。目標 HLSL／C build、D3D11.1 debug-layer 與視覺驗收尚未完成；skirt wool／pile material 已於 §7.10.6 source-integrated，待目標 acceptance。
+5. Renderer 目前已 source-integrate 11-slot pass：先清除白色 diagnostic background 並繪製非 hosiery depth owners；skin slots 2／3 使用 `skin.hlsl`、各自的 skin maps 與 per-leg yarn-shadow PCF；再依 HTML yaw predicate 將 hosiery far-to-near 排序，每腿依序執行 Cull Front／Cull Back 兩個透明 passes，採 alpha blend、LESS_EQUAL 與 depth-write disabled。Hosiery caster pass 以兩組 1024×1024 intact coverage／depth targets 更新 skin receiver。Body、inner garment、briefs 等非 skin／hosiery geometry 仍使用 `solid.hlsl` diagnostic shading；skirt outer／hem／waistband 已切至 §7.10.6 專用 wool material／pile pipeline。11 組 index buffers 全 immutable；body／inner garment／waistband 為 immutable VB，其餘 pose／hosiery／skirt render streams 為 dynamic VB。Debug-only 8-slot timestamp/disjoint ring 已 source-integrated：`renderer.scene_draw_gpu` 量測 back-buffer clear／opaque／skin／hosiery draws（不含 yarn-shadow 或 Present），`renderer.yarn_shadow_gpu` 只量測實際 dirty refresh 的 caster redraw。結果以 disjoint Frequency 換算，延遲至少 3 frames、使用 DONOTFLUSH 非阻塞輪詢；尚無本次 profiler 的目標 build／runtime log，因此目前沒有可報告的 GPU timing 數值，也不能宣稱已定位 GPU bottleneck 或改善效能。
 
 #### 8.2.7 Shutdown
 
@@ -1720,7 +1752,7 @@ CPU geometry／solver／collider／patch topology、camera controls、fixed-step
 - 本次沒有修改 HLSL、CSO、material constant buffers、shader slots、D3D resources used by scene rendering、camera、input、CPU solver、fixed-step schedule、CPU jobs 或 render ordering。白色 diagnostic background 保留。
 - Source commits：`0242306b4cfd9dc3e2c7c12c31c564de4e9ebf02` 加入 profiler；`54127ea6f2181c1796a18c5c07216fc60207d327` 修正 5 個失敗分支，確保 profiler abort hook 不改變原本 `if` 的控制範圍。
 - `3284cde0b156bb571c3e3c5eff51914bb77fc02c` 將六個 `Begin`／`End` 呼叫的 `ID3D11Query *` 引數明確轉型為 `ID3D11Asynchronous *`。Query slot fields、CreateQuery output、GetData results、Release calls、COM reference ownership 與 query issue／poll order 均不變。
-- 六個 `Begin`／`End` pointer-type compiler diagnostics 已由 source commit `3284cde0b156bb571c3e3c5eff51914bb77fc02c` 修正；`tests/compile.log`／`tests/debug.log` 仍屬 `585e5a2` snapshot，沒有覆蓋 profiler commits 或本次型別修正。此環境無目標 MSYS2 UCRT64／MinGW-w64 Windows toolchain 與 D3D11 SDK/runtime，尚未執行 Debug／Release build、`make test`、SM5.0 shader checker、PE audit 或 D3D11.1 實機 query 測試，因此不能宣稱 compiler errors 已在目標 compiler 消失，也尚無 GPU timing 數值。
+- 六個 `Begin`／`End` pointer-type compiler diagnostics 已由 source commit `3284cde0b156bb571c3e3c5eff51914bb77fc02c` 修正。repository 目前的 `tests/compile.log` 記錄 Debug／Release build、各 3,258,546 math assertions、jobs test、Solid／Hosiery／Hosiery-shadow／Skin SM5.0 shader compile、package／PE audit；目前的 `tests/debug.log` 記錄 FL 11_1、384 frames、`renderer.scene_draw_gpu` 381 samples／18.1370 ms average、`renderer.yarn_shadow_gpu` 230 samples／0.8074 ms average、3 dropped 與 0 query errors。這些 log 是既有基線，不涵蓋本節之後加入的 skirt wool／pile source。
 
 Microsoft API references (Microsoft Learn; these pages do not display individual authors):
 - “D3D11_QUERY enumeration (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_query
@@ -1730,3 +1762,11 @@ Microsoft API references (Microsoft Learn; these pages do not display individual
 - “ID3D11DeviceContext::Begin method (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-begin
 - “ID3D11DeviceContext::End method (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-end
 - “ID3D11Query interface (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nn-d3d11-id3d11query
+
+
+## 14.35 2026-12-20 current skirt wool pipeline status and existing profiler log baseline
+
+- §7.10.6 已新增 default skirt wool／flannel／hem／waistband／pile source integration：src/wool.c／h、shaders/skirt.hlsl、renderer resource／draw passes、Makefile CSOs 與 wool_test source。這些變更晚於目前已提交的 tests/compile.log／tests/debug.log，故不得由舊 log 宣稱新 source 已編譯、測試或在 D3D11.1 實機顯示正常。
+- 目前 tests/compile.log 仍記錄既有 Debug／Release build 與 3,258,546 assertions、jobs test、Solid／Hosiery／Hosiery-shadow／Skin shader compilation、package／PE audit。它沒有 skirt HLSL entries 或 wool_test result。
+- 目前 tests/debug.log 記錄 384 frames、D3D11 Feature Level 11_1、GPU metrics 2 labels、gpu_dropped=3、gpu_query_errors=0；renderer.scene_draw_gpu n=381 average=18.1370 ms，renderer.yarn_shadow_gpu n=230 average=0.8074 ms。這是既有 profiler baseline，不含新 skirt draw／pile overlay；scene_draw_gpu 也不是完整 frame time／FPS。
+- 沒有覆寫兩份人工測試紀錄，沒有將 source-only changes 偽裝成 target validation。目標 UCRT64 Debug／Release、make test、six skirt SM5.0 entrypoints、package／PE audit、D3D11.1 runtime 與 visual acceptance 均待實際執行。
