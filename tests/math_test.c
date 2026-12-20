@@ -7271,7 +7271,7 @@ static int silk_test_body_pose(SilkSceneGeometry *scene)
 	const size_t stride =
 		(size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u;
 	const size_t test_vertex = 80u * stride + 63u;
-	const size_t preserved_vertex = test_vertex + 1u;
+	const size_t preserved_vertex = 40u * stride + 12u;
 	const size_t collider_row = 100u;
 	const SilkLegColliderRow *left_collider_row;
 	float expected_center_x;
