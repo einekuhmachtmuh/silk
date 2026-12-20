@@ -1290,10 +1290,12 @@ static void silk_renderer_multiply_matrix4x4(
 	memcpy(result, product, sizeof(product));
 }
 
-static int silk_renderer_build_yarn_shadow_matrices(float light_mvp[16], float light_matrix[16])
+static int silk_renderer_build_yarn_shadow_matrices(
+	SilkVec3 source_direction_local,
+	float light_mvp[16],
+	float light_matrix[16])
 {
 	const double focus[3] = {0.0, 2.05, 0.0};
-	const double source_direction[3] = {-0.73, 0.52, 0.87};
 	double direction_length;
 	double direction[3];
 	double forward[3];
@@ -1307,12 +1309,15 @@ static int silk_renderer_build_yarn_shadow_matrices(float light_mvp[16], float l
 	size_t index;
 	if (light_mvp == NULL || light_matrix == NULL)
 		return 0;
-	direction_length = sqrt(source_direction[0] * source_direction[0] +
-		source_direction[1] * source_direction[1] + source_direction[2] * source_direction[2]);
+	direction_length = sqrt((double)source_direction_local.x * (double)source_direction_local.x +
+		(double)source_direction_local.y * (double)source_direction_local.y +
+		(double)source_direction_local.z * (double)source_direction_local.z);
 	if (!isfinite(direction_length) || direction_length <= 1.0e-12)
 		return 0;
 	for (index = 0u; index < 3u; ++index)
-		direction[index] = source_direction[index] / direction_length;
+		direction[index] = (index == 0u ? (double)source_direction_local.x :
+			index == 1u ? (double)source_direction_local.y :
+			(double)source_direction_local.z) / direction_length;
 	forward[0] = -direction[0];
 	forward[1] = -direction[1];
 	forward[2] = -direction[2];
@@ -1373,23 +1378,10 @@ static int silk_renderer_set_body_transform(
 		!isfinite((double)body_transform->translation_x))
 		return 0;
 
-	if (!renderer->body_transform_initialized ||
-		renderer->body_transform.rotation_z_radians != body_transform->rotation_z_radians ||
-		renderer->body_transform.translation_x != body_transform->translation_x)
-	{
-		renderer->body_transform = *body_transform;
-		renderer->body_transform_initialized = 1;
-		if (renderer->body_transform_version == UINT_MAX)
-			renderer->body_transform_version = 1u;
-		else
-			++renderer->body_transform_version;
-		if (renderer->body_transform_version == 0u)
-			renderer->body_transform_version = 1u;
-	}
-
-	return renderer->body_transform_version != 0u;
+	renderer->body_transform = *body_transform;
+	renderer->body_transform_initialized = 1;
+	return 1;
 }
-
 
 static int silk_renderer_create_yarn_shadow_resources(SilkRenderer *renderer)
 {
@@ -1598,8 +1590,11 @@ static int silk_renderer_update_yarn_shadow(SilkRenderer *renderer)
 	D3D11_VIEWPORT viewport;
 	SilkRendererHosieryShadowConstants constants;
 	D3D11_MAPPED_SUBRESOURCE mapped;
-	float base_light_mvp[16];
-	float base_light_matrix[16];
+	SilkVec3 body_local_light_direction;
+	double direction_delta_x;
+	double direction_delta_y;
+	double direction_delta_z;
+	double direction_delta_squared;
 	float light_mvp[16];
 	float light_matrix[16];
 	UINT side_index;
@@ -1619,22 +1614,38 @@ static int silk_renderer_update_yarn_shadow(SilkRenderer *renderer)
 		renderer->hosiery_shadow_constants == NULL || renderer->hosiery_shadow_rasterizer_state == NULL ||
 		renderer->hosiery_shadow_depth_state == NULL || renderer->solid_blend_state == NULL ||
 		renderer->stocking_geometry_version == 0u ||
-		renderer->body_transform_initialized != 1 ||
-		renderer->body_transform_version == 0u)
+		renderer->body_transform_initialized != 1)
 	{
 		silk_debug_report_failure("silk_renderer_update_yarn_shadow state", E_FAIL, ERROR_SUCCESS);
 		return 0;
 	}
-	if (renderer->yarn_shadow_version == renderer->stocking_geometry_version &&
-		renderer->yarn_shadow_body_transform_version == renderer->body_transform_version)
-		return 1;
-	if (!silk_renderer_build_yarn_shadow_matrices(base_light_mvp, base_light_matrix) ||
-		!silk_math_body_transform_compose_mvp(
-			&renderer->body_transform, base_light_mvp, light_mvp) ||
-		!silk_math_body_transform_compose_mvp(
-			&renderer->body_transform, base_light_matrix, light_matrix))
+	if (!silk_math_body_transform_vector_to_local(
+			&renderer->body_transform,
+			(SilkVec3){-0.73f, 0.52f, 0.87f},
+			&body_local_light_direction) ||
+		!silk_math_normalize_vec3(body_local_light_direction, &body_local_light_direction))
 	{
-		silk_debug_report_failure("Build hosiery yarn-shadow light matrices", E_FAIL, ERROR_SUCCESS);
+		silk_debug_report_failure("Transform yarn-shadow light direction to body-local space", E_FAIL, ERROR_SUCCESS);
+		return 0;
+	}
+	direction_delta_x =
+		(double)body_local_light_direction.x - (double)renderer->yarn_shadow_light_direction_local.x;
+	direction_delta_y =
+		(double)body_local_light_direction.y - (double)renderer->yarn_shadow_light_direction_local.y;
+	direction_delta_z =
+		(double)body_local_light_direction.z - (double)renderer->yarn_shadow_light_direction_local.z;
+	direction_delta_squared =
+		direction_delta_x * direction_delta_x +
+		direction_delta_y * direction_delta_y +
+		direction_delta_z * direction_delta_z;
+	if (renderer->yarn_shadow_version == renderer->stocking_geometry_version &&
+		renderer->yarn_shadow_light_direction_valid == 1 &&
+		direction_delta_squared <= 0.000018)
+		return 1;
+	if (!silk_renderer_build_yarn_shadow_matrices(
+			body_local_light_direction, light_mvp, light_matrix))
+	{
+		silk_debug_report_failure("Build body-local hosiery yarn-shadow light matrices", E_FAIL, ERROR_SUCCESS);
 		return 0;
 	}
 	ZeroMemory(&mapped, sizeof(mapped));
@@ -1711,7 +1722,8 @@ cleanup:
 	{
 		memcpy(renderer->yarn_shadow_light_matrix, light_matrix, sizeof(renderer->yarn_shadow_light_matrix));
 		renderer->yarn_shadow_version = renderer->stocking_geometry_version;
-		renderer->yarn_shadow_body_transform_version = renderer->body_transform_version;
+		renderer->yarn_shadow_light_direction_local = body_local_light_direction;
+		renderer->yarn_shadow_light_direction_valid = 1;
 	}
 	return success;
 }
