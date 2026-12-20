@@ -1,4 +1,5 @@
 #include "renderer.h"
+#include "resources.h"
 #include "debug.h"
 
 #include <limits.h>
@@ -25,6 +26,11 @@ typedef struct SilkRendererDebugConstants
 	float tint[4];
 } SilkRendererDebugConstants;
 
+typedef struct SilkRendererSkinVertex
+{
+	float uv[2];
+} SilkRendererSkinVertex;
+
 typedef struct SilkRendererHosieryVertex
 {
 	float uv[2];
@@ -42,6 +48,14 @@ typedef struct SilkRendererHosieryConstants
 	float phase[4];
 } SilkRendererHosieryConstants;
 
+typedef struct SilkRendererSkinConstants
+{
+	float mvp[16];
+	float yarn_light_matrix[16];
+	float view_direction[4];
+	float skin_parameters[4];
+} SilkRendererSkinConstants;
+
 typedef struct SilkRendererHosieryShadowConstants
 {
 	float light_mvp[16];
@@ -50,6 +64,11 @@ typedef struct SilkRendererHosieryShadowConstants
 _Static_assert(sizeof(SilkVec3) == 3u * sizeof(float), "SilkVec3 must match the HLSL float3 input layout.");
 _Static_assert(sizeof(SilkRendererDebugVertex) == 6u * sizeof(float), "Diagnostic vertex stride must match POSITION/NORMAL float3 inputs.");
 _Static_assert(sizeof(SilkRendererHosieryVertex) == 9u * sizeof(float), "Hosiery attribute stride must match UV/rest-wale/rest-position/stretch.");
+_Static_assert(sizeof(SilkRendererSkinVertex) == 2u * sizeof(float), "Skin UV stream must match TEXCOORD0 float2.");
+_Static_assert(offsetof(SilkRendererSkinConstants, yarn_light_matrix) == 16u * sizeof(float), "Skin light matrix must match HLSL packing.");
+_Static_assert(offsetof(SilkRendererSkinConstants, view_direction) == 32u * sizeof(float), "Skin view direction must match HLSL packing.");
+_Static_assert(offsetof(SilkRendererSkinConstants, skin_parameters) == 36u * sizeof(float), "Skin map parameters must match HLSL packing.");
+_Static_assert(sizeof(SilkRendererSkinConstants) == 40u * sizeof(float), "Skin constants must be 160 bytes.");
 _Static_assert(offsetof(SilkRendererHosieryVertex, rest_wale) == 2u * sizeof(float), "Hosiery rest-wale offset must match TEXCOORD1.");
 _Static_assert(offsetof(SilkRendererHosieryVertex, rest_position) == 5u * sizeof(float), "Hosiery rest-position offset must match TEXCOORD2.");
 _Static_assert(offsetof(SilkRendererHosieryVertex, stretch) == 8u * sizeof(float), "Hosiery stretch offset must match TEXCOORD3.");
@@ -84,6 +103,8 @@ static void silk_renderer_debug_mesh_destroy(SilkRendererDebugMesh *mesh)
 		ID3D11Buffer_Release(mesh->index_buffer);
 	if (mesh->hosiery_vertex_buffer != NULL)
 		ID3D11Buffer_Release(mesh->hosiery_vertex_buffer);
+	if (mesh->skin_vertex_buffer != NULL)
+		ID3D11Buffer_Release(mesh->skin_vertex_buffer);
 	if (mesh->vertex_buffer != NULL)
 		ID3D11Buffer_Release(mesh->vertex_buffer);
 
@@ -212,6 +233,67 @@ static int silk_renderer_debug_upload_geometry_mesh(
 		0);
 }
 
+static int silk_renderer_create_skin_vertex_buffer(
+	SilkRenderer *renderer,
+	SilkRendererDebugMesh *destination,
+	const SilkGeometryMesh *source)
+{
+	SilkRendererSkinVertex *vertices = NULL;
+	D3D11_BUFFER_DESC buffer_description;
+	D3D11_SUBRESOURCE_DATA initial_data;
+	size_t vertex_index;
+	size_t vertex_size_bytes;
+	HRESULT hresult;
+
+	if (renderer == NULL || renderer->device == NULL ||
+		destination == NULL || source == NULL ||
+		source->uvs == NULL || source->vertex_count == 0u ||
+		source->vertex_count > (size_t)(UINT_MAX / sizeof(*vertices)))
+	{
+		silk_debug_report_failure("Skin UV stream arguments or size", E_INVALIDARG, ERROR_SUCCESS);
+		return 0;
+	}
+	vertex_size_bytes = source->vertex_count * sizeof(*vertices);
+	vertices = (SilkRendererSkinVertex *)malloc(vertex_size_bytes);
+	if (vertices == NULL)
+	{
+		silk_debug_report_failure("Allocate skin UV stream", E_OUTOFMEMORY, ERROR_SUCCESS);
+		return 0;
+	}
+	for (vertex_index = 0u; vertex_index < source->vertex_count; ++vertex_index)
+	{
+		const float u = source->uvs[2u * vertex_index];
+		const float v = source->uvs[2u * vertex_index + 1u];
+		if (!isfinite((double)u) || !isfinite((double)v))
+		{
+			free(vertices);
+			silk_debug_report_failure("Skin UV finite validation", E_FAIL, ERROR_SUCCESS);
+			return 0;
+		}
+		vertices[vertex_index].uv[0] = u;
+		vertices[vertex_index].uv[1] = v;
+	}
+
+	ZeroMemory(&buffer_description, sizeof(buffer_description));
+	buffer_description.ByteWidth = (UINT)vertex_size_bytes;
+	buffer_description.Usage = D3D11_USAGE_IMMUTABLE;
+	buffer_description.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+	ZeroMemory(&initial_data, sizeof(initial_data));
+	initial_data.pSysMem = vertices;
+	hresult = ID3D11Device1_CreateBuffer(
+		renderer->device,
+		&buffer_description,
+		&initial_data,
+		&destination->skin_vertex_buffer);
+	free(vertices);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateBuffer(immutable skin UV stream)", hresult);
+		return 0;
+	}
+	return 1;
+}
+
 static int silk_renderer_debug_upload_dynamic_geometry_mesh(
 	SilkRenderer *renderer,
 	SilkRendererDebugMesh *destination,
@@ -224,16 +306,23 @@ static int silk_renderer_debug_upload_dynamic_geometry_mesh(
 		return 0;
 	}
 
-	return silk_renderer_debug_upload_mesh(
-		renderer,
-		destination,
-		source->positions,
-		source->normals,
-		source->indices,
-		source->vertex_count,
-		source->index_count,
-		tint,
-		1);
+	if (!silk_renderer_debug_upload_mesh(
+			renderer,
+			destination,
+			source->positions,
+			source->normals,
+			source->indices,
+			source->vertex_count,
+			source->index_count,
+			tint,
+			1))
+		return 0;
+	if (!silk_renderer_create_skin_vertex_buffer(renderer, destination, source))
+	{
+		silk_renderer_debug_mesh_destroy(destination);
+		return 0;
+	}
+	return 1;
 }
 
 static int silk_renderer_create_hosiery_vertex_buffer(
