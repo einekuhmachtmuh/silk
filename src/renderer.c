@@ -2897,8 +2897,10 @@ int silk_renderer_draw_frame(
 			);
 		SILK_DEBUG_CPU_END(yarn_shadow_update_timer, "renderer.yarn_shadow_update");
 		if (!yarn_shadow_update_succeeded)
-		SILK_RENDERER_GPU_FRAME_ABORT();
+		{
+			SILK_RENDERER_GPU_FRAME_ABORT();
 			return 0;
+		}
 	}
 	ZeroMemory(&viewport, sizeof(viewport));
 	viewport.Width = (FLOAT)renderer->width;
@@ -2924,8 +2926,10 @@ int silk_renderer_draw_frame(
 				body_transform,
 				(SilkVec3){-camera->forward.x, -camera->forward.y, -camera->forward.z},
 				&local_direction))
-		SILK_RENDERER_GPU_FRAME_ABORT();
+		{
+			SILK_RENDERER_GPU_FRAME_ABORT();
 			return 0;
+		}
 		hosiery_constants.view_direction[0] = local_direction.x;
 		hosiery_constants.view_direction[1] = local_direction.y;
 		hosiery_constants.view_direction[2] = local_direction.z;
@@ -2934,8 +2938,10 @@ int silk_renderer_draw_frame(
 		SilkVec3 local_direction;
 		if (!silk_math_body_transform_vector_to_local(
 				body_transform, (SilkVec3){-0.72f, 0.64f, 0.91f}, &local_direction))
-		SILK_RENDERER_GPU_FRAME_ABORT();
+		{
+			SILK_RENDERER_GPU_FRAME_ABORT();
 			return 0;
+		}
 		hosiery_constants.key_light_direction[0] = local_direction.x;
 		hosiery_constants.key_light_direction[1] = local_direction.y;
 		hosiery_constants.key_light_direction[2] = local_direction.z;
@@ -2944,8 +2950,10 @@ int silk_renderer_draw_frame(
 		SilkVec3 local_direction;
 		if (!silk_math_body_transform_vector_to_local(
 				body_transform, (SilkVec3){0.81f, 0.34f, -0.91f}, &local_direction))
-		SILK_RENDERER_GPU_FRAME_ABORT();
+		{
+			SILK_RENDERER_GPU_FRAME_ABORT();
 			return 0;
+		}
 		hosiery_constants.edge_light_direction[0] = local_direction.x;
 		hosiery_constants.edge_light_direction[1] = local_direction.y;
 		hosiery_constants.edge_light_direction[2] = local_direction.z;
@@ -3000,8 +3008,10 @@ int silk_renderer_draw_frame(
 			if (!silk_renderer_draw_skin_mesh(
 					renderer, camera, mesh, mesh_index - 2u,
 					constants.mvp, body_rotation))
-		SILK_RENDERER_GPU_FRAME_ABORT();
+			{
+				SILK_RENDERER_GPU_FRAME_ABORT();
 				return 0;
+			}
 			continue;
 		}
 		memcpy(constants.tint, mesh->tint, sizeof(constants.tint));
