@@ -3,12 +3,13 @@ OBJDUMP := objdump
 TARGET := silk_native.exe
 BUILD_DIR := build
 DIST_DIR := dist
-SOURCES := src/debug.c src/main.c src/win32_app.c src/camera.c src/renderer.c src/renderer_pick.c src/stocking.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c src/body_pose.c src/jobs.c src/resources.c
+SOURCES := src/debug.c src/main.c src/win32_app.c src/camera.c src/renderer.c src/renderer_pick.c src/stocking.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c src/body_pose.c src/jobs.c src/resources.c src/wool.c
 OBJECTS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES))
 DEPFILES := $(OBJECTS:.o=.d)
 HEADERS := $(wildcard src/*.h)
 TEST_TARGET := $(BUILD_DIR)/math_test.exe
 JOBS_TEST_TARGET := $(BUILD_DIR)/jobs_test.exe
+WOOL_TEST_TARGET := $(BUILD_DIR)/wool_test.exe
 TEST_SOURCES := tests/math_test.c src/renderer_pick.c src/stocking.c src/camera.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c src/body_pose.c src/jobs.c
 TEST_HEADERS := src/renderer_pick.h src/stocking.h src/camera.h src/geometry.h src/silk_math.h src/silk_types.h src/profile.h src/skirt.h src/scene.h src/body_pose.h src/jobs.h
 SHADER_SOURCE := shaders/solid.hlsl
@@ -18,10 +19,14 @@ HOSE_SHADOW_SOURCE := shaders/hosiery_shadow.hlsl
 TEXTURE_ASSETS := textures/skin_photo.png textures/skin_grain.png textures/skin_dermis.jpg
 SHADER_CHECKER := $(BUILD_DIR)/shader_checker.exe
 SHADER_CHECKER_LIBS := -ld3dcompiler
+SKIRT_SOURCE := shaders/skirt.hlsl
 SHADER_OUTPUTS := $(BUILD_DIR)/shader/solid_vs.cso $(BUILD_DIR)/shader/solid_ps.cso \
 	$(BUILD_DIR)/shader/hosiery_vs.cso $(BUILD_DIR)/shader/hosiery_ps.cso \
 	$(BUILD_DIR)/shader/hosiery_shadow_vs.cso $(BUILD_DIR)/shader/hosiery_shadow_ps.cso \
-	$(BUILD_DIR)/shader/skin_vs.cso $(BUILD_DIR)/shader/skin_ps.cso
+	$(BUILD_DIR)/shader/skin_vs.cso $(BUILD_DIR)/shader/skin_ps.cso \
+	$(BUILD_DIR)/shader/skirt_vs.cso $(BUILD_DIR)/shader/skirt_pile_vs.cso \
+	$(BUILD_DIR)/shader/skirt_ps.cso $(BUILD_DIR)/shader/skirt_hem_ps.cso \
+	$(BUILD_DIR)/shader/skirt_waistband_ps.cso $(BUILD_DIR)/shader/skirt_pile_ps.cso
 OPT_LEVEL ?= -O3
 TEST_OPT_LEVEL ?= $(OPT_LEVEL)
 TEST_CFLAGS := -std=c11 $(TEST_OPT_LEVEL) -Wall -Wextra -Werror -Wstrict-prototypes
@@ -79,6 +84,24 @@ $(BUILD_DIR)/shader/skin_vs.cso: $(SKIN_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)
 $(BUILD_DIR)/shader/skin_ps.cso: $(SKIN_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
 	$(SHADER_CHECKER) "$<" skin_ps_main ps_5_0 "$@"
 
+$(BUILD_DIR)/shader/skirt_vs.cso: $(SKIRT_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
+	$(SHADER_CHECKER) "$<" skirt_vs_main vs_5_0 "$@"
+
+$(BUILD_DIR)/shader/skirt_pile_vs.cso: $(SKIRT_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
+	$(SHADER_CHECKER) "$<" skirt_pile_vs_main vs_5_0 "$@"
+
+$(BUILD_DIR)/shader/skirt_ps.cso: $(SKIRT_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
+	$(SHADER_CHECKER) "$<" skirt_ps_main ps_5_0 "$@"
+
+$(BUILD_DIR)/shader/skirt_hem_ps.cso: $(SKIRT_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
+	$(SHADER_CHECKER) "$<" skirt_hem_ps_main ps_5_0 "$@"
+
+$(BUILD_DIR)/shader/skirt_waistband_ps.cso: $(SKIRT_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
+	$(SHADER_CHECKER) "$<" skirt_waistband_ps_main ps_5_0 "$@"
+
+$(BUILD_DIR)/shader/skirt_pile_ps.cso: $(SKIRT_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
+	$(SHADER_CHECKER) "$<" skirt_pile_ps_main ps_5_0 "$@"
+
 $(BUILD_DIR)/%.o: src/%.c $(HEADERS) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(DEBUG_CPPFLAGS) $(CFLAGS) $(DEBUG_CFLAGS) -MMD -MP -MF $(BUILD_DIR)/$*.d -c $< -o $@
 
@@ -91,9 +114,13 @@ $(TEST_TARGET): $(TEST_SOURCES) $(TEST_HEADERS) FORCE | $(BUILD_DIR)
 $(JOBS_TEST_TARGET): tests/jobs_test.c src/jobs.c src/jobs.h FORCE | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc $(TEST_CFLAGS) -o $@ tests/jobs_test.c src/jobs.c -lkernel32
 
-test: $(TEST_TARGET) $(JOBS_TEST_TARGET) $(SHADER_OUTPUTS)
+$(WOOL_TEST_TARGET): tests/wool_test.c src/wool.c src/wool.h FORCE | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc $(TEST_CFLAGS) -o $@ tests/wool_test.c src/wool.c -lm
+
+test: $(TEST_TARGET) $(JOBS_TEST_TARGET) $(WOOL_TEST_TARGET) $(SHADER_OUTPUTS)
 	./$(TEST_TARGET)
 	./$(JOBS_TEST_TARGET)
+	./$(WOOL_TEST_TARGET)
 
 package: all
 	rm -rf $(DIST_DIR)
