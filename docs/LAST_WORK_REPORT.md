@@ -1,55 +1,90 @@
 # Silk Native D3D11 — 最新工作報告（2026-12-20）
 
-## 1. 本輪摘要
+## 1. 本輪結果
 
 - Repository／branch：`einekuhmachtmuh/silk`／`native-d3d11-dev`。
-- 本輪起始 source HEAD：`585e5a2c22442108e96ad1c873659382199862d6`。本次新增 GPU profiler source commit：`0242306b4cfd9dc3e2c7c12c31c564de4e9ebf02`；recursive source review 後修正控制流程的 commit：`54127ea6f2181c1796a18c5c07216fc60207d327`。
-- 依 `WORK_PROMPT.txt`、`IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、`SILK_REF.md`、命名／Markdown 規範及 `D3D_11_1_OPT_GUIDE` 工作；未修改 HLSL，也沒有大段移植 `native-d3d11-foundation` 程式碼。
-- 新增 Debug-only D3D11 timestamp/disjoint profiler source；完成控制流程修正及文件同步。目標 Windows/UCRT64 compiler、D3D11 runtime 和實機 query readback 尚未驗證。
-## 2. 最新人工 log 與實機驗收狀態
+- 修正使用者回報的六個 D3D11 GPU profiler compiler diagnostics；source commit：`3284cde0b156bb571c3e3c5eff51914bb77fc02c`。
+- 已更新 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md)、`docs/WORK_STATUS.md)。本報告依工作規範完全覆寫，不延續上版的結論。
+- 本輪只修正 COM interface pointer type 並同步文件；沒有更改 GPU profiler 演算法、量測範圍、renderer draw、HLSL 或場景功能。
 
-最新人工測試 commit 為 `585e5a2c22442108e96ad1c873659382199862d6`（`test log`）。它位於 body-group transform、Solid／Skin constant-buffer ABI 與 renderer math-header fix 之後，故可涵蓋這些 source；這修正了舊報告將 log snapshot 誤判為早於 body transform 的時間關係。
+## 2. 編譯錯誤根因
 
-- `tests/compile.log`：Debug／Release `scripts/build.sh` 均成功；兩種模式的 math/profile/geometry/skirt tests 各通過 `3,258,546 assertions`；jobs test pass；Solid／Hosiery／Hosiery-shadow／Skin SM5.0 VS／PS entrypoints compile；package／PE import audit pass。正式 app 無 D3DCompiler runtime dependency、無 MSYS2／MinGW runtime DLL import，shader checker 未打包。
-- `tests/debug.log`：1,541 frames、3 background workers plus caller、D3D Feature Level 11_1，正常 shutdown。CPU QPC averages：`simulation.fixed_step_batch` 35.8812 ms、`skirt.render_flush` 21.5536 ms、`skirt.fixed_step` 6.7626 ms、`stocking.fixed_step` 3.9425 ms、`stocking.derived_data` 9.7462 ms、`skirt.fixed.collision_projection` 0.4364 ms、`renderer.yarn_shadow_update` 0.0483 ms、`renderer.diagnostic_pass` 0.8216 ms。
-- CPU scopes 有巢狀關係，不能相加；均不是 GPU time、完整 frame time 或 dropped-frame counter。
-- 使用者本輪口述 Debug／Release 實機：光照、絲襪拖曳、姿勢改變及相機旋轉均正常。此為使用者提供的 runtime 驗收結果；本輪沒有新圖片。掉幀依使用者要求暫不處理。
-## 3. GPU timestamp profiler source integration
+使用者提供的錯誤分別發生於：
+- `silk_renderer_gpu_profiler_begin_frame`：1 個 `ID3D11DeviceContext1_Begin)。
+- `silk_renderer_gpu_profiler_mark_shadow_begin`、`mark_shadow_end)、`mark_scene_begin)、`mark_scene_end) 與 `silk_renderer_gpu_profiler_end_frame`：5 個 `ID3D11DeviceContext1_End)。
 
-### 設計與輸出
+根因是 C wrapper 的函式參數要求 `ID3D11Asynchronous *`，但呼叫處直接傳入 `ID3D11Query *`。Microsoft Learn 的 `ID3D11Query` 介面文件明確列出其繼承自 `ID3D11Asynchronous`；`ID3D11DeviceContext::Begin` 與 `End` 的 `pAsync` 參數型別則明確是 `ID3D11Asynchronous *`。此處是 derived-to-base COM interface pointer conversion，C 原始碼呼叫點需明確指定型別。
 
-- `src/renderer.h`／`src/renderer.c` 在 `SILK_DEBUG` 下持有 8-slot query ring；每 slot 有 1 個 `D3D11_QUERY_TIMESTAMP_DISJOINT` 及 scene／yarn-shadow timestamp pairs（8 × 5 query objects）。每個有效 render frame 最多一個 disjoint query。
-- 至少延後 3 frames 才開始 poll oldest slot；每次 frame 最多 poll 一次。`GetData` 使用 `D3D11_ASYNC_GETDATA_DONOTFLUSH`，`S_FALSE` 保留 slot；不 busy-loop、不呼叫 Flush、不同步等待。Disjoint／Frequency=0、ring full、失敗 frame 與 shutdown 未完成 slot 計入 dropped。
-- `renderer.scene_draw_gpu`：量測 back-buffer clear、opaque／skin／hosiery draws；排除 yarn-shadow caster 與 `Present`。`renderer.yarn_shadow_gpu`：只有 dirty yarn-shadow caster 實際重繪才產生樣本；cache hit 不記錄為零毫秒。
-- `src/debug.c` 將 GPU timing 聚合為 count／average／min／max／total，並輸出 `gpu_dropped`／`gpu_query_errors`。這兩個 GPU scopes 不是完整 frame time 或 FPS，不能直接與 CPU QPC scopes 相加。
-- Query COM owners 只由 renderer-owning immediate-context thread 操作；renderer shutdown 在 `ClearState` 後釋放 query objects。Query creation 不支援時停用 profiler、不阻止 renderer 啟動；GetData error 停用後續 profiler poll。Release 不建立 query objects。
-## 4. Recursive source review 修正
+## 3. Source 修正
 
-第一版 profiler hook 自動插入到 renderer draw failure paths 時，5 個原本沒有 braces 的單行 `if` 會把後續 `return 0` 變成 unconditional，可能改變原 renderer control flow。此問題由 source review 發現，已在 `54127ea6f2181c1796a18c5c07216fc60207d327` 將 abort hook 與 return 放回各自條件 block：yarn-shadow update、三個 view/light vector transforms、skin draw。
+在 `src/renderer.c` 的六個呼叫處加入：
+```c
+(ID3D11Asynchronous *)slot-><query_member>
+```
 
-修正只恢復原有 if 條件範圍，並未更改 shader／draw order／visual math；但仍必須由目標 C compiler 驗證。除上述 5 個分支外，其他既有 braced failure paths 保留原狀。
-## 5. 影響範圍
+具體涵蓋 disjoint query 的 Begin／End，以及 shadow／scene timestamp 的四個 End。已回讀 branch source，確認六個 Begin／End call sites 全部有明確轉型。
 
-- 沒有修改 HLSL、CSO、shader compiler flags、material constant buffers、shader resource slots、alpha blend／depth state、white diagnostic clear、camera／input、body transform、CPU solver／fixed-step／CPU jobs scheduling、dynamic VB update 或 render ordering。
-- 新增的是 Debug-only query COM resources 與 GPU metric aggregation；不將 immediate context 交給 workers，不做 per-particle readback，不呼叫 Flush。
-- `native-d3d11-foundation` 僅作概念參考；本次無 renderer/shader 大段複製。
-## 6. 尚未完成的驗證
+刻意保留：
+- `src/renderer.h` 中五個 slot 成員仍以 `ID3D11Query *` 持有。
+- `CreateQuery` 仍使用 `ID3D11Query **` output。
+- `ID3D11Query_Release` 仍透過 query interface 釋放。
+- 原有 `GetData` 的 `ID3D11Asynchronous *` cast 維持不變。
 
-本執行環境沒有 MSYS2 UCRT64／MinGW-w64 Windows toolchain、Windows SDK／D3D11 headers/runtime 或目標 GPU；本輪沒有執行 `scripts/build.sh debug`、`scripts/build.sh release`、`make test`、SM5.0 shader checker、package／PE audit 或 Windows D3D11.1 runtime。因此：
+因此沒有改變 COM reference ownership／reference count、query slot state、建立／釋放路徑、Begin／End／GetData 排程、ring indexing 或時間戳換算。這是呼叫邊界的靜態型別修正，不是重新設計 query resource type。
 
-- 最新人工 log 的 PASS 只適用於 `585e5a2` source snapshot；不涵蓋 `0242306`／`54127` profiler source。
-- 新 query ring 僅 source-integrated，尚未證明 Windows target compile、D3D11 query creation、GetData readiness／disjoint frequency、GPU metric summary 或 shutdown 清理。
-- 沒有本輪 GPU timing 數值，不能推斷現有 shader 哪個 pass 是 bottleneck，也不能宣稱任何 GPU 效能改善。
-- Stage 3A／3B／4 尚未整體完成；skirt wool／pile material、完整 renderer visual acceptance 與材料校準仍未完成。
+## 4. 遞迴影響檢查
+
+- 逐一檢查六個 Begin／End call sites、slot 宣告、CreateQuery output、GetData casts 及 Release calls；修正只落在六個 API 引數。
+- 8-slot ring、每 frame 最多一個 disjoint query、至少延後 3 frames poll oldest、每 frame 最多 poll 一次、`D3D11_ASYNC_GETDATA_DONOTFLUSH`、dropped／error accounting 及 shutdown cleanup 均未改。
+- 沒有修改 HLSL／CSO／shader compiler flags、constant-buffer ABI、shader resource slots、透明 blend／depth state、draw order、white diagnostic clear、camera／input、body transform、CPU solver／fixed-step／jobs 或 renderer resource ownership。
+- 沒有修改 `silk.html`；沒有從 `native-d3d11-foundation` 複製程式碼。
+- 不涉及視覺輸出或新材質，無須實機截圖。
+
+## 5. 文件更新
+
+- `docs/IMPLEMENT_PLAN.md)：修正 runtime flow 中「GPU query ring 尚未實作」的過期狀態，並記錄本次 source fix；仍標示 target validation pending。
+- `docs/IMPLEMENT_DETAIL.md)：補上 query owner 的 `ID3D11Query *` 與 D3D11 Begin／End／GetData 基底參數 `ID3D11Asynchronous *` 的區別，記錄六處修正及驗證限制。
+- `docs/SILK_REF.md)：將 profiler detail cross-reference 從錯誤的 §14.33 改為 `IMPLEMENT_DETAIL.md` §14.34，並連結本次工作狀態。
+- `docs/WORK_STATUS.md)：追加 §32，記錄根因、修改範圍、影響檢查與下一驗收閘門。
+- `tests/compile.log` 與 `tests/debug.log` 未修改，避免把舊版人工結果偽裝成本輪測試。
+
+## 6. 驗證狀態與限制
+
+### 本輪已完成
+- GitHub branch source update 成功。
+- Source read-back 確認六個 Begin／End 呼叫都有 `(ID3D11Asynchronous *)`。
+- Read-back 確認 query slot storage／CreateQuery／Release 保留 `ID3D11Query *`。
+- 相關文件已更新並回讀核對。
+
+### 尚未完成
+此執行環境無法 clone repository（`github.com` DNS 無法解析），且沒有目標 MSYS2 UCRT64／MinGW-w64 Windows toolchain、Windows SDK／D3D11 headers/runtime。因此本輪沒有執行：
+- `scripts/build.sh debug)
+- `scripts/build.sh release)
+- `make test)
+- SM5.0 shader checker、package／PE import audit
+- D3D11.1 hardware query initialization／GetData／GPU timing／shutdown test
+
+**結論只能是 source-level compiler fix 已提交；不能宣稱六個 diagnostics 已由目標 compiler 實際驗證消失。** 本次也沒有新增 GPU timing 數據，不能據此分析 shader bottleneck 或聲稱效能改善。
+
+### 既有人工測試基線（非本輪 PASS）
+
+目前 repository 的 `tests/compile.log`／`tests/debug.log` 對應人工測試 snapshot `585e5a2c22442108e96ad1c873659382199862d6`，早於 GPU profiler source commits 與本次 type-fix：
+- `compile.log` 記錄 Debug／Release build 成功、各 3,258,546 math/profile/geometry/skirt assertions、jobs test pass、Solid／Hosiery／Hosiery-shadow／Skin SM5.0 VS／PS compile、package／PE audit pass。正式 app 沒有 D3DCompiler 或 MSYS2／MinGW runtime DLL imports，build-time shader checker 未打包。
+- `debug.log` 記錄 1,541 frames、D3D Feature Level 11_1、3 background workers plus caller、正常 renderer／scene cleanup 與 shutdown。該 log 沒有 GPU metrics；所列 timings 是 CPU QPC scopes，不能當作 GPU pass time、完整 frame time 或 FPS。
+
+上述結果依專案測試紀錄規則，視為其實際 snapshot 的人工測試結果；但不能延伸到 profiler source 或本輪修正。
+
 ## 7. 下一步
 
-在目標 Windows UCRT64 機執行 `scripts/build.sh debug`、`scripts/build.sh release`、`make test`，再確認 shader checker、package／PE audit。接著以 Debug 啟動，檢查 profiler initialization、`renderer.scene_draw_gpu`、dirty `renderer.yarn_shadow_gpu`、drop/error counters 與正常 shutdown；更新人工 `tests/compile.log`／`tests/debug.log` 後才分析 GPU pass cost。此階段不需要截圖；在取得穩定 GPU baseline 前不改寫 HLSL。
-
+在目標 UCRT64 機先執行 Debug／Release build 與 `make test)，再檢查 SM5.0 shader compilation、package／PE imports。若編譯成功，Debug 實機確認 profiler initialization、`renderer.scene_draw_gpu`、dirty `renderer.yarn_shadow_gpu`、dropped／error counters 及正常 shutdown；更新人工 logs 後才分析 GPU pass cost。沒有新的 GPU 數據前，不改寫 shader。
+  
 ## 8. Microsoft API references
 
-以下 Microsoft Learn 頁面均已按頁面標題核對；頁面未顯示個別作者，發布者為 Microsoft Learn。
+以下頁面標題與 URL 已核對；Microsoft Learn 頁面未列個人作者，發布者為 Microsoft Learn。
 
-- “D3D11_QUERY enumeration (d3d11.h)”：https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_query
-- “D3D11_QUERY_DATA_TIMESTAMP_DISJOINT structure (d3d11.h)”：https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ns-d3d11-d3d11_query_data_timestamp_disjoint
-- “ID3D11DeviceContext::GetData method (d3d11.h)”：https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-getdata
-- “D3D11_ASYNC_GETDATA_FLAG enumeration (d3d11.h)”：https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_async_getdata_flag
+- “ID3D11Query interface (d3d11.h)” — 說明 `ID3D11Query` 繼承自 `ID3D11Asynchronous`：
+  https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nn-d3d11-id3d11query
+- “ID3D11DeviceContext::Begin method (d3d11.h)” — `pAsync` 參數為 `ID3D11Asynchronous *`：
+  https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-begin
+- “ID3D11DeviceContext::End method (d3d11.h)” — `pAsync` 參數為 `ID3D11Asynchronous *`：
+  https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-end
