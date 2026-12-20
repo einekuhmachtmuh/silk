@@ -363,15 +363,15 @@ int silk_resources_load_skin_textures(
 	}
 
 	if (!silk_resources_load_one_skin_map(
-			renderer, factory, "skin dermis", L"skin_dermis.jpg",
+			renderer, factory, "skin dermis", L"textures\\skin_dermis.jpg",
 			&renderer->skin_dermis_texture, &renderer->skin_dermis_srv,
 			error, error_capacity) ||
 		!silk_resources_load_one_skin_map(
-			renderer, factory, "skin grain", L"skin_grain.png",
+			renderer, factory, "skin grain", L"textures\\skin_grain.png",
 			&renderer->skin_grain_texture, &renderer->skin_grain_srv,
 			error, error_capacity) ||
 		!silk_resources_load_one_skin_map(
-			renderer, factory, "skin photo", L"skin_photo.png",
+			renderer, factory, "skin photo", L"textures\\skin_photo.png",
 			&renderer->skin_photo_texture, &renderer->skin_photo_srv,
 			error, error_capacity))
 		goto cleanup;
