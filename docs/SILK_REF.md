@@ -1380,7 +1380,7 @@ render = renderRest + Σ(weight[k]*(simPos[node[k]]-simRest[node[k]]))。
 
 原始 capturePointer 的控制語意：左鍵碰到布料開始拉扯；沒有 hit 時開始 orbit；右鍵或 shift+left 視為 rotate/orbit。原始 pitch clamp 約為 [-.13,.17] radians。這與本專案要求不同：
 
-- native camera 已使用 normalized unit quaternion 保存 orientation：world-up yaw pre-multiply、camera-local-right pitch post-multiply；不設 pitch clamp，right/up/forward 由 quaternion 旋轉 local basis 取得。這是本專案覆寫 HTML 原始窄 pitch clamp 的明確規格。
+- native camera 已使用 normalized unit quaternion 保存 orientation：world-up yaw pre-multiply、camera-local-right pitch post-multiply；不設 pitch clamp，right/up/forward 由 quaternion 旋轉 local basis 取得。這是本專案覆寫 HTML 原始窄 pitch clamp 的明確規格。Win32 orbit 的 pixel mapping 集中於 `silk_camera_rotate_by_pointer_delta`：`orbit_width=max(0.9×client_width,340)`、`yaw=−dx×2π/orbit_width`、`pitch=dy×0.0021`；WndProc 與 camera trajectory regression 共用此 API，保留原有輸入敏感度。
 - native 右鍵已接通 camera pan：以 orthographic height／viewport pixel height 計算 H/P，沿 camera right/up 更新 focus，不改 orientation 或 radius。程式及 CPU regression source 已定義 y-down input sign；實機手感尚待目標 Windows 驗收。
 - Native current-state nearest-hit picker 已接入左鍵 down，並透過 `silk_renderer_pick_classify_region` 建立 BACKGROUND／STOCKING／SKIRT／OTHER／INVALID 區域。BACKGROUND（NONE/NONE）與 OTHER（最近 torso／skin／saddle／briefs 等 surface）啟動 CAMERA_ORBIT；STOCKING 只有 patch／drag initialization 成功後才建立 STOCKING_DRAG；若 release settling 期間再次 nearest-hit 到 STOCKING，Win32 先 park 舊 released patch，再以同一次 press 保存的 captured hit 建立新 patch（不重做 raycast）；SKIRT outer／waistband／hem-facing 仍 CONSUMED，等待獨立 skirt-drag state。Nearest-hit 不變，沒有穿透前景。Picker ray 先在 world space 建立，再 inverse-transform 為 body-local ray；hit position 仍為 body-local。world-space drag anchor／camera-facing plane 與 body-local target 間依 `SilkBodyTransform` 轉換，詳見 §14.32。
 - native `WM_MOUSEWHEEL` 已加入 orthographic zoom：`zoom_factor` 限制 1–8，`H=overview_height/zoom_factor`，以游標下穿過 camera focus 的 view-plane point 保持 anchor；`distance=7` 與 orientation 不變。MVP、pan 的 H/P 尺度及 picker ray 均讀取同一縮放後 view height。原始 HTML 會先 raycast inspectable objects；native picker 已讀取 current-state hosiery／skirt meshes 並以 body-local ray 做 nearest-hit；但 native wheel zoom anchor 目前仍取 cursor 下穿過 cameraFocus 的 view-plane point，不跟隨 picked scene hit。
@@ -1498,6 +1498,10 @@ animate(ms) 的實際順序：
 - [Renderer skirt vertex-buffer update](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.c#L932-L1006)
 - [Post-substep main-loop flush call](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/main.c#L278-L300)
 - [Skirt flush regression source](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/math_test.c#L3319-L3545)
+- [Camera pixel-delta orbit mapping](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/camera.c#L173-L203)
+- [Camera API declaration](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/camera.h#L25-L30)
+- [Win32 orbit caller](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/win32_app.c#L541-L552)
+- [Camera orbit trajectory regression](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/math_test.c#L400-L440)
 
 ### 14.15 本次 native camera／picking／runtime integration 對照
 
@@ -1740,4 +1744,12 @@ HTML semantic baseline remains the skirt drape／collision step indexed under `s
 - HTML source：`silk.html:43865–43869`。在全部 fixed substeps 與 `drape.flush()` 後、renderer draw 前，先計算 `clamp(-swing.x×0.54 + reflex.balance×0.018, -0.045, 0.045)`，再加預設 breathing term `sin(elapsed×0.77)×0.0022`；`body.position.x` 等於最終 rotation 的 sine 乘 0.22。這是 HTML default non-reduced-motion path。
 - Native calculation owner：`src/body_pose.c::silk_body_pose_evaluate_body_transform`，declaration `src/body_pose.h`。Main 在原有 render 前時點取 reflex balance、body swing offset x 與 display elapsed time，呼叫 helper 後一次提交 `SilkBodyTransform` candidate；結構 layout 與 renderer／picker／drag／yarn-shadow consumers 不變。
 - Regression：`tests/math_test.c::silk_test_body_transform_animation` 用 450 個變動 display-dt samples 獨立比較 rotation／translation，並檢查正負 clamp、NaN／infinity／negative elapsed rejection 與 failure atomicity。此 fixture 僅測 pure mapping，不證明 main-loop schedule、Win32 capture replay、D3D11 runtime 或 pixel equivalence。
-- 本輪 source/test 晚於目前人工 logs，未宣稱 PASS；現有 logs 只證明 body-swing 450-step fixture 及之前的 checks。Native 尚未建立對應瀏覽器 `prefers-reduced-motion` 的 OS preference path；本 helper 保留 HTML 預設 breathing path。
+- 後續 `tests/compile.log` 的 3,265,333 assertions 已覆蓋此 body-transform fixture（相較 3,263,968 snapshot 增加 1,365 checks，與 450 samples × 3 checks 加 15 個 boundary／failure checks 相符）；但新增的 camera pointer-delta helper／trajectory 在該 log 之後，尚未 build／run。Native 尚未建立對應瀏覽器 `prefers-reduced-motion` 的 OS preference path；本 helper 保留 HTML 預設 breathing path。
+
+## 14.39 2026-12-20 camera orbit pixel-delta mapping and shared regression
+
+- `silk_camera_rotate_by_pointer_delta` is the single native owner of the Win32 orbit sensitivity mapping. It uses `orbit_width=max(0.9×viewport_width,340)`, `yaw=−dx×2π/orbit_width`, and `pitch=dy×0.0021`; its double intermediates and finite／range checks reject invalid inputs before delegating to the quaternion rotation API.
+- `src/win32_app.c` uses the shared helper only for `SILK_CAMERA_GESTURE_ROTATE`. The right-button `PAN` and wheel zoom paths remain unchanged. Gesture ownership, mouse capture, nearest-hit classification and the camera's orientation representation are unchanged.
+- `tests/math_test.c::silk_test_camera_orbit_trajectory_step` derives the expected angles independently, checks the resulting quaternion and basis invariants, and is included in the ordered camera trajectory at six viewport widths. It also verifies NaN／infinity／zero-width rejection and failure atomicity.
+- Source index: `src/camera.c` lines 173–203; `src/camera.h` lines 25–30; `src/win32_app.c` lines 541–552; `tests/math_test.c` lines 400–440. No `native-d3d11-foundation` code was copied for this slice.
+- Manual logs currently record 3,265,333 Debug assertions and 271 runtime frames, but predate this source／test slice. The new orbit trajectory is not yet a recorded PASS; target UCRT64 Debug／Release acceptance is required.
