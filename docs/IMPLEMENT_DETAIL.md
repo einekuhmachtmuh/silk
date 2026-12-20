@@ -116,6 +116,7 @@ $$b=0.246+0.0060(120)=0.966$$
 - CPU timing 用 QPC，累計 count/min/max/mean/total。
 - Debug source 已建立 8-slot `TIMESTAMP`／`TIMESTAMP_DISJOINT` ring；每個有效 render frame 最多 Begin／End 一個 disjoint query，並延後至少 3 個 frame 才開始 poll。
 - `GetData(..., D3D11_ASYNC_GETDATA_DONOTFLUSH)` 只在 renderer-owning immediate-context thread 每 frame 輪詢 oldest slot 一次；`S_FALSE` 保留 slot 等下次輪詢，不 busy-loop、不呼叫 Flush、不做同步等待。Disjoint／zero frequency 樣本丟棄。
+- `ID3D11Query *` 是 renderer 持有及 CreateQuery／Release 使用的具體介面；D3D11 `Begin`／`End` 與 `GetData` 的參數型別是基底 `ID3D11Asynchronous *`。C 不會像 C++ 一樣自動執行 derived-to-base interface pointer conversion，因此呼叫處明確轉型；不改變 COM ownership 或 query lifetime。
 - `renderer.scene_draw_gpu` 量測 main back-buffer clear 與 opaque／skin／hosiery draw region，排除 yarn-shadow caster 與 `Present`；`renderer.yarn_shadow_gpu` 只在 dirty yarn-shadow pass 實際重繪時記錄，不把 cache hit 假報為 0 ms draw。
 - Query 初始化失敗會停用 GPU profiler、保留 renderer；查詢錯誤停用後續 poll；Release 不建立 query objects，也不執行 profiler callbacks。此為 source integration，尚待目標 UCRT64 build／實機執行。
 
@@ -1718,10 +1719,14 @@ CPU geometry／solver／collider／patch topology、camera controls、fixed-step
 - `SILK_DEBUG` 以外不建立 profiler state／query objects；`scripts/build.sh release` 的 app 不帶 profiler，shader checker 的 build-time D3DCompiler 路徑不變。
 - 本次沒有修改 HLSL、CSO、material constant buffers、shader slots、D3D resources used by scene rendering、camera、input、CPU solver、fixed-step schedule、CPU jobs 或 render ordering。白色 diagnostic background 保留。
 - Source commits：`0242306b4cfd9dc3e2c7c12c31c564de4e9ebf02` 加入 profiler；`54127ea6f2181c1796a18c5c07216fc60207d327` 修正 5 個失敗分支，確保 profiler abort hook 不改變原本 `if` 的控制範圍。
-- 尚未執行目標 MSYS2 UCRT64 Debug／Release build、`make test`、SM5.0 shader checker、PE audit 或 D3D11.1 實機 query 測試；因此尚無 GPU timing 數值。現行 `tests/compile.log`／`tests/debug.log` 不含這兩個 profiler commits。下一輪需在 Debug 實機確認 profiler initialization、`renderer.scene_draw_gpu`、dirty `renderer.yarn_shadow_gpu`、query drop/error summary 與正常 shutdown，再以新 log 判斷各 pass cost；不要求截圖。
+- `3284cde0b156bb571c3e3c5eff51914bb77fc02c` 將六個 `Begin`／`End` 呼叫的 `ID3D11Query *` 引數明確轉型為 `ID3D11Asynchronous *`。Query slot fields、CreateQuery output、GetData results、Release calls、COM reference ownership 與 query issue／poll order 均不變。
+- 六個 `Begin`／`End` pointer-type compiler diagnostics 已由 source commit `3284cde0b156bb571c3e3c5eff51914bb77fc02c` 修正；`tests/compile.log`／`tests/debug.log` 仍屬 `585e5a2` snapshot，沒有覆蓋 profiler commits 或本次型別修正。此環境無目標 MSYS2 UCRT64／MinGW-w64 Windows toolchain 與 D3D11 SDK/runtime，尚未執行 Debug／Release build、`make test`、SM5.0 shader checker、PE audit 或 D3D11.1 實機 query 測試，因此不能宣稱 compiler errors 已在目標 compiler 消失，也尚無 GPU timing 數值。
 
 Microsoft API references (Microsoft Learn; these pages do not display individual authors):
 - “D3D11_QUERY enumeration (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_query
 - “D3D11_QUERY_DATA_TIMESTAMP_DISJOINT structure (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ns-d3d11-d3d11_query_data_timestamp_disjoint
 - “ID3D11DeviceContext::GetData method (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-getdata
 - “D3D11_ASYNC_GETDATA_FLAG enumeration (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_async_getdata_flag
+- “ID3D11DeviceContext::Begin method (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-begin
+- “ID3D11DeviceContext::End method (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-end
+- “ID3D11Query interface (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nn-d3d11-id3d11query
