@@ -7266,6 +7266,7 @@ static int silk_test_body_pose(SilkSceneGeometry *scene)
 	SilkVec3 original_anchor_rest;
 	SilkVec3 test_travel;
 	float expected_pose_delta;
+	float expected_preserved_displacement;
 	const float preserved_displacement = 0.00025f;
 	const size_t stride =
 		(size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u;
@@ -7319,6 +7320,9 @@ static int silk_test_body_pose(SilkSceneGeometry *scene)
 	original_right_rest = scene->stockings[1].rest_positions[test_vertex];
 	original_anchor_rest = drag.anchor_rest_position;
 	scene->stockings[0].positions[preserved_vertex].x += preserved_displacement;
+	expected_preserved_displacement =
+		scene->stockings[0].positions[preserved_vertex].x -
+		scene->stockings[0].rest_positions[preserved_vertex].x;
 
 	for (frame_index = 0u; frame_index < 4u; ++frame_index)
 	{
@@ -7360,7 +7364,7 @@ static int silk_test_body_pose(SilkSceneGeometry *scene)
 	SILK_TEST_CHECK(silk_test_near(
 		scene->stockings[0].positions[preserved_vertex].x -
 			scene->stockings[0].rest_positions[preserved_vertex].x,
-		preserved_displacement,
+		expected_preserved_displacement,
 		1.0e-7f));
 	SILK_TEST_CHECK(
 		drag.anchor_rest_position.x == original_anchor_rest.x &&
