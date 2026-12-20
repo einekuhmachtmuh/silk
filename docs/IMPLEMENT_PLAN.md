@@ -686,7 +686,7 @@ Next functional integration remains source-derived `body.rotation.z`／`body.pos
 - 目標 UCRT64 機需重新執行 Debug／Release build、`make test`、19 個 shader outputs 的完整 compile／package／PE audit；D3D11.1 實機需檢查 yoke／saddle seamless transition、abdomen navel detail、waistband concealment、body Z rotation 下 world-space normal／lighting，以及 camera rotation／resize、briefs／skirt／hosiery non-regression。通過前 Stage 3A 不標 complete。
 
 
-## 35. 2026-12-20 最新整合版本 Debug／Release build 與 runtime smoke
+## 35. 2026-12-20 Debug／Release build 與 runtime smoke（歷史摘要；最新數值見 §37）
 
 - 最新測試紀錄提交：`4db86e474263f5e25485b8540e4d0bd061434ba3`（commit message：`test log`；其後為文件狀態更新提交）。目前 `tests/compile.log` 與 `tests/debug.log` 已更新；本節取代前述各 source slice 在當時記錄的「logs 尚早於該 slice」狀態。歷史章節仍保留當時資訊，不應單獨作為最新驗證狀態。
 - `tests/compile.log`：`scripts/build.sh debug` 與 `scripts/build.sh release` 均有完整建置輸出；Debug／Release math/profile/geometry/skirt tests 各通過 3,258,546 assertions，jobs tests 通過 serial fallback／parallel range／failure barrier，wool_test 執行 deterministic 512×512 RGBA8 tile 並記錄 26,165 raised-fibre pixels。19 個 SM5.0 shader outputs 在 Debug 與 Release 各編譯一次（共 38 個 entrypoint results），包含 torso、briefs、skirt wool／pile、skin、hosiery 與 shadow entries。兩組 package／PE audit 均記錄無 MSYS2／MinGW runtime DLL imports、application 無 D3DCompiler runtime dependency，且 build-time shader_checker 未打包。
@@ -697,7 +697,7 @@ Next functional integration remains source-derived `body.rotation.z`／`body.pos
 - 最新量測顯示 skirt collision projection scope 相對 render flush／stocking derived-data scope 較小；但只有單一 Debug trace、沒有 Release timings、沒有 before／after 相同軌跡，且 GPU scene draw 是多個 pass 的合計。故不能據此宣稱瓶頸已完整歸因或任何 optimization 已獲採納。下一步先凍結 correctness baseline 與可重複操作軌跡；除非取得 per-pass／A-B 證據，不擴大 solver 或 HLSL optimization。
 - 本節不代表 Stage 3A／3B／4／5／6／7／8／9 全部完成。剩餘事項依各階段 gate：固定操作軌跡逐步 state comparison、必要的原始視覺證據、D3D11 debug-layer／resource hazard check、hardware／driver metadata、120D 樣本校準，以及完整 clean-machine release acceptance。
 
-## 36. 2026-12-20 camera-control trajectory regression and refreshed manual log snapshot
+## 36. 2026-12-20 camera-control trajectory regression（當時狀態；log 更新見 §37）
 
 - 新增 silk_test_camera_input_trajectory（tests/math_test.c），把多段 unrestricted yaw／pitch、wheel zoom、RMB pan 串成一個固定操作序列。測試在 1920×1080、1024×768、2560×1440 等不同 viewport dimensions 間切換，逐次獨立核對 zoom 指數倍率及 view-plane anchor、pan 的 camera-basis focus 位移、quaternion／basis 正交性、camera radius／overview height，以及 focus 經 orthographic MVP 投影至畫面中心。
 - 這是 camera API／數學層測試，不模擬 WndProc、WM_SIZE、pointer capture、gesture ownership、picker 或 focus-loss；不宣稱 HTML zoom anchor 等價（HTML 會先做 scene hit，Native 專案規格使用 camera-facing view plane），亦不覆蓋 HTML 的右鍵 orbit／pitch clamp（本專案分別覆寫為 pan／free pitch）。
@@ -706,3 +706,14 @@ Next functional integration remains source-derived `body.rotation.z`／`body.pos
 - 目前 debug log 實際 shutdown summary 為 638 frames、13 CPU metrics、2 GPU metrics、4 dropped、0 query errors；過往文件的 957／1,158 frames、3,258,546 assertions 均為舊摘要，不能繼續當作目前值。使用者確認最新 Debug／Release 所有畫面功能正常；這是使用者實機視覺 smoke 回報，不是 pixel diff、per-material equivalence 或 debug-layer proof。
 - 本輪新增 camera fixture 尚未在目標 MSYS2 UCRT64 執行；目前 log 不含此新測試。沒有執行新 Debug build／自動 regression，也沒有 Release build。環境無 MinGW-w64 UCRT64、Windows SDK／D3D11 runtime／D3DCompile，故不宣稱新 fixture PASS。下一次目標機 scripts/build.sh debug 會依 build policy 自動執行完整 regression；再執行 Release shader／package／PE audit，並確認新的 math assertion count。
 - Stage 5 仍進行中。完成 camera API trajectory 後，仍需 Win32 message／capture-owner trajectory、HTML reference numerical golden data、stocking／contact／skirt／pose／strain／normal per-step comparison、D3D11 debug-layer hazard audit、必要的 per-material pixel evidence 與 hardware／driver／scene metadata。沒有同一軌跡 A/B，不擴大侵略性 solver／shader optimization。
+
+## 37. 2026-12-20 pointer-owner state extraction and current verification boundary
+
+- 最新已完成的 target verification log snapshot 是 commit `d491075ce340c22290da3aece741e539a0d0a9c4`。其 `tests/compile.log` 記錄 Debug regression **3,259,510 assertions PASS**、113 fixed-step serial／parallel stocking-to-skirt trajectory matched、jobs regression 與 deterministic wool test；Debug／Release 各編譯 19 個 SM5.0 entrypoints，兩組 package／PE audit 均通過。Release 依 build policy 不執行獨立 regression executables。
+- 同一 snapshot 的 `tests/debug.log` 記錄 D3D11 Feature Level 11_1、ordinary／rise patch、release settling、immediate re-grab、background orbit、正常 cleanup；summary 為 **502 frames、13 CPU metrics、2 GPU metrics、4 dropped、0 query errors**。GPU scopes：`renderer.scene_draw_gpu` 28.8406 ms（n=498），`renderer.yarn_shadow_gpu` 0.7662 ms（n=281）。Scopes 不是 full-frame time／FPS，CPU scope 也不可與 GPU scope 相加。
+- 3,259,510 assertions 的 source snapshot 已含前一輪 `silk_test_camera_input_trajectory`；本輪 pointer-state source/test commits 發生在該 log commit 之後，不能用該數字宣稱新 fixture PASS。使用者另回報最新 Debug／Release 畫面功能正常；未提供新 PNG，故不視為 pixel diff 或 material equivalence。
+- 本輪新增 `src/pointer_state.h`，以純 C header-only functions 管理 left-button owner、camera gesture、move dispatch 與 cancel/end transitions。Production `src/win32_app.c` 與 `tests/math_test.c` 共用同一邏輯；新增 `silk_test_pointer_state_transitions` 覆蓋 CONSUMED latch、orbit／stocking drag／PAN promotion、move dispatch、unmatched left-up during PAN、right-up during orbit 與 cancellation。Makefile `TEST_HEADERS` 已加入該 header。
+- 此抽取不搬動 `SetCapture`／`ReleaseCapture`、focus／cursor、hit test、drag solver、client-coordinate conversion、resize／WM_SIZE 或 camera operations；所以新 fixture 只測 pure state transitions，不是 Win32 message／capture replay。沒有改動 `silk.html`、camera math、picker、CPU solver、renderer／resource owners、HLSL／CSO 或 manual logs；未從 `native-d3d11-foundation` 複製 code。
+- 以 GCC 14.2、C11、pedantic、`-Wall -Wextra -Werror -Wstrict-prototypes` 對 portable helper 的獨立 harness 編譯與執行，涵蓋 owner transition 與 button-up isolation，PASS。這不是整個 `math_test.exe`，也不是 UCRT64／Windows build。該 header blob SHA 為 `253982dac9c47eaff22b8f3026b88e0d3b1df55a`，與本地 harness 編譯的 header bytes 相符。
+- 本輪新增 source/test 尚待目標 UCRT64 Debug regression 及 Release build／package／PE audit；亦未執行 Windows capture/focus/resize replay。Stage 5 仍需 HTML numerical golden values／tolerance、實際 Win32 message/capture replay、pose／strain／normal per-step comparison 與 hardware／driver／scene metadata。Stage 3A／4 仍需 debug-layer／pixel evidence、no-tear 與 120D calibration；Stage 6 不做無 A/B 證據的 optimization。
+
