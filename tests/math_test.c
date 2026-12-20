@@ -654,7 +654,7 @@ static int silk_test_stocking_drag_target(void)
 		-0.016f, 2.0e-6f));
 
 	SILK_TEST_CHECK(silk_stocking_update_drag_target(
-		&camera, 740.0f, 450.0f, 1280.0f, 900.0f, identity, &drag));
+		&camera, 740.0f, 450.0f, 1280.0f, 900.0f, &identity, &drag));
 	SILK_TEST_CHECK(silk_test_near(drag.raw_delta_length, 0.44f, 2.0e-6f));
 	SILK_TEST_CHECK(silk_test_near(drag.raw_tension, 0.44f / source_limit, 3.0e-6f));
 	SILK_TEST_CHECK(silk_test_near(
@@ -691,7 +691,7 @@ static int silk_test_stocking_drag_target(void)
 
 	previous = drag;
 	SILK_TEST_CHECK(!silk_stocking_update_drag_target(
-		&camera, NAN, 450.0f, 1280.0f, 900.0f, identity, &drag));
+		&camera, NAN, 450.0f, 1280.0f, 900.0f, &identity, &drag));
 	SILK_TEST_CHECK(drag.raw_delta_length == previous.raw_delta_length &&
 		drag.raw_tension == previous.raw_tension &&
 		drag.target_body_local.x == previous.target_body_local.x &&
