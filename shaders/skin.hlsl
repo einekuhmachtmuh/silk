@@ -268,10 +268,6 @@ SilkSkinLayer silk_skin_sample_surface(
 	float blood;
 	float pigment;
 	float follicle;
-	uint dermis_width;
-	uint dermis_height;
-	uint dermis_mip_count;
-	float2 dermis_texel;
 	SilkSkinLayer skin;
 
 	coordinate += 0.023f * float2(
@@ -288,12 +284,10 @@ SilkSkinLayer silk_skin_sample_surface(
 		follicle * float3(0.19f, 0.23f, 0.20f);
 	grain_coordinate = coordinate * 3.0f + 0.032f * field.rg;
 	grain_sample = grain_texture.Sample(grain_sampler, grain_coordinate).rgb;
-	dermis_texture.GetDimensions(0u, dermis_width, dermis_height, dermis_mip_count);
-	dermis_texel = 1.0f / float2(
-		max((float)dermis_width, 1.0f), max((float)dermis_height, 1.0f));
+	/* Match GLSL textureOffset: integer texel offsets at the selected mip level. */
 	ridge = float2(
-		dermis_texture.Sample(dermis_sampler, coordinate + float2(dermis_texel.x, 0.0f)).b - field.b,
-		dermis_texture.Sample(dermis_sampler, coordinate + float2(0.0f, dermis_texel.y)).b - field.b);
+		dermis_texture.Sample(dermis_sampler, coordinate, int2(1, 0)).b - field.b,
+		dermis_texture.Sample(dermis_sampler, coordinate, int2(0, 1)).b - field.b);
 	slope = (grain_sample.rg - 0.502f) * 0.49f - ridge * 0.83f;
 	tangent = cross(float3(0.0f, 1.0f, 0.0f), outward);
 	tangent = dot(tangent, tangent) > 1.0e-12f
