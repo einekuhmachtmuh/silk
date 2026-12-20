@@ -50,6 +50,7 @@ typedef struct SilkApp
 	uint64_t frame_count;
 	SilkCamera camera;
 	SilkQuaternion body_orientation; /* Identity until body pose/render transform is integrated. */
+	SilkBodySwing body_swing;
 	SilkLeftButtonState left_button_state;
 	SilkCameraGesture camera_gesture;
 	SilkStockingInteraction stocking_interaction;

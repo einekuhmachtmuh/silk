@@ -352,3 +352,12 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - 此環境沒有目標 MSYS2 UCRT64／MinGW-w64、Windows SDK、D3DCompiler 或 D3D11.1 runtime；make test、math/jobs executable、Debug／Release build、HLSL checker、PE audit、D3D11 debug-layer 與 visual acceptance 均未執行。Source fix 不等於 test PASS。
 - 舊 tests/compile.log／tests/debug.log 沒有修改，仍是早期版本的歷史紀錄，不覆蓋此次 source。
 - 未要求亦未產生實機圖片。Skin orientation／packed channel sampling、sRGB output、透明混合、PCF 與 120D 物理校準仍待目標平台／實物驗收；Stage 3A 仍 incomplete。
+
+## 26. 2026-12-20 body pull-swing fixed-step state
+
+- 本輪讀取順序：WORK_PROMPT.txt → LAST_WORK_REPORT.md → WORK_STATUS.md → tests/debug.log → tests/compile.log，再核對 IMPLEMENT_PLAN.md、IMPLEMENT_DETAIL.md、SILK_REF.md 與 silk.html 原始 source。修改前 branch HEAD：e4245be79624d5b52ab403b9cf83daac71ce2731。
+- src/body_pose.h／.c 新增 app-owned SilkBodySwing 與 silk_body_swing_step。沿用 HTML velocity-first spring/damping 更新（target.x×0.065、target.y×0.05、spring 62、damping 6）及未 held 時 exp(-9dt) tension decay；只有 held hosiery drag 提供 forcing，不移植 skirt-pinch path。
+- src/app.h 由 SilkApp 持有 swing state。src/main.c 在每個 1/90 s fixed substep 的 contact clear 後、stocking solver 前呼叫；release-settling 與無 patch 時仍執行。後續 stocking/contact/skirt 順序不變。
+- tests/math_test.c 新增 90-step held response、360-step zero-forcing settle、tension decay、stale-target suppression 與 invalid-input failure-atomicity assertions，並註冊至既有 math_test。此為尚未執行的 regression source。
+- 此切片不套用 body rotation／translation／world matrix，也未更新 body quaternion、picker／renderer transform 或 yarn-shadow light matrix／dirty key；HLSL 與 D3D11 resources 未修改。
+- 舊人工 log 僅對應先前 source snapshot：Debug／Release math_test 各 3,239,448 assertions、jobs_test、solid.hlsl VS／PS compile、package／PE import audit，以及 349-frame FL 11_1 solid diagnostic runtime。這些不是本輪變更的 PASS；本輪 UCRT64 build、make test 與 D3D11.1 runtime 尚未執行。

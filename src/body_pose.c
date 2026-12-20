@@ -56,6 +56,65 @@ static int silk_body_pose_is_finite_vec3(SilkVec3 value)
 		isfinite((double)value.z);
 }
 
+int silk_body_swing_step(
+	SilkBodySwing *swing,
+	double delta_seconds,
+	int held,
+	SilkVec3 target_body_local,
+	float held_tension)
+{
+	SilkBodySwing candidate;
+	double sway_x;
+	double sway_y;
+
+	if (swing == NULL ||
+		!isfinite(delta_seconds) ||
+		delta_seconds < 0.0 ||
+		delta_seconds > 0.0550001 ||
+		(held != 0 && held != 1) ||
+		!silk_body_pose_is_finite_vec3(target_body_local) ||
+		!isfinite((double)held_tension) ||
+		held_tension < 0.0f ||
+		!isfinite(swing->offset_x) ||
+		!isfinite(swing->offset_y) ||
+		!isfinite(swing->velocity_x) ||
+		!isfinite(swing->velocity_y) ||
+		!isfinite(swing->tension) ||
+		swing->tension < 0.0)
+	{
+		return 0;
+	}
+
+	candidate = *swing;
+	candidate.tension = held ?
+		(double)held_tension :
+		candidate.tension * exp(-delta_seconds * 9.0);
+	sway_x = held ? (double)target_body_local.x * 0.065 : 0.0;
+	sway_y = held ? (double)target_body_local.y * 0.05 : 0.0;
+
+	candidate.velocity_x +=
+		((sway_x - candidate.offset_x) * 62.0 -
+			6.0 * candidate.velocity_x) * delta_seconds;
+	candidate.velocity_y +=
+		((sway_y - candidate.offset_y) * 62.0 -
+			6.0 * candidate.velocity_y) * delta_seconds;
+	candidate.offset_x += candidate.velocity_x * delta_seconds;
+	candidate.offset_y += candidate.velocity_y * delta_seconds;
+
+	if (!isfinite(candidate.offset_x) ||
+		!isfinite(candidate.offset_y) ||
+		!isfinite(candidate.velocity_x) ||
+		!isfinite(candidate.velocity_y) ||
+		!isfinite(candidate.tension) ||
+		candidate.tension < 0.0)
+	{
+		return 0;
+	}
+
+	*swing = candidate;
+	return 1;
+}
+
 static void silk_body_pose_release_state(SilkBodyPoseState *state)
 {
 	size_t chart_index;

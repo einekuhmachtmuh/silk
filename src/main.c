@@ -40,7 +40,41 @@ static int silk_main_fixed_substep(SilkApp *app, double wind_time_seconds)
 			silk_debug_report_failure("active stocking interaction lost its drag state", E_FAIL, ERROR_SUCCESS);
 			return 0;
 		}
+	}
+	else if (interaction->kind != SILK_STOCKING_INTERACTION_NONE)
+	{
+		silk_debug_report_failure("invalid stocking interaction kind", E_INVALIDARG, ERROR_SUCCESS);
+		return 0;
+	}
 
+	{
+		const int held = interaction->kind != SILK_STOCKING_INTERACTION_NONE ?
+			interaction->drag.held : 0;
+		const SilkVec3 target_body_local =
+			held == 1 ? interaction->drag.target_body_local :
+				(SilkVec3){0.0f, 0.0f, 0.0f};
+		const float held_tension =
+			held == 1 ? interaction->drag.tension : 0.0f;
+		int swing_step_succeeded;
+
+		SILK_DEBUG_CPU_BEGIN(body_swing_timer);
+		swing_step_succeeded = silk_body_swing_step(
+			&app->body_swing,
+			(double)SILK_SKIRT_FIXED_STEP_SECONDS,
+			held,
+			target_body_local,
+			held_tension);
+		SILK_DEBUG_CPU_END(body_swing_timer, "body.swing.fixed_step");
+		if (!swing_step_succeeded)
+		{
+			silk_debug_report_failure("silk_body_swing_step(fixed substep)", E_FAIL, ERROR_SUCCESS);
+			return 0;
+		}
+	}
+
+	if (interaction->kind == SILK_STOCKING_INTERACTION_LEG_PATCH ||
+		interaction->kind == SILK_STOCKING_INTERACTION_RISE_PATCH)
+	{
 		stocking_pull.held = interaction->drag.held;
 		stocking_pull.origin = interaction->pick.position;
 		stocking_pull.target = interaction->drag.target_body_local;
@@ -67,12 +101,6 @@ static int silk_main_fixed_substep(SilkApp *app, double wind_time_seconds)
 			}
 		}
 	}
-	else if (interaction->kind != SILK_STOCKING_INTERACTION_NONE)
-	{
-		silk_debug_report_failure("invalid stocking interaction kind", E_INVALIDARG, ERROR_SUCCESS);
-		return 0;
-	}
-
 	/*
 	 * A non-NULL stocking pull keeps the skirt awake during release settling;
 	 * held=false suppresses the pull force while preserving that wake interval.
@@ -374,7 +402,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous_instance, LPSTR comman
 			{
 				silk_main_show_error(
 					L"Silk Native - simulation error",
-					L"CPU stocking/skirt fixed-step simulation failed. See diagnostics.");
+					L"CPU body/stocking/skirt fixed-step simulation failed. See diagnostics.");
 				exit_code = 4;
 				break;
 			}

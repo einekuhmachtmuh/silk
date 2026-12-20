@@ -7251,6 +7251,112 @@ static int silk_test_stocking_release_patch_replacement(SilkSceneGeometry *scene
 	return 1;
 }
 
+static int silk_test_body_swing(void)
+{
+	SilkBodySwing actual = {0};
+	SilkBodySwing unchanged;
+	const SilkVec3 target = {0.42f, -0.21f, 0.17f};
+	const double delta_seconds = 1.0 / 90.0;
+	double expected_offset_x = 0.0;
+	double expected_offset_y = 0.0;
+	double expected_velocity_x = 0.0;
+	double expected_velocity_y = 0.0;
+	double expected_tension = 0.0;
+	unsigned int step_index;
+
+	/* With no held pull, an idle oscillator remains exactly at rest. */
+	SILK_TEST_CHECK(silk_body_swing_step(
+		&actual, delta_seconds, 0, (SilkVec3){0.0f, 0.0f, 0.0f}, 0.0f));
+	SILK_TEST_CHECK(actual.offset_x == 0.0 && actual.offset_y == 0.0);
+	SILK_TEST_CHECK(actual.velocity_x == 0.0 && actual.velocity_y == 0.0);
+	SILK_TEST_CHECK(actual.tension == 0.0);
+
+	/* Compare the held response against the source's velocity-first update. */
+	for (step_index = 0u; step_index < 90u; ++step_index)
+	{
+		expected_velocity_x +=
+			((target.x * 0.065 - expected_offset_x) * 62.0 -
+				6.0 * expected_velocity_x) * delta_seconds;
+		expected_velocity_y +=
+			((target.y * 0.05 - expected_offset_y) * 62.0 -
+				6.0 * expected_velocity_y) * delta_seconds;
+		expected_offset_x += expected_velocity_x * delta_seconds;
+		expected_offset_y += expected_velocity_y * delta_seconds;
+		expected_tension = 0.75;
+
+		SILK_TEST_CHECK(silk_body_swing_step(
+			&actual, delta_seconds, 1, target, 0.75f));
+		SILK_TEST_CHECK(fabs(actual.offset_x - expected_offset_x) < 1.0e-13);
+		SILK_TEST_CHECK(fabs(actual.offset_y - expected_offset_y) < 1.0e-13);
+		SILK_TEST_CHECK(fabs(actual.velocity_x - expected_velocity_x) < 1.0e-13);
+		SILK_TEST_CHECK(fabs(actual.velocity_y - expected_velocity_y) < 1.0e-13);
+		SILK_TEST_CHECK(actual.tension == expected_tension);
+	}
+
+	/*
+	 * A released or already-parked patch supplies no force even when the
+	 * caller still has a stale nonzero target; spring/damping and tension
+	 * continue to advance on fixed steps without an active patch.
+	 */
+	for (step_index = 0u; step_index < 360u; ++step_index)
+	{
+		expected_velocity_x +=
+			((0.0 - expected_offset_x) * 62.0 -
+				6.0 * expected_velocity_x) * delta_seconds;
+		expected_velocity_y +=
+			((0.0 - expected_offset_y) * 62.0 -
+				6.0 * expected_velocity_y) * delta_seconds;
+		expected_offset_x += expected_velocity_x * delta_seconds;
+		expected_offset_y += expected_velocity_y * delta_seconds;
+		expected_tension *= exp(-delta_seconds * 9.0);
+
+		SILK_TEST_CHECK(silk_body_swing_step(
+			&actual, delta_seconds, 0, target, 0.0f));
+		SILK_TEST_CHECK(fabs(actual.offset_x - expected_offset_x) < 1.0e-13);
+		SILK_TEST_CHECK(fabs(actual.offset_y - expected_offset_y) < 1.0e-13);
+		SILK_TEST_CHECK(fabs(actual.velocity_x - expected_velocity_x) < 1.0e-13);
+		SILK_TEST_CHECK(fabs(actual.velocity_y - expected_velocity_y) < 1.0e-13);
+		SILK_TEST_CHECK(fabs(actual.tension - expected_tension) < 1.0e-13);
+	}
+	SILK_TEST_CHECK(fabs(actual.offset_x) < 1.0e-5);
+	SILK_TEST_CHECK(fabs(actual.offset_y) < 1.0e-5);
+	SILK_TEST_CHECK(actual.tension < 1.0e-12);
+
+	/* Invalid inputs must not partially change any swing state. */
+	unchanged = actual;
+	SILK_TEST_CHECK(!silk_body_swing_step(
+		&actual, -delta_seconds, 0, (SilkVec3){0.0f, 0.0f, 0.0f}, 0.0f));
+	SILK_TEST_CHECK(actual.offset_x == unchanged.offset_x &&
+		actual.offset_y == unchanged.offset_y &&
+		actual.velocity_x == unchanged.velocity_x &&
+		actual.velocity_y == unchanged.velocity_y &&
+		actual.tension == unchanged.tension);
+	SILK_TEST_CHECK(!silk_body_swing_step(
+		&actual, delta_seconds, 2, target, 0.0f));
+	SILK_TEST_CHECK(actual.offset_x == unchanged.offset_x &&
+		actual.offset_y == unchanged.offset_y &&
+		actual.velocity_x == unchanged.velocity_x &&
+		actual.velocity_y == unchanged.velocity_y &&
+		actual.tension == unchanged.tension);
+	SILK_TEST_CHECK(!silk_body_swing_step(
+		&actual, delta_seconds, 1,
+		(SilkVec3){NAN, 0.0f, 0.0f}, 0.5f));
+	SILK_TEST_CHECK(actual.offset_x == unchanged.offset_x &&
+		actual.offset_y == unchanged.offset_y &&
+		actual.velocity_x == unchanged.velocity_x &&
+		actual.velocity_y == unchanged.velocity_y &&
+		actual.tension == unchanged.tension);
+	SILK_TEST_CHECK(!silk_body_swing_step(
+		&actual, delta_seconds, 1, target, NAN));
+	SILK_TEST_CHECK(actual.offset_x == unchanged.offset_x &&
+		actual.offset_y == unchanged.offset_y &&
+		actual.velocity_x == unchanged.velocity_x &&
+		actual.velocity_y == unchanged.velocity_y &&
+		actual.tension == unchanged.tension);
+
+	return 1;
+}
+
 static int silk_test_body_pose(SilkSceneGeometry *scene)
 {
 	SilkBodyPose pose = {0};
@@ -7640,6 +7746,7 @@ int main(void)
 
 	if (!silk_test_math_scalar_primitives() ||
 		!silk_test_math_vector_primitives() ||
+		!silk_test_body_swing() ||
 		!silk_test_camera_basis_and_free_rotation() ||
 		!silk_test_camera_zoom_anchor() ||
 		!silk_test_camera_pan_and_orthographic_mvp() ||

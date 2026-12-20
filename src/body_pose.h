@@ -10,6 +10,19 @@ typedef struct SilkBodyPose
 	int initialized;
 } SilkBodyPose;
 
+/*
+ * Fixed-step body-local swing state. Offsets and velocities use model-space
+ * units and model-space units per second; tension follows source release decay.
+ */
+typedef struct SilkBodySwing
+{
+	double offset_x;
+	double offset_y;
+	double velocity_x;
+	double velocity_y;
+	double tension;
+} SilkBodySwing;
+
 int silk_body_pose_initialize(
 	SilkBodyPose *pose,
 	const SilkSceneGeometry *scene);
@@ -30,5 +43,17 @@ int silk_body_pose_apply(
 	SilkStockingRisePatch *rise_patch,
 	int *geometry_changed);
 void silk_body_pose_destroy(SilkBodyPose *pose);
+
+/*
+ * Advance the source pull-swing oscillator once per fixed physics substep.
+ * Only a held stocking drag supplies forcing; released or absent patches
+ * supply zero forcing while the oscillator and tension decay continue.
+ */
+int silk_body_swing_step(
+	SilkBodySwing *swing,
+	double delta_seconds,
+	int held,
+	SilkVec3 target_body_local,
+	float held_tension);
 
 #endif
