@@ -122,7 +122,7 @@ static int silk_renderer_pick_transform_ray_to_local(
 	const SilkRendererRay *world_ray,
 	SilkRendererRay *local_ray)
 {
-	const double angle;
+	double angle;
 	double cosine;
 	double sine;
 	double offset_x;
