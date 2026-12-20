@@ -590,7 +590,7 @@ Fixed-step pull-swing 亦已 source-integrated：SilkApp.body_swing 持有 body-
 
 Pose transaction 將兩側 skin positions／normals／bounds、hosiery rest/current positions／rest wale／rest-current normals／bounds、joined rise normals、rise graph rest anchors 與 radial collider centers 一致更新；candidate arrays 在 commit 前完成 finite、patch index 與 collider data checks。若 ordinary／rise patch 仍 active，保留每個 current vertex 相對舊 rest 的 displacement，並更新該 patch node 的 rest normal／previous position；drag.anchor_rest_position 保持不變，仍供 solver anchor offset compensation。Strain anchor load 已改用 current anchor 相對當前 posed rest anchor。Skin renderer slots 2／3 也已改為 dynamic vertex buffers，與 stocking slot 6／7 在 frame update 中同步。
 
-Regression source 已新增 pose amount scaling、雙側更新、collider center、patch node frame rebasing、zero-pose restore 與 no-op checks；另新增 silk_test_body_pose_reflex_reference，以獨立 HTML non-tear recurrence oracle 比對每步 balance 及 phase-boundary bilateral pose amount。兩者均尚未由本輪 target build 執行。
+Regression source 已新增 pose amount scaling、雙側更新、collider center、patch node frame rebasing、zero-pose restore 與 no-op checks。`silk_test_body_pose_reflex_reference` 已納入目前人工 Debug regression log（3,261,268 assertions）；新增的多階段 body-swing oracle 則尚未由該 log 覆蓋。
 Acceptance：固定 pointer trajectory／fixed-step timestamps，比較 onset、active/contralateral pose、body balance、skin/stocking positions、collider centers、normals 與 bounds。只刪除 tear pulse；不得以 no-tear 為由刪除非破損 load pose。
 
 ### 4.10 分區 picking 與 solver collision 的責任界線
@@ -796,7 +796,15 @@ tests/math_test.c 的 silk_test_body_pose_reflex_reference 新增 test-only refe
 
 固定輸入序列涵蓋 held 且 tension 嚴格大於 0.065 的 load gate（另測恰好等於 0.065）、0.055 s onset crossing、上升與下降 load rate、最高 0.055 s 的變動 display dt、held 期間切換 active side、release 時仍傳入非零 stale tension、另一側 re-grab、critically-damped decay、following／balance decay，以及最終 zero settling。依本專案 no-tear scope，oracle 明確不包含 reflex.pulse target branch；非破損的 load-induced pose 仍完整保留。
 
-此 regression 驗證的是 time-domain recurrence 與 pose amount routing，不是完整 HTML scene 的 golden dataset、Win32 pointer／capture replay、D3D11 runtime test 或 pixel equivalence。既有 silk_test_body_pose 負責 pose geometry／collider integration；本 fixture 補足獨立的時間序列參考。它是在現有 target-log snapshot 之後新增，尚未於目標 UCRT64 build 執行。
+此 regression 驗證的是 time-domain recurrence 與 pose amount routing，不是完整 HTML scene 的 golden dataset、Win32 pointer／capture replay、D3D11 runtime test 或 pixel equivalence。既有 silk_test_body_pose 負責 pose geometry／collider integration；本 fixture 補足獨立的時間序列參考。最新 `tests/compile.log` 已涵蓋此 fixture；本輪新增的 body-swing trajectory extension 則晚於該 log，尚未執行。
+
+### 6.8 依 HTML `physics(dt)` 建立的 body-swing trajectory regression
+
+`tests/math_test.c::silk_test_body_swing` 在既有固定 target／release settle／failure-atomicity checks 之外，新增 450 個 1/90 s fixed steps 的獨立 no-pinch reference trajectory。輸入分成三段 held pull，段間及最後 release；held 期間 x／y target 與 tension 每步變化，z target 同時變化但不應影響 sway。
+
+每步先依 HTML `physics(dt)` 順序更新 expected tension（held 時取新 tension，released 時乘 `exp(-9dt)`），再以 `target.x×0.065`／`target.y×0.05` 計算 forcing，velocity-first 更新 spring／damping，最後用新 velocity 更新 offset。Released steps 故意傳入非零 stale target 與 stale tension，確認 no-pinch 專案路徑不把它們當成 forcing；re-grab 後重新消費當前 target。
+
+此 oracle 不呼叫 production 計算 helper，並逐 step 比對 offset、velocity、tension。`drape.pinch` 是明確排除的 HTML 分支；fixture 不涵蓋 skirt pinch、body transform／renderer pixel equivalence，也不替代 main-loop message／capture replay。此 450-step extension 尚未包含於目前人工 `tests/compile.log`。
 
 ## 7. Resources、HLSL 與 renderer
 
@@ -1540,7 +1548,7 @@ tests/test_yarn_shadow_side_01.png
 
 ## 11. 本文件未宣稱的事項
 
-既有人工 build／runtime evidence 見 §14.36：`tests/compile.log` 記錄修改 build policy 前的 Debug／Release builds、19 個 SM5.0 outputs、當時兩種組態的 regression suites 與 package／PE audit；本次修改後 Release 不再執行那些 regression targets，舊 log 不驗證新的 script 行為。`tests/debug.log` 最新 shutdown summary 為 1,158 frames、13 CPU metrics、2 GPU metrics、4 dropped queries、0 query errors；使用者回報畫面功能正常，但未提交原始 screenshot／pixel diff。
+既有人工 build／runtime evidence 見 §14.36：目前 `tests/compile.log` 記錄 Debug regression 3,261,268 assertions、113-step serial／parallel trajectory、jobs／wool tests、Debug／Release 各 19 個 SM5.0 outputs 與 package／PE audit；Release 依現行 policy 不執行獨立 regression executables。`tests/debug.log` 最新 shutdown summary 為 337 frames、13 CPU metrics、2 GPU metrics、4 dropped queries、0 query errors。這些 log 早於本節新增的 450-step body-swing test extension；使用者回報最新 Debug／Release 畫面功能正常，但未提交本輪原始 screenshot／pixel diff。
 
 ## 12. 來源與定位
 
@@ -1867,22 +1875,20 @@ Microsoft API references (Microsoft Learn; these pages do not display individual
 
 ### Build／test／shader／package evidence
 
-- Test-log snapshot commit: `4db86e474263f5e25485b8540e4d0bd061434ba3` (`test log`; later commits in this report only update documentation). The latest `tests/compile.log` contains `./scripts/build.sh debug` and `./scripts/build.sh release` invocations.
-- Both configurations record `math/profile/geometry/skirt tests passed: 3258546 assertions`; `jobs tests passed` with parallel range, serial fallback and failure barrier; and a successful-returning `wool_test` output for deterministic 512×512 RGBA8 data with 26,165 raised-fibre pixels and green-channel range [72,229].
-- Exactly 19 SM5.0 entrypoints are recorded per configuration (38 compilation records total): solid (2), hosiery (2), hosiery shadow (2), skin (2), torso/pelvic/abdomen skin (3), skirt/pile/hem/waistband (6), and briefs (2). Debug and Release both include all 19.
-- Both package／PE audit sections report no MSYS2／MinGW runtime DLL imports in the application, no D3DCompiler runtime dependency in the application, and the build-time shader_checker is not packaged. The shader checker itself is expected to import D3DCompiler at build time.
-- The log explicitly records `scripts/build.sh debug/release`; it does not show an independent `make test` command. Do not relabel it as a separately invoked `make test`.
+- Current manual log snapshot: `tests/compile.log` and `tests/debug.log` were pushed together at branch commit `0411c793938e6f6fdfaeff6021899af4c64ae41a`. The compile log records `./scripts/build.sh debug` and `./scripts/build.sh release`.
+- Debug regression reports **3,261,268 assertions PASS** and `serial/parallel stocking-to-skirt trajectory matched: 113 fixed steps`; `jobs_test` passes its parallel range／serial fallback／failure-barrier checks; `wool_test` reports deterministic 512×512 RGBA8 output with 26,165 raised-fibre pixels and green-channel range [72,229].
+- Release follows the current policy and does not build or run standalone math／jobs／wool regression executables. Both Debug and Release compile all 19 SM5.0 runtime entrypoints (38 compilation records total): solid (2), hosiery (2), hosiery shadow (2), skin (2), torso/pelvic/abdomen skin (3), skirt/pile/hem/waistband (6), and briefs (2).
+- Both package／PE audits report no MSYS2／MinGW runtime DLL imports in the application, no D3DCompiler runtime dependency in the application, and no packaged build-time `shader_checker`; the checker itself imports D3DCompiler as expected.
 
 ### D3D11.1 runtime smoke
 
 - `tests/debug.log` records D3D11 Feature Level 11_1, three background workers plus caller, and initialization of the Debug-only 8-slot timestamp profiler.
-- It records successful creation of the independent skin photo／dermis／grain pipeline; yoke／pelvic-saddle／abdomen torso skin pipelines; hosiery transparent pipeline; six skirt wool／pile pipelines; modalBriefs knit pipeline; and both 1024×1024 hosiery yarn-shadow targets. It also records upload of 11 CPU meshes with torso UV／height streams.
-- Interaction log events include ordinary left/right leg patch selection, rise-patch selection, release settling, captured-hit re-grab, background orbit ownership, and a skirt-region click remaining consumed. Shutdown logs show renderer cleanup complete, CPU scene cleanup complete, and one summary: 957 frames, 13 CPU metrics, 2 GPU metrics, gpu_dropped=4, gpu_query_errors=0.
-- User reports that all visual functions in the latest Debug／Release builds are normal. This is a user-provided visual smoke-test result; no new original PNGs were attached in this revision.
+- It records successful creation of the independent skin photo／dermis／grain pipeline; yoke／pelvic-saddle／abdomen torso skin pipelines; hosiery transparent pipeline; six skirt wool／pile pipelines; modalBriefs knit pipeline; and both 1024×1024 hosiery yarn-shadow targets. It records upload of 11 CPU meshes and ordinary／rise stocking patch, release-settling／re-grab and pointer ownership events.
+- Shutdown records renderer and CPU-scene cleanup, then one summary: **337 frames**, 13 CPU metrics, 2 GPU metrics, 4 dropped queries and 0 query errors. User reports all visual functions in the latest Debug／Release builds are normal; this is user-provided visual smoke evidence, not a pixel-diff result.
 
 ### Timing interpretation and remaining limits
 
-- CPU QPC average scopes: `skirt.fixed.collision_projection` 0.4139 ms; `simulation.fixed_step_batch` 40.5640 ms; `skirt.render_flush` 20.0490 ms; `skirt.render_upload` 1.3988 ms; `skirt.fixed_step` 6.5411 ms; `stocking.fixed_step` 3.9243 ms; `stocking.derived_data` 9.8353 ms; `stocking.render_upload` 2.4008 ms.
-- GPU timestamp averages: `renderer.scene_draw_gpu` n=953／26.2997 ms; `renderer.yarn_shadow_gpu` n=469／0.7791 ms. Per §14.34, scene_draw excludes yarn-shadow and Present; yarn-shadow records only dirty caster redraws. Neither scope is full-frame time／FPS. CPU scopes are nested and must not be summed with each other or with GPU scopes.
-- This is one Debug trace; no Release runtime metrics or same-trajectory before／after A/B data are included. The scene GPU scope aggregates multiple material passes and cannot identify a specific shader bottleneck. The collision-projection scope is substantially smaller than render flush／stocking derived-data in this trace, but this alone is not an A/B optimization result.
-- The latest evidence updates the prior source-only status: current integrated source has passed logged Debug／Release builds, 19-entrypoint shader compilation, included regression targets, package／PE audit, and a D3D11.1 runtime smoke. It does not establish per-material pixel equivalence, complete HTML fixed-step equivalence, D3D11 debug-layer resource-hazard cleanliness, 120D sample calibration, or clean-machine Release acceptance. Stage completion is still governed by the Plan acceptance matrix.
+- CPU QPC averages (ms): `skirt.fixed.collision_projection` 0.3059; `app.message_pump` 1.1722; `simulation.fixed_step_batch` 22.8394; `skirt.render_flush` 11.4580; `skirt.render_upload` 0.7966; `renderer.yarn_shadow_update` 0.1013; `renderer.diagnostic_pass` 3.7337; `skirt.contact_clear` 0.0058; `body.swing.fixed_step` 0.0006; `skirt.fixed_step` 3.9662; `stocking.fixed_step` 2.3796; `stocking.derived_data` 5.4954; `stocking.render_upload` 1.5638.
+- GPU timestamps: `renderer.scene_draw_gpu` n=333／25.3743 ms average; `renderer.yarn_shadow_gpu` n=198／0.7737 ms average. Scene draw excludes yarn-shadow and Present; yarn-shadow records only dirty caster redraws. Neither scope is complete frame time／FPS. CPU scopes are nested and must not be summed with each other or GPU scopes.
+- This is one Debug trace; there are no Release runtime metrics, same-trajectory before／after A/B data, per-material GPU timings, per-material pixel comparisons, D3D11 debug-layer resource-hazard audit, complete HTML fixed-step golden states, 120D physical sample calibration or clean-machine acceptance. Do not infer speedup or full rendering equivalence from these records.
+- These logs include the reflex-reference fixture but predate the new 450-step body-swing trajectory extension. Stage 5 remains in progress; its updated acceptance boundary is recorded in `docs/IMPLEMENT_PLAN.md` and `docs/WORK_STATUS.md`.

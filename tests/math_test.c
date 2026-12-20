@@ -7810,6 +7810,60 @@ static int silk_test_body_swing(void)
 	SILK_TEST_CHECK(fabs(actual.offset_y) < 1.0e-5);
 	SILK_TEST_CHECK(actual.tension < 1.0e-12);
 
+	/*
+	 * Exercise the no-pinch HTML physics(dt) path with changing pull targets,
+	 * release/re-grab transitions and stale input that must be ignored.
+	 */
+	actual = (SilkBodySwing){0};
+	expected_offset_x = 0.0;
+	expected_offset_y = 0.0;
+	expected_velocity_x = 0.0;
+	expected_velocity_y = 0.0;
+	expected_tension = 0.0;
+	for (step_index = 0u; step_index < 450u; ++step_index)
+	{
+		const double phase = (double)step_index;
+		const int held = step_index < 90u ||
+			(step_index >= 135u && step_index < 225u) ||
+			(step_index >= 270u && step_index < 315u);
+		const SilkVec3 trajectory_target = {
+			(float)(0.38 * sin(phase * 0.071) - 0.04),
+			(float)(0.24 * cos(phase * 0.053) + 0.025),
+			(float)(0.60 * sin(phase * 0.11))
+		};
+		const float requested_tension = (float)(
+			0.18 + 0.72 * (0.5 + 0.5 * sin(phase * 0.037)));
+		const float supplied_tension = held ? requested_tension : 0.91f;
+		const double sway_x = held ?
+			(double)trajectory_target.x * 0.065 : 0.0;
+		const double sway_y = held ?
+			(double)trajectory_target.y * 0.05 : 0.0;
+
+		if (held)
+		{
+			expected_tension = (double)requested_tension;
+		}
+		else
+		{
+			expected_tension *= exp(-delta_seconds * 9.0);
+		}
+		expected_velocity_x +=
+			((sway_x - expected_offset_x) * 62.0 -
+				6.0 * expected_velocity_x) * delta_seconds;
+		expected_velocity_y +=
+			((sway_y - expected_offset_y) * 62.0 -
+				6.0 * expected_velocity_y) * delta_seconds;
+		expected_offset_x += expected_velocity_x * delta_seconds;
+		expected_offset_y += expected_velocity_y * delta_seconds;
+
+		SILK_TEST_CHECK(silk_body_swing_step(
+			&actual, delta_seconds, held, trajectory_target, supplied_tension));
+		SILK_TEST_CHECK(fabs(actual.offset_x - expected_offset_x) < 1.0e-13);
+		SILK_TEST_CHECK(fabs(actual.offset_y - expected_offset_y) < 1.0e-13);
+		SILK_TEST_CHECK(fabs(actual.velocity_x - expected_velocity_x) < 1.0e-13);
+		SILK_TEST_CHECK(fabs(actual.velocity_y - expected_velocity_y) < 1.0e-13);
+		SILK_TEST_CHECK(fabs(actual.tension - expected_tension) < 1.0e-13);
+	}
 	/* Invalid inputs must not partially change any swing state. */
 	unchanged = actual;
 	SILK_TEST_CHECK(!silk_body_swing_step(

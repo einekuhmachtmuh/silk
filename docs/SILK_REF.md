@@ -1657,8 +1657,8 @@ silk_geometry_sample_leg_pose_travel is defined only over the leg curve's closed
 
 - Held stocking drag 使用 target_body_local；sway input 為 x×0.065、y×0.05，velocity-first spring／damping 為 62／6，velocity 更新後才更新 offset。Held tension 由目前 drag 輸入更新。
 - Released 或無 patch 時 forcing 為零；swing 仍持續 spring／damping settle，tension 依 exp(-9dt) 衰減。原頁的 drape.pinch path 不屬本專案 scope。
-- 此只完成 CPU swing state，不代表原頁 body 已轉動：body.rotation.z、body.position.x、world matrix、body quaternion、picker／renderer transform 及 body-aware yarn-shadow light matrix／dirty key 尚未整合。
-- Source regression 已加入 tests/math_test.c，並包含於 `585e5a2c22442108e96ad1c873659382199862d6` 的人工 Debug／Release math test run（各 3,258,546 assertions pass）。使用者另口述 Debug／Release 光照、絲襪拖曳、姿勢改變與相機旋轉正常；這些結果仍只適用該 log／實機版本，不延伸至後續 profiler source。
+- 此 bullet 記錄 pull-swing 初次落地時的狀態；body rotation／position、rigid transform、renderer／picker／drag 與 body-aware yarn-shadow mapping 已在後續 §14.32 整合。現況以 §14.32 及最新 quick index 為準。
+- `tests/math_test.c::silk_test_body_swing` 的固定 target／release oracle 已存在於先前 regression；目前人工 Debug log 的 math suite 為 3,261,268 assertions。最新 450-step multi-target extension 見 §14.37，尚未由該 log 覆蓋。
 
 
 ## 14.31 2026-12-20 skirt collision projection native optimization index
@@ -1694,7 +1694,7 @@ HTML semantic baseline remains the skirt drape／collision step indexed under `s
 - Existing camera orbit／pan／zoom functions and CPU local solver ownership are unchanged. Runtime validation must explicitly verify picker／drag, both hosiery charts, world-space lighting／normals, shadow refresh threshold and camera input non-regression.
 
 
-## 14.33 2026-12-20 latest integrated branch build／runtime quick index
+## 14.33 2026-12-20 integrated branch build／runtime quick index（historical snapshot；最新 log 見 §14.37）
 
 - Test-log snapshot commit: [`4db86e474263f5e25485b8540e4d0bd061434ba3`](https://github.com/einekuhmachtmuh/silk/commit/4db86e474263f5e25485b8540e4d0bd061434ba3). It is the manually maintained test-log snapshot; source／script changes made afterward are indexed in §14.34. The log commit itself does not modify C／HLSL source.
 - Build／regression／shader／package quick index: [`tests/compile.log`](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/compile.log). This is the pre-§14.34 build-policy snapshot: it records Debug and Release `scripts/build.sh`; 3,258,546 math/profile/geometry/skirt assertions per configuration; jobs regression; deterministic wool-test output; 19 SM5.0 entrypoints compiled in each configuration; package／PE audit with no application MSYS2／MinGW DLL imports and no application D3DCompiler runtime dependency. Its Release regression run is historical; the updated Release script skips standalone regression executables while still precompiling all shipping CSOs and performing package／PE audit.
@@ -1726,4 +1726,11 @@ HTML semantic baseline remains the skirt drape／collision step indexed under `s
 - HTML source：`silk.html:43325–43416` 涵蓋 `setLegPose` 與 `tickReflex(dt)`；`tickReflex` 起始於第 43369 行。`silk.html:43825–43875` 定位 `animate(ms)` 的 display-frame 更新：第 43853 行呼叫 `tickReflex(dt)`，隨後累積 dt 並以 1/90 s 執行 fixed-step solver，全部 substeps 完成後再呼叫 `drape.flush()` 並更新 body transform。
 - Non-tear recurrence：loaded 條件為 stocking grab held 且 tension 嚴格大於 0.065；onset 必須超過 0.055 s；excitation 取 0.68 s exponential decay 與正向 load rate smoothstep 的較大值；active load 使用 `smooth(0.065,0.66,tension)`。Critically-damped response 的 omega 上升／下降值為 18／8.7；contralateral following 的比例／速率為 0.88／8.2 s⁻¹，body balance 速率為 6.5 s⁻¹。專案只移除 tear pulse target branch，保留 non-tear load response。
 - Native owner：`src/body_pose.c:270` 的 `silk_body_pose_advance_reflex` 以 display dt 推進相同狀態；`silk_body_pose_apply` 發布 bilateral pose geometry／collider state。`tests/math_test.c:8184` 的 `silk_test_body_pose_reflex_reference` 以獨立 test oracle 對照 HTML non-tear branch，每個 sample 比較 balance，並在 phase boundaries 檢查左右 collider pose amounts。
-- 此 fixture 只驗證 time-domain recurrence 與 pose amount routing；不代表 HTML full-scene numerical golden equivalence、Win32 pointer／capture replay、D3D11 runtime 成功或 pixel identity。它不在目前 target log snapshot 內，仍需目標 UCRT64 Debug regression；此 source change 之後亦須重跑 Release build／package／PE audit。
+- 此 fixture 只驗證 time-domain recurrence 與 pose amount routing；不代表 HTML full-scene numerical golden equivalence、Win32 pointer／capture replay、D3D11 runtime 成功或 pixel identity。最新人工 Debug log 已包含此 fixture（math suite 3,261,268 assertions）；該 log 不包含本輪新增的 450-step body-swing extension。
+
+
+## 14.37 2026-12-20 body-swing HTML trajectory regression extension
+
+- HTML reference: `silk.html` 的 `physics(dt)` 位於 [lines 43133–43145](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L43133-L43145)。No-pinch path 先在未 held 時讓 tension 乘 `exp(-9dt)`，再取 held target 的 x／y 分量乘 0.065／0.05，依 velocity-first spring／damping（62／6）更新速度，最後以新速度更新 swing offset。`drape.pinch` 是本專案明確排除的分支。
+- Native owner 是 `SilkBodySwing`／`silk_body_swing_step`（`src/body_pose.h`／`src/body_pose.c`）；main 每個 1/90 s fixed substep 在 contact clear 後、stocking solver 前呼叫。既有 unit test 已覆蓋固定 held target、release decay 與 invalid-input atomicity；新增的 `silk_test_body_swing` trajectory extension 以 450 個 fixed steps 覆蓋三段變動 target／tension、兩次 re-grab、release tail、stale target／tension 忽略及 z 分量不影響 sway。
+- Test oracle 每步獨立推導 tension、velocity、offset，並逐項比對五個 state values；這只驗證 no-pinch swing recurrence，不證明 main-loop call timing、完整 HTML scene state、body-transform pixel equivalence 或 Win32 capture replay。最新人工 logs 早於此 test extension，尚未記錄它的 PASS。
