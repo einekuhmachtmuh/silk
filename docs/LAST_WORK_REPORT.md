@@ -5,7 +5,7 @@
 
 ## 1. 本輪結論
 
-依 `docs/WORK_PROMPT.txt`、`docs/IMPLEMENT_PLAN.md)、`docs/IMPLEMENT_DETAIL.md)，以 `docs/SILK_REF.md` 定位本 branch `silk.html` 的原始材質與幾何契約，已完成 torso yoke／abdomen／pelvic saddle skin 的 source integration。
+依 `docs/WORK_PROMPT.txt`、`docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`，以 `docs/SILK_REF.md` 定位本 branch `silk.html` 的原始材質與幾何契約，已完成 torso yoke／abdomen／pelvic saddle skin 的 source integration。
 
 **本輪狀態為 source integration + source-level recursive review；不是 Debug／Release build、HLSL compile、package、D3D11 runtime 或 visual acceptance PASS。** 使用者回報最新 Debug／Release 所有畫面功能正常，已保留為本次 source change 前的實機基線。
 
@@ -97,6 +97,6 @@ Documentation commits：
 4. 19 個 outputs 的 package／PE import audit。
 5. D3D11.1 Debug-layer／runtime／visual acceptance。
 
-目標機下一步應對最新 branch 執行 Debug／Release build、`make test)、完整 19 個 shader outputs 與 package／PE audit；再檢查 yoke／pelvic saddle seam、abdomen navel detail、waistband concealment、body Z rotation 下 world-space tangent／lighting，以及 briefs／skirt／hosiery、camera／picker／drag non-regression。
+目標機下一步應對最新 branch 執行 Debug／Release build、`make test`、完整 19 個 shader outputs 與 package／PE audit；再檢查 yoke／pelvic saddle seam、abdomen navel detail、waistband concealment、body Z rotation 下 world-space tangent／lighting，以及 briefs／skirt／hosiery、camera／picker／drag non-regression。
 
 **Stage 3A、correctness freeze、Stage 4 與 release acceptance 均未完成。** 未取得目標 build／runtime evidence 前，不得宣稱新 torso materials 已通過驗收或與 HTML 視覺等價。
