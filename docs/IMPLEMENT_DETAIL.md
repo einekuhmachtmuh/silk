@@ -1582,7 +1582,7 @@ src/stocking.c strain anchor load 已從 current_anchor - drag.anchor_rest_posit
 
 Renderer leg skin slots 2／3 改用 DYNAMIC／CPU_WRITE vertex buffers，silk_renderer_update_leg_skin_meshes 在 CPU geometry transaction 後更新。Stocking slots 6／7、skirt slots 8／9 仍依原本 post-solver／post-flush 時點更新。新 test source 涵蓋 full-load sampler sign／range、pose amount scaling、bilateral skin／hosiery movement、collider center、active patch frame rebase、release restore 與 unchanged no-op。
 
-本節是 2026-12-20 display-frame pose integration 的歷史切片；其當時未完成項目已由後續 source slices 推進：pull-swing 於 §26 接線，body-group transform／world matrix 與 transform-aware picker／renderer／yarn-shadow light mapping 於 §14.33 接線；skin maps／skin shader／PCF receiver 與 hosiery transparent ordering 於 §§14.28–14.31 接線。這些均為 source integration，目標 UCRT64／D3D11.1 build、math tests、debug-layer 與視覺驗收仍待執行。Skirt wool／pile material 仍未移植。
+本節是 2026-12-20 display-frame pose integration 的歷史切片；其當時未完成項目已由後續 source slices 推進：pull-swing 於 §26 接線，body-group transform／world matrix 與 transform-aware picker／renderer／yarn-shadow light mapping 於 §14.33 接線；skin maps／skin shader／PCF receiver 與 hosiery transparent ordering 於 §§14.28–14.31 接線。這些均為 source integration，目標 UCRT64／D3D11.1 build、math tests、debug-layer 與視覺驗收仍待執行。Skirt wool／pile material 已於 §7.10.6 source-integrated，目標驗收仍待完成。
 
 ## 14.28 2026-12-20 independent skin maps／WIC loader／yarn-shadow receiver
 
