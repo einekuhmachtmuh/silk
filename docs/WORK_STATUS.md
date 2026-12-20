@@ -614,7 +614,7 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 ## 36. 2026-12-20 latest integrated build／runtime／profiling status
 
 ### Latest branch and logs
-- Test-log snapshot commit: `4db86e474263f5e25485b8540e4d0bd061434ba3` (`test log`); subsequent commits in this report only update documentation. The test-log commit updates the manually maintained test logs and does not itself modify C／HLSL source.
+- Test-log snapshot commit: `4db86e474263f5e25485b8540e4d0bd061434ba3` (`test log`). This is the manual log snapshot; later source／script policy changes are documented in §37, and this log commit itself does not modify C／HLSL source.
 - `tests/compile.log` records `scripts/build.sh debug` and `scripts/build.sh release`. Both configurations record math/profile/geometry/skirt tests at 3,258,546 assertions; jobs regression passes parallel range／serial fallback／failure-barrier checks; wool_test prints deterministic 512×512 RGBA8 output with 26,165 raised-fibre pixels and green-channel range [72,229].
 - 19 SM5.0 shader entrypoints are compiled under each configuration (38 compilation records total): solid (2), hosiery (2), hosiery shadow (2), skin (2), torso/pelvic/abdomen skin (3), skirt/hem/waistband/pile (6), briefs (2). Both configuration sections include package／PE audit: no MSYS2／MinGW runtime DLL imports in the application, no D3DCompiler runtime dependency in the application, and the build-time shader_checker is not packaged.
 - The log records regression targets invoked by the former build scripts; it does not show a separate shell command `make test`. §37 changes the Debug script to invoke the `test` target automatically and removes that target from Release.
@@ -632,28 +632,28 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 ### Updated acceptance boundary
 - The previous §35 statements that the available logs contained only 16 shader entries and pre-dated torso／briefs／skirt materials are historical and superseded by this section. The current logs provide build／test／shader／package evidence for the integrated 19-entrypoint source and a Debug D3D11.1 runtime smoke. The user's latest visual report applies to the latest Debug／Release app.
 - Stage 3A／3B／4 are not automatically marked complete: D3D11 debug-layer resource-hazard audit, fixed interaction trajectories with stepwise CPU state／contact／strain／normal comparisons, per-material pixel/reference acceptance, hardware／driver／scene baseline, and 120D physical sample calibration are not all represented in the logs.
-- Stage 5 correctness baseline freeze remains the next gate. Capture only the specific original PNGs required by IMPLEMENT_DETAIL §10.1 once a comparison question needs them; do not ask for decorative screenshots. Do not change or rewrite the manual `tests/compile.log`／`tests/debug.log`.
-- No C／HLSL／HTML source was changed in this documentation update. No source was copied from `native-d3d11-foundation`. No target builds or runtime tests were executed in this assistant environment; the build/runtime results above are read from the repository's current manually maintained logs plus the user's explicit visual report.
+- Stage 5 correctness baseline freeze remains the next gate; §37 now adds an initial serial／parallel fixed-step trajectory regression source, which still requires execution and does not complete the gate.
+- At the time of §36, no C／HLSL／HTML source was changed in that documentation update.
 
 
 
 ## 37. 2026-12-20 Debug／Release test policy and fixed-step trajectory baseline
 
 ### Source and script changes
-- \`scripts/build.sh\` commit \`6a7fbc8cdaf866331691e79b6bd21ce08c8fb800\`：
-  - Debug：\`DEBUG=1 OPT_LEVEL=-O3 TEST_OPT_LEVEL=-O2 test package verify\`。Application 使用 \`-O3\` 並保留 \`-g3\`／\`SILK_DEBUG\`；regression executables 維持 \`-O2\`，並由此入口自動執行 \`make test\` target。
-  - Release：\`OPT_LEVEL=-O3 TEST_OPT_LEVEL=-O3 package verify\`。不建置／執行 math、jobs、wool regression executables；\`package\` 仍依賴 \`all\` 與全部 runtime CSO，故 build-time \`shader_checker\` 仍會被建立並以 D3DCompile 預編譯所有必要 shader，之後照常 package／PE audit。
-  - \`Makefile\`、shader HLSL flags、runtime app linkage、clean 路徑與手動維護的兩份 test logs 均未修改。 \`TEST_OPT_LEVEL=-O3\` 在 Release 僅供必要的 shader checker helper C compilation。
-- \`tests/math_test.c\` commit \`22ba047a00a5edce2ff438498ce7c3e790ea2b88\` 新增 \`silk_test_serial_parallel_pull_trajectory\`。它分別以 caller-thread serial fallback 與兩個 background workers 建立 scene 並執行同一 ordinary-stocking target ramp、release settling、skirt recovery；每個 1/90 s fixed step 保存 stocking／patch+drag／body-swing／contact／skirt solver／render-derived state 的 digest，再逐步比較。主程式執行完既有 geometry／interaction regressions 後才切換 jobs pool，因此不改變既有 fixtures 的執行環境。
+- `scripts/build.sh` commit `6a7fbc8cdaf866331691e79b6bd21ce08c8fb800`：
+  - Debug：`DEBUG=1 OPT_LEVEL=-O3 TEST_OPT_LEVEL=-O2 test package verify`。Application 使用 `-O3` 並保留 `-g3`／`SILK_DEBUG`；regression executables 維持 `-O2`，並由此入口自動執行 `make test` target。
+  - Release：`OPT_LEVEL=-O3 TEST_OPT_LEVEL=-O3 package verify`。不建置／執行 math、jobs、wool regression executables；`package` 仍依賴 `all` 與全部 runtime CSO，故 build-time `shader_checker` 仍會被建立並以 D3DCompile 預編譯所有必要 shader，之後照常 package／PE audit。
+  - `Makefile`、shader HLSL flags、runtime app linkage、clean 路徑與手動維護的兩份 test logs 均未修改。 `TEST_OPT_LEVEL=-O3` 在 Release 僅供必要的 shader checker helper C compilation。
+- `tests/math_test.c` commit `22ba047a00a5edce2ff438498ce7c3e790ea2b88` 新增 `silk_test_serial_parallel_pull_trajectory`。它分別以 caller-thread serial fallback 與兩個 background workers 建立 scene 並執行同一 ordinary-stocking target ramp、release settling、skirt recovery；每個 1/90 s fixed step 保存 stocking／patch+drag／body-swing／contact／skirt solver／render-derived state 的 digest，再逐步比較。主程式執行完既有 geometry／interaction regressions 後才切換 jobs pool，因此不改變既有 fixtures 的執行環境。
 - 這個 fixture 驗證目前 CPU paths 的 serial／parallel 可重複性；它不是預先凍結的 HTML golden data、不是 mouse/camera 完整輸入重播，也不能單獨證明與 silk.html 的逐步數值等價。
 
 ### 文件同步
-- \`docs/WORK_PROMPT.txt\` 明定 Debug 自動執行 regression、Release 跳過獨立 regression executables，以及兩組態 application \`-O3\` 的規則。
-- \`docs/IMPLEMENT_PLAN.md\`／\`docs/IMPLEMENT_DETAIL.md\` 已同步更新 optimization profile、build/test 入口與 Stage 5 進度；Stage 5 僅列為進行中。
-- \`docs/SILK_REF.md\` quick index、\`docs/WORK_STATUS.md\` §36／§37 與 \`docs/LAST_WORK_REPORT.md\` 同步目前 logs 和驗證界線。
+- `docs/WORK_PROMPT.txt` 明定 Debug 自動執行 regression、Release 跳過獨立 regression executables，以及兩組態 application `-O3` 的規則。
+- `docs/IMPLEMENT_PLAN.md`／`docs/IMPLEMENT_DETAIL.md` 已同步更新 optimization profile、build/test 入口與 Stage 5 進度；Stage 5 僅列為進行中。
+- `docs/SILK_REF.md` quick index、`docs/WORK_STATUS.md` §36／§37 與 `docs/LAST_WORK_REPORT.md` 同步目前 logs 和驗證界線。
 
 ### 影響與驗證界線
-- 遞迴檢視的範圍包括 Makefile target graph（\`package → all → SHADER_OUTPUTS → SHADER_CHECKER\`）、19 個 runtime CSO 的依賴、PE audit、Debug-only instrumentation、Release runtime query exclusion、jobs pool shutdown/re-init、scene owner cleanup、fixed-step 更新順序與 per-frame skirt flush／stocking derived-data。未更動 solver／renderer／HLSL／HTML 的 production implementation；新 trajectory 邏輯只在 test executable。
+- 遞迴檢視的範圍包括 Makefile target graph（`package → all → SHADER_OUTPUTS → SHADER_CHECKER`）、19 個 runtime CSO 的依賴、PE audit、Debug-only instrumentation、Release runtime query exclusion、jobs pool shutdown/re-init、scene owner cleanup、fixed-step 更新順序與 per-frame skirt flush／stocking derived-data。未更動 solver／renderer／HLSL／HTML 的 production implementation；新 trajectory 邏輯只在 test executable。
 - Trajectory replay 依 main 的 fixed-step 順序執行 contact clear → body swing → stocking solver/contact deposit → skirt solver；每個測試 frame 的 post-step 順序為 dirty skirt render flush → active stocking derived-data。Serial run 先關閉 pool；parallel run 再建立兩個 workers；每步分別比較六類 state digest。
-- 本環境不能執行 MSYS2 UCRT64／MinGW-w64、Windows SDK／D3D11 或 D3DCompile，因此本輪沒有執行 \`scripts/build.sh debug\`、\`scripts/build.sh release\`、新 regression、19 個 shader compile、package／PE audit 或實機 runtime。現有 \`tests/compile.log\`／\`tests/debug.log\` 是本輪 source／script 修改前的人工紀錄；其中 Release regression PASS 屬舊政策，不能證明新 Release 行為；最新畫面正常是使用者對修改前 build 的回報。兩份 log 均未改寫。
-- 下一步在目標 UCRT64 執行 \`scripts/build.sh debug\`（它會自動跑完整 \`make test\`）與 \`scripts/build.sh release\`；確認 Debug serial／parallel trajectory PASS、Release 無 regression executable 執行但所有 CSO／package／PE audit 成功。之後繼續 Stage 5：加入 HTML-reference 數值容差、完整 input trajectory 及必要的 hardware／driver／scene metadata；只有在 source／數值資料不足以回答特定視覺問題時才索取 §10.1 原始 screenshots。
+- 本環境不能執行 MSYS2 UCRT64／MinGW-w64、Windows SDK／D3D11 或 D3DCompile，因此本輪沒有執行 `scripts/build.sh debug`、`scripts/build.sh release`、新 regression、19 個 shader compile、package／PE audit 或實機 runtime。現有 `tests/compile.log`／`tests/debug.log` 是本輪 source／script 修改前的人工紀錄；其中 Release regression PASS 屬舊政策，不能證明新 Release 行為；最新畫面正常是使用者對修改前 build 的回報。兩份 log 均未改寫。
+- 下一步在目標 UCRT64 執行 `scripts/build.sh debug`（它會自動跑完整 `make test`）與 `scripts/build.sh release`；確認 Debug serial／parallel trajectory PASS、Release 無 regression executable 執行但所有 CSO／package／PE audit 成功。之後繼續 Stage 5：加入 HTML-reference 數值容差、完整 input trajectory 及必要的 hardware／driver／scene metadata；只有在 source／數值資料不足以回答特定視覺問題時才索取 §10.1 原始 screenshots。
