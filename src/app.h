@@ -9,13 +9,7 @@
 #include "renderer.h"
 #include "scene.h"
 #include "stocking.h"
-
-typedef enum SilkCameraGesture
-{
-	SILK_CAMERA_GESTURE_NONE = 0,
-	SILK_CAMERA_GESTURE_ROTATE,
-	SILK_CAMERA_GESTURE_PAN
-} SilkCameraGesture;
+#include "pointer_state.h"
 
 typedef enum SilkStockingInteractionKind
 {
@@ -23,14 +17,6 @@ typedef enum SilkStockingInteractionKind
 	SILK_STOCKING_INTERACTION_LEG_PATCH,
 	SILK_STOCKING_INTERACTION_RISE_PATCH
 } SilkStockingInteractionKind;
-
-typedef enum SilkLeftButtonState
-{
-	SILK_LEFT_BUTTON_STATE_NONE = 0,
-	SILK_LEFT_BUTTON_STATE_CONSUMED,
-	SILK_LEFT_BUTTON_STATE_STOCKING_DRAG,
-	SILK_LEFT_BUTTON_STATE_CAMERA_ORBIT
-} SilkLeftButtonState;
 
 typedef struct SilkStockingInteraction
 {
