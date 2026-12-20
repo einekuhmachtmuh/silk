@@ -2,6 +2,7 @@
 #include "silk_math.h"
 #include "resources.h"
 #include "debug.h"
+#include "wool.h"
 
 #include <limits.h>
 #include <float.h>
@@ -28,7 +29,15 @@ typedef struct SilkRendererDebugConstants
 	float tint[4];
 } SilkRendererDebugConstants;
 
-typedef struct SilkRendererSkinVertex
+typedef struct SilkRendererSkirtConstants
+{
+	float mvp[16];
+	float view_direction[4];
+	float key_light_direction[4];
+	float fill_light_direction[4];
+} SilkRendererSkirtConstants;
+
+typedef struct SilkRendererUvVertex
 {
 	float uv[2];
 } SilkRendererSkinVertex;
@@ -66,8 +75,13 @@ typedef struct SilkRendererHosieryShadowConstants
 
 _Static_assert(sizeof(SilkVec3) == 3u * sizeof(float), "SilkVec3 must match the HLSL float3 input layout.");
 _Static_assert(sizeof(SilkRendererDebugVertex) == 6u * sizeof(float), "Diagnostic vertex stride must match POSITION/NORMAL float3 inputs.");
+_Static_assert(sizeof(SilkRendererUvVertex) == 2u * sizeof(float), "UV vertex stride must match TEXCOORD0 float2 inputs.");
+_Static_assert(offsetof(SilkRendererSkirtConstants, view_direction) == 16u * sizeof(float), "Skirt view direction must match HLSL cbuffer packing.");
+_Static_assert(offsetof(SilkRendererSkirtConstants, key_light_direction) == 20u * sizeof(float), "Skirt key light must match HLSL cbuffer packing.");
+_Static_assert(offsetof(SilkRendererSkirtConstants, fill_light_direction) == 24u * sizeof(float), "Skirt fill light must match HLSL cbuffer packing.");
+_Static_assert(sizeof(SilkRendererSkirtConstants) == 28u * sizeof(float), "Skirt material constants must be 112 bytes.");
 _Static_assert(sizeof(SilkRendererHosieryVertex) == 9u * sizeof(float), "Hosiery attribute stride must match UV/rest-wale/rest-position/stretch.");
-_Static_assert(sizeof(SilkRendererSkinVertex) == 2u * sizeof(float), "Skin UV stream must match TEXCOORD0 float2.");
+_Static_assert(sizeof(SilkRendererSkinVertex) == 2u * sizeof(float), "UV vertex stream must match TEXCOORD0 float2.");
 _Static_assert(offsetof(SilkRendererSkinConstants, yarn_light_matrix) == 16u * sizeof(float), "Skin light matrix must match HLSL packing.");
 _Static_assert(offsetof(SilkRendererSkinConstants, body_rotation) == 32u * sizeof(float), "Skin body rotation must match HLSL packing.");
 _Static_assert(offsetof(SilkRendererSkinConstants, view_direction) == 48u * sizeof(float), "Skin view direction must match HLSL packing.");
@@ -108,7 +122,7 @@ static void silk_renderer_debug_mesh_destroy(SilkRendererDebugMesh *mesh)
 		ID3D11Buffer_Release(mesh->index_buffer);
 	if (mesh->hosiery_vertex_buffer != NULL)
 		ID3D11Buffer_Release(mesh->hosiery_vertex_buffer);
-	if (mesh->skin_vertex_buffer != NULL)
+	if (mesh->uv_vertex_buffer != NULL)
 		ID3D11Buffer_Release(mesh->skin_vertex_buffer);
 	if (mesh->vertex_buffer != NULL)
 		ID3D11Buffer_Release(mesh->vertex_buffer);
@@ -238,7 +252,7 @@ static int silk_renderer_debug_upload_geometry_mesh(
 		0);
 }
 
-static int silk_renderer_create_skin_vertex_buffer(
+static int silk_renderer_create_uv_vertex_buffer(
 	SilkRenderer *renderer,
 	SilkRendererDebugMesh *destination,
 	const SilkGeometryMesh *source)
@@ -262,7 +276,7 @@ static int silk_renderer_create_skin_vertex_buffer(
 	vertices = (SilkRendererSkinVertex *)malloc(vertex_size_bytes);
 	if (vertices == NULL)
 	{
-		silk_debug_report_failure("Allocate skin UV stream", E_OUTOFMEMORY, ERROR_SUCCESS);
+		silk_debug_report_failure("Allocate UV vertex stream", E_OUTOFMEMORY, ERROR_SUCCESS);
 		return 0;
 	}
 	for (vertex_index = 0u; vertex_index < source->vertex_count; ++vertex_index)
@@ -272,7 +286,7 @@ static int silk_renderer_create_skin_vertex_buffer(
 		if (!isfinite((double)u) || !isfinite((double)v))
 		{
 			free(vertices);
-			silk_debug_report_failure("Skin UV finite validation", E_FAIL, ERROR_SUCCESS);
+			silk_debug_report_failure("UV finite validation", E_FAIL, ERROR_SUCCESS);
 			return 0;
 		}
 		vertices[vertex_index].uv[0] = u;
@@ -293,7 +307,7 @@ static int silk_renderer_create_skin_vertex_buffer(
 	free(vertices);
 	if (FAILED(hresult))
 	{
-		silk_renderer_report_failure(renderer, "CreateBuffer(immutable skin UV stream)", hresult);
+		silk_renderer_report_failure(renderer, "CreateBuffer(immutable UV vertex stream)", hresult);
 		return 0;
 	}
 	return 1;
@@ -1113,6 +1127,301 @@ static int silk_renderer_create_hosiery_pipeline(SilkRenderer *renderer)
 
 cleanup:
 	free(pixel_shader_data);
+	free(vertex_shader_data);
+	return success;
+}
+
+static int silk_renderer_create_skirt_pipeline(SilkRenderer *renderer)
+{
+	void *vertex_shader_data = NULL;
+	void *pile_vertex_shader_data = NULL;
+	void *pixel_shader_data = NULL;
+	void *hem_pixel_shader_data = NULL;
+	void *waistband_pixel_shader_data = NULL;
+	void *pile_pixel_shader_data = NULL;
+	SIZE_T vertex_shader_size = 0u;
+	SIZE_T pile_vertex_shader_size = 0u;
+	SIZE_T pixel_shader_size = 0u;
+	SIZE_T hem_pixel_shader_size = 0u;
+	SIZE_T waistband_pixel_shader_size = 0u;
+	SIZE_T pile_pixel_shader_size = 0u;
+	uint8_t *wool_pixels = NULL;
+	D3D11_INPUT_ELEMENT_DESC input_elements[3];
+	D3D11_TEXTURE2D_DESC texture_description;
+	D3D11_SUBRESOURCE_DATA initial_data;
+	D3D11_BUFFER_DESC buffer_description;
+	D3D11_SAMPLER_DESC sampler_description;
+	D3D11_BLEND_DESC blend_description;
+	D3D11_DEPTH_STENCIL_DESC depth_description;
+	D3D11_RENDER_TARGET_BLEND_DESC *target;
+	UINT format_support = 0u;
+	int generate_mips = 0;
+	HRESULT hresult;
+	int success = 0;
+
+	if (renderer == NULL || renderer->device == NULL || renderer->context == NULL)
+	{
+		silk_debug_report_failure("skirt pipeline renderer dependencies", E_INVALIDARG, ERROR_SUCCESS);
+		return 0;
+	}
+
+	wool_pixels = silk_wool_generate_rgba8();
+	if (wool_pixels == NULL)
+	{
+		silk_debug_report_failure("Generate deterministic brushed-wool RGBA8 texture", E_OUTOFMEMORY, ERROR_SUCCESS);
+		goto cleanup;
+	}
+
+	hresult = ID3D11Device1_CheckFormatSupport(
+		renderer->device, DXGI_FORMAT_R8G8B8A8_UNORM, &format_support);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CheckFormatSupport(brushed wool RGBA8)", hresult);
+		goto cleanup;
+	}
+	if ((format_support & (D3D11_FORMAT_SUPPORT_TEXTURE2D |
+			D3D11_FORMAT_SUPPORT_SHADER_SAMPLE)) !=
+		(D3D11_FORMAT_SUPPORT_TEXTURE2D | D3D11_FORMAT_SUPPORT_SHADER_SAMPLE))
+	{
+		silk_debug_report_failure("RGBA8 brushed-wool texture sampling unsupported", E_FAIL, ERROR_SUCCESS);
+		goto cleanup;
+	}
+
+	generate_mips =
+		(format_support & D3D11_FORMAT_SUPPORT_MIP_AUTOGEN) != 0u &&
+		(format_support & D3D11_FORMAT_SUPPORT_RENDER_TARGET) != 0u;
+	ZeroMemory(&texture_description, sizeof(texture_description));
+	texture_description.Width = SILK_WOOL_TEXTURE_SIZE;
+	texture_description.Height = SILK_WOOL_TEXTURE_SIZE;
+	texture_description.ArraySize = 1u;
+	texture_description.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	texture_description.SampleDesc.Count = 1u;
+	texture_description.Usage = D3D11_USAGE_DEFAULT;
+	texture_description.MipLevels = generate_mips ? 0u : 1u;
+	texture_description.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	if (generate_mips)
+	{
+		texture_description.BindFlags |= D3D11_BIND_RENDER_TARGET;
+		texture_description.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+	}
+
+	ZeroMemory(&initial_data, sizeof(initial_data));
+	initial_data.pSysMem = wool_pixels;
+	initial_data.SysMemPitch =
+		SILK_WOOL_TEXTURE_SIZE * SILK_WOOL_TEXTURE_CHANNEL_COUNT;
+	hresult = ID3D11Device1_CreateTexture2D(
+		renderer->device,
+		&texture_description,
+		generate_mips ? NULL : &initial_data,
+		&renderer->wool_texture);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateTexture2D(brushed wool)", hresult);
+		goto cleanup;
+	}
+	if (generate_mips)
+	{
+		ID3D11DeviceContext1_UpdateSubresource(
+			renderer->context,
+			(ID3D11Resource *)renderer->wool_texture,
+			0u,
+			NULL,
+			wool_pixels,
+			SILK_WOOL_TEXTURE_SIZE * SILK_WOOL_TEXTURE_CHANNEL_COUNT,
+			0u);
+	}
+	hresult = ID3D11Device1_CreateShaderResourceView(
+		renderer->device,
+		(ID3D11Resource *)renderer->wool_texture,
+		NULL,
+		&renderer->wool_srv);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateShaderResourceView(brushed wool)", hresult);
+		goto cleanup;
+	}
+	if (generate_mips)
+		ID3D11DeviceContext1_GenerateMips(renderer->context, renderer->wool_srv);
+
+	if (!silk_renderer_read_shader_blob(
+			L"shader\\skirt_vs.cso", "Open executable-adjacent shader/skirt_vs.cso",
+			&vertex_shader_data, &vertex_shader_size) ||
+		!silk_renderer_read_shader_blob(
+			L"shader\\skirt_pile_vs.cso", "Open executable-adjacent shader/skirt_pile_vs.cso",
+			&pile_vertex_shader_data, &pile_vertex_shader_size) ||
+		!silk_renderer_read_shader_blob(
+			L"shader\\skirt_ps.cso", "Open executable-adjacent shader/skirt_ps.cso",
+			&pixel_shader_data, &pixel_shader_size) ||
+		!silk_renderer_read_shader_blob(
+			L"shader\\skirt_hem_ps.cso", "Open executable-adjacent shader/skirt_hem_ps.cso",
+			&hem_pixel_shader_data, &hem_pixel_shader_size) ||
+		!silk_renderer_read_shader_blob(
+			L"shader\\skirt_waistband_ps.cso", "Open executable-adjacent shader/skirt_waistband_ps.cso",
+			&waistband_pixel_shader_data, &waistband_pixel_shader_size) ||
+		!silk_renderer_read_shader_blob(
+			L"shader\\skirt_pile_ps.cso", "Open executable-adjacent shader/skirt_pile_ps.cso",
+			&pile_pixel_shader_data, &pile_pixel_shader_size))
+		goto cleanup;
+
+	hresult = ID3D11Device1_CreateVertexShader(
+		renderer->device, vertex_shader_data, vertex_shader_size,
+		NULL, &renderer->skirt_vertex_shader);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateVertexShader(skirt)", hresult);
+		goto cleanup;
+	}
+	hresult = ID3D11Device1_CreateVertexShader(
+		renderer->device, pile_vertex_shader_data, pile_vertex_shader_size,
+		NULL, &renderer->skirt_pile_vertex_shader);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateVertexShader(skirt pile)", hresult);
+		goto cleanup;
+	}
+
+	ZeroMemory(input_elements, sizeof(input_elements));
+	input_elements[0].SemanticName = "POSITION";
+	input_elements[0].Format = DXGI_FORMAT_R32G32B32_FLOAT;
+	input_elements[0].InputSlot = 0u;
+	input_elements[0].AlignedByteOffset = (UINT)offsetof(SilkRendererDebugVertex, position);
+	input_elements[0].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
+	input_elements[1].SemanticName = "NORMAL";
+	input_elements[1].Format = DXGI_FORMAT_R32G32B32_FLOAT;
+	input_elements[1].InputSlot = 0u;
+	input_elements[1].AlignedByteOffset = (UINT)offsetof(SilkRendererDebugVertex, normal);
+	input_elements[1].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
+	input_elements[2].SemanticName = "TEXCOORD";
+	input_elements[2].SemanticIndex = 0u;
+	input_elements[2].Format = DXGI_FORMAT_R32G32_FLOAT;
+	input_elements[2].InputSlot = 1u;
+	input_elements[2].AlignedByteOffset = (UINT)offsetof(SilkRendererUvVertex, uv);
+	input_elements[2].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
+	hresult = ID3D11Device1_CreateInputLayout(
+		renderer->device, input_elements, 3u,
+		vertex_shader_data, vertex_shader_size,
+		&renderer->skirt_input_layout);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateInputLayout(skirt POSITION/NORMAL/UV)", hresult);
+		goto cleanup;
+	}
+
+	hresult = ID3D11Device1_CreatePixelShader(
+		renderer->device, pixel_shader_data, pixel_shader_size,
+		NULL, &renderer->skirt_pixel_shader);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreatePixelShader(skirt outer)", hresult);
+		goto cleanup;
+	}
+	hresult = ID3D11Device1_CreatePixelShader(
+		renderer->device, hem_pixel_shader_data, hem_pixel_shader_size,
+		NULL, &renderer->skirt_hem_pixel_shader);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreatePixelShader(skirt hem)", hresult);
+		goto cleanup;
+	}
+	hresult = ID3D11Device1_CreatePixelShader(
+		renderer->device, waistband_pixel_shader_data, waistband_pixel_shader_size,
+		NULL, &renderer->skirt_waistband_pixel_shader);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreatePixelShader(skirt waistband)", hresult);
+		goto cleanup;
+	}
+	hresult = ID3D11Device1_CreatePixelShader(
+		renderer->device, pile_pixel_shader_data, pile_pixel_shader_size,
+		NULL, &renderer->skirt_pile_pixel_shader);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreatePixelShader(skirt pile)", hresult);
+		goto cleanup;
+	}
+
+	ZeroMemory(&buffer_description, sizeof(buffer_description));
+	buffer_description.ByteWidth = (UINT)sizeof(SilkRendererSkirtConstants);
+	buffer_description.Usage = D3D11_USAGE_DYNAMIC;
+	buffer_description.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+	buffer_description.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+	hresult = ID3D11Device1_CreateBuffer(
+		renderer->device, &buffer_description, NULL, &renderer->skirt_constants);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateBuffer(skirt material constants)", hresult);
+		goto cleanup;
+	}
+
+	ZeroMemory(&sampler_description, sizeof(sampler_description));
+	sampler_description.Filter = D3D11_FILTER_ANISOTROPIC;
+	sampler_description.AddressU = D3D11_TEXTURE_ADDRESS_WRAP;
+	sampler_description.AddressV = D3D11_TEXTURE_ADDRESS_WRAP;
+	sampler_description.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
+	sampler_description.MipLODBias = 0.0f;
+	sampler_description.MaxAnisotropy = 8u;
+	sampler_description.ComparisonFunc = D3D11_COMPARISON_NEVER;
+	sampler_description.MinLOD = 0.0f;
+	sampler_description.MaxLOD = FLT_MAX;
+	hresult = ID3D11Device1_CreateSamplerState(
+		renderer->device, &sampler_description, &renderer->wool_sampler);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateSamplerState(brushed wool repeat)", hresult);
+		goto cleanup;
+	}
+
+	ZeroMemory(&blend_description, sizeof(blend_description));
+	target = &blend_description.RenderTarget[0];
+	target->BlendEnable = TRUE;
+	target->SrcBlend = D3D11_BLEND_SRC_ALPHA;
+	target->DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+	target->BlendOp = D3D11_BLEND_OP_ADD;
+	target->SrcBlendAlpha = D3D11_BLEND_ONE;
+	target->DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+	target->BlendOpAlpha = D3D11_BLEND_OP_ADD;
+	target->RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+	hresult = ID3D11Device1_CreateBlendState(
+		renderer->device, &blend_description, &renderer->skirt_pile_blend_state);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateBlendState(skirt pile alpha)", hresult);
+		goto cleanup;
+	}
+
+	ZeroMemory(&depth_description, sizeof(depth_description));
+	depth_description.DepthEnable = TRUE;
+	depth_description.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+	depth_description.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+	depth_description.StencilEnable = FALSE;
+	depth_description.StencilReadMask = D3D11_DEFAULT_STENCIL_READ_MASK;
+	depth_description.StencilWriteMask = D3D11_DEFAULT_STENCIL_WRITE_MASK;
+	depth_description.FrontFace.StencilFailOp = D3D11_STENCIL_OP_KEEP;
+	depth_description.FrontFace.StencilDepthFailOp = D3D11_STENCIL_OP_KEEP;
+	depth_description.FrontFace.StencilPassOp = D3D11_STENCIL_OP_KEEP;
+	depth_description.FrontFace.StencilFunc = D3D11_COMPARISON_ALWAYS;
+	depth_description.BackFace = depth_description.FrontFace;
+	hresult = ID3D11Device1_CreateDepthStencilState(
+		renderer->device, &depth_description, &renderer->skirt_pile_depth_state);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateDepthStencilState(skirt pile no-write)", hresult);
+		goto cleanup;
+	}
+
+	SILK_DEBUG_LOG(
+		"Created default skirt wool material: 512x512 deterministic RGBA8 tile, %s mip chain, "
+		"outer/hem/waistband opaque passes and a separate alpha-blended pile overlay.\n",
+		generate_mips ? "generated" : "single-level");
+	success = 1;
+
+cleanup:
+	free(wool_pixels);
+	free(pile_pixel_shader_data);
+	free(waistband_pixel_shader_data);
+	free(hem_pixel_shader_data);
+	free(pixel_shader_data);
+	free(pile_vertex_shader_data);
 	free(vertex_shader_data);
 	return success;
 }
