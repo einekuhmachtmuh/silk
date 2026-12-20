@@ -1635,7 +1635,7 @@ C SilkRendererSkinConstants 與 HLSL SilkSkinConstants 為 160 bytes：mvp[16]�
 
 ### Instrumentation and regression
 
-- Debug profile 新增 `skirt.fixed.collision_projection`，只計量每一輪 collision range；Release 的 debug macros 仍為 no-op。既有 `skirt.fixed_step` 與 `simulation.fixed_step_batch` scope 不變，巢狀指標不可相加。
+- Debug profile 新增 `skirt.fixed.collision_projection`，計量每輪整個同步 `silk_jobs_parallel_for` dispatch（包含 caller／worker ranges 的執行與 join barrier），不是單一 callback 或每個 range 各自的時間；Release 的 debug macros 仍為 no-op。既有 `skirt.fixed_step` 與 `simulation.fixed_step_batch` scope 不變，巢狀指標不可相加。
 - `tests/math_test.c` 新增 serial-fallback／worker-pool equivalence fixture：同一份 initialized calm state 分別在 pool shutdown 與兩個 worker 的 pool 中執行相同 fixed step，逐 node exact 比較 current／previous position，並比對 awake、dirty、gust cycle 與 wind state；完成後重設兩份 simulation，並恢復測試主流程的 worker pool。
 - 這項比較檢查的是本輪 collision range 的確定性與 state equivalence，不表示測試已執行，也不單獨證明 frame-time 改善。
 
