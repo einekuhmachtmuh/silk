@@ -1585,6 +1585,7 @@ Regression source 新增 pose amount scaling、bilateral geometry／collider、p
 - foundation branch 的 GPU stocking shader 依賴 StructuredBuffer／SV_VertexID／GPU particle owner；本 branch 保留 CPU-authoritative mesh 與 dynamic VBs，只借用文件中可對應的原始公式／資源思想，未複製 renderer／compute pipeline。
 
 不可宣稱已完成：每腿 1024×1024 yarn-shadow color/depth render targets、caster pass、skin shader 的 depth＋coverage 3×3 PCF、photo/grain/dermis 的 WIC sampling、sRGB output conversion、正式 skin／skirt materials、物理校準與目標平台驗收仍待做。本節 source 尚無 UCRT64／HLSL／D3D11.1 build/run 結果。
+本節是 HOSIERY shader／transparent pass 的早期 snapshot；每腿 caster 與 skin-side PCF/WIC map consumer 的後續 source integration 見 §14.27 與 §14.28。
 ## 14.26 2026-12-20 leg pose-travel domain guard
 
 silk_geometry_sample_leg_pose_travel is defined only over the leg curve's closed height interval (0…3.92 model units on this branch). Unlike the generic curve sampler, which clamps out-of-range x to an endpoint, pose-travel rejects out-of-domain y because the displacement has no meaning outside the leg chart. The public sampler and collider-row builder share this check; failure preserves caller output. Regression source covers both lower and upper out-of-domain queries and output preservation. Target UCRT64 execution is still pending.
@@ -1594,6 +1595,7 @@ silk_geometry_sample_leg_pose_travel is defined only over the leg curve's closed
 原始對照為 `silk.html` §41457–41535（每腿 1024² coverage/depth targets、orthographic light camera、dirty refresh）及 §38900–39020（skin-side `shadowTap`／weighted 3×3 PCF）。本輪新增 `shaders/hosiery_shadow.hlsl`，以獨立 SM5.0 entrypoints 將 current stocking POSITION／stretch 投影至每腿獨立 RGBA8 coverage 與 D32 depth target；fixed black 120D、patterned=0、intact=1 路徑的 coverage R channel 為 stretch retention，G/fray channel 固定 0。Renderer light matrix 使用 row-vector、D3D [0,1] depth convention；geometry version 變更才刷新兩腿 target。
 
 本切片只有 offscreen target/caster 與 depth/coverage resource owner；未新增 skin shader、未消費 yarn shadow SRV，也未實作 §38900–39020 的 skin-side contact attenuation／3×3 PCF。因此不得把它描述為已完成可見 yarn shadow。獨立 `skin_photo.png`、`skin_grain.png`、`skin_dermis.jpg` 仍是 skin maps，WIC loading/sampling 與 output color-space 尚待實作。`edgeTexture` 仍是 192×1 hem-light input，並非 yarn shadow。
+此段僅記錄 caster 完成時的中間狀態，已由 §14.28 的 WIC skin-map loading、skin shader sampling 與 skin-side PCF receiver source integration 後續更新；目標平台驗證與 sRGB/output contract 仍未完成。
 ## 14.28 2026-12-20 skin map／yarn-shadow receiver source integration
 
 本 branch source 快速索引（source 尚未由目標 Windows toolchain 編譯或實機驗收）：
