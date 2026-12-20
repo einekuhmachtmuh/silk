@@ -7,7 +7,7 @@ gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACRO
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -std=c11 -O2 -Wall -Wextra -Werror -Wstrict-prototypes -static -static-libgcc -o build/shader_checker.exe tests/shader_checker.c -ld3dcompiler
 mkdir -p build/shader
 build/shader_checker.exe "shaders/solid.hlsl" solid_vs_main vs_5_0 "build/shader/solid_vs.cso"
-[shader_checker] compiled solid_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\solid_vs.cso; flags=0x00008800; bytes=1076
+[shader_checker] compiled solid_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\solid_vs.cso; flags=0x00008800; bytes=1224
 build/shader_checker.exe "shaders/solid.hlsl" solid_ps_main ps_5_0 "build/shader/solid_ps.cso"
 [shader_checker] compiled solid_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\solid_ps.cso; flags=0x00008800; bytes=1336
 build/shader_checker.exe "shaders/hosiery.hlsl" hosiery_vs_main vs_5_0 "build/shader/hosiery_vs.cso"
@@ -19,12 +19,12 @@ build/shader_checker.exe "shaders/hosiery_shadow.hlsl" hosiery_shadow_vs_main vs
 build/shader_checker.exe "shaders/hosiery_shadow.hlsl" hosiery_shadow_ps_main ps_5_0 "build/shader/hosiery_shadow_ps.cso"
 [shader_checker] compiled hosiery_shadow_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\hosiery_shadow_ps.cso; flags=0x00008800; bytes=676
 build/shader_checker.exe "shaders/skin.hlsl" skin_vs_main vs_5_0 "build/shader/skin_vs.cso"
-[shader_checker] compiled skin_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\skin_vs.cso; flags=0x00008800; bytes=1288
+[shader_checker] compiled skin_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\skin_vs.cso; flags=0x00008800; bytes=1344
 build/shader_checker.exe "shaders/skin.hlsl" skin_ps_main ps_5_0 "build/shader/skin_ps.cso"
-[shader_checker] compiled skin_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\skin_ps.cso; flags=0x00008800; bytes=22748
+[shader_checker] compiled skin_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\skin_ps.cso; flags=0x00008800; bytes=22728
 ./build/math_test.exe
 skirt/triangle-clearance rows=30..36 samples=35719 hits=35719 misses=0 candidate_triangles=51640759 min_clearance=0.00567703593 row=33 column=235 skirt_triangle=38486 sample=triangle_interior:0 point=(0.3643439,3.868375,-0.5140865) underlay=stocking_right triangle=33025 max_penetration=0 max_hull_underestimate=0 row=18446744073709551615 column=18446744073709551615 skirt_triangle=18446744073709551615 sample=vertex:0 point=(0,0,0) underlay=none triangle=18446744073709551615
-math/profile/geometry/skirt tests passed: 3258511 assertions
+math/profile/geometry/skirt tests passed: 3258546 assertions
 ./build/jobs_test.exe
 jobs tests passed: 1 ranges in parallel, serial fallback and failure barrier verified
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
@@ -92,7 +92,7 @@ gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACRO
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -static -static-libgcc -o build/shader_checker.exe tests/shader_checker.c -ld3dcompiler
 mkdir -p build/shader
 build/shader_checker.exe "shaders/solid.hlsl" solid_vs_main vs_5_0 "build/shader/solid_vs.cso"
-[shader_checker] compiled solid_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\solid_vs.cso; flags=0x00008800; bytes=1076
+[shader_checker] compiled solid_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\solid_vs.cso; flags=0x00008800; bytes=1224
 build/shader_checker.exe "shaders/solid.hlsl" solid_ps_main ps_5_0 "build/shader/solid_ps.cso"
 [shader_checker] compiled solid_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\solid_ps.cso; flags=0x00008800; bytes=1336
 build/shader_checker.exe "shaders/hosiery.hlsl" hosiery_vs_main vs_5_0 "build/shader/hosiery_vs.cso"
@@ -104,12 +104,12 @@ build/shader_checker.exe "shaders/hosiery_shadow.hlsl" hosiery_shadow_vs_main vs
 build/shader_checker.exe "shaders/hosiery_shadow.hlsl" hosiery_shadow_ps_main ps_5_0 "build/shader/hosiery_shadow_ps.cso"
 [shader_checker] compiled hosiery_shadow_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\hosiery_shadow_ps.cso; flags=0x00008800; bytes=676
 build/shader_checker.exe "shaders/skin.hlsl" skin_vs_main vs_5_0 "build/shader/skin_vs.cso"
-[shader_checker] compiled skin_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\skin_vs.cso; flags=0x00008800; bytes=1288
+[shader_checker] compiled skin_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\skin_vs.cso; flags=0x00008800; bytes=1344
 build/shader_checker.exe "shaders/skin.hlsl" skin_ps_main ps_5_0 "build/shader/skin_ps.cso"
-[shader_checker] compiled skin_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\skin_ps.cso; flags=0x00008800; bytes=22748
+[shader_checker] compiled skin_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\skin_ps.cso; flags=0x00008800; bytes=22728
 ./build/math_test.exe
 skirt/triangle-clearance rows=30..36 samples=35719 hits=35719 misses=0 candidate_triangles=51640759 min_clearance=0.00567703593 row=33 column=235 skirt_triangle=38486 sample=triangle_interior:0 point=(0.3643439,3.868375,-0.5140865) underlay=stocking_right triangle=33025 max_penetration=0 max_hull_underestimate=0 row=18446744073709551615 column=18446744073709551615 skirt_triangle=18446744073709551615 sample=vertex:0 point=(0,0,0) underlay=none triangle=18446744073709551615
-math/profile/geometry/skirt tests passed: 3258511 assertions
+math/profile/geometry/skirt tests passed: 3258546 assertions
 ./build/jobs_test.exe
 jobs tests passed: 1 ranges in parallel, serial fallback and failure barrier verified
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
@@ -169,7 +169,4 @@ Application has no D3DCompiler runtime dependency.
 Build-time shader_checker is not packaged.
 
 David@DESKTOP-AOHQ633 UCRT64 /e/coding/D3D/silk
-$ ./scripts/build.sh clean
-
-David@DESKTOP-AOHQ633 UCRT64 /e/coding/D3D/silk
-$
+$ 
