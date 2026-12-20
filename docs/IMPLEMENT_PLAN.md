@@ -524,3 +524,12 @@ Live ordinary／rise patch 的 current-minus-rest displacement 會保留；對�
 - 目前只完成 HOSIERY shading／alpha pass 與 dynamic hem edge input 的 source slice。尚未實作每腿 1024×1024 intact-yarn color/depth targets、skin shader 3×3 PCF consumer、WIC texture loading／skin material、sRGB render-target conversion／encoding、材質校準與 screenshot acceptance；Stage 3A 仍 incomplete。
 
 本輪沒有目標 MSYS2 UCRT64／MinGW-w64、Windows SDK、D3D11 runtime 或 HLSL compiler，因此沒有執行 Debug／Release build、make test、shader compile、package／PE import audit 或硬體測試。舊 tests/compile.log／tests/debug.log 是本輪前的人工紀錄，不能驗證本輪 source。下一步先在目標 UCRT64 compile shader／C、修正 compiler errors，再做 FL 11_1 runtime 與 transparency／camera-yaw／drag／release acceptance，之後補完整 yarn shadow 與 skin consumer。
+
+## 23. 2026-12-20 pose-travel regression reliability and HOSIERY yarn-shadow caster
+
+- pose-travel sampler 明確拒絕 leg-chart closed domain 外高度 [0,3.92]；generic curve endpoint clamp 不變。`tests/math_test.c` 新增合法最大高度 regression；Makefile 對 math/jobs test executable 加入 `FORCE` prerequisite，每次 `make test` 都重編。
+- 新增 `shaders/hosiery_shadow.hlsl` 與 SM5.0 VS/PS build rules；renderer 為左右腿各配置獨立 1024×1024 RGBA8 intact coverage RT/SRV 與 R32 depth SRV/DSV，caster 使用 current dynamic hosiery vertex streams，依 geometry version dirty refresh。
+- 固定 black 120D、patterned=0、no-tear path 的 fray channel 為零；不建立 integrity、tear、hole、fray texture 或 UI。這是 offscreen shadow data slice，不是已完成 skin shading。
+- Shader blob loader 改以 `GetModuleFileNameW` 取得 executable path，逐步擴大 buffer 並從 executable-adjacent shader directory 載入，避免 current-working-directory 依賴。
+- Stage 3A 仍 incomplete：skin-side weighted 3×3 PCF、WIC skin maps、正式 skin shader、output sRGB verification、材料量測／校準及目標平台 screenshot/runtime acceptance 未完成。
+- 本輪環境沒有 UCRT64／Windows SDK／D3D11 runtime／HLSL compiler，因此 C build、`make test`、shader compile 及硬體驗收均未執行；不得以舊 `tests/compile.log` 或 `tests/debug.log` 宣稱 PASS。

@@ -13,6 +13,8 @@
 #include "scene.h"
 
 #define SILK_RENDERER_DEBUG_MESH_COUNT 11u
+#define SILK_RENDERER_HOSIERY_SHADOW_SIZE 1024u
+#define SILK_RENDERER_HOSIERY_SHADOW_LEG_COUNT 2u
 #define SILK_RENDERER_DEBUG_SKIRT_OUTER_INDEX 8u
 #define SILK_RENDERER_DEBUG_SKIRT_HEM_INDEX 9u
 #define SILK_RENDERER_DEBUG_SKIRT_WAISTBAND_INDEX 10u
@@ -51,6 +53,22 @@ typedef struct SilkRenderer
 	ID3D11RasterizerState *hosiery_frontface_rasterizer_state;
 	ID3D11BlendState *hosiery_blend_state;
 	ID3D11DepthStencilState *hosiery_depth_state;
+	ID3D11VertexShader *hosiery_shadow_vertex_shader;
+	ID3D11PixelShader *hosiery_shadow_pixel_shader;
+	ID3D11InputLayout *hosiery_shadow_input_layout;
+	ID3D11Buffer *hosiery_shadow_constants;
+	ID3D11RasterizerState *hosiery_shadow_rasterizer_state;
+	ID3D11DepthStencilState *hosiery_shadow_depth_state;
+	ID3D11SamplerState *hosiery_shadow_sampler;
+	ID3D11Texture2D *yarn_shadow_coverage_texture[SILK_RENDERER_HOSIERY_SHADOW_LEG_COUNT];
+	ID3D11RenderTargetView *yarn_shadow_coverage_rtv[SILK_RENDERER_HOSIERY_SHADOW_LEG_COUNT];
+	ID3D11ShaderResourceView *yarn_shadow_coverage_srv[SILK_RENDERER_HOSIERY_SHADOW_LEG_COUNT];
+	ID3D11Texture2D *yarn_shadow_depth_texture[SILK_RENDERER_HOSIERY_SHADOW_LEG_COUNT];
+	ID3D11DepthStencilView *yarn_shadow_depth_dsv[SILK_RENDERER_HOSIERY_SHADOW_LEG_COUNT];
+	ID3D11ShaderResourceView *yarn_shadow_depth_srv[SILK_RENDERER_HOSIERY_SHADOW_LEG_COUNT];
+	float yarn_shadow_light_matrix[16];
+	UINT stocking_geometry_version;
+	UINT yarn_shadow_version;
 	ID3D11Texture2D *edge_shadow_texture;
 	ID3D11ShaderResourceView *edge_shadow_srv;
 	ID3D11SamplerState *edge_shadow_sampler;

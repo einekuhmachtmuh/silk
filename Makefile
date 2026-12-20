@@ -13,11 +13,13 @@ TEST_SOURCES := tests/math_test.c src/renderer_pick.c src/stocking.c src/camera.
 TEST_HEADERS := src/renderer_pick.h src/stocking.h src/camera.h src/geometry.h src/silk_math.h src/silk_types.h src/profile.h src/skirt.h src/scene.h src/body_pose.h src/jobs.h
 SHADER_SOURCE := shaders/solid.hlsl
 HOSE_SOURCE := shaders/hosiery.hlsl
+HOSE_SHADOW_SOURCE := shaders/hosiery_shadow.hlsl
 TEXTURE_ASSETS := textures/skin_photo.png textures/skin_grain.png textures/skin_dermis.jpg
 SHADER_CHECKER := $(BUILD_DIR)/shader_checker.exe
 SHADER_CHECKER_LIBS := -ld3dcompiler
 SHADER_OUTPUTS := $(BUILD_DIR)/shader/solid_vs.cso $(BUILD_DIR)/shader/solid_ps.cso \
-	$(BUILD_DIR)/shader/hosiery_vs.cso $(BUILD_DIR)/shader/hosiery_ps.cso
+	$(BUILD_DIR)/shader/hosiery_vs.cso $(BUILD_DIR)/shader/hosiery_ps.cso \
+	$(BUILD_DIR)/shader/hosiery_shadow_vs.cso $(BUILD_DIR)/shader/hosiery_shadow_ps.cso
 OPT_LEVEL ?= -O3
 TEST_OPT_LEVEL ?= $(OPT_LEVEL)
 TEST_CFLAGS := -std=c11 $(TEST_OPT_LEVEL) -Wall -Wextra -Werror -Wstrict-prototypes
@@ -32,7 +34,7 @@ DEBUG_CPPFLAGS := -DSILK_DEBUG=1
 DEBUG_CFLAGS := -g3
 endif
 
-.PHONY: all package verify test clean
+.PHONY: all package verify test clean FORCE
 -include $(DEPFILES)
 
 all: $(BUILD_DIR)/$(TARGET) $(BUILD_DIR)/runtime_dirs $(SHADER_OUTPUTS)
@@ -63,16 +65,22 @@ $(BUILD_DIR)/shader/hosiery_vs.cso: $(HOSE_SOURCE) $(SHADER_CHECKER) | $(BUILD_D
 $(BUILD_DIR)/shader/hosiery_ps.cso: $(HOSE_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
 	$(SHADER_CHECKER) "$<" hosiery_ps_main ps_5_0 "$@"
 
+$(BUILD_DIR)/shader/hosiery_shadow_vs.cso: $(HOSE_SHADOW_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
+	$(SHADER_CHECKER) "$<" hosiery_shadow_vs_main vs_5_0 "$@"
+
+$(BUILD_DIR)/shader/hosiery_shadow_ps.cso: $(HOSE_SHADOW_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
+	$(SHADER_CHECKER) "$<" hosiery_shadow_ps_main ps_5_0 "$@"
+
 $(BUILD_DIR)/%.o: src/%.c $(HEADERS) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(DEBUG_CPPFLAGS) $(CFLAGS) $(DEBUG_CFLAGS) -MMD -MP -MF $(BUILD_DIR)/$*.d -c $< -o $@
 
 $(BUILD_DIR)/$(TARGET): $(OBJECTS) | $(BUILD_DIR)
 	$(CC) $(LDFLAGS) -o $@ $(OBJECTS) $(LDLIBS)
 
-$(TEST_TARGET): $(TEST_SOURCES) $(TEST_HEADERS) | $(BUILD_DIR)
+$(TEST_TARGET): $(TEST_SOURCES) $(TEST_HEADERS) FORCE | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc $(TEST_CFLAGS) -o $@ $(TEST_SOURCES) -lkernel32 -lm
 
-$(JOBS_TEST_TARGET): tests/jobs_test.c src/jobs.c src/jobs.h | $(BUILD_DIR)
+$(JOBS_TEST_TARGET): tests/jobs_test.c src/jobs.c src/jobs.h FORCE | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc $(TEST_CFLAGS) -o $@ tests/jobs_test.c src/jobs.c -lkernel32
 
 test: $(TEST_TARGET) $(JOBS_TEST_TARGET) $(SHADER_OUTPUTS)
@@ -118,3 +126,5 @@ verify: $(BUILD_DIR)/$(TARGET) $(SHADER_CHECKER)
 
 clean:
 	rm -rf $(BUILD_DIR) $(DIST_DIR)
+
+FORCE:

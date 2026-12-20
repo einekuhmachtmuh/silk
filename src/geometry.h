@@ -81,6 +81,7 @@ int silk_geometry_sample_leg_center(
 	float y,
 	int side,
 	SilkLegCenter *result);
+/* Reject heights outside the closed leg-chart interval [0, 3.92]. */
 int silk_geometry_sample_leg_pose_travel(
 	const struct SilkProfileSet *profiles,
 	float y,
@@ -178,6 +179,8 @@ int silk_geometry_sample_tights_support(
 
 /* Source profile extent used by leg charts and the pelvis transition. */
 #define SILK_GEOMETRY_TORSO_HEIGHT 3.92
+#define SILK_GEOMETRY_LEG_MIN_HEIGHT 0.0f
+#define SILK_GEOMETRY_LEG_MAX_HEIGHT ((float)SILK_GEOMETRY_TORSO_HEIGHT)
 #define SILK_GEOMETRY_TORSO_YOKE_COLUMNS 168u
 #define SILK_GEOMETRY_TORSO_YOKE_ROWS 22u
 #define SILK_GEOMETRY_ABDOMEN_COLUMNS 168u

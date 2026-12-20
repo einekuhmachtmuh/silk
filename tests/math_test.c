@@ -7230,6 +7230,10 @@ static int silk_test_body_pose(SilkSceneGeometry *scene)
 	SILK_TEST_CHECK(zero_travel.x == 0.0f &&
 		zero_travel.y == 0.0f && zero_travel.z == 0.0f);
 	SILK_TEST_CHECK(silk_geometry_sample_leg_pose_travel(
+		&scene->profiles, SILK_GEOMETRY_LEG_MAX_HEIGHT, -1, &zero_travel));
+	SILK_TEST_CHECK(zero_travel.x == 0.0f &&
+		zero_travel.y == 0.0f && zero_travel.z == 0.0f);
+	SILK_TEST_CHECK(silk_geometry_sample_leg_pose_travel(
 		&scene->profiles, 1.2f, -1, &left_travel));
 	SILK_TEST_CHECK(silk_geometry_sample_leg_pose_travel(
 		&scene->profiles, 1.2f, 1, &right_travel));

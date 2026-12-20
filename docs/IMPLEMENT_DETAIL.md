@@ -910,19 +910,24 @@ repository 目前保存的人工 tests/compile.log 記錄 UCRT64 Debug／Release
 
 ### 7.9 `silk_renderer_update_yarn_shadow`
 
-HTML 為每條腿建立一組 1024×1024 color target 與 unsigned-int depth texture，nearest filtering、不產生 mipmaps；每個 target 各有一個 caster scene，caster 使用該腿目前 deformed stocking geometry。shadow camera 為 orthographic bounds x/y ±2.20、near=0.25、far=9，focus=(0,2.05,0)，eye 位於 focus + direction×5。世界光方向為 (-0.73,0.52,0.87)，正規化後以 inverse body quaternion 轉成 body-local direction。
+HTML 的原始流程為每條腿建立獨立 1024×1024 coverage/depth target；caster 使用該腿目前 deformed stocking geometry。shadow camera 為 orthographic bounds x/y ±2.20、near=0.25、far=9，focus=(0,2.05,0)，eye 位於 focus + normalized direction×5。光方向為 (-0.73,0.52,0.87)。本 native slice 尚未實作 body quaternion/world transform，因此目前使用固定 body-local source direction，不宣稱已涵蓋 body rotation。
 
-skin shader 將 body-local position 經 yarnLightMatrix 投影到 shadow texture。超出 [0,1]^3 的座標回傳零；bias=0.000075+0.00016*(1-max(dot(N,L),0))；depth gap=max(0,lightCoord.z-depthSample)；PCF step=clamp(0.80+gap*320,0.8,6)/1024。使用 3×3 tap，中心 row/column 權重為 2，其餘為 1，總權重除以 16。coverage/depth/contact attenuation 依 SILK_REF §14.6.2，不另創近似分支。
+**已實作：**左右腿各自持有 1024×1024 RGBA8 coverage texture/RTV/SRV 與 R32_TYPELESS depth texture、D32_FLOAT DSV、R32_FLOAT SRV；均 single mip、single sample。新增 `shaders/hosiery_shadow.hlsl` 作獨立 SM5.0 VS/PS。VS 讀取 renderer 既有 position VB 與 hosiery attribute slot 1 的 stretch；PS 寫入 intact yarn coverage `1/(1+2.65*clamp(stretch,0,5))`，G/fray channel 固定 0。這對應固定 black 120D、patterned=0、intact=1 的 no-tear source path；不建立 integrity、tear、hole 或 fray branch。
 
-更新 dirty 條件至少包括：light direction 變化平方距離大於 0.000018、stocking position/geometry version 改變、coverage texture version 改變、material color/denier 改變。固定黑色 120D 可移除不會變的 UI 更新 source，但不可移除 geometry dirty 或 light transform dirty。
+Renderer 依 HTML bounds ±2.20、near 0.25/far 9、focus (0,2.05,0)、eye offset 5 與固定 source light 建立 row-vector D3D clip matrix；D3D depth 已是 [0,1]，只將 X/Y 映射至 texture UV 並翻轉 Y。Caster 使用當前 dynamic hosiery vertex streams，每腿各 draw 一次、Cull None、depth write enabled；geometry version 變更才刷新兩個 target。offscreen pass 先解除 PS SRV 綁定，再設定 RTV/DSV；完成後恢復 scene RTV/DSV 與 viewport。所有 immediate-context 操作仍在 renderer owner thread。
 
-**No-tear 保留條件：**完整絲襪 yarn coverage 與 depth shadow 必須保留；frayed contribution 在本專案可常數化為零，tear mask／opening／repair 狀態分支可移除。不能因為移除 damage mask 就刪除 target、caster、skin sampling 或 intact-yarn coverage。
+Shader CSO loader 改用 `GetModuleFileNameW` 取得 executable path，動態擴大 buffer，並從 executable directory 組成絕對路徑，不再依賴 process current working directory。新舊 shader 都使用此 loader。
 
+**尚未完成：**這個切片只產生／保存 shadow coverage 與 depth，不代表 skin 可見地接收到陰影。skin shader/material 尚不存在，skin-side depth＋coverage weighted 3×3 PCF、`shadowTap` contact attenuation、photo/grain/dermis WIC loading／sampling、backbuffer sRGB/output verification 與實物校準仍待做。`yarn_shadow_light_matrix` 與 depth/coverage SRV 已為後續 consumer 保留；現有 192×1 edge map 仍只服務 skirt hem-light，不可混用。
+
+目前 dirty key 只使用 stocking geometry version；固定黑色 120D、light 固定且 body rotation 尚未接入，因此此階段不另設不存在的 material/light dirty source。後續 body transform、light transform 或材質改變時，必須擴充 version contract，不能只靠 geometry version。
+
+**No-tear 保留條件：**完整絲襪 yarn coverage 與 depth shadow 必須保留；frayed contribution 固定為零，tear mask／opening／repair 狀態分支不可新增。
 ### 7.10 `silk_shadercheck_validate_material_contracts`／HLSL entrypoint
 
 Shader pipeline 至少按責任分開：solid/body/skin VS+PS、stocking VS+PS、skirt VS+PS、skirt pile VS+PS、hem／waistband 專用 PS；yarn shadow caster 使用獨立 VS+PS 或明確可重用的 stocking shadow variant。D3D11.1 shader target 應以 VS/PS/CS Shader Model 5.0 profile 編譯；每個 entrypoint 必須明確 input signature、constant-buffer packing、SRV/sampler slot 與 raster/blend/depth state。
 
-Stocking VS 負責讀取 current particle/position、normal/stitch、rest wale、rise chart 與 stretch/elongation，輸出 world/local position、UV、normal 及材質 varying。Stocking PS 保留 black dye、facing compensation、fiber retention、knit/loop/slub/wale footprint attenuation、wale/course tangent frame 及 strip reflection；damage-only fray 分支可移除，但 intact coverage 不可移除。
+Stocking VS 負責讀取 current particle/position、normal/stitch、rest wale、rise chart 與 stretch/elongation，輸出 world/local position、UV、normal 及材質 varying。Stocking PS 保留 black dye、facing compensation、fiber retention、knit/loop/slub/wale footprint attenuation、wale/course tangent frame 及 strip reflection；damage-only fray 分支可移除，但 intact coverage 不可移除。Yarn caster 使用獨立 `hosiery_shadow.hlsl` VS/PS，不複製 solid shader 或 foundation GPU particle architecture；VS 讀取 current POSITION 與 stretch attribute，PS 寫入 intact coverage 與 depth。
 
 Skin PS 保留 skin layer inputs、micro-normal/roughness、body light、cavity/contact 及 §7.9 yarn shadow；skirt PS 保留 flannel、ribbon/selvage/groove、pile grazing；pile pass 以來源 0.0048 model-unit normal offset 與 wool channels 控制 fibre silhouette。不能將 skin, stocking, skirt 三種 shading 合併成單一 generic Blinn-Phong shader 後宣稱等價。
 

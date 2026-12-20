@@ -274,3 +274,29 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - Source 與 regression 已推送至 native-d3d11-dev。此環境無法執行目標 MSYS2 UCRT64／MinGW Windows build、make test、shader checker、PE import audit 或 Windows D3D11.1 runtime；新增 regression 尚未執行，不得標示為 PASS。
 - tests/compile.log 與 tests/debug.log 保持原樣，僅作較早版本的人工基線，不作為本輪驗證證據。
 - HOSIERY appearance 仍待實作：每腿 1024×1024 intact-yarn color/depth target 與 caster pass、skin-side weighted 3×3 PCF、以 WIC 載入並取樣獨立 skin maps，以及 backbuffer sRGB／output color-space 驗證。本輪未要求亦未產生實機圖片。
+
+## 2026-12-20 pose-travel regression／HOSIERY yarn-shadow caster slice
+
+### 測試根因與修正
+- 現有 branch source 已有 curve first/last landmark guard；此次明確增列 `SILK_GEOMETRY_LEG_MIN_HEIGHT=0` 與 `SILK_GEOMETRY_LEG_MAX_HEIGHT=3.92f` chart-domain guard，保留 landmark guard 作第二層檢查。
+- `tests/math_test.c` 另檢查合法最大高度取樣，既有 `-0.01f`／`3.93f` invalid cases 及三分量 sentinel preservation 均保留。
+- Makefile 的 math/jobs test executables 加入 phony `FORCE` prerequisite；`make test` 每次都重新編譯兩個 test executable。這降低 stale binary 的風險，但不能代替目標環境執行。
+
+### HOSIERY appearance source
+- 新增獨立 `shaders/hosiery_shadow.hlsl` 與 SM5.0 VS／PS build rules。左右腿各自擁有 1024×1024 RGBA8 coverage RT/SRV 及 R32_TYPELESS depth texture、D32_FLOAT DSV、R32_FLOAT SRV。
+- Caster 重用既有 current position stream 與獨立 hosiery attribute stream 的 stretch 欄位；固定 black 120D plain path 只輸出 intact coverage R，G/fray 固定 0，depth 正常寫入。沒有引入 damage mask 或 tear/hole/fray path。
+- Renderer 建立並保存 D3D row-vector light matrix；geometry version 變更才刷新兩腿 offscreen target；所有 immediate-context 操作在 renderer owner thread。
+- Shader CSO loader 現依 `GetModuleFileNameW` 建立 executable-adjacent absolute path，逐步擴大 module-path buffer；不再依賴啟動 shell 的 current directory。
+- 此切片尚未接 skin shader／3×3 PCF consumer，故目前不產生可見 skin yarn shadow。`skin_photo`／`skin_grain`／`skin_dermis` WIC sampling、sRGB output、材質校準仍待做；192×1 edge map 仍只供 hosiery hem-light。
+
+### 遞迴影響檢查
+- pose-travel guard 只限制該 API 合法高度；generic curve clamping、leg geometry、pose formula、collider rows、solver、stocking patch、skirt 均未改。
+- Test `FORCE` 只改 test build graph，不影響 application build/link/release package；shader outputs 只增加 shadow VS/PS CSO，沿用既有 shader checker。
+- Shadow targets/caster 只讀 renderer 已同步的 hosiery VBs，不改 CPU authoritative geometry、picker、solver、VB stride、透明材質 pass 或遠近腿排序。
+- 初始化失敗沿用 renderer destroy；partial COM objects 由 renderer owner 釋放。Shadow pass 先 unbind PS SRVs，完成後恢復 scene RTV/DSV 與 viewport；主畫面 pass 重新設定自己的 raster/depth/blend/shader state。
+- Fixed black 120D／固定 light／現階段無 body rotation 的前提下以 stocking geometry version 作 dirty key。接入 body transform、light/material changes 時必須擴充 dirty generation。
+
+### 驗證與限制
+- 本環境無 MSYS2 UCRT64／MinGW-w64、Windows SDK headers、D3D11.1 runtime、D3DCompiler／FXC／DXC，不能執行 `scripts/build.sh debug`、`scripts/build.sh release`、`make test`、shader compile、PE audit 或實機測試；本輪不宣稱任何 PASS。
+- `tests/compile.log`／`tests/debug.log` 保持未修改，仍是歷史人工基線，不能驗證本輪 source。
+- 本輪未要求及未產生實機圖片。
