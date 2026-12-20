@@ -1,63 +1,91 @@
-# Last Work Report — 2026-12-20
+# Native D3D11 — Last Work Report
 
-## 1. 工作範圍與依據
+更新日期：2026-12-20  
+工作分支：`native-d3d11-dev`
 
-本輪依 native-d3d11-dev 的 docs/WORK_PROMPT.txt 執行；讀取 docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md、docs/SILK_REF.md、docs/LAST_WORK_REPORT.md、docs/WORK_STATUS.md，以及 tests/compile.log／tests/debug.log。實作前另讀取完整 docs/D3D_11_1_OPT_GUIDE、docs/NAMING_CONVENTIONS.md、docs/GITHUB_MARKDOWN_LATEX_RULES.txt，並以目前分支 silk.html 的 createTextiles.brushedWool()、default skirt shader／geometry 區段核對來源。
+## 1. 本輪工作結論
 
-native-d3d11-foundation 僅用來辨識 wool generator／skirt shader 的 D3D11 結構；所有實作均按本分支 CPU-owned meshes、body-local coordinates、renderer COM ownership 與 WORK_PROMPT 固定限制重新接線，沒有整段複製 reference renderer。
+本輪依 `docs/WORK_PROMPT.txt`、`docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md` 執行，並以 `docs/SILK_REF.md` 定位 `silk.html` 的實際 shader／geometry。新增一個正式材質切片：將 HTML `modalBriefs` 從 solid diagnostic 改為專用的 opaque knitted-fabric shader/pass。
 
-## 2. 修改內容
+**目前只能標示為 source integration + static source checks。**本輪沒有在目標 Windows／UCRT64／D3D11.1 環境編譯或執行新 source，因此不能宣稱本輪 Debug／Release、HLSL compile、package、runtime 或視覺驗收 PASS。
 
-- 新增 src/wool.h／src/wool.c：建立 deterministic 512×512 RGBA8 wool tile，LCG seed 13259、17,500 fibre strokes（末段 1,250 raised fibres）、periodic edge handling 與 stroke coverage blending。Quadratic curves 以 16 段線性近似；尚未證明和 Canvas rasterizer 逐像素相同。
-- 新增 shaders/skirt.hlsl：六個 SM5.0 entrypoints：skirt_vs_main、skirt_pile_vs_main、skirt_ps_main、skirt_hem_ps_main、skirt_waistband_ps_main、skirt_pile_ps_main。實作 flannel／ribbon／selvage／groove／hem／waistband／pile shading；pile geometry normal offset 0.0048 model units。
-- 修改 src/renderer.h／src/renderer.c：加入 112-byte SilkRendererSkirtConstants 與 ABI assertions、skirt input layout、wool texture／SRV／sampler、pile blend／depth states、shader loading 及 draws。Outer／hem／waistband 使用 opaque depth-writing passes；outer pile 使用 alpha blend、LESS_EQUAL、depth-write disabled overlay。
-- Skirt outer／hem／waistband 使用 slot-1 immutable UV streams，來源分別為 current outer mesh、hem-facing mesh、rest waistband mesh。將原 skin 專用 UV buffer 名稱泛化為 uv_vertex_buffer；skin／hosiery 各自 attributes 不合併。
-- 修改 Makefile：src/wool.c 加入 app source；新增 tests/wool_test.c build target；加入六個 skirt CSO outputs；make test 會執行 wool deterministic/channel regression。
-- 修改 docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md、docs/SILK_REF.md、docs/WORK_STATUS.md；本檔完全覆寫為本輪報告。
+使用者所述「最新 Debug／Release 的所有畫面功能正常」仍是本輪 source 修改前的實機基線；本輪新加入的 briefs pass 需要重新驗收。
 
-## 3. 遞迴影響檢查
+## 2. 既有 build／runtime baseline（不涵蓋本輪 briefs source）
 
-- Skirt slots 8／9／10 從 solid diagnostic draw loop 排除，改由專用 skirt passes 繪製；body／briefs diagnostic、skin pipeline、HOSIERY transparent passes 保留。
-- Skirt MVP 使用既有 body-composed camera matrix；view／key／fill direction 轉成 body-local。未改 camera／input、CPU skirt simulation／fixed-step／flush、picker ownership、stocking solver、skin／hosiery HLSL、yarn-shadow cache、GPU profiler schedule 或 worker pool。
-- 白色 diagnostic background 保留；沒有修改 silk.html。新 D3D11 operations 留在 renderer owner thread，CPU workers 不操作 immediate context。
-- wool texture、SRV、sampler、shaders、input layout、constant buffer、pile blend/depth states 均在 silk_renderer_destroy 對應釋放；draw 完成解除 wool SRV 綁定；partial initialization failure 使用既有 renderer cleanup。
-- tests/wool_test.c 的一次變數 rename 不完整已在回讀時發現並重寫；source 尚未實際編譯或執行，因此 regression 僅有 source，沒有 PASS 結果。
+既有 `tests/compile.log`／`tests/debug.log` 對應本輪 source 修改前的 repository HEAD：
 
-## 4. 目前可確認的測試基線
+`e6eabdfadcc14c162d06b14f78c075dee8b60d0d`
 
-目前 repository 的 tests/compile.log 記錄 UCRT64 Debug／Release build 成功、math/profile/geometry/skirt tests 各 3,258,546 assertions、jobs test pass、Solid／Hosiery／Hosiery-shadow／Skin SM5.0 shader compilation、package 與 PE import audit。
+該 snapshot 的既有證據：
 
-目前 tests/debug.log 記錄 D3D11 Feature Level 11_1、384 frames、GPU metrics 2 labels、gpu_dropped=3、gpu_query_errors=0；renderer.scene_draw_gpu n=381 average=18.1370 ms；renderer.yarn_shadow_gpu n=230 average=0.8074 ms。這些 scope 不是完整 frame time 或 FPS。
+- Debug／Release build 均有完整輸出；math/profile/geometry/skirt tests 各通過 3,258,546 assertions。
+- Jobs regression pass；wool_test 記錄 deterministic 512×512 RGBA8 tile、26,165 raised-fibre pixels、G channel range [72,229]。
+- 六個 skirt SM5.0 entrypoints（skirt VS、pile VS、skirt／hem／waistband／pile PS）在 Debug／Release 均由既有 shader checker 產生 CSO。
+- Package／PE import audit pass；正式 application 沒有 MSYS2／MinGW runtime DLL imports，也沒有 D3DCompiler runtime dependency。
+- `debug.log` 記錄 D3D11 Feature Level 11_1、1,615 frames、13 CPU metrics、2 GPU metrics、4 dropped query samples、0 GPU query errors。GPU `renderer.scene_draw_gpu` n=1,611、avg=31.6669 ms；`renderer.yarn_shadow_gpu` n=1,057、avg=0.7783 ms。Scene draw scope 不含 yarn-shadow／Present；兩項都不是完整 frame time 或 FPS。
 
-使用者提供的最新人工狀態是 Debug／Release 畫面功能正常。該結果以及上述 logs 均是本輪新增 skirt source 之前的基線，不能充當新 skirt pipeline 的 build／shader／runtime／visual acceptance。
+這些 logs 均未被修改。它們不包含本輪 `briefs_vs.cso`／`briefs_ps.cso`、176-byte briefs constant buffer 或新 draw pass，不得延伸成新 source 的驗收證據。
 
-## 5. 未執行項目與原因
+## 3. 本輪 source 修改
 
-此工作環境沒有 MSYS2 UCRT64／MinGW-w64 Windows toolchain、Windows SDK／D3D11 runtime 或可用 HLSL compiler；查詢到的 GitHub Actions runs 亦沒有提供本輪測試結果。因此本輪沒有執行：
-- scripts/build.sh debug／release；
-- make test（包括新增 wool_test）；
-- 六個 skirt.hlsl SM5.0 entrypoints 的 D3DCompile；
-- package／PE import audit；
-- D3D11.1 hardware runtime、debug layer 或新畫面截圖。
+### 3.1 新增 briefs material shader
 
-tests/compile.log 與 tests/debug.log 保持原樣，沒有偽造或補寫測試結果。Stage 3A／Stage 4 仍不得標示 complete。
+新增 `shaders/briefs.hlsl`：
 
-## 6. 下一驗收閘門
+- `briefs_vs_main`（`vs_5_0`）與 `briefs_ps_main`（`ps_5_0`）。
+- 移植 HTML `modalBriefs` 的周向 yarn chart、wale/course、marl noise、pixel-footprint filtering、binding／stitch、lilac dye、key／fill／silk response、enclosure、seat cavity 與裙擺 edge hem light。
+- `fwidth` 僅出現在 pixel shader。
+- 使用現有 192×1 edge-shadow SRV／sampler，不建立重複的 edge map owner。
 
-在目標 Windows UCRT64 機執行 Debug／Release build、make test、六個 skirt shader entries、package／PE audit；修正實際 compiler／shader diagnostics 後，再以 D3D11.1 實機檢查 wool tile orientation／mip、flannel appearance、raised pile silhouette／z-fighting、hem／waistband continuity、裙身動態，以及 hosiery／skin／shadow／camera non-regression。新 source 未通過這些檢查前，不宣稱 visual equivalence 或效能改善。
+### 3.2 C／HLSL ABI 與座標
 
-## 7. 主要修改檔案
+- 新增專用 `SilkRendererBriefsConstants`，176 bytes：MVP、body rotation、world-space view／key／fill directions。
+- C 的 `offsetof`／`sizeof` assertions 對齊 HLSL `row_major` constant buffer；原有 skirt `SilkRendererSkirtConstants` 仍維持 112 bytes，沒有擴張其 ABI。
+- HTML vertex shader 的 normal 經 `mat3(modelMatrix)` 轉到 world-space。Native VS 使用 body rotation 將 local normal 轉到 world-space，保留 local position／UV；PS 的 view direction 使用 `-camera.forward`，key／fill 使用 HTML 的固定 world-space vectors。這同時保持 tangent frame、lighting 與 source local chart 的座標語意。
+- 新增 dedicated dynamic constant buffer，由 renderer 建立、WRITE_DISCARD map、綁定及釋放。
 
-- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/wool.h
-- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/wool.c
-- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/shaders/skirt.hlsl
-- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.h
-- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.c
-- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/wool_test.c
-- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/Makefile
+### 3.3 Renderer／build integration
 
-規格／狀態索引：
-- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_PLAN.md
-- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md
-- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/SILK_REF.md
-- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md
+- Mesh slot 5（`scene->briefs`）新增 immutable UV stream，並從 solid diagnostic loop 排除。
+- 專用 opaque／no-cull／depth-write pass 排在 pelvic saddle diagnostic 之後、skirt material 之前。
+- 新增 briefs VS／PS／input layout／constant-buffer owners；draw 後解除 t0 SRV binding；partial initialization failure 與 normal shutdown 均使用既有 renderer cleanup。
+- Makefile 加入兩個 briefs SM5.0 CSO outputs／D3DCompile checker rules；package 依既有 shader staging 規則收錄 CSO。Runtime 仍只讀 executable-adjacent CSO。
+
+### 3.4 遞迴影響檢查
+
+Source-level checks 已確認：
+
+- HLSL input/output semantics 與 slot 0 POSITION／NORMAL、slot 1 UV stream 相符。
+- 176-byte briefs cbuffer offsets／size 與 HLSL packing 一致；skirt 112-byte layout 保持不變。
+- World-space normal／camera view／key／fill direction 對應 HTML；local position／UV 保留原始 chart semantics。
+- Pipeline create／frame guard／map／bind／SRV unbind／COM release、mesh slot exclusion、draw order 與 Makefile CSO／package outputs 均已核對。
+- 未改 `silk.html`、geometry／picker／drag、camera、simulation、skin／hosiery shader、yarn-shadow caster／receiver、CPU jobs、GPU profiler 或白色 diagnostic background；沒有整段複製 foundation branch renderer。
+
+上述只屬 source/static checks，不是 target compiler／GPU runtime 結果。
+
+## 4. 文件同步
+
+已更新：
+
+- `docs/IMPLEMENT_PLAN.md)：Stage 3A material status 與 §33。
+- `docs/IMPLEMENT_DETAIL.md)：把 §7.5.2 標成歷史 diagnostic baseline；更新 §7.10.6、加入 §7.10.7、修正 §11 的 logs／驗收邊界。
+- `docs/SILK_REF.md)：加入 §14.6.4 modalBriefs shader contract 與 native source quick index。
+- `docs/WORK_STATUS.md)：新增 §34，更新目前實機回報及既有 logs 的 baseline。
+- 本檔完整替換為本輪報告。
+
+`docs/D3D_11_1_OPT_GUIDE` 已先行閱讀；其既有規範已涵蓋 pixel shader-only `fwidth`、cbuffer packing、resource hazard 等必要限制，因此本輪沒有重複新增相同條目。
+
+## 5. 未完成與下一個驗收閘門
+
+本輪工作環境無法解析 github.com 以 clone／checkout repository，亦未提供可用的 Windows UCRT64／D3D11.1 target environment。尚未執行：
+
+1. `scripts/build.sh debug` 與 `scripts/build.sh release`。
+2. `make test)（math／jobs／wool regression）。
+3. `briefs_vs_main`／`briefs_ps_main` 的實際 SM5.0 D3DCompile。
+4. Package／PE import audit。
+5. D3D11.1 runtime、Debug layer、實機 screenshot／visual comparison。
+
+目標機下一步應在最新 branch 執行 Debug／Release build、make test、確認兩個 briefs CSOs 及 package／PE audit；再檢查 default front view 的 knit／stitch／seat cavity／hem light，並旋轉 body／camera 檢查 world-space normal／lighting。若需畫面證據，依 Detail §10.1 儲存原始 PNG：`tests/test_briefs_front_01.png`。
+
+Yoke／abdomen／pelvic saddle 的正式 torso skin/material path 仍未完成；目前 leg skin shader 並不代表 torso skin 已移植。Stage 3A、correctness freeze、optimization acceptance、Stage 4 integration 與 release acceptance 均不得因 source integration 而標示完成。
