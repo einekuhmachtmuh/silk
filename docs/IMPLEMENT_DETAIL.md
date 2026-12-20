@@ -879,13 +879,13 @@ Shader loader 依 manifest 將每個 entrypoint 對應到固定的單數 runtime
 
 C/HLSL 共用結構須以 offsetof、sizeof、_Static_assert 與 reflection 結果共同確認欄位 offset、stride、16-byte constant-buffer packing、padding、register slot 及 semantic。命名相同不代表 ABI 相同；不可藉由「欄位看起來一樣」就省略 layout assertion。建立 pipeline 時將 VS/PS、input layout、rasterizer、blend、depth-stencil、sampler、constant buffer、SRV binding 成完整 pass descriptor，避免 draw call 靠前一個 pass 殘留的 context state。
 
-#### 7.5.2 Static geometry diagnostic pass（歷史基線；目前材質狀態見 §7.10.6–§7.10.7）
+#### 7.5.2 Static geometry diagnostic pass（歷史基線；目前材質狀態見 §7.10.6–§7.10.8）
 
-目前 renderer 已超出本節最初的純 diagnostic snapshot：skirt outer／hem／waistband／pile 走 §7.10.6 專用材質 passes；slot 5 的 `modalBriefs` 走 §7.10.7 knitted material pass；leg skin 與 HOSIERY 亦各有獨立 shader／resource paths。本節後續的「仍沒有」及初始 body-transform／drag 狀態只描述早期 diagnostic baseline，與較新 §7.10.5–§7.10.7 及本文件末尾 source-integration notes 衝突時，以後者為準。Yoke／abdomen／pelvic saddle 仍是 solid diagnostic，torso skin material 尚未完成。
+目前 renderer 已超出本節最初的純 diagnostic snapshot：skirt outer／hem／waistband／pile 走 §7.10.6；slot 5 的 `modalBriefs` 走 §7.10.7；yoke／abdomen／pelvic saddle 走 §7.10.8；leg skin 與 HOSIERY 亦各有獨立 shader／resource paths。本節後續描述的初始化、resource／draw／interaction 限制只記錄早期 snapshot；目前狀態須以 §7.10.5–§7.10.8、§4、§6、§8 與本文件較新的 source-integration notes 為準。不得將本節歷史敘述當成當前功能清單。Yoke／abdomen／pelvic saddle 已由 §7.10.8 的 torso skin pipeline 取代 solid diagnostic；該節仍屬 source integration，目標 build／runtime／visual acceptance pending。
 
 目前 `src/main.c` 先初始化 `SilkApp.camera`，再建立 CPU scene／HWND／renderer。`SilkApp` 同時持有 CPU `SilkSceneGeometry` 與 `SilkCamera`；camera 不持有 heap／COM resource。Renderer 每 frame 只讀取 camera state，沒有另行複製一份 orientation owner。Shutdown 仍先 `silk_renderer_destroy`、再 `silk_scene_destroy_geometry`；camera state 隨 stack-owned `SilkApp` 結束，不新增清理順序或 GPU resource dependency。
 
-現階段 renderer 只為確認 scene geometry 能否穿過 D3D11 input assembler 與 indexed draw path，建立 11 組 vertex／index buffers：7 組 immutable vertex streams（torso yoke、abdomen、左右 leg skin、pelvic saddle、briefs、waistband），以及 4 組 dynamic vertex streams（左右 stocking、skirt outer、hem-facing）。每個 diagnostic vertex 僅複製 position／normal 兩個 float3；11 組 index buffers 均為 immutable 32-bit unsigned integer。Stocking／skirt dynamic VBs 使用 D3D11_USAGE_DYNAMIC 與 CPU write access，post-substep／post-flush 以 D3D11_MAP_WRITE_DISCARD 更新；此切片仍不把 UV、height_above_band、rest_wale、stretch 或 render-to-simulation mapping 上傳 GPU。
+歷史 diagnostic geometry owner 建立 11 組 immutable index buffers；原始 POSITION／NORMAL stream 與 4 組 dynamic vertex streams（左右 stocking、skirt outer、hem-facing）保持既有 layout。Torso material 另為 yoke／abdomen／pelvic saddle（renderer slots 0／1／4）建立獨立 immutable 12-byte TEXCOORD stream：UV float2 + height_above_band float；yoke／saddle height 為 0，abdomen 的 height_above_band 逐 vertex 對應 scene owner。這不取代原始 POSITION／NORMAL buffer，也不改 immutable index ownership。Stocking／skirt dynamic VBs 仍使用 D3D11_USAGE_DYNAMIC 與 CPU write access，post-substep／post-flush 以 D3D11_MAP_WRITE_DISCARD 更新。
 
 `shaders/solid.hlsl` 提供 `solid_vs_main`／`solid_ps_main`；`tests/shader_checker.c` 由 Makefile 建置為 `build/shader_checker.exe`，以 `D3DCompile`、`vs_5_0`／`ps_5_0` 與 `D3DCOMPILE_OPTIMIZATION_LEVEL3` 產生 `build/shader/solid_vs.cso`、`solid_ps.cso`。`make test`、`all` 與 package 都經由這個 checker 生成 CSO；package 只將 CSO 放到執行檔旁單數目錄 `shader/`，不複製 checker。Checker 的 `-ld3dcompiler` 僅是 build-time tool dependency，正式 app 不連結 D3DCompiler。Runtime 仍只讀取 executable-adjacent CSO，不載入 HLSL source，也不執行 `D3DCompile`。 `make verify` 以 PE import table 確認 checker 匯入 D3DCompiler、正式 app 不匯入任何 `d3dcompiler*.dll`，並確認 `dist/` 沒有 checker executable。
 
@@ -1169,6 +1169,35 @@ silk.html 明確設定 renderer output color space 為 sRGB。Native 選擇：sw
 - 沒有修改 geometry／UV generator、picker／drag、camera、body-transform owner、skirt／stocking solver、skin／hosiery shader、yarn-shadow caster／receiver、CPU jobs 或 GPU query schedule。白色 diagnostic clear 未改；也沒有將 foundation branch renderer 整段複製進本 branch。
 - 已完成 source-level checks：shader entrypoint／semantics、176-byte C/HLSL packing、world normal／view／light coordinate mapping、CB create／map／bind／release、input stream、slot exclusion、draw order、SRV unbind、Makefile CSO output／package path。這些不是 target compiler 或 D3D11 runtime PASS。
 - Existing tests/compile.log 與 tests/debug.log 早於這個 slice，不含 briefs CSOs。需在目標機重跑 Debug／Release build、`make test`、shader checker、package／PE audit；並以 D3D11.1 檢查 front view 的 knit／stitch／seat cavity／hem light，以及 body／camera rotation 下的 lighting／tangent response。必要截圖依 §10.1 保存為 `tests/test_briefs_front_01.png`。通過前不宣稱 pixel equivalence 或 Stage 3A complete。
+
+#### 7.10.8 Native torso yoke／abdomen／pelvic saddle skin：source integration（2026-12-20）
+
+本節依本 branch `silk.html` 的 torso material／geometry contracts；原始位置以 [yoke](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39893-L39920)、[pelvic saddle](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39922-L40030)、[abdomen／heightAboveBand](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L40845-L40920) 為準。這是 source integration，尚未由目標 D3DCompile／UCRT64 build／D3D11.1 runtime 驗收。
+
+**Mesh／vertex input contract**
+
+- Renderer debug-mesh slots 0／1／4 分別是 `scene->torso.yoke`、`scene->torso.abdomen`、`scene->pelvic_saddle`。三者保留獨立 mesh／index owners；HTML 的 pelvic saddle 明確重用 yoke material，不代表兩張 mesh 可以合併。
+- 原有 slot 0 POSITION／NORMAL stream（`SilkRendererDebugVertex`，24 bytes）及 immutable 32-bit index buffers 不變。新增 `SilkRendererTorsoVertex`：UV float2 + height_above_band float，12 bytes；TEXCOORD0 位於 slot 1 offset 0，TEXCOORD1 位於 slot 1 offset 8，stride 12。C 以 `offsetof`／`sizeof` static assertions 固定 layout。
+- Yoke／pelvic saddle 只需要 UV，height input 設 0；abdomen 的 height stream 逐 vertex 讀取 `scene->torso.height_above_band`，並要求其 count 等於 abdomen vertex_count。CPU scene validator 已檢查 torso owner、array count 與 finite values；renderer upload 另檢查 UV／height finite。geometry builder、UV chart、picker 與 scene ownership 不在本節重建。
+
+**Source-derived shader behaviour**
+
+- `shaders/skin.hlsl` 新增 `torso_skin_vs_main`（`vs_5_0`）、`pelvic_skin_ps_main` 與 `abdomen_skin_ps_main`（`ps_5_0`）。VS 傳遞 body-local position、UV、height，並以 `body_rotation` 將 normal 轉到 world space；因此 PS 的 skin tangent／bitangent frame、view／key／fill、`lightTorso` 均在 world space，與 HTML `vNormal = mat3(modelMatrix) * normal` 相符。
+- 共用 `silk_skin_sample_surface` 依 HTML `skinAtUV` 取得 dermis fine／broad coordinates、blood、pigment、follicle、albedo、grain、ridge slope、TBN 與 roughness。仍使用既有 dermis／grain／edge-shadow textures 與 sampling／lighting functions；不把 hosiery per-leg yarn-shadow t4／t5 綁入 torso pass。
+- Yoke／pelvic saddle 用 `u = 0.5 + atan2(local.x, local.z + 0.05) / tau`、5 tiles、offset (0.51, 0.31)、warmth 0.04、golden 0.22；在 local y>3.93 時按 HTML 的 smoothstep 以 mesh UV.x 混入 waist sample。最後套用 `hemLight`。
+- Abdomen 使用 `navelY=4.187`，`deltaX = local.x - 0.085 * deltaY`，按 HTML bell fields 建立 navel hollow／inner fold、warmth／golden，呼叫 `sampleSkin(UV.x, dryness=-0.016)`，並以 `height_above_band` 及 smoothstep(-0.072,-0.008,·) 控制 waistband concealment。最後套用 `lightTorso` 與 `hemLight` 的 under-cloth mix；不套用 leg-only yarn shadow 或 seat-contact term。
+
+**Renderer resources／draw order／cleanup**
+
+- `SilkRenderer` 新增 torso VS、pelvic／abdomen PS、torso input layout owners；每個 `SilkRendererDebugMesh` 新增 optional torso vertex buffer owner。三個 stream 為 immutable D3D11 vertex buffers。Torso pipeline reuse existing `SilkRendererSkinConstants` 224-byte b0（MVP、yarn matrix、body rotation、view、skin parameters）；沒有新增或改動 leg skin cbuffer ABI。
+- Makefile 新增三個 CSO targets：`torso_skin_vs.cso`、`pelvic_skin_ps.cso`、`abdomen_skin_ps.cso`；沿用 `tests/shader_checker.c` build-time D3DCompile 與既有 package shader staging，不增加正式 app 的 D3DCompiler dependency。
+- Draw order：leg skin → yoke slot 0 → pelvic saddle slot 4 → briefs → skirt outer／hem-facing／waistband／outer pile → abdomen slot 1 → HOSIERY。Slots 0／1／4 自 solid diagnostic loop 排除。Torso pass 綁定並於 draw 後解除 PS t0–t3；不觸碰 hosiery shadow t4／t5 owners。Renderer destroy 釋放新 PS／VS／input layout 與 mesh torso stream；partial initialization failure 沿用同一 cleanup path。
+
+**Recursive impact and verification boundary**
+
+- Source review 覆核 HTML UV／height／navel constants、world/local coordinate split、input semantics／stream stride、224-byte CB reuse、SRV binding／unbind、slot exclusion、draw order、resource lifetime 及 Makefile output list。Leg skin shader、hosiery shadow、briefs／skirt cbuffer、CPU geometry／picker／camera／solver、workers、GPU profiler schedule 與白色 diagnostic clear 未改。
+- Existing tests/compile.log／debug.log 早於這三個新 entrypoints；使用者回報的 Debug／Release 畫面正常亦是 source change 前的基線。未修改人工 logs。此輪未執行 Debug／Release build、`make test`、三個新增 entrypoints 的 SM5.0 compile、package／PE audit 或 D3D11.1 runtime／visual test。
+- 目標機須重新跑全部 19 個 shader outputs 的 Debug／Release build／checker／package audit，及 make test；D3D11.1 實機檢查 yoke／saddle seam、abdomen navel detail、waistband concealment、body Z rotation 下 world-space tangent／lighting，並重測 briefs／skirt／hosiery、camera／picker／drag。未通過前不得標示 Stage 3A complete 或宣稱 visual equivalence。
 
 ### 7.11 Compute solver
 
@@ -1474,7 +1503,7 @@ tests/test_yarn_shadow_side_01.png
 
 ## 11. 本文件未宣稱的事項
 
-本文件保留 profiler 與 renderer source／acceptance 邊界：tests/debug.log 的 FL 11_1 GPU timestamp baseline（詳細 count／average 見 §14.34–§14.35）來自 source HEAD `e6eabdfadcc14c162d06b14f78c075dee8b60d0d`，只涵蓋該 snapshot 的 renderer，不涵蓋其後新增的 skirt wool／pile（§7.10.6）或 modalBriefs（§7.10.7）passes。既有 tests/compile.log 亦只編譯六個 skirt entries，沒有 briefs VS／PS；新 briefs pipeline 的 UCRT64 C build、兩個 SM5.0 entrypoints、D3D11.1 resource／draw runtime 與視覺驗收仍待執行。GPU solver、WARP test、visual screenshot、performance benchmark 等項目亦只有在對應證據存在時才可標示完成。
+本文件保留 profiler 與 renderer source／acceptance 邊界：tests/debug.log 的 FL 11_1 GPU timestamp baseline（詳細 count／average 見 §14.34–§14.35）與 tests/compile.log 只支持其記錄的舊 source snapshot；不涵蓋之後新增的 skirt wool／pile（§7.10.6）、modalBriefs（§7.10.7）或 torso skin（§7.10.8）passes。這些新材質須各自通過目標 UCRT64 C build、所有對應 SM5.0 entries、package／PE audit、D3D11.1 resource／draw runtime 與 visual acceptance 後，才能標示驗收完成。GPU solver、WARP test、visual screenshot、performance benchmark 等項目亦只有在對應證據存在時才可標示完成。
 
 ## 12. 來源與定位
 
