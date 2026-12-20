@@ -154,7 +154,7 @@ C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設�
 - 每條 skirt PBD link 在初始化時計算 `stiffness/(mobility[a]+mobility[b])`，runtime 三輪只載入預計算係數；原 link traversal、奇偶輪方向與 serial in-place endpoint update 不改。
 - Debug 增加 fixed-step batch、stocking solver、skirt solver、contact clear、derived-data、render flush／upload 的 CPU scopes；Release scopes 為 no-op。這些是下一次量測工具，不是效能改善已驗證的證據。
 
-- Debug 增加 fixed-step batch、stocking solver、skirt solver、contact clear、derived-data、render flush／upload 的 CPU scopes；Release scopes 為 no-op。這些是下一次量測工具，不是效能改善已驗證的證據。
+
 
 **2026-12-20 skirt hem-edge profile single-owner upload（source 修改，target acceptance pending）：**`silk_skirt_flush_render_mesh` 已在 `SilkSkirtSimulation.edge_shadow_rgba` 產生 192×1 RGBA profile；舊 renderer 又從同一個 576-segment hem boundary 以 float 重算相同 bins，初始化和每次 dirty upload 都重做。現改為 renderer 建立 texture／更新 `UpdateSubresource` 時直接使用 simulation-owned bytes，移除第二份 binning loop。`silk_skirt_update_edge_shadow` 的 double-precision CPU 計算與 `edge_shadow_rgba` ownership、dirty gating、texture format／wrap／linear filtering、HLSL／CSO 與 hem-light formula 不變；新增 clean-flush profile-byte stability assertion。這消除重複 CPU work，但尚無 target UCRT64 regression、runtime pixel comparison 或 timing，不能宣稱效能改善已量測或已完成視覺驗收。
 
