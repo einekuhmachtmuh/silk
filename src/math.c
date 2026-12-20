@@ -116,3 +116,197 @@ int silk_math_normalize_vec3(SilkVec3 value, SilkVec3 *result)
 	*result = normalized;
 	return 1;
 }
+
+static int silk_math_body_transform_components(
+	const SilkBodyTransform *transform,
+	double *cosine,
+	double *sine)
+{
+	double angle;
+
+	if (transform == NULL || cosine == NULL || sine == NULL ||
+		!isfinite((double)transform->rotation_z_radians) ||
+		!isfinite((double)transform->translation_x))
+		return 0;
+
+	angle = (double)transform->rotation_z_radians;
+	*cosine = cos(angle);
+	*sine = sin(angle);
+	return isfinite(*cosine) && isfinite(*sine);
+}
+
+
+static int silk_math_body_transform_write_vec3(
+	double x,
+	double y,
+	double z,
+	SilkVec3 *result)
+{
+	SilkVec3 candidate;
+
+	if (result == NULL ||
+		!isfinite(x) || !isfinite(y) || !isfinite(z) ||
+		fabs(x) > (double)FLT_MAX ||
+		fabs(y) > (double)FLT_MAX ||
+		fabs(z) > (double)FLT_MAX)
+		return 0;
+
+	candidate = (SilkVec3){(float)x, (float)y, (float)z};
+	if (!silk_math_is_finite_float(candidate.x) ||
+		!silk_math_is_finite_float(candidate.y) ||
+		!silk_math_is_finite_float(candidate.z))
+		return 0;
+	*result = candidate;
+	return 1;
+}
+
+
+int silk_math_body_transform_point_to_world(
+	const SilkBodyTransform *transform,
+	SilkVec3 point_local,
+	SilkVec3 *point_world)
+{
+	double cosine;
+	double sine;
+
+	if (!silk_math_body_transform_components(transform, &cosine, &sine) ||
+		!silk_math_is_finite_float(point_local.x) ||
+		!silk_math_is_finite_float(point_local.y) ||
+		!silk_math_is_finite_float(point_local.z))
+		return 0;
+
+	return silk_math_body_transform_write_vec3(
+		cosine * (double)point_local.x -
+			sine * (double)point_local.y + (double)transform->translation_x,
+		sine * (double)point_local.x +
+			cosine * (double)point_local.y,
+		(double)point_local.z,
+		point_world);
+}
+
+
+int silk_math_body_transform_point_to_local(
+	const SilkBodyTransform *transform,
+	SilkVec3 point_world,
+	SilkVec3 *point_local)
+{
+	double cosine;
+	double sine;
+	double x;
+
+	if (!silk_math_body_transform_components(transform, &cosine, &sine) ||
+		!silk_math_is_finite_float(point_world.x) ||
+		!silk_math_is_finite_float(point_world.y) ||
+		!silk_math_is_finite_float(point_world.z))
+		return 0;
+
+	x = (double)point_world.x - (double)transform->translation_x;
+	return silk_math_body_transform_write_vec3(
+		cosine * x + sine * (double)point_world.y,
+		-sine * x + cosine * (double)point_world.y,
+		(double)point_world.z,
+		point_local);
+}
+
+
+int silk_math_body_transform_vector_to_world(
+	const SilkBodyTransform *transform,
+	SilkVec3 vector_local,
+	SilkVec3 *vector_world)
+{
+	double cosine;
+	double sine;
+
+	if (!silk_math_body_transform_components(transform, &cosine, &sine) ||
+		!silk_math_is_finite_float(vector_local.x) ||
+		!silk_math_is_finite_float(vector_local.y) ||
+		!silk_math_is_finite_float(vector_local.z))
+		return 0;
+
+	return silk_math_body_transform_write_vec3(
+		cosine * (double)vector_local.x - sine * (double)vector_local.y,
+		sine * (double)vector_local.x + cosine * (double)vector_local.y,
+		(double)vector_local.z,
+		vector_world);
+}
+
+
+int silk_math_body_transform_vector_to_local(
+	const SilkBodyTransform *transform,
+	SilkVec3 vector_world,
+	SilkVec3 *vector_local)
+{
+	double cosine;
+	double sine;
+
+	if (!silk_math_body_transform_components(transform, &cosine, &sine) ||
+		!silk_math_is_finite_float(vector_world.x) ||
+		!silk_math_is_finite_float(vector_world.y) ||
+		!silk_math_is_finite_float(vector_world.z))
+		return 0;
+
+	return silk_math_body_transform_write_vec3(
+		cosine * (double)vector_world.x + sine * (double)vector_world.y,
+		-sine * (double)vector_world.x + cosine * (double)vector_world.y,
+		(double)vector_world.z,
+		vector_local);
+}
+
+
+int silk_math_body_transform_build_matrix(
+	const SilkBodyTransform *transform,
+	float matrix[16])
+{
+	double cosine;
+	double sine;
+	float candidate[16] = {0.0f};
+
+	if (matrix == NULL ||
+		!silk_math_body_transform_components(transform, &cosine, &sine))
+		return 0;
+
+	candidate[0] = (float)cosine;
+	candidate[1] = (float)sine;
+	candidate[4] = (float)-sine;
+	candidate[5] = (float)cosine;
+	candidate[10] = 1.0f;
+	candidate[12] = transform->translation_x;
+	candidate[15] = 1.0f;
+	memcpy(matrix, candidate, sizeof(candidate));
+	return 1;
+}
+
+
+int silk_math_body_transform_compose_mvp(
+	const SilkBodyTransform *transform,
+	const float view_projection[16],
+	float mvp[16])
+{
+	float body_matrix[16];
+	float candidate[16] = {0.0f};
+	size_t row;
+	size_t column;
+	size_t inner;
+
+	if (view_projection == NULL || mvp == NULL ||
+		!silk_math_body_transform_build_matrix(transform, body_matrix))
+		return 0;
+
+	for (row = 0u; row < 4u; ++row)
+		for (column = 0u; column < 4u; ++column)
+			for (inner = 0u; inner < 4u; ++inner)
+			{
+				const float value = view_projection[inner * 4u + column];
+				if (!silk_math_is_finite_float(value))
+					return 0;
+				candidate[row * 4u + column] +=
+					body_matrix[row * 4u + inner] * value;
+			}
+
+	for (row = 0u; row < 16u; ++row)
+		if (!silk_math_is_finite_float(candidate[row]))
+			return 0;
+
+	memcpy(mvp, candidate, sizeof(candidate));
+	return 1;
+}
