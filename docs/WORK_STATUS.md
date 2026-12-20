@@ -562,10 +562,10 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 ### 本節 source changes
 
 - 新增 `shaders/briefs.hlsl`，含 `briefs_vs_main`／`briefs_ps_main`，將 HTML `modalBriefs` 的 pelvis azimuth knit、wale/course、marl、binding／stitch、lilac dye、world-space lighting、enclosure、seat cavity 與 skirt-edge hem light 移植成 SM5.0 HLSL。Pixel-footprint `fwidth` 只在 PS 使用。
-- `src/renderer.h)／`src/renderer.c`：新增專屬 VS／PS／input layout／176-byte dynamic constant buffer owner。C ABI 為 MVP + body rotation + world-space view/key/fill；`offsetof`／`sizeof` assertions 與 HLSL row-major cbuffer 對齊。VS 將 local normal 轉成 world-space，對應 HTML 的 `vNormal=mat3(modelMatrix)*normal`；PS 使用 `-camera.forward` 與 HTML 固定 world-space lights，local position／UV 保持 source chart。
+- `src/renderer.h`／`src/renderer.c`：新增專屬 VS／PS／input layout／176-byte dynamic constant buffer owner。C ABI 為 MVP + body rotation + world-space view/key/fill；`offsetof`／`sizeof` assertions 與 HLSL row-major cbuffer 對齊。VS 將 local normal 轉成 world-space，對應 HTML 的 `vNormal=mat3(modelMatrix)*normal`；PS 使用 `-camera.forward` 與 HTML 固定 world-space lights，local position／UV 保持 source chart。
 - Mesh slot 5 的 `scene->briefs` 新增 immutable UV stream，並自 solid diagnostic loop 排除；opaque no-cull／depth-write material draw 排在 pelvic saddle diagnostic 後、skirt material 前。沿用既有 192×1 skirt-edge SRV／sampler，draw 後解除 t0 SRV binding。
 - 新增 briefs CB 在 renderer initialization 建立、draw 時 WRITE_DISCARD map、shutdown／partial failure 時 release。Skirt 的 112-byte `SilkRendererSkirtConstants` 不改；briefs 使用獨立 176-byte ABI。
-- `Makefile) 加入 `briefs_vs.cso`／`briefs_ps.cso` shader outputs 與既有 D3DCompile checker rules，package 自動 staging；runtime 仍只載入 CSO。
+- `Makefile` 加入 `briefs_vs.cso`／`briefs_ps.cso` shader outputs 與既有 D3DCompile checker rules，package 自動 staging；runtime 仍只載入 CSO。
 - 修改規格文件：`IMPLEMENT_PLAN.md` Stage 3A／section 33、`IMPLEMENT_DETAIL.md` §7.5.2 historical scope／§7.10.6／§7.10.7／§11、`SILK_REF.md` §14.6.4 與 native source quick index。未修改白色 diagnostic background、silk.html、geometry／picker／camera／solver、skin／hosiery shader、yarn-shadow、CPU workers 或 GPU profiler。
 
 ### 遞迴影響檢查
@@ -576,6 +576,6 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 
 ### 驗證邊界與下一步
 
-- 本執行環境無法解析 github.com 以 clone／checkout repository，亦未具備可用的 Windows UCRT64／D3D11.1 target toolchain／GPU。此輪未執行新的 `scripts/build.sh debug`、`scripts/build.sh release`、`make test)、`briefs.hlsl` D3DCompile、package／PE audit 或 runtime／screenshot。
+- 本執行環境無法解析 github.com 以 clone／checkout repository，亦未具備可用的 Windows UCRT64／D3D11.1 target toolchain／GPU。此輪未執行新的 `scripts/build.sh debug`、`scripts/build.sh release`、`make test`、`briefs.hlsl` D3DCompile、package／PE audit 或 runtime／screenshot。
 - 舊 tests logs 不涵蓋本節 changes，使用者的正常畫面回報亦是本節 changes 前的狀態。當前狀態僅為 source integration + static checks，不是 Debug／Release build PASS 或視覺 PASS。
-- 下一 gate：目標機 pull 最新 branch 後執行 Debug／Release build、`make test`、確認兩個 briefs SM5.0 CSOs 生成與 package／PE audit；D3D11.1 啟動後檢查 default front view knit／stitch／seat cavity／hem light，並轉動 body／camera 檢查 world-space normal／lighting。需要截圖時按 Detail §10.1 存為 `tests/test_briefs_front_01.png)。Yoke／abdomen／pelvic saddle 的 torso skin/material 仍是後續 Stage 3A 工作。
+- 下一 gate：目標機 pull 最新 branch 後執行 Debug／Release build、`make test`、確認兩個 briefs SM5.0 CSOs 生成與 package／PE audit；D3D11.1 啟動後檢查 default front view knit／stitch／seat cavity／hem light，並轉動 body／camera 檢查 world-space normal／lighting。需要截圖時按 Detail §10.1 存為 `tests/test_briefs_front_01.png`。Yoke／abdomen／pelvic saddle 的 torso skin/material 仍是後續 Stage 3A 工作。
