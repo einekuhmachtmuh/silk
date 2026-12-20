@@ -68,10 +68,10 @@ Source-level checks 已確認：
 
 已更新：
 
-- `docs/IMPLEMENT_PLAN.md)：Stage 3A material status 與 §33。
-- `docs/IMPLEMENT_DETAIL.md)：把 §7.5.2 標成歷史 diagnostic baseline；更新 §7.10.6、加入 §7.10.7、修正 §11 的 logs／驗收邊界。
-- `docs/SILK_REF.md)：加入 §14.6.4 modalBriefs shader contract 與 native source quick index。
-- `docs/WORK_STATUS.md)：新增 §34，更新目前實機回報及既有 logs 的 baseline。
+- `docs/IMPLEMENT_PLAN.md`：Stage 3A material status 與 §33。
+- `docs/IMPLEMENT_DETAIL.md`：把 §7.5.2 標成歷史 diagnostic baseline；更新 §7.10.6、加入 §7.10.7、修正 §11 的 logs／驗收邊界。
+- `docs/SILK_REF.md`：加入 §14.6.4 modalBriefs shader contract 與 native source quick index。
+- `docs/WORK_STATUS.md`：新增 §34，更新目前實機回報及既有 logs 的 baseline。
 - 本檔完整替換為本輪報告。
 
 `docs/D3D_11_1_OPT_GUIDE` 已先行閱讀；其既有規範已涵蓋 pixel shader-only `fwidth`、cbuffer packing、resource hazard 等必要限制，因此本輪沒有重複新增相同條目。
@@ -81,7 +81,7 @@ Source-level checks 已確認：
 本輪工作環境無法解析 github.com 以 clone／checkout repository，亦未提供可用的 Windows UCRT64／D3D11.1 target environment。尚未執行：
 
 1. `scripts/build.sh debug` 與 `scripts/build.sh release`。
-2. `make test)（math／jobs／wool regression）。
+2. `make test`（math／jobs／wool regression）。
 3. `briefs_vs_main`／`briefs_ps_main` 的實際 SM5.0 D3DCompile。
 4. Package／PE import audit。
 5. D3D11.1 runtime、Debug layer、實機 screenshot／visual comparison。
