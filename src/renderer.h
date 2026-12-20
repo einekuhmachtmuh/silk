@@ -13,6 +13,7 @@
 #include "scene.h"
 
 #define SILK_RENDERER_DEBUG_MESH_COUNT 11u
+#define SILK_RENDERER_DEBUG_BRIEFS_INDEX 5u
 #define SILK_RENDERER_HOSIERY_SHADOW_SIZE 1024u
 #define SILK_RENDERER_HOSIERY_SHADOW_LEG_COUNT 2u
 #define SILK_RENDERER_DEBUG_SKIRT_OUTER_INDEX 8u
@@ -98,6 +99,9 @@ typedef struct SilkRenderer
 	ID3D11SamplerState *wool_sampler;
 	ID3D11BlendState *skirt_pile_blend_state;
 	ID3D11DepthStencilState *skirt_pile_depth_state;
+	ID3D11VertexShader *briefs_vertex_shader;
+	ID3D11PixelShader *briefs_pixel_shader;
+	ID3D11InputLayout *briefs_input_layout;
 	ID3D11VertexShader *skin_vertex_shader;
 	ID3D11PixelShader *skin_pixel_shader;
 	ID3D11InputLayout *skin_input_layout;
