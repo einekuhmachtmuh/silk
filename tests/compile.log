@@ -2,7 +2,7 @@ David@DESKTOP-AOHQ633 UCRT64 /e/coding/D3D/silk
 $ ./scripts/build.sh debug
 rm -rf build dist
 mkdir -p build
-gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -Isrc -std=c11 -O2 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/renderer_pick.c src/stocking.c src/camera.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c src/jobs.c -lkernel32 -lm
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -Isrc -std=c11 -O2 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/renderer_pick.c src/stocking.c src/camera.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c src/body_pose.c src/jobs.c -lkernel32 -lm
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -Isrc -std=c11 -O2 -Wall -Wextra -Werror -Wstrict-prototypes -o build/jobs_test.exe tests/jobs_test.c src/jobs.c -lkernel32
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -std=c11 -O2 -Wall -Wextra -Werror -Wstrict-prototypes -static -static-libgcc -o build/shader_checker.exe tests/shader_checker.c -ld3dcompiler
 mkdir -p build/shader
@@ -10,9 +10,21 @@ build/shader_checker.exe "shaders/solid.hlsl" solid_vs_main vs_5_0 "build/shader
 [shader_checker] compiled solid_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\solid_vs.cso; flags=0x00008800; bytes=1076
 build/shader_checker.exe "shaders/solid.hlsl" solid_ps_main ps_5_0 "build/shader/solid_ps.cso"
 [shader_checker] compiled solid_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\solid_ps.cso; flags=0x00008800; bytes=1336
+build/shader_checker.exe "shaders/hosiery.hlsl" hosiery_vs_main vs_5_0 "build/shader/hosiery_vs.cso"
+[shader_checker] compiled hosiery_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\hosiery_vs.cso; flags=0x00008800; bytes=2808
+build/shader_checker.exe "shaders/hosiery.hlsl" hosiery_ps_main ps_5_0 "build/shader/hosiery_ps.cso"
+[shader_checker] compiled hosiery_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\hosiery_ps.cso; flags=0x00008800; bytes=18596
+build/shader_checker.exe "shaders/hosiery_shadow.hlsl" hosiery_shadow_vs_main vs_5_0 "build/shader/hosiery_shadow_vs.cso"
+[shader_checker] compiled hosiery_shadow_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\hosiery_shadow_vs.cso; flags=0x00008800; bytes=932
+build/shader_checker.exe "shaders/hosiery_shadow.hlsl" hosiery_shadow_ps_main ps_5_0 "build/shader/hosiery_shadow_ps.cso"
+[shader_checker] compiled hosiery_shadow_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\hosiery_shadow_ps.cso; flags=0x00008800; bytes=676
+build/shader_checker.exe "shaders/skin.hlsl" skin_vs_main vs_5_0 "build/shader/skin_vs.cso"
+[shader_checker] compiled skin_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\skin_vs.cso; flags=0x00008800; bytes=1288
+build/shader_checker.exe "shaders/skin.hlsl" skin_ps_main ps_5_0 "build/shader/skin_ps.cso"
+[shader_checker] compiled skin_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\skin_ps.cso; flags=0x00008800; bytes=22748
 ./build/math_test.exe
 skirt/triangle-clearance rows=30..36 samples=35719 hits=35719 misses=0 candidate_triangles=51640759 min_clearance=0.00567703593 row=33 column=235 skirt_triangle=38486 sample=triangle_interior:0 point=(0.3643439,3.868375,-0.5140865) underlay=stocking_right triangle=33025 max_penetration=0 max_hull_underestimate=0 row=18446744073709551615 column=18446744073709551615 skirt_triangle=18446744073709551615 sample=vertex:0 point=(0,0,0) underlay=none triangle=18446744073709551615
-math/profile/geometry/skirt tests passed: 3239448 assertions
+math/profile/geometry/skirt tests passed: 3258510 assertions
 ./build/jobs_test.exe
 jobs tests passed: 1 ranges in parallel, serial fallback and failure barrier verified
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
@@ -27,14 +39,18 @@ gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACRO
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/profile.d -c src/profile.c -o build/profile.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/skirt.d -c src/skirt.c -o build/skirt.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/scene.d -c src/scene.c -o build/scene.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/body_pose.d -c src/body_pose.c -o build/body_pose.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/jobs.d -c src/jobs.c -o build/jobs.o
-gcc -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va -o build/silk_native.exe build/debug.o build/main.o build/win32_app.o build/camera.o build/renderer.o build/renderer_pick.o build/stocking.o build/math.o build/geometry.o build/profile.o build/skirt.o build/scene.o build/jobs.o -ld3d11 -ldxgi -luuid -luser32 -lgdi32 -lkernel32 -lm
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O0 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/resources.d -c src/resources.c -o build/resources.o
+gcc -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va -o build/silk_native.exe build/debug.o build/main.o build/win32_app.o build/camera.o build/renderer.o build/renderer_pick.o build/stocking.o build/math.o build/geometry.o build/profile.o build/skirt.o build/scene.o build/body_pose.o build/jobs.o build/resources.o -ld3d11 -ldxgi -luuid -luser32 -lgdi32 -lkernel32 -lole32 -lwindowscodecs -lm
 mkdir -p build/shader build/textures build/tests
+cp textures/skin_photo.png textures/skin_grain.png textures/skin_dermis.jpg build/textures/
 touch build/runtime_dirs
 rm -rf dist
 mkdir -p dist/shader dist/textures dist/tests
 cp build/silk_native.exe dist/silk_native.exe
-cp build/shader/solid_vs.cso build/shader/solid_ps.cso dist/shader/
+cp build/shader/solid_vs.cso build/shader/solid_ps.cso build/shader/hosiery_vs.cso build/shader/hosiery_ps.cso build/shader/hosiery_shadow_vs.cso build/shader/hosiery_shadow_ps.cso build/shader/skin_vs.cso build/shader/skin_ps.cso dist/shader/
+cp textures/skin_photo.png textures/skin_grain.png textures/skin_dermis.jpg dist/textures/
 PE imports for build-time shader checker:
         DLL Name: D3DCOMPILER_47.dll
         DLL Name: KERNEL32.dll
@@ -61,6 +77,7 @@ PE imports for build/silk_native.exe:
         DLL Name: api-ms-win-crt-stdio-l1-1-0.dll
         DLL Name: api-ms-win-crt-string-l1-1-0.dll
         DLL Name: api-ms-win-crt-utility-l1-1-0.dll
+        DLL Name: ole32.dll
         DLL Name: USER32.dll
 No MSYS2/MinGW runtime DLL imports detected.
 Application has no D3DCompiler runtime dependency.
@@ -70,7 +87,7 @@ David@DESKTOP-AOHQ633 UCRT64 /e/coding/D3D/silk
 $ ./scripts/build.sh release
 rm -rf build dist
 mkdir -p build
-gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -Isrc -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/renderer_pick.c src/stocking.c src/camera.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c src/jobs.c -lkernel32 -lm
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -Isrc -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -o build/math_test.exe tests/math_test.c src/renderer_pick.c src/stocking.c src/camera.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c src/body_pose.c src/jobs.c -lkernel32 -lm
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -Isrc -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -o build/jobs_test.exe tests/jobs_test.c src/jobs.c -lkernel32
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -static -static-libgcc -o build/shader_checker.exe tests/shader_checker.c -ld3dcompiler
 mkdir -p build/shader
@@ -78,9 +95,21 @@ build/shader_checker.exe "shaders/solid.hlsl" solid_vs_main vs_5_0 "build/shader
 [shader_checker] compiled solid_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\solid_vs.cso; flags=0x00008800; bytes=1076
 build/shader_checker.exe "shaders/solid.hlsl" solid_ps_main ps_5_0 "build/shader/solid_ps.cso"
 [shader_checker] compiled solid_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\solid_ps.cso; flags=0x00008800; bytes=1336
+build/shader_checker.exe "shaders/hosiery.hlsl" hosiery_vs_main vs_5_0 "build/shader/hosiery_vs.cso"
+[shader_checker] compiled hosiery_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\hosiery_vs.cso; flags=0x00008800; bytes=2808
+build/shader_checker.exe "shaders/hosiery.hlsl" hosiery_ps_main ps_5_0 "build/shader/hosiery_ps.cso"
+[shader_checker] compiled hosiery_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\hosiery_ps.cso; flags=0x00008800; bytes=18596
+build/shader_checker.exe "shaders/hosiery_shadow.hlsl" hosiery_shadow_vs_main vs_5_0 "build/shader/hosiery_shadow_vs.cso"
+[shader_checker] compiled hosiery_shadow_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\hosiery_shadow_vs.cso; flags=0x00008800; bytes=932
+build/shader_checker.exe "shaders/hosiery_shadow.hlsl" hosiery_shadow_ps_main ps_5_0 "build/shader/hosiery_shadow_ps.cso"
+[shader_checker] compiled hosiery_shadow_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\hosiery_shadow_ps.cso; flags=0x00008800; bytes=676
+build/shader_checker.exe "shaders/skin.hlsl" skin_vs_main vs_5_0 "build/shader/skin_vs.cso"
+[shader_checker] compiled skin_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\skin_vs.cso; flags=0x00008800; bytes=1288
+build/shader_checker.exe "shaders/skin.hlsl" skin_ps_main ps_5_0 "build/shader/skin_ps.cso"
+[shader_checker] compiled skin_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\skin_ps.cso; flags=0x00008800; bytes=22748
 ./build/math_test.exe
 skirt/triangle-clearance rows=30..36 samples=35719 hits=35719 misses=0 candidate_triangles=51640759 min_clearance=0.00567703593 row=33 column=235 skirt_triangle=38486 sample=triangle_interior:0 point=(0.3643439,3.868375,-0.5140865) underlay=stocking_right triangle=33025 max_penetration=0 max_hull_underestimate=0 row=18446744073709551615 column=18446744073709551615 skirt_triangle=18446744073709551615 sample=vertex:0 point=(0,0,0) underlay=none triangle=18446744073709551615
-math/profile/geometry/skirt tests passed: 3239448 assertions
+math/profile/geometry/skirt tests passed: 3258510 assertions
 ./build/jobs_test.exe
 jobs tests passed: 1 ranges in parallel, serial fallback and failure barrier verified
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
@@ -95,14 +124,18 @@ gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACRO
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/profile.d -c src/profile.c -o build/profile.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/skirt.d -c src/skirt.c -o build/skirt.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/scene.d -c src/scene.c -o build/scene.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/body_pose.d -c src/body_pose.c -o build/body_pose.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/jobs.d -c src/jobs.c -o build/jobs.o
-gcc -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va -o build/silk_native.exe build/debug.o build/main.o build/win32_app.o build/camera.o build/renderer.o build/renderer_pick.o build/stocking.o build/math.o build/geometry.o build/profile.o build/skirt.o build/scene.o build/jobs.o -ld3d11 -ldxgi -luuid -luser32 -lgdi32 -lkernel32 -lm
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/resources.d -c src/resources.c -o build/resources.o
+gcc -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va -o build/silk_native.exe build/debug.o build/main.o build/win32_app.o build/camera.o build/renderer.o build/renderer_pick.o build/stocking.o build/math.o build/geometry.o build/profile.o build/skirt.o build/scene.o build/body_pose.o build/jobs.o build/resources.o -ld3d11 -ldxgi -luuid -luser32 -lgdi32 -lkernel32 -lole32 -lwindowscodecs -lm
 mkdir -p build/shader build/textures build/tests
+cp textures/skin_photo.png textures/skin_grain.png textures/skin_dermis.jpg build/textures/
 touch build/runtime_dirs
 rm -rf dist
 mkdir -p dist/shader dist/textures dist/tests
 cp build/silk_native.exe dist/silk_native.exe
-cp build/shader/solid_vs.cso build/shader/solid_ps.cso dist/shader/
+cp build/shader/solid_vs.cso build/shader/solid_ps.cso build/shader/hosiery_vs.cso build/shader/hosiery_ps.cso build/shader/hosiery_shadow_vs.cso build/shader/hosiery_shadow_ps.cso build/shader/skin_vs.cso build/shader/skin_ps.cso dist/shader/
+cp textures/skin_photo.png textures/skin_grain.png textures/skin_dermis.jpg dist/textures/
 PE imports for build-time shader checker:
         DLL Name: D3DCOMPILER_47.dll
         DLL Name: KERNEL32.dll
@@ -129,6 +162,7 @@ PE imports for build/silk_native.exe:
         DLL Name: api-ms-win-crt-stdio-l1-1-0.dll
         DLL Name: api-ms-win-crt-string-l1-1-0.dll
         DLL Name: api-ms-win-crt-utility-l1-1-0.dll
+        DLL Name: ole32.dll
         DLL Name: USER32.dll
 No MSYS2/MinGW runtime DLL imports detected.
 Application has no D3DCompiler runtime dependency.
