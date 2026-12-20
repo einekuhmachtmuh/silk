@@ -738,7 +738,7 @@ Next functional integration remains source-derived `body.rotation.z`／`body.pos
 - `src/body_pose.c::silk_body_pose_evaluate_body_transform` now owns this pure mapping. `src/main.c::silk_main_update_body_transform` reads the current reflex balance and swing offset, calls the helper with display elapsed time, then commits a local candidate. The main-loop call site and fixed-step／render order are unchanged.
 - `tests/math_test.c::silk_test_body_transform_animation` adds 450 variable-display-dt samples with independent expected rotation／translation, both clamp limits and failure-atomicity checks for invalid inputs. The test follows the HTML default breathing path; Native has no reduced-motion preference input yet.
 - Recursive impact review covers the body_pose public header and implementation, sole main caller, test registration and existing Makefile source/header lists. `SilkBodyTransform` layout, app ownership, renderer／picker／drag／yarn-shadow consumers, constant-buffer ABI, D3D resource lifetime, solver order, HLSL／CSO and build policy are unchanged.
-- The current manual logs predate this helper／fixture. They already cover the body-swing 450-step fixture (Debug 3,263,968 assertions PASS), but do not cover the new display-frame transform regression. No new Debug／Release build or UCRT64 execution is claimed.
+- At the time this source slice was introduced, the then-current logs predated both the body-transform helper and fixture. A subsequent manual log update records 3,265,333 Debug assertions and covers the 450-sample transform fixture; the later camera pointer-delta source／test slice in §41 is still newer than those logs and remains unverified.
 
 ## 41. 2026-12-20 Win32 orbit pixel-delta mapping regression
 
