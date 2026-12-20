@@ -117,6 +117,51 @@ int silk_renderer_build_pointer_ray(
 }
 
 
+static int silk_renderer_pick_transform_ray_to_local(
+	const SilkBodyTransform *body_transform,
+	const SilkRendererRay *world_ray,
+	SilkRendererRay *local_ray)
+{
+	const double angle;
+	double cosine;
+	double sine;
+	double offset_x;
+	SilkRendererRay candidate;
+
+	if (body_transform == NULL || world_ray == NULL || local_ray == NULL ||
+		!isfinite((double)body_transform->rotation_z_radians) ||
+		!isfinite((double)body_transform->translation_x))
+		return 0;
+
+	angle = (double)body_transform->rotation_z_radians;
+	cosine = cos(angle);
+	sine = sin(angle);
+	if (!isfinite(cosine) || !isfinite(sine))
+		return 0;
+
+	offset_x = world_ray->origin[0] - (double)body_transform->translation_x;
+	candidate.origin[0] = cosine * offset_x + sine * world_ray->origin[1];
+	candidate.origin[1] = -sine * offset_x + cosine * world_ray->origin[1];
+	candidate.origin[2] = world_ray->origin[2];
+	candidate.direction[0] =
+		cosine * world_ray->direction[0] + sine * world_ray->direction[1];
+	candidate.direction[1] =
+		-sine * world_ray->direction[0] + cosine * world_ray->direction[1];
+	candidate.direction[2] = world_ray->direction[2];
+
+	if (!isfinite(candidate.origin[0]) ||
+		!isfinite(candidate.origin[1]) ||
+		!isfinite(candidate.origin[2]) ||
+		!isfinite(candidate.direction[0]) ||
+		!isfinite(candidate.direction[1]) ||
+		!isfinite(candidate.direction[2]))
+		return 0;
+
+	*local_ray = candidate;
+	return 1;
+}
+
+
 int silk_renderer_intersect_ray_plane(
 	const SilkRendererRay *ray,
 	SilkVec3 plane_point_world,
@@ -481,12 +526,14 @@ static int silk_renderer_pick_stocking_mesh(
 int silk_renderer_pick_surface(
 	const SilkSceneGeometry *scene,
 	const SilkCamera *camera,
+	const SilkBodyTransform *body_transform,
 	float pointer_x_pixels,
 	float pointer_y_pixels,
 	float viewport_width_pixels,
 	float viewport_height_pixels,
 	SilkRendererPick *result)
 {
+	SilkRendererRay world_ray;
 	SilkRendererRay ray;
 	SilkRendererPick candidate = {0};
 	const SilkGeometryMesh *skirt_outer;
@@ -510,7 +557,8 @@ int silk_renderer_pick_surface(
 			pointer_y_pixels,
 			viewport_width_pixels,
 			viewport_height_pixels,
-			&ray))
+			&world_ray) ||
+		!silk_renderer_pick_transform_ray_to_local(body_transform, &world_ray, &ray))
 		return 0;
 
 	candidate.disposition = SILK_RENDERER_PICK_DISPOSITION_NONE;
