@@ -3,7 +3,7 @@ OBJDUMP := objdump
 TARGET := silk_native.exe
 BUILD_DIR := build
 DIST_DIR := dist
-SOURCES := src/debug.c src/main.c src/win32_app.c src/camera.c src/renderer.c src/renderer_pick.c src/stocking.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c src/body_pose.c src/jobs.c
+SOURCES := src/debug.c src/main.c src/win32_app.c src/camera.c src/renderer.c src/renderer_pick.c src/stocking.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c src/body_pose.c src/jobs.c src/resources.c
 OBJECTS := $(patsubst src/%.c,$(BUILD_DIR)/%.o,$(SOURCES))
 DEPFILES := $(OBJECTS:.o=.d)
 HEADERS := $(wildcard src/*.h)
@@ -12,6 +12,7 @@ JOBS_TEST_TARGET := $(BUILD_DIR)/jobs_test.exe
 TEST_SOURCES := tests/math_test.c src/renderer_pick.c src/stocking.c src/camera.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c src/body_pose.c src/jobs.c
 TEST_HEADERS := src/renderer_pick.h src/stocking.h src/camera.h src/geometry.h src/silk_math.h src/silk_types.h src/profile.h src/skirt.h src/scene.h src/body_pose.h src/jobs.h
 SHADER_SOURCE := shaders/solid.hlsl
+SKIN_SOURCE := shaders/skin.hlsl
 HOSE_SOURCE := shaders/hosiery.hlsl
 HOSE_SHADOW_SOURCE := shaders/hosiery_shadow.hlsl
 TEXTURE_ASSETS := textures/skin_photo.png textures/skin_grain.png textures/skin_dermis.jpg
@@ -19,7 +20,8 @@ SHADER_CHECKER := $(BUILD_DIR)/shader_checker.exe
 SHADER_CHECKER_LIBS := -ld3dcompiler
 SHADER_OUTPUTS := $(BUILD_DIR)/shader/solid_vs.cso $(BUILD_DIR)/shader/solid_ps.cso \
 	$(BUILD_DIR)/shader/hosiery_vs.cso $(BUILD_DIR)/shader/hosiery_ps.cso \
-	$(BUILD_DIR)/shader/hosiery_shadow_vs.cso $(BUILD_DIR)/shader/hosiery_shadow_ps.cso
+	$(BUILD_DIR)/shader/hosiery_shadow_vs.cso $(BUILD_DIR)/shader/hosiery_shadow_ps.cso \\
+	$(BUILD_DIR)/shader/skin_vs.cso $(BUILD_DIR)/shader/skin_ps.cso
 OPT_LEVEL ?= -O3
 TEST_OPT_LEVEL ?= $(OPT_LEVEL)
 TEST_CFLAGS := -std=c11 $(TEST_OPT_LEVEL) -Wall -Wextra -Werror -Wstrict-prototypes
@@ -27,7 +29,7 @@ TEST_CFLAGS := -std=c11 $(TEST_OPT_LEVEL) -Wall -Wextra -Werror -Wstrict-prototy
 CPPFLAGS := -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS
 CFLAGS := -std=c11 $(OPT_LEVEL) -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections
 LDFLAGS := -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va
-LDLIBS := -ld3d11 -ldxgi -luuid -luser32 -lgdi32 -lkernel32 -lm
+LDLIBS := -ld3d11 -ldxgi -luuid -luser32 -lgdi32 -lkernel32 -lole32 -lwindowscodecs -lm
 
 ifeq ($(DEBUG),1)
 DEBUG_CPPFLAGS := -DSILK_DEBUG=1
@@ -70,6 +72,12 @@ $(BUILD_DIR)/shader/hosiery_shadow_vs.cso: $(HOSE_SHADOW_SOURCE) $(SHADER_CHECKE
 
 $(BUILD_DIR)/shader/hosiery_shadow_ps.cso: $(HOSE_SHADOW_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
 	$(SHADER_CHECKER) "$<" hosiery_shadow_ps_main ps_5_0 "$@"
+
+$(BUILD_DIR)/shader/skin_vs.cso: $(SKIN_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
+	$(SHADER_CHECKER) "$<" skin_vs_main vs_5_0 "$@"
+
+$(BUILD_DIR)/shader/skin_ps.cso: $(SKIN_SOURCE) $(SHADER_CHECKER) | $(BUILD_DIR)/shader
+	$(SHADER_CHECKER) "$<" skin_ps_main ps_5_0 "$@"
 
 $(BUILD_DIR)/%.o: src/%.c $(HEADERS) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(DEBUG_CPPFLAGS) $(CFLAGS) $(DEBUG_CFLAGS) -MMD -MP -MF $(BUILD_DIR)/$*.d -c $< -o $@
