@@ -861,9 +861,10 @@ int silk_stocking_build_rise_patch_from_captured_hit(
  * renderer currently has an identity body transform; callers pass the
  * active body orientation when updating the target.
  */
-int silk_stocking_begin_drag(
+int silk_stocking_begin_drag_with_transform(
 	const SilkRendererPick *pick,
 	SilkVec3 camera_forward,
+	const SilkBodyTransform *body_transform,
 	SilkStockingDrag *result)
 {
 	SilkStockingDrag temporary = {0};
@@ -876,7 +877,9 @@ int silk_stocking_begin_drag(
 			pick->surface != SILK_RENDERER_PICK_SURFACE_STOCKING_RIGHT) ||
 		!silk_stocking_is_finite_vec3(pick->position) ||
 		!silk_stocking_is_finite_vec3(camera_forward) ||
-		!silk_math_normalize_vec3(camera_forward, &plane_normal))
+		!silk_math_normalize_vec3(camera_forward, &plane_normal) ||
+		!silk_math_body_transform_point_to_world(
+			body_transform, pick->position, &temporary.world_anchor))
 		return 0;
 
 	normal_length_squared =
@@ -886,7 +889,6 @@ int silk_stocking_begin_drag(
 	if (!isfinite(normal_length_squared) || normal_length_squared <= 1.0e-20)
 		return 0;
 
-	temporary.world_anchor = pick->position;
 	temporary.plane_normal_world = plane_normal;
 	temporary.initialized = 1;
 	temporary.held = 1;
@@ -894,58 +896,15 @@ int silk_stocking_begin_drag(
 	return 1;
 }
 
-static int silk_stocking_rotate_vector_by_inverse_quaternion(
-	SilkQuaternion orientation,
-	SilkVec3 value,
-	SilkVec3 *result)
+
+int silk_stocking_begin_drag(
+	const SilkRendererPick *pick,
+	SilkVec3 camera_forward,
+	SilkStockingDrag *result)
 {
-	double length_squared;
-	double inverse_length;
-	double qx;
-	double qy;
-	double qz;
-	double qw;
-	double tx;
-	double ty;
-	double tz;
-	double x;
-	double y;
-	double z;
-
-	if (result == NULL ||
-		!isfinite(orientation.x) || !isfinite(orientation.y) ||
-		!isfinite(orientation.z) || !isfinite(orientation.w) ||
-		!silk_stocking_is_finite_vec3(value))
-		return 0;
-
-	length_squared =
-		(double)orientation.x * (double)orientation.x +
-		(double)orientation.y * (double)orientation.y +
-		(double)orientation.z * (double)orientation.z +
-		(double)orientation.w * (double)orientation.w;
-	if (!isfinite(length_squared) || length_squared <= 1.0e-24)
-		return 0;
-
-	inverse_length = 1.0 / sqrt(length_squared);
-	qx = -(double)orientation.x * inverse_length;
-	qy = -(double)orientation.y * inverse_length;
-	qz = -(double)orientation.z * inverse_length;
-	qw = (double)orientation.w * inverse_length;
-
-	/* q is the normalized conjugate; rotate with v + 2w(q.xyz x v) + q.xyz x 2(q.xyz x v). */
-	tx = 2.0 * (qy * (double)value.z - qz * (double)value.y);
-	ty = 2.0 * (qz * (double)value.x - qx * (double)value.z);
-	tz = 2.0 * (qx * (double)value.y - qy * (double)value.x);
-	x = (double)value.x + qw * tx + qy * tz - qz * ty;
-	y = (double)value.y + qw * ty + qz * tx - qx * tz;
-	z = (double)value.z + qw * tz + qx * ty - qy * tx;
-
-	if (!isfinite(x) || !isfinite(y) || !isfinite(z) ||
-		fabs(x) > FLT_MAX || fabs(y) > FLT_MAX || fabs(z) > FLT_MAX)
-		return 0;
-
-	*result = (SilkVec3){(float)x, (float)y, (float)z};
-	return 1;
+	const SilkBodyTransform identity = {0.0f, 0.0f};
+	return silk_stocking_begin_drag_with_transform(
+		pick, camera_forward, &identity, result);
 }
 
 int silk_stocking_update_drag_target(
@@ -954,7 +913,7 @@ int silk_stocking_update_drag_target(
 	float pointer_y_pixels,
 	float viewport_width_pixels,
 	float viewport_height_pixels,
-	SilkQuaternion body_orientation,
+	const SilkBodyTransform *body_transform,
 	SilkStockingDrag *drag)
 {
 	const double drag_limit = 0.29 + 0.56 * 0.65 + 120.0 * 0.0022;
@@ -1021,8 +980,8 @@ int silk_stocking_update_drag_target(
 	if (!silk_stocking_is_finite_vec3(raw_delta) ||
 		!silk_stocking_is_finite_vec3(bounded_delta) ||
 		!silk_stocking_is_finite_vec3(target_world) ||
-		!silk_stocking_rotate_vector_by_inverse_quaternion(
-			body_orientation, target_world, &target_body_local))
+		!silk_math_body_transform_vector_to_local(
+			body_transform, target_world, &target_body_local))
 		return 0;
 
 	temporary = *drag;
