@@ -45,24 +45,24 @@ int main(void)
 			return 1;
 		}
 		if (green < minimum_green)
-			minimum_height = height;
+			minimum_green = green;
 		if (green > maximum_green)
-			maximum_height = height;
+			maximum_green = green;
 		if (first[offset + 2u] != 0u)
 			++raised_pixels;
-		if (first[offset] != 0u || first[offset + 1u] != 0u)
+		if (first[offset] != 0u || green != 0u)
 			++coloured_pixels;
 	}
 
-	if (raised_pixels < 100u || coloured_pixels !=
-		(size_t)SILK_WOOL_TEXTURE_SIZE * SILK_WOOL_TEXTURE_SIZE ||
-		minimum_height < 70u || maximum_height > 120u)
+	if (raised_pixels < 100u ||
+		coloured_pixels != (size_t)SILK_WOOL_TEXTURE_SIZE * SILK_WOOL_TEXTURE_SIZE ||
+		minimum_green < 70u || maximum_green < 120u)
 	{
 		fprintf(stderr,
 			"wool texture channels are outside the expected ranges "
 			"(raised=%zu, coloured=%zu, green=[%u,%u])\n",
 			raised_pixels, coloured_pixels,
-			(unsigned int)minimum_height, (unsigned int)maximum_height);
+			(unsigned int)minimum_green, (unsigned int)maximum_green);
 		free(second);
 		free(first);
 		return 1;
@@ -71,7 +71,7 @@ int main(void)
 	printf(
 		"wool_test: deterministic 512x512 RGBA8 tile, %zu raised-fibre pixels, "
 		"green-channel range [%u,%u]\n",
-		raised_pixels, (unsigned int)minimum_height, (unsigned int)maximum_height);
+		raised_pixels, (unsigned int)minimum_green, (unsigned int)maximum_green);
 
 	free(second);
 	free(first);
