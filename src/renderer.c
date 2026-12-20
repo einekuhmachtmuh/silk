@@ -1364,6 +1364,33 @@ static int silk_renderer_build_yarn_shadow_matrices(float light_mvp[16], float l
 	return 1;
 }
 
+static int silk_renderer_set_body_transform(
+	SilkRenderer *renderer,
+	const SilkBodyTransform *body_transform)
+{
+	if (renderer == NULL || body_transform == NULL ||
+		!isfinite((double)body_transform->rotation_z_radians) ||
+		!isfinite((double)body_transform->translation_x))
+		return 0;
+
+	if (!renderer->body_transform_initialized ||
+		renderer->body_transform.rotation_z_radians != body_transform->rotation_z_radians ||
+		renderer->body_transform.translation_x != body_transform->translation_x)
+	{
+		renderer->body_transform = *body_transform;
+		renderer->body_transform_initialized = 1;
+		if (renderer->body_transform_version == UINT_MAX)
+			renderer->body_transform_version = 1u;
+		else
+			++renderer->body_transform_version;
+		if (renderer->body_transform_version == 0u)
+			renderer->body_transform_version = 1u;
+	}
+
+	return renderer->body_transform_version != 0u;
+}
+
+
 static int silk_renderer_create_yarn_shadow_resources(SilkRenderer *renderer)
 {
 	void *vertex_shader_data = NULL;
@@ -1571,6 +1598,8 @@ static int silk_renderer_update_yarn_shadow(SilkRenderer *renderer)
 	D3D11_VIEWPORT viewport;
 	SilkRendererHosieryShadowConstants constants;
 	D3D11_MAPPED_SUBRESOURCE mapped;
+	float base_light_mvp[16];
+	float base_light_matrix[16];
 	float light_mvp[16];
 	float light_matrix[16];
 	UINT side_index;
@@ -1589,14 +1618,21 @@ static int silk_renderer_update_yarn_shadow(SilkRenderer *renderer)
 		renderer->hosiery_shadow_pixel_shader == NULL || renderer->hosiery_shadow_input_layout == NULL ||
 		renderer->hosiery_shadow_constants == NULL || renderer->hosiery_shadow_rasterizer_state == NULL ||
 		renderer->hosiery_shadow_depth_state == NULL || renderer->solid_blend_state == NULL ||
-		renderer->stocking_geometry_version == 0u)
+		renderer->stocking_geometry_version == 0u ||
+		renderer->body_transform_initialized != 1 ||
+		renderer->body_transform_version == 0u)
 	{
 		silk_debug_report_failure("silk_renderer_update_yarn_shadow state", E_FAIL, ERROR_SUCCESS);
 		return 0;
 	}
-	if (renderer->yarn_shadow_version == renderer->stocking_geometry_version)
+	if (renderer->yarn_shadow_version == renderer->stocking_geometry_version &&
+		renderer->yarn_shadow_body_transform_version == renderer->body_transform_version)
 		return 1;
-	if (!silk_renderer_build_yarn_shadow_matrices(light_mvp, light_matrix))
+	if (!silk_renderer_build_yarn_shadow_matrices(base_light_mvp, base_light_matrix) ||
+		!silk_math_body_transform_compose_mvp(
+			&renderer->body_transform, base_light_mvp, light_mvp) ||
+		!silk_math_body_transform_compose_mvp(
+			&renderer->body_transform, base_light_matrix, light_matrix))
 	{
 		silk_debug_report_failure("Build hosiery yarn-shadow light matrices", E_FAIL, ERROR_SUCCESS);
 		return 0;
@@ -1675,6 +1711,7 @@ cleanup:
 	{
 		memcpy(renderer->yarn_shadow_light_matrix, light_matrix, sizeof(renderer->yarn_shadow_light_matrix));
 		renderer->yarn_shadow_version = renderer->stocking_geometry_version;
+		renderer->yarn_shadow_body_transform_version = renderer->body_transform_version;
 	}
 	return success;
 }
@@ -2288,7 +2325,8 @@ static int silk_renderer_draw_skin_mesh(
 	const SilkCamera *camera,
 	const SilkRendererDebugMesh *mesh,
 	UINT leg_index,
-	const float mvp[16])
+	const float mvp[16],
+	const float body_rotation[16])
 {
 	const UINT strides[2] = {
 		(UINT)sizeof(SilkRendererDebugVertex),
@@ -2304,7 +2342,7 @@ static int silk_renderer_draw_skin_mesh(
 	SilkRendererSkinConstants constants;
 	HRESULT hresult;
 
-	if (renderer == NULL || camera == NULL || mesh == NULL || mvp == NULL ||
+	if (renderer == NULL || camera == NULL || mesh == NULL || mvp == NULL || body_rotation == NULL ||
 		leg_index >= SILK_RENDERER_HOSIERY_SHADOW_LEG_COUNT ||
 		renderer->skin_vertex_shader == NULL || renderer->skin_pixel_shader == NULL ||
 		renderer->skin_input_layout == NULL || renderer->skin_constants == NULL ||
@@ -2324,6 +2362,7 @@ static int silk_renderer_draw_skin_mesh(
 
 	ZeroMemory(&constants, sizeof(constants));
 	memcpy(constants.mvp, mvp, sizeof(constants.mvp));
+	memcpy(constants.body_rotation, body_rotation, sizeof(constants.body_rotation));
 	memcpy(
 		constants.yarn_light_matrix,
 		renderer->yarn_shadow_light_matrix,
@@ -2419,6 +2458,7 @@ static int silk_renderer_draw_skin_mesh(
 int silk_renderer_draw_frame(
 	SilkRenderer *renderer,
 	const SilkCamera *camera,
+	const SilkBodyTransform *body_transform,
 	double elapsed_display_seconds)
 {
 	const FLOAT clear_color[4] = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -2430,12 +2470,14 @@ int silk_renderer_draw_frame(
 	};
 	const UINT hosiery_offsets[2] = {0u, 0u};
 	D3D11_VIEWPORT viewport;
+	float view_projection[16];
+	float body_rotation[16];
 	SilkRendererDebugConstants constants;
 	SilkRendererHosieryConstants hosiery_constants;
 	UINT mesh_index;
 	HRESULT hresult;
 
-	if (renderer == NULL || camera == NULL || !isfinite(elapsed_display_seconds) ||
+	if (renderer == NULL || camera == NULL || body_transform == NULL || !isfinite(elapsed_display_seconds) ||
 		elapsed_display_seconds < 0.0 || !renderer->initialized ||
 		renderer->render_target_view == NULL || renderer->depth_stencil_view == NULL ||
 		renderer->solid_blend_state == NULL || renderer->solid_vertex_shader == NULL ||
@@ -2457,6 +2499,12 @@ int silk_renderer_draw_frame(
 		return 0;
 	}
 
+	if (!silk_renderer_set_body_transform(renderer, body_transform) ||
+		!silk_math_body_transform_build_matrix(body_transform, body_rotation))
+	{
+		silk_debug_report_failure("Validate body transform before rendering", E_INVALIDARG, ERROR_SUCCESS);
+		return 0;
+	}
 	if (!silk_renderer_update_yarn_shadow(renderer))
 		return 0;
 	ZeroMemory(&viewport, sizeof(viewport));
@@ -2467,14 +2515,44 @@ int silk_renderer_draw_frame(
 	if (!silk_camera_build_orthographic_mvp(
 			camera, (float)renderer->width / (float)renderer->height,
 			SILK_CAMERA_RENDER_NEAR_PLANE, SILK_CAMERA_RENDER_FAR_PLANE,
-			constants.mvp))
+			view_projection) ||
+		!silk_math_body_transform_compose_mvp(body_transform, view_projection, constants.mvp))
 	{
-		silk_debug_report_failure("Build orthographic camera MVP", E_INVALIDARG, ERROR_SUCCESS);
+		silk_debug_report_failure("Build body-composed orthographic camera MVP", E_INVALIDARG, ERROR_SUCCESS);
 		return 0;
 	}
+	memcpy(constants.body_rotation, body_rotation, sizeof(constants.body_rotation));
 	ZeroMemory(&hosiery_constants, sizeof(hosiery_constants));
 	memcpy(hosiery_constants.mvp, constants.mvp, sizeof(hosiery_constants.mvp));
-	hosiery_constants.view_direction[0] = -camera->forward.x;
+	{
+		SilkVec3 local_direction;
+		if (!silk_math_body_transform_vector_to_local(
+				body_transform,
+				(SilkVec3){-camera->forward.x, -camera->forward.y, -camera->forward.z},
+				&local_direction))
+			return 0;
+		hosiery_constants.view_direction[0] = local_direction.x;
+		hosiery_constants.view_direction[1] = local_direction.y;
+		hosiery_constants.view_direction[2] = local_direction.z;
+	}
+	{
+		SilkVec3 local_direction;
+		if (!silk_math_body_transform_vector_to_local(
+				body_transform, (SilkVec3){-0.72f, 0.64f, 0.91f}, &local_direction))
+			return 0;
+		hosiery_constants.key_light_direction[0] = local_direction.x;
+		hosiery_constants.key_light_direction[1] = local_direction.y;
+		hosiery_constants.key_light_direction[2] = local_direction.z;
+	}
+	{
+		SilkVec3 local_direction;
+		if (!silk_math_body_transform_vector_to_local(
+				body_transform, (SilkVec3){0.81f, 0.34f, -0.91f}, &local_direction))
+			return 0;
+		hosiery_constants.edge_light_direction[0] = local_direction.x;
+		hosiery_constants.edge_light_direction[1] = local_direction.y;
+		hosiery_constants.edge_light_direction[2] = local_direction.z;
+	}
 	hosiery_constants.view_direction[1] = -camera->forward.y;
 	hosiery_constants.view_direction[2] = -camera->forward.z;
 	hosiery_constants.view_direction[3] = 0.0f;
@@ -2527,7 +2605,8 @@ int silk_renderer_draw_frame(
 		if (mesh_index == 2u || mesh_index == 3u)
 		{
 			if (!silk_renderer_draw_skin_mesh(
-					renderer, camera, mesh, mesh_index - 2u, constants.mvp))
+					renderer, camera, mesh, mesh_index - 2u,
+					constants.mvp, body_rotation))
 				return 0;
 			continue;
 		}
