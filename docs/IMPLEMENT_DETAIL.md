@@ -1651,6 +1651,8 @@ C SilkRendererSkinConstants 與 HLSL SilkSkinConstants 為 160 bytes：mvp[16]�
 
 src/skirt.c 的 silk_skirt_separate_panels 原先使用裸識別字 near 作為欄位參考角。af185881fc04390da76cf84dacacffa6d8a23465 將 #include "debug.h" 加入同一 translation unit；src/debug.h 直接包含 <windows.h>。Windows compatibility headers 在部分 SDK／工具鏈組態中會將 near／far 定義成空 macro，因此 preprocessor 可能在編譯該區域宣告時刪除識別字。此名稱不是現代 C 標準保留字；風險來自 Windows legacy compatibility macro 的 token substitution。
 
+此技術判斷可由以下可公開核對來源交叉確認：Microsoft Q&A〈Why this program with near pointer doesn't work?〉（提問者 Debojit Acharjee；Minxin Yu，Microsoft External Staff，2023-07-31 回覆，展示 minwindef.h 的 near macro）：https://learn.microsoft.com/en-nz/answers/questions/1338523/why-this-program-with-near-pointer-doesnt-work；GitHub issue #1486〈Windows build fails: near/far are empty macros from <windows.h> (compiler.hpp prefetch, deepseek41 prefill.cpp)〉（slavinjo，2026-12-05，記錄 Windows SDK 10.0.26100／MSVC 環境的同類編譯錯誤）：https://github.com/jesdga95/basalt/issues/1486；MinGW issue #2144〈windef.h defines for "far" and "near" should not be set by default〉（David Mathog，2013-12-04，記錄舊版 windef.h 宏污染識別字）：https://sourceforge.net/p/mingw/bugs/2144/。後兩者為其他專案／工具鏈的案例，只用於佐證 Windows header 的相容性風險，不代表 SILK 本身使用相同編譯器版本或 SDK。
+
 本輪將變數改名為 column_reference_angle，所有運算式及執行順序保持不變。src/renderer_pick.h 註解中的自然語言 near/far 仍保留，因它不是 C 識別字。docs/NAMING_CONVENTIONS.md §2.3.1 新增跨平台 SDK／compiler macro 避用規則；不允許以 #undef 或 include 順序作為 workaround。
 
 ### 遞迴影響檢查
