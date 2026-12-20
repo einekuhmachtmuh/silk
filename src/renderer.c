@@ -1180,7 +1180,7 @@ static int silk_renderer_create_torso_skin_pipeline(SilkRenderer *renderer)
 		goto cleanup;
 	}
 
-	SILK_DEBUG_LOG("Created source-derived pelvic yoke/saddle and abdomen skin pipelines with UV/height attributes.\\n");
+	SILK_DEBUG_LOG("Created source-derived pelvic yoke/saddle and abdomen skin pipelines with UV/height attributes.\n");
 	success = 1;
 
 cleanup:
