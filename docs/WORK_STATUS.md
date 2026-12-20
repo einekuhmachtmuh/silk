@@ -614,7 +614,7 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 ## 36. 2026-12-20 latest integrated build／runtime／profiling status
 
 ### Latest branch and logs
-- Current branch HEAD at the time of this report: `4db86e474263f5e25485b8540e4d0bd061434ba3` (`test log`). This commit updates the manually maintained test logs; it does not itself modify C／HLSL source.
+- Test-log snapshot commit: `4db86e474263f5e25485b8540e4d0bd061434ba3` (`test log`); subsequent commits in this report only update documentation. The test-log commit updates the manually maintained test logs and does not itself modify C／HLSL source.
 - `tests/compile.log` records `scripts/build.sh debug` and `scripts/build.sh release`. Both configurations record math/profile/geometry/skirt tests at 3,258,546 assertions; jobs regression passes parallel range／serial fallback／failure-barrier checks; wool_test prints deterministic 512×512 RGBA8 output with 26,165 raised-fibre pixels and green-channel range [72,229].
 - 19 SM5.0 shader entrypoints are compiled under each configuration (38 compilation records total): solid (2), hosiery (2), hosiery shadow (2), skin (2), torso/pelvic/abdomen skin (3), skirt/hem/waistband/pile (6), briefs (2). Both configuration sections include package／PE audit: no MSYS2／MinGW runtime DLL imports in the application, no D3DCompiler runtime dependency in the application, and the build-time shader_checker is not packaged.
 - The log shows the regression targets invoked from the build scripts; it does not show a separate `make test` command. Do not report a separately invoked `make test`.
