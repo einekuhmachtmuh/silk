@@ -26,6 +26,8 @@ SILK native D3D11 專案工作提示（最低限度規格）
 平台、建置與執行
 - 純 C、MinGW UCRT、Direct3D 11.1 FL 11_1；執行檔不得依賴 MSYS2 runtime DLL。
 - 建置唯一入口 scripts/build.sh，支援 debug、release、clean；shader 在 build-time 編譯為 CSO。
+- 測試入口亦由 `scripts/build.sh` 統一：`debug` 自動執行完整 `make test` regression suite；`release` 不建置／執行 math、jobs、wool regression executables，但仍必須經 build-time shader checker 編譯所有 runtime CSO，並完成 package／PE audit。不得再要求 Debug 另外手動執行 `make test`。
+- GCC application optimization：Debug 與 Release 均使用 `-O3`；Debug 保留 `SILK_DEBUG`／`-g3`，其 regression tests 使用 `-O2`。Release 不跑 regression suite；`TEST_OPT_LEVEL=-O3` 僅供必要的 shader checker helper C build。嚴格浮點語意維持不變。
 - **Shader 編譯規則：**由 `tests/shader_checker.c` 建置暫用 C 工具並呼叫 `D3DCompile` 產生 CSO；不得呼叫外部 FXC 或其他 shader compiler。預設 flags 使用 `D3DCOMPILE_OPTIMIZATION_LEVEL3`（可搭配 strictness）；Debug／Release application build 不改變 HLSL optimization level。checker 只留在 `build/`，不得打包，正式 app 不連結 D3DCompiler；build/test 主機須能載入 `d3dcompiler_47.dll`。PE audit 必須確認 checker 有 D3DCompiler import、正式 app 無此 import，且 checker 不進 `dist/`。
 - runtime shader 目錄是執行檔旁的單數 shader/；貼圖目錄是執行檔旁的 textures/。runtime 不讀 HLSL source。
 - 完整 HRESULT / Win32 error / D3D device removed 錯誤訊息、部分初始化 cleanup、可定位的失敗階段。
