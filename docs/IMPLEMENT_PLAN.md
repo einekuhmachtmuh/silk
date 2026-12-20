@@ -380,7 +380,7 @@ flowchart TD
         F8a --> F7["[source integrated; target validation pending] silk_main_update_body_transform + body-composed renderer/picker/drag"]
         F7 --> F9["silk_renderer_update_yarn_shadow：local body-space caster／receiver；geometry version or local-light direction threshold dirty refresh"]
         F9 --> F10["silk_renderer_draw：opaque skin + per-leg yarn PCF receiver → HOSIERY far-to-near alpha pass"]
-        F10 --> F11["UNORM_SRGB RTV output → silk_renderer_present；GPU timestamp/disjoint query ring not yet implemented"]
+        F10 --> F11["UNORM_SRGB RTV output → silk_renderer_present；Debug GPU timestamp/disjoint ring source-integrated；target validation pending"]
     end
     W5 --> F0
     I1 -. "next frame consumes state" .-> F2
@@ -610,6 +610,7 @@ Next functional integration remains source-derived `body.rotation.z`／`body.pos
 
 ### Control-flow correction and impact
 - Source review 發現第一版 profiler hook 插入到 5 個原本無 braces 的單行 failure `if` 時，可能把 `return 0` 變為 unconditional。`54127ea6f2181c1796a18c5c07216fc60207d327` 已把 abort hook 與 return 放回相同條件 block（yarn-shadow update、三個方向向量 transform、skin draw）。這是必要的 control-flow correction，不是功能更改。
+- `3284cde0b156bb571c3e3c5eff51914bb77fc02c`：修正六個 D3D11 query `Begin`／`End` 呼叫的 C interface pointer type；呼叫時把 `ID3D11Query *` 明確轉為 `ID3D11Asynchronous *`，不改變 query owner、建立／釋放或量測範圍。此為 source-level compile fix，仍待目標 UCRT64 Debug／Release build 驗證。
 - 其餘 renderer state validation、CB Map／Unmap、draw ordering、透明 blend/depth state、camera input、body transform、CPU solver／jobs、dynamic VB updates 與 white diagnostic clear 均未改動。沒有新增 HLSL／shader output 或正式 app 對 D3DCompiler 的 dependency。
 
 ### Verification gate
