@@ -1498,9 +1498,9 @@ animate(ms) 的實際順序：
 - [Renderer skirt vertex-buffer update](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.c#L932-L1006)
 - [Post-substep main-loop flush call](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/main.c#L278-L300)
 - [Skirt flush regression source](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/math_test.c#L3319-L3545)
-- [Camera pixel-delta orbit mapping](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/camera.c#L173-L203)
-- [Camera API declaration](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/camera.h#L25-L30)
-- [Win32 orbit caller](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/win32_app.c#L541-L552)
+- [Camera pixel-delta orbit mapping](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/camera.c#L173-L204)
+- [Camera API declaration](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/camera.h#L33-L37)
+- [Win32 orbit caller](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/win32_app.c#L541-L550)
 - [Camera orbit trajectory regression](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/math_test.c#L400-L440)
 
 ### 14.15 本次 native camera／picking／runtime integration 對照
@@ -1662,7 +1662,7 @@ silk_geometry_sample_leg_pose_travel is defined only over the leg curve's closed
 - Held stocking drag 使用 target_body_local；sway input 為 x×0.065、y×0.05，velocity-first spring／damping 為 62／6，velocity 更新後才更新 offset。Held tension 由目前 drag 輸入更新。
 - Released 或無 patch 時 forcing 為零；swing 仍持續 spring／damping settle，tension 依 exp(-9dt) 衰減。原頁的 drape.pinch path 不屬本專案 scope。
 - 此 bullet 記錄 pull-swing 初次落地時的狀態；body rotation／position、rigid transform、renderer／picker／drag 與 body-aware yarn-shadow mapping 已在後續 §14.32 整合。現況以 §14.32 及最新 quick index 為準。
-- `tests/math_test.c::silk_test_body_swing` 的固定 target／release oracle 與 §14.37 的 450-step multi-target extension 均已由目前人工 Debug log 覆蓋；math suite 為 3,263,968 assertions。該 extension 增加的 2,700 checks 恰為 450 steps × 六項逐步 assertions。
+- `tests/math_test.c::silk_test_body_swing` 的固定 target／release oracle 與 §14.37 的 450-step multi-target extension 均已由後續人工 Debug log 覆蓋；最新 math suite 為 3,265,333 assertions。相較 3,263,968 snapshot 增加 1,365 checks，對應 body-transform fixture；更完整的 log 對照見 §14.38。
 
 
 ## 14.31 2026-12-20 skirt collision projection native optimization index
@@ -1730,14 +1730,14 @@ HTML semantic baseline remains the skirt drape／collision step indexed under `s
 - HTML source：`silk.html:43325–43416` 涵蓋 `setLegPose` 與 `tickReflex(dt)`；`tickReflex` 起始於第 43369 行。`silk.html:43825–43875` 定位 `animate(ms)` 的 display-frame 更新：第 43853 行呼叫 `tickReflex(dt)`，隨後累積 dt 並以 1/90 s 執行 fixed-step solver，全部 substeps 完成後再呼叫 `drape.flush()` 並更新 body transform。
 - Non-tear recurrence：loaded 條件為 stocking grab held 且 tension 嚴格大於 0.065；onset 必須超過 0.055 s；excitation 取 0.68 s exponential decay 與正向 load rate smoothstep 的較大值；active load 使用 `smooth(0.065,0.66,tension)`。Critically-damped response 的 omega 上升／下降值為 18／8.7；contralateral following 的比例／速率為 0.88／8.2 s⁻¹，body balance 速率為 6.5 s⁻¹。專案只移除 tear pulse target branch，保留 non-tear load response。
 - Native owner：`src/body_pose.c:270` 的 `silk_body_pose_advance_reflex` 以 display dt 推進相同狀態；`silk_body_pose_apply` 發布 bilateral pose geometry／collider state。`tests/math_test.c:8184` 的 `silk_test_body_pose_reflex_reference` 以獨立 test oracle 對照 HTML non-tear branch，每個 sample 比較 balance，並在 phase boundaries 檢查左右 collider pose amounts。
-- 此 fixture 只驗證 time-domain recurrence 與 pose amount routing；不代表 HTML full-scene numerical golden equivalence、Win32 pointer／capture replay、D3D11 runtime 成功或 pixel identity。最新人工 Debug log 已包含此 fixture，math suite 為 3,263,968 assertions；後續 450-step body-swing extension亦已由同一 log 覆蓋。
+- 此 fixture 只驗證 time-domain recurrence 與 pose amount routing；不代表 HTML full-scene numerical golden equivalence、Win32 pointer／capture replay、D3D11 runtime 成功或 pixel identity。後續人工 Debug log 已包含此 fixture，最新 math suite 為 3,265,333 assertions；同一 log 亦包含 450-step body-swing 與 450-sample body-transform fixtures，詳見 §14.38。
 
 
 ## 14.37 2026-12-20 body-swing HTML trajectory regression extension
 
 - HTML reference: `silk.html` 的 `physics(dt)` 位於 [lines 43133–43145](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L43133-L43145)。No-pinch path 先在未 held 時讓 tension 乘 `exp(-9dt)`，再取 held target 的 x／y 分量乘 0.065／0.05，依 velocity-first spring／damping（62／6）更新速度，最後以新速度更新 swing offset。`drape.pinch` 是本專案明確排除的分支。
 - Native owner 是 `SilkBodySwing`／`silk_body_swing_step`（`src/body_pose.h`／`src/body_pose.c`）；main 每個 1/90 s fixed substep 在 contact clear 後、stocking solver 前呼叫。既有 unit test 已覆蓋固定 held target、release decay 與 invalid-input atomicity；新增的 `silk_test_body_swing` trajectory extension 以 450 個 fixed steps 覆蓋三段變動 target／tension、兩次 re-grab、release tail、stale target／tension 忽略及 z 分量不影響 sway。
-- Test oracle 每步獨立推導 tension、velocity、offset，並逐項比對五個 state values；這只驗證 no-pinch swing recurrence，不證明 main-loop call timing、完整 HTML scene state、body-transform pixel equivalence 或 Win32 capture replay。最新人工 Debug log 為 3,263,968 assertions PASS；其相對舊基線增加的 2,700 checks 與此 450-step extension 完全相符。
+- Test oracle 每步獨立推導 tension、velocity、offset，並逐項比對五個 state values；這只驗證 no-pinch swing recurrence，不證明 main-loop call timing、完整 HTML scene state、body-transform pixel equivalence 或 Win32 capture replay。較早人工 Debug log 為 3,263,968 assertions PASS，該次增加的 2,700 checks 對應此 450-step extension。後續 log 已更新至 3,265,333 assertions，並包含 body-transform fixture；最新範圍見 §14.38。
 
 ## 14.38 2026-12-20 body-group transform evaluator and display-frame trajectory regression
 
@@ -1751,5 +1751,5 @@ HTML semantic baseline remains the skirt drape／collision step indexed under `s
 - `silk_camera_rotate_by_pointer_delta` is the single native owner of the Win32 orbit sensitivity mapping. It uses `orbit_width=max(0.9×viewport_width,340)`, `yaw=−dx×2π/orbit_width`, and `pitch=dy×0.0021`; its double intermediates and finite／range checks reject invalid inputs before delegating to the quaternion rotation API.
 - `src/win32_app.c` uses the shared helper only for `SILK_CAMERA_GESTURE_ROTATE`. The right-button `PAN` and wheel zoom paths remain unchanged. Gesture ownership, mouse capture, nearest-hit classification and the camera's orientation representation are unchanged.
 - `tests/math_test.c::silk_test_camera_orbit_trajectory_step` derives the expected angles independently, checks the resulting quaternion and basis invariants, and is included in the ordered camera trajectory at six viewport widths. It also verifies NaN／infinity／zero-width rejection and failure atomicity.
-- Source index: `src/camera.c` lines 173–203; `src/camera.h` lines 25–30; `src/win32_app.c` lines 541–552; `tests/math_test.c` lines 400–440. No `native-d3d11-foundation` code was copied for this slice.
+- Source index: `src/camera.c` lines 173–203; `src/camera.h` lines 33–37; `src/win32_app.c` lines 541–550; `tests/math_test.c` lines 400–440. No `native-d3d11-foundation` code was copied for this slice.
 - Manual logs currently record 3,265,333 Debug assertions and 271 runtime frames, but predate this source／test slice. The new orbit trajectory is not yet a recorded PASS; target UCRT64 Debug／Release acceptance is required.
