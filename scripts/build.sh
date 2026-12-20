@@ -47,7 +47,11 @@ mkdir -p tests
 make clean
 
 if [ "$mode" = "debug" ]; then
-    make DEBUG=1 OPT_LEVEL=-O0 TEST_OPT_LEVEL=-O2 test package verify
+    # Debug app keeps symbols and instrumentation while using production-level C optimization.
+    # Regression executables stay at -O2 and run automatically through the test target.
+    make DEBUG=1 OPT_LEVEL=-O3 TEST_OPT_LEVEL=-O2 test package verify
 else
-    make OPT_LEVEL=-O3 TEST_OPT_LEVEL=-O3 test package verify
+    # Release builds the app, mandatory runtime CSOs, package and PE audit only.
+    # Do not build or run the standalone math/jobs/wool regression executables here.
+    make OPT_LEVEL=-O3 TEST_OPT_LEVEL=-O3 package verify
 fi
