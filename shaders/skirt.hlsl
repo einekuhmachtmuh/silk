@@ -48,17 +48,17 @@ float skirt_band(float phase)
 	return cos(phase * tau) * exp(-3.2 * width * width);
 }
 
-float skirt_hash(float2 point)
+float skirt_hash(float2 hash_input)
 {
-	point = frac(point * float2(0.1031, 0.11369));
-	point += dot(point, point.yx + 19.19);
-	return frac((point.x + point.y) * point.x);
+	hash_input = frac(hash_input * float2(0.1031, 0.11369));
+	hash_input += dot(hash_input, hash_input.yx + 19.19);
+	return frac((hash_input.x + hash_input.y) * hash_input.x);
 }
 
-float skirt_noise(float2 point)
+float skirt_noise(float2 noise_input)
 {
-	float2 cell = floor(point);
-	float2 local = frac(point);
+	float2 cell = floor(noise_input);
+	float2 local = frac(noise_input);
 	local = local * local * (3.0 - 2.0 * local);
 	float lower = lerp(
 		skirt_hash(cell),
@@ -149,12 +149,6 @@ float3 skirt_flannel(
 		(0.050 + 0.13 * fibres.b + 0.033 * tufts)) * occlusion;
 }
 
-float3 skirt_dye(float2 uv, float3 original)
-{
-	/* The fixed project wardrobe is silk.html's default black skirt. */
-	return original;
-}
-
 float4 skirt_ps_main(
 	SilkSkirtVertexShaderOutput input,
 	bool front_face : SV_IsFrontFace) : SV_TARGET
@@ -194,7 +188,7 @@ float4 skirt_ps_main(
 		(1.0 - smoothstep(0.78, 1.0, input.uv.y));
 	float3 base = lerp(dark_yarn, light_ribbon, ribbon);
 	float3 color = skirt_flannel(
-		skirt_dye(input.uv * float2(12.0, 3.3), base),
+		base,
 		input.uv,
 		normal,
 		(1.0 - 0.40 * ribbon) * (1.0 - 0.24 * groove),
