@@ -21,7 +21,9 @@
 ## near 編譯衝突核對及修正
 - commit af185881fc04390da76cf84dacacffa6d8a23465 在 src/skirt.c 新增 #include "debug.h"；src/debug.h 直接包含 <windows.h>。同一 translation unit 原先仍在 silk_skirt_separate_panels 使用裸識別字 near。Windows SDK 相容性標頭在部分組態可能將 near／far 定義為空 macro，preprocessor 因而可能在宣告處刪除識別字。
 - 精確而言，near／far 在此是 Windows legacy compatibility macro collision，不是現代 C 標準保留字。Microsoft-hosted Q&A 可見 minwindef.h 的 near macro 定義；近年的 Windows build issue 亦記錄 windows.h 引入 near/far 空 macro 導致編譯錯誤。
-- 檢查目前 branch 可讀 commit history，沒有找到一筆明確記錄 near／far 手動修正的 commit；而修正前 HEAD 的 src/skirt.c 仍有該識別字。因此不能把使用者提及的手動修正說成已存在於目前 branch history。本輪直接修正並提交。
+- 檢查目前 branch 可讀 commit history，沒有找到一筆明確記錄 near／far 手動修正的 commit；而修正前 HEAD 的 src/skirt.c 仍有該識別字。
+- 可核對的外部技術來源：Microsoft Q&A〈Why this program with near pointer doesn't work?〉（Debojit Acharjee 提問；Minxin Yu，Microsoft External Staff，2023-07-31 回覆）：https://learn.microsoft.com/en-nz/answers/questions/1338523/why-this-program-with-near-pointer-doesnt-work；GitHub issue #1486〈Windows build fails: near/far are empty macros from <windows.h> (compiler.hpp prefetch, deepseek41 prefill.cpp)〉（slavinjo，2026-12-05）：https://github.com/jesdga95/basalt/issues/1486；MinGW issue #2144〈windef.h defines for "far" and "near" should not be set by default〉（David Mathog，2013-12-04）：https://sourceforge.net/p/mingw/bugs/2144/。
+因此不能把使用者提及的手動修正說成已存在於目前 branch history。本輪直接修正並提交。
 - src/skirt.c：near 改名為 column_reference_angle；其初值、浮點式、round、陣列位置及執行順序不變。src/renderer_pick.h 的 camera near/far 只在註解中出現，保留自然語意，不做機械式修改。
 - docs/NAMING_CONVENTIONS.md §2.3.1 新增規則：本專案自有識別字不得使用可能與 Windows SDK／其他平台標頭或 compiler compatibility macros 衝突的裸 token，特別是 near／far；不得以 #undef 或 include order 解決。
 
