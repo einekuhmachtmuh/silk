@@ -8,7 +8,7 @@
 
 ## 最新使用者實機回報與人工測試 logs
 
-- 使用者確認修改前最新 Debug／Release 的所有畫面功能均正常。現存 `tests/compile.log`／`tests/debug.log` 是 §37 source／script 變更前的人工紀錄；它們證明各自記載的舊版本 build／shader／package 與 Debug FL 11_1 runtime smoke，不覆蓋本輪新 trajectory fixture 或新 Release skip-test policy。
+- 使用者確認修改前最新 Debug／Release 的所有畫面功能均正常。現存 `tests/compile.log`／`tests/debug.log` 是 §37／§38 source／script 變更前的人工紀錄；它們證明各自記載的舊版本 build／shader／package 與 Debug FL 11_1 runtime smoke，不覆蓋本輪新 trajectory／edge-profile regression 或新 Release skip-test policy。
 
 ## 本輪已提交的 source 變更
 
