@@ -1644,3 +1644,23 @@ C SilkRendererSkinConstants 與 HLSL SilkSkinConstants 為 160 bytes：mvp[16]�
 此切片只把原有每輪 collision node loop 換成 synchronous disjoint ranges；碰撞函式與參數、三輪次序、edge traversal、Verlet integration、calm-pose settle、contact deposit、render flush、shared-vertex normals、seam／edge-shadow reductions、CPU/GPU ownership與 D3D11 immediate-context thread 均不變。Range callback 不分配記憶體、不持有長生命週期 owner，也不增加 cleanup route。
 
 目前 `tests/compile.log` 與 `tests/debug.log` 是本輪修改前的人工基線；它們不能證明此 source 或新增 regression 已通過。此環境不能執行目標 MSYS2 UCRT64／Windows D3D11.1 build／run，因此這是 source-level optimization，尚未獲得性能 PASS。下一個目標平台驗收必須重跑 `scripts/build.sh debug`、`scripts/build.sh release`、`make test`，並以相同姿勢／drag trajectory 比較 Debug collision scope、Release CPU frame time、skirt flush、render upload、掉幀及畫面；不得只憑 worker count 宣稱更快。
+
+## 14.32 2026-12-20 Windows legacy identifier collision and optimization gate
+
+### Identifier collision correction
+
+src/skirt.c 的 silk_skirt_separate_panels 原先使用裸識別字 near 作為欄位參考角。af185881fc04390da76cf84dacacffa6d8a23465 將 #include "debug.h" 加入同一 translation unit；src/debug.h 直接包含 <windows.h>。Windows compatibility headers 在部分 SDK／工具鏈組態中會將 near／far 定義成空 macro，因此 preprocessor 可能在編譯該區域宣告時刪除識別字。此名稱不是現代 C 標準保留字；風險來自 Windows legacy compatibility macro 的 token substitution。
+
+本輪將變數改名為 column_reference_angle，所有運算式及執行順序保持不變。src/renderer_pick.h 註解中的自然語言 near/far 仍保留，因它不是 C 識別字。docs/NAMING_CONVENTIONS.md §2.3.1 新增跨平台 SDK／compiler macro 避用規則；不允許以 #undef 或 include 順序作為 workaround。
+
+### 遞迴影響檢查
+
+- 變更只涉及 silk_skirt_separate_panels 內單一區域變數宣告及其一處讀取；型別、初值、浮點運算、rounding、陣列寫入及迴圈次序完全不變。
+- 無 ABI、struct layout、公開 header、shader interface、資源 ownership、job range、solver state 或 cleanup path 變動。
+- 全 repository 的 C／H／HLSL 自有識別字應避免裸 near／far；註解、字串及平台 API 的固定名稱不做機械式替換。
+
+### 性能回報與下一個切片
+
+使用者本輪口頭回報 Debug／Release 均較前改善但仍有輕微掉幀，Release 主觀感受較佳；本輪沒有新的實機圖片。最新可讀 tests/debug.log 為 2,379 frames，CPU scope 平均值包括 simulation.fixed_step_batch 41.5968 ms、skirt.render_flush 21.5670 ms、skirt.fixed_step 7.4563 ms、stocking.fixed_step 4.0768 ms、stocking.derived_data 9.9585 ms 及 skirt.render_upload 1.4897 ms。這些 scope 有巢狀關係，不可相加；也不是 GPU timestamp、完整 frame time 或掉幀計數。此 log 沒有新加的 skirt.fixed.collision_projection scope，亦沒有 Release timing，因此不能驗證該 parallel collision slice 的效益，也不能由它判斷 Release 優於 Debug。
+
+決策：在目標機重新執行 Debug／Release build、make test，並用相同拖曳／release trajectory 取得兩組新 log 前，不擴大 solver 的侵略性平行化、GPU migration 或 shared-data reduction。下一個功能切片維持 silk.html 的整體 body transform，必須同時涵蓋 camera-space picking、world-space drag anchor／plane、skin／hosiery／skirt render transforms、normals／lighting、yarn-shadow matrix 與 shadow dirty generation；只旋轉 mesh 不符合來源語意。
