@@ -2553,16 +2553,8 @@ int silk_renderer_draw_frame(
 		hosiery_constants.edge_light_direction[1] = local_direction.y;
 		hosiery_constants.edge_light_direction[2] = local_direction.z;
 	}
-	hosiery_constants.view_direction[1] = -camera->forward.y;
-	hosiery_constants.view_direction[2] = -camera->forward.z;
 	hosiery_constants.view_direction[3] = 0.0f;
-	hosiery_constants.key_light_direction[0] = -0.72f;
-	hosiery_constants.key_light_direction[1] = 0.64f;
-	hosiery_constants.key_light_direction[2] = 0.91f;
 	hosiery_constants.key_light_direction[3] = 0.0f;
-	hosiery_constants.edge_light_direction[0] = 0.81f;
-	hosiery_constants.edge_light_direction[1] = 0.34f;
-	hosiery_constants.edge_light_direction[2] = -0.91f;
 	hosiery_constants.edge_light_direction[3] = 0.0f;
 	/*
 	 * silk.html maps its millisecond clock with (ms * 0.00068) % TAU.
