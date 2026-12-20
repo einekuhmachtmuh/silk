@@ -2,13 +2,13 @@
 
 更新日期：2026-12-20
 工作分支：native-d3d11-dev
-最新補記：§36 已根據目前 HEAD 的人工 logs 更新 target verification：Debug／Release builds、19 個 SM5.0 outputs、regression targets 與 package／PE audit 均有紀錄；Debug FL 11_1 runtime 957 frames，且使用者回報最新 Debug／Release 畫面功能正常。§35 保留為 torso source integration 當時的歷史狀態，後續證據以 §36 為準。
+最新補記：§36 的人工 debug.log 最新 shutdown summary 為 1,158 frames；§37 記錄 Debug application `-O3`／Debug-only regression 與 Release shader/package-only policy，並新增 serial／parallel fixed-step trajectory regression source。§37 新 script／test 尚待目標 UCRT64 build 驗證；使用者此前確認最新 Debug／Release 畫面功能正常。
 
-本檔前段與各追加段落保留歷史紀錄；left-button re-grab、reflex／bilateral leg-pose、HOSIERY shader／transparent pass、body transform、GPU profiler、skirt wool／pile、modalBriefs 與 torso source integration 見 §21–§35；最新 target build／runtime／profiling evidence 見 §36。
+本檔前段與各追加段落保留歷史紀錄；最新 build policy／trajectory source 變更及其驗證邊界見 §37；
 
 ## 最新使用者實機回報與人工測試 logs
 
-- 使用者確認最新 Debug／Release 的所有畫面功能均正常。最新 `tests/compile.log` 與 `tests/debug.log` 已涵蓋目前整合 source 的 build／shader／package 與 Debug FL 11_1 runtime smoke；細節與不能推論的範圍見 §36。
+- 使用者確認修改前最新 Debug／Release 的所有畫面功能均正常。現存 `tests/compile.log`／`tests/debug.log` 是 §37 source／script 變更前的人工紀錄；它們證明各自記載的舊版本 build／shader／package 與 Debug FL 11_1 runtime smoke，不覆蓋本輪新 trajectory fixture 或新 Release skip-test policy。
 
 ## 本輪已提交的 source 變更
 
@@ -617,16 +617,16 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - Test-log snapshot commit: `4db86e474263f5e25485b8540e4d0bd061434ba3` (`test log`); subsequent commits in this report only update documentation. The test-log commit updates the manually maintained test logs and does not itself modify C／HLSL source.
 - `tests/compile.log` records `scripts/build.sh debug` and `scripts/build.sh release`. Both configurations record math/profile/geometry/skirt tests at 3,258,546 assertions; jobs regression passes parallel range／serial fallback／failure-barrier checks; wool_test prints deterministic 512×512 RGBA8 output with 26,165 raised-fibre pixels and green-channel range [72,229].
 - 19 SM5.0 shader entrypoints are compiled under each configuration (38 compilation records total): solid (2), hosiery (2), hosiery shadow (2), skin (2), torso/pelvic/abdomen skin (3), skirt/hem/waistband/pile (6), briefs (2). Both configuration sections include package／PE audit: no MSYS2／MinGW runtime DLL imports in the application, no D3DCompiler runtime dependency in the application, and the build-time shader_checker is not packaged.
-- The log shows the regression targets invoked from the build scripts; it does not show a separate `make test` command. Do not report a separately invoked `make test`.
+- The log records regression targets invoked by the former build scripts; it does not show a separate shell command `make test`. §37 changes the Debug script to invoke the `test` target automatically and removes that target from Release.
 
 ### Latest Debug runtime and user visual report
 - `tests/debug.log` records D3D11 Feature Level 11_1; three background workers plus caller; initialization of the Debug-only 8-slot GPU timestamp profiler; loading/creation of the skin photo／dermis／grain pipeline, torso yoke／pelvic saddle／abdomen pipelines, modalBriefs knit pipeline, skirt wool／pile passes, HOSIERY transparent pipeline, and two 1024×1024 hosiery yarn-shadow targets; upload of 11 CPU meshes with torso UV／height streams.
-- Interaction events include ordinary left/right stocking patches, rise patches, release/settling, captured-hit re-grab, background orbit ownership and consumed skirt-region input. Shutdown completed renderer cleanup and CPU scene cleanup, with one summary: 957 frames, 13 CPU metrics, 2 GPU metrics, 4 dropped queries, 0 query errors.
+- Interaction events include ordinary left/right stocking patches, rise patches, release/settling, captured-hit re-grab, background orbit ownership and consumed skirt-region input. Shutdown completed renderer cleanup and CPU scene cleanup, with one summary: 1,158 frames, 13 CPU metrics, 2 GPU metrics, 4 dropped queries, 0 query errors.
 - User explicitly reports all visual functions in the latest Debug／Release builds are normal. No new original PNGs were attached; this is recorded as a user-reported visual smoke test, not as pixel-diff or per-material visual-equivalence evidence.
 
 ### Profiling and interpretation
-- CPU QPC averages in this Debug trace: `skirt.fixed.collision_projection` 0.4139 ms; `simulation.fixed_step_batch` 40.5640 ms; `skirt.render_flush` 20.0490 ms; `skirt.render_upload` 1.3988 ms; `skirt.fixed_step` 6.5411 ms; `stocking.fixed_step` 3.9243 ms; `stocking.derived_data` 9.8353 ms; `stocking.render_upload` 2.4008 ms.
-- GPU timestamp averages: `renderer.scene_draw_gpu` n=953／26.2997 ms; `renderer.yarn_shadow_gpu` n=469／0.7791 ms. Scene draw includes backbuffer clear and scene material draws, excludes yarn-shadow caster and Present; yarn-shadow records only actual dirty caster redraws. Neither is complete frame time／FPS. CPU scopes are nested and must not be added together or to GPU scopes.
+- CPU QPC averages in this Debug trace: `skirt.fixed.collision_projection` 0.4055 ms; `simulation.fixed_step_batch` 46.9251 ms; `skirt.render_flush` 19.5520 ms; `skirt.render_upload` 1.3842 ms; `renderer.yarn_shadow_update` 0.1233 ms; `renderer.diagnostic_pass` 0.4730 ms; `skirt.contact_clear` 0.0054 ms; `body.swing.fixed_step` 0.0007 ms; `skirt.fixed_step` 6.5381 ms; `stocking.fixed_step` 3.7977 ms; `stocking.derived_data` 9.5576 ms; `stocking.render_upload` 2.3581 ms.
+- GPU timestamp averages: `renderer.scene_draw_gpu` n=1,154／23.6430 ms; `renderer.yarn_shadow_gpu` n=938／0.7774 ms. Scene draw includes backbuffer clear and scene material draws, excludes yarn-shadow caster and Present; yarn-shadow records only actual dirty caster redraws. Neither is complete frame time／FPS. CPU scopes are nested and must not be added together or to GPU scopes.
 - Only one Debug trace is available here; there is no Release runtime timing, same-trajectory pre/post A/B, per-material GPU breakdown, or clean frame-time benchmark. Collision projection is much smaller than skirt flush／stocking derived-data in this trace, but this does not prove a speedup or authorize more parallelism. Scene-draw time aggregates multiple passes and does not identify a specific shader bottleneck.
 
 ### Updated acceptance boundary
@@ -634,3 +634,26 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - Stage 3A／3B／4 are not automatically marked complete: D3D11 debug-layer resource-hazard audit, fixed interaction trajectories with stepwise CPU state／contact／strain／normal comparisons, per-material pixel/reference acceptance, hardware／driver／scene baseline, and 120D physical sample calibration are not all represented in the logs.
 - Stage 5 correctness baseline freeze remains the next gate. Capture only the specific original PNGs required by IMPLEMENT_DETAIL §10.1 once a comparison question needs them; do not ask for decorative screenshots. Do not change or rewrite the manual `tests/compile.log`／`tests/debug.log`.
 - No C／HLSL／HTML source was changed in this documentation update. No source was copied from `native-d3d11-foundation`. No target builds or runtime tests were executed in this assistant environment; the build/runtime results above are read from the repository's current manually maintained logs plus the user's explicit visual report.
+
+
+
+## 37. 2026-12-20 Debug／Release test policy and fixed-step trajectory baseline
+
+### Source and script changes
+- \`scripts/build.sh\` commit \`6a7fbc8cdaf866331691e79b6bd21ce08c8fb800\`：
+  - Debug：\`DEBUG=1 OPT_LEVEL=-O3 TEST_OPT_LEVEL=-O2 test package verify\`。Application 使用 \`-O3\` 並保留 \`-g3\`／\`SILK_DEBUG\`；regression executables 維持 \`-O2\`，並由此入口自動執行 \`make test\` target。
+  - Release：\`OPT_LEVEL=-O3 TEST_OPT_LEVEL=-O3 package verify\`。不建置／執行 math、jobs、wool regression executables；\`package\` 仍依賴 \`all\` 與全部 runtime CSO，故 build-time \`shader_checker\` 仍會被建立並以 D3DCompile 預編譯所有必要 shader，之後照常 package／PE audit。
+  - \`Makefile\`、shader HLSL flags、runtime app linkage、clean 路徑與手動維護的兩份 test logs 均未修改。 \`TEST_OPT_LEVEL=-O3\` 在 Release 僅供必要的 shader checker helper C compilation。
+- \`tests/math_test.c\` commit \`22ba047a00a5edce2ff438498ce7c3e790ea2b88\` 新增 \`silk_test_serial_parallel_pull_trajectory\`。它分別以 caller-thread serial fallback 與兩個 background workers 建立 scene 並執行同一 ordinary-stocking target ramp、release settling、skirt recovery；每個 1/90 s fixed step 保存 stocking／patch+drag／body-swing／contact／skirt solver／render-derived state 的 digest，再逐步比較。主程式執行完既有 geometry／interaction regressions 後才切換 jobs pool，因此不改變既有 fixtures 的執行環境。
+- 這個 fixture 驗證目前 CPU paths 的 serial／parallel 可重複性；它不是預先凍結的 HTML golden data、不是 mouse/camera 完整輸入重播，也不能單獨證明與 silk.html 的逐步數值等價。
+
+### 文件同步
+- \`docs/WORK_PROMPT.txt\` 明定 Debug 自動執行 regression、Release 跳過獨立 regression executables，以及兩組態 application \`-O3\` 的規則。
+- \`docs/IMPLEMENT_PLAN.md\`／\`docs/IMPLEMENT_DETAIL.md\` 已同步更新 optimization profile、build/test 入口與 Stage 5 進度；Stage 5 僅列為進行中。
+- \`docs/SILK_REF.md\` quick index、\`docs/WORK_STATUS.md\` §36／§37 與 \`docs/LAST_WORK_REPORT.md\` 同步目前 logs 和驗證界線。
+
+### 影響與驗證界線
+- 遞迴檢視的範圍包括 Makefile target graph（\`package → all → SHADER_OUTPUTS → SHADER_CHECKER\`）、19 個 runtime CSO 的依賴、PE audit、Debug-only instrumentation、Release runtime query exclusion、jobs pool shutdown/re-init、scene owner cleanup、fixed-step 更新順序與 per-frame skirt flush／stocking derived-data。未更動 solver／renderer／HLSL／HTML 的 production implementation；新 trajectory 邏輯只在 test executable。
+- Trajectory replay 依 main 的 fixed-step 順序執行 contact clear → body swing → stocking solver/contact deposit → skirt solver；每個測試 frame 的 post-step 順序為 dirty skirt render flush → active stocking derived-data。Serial run 先關閉 pool；parallel run 再建立兩個 workers；每步分別比較六類 state digest。
+- 本環境不能執行 MSYS2 UCRT64／MinGW-w64、Windows SDK／D3D11 或 D3DCompile，因此本輪沒有執行 \`scripts/build.sh debug\`、\`scripts/build.sh release\`、新 regression、19 個 shader compile、package／PE audit 或實機 runtime。現有 \`tests/compile.log\`／\`tests/debug.log\` 是本輪 source／script 修改前的人工紀錄；其中 Release regression PASS 屬舊政策，不能證明新 Release 行為；最新畫面正常是使用者對修改前 build 的回報。兩份 log 均未改寫。
+- 下一步在目標 UCRT64 執行 \`scripts/build.sh debug\`（它會自動跑完整 \`make test\`）與 \`scripts/build.sh release\`；確認 Debug serial／parallel trajectory PASS、Release 無 regression executable 執行但所有 CSO／package／PE audit 成功。之後繼續 Stage 5：加入 HTML-reference 數值容差、完整 input trajectory 及必要的 hardware／driver／scene metadata；只有在 source／數值資料不足以回答特定視覺問題時才索取 §10.1 原始 screenshots。
