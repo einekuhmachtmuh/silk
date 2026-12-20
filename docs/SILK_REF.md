@@ -1624,3 +1624,14 @@ silk_geometry_sample_leg_pose_travel is defined only over the leg curve's closed
 - Released 或無 patch 時 forcing 為零；swing 仍持續 spring／damping settle，tension 依 exp(-9dt) 衰減。原頁的 drape.pinch path 不屬本專案 scope。
 - 此只完成 CPU swing state，不代表原頁 body 已轉動：body.rotation.z、body.position.x、world matrix、body quaternion、picker／renderer transform 及 body-aware yarn-shadow light matrix／dirty key 尚未整合。
 - Source regression 已加入 tests/math_test.c；目標 UCRT64 Debug／Release、make test 和 D3D11.1 runtime 尚待執行。
+
+
+## 14.31 2026-12-20 skirt collision projection native optimization index
+
+HTML semantic baseline remains the skirt drape／collision step indexed under `silk.html` §40922–41348. This is a native execution optimization, not a new source behavior or a change to the HTML formula.
+
+- `src/skirt.c:2884` — `silk_skirt_simulation_collide_node`: exact per-node radial collision projection and conservative hull broadphase.
+- `src/skirt.c:2944` — `SilkSkirtCollisionRangeContext`／`silk_skirt_simulation_collide_range`: disjoint half-open node interval callback; reads the immutable hull and per-node inputs, writes only the current node's position.
+- `src/skirt.c:3236` — each of the three serial in-place PBD rounds dispatches the collision callback via synchronous `silk_jobs_parallel_for` (minimum grain 64); the barrier completes before the next edge traversal.
+- `tests/math_test.c` — `silk_test_skirt_collision_parallel_equivalence`: compares serial caller-thread fallback and two-worker pool state exactly, then restores the pool and both simulation states.
+- Detailed dependency proof, profiling scope and acceptance boundary: `docs/IMPLEMENT_DETAIL.md` §14.31 and `docs/IMPLEMENT_PLAN.md` §27. This source slice has not been built or executed in the target environment.
