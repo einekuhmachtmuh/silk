@@ -30,6 +30,11 @@ typedef struct SilkCamera
 
 int silk_camera_initialize(SilkCamera *camera);
 int silk_camera_rotate(SilkCamera *camera, float delta_yaw_radians, float delta_pitch_radians);
+int silk_camera_rotate_by_pointer_delta(
+	SilkCamera *camera,
+	float delta_x_pixels,
+	float delta_y_pixels,
+	float viewport_width_pixels);
 int silk_camera_zoom_at(
 	SilkCamera *camera,
 	float wheel_delta,
