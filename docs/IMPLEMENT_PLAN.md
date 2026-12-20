@@ -576,4 +576,14 @@ Next functional integration remains source-derived `body.rotation.z`／`body.pos
 - docs/NAMING_CONVENTIONS.md §2.3.1 新增規則：專案自有 identifiers 不得使用可能與平台 SDK／compiler compatibility macros 衝突的裸 token，尤其 near／far；不得以 #undef 或 include order 修補。
 - 使用者口頭回報 Debug／Release 均有改善但仍有輕微掉幀，Release 主觀觀感較好；本輪無實機圖片。tests/debug.log 的 2,379-frame CPU scope 提示 fixed-step batch／skirt flush 仍是優先量測對象，但該 log 不含新增 skirt.fixed.collision_projection scope，且沒有 Release frame-time，所以不可當成 collision range 的新性能驗收，也不能證明 Debug／Release 的相對差異。
 - **優化決策：暫停擴大侵略性優化。**先在目標 UCRT64 機重跑 Debug／Release build、make test，再以同一操作軌跡記錄 collision projection、fixed-step、flush、upload 和 Release frame pacing；通過 serial／parallel exact-state regression 且 end-to-end pacing 有改善，才考慮下一片優化。保留 in-place PBD edge traversal、shared-vertex normal／seam／shadow reductions 及 D3D11 immediate-context ownership。
-- 下一個功能實作仍是 silk.html 的 body rotation／translation／world-matrix 更新；須跨 picker、drag coordinate、all rendered geometry、lighting、yarn-shadow transform／dirty key 一次整合。不能只旋轉單一 mesh。Stage 3A／3B／4 的目標平台 acceptance 尚未因此完成。
+- 上述 body rotation／translation／world-matrix 工作已於 §29 完成 source-level 整合；目標 UCRT64／Windows D3D11.1 acceptance 尚未完成，未通過前不得把它標成 runtime PASS。
+
+
+## 29. 2026-12-20 source-derived body-group transform integration
+
+- SilkBodyTransform 已跨 src/main.c、src/math.c、renderer、picker、Win32 input 與 stocking drag 接線，保留 CPU geometry／solver 的 body-local ownership。HTML rotation／translation formula 在每個 display frame、render 前更新。
+- Renderer 用 body-composed MVP；Solid／Skin normals 轉 world light space；HOSIERY view／light vectors inverse-transform 至 local。Yarn shadow 維持 body-local caster／receiver 與 local light matrix，按 HTML direction threshold 0.000018 及 stocking geometry version dirty refresh；新增 renderer.yarn_shadow_update timing scope。
+- tests/math_test.c 已新增 transform math、picker inverse-ray、drag world-anchor／local-target regression。這些仍是 source tests，未在本輪目標機執行。
+- 最新人工 logs（source snapshot 71882b2c2cc5d6fa6cd7e4402852aabb32e870bd）顯示 Debug／Release 各 3,258,511 assertions、jobs test pass、solid／hosiery／hosiery-shadow／skin SM5.0 shader compile、package／PE audit pass；887-frame Debug log 包含 collision projection profiling。這些結果涵蓋 near rename 與 collision-range source，但不涵蓋本節後續 body transform source/HLSL/test 修改。
+- debug.log 最新 CPU scope：simulation.fixed_step_batch 50.2063 ms、skirt.render_flush 20.9772 ms、skirt.fixed_step 6.9133 ms、skirt.fixed.collision_projection 0.4576 ms、stocking.derived_data 10.0797 ms、skirt.render_upload 1.4626 ms。Scopes 有巢狀關係，不能相加；均為 CPU timings，不是 GPU time／完整 frame time。此 log 沒有 Release timing，因此不可量化 Release／Debug 差距或端到端掉幀。
+- 優化閘門：保留已通過該 snapshot regression 的 disjoint collision partition；暫不擴大 PBD／shared-data 平行化或 GPU migration。先在目標 UCRT64 重跑兩種 build、make test、shader checker／PE audit，再驗證 transform picking／drag、兩腿材質光照、shadow threshold cache、camera controls 與 Release frame pacing。Body transform 的視覺效果需目標 D3D11.1 runtime 驗收；在此之前不宣稱整個 Stage 3A／3B／4 完成。
