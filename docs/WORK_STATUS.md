@@ -2,9 +2,9 @@
 
 更新日期：2026-12-20
 工作分支：native-d3d11-dev
-最新補記：§36 的人工 debug.log 最新 shutdown summary 為 1,158 frames；§37 記錄 Debug application `-O3`／Debug-only regression 與 Release shader/package-only policy，並新增 serial／parallel fixed-step trajectory regression source。§37 新 script／test 尚待目標 UCRT64 build 驗證；使用者此前確認最新 Debug／Release 畫面功能正常。
+最新補記：§36 人工 debug.log 最新 shutdown summary 為 1,158 frames；§37 記錄 Debug application `-O3`／Debug-only regression 與 Release shader/package-only policy，並新增 serial／parallel fixed-step trajectory fixture；§38 移除 renderer 對 skirt hem edge profile 的重複 CPU 計算，改用 SilkSkirtSimulation.edge_shadow_rgba 直接更新 texture。§37／§38 新 source 與 build policy 均尚待目標 UCRT64 驗證。
 
-本檔前段與各追加段落保留歷史紀錄；最新 build policy／trajectory source 變更及其驗證邊界見 §37；
+本檔前段與各追加段落保留歷史紀錄；最新 build policy／trajectory baseline 見 §37，skirt hem-edge profile single-owner upload 見 §38；
 
 ## 最新使用者實機回報與人工測試 logs
 
@@ -657,3 +657,23 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - Trajectory replay 依 main 的 fixed-step 順序執行 contact clear → body swing → stocking solver/contact deposit → skirt solver；每個測試 frame 的 post-step 順序為 dirty skirt render flush → active stocking derived-data。Serial run 先關閉 pool；parallel run 再建立兩個 workers；每步分別比較六類 state digest。
 - 本環境不能執行 MSYS2 UCRT64／MinGW-w64、Windows SDK／D3D11 或 D3DCompile，因此本輪沒有執行 `scripts/build.sh debug`、`scripts/build.sh release`、新 regression、19 個 shader compile、package／PE audit 或實機 runtime。現有 `tests/compile.log`／`tests/debug.log` 是本輪 source／script 修改前的人工紀錄；其中 Release regression PASS 屬舊政策，不能證明新 Release 行為；最新畫面正常是使用者對修改前 build 的回報。兩份 log 均未改寫。
 - 下一步在目標 UCRT64 執行 `scripts/build.sh debug`（它會自動跑完整 `make test`）與 `scripts/build.sh release`；確認 Debug serial／parallel trajectory PASS、Release 無 regression executable 執行但所有 CSO／package／PE audit 成功。之後繼續 Stage 5：加入 HTML-reference 數值容差、完整 input trajectory 及必要的 hardware／driver／scene metadata；只有在 source／數值資料不足以回答特定視覺問題時才索取 §10.1 原始 screenshots。
+
+
+
+## 38. 2026-12-20 skirt hem-edge profile single-owner upload
+
+### Source changes
+- `src/renderer.c` commit `8e52c5e2819f90e8015875180c958db8ba1078aa`：移除 `silk_renderer_build_edge_shadow_pixels` 的 renderer-side float binning。`silk_renderer_create_edge_shadow_resources` 與 `silk_renderer_update_edge_shadow` 改為接收 `const uint8_t *pixels`；初始化由 `scene->skirt_simulation.edge_shadow_rgba` 建立 texture，dirty skirt update 則用同一 bytes 呼叫 `UpdateSubresource`。
+- `tests/math_test.c` commit `0b81fc580443bde81ac7cf597a2ffee6cebb9047`：skirt clean-flush regression 現在快照 192×1 RGBA edge profile；`dirty==0` 時再次呼叫 flush，要求 profile bytes 逐 byte 不變。既有 serial／parallel trajectory digest 亦已包含完整 edge profile bytes。
+- Single authoritative producer：`silk_skirt_initialize` 初始建置 profile；`silk_skirt_flush_render_mesh` 只在 dirty 時由 `silk_skirt_update_edge_shadow` 更新 profile。Renderer 只負責建立／更新 GPU texture，不再從 render mesh 重新執行 576-segment／192-bin scan。
+
+### SILK／dataflow核對與影響
+- `docs/SILK_REF.md` §14.6.2／§14.8.4 的原始契約將 skirt hem edge profile 與 per-leg intact-yarn shadow 分開；edge texture 為 192×1 RGBA，供 hosiery／skin hem-light 使用。每腿 1024×1024 depth／coverage targets 不受本輪修改影響。
+- `src/skirt.c` 原本已用 double precision、`SILK_SKIRT_HULL_CENTER_Z`、192-bin wrap 與最低 edge height 產生 profile；renderer 舊函式則以 float 再計算同一資訊。現在採用 CPU owner 的 bytes，避免重複工作與雙精度路徑不一致。Texture format `R8G8B8A8_UNORM`、U wrap、linear min/mag sampler、SRV／COM owner、shader bindings、draw order 與 dirty gating 均未改。
+- Main ordering 不變：所有 fixed substeps 完成後先執行 dirty skirt flush；隨後 `silk_renderer_update_skirt_meshes` 更新 dynamic outer／hem VBs，並以相同 flush 產生的 edge bytes 更新 texture。初始 renderer resource creation 則使用 `silk_skirt_initialize` 已建立的 initial profile。
+- 遞迴檢查包含 renderer init／partial failure／destroy 路徑、texture `initial_data.pSysMem` lifetime、`UpdateSubresource` row pitch（192×4）、scene validity gate、dirty flush order、skin／briefs／hosiery hem-light SRV／sampler consumers，以及 `FLT_MAX` 仍被其他 texture sampler 的 `MaxLOD` 使用。沒有修改 HLSL／CSO、Makefile、solver ownership 或 D3D11 immediate-context thread policy。
+
+### 驗證界線
+- Source references 已更新：`docs/IMPLEMENT_DETAIL.md` §5.6／§7.1.1／§8.2.6、`docs/SILK_REF.md` renderer map／§14.35、`docs/IMPLEMENT_PLAN.md` §8.2。
+- 新 regression source 尚未執行。此環境沒有 MSYS2 UCRT64／MinGW-w64、Windows SDK／D3D11 runtime 或 D3DCompile，因此未執行 Debug／Release build、`make test`、19 個 shader compile、package／PE audit、D3D11 debug layer 或 runtime pixel comparison。現有 `tests/compile.log`／`tests/debug.log` 保持原樣，且不覆蓋本節 source changes。
+- 預期收益是移除 dirty skirt 更新時 renderer 重複的 edge-profile CPU scan；目前沒有 timing／pixel data，不能宣稱已量得 speedup 或 visual equivalence。下一個目標 UCRT64 acceptance 應由 `scripts/build.sh debug` 自動執行 regression，再執行 `scripts/build.sh release`，並於實機確認 skirt／hem edge attenuation、hosiery／skin hem-light 無回歸。
