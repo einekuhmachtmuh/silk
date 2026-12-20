@@ -3148,6 +3148,145 @@ static int silk_renderer_draw_skin_mesh(
 	return 1;
 }
 
+static int silk_renderer_draw_skirt_mesh(
+	SilkRenderer *renderer,
+	const SilkRendererDebugMesh *mesh)
+{
+	const UINT strides[2] = {
+		(UINT)sizeof(SilkRendererDebugVertex),
+		(UINT)sizeof(SilkRendererUvVertex)
+	};
+	const UINT offsets[2] = {0u, 0u};
+	ID3D11Buffer *vertex_buffers[2];
+
+	if (renderer == NULL || mesh == NULL ||
+		mesh->vertex_buffer == NULL || mesh->uv_vertex_buffer == NULL ||
+		mesh->index_buffer == NULL || mesh->index_count == 0u)
+	{
+		silk_debug_report_failure("skirt mesh position/normal/UV/index resources", E_FAIL, ERROR_SUCCESS);
+		return 0;
+	}
+
+	vertex_buffers[0] = mesh->vertex_buffer;
+	vertex_buffers[1] = mesh->uv_vertex_buffer;
+	ID3D11DeviceContext1_IASetVertexBuffers(
+		renderer->context, 0u, 2u, vertex_buffers, strides, offsets);
+	ID3D11DeviceContext1_IASetIndexBuffer(
+		renderer->context, mesh->index_buffer, DXGI_FORMAT_R32_UINT, 0u);
+	ID3D11DeviceContext1_DrawIndexed(renderer->context, mesh->index_count, 0u, 0);
+	return 1;
+}
+
+static int silk_renderer_draw_skirt_materials(
+	SilkRenderer *renderer,
+	const SilkRendererSkirtConstants *constants)
+{
+	ID3D11Buffer *constant_buffers[1];
+	ID3D11ShaderResourceView *resources[1];
+	ID3D11SamplerState *samplers[1];
+	ID3D11ShaderResourceView *null_resources[1] = {NULL};
+	D3D11_MAPPED_SUBRESOURCE mapped;
+	HRESULT hresult;
+	int success = 0;
+
+	if (renderer == NULL || constants == NULL ||
+		renderer->context == NULL ||
+		renderer->skirt_vertex_shader == NULL ||
+		renderer->skirt_pile_vertex_shader == NULL ||
+		renderer->skirt_pixel_shader == NULL ||
+		renderer->skirt_hem_pixel_shader == NULL ||
+		renderer->skirt_waistband_pixel_shader == NULL ||
+		renderer->skirt_pile_pixel_shader == NULL ||
+		renderer->skirt_input_layout == NULL ||
+		renderer->skirt_constants == NULL ||
+		renderer->wool_srv == NULL || renderer->wool_sampler == NULL ||
+		renderer->skirt_pile_blend_state == NULL ||
+		renderer->skirt_pile_depth_state == NULL)
+	{
+		silk_debug_report_failure("skirt material pipeline state", E_INVALIDARG, ERROR_SUCCESS);
+		return 0;
+	}
+
+	ZeroMemory(&mapped, sizeof(mapped));
+	hresult = ID3D11DeviceContext1_Map(
+		renderer->context,
+		(ID3D11Resource *)renderer->skirt_constants,
+		0u, D3D11_MAP_WRITE_DISCARD, 0u, &mapped);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "Map(skirt material constants)", hresult);
+		return 0;
+	}
+	if (mapped.pData == NULL)
+	{
+		ID3D11DeviceContext1_Unmap(
+			renderer->context, (ID3D11Resource *)renderer->skirt_constants, 0u);
+		silk_debug_report_failure("Map(skirt material constants) returned null", E_FAIL, ERROR_SUCCESS);
+		return 0;
+	}
+	memcpy(mapped.pData, constants, sizeof(*constants));
+	ID3D11DeviceContext1_Unmap(
+		renderer->context, (ID3D11Resource *)renderer->skirt_constants, 0u);
+
+	constant_buffers[0] = renderer->skirt_constants;
+	resources[0] = renderer->wool_srv;
+	samplers[0] = renderer->wool_sampler;
+
+	ID3D11DeviceContext1_IASetInputLayout(renderer->context, renderer->skirt_input_layout);
+	ID3D11DeviceContext1_IASetPrimitiveTopology(
+		renderer->context, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+	ID3D11DeviceContext1_VSSetConstantBuffers(renderer->context, 0u, 1u, constant_buffers);
+	ID3D11DeviceContext1_PSSetConstantBuffers(renderer->context, 0u, 1u, constant_buffers);
+	ID3D11DeviceContext1_PSSetShaderResources(renderer->context, 0u, 1u, resources);
+	ID3D11DeviceContext1_PSSetSamplers(renderer->context, 0u, 1u, samplers);
+	ID3D11DeviceContext1_RSSetState(renderer->context, renderer->solid_rasterizer_state);
+	ID3D11DeviceContext1_OMSetBlendState(
+		renderer->context, renderer->solid_blend_state, NULL, 0xffffffffu);
+	ID3D11DeviceContext1_OMSetDepthStencilState(
+		renderer->context, renderer->solid_depth_state, 0u);
+
+	ID3D11DeviceContext1_VSSetShader(renderer->context, renderer->skirt_vertex_shader, NULL, 0u);
+	ID3D11DeviceContext1_PSSetShader(renderer->context, renderer->skirt_pixel_shader, NULL, 0u);
+	if (!silk_renderer_draw_skirt_mesh(
+			renderer, &renderer->debug_meshes[SILK_RENDERER_DEBUG_SKIRT_OUTER_INDEX]))
+		goto cleanup;
+
+	ID3D11DeviceContext1_PSSetShader(renderer->context, renderer->skirt_hem_pixel_shader, NULL, 0u);
+	if (!silk_renderer_draw_skirt_mesh(
+			renderer, &renderer->debug_meshes[SILK_RENDERER_DEBUG_SKIRT_HEM_INDEX]))
+		goto cleanup;
+
+	ID3D11DeviceContext1_PSSetShader(renderer->context, renderer->skirt_waistband_pixel_shader, NULL, 0u);
+	if (!silk_renderer_draw_skirt_mesh(
+			renderer, &renderer->debug_meshes[SILK_RENDERER_DEBUG_SKIRT_WAISTBAND_INDEX]))
+		goto cleanup;
+
+	/* The source pile is a separate, non-depth-writing alpha overlay on the outer skirt. */
+	ID3D11DeviceContext1_OMSetBlendState(
+		renderer->context, renderer->skirt_pile_blend_state, NULL, 0xffffffffu);
+	ID3D11DeviceContext1_OMSetDepthStencilState(
+		renderer->context, renderer->skirt_pile_depth_state, 0u);
+	ID3D11DeviceContext1_VSSetShader(renderer->context, renderer->skirt_pile_vertex_shader, NULL, 0u);
+	ID3D11DeviceContext1_PSSetShader(renderer->context, renderer->skirt_pile_pixel_shader, NULL, 0u);
+	if (!silk_renderer_draw_skirt_mesh(
+			renderer, &renderer->debug_meshes[SILK_RENDERER_DEBUG_SKIRT_OUTER_INDEX]))
+		goto cleanup;
+
+	success = 1;
+
+cleanup:
+	ID3D11DeviceContext1_PSSetShaderResources(renderer->context, 0u, 1u, null_resources);
+	ID3D11DeviceContext1_RSSetState(renderer->context, renderer->solid_rasterizer_state);
+	ID3D11DeviceContext1_OMSetBlendState(
+		renderer->context, renderer->solid_blend_state, NULL, 0xffffffffu);
+	ID3D11DeviceContext1_OMSetDepthStencilState(
+		renderer->context, renderer->solid_depth_state, 0u);
+	ID3D11DeviceContext1_IASetInputLayout(renderer->context, renderer->solid_input_layout);
+	ID3D11DeviceContext1_VSSetShader(renderer->context, renderer->solid_vertex_shader, NULL, 0u);
+	ID3D11DeviceContext1_PSSetShader(renderer->context, renderer->solid_pixel_shader, NULL, 0u);
+	return success;
+}
+
 int silk_renderer_draw_frame(
 	SilkRenderer *renderer,
 	const SilkCamera *camera,
@@ -3167,6 +3306,7 @@ int silk_renderer_draw_frame(
 	float body_rotation[16];
 	SilkRendererDebugConstants constants;
 	SilkRendererHosieryConstants hosiery_constants;
+	SilkRendererSkirtConstants skirt_constants;
 	UINT mesh_index;
 	HRESULT hresult;
 #ifdef SILK_DEBUG
@@ -3179,6 +3319,12 @@ int silk_renderer_draw_frame(
 		renderer->solid_blend_state == NULL || renderer->solid_vertex_shader == NULL ||
 		renderer->solid_pixel_shader == NULL || renderer->solid_input_layout == NULL ||
 		renderer->solid_constants == NULL ||
+		renderer->skirt_vertex_shader == NULL || renderer->skirt_pile_vertex_shader == NULL ||
+		renderer->skirt_pixel_shader == NULL || renderer->skirt_hem_pixel_shader == NULL ||
+		renderer->skirt_waistband_pixel_shader == NULL || renderer->skirt_pile_pixel_shader == NULL ||
+		renderer->skirt_input_layout == NULL || renderer->skirt_constants == NULL ||
+		renderer->wool_texture == NULL || renderer->wool_srv == NULL || renderer->wool_sampler == NULL ||
+		renderer->skirt_pile_blend_state == NULL || renderer->skirt_pile_depth_state == NULL ||
 		renderer->skin_vertex_shader == NULL || renderer->skin_pixel_shader == NULL ||
 		renderer->skin_input_layout == NULL || renderer->skin_constants == NULL ||
 		renderer->skin_photo_srv == NULL || renderer->skin_dermis_srv == NULL ||
@@ -3240,6 +3386,8 @@ int silk_renderer_draw_frame(
 		return 0;
 	}
 	memcpy(constants.body_rotation, body_rotation, sizeof(constants.body_rotation));
+	ZeroMemory(&skirt_constants, sizeof(skirt_constants));
+	memcpy(skirt_constants.mvp, constants.mvp, sizeof(skirt_constants.mvp));
 	ZeroMemory(&hosiery_constants, sizeof(hosiery_constants));
 	memcpy(hosiery_constants.mvp, constants.mvp, sizeof(hosiery_constants.mvp));
 	{
@@ -3255,6 +3403,9 @@ int silk_renderer_draw_frame(
 		hosiery_constants.view_direction[0] = local_direction.x;
 		hosiery_constants.view_direction[1] = local_direction.y;
 		hosiery_constants.view_direction[2] = local_direction.z;
+		skirt_constants.view_direction[0] = local_direction.x;
+		skirt_constants.view_direction[1] = local_direction.y;
+		skirt_constants.view_direction[2] = local_direction.z;
 	}
 	{
 		SilkVec3 local_direction;
@@ -3267,6 +3418,9 @@ int silk_renderer_draw_frame(
 		hosiery_constants.key_light_direction[0] = local_direction.x;
 		hosiery_constants.key_light_direction[1] = local_direction.y;
 		hosiery_constants.key_light_direction[2] = local_direction.z;
+		skirt_constants.key_light_direction[0] = local_direction.x;
+		skirt_constants.key_light_direction[1] = local_direction.y;
+		skirt_constants.key_light_direction[2] = local_direction.z;
 	}
 	{
 		SilkVec3 local_direction;
@@ -3280,6 +3434,21 @@ int silk_renderer_draw_frame(
 		hosiery_constants.edge_light_direction[1] = local_direction.y;
 		hosiery_constants.edge_light_direction[2] = local_direction.z;
 	}
+	{
+		SilkVec3 local_direction;
+		if (!silk_math_body_transform_vector_to_local(
+				body_transform, (SilkVec3){0.71f, 0.48f, 0.42f}, &local_direction))
+		{
+			SILK_RENDERER_GPU_FRAME_ABORT();
+			return 0;
+		}
+		skirt_constants.fill_light_direction[0] = local_direction.x;
+		skirt_constants.fill_light_direction[1] = local_direction.y;
+		skirt_constants.fill_light_direction[2] = local_direction.z;
+	}
+	skirt_constants.view_direction[3] = 0.0f;
+	skirt_constants.key_light_direction[3] = 0.0f;
+	skirt_constants.fill_light_direction[3] = 0.0f;
 	hosiery_constants.view_direction[3] = 0.0f;
 	hosiery_constants.key_light_direction[3] = 0.0f;
 	hosiery_constants.edge_light_direction[3] = 0.0f;
@@ -3317,7 +3486,10 @@ int silk_renderer_draw_frame(
 		ID3D11Buffer *vertex_buffers[1];
 		D3D11_MAPPED_SUBRESOURCE mapped;
 		if (mesh_index == SILK_RENDERER_DEBUG_STOCKING_LEFT_INDEX ||
-			mesh_index == SILK_RENDERER_DEBUG_STOCKING_RIGHT_INDEX)
+			mesh_index == SILK_RENDERER_DEBUG_STOCKING_RIGHT_INDEX ||
+			mesh_index == SILK_RENDERER_DEBUG_SKIRT_OUTER_INDEX ||
+			mesh_index == SILK_RENDERER_DEBUG_SKIRT_HEM_INDEX ||
+			mesh_index == SILK_RENDERER_DEBUG_SKIRT_WAISTBAND_INDEX)
 			continue;
 		if (mesh->vertex_buffer == NULL || mesh->index_buffer == NULL || mesh->index_count == 0u)
 		{
@@ -3365,6 +3537,12 @@ int silk_renderer_draw_frame(
 		ID3D11DeviceContext1_IASetIndexBuffer(
 			renderer->context, mesh->index_buffer, DXGI_FORMAT_R32_UINT, 0u);
 		ID3D11DeviceContext1_DrawIndexed(renderer->context, mesh->index_count, 0u, 0);
+	}
+
+	if (!silk_renderer_draw_skirt_materials(renderer, &skirt_constants))
+	{
+		SILK_RENDERER_GPU_FRAME_ABORT();
+		return 0;
 	}
 
 	{
