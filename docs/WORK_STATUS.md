@@ -2,44 +2,44 @@
 
 更新日期：2026-12-20
 工作分支：native-d3d11-dev
-本輪最新 source／test commit：4fedece3b7237383f2f1c16e6abac6efb0955bf3（camera API trajectory regression）；其 parent 為測試 log commit e02ddcb4d80cb3322b0ba1def07adc1d157e2574。
+本輪 source slice：pointer ownership state extraction／regression。
+Source commits：b591d1e、b48fab0、24254c2、46eef78、89a5c1e、a9bcd8e、cb1cc49（均在本分支）。
+最新已完成的 target log snapshot：d491075ce340c22290da3aece741e539a0d0a9c4；該 snapshot 早於本輪 pointer-state source/test 修改。
 
-## 目前狀態（以目前人工 logs 與最新使用者回報為準）
+## 目前狀態
 
-- 使用者確認最新 Debug／Release 的所有畫面功能正常。此為實機視覺 smoke-test 回報；未提供新的原始 PNG，因此不把它擴張為 pixel diff、逐材質 reference equivalence 或 D3D11 debug-layer audit。
-- 目前 tests/compile.log／tests/debug.log 是較早文件摘要之後再提交的最新人工 log snapshot（commit e02ddcb）。其 parent 140ba629 是舊工作報告更新 commit；e02ddcb 僅修改兩份 logs。因此目前 log 已覆蓋當時 branch source 的 Stage 5 trajectory fixture 與 skirt edge-profile single-owner source；舊 §36–§38 中「logs 仍早於這些 source changes」的句子已被本段取代。
-- tests/compile.log：Debug 執行 scripts/build.sh debug，記錄 math/profile/geometry/skirt tests **3,259,226 assertions**、serial／parallel stocking-to-skirt trajectory **113 fixed steps matched**、jobs regression、deterministic wool_test（512×512 RGBA8、26,165 raised-fibre pixels）。Debug 與 Release 各編譯 19 個 SM5.0 entrypoints（共 38 次），兩者均通過 package／PE audit；application 無 MSYS2／MinGW runtime DLL imports，也無 D3DCompiler runtime dependency，build-time shader_checker 未打包。Release 依目前 build policy 不建置／執行獨立 math／jobs／wool regression executables。Log 未顯示額外獨立的 make test shell command；Debug script 依政策自動執行 test target。
-- tests/debug.log：FL 11_1、3 background workers plus caller、Debug 8-slot GPU timestamp profiler；目前 materials／skin maps／torso／briefs／skirt／hosiery／兩腿 1024² yarn-shadow resources 建立，11 meshes upload；事件涵蓋 ordinary／rise patch、release／settling／captured-hit re-grab、background orbit 及 skirt-region consumed。Renderer 與 CPU scene 正常 cleanup。實際 shutdown summary：**638 frames、13 CPU metrics、2 GPU metrics、4 dropped、0 query errors**。文件舊摘要的 957／1,158 frames、3,258,546 assertions 已過時。
-- 目前查詢 GitHub Actions branch workflow runs 為空，沒有可引用的 CI run／CI PASS。
-- 最新 GPU summary：renderer.scene_draw_gpu average 24.8883 ms（n=634）；renderer.yarn_shadow_gpu average 0.7806 ms（n=379）。CPU scopes 相互巢狀；scene_draw 不含 yarn-shadow／Present，二者都不是完整 frame time／FPS，也不可與 CPU scopes 相加。沒有 Release runtime timing、同軌跡 before／after A/B 或 per-material GPU breakdown，故不宣稱效能改善已量化。
-- 已實作的上一個 Stage 5 baseline：113-step serial／parallel ordinary stocking target ramp、release settling、skirt recovery，逐步比較 stocking／patch+drag／body-swing／contact／skirt solver／render-derived digests；目前人工 compile log 記錄兩路徑匹配。
-- 本輪新增 silk_test_camera_input_trajectory：把 unrestricted yaw／pitch、跨 viewport 尺寸的 anchored zoom、RMB pan、orthographic MVP 投影串成 deterministic CPU regression。這是 test-only source；目前 log 不含此新增測試，必須在目標 UCRT64 Debug 下一次執行後才能標 PASS。
+- 使用者回報最新 Debug／Release 的所有畫面功能正常。這是實機視覺 smoke-test 回報；未提供原始 PNG，因此不等同 pixel diff、逐材質 reference equivalence 或 D3D11 debug-layer audit。
+- 最新可核對的 `tests/compile.log`：Debug 的 math/profile/geometry/skirt regression 為 **3,259,510 assertions**；113-step serial／parallel stocking-to-skirt trajectory matched；jobs regression 與 deterministic wool test 通過。Debug／Release 各編譯 19 個 SM5.0 entrypoints，並完成 package／PE audit；Release 依 build policy 不執行獨立 regression executables。Assertion 數字已包含前一輪 `silk_test_camera_input_trajectory`，但不包含本輪新加的 pointer-state fixture。
+- 最新可核對的 `tests/debug.log`：D3D11 Feature Level 11_1；記錄 ordinary／rise stocking patch、release settling、captured-hit immediate re-grab、skirt-region consumed、background orbit 及正常 cleanup。Shutdown summary：**502 frames、13 CPU metrics、2 GPU metrics、4 dropped queries、0 query errors**。
+- 該次 Debug GPU scopes：`renderer.scene_draw_gpu` 平均 **28.8406 ms（n=498）**；`renderer.yarn_shadow_gpu` 平均 **0.7662 ms（n=281）**。兩者都不是完整 frame time／FPS，且 CPU scopes 有巢狀或不同量測範圍，不可相加。
+- 本輪新增 `src/pointer_state.h`，把 LMB/RMB pointer owner 狀態轉移抽成無 Win32 相依的 header-only C helper；`src/win32_app.c` 與 `tests/math_test.c` 共用它。新 regression 覆蓋 CONSUMED latch、orbit／stocking drag／PAN promotion、move dispatch、獨立 button-up 與 cancel cleanup。
+- 以 GCC 對 portable helper 建立的獨立 C harness 已通過（C11、pedantic、Wall／Wextra／Werror）；這不是完整 `math_test.exe`，也不是 MinGW UCRT Debug／Release build。
+- **本輪 pointer-state production source 與 regression 尚未經目標 UCRT64 Debug／Release build 或 Windows runtime 驗證。**目前 compile/debug logs 早於這些修改，不能用作本輪新程式的 PASS 證據。
 
-## 本輪新增工作與影響邊界
+## 本輪修改與影響範圍
 
-- 修改 tests/math_test.c，新增 quaternion／basis invariants、zoom anchor／exponential factor、pan displacement／state invariants，以及多尺寸 viewport 操作序列和 MVP focus-center check；已註冊至 math test main。
-- 修改 docs/IMPLEMENT_DETAIL.md §6.5，定義 camera API trajectory fixture 與測試不涵蓋的 Win32 event／capture 邊界。
-- 修改 docs/IMPLEMENT_PLAN.md Stage 2／3A／3B／4／5 狀態、camera acceptance matrix，並新增 §36；同步把最新實際 logs 與舊文件數字差異標示清楚。
-- 更新 docs/LAST_WORK_REPORT.md 作為本輪完整工作報告。
-- 沒有修改 production camera／WndProc、CPU solver、renderer／resource owners、HLSL／CSO、Makefile、manual logs 或白色 diagnostic clear；沒有複製 foundation branch source。
+- 新增 `src/pointer_state.h`：定義 `SilkCameraGesture`、`SilkLeftButtonState`、`SilkPointerMoveAction` 與 begin／move／end／cancel 純狀態轉移。
+- 修改 `src/app.h`：將兩個 enum 定義移至新 header；`SilkApp` 的欄位與欄位順序不變。
+- 修改 `src/win32_app.c`：LMB／RMB gesture admission、orbit／stocking promotion、mouse-move dispatch、left/right release 及 cancel reset 改用共用 helper。Win32 capture、cursor、focus、hit test、drag solver、client-coordinate／resize handling 與 camera operations 留在原層。
+- 修改 `tests/math_test.c`：新增並註冊 `silk_test_pointer_state_transitions`。測試不冒稱 WndProc／Win32 message replay。
+- 修改 `Makefile`：把新 header 加入 `TEST_HEADERS` dependency。
+- 修改 `docs/IMPLEMENT_DETAIL.md` §6.6、`docs/IMPLEMENT_PLAN.md` Stage 2／3B／5 與最新 log snapshot、`docs/WORK_STATUS.md` 和本報告。
+- 未修改 camera math、picker 演算法、body pose、stocking／skirt solver、renderer/resource ownership、HLSL／CSO、manual logs 或 diagnostic clear；本輪未從 foundation branch 複製程式碼。
 
-## 仍未完成的正確性／驗收工作
+## 仍待完成的驗收
 
-1. 新增 camera trajectory fixture 尚待目標 UCRT64 Debug 編譯／執行；這個 fixture 只測 camera API，不是 Win32 WndProc／pointer capture replay。
-2. Stage 5 還需 HTML reference golden values 與容差、完整 Win32 input-owner trajectory，以及 stocking／contact／skirt／pose／strain／normal 的逐 fixed-step comparison。
-3. Stage 3A／4 還需 D3D11 debug-layer resource-hazard audit、必要的 per-material pixel comparison／GPU capture、材質與 transparent overlap 驗收，以及 120D 實物 calibration；使用者視覺 smoke 不替代這些證據。
-4. Stage 6 尚無 Release runtime timing、相同軌跡 A/B、per-material GPU breakdown 或完整 frame benchmark；不批准新增侵略性 solver／shader optimization。
-5. Stage 9 尚需 clean-machine Release launch／asset／device-failure acceptance。
+1. 目標 UCRT64 執行 `scripts/build.sh debug`，確認新 `silk_test_pointer_state_transitions`、既有 camera fixture 與 113-step solver fixture 全部 PASS。
+2. 執行 `scripts/build.sh release`，重新驗證 19 個 CSO、package／PE audit 及最新 production source 的 Release link。
+3. Windows 實機驗證 `SetCapture`／capture loss、`WM_SIZE`、focus loss、client coordinate conversion、LMB／RMB 同時序及 wheel gating；純狀態 regression 不替代這些測試。
+4. Stage 5 仍需 HTML numerical golden values／容差、完整 input replay、pose／strain／normal trajectory comparisons 及 hardware／driver／scene metadata。
+5. Stage 3A／4 仍需 D3D11 debug-layer resource-hazard audit、per-material pixel evidence、transparent overlap／no-tear acceptance 與 120D 樣本校準。Stage 6 仍缺 Release runtime timing、before／after A/B 與 end-to-end frame benchmark；不採納無量測支持的 optimization。
 
-## 執行環境限制
+## 環境限制與恢復點
 
-目前可用工作環境沒有 MSYS2 UCRT64／MinGW-w64 Windows toolchain、Windows SDK／D3D11 runtime 或 D3DCompile。可以透過 GitHub connector 讀寫 branch，但無法在此執行 native Debug／Release build、regression executable、shader compilation、PE audit 或 GPU runtime。不得把 source-level review 說成 build／test PASS。
-
-## 恢復點
-
-先讀 docs/WORK_PROMPT.txt、docs/LAST_WORK_REPORT.md、本文件，再依 WORK_PROMPT 指定順序檢查 logs 與規格。目標機先跑 scripts/build.sh debug（自動 regression），再跑 scripts/build.sh release（19 個 CSO、package／PE audit），確認新 camera trajectory fixture 與既有 113-step solver fixture 均 PASS；之後繼續 Stage 5 的 HTML golden/input replay，不要先擴大 optimization。
+目前執行環境有 GCC，但沒有 MSYS2 UCRT64／MinGW-w64 Windows toolchain、Windows SDK、D3D11 runtime 或 D3DCompile。因此只能做 portable helper harness、source review 與文件維護；不能在此執行原生 Debug／Release、shader compilation、PE audit 或 GPU runtime。恢復時先讀 `docs/WORK_PROMPT.txt`、本文件及 `docs/LAST_WORK_REPORT.md`；在目標 UCRT64 先跑 Debug，再跑 Release，之後繼續 HTML golden／Win32 input acceptance，不先擴大 optimization。
 
 ## 歷史紀錄
+
 
 以下各節是依當時 source／test snapshot 記錄的開發歷史；其中「尚未 build／test」等文字只表示該節當時狀態。當前狀態以本節及最後的最新追加段落為準。
 
