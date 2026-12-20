@@ -897,6 +897,15 @@ static int silk_renderer_create_debug_meshes(
 			tints[SILK_RENDERER_DEBUG_SKIRT_WAISTBAND_INDEX]))
 		return 0;
 
+	if (!silk_renderer_create_torso_vertex_buffer(
+			renderer, &renderer->debug_meshes[0], &scene->torso.yoke, NULL, 0u) ||
+		!silk_renderer_create_torso_vertex_buffer(
+			renderer, &renderer->debug_meshes[1], &scene->torso.abdomen,
+			scene->torso.height_above_band, scene->torso.height_above_band_count) ||
+		!silk_renderer_create_torso_vertex_buffer(
+			renderer, &renderer->debug_meshes[4], &scene->pelvic_saddle, NULL, 0u))
+		return 0;
+
 	if (!silk_renderer_create_uv_vertex_buffer(
 			renderer, &renderer->debug_meshes[SILK_RENDERER_DEBUG_BRIEFS_INDEX],
 			&scene->briefs) ||
@@ -911,7 +920,7 @@ static int silk_renderer_create_debug_meshes(
 			&scene->skirt_rest_geometry.waistband_mesh))
 		return 0;
 
-	SILK_DEBUG_LOG("Uploaded %u CPU meshes: five static scene streams and six dynamic leg/hosiery/skirt vertex streams; all index streams are immutable.\n",
+	SILK_DEBUG_LOG("Uploaded %u CPU meshes with separate torso UV/height streams; dynamic leg/hosiery/skirt vertex streams retain their existing ownership.\n",
 				   (unsigned int)SILK_RENDERER_DEBUG_MESH_COUNT);
 	return 1;
 }
@@ -1066,6 +1075,117 @@ static int silk_renderer_create_skin_pipeline(SilkRenderer *renderer)
 
 cleanup:
 	free(pixel_shader_data);
+	free(vertex_shader_data);
+	return success;
+}
+
+static int silk_renderer_create_torso_skin_pipeline(SilkRenderer *renderer)
+{
+	void *vertex_shader_data = NULL;
+	void *pelvic_pixel_shader_data = NULL;
+	void *abdomen_pixel_shader_data = NULL;
+	SIZE_T vertex_shader_size = 0u;
+	SIZE_T pelvic_pixel_shader_size = 0u;
+	SIZE_T abdomen_pixel_shader_size = 0u;
+	D3D11_INPUT_ELEMENT_DESC input_elements[4];
+	HRESULT hresult;
+	int success = 0;
+
+	if (!silk_renderer_read_shader_blob(
+			L"shader\\torso_skin_vs.cso",
+			"Open executable-adjacent shader/torso_skin_vs.cso",
+			&vertex_shader_data,
+			&vertex_shader_size) ||
+		!silk_renderer_read_shader_blob(
+			L"shader\\pelvic_skin_ps.cso",
+			"Open executable-adjacent shader/pelvic_skin_ps.cso",
+			&pelvic_pixel_shader_data,
+			&pelvic_pixel_shader_size) ||
+		!silk_renderer_read_shader_blob(
+			L"shader\\abdomen_skin_ps.cso",
+			"Open executable-adjacent shader/abdomen_skin_ps.cso",
+			&abdomen_pixel_shader_data,
+			&abdomen_pixel_shader_size))
+		goto cleanup;
+
+	hresult = ID3D11Device1_CreateVertexShader(
+		renderer->device,
+		vertex_shader_data,
+		vertex_shader_size,
+		NULL,
+		&renderer->torso_skin_vertex_shader);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateVertexShader(torso skin)", hresult);
+		goto cleanup;
+	}
+
+	ZeroMemory(input_elements, sizeof(input_elements));
+	input_elements[0].SemanticName = "POSITION";
+	input_elements[0].Format = DXGI_FORMAT_R32G32B32_FLOAT;
+	input_elements[0].InputSlot = 0u;
+	input_elements[0].AlignedByteOffset = (UINT)offsetof(SilkRendererDebugVertex, position);
+	input_elements[1].SemanticName = "NORMAL";
+	input_elements[1].Format = DXGI_FORMAT_R32G32B32_FLOAT;
+	input_elements[1].InputSlot = 0u;
+	input_elements[1].AlignedByteOffset = (UINT)offsetof(SilkRendererDebugVertex, normal);
+	input_elements[2].SemanticName = "TEXCOORD";
+	input_elements[2].SemanticIndex = 0u;
+	input_elements[2].Format = DXGI_FORMAT_R32G32_FLOAT;
+	input_elements[2].InputSlot = 1u;
+	input_elements[2].AlignedByteOffset = (UINT)offsetof(SilkRendererTorsoVertex, uv);
+	input_elements[3].SemanticName = "TEXCOORD";
+	input_elements[3].SemanticIndex = 1u;
+	input_elements[3].Format = DXGI_FORMAT_R32_FLOAT;
+	input_elements[3].InputSlot = 1u;
+	input_elements[3].AlignedByteOffset = (UINT)offsetof(SilkRendererTorsoVertex, height_above_band);
+	{
+		UINT input_index;
+		for (input_index = 0u; input_index < 4u; ++input_index)
+			input_elements[input_index].InputSlotClass = D3D11_INPUT_PER_VERTEX_DATA;
+	}
+	hresult = ID3D11Device1_CreateInputLayout(
+		renderer->device,
+		input_elements,
+		(UINT)(sizeof(input_elements) / sizeof(input_elements[0])),
+		vertex_shader_data,
+		vertex_shader_size,
+		&renderer->torso_skin_input_layout);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreateInputLayout(torso skin)", hresult);
+		goto cleanup;
+	}
+
+	hresult = ID3D11Device1_CreatePixelShader(
+		renderer->device,
+		pelvic_pixel_shader_data,
+		pelvic_pixel_shader_size,
+		NULL,
+		&renderer->pelvic_skin_pixel_shader);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreatePixelShader(pelvic skin)", hresult);
+		goto cleanup;
+	}
+	hresult = ID3D11Device1_CreatePixelShader(
+		renderer->device,
+		abdomen_pixel_shader_data,
+		abdomen_pixel_shader_size,
+		NULL,
+		&renderer->abdomen_skin_pixel_shader);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "CreatePixelShader(abdomen skin)", hresult);
+		goto cleanup;
+	}
+
+	SILK_DEBUG_LOG("Created source-derived pelvic yoke/saddle and abdomen skin pipelines with UV/height attributes.\\n");
+	success = 1;
+
+cleanup:
+	free(abdomen_pixel_shader_data);
+	free(pelvic_pixel_shader_data);
 	free(vertex_shader_data);
 	return success;
 }
@@ -2901,6 +3021,8 @@ int silk_renderer_initialize(
 		}
 	}
 	if (!silk_renderer_create_skin_pipeline(renderer))
+		goto failure;
+	if (!silk_renderer_create_torso_skin_pipeline(renderer))
 		goto failure;
 	if (!silk_renderer_create_hosiery_pipeline(renderer))
 		goto failure;
