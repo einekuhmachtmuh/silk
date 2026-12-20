@@ -416,3 +416,35 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - 只有 serial／parallel exact-state regression 通過，且端到端 Release frame pacing 有可重複改善，才擴大 CPU parallelization。維持 in-place PBD edge traversal、shared-data reductions 及 D3D11 immediate-context renderer-thread ownership。
 - 下一個功能切片是 silk.html 的 body.rotation.z、body.position.x、updateMatrixWorld(true) 完整 transform；需一起完成 camera-relative picking、world-space drag anchor／plane、solver local chart、所有相關 rendering／normal／lighting 及 yarn-shadow matrix／dirty key。不得只旋轉 mesh。
 - 本次執行環境沒有目標 Windows／UCRT64／D3D11.1 runtime，未執行 build、make test、shader checker 或實機 benchmark；Stage 3A／3B／4 仍未完成。
+
+## 29. 2026-12-20 latest人工 logs 與 body-group transform source integration
+
+### 最新人工測試 snapshot（在本節 source changes 之前）
+- 使用者補上的 log commit：71882b2c2cc5d6fa6cd7e4402852aabb32e870bd。依 WORK_PROMPT §測試紀錄信任原則，視為該 snapshot 的最新人工結果；不因缺少 source hash 降格其可信度。
+- tests/compile.log（176 lines）記錄 scripts/build.sh debug 與 release：兩種模式的 math/profile/geometry/skirt tests 均通過，各 3,258,511 assertions；jobs tests 通過，記錄 1 range in parallel、serial fallback 與 failure barrier；solid、hosiery、hosiery_shadow、skin 的 VS／PS 六/八個 SM5.0 entrypoints 均由 shader_checker／D3DCompile 編譯；Debug／Release application package 與 PE import audit 完成。PE audit 顯示無 MSYS2／MinGW runtime DLL、正式 app 無 D3DCompiler dependency，build-time shader_checker 不打包。
+- tests/debug.log（197 lines）記錄 887 frames、3 background workers plus caller、D3D Feature Level 11_1、正常 shutdown summary，沒有記錄 fatal error。CPU scope 平均：simulation.fixed_step_batch 50.2063 ms；skirt.render_flush 20.9772 ms；skirt.fixed_step 6.9133 ms；skirt.fixed.collision_projection 0.4576 ms（每次 range scope，n=13,659）；skirt.render_upload 1.4626 ms；stocking.fixed_step 4.0527 ms；stocking.derived_data 10.0797 ms；stocking.render_upload 2.5375 ms；renderer.diagnostic_pass 0.4558 ms。
+- scopes 有巢狀關係：collision_projection 是 skirt.fixed_step 內部；skirt／stocking fixed-step scopes 又位於 simulation.fixed_step_batch 內，不可相加。全部是 CPU QPC scopes，不是 GPU timestamps、完整 frame time 或 dropped-frame counter。collision projection 的 cumulative 6,251.0133 ms 約為 skirt.fixed_step cumulative 30,135.0038 ms 的 20.7%；這是同一份 log 的 scope ratio，不代表 A/B 性能增益。該 log 沒有 Release timing，不能量化 Debug／Release 差異。
+- 這組人工結果涵蓋 near→column_reference_angle rename、collision range source／regression，以及當時已有的原有 shader／renderer snapshot。它不能涵蓋以下 §29 新增的 body transform C/HLSL/test source；不可把 3,258,511 assertion 或既有 SM5.0 shader compile PASS 延伸至本節之後的 source。
+
+### Near macro collision
+- 使用者已補上先前漏傳的 near 修正；目前 src/skirt.c 的 silk_skirt_separate_panels 使用 column_reference_angle，裸 near identifier 已不在該 translation unit。新 tests/compile.log 的 Debug／Release build 證明該命名修正已在該 snapshot 成功編譯。
+- docs/NAMING_CONVENTIONS.md §2.3.1 已記錄 Windows SDK／compiler compatibility identifier 避用規則。near／far 在此是 legacy compatibility macro collision，不是現代 C 標準保留字；不以 #undef 或 include order 修補。
+
+### 最新 profiling decision
+- Collision projection 現有實機 scope avg 0.4576 ms／range callback、n=13,659；skirt.fixed_step avg 6.9133 ms，skirt.render_flush avg 20.9772 ms，stocking.derived_data avg 10.0797 ms，simulation.fixed_step_batch avg 50.2063 ms。
+- Collision range 已有新人工 log 與測試 snapshot 支持，保留目前 disjoint-node partition；但未有同 trajectory 的 pre/post pair，不能把 timing 差額歸因於該優化。render_flush／derived_data 仍有顯著 CPU cost。尚無 Release timing，故暫不擴大 in-place PBD／shared reduction parallelization 或 GPU migration；先驗證本節 body transform integration，再以相同 trajectory 量測。
+
+### 本節 source integration
+- Added SilkBodyTransform (Z rotation + world-X translation), validated point/vector local↔world transforms, row-vector matrix construction and body*MVP composition in src/silk_types.h／src/silk_math.h／src/math.c.
+- src/main.c reads SilkBodyPose reflex balance and SilkBodySwing offset, computes the source body.rotation.z／body.position.x formula, updates once per display frame after fixed-step／derived uploads and before draw.
+- src/renderer_pick.c inverse-transforms world pointer rays to local CPU geometry; pick.position stays local. src/stocking.c／src/win32_app.c use world-space drag anchor／camera plane and convert drag target back to local solver space.
+- src/renderer.c／.h applies one body-composed MVP to all body-owned meshes, rotates Solid／Skin shading normals for world lighting and transforms HOSIERY view／light vectors into local space. Camera controls and CPU geometry／solver／collider／patch ownership remain unchanged.
+- Yarn-shadow caster／receiver and light matrix remain body-local. The world light direction is inverse-transformed into body space; cache refresh follows HTML squared direction threshold 0.000018 or stocking geometry version change. Translation alone does not refresh local shadow map. Added Debug CPU scope renderer.yarn_shadow_update.
+- C/HLSL cbuffer layouts now align: Solid 144 bytes (mvp+body_rotation+tint), Skin 224 bytes (mvp+yarn_light_matrix+body_rotation+view_direction+skin_parameters). C offsetof／sizeof static assertions match HLSL row_major declarations and CreateBuffer uses sizeof. Updated docs/D3D_11_1_OPT_GUIDE.
+- tests/math_test.c adds body point/vector round-trip, matrix／MVP composition, inverse-ray picker, transformed drag-anchor／local-target and failure-atomicity regression source. Not executed in this session.
+
+### Recursive impact and current validation
+- No new D3D11 resource／COM owner or cleanup path. Existing resource lifetimes, immediate-context renderer-thread ownership, swap chain／RTV, camera rotate／pan／zoom functions, fixed-step order, collision／PBD schedule, skirt render flush, stocking derived-data ownership and local solver coordinates are preserved.
+- Current branch source HEAD at the start of documentation update was 37646a582025afe4bf7d3af729d33948c9f1fbc2. Body-transform C/HLSL/tests commits are newer than the supplied logs; this session did not run target MSYS2 UCRT64 compiler, scripts/build.sh debug/release, make test, shader_checker, PE audit or Windows D3D11.1 runtime. Therefore current transform source is **implemented at source level but not build/test/runtime verified**.
+- Next gate: on target UCRT64, run scripts/build.sh debug, scripts/build.sh release and make test; confirm new 144／224-byte C/HLSL buffer ABIs and all transform regressions; then run FL 11_1 drag/pick／camera／lighting／yarn-shadow scenario and collect updated Debug+Release logs. A visual capture is needed to judge transformed silhouette/lighting, not for pure compile/math assertions.
+- Stage 3A／3B／4 are not complete; no screenshot or performance improvement claim is made for this new body transform slice.
