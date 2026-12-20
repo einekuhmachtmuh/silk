@@ -581,7 +581,7 @@ The public pose-travel sampler accepts only y values in the leg curve's closed l
 2. `silk_body_update_reflex_pose(dt)` 只在 stocking grab held 且 tension>0.065 時進入 loaded state。保留 onset、loadRate、excitation、lastLoad、active side、following 與 balance state；excitation 按 max(previous*exp(-dt/0.68),smooth(0.25,1.6,loadRate)) 更新，loaded onset 首次跨過 0.055 s 時設為 1。load 在 onset 已成立後按 smooth(0.065,0.66,tension) 更新。
 3. reflex target 僅保留非破損 load term：load*(0.49+0.51*excitation)。原始 pulse／tear pulse 的 0.19 s 觸發及 target 的 pulse max branch 移除。上升時 omega=18，下降時 omega=8.7；採來源的解析 critically-damped update：error=value-target、b=velocity+omega*error、e=exp(-omega*dt)、value=clamp(target+(error+b*dt)*e,0,1)、velocity=(velocity-omega*b*dt)*e。另一側跟隨目標為 active value×0.88、時間係數 8.2/s；body balance 以 6.5/s 跟隨。
 4. `silk_body_apply_leg_pose(leg,value)` 依 pose rows 更新 calmRest/rest、可見 stocking positions、skin positions、collider row centers。若該 leg 有 live patch，保留 current-visible position 相對 rest 的 patch displacement；若無 live patch，將 visible stocking position 設為新的 pose rest。每次更新 position 後重算 skin/cloth normals、normal seam、bounds；joined rise stitches 的 normals 在兩腿更新後合併更新。
-5. `silk_body_swing_step(dt)` 已 source-integrated：每個 physics fixed substep 以 held stocking target 的 x／y 分量更新 swing velocity／offset，sway scale 為 0.065／0.05，spring／damping 為 62／6；未 held 時 forcing 為零，tension 按 exp(-9dt) 衰減。其 render-frame 消費端亦已 source-integrated：`silk_main_update_body_transform` 結合 `swing.x`、`reflex.balance` 與 idle term `sin(elapsed×0.77)×0.0022` 計算 body Z rotation（clamp ±0.045），並令 body.position.x=`sin(rotation)×0.22`。Renderer／picker／drag／yarn-shadow 使用此共享 rigid transform；這些是來源視覺公式，不是人體生物力學或布料材料參數。目標 runtime 尚待驗證。
+5. `silk_body_swing_step(dt)` 已 source-integrated：每個 physics fixed substep 以 held stocking target 的 x／y 分量更新 swing velocity／offset，sway scale 為 0.065／0.05，spring／damping 為 62／6；未 held 時 forcing 為零，tension 按 exp(-9dt) 衰減。其 render-frame 消費端由 `silk_main_update_body_transform` 讀取 `swing.x`、`reflex.balance` 與 display elapsed time，委派 `silk_body_pose_evaluate_body_transform` 計算 body Z rotation（先 clamp ±0.045，再加預設 breathing term `sin(elapsed×0.77)×0.0022`）及 body.position.x=`sin(rotation)×0.22`。此 helper 的 source mapping 與 450-frame regression 見 §6.9／§14.37；Renderer／picker／drag／yarn-shadow 仍使用同一共享 rigid transform。此公式對應 HTML 預設 non-reduced-motion 路徑，不代表人體生物力學或布料材料參數。
 6. pose update 同時影響 collider centers、pick surface、skin、stocking rest/current state；不可只旋轉 body transform 或只移動 GPU particles，否則下一次 pick/collision 會和畫面分離。
 
 **Native connection status（2026-12-20）：**`src/body_pose.h`／`.c` 現已提供 app-owned reflex controller 與 bilateral pose transaction。Main loop 在 display dt clamp 後、fixed-step accumulator 前呼叫一次 `silk_body_pose_advance_reflex`／`silk_body_pose_apply`；不在 1/90 s loop 重複推進 reflex。Controller 保留 onset／excitation／lastLoad／active side／following／balance，使用 source 的 load threshold、0.055 s onset、critically-damped constants 與 contralateral 0.88／8.2 s⁻¹／balance 6.5 s⁻¹；tear pulse branch 排除。Balance state 已由 `silk_main_update_body_transform` 轉為 body Z rotation，並與 pull-swing／idle term 合成；transform source 尚待目標 build／runtime 驗證。
@@ -590,7 +590,7 @@ Fixed-step pull-swing 亦已 source-integrated：SilkApp.body_swing 持有 body-
 
 Pose transaction 將兩側 skin positions／normals／bounds、hosiery rest/current positions／rest wale／rest-current normals／bounds、joined rise normals、rise graph rest anchors 與 radial collider centers 一致更新；candidate arrays 在 commit 前完成 finite、patch index 與 collider data checks。若 ordinary／rise patch 仍 active，保留每個 current vertex 相對舊 rest 的 displacement，並更新該 patch node 的 rest normal／previous position；drag.anchor_rest_position 保持不變，仍供 solver anchor offset compensation。Strain anchor load 已改用 current anchor 相對當前 posed rest anchor。Skin renderer slots 2／3 也已改為 dynamic vertex buffers，與 stocking slot 6／7 在 frame update 中同步。
 
-Regression source 已新增 pose amount scaling、雙側更新、collider center、patch node frame rebasing、zero-pose restore 與 no-op checks。`silk_test_body_pose_reflex_reference` 已納入目前人工 Debug regression log（3,261,268 assertions）；新增的多階段 body-swing oracle 則尚未由該 log 覆蓋。
+Regression source 已新增 pose amount scaling、雙側更新、collider center、patch node frame rebasing、zero-pose restore 與 no-op checks。`silk_test_body_pose_reflex_reference` 與 450-step `silk_test_body_swing` 均已由目前人工 Debug log 覆蓋；math suite 為 3,263,968 assertions。新加入的 450-display-frame `silk_test_body_transform_animation` 晚於該 log，尚未由目標機執行。
 Acceptance：固定 pointer trajectory／fixed-step timestamps，比較 onset、active/contralateral pose、body balance、skin/stocking positions、collider centers、normals 與 bounds。只刪除 tear pulse；不得以 no-tear 為由刪除非破損 load pose。
 
 ### 4.10 分區 picking 與 solver collision 的責任界線
@@ -804,7 +804,17 @@ tests/math_test.c 的 silk_test_body_pose_reflex_reference 新增 test-only refe
 
 每步先依 HTML `physics(dt)` 順序更新 expected tension（held 時取新 tension，released 時乘 `exp(-9dt)`），再以 `target.x×0.065`／`target.y×0.05` 計算 forcing，velocity-first 更新 spring／damping，最後用新 velocity 更新 offset。Released steps 故意傳入非零 stale target 與 stale tension，確認 no-pinch 專案路徑不把它們當成 forcing；re-grab 後重新消費當前 target。
 
-此 oracle 不呼叫 production 計算 helper，並逐 step 比對 offset、velocity、tension。`drape.pinch` 是明確排除的 HTML 分支；fixture 不涵蓋 skirt pinch、body transform／renderer pixel equivalence，也不替代 main-loop message／capture replay。此 450-step extension 尚未包含於目前人工 `tests/compile.log`。
+此 oracle 不呼叫 production 計算 helper，並逐 step 比對 offset、velocity、tension。`drape.pinch` 是明確排除的 HTML 分支；fixture 不涵蓋 skirt pinch、body transform／renderer pixel equivalence，也不替代 main-loop message／capture replay。目前人工 `tests/compile.log` 的 math suite 為 3,263,968 assertions；相較此前 3,261,268 增加 2,700，正好對應此 fixture 的 450 steps × 每步六項 checks，因此該 log 已包含並通過此 450-step extension。Release 依建置政策不執行獨立 math regression。
+
+### 6.9 依 HTML `animate(ms)` 建立的 body-transform trajectory regression
+
+HTML source 位於 `silk.html:43865–43869`：每個 render frame 先以 pull-swing x 與 reflex balance 組合 Z rotation，將該來源項 clamp 至 ±0.045，再加上預設 breathing term；world-X translation 使用最終 rotation 的 sine。此更新發生於所有 fixed substeps 與 `drape.flush()` 後、renderer draw 前，使用 display elapsed clock 而非 1/90 s physics clock。
+
+Native 的純數學 owner 為 `src/body_pose.c::silk_body_pose_evaluate_body_transform`，宣告位於 `src/body_pose.h`。它驗證 swing offset、reflex balance、elapsed time 與 output pointer，先在 local candidate 計算再一次提交，因此 invalid input 不會部分改寫呼叫者的 transform。 `silk_main_update_body_transform` 仍在原本 render 前時點讀取 reflex balance，並將 candidate 發布到 app-owned `SilkBodyTransform`。結構 layout、renderer／picker／drag／yarn-shadow consumer 與 fixed-step order 均未改。
+
+`tests/math_test.c::silk_test_body_transform_animation` 以 450 個 display-frame samples 建立獨立公式 oracle，display dt 在 1/120、1/60、1/30 與 0.055 秒間變化；每個 sample 比對 rotation 與 translation，另檢查正負 clamp 邊界、NaN／infinity／negative elapsed rejection 及 failure atomicity。測試涵蓋 HTML 預設 non-reduced-motion breathing path；Native 尚未實作瀏覽器 `prefers-reduced-motion` 的平台偏好偵測。
+
+這是 pure transform mapping regression，不驗證 Win32 message/capture replay、main loop 逐 frame 排程、D3D11 runtime 或 pixel equivalence。現有人工 logs 早於此 source/test change，故此 fixture 尚未宣稱 PASS；目標 UCRT64 Debug regression 與 Release build/package audit 仍待執行。
 
 ## 7. Resources、HLSL 與 renderer
 
@@ -1875,8 +1885,9 @@ Microsoft API references (Microsoft Learn; these pages do not display individual
 
 ### Build／test／shader／package evidence
 
-- Current manual log snapshot: `tests/compile.log` and `tests/debug.log` were pushed together at branch commit `0411c793938e6f6fdfaeff6021899af4c64ae41a`. The compile log records `./scripts/build.sh debug` and `./scripts/build.sh release`.
-- Debug regression reports **3,261,268 assertions PASS** and `serial/parallel stocking-to-skirt trajectory matched: 113 fixed steps`; `jobs_test` passes its parallel range／serial fallback／failure-barrier checks; `wool_test` reports deterministic 512×512 RGBA8 output with 26,165 raised-fibre pixels and green-channel range [72,229].
+- Latest manually maintained evidence is in the current branch files `tests/compile.log` and `tests/debug.log`; the compile log records `./scripts/build.sh debug` and `./scripts/build.sh release`. No additional source SHA is inferred from those logs.
+- Debug math/profile/geometry/skirt regression reports **3,263,968 assertions PASS** and `serial/parallel stocking-to-skirt trajectory matched: 113 fixed steps`; jobs regression passes its parallel range／serial fallback／failure-barrier checks; wool_test reports deterministic 512×512 RGBA8 output with 26,165 raised-fibre pixels and green-channel range [72,229].
+- The Debug count is 2,700 above the previously recorded 3,261,268 baseline. The current `silk_test_body_swing` extension contributes exactly 450 fixed steps × six checks per step; the count delta therefore matches that fixture's inclusion in the manual Debug run.
 - Release follows the current policy and does not build or run standalone math／jobs／wool regression executables. Both Debug and Release compile all 19 SM5.0 runtime entrypoints (38 compilation records total): solid (2), hosiery (2), hosiery shadow (2), skin (2), torso/pelvic/abdomen skin (3), skirt/pile/hem/waistband (6), and briefs (2).
 - Both package／PE audits report no MSYS2／MinGW runtime DLL imports in the application, no D3DCompiler runtime dependency in the application, and no packaged build-time `shader_checker`; the checker itself imports D3DCompiler as expected.
 
@@ -1884,11 +1895,20 @@ Microsoft API references (Microsoft Learn; these pages do not display individual
 
 - `tests/debug.log` records D3D11 Feature Level 11_1, three background workers plus caller, and initialization of the Debug-only 8-slot timestamp profiler.
 - It records successful creation of the independent skin photo／dermis／grain pipeline; yoke／pelvic-saddle／abdomen torso skin pipelines; hosiery transparent pipeline; six skirt wool／pile pipelines; modalBriefs knit pipeline; and both 1024×1024 hosiery yarn-shadow targets. It records upload of 11 CPU meshes and ordinary／rise stocking patch, release-settling／re-grab and pointer ownership events.
-- Shutdown records renderer and CPU-scene cleanup, then one summary: **337 frames**, 13 CPU metrics, 2 GPU metrics, 4 dropped queries and 0 query errors. User reports all visual functions in the latest Debug／Release builds are normal; this is user-provided visual smoke evidence, not a pixel-diff result.
+- Shutdown records renderer and CPU-scene cleanup, then one summary: **329 frames**, 13 CPU metrics, 2 GPU metrics, 4 dropped queries and 0 query errors. User reports all visual functions in the latest Debug／Release builds are normal; this is user-provided visual smoke evidence, not a pixel-diff result.
 
 ### Timing interpretation and remaining limits
 
-- CPU QPC averages (ms): `skirt.fixed.collision_projection` 0.3059; `app.message_pump` 1.1722; `simulation.fixed_step_batch` 22.8394; `skirt.render_flush` 11.4580; `skirt.render_upload` 0.7966; `renderer.yarn_shadow_update` 0.1013; `renderer.diagnostic_pass` 3.7337; `skirt.contact_clear` 0.0058; `body.swing.fixed_step` 0.0006; `skirt.fixed_step` 3.9662; `stocking.fixed_step` 2.3796; `stocking.derived_data` 5.4954; `stocking.render_upload` 1.5638.
-- GPU timestamps: `renderer.scene_draw_gpu` n=333／25.3743 ms average; `renderer.yarn_shadow_gpu` n=198／0.7737 ms average. Scene draw excludes yarn-shadow and Present; yarn-shadow records only dirty caster redraws. Neither scope is complete frame time／FPS. CPU scopes are nested and must not be summed with each other or GPU scopes.
+- CPU QPC averages (ms): `skirt.fixed.collision_projection` 0.3090; `app.message_pump` 1.3005; `simulation.fixed_step_batch` 23.2382; `skirt.render_flush` 11.3712; `skirt.render_upload` 0.8071; `renderer.yarn_shadow_update` 0.1074; `renderer.diagnostic_pass` 2.7054; `skirt.contact_clear` 0.0051; `body.swing.fixed_step` 0.0006; `skirt.fixed_step` 3.9252; `stocking.fixed_step` 2.1731; `stocking.derived_data` 5.0548; `stocking.render_upload` 1.5303.
+- GPU timestamps: `renderer.scene_draw_gpu` n=325／25.9422 ms average; `renderer.yarn_shadow_gpu` n=213／0.7807 ms average. Scene draw excludes yarn-shadow and Present; yarn-shadow records only dirty caster redraws. Neither scope is complete frame time／FPS. CPU scopes are nested and must not be summed with each other or GPU scopes.
 - This is one Debug trace; there are no Release runtime metrics, same-trajectory before／after A/B data, per-material GPU timings, per-material pixel comparisons, D3D11 debug-layer resource-hazard audit, complete HTML fixed-step golden states, 120D physical sample calibration or clean-machine acceptance. Do not infer speedup or full rendering equivalence from these records.
-- These logs include the reflex-reference fixture but predate the new 450-step body-swing trajectory extension. Stage 5 remains in progress; its updated acceptance boundary is recorded in `docs/IMPLEMENT_PLAN.md` and `docs/WORK_STATUS.md`.
+- These logs cover the reflex-reference and 450-step body-swing fixtures. They predate the newly extracted `silk_body_pose_evaluate_body_transform` helper and `silk_test_body_transform_animation`; the new test is source-only until the target Debug build runs. Stage 5 remains in progress.
+
+## 14.37 2026-12-20 body-group transform evaluator and display-frame regression
+
+- HTML reference: `silk.html:43865–43869` updates body Z rotation after all fixed substeps and `drape.flush()`, before rendering. The default path clamps the combined pull-swing／reflex angle to ±0.045, adds `sin(elapsed×0.77)×0.0022), then computes world-X translation as `sin(rotation)×0.22`. The reduced-motion browser preference is not currently represented by a Native platform setting; this helper maps the default breathing path.
+- Native calculation is centralized as `silk_body_pose_evaluate_body_transform` in `src/body_pose.c`, declared in `src/body_pose.h`. `src/main.c::silk_main_update_body_transform` obtains reflex balance, supplies `SilkBodySwing.offset_x` and display elapsed time, then commits the candidate transform. The call remains after simulation／derived-data uploads and before `silk_renderer_draw_frame`.
+- The C structure layout, shared body transform consumers, renderer constant buffers, picker ray conversion, drag coordinate conversion, yarn-shadow local-space mapping, fixed-step physics order and D3D resource ownership are unchanged.
+- `silk_test_body_transform_animation` independently checks 450 display samples with variable display dt, rotation／translation results, both clamp limits, and invalid-input failure atomicity. This verifies the pure mapping only; it does not establish main-loop scheduling, Win32 replay, D3D runtime success or pixel identity.
+- The current manual logs predate this source/test change; no target UCRT64 compile or execution has been performed for this fixture.
+
