@@ -1,4 +1,3 @@
-David@DESKTOP-AOHQ633 UCRT64 /e/coding/D3D/silk
 $ ./scripts/build.sh debug
 rm -rf build dist
 mkdir -p build
