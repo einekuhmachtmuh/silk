@@ -2,10 +2,9 @@
 
 更新日期：2026-12-20
 工作分支：native-d3d11-dev
-最新補記：本次 source profiler commit `0242306b4cfd9dc3e2c7c12c31c564de4e9ebf02`；控制流程修正 `54127ea6f2181c1796a18c5c07216fc60207d327`。兩者均晚於最新人工測試 snapshot `585e5a2c22442108e96ad1c873659382199862d6`，故 profiler 尚未由該 log 覆蓋；本次口述視覺驗收與新 profiler 狀態見 §31。
+最新補記：本輪已新增 default skirt wool／flannel／hem／waistband／pile source integration，詳見 §33 與 docs/IMPLEMENT_DETAIL.md §7.10.6／§14.35。既有 tests/compile.log／tests/debug.log 的 build、math/jobs、SM5.0、package／PE 與 GPU profiler 紀錄均屬本輪 skirt source 修改前的驗證基線；不可延伸為新 pipeline 的 PASS。
 
-本檔前段與各追加段落保留歷史紀錄；目前左鍵 re-grab 與 reflex／bilateral leg-pose 狀態，分別見 2026-12-20 immediate re-grab 與 §21；最新 HOSIERY shader／transparent pass source slice 及驗證限制見本檔 §22 與 docs/IMPLEMENT_DETAIL.md §7.10.5／§14.25。
-前一工作回合起始 HEAD：`5d93615ef743b58195f46d01959715be555d2977`；本次續接起始 source HEAD：`585e5a2c22442108e96ad1c873659382199862d6`
+本檔前段與各追加段落保留歷史紀錄；目前 left-button re-grab、reflex／bilateral leg-pose、HOSIERY shader／transparent pass、body transform 與 GPU profiler 的先前紀錄仍分別見 §21–§32。這次新增的 renderer、wool generator、HLSL、Makefile 與文件狀態以 §33 為準。
 
 ## 使用者最近一次實機回報（本輪 source 修改前）
 
@@ -519,3 +518,35 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - 本執行環境無法 clone GitHub repository（DNS 無法解析 github.com），也沒有目標 MSYS2 UCRT64／MinGW-w64 Windows SDK／D3D11 headers/runtime；未執行 `scripts/build.sh debug`、`scripts/build.sh release`、`make test`、shader checker、PE audit 或 FL 11_1 query readback。故本次是 source-level compiler fix，不能宣稱已由目標 compiler 證明六個 diagnostics 消失。
 - `tests/compile.log`／`tests/debug.log` 保持未修改；最新人工 snapshot `585e5a2c22442108e96ad1c873659382199862d6` 早於 profiler 與本次 type-fix source，不代表本次 PASS。該 snapshot 既有 Debug／Release build、3,258,546 math assertions、jobs test、SM5.0 shader compile、package／PE audit 與 1,541-frame FL 11_1 runtime 結果仍只適用其原始 source 範圍，且沒有 GPU timings。
 - 下一驗收閘門：目標 UCRT64 重新執行 Debug／Release build、`make test`、shader checker／package／PE audit；Debug 實機確認 query initialization、scene／dirty shadow metrics、dropped／error counters 與正常 shutdown。純型別修正不需要截圖。
+
+
+## 33. 2026-12-20 default skirt wool／pile material source integration
+
+### 既有執行狀態與使用者回報
+
+- 使用者本輪提供的最新狀態：Debug／Release 的畫面功能均正常。這是本次 skirt material source 修改前的基線，不能等同於新 wool／pile pass 的畫面驗收。
+- 目前 repository 的 tests/compile.log 記錄 UCRT64 Debug／Release build、math/profile/geometry/skirt assertions（各 3,258,546）、jobs test、Solid／Hosiery／Hosiery-shadow／Skin SM5.0 shader compilation、package 與 PE import audit。
+- 目前 tests/debug.log 記錄 D3D11 Feature Level 11_1、384 frames、GPU metrics 2 labels、gpu_dropped=3、gpu_query_errors=0；renderer.scene_draw_gpu n=381 average=18.1370 ms，renderer.yarn_shadow_gpu n=230 average=0.8074 ms。兩者分別排除 yarn-shadow／Present，以及只記錄 dirty caster redraw；不是完整 frame time 或 FPS。
+- 上述 log 沒有本輪 skirt shader／wool test source；因此仍是 pre-change baseline。未竄改或補寫 tests/compile.log、tests/debug.log。
+
+### 本輪已新增 source
+
+- src/wool.h／src/wool.c：新增 512×512 RGBA8 brushed-wool generator，LCG seed 13259、17,500 strokes、末段 1,250 raised fibres，保留來源 RNG 順序、periodic edge handling 與 coverage compositing。Quadratic curve 以 16 segments 近似，需實機視覺比對，不宣稱 Canvas pixel-exact。
+- shaders/skirt.hlsl：新增 skirt_vs_main、skirt_pile_vs_main、skirt_ps_main、skirt_hem_ps_main、skirt_waistband_ps_main、skirt_pile_ps_main。沿用 IMPLEMENT_DETAIL §7.10.2 所列 flannel／ribbon／selvage／groove／pile shading；pile vertex normal offset 0.0048 model units。
+- src/renderer.h／src/renderer.c：增加 112-byte SilkRendererSkirtConstants 與 offsetof／sizeof assertions、獨立 skirt input layout、wool texture／SRV／sampler、pile blend／depth state、六個 CSO loader 與 draws。Skirt outer／hem／waistband 分開 opaque passes；outer pile 是 alpha-blended、LESS_EQUAL、depth-write disabled overlay。
+- Skirt outer／hem／waistband 使用既有 CPU geometry UV 建立 immutable slot-1 stream；slot-0 POSITION／NORMAL 與既有 mesh／index ownership 共用。原 skin-only UV buffer 成員重命名為共用 uv_vertex_buffer；skin 與 hosiery 自有 attributes 仍各自獨立。
+- Makefile：納入 src/wool.c，新增 tests/wool_test.c target，新增六個 SM5.0 skirt CSO 產物；make test 會執行 deterministic/channel regression，package 依既有 shader staging 規則納入產物。
+- renderer destroy 在 ClearState 後釋放新增 skirt COM owners；draw 完成解除 wool SRV binding。初始化失敗仍由既有 partial-initialization cleanup 管理。
+
+### 遞迴影響檢查
+
+- Skirt slots 8／9／10 從 solid diagnostic draw loop 排除並改由專用 material draws；body／briefs diagnostic、skin、hosiery transparent passes 保留。新的 view／key／fill vectors 轉為 body-local，MVP 使用目前 body-composed camera matrix。
+- 未修改 camera／input、CPU skirt solver／fixed-step、mesh flush／picker ownership、stocking solver、skin／hosiery HLSL、yarn-shadow cache／GPU profiler schedule、worker pool 或 silk.html。白色 diagnostic background 保留。
+- Wool texture 只在初始化產生一次，renderer immediate context 操作仍由 renderer owner thread執行；CPU worker 不接觸 D3D11 context。新增資源都有對應 release 路徑。
+- source audit 發現過 wool test channel rename 不一致，已整份重寫 tests/wool_test.c 並回讀核對；但仍未實際執行測試。
+
+### 驗證邊界與下一步
+
+- 目前工作環境沒有 MSYS2 UCRT64／MinGW-w64、Windows SDK／D3D11 runtime 或可用 HLSL compiler；沒有執行 scripts/build.sh debug、scripts/build.sh release、make test、skirt shader checker、package／PE audit 或 D3D11.1 runtime。可查 GitHub Actions commit runs 亦沒有提供本輪測試結果。
+- 因此本輪狀態只能標示為 source integration；不能宣稱 C build、HLSL compile、wool_test、package、D3D11 runtime 或畫面驗收通過。既有人工 logs 保持不變。
+- 目標機需依序執行 Debug／Release build、make test、六個 skirt SM5.0 shader entries、package／PE audit，再以 D3D11.1 實機檢查 wool tile orientation／mip、flannel appearance、pile silhouette／z-fighting、hem／waistband、skirt dynamics，並重測 HOSIERY／skin／camera non-regression。Stage 3A／Stage 4 不得因 source integration 而標 complete。
