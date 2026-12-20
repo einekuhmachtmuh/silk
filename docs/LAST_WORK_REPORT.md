@@ -46,7 +46,7 @@
 修改 `Makefile`：
 
 - 新增 `torso_skin_vs.cso`、`pelvic_skin_ps.cso`、`abdomen_skin_ps.cso` 三個輸出與既有 shader checker rules。
-- 本輪後完整 shader output list 預期由 16 增至 19；package 仍沿用既有 `SHADER_OUTPUTS` staging。正式 app 不增加 D3DCompiler runtime dependency。
+- 本輪後完整 shader output list 已逐項核對為 19 個（原有 16 個加本輪三個）；package 仍沿用既有 `SHADER_OUTPUTS` staging。正式 app 不增加 D3DCompiler runtime dependency。
 
 ## 4. 遞迴影響檢查
 
