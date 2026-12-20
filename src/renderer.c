@@ -2480,6 +2480,13 @@ int silk_renderer_draw_frame(
 			silk_debug_report_failure("solid diagnostic mesh resources", E_FAIL, ERROR_SUCCESS);
 			return 0;
 		}
+		if (mesh_index == 2u || mesh_index == 3u)
+		{
+			if (!silk_renderer_draw_skin_mesh(
+					renderer, camera, mesh, mesh_index - 2u, constants.mvp))
+				return 0;
+			continue;
+		}
 		memcpy(constants.tint, mesh->tint, sizeof(constants.tint));
 		hresult = ID3D11DeviceContext1_Map(
 			renderer->context, (ID3D11Resource *)renderer->solid_constants,
