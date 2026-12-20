@@ -1,9 +1,9 @@
 #ifndef SILK_RESOURCES_H
 #define SILK_RESOURCES_H
 
-#include <stddef.h>
+#include "renderer.h"
 
-typedef struct SilkRenderer SilkRenderer;
+#include <stddef.h>
 
 /*
  * Load the three independent source skin maps from the executable-adjacent
