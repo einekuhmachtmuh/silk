@@ -40,7 +40,7 @@ typedef struct SilkRendererSkirtConstants
 typedef struct SilkRendererUvVertex
 {
 	float uv[2];
-} SilkRendererSkinVertex;
+} SilkRendererUvVertex;
 
 typedef struct SilkRendererHosieryVertex
 {
@@ -81,7 +81,7 @@ _Static_assert(offsetof(SilkRendererSkirtConstants, key_light_direction) == 20u 
 _Static_assert(offsetof(SilkRendererSkirtConstants, fill_light_direction) == 24u * sizeof(float), "Skirt fill light must match HLSL cbuffer packing.");
 _Static_assert(sizeof(SilkRendererSkirtConstants) == 28u * sizeof(float), "Skirt material constants must be 112 bytes.");
 _Static_assert(sizeof(SilkRendererHosieryVertex) == 9u * sizeof(float), "Hosiery attribute stride must match UV/rest-wale/rest-position/stretch.");
-_Static_assert(sizeof(SilkRendererSkinVertex) == 2u * sizeof(float), "UV vertex stream must match TEXCOORD0 float2.");
+_Static_assert(sizeof(SilkRendererUvVertex) == 2u * sizeof(float), "UV vertex stream must match TEXCOORD0 float2.");
 _Static_assert(offsetof(SilkRendererSkinConstants, yarn_light_matrix) == 16u * sizeof(float), "Skin light matrix must match HLSL packing.");
 _Static_assert(offsetof(SilkRendererSkinConstants, body_rotation) == 32u * sizeof(float), "Skin body rotation must match HLSL packing.");
 _Static_assert(offsetof(SilkRendererSkinConstants, view_direction) == 48u * sizeof(float), "Skin view direction must match HLSL packing.");
@@ -123,7 +123,7 @@ static void silk_renderer_debug_mesh_destroy(SilkRendererDebugMesh *mesh)
 	if (mesh->hosiery_vertex_buffer != NULL)
 		ID3D11Buffer_Release(mesh->hosiery_vertex_buffer);
 	if (mesh->uv_vertex_buffer != NULL)
-		ID3D11Buffer_Release(mesh->skin_vertex_buffer);
+		ID3D11Buffer_Release(mesh->uv_vertex_buffer);
 	if (mesh->vertex_buffer != NULL)
 		ID3D11Buffer_Release(mesh->vertex_buffer);
 
@@ -257,7 +257,7 @@ static int silk_renderer_create_uv_vertex_buffer(
 	SilkRendererDebugMesh *destination,
 	const SilkGeometryMesh *source)
 {
-	SilkRendererSkinVertex *vertices = NULL;
+	SilkRendererUvVertex *vertices = NULL;
 	D3D11_BUFFER_DESC buffer_description;
 	D3D11_SUBRESOURCE_DATA initial_data;
 	size_t vertex_index;
@@ -269,11 +269,11 @@ static int silk_renderer_create_uv_vertex_buffer(
 		source->uvs == NULL || source->vertex_count == 0u ||
 		source->vertex_count > (size_t)(UINT_MAX / sizeof(*vertices)))
 	{
-		silk_debug_report_failure("Skin UV stream arguments or size", E_INVALIDARG, ERROR_SUCCESS);
+		silk_debug_report_failure("UV vertex stream arguments or size", E_INVALIDARG, ERROR_SUCCESS);
 		return 0;
 	}
 	vertex_size_bytes = source->vertex_count * sizeof(*vertices);
-	vertices = (SilkRendererSkinVertex *)malloc(vertex_size_bytes);
+	vertices = (SilkRendererUvVertex *)malloc(vertex_size_bytes);
 	if (vertices == NULL)
 	{
 		silk_debug_report_failure("Allocate UV vertex stream", E_OUTOFMEMORY, ERROR_SUCCESS);
@@ -303,7 +303,7 @@ static int silk_renderer_create_uv_vertex_buffer(
 		renderer->device,
 		&buffer_description,
 		&initial_data,
-		&destination->skin_vertex_buffer);
+		&destination->uv_vertex_buffer);
 	free(vertices);
 	if (FAILED(hresult))
 	{
@@ -336,7 +336,7 @@ static int silk_renderer_debug_upload_dynamic_geometry_mesh(
 			tint,
 			1))
 		return 0;
-	if (!silk_renderer_create_skin_vertex_buffer(renderer, destination, source))
+	if (!silk_renderer_create_uv_vertex_buffer(renderer, destination, source))
 	{
 		silk_renderer_debug_mesh_destroy(destination);
 		return 0;
@@ -867,7 +867,7 @@ static int silk_renderer_create_skin_pipeline(SilkRenderer *renderer)
 	input_elements[2].SemanticIndex = 0u;
 	input_elements[2].Format = DXGI_FORMAT_R32G32_FLOAT;
 	input_elements[2].InputSlot = 1u;
-	input_elements[2].AlignedByteOffset = (UINT)offsetof(SilkRendererSkinVertex, uv);
+	input_elements[2].AlignedByteOffset = (UINT)offsetof(SilkRendererUvVertex, uv);
 	{
 		UINT input_index;
 		for (input_index = 0u; input_index < 3u; ++input_index)
@@ -3010,7 +3010,7 @@ static int silk_renderer_draw_skin_mesh(
 {
 	const UINT strides[2] = {
 		(UINT)sizeof(SilkRendererDebugVertex),
-		(UINT)sizeof(SilkRendererSkinVertex)
+		(UINT)sizeof(SilkRendererUvVertex)
 	};
 	const UINT offsets[2] = {0u, 0u};
 	ID3D11Buffer *vertex_buffers[2];
@@ -3033,7 +3033,7 @@ static int silk_renderer_draw_skin_mesh(
 		renderer->skin_photo_sampler == NULL || renderer->skin_dermis_sampler == NULL ||
 		renderer->skin_grain_sampler == NULL || renderer->edge_shadow_sampler == NULL ||
 		renderer->hosiery_shadow_sampler == NULL ||
-		mesh->vertex_buffer == NULL || mesh->skin_vertex_buffer == NULL ||
+		mesh->vertex_buffer == NULL || mesh->uv_vertex_buffer == NULL ||
 		mesh->index_buffer == NULL || mesh->index_count == 0u)
 	{
 		silk_debug_report_failure("skin draw resource state", E_INVALIDARG, ERROR_SUCCESS);
@@ -3092,7 +3092,7 @@ static int silk_renderer_draw_skin_mesh(
 		renderer->context, (ID3D11Resource *)renderer->skin_constants, 0u);
 
 	vertex_buffers[0] = mesh->vertex_buffer;
-	vertex_buffers[1] = mesh->skin_vertex_buffer;
+	vertex_buffers[1] = mesh->uv_vertex_buffer;
 	constant_buffers[0] = renderer->skin_constants;
 	resources[0] = renderer->skin_photo_srv;
 	resources[1] = renderer->skin_dermis_srv;
