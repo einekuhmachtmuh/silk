@@ -13,6 +13,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include <string.h>
 
 static unsigned int silk_test_assertion_count = 0u;
@@ -7923,6 +7924,418 @@ static int silk_test_scene_geometry_owner(void)
 	return 1;
 }
 
+#define SILK_TEST_TRAJECTORY_CAPACITY 128u
+
+typedef struct SilkTestTrajectoryDigest
+{
+	uint64_t stocking;
+	uint64_t patch;
+	uint64_t body_swing;
+	uint64_t contact;
+	uint64_t skirt_solver;
+	uint64_t skirt_render;
+} SilkTestTrajectoryDigest;
+
+typedef struct SilkTestTrajectoryTrace
+{
+	SilkTestTrajectoryDigest steps[SILK_TEST_TRAJECTORY_CAPACITY];
+	size_t count;
+} SilkTestTrajectoryTrace;
+
+static uint64_t silk_test_hash_bytes(
+	uint64_t hash,
+	const void *data,
+	size_t byte_count)
+{
+	const unsigned char *bytes = (const unsigned char *)data;
+	size_t index;
+
+	for (index = 0u; index < byte_count; ++index)
+	{
+		hash ^= (uint64_t)bytes[index];
+		hash *= UINT64_C(1099511628211);
+	}
+	return hash;
+}
+
+static uint64_t silk_test_hash_vec3(uint64_t hash, SilkVec3 value)
+{
+	hash = silk_test_hash_bytes(hash, &value.x, sizeof(value.x));
+	hash = silk_test_hash_bytes(hash, &value.y, sizeof(value.y));
+	hash = silk_test_hash_bytes(hash, &value.z, sizeof(value.z));
+	return hash;
+}
+
+static uint64_t silk_test_hash_stocking_mesh(
+	uint64_t hash,
+	const SilkStockingMesh *mesh)
+{
+	size_t vertex_index;
+
+	hash = silk_test_hash_bytes(hash, &mesh->vertex_count, sizeof(mesh->vertex_count));
+	for (vertex_index = 0u; vertex_index < mesh->vertex_count; ++vertex_index)
+	{
+		hash = silk_test_hash_vec3(hash, mesh->positions[vertex_index]);
+		hash = silk_test_hash_vec3(hash, mesh->normals[vertex_index]);
+		hash = silk_test_hash_bytes(
+			hash, &mesh->stretch[vertex_index], sizeof(mesh->stretch[vertex_index]));
+	}
+	return hash;
+}
+
+static uint64_t silk_test_hash_patch_and_drag(
+	uint64_t hash,
+	const SilkStockingPatch *patch,
+	const SilkStockingDrag *drag)
+{
+	size_t node_index;
+
+	hash = silk_test_hash_bytes(hash, &patch->initialized, sizeof(patch->initialized));
+	hash = silk_test_hash_bytes(hash, &patch->side, sizeof(patch->side));
+	hash = silk_test_hash_bytes(hash, &patch->node_count, sizeof(patch->node_count));
+	hash = silk_test_hash_bytes(hash, &patch->neighbor_count, sizeof(patch->neighbor_count));
+	hash = silk_test_hash_bytes(hash, &patch->contact_face_count, sizeof(patch->contact_face_count));
+	for (node_index = 0u; node_index < patch->node_count; ++node_index)
+	{
+		const SilkStockingPatchNode *node = &patch->nodes[node_index];
+
+		hash = silk_test_hash_bytes(hash, &node->vertex_index, sizeof(node->vertex_index));
+		hash = silk_test_hash_bytes(hash, &node->row, sizeof(node->row));
+		hash = silk_test_hash_bytes(hash, &node->neighbor_offset, sizeof(node->neighbor_offset));
+		hash = silk_test_hash_bytes(hash, &node->neighbor_count, sizeof(node->neighbor_count));
+		hash = silk_test_hash_bytes(hash, &node->weight, sizeof(node->weight));
+		hash = silk_test_hash_bytes(hash, &node->load_weight, sizeof(node->load_weight));
+		hash = silk_test_hash_vec3(hash, node->rest_normal);
+		hash = silk_test_hash_vec3(hash, node->displacement);
+		hash = silk_test_hash_vec3(hash, node->velocity);
+		hash = silk_test_hash_vec3(hash, node->previous_position);
+	}
+
+	hash = silk_test_hash_vec3(hash, drag->world_anchor);
+	hash = silk_test_hash_vec3(hash, drag->plane_normal_world);
+	hash = silk_test_hash_vec3(hash, drag->raw_delta_world);
+	hash = silk_test_hash_vec3(hash, drag->bounded_delta_world);
+	hash = silk_test_hash_vec3(hash, drag->target_body_local);
+	hash = silk_test_hash_bytes(hash, &drag->raw_delta_length, sizeof(drag->raw_delta_length));
+	hash = silk_test_hash_bytes(hash, &drag->raw_tension, sizeof(drag->raw_tension));
+	hash = silk_test_hash_bytes(hash, &drag->tension, sizeof(drag->tension));
+	hash = silk_test_hash_bytes(hash, &drag->depth_offset, sizeof(drag->depth_offset));
+	hash = silk_test_hash_vec3(hash, drag->anchor_rest_position);
+	hash = silk_test_hash_bytes(hash, &drag->age_seconds, sizeof(drag->age_seconds));
+	hash = silk_test_hash_bytes(hash, &drag->solver_initialized, sizeof(drag->solver_initialized));
+	hash = silk_test_hash_bytes(hash, &drag->initialized, sizeof(drag->initialized));
+	hash = silk_test_hash_bytes(hash, &drag->held, sizeof(drag->held));
+	return hash;
+}
+
+static uint64_t silk_test_hash_geometry_mesh(
+	uint64_t hash,
+	const SilkGeometryMesh *mesh)
+{
+	size_t vertex_index;
+
+	hash = silk_test_hash_bytes(hash, &mesh->vertex_count, sizeof(mesh->vertex_count));
+	for (vertex_index = 0u; vertex_index < mesh->vertex_count; ++vertex_index)
+	{
+		hash = silk_test_hash_vec3(hash, mesh->positions[vertex_index]);
+		hash = silk_test_hash_vec3(hash, mesh->normals[vertex_index]);
+	}
+	hash = silk_test_hash_vec3(hash, mesh->bounds_center);
+	hash = silk_test_hash_bytes(hash, &mesh->bounds_radius, sizeof(mesh->bounds_radius));
+	return hash;
+}
+
+static int silk_test_capture_trajectory(
+	const SilkSceneGeometry *scene,
+	const SilkStockingPatch *patch,
+	const SilkStockingDrag *drag,
+	const SilkBodySwing *body_swing,
+	SilkTestTrajectoryTrace *trace)
+{
+	SilkTestTrajectoryDigest digest;
+	uint64_t hash;
+	size_t chart_index;
+
+	if (scene == NULL || patch == NULL || drag == NULL ||
+		body_swing == NULL || trace == NULL ||
+		trace->count >= (size_t)SILK_TEST_TRAJECTORY_CAPACITY)
+		return 0;
+
+	hash = UINT64_C(14695981039346656037);
+	for (chart_index = 0u; chart_index < 2u; ++chart_index)
+		hash = silk_test_hash_stocking_mesh(hash, &scene->stockings[chart_index]);
+	digest.stocking = hash;
+
+	digest.patch = silk_test_hash_patch_and_drag(
+		UINT64_C(14695981039346656037), patch, drag);
+
+	hash = UINT64_C(14695981039346656037);
+	hash = silk_test_hash_bytes(hash, &body_swing->offset_x, sizeof(body_swing->offset_x));
+	hash = silk_test_hash_bytes(hash, &body_swing->offset_y, sizeof(body_swing->offset_y));
+	hash = silk_test_hash_bytes(hash, &body_swing->velocity_x, sizeof(body_swing->velocity_x));
+	hash = silk_test_hash_bytes(hash, &body_swing->velocity_y, sizeof(body_swing->velocity_y));
+	hash = silk_test_hash_bytes(hash, &body_swing->tension, sizeof(body_swing->tension));
+	digest.body_swing = hash;
+
+	hash = UINT64_C(14695981039346656037);
+	hash = silk_test_hash_bytes(
+		hash, &scene->skirt_hull.sample_count, sizeof(scene->skirt_hull.sample_count));
+	hash = silk_test_hash_bytes(
+		hash, scene->skirt_hull.contact,
+		scene->skirt_hull.sample_count * sizeof(*scene->skirt_hull.contact));
+	hash = silk_test_hash_bytes(
+		hash, scene->skirt_hull.row_max_radius,
+		((size_t)SILK_SKIRT_HULL_ROWS + 1u) *
+			sizeof(*scene->skirt_hull.row_max_radius));
+	digest.contact = hash;
+
+	hash = UINT64_C(14695981039346656037);
+	hash = silk_test_hash_bytes(
+		hash, &scene->skirt_simulation.node_count,
+		sizeof(scene->skirt_simulation.node_count));
+	hash = silk_test_hash_bytes(
+		hash, scene->skirt_simulation.positions,
+		scene->skirt_simulation.node_count *
+			sizeof(*scene->skirt_simulation.positions));
+	hash = silk_test_hash_bytes(
+		hash, scene->skirt_simulation.previous_positions,
+		scene->skirt_simulation.node_count *
+			sizeof(*scene->skirt_simulation.previous_positions));
+	hash = silk_test_hash_bytes(hash, &scene->skirt_simulation.wind_x,
+		sizeof(scene->skirt_simulation.wind_x));
+	hash = silk_test_hash_bytes(hash, &scene->skirt_simulation.wind_z,
+		sizeof(scene->skirt_simulation.wind_z));
+	hash = silk_test_hash_bytes(hash, &scene->skirt_simulation.awake,
+		sizeof(scene->skirt_simulation.awake));
+	hash = silk_test_hash_bytes(hash, &scene->skirt_simulation.dirty,
+		sizeof(scene->skirt_simulation.dirty));
+	digest.skirt_solver = hash;
+
+	hash = UINT64_C(14695981039346656037);
+	hash = silk_test_hash_geometry_mesh(hash, &scene->skirt_simulation.render_mesh);
+	hash = silk_test_hash_geometry_mesh(hash, &scene->skirt_simulation.hem_facing_mesh);
+	hash = silk_test_hash_bytes(
+		hash, scene->skirt_simulation.edge_shadow_rgba,
+		(size_t)SILK_SKIRT_EDGE_SHADOW_PIXEL_COUNT);
+	digest.skirt_render = hash;
+
+	trace->steps[trace->count++] = digest;
+	return 1;
+}
+
+static int silk_test_run_pull_trajectory(SilkTestTrajectoryTrace *trace)
+{
+	SilkSceneGeometry scene = {0};
+	SilkStockingPatch leg_patch = {0};
+	SilkStockingRisePatch rise_patch = {0};
+	SilkStockingDrag drag = {0};
+	SilkBodySwing body_swing = {0};
+	SilkRendererPick pick = {0};
+	const float fixed_step = (float)SILK_SKIRT_FIXED_STEP_SECONDS;
+	double wind_time = 0.0;
+	size_t step_index;
+	int succeeded = 0;
+
+	if (trace == NULL)
+		return 0;
+	memset(trace, 0, sizeof(*trace));
+
+	if (!silk_scene_build_geometry(&scene) ||
+		!silk_test_prepare_stocking_pick(&scene.stockings[0], 80u, 127u, &pick) ||
+		!silk_stocking_build_leg_patch(
+			&scene.profiles, &scene.stockings[0], &pick, &leg_patch) ||
+		!silk_stocking_begin_drag(
+			&pick, (SilkVec3){0.0f, 0.0f, 1.0f}, &drag))
+		goto cleanup;
+
+	/* One display frame per fixed step; drag input is a deterministic ramp. */
+	for (step_index = 0u; step_index < 12u; ++step_index)
+	{
+		const float amount = (float)(step_index + 1u) / 12.0f;
+		SilkSkirtStockingPull pull;
+
+		drag.target_body_local = (SilkVec3){
+			0.055f * amount, 0.035f * amount, -0.018f * amount};
+		drag.tension = 0.5f * amount;
+
+		if (!silk_skirt_clear_collision_contact(&scene.skirt_hull) ||
+			!silk_body_swing_step(
+				&body_swing, (double)fixed_step, drag.held,
+				drag.target_body_local, drag.tension))
+			goto cleanup;
+
+		pull.held = drag.held;
+		pull.origin = pick.position;
+		pull.target = drag.target_body_local;
+		if (!silk_stocking_step_cpu_reference(
+				&leg_patch, NULL, &drag, scene.stockings,
+				&scene.leg_colliders, &scene.skirt_hull, fixed_step) ||
+			!silk_skirt_step_cpu_reference(
+				&scene.skirt_simulation, &scene.skirt_hull,
+				&pull, wind_time, 1.0f))
+			goto cleanup;
+
+		if (scene.skirt_simulation.dirty &&
+			!silk_skirt_flush_render_mesh(
+				&scene.skirt_simulation, &scene.skirt_hull))
+			goto cleanup;
+		if (drag.initialized == 1 &&
+			!silk_stocking_update_derived_data(
+				&leg_patch, NULL, &drag, scene.stockings, &scene.rise_stitches))
+			goto cleanup;
+		if (!silk_test_capture_trajectory(
+				&scene, &leg_patch, &drag, &body_swing, trace))
+			goto cleanup;
+		wind_time += (double)fixed_step;
+	}
+
+	if (!silk_stocking_end_drag(&drag))
+		goto cleanup;
+
+	/* The release-settling patch remains a non-NULL skirt wake input until park. */
+	for (step_index = 0u; drag.initialized == 1 && step_index < 120u; ++step_index)
+	{
+		SilkSkirtStockingPull pull;
+
+		if (!silk_skirt_clear_collision_contact(&scene.skirt_hull) ||
+			!silk_body_swing_step(
+				&body_swing, (double)fixed_step, drag.held,
+				drag.target_body_local, drag.held ? drag.tension : 0.0f))
+			goto cleanup;
+
+		pull.held = drag.held;
+		pull.origin = pick.position;
+		pull.target = drag.target_body_local;
+		if (!silk_stocking_step_cpu_reference(
+				&leg_patch, NULL, &drag, scene.stockings,
+				&scene.leg_colliders, &scene.skirt_hull, fixed_step) ||
+			!silk_skirt_step_cpu_reference(
+				&scene.skirt_simulation, &scene.skirt_hull,
+				&pull, wind_time, 1.0f))
+			goto cleanup;
+
+		if (scene.skirt_simulation.dirty &&
+			!silk_skirt_flush_render_mesh(
+				&scene.skirt_simulation, &scene.skirt_hull))
+			goto cleanup;
+		if (drag.initialized == 1 &&
+			!silk_stocking_update_derived_data(
+				&leg_patch, NULL, &drag, scene.stockings, &scene.rise_stitches))
+			goto cleanup;
+		if (!silk_test_capture_trajectory(
+				&scene, &leg_patch, &drag, &body_swing, trace))
+			goto cleanup;
+		wind_time += (double)fixed_step;
+	}
+
+	if (drag.initialized != 0 || leg_patch.initialized != 0)
+		goto cleanup;
+
+	/* Continue the skirt's own wake/recovery after the stocking patch parks. */
+	for (step_index = 0u; step_index < 12u; ++step_index)
+	{
+		if (!silk_skirt_clear_collision_contact(&scene.skirt_hull) ||
+			!silk_body_swing_step(
+				&body_swing, (double)fixed_step, 0,
+				(SilkVec3){0.0f, 0.0f, 0.0f}, 0.0f) ||
+			!silk_skirt_step_cpu_reference(
+				&scene.skirt_simulation, &scene.skirt_hull,
+				NULL, wind_time, 1.0f))
+			goto cleanup;
+
+		if (scene.skirt_simulation.dirty &&
+			!silk_skirt_flush_render_mesh(
+				&scene.skirt_simulation, &scene.skirt_hull))
+			goto cleanup;
+		if (!silk_test_capture_trajectory(
+				&scene, &leg_patch, &drag, &body_swing, trace))
+			goto cleanup;
+		wind_time += (double)fixed_step;
+	}
+
+	succeeded = trace->count != 0u;
+
+cleanup:
+	silk_stocking_destroy_patch(&leg_patch);
+	silk_stocking_destroy_rise_patch(&rise_patch);
+	silk_scene_destroy_geometry(&scene);
+	return succeeded;
+}
+
+static int silk_test_serial_parallel_pull_trajectory(void)
+{
+	SilkTestTrajectoryTrace serial_trace = {0};
+	SilkTestTrajectoryTrace parallel_trace = {0};
+	size_t step_index;
+
+	/* The first run exercises the job API's caller-thread serial fallback. */
+	silk_jobs_shutdown();
+	if (!silk_test_run_pull_trajectory(&serial_trace))
+	{
+		fprintf(stderr, "FAIL serial stocking/skirt trajectory setup or step.\n");
+		return 0;
+	}
+
+	if (!silk_jobs_init(2u))
+	{
+		fprintf(stderr, "FAIL unable to initialize workers for trajectory comparison.\n");
+		return 0;
+	}
+	if (!silk_test_run_pull_trajectory(&parallel_trace))
+	{
+		fprintf(stderr, "FAIL parallel stocking/skirt trajectory setup or step.\n");
+		return 0;
+	}
+
+	SILK_TEST_CHECK(serial_trace.count == parallel_trace.count);
+	for (step_index = 0u; step_index < serial_trace.count; ++step_index)
+	{
+		const SilkTestTrajectoryDigest *serial = &serial_trace.steps[step_index];
+		const SilkTestTrajectoryDigest *parallel = &parallel_trace.steps[step_index];
+
+		if (serial->stocking != parallel->stocking)
+		{
+			fprintf(stderr, "FAIL trajectory stocking state differs at fixed step %zu.\n", step_index);
+			return 0;
+		}
+		SILK_TEST_CHECK(serial->stocking == parallel->stocking);
+		if (serial->patch != parallel->patch)
+		{
+			fprintf(stderr, "FAIL trajectory patch/drag state differs at fixed step %zu.\n", step_index);
+			return 0;
+		}
+		SILK_TEST_CHECK(serial->patch == parallel->patch);
+		if (serial->body_swing != parallel->body_swing)
+		{
+			fprintf(stderr, "FAIL trajectory body-swing state differs at fixed step %zu.\n", step_index);
+			return 0;
+		}
+		SILK_TEST_CHECK(serial->body_swing == parallel->body_swing);
+		if (serial->contact != parallel->contact)
+		{
+			fprintf(stderr, "FAIL trajectory contact field differs at fixed step %zu.\n", step_index);
+			return 0;
+		}
+		SILK_TEST_CHECK(serial->contact == parallel->contact);
+		if (serial->skirt_solver != parallel->skirt_solver)
+		{
+			fprintf(stderr, "FAIL trajectory skirt solver differs at fixed step %zu.\n", step_index);
+			return 0;
+		}
+		SILK_TEST_CHECK(serial->skirt_solver == parallel->skirt_solver);
+		if (serial->skirt_render != parallel->skirt_render)
+		{
+			fprintf(stderr, "FAIL trajectory skirt render state differs at fixed step %zu.\n", step_index);
+			return 0;
+		}
+		SILK_TEST_CHECK(serial->skirt_render == parallel->skirt_render);
+	}
+
+	printf("serial/parallel stocking-to-skirt trajectory matched: %zu fixed steps\n",
+		serial_trace.count);
+	return 1;
+}
+
 int main(void)
 {
 	if (!silk_jobs_init(2u))
@@ -7958,7 +8371,8 @@ int main(void)
 		!silk_test_geometry_torso_geometry() ||
 		!silk_test_skirt_collision_hull() ||
 		!silk_test_triangle_ray_reference() ||
-		!silk_test_scene_geometry_owner())
+		!silk_test_scene_geometry_owner() ||
+		!silk_test_serial_parallel_pull_trajectory())
 	{
 		silk_jobs_shutdown();
 		return 1;
