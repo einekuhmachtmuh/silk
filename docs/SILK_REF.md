@@ -1594,3 +1594,13 @@ silk_geometry_sample_leg_pose_travel is defined only over the leg curve's closed
 原始對照為 `silk.html` §41457–41535（每腿 1024² coverage/depth targets、orthographic light camera、dirty refresh）及 §38900–39020（skin-side `shadowTap`／weighted 3×3 PCF）。本輪新增 `shaders/hosiery_shadow.hlsl`，以獨立 SM5.0 entrypoints 將 current stocking POSITION／stretch 投影至每腿獨立 RGBA8 coverage 與 D32 depth target；fixed black 120D、patterned=0、intact=1 路徑的 coverage R channel 為 stretch retention，G/fray channel 固定 0。Renderer light matrix 使用 row-vector、D3D [0,1] depth convention；geometry version 變更才刷新兩腿 target。
 
 本切片只有 offscreen target/caster 與 depth/coverage resource owner；未新增 skin shader、未消費 yarn shadow SRV，也未實作 §38900–39020 的 skin-side contact attenuation／3×3 PCF。因此不得把它描述為已完成可見 yarn shadow。獨立 `skin_photo.png`、`skin_grain.png`、`skin_dermis.jpg` 仍是 skin maps，WIC loading/sampling 與 output color-space 尚待實作。`edgeTexture` 仍是 192×1 hem-light input，並非 yarn shadow。
+## 14.28 2026-12-20 skin map／yarn-shadow receiver source integration
+
+本 branch source 快速索引（source 尚未由目標 Windows toolchain 編譯或實機驗收）：
+
+- WIC／COM loader：src/resources.c、src/resources.h；從 executable-adjacent textures/ 載入三個獨立資產 skin_dermis.jpg、skin_grain.png、skin_photo.png。
+- Skin material：shaders/skin.hlsl（skin_vs_main／skin_ps_main），renderer owner／bindings／draw order：src/renderer.h、src/renderer.c。
+- Build：Makefile 的 SKIN_SOURCE、skin_vs.cso、skin_ps.cso；仍使用 tests/shader_checker.c。
+- Yarn receiver：shaders/skin.hlsl 的 silk_skin_yarn_shadow／silk_skin_shadow_tap；對應每腿 caster／targets：shaders/hosiery_shadow.hlsl、src/renderer.c。PCF 數值契約見 docs/IMPLEMENT_DETAIL.md §7.10.2 與本文件 §14.27。
+- 三張 skin maps 不是 yarn tile；edgeTexture 是 192×1 hem/contact input。Plain black 120D 仍為 patterned=0。
+- 未完成／未驗證：WIC／HLSL／C 目標編譯、D3D11 debug-layer resource-hazard checks、skin texture orientation、sRGB output contract、material calibration、Windows runtime screenshot；Stage 3A 不可標記完成。
