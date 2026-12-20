@@ -2,41 +2,45 @@
 
 更新日期：2026-12-20
 工作分支：native-d3d11-dev
-本輪 source slice：HTML no-pinch body-swing multi-phase reference trajectory regression（Stage 5）。
-最新人工 target log snapshot：0411c793938e6f6fdfaeff6021899af4c64ae41a；已包含 reflex-reference fixture，但早於本輪 450-step body-swing trajectory extension。
+本輪 source slice：HTML body-group transform evaluator extraction + 450-display-frame trajectory regression（Stage 5）。
+最新 source commit：`2bacb24247e2f605c0998aee069672cc92b2a58f`（本輪 source／test 變更；後續文件更新另有 commits）。
 
 ## 目前狀態
 
-- 使用者回報最新 Debug／Release 的所有畫面功能正常。這是使用者實機視覺 smoke-test 回報；沒有附本輪原始 PNG，因此不等同 pixel diff、逐材質 reference equivalence 或 D3D11 debug-layer audit。
-- 最新可核對的 tests/compile.log：最新 Debug math/profile/geometry/skirt regression 為 **3,261,268 assertions PASS**；113-step serial／parallel stocking-to-skirt trajectory matched；jobs regression 與 deterministic wool test 通過。Debug／Release 各編譯 19 個 SM5.0 entrypoints，兩組 package／PE audit 通過；Release 依 build policy 不執行獨立 regression executables。此 snapshot 已包括 camera trajectory 與 pointer-owner transition fixtures。
-- 最新可核對的 tests/debug.log：D3D11 Feature Level 11_1；記錄 material／shadow pipeline、ordinary／rise stocking patch、release settling、immediate re-grab、background orbit 及正常 cleanup。Shutdown summary：**337 frames、13 CPU metrics、2 GPU metrics、4 dropped queries、0 query errors**。
-- 該次 Debug GPU scopes：renderer.scene_draw_gpu 平均 **25.3743 ms（n=333）**；renderer.yarn_shadow_gpu 平均 **0.7737 ms（n=198）**。兩者都不是完整 frame time／FPS，不能與 CPU scopes 相加或據此推算 FPS。
-- 目前人工 log 已包含 silk_test_body_pose_reflex_reference；新增的 450-step body-swing trajectory extension 則晚於上述 logs，尚未宣稱 PASS。
-- 現有 silk_test_body_pose 負責 pose geometry／collider scaling、live-patch displacement preservation、patch frame rebasing 與 zero-pose restore；`silk_test_body_pose_reflex_reference` 覆蓋 display-frame reflex recurrence；本輪 450-step `silk_test_body_swing` extension 則獨立覆蓋 fixed-step pull-swing recurrence。三者的 state owner／clock 不同，不能互相替代。
-- 未修改 production C、Win32 input、camera、picker、stocking／skirt solver、renderer／D3D resource owners、HLSL／CSO、Makefile 或 manual logs；未從 native-d3d11-foundation 複製 source。
+- 使用者回報最新 Debug／Release 的所有畫面功能正常。這是使用者實機視覺 smoke-test 回報；沒有附原始 PNG，因此不等同 pixel diff、逐材質 reference equivalence 或 D3D11 debug-layer audit。
+- 目前人工 `tests/compile.log` 記錄 Debug math/profile/geometry/skirt regression **3,263,968 assertions PASS**；113-step serial／parallel stocking-to-skirt trajectory matched；jobs regression 與 deterministic wool test 通過。Debug／Release 各編譯 19 個 SM5.0 entrypoints，兩組 package／PE audit 通過；Release 依 build policy 不執行獨立 regression executables。
+- 3,263,968 比前一個已知基線 3,261,268 多 2,700；這恰好等於 `silk_test_body_swing` 的 450 fixed steps × 六項逐步 checks，因此目前人工 Debug log 已包含並通過 450-step body-swing HTML no-pinch fixture。
+- 目前人工 `tests/debug.log` 記錄 D3D11 Feature Level 11_1。Shutdown summary：**329 frames、13 CPU metrics、2 GPU metrics、4 dropped queries、0 query errors**。GPU scopes：`renderer.scene_draw_gpu` 平均 **25.9422 ms（n=325）**；`renderer.yarn_shadow_gpu` 平均 **0.7807 ms（n=213）**。它們不是完整 frame time／FPS，CPU scopes 亦不可彼此相加。
+- 本輪新增 `silk_body_pose_evaluate_body_transform`，把 HTML 預設 body-group transform 純數學映射集中於 `src/body_pose.c`；`main.c` 保留原呼叫時點與執行順序。新增 `silk_test_body_transform_animation`，以 450 個變動 display-dt samples 比較 rotation／translation、clamp 與 failure atomicity。
+- **新 body-transform helper／fixture 尚未由上述人工 logs 覆蓋，也未在目標 UCRT64 build／run。**因此既有的 3,263,968 PASS 不包括本輪新增的 transform regression。
+- 沒有修改 HLSL／CSO、renderer／picker／drag consumers、`SilkBodyTransform` ABI、fixed-step solver、resource owners、Makefile 或人工 logs；沒有從 `native-d3d11-foundation` 複製 source。
 
 ## 本輪修改與影響範圍
 
-- 僅修改 tests/math_test.c：擴充既有 silk_test_body_swing，新增 450-step fixed-step HTML no-pinch oracle，逐步比較 offset／velocity／tension，覆蓋變動 target、release、re-grab、stale input 與 z 分量排除。
-- 修改 docs/IMPLEMENT_DETAIL.md：新增 §6.8，說明 body-swing oracle 的 HTML source mapping、輸入軌跡與驗收界線；修正 §4.9、§6.7、§11 及 §14.36 的舊驗證敘述。
-- 修改 docs/SILK_REF.md：更新 §14.30／§14.36 的歷史狀態，新增 §14.37 source／test map。
-- 修改 docs/IMPLEMENT_PLAN.md：校正 Stage 2／3A／5 與 log 數據，更新 §38，新增 §39。
-- 更新本文件，並完整替換 docs/LAST_WORK_REPORT.md。沒有改寫人工 tests/compile.log／tests/debug.log。
+- 修改 `src/body_pose.h`／`.c`：新增 `silk_body_pose_evaluate_body_transform`，輸入 swing offset、reflex balance 與 display elapsed time；先計算 local candidate，所有驗證通過才寫回 output。
+- 修改 `src/main.c`：`silk_main_update_body_transform` 取得 reflex balance 後呼叫新 helper，成功時一次提交 `app->body_transform`。呼叫點仍位於固定模擬與 derived-data／upload 後、`silk_renderer_draw_frame` 前。
+- 修改 `tests/math_test.c`：新增 450-frame variable-display-dt independent oracle；逐 sample 比較 rotation／translation，另測雙側 clamp、NaN／infinity／negative elapsed 與 output failure atomicity。
+- 修改 `docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、`docs/IMPLEMENT_PLAN.md`、本文件與完整替換的 `docs/LAST_WORK_REPORT.md`；同步最新人工 logs 的真實數字並記載新 source 尚待驗證。
+- `tests/compile.log`／`tests/debug.log` 保持使用者人工紀錄，未覆寫、未手造新 log。
 
-## 本輪測試模型與遞迴影響檢查
+## 本輪遞迴影響檢查
 
-- Test oracle 獨立於 `src/body_pose.c`，直接按 `silk.html::physics(dt)` 的 no-pinch 分支計算 expected state；不呼叫 production 計算 helper。
-- 固定 1/90 s trajectory 共 450 steps，包含三段 held pull、兩段中間 release、兩次 re-grab 與最後 release；held 期間 x／y target 和 tension 每步變化，z 亦變化以確認 sway 不消費 z。
-- 每一步先更新 held tension 或 released `exp(-9dt)` decay，再以 x×0.065／y×0.05 計算 forcing，按 spring=62／damping=6 的 velocity-first 順序更新 velocity 與 offset；release samples 刻意傳入 stale target／tension，預期不提供 forcing。
-- 每一步比對 offset_x、offset_y、velocity_x、velocity_y、tension 五個 state values。此測試不修改 production owner、main fixed-step schedule、stocking／skirt solver arithmetic 或 render order；`drape.pinch` 按專案範圍排除。
-- 遞迴影響檢查涵蓋 `silk_body_swing_step` 的 caller／1/90 s 時鐘、held／release tension semantics、target local x/y/z 用途、test main registration、既有固定 target／release／invalid-input atomicity checks 與 Debug 自動 regression target。
+- HTML 對照：`silk.html:43865–43869`。本 helper 保留先 clamp pull-swing／reflex base rotation，再加預設 breathing term，最後由最終 rotation 計算 world-X translation 的順序。
+- Header／type：`body_pose.h` 直接 include `silk_types.h` 以宣告既有 `SilkBodyTransform`；結構欄位、排列及 ABI 未改。
+- Call graph：唯一 production caller 是 `silk_main_update_body_transform`。失敗時 app-owned transform 不被部分更新；成功時以 candidate 一次發布。renderer、picker、drag、yarn-shadow 仍消費原有同一 transform。
+- Build/test graph：`src/body_pose.c` 已在 application source 與 math-test source；`body_pose.h` 及 `silk_types.h` 已在 `TEST_HEADERS`。無需變更 Makefile target graph／Release policy。
+- 時鐘／順序：helper 接收 display elapsed time，不接觸 1/90 s physics dt；沒有更改 reflex display update、fixed-step accumulator、body swing substep、stocking／skirt solver、post-substep flush／upload 或 renderer draw ordering。
+- 資源／GPU：沒有新增 heap／COM／D3D resource、constant buffer、shader slot 或 cleanup path；HLSL／CSO、GPU immediate-context ownership 與 render pass 均不變。
+- 測試界線：450-frame oracle 核對 pure transform mapping，不是 Win32 message/capture replay、完整 HTML scene golden-state、D3D runtime 或 pixel diff。它測試 HTML default breathing path；Native 尚未接入瀏覽器 `prefers-reduced-motion` 的 OS 偏好偵測。
 
 ## 驗證狀態與環境限制
 
-- 最新可核對的人工 target log snapshot 是 parent commit `0411c793938e6f6fdfaeff6021899af4c64ae41a`：Debug **3,261,268 assertions PASS**、113-step serial／parallel stocking-to-skirt trajectory、jobs／wool tests PASS；Debug／Release 各編譯 19 個 shader entrypoints，package／PE audits 通過。該 snapshot 已包含 `silk_test_body_pose_reflex_reference`，但不包含本輪 450-step body-swing extension。
-- `tests/debug.log` 同一 snapshot 記錄 D3D11 FL 11_1、337 frames、13 CPU metrics、2 GPU metrics、4 dropped queries、0 query errors；GPU scope 是 25.3743 ms scene draw（n=333）及 0.7737 ms dirty yarn-shadow（n=198），不是完整 frame time／FPS。
-- 此執行環境沒有 MSYS2 UCRT64／MinGW-w64、Windows SDK、D3DCompile 或 D3D11.1 runtime；因此未執行本輪新增 450-step regression、Debug／Release build、shader compile、package／PE audit 或實機測試。既有 log 不可作為新 fixture 的 PASS 證據。
-- 下一個目標機步驟：先執行 `scripts/build.sh debug`（自動執行完整 `make test`），確認新 body-swing oracle 與既有 regression；再執行 `scripts/build.sh release`，確認 19 個 runtime CSO、package／PE audit。Stage 5 仍須完成 HTML golden states／tolerance、Win32 message/capture replay、pose／strain／normal trajectory 與 hardware／driver／scene metadata。
+- 現有人工 Debug log 已驗證 body-swing 450-step regression（3,263,968 assertions）；Debug／Release 19 個 SM5.0 entrypoints、package／PE audit 亦記錄通過。Release 不執行獨立 math／jobs／wool regression executables。
+- 最新 runtime log 為 FL 11_1、329 frames、13 CPU／2 GPU metrics、4 dropped／0 query errors。GPU 平均為 scene draw 25.9422 ms（n=325）及 yarn-shadow 0.7807 ms（n=213）；不等同 full-frame time。
+- 本輪執行環境為 Linux x86_64：有 GCC／Clang／Make，但沒有 MinGW-w64 UCRT64 compiler、D3D11 headers 或 Windows runtime。嘗試以 local clone 取得分支時，該執行環境 DNS 無法解析 github.com；程式碼修改透過已連線的 GitHub repository 操作完成。因此沒有對本輪新增 source 執行 UCRT64 build、Debug regression、Release build、shader compile、package／PE audit 或實機測試。
+- 下一個目標機步驟：先執行 `scripts/build.sh debug`（自動跑完整 math／jobs／wool regression），確認新 body-transform 450-frame fixture；再執行 `scripts/build.sh release`，確認 19 個 runtime CSO、package／PE audit。應以更新後的 assertion count 與實際 log 覆核。
+- Stage 5 仍進行中：完整 HTML golden values／容差、Win32 message／capture／focus／resize replay、pose／strain／normal per-step comparison、hardware／driver／scene metadata 尚未齊備。Stage 3A 仍缺 D3D11 debug-layer hazard audit、per-material pixel/reference comparison、120D 樣本校準與 clean-machine acceptance。沒有同軌跡 A/B，不擴大侵略性 solver／shader optimization。
+
 ## 歷史紀錄
 
 以下章節保留前次 source snapshots 的工作歷史；其中較早的 target-log 數字與待辦只代表當時狀態。當前證據以本節及最新追加段落為準。
@@ -678,6 +682,23 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - 遞迴檢查範圍：fixed-step dt 與 main call ordering、held／release tension semantics、target local x/y/z usage、drape.pinch exclusion、test main registration、existing failure-atomicity assertions、regression build target、Stage 5 completion claims。沒有改變 production data ownership、solver ordering 或 rendering/resource lifetime。
 
 ### 驗證界線
-- 現行人工 log snapshot `0411c793938e6f6fdfaeff6021899af4c64ae41a` 的 Debug math suite 為 3,261,268 assertions PASS，包含既有 body-swing fixed-target checks 與 reflex-reference fixture；Debug／Release 的 19 shader compilation 及 package／PE audit 均記錄成功。Runtime log 為 FL 11_1、337 frames、13 CPU／2 GPU metrics、4 dropped／0 query errors。
-- 以上 log 早於本節新增的 450-step oracle；本輪未執行新 regression。此執行環境無 MSYS2 UCRT64／MinGW-w64、Windows SDK、D3DCompile 或 D3D11.1 runtime，故未執行 `scripts/build.sh debug/release` 或實機測試；沒有改寫兩份人工 log。
-- 使用者回報最新 Debug／Release 所有畫面功能正常；該回報仍不等同 pixel diff、HTML golden-state equivalence、D3D11 debug-layer hazard audit 或 120D 實物校準。Stage 5 保持進行中。
+- 目前人工 `tests/compile.log` 的 Debug math suite 為 **3,263,968 assertions PASS**；相較先前 3,261,268 的差額 2,700 正好等於此 fixture 的 450 steps × 六個 assertions，因此目前 log 已涵蓋並通過此 450-step body-swing oracle。Debug／Release 各 19 個 shader entries 與 package／PE audit 均記錄成功。
+- 目前 `tests/debug.log` 為 FL 11_1、329 frames、13 CPU／2 GPU metrics、4 dropped／0 query errors；scene draw GPU 25.9422 ms（n=325），yarn-shadow 0.7807 ms（n=213）。這些不是完整 frame time／FPS。
+- 使用者回報最新 Debug／Release 所有畫面功能正常；該回報不等同 pixel diff、HTML golden-state equivalence、D3D11 debug-layer hazard audit 或 120D 實物校準。新加入的 body-transform helper／fixture 晚於這些 logs，尚未 build/run。Stage 5 保持進行中。
+
+## 42. 2026-12-20 source-derived body transform evaluator and display-frame regression
+
+### Source change
+- `src/body_pose.c::silk_body_pose_evaluate_body_transform` 現在集中計算 HTML `animate(ms)` 的預設 body-group transform；`src/body_pose.h` 明確 include `silk_types.h` 並公開純數學 helper。
+- `src/main.c::silk_main_update_body_transform` 保留原本 render 前呼叫位置，改為取得 reflex balance、呼叫 helper、成功後一次提交 candidate。沒有改變 transform 公式、display elapsed time、fixed-step ordering 或 renderer call order。
+- `tests/math_test.c::silk_test_body_transform_animation` 加入 450 個 display-frame samples，dt 在 1/120、1/60、1/30 與 0.055 秒間輪替；每 frame 獨立核對 rotation／translation，另測 ±0.045 clamp、NaN／infinity／negative elapsed 與 failure atomicity。
+
+### 遞迴影響檢查
+- 追蹤 `body_pose.h` 直接依賴、`body_pose.c` application／math-test compilation units、`main.c` 唯一 production caller、`tests/math_test.c` main registration 與 Makefile `TEST_HEADERS`／`TEST_SOURCES`。現有 Makefile 已包含所需 source／headers，不需新增 target。
+- `SilkBodyTransform` layout／ABI、`SilkApp` owner、renderer constant buffers、picker ray conversion、drag world/local conversion、yarn-shadow local-space mapping、D3D resources／COM cleanup、HLSL／CSO、solver scheduling 均未改。
+- 新 oracle 只核對 pure formula，不等同 full HTML animation、Win32 message/capture replay 或 pixel identity；HTML reduced-motion preference 尚未在 Native 接線。
+
+### 驗證界線
+- 目前人工 logs 已證明 body-swing 450-step fixture PASS，Debug 3,263,968 assertions；但它們先於本節新 helper／fixture，故不涵蓋本節新增的 450-frame regression。
+- 本執行環境沒有 MinGW-w64 UCRT64、D3D11 headers／runtime；GitHub local clone 亦受當前 DNS 無法解析 github.com 限制。本輪未執行新 Debug／Release build、math regression、shader compile、package／PE audit 或實機確認。
+- 目標機須依序執行 `scripts/build.sh debug` 與 `scripts/build.sh release`。在新 fixture 進入人工 log 前，不得標示其 PASS。
