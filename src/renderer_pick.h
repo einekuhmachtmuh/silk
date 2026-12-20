@@ -86,6 +86,7 @@ int silk_renderer_intersect_ray_plane(
 int silk_renderer_pick_surface(
 	const SilkSceneGeometry *scene,
 	const SilkCamera *camera,
+	const SilkBodyTransform *body_transform,
 	float pointer_x_pixels,
 	float pointer_y_pixels,
 	float viewport_width_pixels,
