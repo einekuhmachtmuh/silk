@@ -170,6 +170,39 @@ int silk_camera_rotate(SilkCamera *camera, float delta_yaw_radians, float delta_
 	return 1;
 }
 
+
+int silk_camera_rotate_by_pointer_delta(
+	SilkCamera *camera,
+	float delta_x_pixels,
+	float delta_y_pixels,
+	float viewport_width_pixels)
+{
+	double orbit_width;
+	double delta_yaw_radians;
+	double delta_pitch_radians;
+
+	if (camera == NULL ||
+		!silk_math_is_finite_float(delta_x_pixels) ||
+		!silk_math_is_finite_float(delta_y_pixels) ||
+		!silk_math_is_finite_float(viewport_width_pixels) ||
+		viewport_width_pixels <= 0.0f)
+		return 0;
+
+	orbit_width = (double)viewport_width_pixels * 0.9;
+	if (orbit_width < 340.0)
+		orbit_width = 340.0;
+
+	delta_yaw_radians =
+		-(double)delta_x_pixels * 6.28318530717958647692 / orbit_width;
+	delta_pitch_radians = (double)delta_y_pixels * 0.0021;
+	if (!isfinite(delta_yaw_radians) || !isfinite(delta_pitch_radians) ||
+		fabs(delta_yaw_radians) > FLT_MAX || fabs(delta_pitch_radians) > FLT_MAX)
+		return 0;
+
+	return silk_camera_rotate(
+		camera, (float)delta_yaw_radians, (float)delta_pitch_radians);
+}
+
 int silk_camera_zoom_at(
 	SilkCamera *camera,
 	float wheel_delta,
