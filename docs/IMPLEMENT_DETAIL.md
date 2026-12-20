@@ -1665,4 +1665,31 @@ src/skirt.c 的 silk_skirt_separate_panels 原先使用裸識別字 near 作為�
 
 使用者本輪口頭回報 Debug／Release 均較前改善但仍有輕微掉幀，Release 主觀感受較佳；本輪沒有新的實機圖片。最新可讀 tests/debug.log 為 2,379 frames，CPU scope 平均值包括 simulation.fixed_step_batch 41.5968 ms、skirt.render_flush 21.5670 ms、skirt.fixed_step 7.4563 ms、stocking.fixed_step 4.0768 ms、stocking.derived_data 9.9585 ms 及 skirt.render_upload 1.4897 ms。這些 scope 有巢狀關係，不可相加；也不是 GPU timestamp、完整 frame time 或掉幀計數。此 log 沒有新加的 skirt.fixed.collision_projection scope，亦沒有 Release timing，因此不能驗證該 parallel collision slice 的效益，也不能由它判斷 Release 優於 Debug。
 
-決策：在目標機重新執行 Debug／Release build、make test，並用相同拖曳／release trajectory 取得兩組新 log 前，不擴大 solver 的侵略性平行化、GPU migration 或 shared-data reduction。下一個功能切片維持 silk.html 的整體 body transform，必須同時涵蓋 camera-space picking、world-space drag anchor／plane、skin／hosiery／skirt render transforms、normals／lighting、yarn-shadow matrix 與 shadow dirty generation；只旋轉 mesh 不符合來源語意。
+本節當時排定的 body transform 後續切片已由 §14.33 完成 source integration；目標 UCRT64 build／test 與 D3D11.1 視覺驗收仍待執行。新的性能基線與不擴大侵略性 solver 優化的決策更新見 docs/WORK_STATUS.md §29、docs/IMPLEMENT_PLAN.md §29。
+
+
+## 14.33 2026-12-20 source-derived body-group rigid transform
+
+### HTML semantic contract
+
+silk.html 建立一個共同 body group（約 line 38645），skin、hosiery、briefs、skirt、hem-facing 與 waistband geometry 均為其 children；HemisphereLight 與 DirectionalLight 則位於 scene root（約 lines 42158–42161），不隨 body group 旋轉。animate(ms) 在 fixed-step simulation／drape flush 後、render 前更新 body transform（lines 43865–43869）：rotation 由 pull-swing、reflex balance 與 elapsed breathing 項組成，world-X translation 為 sin(rotation) * 0.22。本專案沒有 reduced-motion UI，因此 Native 保留預設 breathing 項。
+
+### Native mapping
+
+- src/silk_types.h — SilkBodyTransform 只保存 Z rotation 與 world-X translation；src/math.c／src/silk_math.h 提供 point／vector local↔world、row-vector body matrix 與 body_matrix * view_projection composition。這是 rigid transform，無 scale／shear；normal 的 inverse-transpose 等於相同 rotation。
+- src/main.c — silk_main_update_body_transform 透過 silk_body_pose_get_reflex_balance 讀取 reflex balance，結合 SilkBodySwing.offset_x 與 display elapsed clock，按 HTML formula 算出 rotation／translation；在 fixed-step batch、derived-data／dynamic upload 後、silk_renderer_draw_frame 前更新。
+- src/renderer.c／.h — 所有 body-owned meshes 使用同一 composed MVP；Solid／Skin constant buffers 帶入 body rotation。Solid normals 轉 world space；Skin shader 保留 local position 給 hem／seat／material functions，另以 body rotation 將 shading normals 轉 world space。HOSIERY geometry／normals 保留 local space，renderer 將 world view／key／edge light directions inverse-transform 到 local，避免重複轉 mesh vertices。
+- src/renderer_pick.c／.h — pointer ray 先在 world space 建立，再 inverse-transform 成 body-local ray 與 CPU local meshes 相交；SilkRendererPick.position 仍為 body-local，供原有 patch／solver 使用。
+- src/stocking.c／.h、src/win32_app.c — hit point 經 body transform 轉成 world-space drag anchor；camera-facing plane 保持 world-space；pointer delta／plane-depth correction 再 inverse-transform 為 target_body_local。這與 HTML beginGrab() 的 body.worldToLocal(point)、保留 worldAnchor／dragPlane，以及 targetFromVector() 的 inverse quaternion mapping 一致。
+- Yarn shadow：caster／receiver 的 stocking positions 與 yarn_light_matrix 仍是 body-local，不將 body matrix 重複乘入 shadow projection。renderer 將固定 world light direction (-0.73, 0.52, 0.87) inverse-transform 到 body-local，並沿用 HTML yarnShadows() 的 squared-direction threshold 0.000018；shadow 只在 stocking geometry version 改變或 local light direction 差值超過門檻時刷新。Body translation 不改變 local shadow projection。新增 renderer.yarn_shadow_update Debug CPU scope。
+- 不新增 D3D resource／COM owner；既有 constant-buffer layout 變更由 C sizeof／offsetof assertions 保護：Solid 144 bytes、Skin 224 bytes。shaders/solid.hlsl／shaders/skin.hlsl 使用 row-major body rotation；shaders/hosiery.hlsl 與 shaders/hosiery_shadow.hlsl 不需改變 local-space interface。
+
+### Regression and recursive impact
+
+tests/math_test.c 新增 silk_test_body_transform_math，覆蓋 point／vector round-trip、body matrix、MVP composition 與 failure atomicity；picker nearest-surface fixture 增加 inverse-ray regression；drag fixture 改用 SilkBodyTransform，測試 world anchor 轉換與 local target。這些是新增 regression source，尚未在目標機執行。
+
+CPU geometry／solver／collider／patch topology、camera controls、fixed-step order、PBD／collision scheduling、GPU resource ownership、D3D11 immediate-context thread、swap chain、render target 與 cleanup order均未改動。現有 mouse orbit／pan／zoom API 不變。Body group transform 只作用於 rendering／input coordinate mapping；不將 CPU-authoritative simulation state 搬至 world space。
+
+### Acceptance boundary
+
+本節 source 變更發生在最新人工 tests/compile.log／tests/debug.log 之後；該兩份 log 的 PASS 不能延伸至本節新增 C/HLSL 或 regression。目標 UCRT64 Debug／Release build、make test、SM5.0 shader checker、PE audit、D3D11.1 runtime picking／drag／lighting／yarn-shadow／camera non-regression 均待重跑。無新實機截圖，本節不宣稱視覺效果或平滑度已驗收。
