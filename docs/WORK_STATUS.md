@@ -674,7 +674,7 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 ### 驗證界線
 - 在此歷史 snapshot，人工 `tests/compile.log` 的 Debug math suite 為 **3,263,968 assertions PASS**；相較先前 3,261,268 的差額 2,700 正好等於此 fixture 的 450 steps × 六個 assertions。後續人工 log 已更新為 3,265,333 assertions，並包含 body-transform fixture；當前狀態見文件開頭。Debug／Release 各 19 個 shader entries 與 package／PE audit 均記錄成功。
 - 在此歷史 snapshot，`tests/debug.log` 為 FL 11_1、329 frames、13 CPU／2 GPU metrics、4 dropped／0 query errors；scene draw GPU 25.9422 ms（n=325），yarn-shadow 0.7807 ms（n=213）。後續 log 已更新為 271 frames，當前數值見文件開頭；這些 GPU scopes 均非完整 frame time／FPS。
-- 使用者回報最新 Debug／Release 所有畫面功能正常；該回報不等同 pixel diff、HTML golden-state equivalence、D3D11 debug-layer hazard audit 或 120D 實物校準。新加入的 body-transform helper／fixture 晚於這些 logs，尚未 build/run。Stage 5 保持進行中。
+- 在此歷史 snapshot，使用者已回報 Debug／Release 畫面功能正常；該回報不等同 pixel diff、HTML golden-state equivalence、D3D11 debug-layer hazard audit 或 120D 實物校準。當時新加入的 body-transform helper／fixture 尚未 build/run；後續 3,265,333-assertion log 已覆蓋該 fixture，當前狀態見文件開頭。Stage 5 保持進行中。
 
 ## 42. 2026-12-20 source-derived body transform evaluator and display-frame regression
 
