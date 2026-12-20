@@ -804,6 +804,17 @@ static int silk_renderer_create_debug_meshes(
 			tints[SILK_RENDERER_DEBUG_SKIRT_WAISTBAND_INDEX]))
 		return 0;
 
+	if (!silk_renderer_create_uv_vertex_buffer(
+			renderer, &renderer->debug_meshes[SILK_RENDERER_DEBUG_SKIRT_OUTER_INDEX],
+			&scene->skirt_simulation.render_mesh) ||
+		!silk_renderer_create_uv_vertex_buffer(
+			renderer, &renderer->debug_meshes[SILK_RENDERER_DEBUG_SKIRT_HEM_INDEX],
+			&scene->skirt_simulation.hem_facing_mesh) ||
+		!silk_renderer_create_uv_vertex_buffer(
+			renderer, &renderer->debug_meshes[SILK_RENDERER_DEBUG_SKIRT_WAISTBAND_INDEX],
+			&scene->skirt_rest_geometry.waistband_mesh))
+		return 0;
+
 	SILK_DEBUG_LOG("Uploaded %u CPU meshes: five static scene streams and six dynamic leg/hosiery/skirt vertex streams; all index streams are immutable.\n",
 				   (unsigned int)SILK_RENDERER_DEBUG_MESH_COUNT);
 	return 1;
@@ -2699,6 +2710,8 @@ int silk_renderer_initialize(
 	if (!silk_renderer_create_skin_pipeline(renderer))
 		goto failure;
 	if (!silk_renderer_create_hosiery_pipeline(renderer))
+		goto failure;
+	if (!silk_renderer_create_skirt_pipeline(renderer))
 		goto failure;
 	if (!silk_renderer_create_debug_meshes(renderer, scene))
 		goto failure;
