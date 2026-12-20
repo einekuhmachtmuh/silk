@@ -1,76 +1,50 @@
 # Last Work Report
 
-日期：2026-12-20  
-分支：`native-d3d11-dev`  
-本次依據的原始分支 HEAD：`4db86e474263f5e25485b8540e4d0bd061434ba3`（`test log`；本次文件更新後 HEAD 另見 GitHub branch）
+日期：2026-12-20
+分支：`native-d3d11-dev`
 
-## 1. 工作基線
+## 1. 基線與使用者回報
 
-已先閱讀 `docs/WORK_PROMPT.txt`、`docs/LAST_WORK_REPORT.md`、`docs/WORK_STATUS.md`、`tests/compile.log`、`tests/debug.log`，再依序核對 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md` 與 `docs/SILK_REF.md`。以本 branch 的 `silk.html` 作為行為來源；沒有把 `native-d3d11-foundation` 的原生實作直接移植到 dev branch。
+已依工作提示要求閱讀 `WORK_PROMPT.txt`、上一份 `LAST_WORK_REPORT.md`、`WORK_STATUS.md`、`tests/debug.log`、`tests/compile.log`，再核對 `IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、`SILK_REF.md`、Makefile 與相關 C source。沒有從 `native-d3d11-foundation` 大段複製程式碼；本輪以 dev branch 的既有 API、`silk.html` 契約和文件為準。
 
-使用者明確回報：最新 Debug／Release 的所有畫面功能均正常。此回報已作為目前 visual smoke-test baseline 記錄；未收到新的原始 PNG，因此不宣稱已完成 pixel diff 或逐材質 reference comparison。
+使用者表示修改前最新 Debug／Release 的畫面功能均正常。這仍是本輪修改前的 visual smoke baseline；新 script／test 尚未在目標機重新 build/run，因此不把該回報延伸成修改後的驗收結果。
 
-## 2. 目前可確認的測試狀態
+## 2. 建置設定變更
 
-### Build／regression／shader／package
+`scripts/build.sh` 已修改（commit `6a7fbc8cdaf866331691e79b6bd21ce08c8fb800`）：
 
-目前 repository 的 `tests/compile.log` 記錄：
+- Debug：`DEBUG=1 OPT_LEVEL=-O3 TEST_OPT_LEVEL=-O2 test package verify`。Application 改用 GCC `-O3`，保留 `-g3` 與 `SILK_DEBUG`；math/jobs/wool regression executables 維持 `-O2`，由 Debug build script 自動執行 `make test` target。
+- Release：`OPT_LEVEL=-O3 TEST_OPT_LEVEL=-O3 package verify`。Application 維持 `-O3`，不建置或執行 math/jobs/wool regression executables；仍保留必要 build-time shader checker、所有 runtime CSO precompile、package 與 PE import audit。
+- `TEST_OPT_LEVEL=-O3` 在 Release 僅供 shader checker helper 的 C compilation；HLSL 仍由 D3DCompile 使用原本 strictness + `D3DCOMPILE_OPTIMIZATION_LEVEL3`，不因 GCC C optimization profile 改變。
+- Makefile、HLSL、runtime linkage、`clean` 行為與人工維護的 test logs 未修改。Release 的 PE import audit 是 package／runtime dependency audit，不是 math/jobs/wool regression suite。
 
-- `scripts/build.sh debug` 與 `scripts/build.sh release` 均有建置紀錄。
-- Debug／Release 的 math/profile/geometry/skirt tests 各通過 3,258,546 assertions。
-- Jobs regression 記錄 parallel ranges、serial fallback、failure barrier 均通過。
-- `wool_test` 執行 deterministic 512×512 RGBA8 tile，記錄 26,165 raised-fibre pixels，green-channel range [72,229]。
-- 完整 19 個 SM5.0 shader entrypoints 在 Debug／Release 各編譯一次，共 38 筆結果；包含 torso、briefs、skirt wool／pile、skin、hosiery 與 yarn-shadow shaders。
-- Debug／Release package／PE audit 均記錄 app 沒有 MSYS2／MinGW runtime DLL imports、沒有 D3DCompiler runtime dependency，build-time shader_checker 未被打包。
+## 3. Correctness baseline 的第一個 trajectory fixture
 
-Log 顯示 regression targets 由 build scripts 執行；未看到獨立的 `make test` 命令，故不將它寫成單獨執行過的命令。
+`tests/math_test.c` 已新增 `silk_test_serial_parallel_pull_trajectory`（commit `22ba047a00a5edce2ff438498ce7c3e790ea2b88`）。它以固定 ordinary-stocking target ramp、release settling 和 skirt recovery 建立 1/90 s fixed-step trajectory；先關閉 worker pool 跑 caller-thread serial fallback，再建立兩個 background workers 重播。每步比較六類 state digests：stocking mesh、patch／drag、body swing、contact field、skirt solver、skirt render-derived data。
 
-### D3D11.1 runtime
+Fixture 的呼叫順序對照 `src/main.c`：contact clear → body swing → stocking solver／contact deposit → skirt solver；每個單步 frame 後依序 dirty skirt flush → active stocking derived-data。此測試是 serial／parallel repeatability fixture，不是 HTML golden-state comparison、完整滑鼠／相機輸入重播或 pixel-equivalence 證明；目前只提交 source，尚未執行。
 
-目前 `tests/debug.log` 記錄 Feature Level 11_1、三個 background workers plus caller、8-slot GPU timestamp profiler 初始化；skin maps、torso yoke／saddle／abdomen、briefs knit、skirt wool／pile、hosiery transparent pipelines 與兩腿 1024×1024 yarn-shadow targets 建立；11 個 CPU meshes 上傳。Log 亦包含 ordinary／rise stocking patches、release settling／captured-hit re-grab、background orbit 等互動事件，並記錄 renderer 與 CPU scene 正常清理。
-
-Shutdown summary：957 frames、13 CPU metrics、2 GPU metrics、4 dropped、0 query errors。
-
-## 3. Profiling 數據與限制
-
-Debug CPU QPC averages：
-
-- `simulation.fixed_step_batch`: 40.5640 ms
-- `skirt.render_flush`: 20.0490 ms
-- `skirt.fixed_step`: 6.5411 ms
-- `skirt.fixed.collision_projection`: 0.4139 ms
-- `stocking.fixed_step`: 3.9243 ms
-- `stocking.derived_data`: 9.8353 ms
-- `skirt.render_upload`: 1.3988 ms
-- `stocking.render_upload`: 2.4008 ms
-
-GPU timestamp averages：
-
-- `renderer.scene_draw_gpu`: n=953，26.2997 ms
-- `renderer.yarn_shadow_gpu`: n=469，0.7791 ms
-
-CPU scopes 有巢狀關係，不可相加。GPU scene scope 包含 back-buffer clear 與 scene material draws，但排除 yarn-shadow caster／Present；yarn-shadow 只統計 dirty caster redraw。兩者均不是完整 frame time／FPS。這裡只有單次 Debug trace，沒有 Release runtime timings、同一操作軌跡的 pre/post A/B 或 per-material GPU breakdown；故不能據此確定端到端瓶頸，也不採納新的侵略性優化。
-
-## 4. 階段判定
-
-- Stage 3A：目前整合 renderer 已通過 logs 所示 Debug／Release build、19 個 shader compilation、package／PE audit 與 FL 11_1 runtime smoke；使用者確認 Debug／Release 畫面功能正常。仍缺 D3D11 debug-layer resource-hazard 結果、逐材質 pixel/reference acceptance 與 120D 實物校準，不標 complete。
-- Stage 3B：math／jobs regression 與 Debug interaction smoke 已有紀錄；仍須固定 camera／drag／release／re-grab trajectory，逐步比較 CPU state、contact、strain、normals 與 bounds。
-- Stage 4：fixed-step／skirt／stocking 路徑已有 build/test/runtime smoke；尚未凍結完整 trajectory 的 state equivalence 與 HTML reference comparison。
-- Stage 5：correctness baseline freeze 尚未完成，為下一個必要 gate。依 `IMPLEMENT_DETAIL.md` §10.1，只有需要回答具體視覺驗收問題時才索取原始 PNG。
-- Stage 6 以後：GPU／CPU timings 已開始提供瓶頸線索，但仍需 hardware／driver／scene metadata、Release pacing、A/B 與更細的 pass attribution；不得僅憑 FPS 或單一 scope 作優化採納。
-
-## 5. 本次文件修改與影響
+## 4. 文件與影響檢查
 
 已更新：
 
-- `docs/IMPLEMENT_PLAN.md`：同步 Stage 2／3A／3B／4 的最新 build、shader、package 與 runtime evidence；更新 GPU timings；新增 §35。
-- `docs/IMPLEMENT_DETAIL.md`：更正 torso 與 profiler 的過時驗證敘述；保留 §14.35 作歷史 snapshot；新增 §14.36。
-- `docs/SILK_REF.md`：更新 briefs／torso／hosiery／skirt／main／renderer 的 quick-index 驗證狀態；新增 §14.33。
-- `docs/WORK_STATUS.md`：保留 §35 作 source-only 當時紀錄；更新頂端狀態；新增 §36。
-- `docs/LAST_WORK_REPORT.md`：本檔完整替換為本輪報告。
+- `docs/WORK_PROMPT.txt`：加入 Debug 自動 regression、Release test policy 與 application `-O3` 規則。
+- `docs/IMPLEMENT_PLAN.md`：更新 GCC optimization/test profile、Stage 2–5 evidence boundary；Stage 5 標示進行中。
+- `docs/IMPLEMENT_DETAIL.md`：更新 Build／test／debug 交付條件與既有 logs 的驗證邊界。
+- `docs/SILK_REF.md`：更新 quick index 與最新 runtime metrics，新增 trajectory fixture 索引。
+- `docs/WORK_STATUS.md`：修正 957-frame 舊摘要，補入 1,158-frame log snapshot、§37 變更與待驗證項目。
+- `docs/LAST_WORK_REPORT.md`：本文件完整取代前一份工作報告。
 
-沒有修改 C／HLSL／HTML source、Makefile、測試程式或人工維護的 `tests/compile.log`／`tests/debug.log`。本回合未在此執行環境重新啟動 Windows／MSYS2 UCRT64／D3D11.1 build 或 runtime；測試結論依 repository 現有 logs 與使用者明確回報，不將文件更新冒充成重新實機測試。
+遞迴檢查涵蓋 Makefile 的 `package → all → SHADER_OUTPUTS → SHADER_CHECKER` 依賴、全部 runtime CSO、PE audit、Debug instrumentation、Release profiler/query exclusion、jobs pool shutdown/re-init、scene owner cleanup，以及 main fixed-step／post-step 更新順序。未修改 production solver、renderer、HLSL、HTML 或 Makefile；新增 trajectory logic 僅位於 regression test executable。
 
-## 6. 下一步
+## 5. 現有 log 與本輪驗證狀態
 
-依 Plan Stage 5，先固定一組可重複的操作軌跡與 CPU state fixtures，記錄 build／hardware／driver／scene metadata；再決定哪些視覺項目真的需要原始 PNG。完成 correctness baseline 前，不改變 serial in-place PBD、shared-vertex reductions、D3D11 immediate-context ownership，也不先做 HLSL 改寫。
+現存 `tests/compile.log` 是 build policy 修改前的人工記錄：當時 Debug／Release 都跑 regression，兩組態 math tests 各 3,258,546 assertions，jobs／wool regression、19 個 SM5.0 entrypoints 與 package／PE audit 均有紀錄。該 Release regression 結果是舊設定的歷史記錄，不代表更新後 Release 仍執行 regression。
+
+現存 `tests/debug.log` 的最新 summary 為 1,158 frames、13 CPU metrics、2 GPU metrics、4 dropped queries、0 query errors。CPU scope 平均包含 `simulation.fixed_step_batch` 46.9251 ms、`skirt.render_flush` 19.5520 ms、`skirt.fixed_step` 6.5381 ms、`stocking.fixed_step` 3.7977 ms、`stocking.derived_data` 9.5576 ms；GPU `renderer.scene_draw_gpu` n=1,154／23.6430 ms、`renderer.yarn_shadow_gpu` n=938／0.7774 ms。這些是巢狀／部分 scope，不是 full-frame time 或 FPS。
+
+本環境沒有 MSYS2 UCRT64／MinGW-w64、Windows SDK／D3D11 runtime 或 D3DCompile 可執行環境，因此本輪未執行 `scripts/build.sh debug`、`scripts/build.sh release`、trajectory regression、19 個 shader compile、package／PE audit 或實機 runtime。兩份人工 logs 保持原樣；沒有把舊 log 宣稱為本輪新 source／script 的 PASS。
+
+## 6. 下一個驗收步驟
+
+在目標 UCRT64 執行 `scripts/build.sh debug`（會自動執行完整 `make test`），確認新 serial／parallel trajectory 每一步一致；再執行 `scripts/build.sh release`，確認沒有 regression executables 被建置／執行，但所有 runtime CSO、package 與 PE audit 仍成功。通過後繼續 Stage 5，補上 HTML reference 數值容差、完整 input trajectory 與 hardware／driver／scene metadata；只有在 source／數值資料不足以回答特定視覺驗收問題時，才依 Detail §10.1 索取原始 screenshots。
