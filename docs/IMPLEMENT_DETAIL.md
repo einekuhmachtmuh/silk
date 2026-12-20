@@ -918,7 +918,7 @@ Renderer 依 HTML bounds ±2.20、near 0.25/far 9、focus (0,2.05,0)、eye offse
 
 Shader CSO loader 改用 `GetModuleFileNameW` 取得 executable path，動態擴大 buffer，並從 executable directory 組成絕對路徑，不再依賴 process current working directory。新舊 shader 都使用此 loader。
 
-**後續狀態更新（2026-12-20）：**skin-side consumer、weighted 3×3 PCF、`shadowTap` contact attenuation 及 photo/grain/dermis WIC loading／sampling 已由 §14.28 完成 source integration；backbuffer sRGB RTV 由 §14.29 接通。這些只代表 source integration，不代表目標平台編譯、D3D11 debug-layer 或視覺驗收已通過；實物 120D 校準仍待取得樣本與量測資料。`yarn_shadow_light_matrix` 與 depth/coverage SRV 已為後續 consumer 保留；現有 192×1 edge map 仍只服務 skirt hem-light，不可混用。
+**後續狀態更新（2026-12-20）：**skin-side consumer、weighted 3×3 PCF、`shadowTap` contact attenuation 及 photo/grain/dermis WIC loading／sampling 已由 §14.28 完成 source integration；backbuffer sRGB RTV 由 §14.29 接通。這些只代表 source integration，不代表目標平台編譯、D3D11 debug-layer 或視覺驗收已通過；實物 120D 校準仍待取得樣本與量測資料。`yarn_shadow_light_matrix` 與 depth/coverage SRV 已由 skin-side PCF receiver 實際消費；現有 192×1 edge map 仍只服務 hosiery hem-light，不可與 per-leg yarn shadow 混用。
 
 目前 dirty key 只使用 stocking geometry version；固定黑色 120D、light 固定且 body rotation 尚未接入，因此此階段不另設不存在的 material/light dirty source。後續 body transform、light transform 或材質改變時，必須擴充 version contract，不能只靠 geometry version。
 
