@@ -83,6 +83,10 @@ typedef struct SilkRenderer
 	float yarn_shadow_light_matrix[16];
 	UINT stocking_geometry_version;
 	UINT yarn_shadow_version;
+	SilkBodyTransform body_transform;
+	UINT body_transform_version;
+	UINT yarn_shadow_body_transform_version;
+	int body_transform_initialized;
 	ID3D11Texture2D *edge_shadow_texture;
 	ID3D11ShaderResourceView *edge_shadow_srv;
 	ID3D11SamplerState *edge_shadow_sampler;
@@ -105,6 +109,7 @@ int silk_renderer_apply_pending_resize(SilkRenderer *renderer);
 int silk_renderer_draw_frame(
 	SilkRenderer *renderer,
 	const SilkCamera *camera,
+	const SilkBodyTransform *body_transform,
 	double elapsed_display_seconds);
 int silk_renderer_update_leg_skin_meshes(
 	SilkRenderer *renderer,
