@@ -2,6 +2,7 @@ cbuffer SilkSkinConstants : register(b0)
 {
 	row_major float4x4 mvp;
 	row_major float4x4 yarn_light_matrix;
+	row_major float4x4 body_rotation;
 	float4 view_direction;
 	float4 skin_parameters;
 };
@@ -260,6 +261,7 @@ float4 skin_ps_main(SilkSkinVertexOutput input) : SV_TARGET
 	uint dermis_mip_count;
 	float2 dermis_texel;
 	SilkSkinLayer skin;
+	SilkSkinLayer lit_skin;
 	float hollow;
 	float high_thigh;
 	float inner_contact;
@@ -302,6 +304,8 @@ float4 skin_ps_main(SilkSkinVertexOutput input) : SV_TARGET
 		(field.b - 0.52f) * 0.23f + (broad.g - 0.5f) * 0.14f,
 		0.37f,
 		0.64f);
+	lit_skin = skin;
+	lit_skin.normal = normalize(mul(float4(skin.normal, 0.0f), body_rotation).xyz);
 
 	photo_coordinate = float2(
 		0.5f + 0.5f * side * sin(angle),
@@ -322,8 +326,8 @@ float4 skin_ps_main(SilkSkinVertexOutput input) : SV_TARGET
 	inner_contact = 0.13f * high_thigh * smoothstep(0.60f, 0.97f, medial) *
 		(0.58f + 0.42f * front);
 	color = silk_skin_illuminate(
-		skin,
-		silk_skin_yarn_shadow(input.local_position, normal, light),
+		lit_skin,
+		silk_skin_yarn_shadow(input.local_position, lit_skin.normal, light),
 		(1.0f - 0.078f * hollow * front) * (1.0f - inner_contact),
 		input.local_position,
 		view,
@@ -363,6 +367,7 @@ float4 skin_ps_main(SilkSkinVertexOutput input) : SV_TARGET
 		float3 pelvis_tangent = normalize(cross(float3(0.0f, 1.0f, 0.0f), normal));
 		float3 pelvis_bitangent = normalize(cross(normal, pelvis_tangent));
 		SilkSkinLayer pelvis_skin;
+		SilkSkinLayer lit_pelvis_skin;
 		pelvis_skin.normal = normalize(normal + pelvis_slope.x * pelvis_tangent + pelvis_slope.y * pelvis_bitangent);
 		pelvis_skin.color = pelvis_color;
 		pelvis_skin.roughness = clamp(
@@ -370,11 +375,13 @@ float4 skin_ps_main(SilkSkinVertexOutput input) : SV_TARGET
 			(pelvis_broad.g - 0.5f) * 0.14f,
 			0.37f,
 			0.64f);
+		lit_pelvis_skin = pelvis_skin;
+		lit_pelvis_skin.normal = normalize(mul(float4(pelvis_skin.normal, 0.0f), body_rotation).xyz);
 		color = lerp(
 			color,
 			silk_skin_light_torso(
-				silk_skin_illuminate(pelvis_skin, 0.0f, 1.0f, input.local_position, view, edge_light),
-				pelvis_skin.normal,
+				silk_skin_illuminate(lit_pelvis_skin, 0.0f, 1.0f, input.local_position, view, edge_light),
+				lit_pelvis_skin.normal,
 				edge_light),
 			smoothstep(3.48f, 3.82f, input.local_position.y));
 	}
