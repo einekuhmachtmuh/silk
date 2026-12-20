@@ -501,3 +501,21 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - 新 profiler source commits `0242306...` 與 `54127...` 晚於 `585e5a2` 人工 log。此環境沒有 MSYS2 UCRT64／MinGW-w64 Windows toolchain、Windows SDK／D3D11 headers/runtime 或目標 GPU，未執行 `scripts/build.sh debug`、`scripts/build.sh release`、`make test`、shader checker、PE audit 或實機 query readback。因此目前只能標示 source-integrated；不能宣稱新 profiler 已編譯、查詢可用或已有 GPU 數值。
 - 下一輪於目標機重跑 Debug／Release build、`make test`、shader checker／package／PE audit；再 Debug 啟動檢查 profiler initialized、`renderer.scene_draw_gpu`、dirty `renderer.yarn_shadow_gpu`、drop/error counters 與正常 shutdown。產生新人工 `tests/compile.log`／`tests/debug.log` 後，再根據 GPU timings 判斷 GPU bottleneck；沒有數據之前不改寫 shader。
 - 不索取截圖：這個 instrumentation slice 的驗收重點是 compiler、query lifecycle、GPU summary 數值與 shutdown，不是新視覺內容。Stage 3A／3B／4 的完整 acceptance、skirt wool／pile material、以及 shader／CPU 優化採納均未因此自動完成。
+
+## 32. 2026-12-20 D3D11 GPU query Begin／End interface pointer type 修正
+
+### 根因與 source 修正
+- 使用者提供的六個 compiler diagnostics 都指向 `ID3D11DeviceContext1_Begin／End`：C vtable wrapper 的第二參數要求 `ID3D11Asynchronous *`，呼叫端傳入 `ID3D11Query *`。Microsoft API 文件確認 `ID3D11Query` 繼承自 `ID3D11Asynchronous`，而 `Begin`／`End` 參數型別是後者。
+- Source commit：`3284cde0b156bb571c3e3c5eff51914bb77fc02c`。在 `src/renderer.c` 的一個 disjoint `Begin` 與五個 `End` 呼叫處，明確將 query pointer 轉成 `(ID3D11Asynchronous *)`；這與同一 profiler 已使用的 `GetData` cast 一致。
+- `SilkRendererGpuQuerySlot` 欄位、`CreateQuery` output 與 `ID3D11Query_Release` 仍維持 `ID3D11Query *`；不更改 COM ownership／reference count、slot state、query 建立／銷毀、Begin／End／GetData 時序或 GPU scope。
+
+### 遞迴影響檢查
+- 六處 Begin／End 引數型別已統一轉為基底 asynchronous interface；CreateQuery、GetData、Release 的介面使用方式分別維持正確。沒有改變 ring indexing、3-frame poll latency、DONOTFLUSH、disjoint frequency conversion、dropped/error accounting 或 shutdown cleanup。
+- 沒有修改 HLSL／CSO、shader flags、constant-buffer ABI、resource bindings、render states／draw order、white diagnostic clear、camera／input、body transform、CPU solver／jobs 或 HTML source；沒有複製 `native-d3d11-foundation` 程式碼。
+- `docs/IMPLEMENT_PLAN.md` 已更新 GPU profiler flow node 與 source-fix 狀態；`docs/IMPLEMENT_DETAIL.md` 補上 D3D11 base-interface type contract 與 Microsoft API references；`docs/SILK_REF.md` 修正 profiler section cross-reference。
+
+### 驗證狀態
+- 已完成 source-level exact-match check：原本六個不相容 Begin／End 呼叫均已改為明確基底介面轉型；現存 `GetData` casts、CreateQuery query type 與 Release query type 保持不變。
+- 本執行環境無法 clone GitHub repository（DNS 無法解析 github.com），也沒有目標 MSYS2 UCRT64／MinGW-w64 Windows SDK／D3D11 headers/runtime；未執行 `scripts/build.sh debug`、`scripts/build.sh release`、`make test`、shader checker、PE audit 或 FL 11_1 query readback。故本次是 source-level compiler fix，不能宣稱已由目標 compiler 證明六個 diagnostics 消失。
+- `tests/compile.log`／`tests/debug.log` 保持未修改；最新人工 snapshot `585e5a2c22442108e96ad1c873659382199862d6` 早於 profiler 與本次 type-fix source，不代表本次 PASS。該 snapshot 既有 Debug／Release build、3,258,546 math assertions、jobs test、SM5.0 shader compile、package／PE audit 與 1,541-frame FL 11_1 runtime 結果仍只適用其原始 source 範圍，且沒有 GPU timings。
+- 下一驗收閘門：目標 UCRT64 重新執行 Debug／Release build、`make test`、shader checker／package／PE audit；Debug 實機確認 query initialization、scene／dirty shadow metrics、dropped／error counters 與正常 shutdown。純型別修正不需要截圖。
