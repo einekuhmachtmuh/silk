@@ -59,12 +59,6 @@ float silk_skin_bell(float value, float center, float radius)
 	return exp(-t * t);
 }
 
-float silk_skin_band(float value)
-{
-	float width = fwidth(value);
-	return cos(value * silk_skin_tau) * exp(-3.2f * width * width);
-}
-
 float silk_skin_hem_light(float3 position_local)
 {
 	float2 radial = float2(position_local.x, position_local.z + 0.048f);
@@ -290,7 +284,8 @@ float4 skin_ps_main(SilkSkinVertexOutput input) : SV_TARGET
 	grain_coordinate = coordinate * 3.0f + 0.032f * field.rg;
 	grain_sample = grain_texture.Sample(grain_sampler, grain_coordinate).rgb;
 	dermis_texture.GetDimensions(0u, dermis_width, dermis_height, dermis_mip_count);
-	dermis_texel = 1.0f / float2(max(dermis_width, 1u), max(dermis_height, 1u));
+	dermis_texel = 1.0f / float2(
+		max((float)dermis_width, 1.0f), max((float)dermis_height, 1.0f));
 	ridge = float2(
 		dermis_texture.Sample(dermis_sampler, coordinate + float2(dermis_texel.x, 0.0f)).b - field.b,
 		dermis_texture.Sample(dermis_sampler, coordinate + float2(0.0f, dermis_texel.y)).b - field.b);
@@ -338,6 +333,9 @@ float4 skin_ps_main(SilkSkinVertexOutput input) : SV_TARGET
 		float pelvis_u = 0.5f + atan2(input.local_position.x, input.local_position.z + 0.05f) / silk_skin_tau;
 		float2 pelvis_coordinate = float2(pelvis_u * 5.0f, input.local_position.y * 1.55f) +
 			float2(0.51f, 0.31f);
+		pelvis_coordinate += 0.023f * float2(
+			sin(pelvis_u * silk_skin_tau * 2.0f + input.local_position.y * 2.6f),
+			cos(pelvis_u * silk_skin_tau + input.local_position.y * 3.2f));
 		float3 pelvis_field = dermis_texture.Sample(dermis_sampler, pelvis_coordinate).rgb;
 		float3 pelvis_broad = dermis_texture.Sample(
 			dermis_sampler,
