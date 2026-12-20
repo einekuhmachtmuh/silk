@@ -2,15 +2,13 @@
 
 更新日期：2026-12-20
 工作分支：native-d3d11-dev
-最新補記：本輪已新增 default skirt wool／flannel／hem／waistband／pile source integration，詳見 §33 與 docs/IMPLEMENT_DETAIL.md §7.10.6／§14.35。既有 tests/compile.log／tests/debug.log 的 build、math/jobs、SM5.0、package／PE 與 GPU profiler 紀錄均屬本輪 skirt source 修改前的驗證基線；不可延伸為新 pipeline 的 PASS。
+最新補記：§34 已新增 modalBriefs knitted material source integration，詳見 docs/IMPLEMENT_DETAIL.md §7.10.7 與 docs/SILK_REF.md §14.6.4。§33 skirt wool／pile 與 §34 briefs 的 source 均晚於 tests/compile.log／tests/debug.log 所記錄的 baseline（source HEAD e6eabdfadcc14c162d06b14f78c075dee8b60d0d）；既有 Debug／Release、math/jobs/wool、skirt SM5.0、package／PE 與 FL 11_1 GPU profiler 結果不涵蓋新增 briefs CSOs／176-byte CB。
 
-本檔前段與各追加段落保留歷史紀錄；目前 left-button re-grab、reflex／bilateral leg-pose、HOSIERY shader／transparent pass、body transform 與 GPU profiler 的先前紀錄仍分別見 §21–§32。這次新增的 renderer、wool generator、HLSL、Makefile 與文件狀態以 §33 為準。
+本檔前段與各追加段落保留歷史紀錄；left-button re-grab、reflex／bilateral leg-pose、HOSIERY shader／transparent pass、body transform、GPU profiler 與 skirt wool／pile 的先前紀錄見 §21–§33。本輪 modalBriefs renderer／HLSL／Makefile／文件狀態以 §34 為準。
 
-## 使用者最近一次實機回報（本輪 source 修改前）
+## 使用者最近一次實機回報（modalBriefs source 修改前）
 
-- Debug／Release 的視覺功能正常，絲襪拉扯能正確影響 skirt solver。
-- 相較上一版，掉幀已明顯改善；這是使用者提供的觀察，尚無本輪 profiler 對照數據。
-- 殘餘問題：彈回後約 2–3 秒內，在絲襪區域按左鍵會被當成 camera movement。
+- 使用者最新確認 Debug／Release 的畫面功能均正常。這是本次 modalBriefs shader／renderer 修改之前的實機狀態；新增材質 pass 尚未因此獲得視覺驗收。
 
 ## 本輪已提交的 source 變更
 
@@ -550,3 +548,34 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - 目前工作環境沒有 MSYS2 UCRT64／MinGW-w64、Windows SDK／D3D11 runtime 或可用 HLSL compiler；沒有執行 scripts/build.sh debug、scripts/build.sh release、make test、skirt shader checker、package／PE audit 或 D3D11.1 runtime。可查 GitHub Actions commit runs 亦沒有提供本輪測試結果。
 - 因此本輪狀態只能標示為 source integration；不能宣稱 C build、HLSL compile、wool_test、package、D3D11 runtime 或畫面驗收通過。既有人工 logs 保持不變。
 - 目標機需依序執行 Debug／Release build、make test、六個 skirt SM5.0 shader entries、package／PE audit，再以 D3D11.1 實機檢查 wool tile orientation／mip、flannel appearance、pile silhouette／z-fighting、hem／waistband、skirt dynamics，並重測 HOSIERY／skin／camera non-regression。Stage 3A／Stage 4 不得因 source integration 而標 complete。
+
+
+## 34. 2026-12-20 modalBriefs knitted material source integration
+
+### 既有實機與 log baseline
+
+- 使用者本輪最新回報：Debug／Release 的所有畫面功能正常。該實機結果早於本節 briefs shader／pass，不用來宣稱新增材質已經驗收。
+- 現有 `tests/compile.log`／`tests/debug.log` 位於本輪 material source 前的 source HEAD `e6eabdfadcc14c162d06b14f78c075dee8b60d0d`。Compile log 記錄 Debug／Release build 成功；兩模式 math/profile/geometry/skirt regression 各 3,258,546 assertions；jobs tests pass；wool_test deterministic 512×512 RGBA8、26,165 raised-fibre pixels、G channel [72,229]；六個 skirt SM5.0 entrypoints 在兩模式均編譯；package／PE audit pass，正式 app 無 MSYS2／MinGW runtime DLL 及 D3DCompiler runtime dependency。
+- Debug log 記錄 D3D Feature Level 11_1、1,615 frames、13 CPU metrics、2 GPU metrics、gpu_dropped=4、gpu_query_errors=0；`renderer.scene_draw_gpu` n=1,611 avg=31.6669 ms，`renderer.yarn_shadow_gpu` n=1,057 avg=0.7783 ms。前者排除 yarn-shadow／Present，後者只記錄 dirty caster redraw；均不是 complete frame time 或 FPS。
+- 這些資料只支援 log 對應的既有 source snapshot，沒有 briefs shader／CB；沒有修改或偽造兩份 log。
+
+### 本節 source changes
+
+- 新增 `shaders/briefs.hlsl`，含 `briefs_vs_main`／`briefs_ps_main`，將 HTML `modalBriefs` 的 pelvis azimuth knit、wale/course、marl、binding／stitch、lilac dye、world-space lighting、enclosure、seat cavity 與 skirt-edge hem light 移植成 SM5.0 HLSL。Pixel-footprint `fwidth` 只在 PS 使用。
+- `src/renderer.h)／`src/renderer.c`：新增專屬 VS／PS／input layout／176-byte dynamic constant buffer owner。C ABI 為 MVP + body rotation + world-space view/key/fill；`offsetof`／`sizeof` assertions 與 HLSL row-major cbuffer 對齊。VS 將 local normal 轉成 world-space，對應 HTML 的 `vNormal=mat3(modelMatrix)*normal`；PS 使用 `-camera.forward` 與 HTML 固定 world-space lights，local position／UV 保持 source chart。
+- Mesh slot 5 的 `scene->briefs` 新增 immutable UV stream，並自 solid diagnostic loop 排除；opaque no-cull／depth-write material draw 排在 pelvic saddle diagnostic 後、skirt material 前。沿用既有 192×1 skirt-edge SRV／sampler，draw 後解除 t0 SRV binding。
+- 新增 briefs CB 在 renderer initialization 建立、draw 時 WRITE_DISCARD map、shutdown／partial failure 時 release。Skirt 的 112-byte `SilkRendererSkirtConstants` 不改；briefs 使用獨立 176-byte ABI。
+- `Makefile) 加入 `briefs_vs.cso`／`briefs_ps.cso` shader outputs 與既有 D3DCompile checker rules，package 自動 staging；runtime 仍只載入 CSO。
+- 修改規格文件：`IMPLEMENT_PLAN.md` Stage 3A／section 33、`IMPLEMENT_DETAIL.md` §7.5.2 historical scope／§7.10.6／§7.10.7／§11、`SILK_REF.md` §14.6.4 與 native source quick index。未修改白色 diagnostic background、silk.html、geometry／picker／camera／solver、skin／hosiery shader、yarn-shadow、CPU workers 或 GPU profiler。
+
+### 遞迴影響檢查
+
+- HLSL POSITION／NORMAL／TEXCOORD semantics 與兩個 input slots 相符；176-byte cbuffer offsets／size、world normal／view／light space、Draw order、slot exclusion、CB create／map／bind／release、edge SRV unbind、COM cleanup、Makefile output/package path 已完成 source-level exact-match／static check。
+- Body rotation matrix 只作用於 normal（w=0），不把 translation 帶入方向；shader pattern／hem functions 仍讀 body-local position。這保留 HTML local yarn chart 與 world-space lighting/tangent frame 的座標分工。
+- No changes to skirt 112-byte CB、skin／hosiery CB、shader compiler flags、D3D11 state ownership、immediate-context thread、geometry/index ownership、interaction、simulation 或 CPU worker scheduling。沒有整段複製 foundation branch renderer。
+
+### 驗證邊界與下一步
+
+- 本執行環境無法解析 github.com 以 clone／checkout repository，亦未具備可用的 Windows UCRT64／D3D11.1 target toolchain／GPU。此輪未執行新的 `scripts/build.sh debug`、`scripts/build.sh release`、`make test)、`briefs.hlsl` D3DCompile、package／PE audit 或 runtime／screenshot。
+- 舊 tests logs 不涵蓋本節 changes，使用者的正常畫面回報亦是本節 changes 前的狀態。當前狀態僅為 source integration + static checks，不是 Debug／Release build PASS 或視覺 PASS。
+- 下一 gate：目標機 pull 最新 branch 後執行 Debug／Release build、`make test`、確認兩個 briefs SM5.0 CSOs 生成與 package／PE audit；D3D11.1 啟動後檢查 default front view knit／stitch／seat cavity／hem light，並轉動 body／camera 檢查 world-space normal／lighting。需要截圖時按 Detail §10.1 存為 `tests/test_briefs_front_01.png)。Yoke／abdomen／pelvic saddle 的 torso skin/material 仍是後續 Stage 3A 工作。
