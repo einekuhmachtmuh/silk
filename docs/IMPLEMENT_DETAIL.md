@@ -881,7 +881,7 @@ C/HLSL 共用結構須以 offsetof、sizeof、_Static_assert 與 reflection 結�
 
 #### 7.5.2 Static geometry diagnostic pass（歷史基線；目前材質狀態見 §7.10.6–§7.10.8）
 
-目前 renderer 已超出本節最初的純 diagnostic snapshot：skirt outer／hem／waistband／pile 走 §7.10.6；slot 5 的 `modalBriefs` 走 §7.10.7；yoke／abdomen／pelvic saddle 走 §7.10.8；leg skin 與 HOSIERY 亦各有獨立 shader／resource paths。本節後續描述的初始化、resource／draw／interaction 限制只記錄早期 snapshot；目前狀態須以 §7.10.5–§7.10.8、§4、§6、§8 與本文件較新的 source-integration notes 為準。不得將本節歷史敘述當成當前功能清單。Yoke／abdomen／pelvic saddle 已由 §7.10.8 的 torso skin pipeline 取代 solid diagnostic；該節仍屬 source integration，目標 build／runtime／visual acceptance pending。
+目前 renderer 已超出本節最初的純 diagnostic snapshot：skirt outer／hem／waistband／pile 走 §7.10.6；slot 5 的 `modalBriefs` 走 §7.10.7；yoke／abdomen／pelvic saddle 走 §7.10.8；leg skin 與 HOSIERY 亦各有獨立 shader／resource paths。本節後續描述的初始化、resource／draw／interaction 限制只記錄早期 snapshot；目前狀態須以 §7.10.5–§7.10.8、§4、§6、§8 與本文件較新的 source-integration notes 為準。不得將本節歷史敘述當成當前功能清單。Torso skin 已 source-integrated；目標 build／runtime／visual acceptance pending。
 
 目前 `src/main.c` 先初始化 `SilkApp.camera`，再建立 CPU scene／HWND／renderer。`SilkApp` 同時持有 CPU `SilkSceneGeometry` 與 `SilkCamera`；camera 不持有 heap／COM resource。Renderer 每 frame 只讀取 camera state，沒有另行複製一份 orientation owner。Shutdown 仍先 `silk_renderer_destroy`、再 `silk_scene_destroy_geometry`；camera state 隨 stack-owned `SilkApp` 結束，不新增清理順序或 GPU resource dependency。
 
@@ -1138,12 +1138,12 @@ silk.html 明確設定 renderer output color space 為 sRGB。Native 選擇：sw
 - src/renderer.c 初始化時呼叫 silk_wool_generate_rgba8，檢查 RGBA8 texture／shader-sample support，建立 512×512 SRV texture；硬體支援 MIP_AUTOGEN 與 RENDER_TARGET 時建立自動 mip chain，否則使用一層。Sampler 使用 WRAP 與 8× anisotropic filtering。
 - Outer skirt、hem-facing、waistband 各使用專用 pixel shader，作 opaque／depth-writing draws；outer skirt pile 再以 pile VS 沿 normal offset 0.0048 model units，pile PS 按 fibre B、grazing angle 與 screen footprint 輸出 alpha。Overlay 使用 SRC_ALPHA／INV_SRC_ALPHA、LESS_EQUAL 與 depth-write disabled。
 - 新增 COM resources 均由 SilkRenderer 擁有；partial initialization failure 交由既有 destroy path 回收。Renderer destroy 先 ClearState，再釋放 pile depth/blend states、sampler、SRV／texture、CB、input layout 與各 shader。Draw 完成後解除 t0 SRV binding，避免後續 resource hazard。Immediate context 仍只由 renderer owner thread 操作。
-- Skirt draw slots 8／9／10 已從 solid diagnostic loop 排除；briefs slot 5 另由 §7.10.7 專用 knitted material pass 繪製，yoke／abdomen／pelvic saddle 仍保留 solid diagnostic；skin shader、HOSIERY shader／透明 passes 保留既有路徑。Skirt 仍沿 body-local normal／view／lighting contract，MVP 使用既有 body-composed matrix；沒有改動 camera、fixed-step、CPU solver、picker 或 worker pool。
+- 本節當時的 renderer snapshot：skirt slots 8／9／10 已從 solid diagnostic loop 排除；briefs slot 5 由 §7.10.7 專用 knitted pass 繪製；在本節 commit 當時，yoke／abdomen／pelvic saddle 仍為 solid diagnostic。後續 §7.10.8 已將 slots 0／1／4 改由 torso skin passes 消費；現況以 §7.10.8 為準。Skirt 仍沿 body-local normal／view／lighting contract，MVP 使用既有 body-composed matrix；沒有改動 camera、fixed-step、CPU solver、picker 或 worker pool。
 - Backbuffer clear 仍為白色 diagnostic background。No-tear HOSIERY contract、fixed black 120D／elastic 65、skin maps／shadow PCF、GPU profiler schedule 與原始 silk.html 均未在此切片修改。
 
 **尚待驗收**
 
-- 本工作環境沒有目標 MSYS2 UCRT64／MinGW-w64、Windows SDK／D3D11 runtime 或可用 HLSL compiler；尚未執行 Debug／Release build、make test、六個 skirt shader entries、package／PE audit 或 D3D11.1 hardware runtime。
+- 本工作環境沒有目標 MSYS2 UCRT64／MinGW-w64、Windows SDK／D3D11 runtime 或可用 HLSL compiler；本節當時尚未執行 Debug／Release build、make test、六個 skirt shader entries、package／PE audit 或 D3D11.1 hardware runtime。現行完整 shader output list 已於後續增加 briefs 與 torso entries；目前驗收清單見 §7.10.7–§7.10.8。
 - 現有 tests/compile.log、tests/debug.log 未修改；其 GPU timing baseline 不代表新增 skirt pass 的 GPU cost。使用者提供的 Debug／Release 畫面正常回報是本次 source 修改之前的基線，不能代替新 skirt material 畫面檢查。
 - 需在目標機核對 wool tile UV／orientation／mip、flannel appearance、raised fibre silhouette、pile z-fighting／depth gap、hem／waistband continuity、camera angle 與 body pose 下 lighting，以及 hosiery／skin／shadow non-regression。通過前不得標示 Stage 3A complete，亦不宣稱與 Canvas／WebGL output 逐像素等價。
 
@@ -1161,12 +1161,12 @@ silk.html 明確設定 renderer output color space 為 sRGB。Native 選擇：sw
 
 - 新增獨立 `SilkRendererBriefsConstants`：`mvp[16]`、`body_rotation[16]`、`view_direction[4]`、`key_light_direction[4]`、`fill_light_direction[4]`，總計 176 bytes／11 個 16-byte registers；C 以 `offsetof`／`sizeof` assertions 對齊 HLSL `row_major` cbuffer。它使用專屬 dynamic constant buffer，不更動 skirt 的 112-byte `SilkRendererSkirtConstants`。
 - Input layout 的 POSITION／NORMAL 為 slot 0 的既有 24-byte vertex，TEXCOORD0 為 slot 1 的 immutable UV stream。Mesh 是 renderer debug-mesh array slot 5（`scene->briefs`）；不重新產生 geometry，也不改 CPU scene ownership。
-- Opaque／double-sided HTML material 對應 no-cull rasterizer、opaque blend、depth-write enabled。Draw 位於 pelvic saddle diagnostic 後、skirt material 前。slot 5 自 solid diagnostic loop 排除；slot 0／1／4 的 yoke／abdomen／pelvic saddle 仍維持 diagnostic shading。
+- Opaque／double-sided HTML material 對應 no-cull rasterizer、opaque blend、depth-write enabled。於本節 commit 當時，draw 位於 pelvic saddle diagnostic 後、skirt material 前；slot 5 自 solid diagnostic loop 排除，slot 0／1／4 當時仍為 diagnostic。後續 §7.10.8 已將 slots 0／1／4 改由 torso skin passes 消費，現行整體排序以 §7.10.8 為準。
 - Renderer 建立／持有 briefs VS／PS／input layout／constant buffer；draw 使用既有 edge-shadow SRV／sampler，完成後解除 t0 binding。初始化失敗和正常 shutdown 均由既有 destroy path 釋放新增 COM owners。Makefile 新增 `briefs_vs.cso`／`briefs_ps.cso`，由既有 `tests/shader_checker.c` 在 build-time 產生，package 依 `SHADER_OUTPUTS` staging。
 
 **遞迴影響與驗收界線**
 
-- 沒有修改 geometry／UV generator、picker／drag、camera、body-transform owner、skirt／stocking solver、skin／hosiery shader、yarn-shadow caster／receiver、CPU jobs 或 GPU query schedule。白色 diagnostic clear 未改；也沒有將 foundation branch renderer 整段複製進本 branch。
+- 本節當時的 briefs slice 沒有修改 geometry／UV generator、picker／drag、camera、body-transform owner、skirt／stocking solver、skin／hosiery shader、yarn-shadow caster／receiver、CPU jobs 或 GPU query schedule。後續 §7.10.8 新增 torso entrypoints，但不更動腿部 skin ABI。白色 diagnostic clear 未改；也沒有將 foundation branch renderer 整段複製進本 branch。
 - 已完成 source-level checks：shader entrypoint／semantics、176-byte C/HLSL packing、world normal／view／light coordinate mapping、CB create／map／bind／release、input stream、slot exclusion、draw order、SRV unbind、Makefile CSO output／package path。這些不是 target compiler 或 D3D11 runtime PASS。
 - Existing tests/compile.log 與 tests/debug.log 早於這個 slice，不含 briefs CSOs。需在目標機重跑 Debug／Release build、`make test`、shader checker、package／PE audit；並以 D3D11.1 檢查 front view 的 knit／stitch／seat cavity／hem light，以及 body／camera rotation 下的 lighting／tangent response。必要截圖依 §10.1 保存為 `tests/test_briefs_front_01.png`。通過前不宣稱 pixel equivalence 或 Stage 3A complete。
 
