@@ -44,9 +44,9 @@ int main(void)
 			free(first);
 			return 1;
 		}
-		if (height < minimum_height)
+		if (green < minimum_green)
 			minimum_height = height;
-		if (height > maximum_height)
+		if (green > maximum_green)
 			maximum_height = height;
 		if (first[offset + 2u] != 0u)
 			++raised_pixels;
