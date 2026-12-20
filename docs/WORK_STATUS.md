@@ -329,3 +329,26 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - Current host cannot run MSYS2 UCRT64／MinGW-w64, Windows SDK, WIC, D3DCompiler or D3D11.1 runtime. make test, scripts/build.sh debug/release, shader compilation, application link, package/PE import audit and Windows hardware acceptance have **not** been run for this source update. Latest commit push has no associated GitHub Actions workflow run; this is not CI PASS.
 - The supplied failure fix is source-level only until target make test is executed. Do not edit tests/compile.log／tests/debug.log to manufacture new evidence; old contents remain historical.
 - Outstanding: compile and test the fixture fix; compile WIC and both skin shader entry points; verify app/package imports; inspect skin texture orientation and map channels; validate per-leg shadow coordinates/depth/PCF with D3D11 debug layer or GPU capture; verify sRGB/output encoding; calibrate 120D material; complete camera/light/body-transform invalidation and Stage 3A target screenshot acceptance. No runtime image was requested or produced.
+
+
+## 25. 2026-12-20 pose exact-rest regression／sRGB HOSIERY output
+
+### User-reported math-test failure
+- tests/math_test.c:7350 的 x equality 失敗，來自 src/body_pose.c active-patch path 使用 new_rest + old_current - old_rest。C 浮點運算依左結合順序先作加法再作減法，即使 current 與 rest 原本相等，也可能因 rounding 留下一個 ULP 殘差。
+- 第 7467 行是 silk_test_body_pose(&scene) 的外層 aggregate assertion；依目前 source trace，它傳遞同一個內層失敗，沒有證據顯示第二個獨立根因。
+- 已改為 new_rest + (old_current - old_rest)，x／y／z 均先計算 displacement。測試擴大為三分量 exact equality，並新增非零 displacement preservation assertion。
+
+### HOSIERY appearance source continuation
+- 既有 source 已有獨立 skin maps／WIC loader、skin shader、per-leg intact-yarn caster／1024² depth＋coverage targets、skin-side weighted 3×3 PCF、HOSIERY transparent double-sided shader/pass 與 192×1 hem edge input。
+- 本次 src/renderer.c 保留 flip-model swap chain 的 DXGI_FORMAT_R8G8B8A8_UNORM，建立 explicit DXGI_FORMAT_R8G8B8A8_UNORM_SRGB RTV；device initialization 檢查 sRGB format 的 render-target／blend support。沒有對 skin／hosiery HLSL 加第二次 gamma encode。
+- Photo／dermis／grain 保持各自獨立 UNORM sampling；packed skin fields、depth／coverage、edge map 也保留 linear/data semantics。沒有合併 maps，也沒有新增固定 plain-black 120D 不需要的 pattern tile。
+
+### Recursive impact review
+- Pose fix 僅改浮點運算結合順序。Rest positions、collider rows、pose travel、patch anchor、skin、normals、rise stitching、skirt solver 與 dynamic vertex-buffer ownership 未改。
+- sRGB 使用既有 renderer-owned RTV；opaque skin、hosiery alpha、white clear 和 shadow pass restore 都沿用同一 view。沒有增加 GPU resource、SRV、COM owner 或 cleanup route；renderer destroy 仍在 swap-chain 前釋放 RTV。
+- Swap-chain underlying UNORM format 不變；output conversion 僅發生於 RTV write，不在 HLSL 重複執行。
+
+### Validation status
+- 此環境沒有目標 MSYS2 UCRT64／MinGW-w64、Windows SDK、D3DCompiler 或 D3D11.1 runtime；make test、math/jobs executable、Debug／Release build、HLSL checker、PE audit、D3D11 debug-layer 與 visual acceptance 均未執行。Source fix 不等於 test PASS。
+- 舊 tests/compile.log／tests/debug.log 沒有修改，仍是早期版本的歷史紀錄，不覆蓋此次 source。
+- 未要求亦未產生實機圖片。Skin orientation／packed channel sampling、sRGB output、透明混合、PCF 與 120D 物理校準仍待目標平台／實物驗收；Stage 3A 仍 incomplete。

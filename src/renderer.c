@@ -1683,6 +1683,7 @@ static int silk_renderer_create_device(SilkRenderer *renderer)
 	D3D_FEATURE_LEVEL actual_feature_level = 0;
 	D3D11_FEATURE_DATA_THREADING threading;
 	UINT format_support = 0u;
+	UINT srgb_format_support = 0u;
 	HRESULT hresult;
 	int success = 0;
 
@@ -1756,8 +1757,34 @@ static int silk_renderer_create_device(SilkRenderer *renderer)
 		goto cleanup;
 	}
 
-	SILK_DEBUG_LOG("D3D device ready: Feature Level 11_1, R8G8B8A8_UNORM render target support=0x%08x.\n",
-				   format_support);
+	hresult = ID3D11Device1_CheckFormatSupport(
+		renderer->device,
+		DXGI_FORMAT_R8G8B8A8_UNORM_SRGB,
+		&srgb_format_support);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(
+			renderer,
+			"CheckFormatSupport(R8G8B8A8_UNORM_SRGB)",
+			hresult);
+		goto cleanup;
+	}
+	if ((srgb_format_support &
+		(D3D11_FORMAT_SUPPORT_RENDER_TARGET | D3D11_FORMAT_SUPPORT_BLENDABLE)) !=
+		(D3D11_FORMAT_SUPPORT_RENDER_TARGET | D3D11_FORMAT_SUPPORT_BLENDABLE))
+	{
+		silk_debug_report_failure(
+			"R8G8B8A8_UNORM_SRGB render-target/blend support",
+			E_FAIL,
+			ERROR_SUCCESS);
+		goto cleanup;
+	}
+
+	SILK_DEBUG_LOG(
+		"D3D device ready: Feature Level 11_1, R8G8B8A8_UNORM RT=0x%08x, "
+		"R8G8B8A8_UNORM_SRGB RT/blend=0x%08x.\n",
+		format_support,
+		srgb_format_support);
 	success = 1;
 
 cleanup:
@@ -1837,6 +1864,7 @@ static int silk_renderer_create_swap_chain(SilkRenderer *renderer)
 static int silk_renderer_create_render_target(SilkRenderer *renderer)
 {
 	ID3D11Texture2D *back_buffer = NULL;
+	D3D11_RENDER_TARGET_VIEW_DESC view_description;
 	HRESULT hresult;
 
 	hresult = IDXGISwapChain1_GetBuffer(renderer->swap_chain,
@@ -1849,14 +1877,26 @@ static int silk_renderer_create_render_target(SilkRenderer *renderer)
 		return 0;
 	}
 
-	hresult = ID3D11Device1_CreateRenderTargetView(renderer->device,
-												   (ID3D11Resource *)back_buffer,
-												   NULL,
-												   &renderer->render_target_view);
+	/*
+	 * The UNORM flip-model back buffer accepts an sRGB RTV view. This performs
+	 * the single linear-to-sRGB conversion for all scene output.
+	 */
+	ZeroMemory(&view_description, sizeof(view_description));
+	view_description.Format = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+	view_description.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
+	view_description.Texture2D.MipSlice = 0u;
+	hresult = ID3D11Device1_CreateRenderTargetView(
+		renderer->device,
+		(ID3D11Resource *)back_buffer,
+		&view_description,
+		&renderer->render_target_view);
 	ID3D11Texture2D_Release(back_buffer);
 	if (FAILED(hresult))
 	{
-		silk_renderer_report_failure(renderer, "ID3D11Device1::CreateRenderTargetView", hresult);
+		silk_renderer_report_failure(
+			renderer,
+			"ID3D11Device1::CreateRenderTargetView(R8G8B8A8_UNORM_SRGB)",
+			hresult);
 		return 0;
 	}
 

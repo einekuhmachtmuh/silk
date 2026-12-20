@@ -1,101 +1,85 @@
-# 本輪工作報告：測試夾具隔離與 HOSIERY skin／yarn-shadow receiver（2026-12-20）
+# 本輪工作報告：pose regression 修正與 HOSIERY 外觀輸出整合（2026-12-20）
 
-## 1. 基線與工作範圍
+## 1. 基線與目前狀態
 
-已依 docs/WORK_PROMPT.txt 指定順序讀取 WORK_PROMPT、LAST_WORK_REPORT、WORK_STATUS、tests/debug.log、tests/compile.log，再讀取 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、D3D11.1 optimization guide 與 naming conventions。以 native-d3d11-dev 本 branch 的 CPU-authoritative geometry／renderer owner／build policy 為準；foundation branch 僅作局部 WIC pattern 參考，未複製其 GPU particle、StructuredBuffer 或 compute pipeline。
+依 docs/WORK_PROMPT.txt 順序讀取工作提示、上一輪報告、工作狀態、兩份歷史 log、IMPLEMENT_PLAN.md、IMPLEMENT_DETAIL.md、SILK_REF.md、命名規範及 D3D11.1 optimization guide。以 native-d3d11-dev 的 CPU-authoritative geometry／renderer ownership 為準；foundation branch 僅作局部 API pattern 參考，不複製其 GPU particle／StructuredBuffer／compute renderer。
 
-本輪沒有要求實機測試圖片，未產生或內嵌圖片。歷史 tests/debug.log／tests/compile.log 未修改，不能當成本輪驗證。
+本輪沒有修改舊 log，亦未要求或製作實機截圖。
 
-## 2. 使用者回報的 math_test 失敗
+目前 HOSIERY appearance source 已包含：
+- 固定 black 120D、patterned=0 的 hosiery.hlsl 透明雙面 pass，保留 stretch、knit／wale／rise reflection、far-to-near per-leg ordering。
+- 每腿獨立 1024×1024 intact-yarn coverage／depth caster 與 renderer-owned target。
+- 三張獨立 skin maps：skin_photo.png（256×512）、skin_grain.png（192×192）、skin_dermis.jpg（768×768），由 src/resources.c 以 WIC 載入。
+- skin.hlsl skin response 與 matching per-leg weighted 3×3 yarn-shadow PCF receiver；skin draw 在 hosiery alpha pass 前。
+- 本輪新增 backbuffer sRGB RTV source integration，細節見第 3 節。
+
+## 2. 測試錯誤根因與 source 修正
 
 回報：
-- tests/math_test.c:7252：silk_body_pose_initialize(&pose, scene) 失敗。
-- tests/math_test.c:7411：silk_test_body_pose(&scene) 失敗。
+    FAIL tests/math_test.c:7350: scene->stockings[0].positions[test_vertex].x == scene->stockings[0].rest_positions[test_vertex].x
+    FAIL tests/math_test.c:7467: silk_test_body_pose(&scene)
 
-### Source-level 根因
+src/body_pose.c 原先寫作 new_rest.x + old_current.x - old_rest.x，依 C 左結合順序實際計算 (new_rest.x + old_current.x) - old_rest.x。當 old_current.x == old_rest.x，先加後減仍可能經過不同 rounding，造成一個 ULP 的非零差。silk_test_body_pose 內層 exact equality 因而失敗；第 7467 行是該測試返回失敗後的 aggregate assertion，沒有獨立第二根因證據。
 
-兩個先前的 stocking regression fixture 將 scene->skirt_hull shallow-copy 後，只替換 radii／contact，未隔離可變的 hanging、base_row_max_radius、row_max_radius。Contact deposit／clear 因此透過 row_max_radius 指標寫入正式 scene owner；後續 body-pose initializer 執行完整 silk_scene_validate_geometry 時，原始 scene 的 row maxima 已與 canonical hull state 不一致而遭拒絕。7411 是上層測試傳遞失敗，不是已證實的第二個 pose transaction 缺陷。
+修正為 new_rest.x + (old_current.x - old_rest.x)，y／z 同樣先求 displacement。零 displacement 會先得到精確的 0，再與新 rest 相加；非零 active-patch displacement 仍保留。
 
-### 修正
+tests/math_test.c 的 regression 現在：
+- 對零位移 vertex 檢查 x／y／z current position 與 rest position exact equality。
+- 額外放入一個非零 current displacement，驗證 pose transaction 後仍保留該 displacement（以明確容差比較）。
 
-- tests/math_test.c：heap-backed collision fixture 現在自行配置並複製 hanging、base_row_max_radius、row_max_radius，並沿用自己的 radii／contact；cleanup 釋放所有新配置陣列。
-- CPU-reference fixture 使用獨立 stack arrays 複製同一組 mutable hull state，避免 contact deposit/clear 回寫 scene。
-- 每個會修改 scene-owned stocking state 的 regression 後立即呼叫 silk_scene_validate_geometry，讓未來污染在第一個 owner boundary 被發現。
-- 未修改或放寬正式 silk_scene_validate_geometry、body-pose initializer、collision solver 或 row-max production logic。
+這是 source-level 根因修正；因無目標 Windows toolchain，未能執行實際測試，不能宣稱 PASS。
 
-測試修正 commit：63bd805594b238e2a949169487ad765f19897d7c。
+## 3. HOSIERY appearance implementation review
 
-這是依 source pointer ownership／mutation path 得出的根因與修正；因本環境不能執行 UCRT64 test，不能宣稱已透過實際重跑確認 PASS。
+### 已有 source integration
+- Skin photo、dermis packed fields、grain 三張圖各自保留獨立檔案、Texture2D、SRV 及 sampler。沒有把它們合併成 atlas，也沒有新增固定 plain-black 120D 不使用的 pattern tile。
+- WIC loader 由 executable-adjacent textures/ 載入並執行維度／byte-count validation；COM init／uninit ownership 依呼叫結果平衡。
+- Skin shader 取樣三張圖，另讀取該腿的 yarn depth／coverage；skin weighted 3×3 PCF consumer 已接入。
+- 每腿 yarn caster 讀取 current hosiery geometry，產生 intact coverage 與 depth；fray channel 固定 0。
+- HOSIERY transparent pass 保留 source alpha、double-sided front/back passes、HTML far／near leg predicate；沒有搬用 foundation GPU particle owner。
 
-## 3. HOSIERY 外觀實作
+### 本輪新增 sRGB output path
+src/renderer.c：
+- Swap chain 維持 DXGI_FORMAT_R8G8B8A8_UNORM 與既有 flip-sequential。
+- Backbuffer RTV 明確以 DXGI_FORMAT_R8G8B8A8_UNORM_SRGB 建立；device initialization 對 sRGB view 檢查 D3D11_FORMAT_SUPPORT_RENDER_TARGET 與 D3D11_FORMAT_SUPPORT_BLENDABLE。
+- sRGB RTV 在 render-target write 執行唯一一次 linear-to-sRGB conversion；HLSL 沒有另加 manual gamma encoding。
+- Feature Level 11_1 的 sRGB render-target alpha blending 在 linear space。Photo／dermis／grain 與 depth／coverage／edge data resources 不因輸出 view 而改成 sRGB SRV。
+- 使用既有 render_target_view owner；clear、skin draw、hosiery draw 與 yarn-shadow pass restore 均沿用同一 RTV；未增加 GPU object 或 cleanup path。
 
-### 獨立 skin maps 與 WIC
+API 依據：
+- Microsoft Learn, “Converting data for the color space”：https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/converting-data-color-space
+- Microsoft Learn, “D3D11_BLEND_DESC structure”：https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ns-d3d11-d3d11_blend_desc
 
-既有三張 skin assets 保持各自獨立，沒有合併成 atlas：
-- textures/skin_dermis.jpg（768×768）
-- textures/skin_grain.png（192×192）
-- textures/skin_photo.png（256×512）
+這只是 source integration。目標 GPU／driver 是否建立該 RTV 並產生符合 HTML 的色調／透明混合，仍須 D3D11.1 runtime 驗收。
 
-新增 src/resources.c／src/resources.h：
-- 從 executable-adjacent textures/ 以絕對路徑載入。
-- WIC decoder frame 0 → RGBA8 converter → dimensions／byte-size guard → CopyPixels。
-- COM 只有在 CoInitializeEx 成功時才配對 CoUninitialize；RPC_E_CHANGED_MODE 不錯誤 uninitialize。
-- 三張圖各有獨立 D3D11 texture／SRV。依格式能力選擇 mip autogen，否則使用單層 texture。
-- Photo linear clamp；dermis wrap／anisotropy 8；grain wrap／anisotropy 4。Packed data maps 不自動當 sRGB 解碼。
-- WIC top-down rows 直接對應 D3D texture v=0；不再套用第二次 vertical flip。此方向仍須由目標平台畫面驗證。
+## 4. Recursive impact review
 
-### Skin shader 與 yarn-shadow consumer
+- Pose transaction 只改變 displacement 的浮點運算結合順序；沒有改 rest-position generation、pose travel、collider travel、patch anchor、skin position、normals、bounds、rise-stitch ownership、solver 或 skirt state。
+- 測試新增位移 preservation 檢查，避免只修 exact equality 卻意外丟掉 active patch displacement。
+- sRGB 只更改既有 backbuffer RTV view format；swap-chain resource format仍是 UNORM，renderer 的 RTV-before-swap-chain release order 不變。
+- silk_renderer_update_yarn_shadow 在 offscreen pass 後恢復同一 scene RTV；skin pass 後原本 SRV unbind 保留，因此不增加 SRV/RTV hazards。
+- 白色 diagnostic clear 保留原值；不變更 alpha blend state、depth state、rasterizer、transparent leg ordering 或各 skin texture sampler。
+- Photo、dermis、grain、hem edge、yarn depth／coverage 保持不同用途和獨立 sampling semantics。
+- tests/debug.log／tests/compile.log 完全未修改，僅代表更早 source 的歷史人工紀錄。
 
-新增 shaders/skin.hlsl：
-- skin_vs_main／skin_ps_main，使用原始 HTML skin map sampling、albedo／normal／roughness、skin lighting、hem 與 seat contact response。
-- t0/t1/t2 分別取 photo／dermis／grain；t3 取既有 192×1 edge hem/contact input；t4/t5 取該腿自己的 yarn depth／coverage。
-- Skin pixel shader 對 local position 使用既有已 bias 的 D3D row-vector light matrix，實作 IMPLEMENT_DETAIL §7.10.2 的 depth bias、distance step、weighted 3×3 PCF、coverage/contact attenuation 與 16-weight normalization。
-- 左右腿各自綁定相應 shadow targets，不交叉共用；skin opaque pass 位於既有 transparent HOSIERY pass 之前。draw 後解除 t0…t5 SRV，避免下一幀將 shadow resource 重新綁成 output 時產生 hazard。
-- Skin UV 使用獨立 immutable vertex stream；位置與 normal 仍使用原本 dynamic vertex stream。褲襪仍走既有 HOSIERY shader／transparent double-sided pass，沒有把 skin shader 當作 hosiery shader。
-
-### Build 與資源生命週期
-
-- Makefile 新增 src/resources.c、ole32／windowscodecs link、skin_vs.cso／skin_ps.cso 的 SM5.0 shader-checker rules。
-- 現有 runtime/package texture staging 已包括三張獨立 skin files，不增加重複副本。
-- Renderer 初始化載入 skin maps 並建立 skin pipeline；共同 destroy 先 ClearState，再釋放 SRV／texture、sampler、constant buffer、input layout、shader 與 UV VB。
-- 已核對 dynamic geometry helper 只用於兩張 leg-skin charts；skirt outer／hem-facing streams 保留原有 upload/update 路徑，沒有新增 skin texture 或 UV 相依。
-- 修正 WIC byte-size guard，避免 64-bit build 對 pixel_bytes > SIZE_MAX 產生恆真比較警告。
-
-本輪沒有建立 pattern-only yarn map：plain black 120D 仍是 patterned=0。三張圖是 skin maps；192×1 edge map 是 hem/contact input；每腿 yarn depth／coverage 是 runtime render targets，三者不可混稱。
-
-## 4. 遞迴影響檢查
-
-- Test 修改只改測試夾具的 ownership；正式 hull data layout、deposit／clear algorithm、body pose transaction 與 scene validation 契約不變。
-- Skin UV 參數化不隨 pose 改變，因此 UV stream immutable；pose 仍只同步既有 dynamic position／normal streams。
-- 所有 WIC 與 D3D resource 的建立／釋放歸 renderer owner；partial initialization failure 沿用共同 destroy。
-- Skin draw 只讀相應 leg 的 shadow SRV，執行後 unbind；既有 HOSIERY far/near ordering、transparent blend、camera/input、solver 與 skirt collision path 未改。
-- C side 已用 _Static_assert 固定 skin constant-buffer size／offset；實際 HLSL reflection／compiler compatibility 尚未驗證。
-- Output 目前沿用既有 UNORM/backbuffer path；sRGB conversion／encoding 未完成或確認。不能宣稱 skin output color-space 正確，也不能宣稱 120D 材質已校準。
-
-## 5. 文件與 source commits
+## 5. 文件更新
 
 已更新：
-- docs/IMPLEMENT_DETAIL.md：新增 §14.28，記錄 WIC、texture ownership、shader slots、CB ABI、PCF 與驗證限制。
-- docs/IMPLEMENT_PLAN.md：新增 §24，記錄測試隔離與 skin／shadow receiver source slice。
-- docs/SILK_REF.md：新增 §14.28，索引新 source、shader 與 build rules。
-- docs/WORK_STATUS.md：新增 §24，記錄根因、遞迴影響與待驗證項目。
-- 本文件完整重寫。
+- docs/IMPLEMENT_DETAIL.md：更新 skin/PCF/WIC 完成 source integration 的狀態、7.10.2 sRGB RTV 契約、7.10.5 remaining acceptance，並新增 §14.29。
+- docs/IMPLEMENT_PLAN.md：修正 Stage 3A 現況與 render flow；新增 §25。Stage 3A 仍 incomplete。
+- docs/SILK_REF.md：新增 §14.29 source quick index 及 Microsoft API references。
+- docs/WORK_STATUS.md：新增 §25 根因、source changes、impact review、validation limitation。
+- docs/LAST_WORK_REPORT.md：以本輪工作完整重寫。
 
-主要 source commits：
-- 測試夾具隔離：63bd805594b238e2a949169487ad765f19897d7c
-- WIC resources：9c3fa6da957cb31019f90db22505d13d7dc6ece9、4f0be9443cf60ce5e88d0f702a44258595dead6e、49d99e9f05d040ab5036d5c9f617e6ceba6721b8、4ec0df7f2bf3b5370ecda7ff2486152133cb522a
-- Skin shader：f00886280fddf62183751920874a6f620e3ef4e2、d11b2991a2d320c6683a04c5e1009445dbe07e1b、312ca3bdda720adf5c62ab169935d1c260457295
-- Renderer／build integration：1dc67f0907ee5c73e7c869d81b07923e0dfa477a、1e4c2c980893bc01107da5a1c327d9e1d30d3761、def3aee0c76a905f563504f6ee2ee630bb727630、f4c5c515d96b269e6731e9d1f2bd8ffd5b6ac509、fb894ec0a56843717af56e10e6676a405e97e28e、cee67168496a2bde7a5b18656938f4d8286adeb8、ccf41cea1751e4429bb6d62916ce975fa6b8f0cd、cdeeebe41b3897ec2eadc51a1a2a3abe3679696d、b67356b92d1b77be03a4598e374a7387ec9eb5ed。
+## 6. 驗證與未完成事項
 
-## 6. 驗證狀態與必要下一步
+本次執行環境沒有 MSYS2 UCRT64／MinGW-w64、Windows SDK、WIC、D3DCompiler 或 D3D11.1 runtime，因此未執行：
+- make test、math_test.exe 或 jobs tests；
+- Debug／Release build；
+- skin.hlsl、hosiery.hlsl、hosiery_shadow.hlsl 的 SM5.0 compile；
+- package／PE import audit；
+- D3D11 debug-layer／GPU capture／實機畫面。
 
-本環境沒有 MSYS2 UCRT64／MinGW-w64、Windows SDK headers、WIC、D3DCompiler 或 D3D11.1 runtime，因此本輪未執行：
-- make test／math_test.exe／jobs_test.exe；
-- scripts/build.sh debug／release；
-- skin VS／PS D3DCompile；
-- application/package link 與 PE import audit；
-- Windows D3D11 debug-layer、GPU capture 或實機畫面測試。
+所以不能宣稱兩個測試已在目標環境 PASS；目前只完成 source 修正及測試程式更新。原本 tests/debug.log、tests/compile.log 並未修改，不能拿來驗證本輪。
 
-GitHub Actions 對已查詢的 source commit 未回傳 workflow runs，故沒有 CI PASS 證據。舊 tests/compile.log／tests/debug.log 僅是先前版本的歷史紀錄。不得以本輪 source commit 或舊 log 代替實際驗證。
-
-目標環境應依序執行 make test、Debug／Release build、shader checker、package／PE import audit；再用 D3D11 debug layer／GPU capture 檢查 WIC loading、texture orientation、SRV/RTV hazards、light matrix UV/depth、每腿 PCF、透明 hosiery pass、sRGB output。Stage 3A 仍 incomplete；完整外觀與效能驗收未完成。
+下一個必要步驟是目標 UCRT64 執行 make test、Debug／Release build 及所有 shader checker；之後確認 sRGB RTV 建立、透明混合、skin texture orientation／packed channels、每腿 PCF depth／coverage，並以實物 120D 樣本及受控量測校準。Body transform／light dirty-key integration 與完整 skirt wool material 亦尚未完成。未完成這些驗收前，Stage 3A 不得標記 complete。

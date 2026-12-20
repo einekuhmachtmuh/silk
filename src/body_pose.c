@@ -650,11 +650,11 @@ int silk_body_pose_apply(
 					if (preserve_current)
 					{
 						stage_positions[vertex_index].x =
-							new_rest.x + old_current.x - old_rest.x;
+							new_rest.x + (old_current.x - old_rest.x);
 						stage_positions[vertex_index].y =
-							new_rest.y + old_current.y - old_rest.y;
+							new_rest.y + (old_current.y - old_rest.y);
 						stage_positions[vertex_index].z =
-							new_rest.z + old_current.z - old_rest.z;
+							new_rest.z + (old_current.z - old_rest.z);
 					}
 					else
 					{

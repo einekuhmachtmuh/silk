@@ -1606,3 +1606,12 @@ silk_geometry_sample_leg_pose_travel is defined only over the leg curve's closed
 - Yarn receiver：shaders/skin.hlsl 的 silk_skin_yarn_shadow／silk_skin_shadow_tap；對應每腿 caster／targets：shaders/hosiery_shadow.hlsl、src/renderer.c。PCF 數值契約見 docs/IMPLEMENT_DETAIL.md §7.10.2 與本文件 §14.27。
 - 三張 skin maps 不是 yarn tile；edgeTexture 是 192×1 hem/contact input。Plain black 120D 仍為 patterned=0。
 - 未完成／未驗證：WIC／HLSL／C 目標編譯、D3D11 debug-layer resource-hazard checks、skin texture orientation、sRGB output contract、material calibration、Windows runtime screenshot；Stage 3A 不可標記完成。
+
+
+## 14.29 2026-12-20 pose displacement exactness／sRGB backbuffer output
+
+- Pose transaction：src/body_pose.c 先計算 old_current - old_rest 再加到 new_rest；tests/math_test.c 檢查零位移 vertex 的 x／y／z exact equality，並檢查非零 active-patch displacement 仍被保留。
+- Renderer output：src/renderer.c 保留 flip-model swap-chain DXGI_FORMAT_R8G8B8A8_UNORM，明確建立 DXGI_FORMAT_R8G8B8A8_UNORM_SRGB RTV；device setup 檢查 sRGB view 的 render-target／blend support。RTV 作唯一一次 linear-to-sRGB output conversion，不在 HLSL 重複 encode。
+- Photo／dermis／grain 仍是獨立 UNORM skin maps；edge、depth、coverage 仍是 linear/data resources。它們不因 backbuffer sRGB 而改為 sRGB SRV。
+- Microsoft API references：Converting data for the color space，https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/converting-data-color-space（明列 UNORM swap-chain backbuffer 可建立 sRGB RTV）；D3D11_BLEND_DESC，https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ns-d3d11-d3d11_blend_desc（Feature Level 9_3 以上的 sRGB render-target blending 在 linear space）。
+- Source 尚未於目標 UCRT64／HLSL／D3D11.1 toolchain 編譯或 runtime 驗收；texture orientation、output conversion、alpha blending 與 PCF 仍待確認。Stage 3A 不得標 complete。

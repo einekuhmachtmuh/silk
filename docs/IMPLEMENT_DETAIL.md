@@ -918,7 +918,7 @@ Renderer 依 HTML bounds ±2.20、near 0.25/far 9、focus (0,2.05,0)、eye offse
 
 Shader CSO loader 改用 `GetModuleFileNameW` 取得 executable path，動態擴大 buffer，並從 executable directory 組成絕對路徑，不再依賴 process current working directory。新舊 shader 都使用此 loader。
 
-**尚未完成：**這個切片只產生／保存 shadow coverage 與 depth，不代表 skin 可見地接收到陰影。skin shader/material 尚不存在，skin-side depth＋coverage weighted 3×3 PCF、`shadowTap` contact attenuation、photo/grain/dermis WIC loading／sampling、backbuffer sRGB/output verification 與實物校準仍待做。`yarn_shadow_light_matrix` 與 depth/coverage SRV 已為後續 consumer 保留；現有 192×1 edge map 仍只服務 skirt hem-light，不可混用。
+**後續狀態更新（2026-12-20）：**skin-side consumer、weighted 3×3 PCF、`shadowTap` contact attenuation 及 photo/grain/dermis WIC loading／sampling 已由 §14.28 完成 source integration；backbuffer sRGB RTV 由 §14.29 接通。這些只代表 source integration，不代表目標平台編譯、D3D11 debug-layer 或視覺驗收已通過；實物 120D 校準仍待取得樣本與量測資料。`yarn_shadow_light_matrix` 與 depth/coverage SRV 已為後續 consumer 保留；現有 192×1 edge map 仍只服務 skirt hem-light，不可混用。
 
 目前 dirty key 只使用 stocking geometry version；固定黑色 120D、light 固定且 body rotation 尚未接入，因此此階段不另設不存在的 material/light dirty source。後續 body transform、light transform 或材質改變時，必須擴充 version contract，不能只靠 geometry version。
 
@@ -1043,7 +1043,7 @@ $$alpha=smoothstep(0.10,0.72,fibre_b)(0.23+0.65\cdot edge^2)(1-smoothstep(2.0,5.
 | cloth compute reference | b0 SilkClothCB | t0 particles、t1 stitch_nodes、t2 particle_to_node、t3 adjacency、t4 faces、t5 leg_colliders、t6 correction_state | 不需要 | u0 destination_particles、u1 correction_state |
 | yarn shadow caster | per-pass camera/light CB，依 caster entrypoint 定義 | 僅 caster 真正使用的 position／coverage inputs | 僅 caster 實際 texture sampler | color target + depth target |
 
-silk.html 明確設定 renderer output color space 為 sRGB；native render target 應選擇 sRGB view conversion 或明確做一次 linear-to-sRGB encoding，兩者擇一，禁止雙重 encoding。Data／normal／depth／coverage texture 不得因 backbuffer 是 sRGB 就一律以 sRGB 方式取樣。Photo、grain、dermis、wool 與 packed channels 依 §7.1.3 的來源契約處理。
+silk.html 明確設定 renderer output color space 為 sRGB。Native 選擇：swap chain 保持 DXGI_FORMAT_R8G8B8A8_UNORM，backbuffer RTV 明確使用 DXGI_FORMAT_R8G8B8A8_UNORM_SRGB；RTV 寫入時作一次 linear-to-sRGB encoding，不另加 HLSL gamma encoding。Device 初始化檢查 sRGB format 的 D3D11_FORMAT_SUPPORT_RENDER_TARGET 與 D3D11_FORMAT_SUPPORT_BLENDABLE；Feature Level 11_1 對 sRGB render target 的 alpha blending 在 linear space 執行。Data／normal／depth／coverage 不因 backbuffer 是 sRGB 就改成 sRGB SRV；photo／grain／dermis 依 §7.1.3 保留各自 UNORM sampling 語意。Source 尚待目標 runtime 驗證。
 
 #### 7.10.3 Geometry vertex data、index data 與 GPU ownership
 
@@ -1055,7 +1055,7 @@ silk.html 明確設定 renderer output color space 為 sRGB；native render targ
 
 #### 7.10.4 HOSIERY denier、紗線結構與光學校準輸入
 
-本節是 Stage 3A material parameter data／校準 contract；本輪已新增部分 hosiery HLSL 與透明 pass（見 §7.10.5），但尚無實物測量值，也不表示正式 skin／skirt materials 或完整 yarn-shadow pipeline 已完成。
+本節是 Stage 3A material parameter data／校準 contract。HOSIERY shader／transparent pass、獨立 skin WIC maps、per-leg intact-yarn caster 與 skin-side PCF receiver 已完成 source integration（§7.10.5、§14.27–§14.29）；目前仍無實物測量值，亦不表示完整 skirt material 或目標平台 acceptance 已完成。
 
 **SI physical inputs**
 - 保留 `declared_yarn_denier=120` 作為固定產品／供應鏈規格；依 denier 定義轉換為 `yarn_linear_density_kg_per_m=1.333333×10⁻⁵`。若採 yarn-beam model，segment mass 使用 `m_e=λΔs`；不得把 120 直接放入以 kg、m、s 為單位的 mass／force equation。
@@ -1073,13 +1073,13 @@ silk.html 明確設定 renderer output color space 為 sRGB；native render targ
 - 若樣本為 covered yarn，covering level 必須作為獨立 metadata／experimental factor。Pantyhose-specific peer-reviewed research 顯示 covering level 會改變 sheerness；這證明總 denier 不足以唯一決定 visual result，但不提供本專案材質常數。
 
 **Renderer integration gate**
-- solid.hlsl 仍作非 hosiery geometry 的 opaque diagnostic baseline；hosiery 已有部分 shaders/hosiery.hlsl source／transparent renderer pass（詳 §7.10.5）。其 120D base=0.966 只作 HTML legacy empirical term；正式 skin／skirt materials、實物參數、per-leg 1024² intact-yarn shadow 與 skin PCF consumer 仍待完成。反射、吸收、transmission、pore coverage 與 shadow contribution 必須使用不同語意欄位。
+- solid.hlsl 仍作非 skin／非 hosiery geometry 的 opaque diagnostic baseline；skin shader、獨立 WIC skin maps、每腿 1024² intact-yarn caster／depth＋coverage targets、weighted 3×3 PCF receiver，以及 HOSIERY transparent pass 均已完成 source integration（§7.9、§7.10.5、§14.27–§14.29）。120D base=0.966 仍只是 HTML legacy empirical term；實物材料量測／校準、完整 skirt wool material 與目標平台 acceptance 尚未完成。反射、吸收、transmission、pore coverage 與 shadow contribution 必須使用不同語意欄位。
 - 原始 `base=0.246+0.0060×120=0.966` 只標示 legacy empirical visual term。不可將其改稱物理 coverage／opacity；也不可把 CIE L* ratio 或 covering-level trend 直接塞入 alpha。任何 calibration 需記錄來源樣本、量測幾何、stretch、illumination、background、reference image、parameter fit 及 uncertainty。
 - `docs/HOSIERY_DENIER_AND_RENDERING.md` §§2、6.10–6.13、7 與 References [18]–[27] 是 research/data provenance；缺少實物 COA／樣本和測量時，本節的參數只可標為 unknown／uncalibrated。
 
 
 
-### 7.10.5 Native HOSIERY shader／alpha renderer：dev branch first source slice
+### 7.10.5 Native HOSIERY shader／alpha renderer：dev branch source integration
 
 本節記錄實際加入的 source，不宣稱通過編譯或 runtime acceptance。
 
@@ -1099,14 +1099,15 @@ silk.html 明確設定 renderer output color space 為 sRGB；native render targ
 
 **Assets**
 
-- textures/skin_photo.png（256×512）、skin_grain.png（192×192）、skin_dermis.jpg（768×768）已逐一獨立抽出；Makefile 複製至 executable-adjacent build tree 與 dist package。這些是 skin material images，當前沒有 WIC loading 或 shader consumer。Fixed black hosiery 的 patterned=0，不會建立 pattern-only yarnTile；brushedWool 仍是 skirt 的 CPU procedural tile。
+- textures/skin_photo.png（256×512）、skin_grain.png（192×192）、skin_dermis.jpg（768×768）保持三個獨立檔案；Makefile stage 至 executable-adjacent build tree 與 dist package。src/resources.c 以 WIC 分別載入，shaders/skin.hlsl 消費三張 map；它們仍是 skin maps，不是 yarn pattern tile。Fixed black hosiery 的 patterned=0，不建立 pattern-only yarnTile；brushedWool 仍是 skirt 的 CPU procedural tile。
 
-**仍未完成的 hosiery appearance dependencies**
+**仍未完成的 hosiery appearance acceptance**
 
-- 原始 HTML 每腿 1024×1024 yarn-shadow color/depth targets、固定 softbox caster pass、skin shader 的 yarn depth／coverage 加權 3×3 PCF consumer。
-- WIC texture loader／photo、grain、dermis 的實際取樣；skin material、skirt wool material 與透射下 skin appearance。
-- backbuffer sRGB output conversion／encoding 的 API-format 核對；實物 120D calibration。
-- UCRT64 Debug／Release build、HLSL checker execution、math test、PE import audit、D3D11.1 runtime／visual acceptance。
+- 目標 Windows toolchain 尚未編譯 WIC／skin／hosiery／shadow HLSL，亦未執行 Debug／Release build、shader checker、math tests、package／PE import audit。
+- Skin map 的 top-down orientation、UV、packed-channel 語意與 minification sampling 尚未用目標畫面／測試圖核實；不可只憑 source 推論視覺相等。
+- sRGB backbuffer 已在 source 使用 UNORM swap-chain + UNORM_SRGB RTV，並檢查 render-target／blend support；實際 RTV 建立、sRGB output 與透明混合結果仍待 D3D11.1 runtime acceptance。
+- 120D empirical shader constants 尚未以實物樣本校準；不得推定物理 opacity、孔隙率或纖維尺寸。完整 default skirt wool material 亦未完成。
+- Body quaternion／world transform 對 yarn-shadow light direction 的更新與 dirty key 擴充仍待 body transform integration；Stage 3A 不得標為 complete。
 
 ### 7.11 Compute solver
 
@@ -1583,4 +1584,22 @@ C SilkRendererSkinConstants 與 HLSL SilkSkinConstants 為 160 bytes：mvp[16]�
 
 ### 尚未驗證／不可宣稱
 
-這是 source integration，不是 compiler 或畫面 PASS。當前執行環境沒有 MSYS2 UCRT64／MinGW-w64、Windows SDK、D3DCompiler 或 D3D11.1 runtime；WIC ABI、SM5 compile、Debug／Release link、D3D debug-layer hazards、texture orientation、material output、PCF direction／bias、sRGB backbuffer contract 均未經目標平台驗證。skin shader 目前沿用 UNORM/backbuffer 的既有 output path；sRGB conversion／encoding 未完成或確認。不得據此宣稱 120D 材質已校準或 Stage 3A 完成。
+這是 source integration，不是 compiler 或畫面 PASS。當前執行環境沒有 MSYS2 UCRT64／MinGW-w64、Windows SDK、D3DCompiler 或 D3D11.1 runtime；WIC ABI、SM5 compile、Debug／Release link、D3D debug-layer hazards、texture orientation、material output、PCF direction／bias 與 sRGB RTV output 均未經目標平台驗證。Renderer source 已採 UNORM swap chain + UNORM_SRGB RTV，尚不可宣稱實際畫面已正確轉換。不得據此宣稱 120D 材質已校準或 Stage 3A 完成。
+
+
+## 14.29 2026-12-20 pose displacement exactness／sRGB backbuffer output
+
+### Pose transaction correction
+- src/body_pose.c 的 active-patch path 現在先計算 old_current - old_rest，再把 displacement 加到 new_rest。當舊 current 與 old rest 相同，差向量精確為零，輸出 position 因而與新 rest position 逐分量相同；非零 patch displacement 仍被帶入新 pose。
+- tests/math_test.c 對 x／y／z 三分量加入 exact-rest assertion，另加入非零 current displacement preservation regression。這針對測試所見的一 ULP 殘差，不修改 rest generation、patch anchor 或 pose travel。
+
+### Output color-space path
+- Swap chain 仍為 DXGI_FORMAT_R8G8B8A8_UNORM；renderer 明確建立 DXGI_FORMAT_R8G8B8A8_UNORM_SRGB render-target view，並於 device initialization 驗證該 format 支援 render-target 與 blending。
+- 此 RTV 負責唯一一次 linear-to-sRGB output conversion；HLSL 不再做手動 gamma encoding。Feature Level 11_1 的 sRGB render-target blending 在 linear space 執行。
+- Photo／dermis／grain 各自維持既有 UNORM sampling 語意；hem edge、depth、coverage 等資料資源仍走 linear/data path，沒有將 data texture 改成 sRGB SRV。
+
+### Recursive impact review／verification
+- Pose arithmetic 改動僅改變浮點運算結合順序；rest generation、collider rows、patch anchoring、normals、skirt solver 與 renderer upload contract 不變。
+- sRGB 使用既有 renderer-owned RTV；opaque skin、透明 hosiery、white clear 與 shadow pass restore 沿用該 view，未增加 GPU resource、COM owner 或 cleanup path。Swap-chain underlying resource format 不變；destroy 仍先釋放 RTV，再釋放 swap chain。
+- Microsoft API basis: https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/converting-data-color-space (documents an sRGB RTV over a UNORM swap-chain backbuffer); https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ns-d3d11-d3d11_blend_desc (Feature Levels above 9_3 blend sRGB targets in linear space).
+- No target UCRT64／Windows SDK／D3DCompiler／D3D11.1 runtime is available here. Source and regression have not been compiled or executed; texture orientation, sRGB output, alpha blending and PCF still need target-runtime acceptance. This is not a PASS and Stage 3A remains incomplete.
