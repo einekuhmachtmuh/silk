@@ -300,3 +300,32 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - 本環境無 MSYS2 UCRT64／MinGW-w64、Windows SDK headers、D3D11.1 runtime、D3DCompiler／FXC／DXC，不能執行 `scripts/build.sh debug`、`scripts/build.sh release`、`make test`、shader compile、PE audit 或實機測試；本輪不宣稱任何 PASS。
 - `tests/compile.log`／`tests/debug.log` 保持未修改，仍是歷史人工基線，不能驗證本輪 source。
 - 本輪未要求及未產生實機圖片。
+## 24. 2026-12-20 test fixture isolation／skin map and yarn-shadow receiver
+
+### Test failure root cause and source repair
+
+- The reported silk_body_pose_initialize(&pose, scene) failure occurs after silk_test_stocking_cpu_reference_step／silk_test_stocking_release_patch_replacement／silk_test_stocking_cpu_collision_regressions. These regression fixtures shallow-copied scene->skirt_hull, then replaced only radii／contact; mutable row_max_radius still aliased the scene owner. Contact deposit/clear therefore changed the original row maxima without changing its canonical base/radius data, and the later full silk_scene_validate_geometry in body-pose initialization rejected the polluted scene. The outer silk_test_body_pose failure is the propagated assertion, not a separately established pose-controller defect.
+- tests/math_test.c now allocates/copies all mutable collision-hull arrays for the heap-backed fixture and uses independent stack arrays in the CPU-reference fixture; both base_row_max_radius and row_max_radius are isolated alongside hanging, radii and contact. The scene owner is revalidated immediately after each state-mutating regression. Production validation rules remain unchanged.
+- Source repair commit: 63bd805594b238e2a949169487ad765f19897d7c.
+
+### Skin texture／receiver source slice
+
+- Added src/resources.c／.h: WIC frame-0 RGBA8 decode of three separate existing skin maps; module-adjacent textures/ absolute paths; dimension/byte overflow checks; COM init/uninit pairing; separate texture/SRV owners; map-specific sampler contracts; optional supported mip generation.
+- Added shaders/skin.hlsl: source-derived skin material, separate photo／dermis／grain sampling, local-space hem and seat attenuation, and weighted 3×3 yarn-shadow PCF. This is the receiver, not another copy of the hosiery shader.
+- src/renderer.h／.c: dedicated immutable skin UV streams for leg meshes only; C/HLSL 160-byte skin constant-buffer ABI assertions; per-leg depth＋coverage SRV binding; opaque skin draw before the existing transparent hosiery draw; SRV unbind after skin draw.
+- Makefile: compile new skin VS／PS through existing tests/shader_checker.c; add src/resources.c and WIC／COM system libraries. The three maps remain separate assets staged by the existing runtime/package rules; no pattern-only yarn tile is added to fixed patterned=0 black 120D.
+- Source commit series: 9c3fa6d／4f0be94 (resource loader files), 1dc67f0 (renderer owners), f008862／d11b299／312ca3b (skin shader and fixes), 1e4c2c9／def3aee (build rules), 49d99e9／4ec0df7 (texture paths and WIC size check), f4c5c51／fb894ec／cee6716／ccf41ce／cdeeebe (renderer stream, pipeline, lifetime and draw integration), b67356b (resource type include).
+ 
+### Recursive impact review
+
+- Test isolation is confined to test fixtures; no collision solver, row-max production logic, body-pose initializer or scene validation behavior was weakened. Added assertions make later fixtures fail at the first point where the scene owner is corrupted.
+- Skin UV is immutable because pose does not alter chart parameterization; dynamic position／normal remain in their existing VB. silk_renderer_debug_upload_dynamic_geometry_mesh is used only for the two leg-skin charts; skirt outer/hem streams retain their existing geometry upload path and no skin texture/UV requirements.
+- WIC resource ownership is renderer-scoped. Initialization order is device／swapchain／solid pipeline → WIC map loading → skin pipeline → HOSIERY pipeline／mesh streams／shadow targets. Partial failure uses shared renderer destroy; renderer first clears context state, then releases SRV/texture and sampler/shader owners.
+- Each skin draw binds matching per-leg shadow depth/coverage SRVs only; after DrawIndexed it unbinds t0…t5 before the next frame can bind those textures as shadow outputs. Existing hosiery transparent pass and far/near order remain intact. C/HLSL cbuffer sizes and semantic offsets are asserted in C, but shader reflection/actual compilation is still pending.
+- Source output path remains UNORM; no sRGB render-target conversion/encoding or visual orientation claim is accepted without target image verification. Fixed source light/camera assumptions and current geometry-version shadow invalidation remain; future body/light transforms must extend invalidation.
+
+### Validation and remaining work
+
+- Current host cannot run MSYS2 UCRT64／MinGW-w64, Windows SDK, WIC, D3DCompiler or D3D11.1 runtime. make test, scripts/build.sh debug/release, shader compilation, application link, package/PE import audit and Windows hardware acceptance have **not** been run for this source update. Latest commit push has no associated GitHub Actions workflow run; this is not CI PASS.
+- The supplied failure fix is source-level only until target make test is executed. Do not edit tests/compile.log／tests/debug.log to manufacture new evidence; old contents remain historical.
+- Outstanding: compile and test the fixture fix; compile WIC and both skin shader entry points; verify app/package imports; inspect skin texture orientation and map channels; validate per-leg shadow coordinates/depth/PCF with D3D11 debug layer or GPU capture; verify sRGB/output encoding; calibrate 120D material; complete camera/light/body-transform invalidation and Stage 3A target screenshot acceptance. No runtime image was requested or produced.
