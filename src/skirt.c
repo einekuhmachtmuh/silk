@@ -1,5 +1,6 @@
 #include "skirt.h"
 #include "jobs.h"
+#include "debug.h"
 
 #include <float.h>
 #include <math.h>
@@ -2940,6 +2941,49 @@ static int silk_skirt_simulation_collide_node(
 	return 1;
 }
 
+typedef struct SilkSkirtCollisionRangeContext
+{
+	SilkSkirtSimulation *simulation;
+	const SilkSkirtCollisionHull *hull;
+} SilkSkirtCollisionRangeContext;
+
+static int silk_skirt_simulation_collide_range(
+	void *opaque,
+	size_t begin,
+	size_t end)
+{
+	SilkSkirtCollisionRangeContext *context =
+		(SilkSkirtCollisionRangeContext *)opaque;
+	SilkSkirtSimulation *simulation;
+	const SilkSkirtCollisionHull *hull;
+	size_t node;
+
+	if (context == NULL || context->simulation == NULL || context->hull == NULL)
+		return 0;
+
+	simulation = context->simulation;
+	hull = context->hull;
+	if (end > simulation->node_count || begin > end ||
+		simulation->positions == NULL || simulation->mobility == NULL ||
+		simulation->clearance == NULL)
+		return 0;
+
+	/*
+	 * Each worker owns a disjoint node interval. Collision reads the immutable
+	 * hull and per-node mobility/clearance, and writes only positions[node].
+	 * The synchronous parallel_for barrier completes every interval before the
+	 * next in-place PBD edge traversal begins.
+	 */
+	for (node = begin; node < end; ++node)
+		if (simulation->mobility[node] != 0.0f &&
+			!silk_skirt_simulation_collide_node(
+				simulation, hull, node,
+				0.021 + (double)simulation->clearance[node]))
+			return 0;
+
+	return 1;
+}
+
 static int silk_skirt_simulation_step_internal(
 	SilkSkirtSimulation *simulation,
 	const SilkSkirtCollisionHull *hull,
@@ -3185,12 +3229,24 @@ static int silk_skirt_simulation_step_internal(
 				}
 			}
 
-			for (node = 0u; node < simulation->node_count; ++node)
-				if (simulation->mobility[node] != 0.0f &&
-					!silk_skirt_simulation_collide_node(
-						simulation, hull, node,
-						0.021 + (double)simulation->clearance[node]))
+			{
+				SilkSkirtCollisionRangeContext context;
+				context.simulation = simulation;
+				context.hull = hull;
+				SILK_DEBUG_CPU_BEGIN(skirt_collision_projection_timer);
+				if (!silk_jobs_parallel_for(
+						simulation->node_count, 64u,
+						silk_skirt_simulation_collide_range, &context))
+				{
+					SILK_DEBUG_CPU_END(
+						skirt_collision_projection_timer,
+						"skirt.fixed.collision_projection");
 					return 0;
+				}
+				SILK_DEBUG_CPU_END(
+					skirt_collision_projection_timer,
+					"skirt.fixed.collision_projection");
+			}
 		}
 	}
 
