@@ -17,28 +17,19 @@ static int silk_main_update_body_transform(
 	double elapsed_animation_seconds)
 {
 	double reflex_balance;
-	double rotation;
+	SilkBodyTransform candidate;
 
-	if (app == NULL || !isfinite(elapsed_animation_seconds) ||
-		elapsed_animation_seconds < 0.0 ||
+	if (app == NULL ||
 		!silk_body_pose_get_reflex_balance(&app->body_pose, &reflex_balance) ||
-		!isfinite(app->body_swing.offset_x))
+		!silk_body_pose_evaluate_body_transform(
+			app->body_swing.offset_x,
+			reflex_balance,
+			elapsed_animation_seconds,
+			&candidate))
 		return 0;
 
-	rotation = -(double)app->body_swing.offset_x * 0.54 +
-		reflex_balance * 0.018;
-	if (rotation < -0.045)
-		rotation = -0.045;
-	else if (rotation > 0.045)
-		rotation = 0.045;
-
-	rotation += sin(elapsed_animation_seconds * 0.77) * 0.0022;
-	if (!isfinite(rotation) || fabs(rotation) > (double)FLT_MAX)
-		return 0;
-
-	app->body_transform.rotation_z_radians = (float)rotation;
-	app->body_transform.translation_x = (float)(sin(rotation) * 0.22);
-	return isfinite((double)app->body_transform.translation_x);
+	app->body_transform = candidate;
+	return 1;
 }
 
 
