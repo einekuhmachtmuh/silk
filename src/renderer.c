@@ -2517,8 +2517,14 @@ int silk_renderer_draw_frame(
 		silk_debug_report_failure("Validate body transform before rendering", E_INVALIDARG, ERROR_SUCCESS);
 		return 0;
 	}
-	if (!silk_renderer_update_yarn_shadow(renderer))
-		return 0;
+	{
+		int yarn_shadow_update_succeeded;
+		SILK_DEBUG_CPU_BEGIN(yarn_shadow_update_timer);
+		yarn_shadow_update_succeeded = silk_renderer_update_yarn_shadow(renderer);
+		SILK_DEBUG_CPU_END(yarn_shadow_update_timer, "renderer.yarn_shadow_update");
+		if (!yarn_shadow_update_succeeded)
+			return 0;
+	}
 	ZeroMemory(&viewport, sizeof(viewport));
 	viewport.Width = (FLOAT)renderer->width;
 	viewport.Height = (FLOAT)renderer->height;
