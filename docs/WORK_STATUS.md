@@ -12,7 +12,7 @@
 - 最新可核對的 tests/debug.log：D3D11 Feature Level 11_1；記錄 material／shadow pipeline、ordinary／rise stocking patch、release settling、immediate re-grab、background orbit 及正常 cleanup。Shutdown summary：**337 frames、13 CPU metrics、2 GPU metrics、4 dropped queries、0 query errors**。
 - 該次 Debug GPU scopes：renderer.scene_draw_gpu 平均 **25.3743 ms（n=333）**；renderer.yarn_shadow_gpu 平均 **0.7737 ms（n=198）**。兩者都不是完整 frame time／FPS，不能與 CPU scopes 相加或據此推算 FPS。
 - 目前人工 log 已包含 silk_test_body_pose_reflex_reference；新增的 450-step body-swing trajectory extension 則晚於上述 logs，尚未宣稱 PASS。
-- 現有 silk_test_body_pose 已測試 pose geometry／collider scaling、live-patch displacement preservation、patch frame rebasing、zero-pose restore；新 fixture 補足 time-domain recurrence，兩者測試面向不同。
+- 現有 silk_test_body_pose 負責 pose geometry／collider scaling、live-patch displacement preservation、patch frame rebasing 與 zero-pose restore；`silk_test_body_pose_reflex_reference` 覆蓋 display-frame reflex recurrence；本輪 450-step `silk_test_body_swing` extension 則獨立覆蓋 fixed-step pull-swing recurrence。三者的 state owner／clock 不同，不能互相替代。
 - 未修改 production C、Win32 input、camera、picker、stocking／skirt solver、renderer／D3D resource owners、HLSL／CSO、Makefile 或 manual logs；未從 native-d3d11-foundation 複製 source。
 
 ## 本輪修改與影響範圍
@@ -25,18 +25,18 @@
 
 ## 本輪測試模型與遞迴影響檢查
 
-- Test oracle 獨立於 src/body_pose.c，對照 silk.html tickReflex(dt) 的 loaded gate、onset、loadRate／excitation、critically-damped response、following、balance 及 zero snap；依 no-tear 專案覆寫排除 tear pulse target。
-- 固定 schedule 覆蓋 tension 恰等於 0.065、onset 跨越 0.055 s、上升與下降 load rate、不同 display dt、held active-side switching、release 時 stale nonzero tension、opposite-side re-grab、release settling。
-- 每個 display sample 比較 native／reference balance；階段邊界呼叫正式 silk_body_pose_apply，比對左右 collider pose_amount 與 oracle active／contralateral target。既有幾何 fixture 另負責 positions／normals／bounds／patch frame invariants。
-- 此測試不改 production owner／fixed-step schedule／solver arithmetic／render order；scene geometry 會在幾個 phase boundary 套用 pose，最後待 release 完全歸零後還原。沒有新增 test-only production hook。
-- 沒有修改 silk.html；HTML 只作為 oracle 的來源，且不包括其 tear-pulse 分支。沒有以 native 內部的 helper 作為 oracle 計算，避免測試與 production 同源而失去獨立性。
+- Test oracle 獨立於 `src/body_pose.c`，直接按 `silk.html::physics(dt)` 的 no-pinch 分支計算 expected state；不呼叫 production 計算 helper。
+- 固定 1/90 s trajectory 共 450 steps，包含三段 held pull、兩段中間 release、兩次 re-grab 與最後 release；held 期間 x／y target 和 tension 每步變化，z 亦變化以確認 sway 不消費 z。
+- 每一步先更新 held tension 或 released `exp(-9dt)` decay，再以 x×0.065／y×0.05 計算 forcing，按 spring=62／damping=6 的 velocity-first 順序更新 velocity 與 offset；release samples 刻意傳入 stale target／tension，預期不提供 forcing。
+- 每一步比對 offset_x、offset_y、velocity_x、velocity_y、tension 五個 state values。此測試不修改 production owner、main fixed-step schedule、stocking／skirt solver arithmetic 或 render order；`drape.pinch` 按專案範圍排除。
+- 遞迴影響檢查涵蓋 `silk_body_swing_step` 的 caller／1/90 s 時鐘、held／release tension semantics、target local x/y/z 用途、test main registration、既有固定 target／release／invalid-input atomicity checks 與 Debug 自動 regression target。
 
 ## 驗證狀態與環境限制
 
-- 已核對最新手動 target evidence：Debug **3,259,560 assertions PASS**、113-step serial／parallel trajectory match、jobs／wool tests PASS；Debug／Release 各 19 個 shader entrypoints 與 package／PE audit 通過；Debug runtime FL 11_1、515 frames、0 query errors。
-- 上述 log snapshot 不包含本輪新增的 reflex-reference fixture。此環境無 MSYS2 UCRT64／MinGW-w64 Windows toolchain、Windows SDK、D3D11 runtime 或 D3DCompile；本輪沒有執行目標 scripts/build.sh debug／release，也沒有新 log，因此不能宣稱新 fixture、最新 source 的原生 link、shader、PE 或 GPU runtime PASS。
-- 下一個目標機步驟：先執行 scripts/build.sh debug，確認 reflex fixture、既有 3,259,560 assertions 與 113-step trajectory；再執行 scripts/build.sh release，重新確認 19 個 CSO 與 package／PE audit；最後再補 HTML golden-state、Win32 message/capture replay 及逐材質 pixel acceptance。
-
+- 最新可核對的人工 target log snapshot 是 parent commit `0411c793938e6f6fdfaeff6021899af4c64ae41a`：Debug **3,261,268 assertions PASS**、113-step serial／parallel stocking-to-skirt trajectory、jobs／wool tests PASS；Debug／Release 各編譯 19 個 shader entrypoints，package／PE audits 通過。該 snapshot 已包含 `silk_test_body_pose_reflex_reference`，但不包含本輪 450-step body-swing extension。
+- `tests/debug.log` 同一 snapshot 記錄 D3D11 FL 11_1、337 frames、13 CPU metrics、2 GPU metrics、4 dropped queries、0 query errors；GPU scope 是 25.3743 ms scene draw（n=333）及 0.7737 ms dirty yarn-shadow（n=198），不是完整 frame time／FPS。
+- 此執行環境沒有 MSYS2 UCRT64／MinGW-w64、Windows SDK、D3DCompile 或 D3D11.1 runtime；因此未執行本輪新增 450-step regression、Debug／Release build、shader compile、package／PE audit 或實機測試。既有 log 不可作為新 fixture 的 PASS 證據。
+- 下一個目標機步驟：先執行 `scripts/build.sh debug`（自動執行完整 `make test`），確認新 body-swing oracle 與既有 regression；再執行 `scripts/build.sh release`，確認 19 個 runtime CSO、package／PE audit。Stage 5 仍須完成 HTML golden states／tolerance、Win32 message/capture replay、pose／strain／normal trajectory 與 hardware／driver／scene metadata。
 ## 歷史紀錄
 
 以下章節保留前次 source snapshots 的工作歷史；其中較早的 target-log 數字與待辦只代表當時狀態。當前證據以本節及最新追加段落為準。
