@@ -361,3 +361,29 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - tests/math_test.c 新增 90-step held response、360-step zero-forcing settle、tension decay、stale-target suppression 與 invalid-input failure-atomicity assertions，並註冊至既有 math_test。此為尚未執行的 regression source。
 - 此切片不套用 body rotation／translation／world matrix，也未更新 body quaternion、picker／renderer transform 或 yarn-shadow light matrix／dirty key；HLSL 與 D3D11 resources 未修改。
 - 舊人工 log 僅對應先前 source snapshot：Debug／Release math_test 各 3,239,448 assertions、jobs_test、solid.hlsl VS／PS compile、package／PE import audit，以及 349-frame FL 11_1 solid diagnostic runtime。這些不是本輪變更的 PASS；本輪 UCRT64 build、make test 與 D3D11.1 runtime 尚未執行。
+
+## 27. 2026-12-20 skirt collision projection range optimization
+
+### 工作基線與實機狀態
+- 本輪起始 HEAD：`731d80f8a21092cc3c158a2c16e8fe9972653e66`；branch：`native-d3d11-dev`。先閱讀 `docs/WORK_PROMPT.txt`，再核對 `LAST_WORK_REPORT.md`、`WORK_STATUS.md`、完整 `tests/debug.log`／`tests/compile.log`，以及 `IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、`SILK_REF.md`、`D3D_11_1_OPT_GUIDE`、naming／Markdown rules 和 `silk.html` 對應來源段落。
+- 使用者指出最新 `tests/test_StockingPose_debug1.png`、`tests/test_StockingPose_release1.png` 均能看到黑色絲襪輪廓帶有些微透明感與光澤，拉絲襪會改變腿姿勢，但仍有輕微掉幀。兩張靜態圖能檢視當下外觀與 pulled pose；動態變化依使用者實機觀察記錄，靜態圖本身不能證明整段 temporal smoothness 或材料物理校準。
+- 目前人工 `tests/debug.log` 記錄 2,379 frames。CPU scope 平均值：`simulation.fixed_step_batch` 41.5968 ms、`skirt.render_flush` 21.5670 ms、`skirt.fixed_step` 7.4563 ms、`stocking.fixed_step` 4.0768 ms、`stocking.derived_data` 9.9585 ms、`skirt.render_upload` 1.4897 ms。部分 scope 巢狀，不能相加；這些是 CPU timing，不是 GPU pass time。數據支持優先拆分 fixed-step 與 flush 工作，但不能單憑它們指定 GPU 瓶頸。
+- `tests/compile.log` 的人工基線記錄 3,258,510 math/profile/geometry/skirt assertions、jobs tests、solid／hosiery／hosiery-shadow／skin SM5.0 shader compile、Debug／Release build 與 PE/package audit。這些結果屬於本輪修改前的 source snapshot，不能作為本輪變更的 PASS。
+
+### 本輪 source slice
+- `src/skirt.c` 新增 `silk_skirt_simulation_collide_range`。每個 range 只讀 shared immutable collision hull 與該 node mobility／clearance／position，僅寫自己負責的 `positions[node]`。在每輪 PBD edge traversal 完成後，以 `silk_jobs_parallel_for(..., 64u, ...)` 執行 collision projection；同步 barrier 完成後才進入下一輪 edge traversal。
+- 保留 serial Verlet integration、三輪 in-place PBD edge order、collision 函式／padding／hull sample、calm settle、contact transaction、render flush、normal／seam／edge-shadow reduction 與 D3D11 immediate-context thread。沒有移植 foundation branch 的 compute-owned solver，也沒有修改 HLSL。
+- Debug 新增 `skirt.fixed.collision_projection` CPU scope。Release 的 debug macro 為 no-op；下一次 Debug log 可分離每輪 collision range 時間。該時間仍是 CPU scope，不能當成 GPU 時間。
+- `tests/math_test.c` 新增 serial caller-thread fallback 與兩-worker pool 的 exact-state comparison：相同 fixed-step input 後逐 node 比較 current／previous position，並比較 awake／dirty／gust cycle／wind state；測試結尾重設兩份 simulation 並恢復 worker pool。
+
+### 遞迴影響檢查
+- `silk_skirt_simulation_collide_node` 只讀寫目前 node，且碰撞 hull 在該 phase 期間不由其他 producer 修改；range 不重疊，因此 position writes 不構成跨 worker 資料競爭。下一輪 PBD 由 synchronous `silk_jobs_parallel_for` return barrier 保證先後順序。
+- 沒有新 heap／COM／D3D resource owner、沒有額外 cleanup path；range callback 不遞迴 dispatch／wait／shutdown。Pool 不存在或 queue 無法提交時，既有 job system 保留 caller-thread fallback。
+- PBD edge constraints 會原地更新共享 endpoint，因此不平行化、不改 traversal direction 或三輪次序。Shared-vertex normals、seam closure、bounds reduction、edge-shadow bins 也維持既有順序；不因「看似每個 vertex」就視作無相依工作。
+- 已更新 `IMPLEMENT_DETAIL.md` §14.31、`IMPLEMENT_PLAN.md` §27、`SILK_REF.md` §14.31，記錄 dependency proof、profiling 與驗收閘門。
+
+### 驗證狀態與待辦
+- Source／test／docs 已提交至目前 branch；比較起始 HEAD，branch 現在包含兩個 source/test commits 及文件更新。新增 source regression 尚未執行。
+- 本執行環境無法啟動目標 MSYS2 UCRT64／Windows toolchain，亦無 D3D11.1 runtime／目標 GPU；本輪沒有執行 `scripts/build.sh debug`、`scripts/build.sh release`、`make test`、shader checker、PE audit 或實機比較。未宣稱 build／test／performance PASS。
+- 下一次需在目標機重跑上述 build／test；再以相同 StockingPose trajectory 比較 Debug collision scope、Release frame pacing、`skirt.render_flush`、`skirt.render_upload` 與實際掉幀／畫面。若精確 state comparison 失敗，先停用此 range 路徑並追查資料競爭／未察覺的 shared dependency，不可繼續侵略性優化。
+- 下一個功能切片仍是 source-faithful `body.rotation.z`、`body.position.x`、`updateMatrixWorld(true)` 的完整 body transform；必須一次涵蓋 renderer、skin／hosiery、picker、world-space drag anchor／plane、body quaternion、yarn-shadow light matrix 與 dirty generation，不能只轉 mesh。完整 skirt wool material、其餘 acceptance 與 Stage 3A／3B／4 仍未完成。
