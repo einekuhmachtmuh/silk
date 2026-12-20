@@ -1540,7 +1540,7 @@ The previous validation set is marked PASS on the user's explicit confirmation i
 
 ## 14.24 2026-12-20 display-frame reflex／bilateral leg-pose integration
 
-本輪依 §4.9／silk.html §43325–43530 新增 src/body_pose.h／src/body_pose.c。Owner 由 SilkApp 持有，初始化於 scene geometry build／validation 後、renderer/window 建立前；shutdown 時先 join jobs，再 destroy pose owner，最後 destroy scene。Controller 保留 onset、excitation、lastLoad、active side、following、balance 與 critically-damped value／velocity；loaded 條件為 held 且 tension>0.065，onset threshold 0.055 s。tear pulse／damage relief 不移植。Balance state 已計算保存，但尚未由 body transform 使用。
+本輪依 §4.9／silk.html §43325–43530 新增 src/body_pose.h／src/body_pose.c。Owner 由 SilkApp 持有，初始化於 scene geometry build／validation 後、renderer/window 建立前；shutdown 時先 join jobs，再 destroy pose owner，最後 destroy scene。Controller 保留 onset、excitation、lastLoad、active side、following、balance 與 critically-damped value／velocity；loaded 條件為 held 且 tension>0.065，onset threshold 0.055 s。tear pulse／damage relief 不移植。Balance state 已於後續 §14.33 由 `silk_main_update_body_transform` 消費；本節記錄的是 pose controller 初次接入時的狀態。
 
 Pose application 在 display frame、fixed accumulator 前執行。每個 geometry row 先取 silk_geometry_sample_leg_pose_travel 的 full-load offset，再乘該側 current pose amount；同一 amount 亦套用至 collider row centers。Candidate skin／hosiery arrays 先重建 normals／bounds、rest wale 與 cross-chart rise normals，再驗證兩側 collider rows，完成後才發布。若無 active patch，current hosiery positions 直接回到 posed rest；若有 ordinary／rise patch，保留 current-minus-old-rest displacement。Commit 時亦將 active patch node 的 rest_normal、previous_position rebase 到新 posed surface，displacement／velocity 與原始 drag anchor 不清除。這對應 HTML setLegPose 的 live-patch branch，並避免 native solver 在下一 fixed step 將 pose movement 當成 velocity。
 
@@ -1548,7 +1548,7 @@ src/stocking.c strain anchor load 已從 current_anchor - drag.anchor_rest_posit
 
 Renderer leg skin slots 2／3 改用 DYNAMIC／CPU_WRITE vertex buffers，silk_renderer_update_leg_skin_meshes 在 CPU geometry transaction 後更新。Stocking slots 6／7、skirt slots 8／9 仍依原本 post-solver／post-flush 時點更新。新 test source 涵蓋 full-load sampler sign／range、pose amount scaling、bilateral skin／hosiery movement、collider center、active patch frame rebase、release restore 與 unchanged no-op。
 
-本輪未修改 HLSL、camera／picker contract、fixed-step solver ordering、skirt constraints、white clear color 或 material scope。Pull-swing、body transform／world matrix、GPU edge-shadow consumer、正式 skin／hosiery／skirt material 與透明 draw ordering 仍未完成。新增 source/regression 未在目標 MSYS2 UCRT64 執行；未宣稱 compile／math test／D3D11.1 PASS。
+本節是 2026-12-20 display-frame pose integration 的歷史切片；其當時未完成項目已由後續 source slices 推進：pull-swing 於 §26 接線，body-group transform／world matrix 與 transform-aware picker／renderer／yarn-shadow light mapping 於 §14.33 接線；skin maps／skin shader／PCF receiver 與 hosiery transparent ordering 於 §§14.28–14.31 接線。這些均為 source integration，目標 UCRT64／D3D11.1 build、math tests、debug-layer 與視覺驗收仍待執行。Skirt wool／pile material 仍未移植。
 
 ## 14.28 2026-12-20 independent skin maps／WIC loader／yarn-shadow receiver
 
