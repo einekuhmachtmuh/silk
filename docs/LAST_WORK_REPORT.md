@@ -4,14 +4,14 @@
 
 - Repository／branch：`einekuhmachtmuh/silk`／`native-d3d11-dev`。
 - 修正使用者回報的六個 D3D11 GPU profiler compiler diagnostics；source commit：`3284cde0b156bb571c3e3c5eff51914bb77fc02c`。
-- 已更新 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md)、`docs/WORK_STATUS.md)。本報告依工作規範完全覆寫，不延續上版的結論。
+- 已更新 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、`docs/WORK_STATUS.md`。本報告依工作規範完全覆寫，不延續上版的結論。
 - 本輪只修正 COM interface pointer type 並同步文件；沒有更改 GPU profiler 演算法、量測範圍、renderer draw、HLSL 或場景功能。
 
 ## 2. 編譯錯誤根因
 
 使用者提供的錯誤分別發生於：
-- `silk_renderer_gpu_profiler_begin_frame`：1 個 `ID3D11DeviceContext1_Begin)。
-- `silk_renderer_gpu_profiler_mark_shadow_begin`、`mark_shadow_end)、`mark_scene_begin)、`mark_scene_end) 與 `silk_renderer_gpu_profiler_end_frame`：5 個 `ID3D11DeviceContext1_End)。
+- `silk_renderer_gpu_profiler_begin_frame`：1 個 `ID3D11DeviceContext1_Begin`。
+- `silk_renderer_gpu_profiler_mark_shadow_begin`、`mark_shadow_end`、`mark_scene_begin`、`mark_scene_end` 與 `silk_renderer_gpu_profiler_end_frame`：5 個 `ID3D11DeviceContext1_End`。
 
 根因是 C wrapper 的函式參數要求 `ID3D11Asynchronous *`，但呼叫處直接傳入 `ID3D11Query *`。Microsoft Learn 的 `ID3D11Query` 介面文件明確列出其繼承自 `ID3D11Asynchronous`；`ID3D11DeviceContext::Begin` 與 `End` 的 `pAsync` 參數型別則明確是 `ID3D11Asynchronous *`。此處是 derived-to-base COM interface pointer conversion，C 原始碼呼叫點需明確指定型別。
 
@@ -42,10 +42,10 @@
 
 ## 5. 文件更新
 
-- `docs/IMPLEMENT_PLAN.md)：修正 runtime flow 中「GPU query ring 尚未實作」的過期狀態，並記錄本次 source fix；仍標示 target validation pending。
-- `docs/IMPLEMENT_DETAIL.md)：補上 query owner 的 `ID3D11Query *` 與 D3D11 Begin／End／GetData 基底參數 `ID3D11Asynchronous *` 的區別，記錄六處修正及驗證限制。
-- `docs/SILK_REF.md)：將 profiler detail cross-reference 從錯誤的 §14.33 改為 `IMPLEMENT_DETAIL.md` §14.34，並連結本次工作狀態。
-- `docs/WORK_STATUS.md)：追加 §32，記錄根因、修改範圍、影響檢查與下一驗收閘門。
+- `docs/IMPLEMENT_PLAN.md`：修正 runtime flow 中「GPU query ring 尚未實作」的過期狀態，並記錄本次 source fix；仍標示 target validation pending。
+- `docs/IMPLEMENT_DETAIL.md`：補上 query owner 的 `ID3D11Query *` 與 D3D11 Begin／End／GetData 基底參數 `ID3D11Asynchronous *` 的區別，記錄六處修正及驗證限制。
+- `docs/SILK_REF.md`：將 profiler detail cross-reference 從錯誤的 §14.33 改為 `IMPLEMENT_DETAIL.md` §14.34，並連結本次工作狀態。
+- `docs/WORK_STATUS.md`：追加 §32，記錄根因、修改範圍、影響檢查與下一驗收閘門。
 - `tests/compile.log` 與 `tests/debug.log` 未修改，避免把舊版人工結果偽裝成本輪測試。
 
 ## 6. 驗證狀態與限制
@@ -58,9 +58,9 @@
 
 ### 尚未完成
 此執行環境無法 clone repository（`github.com` DNS 無法解析），且沒有目標 MSYS2 UCRT64／MinGW-w64 Windows toolchain、Windows SDK／D3D11 headers/runtime。因此本輪沒有執行：
-- `scripts/build.sh debug)
-- `scripts/build.sh release)
-- `make test)
+- `scripts/build.sh debug`
+- `scripts/build.sh release`
+- `make test`
 - SM5.0 shader checker、package／PE import audit
 - D3D11.1 hardware query initialization／GetData／GPU timing／shutdown test
 
@@ -76,7 +76,7 @@
 
 ## 7. 下一步
 
-在目標 UCRT64 機先執行 Debug／Release build 與 `make test)，再檢查 SM5.0 shader compilation、package／PE imports。若編譯成功，Debug 實機確認 profiler initialization、`renderer.scene_draw_gpu`、dirty `renderer.yarn_shadow_gpu`、dropped／error counters 及正常 shutdown；更新人工 logs 後才分析 GPU pass cost。沒有新的 GPU 數據前，不改寫 shader。
+在目標 UCRT64 機先執行 Debug／Release build 與 `make test`，再檢查 SM5.0 shader compilation、package／PE imports。若編譯成功，Debug 實機確認 profiler initialization、`renderer.scene_draw_gpu`、dirty `renderer.yarn_shadow_gpu`、dropped／error counters 及正常 shutdown；更新人工 logs 後才分析 GPU pass cost。沒有新的 GPU 數據前，不改寫 shader。
   
 ## 8. Microsoft API references
 
