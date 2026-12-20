@@ -1760,88 +1760,16 @@ cleanup:
 	return success;
 }
 
-static int silk_renderer_build_edge_shadow_pixels(
-	const SilkGeometryMesh *skirt,
-	uint8_t pixels[SILK_SKIRT_EDGE_SHADOW_PIXEL_COUNT])
-{
-	float edge_height[SILK_SKIRT_EDGE_SHADOW_BIN_COUNT];
-	float edge_radius[SILK_SKIRT_EDGE_SHADOW_BIN_COUNT];
-	const float bins = (float)SILK_SKIRT_EDGE_SHADOW_BIN_COUNT;
-	const float tau = 6.2831853071795864769f;
-	size_t bin;
-	size_t segment;
-
-	if (skirt == NULL || skirt->positions == NULL || pixels == NULL ||
-		skirt->vertex_count < (size_t)SILK_SKIRT_RENDER_COLUMNS + 1u)
-	{
-		silk_debug_report_failure("Build hosiery hem-light edge map from an incomplete skirt", E_INVALIDARG, ERROR_SUCCESS);
-		return 0;
-	}
-	for (bin = 0u; bin < (size_t)SILK_SKIRT_EDGE_SHADOW_BIN_COUNT; ++bin)
-	{
-		edge_height[bin] = FLT_MAX;
-		edge_radius[bin] = 0.0f;
-	}
-	for (segment = 0u; segment < (size_t)SILK_SKIRT_RENDER_COLUMNS; ++segment)
-	{
-		const SilkVec3 first = skirt->positions[segment];
-		const SilkVec3 second = skirt->positions[segment + 1u];
-		const float angle_a = atan2f(first.x, first.z + 0.048f) * bins / tau;
-		float angle_b = atan2f(second.x, second.z + 0.048f) * bins / tau;
-		const float delta_y = second.y - first.y;
-		int column;
-
-		if (!isfinite((double)first.x) || !isfinite((double)first.y) || !isfinite((double)first.z) ||
-			!isfinite((double)second.x) || !isfinite((double)second.y) || !isfinite((double)second.z))
-		{
-			silk_debug_report_failure("Hosiery hem-light edge map finite validation", E_FAIL, ERROR_SUCCESS);
-			return 0;
-		}
-		if (angle_b - angle_a > bins * 0.5f)
-			angle_b -= bins;
-		if (angle_b - angle_a < -bins * 0.5f)
-			angle_b += bins;
-		for (column = (int)ceilf(fminf(angle_a, angle_b) - 0.5f);
-			column <= (int)floorf(fmaxf(angle_a, angle_b) - 0.5f);
-			++column)
-		{
-			const float delta = angle_b - angle_a;
-			const float t = ((float)column + 0.5f - angle_a) /
-				(fabsf(delta) < 1.0e-12f ? 1.0f : delta);
-			int wrapped = column % (int)SILK_SKIRT_EDGE_SHADOW_BIN_COUNT;
-			const float height = first.y + delta_y * t;
-			if (wrapped < 0)
-				wrapped += (int)SILK_SKIRT_EDGE_SHADOW_BIN_COUNT;
-			if (height < edge_height[(size_t)wrapped])
-			{
-				const float x = first.x + (second.x - first.x) * t;
-				const float z = first.z + (second.z - first.z) * t + 0.048f;
-				edge_height[(size_t)wrapped] = height;
-				edge_radius[(size_t)wrapped] = hypotf(x, z);
-			}
-		}
-	}
-	for (bin = 0u; bin < (size_t)SILK_SKIRT_EDGE_SHADOW_BIN_COUNT; ++bin)
-	{
-		const float red = fminf(1.0f, fmaxf(0.0f, (edge_height[bin] - 2.1f) / 1.9f));
-		const float green = fminf(1.0f, fmaxf(0.0f, edge_radius[bin] / 1.95f));
-		pixels[4u * bin] = (uint8_t)(255.0f * red);
-		pixels[4u * bin + 1u] = (uint8_t)(255.0f * green);
-		pixels[4u * bin + 2u] = 0u;
-		pixels[4u * bin + 3u] = 255u;
-	}
-	return 1;
-}
-
 static int silk_renderer_update_edge_shadow(
 	SilkRenderer *renderer,
-	const SilkGeometryMesh *skirt)
+	const uint8_t *pixels)
 {
-	uint8_t pixels[SILK_SKIRT_EDGE_SHADOW_PIXEL_COUNT];
 	if (renderer == NULL || renderer->context == NULL ||
-		renderer->edge_shadow_texture == NULL ||
-		!silk_renderer_build_edge_shadow_pixels(skirt, pixels))
+		renderer->edge_shadow_texture == NULL || pixels == NULL)
+	{
+		silk_debug_report_failure("Update hosiery hem-light edge texture from skirt-owned profile", E_INVALIDARG, ERROR_SUCCESS);
 		return 0;
+	}
 	ID3D11DeviceContext1_UpdateSubresource(
 		renderer->context,
 		(ID3D11Resource *)renderer->edge_shadow_texture,
@@ -1855,17 +1783,19 @@ static int silk_renderer_update_edge_shadow(
 
 static int silk_renderer_create_edge_shadow_resources(
 	SilkRenderer *renderer,
-	const SilkGeometryMesh *skirt)
+	const uint8_t *pixels)
 {
 	D3D11_TEXTURE2D_DESC texture_description;
 	D3D11_SUBRESOURCE_DATA initial_data;
 	D3D11_SAMPLER_DESC sampler_description;
-	uint8_t pixels[SILK_SKIRT_EDGE_SHADOW_PIXEL_COUNT];
 	HRESULT hresult;
 
 	if (renderer == NULL || renderer->device == NULL || renderer->context == NULL ||
-		!silk_renderer_build_edge_shadow_pixels(skirt, pixels))
+		pixels == NULL)
+	{
+		silk_debug_report_failure("Create hosiery hem-light edge texture from skirt-owned profile", E_INVALIDARG, ERROR_SUCCESS);
 		return 0;
+	}
 
 	ZeroMemory(&texture_description, sizeof(texture_description));
 	texture_description.Width = SILK_SKIRT_EDGE_SHADOW_BIN_COUNT;
@@ -3046,7 +2976,7 @@ int silk_renderer_initialize(
 	renderer->yarn_shadow_version = 0u;
 	if (!silk_renderer_create_yarn_shadow_resources(renderer))
 		goto failure;
-	if (!silk_renderer_create_edge_shadow_resources(renderer, &scene->skirt_simulation.render_mesh))
+	if (!silk_renderer_create_edge_shadow_resources(renderer, scene->skirt_simulation.edge_shadow_rgba))
 		goto failure;
 
 	renderer->resize_pending = 0;
@@ -3337,7 +3267,7 @@ int silk_renderer_update_skirt_meshes(
 			&renderer->debug_meshes[SILK_RENDERER_DEBUG_SKIRT_HEM_INDEX],
 			&scene->skirt_simulation.hem_facing_mesh))
 		return 0;
-	return silk_renderer_update_edge_shadow(renderer, &scene->skirt_simulation.render_mesh);
+	return silk_renderer_update_edge_shadow(renderer, scene->skirt_simulation.edge_shadow_rgba);
 }
 
 static int silk_renderer_draw_skin_mesh(
