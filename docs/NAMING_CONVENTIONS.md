@@ -154,6 +154,15 @@ typedef enum SilkPickSurface
 
 數學推導及短迴圈可保留標準符號（`i`、`j`、`k`、`u`、`v`、`x`、`y`、`z`）。除此之外，避免 `a`、`b`、`p`、`q`、`tmp`、`data` 等在較長作用域內無法辨識用途的名稱。常見領域縮寫僅在上下文明確時保留，例如 `uv`、`gpu`、`cpu`、`srv`、`uav`。
 
+
+#### Windows SDK 與其他平台相容性識別字
+
+專案自行定義的識別字不得使用可能由作業系統 SDK、編譯器或其相依標頭宣告為 macro／相容性名稱的裸 token。尤其不得把 `near`、`far` 用作 C 的變數、參數、結構成員、函式、enum 成員或巨集名稱。
+
+Windows 歷史相容性標頭可能將 `near`／`far` 定義為空 macro；當 `<windows.h>` 或間接包含的 Windows header 出現在同一 translation unit 時，preprocessor 會先替換識別字，可能把合法宣告變成語法錯誤。這不是要求把所有自然語言註解中的 near／far 改寫，也不是 C 語言本身把這兩個詞列為現代標準保留字；限制對象是專案自行定義的識別字。
+
+請使用帶有明確領域語意的名稱，例如 `near_plane_distance`、`far_plane_distance`、`column_reference_angle` 或 `camera_far_clip_distance`。不得以在個別檔案中 `#undef near`／`#undef far` 或依賴 include 順序作為修補方式。平台 API 強制要求的外部識別字維持原樣。
+
 ### 2.4 檔案範圍狀態
 
 - 全域變數應避免新增；優先把狀態放進其擁有者結構（例如 `SilkRenderer`、`SilkSceneData`、`SilkApp`）。
