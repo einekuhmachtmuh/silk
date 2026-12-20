@@ -8031,6 +8031,265 @@ static int silk_test_body_pose(SilkSceneGeometry *scene)
 	return 1;
 }
 
+
+typedef struct SilkTestBodyReflexReference
+{
+	double value;
+	double velocity;
+	double onset;
+	double excitation;
+	double last_load;
+	double following;
+	double balance;
+	int side;
+} SilkTestBodyReflexReference;
+
+static double silk_test_body_pose_reflex_smoothstep(
+	double lower,
+	double upper,
+	double value)
+{
+	double t;
+
+	if (value <= lower)
+		return 0.0;
+	if (value >= upper)
+		return 1.0;
+
+	t = (value - lower) / (upper - lower);
+	return t * t * (3.0 - 2.0 * t);
+}
+
+/*
+ * Independent test oracle transcribed from silk.html tickReflex(dt), with
+ * the project-required tear-pulse branch omitted. Keep this separate from
+ * src/body_pose.c so the regression can detect recurrence drift.
+ */
+static void silk_test_body_pose_reflex_reference_step(
+	SilkTestBodyReflexReference *reference,
+	double delta_seconds,
+	int held,
+	float tension,
+	int active_side)
+{
+	const int loaded = held && tension > 0.065f;
+	const double elapsed_before = reference->onset;
+	const double load_rate = loaded && delta_seconds > 0.0 ?
+		fmax(0.0, ((double)tension - reference->last_load) / delta_seconds) :
+		0.0;
+	double load;
+	double target;
+	double omega;
+	double error;
+	double b;
+	double exponential;
+
+	reference->onset = loaded ?
+		reference->onset + delta_seconds :
+		0.0;
+	reference->excitation = fmax(
+		reference->excitation * exp(-delta_seconds / 0.68),
+		silk_test_body_pose_reflex_smoothstep(0.25, 1.6, load_rate));
+	if (reference->onset > 0.055 && elapsed_before <= 0.055)
+		reference->excitation = 1.0;
+	if (loaded)
+		reference->side = active_side;
+	reference->last_load = loaded ? (double)tension : 0.0;
+
+	load = loaded && reference->onset > 0.055 ?
+		silk_test_body_pose_reflex_smoothstep(0.065, 0.66, (double)tension) :
+		0.0;
+	target = load * (0.49 + 0.51 * reference->excitation);
+	omega = target > reference->value ? 18.0 : 8.7;
+	error = reference->value - target;
+	b = reference->velocity + omega * error;
+	exponential = exp(-omega * delta_seconds);
+	reference->value = target +
+		(error + b * delta_seconds) * exponential;
+	reference->velocity =
+		(reference->velocity - omega * b * delta_seconds) * exponential;
+
+	if (reference->value < 0.0)
+		reference->value = 0.0;
+	else if (reference->value > 1.0)
+		reference->value = 1.0;
+
+	if (target == 0.0 && reference->value < 0.0003 &&
+		fabs(reference->velocity) < 0.005)
+	{
+		reference->value = 0.0;
+		reference->velocity = 0.0;
+	}
+
+	reference->following +=
+		(reference->value * 0.88 - reference->following) *
+		(1.0 - exp(-delta_seconds * 8.2));
+	reference->balance +=
+		((double)reference->side * reference->following -
+			reference->balance) *
+		(1.0 - exp(-delta_seconds * 6.5));
+
+	if (reference->value == 0.0 && reference->following < 0.0006)
+	{
+		reference->following = 0.0;
+		reference->balance = 0.0;
+	}
+}
+
+static int silk_test_body_pose_reflex_step(
+	SilkBodyPose *pose,
+	SilkTestBodyReflexReference *reference,
+	double delta_seconds,
+	int held,
+	float tension,
+	int active_side)
+{
+	double actual_balance;
+
+	silk_test_body_pose_reflex_reference_step(
+		reference, delta_seconds, held, tension, active_side);
+	SILK_TEST_CHECK(silk_body_pose_advance_reflex(
+		pose, delta_seconds, held, tension, active_side));
+	SILK_TEST_CHECK(silk_body_pose_get_reflex_balance(pose, &actual_balance));
+	SILK_TEST_CHECK(isfinite(actual_balance));
+	SILK_TEST_CHECK(fabs(actual_balance - reference->balance) <= 2.0e-12);
+	return 1;
+}
+
+static int silk_test_body_pose_reflex_check_geometry(
+	SilkBodyPose *pose,
+	SilkSceneGeometry *scene,
+	const SilkTestBodyReflexReference *reference)
+{
+	const float expected_left = (float)(reference->side < 0 ?
+		reference->value : reference->following);
+	const float expected_right = (float)(reference->side > 0 ?
+		reference->value : reference->following);
+	int geometry_changed = 0;
+
+	SILK_TEST_CHECK(silk_body_pose_apply(
+		pose, scene, NULL, NULL, &geometry_changed));
+	SILK_TEST_CHECK(geometry_changed == 0 || geometry_changed == 1);
+	SILK_TEST_CHECK(silk_test_near(
+		scene->leg_colliders.legs[0].pose_amount,
+		expected_left,
+		2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(
+		scene->leg_colliders.legs[1].pose_amount,
+		expected_right,
+		2.0e-6f));
+	return 1;
+}
+
+static int silk_test_body_pose_reflex_reference(SilkSceneGeometry *scene)
+{
+	static const double delta_samples[] = {
+		1.0 / 60.0,
+		1.0 / 30.0,
+		1.0 / 90.0,
+		0.055
+	};
+	SilkBodyPose pose = {0};
+	SilkTestBodyReflexReference reference = {0};
+	size_t step_index;
+
+	SILK_TEST_CHECK(scene != NULL && scene->initialized == 1);
+	reference.side = 1;
+	SILK_TEST_CHECK(silk_body_pose_initialize(&pose, scene));
+
+	/* The strict load threshold must not activate at exactly 0.065. */
+	for (step_index = 0u; step_index < 4u; ++step_index)
+	{
+		SILK_TEST_CHECK(silk_test_body_pose_reflex_step(
+			&pose, &reference, delta_samples[step_index],
+			1, 0.065f, -1));
+	}
+	SILK_TEST_CHECK(reference.onset == 0.0);
+	SILK_TEST_CHECK(reference.value == 0.0);
+	SILK_TEST_CHECK(silk_test_body_pose_reflex_check_geometry(
+		&pose, scene, &reference));
+
+	/* Cross the onset gate with a rising load and variable display dt. */
+	for (step_index = 0u; step_index < 24u; ++step_index)
+	{
+		const float amount = (float)(step_index + 1u) / 24.0f;
+		const float tension = 0.07f + 0.77f * amount;
+		SILK_TEST_CHECK(silk_test_body_pose_reflex_step(
+			&pose, &reference,
+			delta_samples[step_index % 4u],
+			1, tension, -1));
+	}
+	SILK_TEST_CHECK(reference.onset > 0.055);
+	SILK_TEST_CHECK(reference.value > 0.0);
+	SILK_TEST_CHECK(silk_test_body_pose_reflex_check_geometry(
+		&pose, scene, &reference));
+
+	/* Falling tension and a live side switch exercise load-rate and ownership. */
+	for (step_index = 0u; step_index < 12u; ++step_index)
+	{
+		const float tension = 0.82f - 0.03f * (float)(step_index + 1u);
+		SILK_TEST_CHECK(silk_test_body_pose_reflex_step(
+			&pose, &reference,
+			delta_samples[(step_index + 1u) % 4u],
+			1, tension, 1));
+	}
+	SILK_TEST_CHECK(reference.side == 1);
+	SILK_TEST_CHECK(silk_test_body_pose_reflex_check_geometry(
+		&pose, scene, &reference));
+
+	/* A stale nonzero tension after release must not keep the reflex loaded. */
+	for (step_index = 0u; step_index < 80u; ++step_index)
+	{
+		SILK_TEST_CHECK(silk_test_body_pose_reflex_step(
+			&pose, &reference,
+			delta_samples[step_index % 4u],
+			0, 0.9f, -1));
+	}
+	SILK_TEST_CHECK(reference.onset == 0.0);
+	SILK_TEST_CHECK(silk_test_body_pose_reflex_check_geometry(
+		&pose, scene, &reference));
+
+	/* Re-grab on the opposite side, then switch sides while still held. */
+	for (step_index = 0u; step_index < 20u; ++step_index)
+	{
+		const float tension = 0.075f +
+			0.675f * (float)(step_index + 1u) / 20.0f;
+		SILK_TEST_CHECK(silk_test_body_pose_reflex_step(
+			&pose, &reference,
+			delta_samples[step_index % 4u],
+			1, tension, 1));
+	}
+	SILK_TEST_CHECK(silk_test_body_pose_reflex_check_geometry(
+		&pose, scene, &reference));
+
+	for (step_index = 0u; step_index < 12u; ++step_index)
+	{
+		SILK_TEST_CHECK(silk_test_body_pose_reflex_step(
+			&pose, &reference,
+			delta_samples[(step_index + 2u) % 4u],
+			1, 0.68f, -1));
+	}
+	SILK_TEST_CHECK(reference.side == -1);
+	SILK_TEST_CHECK(silk_test_body_pose_reflex_check_geometry(
+		&pose, scene, &reference));
+
+	/* Verify critically-damped release, following decay and zero settling. */
+	for (step_index = 0u; step_index < 180u; ++step_index)
+	{
+		SILK_TEST_CHECK(silk_test_body_pose_reflex_step(
+			&pose, &reference,
+			delta_samples[step_index % 4u],
+			0, 0.91f, 1));
+	}
+	SILK_TEST_CHECK(reference.value == 0.0);
+	SILK_TEST_CHECK(reference.following == 0.0);
+	SILK_TEST_CHECK(reference.balance == 0.0);
+	SILK_TEST_CHECK(silk_test_body_pose_reflex_check_geometry(
+		&pose, scene, &reference));
+
+	silk_body_pose_destroy(&pose);
+	return 1;
+}
 static int silk_test_scene_geometry_owner(void)
 {
 	SilkSceneGeometry scene = {0};
@@ -8075,6 +8334,7 @@ static int silk_test_scene_geometry_owner(void)
 	SILK_TEST_CHECK(silk_test_stocking_cpu_collision_regressions(&scene));
 	SILK_TEST_CHECK(silk_scene_validate_geometry(&scene));
 	SILK_TEST_CHECK(silk_test_body_pose(&scene));
+	SILK_TEST_CHECK(silk_test_body_pose_reflex_reference(&scene));
 
 	/*
 	 * The waistband's row zero is the skirt's complete waist cut edge.
