@@ -9,9 +9,8 @@ static void silk_win32_end_camera_gesture(HWND window, SilkApp *app, int release
 {
 	if (app == NULL)
 		return;
-	if (app->left_button_state == SILK_LEFT_BUTTON_STATE_CAMERA_ORBIT)
-		app->left_button_state = SILK_LEFT_BUTTON_STATE_NONE;
-	app->camera_gesture = SILK_CAMERA_GESTURE_NONE;
+	silk_pointer_state_end_camera_gesture(
+		&app->left_button_state, &app->camera_gesture);
 	SetCursor(LoadCursorW(NULL, IDC_ARROW));
 	if (release_capture && GetCapture() == window)
 		ReleaseCapture();
@@ -20,23 +19,23 @@ static void silk_win32_end_camera_gesture(HWND window, SilkApp *app, int release
 static int silk_win32_begin_left_button_press(
 	HWND window,
 	SilkApp *app,
-	SilkLeftButtonState state,
 	int pointer_x,
 	int pointer_y)
 {
 	if (window == NULL || app == NULL ||
-		state == SILK_LEFT_BUTTON_STATE_NONE ||
-		app->left_button_state != SILK_LEFT_BUTTON_STATE_NONE)
+		!silk_pointer_state_begin_left(
+			&app->left_button_state, &app->camera_gesture, 0))
+	{
 		return 0;
-
-	app->left_button_state = state;
+	}
 	app->pointer_x = pointer_x;
 	app->pointer_y = pointer_y;
 	SetCapture(window);
 	SetFocus(window);
 	if (GetCapture() != window)
 	{
-		app->left_button_state = SILK_LEFT_BUTTON_STATE_NONE;
+		silk_pointer_state_cancel(
+			&app->left_button_state, &app->camera_gesture);
 		silk_debug_report_failure(
 			"SetCapture(left-button gesture)", E_FAIL, ERROR_SUCCESS);
 		return 0;
@@ -56,7 +55,8 @@ static void silk_win32_end_stocking_interaction(
 		return;
 
 	if (app->left_button_state == SILK_LEFT_BUTTON_STATE_STOCKING_DRAG)
-		app->left_button_state = SILK_LEFT_BUTTON_STATE_NONE;
+		silk_pointer_state_end_left(
+			&app->left_button_state, &app->camera_gesture);
 	drag = &app->stocking_interaction.drag;
 	if (preserve_for_settling && drag->initialized == 1)
 	{
@@ -117,7 +117,8 @@ static void silk_win32_end_left_button_press(
 			break;
 
 		case SILK_LEFT_BUTTON_STATE_CONSUMED:
-			app->left_button_state = SILK_LEFT_BUTTON_STATE_NONE;
+			silk_pointer_state_end_left(
+				&app->left_button_state, &app->camera_gesture);
 			SetCursor(LoadCursorW(NULL, IDC_ARROW));
 			break;
 
@@ -164,8 +165,8 @@ void silk_win32_cancel_pointer_interaction(HWND window, SilkApp *app)
 		silk_win32_end_stocking_interaction(window, app, 0, 1);
 
 	/* Cancellation always leaves no left owner or camera movement active. */
-	app->left_button_state = SILK_LEFT_BUTTON_STATE_NONE;
-	app->camera_gesture = SILK_CAMERA_GESTURE_NONE;
+	silk_pointer_state_cancel(
+		&app->left_button_state, &app->camera_gesture);
 
 	if (window != NULL && GetCapture() == window)
 		ReleaseCapture();
@@ -204,6 +205,7 @@ static int silk_win32_client_size(HWND window, int *width, int *height)
 static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
 	SilkApp *app = (SilkApp *)GetWindowLongPtrW(window, GWLP_USERDATA);
+	SilkPointerMoveAction pointer_move_action = SILK_POINTER_MOVE_NONE;
 
 	if (message == WM_NCCREATE)
 	{
@@ -230,10 +232,13 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 
 		case WM_LBUTTONDOWN:
 			if (app == NULL ||
-				app->left_button_state != SILK_LEFT_BUTTON_STATE_NONE ||
-				app->camera_gesture != SILK_CAMERA_GESTURE_NONE ||
-				silk_win32_stocking_interaction_blocks_camera(app))
+				!silk_pointer_state_can_begin(
+					&app->left_button_state,
+					&app->camera_gesture,
+					silk_win32_stocking_interaction_blocks_camera(app)))
+			{
 				return 0;
+			}
 
 			/*
 			 * Acquire a single left-button owner before classifying the hit.
@@ -251,8 +256,7 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 				int client_height;
 
 				if (!silk_win32_begin_left_button_press(
-						window, app, SILK_LEFT_BUTTON_STATE_CONSUMED,
-						pointer_x, pointer_y))
+						window, app, pointer_x, pointer_y))
 					return 0;
 
 				if (!app->renderer.initialized ||
@@ -298,8 +302,12 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 				if (pick_region == SILK_RENDERER_PICK_REGION_BACKGROUND ||
 					pick_region == SILK_RENDERER_PICK_REGION_OTHER)
 				{
-					app->left_button_state = SILK_LEFT_BUTTON_STATE_CAMERA_ORBIT;
-					app->camera_gesture = SILK_CAMERA_GESTURE_ROTATE;
+					if (!silk_pointer_state_begin_orbit(
+							&app->left_button_state, &app->camera_gesture))
+					{
+						SILK_DEBUG_LOG("camera orbit owner transition rejected; left press remains consumed.\n");
+						return 0;
+					}
 					SetCursor(LoadCursorW(NULL, IDC_SIZEALL));
 					SILK_DEBUG_LOG(
 						"left pointer classified outside hosiery/skirt region=%u surface=%u; camera orbit owner locked until button-up.\n",
@@ -422,7 +430,13 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 						return 0;
 					}
 
-					app->left_button_state = SILK_LEFT_BUTTON_STATE_STOCKING_DRAG;
+					if (!silk_pointer_state_begin_stocking_drag(
+							&app->left_button_state, &app->camera_gesture))
+					{
+						SILK_DEBUG_LOG("stocking drag owner transition rejected; left press remains consumed.\n");
+						silk_win32_end_stocking_interaction(window, app, 0, 0);
+						return 0;
+					}
 					SetCursor(LoadCursorW(NULL, IDC_HAND));
 					if (app->stocking_interaction.kind ==
 						SILK_STOCKING_INTERACTION_LEG_PATCH)
@@ -450,12 +464,13 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 
 		case WM_RBUTTONDOWN:
 			if (app == NULL ||
-				app->left_button_state != SILK_LEFT_BUTTON_STATE_NONE ||
-				app->camera_gesture != SILK_CAMERA_GESTURE_NONE ||
-				silk_win32_stocking_interaction_blocks_camera(app))
+				!silk_pointer_state_begin_pan(
+					&app->left_button_state,
+					&app->camera_gesture,
+					silk_win32_stocking_interaction_blocks_camera(app)))
+			{
 				return 0;
-
-			app->camera_gesture = SILK_CAMERA_GESTURE_PAN;
+			}
 			app->pointer_x = GET_X_LPARAM(lparam);
 			app->pointer_y = GET_Y_LPARAM(lparam);
 			SetCapture(window);
@@ -470,12 +485,16 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 			return 0;
 
 		case WM_MOUSEMOVE:
-			if (app != NULL &&
-				app->left_button_state == SILK_LEFT_BUTTON_STATE_CONSUMED)
+			if (app != NULL)
+			{
+				pointer_move_action = silk_pointer_state_move_action(
+					&app->left_button_state,
+					&app->camera_gesture,
+					silk_win32_stocking_drag_is_held(app));
+			}
+			if (pointer_move_action == SILK_POINTER_MOVE_CONSUMED)
 				return 0;
-			if (app != NULL &&
-				app->left_button_state == SILK_LEFT_BUTTON_STATE_STOCKING_DRAG &&
-				silk_win32_stocking_drag_is_held(app))
+			if (pointer_move_action == SILK_POINTER_MOVE_STOCKING_DRAG)
 			{
 				int client_width;
 				int client_height;
@@ -501,7 +520,8 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 				}
 				return 0;
 			}
-			if (app != NULL && app->camera_gesture != SILK_CAMERA_GESTURE_NONE)
+			if (app != NULL &&
+				pointer_move_action == SILK_POINTER_MOVE_CAMERA_GESTURE)
 			{
 				int x = GET_X_LPARAM(lparam);
 				int y = GET_Y_LPARAM(lparam);
@@ -539,9 +559,10 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 
 		case WM_MOUSEWHEEL:
 			if (app != NULL &&
-				app->left_button_state == SILK_LEFT_BUTTON_STATE_NONE &&
-				app->camera_gesture == SILK_CAMERA_GESTURE_NONE &&
-				!silk_win32_stocking_interaction_blocks_camera(app))
+				silk_pointer_state_can_begin(
+					&app->left_button_state,
+					&app->camera_gesture,
+					silk_win32_stocking_interaction_blocks_camera(app)))
 			{
 				POINT pointer = {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
 				int client_width;
