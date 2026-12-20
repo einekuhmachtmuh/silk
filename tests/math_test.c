@@ -3910,10 +3910,20 @@ static int silk_test_skirt_collision_hull(void)
 		}
 		{
 			const SilkVec3 before = simulation.render_mesh.positions[237u];
+			uint8_t edge_shadow_before[SILK_SKIRT_EDGE_SHADOW_PIXEL_COUNT];
+
+			memcpy(
+				edge_shadow_before,
+				simulation.edge_shadow_rgba,
+				sizeof(edge_shadow_before));
 			SILK_TEST_CHECK(silk_skirt_flush_render_mesh(&simulation, &hull));
 			SILK_TEST_CHECK(simulation.render_mesh.positions[237u].x == before.x &&
 				simulation.render_mesh.positions[237u].y == before.y &&
 				simulation.render_mesh.positions[237u].z == before.z);
+			SILK_TEST_CHECK(memcmp(
+				simulation.edge_shadow_rgba,
+				edge_shadow_before,
+				sizeof(edge_shadow_before)) == 0);
 			SILK_TEST_CHECK(simulation.dirty == 0);
 		}
 		SILK_TEST_CHECK(silk_skirt_reset(&simulation));
