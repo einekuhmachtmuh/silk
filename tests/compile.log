@@ -35,6 +35,10 @@ build/shader_checker.exe "shaders/skirt.hlsl" skirt_waistband_ps_main ps_5_0 "bu
 [shader_checker] compiled skirt_waistband_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\skirt_waistband_ps.cso; flags=0x00008800; bytes=5864
 build/shader_checker.exe "shaders/skirt.hlsl" skirt_pile_ps_main ps_5_0 "build/shader/skirt_pile_ps.cso"
 [shader_checker] compiled skirt_pile_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\skirt_pile_ps.cso; flags=0x00008800; bytes=2772
+build/shader_checker.exe "shaders/briefs.hlsl" briefs_vs_main vs_5_0 "build/shader/briefs_vs.cso"
+[shader_checker] compiled briefs_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\briefs_vs.cso; flags=0x00008800; bytes=1516
+build/shader_checker.exe "shaders/briefs.hlsl" briefs_ps_main ps_5_0 "build/shader/briefs_ps.cso"
+[shader_checker] compiled briefs_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\briefs_ps.cso; flags=0x00008800; bytes=11288
 ./build/math_test.exe
 skirt/triangle-clearance rows=30..36 samples=35719 hits=35719 misses=0 candidate_triangles=51640759 min_clearance=0.00567703593 row=33 column=235 skirt_triangle=38486 sample=triangle_interior:0 point=(0.3643439,3.868375,-0.5140865) underlay=stocking_right triangle=33025 max_penetration=0 max_hull_underestimate=0 row=18446744073709551615 column=18446744073709551615 skirt_triangle=18446744073709551615 sample=vertex:0 point=(0,0,0) underlay=none triangle=18446744073709551615
 math/profile/geometry/skirt tests passed: 3258546 assertions
@@ -65,7 +69,7 @@ touch build/runtime_dirs
 rm -rf dist
 mkdir -p dist/shader dist/textures dist/tests
 cp build/silk_native.exe dist/silk_native.exe
-cp build/shader/solid_vs.cso build/shader/solid_ps.cso build/shader/hosiery_vs.cso build/shader/hosiery_ps.cso build/shader/hosiery_shadow_vs.cso build/shader/hosiery_shadow_ps.cso build/shader/skin_vs.cso build/shader/skin_ps.cso build/shader/skirt_vs.cso build/shader/skirt_pile_vs.cso build/shader/skirt_ps.cso build/shader/skirt_hem_ps.cso build/shader/skirt_waistband_ps.cso build/shader/skirt_pile_ps.cso dist/shader/
+cp build/shader/solid_vs.cso build/shader/solid_ps.cso build/shader/hosiery_vs.cso build/shader/hosiery_ps.cso build/shader/hosiery_shadow_vs.cso build/shader/hosiery_shadow_ps.cso build/shader/skin_vs.cso build/shader/skin_ps.cso build/shader/skirt_vs.cso build/shader/skirt_pile_vs.cso build/shader/skirt_ps.cso build/shader/skirt_hem_ps.cso build/shader/skirt_waistband_ps.cso build/shader/skirt_pile_ps.cso build/shader/briefs_vs.cso build/shader/briefs_ps.cso dist/shader/
 cp textures/skin_photo.png textures/skin_grain.png textures/skin_dermis.jpg dist/textures/
 PE imports for build-time shader checker:
         DLL Name: D3DCOMPILER_47.dll
@@ -136,6 +140,10 @@ build/shader_checker.exe "shaders/skirt.hlsl" skirt_waistband_ps_main ps_5_0 "bu
 [shader_checker] compiled skirt_waistband_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\skirt_waistband_ps.cso; flags=0x00008800; bytes=5864
 build/shader_checker.exe "shaders/skirt.hlsl" skirt_pile_ps_main ps_5_0 "build/shader/skirt_pile_ps.cso"
 [shader_checker] compiled skirt_pile_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\skirt_pile_ps.cso; flags=0x00008800; bytes=2772
+build/shader_checker.exe "shaders/briefs.hlsl" briefs_vs_main vs_5_0 "build/shader/briefs_vs.cso"
+[shader_checker] compiled briefs_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\briefs_vs.cso; flags=0x00008800; bytes=1516
+build/shader_checker.exe "shaders/briefs.hlsl" briefs_ps_main ps_5_0 "build/shader/briefs_ps.cso"
+[shader_checker] compiled briefs_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\briefs_ps.cso; flags=0x00008800; bytes=11288
 ./build/math_test.exe
 skirt/triangle-clearance rows=30..36 samples=35719 hits=35719 misses=0 candidate_triangles=51640759 min_clearance=0.00567703593 row=33 column=235 skirt_triangle=38486 sample=triangle_interior:0 point=(0.3643439,3.868375,-0.5140865) underlay=stocking_right triangle=33025 max_penetration=0 max_hull_underestimate=0 row=18446744073709551615 column=18446744073709551615 skirt_triangle=18446744073709551615 sample=vertex:0 point=(0,0,0) underlay=none triangle=18446744073709551615
 math/profile/geometry/skirt tests passed: 3258546 assertions
@@ -166,7 +174,7 @@ touch build/runtime_dirs
 rm -rf dist
 mkdir -p dist/shader dist/textures dist/tests
 cp build/silk_native.exe dist/silk_native.exe
-cp build/shader/solid_vs.cso build/shader/solid_ps.cso build/shader/hosiery_vs.cso build/shader/hosiery_ps.cso build/shader/hosiery_shadow_vs.cso build/shader/hosiery_shadow_ps.cso build/shader/skin_vs.cso build/shader/skin_ps.cso build/shader/skirt_vs.cso build/shader/skirt_pile_vs.cso build/shader/skirt_ps.cso build/shader/skirt_hem_ps.cso build/shader/skirt_waistband_ps.cso build/shader/skirt_pile_ps.cso dist/shader/
+cp build/shader/solid_vs.cso build/shader/solid_ps.cso build/shader/hosiery_vs.cso build/shader/hosiery_ps.cso build/shader/hosiery_shadow_vs.cso build/shader/hosiery_shadow_ps.cso build/shader/skin_vs.cso build/shader/skin_ps.cso build/shader/skirt_vs.cso build/shader/skirt_pile_vs.cso build/shader/skirt_ps.cso build/shader/skirt_hem_ps.cso build/shader/skirt_waistband_ps.cso build/shader/skirt_pile_ps.cso build/shader/briefs_vs.cso build/shader/briefs_ps.cso dist/shader/
 cp textures/skin_photo.png textures/skin_grain.png textures/skin_dermis.jpg dist/textures/
 PE imports for build-time shader checker:
         DLL Name: D3DCOMPILER_47.dll
