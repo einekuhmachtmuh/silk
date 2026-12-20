@@ -234,7 +234,7 @@ uint8_t *silk_wool_generate_rgba8(void)
 	if (pixels == NULL)
 		return NULL;
 
-	/* The two-channel ground stores yarn tone and pile-height information. */
+	/* R stores yarn tone, G stores a shading slope field, and B stores raised-fibre coverage. */
 	for (y = 0u; y < SILK_WOOL_TEXTURE_SIZE; ++y)
 	{
 		for (x = 0u; x < SILK_WOOL_TEXTURE_SIZE; ++x)
