@@ -237,7 +237,8 @@ SilkTorsoSkinVertexOutput torso_skin_vs_main(SilkTorsoSkinVertexInput input)
 	SilkTorsoSkinVertexOutput output;
 	output.position = mul(float4(input.position, 1.0f), mvp);
 	output.local_position = input.position;
-	output.normal = input.normal;
+	/* silk.html vNormal is mat3(modelMatrix) * normal: build the tangent frame in world space. */
+	output.normal = normalize(mul(float4(input.normal, 0.0f), body_rotation).xyz);
 	output.uv = input.uv;
 	output.belt_distance = input.height_above_band;
 	return output;
@@ -322,7 +323,7 @@ float4 pelvic_skin_ps_main(SilkTorsoSkinVertexOutput input) : SV_TARGET
 	SilkSkinLayer lit_skin = skin;
 	float3 color;
 
-	lit_skin.normal = normalize(mul(float4(skin.normal, 0.0f), body_rotation).xyz);
+	lit_skin.normal = skin.normal;
 	color = silk_skin_light_torso(
 		silk_skin_illuminate(lit_skin, 0.0f, 1.0f, input.local_position, view, edge_light),
 		lit_skin.normal,
@@ -335,7 +336,7 @@ float4 pelvic_skin_ps_main(SilkTorsoSkinVertexOutput input) : SV_TARGET
 		SilkSkinLayer lit_waist = waist;
 		float3 waist_color;
 
-		lit_waist.normal = normalize(mul(float4(waist.normal, 0.0f), body_rotation).xyz);
+		lit_waist.normal = waist.normal;
 		waist_color = silk_skin_light_torso(
 			silk_skin_illuminate(
 				lit_waist, 0.0f, 1.0f, input.local_position, view, edge_light),
@@ -374,7 +375,7 @@ float4 abdomen_skin_ps_main(SilkTorsoSkinVertexOutput input) : SV_TARGET
 
 	skin.color -= float3(0.034f, 0.056f, 0.049f) * hollow;
 	lit_skin = skin;
-	lit_skin.normal = normalize(mul(float4(skin.normal, 0.0f), body_rotation).xyz);
+	lit_skin.normal = skin.normal;
 	color = silk_skin_illuminate(
 		lit_skin, 0.0f, 1.0f - 0.26f * hollow - 0.18f * inner_fold,
 		input.local_position, view, edge_light);
