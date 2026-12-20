@@ -448,3 +448,26 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - Current branch source HEAD at the start of documentation update was 37646a582025afe4bf7d3af729d33948c9f1fbc2. Body-transform C/HLSL/tests commits are newer than the supplied logs; this session did not run target MSYS2 UCRT64 compiler, scripts/build.sh debug/release, make test, shader_checker, PE audit or Windows D3D11.1 runtime. Therefore current transform source is **implemented at source level but not build/test/runtime verified**.
 - Next gate: on target UCRT64, run scripts/build.sh debug, scripts/build.sh release and make test; confirm new 144／224-byte C/HLSL buffer ABIs and all transform regressions; then run FL 11_1 drag/pick／camera／lighting／yarn-shadow scenario and collect updated Debug+Release logs. A visual capture is needed to judge transformed silhouette/lighting, not for pure compile/math assertions.
 - Stage 3A／3B／4 are not complete; no screenshot or performance improvement claim is made for this new body transform slice.
+
+
+## 30. 2026-12-20 renderer math declaration repair and HLSL optimization decision
+
+### 編譯錯誤修正（source-level；target build pending）
+- 使用者回報的四個 implicit-declaration errors 均來自 `src/renderer.c` 呼叫 math API，卻未直接 include 宣告該 API 的 `src/silk_math.h`。四個 prototypes 已存在於該 header，實作位於 `src/math.c`；並非缺少函式或 shader entrypoint。
+- `src/renderer.c` 現已在 `#include "renderer.h"` 後加入 `#include "silk_math.h"`。未複製宣告、未新增 extern、未改動 math 函式、矩陣／座標公式、constant-buffer ABI、renderer resource ownership 或執行順序。
+- 修正 commit：243886b7ac7f52057e401a3f9b63a6514c8efb7a（source blob af726bbe2ac47e40fbc11df890aa02fdc4b842ee）。靜態 source audit 確認 renderer.c 使用的 silk_math_* 名稱均在 silk_math.h 有宣告。
+- 本執行環境無法啟動目標 MSYS2 UCRT64／Windows SDK／D3D11.1 runtime／FXC；GitHub repository 無法 clone 到可執行建置的本機環境。因此尚未執行 `scripts/build.sh debug`、`scripts/build.sh release`、`make test`、shader checker、PE audit 或實機 runtime。**不能宣稱四個 compiler errors 已由目標 compiler 驗證消失**；須在目標 UCRT64 重建，並以實際新 log 證明。
+- 使用者本輪提供的 compile diagnostics 不構成 compile.log；沒有偽造或更新 tests/compile.log／tests/debug.log。上節記錄的人工 log snapshot 71882b2... 早於 body-transform integration 和本次 include fix，不能當成本次驗證。
+
+### HLSL 優化判斷
+- 本 branch 的 `tests/shader_checker.c` 已用 `D3DCOMPILE_OPTIMIZATION_LEVEL3`（/O3）編譯 shader。Microsoft Learn 的 **D3DCOMPILE Constants** 說明 /O3 是 compiler 的最高優化等級，適用於效能優先的 final build；它不表示產生的 DXBC 已是特定 GPU 的最佳 ISA，也不證明 runtime GPU cost 已下降。來源：https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/d3dcompile-constants（頁面標示 last updated 2022-02-13）。
+- 現有 `skin.hlsl` 有多組 skin-map samples、derivative-based texture slopes 與 per-leg weighted 3×3 yarn-shadow PCF；`hosiery.hlsl` 有 knit/noise、`ddx`／`ddy`／`fwidth` footprint filtering、tangent-frame reconstruction 與 anisotropic reflection。它們是待 profiling 的候選熱點，不是已證明瓶頸。把 derivative/filtering 從 PS 移到 VS／CS、減少 PCF taps、降低材質取樣或合併 material path，都可能改變 minification、yarn silhouette、contact shadow 或視覺響應；不可先行當成等價優化。
+- 目前 renderer／debug source 沒有 D3D11 timestamp/disjoint query ring；既有 debug.log 只有 CPU QPC scope。Microsoft Learn 的 **D3D11_QUERY enumeration** 明確要求 timestamp 差值置於 timestamp-disjoint query 內，且用 disjoint 頻率換算秒數；該 query 用於判定 timestamp 是否可靠。來源：https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_query（頁面標示 last updated 2022-07-27）。所以現有 log 不能用來比較 skin／hosiery shader GPU cost。
+- **本輪決策：暫不侵略性修改現有 HLSL。**先讓目前 body transform／144-byte Solid CB／224-byte Skin CB 等 ABI 變更連同本次 include fix，通過 Debug／Release build、math/jobs tests、SM5.0 shader check、PE audit 與 FL 11_1 runtime。其後增加非阻塞 timestamp/disjoint ring，按 skin、hosiery、yarn-shadow 等 pass 量測 GPU time，再選一個局部候選；需同時比較固定場景的 pixel output、shadow／blend 結果、CPU submission、GPU time 與 end-to-end frame pacing。保留 current source 和 CPU reference 以便回退。
+
+### 文件同步及當前狀態
+- 已修正 `docs/IMPLEMENT_DETAIL.md`：§7.9 yarn-shadow local-light／dirty condition；§4.1 與 §8.2.3 settling re-grab／world-body-local picker & drag；§8.2.6 body-transform update、skin／hosiery／shadow pass；§8.2.7 移除不存在的 query-profiler shutdown 說法。
+- 已修正 `docs/IMPLEMENT_PLAN.md`：§10 input／stage status、§12.1 runtime flow、body transform／shadow dirty node、GPU query 未實作狀態；新增 §30 優化閘門。
+- 已修正 `docs/SILK_REF.md` §14.9，使 current region routing／captured-hit re-grab／body transform／skin and transparent hosiery source status 不再沿用舊 identity／opaque-only 記述。
+- HLSL／shader checker／GPU resource 本輪均未修改；沒有移植或大段複製 native-d3d11-foundation 的程式碼。Stage 3A／3B／4 目前是 source integration，target build／runtime acceptance pending；不標示 complete。
+- 下一個必要切片是目標 UCRT64 Debug／Release build、`make test`、SM5.0 shader check、PE audit；修正實際產生的新錯誤後，再驗證 FL 11_1 transform-aware pick／drag、camera non-regression、skin／hosiery／yarn-shadow、sRGB／alpha blend。此驗收前不開始 HLSL invasive optimization。
