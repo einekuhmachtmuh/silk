@@ -1,90 +1,63 @@
-# Silk Native D3D11 — 最新工作報告（2026-12-20）
+# Last Work Report — 2026-12-20
 
-## 1. 本輪結果
+## 1. 工作範圍與依據
 
-- Repository／branch：`einekuhmachtmuh/silk`／`native-d3d11-dev`。
-- 修正使用者回報的六個 D3D11 GPU profiler compiler diagnostics；source commit：`3284cde0b156bb571c3e3c5eff51914bb77fc02c`。
-- 已更新 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、`docs/WORK_STATUS.md`。本報告依工作規範完全覆寫，不延續上版的結論。
-- 本輪只修正 COM interface pointer type 並同步文件；沒有更改 GPU profiler 演算法、量測範圍、renderer draw、HLSL 或場景功能。
+本輪依 native-d3d11-dev 的 docs/WORK_PROMPT.txt 執行；讀取 docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md、docs/SILK_REF.md、docs/LAST_WORK_REPORT.md、docs/WORK_STATUS.md，以及 tests/compile.log／tests/debug.log。實作前另讀取完整 docs/D3D_11_1_OPT_GUIDE、docs/NAMING_CONVENTIONS.md、docs/GITHUB_MARKDOWN_LATEX_RULES.txt，並以目前分支 silk.html 的 createTextiles.brushedWool()、default skirt shader／geometry 區段核對來源。
 
-## 2. 編譯錯誤根因
+native-d3d11-foundation 僅用來辨識 wool generator／skirt shader 的 D3D11 結構；所有實作均按本分支 CPU-owned meshes、body-local coordinates、renderer COM ownership 與 WORK_PROMPT 固定限制重新接線，沒有整段複製 reference renderer。
 
-使用者提供的錯誤分別發生於：
-- `silk_renderer_gpu_profiler_begin_frame`：1 個 `ID3D11DeviceContext1_Begin`。
-- `silk_renderer_gpu_profiler_mark_shadow_begin`、`mark_shadow_end`、`mark_scene_begin`、`mark_scene_end` 與 `silk_renderer_gpu_profiler_end_frame`：5 個 `ID3D11DeviceContext1_End`。
+## 2. 修改內容
 
-根因是 C wrapper 的函式參數要求 `ID3D11Asynchronous *`，但呼叫處直接傳入 `ID3D11Query *`。Microsoft Learn 的 `ID3D11Query` 介面文件明確列出其繼承自 `ID3D11Asynchronous`；`ID3D11DeviceContext::Begin` 與 `End` 的 `pAsync` 參數型別則明確是 `ID3D11Asynchronous *`。此處是 derived-to-base COM interface pointer conversion，C 原始碼呼叫點需明確指定型別。
+- 新增 src/wool.h／src/wool.c：建立 deterministic 512×512 RGBA8 wool tile，LCG seed 13259、17,500 fibre strokes（末段 1,250 raised fibres）、periodic edge handling 與 stroke coverage blending。Quadratic curves 以 16 段線性近似；尚未證明和 Canvas rasterizer 逐像素相同。
+- 新增 shaders/skirt.hlsl：六個 SM5.0 entrypoints：skirt_vs_main、skirt_pile_vs_main、skirt_ps_main、skirt_hem_ps_main、skirt_waistband_ps_main、skirt_pile_ps_main。實作 flannel／ribbon／selvage／groove／hem／waistband／pile shading；pile geometry normal offset 0.0048 model units。
+- 修改 src/renderer.h／src/renderer.c：加入 112-byte SilkRendererSkirtConstants 與 ABI assertions、skirt input layout、wool texture／SRV／sampler、pile blend／depth states、shader loading 及 draws。Outer／hem／waistband 使用 opaque depth-writing passes；outer pile 使用 alpha blend、LESS_EQUAL、depth-write disabled overlay。
+- Skirt outer／hem／waistband 使用 slot-1 immutable UV streams，來源分別為 current outer mesh、hem-facing mesh、rest waistband mesh。將原 skin 專用 UV buffer 名稱泛化為 uv_vertex_buffer；skin／hosiery 各自 attributes 不合併。
+- 修改 Makefile：src/wool.c 加入 app source；新增 tests/wool_test.c build target；加入六個 skirt CSO outputs；make test 會執行 wool deterministic/channel regression。
+- 修改 docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md、docs/SILK_REF.md、docs/WORK_STATUS.md；本檔完全覆寫為本輪報告。
 
-## 3. Source 修正
+## 3. 遞迴影響檢查
 
-在 `src/renderer.c` 的六個呼叫處加入：
-```c
-(ID3D11Asynchronous *)slot-><query_member>
-```
+- Skirt slots 8／9／10 從 solid diagnostic draw loop 排除，改由專用 skirt passes 繪製；body／briefs diagnostic、skin pipeline、HOSIERY transparent passes 保留。
+- Skirt MVP 使用既有 body-composed camera matrix；view／key／fill direction 轉成 body-local。未改 camera／input、CPU skirt simulation／fixed-step／flush、picker ownership、stocking solver、skin／hosiery HLSL、yarn-shadow cache、GPU profiler schedule 或 worker pool。
+- 白色 diagnostic background 保留；沒有修改 silk.html。新 D3D11 operations 留在 renderer owner thread，CPU workers 不操作 immediate context。
+- wool texture、SRV、sampler、shaders、input layout、constant buffer、pile blend/depth states 均在 silk_renderer_destroy 對應釋放；draw 完成解除 wool SRV 綁定；partial initialization failure 使用既有 renderer cleanup。
+- tests/wool_test.c 的一次變數 rename 不完整已在回讀時發現並重寫；source 尚未實際編譯或執行，因此 regression 僅有 source，沒有 PASS 結果。
 
-具體涵蓋 disjoint query 的 Begin／End，以及 shadow／scene timestamp 的四個 End。已回讀 branch source，確認六個 Begin／End call sites 全部有明確轉型。
+## 4. 目前可確認的測試基線
 
-刻意保留：
-- `src/renderer.h` 中五個 slot 成員仍以 `ID3D11Query *` 持有。
-- `CreateQuery` 仍使用 `ID3D11Query **` output。
-- `ID3D11Query_Release` 仍透過 query interface 釋放。
-- 原有 `GetData` 的 `ID3D11Asynchronous *` cast 維持不變。
+目前 repository 的 tests/compile.log 記錄 UCRT64 Debug／Release build 成功、math/profile/geometry/skirt tests 各 3,258,546 assertions、jobs test pass、Solid／Hosiery／Hosiery-shadow／Skin SM5.0 shader compilation、package 與 PE import audit。
 
-因此沒有改變 COM reference ownership／reference count、query slot state、建立／釋放路徑、Begin／End／GetData 排程、ring indexing 或時間戳換算。這是呼叫邊界的靜態型別修正，不是重新設計 query resource type。
+目前 tests/debug.log 記錄 D3D11 Feature Level 11_1、384 frames、GPU metrics 2 labels、gpu_dropped=3、gpu_query_errors=0；renderer.scene_draw_gpu n=381 average=18.1370 ms；renderer.yarn_shadow_gpu n=230 average=0.8074 ms。這些 scope 不是完整 frame time 或 FPS。
 
-## 4. 遞迴影響檢查
+使用者提供的最新人工狀態是 Debug／Release 畫面功能正常。該結果以及上述 logs 均是本輪新增 skirt source 之前的基線，不能充當新 skirt pipeline 的 build／shader／runtime／visual acceptance。
 
-- 逐一檢查六個 Begin／End call sites、slot 宣告、CreateQuery output、GetData casts 及 Release calls；修正只落在六個 API 引數。
-- 8-slot ring、每 frame 最多一個 disjoint query、至少延後 3 frames poll oldest、每 frame 最多 poll 一次、`D3D11_ASYNC_GETDATA_DONOTFLUSH`、dropped／error accounting 及 shutdown cleanup 均未改。
-- 沒有修改 HLSL／CSO／shader compiler flags、constant-buffer ABI、shader resource slots、透明 blend／depth state、draw order、white diagnostic clear、camera／input、body transform、CPU solver／fixed-step／jobs 或 renderer resource ownership。
-- 沒有修改 `silk.html`；沒有從 `native-d3d11-foundation` 複製程式碼。
-- 不涉及視覺輸出或新材質，無須實機截圖。
+## 5. 未執行項目與原因
 
-## 5. 文件更新
+此工作環境沒有 MSYS2 UCRT64／MinGW-w64 Windows toolchain、Windows SDK／D3D11 runtime 或可用 HLSL compiler；查詢到的 GitHub Actions runs 亦沒有提供本輪測試結果。因此本輪沒有執行：
+- scripts/build.sh debug／release；
+- make test（包括新增 wool_test）；
+- 六個 skirt.hlsl SM5.0 entrypoints 的 D3DCompile；
+- package／PE import audit；
+- D3D11.1 hardware runtime、debug layer 或新畫面截圖。
 
-- `docs/IMPLEMENT_PLAN.md`：修正 runtime flow 中「GPU query ring 尚未實作」的過期狀態，並記錄本次 source fix；仍標示 target validation pending。
-- `docs/IMPLEMENT_DETAIL.md`：補上 query owner 的 `ID3D11Query *` 與 D3D11 Begin／End／GetData 基底參數 `ID3D11Asynchronous *` 的區別，記錄六處修正及驗證限制。
-- `docs/SILK_REF.md`：將 profiler detail cross-reference 從錯誤的 §14.33 改為 `IMPLEMENT_DETAIL.md` §14.34，並連結本次工作狀態。
-- `docs/WORK_STATUS.md`：追加 §32，記錄根因、修改範圍、影響檢查與下一驗收閘門。
-- `tests/compile.log` 與 `tests/debug.log` 未修改，避免把舊版人工結果偽裝成本輪測試。
+tests/compile.log 與 tests/debug.log 保持原樣，沒有偽造或補寫測試結果。Stage 3A／Stage 4 仍不得標示 complete。
 
-## 6. 驗證狀態與限制
+## 6. 下一驗收閘門
 
-### 本輪已完成
-- GitHub branch source update 成功。
-- Source read-back 確認六個 Begin／End 呼叫都有 `(ID3D11Asynchronous *)`。
-- Read-back 確認 query slot storage／CreateQuery／Release 保留 `ID3D11Query *`。
-- 相關文件已更新並回讀核對。
+在目標 Windows UCRT64 機執行 Debug／Release build、make test、六個 skirt shader entries、package／PE audit；修正實際 compiler／shader diagnostics 後，再以 D3D11.1 實機檢查 wool tile orientation／mip、flannel appearance、raised pile silhouette／z-fighting、hem／waistband continuity、裙身動態，以及 hosiery／skin／shadow／camera non-regression。新 source 未通過這些檢查前，不宣稱 visual equivalence 或效能改善。
 
-### 尚未完成
-此執行環境無法 clone repository（`github.com` DNS 無法解析），且沒有目標 MSYS2 UCRT64／MinGW-w64 Windows toolchain、Windows SDK／D3D11 headers/runtime。因此本輪沒有執行：
-- `scripts/build.sh debug`
-- `scripts/build.sh release`
-- `make test`
-- SM5.0 shader checker、package／PE import audit
-- D3D11.1 hardware query initialization／GetData／GPU timing／shutdown test
+## 7. 主要修改檔案
 
-**結論只能是 source-level compiler fix 已提交；不能宣稱六個 diagnostics 已由目標 compiler 實際驗證消失。** 本次也沒有新增 GPU timing 數據，不能據此分析 shader bottleneck 或聲稱效能改善。
+- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/wool.h
+- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/wool.c
+- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/shaders/skirt.hlsl
+- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.h
+- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.c
+- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/wool_test.c
+- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/Makefile
 
-### 既有人工測試基線（非本輪 PASS）
-
-目前 repository 的 `tests/compile.log`／`tests/debug.log` 對應人工測試 snapshot `585e5a2c22442108e96ad1c873659382199862d6`，早於 GPU profiler source commits 與本次 type-fix：
-- `compile.log` 記錄 Debug／Release build 成功、各 3,258,546 math/profile/geometry/skirt assertions、jobs test pass、Solid／Hosiery／Hosiery-shadow／Skin SM5.0 VS／PS compile、package／PE audit pass。正式 app 沒有 D3DCompiler 或 MSYS2／MinGW runtime DLL imports，build-time shader checker 未打包。
-- `debug.log` 記錄 1,541 frames、D3D Feature Level 11_1、3 background workers plus caller、正常 renderer／scene cleanup 與 shutdown。該 log 沒有 GPU metrics；所列 timings 是 CPU QPC scopes，不能當作 GPU pass time、完整 frame time 或 FPS。
-
-上述結果依專案測試紀錄規則，視為其實際 snapshot 的人工測試結果；但不能延伸到 profiler source 或本輪修正。
-
-## 7. 下一步
-
-在目標 UCRT64 機先執行 Debug／Release build 與 `make test`，再檢查 SM5.0 shader compilation、package／PE imports。若編譯成功，Debug 實機確認 profiler initialization、`renderer.scene_draw_gpu`、dirty `renderer.yarn_shadow_gpu`、dropped／error counters 及正常 shutdown；更新人工 logs 後才分析 GPU pass cost。沒有新的 GPU 數據前，不改寫 shader。
-  
-## 8. Microsoft API references
-
-以下頁面標題與 URL 已核對；Microsoft Learn 頁面未列個人作者，發布者為 Microsoft Learn。
-
-- “ID3D11Query interface (d3d11.h)” — 說明 `ID3D11Query` 繼承自 `ID3D11Asynchronous`：
-  https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nn-d3d11-id3d11query
-- “ID3D11DeviceContext::Begin method (d3d11.h)” — `pAsync` 參數為 `ID3D11Asynchronous *`：
-  https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-begin
-- “ID3D11DeviceContext::End method (d3d11.h)” — `pAsync` 參數為 `ID3D11Asynchronous *`：
-  https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-end
+規格／狀態索引：
+- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_PLAN.md
+- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md
+- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/SILK_REF.md
+- https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md
