@@ -694,7 +694,7 @@ silk_skirt_flush_render_mesh 已實作於 src/skirt.c，並由 SilkSkirtSimulati
 
 1. 僅在 dirty != 0 時執行；逐 render vertex 讀取四個 node IDs／weights，將 simulation displacement 加到 immutable rest position。每個 node index、weight、current/rest vector 均先驗證，mapping 不合法即失敗。
 2. 對每個 circumferential column 還原 waist seam 至 rest seam；取 render-rest waist angles 與當前 hem angles，六輪處理相鄰 panel overlap，wrap rear seam，維持最小角間隔 0.0007。沿 column 從 seam 往 hem 逐列執行 y ceiling（每列至少低 0.003）、smooth(2.96,seamY,y) twist、保持 radial distance，再以 0.016 + renderClearance 及 waist-dependent seam padding 做 radial hull collision。
-3. 重建 outer vertex normals、periodic normal seam、bounding sphere；以更新後 outer positions/normals 重建既有 hem-facing topology，最後更新 192-bin edge profile。edge profile RGBA bytes 目前仍是 CPU-owned，尚未接入 GPU shadow texture／shader consumer。
+3. 重建 outer vertex normals、periodic normal seam、bounding sphere；以更新後 outer positions/normals 重建既有 hem-facing topology，最後由 SilkSkirtSimulation owner 更新 192-bin RGBA edge profile。Renderer 不再從 mesh 重新分箱，而是直接上傳這份 CPU-owned bytes。
 4. 所有 derivations 成功後才清除 dirty。任何失敗均回傳錯誤，保留 dirty 以便定位；主迴圈會中止該 frame，不會 draw 半更新的 skirt。
 
 Renderer slot 8／9 改為 DYNAMIC outer／hem-facing vertex buffers，於 flush 後以 D3D11_MAP_WRITE_DISCARD 同步一次；slot 10 waistband 保持 immutable，因來源流程明確將 waist seam 還原至 rest positions。11 組 index buffers 全部 immutable。這是 CPU diagnostic geometry 的動態更新路徑，不等同於正式 skirt material、transparency 或 yarn-shadow pass。
@@ -779,7 +779,7 @@ source inventory 依「需要從檔案讀入」、「CPU 程序式生成」、�
 | dermis | 第 38781–38785 行的 JPEG Data URI；其註解說明是 packed、seamless skin fields；RepeatWrapping、anisotropy 上限 8 | 原樣抽出為 textures/skin_dermis.jpg；建立 repeat sampler，anisotropy 上限 8 |
 | brushed wool | createTextiles.brushedWool() 於 512×512 Canvas 生成，供 default skirt flannel／pile 使用 | 由 silk_wool_generate CPU 產生，不從檔案載入 |
 | fishnet／lace／tartan | 其他 wardrobe/swatches 的 256／512 tile | 本專案固定衣料範圍不使用的 variants 不移植 |
-| edgeTexture | 192×1 RGBA DataTexture，依目前 skirt edge 更新 | 本輪已由 silk_renderer_build_edge_shadow_pixels 依 skirt render mesh hem boundary（576 segments）產生 RGBA bytes，建立 192×1 R8G8B8A8_UNORM texture／SRV／wrap-U linear sampler；dirty skirt flush 後 UpdateSubresource。它只供 hosiery hem-light，不等同每腿 yarn shadow。 |
+| edgeTexture | 192×1 RGBA DataTexture，依目前 skirt edge 更新 | `silk_skirt_flush_render_mesh` 依 576-segment hem boundary 產生 `SilkSkirtSimulation.edge_shadow_rgba`；Renderer 建立 192×1 R8G8B8A8_UNORM texture／SRV／wrap-U linear sampler，初始化及 dirty flush 後均直接使用同一 CPU-owned bytes。Renderer 不再重複計算 edge bins。它只供 hosiery／skin hem-light，不等同每腿 yarn shadow。 |
 | integrity mask | 1024×1536、全白 CanvasTexture；原始 tear/hole 路徑的 mask | no-tear 專案應移除 damage-only map／分支，或以 shader constant intact=1 取代，不必建立全白動態 mask |
 | yarn shadow | 每腿 1024×1024 color target + unsigned depth texture，nearest、no mip | GPU render target；不從 textures/ 載入，不呼叫一般 image loader |
 | glove knit、tear stamps、audio Data URI | 手套／撕裂印記／聲音路徑 | 不屬於本專案固定範圍，不載入 |
@@ -1413,7 +1413,7 @@ Plan §12.1 是此執行鏈的圖形索引；本節規定 target function 的呼
 
 #### 8.2.6 Post-substep、render 與 diagnostics
 
-1. 所有 fixed substeps 完成後，若 skirt render data dirty，呼叫一次 silk_skirt_flush_render_mesh：simulation-to-render mapping、panel／waist／hem separation、render clearance、normals／periodic seam／bounds、hem-facing 與 192-bin CPU edge profile。**source 已接線；尚待本輪目標環境 build／math_test／D3D11 runtime 驗證**。Renderer slot 8／9 隨後以 D3D11_MAP_WRITE_DISCARD 更新 outer／hem-facing VBs；waistband slot 10 保持 immutable。不可每個 substep 或每個 node flush。
+1. 所有 fixed substeps 完成後，若 skirt render data dirty，呼叫一次 silk_skirt_flush_render_mesh：simulation-to-render mapping、panel／waist／hem separation、render clearance、normals／periodic seam／bounds、hem-facing 與 192-bin CPU edge profile。Renderer 隨後將 outer／hem VBs 與同一份 `edge_shadow_rgba` 分別上傳；不得再從 hem geometry 重新計算第二份 profile。
 2. 若 ordinary／rise patch 仍 active，呼叫 `silk_stocking_update_derived_data` 一次更新 strain、current chart normals／U／saddle seams、joined rise normals 與 bounds；其 API 先 staging 兩 chart outputs，通過 finite checks 才 atomic commit。接著更新兩側 leg-skin dynamic VBs（pose dirty 時），再以 `D3D11_MAP_WRITE_DISCARD` 將 stocking current positions／normals 同步至左右 stocking dynamic VBs。release park 時即使 patch 已清除，仍需同步該 frame 的 rest-state buffers。
 3. 所有 post-substep dynamic uploads 完成後，`silk_main_update_body_transform` 將 `SilkBodySwing.offset_x`、reflex balance 與 elapsed breathing 項映射至 body Z rotation，並依 `sin(rotation) * 0.22` 設定 world-X translation。此函式在 `silk_renderer_draw_frame` 前執行；renderer、picker、drag 與 yarn-shadow light mapping 共用同一 `SilkBodyTransform`，CPU solver state 不離開 body-local。這是 source integration，目標平台 build／test／runtime 尚待驗證。
 4. Body transform 與 current stocking derived data 完成後，若 geometry version 或 body-local light direction dirty，呼叫 `silk_renderer_update_yarn_shadow`。固定黑色 120D／elastic 65 的 hosiery material、skin WIC maps／`skin.hlsl` 與每腿 intact-yarn caster／depth＋coverage 的 skin-side weighted 3×3 PCF receiver均已 source-integrated；來源 coverage `base=0.966` 仍是 empirical visual term，不是實測 opacity／孔隙率。多尺度 knit、pore/transmittance 分離與 layered BSDF 仍是需實物資料／量測校準的研究候選，不是假定已採用的材質模型。目標 HLSL／C build、D3D11.1 debug-layer 與視覺驗收尚未完成；skirt wool／pile material 已於 §7.10.6 source-integrated，待目標 acceptance。
