@@ -1867,7 +1867,7 @@ static SilkRendererGpuQuerySlot *silk_renderer_gpu_profiler_begin_frame(SilkRend
 	slot->frame_index = profiler->frame_index;
 	++profiler->pending_count;
 	profiler->next_write = (profiler->next_write + 1u) % SILK_RENDERER_GPU_QUERY_RING_SIZE;
-	ID3D11DeviceContext1_Begin(renderer->context, slot->disjoint_query);
+	ID3D11DeviceContext1_Begin(renderer->context, (ID3D11Asynchronous *)slot->disjoint_query);
 	return slot;
 }
 
@@ -1877,7 +1877,7 @@ static void silk_renderer_gpu_profiler_mark_shadow_begin(
 {
 	if (renderer == NULL || slot == NULL || !slot->active || slot->discarded)
 		return;
-	ID3D11DeviceContext1_End(renderer->context, slot->shadow_begin_query);
+	ID3D11DeviceContext1_End(renderer->context, (ID3D11Asynchronous *)slot->shadow_begin_query);
 }
 
 static void silk_renderer_gpu_profiler_mark_shadow_end(
@@ -1886,7 +1886,7 @@ static void silk_renderer_gpu_profiler_mark_shadow_end(
 {
 	if (renderer == NULL || slot == NULL || !slot->active || slot->discarded)
 		return;
-	ID3D11DeviceContext1_End(renderer->context, slot->shadow_end_query);
+	ID3D11DeviceContext1_End(renderer->context, (ID3D11Asynchronous *)slot->shadow_end_query);
 	slot->shadow_valid = 1;
 }
 
@@ -1896,7 +1896,7 @@ static void silk_renderer_gpu_profiler_mark_scene_begin(
 {
 	if (renderer == NULL || slot == NULL || !slot->active || slot->discarded)
 		return;
-	ID3D11DeviceContext1_End(renderer->context, slot->scene_begin_query);
+	ID3D11DeviceContext1_End(renderer->context, (ID3D11Asynchronous *)slot->scene_begin_query);
 	slot->scene_begin_issued = 1;
 }
 
@@ -1906,7 +1906,7 @@ static void silk_renderer_gpu_profiler_mark_scene_end(
 {
 	if (renderer == NULL || slot == NULL || !slot->active || slot->discarded)
 		return;
-	ID3D11DeviceContext1_End(renderer->context, slot->scene_end_query);
+	ID3D11DeviceContext1_End(renderer->context, (ID3D11Asynchronous *)slot->scene_end_query);
 	slot->scene_end_issued = 1;
 }
 
@@ -1919,7 +1919,7 @@ static void silk_renderer_gpu_profiler_end_frame(
 		return;
 	if (!completed || !slot->scene_begin_issued || !slot->scene_end_issued)
 		slot->discarded = 1;
-	ID3D11DeviceContext1_End(renderer->context, slot->disjoint_query);
+	ID3D11DeviceContext1_End(renderer->context, (ID3D11Asynchronous *)slot->disjoint_query);
 }
 #define SILK_RENDERER_GPU_FRAME_ABORT() silk_renderer_gpu_profiler_end_frame(renderer, gpu_slot, 0)
 #else
