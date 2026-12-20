@@ -3465,6 +3465,132 @@ static int silk_renderer_draw_skin_mesh(
 	return 1;
 }
 
+static int silk_renderer_draw_torso_skin_mesh(
+	SilkRenderer *renderer,
+	const SilkCamera *camera,
+	const SilkRendererDebugMesh *mesh,
+	ID3D11PixelShader *pixel_shader,
+	const float mvp[16],
+	const float body_rotation[16])
+{
+	const UINT strides[2] = {
+		(UINT)sizeof(SilkRendererDebugVertex),
+		(UINT)sizeof(SilkRendererTorsoVertex)
+	};
+	const UINT offsets[2] = {0u, 0u};
+	ID3D11Buffer *vertex_buffers[2];
+	ID3D11Buffer *constant_buffers[1];
+	ID3D11ShaderResourceView *resources[4];
+	ID3D11ShaderResourceView *null_resources[4] = {NULL, NULL, NULL, NULL};
+	ID3D11SamplerState *samplers[4];
+	D3D11_MAPPED_SUBRESOURCE mapped;
+	SilkRendererSkinConstants constants;
+	HRESULT hresult;
+
+	if (renderer == NULL || camera == NULL || mesh == NULL || pixel_shader == NULL ||
+		mvp == NULL || body_rotation == NULL ||
+		renderer->context == NULL || renderer->torso_skin_vertex_shader == NULL ||
+		renderer->torso_skin_input_layout == NULL || renderer->skin_constants == NULL ||
+		renderer->skin_photo_srv == NULL || renderer->skin_dermis_srv == NULL ||
+		renderer->skin_grain_srv == NULL || renderer->edge_shadow_srv == NULL ||
+		renderer->skin_photo_sampler == NULL || renderer->skin_dermis_sampler == NULL ||
+		renderer->skin_grain_sampler == NULL || renderer->edge_shadow_sampler == NULL ||
+		renderer->solid_rasterizer_state == NULL || renderer->solid_depth_state == NULL ||
+		renderer->solid_blend_state == NULL || renderer->solid_input_layout == NULL ||
+		renderer->solid_vertex_shader == NULL || renderer->solid_pixel_shader == NULL ||
+		mesh->vertex_buffer == NULL || mesh->torso_vertex_buffer == NULL ||
+		mesh->index_buffer == NULL || mesh->index_count == 0u)
+	{
+		silk_debug_report_failure("torso skin draw resource state", E_INVALIDARG, ERROR_SUCCESS);
+		return 0;
+	}
+
+	ZeroMemory(&constants, sizeof(constants));
+	memcpy(constants.mvp, mvp, sizeof(constants.mvp));
+	memcpy(constants.body_rotation, body_rotation, sizeof(constants.body_rotation));
+	constants.view_direction[0] = -camera->forward.x;
+	constants.view_direction[1] = -camera->forward.y;
+	constants.view_direction[2] = -camera->forward.z;
+	/*
+	 * silk.html navelHeight is 4.187 model units. The remaining parameters
+	 * are the shared pelvic skin chart: five tiles and offset (0.51, 0.31).
+	 */
+	constants.skin_parameters[0] = 4.187f;
+	constants.skin_parameters[1] = 5.0f;
+	constants.skin_parameters[2] = 0.51f;
+	constants.skin_parameters[3] = 0.31f;
+
+	ZeroMemory(&mapped, sizeof(mapped));
+	hresult = ID3D11DeviceContext1_Map(
+		renderer->context,
+		(ID3D11Resource *)renderer->skin_constants,
+		0u,
+		D3D11_MAP_WRITE_DISCARD,
+		0u,
+		&mapped);
+	if (FAILED(hresult))
+	{
+		silk_renderer_report_failure(renderer, "Map(torso skin constants)", hresult);
+		return 0;
+	}
+	if (mapped.pData == NULL)
+	{
+		ID3D11DeviceContext1_Unmap(
+			renderer->context, (ID3D11Resource *)renderer->skin_constants, 0u);
+		silk_debug_report_failure("Map(torso skin constants) returned null", E_FAIL, ERROR_SUCCESS);
+		return 0;
+	}
+	memcpy(mapped.pData, &constants, sizeof(constants));
+	ID3D11DeviceContext1_Unmap(
+		renderer->context, (ID3D11Resource *)renderer->skin_constants, 0u);
+
+	vertex_buffers[0] = mesh->vertex_buffer;
+	vertex_buffers[1] = mesh->torso_vertex_buffer;
+	constant_buffers[0] = renderer->skin_constants;
+	resources[0] = renderer->skin_photo_srv;
+	resources[1] = renderer->skin_dermis_srv;
+	resources[2] = renderer->skin_grain_srv;
+	resources[3] = renderer->edge_shadow_srv;
+	samplers[0] = renderer->skin_photo_sampler;
+	samplers[1] = renderer->skin_dermis_sampler;
+	samplers[2] = renderer->skin_grain_sampler;
+	samplers[3] = renderer->edge_shadow_sampler;
+
+	ID3D11DeviceContext1_RSSetState(renderer->context, renderer->solid_rasterizer_state);
+	ID3D11DeviceContext1_OMSetDepthStencilState(
+		renderer->context, renderer->solid_depth_state, 0u);
+	ID3D11DeviceContext1_OMSetBlendState(
+		renderer->context, renderer->solid_blend_state, NULL, 0xffffffffu);
+	ID3D11DeviceContext1_IASetInputLayout(renderer->context, renderer->torso_skin_input_layout);
+	ID3D11DeviceContext1_IASetPrimitiveTopology(
+		renderer->context, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+	ID3D11DeviceContext1_IASetVertexBuffers(
+		renderer->context, 0u, 2u, vertex_buffers, strides, offsets);
+	ID3D11DeviceContext1_IASetIndexBuffer(
+		renderer->context, mesh->index_buffer, DXGI_FORMAT_R32_UINT, 0u);
+	ID3D11DeviceContext1_VSSetShader(
+		renderer->context, renderer->torso_skin_vertex_shader, NULL, 0u);
+	ID3D11DeviceContext1_PSSetShader(renderer->context, pixel_shader, NULL, 0u);
+	ID3D11DeviceContext1_VSSetConstantBuffers(
+		renderer->context, 0u, 1u, constant_buffers);
+	ID3D11DeviceContext1_PSSetConstantBuffers(
+		renderer->context, 0u, 1u, constant_buffers);
+	ID3D11DeviceContext1_PSSetShaderResources(renderer->context, 0u, 4u, resources);
+	ID3D11DeviceContext1_PSSetSamplers(renderer->context, 0u, 4u, samplers);
+	ID3D11DeviceContext1_DrawIndexed(renderer->context, mesh->index_count, 0u, 0);
+
+	ID3D11DeviceContext1_PSSetShaderResources(renderer->context, 0u, 4u, null_resources);
+	ID3D11DeviceContext1_RSSetState(renderer->context, renderer->solid_rasterizer_state);
+	ID3D11DeviceContext1_OMSetDepthStencilState(
+		renderer->context, renderer->solid_depth_state, 0u);
+	ID3D11DeviceContext1_OMSetBlendState(
+		renderer->context, renderer->solid_blend_state, NULL, 0xffffffffu);
+	ID3D11DeviceContext1_IASetInputLayout(renderer->context, renderer->solid_input_layout);
+	ID3D11DeviceContext1_VSSetShader(renderer->context, renderer->solid_vertex_shader, NULL, 0u);
+	ID3D11DeviceContext1_PSSetShader(renderer->context, renderer->solid_pixel_shader, NULL, 0u);
+	return 1;
+}
+
 static int silk_renderer_draw_uv_mesh(
 	SilkRenderer *renderer,
 	const SilkRendererDebugMesh *mesh)
@@ -3733,6 +3859,10 @@ int silk_renderer_draw_frame(
 		renderer->skirt_pile_blend_state == NULL || renderer->skirt_pile_depth_state == NULL ||
 		renderer->skin_vertex_shader == NULL || renderer->skin_pixel_shader == NULL ||
 		renderer->skin_input_layout == NULL || renderer->skin_constants == NULL ||
+		renderer->torso_skin_vertex_shader == NULL ||
+		renderer->pelvic_skin_pixel_shader == NULL ||
+		renderer->abdomen_skin_pixel_shader == NULL ||
+		renderer->torso_skin_input_layout == NULL ||
 		renderer->skin_photo_srv == NULL || renderer->skin_dermis_srv == NULL ||
 		renderer->skin_grain_srv == NULL || renderer->skin_photo_sampler == NULL ||
 		renderer->skin_dermis_sampler == NULL || renderer->skin_grain_sampler == NULL ||
@@ -3909,7 +4039,8 @@ int silk_renderer_draw_frame(
 		ID3D11Buffer *constant_buffers[1];
 		ID3D11Buffer *vertex_buffers[1];
 		D3D11_MAPPED_SUBRESOURCE mapped;
-		if (mesh_index == SILK_RENDERER_DEBUG_STOCKING_LEFT_INDEX ||
+		if (mesh_index == 0u || mesh_index == 1u || mesh_index == 4u ||
+			mesh_index == SILK_RENDERER_DEBUG_STOCKING_LEFT_INDEX ||
 			mesh_index == SILK_RENDERER_DEBUG_STOCKING_RIGHT_INDEX ||
 			mesh_index == SILK_RENDERER_DEBUG_BRIEFS_INDEX ||
 			mesh_index == SILK_RENDERER_DEBUG_SKIRT_OUTER_INDEX ||
@@ -3964,6 +4095,17 @@ int silk_renderer_draw_frame(
 		ID3D11DeviceContext1_DrawIndexed(renderer->context, mesh->index_count, 0u, 0);
 	}
 
+	if (!silk_renderer_draw_torso_skin_mesh(
+			renderer, camera, &renderer->debug_meshes[0],
+			renderer->pelvic_skin_pixel_shader, constants.mvp, body_rotation) ||
+		!silk_renderer_draw_torso_skin_mesh(
+			renderer, camera, &renderer->debug_meshes[4],
+			renderer->pelvic_skin_pixel_shader, constants.mvp, body_rotation))
+	{
+		SILK_RENDERER_GPU_FRAME_ABORT();
+		return 0;
+	}
+
 	if (!silk_renderer_draw_briefs_materials(renderer, &briefs_constants))
 	{
 		SILK_RENDERER_GPU_FRAME_ABORT();
@@ -3971,6 +4113,15 @@ int silk_renderer_draw_frame(
 	}
 
 	if (!silk_renderer_draw_skirt_materials(renderer, &skirt_constants))
+	{
+		SILK_RENDERER_GPU_FRAME_ABORT();
+		return 0;
+	}
+
+	/* The abdomen follows the waistband material, matching silk.html object order. */
+	if (!silk_renderer_draw_torso_skin_mesh(
+			renderer, camera, &renderer->debug_meshes[1],
+			renderer->abdomen_skin_pixel_shader, constants.mvp, body_rotation))
 	{
 		SILK_RENDERER_GPU_FRAME_ABORT();
 		return 0;
@@ -4120,6 +4271,14 @@ void silk_renderer_destroy(SilkRenderer *renderer)
 		ID3D11VertexShader_Release(renderer->skirt_pile_vertex_shader);
 	if (renderer->skirt_vertex_shader != NULL)
 		ID3D11VertexShader_Release(renderer->skirt_vertex_shader);
+	if (renderer->abdomen_skin_pixel_shader != NULL)
+		ID3D11PixelShader_Release(renderer->abdomen_skin_pixel_shader);
+	if (renderer->pelvic_skin_pixel_shader != NULL)
+		ID3D11PixelShader_Release(renderer->pelvic_skin_pixel_shader);
+	if (renderer->torso_skin_input_layout != NULL)
+		ID3D11InputLayout_Release(renderer->torso_skin_input_layout);
+	if (renderer->torso_skin_vertex_shader != NULL)
+		ID3D11VertexShader_Release(renderer->torso_skin_vertex_shader);
 	if (renderer->skin_grain_sampler != NULL)
 		ID3D11SamplerState_Release(renderer->skin_grain_sampler);
 	if (renderer->skin_dermis_sampler != NULL)
