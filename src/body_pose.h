@@ -32,6 +32,9 @@ int silk_body_pose_advance_reflex(
 	int held,
 	float tension,
 	int active_side);
+
+/* Read the current source reflex balance without exposing the private pose state. */
+int silk_body_pose_get_reflex_balance(const SilkBodyPose *pose, double *balance);
 /*
  * Apply the current reflex amounts as one bilateral geometry transaction.
  * Live patch displacement is retained and its cached rest frame is rebased.
