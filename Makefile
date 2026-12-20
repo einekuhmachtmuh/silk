@@ -20,7 +20,7 @@ SHADER_CHECKER := $(BUILD_DIR)/shader_checker.exe
 SHADER_CHECKER_LIBS := -ld3dcompiler
 SHADER_OUTPUTS := $(BUILD_DIR)/shader/solid_vs.cso $(BUILD_DIR)/shader/solid_ps.cso \
 	$(BUILD_DIR)/shader/hosiery_vs.cso $(BUILD_DIR)/shader/hosiery_ps.cso \
-	$(BUILD_DIR)/shader/hosiery_shadow_vs.cso $(BUILD_DIR)/shader/hosiery_shadow_ps.cso \\
+	$(BUILD_DIR)/shader/hosiery_shadow_vs.cso $(BUILD_DIR)/shader/hosiery_shadow_ps.cso \
 	$(BUILD_DIR)/shader/skin_vs.cso $(BUILD_DIR)/shader/skin_ps.cso
 OPT_LEVEL ?= -O3
 TEST_OPT_LEVEL ?= $(OPT_LEVEL)
