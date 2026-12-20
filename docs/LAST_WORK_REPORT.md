@@ -18,7 +18,7 @@ SHA：1a22473b3ac01cc33bd772baac96478dc89b4c88；197 lines。
   - simulation.fixed_step_batch：50.2063 ms（n=887）
   - skirt.render_flush：20.9772 ms（n=884）
   - skirt.fixed_step：6.9133 ms（n=4,359）
-  - skirt.fixed.collision_projection：0.4576 ms（n=13,659；每次 range scope）
+  - skirt.fixed.collision_projection：0.4576 ms（n=13,659；每次同步 parallel_for dispatch 的整體 CPU scope，含 ranges 與 join barrier）
   - skirt.render_upload：1.4626 ms（n=884）
   - stocking.fixed_step：4.0527 ms（n=3,542）
   - stocking.derived_data：10.0797 ms（n=709）
