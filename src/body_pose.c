@@ -365,6 +365,26 @@ int silk_body_pose_advance_reflex(
 		isfinite((double)state->target_pose_amount[1]);
 }
 
+
+int silk_body_pose_get_reflex_balance(const SilkBodyPose *pose, double *balance)
+{
+	const SilkBodyPoseState *state;
+	double candidate;
+
+	if (pose == NULL || pose->initialized != 1 || pose->state == NULL ||
+		balance == NULL)
+		return 0;
+
+	state = (const SilkBodyPoseState *)pose->state;
+	candidate = state->reflex_balance;
+	if (!isfinite(candidate))
+		return 0;
+
+	*balance = candidate;
+	return 1;
+}
+
+
 static int silk_body_pose_chart_has_active_patch(
 	size_t chart_index,
 	const SilkStockingPatch *leg_patch,
