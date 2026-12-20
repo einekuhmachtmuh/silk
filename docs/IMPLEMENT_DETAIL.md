@@ -790,13 +790,13 @@ The Win32 layer still owns `SetCapture`/`ReleaseCapture`, cursor changes, focus,
 The regression covers null state pointers, blocked/new gesture gates, CONSUMED latching, orbit promotion and end, stocking-drag promotion and held/not-held move dispatch, PAN start/end, unmatched left-up during PAN, right-up during orbit, and unconditional cancellation. It is a deterministic state-transition regression, not a Win32 message/capture replay. Actual capture acquisition/loss, WM_SIZE, coordinate conversion and end-to-end pointer replay remain target-runtime acceptance items.
 
 
-### 6.7 Deterministic source-derived reflex trajectory regression
+### 6.7 依 HTML non-tear 分支建立的 reflex trajectory regression
 
-tests/math_test.c adds silk_test_body_pose_reflex_reference, a test-only reference recurrence copied independently from the non-tear portion of silk.html tickReflex(dt). The oracle is separate from src/body_pose.c; the test compares silk_body_pose_get_reflex_balance after every display-frame update, then calls silk_body_pose_apply at phase boundaries and compares both collider pose_amount values with the reference active-side／contralateral targets.
+tests/math_test.c 的 silk_test_body_pose_reflex_reference 新增 test-only reference recurrence，獨立轉寫 silk.html 的 tickReflex(dt) non-tear 分支，不共用 src/body_pose.c 的計算 helper。每個 display-frame update 後，比對 silk_body_pose_get_reflex_balance；在各階段邊界呼叫正式 silk_body_pose_apply，核對左右 collider 的 pose_amount 是否符合 reference 的 active-side／contralateral target。
 
-The fixed input schedule exercises the strict held-and-tension-above-0.065 load gate (including exactly 0.065), the 0.055 s onset crossing, rising and falling load rates, variable display dt up to 0.055 s, active-side switching while held, release despite stale nonzero tension, re-grab on the opposite side, critically-damped decay, follower／balance decay and final zero settling. The test oracle retains the source exponential／critical-damping recurrence and explicitly omits the reflex.pulse target because tear pulse is excluded by this project's no-tear scope.
+固定輸入序列涵蓋 held 且 tension 嚴格大於 0.065 的 load gate（另測恰好等於 0.065）、0.055 s onset crossing、上升與下降 load rate、最高 0.055 s 的變動 display dt、held 期間切換 active side、release 時仍傳入非零 stale tension、另一側 re-grab、critically-damped decay、following／balance decay，以及最終 zero settling。依本專案 no-tear scope，oracle 明確不包含 reflex.pulse target branch；非破損的 load-induced pose 仍完整保留。
 
-This is a deterministic recurrence／pose-state regression, not an HTML full-scene golden dataset, a Win32 pointer/capture replay, a D3D11 runtime test or a pixel-equivalence test. The production pose geometry and collider integration remain covered by silk_test_body_pose; this fixture adds independent time-domain reference coverage. It was added after the current target-log snapshot and has not yet been run on the target UCRT64 build.
+此 regression 驗證的是 time-domain recurrence 與 pose amount routing，不是完整 HTML scene 的 golden dataset、Win32 pointer／capture replay、D3D11 runtime test 或 pixel equivalence。既有 silk_test_body_pose 負責 pose geometry／collider integration；本 fixture 補足獨立的時間序列參考。它是在現有 target-log snapshot 之後新增，尚未於目標 UCRT64 build 執行。
 
 ## 7. Resources、HLSL 與 renderer
 

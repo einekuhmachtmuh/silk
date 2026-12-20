@@ -8290,6 +8290,7 @@ static int silk_test_body_pose_reflex_reference(SilkSceneGeometry *scene)
 	silk_body_pose_destroy(&pose);
 	return 1;
 }
+
 static int silk_test_scene_geometry_owner(void)
 {
 	SilkSceneGeometry scene = {0};
