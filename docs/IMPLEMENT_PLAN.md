@@ -156,9 +156,11 @@ C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設�
 
 
 
-**2026-12-20 skirt hem-edge profile single-owner upload（source 修改，target acceptance pending）：**`silk_skirt_flush_render_mesh` 已在 `SilkSkirtSimulation.edge_shadow_rgba` 產生 192×1 RGBA profile；舊 renderer 又從同一個 576-segment hem boundary 以 float 重算相同 bins，初始化和每次 dirty upload 都重做。現改為 renderer 建立 texture／更新 `UpdateSubresource` 時直接使用 simulation-owned bytes，移除第二份 binning loop。`silk_skirt_update_edge_shadow` 的 double-precision CPU 計算與 `edge_shadow_rgba` ownership、dirty gating、texture format／wrap／linear filtering、HLSL／CSO 與 hem-light formula 不變；新增 clean-flush profile-byte stability assertion。這消除重複 CPU work，但尚無 target UCRT64 regression、runtime pixel comparison 或 timing，不能宣稱效能改善已量測或已完成視覺驗收。
 
 - 上述皆限於 CPU collision／PBD bookkeeping；不修改 HLSL／CSO、material／alpha／texture inputs、stocking render attributes 或其未實作的 CPU material binding。不得以這批 solver cache 代替未來 material data owner。未經 UCRT64 Debug／Release regression、同一場景 CPU timing 與實機視覺比較前，仍列為 candidate，不宣稱已通過最佳化採納門檻。
+
+**2026-12-20 skirt hem-edge profile single-owner upload（source 修改，target acceptance pending）：**`silk_skirt_flush_render_mesh` 已在 `SilkSkirtSimulation.edge_shadow_rgba` 產生 192×1 RGBA profile；舊 renderer 又從同一個 576-segment hem boundary 以 float 重算相同 bins，初始化和每次 dirty upload 都重做。現改為 renderer 建立 texture／更新 `UpdateSubresource` 時直接使用 simulation-owned bytes，移除第二份 binning loop。`silk_skirt_update_edge_shadow` 的 double-precision CPU 計算與 `edge_shadow_rgba` ownership、dirty gating、texture format／wrap／linear filtering、HLSL／CSO 與 hem-light formula 不變；新增 clean-flush profile-byte stability assertion。這消除重複 CPU work，但尚無 target UCRT64 regression、runtime pixel comparison 或 timing，不能宣稱效能改善已量測或已完成視覺驗收。
+
 ### 8.3 必須先證明再採用的優化
 
 - 原始普通 stocking patch 先讀鄰接位移，再更新節點；直接原地多執行緒寫會讀到部分新狀態。需 ping-pong 或相依排程。
