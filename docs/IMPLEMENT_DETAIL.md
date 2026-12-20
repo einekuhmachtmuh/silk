@@ -1177,13 +1177,13 @@ silk.html 明確設定 renderer output color space 為 sRGB。Native 選擇：sw
 **Mesh／vertex input contract**
 
 - Renderer debug-mesh slots 0／1／4 分別是 `scene->torso.yoke`、`scene->torso.abdomen`、`scene->pelvic_saddle`。三者保留獨立 mesh／index owners；HTML 的 pelvic saddle 明確重用 yoke material，不代表兩張 mesh 可以合併。
-- 原有 slot 0 POSITION／NORMAL stream（`SilkRendererDebugVertex`，24 bytes）及 immutable 32-bit index buffers 不變。新增 `SilkRendererTorsoVertex`：UV float2 + height_above_band float，12 bytes；TEXCOORD0 位於 slot 1 offset 0，TEXCOORD1 位於 slot 1 offset 8，stride 12。C 以 `offsetof`／`sizeof` static assertions 固定 layout。
-- Yoke／pelvic saddle 只需要 UV，height input 設 0；abdomen 的 height stream 逐 vertex 讀取 `scene->torso.height_above_band`，並要求其 count 等於 abdomen vertex_count。CPU scene validator 已檢查 torso owner、array count 與 finite values；renderer upload 另檢查 UV／height finite。geometry builder、UV chart、picker 與 scene ownership 不在本節重建。
+- 原有 slot 0 POSITION／NORMAL stream（`SilkRendererDebugVertex`，24 bytes）及 immutable 32-bit index buffers 不變。新增 `SilkRendererTorsoVertex`：UV float2 + height_above_band float，12 bytes；TEXCOORD0 位於 slot 1 offset 0，TEXCOORD1 位於 slot 1 offset 8，stride 12。C 以 `offsetof`／`sizeof` static assertions 固定 layout；renderer upload 邊界另要求 `height_above_band` 非 null 且 count 必須等於 abdomen vertex_count，不接受 null／zero-count 作為 optional stream。
+- Yoke／pelvic saddle 只需要 UV，height input 設 0；abdomen 的 height stream 逐 vertex 讀取 `scene->torso.height_above_band`，並要求其 count 等於 abdomen vertex_count。CPU scene validator 已檢查 torso owner、array count 與 finite values；renderer upload 另檢查 UV／height finite，且在建立 stream 前獨立要求 abdomen height pointer 非 null、count exact-match。geometry builder、UV chart、picker 與 scene ownership 不在本節重建。
 
 **Source-derived shader behaviour**
 
 - `shaders/skin.hlsl` 新增 `torso_skin_vs_main`（`vs_5_0`）、`pelvic_skin_ps_main` 與 `abdomen_skin_ps_main`（`ps_5_0`）。VS 傳遞 body-local position、UV、height，並以 `body_rotation` 將 normal 轉到 world space；因此 PS 的 skin tangent／bitangent frame、view／key／fill、`lightTorso` 均在 world space，與 HTML `vNormal = mat3(modelMatrix) * normal` 相符。
-- 共用 `silk_skin_sample_surface` 依 HTML `skinAtUV` 取得 dermis fine／broad coordinates、blood、pigment、follicle、albedo、grain、ridge slope、TBN 與 roughness。仍使用既有 dermis／grain／edge-shadow textures 與 sampling／lighting functions；不把 hosiery per-leg yarn-shadow t4／t5 綁入 torso pass。
+- 共用 `silk_skin_sample_surface` 依 HTML `skinAtUV` 取得 dermis fine／broad coordinates、blood、pigment、follicle、albedo、grain、ridge slope、TBN 與 roughness；ridge 使用 HLSL `Sample(sampler, uv, int2(1,0／0,1))` integer texel-offset overload，對應 GLSL `textureOffset` 的 selected-mip texel offset，而非以 base-level texture 尺寸近似 UV delta。仍使用既有 dermis／grain／edge-shadow textures 與 sampling／lighting functions；不把 hosiery per-leg yarn-shadow t4／t5 綁入 torso pass。
 - Yoke／pelvic saddle 用 `u = 0.5 + atan2(local.x, local.z + 0.05) / tau`、5 tiles、offset (0.51, 0.31)、warmth 0.04、golden 0.22；在 local y>3.93 時按 HTML 的 smoothstep 以 mesh UV.x 混入 waist sample。最後套用 `hemLight`。
 - Abdomen 使用 `navelY=4.187`，`deltaX = local.x - 0.085 * deltaY`，按 HTML bell fields 建立 navel hollow／inner fold、warmth／golden，呼叫 `sampleSkin(UV.x, dryness=-0.016)`，並以 `height_above_band` 及 smoothstep(-0.072,-0.008,·) 控制 waistband concealment。最後套用 `lightTorso` 與 `hemLight` 的 under-cloth mix；不套用 leg-only yarn shadow 或 seat-contact term。
 
