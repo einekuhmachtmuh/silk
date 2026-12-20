@@ -194,7 +194,7 @@ static int silk_resources_load_one_skin_map(
 
 	row_bytes = (uint64_t)width * 4u;
 	pixel_bytes = row_bytes * (uint64_t)height;
-	if (row_bytes > UINT_MAX || pixel_bytes > UINT_MAX || pixel_bytes > SIZE_MAX)
+	if (row_bytes > UINT_MAX || pixel_bytes > UINT_MAX)
 	{
 		silk_resources_set_error(error, error_capacity, name, "validate WIC image byte size", E_INVALIDARG);
 		goto cleanup;
