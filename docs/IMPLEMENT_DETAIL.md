@@ -1830,7 +1830,7 @@ Microsoft API references (Microsoft Learn; these pages do not display individual
 
 ### Build／test／shader／package evidence
 
-- Current branch HEAD at report time: `4db86e474263f5e25485b8540e4d0bd061434ba3` (log update commit). The latest `tests/compile.log` contains `./scripts/build.sh debug` and `./scripts/build.sh release` invocations.
+- Test-log snapshot commit: `4db86e474263f5e25485b8540e4d0bd061434ba3` (`test log`; later commits in this report only update documentation). The latest `tests/compile.log` contains `./scripts/build.sh debug` and `./scripts/build.sh release` invocations.
 - Both configurations record `math/profile/geometry/skirt tests passed: 3258546 assertions`; `jobs tests passed` with parallel range, serial fallback and failure barrier; and a successful-returning `wool_test` output for deterministic 512×512 RGBA8 data with 26,165 raised-fibre pixels and green-channel range [72,229].
 - Exactly 19 SM5.0 entrypoints are recorded per configuration (38 compilation records total): solid (2), hosiery (2), hosiery shadow (2), skin (2), torso/pelvic/abdomen skin (3), skirt/pile/hem/waistband (6), and briefs (2). Debug and Release both include all 19.
 - Both package／PE audit sections report no MSYS2／MinGW runtime DLL imports in the application, no D3DCompiler runtime dependency in the application, and the build-time shader_checker is not packaged. The shader checker itself is expected to import D3DCompiler at build time.
