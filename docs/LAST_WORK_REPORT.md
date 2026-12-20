@@ -3,6 +3,7 @@
 日期：2026-12-20  
 分支：native-d3d11-dev  
 起始 HEAD：e02ddcb4d80cb3322b0ba1def07adc1d157e2574
+本輪提交：4fedece3b7237383f2f1c16e6abac6efb0955bf3
 
 ## 工作狀態與最新驗證
 
@@ -14,7 +15,7 @@
 - tests/debug.log：D3D11 Feature Level 11_1、3 background workers plus caller、Debug 8-slot timestamp profiler；skin／torso／briefs／skirt／hosiery／兩腿 yarn-shadow resources 初始化及 11 meshes upload 成功；記錄普通／rise patch、release settling、captured-hit re-grab、background orbit、skirt click consumed。Renderer 與 CPU scene 正常 cleanup。實際 summary：**638 frames、13 CPU metrics、2 GPU metrics、4 dropped、0 query errors**。
 - GPU average：renderer.scene_draw_gpu 24.8883 ms（n=634）；renderer.yarn_shadow_gpu 0.7806 ms（n=379）。前者不含 yarn-shadow／Present，後者只量實際 dirty caster redraw；都不是完整 frame time／FPS。CPU scopes 巢狀，不能相加；沒有 Release timing、相同軌跡 A/B 或 per-material breakdown。
 
-較早文件中的 957／1,158 frames 及 3,258,546 assertions 與目前 log 不一致，應以目前 log 實際內容為準。
+較早文件中的 957／1,158 frames 及 3,258,546 assertions 與目前 log 不一致，應以目前 log 實際內容為準。GitHub Actions branch workflow-runs API 目前回傳空集合，沒有 CI run 可作額外驗證。
 
 ## 本輪完成的工作
 

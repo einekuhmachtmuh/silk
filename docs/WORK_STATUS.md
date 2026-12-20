@@ -2,7 +2,7 @@
 
 更新日期：2026-12-20
 工作分支：native-d3d11-dev
-本輪最新 source／test commit：本文件更新 commit（camera API trajectory regression）；其 parent 為測試 log commit e02ddcb4d80cb3322b0ba1def07adc1d157e2574。
+本輪最新 source／test commit：4fedece3b7237383f2f1c16e6abac6efb0955bf3（camera API trajectory regression）；其 parent 為測試 log commit e02ddcb4d80cb3322b0ba1def07adc1d157e2574。
 
 ## 目前狀態（以目前人工 logs 與最新使用者回報為準）
 
@@ -10,6 +10,7 @@
 - 目前 tests/compile.log／tests/debug.log 是較早文件摘要之後再提交的最新人工 log snapshot（commit e02ddcb）。其 parent 140ba629 是舊工作報告更新 commit；e02ddcb 僅修改兩份 logs。因此目前 log 已覆蓋當時 branch source 的 Stage 5 trajectory fixture 與 skirt edge-profile single-owner source；舊 §36–§38 中「logs 仍早於這些 source changes」的句子已被本段取代。
 - tests/compile.log：Debug 執行 scripts/build.sh debug，記錄 math/profile/geometry/skirt tests **3,259,226 assertions**、serial／parallel stocking-to-skirt trajectory **113 fixed steps matched**、jobs regression、deterministic wool_test（512×512 RGBA8、26,165 raised-fibre pixels）。Debug 與 Release 各編譯 19 個 SM5.0 entrypoints（共 38 次），兩者均通過 package／PE audit；application 無 MSYS2／MinGW runtime DLL imports，也無 D3DCompiler runtime dependency，build-time shader_checker 未打包。Release 依目前 build policy 不建置／執行獨立 math／jobs／wool regression executables。Log 未顯示額外獨立的 make test shell command；Debug script 依政策自動執行 test target。
 - tests/debug.log：FL 11_1、3 background workers plus caller、Debug 8-slot GPU timestamp profiler；目前 materials／skin maps／torso／briefs／skirt／hosiery／兩腿 1024² yarn-shadow resources 建立，11 meshes upload；事件涵蓋 ordinary／rise patch、release／settling／captured-hit re-grab、background orbit 及 skirt-region consumed。Renderer 與 CPU scene 正常 cleanup。實際 shutdown summary：**638 frames、13 CPU metrics、2 GPU metrics、4 dropped、0 query errors**。文件舊摘要的 957／1,158 frames、3,258,546 assertions 已過時。
+- 目前查詢 GitHub Actions branch workflow runs 為空，沒有可引用的 CI run／CI PASS。
 - 最新 GPU summary：renderer.scene_draw_gpu average 24.8883 ms（n=634）；renderer.yarn_shadow_gpu average 0.7806 ms（n=379）。CPU scopes 相互巢狀；scene_draw 不含 yarn-shadow／Present，二者都不是完整 frame time／FPS，也不可與 CPU scopes 相加。沒有 Release runtime timing、同軌跡 before／after A/B 或 per-material GPU breakdown，故不宣稱效能改善已量化。
 - 已實作的上一個 Stage 5 baseline：113-step serial／parallel ordinary stocking target ramp、release settling、skirt recovery，逐步比較 stocking／patch+drag／body-swing／contact／skirt solver／render-derived digests；目前人工 compile log 記錄兩路徑匹配。
 - 本輪新增 silk_test_camera_input_trajectory：把 unrestricted yaw／pitch、跨 viewport 尺寸的 anchored zoom、RMB pan、orthographic MVP 投影串成 deterministic CPU regression。這是 test-only source；目前 log 不含此新增測試，必須在目標 UCRT64 Debug 下一次執行後才能標 PASS。
