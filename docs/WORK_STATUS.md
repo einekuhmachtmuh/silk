@@ -644,7 +644,7 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
   - Debug：`DEBUG=1 OPT_LEVEL=-O3 TEST_OPT_LEVEL=-O2 test package verify`。Application 使用 `-O3` 並保留 `-g3`／`SILK_DEBUG`；regression executables 維持 `-O2`，並由此入口自動執行 `make test` target。
   - Release：`OPT_LEVEL=-O3 TEST_OPT_LEVEL=-O3 package verify`。不建置／執行 math、jobs、wool regression executables；`package` 仍依賴 `all` 與全部 runtime CSO，故 build-time `shader_checker` 仍會被建立並以 D3DCompile 預編譯所有必要 shader，之後照常 package／PE audit。
   - `Makefile`、shader HLSL flags、runtime app linkage、clean 路徑與手動維護的兩份 test logs 均未修改。 `TEST_OPT_LEVEL=-O3` 在 Release 僅供必要的 shader checker helper C compilation。
-- `tests/math_test.c` commit `22ba047a00a5edce2ff438498ce7c3e790ea2b88` 新增 `silk_test_serial_parallel_pull_trajectory`。它分別以 caller-thread serial fallback 與兩個 background workers 建立 scene 並執行同一 ordinary-stocking target ramp、release settling、skirt recovery；每個 1/90 s fixed step 保存 stocking／patch+drag／body-swing／contact／skirt solver／render-derived state 的 digest，再逐步比較。主程式執行完既有 geometry／interaction regressions 後才切換 jobs pool，因此不改變既有 fixtures 的執行環境。
+- `tests/math_test.c` commit `2c9c87249e96d1c63827017b5ebd90a6b16e1a6b` 新增 `silk_test_serial_parallel_pull_trajectory`。它分別以 caller-thread serial fallback 與兩個 background workers 建立 scene 並執行同一 ordinary-stocking target ramp、release settling、skirt recovery；每個 1/90 s fixed step 保存 stocking／patch+drag／body-swing／contact／skirt solver／render-derived state 的 digest，再逐步比較。主程式執行完既有 geometry／interaction regressions 後才切換 jobs pool，因此不改變既有 fixtures 的執行環境。
 - 這個 fixture 驗證目前 CPU paths 的 serial／parallel 可重複性；它不是預先凍結的 HTML golden data、不是 mouse/camera 完整輸入重播，也不能單獨證明與 silk.html 的逐步數值等價。
 
 ### 文件同步
