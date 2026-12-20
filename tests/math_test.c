@@ -94,6 +94,89 @@ static int silk_test_math_vector_primitives(void)
 	return 1;
 }
 
+
+static int silk_test_body_transform_math(void)
+{
+	const SilkBodyTransform transform = {0.37f, 0.23f};
+	const SilkBodyTransform invalid_transform = {NAN, 0.0f};
+	SilkVec3 local_point = {1.25f, -0.75f, 2.5f};
+	SilkVec3 world_point;
+	SilkVec3 roundtrip_point;
+	SilkVec3 local_vector = {0.4f, 0.8f, -0.3f};
+	SilkVec3 world_vector;
+	SilkVec3 roundtrip_vector;
+	SilkVec3 unchanged_point = {91.0f, 92.0f, 93.0f};
+	SilkCamera camera = {0};
+	float body_matrix[16];
+	float view_projection[16];
+	float composed_mvp[16];
+	float invalid_matrix[16];
+	float world_components[4];
+	float actual_clip[4];
+	float expected_clip[4];
+	size_t row;
+	size_t column;
+
+	SILK_TEST_CHECK(silk_math_body_transform_point_to_world(
+		&transform, local_point, &world_point));
+	SILK_TEST_CHECK(silk_math_body_transform_point_to_local(
+		&transform, world_point, &roundtrip_point));
+	SILK_TEST_CHECK(silk_test_near(roundtrip_point.x, local_point.x, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(roundtrip_point.y, local_point.y, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(roundtrip_point.z, local_point.z, 2.0e-6f));
+
+	SILK_TEST_CHECK(silk_math_body_transform_vector_to_world(
+		&transform, local_vector, &world_vector));
+	SILK_TEST_CHECK(silk_math_body_transform_vector_to_local(
+		&transform, world_vector, &roundtrip_vector));
+	SILK_TEST_CHECK(silk_test_near(roundtrip_vector.x, local_vector.x, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(roundtrip_vector.y, local_vector.y, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(roundtrip_vector.z, local_vector.z, 2.0e-6f));
+
+	SILK_TEST_CHECK(silk_math_body_transform_build_matrix(&transform, body_matrix));
+	SILK_TEST_CHECK(silk_test_near(body_matrix[0], cosf(transform.rotation_z_radians), 1.0e-7f));
+	SILK_TEST_CHECK(silk_test_near(body_matrix[1], sinf(transform.rotation_z_radians), 1.0e-7f));
+	SILK_TEST_CHECK(silk_test_near(body_matrix[4], -sinf(transform.rotation_z_radians), 1.0e-7f));
+	SILK_TEST_CHECK(silk_test_near(body_matrix[5], cosf(transform.rotation_z_radians), 1.0e-7f));
+	SILK_TEST_CHECK(body_matrix[12] == transform.translation_x && body_matrix[15] == 1.0f);
+
+	SILK_TEST_CHECK(silk_camera_initialize(&camera));
+	SILK_TEST_CHECK(silk_camera_build_orthographic_mvp(
+		&camera, 1280.0f / 900.0f, 0.03f, 25.0f, view_projection));
+	SILK_TEST_CHECK(silk_math_body_transform_compose_mvp(
+		&transform, view_projection, composed_mvp));
+	world_components[0] = world_point.x;
+	world_components[1] = world_point.y;
+	world_components[2] = world_point.z;
+	world_components[3] = 1.0f;
+	for (column = 0u; column < 4u; ++column)
+	{
+		actual_clip[column] =
+			local_point.x * composed_mvp[column] +
+			local_point.y * composed_mvp[4u + column] +
+			local_point.z * composed_mvp[8u + column] +
+			composed_mvp[12u + column];
+		expected_clip[column] = 0.0f;
+		for (row = 0u; row < 4u; ++row)
+			expected_clip[column] += world_components[row] *
+				view_projection[row * 4u + column];
+		SILK_TEST_CHECK(silk_test_near(actual_clip[column], expected_clip[column], 2.0e-5f));
+	}
+
+	for (row = 0u; row < 16u; ++row)
+		invalid_matrix[row] = 123.0f;
+	SILK_TEST_CHECK(!silk_math_body_transform_point_to_world(
+		&invalid_transform, local_point, &unchanged_point));
+	SILK_TEST_CHECK(unchanged_point.x == 91.0f && unchanged_point.y == 92.0f &&
+		unchanged_point.z == 93.0f);
+	SILK_TEST_CHECK(!silk_math_body_transform_build_matrix(
+		&invalid_transform, invalid_matrix));
+	SILK_TEST_CHECK(invalid_matrix[0] == 123.0f && invalid_matrix[15] == 123.0f);
+	return 1;
+}
+
+
+
 static int silk_test_camera_basis_and_free_rotation(void)
 {
 	SilkCamera camera = {0};
@@ -272,6 +355,9 @@ static int silk_test_renderer_pick_nearest_surface(void)
 	SilkSceneGeometry scene = {0};
 	SilkCamera camera = {0};
 	SilkRendererPick pick = {0};
+	const SilkBodyTransform identity_body_transform = {0.0f, 0.0f};
+	const SilkBodyTransform translated_body_transform = {0.045f, 0.0099f};
+	SilkVec3 world_hit;
 	SilkVec3 blocker_positions[3] =
 	{
 		{-2.0f, 0.0f, 6.0f},
@@ -330,10 +416,18 @@ static int silk_test_renderer_pick_nearest_surface(void)
 
 	/* A nearer briefs triangle must block the stocking behind it. */
 	SILK_TEST_CHECK(silk_renderer_pick_surface(
-		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
+		&scene, &camera, &identity_body_transform, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
 	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_BLOCKED);
 	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_BRIEFS);
 	SILK_TEST_CHECK(silk_renderer_pick_classify_region(&pick) == SILK_RENDERER_PICK_REGION_OTHER);
+	/* A world-space ray must be inverted before intersection with body-local meshes. */
+	SILK_TEST_CHECK(silk_renderer_pick_surface(
+		&scene, &camera, &translated_body_transform,
+		640.0f, 450.0f, 1280.0f, 900.0f, &pick));
+	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_BRIEFS);
+	SILK_TEST_CHECK(silk_math_body_transform_point_to_world(
+		&translated_body_transform, pick.position, &world_hit));
+	SILK_TEST_CHECK(silk_test_near(world_hit.x, 0.0f, 2.0e-5f));
 	SILK_TEST_CHECK(pick.triangle_index == 0u);
 	SILK_TEST_CHECK(pick.vertex_indices[0] == 0u &&
 		pick.vertex_indices[1] == 1u && pick.vertex_indices[2] == 2u);
@@ -349,7 +443,7 @@ static int silk_test_renderer_pick_nearest_surface(void)
 	for (i = 0u; i < 3u; ++i)
 		blocker_positions[i].z = 4.0f;
 	SILK_TEST_CHECK(silk_renderer_pick_surface(
-		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
+		&scene, &camera, &identity_body_transform, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
 	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_STOCKING);
 	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_STOCKING_LEFT);
 	SILK_TEST_CHECK(silk_renderer_pick_classify_region(&pick) == SILK_RENDERER_PICK_REGION_STOCKING);
@@ -361,7 +455,7 @@ static int silk_test_renderer_pick_nearest_surface(void)
 	normals[1] = (SilkVec3){0.0f, 0.0f, 0.0f};
 	normals[2] = (SilkVec3){0.0f, 0.0f, 0.0f};
 	SILK_TEST_CHECK(silk_renderer_pick_surface(
-		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
+		&scene, &camera, &identity_body_transform, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
 	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_STOCKING);
 	SILK_TEST_CHECK(isfinite(pick.normal.x) && isfinite(pick.normal.y) &&
 		isfinite(pick.normal.z));
@@ -374,20 +468,20 @@ static int silk_test_renderer_pick_nearest_surface(void)
 	for (i = 0u; i < 3u; ++i)
 		blocker_positions[i].z = 5.0f;
 	SILK_TEST_CHECK(silk_renderer_pick_surface(
-		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
+		&scene, &camera, &identity_body_transform, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
 	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_BLOCKED);
 	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_BRIEFS);
 
 	/* A pointer outside the triangle footprint, or an empty scene, is no hit. */
 	SILK_TEST_CHECK(silk_renderer_pick_surface(
-		&scene, &camera, 1279.0f, 450.0f, 1280.0f, 900.0f, &pick));
+		&scene, &camera, &identity_body_transform, 1279.0f, 450.0f, 1280.0f, 900.0f, &pick));
 	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_NONE);
 	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_NONE);
 	SILK_TEST_CHECK(silk_renderer_pick_classify_region(&pick) == SILK_RENDERER_PICK_REGION_BACKGROUND);
 	scene.briefs = (SilkGeometryMesh){0};
 	scene.stockings[0] = (SilkStockingMesh){0};
 	SILK_TEST_CHECK(silk_renderer_pick_surface(
-		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
+		&scene, &camera, &identity_body_transform, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
 	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_NONE);
 
 	/*
@@ -414,7 +508,7 @@ static int silk_test_renderer_pick_nearest_surface(void)
 	scene.skirt_simulation.render_mesh.vertex_count = 3u;
 	scene.skirt_simulation.render_mesh.index_count = 3u;
 	SILK_TEST_CHECK(silk_renderer_pick_surface(
-		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
+		&scene, &camera, &identity_body_transform, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
 	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_BLOCKED);
 	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_SKIRT);
 	SILK_TEST_CHECK(silk_renderer_pick_classify_region(&pick) == SILK_RENDERER_PICK_REGION_SKIRT);
@@ -422,7 +516,7 @@ static int silk_test_renderer_pick_nearest_surface(void)
 	for (i = 0u; i < 3u; ++i)
 		blocker_positions[i].z = 4.0f;
 	SILK_TEST_CHECK(silk_renderer_pick_surface(
-		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
+		&scene, &camera, &identity_body_transform, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
 	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_STOCKING);
 	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_STOCKING_LEFT);
 	SILK_TEST_CHECK(pick.ray_distance > 1.9f && pick.ray_distance < 2.1f);
@@ -442,7 +536,7 @@ static int silk_test_renderer_pick_nearest_surface(void)
 	pick.triangle_index = 123u;
 	pick.ray_distance = 456.0f;
 	SILK_TEST_CHECK(!silk_renderer_pick_surface(
-		&scene, &camera, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
+		&scene, &camera, &identity_body_transform, 640.0f, 450.0f, 1280.0f, 900.0f, &pick));
 	SILK_TEST_CHECK(pick.disposition == SILK_RENDERER_PICK_DISPOSITION_STOCKING);
 	SILK_TEST_CHECK(pick.surface == SILK_RENDERER_PICK_SURFACE_STOCKING_RIGHT);
 	SILK_TEST_CHECK(pick.triangle_index == 123u);
@@ -515,10 +609,11 @@ static int silk_test_stocking_drag_target(void)
 	SilkRendererPick pick = {0};
 	SilkStockingDrag drag = {0};
 	SilkStockingDrag previous;
-	SilkQuaternion identity = {0.0f, 0.0f, 0.0f, 1.0f};
-	SilkQuaternion quarter_turn = {
-		0.0f, 0.70710678118654752440f, 0.0f, 0.70710678118654752440f};
-	SilkQuaternion invalid_orientation = {0.0f, 0.0f, 0.0f, 0.0f};
+	SilkStockingDrag transformed_drag = {0};
+	SilkRendererPick transformed_pick = {0};
+	const SilkBodyTransform identity = {0.0f, 0.0f};
+	const SilkBodyTransform quarter_turn = {1.57079632679489661923f, 0.25f};
+	const SilkBodyTransform invalid_orientation = {NAN, 0.0f};
 	SilkVec3 expected_world;
 	SilkVec3 expected_local;
 	float source_limit = 0.29f + 0.56f * 0.65f + 120.0f * 0.0022f;
@@ -541,8 +636,16 @@ static int silk_test_stocking_drag_target(void)
 		silk_math_dot_vec3(drag.plane_normal_world, camera.forward), 1.0f, 2.0e-6f));
 	SILK_TEST_CHECK(!silk_stocking_begin_drag(&pick, camera.forward, &drag));
 
+	transformed_pick = pick;
+	transformed_pick.position = (SilkVec3){1.0f, 2.0f, 3.0f};
+	SILK_TEST_CHECK(silk_stocking_begin_drag_with_transform(
+		&transformed_pick, camera.forward, &quarter_turn, &transformed_drag));
+	SILK_TEST_CHECK(silk_test_near(transformed_drag.world_anchor.x, -1.75f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(transformed_drag.world_anchor.y, 1.0f, 2.0e-6f));
+	SILK_TEST_CHECK(silk_test_near(transformed_drag.world_anchor.z, 3.0f, 2.0e-6f));
+
 	SILK_TEST_CHECK(silk_stocking_update_drag_target(
-		&camera, 640.0f, 450.0f, 1280.0f, 900.0f, identity, &drag));
+		&camera, 640.0f, 450.0f, 1280.0f, 900.0f, &identity, &drag));
 	SILK_TEST_CHECK(silk_test_near(drag.raw_delta_length, 0.0f, 2.0e-6f));
 	SILK_TEST_CHECK(silk_test_near(drag.raw_tension, 0.0f, 2.0e-6f));
 	SILK_TEST_CHECK(silk_test_near(drag.depth_offset, 0.016f, 2.0e-6f));
@@ -564,7 +667,7 @@ static int silk_test_stocking_drag_target(void)
 
 	/* Captured pointer coordinates may leave the viewport; raw tension remains observable. */
 	SILK_TEST_CHECK(silk_stocking_update_drag_target(
-		&camera, 1640.0f, 450.0f, 1280.0f, 900.0f, quarter_turn, &drag));
+		&camera, 1640.0f, 450.0f, 1280.0f, 900.0f, &quarter_turn, &drag));
 	SILK_TEST_CHECK(silk_test_near(drag.raw_delta_length, 4.4f, 3.0e-6f));
 	SILK_TEST_CHECK(drag.raw_tension > 1.0f);
 	SILK_TEST_CHECK(drag.held == 1);
@@ -576,9 +679,9 @@ static int silk_test_stocking_drag_target(void)
 		source_limit * camera.right.x - drag.depth_offset * camera.forward.x,
 		source_limit * camera.right.y - drag.depth_offset * camera.forward.y,
 		source_limit * camera.right.z - drag.depth_offset * camera.forward.z};
-	/* Inverse +90-degree yaw maps world (x,y,z) to body-local (-z,y,x). */
+	/* Inverse +90-degree Z rotation maps world (x,y,z) to body-local (y,-x,z). */
 	expected_local = (SilkVec3){
-		-expected_world.z, expected_world.y, expected_world.x};
+		expected_world.y, -expected_world.x, expected_world.z};
 	SILK_TEST_CHECK(silk_test_near(
 		drag.target_body_local.x, expected_local.x, 3.0e-6f));
 	SILK_TEST_CHECK(silk_test_near(
@@ -595,7 +698,7 @@ static int silk_test_stocking_drag_target(void)
 		drag.target_body_local.y == previous.target_body_local.y &&
 		drag.target_body_local.z == previous.target_body_local.z);
 	SILK_TEST_CHECK(!silk_stocking_update_drag_target(
-		&camera, 1640.0f, 450.0f, 1280.0f, 900.0f, invalid_orientation, &drag));
+		&camera, 1640.0f, 450.0f, 1280.0f, 900.0f, &invalid_orientation, &drag));
 	SILK_TEST_CHECK(drag.raw_delta_length == previous.raw_delta_length &&
 		drag.raw_tension == previous.raw_tension &&
 		drag.target_body_local.x == previous.target_body_local.x &&
@@ -7827,6 +7930,7 @@ int main(void)
 
 	if (!silk_test_math_scalar_primitives() ||
 		!silk_test_math_vector_primitives() ||
+		!silk_test_body_transform_math() ||
 		!silk_test_body_swing() ||
 		!silk_test_camera_basis_and_free_rotation() ||
 		!silk_test_camera_zoom_anchor() ||
