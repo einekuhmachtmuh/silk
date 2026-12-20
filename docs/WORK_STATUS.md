@@ -387,3 +387,32 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - 本執行環境無法啟動目標 MSYS2 UCRT64／Windows toolchain，亦無 D3D11.1 runtime／目標 GPU；本輪沒有執行 `scripts/build.sh debug`、`scripts/build.sh release`、`make test`、shader checker、PE audit 或實機比較。未宣稱 build／test／performance PASS。
 - 下一次需在目標機重跑上述 build／test；再以相同 StockingPose trajectory 比較 Debug collision scope、Release frame pacing、`skirt.render_flush`、`skirt.render_upload` 與實際掉幀／畫面。若精確 state comparison 失敗，先停用此 range 路徑並追查資料競爭／未察覺的 shared dependency，不可繼續侵略性優化。
 - 下一個功能切片仍是 source-faithful `body.rotation.z`、`body.position.x`、`updateMatrixWorld(true)` 的完整 body transform；必須一次涵蓋 renderer、skin／hosiery、picker、world-space drag anchor／plane、body quaternion、yarn-shadow light matrix 與 dirty generation，不能只轉 mesh。完整 skirt wool material、其餘 acceptance 與 Stage 3A／3B／4 仍未完成。
+
+## 28. 2026-12-20 Windows legacy identifier collision、實機回報與優化閘門
+
+### 使用者本輪回報
+- 使用者口頭表示 Debug／Release 掉幀都有改善，但仍有輕微掉幀；Release 主觀感受較佳。本輪沒有新實機圖片，因此不記錄任何圖片觀察，也不把主觀感受視為量測結果。
+
+### debug.log 可支持的結論
+- 最新可讀 tests/debug.log 記錄 2,379 frames、3 個 background workers 加 caller thread，以及 D3D Feature Level 11_1。
+- CPU scopes 平均：simulation.fixed_step_batch 41.5968 ms；skirt.render_flush 21.5670 ms；skirt.fixed_step 7.4563 ms；stocking.fixed_step 4.0768 ms；stocking.derived_data 9.9585 ms；skirt.render_upload 1.4897 ms。
+- scopes 有巢狀關係，不可相加；它們不是 GPU timestamps、完整 frame time 或 dropped-frame counter。該 log 沒有 skirt.fixed.collision_projection，也沒有 Release timing，故不能評估最新 collision range 的性能，亦不能以此證明 Release 比 Debug 好。
+- tests/compile.log 含 Debug／Release build、3,258,510 assertions、jobs tests、SM5.0 shader compile 與 PE audit，但它的 source snapshot 早於 collision range 新增及本輪命名修正，不能視為目前 HEAD 的 PASS。
+
+### 本輪實作
+- src/skirt.c：將 silk_skirt_separate_panels 的 near 局部變數改為 column_reference_angle；僅改名，不改數值、計算、rounding、迴圈或資料布局。
+- docs/NAMING_CONVENTIONS.md §2.3.1：新增 Windows SDK／compiler legacy compatibility identifier 規則。專案自有 identifier 不使用裸 near／far；不以 #undef 或 include order 作修補。註解和字串不受此限制。
+- docs/IMPLEMENT_DETAIL.md §14.32、docs/IMPLEMENT_PLAN.md §28：記錄 macro collision 背景、性能判讀及驗收閘門。
+- docs/SILK_REF.md §14.32：把 silk.html 的 body rotation／translation／world-matrix 來源與 Native 受影響模組列為下一功能切片索引；明確標記尚未實作。
+- 本輪沒有新增 solver／GPU／renderer 優化，也沒有直接移植 native-d3d11-foundation 原始碼。
+
+### Commit 核對與命名問題
+- af185881fc04390da76cf84dacacffa6d8a23465 在 src/skirt.c 新增 debug.h include；src/debug.h 包含 windows.h。與同一 translation unit 內原有 near 識別字構成 Windows compatibility macro collision 風險。
+- 檢查目前可讀 branch commit history，未找到明確標示 near／far 修正的 commit；在修正前的目前 branch source 仍看得到 near 宣告。故不能聲稱使用者手動修正已出現在該 branch 的 commit history；本輪已提交具體改名。
+- src/renderer_pick.h 中 camera near/far 是一般註解，不是識別字，刻意保留。
+
+### 優化決策與下一步
+- 暫停擴大侵略性優化。先在目標 MSYS2 UCRT64／Windows 環境執行 scripts/build.sh debug、scripts/build.sh release、make test，再用相同拖曳／release trajectory 收集 Debug 的 collision projection scope 與 Release 的 frame pacing、flush／upload 數據。
+- 只有 serial／parallel exact-state regression 通過，且端到端 Release frame pacing 有可重複改善，才擴大 CPU parallelization。維持 in-place PBD edge traversal、shared-data reductions 及 D3D11 immediate-context renderer-thread ownership。
+- 下一個功能切片是 silk.html 的 body.rotation.z、body.position.x、updateMatrixWorld(true) 完整 transform；需一起完成 camera-relative picking、world-space drag anchor／plane、solver local chart、所有相關 rendering／normal／lighting 及 yarn-shadow matrix／dirty key。不得只旋轉 mesh。
+- 本次執行環境沒有目標 Windows／UCRT64／D3D11.1 runtime，未執行 build、make test、shader checker 或實機 benchmark；Stage 3A／3B／4 仍未完成。
