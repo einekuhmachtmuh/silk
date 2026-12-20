@@ -579,3 +579,33 @@ Source commit：`073b02c955667510131d9ae9efd6dfe87c78b46c`（parent `471bc559c5f
 - 本執行環境無法解析 github.com 以 clone／checkout repository，亦未具備可用的 Windows UCRT64／D3D11.1 target toolchain／GPU。此輪未執行新的 `scripts/build.sh debug`、`scripts/build.sh release`、`make test`、`briefs.hlsl` D3DCompile、package／PE audit 或 runtime／screenshot。
 - 舊 tests logs 不涵蓋本節 changes，使用者的正常畫面回報亦是本節 changes 前的狀態。當前狀態僅為 source integration + static checks，不是 Debug／Release build PASS 或視覺 PASS。
 - 下一 gate：目標機 pull 最新 branch 後執行 Debug／Release build、`make test`、確認兩個 briefs SM5.0 CSOs 生成與 package／PE audit；D3D11.1 啟動後檢查 default front view knit／stitch／seat cavity／hem light，並轉動 body／camera 檢查 world-space normal／lighting。需要截圖時按 Detail §10.1 存為 `tests/test_briefs_front_01.png`。Yoke／abdomen／pelvic saddle 的 torso skin/material 仍是後續 Stage 3A 工作。
+
+## 35. 2026-12-20 torso yoke／abdomen／pelvic saddle skin material source integration
+
+### 使用者基線與人工 logs
+
+- 使用者本輪回報：最新 Debug／Release 的所有畫面功能正常。這是本節 torso source changes 之前的實機基線；不延伸為新 torso materials 已通過實機驗收。
+- 目前 repository 的 `tests/compile.log` 記錄 Debug／Release builds、math/profile/geometry/skirt 各 3,258,546 assertions、jobs／wool tests、package／PE import audit 成功；其中 shader checker 只有 16 個 entries（包含 briefs VS／PS），沒有本節新增的 torso VS／pelvic PS／abdomen PS。
+- 目前 `tests/debug.log` 記錄 D3D11 Feature Level 11_1、386 frames、13 CPU／2 GPU metrics、gpu_dropped=3、gpu_query_errors=0，並完成 renderer 與 CPU scene cleanup。GPU scene_draw n=383、average=20.7332 ms；yarn-shadow n=256、average=0.7822 ms。兩者都是局部 scope，不是完整 frame time／FPS，且 log 早於本節 source changes。
+- 以上人工 logs 未被修改；它們只證明 log 對應的舊 source snapshot。
+
+### 本節 source changes
+
+- `shaders/skin.hlsl` 新增 `torso_skin_vs_main`、`pelvic_skin_ps_main`、`abdomen_skin_ps_main` 三個 SM5.0 entrypoints，並抽出 `silk_skin_sample_surface`，重用 HTML skinAtUV／sampleSkin 的雙頻 dermis、pigment、grain、ridge、TBN 與 roughness 公式。Yoke／pelvic saddle 共用 pelvic material；abdomen 保留 navel、inner fold 與 waistband concealment。
+- Source review 發現 HTML torso tangent frame 使用已轉為 world-space 的 `vNormal`。已修正 torso VS 在輸出前以 body_rotation 轉 normal；PS 在 world-space 建立 tangent／bitangent；local position／UV／height 保持 source-local 語意。既有 leg skin VS／PS 未改。
+- `src/renderer.h`／`src/renderer.c`：新增 12-byte immutable torso UV／height stream；yoke／saddle height 為 0，abdomen stream 逐 vertex 讀取 `scene->torso.height_above_band` 並檢查 count／finite values。新增 torso VS／兩個 PS／input layout owners，沿用 224-byte `SilkRendererSkinConstants`，不擴張 leg skin cbuffer。
+- Renderer slots 0／4（yoke／pelvic saddle）在 leg skin 後、briefs 前繪製；slot 1（abdomen）在 skirt outer／hem／waistband／pile 後、hosiery 前繪製。三者從 solid diagnostic loop 排除；SRV t0–t3 draw 後 unbind；新增 buffer／shader／layout 均納入 partial-init／normal-shutdown cleanup。
+- `Makefile` 新增 `torso_skin_vs.cso`、`pelvic_skin_ps.cso`、`abdomen_skin_ps.cso` 三個 SM5.0 outputs；目前完整 outputs 預期 19 個。Runtime 仍讀 executable-adjacent CSO，不新增 D3DCompiler runtime dependency。
+- 更新 `IMPLEMENT_PLAN.md` §34／Stage 3A／pass order、`IMPLEMENT_DETAIL.md` §7.5.2／§7.10.8／§11、`SILK_REF.md` §14.6.4–§14.6.5／native quick index，以及本輪 `LAST_WORK_REPORT.md`。
+
+### 遞迴影響檢查
+
+- 檢查涵蓋 HTML yoke UV／pelvic saddle material reuse／abdomen UV、navelY=4.187 與 heightAboveBand；C／HLSL semantics、slot／stride／offset、224-byte CB reuse、world/local coordinate split、SRV bind／unbind、draw order、resource creation／release、Makefile output／package dependency。
+- 沒有改動 CPU geometry builder／scene ownership／picker／drag／camera／body-pose solver／skirt solver／HOSIERY／yarn-shadow／briefs／skirt shader ABI／CPU jobs／GPU profiler／white diagnostic clear；沒有整段複製 foundation branch renderer。
+- 靜態回讀亦修正了 torso pipeline log 的換行 escape。以上為 source-level review，不是 target compiler 或 D3D11 runtime 證據。
+
+### 驗證狀態與下一步
+
+- 本環境沒有 MSYS2 UCRT64／MinGW-w64、Windows SDK／D3D11 runtime、D3DCompile shader checker 或 GPU；目前只有通用 clang，且未有本地 repository checkout。故未執行本節後的 Debug／Release build、`make test`、19 個 SM5.0 entries、package／PE audit、D3D11.1 runtime、Debug layer 或視覺驗收。
+- 舊 compile.log 僅列出 16 個 shaders；舊 debug.log 及使用者的正常畫面回報皆早於本節變更。不得以它們聲稱新增 torso materials 已 PASS。Logs 保持原樣。
+- 下一 gate：目標 UCRT64 pull 最新 branch 後執行 Debug／Release build、`make test`、完整 19 個 SM5.0 outputs 與 package／PE audit；再以 D3D11.1 實機檢查 yoke／saddle seam、abdomen navel、waistband concealment、body Z rotation 下 world-space tangent／lighting，並重測 briefs／skirt／hosiery、camera／picker／drag。Stage 3A／correctness freeze 仍未完成。
