@@ -655,7 +655,7 @@ Next functional integration remains source-derived `body.rotation.z`／`body.pos
 ### Impact review
 
 - 未改 `silk.html`、CPU geometry／briefs mesh builder、picker／drag、camera、body transform、skirt／stocking solver、skin／hosiery HLSL、yarn-shadow caster／receiver、worker pool 或 GPU profiler schedule。
-- 未改 white diagnostic background。torso yoke／abdomen／pelvic saddle 仍走 solid diagnostic pass；skin shader 仍只接在既有 leg-skin meshes，不能把 modalBriefs material 誤稱為 torso skin material。
+- 本段是 §33 modalBriefs slice 當時的 impact snapshot：當時未改 white diagnostic background，torso yoke／abdomen／pelvic saddle 仍走 solid diagnostic pass；後續 §34 已另行接入 torso skin material，故目前狀態以 §34 為準。
 - 已 source-level 核對 HLSL input semantics、C/HLSL 176-byte packing、body normal transform、world-space light/view vectors、shader output/package rules、draw order、SRV unbind、resource create／release 與 failure cleanup。這些檢查不是 D3DCompile、target C compiler 或 D3D11 runtime 的替代。
 
 ### Verification boundary
