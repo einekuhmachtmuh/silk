@@ -23,6 +23,7 @@ typedef struct SilkRendererDebugVertex
 typedef struct SilkRendererDebugConstants
 {
 	float mvp[16];
+	float body_rotation[16];
 	float tint[4];
 } SilkRendererDebugConstants;
 
@@ -52,6 +53,7 @@ typedef struct SilkRendererSkinConstants
 {
 	float mvp[16];
 	float yarn_light_matrix[16];
+	float body_rotation[16];
 	float view_direction[4];
 	float skin_parameters[4];
 } SilkRendererSkinConstants;
@@ -66,9 +68,10 @@ _Static_assert(sizeof(SilkRendererDebugVertex) == 6u * sizeof(float), "Diagnosti
 _Static_assert(sizeof(SilkRendererHosieryVertex) == 9u * sizeof(float), "Hosiery attribute stride must match UV/rest-wale/rest-position/stretch.");
 _Static_assert(sizeof(SilkRendererSkinVertex) == 2u * sizeof(float), "Skin UV stream must match TEXCOORD0 float2.");
 _Static_assert(offsetof(SilkRendererSkinConstants, yarn_light_matrix) == 16u * sizeof(float), "Skin light matrix must match HLSL packing.");
-_Static_assert(offsetof(SilkRendererSkinConstants, view_direction) == 32u * sizeof(float), "Skin view direction must match HLSL packing.");
-_Static_assert(offsetof(SilkRendererSkinConstants, skin_parameters) == 36u * sizeof(float), "Skin map parameters must match HLSL packing.");
-_Static_assert(sizeof(SilkRendererSkinConstants) == 40u * sizeof(float), "Skin constants must be 160 bytes.");
+_Static_assert(offsetof(SilkRendererSkinConstants, body_rotation) == 32u * sizeof(float), "Skin body rotation must match HLSL packing.");
+_Static_assert(offsetof(SilkRendererSkinConstants, view_direction) == 48u * sizeof(float), "Skin view direction must match HLSL packing.");
+_Static_assert(offsetof(SilkRendererSkinConstants, skin_parameters) == 52u * sizeof(float), "Skin map parameters must match HLSL packing.");
+_Static_assert(sizeof(SilkRendererSkinConstants) == 56u * sizeof(float), "Skin constants must be 224 bytes.");
 _Static_assert(offsetof(SilkRendererHosieryVertex, rest_wale) == 2u * sizeof(float), "Hosiery rest-wale offset must match TEXCOORD1.");
 _Static_assert(offsetof(SilkRendererHosieryVertex, rest_position) == 5u * sizeof(float), "Hosiery rest-position offset must match TEXCOORD2.");
 _Static_assert(offsetof(SilkRendererHosieryVertex, stretch) == 8u * sizeof(float), "Hosiery stretch offset must match TEXCOORD3.");
@@ -79,8 +82,9 @@ _Static_assert(offsetof(SilkRendererHosieryConstants, phase) == 28u * sizeof(flo
 _Static_assert(sizeof(SilkRendererHosieryConstants) == 32u * sizeof(float), "Hosiery constant buffer must be 128 bytes.");
 _Static_assert(sizeof(SilkRendererHosieryShadowConstants) == 16u * sizeof(float), "Hosiery shadow constant buffer must be 64 bytes.");
 _Static_assert(offsetof(SilkRendererDebugVertex, normal) == 3u * sizeof(float), "Diagnostic NORMAL offset must follow POSITION.");
-_Static_assert(offsetof(SilkRendererDebugConstants, tint) == 16u * sizeof(float), "Diagnostic tint offset must match the HLSL cbuffer register boundary.");
-_Static_assert(sizeof(SilkRendererDebugConstants) == 20u * sizeof(float), "Diagnostic constant buffer must match the 80-byte HLSL layout.");
+_Static_assert(offsetof(SilkRendererDebugConstants, body_rotation) == 16u * sizeof(float), "Diagnostic body rotation must match HLSL packing.");
+_Static_assert(offsetof(SilkRendererDebugConstants, tint) == 32u * sizeof(float), "Diagnostic tint offset must match the HLSL cbuffer register boundary.");
+_Static_assert(sizeof(SilkRendererDebugConstants) == 36u * sizeof(float), "Diagnostic constant buffer must match the 144-byte HLSL layout.");
 
 static void silk_renderer_report_failure(SilkRenderer *renderer, const char *operation, HRESULT hresult)
 {
