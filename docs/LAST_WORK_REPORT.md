@@ -1,62 +1,105 @@
-# 本輪工作報告：Windows legacy identifier collision 與性能驗收閘門（2026-12-20）
+# 本輪工作報告：重新評估人工 logs 並整合 body-group transform（2026-12-20）
 
 ## 工作基線
+
 - Repository：einekuhmachtmuh/silk；branch：native-d3d11-dev。
-- 本輪開始時 HEAD：259284e48c692f9dbf6f1656e39cdd549778500b。
-- 已讀取 docs/WORK_PROMPT.txt、docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md、docs/SILK_REF.md、docs/NAMING_CONVENTIONS.md、docs/WORK_STATUS.md、docs/LAST_WORK_REPORT.md、完整 tests/debug.log 與 tests/compile.log，並核對 silk.html 的 body pose／animate source 區段及目前 C／H／HLSL source。
-- 依 WORK_PROMPT 的優先序，以專案要求及 silk.html 語意為準，SILK_REF 作 source quick index；foundation branch 沒有直接移植程式碼。
+- 使用者補上的人工測試 snapshot commit：71882b2c2cc5d6fa6cd7e4402852aabb32e870bd。
+- 已完整讀取 docs/WORK_PROMPT.txt、docs/LAST_WORK_REPORT.md、docs/WORK_STATUS.md、tests/debug.log、tests/compile.log，再依本輪工作讀取 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、NAMING_CONVENTIONS、GITHUB_MARKDOWN_LATEX_RULES 與 D3D_11_1_OPT_GUIDE；並核對 silk.html 的 body group、beginGrab、targetFromVector、animate、yarnShadows source。
+- 依 WORK_PROMPT 的證據優先序及 HTML 實際行為進行整合；沒有直接複製 native-d3d11-foundation 的 GPU compute／StructuredBuffer solver。
 
-## 性能狀態與本輪實機回報
-- 使用者口頭回報 Debug／Release 掉幀都比之前改善，但仍有輕微掉幀；Release 主觀感受比 Debug 好。本輪沒有實機圖片，故不作圖片分析或額外視覺推斷。
-- 最新可讀 tests/debug.log 記錄 2,379 frames、3 個 background workers 加 caller thread、D3D Feature Level 11_1。CPU scope 平均值：
-  - simulation.fixed_step_batch：41.5968 ms
-  - skirt.render_flush：21.5670 ms
-  - skirt.fixed_step：7.4563 ms
-  - stocking.fixed_step：4.0768 ms
-  - stocking.derived_data：9.9585 ms
-  - skirt.render_upload：1.4897 ms
-- 這些是 CPU scopes，部分巢狀，不能相加；不是 GPU timestamps、完整 frame time 或掉幀計數。該 log 未包含 skirt.fixed.collision_projection，也沒有 Release timing。因此它可指出 fixed-step batch／skirt flush 仍應優先量測，但不能驗證最新 collision range optimization 的效益，亦不能判斷 Release 和 Debug 的相對速度。
-- tests/compile.log 記錄 3,258,510 assertions、jobs tests、Debug／Release build、SM5.0 shader compile 和 PE/package audit；但它早於 collision range source 與本輪命名改動，不能算目前 HEAD 的建置或測試結果。
+## 一、重新評估補上的人工 logs
 
-## near 編譯衝突核對及修正
-- commit af185881fc04390da76cf84dacacffa6d8a23465 在 src/skirt.c 新增 #include "debug.h"；src/debug.h 直接包含 <windows.h>。同一 translation unit 原先仍在 silk_skirt_separate_panels 使用裸識別字 near。Windows SDK 相容性標頭在部分組態可能將 near／far 定義為空 macro，preprocessor 因而可能在宣告處刪除識別字。
-- 精確而言，near／far 在此是 Windows legacy compatibility macro collision，不是現代 C 標準保留字。Microsoft-hosted Q&A 可見 minwindef.h 的 near macro 定義；近年的 Windows build issue 亦記錄 windows.h 引入 near/far 空 macro 導致編譯錯誤。
-- 檢查目前 branch 可讀 commit history，沒有找到一筆明確記錄 near／far 手動修正的 commit；而修正前 HEAD 的 src/skirt.c 仍有該識別字。
-- 可核對的外部技術來源：Microsoft Q&A〈Why this program with near pointer doesn't work?〉（Debojit Acharjee 提問；Minxin Yu，Microsoft External Staff，2023-07-31 回覆）：https://learn.microsoft.com/en-nz/answers/questions/1338523/why-this-program-with-near-pointer-doesnt-work；GitHub issue #1486〈Windows build fails: near/far are empty macros from <windows.h> (compiler.hpp prefetch, deepseek41 prefill.cpp)〉（slavinjo，2026-12-05）：https://github.com/jesdga95/basalt/issues/1486；MinGW issue #2144〈windef.h defines for "far" and "near" should not be set by default〉（David Mathog，2013-12-04）：https://sourceforge.net/p/mingw/bugs/2144/。
-因此不能把使用者提及的手動修正說成已存在於目前 branch history。本輪直接修正並提交。
-- src/skirt.c：near 改名為 column_reference_angle；其初值、浮點式、round、陣列位置及執行順序不變。src/renderer_pick.h 的 camera near/far 只在註解中出現，保留自然語意，不做機械式修改。
-- docs/NAMING_CONVENTIONS.md §2.3.1 新增規則：本專案自有識別字不得使用可能與 Windows SDK／其他平台標頭或 compiler compatibility macros 衝突的裸 token，特別是 near／far；不得以 #undef 或 include order 解決。
+### tests/debug.log
 
-## 本輪文件及程式碼變更
-- src/skirt.c：僅局部變數改名。
-- docs/NAMING_CONVENTIONS.md §2.3.1：平台相容性識別字命名規則。
-- docs/IMPLEMENT_DETAIL.md §14.32：記錄 macro collision、recursive impact review、性能證據限制及下一個完整功能切片。
-- docs/IMPLEMENT_PLAN.md §28：凍結擴大侵略性優化的條件及目標平台驗收要求。
-- docs/SILK_REF.md §14.32：列出 silk.html body transform 語意與 Native 相關模組的快速索引，並明確標註尚未實作。
-- docs/WORK_STATUS.md §28：記錄口頭回報、log 數據、修正、決策及待辦。
-- docs/LAST_WORK_REPORT.md：完整覆寫成本報告。
+SHA：1a22473b3ac01cc33bd772baac96478dc89b4c88；197 lines。
 
-## 遞迴影響檢查
-- C 改動僅改一個區域識別字與一個對應讀取；未動演算法、資料布局、公開 ABI、headers、shader input／cbuffer、GPU resource、job scheduling、simulation state 或 cleanup ownership。
-- 只掃描並保留非識別字的 near/far 註解；不改寫 external API 或自然語言內容。
-- 命名文件限制的是 project-owned identifiers，不把 Windows／Direct3D 固定 API 名稱或註解中的一般英文錯當成可重命名識別字。
-- Body transform 尚未改碼。它涉及 state／frame order、renderer MVP、shader normals／lighting、picker ray inverse transform、world-space drag anchor／plane、solver local chart、yarn-shadow light matrix 與 cache invalidation；只改 MVP 或只轉 mesh 都會破壞座標契約。已先將依賴索引寫入 SILK_REF，避免留下不完整 transform。
+- 887 frames；3 background workers plus caller thread；D3D Feature Level 11_1；shutdown summary 正常。
+- CPU scope averages：
+  - simulation.fixed_step_batch：50.2063 ms（n=887）
+  - skirt.render_flush：20.9772 ms（n=884）
+  - skirt.fixed_step：6.9133 ms（n=4,359）
+  - skirt.fixed.collision_projection：0.4576 ms（n=13,659；每次 range scope）
+  - skirt.render_upload：1.4626 ms（n=884）
+  - stocking.fixed_step：4.0527 ms（n=3,542）
+  - stocking.derived_data：10.0797 ms（n=709）
+  - stocking.render_upload：2.5375 ms（n=726）
+  - renderer.diagnostic_pass：0.4558 ms（n=887）
+- collision projection 累積 6,251.0133 ms；skirt.fixed_step 累積 30,135.0038 ms。collision projection 約佔同一份 log 的 skirt.fixed_step 累積 scope 20.7%，但它是巢狀 scope，不能把子項加回父項。simulation.fixed_step_batch 亦包含其內部 solver work，不可與之相加。
+- 這些是 CPU QPC timings，不是 GPU timestamp、完整 frame time、FPS 或 dropped-frame counter。log 沒有 Release runtime timing，不能量化 Debug／Release 差距。
 
-## 優化決策
-**目前不擴大侵略性優化。**最新 log 指向 fixed-step batch 與 skirt flush 的量測優先級，但 collision range source 新增的 Debug scope 尚未在 log 出現，且未有相同軌跡的 Release frame pacing。此時繼續平行化 in-place PBD、shared-vertex normals／seams／shadow reductions 或移往 GPU，沒有本輪實機數據支持。
+### tests/compile.log
+
+SHA：7edb5fa0df0a1040e4e680176f33558bc46c13b3；176 lines。
+
+- scripts/build.sh debug 與 scripts/build.sh release 均有執行記錄。
+- 兩種模式 math/profile/geometry/skirt tests 均通過，各 3,258,511 assertions。
+- jobs tests 通過；紀錄涵蓋 parallel range、serial fallback 與 failure barrier。
+- solid、hosiery、hosiery_shadow、skin 的 VS／PS entrypoints 均由 shader_checker／D3DCompile 以 SM5.0 編譯。
+- Debug／Release application package 與 PE import audit 均完成；沒有 MSYS2／MinGW runtime DLL import，正式 app 沒有 D3DCompiler dependency，shader_checker 不被打包。
+- 依 WORK_PROMPT 的測試紀錄信任原則，這些是該 snapshot 的有效人工 PASS，不因缺少 source hash 而降格。
+
+### 更新後的優化判斷
+
+上一輪「缺少 skirt.fixed.collision_projection 實測」的限制已解除。保留目前 disjoint-node collision range：此 snapshot 的 exact-state regression 位於 math_test，兩種 build／tests 已通過；新 Debug log 亦有該 scope 的實機數據。
+
+但沒有相同 trajectory 的前後 A/B，不能把兩份 log 的數值差額直接歸因於 collision partition。render_flush 約 20.98 ms、stocking.derived_data 約 10.08 ms 仍是重要 CPU cost；fixed_step_batch 約 50.21 ms 表示單一 solver scope 不是全部原因。沒有 Release frame-time 資料，所以不進一步擴大 in-place PBD／shared-data reduction 平行化或 GPU migration。先完成本輪 body transform，經目標機驗收後再決定下一個 profiling slice。
+
+## 二、near 編譯問題
+
+- 使用者補上先前漏傳的 near 修正後，目前 src/skirt.c 的 silk_skirt_separate_panels 已使用 column_reference_angle；目前 source 不再有該裸 near identifier。
+- 新 tests/compile.log 的 Debug／Release build 證明該 rename 已在人工測試 snapshot 成功編譯。
+- 成因是 Windows legacy compatibility headers 可能將 near／far 定義為空 macro；它們不是現代 C 標準保留字。docs/NAMING_CONVENTIONS.md §2.3.1 已加入自有 identifier 避用規則，不使用 #undef 或 include-order workaround。
+- 外部核對來源及標題／作者已列於 docs/IMPLEMENT_DETAIL.md §14.32。
+
+## 三、body-group transform source integration
+
+### HTML source 語意
+
+silk.html 的 body 是共同 group，包含 skin、hosiery 與 garment meshes；Hemisphere／Directional lights 位於 scene root。animate(ms) 在 physics／drape.flush 後、render 前設定 body.rotation.z、body.position.x 並更新 world matrix。Native 保留同一 Z rotation + world-X translation 行為，CPU simulation mesh 仍使用 body-local coordinates。
+
+HTML 拖曳語意亦已核對：beginGrab 以 body.worldToLocal(worldHit) 建立 patch contact，但保留 worldAnchor 與 camera-facing dragPlane；targetFromVector 將 world delta 加入 plane-depth correction 後，以 body quaternion inverse 轉回 local solver target。Native 維持相同座標責任分離。
+
+### Native 修改
+
+- src/silk_types.h：新增 SilkBodyTransform（Z rotation、world-X translation）。
+- src/silk_math.h／src/math.c：新增 point／vector local↔world、row-vector body matrix、body*MVP composition，具 finite validation 與 failure-atomic output。
+- src/body_pose.h／src/body_pose.c：新增 read-only reflex balance accessor；不暴露或複製 private state。
+- src/app.h／src/main.c：SilkApp 持有 transform；silk_main_update_body_transform 由 pull-swing offset、reflex balance、clamped elapsed clock 計算 rotation／translation，於 fixed-step、derived-data 與動態 upload 後、renderer draw 前更新。
+- src/renderer_pick.h／src/renderer_pick.c：world pointer ray inverse-transform 成 body-local ray；CPU picking mesh／回傳 pick.position 仍是 local。
+- src/stocking.h／src/stocking.c／src/win32_app.c：hit anchor 轉 world；drag plane 維持 world；pointer delta／depth correction inverse-transform 成 body-local target。Win32 picker、begin drag、mouse move 使用同一 transform。
+- src/renderer.h／src/renderer.c：所有 body-owned meshes 使用 body-composed MVP；Solid／Skin normal 轉 world lighting space；HOSIERY 保留 local geometry／normals，view／key／edge light directions inverse-transform 至 local。
+- Yarn shadow：caster／receiver／light matrix 留在 body-local；world light direction inverse-transform 至 local；沿用 HTML squared-direction threshold 0.000018 與 stocking geometry version dirty refresh。body translation 不觸發 local shadow map refresh。新增 Debug CPU scope renderer.yarn_shadow_update。
+- shaders/solid.hlsl／shaders/skin.hlsl：新增 row_major body_rotation。Solid C/HLSL cbuffer 為 144 bytes；Skin 為 224 bytes。C offsetof／sizeof assertions 已更新，D3D11 CreateBuffer 使用 sizeof。HOSIERY 與 hosiery_shadow shader 的 local-space buffer layout 未改。
+- tests/math_test.c：新增 point/vector round-trip、body matrix／MVP composition、inverse-ray picker、world drag anchor／local target 與 failure atomicity regressions。
+
+### 遞迴影響檢查
+
+- CPU geometry、collision hull、stocking／skirt solver、patch／rest chart、fixed-step order、PBD traversal、collision jobs、derived-data ownership 沒有改成 world-space，也沒有改 solver 數值。
+- Camera orbit／pan／zoom functions、mouse gesture state、viewport resize／pointer capture 契約未改；只有 picker ray／drag coordinate mapping 使用 body transform。
+- 沒有新增 D3D resource／COM owner、worker owner 或 cleanup route；D3D11 immediate context 仍由 renderer thread 操作。
+- Body transform 是 rigid Z rotation + X translation，沒有 scale／shear；對 normals 的 inverse-transpose 等同同一 rotation。Skin local contact/material functions仍用 local positions／normals；world lighting 用轉換後的 shading normals。
+- Yarn shadow 不能再把 body matrix同時乘入 local caster／receiver projection；目前採 HTML 的 local light direction inverse transform 與 threshold refresh。
+- docs/D3D_11_1_OPT_GUIDE 已增加 cbuffer layout／row-vector ABI 註記。
+
+## 四、驗證狀態與下一步
+
+本輪新增的 body transform C／HLSL／tests commits 發生在使用者提供的 71882b2 test-log snapshot 之後。因此，最新人工 logs 的 build/test/shader PASS **不涵蓋**本輪 144-byte／224-byte constant buffers、body-composed MVP、transform-aware picker／drag、world normals 或 yarn-shadow cache。這個執行環境沒有目標 MSYS2 UCRT64／Windows SDK／D3D11.1 runtime；本輪沒有執行新 source 的 scripts/build.sh debug、scripts/build.sh release、make test、shader checker、PE audit 或硬體 runtime。這是 source-level integration，不是本輪 build/test/runtime PASS。
+
 下一次目標機驗收：
-1. 執行 scripts/build.sh debug、scripts/build.sh release 與 make test。
-2. 以同一 StockingPose drag／release trajectory 取得新 Debug／Release log。
-3. 比較 collision projection、fixed-step、render flush／upload 和 Release frame pacing；確認 serial／parallel exact-state equivalence。
-4. 只有 state equivalence 通過且整體 frame pacing 有可重複改善，才擴大優化。
-功能面下一個工作仍是一次整合 silk.html 的 body.rotation.z、body.position.x、updateMatrixWorld(true)，不是拆開只旋轉某些 mesh。
+1. 執行 scripts/build.sh debug、scripts/build.sh release、make test；確認 C warnings-as-errors、兩種 cbuffer ABI、全部 math／jobs regressions。
+2. 確認 shader_checker 能編譯新版 solid.hlsl／skin.hlsl，PE audit 仍符合正式 app 無 D3DCompiler、無 MSYS2 runtime DLL 的規則。
+3. Windows D3D11.1 runtime 驗證 body pose／drag、左右普通 patch 與 rise patch、picker hit、camera zoom/pan/orbit non-regression、skin／hosiery lighting normals、yarn-shadow movement／cache threshold。
+4. 新 Debug log 檢查 renderer.yarn_shadow_update、fixed-step、render flush／upload；另收同操作軌跡的 Release frame pacing，才可重新評估剩餘掉幀。
+5. 若 runtime 視覺正常，請將 body transform held-pull／release 兩個狀態的原始 PNG 分別提交為 tests/test_BodyTransform_debug1.png、tests/test_BodyTransform_debug2.png。靜態圖只驗證幾何／光影，不代表 temporal smoothness 或效能 PASS。
 
-## 驗證限制
-本執行環境沒有使用者的 MSYS2 UCRT64／Windows SDK／D3D11.1 runtime，也沒有在目標 Windows 機執行 build、make test、shader checker、D3D debug layer 或實機 A/B benchmark。故本輪只完成 GitHub source／文件修改與靜態核對；**不能宣稱本輪編譯、測試或性能 PASS**。新增的 collision parallel implementation 仍須目標機驗收；Stage 3A／3B／4 尚未完成。
+Stage 3A／3B／4 仍未完成；本輪沒有新實機圖片，也不宣稱 body transform 的畫面或性能已通過。
 
-## Commits
-- source rename：9139a5f96e1d9c223d91b0b5ac2db1577d8e227b
-- naming convention：3d6b9b816b09778fddd4cbf9c0ef5d85d2099eba
-- implementation detail：c4d66863c9b564c8a1a6fde2f4026c866dcc6a72
-- implementation plan：b0a2b7caf109fe3d2a1567468e138b43248d9466
-- SILK_REF：f904674ed83567bacbb5dfcf9253f20ddfb7ab51
+## 變更 commit 索引
+
+- Body transform type／math：9c598cc47a964dc042bf8f2725dc0a6fd34e20de、0319cda0a2d93327a3585d87e67bfa696fda6f2b
+- Reflex accessor／frame update：f9c9989aa21fdcdee1ba455ce6596eccc4c5a332、f4f061e16766fd2ba416df5bdf949e544b3660fd
+- Picker／drag／Win32 mapping：4adfac4ccb576e29adf536c19ccf3918f811c748、51f608ffa6b523f865f57b97ce6cd4d668a309c1、d5babc625b7297bd9c5e17fec540505769f61fc3
+- Renderer／C-HLSL ABI／normals／lighting：2a85b3b3b5f1c52e114090d3f2787338dfeac316、207d72377fa3261340e79c28bcccb48fb7d38a52、304acc53786e8b7857223f687ed3523e2e343431、2c69e904deef1516134bdb9017d5bcb512aa3cef、b061f87295882163f2844d2709575f5720f8b099
+- Yarn-shadow source-threshold cache／timing：758c396ebc7b9f48d110adeb332211b975ebe47b、37646a582025afe4bf7d3af729d33948c9f1fbc2
+- Regression source：62924b6a3361f722156214226184fefd7486478f、20cd5bdf752048f318f274573d3fdf5fea747585
+- Documentation：IMPLEMENT_DETAIL 8e80045ce6314f42f49b7253988d75a7ae6d6c55；IMPLEMENT_PLAN 6cbd6fced8d0de8d083dcc0fa05f1a476adb52bb；SILK_REF 4150ede695713068e5a8e9c3b459c92c17392396；D3D guide 93b91133bbf8e5c38c4f87e4b442ddaa35aca9b7；WORK_STATUS d87e3e40e60df686756363d5b954743b8925b7fa。
