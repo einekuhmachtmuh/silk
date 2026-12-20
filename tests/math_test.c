@@ -8,6 +8,7 @@
 #include "renderer_pick.h"
 #include "stocking.h"
 #include "jobs.h"
+#include "pointer_state.h"
 
 #include <float.h>
 #include <math.h>
@@ -469,6 +470,103 @@ static int silk_test_camera_input_trajectory(void)
 	return 1;
 }
 
+
+static int silk_test_pointer_state_transitions(void)
+{
+	SilkLeftButtonState left_state = SILK_LEFT_BUTTON_STATE_NONE;
+	SilkCameraGesture camera_gesture = SILK_CAMERA_GESTURE_NONE;
+
+	SILK_TEST_CHECK(!silk_pointer_state_can_begin(NULL, &camera_gesture, 0));
+	SILK_TEST_CHECK(!silk_pointer_state_can_begin(&left_state, NULL, 0));
+	SILK_TEST_CHECK(silk_pointer_state_can_begin(
+		&left_state, &camera_gesture, 0));
+	SILK_TEST_CHECK(!silk_pointer_state_can_begin(
+		&left_state, &camera_gesture, 1));
+	SILK_TEST_CHECK(!silk_pointer_state_begin_orbit(
+		&left_state, &camera_gesture));
+	SILK_TEST_CHECK(silk_pointer_state_begin_left(
+		&left_state, &camera_gesture, 0));
+	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_CONSUMED);
+	SILK_TEST_CHECK(silk_pointer_state_move_action(
+		&left_state, &camera_gesture, 0) == SILK_POINTER_MOVE_CONSUMED);
+	SILK_TEST_CHECK(!silk_pointer_state_begin_left(
+		&left_state, &camera_gesture, 0));
+	SILK_TEST_CHECK(!silk_pointer_state_begin_pan(
+		&left_state, &camera_gesture, 0));
+	SILK_TEST_CHECK(silk_pointer_state_begin_orbit(
+		&left_state, &camera_gesture));
+	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_CAMERA_ORBIT);
+	SILK_TEST_CHECK(camera_gesture == SILK_CAMERA_GESTURE_ROTATE);
+	SILK_TEST_CHECK(silk_pointer_state_move_action(
+		&left_state, &camera_gesture, 0) == SILK_POINTER_MOVE_CAMERA_GESTURE);
+	SILK_TEST_CHECK(!silk_pointer_state_can_begin(
+		&left_state, &camera_gesture, 0));
+	SILK_TEST_CHECK(!silk_pointer_state_begin_stocking_drag(
+		&left_state, &camera_gesture));
+	silk_pointer_state_end_left(&left_state, &camera_gesture);
+	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_NONE);
+	SILK_TEST_CHECK(camera_gesture == SILK_CAMERA_GESTURE_NONE);
+
+	SILK_TEST_CHECK(silk_pointer_state_begin_left(
+		&left_state, &camera_gesture, 0));
+	SILK_TEST_CHECK(silk_pointer_state_move_action(
+		&left_state, &camera_gesture, 0) == SILK_POINTER_MOVE_CONSUMED);
+	silk_pointer_state_end_left(&left_state, &camera_gesture);
+	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_NONE);
+	SILK_TEST_CHECK(camera_gesture == SILK_CAMERA_GESTURE_NONE);
+
+	SILK_TEST_CHECK(silk_pointer_state_begin_left(
+		&left_state, &camera_gesture, 0));
+	SILK_TEST_CHECK(silk_pointer_state_begin_stocking_drag(
+		&left_state, &camera_gesture));
+	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_STOCKING_DRAG);
+	SILK_TEST_CHECK(silk_pointer_state_move_action(
+		&left_state, &camera_gesture, 1) == SILK_POINTER_MOVE_STOCKING_DRAG);
+	SILK_TEST_CHECK(silk_pointer_state_move_action(
+		&left_state, &camera_gesture, 0) == SILK_POINTER_MOVE_NONE);
+	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_STOCKING_DRAG);
+	SILK_TEST_CHECK(!silk_pointer_state_begin_pan(
+		&left_state, &camera_gesture, 0));
+	silk_pointer_state_end_left(&left_state, &camera_gesture);
+	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_NONE);
+	SILK_TEST_CHECK(silk_pointer_state_can_begin(
+		&left_state, &camera_gesture, 0));
+	SILK_TEST_CHECK(!silk_pointer_state_can_begin(
+		&left_state, &camera_gesture, 1));
+
+	SILK_TEST_CHECK(silk_pointer_state_begin_pan(
+		&left_state, &camera_gesture, 0));
+	SILK_TEST_CHECK(camera_gesture == SILK_CAMERA_GESTURE_PAN);
+	SILK_TEST_CHECK(silk_pointer_state_move_action(
+		&left_state, &camera_gesture, 0) == SILK_POINTER_MOVE_CAMERA_GESTURE);
+	SILK_TEST_CHECK(!silk_pointer_state_begin_left(
+		&left_state, &camera_gesture, 0));
+	SILK_TEST_CHECK(!silk_pointer_state_can_begin(
+		&left_state, &camera_gesture, 0));
+	silk_pointer_state_end_left(&left_state, &camera_gesture);
+	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_NONE);
+	SILK_TEST_CHECK(camera_gesture == SILK_CAMERA_GESTURE_PAN);
+	silk_pointer_state_end_right(&left_state, &camera_gesture);
+	SILK_TEST_CHECK(camera_gesture == SILK_CAMERA_GESTURE_NONE);
+	SILK_TEST_CHECK(silk_pointer_state_can_begin(
+		&left_state, &camera_gesture, 0));
+
+	SILK_TEST_CHECK(silk_pointer_state_begin_pan(
+		&left_state, &camera_gesture, 0));
+	silk_pointer_state_end_camera_gesture(&left_state, &camera_gesture);
+	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_NONE);
+	SILK_TEST_CHECK(camera_gesture == SILK_CAMERA_GESTURE_NONE);
+
+	SILK_TEST_CHECK(silk_pointer_state_begin_left(
+		&left_state, &camera_gesture, 0));
+	camera_gesture = SILK_CAMERA_GESTURE_PAN;
+	silk_pointer_state_cancel(&left_state, &camera_gesture);
+	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_NONE);
+	SILK_TEST_CHECK(camera_gesture == SILK_CAMERA_GESTURE_NONE);
+	SILK_TEST_CHECK(silk_pointer_state_move_action(
+		&left_state, &camera_gesture, 1) == SILK_POINTER_MOVE_NONE);
+	return 1;
+}
 
 static int silk_test_renderer_pick_region_classification(void)
 {
@@ -8562,6 +8660,7 @@ int main(void)
 		!silk_test_camera_zoom_anchor() ||
 		!silk_test_camera_pan_and_orthographic_mvp() ||
 		!silk_test_camera_input_trajectory() ||
+		!silk_test_pointer_state_transitions() ||
 		!silk_test_renderer_pick_nearest_surface() ||
 		!silk_test_renderer_pick_region_classification() ||
 		!silk_test_renderer_pointer_ray_plane() ||
