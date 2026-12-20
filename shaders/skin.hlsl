@@ -109,46 +109,6 @@ float silk_skin_seat_contact(float3 position_local, float3 normal)
 		(0.58f + 0.42f * smoothstep(-0.1f, 0.6f, -normal.y));
 }
 
-SilkSkinLayer silk_skin_sample_layer(
-	float3 outward,
-	float warmth,
-	float golden,
-	float dryness,
-	float u,
-	float tiles,
-	float2 offset)
-{
-	float azimuth = u * silk_skin_tau;
-	float2 coordinate = float2(u * tiles, input_dummy);
-	float2 wide_coordinate = float2(u, 0.0f);
-	uint dermis_width;
-	uint dermis_height;
-	uint dermis_mip_count;
-	float2 texel;
-	float3 field;
-	float3 broad;
-	float blood;
-	float pigment;
-	float follicle;
-	float3 albedo;
-	float2 grain_coordinate;
-	float3 grain_sample;
-	float2 ridge;
-	float2 slope;
-	float3 tangent;
-	float3 bitangent;
-	SilkSkinLayer skin;
-
-	coordinate.y = 0.0f;
-	coordinate = float2(u * tiles, 0.0f);
-	wide_coordinate.y = 0.0f;
-	/*
-	 * The caller supplies v through the UV's second component in the
-	 * dedicated skin pixel entry point; it is installed below before use.
-	 */
-	return skin;
-}
-
 float silk_skin_reflection(float3 normal, float3 view, float3 light, float roughness)
 {
 	float3 half_vector = normalize(view + light);
@@ -175,10 +135,10 @@ float silk_skin_shadow_tap(float2 uv, float surface_depth, float bias)
 		contact * smoothstep(bias, bias + 0.00025f, gap);
 }
 
-float silk_skin_yarn_shadow(float3 normal, float3 light)
+float silk_skin_yarn_shadow(float3 position_local, float3 normal, float3 light)
 {
 	float3 light_coordinate = mul(
-		float4(0.0f, 0.0f, 0.0f, 1.0f),
+		float4(position_local, 1.0f),
 		yarn_light_matrix).xyz;
 	float bias;
 	float gap;
@@ -368,7 +328,7 @@ float4 skin_ps_main(SilkSkinVertexOutput input) : SV_TARGET
 		(0.58f + 0.42f * front);
 	color = silk_skin_illuminate(
 		skin,
-		silk_skin_yarn_shadow(normal, light),
+		silk_skin_yarn_shadow(input.local_position, normal, light),
 		(1.0f - 0.078f * hollow * front) * (1.0f - inner_contact),
 		input.local_position,
 		view,
