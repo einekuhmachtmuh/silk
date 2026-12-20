@@ -20,7 +20,7 @@
 
 ## 3. Correctness baseline 的第一個 trajectory fixture
 
-`tests/math_test.c` 已新增 `silk_test_serial_parallel_pull_trajectory`（commit `22ba047a00a5edce2ff438498ce7c3e790ea2b88`）。它以固定 ordinary-stocking target ramp、release settling 和 skirt recovery 建立 1/90 s fixed-step trajectory；先關閉 worker pool 跑 caller-thread serial fallback，再建立兩個 background workers 重播。每步比較六類 state digests：stocking mesh、patch／drag、body swing、contact field、skirt solver、skirt render-derived data。
+`tests/math_test.c` 已新增 `silk_test_serial_parallel_pull_trajectory`（最新 fixture commit `2c9c87249e96d1c63827017b5ebd90a6b16e1a6b`）。該 digest 同時涵蓋 stocking bounds、patch anchor 與 patch topology arrays，固定 wind/body-swing clock 使用 double 1/90 s；stocking solver API 則接收其既定 float dt。它以固定 ordinary-stocking target ramp、release settling 和 skirt recovery 建立 1/90 s fixed-step trajectory；先關閉 worker pool 跑 caller-thread serial fallback，再建立兩個 background workers 重播。每步比較六類 state digests：stocking mesh、patch／drag、body swing、contact field、skirt solver、skirt render-derived data。
 
 Fixture 的呼叫順序對照 `src/main.c`：contact clear → body swing → stocking solver／contact deposit → skirt solver；每個單步 frame 後依序 dirty skirt flush → active stocking derived-data。此測試是 serial／parallel repeatability fixture，不是 HTML golden-state comparison、完整滑鼠／相機輸入重播或 pixel-equivalence 證明；目前只提交 source，尚未執行。
 
