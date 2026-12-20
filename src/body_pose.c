@@ -56,6 +56,45 @@ static int silk_body_pose_is_finite_vec3(SilkVec3 value)
 		isfinite((double)value.z);
 }
 
+int silk_body_pose_evaluate_body_transform(
+	double swing_offset_x,
+	double reflex_balance,
+	double elapsed_animation_seconds,
+	SilkBodyTransform *transform)
+{
+	SilkBodyTransform candidate;
+	double rotation;
+
+	if (transform == NULL ||
+		!isfinite(swing_offset_x) ||
+		!isfinite(reflex_balance) ||
+		!isfinite(elapsed_animation_seconds) ||
+		elapsed_animation_seconds < 0.0)
+		return 0;
+
+	rotation = -swing_offset_x * 0.54 + reflex_balance * 0.018;
+	if (!isfinite(rotation))
+		return 0;
+	if (rotation < -0.045)
+		rotation = -0.045;
+	else if (rotation > 0.045)
+		rotation = 0.045;
+
+	rotation += sin(elapsed_animation_seconds * 0.77) * 0.0022;
+	if (!isfinite(rotation) || fabs(rotation) > (double)FLT_MAX)
+		return 0;
+
+	candidate.rotation_z_radians = (float)rotation;
+	candidate.translation_x = (float)(sin(rotation) * 0.22);
+	if (!isfinite((double)candidate.rotation_z_radians) ||
+		!isfinite((double)candidate.translation_x))
+		return 0;
+
+	*transform = candidate;
+	return 1;
+}
+
+
 int silk_body_swing_step(
 	SilkBodySwing *swing,
 	double delta_seconds,
