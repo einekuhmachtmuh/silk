@@ -540,15 +540,13 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 
 				if (app->camera_gesture == SILK_CAMERA_GESTURE_ROTATE)
 				{
-					double orbit_width = (double)client_width * 0.9;
-					float delta_yaw;
-					float delta_pitch;
-					if (orbit_width < 340.0)
-						orbit_width = 340.0;
-					delta_yaw = (float)(-(double)dx * 6.28318530717958647692 / orbit_width);
-					delta_pitch = (float)((double)dy * 0.0021);
-					if (!silk_camera_rotate(&app->camera, delta_yaw, delta_pitch))
-						silk_debug_report_failure("silk_camera_rotate(mouse move)", E_FAIL, ERROR_SUCCESS);
+					if (!silk_camera_rotate_by_pointer_delta(
+							&app->camera, (float)dx, (float)dy, (float)client_width))
+					{
+						silk_debug_report_failure(
+							"silk_camera_rotate_by_pointer_delta(mouse move)",
+							E_FAIL, ERROR_SUCCESS);
+					}
 				}
 				else if (app->camera_gesture == SILK_CAMERA_GESTURE_PAN)
 				{
