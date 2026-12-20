@@ -1461,15 +1461,15 @@ Debug CPU timing scopes（2026-12-19 source candidate）：main loop 將輸出 `
 
 `scripts/build.sh` 需支援：
 
-- `debug`：clean build、SILK_DEBUG instrumentation、stderr／tests/debug.log、CPU/GPU metrics、package 及 PE import audit。
-- `release`：application 與 regression test 均以 GCC `-O3` 建置；不啟用 `SILK_DEBUG` debug instrumentation；CSO precompile、package 及 PE import audit。
+- `debug`：clean build、SILK_DEBUG instrumentation、stderr／tests/debug.log、CPU/GPU metrics；在同一腳本內自動執行完整 `make test` regression suite，接著 package 及 PE import audit。未來測試不需另外要求或手動執行 `make test`。
+- `release`：application 以 GCC `-O3` 建置，不啟用 `SILK_DEBUG` instrumentation，也不建置／執行 math、jobs、wool regression executables；仍須建立 build-time `shader_checker`，預編譯所有必要 runtime CSO，並完成 package 及 PE import audit。
 - `clean`：刪除 build/dist/generated objects/CSO staging；不得刪除 source assets 或 tests/debug.log（除非清楚分離為獨立 clean-log 操作）。
 
 Build script 應檢查 UCRT64 compiler／make／shader compiler 工具可用；缺少工具時報具體訊息而非執行半套流程。所有 compiler flags、link libraries 及 output path 集中管理。
 
-GCC optimization level 由 Makefile 的 `OPT_LEVEL` 與 `TEST_OPT_LEVEL` 管理。`scripts/build.sh release` 對兩者明確傳入 `-O3`；Debug application 傳入 `-O0` 並加 `-g3`，Debug test 維持 `-O2`。不加入 `-Ofast`、`-ffast-math`、`-ffinite-math-only` 或其他放寬浮點語意的旗標。`-O3` 的正確性與效能收益仍須以測試、固定輸入數值對照及 end-to-end profiling 驗證。
+GCC optimization level 由 Makefile 的 `OPT_LEVEL` 與 `TEST_OPT_LEVEL` 管理。Debug application 使用 `OPT_LEVEL=-O3` 並加 `-g3`；Debug regression tests 使用 `TEST_OPT_LEVEL=-O2` 並由 `scripts/build.sh debug` 自動執行。Release application 使用 `OPT_LEVEL=-O3`；Release 不建置／執行 regression suite，`TEST_OPT_LEVEL=-O3` 僅供必要的 shader checker helper C compilation。Shader D3DCompile optimization flags 獨立維持 `D3DCOMPILE_OPTIMIZATION_LEVEL3`。不加入 `-Ofast`、`-ffast-math`、`-ffinite-math-only` 或其他放寬浮點語意的旗標。`-O3` 的正確性與效能收益仍須以 Debug regression、固定輸入數值對照及 end-to-end profiling 驗證。
 
-人工 debug 優先路徑：debug 模式 compile-time 定義 SILK_DEBUG（或等價且一致的 project macro），所有 test-only counters/assertions/profiling path 由 macro 包裹；log 預設寫 tests/debug.log，診斷同時送 stderr，正常 WM_CLOSE/fatal shutdown 結算一次。CPU timing 用 QPC；Debug source 已接入 8-slot GPU timestamp/disjoint ring，延遲至少 3 frames、每 frame 單次 DONOTFLUSH poll，彙總 scene draw／dirty yarn-shadow GPU scope。Release application runtime 不應建立 query objects 或執行 profiler／debug-only instrumentation；`scripts/build.sh release` 仍會建置並執行獨立 regression test executable。任何 debug 測試先確認 log 欄位足以回答問題，再決定是否需要獨立 test executable。
+人工 debug 優先路徑：debug 模式 compile-time 定義 SILK_DEBUG（或等價且一致的 project macro），所有 test-only counters/assertions/profiling path 由 macro 包裹；log 預設寫 tests/debug.log，診斷同時送 stderr，正常 WM_CLOSE/fatal shutdown 結算一次。CPU timing 用 QPC；Debug source 已接入 8-slot GPU timestamp/disjoint ring，延遲至少 3 frames、每 frame 單次 DONOTFLUSH poll，彙總 scene draw／dirty yarn-shadow GPU scope。Release application runtime 不應建立 query objects 或執行 profiler／debug-only instrumentation；Release 仍執行 build-time shader compilation、package 及 PE audit，但不執行獨立 regression suite。任何 debug 測試先確認 log 欄位足以回答問題，再決定是否需要獨立 test executable。
 
 ### 10.1 實機測試截圖與視覺證據
 
@@ -1503,7 +1503,7 @@ tests/test_yarn_shadow_side_01.png
 
 ## 11. 本文件未宣稱的事項
 
-本文件的最新人工 build／runtime evidence 見 §14.36：目前 logs 已涵蓋 skirt wool／pile（§7.10.6）、modalBriefs（§7.10.7）及 torso skin（§7.10.8）的 Debug／Release build、19 個 SM5.0 outputs、package／PE audit 與 D3D11.1 pipeline creation。GPU timestamp scope 見 §14.34／§14.36；它們不是完整 frame time／FPS。使用者回報畫面功能正常，但沒有提交原始 screenshot／pixel diff；因此仍不宣稱逐材質 visual equivalence、debug-layer resource-hazard PASS 或 120D physical calibration。GPU solver、WARP test、reference screenshot 與 performance benchmark 只有在各自對應證據存在時才可標示完成。
+既有人工 build／runtime evidence 見 §14.36：`tests/compile.log` 記錄修改 build policy 前的 Debug／Release builds、19 個 SM5.0 outputs、當時兩種組態的 regression suites 與 package／PE audit；本次修改後 Release 不再執行那些 regression targets，舊 log 不驗證新的 script 行為。`tests/debug.log` 最新 shutdown summary 為 1,158 frames、13 CPU metrics、2 GPU metrics、4 dropped queries、0 query errors；使用者回報畫面功能正常，但未提交原始 screenshot／pixel diff。
 
 ## 12. 來源與定位
 
