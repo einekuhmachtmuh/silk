@@ -140,7 +140,9 @@ static void silk_win32_end_right_button_press(
 	if (app == NULL || app->camera_gesture != SILK_CAMERA_GESTURE_PAN)
 		return;
 
-	silk_win32_end_camera_gesture(window, app, 0);
+	silk_pointer_state_end_right(
+		&app->left_button_state, &app->camera_gesture);
+	SetCursor(LoadCursorW(NULL, IDC_ARROW));
 	if (release_capture && window != NULL && GetCapture() == window)
 		ReleaseCapture();
 }
