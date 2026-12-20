@@ -42,6 +42,23 @@ struct SilkSkinLayer
 	float roughness;
 };
 
+struct SilkTorsoSkinVertexInput
+{
+	float3 position : POSITION;
+	float3 normal : NORMAL;
+	float2 uv : TEXCOORD0;
+	float height_above_band : TEXCOORD1;
+};
+
+struct SilkTorsoSkinVertexOutput
+{
+	float4 position : SV_POSITION;
+	float3 local_position : TEXCOORD0;
+	float3 normal : TEXCOORD1;
+	float2 uv : TEXCOORD2;
+	float belt_distance : TEXCOORD3;
+};
+
 static const float silk_skin_tau = 6.2831853071795864769f;
 
 SilkSkinVertexOutput skin_vs_main(SilkSkinVertexInput input)
@@ -213,6 +230,160 @@ float3 silk_skin_light_torso(float3 color, float3 normal, float3 edge_light)
 	color += float3(0.068f, 0.063f, 0.060f) * pow(max(0.0f, window_light), 2.0f);
 	return color + float3(0.036f, 0.040f, 0.047f) *
 		pow(max(dot(normal, edge_light), 0.0f), 4.0f);
+}
+
+SilkTorsoSkinVertexOutput torso_skin_vs_main(SilkTorsoSkinVertexInput input)
+{
+	SilkTorsoSkinVertexOutput output;
+	output.position = mul(float4(input.position, 1.0f), mvp);
+	output.local_position = input.position;
+	output.normal = input.normal;
+	output.uv = input.uv;
+	output.belt_distance = input.height_above_band;
+	return output;
+}
+
+SilkSkinLayer silk_skin_sample_surface(
+	float3 outward,
+	float warmth,
+	float golden,
+	float dryness,
+	float coordinate_u,
+	float local_y,
+	float skin_tiles,
+	float2 skin_offset)
+{
+	float2 coordinate = float2(coordinate_u * skin_tiles, local_y * 1.55f) + skin_offset;
+	float2 broad_coordinate = float2(coordinate_u, local_y * 0.61f) + skin_offset * 0.37f;
+	float2 grain_coordinate;
+	float2 ridge;
+	float2 slope;
+	float3 field;
+	float3 broad;
+	float3 grain_sample;
+	float3 albedo = float3(0.931f, 0.745f, 0.660f);
+	float3 tangent;
+	float3 bitangent;
+	float blood;
+	float pigment;
+	float follicle;
+	uint dermis_width;
+	uint dermis_height;
+	uint dermis_mip_count;
+	float2 dermis_texel;
+	SilkSkinLayer skin;
+
+	coordinate += 0.023f * float2(
+		sin(coordinate_u * silk_skin_tau * 2.0f + local_y * 2.6f),
+		cos(coordinate_u * silk_skin_tau + local_y * 3.2f));
+	field = dermis_texture.Sample(dermis_sampler, coordinate).rgb;
+	broad = dermis_texture.Sample(dermis_sampler, broad_coordinate).rgb;
+	blood = (field.r - 0.50f) * 0.98f + (broad.r - 0.50f) * 0.78f + warmth;
+	pigment = (field.g - 0.50f) * 0.69f + (broad.g - 0.50f) * 0.42f;
+	follicle = max(0.0f, 0.535f - field.b);
+	albedo += blood * float3(0.044f, -0.076f, -0.059f);
+	albedo -= pigment * float3(0.084f, 0.110f, 0.099f);
+	albedo += golden * float3(0.021f, 0.011f, -0.044f) -
+		follicle * float3(0.19f, 0.23f, 0.20f);
+	grain_coordinate = coordinate * 3.0f + 0.032f * field.rg;
+	grain_sample = grain_texture.Sample(grain_sampler, grain_coordinate).rgb;
+	dermis_texture.GetDimensions(0u, dermis_width, dermis_height, dermis_mip_count);
+	dermis_texel = 1.0f / float2(
+		max((float)dermis_width, 1.0f), max((float)dermis_height, 1.0f));
+	ridge = float2(
+		dermis_texture.Sample(dermis_sampler, coordinate + float2(dermis_texel.x, 0.0f)).b - field.b,
+		dermis_texture.Sample(dermis_sampler, coordinate + float2(0.0f, dermis_texel.y)).b - field.b);
+	slope = (grain_sample.rg - 0.502f) * 0.49f - ridge * 0.83f;
+	tangent = cross(float3(0.0f, 1.0f, 0.0f), outward);
+	tangent = dot(tangent, tangent) > 1.0e-12f
+		? normalize(tangent)
+		: normalize(cross(float3(1.0f, 0.0f, 0.0f), outward));
+	bitangent = normalize(cross(outward, tangent));
+	skin.normal = normalize(outward + slope.x * tangent + slope.y * bitangent);
+	skin.color = albedo + (grain_sample.b - 0.55f) * 0.025f;
+	skin.roughness = clamp(
+		0.48f + dryness +
+		(field.b - 0.52f) * 0.23f + (broad.g - 0.5f) * 0.14f,
+		0.37f,
+		0.64f);
+	return skin;
+}
+
+float4 pelvic_skin_ps_main(SilkTorsoSkinVertexOutput input) : SV_TARGET
+{
+	float3 normal = normalize(input.normal);
+	float3 view = normalize(view_direction.xyz);
+	float3 edge_light = normalize(float3(0.81f, 0.34f, -0.91f));
+	float pelvis_u = 0.5f + atan2(input.local_position.x, input.local_position.z + 0.05f) /
+		silk_skin_tau;
+	SilkSkinLayer skin = silk_skin_sample_surface(
+		normal, 0.04f, 0.22f, 0.0f, pelvis_u, input.local_position.y,
+		skin_parameters.y, skin_parameters.zw);
+	SilkSkinLayer lit_skin = skin;
+	float3 color;
+
+	lit_skin.normal = normalize(mul(float4(skin.normal, 0.0f), body_rotation).xyz);
+	color = silk_skin_light_torso(
+		silk_skin_illuminate(lit_skin, 0.0f, 1.0f, input.local_position, view, edge_light),
+		lit_skin.normal,
+		edge_light);
+	if (input.local_position.y > 3.93f)
+	{
+		SilkSkinLayer waist = silk_skin_sample_surface(
+			normal, 0.04f, 0.22f, 0.0f, input.uv.x, input.local_position.y,
+			skin_parameters.y, skin_parameters.zw);
+		SilkSkinLayer lit_waist = waist;
+		float3 waist_color;
+
+		lit_waist.normal = normalize(mul(float4(waist.normal, 0.0f), body_rotation).xyz);
+		waist_color = silk_skin_light_torso(
+			silk_skin_illuminate(
+				lit_waist, 0.0f, 1.0f, input.local_position, view, edge_light),
+			lit_waist.normal,
+			edge_light);
+		color = lerp(color, waist_color, smoothstep(3.93f, 4.00f, input.local_position.y));
+	}
+	color *= silk_skin_hem_light(input.local_position);
+	return float4(color, 1.0f);
+}
+
+float4 abdomen_skin_ps_main(SilkTorsoSkinVertexOutput input) : SV_TARGET
+{
+	float3 normal = normalize(input.normal);
+	float3 view = normalize(view_direction.xyz);
+	float3 edge_light = normalize(float3(0.81f, 0.34f, -0.91f));
+	float angle = (input.uv.x - 0.5f) * silk_skin_tau;
+	float front = smoothstep(0.20f, 0.90f, cos(angle));
+	float delta_y = input.local_position.y - skin_parameters.x;
+	float delta_x = input.local_position.x - 0.085f * delta_y;
+	float hollow = silk_skin_bell(delta_x, 0.0f, 0.021f) *
+		silk_skin_bell(delta_y, 0.004f, 0.031f) * front;
+	float lid_y = 0.026f - 0.009f * pow(delta_x / 0.030f, 2.0f) + 0.07f * delta_x;
+	float inner_fold = silk_skin_bell(delta_x, 0.001f, 0.022f) *
+		silk_skin_bell(delta_y, lid_y - 0.010f, 0.0065f) * front;
+	float warmth = 0.13f * front * silk_skin_bell(delta_y, 0.005f, 0.27f) +
+		0.26f * hollow - 0.15f * (1.0f - front);
+	float golden = 0.15f + 0.32f * abs(sin(angle)) +
+		0.16f * silk_skin_bell(delta_y, -0.115f, 0.12f);
+	SilkSkinLayer skin = silk_skin_sample_surface(
+		normal, warmth, golden, -0.016f, input.uv.x, input.local_position.y,
+		skin_parameters.y, skin_parameters.zw);
+	SilkSkinLayer lit_skin;
+	float3 color;
+	float under_cloth;
+
+	skin.color -= float3(0.034f, 0.056f, 0.049f) * hollow;
+	lit_skin = skin;
+	lit_skin.normal = normalize(mul(float4(skin.normal, 0.0f), body_rotation).xyz);
+	color = silk_skin_illuminate(
+		lit_skin, 0.0f, 1.0f - 0.26f * hollow - 0.18f * inner_fold,
+		input.local_position, view, edge_light);
+	color = silk_skin_light_torso(color, lit_skin.normal, edge_light);
+	under_cloth = lerp(
+		silk_skin_hem_light(input.local_position),
+		1.0f,
+		smoothstep(-0.072f, -0.008f, input.belt_distance));
+	return float4(color * under_cloth, 1.0f);
 }
 
 float4 skin_ps_main(SilkSkinVertexOutput input) : SV_TARGET
