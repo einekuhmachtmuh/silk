@@ -1,222 +1,130 @@
-[     0.000 ms][thread=5188] debug output: inherited stderr redirect detected; skipping console attach to preserve it.
-[40878379.499 ms][thread=5188] debug output: preserving the inherited stderr redirection; fallback tests/debug.log is not opened.
-[40878379.840 ms][thread=5188] CPU job pool initialized: 3 background workers plus caller thread.
-[40881554.605 ms][thread=5188] CPU scene geometry and bilateral body-pose baselines initialized; leg skin, hosiery and skirt vertex streams are ready for dynamic updates.
-[40881605.141 ms][thread=5188] D3D11 threading caps: DriverConcurrentCreates=1 DriverCommandLists=0; immediate context remains renderer-thread owned.
-[40881605.217 ms][thread=5188] D3D device ready: Feature Level 11_1, R8G8B8A8_UNORM RT=0x33fef3f3, R8G8B8A8_UNORM_SRGB RT/blend=0x11fef3f0.
-[40881606.392 ms][thread=5188] GPU timestamp profiler initialized: 8 query slots, polling begins 3 frames later.
-[40881610.820 ms][thread=5188] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\solid_vs.cso
-[40881611.006 ms][thread=5188] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\solid_ps.cso
-[40881614.186 ms][thread=5188] Loaded build-time solid diagnostic VS/PS CSOs and created static opaque geometry pipeline. This is not the final HTML material renderer.
-[40881639.103 ms][thread=5188] Loaded skin map skin dermis (768x768, generated mip chain) from the executable-adjacent textures directory.
-[40881641.827 ms][thread=5188] Loaded skin map skin grain (192x192, generated mip chain) from the executable-adjacent textures directory.
-[40881644.931 ms][thread=5188] Loaded skin map skin photo (256x512, generated mip chain) from the executable-adjacent textures directory.
-[40881645.742 ms][thread=5188] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skin_vs.cso
-[40881645.905 ms][thread=5188] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skin_ps.cso
-[40881647.063 ms][thread=5188] Created source-derived skin pipeline with independent photo, dermis and grain maps.\n[40881647.138 ms][thread=5188] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\torso_skin_vs.cso
-[40881647.410 ms][thread=5188] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\pelvic_skin_ps.cso
-[40881647.616 ms][thread=5188] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\abdomen_skin_ps.cso
-[40881648.029 ms][thread=5188] Created source-derived pelvic yoke/saddle and abdomen skin pipelines with UV/height attributes.
-[40881648.119 ms][thread=5188] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\hosiery_vs.cso
-[40881648.630 ms][thread=5188] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\hosiery_ps.cso
-[40881649.897 ms][thread=5188] Created dedicated black 120D hosiery alpha pipeline with stretch-aware knit shading and per-leg two-sided passes.\n[40882214.192 ms][thread=5188] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skirt_vs.cso
-[40882214.465 ms][thread=5188] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skirt_pile_vs.cso
-[40882214.590 ms][thread=5188] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skirt_ps.cso
-[40882214.728 ms][thread=5188] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skirt_hem_ps.cso
-[40882214.837 ms][thread=5188] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skirt_waistband_ps.cso
-[40882214.968 ms][thread=5188] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skirt_pile_ps.cso
-[40882215.489 ms][thread=5188] Created default skirt wool material: 512x512 deterministic RGBA8 tile, generated mip chain, outer/hem/waistband opaque passes and a separate alpha-blended pile overlay.
-[40882215.733 ms][thread=5188] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\briefs_vs.cso
-[40882215.946 ms][thread=5188] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\briefs_ps.cso
-[40882216.382 ms][thread=5188] Created source-derived opaque modal-briefs knit material with live skirt-edge hem illumination.\n[40882259.432 ms][thread=5188] Uploaded 11 CPU meshes with separate torso UV/height streams; dynamic leg/hosiery/skirt vertex streams retain their existing ownership.
-[40882259.536 ms][thread=5188] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\hosiery_shadow_vs.cso
-[40882259.713 ms][thread=5188] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\hosiery_shadow_ps.cso
-[40882260.983 ms][thread=5188] Created independent 1024x1024 yarn coverage/depth targets for both hosiery legs.
-[40883443.782 ms][thread=5188] stocking leg patch selected: side=1 nodes=2886 neighbors=11298; left-button owner locked until release.
-[40883881.828 ms][thread=5188] stocking drag released: raw_delta=0.9701776 tension=1.056838 target=(0.8882663,-0.2274739,0.4183523); CPU patch retained for release settling.
-[40884492.340 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40884493.966 ms][thread=5188] stocking leg patch selected: side=1 nodes=3431 neighbors=13450; left-button owner locked until release.
-[40884737.631 ms][thread=5188] stocking drag released: raw_delta=1.169316 tension=1.273765 target=(0.8972647,-0.1899292,0.417879); CPU patch retained for release settling.
-[40885471.927 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40885473.844 ms][thread=5188] stocking leg patch selected: side=-1 nodes=2939 neighbors=11508; left-button owner locked until release.
-[40885824.644 ms][thread=5188] stocking drag released: raw_delta=1.381852 tension=1.505286 target=(-0.917911,-0.005898601,0.4161546); CPU patch retained for release settling.
-[40886308.707 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40886310.420 ms][thread=5188] stocking leg patch selected: side=-1 nodes=3590 neighbors=14078; left-button owner locked until release.
-[40886668.383 ms][thread=5188] stocking drag released: raw_delta=1.883246 tension=2.051467 target=(-0.9179565,0.01227609,0.4159149); CPU patch retained for release settling.
-[40887399.578 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40887401.340 ms][thread=5188] stocking leg patch selected: side=-1 nodes=3054 neighbors=11962; left-button owner locked until release.
-[40887984.852 ms][thread=5188] stocking drag released: raw_delta=0.4206548 tension=0.4582296 target=(0.4064128,-0.1058261,0.2569044); CPU patch retained for release settling.
-[40890039.743 ms][thread=5188] stocking release settling completed; CPU patch returned to its rest state.
-[40891676.755 ms][thread=5188] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
-[40893190.363 ms][thread=5188] stocking rise patch selected: nodes=4594 copies=4627 neighbors=26818; left-button owner locked until release.
-[40893634.876 ms][thread=5188] stocking drag released: raw_delta=1.198845 tension=1.305931 target=(-0.8648263,-0.3926974,0.3371118); CPU patch retained for release settling.
-[40894527.444 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40894529.266 ms][thread=5188] stocking rise patch selected: nodes=4685 copies=4710 neighbors=27370; left-button owner locked until release.
-[40896416.348 ms][thread=5188] stocking drag released: raw_delta=0.5016964 tension=0.5465103 target=(-0.2776885,0.1370472,0.4969814); CPU patch retained for release settling.
-[40896943.949 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40896945.652 ms][thread=5188] stocking rise patch selected: nodes=4485 copies=4514 neighbors=26164; left-button owner locked until release.
-[40898430.010 ms][thread=5188] stocking drag released: raw_delta=0.6848894 tension=0.7460669 target=(0.6204659,0.1053782,0.4879973); CPU patch retained for release settling.
-[40899079.610 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40899080.925 ms][thread=5188] stocking rise patch selected: nodes=2995 copies=2995 neighbors=17508; left-button owner locked until release.
-[40900153.645 ms][thread=5188] stocking drag released: raw_delta=1.092273 tension=1.18984 target=(0.9232969,0.03396209,0.4026777); CPU patch retained for release settling.
-[40900725.740 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40900727.639 ms][thread=5188] stocking rise patch selected: nodes=2470 copies=2470 neighbors=14410; left-button owner locked until release.
-[40901249.450 ms][thread=5188] stocking drag released: raw_delta=0.9815847 tension=1.069264 target=(0.9536389,-0.1630581,0.2824267); CPU patch retained for release settling.
-[40901756.845 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40901758.637 ms][thread=5188] stocking leg patch selected: side=1 nodes=2844 neighbors=11132; left-button owner locked until release.
-[40902460.458 ms][thread=5188] stocking drag released: raw_delta=0.8174295 tension=0.8904461 target=(0.8444488,-0.2956889,0.2017948); CPU patch retained for release settling.
-[40904029.873 ms][thread=5188] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
-[40904596.714 ms][thread=5188] stocking release settling completed; CPU patch returned to its rest state.
-[40905536.372 ms][thread=5188] stocking rise patch selected: nodes=3872 copies=3956 neighbors=22582; left-button owner locked until release.
-[40906814.355 ms][thread=5188] stocking drag released: raw_delta=1.310476 tension=1.427534 target=(0.9802003,0.2084259,-0.1074527); CPU patch retained for release settling.
-[40907424.639 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40907426.300 ms][thread=5188] stocking rise patch selected: nodes=2618 copies=2653 neighbors=15284; left-button owner locked until release.
-[40908521.903 ms][thread=5188] stocking drag released: raw_delta=1.161308 tension=1.265042 target=(0.9714783,0.229091,-0.1397396); CPU patch retained for release settling.
-[40909170.050 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40909172.332 ms][thread=5188] stocking rise patch selected: nodes=4416 copies=4499 neighbors=25788; left-button owner locked until release.
-[40910061.821 ms][thread=5188] stocking drag released: raw_delta=1.907516 tension=2.077904 target=(-0.4988052,-0.1297856,-0.8660999); CPU patch retained for release settling.
-[40910597.903 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40910599.500 ms][thread=5188] stocking rise patch selected: nodes=3237 copies=3342 neighbors=18826; left-button owner locked until release.
-[40911673.728 ms][thread=5188] stocking drag released: raw_delta=1.421411 tension=1.548378 target=(-0.5306333,-0.1905444,-0.8354047); CPU patch retained for release settling.
-[40912192.432 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40912194.135 ms][thread=5188] stocking rise patch selected: nodes=3234 copies=3317 neighbors=18844; left-button owner locked until release.
-[40912923.414 ms][thread=5188] stocking drag released: raw_delta=1.175327 tension=1.280313 target=(-0.5482772,-0.2295305,-0.8139335); CPU patch retained for release settling.
-[40913433.249 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40913435.109 ms][thread=5188] stocking rise patch selected: nodes=4151 copies=4213 neighbors=24188; left-button owner locked until release.
-[40914061.911 ms][thread=5188] stocking drag released: raw_delta=1.058289 tension=1.152821 target=(-0.5888038,-0.3350261,-0.7462222); CPU patch retained for release settling.
-[40914580.081 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40914581.608 ms][thread=5188] stocking rise patch selected: nodes=3622 copies=3708 neighbors=21106; left-button owner locked until release.
-[40916058.748 ms][thread=5188] stocking drag released: raw_delta=1.250537 tension=1.362241 target=(-0.5731996,-0.2734519,-0.7825894); CPU patch retained for release settling.
-[40917716.006 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40917717.845 ms][thread=5188] stocking rise patch selected: nodes=3998 copies=4085 neighbors=23326; left-button owner locked until release.
-[40917840.185 ms][thread=5188] stocking drag released: raw_delta=0.03780891 tension=0.04118618 target=(0.005743763,-0.05279386,-0.004406459); CPU patch retained for release settling.
-[40918458.826 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40918460.527 ms][thread=5188] stocking rise patch selected: nodes=3951 copies=4036 neighbors=23052; left-button owner locked until release.
-[40922324.440 ms][thread=5188] stocking drag released: raw_delta=0.7513553 tension=0.8184698 target=(-0.3003551,-0.7973745,-0.1075703); CPU patch retained for release settling.
-[40922978.115 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40922980.302 ms][thread=5188] stocking rise patch selected: nodes=4547 copies=4612 neighbors=26532; left-button owner locked until release.
-[40925094.979 ms][thread=5188] stocking drag released: raw_delta=0.8466945 tension=0.9223251 target=(-0.5507873,-0.6241576,-0.4438558); CPU patch retained for release settling.
-[40926465.941 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40926467.759 ms][thread=5188] stocking rise patch selected: nodes=4602 copies=4686 neighbors=26882; left-button owner locked until release.
-[40927711.168 ms][thread=5188] stocking drag released: raw_delta=1.196072 tension=1.302911 target=(-0.5317373,-0.1886561,-0.8351313); CPU patch retained for release settling.
-[40928245.578 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40928246.970 ms][thread=5188] stocking rise patch selected: nodes=2857 copies=2944 neighbors=16616; left-button owner locked until release.
-[40930478.864 ms][thread=5188] stocking drag released: raw_delta=0.4778624 tension=0.5205473 target=(-0.2816221,-0.3902878,-0.2826321); CPU patch retained for release settling.
-[40930976.724 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40930978.460 ms][thread=5188] stocking rise patch selected: nodes=4029 copies=4138 neighbors=23496; left-button owner locked until release.
-[40931829.027 ms][thread=5188] stocking drag released: raw_delta=0.8947912 tension=0.974718 target=(-0.5895233,-0.389213,-0.6889722); CPU patch retained for release settling.
-[40932366.576 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40932368.371 ms][thread=5188] stocking rise patch selected: nodes=3609 copies=3691 neighbors=21044; left-button owner locked until release.
-[40933325.379 ms][thread=5188] stocking drag released: raw_delta=0.6364589 tension=0.6933104 target=(-0.3707404,-0.2985826,-0.5674112); CPU patch retained for release settling.
-[40933830.604 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40933831.931 ms][thread=5188] stocking rise patch selected: nodes=2719 copies=2776 neighbors=15854; left-button owner locked until release.
-[40935021.513 ms][thread=5188] stocking drag released: raw_delta=0.553266 tension=0.6026863 target=(-0.3211175,-0.2588835,-0.4957487); CPU patch retained for release settling.
-[40936465.204 ms][thread=5188] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
-[40937139.672 ms][thread=5188] stocking release settling completed; CPU patch returned to its rest state.
-[40938018.029 ms][thread=5188] stocking rise patch selected: nodes=3321 copies=3370 neighbors=19440; left-button owner locked until release.
-[40940223.505 ms][thread=5188] stocking drag released: raw_delta=0.5642146 tension=0.6146128 target=(0.235579,-0.2382374,-0.5657375); CPU patch retained for release settling.
-[40940965.341 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40940966.934 ms][thread=5188] stocking rise patch selected: nodes=3505 copies=3592 neighbors=20420; left-button owner locked until release.
-[40942428.786 ms][thread=5188] stocking drag released: raw_delta=0.3073616 tension=0.3348165 target=(0.003748477,-0.01064636,-0.3618006); CPU patch retained for release settling.
-[40942937.861 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40942939.144 ms][thread=5188] stocking rise patch selected: nodes=3039 copies=3085 neighbors=17776; left-button owner locked until release.
-[40945236.099 ms][thread=5188] stocking drag released: raw_delta=0.9339064 tension=1.017327 target=(0.5280677,-0.4155441,-0.7511641); CPU patch retained for release settling.
-[40945876.910 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40945878.250 ms][thread=5188] stocking rise patch selected: nodes=2864 copies=2954 neighbors=16642; left-button owner locked until release.
-[40947087.669 ms][thread=5188] stocking drag released: raw_delta=0.6401772 tension=0.6973609 target=(0.2414392,-0.2329162,-0.6651088); CPU patch retained for release settling.
-[40948182.312 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40948183.753 ms][thread=5188] stocking rise patch selected: nodes=3283 copies=3331 neighbors=19208; left-button owner locked until release.
-[40950405.543 ms][thread=5188] stocking drag released: raw_delta=0.8386306 tension=0.913541 target=(0.5096956,-0.7117336,-0.3316668); CPU patch retained for release settling.
-[40950671.722 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40950673.874 ms][thread=5188] stocking rise patch selected: nodes=4651 copies=4732 neighbors=27178; left-button owner locked until release.
-[40951430.921 ms][thread=5188] stocking drag released: raw_delta=0.706116 tension=0.7691895 target=(0.2734915,-0.2778251,-0.7208824); CPU patch retained for release settling.
-[40952221.206 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40952222.956 ms][thread=5188] stocking rise patch selected: nodes=4268 copies=4392 neighbors=24866; left-button owner locked until release.
-[40953894.237 ms][thread=5188] stocking drag released: raw_delta=0.4951529 tension=0.5393822 target=(0.07608787,-0.5659662,0.08952401); CPU patch retained for release settling.
-[40954995.902 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40954997.738 ms][thread=5188] stocking rise patch selected: nodes=4050 copies=4150 neighbors=23616; left-button owner locked until release.
-[40956248.580 ms][thread=5188] stocking drag released: raw_delta=0.7381543 tension=0.8040896 target=(-0.00336697,0.03024672,-0.8467595); CPU patch retained for release settling.
-[40956776.717 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40956778.008 ms][thread=5188] stocking rise patch selected: nodes=2852 copies=2963 neighbors=16560; left-button owner locked until release.
-[40958287.352 ms][thread=5188] stocking drag released: raw_delta=0.6386972 tension=0.6957486 target=(0.1679075,-0.1535932,-0.7075266); CPU patch retained for release settling.
-[40958791.141 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40958792.463 ms][thread=5188] stocking rise patch selected: nodes=2658 copies=2750 neighbors=15424; left-button owner locked until release.
-[40959368.974 ms][thread=5188] stocking drag released: raw_delta=0.423404 tension=0.4612244 target=(0.1935086,-0.2285338,-0.3947426); CPU patch retained for release settling.
-[40959973.760 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40959975.176 ms][thread=5188] stocking leg patch selected: side=-1 nodes=2811 neighbors=11002; left-button owner locked until release.
-[40960927.236 ms][thread=5188] stocking drag released: raw_delta=0.6728573 tension=0.7329601 target=(-0.6909778,-0.2525094,0.2667374); CPU patch retained for release settling.
-[40961424.852 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40961426.130 ms][thread=5188] stocking rise patch selected: nodes=2793 copies=2806 neighbors=16342; left-button owner locked until release.
-[40962163.457 ms][thread=5188] stocking drag released: raw_delta=0.5864775 tension=0.6388644 target=(-0.5845156,-0.2534934,0.246461); CPU patch retained for release settling.
-[40962555.934 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40962557.238 ms][thread=5188] stocking leg patch selected: side=-1 nodes=2837 neighbors=11106; left-button owner locked until release.
-[40963272.838 ms][thread=5188] stocking drag released: raw_delta=0.5197013 tension=0.5661234 target=(-0.5337662,-0.2039728,0.2026466); CPU patch retained for release settling.
-[40964917.814 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40964919.230 ms][thread=5188] stocking leg patch selected: side=-1 nodes=3018 neighbors=11822; left-button owner locked until release.
-[40965852.270 ms][thread=5188] stocking drag released: raw_delta=0.4089373 tension=0.4454655 target=(-0.4206092,-0.1629468,0.1606673); CPU patch retained for release settling.
-[40967952.338 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40967954.014 ms][thread=5188] stocking leg patch selected: side=-1 nodes=3527 neighbors=13832; left-button owner locked until release.
-[40968538.630 ms][thread=5188] stocking drag released: raw_delta=1.291121 tension=1.40645 target=(-0.8876268,-0.2376399,0.4140361); CPU patch retained for release settling.
-[40970061.321 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40970062.758 ms][thread=5188] stocking leg patch selected: side=-1 nodes=3158 neighbors=12374; left-button owner locked until release.
-[40972602.148 ms][thread=5188] stocking drag released: raw_delta=0.490996 tension=0.5348541 target=(-0.5251492,-0.1564773,0.1683685); CPU patch retained for release settling.
-[40973208.472 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40973210.121 ms][thread=5188] stocking leg patch selected: side=-1 nodes=2980 neighbors=11668; left-button owner locked until release.
-[40975493.728 ms][thread=5188] stocking drag released: raw_delta=0.3899921 tension=0.424828 target=(-0.3927684,-0.1692123,0.1611794); CPU patch retained for release settling.
-[40976021.380 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40976023.008 ms][thread=5188] stocking leg patch selected: side=-1 nodes=3054 neighbors=11960; left-button owner locked until release.
-[40977257.966 ms][thread=5188] stocking drag released: raw_delta=0.3823559 tension=0.4165097 target=(-0.4108329,-0.1240465,0.1294376); CPU patch retained for release settling.
-[40977860.812 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40977862.421 ms][thread=5188] stocking leg patch selected: side=-1 nodes=3061 neighbors=11990; left-button owner locked until release.
-[40978341.499 ms][thread=5188] stocking drag released: raw_delta=0.4379845 tension=0.4771073 target=(-0.4247624,-0.2115241,0.1929649); CPU patch retained for release settling.
-[40978958.754 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40978960.229 ms][thread=5188] stocking leg patch selected: side=-1 nodes=3080 neighbors=12066; left-button owner locked until release.
-[40979643.623 ms][thread=5188] stocking drag released: raw_delta=0.5056875 tension=0.5508578 target=(-0.4880042,-0.2427593,0.2262799); CPU patch retained for release settling.
-[40980891.936 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40980893.677 ms][thread=5188] stocking leg patch selected: side=-1 nodes=3239 neighbors=12694; left-button owner locked until release.
-[40981867.361 ms][thread=5188] stocking drag released: raw_delta=1.368953 tension=1.491235 target=(-0.8950598,-0.2166903,0.4095036); CPU patch retained for release settling.
-[40983403.289 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40983405.578 ms][thread=5188] stocking leg patch selected: side=-1 nodes=3412 neighbors=13378; left-button owner locked until release.
-[40985469.951 ms][thread=5188] stocking drag released: raw_delta=1.199011 tension=1.306113 target=(-0.8762948,-0.2666298,0.4204712); CPU patch retained for release settling.
-[40986081.285 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40986082.828 ms][thread=5188] stocking leg patch selected: side=-1 nodes=3293 neighbors=12908; left-button owner locked until release.
-[40986311.087 ms][thread=5188] stocking drag released: raw_delta=0.8533685 tension=0.9295954 target=(-0.7638015,-0.3572275,0.436222); CPU patch retained for release settling.
-[40987845.800 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40987847.493 ms][thread=5188] stocking leg patch selected: side=-1 nodes=3645 neighbors=14298; left-button owner locked until release.
-[40988197.663 ms][thread=5188] stocking drag released: raw_delta=0.6523859 tension=0.71066 target=(-0.6542335,-0.2727404,0.2713557); CPU patch retained for release settling.
-[40989931.114 ms][thread=5188] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[40989932.629 ms][thread=5188] stocking leg patch selected: side=-1 nodes=3516 neighbors=13788; left-button owner locked until release.
-[40990286.103 ms][thread=5188] stocking drag released: raw_delta=0.271373 tension=0.2956133 target=(-0.2691732,-0.1308088,0.1149378); CPU patch retained for release settling.
-[40992327.248 ms][thread=5188] stocking release settling completed; CPU patch returned to its rest state.
-[40993282.873 ms][thread=5188] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
-[40995181.437 ms][thread=5188] stocking leg patch selected: side=-1 nodes=3364 neighbors=13186; left-button owner locked until release.
-[40995842.935 ms][thread=5188] stocking drag released: raw_delta=1.652585 tension=1.800202 target=(-0.9260069,-0.06791399,-0.3920189); CPU patch retained for release settling.
-[40997858.069 ms][thread=5188] stocking release settling completed; CPU patch returned to its rest state.
-[41001461.492 ms][thread=5188] left pointer locked on skirt surface=9 triangle=7978; skirt drag is not implemented, press consumed until button-up.
-[41003060.036 ms][thread=5188] stocking rise patch selected: nodes=4986 copies=5024 neighbors=29140; left-button owner locked until release.
-[41006933.499 ms][thread=5188] stocking drag released: raw_delta=0.7272463 tension=0.7922074 target=(0.2169121,-0.4626237,0.6639817); CPU patch retained for release settling.
-[41008451.513 ms][thread=5188] window close requested; leaving HWND alive until renderer cleanup.
-[41008451.747 ms][thread=5188] main loop observed shutdown request.
-[41008451.935 ms][thread=5188] shutdown: renderer cleanup begin.
-[41008480.786 ms][thread=5188] shutdown: renderer cleanup complete.
-[41008481.979 ms][thread=5188] shutdown: CPU scene cleanup begin.
-[41008485.161 ms][thread=5188] shutdown: CPU scene cleanup complete.
-[41008491.266 ms][thread=5188] window destroyed; posting WM_QUIT.
-[41008502.065 ms][thread=5188] shutdown: writing diagnostic summary.
-[41008502.184 ms][thread=5188] shutdown summary: frames=1158, cpu_metrics=13, gpu_metrics=2, gpu_dropped=4, gpu_query_errors=0
-[41008502.246 ms][thread=5188] [PERF][CPU] skirt.fixed.collision_projection n=17622 avg=0.4055 ms min=0.2749 ms max=4.5795 ms total=7146.3295 ms
-[41008502.295 ms][thread=5188] [PERF][CPU] app.message_pump n=1159 avg=2.0053 ms min=0.0021 ms max=238.8222 ms total=2324.0956 ms
-[41008502.331 ms][thread=5188] [PERF][CPU] simulation.fixed_step_batch n=1158 avg=46.9251 ms min=0.0001 ms max=91.1733 ms total=54339.2810 ms
-[41008502.366 ms][thread=5188] [PERF][CPU] skirt.render_flush n=1155 avg=19.5520 ms min=17.2354 ms max=33.7964 ms total=22582.5870 ms
-[41008502.409 ms][thread=5188] [PERF][CPU] skirt.render_upload n=1155 avg=1.3842 ms min=1.2593 ms max=2.6535 ms total=1598.7831 ms
-[41008502.442 ms][thread=5188] [PERF][CPU] renderer.yarn_shadow_update n=1158 avg=0.1233 ms min=0.0005 ms max=0.4980 ms total=142.7265 ms
-[41008502.461 ms][thread=5188] [PERF][CPU] renderer.diagnostic_pass n=1158 avg=0.4730 ms min=0.2774 ms max=41.4802 ms total=547.7514 ms
-[41008502.480 ms][thread=5188] [PERF][CPU] skirt.contact_clear n=5673 avg=0.0054 ms min=0.0026 ms max=0.0806 ms total=30.4982 ms
-[41008502.505 ms][thread=5188] [PERF][CPU] body.swing.fixed_step n=5673 avg=0.0007 ms min=0.0001 ms max=0.0510 ms total=3.8021 ms
-[41008502.523 ms][thread=5188] [PERF][CPU] skirt.fixed_step n=5673 avg=6.5381 ms min=0.0001 ms max=12.7625 ms total=37090.6687 ms
-[41008502.541 ms][thread=5188] [PERF][CPU] stocking.fixed_step n=4529 avg=3.7977 ms min=2.2480 ms max=10.9766 ms total=17199.9154 ms
-[41008502.566 ms][thread=5188] [PERF][CPU] stocking.derived_data n=910 avg=9.5576 ms min=7.4889 ms max=16.9057 ms total=8697.4280 ms
-[41008502.590 ms][thread=5188] [PERF][CPU] stocking.render_upload n=941 avg=2.3581 ms min=2.1342 ms max=4.8643 ms total=2218.9746 ms
-[41008502.615 ms][thread=5188] [PERF][GPU] renderer.scene_draw_gpu n=1154 avg=23.6430 ms min=13.5494 ms max=47.1888 ms total=27283.9849 ms
-[41008502.640 ms][thread=5188] [PERF][GPU] renderer.yarn_shadow_gpu n=938 avg=0.7774 ms min=0.6474 ms max=0.8496 ms total=729.1593 ms
-[41008502.657 ms][thread=5188] ----- debug session ended -----
+[     0.000 ms][thread=11712] debug output: inherited stderr redirect detected; skipping console attach to preserve it.
+[45006525.571 ms][thread=11712] debug output: preserving the inherited stderr redirection; fallback tests/debug.log is not opened.
+[45006525.834 ms][thread=11712] CPU job pool initialized: 3 background workers plus caller thread.
+[45008188.851 ms][thread=11712] CPU scene geometry and bilateral body-pose baselines initialized; leg skin, hosiery and skirt vertex streams are ready for dynamic updates.
+[45008241.436 ms][thread=11712] D3D11 threading caps: DriverConcurrentCreates=1 DriverCommandLists=0; immediate context remains renderer-thread owned.
+[45008241.542 ms][thread=11712] D3D device ready: Feature Level 11_1, R8G8B8A8_UNORM RT=0x33fef3f3, R8G8B8A8_UNORM_SRGB RT/blend=0x11fef3f0.
+[45008243.214 ms][thread=11712] GPU timestamp profiler initialized: 8 query slots, polling begins 3 frames later.
+[45008250.297 ms][thread=11712] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\solid_vs.cso
+[45008250.575 ms][thread=11712] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\solid_ps.cso
+[45008254.584 ms][thread=11712] Loaded build-time solid diagnostic VS/PS CSOs and created static opaque geometry pipeline. This is not the final HTML material renderer.
+[45008283.212 ms][thread=11712] Loaded skin map skin dermis (768x768, generated mip chain) from the executable-adjacent textures directory.
+[45008285.974 ms][thread=11712] Loaded skin map skin grain (192x192, generated mip chain) from the executable-adjacent textures directory.
+[45008289.273 ms][thread=11712] Loaded skin map skin photo (256x512, generated mip chain) from the executable-adjacent textures directory.
+[45008290.057 ms][thread=11712] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skin_vs.cso
+[45008290.258 ms][thread=11712] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skin_ps.cso
+[45008291.399 ms][thread=11712] Created source-derived skin pipeline with independent photo, dermis and grain maps.\n[45008291.499 ms][thread=11712] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\torso_skin_vs.cso
+[45008291.777 ms][thread=11712] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\pelvic_skin_ps.cso
+[45008292.092 ms][thread=11712] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\abdomen_skin_ps.cso
+[45008292.521 ms][thread=11712] Created source-derived pelvic yoke/saddle and abdomen skin pipelines with UV/height attributes.
+[45008292.587 ms][thread=11712] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\hosiery_vs.cso
+[45008292.971 ms][thread=11712] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\hosiery_ps.cso
+[45008295.224 ms][thread=11712] Created dedicated black 120D hosiery alpha pipeline with stretch-aware knit shading and per-leg two-sided passes.\n[45008542.326 ms][thread=11712] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skirt_vs.cso
+[45008542.583 ms][thread=11712] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skirt_pile_vs.cso
+[45008542.715 ms][thread=11712] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skirt_ps.cso
+[45008542.881 ms][thread=11712] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skirt_hem_ps.cso
+[45008542.990 ms][thread=11712] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skirt_waistband_ps.cso
+[45008543.093 ms][thread=11712] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skirt_pile_ps.cso
+[45008543.611 ms][thread=11712] Created default skirt wool material: 512x512 deterministic RGBA8 tile, generated mip chain, outer/hem/waistband opaque passes and a separate alpha-blended pile overlay.
+[45008543.840 ms][thread=11712] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\briefs_vs.cso
+[45008544.094 ms][thread=11712] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\briefs_ps.cso
+[45008544.538 ms][thread=11712] Created source-derived opaque modal-briefs knit material with live skirt-edge hem illumination.\n[45008568.905 ms][thread=11712] Uploaded 11 CPU meshes with separate torso UV/height streams; dynamic leg/hosiery/skirt vertex streams retain their existing ownership.
+[45008568.990 ms][thread=11712] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\hosiery_shadow_vs.cso
+[45008569.236 ms][thread=11712] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\hosiery_shadow_ps.cso
+[45008570.381 ms][thread=11712] Created independent 1024x1024 yarn coverage/depth targets for both hosiery legs.
+[45009384.886 ms][thread=11712] stocking leg patch selected: side=1 nodes=2840 neighbors=11116; left-button owner locked until release.
+[45009831.267 ms][thread=11712] stocking drag released: raw_delta=1.397026 tension=1.521815 target=(0.8958275,-0.1961481,0.4180898); CPU patch retained for release settling.
+[45010358.943 ms][thread=11712] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
+[45010359.886 ms][thread=11712] stocking leg patch selected: side=1 nodes=3144 neighbors=12318; left-button owner locked until release.
+[45010627.002 ms][thread=11712] stocking drag released: raw_delta=1.618704 tension=1.763294 target=(0.9116619,-0.1032358,0.417127); CPU patch retained for release settling.
+[45011108.278 ms][thread=11712] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
+[45011109.154 ms][thread=11712] stocking leg patch selected: side=-1 nodes=2894 neighbors=11332; left-button owner locked until release.
+[45011379.046 ms][thread=11712] stocking drag released: raw_delta=2.174887 tension=2.369158 target=(-0.9165767,0.05376738,0.4156635); CPU patch retained for release settling.
+[45012326.089 ms][thread=11712] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
+[45012327.120 ms][thread=11712] stocking leg patch selected: side=-1 nodes=3646 neighbors=14302; left-button owner locked until release.
+[45012588.152 ms][thread=11712] stocking drag released: raw_delta=2.108633 tension=2.296986 target=(-0.9176967,-0.01829988,0.4162665); CPU patch retained for release settling.
+[45013061.057 ms][thread=11712] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
+[45013062.288 ms][thread=11712] stocking leg patch selected: side=1 nodes=3053 neighbors=11960; left-button owner locked until release.
+[45013338.465 ms][thread=11712] stocking drag released: raw_delta=1.773718 tension=1.932155 target=(0.9163976,-0.04886642,0.4166624); CPU patch retained for release settling.
+[45014668.571 ms][thread=11712] stocking release settling completed; CPU patch returned to its rest state.
+[45015475.003 ms][thread=11712] left pointer locked on skirt surface=9 triangle=13924; skirt drag is not implemented, press consumed until button-up.
+[45016341.997 ms][thread=11712] left pointer locked on skirt surface=9 triangle=15987; skirt drag is not implemented, press consumed until button-up.
+[45017347.581 ms][thread=11712] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
+[45019750.882 ms][thread=11712] stocking rise patch selected: nodes=4330 copies=4432 neighbors=25270; left-button owner locked until release.
+[45020316.574 ms][thread=11712] stocking drag released: raw_delta=1.0693 tension=1.164814 target=(-0.5733163,-0.790453,0.2495445); CPU patch retained for release settling.
+[45020810.871 ms][thread=11712] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
+[45020812.223 ms][thread=11712] stocking rise patch selected: nodes=4261 copies=4343 neighbors=24876; left-button owner locked until release.
+[45021250.135 ms][thread=11712] stocking drag released: raw_delta=1.947575 tension=2.121542 target=(0.8730437,-0.4304766,-0.2612752); CPU patch retained for release settling.
+[45021751.712 ms][thread=11712] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
+[45021752.624 ms][thread=11712] stocking leg patch selected: side=1 nodes=2828 neighbors=11070; left-button owner locked until release.
+[45022193.571 ms][thread=11712] stocking drag released: raw_delta=2.706415 tension=2.948165 target=(0.8827903,-0.3506972,-0.3368571); CPU patch retained for release settling.
+[45022603.524 ms][thread=11712] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
+[45022604.490 ms][thread=11712] stocking leg patch selected: side=-1 nodes=3074 neighbors=12042; left-button owner locked until release.
+[45022877.152 ms][thread=11712] stocking drag released: raw_delta=2.589055 tension=2.820322 target=(-0.9417663,-0.3408083,-0.1127204); CPU patch retained for release settling.
+[45023517.473 ms][thread=11712] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
+[45023518.771 ms][thread=11712] stocking leg patch selected: side=-1 nodes=4336 neighbors=17028; left-button owner locked until release.
+[45023730.506 ms][thread=11712] stocking drag released: raw_delta=1.881071 tension=2.049097 target=(-0.9437441,-0.316798,-0.1573727); CPU patch retained for release settling.
+[45024345.729 ms][thread=11712] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
+[45024347.125 ms][thread=11712] stocking leg patch selected: side=1 nodes=4340 neighbors=17044; left-button owner locked until release.
+[45024550.936 ms][thread=11712] stocking drag released: raw_delta=1.861387 tension=2.027655 target=(0.8768182,-0.2828951,-0.4085832); CPU patch retained for release settling.
+[45025238.226 ms][thread=11712] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
+[45025240.318 ms][thread=11712] stocking rise patch selected: nodes=3862 copies=3944 neighbors=22530; left-button owner locked until release.
+[45025453.638 ms][thread=11712] stocking drag released: raw_delta=1.638178 tension=1.784507 target=(0.8582662,-0.4751996,-0.2309644); CPU patch retained for release settling.
+[45026088.847 ms][thread=11712] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
+[45026089.925 ms][thread=11712] stocking rise patch selected: nodes=3240 copies=3319 neighbors=18880; left-button owner locked until release.
+[45026582.757 ms][thread=11712] stocking drag released: raw_delta=1.312506 tension=1.429745 target=(0.7380033,0.03794807,-0.6853402); CPU patch retained for release settling.
+[45027215.313 ms][thread=11712] left pointer locked on skirt surface=9 triangle=2736; skirt drag is not implemented, press consumed until button-up.
+[45027809.114 ms][thread=11712] stocking release settling completed; CPU patch returned to its rest state.
+[45028294.837 ms][thread=11712] stocking rise patch selected: nodes=3736 copies=3819 neighbors=21782; left-button owner locked until release.
+[45029063.571 ms][thread=11712] stocking drag released: raw_delta=1.73094 tension=1.885556 target=(0.4184943,0.2718804,-0.8756275); CPU patch retained for release settling.
+[45030299.452 ms][thread=11712] stocking release settling completed; CPU patch returned to its rest state.
+[45030420.668 ms][thread=11712] stocking rise patch selected: nodes=4217 copies=4301 neighbors=24612; left-button owner locked until release.
+[45031331.313 ms][thread=11712] stocking drag released: raw_delta=0.8188258 tension=0.8919671 target=(-0.1294482,0.3187757,-0.8515614); CPU patch retained for release settling.
+[45031688.485 ms][thread=11712] left pointer locked on skirt surface=9 triangle=3920; skirt drag is not implemented, press consumed until button-up.
+[45032561.660 ms][thread=11712] stocking release settling completed; CPU patch returned to its rest state.
+[45032728.982 ms][thread=11712] stocking rise patch selected: nodes=3651 copies=3711 neighbors=21268; left-button owner locked until release.
+[45033371.539 ms][thread=11712] stocking drag released: raw_delta=1.232503 tension=1.342596 target=(-0.13698,0.391509,-0.9185517); CPU patch retained for release settling.
+[45033727.874 ms][thread=11712] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
+[45033728.720 ms][thread=11712] stocking rise patch selected: nodes=2250 copies=2335 neighbors=13070; left-button owner locked until release.
+[45034631.414 ms][thread=11712] stocking drag released: raw_delta=0.7722596 tension=0.8412414 target=(-0.1999111,0.2809354,-0.8065678); CPU patch retained for release settling.
+[45035107.268 ms][thread=11712] left pointer locked on skirt surface=9 triangle=16648; skirt drag is not implemented, press consumed until button-up.
+[45035814.448 ms][thread=11712] stocking release settling completed; CPU patch returned to its rest state.
+[45036241.687 ms][thread=11712] stocking rise patch selected: nodes=4713 copies=4794 neighbors=27538; left-button owner locked until release.
+[45036584.767 ms][thread=11712] stocking drag released: raw_delta=0.5678728 tension=0.6185979 target=(0.5321564,-0.2140736,-0.3299231); CPU patch retained for release settling.
+[45036869.185 ms][thread=11712] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
+[45036870.441 ms][thread=11712] stocking rise patch selected: nodes=3229 copies=3271 neighbors=18908; left-button owner locked until release.
+[45037082.631 ms][thread=11712] stocking drag released: raw_delta=0.724986 tension=0.7897451 target=(-0.7035803,-0.4461655,-0.06761553); CPU patch retained for release settling.
+[45037431.395 ms][thread=11712] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
+[45037432.713 ms][thread=11712] stocking leg patch selected: side=-1 nodes=3013 neighbors=11802; left-button owner locked until release.
+[45037642.788 ms][thread=11712] stocking drag released: raw_delta=0.7194774 tension=0.7837444 target=(-0.5517712,-0.6171594,0.07325617); CPU patch retained for release settling.
+[45037917.403 ms][thread=11712] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
+[45037918.634 ms][thread=11712] stocking leg patch selected: side=-1 nodes=4329 neighbors=17002; left-button owner locked until release.
+[45038192.201 ms][thread=11712] stocking drag released: raw_delta=1.348397 tension=1.468842 target=(-0.8954118,-0.4619892,-0.02415865); CPU patch retained for release settling.
+[45038964.886 ms][thread=11712] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
+[45039413.545 ms][thread=11712] stocking release settling completed; CPU patch returned to its rest state.
+[45040947.830 ms][thread=11712] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
+[45042766.932 ms][thread=11712] window close requested; leaving HWND alive until renderer cleanup.
+[45042767.112 ms][thread=11712] main loop observed shutdown request.
+[45042767.165 ms][thread=11712] shutdown: renderer cleanup begin.
+[45042795.009 ms][thread=11712] shutdown: renderer cleanup complete.
+[45042797.106 ms][thread=11712] shutdown: CPU scene cleanup begin.
+[45042804.646 ms][thread=11712] shutdown: CPU scene cleanup complete.
+[45042811.015 ms][thread=11712] window destroyed; posting WM_QUIT.
+[45042820.317 ms][thread=11712] shutdown: writing diagnostic summary.
+[45042820.589 ms][thread=11712] shutdown summary: frames=638, cpu_metrics=13, gpu_metrics=2, gpu_dropped=4, gpu_query_errors=0
+[45042820.653 ms][thread=11712] [PERF][CPU] skirt.fixed.collision_projection n=8424 avg=0.3069 ms min=0.2033 ms max=1.6264 ms total=2585.2192 ms
+[45042820.708 ms][thread=11712] [PERF][CPU] app.message_pump n=639 avg=1.2165 ms min=0.0025 ms max=95.2432 ms total=777.3348 ms
+[45042820.744 ms][thread=11712] [PERF][CPU] simulation.fixed_step_batch n=638 avg=22.2049 ms min=0.0001 ms max=41.9954 ms total=14166.7028 ms
+[45042820.776 ms][thread=11712] [PERF][CPU] skirt.render_flush n=638 avg=11.6493 ms min=9.6511 ms max=24.1754 ms total=7432.2397 ms
+[45042820.814 ms][thread=11712] [PERF][CPU] skirt.render_upload n=638 avg=0.8112 ms min=0.6877 ms max=1.6853 ms total=517.5575 ms
+[45042820.849 ms][thread=11712] [PERF][CPU] renderer.yarn_shadow_update n=638 avg=0.0980 ms min=0.0006 ms max=1.3250 ms total=62.5078 ms
+[45042820.890 ms][thread=11712] [PERF][CPU] renderer.diagnostic_pass n=638 avg=2.8817 ms min=0.2536 ms max=11.0599 ms total=1838.5225 ms
+[45042820.934 ms][thread=11712] [PERF][CPU] skirt.contact_clear n=2602 avg=0.0052 ms min=0.0028 ms max=0.0804 ms total=13.5660 ms
+[45042820.972 ms][thread=11712] [PERF][CPU] body.swing.fixed_step n=2602 avg=0.0007 ms min=0.0001 ms max=0.0441 ms total=1.7028 ms
+[45042821.008 ms][thread=11712] [PERF][CPU] skirt.fixed_step n=2602 avg=3.9523 ms min=0.0239 ms max=7.2845 ms total=10283.8197 ms
+[45042821.035 ms][thread=11712] [PERF][CPU] stocking.fixed_step n=1697 avg=2.2756 ms min=1.2776 ms max=6.8697 ms total=3861.6197 ms
+[45042821.061 ms][thread=11712] [PERF][CPU] stocking.derived_data n=340 avg=5.2090 ms min=3.8776 ms max=9.1742 ms total=1771.0506 ms
+[45042821.096 ms][thread=11712] [PERF][CPU] stocking.render_upload n=378 avg=1.5331 ms min=1.3454 ms max=3.9000 ms total=579.5124 ms
+[45042821.133 ms][thread=11712] [PERF][GPU] renderer.scene_draw_gpu n=634 avg=24.8883 ms min=17.0431 ms max=39.5667 ms total=15779.1640 ms
+[45042821.172 ms][thread=11712] [PERF][GPU] renderer.yarn_shadow_gpu n=379 avg=0.7806 ms min=0.7459 ms max=0.8500 ms total=295.8328 ms
+[45042821.206 ms][thread=11712] ----- debug session ended -----
