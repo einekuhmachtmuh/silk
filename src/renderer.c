@@ -4194,6 +4194,7 @@ static int silk_renderer_debug_audit_info_queue(SilkRenderer *renderer)
 	UINT64 warning_count = 0u;
 	UINT64 error_count = 0u;
 	UINT64 corruption_count = 0u;
+	UINT64 discarded_message_count;
 	int success = 1;
 
 	if (renderer == NULL)
@@ -4206,6 +4207,7 @@ static int silk_renderer_debug_audit_info_queue(SilkRenderer *renderer)
 	}
 
 	message_count = ID3D11InfoQueue_GetNumStoredMessages(renderer->debug_info_queue);
+	discarded_message_count = ID3D11InfoQueue_GetNumMessagesDiscardedByMessageCountLimit(renderer->debug_info_queue);
 	for (message_index = 0u; message_index < message_count; ++message_index)
 	{
 		SIZE_T message_size = 0u;
@@ -4266,25 +4268,31 @@ static int silk_renderer_debug_audit_info_queue(SilkRenderer *renderer)
 			const char *severity =
 				message->Severity == D3D11_MESSAGE_SEVERITY_CORRUPTION ? "CORRUPTION" :
 				message->Severity == D3D11_MESSAGE_SEVERITY_ERROR ? "ERROR" : "WARNING";
+			const int description_length =
+				message->DescriptionByteLength > (SIZE_T)INT_MAX ? INT_MAX :
+				(int)message->DescriptionByteLength;
 			SILK_DEBUG_LOG(
-				"[D3D11][%s] category=%u id=%u: %s\n",
+				"[D3D11][%s] category=%u id=%u: %.*s\n",
 				severity,
 				(unsigned int)message->Category,
 				(unsigned int)message->ID,
+				description_length,
 				message->pDescription != NULL ? message->pDescription : "(no description)");
 		}
 		free(message);
 	}
 
-	if (warning_count != 0u || error_count != 0u || corruption_count != 0u)
+	if (warning_count != 0u || error_count != 0u || corruption_count != 0u ||
+		discarded_message_count != 0u)
 		success = 0;
 
 	SILK_DEBUG_LOG(
-		"D3D11 Debug Layer audit: messages=%llu warnings=%llu errors=%llu corruptions=%llu result=%s.\n",
+		"D3D11 Debug Layer audit: messages=%llu warnings=%llu errors=%llu corruptions=%llu discarded=%llu result=%s.\n",
 		(unsigned long long)message_count,
 		(unsigned long long)warning_count,
 		(unsigned long long)error_count,
 		(unsigned long long)corruption_count,
+		(unsigned long long)discarded_message_count,
 		success ? "PASS" : "FAIL");
 	return success;
 }
