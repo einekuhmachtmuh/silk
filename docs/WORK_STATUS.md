@@ -2,10 +2,10 @@
 
 更新日期：2026-12-21
 工作分支：native-d3d11-dev
-本輪工作：分析指定 ordinary／rise profiler JSON；將 150-step HTML reference exporter 改為 schema V2（每步完整 dynamic state、7 個 derived checkpoints），更新 repeatability comparator 與測試文件
+本輪工作：分析指定 ordinary／rise profiler JSON；將 150-step HTML reference exporter 改為 schema V2（每步完整 dynamic state、9 個 derived checkpoints），更新 repeatability comparator 與測試文件
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪程式碼：tests/html_test/silk_M.html 改為 fixed-step reference schemaVersion=2（150 steps 動態狀態逐步保存；derived render arrays 僅存於 [0,44,45,46,74,119,149] 七個 checkpoints）；tests/html_test/reference_repeatability.html 同時驗證 V1／V2。更新 IMPLEMENT_DETAIL §10.3、WORK_LOG §65、本文件及 LAST_WORK_REPORT。未修改 authoritative silk.html、native C／HLSL／CSO／ABI、build scripts 或人工 logs。
+本輪程式碼：tests/html_test/silk_M.html 改為 fixed-step reference schemaVersion=2（150 steps 動態狀態逐步保存；derived render arrays 僅存於 [0,44,45,46,74,119,132,133,149] 九個 checkpoints）；tests/html_test/reference_repeatability.html 同時驗證 V1／V2。更新 IMPLEMENT_DETAIL §10.3、WORK_LOG §65、本文件及 LAST_WORK_REPORT。未修改 authoritative silk.html、native C／HLSL／CSO／ABI、build scripts 或人工 logs。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
 
@@ -300,9 +300,9 @@
 
 - 原 V1 每一 frame 都重複保存完整 skirt position／normal、hem-facing position／normal、edge-shadow pixels，並將每個 patch node 的 rest／position／normal／stretch 與 stitch copies 一起重存；這些大部分屬於固定資料或由每步 solver state 推導出的 derived outputs。
 - tests/html_test/silk_M.html 現改用 schemaVersion=2：仍嚴格執行 150 次、每次 1/90 s 的 fixed steps，保留每步 stocking displacement／velocity／previous、leg pose／collider centers、reflex／swing／body transform、sparse contact field、完整 drape dynamic arrays 與 clocks／inputs；topology、rest、links、mapping 等固定資料只在 initial 存一次。
-- Hosiery patch position／normal／stretch／stitch-copy outputs 與 skirt／hem／edge-shadow derived arrays 改為在 step indices [0,44,45,46,74,119,149] 保存完整 checkpoints；其餘 143 frames 不再重複寫入這些 derived render arrays。150 個 physics steps 未減少。
-- tests/html_test/reference_repeatability.html 支援 V1 與 V2；V2 會驗證每步 8-float/node dynamic layout、7 個 checkpoint 的位置及 geometry descriptors，並逐欄比較所有 per-step dynamic state 與 checkpoint outputs；缺 checkpoint 或陣列長度錯誤會拒絕比較。不同 schemaVersion 不可混比。
-- 這是對大檔案的結構性減量，尚未取得目標 Chrome 的實際 gzip 大小；不可宣稱已實測減少多少 MB。此格式將 full render-derived output 降為 checkpoints，與 IMPLEMENT_PLAN §8.1 原「每步 render vertex」資料要求存在明確差異；Stage 5 仍須確認 checkpoints 是否足以作 acceptance，否則應進一步採用 streaming／binary trajectory 以保留每步 render vertices，不得宣稱已 freeze。
+- Hosiery patch position／normal／stretch／stitch-copy outputs 與 skirt／hem／edge-shadow derived arrays 改為在 step indices [0,44,45,46,74,119,132,133,149] 保存完整 checkpoints；其餘 141 frames 不再重複寫入這些 derived render arrays。150 個 physics steps 未減少。
+- tests/html_test/reference_repeatability.html 支援 V1 與 V2；V2 會驗證每步 8-float/node dynamic layout、9 個 checkpoint 的位置及 geometry descriptors，並逐欄比較所有 per-step dynamic state 與 checkpoint outputs；缺 checkpoint 或陣列長度錯誤會拒絕比較。不同 schemaVersion 不可混比。
+- 這是對大檔案的結構性減量，尚未取得目標 Chrome 的實際 gzip 大小；不可宣稱已實測減少多少 MB。此格式將 full render-derived output 降為 checkpoints，與 IMPLEMENT_PLAN §8.1 原「每步 render vertex」資料要求存在明確差異；Stage 5 仍須確認這 9 個 checkpoints 是否足以作 acceptance，否則應進一步採用 streaming／binary trajectory 以保留每步 render vertices，不得宣稱已 freeze。
 
 ### 遞迴影響檢查、驗證與限制
 
