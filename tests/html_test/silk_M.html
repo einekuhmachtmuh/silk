@@ -44114,6 +44114,7 @@ window.__silkReferenceCapture = silkReferenceCapture;
 	const controls = document.createElement('div');
 	controls.style.display = 'flex';
 	controls.style.gap = '6px';
+	let pendingDownloadData = null;
 	const download = document.createElement('button');
 	download.textContent = '重新選擇資料夾並重試儲存';
 	download.hidden = true;
@@ -44347,6 +44348,11 @@ window.__silkReferenceCapture = silkReferenceCapture;
 	async function runCapture(kind)
 	{
 		if(silkReferenceCapture.running) return;
+		if(pendingDownloadData)
+		{
+			status.textContent='上一份 reference JSON 尚未儲存；請先完成下方重試，再開始下一次 capture。';
+			return;
+		}
 		if(window.__silkProfiler?.recording)
 		{
 			status.textContent='請先停止 30 秒效能錄製，再執行 correctness capture。';
@@ -44455,9 +44461,11 @@ window.__silkReferenceCapture = silkReferenceCapture;
 			status.textContent='資料已擷取，正在 gzip／JSON 編碼並寫入所選資料夾…';
 			const downloadData=await makeDownload(report,kind);
 			silkReferenceCapture.downloadData=downloadData;
+			pendingDownloadData=downloadData;
 			try
 			{
 				await window.__silkTestOutputDirectory.writeFile(downloadData.blob,downloadData.filename);
+				pendingDownloadData=null;
 				status.textContent='已直接儲存：'+downloadData.filename+' ('+
 					(downloadData.sizeBytes/1048576).toFixed(2)+' MiB)。此檔仍是 capture-only，尚未凍結 tolerances。';
 				download.hidden=true;
@@ -44474,6 +44482,8 @@ window.__silkReferenceCapture = silkReferenceCapture;
 					{
 						await window.__silkTestOutputDirectory.chooseDirectory();
 						await window.__silkTestOutputDirectory.writeFile(downloadData.blob,downloadData.filename);
+						pendingDownloadData=null;
+						ordinaryButton.disabled=riseButton.disabled=false;
 						status.textContent='已直接儲存：'+downloadData.filename+
 							'。此檔仍是 capture-only，尚未凍結 tolerances。';
 						download.hidden=true;
@@ -44496,7 +44506,7 @@ window.__silkReferenceCapture = silkReferenceCapture;
 		finally
 		{
 			silkReferenceCapture.suppressSchedule=false;silkReferenceCapture.allowFrame=false;
-			ordinaryButton.disabled=riseButton.disabled=false;
+			ordinaryButton.disabled=riseButton.disabled=!!pendingDownloadData;
 		}
 	}
 })();
@@ -45004,6 +45014,8 @@ requestAnimationFrame(animate);</script>
         pendingReportName = null;
       }
       button.textContent = '✅ 已儲存 ' + filename + ' (點擊可重測)';
+      button.style.borderColor = '#4caf50';
+      button.style.color = '#4caf50';
       button.title = 'JSON 已寫入所選輸出資料夾。再次點擊可重新錄製。';
     }
     catch (error)
@@ -45011,6 +45023,8 @@ requestAnimationFrame(animate);</script>
       button.textContent = error?.name === 'AbortError'
         ? '📁 已取消選擇資料夾 (點擊重試)'
         : '⚠ JSON 儲存失敗 (點擊重新選擇資料夾)';
+      button.style.borderColor = '#ff9800';
+      button.style.color = '#ff9800';
       button.title = error?.message || String(error);
       console.error('[Silk Profiler] JSON save failed:', error);
     }
