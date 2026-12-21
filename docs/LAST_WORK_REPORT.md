@@ -85,17 +85,18 @@ Metadata：`2026-12-21T09:02:25.505Z` UTC（台北時間 17:02:25.505）、Chrom
 
 ### HTML profiler
 
-Commit：[15b74ca6c58ae610d1a0c7a2ca6e3240e9e43eaf](https://github.com/einekuhmachtmuh/silk/commit/15b74ca6c58ae610d1a0c7a2ca6e3240e9e43eaf)。Commit diff 只包含 `tests/html_test/silk_M.html`，read-back blob 為 `4ebfe34b348a24b43b506a6a7f2eb2c3b719fbd6`。
+Profiler attribution commit：[15b74ca6c58ae610d1a0c7a2ca6e3240e9e43eaf](https://github.com/einekuhmachtmuh/silk/commit/15b74ca6c58ae610d1a0c7a2ca6e3240e9e43eaf)；互動 state follow-up commit：[b15647a8e82dbc03fd16fec317714ccd2ace2a48](https://github.com/einekuhmachtmuh/silk/commit/b15647a8e82dbc03fd16fec317714ccd2ace2a48)。兩次 commit 均只修改 `tests/html_test/silk_M.html`；final read-back blob 為 `c512e62d90f3be420afabeed61ad392d87f23815`。
 
 1. **Per-object renderer attribution：**recording 時包裝 `renderer.renderBufferDirect()`，保存每次 CPU duration、`yarnShadow`／`sceneRender` pass、object/material name/type、material side／transparent／depthWrite、position/index counts 與 group range；保留 slowest calls 與 by-pass summary，raw sample 上限 4096。
 2. **Per-API WebGL timing：**draw／buffer wrappers 保存每次 API method、category、frame、elapsed time 與 CPU duration；summary 提供 method-wise 分布及最慢呼叫，raw sample 上限 8192。它們是 renderer/draw 內部的巢狀計時，不是可相加的獨立階段。
 3. **Raycaster input attribution：**`capturePointer(e)` 現在呼叫 `hitCloth(e.type)`；nearest-hit tag 把實際 pointer event type 附加至對應 Raycaster sample。其他 raycast 仍可標為 `other`。
 4. **Pass marker：**現有 yarn-shadow 與主 scene render 外增加 profiler-only pass marker，讓 GPU timer extension 不支援時，仍可分類各自 CPU render submissions。
+5. **Frame interaction snapshot：**每個 RAF frame 記錄 `stockingHeld`／`stockingSettling`、`skirtActive`／`skirtPinched`／`skirtPinned`、`cameraOrbit`、`pointerCaptured` 與 `keyboard`。`renderCalls[]`／`glApiCalls[]` 的 frame index 可對應當時互動 state，避免只依 event timestamp 猜測慢 draw 發生時的動作。
 
 ### 文件同步
 
-- [docs/IMPLEMENT_DETAIL.md §10.3](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md)：補充 per-draw/per-API timing、sample caps、nested timing 與 input association 語意。Commit [e42f87b82ee5965ed3af592438acb0048052afa3](https://github.com/einekuhmachtmuh/silk/commit/e42f87b82ee5965ed3af592438acb0048052afa3)。
-- [docs/WORK_LOG.md §54](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md)：記錄最新 JSON、診斷、量測補丁、影響檢查與下一閘門。Commit [d6a5cce935b789f6c4be6b115ca3d57dd41977a3](https://github.com/einekuhmachtmuh/silk/commit/d6a5cce935b789f6c4be6b115ca3d57dd41977a3)。
+- [docs/IMPLEMENT_DETAIL.md §10.3](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md)：補充 per-draw/per-API timing、sample caps、nested timing、input association 與 frame interaction snapshot 語意。初始 commit [e42f87b82ee5965ed3af592438acb0048052afa3](https://github.com/einekuhmachtmuh/silk/commit/e42f87b82ee5965ed3af592438acb0048052afa3)，後續 commit [d47f7319437e7cca06a170fb07a99e6fb7523695](https://github.com/einekuhmachtmuh/silk/commit/d47f7319437e7cca06a170fb07a99e6fb7523695)。
+- [docs/WORK_LOG.md §54](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md)：記錄最新 JSON、診斷、量測補丁與影響檢查；後續另新增 frame interaction correlation。初始 commit [d6a5cce935b789f6c4be6b115ca3d57dd41977a3](https://github.com/einekuhmachtmuh/silk/commit/d6a5cce935b789f6c4be6b115ca3d57dd41977a3)，追加 commit [f4d26461bb1989e50f7cd598fc8113830f746ca2](https://github.com/einekuhmachtmuh/silk/commit/f4d26461bb1989e50f7cd598fc8113830f746ca2)。
 
 ## 5. 遞迴影響檢查
 
@@ -106,7 +107,7 @@ Commit：[15b74ca6c58ae610d1a0c7a2ca6e3240e9e43eaf](https://github.com/einekuhma
 
 ## 6. 本輪驗證與限制
 
-- GitHub read-back 確認 profiler commit 只改一個 test HTML file，且新增 marker／per-draw wrapper／pointer event attribution 均存在。
+- GitHub read-back 確認兩個 profiler commit 均只改一個 test HTML file，且新增 marker／per-draw wrapper／pointer event attribution／frame interaction snapshot 均存在。
 - 本輪 profiler script、修改後的 `hitCloth()`、`animate()` function bodies 通過 V8 syntax parsing；19 個 source replacement anchors 均唯一命中。原始合併主程式檔未聲稱通過獨立完整 script parser。
 - **沒有在 Chrome／WebGL 實機執行這版 profiler**，因此尚無 per-draw/per-API 新 JSON，亦未驗證 8192／4096 sample overflow、GPU extension support 或實際 runtime behavior。
 - **沒有在本輪重跑 Windows/UCRT64 build、native regression 或 D3D11 runtime。**現存人工 `tests/compile.log`／`tests/debug.log` 未修改，只作先前版本的基線證據。
