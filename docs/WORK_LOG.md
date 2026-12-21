@@ -1893,3 +1893,26 @@ Debug CPU timing scopes（2026-12-19 source candidate）：main loop 將輸出 `
 - A standalone C arithmetic check on this Linux host reproduced all five hard-coded checkpoints with zero summed absolute difference. This checks the stored constants and recurrence arithmetic, not the repository's Windows build or execution of `silk_test_body_swing_html_reference`.
 - This environment has Linux GCC/Clang tools only; it has no `x86_64-w64-mingw32-gcc`, MSYS2 UCRT64 environment, Windows SDK headers, or D3D11 runtime. Therefore `scripts/build.sh debug`／`scripts/build.sh release` and the updated `math_test.exe` were not run. The existing manual logs predate this new test and were not edited.
 - Latest manual baseline remains `tests/compile.log`: 3,265,482 assertions, 113-step serial／parallel match, jobs／wool tests, 19 SM5.0 entrypoints, package and PE audit. Latest `tests/debug.log` records 287 frames、13 CPU metrics、2 GPU metrics、4 dropped queries、0 errors; scene draw average 28.4037 ms (n=283), yarn-shadow average 0.7648 ms (n=78). These are prior evidence, not validation of this newly added test.
+
+
+## 46. 2026-12-21 display／fixed-step／render clock integration regression
+
+### Source and regression changes
+- Source/test commit：`1282e9399aa9f0f38486ac07cb92e82e04a6f16a`，只修改 `tests/math_test.c`；新增並由 `silk_test_scene_geometry_owner` 呼叫 `silk_test_body_animation_clock_integration`。
+- Regression 以 240 個 deterministic display frames 驅動 production `silk_body_pose_advance_reflex`／`silk_body_pose_apply`、`silk_body_swing_step`、`silk_body_pose_get_reflex_balance` 與 `silk_body_pose_evaluate_body_transform`。獨立 test oracle 分別覆核 reflex、每個 1/90 s pull-swing substep 與 render-frame transform。
+- 時鐘順序按目前 `src/main.c`：raw display delta 累加 visual elapsed time；simulation/reflex delta clamp 至 0.055 s；每 display frame 更新一次 reflex／bilateral pose；accumulator 可執行零至多個 fixed substeps；全部 substeps 後每 display frame 評估 body transform。輸入包括 80 ms raw frame、held pull、release、re-grab、左右側切換與變動 target／tension。
+- 對應來源是本 branch `silk.html` 的 `physics(dt)`、`tickReflex(dt)) 與 `animate(ms)` clock/render 順序。專案排除 `drape.pinch`，不把 pinch force 放入 fixture。
+
+### Recursive impact review
+- 測試呼叫者與被呼叫 API 已逐層核對：`silk_test_scene_geometry_owner` → 新整合 fixture → 既有獨立 reflex oracle／geometry checker、production body-pose API、pull-swing API、body-transform evaluator。測試沒有直接呼叫 main 的 static helper，且明確不宣稱驗證 WinMain 排程。
+- `Makefile` 的 `TEST_SOURCES` 已包含 `tests/math_test.c)，`test` target 執行 `math_test.exe)；`scripts/build.sh debug` 會執行 test target。Release 按 `WORK_PROMPT` 規則不執行 standalone math/jobs/wool regression。
+- 沒有修改任何 runtime source、`SilkBodyPose`／`SilkBodySwing` ABI、fixed-step schedule、stocking／skirt solver、contact ordering、camera／picker／Win32 input、renderer／GPU resource、HLSL／CSO、Makefile 或 build script。既有相機 wheel／zoom／pan／orbit 路徑與白色 diagnostic background 均未碰觸。
+- 未使用 `native-d3d11-foundation` 原始碼；本 branch HTML、Detail 與 production C functions 已足以建立此測試。
+
+### Verification boundary and log reconciliation
+- 獨立數值模擬核對此 240-frame 序列會產生 527 個 1/90 s steps、9 個沒有 fixed step 的 display frames、144 個具有多個 fixed steps 的 display frames；最終 reflex value／following／balance 均回到零。這只核對 trajectory arithmetic，**不是 C regression 執行或 repository build**。
+- 本環境只有 Linux GCC，沒有 MSYS2 UCRT64、MinGW-w64 GCC、Windows SDK／D3D11 runtime；因此新 fixture 尚未在目標 `math_test.exe` 執行，也未執行本輪後的 Debug／Release build。
+- 本輪重新讀取目前 branch 的人工 logs，發現既有狀態摘要數字已過時：目前 `tests/compile.log` blob `7c48c1d8afc9352021eeba152e2c444fc8a552cb` 報告 **3,265,538 assertions PASS**、113-step serial／parallel trajectory match、jobs／wool tests PASS、Debug／Release 各 19 個 SM5.0 entrypoints、package／PE audit PASS。相較舊摘要 3,265,482 多 56，恰等於前一個 30-step checkpoint fixture 的 56 checks；log 未記錄 source SHA，因此只據實記錄 log 結果，不推論精確 build commit。此 log 在本次新整合 fixture 加入前讀取，不能作為新 fixture 的通過證據。
+- 目前 `tests/debug.log` blob `a7e52bca77ebfcd4bc598987119c3a5607e4fa8f` 實際記錄 **185 frames**、13 CPU metrics、2 GPU metrics、4 dropped queries、0 query errors；GPU scene draw avg **28.1764 ms（n=181）**、yarn shadow avg **0.7795 ms（n=80）**。這取代 WORK_STATUS／LAST_WORK_REPORT 中舊記載的 287 frames／28.4037 ms／0.7648 ms；人工 log 本身未修改。兩個 GPU scopes 均不是完整 frame time／FPS。
+- 使用者回報最新 Debug／Release 顯示與互動畫面功能正常；這是使用者提供的實機狀態，本輪沒有重新執行 Windows runtime 或產生新的 visual evidence。Win32 message replay、完整 HTML state golden trajectory、D3D11 debug-layer hazard audit、逐材質 pixel/reference、120D 實物校準及 clean-machine acceptance 仍未完成。
+
