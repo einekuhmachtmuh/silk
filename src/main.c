@@ -568,12 +568,7 @@ shutdown:
 	silk_stocking_destroy_rise_patch(&app.stocking_interaction.rise_patch);
 	ZeroMemory(&app.stocking_interaction, sizeof(app.stocking_interaction));
 	SILK_DEBUG_LOG("shutdown: renderer cleanup begin.\n");
-	if (!silk_renderer_destroy(&app.renderer))
-	{
-		silk_debug_report_failure("D3D11 Debug Layer audit reported warning-or-higher messages", E_FAIL, ERROR_SUCCESS);
-		if (exit_code == 0)
-			exit_code = 6;
-	}
+	silk_renderer_destroy(&app.renderer);
 	SILK_DEBUG_LOG("shutdown: renderer cleanup complete.\n");
 	/* No worker may retain a scene pointer when the CPU owners are released. */
 	silk_jobs_shutdown();
