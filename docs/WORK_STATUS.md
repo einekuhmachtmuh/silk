@@ -5,7 +5,7 @@
 本輪工作：修正 HTML fixed-step reference capture 的 rise hit 搜尋 false negative，並同步規格與工作紀錄
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪程式碼：修改 tests/html_test/silk_M.html 的 rise-only reference picker（blob 82573dbb080fab54e87bcb9005c3ec00e7de4d3f）；更新 IMPLEMENT_DETAIL §10.3、WORK_STATUS、WORK_LOG、LAST_WORK_REPORT。未修改 authoritative silk.html、native C／HLSL／CSO／ABI、build scripts 或人工 logs。
+本輪程式碼：修改 tests/html_test/silk_M.html 的 rise-only reference picker（blob 82573dbb080fab54e87bcb9005c3ec00e7de4d3f），並更新 tests/html_test/reference_repeatability.html 的 picker metadata 驗證（blob edd25ac3c45819f4167c27e93efc6cbc78eeff72）；更新 IMPLEMENT_DETAIL §10.3 及工作文件。未修改 authoritative silk.html、native C／HLSL／CSO／ABI、build scripts 或人工 logs。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
 
@@ -24,6 +24,7 @@
 - 在八個 yaw views 投影候選點至 NDC，按 320×320 screen cells 去重，先測試畫面中心附近候選。每個候選仍呼叫原始 hitCloth() nearest-hit，因此前景 skin／briefs／其他 blocker 仍阻止穿透。
 - 取得實際 hit 後，以實際 face／barycentric anchor 呼叫 risePatch() 作 read-only preflight；只有有效 anchor 且 nodes 非空才接受，避免 beginGrab() 後才因空 patch 進入失敗。
 - reference JSON 的 meta.pick 增加 searchMethod、searchDiagnostics，記錄 candidate samples、projected cells、ray tests、visible hosiery hits、high hits 與 valid rise patches。搜尋失敗訊息也帶這些計數，便於區分幾何無候選、畫面無投影、被遮擋及 patch topology 無效。
+- 同步強化 tests/html_test/reference_repeatability.html：ordinary 必須帶 coarse-ndc-grid 且 rise diagnostics 為 null；rise 必須帶 projected-rise-mesh-candidates，且 candidate／projected／ray／visible／high／valid-rise-patch 計數皆為正。舊格式或未完成 rise preflight 的 JSON 不會被當成同一個 capture contract 比較。Comparator blob：edd25ac3c45819f4167c27e93efc6cbc78eeff72。
 - Rise picker source commit：cdc34a139bb3f48af5359bec0fca081761f34651；follow-up ordinary-height preservation commit：ae858dd79dd43f1da7bd26f6b144bc41e05eafe8；final test-page blob：82573dbb080fab54e87bcb9005c3ec00e7de4d3f。Authoritative silk.html 未修改。
 - 遞迴檢查另確認 ordinary 必須保留舊條件 0.02≤body-local y≤2.72；已補回原高度排除條件，避免普通測試誤選 rise surface。
 
