@@ -1853,3 +1853,21 @@ Debug CPU timing scopes（2026-12-19 source candidate）：main loop 將輸出 `
 
 `silk_body_calculate_pose_travel` 是 scene 建置時的 pose-row／collider-travel 預計算，不是每 frame 重算；`silk_body_update_reflex_pose(display_dt)` 在 accumulator 前每 display frame 執行一次。`silk_body_swing_step(step)` 對應 HTML `physics(step)` 開頭的 pull-swing／tension update，已 source-integrated；必須每個 fixed substep 執行，即使沒有 active patch，仍待目標 UCRT64 regression 驗證。`silk_main_update_body_transform` 亦已 source-integrated：在 fixed-step／post-substep uploads 後、draw 前更新共享 body transform；renderer、picker、drag 與 yarn-shadow light mapping 使用一致座標契約。每一 substep 保持 `dressHull.clear → body swing/tension → stocking physics/collision → contact deposit → skirt step`；全部 substeps 完成後才 flush 一次 skirt render mesh。
 
+
+
+## 44. 2026-12-21 WM_SIZE viewport-change pointer cancellation
+
+### Source and regression changes
+- `src/win32_app.c` commit `ffa9cdbe4ba4ad1b3573645da0996b54273f3eb2`：`WM_SIZE` 在寫入 minimized／pending viewport state 前呼叫 `silk_win32_cancel_pointer_interaction`。這遵守 IMPLEMENT_PLAN §10 的 resize owner cleanup contract；不建立新的 input state 或 duplicated cleanup path。
+- `tests/math_test.c` commit `d526d474b58a8de42eb9342c52a746e1fb050b8f`：新增並註冊 `silk_test_pointer_state_resize_cancellation`，覆蓋有效 CAMERA_ORBIT／STOCKING_DRAG／PAN state 的 reset、move dispatch 停止及重新開始 gesture 的條件。
+
+### Recursive impact review
+- `silk_win32_cancel_pointer_interaction` 先結束 left owner，再結束 right PAN，必要時修復不一致狀態，最後清空 pointer state 並釋放該 HWND 的 capture。被取消的 stocking drag 經 `silk_stocking_end_drag` 釋放 held flag，但保留 patch 供既有 1/90 s release-settling solver 使用；不呼叫 park/destroy。
+- ReleaseCapture 產生的 `WM_CAPTURECHANGED` 會再次進入相同 cleanup；呼叫前 pointer owner 與 drag held 已清理，後續分支不再重複結束 active gesture。Resize dimensions、minimized handling 與 renderer frame-boundary resource recreation 順序維持原狀。
+- Camera quaternion／focus／zoom、wheel anchor、orbit pixel mapping、right-pan basis、client／screen conversion、picker／hit classification、stocking patch topology、solver／skirt contact、renderer／GPU resources、HLSL／CSO、ABI 及 jobs scheduling 均未修改。Existing wheel／pan／zoom-after-pan／outside-client handling paths were not edited.
+- 沒有使用 `native-d3d11-foundation` source；本分支既有 shared cleanup 足以實現規格。
+
+### Verification boundary
+- 新 regression source 已加入 Debug `math_test` registration，但本環境只有 Linux GCC，沒有 MinGW UCRT／Windows SDK／D3D11 runtime；未執行目標 Debug／Release build 或 Windows message／capture replay。
+- 最新人工 `tests/compile.log`／`tests/debug.log` 是這次 source/test commit 之前的基線，不涵蓋新 test 或 `WM_SIZE` integration。舊的 3,265,455 assertions／19 shader entries／package／PE audit 與 266-frame runtime log仍按原內容記錄，不修改人工 logs。
+- 本切片只完成 source integration 與 pure state regression source；Stage 3B 真實 Win32 message/capture/focus/resize replay 仍待目標 Windows 驗收。
