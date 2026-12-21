@@ -33,7 +33,7 @@
 ### 驗證與尚未完成
 
 - V8 syntax parse：修改後 silk_M.html 的 file-output IIFE 與 reference-capture IIFE 通過；reference_repeatability.html comparator script 通過。
-- Synthetic validation：V3 header 正向 fixture 0 errors，derivedFrameCount=149 負向 fixture 被拒；V3 frame valid fixture 0 errors，錯誤 nodeState length 被拒；V1／V2 舊格式 compatibility fixtures 均為 0 errors；JSONL reader 用分段 mock stream 驗證跨 chunk newline 與兩行 JSON parsing。
+- Synthetic validation：V3 header 正向 fixture 0 errors，derivedFrameCount=149／缺少 skirt index 的負向 fixture 均被拒；V3 frame valid fixture 0 errors，錯誤 nodeState length 被拒；V1／V2 舊格式 compatibility fixtures 均為 0 errors；JSONL reader 用分段 mock stream 驗證跨 chunk newline。另以兩份 151-line mock JSONL 執行完整 compareJsonLinesFiles 控制流程，完成 header／150 frames validation、配對讀取與 EOF；該項將 compareNode 替換為計數 stub，只驗證 stream control flow，不驗證實際數值／typed-array comparison。
 - 以上均為 source／synthetic checks。執行環境沒有 DOM／File System Access／ReadableStream browser runtime，沒有在目標 Chrome 執行 V3 capture、實際 gzip／filesystem write 或 streaming comparator；也沒有執行 Windows/UCRT64 build、native regression、D3D11 runtime 或 GPU profiling。人工 logs 維持原樣，其既有 PASS 不覆蓋本輪 HTML 變更。
 - Stage 5 尚未 freeze。下一步須在目標 Chrome 固定 browser／GPU／viewport／DPR／camera／lighting，ordinary／rise 各至少重複兩份新的 V3 150-step capture，使用 V3 comparator 核對 repeatability；之後才可建立 per-field tolerances、native decoder／comparator 並接入 regression。V3 capture candidate 的存在及 synthetic tests 不構成 Stage 5 PASS；在此 gate 前不修改 authoritative solver 或 HLSL。
 
