@@ -44044,14 +44044,14 @@ requestAnimationFrame(animate);</script>
 	<!-- Silk 效能與 WebGL 監測探針：實際 fixed-step 與分段 CPU timing -->
 <script>
 (function installSilkProfiler() {
-  const DURATION_MS = 15000;
+  const DURATION_MS = 30000;
   const STAGE_NAMES = [
     'cameraUpdate', 'reflexPose', 'contactClear', 'physics',
     'skirtStep', 'fixedStepTransaction', 'skirtFlush', 'bodyTransform',
     'stockingDerivedData', 'uiAndUniforms', 'yarnShadowUpdate', 'rendererSubmit'
   ];
   const button = document.createElement('button');
-  button.textContent = '📊 錄製 15 秒效能報表 (JSON)';
+  button.textContent = '📊 錄製 30 秒效能報表 (JSON)';
   button.title = '開始後可操作鏡頭或拖拉絲襪；報表記錄實際 fixed steps 與各 CPU stage。';
   Object.assign(button.style, {
     position: 'fixed', top: '12px', right: '12px', zIndex: '999999',
@@ -44086,7 +44086,7 @@ requestAnimationFrame(animate);</script>
     }
     const free = [], pending = [];
     const samples = {yarnShadow:[],sceneRender:[]};
-    const POOL_SIZE = 32;
+    const POOL_SIZE = 64;
     let active = null, dropped = 0, disjoint = 0, errors = 0, skipped = 0, started = false;
     function createPool() {
       while (free.length + pending.length < POOL_SIZE) {
