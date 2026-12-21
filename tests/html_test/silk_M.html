@@ -41120,7 +41120,12 @@ const drape = (() => {
 	}
 	function step(dt, stocking, windTime, windStrength)
 	{
+		const profiler = window.__silkProfiler;
+		const profileFrame = profiler?.current || null;
+		let profileStart = profileFrame ? performance.now() : 0;
 		const windy = updateAir(windTime, windStrength), forced = windy || pinch || stocking;
+		if (profileFrame)
+			profiler.addStage(profileFrame, 'skirtAir', profileStart);
 		if (pinch || stocking)
 			awake = 3.10;
 		else if (windy)
@@ -41130,6 +41135,7 @@ const drape = (() => {
 		awake -= dt;
 		dirty = true;
 		const damping = Math.exp(-dt * (pinch ? 4.3 : 3.85));
+		profileStart = profileFrame ? performance.now() : 0;
 		for (let a = 0; a < count; a++)
 		{
 			if (!mobility[a])
@@ -41180,6 +41186,9 @@ const drape = (() => {
 				prev[index] = current;
 			}
 		}
+		if (profileFrame)
+			profiler.addStage(profileFrame, 'skirtIntegration', profileStart);
+		profileStart = profileFrame ? performance.now() : 0;
 		// Position-based length, shear and bend solves. Reverse traversal to avoid a seam bias.
 		for (let iteration = 0; iteration < 3; iteration++)
 		{
@@ -41219,6 +41228,9 @@ const drape = (() => {
 				if (mobility[a])
 					collide(pos, a * 3, .021 + clearance[a]);
 		}
+		if (profileFrame)
+			profiler.addStage(profileFrame, 'skirtConstraints', profileStart);
+		profileStart = profileFrame ? performance.now() : 0;
 		// In the quiet tail, the pressed pleats recover their gravity-loaded equilibrium.
 		// Blend the previous positions as well, preserving the remaining swing velocity.
 		if (calmPose && !forced && awake < .24)
@@ -41231,6 +41243,8 @@ const drape = (() => {
 				prev[i] += (calmPose[i] - prev[i]) * mix;
 			}
 		}
+		if (profileFrame)
+			profiler.addStage(profileFrame, 'skirtQuietTail', profileStart);
 	}
 	// Keep successive pleat faces in circumferential order. A common height-dependent
 	// twist carries the hem motion up the panel without flipping its folded edges.
@@ -41295,6 +41309,9 @@ const drape = (() => {
 	{
 		if (!dirty)
 			return;
+		const profiler = window.__silkProfiler;
+		const profileFrame = profiler?.current || null;
+		let profileStart = profileFrame ? performance.now() : 0;
 		dirty = false;
 		const arr = attr.array;
 		for (let a = 0; a < attr.count; a++)
@@ -41312,13 +41329,27 @@ const drape = (() => {
 			arr[i + 1] = y;
 			arr[i + 2] = z;
 		}
+		if (profileFrame)
+			profiler.addStage(profileFrame, 'skirtFlushMapping', profileStart);
+		profileStart = profileFrame ? performance.now() : 0;
 		separatePanels(arr);
+		if (profileFrame)
+			profiler.addStage(profileFrame, 'skirtFlushSeparation', profileStart);
+		profileStart = profileFrame ? performance.now() : 0;
 		attr.needsUpdate = true;
 		geom.computeVertexNormals();
 		closeNormalSeam(geom, skirtColumns, skirtRows);
 		geom.computeBoundingSphere();
+		if (profileFrame)
+			profiler.addStage(profileFrame, 'skirtFlushNormalsBounds', profileStart);
+		profileStart = profileFrame ? performance.now() : 0;
 		updateHemFacing(attr);
+		if (profileFrame)
+			profiler.addStage(profileFrame, 'skirtFlushHemFacing', profileStart);
+		profileStart = profileFrame ? performance.now() : 0;
 		updateEdgeShadow(attr, skirtColumns);
+		if (profileFrame)
+			profiler.addStage(profileFrame, 'skirtFlushEdgeShadow', profileStart);
 	}
 	// Pre-drape under gravity once. The first displayed frame and subsequent calm
 	// periods share that weighted shape, including the hem's sag between supports.
@@ -43380,6 +43411,8 @@ const reflex = {
 };
 function setLegPose(leg, value)
 {
+	const profiler = window.__silkProfiler;
+	const profileFrame = profiler?.current || null;
 	if (Math.abs(leg.poseAmount - value) < 1e-6)
 		return;
 	const cloth = leg.cloth.geometry, skin = leg.skin.geometry, visible = cloth.attributes.position.array;
@@ -43416,14 +43449,23 @@ function setLegPose(leg, value)
 	for (const g of [cloth, skin])
 	{
 		g.attributes.position.needsUpdate = true;
+		const profileNormalsStart = profileFrame ? performance.now() : 0;
 		g.computeVertexNormals();
 		closeNormalSeam(g, leg.U, leg.V);
+		if (profileFrame)
+			profiler.addStage(profileFrame, 'reflexNormalRebuild', profileNormalsStart);
+		const profileBoundsStart = profileFrame ? performance.now() : 0;
 		g.computeBoundingSphere();
+		if (profileFrame)
+			profiler.addStage(profileFrame, 'reflexBoundsRebuild', profileBoundsStart);
 	}
 	return true;
 }
 function tickReflex(dt)
 {
+	const profiler = window.__silkProfiler;
+	const profileFrame = profiler?.current || null;
+	let profileStart = profileFrame ? performance.now() : 0;
 	const loaded = !!grab?.held && tension > .065;
 	const elapsedBefore = reflex.onset;
 	reflex.onset = loaded ? reflex.onset + dt : 0;
@@ -43453,12 +43495,20 @@ function tickReflex(dt)
 		reflex.following = 0;
 		reflex.balance = 0;
 	}
+	if (profileFrame)
+		profiler.addStage(profileFrame, 'reflexStateUpdate', profileStart);
+	profileStart = profileFrame ? performance.now() : 0;
 	let changed = false;
 	for (const leg of legs)
 		if (setLegPose(leg, leg.side === reflex.side ? reflex.value : reflex.following))
 			changed = true;
+	if (profileFrame)
+		profiler.addStage(profileFrame, 'reflexPoseApply', profileStart);
+	profileStart = profileFrame ? performance.now() : 0;
 	if (changed)
 		joinKnitNormals(joinedStitches);
+	if (profileFrame)
+		profiler.addStage(profileFrame, 'reflexJoinedNormals', profileStart);
 }
 function settleReflex()
 {
@@ -44563,9 +44613,14 @@ requestAnimationFrame(animate);</script>
 (function installSilkProfiler() {
   const DURATION_MS = 30000;
   const STAGE_NAMES = [
-    'cameraUpdate', 'reflexPose', 'contactClear', 'physics',
-    'skirtStep', 'fixedStepTransaction', 'skirtFlush', 'bodyTransform',
-    'stockingDerivedData', 'uiAndUniforms', 'yarnShadowUpdate', 'rendererSubmit'
+    'cameraUpdate', 'reflexPose', 'reflexStateUpdate', 'reflexPoseApply',
+    'reflexNormalRebuild', 'reflexBoundsRebuild', 'reflexJoinedNormals',
+    'contactClear', 'physics', 'skirtStep', 'skirtAir', 'skirtIntegration',
+    'skirtConstraints', 'skirtQuietTail', 'fixedStepTransaction',
+    'skirtFlush', 'skirtFlushMapping', 'skirtFlushSeparation',
+    'skirtFlushNormalsBounds', 'skirtFlushHemFacing', 'skirtFlushEdgeShadow',
+    'bodyTransform', 'stockingDerivedData', 'uiAndUniforms',
+    'yarnShadowUpdate', 'rendererSubmit'
   ];
   const button = document.createElement('button');
   button.textContent = '📊 錄製 30 秒效能報表 (JSON)';
@@ -45210,8 +45265,10 @@ requestAnimationFrame(animate);</script>
         devicePixelRatio: window.devicePixelRatio,
         resolution: window.innerWidth + 'x' + window.innerHeight,
         captureDurationMs: DURATION_MS,
+        profilerVersion: '2026-12-21-substage-v1',
         fixedStepTargetMs: +(1000 / 90).toFixed(4),
         timingScope: 'RAF callback CPU duration; stage timings are nested within this callback. rendererSubmit is CPU-side WebGL submission, not GPU execution or completion.',
+        stageTiming: 'reflexStateUpdate, reflexPoseApply, reflexNormalRebuild, reflexBoundsRebuild and reflexJoinedNormals are nested within reflexPose; skirtAir, skirtIntegration, skirtConstraints and skirtQuietTail are nested within skirtStep; skirtFlushMapping, skirtFlushSeparation, skirtFlushNormalsBounds, skirtFlushHemFacing and skirtFlushEdgeShadow are nested within skirtFlush. Do not add parent and child stages together. These sub-stages have small timing overhead.',
         actualFixedSteps: 'Read directly from animate() accumulator loop; not estimated from RAF delta.',
         interaction: 'Unscripted user interaction during capture; keep viewport, camera, lighting and operation sequence consistent between runs.',
         webglCounters: 'Counts drawElements/drawArrays/drawRangeElements and instanced variants; counts bufferSubData and typed-array bufferData uploads. Multi-draw extensions are not counted; triangle primitive counts are estimates.',
