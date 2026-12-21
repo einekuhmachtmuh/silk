@@ -3,63 +3,85 @@
 Repository：einekuhmachtmuh/silk  
 Branch：native-d3d11-dev
 
-## 1. 問題與結論
+## 1. 本輪結論
 
-使用者指出目前固定步長 reference JSON 都是 ordinary；選擇 rise capture 時出現找不到 hosiery hit。
+- 已讀取 `docs/WORK_PROMPT.txt`、上一輪報告、工作狀態、人工 build／debug logs，以及 `IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md)、`SILK_REF.md)；並對照 authoritative `silk.html` 的原始 `animate(ms)` fixed-step 路徑。
+- 指定的兩份 30 秒 profiler JSON 有有效的 CPU stage 與 asynchronous GPU timer samples。兩份均顯示低 effective RAF（8.35–9.16 Hz）、callback CPU mean 約 90–99 ms，以及 sceneRender GPU mean 約 30–31 ms。這是後續 attribution 線索，不足以單獨指定某個 shader／mesh；nested CPU stages 不可相加，rendererSubmit 不是 GPU time。
+- 使用者回報的 `fixedSteps=0` 已定位為 test-only reference clock 的浮點時間量化，不是 authoritative solver 或 physics regression。已修正測試 harness 的 clock contract，並讓 repeatability utility 拒絕與舊 clock mode 混比。
+- Stage 5 correctness freeze 仍未完成：尚未取得 ordinary／rise 的真實 150-step capture，更沒有完成重複性、tolerances、native comparator 與 regression acceptance。
 
-檢查 tests/html_test/silk_M.html 的 picker 與 authoritative silk.html 對應語意後，問題定位在 reference harness 的自動選點，不在 rise solver 本身：
+## 2. 指定效能資料
 
-- 原 findPick('rise') 和 ordinary 共用固定四個 cardinal yaw、10×11 NDC grid。
-- rise 卻只接受 body-local contact y>2.72，而且其 hosiery surface 是窄的、跨兩個 UV charts 的 shared-stitch region。
-- 固定 10×11 格點不是完整可見表面搜尋；即使有可見 rise triangle，也可能全部落在格點之間，產生 false negative。
-- beginGrab() 只有在 hit 已取得後才會依 contact.y>2.72 呼叫 risePatch()；risePatch() 再以實際 hit 的 barycentric anchor 進入 leg.riseIds／riseStitches graph。沒有證據顯示這次錯誤由 patch builder 的拓樸或 solver 引起。
+| 指標 | `1797857324302` | `1797857407858` |
+|---|---:|---:|
+| Rendered frames | 276 | 252 |
+| Effective RAF | 9.16 Hz | 8.35 Hz |
+| Callback CPU mean | 90.084 ms | 98.536 ms |
+| Fixed steps | 1,361 | 1,247 |
+| Physics mean | 12.187 ms | 15.356 ms |
+| Skirt step mean | 26.233 ms | 26.900 ms |
+| Skirt flush mean | 30.557 ms | 30.440 ms |
+| Renderer submission mean | 2.686 ms | 2.731 ms |
+| Scene GPU mean | 30.398 ms | 31.436 ms |
+| Yarn shadow GPU mean | 3.756 ms | 4.412 ms |
 
-## 2. 修正內容
+兩份 JSON 均為 Chrome 159／Windows 10、1920×911、DPR 1、30,000 ms。GPU timer extension 可用，disjoint／errors／dropped／skipped 均為 0，結束時分別有 5／6 個 query pending。Perf capture 的 rendered callbacks 實際 fixed step 數為 4–5，zeroFixed=0；它們不是 fixed-step reference capture，不能拿來證明後者的 clock contract。
 
-修改 [tests/html_test/silk_M.html](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M.html)，新增 rise-only projected mesh candidate search：
+來源：
+- [silk_M_perf_1797857324302.json](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797857324302.json)
+- [silk_M_perf_1797857407858.json](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797857407858.json)
 
-1. 掃描兩側 hosiery mesh 的 indexed triangles，排除退化面。
-2. 以 barycentric interior samples 建立候選點，只保留 y>2.72 且最大權重 anchor 具有有效 riseIds 的候選。
-3. 將候選從 cloth-local transform 到 world，再依八個 yaw views 投影至 NDC；每個 view 以 320×320 screen cells 去重，先檢查畫面中心附近的候選。
-4. 每個候選仍交由原 hitCloth() 做 nearest-hit query；skin、briefs 或其他前景 blocker 仍會擋住，不會穿透拾取。
-5. 只接受 body-local hit y>2.72、實際 barycentric anchor 有效，且以實際 face／contact 呼叫 risePatch() 後 nodes 非空的候選。
-6. JSON meta.pick 增加 searchMethod、searchDiagnostics。找不到時會回報候選數、投影 cell、ray tests、可見 hosiery hits、高位 hits 及有效 rise patch 數。
+## 3. fixed-step clock 錯誤與修正
 
-ordinary 路徑保留原本 10×11 NDC grid，並保留原有 body-local hit 範圍 0.02≤y≤2.72。遞迴檢查發現拆分分支時可能接受 y>2.72 的 ordinary hit，已在 follow-up commit 補回高度 gate。沒有修改 silk.html、hitCloth()、beginGrab()、risePatch()、physics()、fixed-step trajectory 或 solver。
+原 harness 在 capture 開始時設 `lastClock=windEpoch`，每步呼叫 `animate(windEpoch+(i+1)*STEP_SECONDS*1000)`。測試頁的 `animate(ms)` 再以 `(ms-lastClock)/1000` 重建 dt。這次回報：
 
-Initial rise-picker commit：cdc34a139bb3f48af5359bec0fca081761f34651  
-Ordinary-height preservation follow-up：ae858dd79dd43f1da7bd26f6b144bc41e05eafe8  
-Final test-page blob：82573dbb080fab54e87bcb9005c3ec00e7de4d3f
+- Expected `1/90`：`0.011111111111111112`
+- Reported dt：`0.011111111111110858`
+- Difference：`-2.5326962749261384e-16`
 
-同時更新 [reference_repeatability.html](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/reference_repeatability.html)：ordinary 必須帶 coarse-ndc-grid 且 diagnostics=null；rise 必須帶 projected-rise-mesh-candidates，並要求所有搜尋／有效 patch 計數為正。缺少 searchMethod／searchDiagnostics 的舊格式 JSON 會被拒絕比較，需用更新後測試頁重新 capture。Comparator commit d0cefb4c8fb3ed1c044c0bbf2c40a2e6629cda9e；blob edd25ac3c45819f4167c27e93efc6cbc78eeff72。
+Accumulator 為 0 時，該略小的 dt 不滿足原本嚴格的 `accumulator >= step`，因此 fixedSteps 為 0。若以 epsilon 放寬 solver gate，會掩蓋測試時鐘問題，也會改變待驗證的 solver acceptance；本輪沒有採用此作法。
 
-## 3. 驗證
+修改 [tests/html_test/silk_M.html](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M.html)：
+- Harness 對每個人工 callback 直接提供與 solver step 相同的 `fixedDtSeconds=1/90)，不從 absolute timestamp subtraction 推導 dt。
+- 直接提供當步 `fixedWindTimeSeconds=(stepIndex+1)/90)，capture path 的 `drape.step()` 直接使用它。
+- Capture mode bypass 一般 idle-RAF gate，以確保 150 個 harness callback 都執行。
+- 每步檢查恰好一個 fixed substep、dt 精確相等、accumulator 為 0、wind time 符合 step index；callback 與整體 capture finally 都清除 clock overrides。
+- JSON metadata 新增 `clockMode=explicit-fixed-dt-and-step-wind-time`。
 
-已執行的檢查：
+更新 [tests/html_test/reference_repeatability.html](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/reference_repeatability.html)：將 `clockMode` 列入 compatibility keys，並拒絕缺少或不同 clock mode 的資料，避免舊、新時計方式混比。
 
-- rise search function 通過 V8 Function syntax parsing。
-- Synthetic geometry fixture 證明：投影位置落在原 10×11 NDC grid 取樣點之間時，新 projected-candidate search 仍可找到可見 rise hit。
-- Synthetic blocker fixture 證明：nearest non-hosiery blocker 不會被穿透。
-- Synthetic empty-patch fixture 證明：risePatch() 回傳空 nodes 時不會接受該 hit。
+重要邊界：這些修改只作用於 test-only capture。一般 RAF clock、wind formula、idle gate、原本 strict accumulator condition 及 fixed-step solver order 保持不變；authoritative `silk.html` 沒有修改。
 
-這些測試只驗證搜尋控制流程與拒絕條件，不等於 Chrome／WebGL 真實場景測試。**本輪尚未在目標 Chrome 執行 rise capture，也尚未產生 rise JSON**；因此不能聲稱已實機確認使用者遇到的問題完全排除。仍須用更新後的 silk_M.html 執行一次 rise capture，確認得到 150 frames 的 JSON／JSON.GZ。
+## 4. 檔案與 commits
 
-## 4. 文件更新與遞迴影響檢查
+- Test harness：commit [a630807459514a5f4d0fec839986a24cf2581822](https://github.com/einekuhmachtmuh/silk/commit/a630807459514a5f4d0fec839986a24cf2581822)，blob `e3c34e4167438371ab6cd37f704bcca15d0df9be`。
+- Repeatability clock contract：commit [0237e2d67f678c244fad37f16510aba81168dacc](https://github.com/einekuhmachtmuh/silk/commit/0237e2d67f678c244fad37f16510aba81168dacc)，blob `b3f690fc18bc13a9372e027e89df8a020c927b47`。
+- [IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md) §10.3：commit [1a066ac548c51ce6dd80d742ac639775fc0c6880](https://github.com/einekuhmachtmuh/silk/commit/1a066ac548c51ce6dd80d742ac639775fc0c6880)，blob `d94999c26688af5773d1e6182f6da6a3f1acef7e`。
+- [WORK_LOG.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md) §63：commit [3dbd800de13b3f4c63bf67a878ca69e6168cb0b7](https://github.com/einekuhmachtmuh/silk/commit/3dbd800de13b3f4c63bf67a878ca69e6168cb0b7)，blob `d7842e65599e8462f2819de31fd130639b3548d9`。
+- [WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md)：commit [c4ef7a937f9ab1b672af9b4334efebe787e0c638](https://github.com/einekuhmachtmuh/silk/commit/c4ef7a937f9ab1b672af9b4334efebe787e0c638)，blob `391286b1ffd3ba0887d3772f3787167dd661ae76`。
+- 本文件完整覆寫，記錄本輪結論及尚未完成的 acceptance。
 
-- [IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md) §10.3：補充 ordinary／rise 不同選點策略、mesh projection、nearest-hit blocker、risePatch preflight、diagnostics，以及 comparator 對 searchMethod／searchDiagnostics 的驗證。最終 commit 36ece276262d0712f7ce2e78c682214f894a4572；blob f44468330c833ade8056d81c30014dde39d0b20d。
-- [WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md)：更新最新問題、修正及驗證狀態。Initial status commit ba53a1c65a64c2c06be0a7a83cfa2c32305f4adb；ordinary guard follow-up commit 58c478ce9068f637dc9e4a7a218820bb0e13bb57；comparator metadata validation status commit 637c32e638fcef9656828e2d710a4f983bfed70e；final blob 6b821642b6376304edd9f6f5bedd3a55e753c677。
-- [WORK_LOG.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md)：新增第 62 節，記錄 source audit、實作、驗證及限制。
-- [WORK_LOG.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md) 新增第 62 節並記錄 ordinary-height preservation、comparator metadata validation；final commit 7c92a5a34d743041ca120ea17b0bf5f05968fbfa，blob 954e1346fb8abce8f9783faa4b864ac3a0d46bf3。
-- 本文件完整覆寫為本輪報告。
+## 5. 驗證與遞迴影響
 
-遞迴影響檢查：修改只發生在 test-only reference picker。ordinary picker、profiler、File System Access writer、原始 HTML solver／input、native C／HLSL／CSO／ABI、build scripts、native tests 和人工 logs 均未修改。沒有使用 native-d3d11-foundation source。
+已完成：
+- 修改後 `animate()`、reference capture harness、repeatability utility inline script 通過 V8 Function syntax parsing。
+- Synthetic arithmetic regression 重現舊 dt：從零 accumulator 得到 0 substeps。
+- 使用 direct `STEP_SECONDS` 的 synthetic 150-frame run 得到 150 substeps；每 frame 恰好一個且 accumulator 每步歸零；wind-time sequence 等於 `(i+1)/90)。
+- Source checks 確認 clockMode metadata、repeatability compatibility validation、每步 clock assertion 和兩個 override 的 cleanup。
 
-## 5. 目前狀態與未完成事項
+遞迴 impact review：
+- 只改 `silk_M.html) 的 reference-capture clock adapter、idle gate bypass、metadata／assertions，以及下游 repeatability utility validation。
+- 沒有改 `silk.html)、geometry／picking／patch builder、`physics()`、`drape.step()` formulas／constraints、render update order、camera/pointer interaction、native C／HLSL／CSO／ABI、build scripts、native tests 或 package。
+- `tests/compile.log`、`tests/debug.log` 完全未更動；沒有使用 `native-d3d11-foundation` source。
 
-- 既有 tests/compile.log 與 tests/debug.log 保持原樣；其中既有人工 Debug／Release build、3,272,315 assertions、serial／parallel 113 steps、Win32 integration 17/17、D3D11 Feature Level 11_1 及 176-frame runtime 記錄未受本輪修改影響。本輪沒有重新執行 Windows/UCRT64 build、native regression 或 D3D11 runtime。
-- Stage 5 correctness freeze 仍未完成。需先確認 rise capture 能成功輸出，再讓 ordinary 與 rise 各自至少重複兩次，使用 reference_repeatability.html 檢查初始 pick 與逐步 state 的可重現性；之後才可建立 per-field tolerances、native decoder／comparator 並接入 regression。
-- HLSL／D3D11 shader optimization 及 authoritative stocking／skirt solver 改寫仍不在本輪範圍。
+驗證限制：
+- V8／synthetic checks 不等於真實 Chrome／WebGL／GPU integration。本輪未在目標 Chrome 執行 ordinary／rise reference capture，未產生 150-frame JSON，也未實測 File System Access 寫檔。
+- 本輪未執行 Windows/UCRT64 Debug／Release build、native regressions 或 D3D11 runtime。既有人工 logs 的 PASS 僅適用其記錄的 source revision，不能宣稱本輪 build/runtime PASS。
 
-## 6. 執行環境限制
+## 6. 下一個 gate
 
-本輪透過 GitHub connector 讀取及提交 branch 檔案，未能在本機 Windows／MSYS2 UCRT64 或目標 Chrome／WebGL 執行。因此 real-browser picking、實際 rise JSON 輸出、檔案寫入與 native build/runtime 均未驗證。已完成的 synthetic tests 不可替代這些實機檢查。
+1. 在目標 Chrome 載入更新後的 `silk_M.html`，先執行 ordinary 與 rise 各一次，確認每份都有 150 frames 且成功寫檔。
+2. ordinary 與 rise 分別重複 capture 至少兩次，使用更新後的 `reference_repeatability.html` 驗證初始 pick／環境／clock compatibility 及逐欄位 repeatability。
+3. 依真實比較結果建立 per-field tolerances，完成 native decoder／comparator 並接入 regression。
+4. Stage 5 完成前，不改 authoritative stocking／skirt solver 或開始 HLSL／D3D11 optimization。
+
