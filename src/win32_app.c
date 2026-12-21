@@ -772,6 +772,323 @@ int silk_win32_create_window(SilkApp *app)
 	return 1;
 }
 
+#ifdef SILK_DEBUG
+static int silk_win32_input_test_check(int condition, const char *label)
+{
+	if (!condition)
+	{
+		SILK_DEBUG_LOG("Win32 input integration FAIL: %s\n", label);
+		return 0;
+	}
+
+	SILK_DEBUG_LOG("Win32 input integration PASS: %s\n", label);
+	return 1;
+}
+
+int silk_win32_run_input_integration_tests(void)
+{
+	static const wchar_t test_class_name[] = L"SilkNativeD3D11InputTestWindow";
+	static const wchar_t helper_class_name[] = L"SilkNativeD3D11InputCaptureHelper";
+	SilkApp app;
+	WNDCLASSEXW window_class;
+	HINSTANCE instance = GetModuleHandleW(NULL);
+	HWND window = NULL;
+	HWND helper_window = NULL;
+	ATOM test_class_atom;
+	ATOM helper_class_atom;
+	POINT wheel_point;
+	POINT outside_point;
+	int client_width;
+	int client_height;
+	int passed = 0;
+	int total = 0;
+	int success = 0;
+	int test_class_registered = 0;
+	int helper_class_registered = 0;
+
+	ZeroMemory(&app, sizeof(app));
+	app.instance = instance;
+	if (instance == NULL || !silk_camera_initialize(&app.camera))
+	{
+		SILK_DEBUG_LOG("Win32 input integration FAIL: test instance or camera initialization.\n");
+		return 0;
+	}
+
+	ZeroMemory(&window_class, sizeof(window_class));
+	window_class.cbSize = sizeof(window_class);
+	window_class.lpfnWndProc = silk_win32_window_proc;
+	window_class.hInstance = instance;
+	window_class.hCursor = LoadCursorW(NULL, IDC_ARROW);
+	window_class.lpszClassName = test_class_name;
+	if (window_class.hCursor == NULL)
+		goto cleanup;
+
+	test_class_atom = RegisterClassExW(&window_class);
+	if (test_class_atom == 0)
+	{
+		if (GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+			goto cleanup;
+	}
+	else
+	{
+		test_class_registered = 1;
+	}
+
+	window_class.lpfnWndProc = DefWindowProcW;
+	window_class.lpszClassName = helper_class_name;
+	helper_class_atom = RegisterClassExW(&window_class);
+	if (helper_class_atom == 0)
+	{
+		if (GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+			goto cleanup;
+	}
+	else
+	{
+		helper_class_registered = 1;
+	}
+
+	window = CreateWindowExW(
+		0u,
+		test_class_name,
+		L"",
+		WS_OVERLAPPEDWINDOW,
+		0,
+		0,
+		520,
+		380,
+		NULL,
+		NULL,
+		instance,
+		&app);
+	if (window == NULL)
+		goto cleanup;
+	app.window = window;
+
+	helper_window = CreateWindowExW(
+		WS_EX_TOOLWINDOW,
+		helper_class_name,
+		L"",
+		WS_POPUP,
+		0,
+		0,
+		8,
+		8,
+		NULL,
+		NULL,
+		instance,
+		NULL);
+	if (helper_window == NULL)
+		goto cleanup;
+
+#define SILK_WIN32_INPUT_TEST_CHECK(expression, label) \
+	do \
+	{ \
+		++total; \
+		if (!silk_win32_input_test_check((expression), (label))) \
+			goto cleanup; \
+		++passed; \
+	} while (0)
+
+	SILK_WIN32_INPUT_TEST_CHECK(
+		GetCapture() != window &&
+		app.left_button_state == SILK_LEFT_BUTTON_STATE_NONE &&
+		app.camera_gesture == SILK_CAMERA_GESTURE_NONE,
+		"isolated window starts without a pointer owner or capture");
+
+	SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(24, 24));
+	SILK_WIN32_INPUT_TEST_CHECK(
+		GetCapture() == window &&
+		app.left_button_state == SILK_LEFT_BUTTON_STATE_CONSUMED,
+		"left press acquires the real HWND capture and a press-scoped owner");
+
+	SendMessageW(window, WM_RBUTTONDOWN, MK_RBUTTON, MAKELPARAM(32, 32));
+	SILK_WIN32_INPUT_TEST_CHECK(
+		GetCapture() == window &&
+		app.left_button_state == SILK_LEFT_BUTTON_STATE_CONSUMED &&
+		app.camera_gesture == SILK_CAMERA_GESTURE_NONE,
+		"right pan cannot begin while the left gesture owns the pointer");
+
+	SendMessageW(window, WM_LBUTTONUP, 0u, MAKELPARAM(24, 24));
+	SILK_WIN32_INPUT_TEST_CHECK(
+		GetCapture() != window &&
+		app.left_button_state == SILK_LEFT_BUTTON_STATE_NONE,
+		"left release clears only its owner and releases the HWND capture");
+
+	SendMessageW(window, WM_RBUTTONDOWN, MK_RBUTTON, MAKELPARAM(30, 30));
+	SILK_WIN32_INPUT_TEST_CHECK(
+		GetCapture() == window &&
+		app.camera_gesture == SILK_CAMERA_GESTURE_PAN,
+		"right press begins camera pan and acquires capture");
+
+	if (!silk_win32_client_size(window, &client_width, &client_height))
+		goto cleanup;
+	{
+		const SilkVec3 previous_focus = app.camera.focus;
+		SendMessageW(
+			window,
+			WM_MOUSEMOVE,
+			MK_RBUTTON,
+			MAKELPARAM(client_width + 18, client_height + 14));
+		SILK_WIN32_INPUT_TEST_CHECK(
+			app.camera.focus.x != previous_focus.x ||
+			app.camera.focus.y != previous_focus.y ||
+			app.camera.focus.z != previous_focus.z,
+			"captured mouse movement outside the client area continues camera pan");
+	}
+
+	SendMessageW(window, WM_LBUTTONUP, 0u, MAKELPARAM(30, 30));
+	SILK_WIN32_INPUT_TEST_CHECK(
+		GetCapture() == window &&
+		app.camera_gesture == SILK_CAMERA_GESTURE_PAN,
+		"an unrelated left-button release cannot terminate right-button pan");
+
+	SendMessageW(window, WM_RBUTTONUP, 0u, MAKELPARAM(30, 30));
+	SILK_WIN32_INPUT_TEST_CHECK(
+		GetCapture() != window &&
+		app.camera_gesture == SILK_CAMERA_GESTURE_NONE,
+		"right release ends pan and releases capture");
+
+	wheel_point.x = client_width / 2;
+	wheel_point.y = client_height / 2;
+	if (!ClientToScreen(window, &wheel_point))
+		goto cleanup;
+	SendMessageW(
+		window,
+		WM_MOUSEWHEEL,
+		MAKEWPARAM(0u, WHEEL_DELTA),
+		MAKELPARAM(wheel_point.x, wheel_point.y));
+	SILK_WIN32_INPUT_TEST_CHECK(
+		app.camera.zoom_factor > SILK_CAMERA_MIN_ZOOM_FACTOR &&
+		app.camera.zoom_factor <= SILK_CAMERA_MAX_ZOOM_FACTOR,
+		"wheel coordinates are converted from screen to client before zoom");
+
+	outside_point.x = client_width + 8;
+	outside_point.y = client_height + 8;
+	if (!ClientToScreen(window, &outside_point))
+		goto cleanup;
+	{
+		const float zoom_before = app.camera.zoom_factor;
+		SendMessageW(
+			window,
+			WM_MOUSEWHEEL,
+			MAKEWPARAM(0u, WHEEL_DELTA),
+			MAKELPARAM(outside_point.x, outside_point.y));
+		SILK_WIN32_INPUT_TEST_CHECK(
+			app.camera.zoom_factor == zoom_before,
+			"wheel input outside the client area is ignored");
+	}
+
+	SendMessageW(window, WM_RBUTTONDOWN, MK_RBUTTON, MAKELPARAM(30, 30));
+	SILK_WIN32_INPUT_TEST_CHECK(
+		GetCapture() == window &&
+		app.camera_gesture == SILK_CAMERA_GESTURE_PAN,
+		"capture-loss fixture establishes an active pan");
+	{
+		HWND previous_capture = SetCapture(helper_window);
+		SILK_WIN32_INPUT_TEST_CHECK(
+			previous_capture == window &&
+			GetCapture() == helper_window &&
+			app.left_button_state == SILK_LEFT_BUTTON_STATE_NONE &&
+			app.camera_gesture == SILK_CAMERA_GESTURE_NONE,
+			"real SetCapture transfer delivers WM_CAPTURECHANGED and clears the old owner");
+	}
+	ReleaseCapture();
+
+	SendMessageW(window, WM_RBUTTONDOWN, MK_RBUTTON, MAKELPARAM(30, 30));
+	SendMessageW(window, WM_CANCELMODE, 0u, 0);
+	SILK_WIN32_INPUT_TEST_CHECK(
+		GetCapture() != window &&
+		app.camera_gesture == SILK_CAMERA_GESTURE_NONE &&
+		app.left_button_state == SILK_LEFT_BUTTON_STATE_NONE,
+		"WM_CANCELMODE clears the active pointer owner");
+
+	SendMessageW(window, WM_RBUTTONDOWN, MK_RBUTTON, MAKELPARAM(30, 30));
+	SendMessageW(window, WM_KILLFOCUS, (WPARAM)helper_window, 0);
+	SILK_WIN32_INPUT_TEST_CHECK(
+		GetCapture() != window &&
+		app.camera_gesture == SILK_CAMERA_GESTURE_NONE &&
+		app.left_button_state == SILK_LEFT_BUTTON_STATE_NONE,
+		"WM_KILLFOCUS clears the active pointer owner");
+
+	SendMessageW(window, WM_RBUTTONDOWN, MK_RBUTTON, MAKELPARAM(30, 30));
+	SendMessageW(window, WM_ACTIVATEAPP, FALSE, 0);
+	SILK_WIN32_INPUT_TEST_CHECK(
+		GetCapture() != window &&
+		app.camera_gesture == SILK_CAMERA_GESTURE_NONE &&
+		app.left_button_state == SILK_LEFT_BUTTON_STATE_NONE,
+		"application deactivation clears the active pointer owner");
+
+	SendMessageW(window, WM_RBUTTONDOWN, MK_RBUTTON, MAKELPARAM(30, 30));
+	if (!SetWindowPos(
+		window,
+		NULL,
+		0,
+		0,
+		560,
+		410,
+		SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE))
+	{
+		goto cleanup;
+	}
+	SILK_WIN32_INPUT_TEST_CHECK(
+		GetCapture() != window &&
+		app.camera_gesture == SILK_CAMERA_GESTURE_NONE &&
+		app.left_button_state == SILK_LEFT_BUTTON_STATE_NONE &&
+		app.renderer.resize_pending != 0,
+		"real SetWindowPos-generated WM_SIZE cancels an active gesture");
+
+	if (GetCapture() != NULL)
+		ReleaseCapture();
+	if (!SetCapture(helper_window))
+	{
+		/* SetCapture returns NULL when there was no previous capture; this is valid. */
+	}
+	if (!SetWindowPos(
+		window,
+		NULL,
+		0,
+		0,
+		580,
+		430,
+		SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE))
+	{
+		goto cleanup;
+	}
+	SILK_WIN32_INPUT_TEST_CHECK(
+		GetCapture() == helper_window,
+		"idle WM_SIZE does not release capture owned by another HWND");
+
+	ReleaseCapture();
+	success = 1;
+
+cleanup:
+	if (GetCapture() == window || GetCapture() == helper_window)
+		ReleaseCapture();
+	if (window != NULL)
+		DestroyWindow(window);
+	if (helper_window != NULL)
+		DestroyWindow(helper_window);
+	if (helper_class_registered)
+		UnregisterClassW(helper_class_name, instance);
+	if (test_class_registered)
+		UnregisterClassW(test_class_name, instance);
+
+	if (success)
+		SILK_DEBUG_LOG(
+			"Win32 input integration: %d/%d checks passed; this is message/capture integration coverage, not a physical Alt+Tab or material-visual acceptance.\n",
+			passed,
+			total);
+	else
+		SILK_DEBUG_LOG(
+			"Win32 input integration FAILED after %d/%d checks; setup or a message-path assertion failed.\n",
+			passed,
+			total);
+
+#undef SILK_WIN32_INPUT_TEST_CHECK
+	return success;
+}
+#endif
+
 int silk_win32_set_executable_directory(void)
 {
 	wchar_t executable_path[32768];
