@@ -1042,8 +1042,7 @@ int silk_win32_run_input_integration_tests(void)
 	 * During non-client sizing Windows may own capture without a Silk gesture.
 	 * The production WM_SIZE branch must not release that idle capture.
 	 */
-	if (SetCapture(window) == (HWND)-1)
-		goto cleanup;
+	(void)SetCapture(window);
 	if (GetCapture() != window)
 		goto cleanup;
 	if (!SetWindowPos(
