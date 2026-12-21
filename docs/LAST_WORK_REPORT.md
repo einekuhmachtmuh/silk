@@ -108,7 +108,7 @@ Profiler attribution commit：[15b74ca6c58ae610d1a0c7a2ca6e3240e9e43eaf](https:/
 ## 6. 本輪驗證與限制
 
 - GitHub read-back 確認兩個 profiler commit 均只改一個 test HTML file，且新增 marker／per-draw wrapper／pointer event attribution／frame interaction snapshot 均存在。
-- 本輪 profiler script、修改後的 `hitCloth()`、`animate()` function bodies 通過 V8 syntax parsing；19 個 source replacement anchors 均唯一命中。原始合併主程式檔未聲稱通過獨立完整 script parser。
+- 本輪 profiler script、修改後的 `hitCloth()`、`animate()` function bodies 通過 V8 syntax parsing；各次 source replacement anchors 均唯一命中。原始合併主程式檔未聲稱通過獨立完整 script parser。
 - **沒有在 Chrome／WebGL 實機執行這版 profiler**，因此尚無 per-draw/per-API 新 JSON，亦未驗證 8192／4096 sample overflow、GPU extension support 或實際 runtime behavior。
 - **沒有在本輪重跑 Windows/UCRT64 build、native regression 或 D3D11 runtime。**現存人工 `tests/compile.log`／`tests/debug.log` 未修改，只作先前版本的基線證據。
 - 新增 profiler overhead 不能以目前尚未重跑的 JSON 估算；必須在相同版本、同條件下重新 capture。
