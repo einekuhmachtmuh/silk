@@ -62,7 +62,7 @@
 - **Stage 4 solver：**stocking→contact deposit→skirt fixed-step transaction 已整合；113-step native serial／parallel trajectory 已匹配。這只能證明該 native trajectory 的兩個執行路徑相同，不代表與 HTML 完整等價。
 - **Stage 5 correctness freeze：**仍未完成。完整、獨立的 HTML fixed-step reference dataset 與 per-field/per-step tolerances 尚不存在。現有 no-pinch pull-swing checkpoints、mixed display/fixed-step clock regression 及 native serial／parallel comparison，皆是局部測試，不可替代完整 HTML oracle。
 - **Build／package：**最新 compile log 的 Debug／Release build、19 個 SM5.0 entrypoints、package／PE audit 均 PASS；clean-machine deployment／首次啟動驗收尚未完成。
-- **Performance：**目前有 Debug CPU QPC scopes 與局部 GPU timestamp scopes，並非完整 frame pacing／FPS baseline。Stage 5 correctness freeze 之前不改 authoritative CPU solver。Picker 仍是 triangle scan；BVH/refit 是待 profiling 證實收益後才考慮的 optimization，不列為 correctness blocker。
+- **Performance：**目前有 native Debug CPU QPC／局部 GPU timestamp，以及 HTML test page 的 30 秒 CPU stage／WebGL／非同步 GPU profiler。最新 unscripted capture 約 10.3–10.9 rendered Hz，HTML skirt step 約 23 ms、flush 約 27.5 ms／rendered frame；第一份主場景 GPU p50 約 31 ms 仍待修正後重測，第二份舊 GPU 統計受跨 capture 累加缺陷影響，不採用。這些不是穩態 FPS baseline，也未證明單一 shader／mesh root cause。Stage 5 correctness freeze 之前不改 authoritative CPU solver。Picker 仍是 triangle scan；BVH/refit 是待 profiling 證實收益後才考慮的 optimization，不列為 correctness blocker。
 
 
 ## 前輪 HTML profiler 更新
