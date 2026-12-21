@@ -1624,6 +1624,10 @@ Initial snapshot 保存 patch topology／neighbor／copy 關係、腿部 rest／
 
 此工具只直接呼叫現有 high-level HTML input functions，不派送 DOM PointerEvent，也不代表 Win32 pointer／capture／focus／Alt+Tab input integration 已獲驗證。輸出明確設定 `comparisonReady=false`、`tolerances=null`：它是待重複性驗證的 reference capture 候選資料，不是已接受的 golden baseline。仍須在相同環境重複 ordinary／rise capture、比較可重現性、決定每個 state field 的容許誤差，並接入 native regression，Stage 5 才能 freeze；不可用這個 exporter 的存在代替上述驗收。
 
+
+
+**JSON 檔案輸出位置：**效能 profiler 與 fixed-step reference capture 共用 window.__silkTestOutputDirectory。第一次按下任一 capture 按鈕時，透過 showDirectoryPicker({mode:'readwrite'}) 要求使用者選取輸出資料夾；請選擇 tests/html_test（即本 HTML 所在資料夾）。之後同一頁面工作階段共用該 FileSystemDirectoryHandle，以 getFileHandle()／createWritable()／write()／close() 將 JSON 或 gzip JSON 直接寫入資料夾，不再使用 <a download> 或 Chrome 預設下載目錄。檔名附加 timestamp，避免重複 capture 覆寫舊檔。目錄 handle 僅保存在目前頁面記憶體；重新載入頁面後須再次選取。資料只在 capture 完成後寫入，不在 RAF／fixed-step 迴圈內執行檔案 I/O；寫入失敗會保留待存資料並提供重試，不會顯示成功狀態。若 API 不可用、權限被拒或使用者取消選取，capture 不會開始或會明確回報未儲存。選取資料夾須由使用者操作觸發，並要求 read/write 權限；參考 [Chrome Developers — The File System Access API: simplifying access to local files（Pete LePage、Thomas Steiner，2024-08-19）](https://developer.chrome.com/docs/capabilities/web-apis/file-system-access?hl=en)。
+
 ## 11. 本文件未宣稱的事項
 
 本文件中的函式契約、source-integration 描述與 regression 設計，必須分別解讀；「有 API／有測試 source」不等同「已在目標平台執行」，使用者視覺 smoke report 亦不等同逐材質 pixel equivalence。
