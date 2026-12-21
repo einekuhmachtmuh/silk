@@ -2,57 +2,41 @@
 
 更新日期：2026-12-21
 工作分支：native-d3d11-dev
-本輪 source/test integration：Win32 test runner／renderer D3D11 InfoQueue audit（source-integrated；target execution pending）
-本輪最新 source/test integration commit：304a60f93582de499f11200366b9de347402b8ae
-本輪 renderer InfoQueue audit source commit：cb751a23e3b21451248c71c9567b9c8f5f10f753
-本輪 Makefile test integration commit：4b84c89cd7fd6b312a16d5c9a00bb7a400e84e62
-本輪文件紀錄：IMPLEMENT_DETAIL §10.2、IMPLEMENT_PLAN Stage 3A／3B／5、WORK_LOG §47、LAST_WORK_REPORT
-目前人工 build log blob：7c48c1d8afc9352021eeba152e2c444fc8a552cb
-目前人工 runtime log blob：a7e52bca77ebfcd4bc598987119c3a5607e4fa8f
-文件職責：本文件是唯一 current-state 摘要；完整日期化歷史與 recursive impact review 見 WORK_LOG.md，本輪詳細紀錄見 LAST_WORK_REPORT.md。
+本輪工作：移除一般 Debug 啟動對 D3D11 SDKLayers／Debug Layer 的硬性依賴；保留自有 diagnostics 與完整持續性 regression suite
+本輪文件 commit 後 branch HEAD 另行更新
+renderer cleanup／Debug device 修正：src/renderer.c cefd16f3fbd2f9657079444b82a1eae9fcdb22e0
+renderer interface 修正：src/renderer.h e373cde6a9c5d7c6e4c623a573218f14098e7234
+shutdown 修正：src/main.c 8048fd1e9242c85865da10e076195ac627cf8558
+測試政策註記：scripts/build.sh 01ff1d96ca85effe4f1b08f710173d7f5e6b1ff8；tests/math_test.c ca68cafe8ae56664d75e72a5343f492e8e93b934
+規格同步：WORK_PROMPT.txt ca6844e8d63f1213293d4d4f0e27cd4ceab0fa86；IMPLEMENT_PLAN.md 4d4818a9a9a152496a263ebb63f29f35ff40cf1d；IMPLEMENT_DETAIL.md 1312e5be940fd54d139f023e75659d7c25d1f7ac
+目前人工 build log blob：f15b111e37e9a63dc20f34a68e11b4c883758e9b
+目前人工 runtime log blob：2fc3f4adb6b2ff8e8d1a28d5325e957ac4ee3d80
+文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
 ## 目前狀態
 
-- 使用者先前回報 Debug／Release 畫面及互動功能正常；這是使用者提供的實機狀態，不代表本輪新增的 Win32 integration 或 D3D11 Debug Layer audit 已在目標機執行。
-- 目前人工 tests/compile.log 記錄既有 Debug／Release build；Debug math／profile／geometry／skirt suite 3,265,538 assertions PASS、stocking-to-skirt serial／parallel trajectory 113 fixed steps matched、jobs regression 與 deterministic wool test PASS（512×512 RGBA8、26,165 raised-fibre pixels、green-channel [72,229]）。Debug 與 Release 各編譯 19 個 SM5.0 entrypoints；兩組 package／PE audit PASS；application 無 D3DCompiler runtime dependency，亦無 MSYS2／MinGW runtime DLL imports。Release 依政策不執行獨立 math／jobs／wool regression executables。
-- Compile log 的 3,265,538 比先前摘要 3,265,482 多 56，恰等於先前 pull-swing checkpoint fixture 的 56 checks；log 沒有 source SHA，只記錄 log 明載結果，不推定精確 source commit。該 log 不涵蓋本輪新增的 Win32 test executable 或 renderer Debug Layer source。
-- 目前人工 tests/debug.log 記錄 D3D11 Feature Level 11_1、3 background workers plus caller、185 frames、13 CPU metrics、2 GPU metrics、4 dropped queries、0 query errors；GPU scene draw avg 28.1764 ms（n=181），yarn-shadow avg 0.7795 ms（n=80）。兩者均不是完整 frame time／FPS。該 log 早於本輪 D3D11 Debug Layer 整合，不含 InfoQueue audit 結果。
-- 既有 no-pinch pull-swing HTML recurrence checkpoints、mixed display/fixed-step clock regression、reflex/body-transform regression，以及 113-step native serial/parallel test 均留在原有數值 regression。它們只代表各自測試範圍，不是完整 HTML stocking/contact/skirt golden trajectory。
-- 本輪將 Win32 input integration executable 接入 Debug regression，並將 D3D11 Debug Layer／InfoQueue audit 接入 Debug renderer shutdown。它們目前均為 source-integrated，尚未在目標 Windows/UCRT64 執行。
-- Stage 5 correctness baseline freeze 仍未完成；完整且獨立的 HTML reference dataset／per-step tolerances 尚不存在。材質 pixel/reference、120D hosiery physical calibration、clean-machine acceptance 與 performance acceptance 也未完成。
+- 使用者先前回報 Release 畫面正常；本輪提供的 tests/debug.log 則記錄 Win32 input integration 17/17 PASS 後，app 在 D3D11 device creation 階段以 HRESULT 0x887A002D（DXGI_ERROR_SDK_COMPONENT_MISSING）失敗，frames=0。這不是 Win32 test runner 造成的錯誤：該測試在獨立 executable 中先完成並正常退出。
+- 根因已由 source 與 log 共同確認：先前 SILK_DEBUG 分支額外設定 D3D11_CREATE_DEVICE_DEBUG，且要求 SDKLayers Debug Layer runtime；Microsoft 文件明確指出此 flag 需要 D3D11*SDKLayers.dll，缺少時 device creation 失敗。已移除此 flag、InfoQueue acquisition/audit 及 SDKLayers-specific failure branch。一般 Debug 仍用 Direct3D core runtime、Feature Level 11_1 與原有 D3D11_CREATE_DEVICE_BGRA_SUPPORT。
+- 已移除 renderer.h 對 d3d11sdklayers.h 的條件 include 及 ID3D11InfoQueue field；silk_renderer_destroy 改回 void cleanup API，main 不再以不存在的 optional audit 改變 exit code。Renderer-owned COM resource cleanup、ClearState、context/device release 次序未改。
+- Debug 自有 diagnostics 仍保留：HRESULT／Win32／device-removed errors、stderr／tests/debug.log、QPC CPU scopes，以及既有非同步 D3D11 timestamp/disjoint profiler。這些不等價取代 Debug Layer 的 API/resource consistency validation；只是 SDKLayers 不再是一般 Debug 啟動條件。
+- 目前人工 tests/compile.log 記錄先前 Windows UCRT64 Debug／Release 建置。Debug regression 結果：math/profile/geometry/skirt 3,272,315 assertions PASS；113 fixed-step serial/parallel stocking-to-skirt trajectory matched；jobs regression PASS；deterministic wool test PASS（512×512 RGBA8，26,165 raised-fibre pixels，green channel [72,229]）；Win32 input integration 17/17 PASS。Debug／Release 各編譯 19 個 SM5.0 shader entrypoints，package／PE audit PASS；application 無 D3DCompiler runtime dependency，無 MSYS2／MinGW runtime DLL imports。
+- tests/compile.log 與 tests/debug.log 都早於本輪 source fix，故不涵蓋移除 D3D11_CREATE_DEVICE_DEBUG 後的新 Debug binary。舊 log 只能證明它們實際列出的舊 source／命令範圍；不可據此宣稱本輪修正已通過。
+- 本輪沒有把任何仍對應 active project contract 的 regression 從 Debug suite 停用。scripts/build.sh debug 仍自動執行完整 make test；Release 仍只建置 app／CSO／package／PE audit，不執行獨立 math/jobs/wool/Win32 regression executables。tests/math_test.c 所列 camera、pointer、picking、body pose、geometry、collision、skirt、serial/parallel 等測試均保護目前仍存在的行為，單次 PASS 不是日後不再執行的充分理由。
+- Stage 5 correctness baseline freeze 仍未完成：完整且獨立的 HTML fixed-step reference dataset／per-step tolerances 尚不存在。局部 pull-swing recurrence／display-clock fixture 與 native serial/parallel equality 不可替代完整 HTML oracle。
+- 尚未完成的 acceptance：目標機重跑本輪修正後的 Debug／Release build、Debug app startup/runtime smoke、真實 Alt+Tab/deactivation 與 mouse hardware smoke、逐材質 pixel/reference、透明排序及 intact yarn shadow 視覺比較、120D 實物校準、clean-machine deployment、Release end-to-end performance baseline。
 
-## 本輪 Debug 整合
+## 測試與建置政策
 
-1. **Win32 integration regression**
-   - 新增 tests/win32_input_test.c 與 Debug-only silk_win32_run_input_integration_tests；Makefile 的 make test 會建置及執行 build/win32_input_test.exe，scripts/build.sh debug 已呼叫 make test。
-   - 測試重用 production silk_win32_window_proc，但使用隔離的 temporary HWND／零初始化 SilkApp，不初始化 scene／renderer。
-   - 覆蓋 press-scoped owner、left/right exclusion、capture acquire/release、captured move beyond client、wheel screen/client coordinate conversion、outside-client wheel rejection、ReleaseCapture→WM_CAPTURECHANGED、SetFocus(child)→WM_KILLFOCUS、WM_CANCELMODE、WM_ACTIVATEAPP(FALSE) handler cleanup、SetWindowPos→WM_SIZE active cancellation 與 idle capture preservation。
-   - 為符合 SetCapture 的 foreground 限制，測試視窗會短暫顯示並取得 foreground；如果 Windows 拒絕 foreground activation，測試會明確失敗。測試後隱藏／銷毀 HWND。
-   - Pointer/button/wheel messages、WM_CANCELMODE、WM_ACTIVATEAPP(FALSE) 是 SendMessage 注入；capture loss、focus loss、resize 分別由 ReleaseCapture、SetFocus、SetWindowPos API 產生 OS message。因此未宣稱實體 mouse hardware replay 或真正跨 process Alt+Tab；兩者仍須目標 Windows 的 manual OS smoke。
-
-2. **D3D11 Debug Layer／InfoQueue audit**
-   - SILK_DEBUG device 使用 D3D11_CREATE_DEVICE_DEBUG，並 QueryInterface 取得 ID3D11InfoQueue。
-   - silk_renderer_destroy 在 context ClearState 與 renderer resource cleanup 後，讀取 InfoQueue stored messages，列印 corruption/error/warning 和 discarded-message count。任何 warning-or-higher 或 queue discarded messages 均令 audit fail；WinMain 會傳回非零 exit code 6（保留既有更早錯誤碼）。
-   - Debug SDKLayers runtime 缺失時不 fallback 成無 Debug Layer device；記錄 DXGI_ERROR_SDK_COMPONENT_MISSING 提示並讓 renderer initialization 失敗。
-   - 此 audit 不是 make test 的獨立單元測試；必須啟動 Debug application，讓 renderer/material/shadow/resize 路徑實際執行，然後正常關閉才會彙總整個 device lifetime 的 InfoQueue。
-   - Release 不新增 Debug Layer flag、InfoQueue ownership 或 runtime audit。
-
-## 尚未完成的 acceptance
-
-1. **本輪 Win32 test：**source-integrated；尚未在目標 Windows/UCRT64 build/run。真正跨 process Alt+Tab／WM_ACTIVATEAPP(FALSE) OS transition 與實際 mouse hardware input 未自動化。
-2. **D3D11 Debug Layer audit：**source-integrated；尚未在目標 Windows/GPU 啟動 Debug device、執行 renderer passes 並讀取實際 InfoQueue 結果。必須確認 Windows 上有對應 SDKLayers runtime。
-3. **Stage 5 HTML numerical reference：**完整 fixed-step HTML golden trajectories／tolerances 尚未建立；目前 recurrence／clock 局部 oracle與 serial/parallel 等價不可替代完整 HTML state oracle。
-4. **Renderer visual acceptance：**逐材質 pixel/reference、透明排序／shadow／120D hosiery visual comparison；必要時才按 IMPLEMENT_DETAIL §10.1 取得實機截圖。
-5. **Hosiery calibration／deployment：**120D 實物校準及 clean-machine acceptance。
-6. **Performance acceptance：**尚無 Release end-to-end A/B baseline；現有 Debug timing scopes 不代表完整 frame time/FPS，也不能批准侵略性最佳化。白色 diagnostic background 依 WORK_PROMPT 保持。
+1. scripts/build.sh debug 仍執行 make DEBUG=1 OPT_LEVEL=-O3 TEST_OPT_LEVEL=-O2 test package verify。Win32 test 與 math/jobs/wool regression 均保留；沒有發現可安全永久退役或被新覆蓋取代的 active test。
+2. scripts/build.sh release 不建置／執行 regression executables；仍必須通過 runtime CSO compilation、package 與 PE import audit。
+3. D3DCOMPILER_47.dll 是 build-time shader_checker.exe 的依賴；它不同於先前讓 Debug app 起動失敗的 D3D11*SDKLayers.dll。正式 app 不得匯入 D3DCompiler。
+4. 如需真正的 D3D11 Debug Layer validation，應在獨立驗證機明確安裝 matching SDKLayers／Graphics Tools 後另行啟用；不可使一般 Debug build/runtime 依賴該 optional component。Feature Level 11_1 是專案既定硬性目標，不因移除 Debug Layer 而降級。
 
 ## Recursive impact 與驗證界線
 
-- Win32 production gesture mapping、camera yaw/pitch／wheel／pan、picker、stocking patch/solver/release settling、geometry、scene 與 renderer draw logic 未修改。新增 input replay 為 SILK_DEBUG-only，直接呼叫 production WndProc on a private temporary HWND。
-- silk_renderer_destroy 的 return-type change 已掃描 current C source/test call sites：WinMain shutdown consumes result；renderer 自身 initialization-failure cleanup 保留既有 failure path；未發現其他外部 caller。Debug-only InfoQueue members/includes/helper 以 SILK_DEBUG guard；Release 保持 BGRA-only device flag，無額外 runtime audit。
-- InfoQueue 是透過 QueryInterface 取得的 COM reference；renderer resources 在 context ClearState 後釋放，audit 完成後釋放 InfoQueue，再釋放 context/device。
-- Makefile 新增的 Win32 test executable 僅列於 make test，不加入 Release application/package；Debug build script 自動呼叫 test，Release regression policy 不變。
-- 未修改 silk.html、SILK_REF.md、body-pose、stocking/skirt solver、HLSL/CSO、textures、白色 diagnostic background、tests/compile.log 或 tests/debug.log。未使用 native-d3d11-foundation source。
-- 本環境只有 Linux GCC，沒有 x86_64-w64-mingw32-gcc、Windows SDK windows.h 或 D3D11 runtime。因此未執行本輪 Windows Debug/Release build、Win32 test executable 或 D3D11 Debug Layer runtime audit。所有新項目不得標示 PASS。
-- 舊人工 logs 保持原樣且可信於其記載範圍，但不是本輪新增 source 的驗證。請勿將舊 log 的 assertions／shader／package／runtime 數字當作新測試 PASS。
-
+- 已檢查 renderer.c、renderer.h、main.c 的所有 silk_renderer_destroy declaration／call sites：renderer initialization failure cleanup 與 WinMain shutdown 均只需 cleanup，不再消費 audit result；void API 已同步更新所有 call sites。
+- 已移除所有 runtime source 對 D3D11_CREATE_DEVICE_DEBUG、ID3D11InfoQueue 及 d3d11sdklayers.h 的依賴；保留 D3D11_CREATE_DEVICE_BGRA_SUPPORT、Feature Level 11_1 request／verify、ID3D11Device1／Context1 acquisition、format/threading capability checks、GPU profiler query ownership。
+- scripts/build.sh 未停用 test target；新增註解說明 PASS 後持續保留 regression。tests/math_test.c 增加同一政策註記，沒有刪除或 comment-out active test registration。
+- 未修改 silk.html、SILK_REF.md、camera／picker／stocking／skirt solver、Win32 production gesture mapping、HLSL／CSO、textures、white diagnostic background，以及人工 tests/compile.log／tests/debug.log。未複製 native-d3d11-foundation 原始碼。
+- 本執行環境沒有可用的 MSYS2 UCRT64／MinGW-w64 Windows compiler、Windows SDK headers 或 D3D11 runtime；因此本輪沒有執行目標 Windows Debug／Release build、math_test.exe、Win32 input test executable 或 D3D11 runtime smoke。所有本輪 source changes 均標記為 source-integrated／target verification pending，不得標示 PASS。
+- 既有人工 logs 保持未修改且可信於其記載範圍；它們明確記錄舊版本 Debug Layer runtime 缺失與 17/17 Win32 replay，不能作為本輪修正後的 build/runtime PASS。
