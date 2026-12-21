@@ -47,7 +47,7 @@ build/shader_checker.exe "shaders/briefs.hlsl" briefs_ps_main ps_5_0 "build/shad
 ./build/math_test.exe
 skirt/triangle-clearance rows=30..36 samples=35719 hits=35719 misses=0 candidate_triangles=51640759 min_clearance=0.00567703593 row=33 column=235 skirt_triangle=38486 sample=triangle_interior:0 point=(0.3643439,3.868375,-0.5140865) underlay=stocking_right triangle=33025 max_penetration=0 max_hull_underestimate=0 row=18446744073709551615 column=18446744073709551615 skirt_triangle=18446744073709551615 sample=vertex:0 point=(0,0,0) underlay=none triangle=18446744073709551615
 serial/parallel stocking-to-skirt trajectory matched: 113 fixed steps
-math/profile/geometry/skirt tests passed: 3265482 assertions
+math/profile/geometry/skirt tests passed: 3265538 assertions
 ./build/jobs_test.exe
 jobs tests passed: 1 ranges in parallel, serial fallback and failure barrier verified
 ./build/wool_test.exe
