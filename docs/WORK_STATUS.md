@@ -2,11 +2,39 @@
 
 更新日期：2026-12-21
 工作分支：native-d3d11-dev
-本輪工作：修正 HTML test profiler 在 raw sample overflow 後的統計截斷，讓全程 summary 不受 raw timeline 上限影響
+本輪工作：為 HTML profiler 增加 skirt/reflex CPU substages，並修正同頁面連續 capture 的 GPU query 樣本累積
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪程式碼：修改 tests/html_test/silk_M.html 的 profiler per-pass／per-method 完整 duration aggregation 與全程 top-K slow-call retention；File System Access writer、reference capture、authoritative silk.html、native C／HLSL／CSO／ABI 均未修改。另同步 IMPLEMENT_DETAIL、WORK_LOG、WORK_STATUS、LAST_WORK_REPORT。
+本輪程式碼：修改 tests/html_test/silk_M.html 的 profiler CPU substage attribution 與 per-capture GPU query reset；authoritative silk.html、reference capture、native C／HLSL／CSO／ABI、build scripts 及人工 logs 均未修改。IMPLEMENT_DETAIL §10.3 已同步；WORK_LOG／WORK_STATUS／LAST_WORK_REPORT 正在更新。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
+
+
+## 最新追加狀態（2026-12-21：HTML profiler substage 與 GPU query reset）
+
+### 最新兩份 30 秒 capture
+
+- `silk_M_perf_1797853407860.json`（blob `f0f723edeb65fee24acac240c88373e053700ff5`；[source](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797853407860.json)）：Chrome 159／Windows 10、1920×911、DPR 1；322 rendered frames、effective RAF 10.89 Hz、rendered callback CPU mean 80.445 ms；1,544 fixed steps，mean 4.795／rendered frame。CPU stage mean：`reflexPose` 13.119 ms、`physics` 8.761 ms、`skirtStep` 23.570 ms、`fixedStepTransaction` 32.417 ms、`skirtFlush` 27.529 ms、`rendererSubmit` 2.577 ms。
+- 該 capture 的 GPU query 回報：`sceneRender` n=320、mean 28.728 ms、p50 31.011 ms、p95 32.535 ms；`yarnShadow` n=321、mean 3.101 ms、p50 4.897 ms、p95 6.389 ms；dropped／disjoint／errors／skipped 均為 0，結束時 pending 3。這份數據與單次 capture 的 frame count 大致相符，但因舊版 profiler 沒有 per-capture reset，若錄製前同頁面已有其他 capture，仍可能累積；故只能暫作參考，不能當成已證實的獨立 GPU baseline。
+- `silk_M_perf_1797853462015.json`（blob `86a0e7a3584909153527810269c09b8afd70fb10`；[source](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797853462015.json)）：相同 browser／viewport／DPR；311 rendered frames、effective RAF 10.32 Hz、rendered callback CPU mean 79.684 ms；1,487 fixed steps，mean 4.781／rendered frame。CPU stage mean：`reflexPose` 11.313 ms、`physics` 10.283 ms、`skirtStep` 23.188 ms、`fixedStepTransaction` 33.560 ms、`skirtFlush` 27.507 ms、`rendererSubmit` 1.869 ms。
+- 第二份 JSON 的 GPU query count 為 `sceneRender` 628、`yarnShadow` 630，約為該次 rendered frames 的兩倍。source audit 確認當時 `createGpuTimer().start()` 沒有清空上一輪 samples／counters，而 File System Access handle 允許同一頁面連續錄製。因此，在同一頁面連續錄製的使用情況下，第二份 GPU 統計包含先前 capture 樣本，**不能視為第二次獨立 GPU 測量**。舊 JSON 不保存 page-session boundary，無法只靠檔案確認錄製間是否重載頁面；故對第二份 GPU 數據採保守作廢處理。其 CPU frames／stages 在每次 capture 重新建立 report，仍可獨立解讀。
+- 兩份 capture 都是未固定互動軌跡的 performance run，不是 A/B 測試或 HTML fixed-step oracle。兩份 CPU 數據一致指出裙料 `drape.step` 約 23.2–23.6 ms／rendered frame、`drape.flush` 約 27.5 ms、reflex/pose 約 11.3–13.1 ms；這些是 parent scopes，彼此及內層 scope 不可重複相加。GPU 第一份主場景約 31 ms p50 是待重新驗證的高成本候選，不足以作 mesh／shader root-cause attribution。Renderer CPU submission 約 1.9–2.6 ms；pointerdown raycast 是事件驅動而非每幀 picking，不能據此解釋持續掉幀。
+- renderBufferDirect 的最慢 CPU calls 多次落在 yarn-shadow caster mesh（18,189 positions／104,928 indices），個別約 11–17 ms；這是 CPU-side per-call submission timing，不是該 mesh 的 GPU 執行時間。buffer upload 約 2.1 MB／rendered frame。不能把這些觀察直接等同某一 shader 或 GPU bottleneck。
+
+### 本輪 test-page 修正
+
+- `tests/html_test/silk_M.html` 新增 `profilerVersion=2026-12-21-substage-v1` 的 CPU substage timing：`drape.step` 拆為 `skirtAir`、`skirtIntegration`、`skirtConstraints`、`skirtQuietTail`；`drape.flush` 拆為 mapping、panel separation、normals/bounds、hem-facing、edge-shadow；`tickReflex`／`setLegPose` 拆為 state update、pose application、normal/seam rebuild、bounds rebuild、joined normals。子階段均巢狀於舊 parent scope，報表不可把 parent 與 children 相加。
+- HTML instrumentation commit：[a3ef0ba](https://github.com/einekuhmachtmuh/silk/commit/a3ef0ba37646a5c0ff0dc2be915a971259d03940)；同檔後續修正 GPU query lifecycle 的 commit：[97e53aa](https://github.com/einekuhmachtmuh/silk/commit/97e53aa0cf76fd342fdef2b70dc9ac831f8c4f53)；目前 HTML blob `cccb52f8ef40c29e6a3a328328cff61eb3bd449e`。
+- 修正 `gpuTimer.start()`：每次 capture 開始時清空 `yarnShadow`／`sceneRender` 樣本陣列並重設 dropped／disjoint／errors／skipped counters，確保同一頁面連續錄製的 JSON 不再累加前一次 GPU 樣本。
+- `docs/IMPLEMENT_DETAIL.md` §10.3 已同步 CPU stage 邊界、巢狀規則及 GPU query reset；commit：[67f2e0e](https://github.com/einekuhmachtmuh/silk/commit/67f2e0e34e7f0835d2892b1d192680066ba85533)。
+
+### 影響檢查與驗證邊界
+
+- 僅修改 test-only `tests/html_test/silk_M.html` profiler timing／GPU query bookkeeping，以及 `docs/IMPLEMENT_DETAIL.md`。沒有更改 authoritative `silk.html`、HTML fixed-step reference capture、physics／drape／collision／render update order、native C／HLSL／CSO／ABI、build scripts、pointer input 或人工 `tests/compile.log`／`tests/debug.log`；沒有使用 `native-d3d11-foundation` source。
+- 修改後的 main HTML script 與 profiler script 均通過 V8 Function syntax parsing。另以 mock WebGL query context 抽取並執行同一 `createGpuTimer()` 實作，驗證第一輪樣本／disjoint counters 與第二輪新樣本彼此獨立；這是 synthetic lifecycle test，不是 Chrome／GPU 驗證。
+- 本輪沒有在目標 Windows Chrome／GPU 重跑 profiler；沒有執行 MSYS2 UCRT64 Debug／Release build、native regressions 或 D3D11 runtime。既有人工 logs 沒有修改，不能視為本輪驗證。
+- **Stage 5 correctness freeze 仍未完成**：ordinary／rise HTML fixed-step reference 仍待各至少重複兩次、逐欄位檢查 repeatability、建立 tolerances 並接入 native comparator。故本輪不改 native solver／renderer／shader，也不宣稱已找到可直接實作的性能根因。
+- 下一步：在目標 Chrome 以修正版頁面重新載入，固定 viewport／DPR／camera／lighting／GPU，連續至少兩次錄製 30 秒 profiler，確認每份 GPU sample count 約與各自 rendered frames 同量級且 counters 不累加；之後使用新增 substage 數據定位 skirt PBD/collision、flush derived work、reflex geometry rebuild 的相對成本。Stage 5 golden baseline 仍是任何 authoritative solver 變更的前置 gate。
+
 
 ## 最新驗證證據
 
