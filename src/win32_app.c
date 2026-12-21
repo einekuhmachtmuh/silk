@@ -657,6 +657,8 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 		case WM_SIZE:
 			if (app != NULL)
 			{
+				/* End the old viewport's pointer gesture before queuing resize. */
+				silk_win32_cancel_pointer_interaction(window, app);
 				if (wparam == SIZE_MINIMIZED)
 				{
 					app->minimized = 1;
