@@ -52,5 +52,8 @@ typedef struct SilkApp
 int silk_win32_set_executable_directory(void);
 int silk_win32_create_window(SilkApp *app);
 void silk_win32_cancel_pointer_interaction(HWND window, SilkApp *app);
+#ifdef SILK_DEBUG
+int silk_win32_run_input_integration_tests(void);
+#endif
 
 #endif
