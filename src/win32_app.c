@@ -1060,7 +1060,7 @@ int silk_win32_run_input_integration_tests(void)
 		GetCapture() == window &&
 		app.left_button_state == SILK_LEFT_BUTTON_STATE_NONE &&
 		app.camera_gesture == SILK_CAMERA_GESTURE_NONE,
-		"idle WM_SIZE does not release the window's system-style capture");
+		"idle WM_SIZE preserves capture when no Silk gesture owns the pointer");
 
 	ReleaseCapture();
 	success = 1;
