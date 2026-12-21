@@ -27,8 +27,9 @@ Branch：native-d3d11-dev
 
 ordinary 路徑保留原本 10×11 NDC grid，未改變 ordinary capture 的選點行為。沒有修改 silk.html、hitCloth()、beginGrab()、risePatch()、physics()、fixed-step trajectory 或 solver。
 
-Source commit：cdc34a139bb3f48af5359bec0fca081761f34651  
-Updated test-page blob：3af067ce9b0dbed9a25480fe6dfb02e754c84645
+Initial rise-picker commit：cdc34a139bb3f48af5359bec0fca081761f34651  
+Ordinary-height preservation follow-up：ae858dd79dd43f1da7bd26f6b144bc41e05eafe8  
+Final test-page blob：82573dbb080fab54e87bcb9005c3ec00e7de4d3f
 
 ## 3. 驗證
 
@@ -43,9 +44,10 @@ Updated test-page blob：3af067ce9b0dbed9a25480fe6dfb02e754c84645
 
 ## 4. 文件更新與遞迴影響檢查
 
-- [IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md) §10.3：補充 ordinary／rise 不同選點策略、mesh projection、nearest-hit blocker、risePatch preflight 及 diagnostics。Commit 2eeadeb03a918fec0b25f02d384436a665e4b3f8；blob 86f6c42fb16fd94ea72c90521ea9112704e91ca1。
-- [WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md)：更新最新問題、修正及驗證狀態。Commit ba53a1c65a64c2c06be0a7a83cfa2c32305f4adb；blob 13cf720e4793ff62f0a96f647be93424d1ccaf8b。
+- [IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md) §10.3：補充 ordinary／rise 不同選點策略、mesh projection、nearest-hit blocker、risePatch preflight 及 diagnostics。Commit 2eeadeb03a918fec0b25f02d384436a665e4b3f8；原始 picker 文件 commit 2eeadeb03a918fec0b25f02d384436a665e4b3f8；ordinary 高度範圍補充 commit a9817d1af6048232485f3bcd4f7297ca4318c228；final blob f7afb805bac9eab92c553243a0f7efb566a0bd6c。
+- [WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md)：更新最新問題、修正及驗證狀態。Initial status commit ba53a1c65a64c2c06be0a7a83cfa2c32305f4adb；ordinary guard follow-up commit 58c478ce9068f637dc9e4a7a218820bb0e13bb57；final blob c3ebd5771cd9e20b9430eb94aeffc2e8999b09b2。
 - [WORK_LOG.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md)：新增第 62 節，記錄 source audit、實作、驗證及限制。
+- [WORK_LOG.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md) 新增第 62 節並記錄 ordinary-height preservation follow-up；final commit 180ddbb0600107d45f323adbc7a15e7b4b958542，blob 863b15ba4dd295f15c136ddc88e682127c31d0f8。
 - 本文件完整覆寫為本輪報告。
 
 遞迴影響檢查：修改只發生在 test-only reference picker。ordinary picker、profiler、File System Access writer、原始 HTML solver／input、native C／HLSL／CSO／ABI、build scripts、native tests 和人工 logs 均未修改。沒有使用 native-d3d11-foundation source。
