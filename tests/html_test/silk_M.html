@@ -41372,6 +41372,10 @@ const drape = (() => {
 		step,
 		flush,
 		reset,
+		prepareReferenceWind(time, strength)
+		{
+			updateAir(time, strength);
+		},
 		pinPosition,
 		captureState(includeStatic = false)
 		{
@@ -44672,9 +44676,17 @@ window.__silkReferenceCapture = silkReferenceCapture;
 			if(!grab||!grab.nodes.length||!!grab.rise!==(kind==='rise'))
 				throw new Error('HTML patch builder 未建立預期類型的有效 patch。');
 			const windStrength=1;
+			// Match the first fixed-step wind clock before capturing the initial oracle state.
+			// This only evaluates updateAir(); it does not advance or flush the drape solver.
+			drape.prepareReferenceWind(STEP_SECONDS, windStrength);
+			const initialDrapeState=drape.captureState(true);
+			if(initialDrapeState.lastGust!==Math.floor(STEP_SECONDS/2) ||
+				initialDrapeState.airSpeed.length!==initialDrapeState.flowDelay.length ||
+				initialDrapeState.airSpeed.length!==initialDrapeState.exposure.length)
+				throw new Error('Initial drape wind state was not prepared for the first fixed step.');
 			const initial={
 				patchTopology:capturePatchTopology(grab),patchState:capturePatchState(grab),
-				hull:encodeValue(dressHull.captureState(true)),drape:encodeValue(drape.captureState(true)),
+				hull:encodeValue(dressHull.captureState(true)),drape:encodeValue(initialDrapeState),
 				legs:legs.map(captureLegStatic),
 				skirtRenderPosition:encodeTypedArray(skirt.geometry.attributes.position.array),
 				skirtRenderNormal:encodeTypedArray(skirt.geometry.attributes.normal.array),
@@ -44698,6 +44710,8 @@ window.__silkReferenceCapture = silkReferenceCapture;
 					projectOverrides:{color:0,skirt:0,denier:120,elastic:65,tearsDisabledBySubthresholdInput:true},
 					htmlFabricAfterOverride:{color:fabric.color,skirt:fabric.skirt,denier:fabric.denier,elastic:fabric.elastic},
 					wind:{stillAir:false,strength:windStrength,timeSeconds:'(stepIndex+1)/90'},
+					windInitialization:'pre-evaluated-first-fixed-step-before-initial-snapshot',
+					initialWindTimeSeconds:STEP_SECONDS,
 					reducedMotionPreference:reduced,reducedMotionOverriddenDuringCapture:true,
 					pick:{viewAngleRadians:pick.viewAngle,ndc:pick.ndc,localPoint:pick.localPoint,
 						worldPoint:pick.worldPoint,uv:pick.uv,faceIndex:pick.faceIndex,
