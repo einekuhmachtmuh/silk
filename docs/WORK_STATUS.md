@@ -2,10 +2,10 @@
 
 更新日期：2026-12-21
 工作分支：native-d3d11-dev
-本輪工作：檢查最新 15 秒 HTML performance JSON；擴充 per-draw／per-API renderer attribution 與 pointerdown Raycaster correlation
+本輪工作：檢查指定 HTML performance JSON；將測試 profiler capture 延長至 30 秒並擴大 GPU query pool
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪程式碼：僅修改 tests/html_test/silk_M.html；native C／HLSL／CSO 未修改。另同步 IMPLEMENT_DETAIL、WORK_LOG、WORK_STATUS、LAST_WORK_REPORT。
+本輪程式碼：僅修改 tests/html_test/silk_M.html 的測試 profiler 設定；native C／HLSL／CSO 未修改。另同步 IMPLEMENT_DETAIL、WORK_LOG、WORK_STATUS、LAST_WORK_REPORT。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
 ## 最新驗證證據
@@ -49,23 +49,30 @@
 - 遞迴影響檢查：`hitCloth` 只新增診斷參數，不改變 nearest-hit、blocker／hem／mask、return value、pointer capture、patch／drag 或 solver；renderer／GL wrappers 只在 recording 時呼叫原方法，保留 receiver／arguments／return／exception；pass marker 不改動 render order。探針有額外 CPU timing／sample allocation overhead。
 - 驗證：GitHub read-back 確認兩個 profiler commits 均只改一個 test HTML file，profiler script 及修改後 `hitCloth()`／`animate()` function bodies 通過 V8 syntax parsing，各次 source replacement anchors 均唯一命中。**未在 Chrome／WebGL 實機執行新版 profiler**，目前沒有新版 per-draw/per-API JSON 或 runtime PASS。
 
-## 最新 HTML 性能資料（2026-12-21 capture）
+## 最新 HTML 性能資料（2026-12-21 17:19 capture）
 
-- 來源：[tests/html_test/silk_M_perf_1797843761506.json](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797843761506.json)，blob `f6c22b7a47dc5dc4344f6d4d3e7d00b6f79cd3a3`。Capture `2026-12-21T09:02:25.505Z` UTC（台北 17:02:25.505）、Chrome 159／Windows 10、1920×911、DPR 1、15 秒。這份 JSON 是新 per-draw probe 提交前的舊格式 capture。
-- 15 rendered callbacks；frame interval mean **1,107.136 ms**、p95 **1,350.1 ms**，effective RAF **0.90 Hz**。Callback CPU mean **342.567 ms**、p95／max **583.6 ms**；實際 fixed steps **74**，mean 4.933／rendered callback，最多 5。
-- CPU stage mean：`rendererSubmit` **228.833 ms**（平均 callback CPU 約 66.8%）；`skirtStep` 29.553 ms；`skirtFlush` 30.693 ms；`reflexPose` 25.380 ms；`physics` 15.513 ms；stocking derived data 8.538 ms（8 samples）；yarn shadow update 7.440 ms。Fixed-step transaction 45.180 ms 包含內部 solver stages，不可與子 stages 相加。
-- Mean draw calls **22.47／rendered callback**，estimated triangle primitives **556,160.5／callback**；232 buffer uploads、42,795,392 bytes。被 wrapper 的 GL draw method CPU 累計 mean 10.307 ms／frame，p95／max 149.6 ms；buffer API mean 0.980 ms、p95／max 4.5 ms。Frame 2 callback 583.6 ms，其中 renderer submission 472.4 ms 並有 58 uploads；Frame 13 callback 260.4 ms、renderer 155.3 ms，draw methods cumulative 149.6 ms。
-- Input 共 130：pointermove 61、pointerdown 24、pointerup 23、lostpointercapture 22。Event timestamp age mean 442.05 ms／p95 950.7／max 1,093.9；dispatch-to-microtask mean 0.060 ms／max 0.5；event-to-next-rendered-callback return mean 426.58 ms／p95 645.2／max 804.5。這些不是 OS input hardware-to-display latency。
-- 20 Raycaster calls：mean 29.65 ms／p95 52.7／max 56.3；nearest hit hosiery 9、skirt 7、miss 3、hosiery mask rejection 1。舊 capture 全部 Raycaster samples 的 `inputType` 為 `other`；新版 profiler 已改成在 `hitCloth(e.type)` 呼叫點關聯 pointerdown，尚待實機確認。
-- `EXT_disjoint_timer_query_webgl2` **unsupported**，無 GPU elapsed samples。因此目前只能定位 CPU-side renderer submission 為最大已量測 scope，draw method 出現長尾；不能分辨 GPU execution、driver synchronization/backpressure 或其他 renderer work，也不能宣稱 GPU shader 算力是單一原因。
-- 使用者回報感受的 5–10 秒遲滯未由此 JSON 完整重現：event-to-next-rendered-callback 最大約 805 ms，frame interval 最大約 1.35 s。這個差異須保留；DOM timestamp／RAF return timing 不是實際顯示 scan-out。Display dt 每 callback clamp 55 ms，故在約一秒一次的 callback cadence 下 simulation clock 無法追上 wall clock。
-- Raycaster 本身此報告只 20 samples、平均約 30 ms，現階段沒有證據支持先做 BVH/refit；下一步應用新版 per-draw/per-API profiler 找出 renderer 長尾所屬 mesh/material/API。比較時需固定 viewport／DPR／camera／lighting／browser／GPU／driver／操作軌跡，並考量新版 profiler 自身 overhead。
+- 來源：[tests/html_test/silk_M_perf_1797844796969.json](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797844796969.json)，blob `4324b1f45dc2607392ad690854ac0ea7b2a9431e`。Capture `2026-12-21T09:19:40.546Z` UTC（台北 17:19:40）、Chrome 159／Windows 10、1920×911、DPR 1、15 秒。
+- 14 rendered callbacks；frame interval mean **1,192.269 ms**、p95／max **1,550 ms**，effective RAF **0.84 Hz**。Callback CPU mean **308.586 ms**、p95／max **624.5 ms**；14 個 display dt 全部 clamp 至 55 ms；實際 fixed steps **69**（mean 4.929／callback，max 5）。
+- CPU stage mean：`rendererSubmit` **179.007 ms**；`skirtStep` 33.021 ms；`skirtFlush` 35.693 ms；`physics` 21.000 ms；`reflexPose` 19.464 ms；`yarnShadowUpdate` 12.200 ms。Fixed-step transaction 54.079 ms 包含內部 solver stages，不可與子 stages 相加。
+- `renderBufferDirect` 有 **317** samples（295 sceneRender／22 yarnShadow）；mean **6.850 ms**、p95 **13.9 ms**、max **241.2 ms**。最慢呼叫屬 sceneRender、21,349 positions／124,416 indices、transparent=true、depthWrite=false；objectName／materialName 均為 null，尚不能精確辨識 mesh。單次慢呼叫不能直接代表每 frame 穩態成本。
+- `drawElements` 317 calls：mean **0.991 ms**、max **161.9 ms**；`bufferSubData` 161 calls：mean **2.021 ms**、max **160.3 ms**；`bufferData` 44 calls：max **0.3 ms**。這些是巢狀於 renderer submission 的 JavaScript／WebGL API CPU 呼叫時間，不是 GPU execution time，也不可與外層 scope 相加。
+- Input events **218**；Raycaster **40** 筆且全部正確標記為 `pointerdown`，mean **25.075 ms**、p95 **53.6 ms**、max **101.4 ms**。Pointer event 到下一個 rendered RAF callback 返回的平均值約 **396–426 ms**（依事件類型），max **809.9 ms**；event timestamp age 不是 OS hardware latency 或實際 display presentation latency。
+- `EXT_disjoint_timer_query_webgl2` supported，但 yarnShadow／sceneRender 都沒有已完成 samples；capture end 尚有 **28 pending**，disjoint／errors／skipped 均為 0。GPU 執行時間與 driver/backpressure 因果仍未確定；不得由 CPU GL call duration 推論 shader 是唯一瓶頸。
+- 結論：嚴重 frame starvation 已再次重現；15 秒仍只有 14 個 callbacks，故延長至 30 秒以取得更多歸因樣本。這不是穩態 FPS 測量，也不會自行改善掉幀。測試頁 profiler 已改成 30 秒、64 query slots；尚未經 Chrome／WebGL 實機確認。
 
 ## Stage 5 correctness baseline
 
 - **仍未完成。**現有 profiler 只輸出 timing／WebGL counters，沒有逐 fixed substep 的 stocking node／velocity、collision／stitch-copy、contact field、skirt pos／prev 或 tolerances；native serial／parallel matching 不能充當 HTML golden oracle。
 - 下一個正確性閘門仍是獨立、可重複的 HTML reference capture：凍結 deterministic initial state、display/fixed clock、input／wind trajectory，逐 substep 保存必要 state，再接入 native regression。不能用 unscripted performance run 產生的 state 或 native 自產資料冒充 oracle。
 
+
+## 本輪 profiler 30 秒延長（2026-12-21）
+
+- Source commit：`19c83a5b69ab73d559b88e6aee2fd9517855d8f9`；`tests/html_test/silk_M.html` 的 `DURATION_MS`／按鈕標籤改為 30 秒，WebGL asynchronous query pool 由 32 增至 64。Profiler 其餘 timing scopes、input attribution、interaction snapshots 與應用程式更新順序未改。
+- Detail commit：`c06a5c9bee7d40eb061973c76f76181300ade556`；同步 `docs/IMPLEMENT_DETAIL.md` §10.3。
+- WORK_LOG commit：`40f52f1737f12f6a2b21ccce4d0a00f4381e9463`；記錄 JSON 判讀、改動與影響界線。
+- 這只是測試採樣容量調整，沒有證明 GPU queries 會在 30 秒內完成。仍使用 availability polling，禁止同步 query wait／`gl.finish`／Flush；Chrome／WebGL 新 capture 待實機測試。
+- 本輪沒有修改 authoritative `silk.html`、native solver／renderer／HLSL、build、ABI 或人工測試 logs；沒有重跑 Windows build／native regression／D3D11 runtime。
 
 ## 已核實、不得再列為「尚未實作」
 
@@ -77,7 +84,7 @@
 
 ## 下一個工作閘門
 
-1. **先完成 performance attribution retest：**以更新後的 `tests/html_test/silk_M.html` 固定 viewport／DPR／camera／lighting／browser／GPU，重做 15 秒裙料／絲襪拖動及左右鍵 orbit；檢查 `summary.renderBufferDirect`、`renderCalls[]`、`summary.glApiCpuMs`、`glApiCalls[]` 與已修正 pointerdown association 的 `raycasts[]`。在得到這份新 JSON 前，不宣稱本輪找到單一 draw／API root cause，也不據此提交 renderer optimization。
+1. **先完成 performance attribution retest：**以更新後的 `tests/html_test/silk_M.html` 固定 viewport／DPR／camera／lighting／browser／GPU，重做 30 秒裙料／絲襪拖動及左右鍵 orbit；檢查 `summary.renderBufferDirect`、`renderCalls[]`、`summary.glApiCpuMs`、`glApiCalls[]` 與已修正 pointerdown association 的 `raycasts[]`。在得到這份新 JSON 前，不宣稱本輪找到單一 draw／API root cause，也不據此提交 renderer optimization。
 2. **Stage 5 correctness freeze 仍是 solver 修改前的硬閘門：**獨立建立 deterministic HTML reference capture，凍結 initial state、display/fixed clock、input／wind trajectory，逐 substep 保存 stocking node／velocity、collision／stitch-copy、contact field、skirt simulation state 及 tolerances，再接入 native regression。不能用 unscripted performance capture 或 native 自產資料冒充 HTML golden oracle。
 
 其餘未完成 acceptance：逐材質 pixel/reference comparison、120D 實物校準、真正 OS Alt+Tab/deactivation 與實體滑鼠 smoke、clean-machine deployment、完整 Release frame pacing／性能基線。只有 Stage 5 correctness freeze 完成，且 profiler 證實 picker 是瓶頸時，才評估 BVH/refit。
