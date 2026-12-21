@@ -163,7 +163,6 @@ typedef struct SilkRenderer
 	int initialized;
 #ifdef SILK_DEBUG
 	SilkRendererGpuProfiler gpu_profiler;
-	ID3D11InfoQueue *debug_info_queue;
 #endif
 } SilkRenderer;
 
