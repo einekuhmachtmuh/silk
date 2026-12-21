@@ -43965,9 +43965,11 @@ function animate(ms)
 		lastClock = 0;
 		return;
 	}
-	const dt = lastClock ? Math.min((ms - lastClock) / 1000, .055) : 1 / 60;
+	const dt = referenceCapture?.running && referenceCapture.fixedDtSeconds !== null
+		? referenceCapture.fixedDtSeconds
+		: lastClock ? Math.min((ms - lastClock) / 1000, .055) : 1 / 60;
 	// The idle hem needs fewer frames than a held or rebounding membrane.
-	if (lastClock && !grab && !drape.active && !orbit && Math.abs(goalPitch - pitch) < .001 &&
+	if (!referenceCapture?.running && lastClock && !grab && !drape.active && !orbit && Math.abs(goalPitch - pitch) < .001 &&
 		Math.abs(goalAngle - angle) < .001 && ms - lastClock < 32)
 	{
 		if (profileFrame)
@@ -44001,7 +44003,9 @@ function animate(ms)
 	accumulator += dt;
 	const step = 1 / 90;
 	// Sample the wind on the display clock so low frame rates do not stretch its period.
-	const windTime = (ms - windEpoch) * .001;
+	const windTime = referenceCapture?.running && referenceCapture.fixedWindTimeSeconds !== null
+		? referenceCapture.fixedWindTimeSeconds
+		: (ms - windEpoch) * .001;
 	let fixedSteps = 0;
 	const fixedStart = profileFrame ? performance.now() : 0;
 	while (accumulator >= step)
@@ -44015,7 +44019,10 @@ function animate(ms)
 		if (profileFrame)
 			profile.addStage(profileFrame, 'physics', profileStart);
 		profileStart = profileFrame ? performance.now() : 0;
-		drape.step(step, grab, Math.max(0, windTime - accumulator + step), stillAir.checked ? 0 : (reducedMotionActive ? .32 : 1));
+		const stepWindTime = referenceCapture?.running
+			? windTime
+			: Math.max(0, windTime - accumulator + step);
+		drape.step(step, grab, stepWindTime, stillAir.checked ? 0 : (reducedMotionActive ? .32 : 1));
 		if (profileFrame)
 			profile.addStage(profileFrame, 'skirtStep', profileStart);
 		accumulator -= step;
@@ -44089,6 +44096,7 @@ function animate(ms)
 }
 const silkReferenceCapture = {
 	running : false, suppressSchedule : false, allowFrame : false,
+	fixedDtSeconds : null, fixedWindTimeSeconds : null,
 	afterFrame : null, currentInput : null
 };
 window.__silkReferenceCapture = silkReferenceCapture;
@@ -44552,6 +44560,8 @@ window.__silkReferenceCapture = silkReferenceCapture;
 			return;
 		}
 		download.hidden=true;
+		silkReferenceCapture.fixedDtSeconds=null;
+		silkReferenceCapture.fixedWindTimeSeconds=null;
 		silkReferenceCapture.running=true;status.textContent='重置測試狀態並搜尋可見絲襪 hit…';
 		try
 		{
@@ -44598,6 +44608,7 @@ window.__silkReferenceCapture = silkReferenceCapture;
 					viewport:{width:stage.clientWidth,height:stage.clientHeight},
 					sourceHtmlBlobSha:SOURCE_HTML_BLOB_SHA,testPageBaseBlobSha:TEST_PAGE_BASE_BLOB_SHA,
 					fixedStepSeconds:STEP_SECONDS,displayStepSeconds:STEP_SECONDS,
+					clockMode:'explicit-fixed-dt-and-step-wind-time',
 					stepCount:STEP_COUNT,releaseAtStep:RELEASE_STEP,
 					inputPath:'hitCloth → beginGrab → targetFromVector; deterministic world-space delta per display frame; release()',
 					inputTrajectory:'For i < 45, p=i/44; delta=(0.34*sin(pi*p), 0.11*sin(2*pi*p), 0.07*(1-cos(pi*p))); thereafter release.',
@@ -44619,8 +44630,12 @@ window.__silkReferenceCapture = silkReferenceCapture;
 			};
 			let nextFrameIndex=0;
 			silkReferenceCapture.afterFrame=clock=>{
-				if(clock.fixedSteps!==1||Math.abs(clock.displayDtSeconds-STEP_SECONDS)>1e-8)
-					throw new Error('固定步長時鐘偏離預期：fixedSteps='+clock.fixedSteps+', dt='+clock.displayDtSeconds);
+				const expectedWindTime=(nextFrameIndex+1)/90;
+				if(clock.fixedSteps!==1||clock.displayDtSeconds!==STEP_SECONDS||
+					clock.accumulatorSeconds!==0||clock.windTime!==expectedWindTime)
+					throw new Error('固定步長時鐘偏離預期：fixedSteps='+clock.fixedSteps+
+						', dt='+clock.displayDtSeconds+', accumulator='+clock.accumulatorSeconds+
+						', windTime='+clock.windTime+', expectedWindTime='+expectedWindTime);
 				report.frames.push(captureFrame(nextFrameIndex,silkReferenceCapture.currentInput,clock,windStrength));
 				nextFrameIndex++;
 				if(nextFrameIndex%10===0) status.textContent=kind+' capture：'+nextFrameIndex+'/'+STEP_COUNT+' steps';
@@ -44642,9 +44657,17 @@ window.__silkReferenceCapture = silkReferenceCapture;
 					release();silkReferenceCapture.currentInput={type:'release'};
 				}
 				else silkReferenceCapture.currentInput={type:'released-settling'};
+				silkReferenceCapture.fixedDtSeconds=STEP_SECONDS;
+				silkReferenceCapture.fixedWindTimeSeconds=(i+1)/90;
 				silkReferenceCapture.allowFrame=true;silkReferenceCapture.suppressSchedule=true;
 				try { animate(windEpoch+(i+1)*STEP_SECONDS*1000); }
-				finally { silkReferenceCapture.suppressSchedule=false;silkReferenceCapture.allowFrame=false; }
+				finally
+				{
+					silkReferenceCapture.fixedDtSeconds=null;
+					silkReferenceCapture.fixedWindTimeSeconds=null;
+					silkReferenceCapture.suppressSchedule=false;
+					silkReferenceCapture.allowFrame=false;
+				}
 				if(nextFrameIndex!==i+1)
 					throw new Error('HTML animate frame 未完成；可能分頁隱藏或 frame 被 idle gate 跳過。');
 			}
@@ -44699,6 +44722,8 @@ window.__silkReferenceCapture = silkReferenceCapture;
 		}
 		finally
 		{
+			silkReferenceCapture.fixedDtSeconds=null;
+			silkReferenceCapture.fixedWindTimeSeconds=null;
 			silkReferenceCapture.suppressSchedule=false;silkReferenceCapture.allowFrame=false;
 			ordinaryButton.disabled=riseButton.disabled=!!pendingDownloadData;
 		}
