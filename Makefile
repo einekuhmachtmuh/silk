@@ -10,8 +10,10 @@ HEADERS := $(wildcard src/*.h)
 TEST_TARGET := $(BUILD_DIR)/math_test.exe
 JOBS_TEST_TARGET := $(BUILD_DIR)/jobs_test.exe
 WOOL_TEST_TARGET := $(BUILD_DIR)/wool_test.exe
+WIN32_INPUT_TEST_TARGET := $(BUILD_DIR)/win32_input_test.exe
 TEST_SOURCES := tests/math_test.c src/renderer_pick.c src/stocking.c src/camera.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c src/body_pose.c src/jobs.c
-TEST_HEADERS := src/renderer_pick.h src/stocking.h src/camera.h src/geometry.h src/silk_math.h src/silk_types.h src/profile.h src/skirt.h src/scene.h src/body_pose.h src/jobs.h src/pointer_state.h
+TEST_HEADERS := src/renderer_pick.h src/stocking.h src/camera.h src/geometry.h src/silk_math.h src/silk_types.h src/profile.h src/skirt.h src/scene.h src/body_pose.h src/jobs.h src/pointer_state.h src/app.h src/renderer.h src/debug.h
+WIN32_INPUT_TEST_SOURCES := tests/win32_input_test.c src/win32_app.c src/debug.c src/renderer_pick.c src/stocking.c src/camera.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c src/body_pose.c src/jobs.c
 SHADER_SOURCE := shaders/solid.hlsl
 SKIN_SOURCE := shaders/skin.hlsl
 HOSE_SOURCE := shaders/hosiery.hlsl
@@ -136,10 +138,14 @@ $(JOBS_TEST_TARGET): tests/jobs_test.c src/jobs.c src/jobs.h FORCE | $(BUILD_DIR
 $(WOOL_TEST_TARGET): tests/wool_test.c src/wool.c src/wool.h FORCE | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc $(TEST_CFLAGS) -o $@ tests/wool_test.c src/wool.c -lm
 
-test: $(TEST_TARGET) $(JOBS_TEST_TARGET) $(WOOL_TEST_TARGET) $(SHADER_OUTPUTS)
+$(WIN32_INPUT_TEST_TARGET): $(WIN32_INPUT_TEST_SOURCES) $(HEADERS) FORCE | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -DSILK_DEBUG=1 -Isrc $(TEST_CFLAGS) -o $@ $(WIN32_INPUT_TEST_SOURCES) $(LDLIBS)
+
+test: $(TEST_TARGET) $(JOBS_TEST_TARGET) $(WOOL_TEST_TARGET) $(WIN32_INPUT_TEST_TARGET) $(SHADER_OUTPUTS)
 	./$(TEST_TARGET)
 	./$(JOBS_TEST_TARGET)
 	./$(WOOL_TEST_TARGET)
+	./$(WIN32_INPUT_TEST_TARGET)
 
 package: all
 	rm -rf $(DIST_DIR)
