@@ -44149,6 +44149,14 @@ window.__silkReferenceCapture = silkReferenceCapture;
 })();
 (function installSilkHtmlOracleCapture() {
 	const STEP_SECONDS = 1 / 90, STEP_COUNT = 150, RELEASE_STEP = 45;
+	const DERIVED_CHECKPOINT_INDICES = Object.freeze([ 0, 44, 45, 46, 74, 119, 149 ]);
+	const DERIVED_CHECKPOINT_SET = new Set(DERIVED_CHECKPOINT_INDICES);
+	const PATCH_DYNAMIC_STATE_LAYOUT = Object.freeze([
+		'dx', 'dy', 'dz', 'vx', 'vy', 'vz', 'previousX', 'previousZ'
+	]);
+	const PATCH_DERIVED_NODE_LAYOUT = Object.freeze([
+		'positionX', 'positionY', 'positionZ', 'normalX', 'normalY', 'normalZ', 'stretch'
+	]);
 	const SOURCE_HTML_BLOB_SHA = '3d303ec2fd11c47990f9ad715b72a2d09ec246ec';
 	const TEST_PAGE_BASE_BLOB_SHA = '91363c6c2957b619b0108d932c26f5b54032c66e';
 	const panel = document.createElement('section');
@@ -44296,6 +44304,62 @@ window.__silkReferenceCapture = silkReferenceCapture;
 			copyState:encodeTypedArray(new Float32Array(copyValues))
 		};
 	}
+	function capturePatchDynamicState(patch)
+	{
+		if (!patch)
+			return {
+				active:false,rise:false,held:false,ageSeconds:0,releaseLift:0,
+				target:null,origin:null,
+				nodeStateLayout:PATCH_DYNAMIC_STATE_LAYOUT,
+				nodeState:encodeTypedArray(new Float32Array(0))
+			};
+		const nodeValues=[];
+		for (const node of patch.nodes)
+			nodeValues.push(node.dx,node.dy,node.dz,node.vx,node.vy,node.vz,
+				Number.isFinite(node.previousX)?node.previousX:NaN,
+				Number.isFinite(node.previousZ)?node.previousZ:NaN);
+		return {
+			active:true,rise:!!patch.rise,held:!!patch.held,ageSeconds:patch.age,
+			releaseLift:patch.releaseLift||0,target:[patch.target.x,patch.target.y,patch.target.z],
+			origin:[patch.origin.x,patch.origin.y,patch.origin.z],
+			nodeStateLayout:PATCH_DYNAMIC_STATE_LAYOUT,
+			nodeState:encodeTypedArray(new Float32Array(nodeValues))
+		};
+	}
+	function capturePatchDerivedState(patch)
+	{
+		if (!patch)
+			return {
+				active:false,nodeOutputLayout:PATCH_DERIVED_NODE_LAYOUT,
+				nodeOutputs:encodeTypedArray(new Float32Array(0)),
+				copyOutputLayout:PATCH_DERIVED_NODE_LAYOUT,
+				copyOutputs:encodeTypedArray(new Float32Array(0))
+			};
+		const nodeValues=[],copyValues=[];
+		for (const node of patch.nodes)
+		{
+			const owner=node.leg||patch.leg,geometry=owner.cloth.geometry;
+			const position=geometry.attributes.position.array,normal=geometry.attributes.normal.array;
+			const stretch=geometry.attributes.stretch.array,i=node.index*3;
+			nodeValues.push(position[i],position[i+1],position[i+2],
+				normal[i],normal[i+1],normal[i+2],stretch[node.index]);
+			for (const copy of copyDescriptors(node,owner))
+			{
+				const copyOwner=legs.find(leg=>leg.side===copy.legSide);
+				const j=copy.index*3,p=copyOwner.cloth.geometry.attributes.position.array;
+				const n=copyOwner.cloth.geometry.attributes.normal.array;
+				copyValues.push(p[j],p[j+1],p[j+2],n[j],n[j+1],n[j+2],
+					copyOwner.cloth.geometry.attributes.stretch.array[copy.index]);
+			}
+		}
+		return {
+			active:true,rise:!!patch.rise,
+			nodeOutputLayout:PATCH_DERIVED_NODE_LAYOUT,
+			nodeOutputs:encodeTypedArray(new Float32Array(nodeValues)),
+			copyOutputLayout:PATCH_DERIVED_NODE_LAYOUT,
+			copyOutputs:encodeTypedArray(new Float32Array(copyValues))
+		};
+	}
 	function captureLegStatic(leg)
 	{
 		const colliderWidth=263,colliderData=new Float32Array(leg.colliders.length*colliderWidth);
@@ -44348,21 +44412,27 @@ window.__silkReferenceCapture = silkReferenceCapture;
 			target:[currentGrab.target.x,currentGrab.target.y,currentGrab.target.z],
 			origin:[currentGrab.origin.x,currentGrab.origin.y,currentGrab.origin.z]
 		}:null;
+		let derivedCheckpoint=null;
+		if (DERIVED_CHECKPOINT_SET.has(frameIndex))
+			derivedCheckpoint={
+				stocking:capturePatchDerivedState(currentGrab),
+				skirtRenderPosition:encodeTypedArray(skirt.geometry.attributes.position.array),
+				skirtRenderNormal:encodeTypedArray(skirt.geometry.attributes.normal.array),
+				hemFacingPosition:encodeTypedArray(hemFacing.geometry.attributes.position.array),
+				hemFacingNormal:encodeTypedArray(hemFacing.geometry.attributes.normal.array),
+				edgeShadowPixels:encodeTypedArray(edgePixels.slice())
+			};
 		return {
 			stepIndex:frameIndex,input,displayDtSeconds:clock.displayDtSeconds,fixedSteps:clock.fixedSteps,
 			windTimeSeconds:clock.windTime,windStrength,accumulatorSeconds:clock.accumulatorSeconds,
-			tension,grab:grabState,stocking:capturePatchState(currentGrab),legPose:captureLegDynamic(),
+			tension,grab:grabState,stocking:capturePatchDynamicState(currentGrab),legPose:captureLegDynamic(),
 			reflex:encodeTypedArray(new Float32Array([reflex.value,reflex.velocity,reflex.onset,
 				reflex.pulse,reflex.excitation,reflex.lastLoad,reflex.side,reflex.following,reflex.balance])),
 			swing:encodeTypedArray(new Float32Array([swing.x,swing.y,swing.vx,swing.vy])),
 			bodyMatrixWorld:encodeTypedArray(new Float32Array(body.matrixWorld.elements)),
 			dressHullContact:sparseContact(hullState.contact),
 			drape:encodeValue(drape.captureState(false)),
-			skirtRenderPosition:encodeTypedArray(skirt.geometry.attributes.position.array),
-			skirtRenderNormal:encodeTypedArray(skirt.geometry.attributes.normal.array),
-			hemFacingPosition:encodeTypedArray(hemFacing.geometry.attributes.position.array),
-			hemFacingNormal:encodeTypedArray(hemFacing.geometry.attributes.normal.array),
-			edgeShadowPixels:encodeTypedArray(edgePixels.slice())
+			derivedCheckpoint
 		};
 	}
 	let lastRisePickSearch = null;
@@ -44525,15 +44595,28 @@ window.__silkReferenceCapture = silkReferenceCapture;
 	async function makeDownload(report,kind)
 	{
 		const json=JSON.stringify(report),timestamp=Date.now();
+		const jsonBlob=new Blob([json],{type:'application/json'});
 		if(typeof CompressionStream==='function')
 		{
-			const stream=new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'));
+			const stream=jsonBlob.stream().pipeThrough(new CompressionStream('gzip'));
 			const compressed=await new Response(stream).blob();
 			return {blob:compressed,filename:'silk_html_oracle_'+kind+'_150_steps_'+timestamp+'.json.gz',
-				sizeBytes:compressed.size,compressed:true};
+				sizeBytes:compressed.size,rawSizeBytes:jsonBlob.size,
+				checkpointCount:DERIVED_CHECKPOINT_INDICES.length,compressed:true};
 		}
-		return {blob:new Blob([json],{type:'application/json'}),
-			filename:'silk_html_oracle_'+kind+'_150_steps_'+timestamp+'.json',sizeBytes:json.length,compressed:false};
+		return {blob:jsonBlob,
+			filename:'silk_html_oracle_'+kind+'_150_steps_'+timestamp+'.json',
+			sizeBytes:jsonBlob.size,rawSizeBytes:jsonBlob.size,
+			checkpointCount:DERIVED_CHECKPOINT_INDICES.length,compressed:false};
+	}
+	function formatSavedCapture(downloadData)
+	{
+		return '已直接儲存：'+downloadData.filename+' ('+
+			(downloadData.rawSizeBytes/1048576).toFixed(2)+' MiB JSON；'+
+			(downloadData.sizeBytes/1048576).toFixed(2)+' MiB '+
+			(downloadData.compressed?'gzip':'未壓縮')+'；150 steps／'+
+			downloadData.checkpointCount+' derived checkpoints)。'+
+			'此檔仍是 capture-only，尚未凍結 tolerances。';
 	}
 	async function runCapture(kind)
 	{
@@ -44600,7 +44683,7 @@ window.__silkReferenceCapture = silkReferenceCapture;
 				edgeShadowPixels:encodeTypedArray(edgePixels.slice())
 			};
 			const report={
-				schema:'silk.html.fixed-step-reference',schemaVersion:1,
+				schema:'silk.html.fixed-step-reference',schemaVersion:2,
 				meta:{
 					scenario:kind,captureTimestamp:new Date().toISOString(),pageUrl:location.href,
 					userAgent:navigator.userAgent,platform:navigator.platform||'',
@@ -44622,7 +44705,9 @@ window.__silkReferenceCapture = silkReferenceCapture;
 						searchMethod:pick.searchMethod,searchDiagnostics:pick.searchDiagnostics||null,
 						planeNormal:[planeNormal.x,planeNormal.y,planeNormal.z]},
 					byteOrder:'little-endian',
-					arrayEncoding:'base64 typed-array payloads; gzip JSON when CompressionStream is available',
+					captureLayout:'dynamic-solver-state-every-step;derived-render-state-at-checkpoints',
+					derivedCheckpointIndices:DERIVED_CHECKPOINT_INDICES,
+					arrayEncoding:'base64 little-endian typed arrays; all 150 solver states; full derived render outputs at listed checkpoints; gzip JSON when CompressionStream is available',
 					tolerances:null,comparisonReady:false,
 					comparisonStatus:'capture-only; repeatability and native comparison/tolerances have not been accepted'
 				},
@@ -44683,8 +44768,7 @@ window.__silkReferenceCapture = silkReferenceCapture;
 			{
 				await window.__silkTestOutputDirectory.writeFile(downloadData.blob,downloadData.filename);
 				pendingDownloadData=null;
-				status.textContent='已直接儲存：'+downloadData.filename+' ('+
-					(downloadData.sizeBytes/1048576).toFixed(2)+' MiB)。此檔仍是 capture-only，尚未凍結 tolerances。';
+				status.textContent=formatSavedCapture(downloadData);
 				download.hidden=true;
 			}
 			catch(error)
@@ -44701,8 +44785,7 @@ window.__silkReferenceCapture = silkReferenceCapture;
 						await window.__silkTestOutputDirectory.writeFile(downloadData.blob,downloadData.filename);
 						pendingDownloadData=null;
 						ordinaryButton.disabled=riseButton.disabled=false;
-						status.textContent='已直接儲存：'+downloadData.filename+
-							'。此檔仍是 capture-only，尚未凍結 tolerances。';
+						status.textContent=formatSavedCapture(downloadData);
 						download.hidden=true;
 					}
 					catch(saveError)
