@@ -2509,7 +2509,7 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
   - 每一步保存兩腿 hosiery cloth position／normal／stretch 與 skin position／normal；stocking patch node／canonical-copy derived outputs；skirt render position／normal；hem-facing position／normal；edge-shadow pixels；並保留原有 stocking、leg pose、reflex、swing、body matrix、contact 與 drape dynamic state。
   - Initial 保存兩腿 cloth／skin static topology、indices、rest／calm pose、restWale／riseWeave、stretch、collider 與 render baseline arrays，並保存 skirt／hem mesh static index buffers。
   - 增加 File System Access writable stream API；逐行 JSON.stringify／UTF-8 encoding／gzip／file write，顯示 raw／stored bytes。CompressionStream 初始化失敗、frame write 失敗會 abort 未完成檔案及清除 directory handle，不把部分資料當完整 capture。
-- tests/html_test/reference_repeatability.html（最終 comparator commit 7a5e1611cf390bb682c46328561e2ada380daa68，blob 6b30d0cdaffd3d5c078384650da64556822fef18）：
+- tests/html_test/reference_repeatability.html（V3 frame validation hardening commit 7a5e1611cf390bb682c46328561e2ada380daa68；static skirt／hem index validation commit c3297656f30d4fb7fc5558b43b940a443c054713，最終 blob b41ea99d473a0985e381e3514daec8b35c59bc88）：
   - 增加 V3 JSONL／gzip streaming read；以 TextDecoder 和逐行 reader 讀 header，再逐對讀取兩份 150-step frame。
   - 驗證 source/test-page SHA、browser／viewport、scenario／pick、clock／wind／input、initial patch／leg topology、每步 dynamic／derived arrays layout／type／length，並檢查 frame 數量及 EOF。
   - 逐欄比較 initial state 及每步 frame numeric／typed arrays。保留 V1／V2 single-JSON reader，並強制同 schema／format 配對，不允許 V1／V2／V3 混比。
