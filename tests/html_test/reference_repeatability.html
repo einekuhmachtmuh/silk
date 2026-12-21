@@ -54,7 +54,7 @@ const resultsNode = byId('results');
 
 const compatibilityKeys = [
 	'userAgent', 'platform', 'devicePixelRatio', 'viewport',
-	'sourceHtmlBlobSha', 'testPageBaseBlobSha',
+	'sourceHtmlBlobSha', 'testPageBaseBlobSha', 'captureLayout', 'derivedCheckpointIndices',
 	'fixedStepSeconds', 'displayStepSeconds', 'clockMode', 'stepCount', 'releaseAtStep',
 	'inputPath', 'inputTrajectory', 'projectOverrides', 'htmlFabricAfterOverride',
 	'wind', 'reducedMotionOverriddenDuringCapture', 'pick'
@@ -101,8 +101,8 @@ async function readCapture(file)
 function validateCapture(report, label)
 {
 	const errors = [];
-	if (!report || report.schema !== 'silk.html.fixed-step-reference' || report.schemaVersion !== 1)
-		errors.push(label + ': schema 或 schemaVersion 不符。');
+	if (!report || report.schema !== 'silk.html.fixed-step-reference' || ![ 1, 2 ].includes(report.schemaVersion))
+		errors.push(label + ': schema 或 schemaVersion 不符（支援 V1／V2）。');
 	const meta = report && report.meta;
 	if (!meta || !['ordinary', 'rise'].includes(meta.scenario))
 		errors.push(label + ': 缺少有效的 ordinary／rise scenario metadata。');
@@ -159,6 +159,17 @@ function validateCapture(report, label)
 		const expectedRise = meta && meta.scenario === 'rise';
 		if (!report.initial.patchTopology || report.initial.patchTopology.rise !== expectedRise)
 			errors.push(label + ': initial patch topology 與 ordinary／rise scenario 不符。');
+		const isCompactCapture = report.schemaVersion === 2;
+		const checkpointIndices = [ 0, 44, 45, 46, 74, 119, 149 ];
+		const checkpointSet = new Set(checkpointIndices);
+		if (isCompactCapture)
+		{
+			if (meta.captureLayout !== 'dynamic-solver-state-every-step;derived-render-state-at-checkpoints' ||
+				stableStringify(meta.derivedCheckpointIndices) !== stableStringify(checkpointIndices))
+				errors.push(label + ': V2 capture layout／derived checkpoint indices 不符。');
+			if (!report.initial.patchState || !Array.isArray(report.initial.patchTopology.nodes))
+				errors.push(label + ': V2 initial patch state／topology 不完整。');
+		}
 		for (let i = 0; i < report.frames.length; i++)
 		{
 			const frame = report.frames[i];
@@ -180,6 +191,75 @@ function validateCapture(report, label)
 			{
 				errors.push(label + ': frame ' + i + ' 的 active patch 類型不符 scenario。');
 				break;
+			}
+			if (isCompactCapture)
+			{
+				const expectedDynamicLayout = [
+					'dx', 'dy', 'dz', 'vx', 'vy', 'vz', 'previousX', 'previousZ'
+				];
+				const expectedDerivedLayout = [
+					'positionX', 'positionY', 'positionZ', 'normalX', 'normalY', 'normalZ', 'stretch'
+				];
+				const expectedNodeCount = report.initial.patchTopology.nodes.length;
+				const initialPatch = report.initial.patchState;
+				const expectedCopyValueCount = initialPatch.copyState.length;
+				const dynamic = frame.stocking;
+				const shouldHaveCheckpoint = checkpointSet.has(i);
+				if (!dynamic || stableStringify(dynamic.nodeStateLayout) !== stableStringify(expectedDynamicLayout) ||
+					!isEncodedArray(dynamic.nodeState) ||
+					dynamic.nodeState.length !== (dynamic.active ? expectedNodeCount * 8 : 0))
+				{
+					errors.push(label + ': frame ' + i + ' 的 compact stocking dynamic state layout／length 不符。');
+					break;
+				}
+				if (Object.prototype.hasOwnProperty.call(frame, 'skirtRenderPosition') ||
+					Object.prototype.hasOwnProperty.call(frame, 'skirtRenderNormal') ||
+					Object.prototype.hasOwnProperty.call(frame, 'hemFacingPosition') ||
+					Object.prototype.hasOwnProperty.call(frame, 'hemFacingNormal') ||
+					Object.prototype.hasOwnProperty.call(frame, 'edgeShadowPixels'))
+				{
+					errors.push(label + ': frame ' + i + ' 仍含重複的 per-step derived render arrays。');
+					break;
+				}
+				if (!shouldHaveCheckpoint)
+				{
+					if (frame.derivedCheckpoint !== null)
+					{
+						errors.push(label + ': frame ' + i + ' 不應包含 derived checkpoint。');
+						break;
+					}
+				}
+				else
+				{
+					const checkpoint = frame.derivedCheckpoint;
+					if (!checkpoint || !checkpoint.stocking ||
+						stableStringify(checkpoint.stocking.nodeOutputLayout) !== stableStringify(expectedDerivedLayout) ||
+						stableStringify(checkpoint.stocking.copyOutputLayout) !== stableStringify(expectedDerivedLayout) ||
+						!isEncodedArray(checkpoint.stocking.nodeOutputs) ||
+						!isEncodedArray(checkpoint.stocking.copyOutputs) ||
+						checkpoint.stocking.nodeOutputs.length !== (dynamic.active ? expectedNodeCount * 7 : 0) ||
+						checkpoint.stocking.copyOutputs.length !== (dynamic.active ? expectedCopyValueCount : 0))
+					{
+						errors.push(label + ': frame ' + i + ' 的 stocking derived checkpoint 不完整。');
+						break;
+					}
+					const geometryKeys = [
+						'skirtRenderPosition', 'skirtRenderNormal',
+						'hemFacingPosition', 'hemFacingNormal', 'edgeShadowPixels'
+					];
+					for (const key of geometryKeys)
+					{
+						if (!isEncodedArray(checkpoint[key]) ||
+							checkpoint[key].type !== report.initial[key].type ||
+							checkpoint[key].length !== report.initial[key].length)
+						{
+							errors.push(label + ': frame ' + i + ' 的 derived geometry ' + key + ' descriptor 不符。');
+							break;
+						}
+					}
+					if (errors.length)
+						break;
+				}
 			}
 		}
 	}
