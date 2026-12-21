@@ -2239,3 +2239,32 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 - 以 mock File System Access API 驗證：首次選取以 readwrite 開啟、同頁面後續 ensureDirectory() 重用 handle，並依序呼叫 getFileHandle、createWritable、write、close。這是 writer control-flow test，不是真實 Chrome filesystem integration test。
 - 本環境未執行 Windows Chrome --app、Intel HD 4400、真實資料夾 picker 或實際 JSON 寫入；未能確認目標機器的 file:// secure-context／policy 狀態及實際 driver runtime。必須在使用者的 Chrome 中第一次按 capture 時選取 tests/html_test，才能完成實機驗證。
 - 未重跑 Windows/UCRT64 build、native regression 或 D3D11 runtime；現存 tests/compile.log／tests/debug.log 維持原樣。此工作不改變 Stage 5 correctness freeze 仍未完成的狀態。
+
+
+## 59. 2026-12-21 HTML profiler：raw sample overflow 後仍完整統計
+
+### 來源資料與問題
+
+- 使用者指定的 `silk_M_perf_1797852364549.json`（blob `0c48c1d395d06b87021e2f9362565dbc062dbe5c`）記錄 30 秒、Chrome 159／Windows 10、929×973、DPR 1；257 callbacks／246 rendered frames，effective RAF 8.51 Hz，callback CPU mean 99.857 ms。Render call raw array 達 4,096 上限，另有 1,409 calls 未保存。
+- `silk_M_perf_1797852527077.json`（blob `02b83bba2608a399b4eb3947da0dff0e8d8c3dde`）同為 30 秒 capture；297 rendered frames，effective RAF 9.84 Hz，callback CPU mean 87.963 ms。Render call raw array overflow 2,595；GL API raw array overflow 1,417。
+- 兩份報表的 `gpuTimer.supported=false`，原因都是 `EXT_disjoint_timer_query_webgl2 unavailable`。兩份皆為 unscripted performance capture，不能當 fixed-step correctness oracle，亦無 GPU elapsed data 可作 GPU bottleneck attribution。
+- 原 profiler 的 `summary.renderBufferDirect`／`summary.glApiCpuMs`／slowest lists 從 capped raw arrays 計算；raw array 達上限後，後半段呼叫沒有納入分布與 slowest 排名。Per-frame GL CPU counters 仍涵蓋其 frame 呼叫，但 per-call summary 會被截斷。這是測試工具的統計完整性問題，不是 renderer／solver source 的性能根因。
+
+### 實作與設計
+
+- 修改 `tests/html_test/silk_M.html`，最終 source commit `835366fa774e329f1929cba575ed99e0756e87ab`，blob `dc413ec177d649912af4ed478eba0ca31b82c74b`。
+- 保留 bounded raw timeline：`renderCalls[]` 前 4,096 筆、`glApiCalls[]` 前 8,192 筆。每次 intercepted render call 的 duration 另存入 per-pass numeric accumulator；每次 draw／buffer API call 的 duration 另存入 per-method numeric accumulator。完成後 summary 由完整 accumulator 計算 count／mean／p50／p95／max／total，不再依賴 raw timeline 是否 overflow。
+- 以線上 bounded top-K 保留完整 capture 最慢 16 個 render calls 與 12 個 GL API calls；排序採未四捨五入 duration，輸出才格式化至既有 0.001 ms 精度。summary 增加 raw samples stored／dropped 欄位；metadata 說明 bounded timeline 與 full-capture summary 的差異。
+- Numeric duration arrays 的記憶體成本與 per-call top-K comparison 是刻意保留的測量開銷；仍不保存無上限的完整 call objects。此為 test-only profiler 變更。
+
+### 遞迴影響檢查
+
+- 修改範圍僅限 profiler 的 renderBufferDirect／WebGL API instrumentation、summary reduction、capture reset 與 metadata。未改變 source `silk.html`、測試頁的 `animate()`／fixed-step update order、`physics()`、`drape.step()`、`drape.flush()`、pointer handling、reference capture 的 synthetic clock／input trajectory、File System Access writer 或 capture state snapshot。
+- 未改 native C／HLSL／CSO／ABI、Makefile／build scripts、native test sources、`silk_M_chrome.bat`、人工 `tests/compile.log`／`tests/debug.log`，也未使用 `native-d3d11-foundation` source。Stage 5 correctness gate 不變。
+
+### 文件與驗證
+
+- `docs/IMPLEMENT_DETAIL.md` §10.3 已同步；commit `b5311359de73497a991721bb65afd5ad16fc66cb`，blob `26b6e90b093e09b331b3bad628ce64e15a90d518`。
+- GitHub read-back 的 profiler inline script 通過 V8 Function syntax parsing。Synthetic test 將 6,000 render durations 與 10,000 GL durations 餵入同一 accumulator／top-K helpers：完整 summaries 分別保留 count 6,000／10,000、mean 3,000.5／500.05、p95 5,700／950、max 6,000／1,000；raw timelines 仍限制 4,096／8,192 並正確回報 dropped 1,904／1,808；top-K 仍保留全程最大的 16／12 筆。這證明統計 helper／截斷界線，不等同 Chrome runtime 驗證。
+- 本輪未在目標 Chrome／GPU 重跑 profiler，故尚未確認實際 30 秒 capture 的 overflow 報表輸出；亦未重跑 Windows/UCRT64 build、native regression 或 D3D11 runtime。人工 logs 保持原樣，其既有 PASS 範圍不擴張至本輪 test-page 修改。
+- Stage 5 correctness freeze 仍未完成。下一步仍是 ordinary／rise reference capture 各重複至少兩次，檢查 150 個固定步長 state 的可重現性，之後建立 native decoder／per-field comparator 與 tolerances；在此之前不修改 authoritative solver。
