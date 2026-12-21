@@ -73,7 +73,7 @@ Source commit：`19c83a5b69ab73d559b88e6aee2fd9517855d8f9`。
 
 - [IMPLEMENT_DETAIL.md §10.3](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md)：30 秒 capture／64 query slots。Commit `c06a5c9bee7d40eb061973c76f76181300ade556`。
 - [WORK_LOG.md §56](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md)：指定 JSON 分析、修改與遞迴影響界線。Commit `40f52f1737f12f6a2b21ccce4d0a00f4381e9463`。
-- [WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md)：更新最新 JSON 數據與下一個 30 秒測試閘門。Commit `e8f3b757d80888b73cc2abd3d4ee9c09664dda5a`。
+- [WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md)：更新最新 JSON 數據與下一個 30 秒測試閘門。Commit `852e366928212d239f8b727f32cd3da187671c5d`。
 - 本文件依規定完全覆寫，不延續舊報告的結論。
 
 ## 6. 遞迴影響檢查
