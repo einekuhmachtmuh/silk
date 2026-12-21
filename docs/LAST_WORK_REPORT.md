@@ -77,7 +77,7 @@ Metadata：2026-12-21 08:38:25.612 UTC（台北時間 16:38:25.612）、Chrome 1
 新增：
 
 1. **GPU timer query：**若 WebGL2 支援 `EXT_disjoint_timer_query_webgl2`，分開量測 `yarnShadows()` 與主場景 `renderer.render()` 的 GPU elapsed time；非同步 poll query availability，丟棄 disjoint data，不使用 `gl.finish`、Flush、同步 readback 或等待。
-2. **Input latency：**記錄 pointer／wheel handler dispatch 至 microtask 的時間，以及事件至下一個 rendered RAF callback 返回的時間。這不等於 OS hardware latency 或實際 display scan-out。
+2. **Input latency：**記錄 `performance.now() - Event.timeStamp`（event timestamp age estimate）、handler dispatch 至 microtask 的時間，以及事件至下一個 rendered RAF callback 返回的時間。三者可分別觀察事件時間戳年齡、同步 handler 成本與 render callback 回應，但不等於完整 OS hardware-to-display latency。
 3. **Picking cost：**包裝 `THREE.Raycaster.intersectObjects()`，記錄 CPU duration、candidate object count、hit count，並關聯當下同步 input event type。原始 `hitCloth()` nearest-hit 分支另標記 skirt、hem-facing、waistband、torso、briefs、hosiery、mask/cutoff rejection 或 miss，hosiery 記 side；zoom-anchor 等其他 raycast 不帶 surface tag。標籤只描述 HTML 測試頁 nearest hit，不代表 native 有 skirt-grabbing 功能。數字涵蓋 `hitCloth`、zoom-anchor 等所有呼叫位置，不只代表 hosiery hit-test。
 4. **WebGL entrypoint CPU time：**累計 draw methods 與 bufferData／bufferSubData methods 自身的 CPU call duration；這不是完整 renderer CPU cost，也不能用相減方式宣稱得到純 JavaScript cost。
 
