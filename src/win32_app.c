@@ -661,9 +661,10 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 				 * Cancel only a Silk-owned gesture. WM_SIZE also occurs in the
 				 * system's non-client sizing loop, where idle capture is not ours.
 				 */
-				if (app->left_button_state != SILK_LEFT_BUTTON_STATE_NONE ||
-					app->camera_gesture != SILK_CAMERA_GESTURE_NONE ||
-					silk_win32_stocking_drag_is_held(app))
+				if (silk_pointer_state_has_active_owner(
+						&app->left_button_state,
+						&app->camera_gesture,
+						silk_win32_stocking_drag_is_held(app)))
 				{
 					silk_win32_cancel_pointer_interaction(window, app);
 				}
