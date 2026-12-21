@@ -7,9 +7,6 @@
 
 #include <windows.h>
 #include <d3d11_1.h>
-#ifdef SILK_DEBUG
-#include <d3d11sdklayers.h>
-#endif
 #include <dxgi1_2.h>
 
 #include "camera.h"
