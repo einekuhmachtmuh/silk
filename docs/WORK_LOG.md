@@ -2269,3 +2269,36 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 - GitHub read-back 的 profiler inline script 通過 V8 Function syntax parsing。Synthetic test 將 6,000 render durations 與 10,000 GL durations 餵入同一 accumulator／top-K helpers：完整 summaries 分別保留 count 6,000／10,000、mean 3,000.5／500.05、p95 5,700／950、max 6,000／1,000；raw timelines 仍限制 4,096／8,192 並正確回報 dropped 1,904／1,808；top-K 仍保留全程最大的 16／12 筆。這證明統計 helper／截斷界線，不等同 Chrome runtime 驗證。
 - 本輪未在目標 Chrome／GPU 重跑 profiler，故尚未確認實際 30 秒 capture 的 overflow 報表輸出；亦未重跑 Windows/UCRT64 build、native regression 或 D3D11 runtime。人工 logs 保持原樣，其既有 PASS 範圍不擴張至本輪 test-page 修改。
 - Stage 5 correctness freeze 仍未完成。下一步仍是 ordinary／rise reference capture 各重複至少兩次，檢查 150 個固定步長 state 的可重現性，之後建立 native decoder／per-field comparator 與 tolerances；在此之前不修改 authoritative solver。
+
+## 60. 2026-12-21 HTML profiler substage attribution 與 GPU query capture reset
+
+### 指定 JSON 的完整判讀
+
+- `tests/html_test/silk_M_perf_1797853407860.json`（blob `f0f723edeb65fee24acac240c88373e053700ff5`；[source](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797853407860.json)）為 Chrome 159／Windows 10、1920×911、DPR 1 的 30 秒 capture：328 callbacks、322 rendered frames、effective RAF 10.89 Hz；rendered callback CPU mean 80.445 ms；1,544 fixed steps（4.795／rendered frame）。主要 CPU stage mean：reflexPose 13.119 ms、physics 8.761 ms、skirtStep 23.570 ms、fixedStepTransaction 32.417 ms、skirtFlush 27.529 ms、rendererSubmit 2.577 ms。
+- 這份檔案回報 sceneRender GPU n=320、mean 28.728 ms、p50 31.011 ms、p95 32.535 ms；yarnShadow n=321、mean 3.101 ms、p50 4.897 ms、p95 6.389 ms；dropped／disjoint／errors／skipped=0，pendingAtEnd=3。樣本數接近本次 rendered frames，但舊 profiler 尚未 reset；若此前已有同頁錄製，無法排除樣本累積，所以只列作 provisional GPU evidence。
+- `tests/html_test/silk_M_perf_1797853462015.json`（blob `86a0e7a3584909153527810269c09b8afd70fb10`；[source](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797853462015.json)）為相同 browser／viewport／DPR 的另一個 30 秒 capture：311 rendered frames、effective RAF 10.32 Hz；rendered callback CPU mean 79.684 ms；1,487 fixed steps（4.781／rendered frame）。主要 CPU stage mean：reflexPose 11.313 ms、physics 10.283 ms、skirtStep 23.188 ms、fixedStepTransaction 33.560 ms、skirtFlush 27.507 ms、rendererSubmit 1.869 ms。
+- 第二份 GPU 統計回報 sceneRender 628、yarnShadow 630，約為本次 rendered frames 兩倍。檢查 test-page source 後發現舊版 `createGpuTimer().start()` 只重設 started flag 和 query pool，沒有清空 closure-scoped `samples` 陣列及 dropped／disjoint／errors／skipped counters；同頁面連續按 profiler 時第二份 JSON 因而累加前次 GPU query results。File System Access writer 讓同一頁面工作階段可連續錄製，故這是實際使用路徑上的測試工具缺陷。舊報表沒有記錄頁面重載／session ID，無法由 JSON 唯一判斷 capture 間是否重新載入；基於 sample count 與 source bug，第二份 GPU fields 採保守作廢，不當成獨立 capture。其 CPU summary 每次重新建立 report，仍然有效。
+- 兩份都是 unscripted 操作，不是重複輸入軌跡的 A/B，也不是 correctness oracle。CPU stages 顯示 skirt step 約 23.2–23.6 ms／rendered frame、flush 約 27.5 ms、reflex pose 約 11.3–13.1 ms；各 parent stage 含其子階段，不能跨 parent／child 重複相加。GPU 第一份 sceneRender p50 約 31 ms 是重要但 provisional 的主場景負載線索；沒有逐物件 GPU query，不能把它歸因到某一 shader。RendererSubmit 是 CPU-side WebGL submission。renderBufferDirect 的慢呼叫多次對應 yarn-shadow caster mesh（18,189 positions／104,928 indices），約 11–17 ms 的單次 CPU submission；不是 GPU elapsed time。Pointer raycast 僅由 pointerdown 引發，35／67 samples，並非每幀 polling。Buffer upload 約 2.1 MB／rendered frame；這些都只是觀察，不足以單獨決定 renderer／solver 優化。
+ 
+### Test-page profiler 變更
+
+- Source audit 對照 `silk.html` skirt drape 與 reflex 函式：`drape.step` 的 updateAir、node force/Verlet integration、三輪 in-place PBD constraints/pinch/collision、quiet-tail；`drape.flush` 的 sim-to-render mapping、separatePanels、normals/seam/bounds、hem-facing、edge-shadow；`tickReflex` 的 state update、setLegPose、joined normals。新增的 CPU timers 直接放在這些現有函式的 phase 邊界。
+- HTML source substage commit：[a3ef0ba37646a5c0ff0dc2be915a971259d03940](https://github.com/einekuhmachtmuh/silk/commit/a3ef0ba37646a5c0ff0dc2be915a971259d03940)。新增 `skirtAir`、`skirtIntegration`、`skirtConstraints`、`skirtQuietTail`；`skirtFlushMapping`、`skirtFlushSeparation`、`skirtFlushNormalsBounds`、`skirtFlushHemFacing`、`skirtFlushEdgeShadow`；`reflexStateUpdate`、`reflexPoseApply`、`reflexNormalRebuild`、`reflexBoundsRebuild`、`reflexJoinedNormals`。報表 metadata 標記 `profilerVersion=2026-12-21-substage-v1`，並說明每個 substage 巢狀於既有 parent scope，禁止把 parent 與 child 相加。
+- 後續修正 commit：[97e53aa0cf76fd342fdef2b70dc9ac831f8c4f53](https://github.com/einekuhmachtmuh/silk/commit/97e53aa0cf76fd342fdef2b70dc9ac831f8c4f53)。每次 `gpuTimer.start()` 都清空兩個 samples arrays，重設 dropped／disjoint／errors／skipped counters 與 active state，再建／重用 query pool。這使同一頁面中的每個 JSON GPU summary 都只含本輪 capture 的 samples。最終 test page blob 為 `cccb52f8ef40c29e6a3a328328cff61eb3bd449e`。
+- GPU reset 驗證：抽出修改後同一 `createGpuTimer()` 函式，以 mock WebGL query context 執行兩個連續 capture。第一輪產生 4 ms scene sample 並注入一個 disjoint/dropped；第二輪只產生 7 ms scene sample。結果第一輪為 n=1、mean=4、dropped=1、disjoint=1；第二輪為 n=1、mean=7、dropped=0、disjoint=0。證明 sample arrays 與 counters per-capture reset；不等於真實 Chrome／GPU integration。
+- main HTML script 與 profiler script 均通過 V8 Function syntax parsing。沒有在這個環境執行 Chrome --app／實際 GPU capture。
+
+### 遞迴影響檢查
+
+- 新增計時只在 `window.__silkProfiler.current` 存在時取 `performance.now()` 並累加 stage；未 recording 時不進入計時。沒有調整 node force 公式、integration、constraint order、碰撞次序、quiet-tail blend、render mapping、separatePanels、normal／bounds 更新或 tickReflex 的 state transition。
+- GPU query reset 只清理 test-only report accumulator／diagnostic counters；不改 WebGL context state、query availability polling、nonblocking policy、render commands 或 shader。
+- 未修改 authoritative `silk.html`、reference-capture harness／trajectory／snapshot、native C／HLSL／CSO／ABI、build scripts、pointer input、File System Access writer、`silk_M_chrome.bat`、人工 `tests/compile.log`／`tests/debug.log`；未使用 `native-d3d11-foundation` source。
+- `docs/IMPLEMENT_DETAIL.md` §10.3 更新 commit：[67f2e0e34e7f0835d2892b1d192680066ba85533](https://github.com/einekuhmachtmuh/silk/commit/67f2e0e34e7f0835d2892b1d192680066ba85533)；補充 stage phase 定義、巢狀規則、GPU query per-capture reset 和舊報表 caveat。
+
+### 驗證界線與下一 gate
+
+- 本輪已完成 source read-back／V8 syntax checks／mock GPU-query lifecycle test；GitHub file update 後仍需再 fetch 確認最終 blob 與文件互相一致。
+- **沒有**目標 Windows Chrome／GPU 的 profiler rerun，**沒有**MSYS2 UCRT64 Debug／Release build、native tests、D3D11 runtime 或真實 filesystem-picker test。既有人工 build/debug logs 不涵蓋本輪 HTML test-page 變更，不可挪作本輪 PASS。
+- Stage 5 correctness freeze 仍未完成：ordinary 與 rise reference capture 各至少重複兩次，檢查 150 steps 的 deterministic state repeatability，建立 per-field tolerance 並接入 native comparator。未完成前不改 authoritative solver。新 CPU substages 只提供下一次 profile attribution，不等於已批准優化。
+- 下一步先以修正版 test page 在固定 browser／viewport／DPR／camera／lighting 條件下連續錄製兩份 30 秒 profiler；確認各 JSON 的 GPU query count 不再跨 capture 累積，再用 substage 統計比較 integration、constraints、flush mapping／derived rebuild 與 reflex geometry work。若之後進入優化，仍需 Stage 5 baseline、before/after capture、完整 source dependency review 及視覺 acceptance。
+
