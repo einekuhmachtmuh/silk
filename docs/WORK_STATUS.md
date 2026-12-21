@@ -96,3 +96,32 @@
 3. 不修改或覆寫人工 `tests/compile.log`／`tests/debug.log` 以製造本輪測試結果。這次讀取的是 repository 現存 blob；本輪沒有在此環境重跑 Windows/UCRT64 build 或 D3D11 runtime。
 4. 白色 diagnostic background 依 WORK_PROMPT 保留，除非使用者明確要求移除。
 5. 本輪沒有修改 C／HLSL／CSO／Makefile／build script，也沒有複製 `native-d3d11-foundation` 程式碼。
+
+## 本輪進度（2026-12-21）：最新性能 JSON 與 HTML fixed-step capture
+
+### 最新性能 JSON
+
+- 檢查 tests/html_test/silk_M_perf_1797848605577.json，blob 10d5c2e2c5ba94fe43b79aa4df3580a526843edc。30 秒 capture 僅 31 rendered callbacks，effective RAF 0.97 Hz；callback CPU mean 229.574 ms／max 709.6 ms。
+- rendererSubmit CPU mean 133.49 ms／p95 334.3／max 518.9；skirtStep mean 28.126 ms、skirtFlush 29.429 ms、physics 20.165 ms。renderBufferDirect 688 samples mean 5.602 ms／max 448.7 ms；drawElements max 152.8 ms，bufferSubData max 164 ms。Renderer／GL timings are nested CPU submission scopes and are not GPU elapsed time。
+- Raycaster 36 次、mean 20.047 ms／max 46.9 ms，尚不足以把 BVH 列為優先瓶頸。GPU timer 僅完成 1 筆 sceneRender sample（697.641 ms），結束時 60 pending；不能據此推論 GPU 穩態或指定 shader／mesh／driver 為根因。
+- 此 JSON 是 30 秒、非固定互動軌跡的 performance capture，不包含逐 substep solver state；不得作為 Stage 5 correctness oracle。故本輪不改 renderer、HLSL 或 authoritative solver。
+
+### HTML reference capture 工具
+
+- Test-page commit c90009d5de47df806372e0c1f40e13b1ac246e26；tests/html_test/silk_M.html blob 6185ed509911490ab73db6a3c58a184f4e6012cb。新增 ordinary leg patch 與 rise stitch patch 兩種 capture；透過既有 hitCloth()／beginGrab()／targetFromVector()／release() 建立場景和輸入，不重寫 solver。
+- 每個 synthetic display frame 固定 1/90 s 且驗證恰好一個 fixed substep；總共 150 frames：前 45 個 frame 執行 world-space drag，step index 45 release，之後 104 個 frame settle。風固定為 enabled／strength 1，capture 暫時覆寫 reduced-motion simulation 差異，並將偏好與來源版本寫入 metadata。
+- 保存 initial patch topology／neighbors／copies、legs rest／pose／colliders、dress-hull fields、drape constraints／mapping，以及每步 stocking node／velocity／position／normal／stretch／copies、leg pose／collider centers、contact field、drape position／previous／air state、skirt／hem render state、edge-shadow pixels、reflex／swing／body matrix。Typed arrays 使用 little-endian base64，優先 gzip JSON。
+- docs/IMPLEMENT_DETAIL.md §10.3 已同步上述 input、clock、state coverage、輸出格式及限制；commit b289115b838281475b874669d04ab63cccd82f98，blob a50669e0a50f338ef33691314d21279742f52cd6。
+- Harness output 故意標示 comparisonReady=false、tolerances=null。它不 dispatch DOM PointerEvent，也不取代 Win32 input replay；尚需 ordinary／rise 各重複擷取、檢查 bitwise／numeric repeatability、制定逐欄 tolerances，並接入 native regression，Stage 5 才能完成。
+
+### 影響與驗證界線
+
+- 只有 tests/html_test/silk_M.html 與 docs/IMPLEMENT_DETAIL.md、狀態文件變更；authoritative silk.html 保持 blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec。沒有修改 native C／HLSL／CSO／ABI、build scripts、manual tests/compile.log／tests/debug.log，也沒有使用 native-d3d11-foundation source。
+- GitHub read-back 後，test page 的 7 個 script blocks 均通過 V8 syntax parsing；source structure 確認只存在一個 after-frame hook。此為 syntax／structure check，不等於 Chrome／WebGL runtime test。
+- 本環境沒有執行 Chrome／WebGL capture、Windows/UCRT64 build 或 D3D11 runtime；尚未產生 ordinary／rise reference JSON。既有 Debug／Release PASS 記錄只適用於先前已測試的 native source revision，不覆蓋本輪 test-page change。
+
+### 下一個工作閘門
+
+1. 在目標 Chrome／GPU 環境分別執行 ordinary 與 rise capture；各至少重複兩次，下載輸出的 JSON／JSON.GZ，核對 metadata、150 frames、固定 dt／substep count 和重複性。
+2. 取得資料後建立 native decoder／comparator，對照每步 stocking、contact、drape／skirt 與 derived states，再以數據決定逐欄 tolerances；完成 Stage 5 freeze 前不改 authoritative solver。
+3. 另外的性能根因仍需同條件下可完成的 GPU samples 與 mesh／draw identity 證據；目前 30 秒 JSON 不足以支持 renderer／shader 優化決策。
