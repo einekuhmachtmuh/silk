@@ -3,7 +3,8 @@
 更新日期：2026-12-21
 工作分支：native-d3d11-dev
 本輪 source/test integration：Win32 test runner／renderer D3D11 InfoQueue audit（source-integrated；target execution pending）
-本輪主要 source commit：cb751a23e3b21451248c71c9567b9c8f5f10f753
+本輪最新 source/test integration commit：304a60f93582de499f11200366b9de347402b8ae
+本輪 renderer InfoQueue audit source commit：cb751a23e3b21451248c71c9567b9c8f5f10f753
 本輪 Makefile test integration commit：4b84c89cd7fd6b312a16d5c9a00bb7a400e84e62
 本輪文件紀錄：IMPLEMENT_DETAIL §10.2、IMPLEMENT_PLAN Stage 3A／3B／5、WORK_LOG §47、LAST_WORK_REPORT
 目前人工 build log blob：7c48c1d8afc9352021eeba152e2c444fc8a552cb
