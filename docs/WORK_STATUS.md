@@ -1,17 +1,48 @@
 # Native D3D11 專案工作狀態
 
-更新日期：2026-12-21
+更新日期：2026-12-22
 工作分支：native-d3d11-dev
-本輪工作：依 ordinary／rise compare files 修正 V2 initial.drape wind-state nondeterminism；更新 capture harness、repeatability validation 與工作文件
+本輪工作：依新 ordinary／rise diff 確認 V2 repeatability；將 HTML reference 擴充為 V3 per-step derived render JSONL streaming capture，更新 streaming comparator 及工作文件
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪程式碼：tests/html_test/silk_M.html 增加 test-only prepareReferenceWind()，在 initial snapshot 前以第一個 1/90 s fixed-step wind input 正規化 wind-derived fields，並加入 initial-state assertions；tests/html_test/reference_repeatability.html 將 windInitialization／initialWindTimeSeconds 加入 V2 compatibility contract，拒絕修正前 V2 capture。更新 IMPLEMENT_DETAIL §10.3、WORK_LOG §66、本文件與 LAST_WORK_REPORT。未修改 authoritative silk.html、native C／HLSL／CSO／ABI、build scripts 或人工 logs。
+本輪程式碼：tests/html_test/silk_M.html 改為 schemaVersion=3，每步保存兩腿 hosiery cloth／skin render arrays、patch derived outputs、skirt／hem／edge-shadow outputs，透過 JSONL／gzip 串流逐步寫檔；tests/html_test/reference_repeatability.html 新增 V3 JSONL streaming validator／comparator，保留 V1／V2 reader。更新 IMPLEMENT_DETAIL §10.3、WORK_LOG §67、本文件與 LAST_WORK_REPORT。未修改 authoritative silk.html、native C／HLSL／CSO／ABI、build scripts 或人工 logs。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
+## 最新追加狀態（2026-12-22：V3 per-step derived-render JSONL reference capture）
+
+### 使用者提供的 ordinary／rise 比較結果
+
+- [ordinary_diff.txt](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/ordinary_diff.txt)：5,879 numeric fields、11,657,016 numeric values 全部數值相同；typed-array bitwise-equal 為 11,599,955 elements；0 個 differing fields、0 個 structural／non-numeric differences。
+- [rise_diff.txt](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/rise_diff.txt)：5,878 numeric fields、14,951,040 numeric values 全部數值相同；typed-array bitwise-equal 為 14,842,266 elements；0 個 differing fields、0 個 structural／non-numeric differences。
+- 數值 exact equality 與 typed-array byte equality 是兩個不同統計；不能把後者未達 100% 解讀成數值欄位有差異。這兩份結果支持各 scenario 內 initial state + 150 frames 的 repeatability，不代表 ordinary／rise 彼此相等，也不是 native equivalence、per-field tolerance acceptance 或 Stage 5 freeze。
+
+### V2 缺口與 V3 實作
+
+- 重新核對 IMPLEMENT_PLAN §8.1、IMPLEMENT_DETAIL §10.3、SILK_REF §14.8 與 authoritative silk.html geometry／drape flush：V2 每步已有完整 solver／contact／drape dynamic state，但 hosiery patch／skirt／hem／edge-shadow derived outputs 僅在九個 checkpoints 保存，未滿足 every-step render vertex oracle 的資料覆蓋要求。
+- tests/html_test/silk_M.html 改為 schemaVersion=3 JSON Lines：一行 header 加 150 行 frames。每步除了原有 V2 dynamic state，還保存兩腿 hosiery cloth position／normal／stretch、skin position／normal、patch node／canonical-copy derived outputs、skirt render position／normal、hem-facing position／normal、edge-shadow pixels；initial 保存兩腿 cloth／skin static topology、indices、rest／pose／collider 與 render baseline arrays。metadata 明確記錄 captureFormat、captureLayout、derivedFrameCount=150 及 indices 0–149。
+- V3 透過 File System Access API 開啟使用者選定的 tests/html_test 目錄；支援 CompressionStream 時逐行寫 .jsonl.gz，否則寫 .jsonl。每一步的 JSON serialization／encoding／I/O 都在該次 animate() callback 返回後、下一 fixed step 開始前執行；不在 physics()、drape.step()、drape.flush() 或 render pass 內，不改 fixed dt、wind clock、input trajectory 或 solver ordering。只保留單一 header／frame 的序列化暫存，不建立整份 150-frame report。寫入錯誤會 abort 不完整檔案並將 capture 標示失敗。
+- tests/html_test/reference_repeatability.html 新增 JSONL／gzip streaming reader 與 V3 frame validator，先檢查 header／initial state，再逐對比較 150 frames、檢查 EOF；保留 V1／V2 single-JSON reader，格式必須同版本配對。Comparator 不載入整份 V3 capture；不選 tolerances、不比較 native、不接入 native regression。
+
+### Commits 與遞迴影響檢查
+
+- V3 capture 初始提交：b988a86ca47bdc6e90afa45cd711274ef737f4c7；writer setup hardening：44beaabd9d2117c743da3f6ccc0f54c0bf7e2205（最終 silk_M.html blob 805c1c8c1bf1d83775506600f41ae2284372f0c6）。
+- V3 comparator 最終提交：7a5e1611cf390bb682c46328561e2ada380daa68（blob 6b30d0cdaffd3d5c078384650da64556822fef18）。
+- IMPLEMENT_DETAIL §10.3 已更新 V3 payload、stream writer、streaming comparator 及 I/O boundary；本文件與 LAST_WORK_REPORT 同步。IMPLEMENT_PLAN.md 與 SILK_REF.md 不修改：acceptance wording／authoritative HTML semantic 沒變，只是依既有每步 render state 要求增加 test-only serialization。
+- 遞迴檢查範圍：V3 新增資料均讀取既有 geometry／solver arrays；fixed-step animate()、physics、collision、contact、drape step／flush、normal／seam／hem／edge update order、camera／picking、正常 RAF 與 visual renderer 均未修改。未修改 authoritative silk.html、native C／HLSL／CSO／ABI、build／package scripts、native tests 及人工 tests/compile.log／tests/debug.log；未使用 native-d3d11-foundation source。
+
+### 驗證與尚未完成
+
+- V8 syntax parse：修改後 silk_M.html 的 file-output IIFE 與 reference-capture IIFE 通過；reference_repeatability.html comparator script 通過。
+- Synthetic validation：V3 header 正向 fixture 0 errors，derivedFrameCount=149 負向 fixture 被拒；V3 frame valid fixture 0 errors，錯誤 nodeState length 被拒；V1／V2 舊格式 compatibility fixtures 均為 0 errors；JSONL reader 用分段 mock stream 驗證跨 chunk newline 與兩行 JSON parsing。
+- 以上均為 source／synthetic checks。執行環境沒有 DOM／File System Access／ReadableStream browser runtime，沒有在目標 Chrome 執行 V3 capture、實際 gzip／filesystem write 或 streaming comparator；也沒有執行 Windows/UCRT64 build、native regression、D3D11 runtime 或 GPU profiling。人工 logs 維持原樣，其既有 PASS 不覆蓋本輪 HTML 變更。
+- Stage 5 尚未 freeze。下一步須在目標 Chrome 固定 browser／GPU／viewport／DPR／camera／lighting，ordinary／rise 各至少重複兩份新的 V3 150-step capture，使用 V3 comparator 核對 repeatability；之後才可建立 per-field tolerances、native decoder／comparator 並接入 regression。V3 capture candidate 的存在及 synthetic tests 不構成 Stage 5 PASS；在此 gate 前不修改 authoritative solver 或 HLSL。
 
 
 
-## 最新追加狀態（2026-12-21：ordinary／rise initial wind-state normalization）
+
+
+
+## 前一輪狀態（2026-12-21：ordinary／rise initial wind-state normalization）
 
 ### compare 結果與判斷
 
