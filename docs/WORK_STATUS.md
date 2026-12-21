@@ -116,7 +116,7 @@
 
 ### 影響與驗證界線
 
-- 只有 tests/html_test/silk_M.html 與 docs/IMPLEMENT_DETAIL.md、狀態文件變更；authoritative silk.html 保持 blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec。沒有修改 native C／HLSL／CSO／ABI、build scripts、manual tests/compile.log／tests/debug.log，也沒有使用 native-d3d11-foundation source。
+- 本輪變更檔案包括 tests/html_test/silk_M.html、docs/IMPLEMENT_DETAIL.md、docs/WORK_STATUS.md、docs/WORK_LOG.md 與 docs/LAST_WORK_REPORT.md；authoritative silk.html 保持 blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec。沒有修改 native C／HLSL／CSO／ABI、build scripts、manual tests/compile.log／tests/debug.log，也沒有使用 native-d3d11-foundation source。
 - GitHub read-back 後，最終 test-page blob c5841798da668b2269615aa1742bec2ab5395bf3 的 7 個 script blocks 均通過 V8 syntax parsing；source structure 確認只存在一個 after-frame hook，並確認 exposure／calmRest／anchorRest／contactNode／planeNormal 等欄位存在。此為 syntax／structure check，不等於 Chrome／WebGL runtime test。
 - 本環境沒有執行 Chrome／WebGL capture、Windows/UCRT64 build 或 D3D11 runtime；尚未產生 ordinary／rise reference JSON。既有 Debug／Release PASS 記錄只適用於先前已測試的 native source revision，不覆蓋本輪 test-page change。
 
