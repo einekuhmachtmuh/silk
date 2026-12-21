@@ -5,7 +5,7 @@ Branch：native-d3d11-dev
 
 ## 1. 工作目標與依據
 
-依序閱讀 `docs/WORK_PROMPT.txt`、本報告、`docs/WORK_STATUS.md`、`tests/debug.log`、`tests/compile.log`，再核對 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md)、`docs/SILK_REF.md)、authoritative `silk.html) 與 `tests/html_test/silk_M.html)。工作範圍依目前 Stage 5 correctness gate 判斷；未使用 `native-d3d11-foundation` source。
+依序閱讀 `docs/WORK_PROMPT.txt`、本報告、`docs/WORK_STATUS.md`、`tests/debug.log`、`tests/compile.log`，再核對 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、authoritative `silk.html` 與 `tests/html_test/silk_M.html`。工作範圍依目前 Stage 5 correctness gate 判斷；未使用 `native-d3d11-foundation` source。
 
 ## 2. 工作狀態與最新測試資料
 
@@ -27,7 +27,7 @@ Source blob：`dc413ec177d649912af4ed478eba0ca31b82c74b`
 ## 4. 遞迴影響檢查
 
 - 修改只涉及 test-only profiler wrappers、summary aggregation、top-K retention、capture reset 與 metadata。
-- 未修改 authoritative `silk.html`，亦未修改 test page 的 `animate()) 更新次序、`physics()`、`drape.step()`、`drape.flush()`、pointer handling、reference capture 的 synthetic clock／input trajectory、capture state snapshot 或 File System Access writer。
+- 未修改 authoritative `silk.html`，亦未修改 test page 的 `animate()` 更新次序、`physics()`、`drape.step()`、`drape.flush()`、pointer handling、reference capture 的 synthetic clock／input trajectory、capture state snapshot 或 File System Access writer。
 - 未修改 native C／HLSL／CSO／ABI、Makefile／build scripts、native tests、`silk_M_chrome.bat`，或人工 `tests/compile.log`／`tests/debug.log`。本輪不做 solver、renderer、shader 或 BVH optimization；Stage 5 gate 不變。
 
 ## 5. 驗證與限制
@@ -41,6 +41,6 @@ Source blob：`dc413ec177d649912af4ed478eba0ca31b82c74b`
 ## 6. 同步文件
 
 - `docs/IMPLEMENT_DETAIL.md` §10.3：commit `b5311359de73497a991721bb65afd5ad16fc66cb`；blob `26b6e90b093e09b331b3bad628ce64e15a90d518`。
-- `docs/WORK_STATUS.md)：commit `9f7f94a1940e9fc5bc87bee6a3619473af1371bf`；blob `6b5d64b93e4b4fb23402b0fe104ab368106fb4f5`。
-- `docs/WORK_LOG.md) §59：commit `2fbf8fb73a2ad788396d3a560c474472d9df3efc`；blob `ea95452b4d44cdb519e063b3cbce635162a8bdcd`。
+- `docs/WORK_STATUS.md`：commit `9f7f94a1940e9fc5bc87bee6a3619473af1371bf`；blob `6b5d64b93e4b4fb23402b0fe104ab368106fb4f5`。
+- `docs/WORK_LOG.md` §59：commit `2fbf8fb73a2ad788396d3a560c474472d9df3efc`；blob `ea95452b4d44cdb519e063b3cbce635162a8bdcd`。
 - 本文件依 `WORK_PROMPT.txt` 完整覆寫。
