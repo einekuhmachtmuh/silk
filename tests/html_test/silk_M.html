@@ -43825,8 +43825,18 @@ const windEpoch = performance.now();
 function animate(ms)
 {
 	requestAnimationFrame(animate);
+	const profile = window.__silkProfiler;
+	const profileFrame = profile?.current || null;
+	if (profileFrame)
+	{
+		profileFrame.rendered = false;
+		profileFrame.skipped = null;
+		profileFrame.fixedSteps = 0;
+	}
 	if (document.hidden)
 	{
+		if (profileFrame)
+			profileFrame.skipped = 'hidden';
 		lastClock = 0;
 		return;
 	}
@@ -43834,8 +43844,15 @@ function animate(ms)
 	// The idle hem needs fewer frames than a held or rebounding membrane.
 	if (lastClock && !grab && !drape.active && !orbit && Math.abs(goalPitch - pitch) < .001 &&
 		Math.abs(goalAngle - angle) < .001 && ms - lastClock < 32)
+	{
+		if (profileFrame)
+			profileFrame.skipped = 'idle';
 		return;
+	}
+	if (profileFrame)
+		profileFrame.displayDtMs = dt * 1000;
 	lastClock = ms;
+	let profileStart = profileFrame ? performance.now() : 0;
 	elapsed += dt;
 	const smooth = reduced ? 1 : 1 - Math.exp(-dt * (orbit ? 28 : 12));
 	angle += (goalAngle - angle) * smooth;
@@ -43850,23 +43867,54 @@ function animate(ms)
 		keyDelta.y += vertical * dt * .5;
 		targetFromVector(keyDelta);
 	}
+	if (profileFrame)
+		profile.addStage(profileFrame, 'cameraUpdate', profileStart);
+	profileStart = profileFrame ? performance.now() : 0;
 	tickReflex(dt);
+	if (profileFrame)
+		profile.addStage(profileFrame, 'reflexPose', profileStart);
 	accumulator += dt;
 	const step = 1 / 90;
 	// Sample the wind on the display clock so low frame rates do not stretch its period.
 	const windTime = (ms - windEpoch) * .001;
+	let fixedSteps = 0;
+	const fixedStart = profileFrame ? performance.now() : 0;
 	while (accumulator >= step)
 	{
+		profileStart = profileFrame ? performance.now() : 0;
 		dressHull.clear();
+		if (profileFrame)
+			profile.addStage(profileFrame, 'contactClear', profileStart);
+		profileStart = profileFrame ? performance.now() : 0;
 		physics(step);
+		if (profileFrame)
+			profile.addStage(profileFrame, 'physics', profileStart);
+		profileStart = profileFrame ? performance.now() : 0;
 		drape.step(step, grab, Math.max(0, windTime - accumulator + step), stillAir.checked ? 0 : (reduced ? .32 : 1));
+		if (profileFrame)
+			profile.addStage(profileFrame, 'skirtStep', profileStart);
 		accumulator -= step;
+		fixedSteps++;
 	}
+	if (profileFrame)
+	{
+		profileFrame.fixedSteps = fixedSteps;
+		profileFrame.accumulatorMs = accumulator * 1000;
+		if (fixedSteps)
+			profile.addStage(profileFrame, 'fixedStepTransaction', fixedStart);
+	}
+	profileStart = profileFrame ? performance.now() : 0;
 	drape.flush();
+	if (profileFrame)
+		profile.addStage(profileFrame, 'skirtFlush', profileStart);
+	profileStart = profileFrame ? performance.now() : 0;
 	body.rotation.z =
 		clamp(-swing.x * .54 + reflex.balance * .018, -.045, .045) + (reduced ? 0 : Math.sin(elapsed * .77) * .0022);
 	body.position.x = Math.sin(body.rotation.z) * .22;
 	body.updateMatrixWorld(true);
+	if (profileFrame)
+		profile.addStage(profileFrame, 'bodyTransform', profileStart);
+	profileStart = profileFrame ? performance.now() : 0;
 	if (grab)
 	{
 		updateContactSkin(grab);
@@ -43879,11 +43927,25 @@ function animate(ms)
 		}
 		joinKnitNormals(joinedStitches);
 	}
+	if (profileFrame)
+		profile.addStage(profileFrame, 'stockingDerivedData', profileStart);
+	profileStart = profileFrame ? performance.now() : 0;
 	poseHand(dt);
 	showTension(tension);
 	silkLightPhase.value = reduced ? 0 : (ms * .00068) % TAU;
+	if (profileFrame)
+		profile.addStage(profileFrame, 'uiAndUniforms', profileStart);
+	profileStart = profileFrame ? performance.now() : 0;
 	yarnShadows();
+	if (profileFrame)
+		profile.addStage(profileFrame, 'yarnShadowUpdate', profileStart);
+	profileStart = profileFrame ? performance.now() : 0;
 	renderer.render(scene, camera);
+	if (profileFrame)
+	{
+		profile.addStage(profileFrame, 'rendererSubmit', profileStart);
+		profileFrame.rendered = true;
+	}
 }
 requestAnimationFrame(animate);</script>
 		<script>
@@ -43933,172 +43995,254 @@ requestAnimationFrame(animate);</script>
 			data-cf-beacon='{"version":"2024.11.0","token":"909c9fb02de64ed69908efe1a4cdee48","r":1,"spa":2}'
 			crossorigin="anonymous"
 		></script> </body>
-	<!-- Silk 效能與 WebGL 監測探針 -->
+	<!-- Silk 效能與 WebGL 監測探針：實際 fixed-step 與分段 CPU timing -->
 <script>
 (function installSilkProfiler() {
-  const DURATION_MS = 5000; // 預設錄製 5 秒
-
-  // 在畫面上建立一個不干擾操作的懸浮控制按鈕
-  const btn = document.createElement('button');
-  btn.textContent = '📊 錄製 5 秒效能報表 (JSON)';
-  Object.assign(btn.style, {
-    position: 'fixed',
-    top: '12px',
-    right: '12px',
-    zIndex: '999999',
-    padding: '8px 14px',
-    backgroundColor: 'rgba(20, 20, 25, 0.88)',
-    color: '#00ffcc',
-    border: '1px solid #00ffcc',
-    borderRadius: '6px',
-    fontFamily: 'sans-serif',
-    fontSize: '13px',
-    fontWeight: 'bold',
-    cursor: 'pointer',
-    boxShadow: '0 4px 12px rgba(0,0,0,0.4)'
+  const DURATION_MS = 15000;
+  const STAGE_NAMES = [
+    'cameraUpdate', 'reflexPose', 'contactClear', 'physics',
+    'skirtStep', 'fixedStepTransaction', 'skirtFlush', 'bodyTransform',
+    'stockingDerivedData', 'uiAndUniforms', 'yarnShadowUpdate', 'rendererSubmit'
+  ];
+  const button = document.createElement('button');
+  button.textContent = '📊 錄製 15 秒效能報表 (JSON)';
+  button.title = '開始後可操作鏡頭或拖拉絲襪；報表記錄實際 fixed steps 與各 CPU stage。';
+  Object.assign(button.style, {
+    position: 'fixed', top: '12px', right: '12px', zIndex: '999999',
+    padding: '8px 14px', backgroundColor: 'rgba(20, 20, 25, 0.88)',
+    color: '#00ffcc', border: '1px solid #00ffcc', borderRadius: '6px',
+    fontFamily: 'sans-serif', fontSize: '13px', fontWeight: 'bold',
+    cursor: 'pointer', boxShadow: '0 4px 12px rgba(0,0,0,0.4)'
   });
-  document.body.appendChild(btn);
+  document.body.appendChild(button);
 
-  // 1. 攔截原生 WebGL drawElements / drawArrays 統計真實 Draw Calls 與面數
-  let webglDrawCalls = 0;
-  let webglTriangles = 0;
-  let webglBufferUploads = 0;
+  let recording = false, startTime = null, previousFrameTime = null;
+  let frameIndex = 0, report = null, counters = null;
 
-  const hookWebGL = (proto) => {
-    if (!proto || proto.__silkHooked) return;
-    proto.__silkHooked = true;
-
-    const origDrawElements = proto.drawElements;
-    proto.drawElements = function(mode, count, type, offset) {
-      webglDrawCalls++;
-      if (mode === this.TRIANGLES) webglTriangles += count / 3;
-      return origDrawElements.apply(this, arguments);
+  function byteLength(value) {
+    return typeof value === 'number' || value == null ? 0 : (Number(value.byteLength) || 0);
+  }
+  function uploadByteLength(args, subData) {
+    const data = args[subData ? 2 : 1];
+    if (subData && args.length >= 5 && data && Number.isFinite(args[4]))
+      return Math.max(0, args[4]) * (data.BYTES_PER_ELEMENT || 1);
+    return byteLength(data);
+  }
+  function triangleCount(gl, mode, count) {
+    if (mode === gl.TRIANGLES)
+      return Math.floor(count / 3);
+    if (mode === gl.TRIANGLE_STRIP || mode === gl.TRIANGLE_FAN)
+      return Math.max(0, count - 2);
+    return 0;
+  }
+  function wrapMethod(proto, name, onCall) {
+    if (!proto || typeof proto[name] !== 'function' || proto[name].__silkProfilerWrapped)
+      return;
+    const original = proto[name];
+    const wrapped = function() {
+      if (recording && counters)
+        onCall(this, arguments);
+      return original.apply(this, arguments);
     };
+    wrapped.__silkProfilerWrapped = true;
+    proto[name] = wrapped;
+  }
+  function hookWebGL(proto) {
+    if (!proto || proto.__silkProfilerHooked)
+      return;
+    proto.__silkProfilerHooked = true;
+    for (const name of ['drawElements', 'drawArrays', 'drawRangeElements']) {
+      wrapMethod(proto, name, (gl, args) => {
+        counters.drawCalls++;
+        const count = name === 'drawRangeElements' ? args[3] : args[name === 'drawArrays' ? 2 : 1];
+        counters.trianglePrimitivesEstimate += triangleCount(gl, args[0], count);
+      });
+    }
+    for (const name of ['drawElementsInstanced', 'drawArraysInstanced']) {
+      wrapMethod(proto, name, (gl, args) => {
+        counters.drawCalls++;
+        const count = args[name === 'drawArraysInstanced' ? 2 : 1];
+        counters.trianglePrimitivesEstimate += triangleCount(gl, args[0], count) *
+          Math.max(0, args[name === 'drawArraysInstanced' ? 3 : 4]);
+      });
+    }
+    wrapMethod(proto, 'bufferSubData', (_gl, args) => {
+      counters.bufferUploadCalls++;
+      counters.bufferUploadBytes += uploadByteLength(args, true);
+    });
+    wrapMethod(proto, 'bufferData', (_gl, args) => {
+      const data = args[1];
+      if (typeof data === 'number' || data == null)
+        counters.bufferAllocationBytes += Math.max(0, Number(data) || 0);
+      else {
+        counters.bufferUploadCalls++;
+        counters.bufferUploadBytes += uploadByteLength(args, false);
+      }
+    });
+  }
+  hookWebGL(window.WebGLRenderingContext?.prototype);
+  hookWebGL(window.WebGL2RenderingContext?.prototype);
 
-    const origDrawArrays = proto.drawArrays;
-    proto.drawArrays = function(mode, first, count) {
-      webglDrawCalls++;
-      if (mode === this.TRIANGLES) webglTriangles += count / 3;
-      return origDrawArrays.apply(this, arguments);
+  function summarize(values) {
+    if (!values.length)
+      return null;
+    const sorted = values.slice().sort((a, b) => a - b);
+    const sum = values.reduce((total, value) => total + value, 0);
+    const percentile = p => sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * p) - 1))];
+    return {
+      count: values.length,
+      mean: +(sum / values.length).toFixed(3),
+      p50: +percentile(0.50).toFixed(3),
+      p95: +percentile(0.95).toFixed(3),
+      max: +sorted[sorted.length - 1].toFixed(3)
     };
-
-    const origBufferSubData = proto.bufferSubData;
-    proto.bufferSubData = function() {
-      webglBufferUploads++;
-      return origBufferSubData.apply(this, arguments);
+  }
+  function finishReport() {
+    recording = false;
+    const frames = report.frames, rendered = frames.filter(frame => frame.rendered);
+    const stages = {};
+    for (const name of STAGE_NAMES) {
+      const samples = rendered.filter(frame => Number.isFinite(frame.stages[name]))
+        .map(frame => frame.stages[name]);
+      stages[name + 'Ms'] = summarize(samples);
+    }
+    const intervals = frames.slice(1).map(frame => frame.frameDeltaMs).filter(value => value > 0);
+    const callbackTimes = frames.map(frame => frame.mainThreadMs);
+    const renderedCallbackTimes = rendered.map(frame => frame.mainThreadMs);
+    const fixedStepCounts = rendered.map(frame => frame.fixedSteps);
+    const totalFixedSteps = fixedStepCounts.reduce((sum, value) => sum + value, 0);
+    const sumOf = key => frames.reduce((sum, frame) => sum + frame[key], 0);
+    report.summary = {
+      totalFrames: frames.length,
+      renderedFrames: rendered.length,
+      idleFrames: frames.filter(frame => frame.skipped === 'idle').length,
+      hiddenFrames: frames.filter(frame => frame.skipped === 'hidden').length,
+      frameIntervalMs: summarize(intervals),
+      effectiveRafHz: intervals.length
+        ? +(1000 / (intervals.reduce((sum, value) => sum + value, 0) / intervals.length)).toFixed(2)
+        : null,
+      callbackMs: summarize(callbackTimes),
+      renderedCallbackMs: summarize(renderedCallbackTimes),
+      totalFixedSteps,
+      meanFixedStepsPerRenderedFrame: rendered.length ? +(totalFixedSteps / rendered.length).toFixed(3) : null,
+      maxFixedStepsPerFrame: fixedStepCounts.length ? Math.max(...fixedStepCounts) : 0,
+      drawCallsPerRenderedFrame: rendered.length
+        ? +(rendered.reduce((sum, frame) => sum + frame.drawCalls, 0) / rendered.length).toFixed(2) : null,
+      trianglePrimitivesPerRenderedFrame: rendered.length
+        ? +(rendered.reduce((sum, frame) => sum + frame.trianglePrimitivesEstimate, 0) / rendered.length).toFixed(1) : null,
+      bufferUploadCalls: sumOf('bufferUploadCalls'),
+      bufferUploadBytes: sumOf('bufferUploadBytes'),
+      bufferAllocationBytes: sumOf('bufferAllocationBytes'),
+      stages
     };
-  };
-  hookWebGL(WebGLRenderingContext.prototype);
-  if (typeof WebGL2RenderingContext !== 'undefined') {
-    hookWebGL(WebGL2RenderingContext.prototype);
+    button.textContent = '✅ 已下載 JSON (點擊可重測)';
+    button.style.borderColor = '#4caf50';
+    button.style.color = '#4caf50';
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob), anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'silk_M_perf_' + Date.now() + '.json';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    console.log('[Silk Profiler] report:', report.summary);
   }
 
-  // 2. 攔截 requestAnimationFrame，當按下按鈕時開始採集
-  let isRecording = false;
-  let startTime = null;
-  let lastFrameTime = null;
-  let frameIndex = 0;
-  let report = null;
-
-  const origRAF = window.requestAnimationFrame;
-  window.requestAnimationFrame = function(callback) {
-    return origRAF.call(window, function(now) {
-      if (!isRecording) {
-        return callback(now);
-      }
-
+  const profiler = {
+    current: null,
+    beginFrame(now) {
+      if (!recording)
+        return null;
       if (startTime === null) {
         startTime = now;
-        lastFrameTime = now;
+        previousFrameTime = null;
       }
-
-      const elapsed = now - startTime;
-      if (elapsed <= DURATION_MS) {
-        webglDrawCalls = 0;
-        webglTriangles = 0;
-        webglBufferUploads = 0;
-
-        const cpuStart = performance.now();
-        callback(now); // 執行原版 silk.html 的單幀主迴圈
-        const cpuEnd = performance.now();
-
-        const frameDelta = now - lastFrameTime;
-        lastFrameTime = now;
-
-        report.frames.push({
-          frame: frameIndex++,
-          elapsedMs: +elapsed.toFixed(2),
-          frameDeltaMs: +frameDelta.toFixed(3),
-          mainThreadMs: +(cpuEnd - cpuStart).toFixed(3),
-          estimatedSubsteps: Math.min(5, Math.floor(Math.min(frameDelta, 55) / (1000 / 90))),
-          drawCalls: webglDrawCalls,
-          triangles: Math.round(webglTriangles),
-          bufferUploads: webglBufferUploads,
-          jsHeapMB: performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(2) : null
-        });
-
-        btn.textContent = `⏺ 錄製中... (${((DURATION_MS - elapsed) / 1000).toFixed(1)}s)`;
-      } else {
-        // 採集結束，計算統計並觸發 JSON 下載
-        isRecording = false;
-        const deltas = report.frames.map(f => f.frameDeltaMs).filter(d => d > 0);
-        const cpuTimes = report.frames.map(f => f.mainThreadMs);
-        const avgDelta = deltas.reduce((a, b) => a + b, 0) / Math.max(1, deltas.length);
-        const sortedCpu = [...cpuTimes].sort((a, b) => a - b);
-
-        report.summary = {
-          totalFrames: report.frames.length,
-          avgFPS: +(1000 / Math.max(0.001, avgDelta)).toFixed(1),
-          avgMainThreadMs: +(cpuTimes.reduce((a, b) => a + b, 0) / Math.max(1, cpuTimes.length)).toFixed(3),
-          p95MainThreadMs: sortedCpu[Math.floor(sortedCpu.length * 0.95)] || 0,
-          maxMainThreadMs: sortedCpu[sortedCpu.length - 1] || 0,
-          avgDrawCalls: Math.round(report.frames.reduce((a, f) => a + f.drawCalls, 0) / Math.max(1, report.frames.length)),
-          avgTriangles: Math.round(report.frames.reduce((a, f) => a + f.triangles, 0) / Math.max(1, report.frames.length)),
-          avgBufferUploads: +(report.frames.reduce((a, f) => a + f.bufferUploads, 0) / Math.max(1, report.frames.length)).toFixed(1)
-        };
-
-        const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `silk_M_perf_${Date.now()}.json`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-
-        btn.textContent = '✅ 已下載 JSON (點擊可重測)';
-        btn.style.borderColor = '#4caf50';
-        btn.style.color = '#4caf50';
-        console.log('[Silk Profiler] 報表已下載：', report.summary);
-
+      counters = {
+        drawCalls: 0, trianglePrimitivesEstimate: 0, bufferUploadCalls: 0,
+        bufferUploadBytes: 0, bufferAllocationBytes: 0
+      };
+      const frame = {
+        frame: frameIndex++,
+        elapsedMs: +(now - startTime).toFixed(2),
+        frameDeltaMs: previousFrameTime === null ? 0 : +(now - previousFrameTime).toFixed(3),
+        mainThreadMs: 0, displayDtMs: null, accumulatorMs: null,
+        fixedSteps: 0, rendered: false, skipped: null,
+        drawCalls: 0, trianglePrimitivesEstimate: 0, bufferUploadCalls: 0,
+        bufferUploadBytes: 0, bufferAllocationBytes: 0,
+        jsHeapMB: performance.memory
+          ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(2) : null,
+        stages: {}
+      };
+      previousFrameTime = now;
+      this.current = frame;
+      return frame;
+    },
+    addStage(frame, name, start) {
+      if (frame)
+        frame.stages[name] = (frame.stages[name] || 0) + performance.now() - start;
+    },
+    finishFrame(frame, now, callbackMs) {
+      if (!frame)
+        return;
+      frame.mainThreadMs = +callbackMs.toFixed(3);
+      frame.drawCalls = counters.drawCalls;
+      frame.trianglePrimitivesEstimate = +counters.trianglePrimitivesEstimate.toFixed(1);
+      frame.bufferUploadCalls = counters.bufferUploadCalls;
+      frame.bufferUploadBytes = counters.bufferUploadBytes;
+      frame.bufferAllocationBytes = counters.bufferAllocationBytes;
+      report.frames.push(frame);
+      this.current = null;
+      if (now - startTime >= DURATION_MS)
+        finishReport();
+      else
+        button.textContent = '⏺ 錄製中... (' +
+          Math.max(0, (DURATION_MS - (now - startTime)) / 1000).toFixed(1) + 's)';
+    }
+  };
+  window.__silkProfiler = profiler;
+  const originalRequestAnimationFrame = window.requestAnimationFrame;
+  window.requestAnimationFrame = function(callback) {
+    return originalRequestAnimationFrame.call(window, function(now) {
+      const frame = profiler.beginFrame(now);
+      const start = frame ? performance.now() : 0;
+      try {
         callback(now);
+      } finally {
+        if (frame)
+          profiler.finishFrame(frame, now, performance.now() - start);
       }
     });
   };
 
-  // 點擊按鈕觸發錄製
-  btn.addEventListener('click', () => {
-    if (isRecording) return;
-    startTime = null;
-    lastFrameTime = null;
+  button.addEventListener('click', () => {
+    if (recording)
+      return;
     frameIndex = 0;
+    startTime = null;
+    previousFrameTime = null;
     report = {
       meta: {
         source: 'silk_M.html',
         timestamp: new Date().toISOString(),
         userAgent: navigator.userAgent,
         devicePixelRatio: window.devicePixelRatio,
-        resolution: `${window.innerWidth}x${window.innerHeight}`,
-        fixedStepTargetMs: +(1000 / 90).toFixed(4)
+        resolution: window.innerWidth + 'x' + window.innerHeight,
+        captureDurationMs: DURATION_MS,
+        fixedStepTargetMs: +(1000 / 90).toFixed(4),
+        timingScope: 'RAF callback CPU duration; stage timings are nested within this callback. rendererSubmit is CPU-side WebGL submission, not GPU execution or completion.',
+        actualFixedSteps: 'Read directly from animate() accumulator loop; not estimated from RAF delta.',
+        interaction: 'Unscripted user interaction during capture; keep viewport, camera, lighting and operation sequence consistent between runs.',
+        webglCounters: 'Counts drawElements/drawArrays/drawRangeElements and instanced variants; counts bufferSubData and typed-array bufferData uploads. Multi-draw extensions are not counted; triangle primitive counts are estimates.'
       },
       summary: {},
       frames: []
     };
-    isRecording = true;
-    btn.style.borderColor = '#ff5252';
-    btn.style.color = '#ff5252';
+    recording = true;
+    counters = null;
+    button.style.borderColor = '#ff5252';
+    button.style.color = '#ff5252';
+    button.textContent = '⏺ 錄製中...';
   });
 })();
-</script>
-</html>
+</script></html>

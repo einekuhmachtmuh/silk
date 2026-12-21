@@ -2021,3 +2021,33 @@ Debug CPU timing scopes（2026-12-19 source candidate）：main loop 將輸出 `
 - 本輪只同步 `WORK_STATUS.md`、`LAST_WORK_REPORT.md`、`IMPLEMENT_PLAN.md` 與本工作紀錄；沒有修改 C／HLSL／CSO、ABI、ownership、fixed-step ordering、camera/picker execution、renderer resource lifetime、tests、Makefile、build scripts 或人工 logs。
 - 文件更正依 current source owners 與 HTML dataflow 逐項核對：dynamic mesh owners、shared body transform、skirt dirty flush、edge-profile upload／shader consumers、transparent passes、yarn-shadow targets。
 - 本輪沒有在當前環境重跑 Windows／UCRT64 build、regression executables 或 D3D11 runtime；所有 build/runtime numbers 均取自本次實際讀取的 repository log blobs。Stage 5 full oracle、per-material pixel/reference、physical 120D calibration、true OS Alt+Tab／hardware mouse、clean-machine deployment、Release complete frame pacing 仍未驗收。
+## 50. 2026-12-21 HTML test profiler: actual fixed-step and phase timing
+
+### Source and documentation changes
+
+- `tests/html_test/silk_M.html` was updated in the test-only profiler and in the existing `animate(ms)` function's diagnostic timing hooks. The original `silk.html`, production C source, HLSL, shaders, native ABI, and runtime build files were not changed.
+- The capture window is now 15 seconds. Each RAF callback records callback CPU duration and actual frame interval. The page records the clamped display dt, accumulator remainder, and exact number of iterations through the existing 1/90 s fixed-step loop; the previous `estimatedSubsteps` value derived from RAF delta was removed.
+- Timed phases follow the current HTML execution boundaries: camera update, `tickReflex`, per-step `dressHull.clear`, `physics(step)`, `drape.step`, aggregate fixed-step transaction, `drape.flush`, body transform, stocking derived data, UI/uniform updates, `yarnShadows`, and CPU-side `renderer.render` submission.
+- WebGL instrumentation now counts indexed/non-indexed/range/instanced draw calls, estimates triangle primitives for TRIANGLES/TRIANGLE_STRIP/TRIANGLE_FAN, measures `bufferSubData` and typed-array `bufferData` upload calls/bytes, and reports numeric `bufferData` allocation bytes separately. It does not claim GPU timing or count multi-draw extensions.
+- `docs/IMPLEMENT_DETAIL.md` §10.3 records metric semantics and limitations; `WORK_STATUS.md` records the initial profile limitations and current verification boundary.
+
+### Existing HTML profile interpretation
+
+- The two existing JSON files were read directly from the branch. They contain only 5 and 6 sampled RAF callbacks. Their mean callback times are about 421.940 ms and 241.433 ms; reported average callback rates are about 0.9 and 1.0 Hz. These samples show severe long callbacks in those captures but are too few, with very long RAF gaps, to establish a steady-state FPS or stable phase attribution.
+- Both reports' `estimatedSubsteps` were computed from clamped RAF interval, not read from the actual accumulator loop. That field therefore does not represent observed fixed-step count. The old draw counter also omitted instanced and some triangle primitive modes; bufferSubData call count omitted upload bytes and bufferData updates.
+- The existing native Debug log's local QPC and GPU timestamp scopes remain useful evidence under their logged scope only; they are not complete frame duration and cannot be directly added or compared with HTML callback time.
+
+### Recursive impact review
+
+- The timer hooks are conditional on an active profiler recording. The simulation equations, fixed dt, accumulator update, loop iteration/order, contact clear → `physics` → `drape.step` dependency, flush placement, input mapping, camera updates, render order, and state ownership are unchanged.
+- `profileFrame.fixedSteps` increments once per actual loop iteration. `fixedStepTransaction` is recorded only for frames that execute at least one substep. Per-stage timings are nested inside callback/transaction scopes and include the timing instrumentation cost; they must not be summed as independent totals.
+- The RAF wrapper still forwards the original callback and timestamp. WebGL method wrappers forward original arguments and receiver with `original.apply(this, arguments)`; they only update counters while recording. No forced flush, query readback, GPU synchronization, shader edit, or native resource update was introduced.
+- This profiler modifies only the test page `silk_M.html`, not `silk.html`; it leaves prior JSON files and user manual build/runtime logs untouched. No `native-d3d11-foundation` code was used.
+
+### Verification boundary and next gate
+
+- The modified `animate` function and profiler script both passed JavaScript syntax parsing through the available V8 runtime. The source patch also checked that each expected replacement anchor was unique.
+- The browser page was not executed here, so no new profiler JSON, browser timing, visual check, or WebGL result is claimed. The existing two JSONs predate this profiler change.
+- No Windows/UCRT64 build, native regression executable, D3D11 runtime, or manual compile/debug log was run or altered. Native source/test status remains exactly the evidence in the existing `tests/compile.log` and `tests/debug.log`.
+- The new profiler provides phase attribution, not Stage 5 golden state. The independent HTML fixed-step oracle remains open; it must separately record deterministic initial conditions/input/wind and per-substep stocking, collision/copy/seam, contact-field, and skirt state before any authoritative solver optimization is accepted.
+

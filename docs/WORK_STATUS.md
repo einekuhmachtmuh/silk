@@ -2,10 +2,10 @@
 
 更新日期：2026-12-21
 工作分支：native-d3d11-dev
-本輪工作：核對最新人工 build/runtime logs 與 current source；修正過期狀態，確認下一個實作閘門
+本輪工作：擴充 HTML 測試 profiler，記錄實際 fixed steps、分段 CPU timing 與 WebGL upload bytes
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪 C／HLSL source：未修改
+本輪 native C／HLSL source：未修改；僅修改 tests/html_test/silk_M.html 的測試量測探針
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
 ## 最新驗證證據
@@ -35,6 +35,16 @@
 - **Stage 5 correctness freeze：**仍未完成。完整、獨立的 HTML fixed-step reference dataset 與 per-field/per-step tolerances 尚不存在。現有 no-pinch pull-swing checkpoints、mixed display/fixed-step clock regression 及 native serial／parallel comparison，皆是局部測試，不可替代完整 HTML oracle。
 - **Build／package：**最新 compile log 的 Debug／Release build、19 個 SM5.0 entrypoints、package／PE audit 均 PASS；clean-machine deployment／首次啟動驗收尚未完成。
 - **Performance：**目前有 Debug CPU QPC scopes 與局部 GPU timestamp scopes，並非完整 frame pacing／FPS baseline。Stage 5 correctness freeze 之前不改 authoritative CPU solver。Picker 仍是 triangle scan；BVH/refit 是待 profiling 證實收益後才考慮的 optimization，不列為 correctness blocker。
+
+
+## 本輪 HTML profiler 更新
+
+- 已修改 `tests/html_test/silk_M.html` 的測試用 profiler，錄製窗由 5 秒改為 15 秒；不修改原始 `silk.html`。
+- 每個 RAF callback 記錄實際 callback duration、frame interval、clamped display dt、fixed-step accumulator remainder，以及 `animate()` 迴圈實際執行的 fixed-step 數；移除從 frameDelta 推算 `estimatedSubsteps` 的錯誤代理值。
+- 新增 camera update、display-clock reflex、contact clear、HTML `physics(step)`、`drape.step`、fixed-step transaction、`drape.flush`、body transform、stocking derived data、UI/uniform、yarn-shadow 與 renderer CPU submission 的分段計時。各 stage 是 callback 內的巢狀 scope，不可與 callback 或 transaction totals 相加。
+- WebGL counters 擴充至 indexed/non-indexed、triangle strip/fan 與 instanced draw calls；記錄 `bufferSubData`／typed-array `bufferData` 上傳次數與 bytes，並將 numeric `bufferData` allocation bytes 分開。Triangle primitive 數是由 draw mode／count 推估值，不是 GPU counter。
+- 原先兩份 JSON 僅有 5／6 frames；其 `avgFPS` 約 0.9／1.0、`avgMainThreadMs` 約 421.940／241.433 ms，樣本不足以形成穩態 FPS／效能結論。新 profiler 尚未由瀏覽器重新執行，等待新 JSON 才能做 phase attribution。
+- **Stage 5 仍未完成：**本輪只補效能 scope，沒有捕捉／輸出 stocking、contact field、skirt 的逐 fixed-step golden states；不得把 profiler JSON 當成數值 oracle。
 
 ## 已核實、不得再列為「尚未實作」
 

@@ -1595,6 +1595,17 @@ Microsoft 將 Core Layer 定義為預設層，額外的 Debug Layer 提供較深
 
 Stage 5 的完整 HTML golden states **沒有在本輪產生或接入**。目前既有 `silk_test_body_swing_html_reference`、mixed display/fixed-step clock regression 與 serial/parallel trajectory 各自只覆蓋局部 recurrence、時鐘 composition 或兩條 native execution paths；serial/parallel 相同不表示兩者都符合 HTML。完整 oracle 必須從獨立 HTML reference execution 凍結確定初始 state、固定步長／input／wind trajectory，並逐 substep 保存 stocking nodes、velocity、collision/copy/seam、contact field、skirt state 及必要 derived data 與 tolerances。沒有這份獨立 reference dataset 前，不得把 native-generated values 當 HTML golden，也不得宣稱 Stage 5 完成。這些是數值測試，不需要視覺截圖。
 
+
+### 10.3 HTML test profiler
+
+`tests/html_test/silk_M.html` 另附測試專用的 WebGL／JavaScript profiler；它不是 native Debug QPC／D3D11 timestamp profiler，也不改變原始 `silk.html` 的 solver。錄製窗為 15 秒，按 RAF callback 記錄實際 callback duration／frame interval、clamped display dt、fixed-step accumulator remainder 與 `animate()` 迴圈實際執行的 substep count。不得再以 RAF delta 推算 substep 數。
+
+分段 CPU scopes 對應 HTML 原函式邊界：camera update、`tickReflex`、每步 contact clear、`physics(step)`、`drape.step`、fixed-step transaction、`drape.flush`、body transform、stocking derived data、UI/uniform、`yarnShadows` 與 `renderer.render` CPU submission。Transaction 包含其內部 stages；所有 stage 亦包含 profiler 的計時呼叫成本，不能重複相加。Renderer scope 只是 CPU-side WebGL command submission，不代表 GPU execution/completion；WebGL probe 不執行同步 readback。
+
+WebGL counters 統計 indexed／non-indexed／instanced draw method calls，並依 TRIANGLES／TRIANGLE_STRIP／TRIANGLE_FAN 推估 triangle primitives；另記錄 `bufferSubData` 及 typed-array `bufferData` upload calls／bytes，numeric `bufferData` allocation bytes 另列。Multi-draw extensions 與 GPU 實際工作量不在此計數範圍。比較不同報表須固定 viewport／DPR、camera、lighting、browser／GPU、interaction trajectory，並查看 sample count 與 p50／p95／max；低樣本／背景分頁節流不可宣稱為穩態 FPS。
+
+此 profiler 提供效能歸因資料，不輸出 solver state。Stage 5 仍須由獨立 HTML reference capture 逐 fixed substep 保存 stocking node／velocity、collision／stitch-copy、contact field、skirt state 與 tolerances；不得以 profiler report 代替 golden dataset。
+
 ## 11. 本文件未宣稱的事項
 
 本文件中的函式契約、source-integration 描述與 regression 設計，必須分別解讀；「有 API／有測試 source」不等同「已在目標平台執行」，使用者視覺 smoke report 亦不等同逐材質 pixel equivalence。
