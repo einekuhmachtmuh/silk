@@ -19,7 +19,7 @@ Branch：native-d3d11-dev
 
 - 根據 raw sample overflow，修正 `tests/html_test/silk_M.html` profiler：保留 raw `renderCalls[]` 前 4,096 筆及 `glApiCalls[]` 前 8,192 筆，但每一筆 intercepted render／GL call 的 duration 另行進入 per-pass／per-method numeric accumulators。
 - `summary.renderBufferDirect` 的 count／distribution／byPass 及 `summary.glApiCpuMs` 的 method distribution／total 現在涵蓋整段 capture；分別使用 bounded top-K 保留全程最慢 16 筆 render calls 與 12 筆 GL API calls。Top-K 以未四捨五入的 duration 排序，輸出時才格式化。
-- Summary 新增 raw samples stored／dropped 數字，並在 metadata 說明 raw timeline 是 bounded detail，而分布 summary 與 slowest list 涵蓋完整錄製期間。Per-call duration arrays 與 top-K 比較會增加少量 profiler overhead。
+- Summary 新增 raw samples stored／dropped 數字，並在 metadata 說明 raw timeline 是 bounded detail，而分布 summary 與 slowest list 涵蓋完整錄製期間。Per-call duration arrays 與 top-K 比較會增加少量 profiler overhead。本輪修正只影響後續 capture；舊 JSON 已被 cap 丟棄的 per-call raw records 無法從現存檔案重建。
 
 Source commit：`835366fa774e329f1929cba575ed99e0756e87ab`  
 Source blob：`dc413ec177d649912af4ed478eba0ca31b82c74b`
@@ -41,6 +41,6 @@ Source blob：`dc413ec177d649912af4ed478eba0ca31b82c74b`
 ## 6. 同步文件
 
 - `docs/IMPLEMENT_DETAIL.md` §10.3：commit `b5311359de73497a991721bb65afd5ad16fc66cb`；blob `26b6e90b093e09b331b3bad628ce64e15a90d518`。
-- `docs/WORK_STATUS.md`：commit `9f7f94a1940e9fc5bc87bee6a3619473af1371bf`；blob `6b5d64b93e4b4fb23402b0fe104ab368106fb4f5`。
-- `docs/WORK_LOG.md` §59：commit `2fbf8fb73a2ad788396d3a560c474472d9df3efc`；blob `ea95452b4d44cdb519e063b3cbce635162a8bdcd`。
+- `docs/WORK_STATUS.md`：commit `d753a4522cc73cfdb74d882ff1a89b11ab684cc7`；blob `787771c309d76ab256d17e03a933ba1e65cff3f6`。
+- `docs/WORK_LOG.md` §59：commit `c36ec6cd33948ca479308b4755c4a398129f0e5a`；blob `5b258163be6f8d1e4291e9ecc1c17892400e71bc`。
 - 本文件依 `WORK_PROMPT.txt` 完整覆寫。
