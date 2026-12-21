@@ -91,8 +91,8 @@ Typed arrays 以 little-endian base64 編碼。優先使用 `CompressionStream` 
 ## 5. 文件與版本
 
 - [docs/IMPLEMENT_DETAIL.md §10.3](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md)：commit `612b4d1394cfa1b78e948a64fbaef0ff76dc1ce4`；blob `8baafb44eb1b53104dc13efdc2ae33760a93b86e`。
-- [docs/WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md)：final commit `91e3550382cebccfb9a2d8c71176c7a317899194`；blob `948ac84b87366763711382cc950f4b7d82b48a20`。
-- [docs/WORK_LOG.md §57](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md)：final commit `43b8c6fc358c2eab2c07a78ac3246ebd3300a1d3`；blob `b3927c34bc7af862f1ae3d43c8f12c59ce0f2a00`。
+- [docs/WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md)：final scope-correction commit `cab8761e3cafb80b99a65eff9b6ca47963ed03c5`；blob `b030ecefdbb2fe908da2de1bbf7dcd2ef6baac09`。
+- [docs/WORK_LOG.md §57](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md)：final commit `8ecd3f20e2bc1d52836c2c296455a2a7cc7cfe60`；blob `e433ea434a98774010791765db8490212f42f93a`。
 - 本文件依 WORK_PROMPT 要求完整覆寫，不延續舊報告的結論。
 
 ## 6. 遞迴影響檢查與驗證
