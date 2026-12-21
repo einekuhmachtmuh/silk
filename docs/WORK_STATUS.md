@@ -25,7 +25,7 @@
 
 ### Commits 與遞迴影響檢查
 
-- V3 capture 初始提交：b988a86ca47bdc6e90afa45cd711274ef737f4c7；writer setup hardening：44beaabd9d2117c743da3f6ccc0f54c0bf7e2205（最終 silk_M.html blob 805c1c8c1bf1d83775506600f41ae2284372f0c6）。
+- V3 capture 初始提交：b988a86ca47bdc6e90afa45cd711274ef737f4c7；writer setup hardening：44beaabd9d2117c743da3f6ccc0f54c0bf7e2205；static skirt／hem index buffers：b954f66174c75e4a248a44d416ac0af0e2f9d5d5；最終縮排修正：49509c23c04af66304655b3e011e27446d75b995（最終 silk_M.html blob 4df806c5fdf1e7bdae74519f7c0c418915a53eb6）。
 - V3 comparator 最終提交：7a5e1611cf390bb682c46328561e2ada380daa68（blob 6b30d0cdaffd3d5c078384650da64556822fef18）。
 - IMPLEMENT_DETAIL §10.3 已更新 V3 payload、stream writer、streaming comparator 及 I/O boundary；本文件與 LAST_WORK_REPORT 同步。IMPLEMENT_PLAN.md 與 SILK_REF.md 不修改：acceptance wording／authoritative HTML semantic 沒變，只是依既有每步 render state 要求增加 test-only serialization。
 - 遞迴檢查範圍：V3 新增資料均讀取既有 geometry／solver arrays；fixed-step animate()、physics、collision、contact、drape step／flush、normal／seam／hem／edge update order、camera／picking、正常 RAF 與 visual renderer 均未修改。未修改 authoritative silk.html、native C／HLSL／CSO／ABI、build／package scripts、native tests 及人工 tests/compile.log／tests/debug.log；未使用 native-d3d11-foundation source。
