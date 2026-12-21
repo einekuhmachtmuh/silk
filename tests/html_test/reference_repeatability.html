@@ -189,6 +189,10 @@ function validateCapture(report, label, streaming = false)
 					meta.derivedFrameCount !== 150))
 				errors.push(label + ': V3 JSON Lines format／per-step derived frame count 不符。');
 			const initialPatch = report.initial.patchState;
+			if (report.schemaVersion === 3 &&
+				(!isEncodedArray(report.initial.skirtRenderIndex) ||
+					!isEncodedArray(report.initial.hemFacingIndex)))
+				errors.push(label + ': V3 skirt／hem render index arrays 不完整。');
 			if (!initialPatch || !isEncodedArray(initialPatch.nodeState) ||
 				!isEncodedArray(initialPatch.copyState) ||
 				!Array.isArray(initialPatch.nodeStateLayout) ||
