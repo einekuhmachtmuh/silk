@@ -33,8 +33,8 @@ Source blob：50714c4d80bf895b2d02de2c7a409566fc1f4060
 
 ## 5. 同步文件版本
 
-- docs/IMPLEMENT_DETAIL.md：commit acc8d7a6db2e4914a521bfccaecf2487b6b1635e；blob 2d4cd4ae74700470e2b801128b4a4cd0ebd9576a。
-- docs/WORK_LOG.md：commit 67568598cf4e3ed67cf9afffab848a43f6b0ae0f；blob a3a0948c222a9ee34e39e6e761b6681ea8160eb2。
-- docs/WORK_STATUS.md：commit f66d53fb6f8a0eb871f5132c6d634da3fb24c477；blob def3868f416cb54ad64f120071a7ac5e8458ddce.
+- docs/IMPLEMENT_DETAIL.md current blob：185334da5e74f41bb7417a8ade040657a538f41a。
+- docs/WORK_LOG.md current blob：c94a17ee23b4b82a4be2643a0149d7cd08fd5547。
+- docs/WORK_STATUS.md current blob：fb4fcb0eba8b5ee43cb0ba6f9565bc8b1e70ed5c。
 
 Official API reference: Chrome Developers — The File System Access API: simplifying access to local files (Pete LePage and Thomas Steiner, 2024-08-19). https://developer.chrome.com/docs/capabilities/web-apis/file-system-access?hl=en
