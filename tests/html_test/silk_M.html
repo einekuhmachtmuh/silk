@@ -44160,10 +44160,14 @@ requestAnimationFrame(animate);</script>
     window.addEventListener(type,event=>{
       if (!recording || !report) return;
       const now=performance.now();
+      const eventTimestamp=Number(event.timeStamp);
+      const eventTimestampAgeMs=Number.isFinite(eventTimestamp)&&eventTimestamp>=0&&eventTimestamp<=now+1
+        ? +(Math.max(0,now-eventTimestamp)).toFixed(3) : null;
       const item={
         type,elapsedMs:+(now-captureEpoch).toFixed(3),startedAt:now,
         pointerType:event.pointerType||null,
         button:Number.isFinite(event.button)?event.button:null,
+        eventTimestampAgeMs,
         dispatchMs:null,toNextRenderedCallbackMs:null,renderedFrame:null
       };
       if (report.inputEvents.length<MAX_INPUT_EVENTS) {
@@ -44310,6 +44314,7 @@ requestAnimationFrame(animate);</script>
       const events=report.inputEvents.filter(item=>item.type===type);
       inputEventSummary[type]={
         count:events.length,
+        eventTimestampAgeMs:summarize(events.map(item=>item.eventTimestampAgeMs).filter(Number.isFinite)),
         dispatchMs:summarize(events.map(item=>item.dispatchMs).filter(Number.isFinite)),
         toNextRenderedCallbackMs:summarize(events.map(item=>item.toNextRenderedCallbackMs).filter(Number.isFinite)),
         withoutFollowingRenderedCallback:events.filter(item=>item.toNextRenderedCallbackMs===null).length
@@ -44489,7 +44494,7 @@ requestAnimationFrame(animate);</script>
         interaction: 'Unscripted user interaction during capture; keep viewport, camera, lighting and operation sequence consistent between runs.',
         webglCounters: 'Counts drawElements/drawArrays/drawRangeElements and instanced variants; counts bufferSubData and typed-array bufferData uploads. Multi-draw extensions are not counted; triangle primitive counts are estimates.',
         gpuTimerQuery:gpuTimer.info,
-        inputTiming:'Window capture listener measures event dispatch through the following microtask; toNextRenderedCallbackMs ends when the next rendered RAF callback returns, not at physical display presentation.',
+        inputTiming:'eventTimestampAgeMs is handler-entry time minus Event.timeStamp (an event-time estimate, not hardware latency); dispatchMs ends at the following microtask; toNextRenderedCallbackMs ends when the next rendered RAF callback returns, not at physical display presentation.',
         raycastTiming:'Wraps THREE.Raycaster.intersectObjects and records object count, hit count and CPU duration.'
       },
       summary: {},
