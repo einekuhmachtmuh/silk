@@ -25,11 +25,13 @@ Branch：native-d3d11-dev
 5. 只接受 body-local hit y>2.72、實際 barycentric anchor 有效，且以實際 face／contact 呼叫 risePatch() 後 nodes 非空的候選。
 6. JSON meta.pick 增加 searchMethod、searchDiagnostics。找不到時會回報候選數、投影 cell、ray tests、可見 hosiery hits、高位 hits 及有效 rise patch 數。
 
-ordinary 路徑保留原本 10×11 NDC grid，未改變 ordinary capture 的選點行為。沒有修改 silk.html、hitCloth()、beginGrab()、risePatch()、physics()、fixed-step trajectory 或 solver。
+ordinary 路徑保留原本 10×11 NDC grid，並保留原有 body-local hit 範圍 0.02≤y≤2.72。遞迴檢查發現拆分分支時可能接受 y>2.72 的 ordinary hit，已在 follow-up commit 補回高度 gate。沒有修改 silk.html、hitCloth()、beginGrab()、risePatch()、physics()、fixed-step trajectory 或 solver。
 
 Initial rise-picker commit：cdc34a139bb3f48af5359bec0fca081761f34651  
 Ordinary-height preservation follow-up：ae858dd79dd43f1da7bd26f6b144bc41e05eafe8  
 Final test-page blob：82573dbb080fab54e87bcb9005c3ec00e7de4d3f
+
+同時更新 [reference_repeatability.html](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/reference_repeatability.html)：ordinary 必須帶 coarse-ndc-grid 且 diagnostics=null；rise 必須帶 projected-rise-mesh-candidates，並要求所有搜尋／有效 patch 計數為正。缺少 searchMethod／searchDiagnostics 的舊格式 JSON 會被拒絕比較，需用更新後測試頁重新 capture。Comparator commit d0cefb4c8fb3ed1c044c0bbf2c40a2e6629cda9e；blob edd25ac3c45819f4167c27e93efc6cbc78eeff72。
 
 ## 3. 驗證
 
@@ -44,10 +46,10 @@ Final test-page blob：82573dbb080fab54e87bcb9005c3ec00e7de4d3f
 
 ## 4. 文件更新與遞迴影響檢查
 
-- [IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md) §10.3：補充 ordinary／rise 不同選點策略、mesh projection、nearest-hit blocker、risePatch preflight 及 diagnostics。Commit 2eeadeb03a918fec0b25f02d384436a665e4b3f8；原始 picker 文件 commit 2eeadeb03a918fec0b25f02d384436a665e4b3f8；ordinary 高度範圍補充 commit a9817d1af6048232485f3bcd4f7297ca4318c228；final blob f7afb805bac9eab92c553243a0f7efb566a0bd6c。
-- [WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md)：更新最新問題、修正及驗證狀態。Initial status commit ba53a1c65a64c2c06be0a7a83cfa2c32305f4adb；ordinary guard follow-up commit 58c478ce9068f637dc9e4a7a218820bb0e13bb57；final blob c3ebd5771cd9e20b9430eb94aeffc2e8999b09b2。
+- [IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md) §10.3：補充 ordinary／rise 不同選點策略、mesh projection、nearest-hit blocker、risePatch preflight、diagnostics，以及 comparator 對 searchMethod／searchDiagnostics 的驗證。最終 commit 36ece276262d0712f7ce2e78c682214f894a4572；blob f44468330c833ade8056d81c30014dde39d0b20d。
+- [WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md)：更新最新問題、修正及驗證狀態。Initial status commit ba53a1c65a64c2c06be0a7a83cfa2c32305f4adb；ordinary guard follow-up commit 58c478ce9068f637dc9e4a7a218820bb0e13bb57；comparator metadata validation status commit 637c32e638fcef9656828e2d710a4f983bfed70e；final blob 6b821642b6376304edd9f6f5bedd3a55e753c677。
 - [WORK_LOG.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md)：新增第 62 節，記錄 source audit、實作、驗證及限制。
-- [WORK_LOG.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md) 新增第 62 節並記錄 ordinary-height preservation follow-up；final commit 180ddbb0600107d45f323adbc7a15e7b4b958542，blob 863b15ba4dd295f15c136ddc88e682127c31d0f8。
+- [WORK_LOG.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md) 新增第 62 節並記錄 ordinary-height preservation、comparator metadata validation；final commit 7c92a5a34d743041ca120ea17b0bf5f05968fbfa，blob 954e1346fb8abce8f9783faa4b864ac3a0d46bf3。
 - 本文件完整覆寫為本輪報告。
 
 遞迴影響檢查：修改只發生在 test-only reference picker。ordinary picker、profiler、File System Access writer、原始 HTML solver／input、native C／HLSL／CSO／ABI、build scripts、native tests 和人工 logs 均未修改。沒有使用 native-d3d11-foundation source。
