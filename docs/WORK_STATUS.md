@@ -44,6 +44,7 @@
 - 新增 camera update、display-clock reflex、contact clear、HTML `physics(step)`、`drape.step`、fixed-step transaction、`drape.flush`、body transform、stocking derived data、UI/uniform、yarn-shadow 與 renderer CPU submission 的分段計時。各 stage 是 callback 內的巢狀 scope，不可與 callback 或 transaction totals 相加。
 - WebGL counters 擴充至 indexed/non-indexed、triangle strip/fan 與 instanced draw calls；記錄 `bufferSubData`／typed-array `bufferData` 上傳次數與 bytes，並將 numeric `bufferData` allocation bytes 分開。Triangle primitive 數是由 draw mode／count 推估值，不是 GPU counter。
 - 原先兩份 JSON 僅有 5／6 frames；其 `avgFPS` 約 0.9／1.0、`avgMainThreadMs` 約 421.940／241.433 ms，樣本不足以形成穩態 FPS／效能結論。新 profiler 尚未由瀏覽器重新執行，等待新 JSON 才能做 phase attribution。
+- 新 profiler 已通過 V8 syntax parsing，並以隔離 mock RAF／DOM 測試驗證 JSON capture／summary（2 frames、3 fixed steps）；mock WebGL 測試驗證 4 draw calls、20 個推估 triangle primitives、20 upload bytes 與 2,048 allocation bytes。這些只驗證 probe logic，不是 Chrome／GPU 實機測試。
 - **Stage 5 仍未完成：**本輪只補效能 scope，沒有捕捉／輸出 stocking、contact field、skirt 的逐 fixed-step golden states；不得把 profiler JSON 當成數值 oracle。
 
 ## 已核實、不得再列為「尚未實作」

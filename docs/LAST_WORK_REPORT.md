@@ -42,6 +42,7 @@
 ## 驗證限制與下一步
 
 - V8 syntax parsing 已通過：新 `animate()` function 與 profiler script 均能成功解析；七組 source replacement anchor 均唯一。
+- 隔離 mock RAF／DOM 測試通過：錄製、frame capture、15 秒到期、JSON export 與 summary aggregation 正確（2 frames、3 fixed steps）。mock WebGL 測試通過：4 draw calls、20 個推估 triangle primitives、20 upload bytes、2,048 allocation bytes。這些只驗證 profiler 邏輯，不是 Chrome／GPU 實機測試。
 - 沒有可用的 browser runtime 來執行本輪修改，故沒有聲稱生成新 JSON、瀏覽器量測 PASS 或畫面驗收 PASS。
 - 本輪未在 Windows/UCRT64 執行 `scripts/build.sh debug/release`、native tests 或 D3D11 runtime；沒有修改 compile.log/debug.log。
 - Stage 5 仍未完成：新 profiler 只收集 timing，不收集 stocking node／velocity、collision/chart-copy、contact field、skirt pos／prev 的逐 fixed-step golden states。仍須建立獨立 HTML reference capture 與 field tolerances，再接入 native regression；不能將 profiler JSON 或 native serial／parallel 自我比較充作 HTML oracle。

@@ -2047,6 +2047,7 @@ Debug CPU timing scopes（2026-12-19 source candidate）：main loop 將輸出 `
 ### Verification boundary and next gate
 
 - The modified `animate` function and profiler script both passed JavaScript syntax parsing through the available V8 runtime. The source patch also checked that each expected replacement anchor was unique.
+- An isolated mocked RAF/DOM run exercised recording, frame capture, report export and summary aggregation (2 frames, 3 fixed steps). Mock WebGL methods verified draw-call/triangle estimates and upload/allocation byte counters (4 draw calls, 20 estimated triangle primitives, 20 upload bytes, 2,048 allocation bytes). These are probe-logic tests only, not browser/WebGL hardware verification.
 - The browser page was not executed here, so no new profiler JSON, browser timing, visual check, or WebGL result is claimed. The existing two JSONs predate this profiler change.
 - No Windows/UCRT64 build, native regression executable, D3D11 runtime, or manual compile/debug log was run or altered. Native source/test status remains exactly the evidence in the existing `tests/compile.log` and `tests/debug.log`.
 - The new profiler provides phase attribution, not Stage 5 golden state. The independent HTML fixed-step oracle remains open; it must separately record deterministic initial conditions/input/wind and per-substep stocking, collision/copy/seam, contact-field, and skirt state before any authoritative solver optimization is accepted.
