@@ -72,26 +72,26 @@ Metadata：2026-12-21 08:38:25.612 UTC（台北時間 16:38:25.612）、Chrome 1
 
 修改 [tests/html_test/silk_M.html](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M.html) 的測試 profiler，commit：
 
-`dbc53f37dae945ef850bb04734ed337f923ceec1`
+`dbc53f37dae945ef850bb04734ed337f923ceec1`（GPU／input／Raycaster timing）、`227e7ab942daabf1bfdd52eb6ecaaf925f741c14`（hit-region tags）
 
 新增：
 
 1. **GPU timer query：**若 WebGL2 支援 `EXT_disjoint_timer_query_webgl2`，分開量測 `yarnShadows()` 與主場景 `renderer.render()` 的 GPU elapsed time；非同步 poll query availability，丟棄 disjoint data，不使用 `gl.finish`、Flush、同步 readback 或等待。
 2. **Input latency：**記錄 pointer／wheel handler dispatch 至 microtask 的時間，以及事件至下一個 rendered RAF callback 返回的時間。這不等於 OS hardware latency 或實際 display scan-out。
-3. **Picking cost：**包裝 `THREE.Raycaster.intersectObjects()`，記錄 CPU duration、candidate object count、hit count，並關聯當下同步 input event type。數字涵蓋 `hitCloth`、zoom-anchor 等所有呼叫位置，不只代表 hosiery hit-test。
+3. **Picking cost：**包裝 `THREE.Raycaster.intersectObjects()`，記錄 CPU duration、candidate object count、hit count，並關聯當下同步 input event type。原始 `hitCloth()` nearest-hit 分支另標記 skirt、hem-facing、waistband、torso、briefs、hosiery、mask/cutoff rejection 或 miss，hosiery 記 side；zoom-anchor 等其他 raycast 不帶 surface tag。標籤只描述 HTML 測試頁 nearest hit，不代表 native 有 skirt-grabbing 功能。數字涵蓋 `hitCloth`、zoom-anchor 等所有呼叫位置，不只代表 hosiery hit-test。
 4. **WebGL entrypoint CPU time：**累計 draw methods 與 bufferData／bufferSubData methods 自身的 CPU call duration；這不是完整 renderer CPU cost，也不能用相減方式宣稱得到純 JavaScript cost。
 
 量測只在 15 秒 profiler recording 期間啟用；原 method 的 receiver、arguments、return path 保留。這次改動只用來補齊歸因資料，沒有採納效能最佳化候選。
 
 ### 文件同步
 
-- [IMPLEMENT_DETAIL.md §10.3](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md)：補上 GPU query、input latency、Raycaster 與 WebGL method timing 的語意／限制。commit `ee8eaf9af5d574701a288a5cf2e9b52af615987e`。
-- [WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md)：同步最新 JSON 判讀、新 profiler 欄位與 Stage 5 pending。commit `7ae24a7fec026e63d05156fa88a57d24d5d7dee8`。
-- [WORK_LOG.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md)：新增第 51 節，記錄實作、影響檢查與驗證界線。commit `984c61051ec158cc96ebfed388f6cce2b8c2537d`。
+- [IMPLEMENT_DETAIL.md §10.3](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md)：補上 GPU query、input latency、Raycaster 與 WebGL method timing 的語意／限制。commit `d8747ad58a130de2e4fc51b9b22590392f0e5c15`。
+- [WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md)：同步最新 JSON 判讀、新 profiler 欄位與 Stage 5 pending。commit `9b46b0e01260d52821d8c7b5c7dde393ef4d264e`。
+- [WORK_LOG.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md)：新增第 51 節，記錄實作、影響檢查與驗證界線。commit `840abed0a250c9c513e12d43e6df8f09b32d1225`。
 
 ## 5. 遞迴影響檢查
 
-- 原始 `silk.html`、native C、HLSL／CSO、D3D11 ABI、Makefile、build scripts、native solver ownership、fixed-step sequencing、camera／picker routing、render pass order 均未修改。
+- 原始 `silk.html`、native C、HLSL／CSO、D3D11 ABI、Makefile、build scripts、native solver ownership、fixed-step sequencing、camera／picker routing、render pass order 均未修改。測試副本 `silk_M.html` 的 `hitCloth()` 只新增 nearest-hit 診斷標籤；miss／blocker／hem attachment／mask cutoff／return value 與 patch 路徑不變。
 - `silk_M.html` 只在 profiler recording 時包裝 raycaster／WebGL methods、觀測 input events、建立／poll GPU timer queries；原 physics equations、display dt clamp、1/90 step、contact clear → physics/deposit → skirt step → flush 順序、pose 與 render ordering 未改。
 - 新 GPU queries 不同步等待；input listener 不修改事件或呼叫 preventDefault；method wrappers 仍呼叫原函式。測試探針仍會有少量計時／query overhead，跨版本比較必須固定測試環境與操作軌跡。
 - 沒有修改或覆寫人工 `tests/compile.log`／`tests/debug.log`，也沒有複製 `native-d3d11-foundation` 程式碼。
