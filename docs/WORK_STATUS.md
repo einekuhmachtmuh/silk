@@ -2,10 +2,10 @@
 
 更新日期：2026-12-21
 工作分支：native-d3d11-dev
-本輪工作：檢查指定 HTML performance JSON；將測試 profiler capture 延長至 30 秒並擴大 GPU query pool
+本輪工作：將 HTML test profiler 與 fixed-step reference JSON 改為直接寫入使用者選定的 tests/html_test 資料夾
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪程式碼：僅修改 tests/html_test/silk_M.html 的測試 profiler 設定；native C／HLSL／CSO 未修改。另同步 IMPLEMENT_DETAIL、WORK_LOG、WORK_STATUS、LAST_WORK_REPORT。
+本輪程式碼：修改 tests/html_test/silk_M.html 的共用 File System Access JSON writer 及兩個 capture 匯出流程；native C／HLSL／CSO／ABI 未修改。另同步 IMPLEMENT_DETAIL、WORK_LOG、WORK_STATUS、LAST_WORK_REPORT。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
 ## 最新驗證證據
@@ -125,3 +125,12 @@
 1. 在目標 Chrome／GPU 環境分別執行 ordinary 與 rise capture；各至少重複兩次，下載輸出的 JSON／JSON.GZ，核對 metadata、150 frames、固定 dt／substep count 和重複性。
 2. 取得資料後建立 native decoder／comparator，對照每步 stocking、contact、drape／skirt 與 derived states，再以數據決定逐欄 tolerances；完成 Stage 5 freeze 前不改 authoritative solver。
 3. 另外的性能根因仍需同條件下可完成的 GPU samples 與 mesh／draw identity 證據；目前 30 秒 JSON 不足以支持 renderer／shader 優化決策。
+
+
+## 本輪進度（2026-12-21）：HTML test JSON 直接寫入資料夾
+
+- tests/html_test/silk_M.html source commit：6218cd7874dd55cfd7d5c04d6a6ac3fbf17ec06c；blob：4d3dcd340f01bef074d8bc80d3eaaa32875a0ac6。共用 window.__silkTestOutputDirectory 以 File System Access API 取得 readwrite directory handle。第一次按下 profiler 或 ordinary／rise capture 時選取 tests/html_test；同一頁面工作階段共用，重新載入後重新選取。
+- 30 秒 performance JSON 與 150-step ordinary／rise reference JSON／JSON.GZ 皆直接寫入授權目錄；檔名帶 timestamp。capture 完成後才執行 write／close，不在 render／fixed-step 迴圈做 file I/O。寫入失敗保留報表並允許重新選取資料夾重試。
+- silk_M_chrome.bat、GPU flags、authoritative silk.html、native C／HLSL／CSO／ABI／build、tests/compile.log、tests/debug.log 均未修改。
+- 驗證：GitHub read-back 的 6 個 inline JS blocks 通過 V8 syntax parser；確認舊 createObjectURL()／anchor download 匯出路徑為 0，共用 writer 與兩個輸出流程均存在。Mock File System Access 測試通過 picker／handle reuse／file handle／writable／write／close 路徑。
+- **未完成實機驗證：**本環境無法啟動使用者的 Windows Chrome --app／HD 4400，也未實際呼叫 folder picker 或寫入目標磁碟；不能宣稱已確認目標 Chrome policy／driver 可成功儲存。首次使用須在 picker 選取 tests/html_test。未重跑 native build／regression／D3D11 runtime。
