@@ -1,0 +1,1 @@
+"C:\Program Files\Google\Chrome\Application\chrome.exe" --app="E:\coding\D3D\silk\tests\html_test\silk_M.html" --user-data-dir="C:/temp/hd4400-test" --ignore-gpu-blocklist --use-angle=d3d11 --enable-webgl --disable-gpu-driver-bug-workarounds --disable-extensions --no-first-run
