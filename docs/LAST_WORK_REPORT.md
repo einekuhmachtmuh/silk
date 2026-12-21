@@ -4,7 +4,7 @@
 
 - 目標 branch：`native-d3d11-dev`。
 - 最新人工 Debug／Release logs 仍記錄 Debug math suite **3,265,455 assertions PASS**、113-step stocking-to-skirt serial／parallel trajectory match、jobs／wool tests PASS；Debug／Release 各 19 個 SM5.0 entrypoints、package 與 PE import audit PASS。Release 按專案規則不執行獨立 regression executables。
-- `tests/debug.log` 的實際 shutdown summary 是 **266 frames**、13 CPU metrics、2 GPU metrics、4 dropped queries、0 query errors。GPU scopes：`renderer.scene_draw_gpu` 平均 26.0313 ms（n=262），`renderer.yarn_shadow_gpu` 平均 0.7777 ms（n=140）；均非完整 frame time／FPS。此處修正先前 current-state 文件誤記的 508 frames；未修改人工 logs。
+- `tests/debug.log` 的實際 shutdown summary 是 **266 frames**、13 CPU metrics、2 GPU metrics、4 dropped queries、0 query errors。GPU scopes：`renderer.scene_draw_gpu` 平均 26.0313 ms（n=262），`renderer.yarn_shadow_gpu` 平均 0.7777 ms（n=140）；均非完整 frame time／FPS。此處修正先前 current-state 文件的過時 frame count；未修改人工 logs。
 - 使用者回報最近 Debug／Release 畫面功能正常。此視覺回報屬這輪 source 修改前的實機結果；本輪沒有新畫面或新實機驗收。
 
 ## 本輪實作
