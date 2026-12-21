@@ -44101,7 +44101,7 @@ function animate(ms)
 const silkReferenceCapture = {
 	running : false, suppressSchedule : false, allowFrame : false,
 	fixedDtSeconds : null, fixedWindTimeSeconds : null,
-	afterFrame : null, currentInput : null
+	afterFrame : null, currentInput : null, capturedFrame : null
 };
 window.__silkReferenceCapture = silkReferenceCapture;
 (function installSilkTestOutputDirectory() {
@@ -44149,11 +44149,32 @@ window.__silkReferenceCapture = silkReferenceCapture;
 		}
 	}
 
-	window.__silkTestOutputDirectory = { chooseDirectory, ensureDirectory, writeFile };
+		async function createWritableFile(filename)
+	{
+		if (!directoryHandle)
+			throw new Error('尚未選擇 JSON 輸出資料夾。');
+		try
+		{
+			const fileHandle = await directoryHandle.getFileHandle(filename, { create : true });
+			return await fileHandle.createWritable();
+		}
+		catch (error)
+		{
+			directoryHandle = null;
+			throw error;
+		}
+	}
+	function resetDirectory()
+	{
+		directoryHandle = null;
+	}
+	window.__silkTestOutputDirectory = {
+		chooseDirectory, ensureDirectory, writeFile, createWritableFile, resetDirectory
+	};
 })();
 (function installSilkHtmlOracleCapture() {
 	const STEP_SECONDS = 1 / 90, STEP_COUNT = 150, RELEASE_STEP = 45;
-	const DERIVED_CHECKPOINT_INDICES = Object.freeze([ 0, 44, 45, 46, 74, 119, 132, 133, 149 ]);
+	const DERIVED_CHECKPOINT_INDICES = Object.freeze(Array.from({length:STEP_COUNT}, (_, index) => index));
 	const DERIVED_CHECKPOINT_SET = new Set(DERIVED_CHECKPOINT_INDICES);
 	const PATCH_DYNAMIC_STATE_LAYOUT = Object.freeze([
 		'dx', 'dy', 'dz', 'vx', 'vy', 'vz', 'previousX', 'previousZ'
@@ -44162,7 +44183,7 @@ window.__silkReferenceCapture = silkReferenceCapture;
 		'positionX', 'positionY', 'positionZ', 'normalX', 'normalY', 'normalZ', 'stretch'
 	]);
 	const SOURCE_HTML_BLOB_SHA = '3d303ec2fd11c47990f9ad715b72a2d09ec246ec';
-	const TEST_PAGE_BASE_BLOB_SHA = '91363c6c2957b619b0108d932c26f5b54032c66e';
+	const TEST_PAGE_BASE_BLOB_SHA = '0906c79a7b2f683b8c5ce8a08b33009eb4260fe4';
 	const panel = document.createElement('section');
 	Object.assign(panel.style, {
 		position : 'fixed', top : '58px', right : '12px', zIndex : '999998',
@@ -44176,7 +44197,7 @@ window.__silkReferenceCapture = silkReferenceCapture;
 	heading.style.fontWeight = '700';
 	const description = document.createElement('div');
 	description.textContent =
-		'首次執行請選擇本 HTML 所在的 tests/html_test 資料夾；JSON 會直接寫入該資料夾，同一頁面工作階段內共用此選擇。重置為黑色 120D／elastic 65，固定 1/90 s，執行 150 步。執行期間請勿操作場景。';
+		'首次執行請選擇本 HTML 所在的 tests/html_test 資料夾；逐步 JSON Lines 會直接串流寫入該資料夾（支援時使用 gzip）。重置為黑色 120D／elastic 65，固定 1/90 s，執行 150 步。執行期間請勿操作場景。';
 	const status = document.createElement('div');
 	status.textContent = '選擇普通腿部 patch 或 rise stitch patch。';
 	status.style.margin = '6px 0';
@@ -44184,15 +44205,8 @@ window.__silkReferenceCapture = silkReferenceCapture;
 	const controls = document.createElement('div');
 	controls.style.display = 'flex';
 	controls.style.gap = '6px';
-	let pendingDownloadData = null;
-	const download = document.createElement('button');
-	download.textContent = '重新選擇資料夾並重試儲存';
-	download.hidden = true;
-	Object.assign(download.style, {
-		marginTop : '5px', padding : '6px 9px', border : '1px solid #00ffcc',
-		borderRadius : '5px', background : '#12332f', color : '#ffffff', cursor : 'pointer'
-	});
-	panel.append(heading, description, controls, status, download);
+	let captureSink = null;
+	panel.append(heading, description, controls, status);
 	document.body.appendChild(panel);
 
 	function makeButton(label, kind)
@@ -44380,12 +44394,23 @@ window.__silkReferenceCapture = silkReferenceCapture;
 		{
 			poseData[2*i]=leg.poseRows[i][0];poseData[2*i+1]=leg.poseRows[i][1];
 		}
-		return {side:leg.side,poseRows:encodeTypedArray(poseData),rest:encodeTypedArray(leg.rest),
-			calmRest:encodeTypedArray(leg.calmRest),
-			clothPosition:encodeTypedArray(leg.cloth.geometry.attributes.position.array),
-			clothNormal:encodeTypedArray(leg.cloth.geometry.attributes.normal.array),
-			stretch:encodeTypedArray(leg.cloth.geometry.attributes.stretch.array),
-			colliderRowWidth:colliderWidth,colliders:encodeTypedArray(colliderData)};
+		const cloth=leg.cloth.geometry,skin=leg.skin.geometry;
+		return {
+			side:leg.side,poseRows:encodeTypedArray(poseData),
+			rest:encodeTypedArray(leg.rest),calmRest:encodeTypedArray(leg.calmRest),
+			baseCloth:encodeTypedArray(leg.baseCloth),baseSkin:encodeTypedArray(leg.baseSkin),
+			calmSkin:encodeTypedArray(leg.calmSkin),
+			clothPosition:encodeTypedArray(cloth.attributes.position.array),
+			clothNormal:encodeTypedArray(cloth.attributes.normal.array),
+			clothIndex:encodeTypedArray(cloth.index.array),
+			restWale:encodeTypedArray(cloth.attributes.restWale.array),
+			riseWeave:encodeTypedArray(cloth.attributes.riseWeave.array),
+			stretch:encodeTypedArray(cloth.attributes.stretch.array),
+			skinPosition:encodeTypedArray(skin.attributes.position.array),
+			skinNormal:encodeTypedArray(skin.attributes.normal.array),
+			skinIndex:encodeTypedArray(skin.index.array),
+			colliderRowWidth:colliderWidth,colliders:encodeTypedArray(colliderData)
+		};
 	}
 	function captureLegDynamic()
 	{
@@ -44402,6 +44427,20 @@ window.__silkReferenceCapture = silkReferenceCapture;
 			}
 		}
 		return {poseAmounts:encodeTypedArray(poseAmounts),colliderCenters:encodeTypedArray(colliderCenters)};
+	}
+		function captureLegRenderState()
+	{
+		return legs.map(leg=>{
+			const cloth=leg.cloth.geometry,skin=leg.skin.geometry;
+			return {
+				side:leg.side,
+				clothPosition:encodeTypedArray(cloth.attributes.position.array),
+				clothNormal:encodeTypedArray(cloth.attributes.normal.array),
+				clothStretch:encodeTypedArray(cloth.attributes.stretch.array),
+				skinPosition:encodeTypedArray(skin.attributes.position.array),
+				skinNormal:encodeTypedArray(skin.attributes.normal.array)
+			};
+		});
 	}
 	function captureFrame(frameIndex,input,clock,windStrength)
 	{
@@ -44420,6 +44459,7 @@ window.__silkReferenceCapture = silkReferenceCapture;
 		if (DERIVED_CHECKPOINT_SET.has(frameIndex))
 			derivedCheckpoint={
 				stocking:capturePatchDerivedState(currentGrab),
+				legs:captureLegRenderState(),
 				skirtRenderPosition:encodeTypedArray(skirt.geometry.attributes.position.array),
 				skirtRenderNormal:encodeTypedArray(skirt.geometry.attributes.normal.array),
 				hemFacingPosition:encodeTypedArray(hemFacing.geometry.attributes.position.array),
@@ -44596,40 +44636,90 @@ window.__silkReferenceCapture = silkReferenceCapture;
 		}
 		return null;
 	}
-	async function makeDownload(report,kind)
+	async function createCaptureSink(kind)
 	{
-		const json=JSON.stringify(report),timestamp=Date.now();
-		const jsonBlob=new Blob([json],{type:'application/json'});
-		if(typeof CompressionStream==='function')
+		const compressed = typeof CompressionStream === 'function';
+		const filename = 'silk_html_oracle_'+kind+'_150_steps_'+Date.now()+
+			(compressed?'.jsonl.gz':'.jsonl');
+		const writable = await window.__silkTestOutputDirectory.createWritableFile(filename);
+		const encoder = new TextEncoder();
+		let rawBytes=0,storedBytes=0,closed=false,compressorWriter=null,pump=null;
+		if (compressed)
 		{
-			const stream=jsonBlob.stream().pipeThrough(new CompressionStream('gzip'));
-			const compressed=await new Response(stream).blob();
-			return {blob:compressed,filename:'silk_html_oracle_'+kind+'_150_steps_'+timestamp+'.json.gz',
-				sizeBytes:compressed.size,rawSizeBytes:jsonBlob.size,
-				checkpointCount:DERIVED_CHECKPOINT_INDICES.length,compressed:true};
+			const stream=new CompressionStream('gzip');
+			compressorWriter=stream.writable.getWriter();
+			pump=(async()=>{
+				const reader=stream.readable.getReader();
+				try
+				{
+					for(;;)
+					{
+						const result=await reader.read();
+						if(result.done) break;
+						storedBytes+=result.value.byteLength;
+						await writable.write(result.value);
+					}
+					await writable.close();
+				}
+				finally { reader.releaseLock(); }
+			})();
 		}
-		return {blob:jsonBlob,
-			filename:'silk_html_oracle_'+kind+'_150_steps_'+timestamp+'.json',
-			sizeBytes:jsonBlob.size,rawSizeBytes:jsonBlob.size,
-			checkpointCount:DERIVED_CHECKPOINT_INDICES.length,compressed:false};
+		return {
+			filename,
+			async writeLine(value)
+			{
+				if(closed) throw new Error('Reference capture stream 已關閉。');
+				const bytes=encoder.encode(JSON.stringify(value)+'\n');
+				rawBytes+=bytes.byteLength;
+				if(compressorWriter)
+					await Promise.race([compressorWriter.write(bytes),pump]);
+				else
+				{
+					await writable.write(bytes);
+					storedBytes+=bytes.byteLength;
+				}
+			},
+			async close()
+			{
+				if(closed) throw new Error('Reference capture stream 已關閉。');
+				if(compressorWriter)
+				{
+					await compressorWriter.close();
+					await pump;
+				}
+				else
+					await writable.close();
+				closed=true;
+				return {filename,rawBytes,storedBytes,compressed};
+			},
+			async abort(reason)
+			{
+				if(closed) return;
+				closed=true;
+				if(compressorWriter)
+				{
+					try { await compressorWriter.abort(reason); } catch {}
+				}
+				try { await writable.abort(reason); } catch {}
+				if(pump)
+				{
+					try { await pump; } catch {}
+				}
+				window.__silkTestOutputDirectory.resetDirectory();
+			}
+		};
 	}
-	function formatSavedCapture(downloadData)
+	function formatSavedCapture(saved)
 	{
-		return '已直接儲存：'+downloadData.filename+' ('+
-			(downloadData.rawSizeBytes/1048576).toFixed(2)+' MiB JSON；'+
-			(downloadData.sizeBytes/1048576).toFixed(2)+' MiB '+
-			(downloadData.compressed?'gzip':'未壓縮')+'；150 steps／'+
-			downloadData.checkpointCount+' derived checkpoints)。'+
+		return '已直接串流儲存：'+saved.filename+' ('+
+			(saved.rawBytes/1048576).toFixed(2)+' MiB JSON Lines；'+
+			(saved.storedBytes/1048576).toFixed(2)+' MiB '+
+			(saved.compressed?'gzip':'未壓縮')+'；150 fixed steps／150 per-step derived render outputs)。'+
 			'此檔仍是 capture-only，尚未凍結 tolerances。';
 	}
 	async function runCapture(kind)
 	{
 		if(silkReferenceCapture.running) return;
-		if(pendingDownloadData)
-		{
-			status.textContent='上一份 reference JSON 尚未儲存；請先完成下方重試，再開始下一次 capture。';
-			return;
-		}
 		if(window.__silkProfiler?.recording)
 		{
 			status.textContent='請先停止 30 秒效能錄製，再執行 correctness capture。';
@@ -44646,7 +44736,6 @@ window.__silkReferenceCapture = silkReferenceCapture;
 			ordinaryButton.disabled=riseButton.disabled=false;
 			return;
 		}
-		download.hidden=true;
 		silkReferenceCapture.fixedDtSeconds=null;
 		silkReferenceCapture.fixedWindTimeSeconds=null;
 		silkReferenceCapture.running=true;status.textContent='重置測試狀態並搜尋可見絲襪 hit…';
@@ -44694,8 +44783,9 @@ window.__silkReferenceCapture = silkReferenceCapture;
 				hemFacingNormal:encodeTypedArray(hemFacing.geometry.attributes.normal.array),
 				edgeShadowPixels:encodeTypedArray(edgePixels.slice())
 			};
-			const report={
-				schema:'silk.html.fixed-step-reference',schemaVersion:2,
+			const reportHeader={
+				format:'silk-html-reference-jsonl-v1',
+				schema:'silk.html.fixed-step-reference',schemaVersion:3,
 				meta:{
 					scenario:kind,captureTimestamp:new Date().toISOString(),pageUrl:location.href,
 					userAgent:navigator.userAgent,platform:navigator.platform||'',
@@ -44719,15 +44809,18 @@ window.__silkReferenceCapture = silkReferenceCapture;
 						searchMethod:pick.searchMethod,searchDiagnostics:pick.searchDiagnostics||null,
 						planeNormal:[planeNormal.x,planeNormal.y,planeNormal.z]},
 					byteOrder:'little-endian',
-					captureLayout:'dynamic-solver-state-every-step;derived-render-state-at-checkpoints',
-					derivedCheckpointIndices:DERIVED_CHECKPOINT_INDICES,
-					arrayEncoding:'base64 little-endian typed arrays; all 150 solver states; full derived render outputs at listed checkpoints; gzip JSON when CompressionStream is available',
+					captureFormat:'json-lines',
+					captureLayout:'dynamic-solver-state-and-derived-render-state-every-step',
+					derivedFrameCount:STEP_COUNT,derivedCheckpointIndices:DERIVED_CHECKPOINT_INDICES,
+					arrayEncoding:'base64 little-endian typed arrays; all 150 solver states and complete hosiery/skin/skirt/hem render outputs every step; JSON Lines streamed to file, gzip when CompressionStream is available',
 					tolerances:null,comparisonReady:false,
 					comparisonStatus:'capture-only; repeatability and native comparison/tolerances have not been accepted'
 				},
-				initial,frames:[]
+				initial
 			};
-			let nextFrameIndex=0;
+			captureSink=await createCaptureSink(kind);
+			await captureSink.writeLine(reportHeader);
+
 			silkReferenceCapture.afterFrame=clock=>{
 				const expectedWindTime=(nextFrameIndex+1)/90;
 				if(clock.fixedSteps!==1||clock.displayDtSeconds!==STEP_SECONDS||
@@ -44735,7 +44828,7 @@ window.__silkReferenceCapture = silkReferenceCapture;
 					throw new Error('固定步長時鐘偏離預期：fixedSteps='+clock.fixedSteps+
 						', dt='+clock.displayDtSeconds+', accumulator='+clock.accumulatorSeconds+
 						', windTime='+clock.windTime+', expectedWindTime='+expectedWindTime);
-				report.frames.push(captureFrame(nextFrameIndex,silkReferenceCapture.currentInput,clock,windStrength));
+				silkReferenceCapture.capturedFrame=captureFrame(nextFrameIndex,silkReferenceCapture.currentInput,clock,windStrength);
 				nextFrameIndex++;
 				if(nextFrameIndex%10===0) status.textContent=kind+' capture：'+nextFrameIndex+'/'+STEP_COUNT+' steps';
 			};
@@ -44767,53 +44860,32 @@ window.__silkReferenceCapture = silkReferenceCapture;
 					silkReferenceCapture.suppressSchedule=false;
 					silkReferenceCapture.allowFrame=false;
 				}
-				if(nextFrameIndex!==i+1)
+				if(nextFrameIndex!==i+1 || !silkReferenceCapture.capturedFrame ||
+					silkReferenceCapture.capturedFrame.stepIndex!==i)
 					throw new Error('HTML animate frame 未完成；可能分頁隱藏或 frame 被 idle gate 跳過。');
+				const capturedFrame=silkReferenceCapture.capturedFrame;
+				silkReferenceCapture.capturedFrame=null;
+				await captureSink.writeLine(capturedFrame);
 			}
 			silkReferenceCapture.afterFrame=null;
 			silkReferenceCapture.currentInput=null;
+			silkReferenceCapture.capturedFrame=null;
 			lastClock=0;accumulator=0;
 			silkReferenceCapture.running=false;
-			status.textContent='資料已擷取，正在 gzip／JSON 編碼並寫入所選資料夾…';
-			const downloadData=await makeDownload(report,kind);
-			silkReferenceCapture.downloadData=downloadData;
-			pendingDownloadData=downloadData;
-			try
-			{
-				await window.__silkTestOutputDirectory.writeFile(downloadData.blob,downloadData.filename);
-				pendingDownloadData=null;
-				status.textContent=formatSavedCapture(downloadData);
-				download.hidden=true;
-			}
-			catch(error)
-			{
-				status.textContent='Capture 已完成但寫入失敗：'+(error?.message||String(error))+
-					'。按下方按鈕重新選擇 tests/html_test 資料夾並重試。';
-				download.textContent='重新選擇資料夾並重試儲存';
-				download.hidden=false;
-				download.onclick=async()=>{
-					download.disabled=true;
-					try
-					{
-						await window.__silkTestOutputDirectory.chooseDirectory();
-						await window.__silkTestOutputDirectory.writeFile(downloadData.blob,downloadData.filename);
-						pendingDownloadData=null;
-						ordinaryButton.disabled=riseButton.disabled=false;
-						status.textContent=formatSavedCapture(downloadData);
-						download.hidden=true;
-					}
-					catch(saveError)
-					{
-						status.textContent='重試儲存失敗：'+(saveError?.message||String(saveError));
-					}
-					finally { download.disabled=false; }
-				};
-			}
+			status.textContent='150 frames 已寫入，正在完成 gzip stream…';
+			const saved=await captureSink.close();
+			captureSink=null;
+			status.textContent=formatSavedCapture(saved);
 		}
 		catch(error)
 		{
+			if(captureSink)
+			{
+				try { await captureSink.abort(error); } catch {}
+				captureSink=null;
+			}
 			silkReferenceCapture.afterFrame=null;silkReferenceCapture.running=false;
-			silkReferenceCapture.currentInput=null;lastClock=0;accumulator=0;
+			silkReferenceCapture.currentInput=null;silkReferenceCapture.capturedFrame=null;lastClock=0;accumulator=0;
 			status.textContent='Capture 失敗：'+(error?.message||String(error));
 			console.error('SILK HTML oracle capture failed',error);
 		}
@@ -44822,7 +44894,7 @@ window.__silkReferenceCapture = silkReferenceCapture;
 			silkReferenceCapture.fixedDtSeconds=null;
 			silkReferenceCapture.fixedWindTimeSeconds=null;
 			silkReferenceCapture.suppressSchedule=false;silkReferenceCapture.allowFrame=false;
-			ordinaryButton.disabled=riseButton.disabled=!!pendingDownloadData;
+			ordinaryButton.disabled=riseButton.disabled=false;
 		}
 	}
 })();
