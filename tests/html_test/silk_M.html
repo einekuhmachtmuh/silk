@@ -42112,21 +42112,45 @@ function hitCloth()
 	const hits = ray.intersectObjects(
 		[ skirt, hemFacing, waistband, upperBody, yoke, pelvicSaddle, modalBriefs, ...clothMeshes ], false);
 	if (!hits.length)
+	{
+		window.__silkProfiler?.noteHitCloth('miss');
 		return null;
+	}
 	const nearest = hits[0];
 	if (nearest.object === hemFacing)
+	{
+		window.__silkProfiler?.noteHitCloth('hemFacing');
 		return hemAttachment(nearest);
+	}
 	if (nearest.object === skirt)
+	{
+		window.__silkProfiler?.noteHitCloth('skirt');
 		return nearest;
+	}
 	const leg = nearest.object.userData.leg;
 	if (!leg)
+	{
+		const region = nearest.object === waistband ? 'waistband' :
+			nearest.object === upperBody ? 'upperBody' :
+			nearest.object === yoke ? 'yoke' :
+			nearest.object === pelvicSaddle ? 'pelvicSaddle' :
+			nearest.object === modalBriefs ? 'briefs' : 'blocker';
+		window.__silkProfiler?.noteHitCloth(region);
 		return {blocked : true};
+	}
 	if (nearest.point.y < .02)
+	{
+		window.__silkProfiler?.noteHitCloth('hosieryBelowCutoff', leg.side);
 		return null;
+	}
 	const row = clamp(Math.floor((1 - nearest.uv.y) * leg.mask.height), 0, leg.mask.height - 1);
 	const col = clamp(Math.floor((nearest.uv.x % 1) * leg.mask.width), 0, leg.mask.width - 1);
 	if (leg.pen.getImageData(col, row, 1, 1).data[0] < 35)
+	{
+		window.__silkProfiler?.noteHitCloth('hosieryMasked', leg.side);
 		return {blocked : true};
+	}
+	window.__silkProfiler?.noteHitCloth('hosiery', leg.side);
 	return nearest;
 }
 // Loft a continuous, tapered glove around the pinch. Its local origin is the
@@ -44025,6 +44049,7 @@ requestAnimationFrame(animate);</script>
   let recording = false, startTime = null, previousFrameTime = null;
   let frameIndex = 0, report = null, counters = null;
   let captureEpoch = 0, pendingInputEvents = [], activeInputEvent = null;
+  let activeRaycastSample = null;
   let inputEventOverflow = 0, raycastOverflow = 0;
   const MAX_INPUT_EVENTS = 4096, MAX_RAYCAST_SAMPLES = 2048;
 
@@ -44158,6 +44183,7 @@ requestAnimationFrame(animate);</script>
     const originalIntersectObjects=raycasterPrototype.intersectObjects;
     const wrappedIntersectObjects=function() {
       if(!recording||!report)return originalIntersectObjects.apply(this,arguments);
+      activeRaycastSample=null;
       const startedAt=performance.now();
       let result;
       try {
@@ -44172,8 +44198,10 @@ requestAnimationFrame(animate);</script>
           hitCount:result&&Number.isFinite(result.length)?result.length:null,
           durationMs:+durationMs.toFixed(3)
         };
-        if(report.raycasts.length<MAX_RAYCAST_SAMPLES)report.raycasts.push(sample);
-        else raycastOverflow++;
+        if(report.raycasts.length<MAX_RAYCAST_SAMPLES) {
+          report.raycasts.push(sample);
+          activeRaycastSample=sample;
+        } else raycastOverflow++;
       }
     };
     wrappedIntersectObjects.__silkProfilerWrapped=true;
@@ -44415,6 +44443,12 @@ requestAnimationFrame(animate);</script>
   };
   profiler.beginGpuScope=name=>gpuTimer.begin(name);
   profiler.endGpuScope=scope=>gpuTimer.end(scope);
+  profiler.noteHitCloth=(region,legSide)=>{
+    if(!recording||!activeRaycastSample)return;
+    activeRaycastSample.hitClothRegion=region;
+    if(Number.isFinite(legSide))activeRaycastSample.legSide=legSide;
+    activeRaycastSample=null;
+  };
   window.__silkProfiler = profiler;
   const originalRequestAnimationFrame = window.requestAnimationFrame;
   window.requestAnimationFrame = function(callback) {
