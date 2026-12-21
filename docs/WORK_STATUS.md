@@ -2,13 +2,36 @@
 
 更新日期：2026-12-21
 工作分支：native-d3d11-dev
-本輪工作：分析指定 ordinary／rise profiler JSON；將 150-step HTML reference exporter 改為 schema V2（每步完整 dynamic state、9 個 derived checkpoints），更新 repeatability comparator 與測試文件
+本輪工作：依 ordinary／rise compare files 修正 V2 initial.drape wind-state nondeterminism；更新 capture harness、repeatability validation 與工作文件
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪程式碼：tests/html_test/silk_M.html 改為 fixed-step reference schemaVersion=2（150 steps 動態狀態逐步保存；derived render arrays 僅存於 [0,44,45,46,74,119,132,133,149] 九個 checkpoints）；tests/html_test/reference_repeatability.html 同時驗證 V1／V2。更新 IMPLEMENT_DETAIL §10.3、WORK_LOG §65、本文件及 LAST_WORK_REPORT。未修改 authoritative silk.html、native C／HLSL／CSO／ABI、build scripts 或人工 logs。
+本輪程式碼：tests/html_test/silk_M.html 增加 test-only prepareReferenceWind()，在 initial snapshot 前以第一個 1/90 s fixed-step wind input 正規化 wind-derived fields，並加入 initial-state assertions；tests/html_test/reference_repeatability.html 將 windInitialization／initialWindTimeSeconds 加入 V2 compatibility contract，拒絕修正前 V2 capture。更新 IMPLEMENT_DETAIL §10.3、WORK_LOG §66、本文件與 LAST_WORK_REPORT。未修改 authoritative silk.html、native C／HLSL／CSO／ABI、build scripts 或人工 logs。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
 
+
+
+## 最新追加狀態（2026-12-21：ordinary／rise initial wind-state normalization）
+
+### compare 結果與判斷
+
+- ordinary：5,879 numeric fields／11,657,016 values；11,656,629 exact、11,599,571 typed-array bitwise-equal；6 個 differing fields。
+- rise：5,878 numeric fields／14,951,040 values；14,950,551 exact、14,841,780 typed-array bitwise-equal；6 個 differing fields。
+- 兩種 scenario 的六個差異全部在 `initial.drape.lastGust`、`windX`、`windZ`、`airSpeed`、`flowDelay`、`exposure`；結構／非數值差異為 0，其餘 initial fields 與所有 150 frame fields 相同。diff 尚未套 tolerance。
+- 根因是 `drape.reset()` 不重設 wind state，而 capture 在第一個固定 wind time 傳入前即序列化 initial drape。一般 RAF 先前推進的 wind cycle 污染 initial snapshot；solver fixed-step trajectory 並未在 diff 中出現差異。
+
+### 本輪修正
+
+- `silk_M.html` 在 test-only drape API 暴露 `prepareReferenceWind()`，僅包裝既有 `updateAir()`；在 initial snapshot 前用 `STEP_SECONDS`、strength 1 做 wind-only pre-evaluation，再保存初始 drape state。沒有呼叫 `step()` 或改變 solver／render state。
+- V2 metadata 新增 `windInitialization` 與 `initialWindTimeSeconds`。`reference_repeatability.html` 將兩欄列入 compatibility keys，且 V2 validation 嚴格要求該值；舊 V2 captures 缺少 contract 時會被拒絕。V1 reader 未改。
+- Commits：`silk_M.html` `4a7fc2fc03705e0d58265a380078bd2f1aa6700e`（blob `0906c79a7b2f683b8c5ce8a08b33009eb4260fe4`）；`reference_repeatability.html` `7a76ba2d293c2812898e4dab2f8a631a6049b644`（blob `061d3c4e5cd37def8e9b8939634405210a63702d`）；`IMPLEMENT_DETAIL.md` `b3a72210f764e7e8294e1d9b924b008c1251719d`（blob `b5dc505ca97d443908a80eb017f4a71657c7d52e`）；`WORK_LOG.md` `f18f1c108638bf492640abb505d24c619fa83852`（blob `ee2388acb5d4eea82566c97f48c03acd529a7a00`）。
+
+### 驗證與尚未完成
+
+- 修改後 test page 七個 inline scripts 及 comparator script 的 V8 syntax parse PASS。
+- 以實際 `updateAir()` 函式建立 synthetic repeatability fixture；cold／stale-cycle／repeated first-step initialization 在 `time=1/90`、`strength=1` 下，wind direction、gust cycle 與三個 wind arrays 逐值相同。
+- 此為 source-level synthetic validation，未在目標 Chrome 執行。尚需 ordinary／rise 各至少兩份新 V2 capture，再執行 comparator；確認 repeatability 後才可決定 per-field tolerances、native decoder／comparator，並審查九個 derived checkpoints 是否足以滿足 IMPLEMENT_PLAN §8.1 每步 render-output 要求。
+- Stage 5 correctness baseline freeze 尚未完成；Stage 6 profiling 數字仍不能授權修改 authoritative solver 或 HLSL。沒有執行 Windows/UCRT64 build、native regression 或 D3D11 runtime；人工 compile/debug logs 未修改，其既有 PASS 範圍不延伸到本輪 test page。
 
 ## 最新追加狀態（2026-12-21：interaction-conditioned profiler 與 ordinary／rise capture 分析）
 
