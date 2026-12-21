@@ -44462,8 +44462,10 @@ window.__silkReferenceCapture = silkReferenceCapture;
 				legs:captureLegRenderState(),
 				skirtRenderPosition:encodeTypedArray(skirt.geometry.attributes.position.array),
 				skirtRenderNormal:encodeTypedArray(skirt.geometry.attributes.normal.array),
+				skirtRenderIndex:encodeTypedArray(skirt.geometry.index.array),
 				hemFacingPosition:encodeTypedArray(hemFacing.geometry.attributes.position.array),
 				hemFacingNormal:encodeTypedArray(hemFacing.geometry.attributes.normal.array),
+				hemFacingIndex:encodeTypedArray(hemFacing.geometry.index.array),
 				edgeShadowPixels:encodeTypedArray(edgePixels.slice())
 			};
 		return {
