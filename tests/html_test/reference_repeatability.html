@@ -116,6 +116,26 @@ function validateCapture(report, label)
 			errors.push(label + ': fixed/display step 不是 1/90 s。');
 		if (!meta.sourceHtmlBlobSha || !meta.testPageBaseBlobSha || !meta.pick)
 			errors.push(label + ': 缺少 source/test-page base blob SHA 或 pick metadata。');
+		else
+		{
+			const expectedSearch = meta.scenario === 'rise'
+				? 'projected-rise-mesh-candidates' : 'coarse-ndc-grid';
+			if (meta.pick.searchMethod !== expectedSearch)
+				errors.push(label + ': picker searchMethod 不符合目前的 ordinary／rise capture contract。');
+			if (meta.scenario === 'rise')
+			{
+				const diagnostics = meta.pick.searchDiagnostics || {};
+				const requiredCounts = [
+					'candidateSamples','projectedCells','rayTests','visibleHosieryHits',
+					'highHosieryHits','validRisePatches'
+				];
+				if (requiredCounts.some(key => !Number.isInteger(diagnostics[key]) || diagnostics[key] <= 0) ||
+					diagnostics.validRisePatches < 1)
+					errors.push(label + ': rise picker diagnostics 不完整，或沒有成功驗證非空 rise patch。');
+			}
+			else if (meta.pick.searchDiagnostics !== null)
+				errors.push(label + ': ordinary capture 不應帶有 rise picker diagnostics。');
+		}
 		const project = meta.projectOverrides || {};
 		const htmlFabric = meta.htmlFabricAfterOverride || {};
 		if (project.color !== 0 || project.skirt !== 0 || project.denier !== 120 ||
