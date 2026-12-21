@@ -11,11 +11,11 @@ Branch：native-d3d11-dev
 
 - 新增共用 window.__silkTestOutputDirectory，使用 Chrome File System Access API。第一次從任一 capture 按鈕啟動時呼叫 showDirectoryPicker({mode:'readwrite'})，請選擇 tests/html_test；之後同一頁面工作階段共用目錄 handle。重新載入頁面後須再次選取。
 - 透過 getFileHandle()、createWritable()、write()、close() 寫入資料。效能報表在 30 秒錄製結束後寫入；reference capture 在 150 個 fixed substeps 完成並完成 JSON／gzip 編碼後寫入。檔案 I/O 不進入 RAF／solver loop。
-- Reference capture 檔名加入 timestamp，避免重複 ordinary／rise capture 覆寫先前資料。寫入失敗會顯示錯誤並提供重新選擇目錄及重試；performance report 保留待存 Blob，不會誤報成功。
+- Reference capture 檔名加入 timestamp，避免重複 ordinary／rise capture 覆寫先前資料。寫入失敗會顯示錯誤並提供重新選擇目錄及重試；performance report 保留待存 Blob，reference capture 在待存資料重試成功前會鎖住下一次 capture，不會誤報成功或覆蓋待存檔。
 - 移除兩條輸出路徑的 URL.createObjectURL()／<a download>。不改 silk_M_chrome.bat 的 GPU 啟動參數。
 
-Source commit：6218cd7874dd55cfd7d5c04d6a6ac3fbf17ec06c  
-Source blob：4d3dcd340f01bef074d8bc80d3eaaa32875a0ac6
+Source commit：6266e06717d6206c44a29951c28b3afb45cf5370  
+Source blob：50714c4d80bf895b2d02de2c7a409566fc1f4060
 
 ## 3. 遞迴影響檢查
 
