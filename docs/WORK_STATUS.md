@@ -39,14 +39,15 @@
 
 ## 本輪 HTML profiler 更新
 
-- HTML test profiler commit：[15b74ca6c58ae610d1a0c7a2ca6e3240e9e43eaf](https://github.com/einekuhmachtmuh/silk/commit/15b74ca6c58ae610d1a0c7a2ca6e3240e9e43eaf)；只修改 `tests/html_test/silk_M.html`。原始 `silk.html`、native C／HLSL／CSO、build scripts 與人工測試 log 未修改。
+- HTML test profiler attribution commit：[15b74ca6c58ae610d1a0c7a2ca6e3240e9e43eaf](https://github.com/einekuhmachtmuh/silk/commit/15b74ca6c58ae610d1a0c7a2ca6e3240e9e43eaf)；frame interaction follow-up commit：[b15647a8e82dbc03fd16fec317714ccd2ace2a48](https://github.com/einekuhmachtmuh/silk/commit/b15647a8e82dbc03fd16fec317714ccd2ace2a48)。兩者只修改 `tests/html_test/silk_M.html`，final blob `c512e62d90f3be420afabeed61ad392d87f23815`。原始 `silk.html`、native C／HLSL／CSO、build scripts 與人工測試 log 未修改。
 - 保留原有 15 秒 capture、callback／frame interval、clamped display dt、accumulator remainder、實際 fixed-step count、CPU scopes、GPU timer capability check、input timing、Raycaster 與 WebGL draw／buffer counters。
 - 新增 renderer `renderBufferDirect()` per-call CPU timing：記錄 `yarnShadow`／`sceneRender` pass、object／material name/type、material side／transparency／depthWrite、geometry position/index count、group range 和 per-call duration；raw sample 上限 4096，summary 提供 by-pass 與最慢呼叫。
 - WebGL draw／buffer methods 現在保存 per-call method/category/frame/duration，raw sample 上限 8192；summary 按 API method 分組並列出最慢呼叫。這些時間均巢狀於 renderer CPU submission，不可與外層 scope 相加，也不代表 GPU execution time。
+- 每個 RAF frame 增加 read-only interaction snapshot：stocking held／settling、skirt active／pinched／pinned、camera orbit、pointer capture、keyboard；draw／GL API samples 用 frame index 對回狀態，讓慢呼叫能與實際操作階段關聯。
 - 修正 Raycaster input attribution：測試頁的 `capturePointer(e)` 以 `hitCloth(e.type)` 傳入 pointer event type，nearest-hit tag 將事件型別附加至對應 Raycaster sample；其他 raycast 仍可標記 `other`。
 - `yarnShadows()` 與主場景 `renderer.render()` 外的 profiler-only pass marker，令 GPU timer extension 不支援時仍可分類各自 CPU draw submissions。GPU query 如有支援仍只非阻塞 poll；不呼叫 `gl.finish`、Flush 或同步 readback。
 - 遞迴影響檢查：`hitCloth` 只新增診斷參數，不改變 nearest-hit、blocker／hem／mask、return value、pointer capture、patch／drag 或 solver；renderer／GL wrappers 只在 recording 時呼叫原方法，保留 receiver／arguments／return／exception；pass marker 不改動 render order。探針有額外 CPU timing／sample allocation overhead。
-- 驗證：GitHub commit read-back 確認只改一個 test HTML file，profiler script 及修改後 `hitCloth()`／`animate()` function bodies 通過 V8 syntax parsing，19 個替換 anchors 唯一命中。**未在 Chrome／WebGL 實機執行新版 profiler**，目前沒有新版 per-draw/per-API JSON 或 runtime PASS。
+- 驗證：GitHub read-back 確認兩個 profiler commits 均只改一個 test HTML file，profiler script 及修改後 `hitCloth()`／`animate()` function bodies 通過 V8 syntax parsing，19 個替換 anchors 唯一命中。**未在 Chrome／WebGL 實機執行新版 profiler**，目前沒有新版 per-draw/per-API JSON 或 runtime PASS。
 
 ## 最新 HTML 性能資料（2026-12-21 capture）
 
