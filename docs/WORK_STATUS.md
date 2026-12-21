@@ -5,7 +5,7 @@
 本輪工作：檢查最新 15 秒 HTML performance JSON；擴充 per-draw／per-API renderer attribution 與 pointerdown Raycaster correlation
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪 native C／HLSL source：未修改；僅修改 tests/html_test/silk_M.html 的測試量測探針
+本輪程式碼：僅修改 tests/html_test/silk_M.html；native C／HLSL／CSO 未修改。另同步 IMPLEMENT_DETAIL、WORK_LOG、WORK_STATUS、LAST_WORK_REPORT。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
 ## 最新驗證證據
@@ -74,11 +74,12 @@
 4. Hosiery far-to-near transparent draw ordering、Cull Front／Cull Back passes、alpha blending、depth-write disabled，以及 per-leg intact-yarn shadow passes均已 source-integrated；尚待的是逐材質 reference／pixel acceptance，不是缺少這些 source paths。
 5. 一般 Debug 使用 Direct3D core runtime，不強制要求 SDKLayers／D3D11 Debug Layer；Feature Level 11_1 仍是硬性要求。
 
-## 下一個正確工作閘門
+## 下一個工作閘門
 
-先建立可重複執行的獨立 HTML reference capture，凍結 deterministic initial state、display/fixed clock、input／wind trajectory，逐 substep 保存 stocking node／velocity、collision 與 chart-copy state、contact field、skirt simulation state 及 tolerances；再將資料接入 native regression。沒有獨立 HTML 輸出前，不得用 native 自產數值充作 golden values。
+1. **先完成 performance attribution retest：**以更新後的 `tests/html_test/silk_M.html` 固定 viewport／DPR／camera／lighting／browser／GPU，重做 15 秒裙料／絲襪拖動及左右鍵 orbit；檢查 `summary.renderBufferDirect`、`renderCalls[]`、`summary.glApiCpuMs`、`glApiCalls[]` 與已修正 pointerdown association 的 `raycasts[]`。在得到這份新 JSON 前，不宣稱本輪找到單一 draw／API root cause，也不據此提交 renderer optimization。
+2. **Stage 5 correctness freeze 仍是 solver 修改前的硬閘門：**獨立建立 deterministic HTML reference capture，凍結 initial state、display/fixed clock、input／wind trajectory，逐 substep 保存 stocking node／velocity、collision／stitch-copy、contact field、skirt simulation state 及 tolerances，再接入 native regression。不能用 unscripted performance capture 或 native 自產資料冒充 HTML golden oracle。
 
-其餘未完成 acceptance：逐材質 pixel/reference comparison、120D 實物校準、真正 OS Alt+Tab/deactivation 與實體滑鼠 smoke、clean-machine deployment、完整 Release frame pacing／性能基線。只有在 reference freeze 後且 profiler 顯示 picker 是瓶頸時，才評估 BVH/refit。
+其餘未完成 acceptance：逐材質 pixel/reference comparison、120D 實物校準、真正 OS Alt+Tab/deactivation 與實體滑鼠 smoke、clean-machine deployment、完整 Release frame pacing／性能基線。只有 Stage 5 correctness freeze 完成，且 profiler 證實 picker 是瓶頸時，才評估 BVH/refit。
 
 ## 測試與驗證政策
 
