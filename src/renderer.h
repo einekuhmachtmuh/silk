@@ -7,6 +7,9 @@
 
 #include <windows.h>
 #include <d3d11_1.h>
+#ifdef SILK_DEBUG
+#include <d3d11sdklayers.h>
+#endif
 #include <dxgi1_2.h>
 
 #include "camera.h"
@@ -163,6 +166,7 @@ typedef struct SilkRenderer
 	int initialized;
 #ifdef SILK_DEBUG
 	SilkRendererGpuProfiler gpu_profiler;
+	ID3D11InfoQueue *debug_info_queue;
 #endif
 } SilkRenderer;
 
@@ -185,6 +189,6 @@ int silk_renderer_update_stocking_meshes(
 int silk_renderer_update_skirt_meshes(
 	SilkRenderer *renderer,
 	const SilkSceneGeometry *scene);
-void silk_renderer_destroy(SilkRenderer *renderer);
+int silk_renderer_destroy(SilkRenderer *renderer);
 
 #endif
