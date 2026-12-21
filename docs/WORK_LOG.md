@@ -2363,3 +2363,42 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 - docs/WORK_STATUS.md 已將本輪修正列為 latest status；commit ba53a1c65a64c2c06be0a7a83cfa2c32305f4adb，ordinary guard 與 comparator 驗證狀態更新 commit 58c478ce9068f637dc9e4a7a218820bb0e13bb57、637c32e638fcef9656828e2d710a4f983bfed70e；final blob 6b821642b6376304edd9f6f5bedd3a55e753c677。
 - 本輪沒有修改 silk.html、native C／HLSL／CSO／ABI、Makefile／build scripts、native regression、tests/compile.log 或 tests/debug.log；沒有使用 native-d3d11-foundation source。未執行 Windows/UCRT64 build、native regression 或 D3D11 runtime。Stage 5 correctness freeze 仍未完成。
 
+## 63. 2026-12-21 修正 HTML fixed-step reference capture 的 clock precision
+
+### 指定 profiler JSON 與分析界線
+
+- 使用者指定 `tests/html_test/silk_M_perf_1797857324302.json`（blob `71517b02168b860a16f130adf8cb489125bd0e92`）：Chrome 159／Windows 10、1920×911、DPR 1、30 s；276 rendered frames、effective RAF 9.16 Hz、callback CPU mean 90.084 ms；1,361 fixed steps。主要 CPU means：`physics` 12.187 ms、`skirtStep` 26.233 ms、`skirtConstraints` 23.707 ms、`skirtFlush` 30.557 ms、`skirtFlushHemFacing` 14.634 ms、`rendererSubmit` 2.686 ms。
+- 該檔 GPU query：`sceneRender` n=273、mean 30.398 ms、p50 31.028、p95 32.052；`yarnShadow` n=274、mean 3.756 ms、p50 4.902、p95 5.058；disjoint／errors／dropped／skipped 均為 0，pendingAtEnd=5。
+- 使用者指定 `tests/html_test/silk_M_perf_1797857407858.json`（blob `4bc8da64713b95385d93fd0bc07d8398a6e09e28`）：相同 browser／viewport／DPR／duration；252 rendered frames、effective RAF 8.35 Hz、callback CPU mean 98.536 ms；1,247 fixed steps。主要 CPU means：`physics` 15.356 ms、`skirtStep` 26.900 ms、`skirtConstraints` 24.190 ms、`skirtFlush` 30.440 ms、`skirtFlushHemFacing` 14.679 ms、`rendererSubmit` 2.731 ms。
+- 第二檔 GPU query：`sceneRender` n=249、mean 31.436 ms、p50 31.645、p95 32.188；`yarnShadow` n=249、mean 4.412 ms、p50 4.906、p95 5.095；disjoint／errors／dropped／skipped 均為 0，pendingAtEnd=6。
+- 這兩份 30 s performance captures 的每個 rendered callback 都有 4–5 個 fixed substeps（zeroFixed=0）；它們不是 150-step reference-capture JSON，不能用來證明 correctness harness 的每步 clock contract。兩份 sceneRender GPU scope 約 30–31 ms，反映整段場景 GPU commands；`rendererSubmit` 仍是 CPU submission，不是 GPU time。CPU parent／child stages 巢狀，禁止重複相加。上述數據不足以單獨歸因某個 shader／mesh，也不授權在 Stage 5 前改 solver 或 HLSL。
+
+### 問題定位
+
+- 使用者回報 reference capture 錯誤：`固定步長時鐘偏離預期：fixedSteps=0, dt=0.011111111111110858`。
+- 對照 `tests/html_test/silk_M.html` 的 `runCapture()`、`animate(ms)` 和 authoritative `silk.html` 的原始 `animate(ms)`。Harness 原先令 `lastClock=windEpoch`，再傳入 `windEpoch+(i+1)*STEP_SECONDS*1000`；test page 的 `animate()` 仍由兩個 absolute timestamp 相減計算 `dt`。當次回報 dt 與 binary `1/90`（`0.011111111111111112`）相差 `-2.5326962749261384e-16`，略低於 solver step。
+- Capture 前 accumulator 為 0；原 solver loop 使用嚴格 `while (accumulator >= step)`，故該 frame 沒有進入迴圈，回報 fixedSteps=0。這是 test-only synthetic clock 的 floating-point quantization，不是 `physics()`／`drape.step()` 出錯，也不是兩份 performance JSON 的 frame-step anomaly。authoritative `silk.html` 的固定步長／solver 未修改。
+
+### 實作與下游相容性
+
+- 修改 `tests/html_test/silk_M.html`（source commit [a630807459514a5f4d0fec839986a24cf2581822](https://github.com/einekuhmachtmuh/silk/commit/a630807459514a5f4d0fec839986a24cf2581822)，blob `e3c34e4167438371ab6cd37f704bcca15d0df9be`）：
+  - `silkReferenceCapture.fixedDtSeconds` 讓 harness 對每次人工 callback 直接傳入與 solver `step=1/90` 同一個浮點值，避免從 epoch timestamp subtraction 重建 dt。
+  - `fixedWindTimeSeconds=(i+1)/90` 使 simulation wind time 直接對應 step index；reference capture 的 `drape.step()` 直接消費該值，不再由 display timestamp／accumulator 重建。
+  - capture running 時略過一般 idle-RAF gate，確保 150 個 harness frame 都進入更新路徑；一般 RAF 模式的 clock、wind formula、idle gate 與 solver 的嚴格 `>=` 均保持不變。
+  - 每步要求 `fixedSteps===1`、`displayDtSeconds===STEP_SECONDS`、`accumulatorSeconds===0)、wind time 等於 `(stepIndex+1)/90)。每次 callback 的 finally 及整次 capture 的 finally 都清空兩個 clock override，避免狀態洩漏。
+  - JSON `meta.clockMode='explicit-fixed-dt-and-step-wind-time'` 記錄新 clock contract。
+- 修改 `tests/html_test/reference_repeatability.html`（commit [0237e2d67f678c244fad37f16510aba81168dacc](https://github.com/einekuhmachtmuh/silk/commit/0237e2d67f678c244fad37f16510aba81168dacc)，blob `b3f690fc18bc13a9372e027e89df8a020c927b47`）：將 `clockMode` 加入 compatibility keys，且只接受 `explicit-fixed-dt-and-step-wind-time`。舊 capture 缺少此欄位或採不同時計方式時，compare validation 會拒絕混比。
+- 更新 `docs/IMPLEMENT_DETAIL.md` §10.3（commit [1a066ac548c51ce6dd80d742ac639775fc0c6880](https://github.com/einekuhmachtmuh/silk/commit/1a066ac548c51ce6dd80d742ac639775fc0c6880)，blob `d94999c26688af5773d1e6182f6da6a3f1acef7e`），說明絕對 timestamp quantization 根因、明確 dt／wind contract、idle gate bypass、strict solver gate 不變及 comparator 相容性。
+
+### 遞迴影響檢查
+
+- 修改限定於 test-only `silk_M.html` clock adapter／reference capture assertions，以及只消費其 JSON 的 `reference_repeatability.html`；更新 IMPLEMENT_DETAIL §10.3。本次不改 `silk.html`、geometry、`hitCloth()`、`beginGrab()`、`risePatch()`、`physics()`、`drape.step()` 的公式／constraint order、render update order、pointer／camera input、native C／HLSL／CSO／ABI、Makefile／build scripts、native tests、package 或 profiler instrumentation。
+- 不改 `tests/compile.log`／`tests/debug.log`；其現有 PASS 記錄仍只適用先前記錄的 source revision。本輪沒有使用 `native-d3d11-foundation` source，沒有大段照搬其他分支。
+
+### 驗證與未完成事項
+
+- GitHub read-back blob：`silk_M.html=e3c34e4167438371ab6cd37f704bcca15d0df9be`、`reference_repeatability.html=b3f690fc18bc13a9372e027e89df8a020c927b47`、`IMPLEMENT_DETAIL.md=d94999c26688af5773d1e6182f6da6a3f1acef7e`。
+- V8 Function parser 對修改後 `animate()`、reference capture harness 及 repeatability utility inline script 均通過。Synthetic clock regression 重現舊 dt：`0.011111111111110858 < 1/90`，從零 accumulator 得到 0 substeps；改用 direct `STEP_SECONDS` 後 150 frame 產生 150 個 substeps，每 frame 恰一個、remainder 全為 0，wind time 符合 `(i+1)/90`。Source checks 確認 metadata／comparator clockMode gating 與 override cleanup 存在。
+- 上述是 V8 syntax／synthetic arithmetic and control-flow checks，不是目標 Chrome／WebGL 實測。本輪沒有執行 ordinary／rise 150-step capture，沒有產生 reference JSON，也沒有執行 Windows/UCRT64 Debug／Release build、native regression、D3D11 runtime 或 filesystem-picker integration。
+- Stage 5 correctness freeze 仍未完成：需在目標 Chrome 對 ordinary／rise 各至少重複兩次，使用更新後 repeatability utility 檢查初始 pick、150 個 state frames 與逐欄位差異，再依實際 repeatability 建立 tolerances，完成 native decoder／comparator 並接入 regression。完成前不改 authoritative solver 或 shader。
+
