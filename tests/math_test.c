@@ -8659,6 +8659,178 @@ static int silk_test_body_pose_reflex_reference(SilkSceneGeometry *scene)
 	return 1;
 }
 
+
+static int silk_test_body_animation_clock_integration(SilkSceneGeometry *scene)
+{
+	static const double display_delta_samples[] = {
+		1.0 / 120.0,
+		1.0 / 60.0,
+		1.0 / 30.0,
+		0.080,
+		1.0 / 90.0,
+		1.0 / 45.0
+	};
+	const double fixed_delta_seconds = 1.0 / 90.0;
+	const unsigned int frame_count = 240u;
+	SilkBodyPose pose = {0};
+	SilkTestBodyReflexReference reflex_reference = {0};
+	SilkBodySwing actual_swing = {0};
+	SilkBodySwing expected_swing = {0};
+	double accumulator_seconds = 0.0;
+	double display_clock_seconds = 0.0;
+	unsigned int zero_step_frames = 0u;
+	unsigned int multi_step_frames = 0u;
+	unsigned int total_fixed_steps = 0u;
+	unsigned int frame_index;
+
+	SILK_TEST_CHECK(scene != NULL && scene->initialized == 1);
+	reflex_reference.side = 1;
+	SILK_TEST_CHECK(silk_body_pose_initialize(&pose, scene));
+
+	/*
+	 * Mirror the main-loop clock domains: visual elapsed time receives the
+	 * uncapped display delta; reflex and the fixed-step accumulator receive
+	 * the 55 ms-clamped delta. Reflex/pose advances once per display frame,
+	 * while pull-swing advances zero, one or several times at 1/90 s.
+	 */
+	for (frame_index = 0u; frame_index < frame_count; ++frame_index)
+	{
+		const double raw_delta_seconds =
+			display_delta_samples[
+				(size_t)frame_index %
+				(sizeof(display_delta_samples) / sizeof(display_delta_samples[0]))];
+		const double simulation_delta_seconds =
+			raw_delta_seconds > 0.055 ? 0.055 : raw_delta_seconds;
+		const double phase = (double)frame_index;
+		const int held =
+			frame_index < 30u ||
+			(frame_index >= 48u && frame_index < 96u) ||
+			(frame_index >= 120u && frame_index < 144u);
+		const int active_side = frame_index < 48u ? -1 : 1;
+		const float tension = (float)(
+			0.12 + 0.78 * (0.5 + 0.5 * sin(phase * 0.037)));
+		const SilkVec3 target_body_local = {
+			(float)(0.42 * sin(phase * 0.071) - 0.04),
+			(float)(0.24 * cos(phase * 0.053) + 0.025),
+			(float)(0.60 * sin(phase * 0.11))
+		};
+		const SilkVec3 fixed_target = held ?
+			target_body_local : (SilkVec3){0.0f, 0.0f, 0.0f};
+		const float fixed_tension = held ? tension : 0.0f;
+		unsigned int fixed_steps_this_frame = 0u;
+		SilkBodyTransform actual_transform;
+		double actual_balance;
+		double expected_rotation;
+		double expected_translation;
+
+		display_clock_seconds += raw_delta_seconds;
+
+		SILK_TEST_CHECK(silk_test_body_pose_reflex_step(
+			&pose,
+			&reflex_reference,
+			simulation_delta_seconds,
+			held,
+			held ? tension : 0.0f,
+			active_side));
+		SILK_TEST_CHECK(silk_test_body_pose_reflex_check_geometry(
+			&pose, scene, &reflex_reference));
+
+		accumulator_seconds += simulation_delta_seconds;
+		while (accumulator_seconds >= fixed_delta_seconds)
+		{
+			const double sway_x = held ?
+				(double)fixed_target.x * 0.065 : 0.0;
+			const double sway_y = held ?
+				(double)fixed_target.y * 0.05 : 0.0;
+
+			expected_swing.tension = held ?
+				(double)fixed_tension :
+				expected_swing.tension * exp(-fixed_delta_seconds * 9.0);
+			expected_swing.velocity_x +=
+				((sway_x - expected_swing.offset_x) * 62.0 -
+					6.0 * expected_swing.velocity_x) * fixed_delta_seconds;
+			expected_swing.velocity_y +=
+				((sway_y - expected_swing.offset_y) * 62.0 -
+					6.0 * expected_swing.velocity_y) * fixed_delta_seconds;
+			expected_swing.offset_x +=
+				expected_swing.velocity_x * fixed_delta_seconds;
+			expected_swing.offset_y +=
+				expected_swing.velocity_y * fixed_delta_seconds;
+
+			SILK_TEST_CHECK(silk_body_swing_step(
+				&actual_swing,
+				fixed_delta_seconds,
+				held,
+				fixed_target,
+				fixed_tension));
+			SILK_TEST_CHECK(fabs(
+				actual_swing.offset_x - expected_swing.offset_x) <= 1.0e-13);
+			SILK_TEST_CHECK(fabs(
+				actual_swing.offset_y - expected_swing.offset_y) <= 1.0e-13);
+			SILK_TEST_CHECK(fabs(
+				actual_swing.velocity_x - expected_swing.velocity_x) <= 1.0e-13);
+			SILK_TEST_CHECK(fabs(
+				actual_swing.velocity_y - expected_swing.velocity_y) <= 1.0e-13);
+			SILK_TEST_CHECK(fabs(
+				actual_swing.tension - expected_swing.tension) <= 1.0e-13);
+
+			accumulator_seconds -= fixed_delta_seconds;
+			++fixed_steps_this_frame;
+			++total_fixed_steps;
+		}
+
+		if (fixed_steps_this_frame == 0u)
+			++zero_step_frames;
+		else if (fixed_steps_this_frame > 1u)
+			++multi_step_frames;
+
+		SILK_TEST_CHECK(silk_body_pose_get_reflex_balance(
+			&pose, &actual_balance));
+		SILK_TEST_CHECK(fabs(
+			actual_balance - reflex_reference.balance) <= 2.0e-12);
+		SILK_TEST_CHECK(silk_body_pose_evaluate_body_transform(
+			actual_swing.offset_x,
+			actual_balance,
+			display_clock_seconds,
+			&actual_transform));
+
+		expected_rotation =
+			-expected_swing.offset_x * 0.54 +
+			reflex_reference.balance * 0.018;
+		if (expected_rotation < -0.045)
+			expected_rotation = -0.045;
+		else if (expected_rotation > 0.045)
+			expected_rotation = 0.045;
+		expected_rotation +=
+			sin(display_clock_seconds * 0.77) * 0.0022;
+		expected_translation = sin(expected_rotation) * 0.22;
+
+		SILK_TEST_CHECK(silk_test_near(
+			actual_transform.rotation_z_radians,
+			(float)expected_rotation,
+			1.0e-7f));
+		SILK_TEST_CHECK(silk_test_near(
+			actual_transform.translation_x,
+			(float)expected_translation,
+			1.0e-7f));
+
+		if (frame_index == 0u)
+			SILK_TEST_CHECK(fixed_steps_this_frame == 0u);
+	}
+
+	SILK_TEST_CHECK(zero_step_frames > 0u);
+	SILK_TEST_CHECK(multi_step_frames > 0u);
+	SILK_TEST_CHECK(total_fixed_steps > 0u);
+	SILK_TEST_CHECK(reflex_reference.value == 0.0);
+	SILK_TEST_CHECK(reflex_reference.following == 0.0);
+	SILK_TEST_CHECK(reflex_reference.balance == 0.0);
+	SILK_TEST_CHECK(silk_test_body_pose_reflex_check_geometry(
+		&pose, scene, &reflex_reference));
+
+	silk_body_pose_destroy(&pose);
+	return 1;
+}
+
 static int silk_test_scene_geometry_owner(void)
 {
 	SilkSceneGeometry scene = {0};
@@ -8704,6 +8876,7 @@ static int silk_test_scene_geometry_owner(void)
 	SILK_TEST_CHECK(silk_scene_validate_geometry(&scene));
 	SILK_TEST_CHECK(silk_test_body_pose(&scene));
 	SILK_TEST_CHECK(silk_test_body_pose_reflex_reference(&scene));
+	SILK_TEST_CHECK(silk_test_body_animation_clock_integration(&scene));
 
 	/*
 	 * The waistband's row zero is the skirt's complete waist cut edge.
