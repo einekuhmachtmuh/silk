@@ -56,8 +56,8 @@ IMPLEMENT_PLAN §8.1 要求每一步保存 solver state、contact、stretch、sk
 - [comparator validation hardening](https://github.com/einekuhmachtmuh/silk/commit/7a5e1611cf390bb682c46328561e2ada380daa68)
 - [static skirt／hem topology validation](https://github.com/einekuhmachtmuh/silk/commit/c3297656f30d4fb7fc5558b43b940a443c054713)（reference_repeatability.html 最終 blob：b41ea99d473a0985e381e3514daec8b35c59bc88）
 - [IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/commit/9eda549e5ff296af5c28ace7baee6c6d19b46afe)
-- [WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/commit/51a483edcfc71b6b1c5ee35d8fe0b4f430ed0547)
-- [WORK_LOG.md](https://github.com/einekuhmachtmuh/silk/commit/fa11d35a5ba24d567615c8bc85f3a8fa657da212)
+- [WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/commit/4d3381b7c106f261a5ad59d5934596d49323e9bf)
+- [WORK_LOG.md](https://github.com/einekuhmachtmuh/silk/commit/11476aa65da7a8fc418866cd1ffae8b83b7a8524)
 
 ## 6. 驗證結果與界線
 
@@ -66,7 +66,7 @@ Source／synthetic checks：
 - V3 header valid fixture 有 0 errors；將 derivedFrameCount 改為 149 或移除 skirt index 的 negative fixtures 均被拒絕。
 - V3 frame valid fixture 有 0 errors；不正確的 stocking nodeState length 被拒絕。
 - V1／V2 舊格式 synthetic compatibility fixtures 均有 0 errors。
-- JSONL reader 的 mock stream 將 newline 分割在不同 chunks，仍正確讀取兩行 JSON。
+- JSONL reader 的 mock stream 將 newline 分割在不同 chunks，仍正確讀取兩行 JSON。另以兩份各含 header + 150 frames 的 mock JSONL 執行 compareJsonLinesFiles 完整控制流程，通過 header／frame validation、逐對讀取與 EOF；該測試以 compareNode 計數 stub 取代真正數值比較，故不代表 typed-array numeric diff 或 Chrome integration。
 
 **未執行的驗證：**本執行環境沒有目標 Chrome DOM／File System Access／browser stream runtime，故未實際執行 V3 ordinary／rise capture、gzip 檔案輸出或真實 JSONL streaming comparison；也未取得實際 V3 檔案大小。沒有執行 Windows/UCRT64 Debug／Release build、native regression、D3D11 runtime、GPU profiling 或 visual acceptance。tests/compile.log 與 tests/debug.log 未修改；其中既有 PASS 僅適用其所記錄的 source revision，不能視為 V3 browser integration evidence。
 
