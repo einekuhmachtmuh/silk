@@ -151,6 +151,7 @@
 - `tests/html_test/silk_M.html` 最終 source commit：`835366fa774e329f1929cba575ed99e0756e87ab`；blob：`dc413ec177d649912af4ed478eba0ca31b82c74b`。
 - Raw per-call timeline 上限仍為 `renderCalls=4096`、`glApiCalls=8192`。每次攔截到的 render call duration 另寫入 per-pass numeric accumulator；draw／buffer API duration 另寫入 per-method accumulator。Summary 的 render count／distribution／pass distribution，以及 GL method count／distribution／total，現在以完整 capture 的 accumulator 計算，不再只看 raw prefix。
 - 新增線上 bounded top-K retention：全程最慢 16 個 render calls、12 個 GL API calls；不需為此保存所有 per-call object。新增 `rawSamplesStored`／`rawSamplesDropped` 與 `glApiRawSamplesStored`／`glApiRawSamplesDropped`，並在 metadata 說明 raw timeline 是 bounded detail、summary 涵蓋全程。Top-K 以未四捨五入 duration 排序，輸出時才按既有精度格式化。
+- 此修改不會回填已產生的兩份舊 JSON；被 raw sample cap 丟棄的逐呼叫紀錄無法從既有檔案還原。完整 per-call distribution 必須由新版測試頁重新 capture。
 - `docs/IMPLEMENT_DETAIL.md` §10.3 已同步；detail commit：`b5311359de73497a991721bb65afd5ad16fc66cb`，blob：`26b6e90b093e09b331b3bad628ce64e15a90d518`。
 
 ### 遞迴影響與驗證界線
