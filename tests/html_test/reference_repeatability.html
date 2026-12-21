@@ -164,16 +164,16 @@ function validateCapture(report, label)
 		const isCompactCapture = report.schemaVersion === 2;
 		const checkpointIndices = [ 0, 44, 45, 46, 74, 119, 132, 133, 149 ];
 		const checkpointSet = new Set(checkpointIndices);
+		const geometryKeys = [
+			'skirtRenderPosition', 'skirtRenderNormal',
+			'hemFacingPosition', 'hemFacingNormal', 'edgeShadowPixels'
+		];
 		if (isCompactCapture)
 		{
 			if (meta.captureLayout !== 'dynamic-solver-state-every-step;derived-render-state-at-checkpoints' ||
 				stableStringify(meta.derivedCheckpointIndices) !== stableStringify(checkpointIndices))
 				errors.push(label + ': V2 capture layout／derived checkpoint indices 不符。');
 			const initialPatch = report.initial.patchState;
-			const geometryKeys = [
-				'skirtRenderPosition', 'skirtRenderNormal',
-				'hemFacingPosition', 'hemFacingNormal', 'edgeShadowPixels'
-			];
 			if (!initialPatch || !isEncodedArray(initialPatch.nodeState) ||
 				!isEncodedArray(initialPatch.copyState) ||
 				!Array.isArray(initialPatch.nodeStateLayout) ||
