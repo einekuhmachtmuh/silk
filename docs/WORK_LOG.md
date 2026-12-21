@@ -2137,3 +2137,11 @@ Debug CPU timing scopes（2026-12-19 source candidate）：main loop 將輸出 `
 ### Next gate
 
 Re-run the 15-second test using this updated `silk_M.html` under the same viewport／DPR／camera／lighting／browser／GPU conditions and the same skirt／hosiery drag plus left/right orbit activity. Inspect `summary.renderBufferDirect`, raw `renderCalls[]`, `summary.glApiCpuMs`, raw `glApiCalls[]`, and the now pointer-tagged `raycasts[]`. Only then decide whether the long tail sits in a mesh/material draw, a GL entrypoint, or renderer work outside those calls. Keep Stage 5's deterministic per-substep HTML golden dataset as the correctness gate; do not change the authoritative CPU solver from this performance report alone.
+
+## 55. 2026-12-21 HTML profiler frame interaction correlation
+
+- Follow-up test-page commit：`b15647a8e82dbc03fd16fec317714ccd2ace2a48`；只修改 `tests/html_test/silk_M.html`，final test-page blob `c512e62d90f3be420afabeed61ad392d87f23815`。
+- 每個 recorded RAF frame 增加 read-only `frame.interaction` snapshot：`stockingHeld`、`stockingSettling`、`skirtActive`、`skirtPinched`、`skirtPinned`、`cameraOrbit`、`pointerCaptured`、`keyboard`。
+- `renderCalls[]`、`glApiCalls[]` 都保留 frame index，故下一次報表可以用 frame index 對回實際 interaction state，再將慢 draw／GL API 呼叫區分為 hosiery held、skirt active／pinched、camera orbit 或其他時段。這比只按 pointerdown／move event 時間戳推測操作狀態更直接。
+- 遞迴影響檢查：只讀取既有 `grab`、`drape`、`dressPinned`、`orbit`、`activePointer`、`keyboard` state；未寫入這些 state，也未改變 camera、pointer capture、cloth／skirt solver、renderer 或 material path。Snapshot 只在 profiler recording 且 RAF callback 有 `profileFrame` 時建立。
+- Profiler script 與修改後 `animate()` function body 通過 V8 syntax parsing；尚未在 Chrome／WebGL 實機執行，沒有此版本 JSON，也未執行 native build/runtime。需待相同 15 秒互動測試驗證欄位和 per-draw correlation。
