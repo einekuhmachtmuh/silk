@@ -24,6 +24,18 @@ typedef enum SilkPointerMoveAction
 	SILK_POINTER_MOVE_CAMERA_GESTURE
 } SilkPointerMoveAction;
 
+static inline int silk_pointer_state_has_active_owner(
+	const SilkLeftButtonState *left_button_state,
+	const SilkCameraGesture *camera_gesture,
+	int stocking_drag_is_held)
+{
+	return (left_button_state != 0 &&
+		*left_button_state != SILK_LEFT_BUTTON_STATE_NONE) ||
+		(camera_gesture != 0 &&
+		*camera_gesture != SILK_CAMERA_GESTURE_NONE) ||
+		stocking_drag_is_held != 0;
+}
+
 static inline int silk_pointer_state_can_begin(
 	const SilkLeftButtonState *left_button_state,
 	const SilkCameraGesture *camera_gesture,
