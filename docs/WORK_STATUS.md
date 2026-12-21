@@ -3,7 +3,6 @@
 更新日期：2026-12-21
 工作分支：native-d3d11-dev
 本輪工作：移除一般 Debug 啟動對 D3D11 SDKLayers／Debug Layer 的硬性依賴；保留自有 diagnostics 與完整持續性 regression suite
-本輪文件 commit 後 branch HEAD 另行更新
 renderer cleanup／Debug device 修正：src/renderer.c cefd16f3fbd2f9657079444b82a1eae9fcdb22e0
 renderer interface 修正：src/renderer.h e373cde6a9c5d7c6e4c623a573218f14098e7234
 shutdown 修正：src/main.c 8048fd1e9242c85865da10e076195ac627cf8558
