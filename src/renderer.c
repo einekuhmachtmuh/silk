@@ -4313,13 +4313,6 @@ void silk_renderer_destroy(SilkRenderer *renderer)
 		ID3D11RenderTargetView_Release(renderer->render_target_view);
 	if (renderer->swap_chain != NULL)
 		IDXGISwapChain1_Release(renderer->swap_chain);
-#ifdef SILK_DEBUG
-	if (renderer->debug_info_queue != NULL)
-	{
-		debug_audit_passed = silk_renderer_debug_audit_info_queue(renderer);
-		ID3D11InfoQueue_Release(renderer->debug_info_queue);
-	}
-#endif
 	if (renderer->context != NULL)
 		ID3D11DeviceContext1_Release(renderer->context);
 	if (renderer->device != NULL)
