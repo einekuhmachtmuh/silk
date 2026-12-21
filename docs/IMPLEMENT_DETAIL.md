@@ -1569,7 +1569,7 @@ tests/test_yarn_shadow_side_01.png
 
 截圖只能支持它實際顯示的視覺判斷，不能單獨證明 solver state、fixed-step 數值等價、沒有 race、GPU precision 或效能提升。這些仍須搭配 CPU reference／regression、debug log、GPU capture／timestamp 或對應數值檢查；若截圖與數值證據回答不同問題，須分別記錄，不互相替代。
 
-### 10.2 Debug-mode Win32 integration replay 與 D3D11 InfoQueue audit
+### 10.2 Debug-mode Win32 integration replay 與 Direct3D core diagnostics
 
 `scripts/build.sh debug` 會執行 `make test`；該 regression suite 現在額外建置並執行 `build/win32_input_test.exe`。測試入口為 `tests/win32_input_test.c`，測試實作位於 `src/win32_app.c`，直接重用 production `silk_win32_window_proc`，但建立隔離的 temporary HWND 與零初始化 `SilkApp`，不初始化 scene／renderer，也不改動正式視窗的 camera 或 interaction state。
 
@@ -1584,9 +1584,12 @@ Win32 integration replay 覆蓋：
 
 **驗證界線：**LMB／RMB／move／wheel、`WM_CANCELMODE` 與 `WM_ACTIVATEAPP(FALSE)` 使用 `SendMessage` 注入指定訊息至 production WndProc；`WM_CAPTURECHANGED`、`WM_KILLFOCUS`、`WM_SIZE` 分別由 `ReleaseCapture`、`SetFocus`、`SetWindowPos` 實際 API 呼叫觸發。因此這是 Win32 window-procedure／OS API integration regression，不是實體滑鼠硬體輸入測試，也不是跨 process 的真正 Alt+Tab/deactivation 測試。此項須以目標 Windows 執行為 PASS；有測試 source 不等同已執行。
 
-D3D11 部分只在 `SILK_DEBUG` renderer device 增加 `D3D11_CREATE_DEVICE_DEBUG` flag，並由 `ID3D11Device::QueryInterface` 取得 `ID3D11InfoQueue`。`silk_renderer_destroy` 在清除 context state、釋放 renderer-owned resources 後讀取 message queue，記錄 corruption／error／warning，並檢查 queue 因 message-count limit 而丟棄的訊息數。任何 warning-or-higher 或 discarded messages 都使 audit 回傳失敗；`WinMain` 將其反映為非零 exit code（若先前已有失敗，保留原始錯誤碼）。Release 不設定 Debug flag、不取得 InfoQueue，也不執行此 audit。API 依據：[D3D11_CREATE_DEVICE_FLAG](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_create_device_flag)、[ID3D11InfoQueue::GetMessage](https://learn.microsoft.com/en-us/windows/win32/api/d3d11sdklayers/nf-d3d11sdklayers-id3d11infoqueue-getmessage)、[D3D11_MESSAGE_SEVERITY](https://learn.microsoft.com/en-us/windows/win32/api/d3d11sdklayers/ne-d3d11sdklayers-d3d11_message_severity)。
+**D3D11 runtime／SDK dependency boundary：**一般 Debug 與 Release 都只使用 Direct3D core runtime。
+SILK_DEBUG 保留專案自己的 HRESULT／Win32 error／device-removed diagnostics、stderr／tests/debug.log、QPC CPU timing，以及既有非同步 D3D11 timestamp/disjoint query ring；device flags 維持 D3D11_CREATE_DEVICE_BGRA_SUPPORT，不設定 D3D11_CREATE_DEVICE_DEBUG，不 QueryInterface 取得 ID3D11InfoQueue，也不包含 d3d11sdklayers.h。因此 D3D11 Debug Layer／SDKLayers runtime 不再是 app 啟動、Debug build 或 regression 的必要條件；Feature Level 11_1 仍是硬性要求，不作靜默降級。
 
-Debug Layer runtime 元件不存在時，`D3D11CreateDevice` 會失敗；本實作不 fallback 成未啟用 Debug Layer 的 device，並記錄 `DXGI_ERROR_SDK_COMPONENT_MISSING` 提示。Windows 10 的官方安裝說明列出 Graphics Tools optional feature；不同 Windows 版本須具備對應 SDKLayers runtime。完整 renderer audit 不是 `make test` 的工作：必須實際啟動 Debug app、讓目標 renderer/material/shadow/resize 路徑執行，再正常關閉，才會於 teardown 彙總該次 device lifetime 的 InfoQueue。Debug Layer 會增加執行成本，因此這份訊息 audit 不可作為 Release performance measurement。參考：[Microsoft Learn — Using the debug layer to debug apps](https://learn.microsoft.com/en-us/windows/win32/direct3d11/using-the-debug-layer-to-test-apps)、[Software Layers](https://learn.microsoft.com/en-us/windows/win32/direct3d11/overviews-direct3d-11-devices-layers)。
+Microsoft 將 Core Layer 定義為預設層，額外的 Debug Layer 提供較深入的參數及資源一致性檢查；啟用 D3D11_CREATE_DEVICE_DEBUG 才需要相符的 D3D11*SDKLayers.dll，缺少或版本不符會使 device creation 回報 DXGI_ERROR_SDK_COMPONENT_MISSING。Windows 10／11 可透過 Graphics Tools optional feature 安裝相應元件，其他版本須依 Microsoft 說明配對 SDK。這是額外的開發診斷，不是本專案 Windows SDK／runtime prerequisite；本專案以 MSYS2 UCRT64／MinGW-w64 提供建置 headers、import libraries 與 compiler。D3DCOMPILER_47.dll 則是 build-time shader_checker.exe 的獨立需求，不能與 SDKLayers 混為一談；application 本身不得匯入 D3DCompiler。
+
+自有 diagnostics 並不等價取代 Debug Layer 的 API-parameter／resource-binding validation；本專案選擇不讓這項可選驗證阻塞一般 Debug 啟動。若日後需要額外 Debug Layer audit，應在獨立驗證環境明確安裝 matching SDKLayers／Graphics Tools 並另行執行，不得改回預設強制依賴。參考：[Microsoft Learn — D3D11_CREATE_DEVICE_FLAG enumeration](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_create_device_flag)、[D3D11CreateDevice function](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-d3d11createdevice)、[Software Layers](https://learn.microsoft.com/en-us/windows/win32/direct3d11/overviews-direct3d-11-devices-layers)。
 
 Stage 5 的完整 HTML golden states **沒有在本輪產生或接入**。目前既有 `silk_test_body_swing_html_reference`、mixed display/fixed-step clock regression 與 serial/parallel trajectory 各自只覆蓋局部 recurrence、時鐘 composition 或兩條 native execution paths；serial/parallel 相同不表示兩者都符合 HTML。完整 oracle 必須從獨立 HTML reference execution 凍結確定初始 state、固定步長／input／wind trajectory，並逐 substep 保存 stocking nodes、velocity、collision/copy/seam、contact field、skirt state 及必要 derived data 與 tolerances。沒有這份獨立 reference dataset 前，不得把 native-generated values 當 HTML golden，也不得宣稱 Stage 5 完成。這些是數值測試，不需要視覺截圖。
 
