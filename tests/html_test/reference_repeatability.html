@@ -383,13 +383,9 @@ function validateJsonLinesFrame(frame, index, header, label)
 	const dynamic = frame.stocking, topology = initial.patchTopology, initialPatch = initial.patchState;
 	if (!dynamic || (dynamic.active && dynamic.rise !== expectedRise) ||
 		stableStringify(dynamic.nodeStateLayout) !== stableStringify([
-			'dx','dy','dz','vx','vy','vz','previousX','previousY','previousZ'
-		]) && false)
-		errors.push(label + ': frame ' + index + ' 的 stocking dynamic state layout／length 不符。');
-	if (dynamic && (stableStringify(dynamic.nodeStateLayout) !== stableStringify([
-		'dx','dy','dz','vx','vy','vz','previousX','previousZ'
-	]) || !isEncodedArray(dynamic.nodeState) ||
-		dynamic.nodeState.length !== (dynamic.active ? topology.nodes.length * 8 : 0)))
+			'dx','dy','dz','vx','vy','vz','previousX','previousZ'
+		]) || !isEncodedArray(dynamic.nodeState) ||
+		dynamic.nodeState.length !== (dynamic.active ? topology.nodes.length * 8 : 0))
 		errors.push(label + ': frame ' + index + ' 的 stocking dynamic state layout／length 不符。');
 	const checkpoint = frame.derivedCheckpoint;
 	const derivedLayout = ['positionX','positionY','positionZ','normalX','normalY','normalZ','stretch'];
