@@ -2216,3 +2216,25 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 - GitHub read-back and V8 parsing were repeated after the follow-up: all seven actual script blocks pass. Structural checks confirm a single after-frame hook and presence of exposure／calmRest／anchorRest／contactNode／planeNormal／tension fields.
 - Follow-up detail-document commit 612b4d1394cfa1b78e948a64fbaef0ff76dc1ce4; IMPLEMENT_DETAIL.md blob 8baafb44eb1b53104dc13efdc2ae33760a93b86e. WORK_STATUS follow-up commit 91e3550382cebccfb9a2d8c71176c7a317899194; final scope-correction commit cab8761e3cafb80b99a65eff9b6ca47963ed03c5; final WORK_STATUS.md blob b030ecefdbb2fe908da2de1bbf7dcd2ef6baac09.
 - No browser runtime capture was performed, so no ordinary／rise data file or accepted golden baseline exists. No native build／test／D3D11 runtime was run.
+
+## 58. 2026-12-21 HTML test JSON 直接儲存至指定資料夾
+
+### 問題與設計
+
+- 使用者在 silk_M_chrome.bat 的 Chrome --app 啟動方式下確認 GPU 路徑較順，但原有 JSON 仍透過 Blob、URL.createObjectURL() 與 <a download> 交給瀏覽器下載管理。該機制使用瀏覽器下載位置，不會因為 HTML 位於 tests/html_test/ 就自動寫入來源資料夾。
+- 改用 Chrome File System Access API：由 capture 按鈕的 user gesture 呼叫 showDirectoryPicker({mode:'readwrite'})，明確授權使用者選取 tests/html_test；使用 getFileHandle()、createWritable()、write()、close() 將報表寫入該目錄。瀏覽器必須取得使用者明確選取／授權，頁面不會自行推斷並靜默寫入 file:// 所在目錄。
+- 建立單一 window.__silkTestOutputDirectory，供 30 秒 performance profiler 與 ordinary／rise fixed-step reference capture 共用。Directory handle 只存在頁面記憶體，同一頁面工作階段沿用；重新載入後需再次選取。所有固定步長輸出檔名加 timestamp，避免同類 capture 覆蓋既有資料。
+- 效能報表在 30 秒 capture 結束後自動寫入；fixed-step reference JSON／JSON.GZ 在 150 steps 完成及編碼後寫入。I/O 不放進 animate()、RAF 或 fixed-step 迴圈。寫入失敗會明確顯示錯誤並保留待存資料，供使用者重新選取資料夾後重試；不再使用 a.download 或 object URL。
+
+### 遞迴影響檢查
+
+- 修改範圍限於 tests/html_test/silk_M.html 的 test-only output helper、兩個 capture 啟動／完成儲存流程與 UI 提示。silk.html authoritative source、場景／geometry／material、pointer handlers、physics()、drape.step()、animate() 的 fixed-step／render ordering、profiler metrics／query pool 均未更動。
+- 檔案寫入僅在使用者選定資料夾且 capture 已結束後執行；一般頁面啟動不會觸發 picker 或檔案 I/O。silk_M_chrome.bat 保持不變，GPU 啟動參數不受影響。
+- 同步 docs/IMPLEMENT_DETAIL.md §10.3、docs/WORK_STATUS.md、本工作紀錄及完整覆寫的 docs/LAST_WORK_REPORT.md。未修改 C／HLSL／CSO／ABI、Makefile／build scripts、native tests 或人工 tests/compile.log／tests/debug.log；未使用 native-d3d11-foundation source。
+
+### 驗證與界線
+
+- GitHub read-back 後，六個 inline JavaScript script blocks 均通過 V8 Function parser；source checks 確認共用 writer 唯一、兩個 JSON flows 均寫入該 writer，並且舊有 createObjectURL()／a.download 匯出路徑已移除。
+- 以 mock File System Access API 驗證：首次選取以 readwrite 開啟、同頁面後續 ensureDirectory() 重用 handle，並依序呼叫 getFileHandle、createWritable、write、close。這是 writer control-flow test，不是真實 Chrome filesystem integration test。
+- 本環境未執行 Windows Chrome --app、Intel HD 4400、真實資料夾 picker 或實際 JSON 寫入；未能確認目標機器的 file:// secure-context／policy 狀態及實際 driver runtime。必須在使用者的 Chrome 中第一次按 capture 時選取 tests/html_test，才能完成實機驗證。
+- 未重跑 Windows/UCRT64 build、native regression 或 D3D11 runtime；現存 tests/compile.log／tests/debug.log 維持原樣。此工作不改變 Stage 5 correctness freeze 仍未完成的狀態。
