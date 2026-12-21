@@ -2,10 +2,10 @@
 
 更新日期：2026-12-21
 工作分支：native-d3d11-dev
-本輪工作：分析 2026-12-21 ordinary／rise profiler captures，新增 interaction-conditioned capture-end CPU stage summary，並更新測試／狀態文件
+本輪工作：分析指定 ordinary／rise profiler JSON；將 150-step HTML reference exporter 改為 schema V2（每步完整 dynamic state、7 個 derived checkpoints），更新 repeatability comparator 與測試文件
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪程式碼：更新 tests/html_test/silk_M.html profiler（blob 26bbfff098b8cbd2e8dd393f5ee7757150e94af9），加入八種既有 interaction snapshot 的 true／false CPU stage summaries；profilerVersion=2026-12-21-substage-interaction-v1。更新 IMPLEMENT_DETAIL §10.3、WORK_LOG §64、本文件及 LAST_WORK_REPORT。沒有修改 authoritative silk.html、fixed-step reference harness、reference_repeatability.html、native C／HLSL／CSO／ABI、build scripts 或人工 logs。
+本輪程式碼：tests/html_test/silk_M.html 改為 fixed-step reference schemaVersion=2（150 steps 動態狀態逐步保存；derived render arrays 僅存於 [0,44,45,46,74,119,149] 七個 checkpoints）；tests/html_test/reference_repeatability.html 同時驗證 V1／V2。更新 IMPLEMENT_DETAIL §10.3、WORK_LOG §65、本文件及 LAST_WORK_REPORT。未修改 authoritative silk.html、native C／HLSL／CSO／ABI、build scripts 或人工 logs。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
 
@@ -287,3 +287,26 @@
 - 驗證：GitHub read-back 確認修改後 profiler script 通過 V8 Function syntax parsing；synthetic accumulator test 以 6,000 render samples 與 10,000 GL samples 驗證完整統計 count／mean／percentile／max、raw cap／overflow 及全程 top-K retention。此為 source／synthetic test，不是 Chrome／WebGL runtime test。
 - 尚未在目標 Chrome／GPU 重跑 profiler，故本輪不能宣稱實際報表已證明新的 overflow summary 行為；尚未重跑 Windows/UCRT64 build、native regression 或 D3D11 runtime。人工 build/debug logs 保持原樣，原有 PASS 仍只對應其測試版本。
 - Stage 5 correctness freeze 仍未完成；ordinary／rise HTML reference capture 的至少兩次重複性驗證、native decoder／per-field comparator、tolerance 建立與接入 regression 仍是下一道 correctness gate。
+
+## 最新追加狀態（2026-12-21：150-step reference capture schema V2 與指定 profiler JSON）
+
+### 使用者指定的最新 30 秒 profiler captures
+
+- [ordinary：silk_M_perf_1797859895166.json](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797859895166.json)，blob 3c8acceb6a97214ad94bdd2df6152a8f18c4dd75：30 s、274 rendered frames、9.10 Hz、1,352 fixed steps；callback CPU mean 87.918 ms。主要 CPU means：physics 7.258 ms、skirtStep 26.779 ms、skirtConstraints 24.273 ms（巢狀於 skirtStep）、skirtFlush 30.364 ms、skirtFlushHemFacing 14.545 ms（巢狀於 skirtFlush）、rendererSubmit 2.008 ms。GPU query：sceneRender n=272、mean 29.778 ms；yarnShadow n=273、mean 4.266 ms；dropped／disjoint／errors／skipped 均為 0。
+- [rise：silk_M_perf_1797859963705.json](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797859963705.json)，blob 9c8881edfeaf31947d89ef7ad0c01cbda1492c54：30 s、321 rendered frames、10.64 Hz、1,574 fixed steps；callback CPU mean 82.913 ms。主要 CPU means：physics 4.678 ms、skirtStep 26.995 ms、skirtConstraints 24.488 ms（巢狀）、skirtFlush 31.386 ms、skirtFlushHemFacing 15.010 ms（巢狀）、rendererSubmit 2.040 ms。GPU query：sceneRender n=319、mean 28.597 ms；yarnShadow n=319、mean 3.204 ms；dropped／disjoint／errors／skipped 均為 0。
+- 兩份都是 30 秒 unscripted profiler captures，不是 150-step correctness oracle，也不是 matched ordinary/rise A/B。互動狀態與 frame／substep 數不同，不能把 callback／stage 均值差異歸因於 patch scenario。CPU parent／child stages 不可相加；rendererSubmit 是 CPU submission，sceneRender／yarnShadow 才是非同步 GPU query scope。兩檔的 bufferUploadBytes 約 695.9／715.6 MB 是 30 秒累計上傳流量，不是 JSON 檔案大小或常駐記憶體。
+
+### V2 reference exporter
+
+- 原 V1 每一 frame 都重複保存完整 skirt position／normal、hem-facing position／normal、edge-shadow pixels，並將每個 patch node 的 rest／position／normal／stretch 與 stitch copies 一起重存；這些大部分屬於固定資料或由每步 solver state 推導出的 derived outputs。
+- tests/html_test/silk_M.html 現改用 schemaVersion=2：仍嚴格執行 150 次、每次 1/90 s 的 fixed steps，保留每步 stocking displacement／velocity／previous、leg pose／collider centers、reflex／swing／body transform、sparse contact field、完整 drape dynamic arrays 與 clocks／inputs；topology、rest、links、mapping 等固定資料只在 initial 存一次。
+- Hosiery patch position／normal／stretch／stitch-copy outputs 與 skirt／hem／edge-shadow derived arrays 改為在 step indices [0,44,45,46,74,119,149] 保存完整 checkpoints；其餘 143 frames 不再重複寫入這些 derived render arrays。150 個 physics steps 未減少。
+- tests/html_test/reference_repeatability.html 支援 V1 與 V2；V2 會驗證每步 8-float/node dynamic layout、7 個 checkpoint 的位置及 geometry descriptors，並逐欄比較所有 per-step dynamic state 與 checkpoint outputs；缺 checkpoint 或陣列長度錯誤會拒絕比較。不同 schemaVersion 不可混比。
+- 這是對大檔案的結構性減量，尚未取得目標 Chrome 的實際 gzip 大小；不可宣稱已實測減少多少 MB。此格式將 full render-derived output 降為 checkpoints，與 IMPLEMENT_PLAN §8.1 原「每步 render vertex」資料要求存在明確差異；Stage 5 仍須確認 checkpoints 是否足以作 acceptance，否則應進一步採用 streaming／binary trajectory 以保留每步 render vertices，不得宣稱已 freeze。
+
+### 遞迴影響檢查、驗證與限制
+
+- 僅修改 test-only tests/html_test/silk_M.html 的 reference serialization、tests/html_test/reference_repeatability.html 的 V1/V2 validation，以及 IMPLEMENT_DETAIL／WORK_LOG／WORK_STATUS／LAST_WORK_REPORT。沒有修改 silk.html、source solver／geometry／camera／input／render behavior、native C／HLSL／CSO／ABI、build scripts、native tests 或人工 tests/compile.log／tests/debug.log；沒有照搬 foundation branch 原始碼。
+- V8 Function syntax parsing：capture harness 與 comparator inline script PASS。Synthetic tests：dynamic patch snapshot 8 floats/node、derived patch checkpoint 7 floats/node／copy、empty patch、V1 backward compatibility、V2 valid capture、missing checkpoint rejection、compatibility check 均 PASS。以上不代表目標 Chrome／WebGL／File System Access integration。
+- 本輪未執行 ordinary／rise 150-step capture，未產生新 oracle JSON，未量得新 gzip 檔案大小；未執行 Windows/UCRT64 Debug／Release build、native regression、D3D11 runtime 或 real-GPU tests。人工 logs 未更動，其既有 PASS 只適用原記錄的 source revision。
+- Stage 5 未完成。除至少兩次 ordinary／rise V2 repeatability capture、合理 per-field tolerances、native decoder／comparator 與 regression 外，尚須決定 §8.1 每步 render-vertex oracle 的覆蓋方式。Stage 5 前仍不改 authoritative stocking／skirt solver 或 HLSL。
