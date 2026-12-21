@@ -114,8 +114,19 @@ function validateCapture(report, label)
 			errors.push(label + ': fixed-step count／release step 不符合 150／45。');
 		if (meta.fixedStepSeconds !== 1 / 90 || meta.displayStepSeconds !== 1 / 90)
 			errors.push(label + ': fixed/display step 不是 1/90 s。');
-		if (!meta.sourceHtmlBlobSha || !meta.testPageBaseBlobSha)
-			errors.push(label + ': 缺少 source/test-page base blob SHA。');
+		if (!meta.sourceHtmlBlobSha || !meta.testPageBaseBlobSha || !meta.pick)
+			errors.push(label + ': 缺少 source/test-page base blob SHA 或 pick metadata。');
+		const project = meta.projectOverrides || {};
+		const htmlFabric = meta.htmlFabricAfterOverride || {};
+		if (project.color !== 0 || project.skirt !== 0 || project.denier !== 120 ||
+			project.elastic !== 65 || project.tearsDisabledBySubthresholdInput !== true ||
+			htmlFabric.color !== 0 || htmlFabric.skirt !== 0 || htmlFabric.denier !== 120 ||
+			htmlFabric.elastic !== 65)
+			errors.push(label + ': project override／HTML fabric 不符合黑色 120D、elastic 65、預設 skirt。');
+		if (!meta.wind || meta.wind.stillAir !== false || meta.wind.strength !== 1 ||
+			meta.wind.timeSeconds !== '(stepIndex+1)/90' ||
+			meta.reducedMotionOverriddenDuringCapture !== true)
+			errors.push(label + ': wind 或 reduced-motion capture 設定不符預期。');
 	}
 	if (!report || !report.initial || !Array.isArray(report.frames))
 		errors.push(label + ': 缺少 initial state 或 frames array。');
@@ -123,19 +134,29 @@ function validateCapture(report, label)
 	{
 		if (report.frames.length !== 150)
 			errors.push(label + ': frame 數量不是 150。');
+		const expectedRise = meta && meta.scenario === 'rise';
+		if (!report.initial.patchTopology || report.initial.patchTopology.rise !== expectedRise)
+			errors.push(label + ': initial patch topology 與 ordinary／rise scenario 不符。');
 		for (let i = 0; i < report.frames.length; i++)
 		{
 			const frame = report.frames[i];
 			if (!frame || frame.stepIndex !== i || frame.fixedSteps !== 1 ||
-				Math.abs(frame.displayDtSeconds - 1 / 90) > 1e-8)
+				Math.abs(frame.displayDtSeconds - 1 / 90) > 1e-8 ||
+				Math.abs(frame.windTimeSeconds - (i + 1) / 90) > 1e-8 ||
+				frame.windStrength !== 1)
 			{
-				errors.push(label + ': frame ' + i + ' 的 index／fixedSteps／display dt 不符。');
+				errors.push(label + ': frame ' + i + ' 的 index／fixed-step／wind clock 不符。');
 				break;
 			}
 			const expectedInput = i < 45 ? 'world-delta' : (i === 45 ? 'release' : 'released-settling');
 			if (!frame.input || frame.input.type !== expectedInput)
 			{
 				errors.push(label + ': frame ' + i + ' 的輸入階段不符預期。');
+				break;
+			}
+			if (frame.stocking && frame.stocking.active && frame.stocking.rise !== expectedRise)
+			{
+				errors.push(label + ': frame ' + i + ' 的 active patch 類型不符 scenario。');
 				break;
 			}
 		}
