@@ -272,9 +272,12 @@ function compareEncodedArrays(a, b, path, metrics, differences)
 
 function compareNode(a, b, path, metrics, differences)
 {
-	if (isEncodedArray(a) && isEncodedArray(b))
+	if (isEncodedArray(a) || isEncodedArray(b))
 	{
-		compareEncodedArrays(a, b, path, metrics, differences);
+		if (!isEncodedArray(a) || !isEncodedArray(b))
+			addStructureDifference(differences, path, 'typed-array 與其他 value type 不同。');
+		else
+			compareEncodedArrays(a, b, path, metrics, differences);
 		return;
 	}
 	if (typeof a === 'number' && typeof b === 'number')
@@ -282,19 +285,24 @@ function compareNode(a, b, path, metrics, differences)
 		addNumeric(metrics, path, a, b, null);
 		return;
 	}
-	if (a === null || b === null || typeof a !== typeof b)
+	if (Array.isArray(a) || Array.isArray(b))
 	{
-		if (a !== b)
-			addStructureDifference(differences, path, 'value type／nullability 不同。');
-		return;
-	}
-	if (Array.isArray(a) && Array.isArray(b))
-	{
+		if (!Array.isArray(a) || !Array.isArray(b))
+		{
+			addStructureDifference(differences, path, 'array 與非 array value type 不同。');
+			return;
+		}
 		if (a.length !== b.length)
 			addStructureDifference(differences, path, 'array length ' + a.length + ' vs ' + b.length + '。');
 		const length = Math.min(a.length, b.length);
 		for (let i = 0; i < length; i++)
 			compareNode(a[i], b[i], path + '[]', metrics, differences);
+		return;
+	}
+	if (a === null || b === null || typeof a !== typeof b)
+	{
+		if (a !== b)
+			addStructureDifference(differences, path, 'value type／nullability 不同。');
 		return;
 	}
 	if (a && typeof a === 'object' && b && typeof b === 'object')
