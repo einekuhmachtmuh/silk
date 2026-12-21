@@ -57,7 +57,8 @@ const compatibilityKeys = [
 	'sourceHtmlBlobSha', 'testPageBaseBlobSha', 'captureLayout', 'derivedCheckpointIndices',
 	'fixedStepSeconds', 'displayStepSeconds', 'clockMode', 'stepCount', 'releaseAtStep',
 	'inputPath', 'inputTrajectory', 'projectOverrides', 'htmlFabricAfterOverride',
-	'wind', 'reducedMotionOverriddenDuringCapture', 'pick'
+	'wind', 'windInitialization', 'initialWindTimeSeconds',
+	'reducedMotionOverriddenDuringCapture', 'pick'
 ];
 const typedArrayReaders = {
 	Float32Array: {bytes:4, read:(view, offset) => view.getFloat32(offset, true)},
@@ -149,6 +150,10 @@ function validateCapture(report, label)
 			meta.wind.timeSeconds !== '(stepIndex+1)/90' ||
 			meta.reducedMotionOverriddenDuringCapture !== true)
 			errors.push(label + ': wind 或 reduced-motion capture 設定不符預期。');
+		if (report.schemaVersion === 2 &&
+			(meta.windInitialization !== 'pre-evaluated-first-fixed-step-before-initial-snapshot' ||
+				meta.initialWindTimeSeconds !== 1/90))
+			errors.push(label + ': V2 initial drape wind state 未依第一個 fixed step 正規化；不可與舊 V2 capture 混比。');
 	}
 	if (!meta)
 		return errors;
