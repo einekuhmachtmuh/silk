@@ -44357,28 +44357,160 @@ window.__silkReferenceCapture = silkReferenceCapture;
 			edgeShadowPixels:encodeTypedArray(edgePixels.slice())
 		};
 	}
-	function findPick(kind)
+	let lastRisePickSearch = null;
+	function findRisePick()
 	{
-		const viewAngles=[0,Math.PI/2,Math.PI,Math.PI*1.5];
-		const ndcX=[-.68,-.52,-.36,-.20,-.04,.12,.28,.44,.60,.76];
-		const ndcY=[-.75,-.60,-.45,-.30,-.15,0,.15,.30,.45,.60,.75];
-		for(const viewAngle of viewAngles)
+		const candidates = [], candidateKeys = new Set();
+		const barycentricSamples = [
+			[ .70, .15, .15 ], [ .15, .70, .15 ], [ .15, .15, .70 ], [ 1 / 3, 1 / 3, 1 / 3 ]
+		];
+		for (const sourceLeg of legs)
 		{
-			angle=goalAngle=viewAngle;pitch=goalPitch=.01;zoomFactor=1;
-			cameraFocus.set(0,0,0);updateLens();body.updateMatrixWorld(true);
-			for(const y of ndcY) for(const x of ndcX)
+			const geometry = sourceLeg.cloth.geometry, position = geometry.attributes.position.array;
+			const indices = geometry.index.array, riseIds = sourceLeg.riseIds;
+			for (let faceOffset = 0; faceOffset < indices.length; faceOffset += 3)
 			{
-				ray.setFromCamera(screenPoint.set(x,y),camera);
-				const hit=hitCloth('reference-capture');
-				if(!hit?.object?.userData?.leg) continue;
-				const localPoint=body.worldToLocal(hit.point.clone());
-				if(localPoint.y<.02||((kind==='rise')!==(localPoint.y>2.72))) continue;
-				return {hit,viewAngle,ndc:[x,y],
+				const a = indices[faceOffset], b = indices[faceOffset + 1], c = indices[faceOffset + 2];
+				const ia = 3 * a, ib = 3 * b, ic = 3 * c;
+				const ax = position[ia], ay = position[ia + 1], az = position[ia + 2];
+				const bx = position[ib], by = position[ib + 1], bz = position[ib + 2];
+				const cx = position[ic], cy = position[ic + 1], cz = position[ic + 2];
+				const abx = bx - ax, aby = by - ay, abz = bz - az;
+				const acx = cx - ax, acy = cy - ay, acz = cz - az;
+				const crossX = aby * acz - abz * acy;
+				const crossY = abz * acx - abx * acz;
+				const crossZ = abx * acy - aby * acx;
+				if (crossX * crossX + crossY * crossY + crossZ * crossZ < 1e-14)
+					continue;
+				const ids = [ a, b, c ];
+				for (const weights of barycentricSamples)
+				{
+					let anchorCorner = 0;
+					if (weights[1] > weights[anchorCorner]) anchorCorner = 1;
+					if (weights[2] > weights[anchorCorner]) anchorCorner = 2;
+					if (riseIds[ids[anchorCorner]] < 0)
+						continue;
+					const x = ax * weights[0] + bx * weights[1] + cx * weights[2];
+					const y = ay * weights[0] + by * weights[1] + cy * weights[2];
+					const z = az * weights[0] + bz * weights[1] + cz * weights[2];
+					if (y <= 2.72)
+						continue;
+					const key = sourceLeg.side + ':' + Math.round(x * 1e5) + ':' +
+						Math.round(y * 1e5) + ':' + Math.round(z * 1e5);
+					if (candidateKeys.has(key))
+						continue;
+					candidateKeys.add(key);
+					candidates.push({leg:sourceLeg,point:new THREE.Vector3(x,y,z)});
+				}
+			}
+		}
+		lastRisePickSearch = {
+			candidateSamples:candidates.length,projectedCells:0,rayTests:0,
+			visibleHosieryHits:0,highHosieryHits:0,validRisePatches:0
+		};
+		const viewAngles = [ 0, Math.PI / 4, Math.PI / 2, Math.PI * 3 / 4,
+			Math.PI, Math.PI * 5 / 4, Math.PI * 3 / 2, Math.PI * 7 / 4 ];
+		for (const viewAngle of viewAngles)
+		{
+			angle = goalAngle = viewAngle;
+			pitch = goalPitch = .01;
+			zoomFactor = 1;
+			cameraFocus.set(0, 0, 0);
+			updateLens();
+			body.updateMatrixWorld(true);
+			const projectedByCell = new Map();
+			for (const sample of candidates)
+			{
+				const worldPoint = sample.point.clone();
+				sample.leg.cloth.localToWorld(worldPoint);
+				const projected = worldPoint.project(camera);
+				if (projected.z < -1 || projected.z > 1 ||
+					projected.x < -1 || projected.x > 1 ||
+					projected.y < -1 || projected.y > 1)
+					continue;
+				const cellX = Math.floor((projected.x + 1) * 160);
+				const cellY = Math.floor((projected.y + 1) * 160);
+				const key = cellX + ':' + cellY;
+				const distance = projected.x * projected.x + projected.y * projected.y;
+				const previous = projectedByCell.get(key);
+				if (!previous || distance < previous.distance)
+					projectedByCell.set(key, {
+						ndc:[projected.x, projected.y],distance
+					});
+			}
+			const projectedCandidates = Array.from(projectedByCell.values())
+				.sort((a, b) => a.distance - b.distance);
+			lastRisePickSearch.projectedCells += projectedCandidates.length;
+			for (const candidate of projectedCandidates)
+			{
+				ray.setFromCamera(screenPoint.set(candidate.ndc[0], candidate.ndc[1]), camera);
+				lastRisePickSearch.rayTests++;
+				const hit = hitCloth('reference-capture');
+				if (!hit?.object?.userData?.leg)
+					continue;
+				lastRisePickSearch.visibleHosieryHits++;
+				const leg = hit.object.userData.leg;
+				const localPoint = body.worldToLocal(hit.point.clone());
+				if (localPoint.y <= 2.72)
+					continue;
+				lastRisePickSearch.highHosieryHits++;
+				const triangle = [ hit.face.a, hit.face.b, hit.face.c ];
+				const corners = triangle.map(id =>
+					new THREE.Vector3().fromBufferAttribute(leg.cloth.geometry.attributes.position, id));
+				const bary = new THREE.Vector3();
+				THREE.Triangle.getBarycoord(localPoint, ...corners, bary);
+				const anchorCorner = bary.x >= bary.y && bary.x >= bary.z ? 0 : bary.y >= bary.z ? 1 : 2;
+				if (leg.riseIds[triangle[anchorCorner]] < 0)
+					continue;
+				const patch = risePatch(leg, triangle, bary, localPoint);
+				if (!patch.nodes.length)
+					continue;
+				lastRisePickSearch.validRisePatches++;
+				return {
+					hit,viewAngle,ndc:candidate.ndc,
 					localPoint:[localPoint.x,localPoint.y,localPoint.z],
 					worldPoint:[hit.point.x,hit.point.y,hit.point.z],
 					uv:[hit.uv.x,hit.uv.y],faceIndex:hit.faceIndex,
-					legSide:hit.object.userData.leg.side};
+					legSide:leg.side,searchMethod:'projected-rise-mesh-candidates',
+					searchDiagnostics:{...lastRisePickSearch}
+				};
 			}
+		}
+		return null;
+	}
+	function findPick(kind)
+	{
+		if (kind === 'rise')
+			return findRisePick();
+		const viewAngles = [ 0, Math.PI / 2, Math.PI, Math.PI * 1.5 ];
+		const ndcX = [ -.68, -.52, -.36, -.20, -.04, .12, .28, .44, .60, .76 ];
+		const ndcY = [ -.75, -.60, -.45, -.30, -.15, 0, .15, .30, .45, .60, .75 ];
+		for (const viewAngle of viewAngles)
+		{
+			angle = goalAngle = viewAngle;
+			pitch = goalPitch = .01;
+			zoomFactor = 1;
+			cameraFocus.set(0, 0, 0);
+			updateLens();
+			body.updateMatrixWorld(true);
+			for (const y of ndcY)
+				for (const x of ndcX)
+				{
+					ray.setFromCamera(screenPoint.set(x, y), camera);
+					const hit = hitCloth('reference-capture');
+					if (!hit?.object?.userData?.leg)
+						continue;
+					const localPoint = body.worldToLocal(hit.point.clone());
+					if (localPoint.y < .02)
+						continue;
+					return {
+						hit,viewAngle,ndc:[ x, y ],
+						localPoint:[ localPoint.x, localPoint.y, localPoint.z ],
+						worldPoint:[ hit.point.x, hit.point.y, hit.point.z ],
+						uv:[ hit.uv.x, hit.uv.y ],faceIndex:hit.faceIndex,
+						legSide:hit.object.userData.leg.side,searchMethod:'coarse-ndc-grid'
+					};
+				}
 		}
 		return null;
 	}
@@ -44431,7 +44563,18 @@ window.__silkReferenceCapture = silkReferenceCapture;
 			swing.x=swing.y=swing.vx=swing.vy=0;reflex.side=1;
 			lastClock=windEpoch;elapsed=0;accumulator=0;
 			const pick=findPick(kind);
-			if(!pick) throw new Error('目前相機／場景條件下找不到指定的可見 hosiery hit；未輸出資料。');
+			if(!pick)
+			{
+				const detail = kind === 'rise' && lastRisePickSearch
+					? 'rise candidates='+lastRisePickSearch.candidateSamples+
+						', projected cells='+lastRisePickSearch.projectedCells+
+						', ray tests='+lastRisePickSearch.rayTests+
+						', visible hosiery hits='+lastRisePickSearch.visibleHosieryHits+
+						', high hits='+lastRisePickSearch.highHosieryHits+
+						', valid rise patches='+lastRisePickSearch.validRisePatches
+					: 'ordinary NDC grid exhausted';
+				throw new Error('找不到可建立有效 '+kind+' hosiery patch 的 nearest visible hit；'+detail+'。未輸出資料。');
+			}
 			beginGrab(pick.hit.object.userData.leg,pick.hit.uv,pick.hit.point,pick.hit.face);
 			if(!grab||!grab.nodes.length||!!grab.rise!==(kind==='rise'))
 				throw new Error('HTML patch builder 未建立預期類型的有效 patch。');
@@ -44465,6 +44608,7 @@ window.__silkReferenceCapture = silkReferenceCapture;
 					pick:{viewAngleRadians:pick.viewAngle,ndc:pick.ndc,localPoint:pick.localPoint,
 						worldPoint:pick.worldPoint,uv:pick.uv,faceIndex:pick.faceIndex,
 						face:[pick.hit.face.a,pick.hit.face.b,pick.hit.face.c],legSide:pick.legSide,
+						searchMethod:pick.searchMethod,searchDiagnostics:pick.searchDiagnostics||null,
 						planeNormal:[planeNormal.x,planeNormal.y,planeNormal.z]},
 					byteOrder:'little-endian',
 					arrayEncoding:'base64 typed-array payloads; gzip JSON when CompressionStream is available',
