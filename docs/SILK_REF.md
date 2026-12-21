@@ -1521,7 +1521,7 @@ animate(ms) 的實際順序：
 |---|---|---|
 | Win32／pointer lifecycle | `src/win32_app.c`、`src/pointer_state.h`、`src/app.h` | `IMPLEMENT_DETAIL.md` §§1、6.3–6.6 |
 | Camera／picking／drag | `src/camera.c/.h`、`src/renderer_pick.c/.h`、`src/stocking.c/.h` | `IMPLEMENT_DETAIL.md` §§4、6；camera API regression in `tests/math_test.c` |
-| Body pose／fixed-step | `src/body_pose.c/.h`、`src/main.c`、`src/stocking.c`、`src/skirt.c` | `IMPLEMENT_DETAIL.md` §§4.6–4.11、5、8；[pull-swing numerical checkpoints](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/math_test.c#L8124) |
+| Body pose／fixed-step | `src/body_pose.c/.h`、`src/main.c`、`src/stocking.c`、`src/skirt.c` | `IMPLEMENT_DETAIL.md` §§4.6–4.11、5、6.10、8；[pull-swing numerical checkpoints](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/math_test.c#L8124)；[display／fixed-step／render clock regression](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/math_test.c#L8663) |
 | Renderer／resources／materials | `src/renderer.c/.h`、`src/resources.c/.h`、`src/wool.c/.h`、`shaders/*.hlsl` | `IMPLEMENT_DETAIL.md` §§7–8；目標測試證據見 `WORK_STATUS.md` |
 | Build／regression | `scripts/build.sh`、`Makefile`、`tests/*.c` | `IMPLEMENT_DETAIL.md` §10；人工 logs 為 `tests/compile.log`／`tests/debug.log` |
 
