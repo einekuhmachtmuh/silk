@@ -9,14 +9,16 @@
 
 ## 本輪實作
 
-- `src/win32_app.c` commit `ffa9cdbe4ba4ad1b3573645da0996b54273f3eb2`：`WM_SIZE` 在設定 minimized／pending viewport state 前呼叫 `silk_win32_cancel_pointer_interaction`，使 ROTATE／PAN／CONSUMED／STOCKING_DRAG 不跨 viewport resize 延續。
-- `tests/math_test.c` commit `d526d474b58a8de42eb9342c52a746e1fb050b8f`：新增並註冊 `silk_test_pointer_state_resize_cancellation`，測試有效 ROTATE、STOCKING_DRAG、PAN state 的取消、後續 move dispatch 停止與可重新開始 gesture。
+- `src/win32_app.c` commits `ffa9cdbe4ba4ad1b3573645da0996b54273f3eb2`、`51c88c24beb8506676fcdd1ac679ff564085a6ee`、`822acf4edf54b863d0470cdb683267c2f87bcbff`：`WM_SIZE` 只有在 active-owner predicate 判定有 Silk gesture／held drag 時才呼叫 shared cleanup；idle resize 不呼叫 `ReleaseCapture`，保護系統 non-client sizing loop。
+- `src/pointer_state.h` commit `2f7b0d9f91064facb47188a4700780def4d43a74`：新增 Win32-independent `silk_pointer_state_has_active_owner` predicate。
+- `tests/math_test.c` commits `d526d474b58a8de42eb9342c52a746e1fb050b8f`、`08acf210f938ab36452391a91723a8204085ce6a`：新增並註冊 `silk_test_pointer_state_resize_cancellation`，測試 idle／null／held fallback 與有效 ROTATE、STOCKING_DRAG、PAN owner 的判斷及取消。
 - 同步修改 `IMPLEMENT_DETAIL.md`、`SILK_REF.md`、`WORK_LOG.md`、`WORK_STATUS.md`。`IMPLEMENT_PLAN.md` 原已明確規定 resize 必須清理 pointer owner，無需改寫規格。
 
 ## 遞迴影響檢查
 
-- Resize 共用既有 cleanup，不增加第二套 pointer owner 或 duplicated transition。Held stocking drag 仍呼叫 `silk_stocking_end_drag` 並保留 patch，交給既有 1/90 s release-settling solver；不 park／destroy patch。
-- Cleanup 先整理 owner／held state 再 ReleaseCapture；由此觸發的 `WM_CAPTURECHANGED` 再次進入時不會重複結束 active drag。
+- 有 active owner 時，resize 使用既有 cleanup：結束 left owner、right PAN 與 fallback held drag；held stocking drag 經 `silk_stocking_end_drag` 釋放 held flag，保留 patch 給既有 1/90 s release-settling solver，不 park／destroy。
+- Cleanup 先整理 owner／held state 再 ReleaseCapture；由此觸發的 `WM_CAPTURECHANGED` 再次進入時不會重複結束 active drag。Idle WM_SIZE 不呼叫 cleanup，因此不釋放可能由系統 non-client move／size loop 使用的 capture。
+- Microsoft Learn 已核對：`WM_ENTERSIZEMOVE` 在視窗進入 move／size modal loop 時送達；`WM_SIZE` 在尺寸改變後送達；`GetCapture` 讀取目前 thread 的 capture window；`ReleaseCapture` 釋放目前 thread 的 mouse capture。
 - 沒有改變 camera quaternion／focus／zoom、orbit pixel mapping、wheel anchor、right-pan basis、picker／hit classification、patch topology、stocking／skirt solver、renderer、D3D resource ownership、HLSL／CSO、jobs scheduling 或 ABI。wheel up/down、zoom 1–8、view-plane anchor、zoom 後 pan、pointer outside client 的既有路徑未修改。
 - 沒有使用 `native-d3d11-foundation` source；dev branch 現有 shared cleanup 已足以實現此修正。
 
