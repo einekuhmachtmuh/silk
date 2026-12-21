@@ -1569,6 +1569,27 @@ tests/test_yarn_shadow_side_01.png
 
 截圖只能支持它實際顯示的視覺判斷，不能單獨證明 solver state、fixed-step 數值等價、沒有 race、GPU precision 或效能提升。這些仍須搭配 CPU reference／regression、debug log、GPU capture／timestamp 或對應數值檢查；若截圖與數值證據回答不同問題，須分別記錄，不互相替代。
 
+### 10.2 Debug-mode Win32 integration replay 與 D3D11 InfoQueue audit
+
+`scripts/build.sh debug` 會執行 `make test`；該 regression suite 現在額外建置並執行 `build/win32_input_test.exe`。測試入口為 `tests/win32_input_test.c`，測試實作位於 `src/win32_app.c`，直接重用 production `silk_win32_window_proc`，但建立隔離的 temporary HWND 與零初始化 `SilkApp`，不初始化 scene／renderer，也不改動正式視窗的 camera 或 interaction state。
+
+Win32 integration replay 覆蓋：
+- press-scoped left owner、`SetCapture` acquisition、left/right gesture exclusion、各自 release 與不相干 button-up 不可終止另一手勢；
+- capture 持有期間的 client-area 外 pointer move、wheel screen-to-client conversion、client boundary 外 wheel 忽略；
+- 真正呼叫 `ReleaseCapture` 觸發 `WM_CAPTURECHANGED`，以及真正呼叫 `SetFocus` 將 focus 移至 child EDIT control 觸發 `WM_KILLFOCUS`；
+- `WM_CANCELMODE` 與 `WM_ACTIVATEAPP(FALSE)` 的 handler cleanup；
+- 真正呼叫 `SetWindowPos` 產生 `WM_SIZE`，驗證 active gesture cancellation，及沒有 Silk pointer owner 時不因 resize 釋放既有 capture。
+
+`SetCapture` 只允許 foreground window 完整擷取滑鼠；因此測試視窗會短暫顯示並要求 foreground activation，測試結束後隱藏及銷毀。Windows 若拒絕 foreground activation，測試明確失敗，不會略過 capture assertions。參考：[Microsoft Learn — SetCapture function](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setcapture)。
+
+**驗證界線：**LMB／RMB／move／wheel、`WM_CANCELMODE` 與 `WM_ACTIVATEAPP(FALSE)` 使用 `SendMessage` 注入指定訊息至 production WndProc；`WM_CAPTURECHANGED`、`WM_KILLFOCUS`、`WM_SIZE` 分別由 `ReleaseCapture`、`SetFocus`、`SetWindowPos` 實際 API 呼叫觸發。因此這是 Win32 window-procedure／OS API integration regression，不是實體滑鼠硬體輸入測試，也不是跨 process 的真正 Alt+Tab/deactivation 測試。此項須以目標 Windows 執行為 PASS；有測試 source 不等同已執行。
+
+D3D11 部分只在 `SILK_DEBUG` renderer device 增加 `D3D11_CREATE_DEVICE_DEBUG` flag，並由 `ID3D11Device::QueryInterface` 取得 `ID3D11InfoQueue`。`silk_renderer_destroy` 在清除 context state、釋放 renderer-owned resources 後讀取 message queue，記錄 corruption／error／warning，並檢查 queue 因 message-count limit 而丟棄的訊息數。任何 warning-or-higher 或 discarded messages 都使 audit 回傳失敗；`WinMain` 將其反映為非零 exit code（若先前已有失敗，保留原始錯誤碼）。Release 不設定 Debug flag、不取得 InfoQueue，也不執行此 audit。API 依據：[D3D11_CREATE_DEVICE_FLAG](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_create_device_flag)、[ID3D11InfoQueue::GetMessage](https://learn.microsoft.com/en-us/windows/win32/api/d3d11sdklayers/nf-d3d11sdklayers-id3d11infoqueue-getmessage)、[D3D11_MESSAGE_SEVERITY](https://learn.microsoft.com/en-us/windows/win32/api/d3d11sdklayers/ne-d3d11sdklayers-d3d11_message_severity)。
+
+Debug Layer runtime 元件不存在時，`D3D11CreateDevice` 會失敗；本實作不 fallback 成未啟用 Debug Layer 的 device，並記錄 `DXGI_ERROR_SDK_COMPONENT_MISSING` 提示。Windows 10 的官方安裝說明列出 Graphics Tools optional feature；不同 Windows 版本須具備對應 SDKLayers runtime。完整 renderer audit 不是 `make test` 的工作：必須實際啟動 Debug app、讓目標 renderer/material/shadow/resize 路徑執行，再正常關閉，才會於 teardown 彙總該次 device lifetime 的 InfoQueue。Debug Layer 會增加執行成本，因此這份訊息 audit 不可作為 Release performance measurement。參考：[Microsoft Learn — Using the debug layer to debug apps](https://learn.microsoft.com/en-us/windows/win32/direct3d11/using-the-debug-layer-to-test-apps)、[Software Layers](https://learn.microsoft.com/en-us/windows/win32/direct3d11/overviews-direct3d-11-devices-layers)。
+
+Stage 5 的完整 HTML golden states **沒有在本輪產生或接入**。目前既有 `silk_test_body_swing_html_reference`、mixed display/fixed-step clock regression 與 serial/parallel trajectory 各自只覆蓋局部 recurrence、時鐘 composition 或兩條 native execution paths；serial/parallel 相同不表示兩者都符合 HTML。完整 oracle 必須從獨立 HTML reference execution 凍結確定初始 state、固定步長／input／wind trajectory，並逐 substep 保存 stocking nodes、velocity、collision/copy/seam、contact field、skirt state 及必要 derived data 與 tolerances。沒有這份獨立 reference dataset 前，不得把 native-generated values 當 HTML golden，也不得宣稱 Stage 5 完成。這些是數值測試，不需要視覺截圖。
+
 ## 11. 本文件未宣稱的事項
 
 本文件中的函式契約、source-integration 描述與 regression 設計，必須分別解讀；「有 API／有測試 source」不等同「已在目標平台執行」，使用者視覺 smoke report 亦不等同逐材質 pixel equivalence。
