@@ -44428,7 +44428,7 @@ window.__silkReferenceCapture = silkReferenceCapture;
 		}
 		return {poseAmounts:encodeTypedArray(poseAmounts),colliderCenters:encodeTypedArray(colliderCenters)};
 	}
-		function captureLegRenderState()
+	function captureLegRenderState()
 	{
 		return legs.map(leg=>{
 			const cloth=leg.cloth.geometry,skin=leg.skin.geometry;
@@ -44646,23 +44646,32 @@ window.__silkReferenceCapture = silkReferenceCapture;
 		let rawBytes=0,storedBytes=0,closed=false,compressorWriter=null,pump=null;
 		if (compressed)
 		{
-			const stream=new CompressionStream('gzip');
-			compressorWriter=stream.writable.getWriter();
-			pump=(async()=>{
-				const reader=stream.readable.getReader();
-				try
-				{
-					for(;;)
+			try
+			{
+				const stream=new CompressionStream('gzip');
+				compressorWriter=stream.writable.getWriter();
+				pump=(async()=>{
+					const reader=stream.readable.getReader();
+					try
 					{
-						const result=await reader.read();
-						if(result.done) break;
-						storedBytes+=result.value.byteLength;
-						await writable.write(result.value);
+						for(;;)
+						{
+							const result=await reader.read();
+							if(result.done) break;
+							storedBytes+=result.value.byteLength;
+							await writable.write(result.value);
+						}
+						await writable.close();
 					}
-					await writable.close();
-				}
-				finally { reader.releaseLock(); }
-			})();
+					finally { reader.releaseLock(); }
+				})();
+			}
+			catch(error)
+			{
+				try { await writable.abort(error); } catch {}
+				window.__silkTestOutputDirectory.resetDirectory();
+				throw error;
+			}
 		}
 		return {
 			filename,
