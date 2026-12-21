@@ -1,8 +1,8 @@
 # Native D3D11 逐函式實作規格
 
-狀態：**規格與實作狀態文件；各節須依目前標示區分已落地 source 與待實作契約。**  
+文件職責：定義逐函式／資源／資料 owner／錯誤處理／同步與驗收契約；不作逐次 source-change 日誌。  
 目標 branch：`native-d3d11-dev`；起始來源為 `main`。  
-本文件定義預期函式責任、輸入輸出、資料擁有權、錯誤路徑及驗收條件。實作前仍須在相關函式工作項目中重讀 `SILK_REF.md` 對應段落與 `silk.html` 原始碼。
+本文件定義函式責任、輸入輸出、資料擁有權、錯誤路徑及驗收條件。實作前仍須重讀 `SILK_REF.md` 對應段落與 `silk.html` 原始碼。當前完成狀態見 `WORK_STATUS.md`；逐次 source-change 與歷史驗證紀錄見 `WORK_LOG.md`。
 
 ## 0. 共通契約
 
@@ -581,7 +581,7 @@ The public pose-travel sampler accepts only y values in the leg curve's closed l
 2. `silk_body_update_reflex_pose(dt)` 只在 stocking grab held 且 tension>0.065 時進入 loaded state。保留 onset、loadRate、excitation、lastLoad、active side、following 與 balance state；excitation 按 max(previous*exp(-dt/0.68),smooth(0.25,1.6,loadRate)) 更新，loaded onset 首次跨過 0.055 s 時設為 1。load 在 onset 已成立後按 smooth(0.065,0.66,tension) 更新。
 3. reflex target 僅保留非破損 load term：load*(0.49+0.51*excitation)。原始 pulse／tear pulse 的 0.19 s 觸發及 target 的 pulse max branch 移除。上升時 omega=18，下降時 omega=8.7；採來源的解析 critically-damped update：error=value-target、b=velocity+omega*error、e=exp(-omega*dt)、value=clamp(target+(error+b*dt)*e,0,1)、velocity=(velocity-omega*b*dt)*e。另一側跟隨目標為 active value×0.88、時間係數 8.2/s；body balance 以 6.5/s 跟隨。
 4. `silk_body_apply_leg_pose(leg,value)` 依 pose rows 更新 calmRest/rest、可見 stocking positions、skin positions、collider row centers。若該 leg 有 live patch，保留 current-visible position 相對 rest 的 patch displacement；若無 live patch，將 visible stocking position 設為新的 pose rest。每次更新 position 後重算 skin/cloth normals、normal seam、bounds；joined rise stitches 的 normals 在兩腿更新後合併更新。
-5. `silk_body_swing_step(dt)` 已 source-integrated：每個 physics fixed substep 以 held stocking target 的 x／y 分量更新 swing velocity／offset，sway scale 為 0.065／0.05，spring／damping 為 62／6；未 held 時 forcing 為零，tension 按 exp(-9dt) 衰減。其 render-frame 消費端由 `silk_main_update_body_transform` 讀取 `swing.x`、`reflex.balance` 與 display elapsed time，委派 `silk_body_pose_evaluate_body_transform` 計算 body Z rotation（先 clamp ±0.045，再加預設 breathing term `sin(elapsed×0.77)×0.0022`）及 body.position.x=`sin(rotation)×0.22`。此 helper 的 source mapping 與 450-frame regression 見 §6.9／§14.37；Renderer／picker／drag／yarn-shadow 仍使用同一共享 rigid transform。此公式對應 HTML 預設 non-reduced-motion 路徑，不代表人體生物力學或布料材料參數。
+5. `silk_body_swing_step(dt)` 已 source-integrated：每個 physics fixed substep 以 held stocking target 的 x／y 分量更新 swing velocity／offset，sway scale 為 0.065／0.05，spring／damping 為 62／6；未 held 時 forcing 為零，tension 按 exp(-9dt) 衰減。其 render-frame 消費端由 `silk_main_update_body_transform` 讀取 `swing.x`、`reflex.balance` 與 display elapsed time，委派 `silk_body_pose_evaluate_body_transform` 計算 body Z rotation（先 clamp ±0.045，再加預設 breathing term `sin(elapsed×0.77)×0.0022`）及 body.position.x=`sin(rotation)×0.22`。此 helper 的 source mapping 與 450-frame regression 見 §6.9／`docs/WORK_LOG.md#detail-1437`；Renderer／picker／drag／yarn-shadow 仍使用同一共享 rigid transform。此公式對應 HTML 預設 non-reduced-motion 路徑，不代表人體生物力學或布料材料參數。
 6. pose update 同時影響 collider centers、pick surface、skin、stocking rest/current state；不可只旋轉 body transform 或只移動 GPU particles，否則下一次 pick/collision 會和畫面分離。
 
 **Native connection status（2026-12-20）：**`src/body_pose.h`／`.c` 現已提供 app-owned reflex controller 與 bilateral pose transaction。Main loop 在 display dt clamp 後、fixed-step accumulator 前呼叫一次 `silk_body_pose_advance_reflex`／`silk_body_pose_apply`；不在 1/90 s loop 重複推進 reflex。Controller 保留 onset／excitation／lastLoad／active side／following／balance，使用 source 的 load threshold、0.055 s onset、critically-damped constants 與 contralateral 0.88／8.2 s⁻¹／balance 6.5 s⁻¹；tear pulse branch 排除。Balance state 已由 `silk_main_update_body_transform` 轉為 body Z rotation，並與 pull-swing／idle term 合成；transform source 尚待目標 build／runtime 驗證。
@@ -590,7 +590,7 @@ Fixed-step pull-swing 亦已 source-integrated：SilkApp.body_swing 持有 body-
 
 Pose transaction 將兩側 skin positions／normals／bounds、hosiery rest/current positions／rest wale／rest-current normals／bounds、joined rise normals、rise graph rest anchors 與 radial collider centers 一致更新；candidate arrays 在 commit 前完成 finite、patch index 與 collider data checks。若 ordinary／rise patch 仍 active，保留每個 current vertex 相對舊 rest 的 displacement，並更新該 patch node 的 rest normal／previous position；drag.anchor_rest_position 保持不變，仍供 solver anchor offset compensation。Strain anchor load 已改用 current anchor 相對當前 posed rest anchor。Skin renderer slots 2／3 也已改為 dynamic vertex buffers，與 stocking slot 6／7 在 frame update 中同步。
 
-Regression source 已新增 pose amount scaling、雙側更新、collider center、patch node frame rebasing、zero-pose restore 與 no-op checks。`silk_test_body_pose_reflex_reference`、450-step `silk_test_body_swing` 與 450-display-frame `silk_test_body_transform_animation` 均已由後續人工 Debug log 覆蓋；最新數字及 log scope 見 §14.36。這些人工 logs 仍早於 §14.38 的 camera pointer-delta helper／trajectory change。
+Regression source 已新增 pose amount scaling、雙側更新、collider center、patch node frame rebasing、zero-pose restore 與 no-op checks。`silk_test_body_pose_reflex_reference`、450-step `silk_test_body_swing` 與 450-display-frame `silk_test_body_transform_animation` 均已由後續人工 Debug log 覆蓋；最新數字及 log scope 見 `docs/WORK_STATUS.md`。這些人工 logs 仍早於 `docs/WORK_LOG.md#detail-1438` 的 camera pointer-delta helper／trajectory change。
 Acceptance：固定 pointer trajectory／fixed-step timestamps，比較 onset、active/contralateral pose、body balance、skin/stocking positions、collider centers、normals 與 bounds。只刪除 tear pulse；不得以 no-tear 為由刪除非破損 load pose。
 
 ### 4.10 分區 picking 與 solver collision 的責任界線
@@ -745,7 +745,7 @@ Native CPU owner 與裙腰 clearance follow-up（2026-12-19）：
 - `H = overview_height / zoom_factor`。以 client pointer 相對 viewport 中心的 right/up 偏移，在舊 H 下求 view-plane anchor，再移動 focus，使新 H 下同一 anchor 留在相同 pointer 座標。運算以 double intermediate、finite/range checks 及 candidate state 完成後一次提交。
 - zoom 不改變 orientation 或 `distance`；`distance=7` 是 eye-focus 半徑，orthographic 縮放由 projection span 控制。pan 的 H/P 亦使用縮放後的 H，MVP 使用同一 H。
 - 原始 HTML 的 `zoomAnchor` 會優先 raycast 可檢視物件；本專案 WORK_PROMPT 將 zoom anchor 明確覆寫為穿過 camera focus 的 view plane，因此 native 保留 view-plane anchor。已存在的 static picker 僅供左鍵 nearest-hit classification，並不改變 zoom anchor。此處是專案規格選擇，不宣稱與 HTML 的 scene-hit zoom anchor 完全等價。
-- CPU regression 檢查 anchor 不漂移、zoom 上下限、wheel 方向、distance／orientation 不變及 invalid input transactionality。2,973,559 assertions 是較早的歷史 log snapshot，不是目前最新數字；目前人工 log 與測試範圍見 §14.36。該歷史 log 不涵蓋 source/test revision 634ba47a473cabf43d83f561546dcd76978f3b3c 的 upper-skirt multi-row／triangle-interior diagnostic。**實機驗收 PASS（依使用者 2026-12-18 確認）：**wheel up/down、倍率 1–8、游標 anchor、zoom 後 pan、viewport resize 與非 client pointer 處理。後續修改只需保持原行為，不再列為待驗收。
+- CPU regression 檢查 anchor 不漂移、zoom 上下限、wheel 方向、distance／orientation 不變及 invalid input transactionality。2,973,559 assertions 是較早的歷史 log snapshot，不是目前最新數字；目前人工 log 與測試範圍見 `docs/WORK_STATUS.md`。該歷史 log 不涵蓋 source/test revision 634ba47a473cabf43d83f561546dcd76978f3b3c 的 upper-skirt multi-row／triangle-interior diagnostic。**實機驗收 PASS（依使用者 2026-12-18 確認）：**wheel up/down、倍率 1–8、游標 anchor、zoom 後 pan、viewport resize 與非 client pointer 處理。後續修改只需保持原行為，不再列為待驗收。
 
 ### 6.3 `silk_renderer_pick_surface`
 
@@ -765,11 +765,11 @@ Native CPU owner 與裙腰 clearance follow-up（2026-12-19）：
 
 ### 6.5 Deterministic camera-control trajectory regression
 
-tests/math_test.c adds silk_test_camera_input_trajectory as a deterministic CPU regression over the project camera API. It composes actual pointer-delta orbit mapping through silk_camera_rotate_by_pointer_delta, view-plane anchored wheel zoom, screen-right／screen-up pan, and orthographic MVP construction in one ordered sequence. Orbit samples use several viewport widths, including the 340-pixel minimum orbit-width clamp, while zoom／pan samples change viewport dimensions to exercise resize-sensitive pixel scaling.
+`tests/math_test.c` 的 `silk_test_camera_input_trajectory` 以固定操作序列呼叫 production camera API，依序組合 pointer-delta orbit、view-plane anchored wheel zoom、screen-right／screen-up pan 與 orthographic MVP。Orbit 覆蓋多種 viewport width（包含 340-pixel orbit-width lower bound）；zoom／pan 改變 viewport dimensions，以檢查 resize 下的 pixel scaling。
 
-The orbit helper test independently derives the expected yaw／pitch from dx／dy and viewport width, then compares the production helper's quaternion against direct silk_camera_rotate output; invalid NaN／infinity／non-positive-width inputs must fail atomically. The trajectory checks quaternion normalization and basis orthogonality／handedness after rotations; for every zoom step it independently computes the expected exponential zoom factor and verifies that the view-plane point under the pointer does not drift; for every pan step it independently computes the expected focus displacement from the pre-operation camera basis and current orthographic height; it also checks that zoom／pan preserve camera radius and orientation as required. At the end, the world-space focus must project to the orthographic viewport center with depth inside the D3D [0,1] range.
+Oracle 獨立計算預期 yaw／pitch、zoom factor、pointer anchor 與 focus displacement，再比對 quaternion、basis normalization／orthogonality／handedness、orientation／distance invariants 及 D3D depth range。NaN、Infinity、non-positive viewport width 與 invalid camera state 必須 failure-atomic。
 
-This is a camera-math trajectory, not a Win32 message／capture-state replay. It does not test WM_SIZE, pointer ownership, capture loss, hit-region classification, or actual client-coordinate conversion; those remain target-runtime acceptance. It also does not claim HTML camera equivalence: the project intentionally overrides HTML's pitch clamp／right-button orbit, and native zoom uses the camera-facing view plane rather than HTML's scene-hit-first anchor.
+此測試是 camera API／數學 trajectory，不是 Win32 message／capture-state replay；它不測 WM_SIZE、pointer ownership、capture loss、hit-region classification 或實際 client-coordinate conversion。專案覆寫 HTML pitch clamp、RMB pan 與 view-plane zoom anchor 的差異亦不由此 fixture 宣稱等價。最新人工測試是否涵蓋此 fixture，見 `WORK_STATUS.md`。
 
 ### 6.6 Deterministic pointer-owner transition regression
 
@@ -793,29 +793,25 @@ The regression covers null state pointers, blocked/new gesture gates, CONSUMED l
 
 ### 6.7 依 HTML non-tear 分支建立的 reflex trajectory regression
 
-tests/math_test.c 的 silk_test_body_pose_reflex_reference 新增 test-only reference recurrence，獨立轉寫 silk.html 的 tickReflex(dt) non-tear 分支，不共用 src/body_pose.c 的計算 helper。每個 display-frame update 後，比對 silk_body_pose_get_reflex_balance；在各階段邊界呼叫正式 silk_body_pose_apply，核對左右 collider 的 pose_amount 是否符合 reference 的 active-side／contralateral target。
+`tests/math_test.c::silk_test_body_pose_reflex_reference` 以 test-only reference recurrence 獨立轉寫 `silk.html` 的 `tickReflex(dt)` non-tear 分支，不共用 production 計算 helper。每個 display-frame update 後比較 reflex balance，並在 phase boundaries 核對 active-side／contralateral collider pose amounts。
 
-固定輸入序列涵蓋 held 且 tension 嚴格大於 0.065 的 load gate（另測恰好等於 0.065）、0.055 s onset crossing、上升與下降 load rate、最高 0.055 s 的變動 display dt、held 期間切換 active side、release 時仍傳入非零 stale tension、另一側 re-grab、critically-damped decay、following／balance decay，以及最終 zero settling。依本專案 no-tear scope，oracle 明確不包含 reflex.pulse target branch；非破損的 load-induced pose 仍完整保留。
+固定輸入涵蓋 held+tension >0.065 gate（另測等於 0.065）、0.055 s onset crossing、load-rate excitation、變動 display dt、active-side switching、release stale tension、re-grab、critically-damped response、following／balance decay 與 zero settling。依 no-tear scope，不包含 tear pulse target branch。
 
-此 regression 驗證的是 time-domain recurrence 與 pose amount routing，不是完整 HTML scene 的 golden dataset、Win32 pointer／capture replay、D3D11 runtime test 或 pixel equivalence。既有 silk_test_body_pose 負責 pose geometry／collider integration；本 fixture 補足獨立的時間序列參考。最新 `tests/compile.log` 已涵蓋此 fixture；本輪新增的 body-swing trajectory extension 則晚於該 log，尚未執行。
+此 regression 只驗證 time-domain recurrence 與 pose routing，不是完整 HTML scene golden data、Win32 pointer/capture replay、D3D11 runtime 或 pixel equivalence。執行狀態以 `WORK_STATUS.md` 的最新人工 log reconciliation 為準。
 
 ### 6.8 依 HTML `physics(dt)` 建立的 body-swing trajectory regression
 
-`tests/math_test.c::silk_test_body_swing` 在既有固定 target／release settle／failure-atomicity checks 之外，新增 450 個 1/90 s fixed steps 的獨立 no-pinch reference trajectory。輸入分成三段 held pull，段間及最後 release；held 期間 x／y target 與 tension 每步變化，z target 同時變化但不應影響 sway。
+`tests/math_test.c::silk_test_body_swing` 以獨立 no-pinch reference trajectory 覆核 450 個 1/90 s fixed steps。輸入含三段 held pull、變動 target／tension、re-grab 與 release tail；released steps 刻意傳入 stale target／tension，以確認它們不會繼續施加 forcing。
 
-每步先依 HTML `physics(dt)` 順序更新 expected tension（held 時取新 tension，released 時乘 `exp(-9dt)`），再以 `target.x×0.065`／`target.y×0.05` 計算 forcing，velocity-first 更新 spring／damping，最後用新 velocity 更新 offset。Released steps 故意傳入非零 stale target 與 stale tension，確認 no-pinch 專案路徑不把它們當成 forcing；re-grab 後重新消費當前 target。
+每一步依 HTML 順序更新 tension、held x/y forcing（scale 0.065／0.05）、velocity-first spring／damping（62／6），最後以新 velocity 更新 offset；逐步比較 tension、velocity、offset。Z target 不得影響 sway。
 
-此 oracle 不呼叫 production 計算 helper，並逐 step 比對 offset、velocity、tension。`drape.pinch` 是明確排除的 HTML 分支；fixture 不涵蓋 skirt pinch、body transform／renderer pixel equivalence，也不替代 main-loop message／capture replay。3,263,968 assertions 是先前 log snapshot；後續 3,265,333-count log 已包含此 450-step extension 及 450-sample body-transform fixture，最新測試證據見 §14.36。Release 依建置政策不執行獨立 math regression。
+此 oracle 不涵蓋 `drape.pinch`（專案排除）、完整 HTML scene state、body-transform pixel equivalence、main-loop message/capture replay 或 D3D11 runtime。實際執行範圍見 `WORK_STATUS.md`；不得由歷史 assertion 數字推定目前 source 之外的覆蓋。
 
 ### 6.9 依 HTML `animate(ms)` 建立的 body-transform trajectory regression
 
-HTML source 位於 `silk.html:43865–43869`：每個 render frame 先以 pull-swing x 與 reflex balance 組合 Z rotation，將該來源項 clamp 至 ±0.045，再加上預設 breathing term；world-X translation 使用最終 rotation 的 sine。此更新發生於所有 fixed substeps 與 `drape.flush()` 後、renderer draw 前，使用 display elapsed clock 而非 1/90 s physics clock。
+HTML 在所有 fixed substeps 與 `drape.flush()` 後、renderer draw 前，以 pull-swing、reflex balance 與 display elapsed time 計算 body Z rotation，並以其 sine 更新 world-X translation。Native pure calculation owner 為 `silk_body_pose_evaluate_body_transform`；Main 在 render 前取得 state、建立 candidate 並一次提交共享 `SilkBodyTransform`。Renderer、picker、drag 與 yarn-shadow consumers 共用此 transform；CPU simulation ownership 仍維持 body-local。
 
-Native 的純數學 owner 為 `src/body_pose.c::silk_body_pose_evaluate_body_transform`，宣告位於 `src/body_pose.h`。它驗證 swing offset、reflex balance、elapsed time 與 output pointer，先在 local candidate 計算再一次提交，因此 invalid input 不會部分改寫呼叫者的 transform。 `silk_main_update_body_transform` 仍在原本 render 前時點讀取 reflex balance，並將 candidate 發布到 app-owned `SilkBodyTransform`。結構 layout、renderer／picker／drag／yarn-shadow consumer 與 fixed-step order 均未改。
-
-`tests/math_test.c::silk_test_body_transform_animation` 以 450 個 display-frame samples 建立獨立公式 oracle，display dt 在 1/120、1/60、1/30 與 0.055 秒間變化；每個 sample 比對 rotation 與 translation，另檢查正負 clamp 邊界、NaN／infinity／negative elapsed rejection 及 failure atomicity。測試涵蓋 HTML 預設 non-reduced-motion breathing path；Native 尚未實作瀏覽器 `prefers-reduced-motion` 的平台偏好偵測。
-
-這是 pure transform mapping regression，不驗證 Win32 message/capture replay、main loop 逐 frame 排程、D3D11 runtime 或 pixel equivalence。現有人工 logs 早於此 source/test change，故此 fixture 尚未宣稱 PASS；目標 UCRT64 Debug regression 與 Release build/package audit 仍待執行。
+`silk_test_body_transform_animation` 使用獨立 oracle 覆蓋 450 個 display samples、variable display dt、rotation／translation、正負 clamp 與 invalid-input failure atomicity。它只驗證 pure mapping，不證明 main-loop scheduling、Win32 replay、D3D11 runtime 或 pixel equivalence。最新人工 regression 狀態見 `WORK_STATUS.md`。
 
 ## 7. Resources、HLSL 與 renderer
 
@@ -972,7 +968,7 @@ repository 目前保存的人工 tests/compile.log 記錄 UCRT64 Debug／Release
 
 ### 7.9 `silk_renderer_update_yarn_shadow`
 
-HTML 的原始流程為每條腿建立獨立 1024×1024 coverage/depth target；caster 使用該腿目前 deformed stocking geometry。shadow camera 為 orthographic bounds x/y ±2.20、near=0.25、far=9，focus=(0,2.05,0)，eye 位於 focus + normalized direction×5。光方向為 (-0.73,0.52,0.87)。截至 §14.33，body-group rigid transform 已完成 source integration：renderer 將固定 world light direction (-0.73,0.52,0.87) 經 body rotation 的 inverse 轉為 body-local；caster、receiver 與 yarn_light_matrix 維持 body-local，body translation 不改變 local shadow projection。目標 UCRT64／D3D11.1 runtime 與視覺驗收尚未執行。
+HTML 的原始流程為每條腿建立獨立 1024×1024 coverage/depth target；caster 使用該腿目前 deformed stocking geometry。shadow camera 為 orthographic bounds x/y ±2.20、near=0.25、far=9，focus=(0,2.05,0)，eye 位於 focus + normalized direction×5。光方向為 (-0.73,0.52,0.87)。截至 `docs/WORK_LOG.md#detail-1433`，body-group rigid transform 已完成 source integration：renderer 將固定 world light direction (-0.73,0.52,0.87) 經 body rotation 的 inverse 轉為 body-local；caster、receiver 與 yarn_light_matrix 維持 body-local，body translation 不改變 local shadow projection。目標 UCRT64／D3D11.1 runtime 與視覺驗收尚未執行。
 
 **已實作：**左右腿各自持有 1024×1024 RGBA8 coverage texture/RTV/SRV 與 R32_TYPELESS depth texture、D32_FLOAT DSV、R32_FLOAT SRV；均 single mip、single sample。新增 `shaders/hosiery_shadow.hlsl` 作獨立 SM5.0 VS/PS。VS 讀取 renderer 既有 position VB 與 hosiery attribute slot 1 的 stretch；PS 寫入 intact yarn coverage `1/(1+2.65*clamp(stretch,0,5))`，G/fray channel 固定 0。這對應固定 black 120D、patterned=0、intact=1 的 no-tear source path；不建立 integrity、tear、hole 或 fray branch。
 
@@ -980,7 +976,7 @@ Renderer 依 HTML bounds ±2.20、near 0.25/far 9、focus (0,2.05,0)、eye offse
 
 Shader CSO loader 改用 `GetModuleFileNameW` 取得 executable path，動態擴大 buffer，並從 executable directory 組成絕對路徑，不再依賴 process current working directory。新舊 shader 都使用此 loader。
 
-**後續狀態更新（2026-12-20）：**skin-side consumer、weighted 3×3 PCF、`shadowTap` contact attenuation 及 photo/grain/dermis WIC loading／sampling 已由 §14.28 完成 source integration；backbuffer sRGB RTV 由 §14.29 接通。這些只代表 source integration，不代表目標平台編譯、D3D11 debug-layer 或視覺驗收已通過；實物 120D 校準仍待取得樣本與量測資料。`yarn_shadow_light_matrix` 與 depth/coverage SRV 已由 skin-side PCF receiver 實際消費；現有 192×1 edge map 仍只服務 hosiery hem-light，不可與 per-leg yarn shadow 混用。
+**後續狀態更新（2026-12-20）：**skin-side consumer、weighted 3×3 PCF、`shadowTap` contact attenuation 及 photo/grain/dermis WIC loading／sampling 已由 §7.10 完成 source integration；backbuffer sRGB RTV 由 `docs/WORK_LOG.md#detail-1429` 接通。這些只代表 source integration，不代表目標平台編譯、D3D11 debug-layer 或視覺驗收已通過；實物 120D 校準仍待取得樣本與量測資料。`yarn_shadow_light_matrix` 與 depth/coverage SRV 已由 skin-side PCF receiver 實際消費；現有 192×1 edge map 仍只服務 hosiery hem-light，不可與 per-leg yarn shadow 混用。
 
 目前 shadow refresh 條件為 stocking geometry version 改變，或 inverse-transformed body-local light direction 與上次快取的 squared difference 超過 0.000018；world translation 不觸發刷新。固定黑色 120D 與固定 world light 不提供其他可變 material/light dirty inputs。若未來加入可變材質或光源，必須將相應版本／參數納入 dirty contract。
 
@@ -1117,7 +1113,7 @@ silk.html 明確設定 renderer output color space 為 sRGB。Native 選擇：sw
 
 #### 7.10.4 HOSIERY denier、紗線結構與光學校準輸入
 
-本節是 Stage 3A material parameter data／校準 contract。HOSIERY shader／transparent pass、獨立 skin WIC maps、per-leg intact-yarn caster 與 skin-side PCF receiver 已完成 source integration（§7.10.5、§14.27–§14.29）；目前仍無實物測量值，亦不表示完整 skirt material 或目標平台 acceptance 已完成。
+本節是 Stage 3A material parameter data／校準 contract。HOSIERY shader／transparent pass、獨立 skin WIC maps、per-leg intact-yarn caster 與 skin-side PCF receiver 已完成 source integration（§7.10.5、§§7.9–7.10）；目前仍無實物測量值，亦不表示完整 skirt material 或目標平台 acceptance 已完成。
 
 **SI physical inputs**
 - 保留 `declared_yarn_denier=120` 作為固定產品／供應鏈規格；依 denier 定義轉換為 `yarn_linear_density_kg_per_m=1.333333×10⁻⁵`。若採 yarn-beam model，segment mass 使用 `m_e=λΔs`；不得把 120 直接放入以 kg、m、s 為單位的 mass／force equation。
@@ -1135,7 +1131,7 @@ silk.html 明確設定 renderer output color space 為 sRGB。Native 選擇：sw
 - 若樣本為 covered yarn，covering level 必須作為獨立 metadata／experimental factor。Pantyhose-specific peer-reviewed research 顯示 covering level 會改變 sheerness；這證明總 denier 不足以唯一決定 visual result，但不提供本專案材質常數。
 
 **Renderer integration gate**
-- solid.hlsl 僅保留給未分配專用材質的 diagnostic geometry；目前 yoke／abdomen／pelvic saddle 由 §7.10.8 torso skin passes 消費，briefs 由 §7.10.7 消費，skirt 由 §7.10.6 消費；skin shader、獨立 WIC skin maps、每腿 1024² intact-yarn caster／depth＋coverage targets、weighted 3×3 PCF receiver，以及 HOSIERY transparent pass 均已完成 source integration（§7.9、§7.10.5、§14.27–§14.29）。120D base=0.966 仍只是 HTML legacy empirical term；實物材料量測／校準、skirt wool/pile pipeline 已於 §7.10.6 source-integrated；目標平台 acceptance 尚未完成。反射、吸收、transmission、pore coverage 與 shadow contribution 必須使用不同語意欄位。
+- solid.hlsl 僅保留給未分配專用材質的 diagnostic geometry；目前 yoke／abdomen／pelvic saddle 由 §7.10.8 torso skin passes 消費，briefs 由 §7.10.7 消費，skirt 由 §7.10.6 消費；skin shader、獨立 WIC skin maps、每腿 1024² intact-yarn caster／depth＋coverage targets、weighted 3×3 PCF receiver，以及 HOSIERY transparent pass 均已完成 source integration（§7.9、§7.10.5、§§7.9–7.10）。120D base=0.966 仍只是 HTML legacy empirical term；實物材料量測／校準、skirt wool/pile pipeline 已於 §7.10.6 source-integrated；目標平台 acceptance 尚未完成。反射、吸收、transmission、pore coverage 與 shadow contribution 必須使用不同語意欄位。
 - 原始 `base=0.246+0.0060×120=0.966` 只標示 legacy empirical visual term。不可將其改稱物理 coverage／opacity；也不可把 CIE L* ratio 或 covering-level trend 直接塞入 alpha。任何 calibration 需記錄來源樣本、量測幾何、stretch、illumination、background、reference image、parameter fit 及 uncertainty。
 - `docs/HOSIERY_DENIER_AND_RENDERING.md` §§2、6.10–6.13、7 與 References [18]–[27] 是 research/data provenance；缺少實物 COA／樣本和測量時，本節的參數只可標為 unknown／uncalibrated。
 
@@ -1228,7 +1224,7 @@ silk.html 明確設定 renderer output color space 為 sRGB。Native 選擇：sw
 
 #### 7.10.8 Native torso yoke／abdomen／pelvic saddle skin：source integration（2026-12-20）
 
-本節依本 branch `silk.html` 的 torso material／geometry contracts；原始位置以 [yoke](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39893-L39920)、[pelvic saddle](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39922-L40030)、[abdomen／heightAboveBand](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L40845-L40920) 為準。此節原先記錄 source integration；後續目標 Debug／Release build、19 個 SM5.0 outputs 與 D3D11.1 runtime smoke 的更新狀態見 §14.36。
+本節依本 branch `silk.html` 的 torso material／geometry contracts；原始位置以 [yoke](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39893-L39920)、[pelvic saddle](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L39922-L40030)、[abdomen／heightAboveBand](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L40845-L40920) 為準。此節原先記錄 source integration；後續目標 Debug／Release build、19 個 SM5.0 outputs 與 D3D11.1 runtime smoke 的更新狀態見 `docs/WORK_STATUS.md`。
 
 **Mesh／vertex input contract**
 
@@ -1253,7 +1249,7 @@ silk.html 明確設定 renderer output color space 為 sRGB。Native 選擇：sw
 
 - Source review 覆核 HTML UV／height／navel constants、world/local coordinate split、input semantics／stream stride、224-byte CB reuse、SRV binding／unbind、slot exclusion、draw order、resource lifetime 及 Makefile output list。Leg skin shader、hosiery shadow、briefs／skirt cbuffer、CPU geometry／picker／camera／solver、workers、GPU profiler schedule 與白色 diagnostic clear 未改。
 - Existing tests/compile.log／debug.log 早於這三個新 entrypoints；使用者回報的 Debug／Release 畫面正常亦是 source change 前的基線。未修改人工 logs。此輪未執行 Debug／Release build、`make test`、三個新增 entrypoints 的 SM5.0 compile、package／PE audit 或 D3D11.1 runtime／visual test。
-- 目前這些目標 build／shader／package／PE audit 已由最新 `tests/compile.log` 記錄，D3D11.1 pipeline creation／正常 shutdown 亦見最新 `tests/debug.log`，使用者另回報 Debug／Release 畫面功能正常；精確紀錄見 §14.36。仍需保留 yoke／saddle seam、abdomen navel detail、waistband concealment、body Z rotation 下 world-space tangent／lighting、briefs／skirt／hosiery 與 camera／picker／drag 的逐項 reference acceptance。最新 log 沒有獨立記錄 D3D11 debug-layer hazard audit、pixel diff 或材料校準，因此不據此宣稱 visual equivalence 或 Stage 3A complete。
+- 目前這些目標 build／shader／package／PE audit 已由最新 `tests/compile.log` 記錄，D3D11.1 pipeline creation／正常 shutdown 亦見最新 `tests/debug.log`，使用者另回報 Debug／Release 畫面功能正常；精確紀錄見 `docs/WORK_STATUS.md`。仍需保留 yoke／saddle seam、abdomen navel detail、waistband concealment、body Z rotation 下 world-space tangent／lighting、briefs／skirt／hosiery 與 camera／picker／drag 的逐項 reference acceptance。最新 log 沒有獨立記錄 D3D11 debug-layer hazard audit、pixel diff 或材料校準，因此不據此宣稱 visual equivalence 或 Stage 3A complete。
 
 ### 7.11 Compute solver
 
@@ -1450,7 +1446,7 @@ Plan §12.1 是此執行鏈的圖形索引；本節規定 target function 的呼
 1. `silk_win32_window_proc` 對左／右鍵、mouse move、capture／focus／activation loss 更新 SilkApp 的 camera gesture、stocking interaction 與 pointer state。左鍵先做一次 nearest-hit classification：STOCKING 且 patch／drag 初始化成功才進 STOCKING_DRAG；BACKGROUND／OTHER 進 CAMERA_ORBIT；SKIRT／INVALID／錯誤路徑 CONSUMED。Settling 時再次 nearest-hit STOCKING 會 park 舊 released patch，並以同次 press 的 captured hit 重建 patch。Nearest surface 不被穿透；OTHER 啟動 orbit 是明確 input mapping。右鍵選 PAN。WndProc 只更新 input／target，不執行 solver、不提交 D3D draw；resize 仍由 renderer-owning thread 在 frame boundary 處理。
 2. silk_main message/frame loop 將同一份 SilkApp.camera 傳給 silk_renderer_draw_frame；orbit pointer move 使用 silk_camera_rotate_by_pointer_delta，right-PAN 使用 silk_camera_pan，renderer 每 frame 重建 MVP。Picker 與 drag 共用 silk_renderer_build_pointer_ray；silk_renderer_intersect_ray_plane 只負責幾何相交。
 3. Stocking capture 期間的 move 會更新 SilkStockingDrag raw／bounded delta、raw_tension／tension、depth offset 與 body-local target。Picker ray 與 drag anchor／plane 使用 world space，命中點及 target 透過目前 `SilkBodyTransform` 在 world／body-local 間轉換；body transform 由 `silk_main_update_body_transform` 於每個 display frame、renderer draw 前更新。Win32 button-up／capture-loss／cancel／focus loss 會呼叫 `silk_stocking_end_drag`，釋放 held 狀態但保留 patch／drag 進入 release settling；若 settling 期間再次命中 STOCKING，則 park 舊 patch 並用同次 press 的 captured hit 建立新 patch。BACKGROUND／OTHER 仍依明確 region mapping orbit；right button 只走 camera basis／`silk_camera_pan`。
-4. `silk_body_pose_advance_reflex`／`silk_body_pose_apply` 已在 main.c display-frame pre-step 接線；pose CPU transaction 與 leg-skin／stocking dynamic VBs 均在固定步批次後完成同步。`silk_stocking_step_cpu_reference`、`silk_stocking_update_derived_data` 與 fixed-step connection 亦已接線：每 frame accumulator、每 substep clear contact→stocking solve/contact deposit→skirt solve；全部 substeps 後 dirty skirt flush 一次，再對 active stocking patch 更新 derived data 並同步 stocking dynamic VBs。Skirt outer／hem dynamic VBs 於 flush 後同步；waistband 靜態。此段紀錄的是 fixed-step／pose integration 初次接線時的歷史驗證狀態；當時 2,973,559 assertions 的 log 不能證明該時點之後的 source。後續人工 log 已更新為 3,265,333 Debug assertions，涵蓋 reflex、body-swing 與 body-transform fixtures；但仍早於 §14.38 的 camera pointer-delta helper／trajectory，該新 slice 尚未 build／run。
+4. `silk_body_pose_advance_reflex`／`silk_body_pose_apply` 已在 main.c display-frame pre-step 接線；pose CPU transaction 與 leg-skin／stocking dynamic VBs 均在固定步批次後完成同步。`silk_stocking_step_cpu_reference`、`silk_stocking_update_derived_data` 與 fixed-step connection 亦已接線：每 frame accumulator、每 substep clear contact→stocking solve/contact deposit→skirt solve；全部 substeps 後 dirty skirt flush 一次，再對 active stocking patch 更新 derived data 並同步 stocking dynamic VBs。Skirt outer／hem dynamic VBs 於 flush 後同步；waistband 靜態。此段紀錄的是 fixed-step／pose integration 初次接線時的歷史驗證狀態；當時 2,973,559 assertions 的 log 不能證明該時點之後的 source。後續人工 log 已更新為 3,265,333 Debug assertions，涵蓋 reflex、body-swing 與 body-transform fixtures；但仍早於 `docs/WORK_LOG.md#detail-1438` 的 camera pointer-delta helper／trajectory，該新 slice 尚未 build／run。
 
 #### 8.2.4 Display-frame pre-step
 
@@ -1559,7 +1555,9 @@ tests/test_yarn_shadow_side_01.png
 
 ## 11. 本文件未宣稱的事項
 
-既有人工 build／runtime evidence 見 §14.36：目前 `tests/compile.log` 記錄 Debug regression **3,265,455 assertions PASS**、113-step serial／parallel trajectory、jobs／wool tests、Debug／Release 各 19 個 SM5.0 outputs 與 package／PE audit；Release 依現行 policy 不執行獨立 regression executables。`tests/debug.log` 最新 shutdown summary 為 **508 frames**、13 CPU metrics、2 GPU metrics、4 dropped queries、0 query errors。使用者回報最新 Debug／Release 畫面功能正常，但未提交本次原始 screenshot／pixel diff；上述 build/runtime logs 不等同逐材質 pixel acceptance.
+本文件中的函式契約、source-integration 描述與 regression 設計，必須分別解讀；「有 API／有測試 source」不等同「已在目標平台執行」，使用者視覺 smoke report 亦不等同逐材質 pixel equivalence。
+
+最新 build／runtime PASS、人工 log 的數字、source commit 覆蓋範圍及未完成 acceptance，只在 `docs/WORK_STATUS.md` 維護；逐次實作原因、impact review 與歷史 snapshots 只在 `docs/WORK_LOG.md` 保存。本文件不複製測試數字，也不以歷史 appendix 充當目前狀態。
 
 ## 12. 來源與定位
 
@@ -1601,322 +1599,7 @@ tests/test_yarn_shadow_side_01.png
 
 以上 `silk.html` 才是本 branch 的原始行為依據；foundation 的 `src/*.c` 與 `shaders/*.hlsl` 僅用於核對 native data layout、拓樸與候選 GPU pass，不代表 dev branch 已有其實作。
 
+## 13. 歷史變更紀錄
 
-## 13. 2026-12-19 release-settling input and render-collision follow-up
+日期化 source slices、設計取捨、遞迴影響檢查與當時驗證界線已集中移至 [WORK_LOG.md](WORK_LOG.md)。本文件 §§0–12 僅保留可持續引用的函式、資料 owner、演算法、資源生命週期、錯誤與 acceptance 契約；目前完成狀態以 [WORK_STATUS.md](WORK_STATUS.md) 為準。
 
-**Historical input state:** the pointer description below records the 2026-12-19 revision and is superseded by the region-aware current contract in §14.20.
-
-### Pointer ownership versus retained solver state
-
-A retained non-NONE stocking interaction kind means the solver patch still exists; it does not mean the pointer is still held. The current input owner is tracked separately by `SilkLeftButtonState`. The original 2026-12-19 implementation used NONE→CAMERA_ORBIT and treated other blocked surfaces as CONSUMED; this historical mapping was superseded by §14.20. At the 2026-12-19 snapshot, the mapping validated each nearest pick into BACKGROUND／STOCKING／SKIRT／OTHER／INVALID: BACKGROUND and OTHER→CAMERA_ORBIT; successfully initialized STOCKING→STOCKING_DRAG; SKIRT, invalid input and settling-time STOCKING→CONSUMED. The press-scoped owner remained immutable until release. No mouse-move path called the picker or changed region. A settling patch remained solver-owned after mouse-up, and a later left click on that hosiery was consumed until its own mouse-up. This historical settling rule was later superseded by §14.20's immediate park/re-grab path.
-
-This only fixes pointer gating. Main-loop CPU phases remain synchronous and can still delay the message pump; frame drop and input ownership are separate acceptance questions.
-
-### Render-vertex collision broadphase
-
-`silk_skirt_collide_render_vertex` now uses the existing two-adjacent-row current maximum plus the same effective waist-dependent padding as a conservative squared-radius rejection. Because the exact collision sampler uses bilinear angular and height interpolation, a candidate support radius cannot exceed the maximum support in either adjacent height row. Definite misses skip the exact angular sample; candidates preserve the original exact sampler, padding and radial projection. The current maxima include stocking contact deposits and return to base maxima when contact is cleared. This does not change simulation-node collision, face correction order, render mapping, panel separation, or flush scheduling.
-
-Regression samples fractional positions within every hull height interval and non-grid azimuths; it checks the invariant for base hull, after contact deposit, and after contact clear. This regression is source-only until executed by the target UCRT64 test binary.
-
-### Baseline and limits
-
-Latest pre-change Debug CPU profiles: fixed-step batch avg 44.3564 ms; render flush avg 24.4366 ms; stocking derived-data avg 12.8031 ms; skirt fixed-step avg 6.9016 ms; stocking fixed-step avg 3.7740 ms. Batch timing contains nested solver scopes; do not add nested averages to it. These are CPU measurements, not GPU timings or before/after evidence. No claim of performance gain can be made before identical UCRT64 Debug/Release tests and the same lift/release hardware scenario are rerun.
-
-
-## 14. 2026-12-19 synchronous CPU jobs and settling hit-test correction
-
-### CPU job system is a core execution pillar
-
-`src/jobs.c`／`src/jobs.h` now provide a bounded Windows worker pool and synchronous fork-join `silk_jobs_parallel_for`. The caller thread participates; up to eight background workers receive disjoint half-open ranges. The queue capacity is 128. Default worker count is logical processors minus one, clamped to [1,8]. A missing pool, small workload, or rejected enqueue runs the affected range on the caller thread. Every submitted range is joined before return; callback failure is aggregated without abandoning other ranges. This API intentionally does not expose detached/asynchronous jobs.
-
-Runtime lifetime: WinMain initializes the pool before scene construction. Every dispatch returns before its caller can continue to the next dependent phase. Shutdown occurs after renderer destruction and before CPU scene owners are freed. Worker callbacks access CPU memory only; all D3D11 immediate-context calls remain on the renderer owner thread.
-
-### Actual parallel ranges
-
-| Module / function | Independent range | Join / serial dependency retained |
-|---|---|---|
-| `silk_scene_build_geometry` | Left/right leg skin + hosiery chart builders | Join before canonical rise graph and all dependent scene geometry |
-| `silk_geometry_build_leg_colliders` | Left/right radial collider owners | Join before scene validation / publication |
-| `silk_stocking_step_leg_patch` | Per-node velocity from old displacement snapshot | Join before serial integration / collision / face correction |
-| `silk_stocking_step_rise_patch` | Per-node force/velocity from old displacement snapshot | Join before serial integration / collision / canonical copy fan-out |
-| `silk_stocking_update_derived_data` | Two chart-local normals / bounds staging outputs | Rise-stitch joined normals, validation and commit remain ordered |
-| Skirt render-map construction | Per-render-vertex four-node map | Join before use by the skirt solver |
-| `silk_skirt_flush_render_mesh` | Per-render-vertex interpolation | Join before panel separation and derived mesh data |
-| `silk_skirt_separate_panels` | Final per-column panel correction | Angle preparation and per-column row traversal remain ordered |
-| Hem-facing update | Per-hem vertex construction | Join before normal generation / seam closure / bounds |
-
-No multi-threading was added to stocking shared-face corrections, contact max reduction, skirt Verlet in-place integration, three-round in-place PBD, shared-vertex normal accumulation, periodic seam reduction, or edge-shadow bins. Their dependency/read-write sets are not disjoint under the current algorithms. In particular, changing the skirt PBD to Jacobi or reordering the original constraints would change the reference solver rather than merely improve scheduling.
-
-### Settling click classification
-
-The previous WndProc skipped `silk_renderer_pick_surface` while a release-settling patch existed, then fell through to the camera ROTATE path. Since the retained patch kind describes solver ownership rather than a physically held pointer, any left click during settling could be interpreted as background orbit, even above visible hosiery.
-
-The 2026-12-19 WndProc revision performed nearest-hit classification during settling: BLOCKED and settling-time STOCKING hits were consumed, and NONE alone started orbit. That was the behavior at that revision, not the current routing rule. §14.20 supersedes that intermediate behavior with explicit region classification and immediate re-grab: OTHER surfaces can orbit, SKIRT remains consumed pending its own drag state, and a STOCKING hit during settling parks the released patch before constructing a replacement from the captured hit. The earlier recommendation for a future topology/state-rebase feature is historical; the current implementation uses the source park semantics and captured-hit builders described in §14.20.
-
-### Verification status
-
-The user reports that the pre-change Debug and Release builds both show correct stocking-to-skirt response and noticeably improved frame pacing; their remaining issue was the settling-period click classification. These are user-provided hardware observations, not a test of the new source. The new job core, range callbacks, WndProc fix, and regression tests have **not** been compiled or run in the target MSYS2 UCRT64 / Windows D3D11.1 environment here. Existing `tests/compile.log` and `tests/debug.log` predate these source changes and remain untouched; they are not evidence for this update.
-
-
-## 14.20 2026-12-20 left-button hit-region classification and gesture ownership
-
-The left-button gesture is a press-scoped transaction. `WM_LBUTTONDOWN` first assigns `SILK_LEFT_BUTTON_STATE_CONSUMED`, captures the window, validates the current viewport, and performs exactly one nearest-hit query. The input-facing region classifier validates the disposition/surface pair before the owner is changed.
-
-| `SilkRendererPickRegion` | Meaning | Left-button owner | `WM_MOUSEMOVE` |
-|---|---|---|---|
-| `BACKGROUND` | `NONE` disposition paired with `NONE` surface | `CAMERA_ORBIT` | Rotate camera only |
-| `OTHER` | Nearest hit is torso／abdomen／leg skin／pelvic saddle／briefs; outside hosiery/skirt regions | `CAMERA_ORBIT` | Rotate camera only |
-| `STOCKING` | Nearest hit is left or right stocking | `STOCKING_DRAG` after patch and drag initialization succeed | Update selected ordinary／rise patch target only |
-| `SKIRT` | Nearest hit is skirt outer／waistband／hem-facing | `CONSUMED` until release; native skirt drag is not implemented | Ignore movement |
-| `INVALID` | Null pick or inconsistent/unknown disposition-surface pair | `CONSUMED` until release | Ignore movement |
-
-When the first nearest hit is STOCKING while a previous stocking interaction is release-settling, the handler does not consume the click. It calls silk_stocking_park_released_patch() for the initialized released patch, clears the old interaction, and continues patch construction using the hit captured before parking. This deliberately does not issue a second ray query: silk.html beginGrab() obtains the hit point, triangle, barycentric coordinates and UV first, calls parkPatch(), then builds the new patch from those saved values. Native's normal builders intentionally require a static rest-chart hit, while the renderer picker reads current/deformed stocking positions. Reusing the captured dynamic `pick.position` with the normal builder would fail its 0.0001 rest-position comparison after park. The re-grab path therefore uses `silk_stocking_build_leg_patch_from_captured_hit()`／`silk_stocking_build_rise_patch_from_captured_hit()`: these variants keep the original contact for drag-plane anchoring and rise BFS, while still validating triangle indices, barycentric weights and UV against rest topology. The ordinary static builders remain strict and unchanged. A successful park restores the affected chart(s) to rest positions, rest normals, zero stretch and rest bounds before the replacement grab; this may visibly snap the remainder of the old rebound to rest, matching the source parkPatch() contract rather than blending two active patches. If park validation fails, the click remains CONSUMED and the previous solver state is left intact. Clicks on BACKGROUND／OTHER during settling keep the old patch alive and route to orbit; SKIRT／INVALID, stale viewport, picker failure and patch/drag setup failure remain CONSUMED. The default CONSUMED assignment prevents a failed or partially initialized gesture from falling through into orbit or a solver. The nearest-hit result is never bypassed: an OTHER surface may start orbit because that is the selected control mapping, not because the picker re-tests through that surface.
-
-The skirt region is deliberately not mapped to STOCKING_DRAG. The original application has a separate skirt drape interaction, but the native branch does not yet have its skirt drag state/target lifecycle. A future implementation must introduce a dedicated skirt-drag owner and corresponding pointer-move/release/solver path. Until then a skirt press is consumed and cannot accidentally start hosiery physics or camera orbit.
-
-The owner remains immutable until `WM_LBUTTONUP` or cancellation. `WM_MOUSEMOVE` does not call the picker or change region. `WM_LBUTTONUP` ends only the left owner and sets it to NONE; a stocking patch releases `held` but remains alive for CPU release settling. `WM_KILLFOCUS`, `WM_CAPTURECHANGED`, `WM_CANCELMODE`, application deactivation, close/destroy and main shutdown use common cleanup to end both left and right gesture owners, clear left state and camera gesture, then release shared capture once. Wheel zoom and competing mouse gestures remain gated while a left owner is active.
-
-Regression coverage in `tests/math_test.c` checks every known region surface, both hosiery sides, empty background, null pick, inconsistent disposition/surface pairs and unknown enum values. The nearest-hit fixture checks real SKIRT, STOCKING, OTHER and BACKGROUND mappings. A further `silk_test_stocking_release_patch_replacement()` fixture rejects parking while held, uses nonzero deformed contacts, verifies strict rest-hit builders reject them while captured-hit builders accept them, then verifies ordinary and cross-chart rise parking restores positions／normals／stretch／bounds and rebuilds both patch types from the same pre-park captured hit. These additions are source-level tests until run by the target UCRT64 build.
-
-**Manual target regression matrix:** (1) press on either stocking chart, move across skirt／other surface／background, and confirm the original stocking patch alone receives updates; (2) press on skirt outer／waistband／hem-facing and confirm CONSUMED until up, with no orbit or stocking patch; (3) press on body／skin／saddle／briefs and confirm CAMERA_ORBIT; (4) press on empty background and confirm CAMERA_ORBIT; (5) during release settling, click hosiery before and after several solver steps and confirm the old patch is parked and the same press starts a new ordinary／rise patch; verify the first click uses its captured pre-park hit and the mesh is restored to rest before the new patch advances; (6) during settling click BACKGROUND／OTHER and confirm orbit without parking the old patch; (7) verify SKIRT／INVALID remain CONSUMED; (8) release each owner outside the client area, force focus/capture loss, and confirm the common cleanup clears both gesture states; (9) verify unrelated left-up does not terminate right PAN.
-
-The previous validation set is marked PASS on the user's explicit confirmation in this conversation; its logs were not re-read. This confirmation applies to the pre-existing baseline, not automatically to the new immediate re-grab implementation. The new park/replacement regression source and Win32/D3D upload path still require target MSYS2 UCRT64 Debug／Release build, `make test`, package／PE audit and Windows D3D11.1 runtime acceptance.
-
-## 14.24 2026-12-20 display-frame reflex／bilateral leg-pose integration
-
-本輪依 §4.9／silk.html §43325–43530 新增 src/body_pose.h／src/body_pose.c。Owner 由 SilkApp 持有，初始化於 scene geometry build／validation 後、renderer/window 建立前；shutdown 時先 join jobs，再 destroy pose owner，最後 destroy scene。Controller 保留 onset、excitation、lastLoad、active side、following、balance 與 critically-damped value／velocity；loaded 條件為 held 且 tension>0.065，onset threshold 0.055 s。tear pulse／damage relief 不移植。Balance state 已於後續 §14.33 由 `silk_main_update_body_transform` 消費；本節記錄的是 pose controller 初次接入時的狀態。
-
-Pose application 在 display frame、fixed accumulator 前執行。每個 geometry row 先取 silk_geometry_sample_leg_pose_travel 的 full-load offset，再乘該側 current pose amount；同一 amount 亦套用至 collider row centers。Candidate skin／hosiery arrays 先重建 normals／bounds、rest wale 與 cross-chart rise normals，再驗證兩側 collider rows，完成後才發布。若無 active patch，current hosiery positions 直接回到 posed rest；若有 ordinary／rise patch，保留 current-minus-old-rest displacement。Commit 時亦將 active patch node 的 rest_normal、previous_position rebase 到新 posed surface，displacement／velocity 與原始 drag anchor 不清除。這對應 HTML setLegPose 的 live-patch branch，並避免 native solver 在下一 fixed step 將 pose movement 當成 velocity。
-
-src/stocking.c strain anchor load 已從 current_anchor - drag.anchor_rest_position 改為 current_anchor - mesh->rest_positions[anchor]；drag.anchor_rest_position 仍留在 solver target offset equation。這是分離 fabric strain 與 initial drag anchor reference 所必需，否則 reflex rest translation 會誤報為絲襪拉伸負載。
-
-Renderer leg skin slots 2／3 改用 DYNAMIC／CPU_WRITE vertex buffers，silk_renderer_update_leg_skin_meshes 在 CPU geometry transaction 後更新。Stocking slots 6／7、skirt slots 8／9 仍依原本 post-solver／post-flush 時點更新。新 test source 涵蓋 full-load sampler sign／range、pose amount scaling、bilateral skin／hosiery movement、collider center、active patch frame rebase、release restore 與 unchanged no-op。
-
-本節是 2026-12-20 display-frame pose integration 的歷史切片；其當時未完成項目已由後續 source slices 推進：pull-swing 於 §26 接線，body-group transform／world matrix 與 transform-aware picker／renderer／yarn-shadow light mapping 於 §14.33 接線；skin maps／skin shader／PCF receiver 與 hosiery transparent ordering 於 §§14.28–14.31 接線。這些均為 source integration，目標 UCRT64／D3D11.1 build、math tests、debug-layer 與視覺驗收仍待執行。Skirt wool／pile material 已於 §7.10.6 source-integrated，目標驗收仍待完成。
-
-## 14.28 2026-12-20 independent skin maps／WIC loader／yarn-shadow receiver
-
-本節記錄 HOSIERY 外觀的 skin-side consumer source slice；不代表 Stage 3A 已通過目標平台驗收。
-
-### 資產及 owner
-
-- 既有 textures/skin_dermis.jpg（768×768）、textures/skin_grain.png（192×192）、textures/skin_photo.png（256×512）維持三個獨立 asset、三個 ID3D11Texture2D 與三個 SRV。它們是 skin appearance maps，不是 hosiery yarn tile；本 branch 固定 patterned=0，不應為 plain black 120D 另造 pattern-only texture。
-- src/resources.c 以 GetModuleFileNameW 建立 executable-adjacent textures/ absolute path，透過 WIC decoder frame 0 → GUID_WICPixelFormat32bppRGBA converter → dimensions/overflow validation → CopyPixels 取得 top-down RGBA8。
-- CoInitializeEx(COINIT_MULTITHREADED) 只有在 SUCCEEDED 時配對 CoUninitialize；RPC_E_CHANGED_MODE 沿用呼叫執行緒原 apartment，不執行錯誤的 uninitialize。WIC factory／decoder／frame／converter 只在 loader scope 存活；D3D texture／SRV 由 renderer owner 持有並在共同 destroy 釋放。
-- WIC top-down row 0 對應 D3D texture v=0。原 HTML TextureLoader 的 flipY 是對 OpenGL upload convention 的補償；D3D11 不再做第二次 vertical flip。這項座標判斷仍須在 Windows 畫面驗證。
-- Photo 使用 linear clamp sampler；dermis 使用 wrap／anisotropy 8；grain 使用 wrap／anisotropy 4。RGBA8 UNORM 不會自動將 dermis/grain packed data 當 sRGB 轉換。Mip autogen 僅在 format support 同時允許 MIP_AUTOGEN 與 render-target 時啟用，否則退化成 single-level texture。
-
-### Skin shader／binding ABI
-
-shaders/skin.hlsl 的 skin_vs_main／skin_ps_main 由既有 tests/shader_checker.c 編譯為 SM5.0。POSITION/NORMAL 使用既有 24-byte SilkRendererDebugVertex slot 0；TEXCOORD0 使用獨立 8-byte immutable SilkRendererSkinVertex slot 1。UV 不屬於 pose transaction 的 mutable fields；pose 只更新既有 dynamic position/normal VB。
-
-| HLSL slot | Resource | Owner |
-|---|---|---|
-| t0／s0 | skin photo | skin_photo_texture／linear clamp |
-| t1／s1 | packed dermis | skin_dermis_texture／wrap anisotropy 8 |
-| t2／s2 | skin grain | skin_grain_texture／wrap anisotropy 4 |
-| t3／s3 | 192×1 skirt edge／hem input | existing edge SRV／wrap |
-| t4／s4 | this leg's depth | per-leg R32_FLOAT SRV／point clamp |
-| t5／s4 | this leg's intact-yarn coverage | per-leg RGBA8 SRV／point clamp |
-
-C SilkRendererSkinConstants 與 HLSL SilkSkinConstants 為 160 bytes：mvp[16]、已完成 D3D [0,1] UV/depth bias 的 yarn_light_matrix[16]、view_direction[4]、skin_parameters[4]。_Static_assert 固定總大小及各 register-boundary offsets。左右 skin owner 分別套用 HTML 的 side 與 skinOffset 參數；不要把這些值與 hosiery chart side 混為一談。
-
-### Yarn contact／pass order
-
-- Skin pixel shader 對該腿 local position 乘已 bias 的 row-vector light matrix；矩陣不再重複乘 bias。UV／depth 出界直接不接收 yarn shadow。
-- Weighted 3×3 PCF 延用 §7.10.2 的 bias、depth gap、distance-dependent step、coverage (R×0.15 + G×0.40)、contact attenuation 與 16-weight normalization。Caster 的 G/fray channel 目前固定為 0；保留公式是為了完整對應 reference contract，不代表啟用 damage/fray feature。
-- Opaque skin depth pass 在 hosiery transparent pass 前執行；每腿只取相同 index 的 depth／coverage SRV。Draw 後解除 t0…t5 SRV，避免下一 display frame 將同一資源重新綁成 offscreen RTV／DSV 時觸發 D3D11 resource hazard。D3D immediate context 操作仍只在 renderer owner thread。
-- Makefile 將 src/resources.c 加入 application sources，link ole32／windowscodecs，並以既有 shader checker 建立 skin_vs.cso／skin_ps.cso。runtime_dirs／package 原有 texture staging 規則不變。
-
-### 尚未驗證／不可宣稱
-
-這是 source integration，不是 compiler 或畫面 PASS。當前執行環境沒有 MSYS2 UCRT64／MinGW-w64、Windows SDK、D3DCompiler 或 D3D11.1 runtime；WIC ABI、SM5 compile、Debug／Release link、D3D debug-layer hazards、texture orientation、material output、PCF direction／bias 與 sRGB RTV output 均未經目標平台驗證。Renderer source 已採 UNORM swap chain + UNORM_SRGB RTV，尚不可宣稱實際畫面已正確轉換。不得據此宣稱 120D 材質已校準或 Stage 3A 完成。
-
-
-## 14.29 2026-12-20 pose displacement exactness／sRGB backbuffer output
-
-### Pose transaction correction
-- src/body_pose.c 的 active-patch path 現在先計算 old_current - old_rest，再把 displacement 加到 new_rest。當舊 current 與 old rest 相同，差向量精確為零，輸出 position 因而與新 rest position 逐分量相同；非零 patch displacement 仍被帶入新 pose。
-- tests/math_test.c 對 x／y／z 三分量加入 exact-rest assertion，另加入非零 current displacement preservation regression。這針對測試所見的一 ULP 殘差，不修改 rest generation、patch anchor 或 pose travel。
-
-### Output color-space path
-- Swap chain 仍為 DXGI_FORMAT_R8G8B8A8_UNORM；renderer 明確建立 DXGI_FORMAT_R8G8B8A8_UNORM_SRGB render-target view，並於 device initialization 驗證該 format 支援 render-target 與 blending。
-- 此 RTV 負責唯一一次 linear-to-sRGB output conversion；HLSL 不再做手動 gamma encoding。Feature Level 11_1 的 sRGB render-target blending 在 linear space 執行。
-- Photo／dermis／grain 各自維持既有 UNORM sampling 語意；hem edge、depth、coverage 等資料資源仍走 linear/data path，沒有將 data texture 改成 sRGB SRV。
-
-### Recursive impact review／verification
-- Pose arithmetic 改動僅改變浮點運算結合順序；rest generation、collider rows、patch anchoring、normals、skirt solver 與 renderer upload contract 不變。
-- sRGB 使用既有 renderer-owned RTV；opaque skin、透明 hosiery、white clear 與 shadow pass restore 沿用該 view，未增加 GPU resource、COM owner 或 cleanup path。Swap-chain underlying resource format 不變；destroy 仍先釋放 RTV，再釋放 swap chain。
-- Microsoft API basis: https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/converting-data-color-space (documents an sRGB RTV over a UNORM swap-chain backbuffer); https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ns-d3d11-d3d11_blend_desc (Feature Levels above 9_3 blend sRGB targets in linear space).
-- No target UCRT64／Windows SDK／D3DCompiler／D3D11.1 runtime is available here. Source and regression have not been compiled or executed; texture orientation, sRGB output, alpha blending and PCF still need target-runtime acceptance. This is not a PASS and Stage 3A remains incomplete.
-
-## 14.30 2026-12-20 body pull-swing fixed-step source integration
-
-### Source semantics and ownership
-- 原始來源是 silk.html 的 physics(dt)，函式位於 [lines 43,133–43,145](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L43133-L43145)。每一步先在沒有 held pull 時令 tension 依 exp(-9dt) 衰減，再取 held drag target，計算 swayX=target.x×0.065／swayY=target.y×0.05，按 spring=62／damping=6 更新 velocity，最後以新 velocity 更新 x／y offset；之後才執行 stocking solver。原頁另有 skirt pinch forcing，本專案不移植 pinch。
-- Native 新增 app-owned SilkBodySwing：offset_x／offset_y／velocity_x／velocity_y／tension。State 由 SilkApp.body_swing 持有；沒有額外 allocation／cleanup owner。
-- silk_body_swing_step 驗證 swing state、dt、held、body-local target 與 tension 全部有效後，在 candidate copy 上完成更新，finite checks 通過才 commit。dt 上限配合 display-clock clamp；main 僅傳入固定 1/90 s。Held 時 tension 由 drag input 更新；released／absent 時以 exp(-9dt) 衰減。Target 只在 held 時提供 forcing。
-- silk_main_fixed_substep 在 transient contact clear 之後、stocking solver 之前呼叫一次；即使 patch release-settling 已結束或沒有 patch，也仍更新 oscillator。Substep 後續順序維持 stocking solve／contact deposit → skirt solver，沒有改變 solver ownership 或 D3D immediate-context ownership。
-
-### Regression and limits
-- tests/math_test.c 新增固定 dt 的 held response、no-force release settle、tension decay、release 時忽略 stale target，以及負 dt／invalid held／NaN target／NaN tension 的 failure-atomicity checks。Test 已加入 make test 既有 math_test target；本輪未執行。
-- 此 source slice 只建立 pull-swing numerical state。Body rotation.z、body.position.x、world matrix、body quaternion／world-space picker conversion、renderer transforms、yarn-shadow light transform／dirty key 尚未接線；不能宣稱視覺 body swing 或完整 body transform 已完成。
-- 本環境沒有 MSYS2 UCRT64／MinGW-w64、Windows SDK／D3DCompiler／D3D11.1 runtime；沒有執行 Debug／Release build、make test、shader checker 或實機驗收。Stage 3A／3B／4 仍 incomplete。
-
-
-## 14.31 2026-12-20 disjoint-node skirt collision projection
-
-### Partition boundary and execution order
-
-`silk_skirt_simulation_step_internal` 仍保留 serial Verlet integration 與三輪 in-place PBD edge traversal。每輪的 edge constraints 完成後，才執行獨立的 node collision projection；新增 `silk_skirt_simulation_collide_range`，以既有 `silk_jobs_parallel_for` 將 node index 切成互不重疊的 half-open ranges（minimum grain 64）。
-
-每個 callback：
-- 讀取共享且在整段 collision phase 內不變的 collision hull，以及該 node 的 mobility／clearance／position；
-- 只修改自己負責的 `positions[node]`，不讀寫其他 node 的 position；
-- 不修改 contact hull、simulation flags 或 renderer resources。
-
-`parallel_for` 是 synchronous：所有 range callback 完成後才返回，因此下一輪 PBD edge traversal 不會與前一輪 collision projection 重疊。沒有 worker pool 或 queue submission fallback 時，沿用 caller-thread serial execution。Callback failure 會在 barrier 後回傳失敗，呼叫端維持原本 solver failure path。
-
-### Instrumentation and regression
-
-- Debug profile 新增 `skirt.fixed.collision_projection`，計量每輪整個同步 `silk_jobs_parallel_for` dispatch（包含 caller／worker ranges 的執行與 join barrier），不是單一 callback 或每個 range 各自的時間；Release 的 debug macros 仍為 no-op。既有 `skirt.fixed_step` 與 `simulation.fixed_step_batch` scope 不變，巢狀指標不可相加。
-- `tests/math_test.c` 新增 serial-fallback／worker-pool equivalence fixture：同一份 initialized calm state 分別在 pool shutdown 與兩個 worker 的 pool 中執行相同 fixed step，逐 node exact 比較 current／previous position，並比對 awake、dirty、gust cycle 與 wind state；完成後重設兩份 simulation，並恢復測試主流程的 worker pool。
-- 這項比較檢查的是本輪 collision range 的確定性與 state equivalence，不表示測試已執行，也不單獨證明 frame-time 改善。
-
-### Recursive impact review and acceptance gate
-
-此切片只把原有每輪 collision node loop 換成 synchronous disjoint ranges；碰撞函式與參數、三輪次序、edge traversal、Verlet integration、calm-pose settle、contact deposit、render flush、shared-vertex normals、seam／edge-shadow reductions、CPU/GPU ownership與 D3D11 immediate-context thread 均不變。Range callback 不分配記憶體、不持有長生命週期 owner，也不增加 cleanup route。
-
-最新人工測試 snapshot `585e5a2c22442108e96ad1c873659382199862d6` 已涵蓋此 collision-range source 與 math regression：Debug／Release math tests 各通過 3,258,546 assertions，jobs test pass；Debug log 的 `skirt.fixed.collision_projection` n=21,630、平均 0.4364 ms。這是 CPU QPC dispatch scope，不能單獨證明相對 serial 的 A/B 效能改善，也不是 GPU timing。沒有相同 trajectory 的 pre/post baseline；掉幀依使用者本次指示暫不處理。
-
-## 14.32 2026-12-20 Windows legacy identifier collision and optimization gate
-
-### Identifier collision correction
-
-src/skirt.c 的 silk_skirt_separate_panels 原先使用裸識別字 near 作為欄位參考角。af185881fc04390da76cf84dacacffa6d8a23465 將 #include "debug.h" 加入同一 translation unit；src/debug.h 直接包含 <windows.h>。Windows compatibility headers 在部分 SDK／工具鏈組態中會將 near／far 定義成空 macro，因此 preprocessor 可能在編譯該區域宣告時刪除識別字。此名稱不是現代 C 標準保留字；風險來自 Windows legacy compatibility macro 的 token substitution。
-
-此技術判斷可由以下可公開核對來源交叉確認：Microsoft Q&A〈Why this program with near pointer doesn't work?〉（提問者 Debojit Acharjee；Minxin Yu，Microsoft External Staff，2023-07-31 回覆，展示 minwindef.h 的 near macro）：https://learn.microsoft.com/en-nz/answers/questions/1338523/why-this-program-with-near-pointer-doesnt-work；GitHub issue #1486〈Windows build fails: near/far are empty macros from <windows.h> (compiler.hpp prefetch, deepseek41 prefill.cpp)〉（slavinjo，2026-12-05，記錄 Windows SDK 10.0.26100／MSVC 環境的同類編譯錯誤）：https://github.com/jesdga95/basalt/issues/1486；MinGW issue #2144〈windef.h defines for "far" and "near" should not be set by default〉（David Mathog，2013-12-04，記錄舊版 windef.h 宏污染識別字）：https://sourceforge.net/p/mingw/bugs/2144/。後兩者為其他專案／工具鏈的案例，只用於佐證 Windows header 的相容性風險，不代表 SILK 本身使用相同編譯器版本或 SDK。
-
-本輪將變數改名為 column_reference_angle，所有運算式及執行順序保持不變。src/renderer_pick.h 註解中的自然語言 near/far 仍保留，因它不是 C 識別字。docs/NAMING_CONVENTIONS.md §2.3.1 新增跨平台 SDK／compiler macro 避用規則；不允許以 #undef 或 include 順序作為 workaround。
-
-### 遞迴影響檢查
-
-- 變更只涉及 silk_skirt_separate_panels 內單一區域變數宣告及其一處讀取；型別、初值、浮點運算、rounding、陣列寫入及迴圈次序完全不變。
-- 無 ABI、struct layout、公開 header、shader interface、資源 ownership、job range、solver state 或 cleanup path 變動。
-- 全 repository 的 C／H／HLSL 自有識別字應避免裸 near／far；註解、字串及平台 API 的固定名稱不做機械式替換。
-
-### 性能回報與下一個切片
-
-使用者本輪口頭回報 Debug／Release 均較前改善但仍有輕微掉幀，Release 主觀感受較佳；本輪沒有新的實機圖片。最新可讀 tests/debug.log 為 2,379 frames，CPU scope 平均值包括 simulation.fixed_step_batch 41.5968 ms、skirt.render_flush 21.5670 ms、skirt.fixed_step 7.4563 ms、stocking.fixed_step 4.0768 ms、stocking.derived_data 9.9585 ms 及 skirt.render_upload 1.4897 ms。這些 scope 有巢狀關係，不可相加；也不是 GPU timestamp、完整 frame time 或掉幀計數。此 log 沒有新加的 skirt.fixed.collision_projection scope，亦沒有 Release timing，因此不能驗證該 parallel collision slice 的效益，也不能由它判斷 Release 優於 Debug。
-
-本節當時排定的 body transform 後續切片已由 §14.33 完成 source integration；目標 UCRT64 build／test 與 D3D11.1 視覺驗收仍待執行。新的性能基線與不擴大侵略性 solver 優化的決策更新見 docs/WORK_STATUS.md §29、docs/IMPLEMENT_PLAN.md §29。
-
-
-## 14.33 2026-12-20 source-derived body-group rigid transform
-
-### HTML semantic contract
-
-silk.html 建立一個共同 body group（約 line 38645），skin、hosiery、briefs、skirt、hem-facing 與 waistband geometry 均為其 children；HemisphereLight 與 DirectionalLight 則位於 scene root（約 lines 42158–42161），不隨 body group 旋轉。animate(ms) 在 fixed-step simulation／drape flush 後、render 前更新 body transform（lines 43865–43869）：rotation 由 pull-swing、reflex balance 與 elapsed breathing 項組成，world-X translation 為 sin(rotation) * 0.22。本專案沒有 reduced-motion UI，因此 Native 保留預設 breathing 項。
-
-### Native mapping
-
-- src/silk_types.h — SilkBodyTransform 只保存 Z rotation 與 world-X translation；src/math.c／src/silk_math.h 提供 point／vector local↔world、row-vector body matrix 與 body_matrix * view_projection composition。這是 rigid transform，無 scale／shear；normal 的 inverse-transpose 等於相同 rotation。
-- src/main.c — silk_main_update_body_transform 透過 silk_body_pose_get_reflex_balance 讀取 reflex balance，結合 SilkBodySwing.offset_x 與 display elapsed clock，按 HTML formula 算出 rotation／translation；在 fixed-step batch、derived-data／dynamic upload 後、silk_renderer_draw_frame 前更新。
-- src/renderer.c／.h — 所有 body-owned meshes 使用同一 composed MVP；Solid／Skin constant buffers 帶入 body rotation。Solid normals 轉 world space；Skin shader 保留 local position 給 hem／seat／material functions，另以 body rotation 將 shading normals 轉 world space。HOSIERY geometry／normals 保留 local space，renderer 將 world view／key／edge light directions inverse-transform 到 local，避免重複轉 mesh vertices。
-- src/renderer_pick.c／.h — pointer ray 先在 world space 建立，再 inverse-transform 成 body-local ray 與 CPU local meshes 相交；SilkRendererPick.position 仍為 body-local，供原有 patch／solver 使用。
-- src/stocking.c／.h、src/win32_app.c — hit point 經 body transform 轉成 world-space drag anchor；camera-facing plane 保持 world-space；pointer delta／plane-depth correction 再 inverse-transform 為 target_body_local。這與 HTML beginGrab() 的 body.worldToLocal(point)、保留 worldAnchor／dragPlane，以及 targetFromVector() 的 inverse quaternion mapping 一致。
-- Yarn shadow：caster／receiver 的 stocking positions 與 yarn_light_matrix 仍是 body-local，不將 body matrix 重複乘入 shadow projection。renderer 將固定 world light direction (-0.73, 0.52, 0.87) inverse-transform 到 body-local，並沿用 HTML yarnShadows() 的 squared-direction threshold 0.000018；shadow 只在 stocking geometry version 改變或 local light direction 差值超過門檻時刷新。Body translation 不改變 local shadow projection。新增 renderer.yarn_shadow_update Debug CPU scope。
-- 不新增 D3D resource／COM owner；既有 constant-buffer layout 變更由 C sizeof／offsetof assertions 保護：Solid 144 bytes、Skin 224 bytes。shaders/solid.hlsl／shaders/skin.hlsl 使用 row-major body rotation；shaders/hosiery.hlsl 與 shaders/hosiery_shadow.hlsl 不需改變 local-space interface。
-
-### Regression and recursive impact
-
-tests/math_test.c 新增 silk_test_body_transform_math，覆蓋 point／vector round-trip、body matrix、MVP composition 與 failure atomicity；picker nearest-surface fixture 增加 inverse-ray regression；drag fixture 改用 SilkBodyTransform，測試 world anchor 轉換與 local target。這些是新增 regression source，尚未在目標機執行。
-
-CPU geometry／solver／collider／patch topology、camera controls、fixed-step order、PBD／collision scheduling、GPU resource ownership、D3D11 immediate-context thread、swap chain、render target 與 cleanup order均未改動。現有 mouse orbit／pan／zoom API 不變。Body group transform 只作用於 rendering／input coordinate mapping；不將 CPU-authoritative simulation state 搬至 world space。
-
-### Acceptance boundary
-
-本節 body-transform source 先於最新人工測試紀錄；最新 `tests/compile.log`／`tests/debug.log` 所屬 commit 為 `585e5a2c22442108e96ad1c873659382199862d6`，其測試已涵蓋 body-transform／144-byte Solid CB／224-byte Skin CB 與 `src/renderer.c` 的 math-header fix；但不涵蓋後續 GPU profiler source commits `0242306b4cfd9dc3e2c7c12c31c564de4e9ebf02`／`54127ea6f2181c1796a18c5c07216fc60207d327`。該 log 之後的 profiler 仍須在目標 UCRT64 build、`make test`、shader checker／PE audit 與 FL 11_1 runtime 驗證；口述視覺 PASS 另見本次工作報告。
-
-
-
-## 14.34 2026-12-20 Debug-only non-blocking GPU timestamp profiler
-
-### Query ownership and schedule
-
-- `src/renderer.h` 讓 `SilkRenderer` 在 `SILK_DEBUG` 下持有 8 個 query slots；每 slot 具一個 `D3D11_QUERY_TIMESTAMP_DISJOINT` 及 scene／yarn-shadow 起訖 timestamp。Query objects 由 renderer device 建立，僅 renderer-owning thread 的 immediate context 操作；CPU jobs 不接觸 context。
-- 每個 render frame 最多 Begin／End 一次 disjoint query。`GetData` 最早在 3 個後續 frame 之後開始輪詢；每次 `draw_frame` 只 poll 最舊 slot 一次。`S_FALSE` 保留 slot，不 busy-loop；ring 滿時丟棄新樣本並累計 dropped。
-- 以 `D3D11_ASYNC_GETDATA_DONOTFLUSH` 輪詢，不呼叫 `Flush`／不同步等待。Disjoint 或 Frequency=0 的結果不換算；有效頻率存於 slot 的 `timestamp_frequency`，避免與 frame index 混用。
-- Query create／GetData failure 會記錄錯誤並停用 profiler，不使 query-support failure 成為 renderer 初始化的必要條件。Draw 中途失敗會 End disjoint 並將 slot 標為 discarded；shutdown 不等待未 ready queries。
-
-### Measurement scope
-
-- `renderer.scene_draw_gpu`：從主 back-buffer clear 前的 scene marker 至 opaque／skin／hosiery draws 結束後；包含 back-buffer clear 和 scene draws，不包括 yarn-shadow caster 或 swap-chain `Present`。
-- `renderer.yarn_shadow_gpu`：只在 `silk_renderer_update_yarn_shadow` 判定 dirty 並實際提交兩腿 caster redraw 時記錄；cache hit 不記錄 0 ms，也不產生虛構 pass 樣本。
-- GPU summary 於既有 shutdown summary 列出各 label 的 count、average、min、max、total，並列 `gpu_dropped`／`gpu_query_errors`。這些 scope 不是完整 frame time，不等同 FPS，也不能直接與 CPU QPC scopes 相加。
-
-### Recursive impact and verification boundary
-
-- Query COM owners 在 `silk_renderer_destroy` 的 `ClearState` 之後、context/device release 之前釋放；renderer partial initialization／query creation failure 可重入同一 cleanup，未完成 slot 只計入 dropped。
-- `SILK_DEBUG` 以外不建立 profiler state／query objects；`scripts/build.sh release` 的 app 不帶 profiler，shader checker 的 build-time D3DCompiler 路徑不變。
-- 本次沒有修改 HLSL、CSO、material constant buffers、shader slots、D3D resources used by scene rendering、camera、input、CPU solver、fixed-step schedule、CPU jobs 或 render ordering。白色 diagnostic background 保留。
-- Source commits：`0242306b4cfd9dc3e2c7c12c31c564de4e9ebf02` 加入 profiler；`54127ea6f2181c1796a18c5c07216fc60207d327` 修正 5 個失敗分支，確保 profiler abort hook 不改變原本 `if` 的控制範圍。
-- `3284cde0b156bb571c3e3c5eff51914bb77fc02c` 將六個 `Begin`／`End` 呼叫的 `ID3D11Query *` 引數明確轉型為 `ID3D11Asynchronous *`。Query slot fields、CreateQuery output、GetData results、Release calls、COM reference ownership 與 query issue／poll order 均不變。
-- 六個 `Begin`／`End` pointer-type compiler diagnostics 已由 source commit `3284cde0b156bb571c3e3c5eff51914bb77fc02c` 修正。其後最新 `tests/compile.log` 已涵蓋 19 個 SM5.0 entries（Debug／Release 各一輪）、math/jobs/wool test outputs 與 package／PE audit；最新 `tests/debug.log` 記錄 FL 11_1、957 frames、`renderer.scene_draw_gpu` 953 samples／26.2997 ms average、`renderer.yarn_shadow_gpu` 469 samples／0.7791 ms average、4 dropped 與 0 query errors。完整 scope 與 acceptance boundary 見 §14.36；上述 GPU scopes 不是完整 frame time／FPS。
-
-Microsoft API references (Microsoft Learn; these pages do not display individual authors):
-- “D3D11_QUERY enumeration (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_query
-- “D3D11_QUERY_DATA_TIMESTAMP_DISJOINT structure (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ns-d3d11-d3d11_query_data_timestamp_disjoint
-- “ID3D11DeviceContext::GetData method (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-getdata
-- “D3D11_ASYNC_GETDATA_FLAG enumeration (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_async_getdata_flag
-- “ID3D11DeviceContext::Begin method (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-begin
-- “ID3D11DeviceContext::End method (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-end
-- “ID3D11Query interface (d3d11.h)”: https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nn-d3d11-id3d11query
-
-
-## 14.35 2026-12-20 historical skirt wool pipeline status before target verification (superseded by §14.36)
-
-- §7.10.6 已新增 default skirt wool／flannel／hem／waistband／pile source integration：src/wool.c／h、shaders/skirt.hlsl、renderer resource／draw passes、Makefile CSOs 與 wool_test source。這些變更晚於目前已提交的 tests/compile.log／tests/debug.log，故不得由舊 log 宣稱新 source 已編譯、測試或在 D3D11.1 實機顯示正常。
-- 目前 tests/compile.log 仍記錄既有 Debug／Release build 與 3,258,546 assertions、jobs test、Solid／Hosiery／Hosiery-shadow／Skin shader compilation、package／PE audit。它沒有 skirt HLSL entries 或 wool_test result。
-- 目前 tests/debug.log 記錄 384 frames、D3D11 Feature Level 11_1、GPU metrics 2 labels、gpu_dropped=3、gpu_query_errors=0；renderer.scene_draw_gpu n=381 average=18.1370 ms，renderer.yarn_shadow_gpu n=230 average=0.8074 ms。這是既有 profiler baseline，不含新 skirt draw／pile overlay；scene_draw_gpu 也不是完整 frame time／FPS。
-- 沒有覆寫兩份人工測試紀錄，沒有將 source-only changes 偽裝成 target validation。目標 UCRT64 Debug／Release、make test、six skirt SM5.0 entrypoints、package／PE audit、D3D11.1 runtime 與 visual acceptance 均待實際執行。
-
-
-## 14.36 2026-12-20 latest integrated Debug／Release build, runtime and profiling evidence
-
-### Build／test／shader／package evidence
-
-- Latest manually maintained evidence is in the current branch files [`tests/compile.log`](../tests/compile.log) and [`tests/debug.log`](../tests/debug.log). The compile log records `./scripts/build.sh debug` and `./scripts/build.sh release`; the evidence update commit is `08d084331297c0150270d39adac51f0ba1f75183`.
-- Debug math/profile/geometry/skirt regression reports **3,265,455 assertions PASS** and `serial/parallel stocking-to-skirt trajectory matched: 113 fixed steps`; jobs regression passes its parallel range／serial fallback／failure-barrier checks; wool_test reports deterministic 512×512 RGBA8 output with 26,165 raised-fibre pixels and green-channel range [72,229].
-- The current Debug test source registers `silk_test_camera_input_trajectory`; its pointer-delta orbit steps exercise viewport widths 320, 800, 1,024, 1,920, 2,560 and 3,440 pixels, the 340-pixel lower clamp, NaN／infinity／zero-width rejection, quaternion output and camera-basis invariants. The latest log follows the source/test commit; the intervening 13 commits changed documentation and manual logs only, not C／HLSL source. Therefore this Debug PASS covers `silk_camera_rotate_by_pointer_delta` and its API-level trajectory. It does **not** establish Win32 message／capture／focus／resize replay.
-- Release follows the current policy and does not build or run standalone math／jobs／wool regression executables. Both Debug and Release compile all 19 SM5.0 runtime entrypoints (38 compilation records total): solid (2), hosiery (2), hosiery shadow (2), skin (2), torso/pelvic/abdomen skin (3), skirt/pile/hem/waistband (6), and briefs (2).
-- Both package／PE audits report no MSYS2／MinGW runtime DLL imports in the application, no D3DCompiler runtime dependency in the application, and no packaged build-time `shader_checker`; the checker itself imports D3DCompiler as expected.
-
-### D3D11.1 runtime smoke
-
-- `tests/debug.log` records D3D11 Feature Level 11_1, three background workers plus caller, and initialization of the Debug-only 8-slot timestamp profiler.
-- It records successful creation of the independent skin photo／dermis／grain pipeline; yoke／pelvic-saddle／abdomen torso skin pipelines; hosiery transparent pipeline; six skirt wool／pile pipelines; modalBriefs knit pipeline; and both 1024×1024 hosiery yarn-shadow targets. It records upload of 11 CPU meshes and ordinary／rise stocking patch, release-settling／re-grab and pointer ownership events.
-- Shutdown records renderer and CPU-scene cleanup, then one summary: **508 frames**, 13 CPU metrics, 2 GPU metrics, 4 dropped queries and 0 query errors. User reports all visual functions in the latest Debug／Release builds are normal; this is user-provided visual smoke evidence, not a pixel-diff result.
-
-### Timing interpretation and remaining limits
-
-- CPU QPC averages (ms): `skirt.fixed.collision_projection` 0.2920; `app.message_pump` 1.0620; `simulation.fixed_step_batch` 13.8454; `skirt.render_flush` 11.3494; `skirt.render_upload` 0.7928; `renderer.yarn_shadow_update` 0.0402; `renderer.diagnostic_pass` 5.2703; `skirt.contact_clear` 0.0063; `body.swing.fixed_step` 0.0007; `skirt.fixed_step` 3.8079; `stocking.fixed_step` 1.9459; `stocking.derived_data` 4.9433; `stocking.render_upload` 1.5156.
-- GPU timestamps: `renderer.scene_draw_gpu` n=504／26.2681 ms average; `renderer.yarn_shadow_gpu` n=113／0.7684 ms average. Scene draw excludes yarn-shadow and Present; yarn-shadow records only dirty caster redraws. Neither scope is complete frame time／FPS. CPU scopes are nested and must not be summed with each other or GPU scopes.
-- This is one Debug trace; there are no Release runtime metrics, same-trajectory before／after A/B data, per-material GPU timings, per-material pixel comparisons, D3D11 debug-layer resource-hazard audit, complete HTML fixed-step golden states, 120D physical sample calibration or clean-machine acceptance. Do not infer speedup or full rendering equivalence from these records. Stage 5 remains in progress.
-
-## 14.37 2026-12-20 body-group transform evaluator and display-frame regression
-
-- HTML reference: `silk.html:43865–43869` updates body Z rotation after all fixed substeps and `drape.flush()`, before rendering. The default path clamps the combined pull-swing／reflex angle to ±0.045, adds `sin(elapsed×0.77)×0.0022`, then computes world-X translation as `sin(rotation)×0.22`. The reduced-motion browser preference is not currently represented by a Native platform setting; this helper maps the default breathing path.
-- Native calculation is centralized as `silk_body_pose_evaluate_body_transform` in `src/body_pose.c`, declared in `src/body_pose.h`. `src/main.c::silk_main_update_body_transform` obtains reflex balance, supplies `SilkBodySwing.offset_x` and display elapsed time, then commits the candidate transform. The call remains after simulation／derived-data uploads and before `silk_renderer_draw_frame`.
-- The C structure layout, shared body transform consumers, renderer constant buffers, picker ray conversion, drag coordinate conversion, yarn-shadow local-space mapping, fixed-step physics order and D3D resource ownership are unchanged.
-- `silk_test_body_transform_animation` independently checks 450 display samples with variable display dt, rotation／translation results, both clamp limits, and invalid-input failure atomicity. This verifies the pure mapping only; it does not establish main-loop scheduling, Win32 replay, D3D runtime success or pixel identity.
-- At the time this transform helper／fixture was introduced, the then-current manual logs predated it. The subsequent 3,265,333-assertion Debug log covered its 450-sample fixture; the newer 3,265,455-assertion log remains the latest aggregate. Current evidence and limits are summarized in §14.36.
-
-
-## 14.38 2026-12-20 pointer-delta orbit mapping moved into camera API
-
-- `src/camera.c` adds `silk_camera_rotate_by_pointer_delta` and `src/camera.h` declares it. It preserves the existing WndProc mapping exactly: `orbit_width=max(0.9×viewport_width,340)`, `delta_yaw=−dx×2π/orbit_width`, `delta_pitch=dy×0.0021`. Double intermediates and finite／range checks reject invalid inputs before camera mutation.
-- `src/win32_app.c` now calls the shared camera helper for CAMERA_ORBIT; right-button PAN and wheel zoom paths are unchanged. No pointer-owner transition, hit classification, renderer, picker, drag, simulation, resource, HLSL／CSO or ABI behavior was changed.
-- `tests/math_test.c::silk_test_camera_orbit_trajectory_step` independently computes the expected yaw／pitch, compares quaternion output, and checks camera basis／invariants. The complete camera trajectory now includes viewport widths 320, 800, 1,024, 1,920, 2,560 and 3,440 pixels, exercising the 340-pixel lower bound and different client widths; NaN／infinity／zero-width inputs must fail without changing orientation.
-- Recursive impact review: Makefile already compiles `src/camera.c` in both app and Debug test source lists and already lists `src/camera.h` in `TEST_HEADERS`; no build-graph update is needed. The old inline mapping existed only in the WndProc orbit branch; `silk_camera_rotate` remains the quaternion primitive used by camera initialization and direct mathematical tests. Pan／zoom and all renderer／solver consumers remain untouched. The change follows `docs/NAMING_CONVENTIONS.md` and existing Tab／Allman formatting.
-- Verification: the latest `tests/compile.log` records **3,265,455 Debug assertions PASS** and includes `silk_test_camera_input_trajectory`; the latest `tests/debug.log` records 508 runtime frames. The build-log commit follows the camera source/test commit with no intervening C／HLSL changes, so the API-level orbit regression is covered. The Debug／Release shader compilation and package／PE audits are also recorded. This still does not verify actual Win32 mouse-message／capture／focus／resize replay, per-material pixel identity or complete HTML numerical equivalence; see §14.36 for the current evidence boundary.
