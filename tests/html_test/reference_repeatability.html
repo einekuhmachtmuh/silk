@@ -150,6 +150,8 @@ function validateCapture(report, label)
 			meta.reducedMotionOverriddenDuringCapture !== true)
 			errors.push(label + ': wind 或 reduced-motion capture 設定不符預期。');
 	}
+	if (!meta)
+		return errors;
 	if (!report || !report.initial || !Array.isArray(report.frames))
 		errors.push(label + ': 缺少 initial state 或 frames array。');
 	else
@@ -167,9 +169,22 @@ function validateCapture(report, label)
 			if (meta.captureLayout !== 'dynamic-solver-state-every-step;derived-render-state-at-checkpoints' ||
 				stableStringify(meta.derivedCheckpointIndices) !== stableStringify(checkpointIndices))
 				errors.push(label + ': V2 capture layout／derived checkpoint indices 不符。');
-			if (!report.initial.patchState || !Array.isArray(report.initial.patchTopology.nodes))
-				errors.push(label + ': V2 initial patch state／topology 不完整。');
+			const initialPatch = report.initial.patchState;
+			const geometryKeys = [
+				'skirtRenderPosition', 'skirtRenderNormal',
+				'hemFacingPosition', 'hemFacingNormal', 'edgeShadowPixels'
+			];
+			if (!initialPatch || !isEncodedArray(initialPatch.nodeState) ||
+				!isEncodedArray(initialPatch.copyState) ||
+				!Array.isArray(initialPatch.nodeStateLayout) ||
+				!Array.isArray(report.initial.patchTopology.nodes) ||
+				initialPatch.nodeState.length !== report.initial.patchTopology.nodes.length * 18 ||
+				initialPatch.copyState.length % 7 !== 0 ||
+				geometryKeys.some(key => !isEncodedArray(report.initial[key])))
+				errors.push(label + ': V2 initial patch state／topology／derived geometry 不完整或長度不符。');
 		}
+		if (isCompactCapture && errors.length)
+			return errors;
 		for (let i = 0; i < report.frames.length; i++)
 		{
 			const frame = report.frames[i];
@@ -243,13 +258,10 @@ function validateCapture(report, label)
 						errors.push(label + ': frame ' + i + ' 的 stocking derived checkpoint 不完整。');
 						break;
 					}
-					const geometryKeys = [
-						'skirtRenderPosition', 'skirtRenderNormal',
-						'hemFacingPosition', 'hemFacingNormal', 'edgeShadowPixels'
-					];
 					for (const key of geometryKeys)
 					{
 						if (!isEncodedArray(checkpoint[key]) ||
+							!isEncodedArray(report.initial[key]) ||
 							checkpoint[key].type !== report.initial[key].type ||
 							checkpoint[key].length !== report.initial[key].length)
 						{
