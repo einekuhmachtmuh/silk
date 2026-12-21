@@ -2507,7 +2507,7 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 - tests/html_test/silk_M.html（V3 exporter commit b988a86ca47bdc6e90afa45cd711274ef737f4c7，writer hardening commit 44beaabd9d2117c743da3f6ccc0f54c0bf7e2205，最終 blob 805c1c8c1bf1d83775506600f41ae2284372f0c6）：
   - 將 reference format 升為 schemaVersion=3，輸出 header metadata captureFormat／captureLayout／derivedFrameCount／derivedCheckpointIndices。
   - 每一步保存兩腿 hosiery cloth position／normal／stretch 與 skin position／normal；stocking patch node／canonical-copy derived outputs；skirt render position／normal；hem-facing position／normal；edge-shadow pixels；並保留原有 stocking、leg pose、reflex、swing、body matrix、contact 與 drape dynamic state。
-  - Initial 保存兩腿 cloth／skin static topology、indices、rest／calm pose、restWale／riseWeave、stretch、collider 與 render baseline arrays。
+  - Initial 保存兩腿 cloth／skin static topology、indices、rest／calm pose、restWale／riseWeave、stretch、collider 與 render baseline arrays，並保存 skirt／hem mesh static index buffers。
   - 增加 File System Access writable stream API；逐行 JSON.stringify／UTF-8 encoding／gzip／file write，顯示 raw／stored bytes。CompressionStream 初始化失敗、frame write 失敗會 abort 未完成檔案及清除 directory handle，不把部分資料當完整 capture。
 - tests/html_test/reference_repeatability.html（最終 comparator commit 7a5e1611cf390bb682c46328561e2ada380daa68，blob 6b30d0cdaffd3d5c078384650da64556822fef18）：
   - 增加 V3 JSONL／gzip streaming read；以 TextDecoder 和逐行 reader 讀 header，再逐對讀取兩份 150-step frame。
