@@ -2145,3 +2145,33 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 - `renderCalls[]`、`glApiCalls[]` 都保留 frame index，故下一次報表可以用 frame index 對回實際 interaction state，再將慢 draw／GL API 呼叫區分為 hosiery held、skirt active／pinched、camera orbit 或其他時段。這比只按 pointerdown／move event 時間戳推測操作狀態更直接。
 - 遞迴影響檢查：只讀取既有 `grab`、`drape`、`dressPinned`、`orbit`、`activePointer`、`keyboard` state；未寫入這些 state，也未改變 camera、pointer capture、cloth／skirt solver、renderer 或 material path。Snapshot 只在 profiler recording 且 RAF callback 有 `profileFrame` 時建立。
 - Profiler script 與修改後 `animate()` function body 通過 V8 syntax parsing；尚未在 Chrome／WebGL 實機執行，沒有此版本 JSON，也未執行 native build/runtime。需待相同 15 秒互動測試驗證欄位和 per-draw correlation。
+
+
+## 56. 2026-12-21 Extend HTML performance capture to 30 seconds
+
+### Latest capture review
+
+- Reviewed [tests/html_test/silk_M_perf_1797844796969.json](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797844796969.json), blob `4324b1f45dc2607392ad690854ac0ea7b2a9431e`. It is a 15-second capture at 1920×911／DPR 1 with 14 rendered callbacks and 0.84 effective RAF Hz.
+- Callback CPU mean was 308.586 ms (p95/max 624.5 ms); outer `rendererSubmit` mean was 179.007 ms. All 14 display-dt samples were clamped to 55 ms; the capture accumulated 69 actual fixed steps.
+- The 317 `renderBufferDirect` samples included a 241.2 ms scene-render call for a 21,349-vertex／124,416-index mesh. Object and material names were null, so the exact scene object cannot yet be identified from this report.
+- Wrapped `drawElements` reached 161.9 ms; `bufferSubData` reached 160.3 ms. These are nested CPU-side WebGL call durations, not GPU execution timings and not additive to the outer renderer scope.
+- The 40 Raycaster samples are now all attributed to `pointerdown`; mean duration was 25.075 ms and maximum 101.4 ms. This does not presently justify prioritizing the picker over the renderer path.
+- The GPU timer extension was available, but both GPU sample sets were empty and 28 queries remained pending at the end, with zero disjoint/error counts. This leaves GPU execution／driver backpressure attribution unresolved.
+
+### Probe change
+
+- Commit `19c83a5b69ab73d559b88e6aee2fd9517855d8f9`; only `tests/html_test/silk_M.html` changed. Capture duration and UI label are now 30 seconds; the reusable asynchronous GPU query pool is increased from 32 to 64 slots to reduce pool exhaustion during the longer capture.
+- Commit `c06a5c9bee7d40eb061973c76f76181300ade556`; `docs/IMPLEMENT_DETAIL.md` §10.3 now documents the 30-second duration and 64-slot query pool.
+- Query handling remains non-blocking: poll only checks availability, does not call `gl.finish`／Flush, and does not wait for pending results. Queries still pending at capture end are reported and released; a larger pool does not guarantee that GPU timing samples will become available.
+
+### Recursive impact review
+
+- The only source edit is in the test-only profiler block of `tests/html_test/silk_M.html`: duration constant, button label and query-pool capacity. The HTML application's scene, geometry, materials, pointer handlers, `physics()`, `drape.step()`, `animate()` update order and rendering logic are unchanged.
+- The 64-slot query pool is allocated only when recording starts and is released by the existing profiler finish path. Its extra query objects affect diagnostic capture overhead, not normal page operation; comparisons must continue to use the same profiler version and conditions.
+- `docs/IMPLEMENT_DETAIL.md` changes only §10.3 to reflect the implemented recording controls. No authoritative `silk.html`, native C／HLSL／CSO, ABI, build scripts, Makefile, native regression source or manually maintained `tests/compile.log`／`tests/debug.log` was modified. No `native-d3d11-foundation` source was used.
+
+### Verification boundary and next gate
+
+- GitHub read-back and source-anchor checks are used to verify the edits. This environment did not run Chrome／WebGL, so the 30-second capture, GPU query availability and actual browser runtime remain unverified until a new JSON is produced.
+- The existing manual compile/debug logs remain the latest native test evidence; no Windows/UCRT64 build, native regression or D3D11 runtime was rerun in this work.
+- Next, inspect a new 30-second JSON under the same viewport／DPR／camera／lighting／browser／GPU conditions and comparable interaction sequence. Then continue Stage 5 by designing an independent deterministic HTML fixed-substep golden capture. Do not modify the authoritative native solver or perform HLSL optimization until the Stage 5 correctness dataset／tolerances and the relevant shader documentation gate are satisfied.
