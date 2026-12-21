@@ -40598,7 +40598,19 @@ const dressHull = (() => {
 					contact[k + A] = contact[k];
 			}
 	}
-	return {centerZ, sample, deposit, clear : () => contact.fill(0)};
+	return {
+		centerZ, sample, deposit, clear : () => contact.fill(0),
+		captureState(includeStatic = false)
+		{
+			const state = {centerZ, grid : {rows : Y, columns : A, minY, maxY}, contact : contact.slice()};
+			if (includeStatic)
+			{
+				state.radii = radii.slice();
+				state.hanging = hanging.slice();
+			}
+			return state;
+		}
+	};
 })();
 // Trace the cut on the body ellipse, with a dipped front and a higher side waist.
 function waistbandTop(nx, nz)
@@ -41330,6 +41342,25 @@ const drape = (() => {
 		flush,
 		reset,
 		pinPosition,
+		captureState(includeStatic = false)
+		{
+			const state = {
+				position : pos.slice(), previous : prev.slice(),
+				airSpeed : airSpeed.slice(), flowDelay : flowDelay.slice(),
+				windX, windZ, lastGust, awake, dirty, pinched : !!pinch
+			};
+			if (includeStatic)
+			{
+				state.rest = rest.slice(); state.calmPose = calmPose.slice();
+				state.mobility = mobility.slice(); state.hem = hem.slice();
+				state.clearance = clearance.slice(); state.airResponse = airResponse.slice();
+				state.edges = edges.slice(); state.restLength = restLength.slice();
+				state.stiffness = stiffness.slice(); state.renderRest = renderRest.slice();
+				state.renderNodeIds = ids.slice(); state.renderWeights = weights.slice();
+				state.renderClearance = renderClearance.slice();
+			}
+			return state;
+		},
 		get pinch() {
 			return pinch;
 		},
@@ -43848,7 +43879,16 @@ $('#sideLight').onchange = e => inspectionLight.value = Number(e.target.checked)
 const windEpoch = performance.now();
 function animate(ms)
 {
-	requestAnimationFrame(animate);
+	const referenceCapture = window.__silkReferenceCapture;
+	if (!referenceCapture?.suppressSchedule)
+		requestAnimationFrame(animate);
+	if (referenceCapture?.running)
+	{
+		if (!referenceCapture.allowFrame)
+			return;
+		referenceCapture.allowFrame = false;
+	}
+	const reducedMotionActive = reduced && !referenceCapture?.running;
 	const profile = window.__silkProfiler;
 	const profileFrame = profile?.current || null;
 	if (profileFrame)
@@ -43888,7 +43928,7 @@ function animate(ms)
 	lastClock = ms;
 	let profileStart = profileFrame ? performance.now() : 0;
 	elapsed += dt;
-	const smooth = reduced ? 1 : 1 - Math.exp(-dt * (orbit ? 28 : 12));
+	const smooth = reducedMotionActive ? 1 : 1 - Math.exp(-dt * (orbit ? 28 : 12));
 	angle += (goalAngle - angle) * smooth;
 	pitch += (goalPitch - pitch) * smooth;
 	positionCamera();
@@ -43924,7 +43964,7 @@ function animate(ms)
 		if (profileFrame)
 			profile.addStage(profileFrame, 'physics', profileStart);
 		profileStart = profileFrame ? performance.now() : 0;
-		drape.step(step, grab, Math.max(0, windTime - accumulator + step), stillAir.checked ? 0 : (reduced ? .32 : 1));
+		drape.step(step, grab, Math.max(0, windTime - accumulator + step), stillAir.checked ? 0 : (reducedMotionActive ? .32 : 1));
 		if (profileFrame)
 			profile.addStage(profileFrame, 'skirtStep', profileStart);
 		accumulator -= step;
@@ -43943,7 +43983,7 @@ function animate(ms)
 		profile.addStage(profileFrame, 'skirtFlush', profileStart);
 	profileStart = profileFrame ? performance.now() : 0;
 	body.rotation.z =
-		clamp(-swing.x * .54 + reflex.balance * .018, -.045, .045) + (reduced ? 0 : Math.sin(elapsed * .77) * .0022);
+		clamp(-swing.x * .54 + reflex.balance * .018, -.045, .045) + (reducedMotionActive ? 0 : Math.sin(elapsed * .77) * .0022);
 	body.position.x = Math.sin(body.rotation.z) * .22;
 	body.updateMatrixWorld(true);
 	if (profileFrame)
@@ -43966,7 +44006,7 @@ function animate(ms)
 	profileStart = profileFrame ? performance.now() : 0;
 	poseHand(dt);
 	showTension(tension);
-	silkLightPhase.value = reduced ? 0 : (ms * .00068) % TAU;
+	silkLightPhase.value = reducedMotionActive ? 0 : (ms * .00068) % TAU;
 	if (profileFrame)
 		profile.addStage(profileFrame, 'uiAndUniforms', profileStart);
 	profileStart = profileFrame ? performance.now() : 0;
@@ -43992,7 +44032,382 @@ function animate(ms)
 		profile.addStage(profileFrame, 'rendererSubmit', profileStart);
 		profileFrame.rendered = true;
 	}
+		window.__silkReferenceCapture?.afterFrame?.({
+			displayDtSeconds : dt, fixedSteps, windTime, accumulatorSeconds : accumulator
+		});
 }
+const silkReferenceCapture = {
+	running : false, suppressSchedule : false, allowFrame : false,
+	afterFrame : null, currentInput : null
+};
+window.__silkReferenceCapture = silkReferenceCapture;
+(function installSilkHtmlOracleCapture() {
+	const STEP_SECONDS = 1 / 90, STEP_COUNT = 150, RELEASE_STEP = 45;
+	const SOURCE_HTML_BLOB_SHA = '3d303ec2fd11c47990f9ad715b72a2d09ec246ec';
+	const TEST_PAGE_BASE_BLOB_SHA = '91363c6c2957b619b0108d932c26f5b54032c66e';
+	const panel = document.createElement('section');
+	Object.assign(panel.style, {
+		position : 'fixed', top : '58px', right : '12px', zIndex : '999998',
+		width : 'min(350px, calc(100vw - 24px))', padding : '10px',
+		border : '1px solid rgba(0, 255, 204, .75)', borderRadius : '8px',
+		background : 'rgba(12, 18, 22, .94)', color : '#e8f5f2',
+		font : '12px/1.45 system-ui, sans-serif', boxShadow : '0 3px 18px rgba(0,0,0,.35)'
+	});
+	const heading = document.createElement('div');
+	heading.textContent = 'HTML 固定步長 reference capture';
+	heading.style.fontWeight = '700';
+	const description = document.createElement('div');
+	description.textContent =
+		'測試頁專用。重置為黑色 120D／elastic 65，固定 1/90 s，執行 150 步（45 步拖曳後 release）。執行期間請勿操作場景。';
+	const status = document.createElement('div');
+	status.textContent = '選擇普通腿部 patch 或 rise stitch patch。';
+	status.style.margin = '6px 0';
+	status.style.overflowWrap = 'anywhere';
+	const controls = document.createElement('div');
+	controls.style.display = 'flex';
+	controls.style.gap = '6px';
+	const download = document.createElement('button');
+	download.textContent = '下載 reference JSON';
+	download.hidden = true;
+	Object.assign(download.style, {
+		marginTop : '5px', padding : '6px 9px', border : '1px solid #00ffcc',
+		borderRadius : '5px', background : '#12332f', color : '#ffffff', cursor : 'pointer'
+	});
+	panel.append(heading, description, controls, status, download);
+	document.body.appendChild(panel);
+
+	function makeButton(label, kind)
+	{
+		const button = document.createElement('button');
+		button.textContent = label;
+		Object.assign(button.style, {
+			flex : '1', padding : '7px 6px', border : '1px solid #00ffcc',
+			borderRadius : '5px', background : '#16302e', color : '#ffffff', cursor : 'pointer'
+		});
+		button.addEventListener('click', () => runCapture(kind));
+		controls.appendChild(button);
+		return button;
+	}
+	const ordinaryButton = makeButton('普通 leg patch', 'ordinary');
+	const riseButton = makeButton('Rise stitch patch', 'rise');
+
+	function encodeTypedArray(value)
+	{
+		const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+		let binary = '';
+		for (let offset = 0; offset < bytes.length; offset += 0x8000)
+			binary += String.fromCharCode(...bytes.subarray(offset, Math.min(bytes.length, offset + 0x8000)));
+		return {type:value.constructor.name, length:value.length,
+			encoding:'base64-native-little-endian', data:btoa(binary)};
+	}
+	function encodeValue(value)
+	{
+		if (ArrayBuffer.isView(value))
+			return encodeTypedArray(value);
+		if (Array.isArray(value))
+			return value.map(encodeValue);
+		if (value && typeof value === 'object')
+		{
+			const result = {};
+			for (const [key, item] of Object.entries(value))
+				result[key] = encodeValue(item);
+			return result;
+		}
+		return value;
+	}
+	function sparseContact(value)
+	{
+		let count = 0;
+		for (let i=0;i<value.length;i++)
+			if (value[i] !== 0) count++;
+		const indices = new Uint32Array(count), samples = new Float32Array(count);
+		for (let i=0,out=0;i<value.length;i++)
+			if (value[i] !== 0) { indices[out]=i; samples[out]=value[i]; out++; }
+		return {length:value.length,nonzeroCount:count,
+			indices:encodeTypedArray(indices),values:encodeTypedArray(samples)};
+	}
+	function copyDescriptors(node, owner)
+	{
+		if (node.copies)
+			return node.copies.map(copy => ({legSide:copy.leg.side,index:copy.index}));
+		const column = node.index % (owner.U + 1);
+		if (column !== 0) return [];
+		const row = Math.floor(node.index / (owner.U + 1));
+		return [{legSide:owner.side,index:row * (owner.U + 1) + owner.U,seamDuplicate:true}];
+	}
+	function capturePatchTopology(patch)
+	{
+		if (!patch) return null;
+		const contactFaces = patch.contactFaces;
+		return {
+			rise:!!patch.rise,legSide:patch.leg.side,anchorIndex:patch.anchorIndex,
+			meshLegSides:patch.meshLegs.map(owner=>owner.side),
+			contactFaces:ArrayBuffer.isView(contactFaces)?encodeTypedArray(contactFaces):
+				contactFaces?Array.from(contactFaces):null,
+			nodes:patch.nodes.map(node=>{
+				const owner=node.leg||patch.leg;
+				return {legSide:owner.side,index:node.index,row:node.row,weight:node.weight,
+					loadWeight:node.loadWeight,restNormal:[node.nx,node.ny,node.nz],
+					neighbors:Array.from(node.nb),copies:copyDescriptors(node,owner)};
+			})
+		};
+	}
+	function capturePatchState(patch)
+	{
+		if (!patch) return {active:false,nodeState:encodeTypedArray(new Float32Array(0)),
+			copyState:encodeTypedArray(new Float32Array(0))};
+		const nodeValues=[],copyValues=[];
+		for (const node of patch.nodes)
+		{
+			const owner=node.leg||patch.leg,geometry=owner.cloth.geometry;
+			const position=geometry.attributes.position.array,normal=geometry.attributes.normal.array;
+			const stretch=geometry.attributes.stretch.array,i=node.index*3;
+			nodeValues.push(node.dx,node.dy,node.dz,node.vx,node.vy,node.vz,
+				Number.isFinite(node.previousX)?node.previousX:NaN,
+				Number.isFinite(node.previousZ)?node.previousZ:NaN,
+				owner.rest[i],owner.rest[i+1],owner.rest[i+2],
+				position[i],position[i+1],position[i+2],
+				normal[i],normal[i+1],normal[i+2],stretch[node.index]);
+			for (const copy of copyDescriptors(node,owner))
+			{
+				const copyOwner=legs.find(leg=>leg.side===copy.legSide);
+				const j=copy.index*3,p=copyOwner.cloth.geometry.attributes.position.array;
+				const n=copyOwner.cloth.geometry.attributes.normal.array;
+				copyValues.push(p[j],p[j+1],p[j+2],n[j],n[j+1],n[j+2],
+					copyOwner.cloth.geometry.attributes.stretch.array[copy.index]);
+			}
+		}
+		return {
+			active:true,rise:!!patch.rise,held:!!patch.held,ageSeconds:patch.age,
+			releaseLift:patch.releaseLift||0,target:[patch.target.x,patch.target.y,patch.target.z],
+			origin:[patch.origin.x,patch.origin.y,patch.origin.z],
+			nodeStateLayout:['dx','dy','dz','vx','vy','vz','previousX','previousZ',
+				'restX','restY','restZ','positionX','positionY','positionZ',
+				'normalX','normalY','normalZ','stretch'],
+			nodeState:encodeTypedArray(new Float32Array(nodeValues)),
+			copyStateLayout:['positionX','positionY','positionZ','normalX','normalY','normalZ','stretch'],
+			copyState:encodeTypedArray(new Float32Array(copyValues))
+		};
+	}
+	function captureLegStatic(leg)
+	{
+		const colliderWidth=263,colliderData=new Float32Array(leg.colliders.length*colliderWidth);
+		for(let rowIndex=0;rowIndex<leg.colliders.length;rowIndex++)
+		{
+			const row=leg.colliders[rowIndex],offset=rowIndex*colliderWidth;
+			colliderData[offset]=row.bindX;colliderData[offset+1]=row.bindZ;
+			colliderData[offset+2]=row.travelX;colliderData[offset+3]=row.travelZ;
+			colliderData[offset+4]=row.bound;
+			colliderData.set(row.radial,offset+5);colliderData.set(row.u,offset+134);
+		}
+		const poseData=new Float32Array(leg.poseRows.length*2);
+		for(let i=0;i<leg.poseRows.length;i++)
+		{
+			poseData[2*i]=leg.poseRows[i][0];poseData[2*i+1]=leg.poseRows[i][1];
+		}
+		return {side:leg.side,poseRows:encodeTypedArray(poseData),rest:encodeTypedArray(leg.rest),
+			clothPosition:encodeTypedArray(leg.cloth.geometry.attributes.position.array),
+			clothNormal:encodeTypedArray(leg.cloth.geometry.attributes.normal.array),
+			stretch:encodeTypedArray(leg.cloth.geometry.attributes.stretch.array),
+			colliderRowWidth:colliderWidth,colliders:encodeTypedArray(colliderData)};
+	}
+	function captureLegDynamic()
+	{
+		const poseAmounts=new Float32Array(legs.length);
+		const colliderCenters=new Float32Array(legs.length*257*3);
+		let offset=0;
+		for(let i=0;i<legs.length;i++)
+		{
+			const leg=legs[i];poseAmounts[i]=leg.poseAmount;
+			for(const row of leg.colliders)
+			{
+				colliderCenters[offset++]=row.cx;colliderCenters[offset++]=row.cz;
+				colliderCenters[offset++]=row.bound;
+			}
+		}
+		return {poseAmounts:encodeTypedArray(poseAmounts),colliderCenters:encodeTypedArray(colliderCenters)};
+	}
+	function captureFrame(frameIndex,input,clock,windStrength)
+	{
+		const hullState=dressHull.captureState(false),currentGrab=grab;
+		const grabState=currentGrab?{held:!!currentGrab.held,ageSeconds:currentGrab.age,
+			releaseLift:currentGrab.releaseLift||0,target:[currentGrab.target.x,currentGrab.target.y,currentGrab.target.z],
+			origin:[currentGrab.origin.x,currentGrab.origin.y,currentGrab.origin.z]}:null;
+		return {
+			stepIndex:frameIndex,input,displayDtSeconds:clock.displayDtSeconds,fixedSteps:clock.fixedSteps,
+			windTimeSeconds:clock.windTime,windStrength,accumulatorSeconds:clock.accumulatorSeconds,
+			grab:grabState,stocking:capturePatchState(currentGrab),legPose:captureLegDynamic(),
+			reflex:encodeTypedArray(new Float32Array([reflex.value,reflex.velocity,reflex.onset,
+				reflex.pulse,reflex.excitation,reflex.lastLoad,reflex.side,reflex.following,reflex.balance])),
+			swing:encodeTypedArray(new Float32Array([swing.x,swing.y,swing.vx,swing.vy])),
+			bodyMatrixWorld:encodeTypedArray(new Float32Array(body.matrixWorld.elements)),
+			dressHullContact:sparseContact(hullState.contact),
+			drape:encodeValue(drape.captureState(false)),
+			skirtRenderPosition:encodeTypedArray(skirt.geometry.attributes.position.array),
+			skirtRenderNormal:encodeTypedArray(skirt.geometry.attributes.normal.array),
+			hemFacingPosition:encodeTypedArray(hemFacing.geometry.attributes.position.array),
+			hemFacingNormal:encodeTypedArray(hemFacing.geometry.attributes.normal.array),
+			edgeShadowPixels:encodeTypedArray(edgePixels.slice())
+		};
+	}
+	function findPick(kind)
+	{
+		const viewAngles=[0,Math.PI/2,Math.PI,Math.PI*1.5];
+		const ndcX=[-.68,-.52,-.36,-.20,-.04,.12,.28,.44,.60,.76];
+		const ndcY=[-.75,-.60,-.45,-.30,-.15,0,.15,.30,.45,.60,.75];
+		for(const viewAngle of viewAngles)
+		{
+			angle=goalAngle=viewAngle;pitch=goalPitch=.01;zoomFactor=1;
+			cameraFocus.set(0,0,0);updateLens();body.updateMatrixWorld(true);
+			for(const y of ndcY) for(const x of ndcX)
+			{
+				ray.setFromCamera(screenPoint.set(x,y),camera);
+				const hit=hitCloth('reference-capture');
+				if(!hit?.object?.userData?.leg) continue;
+				const localPoint=body.worldToLocal(hit.point.clone());
+				if(localPoint.y<.02||((kind==='rise')!==(localPoint.y>2.72))) continue;
+				return {hit,viewAngle,ndc:[x,y],
+					localPoint:[localPoint.x,localPoint.y,localPoint.z],
+					worldPoint:[hit.point.x,hit.point.y,hit.point.z],
+					uv:[hit.uv.x,hit.uv.y],faceIndex:hit.faceIndex,
+					legSide:hit.object.userData.leg.side};
+			}
+		}
+		return null;
+	}
+	async function makeDownload(report,kind)
+	{
+		const json=JSON.stringify(report);
+		if(typeof CompressionStream==='function')
+		{
+			const stream=new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'));
+			const compressed=await new Response(stream).blob();
+			return {blob:compressed,filename:'silk_html_oracle_'+kind+'_150_steps.json.gz',
+				sizeBytes:compressed.size,compressed:true};
+		}
+		return {blob:new Blob([json],{type:'application/json'}),
+			filename:'silk_html_oracle_'+kind+'_150_steps.json',sizeBytes:json.length,compressed:false};
+	}
+	async function runCapture(kind)
+	{
+		if(silkReferenceCapture.running) return;
+		if(window.__silkProfiler?.recording)
+		{
+			status.textContent='請先停止 30 秒效能錄製，再執行 correctness capture。';
+			return;
+		}
+		ordinaryButton.disabled=riseButton.disabled=true;download.hidden=true;
+		silkReferenceCapture.running=true;status.textContent='重置測試狀態並搜尋可見絲襪 hit…';
+		try
+		{
+			repair();
+			fabric.color=0;fabric.skirt=0;fabric.denier=120;fabric.elastic=65;
+			syncFabric();updateFabricLabel();stillAir.checked=false;drape.flush();
+			angle=goalAngle=0;pitch=goalPitch=.01;zoomFactor=1;cameraFocus.set(0,0,0);updateLens();
+			body.rotation.set(0,0,0);body.position.set(0,0,0);body.updateMatrixWorld(true);
+			swing.x=swing.y=swing.vx=swing.vy=0;reflex.side=1;
+			lastClock=windEpoch;elapsed=0;accumulator=0;
+			const pick=findPick(kind);
+			if(!pick) throw new Error('目前相機／場景條件下找不到指定的可見 hosiery hit；未輸出資料。');
+			beginGrab(pick.hit.object.userData.leg,pick.hit.uv,pick.hit.point,pick.hit.face);
+			if(!grab||!grab.nodes.length||!!grab.rise!==(kind==='rise'))
+				throw new Error('HTML patch builder 未建立預期類型的有效 patch。');
+			const windStrength=1;
+			const initial={
+				patchTopology:capturePatchTopology(grab),patchState:capturePatchState(grab),
+				hull:encodeValue(dressHull.captureState(true)),drape:encodeValue(drape.captureState(true)),
+				legs:legs.map(captureLegStatic),
+				skirtRenderPosition:encodeTypedArray(skirt.geometry.attributes.position.array),
+				skirtRenderNormal:encodeTypedArray(skirt.geometry.attributes.normal.array),
+				hemFacingPosition:encodeTypedArray(hemFacing.geometry.attributes.position.array),
+				hemFacingNormal:encodeTypedArray(hemFacing.geometry.attributes.normal.array),
+				edgeShadowPixels:encodeTypedArray(edgePixels.slice())
+			};
+			const report={
+				schema:'silk.html.fixed-step-reference',schemaVersion:1,
+				meta:{
+					scenario:kind,captureTimestamp:new Date().toISOString(),pageUrl:location.href,
+					userAgent:navigator.userAgent,platform:navigator.platform||'',
+					devicePixelRatio:devicePixelRatio||1,
+					viewport:{width:stage.clientWidth,height:stage.clientHeight},
+					sourceHtmlBlobSha:SOURCE_HTML_BLOB_SHA,testPageBaseBlobSha:TEST_PAGE_BASE_BLOB_SHA,
+					fixedStepSeconds:STEP_SECONDS,displayStepSeconds:STEP_SECONDS,
+					stepCount:STEP_COUNT,releaseAtStep:RELEASE_STEP,
+					inputPath:'hitCloth → beginGrab → targetFromVector; deterministic world-space delta per display frame; release()',
+					inputTrajectory:'For i < 45, p=i/44; delta=(0.34*sin(pi*p), 0.11*sin(2*pi*p), 0.07*(1-cos(pi*p))); thereafter release.',
+					projectOverrides:{color:0,skirt:0,denier:120,elastic:65,tearsDisabledBySubthresholdInput:true},
+					htmlFabricAfterOverride:{color:fabric.color,skirt:fabric.skirt,denier:fabric.denier,elastic:fabric.elastic},
+					wind:{stillAir:false,strength:windStrength,timeSeconds:'(stepIndex+1)/90'},
+					reducedMotionPreference:reduced,reducedMotionOverriddenDuringCapture:true,
+					pick:{viewAngleRadians:pick.viewAngle,ndc:pick.ndc,localPoint:pick.localPoint,
+						worldPoint:pick.worldPoint,uv:pick.uv,faceIndex:pick.faceIndex,
+						face:[pick.hit.face.a,pick.hit.face.b,pick.hit.face.c],legSide:pick.legSide},
+					byteOrder:'little-endian',
+					arrayEncoding:'base64 typed-array payloads; gzip JSON when CompressionStream is available',
+					tolerances:null,comparisonReady:false,
+					comparisonStatus:'capture-only; repeatability and native comparison/tolerances have not been accepted'
+				},
+				initial,frames:[]
+			};
+			let nextFrameIndex=0;
+			silkReferenceCapture.afterFrame=clock=>{
+				if(clock.fixedSteps!==1||Math.abs(clock.displayDtSeconds-STEP_SECONDS)>1e-8)
+					throw new Error('固定步長時鐘偏離預期：fixedSteps='+clock.fixedSteps+', dt='+clock.displayDtSeconds);
+				report.frames.push(captureFrame(nextFrameIndex,silkReferenceCapture.currentInput,clock,windStrength));
+				nextFrameIndex++;
+				if(nextFrameIndex%10===0) status.textContent=kind+' capture：'+nextFrameIndex+'/'+STEP_COUNT+' steps';
+			};
+			for(let i=0;i<STEP_COUNT;i++)
+			{
+				await new Promise(resolve=>requestAnimationFrame(resolve));
+				if(i<RELEASE_STEP)
+				{
+					const phase=i/(RELEASE_STEP-1);
+					const delta=new THREE.Vector3(.34*Math.sin(Math.PI*phase),
+						.11*Math.sin(2*Math.PI*phase),.07*(1-Math.cos(Math.PI*phase)));
+					targetFromVector(delta);
+					silkReferenceCapture.currentInput={type:'world-delta',
+						delta:[delta.x,delta.y,delta.z],tension};
+				}
+				else if(i===RELEASE_STEP)
+				{
+					release();silkReferenceCapture.currentInput={type:'release'};
+				}
+				else silkReferenceCapture.currentInput={type:'released-settling'};
+				silkReferenceCapture.allowFrame=true;silkReferenceCapture.suppressSchedule=true;
+				try { animate(windEpoch+(i+1)*STEP_SECONDS*1000); }
+				finally { silkReferenceCapture.suppressSchedule=false;silkReferenceCapture.allowFrame=false; }
+				if(nextFrameIndex!==i+1)
+					throw new Error('HTML animate frame 未完成；可能分頁隱藏或 frame 被 idle gate 跳過。');
+			}
+			silkReferenceCapture.afterFrame=null;silkReferenceCapture.running=false;
+			status.textContent='資料已擷取，正在 gzip／JSON 編碼…';
+			const downloadData=await makeDownload(report,kind);
+			silkReferenceCapture.currentInput=null;lastClock=0;accumulator=0;
+			silkReferenceCapture.downloadData=downloadData;
+			download.textContent='下載 '+downloadData.filename+' ('+(downloadData.sizeBytes/1048576).toFixed(2)+' MiB)';
+			download.hidden=false;
+			status.textContent='完成：'+report.frames.length+' 個 fixed substeps；此檔仍是 capture-only，尚未凍結 tolerances。';
+			download.onclick=()=>{
+				const url=URL.createObjectURL(downloadData.blob),link=document.createElement('a');
+				link.href=url;link.download=downloadData.filename;link.click();
+				setTimeout(()=>URL.revokeObjectURL(url),1500);
+			};
+		}
+		catch(error)
+		{
+			silkReferenceCapture.afterFrame=null;silkReferenceCapture.running=false;
+			silkReferenceCapture.currentInput=null;lastClock=0;accumulator=0;
+			status.textContent='Capture 失敗：'+(error?.message||String(error));
+			console.error('SILK HTML oracle capture failed',error);
+		}
+		finally
+		{
+			silkReferenceCapture.suppressSchedule=false;silkReferenceCapture.allowFrame=false;
+			ordinaryButton.disabled=riseButton.disabled=false;
+		}
+	}
+})();
 requestAnimationFrame(animate);</script>
 		<script>
 (function () {
@@ -44487,6 +44902,9 @@ requestAnimationFrame(animate);</script>
 
   const profiler = {
     current: null,
+    get recording() {
+      return recording;
+    },
     beginFrame(now) {
       if (!recording)
         return null;
