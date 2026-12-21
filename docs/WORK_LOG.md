@@ -2105,3 +2105,35 @@ Debug CPU timing scopes（2026-12-19 source candidate）：main loop 將輸出 `
 - 此欄位只是 DOM event timestamp age estimate，不可宣稱是 physical device timestamp、OS input queue latency 或 monitor scan-out latency；需要與 Chrome trace／OS input telemetry 分別核對。
 - 只讀取 `event.timeStamp`，未修改事件、取消預設行為或變更 input routing；不影響 solver、camera、picking 或 render。
 - 新版 7 個 inline scripts 均通過 V8 syntax parsing；仍未在目標 Chrome／GPU 實機執行。
+
+## 54. 2026-12-21 HTML performance capture review and renderer draw attribution
+
+### Latest 15-second capture
+
+- Reviewed `tests/html_test/silk_M_perf_1797843761506.json`, blob `f6c22b7a47dc5dc4344f6d4d3e7d00b6f79cd3a3`. Metadata: capture `2026-12-21T09:02:25.505Z` UTC (Taipei 17:02:25.505), Chrome 159／Windows 10, 1920×911, DPR 1, 15 seconds.
+- 15 rendered callbacks; mean frame interval 1,107.136 ms, p95 1,350.1 ms; effective RAF 0.90 Hz. Main-thread callback CPU mean 342.567 ms, p95／max 583.6 ms. Actual fixed-step count 74 (mean 4.933／rendered callback, maximum 5). Display dt remains clamped to 55 ms; this capture therefore cannot maintain wall-clock simulation time at the observed callback cadence.
+- Mean CPU stages: `rendererSubmit` 228.833 ms; `skirtStep` 29.553 ms; `skirtFlush` 30.693 ms; `reflexPose` 25.380 ms; `physics` 15.513 ms; `stockingDerivedData` 8.538 ms (8 samples); `yarnShadowUpdate` 7.440 ms. `fixedStepTransaction` 45.180 ms is an aggregate containing the inner solver stages; do not add it to those children. Renderer submission is about 66.8% of mean callback CPU duration.
+- 22.47 estimated draw calls per rendered callback; 556,160.5 estimated triangle primitives. The report counts 232 buffer upload calls／42,795,392 bytes. Wrapped GL draw API CPU time averaged 10.307 ms per frame but reached 149.6 ms; wrapped buffer API CPU time averaged 0.980 ms, p95／max 4.5 ms. Frame 2 had 583.6 ms callback CPU／472.4 ms renderer submission／58 uploads; frame 13 had 260.4／155.3 ms and 149.6 ms cumulative wrapped draw-method time.
+- 130 input events: 61 pointermove, 24 pointerdown, 23 pointerup and 22 lostpointercapture. `eventTimestampAgeMs` mean 442.05 ms／p95 950.7／max 1,093.9; dispatch-to-microtask mean 0.060 ms／max 0.5; event-to-next-rendered-callback return mean 426.58 ms／p95 645.2／max 804.5. These are DOM timestamp / callback timing estimates, not OS hardware-to-display latency.
+- 20 Raycaster calls; mean 29.65 ms／p95 52.7／max 56.3. Hit-region labels: hosiery 9, skirt 7, miss 3, hosiery mask rejection 1. This supports continuing to prioritize renderer profiling over BVH as the first candidate. The old report labelled every raycast input type `other`, so its input-event correlation was incomplete.
+- `EXT_disjoint_timer_query_webgl2` was unavailable. No GPU elapsed-time data was produced. The report shows severe CPU-side pacing loss but cannot separate GPU execution, driver synchronization/backpressure, command submission or other renderer costs. The user-reported 5–10 second feel is not directly reproduced by this JSON: event-to-next-rendered-callback return max is about 805 ms and frame interval max about 1.35 s. Do not equate these measures with physical display latency.
+
+### Probe change
+
+- Commit `15b74ca6c58ae610d1a0c7a2ca6e3240e9e43eaf`; only `tests/html_test/silk_M.html` changed. Read-back confirmed the committed blob `4ebfe34b348a24b43b506a6a7f2eb2c3b719fbd6`.
+- During the 15-second recording, wrap the renderer's `renderBufferDirect()` and record each call's CPU duration, renderer pass (`yarnShadow`／`sceneRender`), object/material identity and material flags, geometry position/index counts and group range. Report by-pass distributions and slowest calls; bounded to 4096 samples.
+- Each wrapped WebGL draw／buffer method now records per-call duration, API name, category, frame and elapsed time, bounded to 8192 samples; summary reports per-method distributions and slow calls. These per-call API timings are nested inside renderer draws and renderer scopes, not additive independent stages.
+- Correct the Raycaster sample's input attribution at its actual source: `capturePointer(e)` calls `hitCloth(e.type)`; the nearest-hit tag now attaches that event type to the matching Raycaster sample. Other Raycaster calls retain `other`.
+- CPU pass markers distinguish yarn-shadow renderer submissions from main-scene renderer submissions even if the GPU timer extension is unsupported. The wrapper calls the original renderer／WebGL methods with the same receiver and arguments, returns the original result, and does not suppress thrown exceptions.
+
+### Recursive impact review
+
+- Only the test copy `tests/html_test/silk_M.html`, not authoritative `silk.html`, native C／HLSL／CSO, ABI, build scripts or native test logs, was changed. No foundation-branch source was copied.
+- The `hitCloth(inputType)` change adds a diagnostic argument only; it does not alter ray construction, nearest-hit ordering, blocker／hem／mask rules, surface return value, pointer capture, patch creation, drag target or solver state.
+- `profile.setRendererPass()` markers only set profiler state around the existing `yarnShadows()` and `renderer.render()` calls. They do not reorder passes or modify material／geometry state. Renderer and GL wrappers run only during recording and preserve original method dispatch. Added per-call timing and sample objects create measurement overhead, so comparisons must use the same probe version and test conditions.
+- The full profiler block, changed `hitCloth()` and changed `animate()` function bodies passed V8 syntax parsing; all 19 replacement anchors were unique. The original combined application script was not claimed as independently parsed by `new Function` (the repository's large inline bundle contains legacy embedded markup); this check is limited to the changed functions and profiler script.
+- **No Chrome／WebGL runtime test of this new profiler has been run in this environment.** No new JSON exists yet. No Windows/UCRT64 build or D3D11 runtime was rerun. The existing `tests/compile.log` and `tests/debug.log` remain unchanged baseline evidence only.
+
+### Next gate
+
+Re-run the 15-second test using this updated `silk_M.html` under the same viewport／DPR／camera／lighting／browser／GPU conditions and the same skirt／hosiery drag plus left/right orbit activity. Inspect `summary.renderBufferDirect`, raw `renderCalls[]`, `summary.glApiCpuMs`, raw `glApiCalls[]`, and the now pointer-tagged `raycasts[]`. Only then decide whether the long tail sits in a mesh/material draw, a GL entrypoint, or renderer work outside those calls. Keep Stage 5's deterministic per-substep HTML golden dataset as the correctness gate; do not change the authoritative CPU solver from this performance report alone.
