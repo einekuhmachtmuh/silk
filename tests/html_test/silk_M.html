@@ -45153,6 +45153,43 @@ requestAnimationFrame(animate);</script>
         .map(frame => frame.stages[name]);
       stages[name + 'Ms'] = summarize(samples);
     }
+    const interactionStateNames = [
+      'stockingHeld', 'stockingSettling', 'skirtActive', 'skirtPinched',
+      'skirtPinned', 'cameraOrbit', 'pointerCaptured', 'keyboard'
+    ];
+    const stageByInteraction = {};
+    for (const stateName of interactionStateNames) {
+      const framesByValue = {true:[],false:[]};
+      let unclassifiedFrameCount = 0;
+      for (const frame of rendered) {
+        const value = frame.interaction?.[stateName];
+        if (typeof value !== 'boolean') {
+          unclassifiedFrameCount++;
+          continue;
+        }
+        framesByValue[String(value)].push(frame);
+      }
+      const byValue = {};
+      for (const stateValue of [true, false]) {
+        const groupFrames = framesByValue[String(stateValue)];
+        const groupStages = {};
+        for (const name of STAGE_NAMES) {
+          const samples = groupFrames
+            .filter(frame => Number.isFinite(frame.stages?.[name]))
+            .map(frame => frame.stages[name]);
+          groupStages[name + 'Ms'] = summarize(samples);
+        }
+        byValue[String(stateValue)] = {
+          frameCount: groupFrames.length,
+          callbackMs: summarize(groupFrames.map(frame => frame.mainThreadMs)
+            .filter(Number.isFinite)),
+          fixedSteps: summarize(groupFrames.map(frame => frame.fixedSteps)
+            .filter(Number.isFinite)),
+          stages: groupStages
+        };
+      }
+      stageByInteraction[stateName] = {byValue, unclassifiedFrameCount};
+    }
     const intervals = frames.slice(1).map(frame => frame.frameDeltaMs).filter(value => value > 0);
     const callbackTimes = frames.map(frame => frame.mainThreadMs);
     const renderedCallbackTimes = rendered.map(frame => frame.mainThreadMs);
@@ -45213,7 +45250,8 @@ requestAnimationFrame(animate);</script>
       },
       inputEventOverflow,
       raycastOverflow,
-      stages
+      stages,
+      stageByInteraction
     };
     const glApiCpuMs = {draw:{},buffer:{}};
     for (const category of ['draw','buffer']) {
@@ -45442,7 +45480,7 @@ requestAnimationFrame(animate);</script>
         devicePixelRatio: window.devicePixelRatio,
         resolution: window.innerWidth + 'x' + window.innerHeight,
         captureDurationMs: DURATION_MS,
-        profilerVersion: '2026-12-21-substage-v1',
+        profilerVersion: '2026-12-21-substage-interaction-v1',
         fixedStepTargetMs: +(1000 / 90).toFixed(4),
         timingScope: 'RAF callback CPU duration; stage timings are nested within this callback. rendererSubmit is CPU-side WebGL submission, not GPU execution or completion.',
         stageTiming: 'reflexStateUpdate, reflexPoseApply, reflexNormalRebuild, reflexBoundsRebuild and reflexJoinedNormals are nested within reflexPose; skirtAir, skirtIntegration, skirtConstraints and skirtQuietTail are nested within skirtStep; skirtFlushMapping, skirtFlushSeparation, skirtFlushNormalsBounds, skirtFlushHemFacing and skirtFlushEdgeShadow are nested within skirtFlush. Do not add parent and child stages together. These sub-stages have small timing overhead.',
@@ -45456,7 +45494,7 @@ requestAnimationFrame(animate);</script>
         raycastInputAttribution:'hitCloth samples receive the actual pointer event type from the canvas pointerdown handler; other Raycaster calls remain other.',
         renderCallTiming:'Wraps WebGLRenderer.renderBufferDirect and records per-object/material CPU duration, geometry counts and render pass; this is CPU submission time, not GPU execution.',
         glApiTiming:'Records per-call CPU duration for each wrapped WebGL draw and buffer API method; these scopes are nested within renderer submission.',
-        frameInteractionTiming:'Each RAF sample records current stocking held/settling, skirt active/pinched/pinned, camera orbit, pointer capture and keyboard state for correlation with draw and GL-call samples.'
+        frameInteractionTiming:'Each RAF sample records stocking held/settling, skirt active/pinched/pinned, camera orbit, pointer capture and keyboard state at animate() callback entry. Interaction-conditioned summaries group rendered callbacks by this entry snapshot; they do not assert that the state remains unchanged for the full callback.'
       },
       summary: {},
       frames: [],
