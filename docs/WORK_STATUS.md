@@ -2,10 +2,10 @@
 
 更新日期：2026-12-21
 工作分支：native-d3d11-dev
-本輪工作：將 HTML test profiler 與 fixed-step reference JSON 改為直接寫入使用者選定的 tests/html_test 資料夾
+本輪工作：修正 HTML test profiler 在 raw sample overflow 後的統計截斷，讓全程 summary 不受 raw timeline 上限影響
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪程式碼：修改 tests/html_test/silk_M.html 的共用 File System Access JSON writer 及兩個 capture 匯出流程；native C／HLSL／CSO／ABI 未修改。另同步 IMPLEMENT_DETAIL、WORK_LOG、WORK_STATUS、LAST_WORK_REPORT。
+本輪程式碼：修改 tests/html_test/silk_M.html 的 profiler per-pass／per-method 完整 duration aggregation 與全程 top-K slow-call retention；File System Access writer、reference capture、authoritative silk.html、native C／HLSL／CSO／ABI 均未修改。另同步 IMPLEMENT_DETAIL、WORK_LOG、WORK_STATUS、LAST_WORK_REPORT。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
 ## 最新驗證證據
@@ -134,3 +134,28 @@
 - silk_M_chrome.bat、GPU flags、authoritative silk.html、native C／HLSL／CSO／ABI／build、tests/compile.log、tests/debug.log 均未修改。
 - 驗證：GitHub read-back 的 6 個 inline JS blocks 通過 V8 syntax parser；確認舊 createObjectURL()／anchor download 匯出路徑為 0，共用 writer 與兩個輸出流程均存在。Mock File System Access 測試通過 picker／handle reuse／file handle／writable／write／close 路徑。
 - **未完成實機驗證：**本環境無法啟動使用者的 Windows Chrome --app／HD 4400，也未實際呼叫 folder picker 或寫入目標磁碟；不能宣稱已確認目標 Chrome policy／driver 可成功儲存。首次使用須在 picker 選取 tests/html_test。未重跑 native build／regression／D3D11 runtime。
+
+
+## 本輪進度（2026-12-21）：HTML profiler raw sample overflow 完整統計
+
+### 指定 30 秒性能資料
+
+- `tests/html_test/silk_M_perf_1797852364549.json`（blob `0c48c1d395d06b87021e2f9362565dbc062dbe5c`）：Chrome 159／Windows 10、929×973、DPR 1；capture 30 秒。257 callbacks／246 rendered frames，effective RAF 8.51 Hz；callback CPU mean 99.857 ms，rendered callback mean 104.319 ms。1,195 fixed steps，mean 4.858／rendered frame。
+- 該次 CPU stages mean：`reflexPose` 16.837 ms、`physics` 19.111 ms、`skirtStep` 26.437 ms、`fixedStepTransaction` 45.684 ms、`skirtFlush` 31.765 ms、`rendererSubmit` 2.084 ms；transaction 與其內部 fixed-step stages 不可重複相加。`renderBufferDirect` raw samples 4,096，overflow 1,409；GPU timer extension 不支援。
+- `tests/html_test/silk_M_perf_1797852527077.json`（blob `02b83bba2608a399b4eb3947da0dff0e8d8c3dde`）：相同 browser／viewport／DPR；297 rendered frames，effective RAF 9.84 Hz；callback CPU mean 87.963 ms。1,457 fixed steps，mean 4.906／rendered frame。
+- 該次 CPU stages mean：`reflexPose` 15.256 ms、`physics` 10.450 ms、`skirtStep` 26.386 ms、`fixedStepTransaction` 36.938 ms、`skirtFlush` 29.212 ms、`rendererSubmit` 1.911 ms。`renderBufferDirect` raw samples 4,096，overflow 2,595；`glApiCalls` raw samples 8,192，overflow 1,417；GPU timer extension同樣不支援。
+- 兩份 capture 都是 unscripted performance run，不是 fixed-step correctness oracle。兩次均未取得 GPU elapsed samples，故不能作 GPU bottleneck 判斷。CPU stages 是 profiler scopes，transaction 包含內部工作；不能把所有 stage 相加，也不能僅憑這兩份報表決定改動 solver／renderer。RendererSubmit 是 CPU WebGL submission，不是 GPU 執行時間。
+
+### 本輪修正
+
+- `tests/html_test/silk_M.html` 最終 source commit：`835366fa774e329f1929cba575ed99e0756e87ab`；blob：`dc413ec177d649912af4ed478eba0ca31b82c74b`。
+- Raw per-call timeline 上限仍為 `renderCalls=4096`、`glApiCalls=8192`。每次攔截到的 render call duration 另寫入 per-pass numeric accumulator；draw／buffer API duration 另寫入 per-method accumulator。Summary 的 render count／distribution／pass distribution，以及 GL method count／distribution／total，現在以完整 capture 的 accumulator 計算，不再只看 raw prefix。
+- 新增線上 bounded top-K retention：全程最慢 16 個 render calls、12 個 GL API calls；不需為此保存所有 per-call object。新增 `rawSamplesStored`／`rawSamplesDropped` 與 `glApiRawSamplesStored`／`glApiRawSamplesDropped`，並在 metadata 說明 raw timeline 是 bounded detail、summary 涵蓋全程。Top-K 以未四捨五入 duration 排序，輸出時才按既有精度格式化。
+- `docs/IMPLEMENT_DETAIL.md` §10.3 已同步；detail commit：`b5311359de73497a991721bb65afd5ad16fc66cb`，blob：`26b6e90b093e09b331b3bad628ce64e15a90d518`。
+
+### 遞迴影響與驗證界線
+
+- 修改只在 test-only profiler wrapper／summary accumulator；沒有改變 HTML `animate()`、`physics()`、`drape.step()`、`drape.flush()`、pointer handling、reference capture clock／input path、File System Access writer 或 authoritative `silk.html`。沒有修改 native C／HLSL／CSO／ABI、build scripts、native tests、`silk_M_chrome.bat` 或人工 `tests/compile.log`／`tests/debug.log`；沒有使用 `native-d3d11-foundation` source。
+- 驗證：GitHub read-back 確認修改後 profiler script 通過 V8 Function syntax parsing；synthetic accumulator test 以 6,000 render samples 與 10,000 GL samples 驗證完整統計 count／mean／percentile／max、raw cap／overflow 及全程 top-K retention。此為 source／synthetic test，不是 Chrome／WebGL runtime test。
+- 尚未在目標 Chrome／GPU 重跑 profiler，故本輪不能宣稱實際報表已證明新的 overflow summary 行為；尚未重跑 Windows/UCRT64 build、native regression 或 D3D11 runtime。人工 build/debug logs 保持原樣，原有 PASS 仍只對應其測試版本。
+- Stage 5 correctness freeze 仍未完成；ordinary／rise HTML reference capture 的至少兩次重複性驗證、native decoder／per-field comparator、tolerance 建立與接入 regression 仍是下一道 correctness gate。
