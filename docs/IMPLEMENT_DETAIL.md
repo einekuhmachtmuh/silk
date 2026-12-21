@@ -1632,6 +1632,14 @@ tests/html_test/silk_M.html 現提供兩種獨立 capture：ordinary（一般 ho
 
 單步更新順序仍為：`dressHull.clear()` → `physics(step)` → `drape.step(...)` → `drape.flush()`／derived data → render。輸入軌跡前 45 個 frame 執行固定 world-space delta（由測試頁實際 `targetFromVector()` 路徑套用），step index 45 呼叫 `release()`，其後 104 個 frame 觀察 release settling。Capture 暫停一般 RAF callback 的 solver 執行，只允許 harness 手動執行 150 個 timestamp；完成後恢復正常 RAF 排程。
 
+**Initial drape wind-state normalization（V2 capture contract）：**
+
+`drape.reset()` 會把 `position`／`previous` 設為 `calmPose` 並將 `awake` 清零，但依 HTML 原函式不重設 `windX`、`windZ`、`lastGust`、`airSpeed`、`flowDelay` 或 `exposure`。測試頁持續運作時，這些 wind-derived 欄位可能已由一般 display clock 推進；若在固定 wind clock 啟動前直接 `captureState(true)`，ambient page time 便會被誤存成 `initial.drape`，即使後續 150 個 fixed steps 已使用明確 `(stepIndex+1)/90`。
+
+`silk_M.html` 因而只在 test-only drape object 暴露 `prepareReferenceWind(time, strength)`，其內容僅呼叫原有 `updateAir()`。`runCapture()` 在 initial snapshot 前，以第一步的 `STEP_SECONDS` 與固定 `strength=1` 預先計算 wind-derived arrays，再保存 initial state；並檢查 `lastGust`、`airSpeed`、`flowDelay`、`exposure` 的基本一致性。這次 pre-evaluation 不執行 `step()`、Verlet integration、PBD constraints、collision、`awake` transition 或 `flush()`；第一個實際 substep 仍用完全相同的 wind time／strength 呼叫原 `updateAir()`，之後再按原順序執行 solver。authoritative `silk.html` 與正常 RAF 路徑均不修改。
+
+V2 metadata 新增 `windInitialization='pre-evaluated-first-fixed-step-before-initial-snapshot'` 與 `initialWindTimeSeconds=1/90`；repeatability utility 將兩欄列入 compatibility keys，並要求 V2 capture 符合該 contract。先前未正規化的 V2 JSON 缺少這些欄位，會被拒絕，不得與新 V2 capture 混比。V1 reader 保持原格式相容性；V1／V2 本來即不可混比。此修正只處理 initial snapshot 的環境時間污染，仍須實際重跑 ordinary／rise，不能從 synthetic test 推定 Chrome capture 已通過。
+
 Initial snapshot 保存 patch topology／neighbor／copy 關係、腿部 rest／calmRest／pose／collider 資料、dress-hull radii／hanging／contact、drape rest／calm pose／exposure／constraint／render mapping，以及 skirt／hem／edge-shadow 初值。V2 每個 fixed substep 仍保存全部 solver 動態狀態：stocking 每個 patch node 的 displacement／velocity／previous position（8 個 Float32）、grab 的 anchorIndex／anchorRest／contactNode／held／releaseLift／target／origin、tension、leg pose／collider centers、reflex／swing／body matrix、contact-hull sparse field，以及 drape 的 position／previous／airSpeed／flowDelay／exposure／wind／awake 狀態。Topology、rest values、constraint links、render-to-simulation mapping 與其它固定資料只在 initial 保存一次。
 
 為避免 150 次重複序列化大 mesh，V2 將 hosiery patch 的 position／normal／stretch／stitch-copy outputs，以及 skirt render position／normal、hem-facing position／normal、edge-shadow pixels，改為只在 step indices 0、44、45、46、74、119、132、133、149 保存完整 derived checkpoints；initial 仍保存完整起始幾何。這 9 點涵蓋首次更新、拖曳末段、release、release 後第一步、settling 中段，以及 patch park 前一個有效 frame（step 132）與觸發 park 後的 frame（step 133）；150 個 fixed substeps 本身沒有減少，也沒有抽樣或跳過 simulation state。V2 的 schemaVersion=2、captureLayout、derivedCheckpointIndices 會明確標示此格式，並在下載狀態顯示原始 JSON 與 gzip 大小。
