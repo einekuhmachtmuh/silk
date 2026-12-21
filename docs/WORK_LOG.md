@@ -2255,6 +2255,7 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 - 修改 `tests/html_test/silk_M.html`，最終 source commit `835366fa774e329f1929cba575ed99e0756e87ab`，blob `dc413ec177d649912af4ed478eba0ca31b82c74b`。
 - 保留 bounded raw timeline：`renderCalls[]` 前 4,096 筆、`glApiCalls[]` 前 8,192 筆。每次 intercepted render call 的 duration 另存入 per-pass numeric accumulator；每次 draw／buffer API call 的 duration 另存入 per-method numeric accumulator。完成後 summary 由完整 accumulator 計算 count／mean／p50／p95／max／total，不再依賴 raw timeline 是否 overflow。
 - 以線上 bounded top-K 保留完整 capture 最慢 16 個 render calls 與 12 個 GL API calls；排序採未四捨五入 duration，輸出才格式化至既有 0.001 ms 精度。summary 增加 raw samples stored／dropped 欄位；metadata 說明 bounded timeline 與 full-capture summary 的差異。
+- 這項修改只影響後續 capture。兩份既有 JSON 已丟棄的 per-call raw records 無法由現存檔案重建，不能追溯性補齊舊報表的分布或 slowest list。
 - Numeric duration arrays 的記憶體成本與 per-call top-K comparison 是刻意保留的測量開銷；仍不保存無上限的完整 call objects。此為 test-only profiler 變更。
 
 ### 遞迴影響檢查
