@@ -44042,6 +44042,53 @@ const silkReferenceCapture = {
 	afterFrame : null, currentInput : null
 };
 window.__silkReferenceCapture = silkReferenceCapture;
+(function installSilkTestOutputDirectory() {
+	let directoryHandle = null;
+
+	async function chooseDirectory()
+	{
+		if (!window.isSecureContext || typeof window.showDirectoryPicker !== 'function')
+			throw new Error('此 Chrome 環境不支援可授權的資料夾寫入 API；無法直接儲存 JSON。');
+		directoryHandle = await window.showDirectoryPicker({
+			id : 'silk-html-test-output', mode : 'readwrite'
+		});
+		return directoryHandle;
+	}
+
+	async function ensureDirectory()
+	{
+		return directoryHandle || chooseDirectory();
+	}
+
+	async function writeFile(blob, filename)
+	{
+		if (!directoryHandle)
+			throw new Error('尚未選擇 JSON 輸出資料夾。');
+		try
+		{
+			const fileHandle = await directoryHandle.getFileHandle(filename, { create : true });
+			const writable = await fileHandle.createWritable();
+			try
+			{
+				await writable.write(blob);
+				await writable.close();
+			}
+			catch (error)
+			{
+				try { await writable.abort(); } catch {}
+				throw error;
+			}
+			return filename;
+		}
+		catch (error)
+		{
+			directoryHandle = null;
+			throw error;
+		}
+	}
+
+	window.__silkTestOutputDirectory = { chooseDirectory, ensureDirectory, writeFile };
+})();
 (function installSilkHtmlOracleCapture() {
 	const STEP_SECONDS = 1 / 90, STEP_COUNT = 150, RELEASE_STEP = 45;
 	const SOURCE_HTML_BLOB_SHA = '3d303ec2fd11c47990f9ad715b72a2d09ec246ec';
@@ -44059,7 +44106,7 @@ window.__silkReferenceCapture = silkReferenceCapture;
 	heading.style.fontWeight = '700';
 	const description = document.createElement('div');
 	description.textContent =
-		'測試頁專用。重置為黑色 120D／elastic 65，固定 1/90 s，執行 150 步（45 步拖曳後 release）。執行期間請勿操作場景。';
+		'首次執行請選擇本 HTML 所在的 tests/html_test 資料夾；JSON 會直接寫入該資料夾，同一頁面工作階段內共用此選擇。重置為黑色 120D／elastic 65，固定 1/90 s，執行 150 步。執行期間請勿操作場景。';
 	const status = document.createElement('div');
 	status.textContent = '選擇普通腿部 patch 或 rise stitch patch。';
 	status.style.margin = '6px 0';
@@ -44068,7 +44115,7 @@ window.__silkReferenceCapture = silkReferenceCapture;
 	controls.style.display = 'flex';
 	controls.style.gap = '6px';
 	const download = document.createElement('button');
-	download.textContent = '下載 reference JSON';
+	download.textContent = '重新選擇資料夾並重試儲存';
 	download.hidden = true;
 	Object.assign(download.style, {
 		marginTop : '5px', padding : '6px 9px', border : '1px solid #00ffcc',
@@ -44286,16 +44333,16 @@ window.__silkReferenceCapture = silkReferenceCapture;
 	}
 	async function makeDownload(report,kind)
 	{
-		const json=JSON.stringify(report);
+		const json=JSON.stringify(report),timestamp=Date.now();
 		if(typeof CompressionStream==='function')
 		{
 			const stream=new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'));
 			const compressed=await new Response(stream).blob();
-			return {blob:compressed,filename:'silk_html_oracle_'+kind+'_150_steps.json.gz',
+			return {blob:compressed,filename:'silk_html_oracle_'+kind+'_150_steps_'+timestamp+'.json.gz',
 				sizeBytes:compressed.size,compressed:true};
 		}
 		return {blob:new Blob([json],{type:'application/json'}),
-			filename:'silk_html_oracle_'+kind+'_150_steps.json',sizeBytes:json.length,compressed:false};
+			filename:'silk_html_oracle_'+kind+'_150_steps_'+timestamp+'.json',sizeBytes:json.length,compressed:false};
 	}
 	async function runCapture(kind)
 	{
@@ -44305,7 +44352,18 @@ window.__silkReferenceCapture = silkReferenceCapture;
 			status.textContent='請先停止 30 秒效能錄製，再執行 correctness capture。';
 			return;
 		}
-		ordinaryButton.disabled=riseButton.disabled=true;download.hidden=true;
+		ordinaryButton.disabled=riseButton.disabled=true;
+		status.textContent='請選擇 tests/html_test 資料夾作為 JSON 輸出位置…';
+		try { await window.__silkTestOutputDirectory.ensureDirectory(); }
+		catch(error)
+		{
+			status.textContent = error?.name === 'AbortError'
+				? '已取消資料夾選擇；尚未開始 capture。'
+				: '無法取得資料夾寫入權限：'+(error?.message||String(error));
+			ordinaryButton.disabled=riseButton.disabled=false;
+			return;
+		}
+		download.hidden=true;
 		silkReferenceCapture.running=true;status.textContent='重置測試狀態並搜尋可見絲襪 hit…';
 		try
 		{
@@ -44394,17 +44452,39 @@ window.__silkReferenceCapture = silkReferenceCapture;
 			silkReferenceCapture.currentInput=null;
 			lastClock=0;accumulator=0;
 			silkReferenceCapture.running=false;
-			status.textContent='資料已擷取，正在 gzip／JSON 編碼…';
+			status.textContent='資料已擷取，正在 gzip／JSON 編碼並寫入所選資料夾…';
 			const downloadData=await makeDownload(report,kind);
 			silkReferenceCapture.downloadData=downloadData;
-			download.textContent='下載 '+downloadData.filename+' ('+(downloadData.sizeBytes/1048576).toFixed(2)+' MiB)';
-			download.hidden=false;
-			status.textContent='完成：'+report.frames.length+' 個 fixed substeps；此檔仍是 capture-only，尚未凍結 tolerances。';
-			download.onclick=()=>{
-				const url=URL.createObjectURL(downloadData.blob),link=document.createElement('a');
-				link.href=url;link.download=downloadData.filename;link.click();
-				setTimeout(()=>URL.revokeObjectURL(url),1500);
-			};
+			try
+			{
+				await window.__silkTestOutputDirectory.writeFile(downloadData.blob,downloadData.filename);
+				status.textContent='已直接儲存：'+downloadData.filename+' ('+
+					(downloadData.sizeBytes/1048576).toFixed(2)+' MiB)。此檔仍是 capture-only，尚未凍結 tolerances。';
+				download.hidden=true;
+			}
+			catch(error)
+			{
+				status.textContent='Capture 已完成但寫入失敗：'+(error?.message||String(error))+
+					'。按下方按鈕重新選擇 tests/html_test 資料夾並重試。';
+				download.textContent='重新選擇資料夾並重試儲存';
+				download.hidden=false;
+				download.onclick=async()=>{
+					download.disabled=true;
+					try
+					{
+						await window.__silkTestOutputDirectory.chooseDirectory();
+						await window.__silkTestOutputDirectory.writeFile(downloadData.blob,downloadData.filename);
+						status.textContent='已直接儲存：'+downloadData.filename+
+							'。此檔仍是 capture-only，尚未凍結 tolerances。';
+						download.hidden=true;
+					}
+					catch(saveError)
+					{
+						status.textContent='重試儲存失敗：'+(saveError?.message||String(saveError));
+					}
+					finally { download.disabled=false; }
+				};
+			}
 		}
 		catch(error)
 		{
@@ -44479,7 +44559,7 @@ requestAnimationFrame(animate);</script>
   ];
   const button = document.createElement('button');
   button.textContent = '📊 錄製 30 秒效能報表 (JSON)';
-  button.title = '開始後可操作鏡頭或拖拉絲襪；報表記錄實際 fixed steps 與各 CPU stage。';
+  button.title = '首次錄製請選擇 tests/html_test 資料夾；JSON 會直接寫入該資料夾。之後本頁工作階段會沿用授權。';
   Object.assign(button.style, {
     position: 'fixed', top: '12px', right: '12px', zIndex: '999999',
     padding: '8px 14px', backgroundColor: 'rgba(20, 20, 25, 0.88)',
@@ -44491,6 +44571,7 @@ requestAnimationFrame(animate);</script>
 
   let recording = false, startTime = null, previousFrameTime = null;
   let frameIndex = 0, report = null, counters = null;
+  let pendingReportBlob = null, pendingReportName = null, savingReport = false;
   let captureEpoch = 0, pendingInputEvents = [], activeInputEvent = null;
   let activeRaycastSample = null;
   let inputEventOverflow = 0, raycastOverflow = 0;
@@ -44898,18 +44979,46 @@ requestAnimationFrame(animate);</script>
     };
     report.summary.renderCallOverflow=renderCallOverflow;
     report.summary.gpuTimer=gpuTimer.finish();
-    button.textContent = '✅ 已下載 JSON (點擊可重測)';
-    button.style.borderColor = '#4caf50';
-    button.style.color = '#4caf50';
-    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob), anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = 'silk_M_perf_' + Date.now() + '.json';
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    pendingReportName = 'silk_M_perf_' + Date.now() + '.json';
+    pendingReportBlob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
     console.log('[Silk Profiler] report:', report.summary);
+    void savePendingReport(false);
+  }
+
+  async function savePendingReport(reselectDirectory)
+  {
+    if (!pendingReportBlob || savingReport)
+      return;
+    savingReport = true;
+    button.disabled = true;
+    const blob = pendingReportBlob, filename = pendingReportName;
+    button.textContent = '⏳ 正在儲存 ' + filename;
+    try
+    {
+      if (reselectDirectory)
+        await window.__silkTestOutputDirectory.chooseDirectory();
+      await window.__silkTestOutputDirectory.writeFile(blob, filename);
+      if (pendingReportBlob === blob)
+      {
+        pendingReportBlob = null;
+        pendingReportName = null;
+      }
+      button.textContent = '✅ 已儲存 ' + filename + ' (點擊可重測)';
+      button.title = 'JSON 已寫入所選輸出資料夾。再次點擊可重新錄製。';
+    }
+    catch (error)
+    {
+      button.textContent = error?.name === 'AbortError'
+        ? '📁 已取消選擇資料夾 (點擊重試)'
+        : '⚠ JSON 儲存失敗 (點擊重新選擇資料夾)';
+      button.title = error?.message || String(error);
+      console.error('[Silk Profiler] JSON save failed:', error);
+    }
+    finally
+    {
+      savingReport = false;
+      button.disabled = false;
+    }
   }
 
   const profiler = {
@@ -45007,9 +45116,29 @@ requestAnimationFrame(animate);</script>
     });
   };
 
-  button.addEventListener('click', () => {
-    if (recording)
+  button.addEventListener('click', async () => {
+    if (recording || savingReport)
       return;
+    if (pendingReportBlob)
+    {
+      await savePendingReport(true);
+      return;
+    }
+    button.disabled = true;
+    try
+    {
+      await window.__silkTestOutputDirectory.ensureDirectory();
+    }
+    catch (error)
+    {
+      button.textContent = error?.name === 'AbortError'
+        ? '📁 已取消選擇資料夾 (點擊重試)'
+        : '⚠ 無法選擇 JSON 輸出資料夾 (點擊重試)';
+      button.title = error?.message || String(error);
+      button.disabled = false;
+      return;
+    }
+    button.disabled = false;
     frameIndex = 0;
     startTime = null;
     previousFrameTime = null;
