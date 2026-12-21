@@ -146,6 +146,17 @@ C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設�
 - D3D11 immediate context 不可由多執行緒無同步地同時呼叫。Deferred context／command lists 必須先測試 driver feature、記憶體與實際收益。
 - 「減少指令」、「增加 threads」、「提高 shader complexity」不是可量化優化；必須記錄前後 build hash、硬體、driver、場景、影像條件及量測分布。
 
+### 8.4 Direct3D 11.1 執行模型、HLSL 前置閘門與同步界線
+
+**HLSL／D3D11 shader optimization 前置閘門：**凡開始規劃、評估、選擇或實作任何 HLSL／D3D11 shader optimization 前，先完整閱讀 `docs/D3D_11_1_OPT_GUIDE`。該文件只作快速記憶與風險索引，不是規範性 API 文件，也不是效能保證；涉及 API、Feature Level、Shader Model、resource binding、同步語意或 feature support 的主張，必須回查對應版本的 Microsoft 官方文件。效能假說須標示硬體／driver／compiler／場景條件並實測；完成 HLSL 相關工作時同步維護該指南。未通過此閘門，不開始 shader optimization。
+
+- Feature Level 11_1 是本專案必要目標，不等於可使用任意較新 shader feature。HLSL entrypoint、resource binding、thread-group size 與 UAV 操作必須符合實際編譯 target/profile 及 D3D11.1 API 限制。
+- D3D11 immediate context 由 renderer-owning thread 序列化提交；不得假設它是可由任意 worker thread 同時呼叫的 concurrent command queue。CPU jobs 可準備資料，但不能在缺少明確同步與 context ownership 設計時操作同一 immediate context。
+- D3D11.1 threading capability flags 只描述 runtime/device 支援的功能，不代表本程式已啟用 deferred contexts、command lists 或多 context submission。這些路徑必須先核對 capability，再量測 command-list recording、execution 與 resource synchronization 的總成本。
+- D3D11 compute shader 與 graphics pass 共用 D3D11 command stream；不可把它描述成具有獨立 asynchronous compute queue。dispatch 後的 UAV/SRV hazard、resource unbind 與後續 draw 的順序要明確處理。
+- build-time CSO 是 D3DCompiler 產生的 DXBC bytecode，不是可攜的最終 GPU ISA。runtime driver 仍可能在 Create*Shader 階段作 adapter／driver-specific translation；不得把 CSO 當成已離線固定的硬體機器碼。
+- GPU query 只用 timestamp/disjoint query，透過多 frame ring 非阻塞回收。資料未 ready 就略過該 slot；不可用 Flush、同步 readback 或 per-particle GetData 取得會改變執行節奏的數字。
+
 ### 8.5 CPU jobs：核心執行原則
 
 CPU worker pool 是正式架構的一部分，不是臨時開關。只允許在 write set 不相交且同步點明確時分派 ranges；呼叫端必須等待所有 range 完成，失敗時亦不得遺留仍持有 owner pointer 的工作。未初始化、工作量不足或 enqueue 失敗時，caller-thread fallback 不得丟棄工作。

@@ -161,7 +161,7 @@ $`w`$ 與 $`\ell`$ 分別控制 course、wale 方向的 lobe width。這是沿�
 
 原始 stockings 是 transparent、DoubleSide、depthWrite=false；兩腿依 camera angle 調整 renderOrder。`createLeg(-1)` 建立 side=-1（`legs[0]`），`createLeg(1)` 建立 side=+1（`legs[1]`）。`positionCamera()` 以 `rightIsNear = 0.78 sin(yaw) + 0.10 cos(yaw) > 0` 判斷：條件成立時 side=-1 的 `renderOrder=1`、side=+1 的 `renderOrder=2`；否則交換。Three.js transparent list 按 `renderOrder` 升序，因此較遠腿先畫、較近腿後畫。這是 per-object/per-leg ordering，不是 mesh triangles 的逐三角形排序或 OIT。
 
-此處是初期 renderer 的歷史基線；現行 native-d3d11-dev 已 source-integrate leg skin、torso yoke／abdomen／pelvic saddle、briefs、skirt opaque／pile 與 HOSIERY transparent passes。各 pass 的來源及驗收狀態見 §14.6.5、§14.9、§14.28–§14.31；foundation branch 仍僅為歷史參考。
+此處是初期 renderer 的歷史基線；現行 native-d3d11-dev 已 source-integrate leg skin、torso yoke／abdomen／pelvic saddle、briefs、skirt opaque／pile 與 HOSIERY transparent passes。各 pass 的語意與來源定位見本文件 §14.6.5、§14.9；逐輪 source integration、設計決策與歷史驗證 snapshots 見 [WORK_LOG.md](WORK_LOG.md#silk-ref-1416)。foundation branch 仍僅為歷史參考。
 
 ## 5. Stocking drag 的輸入與物理狀態
 
