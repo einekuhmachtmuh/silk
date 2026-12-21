@@ -2529,3 +2529,28 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 - 沒有執行 Windows/UCRT64 Debug／Release build、native regression、D3D11 runtime 或 GPU profiling。人工 compile/debug logs 未改動，PASS 只屬原紀錄版本；不能拿來當作 V3 browser integration 證據。
 - Stage 5 尚未 freeze。需目標 Chrome ordinary／rise 各至少兩份 V3 capture、以 V3 comparator 驗證 repeatability，之後再建立 per-field tolerances、native decoder／comparator 並接入 native regression。完成前不宣稱 Stage 5 acceptance，也不開始 authoritative solver／HLSL optimization。
 
+## 68. 2026-12-22 修正 V3 reference capture 的 nextFrameIndex 未定義錯誤
+
+### 問題與根因
+
+- 使用者回報 `silk_M.html` 顯示 `Capture 失敗：nextFrameIndex is not defined`。
+- 檢查 `tests/html_test/silk_M.html` 的 `runCapture(kind)`、`silkReferenceCapture.afterFrame` 及 `animate()` callback。Closure 以 `nextFrameIndex` 計算預期 wind time、建立 frame、遞增 counter，外層 loop 又驗證 counter 與 frame index；但原版沒有任何 lexical declaration。第一個 `afterFrame` 被呼叫時即會觸發 `ReferenceError`，catch block 隨後 abort 尚未完成的 JSONL writer。這是 test harness 的變數 scope defect，不是 authoritative solver／wind／drape 問題。
+
+### Source change
+
+- `tests/html_test/silk_M.html`：在每次 `runCapture()` 設定 `silkReferenceCapture.running=true` 後、進入 capture try block 前，新增 invocation-local `let nextFrameIndex=0`。Callback 與原有 150-step loop 使用同一 closure binding；每次 ordinary／rise capture invocation 都重新初始化，無需共享 global state。Snapshot 完成後才遞增，原有 clock、step count 與 0-based frame index invariants 不變。
+- Source commit：`ee898cd3e15cf80da8d830afccec792b64a0980a`；新 blob：`96801a5a608f62ee1410e771b68ebb7c7b476431`。
+
+### 遞迴影響檢查
+
+- 變更只有 test-only JavaScript lexical binding。未修改 `silk.html`、`animate()` solver path、fixed dt、wind time、input trajectory、`physics()`、collision/contact deposit、`drape.step()`／`drape.flush()`、derived data、camera/picking、renderer 或 RAF scheduling。
+- JSONL schema/header/frame payload、stream writer／gzip／abort path、File System Access API 及 `reference_repeatability.html` 的 V1／V2／V3 readers／validator／comparator 均未修改。故不需改 `IMPLEMENT_PLAN.md` 或 `SILK_REF.md)：plan acceptance 與 authoritative HTML semantics 沒有變動。
+- 本次無 native C／HLSL／ABI 修改；沒有引用或移植 `native-d3d11-foundation` source，因故障完全位於 HTML test harness 的局部變數 scope，native foundation 不提供相關修正依據。
+- `tests/compile.log`、`tests/debug.log` 保留原樣；不以既有 native build／runtime logs 宣稱此次 Chrome capture 已通過。
+
+### 驗證與限制
+
+- 修改後 capture IIFE 通過 V8 syntax parse；靜態 scope assertion 確認 `nextFrameIndex` 只有一個 declaration，且在 `afterFrame` closure 前；6 個使用點均位於該 invocation scope。Comparator inline script syntax parse PASS。
+- Synthetic callback-loop check 驗證 150 次 clock callback、每次固定一步及 counter invariant，首末 frame index 分別為 0／149，PASS。
+- 未執行目標 Chrome DOM／WebGL、CompressionStream、File System Access writable stream 或真實 ordinary／rise JSONL capture/comparison。上述 synthetic／syntax checks 不能替代 browser integration。
+- Stage 5 correctness baseline 尚未 freeze：仍須目標 Chrome ordinary／rise 各至少兩份 V3 captures，並由 comparator 證明同 scenario repeatability；其後才能制定 per-field tolerances、native decoder／comparator 並接入 regression。未達此 gate 前不改 authoritative solver 或 HLSL。
