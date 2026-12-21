@@ -11,9 +11,9 @@
 ## 本輪實作
 
 - `tests/math_test.c` 新增並註冊 `silk_test_body_animation_clock_integration`（函式起始行約 8663），置於 `silk_test_scene_geometry_owner` 的 scene regression path。
-- 測試以 240 個 deterministic display frames 驅動 production `silk_body_pose_advance_reflex`、`silk_body_pose_apply`、`silk_body_swing_step)、`silk_body_pose_get_reflex_balance) 與 `silk_body_pose_evaluate_body_transform`。獨立 oracle 每 display frame 核對 reflex balance、左右 collider pose amount 與 body transform；每個 1/90 s fixed substep 核對 swing offset、velocity、tension。
+- 測試以 240 個 deterministic display frames 驅動 production `silk_body_pose_advance_reflex`、`silk_body_pose_apply`、`silk_body_swing_step`、`silk_body_pose_get_reflex_balance` 與 `silk_body_pose_evaluate_body_transform`。獨立 oracle 每 display frame 核對 reflex balance、左右 collider pose amount 與 body transform；每個 1/90 s fixed substep 核對 swing offset、velocity、tension。
 - 測試按 `src/main.c` 的 clock 分工：visual elapsed 累加 raw display delta；reflex 與 fixed-step accumulator 使用 55 ms-clamped delta；reflex／pose 每 display frame 更新一次；pull-swing 按 accumulator 執行零至多個 fixed steps；全部 substeps 後每 frame 評估 body transform。輸入包含 80 ms raw frame、held pull、release／re-grab、左右側切換與變動 target／tension。
-- 對應 HTML source：`silk.html` 的 `physics(dt))、`tickReflex(dt)) 與 `animate(ms))；專案要求排除的 `drape.pinch` 未加入。數值模擬核對此 sequence 產生 527 fixed steps、9 個零步數 frame、144 個多步數 frame，最後 reflex value／following／balance 回到零。
+- 對應 HTML source：`silk.html` 的 `physics(dt)`、`tickReflex(dt)` 與 `animate(ms)`；專案要求排除的 `drape.pinch` 未加入。數值模擬核對此 sequence 產生 527 fixed steps、9 個零步數 frame、144 個多步數 frame，最後 reflex value／following／balance 回到零。
 - `docs/IMPLEMENT_DETAIL.md` 新增 §6.10；`docs/SILK_REF.md` §14.16 新增本測試 locator；`docs/WORK_LOG.md` 新增 §46；`docs/WORK_STATUS.md` 更新 current state 與 log reconciliation。
 
 ## 遞迴影響檢查
@@ -28,6 +28,6 @@
 - 已以獨立數值模擬核對本測試的 clock sequence、step counts 及 reflex settle。**這不是 C source compile、repository regression 執行或 Windows runtime test。**
 - 目前 `tests/compile.log` blob `7c48c1d8afc9352021eeba152e2c444fc8a552cb` 報告 3,265,538 assertions PASS。相對舊摘要 3,265,482 多 56，恰等於先前 pull-swing checkpoint test 的 assertion 數；log 沒有記錄 source SHA，因此不推定精確 build commit。此 log 在本輪新增 clock integration test 前取得，不能作為新 test 通過證據。
 - 目前 `tests/debug.log` blob `a7e52bca77ebfcd4bc598987119c3a5607e4fa8f` 的真實摘要是 185 frames／13 CPU metrics／2 GPU metrics／4 dropped／0 errors；scene draw avg 28.1764 ms（n=181），yarn shadow avg 0.7795 ms（n=80）。兩個 GPU scope 不代表 FPS。
-- 工作環境只有 Linux GCC，沒有 MSYS2 UCRT64、MinGW-w64 GCC、Windows SDK headers 或 D3D11 runtime。因此本輪未執行新 fixture 的 `math_test.exe`、`scripts/build.sh debug`、`scripts/build.sh release)，也未重新驗證畫面。新 fixture 狀態為 **source-integrated，target execution pending**。
+- 工作環境只有 Linux GCC，沒有 MSYS2 UCRT64、MinGW-w64 GCC、Windows SDK headers 或 D3D11 runtime。因此本輪未執行新 fixture 的 `math_test.exe`、`scripts/build.sh debug`、`scripts/build.sh release`，也未重新驗證畫面。新 fixture 狀態為 **source-integrated，target execution pending**。
 - Stage 3B 真實 Win32 message／capture／focus／resize replay、Stage 5 完整 HTML fixed-step golden states、D3D11 debug-layer hazard audit、逐材質 pixel/reference、120D 實物校準與 clean-machine acceptance 仍未完成。
 
