@@ -2524,7 +2524,7 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 ### 驗證與限制
 
 - V8 syntax parse：modified silk_M.html file-output IIFE、reference-capture IIFE 及 comparator script 均 PASS；read-back source 確認沒有殘留 pendingDownloadData、download retry UI 或 makeDownload path。
-- Synthetic validation：V3 header valid fixture 0 errors；derivedFrameCount=149 invalid fixture 被拒；V3 frame valid fixture 0 errors；錯誤 stocking nodeState length 被拒；V1／V2 historical fixtures 均 0 errors；JSONL reader mock stream 將行分割於不同 chunks，仍正確解析兩行 JSON。
+- Synthetic validation：V3 header valid fixture 0 errors；derivedFrameCount=149／缺少 skirt index invalid fixtures 均被拒；V3 frame valid fixture 0 errors；錯誤 stocking nodeState length 被拒；V1／V2 historical fixtures 均 0 errors；JSONL reader mock stream 將行分割於不同 chunks，仍正確解析兩行 JSON。另以兩份 151-line JSONL mock files 執行完整 compareJsonLinesFiles 控制流程，完成 header／150 frames validation、paired read 與 EOF；compareNode 使用計數 stub，因此這只驗證 stream／validation control flow，不代表真實 numeric／typed-array comparison。
 - Synthetic tests 不會驗證真實 Three.js render arrays、Chrome DOM、CompressionStream／DecompressionStream、FileSystemWritableFileStream 或目標 GPU。此執行環境沒有 browser File System Access／DOM／ReadableStream，故未執行目標 Chrome V3 ordinary／rise capture、實際 gzip/filesystem write、real JSONL compare。
 - 沒有執行 Windows/UCRT64 Debug／Release build、native regression、D3D11 runtime 或 GPU profiling。人工 compile/debug logs 未改動，PASS 只屬原紀錄版本；不能拿來當作 V3 browser integration 證據。
 - Stage 5 尚未 freeze。需目標 Chrome ordinary／rise 各至少兩份 V3 capture、以 V3 comparator 驗證 repeatability，之後再建立 per-field tolerances、native decoder／comparator 並接入 native regression。完成前不宣稱 Stage 5 acceptance，也不開始 authoritative solver／HLSL optimization。
