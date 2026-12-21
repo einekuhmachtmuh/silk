@@ -2,7 +2,7 @@
 
 更新日期：2026-12-21
 工作分支：native-d3d11-dev
-本輪工作：擴充 HTML 測試 profiler，新增非同步 GPU timing、input／render latency、Raycaster 與 WebGL API CPU timing
+本輪工作：檢查最新 15 秒 HTML performance JSON；擴充 per-draw／per-API renderer attribution 與 pointerdown Raycaster correlation
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
 本輪 native C／HLSL source：未修改；僅修改 tests/html_test/silk_M.html 的測試量測探針
@@ -39,22 +39,27 @@
 
 ## 本輪 HTML profiler 更新
 
-- 已修改 `tests/html_test/silk_M.html` 的測試用 profiler；不修改原始 `silk.html` 或 native C／HLSL。
-- 保留 15 秒 capture、callback／frame interval、clamped display dt、accumulator remainder、實際 fixed-step count，以及 camera／reflex／contact／physics／skirt／derived-data／shadow／renderer CPU scopes。
-- 新增 WebGL draw 與 buffer API entrypoint CPU call time；它只量到被 wrapper 的 GL methods，不等於完整 renderer JavaScript 或 driver cost。
-- 新增可選 `EXT_disjoint_timer_query_webgl2` GPU timer scopes，分別量測 yarn-shadow 與主場景 render。只非阻塞 poll available query，處理 GPU disjoint；不呼叫 `gl.finish`、Flush 或同步 readback。若 extension 不支援會明確記錄 unsupported。
-- 新增 pointer／wheel 的 `eventTimestampAgeMs`（handler entry 減 `Event.timeStamp`，作為 event timestamp age estimate）、dispatch 至 microtask 時間、事件至下一個 rendered RAF callback 返回的延遲，以及 `THREE.Raycaster.intersectObjects()` 的 CPU time、candidate object count 與 hit count。這些不是完整 OS hardware-to-display latency。原始 `hitCloth()` nearest-hit 另標註 skirt／hem／waistband／torso／briefs／hosiery／mask rejection 等 region 與 hosiery side；zoom-anchor 等其他 raycast 不帶此標籤。這只描述 HTML 測試頁命中，不改變 native 不支援 skirt grabbing 的範圍。Event-to-render 不是 OS input latency 或 display scan-out；Raycaster 指標涵蓋所有呼叫位置，不單指 `hitCloth`。
-- 所有額外量測在 profiler recording 時才啟用；程式仍轉呼叫原始 WebGL method，且未改變 solver equations、fixed-step ordering、camera／input routing 或 rendering order。
-- 更新後整份 HTML 的 7 個 inline script 均通過 V8 syntax parsing，所有替換 anchor 均唯一命中。**未在 Chrome／WebGL 實機執行新版 profiler**；目前沒有新版 GPU／input／raycast JSON，也不宣稱 GPU query 支援。
-  
-## 最新 HTML 性能資料（舊版 profiler capture）
+- HTML test profiler commit：[15b74ca6c58ae610d1a0c7a2ca6e3240e9e43eaf](https://github.com/einekuhmachtmuh/silk/commit/15b74ca6c58ae610d1a0c7a2ca6e3240e9e43eaf)；只修改 `tests/html_test/silk_M.html`。原始 `silk.html`、native C／HLSL／CSO、build scripts 與人工測試 log 未修改。
+- 保留原有 15 秒 capture、callback／frame interval、clamped display dt、accumulator remainder、實際 fixed-step count、CPU scopes、GPU timer capability check、input timing、Raycaster 與 WebGL draw／buffer counters。
+- 新增 renderer `renderBufferDirect()` per-call CPU timing：記錄 `yarnShadow`／`sceneRender` pass、object／material name/type、material side／transparency／depthWrite、geometry position/index count、group range 和 per-call duration；raw sample 上限 4096，summary 提供 by-pass 與最慢呼叫。
+- WebGL draw／buffer methods 現在保存 per-call method/category/frame/duration，raw sample 上限 8192；summary 按 API method 分組並列出最慢呼叫。這些時間均巢狀於 renderer CPU submission，不可與外層 scope 相加，也不代表 GPU execution time。
+- 修正 Raycaster input attribution：測試頁的 `capturePointer(e)` 以 `hitCloth(e.type)` 傳入 pointer event type，nearest-hit tag 將事件型別附加至對應 Raycaster sample；其他 raycast 仍可標記 `other`。
+- `yarnShadows()` 與主場景 `renderer.render()` 外的 profiler-only pass marker，令 GPU timer extension 不支援時仍可分類各自 CPU draw submissions。GPU query 如有支援仍只非阻塞 poll；不呼叫 `gl.finish`、Flush 或同步 readback。
+- 遞迴影響檢查：`hitCloth` 只新增診斷參數，不改變 nearest-hit、blocker／hem／mask、return value、pointer capture、patch／drag 或 solver；renderer／GL wrappers 只在 recording 時呼叫原方法，保留 receiver／arguments／return／exception；pass marker 不改動 render order。探針有額外 CPU timing／sample allocation overhead。
+- 驗證：GitHub commit read-back 確認只改一個 test HTML file，profiler script 及修改後 `hitCloth()`／`animate()` function bodies 通過 V8 syntax parsing，19 個替換 anchors 唯一命中。**未在 Chrome／WebGL 實機執行新版 profiler**，目前沒有新版 per-draw/per-API JSON 或 runtime PASS。
 
-- 來源：`tests/html_test/silk_M_perf_1797842321351.json`，capture timestamp `2026-12-21T08:38:25.612Z` UTC（台北時間 16:38:25.612），Chrome 159、1920×911、DPR 1、15 秒 unscripted operation。
-- 實際記錄 16 rendered callbacks，平均 frame interval **1,012.2 ms**（p95 1,333.4 ms），effective RAF **0.99 Hz**；callback CPU time 平均 **254.863 ms**、p95／max **834.5 ms**。實際 fixed-step loop 共執行 **79 steps**，平均每個 rendered callback 4.938 steps、最多 5。
-- CPU stage 平均值：`renderer.render` submission **154.762 ms**；`drape.step` **27.200 ms**；`drape.flush` **26.100 ms**；`tickReflex` **21.081 ms**；`physics` **15.937 ms**；stocking derived data **9.012 ms**（只有 8 個 samples）。`fixedStepTransaction` 是 nested aggregate，不可再與內部 stages 相加。
-- 共 234 次 WebGL buffer upload，合計 **43,785,416 bytes**；平均每個 rendered frame 約 20.56 draw calls、551,046.5 estimated triangle primitives。最重的 frame 8 callback 為 **834.5 ms**，其中 renderer CPU submission **720.3 ms**，該 frame 有 57 次 upload calls。
-- 這份 JSON **沒有 GPU timer query、pointer dispatch／event-to-render 或 Raycaster timings**，因為它是在本次擴充前產生。故只能說 CPU-side renderer submission 是最大已量測 scope；不能據此斷言 GPU 是瓶頸，也不能把 5–10 秒操作延遲歸因於 Raycaster／單一 solver function。RAF 約一秒一次而 display dt clamp 到 55 ms，代表本次顯示／模擬時鐘明顯落後實際時間；低 sample count 與 unscripted trajectory 亦不構成穩態 FPS。
-  
+## 最新 HTML 性能資料（2026-12-21 capture）
+
+- 來源：[tests/html_test/silk_M_perf_1797843761506.json](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797843761506.json)，blob `f6c22b7a47dc5dc4344f6d4d3e7d00b6f79cd3a3`。Capture `2026-12-21T09:02:25.505Z` UTC（台北 17:02:25.505）、Chrome 159／Windows 10、1920×911、DPR 1、15 秒。這份 JSON 是新 per-draw probe 提交前的舊格式 capture。
+- 15 rendered callbacks；frame interval mean **1,107.136 ms**、p95 **1,350.1 ms**，effective RAF **0.90 Hz**。Callback CPU mean **342.567 ms**、p95／max **583.6 ms**；實際 fixed steps **74**，mean 4.933／rendered callback，最多 5。
+- CPU stage mean：`rendererSubmit` **228.833 ms**（平均 callback CPU 約 66.8%）；`skirtStep` 29.553 ms；`skirtFlush` 30.693 ms；`reflexPose` 25.380 ms；`physics` 15.513 ms；stocking derived data 8.538 ms（8 samples）；yarn shadow update 7.440 ms。Fixed-step transaction 45.180 ms 包含內部 solver stages，不可與子 stages 相加。
+- Mean draw calls **22.47／rendered callback**，estimated triangle primitives **556,160.5／callback**；232 buffer uploads、42,795,392 bytes。被 wrapper 的 GL draw method CPU 累計 mean 10.307 ms／frame，p95／max 149.6 ms；buffer API mean 0.980 ms、p95／max 4.5 ms。Frame 2 callback 583.6 ms，其中 renderer submission 472.4 ms 並有 58 uploads；Frame 13 callback 260.4 ms、renderer 155.3 ms，draw methods cumulative 149.6 ms。
+- Input 共 130：pointermove 61、pointerdown 24、pointerup 23、lostpointercapture 22。Event timestamp age mean 442.05 ms／p95 950.7／max 1,093.9；dispatch-to-microtask mean 0.060 ms／max 0.5；event-to-next-rendered-callback return mean 426.58 ms／p95 645.2／max 804.5。這些不是 OS input hardware-to-display latency。
+- 20 Raycaster calls：mean 29.65 ms／p95 52.7／max 56.3；nearest hit hosiery 9、skirt 7、miss 3、hosiery mask rejection 1。舊 capture 全部 Raycaster samples 的 `inputType` 為 `other`；新版 profiler 已改成在 `hitCloth(e.type)` 呼叫點關聯 pointerdown，尚待實機確認。
+- `EXT_disjoint_timer_query_webgl2` **unsupported**，無 GPU elapsed samples。因此目前只能定位 CPU-side renderer submission 為最大已量測 scope，draw method 出現長尾；不能分辨 GPU execution、driver synchronization/backpressure 或其他 renderer work，也不能宣稱 GPU shader 算力是單一原因。
+- 使用者回報感受的 5–10 秒遲滯未由此 JSON 完整重現：event-to-next-rendered-callback 最大約 805 ms，frame interval 最大約 1.35 s。這個差異須保留；DOM timestamp／RAF return timing 不是實際顯示 scan-out。Display dt 每 callback clamp 55 ms，故在約一秒一次的 callback cadence 下 simulation clock 無法追上 wall clock。
+- Raycaster 本身此報告只 20 samples、平均約 30 ms，現階段沒有證據支持先做 BVH/refit；下一步應用新版 per-draw/per-API profiler 找出 renderer 長尾所屬 mesh/material/API。比較時需固定 viewport／DPR／camera／lighting／browser／GPU／driver／操作軌跡，並考量新版 profiler 自身 overhead。
+
 ## Stage 5 correctness baseline
 
 - **仍未完成。**現有 profiler 只輸出 timing／WebGL counters，沒有逐 fixed substep 的 stocking node／velocity、collision／stitch-copy、contact field、skirt pos／prev 或 tolerances；native serial／parallel matching 不能充當 HTML golden oracle。
