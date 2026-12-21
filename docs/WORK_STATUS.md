@@ -2,11 +2,28 @@
 
 更新日期：2026-12-22
 工作分支：native-d3d11-dev
-本輪工作：依新 ordinary／rise diff 確認 V2 repeatability；將 HTML reference 擴充為 V3 per-step derived render JSONL streaming capture，更新 streaming comparator 及工作文件
+本輪工作：修正 V3 reference capture 的 nextFrameIndex 未定義錯誤；保留 V3 per-step JSONL 與既有 comparator contract，完成 source／synthetic checks 並更新文件
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪程式碼：tests/html_test/silk_M.html 改為 schemaVersion=3，每步保存兩腿 hosiery cloth／skin render arrays、patch derived outputs、skirt／hem／edge-shadow outputs，透過 JSONL／gzip 串流逐步寫檔；tests/html_test/reference_repeatability.html 新增 V3 JSONL streaming validator／comparator，保留 V1／V2 reader。更新 IMPLEMENT_DETAIL §10.3、WORK_LOG §67、本文件與 LAST_WORK_REPORT。未修改 authoritative silk.html、native C／HLSL／CSO／ABI、build scripts 或人工 logs。
+本輪程式碼：tests/html_test/silk_M.html 僅新增 runCapture() 區域變數 let nextFrameIndex=0，讓 afterFrame closure 與 150-step invariant validation 使用每次 capture 專屬計數器；未修改 authoritative silk.html、reference_repeatability.html、native C／HLSL／CSO／ABI、build scripts 或人工 tests logs。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
+
+## 最新追加狀態（2026-12-22：V3 reference capture frame index 修正）
+
+### 根因與修正
+
+- 使用者回報 `Capture 失敗：nextFrameIndex is not defined`。檢查 `runCapture()` 的 closure scope 後確認：`afterFrame` 讀取、傳遞及遞增 `nextFrameIndex`，但原始碼沒有在該函式或外層宣告它；因此第一個 reference frame callback 便拋出 `ReferenceError`，既有 catch path abort 未完成檔案。
+- 在每次 `runCapture()` invocation 啟動時宣告 `let nextFrameIndex=0`。Callback 仍先驗證 clock，接著以當前 0-based index 建立 snapshot，再遞增；150-step loop 原有的 `i+1` counter 與 `stepIndex===i` 雙重檢查保留。每次 ordinary／rise 重跑都從 0 開始。
+- Source commit：[`ee898cd3e15cf80da8d830afccec792b64a0980a`](https://github.com/einekuhmachtmuh/silk/commit/ee898cd3e15cf80da8d830afccec792b64a0980a)；更新後 `silk_M.html` blob：`96801a5a608f62ee1410e771b68ebb7c7b476431`。
+
+### 影響檢查與驗證
+
+- 只改 test-only `runCapture()` lexical state；不改 authoritative `silk.html`、`animate()`、1/90 s fixed dt、wind clock、input trajectory、solver／collision／contact／drape update order、render pass、JSONL payload、File System Access writer 或 V1／V2／V3 comparator。
+- Capture IIFE 通過 V8 syntax parse；`nextFrameIndex` 宣告位於 callback 使用前且在 `runCapture()` scope，修改後共 1 個 declaration + 6 個 references。Comparator inline script syntax parse PASS。
+- Synthetic callback-loop check 以原 clock contract 跑完 150 步，驗證 frame indices 0–149、每步 counter 由 `i` 增至 `i+1`，PASS。這不是目標 Chrome runtime／filesystem integration test。
+- `tests/compile.log` 與 `tests/debug.log` 保留原樣；其記錄的 native build／regression／D3D11 runtime 結果仍按 log 所列範圍引用，但不包含這次 browser capture 執行。尚未在目標 Chrome 實際輸出 ordinary／rise V3 JSONL 或驗證 gzip／File System Access。
+
+Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser／GPU／driver／viewport／DPR／camera／lighting 下，ordinary 與 rise 各取得至少兩份成功 V3 capture，透過 `reference_repeatability.html` 比較後才能決定 per-field tolerances、native decoder／comparator 與 native regression；此前不開始 authoritative solver／HLSL optimization。
 
 ## 最新追加狀態（2026-12-22：V3 per-step derived-render JSONL reference capture）
 
