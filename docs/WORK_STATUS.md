@@ -108,16 +108,16 @@
 
 ### HTML reference capture 工具
 
-- Test-page commit c90009d5de47df806372e0c1f40e13b1ac246e26；tests/html_test/silk_M.html blob 6185ed509911490ab73db6a3c58a184f4e6012cb。新增 ordinary leg patch 與 rise stitch patch 兩種 capture；透過既有 hitCloth()／beginGrab()／targetFromVector()／release() 建立場景和輸入，不重寫 solver。
+- Test-page commits c90009d5de47df806372e0c1f40e13b1ac246e26（初版）及 aac1a6a9a328411ca16211e35b2895d11dadf508（狀態欄位補全）；最終 tests/html_test/silk_M.html blob 為 c5841798da668b2269615aa1742bec2ab5395bf3。新增 ordinary leg patch 與 rise stitch patch 兩種 capture；透過既有 hitCloth()／beginGrab()／targetFromVector()／release() 建立場景和輸入，不重寫 solver。
 - 每個 synthetic display frame 固定 1/90 s 且驗證恰好一個 fixed substep；總共 150 frames：前 45 個 frame 執行 world-space drag，step index 45 release，之後 104 個 frame settle。風固定為 enabled／strength 1，capture 暫時覆寫 reduced-motion simulation 差異，並將偏好與來源版本寫入 metadata。
-- 保存 initial patch topology／neighbors／copies、legs rest／pose／colliders、dress-hull fields、drape constraints／mapping，以及每步 stocking node／velocity／position／normal／stretch／copies、leg pose／collider centers、contact field、drape position／previous／air state、skirt／hem render state、edge-shadow pixels、reflex／swing／body matrix。Typed arrays 使用 little-endian base64，優先 gzip JSON。
-- docs/IMPLEMENT_DETAIL.md §10.3 已同步上述 input、clock、state coverage、輸出格式及限制；commit b289115b838281475b874669d04ab63cccd82f98，blob a50669e0a50f338ef33691314d21279742f52cd6。
+- 保存 initial patch topology／neighbors／copies、legs rest／calmRest／pose／colliders、dress-hull fields、drape constraints／exposure／mapping，以及每步 stocking node／velocity／position／normal／stretch／copies、grab anchorIndex／anchorRest／contactNode／releaseLift、tension、planeNormal、leg pose／collider centers、contact field、drape position／previous／airSpeed／flowDelay／exposure、skirt／hem render state、edge-shadow pixels、reflex／swing／body matrix。Typed arrays 使用 little-endian base64，優先 gzip JSON。Capture 結束後在恢復正常 RAF 前重設 synthetic clock／accumulator，避免時間戳交接造成額外 fixed-step burst。
+- docs/IMPLEMENT_DETAIL.md §10.3 已同步上述 input、clock、state coverage、輸出格式及限制；最終 detail commit 612b4d1394cfa1b78e948a64fbaef0ff76dc1ce4，blob 8baafb44eb1b53104dc13efdc2ae33760a93b86e。
 - Harness output 故意標示 comparisonReady=false、tolerances=null。它不 dispatch DOM PointerEvent，也不取代 Win32 input replay；尚需 ordinary／rise 各重複擷取、檢查 bitwise／numeric repeatability、制定逐欄 tolerances，並接入 native regression，Stage 5 才能完成。
 
 ### 影響與驗證界線
 
 - 只有 tests/html_test/silk_M.html 與 docs/IMPLEMENT_DETAIL.md、狀態文件變更；authoritative silk.html 保持 blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec。沒有修改 native C／HLSL／CSO／ABI、build scripts、manual tests/compile.log／tests/debug.log，也沒有使用 native-d3d11-foundation source。
-- GitHub read-back 後，test page 的 7 個 script blocks 均通過 V8 syntax parsing；source structure 確認只存在一個 after-frame hook。此為 syntax／structure check，不等於 Chrome／WebGL runtime test。
+- GitHub read-back 後，最終 test-page blob c5841798da668b2269615aa1742bec2ab5395bf3 的 7 個 script blocks 均通過 V8 syntax parsing；source structure 確認只存在一個 after-frame hook，並確認 exposure／calmRest／anchorRest／contactNode／planeNormal 等欄位存在。此為 syntax／structure check，不等於 Chrome／WebGL runtime test。
 - 本環境沒有執行 Chrome／WebGL capture、Windows/UCRT64 build 或 D3D11 runtime；尚未產生 ordinary／rise reference JSON。既有 Debug／Release PASS 記錄只適用於先前已測試的 native source revision，不覆蓋本輪 test-page change。
 
 ### 下一個工作閘門
