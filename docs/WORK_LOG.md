@@ -2350,14 +2350,15 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 - 候選先以 source-leg local coordinates 去重；每個 view 將它們透過 cloth local-to-world 及 camera projection 轉成 NDC。八個 yaw views（每 45° 一個）分別依 320×320 screen cells 去重，並按螢幕中心距離排序。
 - 每個 NDC candidate 仍呼叫原始 hitCloth()。只有 nearest hit 真正屬於 hosiery、body-local y>2.72、hit face 的 barycentric anchor 有有效 riseIds，且以該實際 face／contact 執行 risePatch() 後 nodes 非空，才接受。前景 skin／briefs／其他 blocker 仍由 hitCloth() 阻止；沒有 raycast 穿透或直接從預設座標建立 patch。
 - 找不到時保留診斷計數：mesh candidate samples、projected screen cells、ray tests、visible hosiery hits、high hosiery hits、valid rise patches。成功時將 searchMethod 與 searchDiagnostics 寫入 JSON meta.pick，方便後續 reference repeatability comparator 核對實際初始 pick。
+- Rise picker 實作 commit cdc34a139bb3f48af5359bec0fca081761f34651；為避免拆分搜尋時改變 ordinary hit 範圍，follow-up commit ae858dd79dd43f1da7bd26f6b144bc41e05eafe8 明確保留 ordinary 的 body-local 0.02≤y≤2.72 gate。最終 tests/html_test/silk_M.html blob 為 82573dbb080fab54e87bcb9005c3ec00e7de4d3f。
 - 修改僅在 tests/html_test/silk_M.html 的 reference-capture test harness；pointer handling、hitCloth()、beginGrab()、risePatch()、physics()、fixed-step trajectory 及 solver 都未修改。沒有更動 ordinary search、profiler 或 File System Access writer。
 
 ### 驗證與影響界線
 
-- 更新後讀回 GitHub blob 3af067ce9b0dbed9a25480fe6dfb02e754c84645；rise search function 通過 V8 Function syntax parsing。
+- 更新後讀回 GitHub 最終 blob 82573dbb080fab54e87bcb9005c3ec00e7de4d3f；rise search function 通過 V8 Function syntax parsing。
 - Synthetic projected-geometry fixture 驗證新搜尋可找到投影落在舊 10×11 NDC grid 取樣點之間的可見 rise hit；另一組 blocker fixture 驗證 nearest non-hosiery blocker 不會被穿透；empty-risePatch fixture 驗證沒有 nodes 的 hit 不會被接受。
 - 以上是針對搜尋演算法的 synthetic tests，不是目標 Chrome／WebGL 真實場景測試。尚未實際產生 rise JSON；必須在目標 Chrome 執行一次 rise capture，才能確認此測試修正已消除使用者遇到的實際失敗。
-- docs/IMPLEMENT_DETAIL.md §10.3 已補充 ordinary／rise 不同 picking strategy、rise geometry projection、nearest-hit blocker 保留、risePatch preflight 與 diagnostics；commit 2eeadeb03a918fec0b25f02d384436a665e4b3f8，blob 86f6c42fb16fd94ea72c90521ea9112704e91ca1。
-- docs/WORK_STATUS.md 已將本輪修正列為 latest status；commit ba53a1c65a64c2c06be0a7a83cfa2c32305f4adb，blob 13cf720e4793ff62f0a96f647be93424d1ccaf8b。
+- docs/IMPLEMENT_DETAIL.md §10.3 已補充 ordinary／rise 不同 picking strategy、rise geometry projection、nearest-hit blocker 保留、risePatch preflight 與 diagnostics；commit 2eeadeb03a918fec0b25f02d384436a665e4b3f8，後續補充 ordinary 高度範圍 commit a9817d1af6048232485f3bcd4f7297ca4318c228，final blob f7afb805bac9eab92c553243a0f7efb566a0bd6c。
+- docs/WORK_STATUS.md 已將本輪修正列為 latest status；commit ba53a1c65a64c2c06be0a7a83cfa2c32305f4adb，後續 ordinary guard 狀態補充 commit 58c478ce9068f637dc9e4a7a218820bb0e13bb57，final blob c3ebd5771cd9e20b9430eb94aeffc2e8999b09b2。
 - 本輪沒有修改 silk.html、native C／HLSL／CSO／ABI、Makefile／build scripts、native regression、tests/compile.log 或 tests/debug.log；沒有使用 native-d3d11-foundation source。未執行 Windows/UCRT64 build、native regression 或 D3D11 runtime。Stage 5 correctness freeze 仍未完成。
 
