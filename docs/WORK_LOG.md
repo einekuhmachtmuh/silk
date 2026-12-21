@@ -2423,3 +2423,34 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 - 更新前確認 silk_M.html 原始 blob e3c34e4167438371ab6cd37f704bcca15d0df9be；更新後 blob 26bbfff098b8cbd2e8dd393f5ee7757150e94af9。新增 profiler inline script 通過 V8 Function syntax parsing；synthetic frames 驗證 true／false 分組、rendered frame exclusion、frame count、callback／fixed-step summaries 與 stage mean。GitHub read-back 確認新增的 stageByInteraction 位於 summary、八個狀態鍵完整，profiler version 已更新。
 - 以上不是 Chrome／WebGL runtime integration，也未真正錄製新版 profiler。此次沒有執行 Windows/UCRT64 Debug／Release build、native regression、D3D11 runtime、visual comparison 或 filesystem picker。人工 logs 未更動，其既有 PASS 只對其記錄的 source revision 有效。沒有修改 native solver，因此不以這些 profiler 數字宣稱 native 效能改善。
 - 原始 silk.html 的 skirt solver 仍為三輪順序 in-place PBD；flush 仍須依序執行 render mapping、panel separation、normals／seam／bounds、hem-facing 與 edge-shadow。Stage 5 尚未 freeze：仍須 target Chrome ordinary／rise 各至少兩份 150-step fixed-step JSON／JSON.GZ，經 repeatability utility 檢查初始 pick 與逐欄 state，再建立有依據的 per-field tolerances、native decoder／comparator 並接入 regression。完成前不更動 authoritative stocking／skirt solver 或 HLSL optimization。
+
+
+## 65. 2026-12-21 將 150-step HTML reference capture 改為 V2 compact state／checkpoint format
+
+### 問題與設計判斷
+
+- 使用者回報 150-step capture 即使 gzip 仍超過 200 MB。檢查 V1 exporter 後，確認每一個 fixed step 都重複序列化完整 skirt render position／normal、hem-facing position／normal、edge-shadow pixels；active stocking patch 的每個 node 也重複保存 rest values 與 position／normal／stretch，另保存 seam／canonical copies。靜態 topology／rest／render mapping 和 derived render outputs 的重複資料是可直接減少的部分。
+- 保留 150 steps、1/90 s、releaseAtStep=45、明確 fixedDtSeconds／fixedWindTimeSeconds、原始 physics()／drape.step()／collision／flush ordering。沒有縮短 trajectory，也沒有修改 solver。
+- 固定 topology、rest、constraint links、collider setup、render-to-simulation mapping 仍只存 initial。每一步保留 stocking 8 個 Float32/node（dx/dy/dz、vx/vy/vz、previousX/Z）、leg pose／collider centers、reflex、swing、body matrix、sparse contact field、完整 drape dynamic state、input 與 clock。
+- 完整 stocking derived node／copy outputs 與 skirt／hem／edge-shadow arrays 改由七個 derived checkpoints 保存：0、44、45、46、74、119、149。這涵蓋首次更新、拖曳末段、release、release 後第一步及 settling 中後段。V2 仍保留 initial full derived baselines。
+- 這是資料檔案大小與逐步 render-output coverage 間的 trade-off。每步 authoritative solver state 仍完整，但每步 render vertex arrays 不再存檔；IMPLEMENT_PLAN §8.1 原要求未因此視為完成，Stage 5 必須另行確認 checkpoint sampling 是否足夠，不足時改用 streaming／binary export 或其它無重複靜態資料的格式。
+
+### Source changes
+
+- 修改 tests/html_test/silk_M.html：加入 V2 state serializers；per-frame stocking 使用 compact dynamic state，derivedCheckpoint 僅於固定 7 indices 產生；schemaVersion=2、captureLayout、derivedCheckpointIndices metadata；下載狀態同時顯示原始 JSON 與 gzip 大小；gzip API 不支援時正確回報 uncompressed Blob byte size。
+- 修改 tests/html_test/reference_repeatability.html：保留 V1 reader，加入 V2 metadata、dynamic node layout／length、checkpoint presence／layout／geometry descriptor validation；比較器仍對初始狀態、所有 150 dynamic frames、所有 derived checkpoints 逐欄位比較，不自動建立 tolerance。V1／V2 不可混比。
+- 修改 docs/IMPLEMENT_DETAIL.md §10.3，補上 V2 payload layout 及其不滿足「每一步完整 render vertex output」的明確限制。IMPLEMENT_PLAN.md、SILK_REF.md 不修改：前者 acceptance 原文仍作為未解 gate；後者是 authoritative HTML source quick index，本輪 source 未動。
+
+### 遞迴影響與驗證
+
+- 修改前重新讀取 WORK_PROMPT.txt、LAST_WORK_REPORT.md、WORK_STATUS.md、tests/debug.log、tests/compile.log，再讀取 IMPLEMENT_PLAN／IMPLEMENT_DETAIL／SILK_REF、silk_M capture harness、repeatability comparator 及指定 profiler JSON。
+- 影響檢查：序列化層只讀取既有 solver／derived arrays；沒有改動被讀取的資料 owner、函式呼叫、運算式、固定步長時計、輸入軌跡、wind、physics、contact、drape constraints、panel separation、normal rebuild、hem-facing 或 edge-shadow update。原始 silk.html 及所有 native source／shader／build／ABI 不變。
+- V8 Function parser：capture harness 和 comparator script PASS。Mock patch tests 驗證 8 dynamic floats/node、7 derived floats/node／copy、null patch empty arrays。Synthetic capture tests 驗證 V1 backward compatibility、V2 150-frame layout／checkpoint acceptance、缺 checkpoint 拒絕、同 schema metadata compatibility。
+- GitHub update commits：capture harness 6ea5d513756d29f981891c267fea8ea47cfa142a（blob 0a21d27e464b81e9f096efe8511fdd857d27e32e）；comparator ccbe59f3ab2eee6d53f86b27d2f88714beb25d58（blob bf1e93720293827df9666723564f2bf0cf07caf0）。IMPLEMENT_DETAIL.md、WORK_STATUS.md 的新提交／blob 於本節更新後填入。
+- 尚未進行目標 Chrome capture、實際 gzip size／File System Access 寫檔、Windows/UCRT64 build、native regression、D3D11 runtime 或 real-GPU 測試。沒有建立新 profiler／oracle files。所有人工 log 保留原樣。
+
+### 最新使用者指定 profiler JSON（僅效能資料）
+
+- [ordinary JSON](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797859895166.json)：274 rendered frames／1,352 fixed steps；callback mean 87.918 ms；skirtStep 26.779 ms、skirtFlush 30.364 ms、hem-facing child 14.545 ms；GPU sceneRender 29.778 ms、yarnShadow 4.266 ms。
+- [rise JSON](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797859963705.json)：321 rendered frames／1,574 fixed steps；callback mean 82.913 ms；skirtStep 26.995 ms、skirtFlush 31.386 ms、hem-facing child 15.010 ms；GPU sceneRender 28.597 ms、yarnShadow 3.204 ms。
+- 兩份均為 30 秒 unscripted profiler capture，互動分布不同，並非 matched A/B 或 correctness oracle；skirtConstraints、hem-facing 等為 parent scopes 的 nested child，不得相加。
