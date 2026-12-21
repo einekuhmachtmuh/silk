@@ -2332,3 +2332,32 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 - 本輪無法在目前 execution environment 取得本機 Windows／MSYS2 UCRT64 repo workspace；GitHub remote fetch／commit 可用，但 git clone DNS 解析失敗。因此沒有執行 Chrome／WebGL 實機 capture、ordinary／rise exporter、Windows/UCRT64 Debug／Release build、native regression、D3D11 runtime 或目標機 filesystem picker。既有 tests/compile.log／tests/debug.log 未改動，PASS 範圍仍僅屬其紀錄的較早 source revision。
 - Stage 5 仍未完成。下一步在相同 Chrome／GPU／viewport／DPR／camera／lighting 條件下，ordinary 與 rise 各捕捉至少兩份 150-step JSON／JSON.GZ，使用新 utility 檢查相容性與逐欄位 repeatability；再基於實際差異決定 tolerance，完成 native decoder／comparator 與 regression integration。此 gate 未完成前不修改 authoritative stocking／skirt CPU solver；HLSL／D3D11 optimization 另須先完成 D3D_11_1_OPT_GUIDE 與 Microsoft reference audit。
 
+
+
+## 62. 2026-12-21 修正 HTML fixed-step reference capture 的 rise picker
+
+### 問題定位與 source audit
+
+- 使用者指出目前已產生的 fixed-step reference JSON 都是 ordinary；啟動 rise capture 時出現「找不到可見 hosiery hit」。
+- 檢查 tests/html_test/silk_M.html 的 findPick、hitCloth、risePatch、beginGrab，以及 authoritative silk.html 的對應實作和 docs/SILK_REF.md §§5.1、14.7.1–14.7.3。
+- findPick('rise') 與 findPick('ordinary') 原先共用固定四個 cardinal yaw、10×11 NDC grid。rise 另以 body-local contact.y>2.72 篩選。這個 grid 是有限的螢幕取樣 heuristic，不是對可見 rise surface 的完整搜尋；細窄的 hip/rise stitched region 可完全落在取樣點之間，因此找不到 hit 並不表示 geometry 不存在。
+- beginGrab() 的原始語意是依 hit triangle barycentric anchor 決定 patch；contact.y>2.72 時呼叫 risePatch()。risePatch() 以 leg.riseIds 找 shared riseStitches representative，再沿 adjacency graph 建立跨 chart patch。沒有證據顯示這次啟動錯誤來自 rise solver／patch 演算法，故只修 test-only picker，不改 authoritative silk.html／risePatch。
+
+### 修正設計
+
+- ordinary 路徑維持原有四個 cardinal yaw 與 10×11 NDC grid，不更動既有 ordinary capture 的 hit selection。
+- 新增 rise-only projected mesh candidate search。從左右 hosiery indexed triangles 中排除退化面，取 0.70／0.15／0.15 等 interior barycentric samples；候選須高於 y=2.72，且其最大 barycentric weight 對應 vertex 有有效 riseIds。
+- 候選先以 source-leg local coordinates 去重；每個 view 將它們透過 cloth local-to-world 及 camera projection 轉成 NDC。八個 yaw views（每 45° 一個）分別依 320×320 screen cells 去重，並按螢幕中心距離排序。
+- 每個 NDC candidate 仍呼叫原始 hitCloth()。只有 nearest hit 真正屬於 hosiery、body-local y>2.72、hit face 的 barycentric anchor 有有效 riseIds，且以該實際 face／contact 執行 risePatch() 後 nodes 非空，才接受。前景 skin／briefs／其他 blocker 仍由 hitCloth() 阻止；沒有 raycast 穿透或直接從預設座標建立 patch。
+- 找不到時保留診斷計數：mesh candidate samples、projected screen cells、ray tests、visible hosiery hits、high hosiery hits、valid rise patches。成功時將 searchMethod 與 searchDiagnostics 寫入 JSON meta.pick，方便後續 reference repeatability comparator 核對實際初始 pick。
+- 修改僅在 tests/html_test/silk_M.html 的 reference-capture test harness；pointer handling、hitCloth()、beginGrab()、risePatch()、physics()、fixed-step trajectory 及 solver 都未修改。沒有更動 ordinary search、profiler 或 File System Access writer。
+
+### 驗證與影響界線
+
+- 更新後讀回 GitHub blob 3af067ce9b0dbed9a25480fe6dfb02e754c84645；rise search function 通過 V8 Function syntax parsing。
+- Synthetic projected-geometry fixture 驗證新搜尋可找到投影落在舊 10×11 NDC grid 取樣點之間的可見 rise hit；另一組 blocker fixture 驗證 nearest non-hosiery blocker 不會被穿透；empty-risePatch fixture 驗證沒有 nodes 的 hit 不會被接受。
+- 以上是針對搜尋演算法的 synthetic tests，不是目標 Chrome／WebGL 真實場景測試。尚未實際產生 rise JSON；必須在目標 Chrome 執行一次 rise capture，才能確認此測試修正已消除使用者遇到的實際失敗。
+- docs/IMPLEMENT_DETAIL.md §10.3 已補充 ordinary／rise 不同 picking strategy、rise geometry projection、nearest-hit blocker 保留、risePatch preflight 與 diagnostics；commit 2eeadeb03a918fec0b25f02d384436a665e4b3f8，blob 86f6c42fb16fd94ea72c90521ea9112704e91ca1。
+- docs/WORK_STATUS.md 已將本輪修正列為 latest status；commit ba53a1c65a64c2c06be0a7a83cfa2c32305f4adb，blob 13cf720e4793ff62f0a96f647be93424d1ccaf8b。
+- 本輪沒有修改 silk.html、native C／HLSL／CSO／ABI、Makefile／build scripts、native regression、tests/compile.log 或 tests/debug.log；沒有使用 native-d3d11-foundation source。未執行 Windows/UCRT64 build、native regression 或 D3D11 runtime。Stage 5 correctness freeze 仍未完成。
+
