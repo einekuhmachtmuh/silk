@@ -19,8 +19,8 @@
 ## 遞迴影響檢查
 
 - 測試呼叫及相關 owner 已檢查：`silk_test_scene_geometry_owner` → 新 clock integration fixture → 既有獨立 reflex oracle／geometry checker、production body-pose APIs、pull-swing API、body-transform evaluator。此測試不直接呼叫 `WinMain` 或 `silk_main_fixed_substep`，故只驗證 clock contract 與 production pure-function composition，不宣稱驗證實際 Windows main-loop execution。
-- `Makefile` 的 `TEST_SOURCES` 已包含 `tests/math_test.c)，`test` target 執行 `math_test.exe`；`scripts/build.sh debug` 會執行 test target。Release 按 `WORK_PROMPT` 規則只建置 app／CSO／package／PE audit，不執行 standalone math/jobs/wool regression。
-- 沒有修改 runtime source、`SilkBodyPose)／`SilkBodySwing) ABI、fixed-step schedule、stocking／skirt solver、contact ordering、camera／picker／Win32 input、renderer／GPU resource、HLSL／CSO、Makefile 或 build script。已驗收的相機 wheel／zoom／pan／orbit 路徑及白色 diagnostic background 未修改。
+- `Makefile` 的 `TEST_SOURCES` 已包含 `tests/math_test.c`，`test` target 執行 `math_test.exe`；`scripts/build.sh debug` 會執行 test target。Release 按 `WORK_PROMPT` 規則只建置 app／CSO／package／PE audit，不執行 standalone math/jobs/wool regression。
+- 沒有修改 runtime source、`SilkBodyPose`／`SilkBodySwing` ABI、fixed-step schedule、stocking／skirt solver、contact ordering、camera／picker／Win32 input、renderer／GPU resource、HLSL／CSO、Makefile 或 build script。已驗收的相機 wheel／zoom／pan／orbit 路徑及白色 diagnostic background 未修改。
 - 沒有使用 `native-d3d11-foundation` 原始碼；本 branch 的 `silk.html`、`SILK_REF.md`、`IMPLEMENT_DETAIL.md` 與 production C function 已足以建立此 regression。
 
 ## 驗證界線
