@@ -2175,3 +2175,35 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 - GitHub read-back and source-anchor checks are used to verify the edits. This environment did not run Chrome／WebGL, so the 30-second capture, GPU query availability and actual browser runtime remain unverified until a new JSON is produced.
 - The existing manual compile/debug logs remain the latest native test evidence; no Windows/UCRT64 build, native regression or D3D11 runtime was rerun in this work.
 - Next, inspect a new 30-second JSON under the same viewport／DPR／camera／lighting／browser／GPU conditions and comparable interaction sequence. Then continue Stage 5 by designing an independent deterministic HTML fixed-substep golden capture. Do not modify the authoritative native solver or perform HLSL optimization until the Stage 5 correctness dataset／tolerances and the relevant shader documentation gate are satisfied.
+
+
+## 57. 2026-12-21 Deterministic HTML fixed-step reference capture
+
+### Source review and performance JSON
+
+- Per WORK_PROMPT, first read the previous LAST_WORK_REPORT, WORK_STATUS, tests/debug.log and tests/compile.log. Also reviewed IMPLEMENT_PLAN.md, IMPLEMENT_DETAIL.md §0.4／§4–5／§8.2／§10.3, SILK_REF.md relevant stocking／physics／skirt／frame-loop sections, and the actual test-page and authoritative source anchors.
+- Reviewed tests/html_test/silk_M_perf_1797848605577.json, blob 10d5c2e2c5ba94fe43b79aa4df3580a526843edc. It records 31 rendered callbacks in 30 seconds (0.97 effective RAF Hz), mean callback CPU 229.574 ms, mean rendererSubmit 133.49 ms, mean skirtStep 28.126 ms, skirtFlush 29.429 ms, physics 20.165 ms. renderBufferDirect has 688 samples, mean 5.602 ms and max 448.7 ms; drawElements max 152.8 ms and bufferSubData max 164 ms. These are nested CPU-side submission measurements, not GPU timings.
+- There are 36 Raycaster samples (mean 20.047 ms／max 46.9 ms). GPU timer returned only one sceneRender sample (697.641 ms) and ended with 60 pending. This is insufficient to identify a steady-state GPU／shader／mesh／driver bottleneck; do not start renderer or HLSL optimization from this report. This unscripted perf JSON is not a correctness oracle.
+
+### Test-page implementation
+
+- Commit c90009d5de47df806372e0c1f40e13b1ac246e26 updates only tests/html_test/silk_M.html (blob 6185ed509911490ab73db6a3c58a184f4e6012cb). Adds two explicit capture scenarios: ordinary leg patch and rise stitch patch. Selection uses a fixed camera-angle／NDC scan and existing hitCloth; setup and drag invoke existing beginGrab／targetFromVector／release. No second implementation of physics or drape solver was introduced.
+- Test setup resets tear/contact/pose state and selects wardrobe index 0, 120D hosiery, elastic 65, wind enabled at strength 1. During capture the reduced-motion simulation variation is overridden to avoid OS preference changing the trajectory; the original preference remains in metadata.
+- For each frame the harness supplies a timestamp exactly 1/90 s after the previous one and asserts exactly one fixed substep completed. There are 150 frames: indices 0–44 execute deterministic world-space drag; index 45 calls release(); indices 46–149 settle. The source animate update ordering is preserved. Normal RAF simulation callbacks are held while the manually timestamped capture frame runs, then the ordinary RAF chain resumes.
+- Initial data includes patch topology／neighbors／stitch copies, leg rest／pose／collider data, dress-hull radii／hanging／contact, drape rest／calm pose／constraints／render mappings, and skirt／hem／edge-shadow state. Per step data includes stocking node displacement／velocity／position／normal／stretch and copies, leg pose／collider centers, reflex／swing／body matrix, sparse dress-hull contact, drape position／previous／air state, skirt and hem render positions／normals, and edge-shadow pixels.
+- Typed arrays are encoded as little-endian base64; browser CompressionStream creates gzip JSON, with a plain JSON fallback. Metadata includes authoritative silk.html source blob SHA 3d303ec2fd11c47990f9ad715b72a2d09ec246ec and pre-edit test-page base blob SHA 91363c6c2957b619b0108d932c26f5b54032c66e.
+- The harness output intentionally retains comparisonReady=false and tolerances=null. It is capture-only: it does not dispatch DOM PointerEvents, does not validate OS／Win32 input routing and is not an accepted golden baseline.
+
+### Documentation and recursive impact
+
+- Commit b289115b838281475b874669d04ab63cccd82f98 updates IMPLEMENT_DETAIL.md §10.3 (blob a50669e0a50f338ef33691314d21279742f52cd6) to document the exporter and its non-acceptance conditions.
+- Commit 6ef9b46240b9c33a6e6913ade5dd6511c6ca93cb updates WORK_STATUS.md (blob 9b73596835a20a294e60a9771242fe1cc1f81951) with the latest performance JSON findings, capture coverage, and current next gate.
+- Only tests/html_test/silk_M.html and the related documentation were changed. Authoritative silk.html remains blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec. No native C／HLSL／CSO／ABI／build script／native test source or manually recorded tests/debug.log／tests/compile.log was changed. No native-d3d11-foundation source was used.
+- GitHub read-back confirms test-page blob 6185ed509911490ab73db6a3c58a184f4e6012cb. All seven actual script blocks in the updated HTML were compiled with the V8 Function parser and passed; structural checks confirmed one after-frame hook, both capture choices, and the source SHA metadata.
+- This environment did not run Chrome／WebGL or produce the ordinary／rise JSON files; it did not run Windows/UCRT64 build, native regression or D3D11 runtime. Existing manual Debug／Release build and runtime logs remain evidence for their previously tested source revision only and were not edited.
+
+### Next gate
+
+- On the target Chrome／GPU environment, execute both ordinary and rise capture, repeat each at least twice, and provide the resulting JSON／JSON.GZ files. Confirm each has 150 frames, one 1/90 s substep per frame, correct source/test-page hashes, expected release point and reproducible state.
+- Then implement a native decoder／per-field comparator and derive tolerances from repeated HTML references before marking Stage 5 frozen. Do not change the authoritative CPU solver before that correctness gate.
+- Revisit renderer／shader optimization only after obtaining attributable GPU results and identifiable mesh／draw evidence; current perf capture cannot assign root cause.
