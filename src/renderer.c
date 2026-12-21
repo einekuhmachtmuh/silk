@@ -4318,5 +4318,4 @@ void silk_renderer_destroy(SilkRenderer *renderer)
 	if (renderer->device != NULL)
 		ID3D11Device1_Release(renderer->device);
 	ZeroMemory(renderer, sizeof(*renderer));
-	return debug_audit_passed;
 }
