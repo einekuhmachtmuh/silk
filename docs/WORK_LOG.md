@@ -1901,11 +1901,11 @@ Debug CPU timing scopes（2026-12-19 source candidate）：main loop 將輸出 `
 - Source/test commit：`1282e9399aa9f0f38486ac07cb92e82e04a6f16a`，只修改 `tests/math_test.c`；新增並由 `silk_test_scene_geometry_owner` 呼叫 `silk_test_body_animation_clock_integration`。
 - Regression 以 240 個 deterministic display frames 驅動 production `silk_body_pose_advance_reflex`／`silk_body_pose_apply`、`silk_body_swing_step`、`silk_body_pose_get_reflex_balance` 與 `silk_body_pose_evaluate_body_transform`。獨立 test oracle 分別覆核 reflex、每個 1/90 s pull-swing substep 與 render-frame transform。
 - 時鐘順序按目前 `src/main.c`：raw display delta 累加 visual elapsed time；simulation/reflex delta clamp 至 0.055 s；每 display frame 更新一次 reflex／bilateral pose；accumulator 可執行零至多個 fixed substeps；全部 substeps 後每 display frame 評估 body transform。輸入包括 80 ms raw frame、held pull、release、re-grab、左右側切換與變動 target／tension。
-- 對應來源是本 branch `silk.html` 的 `physics(dt)`、`tickReflex(dt)) 與 `animate(ms)` clock/render 順序。專案排除 `drape.pinch`，不把 pinch force 放入 fixture。
+- 對應來源是本 branch `silk.html` 的 `physics(dt)`、`tickReflex(dt)` 與 `animate(ms)` clock/render 順序。專案排除 `drape.pinch`，不把 pinch force 放入 fixture。
 
 ### Recursive impact review
 - 測試呼叫者與被呼叫 API 已逐層核對：`silk_test_scene_geometry_owner` → 新整合 fixture → 既有獨立 reflex oracle／geometry checker、production body-pose API、pull-swing API、body-transform evaluator。測試沒有直接呼叫 main 的 static helper，且明確不宣稱驗證 WinMain 排程。
-- `Makefile` 的 `TEST_SOURCES` 已包含 `tests/math_test.c)，`test` target 執行 `math_test.exe)；`scripts/build.sh debug` 會執行 test target。Release 按 `WORK_PROMPT` 規則不執行 standalone math/jobs/wool regression。
+- `Makefile` 的 `TEST_SOURCES` 已包含 `tests/math_test.c`，`test` target 執行 `math_test.exe`；`scripts/build.sh debug` 會執行 test target。Release 按 `WORK_PROMPT` 規則不執行 standalone math/jobs/wool regression。
 - 沒有修改任何 runtime source、`SilkBodyPose`／`SilkBodySwing` ABI、fixed-step schedule、stocking／skirt solver、contact ordering、camera／picker／Win32 input、renderer／GPU resource、HLSL／CSO、Makefile 或 build script。既有相機 wheel／zoom／pan／orbit 路徑與白色 diagnostic background 均未碰觸。
 - 未使用 `native-d3d11-foundation` 原始碼；本 branch HTML、Detail 與 production C functions 已足以建立此測試。
 
