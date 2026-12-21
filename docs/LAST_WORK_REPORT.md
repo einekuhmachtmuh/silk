@@ -56,8 +56,8 @@ IMPLEMENT_PLAN §8.1 要求每一步保存 solver state、contact、stretch、sk
 - [comparator validation hardening](https://github.com/einekuhmachtmuh/silk/commit/7a5e1611cf390bb682c46328561e2ada380daa68)
 - [static skirt／hem topology validation](https://github.com/einekuhmachtmuh/silk/commit/c3297656f30d4fb7fc5558b43b940a443c054713)（reference_repeatability.html 最終 blob：b41ea99d473a0985e381e3514daec8b35c59bc88）
 - [IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/commit/9eda549e5ff296af5c28ace7baee6c6d19b46afe)
-- [WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/commit/9a66bf33059d287a56c761413e255df9ef317fd5)
-- [WORK_LOG.md](https://github.com/einekuhmachtmuh/silk/commit/d0406491d6bd2777268d32d93b73f4064dcd8163)
+- [WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/commit/51a483edcfc71b6b1c5ee35d8fe0b4f430ed0547)
+- [WORK_LOG.md](https://github.com/einekuhmachtmuh/silk/commit/fa11d35a5ba24d567615c8bc85f3a8fa657da212)
 
 ## 6. 驗證結果與界線
 
