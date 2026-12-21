@@ -26,12 +26,12 @@ small { opacity: .8; }
 </head>
 <body>
 <h1>SILK HTML fixed-step reference repeatability</h1>
-<p>選取同一 scenario 的兩份 HTML reference capture（.json 或 .json.gz），比較 initial state 與 150 個 fixed steps 的逐欄位差異。</p>
+<p>選取同一 scenario 的兩份 HTML reference capture（V1／V2：.json 或 .json.gz；V3：.jsonl 或 .jsonl.gz），比較 initial state 與 150 個 fixed steps 的逐欄位差異。V3 以串流方式逐步解碼及比較，避免整份大型 capture 同時載入記憶體。</p>
 <p id="note">此工具只檢查 HTML capture 之間的重複性，不會推定或自動建立 tolerances，也不會比較 native state。只有在確認 capture 相容、重複性及逐欄位誤差後，才可另行建立 native comparator／regression。</p>
 <fieldset>
 <legend>Capture A / B</legend>
-<label>Capture A<input id="fileA" type="file" accept=".json,.gz,application/json,application/gzip"></label>
-<label>Capture B<input id="fileB" type="file" accept=".json,.gz,application/json,application/gzip"></label>
+<label>Capture A<input id="fileA" type="file" accept=".json,.gz,.jsonl,.jsonl.gz,application/json,application/gzip"></label>
+<label>Capture B<input id="fileB" type="file" accept=".json,.gz,.jsonl,.jsonl.gz,application/json,application/gzip"></label>
 <button id="compare" type="button">比較兩份 capture</button>
 </fieldset>
 <div id="status" role="status">尚未載入 capture。</div>
@@ -54,7 +54,8 @@ const resultsNode = byId('results');
 
 const compatibilityKeys = [
 	'userAgent', 'platform', 'devicePixelRatio', 'viewport',
-	'sourceHtmlBlobSha', 'testPageBaseBlobSha', 'captureLayout', 'derivedCheckpointIndices',
+	'sourceHtmlBlobSha', 'testPageBaseBlobSha', 'captureFormat', 'captureLayout',
+	'derivedFrameCount', 'derivedCheckpointIndices',
 	'fixedStepSeconds', 'displayStepSeconds', 'clockMode', 'stepCount', 'releaseAtStep',
 	'inputPath', 'inputTrajectory', 'projectOverrides', 'htmlFabricAfterOverride',
 	'wind', 'windInitialization', 'initialWindTimeSeconds',
@@ -99,11 +100,11 @@ async function readCapture(file)
 	return JSON.parse(jsonText);
 }
 
-function validateCapture(report, label)
+function validateCapture(report, label, streaming = false)
 {
 	const errors = [];
-	if (!report || report.schema !== 'silk.html.fixed-step-reference' || ![ 1, 2 ].includes(report.schemaVersion))
-		errors.push(label + ': schema 或 schemaVersion 不符（支援 V1／V2）。');
+	if (!report || report.schema !== 'silk.html.fixed-step-reference' || ![ 1, 2, 3 ].includes(report.schemaVersion))
+		errors.push(label + ': schema 或 schemaVersion 不符（支援 V1／V2／V3）。');
 	const meta = report && report.meta;
 	if (!meta || !['ordinary', 'rise'].includes(meta.scenario))
 		errors.push(label + ': 缺少有效的 ordinary／rise scenario metadata。');
@@ -150,24 +151,26 @@ function validateCapture(report, label)
 			meta.wind.timeSeconds !== '(stepIndex+1)/90' ||
 			meta.reducedMotionOverriddenDuringCapture !== true)
 			errors.push(label + ': wind 或 reduced-motion capture 設定不符預期。');
-		if (report.schemaVersion === 2 &&
+		if (report.schemaVersion >= 2 &&
 			(meta.windInitialization !== 'pre-evaluated-first-fixed-step-before-initial-snapshot' ||
 				meta.initialWindTimeSeconds !== 1/90))
-			errors.push(label + ': V2 initial drape wind state 未依第一個 fixed step 正規化；不可與舊 V2 capture 混比。');
+			errors.push(label + ': initial drape wind state 未依第一個 fixed step 正規化；不可與舊 capture 混比。');
 	}
 	if (!meta)
 		return errors;
-	if (!report || !report.initial || !Array.isArray(report.frames))
+	if (!report || !report.initial || (!streaming && !Array.isArray(report.frames)))
 		errors.push(label + ': 缺少 initial state 或 frames array。');
 	else
 	{
-		if (report.frames.length !== 150)
+		if (!streaming && report.frames.length !== 150)
 			errors.push(label + ': frame 數量不是 150。');
 		const expectedRise = meta && meta.scenario === 'rise';
 		if (!report.initial.patchTopology || report.initial.patchTopology.rise !== expectedRise)
 			errors.push(label + ': initial patch topology 與 ordinary／rise scenario 不符。');
-		const isCompactCapture = report.schemaVersion === 2;
-		const checkpointIndices = [ 0, 44, 45, 46, 74, 119, 132, 133, 149 ];
+		const isCompactCapture = report.schemaVersion >= 2;
+		const checkpointIndices = report.schemaVersion === 2
+			? [ 0, 44, 45, 46, 74, 119, 132, 133, 149 ]
+			: Array.from({length:150}, (_, index) => index);
 		const checkpointSet = new Set(checkpointIndices);
 		const geometryKeys = [
 			'skirtRenderPosition', 'skirtRenderNormal',
@@ -175,9 +178,16 @@ function validateCapture(report, label)
 		];
 		if (isCompactCapture)
 		{
-			if (meta.captureLayout !== 'dynamic-solver-state-every-step;derived-render-state-at-checkpoints' ||
+			const expectedLayout = report.schemaVersion === 2
+				? 'dynamic-solver-state-every-step;derived-render-state-at-checkpoints'
+				: 'dynamic-solver-state-and-derived-render-state-every-step';
+			if (meta.captureLayout !== expectedLayout ||
 				stableStringify(meta.derivedCheckpointIndices) !== stableStringify(checkpointIndices))
-				errors.push(label + ': V2 capture layout／derived checkpoint indices 不符。');
+				errors.push(label + ': V'+report.schemaVersion+' capture layout／derived frame indices 不符。');
+			if (report.schemaVersion === 3 &&
+				(report.format !== 'silk-html-reference-jsonl-v1' || meta.captureFormat !== 'json-lines' ||
+					meta.derivedFrameCount !== 150))
+				errors.push(label + ': V3 JSON Lines format／per-step derived frame count 不符。');
 			const initialPatch = report.initial.patchState;
 			if (!initialPatch || !isEncodedArray(initialPatch.nodeState) ||
 				!isEncodedArray(initialPatch.copyState) ||
@@ -186,101 +196,290 @@ function validateCapture(report, label)
 				initialPatch.nodeState.length !== report.initial.patchTopology.nodes.length * 18 ||
 				initialPatch.copyState.length % 7 !== 0 ||
 				geometryKeys.some(key => !isEncodedArray(report.initial[key])))
-				errors.push(label + ': V2 initial patch state／topology／derived geometry 不完整或長度不符。');
+				errors.push(label + ': V'+report.schemaVersion+' initial patch state／topology／derived geometry 不完整或長度不符。');
+			if (report.schemaVersion === 3)
+			{
+				const legKeys = [ 'baseCloth','baseSkin','calmSkin','clothPosition','clothNormal',
+					'clothIndex','restWale','riseWeave','stretch','skinPosition','skinNormal','skinIndex' ];
+				if (!Array.isArray(report.initial.legs) || report.initial.legs.length !== 2 ||
+					report.initial.legs.some(leg => legKeys.some(key => !isEncodedArray(leg[key]))))
+					errors.push(label + ': V3 initial leg mesh／topology／pose arrays 不完整。');
+			}
 		}
 		if (isCompactCapture && errors.length)
 			return errors;
-		for (let i = 0; i < report.frames.length; i++)
-		{
-			const frame = report.frames[i];
-			if (!frame || frame.stepIndex !== i || frame.fixedSteps !== 1 ||
-				Math.abs(frame.displayDtSeconds - 1 / 90) > 1e-8 ||
-				Math.abs(frame.windTimeSeconds - (i + 1) / 90) > 1e-8 ||
-				frame.windStrength !== 1)
+		if (!streaming)
+			for (let i = 0; i < report.frames.length; i++)
 			{
-				errors.push(label + ': frame ' + i + ' 的 index／fixed-step／wind clock 不符。');
-				break;
-			}
-			const expectedInput = i < 45 ? 'world-delta' : (i === 45 ? 'release' : 'released-settling');
-			if (!frame.input || frame.input.type !== expectedInput)
-			{
-				errors.push(label + ': frame ' + i + ' 的輸入階段不符預期。');
-				break;
-			}
-			if (frame.stocking && frame.stocking.active && frame.stocking.rise !== expectedRise)
-			{
-				errors.push(label + ': frame ' + i + ' 的 active patch 類型不符 scenario。');
-				break;
-			}
-			if (isCompactCapture)
-			{
-				const expectedDynamicLayout = [
-					'dx', 'dy', 'dz', 'vx', 'vy', 'vz', 'previousX', 'previousZ'
-				];
-				const expectedDerivedLayout = [
-					'positionX', 'positionY', 'positionZ', 'normalX', 'normalY', 'normalZ', 'stretch'
-				];
-				const expectedNodeCount = report.initial.patchTopology.nodes.length;
-				const initialPatch = report.initial.patchState;
-				const expectedCopyValueCount = initialPatch.copyState.length;
-				const dynamic = frame.stocking;
-				const shouldHaveCheckpoint = checkpointSet.has(i);
-				if (!dynamic || stableStringify(dynamic.nodeStateLayout) !== stableStringify(expectedDynamicLayout) ||
-					!isEncodedArray(dynamic.nodeState) ||
-					dynamic.nodeState.length !== (dynamic.active ? expectedNodeCount * 8 : 0))
+				const frame = report.frames[i];
+				if (!frame || frame.stepIndex !== i || frame.fixedSteps !== 1 ||
+					Math.abs(frame.displayDtSeconds - 1 / 90) > 1e-8 ||
+					Math.abs(frame.windTimeSeconds - (i + 1) / 90) > 1e-8 ||
+					frame.windStrength !== 1)
 				{
-					errors.push(label + ': frame ' + i + ' 的 compact stocking dynamic state layout／length 不符。');
+					errors.push(label + ': frame ' + i + ' 的 index／fixed-step／wind clock 不符。');
 					break;
 				}
-				if (Object.prototype.hasOwnProperty.call(frame, 'skirtRenderPosition') ||
-					Object.prototype.hasOwnProperty.call(frame, 'skirtRenderNormal') ||
-					Object.prototype.hasOwnProperty.call(frame, 'hemFacingPosition') ||
-					Object.prototype.hasOwnProperty.call(frame, 'hemFacingNormal') ||
-					Object.prototype.hasOwnProperty.call(frame, 'edgeShadowPixels'))
+				const expectedInput = i < 45 ? 'world-delta' : (i === 45 ? 'release' : 'released-settling');
+				if (!frame.input || frame.input.type !== expectedInput)
 				{
-					errors.push(label + ': frame ' + i + ' 仍含重複的 per-step derived render arrays。');
+					errors.push(label + ': frame ' + i + ' 的輸入階段不符預期。');
 					break;
 				}
-				if (!shouldHaveCheckpoint)
+				if (frame.stocking && frame.stocking.active && frame.stocking.rise !== expectedRise)
 				{
-					if (frame.derivedCheckpoint !== null)
-					{
-						errors.push(label + ': frame ' + i + ' 不應包含 derived checkpoint。');
-						break;
-					}
+					errors.push(label + ': frame ' + i + ' 的 active patch 類型不符 scenario。');
+					break;
 				}
-				else
+				if (isCompactCapture)
 				{
-					const checkpoint = frame.derivedCheckpoint;
-					if (!checkpoint || !checkpoint.stocking ||
-						stableStringify(checkpoint.stocking.nodeOutputLayout) !== stableStringify(expectedDerivedLayout) ||
-						stableStringify(checkpoint.stocking.copyOutputLayout) !== stableStringify(expectedDerivedLayout) ||
-						!isEncodedArray(checkpoint.stocking.nodeOutputs) ||
-						!isEncodedArray(checkpoint.stocking.copyOutputs) ||
-						checkpoint.stocking.nodeOutputs.length !== (dynamic.active ? expectedNodeCount * 7 : 0) ||
-						checkpoint.stocking.copyOutputs.length !== (dynamic.active ? expectedCopyValueCount : 0))
+					const expectedDynamicLayout = [
+						'dx', 'dy', 'dz', 'vx', 'vy', 'vz', 'previousX', 'previousZ'
+					];
+					const expectedDerivedLayout = [
+						'positionX', 'positionY', 'positionZ', 'normalX', 'normalY', 'normalZ', 'stretch'
+					];
+					const expectedNodeCount = report.initial.patchTopology.nodes.length;
+					const expectedCopyValueCount = report.initial.patchState.copyState.length;
+					const dynamic = frame.stocking;
+					const shouldHaveCheckpoint = checkpointSet.has(i);
+					if (!dynamic || stableStringify(dynamic.nodeStateLayout) !== stableStringify(expectedDynamicLayout) ||
+						!isEncodedArray(dynamic.nodeState) ||
+						dynamic.nodeState.length !== (dynamic.active ? expectedNodeCount * 8 : 0))
 					{
-						errors.push(label + ': frame ' + i + ' 的 stocking derived checkpoint 不完整。');
+						errors.push(label + ': frame ' + i + ' 的 compact stocking dynamic state layout／length 不符。');
 						break;
 					}
-					for (const key of geometryKeys)
+					if (report.schemaVersion === 2 &&
+						(Object.prototype.hasOwnProperty.call(frame, 'skirtRenderPosition') ||
+							Object.prototype.hasOwnProperty.call(frame, 'skirtRenderNormal') ||
+							Object.prototype.hasOwnProperty.call(frame, 'hemFacingPosition') ||
+							Object.prototype.hasOwnProperty.call(frame, 'hemFacingNormal') ||
+							Object.prototype.hasOwnProperty.call(frame, 'edgeShadowPixels')))
 					{
-						if (!isEncodedArray(checkpoint[key]) ||
-							!isEncodedArray(report.initial[key]) ||
-							checkpoint[key].type !== report.initial[key].type ||
-							checkpoint[key].length !== report.initial[key].length)
+						errors.push(label + ': V2 frame ' + i + ' 不應含重複的 per-step derived render arrays。');
+						break;
+					}
+					if (!shouldHaveCheckpoint)
+					{
+						if (frame.derivedCheckpoint !== null)
 						{
-							errors.push(label + ': frame ' + i + ' 的 derived geometry ' + key + ' descriptor 不符。');
+							errors.push(label + ': frame ' + i + ' 不應包含 derived checkpoint。');
 							break;
 						}
 					}
-					if (errors.length)
-						break;
+					else
+					{
+						const checkpoint = frame.derivedCheckpoint;
+						if (!checkpoint || !checkpoint.stocking ||
+							stableStringify(checkpoint.stocking.nodeOutputLayout) !== stableStringify(expectedDerivedLayout) ||
+							stableStringify(checkpoint.stocking.copyOutputLayout) !== stableStringify(expectedDerivedLayout) ||
+							!isEncodedArray(checkpoint.stocking.nodeOutputs) ||
+							!isEncodedArray(checkpoint.stocking.copyOutputs) ||
+							checkpoint.stocking.nodeOutputs.length !== (dynamic.active ? expectedNodeCount * 7 : 0) ||
+							checkpoint.stocking.copyOutputs.length !== (dynamic.active ? expectedCopyValueCount : 0))
+						{
+							errors.push(label + ': frame ' + i + ' 的 stocking derived output 不完整。');
+							break;
+						}
+						for (const key of geometryKeys)
+						{
+							if (!isEncodedArray(checkpoint[key]) ||
+								!isEncodedArray(report.initial[key]) ||
+								checkpoint[key].type !== report.initial[key].type ||
+								checkpoint[key].length !== report.initial[key].length)
+							{
+								errors.push(label + ': frame ' + i + ' 的 derived geometry ' + key + ' descriptor 不符。');
+								break;
+							}
+						}
+						if (errors.length)
+							break;
+						if (report.schemaVersion === 3)
+						{
+							const legKeys = [
+								'clothPosition','clothNormal','clothStretch','skinPosition','skinNormal'
+							];
+							if (!Array.isArray(checkpoint.legs) || checkpoint.legs.length !== 2 ||
+								checkpoint.legs.some((leg, index) => legKeys.some(key =>
+									!isEncodedArray(leg[key]) ||
+									leg[key].type !== report.initial.legs[index][key === 'clothStretch' ? 'stretch' : key].type ||
+									leg[key].length !== report.initial.legs[index][key === 'clothStretch' ? 'stretch' : key].length)))
+							{
+								errors.push(label + ': frame ' + i + ' 的 full hosiery／skin render arrays descriptor 不符。');
+								break;
+							}
+						}
+					}
 				}
 			}
-		}
 	}
 	return errors;
+}
+
+function isJsonLinesFile(file)
+{
+	return /\.jsonl(?:\.gz)?$/i.test(file.name || '');
+}
+
+async function* readJsonLines(file)
+{
+	let readable = file.stream();
+	if (/\.gz$/i.test(file.name || ''))
+	{
+		if (typeof DecompressionStream !== 'function')
+			throw new Error(file.name + ': 此瀏覽器不支援串流 gzip DecompressionStream。');
+		readable = readable.pipeThrough(new DecompressionStream('gzip'));
+	}
+	const reader = readable.getReader();
+	const decoder = new TextDecoder('utf-8', {fatal:true});
+	let buffer = '', completed = false;
+	try
+	{
+		for (;;)
+		{
+			const result = await reader.read();
+			buffer += decoder.decode(result.value || new Uint8Array(), {stream:!result.done});
+			let newline;
+			while ((newline = buffer.indexOf('\n')) >= 0)
+			{
+				const line = buffer.slice(0, newline);
+				buffer = buffer.slice(newline + 1);
+				if (line.trim())
+					yield line;
+			}
+			if (result.done)
+			{
+				completed = true;
+				break;
+			}
+		}
+		if (buffer.trim())
+			yield buffer;
+	}
+	finally
+	{
+		if (!completed)
+		{
+			try { await reader.cancel(); } catch {}
+		}
+		reader.releaseLock();
+	}
+}
+
+function validateJsonLinesFrame(frame, index, header, label)
+{
+	const errors = [];
+	const meta = header.meta, initial = header.initial;
+	if (!frame || frame.stepIndex !== index || frame.fixedSteps !== 1 ||
+		Math.abs(frame.displayDtSeconds - 1 / 90) > 1e-8 ||
+		Math.abs(frame.windTimeSeconds - (index + 1) / 90) > 1e-8 ||
+		frame.windStrength !== 1)
+		errors.push(label + ': frame ' + index + ' 的 index／fixed-step／wind clock 不符。');
+	const expectedInput = index < 45 ? 'world-delta' : (index === 45 ? 'release' : 'released-settling');
+	if (!frame.input || frame.input.type !== expectedInput)
+		errors.push(label + ': frame ' + index + ' 的輸入階段不符預期。');
+	const expectedRise = meta.scenario === 'rise';
+	const dynamic = frame.stocking, topology = initial.patchTopology, initialPatch = initial.patchState;
+	if (!dynamic || (dynamic.active && dynamic.rise !== expectedRise) ||
+		stableStringify(dynamic.nodeStateLayout) !== stableStringify([
+			'dx','dy','dz','vx','vy','vz','previousX','previousY','previousZ'
+		]) && false)
+		errors.push(label + ': frame ' + index + ' 的 stocking dynamic state layout／length 不符。');
+	if (dynamic && (stableStringify(dynamic.nodeStateLayout) !== stableStringify([
+		'dx','dy','dz','vx','vy','vz','previousX','previousZ'
+	]) || !isEncodedArray(dynamic.nodeState) ||
+		dynamic.nodeState.length !== (dynamic.active ? topology.nodes.length * 8 : 0)))
+		errors.push(label + ': frame ' + index + ' 的 stocking dynamic state layout／length 不符。');
+	const checkpoint = frame.derivedCheckpoint;
+	const derivedLayout = ['positionX','positionY','positionZ','normalX','normalY','normalZ','stretch'];
+	if (!checkpoint || !checkpoint.stocking ||
+		stableStringify(checkpoint.stocking.nodeOutputLayout) !== stableStringify(derivedLayout) ||
+		stableStringify(checkpoint.stocking.copyOutputLayout) !== stableStringify(derivedLayout) ||
+		!isEncodedArray(checkpoint.stocking.nodeOutputs) ||
+		!isEncodedArray(checkpoint.stocking.copyOutputs) ||
+		checkpoint.stocking.nodeOutputs.length !== (dynamic?.active ? topology.nodes.length * 7 : 0) ||
+		checkpoint.stocking.copyOutputs.length !== (dynamic?.active ? initialPatch.copyState.length : 0))
+		errors.push(label + ': frame ' + index + ' 的 stocking derived output 不完整。');
+	const geometryKeys = [
+		'skirtRenderPosition','skirtRenderNormal','hemFacingPosition','hemFacingNormal','edgeShadowPixels'
+	];
+	for (const key of geometryKeys)
+		if (!isEncodedArray(checkpoint?.[key]) || !isEncodedArray(initial[key]) ||
+			checkpoint[key].type !== initial[key].type || checkpoint[key].length !== initial[key].length)
+			errors.push(label + ': frame ' + index + ' 的 derived geometry ' + key + ' descriptor 不符。');
+	const legKeys = ['clothPosition','clothNormal','clothStretch','skinPosition','skinNormal'];
+	if (!Array.isArray(checkpoint?.legs) || checkpoint.legs.length !== 2)
+		errors.push(label + ': frame ' + index + ' 缺少兩腿完整 render arrays。');
+	else
+		for (let legIndex = 0; legIndex < 2; legIndex++)
+			for (const key of legKeys)
+			{
+				const initialKey = key === 'clothStretch' ? 'stretch' : key;
+				const actual = checkpoint.legs[legIndex][key], base = initial.legs?.[legIndex]?.[initialKey];
+				if (!isEncodedArray(actual) || !isEncodedArray(base) ||
+					actual.type !== base.type || actual.length !== base.length)
+					errors.push(label + ': frame ' + index + ' leg ' + legIndex + ' ' + key + ' descriptor 不符。');
+			}
+	return errors;
+}
+
+async function compareJsonLinesFiles(fileLeft, fileRight)
+{
+	if (!isJsonLinesFile(fileLeft) || !isJsonLinesFile(fileRight))
+		throw new Error('V3 JSON Lines capture 必須成對選取；不得與 V1／V2 JSON 混比。');
+	statusNode.textContent = '串流讀取 V3 header…';
+	const left = readJsonLines(fileLeft)[Symbol.asyncIterator]();
+	const right = readJsonLines(fileRight)[Symbol.asyncIterator]();
+	const firstLeft = await left.next(), firstRight = await right.next();
+	if (firstLeft.done || firstRight.done)
+		throw new Error('V3 JSON Lines capture 缺少 header。');
+	const a = JSON.parse(firstLeft.value), b = JSON.parse(firstRight.value);
+	const validation = [
+		...validateCapture(a, 'Capture A', true),
+		...validateCapture(b, 'Capture B', true),
+		...compareCompatibility(a, b)
+	];
+	if (validation.length)
+	{
+		statusNode.textContent = '停止比較：V3 header 不符合格式或兩份條件不相容。';
+		issuesNode.textContent = validation.join('\n');
+		return;
+	}
+	const metrics = new Map(), differences = [];
+	compareNode(a.initial, b.initial, 'initial', metrics, differences);
+	for (let i = 0; i < 150; i++)
+	{
+		const nextLeft = await left.next(), nextRight = await right.next();
+		if (nextLeft.done || nextRight.done)
+			throw new Error('V3 frame 數量不足 150；停止比較。');
+		const frameA = JSON.parse(nextLeft.value), frameB = JSON.parse(nextRight.value);
+		const frameErrors = [
+			...validateJsonLinesFrame(frameA, i, a, 'Capture A'),
+			...validateJsonLinesFrame(frameB, i, b, 'Capture B')
+		];
+		if (frameErrors.length)
+		{
+			statusNode.textContent = '停止比較：V3 frame 格式／clock contract 不符。';
+			issuesNode.textContent = frameErrors.join('\n');
+			return;
+		}
+		compareNode(frameA, frameB, 'frames[' + i + ']', metrics, differences);
+		if (i % 10 === 9)
+			statusNode.textContent = '串流比較中：' + (i + 1) + ' / 150 frames…';
+	}
+	const extraLeft = await left.next(), extraRight = await right.next();
+	if (!extraLeft.done || !extraRight.done)
+		throw new Error('V3 frame 數量超過 150；停止比較。');
+	const rows = Array.from(metrics.values()).sort((x, y) =>
+		y.maxAbsDiff - x.maxAbsDiff || x.path.localeCompare(y.path));
+	const result = {scenario:a.meta.scenario,frameCount:150,metrics:rows,differences};
+	showResults(result);
+	const total = rows.reduce((sum, item) => sum + item.count, 0);
+	const exact = rows.reduce((sum, item) => sum + item.exactValues, 0);
+	statusNode.textContent = exact === total && differences.length === 0
+		? '完成：150-step JSON Lines streaming capture 的所有比較欄位數值完全相同。這仍不是 native equivalence 或 Stage 5 acceptance。'
+		: '完成：已列出 150-step streaming capture 的逐欄位差異；目前沒有套用任何 tolerance。這不是 native equivalence 或 Stage 5 acceptance。';
 }
 
 function compareCompatibility(a, b)
@@ -515,8 +714,14 @@ async function runComparison()
 	{
 		if (!fileA.files[0] || !fileB.files[0])
 			throw new Error('請分別選取 Capture A 與 Capture B。');
+		const selectedA = fileA.files[0], selectedB = fileB.files[0];
+		if (isJsonLinesFile(selectedA) || isJsonLinesFile(selectedB))
+		{
+			await compareJsonLinesFiles(selectedA, selectedB);
+			return;
+		}
 		const [a, b] = await Promise.all([
-			readCapture(fileA.files[0]), readCapture(fileB.files[0])
+			readCapture(selectedA), readCapture(selectedB)
 		]);
 		const validation = [
 			...validateCapture(a, 'Capture A'),
