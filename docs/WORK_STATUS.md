@@ -5,7 +5,7 @@
 本輪工作：為 HTML profiler 增加 skirt/reflex CPU substages，並修正同頁面連續 capture 的 GPU query 樣本累積
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪程式碼：修改 tests/html_test/silk_M.html 的 profiler CPU substage attribution 與 per-capture GPU query reset；authoritative silk.html、reference capture、native C／HLSL／CSO／ABI、build scripts 及人工 logs 均未修改。IMPLEMENT_DETAIL §10.3 已同步；WORK_LOG／WORK_STATUS／LAST_WORK_REPORT 正在更新。
+本輪程式碼：修改 tests/html_test/silk_M.html 的 profiler CPU substage attribution 與 per-capture GPU query reset；authoritative silk.html、reference capture、native C／HLSL／CSO／ABI、build scripts 及人工 logs 均未修改。IMPLEMENT_DETAIL §10.3、WORK_STATUS、WORK_LOG、LAST_WORK_REPORT 均已同步更新。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
 
