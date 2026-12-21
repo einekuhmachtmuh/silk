@@ -44671,7 +44671,15 @@ requestAnimationFrame(animate);</script>
         free.push(query);
       }
     }
-    function start() { started = true; createPool(); }
+    function start() {
+      // Each JSON report represents one capture, even when the page stays open.
+      for (const name of Object.keys(samples))
+        samples[name].length = 0;
+      dropped = disjoint = errors = skipped = 0;
+      active = null;
+      started = true;
+      createPool();
+    }
     function begin(name) {
       if (!recording || !started || active || !free.length ||
           !Object.prototype.hasOwnProperty.call(samples,name)) {
