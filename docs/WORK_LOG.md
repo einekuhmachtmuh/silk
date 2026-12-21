@@ -1873,3 +1873,23 @@ Debug CPU timing scopes（2026-12-19 source candidate）：main loop 將輸出 `
 - 新 regression source 已加入 Debug `math_test` registration，但本環境只有 Linux GCC，沒有 MinGW UCRT／Windows SDK／D3D11 runtime；未執行目標 Debug／Release build 或 Windows message／capture replay。
 - 最新人工 `tests/compile.log`／`tests/debug.log` 是這次 source/test commit 之前的基線，不涵蓋新 test 或 `WM_SIZE` integration。舊的 3,265,455 assertions／19 shader entries／package／PE audit 與 266-frame runtime log仍按原內容記錄，不修改人工 logs。
 - 本切片只完成 source integration 與 pure state regression source；Stage 3B 真實 Win32 message/capture/focus/resize replay 仍待目標 Windows 驗收。
+
+
+## 45. 2026-12-21 HTML no-pinch pull-swing numerical checkpoints
+
+### Source and regression change
+- `tests/math_test.c` commit `30da2430dd4cd13add43d3522ff3080d01df6ae4` adds and registers `silk_test_body_swing_html_reference`. The fixture advances the production `silk_body_swing_step` for 30 deterministic 1/90 s substeps and checks static offset／velocity／tension checkpoints at steps 5、10、16、21、30 with absolute tolerance 1e-12.
+- Inputs deliberately cover held pull, release, re-grab, and stale nonzero target values while released. The latter must not become forcing when the no-pinch path has no active grab.
+- The reference equations were checked against the current branch's actual `silk.html` `physics(dt)` implementation: velocity-first spring／damping update, followed by position advance; released tension decays by exp(-9 dt). The runtime implementation in `src/body_pose.c` was inspected and not changed.
+- `docs/IMPLEMENT_DETAIL.md` §4.9 now records the fixture and its limited scope; `docs/SILK_REF.md` §14.16 links directly to the test source.
+
+### Recursive impact review
+- This is test-only source. `Makefile` already includes `tests/math_test.c` in `TEST_SOURCES`; `make test` already runs `math_test.exe`; `scripts/build.sh debug` invokes the test target. No build-script or Makefile change is needed. Release intentionally does not build or run the separate math/jobs/wool regression executables.
+- `silk_body_swing_step` inputs／outputs, `SilkBodySwing` layout, main-loop scheduling, fixed-step order, body transform, camera/picker coordinate mapping, stocking／skirt solver, renderer resources, shaders／CSO, Win32 message handling, packaging, imports, and runtime behavior were not modified.
+- No code was copied from `native-d3d11-foundation`. The current branch's source and its HTML behavior were sufficient for this filtered test-only addition.
+- The fixture covers only the no-pinch pull-swing recurrence. It is not a full stocking／skirt HTML golden trajectory and does not close Stage 5.
+
+### Verification boundary
+- A standalone C arithmetic check on this Linux host reproduced all five hard-coded checkpoints with zero summed absolute difference. This checks the stored constants and recurrence arithmetic, not the repository's Windows build or execution of `silk_test_body_swing_html_reference`.
+- This environment has Linux GCC/Clang tools only; it has no `x86_64-w64-mingw32-gcc`, MSYS2 UCRT64 environment, Windows SDK headers, or D3D11 runtime. Therefore `scripts/build.sh debug`／`scripts/build.sh release` and the updated `math_test.exe` were not run. The existing manual logs predate this new test and were not edited.
+- Latest manual baseline remains `tests/compile.log`: 3,265,482 assertions, 113-step serial／parallel match, jobs／wool tests, 19 SM5.0 entrypoints, package and PE audit. Latest `tests/debug.log` records 287 frames、13 CPU metrics、2 GPU metrics、4 dropped queries、0 errors; scene draw average 28.4037 ms (n=283), yarn-shadow average 0.7648 ms (n=78). These are prior evidence, not validation of this newly added test.
