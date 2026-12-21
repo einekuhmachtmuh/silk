@@ -2,12 +2,35 @@
 
 更新日期：2026-12-21
 工作分支：native-d3d11-dev
-本輪工作：修正 HTML fixed-step reference capture 的 floating-point clock quantization，並分析指定的兩份 30 秒 profiler JSON
+本輪工作：分析 2026-12-21 ordinary／rise profiler captures，新增 interaction-conditioned capture-end CPU stage summary，並更新測試／狀態文件
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪程式碼：更新 tests/html_test/silk_M.html 的 deterministic fixed-dt／step-wind clock adapter（blob e3c34e4167438371ab6cd37f704bcca15d0df9be），更新 tests/html_test/reference_repeatability.html 的 clockMode 相容性驗證（blob b3f690fc18bc13a9372e027e89df8a020c927b47）；更新 IMPLEMENT_DETAIL §10.3、WORK_LOG §63 及本報告。未修改 authoritative silk.html、native C／HLSL／CSO／ABI、build scripts 或人工 logs。
+本輪程式碼：更新 tests/html_test/silk_M.html profiler（blob 26bbfff098b8cbd2e8dd393f5ee7757150e94af9），加入八種既有 interaction snapshot 的 true／false CPU stage summaries；profilerVersion=2026-12-21-substage-interaction-v1。更新 IMPLEMENT_DETAIL §10.3、WORK_LOG §64、本文件及 LAST_WORK_REPORT。沒有修改 authoritative silk.html、fixed-step reference harness、reference_repeatability.html、native C／HLSL／CSO／ABI、build scripts 或人工 logs。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
+
+
+## 最新追加狀態（2026-12-21：interaction-conditioned profiler 與 ordinary／rise capture 分析）
+
+### 最新 30 秒 profiler JSON
+
+- [ordinary：silk_M_perf_1797858383783.json](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797858383783.json)：268 rendered frames、8.89 Hz、callback CPU mean 87.488 ms、1,319 fixed steps；skirtStep 24.876 ms、skirtFlush 28.186 ms、skirtFlushHemFacing 13.596 ms、scene GPU 29.983 ms、yarn-shadow GPU 3.788 ms。
+- [rise：silk_M_perf_1797858484049.json](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797858484049.json)：223 rendered frames、7.39 Hz、callback CPU mean 101.330 ms、1,099 fixed steps；skirtStep 28.510 ms、skirtFlush 34.835 ms、skirtFlushHemFacing 16.936 ms、scene GPU 30.835 ms、yarn-shadow GPU 4.031 ms。
+- 兩份 capture 的互動分布不同（ordinary／rise：stocking held 54／21 frames、settling 114／55、skirt pinched 25／45、camera orbit 15／8）。skirtConstraints 巢狀於 skirtStep；flush 的 mapping／separation／normals-bounds／hem-facing／edge-shadow 巢狀於 skirtFlush；reflexNormalRebuild 巢狀於 reflexPose。不可相加 parent／child。約 30 ms 的 sceneRender 是 GPU pass elapsed，rendererSubmit 是 CPU submission。pointerdown Raycaster 為事件驅動，不是 per-frame。
+- 即使只看 skirtPinched=false（ordinary n=243、rise n=178），step mean 為 24.663／28.547 ms，flush mean 28.166／35.401 ms，hem-facing mean 13.611／17.237 ms；因仍不是相同 scripted trajectory，這只是後續 profiling 線索，不能當作 rise patch 的因果歸因或 optimization acceptance。
+- 兩份均為 profilerVersion 2026-12-21-substage-v1 的 unscripted performance capture，不是 150-step HTML golden/reference JSON，也不能完成 Stage 5。
+
+### 本輪 test-page 修改
+
+- tests/html_test/silk_M.html 新增 summary.stageByInteraction，由既有 callback-entry frame.interaction 分組八個 boolean flags 的 true／false rendered frames；每組輸出 frame count、callback CPU、fixed-step 數及完整 stage distributions，記錄 unclassified frame count。這些是 capture 完成後的衍生摘要，不增加 RAF 內 timer 或更動 solver／render 路徑。
+- 新版 profilerVersion 為 2026-12-21-substage-interaction-v1；既有兩份 JSON 保留原樣，不會偽裝為新版結果。更新後 test-page blob：26bbfff098b8cbd2e8dd393f5ee7757150e94af9。
+- docs/IMPLEMENT_DETAIL.md §10.3、docs/WORK_LOG.md §64 與本文件已同步。V8 syntax parse 和 synthetic interaction-group assertions PASS；這不是目標 Chrome／WebGL runtime 驗證。
+
+### 目前 gate 與限制
+
+- Stage 0–4 已有大量實作及既有測試證據；tests/compile.log 記錄 Debug／Release build、math/profile/geometry/skirt regression 3,272,315 assertions、113-step native serial／parallel trajectory、jobs／wool／Win32 input 17/17 與 shader／PE audit PASS。tests/debug.log 另有既有 D3D11 runtime smoke。這些 logs 沒有因本輪文件／test-page 更新而重新產生，不應視為本輪 source 的重新驗收。
+- Stage 5 correctness freeze 仍未完成。需在目標 Chrome 固定 browser／GPU／viewport／DPR／camera／lighting，ordinary／rise 各至少重複兩份 150-step capture；用 reference_repeatability.html 驗證同 scenario 的初始 pick、clock／trajectory、完整 state repeatability；再決定 per-field tolerances、完成 native decoder／comparator 並接入 regression。新收到的 30 秒 perf JSON 不含這個 correctness contract。
+- Stage 5 前不修改 authoritative stocking／skirt solver 或 HLSL。Stage 6 performance attribution 亦須以已凍結的正確性基線作依據。沒有在本輪執行 Windows/UCRT64 build、native regression、目標 Chrome capture 或 D3D11 runtime。
 
 ## 最新追加狀態（2026-12-21：fixed-step reference clock 修正與最新 profiler 數據）
 
