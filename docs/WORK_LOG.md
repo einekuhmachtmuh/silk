@@ -2207,3 +2207,12 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 - On the target Chrome／GPU environment, execute both ordinary and rise capture, repeat each at least twice, and provide the resulting JSON／JSON.GZ files. Confirm each has 150 frames, one 1/90 s substep per frame, correct source/test-page hashes, expected release point and reproducible state.
 - Then implement a native decoder／per-field comparator and derive tolerances from repeated HTML references before marking Stage 5 frozen. Do not change the authoritative CPU solver before that correctness gate.
 - Revisit renderer／shader optimization only after obtaining attributable GPU results and identifiable mesh／draw evidence; current perf capture cannot assign root cause.
+
+
+### Follow-up field-completeness review
+
+- Follow-up test-page commit aac1a6a9a328411ca16211e35b2895d11dadf508; final tests/html_test/silk_M.html blob c5841798da668b2269615aa1742bec2ab5395bf3. Added drape exposure snapshots and leg calmRest; per-frame grab state now includes anchor index／rest, contact-node owner／index, held／rise state and tension; capture metadata includes the actual planeNormal used by targetFromVector. The capture clock and accumulator are reset before the normal RAF chain resumes after the last synthetic step.
+- Re-read beginGrab(), setLegPose(), clearLegSurface() and clearPatchFaces() to verify these additions against real source dependencies: anchorRest and contactNode are consumed by release／settling; planeNormal participates in targetFromVector; calmRest is used by leg-pose reconstruction; collider radius arrays are static while row centers change with pose; drape exposure is updated by the wind cycle. These are copied snapshots only and do not mutate solver-owned arrays.
+- GitHub read-back and V8 parsing were repeated after the follow-up: all seven actual script blocks pass. Structural checks confirm a single after-frame hook and presence of exposure／calmRest／anchorRest／contactNode／planeNormal／tension fields.
+- Follow-up detail-document commit 612b4d1394cfa1b78e948a64fbaef0ff76dc1ce4; IMPLEMENT_DETAIL.md blob 8baafb44eb1b53104dc13efdc2ae33760a93b86e. WORK_STATUS follow-up commit 91e3550382cebccfb9a2d8c71176c7a317899194; WORK_STATUS.md blob 948ac84b87366763711382cc950f4b7d82b48a20.
+- No browser runtime capture was performed, so no ordinary／rise data file or accepted golden baseline exists. No native build／test／D3D11 runtime was run.
