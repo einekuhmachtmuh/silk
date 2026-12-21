@@ -22,7 +22,7 @@ shutdown 修正：src/main.c 8048fd1e9242c85865da10e076195ac627cf8558
 - tests/compile.log 與 tests/debug.log 都早於本輪 source fix，故不涵蓋移除 D3D11_CREATE_DEVICE_DEBUG 後的新 Debug binary。舊 log 只能證明它們實際列出的舊 source／命令範圍；不可據此宣稱本輪修正已通過。
 - 本輪沒有把任何仍對應 active project contract 的 regression 從 Debug suite 停用。scripts/build.sh debug 仍自動執行完整 make test；Release 仍只建置 app／CSO／package／PE audit，不執行獨立 math/jobs/wool/Win32 regression executables。tests/math_test.c 所列 camera、pointer、picking、body pose、geometry、collision、skirt、serial/parallel 等測試均保護目前仍存在的行為，單次 PASS 不是日後不再執行的充分理由。
 - Stage 5 correctness baseline freeze 仍未完成：完整且獨立的 HTML fixed-step reference dataset／per-step tolerances 尚不存在。局部 pull-swing recurrence／display-clock fixture 與 native serial/parallel equality 不可替代完整 HTML oracle。
-- 尚未完成的 acceptance：目標機重跑本輪修正後的 Debug／Release build、Debug app startup/runtime smoke、真實 Alt+Tab/deactivation 與 mouse hardware smoke、逐材質 pixel/reference、透明排序及 intact yarn shadow 視覺比較、120D 實物校準、clean-machine deployment、Release end-to-end performance baseline。
+- 尚未完成的 acceptance：目標機重跑本輪修正後的 Debug／Release build、Debug app startup/runtime smoke、真實 Alt+Tab/deactivation 與 mouse hardware smoke、body／briefs／saddle dynamic picker synchronization 與 BVH/refit、GPU edge-shadow texture consumer、逐材質 pixel/reference、透明排序及 intact yarn shadow 視覺比較、120D 實物校準、clean-machine deployment、Release end-to-end performance baseline。
 
 ## 測試與建置政策
 
