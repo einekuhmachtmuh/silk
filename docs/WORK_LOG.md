@@ -2087,3 +2087,12 @@ Debug CPU timing scopes（2026-12-19 source candidate）：main loop 將輸出 `
 - **未在 Chrome／WebGL GPU 實機執行新版 profiler**；尚無 extension-support、GPU timing、input latency、Raycaster latency 或新版 report 的實測結果。也未執行原生 Windows／UCRT64 build、regression 或 D3D11 runtime；人工 `tests/compile.log`／`tests/debug.log` 未修改。
 - 下一步先以相同 1920×911／DPR／camera／light 條件重跑 15 秒測試，確保實際操作包含 hosiery drag 與裙子相關碰撞刺激；檢查 GPU timer extension 是否支援、GPU query pending/disjoint、pointer event-to-render latency 與 Raycaster duration，再決定可重現瓶頸。
 - 另外的 correctness gate 仍是 deterministic HTML fixed-step reference capture：保存固定 initial state、display/fixed clock、input／wind trajectory，以及每步 stocking、collision/stitch-copy、contact field、skirt state 與 tolerances。Performance profiler report 不能代替這份 golden dataset。
+
+
+## 52. 2026-12-21 HTML picker hit-region attribution
+
+- Follow-up source commit：`227e7ab942daabf1bfdd52eb6ecaaf925f741c14`，仍只修改 `tests/html_test/silk_M.html`。
+- 在測試頁原始 `hitCloth()` nearest-hit 分支標記 miss、skirt、hem-facing、waistband、upper-body、yoke、pelvic-saddle、briefs、hosiery、hosiery mask／height rejection；hosiery 另記 side。Profiler 將標籤附加至同一同步 `Raycaster.intersectObjects()` sample。zoom-anchor 等其他 Raycaster call 不帶此 tag。
+- 此標記能使使用者拖裙／絲襪時，將 pointerdown raycast 的候選／hit／CPU duration 與 nearest surface 分類對照；它不是 drag 成功、solver 被啟動或 native 功能範圍的證明。Native skirt grabbing 仍是明確排除項目。
+- 遞迴檢查：標記只讀 nearest hit 與既有 `leg.side`，不改變 blocker、hem attachment、mask cutoff、return value、barycentric mapping、patch builder、drag target、event owner 或 solver state；無 profiler 時 optional call 為 no-op。
+- 新版 7 個 inline scripts 再次通過 V8 syntax parsing。仍未在 Chrome／GPU 實機執行，沒有新 report JSON；不得宣稱 hit-region probe 已實測。
