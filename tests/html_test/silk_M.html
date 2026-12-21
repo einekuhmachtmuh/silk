@@ -43914,9 +43914,9 @@ function animate(ms)
 	body.updateMatrixWorld(true);
 	if (profileFrame)
 		profile.addStage(profileFrame, 'bodyTransform', profileStart);
-	profileStart = profileFrame ? performance.now() : 0;
 	if (grab)
 	{
+		profileStart = profileFrame ? performance.now() : 0;
 		updateContactSkin(grab);
 		updateMeshStrain(grab);
 		for (const leg of grab.meshLegs)
@@ -43926,9 +43926,9 @@ function animate(ms)
 			closeNormalSeam(g, leg.U, leg.V);
 		}
 		joinKnitNormals(joinedStitches);
+		if (profileFrame)
+			profile.addStage(profileFrame, 'stockingDerivedData', profileStart);
 	}
-	if (profileFrame)
-		profile.addStage(profileFrame, 'stockingDerivedData', profileStart);
 	profileStart = profileFrame ? performance.now() : 0;
 	poseHand(dt);
 	showTension(tension);
