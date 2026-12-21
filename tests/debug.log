@@ -1,74 +1,24 @@
-[     0.000 ms][thread=3556] debug output: inherited stderr redirect detected; skipping console attach to preserve it.
-[7620462.414 ms][thread=3556] debug output: preserving the inherited stderr redirection; fallback tests/debug.log is not opened.
-[7620462.664 ms][thread=3556] CPU job pool initialized: 3 background workers plus caller thread.
-[7621969.973 ms][thread=3556] CPU scene geometry and bilateral body-pose baselines initialized; leg skin, hosiery and skirt vertex streams are ready for dynamic updates.
-[7622004.018 ms][thread=3556] D3D11 threading caps: DriverConcurrentCreates=1 DriverCommandLists=0; immediate context remains renderer-thread owned.
-[7622004.086 ms][thread=3556] D3D device ready: Feature Level 11_1, R8G8B8A8_UNORM RT=0x33fef3f3, R8G8B8A8_UNORM_SRGB RT/blend=0x11fef3f0.
-[7622005.197 ms][thread=3556] GPU timestamp profiler initialized: 8 query slots, polling begins 3 frames later.
-[7622009.319 ms][thread=3556] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\solid_vs.cso
-[7622009.502 ms][thread=3556] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\solid_ps.cso
-[7622012.438 ms][thread=3556] Loaded build-time solid diagnostic VS/PS CSOs and created static opaque geometry pipeline. This is not the final HTML material renderer.
-[7622036.457 ms][thread=3556] Loaded skin map skin dermis (768x768, generated mip chain) from the executable-adjacent textures directory.
-[7622039.192 ms][thread=3556] Loaded skin map skin grain (192x192, generated mip chain) from the executable-adjacent textures directory.
-[7622041.533 ms][thread=3556] Loaded skin map skin photo (256x512, generated mip chain) from the executable-adjacent textures directory.
-[7622042.203 ms][thread=3556] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skin_vs.cso
-[7622042.360 ms][thread=3556] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skin_ps.cso
-[7622043.452 ms][thread=3556] Created source-derived skin pipeline with independent photo, dermis and grain maps.\n[7622043.533 ms][thread=3556] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\torso_skin_vs.cso
-[7622043.736 ms][thread=3556] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\pelvic_skin_ps.cso
-[7622043.896 ms][thread=3556] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\abdomen_skin_ps.cso
-[7622044.229 ms][thread=3556] Created source-derived pelvic yoke/saddle and abdomen skin pipelines with UV/height attributes.
-[7622044.280 ms][thread=3556] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\hosiery_vs.cso
-[7622044.433 ms][thread=3556] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\hosiery_ps.cso
-[7622045.457 ms][thread=3556] Created dedicated black 120D hosiery alpha pipeline with stretch-aware knit shading and per-leg two-sided passes.\n[7622261.185 ms][thread=3556] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skirt_vs.cso
-[7622261.504 ms][thread=3556] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skirt_pile_vs.cso
-[7622261.696 ms][thread=3556] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skirt_ps.cso
-[7622261.831 ms][thread=3556] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skirt_hem_ps.cso
-[7622261.951 ms][thread=3556] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skirt_waistband_ps.cso
-[7622262.095 ms][thread=3556] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\skirt_pile_ps.cso
-[7622262.575 ms][thread=3556] Created default skirt wool material: 512x512 deterministic RGBA8 tile, generated mip chain, outer/hem/waistband opaque passes and a separate alpha-blended pile overlay.
-[7622262.832 ms][thread=3556] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\briefs_vs.cso
-[7622263.056 ms][thread=3556] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\briefs_ps.cso
-[7622263.631 ms][thread=3556] Created source-derived opaque modal-briefs knit material with live skirt-edge hem illumination.\n[7622289.052 ms][thread=3556] Uploaded 11 CPU meshes with separate torso UV/height streams; dynamic leg/hosiery/skirt vertex streams retain their existing ownership.
-[7622289.140 ms][thread=3556] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\hosiery_shadow_vs.cso
-[7622289.331 ms][thread=3556] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk\dist\shader\hosiery_shadow_ps.cso
-[7622290.467 ms][thread=3556] Created independent 1024x1024 yarn coverage/depth targets for both hosiery legs.
-[7623847.493 ms][thread=3556] stocking leg patch selected: side=-1 nodes=2847 neighbors=11142; left-button owner locked until release.
-[7624135.074 ms][thread=3556] stocking drag released: raw_delta=1.753873 tension=1.910537 target=(-0.9161347,0.0621274,0.4154725); CPU patch retained for release settling.
-[7624744.868 ms][thread=3556] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[7624745.731 ms][thread=3556] stocking leg patch selected: side=1 nodes=2946 neighbors=11536; left-button owner locked until release.
-[7624949.024 ms][thread=3556] stocking drag released: raw_delta=2.413884 tension=2.629503 target=(0.9157499,-0.05965137,0.416682); CPU patch retained for release settling.
-[7626133.439 ms][thread=3556] stocking release settling completed; CPU patch returned to its rest state.
-[7626662.628 ms][thread=3556] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
-[7628265.639 ms][thread=3556] stocking rise patch selected: nodes=4097 copies=4179 neighbors=23914; left-button owner locked until release.
-[7628571.044 ms][thread=3556] stocking drag released: raw_delta=0.9301811 tension=1.013269 target=(0.1358318,0.3947685,-0.9173263); CPU patch retained for release settling.
-[7628926.979 ms][thread=3556] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[7628928.078 ms][thread=3556] stocking rise patch selected: nodes=3250 copies=3334 neighbors=18920; left-button owner locked until release.
-[7629414.727 ms][thread=3556] stocking drag released: raw_delta=1.152649 tension=1.255609 target=(0.03381021,0.4232741,-0.9140437); CPU patch retained for release settling.
-[7629831.055 ms][thread=3556] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[7629832.294 ms][thread=3556] stocking rise patch selected: nodes=3374 copies=3469 neighbors=19632; left-button owner locked until release.
-[7630195.888 ms][thread=3556] stocking drag released: raw_delta=1.495482 tension=1.629066 target=(0.1842474,0.3779188,-0.915975); CPU patch retained for release settling.
-[7631252.307 ms][thread=3556] window close requested; leaving HWND alive until renderer cleanup.
-[7631252.542 ms][thread=3556] main loop observed shutdown request.
-[7631252.692 ms][thread=3556] shutdown: renderer cleanup begin.
-[7631286.998 ms][thread=3556] shutdown: renderer cleanup complete.
-[7631288.538 ms][thread=3556] shutdown: CPU scene cleanup begin.
-[7631293.859 ms][thread=3556] shutdown: CPU scene cleanup complete.
-[7631300.453 ms][thread=3556] window destroyed; posting WM_QUIT.
-[7631315.552 ms][thread=3556] shutdown: writing diagnostic summary.
-[7631316.204 ms][thread=3556] shutdown summary: frames=185, cpu_metrics=13, gpu_metrics=2, gpu_dropped=4, gpu_query_errors=0
-[7631316.351 ms][thread=3556] [PERF][CPU] skirt.fixed.collision_projection n=2706 avg=0.2967 ms min=0.2022 ms max=0.8946 ms total=802.8384 ms
-[7631316.398 ms][thread=3556] [PERF][CPU] app.message_pump n=186 avg=1.4392 ms min=0.0023 ms max=70.6581 ms total=267.6926 ms
-[7631316.437 ms][thread=3556] [PERF][CPU] simulation.fixed_step_batch n=185 avg=19.5809 ms min=0.0001 ms max=36.9705 ms total=3622.4658 ms
-[7631316.483 ms][thread=3556] [PERF][CPU] skirt.render_flush n=185 avg=11.4825 ms min=9.6419 ms max=23.7605 ms total=2124.2623 ms
-[7631316.578 ms][thread=3556] [PERF][CPU] skirt.render_upload n=185 avg=0.8362 ms min=0.6914 ms max=1.9411 ms total=154.6957 ms
-[7631316.647 ms][thread=3556] [PERF][CPU] renderer.yarn_shadow_update n=185 avg=0.0788 ms min=0.0005 ms max=0.6996 ms total=14.5749 ms
-[7631316.717 ms][thread=3556] [PERF][CPU] renderer.diagnostic_pass n=185 avg=4.1168 ms min=0.2326 ms max=12.8279 ms total=761.6049 ms
-[7631316.757 ms][thread=3556] [PERF][CPU] skirt.contact_clear n=695 avg=0.0057 ms min=0.0035 ms max=0.0398 ms total=3.9813 ms
-[7631316.792 ms][thread=3556] [PERF][CPU] body.swing.fixed_step n=695 avg=0.0007 ms min=0.0001 ms max=0.0122 ms total=0.4905 ms
-[7631316.828 ms][thread=3556] [PERF][CPU] skirt.fixed_step n=695 avg=3.9464 ms min=0.0279 ms max=6.8165 ms total=2742.7465 ms
-[7631316.861 ms][thread=3556] [PERF][CPU] stocking.fixed_step n=372 avg=2.3488 ms min=1.5392 ms max=4.5540 ms total=873.7689 ms
-[7631316.893 ms][thread=3556] [PERF][CPU] stocking.derived_data n=75 avg=5.3395 ms min=3.9044 ms max=7.8285 ms total=400.4627 ms
-[7631316.936 ms][thread=3556] [PERF][CPU] stocking.render_upload n=83 avg=1.5368 ms min=1.3541 ms max=2.7808 ms total=127.5585 ms
-[7631316.963 ms][thread=3556] [PERF][GPU] renderer.scene_draw_gpu n=181 avg=28.1764 ms min=17.9256 ms max=40.2239 ms total=5099.9318 ms
-[7631316.993 ms][thread=3556] [PERF][GPU] renderer.yarn_shadow_gpu n=80 avg=0.7795 ms min=0.7458 ms max=0.8522 ms total=62.3577 ms
-[7631317.035 ms][thread=3556] ----- debug session ended -----
+[12768008.283 ms][thread=4932] ----- debug session started -----
+[12768008.728 ms][thread=4932] Win32 input integration test session started.
+[12768072.280 ms][thread=4932] Win32 input integration PASS: isolated window starts without a pointer owner or capture
+[12768073.328 ms][thread=4932] left pointer press captured but hit-test skipped: renderer viewport is not current.
+[12768073.738 ms][thread=4932] Win32 input integration PASS: left press acquires the real HWND capture and a press-scoped owner
+[12768073.962 ms][thread=4932] Win32 input integration PASS: right pan cannot begin while the left gesture owns the pointer
+[12768074.348 ms][thread=4932] Win32 input integration PASS: left release clears only its owner and releases the HWND capture
+[12768074.654 ms][thread=4932] Win32 input integration PASS: right press begins camera pan and acquires capture
+[12768074.929 ms][thread=4932] Win32 input integration PASS: captured mouse movement outside the client area continues camera pan
+[12768075.136 ms][thread=4932] Win32 input integration PASS: an unrelated left-button release cannot terminate right-button pan
+[12768075.536 ms][thread=4932] Win32 input integration PASS: right release ends pan and releases capture
+[12768075.775 ms][thread=4932] Win32 input integration PASS: wheel screen coordinates are converted to client coordinates before zoom
+[12768075.955 ms][thread=4932] Win32 input integration PASS: wheel input outside the client area is ignored
+[12768076.246 ms][thread=4932] Win32 input integration PASS: capture-loss fixture establishes an active pan
+[12768076.698 ms][thread=4932] Win32 input integration PASS: real ReleaseCapture delivers WM_CAPTURECHANGED and clears the active owner
+[12768083.803 ms][thread=4932] Win32 input integration PASS: real SetFocus to a child control delivers WM_KILLFOCUS and cancels the gesture
+[12768088.533 ms][thread=4932] Win32 input integration PASS: WM_CANCELMODE clears the active pointer owner
+[12768089.305 ms][thread=4932] Win32 input integration PASS: WM_ACTIVATEAPP(FALSE) message path clears the active pointer owner
+[12768091.694 ms][thread=4932] Win32 input integration PASS: real SetWindowPos-generated WM_SIZE cancels an active gesture
+[12768093.658 ms][thread=4932] Win32 input integration PASS: idle WM_SIZE preserves capture when no Silk gesture owns the pointer
+[12768099.430 ms][thread=4932] window destroyed; posting WM_QUIT.
+[12768116.484 ms][thread=4932] Win32 input integration: 17/17 checks passed. This automated replay covers message/capture/focus/resize routing; WM_ACTIVATEAPP(FALSE) is message-injected, not a physical Alt+Tab test.
+[12768116.830 ms][thread=4932] Win32 input integration tests passed.
+[12768117.116 ms][thread=4932] ----- debug session ended -----
