@@ -9454,6 +9454,11 @@ static int silk_test_serial_parallel_pull_trajectory(void)
 
 int main(void)
 {
+	/*
+	 * Every registered check below protects an active project contract.
+	 * Keep these regressions enabled after successful runs; retire a check
+	 * only when its behavior is removed or replacement coverage is added.
+	 */
 	if (!silk_jobs_init(2u))
 		fprintf(stderr, "CPU job pool unavailable; scene build will use serial fallback.\n");
 
