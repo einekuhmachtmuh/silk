@@ -1,0 +1,77 @@
+{
+  "meta": {
+    "source": "silk_M.html",
+    "timestamp": "2026-12-21T08:11:25.291Z",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+    "devicePixelRatio": 1,
+    "resolution": "1920x911",
+    "fixedStepTargetMs": 11.1111
+  },
+  "summary": {
+    "totalFrames": 5,
+    "avgFPS": 0.9,
+    "avgMainThreadMs": 421.94,
+    "p95MainThreadMs": 966.8,
+    "maxMainThreadMs": 966.8,
+    "avgDrawCalls": 24,
+    "avgTriangles": 548106,
+    "avgBufferUploads": 10.6
+  },
+  "frames": [
+    {
+      "frame": 0,
+      "elapsedMs": 0,
+      "frameDeltaMs": 0,
+      "mainThreadMs": 58.5,
+      "estimatedSubsteps": 0,
+      "drawCalls": 14,
+      "triangles": 487056,
+      "bufferUploads": 4,
+      "jsHeapMB": 54.17
+    },
+    {
+      "frame": 1,
+      "elapsedMs": 716.6,
+      "frameDeltaMs": 716.6,
+      "mainThreadMs": 966.8,
+      "estimatedSubsteps": 4,
+      "drawCalls": 27,
+      "triangles": 563368,
+      "bufferUploads": 8,
+      "jsHeapMB": 54.17
+    },
+    {
+      "frame": 2,
+      "elapsedMs": 2000,
+      "frameDeltaMs": 1283.4,
+      "mainThreadMs": 309.3,
+      "estimatedSubsteps": 4,
+      "drawCalls": 27,
+      "triangles": 563368,
+      "bufferUploads": 14,
+      "jsHeapMB": 54.17
+    },
+    {
+      "frame": 3,
+      "elapsedMs": 3166.5,
+      "frameDeltaMs": 1166.5,
+      "mainThreadMs": 280.2,
+      "estimatedSubsteps": 4,
+      "drawCalls": 27,
+      "triangles": 563368,
+      "bufferUploads": 13,
+      "jsHeapMB": 54.17
+    },
+    {
+      "frame": 4,
+      "elapsedMs": 4216.5,
+      "frameDeltaMs": 1050,
+      "mainThreadMs": 494.9,
+      "estimatedSubsteps": 4,
+      "drawCalls": 27,
+      "triangles": 563368,
+      "bufferUploads": 14,
+      "jsHeapMB": 54.17
+    }
+  ]
+}

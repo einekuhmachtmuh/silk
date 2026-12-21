@@ -1,0 +1,88 @@
+{
+  "meta": {
+    "source": "silk_M.html",
+    "timestamp": "2026-12-21T08:11:47.725Z",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+    "devicePixelRatio": 1,
+    "resolution": "1920x911",
+    "fixedStepTargetMs": 11.1111
+  },
+  "summary": {
+    "totalFrames": 6,
+    "avgFPS": 1,
+    "avgMainThreadMs": 241.433,
+    "p95MainThreadMs": 316.3,
+    "maxMainThreadMs": 316.3,
+    "avgDrawCalls": 21,
+    "avgTriangles": 548529,
+    "avgBufferUploads": 11.8
+  },
+  "frames": [
+    {
+      "frame": 0,
+      "elapsedMs": 0,
+      "frameDeltaMs": 0,
+      "mainThreadMs": 176.3,
+      "estimatedSubsteps": 0,
+      "drawCalls": 14,
+      "triangles": 487056,
+      "bufferUploads": 4,
+      "jsHeapMB": 54.17
+    },
+    {
+      "frame": 1,
+      "elapsedMs": 783.3,
+      "frameDeltaMs": 783.3,
+      "mainThreadMs": 316.3,
+      "estimatedSubsteps": 4,
+      "drawCalls": 16,
+      "triangles": 557008,
+      "bufferUploads": 13,
+      "jsHeapMB": 54.17
+    },
+    {
+      "frame": 2,
+      "elapsedMs": 1866.6,
+      "frameDeltaMs": 1083.3,
+      "mainThreadMs": 180.6,
+      "estimatedSubsteps": 4,
+      "drawCalls": 16,
+      "triangles": 557008,
+      "bufferUploads": 14,
+      "jsHeapMB": 54.17
+    },
+    {
+      "frame": 3,
+      "elapsedMs": 2899.7,
+      "frameDeltaMs": 1033.1,
+      "mainThreadMs": 238.3,
+      "estimatedSubsteps": 4,
+      "drawCalls": 27,
+      "triangles": 563368,
+      "bufferUploads": 13,
+      "jsHeapMB": 54.17
+    },
+    {
+      "frame": 4,
+      "elapsedMs": 3899.6,
+      "frameDeltaMs": 999.9,
+      "mainThreadMs": 280.9,
+      "estimatedSubsteps": 4,
+      "drawCalls": 27,
+      "triangles": 563368,
+      "bufferUploads": 13,
+      "jsHeapMB": 54.17
+    },
+    {
+      "frame": 5,
+      "elapsedMs": 4982.7,
+      "frameDeltaMs": 1083.1,
+      "mainThreadMs": 256.2,
+      "estimatedSubsteps": 4,
+      "drawCalls": 27,
+      "triangles": 563368,
+      "bufferUploads": 14,
+      "jsHeapMB": 54.17
+    }
+  ]
+}
