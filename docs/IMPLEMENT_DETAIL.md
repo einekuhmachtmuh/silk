@@ -1584,10 +1584,12 @@ Win32 integration replay 覆蓋：
 
 **驗證界線：**LMB／RMB／move／wheel、`WM_CANCELMODE` 與 `WM_ACTIVATEAPP(FALSE)` 使用 `SendMessage` 注入指定訊息至 production WndProc；`WM_CAPTURECHANGED`、`WM_KILLFOCUS`、`WM_SIZE` 分別由 `ReleaseCapture`、`SetFocus`、`SetWindowPos` 實際 API 呼叫觸發。因此這是 Win32 window-procedure／OS API integration regression，不是實體滑鼠硬體輸入測試，也不是跨 process 的真正 Alt+Tab/deactivation 測試。此項須以目標 Windows 執行為 PASS；有測試 source 不等同已執行。
 
+Regression policy：目前所有已註冊的 math／geometry／camera／picking／physics／jobs／wool／Win32 tests 都對應仍存在的功能與 invariants。PASS 只證明該次 source 與環境；除非功能已移除，或有明確替代測試完整覆蓋，否則不得因曾通過便從 Debug suite 退役。`scripts/build.sh debug` 因 WORK_PROMPT 規定持續執行完整 `make test`；Release 不執行獨立 regression executables。
+
 **D3D11 runtime／SDK dependency boundary：**一般 Debug 與 Release 都只使用 Direct3D core runtime。
 SILK_DEBUG 保留專案自己的 HRESULT／Win32 error／device-removed diagnostics、stderr／tests/debug.log、QPC CPU timing，以及既有非同步 D3D11 timestamp/disjoint query ring；device flags 維持 D3D11_CREATE_DEVICE_BGRA_SUPPORT，不設定 D3D11_CREATE_DEVICE_DEBUG，不 QueryInterface 取得 ID3D11InfoQueue，也不包含 d3d11sdklayers.h。因此 D3D11 Debug Layer／SDKLayers runtime 不再是 app 啟動、Debug build 或 regression 的必要條件；Feature Level 11_1 仍是硬性要求，不作靜默降級。
 
-Microsoft 將 Core Layer 定義為預設層，額外的 Debug Layer 提供較深入的參數及資源一致性檢查；啟用 D3D11_CREATE_DEVICE_DEBUG 才需要相符的 D3D11*SDKLayers.dll，缺少或版本不符會使 device creation 回報 DXGI_ERROR_SDK_COMPONENT_MISSING。Windows 10／11 可透過 Graphics Tools optional feature 安裝相應元件，其他版本須依 Microsoft 說明配對 SDK。這是額外的開發診斷，不是本專案 Windows SDK／runtime prerequisite；本專案以 MSYS2 UCRT64／MinGW-w64 提供建置 headers、import libraries 與 compiler。D3DCOMPILER_47.dll 則是 build-time shader_checker.exe 的獨立需求，不能與 SDKLayers 混為一談；application 本身不得匯入 D3DCompiler。
+Microsoft 將 Core Layer 定義為預設層，額外的 Debug Layer 提供較深入的參數及資源一致性檢查；啟用 D3D11_CREATE_DEVICE_DEBUG 才需要相符的 D3D11*SDKLayers.dll，缺少或版本不符會使 device creation 回報 DXGI_ERROR_SDK_COMPONENT_MISSING。Microsoft 的 Windows 10 說明列出 Graphics Tools optional feature；其他 Windows 版本須依各版本文件配對 SDK／SDKLayers runtime。這是額外的開發診斷，不是本專案 Windows SDK／runtime prerequisite；本專案以 MSYS2 UCRT64／MinGW-w64 提供建置 headers、import libraries 與 compiler。D3DCOMPILER_47.dll 則是 build-time shader_checker.exe 的獨立需求，不能與 SDKLayers 混為一談；application 本身不得匯入 D3DCompiler。
 
 自有 diagnostics 並不等價取代 Debug Layer 的 API-parameter／resource-binding validation；本專案選擇不讓這項可選驗證阻塞一般 Debug 啟動。若日後需要額外 Debug Layer audit，應在獨立驗證環境明確安裝 matching SDKLayers／Graphics Tools 並另行執行，不得改回預設強制依賴。參考：[Microsoft Learn — D3D11_CREATE_DEVICE_FLAG enumeration](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_create_device_flag)、[D3D11CreateDevice function](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-d3d11createdevice)、[Software Layers](https://learn.microsoft.com/en-us/windows/win32/direct3d11/overviews-direct3d-11-devices-layers)。
 
