@@ -2687,6 +2687,10 @@ static int silk_renderer_create_device(SilkRenderer *renderer)
 	if (FAILED(hresult))
 	{
 		silk_debug_report_failure("D3D11CreateDevice(Feature Level 11_1)", hresult, ERROR_SUCCESS);
+#ifdef SILK_DEBUG
+		if (hresult == DXGI_ERROR_SDK_COMPONENT_MISSING)
+			SILK_DEBUG_LOG("D3D11 Debug Layer runtime is unavailable; install the matching Windows SDK SDKLayers component before running Debug renderer acceptance.\n");
+#endif
 		if (hresult == E_INVALIDARG)
 			SILK_DEBUG_LOG("The installed runtime may not recognize Feature Level 11_1; no lower feature level will be attempted.\n");
 		goto cleanup;
