@@ -2454,3 +2454,36 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 - [ordinary JSON](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797859895166.json)：274 rendered frames／1,352 fixed steps；callback mean 87.918 ms；skirtStep 26.779 ms、skirtFlush 30.364 ms、hem-facing child 14.545 ms；GPU sceneRender 29.778 ms、yarnShadow 4.266 ms。
 - [rise JSON](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797859963705.json)：321 rendered frames／1,574 fixed steps；callback mean 82.913 ms；skirtStep 26.995 ms、skirtFlush 31.386 ms、hem-facing child 15.010 ms；GPU sceneRender 28.597 ms、yarnShadow 3.204 ms。
 - 兩份均為 30 秒 unscripted profiler capture，互動分布不同，並非 matched A/B 或 correctness oracle；skirtConstraints、hem-facing 等為 parent scopes 的 nested child，不得相加。
+
+
+## 66. 2026-12-21 修正 ordinary／rise V2 reference 的 initial wind-state nondeterminism
+
+### 使用者提供的比較結果
+
+- [ordinary_diff.txt](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/ordinary_diff.txt)：5,879 numeric fields、11,657,016 numeric values；11,656,629 exact values、11,599,571 typed-array bitwise-equal elements；只有 6 個欄位不同，結構／非數值差異為 0。
+- [rise_diff.txt](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/rise_diff.txt)：5,878 numeric fields、14,951,040 numeric values；14,950,551 exact values、14,841,780 typed-array bitwise-equal elements；只有 6 個欄位不同，結構／非數值差異為 0。
+- 兩種 scenario 的六個差異欄位完全相同，且全部限定在 `initial.drape`：`lastGust`、`windX`、`windZ`、`airSpeed`、`flowDelay`、`exposure`。沒有任何 150-step frame 的結構／數值差異，也沒有其他 initial 欄位差異。這些結果尚未套 tolerance，不能據此宣稱 Stage 5 完成。
+
+### 根因與來源核對
+
+- 對照本 branch authoritative `silk.html` 的 skirt `updateAir()`、`step()` 與 `reset()`，並核對 `docs/SILK_REF.md` §14.8。`reset()` 只回復 `pos`／`prev`、`awake`、`dirty`、`pinch`；不重設 wind direction、gust cycle 或 wind arrays。`step()` 則在每個 substep 一開始，以傳入的 `windTime`／`windStrength` 呼叫 `updateAir()`。
+- test harness 先 `repair()`／選擇 hit／建立 patch，然後保存 `drape.captureState(true)`；當時第一個明確 `fixedWindTimeSeconds=(i+1)/90` 尚未送入 `drape.step()`。因一般 RAF 在頁面載入至 capture 前已運作，initial snapshot 的 wind-derived 欄位會殘留 ambient display-clock cycle。
+- 這與 solver trajectory 無關：使用者 diff 將六項差異全部定位於 initial state，且其他初始資料與完整 150-step dynamic state 均相同。沒有證據支持對這些欄位或其他 solver fields 套用 tolerance。
+
+### 修改
+
+- `tests/html_test/silk_M.html`（commit `4a7fc2fc03705e0d58265a380078bd2f1aa6700e`，blob `0906c79a7b2f683b8c5ce8a08b33009eb4260fe4`）：在 test-only drape API 增加 `prepareReferenceWind(time, strength)`，其唯一工作為呼叫既有 `updateAir()`。capture 在保存 initial state 前，以 `STEP_SECONDS`、`strength=1` 預先計算 wind direction／gust cycle／wind arrays；加入 `lastGust` 與三個 wind-array 長度檢查。initial snapshot 改為保存這次正規化後的 `drape.captureState(true)`。
+- V2 metadata 增加 `windInitialization`、`initialWindTimeSeconds`，精確記錄初始化契約。
+- `tests/html_test/reference_repeatability.html`（commit `7a76ba2d293c2812898e4dab2f8a631a6049b644`，blob `061d3c4e5cd37def8e9b8939634405210a63702d`）：把兩個欄位加入 compatibility keys；V2 capture 必須明確符合第一個 fixed-step wind baseline。修正前產生、缺少這兩欄的 V2 capture 會被拒絕，避免新舊初始條件混比；V1 reader／格式未改。
+
+### 遞迴影響檢查
+
+- 這次只改 `silk_M.html` 的 test-only Drape wrapper 與 `runCapture()` initial snapshot，以及獨立 comparator 的 metadata validation。`prepareReferenceWind()` 只呼叫原始 `updateAir()`；沒有改 `updateAir()` 公式、`step()`、wind envelope、gravity、Verlet integration、PBD link order、collision、contact deposit、render mapping、`flush()`、derived-data checkpoints、pointer／camera 或正常 RAF clock。
+- authoritative `silk.html`、native C／HLSL／CSO／ABI、build scripts、native regression、package 與人工 `tests/compile.log`／`tests/debug.log` 均未修改。沒有使用 `native-d3d11-foundation` source；`IMPLEMENT_PLAN.md`、`SILK_REF.md` 不需改動，因 HTML 原始語意及 Stage 5 acceptance 要求沒有變更。`IMPLEMENT_DETAIL.md` §10.3、`WORK_STATUS.md`、`LAST_WORK_REPORT.md` 已同步說明新 contract。
+
+### 驗證與限制
+
+- 對修改後 `silk_M.html` 的七個 inline scripts 及 comparator script 執行 V8 `Function` syntax parse；均通過。
+- 從測試頁抽出實際 `updateAir()`，以相同固定 rest data 執行 synthetic fixture：cold state、先經過其他 wind cycle 的 stale state、及重複的 first-step initialization，在 `time=1/90`、`strength=1` 後的 `windX`／`windZ`／`lastGust`／`airSpeed`／`flowDelay`／`exposure` 全部逐值相同。此為 source-level synthetic check，不是 Chrome／WebGL runtime。
+- 尚未執行目標 Chrome ordinary／rise 150-step recapture、實際 gzip／File System Access 寫檔、Windows/UCRT64 Debug／Release build、native regression 或 D3D11 runtime。既有人工 logs 維持原樣，其 PASS 不覆蓋本輪 HTML test-only 修改。
+- 下一閘門是以新 V2 harness 對 ordinary／rise 各至少重複 capture，使用 comparator 確認 initial state 與 150-step dynamic states 的 repeatability，再審查 V2 九個 derived checkpoints 是否足以支持 IMPLEMENT_PLAN §8.1 的 every-step render-output acceptance。未完成前不凍結 tolerances、不宣稱 Stage 5 PASS，也不進入 solver／HLSL optimization。
