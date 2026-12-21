@@ -1948,3 +1948,45 @@ Debug CPU timing scopes（2026-12-19 source candidate）：main loop 將輸出 `
 - The current manual build/runtime logs predate this integration and remain untouched. The previous 3,265,538 assertions, 113-step serial/parallel result, 19 shader-entrypoint builds, package/PE audits and 185-frame runtime trace are still valid only for their recorded earlier scope; they do not cover this new Win32 replay or Debug Layer audit.
 - Stage 5 full HTML golden values/tolerances remain open. Existing body-swing recurrence and mixed-clock tests are not full stocking/contact/skirt per-step HTML state equivalence. A separate independently generated HTML reference dataset is required.
 - No screenshots are required for these API/state/numerical tests. Visual material/pixel acceptance remains a separate Stage 3A requirement under §10.1.
+
+
+## 48. 2026-12-21 Remove mandatory SDKLayers dependency from Debug startup
+
+### Root cause evidence
+- Previous tests/debug.log records a separate Win32 input integration executable completing 17/17 checks and exiting successfully. The subsequent application process builds the CPU scene, then fails at D3D11CreateDevice(Feature Level 11_1) with HRESULT 0x887A002D (DXGI_ERROR_SDK_COMPONENT_MISSING), followed by a log message identifying the unavailable D3D11 Debug Layer runtime. The application records zero rendered frames.
+- Previous src/renderer.c added D3D11_CREATE_DEVICE_DEBUG only under SILK_DEBUG and then queried IID_ID3D11InfoQueue. src/renderer.h conditionally included d3d11sdklayers.h and owned an ID3D11InfoQueue pointer. Thus the failure followed directly from the optional Debug Layer flag, not from tests/win32_input_test.c or the regression suite.
+- Microsoft Learn D3D11_CREATE_DEVICE_FLAG states that D3D11_CREATE_DEVICE_DEBUG creates a device supporting the debug layer and requires D3D11*SDKLayers.dll; without it, device creation fails. D3D11CreateDevice documents DXGI_ERROR_SDK_COMPONENT_MISSING when the debug-layer version is missing or incorrect. Microsoft Software Layers documentation states that Core Layer exists by default and Debug Layer supplies additional parameter/consistency validation. URLs:
+  - https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_create_device_flag
+  - https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-d3d11createdevice
+  - https://learn.microsoft.com/en-us/windows/win32/direct3d11/overviews-direct3d-11-devices-layers
+
+### Source changes
+- src/renderer.c removes the SILK_DEBUG D3D11_CREATE_DEVICE_DEBUG flag, SDKLayers-specific HRESULT hint, ID3D11InfoQueue QueryInterface, message-queue audit helper, and teardown reference release. Device creation retains D3D11_CREATE_DEVICE_BGRA_SUPPORT and the explicit Feature Level 11_1 requirement.
+- src/renderer.h removes the d3d11sdklayers.h conditional include and debug_info_queue member. silk_renderer_destroy changes from int to void.
+- src/main.c calls silk_renderer_destroy as cleanup only; it no longer promotes an optional Debug Layer audit failure to exit code 6.
+- Renderer destruction still clears context state, releases renderer-owned resources, then releases context and device in the existing order. The existing Debug GPU timestamp/disjoint profiler remains enabled because it uses core D3D11 query interfaces and does not require SDKLayers.
+- All declaration/call sites for silk_renderer_destroy were inspected in src/renderer.c, src/renderer.h and src/main.c. The only callers are the partial-initialization failure path and WinMain shutdown; neither needs an audit result after this change.
+- UINT_MAX overflow checks remain in renderer.c, so limits.h remains required. The existing device/threading/format capability checks, renderer resources, shader paths, camera/picker/solver/input state and Release device flags were not changed.
+
+### Test policy
+- scripts/build.sh debug still runs the complete make test target before package/PE verification. A code comment explains why a prior PASS does not retire regression coverage.
+- tests/math_test.c keeps all active registrations and adds a note that tests should be retired only when their behavior is removed or replacement coverage is added.
+- No current registered test was found to be obsolete: math_test fixtures protect extant camera, wheel anchor, pan, pointer lifecycle, picker, drag, body pose, geometry, collision, skirt and serial/parallel behavior; jobs_test, wool_test and Win32 input replay protect their still-used subsystems. Therefore no test was commented out. Release continues not to build/run the standalone regression executables, per WORK_PROMPT.
+- D3DCOMPILER_47.dll remains a separate build-time shader_checker dependency. It is not the SDKLayers runtime that caused the application device-creation failure.
+
+### Documentation
+- WORK_PROMPT.txt now states that ordinary Debug uses Direct3D core runtime and may not require D3D11_CREATE_DEVICE_DEBUG, SDKLayers or ID3D11InfoQueue. An extra Debug Layer may only be an explicitly selected external diagnostic.
+- IMPLEMENT_PLAN.md Stage 3A／5 gates now require core runtime plus project diagnostics; SDKLayers/InfoQueue is optional, not a general build/startup condition.
+- IMPLEMENT_DETAIL.md §10.2 records Win32 replay coverage, the core-vs-debug-layer boundary, the distinct shader_checker D3DCompiler dependency and the persistent regression policy. It explicitly says project diagnostics do not equal Debug Layer API/resource validation.
+- WORK_STATUS.md and LAST_WORK_REPORT.md have been refreshed with the root cause, corrected actual manual-log counts, source changes, test policy and verification boundary.
+
+### Recursive impact review
+- No behavior change was made to camera yaw/pitch, wheel zoom/anchor, pan, pointer capture, picker, stocking patch/release settling, body pose, geometry, stocking/skirt solvers, contact order, renderer draw sequence, material/shadow passes, HLSL/CSO, textures, package contents or white diagnostic background.
+- The previous Debug Layer path had no dependency on Win32 integration test state. The Win32 harness stays isolated in its separate executable and had already passed all 17 recorded checks.
+- No native-d3d11-foundation code was copied. The fix follows the current branch source and official API contract.
+
+### Verification boundary
+- The latest available manual tests/compile.log (blob f15b111e37e9a63dc20f34a68e11b4c883758e9b) records 3,272,315 math/profile/geometry/skirt assertions, a 113-fixed-step serial/parallel stocking-to-skirt trajectory match, jobs and wool PASS, Win32 input replay 17/17 PASS, 19 SM5.0 entrypoints for Debug and Release, and package/PE import audits. The application did not import D3DCompiler or MSYS2/MinGW runtime DLLs. This log predates the source fix and is not evidence for the modified files.
+- The latest available manual tests/debug.log (blob 2fc3f4adb6b2ff8e8d1a28d5325e957ac4ee3d80) records the 17/17 test session followed by the application's missing-SDKLayers failure and zero frames. It too predates the fix and remains unmodified.
+- The current environment has no MSYS2 UCRT64／MinGW-w64 Windows compiler, Windows SDK headers or D3D11 runtime. No target Debug/Release build, math/jobs/wool/Win32 test executable or post-fix D3D11 runtime smoke was executed. The source is integrated, but target-platform verification remains pending.
+- Stage 5 still lacks an independent HTML fixed-step golden dataset and per-field tolerances. Existing no-pinch recurrence and native serial/parallel tests are limited-scope regressions, not the full HTML oracle.
