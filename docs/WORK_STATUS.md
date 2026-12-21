@@ -2,14 +2,39 @@
 
 更新日期：2026-12-21
 工作分支：native-d3d11-dev
-本輪工作：分析指定的兩份 substage／GPU profiler capture，新增獨立的 HTML reference repeatability checker，並同步規格與狀態文件
+本輪工作：修正 HTML fixed-step reference capture 的 rise hit 搜尋 false negative，並同步規格與工作紀錄
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪程式碼：新增 tests/html_test/reference_repeatability.html（blob baad4eb8b048ef3a0fc33ff6939b2b402b42e5d2），更新 IMPLEMENT_DETAIL §10.3 與工作文件；未修改 silk_M.html／silk.html、native C／HLSL／CSO／ABI、build scripts 或人工 logs。
+本輪程式碼：修改 tests/html_test/silk_M.html 的 rise-only reference picker（blob 3af067ce9b0dbed9a25480fe6dfb02e754c84645）；更新 IMPLEMENT_DETAIL §10.3、WORK_STATUS、WORK_LOG、LAST_WORK_REPORT。未修改 authoritative silk.html、native C／HLSL／CSO／ABI、build scripts 或人工 logs。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
 
-## 最新追加狀態（2026-12-21：新 profiler capture 與 HTML reference repeatability checker）
+## 最新追加狀態（2026-12-21：rise reference capture 搜尋修正）
+
+### 問題與根因
+
+- 使用者指出目前 fixed-step JSON 均為 ordinary；選擇 rise 時 exporter 顯示找不到可見 hosiery hit。
+- 檢查 findPick('rise')、hitCloth()、beginGrab()、risePatch() 及原始 silk.html 語意後，確認失敗發生於 patch 建立之前的 picker：舊 findPick() 對 ordinary／rise 共用四個 cardinal yaw 與固定 10×11 NDC grid。rise 只接受 body-local contact y>2.72，且是兩個 hosiery UV charts 的窄 shared-stitch region；稀疏螢幕格點不是完整搜尋，會產生 false negative。錯誤訊息因此把「固定取樣沒命中」誤報成「找不到可見 hosiery hit」。
+- beginGrab() 的 rise 分支仍依實際 hit barycentric anchor，透過 leg.riseIds 進入 risePatch() 的 shared riseStitches adjacency；並沒有證據顯示 rise solver／patch 演算法本身是此次啟動失敗原因。
+
+### 修正
+
+- ordinary 搜尋維持原本 10×11 NDC grid，不改其選點路徑。
+- rise 專用搜尋從兩側 hosiery mesh 的非退化三角形建立 barycentric interior candidates；只有候選高度 y>2.72 且其 anchor 有有效 riseIds 才納入。
+- 在八個 yaw views 投影候選點至 NDC，按 320×320 screen cells 去重，先測試畫面中心附近候選。每個候選仍呼叫原始 hitCloth() nearest-hit，因此前景 skin／briefs／其他 blocker 仍阻止穿透。
+- 取得實際 hit 後，以實際 face／barycentric anchor 呼叫 risePatch() 作 read-only preflight；只有有效 anchor 且 nodes 非空才接受，避免 beginGrab() 後才因空 patch 進入失敗。
+- reference JSON 的 meta.pick 增加 searchMethod、searchDiagnostics，記錄 candidate samples、projected cells、ray tests、visible hosiery hits、high hits 與 valid rise patches。搜尋失敗訊息也帶這些計數，便於區分幾何無候選、畫面無投影、被遮擋及 patch topology 無效。
+- Test-page commit：cdc34a139bb3f48af5359bec0fca081761f34651；blob：3af067ce9b0dbed9a25480fe6dfb02e754c84645。Authoritative silk.html 未修改。
+
+### 驗證與界線
+
+- Rise search function 通過 V8 syntax parsing；synthetic fixture 證明原 10×11 coarse grid 不含測試投影點，但 mesh-projected candidate 可以找到對應 hit。
+- Synthetic negative cases 驗證 nearest-hit blocker 不會被穿透，且 risePatch 回傳空 nodes 時候選不會被接受。
+- 尚未在目標 Chrome／WebGL 實際執行 rise capture；目前不能宣稱 rise JSON 已成功產生。仍須以此版本在使用者環境執行一次 rise capture，確認真實可見表面及 150-step exporter 完成。
+- 本輪未執行 Windows/UCRT64 build、native regression 或 D3D11 runtime；tests/compile.log／tests/debug.log 保持原樣，其人工 PASS 不受本輪 test-page 修改影響。Stage 5 仍未 freeze，ordinary／rise 各至少兩次重複性驗證與 native comparator／tolerances 仍待完成。
+
+
+## 前一輪狀態（2026-12-21：新 profiler capture 與 HTML reference repeatability checker）
 
 ### 指定的兩份 30 秒 profiler JSON
 
