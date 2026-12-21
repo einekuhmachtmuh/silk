@@ -2703,19 +2703,6 @@ static int silk_renderer_create_device(SilkRenderer *renderer)
 		goto cleanup;
 	}
 
-#ifdef SILK_DEBUG
-	hresult = ID3D11Device_QueryInterface(
-		base_device,
-		&IID_ID3D11InfoQueue,
-		(void **)&renderer->debug_info_queue);
-	if (FAILED(hresult))
-	{
-		silk_debug_report_failure("QueryInterface(ID3D11InfoQueue)", hresult, ERROR_SUCCESS);
-		goto cleanup;
-	}
-	SILK_DEBUG_LOG("D3D11 Debug Layer enabled; InfoQueue will be audited during renderer teardown.\n");
-#endif
-
 	hresult = ID3D11DeviceContext_QueryInterface(base_context,
 													&IID_ID3D11DeviceContext1,
 													(void **)&renderer->context);
