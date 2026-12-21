@@ -1,116 +1,40 @@
 # 本輪工作報告（2026-12-21）
 
-Repository：`einekuhmachtmuh/silk`  
-Branch：`native-d3d11-dev`
+Repository：einekuhmachtmuh/silk  
+Branch：native-d3d11-dev
 
-## 1. 讀取與核對依據
+## 1. 工作目標與依據
 
-依 `docs/WORK_PROMPT.txt` 要求，工作開始時依序完整讀取上輪 `docs/LAST_WORK_REPORT.md`、`docs/WORK_STATUS.md`、`tests/debug.log`、`tests/compile.log`。另讀取：
+將 tests/html_test/silk_M.html 兩種 JSON 輸出（30 秒 performance profiler，以及 ordinary／rise fixed-step reference capture）改為直接寫入 HTML 所在的 tests/html_test/ 資料夾。依 docs/WORK_PROMPT.txt 先讀取工作提示、上輪報告、工作狀態與人工 build/debug logs，再核對 HTML 匯出程式、silk_M_chrome.bat 及相關 §10.3 文件。
 
-- [docs/IMPLEMENT_PLAN.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_PLAN.md)
-- [docs/IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md)（Stage 5、frame order、profiler）
-- [docs/SILK_REF.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/SILK_REF.md)（stocking／physics／skirt／animate 索引及相應原始碼）
-- `docs/NAMING_CONVENTIONS.md`、`docs/WORK_LOG.md`
-- [tests/html_test/silk_M.html](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M.html)
-- [silk.html](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html)
-- [tests/html_test/silk_M_perf_1797848605577.json](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797848605577.json)
+## 2. 實作
 
-未使用 `native-d3d11-foundation` 分支程式碼。
+- 新增共用 window.__silkTestOutputDirectory，使用 Chrome File System Access API。第一次從任一 capture 按鈕啟動時呼叫 showDirectoryPicker({mode:'readwrite'})，請選擇 tests/html_test；之後同一頁面工作階段共用目錄 handle。重新載入頁面後須再次選取。
+- 透過 getFileHandle()、createWritable()、write()、close() 寫入資料。效能報表在 30 秒錄製結束後寫入；reference capture 在 150 個 fixed substeps 完成並完成 JSON／gzip 編碼後寫入。檔案 I/O 不進入 RAF／solver loop。
+- Reference capture 檔名加入 timestamp，避免重複 ordinary／rise capture 覆寫先前資料。寫入失敗會顯示錯誤並提供重新選擇目錄及重試；performance report 保留待存 Blob，不會誤報成功。
+- 移除兩條輸出路徑的 URL.createObjectURL()／<a download>。不改 silk_M_chrome.bat 的 GPU 啟動參數。
 
-## 2. 專案工作狀態
+Source commit：6218cd7874dd55cfd7d5c04d6a6ac3fbf17ec06c  
+Source blob：4d3dcd340f01bef074d8bc80d3eaaa32875a0ac6
 
-- Stage 4 native stocking → contact deposit → skirt fixed-step integration 已存在；先前人工紀錄的 113-step native serial／parallel trajectory matched。
-- Stage 5 correctness freeze **仍未完成**。缺少已重複驗證、具逐欄 tolerances 並接入 native comparator 的 HTML fixed-step reference dataset。
-- 本輪完成的是 HTML reference capture exporter，不是已接受的 golden data，也不是 Stage 5 完成。
-- 因 correctness oracle 尚未取得，本輪沒有修改 authoritative CPU solver、native renderer、HLSL／shader 或 native ABI。
+## 3. 遞迴影響檢查
 
-## 3. 最新性能 JSON 判讀
+修改僅限 test page 的輸出 helper、兩個 capture 的啟動／完成儲存流程及提示文字。原有 fixed-step timestamps、150-step input trajectory、solver state snapshot、capture metadata、profiler timing scopes、GPU timer query pool、renderer、pointer handlers 與 animate() update order 均未更改。目錄權限只在使用者啟動 capture 時取得；檔案寫入只在 capture 完成後進行，不會在每個 frame 寫檔。
 
-JSON blob：`10d5c2e2c5ba94fe43b79aa4df3580a526843edc`。
+未修改 authoritative silk.html、C／HLSL／CSO／ABI、build scripts、native regression source、人工 tests/compile.log／tests/debug.log 或 native-d3d11-foundation 分支內容。同步更新 docs/IMPLEMENT_DETAIL.md §10.3、docs/WORK_LOG.md、docs/WORK_STATUS.md；本檔依工作提示完整覆寫。
 
-| 指標 | 結果 |
-|---|---:|
-| 30 秒 capture rendered callbacks | 31 |
-| Effective RAF | 0.97 Hz |
-| Callback CPU mean／P95／max | 229.574／499.5／709.6 ms |
-| Fixed steps | 153 |
-| Renderer submission mean | 133.49 ms |
-| Skirt step mean | 28.126 ms |
-| Skirt flush mean | 29.429 ms |
-| Physics mean | 20.165 ms |
-| Raycaster | 36 次；mean 20.047 ms；max 46.9 ms |
+## 4. 驗證
 
-`renderBufferDirect` 有 688 個 samples，mean 5.602 ms、max 448.7 ms；`drawElements` max 152.8 ms，`bufferSubData` max 164 ms。這些數值是巢狀的 CPU-side renderer／WebGL submission timings，不是 GPU execution time，也不可和外層 renderer scope 相加。
+- GitHub read-back 後，6 個 inline JavaScript script blocks 全部通過 V8 Function syntax parsing。
+- 結構檢查確認共用 writer 唯一、兩個輸出流程均使用它，舊有 object URL／anchor download 路徑已移除。
+- Mock File System Access 測試確認第一次 picker 要求 readwrite、同一頁面工作階段重用 handle，並完成 getFileHandle → createWritable → write → close。此 mock 不等於真實 Chrome 檔案系統整合測試。
+- 未能在本環境啟動目標 Windows Chrome --app、Intel HD 4400 或實際 folder picker；因此**尚未實機確認目標環境確實將 JSON 寫入磁碟**。首次使用請在資料夾選擇器選取 tests/html_test。若 Chrome 不提供 secure-context File System Access API，頁面會回報錯誤，不會退回原下載流程。
+- 未重跑 Windows/UCRT64 build、native regression 或 D3D11 runtime。既有人工 logs 未修改，僅代表其原先測試版本。Stage 5 correctness freeze 仍未完成。
 
-GPU timer 僅有一筆可用的 sceneRender sample（697.641 ms），capture 結束時 60 筆 pending。這不足以估算穩態 GPU 成本或鎖定 shader／mesh／driver 根因。Raycaster 資料亦不足以支持優先投入 BVH。故本輪沒有根據該 JSON 做 renderer／shader optimization。
+## 5. 同步文件版本
 
-## 4. 已提交的 HTML reference capture
+- docs/IMPLEMENT_DETAIL.md：commit acc8d7a6db2e4914a521bfccaecf2487b6b1635e；blob 2d4cd4ae74700470e2b801128b4a4cd0ebd9576a。
+- docs/WORK_LOG.md：commit 67568598cf4e3ed67cf9afffab848a43f6b0ae0f；blob a3a0948c222a9ee34e39e6e761b6681ea8160eb2。
+- docs/WORK_STATUS.md：commit f66d53fb6f8a0eb871f5132c6d634da3fb24c477；blob def3868f416cb54ad64f120071a7ac5e8458ddce.
 
-### 測試頁修改
-
-- 初版 commit：`c90009d5de47df806372e0c1f40e13b1ac246e26`。
-- 狀態與資料欄位補全 commit：`aac1a6a9a328411ca16211e35b2895d11dadf508`。
-- 最終 [tests/html_test/silk_M.html](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M.html) blob：`c5841798da668b2269615aa1742bec2ab5395bf3`。
-
-測試頁新增兩個場景按鈕：
-
-1. `ordinary`：一般 hosiery leg patch。
-2. `rise`：hip／rise stitch patch。
-
-兩種場景皆由固定 camera-angle／NDC 掃描選取真實可見 hosiery triangle，然後呼叫既有 `beginGrab()`。拖曳呼叫原有 `targetFromVector()`，釋放呼叫原有 `release()`；沒有重寫 `physics()`、`drape.step()`、collision 或 derived-data 演算法。
-
-### 時鐘與輸入
-
-- 場景重設為 wardrobe index 0、120D、elastic 65、wind enabled／strength 1。
-- Capture 暫時覆寫 reduced-motion 對模擬的差異，並記錄使用者原本的偏好。
-- 每個 synthetic display frame 傳入固定 `1/90 s` timestamp，並斷言實際完成恰好一個 fixed substep。
-- 共 150 frames：step index 0–44 為 45 個 world-space drag frames；index 45 呼叫 `release()`；index 46–149 為 104 個 settling frames。
-- 原本的 frame order 保持不變：`dressHull.clear()` → `physics(step)` → `drape.step(...)` → `drape.flush()`／derived data → render。
-- Capture 期間暫停正常 RAF callback 的 solver 執行，由 harness 依序手動執行固定 timestamps。完成後先清除 synthetic clock／accumulator，再恢復正常 RAF，避免時間戳交接造成額外 fixed-step burst。
-
-### 保存資料
-
-Initial snapshot 包含 patch topology／neighbors／stitch copies、腿部 rest／calmRest／pose／collider 資料、dress-hull radii／hanging／contact、drape rest／calm pose／exposure／constraints／render mapping，以及 skirt／hem／edge-shadow 初值。
-
-每個 fixed substep 包含：
-
-- Stocking node displacement／velocity／position／normal／stretch，以及 seam／canonical stitch copies。
-- Grab 的 anchor index／rest、contact-node owner／index、held／rise／releaseLift、tension；metadata 保存實際 pick triangle／face／UV／hit position 及 `planeNormal`。
-- Leg pose／collider centers、reflex／swing／body matrix。
-- Dress-hull sparse contact field；drape position／previous／airSpeed／flowDelay／exposure。
-- Skirt render position／normal、hem-facing position／normal、edge-shadow pixels。
-
-Typed arrays 以 little-endian base64 編碼。優先使用 `CompressionStream` 產生 gzip JSON；不支援時退回普通 JSON。Metadata 記錄 authoritative source blob SHA（`silk.html`：`3d303ec2fd11c47990f9ad715b72a2d09ec246ec) 及 test-page pre-edit base blob SHA（`91363c6c2957b619b0108d932c26f5b54032c66e)）。
-
-### Capture 的驗收邊界
-
-輸出刻意標記 `comparisonReady=false`、`tolerances=null`。此 harness 直接呼叫 HTML high-level input functions，不 dispatch DOM PointerEvent；因此不等於實體滑鼠、Win32 pointer capture／focus／Alt+Tab integration 測試。
-
-必須在目標環境分別重複 ordinary／rise capture，核對逐步資料的 bitwise／numeric repeatability，制定每個 state field 的 tolerances，並實作 native decoder／comparator 接入 regression，才能接受 golden baseline 並完成 Stage 5。
-
-## 5. 文件與版本
-
-- [docs/IMPLEMENT_DETAIL.md §10.3](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md)：commit `612b4d1394cfa1b78e948a64fbaef0ff76dc1ce4`；blob `8baafb44eb1b53104dc13efdc2ae33760a93b86e`。
-- [docs/WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md)：final scope-correction commit `cab8761e3cafb80b99a65eff9b6ca47963ed03c5`；blob `b030ecefdbb2fe908da2de1bbf7dcd2ef6baac09`。
-- [docs/WORK_LOG.md §57](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md)：final commit `8ecd3f20e2bc1d52836c2c296455a2a7cc7cfe60`；blob `e433ea434a98774010791765db8490212f42f93a`。
-- 本文件依 WORK_PROMPT 要求完整覆寫，不延續舊報告的結論。
-
-## 6. 遞迴影響檢查與驗證
-
-- 修改範圍是測試頁及文件。Authoritative `silk.html` 未修改，blob 仍為 `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`。
-- `dressHull.captureState()`、`drape.captureState()` 都回傳 typed-array copies，不把 solver-owned arrays 交給序列化流程修改。Profiler 只新增 `recording` read-only getter。
-- `animate()` 的 RAF schedule gate 只在 reference capture 執行期間生效；正常頁面仍走原有 RAF callback 和原有 solver ordering。Reduced-motion override 也只在 capture active 時生效。
-- GitHub read-back 後，最終 test page 的 7 個實際 script blocks 均通過 V8 syntax parsing；source checks 確認只有一個 after-frame hook，並確認新增 snapshot fields 與 source SHA metadata。
-- 本環境**沒有**執行 Chrome／WebGL runtime capture，未產生 ordinary／rise JSON；也**沒有**重跑 Windows/UCRT64 build、native regression 或 D3D11 runtime。
-- 本輪沒有修改 native C／HLSL／CSO／ABI、build scripts、native regression source、人工 `tests/compile.log`／`tests/debug.log`，也沒有使用 foundation branch source。
-
-## 7. 既有人工測試基線與下一步
-
-本輪重新讀取的人工紀錄：
-
-- `tests/compile.log`（blob `719fb9f278359bffe9006a879761d7eaa61cffe0`）：Debug math/profile/geometry/skirt 3,272,315 assertions PASS；native serial／parallel 113-step trajectory matched；jobs／wool 測試通過；Win32 integration 17/17；Debug／Release 各 19 個 SM5.0 entrypoints 編譯成功，package／PE audit PASS。
-- `tests/debug.log`（blob `293005da7893718b6d3e8a5f89fb5bc36c4f1bcd`）：D3D11 Feature Level 11_1、176 frames、正常 shutdown；13 CPU metrics、2 GPU metrics、4 dropped GPU queries、0 query errors。
-
-這些人工結果只代表原先被測試的 native source revision；本輪沒有重跑，不能當成本輪新修改的 runtime test。
-
-**下一個必要步驟：**在目標 Chrome／GPU 環境分別執行 ordinary 與 rise capture，各至少重複兩次並提供 JSON／JSON.GZ。核對 150 frames、每 frame 一個 1/90 s substep、來源 SHA 與重複性後，才能建立 native decoder／comparator 及逐欄 tolerances。Stage 5 freeze 前不改 authoritative solver；性能優化則另需可歸因的 GPU／mesh 證據。
+Official API reference: Chrome Developers — The File System Access API: simplifying access to local files (Pete LePage and Thomas Steiner, 2024-08-19). https://developer.chrome.com/docs/capabilities/web-apis/file-system-access?hl=en
