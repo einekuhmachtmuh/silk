@@ -42107,24 +42107,24 @@ function updateRay(e)
 	screenPoint.set((e.clientX - rect.left) / rect.width * 2 - 1, 1 - (e.clientY - rect.top) / rect.height * 2);
 	ray.setFromCamera(screenPoint, camera);
 }
-function hitCloth()
+function hitCloth(inputType = null)
 {
 	const hits = ray.intersectObjects(
 		[ skirt, hemFacing, waistband, upperBody, yoke, pelvicSaddle, modalBriefs, ...clothMeshes ], false);
 	if (!hits.length)
 	{
-		window.__silkProfiler?.noteHitCloth('miss');
+		window.__silkProfiler?.noteHitCloth('miss', undefined, inputType);
 		return null;
 	}
 	const nearest = hits[0];
 	if (nearest.object === hemFacing)
 	{
-		window.__silkProfiler?.noteHitCloth('hemFacing');
+		window.__silkProfiler?.noteHitCloth('hemFacing', undefined, inputType);
 		return hemAttachment(nearest);
 	}
 	if (nearest.object === skirt)
 	{
-		window.__silkProfiler?.noteHitCloth('skirt');
+		window.__silkProfiler?.noteHitCloth('skirt', undefined, inputType);
 		return nearest;
 	}
 	const leg = nearest.object.userData.leg;
@@ -42135,22 +42135,22 @@ function hitCloth()
 			nearest.object === yoke ? 'yoke' :
 			nearest.object === pelvicSaddle ? 'pelvicSaddle' :
 			nearest.object === modalBriefs ? 'briefs' : 'blocker';
-		window.__silkProfiler?.noteHitCloth(region);
+		window.__silkProfiler?.noteHitCloth(region, undefined, inputType);
 		return {blocked : true};
 	}
 	if (nearest.point.y < .02)
 	{
-		window.__silkProfiler?.noteHitCloth('hosieryBelowCutoff', leg.side);
+		window.__silkProfiler?.noteHitCloth('hosieryBelowCutoff', leg.side, inputType);
 		return null;
 	}
 	const row = clamp(Math.floor((1 - nearest.uv.y) * leg.mask.height), 0, leg.mask.height - 1);
 	const col = clamp(Math.floor((nearest.uv.x % 1) * leg.mask.width), 0, leg.mask.width - 1);
 	if (leg.pen.getImageData(col, row, 1, 1).data[0] < 35)
 	{
-		window.__silkProfiler?.noteHitCloth('hosieryMasked', leg.side);
+		window.__silkProfiler?.noteHitCloth('hosieryMasked', leg.side, inputType);
 		return {blocked : true};
 	}
-	window.__silkProfiler?.noteHitCloth('hosiery', leg.side);
+	window.__silkProfiler?.noteHitCloth('hosiery', leg.side, inputType);
 	return nearest;
 }
 // Loft a continuous, tapered glove around the pinch. Its local origin is the
@@ -42582,7 +42582,7 @@ function capturePointer(e)
 	goalAngle = angle;
 	goalPitch = pitch;
 	updateRay(e);
-	const hit = rotate ? null : hitCloth();
+	const hit = rotate ? null : hitCloth(e.type);
 	if (hit?.blocked)
 	{
 		e.preventDefault();
@@ -43961,17 +43961,23 @@ function animate(ms)
 		profile.addStage(profileFrame, 'uiAndUniforms', profileStart);
 	profileStart = profileFrame ? performance.now() : 0;
 	const yarnGpuQuery = profileFrame ? profile.beginGpuScope('yarnShadow') : null;
+	if (profileFrame)
+		profile.setRendererPass('yarnShadow');
 	yarnShadows();
 	if (profileFrame)
 	{
+		profile.setRendererPass(null);
 		profile.endGpuScope(yarnGpuQuery);
 		profile.addStage(profileFrame, 'yarnShadowUpdate', profileStart);
 	}
 	profileStart = profileFrame ? performance.now() : 0;
 	const sceneGpuQuery = profileFrame ? profile.beginGpuScope('sceneRender') : null;
+	if (profileFrame)
+		profile.setRendererPass('sceneRender');
 	renderer.render(scene, camera);
 	if (profileFrame)
 	{
+		profile.setRendererPass(null);
 		profile.endGpuScope(sceneGpuQuery);
 		profile.addStage(profileFrame, 'rendererSubmit', profileStart);
 		profileFrame.rendered = true;
@@ -44052,6 +44058,8 @@ requestAnimationFrame(animate);</script>
   let activeRaycastSample = null;
   let inputEventOverflow = 0, raycastOverflow = 0;
   const MAX_INPUT_EVENTS = 4096, MAX_RAYCAST_SAMPLES = 2048;
+  const MAX_RENDER_CALLS = 4096, MAX_GL_API_SAMPLES = 8192;
+  let renderCallOverflow = 0, glApiOverflow = 0, activeRendererPass = null;
 
   function createGpuTimer() {
     const canvas = document.querySelector('canvas');
@@ -44212,6 +44220,51 @@ requestAnimationFrame(animate);</script>
     raycasterPrototype.intersectObjects=wrappedIntersectObjects;
   }
 
+  function hookRendererBufferDirect() {
+    const target = typeof renderer === 'undefined' ? null : renderer;
+    if (!target || typeof target.renderBufferDirect !== 'function' ||
+        target.renderBufferDirect.__silkProfilerWrapped)
+      return;
+    const original = target.renderBufferDirect;
+    const wrapped = function() {
+      if (!recording || !report)
+        return original.apply(this, arguments);
+      const startedAt = performance.now();
+      const geometry = arguments[2], material = arguments[3], object = arguments[4], group = arguments[5];
+      try {
+        return original.apply(this, arguments);
+      } finally {
+        const endedAt = performance.now();
+        const position = geometry?.attributes?.position;
+        const index = geometry?.index;
+        const sample = {
+          frame:window.__silkProfiler?.current?.frame ?? null,
+          elapsedMs:+(endedAt-captureEpoch).toFixed(3),
+          pass:activeRendererPass || 'unclassified',
+          objectName:object?.name || null,
+          objectType:object?.type || null,
+          materialName:material?.name || null,
+          materialType:material?.type || null,
+          materialSide:material?.side ?? null,
+          transparent:material?.transparent ?? null,
+          depthWrite:material?.depthWrite ?? null,
+          positionCount:position?.count ?? null,
+          indexCount:index?.count ?? null,
+          groupStart:group?.start ?? null,
+          groupCount:group?.count ?? null,
+          materialIndex:group?.materialIndex ?? null,
+          durationMs:+(endedAt-startedAt).toFixed(3)
+        };
+        if (report.renderCalls.length < MAX_RENDER_CALLS)
+          report.renderCalls.push(sample);
+        else
+          renderCallOverflow++;
+      }
+    };
+    wrapped.__silkProfilerWrapped = true;
+    target.renderBufferDirect = wrapped;
+  }
+
   function byteLength(value) {
     return typeof value === 'number' || value == null ? 0 : (Number(value.byteLength) || 0);
   }
@@ -44237,8 +44290,18 @@ requestAnimationFrame(animate);</script>
       if(active)onCall(this,arguments);
       try { return original.apply(this,arguments); }
       finally {
-        if(active&&metric==='draw')counters.glDrawCpuMs+=performance.now()-startedAt;
-        else if(active&&metric==='buffer')counters.glBufferCpuMs+=performance.now()-startedAt;
+        if(active&&metric) {
+          const endedAt=performance.now(), durationMs=endedAt-startedAt;
+          if(metric==='draw')counters.glDrawCpuMs+=durationMs;
+          else if(metric==='buffer')counters.glBufferCpuMs+=durationMs;
+          if(report.glApiCalls.length<MAX_GL_API_SAMPLES) {
+            report.glApiCalls.push({
+              frame:window.__silkProfiler?.current?.frame??null,
+              elapsedMs:+(endedAt-captureEpoch).toFixed(3),
+              category:metric,method:name,durationMs:+durationMs.toFixed(3)
+            });
+          } else glApiOverflow++;
+        }
       }
     };
     wrapped.__silkProfilerWrapped=true;
@@ -44365,6 +44428,38 @@ requestAnimationFrame(animate);</script>
       raycastOverflow,
       stages
     };
+    const glApiCpuMs = {draw:{},buffer:{}};
+    for (const category of ['draw','buffer']) {
+      const calls=report.glApiCalls.filter(item=>item.category===category);
+      for (const method of [...new Set(calls.map(item=>item.method))]) {
+        const values=calls.filter(item=>item.method===method).map(item=>item.durationMs);
+        glApiCpuMs[category][method]={
+          ...summarize(values),
+          totalMs:+values.reduce((sum,value)=>sum+value,0).toFixed(3)
+        };
+      }
+    }
+    const renderPasses=[...new Set(report.renderCalls.map(item=>item.pass))];
+    const renderByPass={};
+    for (const pass of renderPasses) {
+      const samples=report.renderCalls.filter(item=>item.pass===pass);
+      renderByPass[pass]={
+        count:samples.length,
+        durationMs:summarize(samples.map(item=>item.durationMs))
+      };
+    }
+    report.summary.glApiCpuMs=glApiCpuMs;
+    report.summary.glApiOverflow=glApiOverflow;
+    report.summary.slowestGlApiCalls=report.glApiCalls.slice()
+      .sort((a,b)=>b.durationMs-a.durationMs).slice(0,12);
+    report.summary.renderBufferDirect={
+      count:report.renderCalls.length,
+      durationMs:summarize(report.renderCalls.map(item=>item.durationMs)),
+      byPass:renderByPass,
+      slowest:report.renderCalls.slice()
+        .sort((a,b)=>b.durationMs-a.durationMs).slice(0,16)
+    };
+    report.summary.renderCallOverflow=renderCallOverflow;
     report.summary.gpuTimer=gpuTimer.finish();
     button.textContent = '✅ 已下載 JSON (點擊可重測)';
     button.style.borderColor = '#4caf50';
@@ -44446,12 +44541,15 @@ requestAnimationFrame(animate);</script>
           Math.max(0, (DURATION_MS - (now - startTime)) / 1000).toFixed(1) + 's)';
     }
   };
+  profiler.setRendererPass=name=>{activeRendererPass=name;};
+  hookRendererBufferDirect();
   profiler.beginGpuScope=name=>gpuTimer.begin(name);
   profiler.endGpuScope=scope=>gpuTimer.end(scope);
-  profiler.noteHitCloth=(region,legSide)=>{
+  profiler.noteHitCloth=(region,legSide,inputType)=>{
     if(!recording||!activeRaycastSample)return;
     activeRaycastSample.hitClothRegion=region;
     if(Number.isFinite(legSide))activeRaycastSample.legSide=legSide;
+    if(typeof inputType==='string')activeRaycastSample.inputType=inputType;
     activeRaycastSample=null;
   };
   window.__silkProfiler = profiler;
@@ -44480,6 +44578,9 @@ requestAnimationFrame(animate);</script>
     activeInputEvent=null;
     inputEventOverflow=0;
     raycastOverflow=0;
+    renderCallOverflow=0;
+    glApiOverflow=0;
+    activeRendererPass=null;
     report = {
       meta: {
         source: 'silk_M.html',
@@ -44495,12 +44596,17 @@ requestAnimationFrame(animate);</script>
         webglCounters: 'Counts drawElements/drawArrays/drawRangeElements and instanced variants; counts bufferSubData and typed-array bufferData uploads. Multi-draw extensions are not counted; triangle primitive counts are estimates.',
         gpuTimerQuery:gpuTimer.info,
         inputTiming:'eventTimestampAgeMs is handler-entry time minus Event.timeStamp (an event-time estimate, not hardware latency); dispatchMs ends at the following microtask; toNextRenderedCallbackMs ends when the next rendered RAF callback returns, not at physical display presentation.',
-        raycastTiming:'Wraps THREE.Raycaster.intersectObjects and records object count, hit count and CPU duration.'
+        raycastTiming:'Wraps THREE.Raycaster.intersectObjects and records object count, hit count and CPU duration.',
+        raycastInputAttribution:'hitCloth samples receive the actual pointer event type from the canvas pointerdown handler; other Raycaster calls remain other.',
+        renderCallTiming:'Wraps WebGLRenderer.renderBufferDirect and records per-object/material CPU duration, geometry counts and render pass; this is CPU submission time, not GPU execution.',
+        glApiTiming:'Records per-call CPU duration for each wrapped WebGL draw and buffer API method; these scopes are nested within renderer submission.'
       },
       summary: {},
       frames: [],
       inputEvents:[],
-      raycasts:[]
+      raycasts:[],
+      renderCalls:[],
+      glApiCalls:[]
     };
     gpuTimer.start();
     recording = true;
