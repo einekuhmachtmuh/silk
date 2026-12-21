@@ -43936,13 +43936,19 @@ function animate(ms)
 	if (profileFrame)
 		profile.addStage(profileFrame, 'uiAndUniforms', profileStart);
 	profileStart = profileFrame ? performance.now() : 0;
+	const yarnGpuQuery = profileFrame ? profile.beginGpuScope('yarnShadow') : null;
 	yarnShadows();
 	if (profileFrame)
+	{
+		profile.endGpuScope(yarnGpuQuery);
 		profile.addStage(profileFrame, 'yarnShadowUpdate', profileStart);
+	}
 	profileStart = profileFrame ? performance.now() : 0;
+	const sceneGpuQuery = profileFrame ? profile.beginGpuScope('sceneRender') : null;
 	renderer.render(scene, camera);
 	if (profileFrame)
 	{
+		profile.endGpuScope(sceneGpuQuery);
 		profile.addStage(profileFrame, 'rendererSubmit', profileStart);
 		profileFrame.rendered = true;
 	}
@@ -44018,6 +44024,161 @@ requestAnimationFrame(animate);</script>
 
   let recording = false, startTime = null, previousFrameTime = null;
   let frameIndex = 0, report = null, counters = null;
+  let captureEpoch = 0, pendingInputEvents = [], activeInputEvent = null;
+  let inputEventOverflow = 0, raycastOverflow = 0;
+  const MAX_INPUT_EVENTS = 4096, MAX_RAYCAST_SAMPLES = 2048;
+
+  function createGpuTimer() {
+    const canvas = document.querySelector('canvas');
+    const gl = canvas && (canvas.getContext('webgl2') || canvas.getContext('webgl'));
+    const extension = gl && gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    if (!gl || !extension || typeof gl.createQuery !== 'function' ||
+        typeof gl.getQueryParameter !== 'function') {
+      const reason = !gl ? 'WebGL context unavailable' : 'EXT_disjoint_timer_query_webgl2 unavailable';
+      return {
+        supported:false, reason, start(){}, begin(){return null;}, end(){}, poll(){},
+        finish(){return {supported:false,reason};},
+        get info(){return {supported:false,reason};}
+      };
+    }
+    const free = [], pending = [];
+    const samples = {yarnShadow:[],sceneRender:[]};
+    const POOL_SIZE = 32;
+    let active = null, dropped = 0, disjoint = 0, errors = 0, skipped = 0, started = false;
+    function createPool() {
+      while (free.length + pending.length < POOL_SIZE) {
+        const query = gl.createQuery();
+        if (!query) { errors++; break; }
+        free.push(query);
+      }
+    }
+    function start() { started = true; createPool(); }
+    function begin(name) {
+      if (!recording || !started || active || !free.length ||
+          !Object.prototype.hasOwnProperty.call(samples,name)) {
+        if (recording && started) skipped++;
+        return null;
+      }
+      const query = free.pop();
+      try {
+        gl.beginQuery(extension.TIME_ELAPSED_EXT,query);
+        active = {name,query};
+        return active;
+      } catch (_) { free.push(query); errors++; return null; }
+    }
+    function end(scope) {
+      if (!scope || active !== scope) return;
+      try {
+        gl.endQuery(extension.TIME_ELAPSED_EXT);
+        pending.push(scope);
+      } catch (_) {
+        errors++;
+        try { gl.deleteQuery(scope.query); } catch (_) {}
+      }
+      active = null;
+      createPool();
+    }
+    function poll(force) {
+      if (!started || (!recording && !force)) return;
+      try {
+        if (gl.getParameter(extension.GPU_DISJOINT_EXT)) {
+          disjoint++;
+          for (const item of pending) {
+            try { gl.deleteQuery(item.query); } catch (_) {}
+            dropped++;
+          }
+          pending.length = 0;
+          createPool();
+          return;
+        }
+        for (let i=pending.length-1;i>=0;i--) {
+          const item = pending[i];
+          if (!gl.getQueryParameter(item.query,gl.QUERY_RESULT_AVAILABLE)) continue;
+          const nanoseconds = gl.getQueryParameter(item.query,gl.QUERY_RESULT);
+          if (Number.isFinite(nanoseconds) && nanoseconds >= 0)
+            samples[item.name].push(nanoseconds/1e6);
+          else errors++;
+          pending.splice(i,1);
+          free.push(item.query);
+        }
+      } catch (_) { errors++; }
+    }
+    function finish() {
+      poll(true);
+      const result = {
+        supported:true,
+        extension:'EXT_disjoint_timer_query_webgl2',
+        units:'milliseconds; asynchronous GPU elapsed time',
+        samples:{
+          yarnShadow:summarize(samples.yarnShadow),
+          sceneRender:summarize(samples.sceneRender)
+        },
+        dropped,disjoint,errors,skipped,
+        pendingAtEnd:pending.length,
+        nonBlocking:true
+      };
+      for (const item of pending) { try { gl.deleteQuery(item.query); } catch (_) {} }
+      for (const query of free) { try { gl.deleteQuery(query); } catch (_) {} }
+      pending.length=0; free.length=0; started=false;
+      return result;
+    }
+    return {
+      supported:true,reason:null,start,begin,end,
+      poll:()=>poll(false),finish,
+      get info(){return {supported:true,extension:'EXT_disjoint_timer_query_webgl2'};}
+    };
+  }
+
+  const gpuTimer = createGpuTimer();
+  const inputTypes = ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture','wheel'];
+  for (const type of inputTypes) {
+    window.addEventListener(type,event=>{
+      if (!recording || !report) return;
+      const now=performance.now();
+      const item={
+        type,elapsedMs:+(now-captureEpoch).toFixed(3),startedAt:now,
+        pointerType:event.pointerType||null,
+        button:Number.isFinite(event.button)?event.button:null,
+        dispatchMs:null,toNextRenderedCallbackMs:null,renderedFrame:null
+      };
+      if (report.inputEvents.length<MAX_INPUT_EVENTS) {
+        report.inputEvents.push(item);
+        pendingInputEvents.push(item);
+      } else inputEventOverflow++;
+      activeInputEvent=item;
+      queueMicrotask(()=>{
+        item.dispatchMs=+(performance.now()-now).toFixed(3);
+        if(activeInputEvent===item)activeInputEvent=null;
+      });
+    },{capture:true,passive:true});
+  }
+
+  const raycasterPrototype=window.THREE&&window.THREE.Raycaster&&window.THREE.Raycaster.prototype;
+  if(raycasterPrototype&&!raycasterPrototype.intersectObjects.__silkProfilerWrapped) {
+    const originalIntersectObjects=raycasterPrototype.intersectObjects;
+    const wrappedIntersectObjects=function() {
+      if(!recording||!report)return originalIntersectObjects.apply(this,arguments);
+      const startedAt=performance.now();
+      let result;
+      try {
+        result=originalIntersectObjects.apply(this,arguments);
+        return result;
+      } finally {
+        const durationMs=performance.now()-startedAt;
+        const sample={
+          elapsedMs:+(performance.now()-captureEpoch).toFixed(3),
+          inputType:activeInputEvent?activeInputEvent.type:'other',
+          objectCount:Array.isArray(arguments[0])?arguments[0].length:0,
+          hitCount:result&&Number.isFinite(result.length)?result.length:null,
+          durationMs:+durationMs.toFixed(3)
+        };
+        if(report.raycasts.length<MAX_RAYCAST_SAMPLES)report.raycasts.push(sample);
+        else raycastOverflow++;
+      }
+    };
+    wrappedIntersectObjects.__silkProfilerWrapped=true;
+    raycasterPrototype.intersectObjects=wrappedIntersectObjects;
+  }
 
   function byteLength(value) {
     return typeof value === 'number' || value == null ? 0 : (Number(value.byteLength) || 0);
@@ -44035,17 +44196,21 @@ requestAnimationFrame(animate);</script>
       return Math.max(0, count - 2);
     return 0;
   }
-  function wrapMethod(proto, name, onCall) {
-    if (!proto || typeof proto[name] !== 'function' || proto[name].__silkProfilerWrapped)
-      return;
-    const original = proto[name];
-    const wrapped = function() {
-      if (recording && counters)
-        onCall(this, arguments);
-      return original.apply(this, arguments);
+  function wrapMethod(proto,name,onCall,metric) {
+    if(!proto||typeof proto[name]!=='function'||proto[name].__silkProfilerWrapped)return;
+    const original=proto[name];
+    const wrapped=function() {
+      const active=recording&&counters;
+      const startedAt=active?performance.now():0;
+      if(active)onCall(this,arguments);
+      try { return original.apply(this,arguments); }
+      finally {
+        if(active&&metric==='draw')counters.glDrawCpuMs+=performance.now()-startedAt;
+        else if(active&&metric==='buffer')counters.glBufferCpuMs+=performance.now()-startedAt;
+      }
     };
-    wrapped.__silkProfilerWrapped = true;
-    proto[name] = wrapped;
+    wrapped.__silkProfilerWrapped=true;
+    proto[name]=wrapped;
   }
   function hookWebGL(proto) {
     if (!proto || proto.__silkProfilerHooked)
@@ -44056,7 +44221,7 @@ requestAnimationFrame(animate);</script>
         counters.drawCalls++;
         const count = name === 'drawRangeElements' ? args[3] : args[name === 'drawArrays' ? 2 : 1];
         counters.trianglePrimitivesEstimate += triangleCount(gl, args[0], count);
-      });
+      }, 'draw');
     }
     for (const name of ['drawElementsInstanced', 'drawArraysInstanced']) {
       wrapMethod(proto, name, (gl, args) => {
@@ -44064,12 +44229,12 @@ requestAnimationFrame(animate);</script>
         const count = args[name === 'drawArraysInstanced' ? 2 : 1];
         counters.trianglePrimitivesEstimate += triangleCount(gl, args[0], count) *
           Math.max(0, args[name === 'drawArraysInstanced' ? 3 : 4]);
-      });
+      }, 'draw');
     }
     wrapMethod(proto, 'bufferSubData', (_gl, args) => {
       counters.bufferUploadCalls++;
       counters.bufferUploadBytes += uploadByteLength(args, true);
-    });
+    }, 'buffer');
     wrapMethod(proto, 'bufferData', (_gl, args) => {
       const data = args[1];
       if (typeof data === 'number' || data == null)
@@ -44078,7 +44243,7 @@ requestAnimationFrame(animate);</script>
         counters.bufferUploadCalls++;
         counters.bufferUploadBytes += uploadByteLength(args, false);
       }
-    });
+    }, 'buffer');
   }
   hookWebGL(window.WebGLRenderingContext?.prototype);
   hookWebGL(window.WebGL2RenderingContext?.prototype);
@@ -44112,6 +44277,26 @@ requestAnimationFrame(animate);</script>
     const fixedStepCounts = rendered.map(frame => frame.fixedSteps);
     const totalFixedSteps = fixedStepCounts.reduce((sum, value) => sum + value, 0);
     const sumOf = key => frames.reduce((sum, frame) => sum + frame[key], 0);
+    const inputEventSummary = {};
+    for (const type of inputTypes) {
+      const events=report.inputEvents.filter(item=>item.type===type);
+      inputEventSummary[type]={
+        count:events.length,
+        dispatchMs:summarize(events.map(item=>item.dispatchMs).filter(Number.isFinite)),
+        toNextRenderedCallbackMs:summarize(events.map(item=>item.toNextRenderedCallbackMs).filter(Number.isFinite)),
+        withoutFollowingRenderedCallback:events.filter(item=>item.toNextRenderedCallbackMs===null).length
+      };
+    }
+    const raycastByInput = {};
+    for (const type of [...new Set(report.raycasts.map(item=>item.inputType))]) {
+      const samples=report.raycasts.filter(item=>item.inputType===type);
+      raycastByInput[type]={
+        count:samples.length,
+        durationMs:summarize(samples.map(item=>item.durationMs)),
+        objectCount:summarize(samples.map(item=>item.objectCount)),
+        hitCount:summarize(samples.map(item=>item.hitCount).filter(Number.isFinite))
+      };
+    }
     report.summary = {
       totalFrames: frames.length,
       renderedFrames: rendered.length,
@@ -44133,8 +44318,21 @@ requestAnimationFrame(animate);</script>
       bufferUploadCalls: sumOf('bufferUploadCalls'),
       bufferUploadBytes: sumOf('bufferUploadBytes'),
       bufferAllocationBytes: sumOf('bufferAllocationBytes'),
+      glMethodCpuMs:{
+        draw:summarize(rendered.map(frame=>frame.glDrawCpuMs)),
+        buffer:summarize(rendered.map(frame=>frame.glBufferCpuMs))
+      },
+      inputEvents:inputEventSummary,
+      raycasts:{
+        count:report.raycasts.length,
+        durationMs:summarize(report.raycasts.map(item=>item.durationMs)),
+        byInputType:raycastByInput
+      },
+      inputEventOverflow,
+      raycastOverflow,
       stages
     };
+    report.summary.gpuTimer=gpuTimer.finish();
     button.textContent = '✅ 已下載 JSON (點擊可重測)';
     button.style.borderColor = '#4caf50';
     button.style.color = '#4caf50';
@@ -44154,13 +44352,15 @@ requestAnimationFrame(animate);</script>
     beginFrame(now) {
       if (!recording)
         return null;
+      gpuTimer.poll();
       if (startTime === null) {
         startTime = now;
         previousFrameTime = null;
       }
       counters = {
         drawCalls: 0, trianglePrimitivesEstimate: 0, bufferUploadCalls: 0,
-        bufferUploadBytes: 0, bufferAllocationBytes: 0
+        bufferUploadBytes: 0, bufferAllocationBytes: 0,
+        glDrawCpuMs:0, glBufferCpuMs:0
       };
       const frame = {
         frame: frameIndex++,
@@ -44170,6 +44370,7 @@ requestAnimationFrame(animate);</script>
         fixedSteps: 0, rendered: false, skipped: null,
         drawCalls: 0, trianglePrimitivesEstimate: 0, bufferUploadCalls: 0,
         bufferUploadBytes: 0, bufferAllocationBytes: 0,
+        glDrawCpuMs:0, glBufferCpuMs:0,
         jsHeapMB: performance.memory
           ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(2) : null,
         stages: {}
@@ -44191,7 +44392,19 @@ requestAnimationFrame(animate);</script>
       frame.bufferUploadCalls = counters.bufferUploadCalls;
       frame.bufferUploadBytes = counters.bufferUploadBytes;
       frame.bufferAllocationBytes = counters.bufferAllocationBytes;
+      frame.glDrawCpuMs = +counters.glDrawCpuMs.toFixed(3);
+      frame.glBufferCpuMs = +counters.glBufferCpuMs.toFixed(3);
       report.frames.push(frame);
+      if (frame.rendered) {
+        const renderedAt=performance.now(), remaining=[];
+        for (const item of pendingInputEvents) {
+          if (item.toNextRenderedCallbackMs===null) {
+            item.toNextRenderedCallbackMs=+(renderedAt-item.startedAt).toFixed(3);
+            item.renderedFrame=frame.frame;
+          } else remaining.push(item);
+        }
+        pendingInputEvents=remaining;
+      }
       this.current = null;
       if (now - startTime >= DURATION_MS)
         finishReport();
@@ -44200,6 +44413,8 @@ requestAnimationFrame(animate);</script>
           Math.max(0, (DURATION_MS - (now - startTime)) / 1000).toFixed(1) + 's)';
     }
   };
+  profiler.beginGpuScope=name=>gpuTimer.begin(name);
+  profiler.endGpuScope=scope=>gpuTimer.end(scope);
   window.__silkProfiler = profiler;
   const originalRequestAnimationFrame = window.requestAnimationFrame;
   window.requestAnimationFrame = function(callback) {
@@ -44221,6 +44436,11 @@ requestAnimationFrame(animate);</script>
     frameIndex = 0;
     startTime = null;
     previousFrameTime = null;
+    captureEpoch=performance.now();
+    pendingInputEvents=[];
+    activeInputEvent=null;
+    inputEventOverflow=0;
+    raycastOverflow=0;
     report = {
       meta: {
         source: 'silk_M.html',
@@ -44233,11 +44453,17 @@ requestAnimationFrame(animate);</script>
         timingScope: 'RAF callback CPU duration; stage timings are nested within this callback. rendererSubmit is CPU-side WebGL submission, not GPU execution or completion.',
         actualFixedSteps: 'Read directly from animate() accumulator loop; not estimated from RAF delta.',
         interaction: 'Unscripted user interaction during capture; keep viewport, camera, lighting and operation sequence consistent between runs.',
-        webglCounters: 'Counts drawElements/drawArrays/drawRangeElements and instanced variants; counts bufferSubData and typed-array bufferData uploads. Multi-draw extensions are not counted; triangle primitive counts are estimates.'
+        webglCounters: 'Counts drawElements/drawArrays/drawRangeElements and instanced variants; counts bufferSubData and typed-array bufferData uploads. Multi-draw extensions are not counted; triangle primitive counts are estimates.',
+        gpuTimerQuery:gpuTimer.info,
+        inputTiming:'Window capture listener measures event dispatch through the following microtask; toNextRenderedCallbackMs ends when the next rendered RAF callback returns, not at physical display presentation.',
+        raycastTiming:'Wraps THREE.Raycaster.intersectObjects and records object count, hit count and CPU duration.'
       },
       summary: {},
-      frames: []
+      frames: [],
+      inputEvents:[],
+      raycasts:[]
     };
+    gpuTimer.start();
     recording = true;
     counters = null;
     button.style.borderColor = '#ff5252';
