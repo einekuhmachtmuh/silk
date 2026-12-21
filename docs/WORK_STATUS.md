@@ -2,14 +2,39 @@
 
 更新日期：2026-12-21
 工作分支：native-d3d11-dev
-本輪工作：為 HTML profiler 增加 skirt/reflex CPU substages，並修正同頁面連續 capture 的 GPU query 樣本累積
+本輪工作：分析指定的兩份 substage／GPU profiler capture，新增獨立的 HTML reference repeatability checker，並同步規格與狀態文件
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪程式碼：修改 tests/html_test/silk_M.html 的 profiler CPU substage attribution 與 per-capture GPU query reset；authoritative silk.html、reference capture、native C／HLSL／CSO／ABI、build scripts 及人工 logs 均未修改。IMPLEMENT_DETAIL §10.3、WORK_STATUS、WORK_LOG、LAST_WORK_REPORT 均已同步更新。
+本輪程式碼：新增 tests/html_test/reference_repeatability.html（blob baad4eb8b048ef3a0fc33ff6939b2b402b42e5d2），更新 IMPLEMENT_DETAIL §10.3 與工作文件；未修改 silk_M.html／silk.html、native C／HLSL／CSO／ABI、build scripts 或人工 logs。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
 
-## 最新追加狀態（2026-12-21：HTML profiler substage 與 GPU query reset）
+## 最新追加狀態（2026-12-21：新 profiler capture 與 HTML reference repeatability checker）
+
+### 指定的兩份 30 秒 profiler JSON
+
+- [silk_M_perf_1797855051198.json](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797855051198.json)（blob fe6d9f3a83232802c3930e5c96954cf4aca45189）：Chrome 159／Windows 10、1920×911、DPR 1；301 rendered frames、9.97 Hz；callback CPU mean 82.590 ms（p50 75.5／p95 128.2 ms）；1,473 fixed steps，mean 4.894／rendered frame。CPU stages：skirtStep 24.597 ms、skirtConstraints 22.175 ms、skirtFlush 30.432 ms、skirtFlushHemFacing 13.472 ms、skirtFlushSeparation 9.237 ms、skirtFlushNormalsBounds 6.671 ms、reflexPose 11.563 ms、reflexNormalRebuild 20.237 ms（147 samples）。
+- [silk_M_perf_1797855095333.json](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797855095333.json)（blob 84540f9ca64dc0d33287be7403123c839b4fc90f）：相同 browser／viewport／DPR；259 rendered frames、8.59 Hz；callback CPU mean 93.074 ms（p50 90.6／p95 149.5 ms）；1,274 fixed steps，mean 4.919／rendered frame。CPU stages：skirtStep 25.470 ms、skirtConstraints 23.047 ms、skirtFlush 32.412 ms、skirtFlushHemFacing 14.909 ms、skirtFlushSeparation 9.315 ms、skirtFlushNormalsBounds 7.120 ms、reflexPose 16.252 ms、reflexNormalRebuild 22.375 ms（163 samples）。
+- 第一份 GPU query：sceneRender n=297、mean 29.959／p50 30.959／p95 31.682 ms；yarnShadow n=298、mean 3.039／p50 4.827／p95 6.834 ms。第二份：sceneRender n=256、mean 27.362／p50 27.318／p95 31.589 ms；yarnShadow n=256、mean 3.762／p50 4.896／p95 6.813 ms。兩份 dropped／disjoint／errors／skipped 均為 0，pendingAtEnd 分別 7／6；樣本數與各自 301／259 rendered frames 相稱，沒有前一 capture 累加的跡象，與本輪前置修正的 per-capture reset 相符。
+- 兩份均為 unscripted user interaction，不是固定輸入的 A/B 或 correctness capture。主場景 GPU scope 約 27–31 ms p50，是值得後續 attribution 的成本；尚無足夠 per-object GPU evidence 指定 shader／mesh 根因。rendererSubmit 是 CPU-side WebGL submission，不等於 GPU time，也不包括 display presentation。
+- Parent／child stage 嵌套，不得相加：skirtConstraints 在 skirtStep 內；skirtFlushHemFacing／Separation／NormalsBounds 在 skirtFlush 內；reflexNormalRebuild 在 reflexPose 內。兩份共同顯示 in-place skirt constraints 是 step 的主要已量測子階段，hem-facing 與 panel separation 是 flush 的主要子階段；這只作 bottleneck attribution，不授權在 Stage 5 前改變 solver／derived-data order。
+- renderBufferDirect raw timeline 各保存 4,096／實際 dropped 2,250、1,749 筆；GL API raw timeline 各保存 8,192／dropped 800、229 筆。完整 per-pass／per-method summary 仍由獨立 accumulator 計算。Raycast 分別為 56／75 次，全部來自 pointerdown，不是逐 frame picking。
+
+### 新增 HTML reference repeatability checker
+
+- 新增 [tests/html_test/reference_repeatability.html](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/reference_repeatability.html)，目前 blob baad4eb8b048ef3a0fc33ff6939b2b402b42e5d2。它是獨立 test page；使用者選取同一 scenario 的兩份 .json／.json.gz 後，驗證 schema／source hashes／browser／viewport／project overrides／wind／pick／150-step clock／release boundary，再逐欄位比較 initial state 與 150 frames。
+- 比較器解碼 little-endian base64 typed arrays，列出 exact values、typed-array byte-equal count、最大 absolute／relative difference、first differing index，以及 structural／categorical mismatches；對不同 scenario、source、pick 或測試條件會拒絕當作同一組 repeatability sample。
+- 它不自動產生 tolerances、不標記 comparisonReady、不比較 native、不接入 native regression；只解決 HTML capture 的前置重複性量測。獨立 HTML 不載入 silk_M.html／silk.html，故不增加 performance profiler 的量測開銷或改變 app runtime。
+- 驗證：GitHub read-back blob baad4eb8b048ef3a0fc33ff6939b2b402b42e5d2；inline script 通過 V8 Function parser。Synthetic fixtures 通過 schema／150-step validation、array／object type mismatch、typed-array byte/value diff、full compare UI flow；這不是實際 Chrome file picker、gzip 或大型 JSON capture 驗證。
+
+### 本輪影響與下一個 correctness gate
+
+- 僅新增獨立的 test-only comparison page，並更新 IMPLEMENT_DETAIL §10.3、WORK_STATUS、WORK_LOG、LAST_WORK_REPORT。未改 silk_M.html profiler／capture code、authoritative silk.html、native C／HLSL／CSO／ABI、build scripts、native regression source、tests/compile.log 或 tests/debug.log；未使用 native-d3d11-foundation source。
+- Stage 5 correctness freeze 仍未完成：目前沒有使用者提供的 ordinary／rise fixed-step reference JSON；新比較器只能檢查兩份 HTML references 是否可重現，並非 native comparator。仍須 ordinary 與 rise 各重複至少兩次，檢視所有 150-step state 差異、建立有依據的 per-field tolerances，再實作 native decoder／comparator 並接入 regression。
+- 在上述 gate 完成前，不修改 stocking／skirt authoritative CPU solver、不做 HLSL／D3D11 shader optimization。現存 tests/compile.log 與 tests/debug.log 的既有 PASS 僅適用其原先已測 source revision；本輪沒有重新執行 Windows/UCRT64 build、native regression 或 D3D11 runtime。
+
+
+## 前輪狀態（2026-12-21：HTML profiler substage 與 GPU query reset）
 
 ### 最新兩份 30 秒 capture
 
