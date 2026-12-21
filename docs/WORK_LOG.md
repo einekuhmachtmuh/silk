@@ -2223,7 +2223,8 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 
 - 使用者在 silk_M_chrome.bat 的 Chrome --app 啟動方式下確認 GPU 路徑較順，但原有 JSON 仍透過 Blob、URL.createObjectURL() 與 <a download> 交給瀏覽器下載管理。該機制使用瀏覽器下載位置，不會因為 HTML 位於 tests/html_test/ 就自動寫入來源資料夾。
 - 改用 Chrome File System Access API：由 capture 按鈕的 user gesture 呼叫 showDirectoryPicker({mode:'readwrite'})，明確授權使用者選取 tests/html_test；使用 getFileHandle()、createWritable()、write()、close() 將報表寫入該目錄。瀏覽器必須取得使用者明確選取／授權，頁面不會自行推斷並靜默寫入 file:// 所在目錄。
-- 建立單一 window.__silkTestOutputDirectory，供 30 秒 performance profiler 與 ordinary／rise fixed-step reference capture 共用。Directory handle 只存在頁面記憶體，同一頁面工作階段沿用；重新載入後需再次選取。所有固定步長輸出檔名加 timestamp，避免同類 capture 覆蓋既有資料。
+- 建立單一 window.__silkTestOutputDirectory，供 30 秒 performance profiler 與 ordinary／rise fixed-step reference capture 共用。Directory handle 只存在頁面記憶體，同一頁面工作階段沿用；重新載入後需再次選取。所有 fixed-step 輸出檔名加 timestamp，避免同類 capture 覆蓋既有資料。
+- 最終 HTML source commit 6266e06717d6206c44a29951c28b3afb45cf5370（blob 50714c4d80bf895b2d02de2c7a409566fc1f4060）。Reference 寫入失敗時保留 pending Blob，並鎖住下一次 ordinary／rise capture，直到重試成功，避免待存資料被覆蓋。
 - 效能報表在 30 秒 capture 結束後自動寫入；fixed-step reference JSON／JSON.GZ 在 150 steps 完成及編碼後寫入。I/O 不放進 animate()、RAF 或 fixed-step 迴圈。寫入失敗會明確顯示錯誤並保留待存資料，供使用者重新選取資料夾後重試；不再使用 a.download 或 object URL。
 
 ### 遞迴影響檢查
