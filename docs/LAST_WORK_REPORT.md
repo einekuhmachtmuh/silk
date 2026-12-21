@@ -50,7 +50,8 @@ IMPLEMENT_PLAN §8.1 要求每一步保存 solver state、contact、stretch、sk
 
 - [V3 exporter 初始實作](https://github.com/einekuhmachtmuh/silk/commit/b988a86ca47bdc6e90afa45cd711274ef737f4c7)
 - [stream writer setup hardening](https://github.com/einekuhmachtmuh/silk/commit/44beaabd9d2117c743da3f6ccc0f54c0bf7e2205)
-- [static skirt／hem index buffers](https://github.com/einekuhmachtmuh/silk/commit/b954f66174c75e4a248a44d416ac0af0e2f9d5d5)（silk_M.html 最終 blob：2cd5eb5c1e52307d532a8c6b263a7ea9c223bc1f）
+- [static skirt／hem index buffers](https://github.com/einekuhmachtmuh/silk/commit/b954f66174c75e4a248a44d416ac0af0e2f9d5d5)
+- [capture hook／writer indentation correction](https://github.com/einekuhmachtmuh/silk/commit/49509c23c04af66304655b3e011e27446d75b995)（silk_M.html 最終 blob：4df806c5fdf1e7bdae74519f7c0c418915a53eb6）
 - [V3 comparator 初始實作](https://github.com/einekuhmachtmuh/silk/commit/dcd492d02123fd1eebf762dafd554e97a3ee5eb8)
 - [comparator validation hardening](https://github.com/einekuhmachtmuh/silk/commit/7a5e1611cf390bb682c46328561e2ada380daa68)
 - [static skirt／hem topology validation](https://github.com/einekuhmachtmuh/silk/commit/c3297656f30d4fb7fc5558b43b940a443c054713)（reference_repeatability.html 最終 blob：b41ea99d473a0985e381e3514daec8b35c59bc88）
