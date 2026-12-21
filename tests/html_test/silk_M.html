@@ -44094,7 +44094,7 @@ function animate(ms)
 		profile.addStage(profileFrame, 'rendererSubmit', profileStart);
 		profileFrame.rendered = true;
 	}
-		window.__silkReferenceCapture?.afterFrame?.({
+	window.__silkReferenceCapture?.afterFrame?.({
 			displayDtSeconds : dt, fixedSteps, windTime, accumulatorSeconds : accumulator
 		});
 }
@@ -44149,7 +44149,7 @@ window.__silkReferenceCapture = silkReferenceCapture;
 		}
 	}
 
-		async function createWritableFile(filename)
+	async function createWritableFile(filename)
 	{
 		if (!directoryHandle)
 			throw new Error('尚未選擇 JSON 輸出資料夾。');
