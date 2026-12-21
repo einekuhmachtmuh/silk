@@ -2,14 +2,38 @@
 
 更新日期：2026-12-21
 工作分支：native-d3d11-dev
-本輪工作：修正 HTML fixed-step reference capture 的 rise hit 搜尋 false negative，並同步規格與工作紀錄
+本輪工作：修正 HTML fixed-step reference capture 的 floating-point clock quantization，並分析指定的兩份 30 秒 profiler JSON
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪程式碼：修改 tests/html_test/silk_M.html 的 rise-only reference picker（blob 82573dbb080fab54e87bcb9005c3ec00e7de4d3f），並更新 tests/html_test/reference_repeatability.html 的 picker metadata 驗證（blob edd25ac3c45819f4167c27e93efc6cbc78eeff72）；更新 IMPLEMENT_DETAIL §10.3 及工作文件。未修改 authoritative silk.html、native C／HLSL／CSO／ABI、build scripts 或人工 logs。
+本輪程式碼：更新 tests/html_test/silk_M.html 的 deterministic fixed-dt／step-wind clock adapter（blob e3c34e4167438371ab6cd37f704bcca15d0df9be），更新 tests/html_test/reference_repeatability.html 的 clockMode 相容性驗證（blob b3f690fc18bc13a9372e027e89df8a020c927b47）；更新 IMPLEMENT_DETAIL §10.3、WORK_LOG §63 及本報告。未修改 authoritative silk.html、native C／HLSL／CSO／ABI、build scripts 或人工 logs。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
 
-## 最新追加狀態（2026-12-21：rise reference capture 搜尋修正）
+## 最新追加狀態（2026-12-21：fixed-step reference clock 修正與最新 profiler 數據）
+
+### 指定的兩份 30 秒 profiler JSON
+
+- [silk_M_perf_1797857324302.json](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797857324302.json)：Chrome 159／Windows 10、1920×911、DPR 1；276 rendered frames、effective RAF 9.16 Hz、callback CPU mean 90.084 ms；1,361 fixed steps。主要 CPU stage mean：`physics` 12.187 ms、`skirtStep` 26.233 ms、`skirtConstraints` 23.707 ms、`skirtFlush` 30.557 ms、`skirtFlushHemFacing` 14.634 ms、`rendererSubmit` 2.686 ms。
+- 第一份 GPU query：`sceneRender` n=273、mean 30.398／p50 31.028／p95 32.052 ms；`yarnShadow` n=274、mean 3.756／p50 4.902／p95 5.058 ms；disjoint／errors／dropped／skipped 均為 0，pendingAtEnd=5。
+- [silk_M_perf_1797857407858.json](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797857407858.json)：相同 browser／viewport／DPR；252 rendered frames、effective RAF 8.35 Hz、callback CPU mean 98.536 ms；1,247 fixed steps。主要 CPU stage mean：`physics` 15.356 ms、`skirtStep` 26.900 ms、`skirtConstraints` 24.190 ms、`skirtFlush` 30.440 ms、`skirtFlushHemFacing` 14.679 ms、`rendererSubmit` 2.731 ms。
+- 第二份 GPU query：`sceneRender` n=249、mean 31.436／p50 31.645／p95 32.188 ms；`yarnShadow` n=249、mean 4.412／p50 4.906／p95 5.095 ms；disjoint／errors／dropped／skipped 均為 0，pendingAtEnd=6。
+- 兩份 profiler report 的 rendered callbacks 均執行 4–5 個 fixed substeps，沒有 zero-fixed frame。它們是 30 秒 unscripted performance capture，不是 150-step ordinary／rise correctness capture。Scene GPU scope 是該 pass 的 GPU elapsed，不是完整 frame/presentation；`rendererSubmit` 是 CPU submission。Parent／child stage 巢狀，不可相加。資料可顯示 GPU scene rendering 與 skirt step／flush 都有負載，但尚不能單獨歸因某個 shader／mesh；Stage 5 完成前不據此修改 solver 或 HLSL。
+
+### Reference capture 時鐘錯誤與修正
+
+- 使用者回報：`固定步長時鐘偏離預期：fixedSteps=0, dt=0.011111111111110858`。此錯誤來自 test harness：它將 `lastClock` 設為 `windEpoch`，再傳入 `windEpoch+n×STEP_SECONDS×1000`；`animate(ms)` 透過絕對 timestamp 相減重建 `dt`。回報 dt 比 IEEE-754 的 `1/90`（`0.011111111111111112`）少 `2.5326962749261384e-16`。Accumulator 當時為 0，因此嚴格的 `accumulator >= step` 不成立，該 frame 執行 0 個 substeps。這是 test-only clock quantization，不是原始 `silk.html` solver bug。
+- `tests/html_test/silk_M.html` 現由 harness 對每個人工 callback 直接提供 `fixedDtSeconds=1/90` 及 `fixedWindTimeSeconds=(stepIndex+1)/90`；capture 時直接將當步 wind time 傳給 `drape.step()`，並 bypass idle-RAF gate。每個 frame 嚴格檢查恰好 1 step、dt 精確等於 `STEP_SECONDS`、accumulator 為 0、wind time 正確；每步及整次 capture 都清除 override。新增 `meta.clockMode=explicit-fixed-dt-and-step-wind-time`。
+- 一般 RAF path 不變：仍由 display timestamp 計算 dt/wind，idle gate 與原 solver 的嚴格 `>=` 均保留；沒有 epsilon、solver、物理公式或 update order 變更。Authoritative `silk.html` 未修改。
+- Test-page commit：[a630807](https://github.com/einekuhmachtmuh/silk/commit/a630807459514a5f4d0fec839986a24cf2581822)，blob `e3c34e4167438371ab6cd37f704bcca15d0df9be`。Repeatability utility commit：[0237e2d](https://github.com/einekuhmachtmuh/silk/commit/0237e2d67f678c244fad37f16510aba81168dacc)，blob `b3f690fc18bc13a9372e027e89df8a020c927b47`；`clockMode` 已納入 compatibility keys，缺少或不同值的 capture 會被拒絕混比。
+
+### 驗證與限制
+
+- V8 Function parser 已通過修改後的 `animate()`、reference capture harness 與 repeatability utility inline script。Synthetic arithmetic test 重現舊 dt 會執行 0 steps；新直接傳入 `STEP_SECONDS` 後 150 frames 恰好執行 150 steps，每 frame 一步且 accumulator 全為 0。Source checks 也確認 clockMode metadata／validation 及 override cleanup。
+- 這些是 syntax／synthetic clock tests，不是目標 Chrome／WebGL integration。尚未執行 ordinary 或 rise 真實 capture，尚未產生 reference JSON，亦未確認目標 Chrome File System Access 寫檔。
+- `tests/compile.log` 與 `tests/debug.log` 未更改；其中現有 Debug／Release、native regression 與 D3D11 runtime PASS 仍只適用原記錄的 source revision，不能當作本輪 HTML test-page 的實機驗證。本輪沒有執行 Windows/UCRT64 build、native regression 或 D3D11 runtime，也沒有使用 foundation branch source。
+- Stage 5 correctness freeze 仍未完成。下一步須在目標 Chrome 固定 browser／GPU／viewport／DPR／camera／lighting，ordinary 與 rise 各自至少重複兩次；使用更新後的 `reference_repeatability.html` 比較初始 pick 與 150-step state。之後才可建立 per-field tolerances、native decoder／comparator 並接入 regression。在此 gate 完成前不修改 authoritative solver 或 shader。
+
+## 前一輪狀態（2026-12-21：rise reference capture 搜尋修正）
 
 ### 問題與根因
 
