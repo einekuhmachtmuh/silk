@@ -2666,13 +2666,18 @@ static int silk_renderer_create_device(SilkRenderer *renderer)
 	D3D11_FEATURE_DATA_THREADING threading;
 	UINT format_support = 0u;
 	UINT srgb_format_support = 0u;
+	UINT device_flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
 	HRESULT hresult;
 	int success = 0;
+
+#ifdef SILK_DEBUG
+	device_flags |= D3D11_CREATE_DEVICE_DEBUG;
+#endif
 
 	hresult = D3D11CreateDevice(NULL,
 								D3D_DRIVER_TYPE_HARDWARE,
 								NULL,
-								D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+								device_flags,
 								&requested_feature_level,
 								1u,
 								D3D11_SDK_VERSION,
@@ -2701,6 +2706,19 @@ static int silk_renderer_create_device(SilkRenderer *renderer)
 		silk_debug_report_failure("QueryInterface(ID3D11Device1)", hresult, ERROR_SUCCESS);
 		goto cleanup;
 	}
+
+#ifdef SILK_DEBUG
+	hresult = ID3D11Device_QueryInterface(
+		base_device,
+		&IID_ID3D11InfoQueue,
+		(void **)&renderer->debug_info_queue);
+	if (FAILED(hresult))
+	{
+		silk_debug_report_failure("QueryInterface(ID3D11InfoQueue)", hresult, ERROR_SUCCESS);
+		goto cleanup;
+	}
+	SILK_DEBUG_LOG("D3D11 Debug Layer enabled; InfoQueue will be audited during renderer teardown.\n");
+#endif
 
 	hresult = ID3D11DeviceContext_QueryInterface(base_context,
 													&IID_ID3D11DeviceContext1,
@@ -4164,12 +4182,115 @@ int silk_renderer_draw_frame(
 
 #undef SILK_RENDERER_GPU_FRAME_ABORT
 
-void silk_renderer_destroy(SilkRenderer *renderer)
+static int silk_renderer_debug_audit_info_queue(SilkRenderer *renderer)
 {
-	UINT mesh_index;
+	UINT64 message_count;
+	UINT64 message_index;
+	UINT64 warning_count = 0u;
+	UINT64 error_count = 0u;
+	UINT64 corruption_count = 0u;
+	int success = 1;
 
 	if (renderer == NULL)
-		return;
+		return 0;
+	if (renderer->debug_info_queue == NULL)
+	{
+		if (renderer->device != NULL)
+			SILK_DEBUG_LOG("D3D11 Debug Layer audit unavailable: ID3D11InfoQueue was not acquired.\n");
+		return renderer->device == NULL;
+	}
+
+	message_count = ID3D11InfoQueue_GetNumStoredMessages(renderer->debug_info_queue);
+	for (message_index = 0u; message_index < message_count; ++message_index)
+	{
+		SIZE_T message_size = 0u;
+		D3D11_MESSAGE *message;
+		HRESULT hresult;
+
+		hresult = ID3D11InfoQueue_GetMessage(
+			renderer->debug_info_queue,
+			message_index,
+			NULL,
+			&message_size);
+		if (FAILED(hresult) || message_size < sizeof(*message))
+		{
+			SILK_DEBUG_LOG(
+				"D3D11 Debug Layer audit could not size message %llu (HRESULT=0x%08lx).\n",
+				(unsigned long long)message_index,
+				(unsigned long)(uint32_t)hresult);
+			success = 0;
+			continue;
+		}
+
+		message = (D3D11_MESSAGE *)malloc(message_size);
+		if (message == NULL)
+		{
+			SILK_DEBUG_LOG(
+				"D3D11 Debug Layer audit could not allocate %llu bytes for message %llu.\n",
+				(unsigned long long)message_size,
+				(unsigned long long)message_index);
+			success = 0;
+			continue;
+		}
+
+		hresult = ID3D11InfoQueue_GetMessage(
+			renderer->debug_info_queue,
+			message_index,
+			message,
+			&message_size);
+		if (FAILED(hresult))
+		{
+			SILK_DEBUG_LOG(
+				"D3D11 Debug Layer audit could not read message %llu (HRESULT=0x%08lx).\n",
+				(unsigned long long)message_index,
+				(unsigned long)(uint32_t)hresult);
+			success = 0;
+			free(message);
+			continue;
+		}
+
+		if (message->Severity == D3D11_MESSAGE_SEVERITY_CORRUPTION)
+			++corruption_count;
+		else if (message->Severity == D3D11_MESSAGE_SEVERITY_ERROR)
+			++error_count;
+		else if (message->Severity == D3D11_MESSAGE_SEVERITY_WARNING)
+			++warning_count;
+
+		if (message->Severity <= D3D11_MESSAGE_SEVERITY_WARNING)
+		{
+			const char *severity =
+				message->Severity == D3D11_MESSAGE_SEVERITY_CORRUPTION ? "CORRUPTION" :
+				message->Severity == D3D11_MESSAGE_SEVERITY_ERROR ? "ERROR" : "WARNING";
+			SILK_DEBUG_LOG(
+				"[D3D11][%s] category=%u id=%u: %s\n",
+				severity,
+				(unsigned int)message->Category,
+				(unsigned int)message->ID,
+				message->pDescription != NULL ? message->pDescription : "(no description)");
+		}
+		free(message);
+	}
+
+	if (warning_count != 0u || error_count != 0u || corruption_count != 0u)
+		success = 0;
+
+	SILK_DEBUG_LOG(
+		"D3D11 Debug Layer audit: messages=%llu warnings=%llu errors=%llu corruptions=%llu result=%s.\n",
+		(unsigned long long)message_count,
+		(unsigned long long)warning_count,
+		(unsigned long long)error_count,
+		(unsigned long long)corruption_count,
+		success ? "PASS" : "FAIL");
+	return success;
+}
+
+int silk_renderer_destroy(SilkRenderer *renderer)
+{
+	UINT mesh_index;
+	int debug_audit_passed = 1;
+
+	if (renderer == NULL)
+		return 1;
 	if (renderer->context != NULL)
 		ID3D11DeviceContext1_ClearState(renderer->context);
 #ifdef SILK_DEBUG
@@ -4312,9 +4433,15 @@ void silk_renderer_destroy(SilkRenderer *renderer)
 		ID3D11RenderTargetView_Release(renderer->render_target_view);
 	if (renderer->swap_chain != NULL)
 		IDXGISwapChain1_Release(renderer->swap_chain);
+	if (renderer->debug_info_queue != NULL)
+	{
+		debug_audit_passed = silk_renderer_debug_audit_info_queue(renderer);
+		ID3D11InfoQueue_Release(renderer->debug_info_queue);
+	}
 	if (renderer->context != NULL)
 		ID3D11DeviceContext1_Release(renderer->context);
 	if (renderer->device != NULL)
 		ID3D11Device1_Release(renderer->device);
 	ZeroMemory(renderer, sizeof(*renderer));
+	return debug_audit_passed;
 }
