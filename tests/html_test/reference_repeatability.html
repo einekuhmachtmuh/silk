@@ -199,7 +199,8 @@ function validateCapture(report, label, streaming = false)
 				errors.push(label + ': V'+report.schemaVersion+' initial patch state／topology／derived geometry 不完整或長度不符。');
 			if (report.schemaVersion === 3)
 			{
-				const legKeys = [ 'baseCloth','baseSkin','calmSkin','clothPosition','clothNormal',
+				const legKeys = [ 'rest','calmRest','baseCloth','baseSkin','calmSkin','poseRows',
+					'colliders','clothPosition','clothNormal',
 					'clothIndex','restWale','riseWeave','stretch','skinPosition','skinNormal','skinIndex' ];
 				if (!Array.isArray(report.initial.legs) || report.initial.legs.length !== 2 ||
 					report.initial.legs.some(leg => legKeys.some(key => !isEncodedArray(leg[key]))))
@@ -370,8 +371,10 @@ async function* readJsonLines(file)
 function validateJsonLinesFrame(frame, index, header, label)
 {
 	const errors = [];
+	if (!frame || typeof frame !== 'object')
+		return [label + ': frame ' + index + ' 不是 object。'];
 	const meta = header.meta, initial = header.initial;
-	if (!frame || frame.stepIndex !== index || frame.fixedSteps !== 1 ||
+	if (frame.stepIndex !== index || frame.fixedSteps !== 1 ||
 		Math.abs(frame.displayDtSeconds - 1 / 90) > 1e-8 ||
 		Math.abs(frame.windTimeSeconds - (index + 1) / 90) > 1e-8 ||
 		frame.windStrength !== 1)
