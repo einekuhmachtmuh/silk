@@ -1614,7 +1614,15 @@ WebGL counters 統計 indexed／non-indexed／range／instanced draw calls，依
 
 比較不同報表須固定 viewport／DPR、camera、lighting、browser／GPU／driver 與 interaction trajectory，並查看 sample count、p50／p95／max；低樣本或背景分頁節流不可宣稱為穩態 FPS。Profiler wrapping、事件觀測、GPU query 建立與 poll 本身都會增加少量測量成本；新增 per-draw/per-API objects 與 timers 亦會增加 profiler overhead，因此同一 profiler version、同一測試條件的報表才可直接比較。
 
-此 profiler 只提供效能歸因，不輸出 solver state。Stage 5 仍須由獨立 HTML reference capture 逐 fixed substep 保存 stocking node／velocity、collision／stitch-copy、contact field、skirt state、確定 input／wind trajectory 與 tolerances；不得以 profiler report 代替 golden dataset。
+**Fixed-step HTML reference capture（test-only）：**
+
+`tests/html_test/silk_M.html` 現提供兩種獨立 capture：`ordinary`（一般 hosiery leg patch）與 `rise`（hip/rise stitch patch）。它使用測試頁現有 `hitCloth()` 找到可見 hosiery triangle，並呼叫原有 `beginGrab()`、`targetFromVector()`、`release()`；不另行複製或近似 `physics()`、`drape.step()`、collision 或 derived-data 演算法。預設場景重設為 wardrobe index 0、120D、elastic 65、wind enabled，將 `prefers-reduced-motion` 的模擬差異於 capture 期間暫時覆寫為標準 motion，並把原始系統偏好寫入 metadata。
+
+`animate()` 在 capture 期間由 harness 傳入合成 timestamp，每個 display frame 固定 `1/90 s`，必須恰好完成一個 fixed substep；原有單步順序不變：`dressHull.clear()` → `physics(step)` → `drape.step(...)` → `drape.flush()`／derived data → render。輸入軌跡前 45 個 frame 執行固定 world-space delta（由測試頁實際 `targetFromVector()` 路徑套用），step index 45 呼叫 `release()`，其後 104 個 frame 觀察 release settling。Wind clock 固定由 `(stepIndex + 1) / 90` 推進。Capture 期間暫停正常 RAF callback 的 solver 執行，只允許 harness 手動執行這 150 個 timestamp；完成後恢復一般 RAF 排程。
+
+Initial snapshot 保存 patch topology／neighbor／copy 關係、腿部 rest／pose／collider 資料、dress-hull radii／hanging／contact、drape rest／calm pose／constraint／render mapping，以及 skirt／hem／edge-shadow 初值。每個 fixed substep 保存 stocking node displacement／velocity／position／normal／stretch、seam 或 canonical stitch copies、leg pose／collider centers、reflex／swing／body matrix、contact-hull sparse field、drape position／previous／air state、skirt render position／normal、hem-facing position／normal 與 edge-shadow pixels。Typed arrays 以 little-endian base64 編碼；優先輸出 gzip JSON，瀏覽器不支援 `CompressionStream` 時輸出未壓縮 JSON。檔案 metadata 帶有 authoritative `silk.html` blob SHA 與本 test-page base blob SHA，便於追溯來源版本。
+
+此工具只直接呼叫現有 high-level HTML input functions，不派送 DOM PointerEvent，也不代表 Win32 pointer／capture／focus／Alt+Tab input integration 已獲驗證。輸出明確設定 `comparisonReady=false`、`tolerances=null`：它是待重複性驗證的 reference capture 候選資料，不是已接受的 golden baseline。仍須在相同環境重複 ordinary／rise capture、比較可重現性、決定每個 state field 的容許誤差，並接入 native regression，Stage 5 才能 freeze；不可用這個 exporter 的存在代替上述驗收。
 
 ## 11. 本文件未宣稱的事項
 
