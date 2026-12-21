@@ -1620,3 +1620,208 @@ HTML semantic baseline remains the skirt drape／collision step indexed under `s
 - `tests/math_test.c::silk_test_camera_orbit_trajectory_step` derives the expected angles independently, checks the resulting quaternion and basis invariants, and is included in the ordered camera trajectory at six viewport widths. It also verifies NaN／infinity／zero-width rejection and failure atomicity.
 - Source index: `src/camera.c` lines 173–204; `src/camera.h` lines 33–37; `src/win32_app.c` lines 541–550; `tests/math_test.c` lines 400–440. No `native-d3d11-foundation` code was copied for this slice.
 - The latest manual `tests/compile.log` records **3,265,455 Debug assertions PASS** and includes `silk_test_camera_input_trajectory`; the log commit follows the source/test commit with no intervening C／HLSL changes. `tests/debug.log` records **508 runtime frames**, 13 CPU metrics, 2 GPU metrics, 4 dropped queries and 0 query errors. This establishes the camera helper's API-level Debug regression, not Win32 message／capture／focus／resize replay. The user reports all latest Debug／Release visual functions normal; per-material pixel/reference acceptance remains open.
+
+## IMPLEMENT_DETAIL 主章節歷史狀態快照
+
+以下段落原本散落於函式／演算法章節，屬於特定日期的 source、build、test 或 runtime snapshot，而非持續有效的函式契約。為保留資訊，附上原始行號與原文；目前狀態以 `WORK_STATUS.md` 與最新人工 logs 為準。
+
+### 原 IMPLEMENT_DETAIL.md 行 163 — Scene integration snapshot before later source integration
+
+此 owner **不等於完整 runtime scene**：目前只新增 cropped torso yoke／abdomen skin，並非完整 upper-body／full-body skin。Camera／current-position hosiery picking、ordinary／rise patch builders、Win32 drag target、CPU stocking solver／release settling、stocking contact→skirt fixed-step、post-substep derived-data 與 D3D11 opaque diagnostic renderer 已有 source connection；本輪再新增 skirt dirty flush 與 dynamic outer／hem VBs。Body pull-swing 與 display-frame reflex／bilateral leg-pose 已 source-integrated，尚待目標 build／test／runtime；body world transform 尚未接線；skirt outer／hem blocker picker 已讀 simulation-owned dynamic render meshes，waistband 與 body／briefs／saddle 仍讀 rest geometry；正式 material／transparent draw passes 與 GPU edge-shadow consumer 尚未建立。Completeness validation 只涵蓋 CPU owners，renderer resource validation 另由 renderer 建立時執行。
+
+### 原 IMPLEMENT_DETAIL.md 行 296 — Rise stitch graph source-only snapshot
+
+- `joined_stitch_count` 對應 copies 數大於一的 nodes。建圖成功時會先完成所有配置及 face references，再對 joined nodes 累加 incident triangles 的未正規化 cross products、正規化一次並寫回每個 copy；零向量和回傳零 normal。`silk_geometry_update_rise_stitch_normals` 接收 caller 提供的目前 positions／normal arrays，因此可在先完成 chart-local normal 計算後覆寫 joined-copy slots；失敗不部分寫入 normals。Graph build 的 output 必須零初始化或先 destroy；所有失敗路徑保留 caller graph 與 mesh normals。已在 `tests/math_test.c` 新增 graph-specific fixtures，涵蓋 source-order IDs／quantized cross-chart copies、invalid IDs、CSR offsets/counts、undirected unique adjacency、incident-face corner order（包含重複 corner 及第二輪仍收集首頂點低於 1.95 的 faces）、rest／current joined normals、unjoined-normal preservation、invalid-input failure atomicity 與 destroy；**本次尚未執行編譯或測試，故 fixtures 尚未驗證**。此程式仍未接入 scene／solver。
+
+### 原 IMPLEMENT_DETAIL.md 行 301 — Pelvic saddle source integration snapshot
+
+`silk_geometry_build_pelvic_saddle_mesh` 已建立獨立共享支撐面，輸出使用 `SilkGeometryMesh.side=0`。拓樸為 16 columns × 50 rows、867 vertices、4,800 indices；section 取樣順序、反轉後的 grid winding、area-weighted normals、column-edge normal seam 與 bounds 依本 branch `silk.html` 的 `pelvicSaddle`／`grid`／`closeNormalSeam` 路徑。它讀取 profile、arch lookup 與 tights course map，不併入兩側 hosiery charts 或 modalBriefs。新增 saddle fixtures 涵蓋拓樸、來源 rail／floor junctions、winding、normal seam、bounds、invalid／occupied output preservation 與 destroy；UCRT debug／release 各以 364,586 assertions 通過，PE import audit 亦通過。此 builder 尚未接入 scene；數值與索引契約以 SILK_REF §14.5.1 為準。
+
+### 原 IMPLEMENT_DETAIL.md 行 307 — Briefs builder test snapshot
+
+`silk_test_geometry_briefs_surface` 與新加入的 `silk_test_geometry_briefs_mesh` 均已登錄 test runner；後者檢查 owner／side、panel fitting reference、UV step、panel／join indices、determinism、finite position／normal／UV、bounds、index ranges、invalid input 與 output preservation。**本次新增的 builder 及其 regression fixtures 尚未執行編譯或測試**，因此目前只能確認程式與 fixtures 已寫入 branch，不能標示為通過。
+
+### 原 IMPLEMENT_DETAIL.md 行 319 — Pre-flush skirt regression snapshot
+
+目前 `tests/compile.log` 的目標 UCRT64 Debug／Release 記錄仍是前一版測試程式：兩種 build 各有 2,973,559 assertions PASS，裙身 rows 30–36 診斷為 samples=35719、hits=35719、misses=0、candidate_triangles=51640759、min_clearance=0.00567703593（row=33、column=235、skirt_triangle=38486、underlay=stocking_right triangle=33025）、max_penetration=0、max_hull_underestimate=0。Debug／Release 均記錄此結果；這是修改前 source 的離散三角形取樣基線，不是本輪 flush regression。
+
+### 原 IMPLEMENT_DETAIL.md 行 321 — Skirt triangle diagnostic method and historic run
+
+本次已將 `tests/math_test.c` 的 diagnostic 擴至 skirt render rows 30–36：七列逐一取樣 vertices 與水平 edge midpoints，共 8,071 點；六個 row bands 的每個實際 indexed triangle 再取 centroid 及三個內部 barycentric points，共 27,648 點，合計預期 35,719 samples。底層八組 mesh triangle 先按其 y interval 建立 128 個 buckets，query 時仍以原始 triangle y bounds 精確複核；另在 rows 30–36 各選 10 個 columns（共 70 條 reference rays），將 bucket query 的 candidate count、support radius、underlay mesh／triangle 與 exhaustive triangle scan 比對，避免索引漏列造成假陰性。診斷輸出最小 radial clearance、最大 penetration、hull support underestimate，並定位 skirt row／column／triangle、sample 類型／序號／座標及 underlay mesh／triangle。此變更只擴充 test-side measurement，沒有改動 skirt rest geometry、collision hull、renderer 或 shader。**驗證紀錄：**目前 tests/compile.log 的 Debug／Release 均已執行 35,719-point diagnostic 並記錄 35,719 hits／0 misses；math_test 各 2,973,559 assertions。70-ray bucket／exhaustive 比對由 regression source 執行，但 compile log 沒有獨立列印該 fixture 的摘要。此結果仍只代表離散樣本與測試涵蓋，不是連續曲面或 GPU rasterization 的完整證明；且 log 早於本輪新增的 skirt flush source。
+
+### 原 IMPLEMENT_DETAIL.md 行 339 — Scene validator initial regression snapshot
+
+`silk_scene_validate_stocking` 現在對每個 vertex 檢查：rest position finite；rest normal 與 rest wale 為 finite unit-or-zero vectors；UV 的兩個分量皆 finite 且落在 [0,1]；stretch finite 且非負；所有 indices 均在 vertex range。`silk_scene_is_unit_or_zero_vec3` 以 double 累加 length-squared，接受 length-squared ≤ 1e-12 的零向量（保留退化 chart 的合法輸出），或與 1 的差不超過 1e-3 的單位向量。這個檢查是目前 CPU mesh 的 renderer-input precondition，不代表 UV／wale／stretch 已上傳 GPU 或正式 shader ABI 已完成。`silk_test_scene_geometry_owner` 新增四項 malformed-data checks：UV < 0、非單位 rest wale、非單位 rest normal、負 stretch；每次都在 validation 後恢復原始 owner buffer。新增 assertions 尚未反映於人工 compile.log，需在目標 UCRT64 重跑 regression。
+
+### 原 IMPLEMENT_DETAIL.md 行 413 — Briefs scene integration pending snapshot
+
+- Native 已有 §3.5 所述的 fitted-surface evaluator 與完整 briefs mesh builder；但 builder 尚未接入 scene、renderer、picking 或 `dressHull`，且本次新增 fixtures 尚未執行。因此目前不能宣稱整體 briefs pipeline 已通過驗收或已可在畫面中 draw／pick／提供 liner triangles。
+
+### 原 IMPLEMENT_DETAIL.md 行 497 — Old picker assertion baseline
+
+- Earlier tests/compile.log snapshot 曾記錄 Debug／Release 各 2,973,559 assertions PASS，以及 rows 30–36 共 35,719 samples、35,719 hits、0 misses、min clearance 0.00567703593、max penetration 0 與 max hull underestimate 0。這是舊 baseline，已由 WORK_STATUS §29 所列較新的 3,258,511-assertion snapshot 取代；兩者均早於 body-transform integration／本次 include 修正，不得視為目前 source PASS。
+
+### 原 IMPLEMENT_DETAIL.md 行 505 — Ordinary patch builder initial source snapshot
+
+**目前已建立 topology-only builder：**`src/stocking.h`／`src/stocking.c` 提供 `silk_stocking_build_leg_patch` 與 `silk_stocking_destroy_patch`。輸入 initialized profiles、對應 side 的 `SilkStockingMesh`、`SILK_RENDERER_PICK_DISPOSITION_STOCKING` 的 `SilkRendererPick`；驗證 hit triangle、indices、barycentric、UV、position 一致，再依 SILK_REF §14.7.2 建立 ordinary patch 的橢圓支撐區域。實作包含 `reach=min(0.68,2.6*radius)`、U=128/V=140 chart、U seam wrap、row 1…139 範圍、saddle cut exclusion、`(1-d)^2.35` node weight、`(1-d)^1.35` load weight、rest normal、zero displacement／velocity、四向 local neighbor indices、完整 quad 的 xyz-component contact-face offsets，以及 `3*(centerY*(U+1)+centerX)` anchor offset。所有 arrays 由 patch 擁有；建立採 temporary aggregate，失敗不改寫 destination，destroy 可重複呼叫。Regression source 檢查 seam-wrap neighbor、node/load weights、neighbor ranges、contact-face component offsets、anchor component offset、saddle cut row exclusion、low-end y<0.02 rejection、rise-height y>2.72 rejection、side mismatch、invalid input／occupied destination transactionality 與 idempotent destroy。既有 UCRT64 Debug／Release math_test log 曾涵蓋當時的 ordinary／rise topology regressions；該人工紀錄不涵蓋本輪新加的 Win32／app lifecycle。
+
+### 原 IMPLEMENT_DETAIL.md 行 511 — Rise patch regression source snapshot
+
+Regression 在 `tests/math_test.c` 以實際 scene graph 尋找一個 y 位於範圍內且同時有左右 chart copies 的 joined stitch，驗證 anchor、跨 chart mask／copy identity、代表 normal、row、weights、zero dynamics、local adjacency、height cutoff、invalid barycentric input、occupied destination 與 idempotent destroy。先前目標 UCRT64 Debug／Release math_test log 涵蓋當時這組 topology regression；該紀錄不代表本輪新增的 Win32／app lifecycle 已通過編譯或實機測試。
+
+### 原 IMPLEMENT_DETAIL.md 行 513 — Rise patch topology-only intermediate state
+
+**刻意保留的後續界線：**目前 pick 與圖表都使用 rest positions；app 只持有 topology 與 copy descriptors，沒有把代表 position 寫回各 chart copy，也沒有 deformed-position picking、drag plane／target、dynamic normal update 或 solver。所有 copies 的 position／normal 同步屬於後續 particle update／solver transaction，不能把 topology selection 誤認為已完成動態 rise simulation。
+
+### 原 IMPLEMENT_DETAIL.md 行 517 — Pointer/solver state separation snapshot
+
+目前 SilkStockingDrag 保存 world anchor、固定 plane normal、raw／bounded world delta、body-local target、raw length／tension、depth offset、initialized 與 held。silk_stocking_begin_drag 只接受 nearest-hit picker 判定的左／右 hosiery hit；以 mouse-down 當刻 camera forward 正規化後固定 drag plane，並採 temporary aggregate 成功後才提交。Triangle、barycentric、UV 與 patch owner 仍分開保存在 SilkRendererPick／SilkStockingPatch。source solver 所需的 origin、age、anchor-rest、contact-node 或 release velocity state 尚未實作，不得把規格欄位視為已落地。現階段不建立 glove／hand mesh。
+
+### 原 IMPLEMENT_DETAIL.md 行 527 — No-tear pointer target pre-solver snapshot
+
+**No-tear 專案覆寫：**目前 C input path 保留未截斷的 raw_delta_world、raw_delta_length 與 raw_tension（所以 tension 可大於 1），但先將 drag-plane 平面內的位移長度限制在 0.918，再依 bounded length 計算 depth offset，最後轉成 body-local target_body_local。這讓輸入可持續至 button-up，而 solver input 不會隨 pointer 距離無界增加；depth offset 仍使 target 長度不等於 0.918。tension>=1 不呼叫 tear、rip cue 或 auto-release。這是專案覆寫，不是 HTML 在 tension>=1 後的行為。**目前只產生 target，尚無 solver 消費 target、vertices deformation、release settling 或實機連續拖拉驗收；新 regression source 尚待目標 UCRT64 build。**
+
+### 原 IMPLEMENT_DETAIL.md 行 531 — Stocking solver integration source snapshot
+
+**已落地的 CPU reference integration／collision slice（2026-12-19，尚待目標平台驗證）：**silk_stocking_step_cpu_reference 只接受 1/90 s fixed step，要求 ordinary／rise patch 恰有一個 active owner，並明確接收 scene-owned SilkLegColliders 與 borrowed SilkSkirtCollisionHull contact owner；caller 每個 fixed substep 先 clear contact field，solver 在碰撞修正／chart-copy 同步完成後 deposit，且不自行 clear。Velocity pass 先完整讀取舊 displacement 計算 neighbor coupling；下一 pass 才積分 displacement，執行 one-sided rest-normal constraint 與 collision correction。held spring=760、release spring=180+100×0.65=245，coupling held=70／release=110，damping held=34／ordinary release=12.55／rise release=2×sqrt(245)。Rise force 另依 rest normal 分解 normal load、tangent shear 與 slide/outward components。
+
+### 原 IMPLEMENT_DETAIL.md 行 543 — Stocking collision regression initial snapshot
+
+**本輪新增 collision regression source（2026-12-19，尚未執行）：**tests/math_test.c 的 silk_test_stocking_cpu_collision_regressions 以獨立 mesh positions、collider rows 與 contact arrays 建立 isolated fixture，不寫回 scene-owned storage。它直接執行 CPU reference，驗證 own +0.005／peer +0.010 padding、非均勻 angular radius 下從 current -X 改採 previous +X 後重新取樣、current／previous near-zero 及 deterministic degenerate fallback；另以 synthetic face quad 分別隔離 AB、AC、AD、ABD、ACD，檢查參與頂點的共同 correction。額外 fixture 驗證 AB correction 對同一 pass 後續 AC sample 的 in-place 影響、三輪上限及 no-contact early exit。既有 silk_test_geometry_leg_colliders 覆核 collider height-row／angular interpolation；這些均為 regression source，尚無本輪執行結果。
+
+### 原 IMPLEMENT_DETAIL.md 行 544 — Derived-data API pre-main integration snapshot
+
+**Derived-data source 已新增（細節見 §4.8，尚待目標平台驗證）：**ordinary／rise strain、current chart normals／seams、joined rise normals 與 current bounds 已有 CPU API；此 API 尚未由 main fixed-step loop 呼叫。Pose/reflex、Win32 release／capture-loss settling lifecycle、skirt solver 同 substep 呼叫、dynamic renderer upload 與 visible deformation 仍未完成。Regression source 已含 collision/contact fixtures，並新增 derived-data fixtures；兩者都不可在未執行目標 UCRT64 前標示 PASS。
+
+### 原 IMPLEMENT_DETAIL.md 行 550 — Radial collision projection initial source snapshot
+
+**Source 已實作（2026-12-19，尚待目標平台驗證）。**Radial projection 透過既有 silk_geometry_sample_leg_collider 取得 height-row／angular interpolation，保留 own／peer padding、peer previous radial direction fallback 及退化距離 fallback。Ordinary patch 先對 own leg 做 radial projection，再於 y<3.23 時投影 peer leg。Rise patch 僅在 canonical representative rest y<=3.00 的 lower-rise nodes 做同樣 own／peer projection；上方 continuous hip panel 不套用腿部圓柱碰撞。
+
+### 原 IMPLEMENT_DETAIL.md 行 554 — Old collision acceptance snapshot
+
+**驗收狀態：**上述 numeric fixtures 已寫入 tests/math_test.c，並納入 silk_test_scene_geometry_owner。修改前人工 tests/compile.log 的 Debug／Release math_test 各為 2,973,559 assertions；該 log 含 upper-skirt 35,719-point geometry diagnostic，但早於本輪 dirty skirt flush regression，不能宣稱新 flush 已通過。此次環境未執行本輪目標 MSYS2 UCRT64 Debug／Release build 或 math_test。CPU face correction 仍是 source-order serial in-place implementation。GPU wavefront 只有在 face dependency graph 驗證後才可啟用：同一 wave faces 不共享 vertices；所有共享 vertex face 的 wave order 必須保留 HTML row-major dependency；wave barrier 必須由所有 threads 一致通過。不得只因 workgroup 內不衝突就省略跨 group ordering。
+
+### 原 IMPLEMENT_DETAIL.md 行 568 — Derived-data regression initial snapshot
+
+**Regression source（尚未執行）：**tests/math_test.c 已加入 ordinary／rise derived-data fixtures，檢查 current strain、兩 chart bounds containment、U seam normals、rise-copy stretch／joined normals exact equality、非 finite input 導致失敗時所有 chart outputs 保持不變，以及 ordinary／rise park 後 bounds exact restore。現有人工 compile.log 不含這些新增 assertions。
+
+### 原 IMPLEMENT_DETAIL.md 行 570 — Derived-data runtime integration intermediate snapshot
+
+Main loop 已在全部 fixed substeps 後呼叫 derived-data transaction，並在 state changed 時更新 dynamic stocking vertex buffers；active release-settling patch 保留至 park。使用者已在 Debug／Release 實機確認 stocking pull 能正確影響 skirt solver 的可見形變。此項 runtime integration 已接線，但本輪新增的 Win32 input-state 與 render-collision broadphase source 尚未完成目標 UCRT64 regression／實機驗證；此句為該舊 snapshot 的待辦狀態；HOSIERY material／shadow 已由後續 §§7.10.5、14.28–14.31 source-integrate，目標驗證仍待完成。
+
+### 原 IMPLEMENT_DETAIL.md 行 587 — Body reflex integration source snapshot
+
+**Native connection status（2026-12-20）：**`src/body_pose.h`／`.c` 現已提供 app-owned reflex controller 與 bilateral pose transaction。Main loop 在 display dt clamp 後、fixed-step accumulator 前呼叫一次 `silk_body_pose_advance_reflex`／`silk_body_pose_apply`；不在 1/90 s loop 重複推進 reflex。Controller 保留 onset／excitation／lastLoad／active side／following／balance，使用 source 的 load threshold、0.055 s onset、critically-damped constants 與 contralateral 0.88／8.2 s⁻¹／balance 6.5 s⁻¹；tear pulse branch 排除。Balance state 已由 `silk_main_update_body_transform` 轉為 body Z rotation，並與 pull-swing／idle term 合成；transform source 尚待目標 build／runtime 驗證。
+
+### 原 IMPLEMENT_DETAIL.md 行 589 — Pull-swing integration snapshot
+
+Fixed-step pull-swing 亦已 source-integrated：SilkApp.body_swing 持有 body-local offset／velocity／tension；silk_main_fixed_substep 在 contact clear 後、stocking solver 前，每個 1/90 s substep 呼叫 silk_body_swing_step，不因沒有 active patch 而跳過。Held target 僅取 body-local x/y，沿用 0.065／0.05 sway scale、spring 62、damping 6 的 velocity-first 更新；released／absent pull 改用零 forcing，tension 按 exp(-9dt) 衰減。Skirt pinch 不移植。pull-swing state 已由 post-substep `silk_main_update_body_transform` 消費；body transform 接至 renderer／picker／drag，yarn-shadow light direction 亦轉換至 body-local 後依 dirty threshold 更新。這些均為 source integration，尚待目標 build／runtime 驗證。
+
+### 原 IMPLEMENT_DETAIL.md 行 609 — Main-loop integration pre-build snapshot
+
+**Native connection status（2026-12-20）：**main loop 已接入 display-frame reflex／leg pose transaction（每 frame 一次、在 fixed-step accumulator 之前）、1/90 s accumulator、每 substep transient contact clear → silk_body_swing_step → active stocking solver/contact deposit → skirt CPU solver，以及 post-substep stocking derived-data／skirt flush。Pose transaction 同步 bilateral skin／hosiery rest-current geometry、rest-wale、normals／bounds、joined rise normals／rest anchors、radial collider centers 與 live patch node rest-normal／previous-position；leg skin slots 2／3、stocking slots 6／7 皆為 dynamic VB。Pointer-up／capture-loss／focus-loss 以 held=false 保留 patch 進入 release settling；settling 期間重新命中 STOCKING 時會 park 舊 patch 並從同次 press 的 captured hit 建立新 patch。`silk_body_swing_step` 與 `silk_main_update_body_transform` 均已 source-integrated；body transform 在 fixed-step／post-substep uploads 後、renderer draw 前更新，並供 picker、drag、renderer 與 yarn-shadow light mapping 共用。上述新 source／regression 尚待目標 UCRT64 build／run。
+
+### 原 IMPLEMENT_DETAIL.md 行 621 — Post-substep integration source snapshot
+
+6. **Post-substep flush／derived data。** 所有 fixed steps 完成後，對 dirty skirt mesh 呼叫一次 `silk_skirt_flush_render_mesh`，依序完成 render mapping、panel separation、normal、hem／waistband 與 bounds 更新；dirty 時同步 skirt outer／hem-facing dynamic VBs。若 ordinary／rise patch 仍 active，呼叫 `silk_stocking_update_derived_data` 一次，更新 strain、兩 chart current normals／U／saddle seams、joined rise normals 與 current bounds，再同步 stocking dynamic VBs。main loop 隨後呼叫 `silk_main_update_body_transform`，將 pull-swing、reflex balance 與 elapsed breathing 映射成共享 rigid transform；renderer 在 draw 前建立 body-composed MVP，picker／drag 以同一 transform 維持 world/body-local 契約，yarn-shadow refresh 依 geometry version／local light direction 判斷。這些皆為 source integration，目標 build／test/runtime 尚待驗證。不可在每個 node 或每個 substep 重複 flush 高解析 render mesh。
+
+### 原 IMPLEMENT_DETAIL.md 行 646 — Waistband/hull geometry regression pre-run snapshot
+
+- 新增的 scene geometry regression 對 577 個 waist-edge 頂點逐點比較 waistband row 0 與 outer render row 36，並對 576 條相鄰 edge 逐線比較方向向量；同時檢查 top edge 相對 collision-support sample 的 seam allowance。這驗證的是 native 幾何資料與 hull field，不等同於對實際 GPU rasterization 或三角形間 hosiery 穿插的證明；尚待目標 UCRT64 regression 執行。
+
+### 原 IMPLEMENT_DETAIL.md 行 648 — Old skirt assertion baseline
+
+- silk_test_skirt_collision_hull 現檢查 outer render／simulation mapping，以及 waistband／hem-facing counts、top／hem endpoint attachment、U-seam positions／指定 normals、UV、hem reversed winding、finite geometry／normals、indices、bounds、invalid／occupied output preservation 與 destroy。開工時人工 tests/compile.log 的 2,121,423-assertion baseline 已包含 shell source／fixtures，但早於本輪 simulation source／fixtures；本輪新增的 shell 之後 assertions 與 simulation assertions 均尚未執行，不能以該 baseline 宣稱 PASS。
+
+### 原 IMPLEMENT_DETAIL.md 行 649 — Skirt simulation owner / flush integration snapshot
+
+- `SilkSkirtRestGeometry` 只擁有 outer／waistband／hem-facing rest-pose meshes、simulation rest positions 與 render mapping；動態 state 由分離的 `SilkSkirtSimulation` 擁有，避免混淆 immutable rest data 與 runtime data。Simulation initialization 深拷貝 outer／hem mesh，dirty flush 後更新 positions／normals／bounds 與 hem-facing derivative；waistband 仍為 rest baseline。Per-leg collider、stocking contact producer／skirt consumer fixed-step 已接線；本輪 flush／dynamic VBs 尚待目標環境驗證。
+
+### 原 IMPLEMENT_DETAIL.md 行 656 — Skirt solver test initial snapshot
+
+- Regression assertions 已加入 `silk_test_skirt_collision_hull`：覆蓋 owner arrays、3,078／20,736 counts、link order／stiffness、finite node state、重複初始化 calm-pose determinism、reset、invalid inputs、stocking pointer/held distinction、wind activation、inactive no-op 與 destroy。這些新 assertions 尚未執行；開工時人工 log 的 2,121,423 assertions 不涵蓋本次 source／fixtures。
+
+### 原 IMPLEMENT_DETAIL.md 行 657 — Skirt simulation pre-integration snapshot
+
+- 此切片尚未執行目標 UCRT64 compiler／runtime；不得標示 solver tests PASS。`SilkSkirtSimulation` 尚未由 scene builder 建立，亦未整合 fixed-step accumulator／stocking contact producer／render flush。
+
+### 原 IMPLEMENT_DETAIL.md 行 675 — Contact producer/consumer integration snapshot
+
+Native connection status（2026-12-19）：silk_stocking_step_cpu_reference 接收 caller-owned SilkSkirtCollisionHull *，在 collision／U-seam／rise-copy 修正後，對 y>2.54 的 ordinary patch nodes 或 rise canonical representatives 執行 contact deposit。ordinary patch 使用 silk_stocking_deposit_leg_patch_contact，rise patch 使用 silk_stocking_deposit_rise_patch_contact；兩者再呼叫 silk_skirt_deposit_collision_contact。Caller 必須在該 fixed substep 開始時先 clear；solver 不清除、不擁有 hull，並在 release park 前完成 deposit。**Main loop 已接入** clear → stocking step/deposit → silk_skirt_step_cpu_reference 的同一步順序。Skirt CPU simulation 與 post-substep stocking derived-data 已接線；本輪亦新增 skirt dirty-only render flush 與 outer／hem dynamic VB upload source，尚待目標環境驗證。
+
+### 原 IMPLEMENT_DETAIL.md 行 748 — Old camera assertion snapshot
+
+- CPU regression 檢查 anchor 不漂移、zoom 上下限、wheel 方向、distance／orientation 不變及 invalid input transactionality。2,973,559 assertions 是較早的歷史 log snapshot，不是目前最新數字；目前人工 log 與測試範圍見 `docs/WORK_STATUS.md`。該歷史 log 不涵蓋 source/test revision 634ba47a473cabf43d83f561546dcd76978f3b3c 的 upper-skirt multi-row／triangle-interior diagnostic。**實機驗收 PASS（依使用者 2026-12-18 確認）：**wheel up/down、倍率 1–8、游標 anchor、zoom 後 pan、viewport resize 與非 client pointer 處理。後續修改只需保持原行為，不再列為待驗收。
+
+### 原 IMPLEMENT_DETAIL.md 行 762 — Pre-final renderer/picker integration snapshot
+
+目前 picker 仍是逐 triangle CPU scan，尚未建立 dynamic BVH/refit；ray 在 world space 建立後 inverse-transform 為 body-local，`SilkRendererPick.position` 保持 body-local。Display-frame bilateral leg pose、pull-swing、body-group transform 與 transform-aware renderer／picker／drag／yarn-shadow mapping 均已 source-integrated，目標 UCRT64／D3D11.1 build／runtime 尚待驗證。Stocking CPU solver、rise-copy synchronization、contact deposit、release settling 與 post-substep derived-data／dynamic VBs 已接線；skin maps／skin shader、intact-yarn shadow PCF、透明 hosiery far/near back/front draw passes亦已 source-integrated。此段為較早 renderer snapshot；目前 torso yoke／abdomen／pelvic saddle 已由 §7.10.8 source-integrate，briefs 已由 §7.10.7 source-integrate；其他尚未列出專用 pass 的 geometry 仍依其各自 acceptance 狀態處理；skirt wool/pile 已於 §7.10.6 source-integrated，待目標 acceptance；此處不得稱為正式 material renderer 完成。使用者先前確認的 Debug／Release stocking-to-skirt visual response 僅適用舊 source snapshot，不代表本次 source 已通過 build／runtime。
+
+### 原 IMPLEMENT_DETAIL.md 行 950 — Old 4,092-frame runtime snapshot
+
+repository 目前保存的人工 tests/compile.log 記錄 UCRT64 Debug／Release build、D3DCompile VS／PS CSO、package 與 PE import audit；兩次 math_test 均為 2,973,559 assertions PASS，另有 35,719／35,719 upper-skirt samples hit、0 misses、minimum clearance 0.00567703593、maximum penetration 0、maximum hull underestimate 0。tests/debug.log 記錄 D3D11 FL 11_1、4,092 frames、stocking drag／release-settling 與正常 shutdown；renderer.diagnostic_pass mean 4.6669 ms 包含 draw submission／Present，是局部 CPU scope，不是 GPU time／完整 frame time／FPS。這些 log 均早於本輪新增的 skirt flush source。
+
+### 原 IMPLEMENT_DETAIL.md 行 971 — Yarn-shadow body-transform snapshot
+
+HTML 的原始流程為每條腿建立獨立 1024×1024 coverage/depth target；caster 使用該腿目前 deformed stocking geometry。shadow camera 為 orthographic bounds x/y ±2.20、near=0.25、far=9，focus=(0,2.05,0)，eye 位於 focus + normalized direction×5。光方向為 (-0.73,0.52,0.87)。截至 `docs/WORK_LOG.md#detail-1433`，body-group rigid transform 已完成 source integration：renderer 將固定 world light direction (-0.73,0.52,0.87) 經 body rotation 的 inverse 轉為 body-local；caster、receiver 與 yarn_light_matrix 維持 body-local，body translation 不改變 local shadow projection。目標 UCRT64／D3D11.1 runtime 與視覺驗收尚未執行。
+
+### 原 IMPLEMENT_DETAIL.md 行 1104 — sRGB output source snapshot
+
+silk.html 明確設定 renderer output color space 為 sRGB。Native 選擇：swap chain 保持 DXGI_FORMAT_R8G8B8A8_UNORM，backbuffer RTV 明確使用 DXGI_FORMAT_R8G8B8A8_UNORM_SRGB；RTV 寫入時作一次 linear-to-sRGB encoding，不另加 HLSL gamma encoding。Device 初始化檢查 sRGB format 的 D3D11_FORMAT_SUPPORT_RENDER_TARGET 與 D3D11_FORMAT_SUPPORT_BLENDABLE；Feature Level 11_1 對 sRGB render target 的 alpha blending 在 linear space 執行。Data／normal／depth／coverage 不因 backbuffer 是 sRGB 就改成 sRGB SRV；photo／grain／dermis 依 §7.1.3 保留各自 UNORM sampling 語意。Source 尚待目標 runtime 驗證。
+
+### 原 IMPLEMENT_DETAIL.md 行 1150 — HOSIERY phase integration snapshot
+
+- HOSIERY `phase[0]` 已接上 display clock：native 以獨立累積、未受 physics 55 ms clamp 影響的 display clock，按 `0.68 rad/s` 換算 HTML 的 `(ms * 0.00068) % TAU`，驅動 HLSL softbox 方向；source 已接通，尚待 UCRT64／實機驗證。HTML 的 `reduced` 分支會停用 phase；native 尚未接入等價的 reduced-motion preference，因此目前在 app 前景執行時持續動畫。
+
+### 原 IMPLEMENT_DETAIL.md 行 1164 — Pre-integration skin pipeline toolchain snapshot
+
+- 目標 Windows toolchain 尚未編譯 WIC／skin／hosiery／shadow HLSL，亦未執行 Debug／Release build、shader checker、math tests、package／PE import audit。
+
+### 原 IMPLEMENT_DETAIL.md 行 1165 — Skin-map visual inspection acceptance note
+
+- Skin map 的 top-down orientation、UV、packed-channel 語意與 minification sampling 尚未用目標畫面／測試圖核實；不可只憑 source 推論視覺相等。
+
+### 原 IMPLEMENT_DETAIL.md 行 1180 — Wool test source-only snapshot
+
+- 新增 tests/wool_test.c，檢查兩次生成逐 byte deterministic、alpha 全為 255、raised-fibre B channel 非空、ground channels 非空與 G-channel range。Makefile 的 wool_test 已加入 make test，但尚未執行。
+
+### 原 IMPLEMENT_DETAIL.md 行 1193 — Renderer draw-order intermediate snapshot
+
+- 本節當時的 renderer snapshot：skirt slots 8／9／10 已從 solid diagnostic loop 排除；briefs slot 5 由 §7.10.7 專用 knitted pass 繪製；在本節 commit 當時，yoke／abdomen／pelvic saddle 仍為 solid diagnostic。後續 §7.10.8 已將 slots 0／1／4 改由 torso skin passes 消費；現況以 §7.10.8 為準。Skirt 仍沿 body-local normal／view／lighting contract，MVP 使用既有 body-composed matrix；沒有改動 camera、fixed-step、CPU solver、picker 或 worker pool。
+
+### 原 IMPLEMENT_DETAIL.md 行 1198 — Skirt material pre-build snapshot
+
+- 本工作環境沒有目標 MSYS2 UCRT64／MinGW-w64、Windows SDK／D3D11 runtime 或可用 HLSL compiler；本節當時尚未執行 Debug／Release build、make test、六個 skirt shader entries、package／PE audit 或 D3D11.1 hardware runtime。現行完整 shader output list 已於後續增加 briefs 與 torso entries；目前驗收清單見 §7.10.7–§7.10.8。
+
+### 原 IMPLEMENT_DETAIL.md 行 1199 — Skirt material pre-runtime visual baseline
+
+- 現有 tests/compile.log、tests/debug.log 未修改；其 GPU timing baseline 不代表新增 skirt pass 的 GPU cost。使用者提供的 Debug／Release 畫面正常回報是本次 source 修改之前的基線，不能代替新 skirt material 畫面檢查。
+
+### 原 IMPLEMENT_DETAIL.md 行 1223 — Briefs material pre-build snapshot
+
+- Existing tests/compile.log 與 tests/debug.log 早於這個 slice，不含 briefs CSOs。需在目標機重跑 Debug／Release build、`make test`、shader checker、package／PE audit；並以 D3D11.1 檢查 front view 的 knit／stitch／seat cavity／hem light，以及 body／camera rotation 下的 lighting／tangent response。必要截圖依 §10.1 保存為 `tests/test_briefs_front_01.png`。通過前不宣稱 pixel equivalence 或 Stage 3A complete。
+
+### 原 IMPLEMENT_DETAIL.md 行 1251 — Torso material pre-build snapshot
+
+- Existing tests/compile.log／debug.log 早於這三個新 entrypoints；使用者回報的 Debug／Release 畫面正常亦是 source change 前的基線。未修改人工 logs。此輪未執行 Debug／Release build、`make test`、三個新增 entrypoints 的 SM5.0 compile、package／PE audit 或 D3D11.1 runtime／visual test。
+
+### 原 IMPLEMENT_DETAIL.md 行 1252 — Torso material later validation snapshot
+
+- 目前這些目標 build／shader／package／PE audit 已由最新 `tests/compile.log` 記錄，D3D11.1 pipeline creation／正常 shutdown 亦見最新 `tests/debug.log`，使用者另回報 Debug／Release 畫面功能正常；精確紀錄見 `docs/WORK_STATUS.md`。仍需保留 yoke／saddle seam、abdomen navel detail、waistband concealment、body Z rotation 下 world-space tangent／lighting、briefs／skirt／hosiery 與 camera／picker／drag 的逐項 reference acceptance。最新 log 沒有獨立記錄 D3D11 debug-layer hazard audit、pixel diff 或材料校準，因此不據此宣稱 visual equivalence 或 Stage 3A complete。
+
+### 原 IMPLEMENT_DETAIL.md 行 1449 — Fixed-step integration historic snapshot
+
+4. `silk_body_pose_advance_reflex`／`silk_body_pose_apply` 已在 main.c display-frame pre-step 接線；pose CPU transaction 與 leg-skin／stocking dynamic VBs 均在固定步批次後完成同步。`silk_stocking_step_cpu_reference`、`silk_stocking_update_derived_data` 與 fixed-step connection 亦已接線：每 frame accumulator、每 substep clear contact→stocking solve/contact deposit→skirt solve；全部 substeps 後 dirty skirt flush 一次，再對 active stocking patch 更新 derived data 並同步 stocking dynamic VBs。Skirt outer／hem dynamic VBs 於 flush 後同步；waistband 靜態。此段紀錄的是 fixed-step／pose integration 初次接線時的歷史驗證狀態；當時 2,973,559 assertions 的 log 不能證明該時點之後的 source。後續人工 log 已更新為 3,265,333 Debug assertions，涵蓋 reflex、body-swing 與 body-transform fixtures；但仍早於 `docs/WORK_LOG.md#detail-1438` 的 camera pointer-delta helper／trajectory，該新 slice 尚未 build／run。
+
+### 原 IMPLEMENT_DETAIL.md 行 1470 — Body transform source-only verification snapshot
+
+3. 所有 post-substep dynamic uploads 完成後，`silk_main_update_body_transform` 將 `SilkBodySwing.offset_x`、reflex balance 與 elapsed breathing 項映射至 body Z rotation，並依 `sin(rotation) * 0.22` 設定 world-X translation。此函式在 `silk_renderer_draw_frame` 前執行；renderer、picker、drag 與 yarn-shadow light mapping 共用同一 `SilkBodyTransform`，CPU solver state 不離開 body-local。這是 source integration，目標平台 build／test／runtime 尚待驗證。
+
+### 原 IMPLEMENT_DETAIL.md 行 1472 — Renderer old 386-frame GPU metrics snapshot
+
+5. Renderer 目前已 source-integrate 11-slot material pass：先清除白色 diagnostic background；leg-skin slots 2／3 使用 `skin.hlsl`、各自 skin maps 與 per-leg yarn-shadow PCF；再繪製 yoke slot 0／pelvic-saddle slot 4 的 torso pelvic-skin pass、briefs slot 5 knitted pass、skirt slots 8／9／10 的 outer／hem／waistband opaque passes 與 outer pile alpha overlay、abdomen slot 1 torso-skin pass；最後依 HTML yaw predicate 將 HOSIERY slots 6／7 far-to-near 排序，每腿依序執行 Cull Front／Cull Back 透明 passes，採 alpha blend、LESS_EQUAL 與 depth-write disabled。Hosiery caster pass 以兩組 1024×1024 intact coverage／depth targets 更新 leg-skin receiver。上述專用材質 owners 自 solid diagnostic loop 排除；renderer destroy 負責其資源生命週期。11 組 index buffers 全 immutable；七組 base POSITION／NORMAL streams 與六組 dynamic leg-skin／hosiery／skirt streams 保持各自 owner。Debug-only 8-slot timestamp/disjoint ring 已 source-integrated：`renderer.scene_draw_gpu` 量測 back-buffer clear／scene material draws（不含 yarn-shadow 或 Present），`renderer.yarn_shadow_gpu` 只量測實際 dirty refresh 的 caster redraw。結果以 disjoint Frequency 換算，延遲至少 3 frames、使用 DONOTFLUSH 非阻塞輪詢；現有 log 的 GPU 數值僅為 386-frame 舊 snapshot，不能替代新 torso pass 的 runtime evidence，也不是完整 frame time／FPS。
+
+### 原 IMPLEMENT_DETAIL.md 行 1495 — CPU timing instrumentation snapshot
+
+Debug CPU timing scopes（2026-12-19 source candidate）：main loop 將輸出 `simulation.fixed_step_batch`、`stocking.fixed_step`、`skirt.fixed_step`、`skirt.contact_clear`、`stocking.derived_data`、`skirt.render_flush`、`skirt.render_upload`、`stocking.render_upload`。其目的在 lift path 中區分 stocking integration／collision、skirt PBD／collision、post-substep mapping 與 dynamic VB upload；batch scope 用來與子 scope 比較，不可將兩者相加。這些 scope 只在 `SILK_DEBUG` 編譯為 QPC measurement，Release 為 no-op。既有 `tests/debug.log` 沒有這批 scopes，必須由新 binary 執行相同 drag trajectory 才有資料；renderer 的 CPU Present scope 不代表 GPU time 或 FPS。
+
