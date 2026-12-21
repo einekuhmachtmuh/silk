@@ -185,6 +185,6 @@ int silk_renderer_update_stocking_meshes(
 int silk_renderer_update_skirt_meshes(
 	SilkRenderer *renderer,
 	const SilkSceneGeometry *scene);
-int silk_renderer_destroy(SilkRenderer *renderer);
+void silk_renderer_destroy(SilkRenderer *renderer);
 
 #endif
