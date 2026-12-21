@@ -8114,6 +8114,105 @@ static int silk_test_body_swing(void)
 	return 1;
 }
 
+
+/*
+ * Static checkpoints independently evaluated from silk.html's no-pinch
+ * physics(dt) recurrence. Inputs are piecewise constant and exactly
+ * representable as float values; released steps deliberately carry stale
+ * nonzero targets to verify that the HTML path applies zero forcing.
+ */
+static int silk_test_body_swing_html_reference(void)
+{
+	typedef struct SilkTestBodySwingGoldenSample
+	{
+		unsigned int step;
+		double offset_x;
+		double offset_y;
+		double velocity_x;
+		double velocity_y;
+		double tension;
+	} SilkTestBodySwingGoldenSample;
+
+	static const SilkTestBodySwingGoldenSample golden_samples[] = {
+		{5u, 0.003354836992510742, -0.0012903219201964395,
+			0.09490832318526464, -0.03650320122510178, 0.75},
+		{10u, 0.0063420722035613785, -0.0008263561395857497,
+			0.02784518652803907, 0.034919314405208374, 0.5},
+		{16u, 0.006853257906665848, 0.0010471320351809034,
+			-0.005242232595998553, 0.02277939504355242,
+			0.2744058180470131},
+		{21u, 0.0033992444782314623, 0.002585603444810466,
+			-0.09458422261806493, 0.029923230656176913, 0.625},
+		{30u, -0.0036453954439795424, 0.0038108271984492606,
+			-0.04846756539691254, -0.00038411024460438753,
+			0.2541060373378743}
+	};
+	SilkBodySwing actual = {0};
+	const double delta_seconds = 1.0 / 90.0;
+	const size_t golden_sample_count =
+		sizeof(golden_samples) / sizeof(golden_samples[0]);
+	size_t golden_sample_index = 0u;
+	unsigned int step_index;
+
+	for (step_index = 0u; step_index < 30u; ++step_index)
+	{
+		SilkVec3 target;
+		int held;
+		float held_tension;
+
+		if (step_index < 5u)
+		{
+			held = 1;
+			target = (SilkVec3){0.5f, -0.25f, 0.0f};
+			held_tension = 0.75f;
+		}
+		else if (step_index < 10u)
+		{
+			held = 1;
+			target = (SilkVec3){-0.125f, 0.375f, 0.0f};
+			held_tension = 0.5f;
+		}
+		else if (step_index < 16u)
+		{
+			held = 0;
+			target = (SilkVec3){0.75f, -0.5f, 0.0f};
+			held_tension = 0.9f;
+		}
+		else if (step_index < 21u)
+		{
+			held = 1;
+			target = (SilkVec3){-0.375f, 0.125f, 0.0f};
+			held_tension = 0.625f;
+		}
+		else
+		{
+			held = 0;
+			target = (SilkVec3){-0.25f, 0.5f, 0.0f};
+			held_tension = 0.875f;
+		}
+
+		SILK_TEST_CHECK(silk_body_swing_step(
+			&actual, delta_seconds, held, target, held_tension));
+
+		if (golden_sample_index < golden_sample_count &&
+			step_index + 1u == golden_samples[golden_sample_index].step)
+		{
+			const SilkTestBodySwingGoldenSample *expected =
+				&golden_samples[golden_sample_index];
+
+			SILK_TEST_CHECK(fabs(actual.offset_x - expected->offset_x) <= 1.0e-12);
+			SILK_TEST_CHECK(fabs(actual.offset_y - expected->offset_y) <= 1.0e-12);
+			SILK_TEST_CHECK(fabs(actual.velocity_x - expected->velocity_x) <= 1.0e-12);
+			SILK_TEST_CHECK(fabs(actual.velocity_y - expected->velocity_y) <= 1.0e-12);
+			SILK_TEST_CHECK(fabs(actual.tension - expected->tension) <= 1.0e-12);
+			++golden_sample_index;
+		}
+	}
+
+	SILK_TEST_CHECK(golden_sample_index == golden_sample_count);
+	return 1;
+}
+
 static int silk_test_body_pose(SilkSceneGeometry *scene)
 {
 	SilkBodyPose pose = {0};
@@ -9190,6 +9289,7 @@ int main(void)
 		!silk_test_body_transform_math() ||
 		!silk_test_body_transform_animation() ||
 		!silk_test_body_swing() ||
+		!silk_test_body_swing_html_reference() ||
 		!silk_test_camera_basis_and_free_rotation() ||
 		!silk_test_camera_zoom_anchor() ||
 		!silk_test_camera_pan_and_orthographic_mvp() ||
