@@ -2670,10 +2670,6 @@ static int silk_renderer_create_device(SilkRenderer *renderer)
 	HRESULT hresult;
 	int success = 0;
 
-#ifdef SILK_DEBUG
-	device_flags |= D3D11_CREATE_DEVICE_DEBUG;
-#endif
-
 	hresult = D3D11CreateDevice(NULL,
 								D3D_DRIVER_TYPE_HARDWARE,
 								NULL,
