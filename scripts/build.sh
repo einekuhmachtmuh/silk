@@ -47,6 +47,8 @@ mkdir -p tests
 make clean
 
 if [ "$mode" = "debug" ]; then
+    # Keep the full persistent regression suite enabled after a PASS; a previous
+    # successful run is evidence, not a reason to retire coverage.
     # Debug app keeps symbols and instrumentation while using production-level C optimization.
     # Regression executables stay at -O2 and run automatically through the test target.
     make DEBUG=1 OPT_LEVEL=-O3 TEST_OPT_LEVEL=-O2 test package verify
