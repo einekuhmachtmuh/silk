@@ -1825,3 +1825,31 @@ silk.html 明確設定 renderer output color space 為 sRGB。Native 選擇：sw
 
 Debug CPU timing scopes（2026-12-19 source candidate）：main loop 將輸出 `simulation.fixed_step_batch`、`stocking.fixed_step`、`skirt.fixed_step`、`skirt.contact_clear`、`stocking.derived_data`、`skirt.render_flush`、`skirt.render_upload`、`stocking.render_upload`。其目的在 lift path 中區分 stocking integration／collision、skirt PBD／collision、post-substep mapping 與 dynamic VB upload；batch scope 用來與子 scope 比較，不可將兩者相加。這些 scope 只在 `SILK_DEBUG` 編譯為 QPC measurement，Release 為 no-op。既有 `tests/debug.log` 沒有這批 scopes，必須由新 binary 執行相同 drag trajectory 才有資料；renderer 的 CPU Present scope 不代表 GPU time 或 FPS。
 
+## IMPLEMENT_PLAN call-flow 圖的驗證狀態標籤修訂
+
+原 Plan 圖中的 source-only／target-pending 標籤，是建立該圖時的狀態快照；現已依最新人工 build／runtime logs 修正為已覆核的範圍。保留原標籤與行號供追溯：
+
+### 原 IMPLEMENT_PLAN.md 行 273
+
+        T0 --> T1["[source 已接線；待目標驗證] silk_body_swing_step(step)"]
+
+### 原 IMPLEMENT_PLAN.md 行 283
+
+        F5 --> F6["[source 已實作；待目標驗證] dirty only：silk_skirt_flush_render_mesh（once）"]
+
+### 原 IMPLEMENT_PLAN.md 行 284
+
+        F6 --> F6a["[source 已實作；待目標驗證] outer／hem dynamic VB WRITE_DISCARD；waistband static"]
+
+### 原 IMPLEMENT_PLAN.md 行 288
+
+        F8a --> F7["[source integrated; target validation pending] silk_main_update_body_transform + body-composed renderer/picker/drag"]
+
+### 原 IMPLEMENT_PLAN.md 行 291
+
+        F10 --> F11["UNORM_SRGB RTV output → silk_renderer_present；Debug GPU timestamp/disjoint ring source-integrated；target validation pending"]
+
+### 原 IMPLEMENT_PLAN.md 行 299
+
+`silk_body_calculate_pose_travel` 是 scene 建置時的 pose-row／collider-travel 預計算，不是每 frame 重算；`silk_body_update_reflex_pose(display_dt)` 在 accumulator 前每 display frame 執行一次。`silk_body_swing_step(step)` 對應 HTML `physics(step)` 開頭的 pull-swing／tension update，已 source-integrated；必須每個 fixed substep 執行，即使沒有 active patch，仍待目標 UCRT64 regression 驗證。`silk_main_update_body_transform` 亦已 source-integrated：在 fixed-step／post-substep uploads 後、draw 前更新共享 body transform；renderer、picker、drag 與 yarn-shadow light mapping 使用一致座標契約。每一 substep 保持 `dressHull.clear → body swing/tension → stocking physics/collision → contact deposit → skirt step`；全部 substeps 完成後才 flush 一次 skirt render mesh。
+

@@ -270,7 +270,7 @@ flowchart TD
         F2 --> F3["silk_body_update_reflex_pose(display_dt) → silk_body_apply_leg_pose（both legs）"]
         F3 --> F4["accumulator += display_dt；while ≥ 1/90 s"]
         F4 --> T0["silk_skirt_clear_collision_contact（已接線）"]
-        T0 --> T1["[source 已接線；待目標驗證] silk_body_swing_step(step)"]
+        T0 --> T1["[source integration；Debug regression PASS] silk_body_swing_step(step)"]
         T1 --> T2{"held / release-settling patch？"}
         T2 -- "Yes" --> T3["silk_stocking_step_cpu_reference：old-state coupling / integration"]
         T3 --> T4["one-sided + own/peer radial collision；face correction OR rise-copy sync"]
@@ -280,15 +280,15 @@ flowchart TD
         T6 --> T7
         T7 --> T8["accumulator -= step；repeat"]
         T8 --> F5["all substeps complete"]
-        F5 --> F6["[source 已實作；待目標驗證] dirty only：silk_skirt_flush_render_mesh（once）"]
-        F6 --> F6a["[source 已實作；待目標驗證] outer／hem dynamic VB WRITE_DISCARD；waistband static"]
+        F5 --> F6["[source integration；D3D11.1 runtime smoke] dirty only：silk_skirt_flush_render_mesh（once）"]
+        F6 --> F6a["[source integration；D3D11.1 runtime smoke] outer／hem dynamic VB WRITE_DISCARD；waistband static"]
         F6a --> F8["active patch：silk_stocking_update_derived_data（已接線）"]
         F8 --> F8b["leg-skin dynamic VB WRITE_DISCARD（pose dirty 時）"]
         F8b --> F8a["stocking dynamic VB WRITE_DISCARD（已接線）"]
-        F8a --> F7["[source integrated; target validation pending] silk_main_update_body_transform + body-composed renderer/picker/drag"]
+        F8a --> F7["[source integration；Debug／Release build＋Debug runtime smoke] silk_main_update_body_transform + body-composed renderer/picker/drag"]
         F7 --> F9["silk_renderer_update_yarn_shadow：local body-space caster／receiver；geometry version or local-light direction threshold dirty refresh"]
         F9 --> F10["silk_renderer_draw：opaque skin + per-leg yarn PCF receiver → HOSIERY far-to-near alpha pass"]
-        F10 --> F11["UNORM_SRGB RTV output → silk_renderer_present；Debug GPU timestamp/disjoint ring source-integrated；target validation pending"]
+        F10 --> F11["UNORM_SRGB RTV output → silk_renderer_present；Debug GPU timestamp/disjoint ring 已有 runtime metrics（非完整 frame time）"]
     end
     W5 --> F0
     I1 -. "next frame consumes state" .-> F2
@@ -296,7 +296,7 @@ flowchart TD
     Z0 --> Z1["silk_renderer_destroy"] --> Z2["silk_jobs_shutdown：join workers"] --> Z3["silk_scene_destroy：free CPU scene owners"] --> Z4["silk_debug_write_summary → silk_debug_shutdown"]
 ```
 
-`silk_body_calculate_pose_travel` 是 scene 建置時的 pose-row／collider-travel 預計算，不是每 frame 重算；`silk_body_update_reflex_pose(display_dt)` 在 accumulator 前每 display frame 執行一次。`silk_body_swing_step(step)` 對應 HTML `physics(step)` 開頭的 pull-swing／tension update，已 source-integrated；必須每個 fixed substep 執行，即使沒有 active patch，仍待目標 UCRT64 regression 驗證。`silk_main_update_body_transform` 亦已 source-integrated：在 fixed-step／post-substep uploads 後、draw 前更新共享 body transform；renderer、picker、drag 與 yarn-shadow light mapping 使用一致座標契約。每一 substep 保持 `dressHull.clear → body swing/tension → stocking physics/collision → contact deposit → skirt step`；全部 substeps 完成後才 flush 一次 skirt render mesh。
+`silk_body_calculate_pose_travel` 是 scene 建置時的 pose-row／collider-travel 預計算，不是每 frame 重算；`silk_body_update_reflex_pose(display_dt)` 在 accumulator 前每 display frame 執行一次。`silk_body_swing_step(step)` 對應 HTML `physics(step)` 開頭的 pull-swing／tension update，已 source-integrated；必須每個 fixed substep 執行，即使沒有 active patch，仍待目標 UCRT64 regression 驗證。`silk_main_update_body_transform` 亦已 source-integrated，且最新 build/runtime smoke 已覆核其 pipeline consumers：在 fixed-step／post-substep uploads 後、draw 前更新共享 body transform；renderer、picker、drag 與 yarn-shadow light mapping 使用一致座標契約。每一 substep 保持 `dressHull.clear → body swing/tension → stocking physics/collision → contact deposit → skirt step`；全部 substeps 完成後才 flush 一次 skirt render mesh。
 
 HTML 對照：`animate(ms)` → `silk_app_run_frame`；`tickReflex(dt)`／`setLegPose` → display-frame reflex／pose；`physics(step)` → pull-swing、stocking solver、contact deposit；`drape.step`／`drape.flush` → skirt substep／post-substep flush；`yarnShadows()`／`renderer.render()` → shadow update、draw、Present。來源定位見 §14 及本 branch `SILK_REF.md` §§2、5–8、14.10。
 
