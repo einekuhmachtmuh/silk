@@ -95,12 +95,12 @@ Source commit：[97e53aa0cf76fd342fdef2b70dc9ac831f8c4f53](https://github.com/ei
 
 ## 6. 驗證
 
-<成功項目>
+### 已完成驗證
 - 修改後 HTML main script 與 profiler script 均通過 V8 Function syntax parsing。
 - 抽取修改後同一 `createGpuTimer()` 函式，以 mock WebGL query context 連續執行兩輪。第一輪測得 scene 4 ms 並注入 disjoint/drop；第二輪測得 scene 7 ms。結果第一輪 n=1、mean=4、dropped=1、disjoint=1；第二輪 n=1、mean=7、dropped=0、disjoint=0，確認每次 start 都重設 sample arrays／diagnostic counters。
 - GitHub read-back 已確認 test-page、IMPLEMENT_DETAIL、WORK_STATUS、WORK_LOG 的來源版本及更新成功。
 
-<未執行項目>
+### 未執行驗證
 - 未在目標 Windows Chrome／GPU 重新錄製 profiler，故尚未實測新的 substage JSON 或 per-capture GPU reset 的真實 driver 行為。
 - 未執行 MSYS2 UCRT64 Debug／Release build、native regressions、D3D11 runtime、真實 filesystem picker／檔案寫入。
 - 未重拍或比對任何材質 reference image；本輪不涉及視覺改動。
