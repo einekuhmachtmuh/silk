@@ -2,7 +2,7 @@
 
 更新日期：2026-12-21
 工作分支：native-d3d11-dev
-本輪工作：擴充 HTML 測試 profiler，記錄實際 fixed steps、分段 CPU timing 與 WebGL upload bytes
+本輪工作：擴充 HTML 測試 profiler，新增非同步 GPU timing、input／render latency、Raycaster 與 WebGL API CPU timing
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
 本輪 native C／HLSL source：未修改；僅修改 tests/html_test/silk_M.html 的測試量測探針
@@ -39,13 +39,27 @@
 
 ## 本輪 HTML profiler 更新
 
-- 已修改 `tests/html_test/silk_M.html` 的測試用 profiler，錄製窗由 5 秒改為 15 秒；不修改原始 `silk.html`。
-- 每個 RAF callback 記錄實際 callback duration、frame interval、clamped display dt、fixed-step accumulator remainder，以及 `animate()` 迴圈實際執行的 fixed-step 數；移除從 frameDelta 推算 `estimatedSubsteps` 的錯誤代理值。
-- 新增 camera update、display-clock reflex、contact clear、HTML `physics(step)`、`drape.step`、fixed-step transaction、`drape.flush`、body transform、stocking derived data、UI/uniform、yarn-shadow 與 renderer CPU submission 的分段計時。各 stage 是 callback 內的巢狀 scope，不可與 callback 或 transaction totals 相加。
-- WebGL counters 擴充至 indexed/non-indexed、triangle strip/fan 與 instanced draw calls；記錄 `bufferSubData`／typed-array `bufferData` 上傳次數與 bytes，並將 numeric `bufferData` allocation bytes 分開。Triangle primitive 數是由 draw mode／count 推估值，不是 GPU counter。
-- 原先兩份 JSON 僅有 5／6 frames；其 `avgFPS` 約 0.9／1.0、`avgMainThreadMs` 約 421.940／241.433 ms，樣本不足以形成穩態 FPS／效能結論。新 profiler 尚未由瀏覽器重新執行，等待新 JSON 才能做 phase attribution。
-- 新 profiler 已通過 V8 syntax parsing，並以隔離 mock RAF／DOM 測試驗證 JSON capture／summary（2 frames、3 fixed steps）；mock WebGL 測試驗證 4 draw calls、20 個推估 triangle primitives、20 upload bytes 與 2,048 allocation bytes。這些只驗證 probe logic，不是 Chrome／GPU 實機測試。
-- **Stage 5 仍未完成：**本輪只補效能 scope，沒有捕捉／輸出 stocking、contact field、skirt 的逐 fixed-step golden states；不得把 profiler JSON 當成數值 oracle。
+- 已修改 `tests/html_test/silk_M.html` 的測試用 profiler；不修改原始 `silk.html` 或 native C／HLSL。
+- 保留 15 秒 capture、callback／frame interval、clamped display dt、accumulator remainder、實際 fixed-step count，以及 camera／reflex／contact／physics／skirt／derived-data／shadow／renderer CPU scopes。
+- 新增 WebGL draw 與 buffer API entrypoint CPU call time；它只量到被 wrapper 的 GL methods，不等於完整 renderer JavaScript 或 driver cost。
+- 新增可選 `EXT_disjoint_timer_query_webgl2` GPU timer scopes，分別量測 yarn-shadow 與主場景 render。只非阻塞 poll available query，處理 GPU disjoint；不呼叫 `gl.finish`、Flush 或同步 readback。若 extension 不支援會明確記錄 unsupported。
+- 新增 pointer／wheel event dispatch time、事件至下一個 rendered RAF callback 返回的延遲，以及 `THREE.Raycaster.intersectObjects()` 的 CPU time、candidate object count 與 hit count。Event-to-render 不是 OS input latency 或 display scan-out；Raycaster 指標涵蓋所有呼叫位置，不單指 `hitCloth`。
+- 所有額外量測在 profiler recording 時才啟用；程式仍轉呼叫原始 WebGL method，且未改變 solver equations、fixed-step ordering、camera／input routing 或 rendering order。
+- 更新後整份 HTML 的 7 個 inline script 均通過 V8 syntax parsing，所有替換 anchor 均唯一命中。**未在 Chrome／WebGL 實機執行新版 profiler**；目前沒有新版 GPU／input／raycast JSON，也不宣稱 GPU query 支援。
+  
+## 最新 HTML 性能資料（舊版 profiler capture）
+
+- 來源：`tests/html_test/silk_M_perf_1797842321351.json`，capture timestamp `2026-12-21T08:38:25.612Z` UTC（台北時間 16:38:25.612），Chrome 159、1920×911、DPR 1、15 秒 unscripted operation。
+- 實際記錄 16 rendered callbacks，平均 frame interval **1,012.2 ms**（p95 1,333.4 ms），effective RAF **0.99 Hz**；callback CPU time 平均 **254.863 ms**、p95／max **834.5 ms**。實際 fixed-step loop 共執行 **79 steps**，平均每個 rendered callback 4.938 steps、最多 5。
+- CPU stage 平均值：`renderer.render` submission **154.762 ms**；`drape.step` **27.200 ms**；`drape.flush` **26.100 ms**；`tickReflex` **21.081 ms**；`physics` **15.937 ms**；stocking derived data **9.012 ms**（只有 8 個 samples）。`fixedStepTransaction` 是 nested aggregate，不可再與內部 stages 相加。
+- 共 234 次 WebGL buffer upload，合計 **43,785,416 bytes**；平均每個 rendered frame 約 20.56 draw calls、551,046.5 estimated triangle primitives。最重的 frame 8 callback 為 **834.5 ms**，其中 renderer CPU submission **720.3 ms**，該 frame 有 57 次 upload calls。
+- 這份 JSON **沒有 GPU timer query、pointer dispatch／event-to-render 或 Raycaster timings**，因為它是在本次擴充前產生。故只能說 CPU-side renderer submission 是最大已量測 scope；不能據此斷言 GPU 是瓶頸，也不能把 5–10 秒操作延遲歸因於 Raycaster／單一 solver function。RAF 約一秒一次而 display dt clamp 到 55 ms，代表本次顯示／模擬時鐘明顯落後實際時間；低 sample count 與 unscripted trajectory 亦不構成穩態 FPS。
+  
+## Stage 5 correctness baseline
+
+- **仍未完成。**現有 profiler 只輸出 timing／WebGL counters，沒有逐 fixed substep 的 stocking node／velocity、collision／stitch-copy、contact field、skirt pos／prev 或 tolerances；native serial／parallel matching 不能充當 HTML golden oracle。
+- 下一個正確性閘門仍是獨立、可重複的 HTML reference capture：凍結 deterministic initial state、display/fixed clock、input／wind trajectory，逐 substep 保存必要 state，再接入 native regression。不能用 unscripted performance run 產生的 state 或 native 自產資料冒充 oracle。
+
 
 ## 已核實、不得再列為「尚未實作」
 
