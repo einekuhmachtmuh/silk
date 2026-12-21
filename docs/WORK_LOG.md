@@ -1990,3 +1990,34 @@ Debug CPU timing scopes（2026-12-19 source candidate）：main loop 將輸出 `
 - The latest available manual tests/debug.log (blob 2fc3f4adb6b2ff8e8d1a28d5325e957ac4ee3d80) records the 17/17 test session followed by the application's missing-SDKLayers failure and zero frames. It too predates the fix and remains unmodified.
 - The current environment has no MSYS2 UCRT64／MinGW-w64 Windows compiler, Windows SDK headers or D3D11 runtime. No target Debug/Release build, math/jobs/wool/Win32 test executable or post-fix D3D11 runtime smoke was executed. The source is integrated, but target-platform verification remains pending.
 - Stage 5 still lacks an independent HTML fixed-step golden dataset and per-field tolerances. Existing no-pinch recurrence and native serial/parallel tests are limited-scope regressions, not the full HTML oracle.
+
+
+## 49. 2026-12-21 Reconcile current source status with the latest pushed build/runtime logs
+
+### Evidence reconciliation
+
+- 重新讀取 branch `native-d3d11-dev` 的人工 `tests/compile.log` blob `719fb9f278359bffe9006a879761d7eaa61cffe0` 與 `tests/debug.log` blob `293005da7893718b6d3e8a5f89fb5bc36c4f1bcd`。兩者已比 §48 所列舊 blobs 更新；舊版「Debug device creation 因 SDKLayers 缺失而失敗、frames=0」不能再作 current status。
+- 最新 compile log：Debug math/profile/geometry/skirt 3,272,315 assertions PASS；113 fixed-step native serial/parallel stocking-to-skirt trajectory matched；jobs、wool、Win32 input replay 17/17 PASS；Debug／Release 各 19 個 SM5.0 entrypoints、package／PE import audit PASS。Release 沒有獨立 regression executable，符合 WORK_PROMPT。
+- 最新 debug log：D3D11 Feature Level 11_1 device ready；material／shadow resources initialized；ordinary／rise patch、release settling、re-grab 等 runtime interactions 有記錄；176 frames、正常 shutdown、13 CPU metrics、2 GPU metrics、4 dropped GPU queries、0 query errors。GPU scene draw 27.8526 ms（n=172）及 yarn shadow 0.7736 ms（n=77）是 partial scopes，不是 complete frame time／FPS。
+- 使用者回報最新 Debug／Release 顯示均正常；此項依使用者回報記錄，與 repository 中 Debug runtime log、Release build/package log 分開標示。Logs 未被修改。
+
+### Source audit and stale TODO correction
+
+- `src/renderer_pick.c::silk_renderer_pick_surface` 讀取 live leg-skin／stocking arrays；skirt simulation initialized 時讀取 simulation-owned current outer／hem meshes。Picker world ray 會依傳入的 shared `SilkBodyTransform` inverse-transform；Win32 caller 傳入 app 的同一 body transform，renderer 亦以該 transform compose MVP。
+- Yoke／abdomen／pelvic saddle／briefs／waistband 目前是 body-local static geometry；HTML pose transaction 不對這些 mesh 另作 per-frame deformation，它們隨共同 body transform 移動。故舊 WORK_STATUS 所列「body／briefs／saddle dynamic picker synchronization」不是缺少的獨立動態更新工作。
+- `src/skirt.c` 的 simulation-owned edge profile 由 dirty flush 產生；`src/renderer.c` 使用同一 RGBA bytes 建立／更新 192×1 texture；HOSIERY／skin／briefs shaders 已有 consumers。它不是每腿 yarn-shadow depth／coverage maps。故舊 WORK_STATUS 所列「GPU edge-shadow texture consumer」已過期。
+- Hosiery far-to-near draw order、兩個 cull passes、alpha blending／depth-write state、per-leg intact-yarn shadow caster／receiver 均已 source-integrated。現存待辦是 pixel/reference／calibration acceptance，不是缺少 draw/shader path。
+- Picker 仍為 CPU triangle scan，但沒有 profile 證據顯示它是 bottleneck。依 correctness-first gate，不在 Stage 5 HTML oracle 之前新增 BVH/refit；先保留 CPU path。
+- 交叉核對了 `silk.html` 的 skirt `drape.step/flush`、`physics(dt)` 與 main animation order，以及 current C source／tests。未使用 `native-d3d11-foundation` 原始碼。
+
+### Implementation decision
+
+- 本輪沒有 C／HLSL implementation delta。最新 source/log 已表明原先懷疑的 edge-texture consumer 與 picker synchronization paths 已實作；再新增相同功能會造成重複 owner／重複 work。
+- Stage 5 full HTML fixed-step golden dataset 仍不存在。現有 no-pinch swing checkpoint、mixed display/fixed-step clock fixture 與 native serial／parallel trajectory 各自是局部 coverage；不得將 native self-comparison 或局部 recurrence 當成 complete HTML oracle。
+- 下一個 correctness-first source task 應是建立 deterministic independent HTML reference capture，逐 fixed substep 保存 stocking nodes／velocity、collision 與 chart-copy state、contact field、skirt pos／prev 等資料及 tolerances，再接入 native regression。該資料本輪未生成，沒有虛構 golden values。
+
+### Recursive impact review and verification boundary
+
+- 本輪只同步 `WORK_STATUS.md`、`LAST_WORK_REPORT.md`、`IMPLEMENT_PLAN.md` 與本工作紀錄；沒有修改 C／HLSL／CSO、ABI、ownership、fixed-step ordering、camera/picker execution、renderer resource lifetime、tests、Makefile、build scripts 或人工 logs。
+- 文件更正依 current source owners 與 HTML dataflow 逐項核對：dynamic mesh owners、shared body transform、skirt dirty flush、edge-profile upload／shader consumers、transparent passes、yarn-shadow targets。
+- 本輪沒有在當前環境重跑 Windows／UCRT64 build、regression executables 或 D3D11 runtime；所有 build/runtime numbers 均取自本次實際讀取的 repository log blobs。Stage 5 full oracle、per-material pixel/reference、physical 120D calibration、true OS Alt+Tab／hardware mouse、clean-machine deployment、Release complete frame pacing 仍未驗收。
