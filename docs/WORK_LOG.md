@@ -2096,3 +2096,12 @@ Debug CPU timing scopes（2026-12-19 source candidate）：main loop 將輸出 `
 - 此標記能使使用者拖裙／絲襪時，將 pointerdown raycast 的候選／hit／CPU duration 與 nearest surface 分類對照；它不是 drag 成功、solver 被啟動或 native 功能範圍的證明。Native skirt grabbing 仍是明確排除項目。
 - 遞迴檢查：標記只讀 nearest hit 與既有 `leg.side`，不改變 blocker、hem attachment、mask cutoff、return value、barycentric mapping、patch builder、drag target、event owner 或 solver state；無 profiler 時 optional call 為 no-op。
 - 新版 7 個 inline scripts 再次通過 V8 syntax parsing。仍未在 Chrome／GPU 實機執行，沒有新 report JSON；不得宣稱 hit-region probe 已實測。
+
+
+## 53. 2026-12-21 HTML input event timestamp age
+
+- Source commit：`db9f7b2d40a2505f2279ecbf44923f8b17936ce7`；新增 `eventTimestampAgeMs`，以 handler entry 的 `performance.now()` 減 `Event.timeStamp`，供比較事件時間戳與實際 handler 開始處理時的差距。
+- Summary 依 pointer／wheel event type 統計此值，並保留既有 dispatch-to-microtask 與 event-to-next-rendered-callback 指標。三者分別觀察事件 timestamp age、同步 handler dispatch cost、以及下一次 rendered callback return latency。
+- 此欄位只是 DOM event timestamp age estimate，不可宣稱是 physical device timestamp、OS input queue latency 或 monitor scan-out latency；需要與 Chrome trace／OS input telemetry 分別核對。
+- 只讀取 `event.timeStamp`，未修改事件、取消預設行為或變更 input routing；不影響 solver、camera、picking 或 render。
+- 新版 7 個 inline scripts 均通過 V8 syntax parsing；仍未在目標 Chrome／GPU 實機執行。
