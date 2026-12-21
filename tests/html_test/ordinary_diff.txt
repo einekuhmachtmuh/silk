@@ -1,10 +1,3 @@
-完成：已列出逐欄位差異；目前沒有套用任何 tolerance。這不是 native equivalence 或 Stage 5 acceptance。
-Scenario: ordinary 比較範圍：initial state + 150 frames 數值欄位：5879；數值：11657016 完全相同數值：11656629 / 11657016 Typed-array bitwise 相同元素：11599571 有差異的數值欄位：6 結構／非數值差異：0
+完成：所有比較欄位的數值完全相同。這仍不是 native equivalence 或 Stage 5 acceptance。
+Scenario: ordinary 比較範圍：initial state + 150 frames 數值欄位：5879；數值：11657016 完全相同數值：11657016 / 11657016 Typed-array bitwise 相同元素：11599955 有差異的數值欄位：0 結構／非數值差異：0
 沒有結構或非數值差異。
-欄位	數值數量	完全相同	最大絕對差	最大相對差	第一個差異
-initial.drape.lastGust	1	0	69	0.945205	initial.drape.lastGust
-initial.drape.windZ	1	0	0.32563	0.949152	initial.drape.windZ
-initial.drape.airSpeed	162	102	0.308945	1	initial.drape.airSpeed[90]
-initial.drape.exposure	162	0	0.0629299	0.076777	initial.drape.exposure[0]
-initial.drape.windX	1	0	0.0605396	0.0605489	initial.drape.windX
-initial.drape.flowDelay	162	0	0.0226211	0.454198	initial.drape.flowDelay[0]
