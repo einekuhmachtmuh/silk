@@ -2504,7 +2504,7 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 
 ### Source changes
 
-- tests/html_test/silk_M.html（V3 exporter commit b988a86ca47bdc6e90afa45cd711274ef737f4c7，writer hardening commit 44beaabd9d2117c743da3f6ccc0f54c0bf7e2205，最終 blob 805c1c8c1bf1d83775506600f41ae2284372f0c6）：
+- tests/html_test/silk_M.html（V3 exporter commit b988a86ca47bdc6e90afa45cd711274ef737f4c7，writer hardening commit 44beaabd9d2117c743da3f6ccc0f54c0bf7e2205，static skirt／hem index commit b954f66174c75e4a248a44d416ac0af0e2f9d5d5，最終縮排修正 commit 49509c23c04af66304655b3e011e27446d75b995，最終 blob 4df806c5fdf1e7bdae74519f7c0c418915a53eb6）：
   - 將 reference format 升為 schemaVersion=3，輸出 header metadata captureFormat／captureLayout／derivedFrameCount／derivedCheckpointIndices。
   - 每一步保存兩腿 hosiery cloth position／normal／stretch 與 skin position／normal；stocking patch node／canonical-copy derived outputs；skirt render position／normal；hem-facing position／normal；edge-shadow pixels；並保留原有 stocking、leg pose、reflex、swing、body matrix、contact 與 drape dynamic state。
   - Initial 保存兩腿 cloth／skin static topology、indices、rest／calm pose、restWale／riseWeave、stretch、collider 與 render baseline arrays，並保存 skirt／hem mesh static index buffers。
