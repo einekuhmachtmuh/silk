@@ -1598,13 +1598,20 @@ Stage 5 的完整 HTML golden states **沒有在本輪產生或接入**。目前
 
 ### 10.3 HTML test profiler
 
-`tests/html_test/silk_M.html` 另附測試專用的 WebGL／JavaScript profiler；它不是 native Debug QPC／D3D11 timestamp profiler，也不改變原始 `silk.html` 的 solver。錄製窗為 15 秒，按 RAF callback 記錄實際 callback duration／frame interval、clamped display dt、fixed-step accumulator remainder 與 `animate()` 迴圈實際執行的 substep count。不得再以 RAF delta 推算 substep 數。
+`tests/html_test/silk_M.html` 附有測試專用 WebGL／JavaScript profiler；它不是 native Debug QPC／D3D11 timestamp profiler，也不改變原始 `silk.html` 的 solver。錄製窗為 15 秒，按 RAF callback 記錄 callback CPU duration／frame interval、clamped display dt、fixed-step accumulator remainder 與 `animate()` 迴圈實際執行的 substep count。不得以 RAF delta 推算 substep 數。
 
-分段 CPU scopes 對應 HTML 原函式邊界：camera update、`tickReflex`、每步 contact clear、`physics(step)`、`drape.step`、fixed-step transaction、`drape.flush`、body transform、stocking derived data、UI/uniform、`yarnShadows` 與 `renderer.render` CPU submission。Transaction 包含其內部 stages；所有 stage 亦包含 profiler 的計時呼叫成本，不能重複相加。Renderer scope 只是 CPU-side WebGL command submission，不代表 GPU execution/completion；WebGL probe 不執行同步 readback。
+分段 CPU scopes 對應 HTML 原函式邊界：camera update、`tickReflex`、每步 contact clear、`physics(step)`、`drape.step`、fixed-step transaction、`drape.flush`、body transform、stocking derived data、UI/uniform、`yarnShadows` 與 `renderer.render` CPU submission。Transaction 包含其內部 stages；所有 stage 亦包含 profiler 計時成本，不能重複相加。Renderer scope 仍只是 CPU-side WebGL command submission，不代表 GPU execution/completion。
 
-WebGL counters 統計 indexed／non-indexed／instanced draw method calls，並依 TRIANGLES／TRIANGLE_STRIP／TRIANGLE_FAN 推估 triangle primitives；另記錄 `bufferSubData` 及 typed-array `bufferData` upload calls／bytes，numeric `bufferData` allocation bytes 另列。Multi-draw extensions 與 GPU 實際工作量不在此計數範圍。比較不同報表須固定 viewport／DPR、camera、lighting、browser／GPU、interaction trajectory，並查看 sample count 與 p50／p95／max；低樣本／背景分頁節流不可宣稱為穩態 FPS。
+WebGL counters 統計 indexed／non-indexed／range／instanced draw calls，依 TRIANGLES／TRIANGLE_STRIP／TRIANGLE_FAN 推估 triangle primitives，並量測 `bufferSubData`／typed-array `bufferData` uploads 的 calls／bytes；numeric `bufferData` allocation bytes 另列。另記錄被 wrapper 覆蓋的 draw 與 buffer API calls 的 CPU elapsed time（`glMethodCpuMs.draw`／`buffer`）。這兩項只代表對應 WebGL entrypoints 的呼叫成本，不涵蓋所有 state binding、uniform、scene traversal 或 driver work，也不可從 renderer total 直接相減而宣稱得到純 JavaScript cost。Multi-draw extensions 不在 draw counter 範圍；triangle primitives 仍是估計值。
 
-此 profiler 提供效能歸因資料，不輸出 solver state。Stage 5 仍須由獨立 HTML reference capture 逐 fixed substep 保存 stocking node／velocity、collision／stitch-copy、contact field、skirt state 與 tolerances；不得以 profiler report 代替 golden dataset。
+**GPU timer query：**若目前 WebGL2 context 支援 `EXT_disjoint_timer_query_webgl2`，profiler 以 `TIME_ELAPSED_EXT` 分別包住 `yarnShadows()` 與主場景 `renderer.render()`，並在後續 RAF 只以 `QUERY_RESULT_AVAILABLE` 檢查；只有結果 ready 才讀取 `QUERY_RESULT`。遇到 `GPU_DISJOINT_EXT` 則丟棄受影響的 pending samples。不得呼叫 `gl.finish`、同步 readback、Flush 或等待 query；結束時仍未 ready 的結果列為 pending/drop boundary，不等待它們完成。回報的 GPU elapsed time 是該 scope 所提交 GPU commands 的計時，不包含 HTML／CPU submission 時間，也不量測 Present 到實際顯示器 scan-out。若 extension 不存在，`gpuTimer.supported=false`，不能推定 GPU time。
+
+**Input／picking：**window capture listener 量測 pointerdown／pointermove／pointerup／pointercancel／lostpointercapture／wheel 的事件 dispatch 至後續 microtask 的 elapsed time；另記錄事件到下一個 rendered RAF callback 返回的時間。後者不是 OS hardware latency，也不是實際 display presentation timestamp。profiler 包裝 `THREE.Raycaster.intersectObjects()`，記錄候選 object 數、hit 數及 CPU duration；此數值涵蓋所有呼叫位置（例如 `hitCloth` 與 zoom-anchor picking），僅以同步 event type 作關聯，不能只視為絲襪 picker 成本。事件與 raycast 原始樣本有固定筆數上限，summary 另列 overflow／未等到下一次 render 的事件。
+
+比較不同報表須固定 viewport／DPR、camera、lighting、browser／GPU／driver 與 interaction trajectory，並查看 sample count、p50／p95／max；低樣本或背景分頁節流不可宣稱為穩態 FPS。Profiler wrapping、事件觀測、GPU query 建立與 poll 本身都會增加少量測量成本，因此同一版本、同一測試條件的報表才可直接比較。
+
+此 profiler 只提供效能歸因，不輸出 solver state。Stage 5 仍須由獨立 HTML reference capture 逐 fixed substep 保存 stocking node／velocity、collision／stitch-copy、contact field、skirt state、確定 input／wind trajectory 與 tolerances；不得以 profiler report 代替 golden dataset。
+
 
 ## 11. 本文件未宣稱的事項
 
