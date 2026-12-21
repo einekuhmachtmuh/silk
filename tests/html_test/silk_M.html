@@ -44588,6 +44588,9 @@ requestAnimationFrame(animate);</script>
   const MAX_INPUT_EVENTS = 4096, MAX_RAYCAST_SAMPLES = 2048;
   const MAX_RENDER_CALLS = 4096, MAX_GL_API_SAMPLES = 8192;
   let renderCallOverflow = 0, glApiOverflow = 0, activeRendererPass = null;
+  let renderCallDurations = Object.create(null);
+  let glApiDurations = {draw:Object.create(null),buffer:Object.create(null)};
+  const slowestRenderCalls = [], slowestGlApiCalls = [];
 
   function createGpuTimer() {
     const canvas = document.querySelector('canvas');
@@ -44765,10 +44768,12 @@ requestAnimationFrame(animate);</script>
         const endedAt = performance.now();
         const position = geometry?.attributes?.position;
         const index = geometry?.index;
+        const pass = activeRendererPass || 'unclassified';
+        const durationMs = endedAt - startedAt;
         const sample = {
           frame:window.__silkProfiler?.current?.frame ?? null,
           elapsedMs:+(endedAt-captureEpoch).toFixed(3),
-          pass:activeRendererPass || 'unclassified',
+          pass,
           objectName:object?.name || null,
           objectType:object?.type || null,
           materialName:material?.name || null,
@@ -44781,8 +44786,11 @@ requestAnimationFrame(animate);</script>
           groupStart:group?.start ?? null,
           groupCount:group?.count ?? null,
           materialIndex:group?.materialIndex ?? null,
-          durationMs:+(endedAt-startedAt).toFixed(3)
+          durationMs:+durationMs.toFixed(3)
         };
+        const durations = renderCallDurations[pass] || (renderCallDurations[pass] = []);
+        durations.push(durationMs);
+        retainSlowestSample(slowestRenderCalls,sample,16);
         if (report.renderCalls.length < MAX_RENDER_CALLS)
           report.renderCalls.push(sample);
         else
@@ -44822,13 +44830,20 @@ requestAnimationFrame(animate);</script>
           const endedAt=performance.now(), durationMs=endedAt-startedAt;
           if(metric==='draw')counters.glDrawCpuMs+=durationMs;
           else if(metric==='buffer')counters.glBufferCpuMs+=durationMs;
-          if(report.glApiCalls.length<MAX_GL_API_SAMPLES) {
-            report.glApiCalls.push({
+          if(metric==='draw'||metric==='buffer') {
+            const methodDurations=glApiDurations[metric][name] ||
+              (glApiDurations[metric][name]=[]);
+            methodDurations.push(durationMs);
+            const sample={
               frame:window.__silkProfiler?.current?.frame??null,
               elapsedMs:+(endedAt-captureEpoch).toFixed(3),
               category:metric,method:name,durationMs:+durationMs.toFixed(3)
-            });
-          } else glApiOverflow++;
+            };
+            retainSlowestSample(slowestGlApiCalls,sample,12);
+            if(report.glApiCalls.length<MAX_GL_API_SAMPLES)
+              report.glApiCalls.push(sample);
+            else glApiOverflow++;
+          }
         }
       }
     };
@@ -44884,6 +44899,18 @@ requestAnimationFrame(animate);</script>
       p95: +percentile(0.95).toFixed(3),
       max: +sorted[sorted.length - 1].toFixed(3)
     };
+  }
+  function retainSlowestSample(samples,sample,limit) {
+    if(samples.length<limit) {
+      samples.push(sample);
+      return;
+    }
+    let slowestIndex=0;
+    for(let i=1;i<samples.length;i++)
+      if(samples[i].durationMs<samples[slowestIndex].durationMs)
+        slowestIndex=i;
+    if(sample.durationMs>samples[slowestIndex].durationMs)
+      samples[slowestIndex]=sample;
   }
   function finishReport() {
     recording = false;
@@ -44958,34 +44985,39 @@ requestAnimationFrame(animate);</script>
     };
     const glApiCpuMs = {draw:{},buffer:{}};
     for (const category of ['draw','buffer']) {
-      const calls=report.glApiCalls.filter(item=>item.category===category);
-      for (const method of [...new Set(calls.map(item=>item.method))]) {
-        const values=calls.filter(item=>item.method===method).map(item=>item.durationMs);
+      for (const method of Object.keys(glApiDurations[category])) {
+        const values=glApiDurations[category][method];
         glApiCpuMs[category][method]={
           ...summarize(values),
           totalMs:+values.reduce((sum,value)=>sum+value,0).toFixed(3)
         };
       }
     }
-    const renderPasses=[...new Set(report.renderCalls.map(item=>item.pass))];
+    const renderPasses=Object.keys(renderCallDurations);
     const renderByPass={};
+    const allRenderDurations=[];
     for (const pass of renderPasses) {
-      const samples=report.renderCalls.filter(item=>item.pass===pass);
+      const values=renderCallDurations[pass];
+      allRenderDurations.push(...values);
       renderByPass[pass]={
-        count:samples.length,
-        durationMs:summarize(samples.map(item=>item.durationMs))
+        count:values.length,
+        durationMs:summarize(values)
       };
     }
     report.summary.glApiCpuMs=glApiCpuMs;
     report.summary.glApiOverflow=glApiOverflow;
-    report.summary.slowestGlApiCalls=report.glApiCalls.slice()
-      .sort((a,b)=>b.durationMs-a.durationMs).slice(0,12);
+    report.summary.glApiRawSamplesStored=report.glApiCalls.length;
+    report.summary.glApiRawSamplesDropped=glApiOverflow;
+    report.summary.slowestGlApiCalls=slowestGlApiCalls.slice()
+      .sort((a,b)=>b.durationMs-a.durationMs);
     report.summary.renderBufferDirect={
-      count:report.renderCalls.length,
-      durationMs:summarize(report.renderCalls.map(item=>item.durationMs)),
+      count:allRenderDurations.length,
+      durationMs:summarize(allRenderDurations),
       byPass:renderByPass,
-      slowest:report.renderCalls.slice()
-        .sort((a,b)=>b.durationMs-a.durationMs).slice(0,16)
+      slowest:slowestRenderCalls.slice()
+        .sort((a,b)=>b.durationMs-a.durationMs),
+      rawSamplesStored:report.renderCalls.length,
+      rawSamplesDropped:renderCallOverflow
     };
     report.summary.renderCallOverflow=renderCallOverflow;
     report.summary.gpuTimer=gpuTimer.finish();
@@ -45163,6 +45195,10 @@ requestAnimationFrame(animate);</script>
     raycastOverflow=0;
     renderCallOverflow=0;
     glApiOverflow=0;
+    renderCallDurations=Object.create(null);
+    glApiDurations={draw:Object.create(null),buffer:Object.create(null)};
+    slowestRenderCalls.length=0;
+    slowestGlApiCalls.length=0;
     activeRendererPass=null;
     report = {
       meta: {
@@ -45177,6 +45213,7 @@ requestAnimationFrame(animate);</script>
         actualFixedSteps: 'Read directly from animate() accumulator loop; not estimated from RAF delta.',
         interaction: 'Unscripted user interaction during capture; keep viewport, camera, lighting and operation sequence consistent between runs.',
         webglCounters: 'Counts drawElements/drawArrays/drawRangeElements and instanced variants; counts bufferSubData and typed-array bufferData uploads. Multi-draw extensions are not counted; triangle primitive counts are estimates.',
+        rawSamplePolicy: 'renderCalls and glApiCalls are bounded detail timelines; overflow counts dropped raw records. Per-pass/per-method summaries and slowest-call lists cover every intercepted call in the capture.',
         gpuTimerQuery:gpuTimer.info,
         inputTiming:'eventTimestampAgeMs is handler-entry time minus Event.timeStamp (an event-time estimate, not hardware latency); dispatchMs ends at the following microtask; toNextRenderedCallbackMs ends when the next rendered RAF callback returns, not at physical display presentation.',
         raycastTiming:'Wraps THREE.Raycaster.intersectObjects and records object count, hit count and CPU duration.',
