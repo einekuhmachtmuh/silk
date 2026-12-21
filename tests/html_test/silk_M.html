@@ -41347,6 +41347,7 @@ const drape = (() => {
 			const state = {
 				position : pos.slice(), previous : prev.slice(),
 				airSpeed : airSpeed.slice(), flowDelay : flowDelay.slice(),
+				exposure : exposure.slice(),
 				windX, windZ, lastGust, awake, dirty, pinched : !!pinch
 			};
 			if (includeStatic)
@@ -44206,6 +44207,7 @@ window.__silkReferenceCapture = silkReferenceCapture;
 			poseData[2*i]=leg.poseRows[i][0];poseData[2*i+1]=leg.poseRows[i][1];
 		}
 		return {side:leg.side,poseRows:encodeTypedArray(poseData),rest:encodeTypedArray(leg.rest),
+			calmRest:encodeTypedArray(leg.calmRest),
 			clothPosition:encodeTypedArray(leg.cloth.geometry.attributes.position.array),
 			clothNormal:encodeTypedArray(leg.cloth.geometry.attributes.normal.array),
 			stretch:encodeTypedArray(leg.cloth.geometry.attributes.stretch.array),
@@ -44230,13 +44232,20 @@ window.__silkReferenceCapture = silkReferenceCapture;
 	function captureFrame(frameIndex,input,clock,windStrength)
 	{
 		const hullState=dressHull.captureState(false),currentGrab=grab;
-		const grabState=currentGrab?{held:!!currentGrab.held,ageSeconds:currentGrab.age,
-			releaseLift:currentGrab.releaseLift||0,target:[currentGrab.target.x,currentGrab.target.y,currentGrab.target.z],
-			origin:[currentGrab.origin.x,currentGrab.origin.y,currentGrab.origin.z]}:null;
+		const contactNode=currentGrab?.contactNode;
+		const grabState=currentGrab?{
+			held:!!currentGrab.held,rise:!!currentGrab.rise,pinned:!!currentGrab.pinned,
+			legSide:currentGrab.leg.side,ageSeconds:currentGrab.age,
+			releaseLift:currentGrab.releaseLift||0,anchorIndex:currentGrab.anchorIndex,
+			anchorRest:[currentGrab.anchorRest.x,currentGrab.anchorRest.y,currentGrab.anchorRest.z],
+			contactNode:contactNode?{legSide:(contactNode.leg||currentGrab.leg).side,index:contactNode.index}:null,
+			target:[currentGrab.target.x,currentGrab.target.y,currentGrab.target.z],
+			origin:[currentGrab.origin.x,currentGrab.origin.y,currentGrab.origin.z]
+		}:null;
 		return {
 			stepIndex:frameIndex,input,displayDtSeconds:clock.displayDtSeconds,fixedSteps:clock.fixedSteps,
 			windTimeSeconds:clock.windTime,windStrength,accumulatorSeconds:clock.accumulatorSeconds,
-			grab:grabState,stocking:capturePatchState(currentGrab),legPose:captureLegDynamic(),
+			tension,grab:grabState,stocking:capturePatchState(currentGrab),legPose:captureLegDynamic(),
 			reflex:encodeTypedArray(new Float32Array([reflex.value,reflex.velocity,reflex.onset,
 				reflex.pulse,reflex.excitation,reflex.lastLoad,reflex.side,reflex.following,reflex.balance])),
 			swing:encodeTypedArray(new Float32Array([swing.x,swing.y,swing.vx,swing.vy])),
@@ -44341,7 +44350,8 @@ window.__silkReferenceCapture = silkReferenceCapture;
 					reducedMotionPreference:reduced,reducedMotionOverriddenDuringCapture:true,
 					pick:{viewAngleRadians:pick.viewAngle,ndc:pick.ndc,localPoint:pick.localPoint,
 						worldPoint:pick.worldPoint,uv:pick.uv,faceIndex:pick.faceIndex,
-						face:[pick.hit.face.a,pick.hit.face.b,pick.hit.face.c],legSide:pick.legSide},
+						face:[pick.hit.face.a,pick.hit.face.b,pick.hit.face.c],legSide:pick.legSide,
+						planeNormal:[planeNormal.x,planeNormal.y,planeNormal.z]},
 					byteOrder:'little-endian',
 					arrayEncoding:'base64 typed-array payloads; gzip JSON when CompressionStream is available',
 					tolerances:null,comparisonReady:false,
@@ -44380,10 +44390,12 @@ window.__silkReferenceCapture = silkReferenceCapture;
 				if(nextFrameIndex!==i+1)
 					throw new Error('HTML animate frame 未完成；可能分頁隱藏或 frame 被 idle gate 跳過。');
 			}
-			silkReferenceCapture.afterFrame=null;silkReferenceCapture.running=false;
+			silkReferenceCapture.afterFrame=null;
+			silkReferenceCapture.currentInput=null;
+			lastClock=0;accumulator=0;
+			silkReferenceCapture.running=false;
 			status.textContent='資料已擷取，正在 gzip／JSON 編碼…';
 			const downloadData=await makeDownload(report,kind);
-			silkReferenceCapture.currentInput=null;lastClock=0;accumulator=0;
 			silkReferenceCapture.downloadData=downloadData;
 			download.textContent='下載 '+downloadData.filename+' ('+(downloadData.sizeBytes/1048576).toFixed(2)+' MiB)';
 			download.hidden=false;
