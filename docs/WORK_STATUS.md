@@ -129,8 +129,8 @@
 
 ## 本輪進度（2026-12-21）：HTML test JSON 直接寫入資料夾
 
-- tests/html_test/silk_M.html source commit：6218cd7874dd55cfd7d5c04d6a6ac3fbf17ec06c；blob：4d3dcd340f01bef074d8bc80d3eaaa32875a0ac6。共用 window.__silkTestOutputDirectory 以 File System Access API 取得 readwrite directory handle。第一次按下 profiler 或 ordinary／rise capture 時選取 tests/html_test；同一頁面工作階段共用，重新載入後重新選取。
-- 30 秒 performance JSON 與 150-step ordinary／rise reference JSON／JSON.GZ 皆直接寫入授權目錄；檔名帶 timestamp。capture 完成後才執行 write／close，不在 render／fixed-step 迴圈做 file I/O。寫入失敗保留報表並允許重新選取資料夾重試。
+- tests/html_test/silk_M.html source commit：6266e06717d6206c44a29951c28b3afb45cf5370；blob：50714c4d80bf895b2d02de2c7a409566fc1f4060。共用 window.__silkTestOutputDirectory 以 File System Access API 取得 readwrite directory handle。第一次按下 profiler 或 ordinary／rise capture 時選取 tests/html_test；同一頁面工作階段共用，重新載入後重新選取。
+- 30 秒 performance JSON 與 150-step ordinary／rise reference JSON／JSON.GZ 皆直接寫入授權目錄；檔名帶 timestamp。capture 完成後才執行 write／close，不在 render／fixed-step 迴圈做 file I/O。寫入失敗保留報表並允許重新選取資料夾重試；reference report 待存期間會鎖住下一次 capture，避免覆寫。
 - silk_M_chrome.bat、GPU flags、authoritative silk.html、native C／HLSL／CSO／ABI／build、tests/compile.log、tests/debug.log 均未修改。
 - 驗證：GitHub read-back 的 6 個 inline JS blocks 通過 V8 syntax parser；確認舊 createObjectURL()／anchor download 匯出路徑為 0，共用 writer 與兩個輸出流程均存在。Mock File System Access 測試通過 picker／handle reuse／file handle／writable／write／close 路徑。
 - **未完成實機驗證：**本環境無法啟動使用者的 Windows Chrome --app／HD 4400，也未實際呼叫 folder picker 或寫入目標磁碟；不能宣稱已確認目標 Chrome policy／driver 可成功儲存。首次使用須在 picker 選取 tests/html_test。未重跑 native build／regression／D3D11 runtime。
