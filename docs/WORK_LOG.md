@@ -2052,3 +2052,38 @@ Debug CPU timing scopes（2026-12-19 source candidate）：main loop 將輸出 `
 - No Windows/UCRT64 build, native regression executable, D3D11 runtime, or manual compile/debug log was run or altered. Native source/test status remains exactly the evidence in the existing `tests/compile.log` and `tests/debug.log`.
 - The new profiler provides phase attribution, not Stage 5 golden state. The independent HTML fixed-step oracle remains open; it must separately record deterministic initial conditions/input/wind and per-substep stocking, collision/copy/seam, contact-field, and skirt state before any authoritative solver optimization is accepted.
 
+
+
+## 51. 2026-12-21 HTML profiler: GPU time、input latency 與 Raycaster attribution
+
+### Source and documentation changes
+
+- HTML test-page source commit：`dbc53f37dae945ef850bb04734ed337f923ceec1`；只修改 `tests/html_test/silk_M.html`。原始 `silk.html`、native C／HLSL、CSO、ABI、Makefile 與 build scripts 均未修改。
+- 在現有 15 秒 profiler 加入 feature-detected `EXT_disjoint_timer_query_webgl2`。以非同步 `TIME_ELAPSED_EXT` 分別包住 `yarnShadows()` 與主場景 `renderer.render()`；後續 RAF 僅 poll `QUERY_RESULT_AVAILABLE)，disjoint samples 作廢，capture 結束不等待 pending queries。沒有使用 `gl.finish`、Flush 或同步 readback。
+- WebGL `draw*` 與 `bufferData／bufferSubData` wrappers 額外累計各自 API entrypoint 的 CPU elapsed time；保留原 draw／upload counts、triangle estimate 與 bytes。
+- Window capture listener 記錄 pointer／wheel dispatch 到 microtask 的時間，以及事件到下一個 rendered RAF callback 返回的時間。另包裝 `THREE.Raycaster.intersectObjects()`，保存候選物件數、hit 數、CPU duration，並以同期 input event type 作關聯。原始 input／raycast samples 有筆數上限並提供 overflow counters。
+- `docs/IMPLEMENT_DETAIL.md` §10.3、`docs/WORK_STATUS.md` 與本輪報告同步更新；current state 仍明確保留 Stage 5 oracle pending。
+- 文件 commits：IMPLEMENT_DETAIL `ee8eaf9af5d574701a288a5cf2e9b52af615987e`；WORK_STATUS `7ae24a7fec026e63d05156fa88a57d24d5d7dee8`。
+
+### Latest JSON interpretation
+
+- 已讀取 `tests/html_test/silk_M_perf_1797842321351.json`（blob `02fd23155c92ca9ad769bbc39b253a1cbea1e3db`）。這是 profiler 擴充前的 capture；Chrome 159、DPR 1、1920×911、15 秒、16 rendered callbacks、effective RAF 0.99 Hz；frame interval mean 1,012.2 ms／p95 1,333.4 ms；callback CPU mean 254.863 ms／p95=max 834.5 ms。
+- 79 個實際 fixed steps；callback 平均執行 4.938 步、最多 5 步。由於 display dt clamp 55 ms，這次約一秒一次的 callback 沒有讓 simulation clock 追上真實經過時間。
+- 最大已量測 CPU scope 是 renderer submission mean 154.762 ms；`drape.step` 27.2 ms、`drape.flush` 26.1 ms、`tickReflex` 21.081 ms、`physics` 15.937 ms。最慢 frame 的 callback 834.5 ms，其中 renderer submission 720.3 ms。
+- 234 次 buffer upload、總計 43,785,416 bytes；draw calls/frame mean 20.56，estimated triangle primitives/frame mean 551,046.5。
+- 舊 JSON 不含 GPU timer query、input event timing 或 Raycaster sample，故只能指出 renderer CPU submission 是最大已觀測 scope，不能將其解讀為 GPU time，也不能將 5–10 秒操作延遲歸因到 picker 或單一 solver stage。
+
+### Recursive impact review
+
+- 新增觀測只在 profiler recording 時啟用。WebGL wrappers 仍呼叫原 method，保留原 receiver／arguments／return value；Raycaster wrapper亦轉呼叫原 `intersectObjects` 並回傳同一結果。
+- 新增 GPU queries 僅包住既有 `yarnShadows()`／`renderer.render()` command spans，使用非同步 availability poll；沒有插入同步 wait、readback、Flush 或任何 compute／shader pass。
+- Input listener只讀取事件型別、pointer type/button 與時間，不修改 event、不呼叫 `preventDefault`，也不改動既有 canvas handlers、capture owner、camera／drag state。
+- `animate()` 的物理方程、display dt clamp、1/90 accumulator、contact clear → physics/deposit → skirt step → flush 次序、pose、derived data、camera、material、shadow invalidation 與 render order均未改；唯一應用主迴圈修改是錄製時在既有 yarn-shadow／scene-render calls 外開始及結束 GPU timer query。
+- 未執行 HLSL／D3D11 shader optimization，未使用 `native-d3d11-foundation` source；Stage 5 golden oracle 尚未存在，不開始 CPU solver rewrite、BVH 或 GPU solver migration。
+
+### Verification boundary and next gate
+
+- 新版 HTML 重新從 branch 讀回；7 個 inline script 均經目前 V8 isolate 的 syntax parse，所有 source replacement anchors 都唯一命中。
+- **未在 Chrome／WebGL GPU 實機執行新版 profiler**；尚無 extension-support、GPU timing、input latency、Raycaster latency 或新版 report 的實測結果。也未執行原生 Windows／UCRT64 build、regression 或 D3D11 runtime；人工 `tests/compile.log`／`tests/debug.log` 未修改。
+- 下一步先以相同 1920×911／DPR／camera／light 條件重跑 15 秒測試，確保實際操作包含 hosiery drag 與裙子相關碰撞刺激；檢查 GPU timer extension 是否支援、GPU query pending/disjoint、pointer event-to-render latency 與 Raycaster duration，再決定可重現瓶頸。
+- 另外的 correctness gate 仍是 deterministic HTML fixed-step reference capture：保存固定 initial state、display/fixed clock、input／wind trajectory，以及每步 stocking、collision/stitch-copy、contact field、skirt state 與 tolerances。Performance profiler report 不能代替這份 golden dataset。
