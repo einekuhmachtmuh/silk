@@ -44501,7 +44501,7 @@ window.__silkReferenceCapture = silkReferenceCapture;
 					if (!hit?.object?.userData?.leg)
 						continue;
 					const localPoint = body.worldToLocal(hit.point.clone());
-					if (localPoint.y < .02)
+					if (localPoint.y < .02 || localPoint.y > 2.72)
 						continue;
 					return {
 						hit,viewAngle,ndc:[ x, y ],
