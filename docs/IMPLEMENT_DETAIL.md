@@ -820,7 +820,7 @@ HTML 在所有 fixed substeps 與 `drape.flush()` 後、renderer draw 前，以 
 
 `tests/math_test.c::silk_test_body_animation_clock_integration` 以 Win32-independent deterministic driver 核對三個 clock domain 的交界；它呼叫 production `SilkBodyPose`、`SilkBodySwing` API，沒有複製或修改 runtime main loop。
 
-- 每個 display frame 先將未截斷的 raw frame delta 累加到 visual elapsed clock；reflex update 與 fixed-step accumulator 則使用 `min(raw_delta, 0.055 s))。這保留 `src/main.c` 中 animation clock 與 simulation clock 的不同用途。
+- 每個 display frame 先將未截斷的 raw frame delta 累加到 visual elapsed clock；reflex update 與 fixed-step accumulator 則使用 `min(raw_delta, 0.055 s)`。這保留 `src/main.c` 中 animation clock 與 simulation clock 的不同用途。
 - Reflex recurrence 及 bilateral pose apply 每個 display frame 各執行一次；pull-swing 依 accumulator 執行零個、一個或多個 1/90 s substeps。每個 substep 以獨立 recurrence 比對 offset、velocity、tension；每個 display frame 比對 reflex balance、左右 collider pose amount，以及 body transform 的 rotation／translation。
 - 固定 240-frame input trajectory 使用變動 raw display deltas（包含 80 ms frame，以觸發 55 ms simulation clamp）、多段 held pull、release／re-grab 與左右側切換。此序列的數值模擬產生 527 個 fixed steps、9 個零步數 frame、144 個多步數 frame；測試檢查三種 frame 情況均有出現，並檢查 release 後 reflex 完全 settle。
 - Body transform oracle 直接依 HTML default non-reduced-motion 路徑計算：先 clamp pull／reflex rotation，再加 display-clock breathing term，最後計算 X translation。即使某個 display frame 沒有 fixed substep，仍核對 transform 使用該 frame 的 elapsed time。
