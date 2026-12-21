@@ -5,36 +5,42 @@ Branch：native-d3d11-dev
 
 ## 1. 工作目標與依據
 
-將 tests/html_test/silk_M.html 兩種 JSON 輸出（30 秒 performance profiler，以及 ordinary／rise fixed-step reference capture）改為直接寫入 HTML 所在的 tests/html_test/ 資料夾。依 docs/WORK_PROMPT.txt 先讀取工作提示、上輪報告、工作狀態與人工 build/debug logs，再核對 HTML 匯出程式、silk_M_chrome.bat 及相關 §10.3 文件。
+依序閱讀 `docs/WORK_PROMPT.txt`、本報告、`docs/WORK_STATUS.md`、`tests/debug.log`、`tests/compile.log`，再核對 `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md)、`docs/SILK_REF.md)、authoritative `silk.html) 與 `tests/html_test/silk_M.html)。工作範圍依目前 Stage 5 correctness gate 判斷；未使用 `native-d3d11-foundation` source。
 
-## 2. 實作
+## 2. 工作狀態與最新測試資料
 
-- 新增共用 window.__silkTestOutputDirectory，使用 Chrome File System Access API。第一次從任一 capture 按鈕啟動時呼叫 showDirectoryPicker({mode:'readwrite'})，請選擇 tests/html_test；之後同一頁面工作階段共用目錄 handle。重新載入頁面後須再次選取。
-- 透過 getFileHandle()、createWritable()、write()、close() 寫入資料。效能報表在 30 秒錄製結束後寫入；reference capture 在 150 個 fixed substeps 完成並完成 JSON／gzip 編碼後寫入。檔案 I/O 不進入 RAF／solver loop。
-- Reference capture 檔名加入 timestamp，避免重複 ordinary／rise capture 覆寫先前資料。寫入失敗會顯示錯誤並提供重新選擇目錄及重試；performance report 保留待存 Blob，reference capture 在待存資料重試成功前會鎖住下一次 capture，不會誤報成功或覆蓋待存檔。
-- 移除兩條輸出路徑的 URL.createObjectURL()／<a download>。不改 silk_M_chrome.bat 的 GPU 啟動參數。
+- Native core scene、geometry、camera／input、stocking CPU solver、skirt CPU simulation、renderer／material paths 已 source-integrated。人工 `tests/compile.log` 記錄 Debug／Release build、19 個 SM5.0 entrypoints、package／PE audit PASS；Debug regression 有 3,272,315 assertions、113-step native serial／parallel trajectory match、jobs／wool PASS、Win32 input 17/17 PASS。人工 `tests/debug.log` 記錄 D3D11 Feature Level 11_1 初始化成功、Debug app 176 frames 正常 shutdown，以及相應 CPU／GPU scopes。
+- Stage 5 correctness freeze 仍未完成：缺少獨立 HTML fixed-step golden dataset 的重複性結論、per-field tolerances 與 native comparator。現有 native serial／parallel matching 只證明兩條 native path 在該 trajectory 相同，不代表符合 HTML。
+- `silk_M_perf_1797852364549.json`（blob `0c48c1d395d06b87021e2f9362565dbc062dbe5c`）：30 秒／Chrome 159／Windows 10／929×973／DPR 1；257 callbacks、246 rendered frames、effective RAF 8.51 Hz；callback CPU mean 99.857 ms；1,195 fixed steps。主要 per-rendered-frame mean scopes：reflexPose 16.837 ms、physics 19.111 ms、skirtStep 26.437 ms、fixedStepTransaction 45.684 ms、skirtFlush 31.765 ms、rendererSubmit 2.084 ms。renderCalls 保存上限 4,096，另 overflow 1,409。
+- `silk_M_perf_1797852527077.json`（blob `02b83bba2608a399b4eb3947da0dff0e8d8c3dde`）：相同 browser／viewport／DPR；297 rendered frames、effective RAF 9.84 Hz；callback CPU mean 87.963 ms；1,457 fixed steps。reflexPose 15.256 ms、physics 10.450 ms、skirtStep 26.386 ms、fixedStepTransaction 36.938 ms、skirtFlush 29.212 ms、rendererSubmit 1.911 ms。renderCalls overflow 2,595；glApiCalls overflow 1,417。
+- 兩份性能報表的 GPU timer extension 均 unavailable（`EXT_disjoint_timer_query_webgl2` 不支援），沒有 GPU elapsed samples。RendererSubmit 是 CPU-side WebGL submission；fixedStepTransaction 包含內部 stages，不能重複相加。這兩份 unscripted performance captures 不能作 correctness oracle 或證明 GPU bottleneck。
 
-Source commit：6266e06717d6206c44a29951c28b3afb45cf5370  
-Source blob：50714c4d80bf895b2d02de2c7a409566fc1f4060
+## 3. 本輪實作
 
-## 3. 遞迴影響檢查
+- 根據 raw sample overflow，修正 `tests/html_test/silk_M.html` profiler：保留 raw `renderCalls[]` 前 4,096 筆及 `glApiCalls[]` 前 8,192 筆，但每一筆 intercepted render／GL call 的 duration 另行進入 per-pass／per-method numeric accumulators。
+- `summary.renderBufferDirect` 的 count／distribution／byPass 及 `summary.glApiCpuMs` 的 method distribution／total 現在涵蓋整段 capture；分別使用 bounded top-K 保留全程最慢 16 筆 render calls 與 12 筆 GL API calls。Top-K 以未四捨五入的 duration 排序，輸出時才格式化。
+- Summary 新增 raw samples stored／dropped 數字，並在 metadata 說明 raw timeline 是 bounded detail，而分布 summary 與 slowest list 涵蓋完整錄製期間。Per-call duration arrays 與 top-K 比較會增加少量 profiler overhead。
 
-修改僅限 test page 的輸出 helper、兩個 capture 的啟動／完成儲存流程及提示文字。原有 fixed-step timestamps、150-step input trajectory、solver state snapshot、capture metadata、profiler timing scopes、GPU timer query pool、renderer、pointer handlers 與 animate() update order 均未更改。目錄權限只在使用者啟動 capture 時取得；檔案寫入只在 capture 完成後進行，不會在每個 frame 寫檔。
+Source commit：`835366fa774e329f1929cba575ed99e0756e87ab`  
+Source blob：`dc413ec177d649912af4ed478eba0ca31b82c74b`
 
-未修改 authoritative silk.html、C／HLSL／CSO／ABI、build scripts、native regression source、人工 tests/compile.log／tests/debug.log 或 native-d3d11-foundation 分支內容。同步更新 docs/IMPLEMENT_DETAIL.md §10.3、docs/WORK_LOG.md、docs/WORK_STATUS.md；本檔依工作提示完整覆寫。
+## 4. 遞迴影響檢查
 
-## 4. 驗證
+- 修改只涉及 test-only profiler wrappers、summary aggregation、top-K retention、capture reset 與 metadata。
+- 未修改 authoritative `silk.html`，亦未修改 test page 的 `animate()) 更新次序、`physics()`、`drape.step()`、`drape.flush()`、pointer handling、reference capture 的 synthetic clock／input trajectory、capture state snapshot 或 File System Access writer。
+- 未修改 native C／HLSL／CSO／ABI、Makefile／build scripts、native tests、`silk_M_chrome.bat`，或人工 `tests/compile.log`／`tests/debug.log`。本輪不做 solver、renderer、shader 或 BVH optimization；Stage 5 gate 不變。
 
-- GitHub read-back 後，6 個 inline JavaScript script blocks 全部通過 V8 Function syntax parsing。
-- 結構檢查確認共用 writer 唯一、兩個輸出流程均使用它，舊有 object URL／anchor download 路徑已移除。
-- Mock File System Access 測試確認第一次 picker 要求 readwrite、同一頁面工作階段重用 handle，並完成 getFileHandle → createWritable → write → close。此 mock 不等於真實 Chrome 檔案系統整合測試。
-- 未能在本環境啟動目標 Windows Chrome --app、Intel HD 4400 或實際 folder picker；因此**尚未實機確認目標環境確實將 JSON 寫入磁碟**。首次使用請在資料夾選擇器選取 tests/html_test。若 Chrome 不提供 secure-context File System Access API，頁面會回報錯誤，不會退回原下載流程。
-- 未重跑 Windows/UCRT64 build、native regression 或 D3D11 runtime。既有人工 logs 未修改，僅代表其原先測試版本。Stage 5 correctness freeze 仍未完成。
+## 5. 驗證與限制
 
-## 5. 同步文件版本
+- GitHub read-back 的修改後 profiler inline script 通過 V8 Function syntax parsing。
+- Synthetic test 使用 6,000 render durations、10,000 GL durations，確認完整 summary 分別得到 count 6,000／10,000、mean 3,000.5／500.05、p95 5,700／950、max 6,000／1,000；raw sample caps 4,096／8,192、dropped 1,904／1,808 均正確；top-K 保留完整輸入中最大的 16／12 筆。
+- 以上只驗證 source syntax 與 aggregation helper，不等於 Chrome／WebGL runtime。**本輪未在目標 Chrome／GPU 重跑 30 秒 profiler，也未驗證新 JSON 在實際 overflow 下的輸出。**
+- 未重跑 Windows/UCRT64 build、native regression 或 D3D11 runtime。人工 logs 保持原樣；其 PASS 只適用於 log 所記錄的 source／環境，不能視為本輪 test-page 修改的實機驗證。
+- 尚未產生／分析新的 ordinary／rise reference capture JSON，因此 Stage 5 未完成。下一步仍是兩種 capture 各至少重複兩次，核對 150 steps、固定 dt、source metadata 與 repeatability，再建立 native decoder／per-field comparator 和 tolerances。
 
-- docs/IMPLEMENT_DETAIL.md current blob：185334da5e74f41bb7417a8ade040657a538f41a。
-- docs/WORK_LOG.md current blob：c94a17ee23b4b82a4be2643a0149d7cd08fd5547。
-- docs/WORK_STATUS.md current blob：fb4fcb0eba8b5ee43cb0ba6f9565bc8b1e70ed5c。
+## 6. 同步文件
 
-Official API reference: Chrome Developers — The File System Access API: simplifying access to local files (Pete LePage and Thomas Steiner, 2024-08-19). https://developer.chrome.com/docs/capabilities/web-apis/file-system-access?hl=en
+- `docs/IMPLEMENT_DETAIL.md` §10.3：commit `b5311359de73497a991721bb65afd5ad16fc66cb`；blob `26b6e90b093e09b331b3bad628ce64e15a90d518`。
+- `docs/WORK_STATUS.md)：commit `9f7f94a1940e9fc5bc87bee6a3619473af1371bf`；blob `6b5d64b93e4b4fb23402b0fe104ab368106fb4f5`。
+- `docs/WORK_LOG.md) §59：commit `2fbf8fb73a2ad788396d3a560c474472d9df3efc`；blob `ea95452b4d44cdb519e063b3cbce635162a8bdcd`。
+- 本文件依 `WORK_PROMPT.txt` 完整覆寫。
