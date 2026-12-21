@@ -50,7 +50,7 @@ V2：
 - 只修改 tests/html_test/silk_M.html 的 snapshot serialization、tests/html_test/reference_repeatability.html 的 schema validation，以及 docs/IMPLEMENT_DETAIL.md、docs/WORK_STATUS.md、docs/WORK_LOG.md、本報告。
 - 新 serializers 只讀取既有狀態陣列；沒有更動 solver formulas、state owner、physics／drape ordering、clock、input、contact、flush 或 rendering behavior。
 - V8 Function syntax parsing：capture harness、comparator 均 PASS。
-- Synthetic tests：8-float/node dynamic state、7-float/node／copy derived outputs、empty patch、V1 backwards compatibility、V2 validity、missing checkpoint rejection 與 metadata compatibility 均 PASS。
+- Synthetic tests：ordinary／rise V2、V1 backwards compatibility、150-frame／9-checkpoint layout、8-float/node dynamic state、7-float/node／copy derived outputs、empty patch，以及 missing checkpoint／corrupt initial／missing metadata rejection均 PASS；過程中修正 comparator `geometryKeys` scope bug，修正後完整重跑通過。
 - 新 commits：
   - tests/html_test/silk_M.html: 896da4445808f39a6a2ee602dc65cf51638bb317；blob fff5465388da7a355a69bed778f33e6272b17263
   - tests/html_test/reference_repeatability.html: 224daf7e2d69422a58d6686b5ee597acbc6b3783；blob e605855d0ac25b982659868ccf81f57237439afc
