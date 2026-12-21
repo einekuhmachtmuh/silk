@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SILK HTML reference repeatability</title>
+<style>
+:root { color-scheme: light dark; font: 14px/1.5 system-ui, sans-serif; }
+body { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+h1 { font-size: 1.35rem; }
+p { margin: 8px 0; }
+fieldset { margin: 14px 0; padding: 12px; border: 1px solid #8888; border-radius: 6px; }
+label { display: block; margin: 8px 0; }
+input { display: block; max-width: 100%; margin-top: 4px; }
+button { padding: 7px 12px; }
+button:disabled { opacity: .5; }
+#status { margin: 14px 0; font-weight: 600; white-space: pre-wrap; }
+#note { padding: 10px; border-left: 3px solid #888; }
+#issues { white-space: pre-wrap; overflow-wrap: anywhere; }
+table { width: 100%; border-collapse: collapse; margin-top: 12px; font-variant-numeric: tabular-nums; }
+th, td { padding: 6px 8px; border-bottom: 1px solid #8886; text-align: right; vertical-align: top; }
+th:first-child, td:first-child { text-align: left; overflow-wrap: anywhere; }
+th { position: sticky; top: 0; background: Canvas; }
+small { opacity: .8; }
+</style>
+</head>
+<body>
+<h1>SILK HTML fixed-step reference repeatability</h1>
+<p>選取同一 scenario 的兩份 HTML reference capture（.json 或 .json.gz），比較 initial state 與 150 個 fixed steps 的逐欄位差異。</p>
+<p id="note">此工具只檢查 HTML capture 之間的重複性，不會推定或自動建立 tolerances，也不會比較 native state。只有在確認 capture 相容、重複性及逐欄位誤差後，才可另行建立 native comparator／regression。</p>
+<fieldset>
+<legend>Capture A / B</legend>
+<label>Capture A<input id="fileA" type="file" accept=".json,.gz,application/json,application/gzip"></label>
+<label>Capture B<input id="fileB" type="file" accept=".json,.gz,application/json,application/gzip"></label>
+<button id="compare" type="button">比較兩份 capture</button>
+</fieldset>
+<div id="status" role="status">尚未載入 capture。</div>
+<div id="summary"></div>
+<pre id="issues"></pre>
+<table>
+<thead><tr><th>欄位</th><th>數值數量</th><th>完全相同</th><th>最大絕對差</th><th>最大相對差</th><th>第一個差異</th></tr></thead>
+<tbody id="results"></tbody>
+</table>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const fileA = byId('fileA');
+const fileB = byId('fileB');
+const compareButton = byId('compare');
+const statusNode = byId('status');
+const summaryNode = byId('summary');
+const issuesNode = byId('issues');
+const resultsNode = byId('results');
+
+const compatibilityKeys = [
+	'userAgent', 'platform', 'devicePixelRatio', 'viewport',
+	'sourceHtmlBlobSha', 'testPageBaseBlobSha',
+	'fixedStepSeconds', 'displayStepSeconds', 'stepCount', 'releaseAtStep',
+	'inputPath', 'inputTrajectory', 'projectOverrides', 'htmlFabricAfterOverride',
+	'wind', 'reducedMotionOverriddenDuringCapture', 'pick'
+];
+const typedArrayReaders = {
+	Float32Array: {bytes:4, read:(view, offset) => view.getFloat32(offset, true)},
+	Float64Array: {bytes:8, read:(view, offset) => view.getFloat64(offset, true)},
+	Int8Array: {bytes:1, read:(view, offset) => view.getInt8(offset)},
+	Uint8Array: {bytes:1, read:(view, offset) => view.getUint8(offset)},
+	Uint8ClampedArray: {bytes:1, read:(view, offset) => view.getUint8(offset)},
+	Int16Array: {bytes:2, read:(view, offset) => view.getInt16(offset, true)},
+	Uint16Array: {bytes:2, read:(view, offset) => view.getUint16(offset, true)},
+	Int32Array: {bytes:4, read:(view, offset) => view.getInt32(offset, true)},
+	Uint32Array: {bytes:4, read:(view, offset) => view.getUint32(offset, true)}
+};
+
+function stableStringify(value)
+{
+	if (Array.isArray(value))
+		return '[' + value.map(stableStringify).join(',') + ']';
+	if (value && typeof value === 'object')
+		return '{' + Object.keys(value).sort().map(key =>
+			JSON.stringify(key) + ':' + stableStringify(value[key])).join(',') + '}';
+	return JSON.stringify(value);
+}
+
+async function readCapture(file)
+{
+	const compressed = await file.arrayBuffer();
+	const bytes = new Uint8Array(compressed);
+	let jsonText;
+	if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b)
+	{
+		if (typeof DecompressionStream !== 'function')
+			throw new Error(file.name + ': 此瀏覽器不支援 gzip DecompressionStream。');
+		const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'));
+		jsonText = await new Response(stream).text();
+	}
+	else
+		jsonText = new TextDecoder('utf-8', {fatal:true}).decode(compressed);
+	return JSON.parse(jsonText);
+}
+
+function validateCapture(report, label)
+{
+	const errors = [];
+	if (!report || report.schema !== 'silk.html.fixed-step-reference' || report.schemaVersion !== 1)
+		errors.push(label + ': schema 或 schemaVersion 不符。');
+	const meta = report && report.meta;
+	if (!meta || !['ordinary', 'rise'].includes(meta.scenario))
+		errors.push(label + ': 缺少有效的 ordinary／rise scenario metadata。');
+	if (meta)
+	{
+		if (meta.comparisonReady !== false || meta.tolerances !== null)
+			errors.push(label + ': 輸出不是預期的 capture-only 格式；請先人工檢查 schema。');
+		if (meta.stepCount !== 150 || meta.releaseAtStep !== 45)
+			errors.push(label + ': fixed-step count／release step 不符合 150／45。');
+		if (meta.fixedStepSeconds !== 1 / 90 || meta.displayStepSeconds !== 1 / 90)
+			errors.push(label + ': fixed/display step 不是 1/90 s。');
+		if (!meta.sourceHtmlBlobSha || !meta.testPageBaseBlobSha)
+			errors.push(label + ': 缺少 source/test-page base blob SHA。');
+	}
+	if (!report || !report.initial || !Array.isArray(report.frames))
+		errors.push(label + ': 缺少 initial state 或 frames array。');
+	else
+	{
+		if (report.frames.length !== 150)
+			errors.push(label + ': frame 數量不是 150。');
+		for (let i = 0; i < report.frames.length; i++)
+		{
+			const frame = report.frames[i];
+			if (!frame || frame.stepIndex !== i || frame.fixedSteps !== 1 ||
+				Math.abs(frame.displayDtSeconds - 1 / 90) > 1e-8)
+			{
+				errors.push(label + ': frame ' + i + ' 的 index／fixedSteps／display dt 不符。');
+				break;
+			}
+			const expectedInput = i < 45 ? 'world-delta' : (i === 45 ? 'release' : 'released-settling');
+			if (!frame.input || frame.input.type !== expectedInput)
+			{
+				errors.push(label + ': frame ' + i + ' 的輸入階段不符預期。');
+				break;
+			}
+		}
+	}
+	return errors;
+}
+
+function compareCompatibility(a, b)
+{
+	const errors = [];
+	if (a.schema !== b.schema || a.schemaVersion !== b.schemaVersion)
+		errors.push('兩份 capture 的 schema 不同。');
+	for (const key of compatibilityKeys)
+	{
+		if (stableStringify(a.meta[key]) !== stableStringify(b.meta[key]))
+			errors.push('meta.' + key + ' 不同；兩份 capture 的環境／輸入條件不相容。');
+	}
+	if (a.meta.scenario !== b.meta.scenario)
+		errors.push('scenario 不同；ordinary 與 rise 不可互相比較。');
+	return errors;
+}
+
+function makeMetric(path)
+{
+	return {
+		path, count:0, exactValues:0, bitwiseEqual:0,
+		maxAbsDiff:0, maxRelDiff:0, firstDifference:null
+	};
+}
+
+function addNumeric(metrics, path, a, b, bitwiseEqual)
+{
+	let metric = metrics.get(path);
+	if (!metric)
+	{
+		metric = makeMetric(path);
+		metrics.set(path, metric);
+	}
+	metric.count++;
+	if (Object.is(a, b) || (Number.isNaN(a) && Number.isNaN(b)))
+		metric.exactValues++;
+	if (bitwiseEqual === true)
+		metric.bitwiseEqual++;
+	const same = Object.is(a, b) || (Number.isNaN(a) && Number.isNaN(b));
+	if (same)
+		return;
+	if (metric.firstDifference === null)
+		metric.firstDifference = path;
+	let absolute;
+	let relative;
+	if (Number.isFinite(a) && Number.isFinite(b))
+	{
+		absolute = Math.abs(a - b);
+		relative = absolute / Math.max(Math.abs(a), Math.abs(b), 1e-12);
+	}
+	else
+		absolute = relative = Infinity;
+	if (absolute > metric.maxAbsDiff)
+		metric.maxAbsDiff = absolute;
+	if (relative > metric.maxRelDiff)
+		metric.maxRelDiff = relative;
+}
+
+function addStructureDifference(differences, path, reason)
+{
+	if (differences.length < 100)
+		differences.push(path + ': ' + reason);
+}
+
+function isEncodedArray(value)
+{
+	return value !== null && typeof value === 'object' &&
+		typeof value.type === 'string' && Number.isInteger(value.length) &&
+		typeof value.encoding === 'string' && typeof value.data === 'string';
+}
+
+function decodeEncodedArray(value, path)
+{
+	const descriptor = typedArrayReaders[value.type];
+	if (!descriptor)
+		throw new Error(path + ': 不支援的 typed-array type ' + value.type + '。');
+	if (value.encoding !== 'base64-native-little-endian' || value.length < 0)
+		throw new Error(path + ': typed-array encoding／length 無效。');
+	const binary = atob(value.data);
+	const bytes = new Uint8Array(binary.length);
+	for (let i = 0; i < binary.length; i++)
+		bytes[i] = binary.charCodeAt(i);
+	if (bytes.byteLength !== value.length * descriptor.bytes)
+		throw new Error(path + ': base64 byte length 與 typed-array descriptor 不符。');
+	return {bytes, view:new DataView(bytes.buffer), descriptor};
+}
+
+function compareEncodedArrays(a, b, path, metrics, differences)
+{
+	if (a.type !== b.type || a.length !== b.length || a.encoding !== b.encoding)
+	{
+		addStructureDifference(differences, path, 'typed-array descriptor 不同。');
+		return;
+	}
+	const left = decodeEncodedArray(a, path);
+	const right = decodeEncodedArray(b, path);
+	const metric = makeMetric(path);
+	for (let i = 0; i < a.length; i++)
+	{
+		const offset = i * left.descriptor.bytes;
+		const av = left.descriptor.read(left.view, offset);
+		const bv = right.descriptor.read(right.view, offset);
+		const sameBytes = left.descriptor.bytes === 1
+			? left.bytes[offset] === right.bytes[offset]
+			: left.bytes.subarray(offset, offset + left.descriptor.bytes).every(
+				(byte, j) => byte === right.bytes[offset + j]);
+		metric.count++;
+		if (Object.is(av, bv) || (Number.isNaN(av) && Number.isNaN(bv)))
+			metric.exactValues++;
+		if (sameBytes)
+			metric.bitwiseEqual++;
+		if (Object.is(av, bv) || (Number.isNaN(av) && Number.isNaN(bv)))
+			continue;
+		if (metric.firstDifference === null)
+			metric.firstDifference = path + '[' + i + ']';
+		let absolute, relative;
+		if (Number.isFinite(av) && Number.isFinite(bv))
+		{
+			absolute = Math.abs(av - bv);
+			relative = absolute / Math.max(Math.abs(av), Math.abs(bv), 1e-12);
+		}
+		else
+			absolute = relative = Infinity;
+		if (absolute > metric.maxAbsDiff) metric.maxAbsDiff = absolute;
+		if (relative > metric.maxRelDiff) metric.maxRelDiff = relative;
+	}
+	metrics.set(path, metric);
+}
+
+function compareNode(a, b, path, metrics, differences)
+{
+	if (isEncodedArray(a) && isEncodedArray(b))
+	{
+		compareEncodedArrays(a, b, path, metrics, differences);
+		return;
+	}
+	if (typeof a === 'number' && typeof b === 'number')
+	{
+		addNumeric(metrics, path, a, b, null);
+		return;
+	}
+	if (a === null || b === null || typeof a !== typeof b)
+	{
+		if (a !== b)
+			addStructureDifference(differences, path, 'value type／nullability 不同。');
+		return;
+	}
+	if (Array.isArray(a) && Array.isArray(b))
+	{
+		if (a.length !== b.length)
+			addStructureDifference(differences, path, 'array length ' + a.length + ' vs ' + b.length + '。');
+		const length = Math.min(a.length, b.length);
+		for (let i = 0; i < length; i++)
+			compareNode(a[i], b[i], path + '[]', metrics, differences);
+		return;
+	}
+	if (a && typeof a === 'object' && b && typeof b === 'object')
+	{
+		const keysA = Object.keys(a).sort(), keysB = Object.keys(b).sort();
+		if (stableStringify(keysA) !== stableStringify(keysB))
+			addStructureDifference(differences, path, 'object keys 不同。');
+		for (const key of keysA)
+			if (Object.prototype.hasOwnProperty.call(b, key))
+				compareNode(a[key], b[key], path ? path + '.' + key : key, metrics, differences);
+		return;
+	}
+	if (a !== b)
+		addStructureDifference(differences, path, 'scalar value 不同。');
+}
+
+function formatNumber(value)
+{
+	if (!Number.isFinite(value))
+		return value === Infinity ? '∞' : 'n/a';
+	if (value === 0)
+		return '0';
+	return Number(value.toPrecision(6)).toString();
+}
+
+function showResults(report)
+{
+	const total = report.metrics.reduce((sum, item) => sum + item.count, 0);
+	const exact = report.metrics.reduce((sum, item) => sum + item.exactValues, 0);
+	const bitwise = report.metrics.reduce((sum, item) => sum + item.bitwiseEqual, 0);
+	const differentFields = report.metrics.filter(item => item.exactValues !== item.count).length;
+	summaryNode.textContent = [
+		'Scenario: ' + report.scenario,
+		'比較範圍：initial state + ' + report.frameCount + ' frames',
+		'數值欄位：' + report.metrics.length + '；數值：' + total,
+		'完全相同數值：' + exact + ' / ' + total,
+		'Typed-array bitwise 相同元素：' + bitwise,
+		'有差異的數值欄位：' + differentFields,
+		'結構／非數值差異：' + report.differences.length
+	].join('\n');
+	resultsNode.replaceChildren();
+	for (const item of report.metrics)
+	{
+		const row = document.createElement('tr');
+		const values = [
+			item.path, item.count.toLocaleString(), item.exactValues.toLocaleString(),
+			formatNumber(item.maxAbsDiff), formatNumber(item.maxRelDiff), item.firstDifference || '—'
+		];
+		for (let i = 0; i < values.length; i++)
+		{
+			const cell = document.createElement('td');
+			cell.textContent = values[i];
+			row.appendChild(cell);
+		}
+		resultsNode.appendChild(row);
+	}
+	issuesNode.textContent = report.differences.length
+		? '結構／非數值差異（最多顯示 100 筆）：\n' + report.differences.join('\n')
+		: '沒有結構或非數值差異。';
+}
+
+async function runComparison()
+{
+	compareButton.disabled = true;
+	statusNode.textContent = '讀取與驗證 capture…';
+	summaryNode.textContent = '';
+	issuesNode.textContent = '';
+	resultsNode.replaceChildren();
+	try
+	{
+		if (!fileA.files[0] || !fileB.files[0])
+			throw new Error('請分別選取 Capture A 與 Capture B。');
+		const [a, b] = await Promise.all([
+			readCapture(fileA.files[0]), readCapture(fileB.files[0])
+		]);
+		const validation = [
+			...validateCapture(a, 'Capture A'),
+			...validateCapture(b, 'Capture B'),
+			...compareCompatibility(a, b)
+		];
+		if (validation.length)
+		{
+			statusNode.textContent = '停止比較：capture 不符合格式或兩份條件不相容。';
+			issuesNode.textContent = validation.join('\n');
+			return;
+		}
+		statusNode.textContent = '逐欄位比較中…';
+		const metrics = new Map(), differences = [];
+		compareNode(a.initial, b.initial, 'initial', metrics, differences);
+		for (let i = 0; i < a.frames.length; i++)
+			compareNode(a.frames[i], b.frames[i], 'frames[' + i + ']', metrics, differences);
+		const rows = Array.from(metrics.values()).sort((x, y) =>
+			y.maxAbsDiff - x.maxAbsDiff || x.path.localeCompare(y.path));
+		const result = {
+			scenario:a.meta.scenario, frameCount:a.frames.length,
+			metrics:rows, differences
+		};
+		showResults(result);
+		const total = rows.reduce((sum, item) => sum + item.count, 0);
+		const exact = rows.reduce((sum, item) => sum + item.exactValues, 0);
+		statusNode.textContent = exact === total && differences.length === 0
+			? '完成：所有比較欄位的數值完全相同。這仍不是 native equivalence 或 Stage 5 acceptance。'
+			: '完成：已列出逐欄位差異；目前沒有套用任何 tolerance。這不是 native equivalence 或 Stage 5 acceptance。';
+	}
+	catch (error)
+	{
+		statusNode.textContent = '比較失敗：' + (error && error.message ? error.message : String(error));
+	}
+	finally
+	{
+		compareButton.disabled = false;
+	}
+}
+compareButton.addEventListener('click', runComparison);
+</script>
+</body>
+</html>
