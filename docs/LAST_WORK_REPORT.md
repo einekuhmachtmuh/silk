@@ -3,106 +3,59 @@
 Repository：einekuhmachtmuh/silk  
 Branch：native-d3d11-dev
 
-## 1. 工作基準與決策
+## 1. 問題與結論
 
-本輪先閱讀 [WORK_PROMPT.txt](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_PROMPT.txt)、[IMPLEMENT_PLAN.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_PLAN.md)、[IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md)、[SILK_REF.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/SILK_REF.md)，並讀取目前 [WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md)、[WORK_LOG.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md)、[tests/compile.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/compile.log)、[tests/debug.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/debug.log)、authoritative [silk.html](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html)、測試頁及兩份指定 JSON。
+使用者指出目前固定步長 reference JSON 都是 ordinary；選擇 rise capture 時出現找不到 hosiery hit。
 
-Plan／Detail 的 correctness gate 仍優先於性能改善：Stage 5 尚未完成 ordinary／rise HTML fixed-step golden 的重複性檢查、per-field tolerances 與 native comparator。兩份新 JSON 是未固定操作軌跡的 performance captures，不能代替 correctness oracle。因此本輪不改 authoritative stocking／skirt solver、collision、PBD constraint order、derived-data order 或 HLSL。未使用 native-d3d11-foundation 的程式碼。
+檢查 tests/html_test/silk_M.html 的 picker 與 authoritative silk.html 對應語意後，問題定位在 reference harness 的自動選點，不在 rise solver 本身：
 
-## 2. 兩份性能 JSON 判讀
+- 原 findPick('rise') 和 ordinary 共用固定四個 cardinal yaw、10×11 NDC grid。
+- rise 卻只接受 body-local contact y>2.72，而且其 hosiery surface 是窄的、跨兩個 UV charts 的 shared-stitch region。
+- 固定 10×11 格點不是完整可見表面搜尋；即使有可見 rise triangle，也可能全部落在格點之間，產生 false negative。
+- beginGrab() 只有在 hit 已取得後才會依 contact.y>2.72 呼叫 risePatch()；risePatch() 再以實際 hit 的 barycentric anchor 進入 leg.riseIds／riseStitches graph。沒有證據顯示這次錯誤由 patch builder 的拓樸或 solver 引起。
 
-### 2.1 Capture 基本數據
+## 2. 修正內容
 
-來源：
-- [silk_M_perf_1797855051198.json](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797855051198.json)，blob fe6d9f3a83232802c3930e5c96954cf4aca45189。
-- [silk_M_perf_1797855095333.json](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M_perf_1797855095333.json)，blob 84540f9ca64dc0d33287be7403123c839b4fc90f。
+修改 [tests/html_test/silk_M.html](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M.html)，新增 rise-only projected mesh candidate search：
 
-兩份都是 Chrome 159／Windows 10、1920×911、DPR 1、30 秒、profilerVersion 2026-12-21-substage-v1；metadata 說明為 unscripted user interaction。
+1. 掃描兩側 hosiery mesh 的 indexed triangles，排除退化面。
+2. 以 barycentric interior samples 建立候選點，只保留 y>2.72 且最大權重 anchor 具有有效 riseIds 的候選。
+3. 將候選從 cloth-local transform 到 world，再依八個 yaw views 投影至 NDC；每個 view 以 320×320 screen cells 去重，先檢查畫面中心附近的候選。
+4. 每個候選仍交由原 hitCloth() 做 nearest-hit query；skin、briefs 或其他前景 blocker 仍會擋住，不會穿透拾取。
+5. 只接受 body-local hit y>2.72、實際 barycentric anchor 有效，且以實際 face／contact 呼叫 risePatch() 後 nodes 非空的候選。
+6. JSON meta.pick 增加 searchMethod、searchDiagnostics。找不到時會回報候選數、投影 cell、ray tests、可見 hosiery hits、高位 hits 及有效 rise patch 數。
 
-| 項目 | 第一份 | 第二份 |
-|---|---:|---:|
-| Rendered frames | 301 | 259 |
-| Effective RAF | 9.97 Hz | 8.59 Hz |
-| Callback CPU mean | 82.590 ms | 93.074 ms |
-| Callback CPU p50／p95 | 75.5／128.2 ms | 90.6／149.5 ms |
-| Fixed steps | 1,473 | 1,274 |
-| Fixed steps／rendered frame | 4.894 | 4.919 |
-| Buffer upload calls／bytes | 2,646／624,969,416 | 2,576／606,809,112 |
+ordinary 路徑保留原本 10×11 NDC grid，未改變 ordinary capture 的選點行為。沒有修改 silk.html、hitCloth()、beginGrab()、risePatch()、physics()、fixed-step trajectory 或 solver。
 
-這些是各自 capture 的實際 callback／fixed-step 計數；不把 30 秒除以平均 frame time 當作替代數據。未固定軌跡及未控制操作時序，不適合視為穩態 benchmark 或 before/after A/B。
+Source commit：cdc34a139bb3f48af5359bec0fca081761f34651  
+Updated test-page blob：3af067ce9b0dbed9a25480fe6dfb02e754c84645
 
-### 2.2 CPU substage 歸因
+## 3. 驗證
 
-| Stage mean（ms） | 第一份 | 第二份 |
-|---|---:|---:|
-| physics | 8.089 | 9.959 |
-| skirtStep | 24.597 | 25.470 |
-| skirtIntegration | 2.189 | 2.207 |
-| skirtConstraints | 22.175 | 23.047 |
-| skirtFlush | 30.432 | 32.412 |
-| skirtFlushMapping | 0.875 | 0.889 |
-| skirtFlushSeparation | 9.237 | 9.315 |
-| skirtFlushNormalsBounds | 6.671 | 7.120 |
-| skirtFlushHemFacing | 13.472 | 14.909 |
-| reflexPose | 11.563 | 16.252 |
-| reflexNormalRebuild | 20.237（147 samples） | 22.375（163 samples） |
-| stockingDerivedData | 10.619（103 samples） | 9.373（132 samples） |
-| rendererSubmit | 2.525 | 2.473 |
+已執行的檢查：
 
-Stage timing 的 parent／child 關係必須保留：skirtConstraints 是 skirtStep 的 child；flush mapping／separation／normals-bounds／hem-facing／edge-shadow 是 skirtFlush 的 children；reflex state／pose／normal rebuild／bounds／joined normals 是 reflexPose 的 children。不可將 parent 和 children 相加。reflexNormalRebuild 的 sample count 也不是 rendered-frame 數。
+- rise search function 通過 V8 Function syntax parsing。
+- Synthetic geometry fixture 證明：投影位置落在原 10×11 NDC grid 取樣點之間時，新 projected-candidate search 仍可找到可見 rise hit。
+- Synthetic blocker fixture 證明：nearest non-hosiery blocker 不會被穿透。
+- Synthetic empty-patch fixture 證明：risePatch() 回傳空 nodes 時不會接受該 hit。
 
-兩份共同指向 skirt in-place constraints 是 skirtStep 中主要 CPU 成本；skirt flush 中 hem-facing 與 panel separation 成本較高；reflexPose 大部分成本不是 reflex state recurrence，而在 pose geometry rebuild。這些是本次數據能支持的歸因，不證明某個函式可直接刪除、合併或平行化。尤其 PBD／collision／normal 更新相互依賴，仍須先有 HTML oracle 和逐步 state 對照。
+這些測試只驗證搜尋控制流程與拒絕條件，不等於 Chrome／WebGL 真實場景測試。**本輪尚未在目標 Chrome 執行 rise capture，也尚未產生 rise JSON**；因此不能聲稱已實機確認使用者遇到的問題完全排除。仍須用更新後的 silk_M.html 執行一次 rise capture，確認得到 150 frames 的 JSON／JSON.GZ。
 
-### 2.3 GPU query 與 renderer evidence
+## 4. 文件更新與遞迴影響檢查
 
-| GPU scope | 第一份 | 第二份 |
-|---|---:|---:|
-| sceneRender count／mean | 297／29.959 ms | 256／27.362 ms |
-| sceneRender p50／p95 | 30.959／31.682 ms | 27.318／31.589 ms |
-| yarnShadow count／mean | 298／3.039 ms | 256／3.762 ms |
-| yarnShadow p50／p95 | 4.827／6.834 ms | 4.896／6.813 ms |
-| dropped／disjoint／errors／skipped | 0／0／0／0 | 0／0／0／0 |
-| pendingAtEnd | 7 | 6 |
+- [IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md) §10.3：補充 ordinary／rise 不同選點策略、mesh projection、nearest-hit blocker、risePatch preflight 及 diagnostics。Commit 2eeadeb03a918fec0b25f02d384436a665e4b3f8；blob 86f6c42fb16fd94ea72c90521ea9112704e91ca1。
+- [WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md)：更新最新問題、修正及驗證狀態。Commit ba53a1c65a64c2c06be0a7a83cfa2c32305f4adb；blob 13cf720e4793ff62f0a96f647be93424d1ccaf8b。
+- [WORK_LOG.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md)：新增第 62 節，記錄 source audit、實作、驗證及限制。
+- 本文件完整覆寫為本輪報告。
 
-GPU sample count 與各自 rendered-frame 數相稱，沒有上一輪跨 capture 累加的跡象，與前次修正的 per-capture GPU sample/counter reset 相符。pendingAtEnd 是刻意不等待的 query boundary，不能當成已回收樣本。sceneRender 約 27–31 ms 的 p50 是主場景 GPU scope 的成本證據，卻沒有把 GPU time 細分到單一 material／shader／mesh；不能僅憑此數據開始 HLSL optimization。
+遞迴影響檢查：修改只發生在 test-only reference picker。ordinary picker、profiler、File System Access writer、原始 HTML solver／input、native C／HLSL／CSO／ABI、build scripts、native tests 和人工 logs 均未修改。沒有使用 native-d3d11-foundation source。
 
-兩份 renderBufferDirect 共有 6,346／5,845 calls，sceneRender 5,996／5,463、yarnShadow 350／382。最慢 CPU submissions 中反覆出現 yarn-shadow caster geometry（18,189 positions／104,928 indices），但 renderBufferDirect 與 GL API duration 都是 CPU call/submission timing，不是 GPU execution time。bounded raw timeline 分別 drop 2,250／1,749 render records 及 800／229 GL API records；per-pass/per-method summaries 由完整 duration accumulators 計算，所以 raw timeline overflow 不等於 summary 只覆蓋前綴。Raycaster 56／75 次、mean 22.741／25.403 ms，均由 pointerdown 觸發，不是每幀 polling。
+## 5. 目前狀態與未完成事項
 
-可支持的結論：兩份量測都顯示 skirt constraints、flush derived work 與 reflex pose geometry 是 CPU profiling 的主要關注項；sceneRender GPU scope 也有較高成本。不可支持的結論：任何一個函式可安全平行化、某一 shader 是 GPU root cause、目前 8.59–9.97 Hz 就是固定場景的穩態上限，或 native solver 已與 HTML 等價。
-
-## 3. 新增 HTML reference repeatability utility
-
-### 3.1 實作
-
-新增 [tests/html_test/reference_repeatability.html](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/reference_repeatability.html)，最終 blob baad4eb8b048ef3a0fc33ff6939b2b402b42e5d2；最後 source update commit 3419cb671cbcdc9ecca719ab8f6c4aa25a377486。
-
-工具獨立於 silk_M.html。使用者選取同一 scenario 的兩份 .json／.json.gz，它先核對 schema/version、source 與 test-page base blob SHA、browser／platform／DPR／viewport、scenario／pick、project overrides（black／120D／elastic 65／default skirt）、wind、reduced-motion override、step count／fixed step／release index，再逐欄位比較 initial state 與 150 frames。對 frame index、恰好一個 1/90 s substep、wind clock、drag／release／settling phase 及 ordinary／rise patch type 另設 validation；不相容資料不會直接混算。
-
-比較器會解碼 little-endian base64 typed arrays，輸出各 field 的樣本數、exact numeric values、typed-array byte-equal count、最大 absolute／relative difference、first differing index，以及 structural／categorical mismatch。它只量測 HTML reference 的 repeatability，不選 tolerance、不產生 golden、不比較 native state、不接入 regression，也不會把 comparisonReady=false 的 capture 轉成 accepted baseline。
-
-### 3.2 驗證
-
-- GitHub read-back 確認 comparator final blob 為 baad4eb8b048ef3a0fc33ff6939b2b402b42e5d2。
-- Inline JavaScript 通過 V8 Function syntax parsing。
-- Synthetic fixtures 通過 capture schema／150-step contract validation、typed-array byte/value diff、scalar array diff、array/object type mismatch，以及完整 UI compare flow。合成資料能展示欄位差異和 summary；這不等於真實 Chrome file picker、gzip decompression、大型 capture JSON 或實機瀏覽器測試。
-- 工具為獨立 HTML，不載入 silk_M.html／silk.html，不進入 profiler、RAF、solver、renderer 或 native app；不增加原測量頁的 instrumentation overhead。
-
-## 4. 文件更新與影響檢查
-
-- [IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md) §10.3 新增 repeatability utility 的輸入檢查、field comparison、不能宣稱的驗收範圍；update commit 5091723523b87691433626894c6af1a19d6ff638，blob 4f44f9dea8ffff45638e2b49e18664e4bb163b34。
-- [WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md) 更新指定 JSON 數據、當前 gate 及新工具；commit bb715be08f932988e3439e9f9c135ab025ac4424，blob 7c723d198f69602c239d4d4f59e6abbdb05cb09a。
-- [WORK_LOG.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md) 新增第 61 節，保留本輪數據、工具設計、測試結果與 impact review。
-- 本報告完整覆寫 LAST_WORK_REPORT.md。
-- 沒有修改 tests/html_test/silk_M.html、authoritative silk.html、native C／HLSL／CSO／ABI、Makefile／build scripts、native regression source、package 或人工 tests/compile.log／tests/debug.log；沒有使用 native-d3d11-foundation source。兩份 performance JSON 沒有修改。
-
-## 5. 當前專案狀態與下一個 gate
-
-既有 native source 已整合 scene／geometry／camera／Win32 input／ordinary 與 rise stocking patch／CPU stocking solver／skirt CPU simulation／D3D11 material passes。已保存的早前人工測試證據包括 3,272,315 assertions PASS、native serial／parallel 113 steps matched、jobs／wool tests PASS、Win32 integration 17/17、Debug／Release 各 19 個 SM5.0 entrypoints，以及 package／PE audit PASS。Debug runtime log 記錄 D3D11 Feature Level 11_1、material resource initialization、176 frames 後正常 shutdown。
-
-以上是原 log 所屬 source revision 的既有證據；本輪未重新執行 Windows/UCRT64 build、native regression 或 D3D11 runtime，不可把舊 log 寫成新 source 的測試結果。Win32 integration 不是物理滑鼠測試，WM_ACTIVATEAPP(FALSE) 仍是 message-injected，並非實際 Alt+Tab。逐材質 pixel/reference acceptance、120D 實物 calibration、clean-machine deployment 及真實 OS focus-loss／硬體輸入驗收仍待完成。
-
-Stage 5 尚未 freeze。目前未收到 ordinary／rise fixed-step reference JSON，故新工具尚未被用於兩份真實 reference capture；native decoder／per-field comparator 與 per-field tolerances 仍不存在。下一步必須在相同 Chrome／GPU／viewport／DPR／camera／lighting 條件下，ordinary 與 rise 各 capture 至少兩次，檢查 150-step state repeatability；再按觀測差異建立 tolerance，實作 native decoder／comparator，接入 Debug regression。完成以前不改 authoritative stocking／skirt CPU solver。HLSL/D3D11 optimization 另須先完整讀取 D3D_11_1_OPT_GUIDE 並核對 Microsoft reference。
+- 既有 tests/compile.log 與 tests/debug.log 保持原樣；其中既有人工 Debug／Release build、3,272,315 assertions、serial／parallel 113 steps、Win32 integration 17/17、D3D11 Feature Level 11_1 及 176-frame runtime 記錄未受本輪修改影響。本輪沒有重新執行 Windows/UCRT64 build、native regression 或 D3D11 runtime。
+- Stage 5 correctness freeze 仍未完成。需先確認 rise capture 能成功輸出，再讓 ordinary 與 rise 各自至少重複兩次，使用 reference_repeatability.html 檢查初始 pick 與逐步 state 的可重現性；之後才可建立 per-field tolerances、native decoder／comparator 並接入 regression。
+- HLSL／D3D11 shader optimization 及 authoritative stocking／skirt solver 改寫仍不在本輪範圍。
 
 ## 6. 執行環境限制
 
-本輪可透過 GitHub connector 讀取及提交 branch 檔案；本地 git clone 因 DNS 解析失敗而不可用，故沒有本機 Windows／MSYS2 UCRT64 workspace。實際 Chrome／WebGL／File System Access／DecompressionStream、ordinary／rise capture、Debug／Release build、native regression、D3D11 runtime 都未執行。對這些未執行項目不宣稱 PASS；synthetic tests 的範圍已在上節限定。
+本輪透過 GitHub connector 讀取及提交 branch 檔案，未能在本機 Windows／MSYS2 UCRT64 或目標 Chrome／WebGL 執行。因此 real-browser picking、實際 rise JSON 輸出、檔案寫入與 native build/runtime 均未驗證。已完成的 synthetic tests 不可替代這些實機檢查。
