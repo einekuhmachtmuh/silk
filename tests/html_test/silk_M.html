@@ -43856,6 +43856,16 @@ function animate(ms)
 		profileFrame.rendered = false;
 		profileFrame.skipped = null;
 		profileFrame.fixedSteps = 0;
+		profileFrame.interaction = {
+			stockingHeld : !!grab?.held,
+			stockingSettling : !!grab && !grab.held,
+			skirtActive : !!drape.active,
+			skirtPinched : !!drape.pinch,
+			skirtPinned : !!dressPinned,
+			cameraOrbit : !!orbit,
+			pointerCaptured : activePointer !== null,
+			keyboard : !!keyboard
+		};
 	}
 	if (document.hidden)
 	{
@@ -44599,7 +44609,8 @@ requestAnimationFrame(animate);</script>
         raycastTiming:'Wraps THREE.Raycaster.intersectObjects and records object count, hit count and CPU duration.',
         raycastInputAttribution:'hitCloth samples receive the actual pointer event type from the canvas pointerdown handler; other Raycaster calls remain other.',
         renderCallTiming:'Wraps WebGLRenderer.renderBufferDirect and records per-object/material CPU duration, geometry counts and render pass; this is CPU submission time, not GPU execution.',
-        glApiTiming:'Records per-call CPU duration for each wrapped WebGL draw and buffer API method; these scopes are nested within renderer submission.'
+        glApiTiming:'Records per-call CPU duration for each wrapped WebGL draw and buffer API method; these scopes are nested within renderer submission.',
+        frameInteractionTiming:'Each RAF sample records current stocking held/settling, skirt active/pinched/pinned, camera orbit, pointer capture and keyboard state for correlation with draw and GL-call samples.'
       },
       summary: {},
       frames: [],
