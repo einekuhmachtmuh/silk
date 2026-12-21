@@ -162,7 +162,7 @@ function validateCapture(report, label)
 		if (!report.initial.patchTopology || report.initial.patchTopology.rise !== expectedRise)
 			errors.push(label + ': initial patch topology 與 ordinary／rise scenario 不符。');
 		const isCompactCapture = report.schemaVersion === 2;
-		const checkpointIndices = [ 0, 44, 45, 46, 74, 119, 149 ];
+		const checkpointIndices = [ 0, 44, 45, 46, 74, 119, 132, 133, 149 ];
 		const checkpointSet = new Set(checkpointIndices);
 		if (isCompactCapture)
 		{
