@@ -724,6 +724,51 @@ static int silk_test_pointer_state_transitions(void)
 	return 1;
 }
 
+static int silk_test_pointer_state_resize_cancellation(void)
+{
+	SilkLeftButtonState left_state = SILK_LEFT_BUTTON_STATE_NONE;
+	SilkCameraGesture camera_gesture = SILK_CAMERA_GESTURE_NONE;
+
+	/* A viewport resize must terminate an active left-button orbit. */
+	SILK_TEST_CHECK(silk_pointer_state_begin_left(
+		&left_state, &camera_gesture, 0));
+	SILK_TEST_CHECK(silk_pointer_state_begin_orbit(
+		&left_state, &camera_gesture));
+	SILK_TEST_CHECK(silk_pointer_state_move_action(
+		&left_state, &camera_gesture, 0) == SILK_POINTER_MOVE_CAMERA_GESTURE);
+	silk_pointer_state_cancel(&left_state, &camera_gesture);
+	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_NONE);
+	SILK_TEST_CHECK(camera_gesture == SILK_CAMERA_GESTURE_NONE);
+	SILK_TEST_CHECK(silk_pointer_state_move_action(
+		&left_state, &camera_gesture, 1) == SILK_POINTER_MOVE_NONE);
+	SILK_TEST_CHECK(silk_pointer_state_can_begin(
+		&left_state, &camera_gesture, 0));
+
+	/* The same state reset applies to a held hosiery-drag owner. */
+	SILK_TEST_CHECK(silk_pointer_state_begin_left(
+		&left_state, &camera_gesture, 0));
+	SILK_TEST_CHECK(silk_pointer_state_begin_stocking_drag(
+		&left_state, &camera_gesture));
+	SILK_TEST_CHECK(silk_pointer_state_move_action(
+		&left_state, &camera_gesture, 1) == SILK_POINTER_MOVE_STOCKING_DRAG);
+	silk_pointer_state_cancel(&left_state, &camera_gesture);
+	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_NONE);
+	SILK_TEST_CHECK(camera_gesture == SILK_CAMERA_GESTURE_NONE);
+	SILK_TEST_CHECK(silk_pointer_state_move_action(
+		&left_state, &camera_gesture, 1) == SILK_POINTER_MOVE_NONE);
+
+	/* Resize also ends right-button PAN without leaving a gesture owner. */
+	SILK_TEST_CHECK(silk_pointer_state_begin_pan(
+		&left_state, &camera_gesture, 0));
+	SILK_TEST_CHECK(camera_gesture == SILK_CAMERA_GESTURE_PAN);
+	silk_pointer_state_cancel(&left_state, &camera_gesture);
+	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_NONE);
+	SILK_TEST_CHECK(camera_gesture == SILK_CAMERA_GESTURE_NONE);
+	SILK_TEST_CHECK(silk_pointer_state_can_begin(
+		&left_state, &camera_gesture, 0));
+	return 1;
+}
+
 static int silk_test_renderer_pick_region_classification(void)
 {
 	SilkRendererPick pick = {0};
@@ -9133,6 +9178,7 @@ int main(void)
 		!silk_test_camera_pan_and_orthographic_mvp() ||
 		!silk_test_camera_input_trajectory() ||
 		!silk_test_pointer_state_transitions() ||
+		!silk_test_pointer_state_resize_cancellation() ||
 		!silk_test_renderer_pick_nearest_surface() ||
 		!silk_test_renderer_pick_region_classification() ||
 		!silk_test_renderer_pointer_ray_plane() ||
