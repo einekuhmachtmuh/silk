@@ -55,7 +55,7 @@ const resultsNode = byId('results');
 const compatibilityKeys = [
 	'userAgent', 'platform', 'devicePixelRatio', 'viewport',
 	'sourceHtmlBlobSha', 'testPageBaseBlobSha',
-	'fixedStepSeconds', 'displayStepSeconds', 'stepCount', 'releaseAtStep',
+	'fixedStepSeconds', 'displayStepSeconds', 'clockMode', 'stepCount', 'releaseAtStep',
 	'inputPath', 'inputTrajectory', 'projectOverrides', 'htmlFabricAfterOverride',
 	'wind', 'reducedMotionOverriddenDuringCapture', 'pick'
 ];
@@ -114,6 +114,8 @@ function validateCapture(report, label)
 			errors.push(label + ': fixed-step count／release step 不符合 150／45。');
 		if (meta.fixedStepSeconds !== 1 / 90 || meta.displayStepSeconds !== 1 / 90)
 			errors.push(label + ': fixed/display step 不是 1/90 s。');
+		if (meta.clockMode !== 'explicit-fixed-dt-and-step-wind-time')
+			errors.push(label + ': fixed-step clock mode 不符合明確 dt／wind-time contract；不可與舊 clock capture 混比。');
 		if (!meta.sourceHtmlBlobSha || !meta.testPageBaseBlobSha || !meta.pick)
 			errors.push(label + ': 缺少 source/test-page base blob SHA 或 pick metadata。');
 		else
