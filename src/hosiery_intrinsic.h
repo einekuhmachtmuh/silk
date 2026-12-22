@@ -18,6 +18,56 @@ typedef enum SilkHosieryProvenance
 	SILK_HOSIERY_PROVENANCE_UNKNOWN = 5u
 } SilkHosieryProvenance;
 
+typedef enum SilkHosieryIntrinsicFailureCode
+{
+	SILK_HOSIERY_INTRINSIC_FAILURE_NONE = 0u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_INVALID_ARGUMENT = 1u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_DESTINATION_NOT_EMPTY = 2u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_MESH_METADATA_INVALID = 3u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_RISE_GRAPH_METADATA_INVALID = 4u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_COUNT_OVERFLOW = 5u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_ALLOCATION = 6u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_VERTEX_POSITION_NONFINITE = 7u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_VERTEX_UV_NONFINITE = 8u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_VERTEX_UV_OUT_OF_RANGE = 9u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_VERTEX_RISE_ID_INVALID = 10u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_INDEX_OUT_OF_RANGE = 11u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_INPUT_INVALID = 12u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_INDEX_OUT_OF_RANGE = 13u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_POSITION_NONFINITE = 14u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_UV_NONFINITE = 15u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_UV_DEGENERATE = 16u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_TANGENT_NONFINITE = 17u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_BODY_METRIC_INVALID = 18u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_ZONE_SAMPLE_INVALID = 19u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_REST_METRIC_INVALID = 20u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_REST_AREA_INVALID = 21u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_REST_TANGENT_NONFINITE = 22u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_RISE_NODE_INVALID = 23u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_RISE_COPY_INVALID = 24u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_RISE_ADJACENCY_INVALID = 25u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_RISE_FACE_INVALID = 26u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_FINAL_VALIDATION_FAILED = 27u
+} SilkHosieryIntrinsicFailureCode;
+
+typedef struct SilkHosieryIntrinsicDiagnostic
+{
+	SilkHosieryIntrinsicFailureCode code;
+	uint32_t chart_index;
+	uint64_t item_index;
+	uint32_t vertex_indices[3];
+	double uv_determinant;
+	double body_metric_uu;
+	double body_metric_uv;
+	double body_metric_vv;
+	double rest_metric_uu;
+	double rest_metric_uv;
+	double rest_metric_vv;
+	double rest_metric_determinant;
+	double rest_area;
+	double centroid_y;
+} SilkHosieryIntrinsicDiagnostic;
+
 typedef struct SilkHosieryZonePrior
 {
 	float anchor_y;
@@ -112,7 +162,17 @@ typedef struct SilkHosieryIntrinsicFileInfo
 	uint32_t payload_crc32;
 } SilkHosieryIntrinsicFileInfo;
 
+/* Diagnostic metadata uses UINT32_MAX / UINT64_MAX when no item applies. */
+void silk_hosiery_intrinsic_diagnostic_reset(SilkHosieryIntrinsicDiagnostic *diagnostic);
+const char *silk_hosiery_intrinsic_failure_name(SilkHosieryIntrinsicFailureCode code);
+
 /* Destination must be zero-initialized or previously destroyed. */
+int silk_hosiery_intrinsic_build_ex(
+	const SilkStockingMesh meshes[2],
+	const SilkRiseStitchGraph *rise_graph,
+	SilkHosieryIntrinsicRest *result,
+	SilkHosieryIntrinsicDiagnostic *diagnostic);
+
 int silk_hosiery_intrinsic_build(
 	const SilkStockingMesh meshes[2],
 	const SilkRiseStitchGraph *rise_graph,
