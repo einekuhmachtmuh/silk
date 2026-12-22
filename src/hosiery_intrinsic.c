@@ -724,6 +724,10 @@ int silk_hosiery_intrinsic_validate_ex(
 				diagnostic->vertex_indices[0] = element->vertex_indices[0];
 				diagnostic->vertex_indices[1] = element->vertex_indices[1];
 				diagnostic->vertex_indices[2] = element->vertex_indices[2];
+				diagnostic->rest_metric_uu = (double)element->metric_uu;
+				diagnostic->rest_metric_uv = (double)element->metric_uv;
+				diagnostic->rest_metric_vv = (double)element->metric_vv;
+				diagnostic->rest_area = (double)element->rest_area;
 			}
 			for (corner = 0u; corner < 3u; ++corner)
 			{
