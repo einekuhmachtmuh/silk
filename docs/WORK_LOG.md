@@ -2744,11 +2744,16 @@ Source files and relevant call sites were read back from the branch after commit
 ### Source commits
 
 - `5c6a22de06b620609f07cd911bc9701e76dc5a4b` — skirt hem-order projection、radial fallback、flush stage diagnostics。
+- `44655e44f7e2333830e23de6ee0a8de0ce38577f` — flush diagnostic newline formatting。
+- `c724e935ce7411d25edba08106d406f8e555285a` — precondition／render mapping failure attribution。
+- `caa1a014f8a7f45a939bc3ca7b3a62a27f626af4` — final diagnostic string formatting.
 - `8e1a6ae91df3d7a26b0c7742e83efd7ddfde1392` — repeated strong skirt-drag flush regression source。
 - `29f8a039ca8288391bc1c2b9d56ba0531e2d91a8` — filtered low-contrast hosiery microstructure recovery。
+- `bf0e3d85a1a661cfd8b4d03a8aabce666ffb85af` — evaluate both chart footprints unconditionally before rise blend, keeping fwidth outside non-uniform control flow.
 - `970c0b4dff54b27482328e6f9e7677a5c2046038` — IMPLEMENT_DETAIL 更新。
 - `ccdea1be15b02dcc22f73b6954f9f70cd8c197fb` — SILK_REF 更新。
 - `98663f54165079e19fa2c270e9b20aed550c2e60` — HOSIERY_DENIER_AND_RENDERING 更新。
+- `3e6ba013c7d4d112afbea708879cffafc81950a0`／`846b82b5c4af0735c59280ce7594835fdec73946` — derivative-safe chart blending documentation.
 
 ### Recursive impact review
 
