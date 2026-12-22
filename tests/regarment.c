@@ -1669,6 +1669,160 @@ static int silk_regarment_parse_unsigned(const char *text, unsigned *value)
 	return 1;
 }
 
+static int silk_regarment_load_preset(
+	SilkRegarmentFit *fit,
+	const char *path)
+{
+	FILE *file;
+	char line[512];
+	uint32_t loaded_zone_mask = 0u;
+	unsigned line_number = 0u;
+	int saw_schema = 0;
+	int saw_algorithm = 0;
+	int saw_zone_header = 0;
+	int success = 0;
+
+	if (fit == NULL || path == NULL || path[0] == '\0')
+		return 0;
+
+	file = fopen(path, "rb");
+	if (file == NULL)
+	{
+		fprintf(stderr, "ERROR: could not open preset: %s (errno=%d).\n", path, errno);
+		return 0;
+	}
+
+	while (fgets(line, sizeof(line), file) != NULL)
+	{
+		size_t line_length = strlen(line);
+		char *fields[9];
+		char *cursor;
+		size_t field_index;
+		size_t zone_index;
+		double anchor_y;
+		double course_min;
+		double course_max;
+		double wale_min;
+		double wale_max;
+		double course;
+		double wale;
+
+		++line_number;
+		if (line_length == sizeof(line) - 1u &&
+			line[line_length - 1u] != '\n' && !feof(file))
+		{
+			fprintf(stderr, "ERROR: preset line is too long: %s:%u.\n", path, line_number);
+			goto cleanup;
+		}
+		while (line_length > 0u &&
+			(line[line_length - 1u] == '\n' || line[line_length - 1u] == '\r'))
+		{
+			line[--line_length] = '\0';
+		}
+		if (line_length == 0u)
+			continue;
+
+		if (strcmp(line, "schema,1") == 0)
+		{
+			saw_schema = 1;
+			continue;
+		}
+		if (strcmp(line, "algorithm_id,regarment-cpu-atlas-v3") == 0)
+		{
+			saw_algorithm = 1;
+			continue;
+		}
+		if (strcmp(
+				line,
+				"zone,anchor_y,course_min,course_max,wale_min,wale_max,lambda_course,lambda_wale,provenance") == 0)
+		{
+			if (!saw_schema || !saw_algorithm || saw_zone_header)
+			{
+				fprintf(stderr, "ERROR: incompatible or repeated preset header: %s:%u.\n",
+					path, line_number);
+				goto cleanup;
+			}
+			saw_zone_header = 1;
+			continue;
+		}
+		if (!saw_zone_header)
+			continue;
+
+		cursor = line;
+		for (field_index = 0u; field_index < 9u; ++field_index)
+		{
+			char *separator;
+
+			fields[field_index] = cursor;
+			separator = strchr(cursor, ',');
+			if (field_index < 8u)
+			{
+				if (separator == NULL)
+				{
+					fprintf(stderr, "ERROR: malformed preset row: %s:%u.\n", path, line_number);
+					goto cleanup;
+				}
+				*separator = '\0';
+				cursor = separator + 1;
+			}
+			else if (separator != NULL)
+			{
+				fprintf(stderr, "ERROR: malformed preset row: %s:%u.\n", path, line_number);
+				goto cleanup;
+			}
+		}
+
+		for (zone_index = 0u; zone_index < SILK_REGARMENT_ZONE_COUNT; ++zone_index)
+		{
+			if (strcmp(fields[0], fit->zones[zone_index].name) == 0)
+				break;
+		}
+		if (zone_index == SILK_REGARMENT_ZONE_COUNT ||
+			(loaded_zone_mask & (UINT32_C(1) << zone_index)) != 0u ||
+			strcmp(fields[8], "VISUAL_PRIOR") != 0 ||
+			!silk_regarment_parse_double(fields[1], &anchor_y) ||
+			!silk_regarment_parse_double(fields[2], &course_min) ||
+			!silk_regarment_parse_double(fields[3], &course_max) ||
+			!silk_regarment_parse_double(fields[4], &wale_min) ||
+			!silk_regarment_parse_double(fields[5], &wale_max) ||
+			!silk_regarment_parse_double(fields[6], &course) ||
+			!silk_regarment_parse_double(fields[7], &wale) ||
+			fabs(anchor_y - fit->zones[zone_index].anchor_y) > 0.000001 ||
+			course_min < 0.75 || course_max > 2.0 || course_min > course_max ||
+			wale_min < 0.75 || wale_max > 2.0 || wale_min > wale_max ||
+			course < 0.75 || course > 2.0 || wale < 0.75 || wale > 2.0)
+		{
+			fprintf(stderr, "ERROR: invalid or duplicate preset zone row: %s:%u.\n",
+				path, line_number);
+			goto cleanup;
+		}
+
+		fit->zones[zone_index].course = course;
+		fit->zones[zone_index].wale = wale;
+		loaded_zone_mask |= UINT32_C(1) << zone_index;
+	}
+
+	if (ferror(file))
+	{
+		fprintf(stderr, "ERROR: failed while reading preset: %s.\n", path);
+		goto cleanup;
+	}
+	if (!saw_schema || !saw_algorithm || !saw_zone_header ||
+		loaded_zone_mask != ((UINT32_C(1) << SILK_REGARMENT_ZONE_COUNT) - 1u))
+	{
+		fprintf(stderr, "ERROR: preset must contain schema 1, algorithm v3, and all six zones: %s.\n",
+			path);
+		goto cleanup;
+	}
+
+	success = 1;
+
+cleanup:
+	if (fclose(file) != 0)
+		success = 0;
+	return success;
+}
+
 static int silk_regarment_override_zone(
 	SilkRegarmentFit *fit,
 	const char *argument)
@@ -1713,11 +1867,12 @@ static int silk_regarment_override_zone(
 static void silk_regarment_print_usage(const char *program)
 {
 	fprintf(stderr,
-		"Usage: %s [--out DIRECTORY] [--axis-swap] [--iterations 0..500]\n"
+		"Usage: %s [--out DIRECTORY] [--preset FILE] [--axis-swap] [--iterations 0..500]\n"
 		"          [--set-zone NAME:COURSE:WALE]...\n"
 		"Zones: ankle, calf, knee, upper_thigh, seat_rise, waistband\n"
 		"Outputs: report.txt, preset.csv, pom.csv, axial_pom.csv, metrics.csv,\n"
 		"         worn_front.svg, rest_atlas_left.svg, rest_atlas_right.svg\n"
+		"Default output: tests/regarment/. Options are applied from left to right.\n"
 		"All lengths remain in source model units. Zone parameters are visual priors.\n",
 		program != NULL ? program : "regarment.exe");
 }
@@ -1853,7 +2008,7 @@ static int silk_regarment_write_outputs(
 static int silk_regarment_run(int argc, char **argv)
 {
 	SilkRegarmentFit fit = {0};
-	const char *output_directory = "build/regarment";
+	const char *output_directory = "tests/regarment";
 	size_t zone_index;
 	unsigned iterations = SILK_REGARMENT_DEFAULT_ITERATIONS;
 	int argument_index;
@@ -1875,6 +2030,12 @@ static int silk_regarment_run(int argc, char **argv)
 			argument_index + 1 < argc)
 		{
 			output_directory = argv[++argument_index];
+		}
+		else if (strcmp(argv[argument_index], "--preset") == 0 &&
+			argument_index + 1 < argc)
+		{
+			if (!silk_regarment_load_preset(&fit, argv[++argument_index]))
+				goto cleanup;
 		}
 		else if (strcmp(argv[argument_index], "--axis-swap") == 0)
 		{
