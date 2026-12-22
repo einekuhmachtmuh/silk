@@ -54,6 +54,8 @@ $$b=0.246+0.0060(120)=0.966$$
 |---|---|
 | 0. 目標／來源盤點 | §§0.1–0.5、§12；legacy source anchors 以 SILK_REF 對應段落為準 |
 | 1. 平台／場景底座 | §§1–3、7.1.1–7.5、9–10 |
+| 2. Visual priors／geometry-to-fit | TIGHTS_SHADER_TO_REAL.md §10；本文件 §2.8
+| 3. Build-time pre-dressing bake | 本文件 §2.8、§8.2.1–§8.2.2
 | 2. 材料資料與量測基準 | §0.3、§7.10.4；研究與 metadata 以 HOSIERY_DENIER_AND_RENDERING／HOSIERY_PHYSICS_ROADMAP 為準 |
 | 3. 物理模型 prototype | §0.5、§4.6；target model selection 見 HOSIERY_PHYSICS_ROADMAP |
 | 4. Target CPU solver | §§4.6–4.11；現有 HTML-derived solver 是 legacy baseline |
@@ -63,7 +65,7 @@ $$b=0.246+0.0060(120)=0.966$$
 | 8. Profiling／optimization | §§2.6–2.7、7.3、7.11.1–7.11.9、8–8.2、10 |
 | 9. Release | §§9–10 |
 
-若 Plan 階段與單一函式細節看似衝突，先按 WORK_PROMPT、HOSIERY_PHYSICS_ROADMAP 與 IMPLEMENT_PLAN 的優先序判斷目標；再閱讀本 branch `silk.html` 與 `SILK_REF.md` 確認 legacy 行為及相依影響。不得以 legacy formula 反向覆蓋已批准的物理模型方向；foundation branch 的 native code 只可用於對照資料布局、排程或測試經驗。
+若 Plan 階段與單一函式細節看似衝突，先按 WORK_PROMPT、HOSIERY_PHYSICS_ROADMAP 與 IMPLEMENT_PLAN 的優先序判斷目標；再閱讀本 branch silk.html 與 SILK_REF.md 確認 legacy 行為及相依影響。不得以 legacy formula 反向覆蓋已批准的物理模型方向；foundation branch 的 native code 只可用於對照資料布局、排程或測試經驗。第一輪材料數值採 TIGHTS_SHADER_TO_REAL.md §10 的 VISUAL_PRIOR／LITERATURE_PRIOR，而不是等待完整量測；這些值在實作與畫面擬合期間仍須標示 uncalibrated。
 
 
 ### 0.5 Legacy hosiery solver 與 target-model reference 的界線
@@ -73,6 +75,66 @@ $$b=0.246+0.0060(120)=0.966$$
 新 hosiery constitutive model 應另立 target-model state、材料參數 schema、CPU reference 與 regression。新模型可改變 node／element state、mass representation、integration、constraint／contact 與 derived strain，只要保留明確固定的 scene／interaction／platform contract，並通過 HOSIERY_PHYSICS_ROADMAP 的 material、numerical、contact 與 appearance acceptance。
 
 `silk.html` 的 `physics(dt)`、`targetFromVector`、scalar stretch 及 `hosiery.hlsl` 的 denier-derived `baseDensity=0.966`／hand-authored reflection 都應保留為 legacy baseline 描述，不可直接當作真實 stress、material density、porosity、opacity 或 calibrated BRDF。HTML 150-step captures 只驗證指定 trajectory 的 repeatability；它們不是新模型的物理 ground truth，也不是修改 solver／material model 的前置 gate。
+
+### 2.8 Hosiery build-time bake（planned；尚未實作）
+
+本節定義未來 target-model 的 build-time bake owner 與檔案契約。**目前 branch 尚無 hosiery_bake tool、baked asset loader、target anisotropic shell solver 或下列 schema；不得把此節當成已接線功能。** 數值先驗以 TIGHTS_SHADER_TO_REAL.md §10 為準；此節只定義資產如何生成、驗證及接入，不重複材料方程。
+
+#### Owner 與 build graph
+
+- 建議新增 CPU-only tool tools/hosiery_bake.c，輸出 build/hosiery/worn_rest_v1.bin；由 Makefile 的 generated-data target 執行，scripts/build.sh debug/release 在 package 前都必須依賴此 target。Tool 不是 runtime executable、不是 HLSL compiler、不是 GCC constant folding，也不建立 HWND／D3D device／immediate context。
+- Bake tool 只連結共用 profile、body/leg/pelvis/rise geometry evaluator、target hosiery shell／contact CPU solver、material-prior parser、asset serializer／validator。不得連結 renderer.c、D3D11、Win32 app、shader checker、wool／skirt renderer。
+- Scene geometry 的共用 evaluator 應抽成可由 runtime 與 bake tool 共同呼叫的 CPU library／object set；不可複製兩份 profile／rise geometry algorithm，否則 asset 可能與 runtime topology 漂移。
+- Bake input 必須包含固定 body/profile version、zone fit preset、material prior version、solver algorithm version、gravity／contact clearance、boundary/seam flags、deterministic iteration controls 及 model-unit metadata。Debug／Release 使用同一 input hash 與數值設定。
+- Build outputs：build/hosiery_bake.exe 只留 build tree；build/hosiery/worn_rest_v1.bin 經 read-back validation 後複製到 dist/hosiery/worn_rest_v1.bin。Runtime 只載入 sibling hosiery/ data；禁止將 bake tool 包入 Release。
+- Bake 失敗、未收斂、asset validator 失敗、hash mismatch 或必要檔案缺失，都應令 make／package 失敗並列出 stage／region／residual；不得靜默 fallback 到舊 rest_positions 或 runtime dressing solve。
+
+#### 必須保存的兩種 rest state
+
+- intrinsic_material_rest：材料座標、course/wale rest metric、每個 element 的 rest lengths／area metric、RUC/loop phase、zone assignment、材料方向、constitutive internal variables 的基準狀態。它定義「材料未拉伸」的 reference，不需要本身是一個可見的 3D garment mesh。
+- worn_equilibrium：在固定 body bind pose、zone fit priors、gravity、boundary/seam 與 body contact 下求得的平衡位置、normal、prestrain、contact binding 及必要的 history state。Runtime current positions 由此初始化。
+
+不得把 worn_equilibrium positions 覆蓋 intrinsic_material_rest。否則穿著預張力會被重設為 zero strain，runtime 只會看到 equilibrium 附近的增量位移，失去 garment negative ease／prestrain 來源。也不得把目前 SilkStockingMesh.rest_positions 當作 intrinsic rest：它是與 body surface 大致同形、約 0.004 model-unit offset 的 support geometry，並非放鬆布片 pattern 或量測厚度。
+
+#### Dressing bake 的可實作步驟
+
+1. **Build target geometry snapshot。** 呼叫與 runtime 共用的 profile／arch-offset／tights-course／leg／pelvic-saddle／rise-graph evaluator，產生兩個 129×141 leg charts、pelvic/rise connectivity 及 canonical stitch representatives。Saddle rows 114–123 不可按完整圓筒處理；U seam endpoint duplicate 要只在 circumference sum 中計一次。
+2. **Extract body metrics。** 對完整 leg rings 計算環向 polygonal circumference；沿各 material column 累加 axial meridian lengths；對 saddle/rise 以 canonical stitch graph 和 saddle boundary path 計算連接長度。保存 curvature、zone IDs 與 body topology IDs。這些均是 GEOMETRY_DERIVED model-space values；沒有 metres-per-unit 時不宣稱 cm／SI strain energy。
+3. **Construct material metric.** 用視覺先驗 lambda_course/wale 將 body target lengths 反推 intrinsic rest lengths：L0=L_body/lambda。U/V 作為 course/wale 起始假設，依目標 knit direction 及畫面再確認。把 intrinsic_material_rest 儲存為 per-element metric／rest-edge lengths，不能只把同一個縮放值套在所有 vertices，也不能用 normalized UV 當公尺。
+4. **Initialize garment outside body.** 以 body surface offset 和 material metric 建立 outward starting shell，保留 leg tube、panty/seat、waistband、rise/gusset 的 zone boundaries。現有約 0.004 model-unit gap 僅是初始 clearance 參考，不是布厚。初始 shell 必須有限、無倒三角、無自交嚴重重疊，且不直接把 garment vertices 焊接到 skin vertices。
+5. **Increment fit quasi-statically.** 由小到大啟用各區負鬆量／boundary engagement，每個 load increment 以上一個解 warm-start；求解 homogenized anisotropic shell membrane + in-plane shear + bending + gravity + unilateral body contact + friction + waistband/seam/rise constraints。Body contact 只限制穿透，允許切向 slip 及局部 lift；不可把整片 hosiery 變成 skinned mesh。第一輪只求最終穿著平衡，不模擬穿衣動畫或手部穿著路徑。
+6. **Deterministic equilibrium test.** 每個 continuation increment 檢查 maximum penetration、force/constraint residual、energy delta、vertex displacement、element inversion、rise seam gap、duplicate-copy mismatch；達到預設 tolerance 才進下一步。到 iteration cap 仍未通過即 bake failure，不可將最後 iterate 偽裝成 worn rest。
+7. **Generate derived material/render data.** canonicalize rise copies；計算 equilibrium normals、course/wale tangent frames、lambda_course、lambda_wale、shear、area ratio、prestrain、zone weights、triangle+barycentric+normal-offset contact binding、projected-coverage LUT coordinates。Derived render LOD 不可回寫 authoritative material state。
+8. **Serialize and verify.** 寫 temporary file，flush/close 後重新讀取，以同一 validator 檢查 header、hash、length、counts、indices、finite values、seams、contact與 convergence summary；只有全部成功才 atomic rename 到正式 path。
+
+#### Binary asset contract
+
+建議採明確 little-endian serializer，不可直接 fwrite(sizeof(C struct))。Header/payload 至少包含：
+
+- Magic SILKHOS1、schema version、endianness、float format、payload byte count、CRC32 或 SHA-256。
+- Body profile／geometry hash、leg topology hash、pelvic saddle hash、rise graph hash、material preset hash、bake algorithm version。
+- unit_scale_to_m 欄位及 provenance：目前未知時寫 unknown/0，不得以 1 model unit = 1m 默認；所有由 body 求得的 material metrics 仍可先以 model-space units 儲存。
+- Chart／zone／vertex／element／index／rise node／canonical-copy counts，所有 count 先做 overflow/bounds validation 才允許 allocation。
+- intrinsic_material_rest：material coordinates／metric、rest edge lengths、rest area metric、course/wale basis、RUC phase／topology、zone IDs／weights。
+- worn_equilibrium：current positions／normals、prestrain、internal state、contact bindings、contact/seam diagnostics 及初始化速度（通常為零，但如保留 solver internal history 要明確序列化）。
+- Appearance handoff：cover-factor prior ID、lookup coordinates、thickness provenance／unknown marker、effective transmission／reflectance preset ID；不可將 cover factor 當作可見光 transmission。
+- Bake provenance：input/preset hashes、continuation step count、iteration count、residual summary、tool/schema versions。
+
+Validator 必須拒絕 unsupported schema、錯誤 magic、truncated／extra payload、hash mismatch、non-finite floats、index 越界、invalid barycentric weights、rise duplicate disagreement、seam gap 超限、element inversion、contact penetration 超限、required zone 缺失及不一致的 unit metadata。寫檔採 temporary path + atomic rename；讀取採 bounds-checked parsing，避免未驗證 count 直接乘 sizeof 後配置。
+
+#### Runtime loading order 與 solver boundary
+
+最終 startup DAG：
+
+1. 建立 immutable profile／body／skin／pelvic saddle／collider geometry。
+2. 從 exe sibling hosiery/worn_rest_v1.bin 載入、校驗 hashes 與 topology。
+3. 以 asset 提供的 rise graph／stocking worn geometry／intrinsic material rest 初始化 target hosiery owner。
+4. **之後才呼叫 silk_body_pose_initialize**，令 bind snapshot 取得同一套 baked baseline；不能先初始化 pose 再覆寫 stocking rest/current arrays。
+5. 做 scene completeness validation，最後才建立 renderer／D3D11 resources 與第一次 GPU upload。
+
+現有 silk_scene_build_geometry 會建 stocking charts/rise graph，最終 integration 應拆出 non-hosiery geometry owner 與 baked hosiery asset owner；不能讓 runtime 每次都先完整重建 legacy stocking geometry 再把它丟掉。過渡期可暫時雙建作 diagnostics，但不得留在 Release startup path。
+
+Runtime 不再執行整件 hosiery 的 global initial dressing／quasi-static fitting；但每個 fixed step 仍須處理 body pose delta、drag handle、local incremental strain、normal non-penetration、friction/slip、skin collision、rise/seam continuity、必要 self-contact 與 release recovery。若直接刪除所有 runtime contact，只留 stretch scalar，移動中的腿會讓 baked garment 穿入或漂離 skin。Intrinsic rest metric 固定不變；worn equilibrium 是 runtime 初始 state；當前 position／velocity/internal state 只表示相對 worn equilibrium 的增量與歷史。
 
 ## 1. 啟動與 Win32 application
 
@@ -1461,15 +1523,18 @@ Plan §12.1 是此執行鏈的圖形索引；本節規定 target function 的呼
 
 #### 8.2.1 Build-time
 
-1. 入口為 `scripts/build.sh debug`／`release`／`clean`。debug／release 在 link 前執行 `silk_shadercheck_validate_material_contracts` 與 `silk_shadercheck_compile`；核對 HLSL entrypoint、CSO 非空、input signature、CB offsets／sizes、resource slots，並以 `D3DReflect` 結果對照 C `sizeof`／`offsetof`／`_Static_assert`。
-2. C translation units 靜態 link 為單一 exe；CSO staging 至 exe sibling `shader/`，必要 image assets staging 至 `textures/`。Runtime 不讀 HLSL source，也不載入專案 DLL／plugin。未來 HLSL optimization 前仍須先讀 `docs/D3D_11_1_OPT_GUIDE` 並回查 Microsoft 官方文件；本次未進行 shader optimization。
+1. 入口仍為 `scripts/build.sh debug`／`release`／`clean`。Target hosiery integration 之後，debug／release 在正式 app link／package 前先編譯並執行 CPU-only build/hosiery_bake.exe，生成 build/hosiery/worn_rest_v1.bin；其 schema／algorithm／validation 契約見 §2.8。Bake executable 不建立 HWND／D3D device，不連結 renderer／shader checker；此項是 build-time data generation，不是 compiler constant folding。
+2. Bake asset 必須在寫檔後 read-back validate，input hashes／topology／finite values／seam/contact/convergence 全部通過才完成 make target；失敗即停止 debug／release package，不可把目前 body-conforming rest_positions 靜默當成已穿著的 target rest，也不可於 Release fallback 至 runtime global dressing。
+3. silk_shadercheck_validate_material_contracts 與 silk_shadercheck_compile 仍按既有順序在 link 前執行；核對 HLSL entrypoint、CSO 非空、input signature、CB offsets／sizes、resource slots，並以 D3DReflect 結果對照 C sizeof／offsetof／_Static_assert。
+4. C translation units 靜態 link 為單一 app exe；CSO staging 至 exe sibling shader/，必要 image assets staging 至 textures/，baked asset staging 至 sibling hosiery/worn_rest_v1.bin。Bake executable 只留 build/，不進 dist/。Runtime 不讀 HLSL source，也不載入專案 DLL／plugin。未來 HLSL optimization 前仍須先讀 docs/D3D_11_1_OPT_GUIDE 並回查 Microsoft 官方文件。
 
 #### 8.2.2 Runtime startup 與場景建置
 
 1. `WinMain` → `silk_debug_initialize`（debug only）→ `silk_win32_set_executable_directory`；驗證 exe sibling `shader/`、`textures/`。Debug build 隨後呼叫 `silk_debug_open_log`：保留 inherited stderr redirect，否則開啟 exe sibling `tests/debug.log`。路徑或資產失敗即進入統一 cleanup，不可依賴啟動 shell 的 working directory 解析 runtime assets。
-2. `silk_scene_build` 順序：`silk_geometry_prepare_arch_offsets` → `silk_jobs_init` → body job（`silk_geometry_build_body`／`silk_geometry_build_leg`）與 hosiery job（左右側 `silk_geometry_build_stocking_mesh`，含 bridge bands）→ `silk_jobs_wait` barrier → `silk_geometry_build_rise_stitch_graph`（initial joined normals）→ `silk_geometry_build_pelvic_saddle_mesh` → `silk_geometry_build_briefs`（modalBriefs）→ `silk_skirt_build_collision_hull` → `silk_geometry_build_skirt`／`silk_skirt_initialize`（rest mesh、sim mapping、208-step calm pre-roll）→ `silk_geometry_build_leg_colliders` → `silk_body_calculate_pose_travel` → rest-wale／rise attributes → completeness gate。
-3. 若 worker pool 初始化失敗，改由 caller thread serial build。若只成功提交部分 jobs，先 wait 已提交工作，再執行未提交工作；不得對仍被 worker 寫入的 output 啟動同步 fallback。`silk_body_calculate_pose_travel` 在此處建立 pose rows／collider travel，非 frame-time 工作。
-4. Completeness gate 通過後，`silk_win32_create_window` → `silk_renderer_create_device`（要求 Feature Level 11_1）→ `silk_renderer_create_resources`；後者載入 CSO（`silk_renderer_load_shader_blobs`）、image assets（`silk_resources_load_texture`）並建立程序式 wool tile（`silk_wool_generate`）。最後啟動 QPC，進入 message／frame loop。
+2. Current legacy scene-builder order (historical baseline): silk_geometry_prepare_arch_offsets → silk_jobs_init → body jobs + hosiery jobs (silk_geometry_build_stocking_mesh) → barrier → rise stitch graph → pelvic saddle → briefs → skirt hull/rest/simulation → leg colliders → pose travel → completeness gate. This path is what current source does; do not describe it as already loading the planned bake asset.
+3. Target baked startup order: build immutable profile、body/skin、pelvic saddle、collider 與 non-hosiery scene owners → load／validate hosiery/worn_rest_v1.bin → publish baked hosiery intrinsic rest、worn positions、rise canonical topology 與 bind metadata → call silk_body_pose_initialize (must capture baked baseline) → completeness gate → window／D3D11 renderer creation。The eventual scene builder must split out runtime stocking/rise generation so it does not rebuild and then discard the legacy charts on every startup. A transitional diagnostic may build both and compare, but it must not remain in Release path.
+4. Worker-pool failure still falls back to caller-thread serial work for geometry phases actually scheduled; if only partial jobs were submitted, wait for them before caller fallback. silk_body_calculate_pose_travel remains a build-time pose-row/collider-travel precompute, not frame-time work. Bake asset validation is a hard prerequisite; there is no silent runtime dressing fallback.
+5. Only after the completeness gate succeeds does silk_win32_create_window → silk_renderer_create_device (Feature Level 11_1) → silk_renderer_create_resources; latter loads CSO and image assets, then creates procedural wool tile. Finally start QPC and enter message/frame loop.
 
 #### 8.2.3 Pointer event 與互動狀態
 
