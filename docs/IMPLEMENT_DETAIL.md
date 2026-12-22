@@ -1530,9 +1530,9 @@ Plan §12.1 是此執行鏈的圖形索引；本節規定 target function 的呼
 #### 8.2.1 Build-time
 
 1. 入口仍為 `scripts/build.sh debug`／`release`／`clean`。目前一般 Debug／Release app build 不依賴 hosiery metric intermediate；`make test` 額外編譯並執行 `build/hosiery_intrinsic_bake.exe`，生成 `build/hosiery/intrinsic_rest_v1.bin`，再執行專用 metric regression。只有未來 Stage 3 target solver／asset loader 完成後，Debug／Release package 才能依賴 `build/hosiery_bake.exe` 產生 `worn_rest_v1.bin`。兩者均為 CPU-only data generation，不建立 HWND／D3D device、不連結 renderer／shader checker，也不是 compiler constant folding。
-2. Bake asset 必須在寫檔後 read-back validate，input hashes／topology／finite values／seam/contact/convergence 全部通過才完成 make target；失敗即停止 debug／release package，不可把目前 body-conforming rest_positions 靜默當成已穿著的 target rest，也不可於 Release fallback 至 runtime global dressing。
+2. 目前 Stage 2 的 intrinsic metric intermediate 只在 `make test` 中執行；其 schema/hash/count/CRC、deterministic rebuild 與 topology regression 失敗時應令 test target fail，但不阻斷一般 Debug／Release app package。未來 Stage 3 的 worn-equilibrium asset 才必須在寫檔後 read-back validate，並以 input hashes／topology／finite values／seam/contact/convergence 全部通過作為 package prerequisite；不得把 body-conforming support rest_positions 靜默當成已穿著的 target rest，也不可於 Release fallback 至 runtime global dressing。
 3. silk_shadercheck_validate_material_contracts 與 silk_shadercheck_compile 仍按既有順序在 link 前執行；核對 HLSL entrypoint、CSO 非空、input signature、CB offsets／sizes、resource slots，並以 D3DReflect 結果對照 C sizeof／offsetof／_Static_assert。
-4. C translation units 靜態 link 為單一 app exe；CSO staging 至 exe sibling shader/，必要 image assets staging 至 textures/，baked asset staging 至 sibling hosiery/worn_rest_v1.bin。Bake executable 只留 build/，不進 dist/。Runtime 不讀 HLSL source，也不載入專案 DLL／plugin。未來 HLSL optimization 前仍須先讀 docs/D3D_11_1_OPT_GUIDE 並回查 Microsoft 官方文件。
+4. C translation units 靜態 link 為單一 app exe；CSO staging 至 exe sibling shader/，必要 image assets staging 至 textures/。目前 Stage 2 intermediate 與其 bake executable 都只留 build/，不進 dist/；目前 runtime 不載入 hosiery asset。未來 Stage 3 完成後，才將經驗證的 worn_rest_v1.bin staging 至 sibling hosiery/；Stage 3 bake executable 仍只留 build/，不進 dist/。Runtime 不讀 HLSL source，也不載入專案 DLL／plugin。未來 HLSL optimization 前仍須先讀 docs/D3D_11_1_OPT_GUIDE 並回查 Microsoft 官方文件。
 
 #### 8.2.2 Runtime startup 與場景建置
 
