@@ -163,7 +163,7 @@ $$R=\exp(-s\cdot s)S(-0.15,0.30,N\cdot L)S(0.16,0.70,N\cdot H).$$
 $`w`$ 與 $`\ell`$ 分別控制 course、wale 方向的 lobe width。這是沿紗線方向拉長的高光，不等同 isotropic Phong highlight。normal、wale 與 tangent frame 若未保持一致，高光會在 UV seam 或拉伸時跳動。
 
 
-**Native D3D11 dev note（2026-12-22）：** 原始 silk.html 的週期 knit／loop／filament／slub／wale 與 189×82 rib pattern 仍保留在 HTML，作為視覺來源索引；但近距放大時 footprint filtering 會讓這些訊號完整顯現，並不會消除其規律性。當前 native black 120D pixel shader 已將它們從 color／coverage 路徑移除，改以 wale/course tangent frame 上的 anisotropic GGX 提供寬頻 sheen。這不表示真實 120D 沒有可見針織結構，而是目前沒有樣本量測足以設定其對比、週期及透射值。native GGX 的 F0／roughness 仍是 uncalibrated candidate；ddx／ddy 仍用於 tangent frame，不再以 fwidth 合成 knit／rib 圖樣。
+**Native D3D11 dev note（2026-12-22）：** 原始 silk.html 的週期 knit／loop／filament／slub／wale 與 189×82 rib pattern 保留作 legacy visual source；其舊振幅會在近距完整顯現，不能只靠 minification footprint attenuation 解決規律性。native black 120D shader 曾暫時移除全部 microstructure，但這也抹去了紗線紋理。最新 source 改為恢復低振幅 knit／filament／wale diffuse modulation，使用 pixel-stage fwidth attenuation，並與 coverage、solver stretch、GGX specular 分離；舊 slub noise 與 rib lane 不恢復。這仍是 provisional appearance model，並非實測 yarn geometry／reflectance。native GGX 的 F0／roughness 仍是 uncalibrated candidate；ddx／ddy 只在 PS 用於 tangent frame 與 microstructure footprint。
 
 ### 4.4 Transparency 與 draw order
 
