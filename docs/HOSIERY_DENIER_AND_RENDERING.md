@@ -701,7 +701,7 @@ shaders/hosiery.hlsl 現在：
 ### Source change
 
 - `shaders/hosiery.hlsl` 新增 pixel-shader-only `silkBand` 與 `silkKnitMicrostructure`；頻率暫沿用 HTML-derived U×242／V×660 knit basis 與 U×157 wale basis，以便保留可辨識的 stitch-scale texture，但 diffuse modulation 限制為 1.0%、0.6%、0.4% 三個小振幅項。
-- `fwidth` 只在 pixel shader 估計 footprint，未移入 VS／CS；unresolved frequencies 會衰減。Rise chart 仍混合到共同 chart UV；兩套 chart signals 無條件計算後再 lerp，避免 fwidth 位於 non-uniform branch。
+- `fwidth` 只在 pixel shader 估計 footprint，未移入 VS／CS；unresolved frequencies 會衰減。Rise chart 仍混合到共同 chart UV；兩套 chart UV 先 lerp 成單一 microUv，再計算一次 fwidth-based microstructure；避免 derivative 位於 non-uniform branch，也避免 phase-offset pattern 混合。
 - Microstructure 不影響 alpha；alpha 仍只由 view-angle empirical baseline 決定。solver stretch 仍只影響 rest-wale／UV tangent frame blend。Specular GGX、F0／roughness placeholders、CB、VS／PS ABI、texture slots、renderer blend/depth/cull state 均未改。
 - 新振幅是降低週期顏色不均的視覺候選，不是由黑色 120D 樣本量測得出；不得宣稱已校準或已解決所有 moiré。需要以相同 camera／lighting／background 比較 close-up、mid-distance、minified views，確認紋理可辨識但不形成高對比色帶。
 
