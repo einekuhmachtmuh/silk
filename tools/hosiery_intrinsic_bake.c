@@ -44,21 +44,66 @@ static void silk_hosiery_bake_print_diagnostic(
 		diagnostic->vertex_indices[0],
 		diagnostic->vertex_indices[1],
 		diagnostic->vertex_indices[2]);
-	if ((diagnostic->code >= SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_INPUT_INVALID &&
-		 diagnostic->code <= SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_REST_TANGENT_NONFINITE) ||
-		diagnostic->code == SILK_HOSIERY_INTRINSIC_FAILURE_VALIDATION_ELEMENT_FIELD_INVALID ||
+	if (diagnostic->code >= SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_INPUT_INVALID &&
+		diagnostic->code <= SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_REST_TANGENT_NONFINITE)
+	{
+		fprintf(
+			stderr,
+			"hosiery intrinsic triangle geometry: centroid_y=%.17g support_area=%.17g "
+			"uv_det=%.17g uv_edges=((%.17g,%.17g),(%.17g,%.17g))\n"
+			"  p0=(%.17g,%.17g,%.17g) uv0=(%.17g,%.17g)\n"
+			"  p1=(%.17g,%.17g,%.17g) uv1=(%.17g,%.17g)\n"
+			"  p2=(%.17g,%.17g,%.17g) uv2=(%.17g,%.17g)\n",
+			diagnostic->centroid_y,
+			diagnostic->support_triangle_area,
+			diagnostic->uv_determinant,
+			diagnostic->uv_du1,
+			diagnostic->uv_dv1,
+			diagnostic->uv_du2,
+			diagnostic->uv_dv2,
+			diagnostic->vertex_positions[0][0],
+			diagnostic->vertex_positions[0][1],
+			diagnostic->vertex_positions[0][2],
+			diagnostic->vertex_uvs[0][0],
+			diagnostic->vertex_uvs[0][1],
+			diagnostic->vertex_positions[1][0],
+			diagnostic->vertex_positions[1][1],
+			diagnostic->vertex_positions[1][2],
+			diagnostic->vertex_uvs[1][0],
+			diagnostic->vertex_uvs[1][1],
+			diagnostic->vertex_positions[2][0],
+			diagnostic->vertex_positions[2][1],
+			diagnostic->vertex_positions[2][2],
+			diagnostic->vertex_uvs[2][0],
+			diagnostic->vertex_uvs[2][1]);
+		if (diagnostic->code >= SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_BODY_METRIC_INVALID)
+		{
+			fprintf(
+				stderr,
+				"hosiery intrinsic triangle metrics: body=(%.17g,%.17g,%.17g) "
+				"rest=(%.17g,%.17g,%.17g) det=%.17g rest_area=%.17g\n",
+				diagnostic->body_metric_uu,
+				diagnostic->body_metric_uv,
+				diagnostic->body_metric_vv,
+				diagnostic->rest_metric_uu,
+				diagnostic->rest_metric_uv,
+				diagnostic->rest_metric_vv,
+				diagnostic->rest_metric_determinant,
+				diagnostic->rest_area);
+		}
+		else
+		{
+			fprintf(stderr, "hosiery intrinsic triangle metrics: not-evaluated-before-failure\n");
+		}
+	}
+	else if (diagnostic->code == SILK_HOSIERY_INTRINSIC_FAILURE_VALIDATION_ELEMENT_FIELD_INVALID ||
 		diagnostic->code == SILK_HOSIERY_INTRINSIC_FAILURE_VALIDATION_ELEMENT_METRIC_INVALID)
 	{
 		fprintf(
 			stderr,
-			"hosiery intrinsic element values: uv_det=%.17g centroid_y=%.17g "
-			"body_metric=(%.17g,%.17g,%.17g) "
+			"hosiery intrinsic validation element values: uv_det=%.17g "
 			"rest_metric=(%.17g,%.17g,%.17g) det=%.17g rest_area=%.17g\n",
 			diagnostic->uv_determinant,
-			diagnostic->centroid_y,
-			diagnostic->body_metric_uu,
-			diagnostic->body_metric_uv,
-			diagnostic->body_metric_vv,
 			diagnostic->rest_metric_uu,
 			diagnostic->rest_metric_uv,
 			diagnostic->rest_metric_vv,
