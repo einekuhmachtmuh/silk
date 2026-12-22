@@ -253,6 +253,18 @@ int main(int argc, char **argv)
 		for (element_index = 0u; element_index < rest.element_count[chart_index]; ++element_index)
 		{
 			const SilkHosieryIntrinsicElement *element = &rest.elements[chart_index][element_index];
+			const SilkHosieryIntrinsicVertex *vertex_a =
+				&rest.vertices[chart_index][element->vertex_indices[0]];
+			const SilkHosieryIntrinsicVertex *vertex_b =
+				&rest.vertices[chart_index][element->vertex_indices[1]];
+			const SilkHosieryIntrinsicVertex *vertex_c =
+				&rest.vertices[chart_index][element->vertex_indices[2]];
+			double du1 = (double)vertex_b->u - (double)vertex_a->u;
+			double dv1 = (double)vertex_b->v - (double)vertex_a->v;
+			double du2 = (double)vertex_c->u - (double)vertex_a->u;
+			double dv2 = (double)vertex_c->v - (double)vertex_a->v;
+			double uv_determinant = du1 * dv2 - du2 * dv1;
+			SILK_HOSIERY_TEST_CHECK(uv_determinant > 1.0e-12);
 			SILK_HOSIERY_TEST_CHECK(element->metric_uu > 0.0f);
 			SILK_HOSIERY_TEST_CHECK(element->metric_vv > 0.0f);
 			SILK_HOSIERY_TEST_CHECK(element->rest_area > 0.0f);
