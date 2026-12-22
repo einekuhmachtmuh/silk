@@ -3792,7 +3792,7 @@ static int silk_test_skirt_direct_drag(
 				if (!(isfinite(angular_step) && angular_step > 0.0))
 				{
 					fprintf(stderr,
-						"skirt hem angular order failure: column=%zu step=%.17g previous=%.17g current=%.17g\\n",
+						"skirt hem angular order failure: column=%zu step=%.17g previous=%.17g current=%.17g\n",
 						column, angular_step, previous_angle, angle);
 					SILK_TEST_CHECK(0);
 				}
@@ -3805,7 +3805,7 @@ static int silk_test_skirt_direct_drag(
 			if (!(isfinite(seam_gap) && seam_gap > 0.0))
 			{
 				fprintf(stderr,
-					"skirt hem angular seam order failure: gap=%.17g\\n",
+					"skirt hem angular seam order failure: gap=%.17g\n",
 					seam_gap);
 				SILK_TEST_CHECK(0);
 			}
