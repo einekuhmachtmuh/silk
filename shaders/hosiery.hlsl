@@ -210,7 +210,7 @@ float3 silkAnisotropicGGX(
 	float3 fresnel;
 
 	if (NoL <= 0.0f)
-		return 0.0f;
+		return float3(0.0f, 0.0f, 0.0f);
 
 	halfVector = normalize(light + view);
 	NoH = max(dot(normal, halfVector), 1.0e-5f);
@@ -219,7 +219,7 @@ float3 silkAnisotropicGGX(
 	dT = dot(halfVector, course) / alphaT;
 	distributionDenominator = dW * dW + dT * dT + NoH * NoH;
 	distribution = 1.0f /
-		(max(silkTau * alphaW * alphaT *
+		(max(0.5f * silkTau * alphaW * alphaT *
 			distributionDenominator * distributionDenominator, 1.0e-8f));
 	geometry = 1.0f / (
 		1.0f +
