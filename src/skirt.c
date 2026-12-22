@@ -2502,6 +2502,12 @@ static int silk_skirt_separate_panels(
 		 */
 		const double start = hem_angles[0];
 		const double end = start + SILK_SKIRT_HULL_TAU;
+		/*
+		 * This minimum gap constrains the hem-angle control sequence only.
+		 * The later per-vertex height-dependent twist blends each sample with
+		 * its own waist angle, so final render-row gaps need not remain 0.0007.
+		 * The render mesh regression checks cyclic order, not this control gap.
+		 */
 		const double minimum_gap = 0.0007;
 		const double maximum_value = end - (double)columns * minimum_gap;
 		double block_sum[SILK_SKIRT_RENDER_STRIDE];
