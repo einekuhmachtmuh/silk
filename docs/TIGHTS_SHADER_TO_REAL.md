@@ -677,7 +677,7 @@ $$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
 - 最終 alpha before clamp 為 $`thinSheet+0.094\,stretchedKnit(1-retained)\sqrt{retained}`$，最後 clamp 到 $`[0,0.98]`$。
 - color 還會加 $`0.059loops+0.045knit+0.063slub+\min(pull,1)(0.050,0.056,0.055)wale`$，以及 $`0.090\,stretchedKnit(1-retained)`$。另有 pull-dependent tint $`\min(pull,1.4)(0.032,0.049,0.050)`$。
 
-因此舊版 stretch 同時影響 transparency retention、stretched-knit tint、wale tint 與方向 frame relaxation。這是 release1 產生局部 patch-shaped appearance 的一條可驗證耦合路徑；它不是物理 pore fraction。release2 後 hosiery surface alpha 已解除 stretch retention；目前 skin-side shadow shader 中同型式 retention 仍是另一個用途，見 §4.1。
+因此舊版 stretch 同時影響 transparency retention、stretched-knit tint、wale tint 與方向 frame relaxation。這是 release1 產生局部 patch-shaped appearance 的一條可驗證耦合路徑；它不是物理 pore fraction。release2 後 hosiery surface alpha 已解除 stretch retention；目前 skin-side shadow shader 中同型式 retention 仍是另一個用途，見 Appendix A.3.1。
 
 ##### A.4.1.4 舊版與目前 branch 對照
 
@@ -819,7 +819,7 @@ $$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
 **[SOURCE]** 這是一條獨立的 skin receiver shadow caster path，不是 hosiery visible-material pass。
 
 - `hosiery_shadow_vs_main` 只讀 POSITION 和 TEXCOORD3 stretch；POSITION 乘 lightMvp 取得 light clip-space position，stretch 原樣傳到 pixel shader。該 input layout 不包含 UV、restWale 或任何 yarn geometry stream。
-- `hosiery_shadow_ps_main` 將 retainedCoverage 寫入 R，G/B 寫 0，A 寫 1。公式見本文件 §4.1；目前固定 black 120D、patterned=0、intact=1，沒有 tear/fray branch。
+- `hosiery_shadow_ps_main` 將 retainedCoverage 寫入 R，G/B 寫 0，A 寫 1。公式見 Appendix A.3.1；目前固定 black 120D、patterned=0、intact=1，沒有 tear/fray branch。
 - Depth 由獨立 shadow pass 的 depth target／depth state 形成；coverage RT 是額外的 R8G8B8A8_UNORM receiver data。Skin PS 將它和 light-space depth 一起取樣，再計算 contact／shadow attenuation。
 
 **物理意義：**目前只是一個 stretch-conditioned shadow opacity proxy，不能代表 yarn projected area、fiber self-shadow 或光學 transmittance。未來應由 projected yarn/loop geometry 或經量測校準的 projected coverage 產生；不可把這條 shadow path 當作 visible filament renderer。
