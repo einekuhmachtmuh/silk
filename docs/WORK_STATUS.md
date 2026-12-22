@@ -534,7 +534,7 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - `8e1a6ae91df3d7a26b0c7742e83efd7ddfde1392`／`98ef1fac5a513b2971c8928379166570970c86bb`：direct skirt drag regression 新增 8-step near-limit repeated pull，flush 後檢查所有 outer positions／normals finite，並檢查 hem row angular gap。
 - `29f8a039ca8288391bc1c2b9d56ba0531e2d91a8`、`bf0e3d85a1a661cfd8b4d03a8aabce666ffb85af`、`5a56d4278ecccaaacc3dc91cb5e6b2dfcb82bfea`：恢復低振幅 knit／filament／wale diffuse microstructure（1.0%／0.6%／0.4%），採 pixel-stage fwidth attenuation；兩套 chart UV 先 lerp 成單一 microUv，再計算一次 fwidth-based microstructure，避免 derivatives 位於 non-uniform branch及 phase-offset patterns 疊加；不影響 alpha／stretch／GGX，不恢復 slub noise／rib lane。
 - release2 的視覺改善仍不可歸因於「移除紋理」：前一輪同時移除了 stretch-to-alpha retention；該路徑可能令 active／release-settling patch 顯示為局部矩形半透明區。現行 alpha 不讀 stretch。其餘待區分候選包括 UV scale／rise chart transition、anisotropic GGX tangent／normal、seatContact／hemLight、skin occlusion、yarn-shadow 與 transparent draw order。
-- 文件已同步更新 IMPLEMENT_DETAIL §5.5–5.6／§7.10.1、SILK_REF §4.3、HOSIERY_DENIER_AND_RENDERING 新 follow-up、WORK_LOG 與本報告；D3D_11_1_OPT_GUIDE 另以 commit `9f63442018e1d38851f81ec7605e2cf1e41ada2c` 更新 derivative／flow-control 規則及 HOSIERY usage note。
+- 文件已同步更新 IMPLEMENT_DETAIL §5.5–5.6／§7.10.1、SILK_REF §4.3、HOSIERY_DENIER_AND_RENDERING 新 follow-up、WORK_LOG 與本報告；D3D_11_1_OPT_GUIDE 另以 commits `9f63442018e1d38851f81ec7605e2cf1e41ada2c`／`af8509e96f84a3b7fd32ce27c15e7032f5a9c4d6` 更新 derivative／flow-control 規則及 single-microUv HOSIERY usage note。
 
 ### Recursive impact review
 
