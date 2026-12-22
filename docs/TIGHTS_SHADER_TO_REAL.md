@@ -398,17 +398,17 @@ Perky Peche 公開了 full-length sports tights 的 laid-flat／unstretched 尺�
 
 目前 body geometry 使用 body-local model-space units；腿部高度範圍為 0–3.92，兩條 leg charts 各有 129 × 141 = 18,189 個頂點，且在 saddle rows 114–123 以 rise bridge 連接。這些值可用來抽取穿著目標的幾何，但 model-space unit 沒有已知的公尺換算。因此可以可靠推導 dimensionless stretch ratios，不能由目前 source 單獨得到真實 cm 周長或 Pa／N/m 絕對材料常數。
 
-**腿筒周長。**在未被 saddle cut 破壞的某個高度 row，令 P(j) 為 U chart 第 j 個周向頂點，j=0…128，其中 P(128) 是 U seam 的 duplicate endpoint。定義：
+**腿筒周長。**在未被 saddle cut 破壞的某個高度 row，令 $`P(j)`$ 為 U chart 第 $`j`$ 個周向頂點，$`j=0,\ldots,128`$，其中 $`P(128)`$ 是 U seam 的 duplicate endpoint。定義：
 
 $$C_{body}(r)=\sum_{j=0}^{127}|P(j+1)-P(j)|$$
 
 這個周長是現有 rendered body chart 的 polygonal circumference；若後續提高 mesh resolution，可對新網格重新計算。不得在 saddle rows 直接把半條腿 chart 當成完整圓周；該處必須沿 left leg、canonical rise stitches、pelvic saddle 與 right leg 的實際連接路徑求 garment boundary／panel path。
 
-**軸向路徑。**固定一個 material column u，沿 V rows 累加相鄰 body points 的距離，得到該 meridian 的 body path length L_body(u)。臀部、膝窩、腿根處不同 meridians 的路徑長度可能不同；不可只用一條中心線代表整片布。
+**軸向路徑。**固定一個 material column $`u`$，沿 V rows 累加相鄰 body points 的距離，得到該 meridian 的 body path length $`L_{body}(u)`$。臀部、膝窩、腿根處不同 meridians 的路徑長度可能不同；不可只用一條中心線代表整片布。
 
 **方向假設。**第一版暫將 angular U direction 當作 course（環向），V direction 當作 wale（縱向）。這是依圓筒針織褲襪的典型方向作出的 VISUAL_PRIOR，不是由現有 UV field name 證明的事實；應以顯微 loop orientation／近距畫面檢查方向。若目標款式的 knit construction 顯示方向不同，交換兩個 material axes，而不是旋轉 body geometry 來掩蓋錯誤。
 
-對每個 zone z，定義 lambda_course(z) 為穿著後環向長度與材料放鬆長度之比，lambda_wale(z) 為穿著後縱向路徑與材料放鬆長度之比：
+對每個 zone z，定義 $`\lambda_{course}(z)`$ 為穿著後環向長度與材料放鬆長度之比，$`\lambda_{wale}(z)`$ 為穿著後縱向路徑與材料放鬆長度之比：
 
 $$C_{garment,0}(z)=C_{body}(z)/\lambda_{course}(z)$$
 
@@ -442,14 +442,14 @@ Tomovska、Hes、Zafirova 的 2023 nylon pantyhose 研究直接包含 PA microfi
 | Yarn linear density | 120D = 133.33 dtex = 1.3333×10⁻⁵ kg/m | SOURCE_FIXED；只適用於 120D 標示所指的 yarn component。若標示指 ground yarn 而 elastane 是另一條 yarn，須另列其線密度 |
 | Filament DPF | 0.9–1.2 dtex/filament | LITERATURE_PRIOR 的寬化範圍。研究中 44M 的 22/20 約 1.10 dtex/filament，66M 的 33/34 約 0.97；所以不把小於 1 dtex 設為 microfiber 的硬性門檻 |
 | Yarn length per fabric area q | 18,700–30,300 m yarn/m² | 由研究樣本 areal mass 除以其表列 total yarn linear density 推得的粗略 LITERATURE_PRIOR；不同 knit construction、gauge 與 yarn system 使其不具普遍性 |
-| Fabric areal mass mu_A | 約 0.25–0.40 kg/m² | 只有在 120D 是有效總紗線線密度且 q 落在上一列範圍時，由 mu_A = lambda_yarn q 推算；低可信度，不能當成目標商品值 |
+| Fabric areal mass mu_A | 約 0.25–0.40 kg/m² | 只有在 120D 是有效總紗線線密度且 $`q`$ 落在上一列範圍時，由 $`\mu_A=\lambda_{yarn}q`$ 推算；低可信度，不能當成目標商品值 |
 | Effective fabric thickness | 0.45–0.70 mm | LITERATURE_PRIOR；研究中 microfiber／covered-elastane pantyhose samples 約 0.47–0.66 mm。厚度依測試壓力、鬆弛／伸長狀態及 knit construction 而變 |
 | Relaxed image-based cover factor | 0.977–0.981 | 只取研究 44M／66M 的 relaxed、未套 hoop 狀態；不是 visible-light transmittance，也不等於體積孔隙率 |
 | On-leg reference projected cover | 0.90–0.95 | VISUAL_PRIOR 與論文 44M／66M 在 5 cm reference hoop 狀態約 0.925–0.927 的交集；研究樣本及 hoop size 與專案 body 不同 |
 | mu_skin_garment | 0.20–0.40 | VISUAL_PRIOR only；目前未找到與目標黑色 microfiber tights／skin pair 相同表面整理條件的摩擦數據。不得引用作通用皮膚／布料摩擦常數 |
 | tau_recovery | 0.25–0.80 s | VISUAL_PRIOR only，用於第一版 release/recovery 形狀搜尋；論文 cyclic hysteresis index 是無量綱 loading/unloading force ratio，不能直接換算為秒 |
 
-**由研究樣本推算 q 的過程。**44M total yarn 44 dtex，即 4.4×10⁻⁶ kg/m；其 areal mass 0.1334 kg/m²，故 q 約 30,300 m/m²。66M 的 total 66 dtex 與 0.1364 kg/m² 得約 20,700 m/m²；88CE total 88 dtex 與 0.1642 kg/m² 得約 18,700 m/m²。把這個跨度套在 120D（1.3333×10⁻⁵ kg/m）才得到約 0.25–0.40 kg/m²。此計算只在 120D 代表有效總紗線且 construction 相近時才成立；若 elastane 是獨立 knitted-in yarn 或 120D 只指 PA ground yarn，必須調整，故可信度低。
+**由研究樣本推算 q 的過程。**44M total yarn 為 44 dtex，即 $`4.4\times10^{-6}`$ kg/m；其 areal mass 為 0.1334 kg/m²，故 $`q`$ 約 30,300 m/m²。66M 的 total 66 dtex 與 0.1364 kg/m² 得約 20,700 m/m²；88CE total 88 dtex 與 0.1642 kg/m² 得約 18,700 m/m²。把這個跨度套在 120D（$`1.3333\times10^{-5}`$ kg/m）才得到約 0.25–0.40 kg/m²。此計算只在 120D 代表有效總紗線且 construction 相近時才成立；若 elastane 是獨立 knitted-in yarn 或 120D 只指 PA ground yarn，必須調整，故可信度低。
 
 **Cover factor 的伸張先驗。**研究中的 44M／66M microfiber samples：未套 hoop 的 relaxed cover factor 約 97.7／98.1%；套上 5 cm reference hoop 的 100% area state 約 92.7／92.5%；hoop area ratio 1.21 時約 87.3／88.7%；area ratio 1.44 時約 81.8／84.5%。用兩個 microfiber samples 平均，reference hoop 的 1.00、1.21、1.44 area states 約為 92.6%、88.0%、83.15%。只在 1.00–1.44 的研究區間內可用線性插值作初步 LUT seed：
 
@@ -473,7 +473,11 @@ $$C_{proj}(J_A)\approx0.926-0.215(J_A-1)$$
 | Skin/garment friction coefficient | 0.20–0.40 | VISUAL_PRIOR，沒有目標 pair 的直接摩擦實測；以拖拉後滑移與回復畫面調整 |
 | tau_recovery | 0.25–0.80 s | VISUAL_PRIOR；不等同現有 fixed step 1/90 s，也不等同 legacy damping 34 或 exp(−9 dt) |
 
-這組數值的目的，是為 prototype 提供穩定且可搜尋的起點。它們不能用來聲稱得到真實 constitutive law。新的 material preset 必須保存中心值、上下界、來源標記、模型版本與視覺校準版本；每次更改一組參數，應保留相同的 camera/light/background/preset 進行 A/B。
+這組數值的目的，是為 prototype 提供穩定且可搜尋的起點。若採用下列 quadratic membrane prototype，令 $`e_c=\ln\lambda_c`$、$`e_w=\ln\lambda_w`$、$`\gamma`$ 為 course/wale 夾角偏離初始直角的 shear measure，先使用正規化能量：
+
+$$W_{norm}=\frac{1}{2}K_c e_c^2+\frac{1}{2}K_w e_w^2+K_{cross}e_ce_w+\frac{1}{2}K_s\gamma^2$$
+
+此處 $`W_{norm}`$ 是無量綱 prototype energy，不是 J/m²；將它轉成 SI membrane energy 仍需要面密度、尺度與力學校準。若採此形式，須滿足 $`K_c>0`$、$`K_w>0`$、$`K_s>0`$ 且 $`|K_{cross}|<\sqrt{K_cK_w}`$，否則 quadratic in-plane energy 不是正定。現列 K_cross ratio 搜尋區間在數值上符合此必要條件；但壓縮區還需要 bending/buckling response，不能讓 membrane quadratic law 以不合理的方式抵抗所有壓縮。這組數值不能用來聲稱得到真實 constitutive law。新的 material preset 必須保存中心值、上下界、來源標記、模型版本與視覺校準版本；每次更改一組參數，應保留相同的 camera/light/background/preset 進行 A/B。
 
 ### 10.6 以即時畫面做 inverse visual fit
 
