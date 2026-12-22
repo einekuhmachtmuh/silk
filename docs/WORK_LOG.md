@@ -3057,3 +3057,14 @@ Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery
 - The environment is Linux x86_64 with native GCC 14.2.0 only; x86_64-w64-mingw32-gcc, MSYS2 UCRT64, Windows SDK and D3D11 runtime are absent. Therefore C compilation, linking, execution of tests/regarment.exe, CSV/SVG generation, target regression and runtime acceptance have not been performed. No PASS is claimed.
 - tests/compile.log and tests/debug.log were not changed and do not validate this revision.
 - The requested Shopify reference PNG was not retrievable through the available web/download path. I did not inspect an unrelated search result or claim visual matching; parameter calibration against that image remains undone.
+
+
+## 2026-12-22 — Correct recovery atlas relaxation direction and version
+
+- Final source read-back found that the original edge correction applied each endpoint displacement in the opposite direction: a target edge longer than its current edge was being shortened. This would make repeated relaxation worsen the residual.
+- Corrected the Jacobi update so endpoint A moves opposite the edge direction and endpoint B moves along it for positive target-minus-current error; the signs reverse naturally when the target is shorter. For a single isolated edge, one 0.35 relaxation step now changes its length by 35% of the remaining error.
+- Triangle inversion checks now compare the signed atlas area against the source triangle UV determinant sign, rather than assuming every source chart has positive winding.
+- The null check in the relaxation function now precedes reading mesh vertex_count.
+- Bumped the hashed and serialized algorithm identity from regarment-cpu-atlas-v1 to regarment-cpu-atlas-v2 so presets created by the pre-correction implementation cannot be mistaken for outputs of this algorithm.
+- This changes only the new diagnostic's 2D atlas solver and preset identity. It does not modify source geometry, UVs, indices, winding, rise graph, renderer, shader, production solver, or any existing app behavior.
+- Source-only review confirms the sign direction and CSV column/format counts. No compiler/toolchain is available here; no numerical executable test or target build is claimed. Actual atlas residual/inversion distributions remain unmeasured until a UCRT64 run.
