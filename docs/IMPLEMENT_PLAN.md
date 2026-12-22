@@ -11,8 +11,8 @@
 驗收分成互相獨立、不可互相冒充的軌道：
 
 1. **Scene／interaction contract：**固定場景、服裝範圍、nearest-hit picking、drag handle、camera yaw／pitch、右鍵 pan、wheel zoom 等明確要求必須維持 deterministic regression。
-2. **Mechanical validation：**以材料量測、方向性 stress–strain、shear／bending、cyclic recovery／hysteresis、contact／friction、殘餘變形與受控拖拉測試驗證模型；不可用 HTML trajectory 相等代替。
-3. **Optical／appearance validation：**在固定樣本、腿模曲率／伸長、相機、光源、背景與 color management 下，比較 coverage、reflection、transmission、wrinkle／knit scale 及皮膚接觸效果。
+2. **Mechanical validation：**若有真實量測，以方向性 stress–strain、shear／bending、cyclic recovery／hysteresis、contact／friction 與殘餘變形驗證；在資料尚未取得時，第一輪使用現有 body geometry、褲襪研究 priors 與 fixed-condition runtime captures 建立 VISUAL_PRIOR，明確標示未校準，不能將畫面擬合宣稱為實物測量。不可用 HTML trajectory 相等代替。
+3. **Optical／appearance validation：**先在固定 body pose／曲率、相機、光源、背景與 color management 下比較 runtime silhouette、coverage appearance、reflection、transmission proxy、wrinkle／knit scale 及皮膚接觸效果；若取得實物樣本，再追加受控樣本比較。
 4. **Numerical validation：**檢查量綱、有限值、碰撞、穩定性、mesh／timestep sensitivity、convergence、state ownership 與 regression。CPU reference 對應所選 target model，不必重現 HTML solver。
 5. **Performance validation：**同一硬體／driver／場景／輸入／畫質下量測 end-to-end frame time、CPU substep、GPU pass、memory 與 synchronization；不能以「使用 GPU」或「增加執行緒」作為改善證明。
 6. **Legacy compatibility：**HTML 的 geometry、預設畫面與原有互動可作 A/B／source regression；只對明確指定需保留的可見行為要求相容，不要求新物理模型逐步複製 HTML 內部 state。
@@ -26,7 +26,7 @@
 1. 使用者明確固定的 scope、互動／場景契約及本計畫列出的平台硬限制。
 2. `docs/HOSIERY_PHYSICS_ROADMAP.md`：hosiery mechanical model 的目標、材料輸入、候選模型、驗收與聲明界線。
 3. `docs/HOSIERY_DENIER_AND_RENDERING.md`：紡織實驗、denier／yarn construction、optical appearance 與校準資料的證據。
-4. 可追溯的真實樣本、供應商規格、受控力學／光學量測及經核實的研究；資料缺失時明確標示 unknown／uncalibrated。
+4. 經核實的研究、現有幾何與固定條件 runtime appearance inference；可取得的真實樣本、供應商規格及受控力學／光學量測用於後續替換／縮窄先驗。缺資料時明確標示 unknown／uncalibrated，不把猜測稱為測量。
 5. 本 branch 的 `silk.html` 與 `docs/SILK_REF.md`：場景、幾何、拓樸、互動和舊 solver／shader 的實際行為證據；不具備覆蓋物理目標的權力。
 6. `docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`：依上述目標定義架構、ownership、runtime order 與實作規格。若舊章節仍寫有 HTML equivalence gate，按本次物理目標修訂與 HOSIERY_PHYSICS_ROADMAP 解讀。
 7. foundation branch 的文件／native source 只作歷史設計、資料 layout、測試及建置經驗參考；不能視為本 branch 現況或自動採用的目標模型。
@@ -65,7 +65,7 @@
 
 - `silk.html` 的原始設定為 denier 20、elastic 65、skirt 0；本專案將 denier 固定覆寫為 120，elastic 與預設短裙維持 65／0。
 - 120D 是紗線線密度標稱，不代表布料厚度、opacity、porosity、fiber diameter 或 optical transmission。來源 shader 的 `base = 0.246 + 0.0060 × denier` 在 120D 得到 0.966；此值只是一項 empirical visual term，不是物理覆蓋率或 alpha 校準結果。
-- 不得只由 120D 推定單絲數、DPF、紗線結構、針織密度、孔隙率或光學常數。HTML material shader 僅保留為 legacy A/B baseline；目標模型可用可追溯樣本及受控量測建立，不需先證明與 HTML shader 等價。
+- 不得只由 120D 推定單絲數、DPF、紗線結構、針織密度、孔隙率或光學常數。HTML material shader 僅保留為 legacy A/B baseline；第一輪目標模型以褲襪研究先驗、現有 body geometry 與固定條件 runtime 畫面推估，不需要先取得可追溯樣本或受控量測，也不需先證明與 HTML shader 等價。
 - 固定參數、SI 換算與 shader 欄位契約見 `IMPLEMENT_DETAIL.md` §§0.3、7.10.4；研究證據與校準限制集中於 `HOSIERY_DENIER_AND_RENDERING.md`。預設短裙 wool tile 的生成常數與演算法見 `IMPLEMENT_DETAIL.md` §7.2.1。
 
 ## 5. 系統架構
@@ -85,10 +85,11 @@
 | Resources | `src/resources.c`、`src/wool.c` | WIC textures、預設 wool tile、資源檢查及釋放 |
 | Shader build | `tools/shadercheck.c`、`shaders/*.hlsl` | HLSL entry compilation、diagnostics、CSO staging |
 | Diagnostics | `src/debug.c`、`tests/*` | Compile-time debug instrumentation、log、CPU/GPU timing、test fixtures |
-| Build/package | `scripts/build.sh`、`Makefile` | debug/release/clean、shader precompile、static link、deployment audit |
+| Hosiery bake tool（planned） | `tools/hosiery_bake.c`（proposal） | 共用 body geometry／target solver 產生 deterministic worn-equilibrium asset；不連結 D3D11／renderer |
+| Build/package | `scripts/build.sh`、`Makefile` | debug/release/clean、bake asset generation、shader precompile、static link、deployment audit |
 
 
-C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設計 LoadLibrary plugin 或執行時 C/DLL module discovery。Runtime 只載入 executable 旁 shader/ 的 CSO 與 textures/ 的必要 image assets。HTML 中的 Data URI skin images 必須在 asset preparation 階段抽出原始 bytes；程序式 wool、dynamic edge texture 與 per-leg yarn shadow target 則分別由 CPU generator 或 GPU pass 建立，不是磁碟貼圖。逐檔 manifest、WIC decode、CSO binary read 與 ABI validation 細節見 IMPLEMENT_DETAIL §§7.1.1–7.1.3、7.5.1。
+C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設計 LoadLibrary plugin 或執行時 C/DLL module discovery。Hosiery bake 是額外的 CPU-only build-time data generation target：make 先編譯並執行暫用 bake executable，生成 worn-equilibrium binary，再將 data asset 打包；它不是 C compiler optimization、shader compiler 或 runtime plugin。Runtime 只載入 executable 旁 shader/ 的 CSO 與 textures/ 的必要 image assets。HTML 中的 Data URI skin images 必須在 asset preparation 階段抽出原始 bytes；程序式 wool、dynamic edge texture 與 per-leg yarn shadow target 則分別由 CPU generator 或 GPU pass 建立，不是磁碟貼圖。逐檔 manifest、WIC decode、CSO binary read 與 ABI validation 細節見 IMPLEMENT_DETAIL §§7.1.1–7.1.3、7.5.1。
 
 此清單是目標組織，不表示目前 repository 已有這些檔案。命名遵守 `docs/NAMING_CONVENTIONS.md`；新 C 函式採 `silk_<module>_<verb>_<object>`，型別採 `SilkPascalCase`，變數採 `lower_snake_case`，巨集採 `SILK_UPPER_SNAKE_CASE`。
 
@@ -99,7 +100,8 @@ C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設�
 - D3D device 建立必須明確取得 Feature Level 11_1；若系統不支援，顯示可定位錯誤並停止，不可靜默降低要求。
 - HLSL 在 build time 編譯為 DXBC CSO；runtime 只載入 CSO，不讀取 HLSL。CSO 是可攜 DXBC，不是目標 GPU 最終 ISA；driver 可能仍執行硬體專屬轉換。
 - 可執行檔旁 runtime shader 目錄固定為單數 `shader/`；source HLSL 目錄固定為複數 `shaders/`；貼圖位於執行檔旁 `textures/`。
-- release package 應只包含 exe、所需 CSO、必要 textures 及明確允許的 runtime data。禁止依賴建置機的工作目錄或 MSYS2 路徑。
+- release package 應只包含 exe、所需 CSO、必要 textures、版本化 hosiery worn-equilibrium data 及明確允許的 runtime data。Bake executable 不進 dist；禁止依賴建置機的工作目錄或 MSYS2 路徑。
+- Debug／Release package 都須由同一 preset／profile/topology hash 生成 bake asset；bake 或 asset validation 失敗即停止 package，不可在 Release 靜默改跑 runtime dressing fallback。Runtime data 建議放在 exe sibling hosiery/，例如 hosiery/worn_rest_v1.bin。
 - 所有 API failure 應記錄 API／階段／HRESULT 或 Win32 error；device lost 另取得 `GetDeviceRemovedReason`。部分初始化失敗必須釋放已取得的 COM／heap 資源。
 
 ## 7. Frame、simulation 與資料流
@@ -208,22 +210,22 @@ Debug instrumentation 以 compile-time macro 限定；Release 不建立 debug-on
 
 ## 12. 實作階段與完成閘門
 
-本計畫的主線改為「材料資料與物理模型 → target CPU reference → contact／場景整合 → optics → profiling／optimization → acceptance」。既有 build、geometry、renderer、camera 與 input 的 source integration 可以作為已存在的工程底座；表格描述目標完成條件，不應被解讀為目前進度。材料量測與模型 prototype 可並行。**完整 HTML oracle／Stage 5 legacy capture 不再是修改 authoritative hosiery solver 或設計新材質模型的前置硬閘門。**
+本計畫的主線改為「現有幾何推估 → visual/literature priors → intrinsic garment rest → build-time worn-equilibrium bake → runtime incremental solver → optics → profiling／acceptance」。第一輪不以材料實驗或 tech pack 作前置 gate；可取得量測資料時再用來縮窄先驗。既有 build、geometry、renderer、camera 與 input 的 source integration 可以作為工程底座；表格描述目標完成條件，不應被解讀為目前進度。**完整 HTML oracle／Stage 5 legacy capture 不再是修改 authoritative hosiery solver 或設計新材質模型的前置硬閘門。**
 
 | 階段 | 交付目標 | 進入下一階段前的完成閘門 |
 |---|---|---|
-| 0. 目標／來源盤點 | 核實 scope、camera／pointer invariants、HTML legacy behavior、材料研究與未知項目 | 明確區分固定需求、legacy behavior、物理假設、實測值與未校準值 |
-| 1. 平台／場景底座 | UCRT build、Win32／D3D11.1 FL 11_1、assets、geometry、renderer、diagnostics | 原有 Debug／Release、PE／package、resource lifecycle、scene／camera／input tests 通過 |
-| 2. 材料資料與量測基準 | 建立 hosiery metadata schema，收集 yarn construction、mass、knit geometry、mechanical／optical measures | 每項數據有 provenance、unit、test condition、uncertainty；缺資料不填猜測常數 |
-| 3. 物理模型 prototype | 比較 anisotropic shell／cloth、continuum／FEM、discrete cloth 及必要的 yarn／loop offline models | 同一資料與邊界下比較 stress–strain fit、shear／bending、hysteresis、contact、stability、mesh／timestep sensitivity 與成本 |
-| 4. Target CPU solver | 實作選定 constitutive model、SI state、CPU reference、材料參數與 regression | 基本 material curves／dimensional checks／stability／convergence 達到預先定義界限；此 reference 不需 HTML trajectory parity |
-| 5. Contact／garment integration | skin contact、friction／slip、two-leg／rise／seam、drag handle、skirt contact 與 fixed-step ownership | penetration／slip／seam continuity／drag-release response 有量化驗收；pointer／camera regression 不回歸 |
-| 6. Optical／material model | 分離 fiber、yarn、knit／pore、transmission、reflection、shadow 並校準 shader | 固定照明／相機／背景／伸長狀態對實物比較；未量測參數標示 uncalibrated |
-| 7. Integrated acceptance | Mechanical、contact、appearance、geometry、legacy scene／interaction 與 regression | 各驗收軌道分別達標；HTML compatibility 僅限明確要求保留的行為 |
-| 8. Profiling／optimization | CPU／GPU／memory／upload／sync end-to-end attribution，選擇 CPU parallel 或 GPU candidates | 有可重現瓶頸、明確 owner／read-write set／barrier／precision／memory 成本；HLSL optimization 先通過 §8.4 |
-| 9. Release | Package、CSO／textures staging、UCRT audit、clean-machine launch、fatal／shutdown paths | 不依賴 MSYS2 runtime 或建置工作目錄；部署及錯誤路徑可重現 |
+| 0. 目標／幾何盤點 | 核實 scope、互動 invariants、leg charts、pelvic saddle、rise graph 與 model-space scale | 明確區分 body target geometry、intrinsic garment rest 與 legacy rest；未知 SI scale 不得虛構 |
+| 1. Visual/literature priors | 以褲襪研究、固定 120D／elastic 65、幾何比例與 runtime 畫面建立各 zone fit／material ranges | 每項猜測有 provenance、range、confidence；明確標示 VISUAL_PRIOR／LITERATURE_PRIOR，非實測 |
+| 2. Intrinsic pattern/rest metric | 由 body ring circumference、wale path 與估計 lambda_course/wale 反推放鬆布料 metric、zone、rise/seam topology | 不以 normalized UV 當 metre；intrinsic_material_rest 與 body-conforming support mesh 分離 |
+| 3. Build-time pre-dressing bake | 編譯並執行 CPU-only hosiery_bake tool，解 quasi-static fit/contact equilibrium，輸出 worn_rest_v1 asset | Bake 收斂、接觸／seam／finite/hash validation 通過；同輸入重複輸出一致 |
+| 4. Target runtime CPU solver | 以 intrinsic rest + baked worn equilibrium 建立 target constitutive solver、incremental state、recovery | 保存 prestrain；fixed-step local deformation 不重做全局 dressing；dimensional/stability/convergence checks 通過 |
+| 5. Runtime contact／garment integration | Body pose、skin contact、friction/slip、two-leg/rise/seam、drag handle、skirt contact | 穿透／滑移／seam continuity／drag-release response 有驗收；pointer/camera regression 不回歸 |
+| 6. Optical/appearance model | 分離 fiber、yarn、knit/pore coverage、transmission、reflection、skin shadow | 固定條件 runtime visual fit；可取得實物時追加量測比較，無數據參數仍標 uncalibrated |
+| 7. Integrated acceptance | Mechanical、contact、appearance、geometry、legacy scene/interaction 與 regression | 各軌道分別達標；HTML compatibility 僅限明確要求保留的行為 |
+| 8. Profiling/optimization | CPU/GPU/memory/upload/sync end-to-end attribution，選擇 CPU parallel 或 GPU candidates | 有可重現瓶頸、明確 ownership/read-write set/barrier/precision/memory 成本；HLSL optimization 先通過 §8.4 |
+| 9. Release | Package、CSO／textures／hosiery asset staging、UCRT audit、clean-machine launch、fatal/shutdown paths | 不依賴 MSYS2 runtime 或建置工作目錄；部署及錯誤路徑可重現 |
 
-舊有 HTML 150-step captures 可繼續作 legacy repeatability／A/B test；即使原始 pairs 尚未納入 repository，也不阻止第 2–6 階段。完整 native importer 只有在明確需要 source-level compatibility regression 時才排程，不得再把 raw capture upload 設為新模型研發門檻。當前進度只在 `docs/WORK_STATUS.md` 維護，歷史決策見 `docs/WORK_LOG.md`。
+舊有 HTML 150-step captures 可繼續作 legacy repeatability／A/B test；即使原始 pairs 尚未納入 repository，也不阻止 visual-prior、intrinsic pattern、bake、target solver 或 optics 工作。完整 native importer 只有在明確需要 source-level compatibility regression 時才排程，不得再把 raw capture upload 設為新模型研發門檻。當前進度只在 `docs/WORK_STATUS.md` 維護，歷史決策見 `docs/WORK_LOG.md`。
 
 ### 12.1 逐函式執行總圖
 
