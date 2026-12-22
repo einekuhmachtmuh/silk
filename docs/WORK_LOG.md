@@ -2975,3 +2975,10 @@ Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery
 - Source-formula numerical enumeration covered both side charts and all grid/bridge triangles as described above。尚未在 Windows／MSYS2 UCRT64 編譯或執行 production C，未執行 scripts/build.sh debug、make test、Debug runtime 或實機 rendering。
 - 本次不以舊 compile.log/debug.log 作為本輪 source 的驗證依據；使用者提供的即時 console output 是 root-cause evidence。
 - Next target-side gate：在 MSYS2 UCRT64 執行 bash scripts/build.sh debug，確認完整 regression、intrinsic bake、package 與 verify。Stage 2 仍須等該輪結果後才能標示 PASS。
+
+## 2026-12-22：Regress positive signed UV orientation for all production triangles
+
+- `tests/hosiery_intrinsic_test.c` 的 production geometry element loop 現逐一從已建構 `SilkHosieryIntrinsicVertex` 取三角形 UV，計算 signed determinant，要求每個 triangle 均大於 `1.0e-12`。這比既有正定 metric／abs determinant 驗證更嚴格，會捕捉非退化但 orientation 反轉的 UV chart。
+- 此 assertion 涵蓋 base grid 與兩側 rise bridge 全部元素；source-formula enumeration 已確認修正後全部 signed determinant 為正。Regression source 尚未在 UCRT64 執行，故仍是 pending assertion。
+- 新 source commit：`ba85b80ebaf189e321f17bd7f161ee3259d1c461`。IMPLEMENT_DETAIL／WORK_STATUS 已同步。
+- 影響範圍僅限 build-time regression；不更動 runtime、metric builder、asset schema、geometry 或 shader。
