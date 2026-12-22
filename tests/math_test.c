@@ -3760,20 +3760,55 @@ static int silk_test_skirt_direct_drag(
 			silk_math_is_finite_float(normal.z));
 	}
 	{
+		const double full_turn = 6.283185307179586476925286766559;
+		const double half_turn = full_turn * 0.5;
+		double first_angle = 0.0;
 		double previous_angle = 0.0;
-		for (column = 0u; column <= (size_t)SILK_SKIRT_RENDER_COLUMNS; ++column)
+		double unwrapped_angle = 0.0;
+
+		for (column = 0u; column < (size_t)SILK_SKIRT_RENDER_COLUMNS; ++column)
 		{
 			const SilkVec3 point = simulation->render_mesh.positions[column];
-			double angle = atan2(
+			const double angle = atan2(
 				(double)point.x,
 				(double)point.z - (double)hull->center_z);
-			if (column > 0u)
+
+			SILK_TEST_CHECK(isfinite(angle));
+			if (column == 0u)
 			{
-				while (angle <= previous_angle)
-					angle += 6.283185307179586476925286766559;
-				SILK_TEST_CHECK(angle - previous_angle >= 0.00065);
+				first_angle = angle;
+				previous_angle = angle;
+				unwrapped_angle = angle;
+				continue;
+			}
+
+			{
+				double angular_step = angle - previous_angle;
+				if (angular_step < -half_turn)
+					angular_step += full_turn;
+				else if (angular_step > half_turn)
+					angular_step -= full_turn;
+
+				if (!(isfinite(angular_step) && angular_step > 0.0))
+				{
+					fprintf(stderr,
+						"skirt hem angular order failure: column=%zu step=%.17g previous=%.17g current=%.17g\\n",
+						column, angular_step, previous_angle, angle);
+					SILK_TEST_CHECK(0);
+				}
+				unwrapped_angle += angular_step;
 			}
 			previous_angle = angle;
+		}
+		{
+			const double seam_gap = first_angle + full_turn - unwrapped_angle;
+			if (!(isfinite(seam_gap) && seam_gap > 0.0))
+			{
+				fprintf(stderr,
+					"skirt hem angular seam order failure: gap=%.17g\\n",
+					seam_gap);
+				SILK_TEST_CHECK(0);
+			}
 		}
 	}
 	SILK_TEST_CHECK(silk_skirt_end_drag(simulation, &drag));
