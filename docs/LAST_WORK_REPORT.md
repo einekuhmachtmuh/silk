@@ -98,7 +98,7 @@ Source commit：`214ee4338c5e768c046327f85976138e869d4346`。
 ## 9. 外部技術與學術來源
 
 - Microsoft Learn，*fwidth*：`https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-fwidth`。定義 `fwidth` 為 `abs(ddx)+abs(ddy)`，且僅支援 pixel shader。
-- Hideo Morooka、Yoichi Matsumoto、Harumi Morooka（1998），*A Geometric Analysis of the Stitch Form of a Circular Plain Knit Fabric Inserted Over a Cylinder*, *Textile Research Journal* 68(12)，DOI：`https://doi.org/10.1177/004051759806801208`。*Textile Research Journal* 的 publisher peer-review policy：`https://journals.sagepub.com/author-instructions/TRJ`。
+- Hideo Morooka、Yoichi Matsumoto、Harumi Morooka（1998），*A Geometric Analysis of the Stitch Form of a Circular Plain Knit Fabric Inserted Over a Cylinder*（中文暫譯：圓筒上圓形平針織物線圈形態的幾何分析），*Textile Research Journal* 68(12)，DOI：`https://doi.org/10.1177/004051759806801208`。*Textile Research Journal* 的 publisher peer-review policy：`https://journals.sagepub.com/author-instructions/TRJ`。
 
 ## 10. Repository source anchors
 
