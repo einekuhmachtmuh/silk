@@ -2554,3 +2554,27 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 - Synthetic callback-loop check 驗證 150 次 clock callback、每次固定一步及 counter invariant，首末 frame index 分別為 0／149，PASS。
 - 未執行目標 Chrome DOM／WebGL、CompressionStream、File System Access writable stream 或真實 ordinary／rise JSONL capture/comparison。上述 synthetic／syntax checks 不能替代 browser integration。
 - Stage 5 correctness baseline 尚未 freeze：仍須目標 Chrome ordinary／rise 各至少兩份 V3 captures，並由 comparator 證明同 scenario repeatability；其後才能制定 per-field tolerances、native decoder／comparator 並接入 regression。未達此 gate 前不改 authoritative solver 或 HLSL。
+
+
+## 69. 2026-12-22 V3 static skirt／hem index buffers header correction
+
+### 問題定位
+- ordinary 與 rise 的錯誤訊息相同，檢查 comparator 後確認不是 scenario/pick compatibility failure，而是 V3 header schema mismatch：validator 讀取 initial.skirtRenderIndex／initial.hemFacingIndex；capture exporter 卻把兩者放在每個 derivedCheckpoint，initial header 沒有這兩欄。
+- V3 derivedCheckpointIndices 是 0–149，兩組 static mesh index buffers 因而重複輸出 150 次。這是 payload 結構問題；不應用放寬 validator 或改成讀第一個 frame 的方式掩蓋。
+
+### 修改
+- tests/html_test/silk_M.html commit 2430c2c23a18c46933608c0ddc7a3470be8e732b（blob 31db9445387dd697cc5efb058cd6bb610987cd73）：把 skirtRenderIndex／hemFacingIndex 移入唯一的 initial header；每個 frame 僅保留 per-step skirt／hem positions、normals、stocking／leg derived arrays 與 edge-shadow pixels。meta.staticIndexBufferLayout='initial-header-only' 明示所有權。
+- capture status 現明確標示 rawBytes 為未壓縮 UTF-8 JSONL bytes、storedBytes 為實際 gzip/plain bytes。原本數百 MiB 的兩數差距本身是 gzip 壓縮後大小不同，並非檔案截斷證據；仍須真實輸出後獨立 read-back 才能證明完整性。
+- tests/html_test/reference_repeatability.html commit 7f939a4ec53c7e1e39cc300706acc1bac11ef2b1（blob dc08de9f7358ad144d29779ce7b4f4302eef35a9）：將 staticIndexBufferLayout 納入 compatibility keys；新增 triangle-index-array validator，核對 Uint16／Uint32 typed-array、index count 為非零且可被 3 整除、對應 position array 為 xyz tuples，並逐一確認 index 小於 vertex count。V3 frame validator 拒絕重複攜帶 skirt／hem static index buffers。
+- docs/IMPLEMENT_DETAIL.md §10.3 commit 7fd509fa7e64b5d54127d650e90f461362c2516c（blob b4f65ac719b501d763ed79c6c3b893a7bf2e707b）；docs/WORK_STATUS.md 更新 commit 09b28665d4b20ba1867c44e7f6308a77b04b42b6（blob 8e49a5e21546e384f24fcfa86c7995b3e8d32453）。
+
+### 遞迴影響檢查
+- 只調整 test-only serialization ownership、capture metadata/status 與 comparator validation；static index buffers 本來就是 geometry topology，不會隨 fixed step 改變。每一步動態 positions／normals 仍完整保存 150 次，沒有減少 solver step、改變 1/90 clock、wind time、input trajectory、release boundary 或 source update order。
+- authoritative silk.html、native C／HLSL／CSO／ABI、build/package scripts、native tests、silk_M_chrome.bat、tests/compile.log、tests/debug.log 均未修改。未使用 native-d3d11-foundation source，因根因只在 HTML V3 schema ownership；IMPLEMENT_PLAN.md／SILK_REF.md 不需改動，acceptance 與 authoritative semantics 均不變。
+
+### 驗證與限制
+- V8 syntax parse：silk_M.html 主 app script（405,464 chars）、profiler script（31,504 chars）及 reference_repeatability.html comparator（30,160 chars）均 PASS。
+- Source assertions：兩個 static indices 在 initial header 存在、在 frame capture source 不存在；metadata layout 與 raw／stored labels 存在。
+- 從 comparator 取出實際 validateCapture()／validateJsonLinesFrame() 及 typed-array helpers 建立 synthetic V3 fixtures：合法 header／frame 0 errors；缺 hem index、out-of-range index、錯誤 static layout 均拒絕；frame 重複包含 static indices 也拒絕。Triangle index helper 對有效 Uint16 triangle list 通過，對 missing／越界／非三角形長度／Float32 index array 拒絕。
+- 上述是 source／synthetic checks，不是瀏覽器 integration。此執行環境沒有目標 Chrome／WebGL／File System Access；沒有真的產生 ordinary／rise V3 JSONL(.gz)、驗證 gzip footer、close 後重新讀檔／核對 bytes 或測量修正後檔案大小。沒有執行 Windows/UCRT64 build、native regression 或 D3D11 runtime；人工 logs 沒有修改，且不覆蓋本輪 HTML 變更。
+- Stage 5 尚未 freeze。目標 Chrome 仍須 ordinary／rise 各至少兩份新 V3 captures，通過 comparator repeatability 後才可建立 per-field tolerances、native decoder／comparator 並接入 native regression；在此之前不改 authoritative solver／HLSL。
