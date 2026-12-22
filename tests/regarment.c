@@ -459,14 +459,6 @@ static int silk_regarment_compute_element(
 	}
 
 	element->valid = 1u;
-	element->atlas_eligible =
-		triangle_index < base_triangle_count &&
-		(size_t)vertex_a / ((size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) <
-			SILK_REGARMENT_POM_ROWS &&
-		(size_t)vertex_b / ((size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) <
-			SILK_REGARMENT_POM_ROWS &&
-		(size_t)vertex_c / ((size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) <
-			SILK_REGARMENT_POM_ROWS;
 	return 1;
 }
 
