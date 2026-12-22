@@ -1119,6 +1119,7 @@ static int silk_regarment_calculate_pom(
 		{
 			double worn_length = 0.0;
 			double rest_length = 0.0;
+			size_t column_segment_count = 0u;
 
 			for (row_index = 0u; row_index + 1u < SILK_REGARMENT_POM_ROWS; ++row_index)
 			{
@@ -1145,8 +1146,9 @@ static int silk_regarment_calculate_pom(
 					continue;
 				worn_length += segment_length;
 				rest_length += segment_length / lambda_v;
+				++column_segment_count;
 			}
-			if (segment_count == SILK_REGARMENT_POM_ROWS - 1u)
+			if (column_segment_count == SILK_REGARMENT_POM_ROWS - 1u)
 			{
 				worn_sum += worn_length;
 				rest_sum += rest_length;
