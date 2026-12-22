@@ -3173,3 +3173,10 @@ Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery
 
 - Run the above candidate command on UCRT64 and inspect report validity, per-row POM, axial POM, atlas edge residual/inversions and the two rest-atlas SVGs.
 - Compare normalized width at ankle/calf/knee/thigh levels, not only the mean ratio. Tune each zone from the observed residual; keep seat/rise values provisional until rise/panty topology is represented.
+## 2026-12-22 — Preserve zone search ranges during preset round-trip
+
+- Final review of the new photo candidate found that `silk_regarment_load_preset` validated `course_min/max` and `wale_min/max` but imported only the lambda midpoints. The next generated `preset.csv` would therefore write the default search ranges alongside the candidate lambda values, losing candidate range provenance.
+- The loader now copies all four range fields into the local `SilkRegarmentZone` as well as the two lambda values. The existing parser validation remains unchanged. The ranges are metadata for later manual search; they are not clipping limits and do not alter the metric calculation, which still uses the current course/wale lambda values.
+- Existing baseline preset values are within their recorded ranges, so loading the old baseline retains the same parameter values and range fields. Candidate input ranges now survive the next output preset and its subsequent reload. Preset hashes already include all six range fields, so the resulting hash is consistent with the preserved metadata.
+- Recursive impact review: change is confined to the standalone diagnostic's local fit preset loader. It does not affect source mesh construction, geometry hash, triangles/UV/topology, metric formulas, atlas solver, production intrinsic bake, runtime solver, renderer, shaders, camera/pointer, or package.
+- Validation: GitHub source inspection confirms the four validated values are assigned before `silk_regarment_make_preset_hash` and output serialization. No UCRT64 compilation or CLI preset round-trip was available in this environment; no runtime PASS is claimed.

@@ -1797,6 +1797,10 @@ static int silk_regarment_load_preset(
 			goto cleanup;
 		}
 
+		fit->zones[zone_index].course_min = course_min;
+		fit->zones[zone_index].course_max = course_max;
+		fit->zones[zone_index].wale_min = wale_min;
+		fit->zones[zone_index].wale_max = wale_max;
 		fit->zones[zone_index].course = course;
 		fit->zones[zone_index].wale = wale;
 		loaded_zone_mask |= UINT32_C(1) << zone_index;

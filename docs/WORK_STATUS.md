@@ -15,6 +15,7 @@
 - 新增 `tests/regarment/target_8447658270157-1_candidate_01.csv`。Candidate lambda_course：ankle 1.28、calf 1.78、knee 1.72、upper_thigh 1.75、seat_rise 1.88、waistband 1.84；lambda_wale：1.045、1.055、1.065、1.080、1.120、1.075。皆為 VISUAL_PRIOR，course negative ease 約 21.9%–46.8%。
 - 依現有完整 ring POM rows 對 candidate course lambda 作一階重算：mean relaxed circumference 約 1.55065→1.04924 model units（−32.3%）；由現有 axial summary 與 candidate 平均 wale lambda 比值估出的 axial length 約 3.0088；half-circumference／axial-length proxy 約 0.2616→0.1744。這是 pre-run estimate，不是 regarment.exe 的新輸出。
 - 新增 `REGARMENT_ARGS ?=`，recover recipe 將該參數傳給 executable；scripts/build.sh recover mode 傳遞環境變數。可在不覆寫 baseline 的情況下，以 `--preset ... --out ...` 執行候選。未設定 REGARMENT_ARGS 時舊 recover 行為不變。
+- `--preset` round-trip 現在會載入並保存六區 course／wale min/max 欄位；這些範圍是候選 metadata，metric 計算仍只使用 lambda 中點。
 - 本候選只調普通腿筒比例；現有 POM 不涵蓋完整 panty／rise panel，worn_front.svg 仍是固定 body-support projection，lambda 不會令它變形。P2 rise metric degeneracy 未處理。
 - 未執行 UCRT64 recover compile／CLI／Debug／Release tests／D3D11 runtime／image A/B；candidate 尚待目標端重跑。保留 tests/regarment/ 原有 report、CSV、SVG baseline。
 

@@ -11,6 +11,7 @@
 - Candidate lambda_course（ankle/calf/knee/upper_thigh/seat_rise/waistband）：1.28 / 1.78 / 1.72 / 1.75 / 1.88 / 1.84。
 - Candidate lambda_wale：1.045 / 1.055 / 1.065 / 1.080 / 1.120 / 1.075。
 - 加入 Makefile `REGARMENT_ARGS` 選項，並由 `scripts/build.sh recover` 傳遞，讓候選參數可輸出到獨立目錄，不覆寫既有基準結果。
+- 修正 `--preset` round-trip：載入時同步保存六區的 course／wale min/max 搜尋範圍，避免下一輪輸出把 candidate lambda 與舊預設範圍混在一起。min/max 只作 metadata，不是計算時的 clipping bounds。
 
 ## 參數判斷
 
@@ -27,8 +28,8 @@
 
 ## 驗證狀態
 
-- GitHub read-back／文件 source review；手動核對 candidate schema、algorithm ID、六區資料與參數範圍。
-- 未執行 UCRT64 compiler、recover CLI、candidate CSV/SVG generation、Debug／Release regression、D3D11 runtime 或 image A/B。這個工作環境沒有 MinGW-w64 UCRT64 toolchain。
+- GitHub read-back／文件 source review；手動核對 candidate schema、algorithm ID、六區資料與參數範圍。靜態確認 preset loader 現在會將四個 min/max 欄位及兩個 lambda 中點一併載入。
+- 未執行 UCRT64 compiler、recover CLI、candidate preset round-trip、candidate CSV/SVG generation、Debug／Release regression、D3D11 runtime 或 image A/B。這個工作環境沒有 MinGW-w64 UCRT64 toolchain。
 - `tests/compile.log`（238 lines）與 `tests/debug.log`（0 bytes）未修改；既有 Debug／Release 記錄不含 recover candidate run，不能視為本輪 PASS。
 - 沒有修改正式 geometry／solver／shader／renderer／runtime；沒有覆寫既有 `tests/regarment/` baseline outputs。
 

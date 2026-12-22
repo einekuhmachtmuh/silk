@@ -200,6 +200,8 @@ CLI 另支援 `--preset FILE` 從上一輪的 schema-1／`regarment-cpu-atlas-v3
 
 候選只針對普通腿筒比例。現有 POM 的完整 U rings 止於 saddle start row，rise／panty 尚未取得完整展開，因此不能宣稱整件平放輪廓已匹配。應以隔離的輸出目錄執行候選，逐高度檢查 CSV 與 SVG，再調整 zone lambda；既有 baseline 不得覆寫。
 
+Preset round-trip 同步保存六區的 course／wale min/max 欄位，使下一輪輸出不會把新的 lambda 值搭配舊搜尋範圍。這些 min/max 是可追溯 metadata，不是目前 metric builder 的 clipping bounds，也沒有自動 search／optimizer。
+
 ## 9. 測試矩陣
 
 ### Mechanical／material
