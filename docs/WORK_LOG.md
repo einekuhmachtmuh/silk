@@ -2895,3 +2895,36 @@ Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery
 - 已核對 Makefile 兩個 intrinsic recipes 均展開同一 HOSE_INTRINSIC_SOURCES，且 headers dependency 同步包含 jobs.h。
 - 既有人工 compile.log 已有 jobs_test.exe 使用 src/jobs.c -lkernel32 並通過 jobs regression 的紀錄；但該 log 尚未包含本輪新 intrinsic target。
 - 此容器未安裝 x86_64-w64-mingw32-gcc／MSYS2 UCRT64，不能在此重跑使用者的 Windows linker。修正已 source-integrated，target-side scripts/build.sh debug、完整 make test、Debug app/runtime 均 pending，不能宣稱 PASS。
+
+
+## 2026-12-22：Split hosiery intrinsic bake failure diagnostics
+
+### Source diagnosis
+
+- 原 bake CLI 將 profile initialization、arch-offset preparation、course-map preparation、兩側 stocking mesh、rise graph、intrinsic metric build、write 與 final file validation 放在同一個短路 OR chain。所有失敗都只顯示同一行 `metric bake failed`，無法辨識第一個失敗步驟。
+- `silk_hosiery_intrinsic_build()` 對 invalid input、allocation、vertex/index、triangle UV differential、body/rest metric、rise records 與 final validation 多處直接回傳 0／goto cleanup，沒有保留 failure cause。
+- `silk_hosiery_intrinsic_build_element()` 會拒絕 `fabs(determinant_uv) <= 1.0e-12`、非正 definite／過小 rest-metric determinant（`<= 1.0e-18`）、無效 rest area 及 non-finite tangent。production 129×141 chart 是否實際觸發這些條件尚未驗證；不能把它當作本次 root cause。
+- CLI 原字串稱所有失敗都發生在 asset publication 前，但 source 顯示 writer 在 temporary file read-back 後會 atomic rename；CLI 的 final validation 是 rename 後執行。故 final validation failure 可能已發布／取代 output asset，舊訊息不精確。
+
+### Source changes
+
+- `src/hosiery_intrinsic.h`：新增 `SilkHosieryIntrinsicFailureCode` 與 `SilkHosieryIntrinsicDiagnostic`，公開 diagnostic reset、failure-name 及 `silk_hosiery_intrinsic_build_ex()`。
+- `src/hosiery_intrinsic.c`：將 build validation 分類為 argument／destination、mesh／rise metadata、count overflow、allocation、vertex、index、triangle element、rise node/copy/adjacency/face 與 final validation failure。element diagnostic 保存 chart index、element index、vertex triplet、UV determinant、body/rest metric、rest-metric determinant、rest area 及 centroid y。
+- 舊 `silk_hosiery_intrinsic_build()` 保留為 wrapper，轉呼叫 `silk_hosiery_intrinsic_build_ex(..., NULL)`；既有使用者不需更改。
+- `tools/hosiery_intrinsic_bake.c`：每個 top-level build stage 輸出 begin／ok／failed；成功建立 mesh／rise graph 後輸出 counts。intrinsic build failure 額外輸出 code、chart、item、vertices 與 metric intermediates。asset write/publish 與 published-asset validation 各自成為獨立 stage。
+- `tests/hosiery_intrinsic_test.c`：新增獨立 copied-UV fixture，刻意令首個 triangle 的三個 UV 重合，測試 build_ex 回報 UV-degenerate 及正確 chart／element／vertex indices；原 repeat-build 仍使用舊 wrapper。
+- `docs/IMPLEMENT_DETAIL.md`、`docs/WORK_STATUS.md`、`docs/LAST_WORK_REPORT.md` 同步記錄 diagnostics 與驗證界線。
+
+### Recursive impact review
+
+- intrinsic metric equations、zone sample、`1.0e-12` UV determinant threshold、`1.0e-18` rest metric determinant threshold、rest area／finite checks 均未改；沒有跳過 triangle 或放寬 acceptance。
+- binary schema/version、92-byte header、payload field order、hash／CRC、temporary write、read-back validation、atomic rename 均未改。
+- 沒有更動 `geometry.c` 的 profile/mesh/rise builders、geometry layouts、runtime owner、solver、renderer、HLSL、D3D resource／pass、Makefile source set 或 app package graph。
+- 新的 test fixture 只改獨立配置的 UV copy，不寫回 production mesh。現有 `silk_hosiery_intrinsic_build()` caller compatibility 由 wrapper 保留。
+- GitHub read-back 確認修改只落在 intrinsic header/source、bake tool、intrinsic test 與文件。
+
+### Validation boundary and next action
+
+- 本環境沒有 Windows／MSYS2 UCRT64 target compiler/runtime；沒有編譯或執行新 source，也沒有執行 bake／`make test`。不能標示 build、regression 或 runtime PASS。
+- 沒有讀取或依據舊的 compile/debug logs，亦未更新這些 logs。
+- 根因仍待目標機輸出確認。下一步在 Windows／UCRT64 執行 `make build/hosiery/intrinsic_rest_v1.bin`，保留完整 console output。若停在 `intrinsic-metric-build`，diagnostic 會指出 triangle 或 record；若停在 geometry/rise 或 asset stage，下一輪再針對該 stage 加細，不先修改其演算法。
