@@ -606,3 +606,16 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - 本輪僅新增研究文件，另按工作流程更新本狀態與 LAST_WORK_REPORT；沒有修改 C/HLSL、shader、textures、renderer、build scripts、測試 logs 或既有模型參數。未執行 build／runtime／GPU 測試（本輪沒有實作變更）。
 - 已閱讀 `tests/compile.log`（238 lines；含 Debug／Release compile、SM5.0 CSO、PE/package audit）及 `tests/debug.log`（155 lines；FL 11_1 runtime，1065 frames，GPU scene draw／yarn-shadow timing）；這些是 repository 最新人工紀錄，本輪不重跑或改寫。
 - 未取得目標 120D 實物 yarn construction、filament microscopy、course/wale/stitch measurements、spectral reflectance/transmittance 或 BRDF/BCSDF。新文件是 source-to-science analysis，不是物理校準或最終材質方案。
+
+## 最新文件複核 checkpoint（2026-12-22：TIGHTS_SHADER_TO_REAL implementation clarity）
+
+- 依本輪要求再次閱讀 `docs/WORK_PROMPT.txt`，並重新核對 `docs/TIGHTS_SHADER_TO_REAL.md`、`docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、`docs/HOSIERY_PHYSICS_ROADMAP.md`、`docs/HOSIERY_DENIER_AND_RENDERING.md`、`docs/GITHUB_MARKDOWN_LATEX_RULES.txt`，以及目前 branch 的 `src/geometry.c`、`src/stocking.c`、`src/renderer.c`、`shaders/hosiery.hlsl`、`shaders/hosiery_shadow.hlsl`、`shaders/skin.hlsl`。
+- `docs/TIGHTS_SHADER_TO_REAL.md` 已從 source-to-science 概述補強為 implementation reference：分開保存 release1 pre-fix 歷史 shader 與目前 branch shader；逐函式記錄舊版 `silkHash`／`silkNoise`／`silkKnitDetail` 及其 knit、filament、slub、wale、rib channels；另列目前 `silkKnitMicrostructure`、hem／seat helpers、anisotropic GGX、tangent frame 與 HOSIERY／shadow pixel shader 的具體公式。
+- CPU 部分補明確 leg／rise patch 的 selection、BFS graph traversal、weight、stretch proxy、velocity/position integration、drag target、release settling 和 derived-data update 的資料流。明確標示這些是 legacy model-space heuristic，不是經 SI 校準的 constitutive law。
+- GPU 部分補上 vertex attribute streams、SRV/RTV/depth resource ownership、各貼圖名稱／尺寸／格式／使用者，以及 hosiery visible pass 與 skin-side shadow receiver 的邊界。
+- 實作參考新增有單位與 provenance status 的材料資料契約、120D denier 換算、knit unit-cell／yarn graph、triangle+barycentric surface binding、parallel-transport tube frame、shell/yarn mechanics 候選、reflectance/transmittance/coverage 分離、staged dataflow、ownership 和 acceptance matrix。
+- 修正歷史與現況公式混用、rise BFS 敘述重複、行內／區塊數學排版、來源連結格式；目前文件約 902 行。引用列出 8 篇期刊研究的作者／題名／年份／卷頁／DOI／出版來源 URL，另列各期刊 peer-review policy/source URL；本文沒有使用逐字非中文引文。
+- Source audit 所核對的目前 shader blob：`shaders/hosiery.hlsl` `c44b8183ff529f38a9ae0ccc4c4467c88e3db076`；`shaders/hosiery_shadow.hlsl` `124c85b1e58ea271ad07393800d52151e0694fa9`。歷史 release1 shader 固定於 `cfbb1c69d002025557cc187a932388e21e631a7e`。
+- 本輪只修改 `docs/TIGHTS_SHADER_TO_REAL.md`、`docs/WORK_STATUS.md`、`docs/LAST_WORK_REPORT.md`。沒有修改 C/HLSL、textures、renderer、build scripts、tests、test logs、runtime settings 或 material constants。
+- 已讀取 `tests/compile.log`（238 lines）和 `tests/debug.log`（155 lines）作為既有紀錄；本輪沒有執行 build、shader compile、unit tests、runtime、GPU capture 或 image A/B。舊 logs 不代表本輪 PASS。
+- 目標產品的 yarn construction、filament count/DPF/cross-section、course/wale/stitch measurements、mechanical curves、spectral reflectance/transmittance 和 BRDF/BCSDF 仍是 UNKNOWN；文件已足以界定資料欄位、座標、算法步驟與驗收方式，但尚未完成產品物理校準或選定最終 runtime model。
