@@ -3104,3 +3104,32 @@ Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery
 - Re-read docs/WORK_PROMPT.txt, docs/LAST_WORK_REPORT.md, docs/WORK_STATUS.md, tests/debug.log and tests/compile.log before editing.
 - tests/debug.log is an empty file (0 bytes). tests/compile.log is 238 lines: it records the existing Debug regression run (including 3,315,630 math/profile/geometry/skirt assertions and 17/17 Win32 input integration checks), shader compilation and PE import checks, followed by a Release build/package/PE audit. It does not contain a recover build command or compile of tests/regarment.c. The user supplied the actual recovery compile error separately.
 - The current environment cannot execute the Windows UCRT64 compiler. Therefore the modified regarment source has not been recompiled here; no successful recovery build is claimed. The target-side bash scripts/build.sh recover remains required.
+
+## 2026-12-22 — Move regarment outputs and add preset round-trip
+
+### Source changes
+
+- Changed the default output directory in tests/regarment.c from build/regarment/ to tests/regarment/. The explicit --out DIRECTORY option remains available for side-by-side candidate runs.
+- Changed the isolated Makefile recover recipe to execute the CLI without overriding its default output path. The regular app, regression, package, verify and clean dependency behaviour is otherwise unchanged; scripts/build.sh recover still enters the same isolated target.
+- Added --preset FILE. The reader accepts only schema 1 and algorithm ID regarment-cpu-atlas-v3; it requires the exact zone header, all six unique zones, matching zone anchors, finite and bounded range/value fields, and VISUAL_PRIOR provenance. It imports only the six lambda_course／lambda_wale midpoint values. Geometry and preset hashes are recomputed for the current run.
+- Command-line options are applied left to right. A --set-zone appearing after --preset overrides only that zone; this keeps the previous manual parameter workflow and adds a compact round-trip for future feedback.
+
+### Documentation
+
+- Updated docs/GARMENT_RECOVER.md to describe the tracked output directory, preset schema/validation, override precedence, candidate output directories and the still-manual visual calibration boundary.
+- Updated docs/HOSIERY_PHYSICS_ROADMAP.md §8.3 with the preset feedback path and default output location.
+- Updated docs/WORK_STATUS.md with the new current checkpoint.
+- Replaced docs/LAST_WORK_REPORT.md with this work segment's report.
+
+### Recursive impact review
+
+- No edits to production geometry/profile builders, SilkStockingMesh data, indices/UVs/winding, SilkRiseStitchGraph, intrinsic asset schema, stocking/skirt solver, HLSL/CSO, renderer ABI or resources, scene startup, camera, Win32 pointer routing, hosiery/skirt drag owner or package assets.
+- The CLI still owns its own temporary source geometry and diagnostic buffers. Preset loading occurs before geometry construction and only updates the six fit parameters in its local SilkRegarmentFit; it cannot write into the production scene.
+- The recover target remains outside all, test, package and verify. Existing reports under tests/regarment/ were not regenerated or modified by these source commits.
+
+### Verification boundary
+
+- GitHub read-back and static source inspection completed for the loader, usage text, default path, Makefile recipe and updated design documents.
+- No Windows／MSYS2 UCRT64 compiler is available in this environment. The modified C file has not been compiled; the new --preset parser has not been executed against tests/regarment/preset.csv; scripts/build.sh recover and the full Debug regression have not been run. No target-side PASS is claimed.
+- tests/compile.log remains the existing 238-line user-provided Debug／Release build record and contains no recover build; tests/debug.log is empty. Neither log was changed.
+- The specified Shopify PNG could not be retrieved through the available download or webpage path. No target-image inspection or parameter fit was performed, and the six default lambda values were not changed without evidence.
