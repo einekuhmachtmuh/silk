@@ -2734,12 +2734,12 @@ int silk_skirt_flush_render_mesh(
 	}
 	if (!silk_skirt_separate_panels(simulation, hull))
 	{
-		SILK_DEBUG_LOG("skirt render flush failed: panel separation / angular ordering.\\n");
+		SILK_DEBUG_LOG("skirt render flush failed: panel separation / angular ordering.\n");
 		return 0;
 	}
 	if (!silk_skirt_build_mesh_normals(&simulation->render_mesh))
 	{
-		SILK_DEBUG_LOG("skirt render flush failed: outer mesh normals.\\n");
+		SILK_DEBUG_LOG("skirt render flush failed: outer mesh normals.\n");
 		return 0;
 	}
 	if (!silk_skirt_close_mesh_normal_seam(
@@ -2747,23 +2747,23 @@ int silk_skirt_flush_render_mesh(
 			(size_t)SILK_SKIRT_RENDER_COLUMNS,
 			(size_t)SILK_SKIRT_RENDER_ROWS))
 	{
-		SILK_DEBUG_LOG("skirt render flush failed: outer mesh normal seam.\\n");
+		SILK_DEBUG_LOG("skirt render flush failed: outer mesh normal seam.\n");
 		return 0;
 	}
 	if (!silk_skirt_build_mesh_bounds(&simulation->render_mesh))
 	{
-		SILK_DEBUG_LOG("skirt render flush failed: outer mesh bounds.\\n");
+		SILK_DEBUG_LOG("skirt render flush failed: outer mesh bounds.\n");
 		return 0;
 	}
 	if (!silk_skirt_update_hem_facing_mesh(
 			&simulation->render_mesh, hull->center_z, &simulation->hem_facing_mesh))
 	{
-		SILK_DEBUG_LOG("skirt render flush failed: hem-facing mesh regeneration.\\n");
+		SILK_DEBUG_LOG("skirt render flush failed: hem-facing mesh regeneration.\n");
 		return 0;
 	}
 	if (!silk_skirt_update_edge_shadow(&simulation->render_mesh, simulation->edge_shadow_rgba))
 	{
-		SILK_DEBUG_LOG("skirt render flush failed: hem edge-shadow profile.\\n");
+		SILK_DEBUG_LOG("skirt render flush failed: hem edge-shadow profile.\n");
 		return 0;
 	}
 	simulation->dirty = 0;
