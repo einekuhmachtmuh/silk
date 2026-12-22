@@ -2692,3 +2692,36 @@ Shader 將三個 hand-authored Gaussian strips 換為 provisional anisotropic GG
 ### Verification boundary
 
 Source files and relevant call sites were read back from the branch after commits. No target Windows/UCRT compiler, Windows SDK/D3DCompiler, D3D11 runtime, dxc or glslangValidator is available in the current Linux x86_64 environment. No Debug/Release build, make test, SM5 compile, CSO generation, Win32 message replay, FL 11_1 runtime or GPU image comparison was run. The added C regressions are committed but unexecuted, therefore not PASS. Existing compile/debug logs are unchanged and only describe their historical revisions.
+
+
+## 2026-12-22：實機 hosiery screenshot diagnosis 與 stretch/coverage 解耦
+
+### Evidence
+
+- tests/test_tightsReflex_release1.png（blob 0c52b389b97fb023e9a288fb91c1e781e8f32c80）顯示 close-up tights surface 有規律的高頻明暗。舊 native shader 的 silkKnitDetail 以 U×242／V×660 建立 loop／filament，另加 slub noise、U×157 wale band；pixel shader 再把它們加入 albedo，另有 U×189／V×82 rib contribution。footprint resolve 只在 minification 時降低 pattern，close-up 並不會抹除規律訊號。
+- tests/test_tightsReflex_release2.png（blob 5ed230dd20b0e42805b909e34821281554197ced）被使用者指出兩側 tights 存在矩形露膚／細縫。最強 source-level hypothesis 是 patch stretch 改寫 alpha：active stocking patch 只對其 nodes/copies 更新 mesh->stretch；PS 再將 e 映射為 R(e)=1/(1+2.65e)，並經 thin-sheet transform 降低 coverage。
+- facing=1、baseDensity=0.966 時，不含 stretched-knit K 項的 legacy sheet coverage 在 e=0／0.25／0.5／1.0 約為 0.966／0.869／0.766／0.604。這是源碼公式的數學推導，不是 screenshot 像素 alpha／真布料數據。由於 stretch 僅出現在 active patch，透明度變化可攜帶 patch 的空間邊界，與矩形形狀吻合。
+- 已檢查 leg skin／hosiery chart 分區、medial saddle cut、rise bridge reserved grid vertices、body-pose 對 skin／hosiery 的同步位移、renderer transparent order、front/back passes。當前證據不足以把該現象歸因於 geometry topology／depth pass；本輪不修改它們。若新 shader 後同位置仍露膚，必須用 skin-only／hosiery-only／depth diagnostics 再分離 mesh coverage 與 depth occlusion。
+
+### Source change
+
+- Commit f35eceb647c5f053bc6d37066c3170bb7dce9a09；shaders/hosiery.hlsl blob 7f70d5daa763abc88e95b62500d0d9f03a4a4663。
+- 從 native PS 移除 silkBand、silkHash、silkNoise、silkKnitDetail 與 knit／filament／slub／wale／rib periodic channels；它們不再調制 120D color 或 alpha。
+- 移除 stretch retention R(e)、thin-sheet alpha transform、stretched-knit coverage term 與 stretch color tint。alpha 使用原 view-angle baseline；同 facing 下不再因局部 solver stretch 產生 patch-shaped transparency。
+- 保留 stretch 作為 restWale／current UV tangent blend 的輸入，讓幾何變形與各向異性 GGX 方向仍可互動；沒有將它解讀為 porosity 或 fabric areal strain。
+- 保留 F0=0.04／roughness=(0.34,0.48) 的 provisional GGX、key／edge lights、hemLight／seatContact、CB、entrypoints、input layout、renderer front/back passes；未修改 skirt drag、stocking solver、body pose、geometry、camera／pointer 或 HTML baseline。
+
+### Recursive review
+
+- 移除的 helper 只在 hosiery pixel shader 的 periodic material channels 中使用；read-back 確認無剩餘 HLSL 呼叫。ddx／ddy 仍構成 UV tangent frame；本輪沒有把 derivative 移到非 pixel stage。
+- 沒有改 C-side SilkRendererHosieryVertex 欄位、D3D11 input layout、resource slots、constant-buffer packing、CSO assets 或 build scripts。Rise chart varying 仍存在於現有 VS output contract，但 current PS 不再取樣其週期 pattern。
+- silk.html 未改動；SILK_REF 的 §4.2／§4.3 現明確分隔 source legacy formula 與 native override。IMPLEMENT_DETAIL §7.10／§7.10.1 更新為目前 native coverage contract。HOSIERY_DENIER_AND_RENDERING 增加 screenshot diagnosis、numerical evidence、source change 與 hardware acceptance gate。
+- Previous outer-skirt direct drag and independent pointer owner remain unchanged; reported camera movement and skirt response were not disturbed.
+
+### Verification boundary
+
+- GitHub source read-back 已確認 native shader 不含 silkBand／silkHash／silkNoise／silkKnitDetail、retention／thin-sheet／stretched-knit output path；density expression不讀 input.stretch，GGX entrypoint calls 與原 CB 保留。
+- 手算／數值計算確認 legacy stretch mapping 的 coverage 下降幅度。這是 source/formula inspection，不能代替 D3DCompile、SM5 shader execution 或 pixel validation。
+- Current environment has no Windows/UCRT build toolchain、Windows SDK／D3DCompiler、D3D11.1 runtime 或使用者 GPU。沒有執行 Debug/Release build、make test、SM5 compile、CSO generation、Win32 replay、GPU compare 或新實機 capture。人工 tests/compile.log／tests/debug.log 未修改，歷史 PASS 不涵蓋本次 HLSL。
+- Target-host acceptance：以新 source rebuild Release，在與兩張 release screenshots 相同 zoom/view/light/pose 下重拍；比較規律 pattern 是否消失、patch-shaped skin gaps 是否消失，GGX sheen／相機／裙料拖拉是否仍正常。若 gap 留在原位置，才進一步啟用 geometry/depth diagnostics；不能再以 arbitrary alpha／mesh offset 掩蓋。
+
