@@ -1,61 +1,56 @@
 # 本輪工作報告（2026-12-22）
 
-## 工作範圍
+## 結論
 
-- Repository：einekuhmachtmuh/silk
-- Branch：native-d3d11-dev
-- 檢查：`docs/WORK_PROMPT.txt`、`docs/LAST_WORK_REPORT.md`、`docs/WORK_STATUS.md`、`tests/debug.log`、`tests/compile.log`、`docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、V3 test page／comparator、ordinary／rise diff。
-- 本輪目標：核實使用者提供的 ordinary／rise V3 comparison，更新當前 gate 狀態，判斷是否有依據繼續修改 capture source 或 native implementation。
+本輪已將專案規格從「以 silk.html 的可觀察行為重建為主」修正為「以真實褲襪 mechanical／optical realism 為主，silk.html 作場景、互動與 legacy baseline」。固定產品範圍、相機／滑鼠契約、純 C／UCRT／D3D11.1 平台限制均保留。
 
-## V3 repeatability 結果
+新方向已寫入 repository 文件並新增 `docs/HOSIERY_PHYSICS_ROADMAP.md`。本輪沒有修改 native source 或 shader，也沒有聲稱已選定、實作或校準最終物理模型。
 
-| 指標 | ordinary | rise |
-|---|---:|---:|
-| 比較範圍 | Initial + 150 frames | Initial + 150 frames |
-| Numeric fields | 7,777 | 7,776 |
-| Numeric values | 91,986,453 | 102,961,815 |
-| Exact numeric values | 91,986,453 | 102,961,815 |
-| Typed-array bitwise-equal elements | 91,929,092 | 102,852,741 |
-| Differing numeric fields | 0 | 0 |
-| Structural／non-numeric differences | 0 | 0 |
+## 實際核對
 
-來源：
-- [ordinary_diff.txt](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/ordinary_diff.txt)
-- [rise_diff.txt](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/rise_diff.txt)
+- `docs/WORK_PROMPT.txt`：原先將 silk.html source behavior 放在材料研究之前；逐 fixed-step 比較與 HTML semantic fidelity 很容易變成所有實作的隱含 gate。
+- `docs/IMPLEMENT_PLAN.md`：原 §2 將 HTML behavior 列為材料研究之前的權威來源；舊 Stage 5 要求完整 HTML golden／tolerances freeze，並明定之前不改 authoritative solver／HLSL。
+- `docs/IMPLEMENT_DETAIL.md`：現有 `silk_stocking_step_cpu_reference` 已直接沿用 HTML-derived spring／coupling／damping 與 collision sequence；V1／V2／V3 capture 工具與 Stage 5 legacy comparator 需要重新定位。
+- `docs/SILK_REF.md`：保存的是 HTML 真實 source formula 與執行次序，適合做 source audit，但不應成為 constitutive model 規範。
+- `docs/HOSIERY_DENIER_AND_RENDERING.md`：已有紡織材料與 rendering calibration 研究框架，指出 denier 不足以唯一推導布面質量、孔隙、透明度或光學常數；本輪保留此文件，不重複改寫其研究內容。
+- `src/stocking.c`：現有 step path 使用 held spring=760、release spring=245（elastic 65 時）、coupling 70／110、held damping 34，並結合 displacement／velocity、rest-normal constraint、radial／face correction 與 release settling。這是 HTML-derived patch model，而非經量測校準的材料本構模型。
+- `shaders/hosiery.hlsl`：現有 shader 明確保留 legacy `baseDensity=0.966`，並使用 view-angle coverage、knit／loop／slub／wale heuristic 與手工 strip reflection；這些不是已校準的 physical opacity、porosity 或 BRDF。
 
-Comparator 的 numeric exact 判斷使用 `Object.is`（成對 NaN 也視為相同）；typed-array byte equality 是獨立統計。比較未套 tolerance。故兩個 scenario 各自的 initial state + 150 frames 已有 exact numeric repeatability 證據，但 bitwise equality 未達 100% 不等於數值欄位差異。
+## 新的專案方向
 
-## Source／comparator 核對
+1. **silk.html 的角色：**作為預設 scene、身體／服裝幾何、互動起點與 legacy A/B baseline。保留明確指定的可見行為；不要求新 solver／shader 逐式或逐步重現 HTML 內部 state。
+2. **物理模型：**目標包含 wale／course anisotropy、tensile／biaxial／shear／bending response、hysteresis／recovery、body contact／friction／slip、rise／seam continuity 與皺褶。候選包括 discrete cloth、anisotropic shell／continuum FEM，以及 yarn／loop offline 或 hybrid methods；需用同一材料資料和 prototype 比較後選型。
+3. **材料參數：**120D 只直接換算 yarn linear density，`lambda = 120 / 9,000,000 = 1.333333... × 10^-5 kg/m`。Shell areal mass 仍需 yarn length per fabric area。Elastic 65 保留為 UI／project setting；沒有證據可把它當成 elastane percentage 或 constitutive coefficient。
+4. **互動：**pointer drag 是 kinematic handle／target；其位移 mapping 與 solver 的 force／stress／contact pressure 分開。既有 camera yaw／pitch、右鍵 camera-basis pan、wheel zoom anchor、nearest-hit picking 與 pointer lifecycle 是不可回歸契約。
+5. **外觀：**fiber／yarn reflection、knit／pore coverage、transmission、skin contact shadow 分別定義；實物量測未完成前所有相關未知常數標示 uncalibrated。
+6. **驗收：**拆成 scene／interaction、mechanical、contact、optical、numerical、performance、legacy compatibility 等軌道。HTML V3 ordinary／rise 150-step repeatability 不代表 native equivalence 或 physical validation，也不再是新模型研發前置 gate。
 
-- V3 exporter 為一行 header + 150 行 frame，每步保存 solver dynamic state 與 hosiery／skin／skirt／hem／edge-shadow derived render arrays；skirt／hem static index buffers 唯一位於 initial header。
-- Comparator 驗證 source/test-page SHA、scenario／pick、clock／wind／input、initial topology、typed-array descriptors、每一步的 dynamic／derived arrays，以及恰好 150 frames／EOF；不比較 native state，也不建立 tolerances。
-- V3 header 仍使用 `comparisonReady=false`、`tolerances=null`。這符合工具只負責 HTML repeatability 的契約，不能因 comparison PASS 擅自提升成 accepted golden。
+## 修改檔案
 
-## 原始檔可取得性
+- 新增 [HOSIERY_PHYSICS_ROADMAP.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/HOSIERY_PHYSICS_ROADMAP.md)：物理目標、材料 metadata／SI、模型候選、drag/contact、實作階段與測試矩陣。
+- 修改 [WORK_PROMPT.txt](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_PROMPT.txt)：重新設定目標與權威優先序、驗證原則及 legacy capture 地位。
+- 修改 [IMPLEMENT_PLAN.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_PLAN.md)：重寫目的、權威來源、CPU reference、材質原則、實作 phases 與 acceptance matrix。
+- 修改 [IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md)：新增 §0.5 legacy solver 界線、更新 phase mapping，重新定位 HTML capture utility。
+- 修改 [SILK_REF.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/SILK_REF.md)：明確定位為描述性 source audit。
+- 修改 [WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md) 與 [WORK_LOG.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md)：記錄新目標、差異、遞迴影響與下一 gate。
+- 本文件以本報告完整覆寫。
 
-GitHub `tests/html_test/` 目錄目前包含 `ordinary_diff.txt`、`rise_diff.txt`、`silk_M.html`、`reference_repeatability.html` 與 Chrome launcher，沒有原始 `.jsonl`／`.jsonl.gz` capture pairs。Diff 只記錄 aggregate metrics，不含 native comparator 所需的 per-field values；無法從摘要反推出原始 oracle。
+## 遞迴影響檢查
 
-因此，本輪確認的是 HTML 同一 scenario 的 repeatability gate；尚未完成 native decoder、HTML-vs-native per-field comparison、tolerances、native regression，Stage 5 仍未 freeze。
+- WORK_PROMPT → IMPLEMENT_PLAN → IMPLEMENT_DETAIL 的規格權威關係已改為：固定 scope／interaction invariants + physical roadmap + material research 優先；HTML source 僅供實際行為追溯。
+- SILK_REF 保留原公式與 source mapping，不刪除歷史依據；新增標記避免被誤讀成物理規格。
+- 現有 stocking CPU function 保持原樣，但其文件角色降為 legacy baseline；新模型須另立 target-model state、material schema、CPU reference、tests，不可把新模型和舊 HTML solver 混為一談。
+- 現有 hosiery HLSL 保持原樣；0.966 heuristic 等 legacy formula 不需立刻移除，但新 optical model 不必以它為上限。
+- HTML V3 capture／comparator 保持原樣；既有 ordinary／rise exact numeric repeatability 結果仍有效，只能證明同場景 repeatability。Stage 5 歷史計畫保留於歷史記錄，但不再阻止物理模型／材質模型研發。
+- HOSIERY_DENIER_AND_RENDERING.md、silk.html、src/*.c、shaders/*.hlsl、tests/html_test、ABI、CSO、Makefile／build scripts 與 test logs 均未修改。
 
-## 修改與遞迴影響
+## 驗證與限制
 
-本輪沒有修改 `silk_M.html` 或 comparator：目前兩份差異摘要皆為 0 differing numeric fields／0 structural differences，沒有測試結果支持進一步修改 capture source。只同步更新：
-- `docs/WORK_STATUS.md`：記錄兩個 scenario 的最新數值、repeatability 已完成及缺少原始 capture 的限制。
-- `docs/WORK_LOG.md`：新增 §70，記錄 evidence、判斷、影響界線與下一 gate。
-- `docs/IMPLEMENT_DETAIL.md` §10.3：移除「V3 真實 capture 尚未執行」的過期狀態敘述，保留 capture-only／native comparison 限制。
-- `docs/LAST_WORK_REPORT.md`：以本報告取代前一輪完整報告。
-
-沒有修改 authoritative `silk.html`、native C／HLSL／CSO／ABI、build／package scripts、native tests、camera／input／solver／renderer 或 manual `tests/compile.log`／`tests/debug.log`。沒有使用 `native-d3d11-foundation` source；它無法補足目前缺失的原始 V3 files，也不能代替 HTML/native comparison。
-
-`IMPLEMENT_PLAN.md` 與 `SILK_REF.md` 不修改：Stage 5 acceptance 和 authoritative source semantics 沒有改變。
-
-## 驗證與未執行項目
-
-- GitHub read-back：確認兩份 diff numbers、V3 metadata 保持 `comparisonReady=false`／`tolerances=null`，並核對 comparator 的 exact numeric 與 byte equality 分離統計。
-- 已核實 repository 未提交原始 V3 paired captures，因此不能在目前 branch checkout 中重新執行完整 comparator 或 native comparison。
-- 本輪沒有執行 V8 syntax tests、Windows/UCRT64 build、native regression、D3D11 runtime 或 GPU profiling；沒有修改 source，因此也沒有宣稱這些測試通過。
-- `tests/compile.log`（blob `719fb9f278359bffe9006a879761d7eaa61cffe0`）及 `tests/debug.log`（blob `293005da7893718b6d3e8a5f89fb5bc36c4f1bcd`）保持原樣；其既有 PASS 只對應各自記錄的 source revision，不涵蓋本輪任何新 native change。
+- 以 GitHub connector 讀取各規格、source 與 logs，並回寫新規格；本輪使用 GitHub read-back 檢查文件內容與 commit history。
+- 沒有本地 repository checkout，沒有執行 Windows/UCRT64 Debug／Release build、math/jobs/wool regression、Win32 replay、D3D11 runtime、real-GPU pixel acceptance 或實物 hosiery measurement。
+- `tests/compile.log` blob `719fb9f278359bffe9006a879761d7eaa61cffe0` 與 `tests/debug.log` blob `293005da7893718b6d3e8a5f89fb5bc36c4f1bcd` 未改動。其既有 PASS 只適用其記錄的 source revision／測試範圍，不是本輪文件的 build/test 證據，也不是物理真實度證據。
+- 本輪尚未取得真實樣本數據，沒有 fit constitutive coefficients，也沒有最後選定 discrete cloth、FEM 或 hybrid。當前 roadmap 定義的是下一步應採用的決策與驗收程序，不是已完成的 physics implementation。
 
 ## 下一步
 
-取得 ordinary／rise V3 原始 JSONL／JSONL.GZ capture pairs 後，實作 native streaming decoder／comparator，將每一 HTML state field 映射到 native owner，先定義欄位語意及單位，再以重複 capture 結果與數值分析決定 per-field tolerances，最後接入 `scripts/build.sh debug` 執行的 regression suite。完成前不凍結 Stage 5，也不進入 authoritative solver／HLSL optimization。
+先建立可追溯 hosiery material metadata 與 measurement protocol，優先整理可取得樣本的 yarn construction、course／wale、stitch length、areal mass、directional tensile／biaxial／shear／bending／cyclic recovery、friction 及 optical conditions。資料不足可先做帶有 provisional／uncalibrated 標籤的 prototype 與 sensitivity study；再比較候選 model，選定後另建 target-model CPU reference，最後整合 contact／drag／rise／skirt 與 material renderer。這些工作不以提交數百 MB 的 HTML capture pairs 為前置條件。
