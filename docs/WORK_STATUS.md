@@ -773,3 +773,16 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - GitHub read-back 已核對幾何修正、diagnostic source、CLI 與 regression source。公式枚舉涵蓋兩側實際 grid/bridge indexing、station rounding、first-band interpolation 與 winding。
 - 本環境無法連線 GitHub clone，也沒有 Windows/MSYS2 UCRT64 toolchain；沒有完成 C compile、scripts/build.sh debug 或 production bake。新增 regression 尚未實際執行，不能標示 PASS。
 - 下一步依專案規範在 MSYS2 UCRT64 執行 bash scripts/build.sh debug；該命令會自動跑完整 make test、package 與 verify。須回報新 compile/debug 結果，但不需實機截圖，除非後續問題涉及真實 D3D11 畫面。
+
+
+## 最新文件設計 checkpoint（2026-12-22：GARMENT_RECOVER inverse-fit prototype）
+
+- 新增 `docs/GARMENT_RECOVER.md`（commit `243a9d93907e30788d7817c6cf2b2b6728a58f98`），定義從 body-support hosiery geometry 反推 provisional intrinsic rest metric、relaxed POM 與 2D leg-chart atlas 的 diagnostic prototype。
+- 核心語意：`SilkStockingMesh.rest_positions` 是既有 body-support geometry，不是真正未穿著的 relaxed garment shape；第一版不宣稱能由穿著曲面唯一還原自由懸垂 3D 褲襪。
+- 文件整理 120D／elastic=65 的可確定語意、六區 lambda VISUAL_PRIOR、metric inverse equations、row／column POM、2D unfolding、rise-bridge invalid element 的保留與診斷政策。
+- Diagnostic app 規劃為獨立 Debug executable，借用既有 scene、Win32 input、camera 與 renderer；worn target 沿用 hosiery shader，rest atlas 使用獨立 debug geometry，不改 HLSL ABI。
+- 文件建議新增 `scripts/build.sh recover` diagnostic-only mode；目前尚未建立 executable、C module、Makefile target 或 build mode，不可視為已實作。
+- Camera／pointer contract 明定沿用既有 yaw/pitch、right-button camera-basis pan、cursor-anchored orthographic zoom 1–8、resize 與 capture/focus cleanup；不建立第二套 camera path。
+- 已知 P2 rise-bridge element 34176 的 support metric failure 仍未解決；prototype 只把 invalid elements 排除於可用 metric／atlas fitting，且必須保留原始 topology 與診斷標記，不得靜默刪面或放寬門檻。
+- 遞迴影響：本段只新增 design document 並更新工作紀錄；沒有修改 C／HLSL／Makefile／build script／runtime geometry／camera／pointer／renderer／asset schema。工作紀錄不改變任何 source dependency 或 runtime ownership。
+- 驗證界線：完成 GitHub source review 與文件建立；未執行 UCRT64 build、C regression、D3DCompile、D3D11 runtime、GPU capture 或視覺驗收。未讀取或修改 `tests/compile.log`、`tests/debug.log`。
