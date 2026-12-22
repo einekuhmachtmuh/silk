@@ -2938,3 +2938,40 @@ Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery
 - Regression 在有效 rest asset 上暫時將 copied rest element 的 `metric_uu` 設為 0，檢查 validator 回報 chart 0／element 0／element-field-invalid，再還原原值並確認 validate_ex 成功；沒有寫入 asset 或改動 production mesh。
 - Recursive review：所有原 validation predicates、tolerances、iteration order 及 return semantics 保持一致；只把原本的 return 0 分類。Binary schema、serializer、geometry builders、solver、renderer 與 runtime 不變。
 - 目標 UCRT64 build／bake／make test 仍未執行，新增 regression 未驗證；不可將 diagnostics source integration 稱為 root-cause fix 或 PASS。
+
+## 2026-12-22：Fix first rise-bridge UV singularity and stale triangle diagnostics
+
+### Root-cause reconstruction
+
+- 使用者提供的 failure 為 chart 0 / item 34176 / vertices (15947,15818,14916)，UV determinant=0。
+- Leg grid stride 為 129；vertex ids 解碼為 (row 123,col 80)、(row 122,col 80)、(row 115,col 81)。Grid builder 在 rise bridge 前恰好輸出 34,176 個 triangles，因此 item 34176 是第一個新增 bridge triangle。
+- Rise station count=51。station 0..8 使用固定 saddle angle；對 left chart 它們都 round 到 col 80，故 station 0 與 station 1 的 U 都是 80/128。第一個 bridge band 的 station_index=0 原 seam_u 亦等於 stations[0].u，第三個 vertex 的 U 仍相同；三個 UV 共線，determinant 精確為 0。right chart 具有對稱的同類端點 singularity。
+- 因此這不是 profile、body support metric 或 rise graph build failure，也不是浮點 rounding noise；問題是 bridge endpoint UV mapping 未為第一個 face 保留第二個材料座標維度。
+
+### Geometry correction
+
+- src/geometry.c：對 station_index=0，將 seam target 從 interpolation endpoint 移至第一個 seam interval 的 midpoint；其餘 station mapping 不變。
+- 修正只改兩側 rise bridge 的首 station UV（每側 8 個 band vertices）。不改 vertex／index count、position、normal、index order、triangle winding、rise graph 或 solver input topology；沒有刪 face 或放寬 metric determinant guard。
+- 以 source 中相同的 128×140 grid mask、station rounding、51 stations、8 bands、index order 和 UV interpolation 作獨立數值枚舉：兩側各有 34,976 triangles；修正後零個 UV determinant <=1e-12、零個 negative determinant，minimum absolute determinant 約 2.232142857e-6，UV range 仍為 [0,1]。這是公式／索引層 numerical check，不能代替 UCRT64 C regression。
+- Geometry hash includes UV values，故新生成的 intrinsic asset 會得到新的 geometry provenance hash；asset schema、payload layout、CRC、writer 與 atomic rename 不變。
+
+### Diagnostic correctness correction
+
+- 使用者輸出同時包含 item 34176 的 uv_det=0 及非零 body/rest metric、rest_area、centroid_y。source execution order 顯示 UV-degenerate guard 位於 body/rest metric assignment 之前；diagnostic 原本只在整個 build 開始時 reset，所以這些非零欄位實際殘留自前一個成功元素 item 34175，不屬於 item 34176。
+- SilkHosieryIntrinsicDiagnostic 新增 UV deltas、三個 vertex positions／UVs 與 3D support triangle area。每個 element build 開始時把尚未計算的 diagnostic values 設為 NaN，於 UV guard 前填入當前 triangle geometry；CLI 對 UV failure 明確輸出 metrics not evaluated。這修正診斷資料所有權，不更改 metric algorithm。
+- tests/hosiery_intrinsic_test.c 的 synthetic degenerate-UV regression 新增 assertions，檢查 diagnostic UVs／determinant 對應當前失敗 triangle，且尚未計算的 body/rest metric 為 NaN。
+
+### Recursive impact review
+
+- Runtime mesh positions／normals、render／simulation indices、triangle count／winding、rest_wale、rise stitch node/copy/adjacency/face mapping 與 solver geometry 均不變。
+- 唯一可見資料變化為 bridge 首 station 每側 8 個 UV pairs； hosiery shader 的局部 material-coordinate sampling 會因此變更。這是讓 bridge chart 有非退化材料座標，不是 texture/material prior calibration。
+- Intrinsic metric values 及 geometry hash 會依修正 UV 重新生成；SILKIM1 schema v1、92-byte header、payload field order、version、hash/CRC algorithms、atomic publication semantics 未改。
+- Diagnostic struct 是 tool/test 的 transient API，不屬於 persisted SilkHosieryIntrinsicRest，故不改 asset ABI。舊 build/validate APIs 均保留。
+- 未更動 silk.html 或 SILK_REF；該文件仍記錄 legacy HTML source，而本輪是 native geometry chart correction。未更動 HLSL、renderer、D3D resources、Makefile source lists 或 package graph。
+
+### Validation boundary
+
+- GitHub read-back 核對 geometry UV correction、diagnostic reset/data fill、CLI output 與 regression assertions。
+- Source-formula numerical enumeration covered both side charts and all grid/bridge triangles as described above。尚未在 Windows／MSYS2 UCRT64 編譯或執行 production C，未執行 scripts/build.sh debug、make test、Debug runtime 或實機 rendering。
+- 本次不以舊 compile.log/debug.log 作為本輪 source 的驗證依據；使用者提供的即時 console output 是 root-cause evidence。
+- Next target-side gate：在 MSYS2 UCRT64 執行 bash scripts/build.sh debug，確認完整 regression、intrinsic bake、package 與 verify。Stage 2 仍須等該輪結果後才能標示 PASS。
