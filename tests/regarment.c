@@ -1226,9 +1226,9 @@ static int silk_regarment_write_metrics(
 				fprintf(
 					file,
 					"%d,%zu,%u,%zu,%zu,%zu,%u,%u,%u,%u,%s,%.12g,%u,%u,%.9g,"
-					"%.9g,%.9g,%.9g,%.9g,%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,"
-					"%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,"
-					"%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,%.12g\n",
+					"%.9g,%.9g,%.9g,%.9g,%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,"
+					"%.12g,%.12g,%.12g,%.12g,"
+					"%.12g,%.12g,%.12g,%.12g\n",
 					chart->mesh->side, element_index,
 					element_index >= chart->base_triangle_count ? 1u : 0u,
 					bridge_band, bridge_local / 2u, bridge_local % 2u,
