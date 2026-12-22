@@ -4,7 +4,7 @@
 
 - Repository：einekuhmachtmuh/silk
 - Branch：native-d3d11-dev
-- 檢查：`docs/WORK_PROMPT.txt`、`docs/LAST_WORK_REPORT.md`、`docs/WORK_STATUS.md`、`tests/debug.log`、`tests/compile.log`、`docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md)、V3 test page／comparator、ordinary／rise diff。
+- 檢查：`docs/WORK_PROMPT.txt`、`docs/LAST_WORK_REPORT.md`、`docs/WORK_STATUS.md`、`tests/debug.log`、`tests/compile.log`、`docs/IMPLEMENT_PLAN.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/SILK_REF.md`、V3 test page／comparator、ordinary／rise diff。
 - 本輪目標：核實使用者提供的 ordinary／rise V3 comparison，更新當前 gate 狀態，判斷是否有依據繼續修改 capture source 或 native implementation。
 
 ## V3 repeatability 結果
