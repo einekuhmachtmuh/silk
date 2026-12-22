@@ -31,7 +31,9 @@
 
 ### 本輪驗證與待實機項目
 
-- 已完成 source read-back 與差異檢查；下一步需執行 syntax／synthetic fixture validation，確認 header-positive、缺欄位／錯類型／越界 index／frame 重複 static index 等負向案例都得到預期結果。
+- V8 syntax parse：silk_M.html 主 app script、profiler script 與 reference_repeatability.html comparator 均 PASS。
+- Source assertions：skirt／hem index buffers 位於 initial header，frame capture 不再包含它們；metadata staticIndexBufferLayout 與 raw／stored size labels 存在。
+- Synthetic V3 header／frame validation：合法 header／frame 皆 0 errors；缺 hem index、越界 index、錯誤 static layout 被拒；frame 重複 static index 被拒。index helper 也拒絕 missing、非 triangle length、錯誤 typed-array type。這些不是 Chrome integration test。
 - 本環境沒有使用者的 Windows Chrome／WebGL／File System Access runtime；未實際產生 ordinary／rise V3 JSONL(.gz)、未驗證完整 gzip footer／filesystem read-back，也未測量新檔案大小。不得將 source／synthetic validation 寫成 Chrome integration PASS。
 - 需在目標 Chrome 重新產生 ordinary 與 rise V3 captures；各至少兩次，以更新 comparator 檢查 repeatability。Stage 5 前不建立 tolerances、不實作／宣稱 native equivalence，也不修改 authoritative solver／HLSL。
 
