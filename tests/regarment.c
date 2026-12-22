@@ -1405,12 +1405,12 @@ static int silk_regarment_write_report(
 				file,
 				"  Idealized ordinary-leg flat-width/axial-length proxy "
 				"(0.5 * mean relaxed circumference / mean relaxed axial length): %.9f "
-				"(dimensionless; not a full panty/rise silhouette)\\n",
+				"(dimensionless; not a full panty/rise silhouette)\n",
 				flat_width_length_proxy);
 		}
 		else
 		{
-			fprintf(file, "  Idealized ordinary-leg flat-width/axial-length proxy: unavailable\\n");
+			fprintf(file, "  Idealized ordinary-leg flat-width/axial-length proxy: unavailable\n");
 		}
 		fprintf(file, "\n");
 	}
