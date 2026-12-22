@@ -786,3 +786,5 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - 已知 P2 rise-bridge element 34176 的 support metric failure 仍未解決；prototype 只把 invalid elements 排除於可用 metric／atlas fitting，且必須保留原始 topology 與診斷標記，不得靜默刪面或放寬門檻。
 - 遞迴影響：本段只新增 design document 並更新工作紀錄；沒有修改 C／HLSL／Makefile／build script／runtime geometry／camera／pointer／renderer／asset schema。工作紀錄不改變任何 source dependency 或 runtime ownership。
 - 驗證界線：完成 GitHub source review 與文件建立；未執行 UCRT64 build、C regression、D3DCompile、D3D11 runtime、GPU capture 或視覺驗收。未讀取或修改 `tests/compile.log`、`tests/debug.log`。
+
+- 後續文件補充 commit `1a9b5eebf8e27bac2215a89ce839484236833b80`：明確記錄 material point correspondence 也是未知量；第一版固定 chart UV／rise graph mapping 只作 deterministic prior，不代表實際 no-slip，且 rest atlas 保留回映到 worn-target source vertex／triangle 的索引。
