@@ -85,11 +85,12 @@
 | Resources | `src/resources.c`、`src/wool.c` | WIC textures、預設 wool tile、資源檢查及釋放 |
 | Shader build | `tools/shadercheck.c`、`shaders/*.hlsl` | HLSL entry compilation、diagnostics、CSO staging |
 | Diagnostics | `src/debug.c`、`tests/*` | Compile-time debug instrumentation、log、CPU/GPU timing、test fixtures |
-| Hosiery bake tool（planned） | `tools/hosiery_bake.c`（proposal） | 共用 body geometry／target solver 產生 deterministic worn-equilibrium asset；不連結 D3D11／renderer |
+| Hosiery intrinsic metric（Stage 2 partial） | `src/hosiery_intrinsic.c`、`src/hosiery_intrinsic.h`、`tools/hosiery_intrinsic_bake.c` | 從兩側現有 support charts 與 canonical rise graph 建立 per-triangle intrinsic metric intermediate；CPU-only，不連結 D3D11／renderer |
+| Hosiery dressing bake（Stage 3 planned） | `tools/hosiery_bake.c`（future） | 共用 body geometry／target shell-contact solver 產生 deterministic worn-equilibrium asset；目前尚未實作 |
 | Build/package | `scripts/build.sh`、`Makefile` | debug/release/clean、bake asset generation、shader precompile、static link、deployment audit |
 
 
-C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設計 LoadLibrary plugin 或執行時 C/DLL module discovery。Hosiery bake 是額外的 CPU-only build-time data generation target：make 先編譯並執行暫用 bake executable，生成 worn-equilibrium binary，再將 data asset 打包；它不是 C compiler optimization、shader compiler 或 runtime plugin。Runtime 只載入 executable 旁 shader/ 的 CSO 與 textures/ 的必要 image assets。HTML 中的 Data URI skin images 必須在 asset preparation 階段抽出原始 bytes；程序式 wool、dynamic edge texture 與 per-leg yarn shadow target 則分別由 CPU generator 或 GPU pass 建立，不是磁碟貼圖。逐檔 manifest、WIC decode、CSO binary read 與 ABI validation 細節見 IMPLEMENT_DETAIL §§7.1.1–7.1.3、7.5.1。
+C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設計 LoadLibrary plugin 或執行時 C/DLL module discovery。Hosiery 的 build-time data generation 分成兩個階段：目前 Stage 2 的 `hosiery_intrinsic_bake.exe` 只生成 `build/hosiery/intrinsic_rest_v1.bin` 作為 metric/topology intermediate，僅由 `make test` 建置與驗證，不進 `dist/`、不由 runtime 載入，也不阻擋一般 app/package build；未來 Stage 3 才由獨立 `hosiery_bake.exe` 求 quasi-static worn equilibrium 並產生 `worn_rest_v1.bin`。兩者都是 CPU-only data generation，不是 C compiler optimization、shader compiler 或 runtime plugin。Runtime 只載入 executable 旁 shader/ 的 CSO 與 textures/ 的必要 image assets。HTML 中的 Data URI skin images 必須在 asset preparation 階段抽出原始 bytes；程序式 wool、dynamic edge texture 與 per-leg yarn shadow target 則分別由 CPU generator 或 GPU pass 建立，不是磁碟貼圖。逐檔 manifest、WIC decode、CSO binary read 與 ABI validation 細節見 IMPLEMENT_DETAIL §§7.1.1–7.1.3、7.5.1。
 
 此清單是目標組織，不表示目前 repository 已有這些檔案。命名遵守 `docs/NAMING_CONVENTIONS.md`；新 C 函式採 `silk_<module>_<verb>_<object>`，型別採 `SilkPascalCase`，變數採 `lower_snake_case`，巨集採 `SILK_UPPER_SNAKE_CASE`。
 
@@ -216,7 +217,7 @@ Debug instrumentation 以 compile-time macro 限定；Release 不建立 debug-on
 |---|---|---|
 | 0. 目標／幾何盤點 | 核實 scope、互動 invariants、leg charts、pelvic saddle、rise graph 與 model-space scale | 明確區分 body target geometry、intrinsic garment rest 與 legacy rest；未知 SI scale 不得虛構 |
 | 1. Visual/literature priors | 以褲襪研究、固定 120D／elastic 65、幾何比例與 runtime 畫面建立各 zone fit／material ranges | 每項猜測有 provenance、range、confidence；明確標示 VISUAL_PRIOR／LITERATURE_PRIOR，非實測 |
-| 2. Intrinsic pattern/rest metric | 由 body ring circumference、wale path 與估計 lambda_course/wale 反推放鬆布料 metric、zone、rise/seam topology | 不以 normalized UV 當 metre；intrinsic_material_rest 與 body-conforming support mesh 分離 |
+| 2. Intrinsic pattern/rest metric | 由 body support triangles、UV differential 與估計 lambda_course/wale 生成 per-element rest metric、zone provenance、rise/seam topology | **部分 source implemented；**需通過目標 UCRT64 `make test` 的 real-geometry build、determinism、asset integrity checks；不以 normalized UV 當 metre，且與 body support mesh 分離 |
 | 3. Build-time pre-dressing bake | 編譯並執行 CPU-only hosiery_bake tool，解 quasi-static fit/contact equilibrium，輸出 worn_rest_v1 asset | Bake 收斂、接觸／seam／finite/hash validation 通過；同輸入重複輸出一致 |
 | 4. Target runtime CPU solver | 以 intrinsic rest + baked worn equilibrium 建立 target constitutive solver、incremental state、recovery | 保存 prestrain；fixed-step local deformation 不重做全局 dressing；dimensional/stability/convergence checks 通過 |
 | 5. Runtime contact／garment integration | Body pose、skin contact、friction/slip、two-leg/rise/seam、drag handle、skirt contact | 穿透／滑移／seam continuity／drag-release response 有驗收；pointer/camera regression 不回歸 |
@@ -224,6 +225,8 @@ Debug instrumentation 以 compile-time macro 限定；Release 不建立 debug-on
 | 7. Integrated acceptance | Mechanical、contact、appearance、geometry、legacy scene/interaction 與 regression | 各軌道分別達標；HTML compatibility 僅限明確要求保留的行為 |
 | 8. Profiling/optimization | CPU/GPU/memory/upload/sync end-to-end attribution，選擇 CPU parallel 或 GPU candidates | 有可重現瓶頸、明確 ownership/read-write set/barrier/precision/memory 成本；HLSL optimization 先通過 §8.4 |
 | 9. Release | Package、CSO／textures／hosiery asset staging、UCRT audit、clean-machine launch、fatal/shutdown paths | 不依賴 MSYS2 runtime 或建置工作目錄；部署及錯誤路徑可重現 |
+
+**目前進度註記（2026-12-22）：**Stage 2 已新增 `hosiery_intrinsic_bake.exe`、`src/hosiery_intrinsic.*` 與專用 regression source；它由現有兩側 `SilkStockingMesh` 和 `SilkRiseStitchGraph` 計算 per-triangle material metric、course/wale tangent、zone-prior provenance，並輸出只供 build/test 的 `intrinsic_rest_v1.bin`。此交付仍是 Stage 2 partial：U→course、V→wale 和 lambda midpoint 均是明確標記的 provisional `VISUAL_PRIOR`，尚未 target-side 驗證，也未由實物校準。這不是 Stage 3 的 quasi-static dressing；沒有 `worn_equilibrium`、contact solve、runtime loader，也不生成／包裝 `worn_rest_v1.bin`。`make test` 會納入此專用測試，普通 `all/package` 不依賴該中介產物，避免未驗證的研究工具阻斷既有執行檔交付。
 
 舊有 HTML 150-step captures 可繼續作 legacy repeatability／A/B test；即使原始 pairs 尚未納入 repository，也不阻止 visual-prior、intrinsic pattern、bake、target solver 或 optics 工作。完整 native importer 只有在明確需要 source-level compatibility regression 時才排程，不得再把 raw capture upload 設為新模型研發門檻。當前進度只在 `docs/WORK_STATUS.md` 維護，歷史決策見 `docs/WORK_LOG.md`。
 

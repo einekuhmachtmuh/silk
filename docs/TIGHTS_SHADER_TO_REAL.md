@@ -511,6 +511,49 @@ $$W_{norm}=\frac{1}{2}K_c e_c^2+\frac{1}{2}K_w e_w^2+K_{cross}e_ce_w+\frac{1}{2}
 
 ## 11. Build-time pre-dressing bake：在建置時先完成穿著平衡形狀
 
+本節現在分為兩個明確交付層次：Stage 2 先由目前 body-conforming support geometry 建立獨立的 per-element intrinsic material metric intermediate；Stage 3 才把該 metric 作為 quasi-static shell/contact fitting 的輸入，求出 worn equilibrium。前者不是後者的替代品。
+
+### 11.0 Stage 2：intrinsic metric intermediate
+
+目前 native source 新增：
+
+- `src/hosiery_intrinsic.h`／`src/hosiery_intrinsic.c`：從兩側 `SilkStockingMesh` 的 indexed support triangles、UV 與 `SilkRiseStitchGraph` 建立 Stage 2 data。
+- `tools/hosiery_intrinsic_bake.c`：呼叫 production profile、arch-offset、tights-course、stocking chart 與 rise graph builder，輸出 `build/hosiery/intrinsic_rest_v1.bin`。
+- `tests/hosiery_intrinsic_test.c`：檢查 metric positive-definiteness、area、zone/provenance、rise canonical copies、deterministic binary output、hash mismatch 和 payload corruption。
+- Makefile 只把此工具和 asset 接到 `make test`；一般 app `all/package` 不依賴它。它不進 `dist/`，也沒有 runtime loader。
+
+對每個實際 indexed triangle，令 body support mapping 為 x(u,v)。由三頂點解得局部線性導數 x_u=∂x/∂u、x_v=∂x/∂v，並建立第一基本形式：
+
+\[
+G_b =
+\begin{bmatrix}
+x_u\cdot x_u & x_u\cdot x_v\\
+x_u\cdot x_v & x_v\cdot x_v
+\end{bmatrix}.
+\]
+
+現階段假設 U 是 course、V 是 wale，使用對應 zone 的暫定 fit ratio 中點：
+
+\[
+A =
+\begin{bmatrix}
+1/\lambda_{course} & 0\\
+0 & 1/\lambda_{wale}
+\end{bmatrix},
+\qquad
+G_0=A G_b A.
+\]
+
+G_0 是獨立的 rest metric；非零 off-diagonal 保留 course/wale shear coupling。每個 element 另保存 rest area、兩個 rest tangent vectors、zone lower/upper、blend 及實際使用的 (lambda) midpoint。這只建立 geometric material metric，不是 energy law、stress、bending model 或穿著平衡。
+
+Zone anchors 目前是 `GEOMETRY_DERIVED`；lambda_course/wale ranges 與 midpoint 是 low-confidence `VISUAL_PRIOR`。U→course、V→wale 只屬 provisional axis mapping，並未由商品布樣確認。Asset flags 與 preset hash 會固定記錄此假設；`unit_scale_to_m=0` 明確表示 model-unit-to-metre scale 未知。不得把它換算成 cm、Pa 或 SI stiffness。
+
+Rise graph 部分原樣保留 canonical nodes、chart copies、adjacency CSR 與 face references，使 saddle/rise 以既有 topology 連接，而不是錯當成完整圓筒。這個 intermediate 不移動 support vertices、不把它們焊接至 skin、不估計實際布厚，也不保存任何 `worn_equilibrium`。
+
+Binary schema 為 `SILKIM1\0` v1、92-byte little-endian header；payload 欄位逐一序列化，不直接 dump C struct。Header 保存 geometry/preset FNV-1a64 provenance hashes、counts、payload size、CRC32、未知 unit-scale marker 和 provisional-axis／visual-prior flags。FNV-1a64 不是 cryptographic hash；CRC32 只用於偵測 accidental corruption。Writer 先寫 temporary file，flush/close 後驗證 schema、counts、expected hashes、CRC 並逐 byte 比對，再 atomic rename。
+
+**驗證邊界：**本次工具源碼與專用 regression 已接入 Makefile，但此工作環境沒有目標 MSYS2 UCRT64／MinGW-w64。較早的 intermediate snapshot 曾完成 synthetic/stub geometry harness 的 64 assertions；其後新增的 allocation guards 與完整重建 determinism regression 未再以該 harness 重跑。尚未以 production `geometry.c` 建置實際兩側 129×141 chart 與 rise graph。因此 degenerate indexed-triangle compatibility、目標 compiler build、實際 deterministic asset 和 `make test` 均尚待目標機驗證。不能據此標示 Stage 2 acceptance PASS。
+
 ### 11.1 目的與兩種 rest state
 
 Build-time bake 的目標是把昂貴的全局 dressing／fit solve 從 runtime 移到 build。它在 scene build 成功後使用現有 lower-body geometry、zone fit priors 與 target constitutive model，先求出穿著後的 worn equilibrium；runtime 啟動時載入這份幾何，從平衡狀態開始，只求解其後的局部拉伸、滑移、body pose 接觸與回復，不再從「褲襪還沒穿上」開始做完整穿著求解。

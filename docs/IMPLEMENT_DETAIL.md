@@ -212,17 +212,26 @@ D3D11 immediate context、swap chain、Present、render targets、GPU query ring
 設計參考：[foundation src/jobs.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/jobs.c) 與 [foundation src/jobs.h](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/jobs.h)。目前 dev implementation 為 [src/jobs.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/jobs.c)、[src/jobs.h](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/jobs.h)，並以 [tests/jobs_test.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/jobs_test.c) 驗證 range coverage、failure barrier 與 fallback。
 
 
-### 2.8 Hosiery build-time bake（planned；尚未實作）
+### 2.8 Hosiery intrinsic metric 與 build-time bake
 
-本節定義未來 target-model 的 build-time bake owner 與檔案契約。**目前 branch 尚無 hosiery_bake tool、baked asset loader、target anisotropic shell solver 或下列 schema；不得把此節當成已接線功能。** 數值先驗以 TIGHTS_SHADER_TO_REAL.md §10 為準；此節只定義資產如何生成、驗證及接入，不重複材料方程。
+本節區分已接入 source 的 Stage 2 metric intermediate 與仍屬 planned 的 Stage 3 worn-equilibrium bake。**目前沒有 target anisotropic shell/contact solver、worn_rest_v1.bin loader 或 runtime baked-garment owner；不得把 Stage 2 中介產物當成穿著平衡結果。** 數值先驗以 TIGHTS_SHADER_TO_REAL.md §10 為準。
 
-#### Owner 與 build graph
+#### Stage 2 intrinsic metric intermediate（source implemented；目標機驗證 pending）
 
-- 建議新增 CPU-only tool tools/hosiery_bake.c，輸出 build/hosiery/worn_rest_v1.bin；由 Makefile 的 generated-data target 執行，scripts/build.sh debug/release 在 package 前都必須依賴此 target。Tool 不是 runtime executable、不是 HLSL compiler、不是 GCC constant folding，也不建立 HWND／D3D device／immediate context。
+- Source owner：`src/hosiery_intrinsic.h`、`src/hosiery_intrinsic.c`；CLI/build owner：`tools/hosiery_intrinsic_bake.c`。它只消費現有兩個 `SilkStockingMesh` 和 `SilkRiseStitchGraph`，重用 `silk_profile_initialize`、arch-offset、tights-course-map、stocking geometry 與 rise graph 的 production evaluator；不複製 `silk.html` 或 foundation branch 的 geometry。
+- 每個 indexed triangle 由三頂點 UV 與 body-support positions 解出 `∂x/∂u`、`∂x/∂v`，形成 body first fundamental form `G_b`。以 provisional diagonal relaxation `A=diag(1/λ_course,1/λ_wale)` 計算 `G_0=A G_b A`，保留 off-diagonal shear metric；同時記錄 triangle rest area、rest course/wale tangent、zone bracket 與 blend。這是 model-space intrinsic metric intermediate，不是 fabric force law。
+- Zone table 使用目前 TIGHTS_SHADER_TO_REAL §10 的六組 low-confidence `VISUAL_PRIOR` ranges；每個 element 暫採其位置對應範圍的 midpoint。Body y-anchor 標記 `GEOMETRY_DERIVED`；fit ratios 標記 `VISUAL_PRIOR`。U→course、V→wale 為起始軸假設，asset flags、preset hash、CLI output 均明示 provisional；沒有 metres-per-unit，header 的 `unit_scale_to_m=0` 代表 UNKNOWN。
+- Rise data 保存 canonical node support position、chart-copy mapping、adjacency CSR 與 source-face offsets；不是把 saddle rows 當成完整 tube。本 slice 不計算 worn equilibrium。
+- Intermediate path：`build/hosiery/intrinsic_rest_v1.bin`。Header 使用 `SILKIM1\0`、schema v1、92-byte little-endian header、geometry/preset FNV-1a64 provenance hashes、count fields、payload length、CRC32；payload 明確逐欄序列化，不 dump C struct。Writer 以 temporary file、flush/close、header/count/hash/CRC read-back 和 byte comparison 驗證後 atomic rename。FNV-1a64 是可重現 provenance hash，不是 cryptographic integrity；payload CRC32 只偵測意外損壞。
+- `make test` 編譯 `hosiery_intrinsic_bake.exe` 和獨立 regression，生成中介檔並獨立重建第二組 geometry/rise graph/rest data，再檢查兩次完整 build 的 hash 與 deterministic byte equality、wrong-geometry-hash rejection、payload corruption rejection、positive-definite metric／area 及 rise-copy mapping。這不是普通 `all/package` 的 prerequisite；中介檔不進 `dist/`、不由 runtime 載入、不更動 `silk_body_pose_initialize`。
+- **Acceptance status：**較早的 intermediate snapshot 曾以隔離 synthetic/stub geometry harness 完成 64 assertions；其後又加入 allocation-overflow guards 與獨立重建 geometry 的 determinism regression，這些最後變更未再以該 harness 重跑。未在本次環境使用 production `geometry.c` + UCRT64 target compiler 跑 `make test`。因此 real support-mesh 是否存在退化 indexed triangles，以及專用 regression 是否在實際 129×141 charts/rise graph 通過，仍是 pending，不能標示 Stage 2 PASS。
+#### Stage 3 owner 與 build graph（planned；尚未接線）
+
+- 未來新增 CPU-only tool tools/hosiery_bake.c，輸出 build/hosiery/worn_rest_v1.bin；只有 Stage 3 shell/contact solver 與 loader ready 後，才由 Debug/Release 的 package graph 執行。現有 hosiery_intrinsic_bake.exe 是獨立 Stage 2 tool，不可將它改名或冒充這個 solver。Stage 3 tool 不是 runtime executable、不是 HLSL compiler、不是 GCC constant folding，也不建立 HWND／D3D device／immediate context。
 - Bake tool 只連結共用 profile、body/leg/pelvis/rise geometry evaluator、target hosiery shell／contact CPU solver、material-prior parser、asset serializer／validator。不得連結 renderer.c、D3D11、Win32 app、shader checker、wool／skirt renderer。
 - Scene geometry 的共用 evaluator 應抽成可由 runtime 與 bake tool 共同呼叫的 CPU library／object set；不可複製兩份 profile／rise geometry algorithm，否則 asset 可能與 runtime topology 漂移。
 - Bake input 必須包含固定 body/profile version、zone fit preset、material prior version、solver algorithm version、gravity／contact clearance、boundary/seam flags、deterministic iteration controls 及 model-unit metadata。Debug／Release 使用同一 input hash 與數值設定。
-- Build outputs：build/hosiery_bake.exe 只留 build tree；build/hosiery/worn_rest_v1.bin 經 read-back validation 後複製到 dist/hosiery/worn_rest_v1.bin。Runtime 只載入 sibling hosiery/ data；禁止將 bake tool 包入 Release。
+- Stage 3 build outputs（future）：build/hosiery_bake.exe 只留 build tree；build/hosiery/worn_rest_v1.bin 經 full solver convergence 與 read-back validation 後才複製到 dist/hosiery/worn_rest_v1.bin。目前 Stage 2 的 intrinsic_rest_v1.bin 是 build/test intermediate，不進 dist；禁止將任何 bake tool 包入 Release。
 - Bake 失敗、未收斂、asset validator 失敗、hash mismatch 或必要檔案缺失，都應令 make／package 失敗並列出 stage／region／residual；不得靜默 fallback 到舊 rest_positions 或 runtime dressing solve。
 
 #### 必須保存的兩種 rest state
@@ -1520,7 +1529,7 @@ Plan §12.1 是此執行鏈的圖形索引；本節規定 target function 的呼
 
 #### 8.2.1 Build-time
 
-1. 入口仍為 `scripts/build.sh debug`／`release`／`clean`。Target hosiery integration 之後，debug／release 在正式 app link／package 前先編譯並執行 CPU-only build/hosiery_bake.exe，生成 build/hosiery/worn_rest_v1.bin；其 schema／algorithm／validation 契約見 §2.8。Bake executable 不建立 HWND／D3D device，不連結 renderer／shader checker；此項是 build-time data generation，不是 compiler constant folding。
+1. 入口仍為 `scripts/build.sh debug`／`release`／`clean`。目前一般 Debug／Release app build 不依賴 hosiery metric intermediate；`make test` 額外編譯並執行 `build/hosiery_intrinsic_bake.exe`，生成 `build/hosiery/intrinsic_rest_v1.bin`，再執行專用 metric regression。只有未來 Stage 3 target solver／asset loader 完成後，Debug／Release package 才能依賴 `build/hosiery_bake.exe` 產生 `worn_rest_v1.bin`。兩者均為 CPU-only data generation，不建立 HWND／D3D device、不連結 renderer／shader checker，也不是 compiler constant folding。
 2. Bake asset 必須在寫檔後 read-back validate，input hashes／topology／finite values／seam/contact/convergence 全部通過才完成 make target；失敗即停止 debug／release package，不可把目前 body-conforming rest_positions 靜默當成已穿著的 target rest，也不可於 Release fallback 至 runtime global dressing。
 3. silk_shadercheck_validate_material_contracts 與 silk_shadercheck_compile 仍按既有順序在 link 前執行；核對 HLSL entrypoint、CSO 非空、input signature、CB offsets／sizes、resource slots，並以 D3DReflect 結果對照 C sizeof／offsetof／_Static_assert。
 4. C translation units 靜態 link 為單一 app exe；CSO staging 至 exe sibling shader/，必要 image assets staging 至 textures/，baked asset staging 至 sibling hosiery/worn_rest_v1.bin。Bake executable 只留 build/，不進 dist/。Runtime 不讀 HLSL source，也不載入專案 DLL／plugin。未來 HLSL optimization 前仍須先讀 docs/D3D_11_1_OPT_GUIDE 並回查 Microsoft 官方文件。

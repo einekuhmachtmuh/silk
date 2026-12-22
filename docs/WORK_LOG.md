@@ -2828,3 +2828,39 @@ Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery
 - Recursive review 確認沒有更動 geometry UV、rise chart ABI、vertex／constant buffer layout、solver、renderer pass／blend／depth／cull、shadow、contact 或 pointer／camera 路徑。
 - 同步文件：`IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、`SILK_REF.md`、`D3D_11_1_OPT_GUIDE`、`HOSIERY_DENIER_AND_RENDERING.md` 與 `WORK_STATUS.md`。
 - 驗證限制：本環境沒有 Windows/UCRT64、D3DCompiler、D3D11 runtime/GPU，沒有執行 SM5 compile、build、CPU suite 或 GPU A/B；未取得新實機 screenshot。source change 不得標示為 build/runtime/visual PASS。
+
+
+## 2026-12-22：Stage 2 intrinsic hosiery material metric intermediate
+
+### Scope and decision
+
+- 按 WORK_PROMPT 先讀取本輪 work prompt、上一輪 report/status、人工 Debug/Release logs，再以 IMPLEMENT_PLAN Stage 2、IMPLEMENT_DETAIL §2.8、TIGHTS_SHADER_TO_REAL §10–§11、SILK_REF 的 geometry/rise index 對照現有 source。
+- 本輪只執行 Stage 2 的可分離交付：將目前 body-conforming hosiery support surface 轉成 per-element intrinsic rest metric intermediate。沒有把 release3 screenshot 的低對比／光澤當成 shader 修改要求；也沒有改 hosiery HLSL/material constants。
+- 已確認既有 0.004 model-unit skin gap 是 support-surface clearance，不是 fabric thickness；目前無 model-unit-to-metre scale。U/column、V/row 的 UV parameterization 可支持第一輪 U→course、V→wale 假設，但 material direction 尚未由 knit sample 確認。
+
+### Source changes
+
+- 新增 `src/hosiery_intrinsic.h`、`src/hosiery_intrinsic.c`：以現有兩側 `SilkStockingMesh`、`SilkRiseStitchGraph` 為輸入，逐 indexed triangle 解 UV differential 與 body support tangent，建立 body metric、以 provisional lambda_course/wale midpoint 映射至 intrinsic rest metric，保留 off-diagonal shear、rest area、rest basis tangents、zone ids/blend 及 rise canonical topology。
+- 新增 `tools/hosiery_intrinsic_bake.c`：重用 production profile/arch-offset/course-map/stocking/rise builders，輸出 build-only `build/hosiery/intrinsic_rest_v1.bin`；不包含 solve contact、gravity、shell force 或 worn state。
+- 新增 `tests/hosiery_intrinsic_test.c`：檢查實際 production builder 建 mesh 的 source path（目標端待執行）、triangle metric、area、zone、rise copies、deterministic write、hash mismatch 和 CRC corruption。
+- Makefile 新增獨立 host-tool/test source set；`make test` 建置 bake tool、asset 與 regression；一般 `all/package` 不依賴 Stage 2 中介工具，且不把 asset 複製到 `dist/`。主 app `SOURCES` 未新增該模組。
+
+### Binary/data contract
+
+- Magic `SILKIM1\0`、schema 1、92-byte little-endian header；欄位明確序列化，不直接寫 C struct padding。
+- Header 保存 payload size、geometry hash、preset hash、各 chart/element/rise counts、CRC32、unit-scale marker 0（UNKNOWN）與 flags（unknown unit、U/course+V/wale provisional、visual priors、support geometry）。
+- Geometry/preset provenance 使用 FNV-1a64；它不是 cryptographic hash。CRC32 只用於 accidental corruption detection。
+- Payload includes zone range/provenance、UV/rise ids、triangles、canonical rise nodes/copies/adjacency/faces、per-triangle metric/tangents/area. Writer 使用 temp file、flush/close、schema/hash/length/CRC validation、read-back byte compare，成功後 atomic rename。
+
+### Recursive impact review
+
+- 未改動目前 app runtime、scene build ownership、`SilkStockingMesh` layout、`SilkRiseStitchGraph` ABI、body pose bind order、stocking/skirt simulation、pointer/camera、renderer dynamic VB、D3D11 resources/passes、HLSL shaders、textures、CSO ABI 或 transparency/shadow/contact pipeline。
+- 新模組只讀 support mesh／graph，不回寫其 positions/normals/UV/indices；沒有改 geometry builder output 或現有 test expectations。
+- Test target 與 app package graph 分離；未將未消費的 asset 引入 Release deployment。未改任何人工 test log、screenshot、HTML source 或 foundation branch。
+
+### Validation and limitations
+
+- 較早的 intermediate snapshot 曾在隔離 synthetic/stub geometry harness 的 C11 strict-warning compile 與 64 assertions test 下通過；其後加入 allocation-overflow guards 與獨立重建 geometry 的 determinism regression，最後變更未再以該 harness 重跑。此 harness 只使用合成 input，不驗證本專案 129×141 support charts、mask transition 或 rise faces。
+- 本環境無目標 MSYS2 UCRT64／MinGW-w64、D3DCompiler、D3D11.1 runtime/GPU；production `make test`、Debug/Release app build、SM5 compile、D3D11 run、GPU A/B 均未執行。專用 regression 對 production geometry 的 degenerate indexed triangles 相容性仍 pending，故不把 source integration 說成 target PASS。
+- 既有 `tests/compile.log` 與 `tests/debug.log` 只代表較早基線，不含本輪新增 module/test；保持原樣。
+- Stage 3 的 quasi-static anisotropic shell/contact/gravity/seam/rise equilibrium、`worn_rest_v1.bin` schema/loader、runtime initialization order integration 和 Stage 4 incremental solver 均未實作。Stage 2 metric file 不能冒充 worn equilibrium。

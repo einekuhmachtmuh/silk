@@ -143,13 +143,15 @@ HTML 的 `tension`、固定 drag limit 或 patch weight 不得直接充當實物
 |---|---|---|
 | P0. Scene geometry extraction | 從目前 leg charts、pelvic saddle、rise graph 抽取 body ring circumference、axial path、curvature 與 topology | 所有 length/area ratios 可重現；模型單位未確認前不報告虛構的 cm／Pa |
 | P1. Visual/literature priors | 固定 120D／elastic 65 的專案 preset；用褲襪研究給 weak priors，以 VISUAL_PRIOR ranges 建立 zone fit | 每個數值有 provenance、搜尋範圍與低／中／高可信度；不得標成 measured |
-| P2. Intrinsic material rest | 依 zone course/wale fit ratios 反推 garment relaxed material metric、rest lengths、stitch/RUC spacing 與 seam topology | intrinsic_material_rest 與 body/worn geometry 分離；rise／gusset copy canonicalization 正確 |
+| P2. Intrinsic material rest | 由 body-support triangles 與 UV differential 建立 per-element rest metric、zone priors provenance、course/wale basis 與 canonical rise mapping | **Source partial：**metric intermediate／serializer／test source 已接入；production geometry 的 UCRT64 build、degenerate-triangle regression 與 target acceptance pending；不宣稱 garment dressing 完成 |
 | P3. Build-time dressing bake | 用 body geometry、intrinsic material metric、anisotropic shell、gravity、contact/friction 與 boundary conditions 求 worn equilibrium，寫 deterministic asset | 收斂／穿透／seam／hash checks 通過；重複 bake 輸出一致 |
 | P4. Runtime incremental solver | 載入 worn equilibrium，處理 body pose、drag、local strain、slip/contact、release recovery | 不再執行全局初次 dressing；drag/release 與 pose 連續，contact 不穿透 |
 | P5. Optical prior integration | 由局部 strain/RUC lookup 推 projected coverage、pore fraction；分開 transmission/reflection/shadow | 固定條件下對畫面作 visual fit；不把 cover factor 當 visible-light transmittance |
 | P6. Visual acceptance | 使用正面／側面／背面／3-4 view、固定 light/camera/background、drag/release frame checkpoints | silhouette、seam、wrinkle、coverage、recovery 逐項記錄；preset 有版本與比較紀錄 |
 | P7. Optional measurement refinement | 若日後取得樣本／廠商資料，替換或縮窄 visual/literature prior | 來源、單位、測量條件與 uncertainty 可追溯；保留舊 preset 供 A/B |
 | P8. Profiling／release | 量測 CPU/GPU end-to-end 與 build/package | 先證明瓶頸；UCRT／D3D11.1／asset validation 全部通過 |
+
+**2026-12-22 Stage 2 source checkpoint：**目前新增 src/hosiery_intrinsic.c、src/hosiery_intrinsic.h 與 tools/hosiery_intrinsic_bake.c，從現有兩腿 support chart 與 SilkRiseStitchGraph 建立 per-triangle intrinsic metric intermediate；Makefile 將專用 regression 接入 make test，但普通 app/package 不依賴此中介檔。該資料不包含 worn_equilibrium、不產生 worn_rest_v1.bin、沒有 runtime loader。U→course、V→wale 及 lambda midpoint 仍是未校準 VISUAL_PRIOR。因未能在目標 UCRT64 環境跑 production geometry，P2 暫列 source partial，不能標 PASS；P3 quasi-static dressing bake 仍完全 planned。
 
 ### 8.1 Build-time wearing bake
 

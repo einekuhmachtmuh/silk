@@ -657,3 +657,34 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - 得到 profile evaluator source reconstruction：y=0.22 ankle C≈1.0744；y=0.48 distal calf C≈1.2614；y=0.87 calf C≈1.7345；y=1.08 upper calf C≈1.7360；y=1.62 knee C≈1.5946（左右略不同）；y=2.26 upper thigh C≈1.9577 model units。
 - 套用相應 zone lambda_course priors 後反推的 intrinsic relaxed circumferences：ankle 0.9593–1.0331；distal calf 1.0339–1.1467；calf 1.4218–1.5769；upper calf 1.4230–1.5782；knee 1.3629–1.4903；upper thigh 1.6047–1.7798 model units。
 - 這些不是從現成 SilkStockingMesh rows 直接讀取的精確 renderer circumference。當前 stocking builder 另經 silk_geometry_sample_tights_course 的 angle-dependent course offset；本次固定-height reconstruction 未包含此修正。數值只作 first-pass visual prior／sanity baseline，未轉成 cm，也不是物實量測。
+
+## 2026-12-22 Stage 2：intrinsic hosiery metric intermediate（source partial）
+
+### 本輪交付
+
+- 新增 `src/hosiery_intrinsic.h`／`src/hosiery_intrinsic.c`：以現有兩側 `SilkStockingMesh` indexed triangles、UV differential 與 `SilkRiseStitchGraph` 產生 per-element intrinsic material metric。由 support triangle 的兩個 UV tangent 求第一基本形式，再以 provisional course/wale relaxation ratios 轉為 rest metric；保留 off-diagonal shear、rest area、course/wale tangent、zone bracket/blend。
+- 新增 `tools/hosiery_intrinsic_bake.c`：重用 production profile、arch-offset、tights-course、stocking chart 及 rise graph builders，輸出 `build/hosiery/intrinsic_rest_v1.bin`。
+- 新增 `tests/hosiery_intrinsic_test.c`：檢查左右 mesh/element mapping、positive-definite metric、rest area、zone provenance、rise canonical copies、deterministic byte output、wrong geometry hash rejection 與 CRC corruption rejection。
+- Makefile 加入 bake/test targets。此中介 asset 只由 `make test` 生成；普通 `all/package` 不依賴它，不進 `dist/`，不由 runtime 載入，避免影響現有 app/release startup。
+- Binary schema：`SILKIM1\0` v1，92-byte little-endian header；payload 逐欄序列化，保存 geometry/preset FNV-1a64 provenance hashes、counts、length、CRC32、unknown unit-scale 與 provisional-axis/visual-prior flags。FNV-1a64 不是 cryptographic hash；CRC32 只作 accidental-corruption detection。
+
+### 模型與證據邊界
+
+- U→course、V→wale 是 provisional axis mapping；目前只依 support chart 的 U/column、V/row parameterization 作起始假設，尚未由實物 knit direction 驗證。
+- 每 zone 的 `lambda_course/wale` range 來自先前 appearance-driven VISUAL_PRIOR；本輪暫用相應 range midpoint 建立第一個 rest metric，仍屬 low-confidence／uncalibrated。Zone anchors 標 `GEOMETRY_DERIVED`，fit ratios 標 `VISUAL_PRIOR`。
+- Support geometry 的約 0.004 model-unit gap 沒有被當成布厚。沒有 metres-per-model-unit，header 的 `unit_scale_to_m=0` 保留 UNKNOWN；不宣稱任何 cm、Pa、N/m 或物理 stiffness。
+- Stage 2 intermediate 不是 free-garment 3D mesh，也不是 Stage 3 worn equilibrium。它不做 quasi-static shell/contact solve、不生成 `worn_rest_v1.bin`、不提供 runtime loader，亦不修改 `silk_body_pose_initialize)。
+
+### Recursive impact review
+
+- C integration 僅新增獨立 `src/hosiery_intrinsic.*` module、CLI host tool、專用 test 與 Makefile test graph；main app `SOURCES`、runtime scene owner、body pose、stocking/skirt solver、camera/pointer、renderer/D3D11 ABI、shader entrypoints、CB/resource layouts、transparency/depth/cull/shadow/contact passes 均未更動。
+- `make test` 會額外編譯 production geometry/profile/math source 的獨立 executable，產生 build-only intermediate，再執行 deterministic/corruption regression；`all/package` 不觸發這個工具，`dist/` 不會多出未被 runtime 消費的 asset。
+- 沒有修改 `silk.html`、`native-d3d11-foundation`、`tests/compile.log`、`tests/debug.log` 或任何 screenshot。Foundation branch 僅作歷史參照，沒有複製其 source。
+
+### Validation boundary
+
+- 較早的 intermediate snapshot 曾完成隔離 synthetic/stub geometry harness 的 C11 compile/test：64 assertions PASS；之後加入 allocation-overflow guards 與獨立重建 geometry 的 determinism regression，最後這些變更未再以該 harness 重跑。該 harness 不建立真正的 project leg charts/rise graph，不能替代 production source regression。
+- 尚未在目標 MSYS2 UCRT64／MinGW-w64 執行 `make test`、Debug/Release build、D3DCompiler SM5 compile、D3D11.1 runtime、GPU capture 或 screenshot A/B。尤其 production geometry 中的 masked／rise triangles 是否全為 non-degenerate indexed elements，仍需 target regression 驗證；因此本輪不宣稱 Stage 2 PASS。
+- 既有 `tests/compile.log`、`tests/debug.log` 是先前人工基線，不涵蓋本輪新增檔案；原始 logs 保持不變。
+- Stage 3 quasi-static dressing solver、worn-equilibrium asset/loader、Stage 4 runtime incremental mechanics、optics calibration 與 visual acceptance 仍按原 plan pending。release3 的 low-contrast／gloss clue 未被用來調整 shader 或材質。
+
