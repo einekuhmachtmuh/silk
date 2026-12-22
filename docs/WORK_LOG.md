@@ -2754,6 +2754,7 @@ Source files and relevant call sites were read back from the branch after commit
 - `ccdea1be15b02dcc22f73b6954f9f70cd8c197fb` — SILK_REF 更新。
 - `98663f54165079e19fa2c270e9b20aed550c2e60` — HOSIERY_DENIER_AND_RENDERING 更新。
 - `3e6ba013c7d4d112afbea708879cffafc81950a0`／`846b82b5c4af0735c59280ce7594835fdec73946` — derivative-safe chart blending documentation.
+- `9f63442018e1d38851f81ec7605e2cf1e41ada2c` — D3D_11_1_OPT_GUIDE derivative／flow-control constraints and current HOSIERY usage note.
 
 ### Recursive impact review
 
