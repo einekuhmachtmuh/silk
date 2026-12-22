@@ -14,7 +14,7 @@ build/shader_checker.exe "shaders/solid.hlsl" solid_ps_main ps_5_0 "build/shader
 build/shader_checker.exe "shaders/hosiery.hlsl" hosiery_vs_main vs_5_0 "build/shader/hosiery_vs.cso"
 [shader_checker] compiled hosiery_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\hosiery_vs.cso; flags=0x00008800; bytes=2808
 build/shader_checker.exe "shaders/hosiery.hlsl" hosiery_ps_main ps_5_0 "build/shader/hosiery_ps.cso"
-[shader_checker] compiled hosiery_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\hosiery_ps.cso; flags=0x00008800; bytes=11880
+[shader_checker] compiled hosiery_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\hosiery_ps.cso; flags=0x00008800; bytes=13908
 build/shader_checker.exe "shaders/hosiery_shadow.hlsl" hosiery_shadow_vs_main vs_5_0 "build/shader/hosiery_shadow_vs.cso"
 [shader_checker] compiled hosiery_shadow_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\hosiery_shadow_vs.cso; flags=0x00008800; bytes=932
 build/shader_checker.exe "shaders/hosiery_shadow.hlsl" hosiery_shadow_ps_main ps_5_0 "build/shader/hosiery_shadow_ps.cso"
@@ -48,36 +48,36 @@ build/shader_checker.exe "shaders/briefs.hlsl" briefs_ps_main ps_5_0 "build/shad
 ./build/math_test.exe
 skirt/triangle-clearance rows=30..36 samples=35719 hits=35719 misses=0 candidate_triangles=51640759 min_clearance=0.00567703593 row=33 column=235 skirt_triangle=38486 sample=triangle_interior:0 point=(0.3643439,3.868375,-0.5140865) underlay=stocking_right triangle=33025 max_penetration=0 max_hull_underestimate=0 row=18446744073709551615 column=18446744073709551615 skirt_triangle=18446744073709551615 sample=vertex:0 point=(0,0,0) underlay=none triangle=18446744073709551615
 serial/parallel stocking-to-skirt trajectory matched: 113 fixed steps
-math/profile/geometry/skirt tests passed: 3272347 assertions
+math/profile/geometry/skirt tests passed: 3315630 assertions
 ./build/jobs_test.exe
 jobs tests passed: 1 ranges in parallel, serial fallback and failure barrier verified
 ./build/wool_test.exe
 wool_test: deterministic 512x512 RGBA8 tile, 26165 raised-fibre pixels, green-channel range [72,229]
 ./build/win32_input_test.exe
-[11038395.448 ms][thread=3252] ----- debug session started -----
-[11038395.930 ms][thread=3252] Win32 input integration test session started.
-[11038452.492 ms][thread=3252] Win32 input integration PASS: isolated window starts without a pointer owner or capture
-[11038453.197 ms][thread=3252] left pointer press captured but hit-test skipped: renderer viewport is not current.
-[11038453.476 ms][thread=3252] Win32 input integration PASS: left press acquires the real HWND capture and a press-scoped owner
-[11038453.655 ms][thread=3252] Win32 input integration PASS: right pan cannot begin while the left gesture owns the pointer
-[11038454.286 ms][thread=3252] Win32 input integration PASS: left release clears only its owner and releases the HWND capture
-[11038455.101 ms][thread=3252] Win32 input integration PASS: right press begins camera pan and acquires capture
-[11038455.336 ms][thread=3252] Win32 input integration PASS: captured mouse movement outside the client area continues camera pan
-[11038455.538 ms][thread=3252] Win32 input integration PASS: an unrelated left-button release cannot terminate right-button pan
-[11038456.352 ms][thread=3252] Win32 input integration PASS: right release ends pan and releases capture
-[11038456.680 ms][thread=3252] Win32 input integration PASS: wheel screen coordinates are converted to client coordinates before zoom
-[11038456.852 ms][thread=3252] Win32 input integration PASS: wheel input outside the client area is ignored
-[11038457.242 ms][thread=3252] Win32 input integration PASS: capture-loss fixture establishes an active pan
-[11038457.950 ms][thread=3252] Win32 input integration PASS: real ReleaseCapture delivers WM_CAPTURECHANGED and clears the active owner
-[11038466.271 ms][thread=3252] Win32 input integration PASS: real SetFocus to a child control delivers WM_KILLFOCUS and cancels the gesture
-[11038471.611 ms][thread=3252] Win32 input integration PASS: WM_CANCELMODE clears the active pointer owner
-[11038473.606 ms][thread=3252] Win32 input integration PASS: WM_ACTIVATEAPP(FALSE) message path clears the active pointer owner
-[11038477.900 ms][thread=3252] Win32 input integration PASS: real SetWindowPos-generated WM_SIZE cancels an active gesture
-[11038483.268 ms][thread=3252] Win32 input integration PASS: idle WM_SIZE preserves capture when no Silk gesture owns the pointer
-[11038493.327 ms][thread=3252] window destroyed; posting WM_QUIT.
-[11038521.183 ms][thread=3252] Win32 input integration: 17/17 checks passed. This automated replay covers message/capture/focus/resize routing; WM_ACTIVATEAPP(FALSE) is message-injected, not a physical Alt+Tab test.
-[11038521.662 ms][thread=3252] Win32 input integration tests passed.
-[11038521.855 ms][thread=3252] ----- debug session ended -----
+[17580980.497 ms][thread=4164] ----- debug session started -----
+[17580981.000 ms][thread=4164] Win32 input integration test session started.
+[17581042.860 ms][thread=4164] Win32 input integration PASS: isolated window starts without a pointer owner or capture
+[17581054.519 ms][thread=4164] left pointer press captured but hit-test skipped: renderer viewport is not current.
+[17581059.994 ms][thread=4164] Win32 input integration PASS: left press acquires the real HWND capture and a press-scoped owner
+[17581062.593 ms][thread=4164] Win32 input integration PASS: right pan cannot begin while the left gesture owns the pointer
+[17581064.252 ms][thread=4164] Win32 input integration PASS: left release clears only its owner and releases the HWND capture
+[17581064.892 ms][thread=4164] Win32 input integration PASS: right press begins camera pan and acquires capture
+[17581067.192 ms][thread=4164] Win32 input integration PASS: captured mouse movement outside the client area continues camera pan
+[17581072.576 ms][thread=4164] Win32 input integration PASS: an unrelated left-button release cannot terminate right-button pan
+[17581074.469 ms][thread=4164] Win32 input integration PASS: right release ends pan and releases capture
+[17581074.965 ms][thread=4164] Win32 input integration PASS: wheel screen coordinates are converted to client coordinates before zoom
+[17581075.206 ms][thread=4164] Win32 input integration PASS: wheel input outside the client area is ignored
+[17581075.543 ms][thread=4164] Win32 input integration PASS: capture-loss fixture establishes an active pan
+[17581076.458 ms][thread=4164] Win32 input integration PASS: real ReleaseCapture delivers WM_CAPTURECHANGED and clears the active owner
+[17581085.119 ms][thread=4164] Win32 input integration PASS: real SetFocus to a child control delivers WM_KILLFOCUS and cancels the gesture
+[17581091.299 ms][thread=4164] Win32 input integration PASS: WM_CANCELMODE clears the active pointer owner
+[17581092.376 ms][thread=4164] Win32 input integration PASS: WM_ACTIVATEAPP(FALSE) message path clears the active pointer owner
+[17581097.308 ms][thread=4164] Win32 input integration PASS: real SetWindowPos-generated WM_SIZE cancels an active gesture
+[17581105.309 ms][thread=4164] Win32 input integration PASS: idle WM_SIZE preserves capture when no Silk gesture owns the pointer
+[17581129.636 ms][thread=4164] window destroyed; posting WM_QUIT.
+[17581163.870 ms][thread=4164] Win32 input integration: 17/17 checks passed. This automated replay covers message/capture/focus/resize routing; WM_ACTIVATEAPP(FALSE) is message-injected, not a physical Alt+Tab test.
+[17581167.454 ms][thread=4164] Win32 input integration tests passed.
+[17581168.564 ms][thread=4164] ----- debug session ended -----
 Win32 input integration tests passed.
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/main.d -c src/main.c -o build/main.o
@@ -99,6 +99,106 @@ gcc -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--n
 mkdir -p build/shader build/textures build/tests
 cp textures/skin_photo.png textures/skin_grain.png textures/skin_dermis.jpg build/textures/
 touch build/runtime_dirs
+rm -rf dist
+mkdir -p dist/shader dist/textures dist/tests
+cp build/silk_native.exe dist/silk_native.exe
+cp build/shader/solid_vs.cso build/shader/solid_ps.cso build/shader/hosiery_vs.cso build/shader/hosiery_ps.cso build/shader/hosiery_shadow_vs.cso build/shader/hosiery_shadow_ps.cso build/shader/skin_vs.cso build/shader/skin_ps.cso build/shader/torso_skin_vs.cso build/shader/pelvic_skin_ps.cso build/shader/abdomen_skin_ps.cso build/shader/skirt_vs.cso build/shader/skirt_pile_vs.cso build/shader/skirt_ps.cso build/shader/skirt_hem_ps.cso build/shader/skirt_waistband_ps.cso build/shader/skirt_pile_ps.cso build/shader/briefs_vs.cso build/shader/briefs_ps.cso dist/shader/
+cp textures/skin_photo.png textures/skin_grain.png textures/skin_dermis.jpg dist/textures/
+PE imports for build-time shader checker:
+        DLL Name: D3DCOMPILER_47.dll
+        DLL Name: KERNEL32.dll
+        DLL Name: api-ms-win-crt-environment-l1-1-0.dll
+        DLL Name: api-ms-win-crt-heap-l1-1-0.dll
+        DLL Name: api-ms-win-crt-locale-l1-1-0.dll
+        DLL Name: api-ms-win-crt-math-l1-1-0.dll
+        DLL Name: api-ms-win-crt-private-l1-1-0.dll
+        DLL Name: api-ms-win-crt-runtime-l1-1-0.dll
+        DLL Name: api-ms-win-crt-stdio-l1-1-0.dll
+        DLL Name: api-ms-win-crt-string-l1-1-0.dll
+        DLL Name: D3DCOMPILER_47.dll
+Build-time shader_checker imports D3DCompiler; the build host must provide it.
+PE imports for build/silk_native.exe:
+        DLL Name: d3d11.dll
+        DLL Name: dxgi.dll
+        DLL Name: KERNEL32.dll
+        DLL Name: api-ms-win-crt-environment-l1-1-0.dll
+        DLL Name: api-ms-win-crt-heap-l1-1-0.dll
+        DLL Name: api-ms-win-crt-locale-l1-1-0.dll
+        DLL Name: api-ms-win-crt-math-l1-1-0.dll
+        DLL Name: api-ms-win-crt-private-l1-1-0.dll
+        DLL Name: api-ms-win-crt-runtime-l1-1-0.dll
+        DLL Name: api-ms-win-crt-stdio-l1-1-0.dll
+        DLL Name: api-ms-win-crt-string-l1-1-0.dll
+        DLL Name: api-ms-win-crt-utility-l1-1-0.dll
+        DLL Name: ole32.dll
+        DLL Name: USER32.dll
+No MSYS2/MinGW runtime DLL imports detected.
+Application has no D3DCompiler runtime dependency.
+Build-time shader_checker is not packaged.
+
+David@DESKTOP-AOHQ633 UCRT64 /e/coding/D3D/silk
+$ ./scripts/build.sh release
+rm -rf build dist
+mkdir -p build
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/main.d -c src/main.c -o build/main.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/win32_app.d -c src/win32_app.c -o build/win32_app.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/camera.d -c src/camera.c -o build/camera.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/renderer.d -c src/renderer.c -o build/renderer.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/renderer_pick.d -c src/renderer_pick.c -o build/renderer_pick.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/stocking.d -c src/stocking.c -o build/stocking.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/math.d -c src/math.c -o build/math.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/geometry.d -c src/geometry.c -o build/geometry.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/profile.d -c src/profile.c -o build/profile.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/skirt.d -c src/skirt.c -o build/skirt.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/scene.d -c src/scene.c -o build/scene.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/body_pose.d -c src/body_pose.c -o build/body_pose.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/jobs.d -c src/jobs.c -o build/jobs.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/resources.d -c src/resources.c -o build/resources.o
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS  -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections  -MMD -MP -MF build/wool.d -c src/wool.c -o build/wool.o
+gcc -mwindows -static -static-libgcc -Wl,--gc-sections -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va -o build/silk_native.exe build/debug.o build/main.o build/win32_app.o build/camera.o build/renderer.o build/renderer_pick.o build/stocking.o build/math.o build/geometry.o build/profile.o build/skirt.o build/scene.o build/body_pose.o build/jobs.o build/resources.o build/wool.o -ld3d11 -ldxgi -luuid -luser32 -lgdi32 -lkernel32 -lole32 -lwindowscodecs -lm
+mkdir -p build/shader build/textures build/tests
+cp textures/skin_photo.png textures/skin_grain.png textures/skin_dermis.jpg build/textures/
+touch build/runtime_dirs
+gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -static -static-libgcc -o build/shader_checker.exe tests/shader_checker.c -ld3dcompiler
+build/shader_checker.exe "shaders/solid.hlsl" solid_vs_main vs_5_0 "build/shader/solid_vs.cso"
+[shader_checker] compiled solid_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\solid_vs.cso; flags=0x00008800; bytes=1224
+build/shader_checker.exe "shaders/solid.hlsl" solid_ps_main ps_5_0 "build/shader/solid_ps.cso"
+[shader_checker] compiled solid_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\solid_ps.cso; flags=0x00008800; bytes=1336
+build/shader_checker.exe "shaders/hosiery.hlsl" hosiery_vs_main vs_5_0 "build/shader/hosiery_vs.cso"
+[shader_checker] compiled hosiery_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\hosiery_vs.cso; flags=0x00008800; bytes=2808
+build/shader_checker.exe "shaders/hosiery.hlsl" hosiery_ps_main ps_5_0 "build/shader/hosiery_ps.cso"
+[shader_checker] compiled hosiery_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\hosiery_ps.cso; flags=0x00008800; bytes=13908
+build/shader_checker.exe "shaders/hosiery_shadow.hlsl" hosiery_shadow_vs_main vs_5_0 "build/shader/hosiery_shadow_vs.cso"
+[shader_checker] compiled hosiery_shadow_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\hosiery_shadow_vs.cso; flags=0x00008800; bytes=932
+build/shader_checker.exe "shaders/hosiery_shadow.hlsl" hosiery_shadow_ps_main ps_5_0 "build/shader/hosiery_shadow_ps.cso"
+[shader_checker] compiled hosiery_shadow_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\hosiery_shadow_ps.cso; flags=0x00008800; bytes=676
+build/shader_checker.exe "shaders/skin.hlsl" skin_vs_main vs_5_0 "build/shader/skin_vs.cso"
+[shader_checker] compiled skin_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\skin_vs.cso; flags=0x00008800; bytes=1344
+build/shader_checker.exe "shaders/skin.hlsl" skin_ps_main ps_5_0 "build/shader/skin_ps.cso"
+[shader_checker] compiled skin_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\skin_ps.cso; flags=0x00008800; bytes=22728
+build/shader_checker.exe "shaders/skin.hlsl" torso_skin_vs_main vs_5_0 "build/shader/torso_skin_vs.cso"
+[shader_checker] compiled torso_skin_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\torso_skin_vs.cso; flags=0x00008800; bytes=1604
+build/shader_checker.exe "shaders/skin.hlsl" pelvic_skin_ps_main ps_5_0 "build/shader/pelvic_skin_ps.cso"
+[shader_checker] compiled pelvic_skin_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\pelvic_skin_ps.cso; flags=0x00008800; bytes=16156
+build/shader_checker.exe "shaders/skin.hlsl" abdomen_skin_ps_main ps_5_0 "build/shader/abdomen_skin_ps.cso"
+[shader_checker] compiled abdomen_skin_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\abdomen_skin_ps.cso; flags=0x00008800; bytes=11932
+build/shader_checker.exe "shaders/skirt.hlsl" skirt_vs_main vs_5_0 "build/shader/skirt_vs.cso"
+[shader_checker] compiled skirt_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\skirt_vs.cso; flags=0x00008800; bytes=1292
+build/shader_checker.exe "shaders/skirt.hlsl" skirt_pile_vs_main vs_5_0 "build/shader/skirt_pile_vs.cso"
+[shader_checker] compiled skirt_pile_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\skirt_pile_vs.cso; flags=0x00008800; bytes=1340
+build/shader_checker.exe "shaders/skirt.hlsl" skirt_ps_main ps_5_0 "build/shader/skirt_ps.cso"
+[shader_checker] compiled skirt_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\skirt_ps.cso; flags=0x00008800; bytes=7580
+build/shader_checker.exe "shaders/skirt.hlsl" skirt_hem_ps_main ps_5_0 "build/shader/skirt_hem_ps.cso"
+[shader_checker] compiled skirt_hem_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\skirt_hem_ps.cso; flags=0x00008800; bytes=5736
+build/shader_checker.exe "shaders/skirt.hlsl" skirt_waistband_ps_main ps_5_0 "build/shader/skirt_waistband_ps.cso"
+[shader_checker] compiled skirt_waistband_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\skirt_waistband_ps.cso; flags=0x00008800; bytes=5864
+build/shader_checker.exe "shaders/skirt.hlsl" skirt_pile_ps_main ps_5_0 "build/shader/skirt_pile_ps.cso"
+[shader_checker] compiled skirt_pile_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\skirt_pile_ps.cso; flags=0x00008800; bytes=2772
+build/shader_checker.exe "shaders/briefs.hlsl" briefs_vs_main vs_5_0 "build/shader/briefs_vs.cso"
+[shader_checker] compiled briefs_vs_main (vs_5_0) -> E:\coding\D3D\silk\build\shader\briefs_vs.cso; flags=0x00008800; bytes=1516
+build/shader_checker.exe "shaders/briefs.hlsl" briefs_ps_main ps_5_0 "build/shader/briefs_ps.cso"
+[shader_checker] compiled briefs_ps_main (ps_5_0) -> E:\coding\D3D\silk\build\shader\briefs_ps.cso; flags=0x00008800; bytes=11288
 rm -rf dist
 mkdir -p dist/shader dist/textures dist/tests
 cp build/silk_native.exe dist/silk_native.exe
