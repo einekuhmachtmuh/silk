@@ -1,57 +1,57 @@
 # 本輪工作報告（2026-12-22）
 
-## 1. 工作結論
+## 工作範圍
 
-已修正 `tests/html_test/silk_M.html` 的 V3 reference capture 錯誤 `Capture 失敗：nextFrameIndex is not defined`。根因是 `runCapture()` 的 `afterFrame` closure 使用 `nextFrameIndex`，卻沒有任何 lexical declaration；第一個 frame callback 因而拋出 `ReferenceError`，既有 error handler 隨後 abort 未完成的 JSONL 檔案。
+- Repository：einekuhmachtmuh/silk
+- Branch：native-d3d11-dev
+- 起始 HEAD：ade8b3c36d01426f32a9d19b784e96f2d00d32c0
+- 先閱讀 WORK_PROMPT.txt、LAST_WORK_REPORT.md、WORK_STATUS.md、tests/debug.log、tests/compile.log，再核對 IMPLEMENT_PLAN.md §7–8、IMPLEMENT_DETAIL.md §10.3、SILK_REF.md §14.8 及測試頁／comparator source。
 
-已在每次 `runCapture()` invocation 內新增 `let nextFrameIndex=0`。普通與 rise capture 每次均從 frame index 0 起算，原有 150-step clock／index invariants 保留。更新了 IMPLEMENT_DETAIL、WORK_STATUS、WORK_LOG 與本報告。
+## 根因
 
-## 2. 工作基線與專案狀態
+V3 comparator 要求 header.initial 含有 skirtRenderIndex 與 hemFacingIndex，但 silk_M.html 原本將兩組 static index arrays 放在每個 frame 的 derivedCheckpoint，initial header 缺少欄位。ordinary／rise 因相同 header schema mismatch 而被拒。由於 derivedCheckpointIndices 為 0–149，兩組 immutable index buffers 也被不必要地重複序列化 150 次。
 
-- 工作分支：`native-d3d11-dev`。
-- 已讀取 [WORK_PROMPT.txt](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_PROMPT.txt)、[IMPLEMENT_PLAN.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_PLAN.md)、[IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md)、[SILK_REF.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/SILK_REF.md)，並檢查目前的 [WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md)、[WORK_LOG.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md)、[tests/compile.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/compile.log) 與 [tests/debug.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/debug.log)。
-- 現有 compile log 記錄其所執行的 Debug build、shader compilation／package／PE audit、3,272,315 assertions、jobs／wool tests 及 Win32 input integration 17/17 PASS；debug log 記錄既有 D3D11 runtime smoke、互動與 shutdown diagnostics。這些紀錄保留不動，並只用於其明確涵蓋的 native build／test／runtime 範圍。
-- V3 已具備每個 1/90 s fixed step 的 dynamic solver state 與 derived render output JSONL streaming exporter，以及 V1／V2／V3 repeatability reader。這次修正只解除 exporter 的 frame-counter runtime error；沒有產生新的 target-browser capture。
-- Stage 5 correctness baseline 尚未 freeze。Stage 6 profiling／optimization 仍須等待 Stage 5 的 HTML oracle、tolerances 與 native comparison gates。
+rawBytes 是未壓縮 UTF-8 JSONL bytes；storedBytes 是 CompressionStream 輸出的實際寫入 bytes。gzip 下兩者不同是預期的壓縮結果，不足以證明資料遺失或檔案截斷。仍須實際寫檔後讀回才能驗證完整性。
 
-## 3. 原始碼修正
+## 修改
 
-修改 [tests/html_test/silk_M.html](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/silk_M.html)：
+1. tests/html_test/silk_M.html
+   - Commit 2430c2c23a18c46933608c0ddc7a3470be8e732b；blob 31db9445387dd697cc5efb058cd6bb610987cd73。
+   - 將 skirtRenderIndex／hemFacingIndex 移入 initial header，frame 只保存每步變化的 positions、normals、hosiery／skin derived arrays 與 edge-shadow pixels。
+   - 新增 staticIndexBufferLayout='initial-header-only'；capture status 清楚區分未壓縮 JSONL 與實際寫入檔案大小。
 
-- `runCapture(kind)` 在設定 `silkReferenceCapture.running=true` 後、capture try block 前宣告 invocation-local `let nextFrameIndex=0`。
-- `silkReferenceCapture.afterFrame` 使用同一 lexical binding：先驗證 `fixedSteps===1`、`displayDtSeconds===1/90`、`accumulatorSeconds===0) 與預期 wind time，再用當前 index 建立 frame，之後才遞增。
-- 外層 loop 原本的 `nextFrameIndex===i+1` 與 `capturedFrame.stepIndex===i` 檢查完全保留。每次 ordinary／rise capture 或失敗後重試都會建立新 counter，不會共用前一次狀態。
-- 沒有把 counter 放到 `window`、共享 capture object 或全域 scope；其生命週期與唯一使用者 `runCapture()` invocation 相同。
+2. tests/html_test/reference_repeatability.html
+   - Commit 7f939a4ec53c7e1e39cc300706acc1bac11ef2b1；blob dc08de9f7358ad144d29779ce7b4f4302eef35a9。
+   - 將 staticIndexBufferLayout 納入 compatibility validation。
+   - 驗證 index array 為 Uint16Array／Uint32Array、長度是非零 triangle list、position array 是 xyz tuples，且所有 index 都在 vertex range 內；拒絕 frame 重複攜帶 static index buffers。
 
-## 4. 遞迴影響檢查
+3. docs/IMPLEMENT_DETAIL.md §10.3
+   - Commit 7fd509fa7e64b5d54127d650e90f461362c2516c；blob b4f65ac719b501d763ed79c6c3b893a7bf2e707b。
+   - 記錄 static index ownership、comparator 檢查及 raw／stored bytes 定義。
 
-本次修改只補上 test harness 的區域變數 binding：
+4. docs/WORK_LOG.md §69
+   - Commit 6b118615f72a34b7ae9d1997b4a3a6ae6747fe74；blob bda0bddded3b57f88455d22fbbb7cab55fdc006e。
 
-- **不變更 authoritative HTML：**`silk.html` 與其函式、公式及畫面語意未修改。
-- **不變更 simulation：**`animate()`、1/90 s fixed dt、wind clock、150-step input trajectory、45-step release boundary、`physics()`、collision、contact deposit、`drape.step()`／`drape.flush()`、derived data 與 update order 均未修改。
-- **不變更 capture format：**V3 header／frame payload、JSONL／gzip writer、File System Access、failure abort、source/test SHA metadata 均未修改。
-- **不變更 comparator：**`reference_repeatability.html` 的 V1／V2／V3 validation、streaming read、numeric／typed-array comparison 與 EOF checks 均未修改。
-- **不變更 native 專案：**C／HLSL／CSO／ABI、build/package scripts、native regression 及人工 logs 均未修改。這次錯誤沒有 native source 對應需求，因此未引用或移植 `native-d3d11-foundation` 原始碼。
-- **文件取捨：**IMPLEMENT_DETAIL §10.3 補充 per-run frame-index ownership；WORK_STATUS、WORK_LOG、LAST_WORK_REPORT 同步。IMPLEMENT_PLAN 的 acceptance wording 未變，SILK_REF 索引對應的 authoritative source 未變，所以兩者不修改。
+5. docs/WORK_STATUS.md
+   - 最新 commit 4336fb385c7728bd151c8cc089064cbdd827fc33；blob bb11564f31e1df4c18b1e54ff94db187fa9c1a1e。
 
-## 5. 驗證結果與界線
+IMPLEMENT_PLAN.md 與 SILK_REF.md 未修改：§8.1 acceptance 與 authoritative silk.html semantics 未改變。
 
-已執行的 source／synthetic checks：
+## 影響檢查
 
-- 修改後 reference-capture IIFE 通過 V8 syntax parsing。
-- 靜態 scope assertion 確認 `nextFrameIndex` 宣告位於 `runCapture()` 內且先於 `afterFrame` closure；修改後共有一個 declaration 與六個 references。
-- `reference_repeatability.html` inline comparator script 通過 V8 syntax parsing。
-- Synthetic callback-loop 以固定 clock contract 執行 150 次，逐步驗證每次恰好一步、counter 由 `i` 變成 `i+1)、frame index 等於 `i)；首末 frame index 為 0／149，PASS。
+變更只涉及 test-only reference serialization、comparator 與文件。Static indices 移入 initial header 不改變任何 per-step render vertices；150 個 1/90 s steps、wind clock、input trajectory、step 45 release、solver／flush order 均保留。未修改 silk.html、native C／HLSL／CSO／ABI、build scripts、native tests、silk_M_chrome.bat 或人工 compile/debug logs。未使用 native-d3d11-foundation source，因故障僅在 HTML V3 schema ownership。
 
-**未完成的實機驗證：**目前執行環境沒有目標 Chrome DOM／WebGL／File System Access browser runtime，因此沒有實際點擊頁面執行 ordinary／rise capture，也沒有實際驗證 `CompressionStream`、檔案寫入、gzip read-back 或兩份真實 V3 JSONL 比較。V8 syntax 與 synthetic loop 只驗證這次 lexical fix 和 callback/index control flow，不等同 Chrome integration PASS。這次沒有重新執行 Windows/UCRT64 build 或 D3D11 runtime；既有人工 logs 沒有被改寫，也不宣稱它們覆蓋這次 browser capture。
+## 驗證
 
-## 6. Commits
+- V8 syntax parse：silk_M.html 主 app script、profiler script、reference_repeatability.html comparator 均 PASS。
+- Source assertions：static indices 位於 initial header 且不再出現在 frame source；metadata 與 size labels 均存在。
+- 使用 comparator 的實際 validateCapture()／validateJsonLinesFrame() 和 typed-array helpers 建 synthetic fixtures：合法 header／frame 各為 0 errors；缺少 hem index、越界 index、錯誤 static layout、frame 重複 static index 均遭拒絕。Index helper 也拒絕 missing、非 triangle 長度與錯誤 typed-array type。
+- 這些是 source／synthetic tests，不是 Chrome integration。
 
-- [V3 frame-counter 修正](https://github.com/einekuhmachtmuh/silk/commit/ee898cd3e15cf80da8d830afccec792b64a0980a)；新 `silk_M.html` blob：`96801a5a608f62ee1410e771b68ebb7c7b476431`。
-- [IMPLEMENT_DETAIL §10.3](https://github.com/einekuhmachtmuh/silk/commit/be66f384215b951bb5d4e4938faad347a1336fcc)。
-- [WORK_STATUS](https://github.com/einekuhmachtmuh/silk/commit/da59843c996af79028887421923023d4fbc8cdb1)。
-- [WORK_LOG §68](https://github.com/einekuhmachtmuh/silk/commit/6f02b1de7c29ca26cc3e618569d3f2d58ce0a3d3)。
+## 限制與下一個 gate
 
-## 7. 下一個實作閘門
+本環境沒有目標 Windows Chrome／WebGL／File System Access runtime；未產生 ordinary／rise V3 JSONL(.gz)，未驗證 gzip footer、FileSystemWritableFileStream close 後的 read-back bytes，也未測量修正後新檔案大小。未執行 Windows/UCRT64 build、native regression 或 D3D11 runtime。
 
-在固定 target Chrome、GPU／driver、viewport、DPR、camera 與 lighting 下，ordinary 與 rise 各至少執行兩份新的 V3 150-step capture，再用 `reference_repeatability.html` 比較相同 scenario。確認 repeatability 後，才有根據制定 per-field tolerances、完成 native decoder／comparator 並接入 native regression。未達成前不凍結 Stage 5 correctness baseline，也不修改 authoritative stocking／skirt solver 或 HLSL。
+下一步須在目標 Chrome 對 ordinary 與 rise 各至少產生兩份 V3 capture，以更新 comparator 檢查 150 frames、header topology、完整 EOF 與 repeatability；之後才能建立 per-field tolerances、native decoder／comparator 並接入 native regression。Stage 5 未 freeze 前，不修改 authoritative solver／HLSL，也不開始侵略性最佳化。
+
+tests/compile.log（blob 719fb9f278359bffe9006a879761d7eaa61cffe0）及 tests/debug.log（blob 293005da7893718b6d3e8a5f89fb5bc36c4f1bcd）保持原樣；其 PASS 不涵蓋本輪 HTML capture integration。
