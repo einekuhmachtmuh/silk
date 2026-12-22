@@ -156,7 +156,7 @@ Zone anchor 之間以連續插值取得 lambda，避免在單一 row 形成不�
 4. 對無法在 2D 平面完全保持全部 rest-edge lengths 的 chart，保存 residual 並以 debug heat map 顯示，不把 flattened result 宣稱為無失真的幾何展開。
 5. 左右腿 chart 分開輸出；rise／panty panel 暫以獨立診斷區表示，待 rise topology 的有效性政策確定後才把兩側合併成完整 pattern。
 
-目前 CPU prototype 的 atlas 只做第一階段近似：先依每列及每欄的平均 rest segment length 建立平面初值，再對共享 triangle edges 做固定權重（0.35）的迭代 edge-length relaxation；預設 80 iterations，最多 500。最初兩個 atlas vertices 固定以約束剛體自由度。程式輸出 mean／RMS／max edge relative residual 及 inverted triangle count。它不是完整 constrained least-squares／isometric unfolding solver，也沒有保證全域收斂；edge residual 與 inversion 數字是必要診斷，不能以 SVG 外觀代替。
+目前 CPU prototype 的 atlas 只做第一階段近似：先依每列及每欄的平均 rest segment length 建立平面初值，再對共享 triangle edges 做固定權重（0.35）的迭代 edge-length relaxation；當目標邊長大於目前邊長時，兩端點沿邊方向分開移動，反之靠近。預設 80 iterations，最多 500。最初兩個 atlas vertices 固定以約束剛體自由度。程式輸出 mean／RMS／max edge relative residual 及依 source UV orientation 判斷的 inverted triangle count。它不是完整 constrained least-squares／isometric unfolding solver，也沒有保證全域收斂；edge residual 與 inversion 數字是必要診斷，不能以 SVG 外觀代替。
 
 這個 2D atlas 是材料度量與 POM 的視覺化，不是自由懸垂的 3D 未穿褲襪。若後續需要 3D relaxed garment，必須另行選定 embedding／pattern-to-3D 方法，並以 bending、重力、邊界與接觸模型求解；不能只把當前 body surface 沿法線縮回某個固定百分比。
 
@@ -229,7 +229,7 @@ CLI 參數：--set-zone NAME:COURSE:WALE 可重複調整六區方向性 lambda�
 
 ### 4.4 Preset 與可重現性
 
-Preset 包含 schema version、algorithm ID、source branch、geometry hash、preset hash、120D、legacy elastic 65、unknown model-unit scale、axis mapping、atlas iteration count、zone anchors／ranges／midpoints 與 VISUAL_PRIOR provenance。Preset hash 逐欄位計算，不把 struct padding 或字串 pointer 納入 hash。相同 geometry、algorithm ID、axis mapping、iterations 及 zone parameters 應產生相同 preset hash；這項 determinism 尚待目標端執行驗證。
+Preset 包含 schema version、algorithm ID（目前 `regarment-cpu-atlas-v2`）、source branch、geometry hash、preset hash、120D、legacy elastic 65、unknown model-unit scale、axis mapping、atlas iteration count、zone anchors／ranges／midpoints 與 VISUAL_PRIOR provenance。Preset hash 逐欄位計算，不把 struct padding 或字串 pointer 納入 hash。相同 geometry、algorithm ID、axis mapping、iterations 及 zone parameters 應產生相同 preset hash；這項 determinism 尚待目標端執行驗證。
 
 report.txt、CSV 與 SVG 寫入指定輸出目錄，不污染 source tree，也不包進 release package。圖面結果只供固定條件下後續人工 A/B；沒有 reference image／實物 POM 時，不得宣稱視覺擬合已完成。
 
