@@ -103,9 +103,9 @@ Zone anchor 之間以連續插值取得 lambda，避免在單一 row 形成不�
 
 已核對的針織物研究支持不可把褲襪當成各向同性、線性、單軸彈簧，但不能直接提供本專案這件 120D 商品的材料係數：
 
-- Jovanović、Penava、Vrljičak（2022）對含 elastane 針織物作循環載入／卸載測試，指出 elastane 含量會影響彈性區域與卸載後未恢復變形；其 wale／course 方向性差異也支持分方向記錄 response。研究樣本與本商品的 yarn／knit construction 未證明相同，因此只作方向性與循環行為的 literature prior。
+- Jovanović、Penava、Vrljičak（2022）對多種 polyamide／elastane plated weft-knitted fabrics 分別沿 wale 與 course 方向進行 tensile 與循環載入／卸載測試，量測 elastic limit、unrecovered elongation、elastic elongation 與 hysteresis index。其結果顯示 elastane 比例會影響 elastic region 及第五循環的 elastic elongation；但作者亦指出，在其分析的 elastane fabrics 中，elastane 比例對 hysteresis index 沒有可辨識的影響。這支持分方向、分載入歷程量測，並不支持任意指定本商品的 hysteresis 係數。研究樣本與本商品的 yarn／knit construction 未證明相同，因此只作 literature prior。
 - Tekerek 等人（2019 online first；2020 卷期）以實驗研究 knitted textiles 的多尺度機械行為，支持 loop／yarn 結構與 fabric-level response 不能只用一個 scalar stretch 描述。
-- Maqsood（2016）研究 polyamide/elastane compression-sportswear knitted fabrics 的拉伸、恢復與壓縮性質；它顯示產品的紗線及針織結構參數會改變伸長與回復。此研究對本專案材質類型較接近，但並非本商品的 tech pack 或同批樣本。
+- Umar、Hussain、Maqsood（2016）研究 polyamide/elastane compression-sportswear knitted fabrics 的機械與壓縮性質；結果將 elastane linear density 與 course density、areal density、recovery、compression 及 stretch／elongation response 聯繫起來。此研究對本專案材質類型較接近，但並非本商品的 tech pack 或同批樣本。
 - du Pasquier 等人（2026）提出 weft-knitted fabric 的多層級機械建模與計算設計框架，支持以實驗資料約束 homogenized／multiscale 模型，而非從 denier 單獨反推出 shell modulus。
 
 因此這輪只把六區 lambda_course／lambda_wale 當作 VISUAL_PRIOR 的 fit parameters。沒有將文獻中的模數、load、伸長率或 elastane 含量移植為本商品係數；也沒有新增 bending、shear stiffness、density、friction 或 hysteresis constants。取得樣本後，應至少分別量測 course／wale tensile response、biaxial response、in-plane shear、bending 及 load–unload cycles。ISO 20932-1:2018 可作 fabric elasticity strip-test 的標準方法起點，但單軸 strip test 不能取代雙軸／剪切測試。
@@ -366,7 +366,7 @@ Recovery view 不得透過攔截／吞掉既有 mouse messages 來簡化渲染�
 
 - Tea Jovanović, Željko Penava, Zlatko Vrljičak, “Impact of the Elastane Percentage on the Elastic Properties of Knitted Fabrics under Cyclic Loading,” Materials, 15(19), 6512 (2022), published 2022-09-20. DOI: https://doi.org/10.3390/ma15196512. Supports direction-aware and cyclic loading/recovery diagnostics; not a coefficient source for this product.
 - Emine Tekerek, Dani Liu, Brian Wisner, Melvin Mathew, Nestor Castaneda, Mustafa Oncul, Antonios Kontsos, “Experimental investigation of the multiscale mechanical behavior of knitted textiles,” Material Design & Processing Communications, 2(1), e106 (2020; first published 2019-09-03). DOI: https://doi.org/10.1002/mdp2.106. Supports multiscale experimental characterization of knitted textile mechanics.
-- Muhammad Maqsood, “Modeling the mechanical and compression properties of polyamide/elastane knitted fabrics used in compression sportswear,” Journal of the Textile Institute, 107(10), 1240–1252 (2016). DOI: https://doi.org/10.1080/00405000.2015.1100805. Relevant to polyamide/elastane knitted compression fabrics; not the same verified product or construction.
+- Jawairia Umar, Tanveer Hussain, Muhammad Maqsood, “Modeling the mechanical and compression properties of polyamide/elastane knitted fabrics used in compression sportswear,” Journal of the Textile Institute, 107(10), 1240–1252 (2016; first published online 2015-10-15). DOI: https://doi.org/10.1080/00405000.2015.1100805. Relevant to polyamide/elastane knitted compression fabrics; not the same verified product or construction.
 - Cosima du Pasquier, Sehui Jeong, Pan Liu, Susan Williams, Nour Mnejja, Allison M. Okamura, Skylar Tibbits, Tian Chen, “Multi-level mechanical modeling and computational design framework for weft knitted fabrics,” Extreme Mechanics Letters, 82, 102423 (2026). DOI: https://doi.org/10.1016/j.eml.2025.102423. Supports experimental and multilevel mechanical-modeling approaches for weft-knitted structures.
 
 ### Measurement standard
