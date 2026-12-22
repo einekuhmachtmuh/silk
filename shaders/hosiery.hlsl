@@ -59,6 +59,35 @@ float silkBell(float x, float center, float radius)
 	return exp(-t * t);
 }
 
+/*
+ * Provisional knit microstructure. The footprint term suppresses unresolved
+ * frequencies, while the deliberately small amplitude keeps yarn detail from
+ * becoming a high-contrast periodic color band. It affects diffuse dye only:
+ * never coverage, solver stretch, or the GGX normal distribution.
+ */
+float silkBand(float value)
+{
+	float footprint = fwidth(value);
+	return cos(value * silkTau) * exp(-3.2f * footprint * footprint);
+}
+
+float3 silkKnitMicrostructure(float2 uv)
+{
+	float2 yarn = uv * float2(242.0f, 660.0f);
+	float2 footprint = fwidth(yarn);
+	float resolved = 1.0f - smoothstep(0.19f, 0.58f, max(footprint.x, footprint.y));
+	float course = frac(yarn.y);
+	float needle = abs(frac(yarn.x + 0.5f) - 0.5f);
+	float yarnPath = 0.09f + 0.27f * sin(3.14159265f * course);
+	float filamentWidth = max(0.075f, 0.75f * fwidth(needle));
+	float knit =
+		silkBand(yarn.y + 0.24f * cos(silkTau * yarn.x)) * 0.55f +
+		silkBand(2.0f * yarn.x + abs(course - 0.5f)) * 0.45f;
+	float filament = exp(-pow((needle - yarnPath) / filamentWidth, 2.0f));
+	float wale = silkBand(uv.x * 157.0f + 0.10f * sin(silkTau * uv.y * 12.0f));
+	return resolved * float3(knit, filament - 0.30f, wale);
+}
+
 float silkHemLight(float3 p)
 {
 	float2 radial = float2(p.x, p.z + 0.048f);
@@ -208,11 +237,18 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 	float3 edgeSpecular;
 	float grazing;
 	float3 dye = float3(0.092f, 0.091f, 0.098f);
+	float3 microstructure;
 	float3 color;
 	float softboxNoL;
 	float edgeNoL;
 
 	litNormal = dot(normal, view) < 0.0f ? -normal : normal;
+	microstructure = silkKnitMicrostructure(input.uv);
+	if (input.riseChart.z > 0.0f)
+		microstructure = lerp(
+			microstructure,
+			silkKnitMicrostructure(input.riseChart.xy),
+			input.riseChart.z);
 
 	/*
 	 * Patch stretch is a geometric solver signal, not measured knit porosity.
@@ -264,6 +300,10 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 	color += float3(0.053f, 0.086f, 0.106f) *
 		pow(max(dot(litNormal, silkEdgeLight()), 0.0f), 3.6f);
 	color += float3(0.023f, 0.023f, 0.026f) * pow(saturate(1.0f - facing), 3.6f);
+	color *= 1.0f +
+		0.010f * microstructure.x +
+		0.006f * microstructure.y +
+		0.004f * microstructure.z;
 
 	/*
 	 * These are directional-light approximations, not measured area-light
