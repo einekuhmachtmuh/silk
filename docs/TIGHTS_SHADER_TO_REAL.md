@@ -36,7 +36,7 @@ Shell 的 material coordinates 代表放鬆針織布的 course／wale 方向與�
 
 ### 1.2 為何不把整件 garment 做成顯式 yarn solver
 
-[PAPER] Poincloux 等人的 knitted-fabric model 顯示，針織片材的主要力學可由 yarn bending energy、固定的 crossing-point topology 及 yarn-length constraint 共同解釋；Dinh 等人則以 representative unit cell（RUC）、mesoscale yarn、yarn contact/friction 與 homogenization 預測 tensile/shear response，並與實驗比較。這些結果支持 yarn/loop 結構是物理來源，但不代表即時應逐根 yarn 求解。
+[PAPER] Poincloux 等人的 knitted-fabric model [1] 顯示，針織片材的主要力學可由 yarn bending energy、固定的 crossing-point topology 及 yarn-length constraint 共同解釋；Dinh 等人 [2] 則以 representative unit cell（RUC）及 mesoscale analysis 預測 tensile/shear response，並與實驗比較。Morooka 等人直接研究褲襪腿部圓筒上的 plain-knit stitch geometry [5]，說明 loop geometry 必須連同 cylinder/body geometry 與紗線結構考慮。這些結果支持 yarn/loop 結構是物理來源，但不代表即時應逐根 yarn 求解。
 
 **採用決策：**
 1. 用 yarn/loop RUC 或實物雙軸量測建立 shell constitutive response。
@@ -198,7 +198,7 @@ zone_weights 可在邊界做平滑混合，但不能因 vertex color 是 0.8 就
 
 Microfiber 通常是指單根 filament 的線密度細於某個 dtex 門檻；產業／標準體系對分級可能不同。公開技術文件中常見以單絲小於 1 dtex 作為 microfiber 的工作定義，但不能把此門檻當成所有 hosiery 品牌都採用的唯一法定定義。
 
-本專案的 provisional assumption：**polyamide microfiber filament，搭配 elastane；單絲細度先以 <1 dtex/filament 作為待確認條件，不把它當成已知商品規格。**
+本專案的 provisional assumption：**polyamide microfiber filament，搭配 elastane；單絲細度先以 <1 dtex/filament 作為待確認條件，不把它當成已知商品規格。** Nordic Ecolabelling 文件確實以小於 1 dtex 描述其清潔用品產品組的 microfibre [I1]，但其 scope 是清潔布／拖把，不是 hosiery 標準；此處只借作工作門檻，不能宣稱為襪品業界的通用定義。
 
 ### 6.2 120D 只給出總線密度
 
@@ -232,7 +232,7 @@ $$120D=120\ g/9000\ m=133.333\ldots\ dtex$$
 
 ### 7.2 Stretch 如何改變孔隙與 coverage
 
-局部 stretch 會改變 loop shape、course/wale pitch、yarn orientation、yarn length per current area 及 pore geometry；但不代表 stretch 只要增加 10%，alpha 就按某個固定比例下降。應由 deformed unit cell 或受控 stretched sample 的影像量測，取得不同 (λc,λw,γcw) 下的 projected coverage／open-pore fraction。
+局部 stretch 會改變 loop shape、course/wale pitch、yarn orientation、yarn length per current area 及 pore geometry；但不代表 stretch 只要增加 10%，alpha 就按某個固定比例下降。Tomovska 等人對 nylon pantyhose 的研究量測的是水蒸氣 permeability 在 relaxed／extended 狀態下的變化 [4]，不是可見光 transmittance；不能拿該研究的 moisture permeability 結果直接當 opacity／alpha 數據。應由 deformed unit cell 或受控 stretched sample 的影像量測，取得不同 (λc,λw,γcw) 下的 projected coverage／open-pore fraction。
 
 對單一 yarn orientation family，若 reference yarn length per reference area 為 q0（m yarn/m² fabric），其材料方向為 t0，在局部 affine surface deformation 下：
 
@@ -270,7 +270,7 @@ $$L_{out}=L_{refl}+T_{eff}L_{bg}$$
 
 ### 7.5 Reflection model 選擇
 
-- **首選研究基礎：**fiber/yarn BCSDF 或可查表的 fiber scattering model，再依 yarn/loop topology 聚合；Aliaga 等人的 textile-fiber appearance model 表明單絲截面與低層級光學參數會影響 cloth scattering。
+- **首選研究基礎：**fiber/yarn BCSDF 或可查表的 fiber scattering model，再依 yarn/loop topology 聚合；Aliaga 等人的 textile-fiber appearance model [3] 提供纖維層級外觀模型依據。Morooka 等人的 pantyhose reflectance 實驗 [6] 則顯示 yarn structure 與量測方向／角度需一併考慮，故不能只用一個 isotropic roughness 代表整個樣本。
 - **即時近似：**對 yarn envelope 使用非金屬介電 microfacet model（例如 anisotropic GGX）作較大尺度反射，再以預計算 fiber/yarn scattering LUT 補足 filament effect。F0、roughness、anisotropy 需用目標樣本量測 fit。
 - **Kajiya–Kay：**適合具明確細長方向的 hair/fiber-like strand highlight，可用於顯式 strand/yarn detail 的局部近似；不宜直接當作整件 knitted fabric 的完整 BRDF，也不能代替孔隙透射。
 - **禁止：**用單一 stylized strip highlight 代替實際 yarn orientation distribution，或以 Fresnel term 產生假 opacity。
@@ -310,7 +310,7 @@ HLSL 仍須遵守 D3D11.1 FL11_1／SM5.0。任何後續 HLSL optimization 前，
 
 ### 9.1 使用者提供的 Abel & Lula 圖片／商品
 
-使用者提供的 Superstellar URL 原始路徑無法直接開啟；搜尋確認相符商品頁為 [Abel & Lula Kids Girls Maillot In Black](https://superstellar.us/collections/tights/products/abel-lula-kids-girls-maillot-in-black)。公開頁面描述黑色 tights 與均勻 glitter finish，size table 主要提供年齡／身高（例如 4 years／104 cm、6 years／116 cm 等），沒有可核實的 relaxed garment waist/hip/thigh POM、yarn construction、fiber DPF、knit gauge 或伸長曲線。
+使用者提供的原始 URL 路徑（/products/abel-lula-kids-girls-maillot-in-black）未能直接解析；可核對的商品頁是 [Abel & Lula Kids Girls Maillot In Black](https://superstellar.us/collections/tights/products/abel-lula-kids-girls-maillot-in-black)。該頁提供的是 age／body-height size chart（例如 4 years 對應 104 cm、6 years 對應 116 cm），並描述 black tights 與 subtle glitter finish；沒有 relaxed garment waist/hip/thigh POM、yarn construction、fiber DPF、knit gauge 或伸長曲線。
 
 因此該圖片可作為「完整 maillot/tights 穿著外觀與上身／下身連續包覆」的視覺參考，但不能拿它推算 120D microfiber 的物理參數，也不能把 age/height size chart 當成 garment flat-lay dimensions。頁面描述的 glitter finish 亦未證明是本專案目標的 matte／black microfiber finish。
 
@@ -322,7 +322,7 @@ HLSL 仍須遵守 D3D11.1 FL11_1／SM5.0。任何後續 HLSL optimization 前，
 | Fiore opaque microfiber 120 DEN | 81% PA、18% elastane、1% cotton；商品頁提及 covered yarn、cotton gusset、reinforced zones | 供應商 yarn COA、精確分區 POM、stitch topology、光學數據 |
 | Knittex Silky 120 DEN | 95% PA、4% elastane、1% cotton；size chart 提供 body height／hip ranges | garment relaxed dimensions、各區負鬆量、單絲 DPF、雙軸力學曲線 |
 
-這些是品牌／零售公開產品資料，不是工廠 tech pack；它們只用來證明 120D microfiber 商品的配方與結構可以不同，不能把任一組成分指定為我們的唯一真實材料。
+這些是品牌／零售公開產品資料，不是工廠 tech pack；它們只用來證明 120D microfiber 商品的配方與結構可以不同，不能把任一組成分指定為我們的唯一真實材料。Bellissima 品牌頁可核對 Micro 120 的 120D 標示、88/10/2 composition、cotton gusset 與 reinforced toe；Fiore 頁列出 120 DEN、covered yarns、81/18/1 composition；Knittex 頁列出 95/4/1 composition 及 body height/hip chart。這些描述均不是 filament DPF 或 relaxed POM。
 
 ### 9.3 Tech pack／POM 搜尋結果
 
@@ -426,7 +426,7 @@ HLSL 仍須遵守 D3D11.1 FL11_1／SM5.0。任何後續 HLSL optimization 前，
 - ISO 20932-2:2018, *Textiles — Determination of the elasticity of fabrics — Part 2: Multiaxial tests*: https://www.iso.org/standard/69490.html
 - ISO 13938-2:2019, *Textiles — Bursting properties of fabrics — Part 2: Pneumatic method for determination of bursting strength and bursting distension*: https://www.iso.org/standard/74896.html
 - ISO 1144:2016, *Textiles — Universal system for designating linear density (Tex System)*: https://www.iso.org/standard/65267.html
-- Nordic Swan Ecolabel, *Background document: Supplies for microfibre-based cleaning*（microfiber dtex classification example；不是 hosiery product standard）: https://www.nordic-swan-ecolabel.org/4afec1/contentassets/b8e5cd2c60294154964a7b2db2b3b98f/background-document_083_supplies-for-microfibre-based-cleaning-083_english2.pdf
+- Nordic Swan Ecolabel, *Background document: Supplies for microfibre-based cleaning*（其 scope 限於清潔用品；用來說明 <1 dtex 是某一產品組的定義，並非 hosiery universal standard）: https://www.nordic-swan-ecolabel.org/4afec1/contentassets/b8e5cd2c60294154964a7b2db2b3b98f/background-document_083_supplies-for-microfibre-based-cleaning-083_english2.pdf
 
 ### 13.3 品牌／商品公開規格（非 tech pack）
 
@@ -595,7 +595,7 @@ R channel；G 為 0（固定無 tear/fray branch）。Skin shader 以 light matr
 
 本節以目前 blob c44b8183ff529f38a9ae0ccc4c4467c88e3db076 為準。
 
-### 5.0 Release1 pre-fix：歷史函式及與目前版本的差異
+#### A.4.1 Release1 pre-fix：歷史函式及與目前版本的差異
 
 **Source pin：**`cfbb1c69d002025557cc187a932388e21e631a7e:shaders/hosiery.hlsl`，shader blob `8c513db800dc80a35d8c2bc22ebd09f62e2f9d23`。本節只還原 release1 pre-fix；不能將這組公式描述為目前 branch 行為。
 
@@ -648,7 +648,7 @@ $$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
 | Diffuse detail | knit/loop/slub/wale 以不同係數加到 color | 0.055×knit + 0.035×filament 乘 diffuse dye |
 | Transmission | 以 alpha blend 近似，無 yarn transmission model | 仍是 surface alpha baseline；尚未有 measured yarn transmission model |
 
-### 5.1 `hosiery_vs_main`
+#### A.4.2 `hosiery_vs_main`
 
 **輸入：** current position／normal、UV、rest wale、rest position、stretch。
 
@@ -664,7 +664,7 @@ $$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
 
 **限制：**這是 position heuristic，不是依 stitch graph 或 yarn path 產生的 material coordinate；blend region 不保證真實紗線沿弧長與切線連續。Rise chart 是 2D parameterization，不是 yarn graph。
 
-### 5.2 `silkBand`
+#### A.4.3 `silkBand`
 
 目前公式：$`B(q)=\cos(2\pi q)\exp(-3.2\,fwidth(q)^2)`$。
 
@@ -674,7 +674,7 @@ $$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
 
 **限制：**fwidth 是螢幕導數，不是物理 yarn diameter、stitch pitch 或 surface roughness。cosine 不表示 loop cross-section，也不會產生 occlusion、height 或 scattering。未來多個不同 phase 的 pattern 必須各自評估 footprint，不應不加區分地共用一個 axis-maximum gate。
 
-### 5.3 `silkKnitMicrostructure`
+#### A.4.4 `silkKnitMicrostructure`
 
 目前實際計算：
 
@@ -705,7 +705,7 @@ $$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
 
 **判定：**目前 function 是 procedural surface microstructure baseline，不是實際 knit-loop 或 filament geometry generator。它適合當作低成本遠距比較基線，不應作為近距纖維實作終點。
 
-### 5.4 `silkHemLight`
+#### A.4.5 `silkHemLight`
 
 讀取裙擺 edge profile，依 radial angle 取樣 edge RG，估計 hem height、air gap、below-hem distance，使用 smoothstep 組成 legacy/opening blend。
 
@@ -715,7 +715,7 @@ $$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
 
 **限制：**不是 area-light visibility integral，也不是 yarn texture；係數沒有以 hem／hosiery radiometry 校準。
 
-### 5.5 `silkSeatCavity` 與 `silkSeatContact`
+#### A.4.6 `silkSeatCavity` 與 `silkSeatContact`
 
 以 body-local position landmark、Gaussian 和 smoothstep 建立 seat cavity／fold band／contact attenuation。
 
@@ -725,11 +725,11 @@ $$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
 
 **限制：**沒有讀取 contact pressure、gap field、摩擦或測量 BRDF；不能生成 yarn／fiber self-occlusion。
 
-### 5.6 `silkKeyLight`、`silkEdgeLight`、`silkSightLine`
+#### A.4.7 `silkKeyLight`、`silkEdgeLight`、`silkSightLine`
 
 只 normalize constant-buffer vectors，分別提供 key direction、edge direction、view direction。它們不是光源面積、angular distribution、environment radiance 或光譜資料。
 
-### 5.7 `silkAnisotropicLambda`
+#### A.4.8 `silkAnisotropicLambda`
 
 把 view/light direction 投影至 wale/course tangent axes，依兩方向 roughness 計算 Smith-like masking-shadowing lambda。
 
@@ -739,7 +739,7 @@ $$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
 
 **限制：**方向軸是 fabric surface tangent basis，不是單根 filament tangent；roughness 並非由纖維／紗線截面與高度統計 fit。
 
-### 5.8 `silkAnisotropicGGX`
+#### A.4.9 `silkAnisotropicGGX`
 
 目前候選參數：$`roughness_W=0.34`$、$`roughness_T=0.48`$、$`F_0=0.04`$。函式以 anisotropic GGX NDF、Smith-like geometry、Schlick Fresnel 組合 specular lobe。
 
@@ -751,7 +751,7 @@ $$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
 - 沒有 filament cross-section、折射／吸收、內部透射、multiple scattering 或 yarn-volume occlusion。
 - 兩個 directional samples 不是對真實 softbox／environment radiance 的完整積分。
 
-### 5.9 `hosiery_ps_main`
+#### A.4.10 `hosiery_ps_main`
 
 目前主要計算順序：
 
@@ -771,7 +771,7 @@ $$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
 - 舊 release1 曾將 $`R(e)=1/(1+2.65e)`$ 與 stretch 合併進 alpha retention；目前 hosiery surface alpha 已不使用這個 stretch retention。
 - 同型式公式仍在 `shaders/hosiery_shadow.hlsl`，但用途是 skin-side shadow coverage proxy，不能混稱為目前 hosiery alpha。
 
-### 5.10 `hosiery_shadow_vs_main` 與 `hosiery_shadow_ps_main`
+#### A.4.11 `hosiery_shadow_vs_main` 與 `hosiery_shadow_ps_main`
 
 **[SOURCE]** 這是一條獨立的 skin receiver shadow caster path，不是 hosiery visible-material pass。
 
@@ -781,7 +781,7 @@ $$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
 
 **物理意義：**目前只是一個 stretch-conditioned shadow opacity proxy，不能代表 yarn projected area、fiber self-shadow 或光學 transmittance。未來應由 projected yarn/loop geometry 或經量測校準的 projected coverage 產生；不可把這條 shadow path 當作 visible filament renderer。
 
-### 5.11 目前 shared helpers 與 pixel shader 的可重現公式
+#### A.4.12 目前 shared helpers 與 pixel shader 的可重現公式
 
 以下公式是把目前 `shaders/hosiery.hlsl` 的 function body 改寫成數學／資料流，不是新的物理模型。
 
