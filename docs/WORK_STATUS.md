@@ -2,12 +2,43 @@
 
 更新日期：2026-12-22
 工作分支：native-d3d11-dev
-本輪工作：新增獨立外裙面拖拉輸入／PBD pin path，將褲襪反射候選改為各向異性 GGX，修正 GGX π normalization，並同步設計／驗收文件
+本輪工作：追加修正黑色 120D hosiery 的 patch-stretch 透明度與未校準週期圖樣；保留 anisotropic GGX 與既有外裙拖拉實作
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪程式碼：修改 src/skirt.h/.c、src/pointer_state.h、src/app.h、src/main.c、src/win32_app.c、tests/math_test.c 與 shaders/hosiery.hlsl；未修改 CSO、constant-buffer ABI、HTML harness 或 build scripts。規格文件與 source index 已同步更新；既有 V3 ordinary／rise repeatability 數值與歷史 log 均保持原樣。
+本追加程式碼：僅修改 shaders/hosiery.hlsl（commit f35eceb647c5f053bc6d37066c3170bb7dce9a09）；未修改 C source、renderer vertex input／constant-buffer ABI、CSO、HTML harness、mesh topology、solver、build scripts 或人工 test logs。另更新 IMPLEMENT_DETAIL、SILK_REF、HOSIERY_DENIER_AND_RENDERING、WORK_STATUS、WORK_LOG 與 LAST_WORK_REPORT。前一工作完成的 outer-skirt drag 與 GGX NDF normalization 保持不變。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
+
+## 最新追加 checkpoint（2026-12-22：120D hosiery coverage／microstructure）
+
+### Source diagnosis and fix
+
+- 新增 source commit：f35eceb647c5f053bc6d37066c3170bb7dce9a09；HLSL blob：7f70d5daa763abc88e95b62500d0d9f03a4a4663。
+- release1 近距規律明暗對應舊 shader 的 knit／filament／slub／wale 與獨立 rib periodic lanes。pixel-footprint attenuation 在 minification 時才衰減；近距放大時 pattern 恢復，因此無法解決近距規律顏色不均。
+- release2 矩形露膚最符合舊 stretch-retention alpha path：active solver patch 對局部 mesh vertices 寫入 stretch，舊 shader 再以 R(e)=1/(1+2.65e) 降低 alpha coverage。面向 view 的 baseline=0.966 時，忽略 K term，e=0.5／1.0 將 sheet coverage 降至約 0.766／0.604；這能把 solver patch 的局部形狀顯示成矩形半透明區。此為 source-supported strongest hypothesis，尚待新實機圖確認。
+- 本追加修改移除 native hosiery PS 的 periodic knit／filament／slub／wale／rib color／coverage terms，以及 stretch-to-alpha、thin-sheet 與 stretch color tint。alpha 回到 view-angle empirical baseline；stretch 只留作 restWale 與 UV tangent 的 blend，保留既有 GGX sheen。
+- review 了 leg skin／hosiery chart、saddle cut／rise bridge reserved vertices、body-pose 同步位移及 renderer front/back transparent passes。未找到足夠證據將該局部現象歸因於 topology；本輪未改 mesh、renderer、solver 或 camera／pointer／skirt drag。
+
+### Recursive impact review
+
+- C-side SilkRendererHosieryVertex、VS／PS entrypoint、input layout、constant-buffer ABI、texture/sampler slot、兩個 GGX directional lights、hem／seat contact、雙面 cull／blend/depth states 均未改；沒有新增或刪除跨語言結構欄位。
+- 移除的 HLSL helpers silkBand／silkHash／silkNoise／silkKnitDetail 只服務於 hosiery periodic channels；已回讀 shader 確認沒有剩餘呼叫。ddx／ddy 仍只用於 pixel UV tangent construction；GGX NDF 與既有 0.5*silkTau=π normalization unchanged。
+- 未修改 silk.html 原始基線，也沒有把 native shader 的 fallback 回寫至 HTML；SILK_REF 明確區分 legacy source formula 與 native current path。
+- outer-skirt drag source、pointer lifecycle、skirt PBD pin ordering、body reflex 與 stocking solver 均未修改。
+
+### Verification boundary
+
+- GitHub read-back 確認 shader 目前不含 silkBand／silkHash／silkNoise／silkKnitDetail、stretch-retention、thin-sheet 或 stretched-knit output；alpha density expression 不讀 input.stretch；GGX calls、entrypoints 與 CB 定義仍存在。
+- 已以數值計算核對舊 coverage formula 對 e=0.25／0.5／1.0 的影響；這是公式檢查，非 shader execution。
+- 沒有可用的 Windows/UCRT toolchain、D3DCompiler、D3D11.1 runtime 或 GPU；本追加沒有執行 SM5 compile／CSO、Debug／Release build、regression、real-GPU pixel compare 或新實機 capture。tests/compile.log／tests/debug.log 未修改；歷史 PASS 不涵蓋新 HLSL。
+- 需要目標端重建 Release 後，以同 zoom／view／lighting／pose 重拍兩張測試；若相同幾何位置仍出現露膚，再開 skin-only／hosiery-only／depth diagnostic 查 mesh/depth overlap，不應先回復 stretch alpha。
+
+### Updated design records
+
+- IMPLEMENT_DETAIL.md §7.10／§7.10.1：更新 native shader material contract，區分 HTML legacy retention 與 native coverage fallback。
+- SILK_REF.md §§4.2–4.3：保留 HTML 公式的索引，同時標記 native override。
+- HOSIERY_DENIER_AND_RENDERING.md：新增本輪 screenshot root-cause hypothesis、公式數值、shader changes 與實機驗收門檻。
+- WORK_LOG.md／LAST_WORK_REPORT.md：記錄遞迴影響與測試限制。
 
 ## 本輪實作 checkpoint（2026-12-22）
 
