@@ -650,3 +650,10 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - 本輪只修改 docs/TIGHTS_SHADER_TO_REAL.md、docs/HOSIERY_PHYSICS_ROADMAP.md、docs/HOSIERY_DENIER_AND_RENDERING.md、docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md、docs/WORK_STATUS.md、docs/LAST_WORK_REPORT.md。沒有修改 C/HLSL、shader、textures、renderer、Makefile/build scripts、tests、人工 logs 或 runtime material settings。
 - 本輪沒有新 target runtime screenshots，亦沒有執行 build、shader compile、unit/regression tests、D3D11 runtime、GPU capture 或 image A/B；本輪結果是文件規格與研究／source read-back，不代表 bake tool 已存在或通過測試。
 - 本階段最重要的未知項目仍是 model-unit-to-metre scale、目標 120D label 指涉的 yarn component、PA/elastane construction、DPF／filament count／cross-section、實際 course/wale directions、局部 fit ratios、摩擦／回復歷史與 optical transmission。現有先驗供第一輪 prototype 視覺搜尋，不宣稱物理唯一識別。
+
+## Geometry numeric inference supplement（2026-12-22）
+
+- 再以 src/profile.c 的 profile points/slopes 與 src/geometry.c 的 profile/thigh/leg point evaluator 數學定義重建固定高度環線；每側 U 方向 128 segments、129 samples，gap=0.004 model units。
+- 得到 profile evaluator source reconstruction：y=0.22 ankle C≈1.0744；y=0.48 distal calf C≈1.2614；y=0.87 calf C≈1.7345；y=1.08 upper calf C≈1.7360；y=1.62 knee C≈1.5946（左右略不同）；y=2.26 upper thigh C≈1.9577 model units。
+- 套用相應 zone lambda_course priors 後反推的 intrinsic relaxed circumferences：ankle 0.9593–1.0331；distal calf 1.0339–1.1467；calf 1.4218–1.5769；upper calf 1.4230–1.5782；knee 1.3629–1.4903；upper thigh 1.6047–1.7798 model units。
+- 這些不是從現成 SilkStockingMesh rows 直接讀取的精確 renderer circumference。當前 stocking builder 另經 silk_geometry_sample_tights_course 的 angle-dependent course offset；本次固定-height reconstruction 未包含此修正。數值只作 first-pass visual prior／sanity baseline，未轉成 cm，也不是物實量測。
