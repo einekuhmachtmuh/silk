@@ -52,14 +52,15 @@ $$b=0.246+0.0060(120)=0.966$$
 
 | Plan 階段 | Detail 定位 |
 |---|---|
-| 0. 規格／source audit | §§0.1–0.3、§12；原始函式及 HTML anchor 以 SILK_REF 對應段落為準 |
-| 1. Build／platform skeleton | §§1、2.1–2.3、7.3–7.5、9–10 |
-| 2. Static scene／CPU geometry | §§2.5–2.7、3.1–3.11、7.1.1–7.2.1 |
-| 3A. Renderer baseline | §§7.1–7.10 |
-| 3B. Camera／interaction／CPU reference | §§4.1–4.11、6 |
-| 4. Skirt／fixed-step integration | §§4.11、5.1–5.7、8–8.2（逐函式 call schedule） |
-| 5. Correctness baseline freeze | §§4–8、10 |
-| 6–8. Profiling／optimization／candidate acceptance | §§2.6–2.7、7.3、7.11.1–7.11.9、8–8.2、10 |
+| 0. 目標／來源盤點 | §§0.1–0.5、§12；legacy source anchors 以 SILK_REF 對應段落為準 |
+| 1. 平台／場景底座 | §§1–3、7.1.1–7.5、9–10 |
+| 2. 材料資料與量測基準 | §0.3、§7.10.4；研究與 metadata 以 HOSIERY_DENIER_AND_RENDERING／HOSIERY_PHYSICS_ROADMAP 為準 |
+| 3. 物理模型 prototype | §0.5、§4.6；target model selection 見 HOSIERY_PHYSICS_ROADMAP |
+| 4. Target CPU solver | §§4.6–4.11；現有 HTML-derived solver 是 legacy baseline |
+| 5. Contact／garment integration | §§4.6–4.11、§§5.1–5.7、§8 |
+| 6. Optical／material model | §§7.9–7.10.8；量測與校準見 HOSIERY_DENIER_AND_RENDERING |
+| 7. Integrated acceptance | §§3–8、10；分開記錄 physical、visual、interaction 與 legacy compatibility |
+| 8. Profiling／optimization | §§2.6–2.7、7.3、7.11.1–7.11.9、8–8.2、10 |
 | 9. Release | §§9–10 |
 
 若 Plan 階段與單一函式細節看似衝突，先按 WORK_PROMPT、HOSIERY_PHYSICS_ROADMAP 與 IMPLEMENT_PLAN 的優先序判斷目標；再閱讀本 branch `silk.html` 與 `SILK_REF.md` 確認 legacy 行為及相依影響。不得以 legacy formula 反向覆蓋已批准的物理模型方向；foundation branch 的 native code 只可用於對照資料布局、排程或測試經驗。
@@ -1685,6 +1686,9 @@ V1（schemaVersion=1）與 V2（schemaVersion=2）仍以舊 single-JSON path 解
 此 comparator 位於獨立 HTML，不會載入或執行 silk_M.html／silk.html，因此本身不進入 profiler、RAF、solver、renderer 或 native app 的 runtime path。V3 paired-comparison 已有 target-capture 結果摘要；但原始 JSONL／JSONL.GZ 未提交在 repository，不能由摘要重建 native regression input。synthetic fixtures 與 syntax parsing 仍不可替代真實 native-vs-HTML comparison。
 
 **JSON 檔案輸出位置：**效能 profiler 與 fixed-step reference capture 共用 window.__silkTestOutputDirectory。第一次按下 capture 按鈕時，透過 showDirectoryPicker({mode:'readwrite'}) 要求使用者選擇輸出資料夾；請選擇 tests/html_test（即本 HTML 所在資料夾）。同一頁面工作階段共用 FileSystemDirectoryHandle；重新載入頁面後須再次選取。Profiler 維持既有 capture-end JSON／gzip 寫檔流程。V3 reference capture 則建立帶 timestamp 的 .jsonl.gz（支援 CompressionStream 時）或 .jsonl 檔案，先寫一行 header，再於每個 animate() callback 返回後、下一 fixed step 開始前寫入一行 frame；gzip path 以 CompressionStream／DecompressionStream 串流處理，避免建立整份報表 Blob 或同時保留 150 個 frames。Capture status 的 `rawBytes` 是 UTF-8 未壓縮 JSONL bytes，`storedBytes` 是實際送入 FileSystemWritableFileStream 的輸出 bytes；gzip 模式下兩者不同是壓縮結果，不是 stream truncation 指標。這些序列化及檔案 I/O 不在 physics()、drape.step()、drape.flush() 或 render pass 內執行，但寫入耗時會延長 reference capture 的步間隔；它不改變固定 dt=1/90、wind time、solver input 或 update order。檔案寫入失敗時會 abort 未完成檔案並將 capture 標示為失敗，不會顯示成功或把部分 JSONL 當成完整資料；使用者須重新執行 capture。若 API 不可用、權限被拒或使用者取消選取，capture 不會開始或會明確回報未儲存。選取資料夾須由使用者操作觸發，並要求 read/write 權限；參考 [Chrome Developers — The File System Access API: simplifying access to local files（Pete LePage、Thomas Steiner，2024-08-19）](https://developer.chrome.com/docs/capabilities/web-apis/file-system-access?hl=en)。
+
+**HTML capture 的驗收定位修正（2026-12-22）：**本節記錄的 V1／V2／V3 exporter、comparator、schema 與 historical Stage 5 references，均屬 legacy HTML capture／repeatability／source-compatibility 工具。V3 ordinary／rise paired summaries 證明各 scenario 的 HTML initial + 150 frames 可重複，不證明 native equivalence 或 physical validity。完整 raw captures、native importer 與逐欄 HTML parity regression 只有在明確需要舊行為相容性時才排程；它們不再是新 constitutive model、target CPU reference 或 material shader design 的前置 gate。新模型 acceptance 依 HOSIERY_PHYSICS_ROADMAP.md 及 IMPLEMENT_PLAN.md §§1、8、12、13 執行。
+
 ## 11. 本文件未宣稱的事項
 
 本文件中的函式契約、source-integration 描述與 regression 設計，必須分別解讀；「有 API／有測試 source」不等同「已在目標平台執行」，使用者視覺 smoke report 亦不等同逐材質 pixel equivalence。
