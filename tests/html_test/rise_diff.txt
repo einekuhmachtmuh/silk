@@ -1,3 +1,3 @@
-完成：所有比較欄位的數值完全相同。這仍不是 native equivalence 或 Stage 5 acceptance。
-Scenario: rise 比較範圍：initial state + 150 frames 數值欄位：5878；數值：14951040 完全相同數值：14951040 / 14951040 Typed-array bitwise 相同元素：14842266 有差異的數值欄位：0 結構／非數值差異：0
+完成：150-step JSON Lines streaming capture 的所有比較欄位數值完全相同。這仍不是 native equivalence 或 Stage 5 acceptance。
+Scenario: rise 比較範圍：initial state + 150 frames 數值欄位：7776；數值：102961815 完全相同數值：102961815 / 102961815 Typed-array bitwise 相同元素：102852741 有差異的數值欄位：0 結構／非數值差異：0
 沒有結構或非數值差異。
