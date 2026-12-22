@@ -2928,3 +2928,13 @@ Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery
 - 本環境沒有 Windows／MSYS2 UCRT64 target compiler/runtime；沒有編譯或執行新 source，也沒有執行 bake／`make test`。不能標示 build、regression 或 runtime PASS。
 - 沒有讀取或依據舊的 compile/debug logs，亦未更新這些 logs。
 - 根因仍待目標機輸出確認。下一步在 Windows／UCRT64 執行 `make build/hosiery/intrinsic_rest_v1.bin`，保留完整 console output。若停在 `intrinsic-metric-build`，diagnostic 會指出 triangle 或 record；若停在 geometry/rise 或 asset stage，下一輪再針對該 stage 加細，不先修改其演算法。
+
+
+## 2026-12-22：Add failure localization to intrinsic final validation
+
+- 原 build diagnostics 對 `silk_hosiery_intrinsic_validate()` 只能回報通用 final-validation failure。新增 `silk_hosiery_intrinsic_validate_ex()`，逐一區分 rest metadata、zone、chart metadata、vertex、index、element vertex mapping、element fields、element metric consistency、rise node/copy/adjacency/face。
+- 舊 `silk_hosiery_intrinsic_validate()` 保留為 wrapper；build_ex 改呼叫 validate_ex，將 validation diagnostic 原樣交給 CLI。
+- CLI 亦輸出 validation element field／metric failure 的 vertex triplet 與 metric intermediates。
+- Regression 在有效 rest asset 上暫時將 copied rest element 的 `metric_uu` 設為 0，檢查 validator 回報 chart 0／element 0／element-field-invalid，再還原原值並確認 validate_ex 成功；沒有寫入 asset 或改動 production mesh。
+- Recursive review：所有原 validation predicates、tolerances、iteration order 及 return semantics 保持一致；只把原本的 return 0 分類。Binary schema、serializer、geometry builders、solver、renderer 與 runtime 不變。
+- 目標 UCRT64 build／bake／make test 仍未執行，新增 regression 未驗證；不可將 diagnostics source integration 稱為 root-cause fix 或 PASS。
