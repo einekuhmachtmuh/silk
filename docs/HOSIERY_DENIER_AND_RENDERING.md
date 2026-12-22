@@ -656,7 +656,7 @@ https://jcgt.org/published/0003/02/03/
 | 0.5 | 0.430 | 0.766 |
 | 1.0 | 0.274 | 0.604 |
 
-這是 shader formula 的數學結果，不是對 screenshot alpha 的量測。active patch 的局部 stretch 分布會因此直接成為局部透明度分布；其形狀可能被看成矩形露膚／縫隙。這比修改 leg chart topology 更符合 patch-shaped 症狀。此判斷仍需新實機圖驗證；若修正後仍有同位置幾何露膚，下一階段應以 wireframe、skin-only／hosiery-only、depth／coverage diagnostic 分離 mesh coverage 與 depth occlusion，不應再盲目調 alpha。
+這是 shader formula 的數學結果，不是對 screenshot alpha 的量測。active patch 的局部 stretch 分布會因此直接成為局部透明度分布；其形狀可能被看成矩形露膚／縫隙。這比修改 leg chart topology 更符合 patch-shaped 症狀，但它有明確的時間條件：main loop 在 stocking patch 尚存時（包括 pointer-up 後 release-settling）仍會更新 strain／stretch；patch 完全 park 並清除後，stretch 歸零。單純 body reflex、若沒有 active/releasing stocking patch，並不會自行產生此 stretch。檔名中的 release 可能指 Release build，不能據此判定截圖發生於 release-settling。故此為 source-supported conditional hypothesis，仍需新實機圖驗證；若修正後仍有同位置幾何露膚，下一階段應以 wireframe、skin-only／hosiery-only、depth／coverage diagnostic 分離 mesh coverage 與 depth occlusion，不應再盲目調 alpha。
 
 另外檢查了 leg skin／stocking 的上段分區、saddle chart cut、rise bridge reserved vertices、body-pose 同步位移及 renderer 的 front/back transparent passes。rise bridge 使用刻意保留的 medial chart region，原 C topology 與 HTML baseline 的映射一致；本輪沒有足夠證據把兩側 patch 狀露膚歸因於 topology，也不以改 mesh offset 掩蓋材質 alpha 問題。因此未更動 geometry、body pose、renderer pass、fixed-step 或裙料拖拉路徑。
 
