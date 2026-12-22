@@ -2,11 +2,18 @@
 
 更新日期：2026-12-22
 工作分支：native-d3d11-dev
-本輪工作：新增獨立 CPU garment-recovery inverse-fit CLI、Makefile recover target 與 scripts/build.sh recover；同步材料力學核對及 prototype 限制。P2 production intrinsic asset 仍 blocked。
+本輪工作：修正 regarment.c 的 const qualifier compile error，並使 POM 成功條件同時要求完整環列與完整縱列；已完成 source read-back，UCRT64 recovery rebuild 尚未執行。P2 production intrinsic asset 仍 blocked。
 本輪 source commits：tests/regarment.c 最新 source commit 781f806（含空指標檢查順序、edge relaxation 校正方向、atlas winding 與未計算 metric 的 NaN diagnostics）；Makefile target commit 6367c58；build script recover/clean commits cc082ae、5ec9c6c。相關設計文件 commits 9e3b8b3、871b6b6、358fe9d、69503ac（完整歷史以 branch commits 為準）。
 目標端驗證：工作環境只有 Linux native GCC，無 MinGW-w64 UCRT64 compiler；未編譯／執行 regarment.exe，未產生實際 CSV／SVG；不可標示 PASS。使用者指定 Shopify reference image 亦未能取得，尚未做視覺擬合。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
+## Current checkpoint（2026-12-22：regarment compile qualifier and POM validity fix）
+
+- 修正 tests/regarment.c：silk_regarment_write_outputs 改收 mutable SilkRegarmentFit *，因其呼叫 silk_regarment_calculate_pom 並更新 chart POM summary fields；不使用 const cast。唯一呼叫端的 local fit 本來就是 mutable。
+- silk_regarment_calculate_pom 現在在 dereference 前檢查 fit/chart/mesh/POM stream；成功條件要求至少一個完整 128-segment U ring 及一個完整 113-segment V column，避免 axial summary 為零仍回報成功。
+- 深入檢查 metrics CSV 34-column formatting、POM output/report ordering、edge table sizing、atlas iteration、winding test、CLI parsing 與 mesh/chart cleanup；本輪沒有再發現需要另改的 source defect。
+- tests/compile.log 顯示既有 Debug regression、shader build 與 PE audit 成功，並有 3,315,630 assertions、Win32 pointer 17/17；但 log 不含 recover target。tests/debug.log 是 0-byte empty file。使用者提供的 recovery compiler error 是本輪錯誤證據。
+- 本環境無 UCRT64 compiler；修正後尚未重編譯 tests/regarment.exe，不得標示 recovery build PASS。完整記錄見 docs/WORK_LOG.md 與 docs/LAST_WORK_REPORT.md。
 ## Current checkpoint（2026-12-22：CPU garment-recovery inverse-fit prototype source added）
 
 ### Implementation state
