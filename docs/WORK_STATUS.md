@@ -563,6 +563,7 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - `tests/math_test.c` 現改為僅在跨越 atan2 的 ±π branch cut 時 normalize 相鄰角差；每個 signed cyclic step 必須為正，且整圈 seam closure gap 必須為正。失敗時列出 column／step／angles 或 seam gap。
 - `src/skirt.c` 只補充 minimum-gap scope 註解，未改 runtime math／solver／geometry。IMPLEMENT_DETAIL §5.5–5.6 與 SILK_REF §14.14.1 已同步。
 - Source commits：`6b35a45554bbfc3086999b6e4aa9b99d35821678`（cyclic-order regression）、`082c08b4ea7c924bad0b06a4d43dc0b1cf489f42`（診斷換行）、`b2508976bfcf7a28db9698cccce8ba5067c83c6b`（PAVA control-gap scope comment）。文件 commits：`dca096ca9f483e0e3dfca0285c3a7a8c1f995ee4`（IMPLEMENT_DETAIL）、`540d6ef30ac9b3c59add3afb3002535123c7eae4`（SILK_REF）、`d2ac4c01e8c5e364a5ef3b26f244e3502d02c1c5`／`8d88f3ec3dbc55812ca57c5413c81155c4a5a56f`（WORK_LOG）。
+- `LAST_WORK_REPORT.md` 已完整覆寫；最新報告提交：`b2fd32ea989cd8a33821937a7102db8750a36958`，Markdown 修正：`683f73bd67de4339b6a3d1c75795390c9c72c1fd`。
 
 ### 影響與驗證
 
