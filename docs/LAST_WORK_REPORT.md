@@ -1,30 +1,29 @@
 # 本輪工作報告（2026-12-22）
 
-## 範圍
+## 工作範圍
 
-依使用者要求，本輪只進行參考文件的深入複核與整理，不作任何程式實作修改。再次閱讀 `docs/WORK_PROMPT.txt`，並核對目標文件、專案設計文件、legacy reference、CPU source、renderer、目前／歷史 HLSL、texture/resource ownership 及既有測試紀錄。
+只編寫／修訂深入討論參考文件，不作程式實作。依要求再次閱讀 WORK_PROMPT、IMPLEMENT_PLAN、IMPLEMENT_DETAIL、HOSIERY_PHYSICS_ROADMAP、HOSIERY_DENIER_AND_RENDERING、SILK_REF、GitHub Markdown math rules 及 D3D11.1 optimization guide；讀取既有 compile/debug logs。
 
-## 產出
+## 文件更新
 
-- 更新 [ `docs/TIGHTS_SHADER_TO_REAL.md` ](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/TIGHTS_SHADER_TO_REAL.md)，由概念性物理分析補強成可供後續程式實作的 reference specification。
-- 文件清楚區分 release1 pre-fix historical snapshot 與目前 `native-d3d11-dev` shader；歷史部分逐項記錄 `silkHash`、`silkNoise`、`silkBell`、`silkKnitDetail`、四通道 knit／filament／slub／wale／rib、stretch-alpha retention 及 color contribution。
-- 目前 HLSL 部分記錄 `hosiery_vs_main`、`silkBand`、`silkKnitMicrostructure`、`silkAnisotropicLambda`、`silkAnisotropicGGX`、`hosiery_ps_main`、`hosiery_shadow_vs_main`、`hosiery_shadow_ps_main`、hem／seat helpers 的輸入、輸出、公式、物理意義及限制；另補足 tangent W/T frame 的導數建構和 rest-wale blending。
-- CPU 部分補足 geometry chart、leg/rise patch selection、rise stitch-graph BFS、patch weights、stretch scalar 的具體計算、drag target、solver velocity/position integration、collision/reconciliation、release settling、derived-data update。
-- GPU／resource 部分明列 per-vertex streams、HOSIERY PS SRV、edge profile、skin maps、per-leg shadow coverage/depth targets 的尺寸、格式、owner 和讀寫用途。
-- 新增材料資料 schema、單位與 provenance status、120D 換算、knit unit-cell/yarn graph、triangle+barycentric binding、parallel-transport frame、yarn tube 更新、shell/yarn mechanics 候選、optical compositing、階段化資料流程、ownership 與驗收矩陣。
-- 研究引用保留 8 篇期刊研究，列作者、原題名、中文暫譯、年份、期刊卷頁、DOI 和 publisher/source URL；另列期刊 peer-review policies 的來源 URL。沒有使用逐字非中文引文。
+- [docs/TIGHTS_SHADER_TO_REAL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/TIGHTS_SHADER_TO_REAL.md) 已改為 target-first 文件：描述我們要實作的 120D black microfiber tights，而非以舊版或目前 shader 作為物理規範。舊 source analysis 移至 Appendix A，僅供 legacy audit。
+- 選定 runtime 主模型為 homogenized anisotropic shell，constitutive response 由 yarn/loop RUC 或實測 biaxial data 校準；顯式 yarn/loop geometry 主要負責 rendering／近距 reference。補足 garment rest shape、negative ease、worn equilibrium、POM、course/wale strain、body contact/friction、zone construction 與 shader data contract。
+- 對提示詞作物理修正：zone-average fit ratio 不是 local strain；UV Jacobian 只有在 material metric 已知時才是物理 strain；Fresnel 是反射項，不是 opacity；stretch 必須先改變 loop geometry／pore fraction／projected coverage，再推導 effective transmittance。
+- 加入 Tomovska et al. (2023) 的實際 nylon pantyhose 樣本資料，包括 PA microfiber、PA-covered elastane、yarn notation、stitch density、mass/area、thickness、density、air permeability、theoretical porosity，以及 biaxial extension 下 cover factor。44M／66M／88CE 的 cover factor 在 0、100、121、144% area states 均列入文件。
+- 該研究把 44M／66M 標為 microfiber PA；依 22/20×2 與 33/34×2 yarn notation 計算，單絲約 1.10／0.97 dtex。因此不再把 microfiber 硬性定義為 DPF<1 dtex，而要求取得目標商品 DPF distribution。論文的 cover factor 是 2D image-based surface coverage，不是 visible-light transmittance，也不等於 theoretical volumetric porosity。
+- 加入 120D 公開商品資料：Bellissima、Fiore、Knittex 的成分不同；另有 Abel & Lula 的 maillot body-height size guidance。這些都不是目標商品 tech pack。
+- 找到 Perky Peche sports tights 公開 S/M/L laid-flat／unstretched POM，列出 waist、rise、thigh、leg opening、inseam。明確標示為 sports leggings 的 POM 方法示例，不把尺寸移植到 hosiery。沒有找到目標 120D microfiber pantyhose 的 relaxed garment POM 與 body target POM 成對資料，故不虛構 S/M/L stretch ratio。
+- 研究引用列出作者、原題名、中文暫譯、期刊、卷頁、DOI、publisher URL 與 peer-review 資訊；包括 Poincloux、Dinh、Aliaga、Tomovska、Morooka 1998／1999。另列 ISO 20932-1／2、ISO 13938-2、ISO 1144 與公開品牌商品資料。
 
-## 主要結論與限制
+## 主要物理結論
 
-Release1 的 filament lane、slub、wale、knit、rib 都是 UV procedural scalar signals，沒有建立 filament 的 3D path、cross-section、silhouette/parallax、self-occlusion 或 fiber-level scattering；這是它容易呈現為表面裝飾的模型層級原因之一，但單張 screenshot 不能唯一識別所有畫面 artifact 的根因。
+褲襪必須具有獨立 relaxed garment geometry 與負鬆量，穿著後由 anisotropic membrane/bending mechanics、body contact、friction、gravity 形成 worn equilibrium；不能直接把 garment surface 焊接到 skin surface。主模型選 homogenized anisotropic shell，RUC／實測數據校準；full yarn solver 留作局部／離線 reference。這是即時成本與物理可校準性的折衷，並非已由目標商品驗證。
 
-目前 branch 的 `silkKnitMicrostructure` 仍是 diffuse surface modulation；目前 anisotropic GGX 使用 fabric W/T tangent frame，不是 filament tangent；stretch 不再驅動 hosiery surface alpha，但仍用於 tangent-frame relaxation，且另一條 `hosiery_shadow.hlsl` 仍將 stretch 映射成 skin-side shadow coverage proxy。這些數量均不是已測量的目標商品材料參數。
-
-120D 只決定 yarn linear density（120 g/9000 m）；不能單獨推出 yarn/fiber diameter、filament count、cross-section、porosity、reflectance 或 transmittance。目標商品所需的 yarn construction、filament microscopy、course/wale/stitch dimensions、mechanical curves 與 optical measurements 仍未取得，因此文內候選值沒有宣稱已校準或已作最終模型選擇。
+Zone-average fit ratio 只能作為初始版型／fit condition；local strain 應由 rest material coordinates 到 current surface 的 deformation gradient 計算。Fresnel reflection、pore coverage、transmittance、fabric reflectance 與 skin shadow 必須分開。
 
 ## 變更與驗證界線
 
-- 本輪修改的 repository files 僅為 `docs/TIGHTS_SHADER_TO_REAL.md`、`docs/WORK_STATUS.md`、`docs/LAST_WORK_REPORT.md`。
-- 沒有修改 C/HLSL、shader source、textures、renderer、build scripts、tests、test logs、runtime settings 或 material constants。
-- 讀取了既有 `tests/compile.log`（238 lines）與 `tests/debug.log`（155 lines）；沒有重跑 build、shader compile、unit tests、runtime、GPU capture 或 image A/B。故本輪沒有新的 build/test/runtime PASS 可報告。
-- 文件完成 GitHub read-back 和公式／引用／來源連結格式檢查；文件中所列演算法及資料契約是後續實作規格，不代表已完成程式或產品實物校準。
+- 本輪 repository files 只修改 `docs/TIGHTS_SHADER_TO_REAL.md`、`docs/WORK_STATUS.md`、`docs/LAST_WORK_REPORT.md`。
+- 沒有修改 C/HLSL、textures、renderer、build scripts、tests、test logs、runtime settings 或 material constants。
+- 本輪沒有執行 build、shader compile、unit tests、runtime、GPU capture 或 image A/B；既有 compile/debug logs 不代表本輪 PASS。
+- 目標商品的 yarn component mapping、PA/elastane composition、filament DPF/count/cross-section、machine gauge、course/wale density、relaxed POM、biaxial/shear/bending curves、contact/friction、spectral reflectance/transmittance 仍未知。文件是可供後續實作的物理規格，尚非已校準商品模型。
