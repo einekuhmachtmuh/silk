@@ -103,7 +103,7 @@ $$negativeEase_i=1-G0_i/B_i$$
 1. 由 relaxed POM 建立各 zone 的 rest pattern／rest surface 與 course/wale material frame。
 2. 把 garment 放在 body 外側的初始 dressing configuration；不把 garment surface vertices 直接設為 skin vertices。
 3. 以 waistband／必要的 garment boundaries 建立實際約束；腿筒與 panty panel 不應被任意固定在整圈 skin 上。
-4. 開啟 body unilateral contact、friction 與 shell constitutive response，逐步施加穿著負鬆量並求解。
+4. 以 quasi-static continuation 逐步完成 dressing／boundary engagement；rest material coordinates 與 rest lengths 始終不變，負鬆量由已建立的 garment pattern 與 body target 尺寸差決定，不可每一步直接縮放 rest mesh 來「製造」strain。同步開啟 body unilateral contact、friction 與 shell constitutive response。
 5. 迭代至 contact penetration、force residual、energy／constraint residual 與 garment motion 達到設定容差。
 6. 將平衡狀態作為互動開始時的 worn state；之後 body pose、drag handle 與重力變化再由動態 solver 更新。
 
@@ -160,7 +160,7 @@ Bending energy 另以曲率變化及 bending stiffness 表示，不可把 bendin
 
 $$g_n\geq0,\quad p_n\geq0,\quad g_np_n=0$$
 
-此 complementarity 表示 garment 不得穿入 body，但可在無接觸壓力時局部離開皮膚。切向接觸採 friction law；可先以 Coulomb bound |τ_t|≤μp_n 作候選，再由材料／穿著實驗確認是否需要 stick-slip 或 rate-dependent friction。
+此 complementarity 表示 garment 不得穿入 body，但可在無接觸壓力時局部離開皮膚。若 shell state 儲存 mid-surface，g_n 必須先扣除／納入量測厚度的一半及必要 clearance，不能把 mid-surface 直接當成零厚度 skin contact surface。切向接觸採 friction law；可先以 Coulomb bound |τ_t|≤μp_n 作候選，再由材料／穿著實驗確認是否需要 stick-slip 或 rate-dependent friction。
 
 Body 是支撐與碰撞對象，不是 garment 的 welded target。褲襪可在皮膚表面滑移、在骨點附近局部 lift，也可能因張力而形成皺褶；必須允許這些狀態，而非強制所有 garment vertices 貼在 skin mesh 上。
 
@@ -266,7 +266,7 @@ $$T_{eff}\approx P_{open}T_{air}+(1-P_{open})T_{yarn}$$
 
 $$L_{out}=L_{refl}+T_{eff}L_{bg}$$
 
-不可把 T_eff 與 projected_yarn_coverage 混為同一值。一般 alpha blending 只有在 blend-state 與輸出通道明確實作上述傳輸關係時才可當近似；直接輸出 alpha=1-coverage 並把黑色 RGB 當 source color，並不自動等於物理透射。
+不可把 T_eff 與 projected_yarn_coverage 混為同一值。一般 alpha blending 只有在 blend-state 與輸出通道明確實作上述傳輸關係時才可當近似；直接輸出 alpha=1-coverage 並把黑色 RGB 當 source color，並不自動等於物理透射。現有 transparent pass 若只有傳統 source-alpha blending，未必足以表達獨立的 L_refl 與 T_eff；後續 renderer integration 必須單獨設計 linear-light compositing／layer ordering，不能假設只改 PS alpha 就完成。
 
 ### 7.5 Reflection model 選擇
 
@@ -413,12 +413,14 @@ HLSL 仍須遵守 D3D11.1 FL11_1／SM5.0。任何後續 HLSL optimization 前，
 
 ### 13.1 同行審查研究
 
-1. **Samuel Poincloux, Mokhtar Adda-Bedia, Frédéric Lechenault（2018）**, “Geometry and Elasticity of a Knitted Fabric,” *Physical Review X* 8, 021075. DOI: https://doi.org/10.1103/PhysRevX.8.021075. Publisher record: https://journals.aps.org/prx/abstract/10.1103/PhysRevX.8.021075. APS peer-review policy: https://journals.aps.org/prx/authors
-2. **Tien Dung Dinh, Oliver Weeger, Sawako Kaijima, Sai-Kit Yeung（2018）**, “Prediction of Mechanical Properties of Knitted Fabrics under Tensile and Shear Loading: Mesoscale Analysis Using Representative Unit Cells and Its Validation,” *Composites Part B: Engineering* 148, 81–92. DOI: https://doi.org/10.1016/j.compositesb.2018.04.052. Publisher record: https://www.sciencedirect.com/science/article/pii/S1359836818302439. Peer-review record: https://researchportal.hkust.edu.hk/en/publications/prediction-of-mechanical-properties-of-knitted-fabrics-under-tens/
-3. **Carlos Aliaga, Carlos Castillo, Diego Gutierrez, Miguel A. Otaduy, Jorge Lopez-Moreno, Adrian Jarabo（2017）**, “An Appearance Model for Textile Fibers,” *Computer Graphics Forum* 36(4), 35–45. DOI: https://doi.org/10.1111/cgf.13222. Publisher record: https://onlinelibrary.wiley.com/doi/10.1111/cgf.13222. Journal peer-review information: https://onlinelibrary.wiley.com/page/journal/14678659/homepage/ForAuthors.html
-4. **Elena Tomovska, Lubos Hes, Koleta Zafirova（2023）**, “Water vapour permeability of nylon pantyhose,” *Hemijska industrija* 77(3), 203–210. DOI: https://doi.org/10.2298/HEMIND230103019T. Publisher record: https://www.ache-pub.org.rs/index.php/HemInd/article/view/1089. Journal peer-review policy: https://www.ache-pub.org.rs/index.php/HemInd/en/about
-5. **Hideo Morooka, Yoichi Matsumoto, Harumi Morooka（1998）**, “A Geometric Analysis of the Stitch Form of a Circular Plain Knit Fabric Inserted Over a Cylinder,” *Textile Research Journal* 68(12), 930–936. DOI: https://doi.org/10.1177/004051759806801208. Publisher record: https://journals.sagepub.com/doi/10.1177/004051759806801208. 研究直接討論 pantyhose leg/cylinder 上 plain-knit stitch geometry；研究條件仍不能直接代替本商品 tech pack。
-6. **Hideo Morooka, Kiyohito Wakashima, Yoichi Matsumoto, Harumi Morooka（1999）**, “Reflective Properties of Pantyhose Cloth as Analyzed by an Image Analysis System,” *Textile Research Journal* 69(1), 68–74. DOI: https://doi.org/10.1177/004051759906900111. Publisher record: https://journals.sagepub.com/doi/10.1177/004051759906900111. 研究直接測量 pantyhose fabric 的方向性反射；不提供本專案目標商品的 BRDF。
+1. **Samuel Poincloux, Mokhtar Adda-Bedia, Frédéric Lechenault（2018）**, “Geometry and Elasticity of a Knitted Fabric”（針織布的幾何與彈性）, *Physical Review X* 8, 021075. DOI: https://doi.org/10.1103/PhysRevX.8.021075. Publisher record: https://journals.aps.org/prx/abstract/10.1103/PhysRevX.8.021075. APS peer-review policy: https://journals.aps.org/prx/authors
+2. **Tien Dung Dinh, Oliver Weeger, Sawako Kaijima, Sai-Kit Yeung（2018）**, “Prediction of Mechanical Properties of Knitted Fabrics under Tensile and Shear Loading: Mesoscale Analysis Using Representative Unit Cells and Its Validation”（以代表性單元細觀分析及驗證預測針織布的拉伸與剪切力學性質）, *Composites Part B: Engineering* 148, 81–92. DOI: https://doi.org/10.1016/j.compositesb.2018.04.052. Publisher record: https://www.sciencedirect.com/science/article/pii/S1359836818302439. Peer-review record: https://researchportal.hkust.edu.hk/en/publications/prediction-of-mechanical-properties-of-knitted-fabrics-under-tens/
+3. **Carlos Aliaga, Carlos Castillo, Diego Gutierrez, Miguel A. Otaduy, Jorge Lopez-Moreno, Adrian Jarabo（2017）**, “An Appearance Model for Textile Fibers”（紡織纖維外觀模型）, *Computer Graphics Forum* 36(4), 35–45. DOI: https://doi.org/10.1111/cgf.13222. Publisher record: https://onlinelibrary.wiley.com/doi/10.1111/cgf.13222. Journal peer-review information: https://onlinelibrary.wiley.com/page/journal/14678659/homepage/ForAuthors.html
+4. **Elena Tomovska, Lubos Hes, Koleta Zafirova（2023）**, “Water vapour permeability of nylon pantyhose”（尼龍褲襪的水蒸氣透過性）, *Hemijska industrija* 77(3), 203–210. DOI: https://doi.org/10.2298/HEMIND230103019T. Publisher record: https://www.ache-pub.org.rs/index.php/HemInd/article/view/1089. Journal peer-review policy: https://www.ache-pub.org.rs/index.php/HemInd/en/about
+5. **Hideo Morooka, Yoichi Matsumoto, Harumi Morooka（1998）**, “A Geometric Analysis of the Stitch Form of a Circular Plain Knit Fabric Inserted Over a Cylinder”（圓筒上圓形平針織物線圈形態的幾何分析）, *Textile Research Journal* 68(12), 930–936. DOI: https://doi.org/10.1177/004051759806801208. Publisher record: https://journals.sagepub.com/doi/10.1177/004051759806801208. 研究直接討論 pantyhose leg/cylinder 上 plain-knit stitch geometry；研究條件仍不能直接代替本商品 tech pack。
+6. **Hideo Morooka, Kiyohito Wakashima, Yoichi Matsumoto, Harumi Morooka（1999）**, “Reflective Properties of Pantyhose Cloth as Analyzed by an Image Analysis System”（以影像分析系統分析褲襪布料的反射特性）, *Textile Research Journal* 69(1), 68–74. DOI: https://doi.org/10.1177/004051759906900111. Publisher record: https://journals.sagepub.com/doi/10.1177/004051759906900111. 研究直接測量 pantyhose fabric 的方向性反射；不提供本專案目標商品的 BRDF。
+
+- Textile Research Journal peer-review policy（References 5–6；double-anonymous peer review）: https://journals.sagepub.com/author-instructions/TRJ
 
 ### 13.2 標準與官方技術資料
 
@@ -430,7 +432,7 @@ HLSL 仍須遵守 D3D11.1 FL11_1／SM5.0。任何後續 HLSL optimization 前，
 
 ### 13.3 品牌／商品公開規格（非 tech pack）
 
-- Bellissima by FAP, *Collant Micro 120*: https://www.bellissimafap.it/en/products/micro-120
+- Bellissima by FAP, *Micro Tights 120*: https://www.bellissimafap.it/en/products/micro-120
 - Fiore, *Opaque microfiber tights, 120 DEN*（零售商規格頁）: https://www.tightsstore.co.uk/brands/fiore/elite/fiore-opaque-microfiber-tights-120-den.html
 - Knittex, *Silky 120 denier ladies opaque extra smooth tights*: https://pippi.ie/products/silky-120-denier-ladies-opaque-extra-smooth-tights-black-or-grigio
 - Abel & Lula, *Kids Girls Maillot In Black*（Superstellar 商品頁）: https://superstellar.us/collections/tights/products/abel-lula-kids-girls-maillot-in-black
@@ -599,13 +601,13 @@ R channel；G 為 0（固定無 tear/fray branch）。Skin shader 以 light matr
 
 **Source pin：**`cfbb1c69d002025557cc187a932388e21e631a7e:shaders/hosiery.hlsl`，shader blob `8c513db800dc80a35d8c2bc22ebd09f62e2f9d23`。本節只還原 release1 pre-fix；不能將這組公式描述為目前 branch 行為。
 
-#### 5.0.1 `silkHash`、`silkNoise`、`silkBell`
+##### A.4.1.1 `silkHash`、`silkNoise`、`silkBell`
 
 - `silkHash(p)` 先作 componentwise $`frac(p\times(0.1031,0.11369))`$，再令 $`p=p+dot(p,p^{yx}+19.19)`$，最後輸出 $`frac((p_x+p_y)p_x)`$。這是 deterministic 2D hash，不是真實隨機纖維排列。
 - `silkNoise(p)` 以 $`i=floor(p)`$、$`f=frac(p)`$ 取得格點與局部座標；以 $`f=f^2(3-2f)`$ 作 cubic smooth interpolation，再對四個格點 hash 做 bilinear interpolation。這是 value noise。
 - `silkBell(x,c,r)` 輸出 $`\exp(-((x-c)/r)^2)`$。它只是 Gaussian scalar mask；radius 是輸入座標空間的寬度，不是物理纖維半徑。
 
-#### 5.0.2 `silkKnitDetail`：舊版四通道微結構
+##### A.4.1.2 `silkKnitDetail`：舊版四通道微結構
 
 舊版輸入 $`uv`$，先令 $`yarn=(242u,660v)`$。其中名稱 yarn 只是 scaled UV，並非幾何 yarn。接著：
 
@@ -621,7 +623,7 @@ Function 輸出是 $`(resolved\cdot knit,\ resolved(filament-0.30),\ resolved\cd
 
 **物理對照與缺點：**knit harmonic 是 UV periodic field；filament lane 是 UV Gaussian band；slub 是 UV value-noise modulation；wale 是另一個 U-direction periodic field。所有訊號都只在 surface pixel 上成為 scalar，不會建立中心線、截面、height、parallax、self-occlusion、fiber-to-fiber contact、transmission 或 multiple scattering。它們的 frequency／width 都不是 measured course/wale pitch、stitch length 或 filament diameter。
 
-#### 5.0.3 舊版 `hosiery_ps_main` 對 channels 的使用
+##### A.4.1.3 舊版 `hosiery_ps_main` 對 channels 的使用
 
 定義 $`pull=\min(5,\max(0,stretch))`$、$`retained=1/(1+2.65pull)`$、$`facing=|n\cdot v|`$。舊版 alpha-like density 先算：
 
@@ -636,7 +638,7 @@ $$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
 
 因此舊版 stretch 同時影響 transparency retention、stretched-knit tint、wale tint 與方向 frame relaxation。這是 release1 產生局部 patch-shaped appearance 的一條可驗證耦合路徑；它不是物理 pore fraction。release2 後 hosiery surface alpha 已解除 stretch retention；目前 skin-side shadow shader 中同型式 retention 仍是另一個用途，見 §4.1。
 
-#### 5.0.4 舊版與目前 branch 對照
+##### A.4.1.4 舊版與目前 branch 對照
 
 | 項目 | Release1 pre-fix | 目前 branch |
 |---|---|---|
