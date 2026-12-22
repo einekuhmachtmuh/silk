@@ -15,6 +15,7 @@ mode="$1"
 case "$mode" in
     clean)
         rm -rf build dist
+        rm -f tests/regarment.exe
         exit 0
         ;;
     debug|release|recover)
