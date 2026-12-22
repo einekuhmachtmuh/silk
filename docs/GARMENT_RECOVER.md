@@ -270,6 +270,43 @@ REGARMENT_ARGS='--preset tests/regarment/target_8447658270157-1_candidate_01.csv
 
 這個 candidate 只針對普通腿筒的 dimensionless 平放比例。現有 POM 仍只覆蓋 saddle start row 以下完整 U rings；目前 2D atlas 不包含完整 panty／gusset 展開，invalid rise-bridge elements 也仍保留診斷而不修補。因此即使 `r_flat` 落入照片估計範圍，也不代表整件褲襪輪廓已匹配。下一輪需檢查實際 candidate SVG／CSV，再按各高度寬度輪廓修正六區參數，不能只用單一平均比值宣稱完成。
 
+### 4.6 第二輪腿筒輪廓 profile prior（2026-12-22）
+
+candidate_01 的 run01 已把平均腿筒 proxy 帶到目標圖的粗略範圍，但逐列 POM 顯示寬度分布仍值得再測：以每列 `W(row)=0.5*C_rest(row)` 估算，left/right 的最大／最小平放寬度比約為 2.017／2.017。目標 PNG 的普通腿筒視覺上較接近寬度變化較緩的長管狀輪廓；這是人工觀察，不是 pixel segmentation 的量測。
+
+新增 `tests/regarment/target_8447658270157-1_candidate_02.csv`，作為第二輪可載入候選。Course lambda 重新分配如下（ankle、calf、knee、upper thigh、seat/rise、waistband）：
+
+| Zone | candidate_01 | candidate_02 |
+|---|---:|---:|
+| ankle | 1.28 | 1.05 |
+| calf | 1.78 | 1.70 |
+| knee | 1.72 | 1.45 |
+| upper_thigh | 1.75 | 2.00 |
+| seat_rise | 1.88 | 2.00 |
+| waistband | 1.84 | 1.84 |
+
+Wale lambda 維持 candidate_01 的 1.045／1.055／1.065／1.080／1.120／1.075，因這輪只針對環向平放寬度 profile，不以沒有證據的縱向伸長變更混淆判讀。其作用方向是減少 ankle 與 knee 的 course stretch、稍微增加 upper-thigh／seat-rise stretch，讓反推的放鬆寬度分布較不呈現上段急遽擴張。這些值仍全部是 `VISUAL_PRIOR`，不是物理材料常數或實物量測。
+
+以 run01 的 `pom.csv` 做第一階近似：每列以既有 `estimated_relaxed_circumference × mean_lambda_u` 回推該列 worn circumference，再除以 candidate_02 的新插值 course lambda，得到新的估算寬度。結果為：
+
+| 指標 | left | right |
+|---|---:|---:|
+| candidate_01 平放寬度 max/min | 2.017 | 2.017 |
+| candidate_02 預估平放寬度 max/min | 1.575 | 1.553 |
+| candidate_01 平均平放寬度（model units） | 0.5241 | 0.5251 |
+| candidate_02 預估平均平放寬度（model units） | 0.5342 | 0.5360 |
+| candidate_02 預估 ordinary-leg proxy | 0.1782 | 0.1776 |
+
+上述 candidate_02 數值是使用 row-mean lambda 的 pre-run estimate，不是新的 CLI 輸出；精確的逐 segment lambda 積分、metric、atlas residual、inversion count 與 preset hash 必須以實際重跑結果為準。Wale lambda 沒有變更，因此軸向 POM 的預期值沿用 run01；平均寬度／proxy 的估計仍不能取代新 CSV。
+
+在 MSYS2 UCRT64 執行下列命令，將結果寫入新目錄並保留 candidate_01 基準：
+
+```sh
+REGARMENT_ARGS='--preset tests/regarment/target_8447658270157-1_candidate_02.csv --out tests/regarment/target_8447658270157-1_candidate_02_run01' bash scripts/build.sh recover
+```
+
+這個 candidate 只測試 ordinary-leg rest-width profile。它不會改變固定 `rest_positions` 的 `worn_front.svg`，也不會補出 panty／seat／gusset／rise panel；因此不能把預估 profile 改善說成完整褲襪平放輪廓已匹配。必須先讀取實際 run02 的 report、POM、axial POM、metrics 與 SVG，再決定下一組 lambda。
+
 ## 5. Camera、pointer 與既有互動契約
 
 Diagnostic app 必須使用同一份 `SilkCamera` 與既有 Win32 pointer path，不得自建 camera math 或改寫滑鼠事件語意。視圖切換、zone 調整、atlas 顯示與 preset 載入均不得重新初始化或重置 camera。
