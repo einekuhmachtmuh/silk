@@ -2,22 +2,25 @@
 
 更新日期：2026-12-22
 工作分支：native-d3d11-dev
-本輪工作：讀取 repository 內的褲襪目標照片，建立第一個 photo-conditioned course/wale lambda 候選，並讓 recover build 可透過 REGARMENT_ARGS 將 candidate 輸出到隔離目錄。
-本輪 source changes：Makefile recover arguments；scripts/build.sh 傳遞 REGARMENT_ARGS。新增 candidate input preset：tests/regarment/target_8447658270157-1_candidate_01.csv。
+本輪工作：回讀 candidate_01/run01 的實際 report／POM／atlas 統計，確認普通腿筒比例已落入目標照片的粗略比例區間；保留六區 lambda，不對尚未展開的 panty／rise 亂調參數。
+本輪 source change：tests/regarment.c 的 report writer 新增 idealized ordinary-leg flat-width／axial-length proxy；只改 diagnostic text，不改 metric 計算或正式 runtime。
 文件同步：GARMENT_RECOVER.md、HOSIERY_PHYSICS_ROADMAP.md、WORK_STATUS.md、WORK_LOG.md、LAST_WORK_REPORT.md。
-驗證：以既有 pom.csv／axial_pom.csv 做候選參數的一階 pre-run estimate；未在本環境編譯或執行 CLI。此環境沒有 MinGW-w64 UCRT64 compiler；tests/debug.log 目前為 0 bytes，tests/compile.log 的 238-line Debug／Release 記錄不含本輪 recover candidate。兩份人工 logs 未修改。
-目標圖：ref/8447658270157-1.png 已存在於 branch，已檢視；舊紀錄中「reference image 無法取得」不再是目前狀態。
+實際產物：tests/regarment/target_8447658270157-1_candidate_01_run01/ 已含 report.txt、preset.csv、pom.csv、axial_pom.csv、metrics.csv 與三份 SVG；這是 repository 中既存的輸出，不是本次 source 修改後重跑的結果。
+run01 指標：left/right idealized ratio 0.174867／0.173994；每側 34,960／34,976 valid metric elements、16 個 invalid rise-bridge elements；atlas inversion 1／0，edge RMS residual 2.757%／2.650%，max 26.604%／26.767%。
+驗證邊界：本工作環境沒有 MinGW-w64 UCRT64 toolchain；未編譯或執行本次修改後的 recover CLI。tests/debug.log 為 0 bytes；tests/compile.log 是舊的 238-line Debug／Release 記錄，不包含本次 recover source。兩份人工 logs 未修改。
+目標圖：ref/8447658270157-1.png 已從 branch 讀取並檢視；未做 pixel segmentation 或尺寸標定。
 文件職責：本文件是唯一 current-state 摘要；技術決策與遞迴影響見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
-## Current checkpoint（2026-12-22：target-photo first parameter candidate）
+## Current checkpoint（2026-12-22：candidate_01 run01 feedback and report proxy）
 
-- 目標是平放完整褲襪照片；為普通腿筒建立 dimensionless proxy `r_flat=(C_rest/2)/L_rest`，其中 1/2 是前後層疊合的近似。從照片人工估計單腿 width/length 約 0.16–0.18；未做 PNG pixel segmentation／真實尺寸標定。
-- 新增 `tests/regarment/target_8447658270157-1_candidate_01.csv`。Candidate lambda_course：ankle 1.28、calf 1.78、knee 1.72、upper_thigh 1.75、seat_rise 1.88、waistband 1.84；lambda_wale：1.045、1.055、1.065、1.080、1.120、1.075。皆為 VISUAL_PRIOR，course negative ease 約 21.9%–46.8%。
-- 依現有完整 ring POM rows 對 candidate course lambda 作一階重算：mean relaxed circumference 約 1.55065→1.04924 model units（−32.3%）；由現有 axial summary 與 candidate 平均 wale lambda 比值估出的 axial length 約 3.0088；half-circumference／axial-length proxy 約 0.2616→0.1744。這是 pre-run estimate，不是 regarment.exe 的新輸出。
-- 新增 `REGARMENT_ARGS ?=`，recover recipe 將該參數傳給 executable；scripts/build.sh recover mode 傳遞環境變數。可在不覆寫 baseline 的情況下，以 `--preset ... --out ...` 執行候選。未設定 REGARMENT_ARGS 時舊 recover 行為不變。
-- `--preset` round-trip 現在會載入並保存六區 course／wale min/max 欄位；這些範圍是候選 metadata，metric 計算仍只使用 lambda 中點。
-- 本候選只調普通腿筒比例；現有 POM 不涵蓋完整 panty／rise panel，worn_front.svg 仍是固定 body-support projection，lambda 不會令它變形。P2 rise metric degeneracy 未處理。
-- 未執行 UCRT64 recover compile／CLI／Debug／Release tests／D3D11 runtime／image A/B；candidate 尚待目標端重跑。保留 tests/regarment/ 原有 report、CSV、SVG baseline。
+- 目標 PNG 是腰頭／臀片與兩條腿連接的完整平放褲襪；普通腿筒 proxy 仍定義為 `r_leg=(0.5*mean relaxed circumference)/mean relaxed axial length`。0.5 是圓筒前後兩層重合的理想化寬度，不代表 panty／rise 裁片寬度。
+- 已回讀 repository 的 `tests/regarment/target_8447658270157-1_candidate_01_run01/`：left/right relaxed circumference=1.048282179／1.050187083；relaxed axial length=2.997364167／3.017884641；proxy=0.174867／0.173994。它落在先前人工估計的 0.16–0.18 範圍，故保留 candidate_01 的六區 course／wale lambda。
+- run01 每側 metric valid=34,960、invalid=16（總數 34,976）；16 個 invalid elements 均在 rise bridge。Atlas 每側有 28,928 triangles、43,633 unique edges；inverted triangles left/right=1／0；edge residual mean/RMS/max left=1.567%／2.757%／26.604%，right=1.421%／2.650%／26.767%。最大局部 residual 仍高，atlas 未達可忽略失真的狀態。
+- 完整 U-ring circumference 與 V-column axial POM 只涵蓋 saddle start row 以下；panty／seat／gusset／rise 尚未形成完整 panel atlas。不可用普通腿筒平均 ratio 宣稱全件平放輪廓相符，也不可因 top zone lambda 未被 POM 覆蓋而盲目繼續加大。
+- `tests/regarment.c` report writer 新增 idealized ordinary-leg flat-width／axial-length proxy 輸出：`0.5 * mean relaxed circumference / mean relaxed axial length`。這只在下一次 recover 執行後出現在新 report；不回寫既有 run01 artifact，也不改 solver／geometry。
+- 遞迴影響：新增輸出僅讀取既有 chart summary fields；不改 lambda、preset hash、metric／POM／atlas 計算、mesh／UV／indices／rise graph、P2 intrinsic asset、P3 dressing、production solver、HLSL／CSO、renderer、camera／pointer、build graph 或 package。
+- GitHub source read-back 確認修改後字串及換行 escape 正確。未能在目前環境執行 UCRT64 compile／CLI／preset round-trip；`tests/compile.log` 與 `tests/debug.log` 未修改，不能作為本次 source change 的 PASS。既有 run01 artifact 只能用來評估 candidate_01 的輸出，不是新 report line 的執行驗證。
+- 下一步：在目標 UCRT64 重建並執行 recover，以確認新增 proxy；後續先解決 rise／panty mapping 及 atlas 局部誤差，再以完整 panel contour 做 image calibration。
 
 ## Previous checkpoint（2026-12-22：regarment report path and iterative preset loading）
 
