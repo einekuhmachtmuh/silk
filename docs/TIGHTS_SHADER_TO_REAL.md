@@ -369,67 +369,215 @@ Perky Peche 公開了 full-length sports tights 的 laid-flat／unstretched 尺�
 
 因此本文件不虛構 S/M/L 的 relaxed waist／hip／thigh dimensions，也不計算假精確的 per-zone stretch ratio。下一步應向目標商品製造商索取 tech pack／COA，或取得同款實物進行放鬆尺寸與穿著量測。
 
-## 10. 量測與材料資料取得計畫
+## 10. Appearance-driven inference：以幾何、研究先驗與實機畫面推估
 
-### 10.1 Garment／body geometry
+### 10.1 本專案採用的是推估校準，不把實驗室量測當作開始條件
 
-每個 size 至少收集：
-- garment relaxed：waistband circumference/height、hip/seat、front/back rise、upper thigh、mid-thigh、knee、calf、ankle、inseam/total length、gusset／toe（若存在）；
-- body target：對應 anatomical circumference、waist-to-crotch-to-waist path、crotch-to-ankle／foot length、身高；
-- garment measurement method：flat-lay／full circumference／3D scan、是否有 preload、量測位置圖；
-- size grading：相鄰 size 的 POM 增量，而不是只拿 S/M/L 標籤插值。
+本專案目前沒有目標商品的 tech pack、紗線 COA、完整 relaxed garment POM 或可用的雙軸材料試驗。因此本階段不採「先取得所有實測材料數據才開始」的流程；改採 **appearance-driven inference**：
 
-### 10.2 Yarn／knit structure
+1. 以目前下半身 geometry 定義穿著目標曲面、曲率、周長與材料方向。
+2. 以褲襪專門研究提供可追溯的 weak priors，限制猜測值的合理範圍。
+3. 以固定條件的即時畫面與互動反應選擇一組最能符合目標外觀的參數。
+4. 所有參數保留範圍、來源與可信度；沒有實物量測就不稱為 calibrated physical constants。
 
-索取供應商資料：
-- 120D 的定義對象：PA yarn、elastane core、covered yarn，或成品標示；
-- PA/elastane/cotton mass fraction；
-- total yarn linear density、每一組分線密度、filament count、DPF distribution、cross-section microscopy；
-- single/multifilament、covering direction／turns per metre、twist、core/sheath construction；
-- machine gauge、needle count、course/wale density、stitch length、yarn length per unit fabric area；
-- relaxed／stretched thickness、areal mass、pore fraction、projected coverage。
+參數 provenance 統一使用：
 
-### 10.3 Mechanics tests
-
-- ISO 20932-1:2018：可採 straight-strip 或 loop specimen；量測 stretch、recovery 與 related elasticity properties。loop method 仍是該標準 Part 1 的 specimen method，不應誤稱為獨立的 Part 2。
-- ISO 20932-2:2018：multiaxial fabric elasticity test；需固定採 dynamic 或 static method，標準指出兩種方法結果不可直接互比。
-- 另外測 wale/course uniaxial、biaxial loading、in-plane shear、bending、cyclic loading/unloading、stress relaxation、residual deformation。
-- 對 leg tube／panty／waistband 各區分別測試；不能只測一塊 fabric coupon 就假設整件 garment 所有區域相同。
-- ISO 13938-2 可作 knitted fabric bursting strength/distension 補充測試，但 bursting test 不可替代方向性 tensile／biaxial constitutive data。
-
-### 10.4 Optical tests
-
-固定並記錄 light spectrum／size／direction、camera/view angle、exposure、color management、background/backing、sample tension、sample curvature。至少測：
-- normal／oblique transmission；
-- directional reflectance／BRDF 或 goniophotometric response；
-- macro/micro image for pore fraction 與 projected yarn coverage；
-- matte/dyed black spectral reflectance；
-- relaxed 與多組受控 $`(\lambda_c,\lambda_w,\gamma)`$ stretched states；
-- 若可行，顯微尺度 yarn／filament orientation 與 cross-section。
-
-## 11. 分階段實作與驗收
-
-| Stage | 內容 | Gate |
+| 標記 | 意義 | 是否為實測 |
 |---|---|---|
-| A | 收集目標商品 tech pack／sample／COA，建立 metadata schema | 所有數據標記來源、單位、size、sample、uncertainty；缺少欄位明列 unknown |
-| B | 建立 relaxed garment rest geometry、zone map、POM landmark | 尺寸與版型可追溯；不以 skin mesh 當 garment rest shape |
-| C | 建立 knit RUC／yarn construction prototype | loop topology、course/wale pitch、yarn path 可量測；不能只靠 UV frequency |
-| D | 建立 anisotropic shell CPU reference | wale/course/biaxial/shear/bending curve 與量測相符；mesh/timestep convergence |
-| E | 整合 body contact／friction／negative ease equilibrium | 無不可接受穿透；滑移、局部 lift、接縫與 pressure trend 有量化驗收 |
-| F | 建立 fiber/yarn/pore optical prototype | 分離 reflection、transmission、open pores、skin shadow；與受控樣本對照 |
-| G | GPU/HLSL integration 與 LOD | fixed-light/camera/background A/B；near/mid/far 無週期 aliasing；不以 shader compile PASS 當物理驗收 |
-| H | Runtime integration／profiling | 保留 camera／pointer／skirt interaction contract；以完整 CPU/GPU profiling 驗證成本 |
+| SOURCE_FIXED | 專案既有固定設定或目前 source value | 只表示程式／專案設定，不表示真實物性 |
+| GEOMETRY_DERIVED | 由目前模型幾何直接計算的周長、路徑長、曲率、area ratio 等 | 是模型幾何計算值，不是實物量測 |
+| LITERATURE_PRIOR | 由論文樣本及其試驗條件建立的先驗範圍 | 是論文樣本的研究數據，不是目標商品實測 |
+| VISUAL_PRIOR | 以目標褲襪的貼身輪廓、黑色不透明程度、局部皺褶與回復觀感給出的初始猜測 | 否 |
+| UNKNOWN | 目前缺乏足以約束的證據 | 否 |
 
-### Minimum acceptance matrix
+本文件的 VISUAL_PRIOR 是可供第一版 prototype 採用的初始搜尋範圍，不得改寫為商品規格或實物測量結果。未來即使某個參數能讓畫面相似，也只代表它在當前場景、光源、曝光、相機與 shader 下具有視覺可辨識性；不代表該參數已被唯一識別為真實材料值。
 
-- Fit：relaxed garment dimensions、body target dimensions、zone-average fit ratio 與 equilibrium local strain 必須可追溯。
-- Mechanics：wale/course uniaxial、biaxial、shear、bending、cycle recovery；與測量曲線比較。
-- Contact：最大 penetration、contact gap、slip distance、contact pressure trend、rise/seam continuity。
-- Geometry：worn silhouette、wrinkle location、zone transitions、garment thickness/offset。
-- Optics：projected coverage、open-pore fraction、transmittance、reflectance 分開比較；固定曝光與背景。
-- LOD：近距可辨 yarn/loop 細節，中距維持整體均勻，遠距無 moiré／條紋。
-- Legacy：舊 shader／solver 只作 A/B；不得作物理 ground truth。
-- Runtime：保留既有 D3D11.1／UCRT build、camera、pointer、skirt drag 與 resource ownership 契約。
+### 10.2 以現有 body geometry 反推出 garment 的局部 fit
+
+目前 body geometry 使用 body-local model-space units；腿部高度範圍為 0–3.92，兩條 leg charts 各有 129 × 141 = 18,189 個頂點，且在 saddle rows 114–123 以 rise bridge 連接。這些值可用來抽取穿著目標的幾何，但 model-space unit 沒有已知的公尺換算。因此可以可靠推導 dimensionless stretch ratios，不能由目前 source 單獨得到真實 cm 周長或 Pa／N/m 絕對材料常數。
+
+**腿筒周長。**在未被 saddle cut 破壞的某個高度 row，令 P(j) 為 U chart 第 j 個周向頂點，j=0…128，其中 P(128) 是 U seam 的 duplicate endpoint。定義：
+
+$$C_{body}(r)=\sum_{j=0}^{127}|P(j+1)-P(j)|$$
+
+這個周長是現有 rendered body chart 的 polygonal circumference；若後續提高 mesh resolution，可對新網格重新計算。不得在 saddle rows 直接把半條腿 chart 當成完整圓周；該處必須沿 left leg、canonical rise stitches、pelvic saddle 與 right leg 的實際連接路徑求 garment boundary／panel path。
+
+**軸向路徑。**固定一個 material column u，沿 V rows 累加相鄰 body points 的距離，得到該 meridian 的 body path length L_body(u)。臀部、膝窩、腿根處不同 meridians 的路徑長度可能不同；不可只用一條中心線代表整片布。
+
+**方向假設。**第一版暫將 angular U direction 當作 course（環向），V direction 當作 wale（縱向）。這是依圓筒針織褲襪的典型方向作出的 VISUAL_PRIOR，不是由現有 UV field name 證明的事實；應以顯微 loop orientation／近距畫面檢查方向。若目標款式的 knit construction 顯示方向不同，交換兩個 material axes，而不是旋轉 body geometry 來掩蓋錯誤。
+
+對每個 zone z，定義 lambda_course(z) 為穿著後環向長度與材料放鬆長度之比，lambda_wale(z) 為穿著後縱向路徑與材料放鬆長度之比：
+
+$$C_{garment,0}(z)=C_{body}(z)/\lambda_{course}(z)$$
+
+$$L_{garment,0}(z)=L_{body}(z)/\lambda_{wale}(z)$$
+
+$$negativeEase(z)=1-1/\lambda(z)$$
+
+這些公式是從 body geometry 與猜測 stretch ratio 反推的 provisional intrinsic pattern 尺度。它們不等於 local deformation field；臀部凸面、內側大腿、膝窩、calf heads 與腿骨附近的局部 strain，仍需由後續 shell equilibrium 求得。
+
+### 10.3 第一輪 fit ratio 猜測表
+
+以下區間是為目前「貼身、全腿連續包覆、黑色 120D microfiber tights」目標建立的初始 VISUAL_PRIOR。數值不是研究論文的原樣測值，也不是實際商品 POM；它們只規定第一輪 inverse-fit search window。negative ease 由上一節公式直接計算。
+
+| Zone | lambda_course（環向） | 推得 course negative ease | lambda_wale（縱向） | 推得 wale negative ease | 可信度 |
+|---|---:|---:|---:|---:|---|
+| Waistband | 1.18–1.32 | 15.3–24.2% | 1.05–1.16 | 4.8–13.8% | 低；腰頭不是 leg-tube 材料 |
+| Panty／seat／rise | 1.16–1.30 | 13.8–23.1% | 1.10–1.24 | 9.1–19.4% | 低；需保留 rise topology |
+| Upper thigh | 1.10–1.22 | 9.1–18.0% | 1.05–1.15 | 4.8–13.0% | 低 |
+| Mid-thigh／knee | 1.07–1.17 | 6.5–14.5% | 1.03–1.10 | 2.9–9.1% | 低 |
+| Calf | 1.10–1.22 | 9.1–18.0% | 1.03–1.12 | 2.9–10.7% | 低 |
+| Ankle | 1.04–1.12 | 3.8–10.7% | 1.02–1.08 | 2.0–7.4% | 低 |
+
+這組猜測表的意圖是避免整件 tights 使用一個 uniform shrink factor。它也不表示實際褲襪一定在各區都有相同方向的負鬆量；若畫面出現腰頭滑移、臀部過度拉平或踝部堆積，應改 zone prior 或 pattern mapping，而非直接增加全域 stiffness。區域間以連續材料過渡連接，避免 λ 值在單一 row 突變。
+
+### 10.4 由褲襪研究建立的材料與 microstructure priors
+
+Tomovska、Hes、Zafirova 的 2023 nylon pantyhose 研究直接包含 PA microfiber 與 PA-covered elastane 樣本，並量測紗線標記、stitch density、面密度、厚度、理論孔隙率，以及雙軸伸張下的 image-based cover factor [4]。這比一般 jersey fabric 研究更接近目標產品，但其 44M／66M／88CE 紗線與本專案標示的 120D 不同，故只作範圍先驗，不直接複製為產品常數。
+
+| 參數 | 目標第一輪搜尋範圍 | 推估依據與限制 |
+|---|---:|---|
+| Yarn linear density | 120D = 133.33 dtex = 1.3333×10⁻⁵ kg/m | SOURCE_FIXED；只適用於 120D 標示所指的 yarn component。若標示指 ground yarn 而 elastane 是另一條 yarn，須另列其線密度 |
+| Filament DPF | 0.9–1.2 dtex/filament | LITERATURE_PRIOR 的寬化範圍。研究中 44M 的 22/20 約 1.10 dtex/filament，66M 的 33/34 約 0.97；所以不把小於 1 dtex 設為 microfiber 的硬性門檻 |
+| Yarn length per fabric area q | 18,700–30,300 m yarn/m² | 由研究樣本 areal mass 除以其表列 total yarn linear density 推得的粗略 LITERATURE_PRIOR；不同 knit construction、gauge 與 yarn system 使其不具普遍性 |
+| Fabric areal mass mu_A | 約 0.25–0.40 kg/m² | 只有在 120D 是有效總紗線線密度且 q 落在上一列範圍時，由 mu_A = lambda_yarn q 推算；低可信度，不能當成目標商品值 |
+| Effective fabric thickness | 0.45–0.70 mm | LITERATURE_PRIOR；研究中 microfiber／covered-elastane pantyhose samples 約 0.47–0.66 mm。厚度依測試壓力、鬆弛／伸長狀態及 knit construction 而變 |
+| Relaxed image-based cover factor | 0.977–0.981 | 只取研究 44M／66M 的 relaxed、未套 hoop 狀態；不是 visible-light transmittance，也不等於體積孔隙率 |
+| On-leg reference projected cover | 0.90–0.95 | VISUAL_PRIOR 與論文 44M／66M 在 5 cm reference hoop 狀態約 0.925–0.927 的交集；研究樣本及 hoop size 與專案 body 不同 |
+| mu_skin_garment | 0.20–0.40 | VISUAL_PRIOR only；目前未找到與目標黑色 microfiber tights／skin pair 相同表面整理條件的摩擦數據。不得引用作通用皮膚／布料摩擦常數 |
+| tau_recovery | 0.25–0.80 s | VISUAL_PRIOR only，用於第一版 release/recovery 形狀搜尋；論文 cyclic hysteresis index 是無量綱 loading/unloading force ratio，不能直接換算為秒 |
+
+**由研究樣本推算 q 的過程。**44M total yarn 44 dtex，即 4.4×10⁻⁶ kg/m；其 areal mass 0.1334 kg/m²，故 q 約 30,300 m/m²。66M 的 total 66 dtex 與 0.1364 kg/m² 得約 20,700 m/m²；88CE total 88 dtex 與 0.1642 kg/m² 得約 18,700 m/m²。把這個跨度套在 120D（1.3333×10⁻⁵ kg/m）才得到約 0.25–0.40 kg/m²。此計算只在 120D 代表有效總紗線且 construction 相近時才成立；若 elastane 是獨立 knitted-in yarn 或 120D 只指 PA ground yarn，必須調整，故可信度低。
+
+**Cover factor 的伸張先驗。**研究中的 44M／66M microfiber samples：未套 hoop 的 relaxed cover factor 約 97.7／98.1%；套上 5 cm reference hoop 的 100% area state 約 92.7／92.5%；hoop area ratio 1.21 時約 87.3／88.7%；area ratio 1.44 時約 81.8／84.5%。用兩個 microfiber samples 平均，reference hoop 的 1.00、1.21、1.44 area states 約為 92.6%、88.0%、83.15%。只在 1.00–1.44 的研究區間內可用線性插值作初步 LUT seed：
+
+$$C_{proj}(J_A)\approx0.926-0.215(J_A-1)$$
+
+未套 hoop 的 relaxed 狀態是另外一欄，不能把論文的 0、100、121、144 標籤誤解成「stretch 0%、100%、121%、144% 工程應變」；100 是 5 cm reference hoop area，121／144 是該 reference area 的倍數。這條簡化線只表示研究 microfiber samples 的 image-based projected cover trend，不是 120D 目標材料的普遍 constitutive equation。
+
+**研究對 anisotropic mechanics 的限制。**Jovanović、Penava、Vrljičak 的 cyclic-loading study 使用 PA 與 wrapped/bare elastane plated weft-knitted samples，樣本用於 compression stocking 等用途，證明 elastane 組成會顯著改變 wale/course elastic region，並且 loading/unloading 有 hysteresis [8]。然而其 156 dtex PA ground yarn、E17 gauge 與不同 elastane blend 不等同本專案 120D microfiber；論文中的 elastic limit、hysteresis index 不能直接轉換成 elastic=65、shell stiffness 或 runtime recovery seconds。它只支持我們必須保留方向性及循環歷史，而不是指定某個係數。
+
+### 10.5 Target constitutive model 的可用初始正規化參數
+
+由於目前 model-space 沒有 metres-per-unit，且沒有目標商品力–伸長曲線，因此第一輪不猜絕對 N/m、Pa、N·m 或 kg/m² 後直接冒充物理校準。先使用 dimensionless ratios，並把一個基準方向剛度正規化：
+
+| Parameter | 第一輪設定／搜尋 | 用途與證據層級 |
+|---|---:|---|
+| K_course | 1.0（normalization） | 只定義基準尺度，不是實際剛度 |
+| K_wale / K_course | 0.55–0.90 | VISUAL_PRIOR；依目標縱／橫向 silhouette 與褶皺差異調整 |
+| K_shear / sqrt(K_course K_wale) | 0.15–0.40 | VISUAL_PRIOR；用於限制 course/wale 夾角變化 |
+| K_cross / sqrt(K_course K_wale) | −0.10–0.20 | VISUAL_PRIOR；容許方向耦合，先從 0 開始 |
+| beta_bend = K_bend/(K_course ell_ref²) | 10⁻⁴–10⁻² | 無量綱彎曲／膜內能比例的搜尋範圍；ell_ref 是材料 cell 參考長度 |
+| Skin/garment friction coefficient | 0.20–0.40 | VISUAL_PRIOR，沒有目標 pair 的直接摩擦實測；以拖拉後滑移與回復畫面調整 |
+| tau_recovery | 0.25–0.80 s | VISUAL_PRIOR；不等同現有 fixed step 1/90 s，也不等同 legacy damping 34 或 exp(−9 dt) |
+
+這組數值的目的，是為 prototype 提供穩定且可搜尋的起點。它們不能用來聲稱得到真實 constitutive law。新的 material preset 必須保存中心值、上下界、來源標記、模型版本與視覺校準版本；每次更改一組參數，應保留相同的 camera/light/background/preset 進行 A/B。
+
+### 10.6 以即時畫面做 inverse visual fit
+
+不採大規模實驗室量測作為開始 gate。第一輪只需要固定條件的 runtime captures 與能重現相同姿勢的 scene state：
+
+1. 固定相機 yaw/pitch/zoom、body pose、light direction、曝光、背景、色彩管理與裙子狀態。
+2. 至少保存正面、側面、背面與 3/4 view；再保存少數 drag/release checkpoints（例如 release 後 0、5、15、30、60 fixed steps）。這些是視覺診斷畫面，不是實物實驗。
+3. 以 silhouette deviation、區域皺褶位置、inner-thigh/rise seam 連續性、踝部堆積、黑色區域亮度、遠近景週期紋理與 release settle time 作為觀察量。
+4. 優先調 lambda_course/wale 與 zone boundaries，再調 normalized stiffness/shear/bending、friction/recovery，最後才調 cover/transmission/reflection。不要用 alpha 或顏色去掩蓋幾何穿透。
+5. 每輪只改一個參數群，採低／中／高三點視覺比較；保留最佳值與相鄰失敗值，形成 empirical response curve。以畫面可辨識的結果決定預設值，而不是聲稱反推出唯一真實材料參數。
+
+目前這次工作沒有收到新的 target runtime screenshots，也沒有執行實機 capture；因此本節提供的是第一輪數值範圍與拍攝／判讀策略，不表示已經依新截圖完成視覺擬合。
+
+## 11. Build-time pre-dressing bake：在建置時先完成穿著平衡形狀
+
+### 11.1 目的與兩種 rest state
+
+Build-time bake 的目標是把昂貴的全局 dressing／fit solve 從 runtime 移到 build。它在 scene build 成功後使用現有 lower-body geometry、zone fit priors 與 target constitutive model，先求出穿著後的 worn equilibrium；runtime 啟動時載入這份幾何，從平衡狀態開始，只求解其後的局部拉伸、滑移、body pose 接觸與回復，不再從「褲襪還沒穿上」開始做完整穿著求解。
+
+**必須同時保存兩個不同的 rest 概念：**
+
+- intrinsic_material_rest：未穿著時材料座標、course/wale metric、rest lengths、cell topology 與 constitutive reference state。它是計算 total strain、prestrain 與 pore geometry 的基準。
+- worn_equilibrium：穿著 body bind pose、負鬆量、重力、boundary 與 contact 條件下的平衡頂點位置及內部狀態。它是 runtime 初始位置。
+
+不得將 worn_equilibrium 覆蓋成 intrinsic_material_rest。否則預張力與穿著時的初始應變會被歸零，後續 stretch／coverage／rebound 都會失去負鬆量基準。
+
+目前 SilkStockingMesh.rest_positions 是 body-conforming support geometry，現有 leg surface 以約 0.004 model units gap 與 skin 分離；它不是 intrinsic free-garment rest shape，也不是量測布厚。未來 target data contract 應明確增加上述兩種狀態，不可直接沿用欄位名稱造成語意混淆。
+
+### 11.2 Build graph 與執行順序
+
+這裡的「編譯時」指 **build-time data generation step**：先由 UCRT64 GCC 編譯一個 CPU-only hosiery bake executable，再由 make 在產生 runtime package 前執行它。它不是 GCC constant folding，也不是 D3DCompile shader compilation。Bake tool 不連結 D3D11、不建立 HWND、不呼叫 GPU、不產生 CSO。
+
+建議 build graph：
+
+1. silk_native.exe 的現有 CPU geometry／profile source 仍按正常規則編譯。
+2. 新增暫用 host tool：build/hosiery_bake.exe。它重用 profile、geometry、scene、body pose、target hosiery model 與 deterministic solver source；不連結 renderer.c、Win32 window 或 HLSL checker。
+3. 執行 bake tool，建立 build/hosiery/worn_rest_v1.bin。
+4. Bake tool 對輸出立即做 read-back validation；只有版本、hash、topology、finite values、seam/rise mapping、contact 與 convergence checks 全部通過才返回 success。
+5. package 把 asset 複製為 dist/hosiery/worn_rest_v1.bin；Release package 缺少或不相容時必須失敗，不可靜默改用 runtime dressing fallback。
+6. Debug／Release 使用相同材料 preset 與 bake inputs；不允許兩個 build mode 產生不同的預烘焙物理狀態。Debug 可額外輸出 diagnostics，但不可改動 equilibrium。
+
+初步 Makefile contract：
+
+- 新增 $(BUILD_DIR)/hosiery_bake.exe build target，來源只包含 CPU model／geometry dependencies。
+- 新增 $(BUILD_DIR)/hosiery/worn_rest_v1.bin target，其 prerequisite 包含 bake executable、所有 geometry/profile data、material preset、schema version 與 bake source。
+- all／package 依賴 baked asset；clean 沿用既有 rm -rf build dist，因此 bake executable 與 generated data 都不進版控。
+- dist/hosiery/ 隨 package 建立；runtime executable 旁只讀二進位 asset，不帶 bake executable。
+- Build log 記錄 bake preset id、profile/topology hash、iteration count、residual、asset byte count 與 content hash。Bake fail 會中止 package。
+
+### 11.3 Dressing bake 的演算法階段
+
+**Phase A — 建立唯一 body bind geometry。**用現有 profile/arch/course-map evaluator 建立兩腿、pelvis、pelvic saddle 與 canonical rise graph。現有 128×140 leg charts 和 8 rise bands 保留為 macro topology 起點；不要把 saddle rows 當成兩個完整圓筒。對每個完整 leg row 計算 closed-ring circumference；rise 區以 canonical stitch graph 的 seam／panel path 建立 material adjacency。
+
+**Phase B — 建立 intrinsic pattern metric。**由第 10 節的 lambda_course/wale zone priors 反推 rest circumference、wale path 與 material-coordinate metric。Material coordinates 使用沿 course/wale 的累積弧長（model-space metric，附 scale provenance），而不是將 normalized UV 當公尺。Zone transitions 以平滑 weights 連接；waistband、panty/seat、leg tube 若沒有證據屬同一 knit construction，不共用同一 constitutive coefficients。保存 intrinsic rest lengths／metric、初始 loop/RUC pitch 及 topological seam IDs。
+
+**Phase C — 建立不穿透的 dressing initial state。**先把 garment surface 置於 body 外側，使用明確 normal offset 和初始 gap；目前 0.004 model-unit gap 只可作 starting clearance，不可稱為物理厚度。由 rest pattern／body target 的 fit ratio 逐區施加 negative ease continuation，不能直接把所有 garment vertices 投影並焊接到 skin vertices。初始配置不得有嚴重 body penetration、折疊翻面或 chart inversion。
+
+**Phase D — Quasi-static continuation。**逐步由外側 configuration 走到指定 fit ratio；每一 load increment 解 anisotropic membrane + in-plane shear + bending + body unilateral contact + gravity + boundary/seam constraints。Contact 使用 non-penetration；切向 friction 允許 stick/slip；局部 lift 可以存在。腰頭與實際 seam 可設 boundary conditions，但不能把整個 leg surface 固定在 body。每個 continuation step 用上一個收斂狀態 warm-start，保留 solver deterministic ordering。
+
+**Phase E — equilibrium 與收斂判定。**檢查最大 penetration、force/constraint residual、energy change、迭代位移、element inversion、rise seam gap 與 chart-copy mismatch。若未收斂，bake fail 並把 failure region／residual 寫入 log；不可將最後一次未收斂 iterate 偽裝為 worn rest state。VISUAL_PRIOR 可在 preset 內被手動調整後重烘焙，但不得讓 runtime 自動改變 rest pattern。
+
+**Phase F — Canonicalize 與 derived attributes。**以 canonical rise stitch graph 合併 duplicate chart copies；計算 equilibrium normals、course/wale tangent frames、material strain（lambda_course/wale、shear、area ratio）、prestrain/internal recovery state、zone weights、contact binding（triangle + barycentric + normal offset）及 optical coverage LUT key。Rendering LOD 不改寫 authoritative mechanical data。
+
+**Phase G — 寫出並重新讀取 asset。**將 intrinsic material state、worn equilibrium 與必要 topology/binding data 分開序列化；用 read-back validator 再檢查一次。只有 validator success 才讓 make target 完成。
+
+### 11.4 Runtime 載入與動態責任
+
+Runtime 初始化順序必須調整為：
+
+1. 建立現有 body／skin／leg／rise／briefs／collider scene geometry。
+2. 載入並驗證 worn_rest_v1.bin；在 silk_body_pose_initialize 之前，把 baked intrinsic material metric 與 worn equilibrium arrays 安裝到 stocking target state。這個順序重要，因目前 silk_body_pose_initialize 會複製 stocking bind rest positions；若在其後才載入，pose bind baseline 會不一致。
+3. 以 baked worn equilibrium 初始化 current positions、normals、contact binding 與零增量 velocity；將 source body-pose baseline 綁定至同一 bind state。
+4. 建立 D3D11 renderer，第一次 upload 時使用 worn equilibrium，不重新呼叫 dressing solver。
+
+Runtime 不再執行全域 garment fitting／initial dressing solve；但不能字面上刪除所有 contact。每個 fixed step 仍需處理 body pose 更新、drag handle、local incremental strain、normal non-penetration、切向 friction/slip、skin collision、release recovery 及必要的自接觸／rise continuity。只有全局「把整件褲襪穿到身體上」的靜態求解移到 build-time；runtime 的工作是從 baked equilibrium 追蹤增量形變。
+
+Body reflex／pose travel 目前會同步移動 skin、stocking rest/current positions 及 colliders。Target model 必須在新的 state contract 中區分「body bind transform／pose delta」、「intrinsic material rest」與「worn equilibrium」，不能沿用目前把所有概念放在 rest_positions 的混合語意。
+
+### 11.5 Baked asset schema 與失效策略
+
+Asset 建議採明確 little-endian serialization，不直接 dump C structs。Header 至少包含：
+
+- magic SILKHOS1、schema version、endianness、float format、model-unit scale metadata；
+- body/profile hash、geometry topology hash、rise graph hash、material preset hash、bake algorithm version；
+- chart／zone／vertex／index／rise node／copy counts；
+- intrinsic material rest metric、worn equilibrium positions/normals、prestrain/internal state、course/wale frames、zone ids/weights；
+- contact binding triangle ids、barycentric weights、normal offset、collision/clearance metadata；
+- projected-coverage prior id／lookup coordinates、fabric thickness metadata（未知時標 unknown，不偽造）、asset payload length 與 CRC/hash。
+
+Validation 至少拒絕：錯誤 magic/version、truncated/extra payload、hash 不符、非 finite float、index 越界、barycentric weights 不在容差內、duplicate rise IDs 衝突、seam mismatch、chart orientation flip、contact penetration 超過 bake tolerance、缺少必要 zone。寫檔採 temporary path + atomic rename；讀檔採 bounds-checked streaming，避免將未驗證的 count 直接乘成 allocation size。
+
+任何 profile、body topology、zone fit preset、material prior、bake algorithm 或 schema 變動，都會令 asset hash 不符並要求重新生成。Release 不允許 silent fallback；Debug 亦必須明確 log fallback，不能把 runtime generated rest 假裝為成功載入的 bake。
+
+### 11.6 預烘焙驗收與實機畫面驗收
+
+| Gate | 判斷內容 | 驗收方式 |
+|---|---|---|
+| Determinism | 同一 input/preset 兩次 bake 的 normalized payload hash 一致 | 重複執行 bake、比較 hash |
+| Geometry | Worn silhouette、rise seam、兩腿與 pelvic join 無破洞／翻面 | 固定視角的 body/hosiery overlay 與 depth diagnostic |
+| Contact | 穿透量、局部 gap、接觸區連續性 | Bake residual report + skin/hosiery diagnostic |
+| Material strain | course/wale prestrain 與 fit-ratio priors 一致，沒有無意義的 strain reset | 讀回 intrinsic rest 與 worn equilibrium，逐區核對 derived strain |
+| Runtime start | 第 0 frame 與 bake preview 相同，不再出現「尚未穿上」過渡 | 固定相機、pose、lighting 對照 bake preview / runtime |
+| Release/recovery | Drag/release 後由 worn equilibrium 回復，不重新穿著 | 固定 frame checkpoints，檢查 displacement、slip、settling 與 strain |
+| Package | asset 缺失或 hash mismatch 時明確失敗 | 正常 package、missing/corrupt/version mismatch fixtures |
+
+這個方案仍需要以實機畫面作 visual fit acceptance，但不要求實物量測才能開始；畫面結果只校準 VISUAL_PRIOR，不可宣稱已量出真實材料常數。
 
 ## 12. 目前可確定與仍未知
 
