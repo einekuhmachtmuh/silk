@@ -21,7 +21,7 @@
 
 `silk.html::knitDetail`（lines 38985–38995）使用 `yarn = uv * (242,660)`，形成兩個 knit harmonics：
 
-$$K=0.55B(y+0.24\cos(2\pi x))+0.45B(2x+|\operatorname{fract}(y)-0.5|),$$
+$K=0.55B(y+0.24\cos(2\pi x))+0.45B(2x+|\mathrm{fract}(y)-0.5|),$
 
 其中 `B(q)=cos(2πq) exp(-3.2 fwidth(q)^2)`。另一個 filament lane 由 `needle=abs(fract(x+0.5)-0.5)` 和 `yarnPath=0.09+0.27 sin(π fract(y))` 組成 Gaussian profile；HTML 的 `resolved` 只乘 `(filament-0.30)`，不乘 `knit`。HTML 另有 slub、wale、189×82 rib 等 signals，且它們會進入 diffuse／highlight；這些歷史 heuristics 不能因為在 HTML 出現就全部移植到固定 black 120D native path。
 
