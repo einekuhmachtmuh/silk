@@ -197,7 +197,7 @@ Zone anchor 之間以連續插值取得 lambda，避免在單一 row 形成不�
 - target：tests/regarment.exe
 - Makefile target：recover；編譯器使用與既有 tests 相同的 C11／warnings-as-errors 設定。
 - build entry：bash scripts/build.sh recover。該模式只編譯並執行 recovery CLI，不觸發 intrinsic asset bake、完整 regression、release package 或 D3D shader build。
-- 執行預設輸出：build/regarment/
+- 執行預設輸出：`tests/regarment/`；這是 repository 中刻意保留的診斷結果目錄。
 
 此隔離讓 R0–R3 CPU diagnostic 可以在 P2 rise-bridge asset bake 仍 blocked 時獨立開發；但它不豁免正式 debug 的完整 regression，也不代表已通過 UCRT64 target build。原有 debug、release 行為維持不變；clean 同時清除 recovery executable。
 
@@ -223,7 +223,7 @@ CLI 執行後輸出：
 | worn_front.svg | 原始兩腿 support geometry 的 front projection，invalid source triangles 以紅色顯示 |
 | rest_atlas_left.svg、rest_atlas_right.svg | ordinary leg charts 的 provisional 2D atlas；invalid element 紅色標示 |
 
-CLI 參數：--set-zone NAME:COURSE:WALE 可重複調整六區方向性 lambda；--axis-swap 比較 U/V 對應互換；--iterations 0..500 控制 atlas relaxation；--out DIRECTORY 指定輸出位置。所有 lambda 仍標記 VISUAL_PRIOR，不會讀取或自動擬合目標商品照片，也沒有自動最佳化／參數搜尋器。
+CLI 參數：`--preset FILE` 載入本工具輸出的 schema-1／`regarment-cpu-atlas-v3` preset；載入時核對六個 zone、anchor 與 VISUAL_PRIOR 欄位，只取用 `lambda_course`／`lambda_wale`，並以目前輸入重新計算 geometry／preset hash。`--set-zone NAME:COURSE:WALE` 可重複調整六區方向性 lambda；參數依命令列順序套用，因此放在 `--preset` 之後的覆寫會優先。`--axis-swap` 比較 U/V 對應互換；`--iterations 0..500` 控制 atlas relaxation；`--out DIRECTORY` 指定輸出位置。所有 lambda 仍標記 VISUAL_PRIOR；此工具不會讀取或自動擬合目標商品照片，也沒有自動最佳化／參數搜尋器。
 
 第一版不實作 D3D11 view modes、視窗／hotkeys、free-hanging 3D garment、gravity、bending、friction、contact、dressing equilibrium 或 runtime solver；這些仍是 R4／P3 之後工作。
 
@@ -231,7 +231,7 @@ CLI 參數：--set-zone NAME:COURSE:WALE 可重複調整六區方向性 lambda�
 
 Preset 包含 schema version、algorithm ID（目前 `regarment-cpu-atlas-v3`）、source branch、geometry hash、preset hash、120D、legacy elastic 65、unknown model-unit scale、axis mapping、atlas iteration count、zone anchors／ranges／midpoints 與 VISUAL_PRIOR provenance。Preset hash 逐欄位計算，不把 struct padding 或字串 pointer 納入 hash。相同 geometry、algorithm ID、axis mapping、iterations 及 zone parameters 應產生相同 preset hash；這項 determinism 尚待目標端執行驗證。
 
-report.txt、CSV 與 SVG 寫入指定輸出目錄，不污染 source tree，也不包進 release package。圖面結果只供固定條件下後續人工 A/B；沒有 reference image／實物 POM 時，不得宣稱視覺擬合已完成。
+report.txt、CSV 與 SVG 預設寫入 `tests/regarment/`，並由使用者明確保留作可比較的診斷紀錄；`--out DIRECTORY` 可將候選版本分流至獨立目錄，避免覆寫基準結果。這些資料不包進 release package。圖面結果只供固定條件下後續人工 A/B；沒有可讀取的 reference image／實物 POM 時，不得宣稱視覺擬合已完成。
 
 ## 5. Camera、pointer 與既有互動契約
 
@@ -351,12 +351,12 @@ Recovery view 不得透過攔截／吞掉既有 mouse messages 來簡化渲染�
 截至 2026-12-22，本分支已新增第一版 CPU recovery CLI source 與獨立 build target：
 
 - R0 source geometry extraction／hash／triangle diagnostics：已實作 source，尚未在 UCRT64 編譯或執行。
-- R1 six-zone lambda prior／manual CLI overrides／row and axial POM：已實作 source，仍是 VISUAL_PRIOR。
+- R1 six-zone lambda prior／manual CLI overrides／preset reload／row and axial POM：已實作 source，仍是 VISUAL_PRIOR；預設輸出為 `tests/regarment/`。
 - R2 per-triangle body/rest metric 與 invalid classification：已實作 source；rise bridge 會列印診斷，不修正 geometry。
 - R3 ordinary-leg 2D atlas、edge-length relaxation 與 residual/inversion diagnostics：已實作第一版近似 source，沒有宣稱完整等距展開或收斂。
 - R4 D3D11 visual diagnostic、R5 對目標圖及實物的 visual calibration：尚未實作。
 - P2 production intrinsic asset 仍因既有 rise-bridge 非正定／近零面積元素而 blocked；本 CLI 不讀取該 asset。P3 quasi-static dressing solver、worn-equilibrium asset／runtime loader 仍未實作。
-- 此工作環境沒有 MinGW-w64 UCRT64 compiler，且未能取得使用者指定的 Shopify reference image；因此沒有編譯 tests/regarment.exe、執行 CLI、產生實際 SVG／CSV、調整參數至目標圖或宣稱任何目標端 PASS。
+- 此工作環境沒有 MinGW-w64 UCRT64 compiler，且未能取得使用者指定的 Shopify reference image；因此沒有編譯 tests/regarment.exe、執行本輪修改後的 CLI、產生新 SVG／CSV、調整參數至目標圖或宣稱任何目標端 PASS。
 - 下一個有效步驟是在 MSYS2 UCRT64 執行 bash scripts/build.sh recover，檢查實際 metrics／SVG，再在可讀取 reference image 的條件下固定 view／pose／lighting 做人工迭代。不要以 source commit 代替 build／image verification。
 
 ## 10. Source references
