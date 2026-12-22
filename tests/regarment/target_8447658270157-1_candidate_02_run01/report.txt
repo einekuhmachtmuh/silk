@@ -1,0 +1,36 @@
+Garment recovery inverse-fit diagnostic
+Status: provisional visual prior; not a measured material calibration.
+Geometry hash: d72cdeb6cd40b2af
+Preset hash: 9aace3eb05738356
+Yarn linear density for nominal 120D: 1.333333333e-5 kg/m.
+Model-space length unit: unknown; no SI length/stress conversion.
+Legacy elastic setting: 65; not interpreted as a constitutive coefficient.
+Axis assumption: U=course, V=wale
+2D atlas relaxation iterations: 80
+Rise graph: nodes=16907, copies=17135, adjacency=100434, faces=1272
+
+Chart side -1
+  Vertices: 18189; triangles: 34976 (base=34176; rise-bridge=800)
+  Metric valid=34962 invalid=14 (UV=0; body/support=6; rest/other=8)
+  Invalid rise-bridge elements=14; ill-conditioned positive metrics=2
+  2D atlas triangles=28928; invalid atlas triangles=0; inverted after fit=1
+  Unique atlas edges=43633; mean/rms/max relative edge residual=0.016038527 / 0.027837002 / 0.25509797
+  Mean worn/rest circumference=1.787333705 / 1.068361345 model units
+  Mean worn/rest axial length=3.204422076 / 2.997364167 model units
+  Idealized ordinary-leg flat-width/axial-length proxy (0.5 * mean relaxed circumference / mean relaxed axial length): 0.178216807 (dimensionless; not a full panty/rise silhouette)
+
+Chart side 1
+  Vertices: 18189; triangles: 34976 (base=34176; rise-bridge=800)
+  Metric valid=34961 invalid=15 (UV=0; body/support=6; rest/other=9)
+  Invalid rise-bridge elements=15; ill-conditioned positive metrics=1
+  2D atlas triangles=28928; invalid atlas triangles=0; inverted after fit=0
+  Unique atlas edges=43633; mean/rms/max relative edge residual=0.014359024 / 0.026320715 / 0.25346055
+  Mean worn/rest circumference=1.787443970 / 1.071936438 model units
+  Mean worn/rest axial length=3.226107155 / 3.017884641 model units
+  Idealized ordinary-leg flat-width/axial-length proxy (0.5 * mean relaxed circumference / mean relaxed axial length): 0.177597318 (dimensionless; not a full panty/rise silhouette)
+
+Scope limits:
+  POM uses full U rings only below the saddle start row.
+  Rise/panty panels remain diagnostic-only; no full-ring circumference is inferred there.
+  The 2D pattern is a metric-constrained approximation, not a unique free-hanging 3D garment.
+  Geometry/topology invalid elements are reported, not repaired or silently deleted from source.
