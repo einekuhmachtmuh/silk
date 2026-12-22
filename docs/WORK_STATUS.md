@@ -3,8 +3,8 @@
 更新日期：2026-12-22
 工作分支：native-d3d11-dev
 本輪工作：追加修正黑色 120D hosiery 的 patch-stretch 透明度與未校準週期圖樣；保留 anisotropic GGX 與既有外裙拖拉實作
-最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
-最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
+最新人工 build log blob（本輪 source change 前）：a8194da424e09fd4e489a88644a003080a760be8
+最新人工 Debug runtime log blob（本輪 source change 前）：8ac9f9cc82b433ec524547b0122c473bdf350eb6
 本追加程式碼：僅修改 shaders/hosiery.hlsl（commit f35eceb647c5f053bc6d37066c3170bb7dce9a09）；未修改 C source、renderer vertex input／constant-buffer ABI、CSO、HTML harness、mesh topology、solver、build scripts 或人工 test logs。另更新 IMPLEMENT_DETAIL、SILK_REF、HOSIERY_DENIER_AND_RENDERING、WORK_STATUS、WORK_LOG 與 LAST_WORK_REPORT。前一工作完成的 outer-skirt drag 與 GGX NDF normalization 保持不變。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
@@ -518,3 +518,30 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - V8 Function syntax parsing：capture harness 與 comparator inline script PASS。Synthetic tests：ordinary／rise V2、V1 backward compatibility、150-frame／9-checkpoint layout、dynamic patch 8 floats/node、derived output 7 floats/node／copy、empty patch、missing checkpoint／corrupt initial／missing metadata rejection、compatibility check 均 PASS。期間發現並修正 comparator geometryKeys scope bug，修正後全套重跑通過。以上不代表目標 Chrome／WebGL／File System Access integration。
 - 本輪未執行 ordinary／rise 150-step capture，未產生新 oracle JSON，未量得新 gzip 檔案大小；未執行 Windows/UCRT64 Debug／Release build、native regression、D3D11 runtime 或 real-GPU tests。人工 logs 未更動，其既有 PASS 只適用原記錄的 source revision。
 - Stage 5 未完成。除至少兩次 ordinary／rise V2 repeatability capture、合理 per-field tolerances、native decoder／comparator 與 regression 外，尚須決定 §8.1 每步 render-vertex oracle 的覆蓋方式。Stage 5 前仍不改 authoritative stocking／skirt solver 或 HLSL。
+
+
+## 最新追加 checkpoint（2026-12-22：裙料拖拉 flush robustness／褲襪 microstructure）
+
+### 最新人工測試結果（source changes 前）
+
+- `tests/compile.log` 實際 blob：`a8194da424e09fd4e489a88644a003080a760be8`。記錄 Debug build、math 3,272,347 assertions、jobs／wool／Win32 input tests、19 個 SM5.0 shader compile outputs、package／PE audit。該檔未見 Release build invocation；不得視為 Release PASS。
+- `tests/debug.log` 實際 blob：`8ac9f9cc82b433ec524547b0122c473bdf350eb6`。記錄 FL 11_1、1,123 frames、多次成功裙料／絲襪拖拉，最後於 `silk_skirt_flush_render_mesh(post-substep)` 發生 E_FAIL 並 fail-fast shutdown。該 log 沒有 flush stage attribution。
+- 上述 logs 是使用者本輪人工測試的有效紀錄，但均早於以下 source commits；不覆蓋本次修改。
+
+### Source changes
+
+- `5c6a22de06b620609f07cd911bc9701e76dc5a4b`：hem angular ordering 改用 transformed-angle pool-adjacent-violators projection；render radial collapse 採 rest radial fallback；flush stages 加入分項 Debug diagnostics。
+- `8e1a6ae91df3d7a26b0c7742e83efd7ddfde1392`：direct skirt drag regression 新增 8-step near-limit repeated pull，flush 後檢查所有 outer positions／normals finite。
+- `29f8a039ca8288391bc1c2b9d56ba0531e2d91a8`：恢復低振幅 knit／filament／wale diffuse microstructure（1.0%／0.6%／0.4%），採 pixel-stage fwidth attenuation；不影響 alpha／stretch／GGX，不恢復 slub noise／rib lane。
+- 文件已同步更新 IMPLEMENT_DETAIL §5.5–5.6／§7.10.1、SILK_REF §4.3、HOSIERY_DENIER_AND_RENDERING 新 follow-up、WORK_LOG 與本報告。
+
+### Recursive impact review
+
+- Skirt PBD topology／link order／simulation owner／drag pin API／camera and pointer lifecycle／rest geometry／renderer ABI 均未改。PAVA 只改 render hem angle projection；radial fallback 只使用 rest render vertex radius。新增 test 只在現有 direct-drag fixture 後加 repeated strong pull + flush finite checks。
+- Hosiery 僅新增 PS microstructure helpers／locals；C/HLSL ABI、entrypoints、CB、resource slots、render states、coverage 與 GGX 保持。所有 derivatives 仍在 PS。未修改 silk.html，也未複製 foundation branch source。
+
+### 驗證限制與下一 gate
+
+- 本工作環境沒有 Windows/UCRT64 toolchain、D3DCompiler、D3D11.1 runtime 或 GPU。未執行 source commits 後的 Debug／Release build、math regression、SM5 compile、CSO generation、runtime replay 或 GPU pixel comparison。
+- 裙子 angular inversion 是已由 source 發現的具體 failure candidate，但舊 log 未提供內部 stage，故不能宣稱唯一根因已證實。下一輪 Debug log 的分項 stage message 可確認是否仍有其他 mesh failure。
+- 褲襪紋理係數尚未校準。需要新 Release build 後，以 release1 相同 close-up camera／lighting／background 重拍，確認 texture 可見但不再造成過強週期色帶，且 GGX sheen 保留。
