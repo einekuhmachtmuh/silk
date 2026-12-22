@@ -2817,3 +2817,14 @@ Source files and relevant call sites were read back from the branch after commit
 - GitHub read-back confirms the modified regression, source comment and documents. No Windows/UCRT64 compiler／runtime is available in this environment; I did not execute `scripts/build.sh debug`, `math_test.exe`, jobs／wool／Win32 tests, SM5 compilation or D3D11 runtime.
 - Therefore this is a source-level correction to the invalid regression expectation, not a claimed target-side PASS. The corrected cyclic-order regression must be run by the target Debug build before considering the failure closed.
 - Stage 5 correctness freeze remains incomplete. This render-mesh regression does not establish full HTML solver parity or physical skirt/hosiery validation; no authoritative solver change is made in this checkpoint.
+
+## 2026-12-22 Native hosiery microstructure LOD／beat correction
+
+Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery.hlsl`：
+
+- 原 native 將單一 `max(fwidth(U),fwidth(V))` gate 套用於 knit／filament／wale 全部 channels。原始 `silk.html` 只將 `resolved` 用於 filament；兩個 knit harmonics 各自透過 `band(phase)` 的 phase footprint filter。native 現恢復此分工。
+- 移除額外 U×157 wale harmonic，避免它與 U×242／V×660 loop basis 形成第三組不相干週期；rest-wale orientation data 保留給 GGX。
+- Filament width 固定為原始 UV profile 0.090；5.5%／3.5% 暫定 microcontrast 僅調制 diffuse dye，不影響 alpha／GGX／其他照明。
+- Recursive review 確認沒有更動 geometry UV、rise chart ABI、vertex／constant buffer layout、solver、renderer pass／blend／depth／cull、shadow、contact 或 pointer／camera 路徑。
+- 同步文件：`IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、`SILK_REF.md`、`D3D_11_1_OPT_GUIDE`、`HOSIERY_DENIER_AND_RENDERING.md` 與 `WORK_STATUS.md`。
+- 驗證限制：本環境沒有 Windows/UCRT64、D3DCompiler、D3D11 runtime/GPU，沒有執行 SM5 compile、build、CPU suite 或 GPU A/B；未取得新實機 screenshot。source change 不得標示為 build/runtime/visual PASS。
