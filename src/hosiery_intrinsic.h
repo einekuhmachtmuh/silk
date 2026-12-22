@@ -68,7 +68,15 @@ typedef struct SilkHosieryIntrinsicDiagnostic
 	uint32_t chart_index;
 	uint64_t item_index;
 	uint32_t vertex_indices[3];
+	double uv_du1;
+	double uv_dv1;
+	double uv_du2;
+	double uv_dv2;
 	double uv_determinant;
+	double vertex_positions[3][3];
+	double vertex_uvs[3][2];
+	double support_triangle_area;
+	double centroid_y;
 	double body_metric_uu;
 	double body_metric_uv;
 	double body_metric_vv;
@@ -77,7 +85,6 @@ typedef struct SilkHosieryIntrinsicDiagnostic
 	double rest_metric_vv;
 	double rest_metric_determinant;
 	double rest_area;
-	double centroid_y;
 } SilkHosieryIntrinsicDiagnostic;
 
 typedef struct SilkHosieryZonePrior
