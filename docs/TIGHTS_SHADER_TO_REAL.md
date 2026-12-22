@@ -420,6 +420,20 @@ $$C_{diff}=D_0[1+0.055k+0.035f]$$
 
 Grazing term 是 $`(0.105,0.10,0.115)[\max(0,1-facing)]^{2.3}`$；edge term 是 $`(0.053,0.086,0.106)\max(litNormal\cdot edge,0)^{3.6}`$；額外 facing term 是 $`(0.023,0.023,0.026)[\max(0,1-facing)]^{3.6}`$。兩個 directional specular samples 分別乘 $`softboxNoL(0.78,0.75,0.80)`$ 與 $`edgeNoL(0.36,0.43,0.50)`$。最後 RGB 乘 $`H\cdot S`$，alpha 輸出 $`\min(0.98,\max(0,d))`$。
 
+**Tangent frame 的可重現建構。**目前用原始 UV 的 screen derivatives 建立 tangent，而不是用 rise-blended `microUv` 建立。令 `dpdx=ddx(localPosition)`、`dpdy=ddy(localPosition)`、`du=ddx(uv)`、`dv=ddy(uv)`：
+
+$$t_0=du_x\,dpdy-dv_x\,dpdx$$
+
+$$det=du_xdv_y-du_ydv_x$$
+
+令 $`t_1=t_0`$（$`det>0`$）、$`t_1=-t_0`$（$`det<0`$）、否則 $`t_1=0`$。投影切線 $`t_2=t_1-litNormal(litNormal\cdot t_1)`$；若 $`|t_2|>10^{-8}`$，$`W=normalize(t_2)`$。否則 fallback axis $`a=(0,1,0)`$（若 $`|litNormal_y|<0.90`$），否則 $`a=(1,0,0)`$；再令 $`W=normalize(a\times litNormal)`$。
+
+Rest wale projection 為 $`waleAxis=restWale-litNormal(litNormal\cdot restWale)`$。Relaxation 權重為：
+
+$$r_W=smoothstep(2.85,3.12,localPosition_y)[1-smoothstep(0.03,0.30,stretch)]$$
+
+若 $`|waleAxis|>0.1`$，令 $`restDirection=normalize(waleAxis)`$；若 $`restDirection\cdot W<0`$，將其反向；最後 $`W=normalize(lerp(W,restDirection,r_W))`$。另一軸 $`T=normalize(W\times litNormal)`$。因此 stretch 在目前 HOSIERY shader 仍會影響 tangent frame orientation blending，但不影響 surface alpha 或 microstructure amplitude。此 W/T 是 fabric-surface frame，不是由實際 loop/yarn graph 求得的 filament tangent。
+
 ## 6. 實作目標：建立可量測的材料與幾何資料契約
 
 本節是 [PROPOSAL]。以下名稱是建議的概念資料型別，不是目前 repository 已存在的 C struct／API。
