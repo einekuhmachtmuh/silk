@@ -1,60 +1,46 @@
-# Last Work Report — Repair regarment output constness and POM validity
+# Last Work Report — Move regarment output and add preset iteration
 
 Date: 2026-12-22
 Branch: native-d3d11-dev
-Status: source fix committed; UCRT64 recovery rebuild not yet verified
+Status: source and documentation committed; UCRT64 build and preset execution pending
 
 ## Result
 
-Fixed the compiler error reported by the user in tests/regarment.c. The root cause was an incorrect const qualifier on the top-level output function: it passed a chart to a POM routine that writes derived summary fields into that chart.
+The regarment diagnostic now writes its default report set to tests/regarment/, matching the directory already holding the project's reports. The isolated Makefile recover target no longer forces build/regarment/.
 
-Also fixed a POM success condition that could accept complete circumference data while having no complete axial column, leaving an axial summary of zero.
+A reloadable preset path was added so future visual feedback can adjust a previous run rather than re-enter all six zones. This is a manual parameter-iteration improvement, not an automatic image-fitting algorithm or a new physical solver.
 
 ## Source changes
 
-### Const-correct output ownership
+- tests/regarment.c: default output path is now tests/regarment.
+- tests/regarment.c: new --preset FILE reader loads the six lambda_course／lambda_wale values from schema 1 / regarment-cpu-atlas-v3 presets.
+- The preset reader checks schema, algorithm ID, the exact zone header, six unique zone names, matching anchors, finite bounded parameter fields and VISUAL_PRIOR provenance. It does not reuse the previous geometry/preset hash; the current run recomputes those values.
+- Options are processed left to right. Use --preset before any --set-zone overrides.
+- Makefile: recover now runs the CLI with its default output directory; its isolation from ordinary build/test/package targets is preserved.
 
-- silk_regarment_calculate_pom accepts a const SilkRegarmentFit * because it reads zone parameters, and a mutable SilkRegarmentChart * because it stores the calculated circumference/axial summary fields in the chart.
-- silk_regarment_write_outputs now accepts SilkRegarmentFit * rather than const SilkRegarmentFit *. This accurately expresses the transitive mutation performed by its POM call.
-- Its only caller passes the local mutable fit in silk_regarment_run. No cast-away-const was introduced; serializers that only read the fit continue to accept const pointers.
+## Example iteration
 
-### POM validation
+Build and run the diagnostic using the normal project entry point:
 
-- silk_regarment_calculate_pom checks fit, chart, chart->mesh, rest_positions and both output streams before dereferencing them.
-- It now separately counts complete U rings and complete V columns.
-- The routine returns success only when at least one complete 128-segment U ring and at least one complete 113-segment V column exist. Incomplete rows/columns remain represented in CSV validity fields but do not enter summary averages.
-- This prevents a chart with no complete axial measurement from being reported as successful with zero axial means.
+    bash scripts/build.sh recover
 
-## Deeper source review
+Reuse the latest saved parameters, override one zone, and keep the candidate output separate:
 
-Reviewed the surrounding output and analysis paths: chart analysis allocation/cleanup, edge-slot sizing and open-address probing, atlas initialization/relaxation and winding checks, POM row/column indexing, metrics CSV serialization, output close/error paths, CLI parsing and geometry-owner cleanup.
+    ./tests/regarment.exe --preset tests/regarment/preset.csv --set-zone calf:1.18:1.09 --out tests/regarment/candidate-calf
 
-Static read-back checks passed:
-
-- write_outputs signature is mutable and matches its only caller.
-- calculate_pom is called only through a mutable chart pointer.
-- POM summary mutation occurs before report.txt serialization.
-- Both full-ring and full-column counts gate success.
-- No const cast was added.
-- metrics.csv header and printf format both contain 34 fields/conversions.
-
-No additional source change was made where the review did not establish a concrete defect.
+The example numbers are only an illustration of CLI use; they are not recommended material values or a fit to the unavailable reference image. To continue from a candidate, load that candidate's preset.csv as the next --preset.
 
 ## Recursive impact review
 
-- Source changes are confined to tests/regarment.c.
-- No production geometry/profile/scene, mesh positions/UVs/indices/winding, intrinsic asset schema, solver, HLSL/CSO, renderer ABI, D3D resource, camera, Win32 pointer, drag owner, or runtime startup changes.
-- Makefile recover remains isolated from ordinary all/test/package/verify dependencies.
-- POM equations and source geometry remain unchanged; only the completion condition for publishing summary statistics is stricter.
+- No production profile/geometry builders, mesh positions, normals, UVs, indices, triangle order/winding, rise graph, intrinsic asset schema, solvers, HLSL/CSO, renderer ABI, scene/runtime startup, camera, pointer routing, drag ownership or release package contents were changed.
+- The CLI continues to own temporary diagnostic meshes and buffers. Preset values are applied only to the local SilkRegarmentFit.
+- Existing files under tests/regarment/ were not regenerated. --out remains available for candidate directories so baseline reports can be retained.
+- docs/GARMENT_RECOVER.md, docs/HOSIERY_PHYSICS_ROADMAP.md, docs/WORK_STATUS.md and docs/WORK_LOG.md were updated. This report replaces the previous LAST_WORK_REPORT.md.
 
-## Verification record
+## Verification record and limitations
 
-- Re-read docs/WORK_PROMPT.txt, docs/LAST_WORK_REPORT.md, docs/WORK_STATUS.md, tests/debug.log and tests/compile.log before editing.
-- tests/debug.log is an empty file (0 bytes).
-- tests/compile.log is 238 lines. It records the existing Debug regression run, including 3,315,630 math/profile/geometry/skirt assertions and 17/17 Win32 input integration checks, shader compilation, and PE import checks; it then records a Release build/package/PE audit. It does not contain a recover target invocation or a compile of tests/regarment.c.
-- The specific recovery compiler diagnostic in this task was supplied directly by the user. The current container has Linux GCC 14.2.0 and clang, but no x86_64-w64-mingw32-gcc, MSYS2 UCRT64, Windows SDK or Wine. A direct GitHub raw download was also blocked by DNS resolution. Therefore the fixed Windows target has not been recompiled or run here.
-- Static source checks passed, but they do not replace the requested UCRT64 build. No recovery build PASS is claimed; tests/compile.log and tests/debug.log were not modified.
-
-## Next validation
-
-Run bash scripts/build.sh recover from the MSYS2 UCRT64 project terminal. The compile-time discarded-qualifier diagnostic should no longer occur; inspect any subsequent diagnostics rather than assuming the full target passes. Confirm that report.txt contains nonzero valid complete-ring and complete-column summaries before relying on the generated POM values.
+- GitHub read-back and static inspection completed for the modified source and documents.
+- The current environment has no MinGW-w64／MSYS2 UCRT64 compiler. Therefore tests/regarment.c has not been compiled, the new preset loader has not been executed, and no new report/CSV/SVG has been generated. Do not treat this source update as a recovery build PASS.
+- The existing tests/compile.log is 238 lines and documents earlier Debug regression, shader build/PE audit and Release package/PE audit; it does not include the recover target or this source revision. tests/debug.log is empty. Neither user-maintained log was modified.
+- The supplied Shopify PNG URL was inaccessible through the current web/download path. I could not inspect the reference silhouette, so I did not alter the six default lambda_course／lambda_wale visual priors or claim a visual match.
+- Existing P2 production intrinsic asset remains blocked by the unresolved rise-bridge support-metric issue; P3 shell dressing bake and runtime physical garment solver remain unimplemented. This work changes the inverse-fit diagnostic workflow only.
