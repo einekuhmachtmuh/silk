@@ -243,12 +243,10 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 	float edgeNoL;
 
 	litNormal = dot(normal, view) < 0.0f ? -normal : normal;
-	microstructure = silkKnitMicrostructure(input.uv);
-	if (input.riseChart.z > 0.0f)
-		microstructure = lerp(
-			microstructure,
-			silkKnitMicrostructure(input.riseChart.xy),
-			input.riseChart.z);
+	microstructure = lerp(
+		silkKnitMicrostructure(input.uv),
+		silkKnitMicrostructure(input.riseChart.xy),
+		input.riseChart.z);
 
 	/*
 	 * Patch stretch is a geometric solver signal, not measured knit porosity.
