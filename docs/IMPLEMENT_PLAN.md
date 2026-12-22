@@ -135,7 +135,7 @@ C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設�
 1. **Immutable precompute／資料重用。** Profile、lookup、topology、canonical stitch graph、render-to-simulation mapping、collider samples 與固定 procedural assets 在初始化建立並重用。
 2. **安全 CPU parallelism。** 先處理 disjoint output ranges；對共享節點、共享頂點 reduction、in-place constraints 與 source-order dependency 保留明確 barrier 或 serial phase。
 3. **Dirty resource updates。** 靜態資源只建立／上傳一次；動態 geometry、shadow 與 auxiliary pass 依 owner、version 與 dirty state 更新。
-4. **Renderer／shader。** 保留 HTML baseline，逐項量測 pixel footprint、ALU、texture bandwidth、register pressure 及 render-target traffic。任何 HLSL／D3D11 shader optimization 先通過 §8.4 的文件核對閘門。
+4. **Renderer／shader。** HTML material 只作 legacy A/B baseline；目標材質依 HOSIERY_DENIER_AND_RENDERING 的實物／光學輸入設計。逐項量測 pixel footprint、ALU、texture bandwidth、register pressure 及 render-target traffic。任何 HLSL／D3D11 performance optimization 先通過 §8.4 的文件核對閘門。
 5. **Simulation GPU migration。** 只有 CPU solver 被證明是 end-to-end bottleneck，且可避免每個 substep 的同步 readback 時才評估；必須完整設計 stocking、contact reduction、skirt、derived geometry 與 picking 的 authoritative ownership。
 
 每個 solver execution candidate 均須保留所選 target model 的 CPU reference，以相同材料參數與輸入比較 state、constraint／contact residual 及 numerical error；再比較畫面、CPU／GPU timing、memory 與同步成本。物理模型候選則應用相同實物量測與邊界條件比較擬合能力，不要求複製 legacy HTML state。單一 kernel 變快、FPS 上升或增加 threads 均不足以採納。
@@ -321,8 +321,6 @@ foundation branch 的舊 native frame 曾先更新 CPU skirt，再於 renderer d
 - **Performance／packaging：**完整 CPU／GPU frame scope、substep、upload、memory、sync、Debug／Release／clean、CSO／UCRT imports、fatal cleanup、device removal 與 shutdown。
 
 未在目標 GPU 上實際執行，不得宣稱通過視覺或效能驗收；CI／WARP 成功也不能取代真實硬體透明排序、shader precision、resource hazard 與效能量測。
-
-未在目標 GPU 上實際執行，不得宣稱通過視覺驗收；CI／WARP 成功也不能取代真實硬體透明排序、shader precision、resource hazard 與效能量測。
 
 ## 14. 來源索引
 
