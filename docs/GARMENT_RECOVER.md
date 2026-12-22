@@ -191,51 +191,47 @@ Zone anchor 之間以連續插值取得 lambda，避免在單一 row 形成不�
 
 ### 4.1 建置與程式隔離
 
-新增獨立 Debug／diagnostic executable，建議名稱：
+第一版是獨立 CPU command-line diagnostic，而非 D3D11 GUI：
 
-- `build/garment_recover.exe`
-- 新 module：`src/garment_recover.c`、`src/garment_recover.h`
-- 專用的 recovery state 由新 module own；輸入 scene mesh 僅借用讀取，不取得或釋放 `SilkSceneGeometry` 的記憶體。
+- source：tests/regarment.c
+- target：tests/regarment.exe
+- Makefile target：recover；編譯器使用與既有 tests 相同的 C11／warnings-as-errors 設定。
+- build entry：bash scripts/build.sh recover。該模式只編譯並執行 recovery CLI，不觸發 intrinsic asset bake、完整 regression、release package 或 D3D shader build。
+- 執行預設輸出：build/regarment/
 
-建議以既有 `WinMain`、`SilkApp`、`silk_win32_window_proc`、`camera.c` 與 `renderer.c` 編出獨立 diagnostic variant（compile-time define），避免複製另一套視窗／相機／pointer dispatch。新增 `scripts/build.sh recover` 作為同一建置入口的 diagnostic-only mode：在 UCRT64 檢查與既有 Debug 設定下編譯此工具及其所需既有 CSO／textures，但不執行或冒稱完整 regression suite 通過，也不把 diagnostic executable 放進 `dist/`。原有 `debug`、`release`、`clean` 行為維持不變。
-
-這個獨立模式是為了讓 inverse-geometry 視覺測試不被目前尚未解決的 P2 rise-bridge asset bake gate 綁死；它不豁免正常 Debug build 應執行的 regression suite，也不把失敗的 build gate 標成 PASS。
+此隔離讓 R0–R3 CPU diagnostic 可以在 P2 rise-bridge asset bake 仍 blocked 時獨立開發；但它不豁免正式 debug 的完整 regression，也不代表已通過 UCRT64 target build。原有 debug、release 行為維持不變；clean 同時清除 recovery executable。
 
 ### 4.2 Data ownership
 
-- `SilkSceneGeometry` 仍是 body、skin、support hosiery、rise 與 skirt geometry 的唯一 owner。
-- `SilkGarmentRecover` 擁有複製／計算後的 per-element metric、validity flags、POM samples、2D atlas positions、residuals、zone preset 與 geometry hash。
-- 不覆寫 `SilkStockingMesh.rest_positions`、`positions`、`uvs`、`indices`、`rest_wale` 或 `stretch`。
-- 不 shallow-copy 已初始化的 `SilkSceneGeometry`，不建立另一份私有 body/profile evaluator。
-- D3D11 resources 仍由 renderer owner 管理；inverse fitting 是 CPU-side deterministic computation。不要加入每 vertex GPU readback。
+- SilkRegarmentFit 擁有兩份由既有 geometry builders 產生的 SilkStockingMesh、canonical SilkRiseStitchGraph、每個 source triangle 的 metric／validity、2D atlas、edge constraints、POM、geometry hash 與 preset hash。
+- 輸入幾何由既有 profile／geometry builder 計算；本程式不寫回正式 SilkSceneGeometry、renderer mesh 或 shader attributes。
+- 不覆寫 source rest_positions、positions、uvs、indices、rest_wale 或 stretch；不修改 topology／triangle order／winding。
+- 程式正常 cleanup 只釋放自己建立的 chart arrays、rise graph 與兩份 stocking meshes；profile、arch lookup 與 course map 是固定大小 value data。
+- D3D11 resources、camera 與 Win32 pointer lifecycle 完全不在此 CLI 的 ownership 範圍。
 
-### 4.3 畫面模式
+### 4.3 第一版 CLI 輸出與未實作範圍
 
-至少提供以下 diagnostic display modes：
+CLI 執行後輸出：
 
-| Mode | 顯示 | 用途 |
-|---|---|---|
-| Worn target | 現有 body／hosiery scene，褲襪沿用既有 hosiery pipeline | 觀察穿著目標輪廓與現有材質效果 |
-| Rest atlas | 反推的 2D leg-chart pattern，使用既有 solid/debug mesh path | 觀察未穿尺寸、zone transition、seam 與展開失真 |
-| Compare | Worn target 加上平面 atlas 的並列／偏移顯示 | 對照局部 zone 尺寸與整體比例 |
-| Metric diagnostics | per-element lambda、rest metric validity、edge residual／invalid faces | 定位猜測對幾何的影響 |
+| 檔案 | 內容 |
+|---|---|
+| report.txt | geometry／preset hashes、zone／axis／iteration 設定、triangles validity、rise diagnostics、atlas residual、POM summary 與限制 |
+| preset.csv | schema、algorithm ID、source branch、hash、120D／legacy elastic label、model-unit unknown、axis mapping、各 zone ranges／midpoint／provenance |
+| pom.csv | 每個 row 的 height、worn/rest circumference、mean lambda、valid segments、full-ring flag |
+| axial_pom.csv | 每個 U column 的 worn/rest axial length、valid segments、full-column flag |
+| metrics.csv | 每個 source triangle 的 indices、bridge station mapping、validity/failure、zone、lambda、support area/quality/edge lengths、UV determinant、body metric、rest metric |
+| worn_front.svg | 原始兩腿 support geometry 的 front projection，invalid source triangles 以紅色顯示 |
+| rest_atlas_left.svg、rest_atlas_right.svg | ordinary leg charts 的 provisional 2D atlas；invalid element 紅色標示 |
 
-**既有 hosiery shader 的輸入語意必須保留。**`shaders/hosiery.hlsl` 的 vertex input 包含 current position、normal、UV、rest wale、rest position 與 stretch；其中 rest position 會被用於 rise chart／seat mapping。2D atlas coordinates 不得塞進既有 hosiery vertex 的 `restPosition` 欄位，否則會破壞 rise／seat shading。Worn target 必須沿用目前 scene mesh 與原有 renderer vertex attributes；平面 rest atlas 使用獨立 debug mesh／solid path。第一版不改 hosiery HLSL、CSO entrypoint、input layout 或 constant-buffer ABI。
+CLI 參數：--set-zone NAME:COURSE:WALE 可重複調整六區方向性 lambda；--axis-swap 比較 U/V 對應互換；--iterations 0..500 控制 atlas relaxation；--out DIRECTORY 指定輸出位置。所有 lambda 仍標記 VISUAL_PRIOR，不會讀取或自動擬合目標商品照片，也沒有自動最佳化／參數搜尋器。
 
-Diagnostic hotkeys 可切換以上視圖、選擇 zone、切換 course/wale axis assumption、調整 lambda preset、顯示 invalid triangles 與保存 preset。這些控制只存在於 diagnostic executable，不新增正式 app 的材質選單或 wardrobe UI。
+第一版不實作 D3D11 view modes、視窗／hotkeys、free-hanging 3D garment、gravity、bending、friction、contact、dressing equilibrium 或 runtime solver；這些仍是 R4／P3 之後工作。
 
 ### 4.4 Preset 與可重現性
 
-每個 preset 至少保存：
+Preset 包含 schema version、algorithm ID、source branch、geometry hash、preset hash、120D、legacy elastic 65、unknown model-unit scale、axis mapping、atlas iteration count、zone anchors／ranges／midpoints 與 VISUAL_PRIOR provenance。Preset hash 逐欄位計算，不把 struct padding 或字串 pointer 納入 hash。相同 geometry、algorithm ID、axis mapping、iterations 及 zone parameters 應產生相同 preset hash；這項 determinism 尚待目標端執行驗證。
 
-- schema version、geometry hash、source branch／commit。
-- 120D、elastic=65、model-unit scale unknown。
-- U/course、V/wale 或 axis-swapped mode。
-- 六個 zone anchors、每區 lambda ranges／midpoints、provenance。
-- invalid element counts、rise topology diagnostic summary。
-- 2D unfolding method／weights、solver tolerance 與 iteration limit。
-
-Preset 與 diagnostic dumps 寫入 `build/garment_recover/`，不污染 source tree，也不包進 release package。相同 geometry hash、preset 與演算法版本必須產生 deterministic POM、metric validity 與 atlas result。
+report.txt、CSV 與 SVG 寫入指定輸出目錄，不污染 source tree，也不包進 release package。圖面結果只供固定條件下後續人工 A/B；沒有 reference image／實物 POM 時，不得宣稱視覺擬合已完成。
 
 ## 5. Camera、pointer 與既有互動契約
 
