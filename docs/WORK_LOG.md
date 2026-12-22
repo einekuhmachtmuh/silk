@@ -2725,3 +2725,40 @@ Source files and relevant call sites were read back from the branch after commit
 - Current environment has no Windows/UCRT build toolchain、Windows SDK／D3DCompiler、D3D11.1 runtime 或使用者 GPU。沒有執行 Debug/Release build、make test、SM5 compile、CSO generation、Win32 replay、GPU compare 或新實機 capture。人工 tests/compile.log／tests/debug.log 未修改，歷史 PASS 不涵蓋本次 HLSL。
 - Target-host acceptance：以新 source rebuild Release，在與兩張 release screenshots 相同 zoom/view/light/pose 下重拍；比較規律 pattern 是否消失、patch-shaped skin gaps 是否消失，GGX sheen／相機／裙料拖拉是否仍正常。若 gap 留在原位置，才進一步啟用 geometry/depth diagnostics；不能再以 arbitrary alpha／mesh offset 掩蓋。
 
+
+
+## 2026-12-22：skirt drag flush robustness 與 hosiery microstructure recovery
+
+### 最新人工測試基線
+
+- Branch head 開始時為 `6f8339eaaa7458c1cfdf225e910f603195d78b19`。當時 branch 的人工 log 實際 blob 為 `tests/compile.log=a8194da424e09fd4e489a88644a003080a760be8`、`tests/debug.log=8ac9f9cc82b433ec524547b0122c473bdf350eb6`；這與舊 WORK_STATUS 中記載的 blob 不同，已以 branch tree 的實際內容為準更新狀態。
+- Debug compile log 記錄 `./scripts/build.sh debug`、math suite 3,272,347 assertions、jobs／wool／Win32 input tests、19 個 SM5.0 shader entries、package 與 PE import audit；未看到 Release build invocation，因此不能宣稱本輪有 Release build。
+- Debug runtime log 記錄 D3D11 Feature Level 11_1、shader/material pipeline 初始化及 1,123 frames；在多次 successful stocking／skirt interactions 後，最後一次 skirt drag 於 `silk_skirt_flush_render_mesh(post-substep)` 回傳 E_FAIL，main 隨即 fail-fast shutdown。log 沒有 flush 內部 stage，不能單憑 HRESULT 證明 panel angle 是唯一根因。
+
+### Source diagnosis and changes
+
+- `src/skirt.c`：舊 `silk_skirt_separate_panels` 在六輪 pairwise separation 後以單向 clamp 建立 hem angular order；嚴重局部 inversion 可令後續 bounds 不可滿足。改為 transformed-angle pool-adjacent-violators projection，固定週期端點與最小 gap，將整段序列投影為單調角度。render radial 長度低於 1e-6 時，採用同 vertex 的 rest radial length 作 fallback。Flush 後續各 stage 增加分項 Debug log（panel separation、normals、normal seam、bounds、hem-facing、edge profile），保留其他結構性錯誤的 fail-fast。
+- `tests/math_test.c`：`silk_test_skirt_direct_drag` 新增 near-limit repeated pull（8 fixed steps）後 flush，並逐頂點驗證 outer render positions／normals finite。此 regression source 尚未執行。
+- `shaders/hosiery.hlsl`：恢復低振幅 procedural knit／filament／wale diffuse microstructure，頻率暫用 HTML-derived U×242／V×660 與 U×157 basis，amplitude 分別為 1.0%、0.6%、0.4%；使用 pixel-shader `fwidth` footprint attenuation。Rise chart UV 混合保留。Microstructure 不進 alpha、solver stretch、normal 或 GGX distribution；不恢復舊 slub noise 與獨立 rib lane。Coverage 仍與 stretch 解耦，GGX 保留。
+
+### Source commits
+
+- `5c6a22de06b620609f07cd911bc9701e76dc5a4b` — skirt hem-order projection、radial fallback、flush stage diagnostics。
+- `8e1a6ae91df3d7a26b0c7742e83efd7ddfde1392` — repeated strong skirt-drag flush regression source。
+- `29f8a039ca8288391bc1c2b9d56ba0531e2d91a8` — filtered low-contrast hosiery microstructure recovery。
+- `970c0b4dff54b27482328e6f9e7677a5c2046038` — IMPLEMENT_DETAIL 更新。
+- `ccdea1be15b02dcc22f73b6954f9f70cd8c197fb` — SILK_REF 更新。
+- `98663f54165079e19fa2c270e9b20aed550c2e60` — HOSIERY_DENIER_AND_RENDERING 更新。
+
+### Recursive impact review
+
+- Skirt changes do not alter simulation node/link topology, PBD edge order, drag owner／pin API、camera／pointer state、rest geometry、waistband ownership、renderer VB ABI 或 index buffers。PAVA 只在 render flush 的 hem-angle ordering 階段工作；simulation positions 與 drag pin target 不變。Radial fallback 僅在 render mapping 幾何退化時使用 rest vertex radial，不改 collision hull 或物理 node state。
+- Hosiery change only adds pixel-shader helper／local values. C vertex slots、input layout、128-byte CB、resource slots、VS／PS entrypoints、blend/depth/cull states、GGX function 與 alpha expression unchanged。所有 derivatives remain pixel-shader-only。No HLSL optimization claim is made; D3D_11_1_OPT_GUIDE was read before this shader edit.
+- `silk.html` remains unchanged and is used only as legacy source audit. No foundation-branch source was copied.
+
+### Validation boundary
+
+- GitHub read-back was used to confirm changed source and documentation. No local checkout or Windows/UCRT toolchain, D3DCompiler, D3D11.1 runtime or GPU is available in this work environment.
+- No Debug/Release build, `make test`, math regression, SM5 compilation, CSO generation, GPU pixel comparison or new hardware screenshot was executed after these source commits. Existing manual logs predate the current changes and do not cover them.
+- The skirt angular-order failure is a source-supported root-cause candidate, not yet proven to be the sole cause of the logged E_FAIL. Stage diagnostics should identify any remaining failure in the next Debug log. The main loop still intentionally stops on any unhandled flush failure rather than drawing partially updated mesh.
+- Hosiery microstructure coefficients remain provisional. Need a new Release build and same-condition close-up image to assess texture visibility／color uniformity／GGX sheen; no physical 120D calibration is claimed.
