@@ -214,7 +214,7 @@ $$120D=120\ g/9000\ m=133.333\ldots\ dtex$$
 
 - Bellissima Micro 120 品牌產品頁 [I2] 列出 88% polyamide、10% elastane、2% cotton，並描述 cotton gusset／reinforced toe。來源是品牌商品頁，不是 yarn COA 或 tech pack。
 - Fiore 120 DEN 商品資料 [I3] 列出 81% polyamide、18% elastane、1% cotton，並描述 covered yarn、cotton gusset、reinforced zones。來源是零售商品資料，不是供應商規格。
-- Knittex Silky 120 denier 商品頁 [I4] 列出 95% polyamide、4% elastane、1% cotton，並提供 body height／hip size chart。這也不是 garment relaxed POM。
+- Knittex Silky 120 denier 商品頁 [I4] 列出 95% polyamide、4% elastane、1% cotton，並提供 body height／hip size chart：2/S 為 158–164 cm／hip 96–104 cm，3/M 為 164–170 cm／104–108 cm，4/L 為 170–176 cm／108–116 cm，5/XL 為 164–176 cm／116–128 cm。這些是穿著者 body-size guidance，不是 garment relaxed POM。
 - 以上成分差異足以否定「120D microfiber 自動等於某個固定 PA/EA 比例」；不能把任一品牌的配方直接指定成我們的材料。
 
 ## 7. Optical model：纖維、紗線、孔隙與透射分離
@@ -324,9 +324,21 @@ HLSL 仍須遵守 D3D11.1 FL11_1／SM5.0。任何後續 HLSL optimization 前，
 
 這些是品牌／零售公開產品資料，不是工廠 tech pack；它們只用來證明 120D microfiber 商品的配方與結構可以不同，不能把任一組成分指定為我們的唯一真實材料。Bellissima 品牌頁可核對 Micro 120 的 120D 標示、88/10/2 composition、cotton gusset 與 reinforced toe；Fiore 頁列出 120 DEN、covered yarns、81/18/1 composition；Knittex 頁列出 95/4/1 composition 及 body height/hip chart。這些描述均不是 filament DPF 或 relaxed POM。
 
-### 9.3 Tech pack／POM 搜尋結果
+### 9.3 非 hosiery 的公開 flat-lay POM 範例（只作方法參考）
 
-本輪公開搜尋沒有找到能核實為目標 120D microfiber pantyhose 的完整 tech pack，尤其沒有同一 size 的 relaxed flat-lay POM 與穿著 target body POM 成對資料。公開 tights size chart 多半是 body height／hip 指引；少數公開 flat-lay POM 是 sports leggings／training tights，不能把其數值移植到 pantyhose。
+Perky Peche 公開了 full-length sports tights 的 laid-flat／unstretched 尺寸，並明確提醒這些數字不是穿著者身體尺寸。取其 S/M/L 三個尺碼作為 POM 記錄格式範例：
+
+| Sports tights size | Waist flat (cm) | Waistband height (cm) | Front rise (cm) | Back rise (cm) | Thigh flat (cm) | Leg opening flat (cm) | Inseam (cm) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| S (8–10) | 25 | 12 | 14 | 18.5 | 23 | 10 | 64 |
+| M (10–12) | 27 | 12 | 15 | 19.5 | 24 | 10.5 | 64 |
+| L (12–14) | 29 | 12 | 16 | 20.5 | 25 | 11 | 64 |
+
+這些是 sports leggings 的實際公開 POM，不是 pantyhose；不能把 waist flat×2、rise、thigh 或 leg-opening 數值移植到 120D hosiery。其價值在於示範 industry POM 會將 garment laid-flat／unstretched 尺寸與 wearer body size 分開列示，並同時提供 waistband、rise、thigh、leg opening、inseam 等測量位置。
+
+### 9.4 Tech pack／POM 搜尋結果
+
+本輪公開搜尋沒有找到能核實為目標 120D microfiber pantyhose 的完整 tech pack，尤其沒有同一 size 的 relaxed flat-lay POM 與穿著 target body POM 成對資料。公開 hosiery size chart 多半是 body height／hip 指引；已找到的 flat-lay POM 是 sports leggings／training tights，不能把其數值移植到 pantyhose。
 
 因此本文件不虛構 S/M/L 的 relaxed waist／hip／thigh dimensions，也不計算假精確的 per-zone stretch ratio。下一步應向目標商品製造商索取 tech pack／COA，或取得同款實物進行放鬆尺寸與穿著量測。
 
