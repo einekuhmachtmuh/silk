@@ -3,7 +3,7 @@
 更新日期：2026-12-22
 工作分支：native-d3d11-dev
 本輪工作：分解 hosiery intrinsic bake 的 stage／metric failure diagnostics；未修改幾何、metric 數值、拓樸或 asset schema
-本輪 source commits：diagnostic API（4b5aa8a3d5b87236c996627591c3fecc179bf7f5、52a04ab68b13543817b535d2d05b84a7fc301da9）、bake stage logging（fe1225c05363c2eccea4c01efb2f48ebb4950adc、f45e4b0423fcd174b2a218577b9071967162980c）、diagnostic regression（ab2cea7dded68bc01ef6c57da7978603f7670a45）
+本輪 source commits：build diagnostics（4b5aa8a3d5b87236c996627591c3fecc179bf7f5、52a04ab68b13543817b535d2d05b84a7fc301da9）、bake stage logging（fe1225c05363c2eccea4c01efb2f48ebb4950adc、f45e4b0423fcd174b2a218577b9071967162980c）、validation diagnostics（953a1beda02dbb4ebb8d912eaf97a9ccb0ecae22、d3234b155d7ca4b6fcb2b2f25c1f5873e1b36e3a、a0a7b883e14a4850f19db6dfa03a821d3985d1e0、c316d2e5da057a64570e0326b8d0717de7e0e5ac）、diagnostic regression（ab2cea7dded68bc01ef6c57da7978603f7670a45、5c8f926e279072e246a27a6f42d981403f4291cb）
 目標端驗證：尚未使用 Windows／MSYS2 UCRT64 執行 bake、make test 或 Debug runtime；不可標示 PASS
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
@@ -720,10 +720,10 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 ## 最新追加 checkpoint（2026-12-22：hosiery intrinsic bake diagnostics）
 
 ### Source changes
-- `SilkHosieryIntrinsicDiagnostic` 與 `silk_hosiery_intrinsic_build_ex()` 將 build failure 分類至 argument/destination、mesh／rise metadata、overflow／allocation、vertex／index、element UV／body metric／rest metric／zone sample、rise records 及 final validation；element failure 同時保存 chart、element index、vertex indices 與數值中間量。
+- `SilkHosieryIntrinsicDiagnostic`、`silk_hosiery_intrinsic_build_ex()` 與 `silk_hosiery_intrinsic_validate_ex()` 將 build failure 分類至 argument/destination、mesh／rise metadata、overflow／allocation、vertex／index、element UV／body metric／rest metric／zone sample、validation zone/chart/element metric 與 rise node/copy/adjacency/face；element failure 同時保存 chart、element index、vertex indices 與數值中間量。
 - 舊 `silk_hosiery_intrinsic_build()` 保留並委派至 `build_ex(..., NULL)`，不要求既有 caller 改寫。
 - bake CLI 將 profile、arch offsets、course map、left/right mesh、rise graph、intrinsic build、asset write/publish、published asset validation 分開記錄 begin／ok／failed；成功建好 mesh／graph 後亦列出 counts。
-- regression 加入 copied-UV synthetic degenerate triangle，確認 diagnostic 回報 UV-degenerate、chart 0、element 0 及三個 vertex indices。
+- regression 加入 copied-UV synthetic degenerate triangle，確認 diagnostic 回報 UV-degenerate、chart 0、element 0 及三個 vertex indices；另暫時將 copied rest element 的 `metric_uu` 設為 0，確認 detailed validator 回報 `element-field-invalid`，恢復原值後重新驗證成功。
 - 修正舊錯誤訊息對「before asset publication」的錯誤概括：file write/publish 與發布後 validation 現在是兩個不同 stage。
 
 ### Recursive impact review
@@ -736,3 +736,7 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - GitHub branch read-back 已核對五個 source/test changes 與 IMPLEMENT_DETAIL 更新；沒有在本環境取得 Windows／MSYS2 UCRT64 compiler/runtime，故未編譯、未執行 bake、未執行 `make test`。
 - 原本失敗根因尚未確定。production support mesh 的退化 UV triangle 仍是候選，不是已證實結論；下一次 bake 的 stage／diagnostic 輸出將用來區分 geometry/rise、intrinsic metric、asset write 或 published-file validation。
 - 本輪沒有讀取或依據舊的 `compile.log`／`debug.log`，也沒有更新它們。
+### Final-validation diagnostic extension
+- 新增 `silk_hosiery_intrinsic_validate_ex()`，並保留舊 validate wrapper。最終驗證可定位 metadata、zone、chart metadata、vertex、index、element vertex mapping／field／metric、rise node/copy/adjacency/face；不再只回報通用 final-validation-failed。
+- CLI 對 validation element-field／metric failure 亦輸出 metric intermediates。Regression 加入故意令 copied rest element 的 `metric_uu=0` 的 failure case，還原值後必須重新通過 validate_ex。
+- 增補 source commits：953a1beda02dbb4ebb8d912eaf97a9ccb0ecae22、d3234b155d7ca4b6fcb2b2f25c1f5873e1b36e3a、a0a7b883e14a4850f19db6dfa03a821d3985d1e0、c316d2e5da057a64570e0326b8d0717de7e0e5ac、5c8f926e279072e246a27a6f42d981403f4291cb。
