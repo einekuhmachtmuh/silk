@@ -13,6 +13,7 @@ typedef enum SilkLeftButtonState
 	SILK_LEFT_BUTTON_STATE_NONE = 0,
 	SILK_LEFT_BUTTON_STATE_CONSUMED,
 	SILK_LEFT_BUTTON_STATE_STOCKING_DRAG,
+	SILK_LEFT_BUTTON_STATE_SKIRT_DRAG,
 	SILK_LEFT_BUTTON_STATE_CAMERA_ORBIT
 } SilkLeftButtonState;
 
@@ -21,6 +22,7 @@ typedef enum SilkPointerMoveAction
 	SILK_POINTER_MOVE_NONE = 0,
 	SILK_POINTER_MOVE_CONSUMED,
 	SILK_POINTER_MOVE_STOCKING_DRAG,
+	SILK_POINTER_MOVE_SKIRT_DRAG,
 	SILK_POINTER_MOVE_CAMERA_GESTURE
 } SilkPointerMoveAction;
 
@@ -111,10 +113,23 @@ static inline int silk_pointer_state_begin_stocking_drag(
 	return 1;
 }
 
+static inline int silk_pointer_state_begin_skirt_drag(
+	SilkLeftButtonState *left_button_state,
+	const SilkCameraGesture *camera_gesture)
+{
+	if (left_button_state == 0 || camera_gesture == 0 ||
+		*left_button_state != SILK_LEFT_BUTTON_STATE_CONSUMED ||
+		*camera_gesture != SILK_CAMERA_GESTURE_NONE)
+		return 0;
+	*left_button_state = SILK_LEFT_BUTTON_STATE_SKIRT_DRAG;
+	return 1;
+}
+
 static inline SilkPointerMoveAction silk_pointer_state_move_action(
 	const SilkLeftButtonState *left_button_state,
 	const SilkCameraGesture *camera_gesture,
-	int stocking_drag_is_held)
+	int stocking_drag_is_held,
+	int skirt_drag_is_held)
 {
 	if (left_button_state == 0 || camera_gesture == 0)
 		return SILK_POINTER_MOVE_NONE;
@@ -124,6 +139,11 @@ static inline SilkPointerMoveAction silk_pointer_state_move_action(
 		stocking_drag_is_held)
 	{
 		return SILK_POINTER_MOVE_STOCKING_DRAG;
+	}
+	if (*left_button_state == SILK_LEFT_BUTTON_STATE_SKIRT_DRAG &&
+		skirt_drag_is_held)
+	{
+		return SILK_POINTER_MOVE_SKIRT_DRAG;
 	}
 	if (*camera_gesture != SILK_CAMERA_GESTURE_NONE)
 		return SILK_POINTER_MOVE_CAMERA_GESTURE;
@@ -154,6 +174,7 @@ static inline void silk_pointer_state_end_left(
 			silk_pointer_state_end_camera_gesture(left_button_state, camera_gesture);
 			break;
 		case SILK_LEFT_BUTTON_STATE_STOCKING_DRAG:
+		case SILK_LEFT_BUTTON_STATE_SKIRT_DRAG:
 		case SILK_LEFT_BUTTON_STATE_CONSUMED:
 			*left_button_state = SILK_LEFT_BUTTON_STATE_NONE;
 			break;

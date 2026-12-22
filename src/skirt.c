@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "silk_math.h"
+#include "renderer_pick.h"
 
 #define SILK_SKIRT_HULL_TAU 6.283185307179586476925286766559
 
@@ -2201,6 +2202,13 @@ void silk_skirt_destroy_rest_geometry(SilkSkirtRestGeometry *geometry)
 #define SILK_SKIRT_SIMULATION_GRAVITY (-7.15)
 #define SILK_SKIRT_SIMULATION_AWAKE_DURATION 3.10
 
+static int silk_skirt_is_finite_vec3(SilkVec3 value)
+{
+	return silk_math_is_finite_float(value.x) &&
+		silk_math_is_finite_float(value.y) &&
+		silk_math_is_finite_float(value.z);
+}
+
 static size_t silk_skirt_simulation_wrapped_node(int column, size_t row)
 {
 	const int column_count = (int)SILK_SKIRT_SIMULATION_COLUMNS;
@@ -2984,10 +2992,41 @@ static int silk_skirt_simulation_collide_range(
 	return 1;
 }
 
+
+static int silk_skirt_drag_validate(
+	const SilkSkirtSimulation *simulation,
+	const SilkSkirtDrag *drag)
+{
+	size_t pin_index;
+
+	if (drag == NULL)
+		return 1;
+	if (simulation == NULL ||
+		drag->initialized != 1 || drag->held != 1 ||
+		drag->pins == NULL || drag->pin_count == 0u ||
+		drag->pin_count > simulation->node_count ||
+		!silk_skirt_is_finite_vec3(drag->target_body_local))
+		return 0;
+
+	for (pin_index = 0u; pin_index < drag->pin_count; ++pin_index)
+	{
+		const SilkSkirtDragPin *pin = &drag->pins[pin_index];
+		if ((size_t)pin->node_index >= simulation->node_count ||
+			!silk_math_is_finite_float(pin->weight) ||
+			pin->weight <= 0.0f || pin->weight > 0.70f ||
+			!silk_skirt_is_finite_vec3(pin->anchor_position) ||
+			!silk_math_is_finite_float(simulation->mobility[pin->node_index]) ||
+			simulation->mobility[pin->node_index] <= 0.0f)
+			return 0;
+	}
+	return 1;
+}
+
 static int silk_skirt_simulation_step_internal(
 	SilkSkirtSimulation *simulation,
 	const SilkSkirtCollisionHull *hull,
 	const SilkSkirtStockingPull *stocking,
+	const SilkSkirtDrag *drag,
 	double wind_time,
 	float wind_strength,
 	double dt,
@@ -3013,12 +3052,13 @@ static int silk_skirt_simulation_step_internal(
 			!silk_math_is_finite_float(stocking->target.x) ||
 			!silk_math_is_finite_float(stocking->target.y) ||
 			!silk_math_is_finite_float(stocking->target.z))) ||
+		!silk_skirt_drag_validate(simulation, drag) ||
 		!silk_skirt_simulation_update_air(
 			simulation, wind_time, wind_strength, &windy))
 		return 0;
 
-	forced = windy || stocking != NULL;
-	if (stocking != NULL)
+	forced = windy || stocking != NULL || drag != NULL;
+	if (stocking != NULL || drag != NULL)
 		simulation->awake = SILK_SKIRT_SIMULATION_AWAKE_DURATION;
 	else if (windy)
 		if (simulation->awake < 0.80)
@@ -3226,6 +3266,42 @@ static int silk_skirt_simulation_step_internal(
 						return 0;
 					simulation->positions[a] = next_a;
 					simulation->positions[b] = next_b;
+				}
+			}
+
+			/*
+			 * Project the kinematic grab after this iteration's serial edge
+			 * sweep and before body collision. Anchors remain fixed in local
+			 * simulation space for the lifetime of this pointer gesture.
+			 */
+			if (drag != NULL)
+			{
+				size_t pin_index;
+				for (pin_index = 0u; pin_index < drag->pin_count; ++pin_index)
+				{
+					const SilkSkirtDragPin *pin = &drag->pins[pin_index];
+					const size_t pin_node = (size_t)pin->node_index;
+					const double influence =
+						(double)pin->weight *
+						(double)simulation->mobility[pin_node];
+					const SilkVec3 current = simulation->positions[pin_node];
+					SilkVec3 next;
+
+					next.x = (float)((double)current.x +
+						((double)pin->anchor_position.x +
+						(double)drag->target_body_local.x -
+						(double)current.x) * influence);
+					next.y = (float)((double)current.y +
+						((double)pin->anchor_position.y +
+						(double)drag->target_body_local.y -
+						(double)current.y) * influence);
+					next.z = (float)((double)current.z +
+						((double)pin->anchor_position.z +
+						(double)drag->target_body_local.z -
+						(double)current.z) * influence);
+					if (!silk_skirt_is_finite_vec3(next))
+						return 0;
+					simulation->positions[pin_node] = next;
 				}
 			}
 
@@ -3589,7 +3665,7 @@ int silk_skirt_initialize(
 
 	for (node = 0u; node < 208u; ++node)
 		if (!silk_skirt_simulation_step_internal(
-			&temporary, hull, NULL, 0.0, 0.0f,
+			&temporary, hull, NULL, NULL, 0.0, 0.0f,
 			SILK_SKIRT_FIXED_STEP_SECONDS, 0))
 			goto failure;
 
@@ -3619,7 +3695,7 @@ int silk_skirt_step_cpu_reference(
 	if (!silk_skirt_simulation_is_valid(simulation))
 		return 0;
 	return silk_skirt_simulation_step_internal(
-		simulation, hull, stocking, wind_time, wind_strength,
+		simulation, hull, stocking, NULL, wind_time, wind_strength,
 		SILK_SKIRT_FIXED_STEP_SECONDS, 1);
 }
 
@@ -3638,4 +3714,288 @@ int silk_skirt_reset(SilkSkirtSimulation *simulation)
 	simulation->awake = 0.0f;
 	simulation->dirty = 1;
 	return 1;
+}
+
+int silk_skirt_begin_drag(
+	const SilkSkirtSimulation *simulation,
+	const struct SilkRendererPick *pick_pointer,
+	SilkVec3 camera_forward_world,
+	const SilkBodyTransform *body_transform,
+	SilkSkirtDrag *result)
+{
+	const SilkRendererPick *pick = (const SilkRendererPick *)pick_pointer;
+	const SilkSkirtRestGeometry *rest_geometry;
+	SilkSkirtDrag temporary = {0};
+	SilkVec3 plane_normal;
+	SilkVec3 mapped_anchor = {0.0f, 0.0f, 0.0f};
+	SilkVec3 hit_position = {0.0f, 0.0f, 0.0f};
+	double barycentric_sum = 0.0;
+	double mapping_sum = 0.0;
+	double closest_distance_squared = DBL_MAX;
+	size_t closest_node = SIZE_MAX;
+	size_t triangle_offset;
+	size_t corner;
+	size_t node;
+	size_t pin_count = 0u;
+	const double pin_radius_squared = 0.11 * 0.11;
+
+	if (!silk_skirt_simulation_is_valid(simulation) ||
+		pick == NULL || result == NULL ||
+		result->initialized != 0 || result->pins != NULL ||
+		result->pin_count != 0u ||
+		pick->disposition != SILK_RENDERER_PICK_DISPOSITION_BLOCKED ||
+		pick->surface != SILK_RENDERER_PICK_SURFACE_SKIRT ||
+		!silk_skirt_is_finite_vec3(pick->position) ||
+		!silk_math_normalize_vec3(camera_forward_world, &plane_normal) ||
+		body_transform == NULL)
+		return 0;
+
+	rest_geometry = simulation->rest_geometry;
+	if (rest_geometry == NULL || rest_geometry->initialized != 1 ||
+		rest_geometry->render_node_ids == NULL ||
+		rest_geometry->render_node_weights == NULL ||
+		rest_geometry->render_vertex_count != simulation->render_mesh.vertex_count ||
+		pick->triangle_index > SIZE_MAX / 3u ||
+		simulation->node_count > (size_t)UINT16_MAX + 1u)
+		return 0;
+
+	triangle_offset = pick->triangle_index * 3u;
+	if (triangle_offset > simulation->render_mesh.index_count ||
+		simulation->render_mesh.index_count - triangle_offset < 3u)
+		return 0;
+
+	for (corner = 0u; corner < 3u; ++corner)
+	{
+		const size_t vertex = (size_t)pick->vertex_indices[corner];
+		const float barycentric = pick->barycentric[corner];
+		size_t map_corner;
+
+		if (vertex >= simulation->render_mesh.vertex_count ||
+			pick->vertex_indices[corner] !=
+				simulation->render_mesh.indices[triangle_offset + corner] ||
+			!silk_math_is_finite_float(barycentric) ||
+			barycentric < -0.0001f || barycentric > 1.0001f)
+			return 0;
+
+		barycentric_sum += (double)barycentric;
+		{
+			const SilkVec3 point = simulation->render_mesh.positions[vertex];
+			hit_position.x += point.x * barycentric;
+			hit_position.y += point.y * barycentric;
+			hit_position.z += point.z * barycentric;
+		}
+		for (map_corner = 0u;
+			map_corner < (size_t)SILK_SKIRT_RENDER_MAP_CORNER_COUNT;
+			++map_corner)
+		{
+			const size_t map_index =
+				vertex * (size_t)SILK_SKIRT_RENDER_MAP_CORNER_COUNT + map_corner;
+			const size_t map_node =
+				(size_t)rest_geometry->render_node_ids[map_index];
+			const float map_weight = rest_geometry->render_node_weights[map_index];
+			const double weight = (double)barycentric * (double)map_weight;
+			SilkVec3 mapped;
+
+			if (map_node >= simulation->node_count ||
+				!silk_math_is_finite_float(map_weight) || map_weight < 0.0f)
+				return 0;
+			mapped = simulation->positions[map_node];
+			if (!silk_skirt_is_finite_vec3(mapped))
+				return 0;
+			mapping_sum += weight;
+			mapped_anchor.x += (float)((double)mapped.x * weight);
+			mapped_anchor.y += (float)((double)mapped.y * weight);
+			mapped_anchor.z += (float)((double)mapped.z * weight);
+		}
+	}
+	{
+		const double dx = (double)hit_position.x - (double)pick->position.x;
+		const double dy = (double)hit_position.y - (double)pick->position.y;
+		const double dz = (double)hit_position.z - (double)pick->position.z;
+		const double hit_error_squared = dx * dx + dy * dy + dz * dz;
+		if (!isfinite(barycentric_sum) ||
+			fabs(barycentric_sum - 1.0) > 0.001 ||
+			!isfinite(mapping_sum) || fabs(mapping_sum - 1.0) > 0.002 ||
+			!isfinite(hit_error_squared) || hit_error_squared > 1.0e-6 ||
+			!silk_skirt_is_finite_vec3(mapped_anchor))
+			return 0;
+	}
+
+	for (node = 0u; node < simulation->node_count; ++node)
+	{
+		const SilkVec3 point = simulation->positions[node];
+		const double dx = (double)point.x - (double)mapped_anchor.x;
+		const double dy = (double)point.y - (double)mapped_anchor.y;
+		const double dz = (double)point.z - (double)mapped_anchor.z;
+		const double distance_squared = dx * dx + dy * dy + dz * dz;
+
+		if (!silk_math_is_finite_float(simulation->mobility[node]) ||
+			simulation->mobility[node] < 0.0f || !isfinite(distance_squared))
+			return 0;
+		if (simulation->mobility[node] > 0.0f &&
+			distance_squared < closest_distance_squared)
+		{
+			closest_distance_squared = distance_squared;
+			closest_node = node;
+		}
+		if (simulation->mobility[node] > 0.0f &&
+			distance_squared <= pin_radius_squared)
+			++pin_count;
+	}
+	if (pin_count == 0u)
+		pin_count = closest_node == SIZE_MAX ? 0u : 1u;
+	if (pin_count == 0u || closest_node == SIZE_MAX ||
+		pin_count > SIZE_MAX / sizeof(*temporary.pins) ||
+		pin_count > simulation->node_count)
+		return 0;
+
+	temporary.pins = (SilkSkirtDragPin *)calloc(pin_count, sizeof(*temporary.pins));
+	if (temporary.pins == NULL)
+		return 0;
+	if (pin_count == 1u && closest_distance_squared > pin_radius_squared)
+	{
+		temporary.pins[0].node_index = (uint16_t)closest_node;
+		temporary.pins[0].weight = 0.70f;
+		temporary.pins[0].anchor_position = simulation->positions[closest_node];
+	}
+	else
+	{
+		size_t pin_index = 0u;
+		for (node = 0u; node < simulation->node_count; ++node)
+		{
+			const SilkVec3 point = simulation->positions[node];
+			const double dx = (double)point.x - (double)mapped_anchor.x;
+			const double dy = (double)point.y - (double)mapped_anchor.y;
+			const double dz = (double)point.z - (double)mapped_anchor.z;
+			const double distance_squared = dx * dx + dy * dy + dz * dz;
+			if (simulation->mobility[node] > 0.0f &&
+				distance_squared <= pin_radius_squared)
+			{
+				if (pin_index >= pin_count)
+				{
+					free(temporary.pins);
+					return 0;
+				}
+				temporary.pins[pin_index].node_index = (uint16_t)node;
+				temporary.pins[pin_index].weight = (float)(
+					0.62 * exp(-distance_squared / 0.0048));
+				temporary.pins[pin_index].anchor_position = point;
+				++pin_index;
+			}
+		}
+		if (pin_index != pin_count)
+		{
+			free(temporary.pins);
+			return 0;
+		}
+	}
+	if (!silk_math_body_transform_point_to_world(
+			body_transform, pick->position, &temporary.world_anchor))
+	{
+		free(temporary.pins);
+		return 0;
+	}
+	temporary.plane_normal_world = plane_normal;
+	temporary.pin_count = pin_count;
+	temporary.initialized = 1;
+	temporary.held = 1;
+	*result = temporary;
+	return 1;
+}
+
+int silk_skirt_update_drag_target(
+	const struct SilkCamera *camera_pointer,
+	float pointer_x_pixels,
+	float pointer_y_pixels,
+	float viewport_width_pixels,
+	float viewport_height_pixels,
+	const SilkBodyTransform *body_transform,
+	SilkSkirtDrag *drag)
+{
+	const SilkCamera *camera = (const SilkCamera *)camera_pointer;
+	const double drag_limit = 0.78;
+	SilkRendererRay ray;
+	SilkVec3 intersection;
+	SilkVec3 target_body_local;
+	double dx;
+	double dy;
+	double dz;
+	double raw_length;
+	double bounded_length;
+	double scale;
+	double depth;
+	SilkVec3 bounded_delta;
+	SilkVec3 target_world;
+	SilkSkirtDrag temporary;
+
+	if (camera == NULL || body_transform == NULL ||
+		drag == NULL || drag->initialized != 1 || drag->held != 1 ||
+		drag->pins == NULL || drag->pin_count == 0u ||
+		!silk_renderer_build_pointer_ray(
+			camera, pointer_x_pixels, pointer_y_pixels,
+			viewport_width_pixels, viewport_height_pixels, &ray) ||
+		!silk_renderer_intersect_ray_plane(
+			&ray, drag->world_anchor, drag->plane_normal_world, &intersection))
+		return 0;
+
+	dx = (double)intersection.x - (double)drag->world_anchor.x;
+	dy = (double)intersection.y - (double)drag->world_anchor.y;
+	dz = (double)intersection.z - (double)drag->world_anchor.z;
+	raw_length = sqrt(dx * dx + dy * dy + dz * dz);
+	if (!isfinite(raw_length) || raw_length > (double)FLT_MAX)
+		return 0;
+
+	bounded_length = fmin(raw_length, drag_limit);
+	scale = raw_length > drag_limit ? drag_limit / raw_length : 1.0;
+	depth = fmin(0.30, bounded_length * 0.48);
+	bounded_delta = (SilkVec3){
+		(float)(dx * scale), (float)(dy * scale), (float)(dz * scale)};
+	target_world = (SilkVec3){
+		(float)((double)bounded_delta.x -
+			(double)drag->plane_normal_world.x * depth),
+		(float)((double)bounded_delta.y -
+			(double)drag->plane_normal_world.y * depth),
+		(float)((double)bounded_delta.z -
+			(double)drag->plane_normal_world.z * depth)};
+	if (!silk_skirt_is_finite_vec3(target_world) ||
+		!silk_math_body_transform_vector_to_local(
+			body_transform, target_world, &target_body_local) ||
+		!silk_skirt_is_finite_vec3(target_body_local))
+		return 0;
+	temporary = *drag;
+	temporary.raw_delta_length = (float)raw_length;
+	temporary.tension = (float)fmin(0.99, raw_length / drag_limit);
+	temporary.target_body_local = target_body_local;
+	*drag = temporary;
+	return 1;
+}
+
+int silk_skirt_end_drag(
+	SilkSkirtSimulation *simulation,
+	SilkSkirtDrag *drag)
+{
+	if (drag == NULL || drag->initialized != 1 ||
+		drag->pins == NULL || drag->pin_count == 0u)
+		return 0;
+	if (silk_skirt_simulation_is_valid(simulation) &&
+		simulation->awake < SILK_SKIRT_SIMULATION_AWAKE_DURATION)
+		simulation->awake = SILK_SKIRT_SIMULATION_AWAKE_DURATION;
+	free(drag->pins);
+	memset(drag, 0, sizeof(*drag));
+	return 1;
+}
+
+int silk_skirt_step_cpu_reference_with_drag(
+	SilkSkirtSimulation *simulation,
+	const SilkSkirtCollisionHull *hull,
+	const SilkSkirtStockingPull *stocking,
+	const SilkSkirtDrag *drag,
+	double wind_time,
+	float wind_strength)
+{
+	if (!silk_skirt_simulation_is_valid(simulation))
+		return 0;
+	return silk_skirt_simulation_step_internal(
+		simulation, hull, stocking, drag, wind_time, wind_strength,
+		SILK_SKIRT_FIXED_STEP_SECONDS, 1);
 }

@@ -5,6 +5,9 @@
 
 #include "profile.h"
 
+struct SilkCamera;
+struct SilkRendererPick;
+
 #define SILK_SKIRT_HULL_ROWS 144u
 #define SILK_SKIRT_HULL_COLUMNS 128u
 #define SILK_SKIRT_HULL_STRIDE (SILK_SKIRT_HULL_COLUMNS + 1u)
@@ -172,6 +175,30 @@ typedef struct SilkSkirtStockingPull
  * endpoint mobility loads, addition and division. Do not shallow-copy an
  * initialized owner. The solver uses serial in-place PBD.
  */
+/*
+ * Short-lived kinematic input owner for direct outer-skirt manipulation.
+ * Separate from the material model and hosiery-to-skirt force input.
+ */
+typedef struct SilkSkirtDragPin
+{
+	uint16_t node_index;
+	float weight;
+	SilkVec3 anchor_position;
+} SilkSkirtDragPin;
+
+typedef struct SilkSkirtDrag
+{
+	SilkSkirtDragPin *pins;
+	size_t pin_count;
+	SilkVec3 world_anchor;
+	SilkVec3 plane_normal_world;
+	SilkVec3 target_body_local;
+	float raw_delta_length;
+	float tension;
+	int initialized;
+	int held;
+} SilkSkirtDrag;
+
 typedef struct SilkSkirtSimulation
 {
 	const SilkSkirtRestGeometry *rest_geometry;
@@ -224,6 +251,32 @@ int silk_skirt_step_cpu_reference(
 	SilkSkirtSimulation *simulation,
 	const SilkSkirtCollisionHull *hull,
 	const SilkSkirtStockingPull *stocking,
+	double wind_time,
+	float wind_strength);
+
+/* Directly drag the outer skirt surface; waistband and inner hem remain blocked. */
+int silk_skirt_begin_drag(
+	const SilkSkirtSimulation *simulation,
+	const struct SilkRendererPick *pick,
+	SilkVec3 camera_forward_world,
+	const SilkBodyTransform *body_transform,
+	SilkSkirtDrag *result);
+int silk_skirt_update_drag_target(
+	const struct SilkCamera *camera,
+	float pointer_x_pixels,
+	float pointer_y_pixels,
+	float viewport_width_pixels,
+	float viewport_height_pixels,
+	const SilkBodyTransform *body_transform,
+	SilkSkirtDrag *drag);
+int silk_skirt_end_drag(
+	SilkSkirtSimulation *simulation,
+	SilkSkirtDrag *drag);
+int silk_skirt_step_cpu_reference_with_drag(
+	SilkSkirtSimulation *simulation,
+	const SilkSkirtCollisionHull *hull,
+	const SilkSkirtStockingPull *stocking,
+	const SilkSkirtDrag *drag,
 	double wind_time,
 	float wind_strength);
 

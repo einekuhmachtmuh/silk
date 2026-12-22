@@ -641,7 +641,7 @@ static int silk_test_pointer_state_transitions(void)
 		&left_state, &camera_gesture, 0));
 	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_CONSUMED);
 	SILK_TEST_CHECK(silk_pointer_state_move_action(
-		&left_state, &camera_gesture, 0) == SILK_POINTER_MOVE_CONSUMED);
+		&left_state, &camera_gesture, 0, 0) == SILK_POINTER_MOVE_CONSUMED);
 	SILK_TEST_CHECK(!silk_pointer_state_begin_left(
 		&left_state, &camera_gesture, 0));
 	SILK_TEST_CHECK(!silk_pointer_state_begin_pan(
@@ -651,7 +651,7 @@ static int silk_test_pointer_state_transitions(void)
 	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_CAMERA_ORBIT);
 	SILK_TEST_CHECK(camera_gesture == SILK_CAMERA_GESTURE_ROTATE);
 	SILK_TEST_CHECK(silk_pointer_state_move_action(
-		&left_state, &camera_gesture, 0) == SILK_POINTER_MOVE_CAMERA_GESTURE);
+		&left_state, &camera_gesture, 0, 0) == SILK_POINTER_MOVE_CAMERA_GESTURE);
 	silk_pointer_state_end_right(&left_state, &camera_gesture);
 	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_CAMERA_ORBIT);
 	SILK_TEST_CHECK(camera_gesture == SILK_CAMERA_GESTURE_ROTATE);
@@ -666,10 +666,24 @@ static int silk_test_pointer_state_transitions(void)
 	SILK_TEST_CHECK(silk_pointer_state_begin_left(
 		&left_state, &camera_gesture, 0));
 	SILK_TEST_CHECK(silk_pointer_state_move_action(
-		&left_state, &camera_gesture, 0) == SILK_POINTER_MOVE_CONSUMED);
+		&left_state, &camera_gesture, 0, 0) == SILK_POINTER_MOVE_CONSUMED);
 	silk_pointer_state_end_left(&left_state, &camera_gesture);
 	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_NONE);
 	SILK_TEST_CHECK(camera_gesture == SILK_CAMERA_GESTURE_NONE);
+
+	SILK_TEST_CHECK(silk_pointer_state_begin_left(
+		&left_state, &camera_gesture, 0));
+	SILK_TEST_CHECK(silk_pointer_state_begin_skirt_drag(
+		&left_state, &camera_gesture));
+	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_SKIRT_DRAG);
+	SILK_TEST_CHECK(silk_pointer_state_move_action(
+		&left_state, &camera_gesture, 0, 1) == SILK_POINTER_MOVE_SKIRT_DRAG);
+	SILK_TEST_CHECK(!silk_pointer_state_begin_pan(
+		&left_state, &camera_gesture, 0));
+	silk_pointer_state_end_left(&left_state, &camera_gesture);
+	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_NONE);
+	SILK_TEST_CHECK(silk_pointer_state_can_begin(
+		&left_state, &camera_gesture, 0));
 
 	SILK_TEST_CHECK(silk_pointer_state_begin_left(
 		&left_state, &camera_gesture, 0));
@@ -677,9 +691,9 @@ static int silk_test_pointer_state_transitions(void)
 		&left_state, &camera_gesture));
 	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_STOCKING_DRAG);
 	SILK_TEST_CHECK(silk_pointer_state_move_action(
-		&left_state, &camera_gesture, 1) == SILK_POINTER_MOVE_STOCKING_DRAG);
+		&left_state, &camera_gesture, 1, 0) == SILK_POINTER_MOVE_STOCKING_DRAG);
 	SILK_TEST_CHECK(silk_pointer_state_move_action(
-		&left_state, &camera_gesture, 0) == SILK_POINTER_MOVE_NONE);
+		&left_state, &camera_gesture, 0, 0) == SILK_POINTER_MOVE_NONE);
 	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_STOCKING_DRAG);
 	SILK_TEST_CHECK(!silk_pointer_state_begin_pan(
 		&left_state, &camera_gesture, 0));
@@ -694,7 +708,7 @@ static int silk_test_pointer_state_transitions(void)
 		&left_state, &camera_gesture, 0));
 	SILK_TEST_CHECK(camera_gesture == SILK_CAMERA_GESTURE_PAN);
 	SILK_TEST_CHECK(silk_pointer_state_move_action(
-		&left_state, &camera_gesture, 0) == SILK_POINTER_MOVE_CAMERA_GESTURE);
+		&left_state, &camera_gesture, 0, 0) == SILK_POINTER_MOVE_CAMERA_GESTURE);
 	SILK_TEST_CHECK(!silk_pointer_state_begin_left(
 		&left_state, &camera_gesture, 0));
 	SILK_TEST_CHECK(!silk_pointer_state_can_begin(
@@ -720,7 +734,7 @@ static int silk_test_pointer_state_transitions(void)
 	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_NONE);
 	SILK_TEST_CHECK(camera_gesture == SILK_CAMERA_GESTURE_NONE);
 	SILK_TEST_CHECK(silk_pointer_state_move_action(
-		&left_state, &camera_gesture, 1) == SILK_POINTER_MOVE_NONE);
+		&left_state, &camera_gesture, 1, 0) == SILK_POINTER_MOVE_NONE);
 	return 1;
 }
 
@@ -740,14 +754,14 @@ static int silk_test_pointer_state_resize_cancellation(void)
 	SILK_TEST_CHECK(silk_pointer_state_begin_orbit(
 		&left_state, &camera_gesture));
 	SILK_TEST_CHECK(silk_pointer_state_move_action(
-		&left_state, &camera_gesture, 0) == SILK_POINTER_MOVE_CAMERA_GESTURE);
+		&left_state, &camera_gesture, 0, 0) == SILK_POINTER_MOVE_CAMERA_GESTURE);
 	SILK_TEST_CHECK(silk_pointer_state_has_active_owner(
 		&left_state, &camera_gesture, 0));
 	silk_pointer_state_cancel(&left_state, &camera_gesture);
 	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_NONE);
 	SILK_TEST_CHECK(camera_gesture == SILK_CAMERA_GESTURE_NONE);
 	SILK_TEST_CHECK(silk_pointer_state_move_action(
-		&left_state, &camera_gesture, 1) == SILK_POINTER_MOVE_NONE);
+		&left_state, &camera_gesture, 1, 0) == SILK_POINTER_MOVE_NONE);
 	SILK_TEST_CHECK(!silk_pointer_state_has_active_owner(
 		&left_state, &camera_gesture, 0));
 	SILK_TEST_CHECK(silk_pointer_state_can_begin(
@@ -759,14 +773,14 @@ static int silk_test_pointer_state_resize_cancellation(void)
 	SILK_TEST_CHECK(silk_pointer_state_begin_stocking_drag(
 		&left_state, &camera_gesture));
 	SILK_TEST_CHECK(silk_pointer_state_move_action(
-		&left_state, &camera_gesture, 1) == SILK_POINTER_MOVE_STOCKING_DRAG);
+		&left_state, &camera_gesture, 1, 0) == SILK_POINTER_MOVE_STOCKING_DRAG);
 	SILK_TEST_CHECK(silk_pointer_state_has_active_owner(
 		&left_state, &camera_gesture, 0));
 	silk_pointer_state_cancel(&left_state, &camera_gesture);
 	SILK_TEST_CHECK(left_state == SILK_LEFT_BUTTON_STATE_NONE);
 	SILK_TEST_CHECK(camera_gesture == SILK_CAMERA_GESTURE_NONE);
 	SILK_TEST_CHECK(silk_pointer_state_move_action(
-		&left_state, &camera_gesture, 1) == SILK_POINTER_MOVE_NONE);
+		&left_state, &camera_gesture, 1, 0) == SILK_POINTER_MOVE_NONE);
 	SILK_TEST_CHECK(!silk_pointer_state_has_active_owner(
 		&left_state, &camera_gesture, 0));
 
@@ -3646,6 +3660,91 @@ cleanup:
 	return success && worker_pool_restored;
 }
 
+
+static int silk_test_skirt_direct_drag(
+	SilkSkirtSimulation *simulation,
+	const SilkSkirtCollisionHull *hull)
+{
+	SilkSkirtDrag drag = {0};
+	SilkSkirtDrag invalid_drag = {0};
+	SilkRendererPick pick = {0};
+	SilkRendererPick invalid_pick;
+	SilkCamera camera = {0};
+	const SilkBodyTransform identity = {0.0f, 0.0f};
+	size_t corner;
+	size_t pin_index;
+	int moved = 0;
+
+	if (simulation == NULL || hull == NULL ||
+		!silk_camera_initialize(&camera) ||
+		simulation->render_mesh.indices == NULL ||
+		simulation->render_mesh.positions == NULL ||
+		simulation->render_mesh.index_count < 3u)
+		return 0;
+
+	pick.disposition = SILK_RENDERER_PICK_DISPOSITION_BLOCKED;
+	pick.surface = SILK_RENDERER_PICK_SURFACE_SKIRT;
+	pick.triangle_index = 0u;
+	pick.barycentric[0] = 0.6f;
+	pick.barycentric[1] = 0.3f;
+	pick.barycentric[2] = 0.1f;
+	for (corner = 0u; corner < 3u; ++corner)
+	{
+		const uint32_t vertex = simulation->render_mesh.indices[corner];
+		const SilkVec3 point = simulation->render_mesh.positions[vertex];
+
+		pick.vertex_indices[corner] = vertex;
+		pick.position.x += point.x * pick.barycentric[corner];
+		pick.position.y += point.y * pick.barycentric[corner];
+		pick.position.z += point.z * pick.barycentric[corner];
+	}
+	invalid_pick = pick;
+	invalid_pick.barycentric[1] = NAN;
+	SILK_TEST_CHECK(!silk_skirt_begin_drag(
+		simulation, &invalid_pick, camera.forward, &identity, &invalid_drag));
+	SILK_TEST_CHECK(invalid_drag.initialized == 0 &&
+		invalid_drag.pins == NULL && invalid_drag.pin_count == 0u);
+
+	SILK_TEST_CHECK(silk_skirt_begin_drag(
+		simulation, &pick, camera.forward, &identity, &drag));
+	SILK_TEST_CHECK(drag.initialized == 1 && drag.held == 1);
+	SILK_TEST_CHECK(drag.pins != NULL && drag.pin_count > 0u);
+	for (pin_index = 0u; pin_index < drag.pin_count; ++pin_index)
+	{
+		const SilkSkirtDragPin *pin = &drag.pins[pin_index];
+		SILK_TEST_CHECK((size_t)pin->node_index < simulation->node_count);
+		SILK_TEST_CHECK(pin->weight > 0.0f && pin->weight <= 0.70f);
+	}
+
+	SILK_TEST_CHECK(silk_skirt_update_drag_target(
+		&camera, 740.0f, 450.0f, 1280.0f, 900.0f,
+		&identity, &drag));
+	SILK_TEST_CHECK(isfinite(drag.raw_delta_length) &&
+		isfinite(drag.tension) && drag.tension >= 0.0f &&
+		drag.tension <= 0.99f);
+	drag.target_body_local = (SilkVec3){0.035f, 0.020f, -0.018f};
+	SILK_TEST_CHECK(silk_skirt_step_cpu_reference_with_drag(
+		simulation, hull, NULL, &drag, 0.0, 0.0f));
+
+	for (pin_index = 0u; pin_index < drag.pin_count; ++pin_index)
+	{
+		const size_t node = (size_t)drag.pins[pin_index].node_index;
+		const SilkVec3 current = simulation->positions[node];
+		const SilkVec3 anchor = drag.pins[pin_index].anchor_position;
+		if (fabs((double)current.x - (double)anchor.x) > 1.0e-8 ||
+			fabs((double)current.y - (double)anchor.y) > 1.0e-8 ||
+			fabs((double)current.z - (double)anchor.z) > 1.0e-8)
+			moved = 1;
+	}
+	SILK_TEST_CHECK(moved != 0);
+	SILK_TEST_CHECK(simulation->awake > 3.08 && simulation->awake < 3.10);
+	SILK_TEST_CHECK(silk_skirt_end_drag(simulation, &drag));
+	SILK_TEST_CHECK(drag.initialized == 0 &&
+		drag.pins == NULL && drag.pin_count == 0u);
+	SILK_TEST_CHECK(simulation->awake >= 3.10);
+	return 1;
+}
+
 static int silk_test_skirt_collision_hull(void)
 {
 	SilkProfileSet profiles = {0};
@@ -4522,6 +4621,9 @@ static int silk_test_skirt_collision_hull(void)
 					has_wind_speed = 1;
 			SILK_TEST_CHECK(has_wind_speed != 0);
 		}
+		SILK_TEST_CHECK(silk_skirt_reset(&simulation));
+
+		SILK_TEST_CHECK(silk_test_skirt_direct_drag(&simulation, &hull));
 		SILK_TEST_CHECK(silk_skirt_reset(&simulation));
 
 		SILK_TEST_CHECK(!silk_skirt_initialize(

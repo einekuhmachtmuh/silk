@@ -98,6 +98,34 @@ static int silk_win32_stocking_drag_is_held(const SilkApp *app)
  * End a left-button gesture exactly as WM_LBUTTONUP would. The NONE case is
  * deliberately a no-op so an unrelated left-up cannot terminate right PAN.
  */
+static int silk_win32_skirt_drag_is_held(const SilkApp *app)
+{
+	return app != NULL &&
+		app->skirt_drag.initialized == 1 &&
+		app->skirt_drag.held == 1;
+}
+
+static void silk_win32_end_skirt_interaction(
+	HWND window,
+	SilkApp *app,
+	int release_capture)
+{
+	if (app == NULL)
+		return;
+
+	if (app->left_button_state == SILK_LEFT_BUTTON_STATE_SKIRT_DRAG)
+		silk_pointer_state_end_left(
+			&app->left_button_state, &app->camera_gesture);
+	if (app->skirt_drag.initialized == 1 &&
+		!silk_skirt_end_drag(
+			&app->scene.skirt_simulation, &app->skirt_drag))
+		silk_debug_report_failure(
+			"silk_skirt_end_drag(pointer release)", E_FAIL, ERROR_SUCCESS);
+	SetCursor(LoadCursorW(NULL, IDC_ARROW));
+	if (release_capture && window != NULL && GetCapture() == window)
+		ReleaseCapture();
+}
+
 static void silk_win32_end_left_button_press(
 	HWND window,
 	SilkApp *app,
@@ -114,6 +142,10 @@ static void silk_win32_end_left_button_press(
 
 		case SILK_LEFT_BUTTON_STATE_STOCKING_DRAG:
 			silk_win32_end_stocking_interaction(window, app, 0, 1);
+			break;
+
+		case SILK_LEFT_BUTTON_STATE_SKIRT_DRAG:
+			silk_win32_end_skirt_interaction(window, app, 0);
 			break;
 
 		case SILK_LEFT_BUTTON_STATE_CONSUMED:
@@ -165,6 +197,8 @@ void silk_win32_cancel_pointer_interaction(HWND window, SilkApp *app)
 		silk_win32_end_camera_gesture(window, app, 0);
 	if (silk_win32_stocking_drag_is_held(app))
 		silk_win32_end_stocking_interaction(window, app, 0, 1);
+	if (app->skirt_drag.initialized == 1)
+		silk_win32_end_skirt_interaction(window, app, 0);
 
 	/* Cancellation always leaves no left owner or camera movement active. */
 	silk_pointer_state_cancel(
@@ -293,11 +327,34 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 
 				if (pick_region == SILK_RENDERER_PICK_REGION_SKIRT)
 				{
-					/* Native skirt dragging is not implemented; do not orbit or enter the hosiery solver. */
+					/* Only the visible outer skirt accepts a direct drag. */
+					if (pick.surface != SILK_RENDERER_PICK_SURFACE_SKIRT ||
+						!silk_skirt_begin_drag(
+							&app->scene.skirt_simulation,
+							&pick,
+							app->camera.forward,
+							&app->body_transform,
+							&app->skirt_drag))
+					{
+						SILK_DEBUG_LOG(
+							"left pointer locked on non-draggable skirt surface=%u triangle=%llu; press consumed until button-up.\n",
+							(unsigned int)pick.surface,
+							(unsigned long long)pick.triangle_index);
+						return 0;
+					}
+					if (!silk_pointer_state_begin_skirt_drag(
+							&app->left_button_state, &app->camera_gesture))
+					{
+						SILK_DEBUG_LOG(
+							"skirt drag owner transition rejected; releasing the new pin set.\n");
+						silk_win32_end_skirt_interaction(window, app, 0);
+						return 0;
+					}
+					SetCursor(LoadCursorW(NULL, IDC_HAND));
 					SILK_DEBUG_LOG(
-						"left pointer locked on skirt surface=%u triangle=%llu; skirt drag is not implemented, press consumed until button-up.\n",
-						(unsigned int)pick.surface,
-						(unsigned long long)pick.triangle_index);
+						"outer skirt drag selected: triangle=%llu pins=%zu; independent skirt owner locked until release.\n",
+						(unsigned long long)pick.triangle_index,
+						app->skirt_drag.pin_count);
 					return 0;
 				}
 
@@ -492,7 +549,8 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 				pointer_move_action = silk_pointer_state_move_action(
 					&app->left_button_state,
 					&app->camera_gesture,
-					silk_win32_stocking_drag_is_held(app));
+					silk_win32_stocking_drag_is_held(app),
+					silk_win32_skirt_drag_is_held(app));
 			}
 			if (pointer_move_action == SILK_POINTER_MOVE_CONSUMED)
 				return 0;
@@ -520,6 +578,30 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 				{
 					SILK_DEBUG_LOG("stocking drag target update rejected; previous target retained.\n");
 				}
+				return 0;
+			}
+			if (pointer_move_action == SILK_POINTER_MOVE_SKIRT_DRAG)
+			{
+				int client_width;
+				int client_height;
+
+				app->pointer_x = GET_X_LPARAM(lparam);
+				app->pointer_y = GET_Y_LPARAM(lparam);
+				SetCursor(LoadCursorW(NULL, IDC_HAND));
+				if (app->renderer.initialized &&
+					!app->renderer.resize_pending &&
+					silk_win32_client_size(window, &client_width, &client_height) &&
+					(UINT)client_width == app->renderer.width &&
+					(UINT)client_height == app->renderer.height &&
+					!silk_skirt_update_drag_target(
+						&app->camera,
+						(float)app->pointer_x,
+						(float)app->pointer_y,
+						(float)client_width,
+						(float)client_height,
+						&app->body_transform,
+						&app->skirt_drag))
+					SILK_DEBUG_LOG("skirt drag target update rejected; previous target retained.\n");
 				return 0;
 			}
 			if (app != NULL &&
@@ -636,7 +718,8 @@ static LRESULT CALLBACK silk_win32_window_proc(HWND window, UINT message, WPARAM
 					SetCursor(LoadCursorW(NULL, IDC_ARROW));
 					return TRUE;
 				}
-				if (silk_win32_stocking_drag_is_held(app))
+				if (silk_win32_stocking_drag_is_held(app) ||
+					silk_win32_skirt_drag_is_held(app))
 				{
 					SetCursor(LoadCursorW(NULL, IDC_HAND));
 					return TRUE;

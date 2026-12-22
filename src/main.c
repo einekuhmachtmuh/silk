@@ -37,6 +37,7 @@ static int silk_main_fixed_substep(SilkApp *app, double wind_time_seconds)
 	SilkStockingInteraction *interaction;
 	SilkSkirtStockingPull stocking_pull;
 	const SilkSkirtStockingPull *stocking_pull_pointer = NULL;
+	const SilkSkirtDrag *skirt_drag_pointer = NULL;
 
 	if (app == NULL || app->scene.initialized != 1)
 		return 0;
@@ -55,6 +56,9 @@ static int silk_main_fixed_substep(SilkApp *app, double wind_time_seconds)
 	}
 
 	interaction = &app->stocking_interaction;
+	if (app->skirt_drag.initialized == 1 && app->skirt_drag.held == 1)
+		skirt_drag_pointer = &app->skirt_drag;
+
 	if (interaction->kind == SILK_STOCKING_INTERACTION_LEG_PATCH ||
 		interaction->kind == SILK_STOCKING_INTERACTION_RISE_PATCH)
 	{
@@ -131,10 +135,11 @@ static int silk_main_fixed_substep(SilkApp *app, double wind_time_seconds)
 	{
 		int skirt_step_succeeded;
 		SILK_DEBUG_CPU_BEGIN(skirt_step_timer);
-		skirt_step_succeeded = silk_skirt_step_cpu_reference(
+		skirt_step_succeeded = silk_skirt_step_cpu_reference_with_drag(
 			&app->scene.skirt_simulation,
 			&app->scene.skirt_hull,
 			stocking_pull_pointer,
+			skirt_drag_pointer,
 			wind_time_seconds,
 			1.0f);
 		SILK_DEBUG_CPU_END(skirt_step_timer, "skirt.fixed_step");
