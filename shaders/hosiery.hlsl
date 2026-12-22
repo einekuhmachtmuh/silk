@@ -237,16 +237,15 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 	float3 edgeSpecular;
 	float grazing;
 	float3 dye = float3(0.092f, 0.091f, 0.098f);
+	float2 microUv;
 	float3 microstructure;
 	float3 color;
 	float softboxNoL;
 	float edgeNoL;
 
 	litNormal = dot(normal, view) < 0.0f ? -normal : normal;
-	microstructure = lerp(
-		silkKnitMicrostructure(input.uv),
-		silkKnitMicrostructure(input.riseChart.xy),
-		input.riseChart.z);
+	microUv = lerp(input.uv, input.riseChart.xy, input.riseChart.z);
+	microstructure = silkKnitMicrostructure(microUv);
 
 	/*
 	 * Patch stretch is a geometric solver signal, not measured knit porosity.
