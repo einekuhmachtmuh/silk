@@ -38,7 +38,7 @@ Runtime call path：
 - `src/skirt.c`：將 transformed hem angles 投影為帶有固定週期端點與最小 angular gap 的 monotone sequence，使用 pool-adjacent-violators（PAVA）整段投影，取代可能因前面樣本位移而令後面 bounds 不可滿足的單向 clamp。
 - `src/skirt.c`：render vertex radial length 小於等於 1e-6 時，使用相同 render vertex 的 immutable rest radial length 作 fallback；不改 simulation node collision 或 hull。
 - `src/skirt.c`：加入 flush precondition、render-to-simulation mapping、panel separation、outer normals、normal seam、bounds、hem-facing 與 edge profile 的分項 Debug diagnostics。下一次若仍失敗，log 可區分是哪一階段，不再只有 main 的 generic E_FAIL。
-- `tests/math_test.c::silk_test_skirt_direct_drag`：增加 near-limit target 的 repeated pull（8 fixed steps），接著執行 render flush，逐一驗證 outer render positions／normals finite。
+- `tests/math_test.c::silk_test_skirt_direct_drag`：增加 near-limit target 的 repeated pull（8 fixed steps），接著執行 render flush，逐一驗證 outer render positions／normals finite，並驗證 hem row 的 unwrapped angular gaps 不小於 0.00065 rad。
 
 這些變更未改 simulation topology、PBD edge order、drag pin API、pointer owner、camera、rest geometry、renderer VB／IB ABI 或 skirt material。Main 對任何未解決 flush failure 仍維持 fail-fast，避免上傳部分更新的 mesh。
 
@@ -67,6 +67,7 @@ Runtime call path：
 
 - `5c6a22de06b620609f07cd911bc9701e76dc5a4b` — PAVA hem ordering、rest radial fallback、flush stage diagnostics。
 - `8e1a6ae91df3d7a26b0c7742e83efd7ddfde1392` — repeated strong skirt drag flush regression。
+- `98ef1fac5a513b2971c8928379166570970c86bb` — hem angular-order assertion after repeated strong drag.
 - `29f8a039ca8288391bc1c2b9d56ba0531e2d91a8` — low-contrast hosiery microstructure recovery。
 - `44655e44f7e2333830e23de6ee0a8de0ce38577f`、`c724e935ce7411d25edba08106d406f8e555285a`、`caa1a014f8a7f45a939bc3ca7b3a62a27f626af4` — flush diagnostic formatting／precondition／mapping attribution。
 - `bf0e3d85a1a661cfd8b4d03a8aabce666ffb85af` — derivative-safe rise chart blending。
