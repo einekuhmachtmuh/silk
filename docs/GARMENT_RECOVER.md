@@ -223,7 +223,7 @@ CLI 執行後輸出：
 | worn_front.svg | 原始兩腿 support geometry 的 front projection，invalid source triangles 以紅色顯示 |
 | rest_atlas_left.svg、rest_atlas_right.svg | ordinary leg charts 的 provisional 2D atlas；invalid element 紅色標示 |
 
-CLI 參數：`--preset FILE` 載入本工具輸出的 schema-1／`regarment-cpu-atlas-v3` preset；載入時核對六個 zone、anchor 與 VISUAL_PRIOR 欄位，只取用 `lambda_course`／`lambda_wale`，並以目前輸入重新計算 geometry／preset hash。`--set-zone NAME:COURSE:WALE` 可重複調整六區方向性 lambda；參數依命令列順序套用，因此放在 `--preset` 之後的覆寫會優先。`--axis-swap` 比較 U/V 對應互換；`--iterations 0..500` 控制 atlas relaxation；`--out DIRECTORY` 指定輸出位置。所有 lambda 仍標記 VISUAL_PRIOR；此工具不會讀取或自動擬合目標商品照片，也沒有自動最佳化／參數搜尋器。
+CLI 參數：`--preset FILE` 載入本工具輸出的 schema-1／`regarment-cpu-atlas-v3` preset；載入時核對六個 zone、anchor 與 VISUAL_PRIOR 欄位，只取用 `lambda_course`／`lambda_wale`，並以目前輸入重新計算 geometry／preset hash。`--set-zone NAME:COURSE:WALE` 可重複調整六區方向性 lambda；參數依命令列順序套用，因此放在 `--preset` 之後的覆寫會優先。`--axis-swap` 比較 U/V 對應互換；`--iterations 0..500` 控制 atlas relaxation；`--out DIRECTORY` 指定輸出位置。所有 lambda 仍標記 VISUAL_PRIOR；此工具不會讀取或自動擬合目標商品照片，也沒有自動最佳化／參數搜尋器。 **輪廓界線：**`worn_front.svg` 直接繪製固定的 `SilkStockingMesh.rest_positions`，不是由 lambda 重建的穿著平衡；改變 lambda 會影響 rest metric、POM 與 2D rest atlas，不會改變 `worn_front.svg` 的穿著表面輪廓。要擬合商品圖中的穿著後 3D 形狀，仍需後續 image-conditioned geometry／dressing-solver 工作，不能把目前的 2D atlas 視為已完成該目標。
 
 第一版不實作 D3D11 view modes、視窗／hotkeys、free-hanging 3D garment、gravity、bending、friction、contact、dressing equilibrium 或 runtime solver；這些仍是 R4／P3 之後工作。
 
