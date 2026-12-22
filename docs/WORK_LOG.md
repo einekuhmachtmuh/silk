@@ -2749,7 +2749,9 @@ Source files and relevant call sites were read back from the branch after commit
 - `caa1a014f8a7f45a939bc3ca7b3a62a27f626af4` — final diagnostic string formatting.
 - `8e1a6ae91df3d7a26b0c7742e83efd7ddfde1392` — repeated strong skirt-drag flush regression source。
 - `29f8a039ca8288391bc1c2b9d56ba0531e2d91a8` — filtered low-contrast hosiery microstructure recovery。
-- `bf0e3d85a1a661cfd8b4d03a8aabce666ffb85af` — evaluate both chart footprints unconditionally before rise blend, keeping fwidth outside non-uniform control flow.
+- `5a56d4278ecccaaacc3dc91cb5e6b2dfcb82bfea` — single blended UV microstructure evaluation.
+- `bf0e3d85a1a661cfd8b4d03a8aabce666ffb85af` — derivative-safe chart sampling follow-up.
+- `5a56d4278ecccaaacc3dc91cb5e6b2dfcb82bfea` — blend ordinary／rise UVs first and evaluate one microstructure field, avoiding phase-overlay and duplicate evaluation.
 - `970c0b4dff54b27482328e6f9e7677a5c2046038` — IMPLEMENT_DETAIL 更新。
 - `ccdea1be15b02dcc22f73b6954f9f70cd8c197fb` — SILK_REF 更新。
 - `98663f54165079e19fa2c270e9b20aed550c2e60` — HOSIERY_DENIER_AND_RENDERING 更新。
