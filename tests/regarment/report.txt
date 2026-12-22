@@ -1,0 +1,34 @@
+Garment recovery inverse-fit diagnostic
+Status: provisional visual prior; not a measured material calibration.
+Geometry hash: d72cdeb6cd40b2af
+Preset hash: d386daca245fe470
+Yarn linear density for nominal 120D: 1.333333333e-5 kg/m.
+Model-space length unit: unknown; no SI length/stress conversion.
+Legacy elastic setting: 65; not interpreted as a constitutive coefficient.
+Axis assumption: U=course, V=wale
+2D atlas relaxation iterations: 80
+Rise graph: nodes=16907, copies=17135, adjacency=100434, faces=1272
+
+Chart side -1
+  Vertices: 18189; triangles: 34976 (base=34176; rise-bridge=800)
+  Metric valid=34961 invalid=15 (UV=0; body/support=6; rest/other=9)
+  Invalid rise-bridge elements=15; ill-conditioned positive metrics=1
+  2D atlas triangles=28928; invalid atlas triangles=0; inverted after fit=1
+  Unique atlas edges=43633; mean/rms/max relative edge residual=0.029588096 / 0.052153394 / 0.33316395
+  Mean worn/rest circumference=1.787333705 / 1.550176349 model units
+  Mean worn/rest axial length=3.204422076 / 2.953803249 model units
+
+Chart side 1
+  Vertices: 18189; triangles: 34976 (base=34176; rise-bridge=800)
+  Metric valid=34961 invalid=15 (UV=0; body/support=6; rest/other=9)
+  Invalid rise-bridge elements=15; ill-conditioned positive metrics=1
+  2D atlas triangles=28928; invalid atlas triangles=0; inverted after fit=0
+  Unique atlas edges=43633; mean/rms/max relative edge residual=0.026895972 / 0.048130789 / 0.38102673
+  Mean worn/rest circumference=1.787443970 / 1.551129152 model units
+  Mean worn/rest axial length=3.226107155 / 2.974108232 model units
+
+Scope limits:
+  POM uses full U rings only below the saddle start row.
+  Rise/panty panels remain diagnostic-only; no full-ring circumference is inferred there.
+  The 2D pattern is a metric-constrained approximation, not a unique free-hanging 3D garment.
+  Geometry/topology invalid elements are reported, not repaired or silently deleted from source.
