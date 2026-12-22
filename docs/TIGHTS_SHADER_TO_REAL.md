@@ -36,7 +36,7 @@ Shell 的 material coordinates 代表放鬆針織布的 course／wale 方向與�
 
 ### 1.2 為何不把整件 garment 做成顯式 yarn solver
 
-[PAPER] Poincloux 等人的 knitted-fabric model [1] 顯示，針織片材的主要力學可由 yarn bending energy、固定的 crossing-point topology 及 yarn-length constraint 共同解釋；Dinh 等人 [2] 則以 representative unit cell（RUC）及 mesoscale analysis 預測 tensile/shear response，並與實驗比較。Morooka 等人直接研究褲襪腿部圓筒上的 plain-knit stitch geometry [5]，說明 loop geometry 必須連同 cylinder/body geometry 與紗線結構考慮。這些結果支持 yarn/loop 結構是物理來源，但不代表即時應逐根 yarn 求解。
+[PAPER] Poincloux 等人的 knitted-fabric model [1] 顯示，針織片材的主要力學可由 yarn bending energy、crossing-point topology 及 yarn-length constraint 共同解釋；但其實驗樣本是單根 nylon monofilament 的 stockinette sheet，不是多絲 microfiber／elastane pantyhose，故只採其物理機制，不移植材料係數。Dinh 等人 [2] 則以 representative unit cell（RUC）及 mesoscale analysis 預測 tensile/shear response，納入 yarn contact/friction 與 periodic boundary conditions，並與其測試布料實驗比較；它同樣不是本專案 120D 商品的校準資料。Morooka 等人直接研究褲襪腿部圓筒上的 plain-knit stitch geometry [5]，說明 loop geometry 必須連同 cylinder/body geometry 與紗線結構考慮。這些結果支持 yarn/loop 結構是物理來源，但不代表即時應逐根 yarn 求解。
 
 **採用決策：**
 1. 用 yarn/loop RUC 或實物雙軸量測建立 shell constitutive response。
@@ -115,7 +115,7 @@ $$negativeEase_i=1-G0_i/B_i$$
 
 令 rest garment surface 的局部正交 material basis 為 e_c（course）與 e_w（wale），單位向量位於 rest tangent plane。當前位置映射為 x(X,t)，其 surface deformation gradient F 將 rest tangent vector 映射到當前 3D tangent plane。
 
-令 F 為由 rest tangent plane 映射至 current tangent plane 的微分線性映射；以正交 material basis 定義 F e_c=∂x/∂ξ、F e_w=∂x/∂η。對任意 rest tangent vectors a、b，定義 C(a,b)=(F a)·(F b)，E(a,b)=0.5[C(a,b)-a·b]。C 是 right Cauchy–Green surface metric，E 是 Green–Lagrange surface strain；此定義不要求以矩陣形式儲存。
+令 F 為由 rest tangent plane 映射至 current tangent plane 的微分線性映射；令 ξ、η 分別沿 course、wale，且以公尺為單位；以該處正交單位 material basis 定義 F e_c=∂x/∂ξ、F e_w=∂x/∂η。對任意 rest tangent vectors a、b，定義 C(a,b)=(F a)·(F b)，E(a,b)=0.5[C(a,b)-a·b]。C 是 right Cauchy–Green surface metric，E 是 Green–Lagrange surface strain；此定義不要求以矩陣形式儲存。
 
 ### 3.2 Wale/course/shear measures
 
@@ -198,7 +198,7 @@ zone_weights 可在邊界做平滑混合，但不能因 vertex color 是 0.8 就
 
 Microfiber 通常是指單根 filament 的線密度細於某個 dtex 門檻；產業／標準體系對分級可能不同。公開技術文件中常見以單絲小於 1 dtex 作為 microfiber 的工作定義，但不能把此門檻當成所有 hosiery 品牌都採用的唯一法定定義。
 
-本專案的 provisional assumption：**polyamide microfiber filament，搭配 elastane；單絲細度先以 <1 dtex/filament 作為待確認條件，不把它當成已知商品規格。** Nordic Ecolabelling 文件確實以小於 1 dtex 描述其清潔用品產品組的 microfibre [I1]，但其 scope 是清潔布／拖把，不是 hosiery 標準；此處只借作工作門檻，不能宣稱為襪品業界的通用定義。
+本專案的 provisional assumption：**polyamide microfiber filament，搭配 elastane；單絲細度先以 <1 dtex/filament 作為待確認條件，不把它當成已知商品規格。** Nordic Ecolabelling 文件確實以小於 1 dtex 描述其清潔用品產品組的 microfibre [I1]，但其 scope 是清潔布／拖把，不是 hosiery 標準；此處只借作工作門檻，不能宣稱為襪品業界的通用定義。故後續向 hosiery supplier 索取 DPF 時，應直接問每根 PA filament 的 dtex，而不是只問產品是否標示 microfiber。
 
 ### 6.2 120D 只給出總線密度
 
@@ -212,9 +212,9 @@ $$120D=120\ g/9000\ m=133.333\ldots\ dtex$$
 
 本輪找到的公開 120D microfiber 商品資料顯示不同產品的成分及結構並不一致：
 
-- Bellissima Micro 120 品牌產品頁列出 88% polyamide、10% elastane、2% cotton，並描述 cotton gusset／reinforced toe。來源是品牌商品頁，不是 yarn COA 或 tech pack。
-- Fiore 120 DEN 商品資料列出 81% polyamide、18% elastane、1% cotton，並描述 covered yarn、cotton gusset、reinforced zones。來源是零售商品資料，不是供應商規格。
-- Knittex Silky 120 denier 商品頁列出 95% polyamide、4% elastane、1% cotton，並提供 body height／hip size chart。這也不是 garment relaxed POM。
+- Bellissima Micro 120 品牌產品頁 [I2] 列出 88% polyamide、10% elastane、2% cotton，並描述 cotton gusset／reinforced toe。來源是品牌商品頁，不是 yarn COA 或 tech pack。
+- Fiore 120 DEN 商品資料 [I3] 列出 81% polyamide、18% elastane、1% cotton，並描述 covered yarn、cotton gusset、reinforced zones。來源是零售商品資料，不是供應商規格。
+- Knittex Silky 120 denier 商品頁 [I4] 列出 95% polyamide、4% elastane、1% cotton，並提供 body height／hip size chart。這也不是 garment relaxed POM。
 - 以上成分差異足以否定「120D microfiber 自動等於某個固定 PA/EA 比例」；不能把任一品牌的配方直接指定成我們的材料。
 
 ## 7. Optical model：纖維、紗線、孔隙與透射分離
@@ -270,7 +270,7 @@ $$L_{out}=L_{refl}+T_{eff}L_{bg}$$
 
 ### 7.5 Reflection model 選擇
 
-- **首選研究基礎：**fiber/yarn BCSDF 或可查表的 fiber scattering model，再依 yarn/loop topology 聚合；Aliaga 等人的 textile-fiber appearance model [3] 提供纖維層級外觀模型依據。Morooka 等人的 pantyhose reflectance 實驗 [6] 則顯示 yarn structure 與量測方向／角度需一併考慮，故不能只用一個 isotropic roughness 代表整個樣本。
+- **首選研究基礎：**fiber/yarn BCSDF 或可查表的 fiber scattering model，再依 yarn/loop topology 聚合；Aliaga 等人的 textile-fiber appearance model [3] 提供纖維層級外觀模型依據。Morooka 等人的 pantyhose reflectance 實驗 [6] 則顯示 yarn structure 與量測方向／角度需一併考慮，故不能只用一個 isotropic roughness 代表整個樣本。該研究的量測結果仍只適用其樣本與實驗條件，不能直接當成本專案的 BRDF。
 - **即時近似：**對 yarn envelope 使用非金屬介電 microfacet model（例如 anisotropic GGX）作較大尺度反射，再以預計算 fiber/yarn scattering LUT 補足 filament effect。F0、roughness、anisotropy 需用目標樣本量測 fit。
 - **Kajiya–Kay：**適合具明確細長方向的 hair/fiber-like strand highlight，可用於顯式 strand/yarn detail 的局部近似；不宜直接當作整件 knitted fabric 的完整 BRDF，也不能代替孔隙透射。
 - **禁止：**用單一 stylized strip highlight 代替實際 yarn orientation distribution，或以 Fresnel term 產生假 opacity。
@@ -310,7 +310,7 @@ HLSL 仍須遵守 D3D11.1 FL11_1／SM5.0。任何後續 HLSL optimization 前，
 
 ### 9.1 使用者提供的 Abel & Lula 圖片／商品
 
-使用者提供的原始 URL 路徑（/products/abel-lula-kids-girls-maillot-in-black）未能直接解析；可核對的商品頁是 [Abel & Lula Kids Girls Maillot In Black](https://superstellar.us/collections/tights/products/abel-lula-kids-girls-maillot-in-black)。該頁提供的是 age／body-height size chart（例如 4 years 對應 104 cm、6 years 對應 116 cm），並描述 black tights 與 subtle glitter finish；沒有 relaxed garment waist/hip/thigh POM、yarn construction、fiber DPF、knit gauge 或伸長曲線。
+使用者提供的原始 URL 路徑（/products/abel-lula-kids-girls-maillot-in-black）未能直接解析；可核對的商品頁是 [Abel & Lula Kids Girls Maillot In Black] [I5](https://superstellar.us/collections/tights/products/abel-lula-kids-girls-maillot-in-black)。該頁提供的是 age／body-height size chart（例如 4 years 對應 104 cm、6 years 對應 116 cm），並描述 black tights 與 subtle glitter finish；沒有 relaxed garment waist/hip/thigh POM、yarn construction、fiber DPF、knit gauge 或伸長曲線。
 
 因此該圖片可作為「完整 maillot/tights 穿著外觀與上身／下身連續包覆」的視覺參考，但不能拿它推算 120D microfiber 的物理參數，也不能把 age/height size chart 當成 garment flat-lay dimensions。頁面描述的 glitter finish 亦未證明是本專案目標的 matte／black microfiber finish。
 
@@ -352,7 +352,7 @@ HLSL 仍須遵守 D3D11.1 FL11_1／SM5.0。任何後續 HLSL optimization 前，
 
 ### 10.3 Mechanics tests
 
-- ISO 20932-1:2018：strip／loop test，量測 stretch 與 recovery 的適用資料。
+- ISO 20932-1:2018：可採 straight-strip 或 loop specimen；量測 stretch、recovery 與 related elasticity properties。loop method 仍是該標準 Part 1 的 specimen method，不應誤稱為獨立的 Part 2。
 - ISO 20932-2:2018：multiaxial fabric elasticity test；需固定採 dynamic 或 static method，標準指出兩種方法結果不可直接互比。
 - 另外測 wale/course uniaxial、biaxial loading、in-plane shear、bending、cyclic loading/unloading、stress relaxation、residual deformation。
 - 對 leg tube／panty／waistband 各區分別測試；不能只測一塊 fabric coupon 就假設整件 garment 所有區域相同。
@@ -427,16 +427,23 @@ HLSL 仍須遵守 D3D11.1 FL11_1／SM5.0。任何後續 HLSL optimization 前，
 - ISO 20932-1:2018, *Textiles — Determination of the elasticity of fabrics — Part 1: Strip tests*: https://www.iso.org/standard/69489.html
 - ISO 20932-2:2018, *Textiles — Determination of the elasticity of fabrics — Part 2: Multiaxial tests*: https://www.iso.org/standard/69490.html
 - ISO 13938-2:2019, *Textiles — Bursting properties of fabrics — Part 2: Pneumatic method for determination of bursting strength and bursting distension*: https://www.iso.org/standard/74896.html
-- ISO 1144:2016, *Textiles — Universal system for designating linear density (Tex System)*: https://www.iso.org/standard/65267.html
+- ISO 1144:2016, *Textiles — Universal system for designating linear density (Tex System)*: https://www.iso.org/standard/70774.html
 - Nordic Swan Ecolabel, *Background document: Supplies for microfibre-based cleaning*（其 scope 限於清潔用品；用來說明 <1 dtex 是某一產品組的定義，並非 hosiery universal standard）: https://www.nordic-swan-ecolabel.org/4afec1/contentassets/b8e5cd2c60294154964a7b2db2b3b98f/background-document_083_supplies-for-microfibre-based-cleaning-083_english2.pdf
 
 ### 13.3 品牌／商品公開規格（非 tech pack）
+
+- [I1] Nordic Ecolabelling, *Background document: Supplies for microfibre-based cleaning*（該產品組將 microfibre 定義為小於 1 dtex；只限 cleaning supplies）: https://www.nordic-swan-ecolabel.org/4afec1/contentassets/b8e5cd2c60294154964a7b2db2b3b98f/background-document_083_supplies-for-microfibre-based-cleaning-083_english2.pdf
+- [I2] Bellissima by FAP, *Micro Tights 120*: https://www.bellissimafap.it/en/products/micro-120
+- [I3] Tightsstore, *Fiore - Opaque, microfiber tights, 120 DEN*: https://www.tightsstore.co.uk/brands/fiore/elite/fiore-opaque-microfiber-tights-120-den.html
+- [I4] Pippi Hosiery／Knittex, *SILKY 120 denier ladies opaque extra smooth tights*: https://pippi.ie/products/silky-120-denier-ladies-opaque-extra-smooth-tights-black-or-grigio
+- [I5] Superstellar, *Abel & Lula Kids Girls Maillot In Black*: https://superstellar.us/collections/tights/products/abel-lula-kids-girls-maillot-in-black
+- [I6] Perky Peche, garment flat-lay measurement guide（sports tights only）: https://perkypeche.co.nz/pages/guides-and-faqs
 
 - Bellissima by FAP, *Micro Tights 120*: https://www.bellissimafap.it/en/products/micro-120
 - Fiore, *Opaque microfiber tights, 120 DEN*（零售商規格頁）: https://www.tightsstore.co.uk/brands/fiore/elite/fiore-opaque-microfiber-tights-120-den.html
 - Knittex, *Silky 120 denier ladies opaque extra smooth tights*: https://pippi.ie/products/silky-120-denier-ladies-opaque-extra-smooth-tights-black-or-grigio
 - Abel & Lula, *Kids Girls Maillot In Black*（Superstellar 商品頁）: https://superstellar.us/collections/tights/products/abel-lula-kids-girls-maillot-in-black
-- 公開 garment flat-lay measurement method example（sports tights，不移植其數值至 hosiery）: https://perkypeche.co.nz/pages/guides-and-faqs
+- 公開 garment flat-lay measurement method example [I6]（sports tights，不移植其數值至 hosiery）: https://perkypeche.co.nz/pages/guides-and-faqs
 - Textile Research Journal peer-review policy（References 5–6）: https://journals.sagepub.com/author-instructions/TRJ
 
 ## 14. Repository source index
