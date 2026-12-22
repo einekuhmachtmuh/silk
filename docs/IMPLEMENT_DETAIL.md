@@ -1013,16 +1013,16 @@ Shader CSO loader 改用 `GetModuleFileNameW` 取得 executable path，動態擴
 
 Shader pipeline 至少按責任分開：solid/body/skin VS+PS、stocking VS+PS、skirt VS+PS、skirt pile VS+PS、hem／waistband 專用 PS；yarn shadow caster 使用獨立 VS+PS 或明確可重用的 stocking shadow variant。D3D11.1 shader target 應以 VS/PS/CS Shader Model 5.0 profile 編譯；每個 entrypoint 必須明確 input signature、constant-buffer packing、SRV/sampler slot 與 raster/blend/depth state。
 
-Stocking VS 負責讀取 current particle/position、normal/stitch、rest wale、rise chart 與 stretch/elongation，輸出 world/local position、UV、normal 及材質 varying。Stocking PS 保留 black dye、facing compensation、fiber retention、knit/loop/slub/wale footprint attenuation、wale/course tangent frame 及 strip reflection；damage-only fray 分支可移除，但 intact coverage 不可移除。Yarn caster 使用獨立 `hosiery_shadow.hlsl` VS/PS，不複製 solid shader 或 foundation GPU particle architecture；VS 讀取 current POSITION 與 stretch attribute，PS 寫入 intact coverage 與 depth。
+Stocking VS 負責讀取 current particle/position、normal/stitch、rest wale、rise chart 與 stretch/elongation，輸出 world/local position、UV、normal 及材質 varying。Stocking PS 保留 black dye、view-angle coverage、wale/course tangent frame 與 anisotropic GGX reflection；damage-only fray 分支可移除，但 intact coverage 不可移除。當前 black 120D shader 不將 solver stretch 換算成 alpha／porosity，也不輸出未校準的週期 knit／loop／slub／rib 顏色圖樣；stretch 只影響鬆弛 wale frame 與即時 UV tangent 的混合。Yarn caster 使用獨立 `hosiery_shadow.hlsl` VS/PS，不複製 solid shader 或 foundation GPU particle architecture；VS 讀取 current POSITION 與 stretch attribute，PS 寫入 intact coverage 與 depth。
 
 Skin PS 保留 skin layer inputs、micro-normal/roughness、body light、cavity/contact 及 §7.9 yarn shadow；skirt PS 保留 flannel、ribbon/selvage/groove、pile grazing；pile pass 以來源 0.0048 model-unit normal offset 與 wool channels 控制 fibre silhouette。不能將 skin, stocking, skirt 三種 shading 合併成單一 generic Blinn-Phong shader 後宣稱等價。
 
 120D 的來源 coverage 是視覺 heuristic，不是物理校準結果。HOSIERY_DENIER_AND_RENDERING §6 描述 foundation branch 的舊 native shader 問題，不是本 branch 的 C/HLSL audit；其 §7 建議的新材料模型全部是候選研究方向。該研究文件 §6.10 新增 Laplanche et al. (2014) 五款黑色 class II compression stockings 的穿著式反射色度測量：這可支援未來黑色樣本的外觀比較 protocol，但 T_v 是黑／白背條的相對 CIE L* 比值，不是光譜透射率，也不是本專案 120D 的 shader alpha／coverage。§6.11 的 Lozo et al. (2022) 提供醫療壓力襪 ground／inlaid yarn 與伸長力學的研究數據，但未報告可用的黑色光學參數；該文的 120 dtex 等於 108 denier，不是本專案 120D（133.333 dtex）。兩篇研究只能協助定義後續向供應商索取或實測的結構／力學欄位，不能用作目前 shader constants。先實作 HTML shader baseline，再依該文件 Phase 0 建立同光源／相機／尺度的比較；只有取得目標產品的材料資料與受控光學量測後，才評估 §7 的 layered BSDF、pore/transmittance separation 或 multi-scale aggregation。
 
 
-#### 7.10.1 Stocking coverage、stretch retention 與 yarn relief 數學
+#### 7.10.1 Stocking coverage baseline 與 solver-strain／optics 分離
 
-以下是 silk.html 黑色 hosiery shader 的視覺方程，不是物理透射模型。令 d=120、N 為當前 surface normal、V 為 view direction、e 為 source stretch extension：
+以下先保留 silk.html 的歷史公式作為來源追溯；它們不是當前 native shader 的完整行為。令 d=120、N 為 surface normal、V 為 view direction、e 為 native solver stretch proxy：
 
 $$b=0.246+0.0060d=0.966,\quad f=\max(0.20,|N\cdot V|^{0.71})$$
 
@@ -1030,27 +1030,23 @@ $$\rho_0=1-(1-b)^{1/f},\quad R(e)=\frac{1}{1+2.65\min(5,\max(0,e))}$$
 
 $$\rho_{sheet}=1-\left(1-\min(0.992,\max(0.001,\rho_0))\right)^{R(e)}$$
 
-黑色固定路徑的 patterned=0，因此 yarn pattern coverage 分支不執行；no-tear 的 intact=1、frayed contribution=0。source stretched knit term 為：
+$$rib=band(189u+0.13\cos(82\tau v)),\quad K=mix(0.53\,knit+0.47\,rib,rib,0.55\,smooth(0.65,1.8,e))$$
 
-$$rib=band(189u+0.13\cos(82\tau v)),\quad K=mix(0.53\,knit+0.47\,rib,rib,0.55\,smooth(0.65,1.8,pull))$$
+$$\rho_{legacy}=\rho_{sheet}+0.094K(1-R(e))\sqrt{R(e)},\quad \alpha_{legacy}=\min(0.98,\max(0,\rho_{legacy}))$$
 
-$$\rho=\rho_{sheet}+0.094K(1-R(e))\sqrt{R(e)},\quad alpha=\min(0.98,\max(0,\rho))$$
+這組 stretch-retention／stretched-knit 公式把 solver patch 的局部 stretch 直接轉成透明度與週期 pattern。它不只依賴未校準的 fabric response，還會把 patch 範圍映射成局部 coverage 區域。對 facing=1、baseDensity=0.966 而言，未加入 K 項前，e=0.25／0.5／1.0 時的 $\rho_{sheet}$ 約為 0.869／0.766／0.604；這是公式的數學結果，不是布料量測。native solver 的 stretch 是幾何／求解器輸出，不等於 fabric biaxial strain、yarn spacing 或 pore-area fraction。
 
-這個 base=0.966 是 HTML 將 denier 直接代入的 empirical term；不能解讀為 96.6% 真實纖維覆蓋率或實測孔隙率。120D 的物理意義是 yarn linear density；沒有總絲數／DPF、纖維密度與截面、紗線結構、course/wale、stitch length、穿著伸長與 finish 資料，就不能從 120D 推導 opacity、fiber diameter 或 transmission。foundation branch 的 HOSIERY_DENIER_AND_RENDERING.md 頂端 50D temporary runtime override 僅是該 branch 歷史比較設定；不得覆蓋本 branch 120D。
+**Current native black 120D path（2026-12-22）：** 暫停 $R(e)$、$\rho_{sheet}$ 與 K contribution。當前 alpha 只使用 view-angle baseline：
 
-Yarn relief 以 open coverage 的 screen derivatives 建立 slope：令 P 為 surface point、C 為 yarn coverage：
+$$\rho_{native}=1-(1-b)^{1/f},\quad \alpha=\min(0.98,\max(0,\rho_{native}))$$
 
-$$A=P_y\times N,\quad B=N\times P_x,\quad q=P_x\cdot A$$
+input.stretch 不再改變 density、alpha 或 dye；它只控制 restWale 向當前 UV-derived wale tangent 的鬆弛混合。這是待實測前的保守顯示策略，不表示真實拉伸布料的透射率不變。未取得目標黑色 120D 的 covering construction、course／wale spacing、fabric extension、光譜透射與反射資料前，不應以任意 solver scalar 製造 patch-shaped transparency。
 
-$$g=\frac{(A\,C_x+B\,C_y)\,sign(q)}{\max(|q|,10^{-10})},\quad slope=g\cdot\frac{0.0014}{\max(1,\lVert g\rVert\cdot0.0035)}$$
+同樣地，原始 silk.html 的 knit、filament、slub、wale 與獨立 189×82 rib 週期訊號目前不進入 native black 120D 的顏色或 coverage。pixel-footprint filtering 只會在訊號 minified 時衰減它們；近距放大時會重新完整顯示規律細節，因此不能以「已使用 fwidth」推論近距材質必然沒有規律 pattern。這些函式及輸出已從當前 hosiery pixel shader 移除；silk.html 原始碼仍保留，供歷史視覺比對，不代表 native 120D 的校準目標。
 
-$$N_f=\widehat{N-slope}$$
+當前 shader 的各向異性 GGX 使用 wale／course tangent frame，並保留 provisional F0／roughness 候選；這些數值仍未經本專案樣本量測。ddx／ddy 只用來建立 pixel-space UV tangent，不再用 fwidth 產生 knit／rib pattern。這不構成已完成的纖維／孔隙 microgeometry、multi-scattering、spectral absorption 或 optical calibration。
 
-其中 P_x/P_y、C_x/C_y 分別是 screen-space derivatives；A、B 只是導數投影中間量，不是材質方向參數。這個細節是 filtered coverage 的 sub-millimetre relief approximation；在遠距 minification 時必須保留 derivative filtering，不能用固定 vertex normal bump 直接代替。
-
-本專案可移除 damage mask、holes、tear opening 與 fray contribution，但必須保留 intact coverage、stretch retention、knit/rib response、wale/course tangent frame、skin contact 與 §7.9 yarn shadow。HOSIERY_DENIER_AND_RENDERING.md §7 的多尺度紗線／孔隙／BSDF 只屬待校準研究方向；未取得實物 COA、顯微影像及受控透射／反射量測前，不得寫入假精確 DPF、IOR、roughness、孔隙率或纖維直徑。
-
-
+本專案可移除 damage mask、holes、tear opening 與 fray contribution，但必須保留 intact coverage、wale/course tangent frame、skin contact 與 §7.9 yarn shadow。日後若恢復 stretch-dependent coverage，必須先取得 fabric strain 對透射率／反射率的量測曲線，並加上跨 patch 邊界的 shader regression；不得直接恢復 HTML heuristic 或以 denier 推算孔隙率。
 
 #### 7.10.2 HLSL stage math：skin、hosiery 與 skirt
 
