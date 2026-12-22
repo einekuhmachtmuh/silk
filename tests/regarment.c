@@ -38,6 +38,10 @@ typedef struct SilkRegarmentElement
 	double metric_vv;
 	double rest_area;
 	double relative_determinant;
+	double support_area;
+	double support_edge_lengths[3];
+	double uv_determinant;
+	double body_determinant;
 	double edge_lengths[3];
 	double lambda_course;
 	double lambda_wale;
@@ -78,6 +82,7 @@ typedef struct SilkRegarmentChart
 	size_t atlas_invalid_count;
 	size_t atlas_inverted_count;
 	size_t edge_count;
+	size_t edge_slot_capacity;
 	double edge_mean_relative_error;
 	double edge_rms_relative_error;
 	double edge_max_relative_error;
@@ -299,6 +304,11 @@ static int silk_regarment_compute_element(
 		element->failure = "index-out-of-range";
 		return 0;
 	}
+	element->atlas_eligible =
+		triangle_index < base_triangle_count &&
+		(size_t)vertex_a / ((size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) < SILK_REGARMENT_POM_ROWS &&
+		(size_t)vertex_b / ((size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) < SILK_REGARMENT_POM_ROWS &&
+		(size_t)vertex_c / ((size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u) < SILK_REGARMENT_POM_ROWS;
 
 	point_a = mesh->rest_positions[vertex_a];
 	point_b = mesh->rest_positions[vertex_b];
@@ -320,6 +330,7 @@ static int silk_regarment_compute_element(
 	dv2 = (double)mesh->uvs[2u * (size_t)vertex_c + 1u] -
 		(double)mesh->uvs[2u * (size_t)vertex_a + 1u];
 	determinant_uv = du1 * dv2 - du2 * dv1;
+	element->uv_determinant = determinant_uv;
 	if (!isfinite(determinant_uv) || fabs(determinant_uv) <= 1.0e-12)
 	{
 		element->failure = "uv-degenerate";
@@ -339,6 +350,18 @@ static int silk_regarment_compute_element(
 		support_cross[0] * support_cross[0] +
 		support_cross[1] * support_cross[1] +
 		support_cross[2] * support_cross[2]);
+	element->support_area = 0.5 * support_cross_length;
+	element->support_edge_lengths[0] = sqrt(
+		edge_ab[0] * edge_ab[0] + edge_ab[1] * edge_ab[1] + edge_ab[2] * edge_ab[2]);
+	{
+		double edge_bc_x = (double)point_c.x - (double)point_b.x;
+		double edge_bc_y = (double)point_c.y - (double)point_b.y;
+		double edge_bc_z = (double)point_c.z - (double)point_b.z;
+		element->support_edge_lengths[1] = sqrt(
+			edge_bc_x * edge_bc_x + edge_bc_y * edge_bc_y + edge_bc_z * edge_bc_z);
+	}
+	element->support_edge_lengths[2] = sqrt(
+		edge_ac[0] * edge_ac[0] + edge_ac[1] * edge_ac[1] + edge_ac[2] * edge_ac[2]);
 	if (!isfinite(support_cross_length) || support_cross_length <= 0.0)
 	{
 		element->failure = "support-area-zero";
@@ -360,6 +383,7 @@ static int silk_regarment_compute_element(
 	guv = tangent_u[0] * tangent_v[0] + tangent_u[1] * tangent_v[1] + tangent_u[2] * tangent_v[2];
 	gvv = tangent_v[0] * tangent_v[0] + tangent_v[1] * tangent_v[1] + tangent_v[2] * tangent_v[2];
 	determinant_body = guu * gvv - guv * guv;
+	element->body_determinant = determinant_body;
 	determinant_relative = (guu > 0.0 && gvv > 0.0) ?
 		determinant_body / (guu * gvv) : -1.0;
 	if (!isfinite(guu) || !isfinite(guv) || !isfinite(gvv) ||
@@ -522,11 +546,13 @@ static int silk_regarment_add_edge(
 
 static int silk_regarment_build_edges(SilkRegarmentChart *chart, uint32_t *edge_slots)
 {
-	const size_t slot_capacity = chart->edge_capacity * 2u;
+	size_t slot_capacity;
 	size_t triangle_index;
 
-	if (chart == NULL || chart->elements == NULL || edge_slots == NULL ||
-		slot_capacity == 0u || (slot_capacity & (slot_capacity - 1u)) != 0u)
+	if (chart == NULL || chart->elements == NULL || edge_slots == NULL)
+		return 0;
+	slot_capacity = chart->edge_slot_capacity;
+	if (slot_capacity == 0u || (slot_capacity & (slot_capacity - 1u)) != 0u)
 		return 0;
 
 	for (triangle_index = 0u; triangle_index < chart->base_triangle_count; ++triangle_index)
@@ -686,8 +712,7 @@ static int silk_regarment_initialize_atlas(
 			}
 			else
 			{
-				segment_length = row_segment_fallback /
-					(double)SILK_GEOMETRY_LEG_GRID_COLUMNS;
+				segment_length = row_segment_fallback;
 			}
 			row_segments[column_index] = segment_length;
 			row_perimeter += segment_length;
@@ -744,7 +769,7 @@ static int silk_regarment_initialize_atlas(
 			if (vertical_count > 0u)
 				row_y = vertical_sum / (double)vertical_count;
 			else
-				row_y = fallback_vertical / (double)(SILK_GEOMETRY_LEG_GRID_ROWS);
+				row_y = fallback_vertical;
 			if (!isfinite(row_y) || row_y <= 0.0)
 				return 0;
 			accumulated_y += row_y;
@@ -930,6 +955,7 @@ static int silk_regarment_analyze_chart(
 	if (edge_slot_capacity == 0u || edge_slot_capacity > SIZE_MAX / sizeof(*edge_slots))
 		return 0;
 	chart->edge_capacity = chart->base_triangle_count * 3u;
+	chart->edge_slot_capacity = edge_slot_capacity;
 	chart->edges = (SilkRegarmentEdge *)calloc(chart->edge_capacity, sizeof(*chart->edges));
 	edge_slots = (uint32_t *)malloc(edge_slot_capacity * sizeof(*edge_slots));
 	if (chart->edges == NULL || edge_slots == NULL)
@@ -955,7 +981,7 @@ static int silk_regarment_analyze_chart(
 
 static int silk_regarment_calculate_pom(
 	const SilkRegarmentFit *fit,
-	const SilkRegarmentChart *chart,
+	SilkRegarmentChart *chart,
 	FILE *pom_file,
 	FILE *axial_file)
 {
@@ -1070,9 +1096,9 @@ static int silk_regarment_calculate_pom(
 			segment_count == SILK_REGARMENT_POM_ROWS - 1u ? 1u : 0u);
 	}
 
-	((SilkRegarmentChart *)chart)->worn_circumference_mean =
+	chart->worn_circumference_mean =
 		circumference_count > 0u ? circumference_sum / (double)circumference_count : 0.0;
-	((SilkRegarmentChart *)chart)->rest_circumference_mean =
+	chart->rest_circumference_mean =
 		circumference_count > 0u ? relaxed_circumference_sum / (double)circumference_count : 0.0;
 
 	{
@@ -1115,9 +1141,9 @@ static int silk_regarment_calculate_pom(
 			rest_sum += rest_length;
 			++count;
 		}
-		((SilkRegarmentChart *)chart)->worn_axial_mean =
+		chart->worn_axial_mean =
 			count > 0u ? worn_sum / (double)count : 0.0;
-		((SilkRegarmentChart *)chart)->rest_axial_mean =
+		chart->rest_axial_mean =
 			count > 0u ? rest_sum / (double)count : 0.0;
 	}
 
