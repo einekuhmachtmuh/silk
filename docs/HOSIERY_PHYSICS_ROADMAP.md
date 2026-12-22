@@ -202,6 +202,27 @@ CLI 另支援 `--preset FILE` 從上一輪的 schema-1／`regarment-cpu-atlas-v3
 
 Preset round-trip 同步保存六區的 course／wale min/max 欄位，使下一輪輸出不會把新的 lambda 值搭配舊搜尋範圍。這些 min/max 是可追溯 metadata，不是目前 metric builder 的 clipping bounds，也沒有自動 search／optimizer。
 
+### 8.3.2 candidate_01 run01 read-back（2026-12-22）
+
+repository 已包含 `tests/regarment/target_8447658270157-1_candidate_01_run01/` 的完整輸出。讀取其 `report.txt`、`pom.csv`、`axial_pom.csv` 與 `preset.csv` 後，得到普通腿筒平均數值：
+
+| 指標 | 左側 | 右側 |
+|---|---:|---:|
+| Mean relaxed circumference | 1.048282179 | 1.050187083 |
+| Mean relaxed axial length | 2.997364167 | 3.017884641 |
+| Idealized half-circumference／axial-length proxy | 0.174867 | 0.173994 |
+| Valid／total metric elements | 34,960／34,976 | 34,960／34,976 |
+| Invalid rise-bridge elements | 16 | 16 |
+| Atlas inverted triangles | 1 | 0 |
+
+兩側 proxy 都落在照片人工估計的 0.16–0.18 範圍內，因此保留 candidate_01 的六區 lambda，不以進一步縮窄腿筒平均值作為本輪目標。這個 proxy 是完整 U-ring circumference 與完整 V-column axial length 的平均值之比；只涵蓋 saddle start row 以下，不含完整 panty／seat／gusset／rise 裁片。
+
+Atlas edge residual mean/RMS/max 分別為 left 1.567%／2.757%／26.604%、right 1.421%／2.650%／26.767%。平均值不高，但局部最大 residual 仍大，且左 atlas 有一個 inverted triangle；不能把目前 atlas 視為已達幾何展開驗收。Invalid metric element 均位於 rise bridge；本輪不放寬 determinant guard、不刪面、不改 topology。
+
+`tests/regarment.c` 的 report writer 已增加無量綱 ordinary-leg proxy 輸出，公式為 `0.5 * mean relaxed circumference / mean relaxed axial length`。此修改僅影響下一次執行產生的 report text，不回寫或偽造既有 run01 報告。當前工作環境無 UCRT64 toolchain，修改後 source 未編譯／執行；既有 run01 是 repository 中既存的 candidate output，不代表新 report line 已經由 binary 驗證。
+
+目前正確決策是保留 candidate_01 作普通腿筒基準，先補足 rise／panty panel mapping、完整 garment atlas 與局部幾何品質診斷，再做整件照片比對。不得把 0.174 的腿筒平均 proxy 外推成整件褲襪的 flat silhouette。
+
 ## 9. 測試矩陣
 
 ### Mechanical／material
