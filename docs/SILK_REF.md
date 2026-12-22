@@ -143,6 +143,9 @@ $$\rho_f=\rho_s+0.094K(1-r(e))\sqrt{r(e)}$$
 
 foundation branch 的歷史 **stocking.hlsl** 曾將 denier 固定為 120，並採 base coverage、view-angle compensation、retention 與 knit-detail attenuation 等概念；該 shader 不在目前 dev tree。其 stretch attribute 定義亦不同於 HTML：HTML 以局部 area ratio、axial ratio 與 anchor load 組合；foundation vertex shader 以相鄰方向長度比形成 elongation。這些差異僅供歷史 source 比較，不可視為 dev 已有 shader 的行為。
 
+
+**Native D3D11 dev note（2026-12-22）：** 上述 $R(e)$、thin-sheet coverage 與 stretched-knit contribution 是 silk.html 歷史 shader 的來源公式，不再是當前 native black 120D 路徑。native 現在只使用 view-angle baseline $\rho_0$ 輸出 alpha；solver stretch 不再改變 coverage／dye，只影響 rest wale 與 UV tangent 的方向混合。原因是 patch stretch 是 solver 幾何訊號，不能直接當作 fabric porosity。當前決策及待量測條件見 [HOSIERY_DENIER_AND_RENDERING.md](HOSIERY_DENIER_AND_RENDERING.md) 的 2026-12-22 follow-up。
+
 ### 4.3 Knit filtering 與 anisotropic reflection
 
 絲襪 knit pattern 由週期 band、loop、slub、wale 等訊號組成。高頻細節使用 screen-space derivative：
@@ -158,6 +161,9 @@ $$s=\left(\frac{H\cdot T}{w},\frac{H\cdot W}{\ell}\right),\qquad$$
 $$R=\exp(-s\cdot s)S(-0.15,0.30,N\cdot L)S(0.16,0.70,N\cdot H).$$
 
 $`w`$ 與 $`\ell`$ 分別控制 course、wale 方向的 lobe width。這是沿紗線方向拉長的高光，不等同 isotropic Phong highlight。normal、wale 與 tangent frame 若未保持一致，高光會在 UV seam 或拉伸時跳動。
+
+
+**Native D3D11 dev note（2026-12-22）：** 原始 silk.html 的週期 knit／loop／filament／slub／wale 與 189×82 rib pattern 仍保留在 HTML，作為視覺來源索引；但近距放大時 footprint filtering 會讓這些訊號完整顯現，並不會消除其規律性。當前 native black 120D pixel shader 已將它們從 color／coverage 路徑移除，改以 wale/course tangent frame 上的 anisotropic GGX 提供寬頻 sheen。這不表示真實 120D 沒有可見針織結構，而是目前沒有樣本量測足以設定其對比、週期及透射值。native GGX 的 F0／roughness 仍是 uncalibrated candidate；ddx／ddy 仍用於 tangent frame，不再以 fwidth 合成 knit／rib 圖樣。
 
 ### 4.4 Transparency 與 draw order
 
