@@ -709,3 +709,31 @@ shaders/hosiery.hlsl 現在：
 
 - 已完成 source-level review，確認 microstructure 僅由 PS 呼叫，所有 `fwidth` 都留在 pixel stage；未改變 alpha expression、stretch-to-coverage、constant-buffer／vertex ABI 或 renderer state。
 - 本環境沒有 Windows／UCRT64、D3DCompiler、D3D11.1 runtime 或 GPU；本次沒有執行 SM5 compile、CSO generation、Debug／Release build、GPU pixel comparison 或新的實機 capture。新 source 尚未驗收。
+
+## Native hosiery microstructure correction（2026-12-22）
+
+### Root cause from source and reference image
+
+- `tests/test_tightsReflex_release1.png` 是本輪可讀取的既有 close-up reference；畫面顯示細密 loop texture 同時帶有較大尺度的規律 tone variation。它能支持「周期紋理／色調變化仍可見」的定性判斷，但不能單靠一張 screenshot 區分 diffuse microstructure、GGX、geometry normal、alpha blending 或 contact／shadow 的各自貢獻。
+- 對照 `silk.html` 的原始 `knitDetail`（`silk.html` lines 38985–38995）與 native `shaders/hosiery.hlsl`，確認兩個直接的 shader-level 問題：第一，HTML 的 `resolved` 只乘 filament lane；native 舊版卻把同一雙軸 gate 乘到 knit／filament／wale 全部 channels。Microsoft 定義 `fwidth(x)=abs(ddx(x))+abs(ddy(x))`，因此 `max(fwidth(U),fwidth(V))` 被其中任一個欠取樣軸主導時，其他仍可能可解析的 pattern 也會一起衰減。第二，native 舊版在 knit／filament 之外再加 U×157 的獨立 wale harmonic；它與 U×242／V×660 loop basis 不共享相位，投影到曲面後可能形成拍頻／moire。
+- 這些是從 shader 程式可確認的設計缺陷與合理 artifact 機制；未執行 GPU A/B，故不能宣稱已證實 screenshot 中每一條 tone band 都由它們造成。剩餘 tone variation 仍可能來自 GGX、normal／tangent frame、曲率造成的 UV metric 變化、hemLight／seatContact、透明 pass 或 shadow。
+
+### Real-world relationship and model boundary
+
+- Hideo Morooka、Yoichi Matsumoto、Harumi Morooka 的 peer-reviewed *Textile Research Journal* 研究指出，絲襪腿部的圓筒 plain-knit stitch geometry 取決於 cylinder radius、yarn diameter、courses、wales、covered height 與 course yarn length；因此固定 UV frequency 不等於全腿固定的實際 loop 尺寸。此研究只支持幾何依賴，不提供本專案 120D 商品的參數。
+- 120D 是 yarn linear density，不能單獨決定 yarn diameter、filament count、covering level、loop geometry、course／wale density 或 optical opacity。本輪不假造這些數據，也不把 legacy 0.966 alpha base 改稱 porosity／transmission。
+- Native `silkBand(phase)` 的 phase derivative filtering 是 screen-space anti-aliasing heuristic，不是 physical yarn model；GGX F0／roughness 與微結構振幅仍未經實物校準。
+
+### Source correction
+
+- `silkKnitMicrostructure` 現回傳兩個 channels：相干的 knit／loop harmonics 與 filament lane。每個 knit harmonic 透過自己的 `silkBand(phase)` 計算 phase-specific `fwidth`；雙軸 `filament_resolved` 只用於 filament，避免任一軸的 footprint gate 抹除所有細節。
+- 移除 U×157 獨立 wale color harmonic。保留 rest-wale 作 GGX orientation input；幾何 tangent／rest wale ABI 不變。
+- Filament profile 回到 HTML 的 0.090 normalized-UV width，不再用 view-dependent `fwidth(needle)` 擴張輪廓。
+- Microcontrast 使用暫定 5.5% knit、3.5% filament modulation，僅作用於 black dye diffuse base；不再調制 GGX、grazing 或 edge-light contribution。這是低振幅視覺候選，不是已測得的 BRDF 係數。
+- Coverage alpha、0.966 legacy base、VS／PS entrypoints、constant buffer、vertex layout、texture slots、blend／depth／cull state、shadow／contact、solver stretch 與 geometry 全部不變。
+
+### Validation boundary
+
+- 已完成原始 HTML → geometry UV/rest-wale → HLSL microstructure／GGX → renderer alpha／draw order 的 source review，並在 branch 讀回確認 shader 與文件更新。
+- 本環境沒有 Windows/UCRT64 compiler、D3DCompiler、D3D11.1 runtime 或 GPU；沒有執行 SM5 compile、Debug／Release build、CPU regression、runtime replay 或 GPU pixel A/B。本輪沒有新實機圖，舊 `tests/compile.log`／`tests/debug.log` 亦早於 source commit，不可當作本輪 PASS。
+- 由於尚無新 GPU comparison，這次僅可稱為 source-level root-cause correction 與 shader restructuring；不能聲稱規律色差已完全消失或實物擬真已驗收。下一個驗收需以同 camera／pose／exposure／lighting 比較 close-up、mid-distance 與 minified views，確認 loop detail、GGX sheen 與 tone uniformity。
