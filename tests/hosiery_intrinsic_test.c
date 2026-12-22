@@ -141,7 +141,11 @@ int main(int argc, char **argv)
 	SilkStockingMesh repeat_meshes[2] = {{0}};
 	SilkRiseStitchGraph repeat_rise_graph = {0};
 	SilkHosieryIntrinsicRest repeat_rest = {0};
+	SilkHosieryIntrinsicRest diagnostic_rest = {0};
+	SilkHosieryIntrinsicDiagnostic diagnostic = {0};
 	SilkHosieryIntrinsicFileInfo file_info = {0};
+	SilkStockingMesh diagnostic_meshes[2] = {{0}};
+	float *diagnostic_uvs = NULL;
 	const char *first_path;
 	const char *second_path;
 	const char *corrupt_path;
@@ -169,8 +173,42 @@ int main(int argc, char **argv)
 	SILK_HOSIERY_TEST_CHECK(silk_geometry_build_stocking_mesh(
 		&profiles, &arch_offsets, &course_map, 1, &meshes[1]));
 	SILK_HOSIERY_TEST_CHECK(silk_geometry_build_rise_stitch_graph(&meshes[0], &meshes[1], &rise_graph));
-	SILK_HOSIERY_TEST_CHECK(silk_hosiery_intrinsic_build(meshes, &rise_graph, &rest));
+	SILK_HOSIERY_TEST_CHECK(silk_hosiery_intrinsic_build_ex(
+		meshes, &rise_graph, &rest, &diagnostic));
+	SILK_HOSIERY_TEST_CHECK(
+		diagnostic.code == SILK_HOSIERY_INTRINSIC_FAILURE_NONE);
 	SILK_HOSIERY_TEST_CHECK(silk_hosiery_intrinsic_validate(&rest));
+
+	diagnostic_meshes[0] = meshes[0];
+	diagnostic_meshes[1] = meshes[1];
+	diagnostic_uvs = (float *)malloc(
+		meshes[0].vertex_count * 2u * sizeof(*diagnostic_uvs));
+	SILK_HOSIERY_TEST_CHECK(diagnostic_uvs != NULL);
+	memcpy(
+		diagnostic_uvs,
+		meshes[0].uvs,
+		meshes[0].vertex_count * 2u * sizeof(*diagnostic_uvs));
+	diagnostic_meshes[0].uvs = diagnostic_uvs;
+	{
+		uint32_t vertex_a = meshes[0].indices[0];
+		uint32_t vertex_b = meshes[0].indices[1];
+		uint32_t vertex_c = meshes[0].indices[2];
+		diagnostic_uvs[2u * (size_t)vertex_b] = diagnostic_uvs[2u * (size_t)vertex_a];
+		diagnostic_uvs[2u * (size_t)vertex_b + 1u] = diagnostic_uvs[2u * (size_t)vertex_a + 1u];
+		diagnostic_uvs[2u * (size_t)vertex_c] = diagnostic_uvs[2u * (size_t)vertex_a];
+		diagnostic_uvs[2u * (size_t)vertex_c + 1u] = diagnostic_uvs[2u * (size_t)vertex_a + 1u];
+		SILK_HOSIERY_TEST_CHECK(!silk_hosiery_intrinsic_build_ex(
+			diagnostic_meshes, &rise_graph, &diagnostic_rest, &diagnostic));
+		SILK_HOSIERY_TEST_CHECK(
+			diagnostic.code == SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_UV_DEGENERATE);
+		SILK_HOSIERY_TEST_CHECK(diagnostic.chart_index == 0u);
+		SILK_HOSIERY_TEST_CHECK(diagnostic.item_index == 0u);
+		SILK_HOSIERY_TEST_CHECK(diagnostic.vertex_indices[0] == vertex_a);
+		SILK_HOSIERY_TEST_CHECK(diagnostic.vertex_indices[1] == vertex_b);
+		SILK_HOSIERY_TEST_CHECK(diagnostic.vertex_indices[2] == vertex_c);
+	}
+	free(diagnostic_uvs);
+	diagnostic_uvs = NULL;
 	SILK_HOSIERY_TEST_CHECK(rest.geometry_hash != 0u && rest.preset_hash != 0u);
 	SILK_HOSIERY_TEST_CHECK(rest.vertex_count[0] == meshes[0].vertex_count);
 	SILK_HOSIERY_TEST_CHECK(rest.vertex_count[1] == meshes[1].vertex_count);
@@ -241,6 +279,8 @@ int main(int argc, char **argv)
 	success = 1;
 
 failure:
+	free(diagnostic_uvs);
+	silk_hosiery_intrinsic_destroy(&diagnostic_rest);
 	silk_hosiery_intrinsic_destroy(&repeat_rest);
 	silk_geometry_destroy_rise_stitch_graph(&repeat_rise_graph);
 	silk_geometry_destroy_stocking_mesh(&repeat_meshes[0]);
