@@ -1,6 +1,7 @@
 #include "hosiery_intrinsic.h"
 #include "profile.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -206,6 +207,14 @@ int main(int argc, char **argv)
 		SILK_HOSIERY_TEST_CHECK(diagnostic.vertex_indices[0] == vertex_a);
 		SILK_HOSIERY_TEST_CHECK(diagnostic.vertex_indices[1] == vertex_b);
 		SILK_HOSIERY_TEST_CHECK(diagnostic.vertex_indices[2] == vertex_c);
+		SILK_HOSIERY_TEST_CHECK(diagnostic.uv_determinant == 0.0);
+		SILK_HOSIERY_TEST_CHECK(diagnostic.vertex_uvs[0][0] == diagnostic.vertex_uvs[1][0]);
+		SILK_HOSIERY_TEST_CHECK(diagnostic.vertex_uvs[0][1] == diagnostic.vertex_uvs[1][1]);
+		SILK_HOSIERY_TEST_CHECK(diagnostic.vertex_uvs[0][0] == diagnostic.vertex_uvs[2][0]);
+		SILK_HOSIERY_TEST_CHECK(diagnostic.vertex_uvs[0][1] == diagnostic.vertex_uvs[2][1]);
+		SILK_HOSIERY_TEST_CHECK(isfinite(diagnostic.centroid_y));
+		SILK_HOSIERY_TEST_CHECK(isnan(diagnostic.body_metric_uu));
+		SILK_HOSIERY_TEST_CHECK(isnan(diagnostic.rest_metric_uu));
 	}
 	free(diagnostic_uvs);
 	diagnostic_uvs = NULL;
