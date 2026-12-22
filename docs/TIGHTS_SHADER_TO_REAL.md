@@ -48,12 +48,12 @@
 
 | 版本 | Source | 微結構／coverage 行為 | 解讀用途 |
 |---|---|---|---|
-| Release1 pre-fix | cfbb1c69d002025557cc187a932388e21e631a7e:shaders/hosiery.hlsl | UV knit、Gaussian filament、slub、wale；共用 resolve gate；舊 surface alpha 受 stretch retention 影響 | 解釋舊畫面及舊模型缺陷 |
+| Release1 pre-fix | cfbb1c69d002025557cc187a932388e21e631a7e:`shaders/hosiery.hlsl` | UV knit、Gaussian filament、slub、wale；共用 resolve gate；舊 surface alpha 受 stretch retention 影響 | 解釋舊畫面及舊模型缺陷 |
 | Microstructure reintroduction | 29f8a039ca8288391bc1c2b9d56ba0531e2d91a8 | 曾重新加入低振幅 microstructure | 歷史中間狀態 |
 | Release2 coverage decoupling | f35eceb647c5f053bc6d37066c3170bb7dce9a09 | hosiery surface alpha 不再使用 solver stretch retention；舊 microstructure channels 同時被移除 | 分辨 patch-shaped alpha 與紋理問題 |
 | 後續 microstructure／LOD correction | 214ee4338c5e768c046327f85976138e869d4346 及其同步文件 commits | 兩個 coherent knit harmonics + filament lane；每個 harmonic 個別 footprint filter；不再有獨立 U×157 wale channel | 解釋目前 branch 設計脈絡 |
-| 目前 HOSIERY source | shaders/hosiery.hlsl，blob c44b8183ff529f38a9ae0ccc4c4467c88e3db076 | diffuse microstructure、surface alpha、anisotropic GGX 分開；stretch 不驅動 hosiery alpha | 目前 source audit 基準 |
-| 目前 shadow source | shaders/hosiery_shadow.hlsl，blob 124c85b1e58ea271ad07393800d52151e0694fa9 | stretch-derived R coverage proxy 仍用於 skin-side yarn shadow | 不能與 hosiery surface alpha 混淆 |
+| 目前 HOSIERY source | `shaders/hosiery.hlsl`，blob c44b8183ff529f38a9ae0ccc4c4467c88e3db076 | diffuse microstructure、surface alpha、anisotropic GGX 分開；stretch 不驅動 hosiery alpha | 目前 source audit 基準 |
+| 目前 shadow source | `shaders/hosiery_shadow.hlsl`，blob 124c85b1e58ea271ad07393800d52151e0694fa9 | stretch-derived R coverage proxy 仍用於 skin-side yarn shadow | 不能與 hosiery surface alpha 混淆 |
 
 歷史 shader 的內容只應在標示歷史版本的段落出現。本文凡使用「目前」均指本節所列目前 branch source；不得把歷史函式或已移除的 alpha 路徑直接複製到新實作。
 
@@ -67,7 +67,7 @@ tests/test_tightsReflex_release1.png 是 legacy renderer 輸出，不是目標�
 
 ### 3.1 Geometry：`silk_geometry_build_stocking_mesh`
 
-[SOURCE] src/geometry.c::`silk_geometry_build_stocking_mesh`（目前約 lines 6140–6574）建立每側 hosiery surface chart：
+[SOURCE] `src/geometry.c`::`silk_geometry_build_stocking_mesh`（目前約 lines 6140–6574）建立每側 hosiery surface chart：
 
 1. 以 grid row／column 建立 normalized u,v∈[0,1]。
 2. `silk_geometry_sample_tights_course` 將 u,v 映射至 course height、角度等 garment chart 資料。
@@ -117,7 +117,9 @@ $$e_i^{rise}=\max\left(0,\max_{j\in\mathcal N(i)}\left(\frac{l_{ij}}{l_{ij}^0}-1
 
 若沒有有效 neighbor，第一項為 0；source 將此 scalar 寫入該 stitch 的所有 chart copies，因此 rise seam copies 使用相同 stretch。
 
-**Patch weights 的來源：**leg patch 建立時，以 pick radius $`r`$ 計算 $`R=\min(0.68,2.6r)`$；節點 chart-distance 為 $`D_i=\sqrt{(\Delta x_i/R)^2+(\Delta y_i/0.73)^2}`$，只保留 $`D_i<1`$ 的 nodes。其 displacement target weight 是 $`w_i=(1-D_i)^{2.35}`$，stretch load weight 是 $`w_i^{load}=(1-D_i)^{1.35}`$。這兩個權重不同，不可互換。Rise patch 有自己的 graph/node weights，不能直接套用上面的 leg-patch distance formula。其建立方式是從 anchor stitch 做 breadth-first traversal：對每個 stitch 的 canonical representative rest position，計算 $`D_i=\sqrt{((x_i-x_p)/0.68)^2+((y_i-y_p)/0.73)^2+((z_i-z_p)/0.68)^2}`$；若 $`D_i\geq1`$，該節點不加入 patch，也不再由該節點擴展 adjacency；若在半徑內，先排入 adjacency traversal，再以原始 tights-top boundary $`y_i\geq4.015-0.012=4.003`$ 排除 dynamic node。其餘節點沿用 $`w_i=(1-D_i)^{2.35}`$、$`w_i^{load}=(1-D_i)^{1.35}`$，並保存 canonical copy 與 chart copies。這個 radius 是 body-local model-space ellipsoid，不是布料物理尺寸。**物理限制：**$`J_A`$ 是 chart tangent parallelogram area ratio，$`J_{axial}`$ 是兩條跨格距離比的最大值，$`h`$ 是 anchor 位移；係數 0.74、0.42、0.95 與 $`w_i^{load}`$ 的混合並非應變張量定義。這些輸出既不是 engineering strain tensor，也不是 Cauchy stress、孔隙面積、yarn coverage 或光學 transmittance。任何新的物理 shader attribute 必須另有定義，不能直接把目前 stretch 改名為 strain。
+**Patch weights 的來源：**leg patch 建立時，以 pick radius $`r`$ 計算 $`R=\min(0.68,2.6r)`$；節點 chart-distance 為 $`D_i=\sqrt{(\Delta x_i/R)^2+(\Delta y_i/0.73)^2}`$，只保留 $`D_i<1`$ 的 nodes。其 displacement target weight 是 $`w_i=(1-D_i)^{2.35}`$，stretch load weight 是 $`w_i^{load}=(1-D_i)^{1.35}`$。這兩個權重不同，不可互換。Rise patch 有自己的 graph/node weights，不能直接套用上面的 leg-patch distance formula。其建立方式是從 anchor stitch 做 breadth-first traversal：對每個 stitch 的 canonical representative rest position，計算 $`D_i=\sqrt{((x_i-x_p)/0.68)^2+((y_i-y_p)/0.73)^2+((z_i-z_p)/0.68)^2}`$；若 $`D_i\geq1`$，該節點不加入 patch，也不再由該節點擴展 adjacency；若在半徑內，先排入 adjacency traversal，再以原始 tights-top boundary $`y_i\geq4.015-0.012=4.003`$ 排除 dynamic node。其餘節點沿用 $`w_i=(1-D_i)^{2.35}`$、$`w_i^{load}=(1-D_i)^{1.35}`$，並保存 canonical copy 與 chart copies。這個 radius 是 body-local model-space ellipsoid，不是布料物理尺寸。
+
+**物理限制：**$`J_A`$ 是 chart tangent parallelogram area ratio，$`J_{axial}`$ 是兩條跨格距離比的最大值，$`h`$ 是 anchor 位移；係數 0.74、0.42、0.95 與 $`w_i^{load}`$ 的混合並非應變張量定義。這些輸出既不是 engineering strain tensor，也不是 Cauchy stress、孔隙面積、yarn coverage 或光學 transmittance。任何新的物理 shader attribute 必須另有定義，不能直接把目前 stretch 改名為 strain。
 
 #### 3.2.2 現有 patch solver 的離散更新式
 
@@ -148,7 +150,7 @@ Hosiery attribute stream 現有 36 bytes／vertex（8 bytes UV + 12 bytes rest w
 目前 `src/renderer.c`：
 
 - `silk_renderer_create_hosiery_pipeline` 建立 HOSIERY VS／PS、input layout、128-byte constant buffer、兩個 cull state、blend state 和 depth state。
-- HOSIERY PS 的 SRV 只有 edgeShadowTexture:t0，sampler s0。
+- HOSIERY PS 的 SRV 只有 `edgeShadowTexture`:t0，sampler s0。
 - hosiery pass 在目前 `silk_renderer_draw_frame` 的 draw path 中執行；依 far／near leg predicate 繪製兩腿，每腿先 Cull Front，再 Cull Back。
 - Blend 為 straight-alpha：color Src=SRC_ALPHA、Dest=INV_SRC_ALPHA；depth test 為 LESS_EQUAL，depth write disabled。
 - `silk_renderer_update_edge_shadow` 將 skirt-owned 192-bin edge profile 更新到 192×1 RGBA8 texture。
@@ -181,6 +183,59 @@ R channel；G 為 0（固定無 tear/fray branch）。Skin shader 以 light matr
 ## 5. 目前 HLSL：逐函式意義、限制與輸入輸出
 
 本節以目前 blob c44b8183ff529f38a9ae0ccc4c4467c88e3db076 為準。
+
+### 5.0 Release1 pre-fix：歷史函式及與目前版本的差異
+
+**Source pin：**`cfbb1c69d002025557cc187a932388e21e631a7e:shaders/hosiery.hlsl`，shader blob `8c513db800dc80a35d8c2bc22ebd09f62e2f9d23`。本節只還原 release1 pre-fix；不能將這組公式描述為目前 branch 行為。
+
+#### 5.0.1 `silkHash`、`silkNoise`、`silkBell`
+
+- `silkHash(p)` 先作 componentwise $`frac(p\times(0.1031,0.11369))`$，再令 $`p=p+dot(p,p^{yx}+19.19)`$，最後輸出 $`frac((p_x+p_y)p_x)`$。這是 deterministic 2D hash，不是真實隨機纖維排列。
+- `silkNoise(p)` 以 $`i=floor(p)`$、$`f=frac(p)`$ 取得格點與局部座標；以 $`f=f^2(3-2f)`$ 作 cubic smooth interpolation，再對四個格點 hash 做 bilinear interpolation。這是 value noise。
+- `silkBell(x,c,r)` 輸出 $`\exp(-((x-c)/r)^2)`$。它只是 Gaussian scalar mask；radius 是輸入座標空間的寬度，不是物理纖維半徑。
+
+#### 5.0.2 `silkKnitDetail`：舊版四通道微結構
+
+舊版輸入 $`uv`$，先令 $`yarn=(242u,660v)`$。其中名稱 yarn 只是 scaled UV，並非幾何 yarn。接著：
+
+- $`course=frac(yarn_y)`$；
+- $`knit=0.55\,silkBand(yarn_y+0.24\cos(2\pi yarn_x))+0.45\,silkBand(2yarn_x+|frac(yarn_y)-0.5|)`$；
+- $`footprint=fwidth(yarn)`$，$`resolved=1-smoothstep(0.19,0.58,\max(footprint_x,footprint_y))`$；
+- $`needle=|frac(yarn_x+0.5)-0.5|`$，$`yarnPath=0.09+0.27\sin(\pi course)`$；
+- $`filament=\exp(-((needle-yarnPath)/0.090)^2)`$；
+- $`slub=(`silkNoise`(47u,1160v)-0.5)\exp(-410fwidth(v))`$；
+- $`wale=silkBand(157u+0.10\sin(24\pi v))`$。
+
+Function 輸出是 $`(resolved\cdot knit,\ resolved(filament-0.30),\ resolved\cdot slub,\ resolved\cdot wale)`$，即四個 diffuse/material scalar channels。四者共用同一個雙軸 max-footprint gate；這可抑制整體高頻 aliasing，但一個 axis minification 會同時抹去另一個仍可解析方向的細節。
+
+**物理對照與缺點：**knit harmonic 是 UV periodic field；filament lane 是 UV Gaussian band；slub 是 UV value-noise modulation；wale 是另一個 U-direction periodic field。所有訊號都只在 surface pixel 上成為 scalar，不會建立中心線、截面、height、parallax、self-occlusion、fiber-to-fiber contact、transmission 或 multiple scattering。它們的 frequency／width 都不是 measured course/wale pitch、stitch length 或 filament diameter。
+
+#### 5.0.3 舊版 `hosiery_ps_main` 對 channels 的使用
+
+定義 $`pull=\min(5,\max(0,stretch))`$、$`retained=1/(1+2.65pull)`$、$`facing=|n\cdot v|`$。舊版 alpha-like density 先算：
+
+$$d_0=1-(1-0.966)^{1/\max(0.20,facing^{0.71})}+0.039knit+0.083slub+0.115loops$$
+
+接著 $`thinSheet=1-(1-\min(0.992,\max(0.001,d_0)))^{retained}`$。舊版還用 U/V 基礎 UV 和 rise chart blend 出 rib：
+
+- $`rib=silkBand(189u+0.13\cos(164\pi v))`$；
+- $`stretchedKnit=lerp(0.53knit+0.47rib,rib,0.55smoothstep(0.65,1.8,pull))`$；
+- 最終 alpha before clamp 為 $`thinSheet+0.094\,stretchedKnit(1-retained)\sqrt{retained}`$，最後 clamp 到 $`[0,0.98]`$。
+- color 還會加 $`0.059loops+0.045knit+0.063slub+\min(pull,1)(0.050,0.056,0.055)wale`$，以及 $`0.090\,stretchedKnit(1-retained)`$。另有 pull-dependent tint $`\min(pull,1.4)(0.032,0.049,0.050)`$。
+
+因此舊版 stretch 同時影響 transparency retention、stretched-knit tint、wale tint 與方向 frame relaxation。這是 release1 產生局部 patch-shaped appearance 的一條可驗證耦合路徑；它不是物理 pore fraction。release2 後 hosiery surface alpha 已解除 stretch retention；目前 skin-side shadow shader 中同型式 retention 仍是另一個用途，見 §4.1。
+
+#### 5.0.4 舊版與目前 branch 對照
+
+| 項目 | Release1 pre-fix | 目前 branch |
+|---|---|---|
+| Detail function | `silkKnitDetail` 四通道 | `silkKnitMicrostructure` 二通道 |
+| Random/slub | `silkHash` + `silkNoise` slub | 已移除 |
+| Wale/rib | U×157 wale + U×189 rib channels | 已移除獨立 wale/rib |
+| Resolve | knit、filament、slub、wale 共用一個 max-axis gate | knit harmonic 個別 phase filter；filament 才使用雙軸 gate |
+| Stretch | 參與 alpha retention、diffuse tint 和 frame relax | 不參與 hosiery alpha／microstructure amplitude；仍只參與 tangent-frame relaxed blend |
+| Diffuse detail | knit/loop/slub/wale 以不同係數加到 color | 0.055×knit + 0.035×filament 乘 diffuse dye |
+| Transmission | 以 alpha blend 近似，無 yarn transmission model | 仍是 surface alpha baseline；尚未有 measured yarn transmission model |
 
 ### 5.1 `hosiery_vs_main`
 
@@ -314,6 +369,56 @@ R channel；G 為 0（固定無 tear/fray branch）。Skin shader 以 light matr
 - Depth 由獨立 shadow pass 的 depth target／depth state 形成；coverage RT 是額外的 R8G8B8A8_UNORM receiver data。Skin PS 將它和 light-space depth 一起取樣，再計算 contact／shadow attenuation。
 
 **物理意義：**目前只是一個 stretch-conditioned shadow opacity proxy，不能代表 yarn projected area、fiber self-shadow 或光學 transmittance。未來應由 projected yarn/loop geometry 或經量測校準的 projected coverage 產生；不可把這條 shadow path 當作 visible filament renderer。
+
+### 5.11 目前 shared helpers 與 pixel shader 的可重現公式
+
+以下公式是把目前 `shaders/hosiery.hlsl` 的 function body 改寫成數學／資料流，不是新的物理模型。
+
+**`silkBell`、`silkHemLight`。**$`silkBell(x,c,r)=\exp(-((x-c)/r)^2)`$。令 $`r=(p_x,p_z+0.048)`$，以 $`\theta=atan2(r_x,r_y)/(2\pi)`$、texture V=0.5 取樣 `edgeShadowTexture` 的 RG，記為 $`(e_x,e_y)`$。然後：
+
+- $`hem=2.1+1.9e_x`$，$`air=\min(0.55,\max(0,1.95e_y-|r|))`$，$`below=hem-p_y`$；
+- $`legacy=0.50+0.36smoothstep(-0.018,0.11+0.36air,below)+0.14smoothstep(0.012,0.05+0.18air,below)`$；
+- $`penumbra=0.10+0.59air`$；
+- $`opening=0.52+0.12air+0.43smoothstep(-penumbra,0.25+penumbra,below)+0.05smoothstep(0,penumbra,below)`$；
+- $`H=lerp(legacy,\min(1,opening),smoothstep(2.64,2.99,p_y))`$。
+
+這是 skirt edge profile 驅動的 hem／opening brightness heuristic，不是 measured area-light visibility。
+
+**`silkSeatCavity`、`silkSeatContact`。**先定義 $`ax=|p_x|`$、$`foldY=3.008+0.72(ax-0.275)^2+0.035\exp(-(ax/0.11)^2)`$、$`span=smoothstep(0.004,0.080,ax)[1-smoothstep(0.44,0.72,ax)]`$。Cavity 為：
+
+$$C=smoothstep(0.14,0.39,-p_z)\exp(-(p_x/0.092)^2)smoothstep(3.02,3.21,p_y)[1-smoothstep(3.38,3.78,p_y)]$$
+
+Contact mask 為：
+
+$$K=0.145\exp(-((p_y-foldY+0.006)/0.049)^2)+0.048\exp(-((p_y-foldY+0.032)/0.12)^2)$$
+
+最後 $`S=1-0.16C-span\cdot K\cdot smoothstep(0.18,0.70,-n_z)(0.58+0.42smoothstep(-0.1,0.6,-n_y))`$。這是 landmark-based contact darkening heuristic，不是 pressure/contact-force solution。
+
+**`silkAnisotropicLambda`、`silkAnisotropicGGX`。**對 direction $`d`$、normal $`n`$、fabric wale/course axes $`W,T`$，令 $`N_d=\max(n\cdot d,10^{-5})`$、$`s_W=\alpha_W(d\cdot W)`$、$`s_T=\alpha_T(d\cdot T)`$。則：
+
+$$\Lambda(d)=0.5\left(\sqrt{1+\frac{s_W^2+s_T^2}{N_d^2}}-1\right)$$
+
+對 light $`l`$、view $`v`$，$`h=normalize(l+v)`$、$`N_v=\max(n\cdot v,10^{-5})`$、$`N_l=\max(n\cdot l,0)`$、$`N_h=\max(n\cdot h,10^{-5})`$、$`V_h=saturate(v\cdot h)`$。現有 uncalibrated values 為 $`roughness_W=0.34`$、$`roughness_T=0.48`$、$`\alpha_W=roughness_W^2`$、$`\alpha_T=roughness_T^2`$、$`F_0=(0.04,0.04,0.04)`$。再令 $`q=(h\cdot W/\alpha_W)^2+(h\cdot T/\alpha_T)^2+N_h^2`$，則：
+
+$$D=\frac{1}{\max(\pi\alpha_W\alpha_Tq^2,10^{-8})}$$
+
+$$G=\frac{1}{1+\Lambda(v)+\Lambda(l)}$$
+
+$$F=F_0+(1-F_0)(1-V_h)^5$$
+
+$$f_{spec}=\frac{FDG}{\max(4N_vN_l,10^{-6})}$$
+
+這是 anisotropic microfacet BRDF lobe 的 surface-level approximation；W/T 是 fabric axes，不是 filament tangents。這些 roughness/F0 並非目標 hosiery 實測值。
+
+**目前 `hosiery_ps_main` 的 color／alpha 組裝。**令 $`microUv=lerp(uv,riseChart.xy,riseChart.z)`$，`silkKnitMicrostructure` 回傳 $`(k,f)`$。令 $`litNormal`$ 是朝向 view 的 normal，$`facing=|n\cdot v|`$，$`b=0.966`$。目前 alpha 前置量為：
+
+$$d=1-(1-b)^{1/\max(0.20,facing^{0.71})}$$
+
+再 clamp 至 $`[0,0.98`$。與舊版不同，stretch 不進入此式。Dye $`Dye=(0.092,0.091,0.098)`$，key diffuse $`D_0=Dye[0.75+0.25\max(litNormal\cdot key,0)]`$；microstructure 只做：
+
+$$C_{diff}=D_0[1+0.055k+0.035f]$$
+
+Grazing term 是 $`(0.105,0.10,0.115)[\max(0,1-facing)]^{2.3}`$；edge term 是 $`(0.053,0.086,0.106)\max(litNormal\cdot edge,0)^{3.6}`$；額外 facing term 是 $`(0.023,0.023,0.026)[\max(0,1-facing)]^{3.6}`$。兩個 directional specular samples 分別乘 $`softboxNoL(0.78,0.75,0.80)`$ 與 $`edgeNoL(0.36,0.43,0.50)`$。最後 RGB 乘 $`H\cdot S`$，alpha 輸出 $`\min(0.98,\max(0,d))`$。
 
 ## 6. 實作目標：建立可量測的材料與幾何資料契約
 
@@ -745,19 +850,19 @@ Skin receiver 的 depth／coverage map 表示 hosiery 遮蔽投射到皮膚的�
 
 ### Current branch
 
-- Current HOSIERY shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/shaders/hosiery.hlsl
-- Current shadow shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/shaders/hosiery_shadow.hlsl
-- Skin receiver shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/shaders/skin.hlsl
-- Hosiery geometry builder：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c#L6140-L6690
-- Stocking solver／derived data：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/stocking.c
-- Renderer resource creation／shadow／upload／draw：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.c
-- Mechanical model roadmap：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/HOSIERY_PHYSICS_ROADMAP.md
-- Optical/material research：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/HOSIERY_DENIER_AND_RENDERING.md
-- HTML legacy source index：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/SILK_REF.md
+- Current HOSIERY shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/`shaders/hosiery.hlsl`
+- Current shadow shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/`shaders/hosiery_shadow.hlsl`
+- Skin receiver shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/`shaders/skin.hlsl`
+- Hosiery geometry builder：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/`src/geometry.c`#L6140-L6690
+- Stocking solver／derived data：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/`src/stocking.c`
+- Renderer resource creation／shadow／upload／draw：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/`src/renderer.c`
+- Mechanical model roadmap：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/`docs/HOSIERY_PHYSICS_ROADMAP.md`
+- Optical/material research：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/`docs/HOSIERY_DENIER_AND_RENDERING.md`
+- HTML legacy source index：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/`docs/SILK_REF.md`
 
 ### Historical source
 
-- Release1 pre-fix HLSL：https://github.com/einekuhmachtmuh/silk/blob/cfbb1c69d002025557cc187a932388e21e631a7e/shaders/hosiery.hlsl
+- Release1 pre-fix HLSL：https://github.com/einekuhmachtmuh/silk/blob/cfbb1c69d002025557cc187a932388e21e631a7e/`shaders/hosiery.hlsl`
 - Microstructure reintroduction commit：https://github.com/einekuhmachtmuh/silk/commit/29f8a039ca8288391bc1c2b9d56ba0531e2d91a8
 - Stretch／surface coverage decoupling：https://github.com/einekuhmachtmuh/silk/commit/f35eceb647c5f053bc6d37066c3170bb7dce9a09
 - Later microstructure LOD correction：https://github.com/einekuhmachtmuh/silk/commit/214ee4338c5e768c046327f85976138e869d4346
