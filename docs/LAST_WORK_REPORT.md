@@ -46,7 +46,7 @@ The first atlas is deliberately provisional:
 - Relaxation uses weight 0.35; default iteration count is 80, configurable from 0 to 500.
 - The endpoint correction direction was corrected: for a longer target edge, its endpoints move apart; for a shorter target edge, they move together.
 - Atlas inversion is checked relative to the source UV winding.
-- The preset algorithm identifier is now `regarment-cpu-atlas-v2`.
+- The preset algorithm identifier is now `regarment-cpu-atlas-v3`. Unevaluated triangle metric fields are initialized to NaN, and computed body-metric components/determinants remain available even when the positive-definiteness guard fails.
 
 The solver is not a globally convergent isometric unfolding, does not guarantee an undistorted flat pattern, and does not compute a free-hanging 3D garment or worn-equilibrium dressing solve. The residual and inversion outputs are diagnostics, not proof of convergence.
 
@@ -104,7 +104,7 @@ The current environment is Linux x86_64 with native GCC 14.2.0, but lacks `x86_6
 
 ## Commit references
 
-- New/updated source: `tests/regarment.c`, latest source commit `965997507ac2eca26727c5aaa1cf39231eccf641`.
+- New/updated source: `tests/regarment.c`, latest source commit `781f806487a18c73dfd082f67a0ca736d25f7216`.
 - Build integration: Makefile recover target; `scripts/build.sh recover` and clean handling.
 - Design/physics documents: `GARMENT_RECOVER.md`, `HOSIERY_PHYSICS_ROADMAP.md`.
 - State/log/report documents: `WORK_STATUS.md`, `WORK_LOG.md`, this report.
