@@ -4,7 +4,7 @@
 - 適用 branch：native-d3d11-dev
 - 文件定位：目標產品的物理模型、穿著 fit、紡織結構、光學 rendering 與後續實作規格；不是對任何舊 shader／solver 的忠實重述。
 - 固定專案 scope：黑色 120D hosiery；elastic=65 僅為既有 project setting；不代表 elastane percentage 或材料係數。
-- 材料假設：目標是 polyamide/nylon microfiber yarn 與 elastane 結合的針織褲襪；這是本專案的材料類型假設，不代表已取得目標商品的 yarn specification。
+- 材料假設：目標是 polyamide/nylon microfiber 與 elastane yarn system 組成的針織褲襪；目前不知道 elastane 是 covered yarn、knitted-in yarn、core component 或其他結構，不先假設它與 PA microfiber 合成同一條 yarn。這是材料類型假設，不代表已取得目標商品的 yarn specification。
 - 證據標記：[PAPER] 同行審查研究；[STANDARD] 標準／官方測試方法；[INDUSTRY] 品牌／供應鏈公開產品資料；[SOURCE] repository source；[PROPOSAL] 目標模型設計；[UNKNOWN] 尚無目標樣本數據。
 
 ## 0. 文件規範與優先序
@@ -196,9 +196,9 @@ zone_weights 可在邊界做平滑混合，但不能因 vertex color 是 0.8 就
 
 ### 6.1 Microfiber 的定義邊界
 
-Microfiber 通常是指單根 filament 的線密度細於某個 dtex 門檻；產業／標準體系對分級可能不同。公開技術文件中常見以單絲小於 1 dtex 作為 microfiber 的工作定義，但不能把此門檻當成所有 hosiery 品牌都採用的唯一法定定義。
+Microfiber 通常描述細旦纖維／纖維束，但單絲 DPF 的界線會依產業語境、產品分類與供應商標示而異。小於 1 dtex 常被用作工作門檻；Nordic Ecolabelling 文件以此門檻描述其清潔用品產品組 [I1]，但該文件 scope 是清潔布／拖把，不是 hosiery 標準。
 
-本專案的 provisional assumption：**polyamide microfiber filament，搭配 elastane；單絲細度先以 <1 dtex/filament 作為待確認條件，不把它當成已知商品規格。** Nordic Ecolabelling 文件確實以小於 1 dtex 描述其清潔用品產品組的 microfibre [I1]，但其 scope 是清潔布／拖把，不是 hosiery 標準；此處只借作工作門檻，不能宣稱為襪品業界的通用定義。故後續向 hosiery supplier 索取 DPF 時，應直接問每根 PA filament 的 dtex，而不是只問產品是否標示 microfiber。
+更直接的褲襪研究 Tomovska 等人 [4] 將 44M 與 66M 樣本標為 microfiber polyamide；其 yarn notation 分別為 22/20×2 與 33/34×2。若按兩個相同 yarn ends 解讀，單絲線密度約為 22/20=1.10 dtex 與 33/34≈0.97 dtex。這說明不應把 DPF<1 dtex 寫成唯一硬性判準。**本專案將 microfiber 作為材料類型／商品描述，實際 DPF distribution 必須由供應商資料或顯微量測取得，不預設固定門檻。**
 
 ### 6.2 120D 只給出總線密度
 
@@ -314,9 +314,36 @@ HLSL 仍須遵守 D3D11.1 FL11_1／SM5.0。任何後續 HLSL optimization 前，
 
 因此該圖片可作為「完整 maillot/tights 穿著外觀與上身／下身連續包覆」的視覺參考，但不能拿它推算 120D microfiber 的物理參數，也不能把 age/height size chart 當成 garment flat-lay dimensions。頁面描述的 glitter finish 亦未證明是本專案目標的 matte／black microfiber finish。
 
-### 9.2 可追溯的公開 120D 商品例
+### 9.2 同行審查研究中的 nylon pantyhose 實測樣本
 
-| 公開產品 | 可核對資料 | 不能推導的資料 |
+**[PAPER] 最接近目標的公開 pantyhose 結構資料。**Tomovska 等人直接測試 nylon pantyhose，樣本包含 pure PA、PA microfiber 及 PA-covered elastane blend；材料由工業 circular knitting machine 製成。研究提供 yarn fineness／filament notation、stitch density、areal mass、thickness、fabric density、air permeability、theoretical porosity，並用 microscope image analysis 量測 stretch 下的 cover factor [4]。下表照論文 Table 1 抄錄；不是本專案 120D 的材料規格。
+
+| Sample | 論文分類 | Yarn notation（dtex） | Stitch density (cm⁻²) | Areal mass (g/m²) | Thickness (mm) | Fabric density (kg/m³) | Air permeability (L/m²/s) | Theoretical porosity (%) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 44P | pure PA | 44/13 | 720 | 89.5 | 0.44 | 203.4 | 1334.0 | 82.2 |
+| 44M | microfiber PA | 22/20×2 | 735 | 133.4 | 0.47 | 283.8 | 473.8 | 75.1 |
+| 66M | microfiber PA | 33/34×2 | 630 | 136.4 | 0.49 | 278.4 | 291.5 | 75.6 |
+| 88CE | PA-covered elastane blend | 44/13×2 | 360 | 164.2 | 0.66 | 248.8 | 367.5 | 78.4 |
+
+論文指出 pure PA samples 使用 single-jersey structure；elastane addition 的 sample 使用 knitted hopsack structure。44M／66M 是 microfiber PA sample，88CE 是 PA-covered elastane blend；這些分類不可混成同一種 yarn construction。論文的 44M／66M total yarn fineness 分別為 44／66 dtex，低於本專案 120D（133.33 dtex）；因此可作為結構與量測方法的近似研究樣本，不能按 denier 線性外插成 120D 參數。
+
+**Biaxial extension 與 cover factor。**該研究將 pantyhose 套在 medium model leg 上，再以圓形 template／hoop 施加 biaxial extension。論文報告的 extension columns 0、100、121、144% 對應 relaxed、原始 5 cm 直徑（19.6 cm²）、5.5 cm（23.7 cm²）、6 cm（28.3 cm）的樣本面積狀態。故 100／121／144% 是相對面積比，不是額外增加 100／121／144% 的工程應變；若假設兩個面內方向等比例，直徑比才約為 1.0／1.1／1.2。實際 wale/course local stretch 仍需由 deformation field 求得。
+
+| Sample | Cover factor at relaxed (0) | 100% area | 121% area | 144% area |
+|---|---:|---:|---:|---:|
+| 44M | 97.7% | 92.7% | 87.3% | 81.8% |
+| 66M | 98.1% | 92.5% | 88.7% | 84.5% |
+| 88CE | 89.2% | 86.2% | 86.5% | 83.2% |
+
+論文的 cover factor 由 microscope images 中的 macro-porosity 黑色像素比例反推，是 2D projected surface coverage；它不是 visible-light transmittance。該研究另外以纖維密度與布料體積密度計算 theoretical porosity。44M 的 image-based cover factor 在 relaxed state 為 97.7%，而 theoretical porosity 為 75.1%；兩者定義與量測尺度不同，不能互換。論文也指出 cover factor 與 relaxed theoretical porosity 的相關係數為 0.74，與 air permeability 的相關係數為 0.59；因此 cover factor 不能單獨取代 volume porosity、air permeability 或 optical transmittance。
+
+**對 target model 的用途：**
+1. 這組結果直接支持 biaxial stretch → loop gaps 增大 → 2D cover factor 下降的方向性關係；它比任意 alpha-versus-stretch 曲線更適合作為 knit-cell／projected-coverage prototype 的 validation target。
+2. 目標 solver 應由 deformed loop/yarn geometry 產生 projected coverage；若先用 lookup table，至少應以 (lambda_course, lambda_wale) 的兩軸資料索引，而不是只用單一 stretch scalar。
+3. 論文量測的是 macro porosity／cover factor 及 water-vapour evaporative resistance，不是 visible-light transmission、BRDF 或黑色染料吸收；不能把 cover factor 數值直接當 shader alpha。
+4. microfiber sample 的高 relaxed cover factor 與 stretch 後下降，支持孔隙幾何需隨穿著變形更新；但樣本 fineness、knit density、areal mass、厚度與本專案 120D 目標不同，數值不可直接複製。
+
+### 9.3 可追溯的公開 120D 商品例| 公開產品 | 可核對資料 | 不能推導的資料 |
 |---|---|---|
 | Bellissima Micro 120 | 120D；88% PA、10% elastane、2% cotton；品牌頁提及 cotton gusset／reinforced toe | filament count、DPF、covered yarn 結構、gauge、relaxed POM、stress-strain |
 | Fiore opaque microfiber 120 DEN | 81% PA、18% elastane、1% cotton；商品頁提及 covered yarn、cotton gusset、reinforced zones | 供應商 yarn COA、精確分區 POM、stitch topology、光學數據 |
@@ -324,7 +351,7 @@ HLSL 仍須遵守 D3D11.1 FL11_1／SM5.0。任何後續 HLSL optimization 前，
 
 這些是品牌／零售公開產品資料，不是工廠 tech pack；它們只用來證明 120D microfiber 商品的配方與結構可以不同，不能把任一組成分指定為我們的唯一真實材料。Bellissima 品牌頁可核對 Micro 120 的 120D 標示、88/10/2 composition、cotton gusset 與 reinforced toe；Fiore 頁列出 120 DEN、covered yarns、81/18/1 composition；Knittex 頁列出 95/4/1 composition 及 body height/hip chart。這些描述均不是 filament DPF 或 relaxed POM。
 
-### 9.3 非 hosiery 的公開 flat-lay POM 範例（只作方法參考）
+### 9.4 非 hosiery 的公開 flat-lay POM 範例（只作方法參考）
 
 Perky Peche 公開了 full-length sports tights 的 laid-flat／unstretched 尺寸，並明確提醒這些數字不是穿著者身體尺寸。取其 S/M/L 三個尺碼作為 POM 記錄格式範例：
 
@@ -336,7 +363,7 @@ Perky Peche 公開了 full-length sports tights 的 laid-flat／unstretched 尺�
 
 這些是 sports leggings 的實際公開 POM，不是 pantyhose；不能把 waist flat×2、rise、thigh 或 leg-opening 數值移植到 120D hosiery。其價值在於示範 industry POM 會將 garment laid-flat／unstretched 尺寸與 wearer body size 分開列示，並同時提供 waistband、rise、thigh、leg opening、inseam 等測量位置。
 
-### 9.4 Tech pack／POM 搜尋結果
+### 9.5 Tech pack／POM 搜尋結果
 
 本輪公開搜尋沒有找到能核實為目標 120D microfiber pantyhose 的完整 tech pack，尤其沒有同一 size 的 relaxed flat-lay POM 與穿著 target body POM 成對資料。公開 hosiery size chart 多半是 body height／hip 指引；已找到的 flat-lay POM 是 sports leggings／training tights，不能把其數值移植到 pantyhose。
 
