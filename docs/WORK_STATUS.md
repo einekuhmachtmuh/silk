@@ -3,7 +3,7 @@
 更新日期：2026-12-22
 工作分支：native-d3d11-dev
 本輪工作：修正 regarment.c 的 const qualifier compile error，並使 POM 成功條件同時要求完整環列與完整縱列；已完成 source read-back，UCRT64 recovery rebuild 尚未執行。P2 production intrinsic asset 仍 blocked。
-本輪 source commits：tests/regarment.c 最新 source commit 781f806（含空指標檢查順序、edge relaxation 校正方向、atlas winding 與未計算 metric 的 NaN diagnostics）；Makefile target commit 6367c58；build script recover/clean commits cc082ae、5ec9c6c。相關設計文件 commits 9e3b8b3、871b6b6、358fe9d、69503ac（完整歷史以 branch commits 為準）。
+本輪 source commits：tests/regarment.c 最新 source commit 96a1f2b（修正 write_outputs／calculate_pom constness，並要求完整環列與完整縱列皆存在）；前序 source commit 781f806 含 atlas 與 NaN diagnostics。Makefile target commit 6367c58；build script recover/clean commits cc082ae、5ec9c6c。相關設計與本輪工作紀錄見 GARMENT_RECOVER.md、HOSIERY_PHYSICS_ROADMAP.md、WORK_LOG.md、LAST_WORK_REPORT.md。
 目標端驗證：工作環境只有 Linux native GCC，無 MinGW-w64 UCRT64 compiler；未編譯／執行 regarment.exe，未產生實際 CSV／SVG；不可標示 PASS。使用者指定 Shopify reference image 亦未能取得，尚未做視覺擬合。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
@@ -36,8 +36,8 @@
 ### Validation boundary
 
 - GitHub source read-back 與靜態檢查完成；metrics.csv header 有 34 欄，format string 也核對為 34 個 conversion specifiers。
-- Linux container 有 /usr/bin/gcc 14.2.0，但沒有 x86_64-w64-mingw32-gcc、Windows SDK 或 MSYS2 UCRT64；GitHub clone 亦因 DNS/network unavailable 失敗。因此未執行 C compile、link、tests/regarment.exe、CLI、POM/atlas generation 或 target runtime。
-- 沒有更新 tests/compile.log 或 tests/debug.log；舊紀錄不能作為這次新 source 的驗證證據。
+- Linux container 有 /usr/bin/gcc 14.2.0 與 clang，但沒有 x86_64-w64-mingw32-gcc、MSYS2 UCRT64、Windows SDK 或 Wine；GitHub raw download 亦因 DNS 無法解析而失敗。因此未執行本輪修正後的 Windows C compile/link、tests/regarment.exe、CLI、POM/atlas generation 或 target runtime。
+- tests/compile.log 完整記錄既有 Debug regression、shader compilation／PE audit 與 Release build/package／PE audit；它沒有包含 recover target 的 compile command。tests/debug.log 為 0 bytes。這兩份紀錄均未修改；本輪 compiler error 來自使用者提供的 recovery build 輸出，修正後仍須另跑 recover target。
 - 指定的 superstellar.us Shopify PNG 無法由目前工具環境成功取回；未看見目標圖片，不能宣稱 atlas 已擬合該輪廓。
 
 ## Current checkpoint（2026-12-22：intrinsic rest metric 首個 rise-bridge body-metric failure）
