@@ -715,7 +715,7 @@ shaders/hosiery.hlsl 現在：
 ### Root cause from source and reference image
 
 - `tests/test_tightsReflex_release1.png` 是本輪可讀取的既有 close-up reference；畫面顯示細密 loop texture 同時帶有較大尺度的規律 tone variation。它能支持「周期紋理／色調變化仍可見」的定性判斷，但不能單靠一張 screenshot 區分 diffuse microstructure、GGX、geometry normal、alpha blending 或 contact／shadow 的各自貢獻。
-- 對照 `silk.html` 的原始 `knitDetail`（`silk.html` lines 38985–38995）與 native `shaders/hosiery.hlsl`，確認兩個直接的 shader-level 問題：第一，HTML 的 `resolved` 只乘 filament lane；native 舊版卻把同一雙軸 gate 乘到 knit／filament／wale 全部 channels。Microsoft 定義 `fwidth(x)=abs(ddx(x))+abs(ddy(x))`，因此 `max(fwidth(U),fwidth(V))` 被其中任一個欠取樣軸主導時，其他仍可能可解析的 pattern 也會一起衰減。第二，native 舊版在 knit／filament 之外再加 U×157 的獨立 wale harmonic；它與 U×242／V×660 loop basis 不共享相位，投影到曲面後可能形成拍頻／moire。
+- 對照 `silk.html` 的原始 `knitDetail`（[source lines 38985–38995](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L38985-L38995)）與 native `shaders/hosiery.hlsl`，確認兩個直接的 shader-level 問題：第一，HTML 的 `resolved` 只乘 filament lane；native 舊版卻把同一雙軸 gate 乘到 knit／filament／wale 全部 channels。Microsoft Learn 的 `fwidth(x)=abs(ddx(x))+abs(ddy(x))` 定義與 pixel-shader 限制見 https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-fwidth；因此其中任一軸欠取樣時，舊版 gate 會使其他仍可能可解析的 pattern 也一起衰減。第二，native 舊版在 knit／filament 之外再加 U×157 的獨立 wale harmonic；它與 U×242／V×660 loop basis 不共享相位，投影到曲面後可能形成拍頻／moire。
 - 這些是從 shader 程式可確認的設計缺陷與合理 artifact 機制；未執行 GPU A/B，故不能宣稱已證實 screenshot 中每一條 tone band 都由它們造成。剩餘 tone variation 仍可能來自 GGX、normal／tangent frame、曲率造成的 UV metric 變化、hemLight／seatContact、透明 pass 或 shadow。
 
 ### Real-world relationship and model boundary
