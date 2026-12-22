@@ -688,3 +688,32 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - 既有 `tests/compile.log`、`tests/debug.log` 是先前人工基線，不涵蓋本輪新增檔案；原始 logs 保持不變。
 - Stage 3 quasi-static dressing solver、worn-equilibrium asset/loader、Stage 4 runtime incremental mechanics、optics calibration 與 visual acceptance 仍按原 plan pending。release3 的 low-contrast／gloss clue 未被用來調整 shader 或材質。
 
+
+
+## 2026-12-22 Stage 2 intrinsic executable link failure 修正
+
+### Cause
+
+- 使用者回報 hosiery_intrinsic_test.exe 在 link 階段出現 undefined reference to silk_jobs_parallel_for，不是 C compile error，也不是執行時 worker-pool 初始化失敗。
+- src/geometry.c 頂部包含 jobs.h；silk_geometry_build_leg_colliders（目前約 line 1671）直接呼叫 silk_jobs_parallel_for。獨立 intrinsic tool/test 都把完整 geometry.c translation unit 編入 executable，因此 linker 必須解析該 translation unit 的外部 symbol；即使這兩個程式目前不呼叫 collider builder，也不能只因該函式未被測試路徑執行就省略 symbol。
+- 舊 HOSE_INTRINSIC_SOURCES 只有 hosiery_intrinsic／geometry／profile／math，漏掉 src/jobs.c；HOSE_INTRINSIC_HEADERS 亦漏列 src/jobs.h。既有 app、math test、Win32 input test 都有把 src/jobs.c 納入 source set，因此問題侷限在新加的 intrinsic targets。
+
+### Fix
+
+- Makefile::HOSE_INTRINSIC_SOURCES 加入 src/jobs.c，使 bake target 與 test target 由共用 source variable 一起連結 job-pool symbol。
+- Makefile::HOSE_INTRINSIC_HEADERS 加入 src/jobs.h，讓兩個 target 對 API header 變更有正確 dependency tracking。
+- 保留既有 -lkernel32 -lm；src/jobs.c 使用的 Win32 thread／synchronization APIs 由 kernel32 提供，jobs_test.exe 原本亦使用相同 link libraries。
+- 不在 standalone bake/test 執行 silk_jobs_init。目前 intrinsic path 不需要 parallel collider build；若未來呼叫 silk_geometry_build_leg_colliders，未初始化 pool 的 silk_jobs_parallel_for 會依 jobs.h 契約退回 caller-thread execution。此修正只補齊 link implementation，不改變執行緒數或排程行為。
+
+### Recursive impact review
+
+- 同一 HOSE_INTRINSIC_SOURCES 同時供 hosiery_intrinsic_bake.exe 與 hosiery_intrinsic_test.exe 使用，兩者均補齊 symbol；避免只修 test 而 bake target 下一步再遇到同一 unresolved reference。
+- src/geometry.c、src/jobs.c、src/jobs.h 的實作未修改；app SOURCES、TEST_SOURCES、WIN32_INPUT_TEST_SOURCES、runtime scene/job-pool ownership、shutdown order、renderer、HLSL、CSO 與 asset schema 均未更動。
+- src/jobs.c 的 inclusion 不會初始化 pool；無 worker creation 或 additional runtime state。一般 all/package 也不依賴 intrinsic targets，既有 app package graph 不變。
+- 未修改 tests/compile.log 或 tests/debug.log；兩份人工紀錄保留原樣。
+
+### Validation boundary
+
+- Source-level dependency check：geometry.c 中唯一的 jobs API external reference 是 silk_jobs_parallel_for；新增 jobs.c 提供其定義，jobs.h 對應 declaration。既有 jobs_test 的人工 compile record 顯示同一 src/jobs.c -lkernel32 link pattern 可正常使用。
+- GitHub source read-back 及 Makefile source/header variable 檢查可在提交後完成；本工作容器沒有 MinGW UCRT64 cross-compiler（僅有 host /usr/bin/gcc），故不能在此重現 Windows target link 或宣稱 scripts/build.sh debug／完整 make test PASS。
+- 本次修正後必須由使用者目標 UCRT64 執行 scripts/build.sh debug，確認原 linker error 消失，再以新人工 tests/compile.log 記錄完整 Debug suite 與 app package 結果；純 link failure 不需要 screenshot。

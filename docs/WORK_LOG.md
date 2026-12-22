@@ -2864,3 +2864,34 @@ Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery
 - 本環境無目標 MSYS2 UCRT64／MinGW-w64、D3DCompiler、D3D11.1 runtime/GPU；production `make test`、Debug/Release app build、SM5 compile、D3D11 run、GPU A/B 均未執行。專用 regression 對 production geometry 的 degenerate indexed triangles 相容性仍 pending，故不把 source integration 說成 target PASS。
 - 既有 `tests/compile.log` 與 `tests/debug.log` 只代表較早基線，不含本輪新增 module/test；保持原樣。
 - Stage 3 的 quasi-static anisotropic shell/contact/gravity/seam/rise equilibrium、`worn_rest_v1.bin` schema/loader、runtime initialization order integration 和 Stage 4 incremental solver 均未實作。Stage 2 metric file 不能冒充 worn equilibrium。
+
+
+## 2026-12-22：Fix intrinsic bake/test unresolved jobs symbol
+
+### Diagnosis
+
+- 使用者提供的 UCRT64 linker output 指向 tests/hosiery_intrinsic_test.c + src/hosiery_intrinsic.c + src/geometry.c + src/profile.c + src/math.c，linker 無法解析 silk_jobs_parallel_for。
+- src/geometry.c include jobs.h，silk_geometry_build_leg_colliders 定義中會直接呼叫 silk_jobs_parallel_for。一般 app、math_test 與 win32_input_test 的 source lists 都包含 src/jobs.c；上一輪新加的 HOSE_INTRINSIC_SOURCES 沒有包含它。
+- 這是 translation-unit link dependency，不是 intrinsic test 實際呼叫 leg-collider builder 的證據。由於獨立 test/bake targets 沒有 function-section garbage collection，整個 geometry.c object 被連入時仍須解析該 external symbol。
+
+### Change
+
+- Makefile HOSE_INTRINSIC_SOURCES 增加 src/jobs.c。
+- Makefile HOSE_INTRINSIC_HEADERS 增加 src/jobs.h。
+- Bake 與 test rules 共用這兩個變數，因此兩個獨立 executable 都會 link jobs implementation；保留既有 -lkernel32 -lm。參照原有 jobs_test.exe 規則，亦是 tests/jobs_test.c + src/jobs.c + -lkernel32。
+- 沒有呼叫 silk_jobs_init：目前 bake/test 不建立 leg colliders或其他平行 job work。若未來 geometry builder 呼叫 parallel_for 而 pool 未初始化，jobs API 明定 caller-thread fallback，仍維持正確同步語意。
+
+### Recursive impact review
+
+- 修改僅限 Makefile source/header lists 與相應 IMPLEMENT_DETAIL／WORK_STATUS／WORK_LOG／LAST_WORK_REPORT 記錄。
+- src/geometry.c、src/jobs.c、src/jobs.h、hosiery intrinsic source/test、app source list、runtime scene lifecycle、worker initialization/shutdown、renderer、shader、asset schema 均不修改。
+- 兩個 intrinsic targets 都使用 shared source list，因此不會只修測試 executable 而讓下一個 bake executable 再出現相同 undefined reference。
+- 普通 all/package 不依賴 intrinsic targets；jobs.c 只進這兩個 test/build utilities，不改 app runtime ownership。
+- tests/compile.log 與 tests/debug.log 保持原樣，沒有偽造新的人工測試紀錄。
+
+### Validation boundary
+
+- 已核對 geometry.c 唯一 jobs API external reference 為 silk_jobs_parallel_for；src/jobs.c 定義該 API，src/jobs.h 提供 declaration。
+- 已核對 Makefile 兩個 intrinsic recipes 均展開同一 HOSE_INTRINSIC_SOURCES，且 headers dependency 同步包含 jobs.h。
+- 既有人工 compile.log 已有 jobs_test.exe 使用 src/jobs.c -lkernel32 並通過 jobs regression 的紀錄；但該 log 尚未包含本輪新 intrinsic target。
+- 此容器未安裝 x86_64-w64-mingw32-gcc／MSYS2 UCRT64，不能在此重跑使用者的 Windows linker。修正已 source-integrated，target-side scripts/build.sh debug、完整 make test、Debug app/runtime 均 pending，不能宣稱 PASS。
