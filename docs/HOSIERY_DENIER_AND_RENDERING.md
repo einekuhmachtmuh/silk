@@ -678,3 +678,24 @@ shaders/hosiery.hlsl 現在：
 - **本環境沒有 Windows／UCRT64 toolchain、D3DCompiler、D3D11.1 runtime 或使用者 GPU，未執行 Debug／Release build、SM5 compile、CSO generation、regression、GPU pixel compare 或 real-hardware screenshot。** tests/compile.log／tests/debug.log 未修改，舊 PASS 不涵蓋此 HLSL commit。
 - 使用者需以新 source 重新建立 Release，重拍相同 zoom／view／lighting／pose；特別比較兩側原矩形縫隙是否消失及 GGX sheen 是否仍自然。若皮膚仍以相同矩形位置透出，請保留同角度圖，改用 geometry/depth diagnostic 定位，不再先改 coverage。
 
+
+
+## Native hosiery microstructure follow-up（2026-12-22：保留紗線紋理並降低近距色彩起伏）
+
+### Screenshot/source diagnosis
+
+- release1 的近距畫面可見密集且方向一致的針織細節。這類結構本身不應全部移除；問題在於舊 shader 把多個週期訊號以較高振幅直接疊加到 diffuse color，並另加 rib lane，形成可辨識的規律明暗。舊 footprint attenuation 主要在 minification 時降低頻率能量；近距細節可解析時，訊號自然保留，因此不能期待它消除週期色帶。
+- 上一輪移除 knit／filament／slub／wale／rib 的作法雖降低了週期對比，卻同時移除了 yarn／loop 的視覺資訊，造成擬真度下降。這是過度修正，不應保留為最終材質策略。
+- 新 native path 恢復低振幅 knit／filament／wale diffuse modulation；不恢復 slub noise、額外 rib lane 或任何 stretch-to-alpha。microstructure 只改變 diffuse dye 的小幅局部值，不改 coverage、solver state、normal 或 GGX distribution。GGX 仍負責寬頻方向性 sheen。
+
+### Source change
+
+- `shaders/hosiery.hlsl` 新增 pixel-shader-only `silkBand` 與 `silkKnitMicrostructure`；頻率暫沿用 HTML-derived U×242／V×660 knit basis 與 U×157 wale basis，以便保留可辨識的 stitch-scale texture，但 diffuse modulation 限制為 1.0%、0.6%、0.4% 三個小振幅項。
+- `fwidth` 只在 pixel shader 估計 footprint，未移入 VS／CS；unresolved frequencies 會衰減。Rise chart 仍混合到共同 chart UV，避免 rise seam 使用兩張不連續 pattern coordinates。
+- Microstructure 不影響 alpha；alpha 仍只由 view-angle empirical baseline 決定。solver stretch 仍只影響 rest-wale／UV tangent frame blend。Specular GGX、F0／roughness placeholders、CB、VS／PS ABI、texture slots、renderer blend/depth/cull state 均未改。
+- 新振幅是降低週期顏色不均的視覺候選，不是由黑色 120D 樣本量測得出；不得宣稱已校準或已解決所有 moiré。需要以相同 camera／lighting／background 比較 close-up、mid-distance、minified views，確認紋理可辨識但不形成高對比色帶。
+
+### Validation boundary
+
+- 已完成 source-level review，確認 microstructure 僅由 PS 呼叫，所有 `fwidth` 都留在 pixel stage；未改變 alpha expression、stretch-to-coverage、constant-buffer／vertex ABI 或 renderer state。
+- 本環境沒有 Windows／UCRT64、D3DCompiler、D3D11.1 runtime 或 GPU；本次沒有執行 SM5 compile、CSO generation、Debug／Release build、GPU pixel comparison 或新的實機 capture。新 source 尚未驗收。
