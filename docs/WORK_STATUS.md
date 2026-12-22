@@ -2,10 +2,9 @@
 
 更新日期：2026-12-22
 工作分支：native-d3d11-dev
-本輪工作：修正 direct skirt drag regression 的 cyclic angular-order 判定；保留 PAVA hem control projection，未改 authoritative skirt／hosiery solver
-最新人工 build log blob（本輪 source change 前）：a8194da424e09fd4e489a88644a003080a760be8
-最新人工 Debug runtime log blob（本輪 source change 前）：8ac9f9cc82b433ec524547b0122c473bdf350eb6
-本輪 source commits：skirt PAVA／radial fallback／flush diagnostics（5c6a22de06b620609f07cd911bc9701e76dc5a4b 及 follow-ups）；repeated drag regression（8e1a6ae91df3d7a26b0c7742e83efd7ddfde1392、98ef1fac5a513b2971c8928379166570970c86bb）；hosiery microstructure（29f8a039ca8288391bc1c2b9d56ba0531e2d91a8、bf0e3d85a1a661cfd8b4d03a8aabce666ffb85af、5a56d4278ecccaaacc3dc91cb5e6b2dfcb82bfea）。D3D_11_1_OPT_GUIDE、IMPLEMENT_DETAIL、SILK_REF、HOSIERY_DENIER_AND_RENDERING、WORK_LOG、LAST_WORK_REPORT 已同步。未執行 source changes 後的目標端 build／regression／runtime。
+本輪工作：分解 hosiery intrinsic bake 的 stage／metric failure diagnostics；未修改幾何、metric 數值、拓樸或 asset schema
+本輪 source commits：diagnostic API（4b5aa8a3d5b87236c996627591c3fecc179bf7f5、52a04ab68b13543817b535d2d05b84a7fc301da9）、bake stage logging（fe1225c05363c2eccea4c01efb2f48ebb4950adc、f45e4b0423fcd174b2a218577b9071967162980c）、diagnostic regression（ab2cea7dded68bc01ef6c57da7978603f7670a45）
+目標端驗證：尚未使用 Windows／MSYS2 UCRT64 執行 bake、make test 或 Debug runtime；不可標示 PASS
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
 
@@ -717,3 +716,23 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - Source-level dependency check：geometry.c 中唯一的 jobs API external reference 是 silk_jobs_parallel_for；新增 jobs.c 提供其定義，jobs.h 對應 declaration。既有 jobs_test 的人工 compile record 顯示同一 src/jobs.c -lkernel32 link pattern 可正常使用。
 - GitHub source read-back 及 Makefile source/header variable 檢查可在提交後完成；本工作容器沒有 MinGW UCRT64 cross-compiler（僅有 host /usr/bin/gcc），故不能在此重現 Windows target link 或宣稱 scripts/build.sh debug／完整 make test PASS。
 - 本次修正後必須由使用者目標 UCRT64 執行 scripts/build.sh debug，確認原 linker error 消失，再以新人工 tests/compile.log 記錄完整 Debug suite 與 app package 結果；純 link failure 不需要 screenshot。
+
+## 最新追加 checkpoint（2026-12-22：hosiery intrinsic bake diagnostics）
+
+### Source changes
+- `SilkHosieryIntrinsicDiagnostic` 與 `silk_hosiery_intrinsic_build_ex()` 將 build failure 分類至 argument/destination、mesh／rise metadata、overflow／allocation、vertex／index、element UV／body metric／rest metric／zone sample、rise records 及 final validation；element failure 同時保存 chart、element index、vertex indices 與數值中間量。
+- 舊 `silk_hosiery_intrinsic_build()` 保留並委派至 `build_ex(..., NULL)`，不要求既有 caller 改寫。
+- bake CLI 將 profile、arch offsets、course map、left/right mesh、rise graph、intrinsic build、asset write/publish、published asset validation 分開記錄 begin／ok／failed；成功建好 mesh／graph 後亦列出 counts。
+- regression 加入 copied-UV synthetic degenerate triangle，確認 diagnostic 回報 UV-degenerate、chart 0、element 0 及三個 vertex indices。
+- 修正舊錯誤訊息對「before asset publication」的錯誤概括：file write/publish 與發布後 validation 現在是兩個不同 stage。
+
+### Recursive impact review
+- metric differential 公式、`1.0e-12` UV determinant guard、`1.0e-18` rest-metric determinant guard、rest-area guard、zone priors、triangle acceptance/rejection policy 均未改。
+- `SilkHosieryIntrinsicRest` payload 與 92-byte schema-v1 header、field ordering、hash、CRC、temporary-file／atomic-rename 行為均未改。
+- `geometry.c` builders、mesh／rise graph layouts、runtime scene、solver、renderer、HLSL、D3D resources 與 package graph 均未改；新增資訊只透過 optional diagnostic API 輸出。
+- regression 的 UV mutation 只作用於獨立複製的 UV array，不寫回 production mesh；舊 build API 仍由 repeat-build test 覆蓋。
+
+### Validation boundary
+- GitHub branch read-back 已核對五個 source/test changes 與 IMPLEMENT_DETAIL 更新；沒有在本環境取得 Windows／MSYS2 UCRT64 compiler/runtime，故未編譯、未執行 bake、未執行 `make test`。
+- 原本失敗根因尚未確定。production support mesh 的退化 UV triangle 仍是候選，不是已證實結論；下一次 bake 的 stage／diagnostic 輸出將用來區分 geometry/rise、intrinsic metric、asset write 或 published-file validation。
+- 本輪沒有讀取或依據舊的 `compile.log`／`debug.log`，也沒有更新它們。
