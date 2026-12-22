@@ -1,399 +1,735 @@
-# TIGHTS Shader 與真實材料／光學的逐函式對照
+# TIGHTS Shader、紡織結構與真實材料／光學：實作規格研究
 
 - 日期：2026-12-22
-- 適用 branch：`native-d3d11-dev`
-- 文件性質：研究／source audit；**不包含實作建議的直接落地、程式碼或 shader 修改**。
-- 研究基準：`tests/test_tightsReflex_release1.png`（blob `0c52b389b97fb023e9a288fb91c1e781e8f32c80`）；release1 問題修正前的 native shader snapshot 為 commit `cfbb1c69d002025557cc187a932388e21e631a7e`，其後的 coverage 修正為 `f35eceb647c5f053bc6d37066c3170bb7dce9a09`。纖維／microstructure 曾在 `29f8a039ca8288391bc1c2b9d56ba0531e2d91a8` 加回，之後在 `f35eceb` 因 release2 patch-shaped alpha 問題而一併移除。
-- 重要區分：本文分析的是 release1 前後的舊 native CPU/HLSL 實際路徑；目前 branch 的 `shaders/hosiery.hlsl` 已經過後續重構，不可把本文的 historical formula 當作 current shader contract。
+- 適用 branch：native-d3d11-dev
+- 文件用途：研究、source audit、後續模型設計與實作規格；本文件不代表任何 C/HLSL 已修改或已校準。
+- 固定產品目標：黑色 120D hosiery。120D 是紗線線密度規格，不是 opacity、厚度、fiber diameter 或孔隙率。
+- 證據標記：[SOURCE] 程式實際行為；[PAPER] 同行審查研究支持的概念；[PROPOSAL] 尚未實作的資料／演算法規格；[UNKNOWN] 缺少目標產品量測，不能填入數值。
 
-## 1. 結論摘要
+## 0. 使用方式與限制
 
-### 1.1 為什麼看起來像「貼在表面上的纖維裝飾」
+本文分開回答三個問題：
 
-這個觀察與舊程式的模型層級相符。舊 shader 並沒有建立或追蹤單根 filament 的三維位置、截面、曲率、扭轉、接觸、遮蔽或內部散射；它是在 hosiery surface 的 UV 上計算週期函數，再把結果加到 surface pixel color。也就是說，畫面上的 filament／knit signal 是 **surface-space procedural shading**，不是可辨識的真實 filament geometry。
+1. 目前程式究竟算了甚麼？以目前 branch source 為準；歷史 shader 只用來解釋 release1 問題。
+2. 這些計算與真實絲襪的關係是甚麼？只在物理意義可成立的層級作對照，不把視覺 heuristic 改稱材料定律。
+3. 下一步要如何實作？提供資料欄位、座標、運算次序、ownership 和測試條件。凡需要實物資料者明確標示 unknown，不以任意常數補空缺。
 
-舊版甚至將 knit、filament、slub、wale 以小振幅直接疊加至已照明的表面顏色，並另有 rib harmonic；這會形成可見的表面紋理／裝飾感，但不會自動形成「纖維束在紗線內部、被鄰近纖維遮蔽、沿紗線截面改變方向並共同散射」的體積外觀。
+本文件不是已校準的 120D 材質配方，也不是要求 runtime 每根 filament 都必須顯式建模。目標是令未來能在 fiber、yarn、loop、fabric、pixel 五個尺度間建立可追蹤的映射。
 
-因此「纖維已畫出但難辨認」不能只歸因於 contrast 太低。更根本的差別是模型沒有描述纖維束的幾何與多重散射。即使提高振幅，也可能只把表面裝飾畫得更明顯，並不會讓它更像真實絲襪纖維。
+## 1. 結論
 
-### 1.2 此專案中至少有五個不同尺度
+### 1.1 實機觀察的模型層級解釋
 
-1. **Fiber／filament scale**：單絲截面、折射率、雙折射、表面反射、透射、吸收與單絲間遮蔽。
-2. **Yarn scale**：多根 filament 的集合、紗線截面、捻度／包覆、纖維排列、毛羽與 yarn-level scattering。
-3. **Stitch／loop scale**：course／wale、loop legs／heads、線圈交疊、孔隙、接觸與摩擦。
-4. **Fabric／garment scale**：穿著伸長、曲率、局部面密度、皺褶、皮膚接觸與透射。
-5. **Pixel／view scale**：相機投影、footprint、遮蔽、BRDF／BSDF、alpha compositing 與 mip／filtering。
+「纖維畫出來了，但看起來像褲襪表面的裝飾且難以辨認」與 release1 pre-fix shader 的資料表示一致：當時的 filament 是 UV 上的 Gaussian scalar lane，knit／slub／wale 也是 UV periodic scalar fields；它們被加入 surface pixel color，沒有生成 filament 的三維路徑、截面、側面輪廓、視差、互相遮蔽或纖維內部散射。
 
-舊 shader 將多個尺度壓縮成同一組 UV periodic channels 和單層 surface color／alpha。這是即時近似，不是分層的物理模型。
+這是可以由 source 確認的模型限制；但單張 screenshot 不能證明每一條明暗帶的唯一成因。UV parameterization、normal／tangent、GGX、alpha blending、繪製順序、hem／seat heuristic、皮膚接收的 yarn shadow 和 lighting 都可能同時改變畫面。故本文不把「提高紋理振幅」視為已證實的修正方案。
 
-### 1.3 對 release1 圖片的觀察邊界
+### 1.2 後續程式應分開表示的層次
 
-圖中可見密集且近似週期性的 knit-like pattern，並有大尺度亮度變化；它可證明畫面中存在規律紋理，不能單獨證明那些細線是實際 filament，也不能分辨其來源是 UV pattern、normal／tangent、specular、transparent blending、shadow 或 lighting。圖片是 legacy reference，不是實物材料的 ground truth。
+1. Fiber／filament：單絲形狀、截面、折射／吸收、表面反射、方向與鄰絲遮蔽。
+2. Yarn：多根 filament 的集合、紗線外包絡、截面、排列、捻度／包覆、毛羽和紗線尺度散射。
+3. Stitch／loop：連續 yarn 的 loop path、course／wale、線圈交疊、孔隙與接觸。
+4. Fabric／garment：針織布面伸長、剪切、彎曲、局部覆蓋、皺褶、皮膚接觸及透射。
+5. Pixel／view：投影、pixel footprint、可見性、filtering、反射／透射與背景合成。
 
-## 2. Source provenance 與執行資料流
+目前 native geometry 是 hosiery surface mesh，不是 yarn graph；目前 GGX 是 fabric surface tangent frame 的 microfacet lobe，不是 filament BCSDF；目前 shadow target 是皮膚接收紗線陰影的代理資源，不是 hosiery 的 fiber texture。
 
-### 2.1 被分析的歷史版本
+### 1.3 實作原則
 
-- Release1 pre-fix shader：`cfbb1c69d002025557cc187a932388e21e631a7e:shaders/hosiery.hlsl`。
-- 加回低振幅 microstructure 的版本：`29f8a039ca8288391bc1c2b9d56ba0531e2d91a8`。
-- 移除 stretch-retention alpha、knit／filament／slub／wale／rib 舊 channels 的修正：`f35eceb647c5f053bc6d37066c3170bb7dce9a09`。
-- 原始 HTML source：`silk.html` 的 `knitDetail`、`stockingShader`、`createLeg`、`physics` 等區段；函式與行號索引見 `docs/SILK_REF.md`。
+- 用可量測的物理材料座標和 stitch／yarn topology 定義微結構，不把 normalized UV frequency 當成針數。
+- 幾何、力學、光學、coverage／transmission、skin-side shadow 各有獨立資料與 owner。
+- 先建立離線／小型 patch 的 yarn／loop reference，再比較 runtime shell、explicit yarn geometry 與 statistical fiber-scattering 路線。
+- 120D 只轉成 yarn linear density；沒有 yarn construction、filament count、截面和針織資料時，相關欄位必須維持 unknown。
+- 目前 legacy solver 和 shader 可保留 A/B baseline。不能因 function 名稱含 reference，就把 HTML-derived solver 當成物理真值。
 
-這個時間序列很重要：release1 的高頻規則明暗問題、release2 的 patch-shaped transparency、之後 microstructure 再引入與移除，是不同問題。不能將不同 commit 的函式混成一個「當時 shader」。
+## 2. Source provenance：歷史版本與目前 branch 必須分開
 
-### 2.2 CPU geometry：`silk_geometry_build_stocking_mesh`
+### 2.1 版本表
 
-位置：`src/geometry.c` 約 lines 6140–6690。
-
-1. 依 `SILK_GEOMETRY_LEG_GRID_COLUMNS/ROWS` 建立左右 leg charts，對每個 normalized `u,v` 呼叫 `silk_geometry_sample_tights_course`，取得 course height／theta 等資料。
-2. 一般腿段透過 `silk_geometry_sample_leg_point` 由 body profiles／arch offsets 取得位置；上方 saddle／rise 區透過 `silk_geometry_sample_tights_support` 與 rise station／bridge 建立支撐幾何。
-3. 每個 vertex 保存 `rest_positions`、`uvs`、`rest_normals`、`rest_wale`、current `positions/normals`、`stretch` 及 triangle indices。
-4. `u) 是周向 chart coordinate，`v) 是腿長／course chart coordinate；兩者都是 normalized chart coordinates，不是公尺或紗線弧長。
-5. `rest_wale` 由上下相鄰 row 的 rest-position 差向量正規化而來；它是方向資料，不是實際 wale spacing 或 course spacing。
-6. Rise bridge 會重新配置位置與 UV，使跨 chart 的表面連續；它不會生成實際 yarn strand 或 loop tube。
-
-**物理意義與限制：**這個函式建立的是 garment surface mesh。它有 leg curvature、saddle support、rise topology、UV 與 rest wale orientation，足以承載 surface-level shading；但每個 quad 不是一個 knit stitch，每條 grid edge 也不是一根 yarn。把 `u/v) 乘 242/660 不會自動得到實際線圈數。
-
-### 2.3 CPU stocking solver：拖曳與變形
-
-主要函式位於 `src/stocking.c`：
-
-| 函式 | 程式實際責任 | 可對應的物理概念 | 不可等同之處 |
+| 版本 | Source | 微結構／coverage 行為 | 解讀用途 |
 |---|---|---|---|
-| `silk_stocking_build_leg_patch_internal` | 由 pick／barycentric hit 建立局部節點、neighbor、weights 與 contact face 資料 | 局部載荷作用區 | patch weight 不是實際壓力分布 |
-| `silk_stocking_build_rise_patch_internal` | 建立跨左右 chart 的 rise patch、stitch copies 與 neighbors | 針織接合／拓撲連續性 | chart copies 不是多條實際 yarn |
-| `silk_stocking_begin_drag_with_transform` | 設定拖曳 owner、anchor 與 body-local state | 外部 kinematic constraint | 滑鼠位移不是已知力或應力 |
-| `silk_stocking_update_drag_target` | 更新拖曳 target | 位移控制邊界條件 | target displacement 不等於 fabric strain |
-| `silk_stocking_step_cpu_reference` | fixed 1/90 s step；held/release spring、coupling、damping；呼叫 leg/rise patch solver、碰撞與 contact deposit；release settling | 彈性回復、阻尼、接觸的簡化動態 | HTML-derived patch spring 不是經實物量測的 knit constitutive law |
-| `silk_stocking_step_leg_patch` | 更新 ordinary leg patch nodes 的 displacement／velocity，並套用 radial／face collision correction | 局部面內變形、慣性與碰撞近似 | 沒有完整 wale/course/shear stress tensor 或 yarn-level contact |
-| `silk_stocking_step_rise_patch` | 更新 rise patch 與跨 chart copies | rise seam 的連續性 | 不是顯式 loop-by-loop 力學 |
-| `silk_stocking_update_leg_strain` | 以 rest/current tangent frame 的面積比、軸向長度比與 anchor load 組合 scalar extension | 局部幾何伸長的 proxy | 不是工程應變張量、Cauchy stress 或孔隙率 |
-| `silk_stocking_update_rise_strain` | 以 neighbor edge length ratio 與 load proxy 產生 rise stretch | 局部邊長延伸 proxy | 不是材料試驗所得 strain |
-| `silk_stocking_update_derived_data` | 在 fixed substeps 後重建 normals、bounds、stretch 等 derived data，並同步 chart seam | 更新表面幾何／著色所需資料 | derived normal 不是纖維微表面 normal |
+| Release1 pre-fix | cfbb1c69d002025557cc187a932388e21e631a7e:shaders/hosiery.hlsl | UV knit、Gaussian filament、slub、wale；共用 resolve gate；舊 surface alpha 受 stretch retention 影響 | 解釋舊畫面及舊模型缺陷 |
+| Microstructure reintroduction | 29f8a039ca8288391bc1c2b9d56ba0531e2d91a8 | 曾重新加入低振幅 microstructure | 歷史中間狀態 |
+| Release2 coverage decoupling | f35eceb647c5f053bc6d37066c3170bb7dce9a09 | hosiery surface alpha 不再使用 solver stretch retention；舊 microstructure channels 同時被移除 | 分辨 patch-shaped alpha 與紋理問題 |
+| 後續 microstructure／LOD correction | 214ee4338c5e768c046327f85976138e869d4346 及其同步文件 commits | 兩個 coherent knit harmonics + filament lane；每個 harmonic 個別 footprint filter；不再有獨立 U×157 wale channel | 解釋目前 branch 設計脈絡 |
+| 目前 HOSIERY source | shaders/hosiery.hlsl，blob c44b8183ff529f38a9ae0ccc4c4467c88e3db076 | diffuse microstructure、surface alpha、anisotropic GGX 分開；stretch 不驅動 hosiery alpha | 目前 source audit 基準 |
+| 目前 shadow source | shaders/hosiery_shadow.hlsl，blob 124c85b1e58ea271ad07393800d52151e0694fa9 | stretch-derived R coverage proxy 仍用於 skin-side yarn shadow | 不能與 hosiery surface alpha 混淆 |
 
-歷史 solver 的主要常數包括 fixed elastic 0.65、held spring 760、release spring 180+100×elastic、coupling 70／110、held damping 34，以及不同 release damping 分支。這些值是 legacy model-space dynamics。沒有 SI mass、yarn length per area、material tensile curves、shear/bending data、friction test 或 rate-dependent cyclic measurements，故不能把它們稱為 nylon／elastane 的實際材料常數。
+歷史 shader 的內容只應在標示歷史版本的段落出現。本文凡使用「目前」均指本節所列目前 branch source；不得把歷史函式或已移除的 alpha 路徑直接複製到新實作。
 
-**特別注意：**`stretch` 是 solver-derived scalar。它混合局部 area ratio、axial ratio、anchor displacement/load weighting；在舊 shader 中曾被當作 transparency retention、stretched knit 與 color tint 的輸入。它不是 biaxial strain、stress、course/wale spacing 或 pore-area ratio。
+### 2.2 Release1 screenshot 的證據能力
 
-### 2.4 CPU→GPU：`silk_renderer_update_one_stocking_mesh`
+tests/test_tightsReflex_release1.png 是 legacy renderer 輸出，不是目標實物校準圖。它可顯示當時 renderer 產生 knit-like 周期圖樣及大尺度明暗變化；不能單獨分離 UV 週期訊號、rise chart blending、normal／tangent、GGX、surface alpha、雙面透明繪製、hem／seat attenuation、skin-side yarn shadow 和背景合成。
 
-位置：`src/renderer.c` 約 lines 3055–3150。
+要確認具體一條 band 的來源，必須以固定相機、光照、背景和 geometry 做單變因 A/B render，不能只由 screenshot 推斷 shader root cause。
 
-- 驗證 current `positions/normals`、`rest_positions`、`rest_wale`、UV 與 stretch 都是 finite。
-- 分別 Map dynamic position/normal vertex buffer 與 HOSIERY attribute buffer。
-- POSITION/NORMAL 寫入第一個 stream；UV、rest_wale、rest_position、stretch 寫入第二個 stream。
-- `silk_renderer_update_stocking_meshes` 更新左右腿並增加 geometry version；version 改變會使 yarn shadow target 需要重新計算。
+## 3. 目前 CPU → GPU 的真實資料流
 
-這個 upload path 沒有傳送 fiber count、fiber diameter、yarn cross-section、filament directions、fiber normal distribution、per-filament albedo 或 volume density。PS 收到的是 surface vertex attributes。
+### 3.1 Geometry：silk_geometry_build_stocking_mesh
 
-### 2.5 Renderer pass：透明 hosiery 與 yarn shadow
+[SOURCE] src/geometry.c::silk_geometry_build_stocking_mesh（目前約 lines 6140–6574）建立每側 hosiery surface chart：
 
-主要函式：
+1. 以 grid row／column 建立 normalized u,v∈[0,1]。
+2. silk_geometry_sample_tights_course 將 u,v 映射至 course height、角度等 garment chart 資料。
+3. 普通腿部區域由 silk_geometry_sample_leg_point 取得位置；上部 saddle／rise 由 silk_geometry_sample_tights_support、rise station 與 bridge 形成連續表面。
+4. 儲存 rest／current positions、rest／current normals、UV、indices、rest wale direction、stretch。
+5. rest_wale 由上下 row 的 rest-position 差向量正規化而來；它是 direction proxy，不是實測 wale spacing。
+6. Rise bridge 會調整 surface positions 和 UV；不會生成實際 yarn centreline 或 stitch loop。
 
-- `silk_renderer_create_hosiery_pipeline)：載入 hosiery VS/PS CSO，建立 input layout、constant buffer、rasterizer、blend、depth state、sampler/SRV bindings。
-- `silk_renderer_draw_stocking_leg)：按 far-to-near leg predicate 畫兩腿；每腿先 back-face pass（Cull Front）再 front-face pass（Cull Back），alpha blend，LESS_EQUAL depth test，depth write disabled。
-- `silk_renderer_update_yarn_shadow)：以目前 deformed stocking geometry 為 caster，更新每腿獨立 yarn-shadow target。
-- `silk_renderer_build_yarn_shadow_matrices)：以 body-local light direction 建立 orthographic shadow projection；focus=(0,2.05,0)、bounds ±2.20、near=0.25、far=9、eye offset 5。
-- `silk_renderer_update_edge_shadow)：將 skirt-owned 192-bin edge profile 更新至 192×1 texture，供 hosiery／skin hem-light 使用。
+**重要結論：**一個 surface quad 不等於一個 stitch；一條 grid edge 不等於一條 yarn。Normalized u,v 不是公尺、紗線弧長或已量測的 course／wale pitch。把 u,v 乘以 shader frequency 只產生視覺週期，不會令其成為實際針織密度。
 
-透明雙面繪製能讓薄片兩側可見，但不是 volume rendering；先後繪製兩個 face pass 也不等於對每根 filament 做排序。Alpha blending 是單層 surface coverage 的合成近似，不是完整的 wavelength-dependent transmission／multiple scattering solution。
+### 3.2 Patch、drag、solver 與 derived data
 
-## 3. 貼圖與 texture resource inventory
+目前 src/stocking.c 的主要資料路徑如下：
 
-**HOSIERY 主 shader 沒有載入任何外部 hosiery bitmap texture。** 舊 `shaders/hosiery.hlsl` 的 `Texture2D` 只有 `edgeShadowTexture : register(t0)`。紋理細節主要由 HLSL 公式即時計算。
+| Function | Source 行為 | 物理可對應概念 | 不能宣稱 |
+|---|---|---|---|
+| silk_stocking_build_leg_patch_internal | 依 pick、barycentric hit、grid 範圍建立局部 nodes／neighbors／weights | 局部 kinematic loading region | patch weights 是壓力分布 |
+| silk_stocking_build_rise_patch_internal | 建立跨 chart rise patch、stitch copies 和 neighbors | seam／chart continuity | copies 是多條 yarn |
+| silk_stocking_begin_drag_with_transform | 設定 owner、anchor 與 body-local state | kinematic handle | pointer displacement 是外力 |
+| silk_stocking_update_drag_target | 更新 drag target | prescribed displacement | target displacement 是 stress |
+| silk_stocking_step_leg_patch | 更新普通腿段 nodes 的 displacement／velocity，並執行 radial／face collision correction | surface inertia、簡化 contact | 完整 membrane／shear／bending constitutive law |
+| silk_stocking_step_rise_patch | 更新 rise nodes 和跨 chart copies | seam continuity | loop-by-loop mechanics |
+| silk_stocking_step_cpu_reference | 固定 1/90 s step；held/release springs、coupling、damping、collision、contact deposit、release settling | legacy dynamic response baseline | 物理材料 reference |
+| silk_stocking_update_leg_strain | 由 rest/current tangent-frame area ratio、edge ratio 和 anchor load 組合 scalar extension | local geometric extension proxy | strain tensor、stress、pore ratio |
+| silk_stocking_update_rise_strain | 由 rise neighbor edge length ratio 和 anchor load 建立 proxy | rise edge extension proxy | measured strain |
+| silk_stocking_update_derived_data | 暫存並重建兩個 chart normals／bounds、strain；reconcile rise seam normals；finite check 後 commit | render-derived data | fiber micro-normal 或 material stress |
 
-| 名稱／資源 | 尺寸／格式 | 建立／來源 | 實際用途 | 是否褲襪纖維貼圖 |
+目前 fixed-step constants 是 legacy model-space values：held spring 760、release spring 180 + 100 × elastic（elastic=0.65 時為 245）、coupling 70／110、held damping 34；release damping 依 rise／leg 分支不同。它們沒有 SI mass、yarn length per area、量測 tensile curve、shear、bending、friction 或 cyclic recovery 作基礎，不得當作 nylon／elastane 的材料係數。
+
+#### 3.2.1 現有 stretch 公式的限制
+
+普通腿 patch 的 scalar extension 近似由以下項組合：
+
+- local area ratio：current tangent-frame cross-product length / rest cross-product length；
+- axial ratio：across、up 邊長比例中較大的值；
+- anchor displacement length：乘 node load weight 與面積 blend；
+- 實作係數 0.74、0.42、0.95。
+
+rise patch 則以 neighbor edge length ratio 的最大正伸長，加上 0.95 × anchor load × load weight。
+
+這些輸出是 solver-derived scalar；既不是 engineering strain tensor，也不是 Cauchy stress、孔隙面積、yarn coverage 或光學 transmittance。任何新的物理 shader attribute 必須另有定義，不能直接把目前 stretch 改名為 strain。
+
+### 3.3 CPU → GPU attribute stream
+
+[SOURCE] silk_renderer_create_hosiery_vertex_buffer 與 silk_renderer_update_one_stocking_mesh 將資料分成兩個 per-vertex streams：
+
+- POSITION／NORMAL stream：目前變形後的位置與法線；
+- hosiery attribute stream：UV（TEXCOORD0）、rest wale（TEXCOORD1）、rest position（TEXCOORD2）、stretch（TEXCOORD3）。
+
+Hosiery attribute stream 現有 36 bytes／vertex（8 bytes UV + 12 bytes rest wale + 12 bytes rest position + 4 bytes stretch）。它沒有 fiber count、filament diameter、yarn cross-section、filament directions、filament normal distribution 或 yarn centreline samples。Constant buffer 為 128 bytes；這是當前 HLSL ABI，不是新模型應永久沿用的限制。
+
+### 3.4 Renderer、blend 與 shadow pass
+
+目前 src/renderer.c：
+
+- silk_renderer_create_hosiery_pipeline 建立 HOSIERY VS／PS、input layout、128-byte constant buffer、兩個 cull state、blend state 和 depth state。
+- HOSIERY PS 的 SRV 只有 edgeShadowTexture:t0，sampler s0。
+- hosiery pass 在目前 silk_renderer_draw_frame 的 draw path 中執行；依 far／near leg predicate 繪製兩腿，每腿先 Cull Front，再 Cull Back。
+- Blend 為 straight-alpha：color Src=SRC_ALPHA、Dest=INV_SRC_ALPHA；depth test 為 LESS_EQUAL，depth write disabled。
+- silk_renderer_update_edge_shadow 將 skirt-owned 192-bin edge profile 更新到 192×1 RGBA8 texture。
+- 每腿另有 1024×1024 yarn-shadow depth／coverage targets，供 skin receiver shader 使用；它們不是 hosiery PS 的 texture maps。
+
+目前的透明雙面 rasterization 只是 surface compositing，不等於對每條 yarn／filament 排序，也不等於 volume rendering 或 multiple scattering。
+
+## 4. 貼圖與 shader resource：精確用途
+
+| 名稱 | 尺寸／格式 | Owner／使用者 | 實際用途 | 是 hosiery fiber map？ |
 |---|---|---|---|---|
-| `textures/skin_photo.png` | 256×512，RGBA8；WIC load，runtime mip chain | repository image | leg skin photo/color input，供 `skin.hlsl` | 否 |
-| `textures/skin_dermis.jpg` | 768×768，RGBA8；WIC load，runtime mip chain | repository image | dermis/broad skin field；影響 skin albedo、blood/pigment/follicle/roughness | 否 |
-| `textures/skin_grain.png` | 192×192，RGBA8；WIC load，runtime mip chain | repository image | skin grain／micro-normal input | 否 |
-| `edgeShadowTexture`／`edge_shadow_texture` | 192×1 RGBA8 | `silk_skirt` 的 192-bin edge profile；renderer 建立 SRV | 以周向角度取樣裙擺 edge／hem profile，供 hosiery 與 skin hem-light approximation | 否 |
-| 每腿 `hosiery_shadow_coverage` target | 1024×1024 RGBA8，獨立 RTV/SRV | renderer 動態建立；`hosiery_shadow.hlsl` caster pass 寫入 | R channel 保存 intact-yarn coverage proxy；G channel 為 0（no-fray path） | 否；不是彩色纖維貼圖 |
-| 每腿 `hosiery_shadow_depth` target | 1024×1024 R32_TYPELESS depth resource，DSV + R32_FLOAT SRV | renderer 動態建立 | 光源方向下 deformed hosiery geometry 的深度；skin receiver 用來估算 yarn shadow | 否 |
-| `textures/*` hosiery pattern map | 不存在 | — | HOSIERY 主 PS 沒有此類 bitmap SRV | — |
+| textures/skin_photo.png | 256×512 RGBA8 | WIC load；skin.hlsl t0 | 腿部 skin photo/color input | 否 |
+| textures/skin_dermis.jpg | 768×768 RGBA8 | WIC load；skin.hlsl t1 | broad dermis field，影響皮膚色彩／粗糙度等 proxy | 否 |
+| textures/skin_grain.png | 192×192 RGBA8 | WIC load；skin.hlsl t2 | skin grain／micro-normal input | 否 |
+| edgeShadowTexture／edge_shadow_texture | 192×1 RGBA8 UNORM | skirt simulation 擁有 edge profile；renderer 建立 SRV；hosiery PS t0、skin PS t3 | skirt hem／edge profile 的周向取樣，用於 hem-light approximation | 否 |
+| 每腿 hosiery_shadow_coverage | 1024×1024 RGBA8 | renderer 建立；shadow PS 寫入；skin PS t5 讀取 | R channel 為 intact-yarn coverage proxy；G channel 為 0 | 否 |
+| 每腿 hosiery_shadow_depth | 1024×1024 R32_TYPELESS depth resource，另以 R32_FLOAT SRV 讀取 | renderer 建立；shadow pass 寫入；skin PS t4 讀取 | light-space depth，用於皮膚上的 hosiery shadow test | 否 |
+| hosiery pattern bitmap | 目前不存在 | HOSIERY PS 沒有 pattern bitmap SRV | Knit／filament signal 目前由 HLSL procedural function 計算 | — |
 
-### 3.1 Skin maps 的使用者
+### 4.1 Skin receiver 與 shadow coverage
 
-`shaders/skin.hlsl` 綁定：
+目前 shaders/hosiery_shadow.hlsl 的 vertex shader 傳遞 current position 和 stretch；pixel shader 寫入：
 
-- `photo_texture : t0`：照片色彩／skin photo input。
-- `dermis_texture : t1`：較大尺度 dermis field，取樣多個通道影響血色、色素、follicle proxy 與 roughness。
-- `grain_texture : t2`：grain sample 影響 skin micro-normal／color。
-- `edge_shadow_texture : t3`：與 hosiery 共用的 192×1 hem edge profile。
-- `yarn_depth_texture : t4`：每腿 1024² shadow depth。
-- `yarn_coverage_texture : t5`：每腿 1024² coverage。
+$$r_{shadow}=\\frac{1}{1+2.65\\,\\operatorname{clamp}(stretch,0,5)}$$
 
-這些 maps 是皮膚材質或皮膚接收 hosiery shadow 的資源，不可把它們誤稱為 hosiery 的 fiber albedo／normal／roughness textures。
+R channel；G 為 0（固定無 tear/fray branch）。Skin shader 以 light matrix 投影位置，取樣 depth 和 coverage，做 3×3 weighted PCF／bias／contact attenuation。
 
-### 3.2 Yarn shadow 的物理意義與限制
+這個 stretch-derived value 仍存在，但它是 **skin-side shadow coverage proxy**。它不是目前 hosiery surface alpha，也不是實測 yarn volume fraction。若將來要把它物理化，必須由 projected yarn geometry／measured areal yarn coverage 推導，不能因同一公式曾出現在舊 hosiery alpha 就視為有效材料定律。
 
-`shaders/hosiery_shadow.hlsl` 的 VS 傳遞 current position 與 stretch；PS 將 `1/(1+2.65×clamp(stretch,0,5))` 寫入 coverage R channel，G/fray 固定 0。這個 R 值在 shader 註解中是 intact-yarn coverage proxy；它不是量測的實際 yarn volume fraction，也不是 shadow opacity 的物理解。
+## 5. 目前 HLSL：逐函式意義、限制與輸入輸出
 
-Skin receiver `silk_skin_yarn_shadow` 將 body-local position 乘 light matrix，使用 depth map，依 depth gap 計算 3×3 weighted PCF；`silk_skin_shadow_tap` 讀 coverage 的 R/G channel，再乘 contact／bias smoothstep。這是在皮膚上投射紗線結構陰影的近似。它不會反向產生 HOSIERY surface 上可見的單絲幾何，也不會取代 fiber-level scattering。
+本節以目前 blob c44b8183ff529f38a9ae0ccc4c4467c88e3db076 為準。
 
-## 4. 舊 HLSL：逐函式物理對照
+### 5.1 hosiery_vs_main
 
-以下函式描述 release1 pre-fix historical snapshot，而非目前 branch 的最終 HLSL。
+**輸入：** current position／normal、UV、rest wale、rest position、stretch。
 
-### 4.1 `hosiery_vs_main`
+**輸出：** clip-space position；current local position／normal；原始 normalized UV；rest wale direction；stretch proxy；riseChart=(x,y,blend)，其中：
 
-**程式行為：**將 current position 乘 MVP；傳遞 current normal、UV、rest wale、stretch；由 rest position 建立 rise chart：
+- blend = smoothstep(2.96,3.15,rest.y) × (1-smoothstep(0.13,0.31,abs(rest.x)))
+- riseChart.x = 0.5 + 0.43 × rest.x
+- riseChart.y = 0.84 + 0.13 × atan2(rest.z+0.055, 3.65-rest.y)
 
-- `blend = smoothstep(2.96,3.15,rest.y) × (1-smoothstep(0.13,0.31,abs(rest.x))))
-- `riseChart.xy = (0.5+0.43×rest.x, 0.84+0.13×atan2(rest.z+0.055,3.65-rest.y)))
+**物理意義：**以 rest-position landmark 建立另一組 rise chart coordinates，並混合兩個 surface parameterization。
 
-**物理對應：**rise 區域的 chart blending／UV parameterization，讓上部 garment region 有另一組 pattern coordinate。
+**優點：**普通腿 chart 和 rise chart 可分開調整。
 
-**優點：**把普通腿部 chart 與 rise chart 分開管理，避免直接以單一 UV chart 強迫跨越不同拓撲區域。
+**限制：**這是 position heuristic，不是依 stitch graph 或 yarn path 產生的 material coordinate；blend region 不保證真實紗線沿弧長與切線連續。Rise chart 是 2D parameterization，不是 yarn graph。
 
-**缺點：**blend 由 rest position 的人工區間決定，不是由實際 stitch topology、loop path 或變形後 material coordinates 推導。若 blend 在表面上空間變化，pattern phase／frequency 可能改變；它不保證 yarn path 跨 chart 的位置、切線與弧長連續。輸出 `riseChart` 仍是 2D coordinates，不是 yarn graph。
+### 5.2 silkBand
 
-### 4.2 `silkBand`
+目前公式：B(q)=cos(2πq) × exp(-3.2 × fwidth(q)^2)。
 
-歷史公式：`B(q)=cos(2πq) exp(-3.2 fwidth(q)^2)`。
+**物理意義：**週期 scalar signal 加 screen-space footprint attenuation。
 
-**物理對應：**週期訊號加 screen-space anti-aliasing attenuation。
+**優點：**能抑制無法在 pixel footprint 解析的高頻週期訊號。
 
-**優點：**當頻率在 pixel footprint 內無法解析時，降低週期訊號的 aliasing／閃爍。
+**限制：**fwidth 是螢幕導數，不是物理 yarn diameter、stitch pitch 或 surface roughness。cosine 不表示 loop cross-section，也不會產生 occlusion、height 或 scattering。未來多個不同 phase 的 pattern 必須各自評估 footprint，不應不加區分地共用一個 axis-maximum gate。
 
-**缺點：**cosine harmonic 不表示 loop cross-section 或纖維散射；`fwidth` 是 screen-space derivative，不是 yarn diameter、loop spacing 或固定世界尺度。相位輸入的變化只影響一個表面顏色訊號，沒有對應真實紗線遮蔽、透射或微表面法線。若同一 global resolve gate 乘上多個不同方向的 channel，單一軸的 minification 可能不合理地抑制其他軸的可解析細節。
+### 5.3 silkKnitMicrostructure
 
-### 4.3 `silkHash` 與 `silkNoise`
+目前實際計算：
 
-**程式行為：**以 `frac`、dot-product hash 與 smooth interpolation 建立 deterministic 2D value noise；`silkKnitDetail` 將其取樣於 `(u×47,v×1160)`，再乘 `exp(-fwidth(v)×410)`。
+- yarn = uv × (242,660)；
+- course = frac(yarn.y)；
+- knit field 為兩個 harmonic：
+  - 0.55 × silkBand(yarn.y + 0.24 × cos(2π × yarn.x))
+  - 0.45 × silkBand(2 × yarn.x + abs(course-0.5))
+- filament lane：
+  - needle = abs(frac(yarn.x+0.5)-0.5)
+  - yarnPath = 0.09 + 0.27 × sin(π × course)
+  - filament = exp(-((needle-yarnPath)/0.090)^2)
+- 只有 filament lane 使用雙軸 fwidth(yarn) gate；每個 knit harmonic 在 silkBand 內以自己的 phase derivative 過濾。
+- 輸出 float2(knit, filamentResolved × (filament-0.30))。
 
-**物理對應：**試圖模擬紗線粗細／表面不規則（slub-like variation）的低成本隨機場。
+**物理意義：**這是低成本 knit-like diffuse color modulation 和 filament-like lane 的視覺 proxy。
 
-**優點：**不依賴 bitmap，結果可重現；比固定單頻正弦更不容易形成單一明顯長週期。
+**優點：**目前兩組 knit harmonic 保持 coherent；將每個 harmonic 的 footprint 與 filament 的雙軸 resolve gate 分開，避免一個方向 minification 將另一方向仍可解析的 loop pattern 一併抹去；不需要外部 hosiery bitmap。
 
-**缺點：**noise 沒有和 yarn path、filament packing、twist、纖維長度、材料截面或製造變異建立統計對應；它只是 UV 上的標量場。乘上 `exp(-fwidth(v)×410)` 只按垂直螢幕 footprint 衰減，不能保證符合 2D anisotropic filtering。若把 noise 加進 surface albedo，畫面只會得到染色顆粒，不會得到纖維體積散射。
+**限制：**
+1. 242×660 是歷史視覺頻率，不是量測的 course／wale density 或 yarn length per fabric area。
+2. 0.090 是 UV-space Gaussian width，不是 filament 半徑或直徑。
+3. knit 和 filament 仍只影響 diffuse dye；沒有改 geometry、normal、depth、shadow caster 或 transmission。
+4. 目前 5.5%／3.5% modulation 是 provisional visual coefficients，沒有以目標商品反射影像 fit。
+5. 獨立 U×157 wale harmonic、slub noise、rib lane 已不在目前 function；不能把它們當作目前 shader features。
 
-### 4.4 `silkKnitDetail`
+**判定：**目前 function 是 procedural surface microstructure baseline，不是實際 knit-loop 或 filament geometry generator。它適合當作低成本遠距比較基線，不應作為近距纖維實作終點。
 
-歷史基底：`yarn = uv × (242,660)`。
+### 5.4 silkHemLight
 
-兩個 knit harmonics：
+讀取裙擺 edge profile，依 radial angle 取樣 edge RG，估計 hem height、air gap、below-hem distance，使用 smoothstep 組成 legacy/opening blend。
 
-- `0.55 × B(y + 0.24 cos(2πx)))
-- `0.45 × B(2x + |frac(y)-0.5|))
+**物理意義：**skirt hem 的遮蔽與開口亮度近似。
 
-Filament lane：
+**優點：**遮罩隨 skirt-owned edge profile 變化，不是固定水平 cut。
 
-- `course = frac(y)`
-- `needle = abs(frac(x+0.5)-0.5)`
-- `yarnPath = 0.09 + 0.27 sin(π course)`
-- `filament = exp(-((needle-yarnPath)/0.090)^2)`
+**限制：**不是 area-light visibility integral，也不是 yarn texture；係數沒有以 hem／hosiery radiometry 校準。
 
-另外有 slub noise 與 `wale=B(157u+0.10 sin(2π×12v)))。所有 channels 乘 `resolved = 1-smoothstep(0.19,0.58,max(fwidth(yarn.x),fwidth(yarn.y))))。
+### 5.5 silkSeatCavity 與 silkSeatContact
 
-**物理對應：**嘗試以週期 UV field 模擬 plain-knit loop／course／wale 的規律，並以 Gaussian lane 表示沿 course 變化的紗線輪廓；slub 表示紗線粗細不均。
+以 body-local position landmark、Gaussian 和 smoothstep 建立 seat cavity／fold band／contact attenuation。
 
-**優點：**能用極低幾何成本呈現規律 knit-like microstructure；相位公式可以和 UV chart 對應；screen footprint filter 能在縮小時抑制高頻閃爍。
+**物理意義：**局部遮蔽及接觸暗化的視覺近似。
 
-**主要缺點：**
+**優點：**在尚無完整 body/garment visibility 或 radiative-transfer 模型時，提供穩定的大尺度視覺線索。
 
-1. `242×660` 是視覺頻率，不是由產品的 course/wale density 或 yarn length per area 得到的數據。
-2. 兩個 cosine harmonics 是 scalar color fields；不會改變 surface normal、纖維 silhouette、遮蔽、局部高度或透射。
-3. `filament` 的 Gaussian profile 是 2D UV stripe，不是 filament tube；它沒有截面、橫向曲率、方向連續性或多根 filament packing。
-4. slub noise 沒有 yarn construction／製程統計校準。
-5. U×157 的獨立 wale harmonic 與 U×242／V×660 的 loop basis 不共享幾何相位，可能疊加出不屬於實際 stitch 的 beat／moire。
-6. 全通道共用 max(fwidth(U),fwidth(V)) resolve gate，對不同方向的 signals 過度簡化。
-7. Pattern 會跟 UV parameterization 而不是實際 material arc length 走；UV stretch、rise blend、曲率變化都會改變螢幕上的實際 loop 尺度。
+**限制：**沒有讀取 contact pressure、gap field、摩擦或測量 BRDF；不能生成 yarn／fiber self-occlusion。
 
-**關鍵判斷：**這個函式是 procedural knit texture generator，不是 yarn／fiber geometry generator。畫面上「像表面裝飾」是它的模型結構預期，而非一定是 shader compile 或 texture loading failure。
+### 5.6 silkKeyLight、silkEdgeLight、silkSightLine
 
-### 4.5 `silkHemLight`
+只 normalize constant-buffer vectors，分別提供 key direction、edge direction、view direction。它們不是光源面積、angular distribution、environment radiance 或光譜資料。
 
-**程式行為：**以 `atan2(p.x,p.z+0.048)/(2π)` 取得周向座標，從 192×1 edge texture 取 `edge.rg)，推估 hem height、air gap、below-hem distance，再以多個 smoothstep 組成 legacy/opening blend。
+### 5.7 silkAnisotropicLambda
 
-**物理對應：**裙擺邊緣對褲襪／皮膚的遮蔽與 hem-facing illumination approximation。
+把 view/light direction 投影至 wale/course tangent axes，依兩方向 roughness 計算 Smith-like masking-shadowing lambda。
 
-**優點：**可讓 skirt hem 的遮蔽與裙擺輪廓跟隨 skirt-owned edge profile，而不是完全固定的水平遮罩。
+**物理意義：**單層 anisotropic microfacet surface 的遮蔽近似。
 
-**缺點：**edge texture 是裙擺一維 profile，不是 yarn map；`air`、`hem` 與 smoothstep 的係數是 heuristic，沒有 area-light visibility 或真實接觸距離積分。它影響整體 brightness，但不是纖維細節。
+**優點：**比手寫亮條更接近 microfacet BRDF 結構。
 
-### 4.6 `silkSeatCavity` 與 `silkSeatContact`
+**限制：**方向軸是 fabric surface tangent basis，不是單根 filament tangent；roughness 並非由纖維／紗線截面與高度統計 fit。
 
-**程式行為：**以 position-local 的 x/y/z 和 Gaussian／smoothstep 區域，建立 seat cavity、fold band 與 contact attenuation。
+### 5.8 silkAnisotropicGGX
 
-**物理對應：**模擬臀部／大腿交界處的遮蔽、接觸與凹陷陰影。
+目前候選參數：roughnessW=0.34、roughnessT=0.48、F0=0.04。函式以 anisotropic GGX NDF、Smith-like geometry、Schlick Fresnel 組合 specular lobe。
 
-**優點：**在缺少完整 garment/body radiative transfer 的情況下，補上局部 contact shading。
+**優點：**有明確 surface microfacet interpretation，能表達 fabric-level directional sheen。
 
-**缺點：**不是從 contact pressure、gap field、surface visibility 或 measured BRDF 推導；以固定 model-space landmarks 定義，對 pose／body variation 的物理泛化有限。它只能改變亮度，不會生成 yarn/fiber occlusion。
+**限制：**
+- 0.34／0.48／0.04 全是 uncalibrated starting values。
+- F0=0.04 不能當成目標 polyamide/elastane filament 的實測 Fresnel reflectance。
+- 沒有 filament cross-section、折射／吸收、內部透射、multiple scattering 或 yarn-volume occlusion。
+- 兩個 directional samples 不是對真實 softbox／environment radiance 的完整積分。
 
-### 4.7 `silkKeyLight`、`silkEdgeLight`、`silkSightLine`
+### 5.9 hosiery_ps_main
 
-三者只是 normalize constant-buffer vectors。
+目前主要計算順序：
 
-- Key light：單一方向光近似。
-- Edge light：另一個手工指定方向光。
-- Sight line：camera view direction。
+1. normalize current normal，建立 view／facing。
+2. 以 rest-position rise blend 混合 ordinary UV 和 rise chart UV，呼叫 silkKnitMicrostructure。
+3. 以 baseDensity=0.966 及 view angle 計算 surface alpha baseline。
+4. 從 screen-space position／UV derivatives 建立 tangent，結合 rest wale 建立 W/T frame。
+5. 計算 directional lighting、anisotropic GGX、grazing／edge terms。
+6. 只把 knit／filament microstructure 乘到黑色 diffuse dye；不讓它改 alpha 或 GGX。
+7. 乘上 hem／seat attenuation。
+8. 輸出 RGB 和 clamp 後的 alpha。
 
-它們提供 BRDF 的方向輸入，但沒有光源面積、角度分布、光譜、environment illumination 或實際場景 radiance。真實布料的高光位置／寬度會依光源 angular extent 與 fiber/yarn geometry 變化；兩個固定方向不能代表完整照明環境。
+**Surface alpha 的歷史／現況區分：**
 
-### 4.8 `silkAnisotropicLambda`
+- 目前 surface alpha 公式：density = 1 - (1-baseDensity)^(1/max(0.20,facing^0.71))，最後 clamp 至 0.98。
+- baseDensity=0.966 來自 HTML 經驗式 0.246+0.0060×120。它不是物理面密度、porosity、transmittance 或由 120D 推出的 opacity。
+- 舊 release1 曾將 R(e)=1/(1+2.65e) 與 stretch 合併進 alpha retention；目前 hosiery surface alpha 已不使用這個 stretch retention。
+- 同型式公式仍在 hosiery_shadow.hlsl，但用途是 skin-side shadow coverage proxy，不能混稱為目前 hosiery alpha。
 
-**程式行為：**將 view/light direction 投影到 wale/course tangent axes，經 roughness axes 計算 slope term，再以 `0.5(sqrt(1+slope²)-1)` 形成 Smith-like masking-shadowing lambda。
+## 6. 實作目標：建立可量測的材料與幾何資料契約
 
-**物理對應：**微表面分布造成的 masking／shadowing。
+本節是 [PROPOSAL]。以下名稱是建議的概念資料型別，不是目前 repository 已存在的 C struct／API。
 
-**優點：**比單純 `pow(dot(N,H),n)` 更有明確 microfacet interpretation；可表達方向性粗糙度。
+### 6.1 單位與資料狀態規範
 
-**缺點：**輸入 wale/course axes 是表面切線，不是單絲軸線；roughness 參數不是由纖維截面、紗線扭轉或表面高度統計反推。模型將 fabric surface 當作單層 anisotropic microfacet surface，忽略紗線的 volumetric cross-section、內部纖維散射與 loop self-occlusion。
+| 欄位類型 | 建議單位 | 規則 |
+|---|---|---|
+| 世界／材料位置、長度、半軸 | m | 不把現有 model-space unit 直接標成 SI |
+| 時間 | s | fixed-step time 與 display time 分開 |
+| 質量 | kg | 不從未量測厚度推質量 |
+| Yarn linear density | kg/m | 由 denier 或供應商 tex/dtex 換算 |
+| Yarn length per fabric area | m/m²（等同 m⁻¹） | 需 stitch length、course/wale density 或實測 |
+| Fabric areal mass | kg/m² | 由 linear density × yarn length per area 得到 |
+| Course／wale density | m⁻¹ 或 courses/cm、wales/cm | 記錄方向與伸長狀態 |
+| Stitch length | m/stitch | 說明量測或推導方法 |
+| Strain | dimensionless | 記錄分量與材料方向 |
+| Stress | Pa | 只有 constitutive law／量測支持時才輸出 |
+| Refractive index | dimensionless，依波長 | 不用單一未知常數冒充完整 optical data |
+| Absorption coefficient | m⁻¹，依波長 | 記錄量測條件 |
+| Reflectance／transmittance／coverage | dimensionless | 三者不同欄位，不共用 density/alpha 名稱 |
+| Yarn twist | turns/m 或 rad/m | 不從視覺 pattern 推導 |
 
-### 4.9 `silkAnisotropicGGX`
+每項材料值附 status：measured、manufacturer_specified、literature_prior、estimated 或 unknown；另保存 sample/batch、方法、方向、伸長、溫濕度、重複次數、uncertainty 和來源。Unknown 不得被默認轉成 0 或「常見尼龍值」。
 
-**程式行為：**以 anisotropic GGX NDF、Smith lambda visibility 與 Schlick Fresnel 組合 specular term。歷史候選值為 `roughnessW=0.34`、`roughnessT=0.48`、`F0=0.04)。
+### 6.2 120D 可直接給出的值
 
-**物理對應：**介電表面微表面反射的簡化 BRDF。
+Denier 定義為 9,000 m 紗線的克數。因此 120D：
 
-**優點：**比手工 Gaussian highlight strip 有較清楚的 BRDF 結構；可用不同 wale/course roughness 表示方向性高光。
+$$\\lambda_y=\\frac{120\\ g}{9000\\ m}=1.333333\\ldots\\times10^{-5}\\ kg/m$$
 
-**缺點：**
+即 yarn linear mass density。這不代表總 yarn 直徑、每根 filament 的直徑、filament count、cross-section、密度、porosity、opacity 或 transmittance。
 
-1. `F0=0.04` 是一般介電材料常見起點，不代表已量測的 nylon 纖維／成品褲襪。
-2. roughness 0.34／0.48 未從 yarn/fiber surface profilometry 或 gonioreflectometry fit。
-3. 這是 surface microfacet lobe，不是纖維 BSDF／BCSDF；沒有 fiber cross-section、內部透射、吸收、多重散射或 yarn-level volume occlusion。
-4. W/T 是 fabric tangent frame，不能直接解釋為每根 filament 的 tangent。
-5. 只有兩個方向光 sample，不是對實際 area light／environment 做積分。
+只有取得實際 yarn length per fabric area 後，才能用下式計算 fabric areal mass：
 
-### 4.10 `hosiery_ps_main`
+$$\\mu_A=\\lambda_y\\frac{L_y}{A_{fabric}}$$
 
-此函式將前述資料整合：
+其中 L_y/A_fabric 是單位 fabric area 中的 yarn length，單位 m/m²。即使已知總 denier，未知道 yarn construction 仍不能將總紗線線密度唯一拆成每根 filament 的線密度。
 
-1. normalize vertex normal，建立 view／facing。
-2. 取得 knit detail；rise 區將 ordinary chart 與 rise chart 的 detail 混合。
-3. 以 `baseDensity=0.966` 和 view angle 建立 coverage baseline；舊版再加 knit/slub/loop contributions。
-4. 用 `ddx/ddy` 的 position／UV derivatives 建立 tangent；結合 restWale 與 stretch 建立 W/T。
-5. 計算 softbox／rim directional lights、GGX specular 與 grazing terms。
-6. 舊版將 loop／knit/slub/wale/rib 與 stretch retention 加到 color／alpha。
-7. 最後乘 `silkHemLight × silkSeatContact)，回傳 color 與 alpha。
+### 6.3 建議的概念資料結構
 
-**物理分層缺陷：**一個 PS 同時負責 coverage、diffuse dye、procedural stitch color、anisotropic specular、hem occlusion、seat contact。它沒有將 yarn geometry、fiber scattering、pore transmission、skin transmission、surface reflection 分成可獨立量測的層。
+**A. Material specification（產品／材料 metadata）**
 
-**Alpha 的特別限制：**`baseDensity=0.966` 源自 HTML 經驗式 `0.246+0.0060×120`，不是 120D 的物理 opacity。舊 `R(e)=1/(1+2.65e)` 將 solver scalar stretch 轉成 coverage retention，會使局部 patch 的透明度跟著 solver patch 變化；這正是後續 release2 修正要切斷的錯誤關係。
+HosieryMaterialSpec 應保存：
 
-## 5. 為什麼「纖維」難以辨識：由現有模型推得的具體原因
+- declared_denier、yarn_linear_density_kg_per_m；
+- fiber_material[]、composition fractions；
+- filament_count、每絲 DPF 或 distribution；
+- yarn construction（single／multifilament、covering、twist、core/sheath 等）；
+- filament/yarn cross-section descriptor；
+- elastic_setting=65 作 project compatibility metadata，不作物理材料係數；
+- 每個欄位的 status、source、uncertainty。
 
-1. **沒有單絲幾何。** Surface triangle rasterization 只知道 garment surface；HLSL 的 Gaussian filament 是 color lane，不存在 filament silhouette 或 parallax。
-2. **沒有 yarn volume。** 真實紗線是多根纖維構成的集合；纖維之間有遮蔽、空隙、反射與內部散射。舊 shader 沒有這一層。
-3. **沒有纖維方向場。** W/T 是 fabric wale/course tangent frame，不是每根 filament 的三維方向分布。
-4. **沒有 filament cross-section。** 圓形、三葉形或其他截面會改變反射與 luster；shader 沒有截面資料。
-5. **沒有 fiber-level BSDF/BCSDF。** GGX 是整個表面的 microfacet approximation；它不描述單根纖維內外界面與透射。
-6. **紋理只影響 surface color。** 舊 knit/filament/slub/wale 主要加在顏色，並不產生幾何高度、normal microstructure 或體積遮蔽。
-7. **微對比與高光未校準。** 小振幅 color modulation 與固定 F0/roughness 不會自然重建實物紗線反射；單純提高振幅會提高裝飾感。
-8. **UV 不等於 material distance。** 在腿部曲率與 rise chart 混合處，固定 UV frequency 的實際世界尺度不均勻。
-9. **影子是 receiver-side approximation。** Yarn shadow pass 的 coverage channel 是 stretch-derived scalar proxy；它可在皮膚上形成 shadow，不會讓 hosiery 本身的 filament 變成可見立體纖維。
-10. **透明片材合成不是多重散射。** Alpha blend 只近似 surface coverage；它不處理多層 yarn/fiber 的 wavelength-dependent absorption、forward scattering 與 backscattering。
+**B. Knit unit cell（實際針織單元）**
 
-因此，舊模型可呈現 knit pattern，卻不能僅靠它產生可靠的 fiber-level realism。
+KnitUnitCell 應保存：
 
-## 6. 與材料力學、紡織幾何及物理光學的對照
+- course pitch、wale pitch（m）；
+- stitch length（m）；
+- relaxed reference dimensions；
+- 連續 yarn 的 ordered centreline samples；
+- loop/stitch identity、yarn connectivity、跨 cell 的連接邊；
+- sample 的局部切線和必要的建構 frame；
+- source image／microscopy scale calibration 與 uncertainty。
 
-### 6.1 Knit geometry／mechanics
+不能只有兩組 frequency 或一張無尺度 seamless bitmap。幾何單元要能在 course／wale 鄰接處拼接，且 yarn graph 必須連續；若目前只有單個 isolated loop，不能將它宣稱為完整 fabric topology。
 
-針織布不是在平面上貼上兩組正弦紋理。Loop 由連續 yarn 形成，具有 yarn bending、loop length conservation、接觸／摩擦與拓撲 crossing。拉伸時先有 loop rotation／straightening，再逐漸進入 yarn extension／jamming；course、wale、shear 與局部曲率會共同影響 response。
+**C. Surface binding（微結構到動態 garment surface 的綁定）**
 
-Poincloux、Adda-Bedia、Lechenault（2018）以 nylon knitted sheet 的實驗與模型，將 yarn bending energy、yarn length conservation、stitch topology constraints 連結到整體形狀與 tensile response。Dinh、Weeger、Kaijima、Yeung（2018）則以 yarn-level mesostructure 的 representative unit cell、transversely isotropic yarn、contact friction 與 periodic boundary conditions 預測 tensile/shear properties，並與實驗資料比較。兩者都顯示 loop/yarn geometry 與接觸是力學核心，不能由 `stretch` scalar 或 UV sine wave 取代。
+每個 yarn centreline sample 建議有：
 
-本專案目前 CPU mesh/solver 是 surface patch spring dynamics；可用於互動與形變，但沒有足夠材料輸入建立真實的 wale/course/shear constitutive law。其 stretch proxy 不應控制真實孔隙率或透射率，除非後續以同款 hosiery 的受控 biaxial extension／optical measurement 建立關係。
+- chart_id：leg-left、leg-right、rise 或其他 material chart；
+- triangle_id：在 rest hosiery surface topology 中的三角形識別；
+- barycentric weights (b0,b1,b2)，滿足 b0+b1+b2=1；
+- topology/version identifier；
+- rest-space offset／orientation data（若中心線不位於 surface 中面）。
 
-### 6.2 Hosiery reflectance／transmission
+每個 fixed step 後，利用同一 triangle 的 current vertices 更新綁定位置：
 
-Morooka、Wakashima、Matsumoto、Morooka（1999）直接研究 pantyhose leg-section fine-knit fabrics，改變 incident／receiver angles 與樣本相對方向，分析反射點分布及強度；這與單一固定方向 GGX lobe 有重要差異：實際反射受 yarn structure、角度及樣本方向影響。
+$$x(q,t)=b_0x_0(t)+b_1x_1(t)+b_2x_2(t)$$
 
-Sirikasemlert、Tao、Dhingra（1997）提出 single-jersey knitted fabrics 的 goniophotometric model，將 fiber refractive index、yarn/fiber cross-section、knitting angle 與 incident angle 納入，並以測量曲線做驗證。Sirikasemlert、Tao（1999）再將理論擴展至 multifilament yarn，研究 fiber refractive index、yarn cross-section、incident angle、fiber ellipticity 對反射曲線與 luster 的影響。這些參數在舊 shader 中沒有完整輸入。
+這比每幀重新由 UV 搜尋三角形更穩定，也能避免 rise chart UV blending 導致 yarn path 相位漂移。若 surface topology 改變，必須重建 bindings；只改 vertex positions 時可沿用 triangle ID／barycentric weights。
 
-Morooka 等人（1999）對 pantyhose/tights 的視覺印象與 optical properties 量測，使用不同 yarn structure、不同厚度樣本，檢查 color、transparency 與 step-luminance distribution；結果也顯示外觀評價與樣本結構及穿著／疊穿狀態相關。這支持把 color、transmission、reflectance 分開量測，而不是把 120D 直接映射成單一 alpha。
+此 binding 是把獨立 yarn geometry 隨 surface deform 的視覺映射，不是 yarn-level mechanics。若 yarn／loop 接觸實際影響 cloth mechanics，則需將 yarn graph 加入物理 solver 或以經驗證的 homogenized shell constitutive law 表達，不能只做 render-time tube displacement。
 
-### 6.3 Fiber scattering 與 textile appearance
+**D. Optical specification（光學資料）**
 
-Aliaga、Castillo、Gutierrez、Otaduy、Lopez-Moreno、Jarabo（2017）提出 textile fiber appearance model，指出 cloth 是 volumetric、multiscale material，單根 fiber 的 shape 與 low-level optical/geometric parameters 會影響 scattering；其 BCSDF 以真實 yarn measurement／textile parameters 為基礎。這與目前 surface-only GGX 的層級不同。
+至少分開保存：
 
-此研究的啟示不是「直接移植其模型」，而是：若目標是辨識 filament，而非僅辨識 knit pattern，必須有 fiber/yarn geometry 或其統計等效表示，並考慮 fiber-level scattering。對即時 renderer，可能採多尺度／預積分或 yarn-level statistical model；但具體方案須先依目標產品資料、效能與驗收條件比較。
+- fiber-level refractive index／absorption（波長依賴）；
+- fiber cross-section 與 orientation distribution；
+- yarn-level scattering／packing／void；
+- fabric-level directional reflectance、transmittance、projected coverage；
+- dye／finish、sample thickness、stretch state、backing/background。
 
-### 6.4 Nylon optical constants 的限制
+可以由量測資料建立 fiber/yarn scattering table 或 BCSDF lookup；每項 LUT 必須記錄輸入參數範圍、測量光譜／角度、插值方法和 calibration status。
 
-Polyamide/nylon 的 refractive index 與 birefringence 會依 polymer type、drawing/orientation、wavelength、strain、treatment 改變。文獻中的 nylon 6 或 nylon 6.6 數值不可不加區分地當作本產品 filament 的常數。產品的 yarn construction、filament count、DPF、截面、染料、finish、covering yarn 與伸長狀態均可能影響最終反射／透射。
+## 7. Yarn／loop geometry：建構及隨 surface 變形
 
-120D 只定義線密度；不能由此推出 filament diameter、截面、filament count、折射率、粗糙度或 BSDF。
+### 7.1 不可由目前 UV 直接猜 loop path
 
-## 7. 目前公式與真實物理的對照表
+目前 normalized UV 僅用於 surface shader lookup。未來 loop path 必須先在有物理尺度的 reference material coordinates 中定義，例如：
 
-| 現有程式量／公式 | 真實世界可能對應 | 目前優點 | 主要缺陷／不可宣稱 |
+- ξ：course direction，單位 m；
+- η：wale direction，單位 m；
+- s：沿連續 yarn centreline 的弧長，單位 m；
+- r(s)：由 microscopy／經過驗證的 knit geometry model 得到的三維中心線。
+
+一個 unit cell 中的 loop path 必須有進入、離開相鄰 cell 的連接點和一致切線；若 yarn construction 或 knit topology 不明，先把 model 標為 illustrative_geometry，不得宣稱是真實 120D loop。
+
+Morooka 等人的 pantyhose cylinder stitch geometry 研究提供 loop/cylinder parameterization 的研究依據；但該論文樣本及假設不能直接視為本商品規格。【turn484561search2】
+
+### 7.2 Rest path 到 garment surface
+
+建議兩層 mapping：
+
+1. 在 measured material coordinates 建立 yarn／loop path；
+2. 透過 SurfaceBinding 將 centreline sample 對應到 garment rest surface，並保存 triangle+barycentric identity。
+
+對每個動態 substep，按 barycentric interpolation 更新 centreline base position，再加上 yarn cross-section 的 offset。不可只以 uv×(242,660) 作為 material distance，也不可把 rise chart blending 的輸出當作 topology graph。
+
+當 garment strain 較大時，還要判斷「只對 rest surface 作 barycentric deformation」是否足夠。若實際 yarn 會相對 loop contact、滑移或重新排列，固定綁定只是近似，需升級為 yarn/loop solver 或在 shell 模型中校準相對滑移。
+
+### 7.3 Yarn cross-section 與 tube frame
+
+只有取得 cross-section measure 後，才可建立真實尺寸的 yarn tube。若截面近似橢圓，半軸 a,b 都以 m 保存；不得從 denier 直接反推 a,b。若 yarn 是 multifilament bundle，外包絡 tube 只表示 yarn boundary，不能冒稱每根 filament geometry。
+
+**[PROPOSAL]** 對中心線 sample p_i：
+
+1. tangent：t_i = normalize(p_(i+1)-p_(i-1))，端點用單側差分；
+2. 初始 normal：將綁定 surface normal 投影至 tangent 的垂直平面，再 normalize；
+3. 後續 frame 使用 parallel transport，把前一 sample 的 normal 以兩個 tangent 間的最小旋轉帶到下一個 tangent；
+4. 若 tangent 幾乎相同，沿用上一 frame；若近乎反向，使用上一個 binormal 作穩定 180° rotation axis，並記錄此處為 high-curvature／degenerate case；
+5. binormal 由 b_i = normalize(cross(t_i,n_i)) 得到；
+6. 若有實測 yarn twist，依 turns/m 或 rad/m 旋轉截面 frame；無 twist data 時不可填入任意「物理 twist」。
+
+橢圓截面的 ring vertex 可由下式建立，再連接相鄰 ring 形成 tube triangles：
+
+$$v(i,\\theta)=p_i+a\\cos\\theta\\,n_i+b\\sin\\theta\\,b_i$$
+
+此公式只定義幾何離散方式；a,b、ring count、sample spacing 和 twist 都須由目標精度／實測／數值收斂決定，不是本文件給定的產品參數。
+
+對每條 loop 還必須測試自交、相鄰 yarn 交疊、body penetration、seam continuity 和由 frame transport 造成的 twist flip。Tube geometry 只提供 yarn-level silhouette／occlusion；若沒有每根 filament 的路徑與截面，仍不能稱為 explicit filament rendering。
+
+### 7.4 Near／mid／far representation
+
+**[PROPOSAL]** 後續比較三種尺度，而不是強迫一種幾何涵蓋所有距離：
+
+- Near／macro：explicit yarn tubes；只有在 filament specification 足夠且像素確實解析時，才進一步建立 explicit filaments。
+- Mid：yarn geometry 或 yarn-volume statistical scattering，保留 loop curvature、self-occlusion 和 directional highlight。
+- Far：以量測或離線 yarn model 預積分的 fabric BSDF／BCSDF、coverage/transmission 與 mip-filtered material parameters 表示。
+
+LOD 的切換依 projected feature size 和 pixel footprint，不以固定世界距離硬切。遠距離必須對 coverage、reflectance 和 transmittance 做面積／能量一致的 aggregation；不能只把 loop pattern blur 掉，卻保留過強的高光或錯誤 alpha。
+
+## 8. Mechanics：從現有 scalar stretch 到可校準材料量
+
+### 8.1 物理 reference state
+
+若採 shell／cloth candidate，建立有 SI 單位的 reference material coordinates X=(ξ,η)，並使用目前變形後的位置 x(X,t)。對局部 chart，deformation gradient 可由兩個 material basis 的 current spatial derivatives 組成：
+
+$$F=[\\partial x/\\partial\\xi,\\partial x/\\partial\\eta]$$
+
+其 2D metric 可寫成 C=FᵀF；若 reference basis 為正交且單位一致，Green–Lagrange strain 為 E=0.5(C-I)。若基底不是正交或 chart metric 不等距，必須使用 reference metric 做一致比較，不能把 normalized UV 差分直接當 SI strain。
+
+至少要能分辨 wale-direction extension、course-direction extension、in-plane shear、membrane deformation 與 bending、contact/slip，以及必要時的 rate dependence、hysteresis 和 internal variables。
+
+這些是輸出變數的定義層級，不代表已選定某個特定 constitutive equation。實際 energy／stress law 必須由目標布料的 wale/course tensile、biaxial、shear、bending、friction 與 cyclic test fit。
+
+### 8.2 候選模型比較
+
+| 模型族 | 可提供的東西 | 優勢 | 主要風險／驗證 |
 |---|---|---|---|
-| normalized UV `u,v` | 周向／腿長 chart coordinate | 容易建立 pattern | 不是實際弧長、course/wale density |
-| `uv×(242,660)` | 規律 loop/course frequency 的視覺 proxy | 低成本 pattern | 不是量測 stitch count |
-| `silkBand` cosine | 週期明暗訊號 | 可 anti-alias | 不是紗線截面或 BRDF |
-| `silkNoise` slub | yarn irregularity | 破除完美週期 | 沒有製程統計校準 |
-| Gaussian filament lane | filament/yarn lane silhouette 的色彩 proxy | 可見細線 | 無 3D tube、截面、parallax、occlusion |
-| `rest_wale`／W/T | fabric material directions | 支援 anisotropic response | 不等於每根 filament axis |
-| `stretch` | 局部 solver geometry change | 可供視覺診斷 | 不是 stress/strain tensor 或 pore ratio |
-| `baseDensity=0.966` | 視覺 coverage baseline | 保持黑色絲襪整體效果 | 非實測 opacity/transmittance |
-| `F0=0.04` | generic dielectric starting point | 合理的初始 BRDF 參數 | 非 nylon fiber / hosiery calibration |
-| roughness 0.34/0.48 | wale/course directional microfacet width | 可呈現方向性 sheen | 非實測 yarn/fiber roughness |
-| 192×1 edge profile | hem boundary / skirt edge visibility | 跟隨裙擺形狀 | 不是纖維或褲襪 pattern map |
-| 1024² yarn depth/coverage | light-space yarn shadow proxy | 皮膚可收到褲襪投影 | 非 fiber volume、非真實 yarn opacity |
-| alpha blend | surface coverage compositing | 適合即時薄片近似 | 非多重散射／spectral transmission |
+| Legacy patch spring | 目前可互動的 surface displacement | 最低整合成本、可作 A/B | 沒有 SI calibration，不應視為物理模型 |
+| Anisotropic shell／cloth | fabric-level membrane／shear／bending state | 容易將量測曲線映射至全局 surface | 網格／時間步敏感、接觸與 hysteresis 需驗證 |
+| Yarn／loop graph | 顯式 yarn length、bending、loop contact、friction | 最接近 stitch／yarn mechanics | topology／接觸數量與 runtime cost 高 |
+| Hybrid shell + yarn representation | shell 負責全局 response；yarn geometry/optics 負責局部外觀 | 可把物理成本與視覺細節分尺度 | shell deformation 對 yarn path 的 mapping 必須量測驗證 |
 
-## 8. 後續研究需要的實物資料與可驗證假說
+Poincloux 等人以 knitted fabric 幾何、yarn bending、yarn length 和 stitch topology 連結整體形狀與彈性；Dinh 等人以 representative unit cell／mesoscale yarn 結構比較 tensile／shear response。這些研究支持以 loop/yarn geometry 和方向性材料行為作模型依據，但不替代本商品的材料量測。【turn484561search4】【turn484561search8】
 
-不在本輪修改程式。若未來要判斷何種模型值得實作，至少要為同一批目標黑色 120D hosiery 建立：
+### 8.3 與現有 native solver 的整合邊界
 
-1. **Yarn construction**：ground/cover yarn composition、filament count、DPF、total denier、twist/covering level、filament cross-section。
-2. **Knit geometry**：relaxed/stretched course density、wale density、stitch length、yarn length per unit area、fabric thickness、areal mass。
-3. **Mechanical data**：wale/course tensile curves、biaxial response、shear、bending、friction、loading/unloading hysteresis、cyclic recovery。
-4. **Optical data**：spectral reflectance/transmittance、gonioreflectance／BRDF/BSDF、不同角度與方向、不同伸長、不同 backing/background、黑色染料與 finish 資訊。
-5. **Imaging protocol**：固定相機、焦距／視角、曝光、光源 angular extent、光譜、偏振條件、背景、腿模曲率與伸長；同時拍 macro yarn／stitch、近距、一般觀看距離。
-6. **Calibration**：把每個參數標示為 measured、manufacturer-specified、literature prior、estimated 或 unknown；保留 sample batch、儀器、校正與 uncertainty。
+- 保留 silk_stocking_step_cpu_reference 作 legacy baseline；另立明確命名的 target-model CPU reference。
+- 可先以獨立 prototype／offline patch 取得 material curve fit、unit-cell deformation 和 yarn path deformation，不必先改 authoritative runtime solver。
+- 依 project roadmap，Stage 5 HTML repeatability capture 不是開展材料研究或 offline prototype 的前置條件；但在 correctness gate 完成前，不應宣稱舊 solver 已被新模型取代，也不應把新物理 solver 混入既有 runtime without regression。
+- Drag handle 仍是 kinematic constraint。從 solver state 推導的力、strain、stress 和 contact response 必須分別保存；pointer displacement 和 legacy tension 不直接作材料 stress。
 
-可先檢驗的假說：
+## 9. Optics：反射、透射、孔隙與 skin shadow 分離
 
-- H1：release1 的「裝飾感」主要由 surface-only periodic color fields，而不是 fiber geometry／fiber scattering 缺失造成。
-- H2：當前 W/T anisotropic GGX 可呈現 fabric-direction sheen，但不能重建 filament-level luster 的 angular distribution。
-- H3：同一 UV frequency 在腿部不同曲率／伸長下代表不同 world-space stitch size。
-- H4：若只增加 knit/filament color amplitude，會提升紋理對比，卻不會改善 fiber volume cues。
-- H5：skin-side yarn shadow 可改善皮膚接觸的空間線索，但不能使 hosiery 自身出現真實 filament silhouette。
+### 9.1 至少四種不同光學量
 
-以上均是可由 controlled render／sample measurement 反駁的假說，不是已完成實驗的結論。
+1. Fiber/yarn reflection：纖維表面 Fresnel、截面形狀、方向分布、吸收和 fiber-to-fiber scattering。
+2. Fabric-level reflectance：許多 yarn/loop 聚合後的方向性反射；可以用 BRDF 或更完整的 BCSDF／textile scattering representation。
+3. Transmission：光穿過 yarn/fiber bundle、loop opening 和 fabric backing 的光譜／方向性結果。
+4. Projected coverage／pore fraction：投影方向下 yarn 覆蓋和孔隙面積的幾何統計；它不等同表面 alpha，也不等同光譜 transmittance。
 
-## 9. 研究來源（學術著作）
+Sirikasemlert、Tao、Dhingra 的 knitted-fabric goniophotometric model 將 refractive index、fiber/yarn cross-section、knitting angle 和 incidence angle 納入；Sirikasemlert、Tao 的 multifilament model 進一步分析 yarn cross-section、fiber ellipticity 等對 specular reflection 的影響。這說明以單一 surface F0／roughness 無法識別所有 yarn/fiber optical effects。【turn484561search1】【turn484561search5】
 
-以下列出已核對的作者、標題、期刊／卷頁與 DOI。英文標題附中文暫譯；本文以摘要／書目可核實的範圍作轉述，不將摘要轉述冒充全文逐字引文。
+Morooka 等人直接研究 pantyhose cloth 的反射分布及方向變化，並研究不同 yarn structure／厚度的 pantyhose/tights color、transparency 和 luminance。這些資料支持把 reflectance、transparency 和 sample construction 分開量測。【turn484561search3】【turn484561search0】
 
-1. **Hideo Morooka, Yoichi Matsumoto, Harumi Morooka（1998）**，*A Geometric Analysis of the Stitch Form of a Circular Plain Knit Fabric Inserted Over a Cylinder*（中文暫譯：圓筒上圓形平針織物線圈形態的幾何分析），*Textile Research Journal* 68(12)，DOI：https://doi.org/10.1177/004051759806801208。研究對象是 pantyhose leg 的 circular plain-knit stitch geometry；模型變數包括 cylinder radius、yarn diameter、courses、wales、covered height、course yarn length。來源：https://journals.sagepub.com/doi/10.1177/004051759806801208
+### 9.2 光譜與能量帳
 
-2. **Hideo Morooka, Kiyohito Wakashima, Yoichi Matsumoto, Harumi Morooka（1999）**，*Reflective Properties of Pantyhose Cloth as Analyzed by an Image Analysis System*（中文暫譯：以影像分析系統分析褲襪布料的反射特性），*Textile Research Journal* 69(1)，68–74，DOI：https://doi.org/10.1177/004051759906900111。研究改變褲襪細針織樣本的入射／接收角與樣本方向，量測反射點分布及強度。來源：https://journals.sagepub.com/doi/10.1177/004051759906900111
+**[PROPOSAL]** 光學資料以 wavelength λ、入射方向 ω_i、出射方向 ω_o、材料伸長／結構狀態為索引；反射與透射應由各自測量或 physically based model 提供。
 
-3. **Hideo Morooka, Kiyohito Wakashima, Yoshiaki Azuma, Yoichi Matsumto, Harumi Morooka（1999）**，*Visual Impression and Optical Properties of Pantyhose and Tights*（中文暫譯：褲襪與厚褲襪的視覺印象及光學性質），*Sen'i Kikai Gakkaishi / Journal of the Textile Machinery Society of Japan* 52(9)，T186–T194，DOI：https://doi.org/10.4188/transjtmsj.52.9_T186。測量 yarn structure／厚度不同樣本的 color、transparency 與 step-luminance distribution。來源：https://www.jstage.jst.go.jp/article/transjtmsj1972/52/9/52_9_T186/_article/-char/en
+對簡化的薄布像素，可先用概念式表示：
 
-4. **Alec Sirikasemlert, Xiaoming Tao, Rup Dhingra（1997）**，*A Mathematical Model for Prediction of Goniophotometric Curves for Single-Jersey Knitted Fabrics*（中文暫譯：單面平針織物測角光度曲線預測的數學模型），*Journal of the Textile Machinery Society of Japan* 50(11)，T307–T315，DOI：https://doi.org/10.4188/transjtmsj.50.11_T307。模型納入 fiber refractive index、yarn/fiber cross-section、knitting angle 與 incident angle，並與實測 goniophotometric curves 比較。來源：https://www.jstage.jst.go.jp/article/transjtmsj1972/50/11/50_11_T307/_article/-char/en
+$$L_{out}(\\lambda)=cL_{reflect,yarn}(\\lambda)+[1-c+cT_{yarn}(\\lambda)]L_{back}(\\lambda)$$
 
-5. **A. Sirikasemlert, X. Tao（1999）**，*Effects of Fabric Parameters on Specular Reflection of Single-Jersey Knitted Fabrics*（中文暫譯：布料參數對單面平針織物鏡面反射的影響），*Textile Research Journal* 69(9)，663–675，DOI：https://doi.org/10.1177/004051759906900907。研究 multifilament extension model，分析 fiber refractive index、yarn cross-section、incident angle、fiber ellipticity。來源：https://journals.sagepub.com/doi/10.1177/004051759906900907
+其中：
+- c 是該 view/light condition 下的 projected yarn coverage；
+- L_reflect,yarn 是 yarn-covered fraction 對 camera 方向的反射 radiance；
+- T_yarn 是 covered yarn bundle 的有效 spectral transmittance；
+- L_back 是 hosiery 背後已渲染的 radiance（通常包含 skin/background）；
+- 1-c 是直接開孔比例。
 
-6. **Samuel Poincloux, Mokhtar Adda-Bedia, Frédéric Lechenault（2018）**，*Geometry and Elasticity of a Knitted Fabric*（中文暫譯：針織布的幾何與彈性），*Physical Review X* 8，021075，DOI：https://doi.org/10.1103/PhysRevX.8.021075。結合 nylon knitted sheet tensile experiment 與 yarn-bending energy、yarn-length conservation、stitch topology 的模型。來源：https://journals.aps.org/prx/abstract/10.1103/PhysRevX.8.021075
+這是忽略多層相關性、偏振和更複雜 angular scattering 的簡化 compositing model，不是最終 BSDF。若量測顯示 transmission 具顯著方向散射，必須改用 angular transmission function，而非單一 scalar T_yarn。
 
-7. **Tien Dung Dinh, Oliver Weeger, Sawako Kaijima, Sai-Kit Yeung（2018）**，*Prediction of Mechanical Properties of Knitted Fabrics under Tensile and Shear Loading: Mesoscale Analysis Using Representative Unit Cells and Its Validation*（中文暫譯：以代表性單元的細觀分析及驗證預測針織布拉伸與剪切力學性質），*Composites Part B: Engineering* 148，81–92，DOI：https://doi.org/10.1016/j.compositesb.2018.04.052。模型以 yarn-level mesostructure、transversely isotropic yarn、yarn contact friction、periodic boundary conditions 與 nonlinear FEM 預測 tensile/shear response。來源：https://researchportal.hkust.edu.hk/en/publications/prediction-of-mechanical-properties-of-knitted-fabrics-under-tens/
+在同一入射條件下，反射、透射與吸收應符合能量守恆；對 hemispherical energy fractions 可寫 R(λ)+T(λ)+A(λ)=1。不可將這條守恆式直接套到未積分的單一方向 radiance sample。
 
-8. **Carlos Aliaga, Carlos Castillo, Diego Gutierrez, Miguel A. Otaduy, Jorge Lopez-Moreno, Adrian Jarabo（2017）**，*An Appearance Model for Textile Fibers*（中文暫譯：紡織纖維外觀模型），*Computer Graphics Forum* 36(4)，35–45，DOI：https://doi.org/10.1111/cgf.13222。以纖維幾何與光學參數建立 fiber scattering／BCSDF，並以實際 yarn measurement 比較。來源：https://onlinelibrary.wiley.com/doi/10.1111/cgf.13222；作者研究頁：https://graphics.unizar.es/projects/clothEGSR17/
+### 9.3 為何不能直接把 coverage 當 alpha
 
-## 10. Repository source index
+一般 straight-alpha blend 的操作是：
 
-- Historical pre-fix HLSL snapshot：https://github.com/einekuhmachtmuh/silk/blob/cfbb1c69d002025557cc187a932388e21e631a7e/shaders/hosiery.hlsl
-- Microstructure reintroduction commit：https://github.com/einekuhmachtmuh/silk/commit/29f8a039ca8288391bc1c2b9d56ba0531e2d91a8
-- Stretch/coverage decoupling commit：https://github.com/einekuhmachtmuh/silk/commit/f35eceb647c5f053bc6d37066c3170bb7dce9a09
-- Geometry builder：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c#L6140-L6690
-- CPU stocking solver／derived data：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/stocking.c
-- Renderer resources／shadow／dynamic upload：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.c
-- HOSIERY shadow shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/shaders/hosiery_shadow.hlsl
+$$L_{out}=\\alpha L_{source}+(1-\\alpha)L_{back}$$
+
+它隱含 source term 可用一個 scalar alpha 與 source color 表示。真實 knit covered region 內仍可能有 transmission；c、T(λ,ω_i,ω_o)、R(λ,ω_i,ω_o) 是不同量，RGB／spectral transmission 也不一定可由單一 alpha 精確表示。
+
+因此：
+- baseDensity=0.966 只能保留為 legacy visual alpha baseline；
+- 不可由 120D 直接推 alpha；
+- 不可把 solver stretch 直接轉成 pore fraction；
+- 近似方案必須明確說明採用的 c、T 和 source radiance 如何合成；
+- 若要求 spectral／directional transmission，需在有背景 radiance 的 compositor／pass 中計算，不應只靠現有單層 alpha blend 假稱完整物理透射。
+
+### 9.4 Fiber BCSDF 與現有 GGX 的關係
+
+Aliaga 等人的 textile fiber appearance model 以纖維幾何與光學參數建立 fiber-based scattering representation，指出 textile appearance 是 volumetric、multiscale 問題。這是研究 fiber/yarn scattering 的理論依據，但不表示可不經參數／樣本校準就直接移植為本商品模型。【turn484561search7】
+
+現有 anisotropic GGX 仍可作 fabric surface lobe 的 baseline；未來 fiber/yarn scattering 應是另一個明確 layer。不能把 W/T fabric tangent 軸說成 filament axis，也不能將現有 GGX roughness 直接當作 filament roughness。
+
+### 9.5 Skin-side yarn shadow 的獨立地位
+
+Skin receiver 的 depth／coverage map 表示 hosiery 遮蔽投射到皮膚的空間線索。它不負責 hosiery visible surface 的 filament silhouette、fiber scattering 或 fabric transmission。新架構應保留獨立資料流：
+
+- hosiery visible material：反射／透射／孔隙／yarn geometry；
+- skin receiver：由 yarn geometry 或 calibrated coverage 得到的 shadow；
+- body/hosiery contact：由 mechanical gap／contact state 得到的接觸，不應由 shadow darkening 反推壓力。
+
+## 10. 可實作的分階段資料流程
+
+本節給出不修改現有程式的實作順序。每階段都可單獨驗證；未知材料參數不阻止建立可標記為 uncalibrated 的 geometry prototype。
+
+### Stage A — 建立目標材料資料檔
+
+1. 建立 versioned material asset，固定 sample ID、batch、declared 120D、source、status 和 uncertainty。
+2. 取得 yarn construction、filament count/DPF、cross-section image、twist/covering data。
+3. 量測 relaxed/stretched course/wale density、stitch length、yarn length per fabric area、fabric thickness 和 areal mass。
+4. 取得 wale/course tensile、biaxial、shear、bending、friction、loading/unloading/cyclic recovery。
+5. 取得光譜 reflectance/transmittance、gonioreflectance／BRDF/BCSDF 和固定 backing/background 下的影像。
+
+輸出：一份帶有來源狀態的 material asset；缺資料欄位保持 unknown，不填預設值。
+
+### Stage B — 建立 knit unit-cell reference
+
+1. 從 microscopy／受控影像重建至少一個有完整 yarn connectivity 的 unit cell。
+2. 以物理尺度校正 image coordinates，取得 course pitch、wale pitch、stitch length 和 yarn centreline。
+3. 延伸 unit cell 的 boundary connection，確認 tiling 後 centreline position／tangent continuity。
+4. 記錄 loop/stitch IDs 與 yarn segment graph。
+5. 以離線幾何檢查 self-intersection、minimum separation、loop closure 和 length distribution。
+
+輸出：可重現生成的 reference knit graph／centreline mesh；若只有視覺估計，資料狀態標為 illustrative／estimated。
+
+### Stage C — 綁定至目前 garment surface
+
+1. 保留目前 garment surface topology 作 body-fit carrier。
+2. 將 reference yarn centreline sample 投影／匹配到指定 chart 的 rest surface，保存 triangle ID + barycentric coordinates + rest offset。
+3. 驗證所有 samples 都有合法 triangle、weights finite 且總和為 1；rise／左右腿 chart boundary 要檢查連續性。
+4. 以測試 deformation field 驗證 binding 不會跨 chart 跳轉或沿 UV seam 發生相位跳變。
+
+輸出：surface-bound yarn paths。此步只完成 render mapping，不代表已把 yarn mechanics 耦合至 cloth solver。
+
+### Stage D — 變形更新與 yarn geometry
+
+每次 hosiery geometry 更新後：
+
+1. 先由 authoritative mechanical state 更新 surface positions。
+2. 用 triangle+barycentric binding 更新 yarn centreline sample positions。
+3. 重新計算 centreline tangent 和 parallel-transport frame。
+4. 以 measured cross-section/twist 生成 tube rings、normals 和 indices；若沒有截面資料，使用 uncalibrated placeholder geometry，且不能宣稱物理尺寸正確。
+5. 檢查 tube self-intersection、相鄰 loop overlap、body penetration、rise seam continuity。
+6. 把 geometry buffer update 與 material parameter update 分開，避免每次材質調整都重建 topology。
+
+輸出：可沿 garment deformation 更新的 yarn-level geometry。若採 offline pre-generated static topology，更新時只改 vertex positions/normals；若 tube tessellation 變動，需明確管理 topology version。
+
+### Stage E — 光學 layer prototypes
+
+至少比較三個可獨立開關的 candidate：
+
+- surface_baseline：目前 diffuse microstructure + anisotropic GGX + legacy alpha，作 A/B。
+- yarn_geometry：explicit yarn tubes／measured cross-section + geometry self-occlusion；以固定 lighting 比較。
+- statistical_fiber：由 measured yarn/fiber parameters 建立 scattering table／BCSDF，配合 measured coverage/transmission。
+
+每個候選必須分別輸出或記錄 reflectance、transmission、coverage 和 shadow；不能將全部 effects 打包進單一 opacity scalar。surface_baseline 只是回歸基線，不是新模型 ground truth。
+
+### Stage F — LOD 與 compositing
+
+1. 由 projected loop/yarn/fiber width 與 pixel footprint 決定 representation。
+2. Explicit geometry 只在 feature size 可解析時使用；minification 時切換至經能量／面積校準的 statistical representation。
+3. LOD cross-fade 必須保持 coverage、reflectance 和 transmission 的平均量連續。
+4. 針對 L_reflect + T·L_back 比較 separate compositor 與現有 alpha-blend approximation；記錄色差與透射誤差。
+5. 若 HLSL 工作包含 optimization，而非單純實作材料公式，先遵守 WORK_PROMPT 要求閱讀 D3D11.1 optimization guide 並核對 Microsoft 官方規範。
+
+### Stage G — Mechanical integration
+
+1. 先以離線／小型 patch 將 measured material response fit 到 anisotropic shell 或 yarn/loop model。
+2. 對 shell model 驗證 wale/course/shear/bending；對 yarn model 驗證 yarn length、bending、contact/friction 和 loop topology。
+3. 將 solver output 的 material directions／strain/internal state 提供給 geometry mapping 和 optical layers。
+4. 把 skin contact、skirt contact、drag handle 分成獨立 input/state；shadow 不代替 contact force。
+5. 建立新的 target-model CPU reference 和 deterministic tests，再依專案 Stage 5／integration gate 決定是否取代 runtime legacy path。
+
+## 11. 建議的程式介面與 ownership（概念，不是既有 API）
+
+| 概念 owner | 建議持有資料 | 更新時點 | 不應持有／推導 |
+|---|---|---|---|
+| Material asset | denier、filament/yarn spec、mechanical curves、optical data、provenance | load／calibration revision | dynamic vertices、camera state |
+| Knit geometry asset | unit cell、yarn graph、stitch IDs、rest centreline、cross-section | offline build／asset load | pointer drag、pixel alpha |
+| Garment surface | rest/current positions、chart topology、material coordinates、contact | simulation fixed step | fiber Fresnel constants |
+| Surface binding | chart/triangle/barycentric/rest offset、topology version | geometry topology change | material fit parameters |
+| Yarn geometry | current centreline、frame、tube mesh、bounds | after surface deformation | skin shadow light matrix |
+| Mechanical solver | position/velocity、constitutive/internal state、contact/slip | fixed step | shader microcontrast |
+| Optical model | reflectance／BCSDF／transmittance／coverage parameters or LUT | material load／stretch-state update | solver node authority |
+| Skin shadow receiver | light-space depth、coverage、bias／filter data | geometry/light dirty | hosiery visible surface color |
+| Renderer | pass ordering、GPU resources、binding lifetime | frame/draw | unmeasured material values |
+
+### 11.1 概念 shader inputs
+
+未來新 shader inputs 應有單一用途及定義；建議至少區分：
+
+- material_coordinates：物理尺度的 course/wale coordinates，非 normalized screen UV；
+- wale_direction、course_direction：由材料方向場取得的正交／經校正 tangent frame；
+- strain_ww、strain_cc、strain_wc：若 target mechanics 已提供，明確標示 dimensionless；
+- projected_yarn_coverage：投影幾何／量測取得，dimensionless；
+- spectral_or_rgb_reflectance、transmittance：光學資料，不使用 density 泛稱；
+- fiber_scattering_parameters 或 LUT coordinates：fiber/yarn model 專用；
+- skin_shadow：receiver-side visibility，不作 yarn color input。
+
+這只是語意契約；是否以 per-vertex、structured buffer、texture 或 constant buffer 傳輸，應依資料數量、update frequency、D3D11.1 resource ownership 和量測成本另行設計。
+
+## 12. 驗收矩陣：每一層要證明甚麼
+
+| 層級 | 測試 | 必要輸出／判定 |
+|---|---|---|
+| Material metadata | 單位、provenance、unknown handling | 不允許缺資料被默認為物理常數 |
+| Knit unit cell | periodic tiling、yarn connectivity、loop closure | boundary position/tangent continuity、yarn length error |
+| Surface binding | triangle validity、barycentric sum、chart seam | max binding distance、invalid count、seam jump |
+| Yarn geometry | parallel transport、截面 ring、loop contact | frame flip count、self-intersection、penetration、bounds |
+| Mechanics | wale/course tensile、biaxial、shear、bending、cycles | force-extension curves、hysteresis、recovery、mesh/timestep sensitivity |
+| Contact | skin、雙腿、rise、skirt contact | normal penetration、slip、contact state consistency |
+| Optics | spectral reflectance/transmittance、angle/direction | measured-vs-rendered error by wavelength/angle |
+| Coverage/LOD | projected yarn area、distance／pixel footprint | mean coverage、LOD transition discontinuity、aliasing |
+| Compositing | fixed backing/background、known transmittance | color/radiance error，確認 R/T/coverage 沒被 alpha 混為一談 |
+| Shadow receiver | skin-side yarn shadow | shadow location/width/contrast error；與 hosiery visible fiber 不混測 |
+| Runtime | 固定 hardware／camera／resolution／light | CPU/GPU time、buffer bytes、memory、synchronization；不能以 FPS alone 代替 correctness |
+
+### 12.1 Minimum deterministic geometry tests
+
+- Unit-cell tiling 的 seam position 和 tangent error 必須低於由 microscopy resolution／measurement uncertainty 導出的 tolerance；沒有 measurement uncertainty 時，先報告 error，不任意宣告 pass。
+- 所有 barycentric weights finite，總和接近 1；triangle IDs 在相同 topology version 內有效。
+- Parallel-transport frame 必須保持 unit length、互相正交；frame flips、degenerate tangent 和 near-180° turns 都要計數。
+- Tube ring normals finite，截面 orientation 在相鄰 samples 間連續；若 loop 自交，輸出具體 segment IDs。
+- 對固定 deformation field，所有 bound centreline samples 都跟隨對應 surface triangles，不可只比較最終 screenshot。
+
+### 12.2 Minimum optical tests
+
+- 固定 sample、伸長、light spectrum／angular size、camera、exposure、color transform、background/backing。
+- 量測多個 incident／view angles 和 wale/course relative orientations。
+- 獨立比較 reflected radiance、transmitted radiance、projected coverage 和 skin shadow。
+- 在每個 wavelength／angle sample 比較量測與模型的 error；記錄 uncertainty 和重複量測差異。
+- 遠距縮小時檢查 mean radiance、coverage 和 transmission，不只檢查是否看不到 aliasing。
+
+## 13. 還缺哪些目標商品資料
+
+| 必要資料 | 用途 | 現況 |
+|---|---|---|
+| Yarn composition／ground-cover construction | 決定 fiber materials 與 yarn organization | UNKNOWN |
+| Filament count、DPF、individual filament cross-section | filament geometry／scattering | UNKNOWN |
+| Yarn cross-section、twist／covering level、hairiness | yarn envelope、orientation、occlusion | UNKNOWN |
+| Relaxed／stretched course density、wale density、stitch length | knit unit-cell dimensions | UNKNOWN |
+| Yarn length per fabric area、fabric thickness、areal mass | shell mass／coverage prior | UNKNOWN |
+| Wale/course/biaxial tensile、shear、bending、friction、cyclic recovery | constitutive model | UNKNOWN |
+| Spectral reflectance/transmittance、gonioreflectance／BRDF/BCSDF | optical parameters／LUT | UNKNOWN |
+| Dye／finish、sample condition、stretch state | black appearance and absorption | UNKNOWN |
+| Imaging scale、light/camera calibration、backing | reference measurements | UNKNOWN |
+
+此清單與 HOSIERY_PHYSICS_ROADMAP.md、HOSIERY_DENIER_AND_RENDERING.md 的 material acquisition protocol 配合使用；詳細採樣表和量測流程由這兩份主文件維護，避免在本文件重複擴寫。
+
+## 14. 研究文獻
+
+下列論文的 publisher／journal records、作者、題名、卷頁及 DOI 已核對。本文以可核實的論文摘要／書目資訊作轉述，沒有把摘要轉述當作逐字引文。英文題名附中文暫譯。
+
+1. **Hideo Morooka, Yoichi Matsumoto, Harumi Morooka（1998）**，*A Geometric Analysis of the Stitch Form of a Circular Plain Knit Fabric Inserted Over a Cylinder*（圓筒上圓形平針織物線圈形態的幾何分析），*Textile Research Journal* 68(12)。研究以 pantyhose leg/cylinder 為對象分析 circular plain-knit stitch geometry。DOI：https://doi.org/10.1177/004051759806801208。出版來源：https://journals.sagepub.com/doi/10.1177/004051759806801208
+
+2. **Hideo Morooka, Kiyohito Wakashima, Yoichi Matsumoto, Harumi Morooka（1999）**，*Reflective Properties of Pantyhose Cloth as Analyzed by an Image Analysis System*（以影像分析系統分析褲襪布料的反射特性），*Textile Research Journal* 69(1)，68–74。研究改變 pantyhose sample 的方向及入射／接收條件，分析反射分布。DOI：https://doi.org/10.1177/004051759906900111。出版來源：https://journals.sagepub.com/doi/10.1177/004051759906900111
+
+3. **Hideo Morooka, Kiyohito Wakashima, Yoshiaki Azuma, Yoichi Matsumto, Harumi Morooka（1999）**，*Visual Impression and Optical Properties of Pantyhose and Tights*（褲襪與厚褲襪的視覺印象及光學性質），*Sen'i Kikai Gakkaishi / Journal of the Textile Machinery Society of Japan* 52(9)，T186–T194。J-STAGE 的作者欄位拼作「Yoichi Matsumto」，本文忠實保留來源 spelling，不自行改正。研究比較不同 yarn structure／厚度樣本的色彩、transparency 和 luminance distribution。DOI：https://doi.org/10.4188/transjtmsj.52.9_T186。出版來源：https://www.jstage.jst.go.jp/article/transjtmsj1972/52/9/52_9_T186/_article/-char/en
+
+4. **Alec Sirikasemlert, Xiaoming Tao, Rup Dhingra（1997）**，*A Mathematical Model for Prediction of Goniophotometric Curves for Single-Jersey Knitted Fabrics*（單面平針織物測角光度曲線預測的數學模型），*Journal of the Textile Machinery Society of Japan* 50(11)，T307–T315。模型考慮 fiber refractive index、yarn/fiber cross-section、knitting angle 和 incident angle，並與 goniophotometric measurement 比較。DOI：https://doi.org/10.4188/transjtmsj.50.11_T307。出版來源：https://www.jstage.jst.go.jp/article/transjtmsj1972/50/11/50_11_T307/_article/-char/en
+
+5. **A. Sirikasemlert, X. Tao（1999）**，*Effects of Fabric Parameters on Specular Reflection of Single-Jersey Knitted Fabrics*（布料參數對單面平針織物鏡面反射的影響），*Textile Research Journal* 69(9)，663–675。研究 multifilament model 及 yarn/fiber optical/geometric parameters 對 specular reflection 的影響。DOI：https://doi.org/10.1177/004051759906900907。出版來源：https://journals.sagepub.com/doi/10.1177/004051759906900907
+
+6. **Samuel Poincloux, Mokhtar Adda-Bedia, Frédéric Lechenault（2018）**，*Geometry and Elasticity of a Knitted Fabric*（針織布的幾何與彈性），*Physical Review X* 8，021075。以 knitted sheet 的幾何與 yarn-level constraints 研究整體彈性。DOI：https://doi.org/10.1103/PhysRevX.8.021075。出版來源：https://journals.aps.org/prx/abstract/10.1103/PhysRevX.8.021075
+
+7. **Tien Dung Dinh, Oliver Weeger, Sawako Kaijima, Sai-Kit Yeung（2018）**，*Prediction of Mechanical Properties of Knitted Fabrics under Tensile and Shear Loading: Mesoscale Analysis Using Representative Unit Cells and Its Validation*（以代表性單元細觀分析及驗證預測針織布的拉伸與剪切力學性質），*Composites Part B: Engineering* 148，81–92。使用 representative unit cells／mesoscale yarn representation 研究 tensile／shear properties。DOI：https://doi.org/10.1016/j.compositesb.2018.04.052。出版來源：https://www.sciencedirect.com/science/article/pii/S1359836818302439
+
+8. **Carlos Aliaga, Carlos Castillo, Diego Gutierrez, Miguel A. Otaduy, Jorge Lopez-Moreno, Adrian Jarabo（2017）**，*An Appearance Model for Textile Fibers*（紡織纖維外觀模型），*Computer Graphics Forum* 36(4)，35–45。研究 fiber-based appearance/scattering representation，作為區別 surface microfacet 與 textile fiber scattering 的圖形學依據。DOI：https://doi.org/10.1111/cgf.13222。出版來源：https://onlinelibrary.wiley.com/doi/10.1111/cgf.13222；作者研究頁：https://graphics.unizar.es/projects/clothEGSR17/
+
+## 15. Repository source index
+
+### Current branch
+
+- Current HOSIERY shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/shaders/hosiery.hlsl
+- Current shadow shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/shaders/hosiery_shadow.hlsl
 - Skin receiver shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/shaders/skin.hlsl
-- Current material research：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/HOSIERY_DENIER_AND_RENDERING.md
+- Hosiery geometry builder：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c#L6140-L6690
+- Stocking solver／derived data：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/stocking.c
+- Renderer resource creation／shadow／upload／draw：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.c
 - Mechanical model roadmap：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/HOSIERY_PHYSICS_ROADMAP.md
-- HTML source index：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/SILK_REF.md
+- Optical/material research：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/HOSIERY_DENIER_AND_RENDERING.md
+- HTML legacy source index：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/SILK_REF.md
 
-## 11. 本文限制
+### Historical source
 
-- 本文以 source snapshot 與已發表論文摘要／書目資料為依據；未取得目標產品樣本、供應商 yarn specification、截面顯微影像、反射／透射量測或實驗室 BRDF/BCSDF。
-- 因此本文能判斷舊 shader 的數學結構與其缺失的物理層級，不能推導目標 120D 商品的真實 fiber diameter、filament count、折射率、孔隙率、透射率或 BRDF 參數。
-- 本文是研究參考，不是新材質方案的最終選型；任何後續方案都應依同一產品樣本、固定照明／相機／背景與量測不確定度比較。
+- Release1 pre-fix HLSL：https://github.com/einekuhmachtmuh/silk/blob/cfbb1c69d002025557cc187a932388e21e631a7e/shaders/hosiery.hlsl
+- Microstructure reintroduction commit：https://github.com/einekuhmachtmuh/silk/commit/29f8a039ca8288391bc1c2b9d56ba0531e2d91a8
+- Stretch／surface coverage decoupling：https://github.com/einekuhmachtmuh/silk/commit/f35eceb647c5f053bc6d37066c3170bb7dce9a09
+- Later microstructure LOD correction：https://github.com/einekuhmachtmuh/silk/commit/214ee4338c5e768c046327f85976138e869d4346
+
+## 16. 結論與未宣稱事項
+
+目前可確定：
+
+- release1 pre-fix 的 filament 是 UV scalar lane，不是 3D filament。
+- 目前 branch 有兩組低振幅 UV microstructure harmonics、Gaussian filament lane、fabric tangent anisotropic GGX、view-dependent surface alpha 和獨立 skin-side shadow pass。
+- 目前 garment geometry 是 surface carrier；CPU stretch 是 solver proxy；skin shadow coverage 是另一個 proxy。
+- 真正可實作的下一層需要 measured knit unit cell、yarn topology、surface binding、yarn cross-section／filament information 和 optical/mechanical measurements。
+
+目前不能宣稱：
+
+- 已知道目標 hosiery 的 filament count、diameter、cross-section、twist、refractive index 或 absorption；
+- 已知道實物的 course/wale density、stitch length、yarn length per fabric area、fabric thickness 或 porosity；
+- 已校準 0.966 alpha、242×660 frequency、0.090 lane width、5.5%／3.5% diffuse modulation 或 GGX 參數；
+- 現有 shadow coverage proxy 等於真實 yarn coverage；
+- 新 geometry／BCSDF／shell model 已實作或已經過實機驗證。
+
+本文的 implementation-ready 意義是：資料欄位、座標、綁定方法、幾何更新、光學分層、ownership、階段順序和驗收項目已明確；實際產品參數仍需測量，候選模型仍須 prototype 比較後選定。
