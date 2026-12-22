@@ -57,7 +57,7 @@ Runtime call path：
 - 恢復低振幅 procedural knit／filament／wale diffuse microstructure。
 - Knit basis 暫沿用 HTML-derived U×242／V×660，wale basis 暫沿用 U×157；diffuse modulation 分別限制為 1.0%、0.6%、0.4%。
 - 用 pixel-stage `fwidth` 估計 footprint，unresolved frequencies 衰減。
-- Rise chart 的兩套 signals 無條件計算後再 lerp，避免將 derivative call 放入 non-uniform branch。
+- Rise chart UV 先 blend 成單一 microUv 再計算一次 microstructure，避免將 derivative call 放入 non-uniform branch。
 - 不恢復舊 slub noise 與額外 U×189／V×82 rib lane。
 - Microstructure 只調制 diffuse dye；不影響 alpha／coverage、solver stretch、normal 或 GGX distribution。
 - Alpha 仍只使用 view-angle empirical baseline；stretch 仍只用於 rest-wale／UV tangent frame blend。
@@ -73,6 +73,7 @@ Runtime call path：
 - `29f8a039ca8288391bc1c2b9d56ba0531e2d91a8` — low-contrast hosiery microstructure recovery。
 - `44655e44f7e2333830e23de6ee0a8de0ce38577f`、`c724e935ce7411d25edba08106d406f8e555285a`、`caa1a014f8a7f45a939bc3ca7b3a62a27f626af4` — flush diagnostic formatting／precondition／mapping attribution。
 - `bf0e3d85a1a661cfd8b4d03a8aabce666ffb85af` — derivative-safe rise chart blending。
+- `5a56d4278ecccaaacc3dc91cb5e6b2dfcb82bfea` — blend ordinary／rise UVs first, then evaluate one microstructure field.
 - `970c0b4dff54b27482328e6f9e7677a5c2046038`、`ccdea1be15b02dcc22f73b6954f9f70cd8c197fb`、`98663f54165079e19fa2c270e9b20aed550c2e60`、`3e6ba013c7d4d112afbea708879cffafc81950a0`、`846b82b5c4af0735c59280ce7594835fdec73946` — IMPLEMENT_DETAIL／SILK_REF／HOSIERY_DENIER_AND_RENDERING／WORK_LOG 等文件同步。
 - Latest source / guide commits are listed above; subsequent documentation-only commits update this report and current status.
 
