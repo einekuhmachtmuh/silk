@@ -621,7 +621,7 @@ https://onlinelibrary.wiley.com/page/journal/5928/homepage/author-guidelines
 本報告未使用未經核實的逐字外文引文；非中文文獻均以中文轉述其研究方法與結論，並列出原始出版者或標準機構網址。ISO／ASTM 標準全文部分需付費取得；因此對標準程序只採用官方公開摘要、公開預覽及 WHO 指引中明確引用的規範，不宣稱已取得或逐條核對付費全文。學術研究的作者、標題、年份、期刊／會議資訊及 DOI 已依出版者頁面或論文首頁核對。對 2016 IOP 會議論文，已明確標示其會議論文性質，不將其當作期刊論文證據。
 
 
-## Native shader checkpoint（2026-12-22）
+## 前一版 native shader checkpoint（2026-12-22；已由下方 microstructure follow-up supersede）
 
 本 branch 的 shaders/hosiery.hlsl 已從三條手工 Gaussian strip highlight 改為 provisional anisotropic GGX dielectric microfacet highlight。反射項使用 tangent-space wale/course axes、GGX normal-distribution term、Smith masking-shadowing 的 separable lambda form，以及 Schlick Fresnel；目前兩組 directional highlight 仍是 scene lighting approximation，並非積分過的 area-light transport。
 
