@@ -55,7 +55,7 @@ const resultsNode = byId('results');
 const compatibilityKeys = [
 	'userAgent', 'platform', 'devicePixelRatio', 'viewport',
 	'sourceHtmlBlobSha', 'testPageBaseBlobSha', 'captureFormat', 'captureLayout',
-	'derivedFrameCount', 'derivedCheckpointIndices',
+	'derivedFrameCount', 'derivedCheckpointIndices', 'staticIndexBufferLayout',
 	'fixedStepSeconds', 'displayStepSeconds', 'clockMode', 'stepCount', 'releaseAtStep',
 	'inputPath', 'inputTrajectory', 'projectOverrides', 'htmlFabricAfterOverride',
 	'wind', 'windInitialization', 'initialWindTimeSeconds',
@@ -189,10 +189,16 @@ function validateCapture(report, label, streaming = false)
 					meta.derivedFrameCount !== 150))
 				errors.push(label + ': V3 JSON Lines format／per-step derived frame count 不符。');
 			const initialPatch = report.initial.patchState;
-			if (report.schemaVersion === 3 &&
-				(!isEncodedArray(report.initial.skirtRenderIndex) ||
-					!isEncodedArray(report.initial.hemFacingIndex)))
-				errors.push(label + ': V3 skirt／hem render index arrays 不完整。');
+			if (report.schemaVersion === 3)
+			{
+				if (meta.staticIndexBufferLayout !== 'initial-header-only')
+					errors.push(label + ': V3 static skirt／hem index buffer layout 必須是 initial-header-only。');
+				if (!isValidTriangleIndexArray(report.initial.skirtRenderIndex, report.initial.skirtRenderPosition,
+					label + '.initial.skirtRenderIndex') ||
+					!isValidTriangleIndexArray(report.initial.hemFacingIndex, report.initial.hemFacingPosition,
+						label + '.initial.hemFacingIndex'))
+					errors.push(label + ': V3 skirt／hem render index arrays 不完整、格式錯誤或含有越界 index。');
+			}
 			if (!initialPatch || !isEncodedArray(initialPatch.nodeState) ||
 				!isEncodedArray(initialPatch.copyState) ||
 				!Array.isArray(initialPatch.nodeStateLayout) ||
@@ -395,6 +401,9 @@ function validateJsonLinesFrame(frame, index, header, label)
 		dynamic.nodeState.length !== (dynamic.active ? topology.nodes.length * 8 : 0))
 		errors.push(label + ': frame ' + index + ' 的 stocking dynamic state layout／length 不符。');
 	const checkpoint = frame.derivedCheckpoint;
+	if (checkpoint && (Object.prototype.hasOwnProperty.call(checkpoint, 'skirtRenderIndex') ||
+		Object.prototype.hasOwnProperty.call(checkpoint, 'hemFacingIndex')))
+		errors.push(label + ': frame ' + index + ' 重複包含 static skirt／hem index buffers；它們必須只存在 initial header。');
 	const derivedLayout = ['positionX','positionY','positionZ','normalX','normalY','normalZ','stretch'];
 	if (!checkpoint || !checkpoint.stocking ||
 		stableStringify(checkpoint.stocking.nodeOutputLayout) !== stableStringify(derivedLayout) ||
@@ -568,6 +577,28 @@ function decodeEncodedArray(value, path)
 	if (bytes.byteLength !== value.length * descriptor.bytes)
 		throw new Error(path + ': base64 byte length 與 typed-array descriptor 不符。');
 	return {bytes, view:new DataView(bytes.buffer), descriptor};
+}
+
+function isValidTriangleIndexArray(indexArray, positionArray, path)
+{
+	if (!isEncodedArray(indexArray) || !isEncodedArray(positionArray) ||
+		!['Uint16Array', 'Uint32Array'].includes(indexArray.type) ||
+		indexArray.length === 0 || indexArray.length % 3 !== 0 ||
+		positionArray.length === 0 || positionArray.length % 3 !== 0)
+		return false;
+	try
+	{
+		const decoded = decodeEncodedArray(indexArray, path);
+		const vertexCount = positionArray.length / 3;
+		for (let i = 0; i < indexArray.length; i++)
+			if (decoded.descriptor.read(decoded.view, i * decoded.descriptor.bytes) >= vertexCount)
+				return false;
+		return true;
+	}
+	catch
+	{
+		return false;
+	}
 }
 
 function compareEncodedArrays(a, b, path, metrics, differences)
