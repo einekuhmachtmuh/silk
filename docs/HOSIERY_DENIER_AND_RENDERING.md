@@ -409,9 +409,11 @@ J-STAGE 的期刊介紹頁明確將 *Journal of Textile Engineering* 標示為 p
 
 ## 7. 建議的材質模型與分階段實作
 
-### Phase 0：建立可重複的量測／渲染基準
+### Phase 0：建立可重複的視覺推估／渲染基準（先推估，不以量測作開始 gate）
 
-先固定相機、曝光、色彩空間、光源方向及光源尺寸。建立同一腿部姿勢、同一放大倍率、同一背景的近／中／遠距離測試畫面。所有材質比較都使用同一組場景條件。現階段的純白 clear color 僅供 opaque diagnostic geometry 檢查 silhouette；它不是透明絲襪的校準背景，亦不能代替固定的皮膚／背景透射場景。透明材質 A/B 必須另外記錄背景顏色、底層物件、曝光與 alpha blend convention。
+先固定相機、曝光、色彩空間、光源方向及光源尺寸。建立同一 body pose、同一放大倍率、同一背景的近／中／遠距離 runtime 畫面；另保存正面、側面、背面、3/4 view 及 drag/release checkpoints。第一輪優先使用現有 body geometry、Tomovska 等褲襪研究的微結構先驗，以及 docs/TIGHTS_SHADER_TO_REAL.md §10 的 VISUAL_PRIOR parameter ranges 推估 fit、coverage、shear、recovery 與 reflection。取得實物、tech pack 或實驗室量測不是開始工作的必要條件；若目前沒有可用的新 runtime screenshot，明確記錄視覺校準尚未執行，不得宣稱已完成擬合。
+
+所有材質比較使用同一組場景條件。現階段的純白 clear color 僅供 opaque diagnostic geometry 檢查 silhouette；它不是透明絲襪的校準背景，亦不能代替固定的皮膚／背景透射場景。透明材質 A/B 必須另外記錄背景顏色、底層物件、曝光與 alpha blend convention。實物測量可在之後取得時用來縮窄／替換先驗；不是 P0/P1 前置 blocker。
 
 若有實物樣本，拍攝：
 - 正面與斜視角；
@@ -445,7 +447,7 @@ $$\lambda = \frac{D\times10^{-3}\ \mathrm{kg}}{9{,}000\ \mathrm{m}} = \frac{D}{9
 
 線密度只能直接提供每單位長度的質量。只有在材料密度已知、截面均勻且視作實心圓形單絲的理想模型下，才可由 $\lambda=\rho A$ 推得直徑；複絲、包覆紗、彈性芯紗、非圓截面及內部空隙都會破壞這個簡化假設。請勿把 120D 推成纖維半徑、針織頻率、孔隙率、布面厚度或 alpha。
 
-在未取得供應商 COA、紗線拆解／截面影像及受控 tensile／knit measurements 前，以上未量得項目全部標示為待校準，不得填入看似精確的常數。
+在未取得供應商 COA、紗線拆解／截面影像及受控 tensile／knit measurements 前，以上項目仍標示為 unknown／uncalibrated；不過第一輪可依 docs/TIGHTS_SHADER_TO_REAL.md §10 的研究先驗與畫面搜尋範圍先行猜測，不必等待量測。猜測值必須附 provenance、範圍及可信度，不得填成貌似精確的實測常數。
 
 ### Phase 2：分離纖維反射、紗線結構與孔隙透射
 
@@ -484,7 +486,7 @@ $$D_{anisoGGX}(H)=\frac{1}{\pi\alpha_W\alpha_T\left[\left(\frac{H\cdot W}{\alpha
 
 ### Phase 5：GPU 成本與品質驗證
 
-優先採用 pixel shader 解析模型及小型 1D／2D LUT。只有在量測與視覺測試證明必要時才考慮更高成本的 parallax 或顯式曲線。測試項目：
+優先採用 pixel shader 解析模型及小型 1D／2D LUT。只有在固定條件 visual A/B 或可取得的樣本證據顯示必要時，才考慮更高成本的 parallax 或顯式曲線；不可把未能立即量測當成延後 prototype 的理由。測試項目：
 - 1080p、1440p、4K；
 - 近／中／遠距離；
 - 靜止與拖拉時；
