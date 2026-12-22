@@ -104,6 +104,100 @@ static int silk_hosiery_intrinsic_is_empty(const SilkHosieryIntrinsicRest *rest)
 		rest->rise_adjacent_ids == NULL && rest->rise_faces == NULL;
 }
 
+void silk_hosiery_intrinsic_diagnostic_reset(SilkHosieryIntrinsicDiagnostic *diagnostic)
+{
+	if (diagnostic == NULL)
+	{
+		return;
+	}
+	memset(diagnostic, 0, sizeof(*diagnostic));
+	diagnostic->chart_index = UINT32_MAX;
+	diagnostic->item_index = UINT64_MAX;
+	diagnostic->vertex_indices[0] = UINT32_MAX;
+	diagnostic->vertex_indices[1] = UINT32_MAX;
+	diagnostic->vertex_indices[2] = UINT32_MAX;
+}
+
+static void silk_hosiery_intrinsic_diagnostic_set_failure(
+	SilkHosieryIntrinsicDiagnostic *diagnostic,
+	SilkHosieryIntrinsicFailureCode code,
+	uint32_t chart_index,
+	uint64_t item_index)
+{
+	if (diagnostic == NULL)
+	{
+		return;
+	}
+	diagnostic->code = code;
+	diagnostic->chart_index = chart_index;
+	diagnostic->item_index = item_index;
+}
+
+const char *silk_hosiery_intrinsic_failure_name(SilkHosieryIntrinsicFailureCode code)
+{
+	switch (code)
+	{
+	case SILK_HOSIERY_INTRINSIC_FAILURE_NONE:
+		return "none";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_INVALID_ARGUMENT:
+		return "invalid-argument";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_DESTINATION_NOT_EMPTY:
+		return "destination-not-empty";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_MESH_METADATA_INVALID:
+		return "mesh-metadata-invalid";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_RISE_GRAPH_METADATA_INVALID:
+		return "rise-graph-metadata-invalid";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_COUNT_OVERFLOW:
+		return "count-overflow";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_ALLOCATION:
+		return "allocation-failed";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_VERTEX_POSITION_NONFINITE:
+		return "vertex-position-nonfinite";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_VERTEX_UV_NONFINITE:
+		return "vertex-uv-nonfinite";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_VERTEX_UV_OUT_OF_RANGE:
+		return "vertex-uv-out-of-range";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_VERTEX_RISE_ID_INVALID:
+		return "vertex-rise-id-invalid";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_INDEX_OUT_OF_RANGE:
+		return "index-out-of-range";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_INPUT_INVALID:
+		return "element-input-invalid";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_INDEX_OUT_OF_RANGE:
+		return "element-index-out-of-range";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_POSITION_NONFINITE:
+		return "element-position-nonfinite";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_UV_NONFINITE:
+		return "element-uv-nonfinite";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_UV_DEGENERATE:
+		return "element-uv-degenerate";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_TANGENT_NONFINITE:
+		return "element-tangent-nonfinite";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_BODY_METRIC_INVALID:
+		return "element-body-metric-invalid";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_ZONE_SAMPLE_INVALID:
+		return "element-zone-sample-invalid";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_REST_METRIC_INVALID:
+		return "element-rest-metric-invalid";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_REST_AREA_INVALID:
+		return "element-rest-area-invalid";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_REST_TANGENT_NONFINITE:
+		return "element-rest-tangent-nonfinite";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_RISE_NODE_INVALID:
+		return "rise-node-invalid";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_RISE_COPY_INVALID:
+		return "rise-copy-invalid";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_RISE_ADJACENCY_INVALID:
+		return "rise-adjacency-invalid";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_RISE_FACE_INVALID:
+		return "rise-face-invalid";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_FINAL_VALIDATION_FAILED:
+		return "final-validation-failed";
+	default:
+		return "unknown";
+	}
+}
+
 static const SilkHosieryZonePrior silk_hosiery_intrinsic_default_zones[
 	SILK_HOSIERY_INTRINSIC_ZONE_COUNT] = {
 	{0.22f, 1.04f, 1.12f, 1.02f, 1.08f,
@@ -199,7 +293,10 @@ static int silk_hosiery_intrinsic_build_element(
 	const SilkStockingMesh *mesh,
 	const SilkHosieryZonePrior zones[SILK_HOSIERY_INTRINSIC_ZONE_COUNT],
 	size_t index_offset,
-	SilkHosieryIntrinsicElement *result)
+	uint32_t chart_index,
+	uint64_t element_index,
+	SilkHosieryIntrinsicElement *result,
+	SilkHosieryIntrinsicDiagnostic *diagnostic)
 {
 	uint32_t index_a;
 	uint32_t index_b;
@@ -232,16 +329,28 @@ static int silk_hosiery_intrinsic_build_element(
 		mesh->indices == NULL || mesh->rest_positions == NULL || mesh->uvs == NULL ||
 		index_offset > mesh->index_count || mesh->index_count - index_offset < 3u)
 	{
+		silk_hosiery_intrinsic_diagnostic_set_failure(
+			diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_INPUT_INVALID,
+			chart_index, element_index);
 		return 0;
 	}
 
 	index_a = mesh->indices[index_offset];
 	index_b = mesh->indices[index_offset + 1u];
 	index_c = mesh->indices[index_offset + 2u];
+	if (diagnostic != NULL)
+	{
+		diagnostic->vertex_indices[0] = index_a;
+		diagnostic->vertex_indices[1] = index_b;
+		diagnostic->vertex_indices[2] = index_c;
+	}
 	if ((size_t)index_a >= mesh->vertex_count ||
 		(size_t)index_b >= mesh->vertex_count ||
 		(size_t)index_c >= mesh->vertex_count)
 	{
+		silk_hosiery_intrinsic_diagnostic_set_failure(
+			diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_INDEX_OUT_OF_RANGE,
+			chart_index, element_index);
 		return 0;
 	}
 
@@ -252,6 +361,9 @@ static int silk_hosiery_intrinsic_build_element(
 		!silk_hosiery_intrinsic_is_finite_vec3(point_b) ||
 		!silk_hosiery_intrinsic_is_finite_vec3(point_c))
 	{
+		silk_hosiery_intrinsic_diagnostic_set_failure(
+			diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_POSITION_NONFINITE,
+			chart_index, element_index);
 		return 0;
 	}
 
@@ -263,9 +375,30 @@ static int silk_hosiery_intrinsic_build_element(
 		(double)mesh->uvs[2u * (size_t)index_a];
 	dv2 = (double)mesh->uvs[2u * (size_t)index_c + 1u] -
 		(double)mesh->uvs[2u * (size_t)index_a + 1u];
-	determinant_uv = du1 * dv2 - du2 * dv1;
-	if (!isfinite(determinant_uv) || fabs(determinant_uv) <= 1.0e-12)
+	if (!isfinite(du1) || !isfinite(dv1) || !isfinite(du2) || !isfinite(dv2))
 	{
+		silk_hosiery_intrinsic_diagnostic_set_failure(
+			diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_UV_NONFINITE,
+			chart_index, element_index);
+		return 0;
+	}
+	determinant_uv = du1 * dv2 - du2 * dv1;
+	if (diagnostic != NULL)
+	{
+		diagnostic->uv_determinant = determinant_uv;
+	}
+	if (!isfinite(determinant_uv))
+	{
+		silk_hosiery_intrinsic_diagnostic_set_failure(
+			diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_UV_NONFINITE,
+			chart_index, element_index);
+		return 0;
+	}
+	if (fabs(determinant_uv) <= 1.0e-12)
+	{
+		silk_hosiery_intrinsic_diagnostic_set_failure(
+			diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_UV_DEGENERATE,
+			chart_index, element_index);
 		return 0;
 	}
 
@@ -281,6 +414,9 @@ static int silk_hosiery_intrinsic_build_element(
 		tangent_v[axis] = (edge2[axis] * du1 - edge1[axis] * du2) / determinant_uv;
 		if (!isfinite(tangent_u[axis]) || !isfinite(tangent_v[axis]))
 		{
+			silk_hosiery_intrinsic_diagnostic_set_failure(
+				diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_TANGENT_NONFINITE,
+				chart_index, element_index);
 			return 0;
 		}
 	}
@@ -289,11 +425,28 @@ static int silk_hosiery_intrinsic_build_element(
 	guv = tangent_u[0] * tangent_v[0] + tangent_u[1] * tangent_v[1] + tangent_u[2] * tangent_v[2];
 	gvv = tangent_v[0] * tangent_v[0] + tangent_v[1] * tangent_v[1] + tangent_v[2] * tangent_v[2];
 	centroid_y = ((double)point_a.y + (double)point_b.y + (double)point_c.y) / 3.0;
-	if (!isfinite(guu) || !isfinite(guv) || !isfinite(gvv) || guu <= 0.0 || gvv <= 0.0 ||
-		!silk_hosiery_intrinsic_sample_zone(
+	if (diagnostic != NULL)
+	{
+		diagnostic->body_metric_uu = guu;
+		diagnostic->body_metric_uv = guv;
+		diagnostic->body_metric_vv = gvv;
+		diagnostic->centroid_y = centroid_y;
+	}
+	if (!isfinite(guu) || !isfinite(guv) || !isfinite(gvv) ||
+		guu <= 0.0 || gvv <= 0.0)
+	{
+		silk_hosiery_intrinsic_diagnostic_set_failure(
+			diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_BODY_METRIC_INVALID,
+			chart_index, element_index);
+		return 0;
+	}
+	if (!silk_hosiery_intrinsic_sample_zone(
 			zones, centroid_y, &element.zone_lower, &element.zone_upper,
 			&element.zone_blend, &element.lambda_course, &element.lambda_wale))
 	{
+		silk_hosiery_intrinsic_diagnostic_set_failure(
+			diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_ZONE_SAMPLE_INVALID,
+			chart_index, element_index);
 		return 0;
 	}
 
@@ -301,13 +454,34 @@ static int silk_hosiery_intrinsic_build_element(
 	metric_uv = guv / ((double)element.lambda_course * (double)element.lambda_wale);
 	metric_vv = gvv / ((double)element.lambda_wale * (double)element.lambda_wale);
 	determinant_metric = metric_uu * metric_vv - metric_uv * metric_uv;
-	rest_area = 0.5 * fabs(determinant_uv) * sqrt(determinant_metric);
+	if (diagnostic != NULL)
+	{
+		diagnostic->rest_metric_uu = metric_uu;
+		diagnostic->rest_metric_uv = metric_uv;
+		diagnostic->rest_metric_vv = metric_vv;
+		diagnostic->rest_metric_determinant = determinant_metric;
+	}
 	if (!isfinite(metric_uu) || !isfinite(metric_uv) || !isfinite(metric_vv) ||
 		!isfinite(determinant_metric) || determinant_metric <= 1.0e-18 ||
-		!isfinite(rest_area) || rest_area <= 0.0 ||
 		metric_uu > (double)FLT_MAX || fabs(metric_uv) > (double)FLT_MAX ||
-		metric_vv > (double)FLT_MAX || rest_area > (double)FLT_MAX)
+		metric_vv > (double)FLT_MAX)
 	{
+		silk_hosiery_intrinsic_diagnostic_set_failure(
+			diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_REST_METRIC_INVALID,
+			chart_index, element_index);
+		return 0;
+	}
+
+	rest_area = 0.5 * fabs(determinant_uv) * sqrt(determinant_metric);
+	if (diagnostic != NULL)
+	{
+		diagnostic->rest_area = rest_area;
+	}
+	if (!isfinite(rest_area) || rest_area <= 0.0 || rest_area > (double)FLT_MAX)
+	{
+		silk_hosiery_intrinsic_diagnostic_set_failure(
+			diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_REST_AREA_INVALID,
+			chart_index, element_index);
 		return 0;
 	}
 
@@ -327,6 +501,9 @@ static int silk_hosiery_intrinsic_build_element(
 	if (!silk_hosiery_intrinsic_is_finite_vec3(element.rest_course_tangent) ||
 		!silk_hosiery_intrinsic_is_finite_vec3(element.rest_wale_tangent))
 	{
+		silk_hosiery_intrinsic_diagnostic_set_failure(
+			diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_REST_TANGENT_NONFINITE,
+			chart_index, element_index);
 		return 0;
 	}
 
@@ -639,26 +816,63 @@ void silk_hosiery_intrinsic_destroy(SilkHosieryIntrinsicRest *rest)
 	memset(rest, 0, sizeof(*rest));
 }
 
-int silk_hosiery_intrinsic_build(
+int silk_hosiery_intrinsic_build_ex(
 	const SilkStockingMesh meshes[2],
 	const SilkRiseStitchGraph *rise_graph,
-	SilkHosieryIntrinsicRest *result)
+	SilkHosieryIntrinsicRest *result,
+	SilkHosieryIntrinsicDiagnostic *diagnostic)
 {
 	SilkHosieryIntrinsicRest temporary = {0};
 	const uint32_t *rise_ids[2];
 	size_t chart_index;
 	size_t value_index;
 
-	if (meshes == NULL || rise_graph == NULL || result == NULL ||
-		!silk_hosiery_intrinsic_is_empty(result) ||
-		meshes[0].side != -1 || meshes[1].side != 1 ||
-		meshes[0].rest_positions == NULL || meshes[1].rest_positions == NULL ||
-		meshes[0].uvs == NULL || meshes[1].uvs == NULL ||
-		meshes[0].indices == NULL || meshes[1].indices == NULL ||
-		meshes[0].vertex_count == 0u || meshes[1].vertex_count == 0u ||
-		meshes[0].index_count == 0u || meshes[1].index_count == 0u ||
-		meshes[0].index_count % 3u != 0u || meshes[1].index_count % 3u != 0u ||
-		meshes[0].vertex_count > SIZE_MAX / sizeof(SilkHosieryIntrinsicVertex) ||
+	silk_hosiery_intrinsic_diagnostic_reset(diagnostic);
+	if (meshes == NULL || rise_graph == NULL || result == NULL)
+	{
+		silk_hosiery_intrinsic_diagnostic_set_failure(
+			diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_INVALID_ARGUMENT,
+			UINT32_MAX, UINT64_MAX);
+		return 0;
+	}
+	if (!silk_hosiery_intrinsic_is_empty(result))
+	{
+		silk_hosiery_intrinsic_diagnostic_set_failure(
+			diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_DESTINATION_NOT_EMPTY,
+			UINT32_MAX, UINT64_MAX);
+		return 0;
+	}
+
+	for (chart_index = 0u; chart_index < 2u; ++chart_index)
+	{
+		const SilkStockingMesh *mesh = &meshes[chart_index];
+		if (mesh->side != (chart_index == 0u ? -1 : 1) ||
+			mesh->rest_positions == NULL || mesh->uvs == NULL || mesh->indices == NULL ||
+			mesh->vertex_count == 0u || mesh->index_count == 0u ||
+			mesh->index_count % 3u != 0u)
+		{
+			silk_hosiery_intrinsic_diagnostic_set_failure(
+				diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_MESH_METADATA_INVALID,
+				(uint32_t)chart_index, UINT64_MAX);
+			return 0;
+		}
+	}
+
+	if (rise_graph->left_rise_ids == NULL || rise_graph->right_rise_ids == NULL ||
+		rise_graph->nodes == NULL || rise_graph->copies == NULL ||
+		rise_graph->adjacent_ids == NULL || rise_graph->faces == NULL ||
+		rise_graph->node_count == 0u || rise_graph->copy_count == 0u ||
+		rise_graph->adjacent_count == 0u || rise_graph->face_count == 0u ||
+		rise_graph->left_vertex_count != meshes[0].vertex_count ||
+		rise_graph->right_vertex_count != meshes[1].vertex_count)
+	{
+		silk_hosiery_intrinsic_diagnostic_set_failure(
+			diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_RISE_GRAPH_METADATA_INVALID,
+			UINT32_MAX, UINT64_MAX);
+		return 0;
+	}
+
+	if (meshes[0].vertex_count > SIZE_MAX / sizeof(SilkHosieryIntrinsicVertex) ||
 		meshes[1].vertex_count > SIZE_MAX / sizeof(SilkHosieryIntrinsicVertex) ||
 		meshes[0].vertex_count > SIZE_MAX / (2u * sizeof(float)) ||
 		meshes[1].vertex_count > SIZE_MAX / (2u * sizeof(float)) ||
@@ -670,11 +884,6 @@ int silk_hosiery_intrinsic_build(
 		rise_graph->copy_count > SIZE_MAX / sizeof(SilkHosieryIntrinsicCopy) ||
 		rise_graph->adjacent_count > SIZE_MAX / sizeof(uint32_t) ||
 		rise_graph->face_count > SIZE_MAX / sizeof(SilkHosieryIntrinsicFace) ||
-		rise_graph->left_rise_ids == NULL || rise_graph->right_rise_ids == NULL ||
-		rise_graph->nodes == NULL || rise_graph->copies == NULL ||
-		rise_graph->adjacent_ids == NULL || rise_graph->faces == NULL ||
-		rise_graph->left_vertex_count != meshes[0].vertex_count ||
-		rise_graph->right_vertex_count != meshes[1].vertex_count ||
 		!silk_hosiery_intrinsic_size_to_u32(meshes[0].vertex_count, &temporary.vertex_count[0]) ||
 		!silk_hosiery_intrinsic_size_to_u32(meshes[1].vertex_count, &temporary.vertex_count[1]) ||
 		!silk_hosiery_intrinsic_size_to_u32(meshes[0].index_count, &temporary.index_count[0]) ||
@@ -684,6 +893,9 @@ int silk_hosiery_intrinsic_build(
 		!silk_hosiery_intrinsic_size_to_u32(rise_graph->adjacent_count, &temporary.rise_adjacent_count) ||
 		!silk_hosiery_intrinsic_size_to_u32(rise_graph->face_count, &temporary.rise_face_count))
 	{
+		silk_hosiery_intrinsic_diagnostic_set_failure(
+			diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_COUNT_OVERFLOW,
+			UINT32_MAX, UINT64_MAX);
 		return 0;
 	}
 
@@ -704,6 +916,9 @@ int silk_hosiery_intrinsic_build(
 		if (temporary.vertices[chart_index] == NULL || temporary.indices[chart_index] == NULL ||
 			temporary.elements[chart_index] == NULL)
 		{
+			silk_hosiery_intrinsic_diagnostic_set_failure(
+				diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_ALLOCATION,
+				(uint32_t)chart_index, UINT64_MAX);
 			goto failure;
 		}
 		memcpy(temporary.indices[chart_index], mesh->indices,
@@ -715,12 +930,34 @@ int silk_hosiery_intrinsic_build(
 			vertex->u = mesh->uvs[2u * value_index];
 			vertex->v = mesh->uvs[2u * value_index + 1u];
 			vertex->rise_id = rise_ids[chart_index][value_index];
-			if (!silk_hosiery_intrinsic_is_finite_vec3(position) ||
-				!isfinite(vertex->u) || !isfinite(vertex->v) ||
-				vertex->u < 0.0f || vertex->u > 1.0f ||
-				vertex->v < 0.0f || vertex->v > 1.0f ||
-				(vertex->rise_id != UINT32_MAX && vertex->rise_id >= temporary.rise_node_count))
+			if (!silk_hosiery_intrinsic_is_finite_vec3(position))
 			{
+				silk_hosiery_intrinsic_diagnostic_set_failure(
+					diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_VERTEX_POSITION_NONFINITE,
+					(uint32_t)chart_index, (uint64_t)value_index);
+				goto failure;
+			}
+			if (!isfinite(vertex->u) || !isfinite(vertex->v))
+			{
+				silk_hosiery_intrinsic_diagnostic_set_failure(
+					diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_VERTEX_UV_NONFINITE,
+					(uint32_t)chart_index, (uint64_t)value_index);
+				goto failure;
+			}
+			if (vertex->u < 0.0f || vertex->u > 1.0f ||
+				vertex->v < 0.0f || vertex->v > 1.0f)
+			{
+				silk_hosiery_intrinsic_diagnostic_set_failure(
+					diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_VERTEX_UV_OUT_OF_RANGE,
+					(uint32_t)chart_index, (uint64_t)value_index);
+				goto failure;
+			}
+			if (vertex->rise_id != UINT32_MAX &&
+				vertex->rise_id >= temporary.rise_node_count)
+			{
+				silk_hosiery_intrinsic_diagnostic_set_failure(
+					diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_VERTEX_RISE_ID_INVALID,
+					(uint32_t)chart_index, (uint64_t)value_index);
 				goto failure;
 			}
 		}
@@ -728,6 +965,9 @@ int silk_hosiery_intrinsic_build(
 		{
 			if ((size_t)mesh->indices[value_index] >= mesh->vertex_count)
 			{
+				silk_hosiery_intrinsic_diagnostic_set_failure(
+					diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_INDEX_OUT_OF_RANGE,
+					(uint32_t)chart_index, (uint64_t)value_index);
 				goto failure;
 			}
 		}
@@ -735,7 +975,8 @@ int silk_hosiery_intrinsic_build(
 		{
 			if (!silk_hosiery_intrinsic_build_element(
 					mesh, temporary.zones, value_index * 3u,
-					&temporary.elements[chart_index][value_index]))
+					(uint32_t)chart_index, (uint64_t)value_index,
+					&temporary.elements[chart_index][value_index], diagnostic))
 			{
 				goto failure;
 			}
@@ -753,40 +994,71 @@ int silk_hosiery_intrinsic_build(
 	if (temporary.rise_nodes == NULL || temporary.rise_copies == NULL ||
 		temporary.rise_adjacent_ids == NULL || temporary.rise_faces == NULL)
 	{
+		silk_hosiery_intrinsic_diagnostic_set_failure(
+			diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_ALLOCATION,
+			UINT32_MAX, UINT64_MAX);
 		goto failure;
 	}
 	for (value_index = 0u; value_index < rise_graph->node_count; ++value_index)
 	{
-		const SilkRiseStitchNode *source = &rise_graph->nodes[value_index];
-		SilkHosieryIntrinsicNode *destination = &temporary.rise_nodes[value_index];
-		destination->support_position = source->rest_position;
-		if (!silk_hosiery_intrinsic_is_finite_vec3(destination->support_position) ||
-			!silk_hosiery_intrinsic_size_to_u32(source->copy_offset, &destination->copy_offset) ||
-			!silk_hosiery_intrinsic_size_to_u32(source->copy_count, &destination->copy_count) ||
-			!silk_hosiery_intrinsic_size_to_u32(source->adjacent_offset, &destination->adjacent_offset) ||
-			!silk_hosiery_intrinsic_size_to_u32(source->adjacent_count, &destination->adjacent_count) ||
-			!silk_hosiery_intrinsic_size_to_u32(source->face_offset, &destination->face_offset) ||
-			!silk_hosiery_intrinsic_size_to_u32(source->face_count, &destination->face_count))
+		const SilkRiseStitchNode *source_node = &rise_graph->nodes[value_index];
+		SilkHosieryIntrinsicNode *destination_node = &temporary.rise_nodes[value_index];
+		destination_node->support_position = source_node->rest_position;
+		if (!silk_hosiery_intrinsic_is_finite_vec3(destination_node->support_position) ||
+			!silk_hosiery_intrinsic_size_to_u32(source_node->copy_offset, &destination_node->copy_offset) ||
+			!silk_hosiery_intrinsic_size_to_u32(source_node->copy_count, &destination_node->copy_count) ||
+			!silk_hosiery_intrinsic_size_to_u32(source_node->adjacent_offset, &destination_node->adjacent_offset) ||
+			!silk_hosiery_intrinsic_size_to_u32(source_node->adjacent_count, &destination_node->adjacent_count) ||
+			!silk_hosiery_intrinsic_size_to_u32(source_node->face_offset, &destination_node->face_offset) ||
+			!silk_hosiery_intrinsic_size_to_u32(source_node->face_count, &destination_node->face_count))
 		{
+			silk_hosiery_intrinsic_diagnostic_set_failure(
+				diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_RISE_NODE_INVALID,
+				UINT32_MAX, (uint64_t)value_index);
 			goto failure;
 		}
 	}
 	for (value_index = 0u; value_index < rise_graph->copy_count; ++value_index)
 	{
-		temporary.rise_copies[value_index].chart_index = rise_graph->copies[value_index].chart_index;
-		temporary.rise_copies[value_index].vertex_index = rise_graph->copies[value_index].vertex_index;
+		uint32_t chart = rise_graph->copies[value_index].chart_index;
+		uint32_t vertex = rise_graph->copies[value_index].vertex_index;
+		if (chart > 1u || vertex >= temporary.vertex_count[chart])
+		{
+			silk_hosiery_intrinsic_diagnostic_set_failure(
+				diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_RISE_COPY_INVALID,
+				chart, (uint64_t)value_index);
+			goto failure;
+		}
+		temporary.rise_copies[value_index].chart_index = chart;
+		temporary.rise_copies[value_index].vertex_index = vertex;
+	}
+	for (value_index = 0u; value_index < rise_graph->adjacent_count; ++value_index)
+	{
+		if (rise_graph->adjacent_ids[value_index] >= temporary.rise_node_count)
+		{
+			silk_hosiery_intrinsic_diagnostic_set_failure(
+				diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_RISE_ADJACENCY_INVALID,
+				UINT32_MAX, (uint64_t)value_index);
+			goto failure;
+		}
 	}
 	memcpy(temporary.rise_adjacent_ids, rise_graph->adjacent_ids,
 		(size_t)temporary.rise_adjacent_count * sizeof(*temporary.rise_adjacent_ids));
 	for (value_index = 0u; value_index < rise_graph->face_count; ++value_index)
 	{
-		temporary.rise_faces[value_index].chart_index = rise_graph->faces[value_index].chart_index;
-		if (!silk_hosiery_intrinsic_size_to_u32(
-				rise_graph->faces[value_index].index_offset,
-				&temporary.rise_faces[value_index].index_offset))
+		uint32_t chart = rise_graph->faces[value_index].chart_index;
+		size_t index_offset = rise_graph->faces[value_index].index_offset;
+		if (chart > 1u || index_offset > meshes[chart].index_count ||
+			meshes[chart].index_count - index_offset < 3u || index_offset % 3u != 0u ||
+			!silk_hosiery_intrinsic_size_to_u32(
+				index_offset, &temporary.rise_faces[value_index].index_offset))
 		{
+			silk_hosiery_intrinsic_diagnostic_set_failure(
+				diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_RISE_FACE_INVALID,
+				chart, (uint64_t)value_index);
 			goto failure;
 		}
+		temporary.rise_faces[value_index].chart_index = chart;
 	}
 
 	temporary.geometry_hash = silk_hosiery_intrinsic_hash_geometry(meshes, rise_graph);
@@ -794,14 +1066,26 @@ int silk_hosiery_intrinsic_build(
 	temporary.initialized = 1;
 	if (!silk_hosiery_intrinsic_validate(&temporary))
 	{
+		silk_hosiery_intrinsic_diagnostic_set_failure(
+			diagnostic, SILK_HOSIERY_INTRINSIC_FAILURE_FINAL_VALIDATION_FAILED,
+			UINT32_MAX, UINT64_MAX);
 		goto failure;
 	}
 	*result = temporary;
+	silk_hosiery_intrinsic_diagnostic_reset(diagnostic);
 	return 1;
 
 failure:
 	silk_hosiery_intrinsic_destroy(&temporary);
 	return 0;
+}
+
+int silk_hosiery_intrinsic_build(
+	const SilkStockingMesh meshes[2],
+	const SilkRiseStitchGraph *rise_graph,
+	SilkHosieryIntrinsicRest *result)
+{
+	return silk_hosiery_intrinsic_build_ex(meshes, rise_graph, result, NULL);
 }
 
 static int silk_hosiery_intrinsic_buffer_reserve(SilkHosieryByteBuffer *buffer, size_t additional)
