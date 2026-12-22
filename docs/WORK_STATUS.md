@@ -575,7 +575,7 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 
 ### Source diagnosis
 
-- 對照既有 `tests/test_tightsReflex_release1.png`、`silk.html` lines 38985–39103、`createLeg`／restWale／riseWeave、native geometry UV builder 與 `shaders/hosiery.hlsl`。原始 HTML 的 `resolved` 僅乘 filament；native 舊版卻將相同的 max(fwidth(U), fwidth(V)) gate 套在 knit、filament、wale 全部三個 channel。任一軸欠取樣即可連帶壓掉所有 channel，造成仍可解析的 knit detail 消失。
+- 對照既有 `tests/test_tightsReflex_release1.png`、`silk.html` lines 38985–39103、`createLeg`／restWale／riseWeave、native geometry UV builder 與 `shaders/hosiery.hlsl`。原始 HTML 的 `resolved` 僅乘 filament；native 舊版卻將相同的 max(fwidth(yarn.x), fwidth(yarn.y)) gate 套在 knit、filament、wale 全部三個 channel。任一軸欠取樣即可連帶壓掉所有 channel，造成仍可解析的 knit detail 消失。
 - Native 舊版另增加 U×157 wale harmonic，與 U×242／V×660 knit loop basis 無共同 phase；它可能產生額外 beat／moire。原始 HTML 雖有 slub／wale／rib，但它們不屬固定 black 120D 無 damage branch 的必要結構，且不可把舊手工週期全部複製回 native。
 - 既有 screenshot 可見 loop pattern 與規律 tone variation，但單張圖不能把 diffuse pattern、GGX、normal／tangent、UV metric、contact、shadow、transparency 分離。以上是 shader-source 可證實的 gate mismatch 與 extra harmonic risk，不宣稱每條 screenshot band 已定位到唯一來源。
 
