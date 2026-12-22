@@ -117,7 +117,7 @@ C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設�
 
 初始化依賴順序：immutable math/profile lookup → body／leg skin 與 hosiery charts 的獨立建置 → rise canonical stitch topology → pelvic saddle → fitted briefs → skirt collision hull → fitted skirt rest geometry／simulation mapping → pose rows、leg colliders 與 render attributes → scene completeness validation。只有在輸入已完成、write set 不相交且有明確 barrier 時才可平行工作；GPU resource creation／renderer initialization 必須等待 CPU scene validation 成功。
 
-每份 dynamic solver state 只能有一個 authoritative owner。初始 reference 由 CPU 擁有 stocking、contact field、skirt、pose/reflex 與 picking proxy；GPU 負責 render／shadow。若未來選擇 GPU solver，必須連同 contact reduction、skirt solver、derived geometry 與 picking 對應一併設計，不能靠每粒子同步 readback 拼接 CPU/GPU solver。
+每份 dynamic solver state 只能有一個 authoritative owner。目前 legacy integration 由 CPU 擁有 stocking、contact field、skirt、pose/reflex 與 picking proxy；GPU 負責 render／shadow。未來 target model 可依 profiling 選擇 CPU 或 GPU authoritative owner；若選擇 GPU solver，必須連同 contact reduction、skirt solver、derived geometry 與 picking 對應一併設計，不能靠每粒子同步 readback 拼接 CPU/GPU solver。
 
 ## 8. CPU／GPU 分工與侵略性最佳化政策
 
@@ -143,6 +143,8 @@ C 程式模組在 build time 編譯並靜態 link 進單一 executable；不設�
 編譯器 optimization flags、Debug／Release test policy 與 shader checker 的建置依賴，集中規定於 `IMPLEMENT_DETAIL.md` §10；不在此重述。
 
 ### 8.3 必須先證明再採用的優化
+
+以下 in-place ordering 與 wavefront 條件描述的是目前 HTML-derived legacy solver；若 target constitutive model 改變，必須依新模型的 energy／constraint／contact dependencies 重新分析，不能把舊 solver scheduling 契約當作新模型的物理要求。
 
 - 原始普通 stocking patch 先讀鄰接位移，再更新節點；直接原地多執行緒寫會讀到部分新狀態。需 ping-pong 或相依排程。
 - Rise stitch 共用跨 UV chart representatives；不能單純按左右腿各自 dispatch。
