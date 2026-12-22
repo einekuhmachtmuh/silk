@@ -715,6 +715,8 @@ silk_skirt_flush_render_mesh 已實作於 src/skirt.c，並由 SilkSkirtSimulati
 
 2026-12-22 follow-up：hem angular ordering 現採 whole-sequence isotonic projection；render radial collapse 有 rest-geometry fallback。Flush 各個 post-separation stage 會輸出獨立 diagnostic，讓下次人工 log 可區分 panel separation、normal／seam、bounds、hem-facing 或 edge-profile failure。此變更未經 target build/runtime 驗證；若 stage 仍失敗，main 仍 fail-fast，不會將部分更新 mesh 繼續 draw。
 
+2026-12-22 angular-regression correction：PAVA 的 0.0007 rad minimum gap 只約束 height-dependent twist **之前**的 hem-angle control sequence。之後每個 render vertex 以自己的 y 計算 smoothstep，將 hem angle 混合至該欄 waist angle；不同欄位的 blend weights 不同，因此不能要求最終 render row 保留固定 0.00065 rad gap。最終 mesh regression 應檢查相鄰角度的 signed cyclic step 均為正，並檢查最後一欄至第一欄的 seam gap 為正；只在跨越 atan2 的 ±π branch cut 時加／減一整圈。不得用「只要角度小於前一角就加 TAU」掩蓋局部逆序。
+
 Renderer slot 8／9 改為 DYNAMIC outer／hem-facing vertex buffers，於 flush 後以 D3D11_MAP_WRITE_DISCARD 同步一次；slot 10 waistband 保持 immutable，因來源流程明確將 waist seam 還原至 rest positions。11 組 index buffers 全部 immutable。這是 CPU diagnostic geometry 的動態更新路徑，不等同於正式 skirt material、transparency 或 yarn-shadow pass。
 
 ### 5.7 `silk_skirt_build_collision_hull`
