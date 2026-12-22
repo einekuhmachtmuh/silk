@@ -71,13 +71,13 @@ Runtime call path：
 - `44655e44f7e2333830e23de6ee0a8de0ce38577f`、`c724e935ce7411d25edba08106d406f8e555285a`、`caa1a014f8a7f45a939bc3ca7b3a62a27f626af4` — flush diagnostic formatting／precondition／mapping attribution。
 - `bf0e3d85a1a661cfd8b4d03a8aabce666ffb85af` — derivative-safe rise chart blending。
 - `970c0b4dff54b27482328e6f9e7677a5c2046038`、`ccdea1be15b02dcc22f73b6954f9f70cd8c197fb`、`98663f54165079e19fa2c270e9b20aed550c2e60`、`3e6ba013c7d4d112afbea708879cffafc81950a0`、`846b82b5c4af0735c59280ce7594835fdec73946` — IMPLEMENT_DETAIL／SILK_REF／HOSIERY_DENIER_AND_RENDERING／WORK_LOG 等文件同步。
-- Latest branch head read-back：`846b82b5c4af0735c59280ce7594835fdec73946`。
+- Latest branch head read-back：`9f63442018e1d38851f81ec7605e2cf1e41ada2c`。
 
 ## 6. Recursive impact review
 
 - Skirt：只改 render flush 的 angular projection／degenerate radial handling／diagnostics；simulation node/link topology、constraint traversal、drag state ownership、pointer lifecycle、camera、rest geometry、collision hull 與 renderer resource ABI 不變。新增 regression 只延伸既有 direct-drag fixture。
 - Hosiery：只新增 HLSL pixel-shader helper／local values；C/HLSL vertex ABI、constant buffer、texture slots、entrypoints、renderer state、coverage formula 與 GGX function 不變。所有 derivatives 仍留在 PS，rise chart signals 無條件計算後 blend。
-- `silk.html` 未修改；`SILK_REF.md` 仍只描述 legacy source，不把 HTML shader formula 當作新物理模型規範。未複製 foundation branch source。
+- `silk.html` 未修改；`SILK_REF.md` 仍只描述 legacy source，不把 HTML shader formula 當作新物理模型規範。`D3D_11_1_OPT_GUIDE` 已同步更新 fwidth／varying-flow-control 限制及 current shader helper。未複製 foundation branch source。
 - 沒有改 build scripts、CSO binary、test logs 或實機測試圖片。
 
 ## 7. 驗證界線與下一個 gate
