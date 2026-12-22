@@ -1,13 +1,13 @@
 # SILK 參考：silk.html 的執行語意、數學模型與 native 實作映射
 
 原始靜態 source audit 日期：2026-12-18
-行為基準 branch：native-d3d11-dev
+source snapshot branch：native-d3d11-dev
 原始 native source audit 起始 HEAD：13b74bcd3078467011e994e348729d0f6959474d
 silk.html blob（原始 audit 時）：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
 
 ## 1. 證據範圍與判斷原則
 
-本文件以指定 branch 的 silk.html 作為行為基準與原始函式索引。HTML 行為分析、native-d3d11-dev 的實際實作、native-d3d11-foundation 的歷史比較必須分開閱讀；出現 foundation branch 路徑或 shader／renderer_draw.c 名稱時，僅表示歷史比較資料，不代表目前 dev branch 含有該檔案或功能。dev 實作狀態以本文件 §14.9、§14.13、§14.15 及 docs/WORK_STATUS.md 的核對結果為準。原始頁面自製程式碼位於 Three.js r174 bundle 之後；bundle 是第三方引擎，不把其內部實作誤稱為 silk 的演算法。
+本文件以指定 branch 的 silk.html 作為原始 source snapshot、legacy 行為記錄與函式索引。HTML 行為分析、native-d3d11-dev 的實際實作、native-d3d11-foundation 的歷史比較必須分開閱讀；出現 foundation branch 路徑或 shader／renderer_draw.c 名稱時，僅表示歷史比較資料，不代表目前 dev branch 含有該檔案或功能。dev 實作狀態以本文件 §14.9、§14.13、§14.15 及 docs/WORK_STATUS.md 的核對結果為準。原始頁面自製程式碼位於 Three.js r174 bundle 之後；bundle 是第三方引擎，不把其內部實作誤稱為 silk 的演算法。
 
 原始頁面自製程式的責任分為：
 
