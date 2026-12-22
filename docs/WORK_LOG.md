@@ -3032,7 +3032,7 @@ Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery
 
 ### Mechanical literature and scope decision
 
-- Reviewed peer-reviewed experimental work on cyclic loading of elastane-containing knitted fabrics, multiscale knitted textile mechanics, polyamide/elastane compression-sportswear fabrics, and multi-level mechanical modeling of weft-knitted fabrics. The corresponding bibliographic details and DOI URLs are listed in GARMENT_RECOVER.md §2.4 and §10.
+- Reviewed peer-reviewed experimental work on cyclic loading of elastane-containing knitted fabrics, multiscale knitted textile mechanics, polyamide/elastane compression-sportswear fabrics (Jawairia Umar, Tanveer Hussain, Muhammad Maqsood, 2016), and multi-level mechanical modeling of weft-knitted fabrics. The Jovanović et al. study distinguishes course/wale cyclic measures and reports no identifiable elastane-percentage effect on hysteresis index within the analysed elastane fabrics. The corresponding bibliographic details and DOI URLs are listed in GARMENT_RECOVER.md §2.4 and §10.
 - This literature supports separate course/wale directions, nonlinear/structural response, and the importance of loading/unloading and knit construction. It does not identify the construction or coefficients of the user's specific 120D target product.
 - No literature moduli, force curves, stretch percentages, friction or bending coefficients were transplanted into this product's preset. The six directional lambdas remain visual priors only. 120D is retained as yarn linear density; the legacy elastic value 65 remains an uncalibrated application setting.
 - ISO 20932-1:2018 is documented as a strip-test starting point, not a substitute for biaxial, shear or bending tests.
