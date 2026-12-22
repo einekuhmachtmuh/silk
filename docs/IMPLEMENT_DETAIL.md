@@ -8,8 +8,8 @@
 
 ### 0.1 語意來源
 
-- 本專案要求優先於 HTML；HTML 的原始功能若與固定 scope 不同，按本文件明列的專案覆寫執行。
-- `SILK_REF.md` 保存完整幾何與 solver 公式。此處只列實作時必須掌握的函式契約與依賴，不以函式名稱相似當成等價證據。
+- 使用者固定的 scope／互動契約及 `HOSIERY_PHYSICS_ROADMAP.md` 的物理目標優先於 HTML。HTML source 只描述 legacy scene／solver／shader 行為，不定義新 constitutive model。
+- `SILK_REF.md` 保存 HTML 的描述性 source audit；本文件保存現有／目標 native 函式契約。遇到 legacy source formula 時，應標明其 provenance 與用途，不因記錄在此處就把它升格為物理規範。
 - foundation branch 的既有 C/HLSL 函式不是本 branch 已存在的 source。下列簽名是建議的目標介面，正式落地時以實際 header / build graph 為準。
 
 ### 0.2 座標、單位與數值
@@ -62,7 +62,16 @@ $$b=0.246+0.0060(120)=0.966$$
 | 6–8. Profiling／optimization／candidate acceptance | §§2.6–2.7、7.3、7.11.1–7.11.9、8–8.2、10 |
 | 9. Release | §§9–10 |
 
-若 Plan 階段與單一函式細節看似衝突，先回到本 branch `silk.html` 與 `SILK_REF.md` 核實來源語意，再依 WORK_PROMPT 的優先序修正；foundation branch 的 native code 只可用於對照資料布局、排程或測試經驗。
+若 Plan 階段與單一函式細節看似衝突，先按 WORK_PROMPT、HOSIERY_PHYSICS_ROADMAP 與 IMPLEMENT_PLAN 的優先序判斷目標；再閱讀本 branch `silk.html` 與 `SILK_REF.md` 確認 legacy 行為及相依影響。不得以 legacy formula 反向覆蓋已批准的物理模型方向；foundation branch 的 native code 只可用於對照資料布局、排程或測試經驗。
+
+
+### 0.5 Legacy hosiery solver 與 target-model reference 的界線
+
+目前 `silk_stocking_step_cpu_reference` 的 spring／coupling／damping、patch displacement、radial／face correction 與 release path 依 HTML-derived model 建立。它是可執行的 **legacy solver baseline**，可用於舊行為 A/B、互動 regression、差異診斷及作為 prototype 起點；函式名稱中的 `reference` 不代表其參數已由真實褲襪材料校準。
+
+新 hosiery constitutive model 應另立 target-model state、材料參數 schema、CPU reference 與 regression。新模型可改變 node／element state、mass representation、integration、constraint／contact 與 derived strain，只要保留明確固定的 scene／interaction／platform contract，並通過 HOSIERY_PHYSICS_ROADMAP 的 material、numerical、contact 與 appearance acceptance。
+
+`silk.html` 的 `physics(dt)`、`targetFromVector`、scalar stretch 及 `hosiery.hlsl` 的 denier-derived `baseDensity=0.966`／hand-authored reflection 都應保留為 legacy baseline 描述，不可直接當作真實 stress、material density、porosity、opacity 或 calibrated BRDF。HTML 150-step captures 只驗證指定 trajectory 的 repeatability；它們不是新模型的物理 ground truth，也不是修改 solver／material model 的前置 gate。
 
 ## 1. 啟動與 Win32 application
 
@@ -527,6 +536,8 @@ silk_stocking_update_drag_target 先以共用 orthographic pointer ray 與 mouse
 **No-tear 專案覆寫：**目前 C input path 保留未截斷的 raw_delta_world、raw_delta_length 與 raw_tension（所以 tension 可大於 1），但先將 drag-plane 平面內的位移長度限制在 0.918，再依 bounded length 計算 depth offset，最後轉成 body-local target_body_local。這讓輸入可持續至 button-up，而 solver input 不會隨 pointer 距離無界增加；depth offset 仍使 target 長度不等於 0.918。tension>=1 不呼叫 tear、rip cue 或 auto-release。這是專案覆寫，不是 HTML 在 tension>=1 後的行為。Target 由 CPU stocking reference solver 消費，並經 collision／contact deposit、release settling 與 post-substep derived-data 更新；真實 Win32 message／capture lifecycle replay 仍列於 `WORK_STATUS.md` 的 pending acceptance。
 
 ### 4.6 silk_stocking_step_cpu_reference
+
+**Legacy model notice:** 本節的 spring constants 與 update sequence 是目前 HTML-derived solver 的實作紀錄，不是已校準的 hosiery constitutive law；新 target model 應按 `HOSIERY_PHYSICS_ROADMAP.md` 另立 state／parameters／CPU reference。此函式保留作 legacy regression／A-B comparison，不以 HTML trajectory parity 阻止新模型。
 
 **CPU reference integration／collision contract：**`silk_stocking_step_cpu_reference` 只接受 1/90 s fixed step，要求 ordinary／rise patch 恰有一個 active owner，並明確接收 scene-owned `SilkLegColliders` 與 borrowed `SilkSkirtCollisionHull` contact owner；caller 每個 fixed substep 先 clear contact field，solver 在碰撞修正／chart-copy 同步完成後 deposit，且不自行 clear。Velocity pass 先完整讀取舊 displacement 計算 neighbor coupling；下一 pass 才積分 displacement，執行 one-sided rest-normal constraint 與 collision correction。held spring=760、release spring=180+100×0.65=245，coupling held=70／release=110，damping held=34／ordinary release=12.55／rise release=2×sqrt(245)。Rise force 另依 rest normal 分解 normal load、tangent shear 與 slide/outward components。
 
