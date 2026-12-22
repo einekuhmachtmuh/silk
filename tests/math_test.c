@@ -3738,6 +3738,26 @@ static int silk_test_skirt_direct_drag(
 	}
 	SILK_TEST_CHECK(moved != 0);
 	SILK_TEST_CHECK(simulation->awake > 3.08 && simulation->awake < 3.10);
+
+	/* A repeated, near-limit pull must preserve a finite renderable skirt mesh. */
+	drag.target_body_local = (SilkVec3){-0.42f, 0.18f, 0.49f};
+	for (pin_index = 0u; pin_index < 8u; ++pin_index)
+		SILK_TEST_CHECK(silk_skirt_step_cpu_reference_with_drag(
+			simulation, hull, NULL, &drag, 0.0, 0.0f));
+	SILK_TEST_CHECK(silk_skirt_flush_render_mesh(simulation, hull));
+	for (pin_index = 0u;
+		pin_index < simulation->render_mesh.vertex_count;
+		++pin_index)
+	{
+		const SilkVec3 point = simulation->render_mesh.positions[pin_index];
+		const SilkVec3 normal = simulation->render_mesh.normals[pin_index];
+		SILK_TEST_CHECK(silk_math_is_finite_float(point.x) &&
+			silk_math_is_finite_float(point.y) &&
+			silk_math_is_finite_float(point.z));
+		SILK_TEST_CHECK(silk_math_is_finite_float(normal.x) &&
+			silk_math_is_finite_float(normal.y) &&
+			silk_math_is_finite_float(normal.z));
+	}
 	SILK_TEST_CHECK(silk_skirt_end_drag(simulation, &drag));
 	SILK_TEST_CHECK(drag.initialized == 0 &&
 		drag.pins == NULL && drag.pin_count == 0u);
