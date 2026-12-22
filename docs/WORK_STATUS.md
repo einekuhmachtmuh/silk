@@ -6,7 +6,7 @@
 本輪 source change：無 C／HLSL source change；新增 tests/regarment/target_8447658270157-1_candidate_02.csv，並更新 recovery／roadmap／工作紀錄文件。
 文件同步：GARMENT_RECOVER.md §4.6、HOSIERY_PHYSICS_ROADMAP.md §8.3.3、WORK_STATUS.md、WORK_LOG.md、LAST_WORK_REPORT.md。
 實際產物：candidate_02 preset 已建立；candidate_01_run01 是唯一已存在的 CLI 輸出。本輪沒有建立 candidate_02_run01 或新的 report／CSV／SVG。
-候選估算：以 run01 row-mean POM 作 first-order estimate，candidate_02 left/right flat-width max/min 約 1.575／1.553，平均 ordinary-leg proxy 約 0.1782／0.1776；不是 candidate_02 CLI 數據。
+迭代比較：根目錄 report.txt（預設 preset）proxy 0.262403／0.260772；candidate_01/run01 為 0.174867／0.173994；candidate_02 的 first-order 預估 profile max/min 1.575／1.553、proxy 0.1782／0.1776，並非 CLI 數據。
 驗證邊界：沒有 MSYS2 UCRT64／MinGW-w64／Windows runtime，未執行 recover build、CLI、preset round-trip 或 run02。tests/debug.log 為 0 bytes；tests/compile.log 是舊的 238-line Debug／Release build/regression/shader/PE 記錄，不包含 recover。兩份人工 logs 未修改。
 目標圖：ref/8447658270157-1.png 已從 branch 讀取並目視檢查；沒有 pixel segmentation 或尺寸標定。
 文件職責：本文件是唯一 current-state 摘要；技術決策與遞迴影響見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
@@ -14,6 +14,7 @@
 ## Current checkpoint（2026-12-22：candidate_02 ordinary-leg width-profile prior）
 
 - 已讀取 `ref/8447658270157-1.png`，確認它是正面平放的完整褲襪。照片只作視覺先驗；沒有 pixel segmentation、尺寸標定或 contour extraction。
+- 根目錄 `tests/regarment/report.txt`（預設 `preset.csv`）的 left/right ordinary-leg proxy 為 0.262403／0.260772；隔離 candidate_01/run01 已降至 0.174867／0.173994。兩者 geometry hash 均為 `d72cdeb6cd40b2af`。
 - candidate_01/run01 的平均 ordinary-leg proxy 為 left/right 0.174867／0.173994，但逐列 `0.5 * estimated_relaxed_circumference` 的寬度 max/min 約為 2.017／2.017。平均 proxy 不足以描述腿筒寬度沿高度的分布。
 - 新增 `tests/regarment/target_8447658270157-1_candidate_02.csv`。course lambda（ankle/calf/knee/upper_thigh/seat_rise/waistband）=1.05／1.70／1.45／2.00／2.00／1.84；wale lambda 維持 candidate_01 的 1.045／1.055／1.065／1.080／1.120／1.075。所有欄位仍標記 VISUAL_PRIOR。
 - 由 run01 row-mean lambda 做第一階估算，candidate_02 left/right flat-width max/min 約 1.575／1.553，平均 flat width 0.5342／0.5360 model units，ordinary-leg proxy 約 0.1782／0.1776。這不是 CLI 輸出；新 run 的 per-segment POM 與 atlas diagnostics 才是判定依據。
