@@ -148,7 +148,7 @@ Hosiery attribute stream 現有 36 bytes／vertex（8 bytes UV + 12 bytes rest w
 
 目前 shaders/hosiery_shadow.hlsl 的 vertex shader 傳遞 current position 和 stretch；pixel shader 寫入：
 
-$$r_{shadow}=\\frac{1}{1+2.65\\,\\operatorname{clamp}(stretch,0,5)}$$
+$$r_{shadow}=\frac{1}{1+2.65\,\min(\max(stretch,0),5)}$$
 
 R channel；G 為 0（固定無 tear/fray branch）。Skin shader 以 light matrix 投影位置，取樣 depth 和 coverage，做 3×3 weighted PCF／bias／contact attenuation。
 
@@ -308,13 +308,13 @@ R channel；G 為 0（固定無 tear/fray branch）。Skin shader 以 light matr
 
 Denier 定義為 9,000 m 紗線的克數。因此 120D：
 
-$$\\lambda_y=\\frac{120\\ g}{9000\\ m}=1.333333\\ldots\\times10^{-5}\\ kg/m$$
+$$\lambda_y=\frac{120\ g}{9000\ m}=1.333333\ldots\times10^{-5}\ kg/m$$
 
 即 yarn linear mass density。這不代表總 yarn 直徑、每根 filament 的直徑、filament count、cross-section、密度、porosity、opacity 或 transmittance。
 
 只有取得實際 yarn length per fabric area 後，才能用下式計算 fabric areal mass：
 
-$$\\mu_A=\\lambda_y\\frac{L_y}{A_{fabric}}$$
+$$\mu_A=\lambda_y\frac{L_y}{A_{fabric}}$$
 
 其中 L_y/A_fabric 是單位 fabric area 中的 yarn length，單位 m/m²。即使已知總 denier，未知道 yarn construction 仍不能將總紗線線密度唯一拆成每根 filament 的線密度。
 
@@ -417,7 +417,7 @@ Morooka 等人的 pantyhose cylinder stitch geometry 研究提供 loop/cylinder 
 
 橢圓截面的 ring vertex 可由下式建立，再連接相鄰 ring 形成 tube triangles：
 
-$$v(i,\\theta)=p_i+a\\cos\\theta\\,n_i+b\\sin\\theta\\,b_i$$
+$$v(i,\theta)=p_i+a\cos\theta\,n_i+b\sin\theta\,b_i$$
 
 此公式只定義幾何離散方式；a,b、ring count、sample spacing 和 twist 都須由目標精度／實測／數值收斂決定，不是本文件給定的產品參數。
 
@@ -439,7 +439,7 @@ LOD 的切換依 projected feature size 和 pixel footprint，不以固定世界
 
 若採 shell／cloth candidate，建立有 SI 單位的 reference material coordinates X=(ξ,η)，並使用目前變形後的位置 x(X,t)。對局部 chart，deformation gradient 可由兩個 material basis 的 current spatial derivatives 組成：
 
-$$F=[\\partial x/\\partial\\xi,\\partial x/\\partial\\eta]$$
+$$F=[\partial x/\partial\xi,\partial x/\partial\eta]$$
 
 其 2D metric 可寫成 C=FᵀF；若 reference basis 為正交且單位一致，Green–Lagrange strain 為 E=0.5(C-I)。若基底不是正交或 chart metric 不等距，必須使用 reference metric 做一致比較，不能把 normalized UV 差分直接當 SI strain。
 
@@ -484,7 +484,7 @@ Morooka 等人直接研究 pantyhose cloth 的反射分布及方向變化，並�
 
 對簡化的薄布像素，可先用概念式表示：
 
-$$L_{out}(\\lambda)=cL_{reflect,yarn}(\\lambda)+[1-c+cT_{yarn}(\\lambda)]L_{back}(\\lambda)$$
+$$L_{out}(\lambda)=cL_{reflect,yarn}(\lambda)+[1-c+cT_{yarn}(\lambda)]L_{back}(\lambda)$$
 
 其中：
 - c 是該 view/light condition 下的 projected yarn coverage；
@@ -501,7 +501,7 @@ $$L_{out}(\\lambda)=cL_{reflect,yarn}(\\lambda)+[1-c+cT_{yarn}(\\lambda)]L_{back
 
 一般 straight-alpha blend 的操作是：
 
-$$L_{out}=\\alpha L_{source}+(1-\\alpha)L_{back}$$
+$$L_{out}=\alpha L_{source}+(1-\alpha)L_{back}$$
 
 它隱含 source term 可用一個 scalar alpha 與 source color 表示。真實 knit covered region 內仍可能有 transmission；c、T(λ,ω_i,ω_o)、R(λ,ω_i,ω_o) 是不同量，RGB／spectral transmission 也不一定可由單一 alpha 精確表示。
 
