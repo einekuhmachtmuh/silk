@@ -2,12 +2,21 @@
 
 更新日期：2026-12-22
 工作分支：native-d3d11-dev
-本輪工作：修正 regarment.c 的 const qualifier compile error，並使 POM 成功條件同時要求完整環列與完整縱列；已完成 source read-back，UCRT64 recovery rebuild 尚未執行。P2 production intrinsic asset 仍 blocked。
-本輪 source commits：tests/regarment.c 最新 source commit 96a1f2b（修正 write_outputs／calculate_pom constness，並要求完整環列與完整縱列皆存在）；前序 source commit 781f806 含 atlas 與 NaN diagnostics。Makefile target commit 6367c58；build script recover/clean commits cc082ae、5ec9c6c。相關設計與本輪工作紀錄見 GARMENT_RECOVER.md、HOSIERY_PHYSICS_ROADMAP.md、WORK_LOG.md、LAST_WORK_REPORT.md。
-目標端驗證：工作環境只有 Linux native GCC，無 MinGW-w64 UCRT64 compiler；未編譯／執行 regarment.exe，未產生實際 CSV／SVG；不可標示 PASS。使用者指定 Shopify reference image 亦未能取得，尚未做視覺擬合。
+本輪工作：將 regarment 預設報告／CSV／SVG 路徑改為 tests/regarment/，並新增 schema-1 preset 載入，支援由上一輪輸出繼續調整六區 lambda；同步 Makefile 與設計／狀態文件。
+本輪 source commits：tests/regarment.c d008edd6c2dd9ec27b7db9574137d41aadfc3aa9；Makefile d264323f22bc9646cc21026ab40740bdef902c0f。
+文件 commits：GARMENT_RECOVER.md 46644b684c957ceeb89f82dd5edc821e73e0c3a6；HOSIERY_PHYSICS_ROADMAP.md c8362457fa1606ed2e726b9ee84ff44a1d5db487；WORK_STATUS／WORK_LOG／LAST_WORK_REPORT 本輪同步更新。
+目標端驗證：目前環境沒有 MinGW-w64 UCRT64 compiler；本輪未編譯／執行 regarment.exe，亦未重產 CSV／SVG，不能標示 PASS。tests/debug.log 為 0 bytes；tests/compile.log 的既有 Debug／Release 記錄不含 recover build。指定 Shopify reference PNG 仍無法由工具環境取得，故未進行目標圖視覺擬合。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
+## Current checkpoint（2026-12-22：regarment report path and iterative preset loading）
 
-## Current checkpoint（2026-12-22：regarment compile qualifier and POM validity fix）
+- tests/regarment.c 的預設輸出目錄由 build/regarment/ 改為 tests/regarment/；Makefile recover 不再覆寫成 build 目錄，直接使用 CLI 預設路徑。既有 --out DIRECTORY 仍可保留候選輸出。
+- 新增 --preset FILE：只接受 schema 1、algorithm ID regarment-cpu-atlas-v3、六個完整且不重複的 zone、相符 anchor 與 VISUAL_PRIOR 標記；讀取六區 lambda_course／lambda_wale，並於本輪重新計算 hash。命令列由左至右套用，後續 --set-zone 可覆寫載入值。
+- 本次只改 diagnostic CLI、獨立 recover recipe 與文件；不修改 production geometry、profile、solver、HLSL／CSO、renderer、camera／pointer、drag owner 或 runtime startup。tests/regarment/ 中既有產出沒有重新生成。
+- 可用迭代命令：tests/regarment.exe --preset tests/regarment/preset.csv --set-zone calf:1.18:1.09 --out tests/regarment/candidate-calf。數值僅是示範 CLI 用法，不是推薦材料值或對目標圖片的擬合結果；比較時應固定相機、姿勢、光照與背景。
+- GitHub source read-back／靜態結構檢查完成；尚無 UCRT64 compile、CLI 執行、preset round-trip 執行或新 SVG／CSV。tests/compile.log 是既有 238 行人工 build 紀錄，tests/debug.log 為空檔；兩者未修改。
+- 參考 PNG URL 在目前下載與網頁來源環境皆不可讀取，因此不能推定其視角／輪廓特徵，也沒有改動原六區參數。R5 image calibration 仍 pending；P2 intrinsic asset 與 P3 shell dressing 仍維持既有 blocked／planned 狀態。
+
+## Previous checkpoint（2026-12-22：regarment compile qualifier and POM validity fix）
 
 - 修正 tests/regarment.c：silk_regarment_write_outputs 改收 mutable SilkRegarmentFit *，因其呼叫 silk_regarment_calculate_pom 並更新 chart POM summary fields；不使用 const cast。唯一呼叫端的 local fit 本來就是 mutable。
 - silk_regarment_calculate_pom 現在在 dereference 前檢查 fit/chart/mesh/POM stream；成功條件要求至少一個完整 128-segment U ring 及一個完整 113-segment V column，避免 axial summary 為零仍回報成功。
