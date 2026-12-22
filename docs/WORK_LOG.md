@@ -2578,3 +2578,36 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 - 從 comparator 取出實際 validateCapture()／validateJsonLinesFrame() 及 typed-array helpers 建立 synthetic V3 fixtures：合法 header／frame 0 errors；缺 hem index、out-of-range index、錯誤 static layout 均拒絕；frame 重複包含 static indices 也拒絕。Triangle index helper 對有效 Uint16 triangle list 通過，對 missing／越界／非三角形長度／Float32 index array 拒絕。
 - 上述是 source／synthetic checks，不是瀏覽器 integration。此執行環境沒有目標 Chrome／WebGL／File System Access；沒有真的產生 ordinary／rise V3 JSONL(.gz)、驗證 gzip footer、close 後重新讀檔／核對 bytes 或測量修正後檔案大小。沒有執行 Windows/UCRT64 build、native regression 或 D3D11 runtime；人工 logs 沒有修改，且不覆蓋本輪 HTML 變更。
 - Stage 5 尚未 freeze。目標 Chrome 仍須 ordinary／rise 各至少兩份新 V3 captures，通過 comparator repeatability 後才可建立 per-field tolerances、native decoder／comparator 並接入 native regression；在此之前不改 authoritative solver／HLSL。
+
+
+## 70. 2026-12-22 ordinary／rise V3 150-step repeatability 結果
+
+### 結果來源與數值
+
+- 使用者提供並提交的 `tests/html_test/ordinary_diff.txt` 與 `tests/html_test/rise_diff.txt`，均記錄 V3 JSON Lines streaming comparison 完成，範圍為 initial state + 150 frames。
+- ordinary：7,777 numeric fields、91,986,453 numeric values；91,986,453 個數值完全相同；typed-array bitwise-equal 91,929,092 elements；0 個 differing fields、0 個 structural／non-numeric differences。
+- rise：7,776 numeric fields、102,961,815 numeric values；102,961,815 個數值完全相同；typed-array bitwise-equal 102,852,741 elements；0 個 differing fields、0 個 structural／non-numeric differences。
+- Comparator 的 decoded numeric equality 使用 `Object.is`（成對 NaN 也視為相同）；typed-array byte equality 另行計數。比較未使用 tolerance。bitwise count 低於 numeric count 不代表 decoded numeric values 有差異；沒有證據時不推定 byte-level 差異原因。
+
+### 技術判斷
+
+- 兩個 scenario 各自已通過 V3 HTML capture repeatability gate：comparator 對相容 header／initial state、150 個逐步 frame、dynamic／derived typed-array layouts 與完整 EOF 執行 streaming compare，結果沒有 numeric field 或 structural mismatch。
+- 這個結果不表示 ordinary 與 rise 相等、不表示 native C 與 HTML 等價、不建立任何 per-field tolerance，也不將 V3 metadata 的 `comparisonReady=false`／`tolerances=null` 改成 accepted。Stage 5 correctness baseline 尚未 freeze。
+- GitHub `tests/html_test/` 目前沒有原始 `.jsonl`／`.jsonl.gz` capture pairs，只有兩份 diff 摘要、test page、comparator 與 launcher。Diff 摘要不含各欄原始數值，不能用來建立 native goldens 或 native comparison input。
+
+### 遞迴影響與工作範圍
+
+- 本輪只更新 `WORK_STATUS.md`、`LAST_WORK_REPORT.md`、`WORK_LOG.md` 與 `IMPLEMENT_DETAIL.md` §10.3 的最新狀態說明；沒有修改 `silk_M.html` 或 `reference_repeatability.html`，因兩份實際 comparator summary 均無 mismatch，沒有由結果支持的 test-page source defect。
+- 沒有修改 authoritative `silk.html`、native C／HLSL／CSO／ABI、build／package scripts、native tests、camera／input／solver／renderer 或 manual `tests/compile.log`／`tests/debug.log`。沒有使用 `native-d3d11-foundation` source；目前沒有任何 foundation 實作可取代缺失的原始 V3 captures 或定義本 branch 的 tolerance。
+- `IMPLEMENT_PLAN.md` 與 `SILK_REF.md` 不修改：Stage 5 acceptance 及 authoritative HTML semantics 都未改；只更新 Stage 5 的已完成子 gate 狀態。
+
+### 驗證與限制
+
+- GitHub read-back 核實兩份 diff 摘要、V3 capture header 仍標示 `comparisonReady=false`／`tolerances=null`，comparator 也明確拒絕非 capture-only metadata。
+- Comparator source read-back 核實：V3 header compatibility check、150 次 paired frame read、每 frame layout validation、extra-frame EOF check；numeric equality 與 typed-array byte equality分開統計。兩份 diff 的 0 mismatch 與 100% numeric exact 結果與 comparator 的成功訊息一致。
+- 已核實 repository `tests/html_test/` 目錄未包含原始 paired JSONL／JSONL.GZ；未能由本次 checkout 重新跑 comparator，也未執行 native decoder／comparison。
+- 本輪沒有執行 Windows/UCRT64 Debug／Release build、native regression 或 D3D11 runtime；`tests/compile.log`／`tests/debug.log` 保持原樣，其既有 PASS 不涵蓋任何未執行的新 native 測試。
+
+### 下一個 gate
+
+取得並保留 ordinary／rise V3 原始 capture pairs 後，依 V3 schema 建立 native streaming decoder，將 HTML initial、stocking／contact／drape／skirt 及 per-step derived-render fields 映射到 native state，定義有依據的 per-field tolerances，接入 Debug regression。完成此項前不宣稱 Stage 5 freeze，不開始 authoritative solver／HLSL optimization。
