@@ -780,21 +780,40 @@ static int silk_regarment_initialize_atlas(
 	return 1;
 }
 
-static void silk_regarment_relax_atlas(SilkRegarmentChart *chart, unsigned iteration_count)
+static int silk_regarment_relax_atlas(SilkRegarmentChart *chart, unsigned iteration_count)
 {
 	const size_t vertex_count = chart->mesh->vertex_count;
-	double *correction_x = (double *)calloc(vertex_count, sizeof(*correction_x));
-	double *correction_y = (double *)calloc(vertex_count, sizeof(*correction_y));
-	uint32_t *correction_count = (uint32_t *)calloc(vertex_count, sizeof(*correction_count));
+	double *correction_x;
+	double *correction_y;
+	uint32_t *correction_count;
 	size_t iteration_index;
 	size_t edge_index;
 
+	if (chart == NULL || chart->mesh == NULL ||
+		chart->atlas_x == NULL || chart->atlas_y == NULL || chart->edges == NULL)
+	{
+		return 0;
+	}
+	if (iteration_count == 0u)
+	{
+		return 1;
+	}
+	if (vertex_count > SIZE_MAX / sizeof(*correction_x) ||
+		vertex_count > SIZE_MAX / sizeof(*correction_y) ||
+		vertex_count > SIZE_MAX / sizeof(*correction_count))
+	{
+		return 0;
+	}
+
+	correction_x = (double *)calloc(vertex_count, sizeof(*correction_x));
+	correction_y = (double *)calloc(vertex_count, sizeof(*correction_y));
+	correction_count = (uint32_t *)calloc(vertex_count, sizeof(*correction_count));
 	if (correction_x == NULL || correction_y == NULL || correction_count == NULL)
 	{
 		free(correction_x);
 		free(correction_y);
 		free(correction_count);
-		return;
+		return 0;
 	}
 
 	for (iteration_index = 0u; iteration_index < (size_t)iteration_count; ++iteration_index)
@@ -841,6 +860,7 @@ static void silk_regarment_relax_atlas(SilkRegarmentChart *chart, unsigned itera
 	free(correction_x);
 	free(correction_y);
 	free(correction_count);
+	return 1;
 }
 
 static void silk_regarment_measure_atlas_residual(SilkRegarmentChart *chart)
@@ -975,7 +995,10 @@ static int silk_regarment_analyze_chart(
 	}
 	free(edge_slots);
 
-	silk_regarment_relax_atlas(chart, iterations);
+	if (!silk_regarment_relax_atlas(chart, iterations))
+	{
+		return 0;
+	}
 	silk_regarment_measure_atlas_residual(chart);
 	return 1;
 }
