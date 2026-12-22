@@ -1059,9 +1059,12 @@ static int silk_regarment_calculate_pom(
 				mesh->side, row_index, average_height, worn_circumference,
 				rest_circumference, average_lambda, segment_count,
 				segment_count == SILK_GEOMETRY_LEG_GRID_COLUMNS ? 1u : 0u);
-			circumference_sum += worn_circumference;
-			relaxed_circumference_sum += rest_circumference;
-			++circumference_count;
+			if (segment_count == SILK_GEOMETRY_LEG_GRID_COLUMNS)
+			{
+				circumference_sum += worn_circumference;
+				relaxed_circumference_sum += rest_circumference;
+				++circumference_count;
+			}
 		}
 	}
 
@@ -1177,8 +1180,9 @@ static int silk_regarment_write_metrics(
 	fprintf(
 		file,
 		"side,element,rise,bridge_band,station_interval,triangle_half,vertex_a,vertex_b,vertex_c,"
-		"valid,failure,centroid_y,lambda_course,lambda_wale,lambda_u,lambda_v,"
-		"support_area,support_quality,edge_ab,edge_bc,edge_ca,uv_determinant,body_determinant,"
+		"valid,failure,centroid_y,zone_lower,zone_upper,zone_blend,"
+		"lambda_course,lambda_wale,lambda_u,lambda_v,support_area,support_quality,"
+		"edge_ab,edge_bc,edge_ca,uv_determinant,body_determinant,"
 		"g_uu,g_uv,g_vv,relative_determinant,rest_area\n");
 
 	for (chart_index = 0u; chart_index < 2u; ++chart_index)
@@ -1189,16 +1193,17 @@ static int silk_regarment_write_metrics(
 		{
 			const SilkRegarmentElement *element = &chart->elements[element_index];
 			{
-				size_t bridge_triangle_index = element_index - chart->base_triangle_count;
 				size_t triangles_per_band =
 					(size_t)(SILK_GEOMETRY_RISE_STATION_COUNT - 1u) * 2u;
+				size_t bridge_triangle_index = element_index >= chart->base_triangle_count ?
+					element_index - chart->base_triangle_count : 0u;
 				size_t bridge_band = element_index >= chart->base_triangle_count ?
 					bridge_triangle_index / triangles_per_band : 0u;
 				size_t bridge_local = element_index >= chart->base_triangle_count ?
 					bridge_triangle_index % triangles_per_band : 0u;
 				fprintf(
 					file,
-					"%d,%zu,%u,%zu,%zu,%zu,%u,%u,%u,%u,%s,%.12g,"
+					"%d,%zu,%u,%zu,%zu,%zu,%u,%u,%u,%u,%s,%.12g,%u,%u,%.9g,"
 					"%.9g,%.9g,%.9g,%.9g,%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,"
 					"%.12g,%.12g,%.12g,%.12g,%.12g,%.12g\n",
 					chart->mesh->side, element_index,
@@ -1206,6 +1211,7 @@ static int silk_regarment_write_metrics(
 					bridge_band, bridge_local / 2u, bridge_local % 2u,
 					element->vertex_indices[0], element->vertex_indices[1], element->vertex_indices[2],
 					element->valid, element->failure, element->centroid_y,
+					element->zone_lower, element->zone_upper, element->zone_blend,
 					element->lambda_course, element->lambda_wale, element->lambda_u, element->lambda_v,
 					element->support_area, element->support_quality,
 					element->support_edge_lengths[0], element->support_edge_lengths[1],
@@ -1255,6 +1261,7 @@ static int silk_regarment_write_preset(
 	if (file == NULL)
 		return 0;
 	fprintf(file, "schema,1\n");
+	fprintf(file, "source_branch,native-d3d11-dev\n");
 	fprintf(file, "geometry_hash,%016" PRIx64 "\n", fit->geometry_hash);
 	fprintf(file, "preset_hash,%016" PRIx64 "\n", fit->preset_hash);
 	fprintf(file, "denier,120\n");
@@ -1452,9 +1459,9 @@ static int silk_regarment_write_svg_worn(
 	for (chart_index = 0u; chart_index < 2u; ++chart_index)
 	{
 		const SilkStockingMesh *mesh = &fit->meshes[chart_index];
-		for (vertex_index = 0u; vertex_index < mesh->vertex_count; ++vertex_index)
+		for (vertex_index = 0u; vertex_index < mesh->index_count; ++vertex_index)
 		{
-			SilkVec3 point = mesh->rest_positions[vertex_index];
+			SilkVec3 point = mesh->rest_positions[mesh->indices[vertex_index]];
 			if (!silk_regarment_is_finite_vec3(point))
 				continue;
 			if ((double)point.y < min_y) min_y = (double)point.y;
@@ -1482,7 +1489,7 @@ static int silk_regarment_write_svg_worn(
 		const SilkRegarmentChart *chart = &fit->charts[chart_index];
 		const SilkStockingMesh *mesh = chart->mesh;
 
-		for (triangle_index = 0u; triangle_index < chart->base_triangle_count; ++triangle_index)
+		for (triangle_index = 0u; triangle_index < chart->triangle_count; ++triangle_index)
 		{
 			const SilkRegarmentElement *element = &chart->elements[triangle_index];
 			SilkVec3 point_a;
