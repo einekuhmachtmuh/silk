@@ -142,7 +142,11 @@ float4 silkKnitDetail(float2 uv)
 	float slub = (silkNoise(float2(uv.x * 47.0f, uv.y * 1160.0f)) - 0.5f) *
 		exp(-fwidth(uv.y) * 410.0f);
 	float wale = silkBand(uv.x * 157.0f + 0.10f * sin(silkTau * uv.y * 12.0f));
-	return float4(knit, resolved * (filament - 0.30f), slub, wale);
+	return float4(
+		resolved * knit,
+		resolved * (filament - 0.30f),
+		resolved * slub,
+		resolved * wale);
 }
 
 float3 silkKeyLight()
@@ -160,20 +164,69 @@ float3 silkSightLine()
 	return normalize(viewDirection.xyz);
 }
 
-float silkStripReflection(
+/*
+ * Provisional anisotropic dielectric microfacet lobe.
+ * F0 and both roughness axes are generic uncalibrated starting values;
+ * 120D does not determine them. Replace them only after sample measurement.
+ */
+float silkAnisotropicLambda(
+	float3 direction,
+	float3 normal,
+	float3 wale,
+	float3 course,
+	float alphaW,
+	float alphaT)
+{
+	float NoV = max(dot(normal, direction), 1.0e-5f);
+	float projectedW = alphaW * dot(direction, wale);
+	float projectedT = alphaT * dot(direction, course);
+	float slopeSquared =
+		(projectedW * projectedW + projectedT * projectedT) / (NoV * NoV);
+	return 0.5f * (sqrt(1.0f + slopeSquared) - 1.0f);
+}
+
+float3 silkAnisotropicGGX(
 	float3 light,
 	float3 view,
 	float3 normal,
 	float3 wale,
-	float3 course,
-	float width,
-	float lengthwise)
+	float3 course)
 {
-	float3 halfVector = normalize(light + view);
-	float2 slope = float2(dot(halfVector, course) / width, dot(halfVector, wale) / lengthwise);
-	return exp(-dot(slope, slope)) *
-		smoothstep(-0.15f, 0.30f, dot(normal, light)) *
-		smoothstep(0.16f, 0.70f, dot(normal, halfVector));
+	const float roughnessW = 0.34f;
+	const float roughnessT = 0.48f;
+	const float alphaW = roughnessW * roughnessW;
+	const float alphaT = roughnessT * roughnessT;
+	const float3 F0 = float3(0.04f, 0.04f, 0.04f);
+	float NoV = max(dot(normal, view), 1.0e-5f);
+	float NoL = max(dot(normal, light), 0.0f);
+	float3 halfVector;
+	float NoH;
+	float VoH;
+	float dW;
+	float dT;
+	float distributionDenominator;
+	float distribution;
+	float geometry;
+	float3 fresnel;
+
+	if (NoL <= 0.0f)
+		return 0.0f;
+
+	halfVector = normalize(light + view);
+	NoH = max(dot(normal, halfVector), 1.0e-5f);
+	VoH = saturate(dot(view, halfVector));
+	dW = dot(halfVector, wale) / alphaW;
+	dT = dot(halfVector, course) / alphaT;
+	distributionDenominator = dW * dW + dT * dT + NoH * NoH;
+	distribution = 1.0f /
+		(max(silkTau * alphaW * alphaT *
+			distributionDenominator * distributionDenominator, 1.0e-8f));
+	geometry = 1.0f / (
+		1.0f +
+		silkAnisotropicLambda(view, normal, wale, course, alphaW, alphaT) +
+		silkAnisotropicLambda(light, normal, wale, course, alphaW, alphaT));
+	fresnel = F0 + (1.0f - F0) * pow(1.0f - VoH, 5.0f);
+	return fresnel * (distribution * geometry / max(4.0f * NoV * NoL, 1.0e-6f));
 }
 
 float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
@@ -204,17 +257,16 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 	float relaxed;
 	float3 softbox;
 	float3 rimBox;
-	float soft;
-	float silk;
-	float rim;
+	float3 softboxSpecular;
+	float3 edgeSpecular;
 	float grazing;
 	float3 dye = float3(0.092f, 0.091f, 0.098f);
 	float3 color;
 	float rib;
 	float stretchedKnit;
 	float thinSheet;
-	float glints;
-	float gloss;
+	float softboxNoL;
+	float edgeNoL;
 
 	litNormal = dot(normal, view) < 0.0f ? -normal : normal;
 	detail = silkKnitDetail(input.uv);
@@ -259,9 +311,10 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 
 	softbox = normalize(float3(-0.57f + 0.29f * sin(phase.x), 0.44f, 0.96f));
 	rimBox = normalize(float3(0.92f, 0.24f, -0.58f));
-	soft = silkStripReflection(softbox, view, litNormal, W, T, 0.48f, 0.86f);
-	silk = silkStripReflection(softbox, view, litNormal, W, T, 0.215f, 0.72f);
-	rim = silkStripReflection(rimBox, view, litNormal, W, T, 0.24f, 0.76f);
+	softboxNoL = saturate(dot(litNormal, softbox));
+	edgeNoL = saturate(dot(litNormal, rimBox));
+	softboxSpecular = silkAnisotropicGGX(softbox, view, litNormal, W, T);
+	edgeSpecular = silkAnisotropicGGX(rimBox, view, litNormal, W, T);
 	grazing = pow(saturate(1.0f - facing), 2.3f);
 
 	color = dye * (0.75f + 0.25f * max(dot(litNormal, silkKeyLight()), 0.0f));
@@ -290,14 +343,13 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 	density += 0.094f * stretchedKnit * (1.0f - retained) * sqrt(retained);
 	color += 0.090f * stretchedKnit * (1.0f - retained);
 
-	glints = clamp(1.0f + 0.40f * knit + 0.85f * loops + 0.34f * slub, 0.52f, 1.55f);
-	gloss = 1.0f;
-	color += gloss * (
-		(1.0f - 0.48f * smoothstep(2.77f, 3.26f, input.localPosition.y) *
-			smoothstep(0.18f, 0.80f, normal.z)) *
-			(float3(0.213f, 0.201f, 0.207f) * soft +
-			 float3(0.154f, 0.147f, 0.148f) * silk) * glints +
-		float3(0.10f, 0.26f, 0.29f) * rim);
+	/*
+	 * These are directional-light approximations, not measured area-light
+	 * integrals. Their lobe shape now comes from the anisotropic microfacet
+	 * distribution rather than hand-authored bright strips and synthetic rim.
+	 */
+	color += softboxSpecular * softboxNoL * float3(0.78f, 0.75f, 0.80f);
+	color += edgeSpecular * edgeNoL * float3(0.36f, 0.43f, 0.50f);
 
 	color *= silkHemLight(input.localPosition) * silkSeatContact(input.localPosition, normal);
 	return float4(color, clamp(density, 0.0f, 0.98f));
