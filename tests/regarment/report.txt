@@ -17,6 +17,7 @@ Chart side -1
   Unique atlas edges=43633; mean/rms/max relative edge residual=0.029588096 / 0.052153394 / 0.33316395
   Mean worn/rest circumference=1.787333705 / 1.550176349 model units
   Mean worn/rest axial length=3.204422076 / 2.953803249 model units
+  Idealized ordinary-leg flat-width/axial-length proxy (0.5 * mean relaxed circumference / mean relaxed axial length): 0.262403454 (dimensionless; not a full panty/rise silhouette)
 
 Chart side 1
   Vertices: 18189; triangles: 34976 (base=34176; rise-bridge=800)
@@ -26,6 +27,7 @@ Chart side 1
   Unique atlas edges=43633; mean/rms/max relative edge residual=0.026895972 / 0.048130789 / 0.38102673
   Mean worn/rest circumference=1.787443970 / 1.551129152 model units
   Mean worn/rest axial length=3.226107155 / 2.974108232 model units
+  Idealized ordinary-leg flat-width/axial-length proxy (0.5 * mean relaxed circumference / mean relaxed axial length): 0.260772143 (dimensionless; not a full panty/rise silhouette)
 
 Scope limits:
   POM uses full U rings only below the saddle start row.
