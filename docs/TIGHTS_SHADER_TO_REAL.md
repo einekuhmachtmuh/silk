@@ -327,7 +327,7 @@ HLSL 仍須遵守 D3D11.1 FL11_1／SM5.0。任何後續 HLSL optimization 前，
 
 論文指出 pure PA samples 使用 single-jersey structure；elastane addition 的 sample 使用 knitted hopsack structure。44M／66M 是 microfiber PA sample，88CE 是 PA-covered elastane blend；這些分類不可混成同一種 yarn construction。論文的 44M／66M total yarn fineness 分別為 44／66 dtex，低於本專案 120D（133.33 dtex）；因此可作為結構與量測方法的近似研究樣本，不能按 denier 線性外插成 120D 參數。
 
-**Biaxial extension 與 cover factor。**該研究將 pantyhose 套在 medium model leg 上，再以圓形 template／hoop 施加 biaxial extension。論文報告的 extension columns 0、100、121、144% 對應 relaxed、原始 5 cm 直徑（19.6 cm²）、5.5 cm（23.7 cm²）、6 cm（28.3 cm）的樣本面積狀態。故 100／121／144% 是相對面積比，不是額外增加 100／121／144% 的工程應變；若假設兩個面內方向等比例，直徑比才約為 1.0／1.1／1.2。實際 wale/course local stretch 仍需由 deformation field 求得。
+**Biaxial extension 與 cover factor。**該研究將 pantyhose 套在 medium model leg 上，再以圓形 template／hoop 施加 biaxial extension。論文報告的 extension columns 0、100、121、144% 對應未套 hoop 的 relaxed 狀態、5 cm reference hoop（19.6 cm²）、5.5 cm hoop（23.7 cm²）、6 cm hoop（28.3 cm）的樣本面積狀態。故 100／121／144% 是相對面積比，不是額外增加 100／121／144% 的工程應變；若假設兩個面內方向等比例，直徑比才約為 1.0／1.1／1.2。實際 wale/course local stretch 仍需由 deformation field 求得。
 
 | Sample | Cover factor at relaxed (0) | 100% area | 121% area | 144% area |
 |---|---:|---:|---:|---:|
@@ -343,7 +343,9 @@ HLSL 仍須遵守 D3D11.1 FL11_1／SM5.0。任何後續 HLSL optimization 前，
 3. 論文量測的是 macro porosity／cover factor 及 water-vapour evaporative resistance，不是 visible-light transmission、BRDF 或黑色染料吸收；不能把 cover factor 數值直接當 shader alpha。
 4. microfiber sample 的高 relaxed cover factor 與 stretch 後下降，支持孔隙幾何需隨穿著變形更新；但樣本 fineness、knit density、areal mass、厚度與本專案 120D 目標不同，數值不可直接複製。
 
-### 9.3 可追溯的公開 120D 商品例| 公開產品 | 可核對資料 | 不能推導的資料 |
+### 9.3 可追溯的公開 120D 商品例
+
+| 公開產品 | 可核對資料 | 不能推導的資料 |
 |---|---|---|
 | Bellissima Micro 120 | 120D；88% PA、10% elastane、2% cotton；品牌頁提及 cotton gusset；未提供 reinforced-toe 資訊 | filament count、DPF、covered yarn 結構、gauge、relaxed POM、stress-strain |
 | Fiore opaque microfiber 120 DEN | 81% PA、18% elastane、1% cotton；商品頁提及 covered yarn、cotton gusset、reinforced zones | 供應商 yarn COA、精確分區 POM、stitch topology、光學數據 |
@@ -603,11 +605,15 @@ Validation 至少拒絕：錯誤 magic/version、truncated/extra payload、hash 
 1. **Samuel Poincloux, Mokhtar Adda-Bedia, Frédéric Lechenault（2018）**, “Geometry and Elasticity of a Knitted Fabric”（針織布的幾何與彈性）, *Physical Review X* 8, 021075. DOI: https://doi.org/10.1103/PhysRevX.8.021075. Publisher record: https://journals.aps.org/prx/abstract/10.1103/PhysRevX.8.021075. APS peer-review policy: https://journals.aps.org/prx/authors
 2. **Tien Dung Dinh, Oliver Weeger, Sawako Kaijima, Sai-Kit Yeung（2018）**, “Prediction of Mechanical Properties of Knitted Fabrics under Tensile and Shear Loading: Mesoscale Analysis Using Representative Unit Cells and Its Validation”（以代表性單元細觀分析及驗證預測針織布的拉伸與剪切力學性質）, *Composites Part B: Engineering* 148, 81–92. DOI: https://doi.org/10.1016/j.compositesb.2018.04.052. Publisher record: https://www.sciencedirect.com/science/article/pii/S1359836818302439. Peer-review record: https://researchportal.hkust.edu.hk/en/publications/prediction-of-mechanical-properties-of-knitted-fabrics-under-tens/
 3. **Carlos Aliaga, Carlos Castillo, Diego Gutierrez, Miguel A. Otaduy, Jorge Lopez-Moreno, Adrian Jarabo（2017）**, “An Appearance Model for Textile Fibers”（紡織纖維外觀模型）, *Computer Graphics Forum* 36(4), 35–45. DOI: https://doi.org/10.1111/cgf.13222. Publisher record: https://onlinelibrary.wiley.com/doi/10.1111/cgf.13222. Journal peer-review information: https://onlinelibrary.wiley.com/page/journal/14678659/homepage/ForAuthors.html
-4. **Elena Tomovska, Lubos Hes, Koleta Zafirova（2023）**, “Water vapour permeability of nylon pantyhose”（尼龍褲襪的水蒸氣透過性）, *Hemijska industrija* 77(3), 203–210. DOI: https://doi.org/10.2298/HEMIND230103019T. Publisher record: https://www.ache-pub.org.rs/index.php/HemInd/article/view/1089. Journal peer-review policy: https://www.ache-pub.org.rs/index.php/HemInd/en/about
+4. **Elena Tomovska, Lubos Hes, Koleta Zafirova（2023）**, “Water vapour permeability of nylon pantyhose”（尼龍褲襪的水蒸氣透過性）, *Hemijska industrija* 77(3), 203–210. DOI: https://doi.org/10.2298/HEMIND230103019T. Publisher record: https://www.ache-pub.org.rs/index.php/HemInd/en/article/view/1089. Journal peer-review policy: https://www.ache-pub.org.rs/index.php/HemInd/en/about. Note: the journal's article metadata currently spells the second author's given name “Lubod”, while the PDF title-page/source citation spells “Lubos”; this document follows the PDF title page and the journal's How to Cite initials L. Hes.
 5. **Hideo Morooka, Yoichi Matsumoto, Harumi Morooka（1998）**, “A Geometric Analysis of the Stitch Form of a Circular Plain Knit Fabric Inserted Over a Cylinder”（圓筒上圓形平針織物線圈形態的幾何分析）, *Textile Research Journal* 68(12), 930–936. DOI: https://doi.org/10.1177/004051759806801208. Publisher record: https://journals.sagepub.com/doi/10.1177/004051759806801208. 研究直接討論 pantyhose leg/cylinder 上 plain-knit stitch geometry；研究條件仍不能直接代替本商品 tech pack。
 6. **Hideo Morooka, Kiyohito Wakashima, Yoichi Matsumoto, Harumi Morooka（1999）**, “Reflective Properties of Pantyhose Cloth as Analyzed by an Image Analysis System”（以影像分析系統分析褲襪布料的反射特性）, *Textile Research Journal* 69(1), 68–74. DOI: https://doi.org/10.1177/004051759906900111. Publisher record: https://journals.sagepub.com/doi/10.1177/004051759906900111. 研究直接測量 pantyhose fabric 的方向性反射；不提供本專案目標商品的 BRDF。
+7. **Tea Jovanović, Željko Penava, Zlatko Vrljičak（2022）**, “Impact of the Elastane Percentage on the Elastic Properties of Knitted Fabrics under Cyclic Loading”（彈性纖維比例對針織布循環負載彈性性質的影響）, *Materials* 15(19), 6512. DOI: https://doi.org/10.3390/ma15196512. Publisher record: https://www.mdpi.com/1996-1944/15/19/6512. 研究以 PA／wrapped elastane／bare elastane plated weft-knitted samples 比較 wale/course elastic limit、loading-unloading 與 hysteresis；樣本並非本專案 120D microfiber，不能直接抄用其剛度或 recovery time。
+8. **Cosima du Pasquier, Sehui Jeong, Pan Liu, Susan Williams, Nour Mnejja, Allison M. Okamura, Skylar Tibbits, Tian Chen（2026）**, “Multi-level mechanical modeling and computational design framework for weft knitted fabrics”（緯編針織布的多層級力學建模與計算設計框架）, *Extreme Mechanics Letters* 82, Article 102423. DOI: https://doi.org/10.1016/j.eml.2025.102423. Publisher record: https://www.sciencedirect.com/science/article/pii/S235243162500135X. 研究先以 biaxial characterization 與 volumetric FEM 描述 knit，再 homogenize 為較低成本 strain-energy model，並將異質布料表達為不同 homogeneous regions 的 patchwork；本文只採其多層級／降階方法，不移植 compression sleeve 材料係數。
 
 - Textile Research Journal peer-review policy（References 5–6；double-anonymous peer review）: https://journals.sagepub.com/author-instructions/TRJ
+- Materials peer-review policy（Reference 7；single-anonymized、每篇至少兩份 review reports）: https://www.mdpi.com/journal/Materials/instructions
+- Elsevier publishing ethics／peer-review policy（Reference 8；research articles typically reviewed by at least two external independent reviewers）: https://www.elsevier.com/about/policies-and-standards/publishing-ethics
 
 ### 13.2 標準與官方技術資料
 
@@ -615,6 +621,7 @@ Validation 至少拒絕：錯誤 magic/version、truncated/extra payload、hash 
 - ISO 20932-2:2018, *Textiles — Determination of the elasticity of fabrics — Part 2: Multiaxial tests*: https://www.iso.org/standard/69490.html
 - ISO 13938-2:2019, *Textiles — Bursting properties of fabrics — Part 2: Pneumatic method for determination of bursting strength and bursting distension*: https://www.iso.org/standard/74896.html
 - ISO 1144:2016, *Textiles — Universal system for designating linear density (Tex System)*: https://www.iso.org/standard/70774.html
+- ISO 5971:2017, *Size designation of clothes — Tights*（定義 tights 尺碼標示所依據的尺寸與 size-designation 方法；不是 garment relaxed POM）：https://www.iso.org/standard/67038.html
 - Nordic Swan Ecolabel, *Background document: Supplies for microfibre-based cleaning*（其 scope 限於清潔用品；用來說明 <1 dtex 是某一產品組的定義，並非 hosiery universal standard）: https://www.nordic-swan-ecolabel.org/4afec1/contentassets/b8e5cd2c60294154964a7b2db2b3b98f/background-document_083_supplies-for-microfibre-based-cleaning-083_english2.pdf
 
 ### 13.3 品牌／商品公開規格（非 tech pack）
