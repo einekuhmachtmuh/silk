@@ -3014,3 +3014,46 @@ Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery
 - GitHub source read-back and arithmetic over the user-supplied metric components only. No Windows/MSYS2 UCRT64 compiler, target build, C regression, bake, make test, Debug runtime or image acceptance was available in this environment. Do not mark any of these as PASS.
 - tests/compile.log and tests/debug.log were not used as evidence or edited, per the current request.
 - Run bash scripts/build.sh debug from the MSYS2 UCRT64 terminal. The new diagnostic regression should pass first; the bake is still expected to fail on code 40. Return the complete new intrinsic-metric diagnostic output so the next change can decide whether the bridge apex face is intentionally degenerate topology or the station/bow construction is wrong.
+
+
+## 2026-12-22 — CPU garment-recovery inverse-fit prototype
+
+### Scope and implementation
+
+- Added tests/regarment.c as a standalone CPU command-line diagnostic. It reuses silk_profile_initialize, silk_geometry_prepare_arch_offsets, silk_geometry_prepare_tights_course_map, silk_geometry_build_stocking_mesh and silk_geometry_build_rise_stitch_graph; it does not duplicate the project's body/profile geometry evaluator or mutate production scene geometry.
+- The diagnostic owns two source-generated SilkStockingMesh values, a SilkRiseStitchGraph, per-triangle analysis, edge constraints and 2D atlas arrays. It preserves source triangle indices, order, winding and positions.
+- Six zone parameters store course/wale stretch ratios as VISUAL_PRIOR. CLI overrides are --set-zone NAME:COURSE:WALE, --axis-swap, --iterations 0..500 and --out DIRECTORY.
+- Each triangle computes UV derivatives, body metric components and determinant, then rest metric components with the off-diagonal shear term scaled by the course/wale lambda product. It records support area, normalized support quality, edge lengths, UV/body/rest determinants and source vertex IDs. Ill-conditioned positive metrics are warnings; invalid body/rest metrics remain explicit diagnostics.
+- Ordinary leg POM uses source support positions segment-by-segment. Summary circumference includes only complete 128-segment U rings; summary axial length includes only complete 113-segment V columns. Rise/panty regions are reported as bridge diagnostics and are not treated as complete rings.
+- The initial atlas averages directional segment lengths by row/column, then performs a fixed-weight shared-edge length relaxation (default 80 iterations). It reports edge mean/RMS/max relative residual and inverted triangle count. This is an approximate first atlas, not a globally convergent isometric unfolding or a unique relaxed 3D garment.
+- The CLI writes report.txt, preset.csv, pom.csv, axial_pom.csv, metrics.csv, worn_front.svg and left/right rest-atlas SVG outputs.
+- Added Makefile target recover to build tests/regarment.exe and run it into build/regarment. Added scripts/build.sh recover, isolated from ordinary debug/release/test/package/verify targets. Both script clean and make clean remove tests/regarment.exe.
+- Updated GARMENT_RECOVER.md with literature-based model limits and implemented CLI details; updated HOSIERY_PHYSICS_ROADMAP.md with the CPU diagnostic milestone; updated WORK_STATUS.md with current validation boundary; replaced LAST_WORK_REPORT.md with this work segment's report.
+
+### Mechanical literature and scope decision
+
+- Reviewed peer-reviewed experimental work on cyclic loading of elastane-containing knitted fabrics, multiscale knitted textile mechanics, polyamide/elastane compression-sportswear fabrics, and multi-level mechanical modeling of weft-knitted fabrics. The corresponding bibliographic details and DOI URLs are listed in GARMENT_RECOVER.md §2.4 and §10.
+- This literature supports separate course/wale directions, nonlinear/structural response, and the importance of loading/unloading and knit construction. It does not identify the construction or coefficients of the user's specific 120D target product.
+- No literature moduli, force curves, stretch percentages, friction or bending coefficients were transplanted into this product's preset. The six directional lambdas remain visual priors only. 120D is retained as yarn linear density; the legacy elastic value 65 remains an uncalibrated application setting.
+- ISO 20932-1:2018 is documented as a strip-test starting point, not a substitute for biaxial, shear or bending tests.
+
+### Recursive impact review
+
+- No edits to existing production geometry, profile/scene ownership, hosiery solver, HLSL/CSO, renderer ABI, camera, Win32 pointer dispatch, hosiery drag, skirt drag, or runtime app startup.
+- The new source reads from existing builders and owns its own diagnostic mesh allocations. It does not write to the source rest_positions/positions/uvs/indices arrays, alter topology, repair the existing rise-bridge singularity, or consume the currently blocked intrinsic material-rest asset.
+- Makefile's recover target is independent; the existing all/test/package/verify dependency graph is unchanged. Build-script recover performs only the independent recovery executable build/run after the same UCRT64 platform checks; the clean modes remove the extra executable.
+- Preset hashing is field-based and includes the algorithm ID; no pointer values or struct padding are hashed. The per-triangle metrics CSV header and printf format were statically checked to have 34 fields/conversions.
+
+### Commit record
+
+- tests/regarment.c: f35f590, 7c38cdd, cd0ae89, a1d153d, f2b960e, bb8db80, 081e4d5, 8caa1f0, f8fb6a2.
+- Makefile recover target: 6367c58.
+- scripts/build.sh recover mode and clean handling: cc082ae, 5ec9c6c.
+- Design/report documents: 9e3b8b3, 871b6b6, 358fe9d, 69503ac, b781fca.
+
+### Validation boundary
+
+- GitHub source read-back and static review completed. No successful local clone because the container could not resolve github.com.
+- The environment is Linux x86_64 with native GCC 14.2.0 only; x86_64-w64-mingw32-gcc, MSYS2 UCRT64, Windows SDK and D3D11 runtime are absent. Therefore C compilation, linking, execution of tests/regarment.exe, CSV/SVG generation, target regression and runtime acceptance have not been performed. No PASS is claimed.
+- tests/compile.log and tests/debug.log were not changed and do not validate this revision.
+- The requested Shopify reference PNG was not retrievable through the available web/download path. I did not inspect an unrelated search result or claim visual matching; parameter calibration against that image remains undone.
