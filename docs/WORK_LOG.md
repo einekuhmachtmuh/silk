@@ -2658,3 +2658,37 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 - tests/compile.log blob 719fb9f278359bffe9006a879761d7eaa61cffe0 與 tests/debug.log blob 293005da7893718b6d3e8a5f89fb5bc36c4f1bcd 保持原樣。其既有測試 PASS 只適用其記錄的 source revision／測試範圍；本次文件修改沒有新增測試證據。
 - 尚未選定 constitutive model、取得樣本或 fit 物理參數。下一 gate 是材料 metadata／measurement protocol 與 prototype comparison，不是上傳原始 HTML capture pairs。
 
+
+
+## 2026-12-22：外裙面獨立拖拉與 hosiery microfacet candidate
+
+### Source commits
+
+- 86f63a77889e0f95651869a4539ae6b33d13e6a8 — feat: add independent outer-skirt drag interaction
+- ce61164e4d26e4ac433b045644116b3c48159599 — feat: use anisotropic microfacet highlights for hosiery
+- 7d2f9bc798ac25d696dbc828b0536c1f2ab825dd — fix: normalize anisotropic GGX distribution by pi
+
+### Direct skirt drag
+
+最新明確需求要求優先處理裙料拉扯，因此先前文件中「裙面永遠 CONSUMED／skirt grabbing 不在 scope」由本次需求覆寫，但只開放可見外裙面。新增 SilkSkirtDrag 作獨立短生命週期 input owner；picker hit 必須為 BLOCKED＋SKIRT，並驗證 live triangle、vertex indices、barycentric sum 與 render-to-simulation mapping。pin set 由 mapped anchor 周圍 movable simulation nodes 建立；使用 source interaction-derived kernel（radius 0.11 m、0.62·exp(−d²/0.0048)，nearest fallback 0.70），不得把它們解讀成真實 fabric mechanics coefficients。
+
+Pointer update 以 camera-facing plane intersection 計算 target，clamp 0.78 m，depth offset 為 min(0.30 m,0.48×bounded displacement)，再轉 body-local。Fixed step 將 pin projection 放在每輪 edge sweep 後、hull collision 前。active drag 保持 solver awake；release frees allocated pins 並保持既有 settle path。Legacy silk_skirt_step_cpu_reference 保留為 drag=NULL wrapper。
+
+Win32 新增獨立 SKIRT_DRAG left owner；既有 STOCKING_DRAG／CAMERA_ORBIT／PAN owner contract 不合併。Outer skirt hit 成功建立 pin 後才 promotion；waistband／hem-facing 保持 CONSUMED。Button-up、capture/focus cancel、resize、close/destroy 與 main shutdown 共用 cleanup。Picker 仍 nearest-hit，不新增穿透行為或 BVH。新增 silk_test_skirt_direct_drag 檢查 synthetic triangle、非有限 barycentric rejection、pin owner、deterministic nonzero target、solver movement 與 release cleanup；pointer-state regression 增加新 owner 與 dispatch cases。
+
+### Hosiery specular candidate
+
+Shader 將三個 hand-authored Gaussian strips 換為 provisional anisotropic GGX dielectric microfacet lobe，使用 wale/course tangent axes、Smith masking-shadowing lambda term 與 Schlick Fresnel；兩組方向光仍為 approximate scene-light inputs，而非 area-light integral。F0=0.04、roughness axes 0.34／0.48 均未由本專案樣本量測。初次公式覆核發現原 silkTau 定義為 2π，故 NDF normalization 改為 0.5*silkTau=π。Knit detail 的 footprint resolve 現在套用到 knit、filament、slub、wale 四個輸出 channel；使用 pixel-shader derivatives，不搬入 VS／CS。Constant-buffer ABI、shader entrypoint、legacy alpha coverage 與 yarn shadow pipeline 未變。
+
+### Recursive impact review
+
+- 舊 skirt solver public API 保持 source compatibility；new API extends step only through separate function and optional drag pointer.
+- Win32 production move dispatcher and math regression calls updated for fourth skirt_drag_is_held parameter；repository-wide call sites reviewed.
+- Application shutdown calls pointer cancel before scene destroy，因此 pin allocation 在 simulation teardown 前釋放。
+- Input geometry classification uses picker disposition contract: non-stocking visible hit is BLOCKED; only surface SKIRT starts drag. Waistband／hem-facing remain blocked.
+- HLSL formula normalization corrected against the existing silkTau=2π constant; no cbuffer or vertex-output ABI changes.
+- Related plan/detail/prompt/index/research/status/report/optimization documents updated to remove stale "not implemented" statements and record the provisional/unvalidated state.
+
+### Verification boundary
+
+Source files and relevant call sites were read back from the branch after commits. No target Windows/UCRT compiler, Windows SDK/D3DCompiler, D3D11 runtime, dxc or glslangValidator is available in the current Linux x86_64 environment. No Debug/Release build, make test, SM5 compile, CSO generation, Win32 message replay, FL 11_1 runtime or GPU image comparison was run. The added C regressions are committed but unexecuted, therefore not PASS. Existing compile/debug logs are unchanged and only describe their historical revisions.

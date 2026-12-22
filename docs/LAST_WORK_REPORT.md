@@ -2,55 +2,42 @@
 
 ## 結論
 
-本輪已將專案規格從「以 silk.html 的可觀察行為重建為主」修正為「以真實褲襪 mechanical／optical realism 為主，silk.html 作場景、互動與 legacy baseline」。固定產品範圍、相機／滑鼠契約、純 C／UCRT／D3D11.1 平台限制均保留。
+本輪在 native-d3d11-dev 新增獨立的可見外裙面拖拉路徑，並把 hosiery 手工 Gaussian strip highlight 換成未校準的 anisotropic GGX dielectric candidate。沒有把 HTML solver 數值當成材料規格，也沒有宣稱已完成物理校準或 Windows／GPU acceptance。
 
-新方向已寫入 repository 文件並新增 `docs/HOSIERY_PHYSICS_ROADMAP.md`。本輪沒有修改 native source 或 shader，也沒有聲稱已選定、實作或校準最終物理模型。
+## 實際修改
 
-## 實際核對
+1. **裙料互動／solver**（commit 86f63a77889e0f95651869a4539ae6b33d13e6a8）
+   - SilkSkirtDrag 為獨立短生命週期 owner；新增 begin/update/end 及 extended fixed-step API。舊 silk_skirt_step_cpu_reference 保持相容 wrapper。
+   - 只接受 picker 的 BLOCKED＋SKIRT hit；核對 live triangle／indices／barycentric，再以 render-to-simulation 四節點權重映射至 simulation lattice。pin cluster 半徑 0.11 m，權重 0.62·exp(−d²/0.0048)，無候選時 nearest fallback 0.70。這些是互動抓取語意，不是布料材料係數。
+   - 使用 camera-facing drag plane、0.78 m displacement clamp 與 bounded depth offset；fixed PBD iteration 於 edge sweep 後、radial body collision 前套用 pin。release 釋放 allocation 並延長既有 settling。
+   - Win32 增加 SKIRT_DRAG left owner。絲襪 patch、裙面 pin、camera orbit／pan 各自保有獨立狀態；waistband／hem-facing 仍 blocked。共用取消路徑涵蓋 button-up、capture/focus loss、resize、close 與 main shutdown。
+   - tests/math_test.c 新增 synthetic triangle hit、invalid barycentric、pin mapping、solver movement 與 release cleanup regression；更新 pointer-state transitions。
 
-- `docs/WORK_PROMPT.txt`：原先將 silk.html source behavior 放在材料研究之前；逐 fixed-step 比較與 HTML semantic fidelity 很容易變成所有實作的隱含 gate。
-- `docs/IMPLEMENT_PLAN.md`：原 §2 將 HTML behavior 列為材料研究之前的權威來源；舊 Stage 5 要求完整 HTML golden／tolerances freeze，並明定之前不改 authoritative solver／HLSL。
-- `docs/IMPLEMENT_DETAIL.md`：現有 `silk_stocking_step_cpu_reference` 已直接沿用 HTML-derived spring／coupling／damping 與 collision sequence；V1／V2／V3 capture 工具與 Stage 5 legacy comparator 需要重新定位。
-- `docs/SILK_REF.md`：保存的是 HTML 真實 source formula 與執行次序，適合做 source audit，但不應成為 constitutive model 規範。
-- `docs/HOSIERY_DENIER_AND_RENDERING.md`：已有紡織材料與 rendering calibration 研究框架，指出 denier 不足以唯一推導布面質量、孔隙、透明度或光學常數；本輪保留此文件，不重複改寫其研究內容。
-- `src/stocking.c`：現有 step path 使用 held spring=760、release spring=245（elastic 65 時）、coupling 70／110、held damping 34，並結合 displacement／velocity、rest-normal constraint、radial／face correction 與 release settling。這是 HTML-derived patch model，而非經量測校準的材料本構模型。
-- `shaders/hosiery.hlsl`：現有 shader 明確保留 legacy `baseDensity=0.966`，並使用 view-angle coverage、knit／loop／slub／wale heuristic 與手工 strip reflection；這些不是已校準的 physical opacity、porosity 或 BRDF。
+2. **Hosiery shader**（commits ce61164e4d26e4ac433b045644116b3c48159599、7d2f9bc798ac25d696dbc828b0536c1f2ab825dd）
+   - 以 anisotropic GGX NDF、Smith masking-shadowing lambda form、Schlick Fresnel 取代舊 strip lobes；不改 constant-buffer ABI。
+   - 修正 normalization：原 silkTau=2π，GGX NDF denominator 使用 0.5*silkTau=π。
+   - knit／filament／slub／wale 四個訊號都經 pixel-footprint filtering。
+   - F0=0.04 與 wale/course roughness=0.34/0.48 僅為 provisional defaults。legacy baseDensity=0.966 與 view-angle coverage heuristic 保留，尚未從實物量測 fit。
 
-## 新的專案方向
+3. **文件同步**
+   - 更新 WORK_PROMPT.txt、IMPLEMENT_PLAN.md、IMPLEMENT_DETAIL.md、SILK_REF.md、HOSIERY_DENIER_AND_RENDERING.md、D3D_11_1_OPT_GUIDE、WORK_STATUS.md 與 WORK_LOG.md。
+   - 移除「裙面抓取尚未支援」與「skirt grabbing 一律排除」等過時規格；明確限定外裙面、排除腰頭／hem-facing，並記錄新 API、PBD 順序、pointer owner、光學未校準狀態與驗證限制。
 
-1. **silk.html 的角色：**作為預設 scene、身體／服裝幾何、互動起點與 legacy A/B baseline。保留明確指定的可見行為；不要求新 solver／shader 逐式或逐步重現 HTML 內部 state。
-2. **物理模型：**目標包含 wale／course anisotropy、tensile／biaxial／shear／bending response、hysteresis／recovery、body contact／friction／slip、rise／seam continuity 與皺褶。候選包括 discrete cloth、anisotropic shell／continuum FEM，以及 yarn／loop offline 或 hybrid methods；需用同一材料資料和 prototype 比較後選型。
-3. **材料參數：**120D 只直接換算 yarn linear density，`lambda = 120 / 9,000,000 = 1.333333... × 10^-5 kg/m`。Shell areal mass 仍需 yarn length per fabric area。Elastic 65 保留為 UI／project setting；沒有證據可把它當成 elastane percentage 或 constitutive coefficient。
-4. **互動：**pointer drag 是 kinematic handle／target；其位移 mapping 與 solver 的 force／stress／contact pressure 分開。既有 camera yaw／pitch、右鍵 camera-basis pan、wheel zoom anchor、nearest-hit picking 與 pointer lifecycle 是不可回歸契約。
-5. **外觀：**fiber／yarn reflection、knit／pore coverage、transmission、skin contact shadow 分別定義；實物量測未完成前所有相關未知常數標示 uncalibrated。
-6. **驗收：**拆成 scene／interaction、mechanical、contact、optical、numerical、performance、legacy compatibility 等軌道。HTML V3 ordinary／rise 150-step repeatability 不代表 native equivalence 或 physical validation，也不再是新模型研發前置 gate。
+## 影響檢查
 
-## 修改檔案
+- 舊 skirt CPU step API 保留；舊絲襪拖曳資料型別與路徑未合併至裙料 pin owner。
+- pointer dispatcher 的新 SKIRT_DRAG move action 已更新 Win32 production call site 與 math regression call sites；camera gestures enum／camera API 未更動。
+- WM_SIZE 透過 left owner 判定活動狀態；capture/focus cancel、WM_CLOSE、WM_DESTROY 及 main shutdown 共用 cancel path，釋放 skirt pin allocation。
+- Picker 仍採 nearest-hit，不穿透前景；只有 surface=SKIRT 會建立 direct pin；waistband／hem-facing 不會被 promotion。
+- HLSL cbuffer／C ABI、shader entrypoint、legacy alpha coverage 與 shadow pipeline 未修改。GGX normalization 已依 silkTau 的實際定義修正為 π。
+- tests/win32_input_test.c 本身只包裝 Win32 integration-test runner；本輪沒有把它誤當成獨立純狀態測試。Win32 message replay 仍待 Windows 執行。
 
-- 新增 [HOSIERY_PHYSICS_ROADMAP.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/HOSIERY_PHYSICS_ROADMAP.md)：物理目標、材料 metadata／SI、模型候選、drag/contact、實作階段與測試矩陣。
-- 修改 [WORK_PROMPT.txt](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_PROMPT.txt)：重新設定目標與權威優先序、驗證原則及 legacy capture 地位。
-- 修改 [IMPLEMENT_PLAN.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_PLAN.md)：重寫目的、權威來源、CPU reference、材質原則、實作 phases 與 acceptance matrix。
-- 修改 [IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_DETAIL.md)：新增 §0.5 legacy solver 界線、更新 phase mapping，重新定位 HTML capture utility。
-- 修改 [SILK_REF.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/SILK_REF.md)：明確定位為描述性 source audit。
-- 修改 [WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_STATUS.md) 與 [WORK_LOG.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_LOG.md)：記錄新目標、差異、遞迴影響與下一 gate。
-- 本文件以本報告完整覆寫。
+## 驗證界線
 
-## 遞迴影響檢查
+已完成 GitHub branch-head readback 與跨檔案 source/call-site 檢查。新增 regression 只是已寫入 repository，**沒有執行，不能標示 PASS**。本環境 Linux x86_64 缺少 MinGW UCRT compiler、Windows SDK／D3DCompiler、D3D11 runtime、dxc 與 glslangValidator，故未執行 Debug／Release build、make test、SM5 shader compile／CSO、FL 11_1 runtime、GPU pixel comparison 或實機互動驗收。既有 tests/compile.log 與 tests/debug.log 未修改；它們只代表先前 revision 的歷史測試範圍。
 
-- WORK_PROMPT → IMPLEMENT_PLAN → IMPLEMENT_DETAIL 的規格權威關係已改為：固定 scope／interaction invariants + physical roadmap + material research 優先；HTML source 僅供實際行為追溯。
-- SILK_REF 保留原公式與 source mapping，不刪除歷史依據；新增標記避免被誤讀成物理規格。
-- 現有 stocking CPU function 保持原樣，但其文件角色降為 legacy baseline；新模型須另立 target-model state、material schema、CPU reference、tests，不可把新模型和舊 HTML solver 混為一談。
-- 現有 hosiery HLSL 保持原樣；0.966 heuristic 等 legacy formula 不需立刻移除，但新 optical model 不必以它為上限。
-- HTML V3 capture／comparator 保持原樣；既有 ordinary／rise exact numeric repeatability 結果仍有效，只能證明同場景 repeatability。Stage 5 歷史計畫保留於歷史記錄，但不再阻止物理模型／材質模型研發。
-- HOSIERY_DENIER_AND_RENDERING.md、silk.html、src/*.c、shaders/*.hlsl、tests/html_test、ABI、CSO、Makefile／build scripts 與 test logs 均未修改。
+## 下一個工作 gate
 
-## 驗證與限制
-
-- 以 GitHub connector 讀取各規格、source 與 logs，並回寫新規格；本輪使用 GitHub read-back 檢查文件內容與 commit history。
-- 沒有本地 repository checkout，沒有執行 Windows/UCRT64 Debug／Release build、math/jobs/wool regression、Win32 replay、D3D11 runtime、real-GPU pixel acceptance 或實物 hosiery measurement。
-- `tests/compile.log` blob `719fb9f278359bffe9006a879761d7eaa61cffe0` 與 `tests/debug.log` blob `293005da7893718b6d3e8a5f89fb5bc36c4f1bcd` 未改動。其既有 PASS 只適用其記錄的 source revision／測試範圍，不是本輪文件的 build/test 證據，也不是物理真實度證據。
-- 本輪尚未取得真實樣本數據，沒有 fit constitutive coefficients，也沒有最後選定 discrete cloth、FEM 或 hybrid。當前 roadmap 定義的是下一步應採用的決策與驗收程序，不是已完成的 physics implementation。
-
-## 下一步
-
-先建立可追溯 hosiery material metadata 與 measurement protocol，優先整理可取得樣本的 yarn construction、course／wale、stitch length、areal mass、directional tensile／biaxial／shear／bending／cyclic recovery、friction 及 optical conditions。資料不足可先做帶有 provisional／uncalibrated 標籤的 prototype 與 sensitivity study；再比較候選 model，選定後另建 target-model CPU reference，最後整合 contact／drag／rise／skirt 與 material renderer。這些工作不以提交數百 MB 的 HTML capture pairs 為前置條件。
+1. 在目標 Windows／UCRT 環境執行完整 Debug regression 及 Release shader checker，先修正實際編譯／測試問題。
+2. 以 Win32 實機驗證外裙抓取、裙面釋放回復、腰頭／hem-facing 消費、絲襪拖曳與 camera controls 非回歸，特別覆蓋 capture loss／resize／close。
+3. 固定光源、曝光、白色診斷背景及相機，檢查 GGX 高光形態、aliasing、透明度及效能；取得實物 hosiery directional reflectance／transmission data 後再校準參數。

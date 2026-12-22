@@ -2,13 +2,34 @@
 
 更新日期：2026-12-22
 工作分支：native-d3d11-dev
-本輪工作：修正專案目標，將真實褲襪物理／視覺模擬提升為主目標，重新界定 silk.html 與 HTML capture 的 legacy reference 地位，建立物理模擬路線圖
+本輪工作：新增獨立外裙面拖拉輸入／PBD pin path，將褲襪反射候選改為各向異性 GGX，修正 GGX π normalization，並同步設計／驗收文件
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪程式碼：未修改 native C／HLSL／CSO／ABI、HTML test harness、build scripts 或 tests；只修訂專案規格文件並新增 HOSIERY_PHYSICS_ROADMAP.md。既有 V3 ordinary／rise repeatability 數值與歷史 log 均保持原樣。
+本輪程式碼：修改 src/skirt.h/.c、src/pointer_state.h、src/app.h、src/main.c、src/win32_app.c、tests/math_test.c 與 shaders/hosiery.hlsl；未修改 CSO、constant-buffer ABI、HTML harness 或 build scripts。規格文件與 source index 已同步更新；既有 V3 ordinary／rise repeatability 數值與歷史 log 均保持原樣。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
-## 最新方向修訂（2026-12-22：物理真實度優先於 HTML solver parity）
+
+## 本輪實作 checkpoint（2026-12-22）
+
+### 已提交 source changes
+
+- 86f63a77889e0f95651869a4539ae6b33d13e6a8：新增 direct outer-skirt drag owner。新增 SilkSkirtDrag／pin API，從 nearest visible BLOCKED＋SKIRT triangle 透過 barycentric 與四節點 mapping 建立 pin set；固定步進在 edge sweep 後、body collision 前投影；Win32 release/cancel/resize/close/main-shutdown 會清除 pin allocation。絲襪 drag owner 與相機控制未共用 state；waistband／hem-facing 保持 blocked。
+- ce61164e4d26e4ac433b045644116b3c48159599：將 hosiery specular candidate 從 hand-authored Gaussian strips 改為 provisional anisotropic GGX dielectric reflection；knit／filament／slub／wale 均使用 pixel-footprint resolve。
+- 7d2f9bc798ac25d696dbc828b0536c1f2ab825dd：修正 GGX NDF normalization；既有 silkTau=2π，因此分母使用 0.5*silkTau=π。
+
+### 驗證狀態與限制
+
+- 已從 branch head 回讀 source，核對新增 API、fixed-step call graph、pointer dispatch call sites、pin validation／release、main shutdown cleanup 與 shader normalization。tests/math_test.c 已新增 direct-skirt synthetic-hit／pin／release regression；pointer owner regression 亦涵蓋 SKIRT_DRAG。
+- tests/win32_input_test.c 本身只是呼叫 silk_win32_run_input_integration_tests() 的 runner；本輪沒有增加 Win32 message replay。Win32 owner lifecycle 的實機驗收仍未完成。
+- 本工作環境是 Linux x86_64，沒有 MinGW UCRT cross compiler、Windows SDK／D3DCompiler、D3D11 runtime、dxc 或 glslangValidator。因此沒有執行專案 Debug／Release build、make test、SM5 HLSL compile、CSO regeneration、FL 11_1 runtime 或 GPU image comparison。新增 C regression 目前只是 source 已加入，不能標示 PASS。
+- tests/compile.log 與 tests/debug.log 未修改；其既有 PASS 仍只代表歷史 revision 與既有測試範圍，不覆蓋本輪改動。
+- F0=0.04、wale/course roughness=0.34/0.48 是 provisional 未校準值；0.966 alpha coverage 仍為 legacy heuristic。尚無真實 120D hosiery 的 BRDF／透射量測，不能宣稱已完成物理光學真實度。
+
+### 下一個 gate
+
+先在目標 Windows／UCRT 主機執行完整 Debug regression 與 Release shader checker；確認 SM5 compilation、Win32 capture loss／resize／close cleanup，再用固定 lighting／exposure／background 做 skirt drag 與 hosiery reference captures。物理校準仍須等待可追溯樣本及量測資料。
+
+## 方向修訂紀錄（2026-12-22：物理真實度優先於 HTML solver parity）
 
 ### 決策
 
