@@ -113,11 +113,11 @@ $$e_i^{leg}=0.74\max(0,J_A-1)+0.42\max(0,J_{axial}-1)+0.95h\,w_i^{load}s_A$$
 
 **Rise patch：**對 node $`i`$ 的每個 graph neighbor $`j`$，先計算 rest edge length $`l_{ij}^0=|p_i^0-p_j^0|`$；若 $`l_{ij}^0\leq0.002`$，該 edge 被略過。否則 current edge 含兩端 displacement：$`l_{ij}=|(p_i^0-p_j^0)+(d_i-d_j)|`$。令 $`e_i^{edge}=\max(0,\max_j(l_{ij}/l_{ij}^0-1))`$；若沒有有效 neighbor，這一項保持 0。Rise node scalar 為：
 
-$$e_i^{rise}=e_i^{edge}+0.95h\,w_i^{load}$$
+$$e_i^{rise}=\max\left(0,\max_{j\in\mathcal N(i)}\left(\frac{l_{ij}}{l_{ij}^0}-1\right)\right)+0.95h\,w_i^{load}$$
 
-**Patch weights 的來源：**leg patch 建立時，以 pick radius $`r`$ 計算 $`R=\min(0.68,2.6r)`$；節點 chart-distance 為 $`D_i=\sqrt{(\Delta x_i/R)^2+(\Delta y_i/0.73)^2}`$，只保留 $`D_i<1`$ 的 nodes。其 displacement target weight 是 $`w_i=(1-D_i)^{2.35}`$，stretch load weight 是 $`w_i^{load}=(1-D_i)^{1.35}`$。這兩個權重不同，不可互換。Rise patch 有自己的 graph/node weights，不能直接套用上面的 leg-patch distance formula。其建立方式是從 anchor stitch 做 breadth-first traversal：對每個 stitch 的 canonical representative rest position，計算 $`D_i=\sqrt{((x_i-x_p)/0.68)^2+((y_i-y_p)/0.73)^2+((z_i-z_p)/0.68)^2}`$；若 $`D_i\geq1`$，該節點不加入 patch，也不再由該節點擴展 adjacency；若在半徑內，先排入 adjacency traversal，再以原始 tights-top boundary $`y_i\geq4.015-0.012=4.003`$ 排除 dynamic node。其餘節點沿用 $`w_i=(1-D_i)^{2.35}`$、$`w_i^{load}=(1-D_i)^{1.35}`$，並保存 canonical copy 與 chart copies。這個 radius 是 body-local model-space ellipsoid，不是布料物理尺寸。其建立方式是從 anchor stitch 做 breadth-first traversal：對每個 stitch 的 canonical representative rest position，計算 $`D_i=\sqrt{((x_i-x_p)/0.68)^2+((y_i-y_p)/0.73)^2+((z_i-z_p)/0.68)^2}`$；若 $`D_i\geq1`$，該節點不加入 patch，也不再由該節點擴展 adjacency；若在半徑內，先排入 adjacency traversal，再以原始 tights-top boundary $`y_i\geq4.015-0.012=4.003`$ 排除 dynamic node。其餘節點沿用 $`w_i=(1-D_i)^{2.35}`$、$`w_i^{load}=(1-D_i)^{1.35}`$，並保存 canonical copy 與 chart copies。這個 radius 是 body-local model-space ellipsoid，不是布料物理尺寸。
+若沒有有效 neighbor，第一項為 0；source 將此 scalar 寫入該 stitch 的所有 chart copies，因此 rise seam copies 使用相同 stretch。
 
-**物理限制：**$`J_A`$ 是 chart tangent parallelogram area ratio，$`J_{axial}`$ 是兩條跨格距離比的最大值，$`h`$ 是 anchor 位移；係數 0.74、0.42、0.95 與 $`w_i^{load}`$ 的混合並非應變張量定義。這些輸出既不是 engineering strain tensor，也不是 Cauchy stress、孔隙面積、yarn coverage 或光學 transmittance。任何新的物理 shader attribute 必須另有定義，不能直接把目前 stretch 改名為 strain。
+**Patch weights 的來源：**leg patch 建立時，以 pick radius $`r`$ 計算 $`R=\min(0.68,2.6r)`$；節點 chart-distance 為 $`D_i=\sqrt{(\Delta x_i/R)^2+(\Delta y_i/0.73)^2}`$，只保留 $`D_i<1`$ 的 nodes。其 displacement target weight 是 $`w_i=(1-D_i)^{2.35}`$，stretch load weight 是 $`w_i^{load}=(1-D_i)^{1.35}`$。這兩個權重不同，不可互換。Rise patch 有自己的 graph/node weights，不能直接套用上面的 leg-patch distance formula。其建立方式是從 anchor stitch 做 breadth-first traversal：對每個 stitch 的 canonical representative rest position，計算 $`D_i=\sqrt{((x_i-x_p)/0.68)^2+((y_i-y_p)/0.73)^2+((z_i-z_p)/0.68)^2}`$；若 $`D_i\geq1`$，該節點不加入 patch，也不再由該節點擴展 adjacency；若在半徑內，先排入 adjacency traversal，再以原始 tights-top boundary $`y_i\geq4.015-0.012=4.003`$ 排除 dynamic node。其餘節點沿用 $`w_i=(1-D_i)^{2.35}`$、$`w_i^{load}=(1-D_i)^{1.35}`$，並保存 canonical copy 與 chart copies。這個 radius 是 body-local model-space ellipsoid，不是布料物理尺寸。**物理限制：**$`J_A`$ 是 chart tangent parallelogram area ratio，$`J_{axial}`$ 是兩條跨格距離比的最大值，$`h`$ 是 anchor 位移；係數 0.74、0.42、0.95 與 $`w_i^{load}`$ 的混合並非應變張量定義。這些輸出既不是 engineering strain tensor，也不是 Cauchy stress、孔隙面積、yarn coverage 或光學 transmittance。任何新的物理 shader attribute 必須另有定義，不能直接把目前 stretch 改名為 strain。
 
 #### 3.2.2 現有 patch solver 的離散更新式
 
@@ -212,11 +212,13 @@ R channel；G 為 0（固定無 tear/fray branch）。Skin shader 以 light matr
 
 目前實際計算：
 
+此處 shader local variable 名稱 `yarn` 只表示頻率縮放後的 UV vector，並不是 yarn centreline、紗線截面或實體紗線幾何。
+
 - $`yarn=(242u,660v)`$；
 - course = frac(yarn.y)；
 - knit field 為兩個 harmonic：
-  - $`0.55\,`silkBand`(yarn_y+0.24\cos(2\pi yarn_x))`$；
-  - $`0.45\,`silkBand`(2yarn_x+|course-0.5|)`$；
+  - $`0.55\,\mathrm{silkBand}(yarn_y+0.24\cos(2\pi yarn_x))`$；
+  - $`0.45\,\mathrm{silkBand}(2yarn_x+|course-0.5|)`$；
 - filament lane：
   - needle = abs(frac(yarn.x+0.5)-0.5)
   - $`yarnPath=0.09+0.27\sin(\pi course)`$；
