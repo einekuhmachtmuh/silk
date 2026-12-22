@@ -15,7 +15,7 @@
 
 - 新增 source commit：f35eceb647c5f053bc6d37066c3170bb7dce9a09；HLSL blob：7f70d5daa763abc88e95b62500d0d9f03a4a4663。
 - release1 近距規律明暗對應舊 shader 的 knit／filament／slub／wale 與獨立 rib periodic lanes。pixel-footprint attenuation 在 minification 時才衰減；近距放大時 pattern 恢復，因此無法解決近距規律顏色不均。
-- release2 矩形露膚最符合舊 stretch-retention alpha path：active solver patch 對局部 mesh vertices 寫入 stretch，舊 shader 再以 R(e)=1/(1+2.65e) 降低 alpha coverage。面向 view 的 baseline=0.966 時，忽略 K term，e=0.5／1.0 將 sheet coverage 降至約 0.766／0.604；這能把 solver patch 的局部形狀顯示成矩形半透明區。此為 source-supported strongest hypothesis，尚待新實機圖確認。
+- release2 矩形露膚的一項有力候選根因是舊 stretch-retention alpha path：active solver patch 對局部 mesh vertices 寫入 stretch，舊 shader 再以 R(e)=1/(1+2.65e) 降低 alpha coverage。面向 view 的 baseline=0.966 時，忽略 K term，e=0.5／1.0 將 sheet coverage 降至約 0.766／0.604；這能把 solver patch 的局部形狀顯示成矩形半透明區。但它只在 active／release-settling patch 尚存時成立；patch 完全 park 後 stretch 清零，單純 body reflex 且無 active patch 不會自行寫入該值。檔名 release 不足以判斷截圖處於 release-settling。故此為 conditional source-supported hypothesis，尚待新實機圖確認。
 - 本追加修改移除 native hosiery PS 的 periodic knit／filament／slub／wale／rib color／coverage terms，以及 stretch-to-alpha、thin-sheet 與 stretch color tint。alpha 回到 view-angle empirical baseline；stretch 只留作 restWale 與 UV tangent 的 blend，保留既有 GGX sheen。
 - review 了 leg skin／hosiery chart、saddle cut／rise bridge reserved vertices、body-pose 同步位移及 renderer front/back transparent passes。未找到足夠證據將該局部現象歸因於 topology；本輪未改 mesh、renderer、solver 或 camera／pointer／skirt drag。
 
