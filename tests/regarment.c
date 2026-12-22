@@ -16,6 +16,10 @@
 #define SILK_REGARMENT_MAX_PATH 1024u
 #define SILK_REGARMENT_DEFAULT_ITERATIONS 80u
 #define SILK_REGARMENT_POM_ROWS SILK_GEOMETRY_LEG_SADDLE_START_ROW
+/* CLI ceiling is a search guard, not a material-calibrated limit. */
+#define SILK_REGARMENT_MIN_LAMBDA 0.75
+#define SILK_REGARMENT_MAX_COURSE_LAMBDA 3.5
+#define SILK_REGARMENT_MAX_WALE_LAMBDA 2.0
 #define SILK_REGARMENT_INVALID_INDEX UINT32_MAX
 
 typedef struct SilkRegarmentZone
@@ -1806,9 +1810,12 @@ static int silk_regarment_load_preset(
 			!silk_regarment_parse_double(fields[6], &course) ||
 			!silk_regarment_parse_double(fields[7], &wale) ||
 			fabs(anchor_y - fit->zones[zone_index].anchor_y) > 0.000001 ||
-			course_min < 0.75 || course_max > 2.0 || course_min > course_max ||
-			wale_min < 0.75 || wale_max > 2.0 || wale_min > wale_max ||
-			course < 0.75 || course > 2.0 || wale < 0.75 || wale > 2.0)
+			course_min < SILK_REGARMENT_MIN_LAMBDA ||
+			course_max > SILK_REGARMENT_MAX_COURSE_LAMBDA || course_min > course_max ||
+			wale_min < SILK_REGARMENT_MIN_LAMBDA ||
+			wale_max > SILK_REGARMENT_MAX_WALE_LAMBDA || wale_min > wale_max ||
+			course < SILK_REGARMENT_MIN_LAMBDA || course > SILK_REGARMENT_MAX_COURSE_LAMBDA ||
+			wale < SILK_REGARMENT_MIN_LAMBDA || wale > SILK_REGARMENT_MAX_WALE_LAMBDA)
 		{
 			fprintf(stderr, "ERROR: invalid or duplicate preset zone row: %s:%u.\n",
 				path, line_number);
@@ -1876,7 +1883,8 @@ static int silk_regarment_override_zone(
 	if (zone_index == SILK_REGARMENT_ZONE_COUNT ||
 		!silk_regarment_parse_double(first_separator + 1, &course) ||
 		!silk_regarment_parse_double(second_separator + 1, &wale) ||
-		course < 0.75 || course > 2.0 || wale < 0.75 || wale > 2.0)
+		course < SILK_REGARMENT_MIN_LAMBDA || course > SILK_REGARMENT_MAX_COURSE_LAMBDA ||
+		wale < SILK_REGARMENT_MIN_LAMBDA || wale > SILK_REGARMENT_MAX_WALE_LAMBDA)
 	{
 		return 0;
 	}
@@ -1895,7 +1903,8 @@ static void silk_regarment_print_usage(const char *program)
 		"Outputs: report.txt, preset.csv, pom.csv, axial_pom.csv, metrics.csv,\n"
 		"         worn_front.svg, rest_atlas_left.svg, rest_atlas_right.svg\n"
 		"Default output: tests/regarment/. Options are applied from left to right.\n"
-		"All lengths remain in source model units. Zone parameters are visual priors.\n",
+		"All lengths remain in source model units. Zone parameters are visual priors.\n"
+		"Course lambda range: [0.75, 3.5]; wale lambda range: [0.75, 2.0].\n",
 		program != NULL ? program : "regarment.exe");
 }
 
@@ -2078,7 +2087,7 @@ static int silk_regarment_run(int argc, char **argv)
 		{
 			if (!silk_regarment_override_zone(&fit, argv[++argument_index]))
 			{
-				fprintf(stderr, "ERROR: invalid --set-zone; expected name:course:wale in [0.75, 2.0].\n");
+				fprintf(stderr, "ERROR: invalid --set-zone; expected NAME:COURSE:WALE (course [0.75, 3.5], wale [0.75, 2.0]).\n");
 				goto cleanup;
 			}
 		}
@@ -2094,8 +2103,10 @@ static int silk_regarment_run(int argc, char **argv)
 	{
 		const SilkRegarmentZone *zone = &fit.zones[zone_index];
 		if (!isfinite(zone->course) || !isfinite(zone->wale) ||
-			zone->course < 0.75 || zone->course > 2.0 ||
-			zone->wale < 0.75 || zone->wale > 2.0 ||
+			zone->course < SILK_REGARMENT_MIN_LAMBDA ||
+			zone->course > SILK_REGARMENT_MAX_COURSE_LAMBDA ||
+			zone->wale < SILK_REGARMENT_MIN_LAMBDA ||
+			zone->wale > SILK_REGARMENT_MAX_WALE_LAMBDA ||
 			(zone_index > 0u && zone->anchor_y <= fit.zones[zone_index - 1u].anchor_y))
 		{
 			fprintf(stderr, "ERROR: invalid zone preset at %s.\n", zone->name);
