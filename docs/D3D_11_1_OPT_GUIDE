@@ -109,29 +109,33 @@ Direct3D 11.1 FL11_1／HLSL Shader Model 5.0 快速記憶表
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/sm5-object-byteaddressbuffer-load4-2
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/gather4--sm5---asm-
    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-fwidth
-8a. “tex2D (HLSL reference) - Select the mip level”：作者：頁面未標示個人作者；發布者：Microsoft Learn。該頁說明在相鄰 pixels 可能走不同 flow-control path 時，branch 內 gradient calculation 會 ambiguous／illegal。\n    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-tex2d-s-t-ddx-ddy\n8b. “HLSL errors and warnings (CompErrors.h)”：作者：頁面未標示個人作者；發布者：Microsoft Learn。ERR_DERIV_INVALID_PREDICATE 說明 derivative 不在不同 branch flow-control 中定義，建議把 derivative assignment 移到 flow-control statements 之前。\n    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/hlsl-errors-and-warnings\n8. “HLSL Packing Rules”、“D3D11_RENDER_TARGET_BLEND_DESC1 structure (d3d11_1.h)”、“earlydepthstencil attribute” 與 “Introduction to a Device in Direct3D 11”：
-   作者：頁面未標示個人作者；發布者：Microsoft Learn。
-   https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-packing-rules
-   https://learn.microsoft.com/en-us/windows/win32/api/d3d11_1/ns-d3d11_1-d3d11_render_target_blend_desc1
-   https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/sm5-attributes-earlydepthstencil
-   https://learn.microsoft.com/en-us/windows/win32/direct3d11/overviews-direct3d-11-devices-intro
-9. “D3DCompile function (d3dcompiler.h)” 與 “D3DCOMPILE Constants”：
-   作者：頁面未標示個人作者；發布者：Microsoft Learn。
-   https://learn.microsoft.com/en-us/windows/win32/api/d3dcompiler/nf-d3dcompiler-d3dcompile
-   https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/d3dcompile-constants
-10. “Dynamic Linking”：
-   作者：頁面未標示個人作者；發布者：Microsoft Learn。
-   https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/overviews-direct3d-11-hlsl-dynamic-linking
-
-11. “D3D11_QUERY enumeration (d3d11.h)”：作者：頁面未標示個人作者；發布者：Microsoft Learn。
+8. “tex2D (HLSL reference) - Select the mip level”：
+   作者：頁面未標示個人作者；發布者：Microsoft Learn。該頁說明相鄰 pixels 可能走不同 flow-control path 時，branch 內 gradient calculation 會 ambiguous／illegal。
+   https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-tex2d-s-t-ddx-ddy
+9. “HLSL errors and warnings (CompErrors.h)”：
+   作者：頁面未標示個人作者；發布者：Microsoft Learn。ERR_DERIV_INVALID_PREDICATE 說明 derivative 不在不同 branch flow-control 中定義，建議把 derivative assignment 移到 flow-control statements 之前。
+   https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/hlsl-errors-and-warnings
+10. “HLSL Packing Rules”、“D3D11_RENDER_TARGET_BLEND_DESC1 structure (d3d11_1.h)”、“earlydepthstencil attribute” 與 “Introduction to a Device in Direct3D 11”：
+    作者：頁面未標示個人作者；發布者：Microsoft Learn。
+    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-packing-rules
+    https://learn.microsoft.com/en-us/windows/win32/api/d3d11_1/ns-d3d11_1-d3d11_render_target_blend_desc1
+    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/sm5-attributes-earlydepthstencil
+    https://learn.microsoft.com/en-us/windows/win32/direct3d11/overviews-direct3d-11-devices-intro
+11. “D3DCompile function (d3dcompiler.h)” 與 “D3DCOMPILE Constants”：
+    作者：頁面未標示個人作者；發布者：Microsoft Learn。
+    https://learn.microsoft.com/en-us/windows/win32/api/d3dcompiler/nf-d3dcompiler-d3dcompile
+    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/d3dcompile-constants
+12. “Dynamic Linking”：
+    作者：頁面未標示個人作者；發布者：Microsoft Learn。
+    https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/overviews-direct3d-11-hlsl-dynamic-linking
+13. “D3D11_QUERY enumeration (d3d11.h)”：作者：頁面未標示個人作者；發布者：Microsoft Learn。
     https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_query
-12. “D3D11_QUERY_DATA_TIMESTAMP_DISJOINT structure (d3d11.h)”：作者：頁面未標示個人作者；發布者：Microsoft Learn。
+14. “D3D11_QUERY_DATA_TIMESTAMP_DISJOINT structure (d3d11.h)”：作者：頁面未標示個人作者；發布者：Microsoft Learn。
     https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ns-d3d11-d3d11_query_data_timestamp_disjoint
-13. “ID3D11DeviceContext::GetData method (d3d11.h)”：作者：頁面未標示個人作者；發布者：Microsoft Learn。
+15. “ID3D11DeviceContext::GetData method (d3d11.h)”：作者：頁面未標示個人作者；發布者：Microsoft Learn。
     https://learn.microsoft.com/en-us/windows/win32/api/d3d11/nf-d3d11-id3d11devicecontext-getdata
-14. “D3D11_ASYNC_GETDATA_FLAG enumeration (d3d11.h)”：作者：頁面未標示個人作者；發布者：Microsoft Learn。
+16. “D3D11_ASYNC_GETDATA_FLAG enumeration (d3d11.h)”：作者：頁面未標示個人作者；發布者：Microsoft Learn。
     https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_async_getdata_flag
-
 [同行評審 GPU 研究：用來理解架構相依性，不是 API 規範]
 --------------------------------------------------------
 - Sunpyo Hong 與 Hyesoon Kim（2009），“An analytical model for a GPU architecture with memory-level and thread-level parallelism awareness”，Proceedings of the 36th Annual International Symposium on Computer Architecture (ISCA 2009)，pp. 152–163，DOI: 10.1145/1555754.1555775。
@@ -148,9 +152,13 @@ Direct3D 11.1 FL11_1／HLSL Shader Model 5.0 快速記憶表
 
 [2026-12-20 HOSIERY HLSL integration note]
 --------------------------------------------------------
-本 branch 的第一個 hosiery pass source 位於 shaders/hosiery.hlsl，由 tests/shader_checker.c 在建置時呼叫 D3DCompile，entrypoints 分別為 hosiery_vs_main（vs_5_0）與 hosiery_ps_main（ps_5_0）。應用程式仍只讀 executable-adjacent shader/*.cso，不新增 d3dcompiler import。HLSL 的 fwidth／ddx／ddy 只在 pixel shader 使用；vertex shader 只處理 attribute passthrough 與 rise-chart mapping。C／HLSL ABI 使用 24-byte position/normal slot 0、36-byte hosiery attribute slot 1，以及 128-byte constant buffer；C 的 sizeof／offsetof static assertions 是必要的 source guard，仍須由目標 compiler／D3DReflect 或 runtime InputLayout creation 驗證，不能取代實際編譯。
+本 branch 的 hosiery pass source 位於 shaders/hosiery.hlsl，由 tests/shader_checker.c 在建置時呼叫 D3DCompile，entrypoints 分別為 hosiery_vs_main（vs_5_0）與 hosiery_ps_main（ps_5_0）。應用程式只讀 executable-adjacent shader/*.cso，不新增 d3dcompiler import。HLSL 的 fwidth／ddx／ddy 只在 pixel shader 使用；vertex shader 只處理 attribute passthrough 與 rise-chart mapping。C／HLSL ABI 使用 24-byte position/normal slot 0、36-byte hosiery attribute slot 1，以及 128-byte constant buffer；C 的 sizeof／offsetof static assertions 是必要的 source guard，仍須由目標 compiler／D3DReflect 或 runtime InputLayout creation 驗證，不能取代實際編譯。
 
 Hosiery pass 使用 SRC_ALPHA／INV_SRC_ALPHA、LESS_EQUAL、depth-write disabled；每腿先 Cull Front 再 Cull Back，遠腿排序由 HTML yaw predicate 決定。192×1 edge map 是動態 skirt-derived contact input，不是 1024×1024 yarn-shadow depth target。HLSL 的 base=0.966 只代表 HTML 120D legacy empirical response，不是物理 opacity／porosity。這些是 source design facts；沒有 UCRT64／HLSL compiler／D3D11 runtime 的 build 或硬體驗證結果，不能宣稱 shader 可編譯、input layout 可建立或透明結果正確。
+
+[2026-12-22 filtered HOSIERY microstructure note]
+--------------------------------------------------------
+shaders/hosiery.hlsl::silkKnitMicrostructure 以 pixel-stage fwidth 估計 knit／filament／wale procedural signal 的 screen footprint。兩組 UV chart candidates 在 hosiery_ps_main 中無條件計算後再 lerp；不可把 fwidth helper 移進可能 varying 的 if／switch／loop branch。Microsoft 的 gradient／flow-control 文件指出相鄰 pixels 可能走不同 branch 時，branch 內 gradient request 會 ambiguous／illegal；compiler 亦有 ERR_DERIV_INVALID_PREDICATE diagnostic。此項是 shader semantic／correctness constraint，不是宣稱 branch-free 寫法一定更快。Microstructure 只以低振幅調制 diffuse dye，不改 coverage／alpha、solver stretch、normal 或 GGX distribution；實際近距 aliasing 與材質外觀仍需固定條件的 GPU capture 驗收。
 
 [2026-12-20 body-group transform constant-buffer ABI]
 -----------------------------------------------------
