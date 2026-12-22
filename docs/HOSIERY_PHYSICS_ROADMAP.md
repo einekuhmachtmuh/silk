@@ -176,6 +176,22 @@ Runtime 只載入 bake asset 並由 worn_equilibrium 初始化位置；不重新
 
 為避免 runtime 重複建置已 baked 的 hosiery geometry，正式整合時應把 scene build 拆成 non-hosiery geometry owner 與 baked hosiery asset owner；初期可用現有 scene builder 作 staging comparison，但那不是最終的 startup optimization。
 
+### 8.3 獨立 CPU garment-recovery diagnostic（2026-12-22）
+
+新增 tests/regarment.c、tests/regarment.exe 的 Makefile target 與 scripts/build.sh recover 模式。此工具直接使用既有 profile／stocking geometry／rise-stitch builders，建立自己的 SilkRegarmentFit 暫存 owner；不改正式 scene、renderer、shader 或 mesh topology，也不讀取尚未成功 bake 的 intrinsic_rest_v1.bin。
+
+第一版 source 範圍：
+
+- R0：建立左右 support stocking charts 與 rise graph；保存 geometry／preset hash。
+- R1：六區 course／wale lambda VISUAL_PRIOR、手動 CLI override、完整環列／縱列 POM。
+- R2：逐三角形計算 body metric 與 rest metric，包含 off-diagonal shear term；輸出 UV／body／rest determinant、support quality、triangle indices 與 rise band mapping。Invalid elements 保留在 diagnostics，並不修補或刪除。
+- R3：ordinary leg charts 的 provisional 2D atlas，以共享邊長作 iterative relaxation，報告 edge residual 與 inverted triangles；這只是近似展開，不等於完整 constrained isometric unfolding。
+- 輸出 report／preset／POM／metrics CSV 與 worn／rest-atlas SVG。
+
+這個 target 是 source implementation checkpoint，尚未在 Windows／MSYS2 UCRT64 編譯或執行；不代表 R0–R3 acceptance PASS。它不進入一般 debug regression prerequisites 或 release package。P2 intrinsic asset 仍因既有 rise-bridge geometry failure 而 blocked；P3 shell dressing bake、gravity、bending、contact/friction、worn-equilibrium asset 與 runtime incremental solver 仍未實作。R4 D3D11 UI 與 R5 商品照片視覺校準亦未實作。
+
+材料文獻與 measurement limitations 集中見 docs/GARMENT_RECOVER.md §2.4 與 §10。特別注意：literature data 是特定 yarn／knit construction 的試驗結果，不可直接當成本產品 120D 的係數；ISO 20932-1 strip test 也不取代 biaxial、shear 或 bending characterization。
+
 ## 9. 測試矩陣
 
 ### Mechanical／material
