@@ -2,11 +2,44 @@
 
 更新日期：2026-12-22
 工作分支：native-d3d11-dev
-本輪工作：核對 ordinary／rise 的 V3 150-step repeatability；兩者數值比較均完全相同且無結構差異，更新當前驗收狀態與下一個 native comparison gate
+本輪工作：修正專案目標，將真實褲襪物理／視覺模擬提升為主目標，重新界定 silk.html 與 HTML capture 的 legacy reference 地位，建立物理模擬路線圖
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪程式碼：未修改 source。既有 tests/html_test/silk_M.html／reference_repeatability.html V3 schema 與 static index ownership 修正，已由提交的 ordinary／rise diff 摘要顯示完成 150-frame streaming comparison；本輪只同步比較證據、Stage 5 gate 與文件。
+本輪程式碼：未修改 native C／HLSL／CSO／ABI、HTML test harness、build scripts 或 tests；只修訂專案規格文件並新增 HOSIERY_PHYSICS_ROADMAP.md。既有 V3 ordinary／rise repeatability 數值與歷史 log 均保持原樣。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
+
+## 最新方向修訂（2026-12-22：物理真實度優先於 HTML solver parity）
+
+### 決策
+
+- 專案主要目標改為建立更接近真實世界 hosiery 的 interactive simulation：mechanical response、wale／course anisotropy、shear／bending、hysteresis／recovery、body contact／friction／slip、garment geometry 與 optical appearance。
+- `silk.html` 保留為 scene／geometry／interaction 起點、legacy behavior audit 與 A/B baseline；其 spring constants、solver update order、scalar stretch、collision approximation、denier-derived alpha 與 hand-authored reflection 不再是物理模型規範。
+- 固定 scope 不變：黑色 120D、elastic setting 65、HTML 預設短裙、不移植手／手套／tearing／holes／額外 wardrobe；既有 camera yaw／pitch、右鍵 camera-basis pan、wheel zoom anchor、nearest visible surface picking 與 pointer lifecycle 均為不可回歸互動契約。
+- `elastic=65` 只保留為專案設定；未取得該 slider 與材料參數的對應前，不解讀成 elastane percentage、Young's modulus 或 constitutive coefficient。120D 只直接給出 yarn linear density；shell areal density 仍需 yarn length per fabric area。
+- 現有 `silk_stocking_step_cpu_reference` 與 `shaders/hosiery.hlsl` 是 legacy baselines，不是已校準的 physical reference。未來 target constitutive model 必須另立 state、materials schema、CPU reference 與 tests；是否採 anisotropic shell／FEM、discrete cloth 或 hybrid，先比較候選與量測，不先假設最終答案。
+
+### 文件修訂
+
+- 新增 `docs/HOSIERY_PHYSICS_ROADMAP.md`：定義機械模型目標、SI／材料欄位、候選模型、drag/contact 分離、optical 分層、實作階段與 acceptance。
+- `WORK_PROMPT.txt`：重排權威來源與效能／驗證原則，明定 HTML trajectory parity 不再是預設要求，也不要求上傳大型 capture pairs 才能開始物理模型工作。
+- `IMPLEMENT_PLAN.md`：重寫目的、來源優先序、CPU reference 定義、material shader 原則、implementation phases 與驗收矩陣；Stage 5 full HTML oracle 不再阻擋物理／材質模型設計。
+- `IMPLEMENT_DETAIL.md`：明定現有 stocking CPU reference 是 legacy solver，更新階段索引並將 HTML V1/V2/V3 captures 定位為 legacy repeatability／compatibility utilities。
+- `SILK_REF.md`：明定其為描述性 HTML source audit，不再作為 constitutive model 規範。
+- `LAST_WORK_REPORT.md`：以本輪方向修訂、影響檢查及驗證界線完整覆寫。
+
+### 現況與下一個 gate
+
+- 現有 stocking solver 仍為 HTML-derived patch spring model；目前並沒有實物測量支撐的 constitutive coefficients。現有 hosiery HLSL 仍使用 0.966 legacy coverage term 與手工反射項；目前不能宣稱已完成物理材質校準。
+- 下一階段先建立 sample metadata／measurement protocol，整理可取得的 yarn construction、course／wale density、stitch length、areal mass、directional tensile／biaxial／shear／bending／cyclic recovery、friction 與受控 optical data；缺少實物數據時先以明確標記的 provisional parameters 做 prototype／sensitivity tests。
+- 接著比較 discrete cloth、anisotropic shell／continuum FEM 與必要的 yarn／loop offline/hybrid model；選定後建立 target-model CPU reference，再整合 body contact、friction、drag handle、rise／seam 與 skirt contact。
+- HTML ordinary／rise V3 initial + 150-frame summaries仍只代表各自 legacy scenario repeatability；不代表 native equivalence 或 physical validation。原始 JSONL pairs 未提交 repository 的事實仍成立，但不再是新模型研發 blocker。若需 legacy comparator，優先本機 streaming comparison 與 compact diagnostics。
+- 既有 camera／pointer regression、D3D11.1／UCRT build／package 限制、CPU/GPU ownership、安全同步與 HLSL performance optimization 文件閘門均保留。
+
+### 驗證界線
+
+- 本輪僅透過 GitHub connector 修改／讀回規格文件；沒有修改或執行 native source、HLSL、HTML app、test harness、build scripts 或 test binaries。
+- 沒有執行 Windows/UCRT64 Debug／Release build、math/jobs/wool regression、Win32 runtime replay、D3D11 runtime、real-GPU pixel test 或物理材料測量。
+- `tests/compile.log` blob `719fb9f278359bffe9006a879761d7eaa61cffe0` 與 `tests/debug.log` blob `293005da7893718b6d3e8a5f89fb5bc36c4f1bcd` 未修改；其 PASS 只沿用各自記錄的既有測試範圍，不覆蓋本輪文件，也不證明物理真實度。
 
 ## 最新追加狀態（2026-12-22：V3 ordinary／rise 150-step repeatability）
 
