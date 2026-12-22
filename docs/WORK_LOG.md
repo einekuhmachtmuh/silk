@@ -2822,7 +2822,7 @@ Source files and relevant call sites were read back from the branch after commit
 
 Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery.hlsl`：
 
-- 原 native 將單一 `max(fwidth(U),fwidth(V))` gate 套用於 knit／filament／wale 全部 channels。原始 `silk.html` 只將 `resolved` 用於 filament；兩個 knit harmonics 各自透過 `band(phase)` 的 phase footprint filter。native 現恢復此分工。
+- 原 native 將單一 `max(fwidth(yarn.x),fwidth(yarn.y))` gate 套用於 knit／filament／wale 全部 channels。原始 `silk.html` 只將 `resolved` 用於 filament；兩個 knit harmonics 各自透過 `band(phase)` 的 phase footprint filter。native 現恢復此分工。
 - 移除額外 U×157 wale harmonic，避免它與 U×242／V×660 loop basis 形成第三組不相干週期；rest-wale orientation data 保留給 GGX。
 - Filament width 固定為原始 UV profile 0.090；5.5%／3.5% 暫定 microcontrast 僅調制 diffuse dye，不影響 alpha／GGX／其他照明。
 - Recursive review 確認沒有更動 geometry UV、rise chart ABI、vertex／constant buffer layout、solver、renderer pass／blend／depth／cull、shadow、contact 或 pointer／camera 路徑。
