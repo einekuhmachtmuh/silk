@@ -2,7 +2,7 @@
 
 更新日期：2026-12-22
 工作分支：native-d3d11-dev
-本輪工作：修正外裙 direct-drag render flush 的角度排序脆弱點，新增強拖拉 regression；恢復低振幅 filtered hosiery knit microstructure，保留 coverage／stretch 分離與 anisotropic GGX
+本輪工作：修正 direct skirt drag regression 的 cyclic angular-order 判定；保留 PAVA hem control projection，未改 authoritative skirt／hosiery solver
 最新人工 build log blob（本輪 source change 前）：a8194da424e09fd4e489a88644a003080a760be8
 最新人工 Debug runtime log blob（本輪 source change 前）：8ac9f9cc82b433ec524547b0122c473bdf350eb6
 本輪 source commits：skirt PAVA／radial fallback／flush diagnostics（5c6a22de06b620609f07cd911bc9701e76dc5a4b 及 follow-ups）；repeated drag regression（8e1a6ae91df3d7a26b0c7742e83efd7ddfde1392、98ef1fac5a513b2971c8928379166570970c86bb）；hosiery microstructure（29f8a039ca8288391bc1c2b9d56ba0531e2d91a8、bf0e3d85a1a661cfd8b4d03a8aabce666ffb85af、5a56d4278ecccaaacc3dc91cb5e6b2dfcb82bfea）。D3D_11_1_OPT_GUIDE、IMPLEMENT_DETAIL、SILK_REF、HOSIERY_DENIER_AND_RENDERING、WORK_LOG、LAST_WORK_REPORT 已同步。未執行 source changes 後的目標端 build／regression／runtime。
@@ -546,3 +546,25 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - 本工作環境沒有 Windows/UCRT64 toolchain、D3DCompiler、D3D11.1 runtime 或 GPU。未執行 source commits 後的 Debug／Release build、math regression、SM5 compile、CSO generation、runtime replay 或 GPU pixel comparison。
 - 裙子 angular inversion 是已由 source 發現的具體 failure candidate，但舊 log 未提供內部 stage，故不能宣稱唯一根因已證實。下一輪 Debug log 的分項 stage message 可確認是否仍有其他 mesh failure。
 - 褲襪紋理係數尚未校準。需要新 Release build 後，以 release1 相同 close-up camera／lighting／background 重拍，確認 texture 可見但不再造成過強週期色帶，且 GGX sheen 保留。
+
+
+
+## 最新追加 checkpoint（2026-12-22：skirt hem cyclic-order regression correction）
+
+### 使用者回報
+
+- 目標端 `./build/math_test.exe` 回報 `tests/math_test.c:3774` 的 `angle - previous_angle >= 0.00065` 失敗，導致 line 4664 的 `silk_test_skirt_direct_drag` 失敗。
+- Repository 現存 `tests/compile.log` blob `a8194da424e09fd4e489a88644a003080a760be8` 記錄先前 3,272,347 assertions PASS；`tests/debug.log` blob `8ac9f9cc82b433ec524547b0122c473bdf350eb6` 記錄先前 skirt flush E_FAIL。使用者最新 standalone test output 尚未寫入人工 logs；兩個 logs 保留未改。
+
+### 判斷與修正
+
+- PAVA 的 0.0007 rad gap 約束的是 height-dependent twist 前的 hem-angle control sequence。每個 render vertex 隨後以各自 y 計算 twist weight、混合至該欄 waist angle；最終 render row 不保證每對 vertices 仍有固定 0.00065 rad gap。
+- 舊測試的 `while (angle <= previous_angle) angle += TAU` 會把任意局部倒退當作 seam，可能隱藏真正 fold；固定 0.00065 門檻又誤把 control-space gap 當成 final mesh invariant。
+- `tests/math_test.c` 現改為僅在跨越 atan2 的 ±π branch cut 時 normalize 相鄰角差；每個 signed cyclic step 必須為正，且整圈 seam closure gap 必須為正。失敗時列出 column／step／angles 或 seam gap。
+- `src/skirt.c` 只補充 minimum-gap scope 註解，未改 runtime math／solver／geometry。IMPLEMENT_DETAIL §5.5–5.6 與 SILK_REF §14.14.1 已同步。
+
+### 影響與驗證
+
+- PBD topology／constraint order／drag pin／camera／pointer／collision hull／render mapping／D3D11 ABI 均未改；本輪是 regression correction，並非新的物理 solver。
+- GitHub read-back 已確認 source 與文件；本環境沒有 Windows/UCRT64 toolchain，未執行目標 Debug build／math suite／runtime。此修正尚未 PASS，需在目標端執行 `scripts/build.sh debug`。
+- Stage 5 correctness freeze 仍未完成；依 IMPLEMENT_PLAN，不在缺少 target-model/material evidence 時改寫 authoritative stocking／skirt solver。下一個可實作工作需在 deterministic skirt interaction regression 通過後，沿 contact／garment integration 的已定義 gate 繼續。
