@@ -2,7 +2,7 @@
 
 文件定位：定義本專案 hosiery 的物理目標、材料輸入、模型選型、驗收與實作次序。它與 `docs/HOSIERY_DENIER_AND_RENDERING.md` 分工：本文件處理 mechanical simulation；後者處理 denier、紡織結構、optical appearance 與量測方法。兩者共同優先於 `silk.html` 的歷史 heuristic。  
 適用分支：`native-d3d11-dev`。  
-狀態：目標與驗收規格；尚未完成實物材料校準，也尚未選定／實作最終 constitutive model。
+狀態：目標與驗收規格；目前採 appearance-driven inference 作為第一輪參數策略，沒有宣稱實物量測校準。即時主候選為 homogenized anisotropic shell；build-time worn-equilibrium bake 與 runtime incremental solver 尚未實作。
 
 ## 1. 核心目標
 
@@ -15,7 +15,7 @@
 - **Garment geometry：**穿著伸長後的 course／wale 方向、loop／yarn 結構、局部 covering 與皺褶尺度；不能只把粒子偏移當成布面應變。
 - **Optical appearance：**黑色染色纖維的 absorption／reflection、紗線方向性、針織 loop／pore coverage 與 transmission 必須分開建模，再依尺度聚合至即時 renderer。
 
-物理與視覺模型是否更好，應由可追溯的材料資料、受控測量、數值性質與實物對照判定，而非只看是否重現 HTML 的每一步數值。
+最終物理真實度仍以可追溯材料資料、受控測量與實物對照為高證據標準；但本專案不把取得完整 tech pack／實驗室數據設為開始工作的前置條件。第一輪採現有 body geometry + 研究先驗 + 固定條件 runtime 畫面作推估校準，所有猜測標示 VISUAL_PRIOR／LITERATURE_PRIOR／uncalibrated；有實物資料時再更新，而不把猜測偽稱為測量。
 
 ## 2. `silk.html` 的地位
 
@@ -108,7 +108,7 @@
 - wale／course 方向 tensile force–extension 或 stress–strain、biaxial response、in-plane shear、bending、friction，以及載入／卸載／循環後的 recovery／residual strain。
 - 受控腿模曲率與穿著伸長狀態下的局部接觸、滑移、覆蓋與皺褶觀察。
 
-若尚無真實樣本，資料欄位明確標記 `unknown`／`uncalibrated`；可用 provisional parameters 進行架構與穩定性原型，但須給出來源、假設範圍與 sensitivity analysis，不能把 provisional 值寫成實物參數。
+若尚無真實樣本，資料欄位明確標記 unknown／uncalibrated；以 docs/TIGHTS_SHADER_TO_REAL.md 的 VISUAL_PRIOR／LITERATURE_PRIOR 範圍作第一輪猜測，按固定條件即時畫面調整並保存每次 preset。不要等待量測才開始，也不能把 provisional values 寫成實物參數。可取得的真實數據是後續修正先驗與縮窄範圍的機會，不是第一輪 prototype 的 blocker。
 
 詳細 denier、紡織研究、產品測量與 optical input 請維護於 `docs/HOSIERY_DENIER_AND_RENDERING.md`，避免在兩份文件重複定義。
 
@@ -135,23 +135,40 @@ HTML 的 `tension`、固定 drag limit 或 patch weight 不得直接充當實物
 - Geometry、mechanical state、contact state 與 optical shading parameters 應有清楚 ownership／update order；GPU migration 不得造成每粒子同步 readback。
 - 由物理 state 輸出到 shader 的量應有定義、單位及取樣時點；例如 wale/course tangent、方向性 strain 與 wrinkle scale，不應以含糊的 `pull` scalar 同時控制所有通道。
 
-## 8. 實作與驗收階段
+## 8. Visual inference、worn-equilibrium bake 與實作階段
 
-以下是目標路線，不代表目前已完成或已取得相應材料資料。
+本專案採「先推估、再以畫面校準」而非「先量完所有材料」的順序。物理模型的變數定義與單位仍須嚴謹；但初始數值可以是可追溯的猜測範圍。參數 provenance、現有 body geometry 推導方式、120D microfibre 弱先驗與第一輪搜尋區間，以 docs/TIGHTS_SHADER_TO_REAL.md §10 為準。
 
 | 階段 | 工作 | 完成條件 |
 |---|---|---|
-| P0. 需求與資料盤點 | 確認固定畫面／互動、產品規格、現有 HTML/native legacy 行為；建立 material metadata schema | 每項欄位有來源、單位、未知狀態；HTML heuristic 均標為 legacy |
-| P1. 測量基準 | 建立固定腿模、曲率、環境、伸長及量測流程；收集可取得樣本 | Mechanical 與 optical data 分開；原始資料、校正與 uncertainty 可追溯 |
-| P2. 模型 prototype | 對 discrete cloth、continuum shell／FEM 及必要的 yarn／loop offline model 作小型 prototype | 同一資料集下比較擬合、穩定性、mesh／timestep sensitivity、contact 與計算成本 |
-| P3. Target CPU reference | 實作選定模型的 CPU reference、SI state、材料參數及 deterministic tests | 量綱一致、基本材料曲線與測量相符；沒有以 HTML 數值相等作為物理通過條件 |
-| P4. Contact／garment integration | 整合 skin support、摩擦、雙腿／rise、seams、drag handle 與 skirt contact | 穿透／滑移／接縫誤差有量化界限；拖拉與 release 的響應符合測量趨勢 |
-| P5. Optical model | 依 `HOSIERY_DENIER_AND_RENDERING.md` 建立 fiber／yarn／knit／pore／transmission 分層 | 在固定照明、相機、背景、距離與伸長下對實物比較；未量測參數仍標示 uncalibrated |
-| P6. Integrated validation | 測試 material、contact、dynamic drape、camera／picking、rendering 與 skirt interaction | 各測試可分別通過；HTML parity 僅對明確固定的 scene／input invariants 驗收 |
-| P7. Profiling／optimization | 量測完整 CPU／GPU frame、substep、upload、memory 與 synchronization | 先指出可重現 bottleneck，再選 CPU parallelism、GPU solver 或 shader optimization |
-| P8. Release | UCRT／D3D11.1 package、資源、錯誤路徑與 clean-machine | 原有平台／部署限制全部維持 |
+| P0. Scene geometry extraction | 從目前 leg charts、pelvic saddle、rise graph 抽取 body ring circumference、axial path、curvature 與 topology | 所有 length/area ratios 可重現；模型單位未確認前不報告虛構的 cm／Pa |
+| P1. Visual/literature priors | 固定 120D／elastic 65 的專案 preset；用褲襪研究給 weak priors，以 VISUAL_PRIOR ranges 建立 zone fit | 每個數值有 provenance、搜尋範圍與低／中／高可信度；不得標成 measured |
+| P2. Intrinsic material rest | 依 zone course/wale fit ratios 反推 garment relaxed material metric、rest lengths、stitch/RUC spacing 與 seam topology | intrinsic_material_rest 與 body/worn geometry 分離；rise／gusset copy canonicalization 正確 |
+| P3. Build-time dressing bake | 用 body geometry、intrinsic material metric、anisotropic shell、gravity、contact/friction 與 boundary conditions 求 worn equilibrium，寫 deterministic asset | 收斂／穿透／seam／hash checks 通過；重複 bake 輸出一致 |
+| P4. Runtime incremental solver | 載入 worn equilibrium，處理 body pose、drag、local strain、slip/contact、release recovery | 不再執行全局初次 dressing；drag/release 與 pose 連續，contact 不穿透 |
+| P5. Optical prior integration | 由局部 strain/RUC lookup 推 projected coverage、pore fraction；分開 transmission/reflection/shadow | 固定條件下對畫面作 visual fit；不把 cover factor 當 visible-light transmittance |
+| P6. Visual acceptance | 使用正面／側面／背面／3-4 view、固定 light/camera/background、drag/release frame checkpoints | silhouette、seam、wrinkle、coverage、recovery 逐項記錄；preset 有版本與比較紀錄 |
+| P7. Optional measurement refinement | 若日後取得樣本／廠商資料，替換或縮窄 visual/literature prior | 來源、單位、測量條件與 uncertainty 可追溯；保留舊 preset 供 A/B |
+| P8. Profiling／release | 量測 CPU/GPU end-to-end 與 build/package | 先證明瓶頸；UCRT／D3D11.1／asset validation 全部通過 |
 
-各階段可在依賴允許時並行；不得因舊 HTML reference 尚未變成可匯入的 golden files，就阻止物理模型設計、prototype 或材料量測。反之，沒有量測資料時也不得把原型參數宣稱為完成校準。
+### 8.1 Build-time wearing bake
+
+Build-time 是由 make 執行一個 CPU-only bake executable 的 data-generation step，不是 GCC constant folding 或 D3D shader compilation。
+
+1. Bake executable 使用與 runtime 相同的 profile／geometry evaluator，建立 body、two leg charts、pelvic saddle 與 canonical rise graph。
+2. 以 zone fit priors 建立 intrinsic material coordinates、course/wale rest metric 與 relaxation lengths；normalized UV 只作 lookup，不直接當物理長度。
+3. 建立不穿透 body 的 garment initial placement，沿 zone boundary 逐步施加 negative ease。
+4. 以 homogenized anisotropic shell 求 static/quasi-static equilibrium：membrane + shear + bending + gravity + unilateral body contact + friction + waistband/seam/rise constraints；不把整個 garment 焊接在 skin 上。
+5. 收斂後計算 normals、tangent frames、prestrain、contact binding、zone fields 與 optical coverage LUT coordinates。
+6. 將 intrinsic_material_rest 與 worn_equilibrium 分開序列化，做 read-back validation，再由 package 複製至 runtime data directory。
+
+Runtime 只載入 bake asset 並由 worn_equilibrium 初始化位置；不重新執行全局 dressing solve。但仍需以每個 fixed step 處理 body pose、drag handle、local incremental strain、normal contact、friction/slip、skin collision 與 recovery。若將 runtime 描述成完全沒有 contact／pose，只剩一個 stretch scalar，會漏掉身體移動時必需的約束。
+
+### 8.2 Runtime scene integration prerequisite
+
+目前 silk_scene_build_geometry 會在啟動時建立 stocking charts 與 rise graph，silk_body_pose_initialize 會複製 stocking bind rest positions。因此最終 runtime loader 順序必須是：建立 body/skin/collider geometry → 載入 baked stocking geometry／rise topology 與兩種 rest state → 驗證 hash/topology → 再執行 body-pose initialize → renderer initialize。否則 pose system 會捕捉錯誤的 bind baseline。
+
+為避免 runtime 重複建置已 baked 的 hosiery geometry，正式整合時應把 scene build 拆成 non-hosiery geometry owner 與 baked hosiery asset owner；初期可用現有 scene builder 作 staging comparison，但那不是最終的 startup optimization。
 
 ## 9. 測試矩陣
 
@@ -184,7 +201,7 @@ HTML 的 `tension`、固定 drag limit 或 patch weight 不得直接充當實物
 
 ## 10. Acceptance 與聲明界線
 
-只有在取得有代表性的真實樣本及受控量測，且模型在 mechanical、contact、appearance 與 numerical tests 上達到事先定義的誤差範圍，才可稱為「已校準至該樣本／條件」。若只完成可互動原型，應稱為「物理啟發／未校準模型」，不能稱為真實物理褲襪模擬。
+只有在取得有代表性的真實樣本及受控量測，且模型在 mechanical、contact、appearance 與 numerical tests 上達到事先定義的誤差範圍，才可稱為「已校準至該樣本／條件」。以現有 body geometry、研究先驗與實機畫面建立的 VISUAL_PRIOR 即使成功擬合，也只能稱為「視覺推估／未實測校準模型」；不可稱為已測得真實材料常數或已驗證的真實物理褲襪模擬。
 
 原始 HTML 的 ordinary／rise 150-step captures 是 deterministic legacy repeatability tests；它們只涵蓋各自固定 input sequence 的初始狀態、45-step drag、release 與 settling trajectory。它們不涵蓋一般材料試驗、不同載荷／速率、其他接觸條件、完整穿著姿勢，也不等於 native equivalence 或 physical validation。
 
@@ -197,4 +214,5 @@ HTML 的 `tension`、固定 drag limit 或 patch weight 不得直接充當實物
 - `docs/IMPLEMENT_DETAIL.md`：既有函式、資料 owner、runtime schedule 與 legacy source mapping。
 - `docs/SILK_REF.md`：`silk.html` 的描述性 source audit；不再作為 hosiery constitutive model 的規範。
 - `docs/HOSIERY_DENIER_AND_RENDERING.md`：denier、褲襪實驗、紗線／針織結構與 rendering calibration。
+- docs/TIGHTS_SHADER_TO_REAL.md：target worn-garment model、visual-prior parameter ranges 與 build-time pre-dressing bake 規格。
 - `docs/WORK_STATUS.md`、`docs/WORK_LOG.md`、`docs/LAST_WORK_REPORT.md`：目前狀態、決策歷史與本輪報告。
