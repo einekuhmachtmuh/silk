@@ -3180,3 +3180,33 @@ Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery
 - Existing baseline preset values are within their recorded ranges, so loading the old baseline retains the same parameter values and range fields. Candidate input ranges now survive the next output preset and its subsequent reload. Preset hashes already include all six range fields, so the resulting hash is consistent with the preserved metadata.
 - Recursive impact review: change is confined to the standalone diagnostic's local fit preset loader. It does not affect source mesh construction, geometry hash, triangles/UV/topology, metric formulas, atlas solver, production intrinsic bake, runtime solver, renderer, shaders, camera/pointer, or package.
 - Validation: GitHub source inspection confirms the four validated values are assigned before `silk_regarment_make_preset_hash` and output serialization. No UCRT64 compilation or CLI preset round-trip was available in this environment; no runtime PASS is claimed.
+
+## 2026-12-22 — Read back candidate_01 run01 and expose the flat-leg proxy in reports
+
+### Candidate output read-back
+
+- Read the checked-in `ref/8447658270157-1.png` and the complete existing output directory `tests/regarment/target_8447658270157-1_candidate_01_run01/`. The reference is a complete flat tights silhouette with waistband/panty/seat and two joined legs; the current regular-leg atlas does not represent that complete panel.
+- The run01 report records mean relaxed circumference / axial length of 1.048282179 / 2.997364167 model units on side -1 and 1.050187083 / 3.017884641 on side +1. The idealized half-circumference / axial-length proxy is therefore 0.1748673369 / 0.1739939076.
+- These values lie in the previous rough visual prior interval 0.16–0.18. The candidate_01 six-zone lambda values are retained; no additional parameter change is justified by the current average proxy.
+- The run01 report records 34,960 valid and 16 invalid metric elements per side, with all 16 invalid elements in the rise bridge. The ordinary-leg atlas has 28,928 triangles and 43,633 unique edges per side. Left/right inverted triangle counts are 1 / 0. Mean/RMS/max edge residuals are 1.567% / 2.757% / 26.604% on the left and 1.421% / 2.650% / 26.767% on the right.
+- The POM is limited to complete U rings and V columns below saddle start. The upper panty/seat/rise silhouette is not represented by complete panels; the average ordinary-leg ratio cannot prove whole-product silhouette matching.
+
+### Source and document changes
+
+- `tests/regarment.c`: report writer now prints `0.5 * mean relaxed circumference / mean relaxed axial length` when both summary means are finite and positive. The field is explicitly labelled an idealized ordinary-leg proxy and not a full panty/rise silhouette. This is diagnostic output only and does not change the metric calculations, preset hash, CLI semantics, or any geometry.
+- The new report line applies to the next recover run only. Existing run01 output was not modified or manually rewritten to imitate a result from the newer source.
+- Updated `docs/GARMENT_RECOVER.md`, `docs/HOSIERY_PHYSICS_ROADMAP.md`, and `docs/WORK_STATUS.md` with the observed run01 metrics, remaining atlas defects, scope limits, and current validation boundary.
+- `candidate_01.csv`, baseline `tests/regarment/*`, `tests/compile.log`, and `tests/debug.log` were not modified. No production geometry, UVs, indices, rise topology, intrinsic asset, solver, renderer, shaders, camera/pointer, or build dependency graph was changed.
+
+### Recursive impact review
+
+- The report calculation reads only the already-populated `rest_circumference_mean` and `rest_axial_mean` summary values after `silk_regarment_calculate_pom`. Both quantities are length means in the same model-unit system, so the quotient is dimensionless.
+- Guards reject non-finite or non-positive inputs and print an unavailable marker instead of dividing by zero. The output does not feed back into lambda, element metrics, atlas construction, or any serialized preset.
+- The source edit is confined to the standalone test diagnostic report writer. No cross-module data layout, public API, runtime behavior, platform contract, or application package dependency changes.
+
+### Validation boundary
+
+- GitHub source read-back confirmed the report string, C newline escapes, and document edits. The checked-in run01 report/CSV outputs were read and independently recomputed from their recorded mean values.
+- This environment has no MSYS2 UCRT64 / MinGW-w64 compiler or Windows runtime. The new C source was not compiled, and the updated recover CLI was not executed. The existing 238-line `tests/compile.log` predates this source change; `tests/debug.log` remains empty. Neither log is claimed as validation for this work.
+- The existing run01 artifacts demonstrate the candidate output that is present in the repository, but they do not validate the newly added report line. The next target-side step is to rebuild and run the recover target, then check the new report line and visually inspect the generated atlas SVGs.
+
