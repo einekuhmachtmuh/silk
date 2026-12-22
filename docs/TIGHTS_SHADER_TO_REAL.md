@@ -82,17 +82,17 @@ Rest geometry 不應由 skin mesh 縮放一個固定百分比生成。它應由�
 | Length | side length、inseam、foot length（若 footed） | waist-to-crotch、crotch-to-ankle／foot path、body height | 軸向負鬆量與 crotch/rise 深度 |
 | Optional gusset／toe | gusset 寬長、toe reinforcement length | crotch／foot anatomy 對應 | 獨立 patch、seam／transition |
 
-若只有平量寬度 W_flat，只有在 garment 完整平放、量測線橫跨整個折疊寬度且左右對稱時，才可用 G_relaxed≈2W_flat 估計該處環長；有 gusset、seam、形狀不對稱或局部 elastic 時，必須直接量整圈或以 3D scan 取得，不能機械式乘二。
+若只有平量寬度 $`W_{flat}`$，只有在 garment 完整平放、量測線橫跨整個折疊寬度且左右對稱時，才可用 $`G_{relaxed}\approx2W_{flat}`$ 估計該處環長；有 gusset、seam、形狀不對稱或局部 elastic 時，必須直接量整圈或以 3D scan 取得，不能機械式乘二。
 
 ### 2.3 Zone-average fit ratio 不是 local strain
 
-對同一 anatomical zone，令 G0_i 是 garment relaxed circumference，B_i 是 body target circumference：
+對同一 anatomical zone，令 $`G_{0,i}`$ 是 garment relaxed circumference，$`B_i`$ 是 body target circumference：
 
 $$\lambda_{fit,i}=B_i/G0_i$$
 
 $$negativeEase_i=1-G0_i/B_i$$
 
-當 B_i>G0_i 時，negative ease 為正，代表穿著時需要拉伸。這兩個量只用於版型初始條件、size grading 與 fit sanity check；它們不是該 zone 每個 vertex 的實際 strain，也不應直接寫入 shader 當 opacity multiplier。
+當 $`B_i>G_{0,i}`$ 時，negative ease 為正，代表穿著時需要拉伸。這兩個量只用於版型初始條件、size grading 與 fit sanity check；它們不是該 zone 每個 vertex 的實際 strain，也不應直接寫入 shader 當 opacity multiplier。
 
 實際局部拉伸取決於 3D 曲率、材料各向異性、邊界、摩擦、接觸及鄰區載荷傳遞。即使 waist、hip 的平均 fit ratio 相同，臀部凸面、內側大腿、膝窩與小腿仍會有不同的 local strain field。
 
@@ -113,9 +113,9 @@ $$negativeEase_i=1-G0_i/B_i$$
 
 ### 3.1 Deformation gradient
 
-令 rest garment surface 的局部正交 material basis 為 e_c（course）與 e_w（wale），單位向量位於 rest tangent plane。當前位置映射為 x(X,t)，其 surface deformation gradient F 將 rest tangent vector 映射到當前 3D tangent plane。
+令 rest garment surface 的局部正交 material basis 為 $`e_c`$（course）與 $`e_w`$（wale），單位向量位於 rest tangent plane。當前位置映射為 $`x(X,t)`$，其 surface deformation gradient $`F`$ 將 rest tangent vector 映射到當前 3D tangent plane。
 
-令 F 為由 rest tangent plane 映射至 current tangent plane 的微分線性映射；令 ξ、η 分別沿 course、wale，且以公尺為單位；以該處正交單位 material basis 定義 F e_c=∂x/∂ξ、F e_w=∂x/∂η。對任意 rest tangent vectors a、b，定義 C(a,b)=(F a)·(F b)，E(a,b)=0.5[C(a,b)-a·b]。C 是 right Cauchy–Green surface metric，E 是 Green–Lagrange surface strain；此定義不要求以矩陣形式儲存。
+令 $`F`$ 為由 rest tangent plane 映射至 current tangent plane 的微分線性映射；令 $`\xi`$、$`\eta`$ 分別沿 course、wale，且以公尺為單位；以該處正交單位 material basis 定義 $`F e_c=\partial x/\partial\xi`$、$`F e_w=\partial x/\partial\eta`$。對任意 rest tangent vectors $`a`$、$`b`$，定義 $`C(a,b)=(F a)\cdot(F b)`$，$`E(a,b)=0.5[C(a,b)-a\cdot b]`$。$`C`$ 是 right Cauchy–Green surface metric，$`E`$ 是 Green–Lagrange surface strain；此定義不要求以矩陣形式儲存。
 
 ### 3.2 Wale/course/shear measures
 
@@ -125,11 +125,11 @@ $$\lambda_w=|F e_w|$$
 
 $$\cos\theta_{cw}=\frac{(F e_c)\cdot(F e_w)}{|F e_c||F e_w|}$$
 
-其中 λc、λw 分別是 course／wale 方向 stretch；θcw 的改變表示方向夾角改變，需用來推導 in-plane shear。另可由 C 的 off-diagonal component 或 angle change 建立 shear measure。
+其中 $`\lambda_c`$、$`\lambda_w`$ 分別是 course／wale 方向 stretch；$`\theta_{cw}`$ 的改變表示方向夾角改變，需用來推導 in-plane shear。另可由 $`C`$ 的 mixed component 或 angle change 建立 shear measure。
 
 $$J_A=|(F e_c)\times(F e_w)|$$
 
-J_A 是相對於正交單位 rest basis 的 local area ratio。它不等於 opacity，也不等於孔隙率；它只描述布面面積變化。
+$`J_A`$ 是相對於正交單位 rest basis 的 local area ratio。它不等於 opacity，也不等於孔隙率；它只描述布面面積變化。
 
 ### 3.3 UV 不可直接當成物理 metric
 
@@ -137,13 +137,13 @@ J_A 是相對於正交單位 rest basis 的 local area ratio。它不等於 opac
 
 ### 3.4 由 strain 輸出到 rendering
 
-Shader 至少接收 lambda_course、lambda_wale、shear_measure、area_ratio、wale_tangent、course_tangent、zone_weights 及由 knit cell 得到的 open_pore_fraction／projected_yarn_coverage。這些欄位分別代表不同物理量；禁止把它們壓成單一 stretch 後重複驅動所有通道。
+Shader 至少接收 `lambda_course`、`lambda_wale`、`shear_measure`、`area_ratio`、`wale_tangent`、`course_tangent`、`zone_weights` 及由 knit cell 得到的 `open_pore_fraction`／`projected_yarn_coverage`。這些欄位分別代表不同物理量；禁止把它們壓成單一 stretch 後重複驅動所有通道。
 
 ## 4. Mechanics：anisotropic shell + body contact
 
 ### 4.1 Constitutive response
 
-[PROPOSAL] 每個 zone 定義方向性 membrane strain-energy density W_zone(λc,λw,γcw; θ)；參數 θ 由 wale/course uniaxial、biaxial、shear 與 cyclic test 擬合。Membrane stress resultant 由能量對 strain measure 的導數取得，而不是由 drag displacement 或 shader stretch 直接指定。
+[PROPOSAL] 每個 zone 定義方向性 membrane strain-energy density $`W_{zone}(\lambda_c,\lambda_w,\gamma_{cw};\theta)`$，以 reference surface area 為基準，單位為 J/m²（等價於 N/m）。參數 $`\theta`$ 由 wale/course uniaxial、biaxial、shear 與 cyclic test 擬合。Membrane stress resultant 由能量對 strain measure 的導數取得，單位為 N/m；它不是 bulk 3D stress（Pa），也不是由 drag displacement 或 shader stretch 直接指定。
 
 Bending energy 另以曲率變化及 bending stiffness 表示，不可把 bending stiffness 混進 membrane spring。若 load/unload curve 顯示顯著 hysteresis、stress relaxation 或 residual set，再加入內部狀態／viscoelastic term；沒有測量證據時不先填入任意 damping constants。
 
@@ -160,7 +160,7 @@ Bending energy 另以曲率變化及 bending stiffness 表示，不可把 bendin
 
 $$g_n\geq0,\quad p_n\geq0,\quad g_np_n=0$$
 
-此 complementarity 表示 garment 不得穿入 body，但可在無接觸壓力時局部離開皮膚。若 shell state 儲存 mid-surface，g_n 必須先扣除／納入量測厚度的一半及必要 clearance，不能把 mid-surface 直接當成零厚度 skin contact surface。切向接觸採 friction law；可先以 Coulomb bound |τ_t|≤μp_n 作候選，再由材料／穿著實驗確認是否需要 stick-slip 或 rate-dependent friction。
+此 complementarity 表示 garment 不得穿入 body，但可在無接觸壓力時局部離開皮膚。若 shell state 儲存 mid-surface，g_n 必須先扣除／納入量測厚度的一半及必要 clearance，不能把 mid-surface 直接當成零厚度 skin contact surface。切向接觸採 friction law；可先以 Coulomb bound $`|\tau_t|\leq\mu p_n`$ 作候選，再由材料／穿著實驗確認是否需要 stick-slip 或 rate-dependent friction。
 
 Body 是支撐與碰撞對象，不是 garment 的 welded target。褲襪可在皮膚表面滑移、在骨點附近局部 lift，也可能因張力而形成皺褶；必須允許這些狀態，而非強制所有 garment vertices 貼在 skin mesh 上。
 
@@ -234,7 +234,7 @@ $$120D=120\ g/9000\ m=133.333\ldots\ dtex$$
 
 局部 stretch 會改變 loop shape、course/wale pitch、yarn orientation、yarn length per current area 及 pore geometry；但不代表 stretch 只要增加 10%，alpha 就按某個固定比例下降。Tomovska 等人對 nylon pantyhose 的研究量測的是水蒸氣 permeability 在 relaxed／extended 狀態下的變化 [4]，不是可見光 transmittance；不能拿該研究的 moisture permeability 結果直接當 opacity／alpha 數據。應由 deformed unit cell 或受控 stretched sample 的影像量測，取得不同 (λc,λw,γcw) 下的 projected coverage／open-pore fraction。
 
-對單一 yarn orientation family，若 reference yarn length per reference area 為 q0（m yarn/m² fabric），其材料方向為 t0，在局部 affine surface deformation 下：
+對單一 yarn orientation family，若 reference yarn length per reference area 為 $`q_0`$（m yarn/m² fabric，即 m⁻¹），其材料方向為單位向量 $`t_0`$，在局部 affine surface deformation 下：
 
 $$q=q_0|F t_0|/J_A$$
 
@@ -260,13 +260,13 @@ fiber optical constants + cross-section + orientation + light/view → fiber/yar
 
 $$T_{eff}\approx P_{open}T_{air}+(1-P_{open})T_{yarn}$$
 
-其中 P_open 是當前視線／光線條件下的有效開孔比例；T_yarn 是穿過 yarn material volume 的透射，不是 0。這個近似只作初始模型；多層 loop overlap、斜視角、multiple scattering 與 skin proximity 需要更完整的 visibility／radiative transfer 或量測 LUT。
+其中 $`P_{open}(\omega_i,\omega_o)`$ 是當前入射／觀察方向下的有效開孔比例；$`T_{yarn}`$ 是穿過 yarn material volume 的透射，不是 0。這個近似只作初始模型；多層 loop overlap、斜視角、multiple scattering 與 skin proximity 需要更完整的 visibility／radiative transfer 或量測 LUT。
 
-對背景 L_bg，單層近似的線性 radiance compositing 是：
+對線性空間的背景 radiance $`L_{bg}`$，單層近似的 radiance compositing 是：
 
 $$L_{out}=L_{refl}+T_{eff}L_{bg}$$
 
-不可把 T_eff 與 projected_yarn_coverage 混為同一值。一般 alpha blending 只有在 blend-state 與輸出通道明確實作上述傳輸關係時才可當近似；直接輸出 alpha=1-coverage 並把黑色 RGB 當 source color，並不自動等於物理透射。現有 transparent pass 若只有傳統 source-alpha blending，未必足以表達獨立的 L_refl 與 T_eff；後續 renderer integration 必須單獨設計 linear-light compositing／layer ordering，不能假設只改 PS alpha 就完成。
+不可把 $`T_{eff}`$ 與 `projected_yarn_coverage` 混為同一值。一般 alpha blending 只有在 blend-state 與輸出通道明確實作上述傳輸關係時才可當近似；直接輸出 alpha=1-coverage 並把黑色 RGB 當 source color，並不自動等於物理透射。現有 transparent pass 若只有傳統 source-alpha blending，未必足以表達獨立的 L_refl 與 T_eff；後續 renderer integration 必須單獨設計 linear-light compositing／layer ordering，不能假設只改 PS alpha 就完成。
 
 ### 7.5 Reflection model 選擇
 
@@ -439,11 +439,6 @@ HLSL 仍須遵守 D3D11.1 FL11_1／SM5.0。任何後續 HLSL optimization 前，
 - [I5] Superstellar, *Abel & Lula Kids Girls Maillot In Black*: https://superstellar.us/collections/tights/products/abel-lula-kids-girls-maillot-in-black
 - [I6] Perky Peche, garment flat-lay measurement guide（sports tights only）: https://perkypeche.co.nz/pages/guides-and-faqs
 
-- Bellissima by FAP, *Micro Tights 120*: https://www.bellissimafap.it/en/products/micro-120
-- Fiore, *Opaque microfiber tights, 120 DEN*（零售商規格頁）: https://www.tightsstore.co.uk/brands/fiore/elite/fiore-opaque-microfiber-tights-120-den.html
-- Knittex, *Silky 120 denier ladies opaque extra smooth tights*: https://pippi.ie/products/silky-120-denier-ladies-opaque-extra-smooth-tights-black-or-grigio
-- Abel & Lula, *Kids Girls Maillot In Black*（Superstellar 商品頁）: https://superstellar.us/collections/tights/products/abel-lula-kids-girls-maillot-in-black
-- 公開 garment flat-lay measurement method example [I6]（sports tights，不移植其數值至 hosiery）: https://perkypeche.co.nz/pages/guides-and-faqs
 - Textile Research Journal peer-review policy（References 5–6）: https://journals.sagepub.com/author-instructions/TRJ
 
 ## 14. Repository source index
