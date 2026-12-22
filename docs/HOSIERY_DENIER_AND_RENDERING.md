@@ -619,3 +619,18 @@ https://onlinelibrary.wiley.com/page/journal/5928/homepage/author-guidelines
 ## 附註：引用與可核實範圍
 
 本報告未使用未經核實的逐字外文引文；非中文文獻均以中文轉述其研究方法與結論，並列出原始出版者或標準機構網址。ISO／ASTM 標準全文部分需付費取得；因此對標準程序只採用官方公開摘要、公開預覽及 WHO 指引中明確引用的規範，不宣稱已取得或逐條核對付費全文。學術研究的作者、標題、年份、期刊／會議資訊及 DOI 已依出版者頁面或論文首頁核對。對 2016 IOP 會議論文，已明確標示其會議論文性質，不將其當作期刊論文證據。
+
+
+## Native shader checkpoint（2026-12-22）
+
+本 branch 的 shaders/hosiery.hlsl 已從三條手工 Gaussian strip highlight 改為 provisional anisotropic GGX dielectric microfacet highlight。反射項使用 tangent-space wale/course axes、GGX normal-distribution term、Smith masking-shadowing 的 separable lambda form，以及 Schlick Fresnel；目前兩組 directional highlight 仍是 scene lighting approximation，並非積分過的 area-light transport。
+
+目前 shader 初始值為 F0=(0.04,0.04,0.04)、wale/course roughness=(0.34,0.48)。這些數字沒有來自本專案 hosiery 樣本的 IOR、反射率、roughness 或 BRDF measurement，必須標記為 uncalibrated。此改動只提升 reflection lobe 的模型結構，不代表已完成 yarn/fiber multi-scattering、knit pore transmission、spectral absorption、measured Fresnel 或整體 optical calibration。既有 baseDensity=0.966、view-angle coverage 與 knit-related density terms 仍屬 legacy empirical appearance heuristic；120D 本身不支持把它們解讀為實測 opacity。
+
+silkKnitDetail 的 footprint resolve 現在同時套用於 knit、filament、slub、wale 四個輸出 lane，避免只有主要 knit channel 被過濾而其他高頻訊號仍 alias。這使用 pixel-shader derivatives；依 Microsoft HLSL 文件，fwidth 等 derivatives 僅能用於 pixel shader，不得搬入 VS／CS：
+https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-fwidth
+
+各向異性 microfacet masking-shadowing 的理論背景可參考 Eric Heitz，〈Understanding the Masking-Shadowing Function in Microfacet-Based BRDFs〉，Journal of Computer Graphics Techniques 3(2), 2014, pp. 48–107：
+https://jcgt.org/published/0003/02/03/
+
+下一個 optical acceptance gate 仍是固定光源、曝光、背景、相機與樣本 stretch／orientation，取得可追溯實物 hosiery sample，量測 directional reflectance／transmission，再 fit F0、roughness axes、coverage 與 pore terms。此候選尚未通過 HLSL SM5 compile、D3D11.1 runtime、GPU pixel comparison、sampling/aliasing review 或 material calibration。

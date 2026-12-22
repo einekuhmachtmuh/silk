@@ -42,6 +42,7 @@
 - 單色墨黑絲襪，固定 120D；原始 elastic 預設為 65，專案固定保留 65。
 - 原始預設短裙樣式、褶皺、wool 外觀及必要的裙擺支撐／碰撞／動態下垂。
 - 左鍵命中可見絲襪表面後建立普通 leg patch 或 rise stitch patch，拖拉後能伸展、回復及更新材質。
+- 左鍵命中可見外裙面時可建立獨立 skirt-drag handle 並拖拉局部裙料；腰頭及 hem-facing surface 保持不可抓取，且不得重用 STOCKING_DRAG owner 或 hosiery solver state。
 - 左鍵拖曳空白區域旋轉 camera yaw/pitch。
 - 右鍵按住並移動時，沿 camera screen-right 與 screen-up 平移焦點／視角。
 - 遮擋面阻止從皮膚、briefs 或其他前景表面穿透拾取背後絲襪。
@@ -56,7 +57,7 @@
 - tear、hole、frayed yarn、gradient damage、undo、repair、rip pulse 及只為破損服務的 shader／texture channels。
 - HTML 不屬於預設畫面的其他 wardrobe、魚網、蕾絲、tartan 或替代服裝。
 - 原始右鍵 orbit 行為；它被專案要求的右鍵 pan 取代。
-- 不在需求內的 skirt grabbing、額外 UI、自由換材質、照片／模型替代資產或未經證明的額外物理效果。
+- 不在需求內的任意 garment grabbing 或其他未指定服裝互動；僅允許 §3.1 明列的可見外裙面抓取。額外 UI、自由換材質、照片／模型替代資產或未經證明的額外物理效果仍排除。
 
 非音樂 cloth sound effects 與背景音樂在來源中是不同路徑；本次可視覺移植的最低範圍不要求音效，先不建立音訊子系統，避免擴大目標。若日後要求音效，應獨立提出，不得把 rip cue 帶回本專案。
 
@@ -175,7 +176,7 @@ worker 數量、queue、range partition、callback failure、實際已接入的 
 
 Native pass 順序依本 branch source owner 固定為：leg skin → yoke／pelvic-saddle skin → briefs → skirt outer → hem-facing → waistband → outer pile overlay → abdomen skin → stocking legs（遠腿先、近腿後）。Yoke／saddle 與 abdomen 分開排序：abdomen 需在 waistband／pile 後，以 source heightAboveBand 做腰帶遮蔽；不得把三個 torso mesh 合併成單一材質 pass。遠近腿必須依 HTML 的 predicate `0.78*sin(yaw)+0.10*cos(yaw)>0` 決定，不可只按固定 side order；每腿先執行 back-face pass（Cull Front），再執行 front-face pass（Cull Back）。絲襪使用 alpha blending、LESS_EQUAL depth test、depth write disabled。這是 per-leg ordering 與每腿 two-sided passes，不是 per-triangle sorting 或 OIT。
 
-Hosiery shader 保留原始黑色 dye、denier-derived coverage heuristic、view-angle compensation、fiber retention、knit/loop/slub/wale、screen derivative filtering、rest wale tangent frame 及 strip reflection。移除 tear/hole/fray-only branches，不移除完整衣料覆蓋及必要 shadow。短裙使用 default `fittedPleat` geometry、wool tile、flannel response、pile／hem／waistband；不建立其他 wardrobe branch。
+Hosiery shader 保留原始黑色 dye、legacy denier-derived coverage heuristic、view-angle compensation、fiber retention、knit/loop/slub/wale 與 rest-wale tangent frame；目前 native candidate 以 provisional anisotropic GGX dielectric highlight（Smith masking-shadowing、Schlick Fresnel）取代手工 Gaussian strip reflection，並對 knit／filament／slub／wale 四個 pixel-detail channels 執行 footprint filtering。現行 F0=0.04、wale/course roughness=0.34/0.48 均是未校準起始值；0.966 coverage heuristic 仍為 legacy visual term，不是物理 opacity。不得將此候選標示為已完成或實測校準的 hosiery BRDF。移除 tear/hole/fray-only branches，不移除完整衣料覆蓋及必要 shadow。短裙使用 default `fittedPleat` geometry、wool tile、flannel response、pile／hem／waistband；不建立其他 wardrobe branch。
 
 絲襪除主材質 pass 外，必須保留完整 intact-yarn shadow 對皮膚的遮蔽。silk.html 的 yarn shadow 是每腿獨立 1024×1024 color/depth target，沿固定 softbox direction 建立 orthographic caster pass；skin shader 以 shadow depth、coverage 及加權 3×3 PCF 查詢。移除 tear/hole/fray 後，只能刪除 damage-only channels／frayed contribution，不能刪除 intact coverage、depth map 或 yarn shadow 的 dirty dependencies。完整函式規格見 IMPLEMENT_DETAIL §7.9。
 
@@ -194,7 +195,7 @@ HTML hosiery shader 是 legacy A/B baseline。目標材質應依實物樣本、�
 ## 10. Camera 與 input
 
 - Camera orientation 使用穩定 quaternion basis；yaw／pitch 不作功能性 clamp。Camera、renderer、picker、drag plane、pan 與 shadow mapping 共用同一座標／orientation 契約。
-- 左鍵只對 nearest visible surface 做一次 hit classification。有效 hosiery hit 建立 ordinary／rise patch；背景與本專案指定的其他非 hosiery／非 skirt region 旋轉 camera；skirt hit 保持 CONSUMED，直到有獨立 skirt-drag state。不得穿透前景面拾取背後 hosiery。
+- 左鍵只對 nearest visible surface 做一次 hit classification。有效 hosiery hit 建立 ordinary／rise patch；可見外裙面在成功建立獨立 SKIRT_DRAG pin owner 後拖拉局部布面；waistband／hem-facing 與其他不可抓取區域保持 CONSUMED；背景與本專案指定的其他非 hosiery／非 skirt region 旋轉 camera。不得穿透前景面拾取背後 hosiery。
 - 一次 pointer gesture 的 owner 在 press 時建立並維持至 release／cancel；mouse capture、focus loss、cancel mode、deactivation、resize 與 window close 都必須清理相應狀態。Released solver patch 可以繼續 settling，但不再佔用 pointer owner；settling 中再次命中 hosiery 時，須依已捕捉的同次 hit 安全重建 patch。
 - 右鍵只沿 camera screen-right／screen-up 平移，不作 orbit，也不使用固定 world X/Y；wheel zoom 倍率限制 1–8，保持游標下的 view-plane anchor，且不改變 eye-focus radius。
 - 操作狀態、Win32 message／capture 生命週期、picker、camera API 與 regression 契約見 `IMPLEMENT_DETAIL.md` §§4.1–4.5、6。
