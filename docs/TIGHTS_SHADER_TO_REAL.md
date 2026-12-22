@@ -76,7 +76,7 @@ tests/test_tightsReflex_release1.png 是 legacy renderer 輸出，不是目標�
 5. rest_wale 由上下 row 的 rest-position 差向量正規化而來；它是 direction proxy，不是實測 wale spacing。
 6. Rise bridge 會調整 surface positions 和 UV；不會生成實際 yarn centreline 或 stitch loop。
 
-**重要結論：**一個 surface quad 不等於一個 stitch；一條 grid edge 不等於一條 yarn。Normalized u,v 不是公尺、紗線弧長或已量測的 course／wale pitch。把 u,v 乘以 shader frequency 只產生視覺週期，不會令其成為實際針織密度。
+**重要結論：**一個 surface quad 不等於一個 stitch；一條 grid edge 不等於一條 yarn。Normalized $`u,v\in[0,1]`$ 不是公尺、紗線弧長或已量測的 course／wale pitch。把 u,v 乘以 shader frequency 只產生視覺週期，不會令其成為實際針織密度。
 
 ### 3.2 Patch、drag、solver 與 derived data
 
@@ -95,7 +95,7 @@ tests/test_tightsReflex_release1.png 是 legacy renderer 輸出，不是目標�
 | silk_stocking_update_rise_strain | 由 rise neighbor edge length ratio 和 anchor load 建立 proxy | rise edge extension proxy | measured strain |
 | silk_stocking_update_derived_data | 暫存並重建兩個 chart normals／bounds、strain；reconcile rise seam normals；finite check 後 commit | render-derived data | fiber micro-normal 或 material stress |
 
-目前 fixed-step constants 是 legacy model-space values：held spring 760、release spring 180 + 100 × elastic（elastic=0.65 時為 245）、coupling 70／110、held damping 34；release damping 依 rise／leg 分支不同。它們沒有 SI mass、yarn length per area、量測 tensile curve、shear、bending、friction 或 cyclic recovery 作基礎，不得當作 nylon／elastane 的材料係數。
+目前 fixed-step constants 是 legacy model-space values：held spring 760、release spring $`180+100e`$（$`e=0.65`$ 時為 245）、coupling 70／110、held damping 34；release damping 依 rise／leg 分支不同。它們沒有 SI mass、yarn length per area、量測 tensile curve、shear、bending、friction 或 cyclic recovery 作基礎，不得當作 nylon／elastane 的材料係數。
 
 #### 3.2.1 現有 stretch 公式的限制
 
@@ -176,7 +176,7 @@ R channel；G 為 0（固定無 tear/fray branch）。Skin shader 以 light matr
 
 ### 5.2 silkBand
 
-目前公式：B(q)=cos(2πq) × exp(-3.2 × fwidth(q)^2)。
+目前公式：$`B(q)=\cos(2\pi q)\exp(-3.2\,fwidth(q)^2)`$。
 
 **物理意義：**週期 scalar signal 加 screen-space footprint attenuation。
 
@@ -188,15 +188,15 @@ R channel；G 為 0（固定無 tear/fray branch）。Skin shader 以 light matr
 
 目前實際計算：
 
-- yarn = uv × (242,660)；
+- $`yarn=(242u,660v)`$；
 - course = frac(yarn.y)；
 - knit field 為兩個 harmonic：
-  - 0.55 × silkBand(yarn.y + 0.24 × cos(2π × yarn.x))
-  - 0.45 × silkBand(2 × yarn.x + abs(course-0.5))
+  - $`0.55\,silkBand(yarn_y+0.24\cos(2\pi yarn_x))`$；
+  - $`0.45\,silkBand(2yarn_x+|course-0.5|)`$；
 - filament lane：
   - needle = abs(frac(yarn.x+0.5)-0.5)
-  - yarnPath = 0.09 + 0.27 × sin(π × course)
-  - filament = exp(-((needle-yarnPath)/0.090)^2)
+  - $`yarnPath=0.09+0.27\sin(\pi course)`$；
+  - $`filament=\exp(-((needle-yarnPath)/0.090)^2)`$；
 - 只有 filament lane 使用雙軸 fwidth(yarn) gate；每個 knit harmonic 在 silkBand 內以自己的 phase derivative 過濾。
 - 輸出 float2(knit, filamentResolved × (filament-0.30))。
 
@@ -249,7 +249,7 @@ R channel；G 為 0（固定無 tear/fray branch）。Skin shader 以 light matr
 
 ### 5.8 silkAnisotropicGGX
 
-目前候選參數：roughnessW=0.34、roughnessT=0.48、F0=0.04。函式以 anisotropic GGX NDF、Smith-like geometry、Schlick Fresnel 組合 specular lobe。
+目前候選參數：$`roughness_W=0.34`$、$`roughness_T=0.48`$、$`F_0=0.04`$。函式以 anisotropic GGX NDF、Smith-like geometry、Schlick Fresnel 組合 specular lobe。
 
 **優點：**有明確 surface microfacet interpretation，能表達 fabric-level directional sheen。
 
@@ -265,7 +265,7 @@ R channel；G 為 0（固定無 tear/fray branch）。Skin shader 以 light matr
 
 1. normalize current normal，建立 view／facing。
 2. 以 rest-position rise blend 混合 ordinary UV 和 rise chart UV，呼叫 silkKnitMicrostructure。
-3. 以 baseDensity=0.966 及 view angle 計算 surface alpha baseline。
+3. 以 $`baseDensity=0.966`$ 及 view angle 計算 surface alpha baseline。
 4. 從 screen-space position／UV derivatives 建立 tangent，結合 rest wale 建立 W/T frame。
 5. 計算 directional lighting、anisotropic GGX、grazing／edge terms。
 6. 只把 knit／filament microstructure 乘到黑色 diffuse dye；不讓它改 alpha 或 GGX。
@@ -274,9 +274,9 @@ R channel；G 為 0（固定無 tear/fray branch）。Skin shader 以 light matr
 
 **Surface alpha 的歷史／現況區分：**
 
-- 目前 surface alpha 公式：density = 1 - (1-baseDensity)^(1/max(0.20,facing^0.71))，最後 clamp 至 0.98。
-- baseDensity=0.966 來自 HTML 經驗式 0.246+0.0060×120。它不是物理面密度、porosity、transmittance 或由 120D 推出的 opacity。
-- 舊 release1 曾將 R(e)=1/(1+2.65e) 與 stretch 合併進 alpha retention；目前 hosiery surface alpha 已不使用這個 stretch retention。
+- 目前 surface alpha 公式：$`d=1-(1-b)^{1/\max(0.20,f^{0.71})}`$，其中 $`b=0.966`$、$`f=|n\cdot v|`$，最後限制在 0.98 以下。
+- $`baseDensity=0.966`$ 來自 HTML 經驗式 $`0.246+0.0060\times120`$。它不是物理面密度、porosity、transmittance 或由 120D 推出的 opacity。
+- 舊 release1 曾將 $`R(e)=1/(1+2.65e)`$ 與 stretch 合併進 alpha retention；目前 hosiery surface alpha 已不使用這個 stretch retention。
 - 同型式公式仍在 hosiery_shadow.hlsl，但用途是 skin-side shadow coverage proxy，不能混稱為目前 hosiery alpha。
 
 ## 6. 實作目標：建立可量測的材料與幾何資料契約
@@ -439,9 +439,9 @@ LOD 的切換依 projected feature size 和 pixel footprint，不以固定世界
 
 若採 shell／cloth candidate，建立有 SI 單位的 reference material coordinates X=(ξ,η)，並使用目前變形後的位置 x(X,t)。對局部 chart，deformation gradient 可由兩個 material basis 的 current spatial derivatives 組成：
 
-$$F=[\partial x/\partial\xi,\partial x/\partial\eta]$$
 
-其 2D metric 可寫成 C=FᵀF；若 reference basis 為正交且單位一致，Green–Lagrange strain 為 E=0.5(C-I)。若基底不是正交或 chart metric 不等距，必須使用 reference metric 做一致比較，不能把 normalized UV 差分直接當 SI strain。
+
+令 $`x_{,\xi}=\partial x/\partial\xi`$、$`x_{,\eta}=\partial x/\partial\eta`$。定義 current surface metric components：$`g_{\xi\xi}=x_{,\xi}\cdot x_{,\xi}`$、$`g_{\xi\eta}=x_{,\xi}\cdot x_{,\eta}`$、$`g_{\eta\eta}=x_{,\eta}\cdot x_{,\eta}`$；reference metric components 記為 $`G^0_{ab}`$。Green–Lagrange strain components 為 $`E_{ab}=0.5(g_{ab}-G^0_{ab})`$。其中 tensor shear component 是 $`E_{\xi\eta}`$，engineering shear strain convention 則是 $`\gamma_{\xi\eta}=2E_{\xi\eta}`$。若 reference material coordinates 是正交且以 m 定義的單位基底，reference diagonal entries 才是 1、off-diagonal entry 才是 0；若 chart metric 不等距或不正交，必須使用實際 reference metric，不能把 normalized UV 差分直接當 SI strain。
 
 至少要能分辨 wale-direction extension、course-direction extension、in-plane shear、membrane deformation 與 bending、contact/slip，以及必要時的 rate dependence、hysteresis 和 internal variables。
 
