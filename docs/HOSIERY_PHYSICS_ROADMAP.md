@@ -185,7 +185,7 @@ Runtime 只載入 bake asset 並由 worn_equilibrium 初始化位置；不重新
 - R0：建立左右 support stocking charts 與 rise graph；保存 geometry／preset hash。
 - R1：六區 course／wale lambda VISUAL_PRIOR、手動 CLI override、完整環列／縱列 POM。
 - R2：逐三角形計算 body metric 與 rest metric，包含 off-diagonal shear term；輸出 UV／body／rest determinant、support quality、triangle indices 與 rise band mapping。Invalid elements 保留在 diagnostics，並不修補或刪除。
-- R3：ordinary leg charts 的 provisional 2D atlas，以共享邊長作 iterative relaxation，報告 edge residual 與 inverted triangles；這只是近似展開，不等於完整 constrained isometric unfolding。
+- R3：ordinary leg charts 的 provisional 2D atlas，以共享邊長作 iterative relaxation（目前 algorithm ID `regarment-cpu-atlas-v2`；端點校正方向已核對），報告 edge residual 與依 source UV orientation 計算的 inverted triangles；這只是近似展開，不等於完整 constrained isometric unfolding。
 - 輸出 report／preset／POM／metrics CSV 與 worn／rest-atlas SVG。
 
 這個 target 是 source implementation checkpoint，尚未在 Windows／MSYS2 UCRT64 編譯或執行；不代表 R0–R3 acceptance PASS。它不進入一般 debug regression prerequisites 或 release package。P2 intrinsic asset 仍因既有 rise-bridge geometry failure 而 blocked；P3 shell dressing bake、gravity、bending、contact/friction、worn-equilibrium asset 與 runtime incremental solver 仍未實作。R4 D3D11 UI 與 R5 商品照片視覺校準亦未實作。
