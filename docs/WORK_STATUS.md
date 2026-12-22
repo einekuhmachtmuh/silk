@@ -570,3 +570,29 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - PBD topology／constraint order／drag pin／camera／pointer／collision hull／render mapping／D3D11 ABI 均未改；本輪是 regression correction，並非新的物理 solver。
 - GitHub read-back 已確認 source 與文件；本環境沒有 Windows/UCRT64 toolchain，未執行目標 Debug build／math suite／runtime。此修正尚未 PASS，需在目標端執行 `scripts/build.sh debug`。
 - Stage 5 correctness freeze 仍未完成；依 IMPLEMENT_PLAN，不在缺少 target-model/material evidence 時改寫 authoritative stocking／skirt solver。下一個可實作工作需在 deterministic skirt interaction regression 通過後，沿 contact／garment integration 的已定義 gate 繼續。
+
+## 最新追加 checkpoint（2026-12-22：hosiery microstructure LOD／beat correction）
+
+### Source diagnosis
+
+- 對照既有 `tests/test_tightsReflex_release1.png`、`silk.html` lines 38985–39103、`createLeg`／restWale／riseWeave、native geometry UV builder 與 `shaders/hosiery.hlsl`。原始 HTML 的 `resolved` 僅乘 filament；native 舊版卻將相同的 max(fwidth(U), fwidth(V)) gate 套在 knit、filament、wale 全部三個 channel。任一軸欠取樣即可連帶壓掉所有 channel，造成仍可解析的 knit detail 消失。
+- Native 舊版另增加 U×157 wale harmonic，與 U×242／V×660 knit loop basis 無共同 phase；它可能產生額外 beat／moire。原始 HTML 雖有 slub／wale／rib，但它們不屬固定 black 120D 無 damage branch 的必要結構，且不可把舊手工週期全部複製回 native。
+- 既有 screenshot 可見 loop pattern 與規律 tone variation，但單張圖不能把 diffuse pattern、GGX、normal／tangent、UV metric、contact、shadow、transparency 分離。以上是 shader-source 可證實的 gate mismatch 與 extra harmonic risk，不宣稱每條 screenshot band 已定位到唯一來源。
+
+### Source change
+
+- Commit `214ee4338c5e768c046327f85976138e869d4346`：`silkKnitMicrostructure` 改為兩個 coherent knit／loop harmonics + filament lane；各 knit harmonics 由自身 phase 的 `silkBand`／`fwidth` 過濾，雙軸 resolved gate 僅作用於 filament。Filament width 固定回 HTML source 的 0.090 UV units。
+- 移除獨立 U×157 wale color lane；rest-wale tangent input 仍保留給 anisotropic GGX。Microstructure 改以暫定 5.5%／3.5% modulation 僅作用 black-dye diffuse，避免再乘整個照明 color；GGX、grazing／edge、alpha、coverage、solver stretch、renderer ABI／state、CPU geometry 均不變。
+- `IMPLEMENT_PLAN`、`IMPLEMENT_DETAIL`、`SILK_REF`、`D3D_11_1_OPT_GUIDE`、`HOSIERY_DENIER_AND_RENDERING`、本狀態檔與 `WORK_LOG` 已同步記錄原因、模型邊界與驗收限制。
+
+### Recursive impact review
+
+- VS／PS entrypoints、input layout、36-byte hosiery attribute stream、128-byte cbuffer、resource slots、sampler、alpha formula、LESS_EQUAL／depth-write-disabled state、Cull Front／Cull Back order、far／near leg predicate、yarn shadow／skin pass、hem／seat contact 未改。
+- `silk_geometry_build_stocking_mesh` 的 normalized UV、rest_wale derivation、rise bridge UV、positions／normals／bounds、picking、solver／strain state 都未改；shader 只改 microstructure locals/helper 與 diffuse accumulation。
+- `native-d3d11-foundation` 未修改，也未整段移植其 source。`silk.html` 只作來源對照，未修改。
+
+### Validation boundary
+
+- GitHub source read-back 已確認本輪 HLSL／文件更新。沒有修改使用者管理的 `tests/compile.log`、`tests/debug.log`，也沒有新實機圖。
+- 本環境缺 Windows/UCRT64、D3DCompiler、D3D11.1 runtime/GPU；未執行 SM5 compile、Debug／Release build、math suite、runtime A/B 或 pixel comparison。舊 logs 不能代表本輪 PASS。Stage 5 與 hosiery optical acceptance 仍未完成。
+- 120D、242×660 UV frequency、5.5%／3.5% microcontrast 與 GGX F0／roughness 均未由本商品實物量測校準；不能宣稱物理參數已重建，或 screenshot tone band 已完全消除。
