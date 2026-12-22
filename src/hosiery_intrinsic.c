@@ -424,6 +424,18 @@ static int silk_hosiery_intrinsic_build_element(
 	point_a = mesh->rest_positions[index_a];
 	point_b = mesh->rest_positions[index_b];
 	point_c = mesh->rest_positions[index_c];
+	if (diagnostic != NULL)
+	{
+		diagnostic->vertex_positions[0][0] = (double)point_a.x;
+		diagnostic->vertex_positions[0][1] = (double)point_a.y;
+		diagnostic->vertex_positions[0][2] = (double)point_a.z;
+		diagnostic->vertex_positions[1][0] = (double)point_b.x;
+		diagnostic->vertex_positions[1][1] = (double)point_b.y;
+		diagnostic->vertex_positions[1][2] = (double)point_b.z;
+		diagnostic->vertex_positions[2][0] = (double)point_c.x;
+		diagnostic->vertex_positions[2][1] = (double)point_c.y;
+		diagnostic->vertex_positions[2][2] = (double)point_c.z;
+	}
 	if (!silk_hosiery_intrinsic_is_finite_vec3(point_a) ||
 		!silk_hosiery_intrinsic_is_finite_vec3(point_b) ||
 		!silk_hosiery_intrinsic_is_finite_vec3(point_c))
@@ -445,15 +457,6 @@ static int silk_hosiery_intrinsic_build_element(
 		const double cross_x = edge1[1] * edge2[2] - edge1[2] * edge2[1];
 		const double cross_y = edge1[2] * edge2[0] - edge1[0] * edge2[2];
 		const double cross_z = edge1[0] * edge2[1] - edge1[1] * edge2[0];
-		diagnostic->vertex_positions[0][0] = (double)point_a.x;
-		diagnostic->vertex_positions[0][1] = (double)point_a.y;
-		diagnostic->vertex_positions[0][2] = (double)point_a.z;
-		diagnostic->vertex_positions[1][0] = (double)point_b.x;
-		diagnostic->vertex_positions[1][1] = (double)point_b.y;
-		diagnostic->vertex_positions[1][2] = (double)point_b.z;
-		diagnostic->vertex_positions[2][0] = (double)point_c.x;
-		diagnostic->vertex_positions[2][1] = (double)point_c.y;
-		diagnostic->vertex_positions[2][2] = (double)point_c.z;
 		diagnostic->centroid_y = centroid_y;
 		diagnostic->support_triangle_area =
 			0.5 * sqrt(cross_x * cross_x + cross_y * cross_y + cross_z * cross_z);
