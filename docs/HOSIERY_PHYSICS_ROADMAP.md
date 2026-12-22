@@ -223,6 +223,20 @@ Atlas edge residual mean/RMS/max 分別為 left 1.567%／2.757%／26.604%、righ
 
 目前正確決策是保留 candidate_01 作普通腿筒基準，先補足 rise／panty panel mapping、完整 garment atlas 與局部幾何品質診斷，再做整件照片比對。不得把 0.174 的腿筒平均 proxy 外推成整件褲襪的 flat silhouette。
 
+### 8.3.3 第二輪腿筒輪廓候選（2026-12-22）
+
+已新增 `tests/regarment/target_8447658270157-1_candidate_02.csv`。這輪保留 candidate_01 的 wale lambda，只重新分配 course lambda：ankle/calf/knee/upper_thigh/seat_rise/waistband = 1.05／1.70／1.45／2.00／2.00／1.84；所有值仍為 VISUAL_PRIOR。調整方向是降低 ankle／knee 的環向 stretch、提高 upper-thigh／seat-rise stretch，測試較不劇烈的放鬆寬度變化；不是對材料係數作物理校準。
+
+以 candidate_01 run01 的逐列 POM 與 row-mean lambda 作第一階估算，left/right 的平放寬度 max/min 約由 2.017／2.017 降至 1.575／1.553，平均 ordinary-leg proxy 約為 0.1782／0.1776。這些數字不是新 CLI run，因為舊 CSV 只保存每列的 mean lambda，無法重建 candidate_02 的精確逐 segment 積分；須由新 run01 目錄確認。照片尚未做 pixel segmentation／透視或尺寸標定，故 profile 方向只是可推翻的視覺先驗。
+
+重跑命令：
+
+```sh
+REGARMENT_ARGS='--preset tests/regarment/target_8447658270157-1_candidate_02.csv --out tests/regarment/target_8447658270157-1_candidate_02_run01' bash scripts/build.sh recover
+```
+
+這輪不改 C source 或 production geometry；`worn_front.svg` 仍固定畫原始 support geometry。完整 panty／seat／rise atlas 與 P3 dressing solve 未完成，candidate_02 只針對 ordinary-leg rest-width profile，不能作全件輪廓擬合結論。
+
 ## 9. 測試矩陣
 
 ### Mechanical／material
