@@ -3,7 +3,7 @@
 更新日期：2026-12-22
 工作分支：native-d3d11-dev
 本輪工作：新增獨立 CPU garment-recovery inverse-fit CLI、Makefile recover target 與 scripts/build.sh recover；同步材料力學核對及 prototype 限制。P2 production intrinsic asset 仍 blocked。
-本輪 source commits：tests/regarment.c 最新 source commit 9659975（含空指標檢查順序、edge relaxation 校正方向與 atlas winding 修正）；Makefile target commit 6367c58；build script recover/clean commits cc082ae、5ec9c6c。相關設計文件 commits 9e3b8b3、871b6b6、358fe9d、69503ac（完整歷史以 branch commits 為準）。
+本輪 source commits：tests/regarment.c 最新 source commit 781f806（含空指標檢查順序、edge relaxation 校正方向、atlas winding 與未計算 metric 的 NaN diagnostics）；Makefile target commit 6367c58；build script recover/clean commits cc082ae、5ec9c6c。相關設計文件 commits 9e3b8b3、871b6b6、358fe9d、69503ac（完整歷史以 branch commits 為準）。
 目標端驗證：工作環境只有 Linux native GCC，無 MinGW-w64 UCRT64 compiler；未編譯／執行 regarment.exe，未產生實際 CSV／SVG；不可標示 PASS。使用者指定 Shopify reference image 亦未能取得，尚未做視覺擬合。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
@@ -15,7 +15,7 @@
 - 每個 source triangle 均保留 indices、validity 與 failure/warning category；CSV 包含 support area／quality／edge lengths、UV/body/rest determinant 與 metric components，rise bridge 另記 band／station interval／triangle half。Invalid geometry 不以 epsilon、abs(det)、改 winding 或刪面方式修復。
 - 六區 lambda_course／lambda_wale 為 VISUAL_PRIOR，支援 --set-zone、--axis-swap、--iterations 與 --out。120D 僅記為 yarn linear density，elastic=65 不映射為 constitutive coefficient。
 - POM 以實際 support chart positions 逐 segment 計算；平均值只納入完整 U rings／V columns。輸出 report.txt、preset.csv、pom.csv、axial_pom.csv、metrics.csv、worn_front.svg 與左右 rest atlas SVG。
-- 2D atlas 是 row/column initial layout 加 shared-edge length relaxation 的近似（algorithm ID `regarment-cpu-atlas-v2`；校正位移方向已修正），不是完整 isometric unfolding、自由 3D garment 或 dressed equilibrium。inversion 判定依 source UV winding；rise/panty chart 尚未展開。
+- 2D atlas 是 row/column initial layout 加 shared-edge length relaxation 的近似（algorithm ID `regarment-cpu-atlas-v3`；校正位移方向已修正，未計算 metric 欄位輸出 NaN），不是完整 isometric unfolding、自由 3D garment 或 dressed equilibrium。inversion 判定依 source UV winding；rise/panty chart 尚未展開。
 - 新增 Makefile recover target，script entry 為 bash scripts/build.sh recover。此 target 與既有 test/package/verify path 隔離；clean 同時移除 tests/regarment.exe。
 - 已更新 GARMENT_RECOVER.md、HOSIERY_PHYSICS_ROADMAP.md、WORK_STATUS.md、WORK_LOG.md 與 LAST_WORK_REPORT.md，納入 peer-reviewed knitted-textile mechanics references 及測量限制。
 
