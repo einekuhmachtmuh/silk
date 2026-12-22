@@ -203,7 +203,7 @@ R channel；G 為 0（固定無 tear/fray branch）。Skin shader 以 light matr
 - $`footprint=fwidth(yarn)`$，$`resolved=1-smoothstep(0.19,0.58,\max(footprint_x,footprint_y))`$；
 - $`needle=|frac(yarn_x+0.5)-0.5|`$，$`yarnPath=0.09+0.27\sin(\pi course)`$；
 - $`filament=\exp(-((needle-yarnPath)/0.090)^2)`$；
-- $`slub=(`silkNoise`(47u,1160v)-0.5)\exp(-410fwidth(v))`$；
+- $`slub=(\mathrm{silkNoise}(47u,1160v)-0.5)\exp(-410fwidth(v))`$；
 - $`wale=silkBand(157u+0.10\sin(24\pi v))`$。
 
 Function 輸出是 $`(resolved\cdot knit,\ resolved(filament-0.30),\ resolved\cdot slub,\ resolved\cdot wale)`$，即四個 diffuse/material scalar channels。四者共用同一個雙軸 max-footprint gate；這可抑制整體高頻 aliasing，但一個 axis minification 會同時抹去另一個仍可解析方向的細節。
@@ -414,7 +414,7 @@ $$f_{spec}=\frac{FDG}{\max(4N_vN_l,10^{-6})}$$
 
 $$d=1-(1-b)^{1/\max(0.20,facing^{0.71})}$$
 
-再 clamp 至 $`[0,0.98`$。與舊版不同，stretch 不進入此式。Dye $`Dye=(0.092,0.091,0.098)`$，key diffuse $`D_0=Dye[0.75+0.25\max(litNormal\cdot key,0)]`$；microstructure 只做：
+再 clamp 至 $`[0,0.98]`$。與舊版不同，stretch 不進入此式。Dye $`Dye=(0.092,0.091,0.098)`$，key diffuse $`D_0=Dye[0.75+0.25\max(litNormal\cdot key,0)]`$；microstructure 只做：
 
 $$C_{diff}=D_0[1+0.055k+0.035f]$$
 
@@ -850,19 +850,19 @@ Skin receiver 的 depth／coverage map 表示 hosiery 遮蔽投射到皮膚的�
 
 ### Current branch
 
-- Current HOSIERY shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/`shaders/hosiery.hlsl`
-- Current shadow shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/`shaders/hosiery_shadow.hlsl`
-- Skin receiver shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/`shaders/skin.hlsl`
-- Hosiery geometry builder：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/`src/geometry.c`#L6140-L6690
-- Stocking solver／derived data：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/`src/stocking.c`
-- Renderer resource creation／shadow／upload／draw：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/`src/renderer.c`
-- Mechanical model roadmap：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/`docs/HOSIERY_PHYSICS_ROADMAP.md`
-- Optical/material research：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/`docs/HOSIERY_DENIER_AND_RENDERING.md`
-- HTML legacy source index：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/`docs/SILK_REF.md`
+- Current HOSIERY shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/shaders/hosiery.hlsl
+- Current shadow shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/shaders/hosiery_shadow.hlsl
+- Skin receiver shader：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/shaders/skin.hlsl
+- Hosiery geometry builder：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c#L6140-L6690
+- Stocking solver／derived data：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/stocking.c
+- Renderer resource creation／shadow／upload／draw：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.c
+- Mechanical model roadmap：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/HOSIERY_PHYSICS_ROADMAP.md
+- Optical/material research：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/HOSIERY_DENIER_AND_RENDERING.md
+- HTML legacy source index：https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/SILK_REF.md
 
 ### Historical source
 
-- Release1 pre-fix HLSL：https://github.com/einekuhmachtmuh/silk/blob/cfbb1c69d002025557cc187a932388e21e631a7e/`shaders/hosiery.hlsl`
+- Release1 pre-fix HLSL：https://github.com/einekuhmachtmuh/silk/blob/cfbb1c69d002025557cc187a932388e21e631a7e/shaders/hosiery.hlsl
 - Microstructure reintroduction commit：https://github.com/einekuhmachtmuh/silk/commit/29f8a039ca8288391bc1c2b9d56ba0531e2d91a8
 - Stretch／surface coverage decoupling：https://github.com/einekuhmachtmuh/silk/commit/f35eceb647c5f053bc6d37066c3170bb7dce9a09
 - Later microstructure LOD correction：https://github.com/einekuhmachtmuh/silk/commit/214ee4338c5e768c046327f85976138e869d4346
