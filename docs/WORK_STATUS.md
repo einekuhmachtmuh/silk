@@ -2,11 +2,21 @@
 
 更新日期：2026-12-22
 工作分支：native-d3d11-dev
-本輪工作：修正 hosiery rise bridge 首個 triangle 的 UV parameterization singularity；同時修復 element diagnostic 殘留前一個 triangle 數值的問題
-本輪 source commits：rise bridge UV correction（e433f1ac47cd44b733013058cbf6a2d74b32d470）；diagnostic geometry/context（233d536dd2a39bc6c9a5e54dfb26b1a996ae0775、05de7338205f22ae3bfad030c733fd8e765eea25、1de6f1086f3af6766ad6aa3ff5563c6dc0206267、895c90e5b0a02ca78bd7f3ede7e16686bfc4a231、fb7676a3cb3d30115a1b4087ec341aee8446df9b）；diagnostic regression（4518362bc10e797788960415a5ddf048049ada31、ba85b80ebaf189e321f17bd7f161ee3259d1c461）
-目標端驗證：尚未使用 Windows／MSYS2 UCRT64 執行 bake、make test 或 Debug runtime；不可標示 PASS
+本輪工作：細分 hosiery intrinsic bake 的 support geometry／body metric failure diagnostics；尚未修正 rise-bridge geometry，也未產生 intrinsic asset
+本輪 source commits：新增 transient body-metric failure code、triangle quality／edge diagnostics、bridge index localization 與 temporary diagnostic regression（本輪 commit 由 Git history 記錄）
+目標端驗證：尚未使用 Windows／MSYS2 UCRT64 執行新增 regression、bake、make test 或 Debug runtime；不可標示 PASS
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
+## Current checkpoint（2026-12-22：intrinsic rest metric 首個 rise-bridge body-metric failure）
+
+- 使用者新輸出：intrinsic-metric-build 在 left chart item 34176 失敗，indices=(15947,15818,14916)，UV determinant=2.2322e-6，但 support area=1.1117e-19；p0 與 p2 幾乎重合。
+- src/geometry.c 的 grid stride=129；三個 IDs 分別為 (row 123,column 80)、(row 122,column 80)、(row 115,column 81)。mesh 先輸出 34,176 個 base triangles，再 append 8 bands × 100 triangles；該 item 是第一個 rise-bridge face。
+- silk_hosiery_intrinsic_build_element 由 UV differential 計算 body metric。對使用者提供的 body metric 分量計算，det(G_body) ≈ -4.656612873077393e-10，relative determinant 約 -3.7649719370065618e-16。因此問題在 body support metric 階段已經 non-positive-definite；zone sample／lambda prior 尚未執行。原本 code 20 是由後續 rest-metric determinant guard 才看見此 rank loss；rest_area=nan 是未到計算該值的結果。
+- source path 顯示 bridge band vertex 由 station edge position 複製，再依 blend 縮放 x 並加 normal/bow offset；當端點 offset 未造成可辨識的 y/z 位移時會與原 station vertex 幾乎重合。這可支持「首端 triangle 退化」的判斷，但尚不能決定應在 topology 中排除 zero-area face，或修正 station／bow geometry；本輪不作 geometry fix。
+- 本輪新增 code 40 element-body-metric-not-positive-definite，輸出 AB／BC／CA lengths、support quality、body determinant／relative determinant、zone／lambda 狀態、vertex grid coordinate 與 rise-bridge band/interval/half。新 test 會在 bake asset recipe 前確認這個特定 failure 定位。未增加 numeric tolerance、未 skip triangle、未改 UV／positions／indices／normals／rise graph。
+- Diagnostic structure 為 transient；SILKIM1 schema version、92-byte header、payload、hash／CRC、writer／atomic publish 均未改。舊 failure enum values 0–39 保留，新增 code 40。
+- P2 intrinsic stage 仍 blocked，P3 pre-dressing solver 未實作。一般 Debug／Release app/package 不依賴 Stage 2 asset；make test／Debug build 的 intrinsic asset prerequisite 仍會因此 unresolved triangle fail。
+- 目標 Windows／MSYS2 UCRT64 未執行本輪 C build／regression／bake；compile.log、debug.log 依使用者要求不作證據且未更新。下一次目標機 bash scripts/build.sh debug 應先顯示 diagnostic regression pass，再在 bake CLI 顯示 code 40 與完整 triangle context；整體 build 仍預期以此 unresolved geometry failure 結束。
 
 ## 前一追加 checkpoint（2026-12-22：120D hosiery coverage／microstructure；已由本文末端的 skirt／hosiery follow-up supersede）
 

@@ -143,7 +143,7 @@ HTML 的 `tension`、固定 drag limit 或 patch weight 不得直接充當實物
 |---|---|---|
 | P0. Scene geometry extraction | 從目前 leg charts、pelvic saddle、rise graph 抽取 body ring circumference、axial path、curvature 與 topology | 所有 length/area ratios 可重現；模型單位未確認前不報告虛構的 cm／Pa |
 | P1. Visual/literature priors | 固定 120D／elastic 65 的專案 preset；用褲襪研究給 weak priors，以 VISUAL_PRIOR ranges 建立 zone fit | 每個數值有 provenance、搜尋範圍與低／中／高可信度；不得標成 measured |
-| P2. Intrinsic material rest | 由 body-support triangles 與 UV differential 建立 per-element rest metric、zone priors provenance、course/wale basis 與 canonical rise mapping | **Source partial：**metric intermediate／serializer／test source 已接入；production geometry 的 UCRT64 build、degenerate-triangle regression 與 target acceptance pending；不宣稱 garment dressing 完成 |
+| P2. Intrinsic material rest | 由 body-support triangles 與 UV differential 建立 per-element rest metric、zone priors provenance、course/wale basis 與 canonical rise mapping | **Source partial／bake blocked：**metric intermediate／serializer／diagnostic source 已接入；現行 production geometry 的第一個 rise-bridge triangle 產生近零 support area，body metric 不再 positive-definite，故 intrinsic asset 尚不能成功 bake。需先判定 apex zero-area face 的 topology policy；production UCRT64 build、幾何 regression 與 target acceptance pending；不宣稱 garment dressing 完成 |
 | P3. Build-time dressing bake | 用 body geometry、intrinsic material metric、anisotropic shell、gravity、contact/friction 與 boundary conditions 求 worn equilibrium，寫 deterministic asset | 收斂／穿透／seam／hash checks 通過；重複 bake 輸出一致 |
 | P4. Runtime incremental solver | 載入 worn equilibrium，處理 body pose、drag、local strain、slip/contact、release recovery | 不再執行全局初次 dressing；drag/release 與 pose 連續，contact 不穿透 |
 | P5. Optical prior integration | 由局部 strain/RUC lookup 推 projected coverage、pore fraction；分開 transmission/reflection/shadow | 固定條件下對畫面作 visual fit；不把 cover factor 當 visible-light transmittance |
@@ -152,6 +152,8 @@ HTML 的 `tension`、固定 drag limit 或 patch weight 不得直接充當實物
 | P8. Profiling／release | 量測 CPU/GPU end-to-end 與 build/package | 先證明瓶頸；UCRT／D3D11.1／asset validation 全部通過 |
 
 **2026-12-22 Stage 2 source checkpoint：**目前新增 src/hosiery_intrinsic.c、src/hosiery_intrinsic.h 與 tools/hosiery_intrinsic_bake.c，從現有兩腿 support chart 與 SilkRiseStitchGraph 建立 per-triangle intrinsic metric intermediate；Makefile 將專用 regression 接入 make test，但普通 app/package 不依賴此中介檔。該資料不包含 worn_equilibrium、不產生 worn_rest_v1.bin、沒有 runtime loader。U→course、V→wale 及 lambda midpoint 仍是未校準 VISUAL_PRIOR。因未能在目標 UCRT64 環境跑 production geometry，P2 暫列 source partial，不能標 PASS；P3 quasi-static dressing bake 仍完全 planned。
+
+**2026-12-22 production geometry diagnostic checkpoint：**使用者提供的 item 34176 是 left chart 第一個 rise-bridge triangle；vertex IDs 解碼為 (row 123,column 80)、(row 122,column 80)、(row 115,column 81)。UV determinant 已大於原 guard，但 p0/p2 幾乎重合、support area 約 1.11e-19。以已提供 body metric components 計算，body determinant 約 -4.6566e-10、relative determinant 約 -3.7650e-16；故 code 20 是在後段 rest metric guard 才暴露的分類，不是 zone λ 造成的負 determinant。新 code 40 在 body metric 層明確報告非正定，並輸出 edge lengths／triangle quality／grid coordinate／bridge band context。這輪沒有改 mesh geometry、indices、UV、winding 或 element set；first bridge face 的 zero-area policy 尚待輸出與 topology semantics 共同判斷。目標 UCRT64 尚未實際執行。
 
 ### 8.1 Build-time wearing bake
 
@@ -163,6 +165,8 @@ Build-time 是由 make 執行一個 CPU-only bake executable 的 data-generation
 4. 以 homogenized anisotropic shell 求 static/quasi-static equilibrium：membrane + shear + bending + gravity + unilateral body contact + friction + waistband/seam/rise constraints；不把整個 garment 焊接在 skin 上。
 5. 收斂後計算 normals、tangent frames、prestrain、contact binding、zone fields 與 optical coverage LUT coordinates。
 6. 將 intrinsic_material_rest 與 worn_equilibrium 分開序列化，做 read-back validation，再由 package 複製至 runtime data directory。
+
+**幾何／狀態界線：**這個計畫不是「保持一個鬆垮的幾何不動，只把 shader 或纖維資料拉伸到 skin 上」。mesh topology、vertex identity 與 triangle connectivity 可以固定，但 build-time dressing solve 必須更新 garment vertex positions，求出穿著平衡下的形狀、方向性 prestrain、接觸／滑移 binding 等狀態；否則沒有真正得到 worn equilibrium。Runtime 不重跑全局 dressing solve，也不重建 topology，但 body pose、drag 與 contact 仍可能更新現有 vertices 的 positions。Fiber／reflection／coverage 等 optical quantities 是由材料結構與局部 deformation state 另行推導／校準的 render data，不是以 shader 位移替代 garment geometry。未建模的腳掌不在這張目前的 stocking surface 中，也不應用推測的 foot geometry 補出。
 
 Runtime 只載入 bake asset 並由 worn_equilibrium 初始化位置；不重新執行全局 dressing solve。但仍需以每個 fixed step 處理 body pose、drag handle、local incremental strain、normal contact、friction/slip、skin collision 與 recovery。若將 runtime 描述成完全沒有 contact／pose，只剩一個 stretch scalar，會漏掉身體移動時必需的約束。
 

@@ -2982,3 +2982,35 @@ Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery
 - 此 assertion 涵蓋 base grid 與兩側 rise bridge 全部元素；source-formula enumeration 已確認修正後全部 signed determinant 為正。Regression source 尚未在 UCRT64 執行，故仍是 pending assertion。
 - 新 source commit：`ba85b80ebaf189e321f17bd7f161ee3259d1c461`。IMPLEMENT_DETAIL／WORK_STATUS 已同步。
 - 影響範圍僅限 build-time regression；不更動 runtime、metric builder、asset schema、geometry 或 shader。
+
+
+## 2026-12-22：Separate rise-bridge support degeneracy from rest-metric failure
+
+### Root-cause localization from supplied output and source
+
+- The supplied failure is left chart element 34176 with indices (15947, 15818, 14916). Its UV determinant is nonzero (2.2322077839476151e-6), but its 3D support area is only 1.1117138507797809e-19; p0 and p2 have the same y/z coordinates and x values differing only at roughly 1e-17.
+- With grid stride 129, those indices decode to (row 123,column 80), (row 122,column 80), and (row 115,column 81). The production mesh contains 34,176 base-chart triangles before the appended rise bridge; item 34176 is therefore the first rise-bridge triangle. Each bridge band has 100 triangles (51 stations, 50 intervals, 2 triangles per interval).
+- The bridge builder copies each station edge position into a reserved grid slot, then applies a blend-dependent x scale and normal/bow offset. The supplied coordinates show the first copied point is effectively coincident with its source endpoint. The exact contribution of station width, bow, normal and float rounding still needs a target-side diagnostic; do not assume a particular one without the next output.
+- From the supplied body metric components, det(G_body) = guu*gvv-guv^2 evaluates to approximately -4.656612873077393e-10, and the scale-free relative determinant is approximately -3.7649719370065618e-16. The body metric is already non-positive-definite before zone priors are sampled. The original code 20 was reported later by the rest-metric determinant guard. rest_area=nan is expected because execution returned before rest area was evaluated, not a separate rest-area failure.
+
+### Source changes
+
+- src/hosiery_intrinsic.h: appended failure code 40 ELEMENT_BODY_METRIC_NOT_POSITIVE_DEFINITE without renumbering the existing 0–39 codes. Extended only the transient diagnostic structure with edge lengths, dimensionless support-triangle quality, body determinant/relative determinant, zone bracket/blend and lambda values.
+- src/hosiery_intrinsic.c: calculate AB/BC/CA lengths and support quality; calculate det(G_body) after checking finite positive diagonal entries; classify non-finite or non-positive body determinant before zone sampling. This uses the exact sign test (<= 0) and introduces no epsilon threshold. Existing UV and rest-metric thresholds and all material metric equations remain unchanged. Diagnostic reset initializes the new not-yet-evaluated fields to NaN.
+- tools/hosiery_intrinsic_bake.c: print geometric quality/edge lengths, body metric determinant and relative determinant, zone/rest-metric evaluation state, grid row/column coordinates, and rise-bridge band/station interval/triangle half. Code 40 is handled by the element diagnostic printer.
+- tests/hosiery_intrinsic_diagnostic_test.c: added a temporary production-geometry regression for the known first rise-bridge element. It asserts that the same triangle is localized as non-positive-definite and that zone/rest-area fields remain unevaluated.
+- Makefile: the diagnostic regression executable is a prerequisite of the intrinsic asset recipe and runs before the bake. This ensures scripts/build.sh debug shows the localized cause before the bake returns failure. The pre-existing full asset bake remains a hard failure until geometry/degenerate-face policy is resolved.
+
+### Recursive impact review
+
+- No edits to src/geometry.c, support vertex positions, UV values, triangle indices/winding/count, normal computation, rise stitch graph, solver, renderer, HLSL or runtime ownership.
+- The new body-metric check only distinguishes the already-failing non-positive body metric from the later rest-metric invalid category. It does not relax the existing guards, accept a degenerate triangle, or omit a face. For positive but near-singular body metrics, the existing rest-metric threshold still decides.
+- The diagnostic structure is not serialized. SILKIM1 schema v1, 92-byte header, payload fields, hashes, CRC, writer, read-back validation and atomic publication are unchanged.
+- The temporary diagnostic regression intentionally records the current unresolved state; when the geometry issue is fixed, replace it with an acceptance regression for the selected zero-area-face policy rather than keeping this expected failure as a permanent invariant.
+- docs/IMPLEMENT_DETAIL.md, docs/HOSIERY_PHYSICS_ROADMAP.md, docs/WORK_STATUS.md and this report were synchronized. The dressing roadmap now explicitly separates fixed topology from solved vertex positions.
+
+### Validation boundary and next target-side action
+
+- GitHub source read-back and arithmetic over the user-supplied metric components only. No Windows/MSYS2 UCRT64 compiler, target build, C regression, bake, make test, Debug runtime or image acceptance was available in this environment. Do not mark any of these as PASS.
+- tests/compile.log and tests/debug.log were not used as evidence or edited, per the current request.
+- Run bash scripts/build.sh debug from the MSYS2 UCRT64 terminal. The new diagnostic regression should pass first; the bake is still expected to fail on code 40. Return the complete new intrinsic-metric diagnostic output so the next change can decide whether the bridge apex face is intentionally degenerate topology or the station/bow construction is wrong.

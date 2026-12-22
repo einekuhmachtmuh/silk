@@ -120,10 +120,21 @@ static void silk_hosiery_intrinsic_diagnostic_reset_element_values(
 	diagnostic->uv_dv2 = NAN;
 	diagnostic->uv_determinant = NAN;
 	diagnostic->support_triangle_area = NAN;
+	diagnostic->support_triangle_quality = NAN;
+	diagnostic->support_edge_lengths[0] = NAN;
+	diagnostic->support_edge_lengths[1] = NAN;
+	diagnostic->support_edge_lengths[2] = NAN;
 	diagnostic->centroid_y = NAN;
 	diagnostic->body_metric_uu = NAN;
 	diagnostic->body_metric_uv = NAN;
 	diagnostic->body_metric_vv = NAN;
+	diagnostic->body_metric_determinant = NAN;
+	diagnostic->body_metric_relative_determinant = NAN;
+	diagnostic->zone_lower = NAN;
+	diagnostic->zone_upper = NAN;
+	diagnostic->zone_blend = NAN;
+	diagnostic->lambda_course = NAN;
+	diagnostic->lambda_wale = NAN;
 	diagnostic->rest_metric_uu = NAN;
 	diagnostic->rest_metric_uv = NAN;
 	diagnostic->rest_metric_vv = NAN;
@@ -252,6 +263,8 @@ const char *silk_hosiery_intrinsic_failure_name(SilkHosieryIntrinsicFailureCode 
 		return "validation-rise-copy-invalid";
 	case SILK_HOSIERY_INTRINSIC_FAILURE_VALIDATION_RISE_ADJACENCY_INVALID:
 		return "validation-rise-adjacency-invalid";
+	case SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_BODY_METRIC_NOT_POSITIVE_DEFINITE:
+		return "element-body-metric-not-positive-definite";
 	case SILK_HOSIERY_INTRINSIC_FAILURE_VALIDATION_RISE_FACE_INVALID:
 		return "validation-rise-face-invalid";
 	default:
@@ -377,6 +390,8 @@ static int silk_hosiery_intrinsic_build_element(
 	double guu;
 	double guv;
 	double gvv;
+	double body_metric_determinant;
+	double body_metric_relative_determinant;
 	double metric_uu;
 	double metric_uv;
 	double metric_vv;
@@ -452,14 +467,37 @@ static int silk_hosiery_intrinsic_build_element(
 	edge2[0] = (double)point_c.x - (double)point_a.x;
 	edge2[1] = (double)point_c.y - (double)point_a.y;
 	edge2[2] = (double)point_c.z - (double)point_a.z;
-	if (diagnostic != NULL)
 	{
+		const double edge_bc_x = (double)point_c.x - (double)point_b.x;
+		const double edge_bc_y = (double)point_c.y - (double)point_b.y;
+		const double edge_bc_z = (double)point_c.z - (double)point_b.z;
 		const double cross_x = edge1[1] * edge2[2] - edge1[2] * edge2[1];
 		const double cross_y = edge1[2] * edge2[0] - edge1[0] * edge2[2];
 		const double cross_z = edge1[0] * edge2[1] - edge1[1] * edge2[0];
-		diagnostic->centroid_y = centroid_y;
-		diagnostic->support_triangle_area =
-			0.5 * sqrt(cross_x * cross_x + cross_y * cross_y + cross_z * cross_z);
+		const double edge_ab_length = sqrt(
+			edge1[0] * edge1[0] + edge1[1] * edge1[1] + edge1[2] * edge1[2]);
+		const double edge_bc_length = sqrt(
+			edge_bc_x * edge_bc_x + edge_bc_y * edge_bc_y + edge_bc_z * edge_bc_z);
+		const double edge_ca_length = sqrt(
+			edge2[0] * edge2[0] + edge2[1] * edge2[1] + edge2[2] * edge2[2]);
+		const double cross_length = sqrt(cross_x * cross_x + cross_y * cross_y + cross_z * cross_z);
+		const double support_area = 0.5 * cross_length;
+		const double edge_square_sum =
+			edge_ab_length * edge_ab_length +
+			edge_bc_length * edge_bc_length +
+			edge_ca_length * edge_ca_length;
+		const double support_quality = edge_square_sum > 0.0 ?
+			(4.0 * sqrt(3.0) * support_area) / edge_square_sum : 0.0;
+
+		if (diagnostic != NULL)
+		{
+			diagnostic->centroid_y = centroid_y;
+			diagnostic->support_triangle_area = support_area;
+			diagnostic->support_triangle_quality = support_quality;
+			diagnostic->support_edge_lengths[0] = edge_ab_length;
+			diagnostic->support_edge_lengths[1] = edge_bc_length;
+			diagnostic->support_edge_lengths[2] = edge_ca_length;
+		}
 	}
 
 	du1 = (double)mesh->uvs[2u * (size_t)index_b] -
@@ -540,6 +578,27 @@ static int silk_hosiery_intrinsic_build_element(
 			chart_index, element_index);
 		return 0;
 	}
+	body_metric_determinant = guu * gvv - guv * guv;
+	body_metric_relative_determinant = body_metric_determinant / (guu * gvv);
+	if (diagnostic != NULL)
+	{
+		diagnostic->body_metric_determinant = body_metric_determinant;
+		diagnostic->body_metric_relative_determinant = body_metric_relative_determinant;
+	}
+	/*
+	 * A positive diagonal relaxation rescales the two parameter directions but
+	 * cannot turn a non-positive-definite body metric into a valid rest metric.
+	 * Classify this before the existing rest-metric threshold; no new tolerance
+	 * is introduced.
+	 */
+	if (!isfinite(body_metric_determinant) || body_metric_determinant <= 0.0)
+	{
+		silk_hosiery_intrinsic_diagnostic_set_failure(
+			diagnostic,
+			SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_BODY_METRIC_NOT_POSITIVE_DEFINITE,
+			chart_index, element_index);
+		return 0;
+	}
 	if (!silk_hosiery_intrinsic_sample_zone(
 			zones, centroid_y, &element.zone_lower, &element.zone_upper,
 			&element.zone_blend, &element.lambda_course, &element.lambda_wale))
@@ -550,6 +609,14 @@ static int silk_hosiery_intrinsic_build_element(
 		return 0;
 	}
 
+	if (diagnostic != NULL)
+	{
+		diagnostic->zone_lower = (double)element.zone_lower;
+		diagnostic->zone_upper = (double)element.zone_upper;
+		diagnostic->zone_blend = (double)element.zone_blend;
+		diagnostic->lambda_course = (double)element.lambda_course;
+		diagnostic->lambda_wale = (double)element.lambda_wale;
+	}
 	metric_uu = guu / ((double)element.lambda_course * (double)element.lambda_course);
 	metric_uv = guv / ((double)element.lambda_course * (double)element.lambda_wale);
 	metric_vv = gvv / ((double)element.lambda_wale * (double)element.lambda_wale);

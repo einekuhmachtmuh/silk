@@ -59,7 +59,8 @@ typedef enum SilkHosieryIntrinsicFailureCode
 	SILK_HOSIERY_INTRINSIC_FAILURE_VALIDATION_RISE_NODE_INVALID = 36u,
 	SILK_HOSIERY_INTRINSIC_FAILURE_VALIDATION_RISE_COPY_INVALID = 37u,
 	SILK_HOSIERY_INTRINSIC_FAILURE_VALIDATION_RISE_ADJACENCY_INVALID = 38u,
-	SILK_HOSIERY_INTRINSIC_FAILURE_VALIDATION_RISE_FACE_INVALID = 39u
+	SILK_HOSIERY_INTRINSIC_FAILURE_VALIDATION_RISE_FACE_INVALID = 39u,
+	SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_BODY_METRIC_NOT_POSITIVE_DEFINITE = 40u
 } SilkHosieryIntrinsicFailureCode;
 
 typedef struct SilkHosieryIntrinsicDiagnostic
@@ -76,10 +77,19 @@ typedef struct SilkHosieryIntrinsicDiagnostic
 	double vertex_positions[3][3];
 	double vertex_uvs[3][2];
 	double support_triangle_area;
+	double support_triangle_quality;
+	double support_edge_lengths[3];
 	double centroid_y;
 	double body_metric_uu;
 	double body_metric_uv;
 	double body_metric_vv;
+	double body_metric_determinant;
+	double body_metric_relative_determinant;
+	double zone_lower;
+	double zone_upper;
+	double zone_blend;
+	double lambda_course;
+	double lambda_wale;
 	double rest_metric_uu;
 	double rest_metric_uv;
 	double rest_metric_vv;

@@ -16,7 +16,83 @@ static void silk_hosiery_bake_cleanup(
 	silk_geometry_destroy_stocking_mesh(&meshes[1]);
 }
 
+static void silk_hosiery_bake_print_vertex_grid_location(
+	const SilkStockingMesh *mesh,
+	const SilkHosieryIntrinsicDiagnostic *diagnostic)
+{
+	size_t vertex_index;
+	const size_t stride = (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u;
+
+	if (mesh == NULL || diagnostic == NULL)
+	{
+		return;
+	}
+	fprintf(stderr, "hosiery intrinsic diagnostic: vertex-grid-locations");
+	for (vertex_index = 0u; vertex_index < 3u; ++vertex_index)
+	{
+		uint32_t index = diagnostic->vertex_indices[vertex_index];
+		if ((size_t)index < mesh->vertex_count)
+		{
+			fprintf(
+				stderr,
+				" v%u=(row=%" PRIu32 ",column=%" PRIu32 ")",
+				(unsigned int)vertex_index,
+				(uint32_t)((size_t)index / stride),
+				(uint32_t)((size_t)index % stride));
+		}
+		else
+		{
+			fprintf(stderr, " v%u=(outside-grid)", (unsigned int)vertex_index);
+		}
+	}
+	fputc('\n', stderr);
+}
+
+static void silk_hosiery_bake_print_triangle_region(
+	const SilkStockingMesh *mesh,
+	const SilkHosieryIntrinsicDiagnostic *diagnostic)
+{
+	const size_t bridge_index_count = (size_t)SILK_GEOMETRY_RISE_BRIDGE_INDEX_COUNT;
+	const size_t triangles_per_band =
+		2u * ((size_t)SILK_GEOMETRY_RISE_STATION_COUNT - 1u);
+	size_t base_triangle_count;
+	size_t bridge_element;
+	size_t band_index;
+	size_t triangle_in_band;
+
+	if (mesh == NULL || diagnostic == NULL ||
+		mesh->index_count < bridge_index_count ||
+		triangles_per_band == 0u)
+	{
+		return;
+	}
+	base_triangle_count = (mesh->index_count - bridge_index_count) / 3u;
+	if ((size_t)diagnostic->item_index < base_triangle_count)
+	{
+		fprintf(
+			stderr,
+			"hosiery intrinsic diagnostic: region=base-leg-chart cell-triangle-index=%" PRIu64 "\n",
+			diagnostic->item_index);
+		return;
+	}
+	bridge_element = (size_t)diagnostic->item_index - base_triangle_count;
+	band_index = bridge_element / triangles_per_band;
+	triangle_in_band = bridge_element % triangles_per_band;
+	if (band_index < (size_t)SILK_GEOMETRY_RISE_BAND_COUNT)
+	{
+		fprintf(
+			stderr,
+			"hosiery intrinsic diagnostic: region=rise-bridge band=%" PRIu64
+			" station-interval=%" PRIu64 " triangle-half=%" PRIu64 "\n",
+			(uint64_t)(band_index + 1u),
+			(uint64_t)(triangle_in_band / 2u + 1u),
+			(uint64_t)(triangle_in_band % 2u + 1u));
+	}
+}
+
 static void silk_hosiery_bake_print_diagnostic(
+	const SilkHosieryIntrinsicDiagnostic *diagnostic,
+	const SilkStockingMesh meshes[2])
 	const SilkHosieryIntrinsicDiagnostic *diagnostic)
 {
 	const char *chart_name = "none";
@@ -44,18 +120,24 @@ static void silk_hosiery_bake_print_diagnostic(
 		diagnostic->vertex_indices[0],
 		diagnostic->vertex_indices[1],
 		diagnostic->vertex_indices[2]);
-	if (diagnostic->code >= SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_INPUT_INVALID &&
-		diagnostic->code <= SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_REST_TANGENT_NONFINITE)
+	if ((diagnostic->code >= SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_INPUT_INVALID &&
+		diagnostic->code <= SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_REST_TANGENT_NONFINITE) ||
+		diagnostic->code == SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_BODY_METRIC_NOT_POSITIVE_DEFINITE)
 	{
 		fprintf(
 			stderr,
 			"hosiery intrinsic triangle geometry: centroid_y=%.17g support_area=%.17g "
+			"support_quality=%.17g edge_lengths=(AB=%.17g,BC=%.17g,CA=%.17g) "
 			"uv_det=%.17g uv_edges=((%.17g,%.17g),(%.17g,%.17g))\n"
 			"  p0=(%.17g,%.17g,%.17g) uv0=(%.17g,%.17g)\n"
 			"  p1=(%.17g,%.17g,%.17g) uv1=(%.17g,%.17g)\n"
 			"  p2=(%.17g,%.17g,%.17g) uv2=(%.17g,%.17g)\n",
 			diagnostic->centroid_y,
 			diagnostic->support_triangle_area,
+			diagnostic->support_triangle_quality,
+			diagnostic->support_edge_lengths[0],
+			diagnostic->support_edge_lengths[1],
+			diagnostic->support_edge_lengths[2],
 			diagnostic->uv_determinant,
 			diagnostic->uv_du1,
 			diagnostic->uv_dv1,
@@ -80,20 +162,54 @@ static void silk_hosiery_bake_print_diagnostic(
 		{
 			fprintf(
 				stderr,
-				"hosiery intrinsic triangle metrics: body=(%.17g,%.17g,%.17g) "
-				"rest=(%.17g,%.17g,%.17g) det=%.17g rest_area=%.17g\n",
+				"hosiery intrinsic body metric: G=(%.17g,%.17g,%.17g) "
+				"determinant=%.17g relative_determinant=%.17g\n",
 				diagnostic->body_metric_uu,
 				diagnostic->body_metric_uv,
 				diagnostic->body_metric_vv,
-				diagnostic->rest_metric_uu,
-				diagnostic->rest_metric_uv,
-				diagnostic->rest_metric_vv,
-				diagnostic->rest_metric_determinant,
-				diagnostic->rest_area);
+				diagnostic->body_metric_determinant,
+				diagnostic->body_metric_relative_determinant);
+			if (diagnostic->code ==
+				SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_BODY_METRIC_NOT_POSITIVE_DEFINITE ||
+				diagnostic->code ==
+				SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_BODY_METRIC_INVALID ||
+				diagnostic->code ==
+				SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_ZONE_SAMPLE_INVALID)
+			{
+				fprintf(stderr,
+					"hosiery intrinsic zone/rest metric: not-evaluated-before-zone-completion\n");
+			}
+			else
+			{
+				fprintf(
+					stderr,
+					"hosiery intrinsic zone prior: bracket=(%.17g,%.17g) blend=%.17g "
+					"lambda_course=%.17g lambda_wale=%.17g\n",
+					diagnostic->zone_lower,
+					diagnostic->zone_upper,
+					diagnostic->zone_blend,
+					diagnostic->lambda_course,
+					diagnostic->lambda_wale);
+				fprintf(
+					stderr,
+					"hosiery intrinsic rest metric: G0=(%.17g,%.17g,%.17g) "
+					"determinant=%.17g rest_area=%.17g\n",
+					diagnostic->rest_metric_uu,
+					diagnostic->rest_metric_uv,
+					diagnostic->rest_metric_vv,
+					diagnostic->rest_metric_determinant,
+					diagnostic->rest_area);
 		}
 		else
 		{
 			fprintf(stderr, "hosiery intrinsic triangle metrics: not-evaluated-before-failure\n");
+		}
+		if (diagnostic->chart_index < 2u && meshes != NULL)
+		{
+			const SilkStockingMesh *mesh = diagnostic->chart_index == 0u ?
+				&meshes[0] : &meshes[1];
+			silk_hosiery_bake_print_vertex_grid_location(mesh, diagnostic);
+			silk_hosiery_bake_print_triangle_region(mesh, diagnostic);
 		}
 	}
 	else if (diagnostic->code == SILK_HOSIERY_INTRINSIC_FAILURE_VALIDATION_ELEMENT_FIELD_INVALID ||
@@ -182,7 +298,7 @@ int main(int argc, char **argv)
 	{
 		failed_stage = "intrinsic-metric-build";
 		fprintf(stderr, "hosiery intrinsic bake: stage=%s status=failed\n", failed_stage);
-		silk_hosiery_bake_print_diagnostic(&diagnostic);
+		silk_hosiery_bake_print_diagnostic(&diagnostic, meshes);
 		goto cleanup;
 	}
 	fprintf(stderr, "hosiery intrinsic bake: stage=intrinsic-metric-build status=ok\n");

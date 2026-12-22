@@ -13,6 +13,7 @@ WOOL_TEST_TARGET := $(BUILD_DIR)/wool_test.exe
 WIN32_INPUT_TEST_TARGET := $(BUILD_DIR)/win32_input_test.exe
 HOSE_INTRINSIC_BAKE_TARGET := $(BUILD_DIR)/hosiery_intrinsic_bake.exe
 HOSE_INTRINSIC_TEST_TARGET := $(BUILD_DIR)/hosiery_intrinsic_test.exe
+HOSE_INTRINSIC_DIAGNOSTIC_TEST_TARGET := $(BUILD_DIR)/hosiery_intrinsic_diagnostic_test.exe
 HOSE_INTRINSIC_SOURCES := src/hosiery_intrinsic.c src/geometry.c src/profile.c src/math.c src/jobs.c
 HOSE_INTRINSIC_HEADERS := src/hosiery_intrinsic.h src/geometry.h src/profile.h src/silk_math.h src/silk_types.h src/jobs.h
 HOSE_INTRINSIC_ASSET := $(BUILD_DIR)/hosiery/intrinsic_rest_v1.bin
@@ -149,12 +150,16 @@ $(WIN32_INPUT_TEST_TARGET): $(WIN32_INPUT_TEST_SOURCES) $(HEADERS) FORCE | $(BUI
 $(HOSE_INTRINSIC_BAKE_TARGET): tools/hosiery_intrinsic_bake.c $(HOSE_INTRINSIC_SOURCES) $(HOSE_INTRINSIC_HEADERS) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc $(TEST_CFLAGS) -o $@ tools/hosiery_intrinsic_bake.c $(HOSE_INTRINSIC_SOURCES) -lkernel32 -lm
 
-$(HOSE_INTRINSIC_ASSET): $(HOSE_INTRINSIC_BAKE_TARGET) | $(BUILD_DIR)
+$(HOSE_INTRINSIC_ASSET): $(HOSE_INTRINSIC_BAKE_TARGET) $(HOSE_INTRINSIC_DIAGNOSTIC_TEST_TARGET) | $(BUILD_DIR)
 	mkdir -p $(dir $@)
+	$(HOSE_INTRINSIC_DIAGNOSTIC_TEST_TARGET)
 	$(HOSE_INTRINSIC_BAKE_TARGET) "$@"
 
 $(HOSE_INTRINSIC_TEST_TARGET): tests/hosiery_intrinsic_test.c $(HOSE_INTRINSIC_SOURCES) $(HOSE_INTRINSIC_HEADERS) FORCE | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc $(TEST_CFLAGS) -o $@ tests/hosiery_intrinsic_test.c $(HOSE_INTRINSIC_SOURCES) -lkernel32 -lm
+
+$(HOSE_INTRINSIC_DIAGNOSTIC_TEST_TARGET): tests/hosiery_intrinsic_diagnostic_test.c $(HOSE_INTRINSIC_SOURCES) $(HOSE_INTRINSIC_HEADERS) FORCE | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) -Isrc $(TEST_CFLAGS) -o $@ tests/hosiery_intrinsic_diagnostic_test.c $(HOSE_INTRINSIC_SOURCES) -lkernel32 -lm
 
 test: $(TEST_TARGET) $(JOBS_TEST_TARGET) $(WOOL_TEST_TARGET) $(WIN32_INPUT_TEST_TARGET) $(HOSE_INTRINSIC_TEST_TARGET) $(HOSE_INTRINSIC_ASSET) $(SHADER_OUTPUTS)
 	./$(TEST_TARGET)
