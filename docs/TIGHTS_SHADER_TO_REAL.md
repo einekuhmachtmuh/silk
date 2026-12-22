@@ -212,7 +212,7 @@ $$120D=120\ g/9000\ m=133.333\ldots\ dtex$$
 
 本輪找到的公開 120D microfiber 商品資料顯示不同產品的成分及結構並不一致：
 
-- Bellissima Micro 120 品牌產品頁 [I2] 列出 88% polyamide、10% elastane、2% cotton，並描述 cotton gusset／reinforced toe。來源是品牌商品頁，不是 yarn COA 或 tech pack。
+- Bellissima Micro 120 品牌產品頁 [I2] 列出 88% polyamide、10% elastane、2% cotton，並描述 cotton gusset；該頁未提供 reinforced-toe 資訊。來源是品牌商品頁，不是 yarn COA 或 tech pack。
 - Fiore 120 DEN 商品資料 [I3] 列出 81% polyamide、18% elastane、1% cotton，並描述 covered yarn、cotton gusset、reinforced zones。來源是零售商品資料，不是供應商規格。
 - Knittex Silky 120 denier 商品頁 [I4] 列出 95% polyamide、4% elastane、1% cotton，並提供 body height／hip size chart：2/S 為 158–164 cm／hip 96–104 cm，3/M 為 164–170 cm／104–108 cm，4/L 為 170–176 cm／108–116 cm，5/XL 為 164–176 cm／116–128 cm。這些是穿著者 body-size guidance，不是 garment relaxed POM。
 - 以上成分差異足以否定「120D microfiber 自動等於某個固定 PA/EA 比例」；不能把任一品牌的配方直接指定成我們的材料。
@@ -345,11 +345,11 @@ HLSL 仍須遵守 D3D11.1 FL11_1／SM5.0。任何後續 HLSL optimization 前，
 
 ### 9.3 可追溯的公開 120D 商品例| 公開產品 | 可核對資料 | 不能推導的資料 |
 |---|---|---|
-| Bellissima Micro 120 | 120D；88% PA、10% elastane、2% cotton；品牌頁提及 cotton gusset／reinforced toe | filament count、DPF、covered yarn 結構、gauge、relaxed POM、stress-strain |
+| Bellissima Micro 120 | 120D；88% PA、10% elastane、2% cotton；品牌頁提及 cotton gusset；未提供 reinforced-toe 資訊 | filament count、DPF、covered yarn 結構、gauge、relaxed POM、stress-strain |
 | Fiore opaque microfiber 120 DEN | 81% PA、18% elastane、1% cotton；商品頁提及 covered yarn、cotton gusset、reinforced zones | 供應商 yarn COA、精確分區 POM、stitch topology、光學數據 |
 | Knittex Silky 120 DEN | 95% PA、4% elastane、1% cotton；size chart 提供 body height／hip ranges | garment relaxed dimensions、各區負鬆量、單絲 DPF、雙軸力學曲線 |
 
-這些是品牌／零售公開產品資料，不是工廠 tech pack；它們只用來證明 120D microfiber 商品的配方與結構可以不同，不能把任一組成分指定為我們的唯一真實材料。Bellissima 品牌頁可核對 Micro 120 的 120D 標示、88/10/2 composition、cotton gusset 與 reinforced toe；Fiore 頁列出 120 DEN、covered yarns、81/18/1 composition；Knittex 頁列出 95/4/1 composition 及 body height/hip chart。這些描述均不是 filament DPF 或 relaxed POM。
+這些是品牌／零售公開產品資料，不是工廠 tech pack；它們只用來證明 120D microfiber 商品的配方與結構可以不同，不能把任一組成分指定為我們的唯一真實材料。Bellissima 品牌頁可核對 Micro 120 的 120D 標示、88/10/2 composition 與 cotton gusset；該頁未提供 reinforced-toe 資訊；Fiore 頁列出 120 DEN、covered yarns、81/18/1 composition；Knittex 頁列出 95/4/1 composition 及 body height/hip chart。這些描述均不是 filament DPF 或 relaxed POM。
 
 ### 9.4 非 hosiery 的公開 flat-lay POM 範例（只作方法參考）
 
