@@ -2,11 +2,38 @@
 
 更新日期：2026-12-22
 工作分支：native-d3d11-dev
-本輪工作：修正 V3 reference capture 的 nextFrameIndex 未定義錯誤；保留 V3 per-step JSONL 與既有 comparator contract，完成 source／synthetic checks 並更新文件
+本輪工作：修正 V3 JSONL header 缺少 skirt／hem static index buffers 的 schema mismatch；移除 150 frames 重複序列化，強化 comparator topology validation，釐清 raw／gzip byte accounting
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪程式碼：tests/html_test/silk_M.html 僅新增 runCapture() 區域變數 let nextFrameIndex=0，讓 afterFrame closure 與 150-step invariant validation 使用每次 capture 專屬計數器；未修改 authoritative silk.html、reference_repeatability.html、native C／HLSL／CSO／ABI、build scripts 或人工 tests logs。
+本輪程式碼：tests/html_test/silk_M.html 將 skirt／hem index buffers 唯一放入 initial header，frame 僅保留 per-step derived arrays；reference_repeatability.html 驗證 metadata、triangle index buffer descriptor／vertex bounds 並拒絕 frame 重複索引。Capture status 明確區分未壓縮 JSONL bytes 與實際寫入 bytes。未修改 authoritative silk.html、native C／HLSL／CSO／ABI、build scripts 或人工 tests logs。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
+
+## 最新追加狀態（2026-12-22：V3 static skirt／hem index buffers header correction）
+
+### 直接根因
+
+- 使用者回報 ordinary／rise 都在 V3 header validation 被拒。Comparator 的 validateCapture() 要求 initial.skirtRenderIndex 與 initial.hemFacingIndex，而 silk_M.html::runCapture() 的 initial object 原先未提供這兩欄；它們錯誤地位於每一個 derivedCheckpoint。
+- DERIVED_CHECKPOINT_INDICES 是 0–149，因此兩個 static index arrays 被每一步重複序列化 150 次。這不只是 header schema mismatch，也是不必要的輸出資料量。
+- Capture UI 的 rawBytes 是 UTF-8 未壓縮 JSONL 大小，storedBytes 是 gzip output 經 FileSystemWritableFileStream 寫出的 byte 數。700–800 MiB 與 400–500 MiB 的差異可由壓縮解釋，不能單憑此差異判定 stream 被截斷；本輪尚未取得新的實際 capture／檔案大小作獨立 read-back。
+
+### Source／comparator 修正
+
+- tests/html_test/silk_M.html source commit 2430c2c23a18c46933608c0ddc7a3470be8e732b，blob 31db9445387dd697cc5efb058cd6bb610987cd73：將 skirtRenderIndex、hemFacingIndex 從每步 derivedCheckpoint 移至 V3 initial header；新增 meta.staticIndexBufferLayout='initial-header-only'。所有每步位置、法線、絲襪／skin render arrays 與 edge-shadow pixels 都保留。Capture UI 明確標示未壓縮 JSONL 與實際 gzip／plain file size，並說明兩者差異是壓縮結果。
+- tests/html_test/reference_repeatability.html commit 7f939a4ec53c7e1e39cc300706acc1bac11ef2b1，blob dc08de9f7358ad144d29779ce7b4f4302eef35a9：新增 staticIndexBufferLayout compatibility check；V3 header 驗證 index typed-array 類型、triangle-list 長度及每個 index 小於對應 render position 的 vertex count；若 frame 重複包含 static index buffers，立即回報格式錯誤。
+- docs/IMPLEMENT_DETAIL.md §10.3 commit 7fd509fa7e64b5d54127d650e90f461362c2516c，blob b4f65ac719b501d763ed79c6c3b893a7bf2e707b：同步 static index ownership、comparator validation 與 raw/stored byte 定義。
+
+### 影響界線
+
+- 修改僅涉及 test-only reference capture／repeatability comparator 與相應文件。authoritative silk.html、原始 update order、fixed dt、wind clock、150-step input／release trajectory、physics／drape solver、rendering、camera／picking、native C／HLSL／ABI、build/package scripts 與 native runtime 均未更動。
+- skirt／hem geometry index buffers 是 immutable topology；從 per-step payload 移至 initial header，不會改變任何每步 vertex positions／normals，也不會減少 150 個 solver steps 或 render-derived samples。
+- tests/compile.log 與 tests/debug.log 保留原樣；其人工 native PASS 不涵蓋本輪 HTML 修改。未使用 native-d3d11-foundation 原始碼，因這次缺陷完全位於 V3 JSONL schema ownership，native branch 沒有可直接適用的修正依據。
+- IMPLEMENT_PLAN.md 與 SILK_REF.md 未修改：§8.1 every-step render-output acceptance 與 authoritative silk.html semantics 均未變。Stage 5 correctness baseline 仍未 freeze。
+
+### 本輪驗證與待實機項目
+
+- 已完成 source read-back 與差異檢查；下一步需執行 syntax／synthetic fixture validation，確認 header-positive、缺欄位／錯類型／越界 index／frame 重複 static index 等負向案例都得到預期結果。
+- 本環境沒有使用者的 Windows Chrome／WebGL／File System Access runtime；未實際產生 ordinary／rise V3 JSONL(.gz)、未驗證完整 gzip footer／filesystem read-back，也未測量新檔案大小。不得將 source／synthetic validation 寫成 Chrome integration PASS。
+- 需在目標 Chrome 重新產生 ordinary 與 rise V3 captures；各至少兩次，以更新 comparator 檢查 repeatability。Stage 5 前不建立 tolerances、不實作／宣稱 native equivalence，也不修改 authoritative solver／HLSL。
 
 ## 最新追加狀態（2026-12-22：V3 reference capture frame index 修正）
 
