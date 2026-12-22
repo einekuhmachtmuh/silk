@@ -41,7 +41,7 @@
 - 沒有執行 Windows/UCRT64 Debug／Release build、math/jobs/wool regression、Win32 runtime replay、D3D11 runtime、real-GPU pixel test 或物理材料測量。
 - `tests/compile.log` blob `719fb9f278359bffe9006a879761d7eaa61cffe0` 與 `tests/debug.log` blob `293005da7893718b6d3e8a5f89fb5bc36c4f1bcd` 未修改；其 PASS 只沿用各自記錄的既有測試範圍，不覆蓋本輪文件，也不證明物理真實度。
 
-## 最新追加狀態（2026-12-22：V3 ordinary／rise 150-step repeatability）
+## 歷史測試紀錄（2026-12-22：V3 ordinary／rise 150-step repeatability）
 
 ### 比較結果
 
