@@ -1394,6 +1394,24 @@ static int silk_regarment_write_report(
 			chart->worn_circumference_mean, chart->rest_circumference_mean);
 		fprintf(file, "  Mean worn/rest axial length=%.9f / %.9f model units\n",
 			chart->worn_axial_mean, chart->rest_axial_mean);
+		if (isfinite(chart->rest_circumference_mean) &&
+			isfinite(chart->rest_axial_mean) &&
+			chart->rest_circumference_mean > 0.0 &&
+			chart->rest_axial_mean > 0.0)
+		{
+			double flat_width_length_proxy =
+				(chart->rest_circumference_mean * 0.5) / chart->rest_axial_mean;
+			fprintf(
+				file,
+				"  Idealized ordinary-leg flat-width/axial-length proxy "
+				"(0.5 * mean relaxed circumference / mean relaxed axial length): %.9f "
+				"(dimensionless; not a full panty/rise silhouette)\\n",
+				flat_width_length_proxy);
+		}
+		else
+		{
+			fprintf(file, "  Idealized ordinary-leg flat-width/axial-length proxy: unavailable\\n");
+		}
 		fprintf(file, "\n");
 	}
 	fprintf(file, "Scope limits:\n");
