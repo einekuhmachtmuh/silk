@@ -12,6 +12,7 @@
 - tests/regarment.c 的預設輸出目錄由 build/regarment/ 改為 tests/regarment/；Makefile recover 不再覆寫成 build 目錄，直接使用 CLI 預設路徑。既有 --out DIRECTORY 仍可保留候選輸出。
 - 新增 --preset FILE：只接受 schema 1、algorithm ID regarment-cpu-atlas-v3、六個完整且不重複的 zone、相符 anchor 與 VISUAL_PRIOR 標記；讀取六區 lambda_course／lambda_wale，並於本輪重新計算 hash。命令列由左至右套用，後續 --set-zone 可覆寫載入值。
 - 本次只改 diagnostic CLI、獨立 recover recipe 與文件；不修改 production geometry、profile、solver、HLSL／CSO、renderer、camera／pointer、drag owner 或 runtime startup。tests/regarment/ 中既有產出沒有重新生成。
+- `worn_front.svg` 直接繪製固定 `rest_positions`；lambda 調整不會改變穿著表面輪廓，只會改變 rest metric／POM／2D atlas。商品圖的 3D 穿著輪廓擬合仍需後續 image-conditioned geometry 或 dressing solve。
 - 可用迭代命令：tests/regarment.exe --preset tests/regarment/preset.csv --set-zone calf:1.18:1.09 --out tests/regarment/candidate-calf。數值僅是示範 CLI 用法，不是推薦材料值或對目標圖片的擬合結果；比較時應固定相機、姿勢、光照與背景。
 - GitHub source read-back／靜態結構檢查完成；尚無 UCRT64 compile、CLI 執行、preset round-trip 執行或新 SVG／CSV。tests/compile.log 是既有 238 行人工 build 紀錄，tests/debug.log 為空檔；兩者未修改。
 - 參考 PNG URL 在目前下載與網頁來源環境皆不可讀取，因此不能推定其視角／輪廓特徵，也沒有改動原六區參數。R5 image calibration 仍 pending；P2 intrinsic asset 與 P3 shell dressing 仍維持既有 blocked／planned 狀態。
