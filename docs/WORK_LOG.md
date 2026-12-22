@@ -3068,3 +3068,12 @@ Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery
 - Bumped the hashed and serialized algorithm identity from regarment-cpu-atlas-v1 to regarment-cpu-atlas-v2 so presets created by the pre-correction implementation cannot be mistaken for outputs of this algorithm.
 - This changes only the new diagnostic's 2D atlas solver and preset identity. It does not modify source geometry, UVs, indices, winding, rise graph, renderer, shader, production solver, or any existing app behavior.
 - Source-only review confirms the sign direction and CSV column/format counts. No compiler/toolchain is available here; no numerical executable test or target build is claimed. Actual atlas residual/inversion distributions remain unmeasured until a UCRT64 run.
+
+
+## 2026-12-22 — Make uncomputed triangle values explicit
+
+- Per-triangle diagnostic initialization now sets all unevaluated floating-point metrics, area/quality/edge lengths, centroid, lambdas and zone blend to NaN; unevaluated zone indices use UINT32_MAX. This prevents zero-initialization from being mistaken for measured zero values after an early validation failure.
+- Body metric components and its determinant/relative determinant are saved immediately after calculation and before the positive-definiteness guard. A non-positive body-metric failure therefore still reports the actual computed components rather than NaN placeholders.
+- Bumped the preset algorithm identity to regarment-cpu-atlas-v3. The serialized algorithm ID and hashed algorithm ID match.
+- Static GitHub read-back confirms metrics.csv header and format string still both contain 34 fields/conversions. No C compilation or runtime test was possible.
+- This is confined to the new diagnostic source and its preset metadata; production geometry, asset ABI, scene/runtime ownership and the existing test/package graph are unchanged.
