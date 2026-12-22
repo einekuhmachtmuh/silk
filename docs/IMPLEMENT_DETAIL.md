@@ -1046,7 +1046,7 @@ $$\rho_{native}=1-(1-b)^{1/f},\quad \alpha=\min(0.98,\max(0,\rho_{native}))$$
 
 input.stretch 不再改變 density、alpha 或 dye；它只控制 restWale 向當前 UV-derived wale tangent 的鬆弛混合。這是待實測前的保守顯示策略，不表示真實拉伸布料的透射率不變。未取得目標黑色 120D 的 covering construction、course／wale spacing、fabric extension、光譜透射與反射資料前，不應以任意 solver scalar 製造 patch-shaped transparency。
 
-原始 silk.html 的 knit、filament、slub、wale 與獨立 189×82 rib 週期訊號保留作 legacy visual source。舊 native shader 將多個高頻 lane 以較高振幅疊加至 diffuse color，近距時形成規律色帶；上一輪把全部 microstructure 移除雖降低了週期對比，也同時抹去紗線／線圈資訊。2026-12-22 follow-up 已恢復低振幅 knit／filament／wale diffuse modulation，使用 pixel-stage fwidth attenuation；不恢復 slub noise 與額外 rib lane。Microstructure 不改變 coverage、solver stretch、normal 或 GGX distribution，alpha 仍只使用 view-angle baseline。
+原始 silk.html 的 knit、filament、slub、wale 與獨立 189×82 rib 週期訊號保留作 legacy visual source。舊 native shader 將多個高頻 lane 以較高振幅疊加至 diffuse color，近距時形成規律色帶；上一輪把全部 microstructure 移除雖降低了週期對比，也同時抹去紗線／線圈資訊。2026-12-22 follow-up 已恢復低振幅 knit／filament／wale diffuse modulation，使用 pixel-stage fwidth attenuation；rise chart 的兩套 signals 無條件計算後再 lerp，避免將 fwidth 放入 non-uniform branch；不恢復 slub noise 與額外 rib lane。Microstructure 不改變 coverage、solver stretch、normal 或 GGX distribution，alpha 仍只使用 view-angle baseline。
 
 當前 shader 的各向異性 GGX 使用 wale／course tangent frame，並保留 provisional F0／roughness 候選；這些數值仍未經本專案樣本量測。ddx／ddy／fwidth 只在 pixel shader 建立 tangent frame 與 microstructure footprint，不移入 VS／CS。新的紋理振幅仍是 uncalibrated appearance candidate，須以固定 camera／lighting／background 的 close-up、mid-distance 與 minified views 驗收；這不構成已完成的纖維／孔隙 microgeometry、multi-scattering、spectral absorption 或 optical calibration。
 
