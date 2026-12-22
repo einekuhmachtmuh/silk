@@ -18,6 +18,8 @@ silk.html blob（原始 audit 時）：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
 
 這是原始程式的實際分工，不表示 CPU solver 是唯一正確選擇。native 專案可把計算搬到 GPU，但必須保留輸入、狀態轉移、約束順序、碰撞條件及輸出幾何的可觀察效果；僅有「同樣使用 spring」或「同樣有 collision」不足以證明等價。
 
+**文件用途修正：**本文件是 `silk.html` 的描述性 source audit，保存舊場景、幾何、solver、shader 與互動的實際公式及執行次序。它不再是 hosiery mechanical／optical model 的規範，也不要求新模型逐式或逐步重現 HTML。新模型的物理目標、材料輸入、模型選型與驗收以 `HOSIERY_PHYSICS_ROADMAP.md` 及 `HOSIERY_DENIER_AND_RENDERING.md` 為準；HTML 公式只保留作 legacy baseline／A-B comparison。
+
 ### 1.1 本專案範圍優先於 HTML 功能清單
 
 本專案要求固定採用墨黑 120D、原始預設彈性、原始預設短裙樣式；不提供材質／設置選單，不移植手模型，不做 tear、hole、undo、repair、梯度破損或修補，不播放背景音樂。這些是 native 專案的明確範圍限制，不是對 HTML 原始行為的描述。
