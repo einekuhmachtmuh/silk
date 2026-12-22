@@ -2795,7 +2795,7 @@ Source files and relevant call sites were read back from the branch after commit
 ### Root cause
 
 - `src/skirt.c::silk_skirt_separate_panels` 的 PAVA 先對 transformed hem-angle control sequence 強制 0.0007 rad 最小間隔。
-- 之後 `silk_skirt_separate_panels_column_range` 對每個 render vertex 使用自己的 `y` 計算 `smooth(2.96,seam_y,y))，再混合該欄 hem angle 與 waist angle。因不同欄位／頂點的 blend weight 不同，最終 render row 的相鄰角差可以小於 0.0007；原測試要求其必須至少 0.00065，錯把 pre-twist control bound 當成 post-twist mesh invariant。
+- 之後 `silk_skirt_separate_panels_column_range` 對每個 render vertex 使用自己的 `y` 計算 `silk_skirt_hull_smoothstep(2.96, seam_y, y)`，再混合該欄 hem angle 與 waist angle。因不同欄位／頂點的 blend weight 不同，最終 render row 的相鄰角差可以小於 0.0007；原測試要求其必須至少 0.00065，錯把 pre-twist control bound 當成 post-twist mesh invariant。
 - 原測試以 `while (angle <= previous_angle) angle += TAU` unwrap，會把任何局部倒退也當成週期 seam，因此不是可靠的 cyclic-order test。
 - 已回讀同 branch `silk.html` 的 `separatePanels()`：其順序正是六輪 hem pairwise separation／clamp 後，逐欄逐列按 vertex height 將 hem angle 混合至 waist angle，再 radial collide；並沒有宣稱 height-blended render row 保留固定 0.0007 rad gap。此處未將 HTML solver 提升為物理規範，只用它核對既有 render behavior。
 
