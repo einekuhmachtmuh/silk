@@ -9,7 +9,7 @@
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
 
-## 最新追加 checkpoint（2026-12-22：120D hosiery coverage／microstructure）
+## 前一追加 checkpoint（2026-12-22：120D hosiery coverage／microstructure；已由本文末端的 skirt／hosiery follow-up supersede）
 
 ### Source diagnosis and fix
 
