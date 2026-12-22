@@ -225,6 +225,8 @@ Atlas edge residual mean/RMS/max 分別為 left 1.567%／2.757%／26.604%、righ
 
 ### 8.3.3 第二輪腿筒輪廓候選（2026-12-22）
 
+根目錄 `tests/regarment/report.txt`（預設 preset）記錄的 ordinary-leg proxy 為 left/right 0.262403／0.260772；隔離 candidate_01/run01 已降至 0.174867／0.173994，兩者使用相同 geometry hash。再往下調參數前，這輪改測逐列寬度 profile，而不是只比較平均 proxy。
+
 已新增 `tests/regarment/target_8447658270157-1_candidate_02.csv`。這輪保留 candidate_01 的 wale lambda，只重新分配 course lambda：ankle/calf/knee/upper_thigh/seat_rise/waistband = 1.05／1.70／1.45／2.00／2.00／1.84；所有值仍為 VISUAL_PRIOR。調整方向是降低 ankle／knee 的環向 stretch、提高 upper-thigh／seat-rise stretch，測試較不劇烈的放鬆寬度變化；不是對材料係數作物理校準。
 
 以 candidate_01 run01 的逐列 POM 與 row-mean lambda 作第一階估算，left/right 的平放寬度 max/min 約由 2.017／2.017 降至 1.575／1.553，平均 ordinary-leg proxy 約為 0.1782／0.1776。這些數字不是新 CLI run，因為舊 CSV 只保存每列的 mean lambda，無法重建 candidate_02 的精確逐 segment 積分；須由新 run01 目錄確認。照片尚未做 pixel segmentation／透視或尺寸標定，故 profile 方向只是可推翻的視覺先驗。
