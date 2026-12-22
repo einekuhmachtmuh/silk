@@ -1045,13 +1045,25 @@ static int silk_regarment_calculate_pom(
 	FILE *pom_file,
 	FILE *axial_file)
 {
-	const SilkStockingMesh *mesh = chart->mesh;
+	const SilkStockingMesh *mesh;
 	const size_t stride = (size_t)SILK_GEOMETRY_LEG_GRID_COLUMNS + 1u;
 	size_t row_index;
 	size_t column_index;
 	double circumference_sum = 0.0;
 	double relaxed_circumference_sum = 0.0;
 	size_t circumference_count = 0u;
+	size_t axial_count = 0u;
+
+	if (fit == NULL || chart == NULL || chart->mesh == NULL ||
+		pom_file == NULL || axial_file == NULL)
+	{
+		return 0;
+	}
+	mesh = chart->mesh;
+	if (mesh->rest_positions == NULL)
+	{
+		return 0;
+	}
 
 	for (row_index = 0u; row_index < SILK_REGARMENT_POM_ROWS; ++row_index)
 	{
@@ -1167,7 +1179,6 @@ static int silk_regarment_calculate_pom(
 	{
 		double worn_sum = 0.0;
 		double rest_sum = 0.0;
-		size_t count = 0u;
 
 		for (column_index = 0u; column_index <= SILK_GEOMETRY_LEG_GRID_COLUMNS; ++column_index)
 		{
@@ -1206,16 +1217,16 @@ static int silk_regarment_calculate_pom(
 			{
 				worn_sum += worn_length;
 				rest_sum += rest_length;
-				++count;
+				++axial_count;
 			}
 		}
 		chart->worn_axial_mean =
-			count > 0u ? worn_sum / (double)count : 0.0;
+			axial_count > 0u ? worn_sum / (double)axial_count : 0.0;
 		chart->rest_axial_mean =
-			count > 0u ? rest_sum / (double)count : 0.0;
+			axial_count > 0u ? rest_sum / (double)axial_count : 0.0;
 	}
 
-	return circumference_count > 0u;
+	return circumference_count > 0u && axial_count > 0u;
 }
 
 static int silk_regarment_write_metrics(
@@ -1762,8 +1773,12 @@ static int silk_regarment_build_geometry(SilkRegarmentFit *fit)
 	return 1;
 }
 
+/*
+ * POM generation populates the per-chart summary fields consumed by report.txt
+ * and the final console summary, so this output pass requires mutable fit data.
+ */
 static int silk_regarment_write_outputs(
-	const SilkRegarmentFit *fit,
+	SilkRegarmentFit *fit,
 	const char *directory)
 {
 	char path[SILK_REGARMENT_MAX_PATH];
