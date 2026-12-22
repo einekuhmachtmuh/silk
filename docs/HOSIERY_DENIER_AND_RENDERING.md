@@ -688,6 +688,16 @@ shaders/hosiery.hlsl 現在：
 - 上一輪移除 knit／filament／slub／wale／rib 的作法雖降低了週期對比，卻同時移除了 yarn／loop 的視覺資訊，造成擬真度下降。這是過度修正，不應保留為最終材質策略。
 - 新 native path 恢復低振幅 knit／filament／wale diffuse modulation；不恢復 slub noise、額外 rib lane 或任何 stretch-to-alpha。microstructure 只改變 diffuse dye 的小幅局部值，不改 coverage、solver state、normal 或 GGX distribution。GGX 仍負責寬頻方向性 sheen。
 
+### 其他可能原因與診斷分離
+
+- **週期訊號疊加／beat pattern：** knit、filament、wale 與舊 rib lane 的頻率不同，投影到曲面後會產生局部 beat／moire；UV scale 隨曲率、三角形密度與 chart mapping 改變，固定 UV frequency 不等於固定 world-space yarn density。高振幅使這些差異直接表現在 diffuse color。
+- **UV／chart seam：** ordinary UV 與 rise chart 的尺度、方向不一定連續。現有 shader 對 microstructure 使用兩套 chart blending，但 anisotropic tangent frame 仍由 ordinary UV derivatives 建立；rise transition 附近若出現方向／尺度不連續，可能影響 specular lobe。需以 tangent／wale debug output 檢查，不能只調 diffuse amplitude。
+- **Normal／GGX：** black dye 下 diffuse 本來很暗，provisional GGX F0=0.04、roughnessW/T=0.34/0.48 的 directional lobe 可能讓細小 normal 或 tangent variation 變成明顯亮暗差；這與 yarn color microstructure 是不同訊號。
+- **Coverage／stretch：** 前一版 shader 曾把 solver stretch 經 retention function 轉成 alpha，可能讓 active／release-settling patch 的局部 mesh 顯示成矩形半透明區。上一輪同時移除了這條 stretch-to-alpha 路徑及所有 microstructure，因此 release2 若看似改善，不能歸因於紋理移除；現行 shader 保留 view-angle baseline、alpha 不讀 stretch，故該改善若來自 coverage 修正應可保留。
+- **Contact／transparency／shadow：** seatContact、hemLight、per-leg front/back passes、skin occlusion 與 yarn-shadow texture 亦會產生局部 tone variation。若局部變化與 body contact 或腿部遮擋重合，不能當作 hosiery diffuse texture 的問題。
+
+下一輪固定 camera／pose／exposure／lighting，依序比較 microstructure-only diffuse、GGX-only、normal／wale tangent、alpha-only、skin/contact／yarn-shadow disabled，並拍 close-up／mid-distance。若只有 microstructure-only 出現週期色帶，調頻率／amplitude／footprint；若 GGX-only 出現，檢查 tangent／normal 與 roughness；若 alpha-only 出現矩形區，檢查 coverage；若只在 shadow/contact pass 出現，沿 occlusion／depth 路徑追查。這些是待執行的診斷，不代表本輪已完成該組 GPU A/B。
+
 ### Source change
 
 - `shaders/hosiery.hlsl` 新增 pixel-shader-only `silkBand` 與 `silkKnitMicrostructure`；頻率暫沿用 HTML-derived U×242／V×660 knit basis 與 U×157 wale basis，以便保留可辨識的 stitch-scale texture，但 diffuse modulation 限制為 1.0%、0.6%、0.4% 三個小振幅項。
