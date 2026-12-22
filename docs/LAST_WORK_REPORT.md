@@ -70,7 +70,7 @@ while (angle <= previous_angle)
 - [dca096c](https://github.com/einekuhmachtmuh/silk/commit/dca096ca9f483e0e3dfca0285c3a7a8c1f995ee4)：更新 `IMPLEMENT_DETAIL.md` §5.5–5.6。
 - [540d6ef](https://github.com/einekuhmachtmuh/silk/commit/540d6ef30ac9b3c59add3afb3002535123c7eae4)：更新 `SILK_REF.md` source／test locators。
 - [d2ac4c0](https://github.com/einekuhmachtmuh/silk/commit/d2ac4c01e8c5e364a5ef3b26f244e3502d02c1c5) 與 [8d88f3e](https://github.com/einekuhmachtmuh/silk/commit/8d88f3ec3dbc55812ca57c5413c81155c4a5a56f)：更新 `WORK_LOG.md`。
-- [d422e27](https://github.com/einekuhmachtmuh/silk/commit/d422e27a0b0cddd74b27ccd1973e59505c4e2622)：更新 `WORK_STATUS.md)。
+- [d422e27](https://github.com/einekuhmachtmuh/silk/commit/d422e27a0b0cddd74b27ccd1973e59505c4e2622)：更新 `WORK_STATUS.md`。
 
 ## 5. Recursive impact review
 
