@@ -3237,3 +3237,38 @@ Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery
 - This environment has no MSYS2 UCRT64 / MinGW-w64 compiler or Windows runtime. No `scripts/build.sh recover`, candidate_02 CLI, preset round-trip, or new atlas SVG generation was executed. No run02 output directory/report is claimed.
 - `tests/debug.log` remains 0 bytes. `tests/compile.log` remains the existing 238-line Debug/Release build and PE audit log; it contains no recover build and does not validate candidate_02. Both user-maintained logs remain unchanged.
 - Next step: run the command documented in GARMENT_RECOVER.md §4.6 on UCRT64, then compare the actual POM profile and atlas residual/inversion diagnostics before creating a third candidate.
+
+
+## 2026-12-22 — Read back candidate_02_run01 and add candidate_03 seat/rise trial
+
+### candidate_02 actual output
+
+- The latest user-designated folder tests/regarment/target_8447658270157-1_candidate_02_run01/ is present on native-d3d11-dev. Read back its report, preset, row POM, axial POM and metrics CSV. Geometry hash: d72cdeb6cd40b2af; preset hash: 9aace3eb05738356.
+- Mean relaxed circumference / axial length: left 1.068361345 / 2.997364167; right 1.071936438 / 3.017884641. Ordinary-leg proxy: 0.178216807 / 0.177597318.
+- Row-wise C_rest/2 max/min width ratios are 1.575 / 1.554. This is materially different from judging only the mean proxy: the upper ordinary-leg rows remain much wider than the narrowest rows.
+- Left/right metric valid counts are 34,962 / 34,961 of 34,976; invalid rise-bridge counts 14 / 15; ill-conditioned positive metrics 2 / 1; atlas inverted triangles 1 / 0. Mean/RMS/max edge residuals: left 1.604% / 2.784% / 25.510%; right 1.436% / 2.632% / 25.346%.
+- The sampled first invalid element 34176 on each side is body-metric-not-positive-definite, with support area about 1.1117e-19 model units² and body metric determinant about -4.6566e-10. This is a support-geometry degeneracy, not a lambda-prior issue; it remains diagnostic-only and is not repaired or deleted.
+
+### candidate_03
+
+- Added tests/regarment/target_8447658270157-1_candidate_03.csv. Only seat_rise.lambda_course changes from 2.00 to 2.90; other five course values and all six wale values are retained from candidate_02. This isolates the upper ordinary-leg circumferential metric change.
+- Because the existing recovery CLI rejected course lambda values above 2.0, updated the recovery-only tests/regarment.c guards consistently in preset loading, --set-zone override and final zone validation. Course guard is now 0.75–3.5; wale remains 0.75–2.0. Help/error text documents the separate ranges. The 3.5 ceiling is only a CLI search guard, not a material calibration or physical limit.
+- Derived negative ease at lambda_course=2.90 is about 65.5%. This is an aggressive, low-confidence VISUAL_PRIOR, not a measured 120D fabric coefficient.
+- From candidate_02 row POM, reconstructing worn circumference as old C_rest × mean_lambda_u and applying the new interpolated course lambda gives first-order left/right flat-width max/min estimates 1.198 / 1.181, mean flat widths 0.509019 / 0.511449 model units, and ordinary-leg proxies 0.169822 / 0.169473. These are pre-run estimates, not candidate_03 CLI output. No candidate_03_run01 directory or report was fabricated.
+
+### Recursive impact review
+
+- C change is confined to the independent recovery CLI built by Makefile target recover from tests/regarment.c; the file is not in the main application SOURCES, ordinary regression target, or release package dependencies. Its new course bound does not change production solver or material behavior.
+- The new candidate uses the same source geometry hash, algorithm ID, zone anchors, axis mapping and atlas iteration count. The only lambda midpoint change is seat_rise course=2.90; its metadata range is updated to 2.40–3.20. All zones remain marked VISUAL_PRIOR.
+- No production C/HLSL, geometry, UVs, indices, winding, normals, rise graph, P2 intrinsic asset, P3 solver, renderer ABI, camera/pointer, runtime, Makefile dependency graph, build script, package, or existing run artifacts were changed. worn_front.svg remains the fixed support silhouette; only rest metric/POM/atlas are parameter-sensitive.
+- Updated GARMENT_RECOVER §§4.3/4.6/4.7/9, HOSIERY_PHYSICS_ROADMAP §§8.3.3–8.3.4, WORK_STATUS and LAST_WORK_REPORT.
+
+### Validation boundary and next gate
+
+- Read back candidate_02 report and metrics; independently calculated row-wise width max/min and candidate_03 first-order estimates.
+- Static checks confirm six unique candidate_03 zones, exact anchors, values within the new CLI guards, matching provenance and valid CSV schema. The source guard occurrences and help/error messages were inspected after edits.
+- This environment has no MSYS2 UCRT64 / MinGW-w64 / Windows runtime. No C compile/link, scripts/build.sh recover, preset round-trip, candidate_03 CLI, generated candidate_03 CSV/SVG, or D3D11 runtime comparison was performed. Do not mark any of these as PASS.
+- tests/debug.log remains 0 bytes. tests/compile.log remains the existing 238-line Debug/Release regression, shader and PE audit log; it does not cover the recover target. Both user-maintained logs remain unchanged.
+- Next command on the target UCRT64 environment:
+  REGARMENT_ARGS='--preset tests/regarment/target_8447658270157-1_candidate_03.csv --out tests/regarment/target_8447658270157-1_candidate_03_run01' bash scripts/build.sh recover
+- After execution, inspect preset hash, metric validity, row POM, axial POM, atlas edge residuals/inversions and both SVGs before selecting another candidate. Full panty/seat/rise panels and P3 dressing remain incomplete.

@@ -188,7 +188,7 @@ Runtime 只載入 bake asset 並由 worn_equilibrium 初始化位置；不重新
 - R3：ordinary leg charts 的 provisional 2D atlas，以共享邊長作 iterative relaxation（目前 algorithm ID `regarment-cpu-atlas-v3`（未計算的 metric fields 以 NaN 表示）；端點校正方向已核對），報告 edge residual 與依 source UV orientation 計算的 inverted triangles；這只是近似展開，不等於完整 constrained isometric unfolding。
 - 輸出 report／preset／POM／metrics CSV 與 worn／rest-atlas SVG。
 
-CLI 另支援 `--preset FILE` 從上一輪的 schema-1／`regarment-cpu-atlas-v3` `preset.csv` 載入六區 `lambda_course`／`lambda_wale`，並可在其後以 `--set-zone` 局部覆寫；這形成可重複的人工參數回饋路徑。預設報告／CSV／SVG 輸出位置為 `tests/regarment/`，候選版本可用 `--out DIRECTORY` 分開保存。repository 已保存 candidate_01 的 run01 輸出，見 §8.3.2；但本次 source/report 增補尚未在 Windows／MSYS2 UCRT64 重建或重跑，因此不代表 R0–R3 acceptance PASS。它不進入一般 debug regression prerequisites 或 release package。P2 intrinsic asset 仍因既有 rise-bridge geometry failure 而 blocked；P3 shell dressing bake、gravity、bending、contact/friction、worn-equilibrium asset 與 runtime incremental solver 仍未實作。R4 D3D11 UI 與 R5 商品照片視覺校準亦未實作。
+CLI 另支援 `--preset FILE` 從上一輪的 schema-1／`regarment-cpu-atlas-v3` `preset.csv` 載入六區 `lambda_course`／`lambda_wale`，並可在其後以 `--set-zone` 局部覆寫；這形成可重複的人工參數回饋路徑。預設報告／CSV／SVG 輸出位置為 `tests/regarment/`，候選版本可用 `--out DIRECTORY` 分開保存。repository 已保存 candidate_01/run01 與 candidate_02/run01 的實際輸出，見 §§8.3.2–8.3.3；candidate_03 僅新增輸入 preset，尚未在 Windows／MSYS2 UCRT64 重建或重跑，因此不代表 R0–R3 acceptance PASS。它不進入一般 debug regression prerequisites 或 release package。P2 intrinsic asset 仍因既有 rise-bridge geometry failure 而 blocked；P3 shell dressing bake、gravity、bending、contact/friction、worn-equilibrium asset 與 runtime incremental solver 仍未實作。R4 D3D11 UI 與 R5 商品照片視覺校準亦未實作。
 
 材料文獻與 measurement limitations 集中見 docs/GARMENT_RECOVER.md §2.4 與 §10。特別注意：literature data 是特定 yarn／knit construction 的試驗結果，不可直接當成本產品 120D 的係數；ISO 20932-1 strip test 也不取代 biaxial、shear 或 bending characterization。
 
@@ -223,22 +223,40 @@ Atlas edge residual mean/RMS/max 分別為 left 1.567%／2.757%／26.604%、righ
 
 目前正確決策是保留 candidate_01 作普通腿筒基準，先補足 rise／panty panel mapping、完整 garment atlas 與局部幾何品質診斷，再做整件照片比對。不得把 0.174 的腿筒平均 proxy 外推成整件褲襪的 flat silhouette。
 
-### 8.3.3 第二輪腿筒輪廓候選（2026-12-22）
+### 8.3.3 candidate_02 run01 實際輸出回讀（2026-12-22）
 
-根目錄 `tests/regarment/report.txt`（預設 preset）記錄的 ordinary-leg proxy 為 left/right 0.262403／0.260772；隔離 candidate_01/run01 已降至 0.174867／0.173994，兩者使用相同 geometry hash。再往下調參數前，這輪改測逐列寬度 profile，而不是只比較平均 proxy。
+repository 現在包含 tests/regarment/target_8447658270157-1_candidate_02_run01/。讀取實際 report／preset／POM／axial POM／metrics 後，ordinary-leg 指標如下：
 
-已新增 `tests/regarment/target_8447658270157-1_candidate_02.csv`。這輪保留 candidate_01 的 wale lambda，只重新分配 course lambda：ankle/calf/knee/upper_thigh/seat_rise/waistband = 1.05／1.70／1.45／2.00／2.00／1.84；所有值仍為 VISUAL_PRIOR。調整方向是降低 ankle／knee 的環向 stretch、提高 upper-thigh／seat-rise stretch，測試較不劇烈的放鬆寬度變化；不是對材料係數作物理校準。
+| 指標 | left | right |
+|---|---:|---:|
+| Mean relaxed circumference | 1.068361345 | 1.071936438 |
+| Mean relaxed axial length | 2.997364167 | 3.017884641 |
+| Idealized half-circumference／axial-length proxy | 0.178216807 | 0.177597318 |
+| Metric valid／total | 34,962／34,976 | 34,961／34,976 |
+| Invalid rise-bridge elements | 14 | 15 |
+| Ill-conditioned positive metrics | 2 | 1 |
+| Atlas inverted triangles | 1 | 0 |
+| Edge residual mean／RMS／max | 1.604%／2.784%／25.510% | 1.436%／2.632%／25.346% |
 
-以 candidate_01 run01 的逐列 POM 與 row-mean lambda 作第一階估算，left/right 的平放寬度 max/min 約由 2.017／2.017 降至 1.575／1.553，平均 ordinary-leg proxy 約為 0.1782／0.1776。這些數字不是新 CLI run，因為舊 CSV 只保存每列的 mean lambda，無法重建 candidate_02 的精確逐 segment 積分；須由新 run01 目錄確認。照片尚未做 pixel segmentation／透視或尺寸標定，故 profile 方向只是可推翻的視覺先驗。
+實際 row POM 的 half-circumference max/min 為 1.575／1.554。這顯示 candidate_02 的 mean proxy 不能描述高度方向的寬度 profile；腿筒上段仍比最窄 row 寬約 55–57%。因此下一輪將針對 seat/rise 起始附近的 course parameter 作單變量試驗。
 
-重跑命令：
+metrics.csv 顯示兩側 element 34176 均因 body-metric-not-positive-definite 失敗；support area 約 1.1117e-19，body metric determinant 約 -4.6566e-10。這是 rise-bridge support geometry degeneracy，並非 lambda 可校正的材料問題。invalid elements 仍保留，不修改 topology／winding，也不放寬 metric guard。
+
+### 8.3.4 candidate_03 seat／rise course profile trial（2026-12-22）
+
+新增 tests/regarment/target_8447658270157-1_candidate_03.csv。本輪只把 seat_rise.lambda_course 由 2.00 改為 2.90；其他五區 course 值與所有 wale 值沿用 candidate_02。此隔離變因讓 profile 變化可歸因於上段環向 rest metric，而非同時改動縱向軸長。
+
+Course parser ceiling 在 recovery-only tests/regarment.c 中由 2.0 放寬至 3.5（wale 仍為 2.0），以允許這個候選值。這只是 CLI search guard，不代表材料可達的 stretch 上限；2.90 對應約 65.5% derived negative ease，仍是高度不確定的 VISUAL_PRIOR，不是實測係數。沒有修改 production geometry、solver、renderer、HLSL 或 runtime。
+
+以 candidate_02/run01 的逐列 POM、舊 row lambda 與 candidate_03 新 course interpolation 作第一階估算，left/right flat-width max/min 約為 1.198／1.181、mean flat width 約為 0.509019／0.511449 model units，沿用 run01 axial mean 後的 ordinary-leg proxy 約 0.169822／0.169473。這不是 candidate_03 CLI 結果；必須實際執行後以新的 POM、metrics 與 SVG 取代此估算。
+
+執行命令：
 
 ```sh
-REGARMENT_ARGS='--preset tests/regarment/target_8447658270157-1_candidate_02.csv --out tests/regarment/target_8447658270157-1_candidate_02_run01' bash scripts/build.sh recover
+REGARMENT_ARGS='--preset tests/regarment/target_8447658270157-1_candidate_03.csv --out tests/regarment/target_8447658270157-1_candidate_03_run01' bash scripts/build.sh recover
 ```
 
-這輪不改 C source 或 production geometry；`worn_front.svg` 仍固定畫原始 support geometry。完整 panty／seat／rise atlas 與 P3 dressing solve 未完成，candidate_02 只針對 ordinary-leg rest-width profile，不能作全件輪廓擬合結論。
-
+目前尚未生成 candidate_03_run01。完整 panty／seat／gusset／rise mapping、像素分割、尺寸標定與 P3 dressing solve 仍未完成，因此不作整件褲襪輪廓已匹配的結論。
 ## 9. 測試矩陣
 
 ### Mechanical／material

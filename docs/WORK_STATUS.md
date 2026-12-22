@@ -2,26 +2,27 @@
 
 更新日期：2026-12-22
 工作分支：native-d3d11-dev
-本輪工作：檢視目標平放褲襪 PNG 與 candidate_01/run01 逐列 POM，新增 candidate_02 以調整 ordinary-leg 放鬆寬度 profile。
-本輪 source change：無 C／HLSL source change；新增 tests/regarment/target_8447658270157-1_candidate_02.csv，並更新 recovery／roadmap／工作紀錄文件。
-文件同步：GARMENT_RECOVER.md §4.6、HOSIERY_PHYSICS_ROADMAP.md §8.3.3、WORK_STATUS.md、WORK_LOG.md、LAST_WORK_REPORT.md。
-實際產物：candidate_02 preset 已建立；candidate_01_run01 是唯一已存在的 CLI 輸出。本輪沒有建立 candidate_02_run01 或新的 report／CSV／SVG。
-迭代比較：根目錄 report.txt（預設 preset）proxy 0.262403／0.260772；candidate_01/run01 為 0.174867／0.173994；candidate_02 的 first-order 預估 profile max/min 1.575／1.553、proxy 0.1782／0.1776，並非 CLI 數據。
-驗證邊界：沒有 MSYS2 UCRT64／MinGW-w64／Windows runtime，未執行 recover build、CLI、preset round-trip 或 run02。tests/debug.log 為 0 bytes；tests/compile.log 是舊的 238-line Debug／Release build/regression/shader/PE 記錄，不包含 recover。兩份人工 logs 未修改。
-目標圖：ref/8447658270157-1.png 已從 branch 讀取並目視檢查；沒有 pixel segmentation 或尺寸標定。
+本輪工作：回讀 candidate_02_run01 的實際輸出，依逐列 POM 設計 candidate_03，放寬 recovery-only CLI 的 course lambda 輸入上限，並同步更新文件。
+本輪 source change：僅修改 tests/regarment.c 的 course lambda parser／CLI guard（上限 2.0→3.5）；新增 tests/regarment/target_8447658270157-1_candidate_03.csv。沒有修改 production C／HLSL 或幾何。
+文件同步：GARMENT_RECOVER.md §§4.3、4.6、4.7、9；HOSIERY_PHYSICS_ROADMAP.md §§8.3.3–8.3.4；WORK_STATUS.md、WORK_LOG.md、LAST_WORK_REPORT.md。
+實際產物：candidate_02_run01 的 report／preset／POM／axial POM／metrics／SVG 已存在；candidate_03 preset 已新增；candidate_03_run01 尚未執行，沒有新 report／CSV／SVG。
+candidate_02 實測：ordinary-leg proxy 左右 0.178216807／0.177597318；flat-width max/min 1.575／1.554；invalid metric 14／15（均 rise bridge）；atlas inverted 1／0；max edge residual 25.510%／25.346%。
+candidate_03 預估：seat_rise lambda_course=2.90，其他 zone 不變；flat-width max/min 約 1.198／1.181，ordinary-leg proxy 約 0.169822／0.169473。這些只是一階估算，不是 CLI 數據。
+驗證邊界：沒有 MSYS2 UCRT64／MinGW-w64／Windows runtime，未執行本輪 recovery C compile、recover CLI、preset round-trip 或 candidate_03 atlas generation。tests/debug.log 為 0 bytes；tests/compile.log 是既有 Debug／Release build/regression/shader/PE 記錄，不包含 recover。兩份人工 logs 未修改。
+目標圖：ref/8447658270157-1.png 已讀取並目視檢查；沒有 pixel segmentation、尺寸標定或 contour extraction。
 文件職責：本文件是唯一 current-state 摘要；技術決策與遞迴影響見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
-## Current checkpoint（2026-12-22：candidate_02 ordinary-leg width-profile prior）
+## Current checkpoint（2026-12-22：candidate_02 run01 read-back and candidate_03 seat/rise trial）
 
-- 已讀取 `ref/8447658270157-1.png`，確認它是正面平放的完整褲襪。照片只作視覺先驗；沒有 pixel segmentation、尺寸標定或 contour extraction。
-- 根目錄 `tests/regarment/report.txt`（預設 `preset.csv`）的 left/right ordinary-leg proxy 為 0.262403／0.260772；隔離 candidate_01/run01 已降至 0.174867／0.173994。兩者 geometry hash 均為 `d72cdeb6cd40b2af`。
-- candidate_01/run01 的平均 ordinary-leg proxy 為 left/right 0.174867／0.173994，但逐列 `0.5 * estimated_relaxed_circumference` 的寬度 max/min 約為 2.017／2.017。平均 proxy 不足以描述腿筒寬度沿高度的分布。
-- 新增 `tests/regarment/target_8447658270157-1_candidate_02.csv`。course lambda（ankle/calf/knee/upper_thigh/seat_rise/waistband）=1.05／1.70／1.45／2.00／2.00／1.84；wale lambda 維持 candidate_01 的 1.045／1.055／1.065／1.080／1.120／1.075。所有欄位仍標記 VISUAL_PRIOR。
-- 由 run01 row-mean lambda 做第一階估算，candidate_02 left/right flat-width max/min 約 1.575／1.553，平均 flat width 0.5342／0.5360 model units，ordinary-leg proxy 約 0.1782／0.1776。這不是 CLI 輸出；新 run 的 per-segment POM 與 atlas diagnostics 才是判定依據。
-- 遞迴影響：只新增獨立 preset 並更新文件。未修改 tests/regarment.c、production C/HLSL、geometry／UV／indices／rise topology、intrinsic asset、solver、renderer、camera／pointer、runtime、Makefile、build script 或 package。candidate_02 指定獨立輸出目錄，不覆寫 candidate_01。
-- 尚未在 UCRT64 執行 `scripts/build.sh recover`，未產生 candidate_02_run01；不能宣稱 build／CLI／preset round-trip／atlas visual acceptance PASS。tests/debug.log 0 bytes、tests/compile.log 舊 238 lines，均未修改。
-- 下一步：在 UCRT64 執行 GARMENT_RECOVER.md §4.6 的命令，讀取實際 report／POM／axial POM／metrics／SVG，再決定下一輪參數。完整 panty／seat／rise panel mapping 及 P3 dressing 仍未完成。
-
+- candidate_02_run01 的 geometry hash 為 d72cdeb6cd40b2af、preset hash 為 9aace3eb05738356。實際 mean relaxed circumference／axial length：left 1.068361345／2.997364167，right 1.071936438／3.017884641；ordinary-leg proxy 0.178216807／0.177597318。
+- 從實際 pom.csv 計算 flat-width max/min：left 1.575、right 1.554。平均 proxy 看似接近舊視覺先驗，但腿筒寬度沿高度仍有明顯變化。
+- Metrics：left/right valid elements 34,962／34,961（各自總數 34,976）；invalid rise-bridge elements 14／15；ill-conditioned positive metrics 2／1；atlas inverted triangles 1／0。Edge residual mean/RMS/max：left 1.604%／2.784%／25.510%，right 1.436%／2.632%／25.346%。兩側 element 34176 都是 body-metric-not-positive-definite，support area 約 1.1117e-19 model units²。
+- 新增 candidate_03，只把 seat_rise.lambda_course 由 2.00 調至 2.90；其他 zone course 值與所有 wale 值沿用 candidate_02。Course CLI guard 由 2.0 擴至 3.5，wale 仍為 2.0；這只代表輸入/search 範圍，不是材料物理上限。參數仍是 VISUAL_PRIOR。
+- candidate_03 first-order estimates：flat-width max/min 1.198／1.181、mean flat width 0.509019／0.511449 model units、ordinary-leg proxy 0.169822／0.169473。估算使用 candidate_02 row POM 回推 worn circumference，再套新 course interpolation；尚非實際 CLI 輸出。
+- Recursive impact：只改 recovery-only CLI 的 preset／override／final validation guards 及 help/error text，另新增獨立候選 CSV、更新文件。沒有改正式 geometry、UV／indices／rise topology、P2 intrinsic asset、P3 solver、production solver、HLSL／CSO、renderer、camera／pointer、runtime、Makefile、build script 或 package。Candidate output path 是新目錄，不覆寫先前產物。
+- 本環境沒有 MSYS2 UCRT64／MinGW-w64，沒有編譯或執行 recovery CLI；candidate_03_run01 不存在。沒有宣稱 source build／preset round-trip／POM generation／atlas visual PASS。
+- tests/debug.log 為 0 bytes；tests/compile.log 的既有 238-line Debug／Release PASS 不包含 recover，不能驗證本輪修改；兩份 logs 保持未修改。
+- 下一步：在 UCRT64 執行 GARMENT_RECOVER.md §4.7 的命令，檢查新 report、preset hash、逐列 POM、axial POM、metrics、atlas residual／inversions 與 SVG，再決定是否保留 seat_rise 2.90。Full panty／seat／rise mapping 與 image pixel calibration 仍 pending。
 ## Previous checkpoint（2026-12-22：candidate_01 run01 feedback and report proxy）
 
 - 目標 PNG 是腰頭／臀片與兩條腿連接的完整平放褲襪；普通腿筒 proxy 仍定義為 `r_leg=(0.5*mean relaxed circumference)/mean relaxed axial length`。0.5 是圓筒前後兩層重合的理想化寬度，不代表 panty／rise 裁片寬度。
