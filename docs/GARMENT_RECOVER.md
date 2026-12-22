@@ -99,6 +99,17 @@ Zone anchor 之間以連續插值取得 lambda，避免在單一 row 形成不�
 
 這些可在有可追溯樣本或供應商資料後再加入。視覺擬合得到的 lambda 只能稱為 appearance-driven estimate。
 
+### 2.4 材料力學文獻核對與可用範圍
+
+已核對的針織物研究支持不可把褲襪當成各向同性、線性、單軸彈簧，但不能直接提供本專案這件 120D 商品的材料係數：
+
+- Jovanović、Penava、Vrljičak（2022）對含 elastane 針織物作循環載入／卸載測試，指出 elastane 含量會影響彈性區域與卸載後未恢復變形；其 wale／course 方向性差異也支持分方向記錄 response。研究樣本與本商品的 yarn／knit construction 未證明相同，因此只作方向性與循環行為的 literature prior。
+- Tekerek 等人（2019 online first；2020 卷期）以實驗研究 knitted textiles 的多尺度機械行為，支持 loop／yarn 結構與 fabric-level response 不能只用一個 scalar stretch 描述。
+- Maqsood（2016）研究 polyamide/elastane compression-sportswear knitted fabrics 的拉伸、恢復與壓縮性質；它顯示產品的紗線及針織結構參數會改變伸長與回復。此研究對本專案材質類型較接近，但並非本商品的 tech pack 或同批樣本。
+- du Pasquier 等人（2026）提出 weft-knitted fabric 的多層級機械建模與計算設計框架，支持以實驗資料約束 homogenized／multiscale 模型，而非從 denier 單獨反推出 shell modulus。
+
+因此這輪只把六區 lambda_course／lambda_wale 當作 VISUAL_PRIOR 的 fit parameters。沒有將文獻中的模數、load、伸長率或 elastane 含量移植為本商品係數；也沒有新增 bending、shear stiffness、density、friction 或 hysteresis constants。取得樣本後，應至少分別量測 course／wale tensile response、biaxial response、in-plane shear、bending 及 load–unload cycles。ISO 20932-1:2018 可作 fabric elasticity strip-test 的標準方法起點，但單軸 strip test 不能取代雙軸／剪切測試。
+
 ## 3. 反推計算
 
 ### 3.1 從穿著目標度量反推 intrinsic rest metric
@@ -117,7 +128,7 @@ Zone anchor 之間以連續插值取得 lambda，避免在單一 row 形成不�
 
 這是以方向性 stretch 假設反推的 **intrinsic material metric**。它足以估計每個 element 在未伸長狀態下的局部長度與剪切度量，但不是一組應力、彈性模數、彎曲係數或自由 3D shape。
 
-每個 element 計算前須驗證 finite values、UV differential、body metric 正定性及 rest metric 正定性。若 `g_rest_uu <= 0`、`g_rest_vv <= 0`、determinant 非正或相對品質低於明確的數值門檻，該 element 應標記為 invalid 並輸出完整診斷；不能用 abs(det)、任意 epsilon 或篡改三角形位置將其轉成有效資料。
+每個 element 計算前須驗證 finite values、UV differential、body metric 正定性及 rest metric 正定性。若 body metric 不是 positive-definite，或 rest metric determinant 不符合既有 intrinsic path 使用的 1e-18 guard，該 element 標記 invalid 並輸出完整診斷；不能用 abs(det)、任意 epsilon 或篡改三角形位置將其轉成有效資料。相對 determinant 小於 1e-10 目前只列為 ill-conditioned warning，仍保留 positive metric 與 source triangle 診斷；這個警告門檻不是材料常數，也不是本商品的實驗 cut-off。
 
 ### 3.2 由 metric 推回 relaxed POM
 
@@ -133,7 +144,7 @@ Zone anchor 之間以連續插值取得 lambda，避免在單一 row 形成不�
 
 `L_rest(column) = sum_r(length_worn_segment(r) / lambda_wale(segment_midpoint(r)))`
 
-跨越無效／reserved vertices 的 segment 不得直接累加；需依實際 chart／rise graph mapping 判定其是否屬於連續 material path。所有計算結果保留 model-space units，並同時保存對應的 worn value、lambda、zone bracket 與 provenance。
+跨越無效／reserved vertices 的 segment 不得直接累加；需依實際 chart／rise graph mapping 判定其是否屬於連續 material path。第一版 CSV 仍逐列輸出可用 segment 數及 full_ring flag；只有完整 128-segment U ring 才納入平均周長摘要。縱向 CSV 同樣輸出 full_column flag；只有完整 113-segment V column 才納入平均軸向摘要。所有計算結果保留 model-space units。
 
 ### 3.3 由 rest metric 產生可視覺檢查的 2D pattern
 
@@ -144,6 +155,8 @@ Zone anchor 之間以連續插值取得 lambda，避免在單一 row 形成不�
 3. 以 edge-length residual 最小化求得 2D vertex positions；每個 element 的 shear／off-diagonal metric term 仍必須參與目標 edge lengths。
 4. 對無法在 2D 平面完全保持全部 rest-edge lengths 的 chart，保存 residual 並以 debug heat map 顯示，不把 flattened result 宣稱為無失真的幾何展開。
 5. 左右腿 chart 分開輸出；rise／panty panel 暫以獨立診斷區表示，待 rise topology 的有效性政策確定後才把兩側合併成完整 pattern。
+
+目前 CPU prototype 的 atlas 只做第一階段近似：先依每列及每欄的平均 rest segment length 建立平面初值，再對共享 triangle edges 做固定權重（0.35）的迭代 edge-length relaxation；預設 80 iterations，最多 500。最初兩個 atlas vertices 固定以約束剛體自由度。程式輸出 mean／RMS／max edge relative residual 及 inverted triangle count。它不是完整 constrained least-squares／isometric unfolding solver，也沒有保證全域收斂；edge residual 與 inversion 數字是必要診斷，不能以 SVG 外觀代替。
 
 這個 2D atlas 是材料度量與 POM 的視覺化，不是自由懸垂的 3D 未穿褲襪。若後續需要 3D relaxed garment，必須另行選定 embedding／pattern-to-3D 方法，並以 bending、重力、邊界與接觸模型求解；不能只把當前 body surface 沿法線縮回某個固定百分比。
 
@@ -172,7 +185,7 @@ Zone anchor 之間以連續插值取得 lambda，避免在單一 row 形成不�
 - 不靜默刪面、不移動 vertex、不放寬 determinant threshold，也不假定其餘 rise triangles 都有效。
 - 第一階段的可靠 POM／pattern 結果以通過幾何檢查的普通 leg-chart elements 為主；rise、panty、waist transition 必須在報告中列出 coverage 與未解問題。
 
-目前 P2 intrinsic asset 尚未成功 bake，P3 dressing solve 尚未實作。因此 prototype 不依賴 `intrinsic_rest_v1.bin`；它直接讀取成功建立的 `SilkSceneGeometry`，在自己的 diagnostic data owner 中建立 provisional inverse result。
+目前 P2 intrinsic asset 尚未成功 bake，P3 dressing solve 尚未實作。因此 prototype 不依賴 `intrinsic_rest_v1.bin`；它直接呼叫既有 `silk_profile_initialize`、`silk_geometry_build_stocking_mesh` 與 `silk_geometry_build_rise_stitch_graph`，在自己的 `SilkRegarmentFit` 中 own 兩份來源 `SilkStockingMesh`、rise graph 與 derived diagnostics。它沒有複製另一套 profile／body geometry evaluator，也不修改正式 scene 的 geometry。
 
 ## 4. Prototype app 架構
 
