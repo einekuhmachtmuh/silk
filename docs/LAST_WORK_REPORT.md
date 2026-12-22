@@ -71,7 +71,7 @@ Runtime call path：
 - `44655e44f7e2333830e23de6ee0a8de0ce38577f`、`c724e935ce7411d25edba08106d406f8e555285a`、`caa1a014f8a7f45a939bc3ca7b3a62a27f626af4` — flush diagnostic formatting／precondition／mapping attribution。
 - `bf0e3d85a1a661cfd8b4d03a8aabce666ffb85af` — derivative-safe rise chart blending。
 - `970c0b4dff54b27482328e6f9e7677a5c2046038`、`ccdea1be15b02dcc22f73b6954f9f70cd8c197fb`、`98663f54165079e19fa2c270e9b20aed550c2e60`、`3e6ba013c7d4d112afbea708879cffafc81950a0`、`846b82b5c4af0735c59280ce7594835fdec73946` — IMPLEMENT_DETAIL／SILK_REF／HOSIERY_DENIER_AND_RENDERING／WORK_LOG 等文件同步。
-- Latest branch head read-back：`9f63442018e1d38851f81ec7605e2cf1e41ada2c`。
+- Latest source / guide commits are listed above; subsequent documentation-only commits update this report and current status.
 
 ## 6. Recursive impact review
 
