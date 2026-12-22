@@ -39,6 +39,7 @@ typedef struct SilkRegarmentElement
 	double rest_area;
 	double relative_determinant;
 	double support_area;
+	double support_quality;
 	double support_edge_lengths[3];
 	double uv_determinant;
 	double body_determinant;
@@ -366,6 +367,14 @@ static int silk_regarment_compute_element(
 	{
 		element->failure = "support-area-zero";
 		return 0;
+	}
+	{
+		double edge_square_sum =
+			element->support_edge_lengths[0] * element->support_edge_lengths[0] +
+			element->support_edge_lengths[1] * element->support_edge_lengths[1] +
+			element->support_edge_lengths[2] * element->support_edge_lengths[2];
+		element->support_quality = edge_square_sum > 0.0 ?
+			(4.0 * sqrt(3.0) * element->support_area) / edge_square_sum : 0.0;
 	}
 
 	for (axis = 0u; axis < 3u; ++axis)
@@ -1137,9 +1146,12 @@ static int silk_regarment_calculate_pom(
 				worn_length += segment_length;
 				rest_length += segment_length / lambda_v;
 			}
-			worn_sum += worn_length;
-			rest_sum += rest_length;
-			++count;
+			if (segment_count == SILK_REGARMENT_POM_ROWS - 1u)
+			{
+				worn_sum += worn_length;
+				rest_sum += rest_length;
+				++count;
+			}
 		}
 		chart->worn_axial_mean =
 			count > 0u ? worn_sum / (double)count : 0.0;
@@ -1162,8 +1174,10 @@ static int silk_regarment_write_metrics(
 		return 0;
 	fprintf(
 		file,
-		"side,element,rise,vertex_a,vertex_b,vertex_c,valid,failure,centroid_y,"
-		"lambda_course,lambda_wale,lambda_u,lambda_v,g_uu,g_uv,g_vv,relative_determinant,rest_area\n");
+		"side,element,rise,bridge_band,station_interval,triangle_half,vertex_a,vertex_b,vertex_c,"
+		"valid,failure,centroid_y,lambda_course,lambda_wale,lambda_u,lambda_v,"
+		"support_area,support_quality,edge_ab,edge_bc,edge_ca,uv_determinant,body_determinant,"
+		"g_uu,g_uv,g_vv,relative_determinant,rest_area\n");
 
 	for (chart_index = 0u; chart_index < 2u; ++chart_index)
 	{
@@ -1172,21 +1186,61 @@ static int silk_regarment_write_metrics(
 		for (element_index = 0u; element_index < chart->triangle_count; ++element_index)
 		{
 			const SilkRegarmentElement *element = &chart->elements[element_index];
-			fprintf(
-				file,
-				"%d,%zu,%u,%u,%u,%u,%u,%s,%.12g,%.9g,%.9g,%.9g,%.9g,"
-				"%.12g,%.12g,%.12g,%.12g,%.12g\n",
-				chart->mesh->side, element_index,
-				element_index >= chart->base_triangle_count ? 1u : 0u,
-				element->vertex_indices[0], element->vertex_indices[1], element->vertex_indices[2],
-				element->valid, element->failure, element->centroid_y,
-				element->lambda_course, element->lambda_wale, element->lambda_u, element->lambda_v,
-				element->metric_uu, element->metric_uv, element->metric_vv,
-				element->relative_determinant, element->rest_area);
+			{
+				size_t bridge_triangle_index = element_index - chart->base_triangle_count;
+				size_t triangles_per_band =
+					(size_t)(SILK_GEOMETRY_RISE_STATION_COUNT - 1u) * 2u;
+				size_t bridge_band = element_index >= chart->base_triangle_count ?
+					bridge_triangle_index / triangles_per_band : 0u;
+				size_t bridge_local = element_index >= chart->base_triangle_count ?
+					bridge_triangle_index % triangles_per_band : 0u;
+				fprintf(
+					file,
+					"%d,%zu,%u,%zu,%zu,%zu,%u,%u,%u,%u,%s,%.12g,"
+					"%.9g,%.9g,%.9g,%.9g,%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,"
+					"%.12g,%.12g,%.12g,%.12g,%.12g,%.12g\n",
+					chart->mesh->side, element_index,
+					element_index >= chart->base_triangle_count ? 1u : 0u,
+					bridge_band, bridge_local / 2u, bridge_local % 2u,
+					element->vertex_indices[0], element->vertex_indices[1], element->vertex_indices[2],
+					element->valid, element->failure, element->centroid_y,
+					element->lambda_course, element->lambda_wale, element->lambda_u, element->lambda_v,
+					element->support_area, element->support_quality,
+					element->support_edge_lengths[0], element->support_edge_lengths[1],
+					element->support_edge_lengths[2], element->uv_determinant,
+					element->body_determinant,
+					element->metric_uu, element->metric_uv, element->metric_vv,
+					element->relative_determinant, element->rest_area);
+			}
 		}
 	}
 
 	return fclose(file) == 0;
+}
+
+static uint64_t silk_regarment_make_preset_hash(const SilkRegarmentFit *fit)
+{
+	uint64_t hash = UINT64_C(14695981039346656037);
+	size_t zone_index;
+
+	hash = silk_regarment_hash_bytes(hash, &fit->geometry_hash, sizeof(fit->geometry_hash));
+	hash = silk_regarment_hash_bytes(hash, &fit->axis_swap, sizeof(fit->axis_swap));
+	hash = silk_regarment_hash_bytes(hash, &fit->iterations, sizeof(fit->iterations));
+	for (zone_index = 0u; zone_index < SILK_REGARMENT_ZONE_COUNT; ++zone_index)
+	{
+		const SilkRegarmentZone *zone = &fit->zones[zone_index];
+		size_t name_length = strlen(zone->name) + 1u;
+
+		hash = silk_regarment_hash_bytes(hash, zone->name, name_length);
+		hash = silk_regarment_hash_bytes(hash, &zone->anchor_y, sizeof(zone->anchor_y));
+		hash = silk_regarment_hash_bytes(hash, &zone->course_min, sizeof(zone->course_min));
+		hash = silk_regarment_hash_bytes(hash, &zone->course_max, sizeof(zone->course_max));
+		hash = silk_regarment_hash_bytes(hash, &zone->wale_min, sizeof(zone->wale_min));
+		hash = silk_regarment_hash_bytes(hash, &zone->wale_max, sizeof(zone->wale_max));
+		hash = silk_regarment_hash_bytes(hash, &zone->course, sizeof(zone->course));
+		hash = silk_regarment_hash_bytes(hash, &zone->wale, sizeof(zone->wale));
+	}
+	return hash;
 }
 
 static int silk_regarment_write_preset(
@@ -1682,8 +1736,12 @@ static int silk_regarment_write_outputs(
 			return 0;
 		}
 	}
-	if (fclose(pom_file) != 0 || fclose(axial_file) != 0)
-		return 0;
+	{
+		int pom_close_status = fclose(pom_file);
+		int axial_close_status = fclose(axial_file);
+		if (pom_close_status != 0 || axial_close_status != 0)
+			return 0;
+	}
 
 	if (!silk_regarment_join_path(path, directory, "metrics.csv") ||
 		!silk_regarment_write_metrics(path, fit))
@@ -1786,14 +1844,7 @@ static int silk_regarment_run(int argc, char **argv)
 	if (!silk_regarment_build_geometry(&fit))
 		goto cleanup;
 
-	fit.preset_hash = silk_regarment_hash_bytes(
-		UINT64_C(14695981039346656037), &fit.geometry_hash, sizeof(fit.geometry_hash));
-	fit.preset_hash = silk_regarment_hash_bytes(
-		fit.preset_hash, &fit.axis_swap, sizeof(fit.axis_swap));
-	fit.preset_hash = silk_regarment_hash_bytes(
-		fit.preset_hash, &fit.iterations, sizeof(fit.iterations));
-	fit.preset_hash = silk_regarment_hash_bytes(
-		fit.preset_hash, fit.zones, sizeof(fit.zones));
+	fit.preset_hash = silk_regarment_make_preset_hash(&fit);
 
 	for (zone_index = 0u; zone_index < 2u; ++zone_index)
 	{
