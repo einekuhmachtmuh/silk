@@ -2,11 +2,34 @@
 
 更新日期：2026-12-22
 工作分支：native-d3d11-dev
-本輪工作：修正 V3 JSONL header 缺少 skirt／hem static index buffers 的 schema mismatch；移除 150 frames 重複序列化，強化 comparator topology validation，釐清 raw／gzip byte accounting
+本輪工作：核對 ordinary／rise 的 V3 150-step repeatability；兩者數值比較均完全相同且無結構差異，更新當前驗收狀態與下一個 native comparison gate
 最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
 最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪程式碼：tests/html_test/silk_M.html 將 skirt／hem index buffers 唯一放入 initial header，frame 僅保留 per-step derived arrays；reference_repeatability.html 驗證 metadata、triangle index buffer descriptor／vertex bounds 並拒絕 frame 重複索引。Capture status 明確區分未壓縮 JSONL bytes 與實際寫入 bytes。未修改 authoritative silk.html、native C／HLSL／CSO／ABI、build scripts 或人工 tests logs。
+本輪程式碼：未修改 source。既有 tests/html_test/silk_M.html／reference_repeatability.html V3 schema 與 static index ownership 修正，已由提交的 ordinary／rise diff 摘要顯示完成 150-frame streaming comparison；本輪只同步比較證據、Stage 5 gate 與文件。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
+
+## 最新追加狀態（2026-12-22：V3 ordinary／rise 150-step repeatability）
+
+### 比較結果
+
+- [ordinary_diff.txt](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/ordinary_diff.txt)：Initial state + 150 frames；7,777 numeric fields、91,986,453 numeric values；91,986,453 個數值完全相同；typed-array bitwise-equal 91,929,092 elements；0 個 differing fields、0 個 structural／non-numeric differences。
+- [rise_diff.txt](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/html_test/rise_diff.txt)：Initial state + 150 frames；7,776 numeric fields、102,961,815 numeric values；102,961,815 個數值完全相同；typed-array bitwise-equal 102,852,741 elements；0 個 differing fields、0 個 structural／non-numeric differences。
+- Comparator 的數值相等判斷使用 `Object.is`（並把成對 NaN 視為相同）；typed-array 原始 bytes equality 是另外統計的欄位。兩個統計不可混用，也不能由 bitwise-equal 未達 100% 推論數值有差異。Comparator 未套用 tolerance；兩份摘要均記錄所有數值 exact match。
+
+### 判斷與邊界
+
+- ordinary 與 rise 各自的兩份 V3 captures 已通過 comparator 的 header／scenario／clock／input／topology／per-frame layout 驗證及 150-frame streaming comparison；兩個 scenario 各自達成 HTML capture repeatability gate。
+- 這只表示同一 scenario 在 comparator 檢查的 Initial state + 150 frames 內可重複；ordinary 與 rise 不互相比較，也沒有任何 native state 參與比較。它不是 native equivalence、per-field tolerance acceptance 或 Stage 5 freeze。
+- `silk_M.html` 仍輸出 `comparisonReady=false`、`tolerances=null`；這是正確狀態，因 comparator 只檢查 HTML capture repeatability，並未建立 accepted golden 或 native tolerance。不得把它們改成 ready／非 null 來代表這次 repeatability PASS。
+- GitHub `tests/html_test/` 目前只有兩份 diff 摘要、HTML test page、comparator 與 Chrome launcher，沒有原始 `.jsonl`／`.jsonl.gz` capture pairs。摘要不能重建每一欄的數值，因此本 branch checkout 目前沒有可供 native decoder／comparator 讀取的 HTML golden files，也無法在此重新執行完整 compare。
+
+### 下一個實作閘門
+
+1. 先讓 ordinary 與 rise 的原始 V3 JSONL（或 JSONL.GZ）capture pair 可由 native test environment 讀取；不要以 diff 摘要代替原始資料。
+2. 依 V3 header／frame schema 將 HTML initial、stocking／contact／drape／skirt 與 per-step derived-render fields 映射到 native owners，建立 streaming decoder／comparator；明確定義每欄數值語意、單位、精度及容許誤差。
+3. 將有實際 HTML golden input 的比較接入 Debug regression，再以同一固定 150-step input 驗證 native 結果。完成前不宣稱 Stage 5 freeze，也不開始 authoritative solver／HLSL optimization。
+
+本次只更新狀態與規格文件，沒有修改 `silk_M.html`、comparator、authoritative `silk.html`、native C／HLSL／CSO／ABI、build scripts 或人工 `tests/compile.log`／`tests/debug.log`。本次沒有重跑 Windows/UCRT64 build、native regression 或 D3D11 runtime。
 
 ## 最新追加狀態（2026-12-22：V3 static skirt／hem index buffers header correction）
 
@@ -34,8 +57,8 @@
 - V8 syntax parse：silk_M.html 主 app script、profiler script 與 reference_repeatability.html comparator 均 PASS。
 - Source assertions：skirt／hem index buffers 位於 initial header，frame capture 不再包含它們；metadata staticIndexBufferLayout 與 raw／stored size labels 存在。
 - Synthetic V3 header／frame validation：合法 header／frame 皆 0 errors；缺 hem index、越界 index、錯誤 static layout 被拒；frame 重複 static index 被拒。index helper 也拒絕 missing、非 triangle length、錯誤 typed-array type。這些不是 Chrome integration test。
-- 本環境沒有使用者的 Windows Chrome／WebGL／File System Access runtime；未實際產生 ordinary／rise V3 JSONL(.gz)、未驗證完整 gzip footer／filesystem read-back，也未測量新檔案大小。不得將 source／synthetic validation 寫成 Chrome integration PASS。
-- 需在目標 Chrome 重新產生 ordinary 與 rise V3 captures；各至少兩次，以更新 comparator 檢查 repeatability。Stage 5 前不建立 tolerances、不實作／宣稱 native equivalence，也不修改 authoritative solver／HLSL。
+- 上述 syntax／source／synthetic checks 是 static-index correction 當時的驗證，不是該次修改的 Chrome integration。其後提交的 ordinary／rise diff 已記錄兩組 V3 capture pairs 完成 150-frame streaming comparison；最新數值見本文件最前面的 repeatability section。
+- 原始 JSONL／JSONL.GZ capture pairs 沒有提交在 GitHub tests/html_test；因此即使 HTML repeatability gate 已通過，native decoder／comparator 仍缺可讀取的逐欄原始資料。Stage 5 尚未 freeze，仍須原始資料、per-field tolerances 與 native regression。
 
 ## 最新追加狀態（2026-12-22：V3 reference capture frame index 修正）
 
