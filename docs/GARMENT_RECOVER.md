@@ -146,6 +146,12 @@ Zone anchor 之間以連續插值取得 lambda，避免在單一 row 形成不�
 
 跨越無效／reserved vertices 的 segment 不得直接累加；需依實際 chart／rise graph mapping 判定其是否屬於連續 material path。第一版 CSV 仍逐列輸出可用 segment 數及 full_ring flag；只有完整 128-segment U ring 才納入平均周長摘要。縱向 CSV 同樣輸出 full_column flag；只有完整 113-segment V column 才納入平均軸向摘要。所有計算結果保留 model-space units。
 
+報告另輸出 ordinary-leg 的無量綱平放寬長 proxy：
+
+`r_leg = (0.5 * mean relaxed circumference) / mean relaxed axial length`
+
+其中周長平均只取完整 U rings，軸向長度平均只取完整 V columns，範圍均止於 saddle start row。0.5 是圓筒平放時前後兩層重合的理想化近似；這個指標只描述普通腿筒，不能代表 panty／seat／gusset／waistband 的實際裁片寬度，也不是完整產品輪廓的 pixel-fit loss。若比較逐高度形狀，仍須查看 `pom.csv`，不可只看單一平均值。
+
 ### 3.3 由 rest metric 產生可視覺檢查的 2D pattern
 
 第一版先支援兩條普通 leg charts，按各 element 的 rest metric 建立 2D atlas：
@@ -379,14 +385,18 @@ Recovery view 不得透過攔截／吞掉既有 mouse messages 來簡化渲染�
 
 ## 9. 目前狀態與下一步
 
-截至 2026-12-22，本分支已具備 R0–R3 CPU inverse-fit diagnostic source，並取得 repository 內的目標圖片，開始第一輪 image-conditioned parameter search：
+截至 2026-12-22，本分支具備 R0–R3 CPU inverse-fit diagnostic source；repository 也已保存第一輪目標照片候選的輸出產物。這些狀態不代表 R0–R3 已通過目標端完整驗收。
 
-- R0–R3：現有 profile／stocking／rise builders、zone lambda、per-triangle metric、POM 與 ordinary-leg 2D atlas 均已實作；使用者表示先前新增功能已完成測試。這不等於本輪 candidate 參數已重新執行或驗收。
-- R5 第一輪候選：`ref/8447658270157-1.png` 與 `tests/regarment/target_8447658270157-1_candidate_01.csv` 已加入。candidate 的平放腿筒比例是 VISUAL_PRIOR；本工作環境未重新編譯／執行 CLI，故 candidate CSV／SVG 尚未生成。
-- R4 D3D11 interactive diagnostic、完整 panty／rise atlas、P3 quasi-static dressing solver、worn-equilibrium asset／runtime loader 仍未實作。
-- P2 production intrinsic asset 仍因既有 rise-bridge support／metric degeneracy blocked；本輪沒有放寬 guard、刪除 triangle、改 UV 或改 mesh。
-- 目標端仍須以 MSYS2 UCRT64 執行 candidate 命令，確認實際 metric validity、atlas residual／inversion、POM 與 SVG。Candidate 產物必須放在獨立 `--out` 目錄，保留既有 `tests/regarment/` baseline。
-- 此工作環境沒有 MinGW-w64 UCRT64 compiler；未執行 recover build、candidate CLI、Debug／Release regression、D3D11 runtime 或 screenshot A/B。不得把本輪 source／文件更新標示成 target-side PASS。
+- R0–R3：既有 profile／stocking／rise builders、六區 lambda、per-triangle metric、POM 與 ordinary-leg 2D atlas source 已存在。診斷會保留 invalid element，不修補或刪除 source geometry。
+- R5 candidate：`ref/8447658270157-1.png` 與 `tests/regarment/target_8447658270157-1_candidate_01.csv` 已存在。candidate_01 的 course lambda 為 1.28／1.78／1.72／1.75／1.88／1.84，wale lambda 為 1.045／1.055／1.065／1.080／1.120／1.075；均標示 VISUAL_PRIOR。
+- Repository 現在包含 `tests/regarment/target_8447658270157-1_candidate_01_run01/` 的 report、preset、POM、axial POM、metrics 與 SVG。讀取其中的實際報告，普通腿筒 idealized proxy 為左側 0.174867、右側 0.173994，與目標 PNG 先前人工估計的 0.16–0.18 接近。這是普通腿筒平均比例，不是整件平放輪廓已匹配的證據。
+- run01 每側有 34,960／34,976 個有效 element、16 個 invalid rise-bridge element；atlas 各有 28,928 個三角形，left/right inverted count 為 1／0。edge residual mean/RMS/max：left 1.567%／2.757%／26.604%，right 1.421%／2.650%／26.767%。局部最大誤差仍高，left 仍有一個倒置三角形。
+- POM 的完整 U rings 與 V columns 均只計到 saddle start row 以下；panty／seat／rise 尚未展開。因此不應再用 seat_rise 或 waistband lambda 盲目追逐照片上半部輪廓，也不應把腿筒平均比例當成完整 garment silhouette。
+- `tests/regarment.c` 的 report writer 現在會在下一次 CLI 執行時附加上述 idealized ordinary-leg proxy。這只增加 diagnostic text，不更動計算、preset hash、geometry、topology、production intrinsic bake、solver、HLSL／CSO、renderer 或 runtime。
+- 本對話工作環境沒有 MSYS2 UCRT64／MinGW-w64 toolchain，沒有重新編譯或執行目前 source；既有 run01 是 repository 中已有的輸出，不能視為本次 source 修改後的測試。現有 `tests/compile.log` 仍是舊的 238-line Debug／Release log，`tests/debug.log` 仍為空；兩者均未修改。
+- R4 D3D11 diagnostic UI、完整 panty／rise atlas、P3 quasi-static dressing、worn-equilibrium asset／runtime loader，以及像素分割／尺寸標定仍未完成。P2 intrinsic asset 的 rise-bridge degeneracy 也未被本輪處理。
+
+下一步先在目標 UCRT64 環境重建 recover CLI，確認新 proxy 行能正確輸出；其後先改善 rise／panty topology mapping 與 atlas，再以完整 panel 輪廓作照片對照。candidate_01 保留作目前腿筒比例基準；沒有新 panel 資訊前不新增任意 lambda 調整。 
 
 ## 10. Source references
 
