@@ -48,7 +48,9 @@ Runtime call path：
 
 上一輪將 knit／filament／slub／wale／rib 全部移除，確實會降低週期色帶，但也把紗線／線圈的可見結構一併抹掉。這是過度修正。
 
-舊 native shader 的多組週期訊號以較高振幅直接加入 diffuse color；pixel-footprint attenuation 主要在 minification 時降低頻率能量，近距時訊號被解析出來便重新顯現。單純「使用 fwidth」不保證近距 pattern 不規律，也不代表應刪除所有紋理。
+舊 native shader 的多組週期訊號以較高振幅直接加入 diffuse color；不同頻率投影到曲面後會產生 beat／moire，UV parameterization 的非均勻尺度又會使同一 UV frequency 對應不同 world-space yarn density。pixel-footprint attenuation 主要在 minification 時降低頻率能量，近距時訊號可被解析出來便重新顯現；slub noise 與獨立 rib lane 會再增加局部變化。單純「使用 fwidth」不保證近距 pattern 不規律，也不代表應刪除所有紋理。
+
+其他需要與 diffuse microstructure 分離的候選包括：rise chart transition 附近的 UV/tangent frame 不連續、provisional anisotropic GGX 對 normal／wale tangent variation 的放大、舊 stretch-to-alpha 對 active／release-settling patch 造成的局部透明矩形，以及 seatContact／hemLight／skin occlusion／yarn-shadow／transparent draw order。release2 的 apparent improvement 不能歸因於 texture removal，因前一輪同時移除了 stretch-to-alpha；現行 shader 保留 view-angle alpha baseline 並且 alpha 不讀 stretch。
 
 本輪採取分層方案：
 
@@ -98,7 +100,7 @@ GitHub read-back 與 source inspection 已完成；另以獨立 synthetic numeri
 
 1. 先執行 Debug build + full math suite，特別確認新增 repeated strong skirt drag test。之後執行 Debug runtime，重複抓取裙子不同區域、反覆快速拖拉及 release／re-grab；若仍失敗，保留更新後的 `tests/debug.log`，分項 diagnostics 可定位 stage。
 2. 執行 Release build／shader checker，確認 HLSL SM5 compile 與 CSO 更新。
-3. 用新 Release 在與 release1 相同 camera／zoom／lighting／background 下輸出 `tests/test_tightsReflex_release3.png`；另拍一張中距離，確認近距 yarn detail 可見但不產生強烈週期色帶，且 GGX sheen 未被削弱。
+3. 用新 Release 在與 release1 相同 camera／zoom／lighting／background 下輸出 `tests/test_tightsReflex_release3.png`；另拍一張中距離，確認近距 yarn detail 可見但不產生強烈週期色帶，且 GGX sheen 未被削弱。若仍有局部色塊，再分別輸出 microstructure-only、GGX-only、normal/tangent、alpha-only 與 shadow/contact isolation captures，避免混合訊號互相掩蓋。
 4. release2 的標記區域若仍出現局部 coverage／tone 差異，再用 skin-only／hosiery-only／depth diagnostics 分離 geometry coverage 與 depth occlusion；不能再以移除紋理或任意 alpha 修改掩蓋。
 
 **目前狀態：source changes 已提交；裙子崩潰的主要候選根因已針對性修正並新增 regression，但尚未驗證；褲襪紋理已恢復為低振幅 filtered microstructure，仍待 Release 實機視覺驗收。物理材料校準與更完整的 constitutive model 仍未完成。**
