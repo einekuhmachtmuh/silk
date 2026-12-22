@@ -3673,6 +3673,7 @@ static int silk_test_skirt_direct_drag(
 	const SilkBodyTransform identity = {0.0f, 0.0f};
 	size_t corner;
 	size_t pin_index;
+	size_t column;
 	int moved = 0;
 
 	if (simulation == NULL || hull == NULL ||
@@ -3757,6 +3758,23 @@ static int silk_test_skirt_direct_drag(
 		SILK_TEST_CHECK(silk_math_is_finite_float(normal.x) &&
 			silk_math_is_finite_float(normal.y) &&
 			silk_math_is_finite_float(normal.z));
+	}
+	{
+		double previous_angle = 0.0;
+		for (column = 0u; column <= (size_t)SILK_SKIRT_RENDER_COLUMNS; ++column)
+		{
+			const SilkVec3 point = simulation->render_mesh.positions[column];
+			double angle = atan2(
+				(double)point.x,
+				(double)point.z - (double)hull->center_z);
+			if (column > 0u)
+			{
+				while (angle <= previous_angle)
+					angle += 6.283185307179586476925286766559;
+				SILK_TEST_CHECK(angle - previous_angle >= 0.00065);
+			}
+			previous_angle = angle;
+		}
 	}
 	SILK_TEST_CHECK(silk_skirt_end_drag(simulation, &drag));
 	SILK_TEST_CHECK(drag.initialized == 0 &&
