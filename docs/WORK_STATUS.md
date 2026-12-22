@@ -596,3 +596,13 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - GitHub source read-back 已確認本輪 HLSL／文件更新。沒有修改使用者管理的 `tests/compile.log`、`tests/debug.log`，也沒有新實機圖。
 - 本環境缺 Windows/UCRT64、D3DCompiler、D3D11.1 runtime/GPU；未執行 SM5 compile、Debug／Release build、math suite、runtime A/B 或 pixel comparison。舊 logs 不能代表本輪 PASS。Stage 5 與 hosiery optical acceptance 仍未完成。
 - 120D、242×660 UV frequency、5.5%／3.5% microcontrast 與 GGX F0／roughness 均未由本商品實物量測校準；不能宣稱物理參數已重建，或 screenshot tone band 已完全消除。
+## 最新研究文件 checkpoint（2026-12-22：TIGHTS shader → real material／optics）
+
+- 新增 `docs/TIGHTS_SHADER_TO_REAL.md`（commit `783aa20c29a9705383ecc19b8453091ff1fc6e32`，其後公式校正 `0faf109c664b2ec3213b3473d16bfb33e09698c7`）。文件以 release1 pre-fix historical snapshot `cfbb1c69d002025557cc187a932388e21e631a7e` 逐函式分析 CPU geometry／stocking solver／renderer upload & passes／HLSL，並列出所有 texture resource 的名稱、尺寸、owner 與實際用途。
+- 主要結論：舊 HLSL 的 knit／filament/slub/wale/rib 是 UV surface procedural signals，不是 filament geometry；沒有單絲 3D 截面／方向場／內部遮蔽／fiber-level BSDF/BCSDF。這能解釋「看起來像表面裝飾」的模型層級差異，但不能僅憑 release1 screenshot 唯一定位每個 pixel artifact。
+- 文件區分 release1 periodic pattern、release2 stretch-derived patch alpha、後續 microstructure reintroduction/removal，不把不同 commits 的 source 混成同一版本。明確指出 `stretch` 是 solver-derived scalar，不是 biaxial strain／stress／pore ratio；120D 是 yarn linear density，不決定 fiber diameter／filament count／optical constants。
+- Texture inventory 確認沒有外部 hosiery bitmap；`hosiery.hlsl` 唯一 SRV 是 skirt-owned 192×1 `edgeShadowTexture`。`skin_photo.png`、`skin_dermis.jpg`、`skin_grain.png` 是 skin maps；每腿 1024² yarn shadow depth／coverage targets 是動態 light-space resources，非 fiber texture。
+- 研究來源包括 Morooka 等褲襪 stitch geometry／reflectance／optical properties、Sirikasemlert/Tao/Dhingra knitted fabric goniophotometry、Poincloux 等 knitted mechanics、Dinh 等 mesoscale tensile/shear、Aliaga 等 textile fiber scattering；標題、作者、期刊與 DOI／來源 URL 已列於新文件。
+- 本輪僅新增研究文件，另按工作流程更新本狀態與 LAST_WORK_REPORT；沒有修改 C/HLSL、shader、textures、renderer、build scripts、測試 logs 或既有模型參數。未執行 build／runtime／GPU 測試（本輪沒有實作變更）。
+- 已閱讀 `tests/compile.log`（238 lines；含 Debug／Release compile、SM5.0 CSO、PE/package audit）及 `tests/debug.log`（155 lines；FL 11_1 runtime，1065 frames，GPU scene draw／yarn-shadow timing）；這些是 repository 最新人工紀錄，本輪不重跑或改寫。
+- 未取得目標 120D 實物 yarn construction、filament microscopy、course/wale/stitch measurements、spectral reflectance/transmittance 或 BRDF/BCSDF。新文件是 source-to-science analysis，不是物理校準或最終材質方案。
