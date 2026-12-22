@@ -7,7 +7,7 @@
 ## 實機圖分析
 
 - release1（tests/test_tightsReflex_release1.png，blob 0c52b389b97fb023e9a288fb91c1e781e8f32c80）呈現規律高頻亮暗紋。舊 native shader 會把 knit／filament／slub／wale pattern 加入顏色，另有 189×82 rib pattern；其 pixel-footprint resolve 只在訊號 minified 時抑制，放大近看時 pattern 會重新顯現。這些頻率／振幅來自 legacy visual heuristic，沒有黑色 120D 樣本量測支持。
-- release2（tests/test_tightsReflex_release2.png，blob 5ed230dd20b0e42805b909e34821281554197ced）中使用者標記兩側 tights 有矩形露膚／細縫。最符合 source 的原因是舊 shader 把 solver 的局部 stretch 直接映射成 alpha：active patch 的 mesh stretch 不是全域均勻值；舊公式 R(e)=1/(1+2.65e) 再用 thin-sheet transform 降低 coverage，因此透明區的輪廓會攜帶 patch 範圍。
+- release2（tests/test_tightsReflex_release2.png，blob 5ed230dd20b0e42805b909e34821281554197ced）中使用者標記兩側 tights 有矩形露膚／細縫。候選原因是舊 shader 把 solver 的局部 stretch 直接映射成 alpha：active patch 的 mesh stretch 不是全域均勻值；舊公式 R(e)=1/(1+2.65e) 再用 thin-sheet transform 降低 coverage，因此透明區的輪廓會攜帶 patch 範圍。此機制只在 active／release-settling patch 尚存時成立；patch 完全 park 後 stretch 會清零，單純 body reflex 且沒有 active patch 不會自行寫入 stretch。檔名中的 release 不能證明截圖處於 release-settling，因此第二張根因仍屬 conditional hypothesis。
 - 在 facing=1、baseDensity=0.966、尚未加 stretched-knit K 項時，e=0／0.25／0.5／1.0 的舊 sheet coverage 分別約 0.966／0.869／0.766／0.604。此數值是由 source 公式計算，不是 screenshot pixel alpha 或布料量測。
 - 已查閱 leg skin／hosiery upper chart、saddle cut、rise bridge reserved vertices、body-pose 同步位移，以及 renderer 的透明材質 front/back passes。沒有證據足以把矩形 patch 首先歸因於 mesh topology；不以擴大 mesh offset 或修改裁切範圍掩蓋透明度問題。若新 shader 仍在相同位置露膚，再用 wireframe、skin-only／hosiery-only、depth／coverage diagnostic 確認幾何覆蓋與 depth occlusion。
 
