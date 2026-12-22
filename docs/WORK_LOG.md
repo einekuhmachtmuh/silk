@@ -3216,6 +3216,7 @@ Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery
 
 ### Reference and diagnosis
 - Read the checked-in `ref/8447658270157-1.png`: a front-view, laid-flat full pantyhose with waistband/panty/seat and two long leg tubes. No pixel segmentation, dimensional calibration, or contour extraction was performed.
+- Read the root `tests/regarment/report.txt` and `preset.csv`: the default-preset ordinary-leg proxy is 0.262403 / 0.260772. Its geometry hash matches candidate_01/run01 (`d72cdeb6cd40b2af`), so the difference is attributable to the fit preset rather than a different support geometry.
 - Read candidate_01's `report.txt`, `pom.csv`, `axial_pom.csv`, and `preset.csv`. The ordinary-leg mean flat-width/axial-length proxy is 0.174867 / 0.173994, but the row-wise half-circumference profile has max/min ratio about 2.017 / 2.017. The average proxy alone does not characterize the width distribution.
 - The current CLI applies zone lambdas to the intrinsic metric, POM, and rest atlas. It does not alter the fixed source support silhouette in `worn_front.svg`, and the present POM/atlas still excludes the complete panty/rise panel.
 
