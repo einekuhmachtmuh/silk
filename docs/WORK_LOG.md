@@ -3077,3 +3077,30 @@ Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery
 - Bumped the preset algorithm identity to regarment-cpu-atlas-v3. The serialized algorithm ID and hashed algorithm ID match.
 - Static GitHub read-back confirms metrics.csv header and format string still both contain 34 fields/conversions. No C compilation or runtime test was possible.
 - This is confined to the new diagnostic source and its preset metadata; production geometry, asset ABI, scene/runtime ownership and the existing test/package graph are unchanged.
+
+## 2026-12-22 — Fix regarment output constness and tighten POM completion checks
+
+### Compiler error and root cause
+
+- User-provided UCRT64 diagnostic identified -Werror=discarded-qualifiers at silk_regarment_write_outputs: it passed &fit->charts[chart_index] as const SilkRegarmentChart *, but silk_regarment_calculate_pom accepts SilkRegarmentChart * because it writes four derived POM summary fields into the chart.
+- This was an interface constness mismatch, not a reason to cast away const. silk_regarment_write_outputs now accepts SilkRegarmentFit *, matching its transitive mutation through silk_regarment_calculate_pom. Its sole caller supplies the local mutable SilkRegarmentFit fit; downstream serializers/readers still accept const fit pointers.
+
+### Deeper logic review and correction
+
+- silk_regarment_calculate_pom previously returned success when at least one complete circumference ring existed, even if there were no complete axial columns; the axial summary would then be zero and still reach report.txt/console as if valid.
+- It now counts full axial columns explicitly and succeeds only when both at least one complete U ring and at least one complete V column are present. Partial rows/columns remain in the CSV with their validity flags but do not enter the corresponding summary averages.
+- Added argument/source-position preconditions before dereferencing fit/chart/mesh/POM streams.
+- Reviewed triangle metrics serialization (34 header columns and 34 format conversions), write-output sequencing (POM summaries are populated before report serialization), chart allocations/cleanup, edge table capacity/probing, atlas iteration, source winding checks, CLI range parsing, and geometry-owner cleanup. No additional change was justified by the source evidence.
+- No const cast was added. The mutable API reflects the actual summary-cache write.
+
+### Recursive impact review
+
+- Changes are confined to tests/regarment.c. No production scene, geometry builder, mesh data/topology, intrinsic asset format, shader, renderer, camera/pointer input, or runtime owner is modified.
+- The recover Makefile target remains isolated from the regular all/test/package/verify dependency graph.
+- Output files and POM formulas remain otherwise unchanged. The new success condition only prevents reporting an axial zero-summary case as successful.
+
+### Verification record
+
+- Re-read docs/WORK_PROMPT.txt, docs/LAST_WORK_REPORT.md, docs/WORK_STATUS.md, tests/debug.log and tests/compile.log before editing.
+- tests/debug.log is an empty file (0 bytes). tests/compile.log is 238 lines: it records the existing Debug regression run (including 3,315,630 math/profile/geometry/skirt assertions and 17/17 Win32 input integration checks), shader compilation and PE import checks, followed by a Release build/package/PE audit. It does not contain a recover build command or compile of tests/regarment.c. The user supplied the actual recovery compile error separately.
+- The current environment cannot execute the Windows UCRT64 compiler. Therefore the modified regarment source has not been recompiled here; no successful recovery build is claimed. The target-side bash scripts/build.sh recover remains required.
