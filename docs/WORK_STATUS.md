@@ -2,8 +2,8 @@
 
 更新日期：2026-12-22
 工作分支：native-d3d11-dev
-本輪工作：分解 hosiery intrinsic bake 的 stage／metric failure diagnostics；未修改幾何、metric 數值、拓樸或 asset schema
-本輪 source commits：build diagnostics（4b5aa8a3d5b87236c996627591c3fecc179bf7f5、52a04ab68b13543817b535d2d05b84a7fc301da9）、bake stage logging（fe1225c05363c2eccea4c01efb2f48ebb4950adc、f45e4b0423fcd174b2a218577b9071967162980c）、validation diagnostics（953a1beda02dbb4ebb8d912eaf97a9ccb0ecae22、d3234b155d7ca4b6fcb2b2f25c1f5873e1b36e3a、a0a7b883e14a4850f19db6dfa03a821d3985d1e0、c316d2e5da057a64570e0326b8d0717de7e0e5ac）、diagnostic regression（ab2cea7dded68bc01ef6c57da7978603f7670a45、5c8f926e279072e246a27a6f42d981403f4291cb）
+本輪工作：修正 hosiery rise bridge 首個 triangle 的 UV parameterization singularity；同時修復 element diagnostic 殘留前一個 triangle 數值的問題
+本輪 source commits：rise bridge UV correction（e433f1ac47cd44b733013058cbf6a2d74b32d470）；diagnostic geometry/context（233d536dd2a39bc6c9a5e54dfb26b1a996ae0775、05de7338205f22ae3bfad030c733fd8e765eea25、1de6f1086f3af6766ad6aa3ff5563c6dc0206267、895c90e5b0a02ca78bd7f3ede7e16686bfc4a231、fb7676a3cb3d30115a1b4087ec341aee8446df9b）；diagnostic regression（4518362bc10e797788960415a5ddf048049ada31）
 目標端驗證：尚未使用 Windows／MSYS2 UCRT64 執行 bake、make test 或 Debug runtime；不可標示 PASS
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
@@ -740,3 +740,26 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - 新增 `silk_hosiery_intrinsic_validate_ex()`，並保留舊 validate wrapper。最終驗證可定位 metadata、zone、chart metadata、vertex、index、element vertex mapping／field／metric、rise node/copy/adjacency/face；不再只回報通用 final-validation-failed。
 - CLI 對 validation element-field／metric failure 亦輸出 metric intermediates。Regression 加入故意令 copied rest element 的 `metric_uu=0` 的 failure case，還原值後必須重新通過 validate_ex。
 - 增補 source commits：953a1beda02dbb4ebb8d912eaf97a9ccb0ecae22、d3234b155d7ca4b6fcb2b2f25c1f5873e1b36e3a、a0a7b883e14a4850f19db6dfa03a821d3985d1e0、c316d2e5da057a64570e0326b8d0717de7e0e5ac、5c8f926e279072e246a27a6f42d981403f4291cb。
+## 最新追加 checkpoint（2026-12-22：rise bridge UV singularity fix）
+
+### Root cause and correction
+- 使用者回報的第一個失敗元素為 left chart item 34176，vertex indices=(15947,15818,14916)。stocking grid 有 34,176 個 triangles，故 item 34176 正是第一個 appended rise-bridge triangle。
+- 以 stride 129 解碼，三個 vertices 分別是 row/column=(123,80)、(122,80)、(115,81)。前兩個 boundary stations 使用相同 grid column，因此 U=80/128=0.625；station 0 的 seam interpolation 原本也等於 stations[0].u，故第三點 U 同樣為 0.625，UV determinant 精確為 0。
+- src/geometry.c 現將 station 0 的 seam target 放在第一個 seam interval 的 midpoint。這保留所有 triangles，不改位置、index order、vertex/index count 或 winding；只改每側 bridge 首 station 各 band 的 UV。
+- Source-formula numerical enumeration：兩側各 34,976 triangles；修正後 abs(det_uv)<=1e-12 數量為 0、negative UV determinant 數量為 0、最小絕對 determinant 約 2.232142857e-6，UV 仍在 [0,1]。此為獨立公式枚舉，非 production C／UCRT64 build。
+
+### Diagnostic correction
+- 使用者 log 中 item 34176 的非零 body/rest metric、rest area 與 centroid 不是該 triangle 的資料：builder 在整個 build 開始時 reset 一次 diagnostic，成功處理 item 34175 後寫入 metric；item 34176 在 UV guard 前失敗，只覆寫 uv determinant，故殘留上一個 triangle 的值。
+- 每個 build_element 開始時現將元素數值重置為 NaN；UV guard 前便保存當前三頂點 positions、UVs、UV edge vectors、3D support area 與 centroid。CLI 對 UV failure 明確印出 metrics not evaluated，不再將 stale metric 當成失敗 triangle 的資料。
+- regression 加入 assertion：synthetic degenerate UV triangle 的 UVs 與 determinant 必須反映當前失敗元素，body/rest metric 必須是 NaN。
+
+### Recursive impact review
+- Mesh positions、normals、rest_wale、vertex/index count、triangle index order／winding、rise stitch graph 及 solver input topology 不變。
+- UV 變動限於兩側 rise bridge 的 station-0 vertices（每側 8 個 band vertices）；HLSL 取樣的局部 material UV 會相應改變。Intrinsic metric 與 geometry hash 依新 UV 重算；既有 schema/version、serializer layout、CRC 與 atomic publication 不變。
+- Diagnostic struct 僅為 build-time/test diagnostic，不在 SilkHosieryIntrinsicRest payload 中；asset schema 不變。Metric equations、zone priors、UV/rest metric thresholds 及 triangle acceptance policy 均不變。
+- 既有 build／validate API 保留；synthetic test mutation 只影響 cloned UV array／test rest data。
+
+### Verification boundary
+- GitHub read-back 已核對幾何修正、diagnostic source、CLI 與 regression source。公式枚舉涵蓋兩側實際 grid/bridge indexing、station rounding、first-band interpolation 與 winding。
+- 本環境無法連線 GitHub clone，也沒有 Windows/MSYS2 UCRT64 toolchain；沒有完成 C compile、scripts/build.sh debug 或 production bake。新增 regression 尚未實際執行，不能標示 PASS。
+- 下一步依專案規範在 MSYS2 UCRT64 執行 bash scripts/build.sh debug；該命令會自動跑完整 make test、package 與 verify。須回報新 compile/debug 結果，但不需實機截圖，除非後續問題涉及真實 D3D11 畫面。
