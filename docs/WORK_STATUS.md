@@ -3,7 +3,7 @@
 更新日期：2026-12-22
 工作分支：native-d3d11-dev
 本輪工作：修正 hosiery rise bridge 首個 triangle 的 UV parameterization singularity；同時修復 element diagnostic 殘留前一個 triangle 數值的問題
-本輪 source commits：rise bridge UV correction（e433f1ac47cd44b733013058cbf6a2d74b32d470）；diagnostic geometry/context（233d536dd2a39bc6c9a5e54dfb26b1a996ae0775、05de7338205f22ae3bfad030c733fd8e765eea25、1de6f1086f3af6766ad6aa3ff5563c6dc0206267、895c90e5b0a02ca78bd7f3ede7e16686bfc4a231、fb7676a3cb3d30115a1b4087ec341aee8446df9b）；diagnostic regression（4518362bc10e797788960415a5ddf048049ada31）
+本輪 source commits：rise bridge UV correction（e433f1ac47cd44b733013058cbf6a2d74b32d470）；diagnostic geometry/context（233d536dd2a39bc6c9a5e54dfb26b1a996ae0775、05de7338205f22ae3bfad030c733fd8e765eea25、1de6f1086f3af6766ad6aa3ff5563c6dc0206267、895c90e5b0a02ca78bd7f3ede7e16686bfc4a231、fb7676a3cb3d30115a1b4087ec341aee8446df9b）；diagnostic regression（4518362bc10e797788960415a5ddf048049ada31、ba85b80ebaf189e321f17bd7f161ee3259d1c461）
 目標端驗證：尚未使用 Windows／MSYS2 UCRT64 執行 bake、make test 或 Debug runtime；不可標示 PASS
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
@@ -751,7 +751,7 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 ### Diagnostic correction
 - 使用者 log 中 item 34176 的非零 body/rest metric、rest area 與 centroid 不是該 triangle 的資料：builder 在整個 build 開始時 reset 一次 diagnostic，成功處理 item 34175 後寫入 metric；item 34176 在 UV guard 前失敗，只覆寫 uv determinant，故殘留上一個 triangle 的值。
 - 每個 build_element 開始時現將元素數值重置為 NaN；UV guard 前便保存當前三頂點 positions、UVs、UV edge vectors、3D support area 與 centroid。CLI 對 UV failure 明確印出 metrics not evaluated，不再將 stale metric 當成失敗 triangle 的資料。
-- regression 加入 assertion：synthetic degenerate UV triangle 的 UVs 與 determinant 必須反映當前失敗元素，body/rest metric 必須是 NaN。
+- regression 加入 assertion：synthetic degenerate UV triangle 的 UVs 與 determinant 必須反映當前失敗元素，body/rest metric 必須是 NaN；另於 production build 後逐一驗證兩側所有 indexed triangles 的 signed UV determinant 均大於 1.0e-12，避免反向 chart 被 abs(det) 驗證掩蓋。
 
 ### Recursive impact review
 - Mesh positions、normals、rest_wale、vertex/index count、triangle index order／winding、rise stitch graph 及 solver input topology 不變。
