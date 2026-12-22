@@ -418,6 +418,24 @@ $$negativeEase(z)=1-1/\lambda(z)$$
 
 這些公式是從 body geometry 與猜測 stretch ratio 反推的 provisional intrinsic pattern 尺度。它們不等於 local deformation field；臀部凸面、內側大腿、膝窩、calf heads 與腿骨附近的局部 strain，仍需由後續 shell equilibrium 求得。
 
+#### 10.2.1 目前 profile evaluator 的代表環向數值
+
+為避免只提供公式，本輪另以 src/profile.c 的 leg profile control points 與 src/geometry.c 的 silk_geometry_build_curve_slopes、silk_geometry_sample_curve、silk_geometry_sample_leg_center、silk_geometry_sample_thigh_surface、silk_geometry_sample_leg_point 數學定義，做固定高度的數值重建。每側在 U=[0,1] 上取 128 個等分 segment（129 個 sample，首尾 seam duplicate），gap=0.004 model units；對相鄰 sample position 求 polygonal length。這些 y≤2.26 的樣本尚未進入 silk_geometry_sample_thigh_surface 的 pelvis/adductor 分支，所以可按 source 的相應分支重建。
+
+| 固定 profile height y（model units） | 近似區域 | Left circumference | Right circumference | Mean body circumference | 套用該區 VISUAL_PRIOR 後的 relaxed circumference |
+|---:|---|---:|---:|---:|---:|
+| 0.22 | Ankle | 1.0744 | 1.0744 | 1.0744 | 0.9593–1.0331 |
+| 0.48 | Distal calf | 1.2614 | 1.2614 | 1.2614 | 1.0339–1.1467 |
+| 0.87 | Calf | 1.7345 | 1.7345 | 1.7345 | 1.4218–1.5769 |
+| 1.08 | Upper calf | 1.7361 | 1.7360 | 1.7360 | 1.4230–1.5782 |
+| 1.62 | Knee region | 1.5979 | 1.5914 | 1.5946 | 1.3629–1.4903 |
+| 2.26 | Upper thigh | 1.9577 | 1.9578 | 1.9577 | 1.6047–1.7798 |
+
+Relaxed circumference 的推算方法是把 mean body circumference 除以對應 lambda_course 的上下界；例如 calf 的 intrinsic relaxed circumference 範圍為 C_body/1.22 至 C_body/1.10。表中所有值仍是 model-space units，不能換算 cm。
+
+**數值的精確性邊界：**這是固定 profile height 的 source-function reconstruction，不是直接讀取已建好的 SilkStockingMesh vertex rows，也不是 runtime build 的精確 ring measurement。實際 stocking builder 會先經過 silk_geometry_sample_tights_course，其 angular course offset 可能使同一 mesh row 的頂點高度隨 U 變化；本表未包含該 course-map correction。故這些數值可用來設定第一輪 garment pattern／zone prior 的起點與驗算尺度，不可當成 exact rendered-mesh circumference 或實物量測。要得到 exact mesh ring，未來 bake tool 必須直接對與 runtime 同一 evaluator 生成的 body/stocking geometry 取樣，並記錄 course-map、rise canonicalization 與 topology hash。
+
+
 ### 10.3 第一輪 fit ratio 猜測表
 
 以下區間是為目前「貼身、全腿連續包覆、黑色 120D microfiber tights」目標建立的初始 VISUAL_PRIOR。數值不是研究論文的原樣測值，也不是實際商品 POM；它們只規定第一輪 inverse-fit search window。negative ease 由上一節公式直接計算。
