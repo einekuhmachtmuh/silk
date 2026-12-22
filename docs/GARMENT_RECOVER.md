@@ -388,9 +388,8 @@ Recovery view 不得透過攔截／吞掉既有 mouse messages 來簡化渲染�
 - 目標端仍須以 MSYS2 UCRT64 執行 candidate 命令，確認實際 metric validity、atlas residual／inversion、POM 與 SVG。Candidate 產物必須放在獨立 `--out` 目錄，保留既有 `tests/regarment/` baseline。
 - 此工作環境沒有 MinGW-w64 UCRT64 compiler；未執行 recover build、candidate CLI、Debug／Release regression、D3D11 runtime 或 screenshot A/B。不得把本輪 source／文件更新標示成 target-side PASS。
 
-## 
+## 10. Source references
 
- 
 ### Peer-reviewed knitted-textile mechanics literature
 
 - Tea Jovanović, Željko Penava, Zlatko Vrljičak, “Impact of the Elastane Percentage on the Elastic Properties of Knitted Fabrics under Cyclic Loading,” Materials, 15(19), 6512 (2022), published 2022-09-20. DOI: https://doi.org/10.3390/ma15196512. Supports direction-aware and cyclic loading/recovery diagnostics; not a coefficient source for this product.
