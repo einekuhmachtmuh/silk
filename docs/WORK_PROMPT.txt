@@ -2,15 +2,16 @@ SILK native D3D11 專案工作提示（最低限度規格）
 ====================================================
 
 目標
-從 silk.html 移植並重建可觀察的場景、幾何、絲襪拖拉、預設短裙與材質顯示效果，成為可獨立執行的 Windows 純 C Direct3D 11.1（Feature Level 11_1）3D 應用程式。以數學／執行語意比較，不以照搬 JavaScript 或 Three.js API 為目標。
+以 silk.html 提供的預設場景、身體／服裝幾何起點、互動方式與視覺參考為基礎，建立更接近真實世界褲襪的互動式模擬；最終目標是可信的 hosiery mechanical response、body contact、garment geometry 與 optical appearance，而不是逐式重製 silk.html 的內部 solver 或 shader。平台目標仍為可獨立執行的 Windows 純 C Direct3D 11.1（Feature Level 11_1）3D app。
 
-優先順序
-1. 本專案明確要求。
-2. silk.html 原始應用程式與 shader 的實際行為。
-3. docs/SILK_REF.md 的函式級契約與原始碼索引。
-4. docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md 的本專案決策。
-5. docs/HOSIERY_DENIER_AND_RENDERING.md 的紡織參數／校準限制。
-參考分支上的 native 程式碼只能作設計參考；不得假定它已存在於本 branch 或直接搬入。
+專案目標與模型優先序
+1. 使用者明確固定的 scope、畫面／服裝需求、相機與 pointer 操作契約，以及本提示的平台／建置限制。
+2. docs/HOSIERY_PHYSICS_ROADMAP.md 所定義的物理目標、材料輸入、模型選型與驗收；docs/HOSIERY_DENIER_AND_RENDERING.md 所列的紡織／光學研究、測量方法與校準限制。
+3. 可追溯的實物材料資料與受控測量；缺少資料時明確標示 unknown／uncalibrated，不得虛構物理常數。
+4. silk.html 與 docs/SILK_REF.md 作為場景／幾何／互動起點、可見設計參考及 legacy A/B baseline。其 spring constants、solver update order、scalar stretch、collision approximation、denier-to-alpha heuristic 與手工 reflection 不是物理規範，不限制新模型。
+5. docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md 定義新的架構、資料 owner、執行順序及驗收；foundation branch 的 native 程式碼只能作歷史設計參考，不得假定存在於本 branch 或直接搬入。
+
+模型可在不破壞固定 scope／互動契約的前提下，偏離 HTML 的內部數學、資料布局、fixed-step trajectory 與 shader formula。若有明確 source-compatibility requirement，需指出是保留哪一項使用者可見行為；不得把整個 HTML solver 的逐步數值一致性當成預設要求。
 
 固定範圍
 - 黑色 hosiery，120D；預設彈性維持 silk.html 的 65；短裙維持 HTML 預設款式。
@@ -36,8 +37,11 @@ SILK native D3D11 專案工作提示（最低限度規格）
 - 優先以此人工 debug instrumentation 取得測試結果，再決定是否需要其他測試機制。
 
 效能與等價性
-- 所有新增或修改的程式碼均以侵略性優化為目標，且控制流程、資料流與 ownership 必須邏輯連貫、清晰、可追蹤；消除不必要的重複實作、重複計算、重複狀態、無效資料搬移／配置及多餘間接層。相同語意、輸入依賴與生命週期的邏輯優先共用實作；不得為形式上的 DRY 合併具有不同 ownership、同步／依賴順序或效能特性的路徑。若為 specialization 等技術理由保留重複，須說明依據並驗證其效益。每項優化必須說明資料依賴、同步、精度、記憶體與視覺效果，並以 CPU reference／逐 fixed-step 數值對照、GPU timestamp、CPU timing、畫面對照驗證。
+- 所有新增或修改的程式碼均以侵略性優化為目標，且控制流程、資料流與 ownership 必須邏輯連貫、清晰、可追蹤；消除不必要的重複實作、重複計算、重複狀態、無效資料搬移／配置及多餘間接層。相同語意、輸入依賴與生命週期的邏輯優先共用實作；不得為形式上的 DRY 合併具有不同 ownership、同步／依賴順序或效能特性的路徑。若為 specialization 等技術理由保留重複，須說明依據並驗證其效益。每項變更須依其性質驗證：物理模型以量綱、材料曲線、contact／stability／convergence 與受控測量驗證；互動契約以 deterministic input regression 驗證；rendering 以固定光照／相機／背景與實物參考比較；性能優化才以 CPU／GPU timing、memory、synchronization 與 end-to-end comparison 驗證。不得要求所有物理變更逐 fixed-step 重現 HTML 數值。
 - **HLSL 優化前置閘門：**凡規劃、評估、選擇或實作任何 HLSL／D3D11 shader 優化之前，必須先完整閱讀 `docs/D3D_11_1_OPT_GUIDE`。該文件只作快速記憶與風險索引，不視為規範性依據；凡涉及 API／Shader Model／Feature Level 限制、功能支援、同步語意或效能結論，均須回查對應版本的 Microsoft 官方文件，必要時以可核實的研究或硬體資料補充，明確標示適用條件及證據層級，並修正過時、錯誤或過度概括的條目。不得把特定 GPU 架構慣例當成 D3D11 通用規則，也不得把可能的效能風險寫成必然結果。完成 HLSL 相關工作時，須同步維護此指南。
+- 現有 `silk_stocking_step_cpu_reference` 與 `hosiery.hlsl` 的 HTML-derived spring／coverage／reflection 路徑均視為 legacy baseline。新物理模型須另立 target-model CPU reference，不得因舊 function 名稱含 reference 就把舊模型當成物理真值。
+- HTML ordinary／rise 150-step capture 僅是指定拖拉／release trajectory 的 legacy repeatability／compatibility test，不是 material calibration、physical validation 或修改 solver／shader 的前置 gate。不得要求使用者上傳數百 MB 的 capture pairs 才能開始模型設計；優先使用使用者本機 streaming comparison 與 compact diagnostics。
+- 120D 只能直接提供 yarn linear density；shell model 還須取得 yarn length per fabric area 才能建立 areal mass。elastic=65 只保留為專案既有設定，未證明對應前不得當成彈性纖維比例或 constitutive coefficient。
 - 不以 FPS、使用 compute shader 或多執行緒本身作為等價證明。
 - 不允許每粒子同步 GPU readback；避免多執行緒同時任意操作 immediate context。
 - 將獨立工作平行化；對 in-place PBD、共享節點碰撞、face correction、rise stitch、normals 等相依工作，先建立安全排程與 barrier。
@@ -55,6 +59,6 @@ SILK native D3D11 專案工作提示（最低限度規格）
 - `tests/debug.log` 用來確認最近人工執行的初始化、D3D feature level、錯誤、視窗關閉及 shutdown summary；解讀 timing 時仍須按其實際計時 scope 說明，不把局部 scope 誤稱為完整 frame time 或 FPS。
 - `tests/compile.log` 用來確認最近人工 build 的實際編譯／連結命令、編譯器旗標、package 結果、PE import table 與 MSYS2／MinGW runtime DLL audit。完全信任紀錄所載的測試結果，但只將通過範圍歸於 log 實際列出的命令、source 與檢查項目；若該次測試之後又有 source 修改，不可把新修改說成已由舊測試覆蓋。
 - 若任一報告或 log 缺失、無法讀取或內容截斷，須在工作狀態與報告中明確指出，不得假造紀錄或測試結果。除這些可直接確認的完整性問題外，不得自行質疑兩份 log 的人工 push／清除歷史機制或其最新測試結果。
-- 涉及既有原始碼時，先閱讀 SILK_REF 對應段落及 silk.html 實際程式段落；參考 native-d3d11-foundation 前，先按本專案 scope、HTML 原始語意與文件優先序過濾，不得大段照抄。
+- 涉及既有原始碼時，先閱讀 SILK_REF 對應段落及 silk.html 實際程式段落，以確認目前實際行為與相依影響；但它們是 legacy source audit，不是新物理模型的規範。再依 HOSIERY_PHYSICS_ROADMAP 與 HOSIERY_DENIER_AND_RENDERING 確認目標模型與資料要求。參考 native-d3d11-foundation 前，先按本專案 scope、物理目標與文件優先序過濾，不得大段照抄。
 - **實機測試截圖規則：** 只有在驗收必須觀察真實 D3D11 runtime 畫面、而 source／數值 regression／debug log 不足以判定時，才於回覆中一次列明測試目標、必要操作／姿勢／相機視角與確切檔名並向使用者索取；不得預先或為純編譯／數值測試索取。截圖存放 repository root 的 tests/，依 test_測試目標簡寫_圖片編號.png 命名；完整觸發條件、檔名與畫面要求見 docs/IMPLEMENT_DETAIL.md §10.1。
 
