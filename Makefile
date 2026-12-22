@@ -16,6 +16,9 @@ HOSE_INTRINSIC_TEST_TARGET := $(BUILD_DIR)/hosiery_intrinsic_test.exe
 HOSE_INTRINSIC_DIAGNOSTIC_TEST_TARGET := $(BUILD_DIR)/hosiery_intrinsic_diagnostic_test.exe
 HOSE_INTRINSIC_SOURCES := src/hosiery_intrinsic.c src/geometry.c src/profile.c src/math.c src/jobs.c
 HOSE_INTRINSIC_HEADERS := src/hosiery_intrinsic.h src/geometry.h src/profile.h src/silk_math.h src/silk_types.h src/jobs.h
+REGARMENT_TARGET := tests/regarment.exe
+REGARMENT_SOURCES := tests/regarment.c src/geometry.c src/profile.c src/math.c src/jobs.c
+REGARMENT_HEADERS := src/geometry.h src/profile.h src/silk_math.h src/silk_types.h src/jobs.h
 HOSE_INTRINSIC_ASSET := $(BUILD_DIR)/hosiery/intrinsic_rest_v1.bin
 TEST_SOURCES := tests/math_test.c src/renderer_pick.c src/stocking.c src/camera.c src/math.c src/geometry.c src/profile.c src/skirt.c src/scene.c src/body_pose.c src/jobs.c
 TEST_HEADERS := src/renderer_pick.h src/stocking.h src/camera.h src/geometry.h src/silk_math.h src/silk_types.h src/profile.h src/skirt.h src/scene.h src/body_pose.h src/jobs.h src/pointer_state.h src/app.h src/renderer.h src/debug.h
@@ -53,7 +56,7 @@ DEBUG_CPPFLAGS := -DSILK_DEBUG=1
 DEBUG_CFLAGS := -g3
 endif
 
-.PHONY: all package verify test clean FORCE
+.PHONY: all package verify test recover clean FORCE
 -include $(DEPFILES)
 
 all: $(BUILD_DIR)/$(TARGET) $(BUILD_DIR)/runtime_dirs $(SHADER_OUTPUTS)
@@ -161,6 +164,13 @@ $(HOSE_INTRINSIC_TEST_TARGET): tests/hosiery_intrinsic_test.c $(HOSE_INTRINSIC_S
 $(HOSE_INTRINSIC_DIAGNOSTIC_TEST_TARGET): tests/hosiery_intrinsic_diagnostic_test.c $(HOSE_INTRINSIC_SOURCES) $(HOSE_INTRINSIC_HEADERS) FORCE | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) -Isrc $(TEST_CFLAGS) -o $@ tests/hosiery_intrinsic_diagnostic_test.c $(HOSE_INTRINSIC_SOURCES) -lkernel32 -lm
 
+$(REGARMENT_TARGET): $(REGARMENT_SOURCES) $(REGARMENT_HEADERS) FORCE
+	$(CC) $(CPPFLAGS) $(TEST_CFLAGS) -o $@ $(REGARMENT_SOURCES) -lkernel32 -lm
+
+recover: $(REGARMENT_TARGET)
+	mkdir -p $(BUILD_DIR)/regarment
+	./$(REGARMENT_TARGET) --out $(BUILD_DIR)/regarment
+
 test: $(TEST_TARGET) $(JOBS_TEST_TARGET) $(WOOL_TEST_TARGET) $(WIN32_INPUT_TEST_TARGET) $(HOSE_INTRINSIC_TEST_TARGET) $(HOSE_INTRINSIC_ASSET) $(SHADER_OUTPUTS)
 	./$(TEST_TARGET)
 	./$(JOBS_TEST_TARGET)
@@ -207,5 +217,6 @@ verify: $(BUILD_DIR)/$(TARGET) $(SHADER_CHECKER)
 
 clean:
 	rm -rf $(BUILD_DIR) $(DIST_DIR)
+	rm -f $(REGARMENT_TARGET)
 
 FORCE:
