@@ -2611,3 +2611,49 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 ### 下一個 gate
 
 取得並保留 ordinary／rise V3 原始 capture pairs 後，依 V3 schema 建立 native streaming decoder，將 HTML initial、stocking／contact／drape／skirt 及 per-step derived-render fields 映射到 native state，定義有依據的 per-field tolerances，接入 Debug regression。完成此項前不宣稱 Stage 5 freeze，不開始 authoritative solver／HLSL optimization。
+
+
+## 71. 2026-12-22 將 hosiery physical realism 提升為專案主要目標
+
+### 問題與根因
+
+- 使用者指出專案初衷是以 silk.html 為藍本，進一步改善真實世界褲襪的質感與拉彈模擬；實際文件卻逐漸把 HTML source semantics、逐步 state comparison 與 Stage 5 correctness freeze 設成主目標。
+- 檢查 WORK_PROMPT、IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、HOSIERY_DENIER_AND_RENDERING、src/stocking.c、shaders/hosiery.hlsl 與 silk.html 後，確認這個疑慮有文件與 source 依據：現有 stocking CPU solver 繼承 HTML patch spring／coupling／damping 數值及其 integration／collision path；current hosiery shader 仍有 denier-derived baseDensity=0.966、screen-space knit details 及 hand-authored strip reflection。這些是 legacy heuristics，不是經實物材料量測校準的 constitutive law 或 optical model。
+- HOSIERY_DENIER_AND_RENDERING.md 已提供 denier／yarn construction／mechanical／optical measurement 的研究與資料架構，但舊 IMPLEMENT_PLAN 的來源排序將其置於 HTML behavior 之後，且 Stage 5 HTML golden freeze 被寫成 authoritative solver／HLSL 修改前置條件，使研究目標難以真正主導實作。
+
+### 方向修訂
+
+- 將核心目標改為更接近真實 hosiery 的 interactive model：wale／course anisotropy、tensile／biaxial／shear／bending response、hysteresis／recovery、body contact／friction／slip、garment geometry 與分層 optical appearance。
+- silk.html 改定位為 scene／geometry／interaction 起點、legacy behavior audit 與 A/B baseline。其 spring constants、solver update order、scalar stretch、collision approximation、denier-to-alpha heuristic 與 hand-authored reflection 不再是物理規範。
+- 保留固定產品與互動範圍：黑色 120D、elastic setting 65、預設短裙、既有 camera yaw／pitch、右鍵 camera-basis pan、wheel zoom anchor、nearest-hit picking 與 pointer lifecycle；不擴增手／手套／tear／holes／額外 wardrobe。
+- 120D 仍只可直接換算 yarn linear density λ；shell areal density 需要 yarn length per fabric area。elastic=65 仍只是專案設定，沒有資料證明它等於 elastane percentage 或 constitutive coefficient。
+- 明確區分 legacy HTML reference、target-model CPU reference、HTML-vs-HTML repeatability、target CPU-vs-candidate numerical consistency、simulation-vs-measured response。這些比較不得再統稱為同一種 equivalence。
+- 新模型候選包括 discrete cloth、anisotropic shell／continuum FEM、yarn／loop offline 或 hybrid。沒有實測資料與 prototype 比較前，不鎖定最終方法或假造材料係數。
+
+### 文件修改與提交
+
+- 新增 docs/HOSIERY_PHYSICS_ROADMAP.md，commit d15cfe8b6807f91c128b56c522bf639fd687be98：定義物理目標、legacy baseline 邊界、模型族、SI／材料 schema、drag／contact 分層、實作階段及 acceptance。
+- 修改 docs/WORK_PROMPT.txt，commit ebccd7b4ab55f3fdc8e7460dee26ecd2e308e9e?（本輪稍後以 GitHub commit history read-back 核實完整 SHA）：重新排序權威來源、物理與效能驗證原則，並解除 HTML parity／大型 capture upload 的前置限制。
+- 修改 docs/IMPLEMENT_PLAN.md，commit d192d40e420b976c9b7fb0180700d1b9cb5a4356 及 12431a6f48e9ca31ef6b929d6c1cb9591becf874：重寫目的／驗收、權威來源、CPU reference、材質原則、phase table 與 acceptance matrix；Stage 5 legacy HTML oracle 不再阻擋物理模型研發。
+- 修改 docs/IMPLEMENT_DETAIL.md，commit e438fedfc3f8c6fabda855566d9c5952ffb9622f 及 84569c9b698e5bf179d6e4cea43fe79af7677360：新增 legacy solver／target-model reference 界線、更新 Plan-to-Detail stage mapping，並把 V1／V2／V3 utility 明確標記為 legacy HTML capture／compatibility 工具。
+- 修改 docs/SILK_REF.md，commit 6a483600a0c49371d80ca3b401c145235d7d4c0f：明確標示其為描述性 source audit。
+- 修改 docs/WORK_STATUS.md，commit 13238043691e1f0233ef045b9f2fcb66d18d0c89：新增最新物理目標、狀態與下一 gate；過往 Stage 5 記錄保留為歷史決策，不刪除歷史。
+- 本次 source edits 只限上述規格文件；未修改 src/*.c、shaders/*.hlsl、silk.html、tests/html_test harness、ABI、CSO、build scripts 或 test logs。
+
+### 遞迴影響檢查
+
+- WORK_PROMPT 的優先順序現在引用 HOSIERY_PHYSICS_ROADMAP 與 HOSIERY_DENIER_AND_RENDERING；HTML source 仍須閱讀以理解實際行為與 side effects，但不得再覆蓋物理模型目標。
+- IMPLEMENT_PLAN 的 §1／§2／§4／§8／§9／§12／§13 已將驗收分成 scene／interaction、mechanical、optical、numerical、performance、legacy compatibility 等獨立軌道；既有 camera／pointer invariants、UCRT／D3D11.1、resource ownership、CPU/GPU synchronization 與 shader optimization official-document gate 保留。
+- IMPLEMENT_DETAIL 的 §0.5 和 §4.6 保留現有 source solver 的具體函式／數值契約，但將其降為 legacy baseline；新 target model 必須另立 state、material schema、CPU reference 與 tests。§10.3 的歷史 V3 schema／comparator 不刪除，只改變其現行驗收定位。
+- SILK_REF 保留完整 HTML formulas 與 source mappings，方便追溯，但新增聲明避免新工程師將描述性 source audit 誤讀成 physics requirements。
+- WORK_STATUS／WORK_LOG 保留既有 V3 repeatability evidence、build/debug records 與歷史 Stage 5 計畫；新增最新決策說明其不再是新 constitutive model 的 gate。既有 ordinary／rise V3 exact numeric repeatability 結果不作廢，但也不升格為 physical validation。
+- HOSIERY_DENIER_AND_RENDERING.md 未改動，避免複製其研究內容；新 roadmap 引用該文件的既有 metadata／測量架構。
+- 未改變既有 source behavior，因此無需聲稱或要求 build／runtime PASS；後續新增物理 solver 才需要新增相應數值、材料及整合 regression。
+
+### 驗證與未執行項目
+
+- 已透過 GitHub connector 讀取並更新各文件，確認新增的 roadmap 存在並回讀其首段；其餘所有文件將於本輪結束前進行 cross-reference／contradictory-gate read-back。
+- 沒有本地 checkout；沒有在本輪執行 Windows/UCRT64 Debug／Release build、math/jobs/wool test、Win32 replay、D3D11 runtime、real-GPU pixel comparison 或實物材料測量。
+- tests/compile.log blob 719fb9f278359bffe9006a879761d7eaa61cffe0 與 tests/debug.log blob 293005da7893718b6d3e8a5f89fb5bc36c4f1bcd 保持原樣。其既有測試 PASS 只適用其記錄的 source revision／測試範圍；本次文件修改沒有新增測試證據。
+- 尚未選定 constitutive model、取得樣本或 fit 物理參數。下一 gate 是材料 metadata／measurement protocol 與 prototype comparison，不是上傳原始 HTML capture pairs。
+
