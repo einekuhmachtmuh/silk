@@ -788,7 +788,7 @@ static int silk_regarment_initialize_atlas(
 
 static int silk_regarment_relax_atlas(SilkRegarmentChart *chart, unsigned iteration_count)
 {
-	const size_t vertex_count = chart->mesh->vertex_count;
+	size_t vertex_count;
 	double *correction_x;
 	double *correction_y;
 	uint32_t *correction_count;
@@ -800,6 +800,7 @@ static int silk_regarment_relax_atlas(SilkRegarmentChart *chart, unsigned iterat
 	{
 		return 0;
 	}
+	vertex_count = chart->mesh->vertex_count;
 	if (iteration_count == 0u)
 	{
 		return 1;
