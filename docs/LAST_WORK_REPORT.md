@@ -8,7 +8,7 @@
 
 新增 `tests/regarment/target_8447658270157-1_candidate_02.csv`。這輪只調整六區 `lambda_course`，保留 candidate_01 的六區 `lambda_wale`。目的是測試較平緩的 ordinary-leg relaxed-width profile，而不是再單純追逐平均寬長比。
 
-candidate_01 的平均 ordinary-leg proxy 左右為 0.174867／0.173994；但從逐列 POM 計算，平放寬度 max/min 約 2.017／2.017。candidate_02 以舊 POM 的 row-mean lambda 作第一階估算，max/min 約為 1.575／1.553，平均 proxy 約 0.1782／0.1776。這只是候選方向估計，不是新 CLI report；必須在 UCRT64 實際重跑後才可採納。
+根目錄 `tests/regarment/report.txt`（預設 preset）的 proxy 左右為 0.262403／0.260772；candidate_01/run01 已降至 0.174867／0.173994，geometry hash 相同。candidate_01 的平均 ordinary-leg proxy 左右為 0.174867／0.173994；但從逐列 POM 計算，平放寬度 max/min 約 2.017／2.017。candidate_02 以舊 POM 的 row-mean lambda 作第一階估算，max/min 約為 1.575／1.553，平均 proxy 約 0.1782／0.1776。這只是候選方向估計，不是新 CLI report；必須在 UCRT64 實際重跑後才可採納。
 
 ## 參數
 
