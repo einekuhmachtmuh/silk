@@ -2721,7 +2721,7 @@ int silk_skirt_flush_render_mesh(
 		simulation->rest_geometry->render_node_weights == NULL ||
 		simulation->rest_geometry->render_clearance == NULL)
 	{
-		SILK_DEBUG_LOG("skirt render flush failed: simulation/hull/mapping precondition.\\n");
+		SILK_DEBUG_LOG("skirt render flush failed: simulation/hull/mapping precondition.\n");
 		return 0;
 	}
 	if (simulation->dirty == 0)
@@ -2734,7 +2734,7 @@ int silk_skirt_flush_render_mesh(
 		if (!silk_jobs_parallel_for(
 				vertex_count, 256u, silk_skirt_flush_render_range, &context))
 		{
-			SILK_DEBUG_LOG("skirt render flush failed: render-to-simulation mapping range.\\n");
+			SILK_DEBUG_LOG("skirt render flush failed: render-to-simulation mapping range.\n");
 			return 0;
 		}
 	}
