@@ -1282,7 +1282,7 @@ static int silk_regarment_write_metrics(
 
 static uint64_t silk_regarment_make_preset_hash(const SilkRegarmentFit *fit)
 {
-	static const char algorithm_id[] = "regarment-cpu-atlas-v2";
+	static const char algorithm_id[] = "regarment-cpu-atlas-v3";
 	uint64_t hash = UINT64_C(14695981039346656037);
 	size_t zone_index;
 
@@ -1318,7 +1318,7 @@ static int silk_regarment_write_preset(
 		return 0;
 	fprintf(file, "schema,1\n");
 	fprintf(file, "source_branch,native-d3d11-dev\n");
-	fprintf(file, "algorithm_id,regarment-cpu-atlas-v2\n");
+	fprintf(file, "algorithm_id,regarment-cpu-atlas-v3\n");
 	fprintf(file, "geometry_hash,%016" PRIx64 "\n", fit->geometry_hash);
 	fprintf(file, "preset_hash,%016" PRIx64 "\n", fit->preset_hash);
 	fprintf(file, "denier,120\n");
