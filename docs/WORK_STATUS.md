@@ -5,7 +5,7 @@
 本輪工作：修正外裙 direct-drag render flush 的角度排序脆弱點，新增強拖拉 regression；恢復低振幅 filtered hosiery knit microstructure，保留 coverage／stretch 分離與 anisotropic GGX
 最新人工 build log blob（本輪 source change 前）：a8194da424e09fd4e489a88644a003080a760be8
 最新人工 Debug runtime log blob（本輪 source change 前）：8ac9f9cc82b433ec524547b0122c473bdf350eb6
-本輪 source commits：skirt PAVA／radial fallback／flush diagnostics（5c6a22de06b620609f07cd911bc9701e76dc5a4b 及 follow-ups）；repeated drag regression（8e1a6ae91df3d7a26b0c7742e83efd7ddfde1392、98ef1fac5a513b2971c8928379166570970c86bb）；hosiery microstructure（29f8a039ca8288391bc1c2b9d56ba0531e2d91a8、bf0e3d85a1a661cfd8b4d03a8aabce666ffb85af）。D3D_11_1_OPT_GUIDE、IMPLEMENT_DETAIL、SILK_REF、HOSIERY_DENIER_AND_RENDERING、WORK_LOG、LAST_WORK_REPORT 已同步。未執行 source changes 後的目標端 build／regression／runtime。
+本輪 source commits：skirt PAVA／radial fallback／flush diagnostics（5c6a22de06b620609f07cd911bc9701e76dc5a4b 及 follow-ups）；repeated drag regression（8e1a6ae91df3d7a26b0c7742e83efd7ddfde1392、98ef1fac5a513b2971c8928379166570970c86bb）；hosiery microstructure（29f8a039ca8288391bc1c2b9d56ba0531e2d91a8、bf0e3d85a1a661cfd8b4d03a8aabce666ffb85af、5a56d4278ecccaaacc3dc91cb5e6b2dfcb82bfea）。D3D_11_1_OPT_GUIDE、IMPLEMENT_DETAIL、SILK_REF、HOSIERY_DENIER_AND_RENDERING、WORK_LOG、LAST_WORK_REPORT 已同步。未執行 source changes 後的目標端 build／regression／runtime。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
 
@@ -532,7 +532,7 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 
 - `5c6a22de06b620609f07cd911bc9701e76dc5a4b`、`44655e44f7e2333830e23de6ee0a8de0ce38577f`、`c724e935ce7411d25edba08106d406f8e555285a`、`caa1a014f8a7f45a939bc3ca7b3a62a27f626af4`：hem angular ordering 改用 transformed-angle pool-adjacent-violators projection；render radial collapse 採 rest radial fallback；flush precondition／mapping／各後續 stages 加入分項 Debug diagnostics。
 - `8e1a6ae91df3d7a26b0c7742e83efd7ddfde1392`／`98ef1fac5a513b2971c8928379166570970c86bb`：direct skirt drag regression 新增 8-step near-limit repeated pull，flush 後檢查所有 outer positions／normals finite，並檢查 hem row angular gap。
-- `29f8a039ca8288391bc1c2b9d56ba0531e2d91a8`、`bf0e3d85a1a661cfd8b4d03a8aabce666ffb85af`：恢復低振幅 knit／filament／wale diffuse microstructure（1.0%／0.6%／0.4%），採 pixel-stage fwidth attenuation；兩套 chart UV 先 lerp 成單一 microUv，再計算一次 fwidth-based microstructure，避免 derivatives 位於 non-uniform branch及 phase-offset patterns 疊加；不影響 alpha／stretch／GGX，不恢復 slub noise／rib lane。
+- `29f8a039ca8288391bc1c2b9d56ba0531e2d91a8`、`bf0e3d85a1a661cfd8b4d03a8aabce666ffb85af`、`5a56d4278ecccaaacc3dc91cb5e6b2dfcb82bfea`：恢復低振幅 knit／filament／wale diffuse microstructure（1.0%／0.6%／0.4%），採 pixel-stage fwidth attenuation；兩套 chart UV 先 lerp 成單一 microUv，再計算一次 fwidth-based microstructure，避免 derivatives 位於 non-uniform branch及 phase-offset patterns 疊加；不影響 alpha／stretch／GGX，不恢復 slub noise／rib lane。
 - release2 的視覺改善仍不可歸因於「移除紋理」：前一輪同時移除了 stretch-to-alpha retention；該路徑可能令 active／release-settling patch 顯示為局部矩形半透明區。現行 alpha 不讀 stretch。其餘待區分候選包括 UV scale／rise chart transition、anisotropic GGX tangent／normal、seatContact／hemLight、skin occlusion、yarn-shadow 與 transparent draw order。
 - 文件已同步更新 IMPLEMENT_DETAIL §5.5–5.6／§7.10.1、SILK_REF §4.3、HOSIERY_DENIER_AND_RENDERING 新 follow-up、WORK_LOG 與本報告；D3D_11_1_OPT_GUIDE 另以 commit `9f63442018e1d38851f81ec7605e2cf1e41ada2c` 更新 derivative／flow-control 規則及 HOSIERY usage note。
 
