@@ -80,7 +80,7 @@ tests/test_tightsReflex_release1.png 是 legacy renderer 輸出，不是目標�
 
 ### 3.2 Patch、drag、solver 與 derived data
 
-目前 src/stocking.c 的主要資料路徑如下：
+目前 `src/stocking.c` 的主要資料路徑如下：
 
 | Function | Source 行為 | 物理可對應概念 | 不能宣稱 |
 |---|---|---|---|
@@ -101,35 +101,37 @@ tests/test_tightsReflex_release1.png 是 legacy renderer 輸出，不是目標�
 
 以下公式是把 C source 精確改寫成數學符號；其中所有位置與長度仍使用現有 model-space unit，並未經 SI calibration。
 
-**普通腿 patch：**對 patch node i，source 取同一 row 的左右鄰點與同一 column 的上下鄰點，形成 across vector a_i=p_right-p_left、up vector u_i=p_above-p_below。定義 A_i=|a_i×u_i|、L_a,i=|a_i|、L_u,i=|u_i|。rest state 用上標 0，current state 不加上標。則：
+**普通腿 patch：**對 patch node $`i`$，source 取同一 row 的左右鄰點與同一 column 的上下鄰點，形成 across vector $`a_i=p_{right}-p_{left}`$、up vector $`u_i=p_{above}-p_{below}`$。定義 $`A_i=|a_i\times u_i|`$、$`L_{a,i}=|a_i|`$、$`L_{u,i}=|u_i|`$。rest state 用上標 $`0`$，current state 不加上標。則：
 
 $$J_A=\frac{A_i}{\max(10^{-6},A_i^0)}$$
 
 $$J_{axial}=\max\left(\frac{L_{a,i}}{\max(10^{-4},L_{a,i}^0)},\frac{L_{u,i}}{\max(10^{-4},L_{u,i}^0)}\right)$$
 
-定義 anchor displacement 長度 h=|p_anchor-p_anchor^0|。面積 blend 使用標準 smoothstep：q_A=min(1,max(0,2(J_A-0.50)))，s_A=q_A²(3-2q_A)。節點 load weight 記作 w_i^load，則 source 寫入的 scalar 為：
+定義 anchor displacement 長度 $`h=|p_{anchor}-p_{anchor}^0|`$。面積 blend 使用標準 smoothstep：$`q_A=\min(1,\max(0,2(J_A-0.50)))`$、$`s_A=q_A^2(3-2q_A)`$。節點 load weight 記作 $`w_i^{load}`$，則 source 寫入的 scalar 為：
 
 $$e_i^{leg}=0.74\max(0,J_A-1)+0.42\max(0,J_{axial}-1)+0.95h\,w_i^{load}s_A$$
 
-**Rise patch：**對 node i 的每個 graph neighbor j，先計算 rest edge length l_ij^0=|p_i^0-p_j^0|；若 l_ij^0≤0.002，該 edge 被略過。否則 current edge 含兩端 displacement：l_ij=|(p_i^0-p_j^0)+(d_i-d_j)|。令 e_i^edge=max(0,max_j(l_ij/l_ij^0-1))；若沒有有效 neighbor，這一項保持 0。Rise node scalar 為：
+**Rise patch：**對 node $`i`$ 的每個 graph neighbor $`j`$，先計算 rest edge length $`l_{ij}^0=|p_i^0-p_j^0|`$；若 $`l_{ij}^0\leq0.002`$，該 edge 被略過。否則 current edge 含兩端 displacement：$`l_{ij}=|(p_i^0-p_j^0)+(d_i-d_j)|`$。令 $`e_i^{edge}=\max(0,\max_j(l_{ij}/l_{ij}^0-1))`$；若沒有有效 neighbor，這一項保持 0。Rise node scalar 為：
 
 $$e_i^{rise}=e_i^{edge}+0.95h\,w_i^{load}$$
 
-**Patch weights 的來源：**leg patch 建立時，以 pick radius r 計算 R=min(0.68,2.6r)；節點 chart-distance 為 D_i=sqrt((Δx_i/R)²+(Δy_i/0.73)²)，只保留 D_i<1 的 nodes。其 displacement target weight 是 w_i=(1-D_i)^2.35，stretch load weight 是 w_i^load=(1-D_i)^1.35。這兩個權重不同，不可互換。Rise patch 有自己的 graph/node weights，不能直接套用上面的 leg-patch distance formula。
+**Patch weights 的來源：**leg patch 建立時，以 pick radius $`r`$ 計算 $`R=\min(0.68,2.6r)`$；節點 chart-distance 為 $`D_i=\sqrt{(\Delta x_i/R)^2+(\Delta y_i/0.73)^2}`$，只保留 $`D_i<1`$ 的 nodes。其 displacement target weight 是 $`w_i=(1-D_i)^{2.35}`$，stretch load weight 是 $`w_i^{load}=(1-D_i)^{1.35}`$。這兩個權重不同，不可互換。Rise patch 有自己的 graph/node weights，不能直接套用上面的 leg-patch distance formula。其建立方式是從 anchor stitch 做 breadth-first traversal：對每個 stitch 的 canonical representative rest position，計算 $`D_i=\sqrt{((x_i-x_p)/0.68)^2+((y_i-y_p)/0.73)^2+((z_i-z_p)/0.68)^2}`$；若 $`D_i\geq1`$，該節點不加入 patch，也不再由該節點擴展 adjacency；若在半徑內，先排入 adjacency traversal，再以原始 tights-top boundary $`y_i\geq4.015-0.012=4.003`$ 排除 dynamic node。其餘節點沿用 $`w_i=(1-D_i)^{2.35}`$、$`w_i^{load}=(1-D_i)^{1.35}`$，並保存 canonical copy 與 chart copies。這個 radius 是 body-local model-space ellipsoid，不是布料物理尺寸。其建立方式是從 anchor stitch 做 breadth-first traversal：對每個 stitch 的 canonical representative rest position，計算 $`D_i=\sqrt{((x_i-x_p)/0.68)^2+((y_i-y_p)/0.73)^2+((z_i-z_p)/0.68)^2}`$；若 $`D_i\geq1`$，該節點不加入 patch，也不再由該節點擴展 adjacency；若在半徑內，先排入 adjacency traversal，再以原始 tights-top boundary $`y_i\geq4.015-0.012=4.003`$ 排除 dynamic node。其餘節點沿用 $`w_i=(1-D_i)^{2.35}`$、$`w_i^{load}=(1-D_i)^{1.35}`$，並保存 canonical copy 與 chart copies。這個 radius 是 body-local model-space ellipsoid，不是布料物理尺寸。
 
-**物理限制：**J_A 是 chart tangent parallelogram area ratio，J_axial 是兩條跨格距離比的最大值，h 是 anchor 位移；係數 0.74、0.42、0.95 與 w_i^load 的混合並非應變張量定義。這些輸出既不是 engineering strain tensor，也不是 Cauchy stress、孔隙面積、yarn coverage 或光學 transmittance。任何新的物理 shader attribute 必須另有定義，不能直接把目前 stretch 改名為 strain。
+**物理限制：**$`J_A`$ 是 chart tangent parallelogram area ratio，$`J_{axial}`$ 是兩條跨格距離比的最大值，$`h`$ 是 anchor 位移；係數 0.74、0.42、0.95 與 $`w_i^{load}`$ 的混合並非應變張量定義。這些輸出既不是 engineering strain tensor，也不是 Cauchy stress、孔隙面積、yarn coverage 或光學 transmittance。任何新的物理 shader attribute 必須另有定義，不能直接把目前 stretch 改名為 strain。
 
 #### 3.2.2 現有 patch solver 的離散更新式
 
-**Leg patch。**令 d_i^n、v_i^n 分別為 substep 前 displacement／velocity，N_i=Σ_{j∈N(i)}(d_j^n-d_i^n) 為 graph 鄰接節點的 displacement coupling sum，w_i 為 patch target weight。先選 target：held 時取 drag target body-local position，released 時取零向量；source 再用 captured anchor rest position 和當前 rest anchor 做 x、z offset adjustment。以 k、c、d 分別表示 spring、coupling、damping，Δt=1/90，g=exp(-dΔt)。Velocity 更新為：
+**Leg patch。**令 $`d_i^n`$、$`v_i^n`$ 分別為 substep 前 displacement／velocity，$`N_i=\sum_{j\in\mathcal N(i)}(d_j^n-d_i^n)`$ 為 graph 鄰接節點的 displacement coupling sum，$`w_i`$ 為 patch target weight。先選 target：held 時取 drag target body-local position，released 時取零向量；source 再用 captured anchor rest position 和當前 rest anchor 做 x、z offset adjustment。以 $`k`$、$`c`$、$`d`$ 分別表示 spring、coupling、damping，$`\Delta t=1/90`$，$`g=\exp(-d\Delta t)`$。Velocity 更新為：
 
 $$v_i^{n+1}=g\left[v_i^n+\left(k(w_iT-d_i^n)+cN_i\right)\Delta t\right]$$
 
-接著做 semi-implicit position update：d_i^{n+1}=d_i^n+v_i^{n+1}Δt。若 d_i^{n+1}·n_i^0<0，source 會移除該 inward normal component；再以 p_i^{n+1}=p_i^0+d_i^{n+1} 形成 current position。後續依序執行 node collision projection、patch face correction、位置／速度 reconciliation，並將 U seam duplicate vertex 同步。這是 spring-like displacement solver，不是由應變能量導出的 cloth constitutive solver。
+接著做 semi-implicit position update：$`d_i^{n+1}=d_i^n+v_i^{n+1}\Delta t`$。若 $`d_i^{n+1}\cdot n_i^0<0`$，source 會移除該 inward normal component；再以 $`p_i^{n+1}=p_i^0+d_i^{n+1}`$ 形成 current position。後續依序執行 node collision projection、patch face correction、位置／速度 reconciliation，並將 U seam duplicate vertex 同步。這是 spring-like displacement solver，不是由應變能量導出的 cloth constitutive solver。
 
-**Rise patch。**先把 drag target 分解成 rest-normal load 與 tangent shear。定義 q_n=T·n_i^0、lift=max(0,q_n)、s=0.08+0.60 smoothstep(0.09,0.44,lift)、q_s=T-q_n n_i^0、outward=(1-s)lift+0.25|q_s|，然後形成修正 target T_i'=sT+outward n_i^0。Velocity 更新式與 leg patch 相同，只是 T 換成 T_i'。Rise position integration 後只對 rest y≤3.00 的 lower-rise nodes 做 leg-cylinder own/peer collision projection；chart copies receive canonical representative position，避免各自用略有差異的 rest coordinate 再加 displacement。
+**Rise patch。**先把 drag target 分解成 rest-normal load 與 tangent shear。定義 $`q_n=T\cdot n_i^0`$、$`lift=\max(0,q_n)`$、$`s=0.08+0.60\,smoothstep(0.09,0.44,lift)`$、$`q_s=T-q_n n_i^0`$、$`outward=(1-s)lift+0.25|q_s|`$，然後形成修正 target $`T_i'=sT+outward\,n_i^0`$。Velocity 更新式與 leg patch 相同，只是 T 換成 T_i'。Rise position integration 後只對 rest y≤3.00 的 lower-rise nodes 做 leg-cylinder own/peer collision projection；chart copies receive canonical representative position，避免各自用略有差異的 rest coordinate 再加 displacement。
 
-**Release settling。**release 後 age 每 substep 加 Δt，tension 乘 exp(-9Δt)；age 超過 0.98 s 時，patch 被 park：positions/normals/stretch 還原到 rest state，patch 和 drag state 清除。這是明確的 legacy interaction lifecycle，不代表真實材料 stress relaxation 或 viscoelastic recovery。
+**Drag target 與 release lifecycle。**`silk_stocking_begin_drag_with_transform` 將 pick position 轉至 world space 作 anchor，並將 normalized camera-forward 設為 drag plane normal。`silk_stocking_update_drag_target` 將 pointer ray 與該平面相交，得到 raw world delta；最大 drag length 是 $`r_{drag}=0.29+0.56(0.65)+120(0.0022)=0.918`$ model-space units，超過時沿 raw delta 方向截斷。Depth offset 為 $`z_d=0.016+\min(0.40,0.57|d_{bounded}|)`$；world target 是 bounded delta 減去 plane normal 乘 depth offset，再轉回 body-local。legacy tension 欄位只記 $`|d_{raw}|/r_{drag}`$，不是力或 stress。
+
+**Release settling。**release 後 age 每 substep 加 $`\Delta t`$，tension 乘 $`\exp(-9\Delta t)`$；age 超過 0.98 s 時，patch 被 park：positions/normals/stretch 還原到 rest state，patch 和 drag state 清除。這是明確的 legacy interaction lifecycle，不代表真實材料 stress relaxation 或 viscoelastic recovery。
 
 
 ### 3.3 CPU → GPU attribute stream
@@ -143,7 +145,7 @@ Hosiery attribute stream 現有 36 bytes／vertex（8 bytes UV + 12 bytes rest w
 
 ### 3.4 Renderer、blend 與 shadow pass
 
-目前 src/renderer.c：
+目前 `src/renderer.c`：
 
 - `silk_renderer_create_hosiery_pipeline` 建立 HOSIERY VS／PS、input layout、128-byte constant buffer、兩個 cull state、blend state 和 depth state。
 - HOSIERY PS 的 SRV 只有 edgeShadowTexture:t0，sampler s0。
@@ -158,17 +160,17 @@ Hosiery attribute stream 現有 36 bytes／vertex（8 bytes UV + 12 bytes rest w
 
 | 名稱 | 尺寸／格式 | Owner／使用者 | 實際用途 | 是 hosiery fiber map？ |
 |---|---|---|---|---|
-| textures/skin_photo.png | 256×512 RGBA8 | WIC load；skin.hlsl t0 | 腿部 skin photo/color input | 否 |
-| textures/skin_dermis.jpg | 768×768 RGBA8 | WIC load；skin.hlsl t1 | broad dermis field，影響皮膚色彩／粗糙度等 proxy | 否 |
-| textures/skin_grain.png | 192×192 RGBA8 | WIC load；skin.hlsl t2 | skin grain／micro-normal input | 否 |
-| edgeShadowTexture／edge_shadow_texture | 192×1 RGBA8 UNORM | skirt simulation 擁有 edge profile；renderer 建立 SRV；hosiery PS t0、skin PS t3 | skirt hem／edge profile 的周向取樣，用於 hem-light approximation | 否 |
-| 每腿 hosiery_shadow_coverage | 1024×1024 RGBA8 | renderer 建立；shadow PS 寫入；skin PS t5 讀取 | R channel 為 intact-yarn coverage proxy；G channel 為 0 | 否 |
-| 每腿 hosiery_shadow_depth | 1024×1024 R32_TYPELESS depth resource，另以 R32_FLOAT SRV 讀取 | renderer 建立；shadow pass 寫入；skin PS t4 讀取 | light-space depth，用於皮膚上的 hosiery shadow test | 否 |
+| `textures/skin_photo.png` | 256×512 RGBA8 | WIC load；skin.hlsl t0 | 腿部 skin photo/color input | 否 |
+| `textures/skin_dermis.jpg` | 768×768 RGBA8 | WIC load；skin.hlsl t1 | broad dermis field，影響皮膚色彩／粗糙度等 proxy | 否 |
+| `textures/skin_grain.png` | 192×192 RGBA8 | WIC load；skin.hlsl t2 | skin grain／micro-normal input | 否 |
+| `edgeShadowTexture`／`edge_shadow_texture` | 192×1 RGBA8 UNORM | skirt simulation 擁有 edge profile；renderer 建立 SRV；hosiery PS t0、skin PS t3 | skirt hem／edge profile 的周向取樣，用於 hem-light approximation | 否 |
+| 每腿 `hosiery_shadow_coverage` | 1024×1024 RGBA8 | renderer 建立；shadow PS 寫入；skin PS t5 讀取 | R channel 為 intact-yarn coverage proxy；G channel 為 0 | 否 |
+| 每腿 `hosiery_shadow_depth` | 1024×1024 R32_TYPELESS depth resource，另以 R32_FLOAT SRV 讀取 | renderer 建立；shadow pass 寫入；skin PS t4 讀取 | light-space depth，用於皮膚上的 hosiery shadow test | 否 |
 | hosiery pattern bitmap | 目前不存在 | HOSIERY PS 沒有 pattern bitmap SRV | Knit／filament signal 目前由 HLSL procedural function 計算 | — |
 
 ### 4.1 Skin receiver 與 shadow coverage
 
-目前 shaders/hosiery_shadow.hlsl 的 vertex shader 傳遞 current position 和 stretch；pixel shader 寫入：
+目前 `shaders/hosiery_shadow.hlsl` 的 vertex shader 傳遞 current position 和 stretch；pixel shader 寫入：
 
 $$r_{shadow}=\frac{1}{1+2.65\,\min(\max(stretch,0),5)}$$
 
@@ -299,7 +301,7 @@ R channel；G 為 0（固定無 tear/fray branch）。Skin shader 以 light matr
 - 目前 surface alpha 公式：$`d=1-(1-b)^{1/\max(0.20,f^{0.71})}`$，其中 $`b=0.966`$、$`f=|n\cdot v|`$，最後限制在 0.98 以下。
 - $`baseDensity=0.966`$ 來自 HTML 經驗式 $`0.246+0.0060\times120`$。它不是物理面密度、porosity、transmittance 或由 120D 推出的 opacity。
 - 舊 release1 曾將 $`R(e)=1/(1+2.65e)`$ 與 stretch 合併進 alpha retention；目前 hosiery surface alpha 已不使用這個 stretch retention。
-- 同型式公式仍在 hosiery_shadow.hlsl，但用途是 skin-side shadow coverage proxy，不能混稱為目前 hosiery alpha。
+- 同型式公式仍在 `shaders/hosiery_shadow.hlsl`，但用途是 skin-side shadow coverage proxy，不能混稱為目前 hosiery alpha。
 
 ### 5.10 `hosiery_shadow_vs_main` 與 `hosiery_shadow_ps_main`
 
@@ -348,13 +350,13 @@ $$\lambda_y=\frac{120\ g}{9000\ m}=1.333333\ldots\times10^{-5}\ kg/m$$
 
 $$\mu_A=\lambda_y\frac{L_y}{A_{fabric}}$$
 
-其中 L_y/A_fabric 是單位 fabric area 中的 yarn length，單位 m/m²。即使已知總 denier，未知道 yarn construction 仍不能將總紗線線密度唯一拆成每根 filament 的線密度。
+其中 $`L_y/A_{fabric}`$ 是單位 fabric area 中的 yarn length，單位 m/m²。即使已知總 denier，未知道 yarn construction 仍不能將總紗線線密度唯一拆成每根 filament 的線密度。
 
 ### 6.3 建議的概念資料結構
 
 **A. Material specification（產品／材料 metadata）**
 
-HosieryMaterialSpec 應保存：
+`HosieryMaterialSpec` 應保存：
 
 - declared_denier、yarn_linear_density_kg_per_m；
 - fiber_material[]、composition fractions；
@@ -366,7 +368,7 @@ HosieryMaterialSpec 應保存：
 
 **B. Knit unit cell（實際針織單元）**
 
-KnitUnitCell 應保存：
+`KnitUnitCell` 應保存：
 
 - course pitch、wale pitch（m）；
 - stitch length（m）；
@@ -384,7 +386,7 @@ KnitUnitCell 應保存：
 
 - chart_id：leg-left、leg-right、rise 或其他 material chart；
 - triangle_id：在 rest hosiery surface topology 中的三角形識別；
-- barycentric weights (b0,b1,b2)，滿足 $`b_0+b_1+b_2=1`$；
+- barycentric weights $`(b_0,b_1,b_2)`$，滿足 $`b_0+b_1+b_2=1`$；
 - topology/version identifier；
 - rest-space offset／orientation data（若中心線不位於 surface 中面）。
 
@@ -512,7 +514,7 @@ Morooka 等人直接研究 pantyhose cloth 的反射分布及方向變化，並�
 
 ### 9.2 光譜與能量帳
 
-**[PROPOSAL]** 光學資料以 wavelength λ、入射方向 ω_i、出射方向 ω_o、材料伸長／結構狀態為索引；反射與透射應由各自測量或 physically based model 提供。
+**[PROPOSAL]** 光學資料以 wavelength $`\lambda`$、入射方向 $`\omega_i`$、出射方向 $`\omega_o`$、材料伸長／結構狀態為索引；反射與透射應由各自測量或 physically based model 提供。
 
 對簡化的薄布像素，可先用概念式表示：
 
@@ -520,10 +522,10 @@ $$L_{out}(\lambda)=cL_{reflect,yarn}(\lambda)+[1-c+cT_{yarn}(\lambda)]L_{back}(\
 
 其中：
 - c 是該 view/light condition 下的 projected yarn coverage；
-- L_reflect,yarn 是 yarn-covered fraction 對 camera 方向的反射 radiance；
-- T_yarn 是 covered yarn bundle 的有效 spectral transmittance；
-- L_back 是 hosiery 背後已渲染的 radiance（通常包含 skin/background）；
-- 1-c 是直接開孔比例。
+- $`L_{reflect,yarn}`$ 是 yarn-covered fraction 對 camera 方向的反射 radiance；
+- $`T_{yarn}`$ 是 covered yarn bundle 的有效 spectral transmittance；
+- $`L_{back}`$ 是 hosiery 背後已渲染的 radiance（通常包含 skin/background）；
+- $`1-c`$ 是直接開孔比例。
 
 這是忽略多層相關性、偏振和更複雜 angular scattering 的簡化 compositing model，不是最終 BSDF。若量測顯示 transmission 具顯著方向散射，必須改用 angular transmission function，而非單一 scalar T_yarn。
 
@@ -535,10 +537,10 @@ $$L_{out}(\lambda)=cL_{reflect,yarn}(\lambda)+[1-c+cT_{yarn}(\lambda)]L_{back}(\
 
 $$L_{out}=\alpha L_{source}+(1-\alpha)L_{back}$$
 
-它隱含 source term 可用一個 scalar alpha 與 source color 表示。真實 knit covered region 內仍可能有 transmission；c、T(λ,ω_i,ω_o)、R(λ,ω_i,ω_o) 是不同量，RGB／spectral transmission 也不一定可由單一 alpha 精確表示。
+它隱含 source term 可用一個 scalar alpha 與 source color 表示。真實 knit covered region 內仍可能有 transmission；$`c`$、$`T(\lambda,\omega_i,\omega_o)`$、$`R(\lambda,\omega_i,\omega_o)`$ 是不同量，RGB／spectral transmission 也不一定可由單一 alpha 精確表示。
 
 因此：
-- baseDensity=0.966 只能保留為 legacy visual alpha baseline；
+- $`baseDensity=0.966`$ 只能保留為 legacy visual alpha baseline；
 - 不可由 120D 直接推 alpha；
 - 不可把 solver stretch 直接轉成 pore fraction；
 - 近似方案必須明確說明採用的 c、T 和 source radiance 如何合成；
@@ -704,7 +706,7 @@ Skin receiver 的 depth／coverage map 表示 hosiery 遮蔽投射到皮膚的�
 | Dye／finish、sample condition、stretch state | black appearance and absorption | UNKNOWN |
 | Imaging scale、light/camera calibration、backing | reference measurements | UNKNOWN |
 
-此清單與 HOSIERY_PHYSICS_ROADMAP.md、HOSIERY_DENIER_AND_RENDERING.md 的 material acquisition protocol 配合使用；詳細採樣表和量測流程由這兩份主文件維護，避免在本文件重複擴寫。
+此清單與 `HOSIERY_PHYSICS_ROADMAP.md`、`HOSIERY_DENIER_AND_RENDERING.md` 的 material acquisition protocol 配合使用；詳細採樣表和量測流程由這兩份主文件維護，避免在本文件重複擴寫。
 
 ## 14. 研究文獻
 
