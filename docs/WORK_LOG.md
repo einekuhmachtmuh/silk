@@ -2633,7 +2633,7 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 ### 文件修改與提交
 
 - 新增 docs/HOSIERY_PHYSICS_ROADMAP.md，commit d15cfe8b6807f91c128b56c522bf639fd687be98：定義物理目標、legacy baseline 邊界、模型族、SI／材料 schema、drag／contact 分層、實作階段及 acceptance。
-- 修改 docs/WORK_PROMPT.txt，commit ebccd7b4ab55f3fdc8e7460dee26ecd2e308e9e?（本輪稍後以 GitHub commit history read-back 核實完整 SHA）：重新排序權威來源、物理與效能驗證原則，並解除 HTML parity／大型 capture upload 的前置限制。
+- 修改 docs/WORK_PROMPT.txt，commit ebccd7b4ab55f3fdc8e7460dee26ecdfe2d308e9：重新排序權威來源、物理與效能驗證原則，並解除 HTML parity／大型 capture upload 的前置限制。
 - 修改 docs/IMPLEMENT_PLAN.md，commit d192d40e420b976c9b7fb0180700d1b9cb5a4356 及 12431a6f48e9ca31ef6b929d6c1cb9591becf874：重寫目的／驗收、權威來源、CPU reference、材質原則、phase table 與 acceptance matrix；Stage 5 legacy HTML oracle 不再阻擋物理模型研發。
 - 修改 docs/IMPLEMENT_DETAIL.md，commit e438fedfc3f8c6fabda855566d9c5952ffb9622f 及 84569c9b698e5bf179d6e4cea43fe79af7677360：新增 legacy solver／target-model reference 界線、更新 Plan-to-Detail stage mapping，並把 V1／V2／V3 utility 明確標記為 legacy HTML capture／compatibility 工具。
 - 修改 docs/SILK_REF.md，commit 6a483600a0c49371d80ca3b401c145235d7d4c0f：明確標示其為描述性 source audit。
