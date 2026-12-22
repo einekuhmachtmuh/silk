@@ -115,13 +115,7 @@ $$negativeEase_i=1-G0_i/B_i$$
 
 令 rest garment surface 的局部正交 material basis 為 e_c（course）與 e_w（wale），單位向量位於 rest tangent plane。當前位置映射為 x(X,t)，其 surface deformation gradient F 將 rest tangent vector 映射到當前 3D tangent plane。
 
-$$F=[\partial x/\partial \xi,\partial x/\partial \eta]$$
-
-$$C=F^T F$$
-
-$$E=(C-I)/2$$
-
-此處 C 是 right Cauchy–Green surface tensor，E 是 Green–Lagrange surface strain。實作上可用 F e_c、F e_w 與其內積表示，不要求 shader 使用完整矩陣型別。
+令 F 為由 rest tangent plane 映射至 current tangent plane 的微分線性映射；以正交 material basis 定義 F e_c=∂x/∂ξ、F e_w=∂x/∂η。對任意 rest tangent vectors a、b，定義 C(a,b)=(F a)·(F b)，E(a,b)=0.5[C(a,b)-a·b]。C 是 right Cauchy–Green surface metric，E 是 Green–Lagrange surface strain；此定義不要求以矩陣形式儲存。
 
 ### 3.2 Wale/course/shear measures
 
@@ -423,7 +417,8 @@ HLSL 仍須遵守 D3D11.1 FL11_1／SM5.0。任何後續 HLSL optimization 前，
 2. **Tien Dung Dinh, Oliver Weeger, Sawako Kaijima, Sai-Kit Yeung（2018）**, “Prediction of Mechanical Properties of Knitted Fabrics under Tensile and Shear Loading: Mesoscale Analysis Using Representative Unit Cells and Its Validation,” *Composites Part B: Engineering* 148, 81–92. DOI: https://doi.org/10.1016/j.compositesb.2018.04.052. Publisher record: https://www.sciencedirect.com/science/article/pii/S1359836818302439. Peer-review record: https://researchportal.hkust.edu.hk/en/publications/prediction-of-mechanical-properties-of-knitted-fabrics-under-tens/
 3. **Carlos Aliaga, Carlos Castillo, Diego Gutierrez, Miguel A. Otaduy, Jorge Lopez-Moreno, Adrian Jarabo（2017）**, “An Appearance Model for Textile Fibers,” *Computer Graphics Forum* 36(4), 35–45. DOI: https://doi.org/10.1111/cgf.13222. Publisher record: https://onlinelibrary.wiley.com/doi/10.1111/cgf.13222. Journal peer-review information: https://onlinelibrary.wiley.com/page/journal/14678659/homepage/ForAuthors.html
 4. **Elena Tomovska, Lubos Hes, Koleta Zafirova（2023）**, “Water vapour permeability of nylon pantyhose,” *Hemijska industrija* 77(3), 203–210. DOI: https://doi.org/10.2298/HEMIND230103019T. Publisher record: https://www.ache-pub.org.rs/index.php/HemInd/article/view/1089. Journal peer-review policy: https://www.ache-pub.org.rs/index.php/HemInd/en/about
-5. **M. Lozo, Z. Vrljicak（2016）**, “Structure and Elongation of fine Ladies’ Hosiery,” *IOP Conference Series: Materials Science and Engineering* 141, 012017. DOI: https://doi.org/10.1088/1757-899X/141/1/012017. Publisher record: https://iopscience.iop.org/article/10.1088/1757-899X/141/1/012017. 這是 conference-series paper，作為補充 hosiery elongation data，不與期刊研究混稱。
+5. **Hideo Morooka, Yoichi Matsumoto, Harumi Morooka（1998）**, “A Geometric Analysis of the Stitch Form of a Circular Plain Knit Fabric Inserted Over a Cylinder,” *Textile Research Journal* 68(12), 930–936. DOI: https://doi.org/10.1177/004051759806801208. Publisher record: https://journals.sagepub.com/doi/10.1177/004051759806801208. 研究直接討論 pantyhose leg/cylinder 上 plain-knit stitch geometry；研究條件仍不能直接代替本商品 tech pack。
+6. **Hideo Morooka, Kiyohito Wakashima, Yoichi Matsumoto, Harumi Morooka（1999）**, “Reflective Properties of Pantyhose Cloth as Analyzed by an Image Analysis System,” *Textile Research Journal* 69(1), 68–74. DOI: https://doi.org/10.1177/004051759906900111. Publisher record: https://journals.sagepub.com/doi/10.1177/004051759906900111. 研究直接測量 pantyhose fabric 的方向性反射；不提供本專案目標商品的 BRDF。
 
 ### 13.2 標準與官方技術資料
 
@@ -440,6 +435,7 @@ HLSL 仍須遵守 D3D11.1 FL11_1／SM5.0。任何後續 HLSL optimization 前，
 - Knittex, *Silky 120 denier ladies opaque extra smooth tights*: https://pippi.ie/products/silky-120-denier-ladies-opaque-extra-smooth-tights-black-or-grigio
 - Abel & Lula, *Kids Girls Maillot In Black*（Superstellar 商品頁）: https://superstellar.us/collections/tights/products/abel-lula-kids-girls-maillot-in-black
 - 公開 garment flat-lay measurement method example（sports tights，不移植其數值至 hosiery）: https://perkypeche.co.nz/pages/guides-and-faqs
+- Textile Research Journal peer-review policy（References 5–6）: https://journals.sagepub.com/author-instructions/TRJ
 
 ## 14. Repository source index
 
@@ -457,9 +453,9 @@ HLSL 仍須遵守 D3D11.1 FL11_1／SM5.0。任何後續 HLSL optimization 前，
 
 以下內容只保存目前 branch／歷史版本的 source audit，方便日後追查既有行為與做 A/B。它不決定 target model、材料參數、版型、negative ease、constitutive law 或最終 HLSL。若本附錄與本文 §1–§13 的目標模型衝突，以本文與 docs/HOSIERY_PHYSICS_ROADMAP.md 為準。
 
-## 2. Source provenance：歷史版本與目前 branch 必須分開
+### A.1 Source provenance：歷史版本與目前 branch 必須分開
 
-### 2.1 版本表
+#### A.1.1 版本表
 
 | 版本 | Source | 微結構／coverage 行為 | 解讀用途 |
 |---|---|---|---|
@@ -472,15 +468,15 @@ HLSL 仍須遵守 D3D11.1 FL11_1／SM5.0。任何後續 HLSL optimization 前，
 
 歷史 shader 的內容只應在標示歷史版本的段落出現。本文凡使用「目前」均指本節所列目前 branch source；不得把歷史函式或已移除的 alpha 路徑直接複製到新實作。
 
-### 2.2 Release1 screenshot 的證據能力
+#### A.1.2 Release1 screenshot 的證據能力
 
 tests/test_tightsReflex_release1.png 是 legacy renderer 輸出，不是目標實物校準圖。它可顯示當時 renderer 產生 knit-like 周期圖樣及大尺度明暗變化；不能單獨分離 UV 週期訊號、rise chart blending、normal／tangent、GGX、surface alpha、雙面透明繪製、hem／seat attenuation、skin-side yarn shadow 和背景合成。
 
 要確認具體一條 band 的來源，必須以固定相機、光照、背景和 geometry 做單變因 A/B render，不能只由 screenshot 推斷 shader root cause。
 
-## 3. 目前 CPU → GPU 的真實資料流
+### A.2 目前 CPU → GPU 的歷史資料流
 
-### 3.1 Geometry：`silk_geometry_build_stocking_mesh`
+#### A.2.1 Geometry：`silk_geometry_build_stocking_mesh`
 
 [SOURCE] `src/geometry.c`::`silk_geometry_build_stocking_mesh`（目前約 lines 6140–6574）建立每側 hosiery surface chart：
 
@@ -493,7 +489,7 @@ tests/test_tightsReflex_release1.png 是 legacy renderer 輸出，不是目標�
 
 **重要結論：**一個 surface quad 不等於一個 stitch；一條 grid edge 不等於一條 yarn。Normalized $`u,v\in[0,1]`$ 不是公尺、紗線弧長或已量測的 course／wale pitch。把 u,v 乘以 shader frequency 只產生視覺週期，不會令其成為實際針織密度。
 
-### 3.2 Patch、drag、solver 與 derived data
+#### A.2.2 Patch、drag、solver 與 derived data
 
 目前 `src/stocking.c` 的主要資料路徑如下：
 
@@ -512,7 +508,7 @@ tests/test_tightsReflex_release1.png 是 legacy renderer 輸出，不是目標�
 
 目前 fixed-step constants 是 legacy model-space values：held spring $`k=760`$；release spring $`k=180+100e`$（$`e=0.65`$ 時為 245）；held/release coupling $`c=70/110`$；held damping $`d=34`$。Release damping 依 patch 類型分支：rise 為 $`d=2\sqrt{k}`$，leg 為 $`d=11.5+3(1-e)`$（$`e=0.65`$ 時為 12.55）。Fixed timestep 是 $`\Delta t=1/90\ s`$。這些數值只是 legacy solver tuning；沒有 SI mass、yarn length per area、量測 tensile curve、shear、bending、friction 或 cyclic recovery 作基礎，不得當作 nylon／elastane 的材料係數。
 
-#### 3.2.1 現有 stretch 公式的限制
+##### A.2.2.1 現有 stretch 公式的限制
 
 以下公式是把 C source 精確改寫成數學符號；其中所有位置與長度仍使用現有 model-space unit，並未經 SI calibration。
 
@@ -536,7 +532,7 @@ $$e_i^{rise}=\max\left(0,\max_{j\in\mathcal N(i)}\left(\frac{l_{ij}}{l_{ij}^0}-1
 
 **物理限制：**$`J_A`$ 是 chart tangent parallelogram area ratio，$`J_{axial}`$ 是兩條跨格距離比的最大值，$`h`$ 是 anchor 位移；係數 0.74、0.42、0.95 與 $`w_i^{load}`$ 的混合並非應變張量定義。這些輸出既不是 engineering strain tensor，也不是 Cauchy stress、孔隙面積、yarn coverage 或光學 transmittance。任何新的物理 shader attribute 必須另有定義，不能直接把目前 stretch 改名為 strain。
 
-#### 3.2.2 現有 patch solver 的離散更新式
+##### A.2.2.2 現有 patch solver 的離散更新式
 
 **Leg patch。**令 $`d_i^n`$、$`v_i^n`$ 分別為 substep 前 displacement／velocity，$`N_i=\sum_{j\in\mathcal N(i)}(d_j^n-d_i^n)`$ 為 graph 鄰接節點的 displacement coupling sum，$`w_i`$ 為 patch target weight。先選 target：held 時取 drag target body-local position，released 時取零向量；source 再用 captured anchor rest position 和當前 rest anchor 做 x、z offset adjustment。以 $`k`$、$`c`$、$`d`$ 分別表示 spring、coupling、damping，$`\Delta t=1/90`$，$`g=\exp(-d\Delta t)`$。Velocity 更新為：
 
@@ -551,7 +547,7 @@ $$v_i^{n+1}=g\left[v_i^n+\left(k(w_iT-d_i^n)+cN_i\right)\Delta t\right]$$
 **Release settling。**release 後 age 每 substep 加 $`\Delta t`$，tension 乘 $`\exp(-9\Delta t)`$；age 超過 0.98 s 時，patch 被 park：positions/normals/stretch 還原到 rest state，patch 和 drag state 清除。這是明確的 legacy interaction lifecycle，不代表真實材料 stress relaxation 或 viscoelastic recovery。
 
 
-### 3.3 CPU → GPU attribute stream
+#### A.2.3 CPU → GPU attribute stream
 
 [SOURCE] `silk_renderer_create_hosiery_vertex_buffer` 與 `silk_renderer_update_one_stocking_mesh` 將資料分成兩個 per-vertex streams：
 
@@ -560,7 +556,7 @@ $$v_i^{n+1}=g\left[v_i^n+\left(k(w_iT-d_i^n)+cN_i\right)\Delta t\right]$$
 
 Hosiery attribute stream 現有 36 bytes／vertex（8 bytes UV + 12 bytes rest wale + 12 bytes rest position + 4 bytes stretch）。它沒有 fiber count、filament diameter、yarn cross-section、filament directions、filament normal distribution 或 yarn centreline samples。Constant buffer 為 128 bytes；這是當前 HLSL ABI，不是新模型應永久沿用的限制。
 
-### 3.4 Renderer、blend 與 shadow pass
+#### A.2.4 Renderer、blend 與 shadow pass
 
 目前 `src/renderer.c`：
 
@@ -573,7 +569,7 @@ Hosiery attribute stream 現有 36 bytes／vertex（8 bytes UV + 12 bytes rest w
 
 目前的透明雙面 rasterization 只是 surface compositing，不等於對每條 yarn／filament 排序，也不等於 volume rendering 或 multiple scattering。
 
-## 4. 貼圖與 shader resource：精確用途
+### A.3 舊版貼圖與 shader resource：source audit
 
 | 名稱 | 尺寸／格式 | Owner／使用者 | 實際用途 | 是 hosiery fiber map？ |
 |---|---|---|---|---|
@@ -585,7 +581,7 @@ Hosiery attribute stream 現有 36 bytes／vertex（8 bytes UV + 12 bytes rest w
 | 每腿 `hosiery_shadow_depth` | 1024×1024 R32_TYPELESS depth resource，另以 R32_FLOAT SRV 讀取 | renderer 建立；shadow pass 寫入；skin PS t4 讀取 | light-space depth，用於皮膚上的 hosiery shadow test | 否 |
 | hosiery pattern bitmap | 目前不存在 | HOSIERY PS 沒有 pattern bitmap SRV | Knit／filament signal 目前由 HLSL procedural function 計算 | — |
 
-### 4.1 Skin receiver 與 shadow coverage
+#### A.3.1 Skin receiver 與 shadow coverage
 
 目前 `shaders/hosiery_shadow.hlsl` 的 vertex shader 傳遞 current position 和 stretch；pixel shader 寫入：
 
@@ -595,7 +591,7 @@ R channel；G 為 0（固定無 tear/fray branch）。Skin shader 以 light matr
 
 這個 stretch-derived value 仍存在，但它是 **skin-side shadow coverage proxy**。它不是目前 hosiery surface alpha，也不是實測 yarn volume fraction。若將來要把它物理化，必須由 projected yarn geometry／measured areal yarn coverage 推導，不能因同一公式曾出現在舊 hosiery alpha 就視為有效材料定律。
 
-## 5. 目前 HLSL：逐函式意義、限制與輸入輸出
+### A.4 歷史／目前 HLSL source audit（非目標 shader 規格）
 
 本節以目前 blob c44b8183ff529f38a9ae0ccc4c4467c88e3db076 為準。
 
