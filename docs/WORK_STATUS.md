@@ -343,7 +343,7 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - 下一步：在目標 Chrome 以修正版頁面重新載入，固定 viewport／DPR／camera／lighting／GPU，連續至少兩次錄製 30 秒 profiler，確認每份 GPU sample count 約與各自 rendered frames 同量級且 counters 不累加；之後使用新增 substage 數據定位 skirt PBD/collision、flush derived work、reflex geometry rebuild 的相對成本。Stage 5 golden baseline 仍是任何 authoritative solver 變更的前置 gate。
 
 
-## 最新驗證證據
+## 前次人工驗證證據（2026-12-20；目前最新人工 logs 見本文末端 checkpoint）
 
 ### tests/compile.log
 
