@@ -37,7 +37,7 @@
 
 - 使用者回報 ordinary／rise 都在 V3 header validation 被拒。Comparator 的 validateCapture() 要求 initial.skirtRenderIndex 與 initial.hemFacingIndex，而 silk_M.html::runCapture() 的 initial object 原先未提供這兩欄；它們錯誤地位於每一個 derivedCheckpoint。
 - DERIVED_CHECKPOINT_INDICES 是 0–149，因此兩個 static index arrays 被每一步重複序列化 150 次。這不只是 header schema mismatch，也是不必要的輸出資料量。
-- Capture UI 的 rawBytes 是 UTF-8 未壓縮 JSONL 大小，storedBytes 是 gzip output 經 FileSystemWritableFileStream 寫出的 byte 數。700–800 MiB 與 400–500 MiB 的差異可由壓縮解釋，不能單憑此差異判定 stream 被截斷；本輪尚未取得新的實際 capture／檔案大小作獨立 read-back。
+- Capture UI 的 rawBytes 是 UTF-8 未壓縮 JSONL 大小，storedBytes 是 gzip output 經 FileSystemWritableFileStream 寫出的 byte 數。700–800 MiB 與 400–500 MiB 的差異可由壓縮解釋，不能單憑此差異判定 stream 被截斷；此句記錄的是該次 schema correction 當時的驗證邊界；後續 ordinary／rise V3 repeatability 結果見本文件最前面的最新狀態，原始 capture pairs 仍未提交到 repository。
 
 ### Source／comparator 修正
 
