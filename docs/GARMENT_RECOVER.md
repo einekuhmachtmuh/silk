@@ -1,0 +1,352 @@
+# Garment Recovery：由穿著後下半身幾何反推褲襪放鬆版型
+
+- 日期：2026-12-22
+- 適用分支：`native-d3d11-dev`
+- 文件性質：視覺推估 prototype 規格；不是已實作功能、實物量測或物理校準結果。
+- 固定產品範圍：黑色 120D hosiery、既有 `elastic=65` 設定、現有預設場景與褲襪 renderer。
+- 主要目標：由目前可用的下半身／褲襪支撐幾何，反推出一組可調整、可保存、可比較的 **provisional intrinsic rest metric 與平面版型**，並以既有褲襪渲染呈現其穿著後目標外形。
+
+## 0. 決策摘要
+
+這個 prototype 要反推的是「未穿著材料的局部尺寸與方向性度量」，再生成能供視覺檢查的 rest-pattern representation；不是從皮膚表面直接猜出唯一的自由懸垂 3D 褲襪模型。
+
+目前可用的主要資料是穿著支撐狀態的 garment surface。當材料方向與局部 stretch 假設給定時，可以由它反推 intrinsic metric、區域 relaxed circumference 與縱向 relaxed length。但單靠穿著後曲面不能唯一決定未穿著褲襪的 3D embedding：不同彎曲形狀、皺褶、摺疊與邊界條件可以具有相同或相近的 intrinsic metric。自由懸垂形狀還需要 bending response、重力、接縫／腰頭邊界、接觸與摩擦等資料。
+
+因此分成兩個清楚不同的輸出：
+
+1. **Rest-pattern estimate：**由反推 metric 建立的未穿放鬆尺寸估計與 2D／panel atlas。這是本 prototype 的核心結果。
+2. **Worn-target visualization：**保留現有 body-support hosiery geometry，透過目前的 hosiery renderer 顯示穿著後目標曲面。這是供視覺對照的 stretched/worn appearance，不把它宣稱為重新求解出的物理穿著平衡。
+
+第一版不做自由懸垂 3D cloth solve、不猜測未知材料常數，也不改既有 hosiery shader、mesh topology、camera 或 pointer input。
+
+## 1. 可用幾何與目前資料的正確語意
+
+### 1.1 Scene geometry 來源
+
+prototype 從與正式 app 相同的 `silk_scene_build_geometry()` 建立 `SilkSceneGeometry`，不另寫一套 profile／body evaluator。左右兩側的 `SilkStockingMesh`、`SilkGeometryMesh`、`SilkRiseStitchGraph`、pelvic saddle 與 briefs 都由同一個 scene build graph 產生。
+
+`SilkStockingMesh` 目前包含：
+
+- `rest_positions`：建構時產生、保持不變的 body-support hosiery surface。
+- `positions`：可變動的 current positions；初始化時逐頂點複製 `rest_positions`。
+- `rest_normals`、`normals`：對應初始／目前位置的法線。
+- `rest_wale`：由相鄰 V rows 的 support positions 差分正規化得到的方向向量。
+- `uvs`：normalized U/V chart coordinates。
+- `stretch`、`indices`：目前 solver／renderer 使用的欄位與三角索引。
+
+**重要語意：`rest_positions` 不是未穿著、無外力的 hosiery rest shape。**它是已依下半身幾何建構的 body-support surface；`positions` 初始時與它相同。它可作為本次 inverse problem 的穿著目標幾何，但不可直接當作材料放鬆幾何、布料厚度或實測 skin surface。
+
+目前幾何 builder 在小腿／腿部路徑使用約 0.004 model-unit 的 surface offset；brief-overlap 區域另有依區域變動的 offset。這些是幾何支撐／分離設計，不是量測布厚，也不能當成 hosiery thickness。
+
+### 1.2 U/V 與 topology
+
+每側 leg chart 目前是 128 個 U intervals、140 個 V intervals，即 129 × 141 個 vertices。U=0 與 U=1 是環向 seam 的重複端點；一般腿筒區可沿 U 計算一整圈長度。V 沿目前 chart 的縱向參數變化，但在 saddle／rise 區域會受到 course mapping、support geometry 與 bridge construction 影響，不能把每一列都視為完整圓環。
+
+目前以 U→course（環向）、V→wale（縱向）作為第一輪假設。此對應是低可信度的 `VISUAL_PRIOR`，不是單由 UV 欄位名稱證明的產品針織方向。prototype 必須保留 axis-swap 測試選項，並可用近距 knit／loop 外觀再檢查方向。
+
+rise 區域不是兩條完整圓筒 chart。它由兩側 chart、reserved bridge vertices 與 canonical `SilkRiseStitchGraph` 連接。不得在 saddle rows 把單側 chart 的剩餘弧段當成完整 360° circumference；該區的 path／panel 尺寸必須沿實際 rise topology 計算。
+
+### 1.3 反推的基準幾何
+
+Inverse calculation 使用固定 bind/support geometry 的 `rest_positions`，而不是每幀會被 drag／solver 改動的 `positions`。這可確保同一 scene geometry hash 與同一 preset 會產生相同結果。Worn-target rendering 則照常使用目前 renderer 所讀取的 current positions。
+
+所有長度先保留為 model-space units。現有幾何未提供可核實的 model-unit-to-metre scale，因此不可把結果轉成 cm、mm、Pa 或 N/m。
+
+## 2. 可確定的設定、先驗與未知量
+
+### 2.1 固定設定
+
+| 項目 | 值 | 語意 |
+|---|---:|---|
+| Hosiery denier | 120D | 專案固定商品標示；只可換算該標示所指紗線的線密度 |
+| Yarn linear density | 1.3333 × 10⁻⁵ kg/m | 120D 的線密度換算；不等於 fabric areal mass |
+| Legacy elastic | 65 | 保留的專案設定；不是 elastane percentage、Young's modulus 或 stretch coefficient |
+| Leg chart | 129 × 141 vertices／side | 現有 source geometry resolution |
+| Model length unit | unknown | 不可推定為 metre 或 centimetre |
+
+120D 不提供布料厚度、面密度、孔隙率、opacity、fiber diameter 或 filament count。若標示 120D 涵蓋多組分紗線，還須確認它指哪一個 yarn component。prototype 不從 120D 或 elastic=65 推造這些未知量。
+
+### 2.2 初始 zone fit priors
+
+沿用目前 intrinsic module 的六個 zone anchors 與第一輪範圍。所有 lambda range 都是低可信度 `VISUAL_PRIOR`，不是供應商規格、研究論文的直接測值或目標商品實測。Anchor y 來自目前 model geometry 的分區位置，單位是 model units。
+
+| Zone | Anchor y | lambda_course | lambda_wale | 初始中點 (course, wale) |
+|---|---:|---:|---:|---:|
+| Ankle | 0.22 | 1.04–1.12 | 1.02–1.08 | 1.08, 1.05 |
+| Calf | 0.87 | 1.10–1.22 | 1.03–1.12 | 1.16, 1.075 |
+| Knee | 1.62 | 1.07–1.17 | 1.03–1.10 | 1.12, 1.065 |
+| Upper thigh | 2.26 | 1.10–1.22 | 1.05–1.15 | 1.16, 1.10 |
+| Panty／seat／rise | 3.55 | 1.16–1.30 | 1.10–1.24 | 1.23, 1.17 |
+| Waistband | 3.92 | 1.18–1.32 | 1.05–1.16 | 1.25, 1.105 |
+
+定義：
+
+- `lambda_course`：假設穿著後 course 方向長度與放鬆長度之比。
+- `lambda_wale`：假設穿著後 wale 方向長度與放鬆長度之比。
+- `negative_ease = 1 - 1/lambda`：只作區域平均 fit ratio 的衍生表示，不是 local strain，也不直接輸入 shader 作 opacity multiplier。
+
+Zone anchor 之間以連續插值取得 lambda，避免在單一 row 形成不連續的 rest metric。測試畫面可調整各 zone 的 course／wale 中點或範圍；不得將調整後的值標成 measured。
+
+### 2.3 明確未知、不可猜成固定常數的項目
+
+第一版不設定或反推出下列物理常數：
+
+- 實際產品的 relaxed POM、版型裁片、前後 rise、腰頭長度與 seam allowance。
+- 布料厚度、areal mass、yarn length per fabric area。
+- wale/course tensile constitutive curves、biaxial response、shear stiffness、bending stiffness。
+- body／hosiery friction coefficient、contact pressure、hysteresis、stress relaxation 與 recovery constants。
+- 真實 yarn construction、filament count、DPF、stitch length、course/wale density。
+
+這些可在有可追溯樣本或供應商資料後再加入。視覺擬合得到的 lambda 只能稱為 appearance-driven estimate。
+
+## 3. 反推計算
+
+### 3.1 從穿著目標度量反推 intrinsic rest metric
+
+對每個有效三角形，使用其三個 support positions 與 UV coordinates 建立局部 body metric。以 U、V 方向的局部微分記為 `P_u`、`P_v`：
+
+- `g_body_uu = dot(P_u, P_u)`
+- `g_body_uv = dot(P_u, P_v)`
+- `g_body_vv = dot(P_v, P_v)`
+
+將 U→course、V→wale 及局部 lambda 假設代入，得到：
+
+- `g_rest_uu = g_body_uu / lambda_course²`
+- `g_rest_uv = g_body_uv / (lambda_course * lambda_wale)`
+- `g_rest_vv = g_body_vv / lambda_wale²`
+
+這是以方向性 stretch 假設反推的 **intrinsic material metric**。它足以估計每個 element 在未伸長狀態下的局部長度與剪切度量，但不是一組應力、彈性模數、彎曲係數或自由 3D shape。
+
+每個 element 計算前須驗證 finite values、UV differential、body metric 正定性及 rest metric 正定性。若 `g_rest_uu <= 0`、`g_rest_vv <= 0`、determinant 非正或相對品質低於明確的數值門檻，該 element 應標記為 invalid 並輸出完整診斷；不能用 abs(det)、任意 epsilon 或篡改三角形位置將其轉成有效資料。
+
+### 3.2 由 metric 推回 relaxed POM
+
+一般腿筒 row 的穿著後周長，直接由實際 chart positions 沿 U seam intervals 累加，不使用早期 profile-only approximation。若 lambda 沿周向近似常數，可用：
+
+`C_rest(row) = C_worn(row) / lambda_course(row)`
+
+若 lambda 隨周向位置變化，則逐 segment 計算：
+
+`C_rest(row) = sum_j(length_worn_segment(j) / lambda_course(segment_midpoint(j)))`
+
+縱向同理。對每條有效 U column，逐 V segment 計算：
+
+`L_rest(column) = sum_r(length_worn_segment(r) / lambda_wale(segment_midpoint(r)))`
+
+跨越無效／reserved vertices 的 segment 不得直接累加；需依實際 chart／rise graph mapping 判定其是否屬於連續 material path。所有計算結果保留 model-space units，並同時保存對應的 worn value、lambda、zone bracket 與 provenance。
+
+### 3.3 由 rest metric 產生可視覺檢查的 2D pattern
+
+第一版先支援兩條普通 leg charts，按各 element 的 rest metric 建立 2D atlas：
+
+1. 對每個有效三角形，由 rest metric 與其 UV edge differences 計算三條 rest-edge lengths。
+2. 以 seam correspondence、相鄰三角形共享頂點、固定 anchor 與 chart boundary constraints 建立 2D unfolding。
+3. 以 edge-length residual 最小化求得 2D vertex positions；每個 element 的 shear／off-diagonal metric term 仍必須參與目標 edge lengths。
+4. 對無法在 2D 平面完全保持全部 rest-edge lengths 的 chart，保存 residual 並以 debug heat map 顯示，不把 flattened result 宣稱為無失真的幾何展開。
+5. 左右腿 chart 分開輸出；rise／panty panel 暫以獨立診斷區表示，待 rise topology 的有效性政策確定後才把兩側合併成完整 pattern。
+
+這個 2D atlas 是材料度量與 POM 的視覺化，不是自由懸垂的 3D 未穿褲襪。若後續需要 3D relaxed garment，必須另行選定 embedding／pattern-to-3D 方法，並以 bending、重力、邊界與接觸模型求解；不能只把當前 body surface 沿法線縮回某個固定百分比。
+
+### 3.4 本分支已知的 rise-bridge 例外
+
+目前 intrinsic bake 的 production geometry diagnostic 已定位到 left chart 的第一個 appended rise-bridge triangle：element 34176，vertices=(15947,15818,14916)，support area 約 1.11×10⁻¹⁹ model-unit²；當時 body metric determinant 約 −4.66×10⁻¹⁰。這是非正定／近零面積的 support element，不是 lambda prior 可修正的材料參數問題。
+
+其真正原因是否為 topology 中允許的零面積邊界面，或 bridge station／bow construction 需要修正，目前仍未決定。prototype 必須：
+
+- 保留原始 vertices、indices、triangle order、winding 與 rise graph。
+- 將 invalid triangle 標成明確的 topology／metric diagnostic，顯示 element index、vertex indices、edge lengths、area、determinant 與所在 bridge band。
+- 不將 invalid element 放入 metric fitting／2D unfolding 的有效 element 集合；畫面中仍可顯示它的原始位置與診斷標記。
+- 不靜默刪面、不移動 vertex、不放寬 determinant threshold，也不假定其餘 rise triangles 都有效。
+- 第一階段的可靠 POM／pattern 結果以通過幾何檢查的普通 leg-chart elements 為主；rise、panty、waist transition 必須在報告中列出 coverage 與未解問題。
+
+目前 P2 intrinsic asset 尚未成功 bake，P3 dressing solve 尚未實作。因此 prototype 不依賴 `intrinsic_rest_v1.bin`；它直接讀取成功建立的 `SilkSceneGeometry`，在自己的 diagnostic data owner 中建立 provisional inverse result。
+
+## 4. Prototype app 架構
+
+### 4.1 建置與程式隔離
+
+新增獨立 Debug／diagnostic executable，建議名稱：
+
+- `build/garment_recover.exe`
+- 新 module：`src/garment_recover.c`、`src/garment_recover.h`
+- 專用的 recovery state 由新 module own；輸入 scene mesh 僅借用讀取，不取得或釋放 `SilkSceneGeometry` 的記憶體。
+
+建議以既有 `WinMain`、`SilkApp`、`silk_win32_window_proc`、`camera.c` 與 `renderer.c` 編出獨立 diagnostic variant（compile-time define），避免複製另一套視窗／相機／pointer dispatch。新增 `scripts/build.sh recover` 作為同一建置入口的 diagnostic-only mode：在 UCRT64 檢查與既有 Debug 設定下編譯此工具及其所需既有 CSO／textures，但不執行或冒稱完整 regression suite 通過，也不把 diagnostic executable 放進 `dist/`。原有 `debug`、`release`、`clean` 行為維持不變。
+
+這個獨立模式是為了讓 inverse-geometry 視覺測試不被目前尚未解決的 P2 rise-bridge asset bake gate 綁死；它不豁免正常 Debug build 應執行的 regression suite，也不把失敗的 build gate 標成 PASS。
+
+### 4.2 Data ownership
+
+- `SilkSceneGeometry` 仍是 body、skin、support hosiery、rise 與 skirt geometry 的唯一 owner。
+- `SilkGarmentRecover` 擁有複製／計算後的 per-element metric、validity flags、POM samples、2D atlas positions、residuals、zone preset 與 geometry hash。
+- 不覆寫 `SilkStockingMesh.rest_positions`、`positions`、`uvs`、`indices`、`rest_wale` 或 `stretch`。
+- 不 shallow-copy 已初始化的 `SilkSceneGeometry`，不建立另一份私有 body/profile evaluator。
+- D3D11 resources 仍由 renderer owner 管理；inverse fitting 是 CPU-side deterministic computation。不要加入每 vertex GPU readback。
+
+### 4.3 畫面模式
+
+至少提供以下 diagnostic display modes：
+
+| Mode | 顯示 | 用途 |
+|---|---|---|
+| Worn target | 現有 body／hosiery scene，褲襪沿用既有 hosiery pipeline | 觀察穿著目標輪廓與現有材質效果 |
+| Rest atlas | 反推的 2D leg-chart pattern，使用既有 solid/debug mesh path | 觀察未穿尺寸、zone transition、seam 與展開失真 |
+| Compare | Worn target 加上平面 atlas 的並列／偏移顯示 | 對照局部 zone 尺寸與整體比例 |
+| Metric diagnostics | per-element lambda、rest metric validity、edge residual／invalid faces | 定位猜測對幾何的影響 |
+
+**既有 hosiery shader 的輸入語意必須保留。**`shaders/hosiery.hlsl` 的 vertex input 包含 current position、normal、UV、rest wale、rest position 與 stretch；其中 rest position 會被用於 rise chart／seat mapping。2D atlas coordinates 不得塞進既有 hosiery vertex 的 `restPosition` 欄位，否則會破壞 rise／seat shading。Worn target 必須沿用目前 scene mesh 與原有 renderer vertex attributes；平面 rest atlas 使用獨立 debug mesh／solid path。第一版不改 hosiery HLSL、CSO entrypoint、input layout 或 constant-buffer ABI。
+
+Diagnostic hotkeys 可切換以上視圖、選擇 zone、切換 course/wale axis assumption、調整 lambda preset、顯示 invalid triangles 與保存 preset。這些控制只存在於 diagnostic executable，不新增正式 app 的材質選單或 wardrobe UI。
+
+### 4.4 Preset 與可重現性
+
+每個 preset 至少保存：
+
+- schema version、geometry hash、source branch／commit。
+- 120D、elastic=65、model-unit scale unknown。
+- U/course、V/wale 或 axis-swapped mode。
+- 六個 zone anchors、每區 lambda ranges／midpoints、provenance。
+- invalid element counts、rise topology diagnostic summary。
+- 2D unfolding method／weights、solver tolerance 與 iteration limit。
+
+Preset 與 diagnostic dumps 寫入 `build/garment_recover/`，不污染 source tree，也不包進 release package。相同 geometry hash、preset 與演算法版本必須產生 deterministic POM、metric validity 與 atlas result。
+
+## 5. Camera、pointer 與既有互動契約
+
+Diagnostic app 必須使用同一份 `SilkCamera` 與既有 Win32 pointer path，不得自建 camera math 或改寫滑鼠事件語意。視圖切換、zone 調整、atlas 顯示與 preset 載入均不得重新初始化或重置 camera。
+
+必須維持：
+
+- 空白區左鍵拖曳：yaw／pitch 旋轉，兩者均可自由調整；不得加入 HTML 式狹窄 pitch clamp。
+- 右鍵拖曳：沿 camera screen-right／screen-up 平移，不是固定 world X/Y 平移或 orbit。
+- 滾輪：orthographic zoom，`zoom_factor` 限制 1–8，並保持游標下 view-plane anchor；不得改變 eye-focus radius。
+- zoom 後 pan、viewport resize、pointer 位於 non-client 區域時的既有處理。
+- capture loss、focus loss、cancel mode、window close 與 resize 時的 pointer-owner cleanup。
+- 左鍵 hosiery drag 與 outer-skirt drag 若在 diagnostic mode 保留，仍沿用各自既有 owner；不可把它們併入 camera state 或 recovery solver state。
+
+Recovery view 不得透過攔截／吞掉既有 mouse messages 來簡化渲染。任何新增 hotkey 只處理視圖／preset，不可改變上述相機操作。
+
+## 6. 實作順序
+
+### R0 — 凍結輸入與幾何檢查
+
+- 由既有 scene builder 建立 bind/support geometry。
+- 對兩側 stocking charts 計算 geometry／topology hash、有效 triangle count、degenerate／non-positive metric count。
+- 對照 rise graph 的 copies、adjacency、faces 與 chart indices。
+- 以 `rest_positions` 作固定 inverse input；current `positions` 只供互動畫面顯示。
+
+完成條件：相同 source／preset 下輸入 hash 與 diagnostics 可重複；不更動原始 scene mesh。
+
+### R1 — Zone prior 與 POM recovery
+
+- 加入上述六個 zone anchors 與 lambda ranges。
+- 逐 element／segment 插值 `lambda_course`、`lambda_wale`。
+- 先對普通 leg rows 計算 worn circumference、estimated relaxed circumference 與 per-column axial lengths。
+- 對 saddle／rise 不套用完整圓環假設；輸出未涵蓋區域與拓樸警告。
+
+完成條件：每個 POM 都能追溯到 vertex／edge range、zone interpolation、lambda、單位與 provenance。
+
+### R2 — Per-element intrinsic metric
+
+- 實作 §3.1 的 body/rest metric。
+- 驗證有限值、正定性、尺度相對 determinant、triangle area 與 UV／support triangle quality。
+- 保存 invalid reason 與 element-level diagnostics，不自動修正 input geometry。
+
+完成條件：所有有效 element metric 可重建；invalid elements 有明確分類與定位，無 NaN 被寫入可用 atlas。
+
+### R3 — 2D rest atlas
+
+- 先建左右 ordinary leg charts 的 metric-based 2D unfolding。
+- 以 shared-edge lengths、seam correspondence 與 anchor constraints 最小化 metric residual。
+- 產生 per-element residual heatmap；rise／panty panel 先保持獨立與未完成標示。
+- 將展開面積、周長、軸向尺寸與 POM 統計輸出到 preset report。
+
+完成條件：同一輸入 deterministic；所有近似失真都有數值，不以圖看起來平順代替幾何檢查。
+
+### R4 — D3D11 visual diagnostic
+
+- Worn target 直接使用既有 hosiery renderer／shader。
+- Rest atlas 使用獨立 debug geometry path。
+- 加入 Worn／Rest／Compare／Metric display modes 與 test-only hotkeys。
+- 不修改正式材質模型、不改 camera／input ownership。
+
+完成條件：同一 camera state 可切換視圖；既有 camera／pointer contract regression 全部保留。
+
+### R5 — Visual calibration loop
+
+固定 body pose、camera、light、background、exposure 與 view，逐一調整 zone lambda。每次保存 preset 與 geometry hash，至少比較：
+
+- front、side、back、3/4 views 的穿著輪廓。
+- ankle、calf、knee、upper thigh、seat/rise、waist transitions。
+- rest atlas 的區域周長、縱向長度、panel continuity 與 edge residual。
+- axis swap、zone range endpoints、zone midpoint 三種 sensitivity cases。
+
+視覺相似只代表目前場景與 rendering 條件下的 appearance fit；沒有實物 POM／力學資料時，不得宣稱找到唯一真實版型或材料參數。
+
+## 7. 驗證與驗收
+
+### Geometry／metric
+
+- Geometry hash、vertex／index counts、rise graph counts 在固定 source 下穩定。
+- 所有輸出 finite；每個有效 element 的 rest metric positive-definite。
+- 對 UV seam duplicate、zone boundaries、saddle cut、reserved vertices、rise copies／faces 作獨立測試。
+- Invalid triangle 不得被 abs determinant、隨意位置 offset 或 tolerance 放寬掩蓋。
+- Atlas edge-length residual、area distortion、POM error 以數值報告；保留每種 metric 的單位與定義。
+
+### Rendering
+
+- Worn target 使用原有 hosiery mesh、vertex attributes、HLSL、CSO、blend/depth/cull/shadow path。
+- 對照 build 前後相同 body pose／camera／lighting 的 worn-target image；任何差異都須能歸因於 diagnostic render path，不得把改過的 shader 畫面當成相同 baseline。
+- Rest atlas 以獨立 debug pass 顯示；不得覆蓋原 mesh positions 或其 shader attributes。
+
+### Camera／interaction
+
+- 回歸 yaw、pitch、right-button pan、wheel zoom 1–8、cursor anchor、zoom 後 pan、resize、non-client pointer handling。
+- 回歸 pointer capture／focus cancellation／window close。
+- 測試模式切換與 preset 調整前後 camera state 不變。
+- 如果保留 hosiery／skirt drag，確認兩者仍各自使用既有 drag owner，且 drag 不改變 inverse input 的 immutable support geometry。
+
+### Platform
+
+- 以 `scripts/build.sh recover` 在 MSYS2 UCRT64 建置 diagnostic executable 與所需 CSO／textures。
+- 另由 `scripts/build.sh debug` 執行正式完整 regression／package／verify；兩個結果分別記錄，不以 recovery app 成功啟動代替 regression PASS。
+- 在目標 Windows／D3D11.1 runtime 做實機視覺檢查；目前對話工作環境沒有執行該 build、app 或 GPU capture，因此本文不宣稱任何 target-side PASS。
+
+## 8. 明確不做的事
+
+- 不把 `SilkStockingMesh.rest_positions` 改名或重新解讀成真正 relaxed garment geometry。
+- 不把 body-support offset 當布料厚度。
+- 不將目前 P2 `intrinsic_rest_v1.bin` 當成必定可用的 input；目前 production rise-bridge metric 有已知失敗。
+- 不刪除／重排 rise triangles，不修 mesh／UV／topology 來迎合 inverse solver。
+- 不建立未經材料資料支撐的 bending、tensile、friction、mass、thickness 或 viscoelastic constants。
+- 不用單一 scalar stretch 驅動 strain、stress、opacity、porosity 與 reflection。
+- 不做全局 quasi-static dressing solve 或 runtime physical garment solver；那屬於後續 P3/P4 工作。
+- 不新增正式產品 UI、材質選單、額外衣物或改動短裙／場景 scope。
+- 不改既有 camera／pointer 互動，不複製第二套相機實作。
+
+## 9. 目前狀態與下一步
+
+截至文件日期：
+
+- 現有 scene／support geometry、zone prior 與 intrinsic metric source 已存在，但 P2 production bake 因 rise-bridge support element 非正定而 blocked。
+- P3 quasi-static dressing solver、worn-equilibrium asset／runtime loader 尚未實作。
+- 本文件定義的是新的 diagnostic inverse-fit 路徑；尚未新增 C source、Makefile target、build mode、UI 或 renderer pass。
+- 下一個程式實作應先完成 R0/R1 的獨立 CPU diagnostic module，再做 R2 metric validation 與 R3 2D atlas；R4 才接 D3D11 visual diagnostic。此順序可先讓有效腿筒區域提供可視覺調參的結果，不必先假裝 rise topology 已解決。
+
+## 10. Source references
+
+以下均為本 branch `native-d3d11-dev` 的 repository source／design references；它們用於確認本專案目前的資料與互動契約，不是學術研究，也不代表設計中的 recovery app 已存在。
+
+- [WORK_PROMPT.txt — 固定 scope、建置與 camera／pointer 契約](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/WORK_PROMPT.txt)
+- [geometry.h — SilkStockingMesh 與 SilkRiseStitchGraph](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.h#L366-L434)
+- [geometry.c — stocking chart construction、support positions、UV 與 rise bridge](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c#L6140-L6379)
+- [geometry.c — tights support surface sampling](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/geometry.c#L2312-L2465)
+- [scene.c — shared scene geometry build order](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/scene.c#L783-L878)
+- [hosiery_intrinsic.c — six-zone priors and intrinsic metric construction](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/hosiery_intrinsic.c#L275-L681)
+- [TIGHTS_SHADER_TO_REAL.md — intrinsic rest／worn equilibrium separation and visual-prior POM inference](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/TIGHTS_SHADER_TO_REAL.md)
+- [HOSIERY_PHYSICS_ROADMAP.md — P0–P8 stages and current P2/P3 boundary](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/HOSIERY_PHYSICS_ROADMAP.md)
+- [IMPLEMENT_PLAN.md — target architecture, ownership and validation policy](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/IMPLEMENT_PLAN.md)
+- [camera.c — rotation, cursor-anchored zoom, camera-basis pan and orthographic projection](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/camera.c#L120-L426)
+- [win32_app.c — existing Win32 pointer dispatch, capture and resize lifecycle](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/win32_app.c#L241-L780)
+- [renderer.c — existing renderer initialization, hosiery attributes and draw path](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/src/renderer.c)
+- [hosiery.hlsl — existing hosiery shader input and rendering path](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/shaders/hosiery.hlsl)
