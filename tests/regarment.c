@@ -33,6 +33,9 @@ typedef struct SilkRegarmentZone
 typedef struct SilkRegarmentElement
 {
 	uint32_t vertex_indices[3];
+	double body_metric_uu;
+	double body_metric_uv;
+	double body_metric_vv;
 	double metric_uu;
 	double metric_uv;
 	double metric_vv;
@@ -415,6 +418,9 @@ static int silk_regarment_compute_element(
 		return 0;
 	}
 
+	element->body_metric_uu = guu;
+	element->body_metric_uv = guv;
+	element->body_metric_vv = gvv;
 	element->metric_uu = guu / (element->lambda_u * element->lambda_u);
 	element->metric_uv = guv / (element->lambda_u * element->lambda_v);
 	element->metric_vv = gvv / (element->lambda_v * element->lambda_v);
@@ -423,7 +429,7 @@ static int silk_regarment_compute_element(
 		element->metric_uv * element->metric_uv;
 	if (!isfinite(element->metric_uu) || !isfinite(element->metric_uv) ||
 		!isfinite(element->metric_vv) || !isfinite(metric_determinant) ||
-		metric_determinant <= 0.0)
+		metric_determinant <= 1.0e-18)
 	{
 		element->failure = "rest-metric-not-positive-definite";
 		return 0;
@@ -431,7 +437,7 @@ static int silk_regarment_compute_element(
 
 	element->relative_determinant = determinant_relative;
 	if (determinant_relative < 1.0e-10)
-		element->failure = "ill-conditioned-positive-metric";
+		element->failure = "ill-conditioned-positive-metric-warning";
 	else
 		element->failure = "valid";
 	element->rest_area = 0.5 * fabs(determinant_uv) * sqrt(metric_determinant);
@@ -1198,7 +1204,8 @@ static int silk_regarment_write_metrics(
 		"valid,failure,centroid_y,zone_lower,zone_upper,zone_blend,"
 		"lambda_course,lambda_wale,lambda_u,lambda_v,support_area,support_quality,"
 		"edge_ab,edge_bc,edge_ca,uv_determinant,body_determinant,"
-		"g_uu,g_uv,g_vv,relative_determinant,rest_area\n");
+		"body_g_uu,body_g_uv,body_g_vv,rest_g_uu,rest_g_uv,rest_g_vv,"
+		"relative_determinant,rest_area\n");
 
 	for (chart_index = 0u; chart_index < 2u; ++chart_index)
 	{
@@ -1220,7 +1227,8 @@ static int silk_regarment_write_metrics(
 					file,
 					"%d,%zu,%u,%zu,%zu,%zu,%u,%u,%u,%u,%s,%.12g,%u,%u,%.9g,"
 					"%.9g,%.9g,%.9g,%.9g,%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,"
-					"%.12g,%.12g,%.12g,%.12g,%.12g,%.12g\n",
+					"%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,"
+					"%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,%.12g,%.12g\n",
 					chart->mesh->side, element_index,
 					element_index >= chart->base_triangle_count ? 1u : 0u,
 					bridge_band, bridge_local / 2u, bridge_local % 2u,
@@ -1232,6 +1240,7 @@ static int silk_regarment_write_metrics(
 					element->support_edge_lengths[0], element->support_edge_lengths[1],
 					element->support_edge_lengths[2], element->uv_determinant,
 					element->body_determinant,
+					element->body_metric_uu, element->body_metric_uv, element->body_metric_vv,
 					element->metric_uu, element->metric_uv, element->metric_vv,
 					element->relative_determinant, element->rest_area);
 			}
@@ -1243,12 +1252,14 @@ static int silk_regarment_write_metrics(
 
 static uint64_t silk_regarment_make_preset_hash(const SilkRegarmentFit *fit)
 {
+	static const char algorithm_id[] = "regarment-cpu-atlas-v1";
 	uint64_t hash = UINT64_C(14695981039346656037);
 	size_t zone_index;
 
 	hash = silk_regarment_hash_bytes(hash, &fit->geometry_hash, sizeof(fit->geometry_hash));
 	hash = silk_regarment_hash_bytes(hash, &fit->axis_swap, sizeof(fit->axis_swap));
 	hash = silk_regarment_hash_bytes(hash, &fit->iterations, sizeof(fit->iterations));
+	hash = silk_regarment_hash_bytes(hash, algorithm_id, sizeof(algorithm_id));
 	for (zone_index = 0u; zone_index < SILK_REGARMENT_ZONE_COUNT; ++zone_index)
 	{
 		const SilkRegarmentZone *zone = &fit->zones[zone_index];
@@ -1277,6 +1288,7 @@ static int silk_regarment_write_preset(
 		return 0;
 	fprintf(file, "schema,1\n");
 	fprintf(file, "source_branch,native-d3d11-dev\n");
+	fprintf(file, "algorithm_id,regarment-cpu-atlas-v1\n");
 	fprintf(file, "geometry_hash,%016" PRIx64 "\n", fit->geometry_hash);
 	fprintf(file, "preset_hash,%016" PRIx64 "\n", fit->preset_hash);
 	fprintf(file, "denier,120\n");
@@ -1476,7 +1488,11 @@ static int silk_regarment_write_svg_worn(
 		const SilkStockingMesh *mesh = &fit->meshes[chart_index];
 		for (vertex_index = 0u; vertex_index < mesh->index_count; ++vertex_index)
 		{
-			SilkVec3 point = mesh->rest_positions[mesh->indices[vertex_index]];
+			uint32_t source_vertex = mesh->indices[vertex_index];
+			SilkVec3 point;
+			if ((size_t)source_vertex >= mesh->vertex_count)
+				continue;
+			point = mesh->rest_positions[source_vertex];
 			if (!silk_regarment_is_finite_vec3(point))
 				continue;
 			if ((double)point.y < min_y) min_y = (double)point.y;
