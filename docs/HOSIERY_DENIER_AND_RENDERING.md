@@ -720,7 +720,7 @@ shaders/hosiery.hlsl 現在：
 
 ### Real-world relationship and model boundary
 
-- Hideo Morooka、Yoichi Matsumoto、Harumi Morooka（1998），*A Geometric Analysis of the Stitch Form of a Circular Plain Knit Fabric Inserted Over a Cylinder*，*Textile Research Journal* 68(12)，DOI https://doi.org/10.1177/004051759806801208。期刊採 double-anonymous peer review，研究指出絲襪腿部的圓筒 plain-knit stitch geometry 取決於 cylinder radius、yarn diameter、courses、wales、covered height 與 course yarn length；因此固定 UV frequency 不等於全腿固定的實際 loop 尺寸。此研究只支持幾何依賴，不提供本專案 120D 商品的參數。期刊審查政策：https://journals.sagepub.com/author-instructions/TRJ。
+- Hideo Morooka、Yoichi Matsumoto、Harumi Morooka（1998），*A Geometric Analysis of the Stitch Form of a Circular Plain Knit Fabric Inserted Over a Cylinder*（中文暫譯：圓筒上圓形平針織物線圈形態的幾何分析），*Textile Research Journal* 68(12)，DOI https://doi.org/10.1177/004051759806801208。期刊採 double-anonymous peer review，研究指出絲襪腿部的圓筒 plain-knit stitch geometry 取決於 cylinder radius、yarn diameter、courses、wales、covered height 與 course yarn length；因此固定 UV frequency 不等於全腿固定的實際 loop 尺寸。此研究只支持幾何依賴，不提供本專案 120D 商品的參數。期刊審查政策：https://journals.sagepub.com/author-instructions/TRJ。
 - 120D 是 yarn linear density，不能單獨決定 yarn diameter、filament count、covering level、loop geometry、course／wale density 或 optical opacity。本輪不假造這些數據，也不把 legacy 0.966 alpha base 改稱 porosity／transmission。
 - Native `silkBand(phase)` 的 phase derivative filtering 是 screen-space anti-aliasing heuristic，不是 physical yarn model；GGX F0／roughness 與微結構振幅仍未經實物校準。
 
