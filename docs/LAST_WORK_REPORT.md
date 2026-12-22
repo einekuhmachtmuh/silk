@@ -2,43 +2,74 @@
 
 日期：2026-12-22
 分支：native-d3d11-dev
-工作：使用 ref/8447658270157-1.png 建立第一輪 photo-conditioned regarment 參數候選。
+工作：回讀褲襪目標照片與 candidate_01/run01 產物，評估實際腿筒比例，補強 recovery report 的比例摘要，並同步更新設計／狀態文件。
 
-## 交付
+## 結論
 
-- 已從 repository 讀取並檢視目標照片。它是正面平放的完整黑色褲襪，包含較不透的 panty／seat 區與兩條長腿筒。
-- 新增 `tests/regarment/target_8447658270157-1_candidate_01.csv`，保留原本 `tests/regarment/preset.csv` 作 baseline。
-- Candidate lambda_course（ankle/calf/knee/upper_thigh/seat_rise/waistband）：1.28 / 1.78 / 1.72 / 1.75 / 1.88 / 1.84。
-- Candidate lambda_wale：1.045 / 1.055 / 1.065 / 1.080 / 1.120 / 1.075。
-- 加入 Makefile `REGARMENT_ARGS` 選項，並由 `scripts/build.sh recover` 傳遞，讓候選參數可輸出到獨立目錄，不覆寫既有基準結果。
-- 修正 `--preset` round-trip：載入時同步保存六區的 course／wale min/max 搜尋範圍，避免下一輪輸出把 candidate lambda 與舊預設範圍混在一起。min/max 只作 metadata，不是計算時的 clipping bounds。
+**保留 candidate_01 的六區 lambda，不再盲目增加腿筒拉伸。** Repository 內既存的 run01 輸出顯示，左右腿筒的 idealized flat-width／axial-length proxy 分別為 0.174867 與 0.173994，落在先前依照片人工估計的 0.16–0.18 範圍內。
 
-## 參數判斷
+這只驗證普通腿筒的平均寬長 proxy；不是整件褲襪平放輪廓已匹配。目標圖包含腰頭、臀片、襠部及兩腿連接區，而目前 POM／atlas 僅涵蓋 saddle start row 以下的普通腿筒。
 
-以圓筒褲襪平放時前後層疊合為近似，單腿平放寬度估為 relaxed full-ring circumference 的一半，定義 `r_flat=(C_rest/2)/L_rest`。目標照片的單腿寬度／腿長比例以視覺估計約 0.16–0.18，沒有進行 pixel segmentation 或像素尺寸標定。
+## 既存 run01 產物回讀
 
-依目前 baseline POM CSV 的 complete-ring rows 作一階 pre-run estimate：mean relaxed circumference 約由 1.55065 降至 1.04924 model units（約 −32.3%）。使用現有 axial summary 與 candidate 平均 wale lambda 比值推估，candidate relaxed axial length 約 3.0088 model units；因此 `r_flat` 約由 0.2616 降至 0.1744。這是利用舊 CSV 進行的近似計算，不能當成新 CLI 執行結果。
+資料目錄：
 
-## 重要限制
+`tests/regarment/target_8447658270157-1_candidate_01_run01/`
 
-- 本候選只調普通腿筒 width/length proxy；現有完整 U-ring POM 在 saddle start row 結束，無法重建照片中的完整 panty／gusset／rise 外形。
-- 現有 `worn_front.svg` 仍是固定 body-support surface 投影，lambda 不會使其變形；rest atlas 是 full-circumference metric unfolding，不是完整 lay-flat product silhouette。
-- P2 rise-bridge invalid metrics 未改；沒有放寬 determinant guard、刪除三角形或修改 UV／mesh。
-- candidate 的高 course negative ease（約 21.9%–46.8%）是根據視覺比例提出的弱先驗，尚未證明符合實物 120D 產品。
+| 指標 | 左側 | 右側 |
+|---|---:|---:|
+| Mean relaxed circumference | 1.048282179 | 1.050187083 |
+| Mean relaxed axial length | 2.997364167 | 3.017884641 |
+| Idealized half-circumference／axial-length proxy | 0.174867 | 0.173994 |
+| Valid metric elements | 34,960 | 34,960 |
+| Invalid metric elements | 16 | 16 |
+| Atlas triangles | 28,928 | 28,928 |
+| Inverted atlas triangles | 1 | 0 |
 
-## 驗證狀態
+比例定義：`r_leg = (0.5 * mean relaxed circumference) / mean relaxed axial length`。0.5 是圓筒平放時前後兩層重合的理想化寬度近似；這個 dimensionless proxy 只涵蓋普通腿筒。兩側 mean relaxed length 都以 model units 記錄，model-unit-to-metre scale 仍未知。
 
-- GitHub read-back／文件 source review；手動核對 candidate schema、algorithm ID、六區資料與參數範圍。靜態確認 preset loader 現在會將四個 min/max 欄位及兩個 lambda 中點一併載入。
-- 未執行 UCRT64 compiler、recover CLI、candidate preset round-trip、candidate CSV/SVG generation、Debug／Release regression、D3D11 runtime 或 image A/B。這個工作環境沒有 MinGW-w64 UCRT64 toolchain。
-- `tests/compile.log`（238 lines）與 `tests/debug.log`（0 bytes）未修改；既有 Debug／Release 記錄不含 recover candidate run，不能視為本輪 PASS。
-- 沒有修改正式 geometry／solver／shader／renderer／runtime；沒有覆寫既有 `tests/regarment/` baseline outputs。
+Atlas 有 43,633 unique edges。Mean/RMS/max relative edge residual：
+- Left：1.567%／2.757%／26.604%。
+- Right：1.421%／2.650%／26.767%。
+
+因此即使平均 residual 不大，局部最大誤差仍約 26%–27%；左側另有 1 個 inverted triangle。每側 16 個 invalid metric elements 均位於 rise bridge；報告分類為 6 個 body/support failures 與 10 個 rest/other failures。這些 invalid element 沒有被放寬 guard、刪面或改拓樸處理。
+
+逐高度 POM 顯示兩側曲線相近。candidate_01 相較 baseline 將普通腿筒 relaxed circumference 大幅縮小，而 axial length 改變較小；目前整體比例已符合粗略視覺區間。由於上部 seat/rise/panty 尚無完整 panel POM，不能由這批數值推論 waistband、臀片或襠部尺寸正確。
+
+## 本輪程式與文件修改
+
+1. 修改 `tests/regarment.c` 的 report writer：在每側 mean relaxed circumference 與 mean relaxed axial length 後，增加 idealized ordinary-leg flat-width／axial-length proxy。輸入必須 finite 且 positive；否則輸出 unavailable，不做除零。
+2. 此欄位只讀取既有 POM summary fields，不回饋 lambda，不改 metric、atlas、preset hash 或 CLI 參數；不修改 production geometry、UV、indices、rise graph、P2 intrinsic asset、P3 dressing、solver、HLSL／CSO、renderer、camera／pointer 或 runtime。
+3. 新欄位只會在新 source 編譯並重新執行 recover CLI 後，出現在下一次產生的 report。既有 run01 report 未被手動改寫，以免偽裝成新版程式輸出。
+4. 同步更新 `docs/GARMENT_RECOVER.md`、`docs/HOSIERY_PHYSICS_ROADMAP.md`、`docs/WORK_STATUS.md`、`docs/WORK_LOG.md`。candidate_01 preset、baseline artifacts、`tests/compile.log` 與 `tests/debug.log` 均未修改。
+
+## 參數決策
+
+- 保留 candidate_01 的 `lambda_course`：ankle/calf/knee/upper_thigh/seat_rise/waistband = 1.28／1.78／1.72／1.75／1.88／1.84。
+- 保留 candidate_01 的 `lambda_wale`：1.045／1.055／1.065／1.080／1.120／1.075。
+- 不再為了把整體 proxy 壓得更小而加大 lambda。當前普通腿筒平均比例已在目標粗估區間；下一輪的主要誤差來源應由逐高度 POM、atlas residual 及完整 panty/rise panel mapping 判斷。
+- 120D 仍只代表 yarn linear density；legacy `elastic=65` 仍不是 constitutive coefficient。沒有修改任何材料常數，也沒有把 lambda 稱為實測伸長曲線。
+
+## 驗證狀態與限制
+
+- 已讀取目標 PNG 及 run01 的 report、preset、POM、axial POM；比對 geometry hash、preset values 與輸出目錄。上述比例由 report 的 mean values 重新計算。
+- GitHub source read-back 確認新增 report expression、finite/positive guards 與 C newline escapes；文件已回讀。
+- **本輪沒有編譯或執行修改後的 C source。** 目前工作環境無 MSYS2 UCRT64／MinGW-w64 compiler、Windows runtime 或 D3D11 GPU。
+- `tests/compile.log` 仍是舊有 238-line Debug／Release build/regression 記錄，沒有本次 recover source；`tests/debug.log` 是 0 bytes。兩者皆未修改，也不作為本輪 source PASS 證據。
+- run01 是 repository 中已存在的輸出產物，可用來判讀 candidate_01，但不驗證本輪新增的 report line。沒有聲稱新 source 已通過編譯、CLI、Debug／Release regression 或實機視覺驗收。
+- 未做 PNG pixel segmentation、透視校正或真實尺寸標定；0.16–0.18 仍是人工視覺粗估。
 
 ## 下一步
 
-在目標 MSYS2 UCRT64 執行：
+1. 在目標 MSYS2 UCRT64 執行 recover build，使用 candidate_01 和獨立輸出目錄重新生成 run02；確認新 report 中的 proxy 與既有計算一致，並完成 preset round-trip／CLI check。
+2. 實際檢視新生成的左右 rest-atlas SVG，定位最大 edge residual 與左側 inverted triangle；不要只憑 mean/RMS 判定 atlas。
+3. 優先補齊 rise／panty／seat topology 對應與 panel atlas，保留 16 個 invalid rise-bridge elements 作診斷，不放寬 determinant guard、不刪 triangle、不擅改 source mesh。
+4. 完成完整 panel 後再做目標圖片的 silhouette segmentation／輪廓誤差比較；在此之前不對 seat_rise／waistband lambda 作無依據的進一步調整。
 
-```sh
-REGARMENT_ARGS='--preset tests/regarment/target_8447658270157-1_candidate_01.csv --out tests/regarment/target_8447658270157-1_candidate_01_run01' bash scripts/build.sh recover
-```
+## Repository references
 
-再以實際 per-row POM、axial POM 與 SVG feedback 調整 zone lambda；先校準 leg silhouette，rise/panty panel 必須等 topology mapping／有效 metric policy 完成後再擬合。
+- [Target image](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/ref/8447658270157-1.png)
+- [Candidate preset](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/regarment/target_8447658270157-1_candidate_01.csv)
+- [Existing run01 report](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/tests/regarment/target_8447658270157-1_candidate_01_run01/report.txt)
+- [Garment recovery specification](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/GARMENT_RECOVER.md)
+- [Hosiery physics roadmap](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/docs/HOSIERY_PHYSICS_ROADMAP.md)
