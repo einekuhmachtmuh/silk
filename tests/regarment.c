@@ -292,6 +292,31 @@ static int silk_regarment_compute_element(
 	size_t edge_index;
 
 	memset(element, 0, sizeof(*element));
+	element->metric_uu = NAN;
+	element->metric_uv = NAN;
+	element->metric_vv = NAN;
+	element->body_metric_uu = NAN;
+	element->body_metric_uv = NAN;
+	element->body_metric_vv = NAN;
+	element->rest_area = NAN;
+	element->relative_determinant = NAN;
+	element->support_area = NAN;
+	element->support_quality = NAN;
+	element->uv_determinant = NAN;
+	element->body_determinant = NAN;
+	element->lambda_course = NAN;
+	element->lambda_wale = NAN;
+	element->lambda_u = NAN;
+	element->lambda_v = NAN;
+	element->centroid_y = NAN;
+	element->zone_blend = NAN;
+	element->zone_lower = SILK_REGARMENT_INVALID_INDEX;
+	element->zone_upper = SILK_REGARMENT_INVALID_INDEX;
+	for (axis = 0u; axis < 3u; ++axis)
+	{
+		element->support_edge_lengths[axis] = NAN;
+		element->edge_lengths[axis] = NAN;
+	}
 	element->failure = "unclassified";
 	element->atlas_eligible = 0u;
 
@@ -395,9 +420,13 @@ static int silk_regarment_compute_element(
 	guv = tangent_u[0] * tangent_v[0] + tangent_u[1] * tangent_v[1] + tangent_u[2] * tangent_v[2];
 	gvv = tangent_v[0] * tangent_v[0] + tangent_v[1] * tangent_v[1] + tangent_v[2] * tangent_v[2];
 	determinant_body = guu * gvv - guv * guv;
+	element->body_metric_uu = guu;
+	element->body_metric_uv = guv;
+	element->body_metric_vv = gvv;
 	element->body_determinant = determinant_body;
 	determinant_relative = (guu > 0.0 && gvv > 0.0) ?
 		determinant_body / (guu * gvv) : -1.0;
+	element->relative_determinant = determinant_relative;
 	if (!isfinite(guu) || !isfinite(guv) || !isfinite(gvv) ||
 		!isfinite(determinant_body) || guu <= 0.0 || gvv <= 0.0 ||
 		determinant_body <= 0.0)
@@ -418,9 +447,6 @@ static int silk_regarment_compute_element(
 		return 0;
 	}
 
-	element->body_metric_uu = guu;
-	element->body_metric_uv = guv;
-	element->body_metric_vv = gvv;
 	element->metric_uu = guu / (element->lambda_u * element->lambda_u);
 	element->metric_uv = guv / (element->lambda_u * element->lambda_v);
 	element->metric_vv = gvv / (element->lambda_v * element->lambda_v);
