@@ -44,8 +44,10 @@ static void silk_hosiery_bake_print_diagnostic(
 		diagnostic->vertex_indices[0],
 		diagnostic->vertex_indices[1],
 		diagnostic->vertex_indices[2]);
-	if (diagnostic->code >= SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_INPUT_INVALID &&
-		diagnostic->code <= SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_REST_TANGENT_NONFINITE)
+	if ((diagnostic->code >= SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_INPUT_INVALID &&
+		 diagnostic->code <= SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_REST_TANGENT_NONFINITE) ||
+		diagnostic->code == SILK_HOSIERY_INTRINSIC_FAILURE_VALIDATION_ELEMENT_FIELD_INVALID ||
+		diagnostic->code == SILK_HOSIERY_INTRINSIC_FAILURE_VALIDATION_ELEMENT_METRIC_INVALID)
 	{
 		fprintf(
 			stderr,
