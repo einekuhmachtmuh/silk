@@ -16,6 +16,68 @@ static void silk_hosiery_bake_cleanup(
 	silk_geometry_destroy_stocking_mesh(&meshes[1]);
 }
 
+static void silk_hosiery_bake_print_diagnostic(
+	const SilkHosieryIntrinsicDiagnostic *diagnostic)
+{
+	const char *chart_name = "none";
+
+	if (diagnostic == NULL)
+	{
+		return;
+	}
+	if (diagnostic->chart_index == 0u)
+	{
+		chart_name = "left";
+	}
+	else if (diagnostic->chart_index == 1u)
+	{
+		chart_name = "right";
+	}
+	fprintf(
+		stderr,
+		"hosiery intrinsic diagnostic: code=%s(%u) chart=%s item=%" PRIu64
+		" vertices=(%" PRIu32 ",%" PRIu32 ",%" PRIu32 ")\n",
+		silk_hosiery_intrinsic_failure_name(diagnostic->code),
+		(unsigned int)diagnostic->code,
+		chart_name,
+		diagnostic->item_index,
+		diagnostic->vertex_indices[0],
+		diagnostic->vertex_indices[1],
+		diagnostic->vertex_indices[2]);
+	if (diagnostic->code >= SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_INPUT_INVALID &&
+		diagnostic->code <= SILK_HOSIERY_INTRINSIC_FAILURE_ELEMENT_REST_TANGENT_NONFINITE)
+	{
+		fprintf(
+			stderr,
+			"hosiery intrinsic element values: uv_det=%.17g centroid_y=%.17g "
+			"body_metric=(%.17g,%.17g,%.17g) "
+			"rest_metric=(%.17g,%.17g,%.17g) det=%.17g rest_area=%.17g\n",
+			diagnostic->uv_determinant,
+			diagnostic->centroid_y,
+			diagnostic->body_metric_uu,
+			diagnostic->body_metric_uv,
+			diagnostic->body_metric_vv,
+			diagnostic->rest_metric_uu,
+			diagnostic->rest_metric_uv,
+			diagnostic->rest_metric_vv,
+			diagnostic->rest_metric_determinant,
+			diagnostic->rest_area);
+	}
+}
+
+#define SILK_HOSIERY_BAKE_STAGE(name, expression) \
+	do \
+	{ \
+		fprintf(stderr, "hosiery intrinsic bake: stage=%s status=begin\\n", name); \
+		if (!(expression)) \
+		{ \
+			fprintf(stderr, "hosiery intrinsic bake: stage=%s status=failed\\n", name); \
+			failed_stage = name; \
+			goto cleanup; \
+		} \
+		fprintf(stderr, "hosiery intrinsic bake: stage=%s status=ok\\n", name); \
+	} while (0)
+
 int main(int argc, char **argv)
 {
 	SilkProfileSet profiles = {0};
@@ -25,49 +87,90 @@ int main(int argc, char **argv)
 	SilkRiseStitchGraph rise_graph = {0};
 	SilkHosieryIntrinsicRest rest = {0};
 	SilkHosieryIntrinsicFileInfo file_info = {0};
+	SilkHosieryIntrinsicDiagnostic diagnostic = {0};
 	const char *output_path;
+	const char *failed_stage = NULL;
 	int success = 0;
 
-	if (argc != 2 || argv == NULL || argv[1] == NULL || argv[1][0] == '\0')
+	if (argc != 2 || argv == NULL || argv[1] == NULL || argv[1][0] == '\\0')
 	{
-		fprintf(stderr, "usage: hosiery_intrinsic_bake <output-file>\n");
+		fprintf(stderr, "usage: hosiery_intrinsic_bake <output-file>\\n");
 		return 2;
 	}
 	output_path = argv[1];
 
-	if (!silk_profile_initialize(&profiles) ||
-		!silk_geometry_prepare_arch_offsets(&profiles, &arch_offsets) ||
-		!silk_geometry_prepare_tights_course_map(&course_map) ||
-		!silk_geometry_build_stocking_mesh(
-			&profiles, &arch_offsets, &course_map, -1, &meshes[0]) ||
-		!silk_geometry_build_stocking_mesh(
-			&profiles, &arch_offsets, &course_map, 1, &meshes[1]) ||
-		!silk_geometry_build_rise_stitch_graph(&meshes[0], &meshes[1], &rise_graph) ||
-		!silk_hosiery_intrinsic_build(meshes, &rise_graph, &rest) ||
-		!silk_hosiery_intrinsic_write(output_path, &rest) ||
-		!silk_hosiery_intrinsic_validate_file(
-			output_path, rest.geometry_hash, rest.preset_hash, &file_info))
+	SILK_HOSIERY_BAKE_STAGE("profile-initialize", silk_profile_initialize(&profiles));
+	SILK_HOSIERY_BAKE_STAGE(
+		"arch-offsets-prepare",
+		silk_geometry_prepare_arch_offsets(&profiles, &arch_offsets));
+	SILK_HOSIERY_BAKE_STAGE(
+		"course-map-prepare",
+		silk_geometry_prepare_tights_course_map(&course_map));
+	SILK_HOSIERY_BAKE_STAGE(
+		"left-stocking-mesh-build",
+		silk_geometry_build_stocking_mesh(
+			&profiles, &arch_offsets, &course_map, -1, &meshes[0]));
+	SILK_HOSIERY_BAKE_STAGE(
+		"right-stocking-mesh-build",
+		silk_geometry_build_stocking_mesh(
+			&profiles, &arch_offsets, &course_map, 1, &meshes[1]));
+	fprintf(
+		stderr,
+		"hosiery intrinsic bake: mesh-counts left=%" PRIu64 "/%" PRIu64
+		" right=%" PRIu64 "/%" PRIu64 "\\n",
+		(uint64_t)meshes[0].vertex_count, (uint64_t)meshes[0].index_count,
+		(uint64_t)meshes[1].vertex_count, (uint64_t)meshes[1].index_count);
+	SILK_HOSIERY_BAKE_STAGE(
+		"rise-stitch-graph-build",
+		silk_geometry_build_rise_stitch_graph(&meshes[0], &meshes[1], &rise_graph));
+	fprintf(
+		stderr,
+		"hosiery intrinsic bake: rise-counts nodes=%" PRIu64
+		" copies=%" PRIu64 " adjacency=%" PRIu64 " faces=%" PRIu64 "\\n",
+		(uint64_t)rise_graph.node_count, (uint64_t)rise_graph.copy_count,
+		(uint64_t)rise_graph.adjacent_count, (uint64_t)rise_graph.face_count);
+
+	fprintf(stderr, "hosiery intrinsic bake: stage=intrinsic-metric-build status=begin\\n");
+	if (!silk_hosiery_intrinsic_build_ex(meshes, &rise_graph, &rest, &diagnostic))
 	{
-		fprintf(stderr, "hosiery intrinsic metric bake failed before asset publication: %s\n", output_path);
+		failed_stage = "intrinsic-metric-build";
+		fprintf(stderr, "hosiery intrinsic bake: stage=%s status=failed\\n", failed_stage);
+		silk_hosiery_bake_print_diagnostic(&diagnostic);
 		goto cleanup;
 	}
+	fprintf(stderr, "hosiery intrinsic bake: stage=intrinsic-metric-build status=ok\\n");
+
+	SILK_HOSIERY_BAKE_STAGE(
+		"asset-write-and-publish",
+		silk_hosiery_intrinsic_write(output_path, &rest));
+	SILK_HOSIERY_BAKE_STAGE(
+		"published-asset-validation",
+		silk_hosiery_intrinsic_validate_file(
+			output_path, rest.geometry_hash, rest.preset_hash, &file_info));
 
 	printf(
 		"hosiery intrinsic metric: file=%s bytes=%" PRIu64
 		" vertices=%" PRIu32 "/%" PRIu32
 		" elements=%" PRIu32 "/%" PRIu32
 		" rise_nodes=%" PRIu32 " rise_copies=%" PRIu32
-		" geometry_hash=%016" PRIx64 " preset_hash=%016" PRIx64 "\n",
+		" geometry_hash=%016" PRIx64 " preset_hash=%016" PRIx64 "\\n",
 		output_path,
 		file_info.payload_size + (uint64_t)SILK_HOSIERY_INTRINSIC_HEADER_SIZE,
 		file_info.vertex_count[0], file_info.vertex_count[1],
 		file_info.element_count[0], file_info.element_count[1],
 		file_info.rise_node_count, file_info.rise_copy_count,
 		file_info.geometry_hash, file_info.preset_hash);
-	printf("material axes: U=course, V=wale (provisional); fit values are uncalibrated VISUAL_PRIORs.\n");
+	printf("material axes: U=course, V=wale (provisional); fit values are uncalibrated VISUAL_PRIORs.\\n");
 	success = 1;
 
 cleanup:
+	if (!success && failed_stage != NULL)
+	{
+		fprintf(
+			stderr,
+			"hosiery intrinsic bake failed: stage=%s output=%s\\n",
+			failed_stage, output_path);
+	}
 	silk_hosiery_bake_cleanup(&rest, &rise_graph, meshes);
 	return success ? 0 : 1;
 }
