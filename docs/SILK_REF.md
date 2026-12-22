@@ -163,7 +163,7 @@ $$R=\exp(-s\cdot s)S(-0.15,0.30,N\cdot L)S(0.16,0.70,N\cdot H).$$
 $`w`$ 與 $`\ell`$ 分別控制 course、wale 方向的 lobe width。這是沿紗線方向拉長的高光，不等同 isotropic Phong highlight。normal、wale 與 tangent frame 若未保持一致，高光會在 UV seam 或拉伸時跳動。
 
 
-**Native D3D11 dev note（2026-12-22）：** 原始 silk.html 的週期 knit／loop／filament／slub／wale 與 189×82 rib pattern 保留作 legacy visual source；其舊振幅會在近距完整顯現，不能只靠 minification footprint attenuation 解決規律性。native black 120D shader 曾暫時移除全部 microstructure，但這也抹去了紗線紋理。最新 source 改為恢復低振幅 knit／filament／wale diffuse modulation，使用 pixel-stage fwidth attenuation，並與 coverage、solver stretch、GGX specular 分離；舊 slub noise 與 rib lane 不恢復。這仍是 provisional appearance model，並非實測 yarn geometry／reflectance。native GGX 的 F0／roughness 仍是 uncalibrated candidate；ddx／ddy 只在 PS 用於 tangent frame 與 microstructure footprint。
+**Native D3D11 dev note（2026-12-22；後續 correction）：** 原始 silk.html 的 knit／loop／filament、slub、wale 與 189×82 rib 是 legacy visual source；它們不是實物量到的線圈尺寸。前一 native 版本把同一個 `resolved = 1-smoothstep(..., max(fwidth(U),fwidth(V)))` 乘到 knit、filament、wale 三個 channel，造成任一 UV 軸欠取樣時所有紋理通道一併衰減；同時保留 U×157 的第三週期，可能與 U×242／V×660 loop harmonics 產生 beat。最新 native source 改為兩個相干 knit harmonics 各自使用 `silkBand(phase)` 的 phase-specific derivative attenuation，雙軸 `resolved` 只 gate filament；移除獨立 U×157 wale 色帶。5.5%／3.5% 的暫定 microcontrast 僅調制 black-dye diffuse，不調制 GGX／grazing／edge term。這是 screen-space-stable 的暫定程序紋理修正，不是已量測的線圈幾何或反射參數；UV 242×660 仍是 visual frequency，不可稱為實際 course／wale density。
 
 ### 4.4 Transparency 與 draw order
 
