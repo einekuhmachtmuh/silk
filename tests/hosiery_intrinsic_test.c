@@ -209,6 +209,19 @@ int main(int argc, char **argv)
 	}
 	free(diagnostic_uvs);
 	diagnostic_uvs = NULL;
+	{
+		float valid_metric_uu = rest.elements[0][0].metric_uu;
+		rest.elements[0][0].metric_uu = 0.0f;
+		SILK_HOSIERY_TEST_CHECK(!silk_hosiery_intrinsic_validate_ex(&rest, &diagnostic));
+		SILK_HOSIERY_TEST_CHECK(
+			diagnostic.code == SILK_HOSIERY_INTRINSIC_FAILURE_VALIDATION_ELEMENT_FIELD_INVALID);
+		SILK_HOSIERY_TEST_CHECK(diagnostic.chart_index == 0u);
+		SILK_HOSIERY_TEST_CHECK(diagnostic.item_index == 0u);
+		rest.elements[0][0].metric_uu = valid_metric_uu;
+		SILK_HOSIERY_TEST_CHECK(silk_hosiery_intrinsic_validate_ex(&rest, &diagnostic));
+		SILK_HOSIERY_TEST_CHECK(
+			diagnostic.code == SILK_HOSIERY_INTRINSIC_FAILURE_NONE);
+	}
 	SILK_HOSIERY_TEST_CHECK(rest.geometry_hash != 0u && rest.preset_hash != 0u);
 	SILK_HOSIERY_TEST_CHECK(rest.vertex_count[0] == meshes[0].vertex_count);
 	SILK_HOSIERY_TEST_CHECK(rest.vertex_count[1] == meshes[1].vertex_count);
