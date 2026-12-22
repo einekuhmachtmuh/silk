@@ -62,7 +62,7 @@ Shell 的 material coordinates 代表放鬆針織布的 course／wale 方向與�
 
 必須分開建立：
 
-- **Garment rest state：**褲襪未穿著、無外力、放鬆後的尺寸與幾何。以 material coordinates (ξ,η)（單位 m）定義；保存各區域的實際長度、周長、針織方向及 topology。
+- **Garment rest state：**褲襪未穿著、無外力、放鬆後的尺寸與幾何。以 material coordinates $`(\xi,\eta)`$（單位 m）定義；保存各區域的實際長度、周長、針織方向及 topology。
 - **Worn/equilibrium state：**褲襪穿在指定 body pose 上，經 shell mechanics、contact、friction、邊界與重力求得的平衡形狀。它不是 rest mesh 的逐頂點皮膚投影。
 
 Rest geometry 不應由 skin mesh 縮放一個固定百分比生成。它應由產品版型／tech pack 的 relaxed POM、樣本掃描或經標示的 provisional pattern 建立；腿筒、臀部／panty、腰頭與 crotch/rise 的負鬆量可不同。
@@ -198,7 +198,7 @@ zone_weights 可在邊界做平滑混合，但不能因 vertex color 是 0.8 就
 
 Microfiber 通常描述細旦纖維／纖維束，但單絲 DPF 的界線會依產業語境、產品分類與供應商標示而異。小於 1 dtex 常被用作工作門檻；Nordic Ecolabelling 文件以此門檻描述其清潔用品產品組 [I1]，但該文件 scope 是清潔布／拖把，不是 hosiery 標準。
 
-更直接的褲襪研究 Tomovska 等人 [4] 將 44M 與 66M 樣本標為 microfiber polyamide；其 yarn notation 分別為 22/20×2 與 33/34×2。若按兩個相同 yarn ends 解讀，單絲線密度約為 22/20=1.10 dtex 與 33/34≈0.97 dtex。這說明不應把 DPF<1 dtex 寫成唯一硬性判準。**本專案將 microfiber 作為材料類型／商品描述，實際 DPF distribution 必須由供應商資料或顯微量測取得，不預設固定門檻。**
+更直接的褲襪研究 Tomovska 等人 [4] 將 44M 與 66M 樣本標為 microfiber polyamide；其 yarn notation 分別為 22/20×2 與 33/34×2。若按兩個相同 yarn ends 解讀，單絲線密度約為 $`22/20=1.10`$ dtex 與 $`33/34\approx0.97`$ dtex。這說明不應把 $`DPF<1`$ dtex 寫成唯一硬性判準。**本專案將 microfiber 作為材料類型／商品描述，實際 DPF distribution 必須由供應商資料或顯微量測取得，不預設固定門檻。**
 
 ### 6.2 120D 只給出總線密度
 
@@ -232,7 +232,7 @@ $$120D=120\ g/9000\ m=133.333\ldots\ dtex$$
 
 ### 7.2 Stretch 如何改變孔隙與 coverage
 
-局部 stretch 會改變 loop shape、course/wale pitch、yarn orientation、yarn length per current area 及 pore geometry；但不代表 stretch 只要增加 10%，alpha 就按某個固定比例下降。Tomovska 等人對 nylon pantyhose 的研究量測的是水蒸氣 permeability 在 relaxed／extended 狀態下的變化 [4]，不是可見光 transmittance；不能拿該研究的 moisture permeability 結果直接當 opacity／alpha 數據。應由 deformed unit cell 或受控 stretched sample 的影像量測，取得不同 (λc,λw,γcw) 下的 projected coverage／open-pore fraction。
+局部 stretch 會改變 loop shape、course/wale pitch、yarn orientation、yarn length per current area 及 pore geometry；但不代表 stretch 只要增加 10%，alpha 就按某個固定比例下降。Tomovska 等人對 nylon pantyhose 的研究量測的是水蒸氣 permeability 在 relaxed／extended 狀態下的變化 [4]，不是可見光 transmittance；不能拿該研究的 moisture permeability 結果直接當 opacity／alpha 數據。應由 deformed unit cell 或受控 stretched sample 的影像量測，取得不同 $`(\lambda_c,\lambda_w,\gamma_{cw})`$ 下的 projected coverage／open-pore fraction。
 
 對單一 yarn orientation family，若 reference yarn length per reference area 為 $`q_0`$（m yarn/m² fabric，即 m⁻¹），其材料方向為單位向量 $`t_0`$，在局部 affine surface deformation 下：
 
@@ -266,7 +266,7 @@ $$T_{eff}\approx P_{open}T_{air}+(1-P_{open})T_{yarn}$$
 
 $$L_{out}=L_{refl}+T_{eff}L_{bg}$$
 
-不可把 $`T_{eff}`$ 與 `projected_yarn_coverage` 混為同一值。一般 alpha blending 只有在 blend-state 與輸出通道明確實作上述傳輸關係時才可當近似；直接輸出 alpha=1-coverage 並把黑色 RGB 當 source color，並不自動等於物理透射。現有 transparent pass 若只有傳統 source-alpha blending，未必足以表達獨立的 L_refl 與 T_eff；後續 renderer integration 必須單獨設計 linear-light compositing／layer ordering，不能假設只改 PS alpha 就完成。
+不可把 $`T_{eff}`$ 與 `projected_yarn_coverage` 混為同一值。一般 alpha blending 只有在 blend-state 與輸出通道明確實作上述傳輸關係時才可當近似；直接輸出 $`alpha=1-coverage`$ 並把黑色 RGB 當 source color，並不自動等於物理透射。現有 transparent pass 若只有傳統 source-alpha blending，未必足以表達獨立的 `L_refl` 與 `T_eff`；後續 renderer integration 必須單獨設計 linear-light compositing／layer ordering，不能假設只改 PS alpha 就完成。
 
 ### 7.5 Reflection model 選擇
 
@@ -300,7 +300,7 @@ $$L_{out}=L_{refl}+T_{eff}L_{bg}$$
 2. 以 screen-space derivatives 估計每個 loop/fiber signal 的 pixel footprint；每個 harmonic 依自身 phase 做 filtering。
 3. 從 RUC／lookup data 取得 local loop geometry、pore fraction、projected yarn coverage；minification 時以預計算／統計模型聚合，不讓遠景出現 aliasing。
 4. 根據 fiber/yarn BCSDF 或 calibrated anisotropic microfacet approximation 計算 reflected radiance。
-5. 根據 T_eff 計算 transmitted background contribution。
+5. 根據 `T_eff` 計算 transmitted background contribution。
 6. 將 skin-side shadow/contact visibility 獨立處理。
 7. 在 linear-light space 合成 reflected + transmitted radiance，再進行 display transform。
 
@@ -404,7 +404,7 @@ Perky Peche 公開了 full-length sports tights 的 laid-flat／unstretched 尺�
 - directional reflectance／BRDF 或 goniophotometric response；
 - macro/micro image for pore fraction 與 projected yarn coverage；
 - matte/dyed black spectral reflectance；
-- relaxed 與多組受控 (λc,λw,γ) stretched states；
+- relaxed 與多組受控 $`(\lambda_c,\lambda_w,\gamma)`$ stretched states；
 - 若可行，顯微尺度 yarn／filament orientation 與 cross-section。
 
 ## 11. 分階段實作與驗收
