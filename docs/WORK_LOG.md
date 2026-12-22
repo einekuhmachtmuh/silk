@@ -2779,3 +2779,41 @@ Source files and relevant call sites were read back from the branch after commit
 - `docs/HOSIERY_DENIER_AND_RENDERING.md` and `docs/LAST_WORK_REPORT.md` now record these competing hypotheses and a discriminating GPU capture plan: microstructure-only, GGX-only, normal／tangent, alpha-only, then contact／shadow isolation at matched close／mid views.
 - `docs/D3D_11_1_OPT_GUIDE` was updated at commits `9f63442018e1d38851f81ec7605e2cf1e41ada2c` and `af8509e96f84a3b7fd32ce27c15e7032f5a9c4d6` with Microsoft Learn references for pixel derivatives and varying flow-control restrictions; current `silkKnitMicrostructure` first blends ordinary／rise chart UVs into one `microUv`, then evaluates a single field; this keeps `fwidth` outside varying flow control while avoiding phase-offset pattern overlay and duplicate field evaluation. This is a correctness constraint, not a performance claim.
 - No new screenshot or GPU isolation pass was available; no material calibration or visual pass is claimed.
+
+
+## 2026-12-22：修正裙子 drag regression 的 cyclic angular-order 判定
+
+### User-reported failure
+
+使用者在目標端執行 `./build/math_test.exe`，回報：
+
+- `tests/math_test.c:3774`：`angle - previous_angle >= 0.00065` 失敗。
+- `tests/math_test.c:4664`：`silk_test_skirt_direct_drag(&simulation, &hull)` 因上述 assertion 失敗。
+
+本輪 repository 中的 `tests/compile.log` 仍記錄先前 3,272,347 assertions PASS；`tests/debug.log` 仍記錄之前的 skirt flush E_FAIL。使用者這次提供的獨立 math-test failure 尚未寫入兩份人工 log，故保留原始 logs，不覆寫或把舊 PASS 說成覆蓋本次修改。
+
+### Root cause
+
+- `src/skirt.c::silk_skirt_separate_panels` 的 PAVA 先對 transformed hem-angle control sequence 強制 0.0007 rad 最小間隔。
+- 之後 `silk_skirt_separate_panels_column_range` 對每個 render vertex 使用自己的 `y` 計算 `smooth(2.96,seam_y,y))，再混合該欄 hem angle 與 waist angle。因不同欄位／頂點的 blend weight 不同，最終 render row 的相鄰角差可以小於 0.0007；原測試要求其必須至少 0.00065，錯把 pre-twist control bound 當成 post-twist mesh invariant。
+- 原測試以 `while (angle <= previous_angle) angle += TAU` unwrap，會把任何局部倒退也當成週期 seam，因此不是可靠的 cyclic-order test。
+- 已回讀同 branch `silk.html` 的 `separatePanels()`：其順序正是六輪 hem pairwise separation／clamp 後，逐欄逐列按 vertex height 將 hem angle 混合至 waist angle，再 radial collide；並沒有宣稱 height-blended render row 保留固定 0.0007 rad gap。此處未將 HTML solver 提升為物理規範，只用它核對既有 render behavior。
+
+### Changes
+
+- `tests/math_test.c::silk_test_skirt_direct_drag`：移除錯誤的固定 0.00065 rad final-row gap 門檻。對唯一的 576 個 hem-row vertices，將相鄰 atan2 difference 只在跨越 ±π branch cut 時加／減 TAU；要求每個 signed cyclic angular step 嚴格大於 0。另檢查最後一個唯一頂點到第一個頂點加 TAU 的 seam gap 嚴格大於 0。這可接受合法的細小正間距，同時拒絕局部逆序與整圈 seam 反轉。
+- 若 cyclic ordering failure，測試現在會輸出 column、signed step、前後角度；seam failure 會輸出 seam gap。
+- `src/skirt.c` 只新增註解，明確說明 0.0007 rad 是 hem control sequence 的下界，不是經 height-dependent twist 後每一個 render row 的固定 gap。沒有改 PAVA、panel separation、collision、render positions、simulation topology 或 runtime ownership。
+- `docs/IMPLEMENT_DETAIL.md` §5.5–5.6 記錄 control gap 與 final-row ordering 的區別；`docs/SILK_REF.md` §14.14.1 更新 skirt source／regression line locators。
+
+### Recursive impact review
+
+- Runtime C behavior unchanged：PBD nodes／links／pin order、drag owner／pin targets、fixed-step transaction、collision hull、height-dependent twist、normal／bounds／hem-facing／edge profile、renderer VB／IB ABI 均未改。
+- Test only changes one assertion from a fixed minimum-gap requirement to a cyclic non-crossing invariant; it still runs after the same repeated 8-step near-limit pull and successful render flush.
+- No changes to `silk.html`, shaders、build scripts、CSO、camera／Win32 input、hosiery 或 foundation branch source。
+
+### Validation boundary
+
+- GitHub read-back confirms the modified regression, source comment and documents. No Windows/UCRT64 compiler／runtime is available in this environment; I did not execute `scripts/build.sh debug`, `math_test.exe`, jobs／wool／Win32 tests, SM5 compilation or D3D11 runtime.
+- Therefore this is a source-level correction to the invalid regression expectation, not a claimed target-side PASS. The corrected cyclic-order regression must be run by the target Debug build before considering the failure closed.
+- Stage 5 correctness freeze remains incomplete. This render-mesh regression does not establish full HTML solver parity or physical skirt/hosiery validation; no authoritative solver change is made in this checkpoint.
