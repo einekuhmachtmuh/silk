@@ -2738,8 +2738,8 @@ Source files and relevant call sites were read back from the branch after commit
 ### Source diagnosis and changes
 
 - `src/skirt.c`：舊 `silk_skirt_separate_panels` 在六輪 pairwise separation 後以單向 clamp 建立 hem angular order；嚴重局部 inversion 可令後續 bounds 不可滿足。改為 transformed-angle pool-adjacent-violators projection，固定週期端點與最小 gap，將整段序列投影為單調角度。render radial 長度低於 1e-6 時，採用同 vertex 的 rest radial length 作 fallback。Flush 後續各 stage 增加分項 Debug log（panel separation、normals、normal seam、bounds、hem-facing、edge profile），保留其他結構性錯誤的 fail-fast。
-- `tests/math_test.c`：`silk_test_skirt_direct_drag` 新增 near-limit repeated pull（8 fixed steps）後 flush，並逐頂點驗證 outer render positions／normals finite。此 regression source 尚未執行。
-- `shaders/hosiery.hlsl`：恢復低振幅 procedural knit／filament／wale diffuse microstructure，頻率暫用 HTML-derived U×242／V×660 與 U×157 basis，amplitude 分別為 1.0%、0.6%、0.4%；使用 pixel-shader `fwidth` footprint attenuation。Rise chart UV 混合保留。Microstructure 不進 alpha、solver stretch、normal 或 GGX distribution；不恢復舊 slub noise 與獨立 rib lane。Coverage 仍與 stretch 解耦，GGX 保留。
+- `tests/math_test.c`：`silk_test_skirt_direct_drag` 新增 near-limit repeated pull（8 fixed steps）後 flush，並逐頂點驗證 outer render positions／normals finite，另檢查 hem row unwrapped angular gaps 不小於 0.00065 rad。此 regression source 尚未執行。
+- `shaders/hosiery.hlsl`：恢復低振幅 procedural knit／filament／wale diffuse microstructure，頻率暫用 HTML-derived U×242／V×660 與 U×157 basis，amplitude 分別為 1.0%、0.6%、0.4%；使用 pixel-shader `fwidth` footprint attenuation；ordinary／rise chart UV 先 blend 成單一 microUv，再計算一次 microstructure。Microstructure 不進 alpha、solver stretch、normal 或 GGX distribution；不恢復舊 slub noise 與獨立 rib lane。Coverage 仍與 stretch 解耦，GGX 保留。
 
 ### Source commits
 
@@ -2749,8 +2749,7 @@ Source files and relevant call sites were read back from the branch after commit
 - `caa1a014f8a7f45a939bc3ca7b3a62a27f626af4` — final diagnostic string formatting.
 - `8e1a6ae91df3d7a26b0c7742e83efd7ddfde1392` — repeated strong skirt-drag flush regression source。
 - `29f8a039ca8288391bc1c2b9d56ba0531e2d91a8` — filtered low-contrast hosiery microstructure recovery。
-- `5a56d4278ecccaaacc3dc91cb5e6b2dfcb82bfea` — single blended UV microstructure evaluation.
-- `bf0e3d85a1a661cfd8b4d03a8aabce666ffb85af` — derivative-safe chart sampling follow-up.
+- `bf0e3d85a1a661cfd8b4d03a8aabce666ffb85af` — intermediate derivative-safe two-field chart blend; superseded by the single-field UV mapping below.
 - `5a56d4278ecccaaacc3dc91cb5e6b2dfcb82bfea` — blend ordinary／rise UVs first and evaluate one microstructure field, avoiding phase-overlay and duplicate evaluation.
 - `970c0b4dff54b27482328e6f9e7677a5c2046038` — IMPLEMENT_DETAIL 更新。
 - `ccdea1be15b02dcc22f73b6954f9f70cd8c197fb` — SILK_REF 更新。
