@@ -3210,3 +3210,29 @@ Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery
 - This environment has no MSYS2 UCRT64 / MinGW-w64 compiler or Windows runtime. The new C source was not compiled, and the updated recover CLI was not executed. The existing 238-line `tests/compile.log` predates this source change; `tests/debug.log` remains empty. Neither log is claimed as validation for this work.
 - The existing run01 artifacts demonstrate the candidate output that is present in the repository, but they do not validate the newly added report line. The next target-side step is to rebuild and run the recover target, then check the new report line and visually inspect the generated atlas SVGs.
 
+
+
+## 2026-12-22 — Add candidate_02 for ordinary-leg width-profile feedback
+
+### Reference and diagnosis
+- Read the checked-in `ref/8447658270157-1.png`: a front-view, laid-flat full pantyhose with waistband/panty/seat and two long leg tubes. No pixel segmentation, dimensional calibration, or contour extraction was performed.
+- Read candidate_01's `report.txt`, `pom.csv`, `axial_pom.csv`, and `preset.csv`. The ordinary-leg mean flat-width/axial-length proxy is 0.174867 / 0.173994, but the row-wise half-circumference profile has max/min ratio about 2.017 / 2.017. The average proxy alone does not characterize the width distribution.
+- The current CLI applies zone lambdas to the intrinsic metric, POM, and rest atlas. It does not alter the fixed source support silhouette in `worn_front.svg`, and the present POM/atlas still excludes the complete panty/rise panel.
+
+### Candidate_02
+- Added `tests/regarment/target_8447658270157-1_candidate_02.csv`, schema 1 / `regarment-cpu-atlas-v3`, based on the same geometry hash and reference image.
+- Course lambda by ankle/calf/knee/upper_thigh/seat_rise/waistband: 1.05 / 1.70 / 1.45 / 2.00 / 2.00 / 1.84. Wale lambda remains 1.045 / 1.055 / 1.065 / 1.080 / 1.120 / 1.075 from candidate_01. Updated course search ranges contain each candidate value; provenance remains VISUAL_PRIOR.
+- Rationale: reduce circumferential stretch at ankle/knee and increase it at upper thigh/seat-rise to test a less strongly varying inferred relaxed-width profile. This is an appearance prior, not a measured or constitutive material parameter.
+- First-order estimates from the run01 row-mean POM are left/right max-to-min flat-width ratios 1.575 / 1.553, mean flat widths 0.5342 / 0.5360 model units, and ordinary-leg proxies 0.1782 / 0.1776. The estimate rescales each old row rest circumference by old mean lambda_u / candidate_02 interpolated lambda_course. It is not a CLI result; row-mean lambda does not preserve exact per-segment integration. The new run must replace these estimates.
+
+### Recursive impact review
+- No C source, geometry builder, mesh positions/UV/indices/winding, rise graph, production solver, intrinsic asset format, HLSL/CSO, renderer, camera/pointer, runtime, Makefile, build script, package, or dependency graph was changed.
+- The new preset is an independent input artifact; its six zones, anchors, numeric ranges, lambda values, and VISUAL_PRIOR labels were checked. Its `--preset` compatibility depends on the existing schema-1 loader, which was source-read but not executable in this environment.
+- The candidate's output path is separate from candidate_01. Existing run01 artifacts, `tests/compile.log`, and `tests/debug.log` were not modified.
+
+### Validation boundary and next gate
+- GitHub read-back confirmed the target image, candidate_01 input/output files, diagnostic source, and design docs. Candidate_02 was created and read back; static checks confirmed six unique zones, matching anchors, bounded ranges and values, and VISUAL_PRIOR provenance.
+- The first-order POM estimate was recomputed from the checked-in candidate_01 CSV values. It is explicitly not a candidate_02 report.
+- This environment has no MSYS2 UCRT64 / MinGW-w64 compiler or Windows runtime. No `scripts/build.sh recover`, candidate_02 CLI, preset round-trip, or new atlas SVG generation was executed. No run02 output directory/report is claimed.
+- `tests/debug.log` remains 0 bytes. `tests/compile.log` remains the existing 238-line Debug/Release build and PE audit log; it contains no recover build and does not validate candidate_02. Both user-maintained logs remain unchanged.
+- Next step: run the command documented in GARMENT_RECOVER.md §4.6 on UCRT64, then compare the actual POM profile and atlas residual/inversion diagnostics before creating a third candidate.
