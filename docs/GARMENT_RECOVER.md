@@ -147,7 +147,20 @@ Zone anchor 之間以連續插值取得 lambda，避免在單一 row 形成不�
 
 這個 2D atlas 是材料度量與 POM 的視覺化，不是自由懸垂的 3D 未穿褲襪。若後續需要 3D relaxed garment，必須另行選定 embedding／pattern-to-3D 方法，並以 bending、重力、邊界與接觸模型求解；不能只把當前 body surface 沿法線縮回某個固定百分比。
 
-### 3.4 本分支已知的 rise-bridge 例外
+### 3.4 Material point correspondence 與 worn-target 回映
+
+反推 metric 不只需要 body support surface，也需要知道「穿著後的哪個位置，對應到未穿材料上的哪個 material point」。現有 chart UV 與 rise graph 提供一個可重複的 topology correspondence，但不能證明穿著過程中沒有切向滑移或材料重新分配。摩擦、接縫與邊界資料不足時，material correspondence 本身也是未知量。
+
+第一版採用固定的 source chart correspondence 作為明確的幾何先驗：
+
+- 每個 rest-atlas vertex／element 保存 source `chart_index`、`vertex_index` 或 source triangle + barycentric weights，以及原始 UV。
+- U/V 對 course/wale 的方向假設與 lambda prior 一起寫進 preset；不得把它們稱為由 body geometry 唯一推得。
+- 對 atlas vertex 可回查其 source worn-target point，顯示該點的 lambda、zone 與 element residual。
+- Worn-target rendering 直接讀取原始 support mesh/current positions 與既有 hosiery attributes；atlas coordinates 不寫回原始 scene mesh，也不以它們重建假的 3D rest embedding。
+
+此固定 correspondence 只為第一版 inverse fit 提供 deterministic mapping，不代表材料實際上完全 no-slip。若日後要估計切向 slip／材料重分配，必須加入摩擦、邊界／seam 條件或外部可觀測的材料標記；不能只從單張穿著後幾何猜出唯一 correspondence。
+
+### 3.5 本分支已知的 rise-bridge 例外
 
 目前 intrinsic bake 的 production geometry diagnostic 已定位到 left chart 的第一個 appended rise-bridge triangle：element 34176，vertices=(15947,15818,14916)，support area 約 1.11×10⁻¹⁹ model-unit²；當時 body metric determinant 約 −4.66×10⁻¹⁰。這是非正定／近零面積的 support element，不是 lambda prior 可修正的材料參數問題。
 
