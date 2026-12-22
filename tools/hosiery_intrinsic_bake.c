@@ -93,7 +93,6 @@ static void silk_hosiery_bake_print_triangle_region(
 static void silk_hosiery_bake_print_diagnostic(
 	const SilkHosieryIntrinsicDiagnostic *diagnostic,
 	const SilkStockingMesh meshes[2])
-	const SilkHosieryIntrinsicDiagnostic *diagnostic)
 {
 	const char *chart_name = "none";
 
