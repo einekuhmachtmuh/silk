@@ -2700,7 +2700,7 @@ Source files and relevant call sites were read back from the branch after commit
 
 - tests/test_tightsReflex_release1.png（blob 0c52b389b97fb023e9a288fb91c1e781e8f32c80）顯示 close-up tights surface 有規律的高頻明暗。舊 native shader 的 silkKnitDetail 以 U×242／V×660 建立 loop／filament，另加 slub noise、U×157 wale band；pixel shader 再把它們加入 albedo，另有 U×189／V×82 rib contribution。footprint resolve 只在 minification 時降低 pattern，close-up 並不會抹除規律訊號。
 - tests/test_tightsReflex_release2.png（blob 5ed230dd20b0e42805b909e34821281554197ced）被使用者指出兩側 tights 存在矩形露膚／細縫。最強 source-level hypothesis 是 patch stretch 改寫 alpha：active stocking patch 只對其 nodes/copies 更新 mesh->stretch；PS 再將 e 映射為 R(e)=1/(1+2.65e)，並經 thin-sheet transform 降低 coverage。
-- facing=1、baseDensity=0.966 時，不含 stretched-knit K 項的 legacy sheet coverage 在 e=0／0.25／0.5／1.0 約為 0.966／0.869／0.766／0.604。這是源碼公式的數學推導，不是 screenshot 像素 alpha／真布料數據。由於 stretch 僅出現在 active patch，透明度變化可攜帶 patch 的空間邊界，與矩形形狀吻合。
+- facing=1、baseDensity=0.966 時，不含 stretched-knit K 項的 legacy sheet coverage 在 e=0／0.25／0.5／1.0 約為 0.966／0.869／0.766／0.604。這是源碼公式的數學推導，不是 screenshot 像素 alpha／真布料數據。由於 stretch 僅出現在 active patch，透明度變化可攜帶 patch 的空間邊界，與矩形形狀吻合。此機制只在 patch 尚存時成立：pointer-up 後仍會經 release-settling 更新 strain，直到 patch park／destroy；完全 idle 的 body-reflex-only frame 不會自行寫入 stretch。截圖檔名中的 release 可能代表 Release build，不能推定它表示 release-settling，因此這是需硬體再驗證的 conditional hypothesis。
 - 已檢查 leg skin／hosiery chart 分區、medial saddle cut、rise bridge reserved grid vertices、body-pose 對 skin／hosiery 的同步位移、renderer transparent order、front/back passes。當前證據不足以把該現象歸因於 geometry topology／depth pass；本輪不修改它們。若新 shader 後同位置仍露膚，必須用 skin-only／hosiery-only／depth diagnostics 再分離 mesh coverage 與 depth occlusion。
 
 ### Source change
