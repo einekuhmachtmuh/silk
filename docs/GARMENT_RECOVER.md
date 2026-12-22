@@ -348,14 +348,30 @@ Recovery view 不得透過攔截／吞掉既有 mouse messages 來簡化渲染�
 
 ## 9. 目前狀態與下一步
 
-截至文件日期：
+截至 2026-12-22，本分支已新增第一版 CPU recovery CLI source 與獨立 build target：
 
-- 現有 scene／support geometry、zone prior 與 intrinsic metric source 已存在，但 P2 production bake 因 rise-bridge support element 非正定而 blocked。
-- P3 quasi-static dressing solver、worn-equilibrium asset／runtime loader 尚未實作。
-- 本文件定義的是新的 diagnostic inverse-fit 路徑；尚未新增 C source、Makefile target、build mode、UI 或 renderer pass。
-- 下一個程式實作應先完成 R0/R1 的獨立 CPU diagnostic module，再做 R2 metric validation 與 R3 2D atlas；R4 才接 D3D11 visual diagnostic。此順序可先讓有效腿筒區域提供可視覺調參的結果，不必先假裝 rise topology 已解決。
+- R0 source geometry extraction／hash／triangle diagnostics：已實作 source，尚未在 UCRT64 編譯或執行。
+- R1 six-zone lambda prior／manual CLI overrides／row and axial POM：已實作 source，仍是 VISUAL_PRIOR。
+- R2 per-triangle body/rest metric 與 invalid classification：已實作 source；rise bridge 會列印診斷，不修正 geometry。
+- R3 ordinary-leg 2D atlas、edge-length relaxation 與 residual/inversion diagnostics：已實作第一版近似 source，沒有宣稱完整等距展開或收斂。
+- R4 D3D11 visual diagnostic、R5 對目標圖及實物的 visual calibration：尚未實作。
+- P2 production intrinsic asset 仍因既有 rise-bridge 非正定／近零面積元素而 blocked；本 CLI 不讀取該 asset。P3 quasi-static dressing solver、worn-equilibrium asset／runtime loader 仍未實作。
+- 此工作環境沒有 MinGW-w64 UCRT64 compiler，且未能取得使用者指定的 Shopify reference image；因此沒有編譯 tests/regarment.exe、執行 CLI、產生實際 SVG／CSV、調整參數至目標圖或宣稱任何目標端 PASS。
+- 下一個有效步驟是在 MSYS2 UCRT64 執行 bash scripts/build.sh recover，檢查實際 metrics／SVG，再在可讀取 reference image 的條件下固定 view／pose／lighting 做人工迭代。不要以 source commit 代替 build／image verification。
 
 ## 10. Source references
+
+ 
+### Peer-reviewed knitted-textile mechanics literature
+
+- Tea Jovanović, Željko Penava, Zlatko Vrljičak, “Impact of the Elastane Percentage on the Elastic Properties of Knitted Fabrics under Cyclic Loading,” Materials, 15(19), 6512 (2022), published 2022-09-20. DOI: https://doi.org/10.3390/ma15196512. Supports direction-aware and cyclic loading/recovery diagnostics; not a coefficient source for this product.
+- Emine Tekerek, Dani Liu, Brian Wisner, Melvin Mathew, Nestor Castaneda, Mustafa Oncul, Antonios Kontsos, “Experimental investigation of the multiscale mechanical behavior of knitted textiles,” Material Design & Processing Communications, 2(1), e106 (2020; first published 2019-09-03). DOI: https://doi.org/10.1002/mdp2.106. Supports multiscale experimental characterization of knitted textile mechanics.
+- Muhammad Maqsood, “Modeling the mechanical and compression properties of polyamide/elastane knitted fabrics used in compression sportswear,” Journal of the Textile Institute, 107(10), 1240–1252 (2016). DOI: https://doi.org/10.1080/00405000.2015.1100805. Relevant to polyamide/elastane knitted compression fabrics; not the same verified product or construction.
+- Cosima du Pasquier, Sehui Jeong, Pan Liu, Susan Williams, Nour Mnejja, Allison M. Okamura, Skylar Tibbits, Tian Chen, “Multi-level mechanical modeling and computational design framework for weft knitted fabrics,” Extreme Mechanics Letters, 82, 102423 (2026). DOI: https://doi.org/10.1016/j.eml.2025.102423. Supports experimental and multilevel mechanical-modeling approaches for weft-knitted structures.
+
+### Measurement standard
+
+- ISO 20932-1:2018 — Textiles — Determination of the elasticity of fabrics — Part 1: Strip tests. Official standard: https://www.iso.org/standard/69489.html. A strip test is a starting point and does not by itself characterize biaxial tension, in-plane shear or bending.
 
 以下均為本 branch `native-d3d11-dev` 的 repository source／design references；它們用於確認本專案目前的資料與互動契約，不是學術研究，也不代表設計中的 recovery app 已存在。
 
