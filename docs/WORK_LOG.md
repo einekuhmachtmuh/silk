@@ -2637,7 +2637,8 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 - 修改 docs/IMPLEMENT_PLAN.md，commit d192d40e420b976c9b7fb0180700d1b9cb5a4356 及 12431a6f48e9ca31ef6b929d6c1cb9591becf874：重寫目的／驗收、權威來源、CPU reference、材質原則、phase table 與 acceptance matrix；Stage 5 legacy HTML oracle 不再阻擋物理模型研發。
 - 修改 docs/IMPLEMENT_DETAIL.md，commit e438fedfc3f8c6fabda855566d9c5952ffb9622f 及 84569c9b698e5bf179d6e4cea43fe79af7677360：新增 legacy solver／target-model reference 界線、更新 Plan-to-Detail stage mapping，並把 V1／V2／V3 utility 明確標記為 legacy HTML capture／compatibility 工具。
 - 修改 docs/SILK_REF.md，commit 6a483600a0c49371d80ca3b401c145235d7d4c0f：明確標示其為描述性 source audit。
-- 修改 docs/WORK_STATUS.md，commit 13238043691e1f0233ef045b9f2fcb66d18d0c89：新增最新物理目標、狀態與下一 gate；過往 Stage 5 記錄保留為歷史決策，不刪除歷史。
+- 修改 docs/WORK_STATUS.md，commit 13238043691e1f0233ef045b9f2fcb66d18d0c89：新增最新物理目標、狀態與下一 gate；過往 Stage 5 記錄保留為歷史決策，不刪除歷史。後續 commit 亦將 V3 repeatability 區塊明確改標為歷史測試紀錄。
+- 後續文件一致性修訂：docs/IMPLEMENT_PLAN.md commit 0ae51b4b257fe3db4006898b091381d6ce815719（明確區分 legacy solver ownership 與 target model）；docs/SILK_REF.md source snapshot wording 修訂；docs/LAST_WORK_REPORT.md commit c3e6902ea08f24df2cf70a2d847a3ebf0e6b1f33。
 - 本次 source edits 只限上述規格文件；未修改 src/*.c、shaders/*.hlsl、silk.html、tests/html_test harness、ABI、CSO、build scripts 或 test logs。
 
 ### 遞迴影響檢查
@@ -2652,7 +2653,7 @@ Re-run the 15-second test using this updated `silk_M.html` under the same viewpo
 
 ### 驗證與未執行項目
 
-- 已透過 GitHub connector 讀取並更新各文件，確認新增的 roadmap 存在並回讀其首段；其餘所有文件將於本輪結束前進行 cross-reference／contradictory-gate read-back。
+- 已透過 GitHub connector 讀取並更新各文件，回讀 roadmap、WORK_PROMPT、IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、WORK_STATUS、WORK_LOG 與 LAST_WORK_REPORT，檢查 source authority、legacy gate、target CPU reference 與文件連結是否互相矛盾。
 - 沒有本地 checkout；沒有在本輪執行 Windows/UCRT64 Debug／Release build、math/jobs/wool test、Win32 replay、D3D11 runtime、real-GPU pixel comparison 或實物材料測量。
 - tests/compile.log blob 719fb9f278359bffe9006a879761d7eaa61cffe0 與 tests/debug.log blob 293005da7893718b6d3e8a5f89fb5bc36c4f1bcd 保持原樣。其既有測試 PASS 只適用其記錄的 source revision／測試範圍；本次文件修改沒有新增測試證據。
 - 尚未選定 constitutive model、取得樣本或 fit 物理參數。下一 gate 是材料 metadata／measurement protocol 與 prototype comparison，不是上傳原始 HTML capture pairs。
