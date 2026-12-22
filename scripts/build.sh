@@ -6,7 +6,7 @@ repo_root="$(cd -- "$script_dir/.." && pwd)"
 cd "$repo_root"
 
 if [ "$#" -ne 1 ]; then
-    echo "Usage: bash scripts/build.sh {debug|release|clean}" >&2
+    echo "Usage: bash scripts/build.sh {debug|release|recover|clean}" >&2
     exit 2
 fi
 
@@ -17,10 +17,10 @@ case "$mode" in
         rm -rf build dist
         exit 0
         ;;
-    debug|release)
+    debug|release|recover)
         ;;
     *)
-        echo "Usage: bash scripts/build.sh {debug|release|clean}" >&2
+        echo "Usage: bash scripts/build.sh {debug|release|recover|clean}" >&2
         exit 2
         ;;
 esac
@@ -46,7 +46,11 @@ fi
 mkdir -p tests
 make clean
 
-if [ "$mode" = "debug" ]; then
+if [ "$mode" = "recover" ]; then
+    # Build and run only the CPU inverse-fit diagnostic. It does not pass the
+    # blocked P2 production bake gate and is not included in dist/.
+    make TEST_OPT_LEVEL=-O2 recover
+elif [ "$mode" = "debug" ]; then
     # Keep the full persistent regression suite enabled after a PASS; a previous
     # successful run is evidence, not a reason to retire coverage.
     # Debug app keeps symbols and instrumentation while using production-level C optimization.
