@@ -160,7 +160,7 @@ Skin receiver `silk_skin_yarn_shadow` 將 body-local position 乘 light matrix�
 
 ### 4.3 `silkHash` 與 `silkNoise`
 
-**程式行為：**以 `frac`、dot-product hash 與 smooth interpolation 建立 deterministic 2D value noise；`silkKnitDetail` 將其取樣於 `(u×47,v×1160))，再乘 `exp(-fwidth(v)×410)`。
+**程式行為：**以 `frac`、dot-product hash 與 smooth interpolation 建立 deterministic 2D value noise；`silkKnitDetail` 將其取樣於 `(u×47,v×1160)`，再乘 `exp(-fwidth(v)×410)`。
 
 **物理對應：**試圖模擬紗線粗細／表面不規則（slub-like variation）的低成本隨機場。
 
