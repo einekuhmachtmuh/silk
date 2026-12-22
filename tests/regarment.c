@@ -845,10 +845,10 @@ static int silk_regarment_relax_atlas(SilkRegarmentChart *chart, unsigned iterat
 			scale = 0.35 * (edge->target_length - current_length) / current_length;
 			correction_delta_x = 0.5 * dx * scale;
 			correction_delta_y = 0.5 * dy * scale;
-			correction_x[edge->vertex_a] += correction_delta_x;
-			correction_y[edge->vertex_a] += correction_delta_y;
-			correction_x[edge->vertex_b] -= correction_delta_x;
-			correction_y[edge->vertex_b] -= correction_delta_y;
+			correction_x[edge->vertex_a] -= correction_delta_x;
+			correction_y[edge->vertex_a] -= correction_delta_y;
+			correction_x[edge->vertex_b] += correction_delta_x;
+			correction_y[edge->vertex_b] += correction_delta_y;
 			++correction_count[edge->vertex_a];
 			++correction_count[edge->vertex_b];
 		}
@@ -918,8 +918,11 @@ static void silk_regarment_measure_atlas_residual(SilkRegarmentChart *chart)
 			(chart->atlas_y[c] - chart->atlas_y[a]) -
 			(chart->atlas_y[b] - chart->atlas_y[a]) *
 			(chart->atlas_x[c] - chart->atlas_x[a]);
-		if (!isfinite(signed_area) || signed_area <= 0.0)
+		if (!isfinite(signed_area) ||
+			signed_area * (element->uv_determinant >= 0.0 ? 1.0 : -1.0) <= 0.0)
+		{
 			++chart->atlas_inverted_count;
+		}
 	}
 }
 
