@@ -53,30 +53,6 @@ SilkHosieryVertexOutput hosiery_vs_main(SilkHosieryVertexInput input)
 
 static const float silkTau = 6.2831853f;
 
-float silkBand(float value)
-{
-	float width = fwidth(value);
-	return cos(value * silkTau) * exp(-3.2f * width * width);
-}
-
-float silkHash(float2 p)
-{
-	p = frac(p * float2(0.1031f, 0.11369f));
-	p += dot(p, p.yx + 19.19f);
-	return frac((p.x + p.y) * p.x);
-}
-
-float silkNoise(float2 p)
-{
-	float2 i = floor(p);
-	float2 f = frac(p);
-	f = f * f * (3.0f - 2.0f * f);
-	return lerp(
-		lerp(silkHash(i), silkHash(i + float2(1.0f, 0.0f)), f.x),
-		lerp(silkHash(i + float2(0.0f, 1.0f)), silkHash(i + float2(1.0f, 1.0f)), f.x),
-		f.y);
-}
-
 float silkBell(float x, float center, float radius)
 {
 	float t = (x - center) / radius;
@@ -125,28 +101,6 @@ float silkSeatContact(float3 p, float3 normal)
 		span * contact *
 		smoothstep(0.18f, 0.70f, -normal.z) *
 		(0.58f + 0.42f * smoothstep(-0.1f, 0.6f, -normal.y));
-}
-
-float4 silkKnitDetail(float2 uv)
-{
-	float2 yarn = uv * float2(242.0f, 660.0f);
-	float knit =
-		silkBand(yarn.y + 0.24f * cos(silkTau * yarn.x)) * 0.55f +
-		silkBand(2.0f * yarn.x + abs(frac(yarn.y) - 0.5f)) * 0.45f;
-	float2 footprint = fwidth(yarn);
-	float resolved = 1.0f - smoothstep(0.19f, 0.58f, max(footprint.x, footprint.y));
-	float course = frac(yarn.y);
-	float needle = abs(frac(yarn.x + 0.5f) - 0.5f);
-	float yarnPath = 0.09f + 0.27f * sin(3.14159f * course);
-	float filament = exp(-pow((needle - yarnPath) / 0.090f, 2.0f));
-	float slub = (silkNoise(float2(uv.x * 47.0f, uv.y * 1160.0f)) - 0.5f) *
-		exp(-fwidth(uv.y) * 410.0f);
-	float wale = silkBand(uv.x * 157.0f + 0.10f * sin(silkTau * uv.y * 12.0f));
-	return float4(
-		resolved * knit,
-		resolved * (filament - 0.30f),
-		resolved * slub,
-		resolved * wale);
 }
 
 float3 silkKeyLight()
@@ -235,16 +189,9 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 	float3 litNormal;
 	float3 view = silkSightLine();
 	float facing = abs(dot(normal, view));
-	float4 detail;
-	float knit;
-	float loops;
-	float slub;
-	float wale;
-	/* HTML legacy empirical term: 0.246 + 0.0060 * 120D; not physical opacity. */
+	/* Empirical 120D visual baseline; neither measured porosity nor a strain model. */
 	float baseDensity = 0.966f;
 	float density;
-	float pull = clamp(input.stretch, 0.0f, 5.0f);
-	float retained = 1.0f / (1.0f + 2.65f * pull);
 	float3 dpdx;
 	float3 dpdy;
 	float2 du;
@@ -262,23 +209,18 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 	float grazing;
 	float3 dye = float3(0.092f, 0.091f, 0.098f);
 	float3 color;
-	float rib;
-	float stretchedKnit;
-	float thinSheet;
 	float softboxNoL;
 	float edgeNoL;
 
 	litNormal = dot(normal, view) < 0.0f ? -normal : normal;
-	detail = silkKnitDetail(input.uv);
-	if (input.riseChart.z > 0.0f)
-		detail = lerp(detail, silkKnitDetail(input.riseChart.xy), input.riseChart.z);
-	knit = detail.x;
-	loops = detail.y;
-	slub = detail.z;
-	wale = detail.w;
 
-	density = 1.0f - pow(1.0f - baseDensity, 1.0f / max(0.20f, pow(facing, 0.71f)));
-	density += 0.039f * knit + 0.083f * slub + 0.115f * loops;
+	/*
+	 * Patch stretch is a geometric solver signal, not measured knit porosity.
+	 * Keep coverage independent of it until the 120D fabric is characterized.
+	 */
+	density = 1.0f - pow(
+		1.0f - baseDensity,
+		1.0f / max(0.20f, pow(facing, 0.71f)));
 
 	dpdx = ddx(input.localPosition);
 	dpdy = ddy(input.localPosition);
@@ -321,27 +263,7 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 	color += float3(0.105f, 0.10f, 0.115f) * grazing;
 	color += float3(0.053f, 0.086f, 0.106f) *
 		pow(max(dot(litNormal, silkEdgeLight()), 0.0f), 3.6f);
-	color += 0.059f * loops + knit * 0.045f + slub * 0.063f +
-		min(pull, 1.0f) * float3(0.050f, 0.056f, 0.055f) * wale;
 	color += float3(0.023f, 0.023f, 0.026f) * pow(saturate(1.0f - facing), 3.6f);
-	color += float3(0.032f, 0.049f, 0.050f) * min(pull, 1.4f);
-
-	rib = silkBand(input.uv.x * 189.0f + 0.13f * cos(silkTau * input.uv.y * 82.0f));
-	if (input.riseChart.z > 0.0f)
-	{
-		float riseRib = silkBand(
-			input.riseChart.x * 189.0f +
-			0.13f * cos(silkTau * input.riseChart.y * 82.0f));
-		rib = lerp(rib, riseRib, input.riseChart.z);
-	}
-	stretchedKnit = lerp(
-		0.53f * knit + 0.47f * rib,
-		rib,
-		0.55f * smoothstep(0.65f, 1.8f, pull));
-	thinSheet = 1.0f - pow(1.0f - clamp(density, 0.001f, 0.992f), retained);
-	density = thinSheet;
-	density += 0.094f * stretchedKnit * (1.0f - retained) * sqrt(retained);
-	color += 0.090f * stretchedKnit * (1.0f - retained);
 
 	/*
 	 * These are directional-light approximations, not measured area-light
