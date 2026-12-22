@@ -6408,6 +6408,18 @@ int silk_geometry_build_stocking_mesh(
 				seam_u = stations[0].u +
 					(stations[station_count - 1u].u - stations[0].u) *
 					(double)station_index / (double)(station_count - 1u);
+				if (station_index == 0u)
+				{
+					/*
+					 * The first rise stations share one grid column. Keeping the
+					 * interpolation endpoint at stations[0].u collapses the first
+					 * bridge triangle in UV space. Place this boundary sample at the
+					 * midpoint of the first seam interval to retain a nonzero,
+					 * consistently oriented material chart.
+					 */
+					seam_u += 0.5 * (stations[station_count - 1u].u - stations[0].u) /
+						(double)(station_count - 1u);
+				}
 				u = station->u + (seam_u - station->u) * blend;
 				v = station->v + (1.0 - station->v) * blend;
 				if (!isfinite(u) || !isfinite(v) || u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0)
