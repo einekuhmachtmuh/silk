@@ -1,112 +1,60 @@
-# Last Work Report — CPU hosiery garment-recovery prototype
+# Last Work Report — Repair regarment output constness and POM validity
 
-Date: 2026-12-22  
-Branch: native-d3d11-dev  
-Status: source implementation committed; target build and visual calibration not verified
+Date: 2026-12-22
+Branch: native-d3d11-dev
+Status: source fix committed; UCRT64 recovery rebuild not yet verified
 
 ## Result
 
-Added a standalone C CPU diagnostic at `tests/regarment.c`, a Makefile target that builds `tests/regarment.exe`, and an isolated `scripts/build.sh recover` entry. Updated `docs/GARMENT_RECOVER.md`, `docs/HOSIERY_PHYSICS_ROADMAP.md`, `docs/WORK_STATUS.md`, and `docs/WORK_LOG.md`.
+Fixed the compiler error reported by the user in tests/regarment.c. The root cause was an incorrect const qualifier on the top-level output function: it passed a chart to a POM routine that writes derived summary fields into that chart.
 
-The source is committed, but `tests/regarment.exe` has **not** been compiled or generated in this environment. The requested product image was not retrievable, so no parameter tuning against that image and no visual-match claim were made.
+Also fixed a POM success condition that could accept complete circumference data while having no complete axial column, leaving an axial summary of zero.
 
-## Implementation
+## Source changes
 
-### Source geometry and ownership
+### Const-correct output ownership
 
-- The CLI calls the existing profile, arch-offset, course-map, stocking-mesh and rise-stitch-graph builders.
-- It owns its two source-generated `SilkStockingMesh` instances, rise graph, per-triangle diagnostics, edge constraints and atlas arrays.
-- It does not implement another body/profile evaluator, mutate the source geometry, change mesh topology, alter source UVs or triangle winding, or write into the production scene/renderer.
-- It does not depend on `intrinsic_rest_v1.bin`, because the existing P2 intrinsic bake remains blocked by the previously identified rise-bridge support degeneracy.
+- silk_regarment_calculate_pom accepts a const SilkRegarmentFit * because it reads zone parameters, and a mutable SilkRegarmentChart * because it stores the calculated circumference/axial summary fields in the chart.
+- silk_regarment_write_outputs now accepts SilkRegarmentFit * rather than const SilkRegarmentFit *. This accurately expresses the transitive mutation performed by its POM call.
+- Its only caller passes the local mutable fit in silk_regarment_run. No cast-away-const was introduced; serializers that only read the fit continue to accept const pointers.
 
-### Inverse metric and POM
+### POM validation
 
-For each source triangle, the program computes the UV differential and support-surface metric:
+- silk_regarment_calculate_pom checks fit, chart, chart->mesh, rest_positions and both output streams before dereferencing them.
+- It now separately counts complete U rings and complete V columns.
+- The routine returns success only when at least one complete 128-segment U ring and at least one complete 113-segment V column exist. Incomplete rows/columns remain represented in CSV validity fields but do not enter summary averages.
+- This prevents a chart with no complete axial measurement from being reported as successful with zero axial means.
 
-`g_uu = P_u · P_u`, `g_uv = P_u · P_v`, `g_vv = P_v · P_v`.
+## Deeper source review
 
-It then applies the zone stretch priors:
+Reviewed the surrounding output and analysis paths: chart analysis allocation/cleanup, edge-slot sizing and open-address probing, atlas initialization/relaxation and winding checks, POM row/column indexing, metrics CSV serialization, output close/error paths, CLI parsing and geometry-owner cleanup.
 
-`g0_uu = g_uu / lambda_u²`  
-`g0_uv = g_uv / (lambda_u lambda_v)`  
-`g0_vv = g_vv / lambda_v²`.
+Static read-back checks passed:
 
-The off-diagonal term is retained, so the rest metric does not silently discard in-plane shear geometry. The program records source vertex indices, UV/body/rest determinants, support area/quality/edge lengths, zone bracket and lambda values, plus rise-bridge band/station/triangle context.
+- write_outputs signature is mutable and matches its only caller.
+- calculate_pom is called only through a mutable chart pointer.
+- POM summary mutation occurs before report.txt serialization.
+- Both full-ring and full-column counts gate success.
+- No const cast was added.
+- metrics.csv header and printf format both contain 34 fields/conversions.
 
-Non-positive body metrics and rest metrics below the existing `1e-18` determinant guard are invalid. A relative determinant below `1e-10` is recorded as an ill-conditioning warning, not used to relabel a positive-definite element as invalid. Invalid triangles are retained in diagnostics; the program does not repair, delete, reorder or reorient them.
+No additional source change was made where the review did not establish a concrete defect.
 
-POM is calculated segment-by-segment in source model units. Only complete 128-segment U rings contribute to the circumference summary, and only complete 113-segment V columns contribute to the axial summary. This avoids presenting partial/reserved chart paths as complete measurements.
+## Recursive impact review
 
-### 2D atlas
+- Source changes are confined to tests/regarment.c.
+- No production geometry/profile/scene, mesh positions/UVs/indices/winding, intrinsic asset schema, solver, HLSL/CSO, renderer ABI, D3D resource, camera, Win32 pointer, drag owner, or runtime startup changes.
+- Makefile recover remains isolated from ordinary all/test/package/verify dependencies.
+- POM equations and source geometry remain unchanged; only the completion condition for publishing summary statistics is stricter.
 
-The first atlas is deliberately provisional:
+## Verification record
 
-- Row and column lengths initialize a rectangular 2D layout.
-- Shared triangle edges provide local rest-length constraints.
-- Relaxation uses weight 0.35; default iteration count is 80, configurable from 0 to 500.
-- The endpoint correction direction was corrected: for a longer target edge, its endpoints move apart; for a shorter target edge, they move together.
-- Atlas inversion is checked relative to the source UV winding.
-- The preset algorithm identifier is now `regarment-cpu-atlas-v3`. Unevaluated triangle metric fields are initialized to NaN, and computed body-metric components/determinants remain available even when the positive-definiteness guard fails.
+- Re-read docs/WORK_PROMPT.txt, docs/LAST_WORK_REPORT.md, docs/WORK_STATUS.md, tests/debug.log and tests/compile.log before editing.
+- tests/debug.log is an empty file (0 bytes).
+- tests/compile.log is 238 lines. It records the existing Debug regression run, including 3,315,630 math/profile/geometry/skirt assertions and 17/17 Win32 input integration checks, shader compilation, and PE import checks; it then records a Release build/package/PE audit. It does not contain a recover target invocation or a compile of tests/regarment.c.
+- The specific recovery compiler diagnostic in this task was supplied directly by the user. The current container has Linux GCC 14.2.0 and clang, but no x86_64-w64-mingw32-gcc, MSYS2 UCRT64, Windows SDK or Wine. A direct GitHub raw download was also blocked by DNS resolution. Therefore the fixed Windows target has not been recompiled or run here.
+- Static source checks passed, but they do not replace the requested UCRT64 build. No recovery build PASS is claimed; tests/compile.log and tests/debug.log were not modified.
 
-The solver is not a globally convergent isometric unfolding, does not guarantee an undistorted flat pattern, and does not compute a free-hanging 3D garment or worn-equilibrium dressing solve. The residual and inversion outputs are diagnostics, not proof of convergence.
+## Next validation
 
-### CLI and generated outputs
-
-Arguments:
-
-- `--out DIRECTORY`
-- `--axis-swap`
-- `--iterations 0..500`
-- repeatable `--set-zone NAME:COURSE:WALE`
-- `--help`
-
-The six course/wale parameter pairs remain `VISUAL_PRIOR` values. Outputs, when run, are written under `build/regarment/` by default:
-
-- `report.txt`, `preset.csv`
-- `pom.csv`, `axial_pom.csv`, `metrics.csv`
-- `worn_front.svg`
-- `rest_atlas_left.svg`, `rest_atlas_right.svg`
-
-The SVGs are source-support/front-projection and provisional 2D atlas diagnostics. The CLI does not read the target product image and has no automatic image fitting or parameter optimizer.
-
-## Materials-mechanics review
-
-The literature supports direction-specific and structural treatment of knitted textiles, but it does not determine the constitutive coefficients of this specific 120D product.
-
-- Jovanović, Penava and Vrljičak (2022) tested wale/course tensile and cyclic loading of elastane-containing knitted fabrics. Their results support direction-aware loading/unloading diagnostics; they report no identifiable elastane-percentage effect on hysteresis index for the elastane fabrics studied. DOI: https://doi.org/10.3390/ma15196512
-- Tekerek et al. (2020; first published 2019) experimentally examined the nonlinear, anisotropic and multiscale mechanical behaviour of knitted textiles in principal directions. DOI: https://doi.org/10.1002/mdp2.106
-- Umar, Hussain and Maqsood (2016; first published online 2015) studied polyamide/elastane knitted fabrics for compression sportswear. It is a closer material-family reference, but not the same verified product or construction. DOI: https://doi.org/10.1080/00405000.2015.1100805
-- du Pasquier et al. (2026) describe a multilevel mechanical modelling and computational-design framework for weft-knitted fabrics. DOI: https://doi.org/10.1016/j.eml.2025.102423
-- ISO 20932-1:2018 is documented as a fabric strip-test starting point; a uniaxial strip test does not replace biaxial, in-plane shear or bending characterization. https://www.iso.org/standard/69489.html
-
-No literature modulus, force curve, friction coefficient, bending constant, density or hysteresis parameter was copied into the preset. Nominal 120D is retained as yarn linear density only (120 g / 9000 m = 1.3333333e-5 kg/m). The legacy application setting `elastic=65` is not reinterpreted as Young's modulus, elastane percentage or a constitutive coefficient.
-
-## Build integration and recursive impact review
-
-- Added `recover` to Makefile; it builds `tests/regarment.exe` with the existing C11 / `-Wall -Wextra -Werror` test flags and runs it into `build/regarment/`.
-- Added `recover` to `scripts/build.sh`. It preserves the existing MSYS2 UCRT64 / MinGW target checks and only invokes the isolated recovery build/run. It is not inserted into the ordinary `all`, `test`, `package` or `verify` dependency graph.
-- Both `make clean` and `scripts/build.sh clean` remove `tests/regarment.exe`.
-- No changes were made to production geometry source, body/profile/scene ownership, mesh positions/UVs/indices/winding/normals, hosiery solver, HLSL/CSO, renderer ABI, D3D resources, camera, Win32 pointer dispatch, hosiery drag, skirt drag or runtime startup.
-- Preset hashing is field-based and includes algorithm identity; it does not hash struct padding or string pointer values.
-- Static read-back verified that the triangle metrics CSV header contains 34 columns and the corresponding format string contains 34 conversion specifiers.
-
-## Validation boundary
-
-The following checks were **not** performed:
-
-- No compile or link of `tests/regarment.exe`.
-- No execution of the CLI; therefore no actual CSV/SVG outputs, POM values, atlas residuals or invalid-element counts are available.
-- No Windows/MSYS2 UCRT64 build, regression suite, D3D11 runtime or screenshot comparison.
-- No calibration against the requested Shopify PNG; the URL could not be retrieved through the available web/download path.
-- No changes to `tests/compile.log` or `tests/debug.log`; historical entries do not validate this new source.
-
-The current environment is Linux x86_64 with native GCC 14.2.0, but lacks `x86_64-w64-mingw32-gcc`, MSYS2 UCRT64 and the Windows/D3D11 toolchain. A GitHub clone also failed because the container could not resolve `github.com`. These constraints prevent a valid target build. No PASS is claimed.
-
-## Commit references
-
-- New/updated source: `tests/regarment.c`, latest source commit `781f806487a18c73dfd082f67a0ca736d25f7216`.
-- Build integration: Makefile recover target; `scripts/build.sh recover` and clean handling.
-- Design/physics documents: `GARMENT_RECOVER.md`, `HOSIERY_PHYSICS_ROADMAP.md`.
-- State/log/report documents: `WORK_STATUS.md`, `WORK_LOG.md`, this report.
-
-Next acceptance gate: execute `bash scripts/build.sh recover` on the project's MSYS2 UCRT64 host, review the generated per-triangle diagnostics and SVGs, and only then begin reference-image-driven parameter iterations. If the reference PNG remains unavailable, obtain an accessible local copy first; do not tune against unrelated imagery.
+Run bash scripts/build.sh recover from the MSYS2 UCRT64 project terminal. The compile-time discarded-qualifier diagnostic should no longer occur; inspect any subsequent diagnostics rather than assuming the full target passes. Confirm that report.txt contains nonzero valid complete-ring and complete-column summaries before relying on the generated POM values.
