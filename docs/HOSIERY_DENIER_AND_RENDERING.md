@@ -636,7 +636,7 @@ https://jcgt.org/published/0003/02/03/
 下一個 optical acceptance gate 仍是固定光源、曝光、背景、相機與樣本 stretch／orientation，取得可追溯實物 hosiery sample，量測 directional reflectance／transmission，再 fit F0、roughness axes、coverage 與 pore terms。此候選尚未通過 HLSL SM5 compile、D3D11.1 runtime、GPU pixel comparison、sampling/aliasing review 或 material calibration。
 
 
-## Native hosiery shader follow-up（2026-12-22：實機圖診斷與修正）
+## 歷史 native hosiery shader follow-up（2026-12-22；移除 microstructure 的方案已由下方 follow-up supersede）
 
 ### 證據與根因
 
