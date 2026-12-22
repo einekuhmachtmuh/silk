@@ -46,7 +46,7 @@ Microsoft Learn 定義 `fwidth(x)=abs(ddx(x))+abs(ddy(x))`，並明確限定在 
 
 ### 3.2 為何 UV frequency 不等於真實 knit geometry
 
-原始公式的 242×660 是 normalized UV 上的 visual frequency，不代表實物有 242 wales 或 660 courses。Morooka、Matsumoto、Morooka 的 *A Geometric Analysis of the Stitch Form of a Circular Plain Knit Fabric Inserted Over a Cylinder*（1998，*Textile Research Journal* 68(12)，DOI 10.1177/004051759806801208）研究的是絲襪腿部 circular plain-knit stitch 幾何；其模型參數包含 cylinder radius、yarn diameter、courses、wales、covered height 與 course yarn length。這說明固定 UV frequency 不能保證不同腿圍／高度的實際 loop 尺寸一致，但該論文也沒有提供本專案這款 120D 商品的量測數據。
+原始公式的 242×660 是 normalized UV 上的 visual frequency，不代表實物有 242 wales 或 660 courses。Morooka、Matsumoto、Morooka 的 *A Geometric Analysis of the Stitch Form of a Circular Plain Knit Fabric Inserted Over a Cylinder*（中文暫譯：圓筒上圓形平針織物線圈形態的幾何分析；1998，*Textile Research Journal* 68(12)，DOI 10.1177/004051759806801208）研究的是絲襪腿部 circular plain-knit stitch 幾何；其模型參數包含 cylinder radius、yarn diameter、courses、wales、covered height 與 course yarn length。這說明固定 UV frequency 不能保證不同腿圍／高度的實際 loop 尺寸一致，但該論文也沒有提供本專案這款 120D 商品的量測數據。
 
 120D 只給 yarn linear density，不能單獨推出 yarn diameter、filament count、covering level、stitch length、course／wale density 或透光率。因此本輪不把 0.966 改稱 physical opacity／porosity，也不臆造實物 stitch spacing。若未來要把 procedural UV 改成真正的 physical arc-length chart，必須先取得產品紗線結構與課程／縱行密度量測；不能只憑 denier 猜值。
 
