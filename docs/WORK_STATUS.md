@@ -733,7 +733,7 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - regression 的 UV mutation 只作用於獨立複製的 UV array，不寫回 production mesh；舊 build API 仍由 repeat-build test 覆蓋。
 
 ### Validation boundary
-- GitHub branch read-back 已核對五個 source/test changes 與 IMPLEMENT_DETAIL 更新；沒有在本環境取得 Windows／MSYS2 UCRT64 compiler/runtime，故未編譯、未執行 bake、未執行 `make test`。
+- GitHub branch read-back 已核對四個 source/test files 與 IMPLEMENT_DETAIL 更新；沒有在本環境取得 Windows／MSYS2 UCRT64 compiler/runtime，故未編譯、未執行 bake、未執行 `make test`。
 - 原本失敗根因尚未確定。production support mesh 的退化 UV triangle 仍是候選，不是已證實結論；下一次 bake 的 stage／diagnostic 輸出將用來區分 geometry/rise、intrinsic metric、asset write 或 published-file validation。
 - 本輪沒有讀取或依據舊的 `compile.log`／`debug.log`，也沒有更新它們。
 ### Final-validation diagnostic extension
