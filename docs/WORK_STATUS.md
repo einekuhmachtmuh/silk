@@ -2,10 +2,36 @@
 
 更新日期：2026-12-22
 工作分支：native-d3d11-dev
-本輪工作：細分 hosiery intrinsic bake 的 support geometry／body metric failure diagnostics；尚未修正 rise-bridge geometry，也未產生 intrinsic asset
-本輪 source commits：新增 transient body-metric failure code、triangle quality／edge diagnostics、bridge index localization 與 temporary diagnostic regression（本輪 commit 由 Git history 記錄）
-目標端驗證：尚未使用 Windows／MSYS2 UCRT64 執行新增 regression、bake、make test 或 Debug runtime；不可標示 PASS
+本輪工作：新增獨立 CPU garment-recovery inverse-fit CLI、Makefile recover target 與 scripts/build.sh recover；同步材料力學核對及 prototype 限制。P2 production intrinsic asset 仍 blocked。
+本輪 source commits：tests/regarment.c 最新 source commit f8fb6a2；Makefile target commit 6367c58；build script recover/clean commits cc082ae、5ec9c6c。相關設計文件 commits 9e3b8b3、871b6b6、358fe9d、69503ac（完整歷史以 branch commits 為準）。
+目標端驗證：工作環境只有 Linux native GCC，無 MinGW-w64 UCRT64 compiler；未編譯／執行 regarment.exe，未產生實際 CSV／SVG；不可標示 PASS。使用者指定 Shopify reference image 亦未能取得，尚未做視覺擬合。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
+
+## Current checkpoint（2026-12-22：CPU garment-recovery inverse-fit prototype source added）
+
+### Implementation state
+
+- 新增 tests/regarment.c：直接使用既有 profile、stocking geometry、rise-stitch graph builders，計算左右 chart 的 source triangle body metric／rest metric；off-diagonal term 保留作 shear metric。
+- 每個 source triangle 均保留 indices、validity 與 failure/warning category；CSV 包含 support area／quality／edge lengths、UV/body/rest determinant 與 metric components，rise bridge 另記 band／station interval／triangle half。Invalid geometry 不以 epsilon、abs(det)、改 winding 或刪面方式修復。
+- 六區 lambda_course／lambda_wale 為 VISUAL_PRIOR，支援 --set-zone、--axis-swap、--iterations 與 --out。120D 僅記為 yarn linear density，elastic=65 不映射為 constitutive coefficient。
+- POM 以實際 support chart positions 逐 segment 計算；平均值只納入完整 U rings／V columns。輸出 report.txt、preset.csv、pom.csv、axial_pom.csv、metrics.csv、worn_front.svg 與左右 rest atlas SVG。
+- 2D atlas 是 row/column initial layout 加 shared-edge length relaxation 的近似，不是完整 isometric unfolding、自由 3D garment 或 dressed equilibrium。rise/panty chart 尚未展開。
+- 新增 Makefile recover target，script entry 為 bash scripts/build.sh recover。此 target 與既有 test/package/verify path 隔離；clean 同時移除 tests/regarment.exe。
+- 已更新 GARMENT_RECOVER.md、HOSIERY_PHYSICS_ROADMAP.md、WORK_STATUS.md、WORK_LOG.md 與 LAST_WORK_REPORT.md，納入 peer-reviewed knitted-textile mechanics references 及測量限制。
+
+### Recursive impact review
+
+- 未修改現有 src production geometry、body profile／scene owner、mesh positions／UV／indices／winding／normals、hosiery solver、HLSL／CSO、renderer ABI、camera／pointer／drag ownership。
+- 新程式只借用既有 profile／geometry 建構 API，owns 自己的兩份 SilkStockingMesh、rise graph 與 diagnostic arrays；不寫回正式 scene，也不載入 P2 intrinsic asset。
+- Makefile 新增的 recover target 不成為 all、test、package、verify 的 dependency；普通 debug/release build graph 未刻意加入 recovery CLI。scripts/build.sh recover 只執行 recovery build/run；scripts/build.sh clean 與 make clean 都清除其執行檔。
+- Preset hash 逐欄位計算並包含 algorithm ID；不依賴 struct padding 或字串 pointer。
+
+### Validation boundary
+
+- GitHub source read-back 與靜態檢查完成；metrics.csv header 有 34 欄，format string 也核對為 34 個 conversion specifiers。
+- Linux container 有 /usr/bin/gcc 14.2.0，但沒有 x86_64-w64-mingw32-gcc、Windows SDK 或 MSYS2 UCRT64；GitHub clone 亦因 DNS/network unavailable 失敗。因此未執行 C compile、link、tests/regarment.exe、CLI、POM/atlas generation 或 target runtime。
+- 沒有更新 tests/compile.log 或 tests/debug.log；舊紀錄不能作為這次新 source 的驗證證據。
+- 指定的 superstellar.us Shopify PNG 無法由目前工具環境成功取回；未看見目標圖片，不能宣稱 atlas 已擬合該輪廓。
 
 ## Current checkpoint（2026-12-22：intrinsic rest metric 首個 rise-bridge body-metric failure）
 
