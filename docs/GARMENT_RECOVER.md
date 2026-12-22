@@ -274,6 +274,8 @@ REGARMENT_ARGS='--preset tests/regarment/target_8447658270157-1_candidate_01.csv
 
 candidate_01 的 run01 已把平均腿筒 proxy 帶到目標圖的粗略範圍，但逐列 POM 顯示寬度分布仍值得再測：以每列 `W(row)=0.5*C_rest(row)` 估算，left/right 的最大／最小平放寬度比約為 2.017／2.017。目標 PNG 的普通腿筒視覺上較接近寬度變化較緩的長管狀輪廓；這是人工觀察，不是 pixel segmentation 的量測。
 
+已回讀根目錄 `tests/regarment/report.txt` 與其 `tests/regarment/preset.csv`：這是預設六區 lambda 的既存輸出，ordinary-leg proxy 為 left/right 0.262403／0.260772；candidate_01 的隔離 run01 已把它降至 0.174867／0.173994。兩者 geometry hash 相同，表示這個差異來自 visual-prior preset，而非換了一套 support geometry。根目錄 report、candidate_01 run01 與本輪 candidate_02 是三個不同資料狀態，不可混作同一次執行。
+
 新增 `tests/regarment/target_8447658270157-1_candidate_02.csv`，作為第二輪可載入候選。Course lambda 重新分配如下（ankle、calf、knee、upper thigh、seat/rise、waistband）：
 
 | Zone | candidate_01 | candidate_02 |
