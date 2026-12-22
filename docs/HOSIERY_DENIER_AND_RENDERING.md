@@ -627,10 +627,54 @@ https://onlinelibrary.wiley.com/page/journal/5928/homepage/author-guidelines
 
 目前 shader 初始值為 F0=(0.04,0.04,0.04)、wale/course roughness=(0.34,0.48)。這些數字沒有來自本專案 hosiery 樣本的 IOR、反射率、roughness 或 BRDF measurement，必須標記為 uncalibrated。此改動只提升 reflection lobe 的模型結構，不代表已完成 yarn/fiber multi-scattering、knit pore transmission、spectral absorption、measured Fresnel 或整體 optical calibration。既有 baseDensity=0.966、view-angle coverage 與 knit-related density terms 仍屬 legacy empirical appearance heuristic；120D 本身不支持把它們解讀為實測 opacity。
 
-silkKnitDetail 的 footprint resolve 現在同時套用於 knit、filament、slub、wale 四個輸出 lane，避免只有主要 knit channel 被過濾而其他高頻訊號仍 alias。這使用 pixel-shader derivatives；依 Microsoft HLSL 文件，fwidth 等 derivatives 僅能用於 pixel shader，不得搬入 VS／CS：
+前一 checkpoint 曾將 silkKnitDetail 的 footprint resolve 套用於 knit、filament、slub、wale 四個輸出 lane。這只解決訊號 minification 時的 aliasing；近距放大時圖樣仍會完整顯現。該整條週期圖樣路徑已由 2026-12-22 follow-up 從 native black 120D shader 移除。歷史 HLSL derivative stage 限制仍見 Microsoft 文件：
 https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-fwidth
 
 各向異性 microfacet masking-shadowing 的理論背景可參考 Eric Heitz，〈Understanding the Masking-Shadowing Function in Microfacet-Based BRDFs〉，Journal of Computer Graphics Techniques 3(2), 2014, pp. 48–107：
 https://jcgt.org/published/0003/02/03/
 
 下一個 optical acceptance gate 仍是固定光源、曝光、背景、相機與樣本 stretch／orientation，取得可追溯實物 hosiery sample，量測 directional reflectance／transmission，再 fit F0、roughness axes、coverage 與 pore terms。此候選尚未通過 HLSL SM5 compile、D3D11.1 runtime、GPU pixel comparison、sampling/aliasing review 或 material calibration。
+
+
+## Native hosiery shader follow-up（2026-12-22：實機圖診斷與修正）
+
+### 證據與根因
+
+本輪檢視 branch 中的實機圖：
+
+- tests/test_tightsReflex_release1.png（blob 0c52b389b97fb023e9a288fb91c1e781e8f32c80）：近距 hosiery surface 出現高頻、週期性且方向一致的亮暗變化。
+- tests/test_tightsReflex_release2.png（blob 5ed230dd20b0e42805b909e34821281554197ced）：使用者指出兩側 tights 有矩形露膚／細縫，畫面主要看得到右側，左側受視角遮擋。
+
+第一張與 shader source 可直接對應：舊 native PS 在 silkKnitDetail 中使用 U×242、V×660 的週期 knit／filament，另有 slub noise 與 U×157 wale band；顏色再加上這些 lane，並另以 U×189、V×82 的 rib 再次調制。pixel-footprint resolve 只會在高頻訊號超出 pixel footprint 時衰減；近距放大時 resolved 接近 1，週期訊號自然重新變得明顯。這些頻率與幅度來自 legacy appearance heuristic，並非由本專案黑色 120D hosiery 樣本量測。
+
+第二張最符合的 source path 是 stretch-to-coverage：silk_stocking_update_*_strain 只在 active patch 節點寫入 mesh->stretch；renderer 將此局部值傳至 hosiery PS。舊 PS 以 R(e)=1/(1+2.65e) 計算 stretch retention，再以 1-(1-rho_0)^R(e) 降低 coverage，另加 stretched-knit term。對 facing=1、baseDensity=0.966，忽略 K term 時：
+
+| solver stretch e | legacy retention R(e) | legacy sheet coverage |
+|---:|---:|---:|
+| 0 | 1.000 | 0.966 |
+| 0.25 | 0.602 | 0.869 |
+| 0.5 | 0.430 | 0.766 |
+| 1.0 | 0.274 | 0.604 |
+
+這是 shader formula 的數學結果，不是對 screenshot alpha 的量測。active patch 的局部 stretch 分布會因此直接成為局部透明度分布；其形狀可能被看成矩形露膚／縫隙。這比修改 leg chart topology 更符合 patch-shaped 症狀。此判斷仍需新實機圖驗證；若修正後仍有同位置幾何露膚，下一階段應以 wireframe、skin-only／hosiery-only、depth／coverage diagnostic 分離 mesh coverage 與 depth occlusion，不應再盲目調 alpha。
+
+另外檢查了 leg skin／stocking 的上段分區、saddle chart cut、rise bridge reserved vertices、body-pose 同步位移及 renderer 的 front/back transparent passes。rise bridge 使用刻意保留的 medial chart region，原 C topology 與 HTML baseline 的映射一致；本輪沒有足夠證據把兩側 patch 狀露膚歸因於 topology，也不以改 mesh offset 掩蓋材質 alpha 問題。因此未更動 geometry、body pose、renderer pass、fixed-step 或裙料拖拉路徑。
+
+### Native 修正
+
+shaders/hosiery.hlsl 現在：
+
+1. 移除 silkKnitDetail、silkBand、silkHash、silkNoise、filament／slub／wale periodic lanes 及獨立 189×82 rib；它們不再調制 black 120D 的 color 或 coverage。
+2. 移除 R(e)、thin-sheet stretch retention 與 stretched-knit alpha contribution。alpha 只保留既有 view-angle empirical baseline baseDensity=0.966；因此相同 view direction 下，active patch 不會只因 solver stretch 而變透明。
+3. 移除 stretch 驅動的週期顏色 tint。stretch 仍保留在 wale-frame blend，使拉伸 geometry 的 tangent 變化仍可反映在 anisotropic GGX direction；沒有新增未量測的 roughness／IOR／透射參數。
+4. 保留目前 provisional anisotropic GGX、兩組 directional-light approximation、hem light、seat contact、constant-buffer layout、VS／PS entrypoints、vertex input layout、雙面 draw state 與 C-side stretch stream。沒有改動裙子 drag、stocking solver、mesh topology 或 pointer/camera 行為。
+
+這是針對 120D 顯示的暫時 conservative fallback，不表示真實 120D 布料不會隨伸長而改變透射率，也不表示布面沒有 knit microstructure。日後只有在取得目標產品的 covering construction、course／wale density、fabric extension 及同條件透射／反射量測後，才恢復可量測的 yarn／pore appearance。
+
+### 驗證狀態與後續門檻
+
+- 已從 branch read-back 確認 HLSL source 中不再含 silkBand、silkHash、silkNoise、silkKnitDetail、stretch-retention、thin-sheet 或 stretched-knit output path；ddx／ddy 仍各用於 UV tangent frame，GGX 呼叫與既有 CB／entrypoint 保留。
+- 以數值計算重現舊 stretch-retention coverage 隨 e 下降的幅度，並以 source inspection 確認 stretch 僅由 active patch strain 更新。這是 source／formula check，不等同 shader compile 或 pixel test。
+- **本環境沒有 Windows／UCRT64 toolchain、D3DCompiler、D3D11.1 runtime 或使用者 GPU，未執行 Debug／Release build、SM5 compile、CSO generation、regression、GPU pixel compare 或 real-hardware screenshot。** tests/compile.log／tests/debug.log 未修改，舊 PASS 不涵蓋此 HLSL commit。
+- 使用者需以新 source 重新建立 Release，重拍相同 zoom／view／lighting／pose；特別比較兩側原矩形縫隙是否消失及 GGX sheen 是否仍自然。若皮膚仍以相同矩形位置透出，請保留同角度圖，改用 geometry/depth diagnostic 定位，不再先改 coverage。
+
