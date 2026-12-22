@@ -507,12 +507,6 @@ static int silk_hosiery_intrinsic_build_element(
 		return 0;
 	}
 
-	edge1[0] = (double)point_b.x - (double)point_a.x;
-	edge1[1] = (double)point_b.y - (double)point_a.y;
-	edge1[2] = (double)point_b.z - (double)point_a.z;
-	edge2[0] = (double)point_c.x - (double)point_a.x;
-	edge2[1] = (double)point_c.y - (double)point_a.y;
-	edge2[2] = (double)point_c.z - (double)point_a.z;
 	for (axis = 0u; axis < 3u; ++axis)
 	{
 		tangent_u[axis] = (edge1[axis] * dv2 - edge2[axis] * dv1) / determinant_uv;
@@ -534,7 +528,6 @@ static int silk_hosiery_intrinsic_build_element(
 		diagnostic->body_metric_uu = guu;
 		diagnostic->body_metric_uv = guv;
 		diagnostic->body_metric_vv = gvv;
-		diagnostic->centroid_y = centroid_y;
 	}
 	if (!isfinite(guu) || !isfinite(guv) || !isfinite(gvv) ||
 		guu <= 0.0 || gvv <= 0.0)
