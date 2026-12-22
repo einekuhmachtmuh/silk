@@ -52,18 +52,14 @@ $$b=0.246+0.0060(120)=0.966$$
 
 | Plan 階段 | Detail 定位 |
 |---|---|
-| 0. 目標／來源盤點 | §§0.1–0.5、§12；legacy source anchors 以 SILK_REF 對應段落為準 |
-| 1. 平台／場景底座 | §§1–3、7.1.1–7.5、9–10 |
-| 2. Visual priors／geometry-to-fit | TIGHTS_SHADER_TO_REAL.md §10；本文件 §2.8
-| 3. Build-time pre-dressing bake | 本文件 §2.8、§8.2.1–§8.2.2
-| 2. 材料資料與量測基準 | §0.3、§7.10.4；研究與 metadata 以 HOSIERY_DENIER_AND_RENDERING／HOSIERY_PHYSICS_ROADMAP 為準 |
-| 3. 物理模型 prototype | §0.5、§4.6；target model selection 見 HOSIERY_PHYSICS_ROADMAP |
-| 4. Target CPU solver | §§4.6–4.11；現有 HTML-derived solver 是 legacy baseline |
-| 5. Contact／garment integration | §§4.6–4.11、§§5.1–5.7、§8 |
-| 6. Optical／material model | §§7.9–7.10.8；量測與校準見 HOSIERY_DENIER_AND_RENDERING |
-| 7. Integrated acceptance | §§3–8、10；分開記錄 physical、visual、interaction 與 legacy compatibility |
-| 8. Profiling／optimization | §§2.6–2.7、7.3、7.11.1–7.11.9、8–8.2、10 |
-| 9. Release | §§9–10 |
+| 0. Geometry／source inventory | §§0.1–0.5、§3；body／leg／rise source anchors 見 SILK_REF |
+| 1. Visual／literature priors | TIGHTS_SHADER_TO_REAL.md §10；geometry extraction 見 §2.8 |
+| 2. Intrinsic material rest | §2.8；target material schema 由 HOSIERY_PHYSICS_ROADMAP／TIGHTS_SHADER_TO_REAL 定義 |
+| 3. Build-time worn-equilibrium bake | §2.8、§8.2.1 |
+| 4. Target runtime solver | §§4.6–4.11；目前 function 仍是 legacy baseline，target solver 未實作 |
+| 5. Runtime contact／garment integration | §§4–5、§8.2.2–8.2.6 |
+| 6. Optical／appearance | §§7.9–7.10.8；視覺 priors 見 TIGHTS_SHADER_TO_REAL.md §10 |
+| 7. Acceptance／profiling／release | §§3–10 |
 
 若 Plan 階段與單一函式細節看似衝突，先按 WORK_PROMPT、HOSIERY_PHYSICS_ROADMAP 與 IMPLEMENT_PLAN 的優先序判斷目標；再閱讀本 branch silk.html 與 SILK_REF.md 確認 legacy 行為及相依影響。不得以 legacy formula 反向覆蓋已批准的物理模型方向；foundation branch 的 native code 只可用於對照資料布局、排程或測試經驗。第一輪材料數值採 TIGHTS_SHADER_TO_REAL.md §10 的 VISUAL_PRIOR／LITERATURE_PRIOR，而不是等待完整量測；這些值在實作與畫面擬合期間仍須標示 uncalibrated。
 
