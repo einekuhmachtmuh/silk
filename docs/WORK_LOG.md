@@ -3139,3 +3139,37 @@ Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery
 - Source read-back of silk_regarment_write_svg_worn confirms that worn_front.svg projects the fixed source mesh rest_positions. It does not deform that surface from the six zone lambda values.
 - The zone lambdas change inverse rest metrics, POM and the 2D rest-atlas edge targets/coordinates. They do not change the displayed worn-support silhouette. A product-photo fit of the worn 3D silhouette therefore requires a later image-conditioned geometry or dressing-solver path; it must not be claimed from a successful rest-atlas fit.
 - Added this distinction to docs/GARMENT_RECOVER.md and docs/WORK_STATUS.md. No source code or existing generated output was changed in this documentation-only clarification.
+
+## 2026-12-22 — First image-conditioned regarment lambda candidate
+
+### Reference inspection and comparison contract
+
+- The requested image is now present at `ref/8447658270157-1.png` on `native-d3d11-dev`; the earlier checkpoint that said the image was unavailable is obsolete. Visual inspection shows a front-view laid-flat full pantyhose, with a more opaque panty/seat area and two long, tapered leg tubes.
+- The current CLI's `rest_atlas_left/right.svg` unfold a full circumferential tube chart. A laid-flat tube places its front/back layers together, so a first-order single-leg width proxy is half the relaxed full-ring circumference: `r_flat=(C_rest/2)/L_rest`. This is an explicit simplifying assumption, not a reconstructed physical fold or exact garment pattern.
+- The photo's single-leg width-to-leg-length proportion was estimated by visual inspection at about 0.16–0.18. No pixel segmentation, pixel-to-metre conversion, or measured relaxed POM was performed.
+
+### Candidate parameters and predicted effect
+
+- Added `tests/regarment/target_8447658270157-1_candidate_01.csv` as an importable schema-1 / `regarment-cpu-atlas-v3` preset. It preserves the old `tests/regarment/preset.csv` baseline.
+- Candidate `lambda_course` by ankle/calf/knee/upper_thigh/seat_rise/waistband: 1.28 / 1.78 / 1.72 / 1.75 / 1.88 / 1.84. Candidate `lambda_wale`: 1.045 / 1.055 / 1.065 / 1.080 / 1.120 / 1.075. These are VISUAL_PRIOR guesses; course negative ease is approximately 21.9%–46.8%, and is intentionally labelled as uncalibrated.
+- Recomputed from the existing full-ring POM rows, using the candidate lambda interpolated at row mean height: estimated mean relaxed circumference changes from 1.55065 to 1.04924 model units (about −32.3%). Existing mean relaxed axial length is 2.96396; a first-order correction by the mean wale-lambda ratio estimates candidate length around 3.0088. Thus `r_flat` estimates 0.2616→0.1744, inside the rough visual target band. These are offline calculations over the previous run's CSV, not a new execution of the diagnostic; exact CLI per-edge results may differ.
+- The candidate targets leg slenderness only. Existing POM includes complete leg rings only below the saddle-start row; it does not solve or unfold the full panty/rise panel. Therefore this does not prove full-photo silhouette matching, nor does it solve a free-hanging 3D garment.
+
+### Repeatable candidate execution
+
+- Makefile now defines optional `REGARMENT_ARGS`; the `recover` recipe appends it to the executable invocation. `scripts/build.sh recover` forwards the environment variable. With it unset, the previous default run into `tests/regarment/` is unchanged.
+- Candidate command:
+  `REGARMENT_ARGS='--preset tests/regarment/target_8447658270157-1_candidate_01.csv --out tests/regarment/target_8447658270157-1_candidate_01_run01' bash scripts/build.sh recover`.
+- This directs all generated report/CSV/SVG files into an isolated directory and preserves the existing baseline. No candidate output directory has been generated in this environment.
+
+### Recursive impact review and validation boundary
+
+- Only the standalone diagnostic invocation plumbing, a new input preset, and garment-recovery/roadmap/work-status/work-log/report documents are changed. No production geometry, UV, rise topology, stocking/skirt solver, HLSL/CSO, renderer, runtime scene, camera/pointer, package asset, or existing baseline output is modified.
+- `REGARMENT_ARGS` does not affect app/debug/release/test/package targets; it is consumed only by `recover`. Default recover semantics remain the same when the variable is empty.
+- Static inspection confirms the candidate file contains the required schema, algorithm ID, all six unique zone rows, in-range lambdas, and VISUAL_PRIOR provenance; the loader ignores the extra reference metadata before the zone header and recomputes hashes for each actual run.
+- The current environment lacks MinGW-w64 UCRT64. No recover compilation, candidate CLI run, generated CSV/SVG, Debug/Release regression, or D3D11 runtime/image A/B was performed. Existing `tests/compile.log` and `tests/debug.log` were not modified and do not validate these changes.
+
+### Next feedback gate
+
+- Run the above candidate command on UCRT64 and inspect report validity, per-row POM, axial POM, atlas edge residual/inversions and the two rest-atlas SVGs.
+- Compare normalized width at ankle/calf/knee/thigh levels, not only the mean ratio. Tune each zone from the observed residual; keep seat/rise values provisional until rise/panty topology is represented.

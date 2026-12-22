@@ -2,12 +2,23 @@
 
 更新日期：2026-12-22
 工作分支：native-d3d11-dev
-本輪工作：將 regarment 預設報告／CSV／SVG 路徑改為 tests/regarment/，並新增 schema-1 preset 載入，支援由上一輪輸出繼續調整六區 lambda；同步 Makefile 與設計／狀態文件。
-本輪 source commits：tests/regarment.c d008edd6c2dd9ec27b7db9574137d41aadfc3aa9；Makefile d264323f22bc9646cc21026ab40740bdef902c0f。
-文件 commits：GARMENT_RECOVER.md 46644b684c957ceeb89f82dd5edc821e73e0c3a6；HOSIERY_PHYSICS_ROADMAP.md c8362457fa1606ed2e726b9ee84ff44a1d5db487；WORK_STATUS／WORK_LOG／LAST_WORK_REPORT 本輪同步更新。
-目標端驗證：目前環境沒有 MinGW-w64 UCRT64 compiler；本輪未編譯／執行 regarment.exe，亦未重產 CSV／SVG，不能標示 PASS。tests/debug.log 為 0 bytes；tests/compile.log 的既有 Debug／Release 記錄不含 recover build。指定 Shopify reference PNG 仍無法由工具環境取得，故未進行目標圖視覺擬合。
-文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
-## Current checkpoint（2026-12-22：regarment report path and iterative preset loading）
+本輪工作：讀取 repository 內的褲襪目標照片，建立第一個 photo-conditioned course/wale lambda 候選，並讓 recover build 可透過 REGARMENT_ARGS 將 candidate 輸出到隔離目錄。
+本輪 source changes：Makefile recover arguments；scripts/build.sh 傳遞 REGARMENT_ARGS。新增 candidate input preset：tests/regarment/target_8447658270157-1_candidate_01.csv。
+文件同步：GARMENT_RECOVER.md、HOSIERY_PHYSICS_ROADMAP.md、WORK_STATUS.md、WORK_LOG.md、LAST_WORK_REPORT.md。
+驗證：以既有 pom.csv／axial_pom.csv 做候選參數的一階 pre-run estimate；未在本環境編譯或執行 CLI。此環境沒有 MinGW-w64 UCRT64 compiler；tests/debug.log 目前為 0 bytes，tests/compile.log 的 238-line Debug／Release 記錄不含本輪 recover candidate。兩份人工 logs 未修改。
+目標圖：ref/8447658270157-1.png 已存在於 branch，已檢視；舊紀錄中「reference image 無法取得」不再是目前狀態。
+文件職責：本文件是唯一 current-state 摘要；技術決策與遞迴影響見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
+
+## Current checkpoint（2026-12-22：target-photo first parameter candidate）
+
+- 目標是平放完整褲襪照片；為普通腿筒建立 dimensionless proxy `r_flat=(C_rest/2)/L_rest`，其中 1/2 是前後層疊合的近似。從照片人工估計單腿 width/length 約 0.16–0.18；未做 PNG pixel segmentation／真實尺寸標定。
+- 新增 `tests/regarment/target_8447658270157-1_candidate_01.csv`。Candidate lambda_course：ankle 1.28、calf 1.78、knee 1.72、upper_thigh 1.75、seat_rise 1.88、waistband 1.84；lambda_wale：1.045、1.055、1.065、1.080、1.120、1.075。皆為 VISUAL_PRIOR，course negative ease 約 21.9%–46.8%。
+- 依現有完整 ring POM rows 對 candidate course lambda 作一階重算：mean relaxed circumference 約 1.55065→1.04924 model units（−32.3%）；由現有 axial summary 與 candidate 平均 wale lambda 比值估出的 axial length 約 3.0088；half-circumference／axial-length proxy 約 0.2616→0.1744。這是 pre-run estimate，不是 regarment.exe 的新輸出。
+- 新增 `REGARMENT_ARGS ?=`，recover recipe 將該參數傳給 executable；scripts/build.sh recover mode 傳遞環境變數。可在不覆寫 baseline 的情況下，以 `--preset ... --out ...` 執行候選。未設定 REGARMENT_ARGS 時舊 recover 行為不變。
+- 本候選只調普通腿筒比例；現有 POM 不涵蓋完整 panty／rise panel，worn_front.svg 仍是固定 body-support projection，lambda 不會令它變形。P2 rise metric degeneracy 未處理。
+- 未執行 UCRT64 recover compile／CLI／Debug／Release tests／D3D11 runtime／image A/B；candidate 尚待目標端重跑。保留 tests/regarment/ 原有 report、CSV、SVG baseline。
+
+## Previous checkpoint（2026-12-22：regarment report path and iterative preset loading）
 
 - tests/regarment.c 的預設輸出目錄由 build/regarment/ 改為 tests/regarment/；Makefile recover 不再覆寫成 build 目錄，直接使用 CLI 預設路徑。既有 --out DIRECTORY 仍可保留候選輸出。
 - 新增 --preset FILE：只接受 schema 1、algorithm ID regarment-cpu-atlas-v3、六個完整且不重複的 zone、相符 anchor 與 VISUAL_PRIOR 標記；讀取六區 lambda_course／lambda_wale，並於本輪重新計算 hash。命令列由左至右套用，後續 --set-zone 可覆寫載入值。

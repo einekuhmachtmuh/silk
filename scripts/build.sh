@@ -50,7 +50,8 @@ make clean
 if [ "$mode" = "recover" ]; then
     # Build and run only the CPU inverse-fit diagnostic. It does not pass the
     # blocked P2 production bake gate and is not included in dist/.
-    make TEST_OPT_LEVEL=-O2 recover
+    # REGARMENT_ARGS lets image-fit candidates write to isolated output directories.
+    make TEST_OPT_LEVEL=-O2 REGARMENT_ARGS="${REGARMENT_ARGS:-}" recover
 elif [ "$mode" = "debug" ]; then
     # Keep the full persistent regression suite enabled after a PASS; a previous
     # successful run is evidence, not a reason to retire coverage.

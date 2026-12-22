@@ -192,6 +192,14 @@ CLI 另支援 `--preset FILE` 從上一輪的 schema-1／`regarment-cpu-atlas-v3
 
 材料文獻與 measurement limitations 集中見 docs/GARMENT_RECOVER.md §2.4 與 §10。特別注意：literature data 是特定 yarn／knit construction 的試驗結果，不可直接當成本產品 120D 的係數；ISO 20932-1 strip test 也不取代 biaxial、shear 或 bending characterization。
 
+### 8.3.1 商品照片導向的第一輪平放比例候選（2026-12-22）
+
+目標圖 `ref/8447658270157-1.png` 現已可由 repository 直接讀取。第一輪先將其視為平放外觀參考，對普通腿筒以 `(relaxed circumference / 2) / relaxed axial length` 作為 dimensionless width-to-length proxy；`1/2` 代表圓筒前後兩層疊合的理想化寬度，不代表完整裁片寬度。照片上單腿比例暫以人工視覺估計 0.16–0.18，沒有做 pixel segmentation 或尺寸標定。
+
+`tests/regarment/target_8447658270157-1_candidate_01.csv` 將六區 course lambda 暫調為 1.28／1.78／1.72／1.75／1.88／1.84，wale lambda 暫調為 1.045／1.055／1.065／1.080／1.120／1.075（依 ankle、calf、knee、upper thigh、seat/rise、waistband 排列）。由現有 POM CSV 得到的 pre-run 一階估算為：平均 relaxed circumference 1.55065→1.04924 model units，平放寬度／軸長 proxy 0.2616→0.1744。所有候選值仍是 VISUAL_PRIOR；這不是物理校準。
+
+候選只針對普通腿筒比例。現有 POM 的完整 U rings 止於 saddle start row，rise／panty 尚未取得完整展開，因此不能宣稱整件平放輪廓已匹配。應以隔離的輸出目錄執行候選，逐高度檢查 CSV 與 SVG，再調整 zone lambda；既有 baseline 不得覆寫。
+
 ## 9. 測試矩陣
 
 ### Mechanical／material

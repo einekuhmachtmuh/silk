@@ -17,6 +17,7 @@ HOSE_INTRINSIC_DIAGNOSTIC_TEST_TARGET := $(BUILD_DIR)/hosiery_intrinsic_diagnost
 HOSE_INTRINSIC_SOURCES := src/hosiery_intrinsic.c src/geometry.c src/profile.c src/math.c src/jobs.c
 HOSE_INTRINSIC_HEADERS := src/hosiery_intrinsic.h src/geometry.h src/profile.h src/silk_math.h src/silk_types.h src/jobs.h
 REGARMENT_TARGET := tests/regarment.exe
+REGARMENT_ARGS ?=
 REGARMENT_SOURCES := tests/regarment.c src/geometry.c src/profile.c src/math.c src/jobs.c
 REGARMENT_HEADERS := src/geometry.h src/profile.h src/silk_math.h src/silk_types.h src/jobs.h
 HOSE_INTRINSIC_ASSET := $(BUILD_DIR)/hosiery/intrinsic_rest_v1.bin
@@ -168,7 +169,7 @@ $(REGARMENT_TARGET): $(REGARMENT_SOURCES) $(REGARMENT_HEADERS) FORCE
 	$(CC) $(CPPFLAGS) $(TEST_CFLAGS) -o $@ $(REGARMENT_SOURCES) -lkernel32 -lm
 
 recover: $(REGARMENT_TARGET)
-	./$(REGARMENT_TARGET)
+	./$(REGARMENT_TARGET) $(REGARMENT_ARGS)
 
 test: $(TEST_TARGET) $(JOBS_TEST_TARGET) $(WOOL_TEST_TARGET) $(WIN32_INPUT_TEST_TARGET) $(HOSE_INTRINSIC_TEST_TARGET) $(HOSE_INTRINSIC_ASSET) $(SHADER_OUTPUTS)
 	./$(TEST_TARGET)

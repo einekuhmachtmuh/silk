@@ -233,6 +233,37 @@ Preset 包含 schema version、algorithm ID（目前 `regarment-cpu-atlas-v3`）
 
 report.txt、CSV 與 SVG 預設寫入 `tests/regarment/`，並由使用者明確保留作可比較的診斷紀錄；`--out DIRECTORY` 可將候選版本分流至獨立目錄，避免覆寫基準結果。這些資料不包進 release package。圖面結果只供固定條件下後續人工 A/B；沒有可讀取的 reference image／實物 POM 時，不得宣稱視覺擬合已完成。
 
+### 4.5 第一輪商品照片導向的平放輪廓先驗（2026-12-22）
+
+目標圖已納入 repository：`ref/8447658270157-1.png`。它是正面、平放的完整褲襪照片，含較不透的 panty／seat 區與兩條腿筒。圖像可用來建立視覺先驗，但這不是穿著中的 body pose，也不能直接當作 relaxed POM 的量測值。
+
+對普通圓筒腿段，先採一個明確、可推翻的平放近似：前後兩層重疊時，單腿平放寬度約為未拉伸周長的一半。因此比較的 dimensionless profile 指標為：
+
+`r_flat = (C_rest / 2) / L_rest`
+
+這裡的 `C_rest` 是完整 U ring 的 relaxed circumference，`L_rest` 是同一 leg chart 的 relaxed axial length。它只適用於普通腿筒，不能用來替 rise／panty panel 推完整寬度。依目前照片的單腿寬度與腿長作人工視覺估計，第一輪目標約為 `r_flat = 0.16–0.18`；沒有執行 PNG pixel segmentation，也沒有把照片像素轉成實際尺寸。
+
+新增 candidate input：`tests/regarment/target_8447658270157-1_candidate_01.csv`。六區參數如下；所有數字都標為低可信度 `VISUAL_PRIOR`，不是實物量測或研究論文的材料係數：
+
+| Zone | lambda_course | lambda_wale | course negative ease |
+|---|---:|---:|---:|
+| ankle | 1.28 | 1.045 | 21.9% |
+| calf | 1.78 | 1.055 | 43.8% |
+| knee | 1.72 | 1.065 | 41.9% |
+| upper_thigh | 1.75 | 1.080 | 42.9% |
+| seat_rise | 1.88 | 1.120 | 46.8% |
+| waistband | 1.84 | 1.075 | 45.7% |
+
+參數選擇理由是讓放平後的腿筒較窄長，同時保留 ankle→calf→thigh 的分區比例；course 方向的收縮增加較多，wale 方向只作小幅調整。使用既有 `pom.csv`／`axial_pom.csv` 作逐列一階估算，候選的 mean relaxed circumference 約由 1.55065 降至 1.04924 model units（約 −32.3%）；half-circumference／axial-length proxy 約由 0.2616 降至 0.1744。候選 axial length 約 3.0088 是依平均 `lambda_wale` 比值外推的 pre-run estimate，不是 CLI 新輸出。正式數值必須以 candidate rerun 的 CSV／report 為準。
+
+為保留原 baseline，candidate rerun 必須輸出至新目錄，不可覆寫 `tests/regarment/`。現在 `recover` target 支援環境變數 `REGARMENT_ARGS`，可直接這樣執行：
+
+```sh
+REGARMENT_ARGS='--preset tests/regarment/target_8447658270157-1_candidate_01.csv --out tests/regarment/target_8447658270157-1_candidate_01_run01' bash scripts/build.sh recover
+```
+
+這個 candidate 只針對普通腿筒的 dimensionless 平放比例。現有 POM 仍只覆蓋 saddle start row 以下完整 U rings；目前 2D atlas 不包含完整 panty／gusset 展開，invalid rise-bridge elements 也仍保留診斷而不修補。因此即使 `r_flat` 落入照片估計範圍，也不代表整件褲襪輪廓已匹配。下一輪需檢查實際 candidate SVG／CSV，再按各高度寬度輪廓修正六區參數，不能只用單一平均比值宣稱完成。
+
 ## 5. Camera、pointer 與既有互動契約
 
 Diagnostic app 必須使用同一份 `SilkCamera` 與既有 Win32 pointer path，不得自建 camera math 或改寫滑鼠事件語意。視圖切換、zone 調整、atlas 顯示與 preset 載入均不得重新初始化或重置 camera。
@@ -348,18 +379,16 @@ Recovery view 不得透過攔截／吞掉既有 mouse messages 來簡化渲染�
 
 ## 9. 目前狀態與下一步
 
-截至 2026-12-22，本分支已新增第一版 CPU recovery CLI source 與獨立 build target：
+截至 2026-12-22，本分支已具備 R0–R3 CPU inverse-fit diagnostic source，並取得 repository 內的目標圖片，開始第一輪 image-conditioned parameter search：
 
-- R0 source geometry extraction／hash／triangle diagnostics：已實作 source，尚未在 UCRT64 編譯或執行。
-- R1 six-zone lambda prior／manual CLI overrides／preset reload／row and axial POM：已實作 source，仍是 VISUAL_PRIOR；預設輸出為 `tests/regarment/`。
-- R2 per-triangle body/rest metric 與 invalid classification：已實作 source；rise bridge 會列印診斷，不修正 geometry。
-- R3 ordinary-leg 2D atlas、edge-length relaxation 與 residual/inversion diagnostics：已實作第一版近似 source，沒有宣稱完整等距展開或收斂。
-- R4 D3D11 visual diagnostic、R5 對目標圖及實物的 visual calibration：尚未實作。
-- P2 production intrinsic asset 仍因既有 rise-bridge 非正定／近零面積元素而 blocked；本 CLI 不讀取該 asset。P3 quasi-static dressing solver、worn-equilibrium asset／runtime loader 仍未實作。
-- 此工作環境沒有 MinGW-w64 UCRT64 compiler，且未能取得使用者指定的 Shopify reference image；因此沒有編譯 tests/regarment.exe、執行本輪修改後的 CLI、產生新 SVG／CSV、調整參數至目標圖或宣稱任何目標端 PASS。
-- 下一個有效步驟是在 MSYS2 UCRT64 執行 bash scripts/build.sh recover，檢查實際 metrics／SVG，再在可讀取 reference image 的條件下固定 view／pose／lighting 做人工迭代。不要以 source commit 代替 build／image verification。
+- R0–R3：現有 profile／stocking／rise builders、zone lambda、per-triangle metric、POM 與 ordinary-leg 2D atlas 均已實作；使用者表示先前新增功能已完成測試。這不等於本輪 candidate 參數已重新執行或驗收。
+- R5 第一輪候選：`ref/8447658270157-1.png` 與 `tests/regarment/target_8447658270157-1_candidate_01.csv` 已加入。candidate 的平放腿筒比例是 VISUAL_PRIOR；本工作環境未重新編譯／執行 CLI，故 candidate CSV／SVG 尚未生成。
+- R4 D3D11 interactive diagnostic、完整 panty／rise atlas、P3 quasi-static dressing solver、worn-equilibrium asset／runtime loader 仍未實作。
+- P2 production intrinsic asset 仍因既有 rise-bridge support／metric degeneracy blocked；本輪沒有放寬 guard、刪除 triangle、改 UV 或改 mesh。
+- 目標端仍須以 MSYS2 UCRT64 執行 candidate 命令，確認實際 metric validity、atlas residual／inversion、POM 與 SVG。Candidate 產物必須放在獨立 `--out` 目錄，保留既有 `tests/regarment/` baseline。
+- 此工作環境沒有 MinGW-w64 UCRT64 compiler；未執行 recover build、candidate CLI、Debug／Release regression、D3D11 runtime 或 screenshot A/B。不得把本輪 source／文件更新標示成 target-side PASS。
 
-## 10. Source references
+## 
 
  
 ### Peer-reviewed knitted-textile mechanics literature
