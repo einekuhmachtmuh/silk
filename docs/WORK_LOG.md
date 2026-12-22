@@ -3133,3 +3133,9 @@ Source change `214ee4338c5e768c046327f85976138e869d4346` 調整 `shaders/hosiery
 - No Windows／MSYS2 UCRT64 compiler is available in this environment. The modified C file has not been compiled; the new --preset parser has not been executed against tests/regarment/preset.csv; scripts/build.sh recover and the full Debug regression have not been run. No target-side PASS is claimed.
 - tests/compile.log remains the existing 238-line user-provided Debug／Release build record and contains no recover build; tests/debug.log is empty. Neither log was changed.
 - The specified Shopify PNG could not be retrieved through the available download or webpage path. No target-image inspection or parameter fit was performed, and the six default lambda values were not changed without evidence.
+
+## 2026-12-22 — Clarify what regarment lambda changes can affect
+
+- Source read-back of silk_regarment_write_svg_worn confirms that worn_front.svg projects the fixed source mesh rest_positions. It does not deform that surface from the six zone lambda values.
+- The zone lambdas change inverse rest metrics, POM and the 2D rest-atlas edge targets/coordinates. They do not change the displayed worn-support silhouette. A product-photo fit of the worn 3D silhouette therefore requires a later image-conditioned geometry or dressing-solver path; it must not be claimed from a successful rest-atlas fit.
+- Added this distinction to docs/GARMENT_RECOVER.md and docs/WORK_STATUS.md. No source code or existing generated output was changed in this documentation-only clarification.
