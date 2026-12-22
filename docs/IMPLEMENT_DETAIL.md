@@ -700,6 +700,8 @@ Skirt node collision 的 height coordinate 與既有 sample 共用同一 min/max
 
 collide 是固定 y slice radial projection，不是球體 collision。令 r 為 particle 的 x/z radial distance；只有 r<surfaceRadius 且 r>1e-6 時才投影，r<=1e-6 時來源不任意選新方向。simulation node padding 為 0.021+clearance；render vertex padding 為 0.016+renderClearance。其 radius = non-hanging dressHull sample + height-dependent padding。separate panels 的 angular unwrap、六輪鄰接 separation、hem angle bounds、waist seam restoration、由 seam 向下逐列 twist、每頂點 collide 的順序不得重排。
 
+**2026-12-22 direct-drag robustness follow-up：** 實機 Debug log 在多次成功 skirt／stocking gestures 後，於 `silk_skirt_flush_render_mesh(post-substep)` 回傳 E_FAIL；舊 log 未記錄 flush 內部失敗階段，因此不能宣稱已證實唯一根因。Source audit 發現六輪鄰接 separation 後的單向 clamp，遇到局部 hem-angle inversion 時可能令後續 `lower > upper`，把可投影的角度序列誤判為 mesh failure。Native 現改用 transformed-angle pool-adjacent-violators projection，固定週期端點與最小 angular gap，將整段序列投影為單調序列；render vertex radial 長度退化至 1e-6 以下時，使用同一 rest vertex 的有效 radial 長度作方向保持 fallback，而不是直接失敗。Flush 的 panel separation、normal、seam、bounds、hem-facing 與 edge-profile stages 另有分項 Debug log。這些修正尚未經目標 UCRT build／regression／實機拖拉驗證；任何其他 stage failure 仍保留 fail-fast，避免把不完整 mesh 上傳 GPU。
+
 ### 5.6 `silk_skirt_flush_render_mesh`
 
 只在 dirty 時執行；先對每個 render vertex 以四個 simulation nodes/weights 加總 sim displacement 到 renderRest，再執行 separatePanels：waist seam restore、六輪 circumferential hem angle separation、每 column 從 waist 向 hem 逐列限制 y ceiling（每列至少低 0.003）、以 smooth(2.96,seamY,y) 轉換 hem angle 至 waist angle，保留當前 radial radius，再做 render clearance collision。隨後更新 position dirty、vertex normals、periodic normal seam、bounding sphere、hem facing 與 192-bin edge shadow。不能每 node 重複 flush，也不能讓 shader 使用新 position 配舊 normal／bounds。
@@ -710,6 +712,8 @@ silk_skirt_flush_render_mesh 已實作於 src/skirt.c，並由 SilkSkirtSimulati
 2. 對每個 circumferential column 還原 waist seam 至 rest seam；取 render-rest waist angles 與當前 hem angles，六輪處理相鄰 panel overlap，wrap rear seam，維持最小角間隔 0.0007。沿 column 從 seam 往 hem 逐列執行 y ceiling（每列至少低 0.003）、smooth(2.96,seamY,y) twist、保持 radial distance，再以 0.016 + renderClearance 及 waist-dependent seam padding 做 radial hull collision。
 3. 重建 outer vertex normals、periodic normal seam、bounding sphere；以更新後 outer positions/normals 重建既有 hem-facing topology，最後由 SilkSkirtSimulation owner 更新 192-bin RGBA edge profile。Renderer 不再從 mesh 重新分箱，而是直接上傳這份 CPU-owned bytes。
 4. 所有 derivations 成功後才清除 dirty。任何失敗均回傳錯誤，保留 dirty 以便定位；主迴圈會中止該 frame，不會 draw 半更新的 skirt。
+
+2026-12-22 follow-up：hem angular ordering 現採 whole-sequence isotonic projection；render radial collapse 有 rest-geometry fallback。Flush 各個 post-separation stage 會輸出獨立 diagnostic，讓下次人工 log 可區分 panel separation、normal／seam、bounds、hem-facing 或 edge-profile failure。此變更未經 target build/runtime 驗證；若 stage 仍失敗，main 仍 fail-fast，不會將部分更新 mesh 繼續 draw。
 
 Renderer slot 8／9 改為 DYNAMIC outer／hem-facing vertex buffers，於 flush 後以 D3D11_MAP_WRITE_DISCARD 同步一次；slot 10 waistband 保持 immutable，因來源流程明確將 waist seam 還原至 rest positions。11 組 index buffers 全部 immutable。這是 CPU diagnostic geometry 的動態更新路徑，不等同於正式 skirt material、transparency 或 yarn-shadow pass。
 
@@ -1042,9 +1046,9 @@ $$\rho_{native}=1-(1-b)^{1/f},\quad \alpha=\min(0.98,\max(0,\rho_{native}))$$
 
 input.stretch 不再改變 density、alpha 或 dye；它只控制 restWale 向當前 UV-derived wale tangent 的鬆弛混合。這是待實測前的保守顯示策略，不表示真實拉伸布料的透射率不變。未取得目標黑色 120D 的 covering construction、course／wale spacing、fabric extension、光譜透射與反射資料前，不應以任意 solver scalar 製造 patch-shaped transparency。
 
-同樣地，原始 silk.html 的 knit、filament、slub、wale 與獨立 189×82 rib 週期訊號目前不進入 native black 120D 的顏色或 coverage。pixel-footprint filtering 只會在訊號 minified 時衰減它們；近距放大時會重新完整顯示規律細節，因此不能以「已使用 fwidth」推論近距材質必然沒有規律 pattern。這些函式及輸出已從當前 hosiery pixel shader 移除；silk.html 原始碼仍保留，供歷史視覺比對，不代表 native 120D 的校準目標。
+原始 silk.html 的 knit、filament、slub、wale 與獨立 189×82 rib 週期訊號保留作 legacy visual source。舊 native shader 將多個高頻 lane 以較高振幅疊加至 diffuse color，近距時形成規律色帶；上一輪把全部 microstructure 移除雖降低了週期對比，也同時抹去紗線／線圈資訊。2026-12-22 follow-up 已恢復低振幅 knit／filament／wale diffuse modulation，使用 pixel-stage fwidth attenuation；不恢復 slub noise 與額外 rib lane。Microstructure 不改變 coverage、solver stretch、normal 或 GGX distribution，alpha 仍只使用 view-angle baseline。
 
-當前 shader 的各向異性 GGX 使用 wale／course tangent frame，並保留 provisional F0／roughness 候選；這些數值仍未經本專案樣本量測。ddx／ddy 只用來建立 pixel-space UV tangent，不再用 fwidth 產生 knit／rib pattern。這不構成已完成的纖維／孔隙 microgeometry、multi-scattering、spectral absorption 或 optical calibration。
+當前 shader 的各向異性 GGX 使用 wale／course tangent frame，並保留 provisional F0／roughness 候選；這些數值仍未經本專案樣本量測。ddx／ddy／fwidth 只在 pixel shader 建立 tangent frame 與 microstructure footprint，不移入 VS／CS。新的紋理振幅仍是 uncalibrated appearance candidate，須以固定 camera／lighting／background 的 close-up、mid-distance 與 minified views 驗收；這不構成已完成的纖維／孔隙 microgeometry、multi-scattering、spectral absorption 或 optical calibration。
 
 本專案可移除 damage mask、holes、tear opening 與 fray contribution，但必須保留 intact coverage、wale/course tangent frame、skin contact 與 §7.9 yarn shadow。日後若恢復 stretch-dependent coverage，必須先取得 fabric strain 對透射率／反射率的量測曲線，並加上跨 patch 邊界的 shader regression；不得直接恢復 HTML heuristic 或以 denier 推算孔隙率。
 
