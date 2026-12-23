@@ -792,3 +792,17 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 2. 執行 scripts/build.sh release，確認 app build、19 個 SM5.0 entrypoints、package／PE audit。
 3. Debug／Release 啟動 D3D11 FL 11_1，重做 stocking pull／release-settling，確認 skirt interaction、normal seams、bounds、畫面與正常 shutdown。
 4. 以相同場景與操作 workload 取新 stocking.derived_data.chart_rebuild、.strain、.stitch_normals、.validate_commit distribution，與修改前 parent baseline 對照；不得將巢狀 scopes 相加，也不在取得資料前宣稱 speedup。
+
+
+## 本輪文件工作 checkpoint（2026-12-23：DeepSeek hosiery rendering advice integration）
+
+- 完全覆寫 `docs/DEEPPSEEK_ADV.md`，新 blob `922d09fbd9db63dd96738685d54d44129ac7112e`，343 lines。原始 DeepSeek 建議 `docs/deepseek_markdown_20261223_28c703.md` 已完整讀取；並核對 WORK_PROMPT、IMPLEMENT_PLAN §§8–9.1、IMPLEMENT_DETAIL §7.10、HOSIERY_PHYSICS_ROADMAP、HOSIERY_DENIER_AND_RENDERING、D3D_11_1_OPT_GUIDE、active hosiery／skin HLSL、renderer 與人工 logs。
+- 綜合結論：採納 reflection／pore transmission／fiber transmission 分層；保留現有 anisotropic GGX 作 baseline；LTC sheen、isotropic lobe、roughness 0.55／0.45 與 DeepSeek 所列 porosity／transmission constants 僅列候選或暫緩，不直接落地。DeepSeek 的 alpha/transmission 合成、strain proxy、fiber diameter shrink 與 hard step lock 需重定義；現有透明 legs pass 與 intact-yarn shadow 已存在，不可按過時條件式假設重做。
+- 指定 pbs.twimg.com PNG 本輪直接讀取／下載失敗。文件明確把 DeepSeek 對目標圖的文字描述標示為待驗證假說，沒有宣稱已獨立目視圖片或做 pixel matching。取得圖片檔後才補獨立影像觀察。
+- 已讀 D3D_11_1_OPT_GUIDE；本輪未修改 HLSL、renderer、material constants、shader ABI、render pass、IMPLEMENT_PLAN 或 IMPLEMENT_DETAIL。這是文件分析／設計整合，不是 shader implementation 或性能優化。
+- Debug log 當前記錄 FL 11_1、1,083 frames、33 CPU／11 GPU metrics、正常 shutdown；stocking derived-data 四個 child scopes 各 480 samples。CPU child scopes 巢狀於 parent，GPU scopes 不能相加成 frame time。compile.log 記錄 3,388,958 assertions、jobs／wool、Win32 input 17/17、Debug／Release builds、19 SM5.0 entrypoints 與 package／PE audit；不擴張其覆蓋範圍。
+- GitHub read-back 已確認 DEEPPSEEK_ADV.md 新 blob、主要章節、相對連結與目標圖片不可讀取聲明；本輪只變更文件，不宣稱有實機視覺驗收。
+
+### 下一個 gate
+
+取得指定 PNG 原始檔後，補做獨立的視覺特徵與拍攝條件不確定性記錄；之後固定相機／光源／曝光／背景／姿勢建立 A/B baseline。只有材料輸入與 compositing contract 明確後，才進入 HLSL 修改；任何 shader optimization 仍須遵守 IMPLEMENT_PLAN §8.4。
