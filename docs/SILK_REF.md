@@ -1533,17 +1533,18 @@ animate(ms) 的實際順序：
 
 
 
-## 14.17 Stable branch skirt render-flush、normal hot path 與 regression 索引
+## 14.17 Stable branch skirt render-flush、normal／bounds hot paths 與 regression 索引
 
-本節定位目前暫作專案主線的 `native-d3d11-stable-0.0`；前述歷史 source links 不因本節而改寫。裙料 flush、area-weighted normal reconstruction 與 regression 的現行實作：
+本節定位目前暫作專案主線的 `native-d3d11-stable-0.0`；前述歷史 source links 不因本節而改寫。裙料 flush、area-weighted normal、bounding sphere 與 regression 的現行實作：
 
-- [Area-weighted indexed face-normal accumulation 與 squared-length normalization](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L1199-L1305)
-- [Hem-facing row descriptor precompute、worker range update 與子階段計時](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L1817-L2054)
-- [Render-column panel separation 與 rest-radial fallback](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L2464-L2541)
-- [Hem control-angle PAVA projection](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L2542-L2671)
-- [Stage-specific render-flush diagnostics](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L2814-L2903)
-- [Eight-step strong skirt-drag regression、outer／hem-facing finite data、normal magnitude、row UV 與 cyclic hem ordering](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/math_test.c#L3664-L3860)
+- [Area-weighted indexed face-normal accumulation 與 squared-length normalization](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L1199-L1304)
+- [AABB build、squared-distance radius reduction 與 outward-rounded bounding sphere](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L1539-L1602)
+- [Hem-facing row descriptor precompute、worker range update 與子階段計時](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L1819-L2056)
+- [Render-column panel separation 與 rest-radial fallback](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L2466-L2543)
+- [Hem control-angle PAVA projection](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L2544-L2673)
+- [Stage-specific render-flush diagnostics](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L2816-L2904)
+- [Eight-step strong skirt-drag regression、outer／hem-facing finite data、normal magnitude、bounding-sphere containment、row UV 與 cyclic hem ordering](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/math_test.c#L3664-L3886)
 
 Hem-facing row descriptors 由原始 hem-turn helper 依序建立，worker 只讀 stack-owned rows；`silk_jobs_parallel_for` 是 synchronous join，故 rows 在所有 callback 結束前保持有效。每列的 interpolation source、fraction、inset／drop 與 UV 值只建立一次；每頂點的 geometry／normal 修正公式不變。PAVA minimum gap 約束的是 hem control-angle sequence；render rows 仍會與 waist angles 做高度插值，不能宣稱每列均保有 control-angle minimum gap。
 
-Normal builder 仍依 index order 累加 area-weighted face cross products；本輪只將 per-vertex magnitude 由 nested `hypot` 改為 squared length plus `sqrt`，保留原 zero-normal threshold、fallback 與 finite checks。Regression 驗證 outer／hem-facing 的輸出為 zero 或 unit-length normals；這是長度 invariant，不是逐分量 bitwise comparison。最新目標 Windows regression 與 timing evidence 以 `WORK_STATUS.md` 為準；本次 source 修改尚未取得新的人工 build／runtime log。
+Normal builder 仍依 index order 累加 area-weighted face cross products；本輪只將 per-vertex magnitude 由 nested `hypot` 改為 squared length plus `sqrt`，保留原 zero-normal threshold、fallback 與 finite checks。Bounds builder 保留 AABB center、finite checks 與 outward-rounded float radius，僅改以 maximum squared distance 加一次 `sqrt` 求半徑。Regression 驗證 outer／hem-facing 的 normals 為 zero 或 unit length，且每個 vertex 均在 bounding sphere 內；這些是數值 invariants，不是逐分量 bitwise comparison。最新目標 Windows regression 與 timing evidence 以 `WORK_STATUS.md` 為準；本次 source 修改尚未取得新的人工 build／runtime log。
