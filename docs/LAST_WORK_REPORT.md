@@ -6,7 +6,7 @@
 
 ## Source changes
 
-- **HLSL：**hosiery 的兩個 anisotropic GGX light lobes 共用 view-side `NoV` 與 Smith `lambda`。另外將 view/key/edge directions 及 frame-uniform softbox direction 移至 CPU 每 frame 正規化，利用既有 cbuffer 的 `phase.yzw` 傳入；HLSL 移除這些 per-pixel normalize/sin。cbuffer layout、VS/PS signatures、resource bindings、derivative placement 及 render states 不變。
+- **HLSL：**hosiery 重用既有 facing dot 作 `NoV`，兩個 anisotropic GGX light lobes 共用 view-side Smith `lambda`，並將 softbox／edge light dot 傳入 lobe 與 light-side `lambda`，避免重複 dot／sqrt 計算。另外將 view/key/edge directions 及 frame-uniform softbox direction 移至 CPU 每 frame 正規化，利用既有 cbuffer 的 `phase.yzw` 傳入；HLSL 移除這些 per-pixel normalize/sin。cbuffer layout、VS/PS signatures、resource bindings、derivative placement 及 render states 不變。
 - **Skirt CPU：**為 `SilkSkirtSimulation` 增加持久 normal scratch；動態 outer／hem normals 改用固定四個 disjoint triangle partitions 累積，並以固定順序 reduction。此設計避免 shared-vertex write race，且 partition boundaries 不受 worker count 影響。
 - **Stocking CPU：**每個 `SilkStockingMesh` 持有 derived-normal output、triangle-normal accumulation、stretch 三種 scratch arrays；兩個 chart 合計六個 arrays，首次需要時配置並跨 frame 重用。geometry normal builder 使用 caller-owned accumulation scratch，不再於每次更新配置 temporary normals；保留 output staging、finite validation、rise-stitch merge 與 atomic commit。
 - 更新 `WORK_PROMPT.txt`、`IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、`D3D_11_1_OPT_GUIDE`、`WORK_STATUS.md`、`WORK_LOG.md`，明確把目前實機結果定為 acceptance baseline。
