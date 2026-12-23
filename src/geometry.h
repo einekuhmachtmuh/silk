@@ -374,6 +374,7 @@ typedef struct SilkStockingMesh
 	float *stretch;
 	/* Reusable staging buffers for atomic per-frame derived-data updates. */
 	SilkVec3 *derived_normal_scratch;
+	SilkVec3 *derived_accumulation_scratch;
 	float *derived_stretch_scratch;
 	uint32_t *indices;
 	size_t vertex_count;
@@ -485,6 +486,7 @@ int silk_geometry_rebuild_stocking_derived_data(
 	const SilkStockingMesh *mesh,
 	const SilkVec3 *positions,
 	SilkVec3 *normals,
+	SilkVec3 *normal_scratch,
 	SilkVec3 *bounds_center,
 	float *bounds_radius);
 
