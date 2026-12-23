@@ -2,15 +2,37 @@
 
 更新日期：2026-12-23
 工作分支：native-d3d11-stable-0.0
-本輪工作：依 hem-facing 子階段 CPU metrics，優化 skirt indexed normal magnitude 與 bounding-sphere radius reduction，並擴充 near-limit drag regression。
-最新人工 build log blob：fae5f52cd63e2c9b2ef8a516df2ab032a72c33de（row descriptor source 修改後、本輪 normal／bounds source／test 修改前）
-最新人工 Debug runtime log blob：aed7f9d18b97e327fd468b9b5d26c69087bc0f9b（row descriptor source 修改後、本輪 normal／bounds source／test 修改前）
-本輪 source commits：203b66fc658bff6d5693ac1f5e47f95cac757f9d、47d1cce0ee1f12407bd1180512b3fbe0d4e75156；test commits：bffbfc7b88c27ffe6199ddd37261e4a4587eee31、8db65072713e19ead190c8addf27e159e07efe23。
-本輪文件 commits：IMPLEMENT_DETAIL b1bc50658d0663299182aaa56a60d3d1d82b504c；SILK_REF f74558c0a6b72db0801c1116efffa29c7e08ad10；WORK_LOG 8e6e8e1e5e28cac389a3462c88263a6a820b3b43。
-使用者提供的 Debug／Release 實機畫面正常屬於本輪修改前基線；本輪 source／test 修改後尚未重新執行目標 Windows build、regression 或實機驗收。
+目前 source commit：a13408ed736308166eeb990ef3f47ab91344ce1b（panel-separation radial magnitude 與 Debug child attribution）
+最新人工 build log blob：0f5cb819ee7b23ceb34b316e213b5e736e51e8e2（已驗證此前 normal／bounds source；早於本次 panel radial source）
+最新人工 Debug runtime log blob：e7edc7bdee37d9c5efd15dc251bc29a7130cdbe2（733 frames、FL 11_1；panel-separation parent 平均 2.7199 ms；早於本次 panel radial source）
+本次修改後尚無 Windows/UCRT build、regression、D3D11 runtime 或 timing log；使用者提供的正常 Debug／Release 畫面是本次 source commit 前基線。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整變更及未完成驗證見 LAST_WORK_REPORT.md。
 
-## 本輪實作 checkpoint（2026-12-23：skirt normal／bounds magnitude）
+## 本輪實作 checkpoint（2026-12-23：skirt panel-separation radial hot path）
+
+### 選擇依據與當前基線
+
+- 最新修改前人工 `tests/debug.log` blob：`e7edc7bdee37d9c5efd15dc251bc29a7130cdbe2`；D3D11 Feature Level 11_1、733 frames、25 CPU metrics、11 GPU metrics、GPU query errors 0、dropped samples 4。
+- `skirt.render_flush.panel_separation` n=732、平均 2.7199 ms、最大 8.1899 ms；此為尚未拆分 child 的 parent measurement。其他 stage：mapping 0.8032 ms、normals 1.3237 ms、bounds 0.8440 ms、hem-facing 4.2063 ms。Parent／children scopes 不得相加。
+- 最新修改前人工 `tests/compile.log` blob：`0f5cb819ee7b23ceb34b316e213b5e736e51e8e2`；Debug math suite 3,388,956 assertions、serial／parallel trajectory 113 steps matched、jobs／wool tests PASS、Win32 input 17/17；Debug／Release build、19 個 SM5.0 entrypoints 與 PE/package audit 均記錄成功。這份 log 已涵蓋前一輪 normal／bounds source 與 regression，但早於本 checkpoint 的 panel radial changes。
+
+### Source changes
+
+- `src/skirt.c` commit `a13408ed736308166eeb990ef3f47ab91344ce1b`：panel column transform 將 per-vertex `hypot` 改為 double squared radial magnitude 加 `sqrt`；collision candidate 重用 broadphase 已驗證的 `radius_squared`。Exact sample／projection、`1.0e-6` degeneracy threshold、fallback 與 finite guards 保留。
+- 新增 Debug-only `skirt.panel_separation.angle_setup`、`pairwise`、`pava`、`columns` 四個 child metrics。原 `skirt.render_flush.panel_separation` parent 保留；目前 log 有 25 個 CPU labels，加四個後預計 29，低於 32-slot capacity。Release timers 仍由 no-op macros compile out。
+- 已更新 `IMPLEMENT_DETAIL.md` §5.6、`SILK_REF.md` §14.17 與 `WORK_LOG.md`；總體 `IMPLEMENT_PLAN.md` 的 profiling-first／safe CPU parallelism 原則已涵蓋本切片，無需更動。
+
+### 遞迴影響與驗證界線
+
+- Column workers 仍寫入互不重疊的 columns，`silk_jobs_parallel_for` synchronous join、partition、grain 與 owner lifetime 未改；六輪 pairwise relaxation、PAVA、seam restore、twist、collision 與 flush stage order 未改。
+- 固定 skirt domain 的 inputs 為 finite float，centre Z 為有限常數，squared values 遠低於 double overflow；`sqrt` 與 `hypot` 可能有末位 rounding 差異，不宣稱 bitwise identity。
+- 最新 logs 驗證上一輪 normal／bounds source，但不覆蓋本次 panel radial／timer source。此環境未執行 Windows/UCRT build、完整 regression、SM5 compilation 或 FL 11_1 runtime。使用者回報的 Debug／Release 正常畫面屬於本次 source commit 前基線。
+- 因此本切片目前為 source／static-review complete，compile／regression／visual／new timing 均 pending；不宣稱有實測效能提升。
+
+### 下一 gate
+
+在目標 Windows/UCRT 執行 `scripts/build.sh debug`（完整 `make test`）與 `scripts/build.sh release`；再以相同操作執行 FL 11_1 Debug runtime，核對畫面及新四組 `skirt.panel_separation.*` metrics。若 CPU metric total 超過 32，先停止新增 label 並回查 metric capacity；parent／children 不可相加。
+## 前一輪 checkpoint（2026-12-23：skirt normal／bounds magnitude）
 
 ### 選擇依據與既有基線
 
