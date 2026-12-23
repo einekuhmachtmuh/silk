@@ -757,6 +757,16 @@ Renderer slot 8／9 改為 DYNAMIC outer／hem-facing vertex buffers，於 flush
 
 既有 `silk_test_skirt_direct_drag` 的八步 near-limit drag／flush regression 已涵蓋 finite outer／hem-facing geometry、zero-or-unit normals、bounding-sphere containment、UV row consistency 與 positive cyclic hem ordering；本切片未更改 test fixture 或其他 simulation contract。最新既有 logs 早於本切片，故新算術與四個 metrics 尚待目標 Windows Debug／Release build 及 D3D11 runtime 驗證。
 
+**2026-12-23 hem-facing per-vertex vector-magnitude hot path：**修改前人工 `tests/debug.log` blob `381dc3f930a6244fd4ec49266fd813a25a2ac95c` 記錄 `skirt.render_flush.hem_facing` n=1373、平均 3.8476 ms；其 children 為 row setup 0.0018 ms、vertices 1.4559 ms、normals 1.5487 ms、seam 0.0025 ms、bounds 0.8365 ms。這組 measurements 已包含上一輪 row-descriptor、normal／bounds 與 panel-separation 優化，但早於本切片。parent 包含 children，不可相加。
+
+`silk_skirt_update_hem_facing_range` 對每個 hem-facing vertex 原本執行五次 `hypot`：radial length 一次、normal length 的 nested `hypot` 兩次、tangent length 的 nested `hypot` 兩次。固定 mesh 有 25,965 vertices，因此每次完整 dirty flush 最多執行 129,825 次這些 `hypot` 呼叫。現改為 radial、normal 與 tangent 各自先計算 double squared magnitude，再執行一次 `sqrt`。
+
+三組向量均來自固定裙料 render grid：position／normal attributes 是經 finite validation 的 float，hem row interpolation fraction 受限於 [0,1]，collision hull 的 `center_z` 又受 `silk_skirt_hull_is_usable` 限制為有限的固定常數。因此在此固定 mesh domain，position difference、radial component 與 normal component 的平方和均遠低於 `DBL_MAX`；明確保留 squared magnitude 與 `sqrt` result 的 finite checks。若未來將 helper 用於 arbitrary imported geometry，必須重新評估這個數值界限。
+
+保留 radial／normal／tangent length 小於等於零時的 1.0 fallback、turn interpolation、inset／drop 計算、point formula、UV 寫入、worker-disjoint output ranges 與同步 join。nested `hypot` 與 squared-sum／`sqrt` 的 double rounding 可能令末位不同，不宣稱 bitwise identity。既有 near-limit direct-skirt drag regression 已檢查 outer／hem-facing finite geometry、zero-or-unit normals、bounding-sphere containment、UV row consistency 與 cyclic hem order；本切片未修改 fixture，但必須在目標 Windows Debug regression 重新執行。
+
+本切片只修改 hem-facing CPU derived-geometry arithmetic；沒有改 row descriptors、mesh topology／indices、normal accumulation、seam／bounds、edge profile、dirty lifecycle、flush stage order、simulation／contact／fixed-step、renderer／GPU ownership、HLSL／CSO／ABI、build scripts 或 authoritative `silk.html`。
+
 ### 5.7 `silk_skirt_build_collision_hull`
 
 HTML dressHull 使用 Y=144 height intervals、A=128 azimuth intervals、y 範圍 [2.39,4.39]，以 (Y+1)×(A+1) arrays 保存 base radii 與 transient contact；最後一個 azimuth column 是 periodic duplicate。每個 y slice 由兩腿 skin/stocking polar sections、brief liner triangle sections、support envelope、central bridge 與 height padding 組成。這不是把兩腿各自 radial collider 直接拼接；它另外封閉大腿之間的 central hollow，避免裙褶滑進兩腿間。
