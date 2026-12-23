@@ -3098,3 +3098,40 @@ Reviewed the active HLSL entrypoint and lanes, pixel-shader derivative use, C/HL
 - The current manual tests/compile.log (3,388,966 assertions; 19 shader entries) and tests/debug.log (FL 11_1 runtime) predate this source commit. They were not modified and do not validate the new HLSL.
 - Next acceptance requires fresh Debug/Release builds and near/far captures under the same camera/pose/viewport conditions as the supplied runtime images.
 
+
+## 2026-12-23 — Second hosiery visual review and rendering-method revision
+
+### Inputs inspected
+
+- Runtime near capture: tests/test_general_debug3.png, blob 85794b681b1634c27c42499e96325f4fd6b624d9.
+- Runtime far capture: tests/test_general_debug4.png, blob dffc2607f07ef0bf576b47497215aae8009b0959.
+- Target repository PNG: ref/FZKcu4DaMAg3ag6_M.png, blob 59becd12219ee701c7e3c5fbe5c44be24b554676, 4,694,379 bytes. File identity was verified, but the full PNG payload could not be passed to the image inspection channel due to its transfer limit. Do not claim a new zoomed/cropped inspection of this PNG. The existing direct observations from the prior 1887×2048 sRGB WebP upload remain the available reference analysis.
+- Latest manual compile.log blob 6705e27b399c4efb413d744f7380e863f1a44d4d: 3,388,966 assertions; 113-step serial/parallel trajectory match; jobs/wool tests; Win32 input 17/17; Debug and Release build; 19 SM5.0 shader entries; package/PE audit with no app D3DCompiler dependency, no MSYS2/MinGW runtime imports, and no packaged shader checker.
+- Latest manual debug.log blob 1187de5251f01b9824e042e21cc231d1b005afea: D3D11 FL 11_1, 3,761 frames, 33 CPU metrics, 11 GPU metrics, 4 dropped GPU samples, 0 query errors, normal shutdown. Scene draw GPU scope avg 39.7310 ms; hosiery left/right scopes avg 2.1696/4.3085 ms. These are separate GPU query scopes, not additive frame time.
+
+### Visual findings
+
+- debug3 still shows dense, strongly periodic procedural knit detail at near range after the previous global gains.
+- debug4 is much smoother and reads as neutral dark gray at far range; a localized bright knee region remains. That patch cannot be identified as transmission from this image alone; reflection, skin response, curvature, pose and exposure remain confounded.
+- The new captures do not show the target's upper curved dark band and do not provide a matched leg-overlap or knee close-up. They therefore do not validate garment construction zones, layer count or far/near compositing.
+- White diagnostic background is useful for silhouette and edge inspection, but is not a controlled transmission/backlight setup.
+
+### Rendering-method decision
+
+- Do not keep lowering one global detail gain. The current shader applies a common footprint resolve to knit, filament, slub and wale, then applies global coverage/color gains. Their signal statistics and visual roles differ.
+- Next model slice: separate loop/course periodic detail, wale directionality and slub variation; give their coverage and color amplitudes independent controls.
+- For periodic loop/course signals, replace the shared fade-to-zero behavior with footprint-dependent mean/variance aggregation: preserve the stable average coverage/color while suppressing unresolved high-frequency variance. Keep wale directionality visible only while resolvable; treat slub as a separate non-periodic variation.
+- Retain anisotropic GGX as the reflection baseline. No F0, roughness, isotropic lobe, LTC sheen, alpha/blend, depth/order, yarn-shadow or ABI changes are justified by the current unmatched captures.
+- Keep baseDensity=0.966 explicitly labelled as a legacy empirical response, not physical opacity or porosity. Do not add knee transmission or assert a panel construction from the bright patch or absent upper-band crop.
+
+### Recursive impact review and scope
+
+Reviewed current hosiery HLSL lanes and pixel-shader footprint resolve, current renderer pass order/blend/depth/two-sided leg order, intact-yarn shadow and skin receiver contracts, the current DeepSeek model review, the physics roadmap, and the image-calibration requirements. This round is documentation/model-method revision only. No HLSL, C source, renderer state, resource lifecycle, shader ABI, build scripts, tests, CSO, or manual logs were changed.
+
+### Verification boundary
+
+The uploaded compile/debug logs are accepted as the latest user-run evidence for their recorded commands and runtime. They do not prove physical material calibration or matched visual acceptance. The screenshots are the current shader output, but their camera/light/exposure/background/pose are not controlled against the target photo. A full-resolution zoom inspection of the repository PNG was not completed; this limitation is explicitly retained rather than fabricated.
+
+### Next gate
+
+Create a fixed capture preset and matched near/mid/far plus upper-band/knee/overlap crops. Then implement lane-specific amplitudes and footprint mean/variance aggregation as a separate HLSL slice, with regression/build/runtime review under the WORK_PROMPT and D3D11 HLSL gate.

@@ -364,15 +364,54 @@ DeepSeek 提出 footprint 增大時同步聚合 color、alpha、reflection、nor
 
 ## 10. 下一步與完成條件
 
-本文件確立的下一步不是立即修改 `shaders/hosiery.hlsl`，而是：
+本輪新增的實機結果已能檢查上一輪 global detail gains 的實際視覺輸出，但尚未構成受控 A/B：
 
-1. 已取得可讀的使用者上傳影像並完成定性觀察；下一步是固定相機／光源／曝光／背景與姿勢，建立近、中、遠距與上部 zone／膝部／交疊區的 A/B baseline。
-2. 把 garment construction zone、strain-dependent coverage、gap transmission、fiber transmission、surface reflection、layer overlap 與 skin shadow 分開建立可觀察輸出及驗收指標。
-3. 先以現有 GGX 做 controlled parameter sweep；不由照片反推 F0／roughness，不因「絨感」文字描述而直接加入 LTC sheen。
-4. 若要定量還原透射或 panel construction，取得實物規格、顯微影像及受控反射／透射測量；照片本身只作 qualitative target。
-5. 只有在材料輸入與 radiometric/compositing contract 清楚後，才編寫新 shader；進入任何 shader optimization 前重新遵守 D3D_11_1_OPT_GUIDE 閘門。
+1. tests/test_general_debug3.png 顯示近距仍有可辨識的規律 knit／loop pattern；目前全 lane 共用 coverage/color gain，不能分別控制 loop/course、wale 與 slub 的視覺權重。
+2. tests/test_general_debug4.png 顯示遠距 pattern 已聚合成較平滑的深灰布面，局部膝部亮斑仍存在；不能由單張圖判定它是 reflection、透射、skin response 或曲率照明。
+3. 下一個 shader 方法應先拆分 lane-level amplitude，並將 periodic microstructure 的 minification 從「整組訊號乘同一 resolved scalar」改為具有正確平均值的 footprint filtering；保留獨立的低頻 wale／slub variation。此項是待實作設計，不代表本輪已修改 HLSL。
+4. 先固定 viewport、相機、姿勢、曝光、光源與背景，對近／中／遠距和膝部、上部區域、腿部重疊做 matched captures。現有白色診斷背景不可拿來校準實物 transmission。
+5. 未取得產品 metadata、顯微影像或受控反射／透射量測前，仍不擬合 F0、roughness、porosity、BTDF、dye spectrum，也不新增 panel／reinforcement 的實體斷言。
 
-**完成標準：**能指出每個可見效果由哪一層產生、每個參數的來源與單位、哪些參數仍 uncalibrated、使用何種受控影像／量測驗收，以及其 GPU／CPU 成本。未達成前，只能稱為 visually guided prototype，不能稱為已校準的真實 120D hosiery optical model。
+**完成標準：**每個可見效果可追溯到獨立模型層；每個參數有來源、單位與 uncertainty；近／中／遠距不出現明顯 alias／moire；在受控光照與背景下通過實物比較。未達成前仍是 visually guided、uncalibrated prototype。
+## 12. 第二輪實機影像比較與渲染方法修訂（2026-12-23）
+
+### 12.1 本輪證據與限制
+
+- 最新 branch head：6d473c7f9765131efb4290b8716d655d69362f01。實機圖：tests/test_general_debug3.png（blob 85794b681b1634c27c42499e96325f4fd6b624d9）及 tests/test_general_debug4.png（blob dffc2607f07ef0bf576b47497215aae8009b0959）。
+- 目標圖 repository PNG：ref/FZKcu4DaMAg3ag6_M.png（blob 59becd12219ee701c7e3c5fbe5c44be24b554676，4,694,379 bytes）。本輪能核實檔案與 metadata，但影像工具無法接收完整 PNG payload，因此未能在本輪重新放大檢視該 PNG 的局部像素。細節目標沿用前一輪對使用者上傳、1887×2048、sRGB WebP 副本的直接觀察；不把它冒稱為本輪 PNG crop inspection。
+- 最新人工 tests/compile.log（blob 6705e27b399c4efb413d744f7380e863f1a44d4d）記錄 3,388,966 assertions、113-step serial/parallel trajectory match、jobs／wool tests、Win32 input 17/17、Debug／Release builds、19 個 SM5.0 entrypoints 與 package／PE audit。最新 tests/debug.log（blob 1187de5251f01b9824e042e21cc231d1b005afea）記錄 FL 11_1、3,761 frames、33 CPU／11 GPU metrics、4 dropped GPU samples、0 query errors 與正常 shutdown。這些是使用者最新人工紀錄；其 PASS 只涵蓋 log 實際記載的測試，不等同視覺或物理校準。
+
+### 12.2 新實機圖可支持的觀察
+
+- **近距圖 debug3：**畫面可辨識密集、規律、週期性較強的細紋；這證明上一輪 silkDetailCoverageGain=0.60／silkDetailColorGain=0.48 後仍保留明顯 procedural pattern。它不能證明真實 loop geometry 正確，也不能單憑這張圖斷定 aliasing，因為缺少相同相機／解析度下的 reference crop。
+- **遠距圖 debug4：**細紋大多聚合成平滑、偏中性的深灰布面；膝部有局部較亮區。這與目標照片的深藍黑、低光澤、柔和寬幅亮度變化只有部分一致。膝部亮區不能直接標成 knee transmission：也可能包含 surface reflection、skin shading、curvature、pose 或曝光差異。
+- **區域覆蓋不足：**兩張新圖沒有提供與目標照片相同的上部弧形深色帶、完整膝部近拍及交疊姿勢，因此本輪不能驗證 construction-zone、layer count、upper band 或 far/near compositing。
+- **背景條件：**新圖使用白色 diagnostic background。這有助於觀察輪廓與透明邊界，但不是受控 backlit transmission target，也不代表最終場景背景。
+
+### 12.3 對現行 shader 方法的修訂
+
+現行 shaders/hosiery.hlsl 將 knit、filament、slub、wale 四個 lanes 的輸出先以共同 resolved footprint scalar 衰減，再由兩個 global gains 縮放 coverage 與 color。這種做法成本低且保留既有 ABI，但有兩個可由 source 確認的限制：
+
+1. 不同 lanes 的訊號統計與視覺任務不同：loop/course 的週期性細節、wale 方向性、slub 非週期變化不應被當成同一個 amplitude family。
+2. resolved 直接把訊號往零衰減，沒有明確區分 minified pattern 的平均 coverage／mean color 與高頻 variance；即使不再看見單個 loop，也可能使遠距平均外觀隨 footprint 改變。
+
+後續渲染方法改為以下順序，先做模型正確性，再考慮效能：
+
+- **Lane separation：**分別定義 loop/course、wale、slub 對 coverage 與 color 的獨立權重；不再以單一 global detail gain 同時調整所有 lanes。各權重仍是視覺係數，除非有顯微／量測資料，不命名為 porosity 或 yarn density。
+- **Footprint-aware aggregation：**對週期性 lane，當一個 pixel 覆蓋多個 stitch periods 時，向其預期平均 coverage/color 收斂，而非單純將所有 signal 乘同一個 fade-to-zero。對非週期 slub，分開控制低頻 variance；對 wale，保留可見方向性但避免遠距 alias／moire。
+- **Reflection separation：**保留現有 anisotropic GGX 作 surface-reflection baseline；不因遠距畫面偏灰就直接降低 roughness、提高 F0、加 isotropic lobe 或 LTC sheen。須先固定 light size／direction、exposure 與 tone mapping，否則這些參數互相補償。
+- **Coverage／transmission separation：**保持 legacy baseDensity=0.966 標示為 empirical appearance term；在 radiometric contract 和材料 metadata 未建立前，不把 shader alpha 重新命名為 pore fraction，也不把 skin visible patch 直接當成 transmission measurement。
+- **Construction／deformation／overlap separation：**照片上部深色帶、膝部亮區、交疊暗區各自作獨立驗收區域；construction zone、fabric strain、layer count、contact shadow 分開建模，未知構造保留 unknown。
+
+本輪沒有修改 HLSL 或 renderer source。以上是根據現有兩張實機圖與 source audit 修訂的下一階段方法規格；需先取得 matched reference crops，再實作 lane-specific filtering，避免在缺乏可比影像時以猜測係數反覆調色。
+
+### 12.4 下一個可驗收工作切片
+
+1. 建立固定相機／viewport／腿部姿勢／曝光／光源／tone mapping／背景的 capture preset，至少 near、mid、far 三個距離。
+2. 對同一 pose 分別保存 hosiery full-leg、thigh close-up、knee close-up、upper-band region、leg-overlap 五種 crop；對照 reference crop 時使用同一輸出尺寸與相同 crop framing。
+3. 以純 shader debug views 分離 coverage、detail lane、normal／wale direction、reflection、shadow；debug view 只用於診斷，不作最終外觀。
+4. 再實作 lane-specific gains 與 footprint mean/variance aggregation；保留目前 GGX、alpha blend、two-sided passes、far/near order、yarn-shadow resources 與 C/HLSL ABI，除非診斷證據指出它們是問題來源。
+5. 重新跑 Debug／Release build、19 個 SM5.0 shader entries、D3D11.1 runtime；同條件新圖與 GPU timing 另行驗收，不沿用本輪舊圖作 post-change PASS。
 
 ## 11. 專案內部規格與 source 索引
 

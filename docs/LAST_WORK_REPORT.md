@@ -1,64 +1,42 @@
-# 本輪工作報告（2026-12-23：hosiery shader 視覺響應第一階段）
+# 本輪工作報告（2026-12-23：第二輪 hosiery 實機比較與渲染方法修訂）
 
 ## 結論
 
-已把使用者指定的參考 PNG 與兩張實機截圖作直接比較，並對既有 shaders/hosiery.hlsl 做局部視覺響應調整。這是第一階段、未校準的外觀擬合，不是新物理材質模型，也不是已通過實機驗收的改善結論。
+已讀取工作提示、目前 DeepSeek 分析、渲染／物理規格、現行 HLSL、renderer contract，以及使用者最新上傳的兩張實機圖與人工 logs。已修訂 docs/DEEPPSEEK_ADV.md、docs/IMPLEMENT_DETAIL.md、docs/HOSIERY_DENIER_AND_RENDERING.md、docs/WORK_STATUS.md 與 docs/WORK_LOG.md。
 
-Branch：native-d3d11-stable-0.0
+**本輪沒有修改 HLSL／C source 或 renderer。** 修訂的是下一個 rendering model slice；不把尚未實作的 lane-specific filtering 寫成現況。
 
-## 比較依據
+## 影像與證據
 
-- 目標圖：ref/FZKcu4DaMAg3ag6_M.png，2143×2325 RGBA8、sRGB；blob 59becd12219ee701c7e3c5fbe5c44be24b554676。
-- 近距實機圖：tests/test_general_debug1.png；blob cd4a30142c4fc15362d5f50a1e6eddd4849c472c。
-- 遠距實機圖：tests/test_general_debug2.png；blob d48aeea400dfb99bbf5db56d06d86b8695236489。
+- 近距：tests/test_general_debug3.png，blob 85794b681b1634c27c42499e96325f4fd6b624d9。仍可見密集、規律、週期性 procedural knit pattern。
+- 遠距：tests/test_general_debug4.png，blob dffc2607f07ef0bf576b47497215aae8009b0959。布面較平滑、偏中性深灰，膝部有局部亮區；不能將亮區直接判為透射。
+- 目標：ref/FZKcu4DaMAg3ag6_M.png，blob 59becd12219ee701c7e3c5fbe5c44be24b554676，4,694,379 bytes。檔案與 blob 已核實，但完整 PNG payload 超出本輪影像檢視通道可接收範圍，故本輪未能重新放大檢視該 PNG 的局部像素。細節目標沿用前一輪對使用者上傳 1887×2048 sRGB WebP 副本的直接觀察；不虛稱完成 PNG crop inspection。
+- 新截圖採白色 diagnostic background，沒有與目標照片統一相機、曝光、光源、姿勢與背景。它們可證明目前 shader 的實機輸出，不構成 pixel match、BRDF fit 或 transmission calibration。
 
-目標圖呈深藍黑／冷炭灰、柔和低光澤與低對比細節。近距實機圖的規律 knit 紋理過於明顯；遠距實機圖的整體絲襪則較灰、較中性。由於來源照片與實機截圖未固定相機響應、曝光、光源幾何、姿勢與背景 radiance，這些判斷只用來確定調整方向，不作 pixel-level calibration。
+## 人工測試紀錄
 
-## 實際修改
+- tests/compile.log blob 6705e27b399c4efb413d744f7380e863f1a44d4d：3,388,966 assertions、113-step serial／parallel trajectory match、jobs／wool、Win32 input 17/17、Debug／Release builds、19 個 SM5.0 shader entries、package／PE audit。
+- tests/debug.log blob 1187de5251f01b9824e042e21cc231d1b005afea：D3D11 FL 11_1、3,761 frames、33 CPU／11 GPU metrics、4 dropped GPU samples、0 query errors、正常 shutdown。GPU scene draw avg 39.7310 ms；hosiery left/right avg 2.1696／4.3085 ms。這些是不同 query scopes，不可相加成 frame time。
+- 上述是使用者最新人工 logs，按工作規範接受其記錄結果；但它們不證明實物光學校準。
 
-僅修改 shaders/hosiery.hlsl：
+## 渲染方法修訂
 
-1. 將現有未校準黑色 dye response 從 (0.092,0.091,0.098) 改為較冷的藍黑 (0.028,0.033,0.050)。
-2. 新增 silkDetailCoverageGain=0.60 與 silkDetailColorGain=0.48，縮放現有 knit／filament／slub／wale 紋理對 coverage／顏色的輸出貢獻，以及 stretched-knit 的相應項，以降低近距紋理對比。
+現行 shader 對 knit、filament、slub、wale 共用 footprint resolve，再共用 coverage/color gains。近景仍可見規律細紋，表示只降低 global gain 不足以處理不同 lane 的統計特性；遠景則不能只靠 pattern 消失來證明 minification 正確。
 
-保留原始 lane 生成、UV frequency、fwidth 與 footprint thresholds；不將紋理改為 mip texture，也沒有新增 resource 或 shader entrypoint。
+下一個 HLSL slice 應：
+1. 分離 loop/course periodic detail、wale directionality 與 slub variation。
+2. 分別控制各 lane 對 coverage 與 color 的 amplitude。
+3. 對 periodic signals 做 footprint-dependent mean/variance aggregation：保留未解析 pattern 的平均 coverage/color，只逐步消除高頻 variance；避免所有 lanes 共用 fade-to-zero。
+4. 保留 anisotropic GGX baseline；不因目前 unmatched captures 改 F0、roughness、加 isotropic lobe 或 LTC sheen。
+5. 保持 legacy baseDensity=0.966 的 empirical 標記；不新增未量測的 knee transmission、porosity 或 panel construction。
+6. 先建立固定 camera／viewport／pose／exposure／light／tone mapping／background capture preset，再作 near/mid/far、upper-band、knee、overlap matched comparisons。
 
-## 未修改項目與原因
+## 遞迴影響與驗證界線
 
-- baseDensity=0.966、view-angle coverage 與 stretch retention：仍是 legacy visual heuristic；照片不足以推出物理 opacity／porosity。
-- F0、wale/course roughness、GGX／Smith／Schlick、方向光近似：截圖沒有受控 BRDF／光源資料，故不以視覺印象擬合物理參數。
-- alpha output、SRC_ALPHA／INV_SRC_ALPHA blend、LESS_EQUAL、depth-write disabled、far/near leg ordering、兩面 pass、intact-yarn shadow 與 skin receiver：目前 renderer 已有完整管線，沒有證據要求重寫。
-- 上部深色帶、膝部局部透出：照片無法判定 panel／reinforcement／double layer，也無法量化孔隙或透射，因此未新增 zone mask、panel model 或 knee transmission。
-- 未修改 docs/DEEPPSEEK_ADV.md；該文件的現有內容只作為既有模型設計背景，這一輪不是逐條比較 DeepSeek 建議。
+已檢查現行 hosiery HLSL、detail lanes／footprint resolve、renderer pass order／blend／depth／two-sided leg ordering、intact-yarn shadow／skin receiver、物理路線與校準規格。本輪只修改文件，沒有修改 shader、C source、renderer state、resource lifecycle、ABI、build scripts、tests、CSO 或人工 logs；因此不需宣稱 source/build/runtime post-change PASS。
 
-## 遞迴影響檢查
+目標 PNG 的全解析度局部放大檢視未能完成，已在報告與設計文件中明確記錄。下一輪如需依實物微結構決定 lane frequency／phase，必須先解決此影像檢視限制或由使用者提供局部 crop。
 
-已檢查 active hosiery PS entrypoint、四個 detail lanes、PS derivatives、alpha／coverage 輸出、C/HLSL constant-buffer 與 vertex input ABI、renderer 的 blend／depth／cull state、遠近腿繪製順序、yarn-shadow caster／skin receiver，以及 silk.html 的 legacy hosiery shader 段落。
+## 下一個工作閘門
 
-本次 HLSL 修改只新增三個 shader-local static constants，並調整既有 coverage／color 輸出項。沒有更動 C source、cbuffer fields、vertex layout、shader resource slots、samplers、textures、CSO packaging、renderer state、pass order、資源生命週期或 pointer/camera／simulation code。
-
-同步更新：
-- docs/IMPLEMENT_DETAIL.md：記錄現行 dye／detail gains 與不變的 rendering contract。
-- docs/HOSIERY_DENIER_AND_RENDERING.md：新增本次圖像對照、未校準視覺調整及驗收限制。
-- docs/D3D_11_1_OPT_GUIDE：補充此類 PS response gain 不應與物理參數或效能優化混淆。
-- docs/WORK_STATUS.md、docs/WORK_LOG.md、本報告：記錄 source slice 與驗收界線。
-
-## 驗證狀態
-
-完成 GitHub source update、字串 replacement guard、source-level scope 檢查與更新後 read-back。尚未完成：
-
-- UCRT64 scripts/build.sh debug／release；
-- SM5.0／D3DCompile shader compilation；
-- Windows D3D11.1 FL 11_1 runtime；
-- post-change near/far screenshot comparison、GPU profiling 或 physical sample calibration。
-
-目前 tests/compile.log 記載的 3,388,966 assertions 與 19 個 shader entries，以及 tests/debug.log 的 FL 11_1 runtime，都是這次 HLSL 修改前的人工測試結果；沒有修改兩份 log，也沒有把它們當成本次修改的 PASS。
-
-## 下一個實機驗收
-
-在目標 Windows/UCRT64 重新執行 Debug／Release build。若 build 成功，沿用與原圖相同的 viewport、相機、腿部姿勢及距離，輸出：
-
-- tests/test_general_debug3.png：近距離大腿／絲襪紋理，與原 debug1 相同視角。
-- tests/test_general_debug4.png：遠距離雙腿整體光澤與色調，與原 debug2 相同視角。
-
-新圖回來前，只能稱這次改動為 visually guided source candidate，不能宣稱實機畫面已改善或驗收完成。
+取得相同視角的實物近拍 crop，並建立固定條件的 native near/mid/far／knee／upper-band／overlap captures；再實作 lane-specific amplitudes 與 footprint mean/variance aggregation。新 HLSL 必須重新執行 Debug／Release build、SM5.0 shader compile、D3D11.1 runtime 與 matched visual acceptance。

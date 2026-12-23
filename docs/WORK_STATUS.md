@@ -2,16 +2,15 @@
 
 更新日期：2026-12-23
 工作分支：native-d3d11-stable-0.0
-目前 source／regression commit：[ac398bfe7cfae4475d32bc4042436884a66c2cd5](https://github.com/einekuhmachtmuh/silk/commit/ac398bfe7cfae4475d32bc4042436884a66c2cd5)（stocking derived-data staged normal scratch reuse／profiling）。
-本狀態更新前 branch HEAD：ac398bfe7cfae4475d32bc4042436884a66c2cd5；本次文件更新會另建立 docs commit。
+目前 source commit：[43c765b1138460577237acfbc4c61386462268b7](https://github.com/einekuhmachtmuh/silk/commit/43c765b1138460577237acfbc4c61386462268b7)（hosiery dye／detail response visual-fit candidate）；最新 branch HEAD 為使用者上傳 logs／截圖的 [6d473c7f9765131efb4290b8716d655d69362f01](https://github.com/einekuhmachtmuh/silk/commit/6d473c7f9765131efb4290b8716d655d69362f01)。
 
-最新人工 compile log：[tests/compile.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/compile.log)，blob 7a8db47654a66b6e0edb28a3efa9f53471bb95ab：Debug math／profile／geometry／skirt tests 3,388,958 assertions；stocking-to-skirt serial／parallel trajectory 113 fixed steps matched；jobs／wool regression PASS；Win32 input replay 17/17；Debug／Release app build、19 個 SM5.0 entrypoints、package／PE audit PASS。該 log 在本次 source commit 前產生，不包含本次 staged helper 與新增 regression assertions。
+最新人工 compile log：[tests/compile.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/compile.log)，blob 6705e27b399c4efb413d744f7380e863f1a44d4d：3,388,966 assertions；113-step serial／parallel stocking-to-skirt trajectory matched；jobs／wool tests；Win32 input 17/17；Debug／Release builds；19 個 SM5.0 shader entries；package／PE audit 顯示 app 無 D3DCompiler dependency、無 MSYS2／MinGW runtime imports，shader checker 未打包。這是使用者最新人工紀錄。
 
-最新人工 Debug runtime log：[tests/debug.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/debug.log)，blob c934512aec4a3b1f29d78ff0452343b28d7f4af1：D3D11 Feature Level 11_1、1,291 frames、29 CPU metrics、11 GPU metrics、4 dropped GPU query samples、0 query errors、正常 shutdown。修改前 stocking.derived_data parent scope n=577、平均 5.4824 ms；該值是本次 source 修改前的 profiling baseline，不是本次結果。新 child scopes 與 parent scope 重疊，不可相加；GPU／FPS 亦不得由此 CPU scope 推論。
+最新人工 Debug runtime log：[tests/debug.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/debug.log)，blob 1187de5251f01b9824e042e21cc231d1b005afea：D3D11 FL 11_1、3,761 frames、33 CPU metrics、11 GPU metrics、4 dropped GPU samples、0 query errors、正常 shutdown。GPU scene_draw scope avg 39.7310 ms；hosiery left／right scopes avg 2.1696／4.3085 ms。這些是各自 GPU query scopes，不可相加成 frame time，也不是視覺品質指標。
 
-使用者回報最新 Debug／Release 實機畫面正常；該視覺觀察早於本次 source commit，因此只作為先前版本的視覺 baseline。
+最新實機圖：[debug3 近距](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/test_general_debug3.png)，blob 85794b681b1634c27c42499e96325f4fd6b624d9；[debug4 遠距](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/test_general_debug4.png)，blob dffc2607f07ef0bf576b47497215aae8009b0959。兩圖是上一輪 HLSL global gains 修改後的 runtime output。近景仍可見規律細紋；遠景較平滑、偏中性深灰，膝部有局部亮區。白色 diagnostic background 與未固定拍攝條件限制其與實物照片的比較。
 
-本次 source／test diff 已由 GitHub commit read-back，並檢查 helper 呼叫點、數值運算順序、scratch ownership、失敗路徑、兩 chart atomic commit 與 regression source。**本次 source commit 尚未執行 post-change Windows/UCRT64 Debug tests、Release build／PE audit、D3D11 runtime、實機畫面或新 timing；以上均為 pending。** 不得把修改前 logs／畫面當成本次驗收。
+本輪工作只更新 rendering-model 設計文件與驗收狀態，沒有修改 HLSL／C source 或 renderer。下一個 shader 切片是 lane-specific amplitude 與 footprint mean/variance aggregation；目前不宣稱已實作或通過驗收。目標 PNG 本輪能核實 Git blob／檔案大小，但未能將完整 4.69 MB PNG payload 傳入影像檢視工具；詳細說明見 LAST_WORK_REPORT.md。之前對使用者上傳 WebP 副本的觀察仍可參考，但不冒稱本輪完成 PNG 局部放大檢視。
 
 文件職責：本文件為 current-state 摘要；日期化影響檢查見 WORK_LOG.md；本輪完整變更與驗證界線見 LAST_WORK_REPORT.md。
 

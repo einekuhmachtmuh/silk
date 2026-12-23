@@ -1827,3 +1827,13 @@ V1（schemaVersion=1）與 V2（schemaVersion=2）仍以舊 single-JSON path 解
 調整只在 pixel shader 的既有輸出係數上生效；沒有新增 constant-buffer 欄位、resource、texture、sampler、shader entrypoint 或 C-side state。`silkKnitDetail` 的四個 lane、頻率與 `fwidth` footprint resolve 保持原樣；HLSL derivatives 仍只在 PS 使用。F0、roughness、legacy 0.966 density、alpha/blend contract、far/near ordering、兩面 pass、yarn shadow 及 skin receiver 均未修改。
 
 本 commit 僅完成 source／文件更新與靜態差異檢查。最新人工 `tests/compile.log`、`tests/debug.log` 是修改前紀錄；目標 UCRT64 Debug／Release build、19 個 shader entries、FL 11_1 runtime、近／遠距新截圖與視覺 acceptance 均待本次 source 更新後重新執行。
+
+#### 7.10.10 Stable-branch hosiery multi-scale review（2026-12-23）
+
+新實機圖 tests/test_general_debug3.png（近距）與 tests/test_general_debug4.png（遠距）是在上一輪 silkDetailCoverageGain=0.60／silkDetailColorGain=0.48 的 source 上產生。近距仍能看見密集、規律的 procedural knit pattern；遠距則聚合為較平滑、偏中性的深灰布面，膝部有局部亮區。這只能作本版輸出觀察，不能與未固定曝光／光源／姿勢的實物照片作定量差值。
+
+現行 silkKnitDetail 的四個 lanes 共用 resolved scalar，coverage／color 再共用兩個 global gains。後續應將 loop/course、wale、slub 的 coverage 與 color amplitude 分離，並對 periodic loop signal 做 footprint-aware mean/variance aggregation；minification 時保留其平均覆蓋與平均顏色，逐步移除不可解析的高頻 variance。Wale directionality 與非週期 slub variation 需獨立處理。這是下一個 rendering-model change，不是本次已實作功能。
+
+Reflection 保留 anisotropic GGX baseline；本輪不改 F0、roughness、light lobes、alpha contract、renderer ordering、shadow resources 或 ABI。baseDensity=0.966 仍是 legacy empirical response，不是 measured opacity／porosity。膝部亮區可能混合 reflection、skin response、curvature、pose 與 transmission，不能單憑此圖新增 knee-transmission term。
+
+本輪沒有修改 C/HLSL source、renderer state、resource lifecycle、shader ABI 或 tests；本節只定義下一個模型切片與驗收依據。

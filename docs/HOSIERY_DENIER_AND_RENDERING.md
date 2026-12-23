@@ -647,3 +647,9 @@ https://jcgt.org/published/0003/02/03/
 未改動 `baseDensity=0.966`、view-angle／stretch retention、F0、roughness axes、GGX／Smith／Schlick 反射結構、光源方向與 phase、hem／seat response、alpha output、透明 blend／depth／leg ordering、yarn-shadow resources／skin receiver、C/HLSL ABI 或 runtime resource 數量。沒有新增 panel mask、knee transmission 或其他由照片無法證實的材料機制。
 
 這些改動只屬 visually guided、uncalibrated appearance tuning。比較圖沒有統一曝光、相機響應、光源幾何與腿部姿勢，故不能宣稱已匹配實物或完成 120D 光學校準。新的 Debug／Release shader compile、D3D11.1 runtime 與固定條件近／遠距 capture 尚待目標 Windows/UCRT64 環境驗收。
+
+## Native hosiery visual review（2026-12-23：第二輪實機圖）
+
+本輪新圖 tests/test_general_debug3.png／tests/test_general_debug4.png 顯示：上一輪 global gains 後近景仍有規律的高頻 knit pattern；遠景則已平滑化為深灰布面，膝部有局部亮區。這些圖使用白色 diagnostic background，且未提供與目標照片相同的相機、曝光、光源與姿勢，故只作 qualitative runtime evidence。
+
+下一階段不應繼續盲目降低全域 detail gain。應分開 loop/course periodic signal、wale directionality 與 slub variation，對 periodic lane 建立 footprint-dependent mean/variance aggregation，使細節在低於 pixel resolution 時收斂到穩定平均 coverage/color，而不是共同乘上 fade-to-zero scalar。Reflection 仍以 anisotropic GGX 作 baseline；在受控 lighting 前不改 F0／roughness，也不新增 LTC sheen。Coverage alpha 仍不得當成 pore fraction；膝部亮區亦不能單獨證明 transmission。
