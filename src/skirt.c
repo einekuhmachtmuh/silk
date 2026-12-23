@@ -1568,21 +1568,50 @@ static int silk_skirt_allocate_grid_mesh(
 	return 1;
 }
 
-static int silk_skirt_build_mesh_bounds(SilkGeometryMesh *mesh)
+typedef struct SilkSkirtBoundsPartial
 {
-	double minimum[3] = {DBL_MAX, DBL_MAX, DBL_MAX};
-	double maximum[3] = {-DBL_MAX, -DBL_MAX, -DBL_MAX};
-	double center[3];
-	double radius_squared = 0.0;
-	double radius;
-	size_t vertex_index;
-	float radius_float;
+	double minimum[3];
+	double maximum[3];
+	double radius_squared;
+} SilkSkirtBoundsPartial;
 
-	if (mesh == NULL || mesh->positions == NULL || mesh->vertex_count == 0u)
+typedef struct SilkSkirtBoundsContext
+{
+	const SilkVec3 *positions;
+	size_t vertex_count;
+	size_t grain_size;
+	size_t partial_count;
+	SilkSkirtBoundsPartial *partials;
+	double center[3];
+} SilkSkirtBoundsContext;
+
+static int silk_skirt_build_mesh_bounds_aabb_range(
+	void *opaque,
+	size_t begin,
+	size_t end)
+{
+	SilkSkirtBoundsContext *context = (SilkSkirtBoundsContext *)opaque;
+	SilkSkirtBoundsPartial *partial;
+	size_t partial_index;
+	size_t vertex_index;
+
+	if (context == NULL || context->positions == NULL ||
+		context->partials == NULL || context->grain_size == 0u ||
+		end > context->vertex_count || begin > end)
 		return 0;
-	for (vertex_index = 0u; vertex_index < mesh->vertex_count; ++vertex_index)
+	/*
+	 * parallel_for guarantees each submitted range is at least grain_size
+	 * elements wide. The caller-thread fallback starts at zero, so each
+	 * range owns one distinct partial slot.
+	 */
+	partial_index = begin / context->grain_size;
+	if (partial_index >= context->partial_count)
+		return 0;
+	partial = &context->partials[partial_index];
+
+	for (vertex_index = begin; vertex_index < end; ++vertex_index)
 	{
-		const SilkVec3 point = mesh->positions[vertex_index];
+		const SilkVec3 point = context->positions[vertex_index];
 		const double coordinates[3] = {
 			(double)point.x, (double)point.y, (double)point.z
 		};
@@ -1592,36 +1621,144 @@ static int silk_skirt_build_mesh_bounds(SilkGeometryMesh *mesh)
 		{
 			if (!isfinite(coordinates[axis]))
 				return 0;
-			minimum[axis] = fmin(minimum[axis], coordinates[axis]);
-			maximum[axis] = fmax(maximum[axis], coordinates[axis]);
+			partial->minimum[axis] =
+				fmin(partial->minimum[axis], coordinates[axis]);
+			partial->maximum[axis] =
+				fmax(partial->maximum[axis], coordinates[axis]);
+		}
+	}
+	return 1;
+}
+
+static int silk_skirt_build_mesh_bounds_radius_range(
+	void *opaque,
+	size_t begin,
+	size_t end)
+{
+	SilkSkirtBoundsContext *context = (SilkSkirtBoundsContext *)opaque;
+	SilkSkirtBoundsPartial *partial;
+	size_t partial_index;
+	size_t vertex_index;
+
+	if (context == NULL || context->positions == NULL ||
+		context->partials == NULL || context->grain_size == 0u ||
+		end > context->vertex_count || begin > end)
+		return 0;
+	partial_index = begin / context->grain_size;
+	if (partial_index >= context->partial_count)
+		return 0;
+	partial = &context->partials[partial_index];
+
+	for (vertex_index = begin; vertex_index < end; ++vertex_index)
+	{
+		const SilkVec3 point = context->positions[vertex_index];
+		const double dx = (double)point.x - context->center[0];
+		const double dy = (double)point.y - context->center[1];
+		const double dz = (double)point.z - context->center[2];
+		const double distance_squared = dx * dx + dy * dy + dz * dz;
+
+		if (!isfinite(distance_squared))
+			return 0;
+		partial->radius_squared =
+			fmax(partial->radius_squared, distance_squared);
+	}
+	return 1;
+}
+
+static int silk_skirt_build_mesh_bounds(SilkGeometryMesh *mesh)
+{
+	const size_t grain_size = 1024u;
+	SilkSkirtBoundsPartial partials[
+		((size_t)SILK_SKIRT_HEM_VERTEX_COUNT / 1024u) + 1u];
+	SilkSkirtBoundsContext context;
+	double minimum[3] = {DBL_MAX, DBL_MAX, DBL_MAX};
+	double maximum[3] = {-DBL_MAX, -DBL_MAX, -DBL_MAX};
+	double radius_squared = 0.0;
+	double radius;
+	size_t partial_count;
+	size_t partial_index;
+	size_t vertex_index;
+	float radius_float;
+
+	/*
+	 * This helper is private to the fixed outer and hem-facing skirt grids.
+	 * Keep its scratch bounded by the larger of those two mesh topologies.
+	 */
+	if (mesh == NULL || mesh->positions == NULL || mesh->vertex_count == 0u ||
+		mesh->vertex_count > (size_t)SILK_SKIRT_HEM_VERTEX_COUNT)
+		return 0;
+
+	partial_count = mesh->vertex_count / grain_size + 1u;
+	if (partial_count > sizeof(partials) / sizeof(partials[0]))
+		return 0;
+	for (partial_index = 0u; partial_index < partial_count; ++partial_index)
+	{
+		size_t axis;
+		for (axis = 0u; axis < 3u; ++axis)
+		{
+			partials[partial_index].minimum[axis] = DBL_MAX;
+			partials[partial_index].maximum[axis] = -DBL_MAX;
+		}
+		partials[partial_index].radius_squared = 0.0;
+	}
+
+	context.positions = mesh->positions;
+	context.vertex_count = mesh->vertex_count;
+	context.grain_size = grain_size;
+	context.partial_count = partial_count;
+	context.partials = partials;
+	context.center[0] = 0.0;
+	context.center[1] = 0.0;
+	context.center[2] = 0.0;
+
+	if (!silk_jobs_parallel_for(
+			mesh->vertex_count, grain_size,
+			silk_skirt_build_mesh_bounds_aabb_range, &context))
+		return 0;
+	for (partial_index = 0u; partial_index < partial_count; ++partial_index)
+	{
+		size_t axis;
+		for (axis = 0u; axis < 3u; ++axis)
+		{
+			minimum[axis] =
+				fmin(minimum[axis], partials[partial_index].minimum[axis]);
+			maximum[axis] =
+				fmax(maximum[axis], partials[partial_index].maximum[axis]);
 		}
 	}
 	for (vertex_index = 0u; vertex_index < 3u; ++vertex_index)
 	{
-		center[vertex_index] = 0.5 * (minimum[vertex_index] + maximum[vertex_index]);
-		if (!isfinite(center[vertex_index]) || fabs(center[vertex_index]) > (double)FLT_MAX)
+		const double center = 0.5 * (minimum[vertex_index] + maximum[vertex_index]);
+		if (!isfinite(center) || fabs(center) > (double)FLT_MAX)
 			return 0;
+		context.center[vertex_index] = center;
 	}
-	mesh->bounds_center.x = (float)center[0];
-	mesh->bounds_center.y = (float)center[1];
-	mesh->bounds_center.z = (float)center[2];
+	mesh->bounds_center.x = (float)context.center[0];
+	mesh->bounds_center.y = (float)context.center[1];
+	mesh->bounds_center.z = (float)context.center[2];
 	if (!silk_math_is_finite_float(mesh->bounds_center.x) ||
 		!silk_math_is_finite_float(mesh->bounds_center.y) ||
 		!silk_math_is_finite_float(mesh->bounds_center.z))
 		return 0;
 
-	for (vertex_index = 0u; vertex_index < mesh->vertex_count; ++vertex_index)
-	{
-		const SilkVec3 point = mesh->positions[vertex_index];
-		const double dx = (double)point.x - (double)mesh->bounds_center.x;
-		const double dy = (double)point.y - (double)mesh->bounds_center.y;
-		const double dz = (double)point.z - (double)mesh->bounds_center.z;
-		const double distance_squared = dx * dx + dy * dy + dz * dz;
+	/*
+	 * The legacy radius pass subtracts the stored float center, not the
+	 * unrounded double midpoint. Keep that exact numerical contract.
+	 */
+	context.center[0] = (double)mesh->bounds_center.x;
+	context.center[1] = (double)mesh->bounds_center.y;
+	context.center[2] = (double)mesh->bounds_center.z;
+	for (partial_index = 0u; partial_index < partial_count; ++partial_index)
+		partials[partial_index].radius_squared = 0.0;
 
-		if (!isfinite(distance_squared))
-			return 0;
-		radius_squared = fmax(radius_squared, distance_squared);
-	}
+	if (!silk_jobs_parallel_for(
+			mesh->vertex_count, grain_size,
+			silk_skirt_build_mesh_bounds_radius_range, &context))
+		return 0;
+	for (partial_index = 0u; partial_index < partial_count; ++partial_index)
+		radius_squared =
+			fmax(radius_squared, partials[partial_index].radius_squared);
+
 	radius = sqrt(radius_squared);
 	if (!isfinite(radius) || radius > (double)FLT_MAX)
 		return 0;
