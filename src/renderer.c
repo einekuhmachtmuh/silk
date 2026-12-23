@@ -2528,20 +2528,6 @@ static void silk_renderer_gpu_profiler_mark_scope_end(
 	scope->end_issued = 1;
 }
 
-static void silk_renderer_gpu_profiler_mark_shadow_begin(
-	SilkRenderer *renderer,
-	SilkRendererGpuQuerySlot *slot)
-{
-	silk_renderer_gpu_profiler_mark_scope_begin(renderer, slot, SILK_RENDERER_GPU_SCOPE_YARN_SHADOW);
-}
-
-static void silk_renderer_gpu_profiler_mark_shadow_end(
-	SilkRenderer *renderer,
-	SilkRendererGpuQuerySlot *slot)
-{
-	silk_renderer_gpu_profiler_mark_scope_end(renderer, slot, SILK_RENDERER_GPU_SCOPE_YARN_SHADOW);
-}
-
 static void silk_renderer_gpu_profiler_mark_scene_begin(
 	SilkRenderer *renderer,
 	SilkRendererGpuQuerySlot *slot)
