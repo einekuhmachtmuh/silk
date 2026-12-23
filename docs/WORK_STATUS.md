@@ -1,5 +1,25 @@
 # Native D3D11 專案工作狀態
 
+## 最新 checkpoint（2026-12-23：stable device-result performance optimization）
+
+工作分支：`perf/device-result-optimization-2026-12-23-rebased`；基準分支：`native-d3d11-stable-0.0`（stable 原分支未修改）。
+
+### 目標與實機基線
+- 使用者指定目前 stable branch 的實機效果為最終產品結果；不再以 `silk.html` 畫面／solver／shader 作為驗收標準。所有優化以目前實機視覺與互動結果為 frozen baseline。
+- 最新人工 `tests/debug.log`：`renderer.scene_draw_gpu` n=172 avg=27.8526 ms；`skirt.render_flush` n=176 avg=11.5832 ms；`stocking.derived_data` n=72 avg=5.2790 ms；`skirt.fixed_step` n=657 avg=3.9171 ms；`stocking.fixed_step` n=354 avg=2.2962 ms；`renderer.diagnostic_pass` n=176 avg=4.1827 ms；`simulation.fixed_step_batch` n=176 avg=19.2729 ms。這些 scopes 不可相加；GPU draw 與 CPU submission 不可混為一談。
+- `tests/compile.log`／`tests/debug.log` 已完整讀取並作為本輪起始實機基線；本輪未覆寫兩份人工 logs。
+
+### 本輪 source 優化
+- `shaders/hosiery.hlsl`：兩組 anisotropic GGX light lobes 共用 per-pixel `NoV` 與 view-side Smith `lambda`；只計算一次並傳入兩個 lobe。`src/renderer.c` 將 view/key/edge directions 與 display-clock softbox vector 在 CPU 正規化後寫入既有 cbuffer；HLSL 移除對這些 frame-uniform vectors 的 per-pixel normalize/sin。`phase.yzw` 重用原有 float4 cbuffer 的未用欄位，沒有改 cbuffer size/offset、VS/PS signature、input layout、SRV/sampler slots、blend/depth/cull states、derivative stage 或 alpha/color equations。CPU/GPU 浮點正規化可能有末位差異，仍須 image comparison。
+- `src/skirt.c`／`src/skirt.h`：加入 owner-lifetime normal scratch；dynamic outer／hem mesh face-normal accumulation 分成固定四個 triangle partitions，各 partition 寫入獨立 accumulator，完成後按固定順序 reduction。Partition boundaries 不依 worker count，避免 serial／parallel job count 改變 summation grouping；rest-geometry initialization 保留原 serial builder。
+- `src/stocking.c`／`src/geometry.h`／`src/geometry.c`：derived normals／stretch 的 staged arrays 改為由各 `SilkStockingMesh` 持有並跨 frame 重用；保留 atomic commit、finite validation 與原有 mesh outputs，移除每次 derived update 的四次 malloc/free。內層 geometry normal builder 仍保留其 temporary normals allocation。
+- 文件更新：`WORK_PROMPT.txt`、`IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、`D3D_11_1_OPT_GUIDE`、`WORK_STATUS.md`、`LAST_WORK_REPORT.md`、`WORK_LOG.md`。未修改人工 logs。
+
+### 驗證界線
+- 本輪沒有 Windows/UCRT Debug／Release build、`make test`、SM5 D3DCompile、DXBC inspection、D3D11 runtime、GPU timestamp 或同條件 image comparison。
+- 因此以上只記錄 source-level optimization；不得宣稱已編譯、測試通過、畫面等價或性能提升。下一 gate 是目標 Windows 主機完整 Debug／Release build 與 regression，然後以相同場景／相機／光照／解析度／操作序列更新人工 logs 並比較 GPU image／timing。
+
+
 更新日期：2026-12-23
 工作分支：native-d3d11-stable-0.0
 本輪工作：回退未解決褲襪局部露膚、且使褲襪外觀惡化的 stretch-dependent hosiery alpha 修正
