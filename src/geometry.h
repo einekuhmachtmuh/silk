@@ -372,6 +372,9 @@ typedef struct SilkStockingMesh
 	SilkVec3 *rest_wale;
 	float *uvs;
 	float *stretch;
+	/* Reusable staging buffers for atomic per-frame derived-data updates. */
+	SilkVec3 *derived_normal_scratch;
+	float *derived_stretch_scratch;
 	uint32_t *indices;
 	size_t vertex_count;
 	size_t index_count;
