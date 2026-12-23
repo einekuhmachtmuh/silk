@@ -2818,3 +2818,33 @@ Source files and relevant call sites were read back from the branch after commit
 - 使用者提供本輪開始前 Debug／Release 實機畫面均正常；本輪 source 修改後仍需目標 Windows build／runtime 確認。尚無新的 timing results，不能宣稱 row reuse 已改善實測 frame time。
 - 下一步在目標 Windows/UCRT 執行 `scripts/build.sh debug`、`scripts/build.sh release`；確認 hem-facing expanded regression 與 Release timer compile-out，再以相同操作收集 `skirt.hem_facing.*` 子階段 timing。根據 vertices／normals／bounds 哪個仍佔主導，決定下一個 CPU optimization；不因本輪結果推論需改 HLSL 或 GPU solver。
 
+## 2026-12-23：skirt area-weighted normal magnitude hot-path optimization
+
+### 起始狀態與量測依據
+
+- 本段起始 branch HEAD：`4c8c230ab8b3d7818323398d977600c058844fcd`。本輪接續 hem-facing row descriptor reuse；沒有撤銷或改動先前 hosiery shader rollback。
+- 起始人工 `tests/debug.log` blob：`aed7f9d18b97e327fd468b9b5d26c69087bc0f9b`；記錄 Feature Level 11_1、749 frames、25 CPU metrics、11 GPU metrics、GPU query errors 0、dropped samples 4。
+- 同一份 log 的 hem-facing child metrics：`row_setup` 0.0019 ms、`vertices` 1.6219 ms、`normals` 2.0556 ms、`seam` 0.0028 ms、`bounds` 1.3807 ms；parent `skirt.render_flush.hem_facing` 平均 5.0660 ms。以這組 children 的平均值而言，normal stage 是最大者；parent／children 為巢狀計時，不得相加。
+- 起始人工 `tests/compile.log` blob：`fae5f52cd63e2c9b2ef8a516df2ab032a72c33de`；記錄 Debug／Release build、19 個 SM5.0 entrypoints、math suite 3,367,606 assertions、native serial／parallel trajectory 113 steps matched、Win32 input 17/17，以及 package／PE audit PASS。這份 log 涵蓋 row descriptor source，但早於本輪 normal arithmetic 與 regression 修改，不能作為本輪新 source 的 PASS 證據。
+
+### Source 與 regression 變更
+
+- `src/skirt.c` commit `203b66fc658bff6d5693ac1f5e47f95cac757f9d`：`silk_skirt_build_mesh_normals` 保留 triangle traversal、double cross-product 計算、index-order accumulation、零向量 threshold 及輸出 finite validation；每個 vertex 的 magnitude 改由 `sqrt(nx*nx + ny*ny + nz*nz)` 求得，取代巢狀 `hypot(hypot(nx, ny), nz)`。新增 magnitude-squared finite validation。
+- 此 helper 的所有呼叫點都位於 skirt 模組的 fixed-grid mesh 建構／flush：rest outer、hem-facing、runtime outer、runtime hem-facing。最大 topology 是 hem-facing mesh 的 152,064 indices（50,688 triangles）；輸入 position components 經 float finite validation，face sums 使用 double。對 finite float 座標與此固定 triangle count，累積 cross-product 分量平方和遠低於 DBL_MAX；若未來把 helper 擴用至任意 imported mesh，必須重新評估此數值界限。
+- `tests/math_test.c` commit `bffbfc7b88c27ffe6199ddd37261e4a4587eee31`：擴充既有八步 near-limit skirt-drag regression，逐一檢查 outer 與 hem-facing normals 為 exact zero vector，或長度與 1 的差不超過 1.0e-5；原有 finite geometry／UV／row UV／cyclic angular-order assertions 保留。
+- 未修改 normal face accumulation order、triangle indices／winding、periodic seam closure、bounds、panel separation、simulation／contact、fixed-step、renderer／GPU resources、HLSL／CSO／ABI、build scripts 或 `silk.html`。
+
+### 遞迴影響檢查
+
+- 回讀 `silk_skirt_build_mesh_normals` 的所有呼叫點：rest geometry 建構的 outer mesh、hem-facing mesh，以及 runtime flush 的 outer／hem-facing mesh；均使用 skirt 模組建立的 fixed-grid topology。沒有把此改動套用至 stocking／skin 或 arbitrary imported meshes。
+- 每個 indexed triangle 仍以同樣三個 position vertices 計算 face cross product，並依原 triangle/index traversal 累加至三個 normal sums。只替換累積向量長度的 scalar calculation；normalize threshold 仍為 1.0e-20，退化值仍寫 exact zero vector，成功值仍逐 component 除以 magnitude，finite guards 與 allocation cleanup 未變。
+- Squared sum 與 robust `hypot` 在 double rounding 上可能有末位差異。新增 regression 不要求 bitwise equality，而檢查明確的 normal invariant（zero 或 unit length，1.0e-5 tolerance）；此測試不單獨證明 normal direction 與舊版逐 bit 相同。Direction formula 與 face accumulation order 未變。
+- `SILK_REF.md` §9.5 已描述 legacy indexed area-weighted normal semantics；本輪依相同 face-cross accumulation 語意實作，沒有修改 HTML source。stable source／test anchors 已更新至 §14.17。
+- `IMPLEMENT_PLAN.md` 的 immutable／derived data reuse 與 profiling-selected hot-path 原則已涵蓋此類小範圍 CPU 優化，不需修改總體計畫。HLSL optimization gate 不適用，因本輪沒有 shader／D3D resource changes。
+
+### 驗證界線與下一 gate
+
+- GitHub read-back 已確認 source／test commits，靜態檢查確認 builder call sites、zero fallback、threshold、finite guard 與 flush stage order。
+- 目前工作環境沒有 MinGW-w64 UCRT compiler、Windows runtime 或 D3D11 Feature Level 11_1 hardware runtime；本輪沒有執行 `scripts/build.sh debug`、`scripts/build.sh release` 或 `make test`。Push commit 亦沒有可用 GitHub Actions workflow runs。新增 unit-normal assertions 尚未執行，不能標示 PASS。
+- 起始人工 logs 的 PASS 不覆蓋本輪 source／test commits；使用者回報的 Debug／Release 畫面正常是本次修改前 baseline，不等於修改後畫面已驗收。尚未取得新的 `skirt.hem_facing.normals` timing，不能宣稱已提升實際效能。
+- 下一 gate：目標 Windows／UCRT 執行 `scripts/build.sh debug`（含完整 `make test`），確認 normal assertions 與其餘 regression；再執行 `scripts/build.sh release`。以同一 camera／scene／drag 操作重新量測 `skirt.hem_facing.normals`，檢查 outer／hem-facing mesh bounds 及畫面／picking，再決定後續優化。
