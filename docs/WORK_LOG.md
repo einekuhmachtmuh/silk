@@ -2981,3 +2981,36 @@ Source files and relevant call sites were read back from the branch after commit
 - Source 與文件皆由 GitHub fetch read-back；以 commit diff 檢查只有預期 sampler、broadphase、兩個 collision call sites 變更。兩個 broadphase call sites 均已更新；一般 public sampler callers 保持原 API。
 - 起始 compile／runtime logs 是本 source commit 前的有效 baseline，不覆蓋本輪修改。此回合沒有在目標 Windows/UCRT64 執行 `scripts/build.sh debug`、math/jobs/wool/Win32 regression、`scripts/build.sh release`、19 個 SM5.0 shader rebuild、package／PE audit 或 D3D11 FL 11_1 runtime；因此本 source 的 compile／regression／visual status **pending**，且沒有 post-change performance measurement。
 - 下一 gate：在目標 Windows/UCRT64 執行 Debug 與 Release build；Debug 跑完整 regression，特別確認 hull sampling、113-step serial／parallel trajectory 與八步 near-limit direct-skirt drag fixture。以相同 scene／camera／drag／release-settling workload 重取 `skirt.panel_separation.columns`，比較同範圍的 Debug QPC distribution，再以 Debug／Release 實機畫面確認 geometry、normal、bounds、hem order 與正常 shutdown。沒有新數據前不宣稱 measurable speedup。
+
+<a id="plan-40"></a>
+## 40. 2026-12-23 parallel skirt bounds reductions
+
+### 起始狀態與 profiling 依據
+
+- 起始 branch HEAD：\`409f1704920bdacec1f5cf70e74f6e4b5e751ee4\`；目前 source baseline 為 \`8536ac5734963a361207e1ed493da3962e0379c2\`。兩者之間的六個 commits 只更新文件與人工 tests logs，沒有 source 檔案變更。
+- 修改前最新人工 \`tests/compile.log\` blob：\`ddb76ea56c1a19ccac80d3cbd214b8e81d6e9c8d\`。記錄 Debug math／profile／geometry／skirt suite 3,388,956 assertions、113 fixed-step serial／parallel trajectory match、jobs／wool tests、Win32 input replay 17/17；Debug／Release app build、19 個 SM5.0 shader entrypoints、package 與 PE audit PASS。Release 依政策不執行 standalone regression executables。
+- 修改前最新人工 \`tests/debug.log\` blob：\`2bef558a654b66cb478117b1bc2a50f4f6cd0b48\`。D3D11 Feature Level 11_1、665 frames、29 CPU metrics、11 GPU metrics、4 dropped GPU query samples、0 GPU query errors，正常 shutdown。
+- Bounds profile：\`skirt.render_flush.bounds\` n=664、平均 0.7582 ms；\`skirt.hem_facing.bounds\` n=665、平均 0.9178 ms。兩者是分別對 outer／hem-facing meshes 執行的 Debug CPU scopes，不是完整 frame time。使用者回報的最新 Debug／Release 正常畫面是本次 source 修改前的視覺 baseline。
+
+### Source 與 regression 變更
+
+- Source commit：[\`cf4f0c256a4810290c6d4e1c1eb91c2646fb5705\`](https://github.com/einekuhmachtmuh/silk/commit/cf4f0c256a4810290c6d4e1c1eb91c2646fb5705)，只修改 \`src/skirt.c\`。將 \`silk_skirt_build_mesh_bounds\` 的兩個 vertex reductions 改為兩階段 \`silk_jobs_parallel_for\`：
+  1. 每個 disjoint range 以 local partial min/max 累積 finite-checked AABB；join 後以 \`fmin\`／\`fmax\` 合併，沿用 double midpoint 與 float \`bounds_center\`。
+  2. 以已儲存的 float center 計算每個 vertex 的 squared distance；每個 range 累積自己的 maximum，join 後以 \`fmax\` 合併，再沿用 \`sqrt\`、float cast 與 \`nextafterf\` outward rounding。
+- Grain size 為 1,024；partial array 固定以最大 hem-facing mesh（25,965 vertices）界定，無 heap allocation。range 起點除以 grain size 對應獨立 slot；\`silk_jobs_parallel_for\` 保證工作 range 至少達指定 grain，且是 synchronous join。無 worker pool／enqueue fallback 時仍由 caller thread 完成 callback。
+- Test commit：[\`19e017f05af012edc8db0b50270a0cdcd1d0f4aa\`](https://github.com/einekuhmachtmuh/silk/commit/19e017f05af012edc8db0b50270a0cdcd1d0f4aa)，只修改 \`tests/math_test.c\`。既有 \`silk_test_skirt_direct_drag\` 八步 near-limit flush fixture 新增 serial bounds reference，分別逐值核對 outer／hem-facing 的 center 與 radius；既有 geometry、normal、UV、bounds containment、hem ordering checks 保留。
+
+### 遞迴影響檢查
+
+- **呼叫點：**\`silk_skirt_build_mesh_bounds\` 只用於 hem-facing mesh initial build、hem-facing update，以及 outer render-mesh flush；兩種固定 topology 均不超過 25,965 vertices。已核對三處呼叫、mesh ownership 與失敗路徑。
+- **Concurrency／lifetime：**兩個 range callbacks 分別只讀 positions 並寫各自的 stack partial；caller 僅在同步 join 後合併。AABB 完成並建立 float center 後才啟動 radius pass。沒有 nested dispatch、atomic、shared concurrent writes、persistent scratch 或 worker-held pointer escape。
+- **Numerics／failure：**每個 coordinate／squared distance 保留 finite checks；AABB 仍使用 \`fmin\`／\`fmax\`，center 仍是 AABB double midpoint cast to float；radius 仍相對儲存的 float center 計算。保留 \`FLT_MAX\` guard、\`sqrt\`、outward \`nextafterf\` 與 fail-fast return。Serial test reference 會檢查新 reduction 的 exact stored center／radius。
+- **Downstream：**只更新 mesh \`bounds_center\`／\`bounds_radius\`；positions、normals、indices、UV、collision hull、solver／fixed-step、dirty state、flush order、GPU uploads／renderer ownership、HLSL／CSO／ABI、camera／input 與 authoritative \`silk.html\` 均未修改。Debug metrics 數量及 labels 未變。
+- **政策／文件：**符合 IMPLEMENT_PLAN §8.2 profile-first、安全 CPU parallelism 與 §8.5 disjoint writes／synchronous join；沒有修改 IMPLEMENT_PLAN。已更新 IMPLEMENT_DETAIL §5.6、SILK_REF §14.17 與 WORK_STATUS。
+
+### 驗證界線與下一 gate
+
+- GitHub read-back 確認 source 與 regression test；靜態檢查確認 bounds helper 的三個呼叫位置、fixed mesh upper bound、每-range partial indexing、兩階段 join、float-center reuse、outward rounding 與 serial-reference assertion。
+- 上述 compile／debug logs 與使用者回報畫面都對應 source commit \`8536ac5\`，是本切片的 pre-change baseline，**不驗證** \`cf4f0c2\`／\`19e017f\`。本環境沒有目標 Windows/UCRT64 compiler、D3DCompiler 或 D3D11 runtime；未執行本切片後的 Debug regression、Release build／PE audit、FL 11_1 runtime、畫面驗收或新的 timing。不得把 baseline PASS 改寫成 post-change PASS。
+- 下一 gate：目標 Windows/UCRT64 執行 \`scripts/build.sh debug\`，確認 full regression，尤其新增兩個 serial-bounds comparisons 及原八步 near-limit fixture；再執行 \`scripts/build.sh release\` 確認所有 19 個 SM5.0 entries、package／PE audit。最後在相同 skirt drag／release-settling workload 比較 \`skirt.render_flush.bounds\` 與 \`skirt.hem_facing.bounds\` distributions，並確認 Debug／Release 畫面、geometry、bounds 與 shutdown。沒有 post-change measurements 前不宣稱 speedup。
+
