@@ -3753,6 +3753,8 @@ static int silk_geometry_stocking_mesh_is_empty(const SilkStockingMesh *mesh)
 		mesh->rest_wale == NULL &&
 		mesh->uvs == NULL &&
 		mesh->stretch == NULL &&
+		mesh->derived_normal_scratch == NULL &&
+		mesh->derived_stretch_scratch == NULL &&
 		mesh->indices == NULL &&
 		mesh->vertex_count == 0u &&
 		mesh->index_count == 0u &&
@@ -3781,6 +3783,8 @@ void silk_geometry_destroy_stocking_mesh(SilkStockingMesh *mesh)
 	free(mesh->rest_wale);
 	free(mesh->uvs);
 	free(mesh->stretch);
+	free(mesh->derived_normal_scratch);
+	free(mesh->derived_stretch_scratch);
 	free(mesh->indices);
 	memset(mesh, 0, sizeof(*mesh));
 }
