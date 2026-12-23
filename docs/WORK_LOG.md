@@ -2757,7 +2757,7 @@ Source files and relevant call sites were read back from the branch after commit
 ### Source changes
 - `shaders/hosiery.hlsl`：兩個 anisotropic GGX light lobes 共用 view-side `NoV` 與 `silkAnisotropicLambda(view,...)`；light-side lambda、half-vector、NDF、Fresnel 與原有 color/alpha terms 不變。
 - `src/skirt.c`／`src/skirt.h`：新增持久 normal scratch；動態 skirt outer／hem normals 使用固定四分區 triangle accumulation，分區各自寫入 disjoint scratch，barrier 後固定順序 reduction。分區切割不依 worker count，避免 serial／parallel 執行模式改變加總 grouping。初始化 rest mesh 保留原 serial path。
-- `src/stocking.c`／`src/geometry.h`／`src/geometry.c`：每個 stocking mesh 持有 derived normals／stretch scratch，跨 frame reuse；保留原 staged outputs、finite checks、rise stitch normal merge 與 atomic commit，取消每次更新的四次 malloc/free。Inner geometry helper 的 temporary-normal allocation 尚未移除。
+- `src/stocking.c`／`src/geometry.h`／`src/geometry.c`：每個 stocking mesh 持有 derived-normal output、triangle-normal accumulation、stretch 三種 scratch buffers；兩 chart 合計六個 buffers，首次使用時配置並跨 frame reuse。`silk_geometry_rebuild_stocking_derived_data` 接收 caller-owned accumulation scratch，inner temporary-normal malloc/free 也已移除；保留 staged outputs、finite checks、rise-stitch merge 與 atomic commit。
 - 同步更新工作提示、優化計畫、逐函式規格、HLSL/D3D11 指南、狀態及本輪報告。沒有更改人工 logs。
 
 ### Recursive impact review
@@ -2778,3 +2778,10 @@ Source files and relevant call sites were read back from the branch after commit
 - The animated softbox direction is computed and normalized once on CPU, then uploaded in the previously unused `phase.yzw` components. `phase.x` and the 128-byte cbuffer layout remain unchanged.
 - `shaders/hosiery.hlsl` now consumes the normalized cbuffer directions directly and uses `phase.yzw` for the softbox; this removes repeated per-pixel normalize operations and softbox sine. The mathematical directions are unchanged, but CPU/GPU floating-point rounding can differ in the final bits; target image comparison is mandatory.
 - No target-machine build, SM5 compile, GPU timing or screenshot comparison has been run after this change.
+
+
+### Stocking accumulation scratch follow-up
+- Extended `SilkStockingMesh` ownership with a third reusable per-chart buffer, `derived_accumulation_scratch`.
+- `silk_geometry_rebuild_stocking_derived_data` now receives that buffer explicitly, clears and uses it as the temporary area-weighted normal accumulator, and copies to the output staging buffer only after finalization and bounds computation succeed. On failure, the accumulation scratch may change, but output normals/bounds and authoritative mesh state remain unchanged.
+- This removes the remaining per-chart temporary-normal allocation from the stocking derived-data path. After first-use allocation, that path performs no heap allocation per update.
+- Updated `geometry.h`, the function contract in `IMPLEMENT_DETAIL.md`, and current status/report documents. No test/build/image verification was run after this follow-up.
