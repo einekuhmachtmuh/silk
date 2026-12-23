@@ -1890,12 +1890,12 @@ static int silk_skirt_update_hem_facing_range(
 		const size_t turn_index = vertex_index / stride;
 		const size_t column = vertex_index % stride;
 		const SilkSkirtHemFacingRow *hem_row;
-		const size_t source_a = 0u;
+		size_t source_a;
 		size_t source_b;
-		const SilkVec3 a;
-		const SilkVec3 b;
-		const SilkVec3 normal_a;
-		const SilkVec3 normal_b;
+		SilkVec3 a;
+		SilkVec3 b;
+		SilkVec3 normal_a;
+		SilkVec3 normal_b;
 		double dx;
 		double dy;
 		double dz;
@@ -1919,23 +1919,12 @@ static int silk_skirt_update_hem_facing_range(
 		if (turn_index >= context->row_count)
 			return 0;
 		hem_row = &context->rows[turn_index];
-		{
-			const size_t indexed_source_a = hem_row->lower_row * stride + column;
-			const size_t indexed_source_b = indexed_source_a + stride;
-			((size_t *)&source_a)[0] = indexed_source_a;
-			source_b = indexed_source_b;
-		}
-		(void)source_a;
-		{
-			const SilkVec3 source_position_a = context->render_mesh->positions[source_b - stride];
-			const SilkVec3 source_position_b = context->render_mesh->positions[source_b];
-			const SilkVec3 source_normal_a = context->render_mesh->normals[source_b - stride];
-			const SilkVec3 source_normal_b = context->render_mesh->normals[source_b];
-			((SilkVec3 *)&a)[0] = source_position_a;
-			((SilkVec3 *)&b)[0] = source_position_b;
-			((SilkVec3 *)&normal_a)[0] = source_normal_a;
-			((SilkVec3 *)&normal_b)[0] = source_normal_b;
-		}
+		source_a = hem_row->lower_row * stride + column;
+		source_b = source_a + stride;
+		a = context->render_mesh->positions[source_a];
+		b = context->render_mesh->positions[source_b];
+		normal_a = context->render_mesh->normals[source_a];
+		normal_b = context->render_mesh->normals[source_b];
 		dx = (double)b.x - (double)a.x;
 		dy = (double)b.y - (double)a.y;
 		dz = (double)b.z - (double)a.z;
