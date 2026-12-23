@@ -373,6 +373,18 @@ DeepSeek 提出 footprint 增大時同步聚合 color、alpha、reflection、nor
 5. 未取得產品 metadata、顯微影像或受控反射／透射量測前，仍不擬合 F0、roughness、porosity、BTDF、dye spectrum，也不新增 panel／reinforcement 的實體斷言。
 
 **完成標準：**每個可見效果可追溯到獨立模型層；每個參數有來源、單位與 uncertainty；近／中／遠距不出現明顯 alias／moire；在受控光照與背景下通過實物比較。未達成前仍是 visually guided、uncalibrated prototype。
+
+## 11. 專案內部規格與 source 索引
+
+- [WORK_PROMPT.txt](WORK_PROMPT.txt)：固定 scope、材料優先序、白色診斷背景、HLSL gate 與測試政策。
+- [IMPLEMENT_PLAN.md §8–9.1](IMPLEMENT_PLAN.md)：優化採納順序、HLSL 前置閘門、render pass 與 hosiery input gate。
+- [IMPLEMENT_DETAIL.md §7.10](IMPLEMENT_DETAIL.md)：目前 shader、材質參數、C/HLSL ABI 與 render integration。
+- [HOSIERY_PHYSICS_ROADMAP.md](HOSIERY_PHYSICS_ROADMAP.md)：物理模型與驗收目標。
+- [HOSIERY_DENIER_AND_RENDERING.md](HOSIERY_DENIER_AND_RENDERING.md)：120D、褲襪量測、紡織外觀研究與校準限制。
+- [SILK_REF.md](SILK_REF.md)：`silk.html` legacy source audit；不是新物理材質規範。
+- [D3D_11_1_OPT_GUIDE](D3D_11_1_OPT_GUIDE)：D3D11.1／SM5.0 API、HLSL 與效能風險索引。
+- [tests/compile.log](../tests/compile.log)、[tests/debug.log](../tests/debug.log)：目前人工 build／runtime 紀錄；數值解讀依各 scope 的實際涵蓋範圍。
+
 ## 12. 第二輪實機影像比較與渲染方法修訂（2026-12-23）
 
 ### 12.1 本輪證據與限制
@@ -412,14 +424,3 @@ DeepSeek 提出 footprint 增大時同步聚合 color、alpha、reflection、nor
 3. 以純 shader debug views 分離 coverage、detail lane、normal／wale direction、reflection、shadow；debug view 只用於診斷，不作最終外觀。
 4. 再實作 lane-specific gains 與 footprint mean/variance aggregation；保留目前 GGX、alpha blend、two-sided passes、far/near order、yarn-shadow resources 與 C/HLSL ABI，除非診斷證據指出它們是問題來源。
 5. 重新跑 Debug／Release build、19 個 SM5.0 shader entries、D3D11.1 runtime；同條件新圖與 GPU timing 另行驗收，不沿用本輪舊圖作 post-change PASS。
-
-## 11. 專案內部規格與 source 索引
-
-- [WORK_PROMPT.txt](WORK_PROMPT.txt)：固定 scope、材料優先序、白色診斷背景、HLSL gate 與測試政策。
-- [IMPLEMENT_PLAN.md §8–9.1](IMPLEMENT_PLAN.md)：優化採納順序、HLSL 前置閘門、render pass 與 hosiery input gate。
-- [IMPLEMENT_DETAIL.md §7.10](IMPLEMENT_DETAIL.md)：目前 shader、材質參數、C/HLSL ABI 與 render integration。
-- [HOSIERY_PHYSICS_ROADMAP.md](HOSIERY_PHYSICS_ROADMAP.md)：物理模型與驗收目標。
-- [HOSIERY_DENIER_AND_RENDERING.md](HOSIERY_DENIER_AND_RENDERING.md)：120D、褲襪量測、紡織外觀研究與校準限制。
-- [SILK_REF.md](SILK_REF.md)：`silk.html` legacy source audit；不是新物理材質規範。
-- [D3D_11_1_OPT_GUIDE](D3D_11_1_OPT_GUIDE)：D3D11.1／SM5.0 API、HLSL 與效能風險索引。
-- [tests/compile.log](../tests/compile.log)、[tests/debug.log](../tests/debug.log)：目前人工 build／runtime 紀錄；數值解讀依各 scope 的實際涵蓋範圍。
