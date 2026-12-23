@@ -482,6 +482,11 @@ int silk_geometry_rebuild_mesh_derived_data(
 	SilkVec3 *bounds_center,
 	float *bounds_radius);
 
+/*
+ * normal_scratch is caller-owned reusable accumulation storage, disjoint from
+ * positions and normals. It may be overwritten on failure; output arrays are
+ * still committed only after the complete normal/bounds rebuild succeeds.
+ */
 int silk_geometry_rebuild_stocking_derived_data(
 	const SilkStockingMesh *mesh,
 	const SilkVec3 *positions,
