@@ -2912,3 +2912,36 @@ Source files and relevant call sites were read back from the branch after commit
 - GitHub read-back 確認 source、文件 blob；靜態核對原五次 `hypot`、三組 squared sum／`sqrt`、finite guards、零長度 fallback、output writes 與 flush ordering。既有 `silk_test_skirt_direct_drag` regression 包含八步 near-limit drag，檢查 outer／hem-facing finite geometry、zero-or-unit normals、bounding-sphere containment、UV row consistency 與 cyclic hem order；fixture 未修改。
 - 起始人工 logs 是前一 source revision 的實機基線，不覆蓋本切片。當前環境沒有 Windows/UCRT compiler／D3DCompiler／D3D11 runtime，未執行 `scripts/build.sh debug`、`make test`、`scripts/build.sh release` 或本切片後的 FL 11_1 runtime；不能標示本切片 compile／regression／visual PASS，也沒有新 timing，不能宣稱實測效能提升。
 - 使用者在本輪開始時回報 Debug／Release 實機畫面正常；那是本切片修改前視覺基線。下一 gate 是目標 Windows/UCRT 執行 Debug regression 與 Release build，再以相同裙面拖拉／release settling 操作讀取 `skirt.hem_facing.vertices`，並確認兩種 build 畫面及 shutdown 正常。
+
+<a id="plan-38"></a>
+## 38. 2026-12-23 render-column collision sqrt gating
+
+### 起始狀態與 profiling 依據
+
+- 起始 source commit：`204361c73c6f9f9d3861c166791e98734eea678c`。當前 branch 在該 source commit 後更新了文件及人工 logs，沒有其他 source 檔案變更；故最新 `tests/debug.log`／`tests/compile.log` 是此 source snapshot 的 pre-change baseline。
+- Debug runtime log blob：`81e92783b8c6dc5b8f186ad6ecb1869c3cca5803`。D3D11 Feature Level 11_1，510 frames、29 CPU metrics、11 GPU metrics、4 dropped GPU query samples、0 GPU query errors，正常 shutdown。Panel-separation child `skirt.panel_separation.columns` n=507、平均 2.4964 ms；parent `skirt.render_flush.panel_separation` 平均 2.5843 ms。Parent 包含 children，不可相加。
+- 同一 log 的其它相關 scope：render-flush parent 平均 9.3173 ms；mapping 0.8200 ms、normals 1.3043 ms、bounds 0.7991 ms、hem-facing parent 3.7423 ms。這些均為 Debug CPU QPC scope，不代表 Release timing 或 full-frame time。
+- Compile log blob：`037618b96fa80a2b3aeed15975ad95be3e8babed`。記錄 3,388,956 math/profile/geometry/skirt assertions、113 fixed-step serial／parallel stocking-to-skirt trajectory match、jobs／wool regression、Win32 input integration 17/17，以及 Debug／Release native build、19 個 SM5.0 entries 與 package／PE audit。該 log 沒有獨立 `make test` command；不可寫成 `make test` 已執行。
+- 使用者回報最新 Debug／Release 實機畫面正常；此為本次 source change 前的使用者視覺 smoke 基線，不是此切片的新驗收。
+
+### Source change
+
+- Source commit：[`11ffd6e46176cf155b2cf5b050afcafdefa13ecf`](https://github.com/einekuhmachtmuh/silk/commit/11ffd6e46176cf155b2cf5b050afcafdefa13ecf)；修改 `src/skirt.c::silk_skirt_collide_render_vertex`。
+- 原路徑在 broadphase 候選通過後，先計算 `sqrt(radius_squared)`，再執行 exact `silk_skirt_sample_collision_hull`，取得 support radius，並判斷是否需要 radial projection。
+- 新路徑保留 broadphase rejection；候選點照常執行相同 exact sampler。取得 `target_radius = support_radius + padding` 後，計算 squared threshold 與 `32 * DBL_EPSILON * max(radius_squared, target_radius_squared)` 邊界 guard。只有 inside／near-boundary 候選才執行 `sqrt`，並且仍以原始 `radial < target_radius && radial > 1.0e-6` 決定 projection。
+- 這只略過明確位於 exact target radius 外的候選點之 sqrt；沒有跳過 exact `atan2`／bilinear sampling，也沒有以 row maximum 近似 exact support。實際節省數量與 wall-clock 效益尚未量測，不作效能提升宣稱。
+
+### 遞迴影響檢查
+
+- **Collision semantics：** broadphase row mapping／row maxima、contact-expanded bound、exact angular／height interpolation、padding 與 radial projection scale 不變。只有決定是否需要計算 radial square root 的前置分支改變；近界值藉相對 32·DBL_EPSILON guard 保留 sqrt-based 判斷，最終仍執行原 strict projection predicate。
+- **Numerics／failure：** 保留 finite checks、target radius 非負條件、radius > 1.0e-6 的退化處理、point output finite validation。target radius 平方及 slack 另作 finite validation。沒有宣稱 bitwise identity；需以目標 Windows regression／visual test 驗證最終幾何。
+- **Control flow／ownership：** helper 是 private static function，由 skirt render-column range 呼叫；沒有改 public header、struct、allocation、persistent cache、worker grain／partition、synchronous join、disjoint column writes 或 thread lifetime。
+- **Downstream：** panel separation 仍在 mapping 後、normals／seam／bounds／hem-facing／edge shadow 前；dirty flag 仍只在整個 flush 完成後清除。沒有更改 solver、PBD order、contact deposit／row-max cache、fixed-step schedule、stocking、camera／input、renderer、GPU resource ownership、HLSL／CSO／ABI、Makefile／build scripts 或 authoritative `silk.html`。
+- **Regression reuse：** 未更改 `tests/math_test.c`。既有 `silk_test_skirt_direct_drag` 八步 near-limit flush fixture 覆蓋 finite outer／hem-facing geometry、zero-or-unit normals、bounding-sphere containment、UV row consistency 與 cyclic hem order；它仍須在新 source revision 後重新執行。
+
+### 文件同步與驗證界線
+
+- 已更新 `IMPLEMENT_DETAIL.md` §5.5、`SILK_REF.md` §14.17、`WORK_STATUS.md`、本 `WORK_LOG.md` 及 `LAST_WORK_REPORT.md`。沒有更動 `IMPLEMENT_PLAN.md`：其 §§8.2–8.5 已規定 profiling-first、immutable reuse、安全 CPU execution 及以量測證明候選效益，無需為此單一 arithmetic gate 重複改寫總體政策。
+- 沒有覆寫 `tests/compile.log`／`tests/debug.log`，因本環境沒有目標 Windows/UCRT64／D3D11 執行環境可產生新 log；沿用 pre-change log 會構成錯誤驗收。
+- 本 source commit 已由 GitHub read-back，並完成上述 static impact review；但沒有執行本切片後的 Debug build／math regression／Win32 replay、Release build／package audit、D3D11 Feature Level 11_1 runtime、畫面驗收或新的 timing。故本切片的 compile／regression／visual／performance status 均為 **pending**。使用者提供的 Debug／Release 正常畫面只能記作修改前基線。
+- 下一驗收 gate：目標 UCRT64 執行 `scripts/build.sh debug`（包括其 regression targets）及 `scripts/build.sh release`；再於 D3D11 FL 11_1 用相同 skirt drag／release-settling 操作檢查 geometry／normal／bounds／hem order 與 shutdown，並比較 `skirt.panel_separation.columns` 的同條件 before／after distribution。沒有新數據前不宣稱效能收益。
