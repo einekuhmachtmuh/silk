@@ -1106,7 +1106,7 @@ $$e=\min(5,\max(0,0.74\max(0,areaRatio-1)+0.42\max(0,axialRatio-1)+0.95\cdot loa
 - Pixel shader 的 band(phase) 是 cos(2πphase)·exp(-3.2·fwidth(phase)²)，用 screen footprint 衰減高頻條紋；fwidth 在 HLSL pixel shader 對應 |ddx(phase)|+|ddy(phase)| 的導數幅度語意。不得把該計算搬到 VS／CS 後仍假設得到相同 pixel derivative。
 - Wale/course tangent 由 UV 對 screen-space position derivatives 建立：Traw=ddx(u)·ddy(P)-ddy(u)·ddx(P)，依 UV Jacobian determinant 符號調整，再投影到 normal 平面並正規化；course direction 由 cross(wale,normal) 建立。rest wale 在拉伸較低且高度足夠時逐漸混入，維持鬆弛狀態的紗線方向。stripReflection 以 half-vector 在 wale/course 兩方向的投影除以不同寬度，取 exp(-|slope|²)，再乘 light／half-vector smooth gates，形成沿紗線方向拉長的 softbox reflection。
 - knitDetail 的 chart scale 為 U×242、V×660；knit pattern 由 wale/course band 混合，loop filament 由 Gaussian path、slub 由 filtered noise、wale 由 U band 得出。遠距時 resolved=1-smoothstep(0.19,0.58,max(fwidth(yarn.x),fwidth(yarn.y))) 使 filament relief 衰減。這些是 screen-space appearance filters，不是 yarn cross-section 或 filament count。
-- 固定 black 120D／no-tear 路徑移除 integrity、tear、hole、fray 分支；保留 §7.10.1 的 view-angle coverage、stretch retention、rib／knit term、wale/course reflection、hemLight、seatContact 及 §7.9 intact yarn shadow。damage mask 全白不能成為保留每 pixel mask fetch 的理由。
+- 固定 black 120D／no-tear 路徑移除 integrity、tear、hole、fray 分支；保留 §7.10.1 的 view-angle coverage、靜態 knit-detail density、wale/course reflection、hemLight、seatContact 及 §7.9 intact yarn shadow。Native main-surface alpha 不使用 stretch retention；stretch 只保留於 tangent relaxation／diffuse color cue，獨立 shadow caster 的 stretch-to-coverage 不變。damage mask 全白不能成為保留每 pixel mask fetch 的理由。
 
 **Skirt flannel、pile、hem 與 waistband**
 
