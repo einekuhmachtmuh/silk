@@ -1,20 +1,45 @@
-# DeepSeek 渲染建議與實物目標整合結論
+# DeepSeek 渲染建議與上傳實物照片綜合分析
 
-文件日期：2026-12-23  
+文件日期：2026-12-23（依使用者上傳目標照片修訂）  
 適用分支：`native-d3d11-stable-0.0`  
 文件定位：渲染模型設計審查與後續驗收規格；不是已實作的 shader 規格，也不是已完成的材質校準報告。
 
-## 0. 證據範圍與重要限制
+## 0. 證據範圍與更新說明
 
-本文件整合三種不同層級的材料，避免把轉述、source fact 與實測結論混在一起：
+本文件分開記錄 DeepSeek 的文字建議、專案 source／規格事實，以及使用者提供照片中可直接觀察的現象。
 
-1. **DeepSeek 建議原文：**已完整讀取 [deepseek_markdown_20261223_28c703.md](deepseek_markdown_20261223_28c703.md)，其主要內容涵蓋 anisotropic GGX、LTC sheen、應變相關孔隙率、孔隙／纖維體透射、Fresnel、多尺度 footprint 與透明管線。
+1. **DeepSeek 建議原文：**已完整讀取 [deepseek_markdown_20261223_28c703.md](deepseek_markdown_20261223_28c703.md)。主要提案包括 anisotropic GGX、LTC sheen、應變相關孔隙率、孔隙／纖維體透射、Fresnel、多尺度 footprint 與透明合成。
 2. **專案規格與現況：**核對 WORK_PROMPT、IMPLEMENT_PLAN §8–9.1、IMPLEMENT_DETAIL §7.10、HOSIERY_PHYSICS_ROADMAP、HOSIERY_DENIER_AND_RENDERING、D3D_11_1_OPT_GUIDE、目前 hosiery／skin HLSL、renderer 與最新人工 logs。
-3. **指定實物照片：**使用者指定 [原始 PNG](https://pbs.twimg.com/media/FZKcu4DaMAg3ag6?format=png&name=4096x4096)。本次工具無法取得該 URL 的圖像位元資料，直接讀取與下載均失敗。因此本文件**沒有把照片描述成已由我獨立目視檢查**。下文涉及照片外觀時，會明確標示為「DeepSeek 對目標圖的文字描述」，不能當成已核實的照片測量或像素觀察。
+3. **目標照片：**使用者指定 [原始 PNG 來源網址](https://pbs.twimg.com/media/FZKcu4DaMAg3ag6?format=png&name=4096x4096)，並直接上傳了圖片。本輪可實際檢視的附件副本為 **1887×2048、RGB、WebP、附 sRGB ICC profile**，未包含可用的相機／曝光 EXIF 資料。因此以下是對目前可讀附件影像的定性觀察；不宣稱已取得 URL 所指原始 4096 尺寸 PNG 的完整位元資料，也不進行像素級材質反演。
 
-DeepSeek 對目標圖的文字描述是：高光寬而柔、沒有明顯單一條帶；膝窩與腳踝較厚實、偏冷且有絨感；大腿拉伸區域較均勻半透明，暖色底層僅微弱透出；透光與局部拉伸有關。這些可作為待驗證的視覺假說，不能在缺少原圖時當作已確認的圖像事實。
+照片可作為**視覺目標**，但不能單獨確定 denier、yarn construction、實際孔隙率、折射率、光譜透射率或 BRDF。尤其不能只憑亮暗區域，就把變化全部歸因於 local strain、Fresnel 或某一種纖維散射機制。
 
-**結論邊界：**本文件可以審查 DeepSeek 提出的模型結構、數學假設與其和現有專案的相容性；但無法完成「照片像素級觀察—材質參數反推—實物匹配」這條證據鏈。取得原圖上傳檔後，才可補上獨立視覺分析。
+### 0.1 上傳照片的直接視覺觀察
+
+| 可觀察項目 | 照片中可見的特徵 | 對渲染的含義 |
+|---|---|---|
+| 整體色調 | 褲襪整體呈深藍黑／冷炭灰，而非各處一致的中性純黑；受光表面較容易顯出藍灰色。 | 目標需保留低亮度的冷色層次；但色偏可能同時來自光源、白平衡與相機色彩處理，不能直接指定 dye RGB 或 edge-light color。 |
+| 表面光澤 | 主要是低光澤、柔和的寬幅亮度漸層；沒有明確狹窄且高強度的長條鏡面高光。 | 不支持 latex／塑料式窄高光；也沒有足夠證據因「絨感」文字描述而加入強 velvet-like sheen。 |
+| 細部紋理 | 近看可見細密、規律且低對比的針織／縱向紋理；在此影像解析度下看不到可逐一辨識的開孔或粗大的 loop 輪廓，也沒有清楚的纖維毛羽。 | 目標 microstructure 應細而密，不應直接套用厚毛衣般的深線圈、明顯 parallax 或 furry pile；遠距仍須做 footprint aggregation。 |
+| 區域性密度／構造 | 臀部與大腿上部可見較透的區域，旁邊有邊界清楚、弧形延伸的較深色寬帶，局部另有較窄的分界／摺線。 | 不能預設整件衣料是單一均質 knit sheet；應把 garment zone／panel／reinforcement 候選與 strain-induced coverage change 分開。照片不能判斷深色帶究竟是加密織區、雙層、縫接、摺疊還是陰影。 |
+| 局部透視 | 凸出的膝部有一小塊較亮、偏膚色／紫灰的透出感；相對地，小腿與足部大部分仍是深色、較高覆蓋感。 | 可把「局部而非全腿均勻的透視變化」作為目標行為；但這不是受控 backlit transmission measurement，也不能直接量成 porosity。 |
+| 層疊與接觸 | 雙腿交疊，交界和彎曲處有較深的接觸陰影與摺皺；前後腿的布面覆蓋相疊。 | 最終畫面須考慮 layer count、far/near ordering、self/contact shadow 與褶皺；重疊變暗不能全當作單層布料 albedo 下降。 |
+
+### 0.2 觀察與機制推論的界線
+
+- **直接觀察：**上部區域存在色調／透視分區；膝部有局部透出感；小腿與足部較深；布面細密且低光澤；腿部交疊造成接觸與遮蔽。
+- **合理但尚未證實的機制假說：**上部深色帶可能是 reinforcement／panel／double-layer construction；膝部較亮可能與局部拉伸、曲率、單層覆蓋或照明共同相關；重疊處較暗可能來自多層透射衰減與接觸陰影。
+- **不能由單張照片判定：**任何區域的實際 denier、DPF、紗線直徑、孔隙率、材料 IOR、F0、roughness、BTDF、染料吸收係數，或 panel 的真實織法。
+
+### 0.3 對 DeepSeek 目標描述的修正
+
+DeepSeek 的文字描述指出高光寬而柔、膝窩與腳踝較厚實且有絨感、大腿拉伸區較均勻半透明。上傳照片支持「柔和、沒有尖銳長條高光」及「局部透視不同」兩點，但需修正其餘判斷：
+
+1. 膝部不是單純厚實不透；照片中凸起膝部反而出現局部較亮、帶膚色的透出區。下方小腿與足部則維持較暗、較高覆蓋感。
+2. 照片沒有足夠證據顯示明顯絨毛／nap。可見的是細密低對比 knit texture，不是可辨識的 fuzzy fibre pile。因此 LTC／velvet sheen 不應因這張照片而升級為優先項。
+3. 臀部／大腿上方的半透明感並非均勻覆蓋；可見深色寬帶與區域邊界。需先容納 panel／reinforcement／layering 等構造差異，再討論 strain 對孔隙的影響。
+
+**分析定位：**這些觀察更新的是視覺目標與驗收條件；不會反向證明任何單一物理機制，也不替代實物材料規格或受控光學量測。
 
 ## 1. 專案固定條件與目前渲染基線
 
@@ -102,17 +127,25 @@ DeepSeek 自己指出 LTC sheen 的原始適用對象偏向纖維法線朝向的
 
 DeepSeek 的 `w_sheen=(1-stretchedKnit)*retained*c_cover`、`c_cover=0.15–0.25` 與 sheen roughness 0.5–0.7 都是未校準擬合參數。沒有實物 fiber/yarn reflectance data 時，不可寫成材料常數。也不應為了 LTC 先建立 32×32 lookup texture；先用離線 reference 或簡化數值測試比較其視覺增益與成本，再決定是否需要 LUT。
 
-### 2.3 應變相關孔隙率：概念合理，現有公式不能直接視為物理模型
+### 2.3 應變相關孔隙率：概念合理，但不能把照片區域差異簡化成 strain-only
 
-**判斷：採納「透射需依 knit geometry／strain 改變」的分層概念；拒絕直接照搬參數與公式作為已校準模型。**
+**判斷：採納「coverage／pore response 會受 knit geometry 與 strain 共同影響」；拒絕直接照搬 DeepSeek 曲線及其參數。**
 
-DeepSeek 提出孔隙率先隨伸長增加、接近鎖定應變後回落的非單調曲線。這可以作為某一 knit geometry 的候選形狀，但不是所有平針／褲襪在所有載荷路徑下都成立的通用定律。孔隙變化需由 loop geometry、course/wale spacing、yarn diameter、fabric thickness、邊界條件及 biaxial strain 決定。
+DeepSeek 提出孔隙率先隨伸長增加、接近鎖定應變後回落的非單調曲線。這可以作為特定 knit geometry 的候選形狀，但不是所有平針／褲襪在所有載荷路徑下都成立的通用定律。孔隙變化需由 loop geometry、course/wale spacing、yarn diameter、fabric thickness、邊界條件及 biaxial strain 決定。
 
-其候選式的 `P0`、`dPMax`、`epsC`、`epsLock` 均無本專案 120D 樣本量測支持。式中硬切換的 `step(epsLock-eps)` 還可能在鎖定點造成不連續；若未來採用，需由幾何模型或連續且可微的 transition 表達鎖定行為，並驗證數值穩定性。
+**上傳照片新增的重要約束：**臀部／大腿上部出現較透區域與邊界清楚的深色寬帶，而膝部只有局部透出，小腿及足部仍相當深。這些空間分布不宜預先全部歸因於單一 scalar strain。深色帶可能是不同 panel、reinforcement、雙層或摺疊造成；局部膝部透出才是可供檢驗的 strain／曲率候選現象。兩者必須在模型語意上分離。
 
-更重要的是，shader 現有 `input.stretch`／`pull`／`retained`／`stretchedKnit` 是 legacy solver 的幾何與經驗狀態，不等同受控材料試驗的 strain tensor。若暫時以它們驅動視覺模型，必須標記為 uncalibrated engineering proxy；不可把 `pull` 直接當成物理應變，亦不可宣稱符合 IMPLEMENT_PLAN §9.1 的材料輸入閘門。
+未來 coverage model 至少要把下列輸入區分開：
+- **Garment construction／zone identity：**基礎 knit、不同密度區、reinforcement、縫接／panel、局部多層等靜態或資產定義資訊；照片只能提供視覺分區線索，不能直接確定其物理構造。
+- **Knit geometry：**stitch length、course/wale density、loop geometry、yarn cross-section 等可追溯資料。
+- **Deformation state：**定義清楚的 fabric strain tensor、方向及受控載荷歷史；不能把 legacy `pull` 直接當成物理應變。
+- **Layer／overlap state：**同一視線穿越一層或多層 fabric 的差異，以及接觸陰影。
 
-### 2.4 孔隙透射與纖維體透射：必須分開，但要重寫傳輸與能量定義
+DeepSeek 的 `P0`、`dPMax`、`epsC`、`epsLock` 均無本專案 120D 樣本量測支持。式中硬切換的 `step(epsLock-eps)` 還可能在鎖定點造成不連續；若未來採用，需由幾何模型或連續且可微的 transition 表達鎖定行為，並驗證數值穩定性。
+
+shader 現有 `input.stretch`／`pull`／`retained`／`stretchedKnit` 是 legacy solver 的幾何與經驗狀態，不等同受控材料試驗的 strain tensor。若暫時以它們驅動視覺模型，必須標記為 uncalibrated engineering proxy；不可宣稱符合 IMPLEMENT_PLAN §9.1 的材料輸入閘門。
+
+### 2.4 孔隙透射、纖維體透射與區域構造：必須分開
 
 **判斷：採納分層；拒絕直接使用 DeepSeek 的示範數值與簡化合成式。**
 
@@ -120,12 +153,18 @@ DeepSeek 提出孔隙率先隨伸長增加、接近鎖定應變後回落的非�
 
 1. **Pore/gap transmission：**光線經由針織間隙穿過，主要受孔隙幾何、孔隙方向、視角投影、前後層遮蔽與背景 radiance 影響。
 2. **Fiber/yarn transmission：**光線穿過染色纖維／紗線本體，受材料吸收、散射、路徑長度、纖維截面、covering level 與染料影響。
-3. **Surface reflection：**纖維／紗線表面的 Fresnel reflection 與微表面散射。
-4. **Intact-yarn shadow/contact：**紗線對皮膚、相鄰腿與自身的遮蔽，維持現有獨立 shadow／coverage pipeline。
+3. **Construction-zone／reinforcement response：**不同 panel、紗線配置、加密區或可能的雙層區可能有不同 coverage／透射；它不是 Fresnel，也不應被硬塞進同一個 strain-only porosity scalar。只有取得產品結構或受控影像證據後，才確定 zone 的物理含義。
+4. **Surface reflection：**纖維／紗線表面的 Fresnel reflection 與微表面散射。
+5. **Intact-yarn shadow/contact：**紗線對皮膚、相鄰腿與自身的遮蔽，維持現有獨立 shadow／coverage pipeline。
+6. **Layered overlap：**視線穿越前後腿或同一 garment 的多層區域時，必須按實際遮蔽與傳輸順序組合；不能將多層效果當成單層布料 albedo 變暗。
+
+照片顯示局部透視與層疊，但不是 controlled backlit target，也沒有白／黑背板或獨立 transmission measurement。因此它只能支持「局部與重疊區的有效透明感不同」這項定性驗收，不能提供 pore fraction、光譜透射率或 BTDF 數值。
 
 Beer–Lambert 可作纖維體吸收的基本形式，但 `d_yarn=d0/(1+eps)` 不是可直接採用的通用截面收縮律。若假設紗線體積近似守恆、軸向應變為 epsilon，圓截面半徑／直徑的變化還取決於橫向變形與 Poisson response；而 knit fabric strain 也不等於 yarn axial strain。必須先明確定義所用 strain、路徑長度及截面模型。
 
 同樣地，`T_gap=P*(NoV^2)*gapColor` 只是極簡方向性權重，不足以代表真實 aperture projection、折射或多層 knit occlusion。它可以當作 shader prototype 的可比較候選，但不能標示為孔隙透射定律。
+
+照片中的腿部交疊也提醒：即使現有 renderer 已按遠腿／近腿順序執行每腿 back/front passes，仍應以交疊姿勢檢查實際 compositing。這不是目前排序已失效的證據；未發現 artifact 前不應預設改成 OIT。
 
 ### 2.5 Fresnel：物理上應存在，但不能將單一係數套到所有透射路徑
 
@@ -169,15 +208,16 @@ DeepSeek 的 HLSL 區塊適合作為概念草稿，不是可直接編譯或可�
 
 | Layer | 責任 | 主要輸入 | 校準／驗收 |
 |---|---|---|---|
+| 0. Garment construction／zone map | 基底 knit、可能的 panel／reinforcement、縫接邊界與局部層數 | 資產區域標記、產品結構資料、layer count | panel identity／區域邊界與透射分區的 reference comparison |
 | A. Fiber/yarn surface reflection | Fresnel、微表面與 yarn-oriented reflection | IOR／F0、roughness axes、yarn orientation、light geometry | directional reflectance／BRDF fitting |
 | B. Fiber aggregate scattering | 紗線／纖維集合體的柔和散射與 sheen-like response | fiber/yarn structure、covering、fiber scattering | measured yarn/fabric reflectance |
-| C. Knit geometry & coverage | wale/course、loop geometry、有效覆蓋與孔隙 | stitch length、course/wale density、yarn cross-section、stretch tensor | microscopy／image segmentation／geometry |
+| C. Knit geometry & coverage | wale/course、loop geometry、有效覆蓋與孔隙；分清不同 construction zone | stitch length、course/wale density、yarn cross-section、fabric strain tensor、zone identity | microscopy／image segmentation／geometry／受控伸長比較 |
 | D. Pore transmission | 光線經針織孔隙穿透 | pore distribution、orientation、view/light direction、front/back layer | controlled transmission／BTDF |
 | E. Fiber/yarn transmission | 光線穿過染色纖維／紗線本體 | absorption、path length、dye、cross-section | spectral／RGB transmission |
 | F. Contact & intact-yarn shadow | 皮膚、相鄰腿與紗線遮蔽 | existing yarn depth／coverage、skin receiver | shadow map／contact visual checks |
 | G. Footprint aggregation | 近、中、遠距的顏色／coverage／normal／reflection 一致性 | pixel footprint、loop/yarn frequency、view distance | fixed-resolution multi-distance comparison |
 
-其中 A、F 有現成 baseline；C 有部分 procedural knit signals 與 derivative filtering，但不是 measured knit geometry；B、D、E 尚未建立可校準模型。這個分工可避免重複新增功能，也避免把現有的 `baseDensity` 或 `stretchedKnit` 重新包裝成物理量。
+其中 A、F 有現成 baseline；C 有部分 procedural knit signals 與 derivative filtering，但不是 measured knit geometry；B、D、E 尚未建立可校準模型。0 是照片提示出的建模維度，不代表已證實目標產品存在何種 panel／reinforcement，也不要求新增材質 UI 或 wardrobe variation。這個分工可避免重複新增功能，也避免把現有的 `baseDensity` 或 `stretchedKnit` 重新包裝成物理量。
 
 ## 5. 材料輸入與校準閘門
 
@@ -196,6 +236,7 @@ Elastic=65 仍是專案既有設定；沒有定義／產品規格佐證前，不
 
 至少需要：
 - 總紗線線密度與 ground/core yarn、cover yarn 的分項；
+- 若產品確有區域差異，需記錄各 panel／reinforcement／seam 的區域範圍、層數與對應 yarn construction；未知時保留 unknown，不由照片硬判成特定工藝；
 - filament count／DPF、纖維截面與 yarn construction；
 - covering level、covering direction（若適用）；
 - stitch length、course/wale density、loop geometry；
@@ -208,7 +249,7 @@ Elastic=65 仍是專案既有設定；沒有定義／產品規格佐證前，不
 
 ### 5.3 量測與照片比較
 
-目標照片可用於整體視覺匹配，但不能單獨反推出 IOR、F0、roughness、porosity 或 spectral transmission。正式比較至少要固定：
+上傳照片可用於整體色調、表面質感、區域差異與局部透視的定性視覺匹配，但不能單獨反推出 IOR、F0、roughness、porosity 或 spectral transmission。現有可讀影像副本為 1887×2048 WebP／sRGB；原始拍攝曝光、white balance、lighting geometry、相機響應與服裝型號未知。正式比較至少要固定：
 - 相機投影、焦距／視角、曝光、白平衡與 tone mapping；
 - 光源方向、尺寸、強度、色溫及環境填充；
 - 背景與皮膚底色；
@@ -232,24 +273,25 @@ DeepSeek 提出 footprint 增大時同步聚合 color、alpha、reflection、nor
 
 ## 7. 建議的實作與驗收順序
 
-### Phase 0 — 取得可用目標資料
+### Phase 0 — 凍結目標照片與可追溯材料資料
 
-- 取得使用者指定 PNG 的實際檔案，而非只依賴 URL 或 DeepSeek 的文字描述。
-- 記錄照片是否經社群平台縮放／壓縮，並標示未知的曝光、白平衡、光源與相機資訊。
-- 若有實物，建立樣本 metadata 與受控 stretch／reflectance／transmission protocol。
+- 以使用者已上傳的照片作 qualitative visual target；目前可讀副本為 1887×2048 WebP／sRGB，不把它宣稱為原始完整解析度檔。
+- 記錄照片可觀察到的整體色調、低光澤細密 knit、上部區域帶狀構造、局部膝部透出、腿部交疊與接觸陰影；把 panel／reinforcement、strain、layering 與 illumination 保留為不同假說。
+- 曝光、白平衡、光源大小／方向、相機 tone mapping、服裝型號與 120D denier 均未由照片 metadata 證實。若取得實物，建立樣本 metadata 與受控 stretch／reflectance／transmission protocol。
 
 ### Phase 1 — 凍結現有 A/B baseline
 
 - 保留現有 shader、透明 pass、skin、yarn shadow 與 white diagnostic background。
-- 固定相機、光源、曝光、背景、腿部姿勢、輸出尺寸與 zoom。
-- 建立近／中／遠三種 view 的可重複 render captures。
+- 固定相機、光源、曝光、背景、腿部姿勢、輸出尺寸與 zoom；白色 diagnostic background 仍依 WORK_PROMPT 保留，不可直接拿它當成照片的已知背景條件。
+- 建立近／中／遠三種 view 的可重複 render captures；另保存上部 panel／band、膝部透出與腿部交疊的局部對照區。
 - 分別保存 hosiery color、alpha／coverage、normal／detail、skin shadow 的診斷輸出；不以單一 final beauty image 判斷所有問題。
 
 ### Phase 2 — 先分離 coverage 與 transmission
 
 - 將 legacy density heuristic 與任何新 porosity model 明確區隔。
-- 建立以 knit geometry／受控 strain 為輸入的 pore coverage candidate。
-- 分別測試 gap transmission 與 fiber/yarn transmission，先不加入 sheen。
+- 先把 construction-zone／panel identity 與 strain response 分開；不要以單一 strain scalar 產生照片中的所有帶狀差異。
+- 建立以 knit geometry／受控 strain 為輸入的 pore coverage candidate；區域 mask 只描述有依據的靜態 garment construction，不自行新增衣料選單或款式。
+- 分別測試 gap transmission 與 fiber/yarn transmission，先不加入 sheen；再測單層、腿部交疊及可能雙層區域的傳輸組合。
 - 檢查透射是否與現有 alpha blending 重複計算，並定義 radiometric/compositing contract。
 
 ### Phase 3 — 校準 surface reflection 與 yarn scattering
@@ -263,13 +305,13 @@ DeepSeek 提出 footprint 增大時同步聚合 color、alpha、reflection、nor
 
 - 對照四個現有 detail lanes 的 footprint filtering。
 - 以固定解析度與視距比較 aliasing、moire、閃爍及細節消失。
-- 必要時才加入 loop-level aggregation／LUT，並量測 GPU cost。
+- 必要時才加入 loop-level aggregation／LUT，並量測 GPU cost。照片顯示細密而非粗大 loop；在未能解析實際 apertures 前，不應把每個亮暗細點當成一個可見針織孔。
 
 ### Phase 5 — 整合 skin、shadow 與 transparent legs
 
 - 保留現有 far-to-near leg ordering、每腿 back/front two-pass 與 depth-write-disabled contract。
 - 保留 intact-yarn shadow 與 skin receiver。
-- 對左右腿重疊、膝窩、腳踝與 skirt/body occlusion 做專項驗收。
+- 對照片所示的交叉腿／前後腿重疊、膝部局部透出、上部帶狀區域、膝窩／小腿與 skirt/body occlusion 做專項驗收；重疊區需同時檢查 layer ordering、skin shadow 與多層有效透射。
 - 若發現 sorting artifact，先定位到 leg ordering、two-sided pass、depth state 或 skin shadow；未有證據前不改成 OIT。
 
 ### Phase 6 — 校準與性能驗收
@@ -307,26 +349,28 @@ DeepSeek 提出 footprint 增大時同步聚合 color、alpha、reflection、nor
 
 | DeepSeek 提案 | 結論 | 理由／前置條件 |
 |---|---|---|
-| 分離 reflection、pore transmission、fiber transmission | **採納** | 這是最重要的架構方向；先定義輸入、能量與 compositing contract |
+| 分離 reflection、pore transmission、fiber transmission | **採納** | 先定義輸入、能量與 compositing contract；此外將 construction-zone／panel 與 layer count 作獨立維度 |
 | 保留 anisotropic GGX 並測試更寬 lobe | **採納但不直接改常數** | 現有已具備 GGX；roughness 0.55／0.45 僅作 sweep 候選 |
 | 加入 isotropic GGX 混合 | **暫緩** | 先確認現有兩個 directional lobes 與 area-light mismatch，不要重複增加反射瓣 |
 | LTC sheen | **暫緩作補充研究** | 幾何適用性、energy normalization、LUT 成本與樣本校準尚未證明 |
-| strain-dependent porosity | **採納概念、重建模型** | 必須使用定義清楚的 fabric/yarn strain 與 knit geometry；DeepSeek placeholder 不可用 |
+| strain-dependent porosity | **採納概念、重建模型** | 必須使用定義清楚的 fabric/yarn strain 與 knit geometry；DeepSeek placeholder 不可用；不得將 panel／reinforcement 的區域差異誤當 strain-only response |
 | Beer–Lambert fiber transmission | **採納物理形式作候選** | 必須取得吸收、路徑長度、截面與染色資料；不可直接用假設直徑公式 |
 | Fresnel transmission correction | **採納但重新分層** | 不同 gap/fiber path 不可共用一個無差別透射乘數 |
 | footprint-consistent filtering | **採納驗收方向** | 現有四個 lanes 已有 fwidth filtering，先測不足之處 |
 | 重做透明 pass／改 OIT | **不採納為預設方案** | 現有 pass 已存在；只在證實排序問題後針對性處理 |
+| 照照片增加 velvet／fuzzy sheen | **不採納為預設** | 上傳圖可見細密 knit 與低光澤寬幅漸層，沒有清楚毛羽證據；LTC 仍只作補充研究候選 |
+| 以單一 strain scalar 解釋所有透光帶 | **拒絕** | 照片包含明確區域邊界、可能的 panel／層疊與膝部局部透出，construction 與 deformation 必須分離 |
 | 直接貼入 DeepSeek HLSL 範例 | **拒絕** | placeholders、輸入語意、ABI、blend contract 與物理量測均未完成 |
 
 ## 10. 下一步與完成條件
 
 本文件確立的下一步不是立即修改 `shaders/hosiery.hlsl`，而是：
 
-1. 取得指定 PNG 的可讀檔案，補做獨立的視覺特徵記錄；若能取得實物，建立對應材料 metadata。
-2. 固定相機／光源／曝光／背景與姿勢，建立現有 shader 的近、中、遠距 baseline。
-3. 把 reflection、coverage、gap transmission、fiber transmission、skin shadow 分開建立可觀察輸出與驗收指標。
-4. 先以現有 GGX 做 controlled parameter sweep，再決定是否需要額外 fiber scattering／LTC。
-5. 只有在材料輸入與 radiometric contract 清楚後，才編寫新 shader；進入任何 shader optimization 前重新遵守 D3D_11_1_OPT_GUIDE 閘門。
+1. 已取得可讀的使用者上傳影像並完成定性觀察；下一步是固定相機／光源／曝光／背景與姿勢，建立近、中、遠距與上部 zone／膝部／交疊區的 A/B baseline。
+2. 把 garment construction zone、strain-dependent coverage、gap transmission、fiber transmission、surface reflection、layer overlap 與 skin shadow 分開建立可觀察輸出及驗收指標。
+3. 先以現有 GGX 做 controlled parameter sweep；不由照片反推 F0／roughness，不因「絨感」文字描述而直接加入 LTC sheen。
+4. 若要定量還原透射或 panel construction，取得實物規格、顯微影像及受控反射／透射測量；照片本身只作 qualitative target。
+5. 只有在材料輸入與 radiometric/compositing contract 清楚後，才編寫新 shader；進入任何 shader optimization 前重新遵守 D3D_11_1_OPT_GUIDE 閘門。
 
 **完成標準：**能指出每個可見效果由哪一層產生、每個參數的來源與單位、哪些參數仍 uncalibrated、使用何種受控影像／量測驗收，以及其 GPU／CPU 成本。未達成前，只能稱為 visually guided prototype，不能稱為已校準的真實 120D hosiery optical model。
 
