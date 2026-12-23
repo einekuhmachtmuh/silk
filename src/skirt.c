@@ -1541,7 +1541,8 @@ static int silk_skirt_build_mesh_bounds(SilkGeometryMesh *mesh)
 	double minimum[3] = {DBL_MAX, DBL_MAX, DBL_MAX};
 	double maximum[3] = {-DBL_MAX, -DBL_MAX, -DBL_MAX};
 	double center[3];
-	double radius = 0.0;
+	double radius_squared = 0.0;
+	double radius;
 	size_t vertex_index;
 	float radius_float;
 
@@ -1583,12 +1584,13 @@ static int silk_skirt_build_mesh_bounds(SilkGeometryMesh *mesh)
 		const double dx = (double)point.x - (double)mesh->bounds_center.x;
 		const double dy = (double)point.y - (double)mesh->bounds_center.y;
 		const double dz = (double)point.z - (double)mesh->bounds_center.z;
-		const double distance = hypot(hypot(dx, dy), dz);
+		const double distance_squared = dx * dx + dy * dy + dz * dz;
 
-		if (!isfinite(distance))
+		if (!isfinite(distance_squared))
 			return 0;
-		radius = fmax(radius, distance);
+		radius_squared = fmax(radius_squared, distance_squared);
 	}
+	radius = sqrt(radius_squared);
 	if (!isfinite(radius) || radius > (double)FLT_MAX)
 		return 0;
 	radius_float = (float)radius;
