@@ -2781,3 +2781,40 @@ Source files and relevant call sites were read back from the branch after commit
 - GitHub connector read-back 已核對修改後 source 與 docs；兩份人工 logs 未修改。使用者回報的 Debug／Release 畫面正常只代表修改前 baseline。
 - 本輪沒有執行目標 Windows/UCRT Debug／Release build、`make test`、SM5 compilation、D3D11 FL 11_1 runtime、real-GPU screenshot 或 image comparison。因此沒有本輪 PASS 或 performance gain 的證據。
 - 這一輪完成的是 profiling attribution；新的 per-pass GPU 與 skirt flush CPU metrics 尚待實機採樣。下一步在 target Windows/UCRT 執行 `scripts/build.sh debug`、`scripts/build.sh release`，確認 Release instrumentation compile-out，再用同一場景／相機／光照收集新 log。依新 stage distribution 選擇下一個真正 bottleneck；HLSL optimization 仍須先依 §8.4 與 D3D_11_1_OPT_GUIDE 的官方文件閘門核對，CPU parallelism 仍須先證明 disjoint write ownership 與 barrier。
+
+
+## 2026-12-23：skirt hem-facing row descriptor reuse 與子階段 attribution
+
+### 起始狀態與 profiling 證據
+
+- 分支起始 HEAD：`154f8f64289b2686e86e1531c8c5c97185ade0ec`。
+- 本輪依 `WORK_PROMPT.txt` 完整讀取工作提示、前次報告、工作狀態、人工 Debug／compile logs，再閱讀 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、命名及 Markdown 數學規範；以 `SILK_REF.md` §14.17 對照 stable native skirt source，再定位 `silk.html` 的 `hemTurn`／`updateHemFacing` 實作。
+- 最新修改前人工 `tests/debug.log` blob：`7d95e520222d10c9317a98b10db5ae3ae7b1eb68`；記錄 779 frames、11 GPU scopes、20 CPU metrics、GPU query errors 0、dropped 4。CPU `skirt.render_flush` 平均 10.8179 ms，其中 `hem_facing` 4.7957 ms、`panel_separation` 2.5328 ms、`normals` 1.6189 ms、`bounds` 1.0058 ms。
+- 同一份 log 的 GPU `scene_draw_gpu` 平均 34.6140 ms，不包含 Present；parent／child scopes 巢狀，不能相加。GPU base geometry 18.0246 ms、skirt 3.9000 ms、hosiery left/right 3.6116／4.6710 ms。這些為修改前 profiling baseline，不等於完整 frame time。
+- 最新修改前人工 `tests/compile.log` blob：`0879f5f9a5fb8ce6b7f7ee5f90b572f3a74e07ba`；記錄 Debug／Release build、19 個 SM5.0 entrypoints、math 3,315,630 assertions、jobs／wool regression、Win32 input 17/17 及 package／PE audit PASS。它不覆蓋本輪新增 source／test。
+
+### Source 與 regression 變更
+
+- `src/skirt.c`：保留 `silk_skirt_get_hem_turn` 作為 row-value source；新增 `SilkSkirtHemFacingRow` 與 `silk_skirt_build_hem_facing_rows`，於 worker dispatch 前為 45 個 turn rows 各建立一次 `v`、`inset`、`drop`、lower-row index 及 interpolation fraction。Hem mesh 共 45×577=25,965 vertices；舊路徑在每個 vertex 重算 row helper／floor／fraction，新路徑改為 45 次 row preparation，vertex workers 只讀 descriptor。
+- Per-vertex source position／normal interpolation、radial fallback、turn smoothstep、normal／tangent length、inset/drop offset 與 UV output expression 保持相同運算順序。沒有改動 parallel grain、partition、mesh topology、output index 或 dirty flush order。Row descriptors 是 stack-owned；`src/jobs.c` 的 `silk_jobs_parallel_for` 在返回前等待 batch pending 歸零，故 worker join 完成前其 lifetime 有效。
+- 保留原 `skirt.render_flush.hem_facing` parent timer，新增 Debug-only 子計時：`skirt.hem_facing.row_setup`、`vertices`、`normals`、`seam`、`bounds`。現有 CPU metric capacity 32，修改前 20 labels 加 5 後仍在容量內；Release 使用既有 no-op macros。
+- `tests/math_test.c`：既有 `silk_test_skirt_direct_drag` 在八個 near-limit fixed steps 後 flush，新增檢查全部 25,965 個 hem-facing positions／normals／UV finite，及每 row 所有 columns 的 UV-v 相等。
+- Source commits：`243c4342b59b7ceed2179e09861ed665f8f48fbe`、`3986da05e6f5ea9e26f028baacb278de2307fbc6`（final local declaration cleanup）；test commit：`6d13ff13dc166e2c9a3a1af179904db6a1f37de1`。
+- 文件 commits：`32ebb4836b2bfc31c6adcadab1067a4fb4d13d31`（IMPLEMENT_DETAIL）、`1e43d706d7f49e39a31d5a92180083c92108b657`（SILK_REF）。WORK_STATUS 與 LAST_WORK_REPORT 於本輪尾端同步。
+
+### 遞迴影響檢查
+
+- `silk.html` 的 `hemTurn` 仍是 legacy row descriptor 定義依據；其 10 個初始 turn、從 grid row 3 起的 interpolated turns 及最後的 v=1 turn，與 native `silk_skirt_get_hem_turn` 的來源值一致。本輪沒有修改 HTML。
+- Descriptor lower row／fraction 沿用原本 double row-position、floor、last-row clamp 的計算；每個 output vertex 仍取相同相鄰 outer row／column 的 positions 與 normals。改變的是 row constants 的計算次數及 lifetime，不改物理 state、render mesh layout 或 GPU ABI。
+- `silk_jobs_parallel_for` 以 caller + worker ranges 執行，並在完成 pending batch 後才返回；row array 只讀且 vertex output indices 不重疊。沒有加入 mutex、atomic、heap allocation、跨 frame cache 或新的 synchronization path。
+- `silk_skirt_flush_render_mesh` 的 mapping → panel separation → outer normals → normal seam → bounds → hem-facing → edge profile 順序未改；失敗仍 fail-fast 並保留 dirty。Renderer upload／draw、shader、shadow、resource binding、camera／input、fixed-step solver、contact producer／consumer 均未改。
+- `SILK_REF.md` §14.17 的 native source line links 已依實際新行號更新；`IMPLEMENT_DETAIL.md` §5.6 增補 row reuse、worker lifetime、Debug metric 和 regression contract。沒有修改 IMPLEMENT_PLAN、HLSL、CSO、ABI、build scripts、人工 logs。
+- Debug CPU metric capacity 仍為 32；修改前 log 有 20 個 labels，新增 5 個後低於上限。GPU metric table、renderer timestamp query lifecycle 均未改。
+
+### 驗證界線與下一步
+
+- GitHub read-back 確認更新後 source、test 與兩份實作／source index 文件；靜態檢查確認 row helper 僅由 row-builder 呼叫、parallel callback 透過 row index 讀取 descriptor、每頂點仍有獨立 output index。既有 stress test 已擴充但未執行。
+- 本環境為 Linux x86_64，只有 native GCC；沒有 MinGW-w64 UCRT compiler、Wine、D3DCompiler 或 D3D11 runtime。本輪未執行 `scripts/build.sh debug`／`release`、`make test`、SM5 compilation 或 FL 11_1 runtime；修改前 logs 的 PASS 不可轉移宣稱為本輪 PASS。
+- 使用者提供本輪開始前 Debug／Release 實機畫面均正常；本輪 source 修改後仍需目標 Windows build／runtime 確認。尚無新的 timing results，不能宣稱 row reuse 已改善實測 frame time。
+- 下一步在目標 Windows/UCRT 執行 `scripts/build.sh debug`、`scripts/build.sh release`；確認 hem-facing expanded regression 與 Release timer compile-out，再以相同操作收集 `skirt.hem_facing.*` 子階段 timing。根據 vertices／normals／bounds 哪個仍佔主導，決定下一個 CPU optimization；不因本輪結果推論需改 HLSL 或 GPU solver。
+
