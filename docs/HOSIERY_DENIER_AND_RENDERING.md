@@ -634,3 +634,14 @@ https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-fw
 https://jcgt.org/published/0003/02/03/
 
 下一個 optical acceptance gate 仍是固定光源、曝光、背景、相機與樣本 stretch／orientation，取得可追溯實物 hosiery sample，量測 directional reflectance／transmission，再 fit F0、roughness axes、coverage 與 pore terms。此候選尚未通過 HLSL SM5 compile、D3D11.1 runtime、GPU pixel comparison、sampling/aliasing review 或 material calibration。
+
+
+## Native alpha／solver-stretch separation（2026-12-23）
+
+針對 `tests/test_tightsReflex_release2.png` 的局部矩形露膚／細縫，本輪將 native `shaders/hosiery.hlsl::hosiery_ps_main` 的 main-surface alpha 與 solver stretch 解耦。舊式 `R(e)=1/(1+2.65e)`、`thinSheet` 及 stretched-knit alpha contribution 會讓局部 solver patch 的 stretch field 直接改變透明度；在 `baseDensity=0.966)、正視角且忽略其他 detail term 時，e=0.5／1.0 的 legacy sheet coverage 約降至 0.766／0.604，具有形成 patch-shaped transparency 的能力。這是源碼公式推導，不是截圖像素量測，也不能單獨證明該截圖必由此造成。
+
+目前 native alpha 只依 view-angle density 與靜態 knit／slub／loop detail terms，最後 clamp 至 0…0.98；不使用 solver stretch 的 retention exponent、不套用 thin-sheet transform，也不把 stretched-knit signal 加入 alpha。Stretch 仍保留於 wale tangent relaxation 與 diffuse stretch-color cue；獨立 `hosiery_shadow.hlsl` 仍以 stretch 建立 intact-yarn shadow coverage，兩種 coverage 不得混為一談。這是針對局部矩形透明度的 native policy override，不宣稱是實物孔隙率模型或物理校準。
+
+本輪未修改 geometry／rise bridge／pose／solver／renderer blend-depth state／camera。若相同位置在新 shader 的目標 GPU capture 中仍出現露膚，下一步須分別取得 hosiery-only、skin-only、depth／coverage diagnostics，以區分 mesh topology、depth occlusion、shadow coverage 與 rasterization；不得再以任意幾何偏移或未量測 alpha 補丁掩蓋。
+
+Source commit：`f868e416963e984ff4cd23c488f6ac0413808552`（`shaders/hosiery.hlsl`）。此修改尚未通過目標 UCRT64 SM5 compile、D3D11.1 runtime 或同條件 GPU screenshot acceptance。
