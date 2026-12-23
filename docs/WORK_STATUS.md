@@ -2,11 +2,46 @@
 
 更新日期：2026-12-23
 工作分支：native-d3d11-stable-0.0
-本輪工作：回退未解決褲襪局部露膚、且使褲襪外觀惡化的 stretch-dependent hosiery alpha 修正
-最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0（未修改）
-最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd（未修改）
-本輪程式碼：將 shaders/hosiery.hlsl 恢復至本輪修改前版本；相關設計文件恢復至基準版本。WORK_STATUS.md、WORK_LOG.md、LAST_WORK_REPORT.md 僅新增本次回退紀錄。未修改 skirt source／tests、geometry、solver、renderer、camera、pointer、ABI、build scripts 或人工 logs。
-文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪回退結論見 LAST_WORK_REPORT.md。
+本輪工作：擴充 Debug-only D3D11 GPU timestamp profiler，將主場景及 yarn-shadow GPU work 拆成 11 個可歸因 scopes
+最新人工 build log blob：41d9ef23d30bb22a485f77345482559416e5beaf（本輪未修改；測試結果只適用該 log 記錄的舊 source revision）
+最新人工 Debug runtime log blob：526cc06eb783d44ecd0ffdca8c39deb4ee452440（本輪未修改；只作修改前效能基線）
+本輪 source commits：ecf5a079a6e1a149938de00eda5a6f515d6ab209、e107649b66110e17205b255273bba8b0c7eebf86、63faacc5781e6451ec6c60b1b0a6f34a2a765cac、14534c55cb13046f477f7e889db995f08dc7d2e7；GPU timing 實作文件 commit：cb63bfad716c8574f64ae4c92c5fdbb478ba2b06。
+基線說明：使用者回報本輪開始前最新 Debug／Release 實機畫面均正常；這是使用者提供的修改前狀態，不代表本輪修改後已重新實機驗收。
+文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整變更及未完成驗證見 LAST_WORK_REPORT.md。
+
+## 本輪實作 checkpoint（2026-12-23：Debug-only detailed GPU timestamp profiler）
+
+### 已提交 source changes
+
+- `src/renderer.h` commit `ecf5a079a6e1a149938de00eda5a6f515d6ab209`：在 `SILK_DEBUG` 下加入 11 個 GPU scope enum、每個 scope 的 timestamp query pair 與 8-slot query ring state。
+- `src/renderer.c` commit `e107649b66110e17205b255273bba8b0c7eebf86`：重構 profiler query slots、初始化／非阻塞回收／統計及 scope markers；commit `63faacc5781e6451ec6c60b1b0a6f34a2a765cac` 移除不再使用的 shadow wrappers，避免 unused-static-function 警告。
+- `src/debug.c` commit `14534c55cb13046f477f7e889db995f08dc7d2e7`：GPU metric capacity 由 8 增為 24，容納新 scopes 並保留餘裕。
+- `docs/IMPLEMENT_DETAIL.md` commit `cb63bfad716c8574f64ae4c92c5fdbb478ba2b06`：更新 GPU profiler 的 scope、timestamp／disjoint、Release macro 與 COM lifecycle 契約。
+
+### GPU scope 與設計
+
+- 保留 parent metrics：`renderer.scene_draw_gpu`、`renderer.yarn_shadow_gpu`。
+- 新增 scene sub-scopes：`renderer.base_geometry_gpu`、`renderer.pelvic_skin_gpu`、`renderer.briefs_gpu`、`renderer.skirt_gpu`、`renderer.abdomen_skin_gpu`、`renderer.hosiery_left_gpu`、`renderer.hosiery_right_gpu`。
+- 新增 per-leg shadow scopes：`renderer.yarn_shadow_left_gpu`、`renderer.yarn_shadow_right_gpu`。
+- 每個有效 frame 仍只有一個 `TIMESTAMP_DISJOINT` interval；8 slots × (1 disjoint + 11 begin/end pairs) = 184 個 query objects。延後至少 3 frames，僅在 renderer immediate-context thread 以 `DONOTFLUSH` 非阻塞輪詢；不 busy-wait、不呼叫 Flush。Parent/child scopes 重疊，不可相加成總時間。Scene timing 不包含 Present；cache hit 不產生假零毫秒 shadow sample。
+- 所有 query data、helpers 及 scope calls 僅存在於 `SILK_DEBUG`；Release 的 `SILK_RENDERER_GPU_SCOPE_BEGIN/END` 是 `((void)0)` C macros，struct 與 query owner 均不進入 Release。僅用 D3D11 core query interfaces；不啟用 Debug Layer、不依賴 SDKLayers／`ID3D11InfoQueue`，不新增 D3DCompiler runtime dependency。
+
+### 遞迴影響檢查
+
+- 已回讀 renderer header/source/debug source，核對 11 labels、balanced scope markers、query slot reset／poll／retire、部分初始化失敗釋放、shutdown 先 `ClearState` 再 release query COM objects。
+- Draw order、shader、constant-buffer／vertex ABI、blend／depth／rasterizer state、Present placement、shadow dirty/cache gating、CPU solver、camera／pointer 與 build scripts 均未修改。
+- 避免留下已不使用的 static shadow wrappers；保留仍由 scene parent markers 使用的 functions。
+- Manual logs 未修改；其 SHA 為 compile `41d9ef23d30bb22a485f77345482559416e5beaf`、debug `526cc06eb783d44ecd0ffdca8c39deb4ee452440`。它們是修改前基線，不得視為本輪 source 驗證。
+
+### 基線效能與驗證界線
+
+- 修改前 Debug log 記錄 542 frames、GPU metrics 2；`renderer.scene_draw_gpu` 平均 24.5476 ms、`renderer.yarn_shadow_gpu` 平均 0.7579 ms、GPU query errors 0、dropped samples 4。這些是舊 profiler／舊 source 的量測，非本輪結果；scene timing 不含 Present。
+- 修改前 compile log 記錄 Debug／Release builds、19 個 SM5.0 entrypoints、Debug regressions（math 3,315,630 assertions、jobs、wool、Win32 input 17/17）及 package／PE audits 成功；不包含本輪 source。
+- 本工作環境無法執行目標 Windows/UCRT toolchain 與 D3D11 hardware runtime。因此本輪尚未執行 Debug／Release build、make test、SM5 compilation、實機 Debug profiler 收集或 Release image check；不可將上述舊 log 標示為新程式 PASS。
+
+### 下一 gate
+
+在目標 Windows/UCRT 主機依序執行 `scripts/build.sh debug` 與 `scripts/build.sh release`；Debug 自動跑完整 regression，Release 確認 profiler symbols／query calls 完全消失，再以實際 FL 11_1 GPU 操作收集 11 scopes 的新 `tests/debug.log` 並確認畫面仍正常。
 
 ## 本輪回退 checkpoint（2026-12-23：hosiery alpha correction rollback）
 
