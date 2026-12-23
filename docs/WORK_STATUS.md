@@ -2,11 +2,31 @@
 
 更新日期：2026-12-23
 工作分支：native-d3d11-stable-0.0
-目前 source commit：a13408ed736308166eeb990ef3f47ab91344ce1b（panel-separation radial magnitude 與 Debug child attribution）
-最新人工 build log blob：0f5cb819ee7b23ceb34b316e213b5e736e51e8e2（已驗證此前 normal／bounds source；早於本次 panel radial source）
-最新人工 Debug runtime log blob：e7edc7bdee37d9c5efd15dc251bc29a7130cdbe2（733 frames、FL 11_1；panel-separation parent 平均 2.7199 ms；早於本次 panel radial source）
-本次修改後尚無 Windows/UCRT build、regression、D3D11 runtime 或 timing log；使用者提供的正常 Debug／Release 畫面是本次 source commit 前基線。
+目前 source commit：204361c73c6f9f9d3861c166791e98734eea678c（hem-facing per-vertex vector magnitude hot path）
+最新人工 build log blob：3d99409c4ccdd75585a6ca62bee51493801bdb20（Debug regression、Debug／Release build、19 個 SM5.0 entrypoints 與 package／PE audit PASS；是本輪 source 修改前基線）
+最新人工 Debug runtime log blob：381dc3f930a6244fd4ec49266fd813a25a2ac95c（1,377 frames、FL 11_1、29 CPU metrics、11 GPU metrics、GPU query errors 0；是本輪 source 修改前基線）
+本輪 source 修改已完成 GitHub read-back 與靜態影響檢查；尚未在目標 Windows/UCRT 執行 build、regression 或 D3D11 runtime。使用者於本輪開始時回報 Debug／Release 畫面正常，該回報是本次 source 修改前視覺基線。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整變更及未完成驗證見 LAST_WORK_REPORT.md。
+
+## 本輪實作 checkpoint（2026-12-23：hem-facing per-vertex vector magnitude）
+
+### 選擇依據與起始基線
+
+- 起始 branch HEAD：`242032a276bb3ba4acb9531fee04641e3509aa6a`。相對上一個 source commit `a13408ed736308166eeb990ef3f47ab91344ce1b` 的六個後續 commits 僅更新文件及人工測試 logs，沒有改動 `src/skirt.c`；故本輪 profile 可用來選擇這次 source hot path。
+- `tests/debug.log` blob `381dc3f930a6244fd4ec49266fd813a25a2ac95c`：D3D11 Feature Level 11_1、1,377 frames、29 CPU metrics、11 GPU metrics、4 dropped queries、0 GPU query errors，正常 shutdown。Hem-facing parent n=1,373、平均 3.8476 ms；children：row setup 0.0018 ms、vertices 1.4559 ms、normals 1.5487 ms、seam 0.0025 ms、bounds 0.8365 ms。Parent／children 巢狀，不可相加。
+- `tests/compile.log` blob `3d99409c4ccdd75585a6ca62bee51493801bdb20`：Debug math／profile／geometry／skirt suite 3,388,956 assertions PASS；native serial／parallel stocking-to-skirt trajectory 113 steps matched；jobs／wool PASS；Win32 input 17/17；Debug／Release app build、19 個 SM5.0 entrypoints 與 package／PE audit PASS。這些 logs 驗證上一個 source revision `a13408e`，不覆蓋本輪新的 arithmetic change。
+
+### Source change
+
+- `src/skirt.c` commit `204361c73c6f9f9d3861c166791e98734eea678c`：`silk_skirt_update_hem_facing_range` 將每個 hem-facing vertex 的 radial、normal、tangent length 從總計五次 `hypot` 改為三組 double squared magnitude 加各一次 `sqrt`。固定 mesh 有 25,965 vertices；完整 dirty flush 最多省去 129,825 次 `hypot` 呼叫（這是 source operation count，不是量測到的時間收益）。
+- Position／normal attributes 是經 finite validation 的 float；hem row interpolation fraction 在 [0,1]，`center_z` 由 hull validation 限定為有限固定常數。此固定 mesh domain 的平方值遠低於 `DBL_MAX`；新路徑保留 squared magnitude 與結果 finite checks。
+- 零長度 fallback、turn／inset／drop／point／UV 公式與 worker output ownership 不變。nested `hypot` 與 squared-sum／`sqrt` 的 double rounding 可能在末位不同，不宣稱 bitwise identity。
+
+### 遞迴影響與驗證界線
+
+- 修改只位於 hem-facing derived geometry per-vertex range；不改 row descriptors、mesh topology／indices、normal accumulation／seam／bounds、edge-shadow、dirty state、flush stage order、synchronous jobs join、solver／contact／fixed-step、camera／input、renderer／GPU ownership、HLSL／CSO／ABI、build scripts 或 authoritative `silk.html`。沒有改 tests/math_test.c；既有八步 near-limit drag regression 已覆蓋 finite outer／hem-facing geometry、zero-or-unit normals、bounds containment、UV row consistency 與 positive cyclic hem ordering。
+- 已 read-back source／文件並靜態核對原五次 `hypot` 的對應三組 squared-sum／`sqrt`、finite checks、零長度 fallback、結果寫入及 flush ordering。未執行目標 Windows/UCRT build、完整 Debug regression、Release build、SM5 compilation 或 Feature Level 11_1 runtime；因此 compile／regression／visual／new timing 均 pending，不宣稱效能改善。
+- 使用者回報的 Debug／Release 畫面正常屬本輪 source 修改前基線。下一 gate：目標 Windows/UCRT 執行 `scripts/build.sh debug`（含完整 `make test`）及 `scripts/build.sh release`；再用相同 skirt drag／release-settling 操作確認畫面與 shutdown，並比較 `skirt.hem_facing.vertices` child metric。
 
 ## 本輪實作 checkpoint（2026-12-23：skirt panel-separation radial hot path）
 
