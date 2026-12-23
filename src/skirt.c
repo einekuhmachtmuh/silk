@@ -2721,6 +2721,8 @@ int silk_skirt_flush_render_mesh(
 {
 	const SilkSkirtRestGeometry *geometry;
 	const size_t vertex_count = (size_t)SILK_SKIRT_RENDER_VERTEX_COUNT;
+	int stage_succeeded;
+
 	if (!silk_skirt_simulation_is_valid(simulation) ||
 		!silk_skirt_hull_is_usable(hull) ||
 		simulation->rest_geometry->render_node_ids == NULL ||
@@ -2737,43 +2739,64 @@ int silk_skirt_flush_render_mesh(
 		SilkSkirtRenderFlushContext context;
 		context.simulation = simulation;
 		context.geometry = geometry;
-		if (!silk_jobs_parallel_for(
-				vertex_count, 256u, silk_skirt_flush_render_range, &context))
+		SILK_DEBUG_CPU_BEGIN(skirt_render_flush_mapping_timer);
+		stage_succeeded = silk_jobs_parallel_for(
+			vertex_count, 256u, silk_skirt_flush_render_range, &context);
+		SILK_DEBUG_CPU_END(skirt_render_flush_mapping_timer, "skirt.render_flush.mapping");
+		if (!stage_succeeded)
 		{
 			SILK_DEBUG_LOG("skirt render flush failed: render-to-simulation mapping range.\n");
 			return 0;
 		}
 	}
-	if (!silk_skirt_separate_panels(simulation, hull))
+	SILK_DEBUG_CPU_BEGIN(skirt_render_flush_panel_separation_timer);
+	stage_succeeded = silk_skirt_separate_panels(simulation, hull);
+	SILK_DEBUG_CPU_END(skirt_render_flush_panel_separation_timer, "skirt.render_flush.panel_separation");
+	if (!stage_succeeded)
 	{
 		SILK_DEBUG_LOG("skirt render flush failed: panel separation / angular ordering.\n");
 		return 0;
 	}
-	if (!silk_skirt_build_mesh_normals(&simulation->render_mesh))
+	SILK_DEBUG_CPU_BEGIN(skirt_render_flush_normals_timer);
+	stage_succeeded = silk_skirt_build_mesh_normals(&simulation->render_mesh);
+	SILK_DEBUG_CPU_END(skirt_render_flush_normals_timer, "skirt.render_flush.normals");
+	if (!stage_succeeded)
 	{
 		SILK_DEBUG_LOG("skirt render flush failed: outer mesh normals.\n");
 		return 0;
 	}
-	if (!silk_skirt_close_mesh_normal_seam(
-			&simulation->render_mesh,
-			(size_t)SILK_SKIRT_RENDER_COLUMNS,
-			(size_t)SILK_SKIRT_RENDER_ROWS))
+	SILK_DEBUG_CPU_BEGIN(skirt_render_flush_normal_seam_timer);
+	stage_succeeded = silk_skirt_close_mesh_normal_seam(
+		&simulation->render_mesh,
+		(size_t)SILK_SKIRT_RENDER_COLUMNS,
+		(size_t)SILK_SKIRT_RENDER_ROWS);
+	SILK_DEBUG_CPU_END(skirt_render_flush_normal_seam_timer, "skirt.render_flush.normal_seam");
+	if (!stage_succeeded)
 	{
 		SILK_DEBUG_LOG("skirt render flush failed: outer mesh normal seam.\n");
 		return 0;
 	}
-	if (!silk_skirt_build_mesh_bounds(&simulation->render_mesh))
+	SILK_DEBUG_CPU_BEGIN(skirt_render_flush_bounds_timer);
+	stage_succeeded = silk_skirt_build_mesh_bounds(&simulation->render_mesh);
+	SILK_DEBUG_CPU_END(skirt_render_flush_bounds_timer, "skirt.render_flush.bounds");
+	if (!stage_succeeded)
 	{
 		SILK_DEBUG_LOG("skirt render flush failed: outer mesh bounds.\n");
 		return 0;
 	}
-	if (!silk_skirt_update_hem_facing_mesh(
-			&simulation->render_mesh, hull->center_z, &simulation->hem_facing_mesh))
+	SILK_DEBUG_CPU_BEGIN(skirt_render_flush_hem_facing_timer);
+	stage_succeeded = silk_skirt_update_hem_facing_mesh(
+		&simulation->render_mesh, hull->center_z, &simulation->hem_facing_mesh);
+	SILK_DEBUG_CPU_END(skirt_render_flush_hem_facing_timer, "skirt.render_flush.hem_facing");
+	if (!stage_succeeded)
 	{
 		SILK_DEBUG_LOG("skirt render flush failed: hem-facing mesh regeneration.\n");
 		return 0;
 	}
-	if (!silk_skirt_update_edge_shadow(&simulation->render_mesh, simulation->edge_shadow_rgba))
+	SILK_DEBUG_CPU_BEGIN(skirt_render_flush_edge_shadow_timer);
+	stage_succeeded = silk_skirt_update_edge_shadow(&simulation->render_mesh, simulation->edge_shadow_rgba);
+	SILK_DEBUG_CPU_END(skirt_render_flush_edge_shadow_timer, "skirt.render_flush.edge_shadow");
+	if (!stage_succeeded)
 	{
 		SILK_DEBUG_LOG("skirt render flush failed: hem edge-shadow profile.\n");
 		return 0;
@@ -2781,7 +2804,6 @@ int silk_skirt_flush_render_mesh(
 	simulation->dirty = 0;
 	return 1;
 }
-
 static int silk_skirt_simulation_add_link(
 	SilkSkirtSimulation *simulation,
 	size_t *edge_cursor,
