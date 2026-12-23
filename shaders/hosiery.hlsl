@@ -264,7 +264,6 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 	float3 color;
 	float rib;
 	float stretchedKnit;
-	float thinSheet;
 	float softboxNoL;
 	float edgeNoL;
 
@@ -338,9 +337,6 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 		0.53f * knit + 0.47f * rib,
 		rib,
 		0.55f * smoothstep(0.65f, 1.8f, pull));
-	thinSheet = 1.0f - pow(1.0f - clamp(density, 0.001f, 0.992f), retained);
-	density = thinSheet;
-	density += 0.094f * stretchedKnit * (1.0f - retained) * sqrt(retained);
 	color += 0.090f * stretchedKnit * (1.0f - retained);
 
 	/*
