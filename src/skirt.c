@@ -2430,6 +2430,8 @@ static int silk_skirt_collide_render_vertex(
 	double broadphase_radius;
 	double radial;
 	double target_radius;
+	double target_radius_squared;
+	double target_radius_slack;
 	float support_radius;
 
 	if (!isfinite(y) || !isfinite(padding) || !isfinite(radius_squared) ||
@@ -2448,20 +2450,35 @@ static int silk_skirt_collide_render_vertex(
 			silk_math_is_finite_float(point->y) &&
 			silk_math_is_finite_float(point->z);
 
-	/* radius_squared was validated above and is reused from broadphase. */
-	radial = sqrt(radius_squared);
-	if (!isfinite(radial) ||
-		!silk_skirt_sample_collision_hull(
+	if (!silk_skirt_sample_collision_hull(
 			hull, point->x, point->y, point->z, 0, &support_radius))
 		return 0;
 	target_radius = (double)support_radius + padding;
-	if (!isfinite(target_radius) || target_radius < 0.0)
+	target_radius_squared = target_radius * target_radius;
+	target_radius_slack = 32.0 * DBL_EPSILON *
+		fmax(radius_squared, target_radius_squared);
+	if (!isfinite(target_radius) || target_radius < 0.0 ||
+		!isfinite(target_radius_squared) || !isfinite(target_radius_slack))
 		return 0;
-	if (radial < target_radius && radial > 1.0e-6)
+
+	/*
+	 * Most broadphase candidates are still outside the exact sampled support.
+	 * Compare squared radii first and pay for sqrt only when projection may be
+	 * required. The small relative guard keeps near-boundary values on the
+	 * original sqrt-based decision path despite double rounding.
+	 */
+	if (radius_squared < target_radius_squared ||
+		radius_squared - target_radius_squared <= target_radius_slack)
 	{
-		const double scale = target_radius / radial;
-		point->x = (float)(x * scale);
-		point->z = (float)((double)hull->center_z + relative_z * scale);
+		radial = sqrt(radius_squared);
+		if (!isfinite(radial))
+			return 0;
+		if (radial < target_radius && radial > 1.0e-6)
+		{
+			const double scale = target_radius / radial;
+			point->x = (float)(x * scale);
+			point->z = (float)((double)hull->center_z + relative_z * scale);
+		}
 	}
 	return silk_math_is_finite_float(point->x) &&
 		silk_math_is_finite_float(point->y) &&
