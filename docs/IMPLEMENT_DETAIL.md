@@ -124,6 +124,7 @@ $$b=0.246+0.0060(120)=0.966$$
 
 - log 欄位至少包含 monotonic timestamp、thread id、module、event、狀態值及錯誤碼。
 - CPU timing 使用 QPC，累計 count/min/max/average/total。
+- `silk_skirt_flush_render_mesh` 在既有 `skirt.render_flush` 外層計時下，另外記錄 `skirt.render_flush.mapping`、`panel_separation`、`normals`、`normal_seam`、`bounds`、`hem_facing`、`edge_shadow` 七個子階段。這些 QPC scopes 僅供瓶頸歸因，Release 由 `SILK_DEBUG_CPU_BEGIN/END` macros 清除；它們不改變 flush stage order、worker partition、數值算法或 dirty-state semantics。
 - Debug-only GPU profiler 使用 8-slot ring；每個有效 render frame 僅 Begin／End 一個 `D3D11_QUERY_TIMESTAMP_DISJOINT`，該 frame 的所有 scope 共用此 frequency validity interval。每個 slot 有 11 組 timestamp begin/end query，即 1 個 disjoint query 加 22 個 timestamp queries；完整 ring 共 184 個 query COM objects。
 - 11 個 scope labels 為：
   - `renderer.scene_draw_gpu`：back-buffer clear 與全部 scene draw，排除 yarn-shadow caster 與 `Present`。
