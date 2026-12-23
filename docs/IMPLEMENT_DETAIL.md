@@ -747,6 +747,16 @@ Renderer slot 8／9 改為 DYNAMIC outer／hem-facing vertex buffers，於 flush
 既有 `silk_test_skirt_direct_drag` 的八步 near-limit flush fixture 現逐一檢查 outer 與 hem-facing 每個 normal：必須為 zero vector，或長度與 1 的差不超過 1.0e-5；並逐一確認每個頂點都落在更新後的 bounding sphere 內（允許 1.0e-6 model-unit test tolerance）。原有 finite positions／normals／UV、同列 UV-v 與 cyclic hem-order checks 保留。Debug metrics `skirt.hem_facing.normals` 與 `bounds` 未改名，供同一場景前後量測比較。此修改不改 triangle indices／winding、normal accumulation order、AABB center definition、bounds outward rounding、periodic seam closure、solver、dirty flush stage order、GPU upload 或 HLSL；新的 regression 仍須以目標 Windows Debug build 執行驗證。
 
 
+**2026-12-23 skirt panel-separation radial hot path and Debug attribution：**修改前最新 `tests/debug.log` 記錄 `skirt.render_flush.panel_separation` n=732、平均 2.7199 ms、最大 8.1899 ms；這是整個 panel-separation parent scope，尚未區分 angle setup、pairwise relaxation、PAVA 與 column transform。Column transform 已透過 `silk_jobs_parallel_for` 對互不重疊的 columns 執行，worker join 後才返回；不能再以增加 worker 數量作為未經量測的優化。
+
+`silk_skirt_separate_panels_column_range` 每個 render vertex 需要計算相對 `hull->center_z` 的 radial magnitude。該路徑現在先以 double 計算 `radial_squared = x*x + relative_z*relative_z`，再執行 `sqrt`；`x`、`z` 來源為 finite float，`center_z` 是固定有限常數，因此此固定 skirt mesh domain 的平方值遠小於 `DBL_MAX`。`silk_skirt_collide_render_vertex` 原本已計算並驗證 `radius_squared` 作 broadphase，candidate path 現直接重用它計算 `sqrt(radius_squared)`，不再重複呼叫 `hypot`。Broadphase rejection、exact `silk_skirt_sample_collision_hull`、padding、radial projection、`1.0e-6` degeneracy threshold 與 rest-position fallback 均保留；fallback 本身仍使用 `hypot`。
+
+直接 `sqrt(x*x+z*z)` 與 `hypot(x,z)` 的 double rounding 可能在末位不同；本修改不宣稱 bitwise identity。非有限檢查仍涵蓋 squared magnitude 與結果 magnitude，後續 `silk_skirt_collide_render_vertex` 仍執行原有輸出座標 finite validation。
+
+同一 `silk_skirt_separate_panels` 現新增四個 Debug-only CPU child metrics：`skirt.panel_separation.angle_setup`（waist／hem angle unwrap）、`pairwise`（六輪 circumferential relaxation）、`pava`（minimum-gap isotonic projection）、`columns`（含 synchronous jobs dispatch／join 與 per-column transform）。原 `skirt.render_flush.panel_separation` parent metric 保留；parent 包含 children，兩者不得相加。此前 runtime summary 有 25 個 CPU labels，新增四個後預計共 29，低於 `SILK_DEBUG_CPU_METRIC_CAPACITY=32`；Release 仍使用 no-op macros，不產生 QPC timing calls。
+
+既有 `silk_test_skirt_direct_drag` 的八步 near-limit drag／flush regression 已涵蓋 finite outer／hem-facing geometry、zero-or-unit normals、bounding-sphere containment、UV row consistency 與 positive cyclic hem ordering；本切片未更改 test fixture 或其他 simulation contract。最新既有 logs 早於本切片，故新算術與四個 metrics 尚待目標 Windows Debug／Release build 及 D3D11 runtime 驗證。
+
 ### 5.7 `silk_skirt_build_collision_hull`
 
 HTML dressHull 使用 Y=144 height intervals、A=128 azimuth intervals、y 範圍 [2.39,4.39]，以 (Y+1)×(A+1) arrays 保存 base radii 與 transient contact；最後一個 azimuth column 是 periodic duplicate。每個 y slice 由兩腿 skin/stocking polar sections、brief liner triangle sections、support envelope、central bridge 與 height padding 組成。這不是把兩腿各自 radial collider 直接拼接；它另外封閉大腿之間的 central hollow，避免裙褶滑進兩腿間。
