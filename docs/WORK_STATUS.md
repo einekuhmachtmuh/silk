@@ -5,7 +5,7 @@
 本輪工作：以 row descriptor reuse 降低裙料 hem-facing rebuild 的重複計算，並細分 Debug-only 子階段計時。
 最新人工 build log blob：0879f5f9a5fb8ce6b7f7ee5f90b572f3a74e07ba（本輪 source 修改前的最新人工結果）
 最新人工 Debug runtime log blob：7d95e520222d10c9317a98b10db5ae3ae7b1eb68（本輪 source 修改前的最新人工結果）
-本輪 source／test commits：3986da05e6f5ea9e26f028baacb278de2307fbc6、6d13ff13dc166e2c9a3a1af179904db6a1f37de1；相關索引／規格更新 commits：1e43d706d7f49e39a31d5a92180083c92108b657、32ebb4836b2bfc31c6adcadab1067a4fb4d13d31。
+本輪 source／test commits：3986da05e6f5ea9e26f028baacb278de2307fbc6、9da2f19a9894fa41133d274870ea4262a96d0ed5、6d13ff13dc166e2c9a3a1af179904db6a1f37de1；相關索引／規格更新 commits：1e43d706d7f49e39a31d5a92180083c92108b657、3007795c602247fd31fcfd7e257f2d26e69bc115、32ebb4836b2bfc31c6adcadab1067a4fb4d13d31。
 使用者提供的基線畫面狀態：最新 Debug／Release 實機畫面正常；本輪 source 修改後尚未重跑目標 Windows Debug／Release 或實機畫面驗收。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整變更及未完成驗證見 LAST_WORK_REPORT.md。
 
@@ -13,7 +13,7 @@
 
 ### 修改內容
 
-- `src/skirt.c`：每次 hem-facing rebuild 先依原有 `silk_skirt_get_hem_turn` 建立 45 組 row descriptors，保存 `v`、`inset`、`drop`、lower-row index 與 interpolation fraction；25,965 個 hem-facing vertices 改為唯讀共用所屬 row descriptor，不再各自重算相同 row helper／floor／fraction。
+- `src/skirt.c`：每次 hem-facing rebuild 先依原有 `silk_skirt_get_hem_turn` 建立 45 組 row descriptors，保存 `v`、`inset`、`drop`、lower-row index 與 interpolation fraction；row position 先驗證 finite／non-negative 才轉成 row index。25,965 個 hem-facing vertices 改為唯讀共用所屬 row descriptor，不再各自重算相同 row helper／floor／fraction。
 - 每 vertex 的位置／法線插值、radial correction、turn 與 inset/drop offset 公式、UV、輸出 index、parallel range partition 均保持原順序。Row descriptors 由 stack owner 持有；`silk_jobs_parallel_for` 完成 caller／worker ranges 並 join 後才返回，沒有新增 heap state 或跨 frame lifetime。
 - `src/skirt.c`：保留原 `skirt.render_flush.hem_facing` parent timer，新增 Debug-only `skirt.hem_facing.row_setup`、`vertices`、`normals`、`seam`、`bounds` 五個子階段 metrics。CPU metric capacity 為 32；修改前 log 有 20 個 labels，增加後仍在容量內。Release timers 仍由 no-op macros compile out。
 - `tests/math_test.c`：擴充既有 8-step near-limit direct-skirt drag regression，檢查 hem-facing 全部 positions／normals／UV 有限，且每 row 所有 column 的 UV-v 完全相同。
