@@ -4,7 +4,7 @@
 工作分支：native-d3d11-stable-0.0
 目前 source commit：[cf4f0c256a4810290c6d4e1c1eb91c2646fb5705](https://github.com/einekuhmachtmuh/silk/commit/cf4f0c256a4810290c6d4e1c1eb91c2646fb5705)（parallel skirt bounds reductions）
 本輪 regression test commit：[19e017f05af012edc8db0b50270a0cdcd1d0f4aa](https://github.com/einekuhmachtmuh/silk/commit/19e017f05af012edc8db0b50270a0cdcd1d0f4aa)（serial bounds reference）
-本狀態更新前 branch HEAD：425c37ab289fe5f67d402177e13e9e39398f2cad；其後本文件為最後一項文件更新。
+本狀態更新前 branch HEAD：cb0fe52166f2a14bc65489a6abc168616d54aa89；其後本文件為最後一項文件更新。
 最新人工 compile log：[tests/compile.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/compile.log)，blob ddb76ea56c1a19ccac80d3cbd214b8e81d6e9c8d：3,388,956 assertions、113-step serial／parallel trajectory match、jobs／wool regression、Win32 input replay 17/17、Debug／Release build、19 個 SM5.0 entrypoints、package／PE audit PASS；這是 source 8536ac5 的本輪修改前 baseline，不涵蓋目前的 parallel-bounds source／test。
 最新人工 Debug runtime log：[tests/debug.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/debug.log)，blob 2bef558a654b66cb478117b1bc2a50f4f6cd0b48：D3D11 FL 11_1、665 frames、29 CPU metrics、11 GPU metrics、4 dropped query samples、0 GPU query errors、正常 shutdown；同樣是本輪 source 修改前 baseline。
 本次選擇依據：skirt.render_flush.bounds n=664、平均 0.7582 ms；skirt.hem_facing.bounds n=665、平均 0.9178 ms。兩者是不同 skirt mesh 的 Debug CPU bounds scopes，不是完整 frame time，也不是新 source 的 post-change measurement。
