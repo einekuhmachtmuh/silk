@@ -48,36 +48,36 @@ build/shader_checker.exe "shaders/briefs.hlsl" briefs_ps_main ps_5_0 "build/shad
 ./build/math_test.exe
 skirt/triangle-clearance rows=30..36 samples=35719 hits=35719 misses=0 candidate_triangles=51640759 min_clearance=0.00567703593 row=33 column=235 skirt_triangle=38486 sample=triangle_interior:0 point=(0.3643439,3.868375,-0.5140865) underlay=stocking_right triangle=33025 max_penetration=0 max_hull_underestimate=0 row=18446744073709551615 column=18446744073709551615 skirt_triangle=18446744073709551615 sample=vertex:0 point=(0,0,0) underlay=none triangle=18446744073709551615
 serial/parallel stocking-to-skirt trajectory matched: 113 fixed steps
-math/profile/geometry/skirt tests passed: 3388956 assertions
+math/profile/geometry/skirt tests passed: 3388958 assertions
 ./build/jobs_test.exe
 jobs tests passed: 1 ranges in parallel, serial fallback and failure barrier verified
 ./build/wool_test.exe
 wool_test: deterministic 512x512 RGBA8 tile, 26165 raised-fibre pixels, green-channel range [72,229]
 ./build/win32_input_test.exe
-[17288834.326 ms][thread=2108] ----- debug session started -----
-[17288834.825 ms][thread=2108] Win32 input integration test session started.
-[17288884.735 ms][thread=2108] Win32 input integration PASS: isolated window starts without a pointer owner or capture
-[17288885.247 ms][thread=2108] left pointer press captured but hit-test skipped: renderer viewport is not current.
-[17288885.493 ms][thread=2108] Win32 input integration PASS: left press acquires the real HWND capture and a press-scoped owner
-[17288885.652 ms][thread=2108] Win32 input integration PASS: right pan cannot begin while the left gesture owns the pointer
-[17288886.367 ms][thread=2108] Win32 input integration PASS: left release clears only its owner and releases the HWND capture
-[17288886.941 ms][thread=2108] Win32 input integration PASS: right press begins camera pan and acquires capture
-[17288887.140 ms][thread=2108] Win32 input integration PASS: captured mouse movement outside the client area continues camera pan
-[17288887.307 ms][thread=2108] Win32 input integration PASS: an unrelated left-button release cannot terminate right-button pan
-[17288887.885 ms][thread=2108] Win32 input integration PASS: right release ends pan and releases capture
-[17288888.591 ms][thread=2108] Win32 input integration PASS: wheel screen coordinates are converted to client coordinates before zoom
-[17288889.901 ms][thread=2108] Win32 input integration PASS: wheel input outside the client area is ignored
-[17288891.074 ms][thread=2108] Win32 input integration PASS: capture-loss fixture establishes an active pan
-[17288891.957 ms][thread=2108] Win32 input integration PASS: real ReleaseCapture delivers WM_CAPTURECHANGED and clears the active owner
-[17288895.812 ms][thread=2108] Win32 input integration PASS: real SetFocus to a child control delivers WM_KILLFOCUS and cancels the gesture
-[17288898.919 ms][thread=2108] Win32 input integration PASS: WM_CANCELMODE clears the active pointer owner
-[17288899.610 ms][thread=2108] Win32 input integration PASS: WM_ACTIVATEAPP(FALSE) message path clears the active pointer owner
-[17288903.024 ms][thread=2108] Win32 input integration PASS: real SetWindowPos-generated WM_SIZE cancels an active gesture
-[17288906.123 ms][thread=2108] Win32 input integration PASS: idle WM_SIZE preserves capture when no Silk gesture owns the pointer
-[17288912.170 ms][thread=2108] window destroyed; posting WM_QUIT.
-[17288924.877 ms][thread=2108] Win32 input integration: 17/17 checks passed. This automated replay covers message/capture/focus/resize routing; WM_ACTIVATEAPP(FALSE) is message-injected, not a physical Alt+Tab test.
-[17288925.167 ms][thread=2108] Win32 input integration tests passed.
-[17288925.415 ms][thread=2108] ----- debug session ended -----
+[24953799.242 ms][thread=9608] ----- debug session started -----
+[24953799.693 ms][thread=9608] Win32 input integration test session started.
+[24953848.942 ms][thread=9608] Win32 input integration PASS: isolated window starts without a pointer owner or capture
+[24953849.370 ms][thread=9608] left pointer press captured but hit-test skipped: renderer viewport is not current.
+[24953849.832 ms][thread=9608] Win32 input integration PASS: left press acquires the real HWND capture and a press-scoped owner
+[24953850.067 ms][thread=9608] Win32 input integration PASS: right pan cannot begin while the left gesture owns the pointer
+[24953850.592 ms][thread=9608] Win32 input integration PASS: left release clears only its owner and releases the HWND capture
+[24953852.097 ms][thread=9608] Win32 input integration PASS: right press begins camera pan and acquires capture
+[24953852.667 ms][thread=9608] Win32 input integration PASS: captured mouse movement outside the client area continues camera pan
+[24953852.905 ms][thread=9608] Win32 input integration PASS: an unrelated left-button release cannot terminate right-button pan
+[24953853.462 ms][thread=9608] Win32 input integration PASS: right release ends pan and releases capture
+[24953854.265 ms][thread=9608] Win32 input integration PASS: wheel screen coordinates are converted to client coordinates before zoom
+[24953854.768 ms][thread=9608] Win32 input integration PASS: wheel input outside the client area is ignored
+[24953855.139 ms][thread=9608] Win32 input integration PASS: capture-loss fixture establishes an active pan
+[24953855.812 ms][thread=9608] Win32 input integration PASS: real ReleaseCapture delivers WM_CAPTURECHANGED and clears the active owner
+[24953860.172 ms][thread=9608] Win32 input integration PASS: real SetFocus to a child control delivers WM_KILLFOCUS and cancels the gesture
+[24953865.272 ms][thread=9608] Win32 input integration PASS: WM_CANCELMODE clears the active pointer owner
+[24953866.041 ms][thread=9608] Win32 input integration PASS: WM_ACTIVATEAPP(FALSE) message path clears the active pointer owner
+[24953868.861 ms][thread=9608] Win32 input integration PASS: real SetWindowPos-generated WM_SIZE cancels an active gesture
+[24953871.180 ms][thread=9608] Win32 input integration PASS: idle WM_SIZE preserves capture when no Silk gesture owns the pointer
+[24953877.737 ms][thread=9608] window destroyed; posting WM_QUIT.
+[24953906.186 ms][thread=9608] Win32 input integration: 17/17 checks passed. This automated replay covers message/capture/focus/resize routing; WM_ACTIVATEAPP(FALSE) is message-injected, not a physical Alt+Tab test.
+[24953907.339 ms][thread=9608] Win32 input integration tests passed.
+[24953908.504 ms][thread=9608] ----- debug session ended -----
 Win32 input integration tests passed.
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/main.d -c src/main.c -o build/main.o
