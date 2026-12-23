@@ -3760,6 +3760,39 @@ static int silk_test_skirt_direct_drag(
 			silk_math_is_finite_float(normal.z));
 	}
 	{
+		const SilkGeometryMesh *hem_mesh = &simulation->hem_facing_mesh;
+		const size_t stride = (size_t)SILK_SKIRT_RENDER_STRIDE;
+		size_t row;
+
+		SILK_TEST_CHECK(hem_mesh->positions != NULL &&
+			hem_mesh->normals != NULL && hem_mesh->uvs != NULL &&
+			hem_mesh->vertex_count == (size_t)SILK_SKIRT_HEM_VERTEX_COUNT);
+		for (row = 0u; row < (size_t)SILK_SKIRT_HEM_TURN_COUNT; ++row)
+		{
+			const size_t first_vertex = row * stride;
+			const float row_v = hem_mesh->uvs[first_vertex * 2u + 1u];
+			size_t column;
+
+			SILK_TEST_CHECK(silk_math_is_finite_float(row_v));
+			for (column = 0u; column < stride; ++column)
+			{
+				const size_t vertex = first_vertex + column;
+				const SilkVec3 point = hem_mesh->positions[vertex];
+				const SilkVec3 normal = hem_mesh->normals[vertex];
+
+				SILK_TEST_CHECK(silk_math_is_finite_float(point.x) &&
+					silk_math_is_finite_float(point.y) &&
+					silk_math_is_finite_float(point.z) &&
+					silk_math_is_finite_float(normal.x) &&
+					silk_math_is_finite_float(normal.y) &&
+					silk_math_is_finite_float(normal.z) &&
+					silk_math_is_finite_float(hem_mesh->uvs[vertex * 2u]) &&
+					silk_math_is_finite_float(hem_mesh->uvs[vertex * 2u + 1u]));
+				SILK_TEST_CHECK(hem_mesh->uvs[vertex * 2u + 1u] == row_v);
+			}
+		}
+	}
+	{
 		const double full_turn = 6.283185307179586476925286766559;
 		const double half_turn = full_turn * 0.5;
 		double first_angle = 0.0;
