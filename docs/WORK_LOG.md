@@ -3057,3 +3057,17 @@ Source files and relevant call sites were read back from the branch after commit
 - Rejected direct adoption of DeepSeek placeholder values and flagged strain semantics, porosity lock discontinuity, fiber cross-section assumption, Fresnel path handling and alpha/transmission double-compositing risks.
 - The user-specified PNG could not be fetched in this environment. The report labels the visual description as DeepSeek's textual account, not independent image inspection. No HLSL, renderer, material constants or ABI were changed.
 - Verification: GitHub read-back of rewritten file, section anchors and relative links passed. No shader build, runtime, screenshot comparison or physical calibration was performed for this documentation-only task.
+
+
+## 2026-12-23 — Uploaded hosiery target image analysis integrated
+
+- The user supplied the target photo directly. The inspectable attachment copy is 1887×2048 RGB WebP with an sRGB ICC profile and no useful camera/exposure EXIF. Analysis is explicitly based on this attachment rendition, not a claim to have inspected the original 4096-pixel PNG bytes.
+- Direct observations: dark navy/blue-black cool appearance; low sheen with broad soft luminance gradation; fine low-contrast knit texture; no clearly resolved large openings or fuzzy pile; a lighter/sheerer upper buttock/thigh region adjacent to a curved dark band with a clear boundary; localized lighter skin-toned knee patch; mostly dark/high-coverage lower legs and feet; crossing-leg overlap and contact shadows.
+- Distinguish these observations from hypotheses: the upper band may be panel/reinforcement/double-layer/fold/shadow; knee visibility may combine curvature, deformation, coverage and lighting; overlap darkening is not necessarily intrinsic single-layer albedo. The image cannot establish quantitative porosity, BTDF, IOR, F0, roughness, DPF, yarn diameter or dye absorption.
+- Reworked docs/DEEPPSEEK_ADV.md to replace the former “target image unavailable” section with the uploaded-image observation table and evidence boundary; corrected DeepSeek’s knee/ankle and fuzzy-sheen wording; added garment construction/zone identity and layer count as independent model dimensions; amended metadata and visual acceptance steps. New blob: 556712f402d11202df4f1e539acdd519ba48e870 (387 lines).
+- No HLSL, C renderer, material constants, ABI, render pass, build policy, source, or manual logs were changed. No build, D3D11 runtime, GPU profile, pixel matching or physical measurement was performed.
+- This supersedes the earlier checkpoint statement that the image could not be independently viewed; that statement remains only as historical record of the preceding turn.
+
+### Next gate
+
+Capture fixed-camera/light/exposure/background/pose baselines at near/mid/far distances and keep local crops for the upper band, knee patch and leg overlap. Do not assign a physical panel construction or infer numerical porosity/transmission until product metadata or controlled samples support it.
