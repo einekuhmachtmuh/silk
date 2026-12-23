@@ -2794,3 +2794,10 @@ Source files and relevant call sites were read back from the branch after commit
 - This is source-level ALU reuse only; SM5 bytecode and GPU timestamp comparison remain outstanding.
 
 - Follow-up: compute the raw normal/view `facingDot` once and reuse it for `facing`, front/back normal orientation, and `NoV`; this preserves the original sign test and absolute-dot result.
+
+
+### Rise-stitch normal scratch follow-up
+- `SilkRiseStitchGraph` now owns reusable `normal_sum_scratch` and `joined_normal_scratch` sized to `node_count`, allocated during graph construction and released by `silk_geometry_destroy_rise_stitch_graph`.
+- `silk_geometry_update_rise_stitch_normals` clears and reuses those arrays instead of allocating/freeing two temporary arrays on every derived-data update. It still computes all joined normals before the final copy into chart output buffers, so failure cannot partially publish normals.
+- Together with per-chart output/accumulation/stretch scratch, the stocking derived-data transaction has no heap allocation after first-use initialization.
+- No build, regression, SM5 compile or target-device image/timing test has been run after this change.
