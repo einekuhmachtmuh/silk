@@ -7067,7 +7067,10 @@ static int silk_geometry_rise_graph_is_empty(const SilkRiseStitchGraph *graph)
 		graph->adjacent_ids == NULL &&
 		graph->adjacent_count == 0u &&
 		graph->faces == NULL &&
-		graph->face_count == 0u;
+		graph->face_count == 0u &&
+		graph->normal_sum_scratch == NULL &&
+		graph->joined_normal_scratch == NULL &&
+		graph->normal_scratch_node_capacity == 0u;
 }
 
 void silk_geometry_destroy_rise_stitch_graph(SilkRiseStitchGraph *graph)
@@ -7082,6 +7085,8 @@ void silk_geometry_destroy_rise_stitch_graph(SilkRiseStitchGraph *graph)
 	free(graph->copies);
 	free(graph->adjacent_ids);
 	free(graph->faces);
+	free(graph->normal_sum_scratch);
+	free(graph->joined_normal_scratch);
 	memset(graph, 0, sizeof(*graph));
 }
 
@@ -7097,8 +7102,8 @@ int silk_geometry_update_rise_stitch_normals(
 	const SilkStockingMesh *meshes[2] = {left_mesh, right_mesh};
 	const SilkVec3 *positions[2] = {left_positions, right_positions};
 	SilkVec3 *normals[2] = {left_normals, right_normals};
-	SilkRiseNormalSum *normal_sums = NULL;
-	SilkVec3 *joined_normals = NULL;
+	SilkRiseNormalSum *normal_sums;
+	SilkVec3 *joined_normals;
 	size_t node_index;
 
 	if (graph == NULL || left_mesh == NULL || right_mesh == NULL ||
@@ -7119,14 +7124,14 @@ int silk_geometry_update_rise_stitch_normals(
 	{
 		return 1;
 	}
-	normal_sums = (SilkRiseNormalSum *)silk_geometry_allocate_array(
-		graph->node_count, sizeof(*normal_sums), 1);
-	joined_normals = (SilkVec3 *)silk_geometry_allocate_array(
-		graph->node_count, sizeof(*joined_normals), 1);
-	if (normal_sums == NULL || joined_normals == NULL)
-	{
-		goto failure;
-	}
+	if (graph->normal_sum_scratch == NULL ||
+		graph->joined_normal_scratch == NULL ||
+		graph->normal_scratch_node_capacity < graph->node_count)
+		return 0;
+	normal_sums = (SilkRiseNormalSum *)graph->normal_sum_scratch;
+	joined_normals = graph->joined_normal_scratch;
+	memset(normal_sums, 0, graph->node_count * sizeof(*normal_sums));
+	memset(joined_normals, 0, graph->node_count * sizeof(*joined_normals));
 
 	for (node_index = 0u; node_index < graph->node_count; ++node_index)
 	{
@@ -7240,13 +7245,9 @@ int silk_geometry_update_rise_stitch_normals(
 			normals[copy.chart_index][copy.vertex_index] = joined_normals[node_index];
 		}
 	}
-	free(normal_sums);
-	free(joined_normals);
 	return 1;
 
 failure:
-	free(normal_sums);
-	free(joined_normals);
 	return 0;
 }
 
@@ -7542,6 +7543,20 @@ int silk_geometry_build_rise_stitch_graph(
 				}
 			}
 		}
+	}
+	if (temporary_graph.node_count > 0u)
+	{
+		if (temporary_graph.node_count > SIZE_MAX / sizeof(SilkRiseNormalSum) ||
+			temporary_graph.node_count > SIZE_MAX / sizeof(SilkVec3))
+			goto failure;
+		temporary_graph.normal_sum_scratch = (double *)malloc(
+			temporary_graph.node_count * sizeof(SilkRiseNormalSum));
+		temporary_graph.joined_normal_scratch = (SilkVec3 *)malloc(
+			temporary_graph.node_count * sizeof(SilkVec3));
+		temporary_graph.normal_scratch_node_capacity = temporary_graph.node_count;
+		if (temporary_graph.normal_sum_scratch == NULL ||
+			temporary_graph.joined_normal_scratch == NULL)
+			goto failure;
 	}
 	if (!silk_geometry_update_rise_stitch_normals(
 			&temporary_graph,
