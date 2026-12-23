@@ -12,6 +12,7 @@
 #include "renderer_pick.h"
 
 #define SILK_SKIRT_HULL_TAU 6.283185307179586476925286766559
+#define SILK_SKIRT_NORMAL_PARTITION_COUNT 4u
 
 typedef struct SilkSkirtHullPoint
 {
@@ -1299,6 +1300,180 @@ static int silk_skirt_build_mesh_normals(SilkGeometryMesh *mesh)
 	return 1;
 }
 
+typedef struct SilkSkirtNormalPartitionContext
+{
+	const SilkGeometryMesh *mesh;
+	double *normal_sums;
+	size_t vertex_stride;
+	size_t triangle_count;
+} SilkSkirtNormalPartitionContext;
+
+static int silk_skirt_accumulate_normal_partitions(
+	void *opaque,
+	size_t begin,
+	size_t end)
+{
+	SilkSkirtNormalPartitionContext *context =
+		(SilkSkirtNormalPartitionContext *)opaque;
+	size_t partition;
+
+	if (context == NULL || context->mesh == NULL ||
+		context->mesh->positions == NULL || context->mesh->indices == NULL ||
+		context->normal_sums == NULL ||
+		end > (size_t)SILK_SKIRT_NORMAL_PARTITION_COUNT || begin > end)
+		return 0;
+
+	for (partition = begin; partition < end; ++partition)
+	{
+		const size_t first_triangle =
+			context->triangle_count * partition /
+			(size_t)SILK_SKIRT_NORMAL_PARTITION_COUNT;
+		const size_t end_triangle =
+			context->triangle_count * (partition + 1u) /
+			(size_t)SILK_SKIRT_NORMAL_PARTITION_COUNT;
+		double *sums = context->normal_sums +
+			partition * context->vertex_stride;
+		size_t triangle;
+
+		for (triangle = first_triangle; triangle < end_triangle; ++triangle)
+		{
+			const size_t offset = triangle * 3u;
+			const uint32_t index_a = context->mesh->indices[offset];
+			const uint32_t index_b = context->mesh->indices[offset + 1u];
+			const uint32_t index_c = context->mesh->indices[offset + 2u];
+			SilkVec3 a;
+			SilkVec3 b;
+			SilkVec3 c;
+			double ab_x;
+			double ab_y;
+			double ab_z;
+			double ac_x;
+			double ac_y;
+			double ac_z;
+			double nx;
+			double ny;
+			double nz;
+			size_t a_offset;
+			size_t b_offset;
+			size_t c_offset;
+
+			if ((size_t)index_a >= context->mesh->vertex_count ||
+				(size_t)index_b >= context->mesh->vertex_count ||
+				(size_t)index_c >= context->mesh->vertex_count)
+				return 0;
+
+			a = context->mesh->positions[index_a];
+			b = context->mesh->positions[index_b];
+			c = context->mesh->positions[index_c];
+			ab_x = (double)b.x - (double)a.x;
+			ab_y = (double)b.y - (double)a.y;
+			ab_z = (double)b.z - (double)a.z;
+			ac_x = (double)c.x - (double)a.x;
+			ac_y = (double)c.y - (double)a.y;
+			ac_z = (double)c.z - (double)a.z;
+			nx = ab_y * ac_z - ab_z * ac_y;
+			ny = ab_z * ac_x - ab_x * ac_z;
+			nz = ab_x * ac_y - ab_y * ac_x;
+			a_offset = (size_t)index_a * 3u;
+			b_offset = (size_t)index_b * 3u;
+			c_offset = (size_t)index_c * 3u;
+
+			if (!isfinite(nx) || !isfinite(ny) || !isfinite(nz))
+				return 0;
+
+			sums[a_offset] += nx;
+			sums[a_offset + 1u] += ny;
+			sums[a_offset + 2u] += nz;
+			sums[b_offset] += nx;
+			sums[b_offset + 1u] += ny;
+			sums[b_offset + 2u] += nz;
+			sums[c_offset] += nx;
+			sums[c_offset + 1u] += ny;
+			sums[c_offset + 2u] += nz;
+		}
+	}
+	return 1;
+}
+
+/*
+ * Frame-time variant: fixed triangle partitions write to disjoint accumulator
+ * slices. Partition boundaries and reduction order do not depend on worker count.
+ */
+static int silk_skirt_build_mesh_normals_parallel(
+	SilkGeometryMesh *mesh,
+	double *normal_scratch,
+	size_t scratch_vertex_capacity)
+{
+	const size_t partition_count =
+		(size_t)SILK_SKIRT_NORMAL_PARTITION_COUNT;
+	size_t vertex_stride;
+	size_t scratch_count;
+	size_t vertex_index;
+	SilkSkirtNormalPartitionContext context;
+
+	if (mesh == NULL || mesh->positions == NULL || mesh->normals == NULL ||
+		mesh->indices == NULL || mesh->vertex_count == 0u ||
+		mesh->index_count == 0u || mesh->index_count % 3u != 0u ||
+		mesh->vertex_count > scratch_vertex_capacity ||
+		mesh->vertex_count > SIZE_MAX / 3u ||
+		mesh->index_count / 3u > SIZE_MAX / partition_count ||
+		normal_scratch == NULL)
+		return 0;
+
+	vertex_stride = mesh->vertex_count * 3u;
+	if (vertex_stride > SIZE_MAX / partition_count)
+		return 0;
+	scratch_count = vertex_stride * partition_count;
+	if (scratch_count > SIZE_MAX / sizeof(*normal_scratch))
+		return 0;
+	memset(normal_scratch, 0, scratch_count * sizeof(*normal_scratch));
+
+	context.mesh = mesh;
+	context.normal_sums = normal_scratch;
+	context.vertex_stride = vertex_stride;
+	context.triangle_count = mesh->index_count / 3u;
+	if (!silk_jobs_parallel_for(
+			partition_count, 1u,
+			silk_skirt_accumulate_normal_partitions, &context))
+		return 0;
+
+	for (vertex_index = 0u; vertex_index < mesh->vertex_count; ++vertex_index)
+	{
+		const size_t offset = vertex_index * 3u;
+		double nx = 0.0;
+		double ny = 0.0;
+		double nz = 0.0;
+		size_t partition;
+
+		for (partition = 0u; partition < partition_count; ++partition)
+		{
+			const double *sums = normal_scratch +
+				partition * vertex_stride + offset;
+			nx += sums[0];
+			ny += sums[1];
+			nz += sums[2];
+		}
+		{
+			const double normal_length = hypot(hypot(nx, ny), nz);
+			if (!isfinite(normal_length) || normal_length > (double)FLT_MAX)
+				return 0;
+			if (normal_length > 1.0e-20)
+			{
+				mesh->normals[vertex_index].x = (float)(nx / normal_length);
+				mesh->normals[vertex_index].y = (float)(ny / normal_length);
+				mesh->normals[vertex_index].z = (float)(nz / normal_length);
+			}
+			else
+				mesh->normals[vertex_index] = (SilkVec3){0.0f, 0.0f, 0.0f};
+		}
+		if (!silk_math_is_finite_float(mesh->normals[vertex_index].x) ||
+			!silk_math_is_finite_float(mesh->normals[vertex_index].y) ||
+			!silk_math_is_finite_float(mesh->normals[vertex_index].z))
+			return 0;
+	}
+	return 1;
+}
+
 static int silk_skirt_close_mesh_normal_seam(
 	SilkGeometryMesh *mesh,
 	size_t columns,
@@ -1926,7 +2101,9 @@ static int silk_skirt_update_hem_facing_range(
 static int silk_skirt_update_hem_facing_mesh(
 	const SilkGeometryMesh *render_mesh,
 	double center_z,
-	SilkGeometryMesh *mesh)
+	SilkGeometryMesh *mesh,
+	double *normal_scratch,
+	size_t scratch_vertex_capacity)
 {
 	SilkSkirtHemFacingContext context;
 
@@ -1948,7 +2125,10 @@ static int silk_skirt_update_hem_facing_mesh(
 			silk_skirt_update_hem_facing_range, &context))
 		return 0;
 
-	if (!silk_skirt_build_mesh_normals(mesh) ||
+	if (!(normal_scratch != NULL
+			? silk_skirt_build_mesh_normals_parallel(
+				mesh, normal_scratch, scratch_vertex_capacity)
+			: silk_skirt_build_mesh_normals(mesh)) ||
 		!silk_skirt_close_mesh_normal_seam(
 			mesh, (size_t)SILK_SKIRT_RENDER_COLUMNS,
 			(size_t)SILK_SKIRT_HEM_ROWS) ||
@@ -1965,7 +2145,7 @@ static int silk_skirt_build_hem_facing_mesh(
 			mesh, (size_t)SILK_SKIRT_RENDER_COLUMNS,
 			(size_t)SILK_SKIRT_HEM_ROWS, 1))
 		return 0;
-	if (!silk_skirt_update_hem_facing_mesh(render_mesh, center_z, mesh))
+	if (!silk_skirt_update_hem_facing_mesh(render_mesh, center_z, mesh, NULL, 0u))
 	{
 		silk_geometry_destroy_mesh(mesh);
 		return 0;
@@ -2242,6 +2422,8 @@ static int silk_skirt_simulation_is_empty(const SilkSkirtSimulation *simulation)
 		simulation->edge_rest_lengths == NULL &&
 		simulation->edge_stiffness == NULL &&
 		simulation->edge_constraint_factors == NULL &&
+		simulation->normal_scratch == NULL &&
+		simulation->normal_scratch_vertex_capacity == 0u &&
 		simulation->node_count == 0u &&
 		simulation->edge_count == 0u &&
 		simulation->last_gust_cycle == 0 &&
@@ -2273,6 +2455,11 @@ static int silk_skirt_simulation_is_valid(const SilkSkirtSimulation *simulation)
 		simulation->edge_rest_lengths == NULL ||
 		simulation->edge_stiffness == NULL ||
 		simulation->edge_constraint_factors == NULL ||
+		simulation->normal_scratch == NULL ||
+		simulation->normal_scratch_vertex_capacity <
+			(size_t)SILK_SKIRT_RENDER_VERTEX_COUNT ||
+		simulation->normal_scratch_vertex_capacity <
+			(size_t)SILK_SKIRT_HEM_VERTEX_COUNT ||
 		simulation->render_mesh.positions == NULL ||
 		simulation->render_mesh.normals == NULL ||
 		simulation->render_mesh.uvs == NULL ||
@@ -2749,7 +2936,9 @@ int silk_skirt_flush_render_mesh(
 		SILK_DEBUG_LOG("skirt render flush failed: panel separation / angular ordering.\n");
 		return 0;
 	}
-	if (!silk_skirt_build_mesh_normals(&simulation->render_mesh))
+	if (!silk_skirt_build_mesh_normals_parallel(
+			&simulation->render_mesh, simulation->normal_scratch,
+			simulation->normal_scratch_vertex_capacity))
 	{
 		SILK_DEBUG_LOG("skirt render flush failed: outer mesh normals.\n");
 		return 0;
@@ -2768,7 +2957,8 @@ int silk_skirt_flush_render_mesh(
 		return 0;
 	}
 	if (!silk_skirt_update_hem_facing_mesh(
-			&simulation->render_mesh, hull->center_z, &simulation->hem_facing_mesh))
+			&simulation->render_mesh, hull->center_z, &simulation->hem_facing_mesh,
+			simulation->normal_scratch, simulation->normal_scratch_vertex_capacity))
 	{
 		SILK_DEBUG_LOG("skirt render flush failed: hem-facing mesh regeneration.\n");
 		return 0;
@@ -3486,6 +3676,7 @@ void silk_skirt_destroy_simulation(SilkSkirtSimulation *simulation)
 	free(simulation->edge_rest_lengths);
 	free(simulation->edge_stiffness);
 	free(simulation->edge_constraint_factors);
+	free(simulation->normal_scratch);
 	silk_geometry_destroy_mesh(&simulation->render_mesh);
 	silk_geometry_destroy_mesh(&simulation->hem_facing_mesh);
 	free(simulation->edge_shadow_rgba);
@@ -3542,6 +3733,21 @@ int silk_skirt_initialize(
 			&rest_geometry->render_mesh, &temporary.render_mesh) ||
 		!silk_skirt_clone_geometry_mesh(
 			&rest_geometry->hem_facing_mesh, &temporary.hem_facing_mesh))
+		goto failure;
+	temporary.normal_scratch_vertex_capacity =
+		(size_t)SILK_SKIRT_RENDER_VERTEX_COUNT >
+			(size_t)SILK_SKIRT_HEM_VERTEX_COUNT ?
+		(size_t)SILK_SKIRT_RENDER_VERTEX_COUNT :
+		(size_t)SILK_SKIRT_HEM_VERTEX_COUNT;
+	if (temporary.normal_scratch_vertex_capacity >
+		SIZE_MAX / (3u * (size_t)SILK_SKIRT_NORMAL_PARTITION_COUNT *
+			sizeof(*temporary.normal_scratch)))
+		goto failure;
+	temporary.normal_scratch = (double *)malloc(
+		temporary.normal_scratch_vertex_capacity * 3u *
+		(size_t)SILK_SKIRT_NORMAL_PARTITION_COUNT *
+		sizeof(*temporary.normal_scratch));
+	if (temporary.normal_scratch == NULL)
 		goto failure;
 	temporary.edge_shadow_rgba = (uint8_t *)malloc(
 		(size_t)SILK_SKIRT_EDGE_SHADOW_PIXEL_COUNT *
