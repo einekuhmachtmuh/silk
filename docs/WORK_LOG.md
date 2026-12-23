@@ -2884,3 +2884,31 @@ Source files and relevant call sites were read back from the branch after commit
 - 上述最新人工 build／runtime logs 是本切片前的有效基線：它們驗證前一輪 normal／bounds source，但不驗證本切片的新算術與四個 metrics。沒有在本環境執行目標 Windows/UCRT Debug／Release build、`make test`、SM5 compilation 或 D3D11 Feature Level 11_1 runtime；因此本切片目前不能標示 compile／regression／visual PASS。
 - 使用者提供的正常 Debug／Release 畫面是本切片 source commit 前的視覺基線。新 source 仍須在同一場景執行後確認。
 - 下一 gate：目標 Windows/UCRT 執行 `scripts/build.sh debug`（含完整 math／jobs／wool／Win32 tests）及 `scripts/build.sh release`；Debug runtime 使用相同 camera／scene／drag 操作，確認畫面與 shutdown 正常並收集四個 `skirt.panel_separation.*` child metrics。parent 與 children 不可相加；由實測最慢 child 選擇下一個優化切片。
+
+
+## 2026-12-23：hem-facing per-vertex vector-magnitude optimization
+
+### 起始狀態與 profiling evidence
+
+- 本切片起始 branch HEAD：`242032a276bb3ba4acb9531fee04641e3509aa6a`；前六個 commits 自上一個 source checkpoint 起只更新 `IMPLEMENT_DETAIL.md`、`LAST_WORK_REPORT.md`、`SILK_REF.md`、`WORK_LOG.md`、`WORK_STATUS.md` 與人工 Debug／compile logs，未修改 `src/skirt.c`；起始 source blob 為 `9bd41b79ce74bf4d51b8490152a9f0c9d9355eeb`。
+- 修改前人工 `tests/debug.log` blob：`381dc3f930a6244fd4ec49266fd813a25a2ac95c`；D3D11 Feature Level 11_1、1,377 frames、29 CPU metrics、11 GPU metrics、GPU query errors 0、dropped queries 4、正常 shutdown。
+- Hem-facing parent n=1,373、平均 3.8476 ms；children：row setup 0.0018 ms、vertices 1.4559 ms、normals 1.5487 ms、seam 0.0025 ms、bounds 0.8365 ms。這些 children 巢狀於 parent，不能相加。
+- 起始人工 `tests/compile.log` blob：`3d99409c4ccdd75585a6ca62bee51493801bdb20`；Debug math/profile/geometry/skirt suite 3,388,956 assertions、113-step native serial／parallel trajectory matched，jobs／wool PASS、Win32 input 17/17；Debug／Release app build、19 個 SM5.0 entrypoints 與 package／PE audit PASS。它是本切片前基線，不涵蓋本切片 source。
+
+### Source change
+
+- `src/skirt.c` commit `204361c73c6f9f9d3861c166791e98734eea678c`：`silk_skirt_update_hem_facing_range` 將 per-vertex radial、normal、tangent lengths 由總計五次 `hypot` 改為三組 double squared magnitude 加各一次 `sqrt`。固定 mesh 有 25,965 vertices，每次完整 dirty flush 最多減少 129,825 次 `hypot` 呼叫。
+- 所有輸入均來自固定 skirt render grid 的 finite-float attributes；hem row interpolation fraction 在 [0,1]，`center_z` 經 hull validation 固定為有限常數。故此 fixed domain 的平方值遠低於 `DBL_MAX`；新增 squared magnitude finite checks，保留各結果 finite checks。
+- radial／normal／tangent 的 zero-length fallback、turn／inset／drop／point／UV 公式、worker-disjoint output range 與 synchronous join 不變。double rounding 可能令末位不同，不宣稱 bitwise identity。
+
+### 遞迴影響檢查
+
+- 只讀取已更新 outer skirt position／normal 及 stack-owned hem row descriptors；仍由相同 vertex index 寫入獨立 hem-facing position／UV。沒有更動 row setup、worker grain、job partition、synchronization、mesh topology／indices、normal build、seam／bounds、edge shadow、dirty flag、flush stage order。
+- 沒有修改 skirt solver／contact／fixed-step、stocking、camera／input、renderer／GPU resource ownership、HLSL／CSO／ABI、build/package scripts、test source 或 authoritative `silk.html`。原始 HTML hem-facing path 僅作 legacy source reference；本切片沒有要求 native output bitwise match HTML。
+- `IMPLEMENT_PLAN.md` §8.2／§8.5 的 profile-first、bounded-domain precondition 與 disjoint writes／synchronous join 已足以規範此切片，不需變更整體計畫。已同步 `IMPLEMENT_DETAIL.md` §5.6 與 `SILK_REF.md` §14.17。
+
+### 驗證界線與下一 gate
+
+- GitHub read-back 確認 source、文件 blob；靜態核對原五次 `hypot`、三組 squared sum／`sqrt`、finite guards、零長度 fallback、output writes 與 flush ordering。既有 `silk_test_skirt_direct_drag` regression 包含八步 near-limit drag，檢查 outer／hem-facing finite geometry、zero-or-unit normals、bounding-sphere containment、UV row consistency 與 cyclic hem order；fixture 未修改。
+- 起始人工 logs 是前一 source revision 的實機基線，不覆蓋本切片。當前環境沒有 Windows/UCRT compiler／D3DCompiler／D3D11 runtime，未執行 `scripts/build.sh debug`、`make test`、`scripts/build.sh release` 或本切片後的 FL 11_1 runtime；不能標示本切片 compile／regression／visual PASS，也沒有新 timing，不能宣稱實測效能提升。
+- 使用者在本輪開始時回報 Debug／Release 實機畫面正常；那是本切片修改前視覺基線。下一 gate 是目標 Windows/UCRT 執行 Debug regression 與 Release build，再以相同裙面拖拉／release settling 操作讀取 `skirt.hem_facing.vertices`，並確認兩種 build 畫面及 shutdown 正常。
