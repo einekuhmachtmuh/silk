@@ -2852,3 +2852,35 @@ Source files and relevant call sites were read back from the branch after commit
 - 本輪沒有取得目標 Windows/UCRT compiler、完整 Debug／Release execution 或 D3D11 Feature Level 11_1 runtime；未執行 `scripts/build.sh debug`、`scripts/build.sh release` 或 `make test`。Branch 沒有可用 GitHub Actions workflow runs。新增 normal／bounds assertions 尚未執行，不能標示 PASS。
 - 起始人工 logs 的 PASS 不覆蓋本輪 source／test commits；使用者回報的 Debug／Release 畫面正常是本次修改前 baseline，不等於修改後畫面已驗收。尚未取得新的 `skirt.hem_facing.normals`／`bounds` timing，不能宣稱實際毫秒數或 FPS 改善。
 - 下一 gate：目標 Windows／UCRT 執行 `scripts/build.sh debug`（含完整 `make test`），確認 normal invariants、bounds containment 與全部既有 regression；再執行 `scripts/build.sh release`。以相同 camera／scene／drag 操作重新量測 hem-facing normals／bounds，檢查 outer／hem-facing visuals 與 picking，再決定下一個 optimization。
+
+
+## 2026-12-23：skirt panel-separation radial magnitude optimization 與 Debug child attribution
+
+### 起始狀態與量測依據
+
+- 本切片起始 branch HEAD：`108ef387d86670f6f398c90d46ff32c67fe5ffe8`；前一輪 normal／bounds arithmetic source 與 expanded regression 已在此前合入。
+- 最新修改前 `tests/debug.log` blob：`e7edc7bdee37d9c5efd15dc251bc29a7130cdbe2`。D3D11 Feature Level 11_1；733 frames；25 CPU metrics；11 GPU metrics；GPU query errors 0；dropped GPU samples 4。
+- `skirt.render_flush.panel_separation` n=732、平均 2.7199 ms、最大 8.1899 ms。此為 panel-separation parent scope，當時沒有 angle setup／pairwise／PAVA／columns 的分項統計。
+- 同一 log 記錄 mapping 0.8032 ms、outer normals 1.3237 ms、normal seam 0.0023 ms、bounds 0.8440 ms、hem-facing 4.2063 ms、edge shadow 0.0618 ms；這些是同一 flush 的獨立 stage，不應把 parent／child scopes重複相加。
+- 最新修改前 `tests/compile.log` blob：`0f5cb819ee7b23ceb34b316e213b5e736e51e8e2`。Debug math／profile／geometry／skirt suite 3,388,956 assertions；serial／parallel stocking-to-skirt trajectory 113 fixed steps matched；jobs tests、deterministic wool test、Win32 input 17/17 均 PASS。Debug／Release 兩種 app build、19 個 SM5.0 entrypoints 與 package／PE audit 均記錄成功。此 log 已涵蓋前一輪 normal／bounds source 與 regression，但早於本切片。
+
+### Source changes
+
+- `src/skirt.c` commit `a13408ed736308166eeb990ef3f47ab91344ce1b`：`silk_skirt_separate_panels_column_range` 將 per-vertex radial length 從 `hypot(x, relative_z)` 改為 double squared radial magnitude 加一次 `sqrt`。輸入 positions 為 finite float，collision hull center Z 為固定有限常數；這個固定 mesh domain 下平方值遠低於 `DBL_MAX`。
+- 同一 source commit：`silk_skirt_collide_render_vertex` 已先計算及驗證 `radius_squared` 作 broadphase；candidate path 改為重用該值執行 `sqrt`，避免再次呼叫 `hypot`。Exact hull sample、padding、投影、`1.0e-6` degeneracy threshold、rest-point fallback 與 finite checks 均保留；fallback 仍使用 `hypot`。
+- 為下一次 profiling 加入四個 Debug-only CPU child metrics：`skirt.panel_separation.angle_setup`、`pairwise`、`pava`、`columns`。原 parent `skirt.render_flush.panel_separation` 保留。上一份 log 有 25 個 CPU metrics，加四個後預計為 29，仍低於 `src/debug.c` 的 32-slot capacity；Release 使用 no-op macros。
+
+### 遞迴影響檢查
+
+- `silk_skirt_separate_panels_column_range` 的 write set 仍限定每 worker 自己的 columns；`silk_jobs_parallel_for` 在返回前同步 join。沒有改 worker count、grain、partition、資料 owner、stack descriptor lifetime 或同步方式。
+- waist seam restore、六輪 circumferential relaxation、PAVA minimum-gap projection、height-dependent twist、逐 vertex collision、ceiling progression、rest-radial fallback 與 render-flush stage order 均未改。
+- `sqrt` 與 `hypot` 的 double rounding 路徑可能在末位不同；不宣稱 bitwise identical。原 finite-value guards 保留，並在 panel path 額外檢查 `radial_squared` finite。既有 `silk_test_skirt_direct_drag` 八步 near-limit fixture 已檢查 finite geometry、normal magnitude、bounds containment、UV 與 cyclic hem order；test source 未修改。
+- 沒有修改 solver／contact／fixed-step、mesh topology／indices、renderer／GPU resources、HLSL／CSO／ABI、camera／input、build scripts 或 `silk.html`。`IMPLEMENT_PLAN.md` 已有 profiling-first CPU optimization 與 disjoint-range／barrier 規範，本切片不需改寫總體計畫。
+- `IMPLEMENT_DETAIL.md` §5.6 已新增計算界限、rounding 限制、child timer 名稱及 regression contract；`SILK_REF.md` §14.17 已更新 collision／panel separation／flush source line index。
+
+### 驗證界線與下一 gate
+
+- GitHub read-back 已確認 source 與文件 blob；靜態檢查確認 broadphase reuse、per-column squared magnitude、finite guards、原有 fallback／projection、四個 timers、32-slot capacity，以及 flush stage order。
+- 上述最新人工 build／runtime logs 是本切片前的有效基線：它們驗證前一輪 normal／bounds source，但不驗證本切片的新算術與四個 metrics。沒有在本環境執行目標 Windows/UCRT Debug／Release build、`make test`、SM5 compilation 或 D3D11 Feature Level 11_1 runtime；因此本切片目前不能標示 compile／regression／visual PASS。
+- 使用者提供的正常 Debug／Release 畫面是本切片 source commit 前的視覺基線。新 source 仍須在同一場景執行後確認。
+- 下一 gate：目標 Windows/UCRT 執行 `scripts/build.sh debug`（含完整 math／jobs／wool／Win32 tests）及 `scripts/build.sh release`；Debug runtime 使用相同 camera／scene／drag 操作，確認畫面與 shutdown 正常並收集四個 `skirt.panel_separation.*` child metrics。parent 與 children 不可相加；由實測最慢 child 選擇下一個優化切片。
