@@ -6,7 +6,7 @@
 
 - Source commits：normal [203b66f](https://github.com/einekuhmachtmuh/silk/commit/203b66fc658bff6d5693ac1f5e47f95cac757f9d)、bounds [47d1cce](https://github.com/einekuhmachtmuh/silk/commit/47d1cce0ee1f12407bd1180512b3fbe0d4e75156)
 - Regression commits：normal [bffbfc7](https://github.com/einekuhmachtmuh/silk/commit/bffbfc7b88c27ffe6199ddd37261e4a4587eee31)、bounds [8db6507](https://github.com/einekuhmachtmuh/silk/commit/8db65072713e19ead190c8addf27e159e07efe23)
-- 文件 commits：IMPLEMENT_DETAIL [b1bc506](https://github.com/einekuhmachtmuh/silk/commit/b1bc50658d0663299182aaa56a60d3d1d82b504c)、SILK_REF [f74558c](https://github.com/einekuhmachtmuh/silk/commit/f74558c0a6b72db0801c1116efffa29c7e08ad10)、WORK_LOG [665a2a2](https://github.com/einekuhmachtmuh/silk/commit/665a2a2ae08d9cbec3fb3cd193ea65cebcea09e4)、WORK_STATUS [2d04425](https://github.com/einekuhmachtmuh/silk/commit/2d04425d618712e67d403742e43d9836af3f9cf2)。
+- 文件 commits：IMPLEMENT_DETAIL [b1bc506](https://github.com/einekuhmachtmuh/silk/commit/b1bc50658d0663299182aaa56a60d3d1d82b504c)、SILK_REF [f74558c](https://github.com/einekuhmachtmuh/silk/commit/f74558c0a6b72db0801c1116efffa29c7e08ad10)、WORK_LOG [8e6e8e1](https://github.com/einekuhmachtmuh/silk/commit/8e6e8e1e5e28cac389a3462c88263a6a820b3b43)、WORK_STATUS [a16539b](https://github.com/einekuhmachtmuh/silk/commit/a16539bea990ce300ae1b882ef699de3703c31ad)。
 
 **本輪沒有執行目標 Windows/UCRT Debug／Release build、regression 或 D3D11 runtime，亦沒有修改後的 timing。** 因此不能宣稱新 source 已編譯通過、regression PASS、畫面修改後仍正常或實測效能提升。使用者回報的最新 Debug／Release 畫面正常，是本輪修改前的基線。
 
