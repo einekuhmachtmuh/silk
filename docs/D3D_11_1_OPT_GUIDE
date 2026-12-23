@@ -162,3 +162,20 @@ body transform source integration expands two existing HLSL constant buffers; th
 - All matrices remain row_major and shader position multiplication remains mul(row_vector, matrix). The body matrix is a rigid Z rotation plus X translation. Normal vectors use w=0, so translation is excluded; because there is no scale or shear, rotation is also the inverse-transpose normal transform.
 - HOSIERY cbuffer and hosiery_shadow cbuffer layouts are unchanged. Their vertex positions remain body-local; HOSIERY camera／light vectors are inverse-transformed into body-local coordinates, and the yarn-shadow light matrix remains local.
 - The previous user-supplied compile.log validated the prior 80-byte Solid and 160-byte Skin constant-buffer snapshot; it did not compile these 144-byte／224-byte layouts. Re-run scripts/build.sh debug and release so tests/shader_checker.c compiles solid.hlsl and skin.hlsl with the prescribed D3DCompile flags, then verify C static assertions, CSO creation, renderer constant-buffer creation and D3D11.1 runtime lighting／normal behaviour. Do not treat this note or source-level layout checks as an executed shader/runtime PASS.
+
+
+[2026-12-23 stable-device-result optimization]
+------------------------------------------------
+- Acceptance target is the user's current real-device result on `native-d3d11-stable-0.0`; `silk.html` is historical provenance only. Shader optimization must preserve the current visual output, cbuffer/input-layout/resource-slot ABI, blend/depth/cull state and pixel-shader derivative placement.
+- Current hosiery PS has two anisotropic GGX light lobes sharing the same view direction, normal and wale/course frame. Compute `NoV` and the view-side Smith `lambda` once per pixel, then reuse them in both lobes; keep each light-side `lambda`, half-vector, NDF and Fresnel term independent. The view, key-light and edge-light directions are normalized once on CPU and uploaded through the existing cbuffer fields; the frame-uniform normalized softbox vector reuses `phase.yzw`, so PS no longer performs those normalizations or its softbox `sin`. Cbuffer size/offsets are unchanged. These are algebraic/precomputation candidates, not measured GPU speedups; inspect compiled SM5 bytecode and profile on the target adapter.
+- Do not move `fwidth`／`ddx`／`ddy` out of the pixel shader. Microsoft documents `fwidth(x)=abs(ddx(x))+abs(ddy(x))` and limits it to pixel shaders; moving it to VS/CS changes derivative semantics. See the Microsoft links below.
+- Current CPU timing hotspots include skirt render flush and stocking derived-data staging. Reuse per-owner scratch allocations; any parallel normal reduction must use disjoint partition-local accumulators, fixed partition boundaries independent of worker count, a fixed reduction order, and a barrier before normal seam/bounds/hem consumers. Never parallel-write shared vertex accumulators.
+- Existing D3DCompile uses `D3DCOMPILE_OPTIMIZATION_LEVEL3`; do not assume hand-written algebra is better than the compiler. Compare generated DXBC instruction/resource statistics and actual GPU timestamps before claiming improvement.
+- Baseline timing values are the latest user-maintained `tests/debug.log` values recorded in `WORK_STATUS.md`; they are baseline evidence only. This optimization source has not yet been rebuilt or profiled, and must not be reported as faster until a fresh target-machine log/image comparison exists.
+
+Microsoft reference links (verified 2026-12-23):
+- fwidth semantics and pixel-shader-only support: https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-fwidth
+- normalize definition: https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-normalize
+- pow definition: https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-pow
+- D3DCompile target/profile and bytecode contract: https://learn.microsoft.com/en-us/windows/win32/api/d3dcompiler/nf-d3dcompiler-d3dcompile
+- D3DCOMPILE_OPTIMIZATION_LEVEL3: https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/d3dcompile-constants
