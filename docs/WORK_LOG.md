@@ -2745,4 +2745,4 @@ Source files and relevant call sites were read back from the branch after commit
 ### Verification boundary
 
 - GitHub read-back source inspection 完成；未執行 Windows/UCRT64 Debug／Release build、D3DCompile SM5.0、math regression、D3D11.1 runtime、GPU pixel comparison 或實機 screenshot。此環境無法替使用者 GPU 完成該 acceptance；因此只標記 source-integrated，不能標記 visually fixed／verified。
-- 目標機重建 Release 後，需在與 release2 相同 camera／zoom／lighting／pose／interaction 下重拍 tests/test_tights_reflex_01.png。若局部露膚仍存在，下一輪先分別輸出 hosiery-only、skin-only、depth／coverage diagnostics，再決定是否需修正 mesh topology、depth occlusion 或 shadow path；不得直接增加任意 offset。
+- 目標機重建 Release 後，需在與 release2 相同 scene／camera／zoom／lighting／pose／input sequence 下擷取 tests/test_tights_reflex_01.png（重現原問題狀態），並於同一互動釋放後完全 park／settle 時擷取 tests/test_tights_reflex_02.png。若局部露膚仍存在，下一輪先分別輸出 hosiery-only、skin-only、depth／coverage diagnostics，再決定是否需修正 mesh topology、depth occlusion 或 shadow path；不得直接增加任意 offset。
