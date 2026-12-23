@@ -719,6 +719,10 @@ Skirt node collision 的 height coordinate 與既有 sample 共用同一 min/max
 
 collide 是固定 y slice radial projection，不是球體 collision。令 r 為 particle 的 x/z radial distance；只有 r<surfaceRadius 且 r>1e-6 時才投影，r<=1e-6 時來源不任意選新方向。simulation node padding 為 0.021+clearance；render vertex padding 為 0.016+renderClearance。其 radius = non-hanging dressHull sample + height-dependent padding。separate panels 的 angular unwrap、六輪鄰接 separation、hem angle bounds、waist seam restoration、由 seam 向下逐列 twist、每頂點 collide 的順序不得重排。
 
+**2026-12-23 render-column collision sqrt gating：**`silk_skirt_collide_render_vertex` 保留 per-row maximum broadphase；通過 broadphase 的點仍執行原本 exact `silk_skirt_sample_collision_hull`，不近似或略過角度／高度 bilinear support。取得 support radius 並加上既有 effective padding 後，先比較 `radius_squared` 與 `target_radius * target_radius`；只有位於 exact target radius 內，或落在 `32 * DBL_EPSILON * max(radius_squared, target_radius_squared)` 的保守邊界帶內，才執行 `sqrt`。其後仍使用原始嚴格條件 `radial < target_radius && radial > 1.0e-6` 與相同 radial projection。此切片只省略明確位於 exact support 外的候選點之平方根，不減少 exact hull sampling／atan2，也不宣稱 bitwise identity 或已量測的時間收益。邊界 guard 使可能受 double rounding 影響的近界值仍走原 sqrt decision path。
+
+本切片位於 render-column collision helper 的 private hot path；沒有新增 allocation、persistent cache、ABI／header 欄位、timer label 或 worker range。Broadphase、contact row maxima、exact support interpolation、padding、degeneracy threshold、finite output validation、flush stage order 與 dirty ownership 均保留。既有 `silk_test_skirt_direct_drag` 八步 near-limit flush fixture 覆蓋最終 outer／hem-facing geometry、normal、bounds、UV 與 cyclic hem order；它尚未在本 source revision 後重新執行，不能標示本切片 PASS。
+
 ### 5.6 `silk_skirt_flush_render_mesh`
 
 只在 dirty 時執行；先對每個 render vertex 以四個 simulation nodes/weights 加總 sim displacement 到 renderRest，再執行 separatePanels：waist seam restore、六輪 circumferential hem angle separation、每 column 從 waist 向 hem 逐列限制 y ceiling（每列至少低 0.003）、以 smooth(2.96,seamY,y) 轉換 hem angle 至 waist angle，保留當前 radial radius，再做 render clearance collision。隨後更新 position dirty、vertex normals、periodic normal seam、bounding sphere、hem facing 與 192-bin edge shadow。不能每 node 重複 flush，也不能讓 shader 使用新 position 配舊 normal／bounds。
