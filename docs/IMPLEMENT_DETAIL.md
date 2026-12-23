@@ -120,19 +120,27 @@ $$b=0.246+0.0060(120)=0.966$$
 
 僅在 `SILK_DEBUG` 定義時編譯有效。先檢查 CRT `stderr` 的 OS handle：若 `GetFileType` 回報 `FILE_TYPE_DISK` 或 `FILE_TYPE_PIPE`，即視為呼叫端提供的外部 redirect，記錄提示後跳過 `AttachConsole`／`AllocConsole`，避免 console attach 更換 process standard handles。Microsoft 的 `GetStdHandle` 文件說明，AttachConsole 可能替換標準 handles；只有符合 `STARTF_USESTDHANDLES` 的啟動條件時才保留原值。若沒有 disk／pipe redirect，才嘗試 `AttachConsole(ATTACH_PARENT_PROCESS)`，失敗再嘗試 `AllocConsole()`；只有 CRT `stderr` handle 無效且已取得 console 時才以 `freopen("CONOUT$", ...)` 接上 console。取得 executable directory 後再決定 log destination：若 `stderr` 已明確重導向，直接使用 inherited stderr 並略過 fallback file；否則建立 executable-adjacent `tests/debug.log`。任何 log 開啟失敗都提示實際錯誤並繼續執行，不可因此中止 app。相關 API：[`_get_osfhandle`](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/get-osfhandle)、[`GetFileType`](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfiletype)、[`GetStdHandle`](https://learn.microsoft.com/en-us/windows/console/getstdhandle)、[`STARTUPINFO`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/ns-processthreadsapi-startupinfoa)。
 
-### 2.2 `silk_debug_log`、`silk_debug_record_cpu`、`silk_debug_record_gpu`
+### 2.2 `silk_debug_log`、`silk_debug_cpu_end`、`silk_debug_gpu_record`
 
 - log 欄位至少包含 monotonic timestamp、thread id、module、event、狀態值及錯誤碼。
-- CPU timing 用 QPC，累計 count/min/max/mean/total。
-- Debug source 已建立 8-slot `TIMESTAMP`／`TIMESTAMP_DISJOINT` ring；每個有效 render frame 最多 Begin／End 一個 disjoint query，並延後至少 3 個 frame 才開始 poll。
-- `GetData(..., D3D11_ASYNC_GETDATA_DONOTFLUSH)` 只在 renderer-owning immediate-context thread 每 frame 輪詢 oldest slot 一次；`S_FALSE` 保留 slot 等下次輪詢，不 busy-loop、不呼叫 Flush、不做同步等待。Disjoint／zero frequency 樣本丟棄。
-- `ID3D11Query *` 是 renderer 持有及 CreateQuery／Release 使用的具體介面；D3D11 `Begin`／`End` 與 `GetData` 的參數型別是基底 `ID3D11Asynchronous *`。C 不會像 C++ 一樣自動執行 derived-to-base interface pointer conversion，因此呼叫處明確轉型；不改變 COM ownership 或 query lifetime。
-- `renderer.scene_draw_gpu` 量測 main back-buffer clear 與 opaque／skin／hosiery draw region，排除 yarn-shadow caster 與 `Present`；`renderer.yarn_shadow_gpu` 只在 dirty yarn-shadow pass 實際重繪時記錄，不把 cache hit 假報為 0 ms draw。
-- Query initialization failure disables the GPU profiler while preserving renderer operation; query errors stop further polling, and Release creates no query objects or profiler callbacks. The latest Debug runtime log confirms successful profiler initialization and two GPU metric series; explicit hardware fault-injection coverage remains a separate failure-path acceptance item.
+- CPU timing 使用 QPC，累計 count/min/max/average/total。
+- Debug-only GPU profiler 使用 8-slot ring；每個有效 render frame 僅 Begin／End 一個 `D3D11_QUERY_TIMESTAMP_DISJOINT`，該 frame 的所有 scope 共用此 frequency validity interval。每個 slot 有 11 組 timestamp begin/end query，即 1 個 disjoint query 加 22 個 timestamp queries；完整 ring 共 184 個 query COM objects。
+- 11 個 scope labels 為：
+  - `renderer.scene_draw_gpu`：back-buffer clear 與全部 scene draw，排除 yarn-shadow caster 與 `Present`。
+  - `renderer.yarn_shadow_gpu`：dirty yarn-shadow pass 的總區間；只在實際重繪時出樣本。
+  - `renderer.yarn_shadow_left_gpu`、`renderer.yarn_shadow_right_gpu`：兩側 yarn-shadow caster 的獨立區間。
+  - `renderer.base_geometry_gpu`、`renderer.pelvic_skin_gpu`、`renderer.briefs_gpu`、`renderer.skirt_gpu`、`renderer.abdomen_skin_gpu`：主場景內可分辨的 geometry/material pass。
+  - `renderer.hosiery_left_gpu`、`renderer.hosiery_right_gpu`：每側 hosiery 的 Back／Front two-sided draws。
+- Parent／child intervals 是刻意巢狀的：scene draw 包含其 scene 子 scopes；yarn-shadow parent 包含左右 caster scopes。不能把 parent 與 child 的毫秒數相加當成總 GPU time，也不保證所有 child scope 之和等於 parent（scope 之間仍有未單獨標記的 GPU commands）。
+- `D3D11_QUERY_TIMESTAMP` 以 `End` 寫入 timestamp。只有位於同一 disjoint interval 內的 begin/end 差值才能換算；使用 `(end - begin) * 1000 / Frequency`。Disjoint 或 zero frequency 樣本丟棄。
+- `GetData(..., D3D11_ASYNC_GETDATA_DONOTFLUSH)` 只在 renderer-owning immediate-context thread 輪詢 oldest slot；至少延後 3 frames 才開始 poll，每 frame 最多 poll 該 slot 一次。 `S_FALSE` 保留 slot 等下次輪詢，不 busy-loop、不呼叫 Flush、不做同步等待。Query slot 在全部 issued scopes 完成回收前不得重用。
+- `ID3D11Query *` 是 renderer 持有及 CreateQuery／Release 使用的具體介面；D3D11 `Begin`／`End` 與 `GetData` 的參數型別是基底 `ID3D11Asynchronous *`。C 呼叫處明確轉型；不改變 COM ownership 或 query lifetime。
+- Query initialization failure disables the GPU profiler while preserving renderer operation; query errors stop further polling. A cached yarn-shadow frame emits no zero-duration sample. No timestamp query is used to measure `Present`, CPU wait, FPS or end-to-end frame pacing.
+- All profiler structs, fields, query creation/polling helpers and render-scope calls are inside `#ifdef SILK_DEBUG`. The `SILK_RENDERER_GPU_SCOPE_BEGIN/END` C macros expand to `((void)0)` in Release; no query objects are created and no profiler callbacks are compiled into the Release renderer. Instrumentation uses D3D11 core query interfaces only; it does not enable `D3D11_CREATE_DEVICE_DEBUG`, link SDKLayers, use `ID3D11InfoQueue`, or add D3DCompiler to the application runtime.
 
 ### 2.3 `silk_debug_write_summary`／`silk_debug_shutdown`
 
-在 window close 或 fatal shutdown 輸出一次結算。總結各 CPU/GPU scope、GPU query dropped／error、錯誤事件、frame／substep 數、最大 patch/node count、collision correction、upload bytes。GPU summary 另列 count／average／min／max／total；renderer shutdown 時先 ClearState，再釋放 query COM owners，未完成 slot 計為 dropped，不為了取得最後樣本而等待。先 flush log，再關閉 file/console handle。重複 shutdown 不可重複 free 或重複輸出 summary。
+在 window close 或 fatal shutdown 輸出一次結算。總結各 CPU/GPU scope、GPU query dropped／error、錯誤事件、frame／substep 數、最大 patch/node count、collision correction、upload bytes。GPU summary 另列 count／average／min／max／total；GPU metric table 容量為 24，足以保存目前 11 個 GPU labels 並保留擴充空間。renderer shutdown 時先 ClearState，再釋放每個 scope 的 timestamp query 及其 disjoint query COM owners；未完成 slot 計為 dropped，不為了取得最後樣本而等待。先 flush log，再關閉 file/console handle。重複 shutdown 不可重複 free 或重複輸出 summary。
 
 人工 log 預設固定為 executable directory 下的 `tests/debug.log`。若呼叫端已把 `stderr` 明確重導向，該 redirect 是本次啟動的 log path override：保留 inherited handle 並不另開相對路徑 fallback file；否則建立並追加至 executable-adjacent `tests/debug.log`。若 fallback 目錄或檔案不可寫，stderr 提示實際錯誤，不可靜默改寫到不明路徑。shutdown marker 無論使用外部 redirect 或 fallback file 都應輸出；先 flush，再關閉程式自己開啟的 file handle。重複 shutdown 不可重複 free 或重複輸出 summary。
 
