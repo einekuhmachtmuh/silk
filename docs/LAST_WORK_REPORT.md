@@ -1,54 +1,60 @@
-# 本輪工作報告（2026-12-23）
+# 本輪工作報告（2026-12-23：DeepSeek hosiery rendering 建議整合）
 
 ## 結論
 
-已在 native-d3d11-stable-0.0 完成一個 profile-guided stocking derived-data optimization，並提交 source 與 regression test：
+已完全清空並重寫 [docs/DEEPPSEEK_ADV.md](DEEPPSEEK_ADV.md)，將 DeepSeek 原文、目前 native renderer／shader 狀態、物理與光學規格及後續驗收方式整合成一份設計審查文件。
 
-- Source／test commit：[ac398bfe7cfae4475d32bc4042436884a66c2cd5](https://github.com/einekuhmachtmuh/silk/commit/ac398bfe7cfae4475d32bc4042436884a66c2cd5)
-- 變更檔：src/geometry.c、src/geometry.h、src/stocking.c、src/debug.c、tests/math_test.c。
-- 文件同步至 IMPLEMENT_DETAIL.md §4.8、SILK_REF.md §14.18、WORK_LOG.md §41、WORK_STATUS.md；本報告記錄本輪驗證界線。
+- 文件 commit：[208d806](https://github.com/einekuhmachtmuh/silk/commit/208d80685ebaa43f578c47838f81fd0569c60d01)
+- 新 blob：`922d09fbd9db63dd96738685d54d44129ac7112e`
+- 343 lines；GitHub read-back 已確認主要章節、DeepSeek 原始文件連結、目標圖片 URL 與相對文件連結。
+- 本輪只做文件分析與重寫；沒有修改 HLSL、renderer、shader ABI、材質常數、render pass 或實機程式。
 
-**Source／test 已 GitHub read-back，並完成靜態遞迴影響檢查；本 commit 的目標 Windows/UCRT64 build、regression、D3D11 runtime、畫面與 timing 尚未執行。不得把修改前 log 或使用者先前提供的正常畫面當成本 commit 的驗收。**
+## 實際閱讀與核對
 
-## 選擇依據
+完整讀取：
+- `docs/WORK_PROMPT.txt`
+- `docs/deepseek_markdown_20261223_28c703.md`
+- `docs/IMPLEMENT_PLAN.md` §8–9.1
+- `docs/IMPLEMENT_DETAIL.md` §7.10
+- `docs/HOSIERY_PHYSICS_ROADMAP.md`
+- `docs/HOSIERY_DENIER_AND_RENDERING.md`
+- `docs/D3D_11_1_OPT_GUIDE`
+- `shaders/hosiery.hlsl`、`shaders/skin.hlsl)、`src/renderer.c)
+- `tests/debug.log)、`tests/compile.log)
 
-修改前最新人工 tests/debug.log 的 stocking.derived_data parent scope 為 n=577、平均 5.4824 ms。沿著 silk_stocking_update_derived_data → silk_stocking_rebuild_chart_range → geometry helper 追蹤後，發現呼叫端已分配每個 chart 的 normal scratch，但既有 silk_geometry_rebuild_stocking_derived_data 又額外 calloc 同尺寸 temporary normals，完成後再 memcpy 回呼叫端 scratch。這是能在不改數值運算與 transaction order 下消除的額外 allocation/copy。
+並依 WORK_PROMPT 的順序讀取 `docs/LAST_WORK_REPORT.md)、`docs/WORK_STATUS.md)、兩份人工 logs。
 
-## Source／regression 修改
+## 綜合後的主要技術結論
 
-1. src/geometry.c 將原 helper 抽成 silk_geometry_rebuild_stocking_derived_data_internal，新增 silk_geometry_rebuild_stocking_derived_data_staged。
-   - 既有 public silk_geometry_rebuild_stocking_derived_data 仍採 private temporary normals，並只在成功時計算完成後複製至 output；其 failure-atomic semantics 保留。
-   - Staged helper 直接寫入呼叫端 transaction-owned normal scratch，省去每 chart 一份 inner temporary allocation 與完整 normals memcpy。Scratch 仍須 zero-initialize；本次未移除必要的清零。
-   - Staged helper 失敗時允許 scratch 部分內容未定義，但 bounds outputs 未成功前不寫入。上層 transaction 在所有階段成功前不發布 mesh normals、stretch 或 bounds，失敗時丟棄全部 scratch。
-2. src/stocking.c 只把 chart rebuild callback 改用 staged helper。Triangle iteration、double cross-product、area-weighted accumulation order、U seam／saddle-boundary normal policy、bounds、strain、rise stitch normals、finite checks 與跨兩 chart atomic commit 均保留。
-3. 新增四個 Debug CPU child scopes：stocking.derived_data.chart_rebuild、.strain、.stitch_normals、.validate_commit。保留 main-loop 的 stocking.derived_data parent metric，CPU metric capacity 從 32 增至 40。Parent 與 child 為巢狀時間，不可相加。
-4. tests/math_test.c 將既有 silk_test_stocking_derived_data_failure_is_atomic 擴充為兩個 chart 都比較 public／staged normals 的完整 byte array，並精確比較 bounds center／radius；原有 NaN failure injection 與兩 chart outputs unchanged checks 保留。
+1. **Reflection：**保留現有 anisotropic GGX 與兩個 directional-light approximation lobes 作 baseline。DeepSeek 建議的 roughness 0.55／0.45 只能作 controlled sweep，不直接替換現值；目前兩個 lobe 不是 measured area-light transport。
+2. **LTC sheen：**只保留為纖維集合體多重散射的補充候選。其幾何適用性、energy normalization、LUT 成本與樣本校準未完成，不能當作 hosiery 主反射模型。
+3. **Coverage／porosity：**採納 knit geometry 與 strain 共同控制 coverage 的分層概念；拒絕把 DeepSeek 的 P0、dPMax、epsC、epsLock 當作材料常數。現有 pull/stretch 是 legacy solver proxy，不是受控樣本 strain。
+4. **Transmission：**必須分開 pore/gap transmission 與 fiber/yarn transmission，並與 surface reflection、intact-yarn shadow 分層。DeepSeek 的 NoV²、d_yarn=d0/(1+eps)、單一 Fresnel multiplier 都需要依幾何、單位與界面路徑重建。
+5. **Compositing：**DeepSeek 的示範 C_final 未定義 radiance、coverage、背景 radiance 與 straight/premultiplied alpha contract；直接貼入現有 alpha blend 可能重複衰減 transmission 或重複合成背景。
+6. **現有 renderer：**native branch 已有 far-to-near leg ordering、每腿 back/front two-pass、alpha blend、depth-write disabled 與 intact-yarn shadow。DeepSeek 對透明 pass 的條件式描述已過時；沒有排序缺陷證據，不應改寫成 OIT。
+7. **Footprint：**目前 knit／filament／slub／wale 四個 detail lanes 已使用 pixel-shader fwidth filtering。先驗收四路訊號與 coverage／normal／reflection 的尺度一致性，不再盲目疊加第二套 filtering。
 
-## 遞迴影響檢查
+## 目標圖片的限制
 
-- Production staged helper 唯一呼叫點是 silk_stocking_rebuild_chart_range；兩個 chart 各自寫入獨立的 caller-owned scratch，且由 synchronous silk_jobs_parallel_for 完成 join 後才開始 strain／rise stitch／validation。
-- Existing public helper signature 與 failure output contract 保留；只新增 staged symbol，未更動既有 struct layout。
-- Triangle traversal、index order、double arithmetic、每頂點 normal accumulation order、seam/saddle policy、bounds formula、solver/fixed-step、material constants、collision/contact、renderer/GPU ownership 都未修改。
-- Staged failure 可污染 caller scratch，但它只屬於上層 transaction；cleanup 會丟棄 scratch，未到最後 commit 不改正式 mesh outputs。Public helper 仍寫 private temporary，外部呼叫者不受 staged failure semantics 影響。
-- silk.html、IMPLEMENT_PLAN.md、HLSL／CSO、build scripts、camera/input 與人工 logs 均未修改。HTML 原始語意仍以 silk.html 中的 setLegPose（line 43325）與 updateMeshStrain（line 43452）為 reference；native source index 已更新。
+指定 URL：
 
-## 修改前基線（不是本 commit 的驗收）
+https://pbs.twimg.com/media/FZKcu4DaMAg3ag6?format=png&name=4096x4096
 
-- [tests/compile.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/compile.log)，blob 7a8db47654a66b6e0edb28a3efa9f53471bb95ab：3,388,958 math/profile/geometry/skirt assertions；113 fixed-step trajectory matched；jobs／wool PASS；Win32 input 17/17；Debug／Release build；19 個 SM5.0 entrypoints；package／PE audit PASS。Release 按專案政策不執行 standalone regression executables。
-- [tests/debug.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/debug.log)，blob c934512aec4a3b1f29d78ff0452343b28d7f4af1：D3D11 FL 11_1、1,291 frames、29 CPU metrics、11 GPU metrics、4 dropped GPU samples、0 query errors、正常 shutdown；stocking.derived_data n=577、avg 5.4824 ms。
-- 使用者回報的最新 Debug／Release 正常畫面是修改前版本的 visual baseline。上述 logs/screenshots 都不涵蓋 ac398bfe。
+本輪 web open 與下載均無法取得圖像資料。因此文件明確標示 DeepSeek 對目標圖的文字描述只是待驗證假說，沒有宣稱我已獨立目視照片、量測像素或完成 visual matching。需要使用者提供原始 PNG 檔後，才能補做獨立圖像觀察。
 
-## 尚未完成的驗收
+## 當前 logs 的使用範圍
 
-此執行環境沒有目標 MSYS2 UCRT64 build toolchain、D3DCompiler 與 D3D11 runtime；因此尚未實際執行：
+目前 `tests/debug.log` 記錄 D3D11 FL 11_1、1,083 frames、33 CPU metrics、11 GPU metrics、4 dropped GPU samples、0 query errors、正常 shutdown；四個 stocking derived-data child scopes 各 480 samples。Parent／child scopes 巢狀，不可相加；GPU pass scopes 亦不可相加成 frame time。
 
-1. scripts/build.sh debug：新增 public/staged output equivalence regression 與原有 math/jobs/wool/Win32 tests。
-2. scripts/build.sh release：app build、19 個 SM5.0 entrypoints、package／PE audit。
-3. D3D11 FL 11_1 Debug／Release runtime、stocking pull／release-settling 畫面與正常 shutdown。
-4. 修改後四個 child CPU scopes 的 timing；需與相同 workload 比較，且不得將巢狀 parent／child 相加。
+目前 `tests/compile.log` 記錄 3,388,958 assertions、jobs／wool tests、Win32 input integration 17/17、Debug／Release build、19 個 SM5.0 entrypoints 與 package／PE audit。以上只按 log 中實際列出的測試與命令描述，不推論成實物材質校準或本輪 shader 修改驗收。
 
-以上均為 pending，目前不宣稱 compile/regression/runtime PASS 或 measurable speedup。
+## 尚未執行
 
-## 下一個 gate
+- 未取得指定 PNG，未做獨立圖像分析或 pixel matching。
+- 未取得本專案 120D 實物 hosiery 的 yarn metadata、受控伸長、反射／透射測量。
+- 未修改或編譯 HLSL；未執行新的 D3D11 runtime／GPU profile。
+- 未宣稱 DeepSeek 公式已成為物理正確模型，也未宣稱目標外觀已達成。
 
-在目標 Windows/UCRT64 先跑 Debug regression，再跑 Release package／PE audit；然後以與修改前相同的 scene、camera、stocking pull／release-settling workload 重新取得 Debug profile 和 Debug／Release 畫面。確認 staged/public normals 與 bounds 完全相同、原 atomicity regression 通過，再按四個 child metrics 繼續選擇下一個熱點。
+## 下一步
+
+取得指定 PNG 原始檔後，補做獨立視覺特徵與拍攝條件分析；固定相機、光源、曝光、背景、姿勢與解析度建立 A/B baseline。先明確 coverage、gap transmission、fiber transmission 與 reflection 的資料及 compositing contract，再決定 shader implementation。任何 HLSL optimization 仍須先遵守 IMPLEMENT_PLAN §8.4。
