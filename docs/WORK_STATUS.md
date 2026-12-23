@@ -5,7 +5,7 @@
 本輪工作：擴充 Debug-only D3D11 GPU timestamp profiler（11 scopes），並拆分 skirt render flush 的 7 個 CPU 子階段
 最新人工 build log blob：41d9ef23d30bb22a485f77345482559416e5beaf（本輪未修改；測試結果只適用該 log 記錄的舊 source revision）
 最新人工 Debug runtime log blob：526cc06eb783d44ecd0ffdca8c39deb4ee452440（本輪未修改；只作修改前效能基線）
-本輪 source commits：ecf5a079a6e1a149938de00eda5a6f515d6ab209、e107649b66110e17205b255273bba8b0c7eebf86、63faacc5781e6451ec6c60b1b0a6f34a2a765cac、14534c55cb13046f477f7e889db995f08dc7d2e7、5540fa7848cbce31e22bacd6884b81dedf9383fd；GPU／CPU timing 文件 commits：cb63bfad716c8574f64ae4c92c5fdbb478ba2b06、9c7e5625b7e9f8c9163a3ac4ad11cf2459873e6b。
+本輪 source commits：ecf5a079a6e1a149938de00eda5a6f515d6ab209、e107649b66110e17205b255273bba8b0c7eebf86、63faacc5781e6451ec6c60b1b0a6f34a2a765cac、14534c55cb13046f477f7e889db995f08dc7d2e7、5540fa7848cbce31e22bacd6884b81dedf9383fd、d029a761fdd7b72e6e4beeee454e7c3a6297f69e；GPU／CPU timing 文件 commits：cb63bfad716c8574f64ae4c92c5fdbb478ba2b06、9c7e5625b7e9f8c9163a3ac4ad11cf2459873e6b。
 基線說明：使用者回報本輪開始前最新 Debug／Release 實機畫面均正常；這是使用者提供的修改前狀態，不代表本輪修改後已重新實機驗收。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整變更及未完成驗證見 LAST_WORK_REPORT.md。
 
@@ -18,6 +18,7 @@
 - `src/debug.c` commit `14534c55cb13046f477f7e889db995f08dc7d2e7`：GPU metric capacity 由 8 增為 24，容納新 scopes 並保留餘裕。
 - `docs/IMPLEMENT_DETAIL.md` commit `cb63bfad716c8574f64ae4c92c5fdbb478ba2b06`：更新 GPU profiler 的 scope、timestamp／disjoint、Release macro 與 COM lifecycle 契約。
 - `src/skirt.c` commit `5540fa7848cbce31e22bacd6884b81dedf9383fd`：在既有 render flush stage 邊界加入 7 個 Debug-only QPC timers；不改變 algorithm、stage order、worker partition 或 dirty semantics。
+- `src/renderer.c` commit `d029a761fdd7b72e6e4beeee454e7c3a6297f69e`：明確加入 `<stdio.h>`，提供 GPU query 初始化診斷使用的 `snprintf` 宣告，不依賴 transitive include。
 - `docs/IMPLEMENT_DETAIL.md` commit `9c7e5625b7e9f8c9163a3ac4ad11cf2459873e6b`：記錄 skirt flush CPU metrics labels 與 Release compile-out 契約。
 
 ### GPU scope 與設計
