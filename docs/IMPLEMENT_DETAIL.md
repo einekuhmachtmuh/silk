@@ -776,16 +776,16 @@ Renderer slot 8／9 改為 DYNAMIC outer／hem-facing vertex buffers，於 flush
 
 
 
-**2026-12-23 parallel skirt bounds reductions：**\`silk_skirt_build_mesh_bounds\` 只由固定 outer／hem-facing skirt grids 呼叫；最新 pre-change Debug profile 的 \`skirt.render_flush.bounds\` 平均 0.7582 ms（n=664），\`skirt.hem_facing.bounds\` 平均 0.9178 ms（n=665）。這兩個 scope 都包含各 mesh 的 bounds 更新，不是完整 frame time。
+**2026-12-23 parallel skirt bounds reductions：**`silk_skirt_build_mesh_bounds` 只由固定 outer／hem-facing skirt grids 呼叫；最新 pre-change Debug profile 的 `skirt.render_flush.bounds` 平均 0.7582 ms（n=664），`skirt.hem_facing.bounds` 平均 0.9178 ms（n=665）。這兩個 scope 都包含各 mesh 的 bounds 更新，不是完整 frame time。
 
-AABB 建立分成兩個依賴階段，均使用 \`silk_jobs_parallel_for\`：
+AABB 建立分成兩個依賴階段，均使用 `silk_jobs_parallel_for`：
 
-1. 第一階段各 range 讀取 disjoint positions，在自己的 \`SilkSkirtBoundsPartial\` 中逐軸累積 finite-checked \`fmin\`／\`fmax\`；所有 range synchronous join 後，caller 以相同 \`fmin\`／\`fmax\` reduction 合併 partials，沿用 \`0.5 * (minimum + maximum)\` 建立 double midpoint，並轉成原本儲存的 float \`bounds_center\`。
-2. 第二階段以這個**已儲存的 float center**逐 vertex 計算 \`dx*dx + dy*dy + dz*dz\`，各 range 只更新自己的 maximum squared distance。第二次 synchronous join 後由 caller 以 \`fmax\` 合併，再保留原 \`sqrt\`、\`FLT_MAX\` check、float conversion 及 \`nextafterf(..., INFINITY)\` outward rounding。
+1. 第一階段各 range 讀取 disjoint positions，在自己的 `SilkSkirtBoundsPartial` 中逐軸累積 finite-checked `fmin`／`fmax`；所有 range synchronous join 後，caller 以相同 `fmin`／`fmax` reduction 合併 partials，沿用 `0.5 * (minimum + maximum)` 建立 double midpoint，並轉成原本儲存的 float `bounds_center`。
+2. 第二階段以這個**已儲存的 float center**逐 vertex 計算 `dx*dx + dy*dy + dz*dz`，各 range 只更新自己的 maximum squared distance。第二次 synchronous join 後由 caller 以 `fmax` 合併，再保留原 `sqrt`、`FLT_MAX` check、float conversion 及 `nextafterf(..., INFINITY)` outward rounding。
 
-每次呼叫在 stack 配置固定上限的 partial array；grain size 為 1,024，range 起點除以 grain size 選擇唯一 partial slot。\`parallel_for\` 的最小 range 寬度保證不同 range 不共用 slot；無 worker pool、工作量不足或 queue submission fallback 時，callback 仍在 caller thread 執行。兩階段之間存在明確 join barrier，第二階段不會讀取尚未完成的 center；partial slots 在返回前均由 caller 合併。沒有 heap allocation、persistent cache、shared concurrent reduction、atomic、public API／struct／ABI 變更。此 helper 不再接受超過固定 hem-facing grid 頂點數的 mesh。
+每次呼叫在 stack 配置固定上限的 partial array；grain size 為 1,024，range 起點除以 grain size 選擇唯一 partial slot。`parallel_for` 的最小 range 寬度保證不同 range 不共用 slot；無 worker pool、工作量不足或 queue submission fallback 時，callback 仍在 caller thread 執行。兩階段之間存在明確 join barrier，第二階段不會讀取尚未完成的 center；partial slots 在返回前均由 caller 合併。沒有 heap allocation、persistent cache、shared concurrent reduction、atomic、public API／struct／ABI 變更。此 helper 不再接受超過固定 hem-facing grid 頂點數的 mesh。
 
-\`silk_test_skirt_direct_drag\` 的 near-limit 8-step flush regression 新增獨立 serial reference：分別對 outer 與 hem-facing positions 重算 AABB、float center、maximum squared distance、sqrt 及 outward rounding，逐值核對 \`bounds_center\`／\`bounds_radius\`；原有 bounding-sphere containment、finite geometry、normal、UV 與 cyclic hem-order checks 保留。
+`silk_test_skirt_direct_drag` 的 near-limit 8-step flush regression 新增獨立 serial reference：分別對 outer 與 hem-facing positions 重算 AABB、float center、maximum squared distance、sqrt 及 outward rounding，逐值核對 `bounds_center`／`bounds_radius`；原有 bounding-sphere containment、finite geometry、normal、UV 與 cyclic hem-order checks 保留。
 
 這是 profile-guided CPU reduction parallelism，不改 AABB midpoint 定義、radius 使用 float center 的語意、mesh positions、normals、collision／solver、dirty state、flush order 或 GPU upload。Pre-change log 不能證明新 callback／test 已通過；compile／regression／runtime 與 post-change timing 必須等目標 Windows/UCRT 主機重新執行後記錄。
 
