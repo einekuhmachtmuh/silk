@@ -1,12 +1,38 @@
 # Native D3D11 專案工作狀態
 
 更新日期：2026-12-23
-工作分支：native-d3d11-stable-0.0
-目前 source commit：204361c73c6f9f9d3861c166791e98734eea678c（hem-facing per-vertex vector magnitude hot path）
-最新人工 build log blob：3d99409c4ccdd75585a6ca62bee51493801bdb20（Debug regression、Debug／Release build、19 個 SM5.0 entrypoints 與 package／PE audit PASS；是本輪 source 修改前基線）
-最新人工 Debug runtime log blob：381dc3f930a6244fd4ec49266fd813a25a2ac95c（1,377 frames、FL 11_1、29 CPU metrics、11 GPU metrics、GPU query errors 0；是本輪 source 修改前基線）
-本輪 source 修改已完成 GitHub read-back 與靜態影響檢查；尚未在目標 Windows/UCRT 執行 build、regression 或 D3D11 runtime。使用者於本輪開始時回報 Debug／Release 畫面正常，該回報是本次 source 修改前視覺基線。
+工作分支：`native-d3d11-stable-0.0`
+目前 source commit：`11ffd6e46176cf155b2cf5b050afcafdefa13ecf`（render-column collision sqrt gating）
+最新 branch HEAD before this slice：`10b50b000927e488a00ca12f1a0d00cc99daa0f5`（source commit 204361 之後只有文件／manual logs 更新，沒有 source 變更）
+最新人工 build log blob：`037618b96fa80a2b3aeed15975ad95be3e8babed`（3,388,956 assertions、113-step serial／parallel trajectory match、jobs／wool、Win32 input 17/17、Debug／Release build、19 個 SM5.0 entrypoints、package／PE audit；驗證的是本切片之前的 source 204361）
+最新人工 Debug runtime log blob：`81e92783b8c6dc5b8f186ad6ecb1869c3cca5803`（FL 11_1、510 frames、29 CPU metrics、11 GPU metrics、GPU query errors 0；驗證的是本切片之前的 source 204361）
+本切片 source 已完成 GitHub read-back 與靜態遞迴影響檢查；尚未在目標 Windows/UCRT 執行 build、regression、Release packaging 或 D3D11 runtime。使用者回報 Debug／Release 畫面正常，但該畫面是本切片修改前的視覺基線。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整變更及未完成驗證見 LAST_WORK_REPORT.md。
+
+## 本輪實作 checkpoint（2026-12-23：render-column collision sqrt gating）
+
+### 選擇依據與起始 baseline
+
+- 起始 source：`204361c73c6f9f9d3861c166791e98734eea678c`；最新 tests log 之前後續 commits 只更新文件及人工 logs，沒有 source 改動。
+- Debug profile 的 `skirt.panel_separation.columns` n=507、平均 2.4964 ms；parent `skirt.render_flush.panel_separation` 平均 2.5843 ms。該 columns scope 包含 synchronous jobs dispatch／join 及 per-column transform；parent 包含 child，不能相加。
+- Compile log 記錄 3,388,956 assertions、113 fixed-step serial／parallel trajectory matched、jobs／wool tests、Win32 input 17/17；Debug／Release builds、19 個 SM5.0 entries 與 package／PE audit 均有成功紀錄。這些是本切片修改前基線，不覆蓋新 source。
+- 使用者回報最新 Debug／Release 畫面正常；屬本切片修改前視覺 smoke baseline。
+
+### Source change
+
+- `src/skirt.c` commit `11ffd6e46176cf155b2cf5b050afcafdefa13ecf`：`silk_skirt_collide_render_vertex` 在 broadphase 候選通過後，保留 exact collision-hull sampler；先以 squared target radius 加 32·DBL_EPSILON 相對邊界帶判斷是否可能 projection，只有 inside／near-boundary 時才計算 sqrt。
+- 最終 projection 仍使用原本 `radial < target_radius && radial > 1.0e-6` 條件及相同 scale／coordinate update。沒有跳過 exact `atan2`／bilinear sample；實際 sqrt skip 數量與時間收益未測。
+
+### 遞迴影響與驗證界線
+
+- broadphase、row-max／contact cache、exact hull interpolation、padding、degeneracy threshold、finite-output guard、column job partition／disjoint write／synchronous join、render flush ordering 與 dirty lifecycle 均保留。
+- 沒有更改 public API／struct、heap ownership、solver／contact／fixed-step、stocking、camera／input、renderer／GPU ownership、HLSL／CSO／ABI、build scripts、test source 或 `silk.html`。既有 `silk_test_skirt_direct_drag` 八步 fixture 提供幾何 invariants coverage，但新 source revision 尚未執行。
+- 已同步 `IMPLEMENT_DETAIL.md` §5.5、`SILK_REF.md` §14.17、`WORK_LOG.md` 與 `LAST_WORK_REPORT.md`；不修改 `IMPLEMENT_PLAN.md`，因 §§8.2–8.5 已涵蓋這類 profile-driven CPU arithmetic optimization。
+- 本環境未執行本切片後 Debug regression／Win32 replay、Release build／PE audit、D3D11 FL 11_1 runtime、實機畫面或新的 timing；compile／regression／visual／performance 均 pending。未修改 tests logs 以免混淆驗收 revision。
+
+## 下一個驗收 gate
+
+在目標 Windows/UCRT64 執行 `scripts/build.sh debug` 及 `scripts/build.sh release`；Debug 需確認完整 regression targets 和現有 direct-skirt drag fixture。之後以相同 drag／release-settling sequence 檢查 FL 11_1 畫面與 shutdown，並對比 `skirt.panel_separation.columns` 同條件的 before／after measurements。沒有新量測前不宣稱收益。
 
 ## 本輪實作 checkpoint（2026-12-23：hem-facing per-vertex vector magnitude）
 
