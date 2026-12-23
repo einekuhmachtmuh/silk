@@ -1533,13 +1533,14 @@ animate(ms) 的實際順序：
 
 
 
-## 14.17 Stable branch skirt render-flush recovery source index
+## 14.17 Stable branch skirt render-flush recovery 與 hem-facing precompute 索引
 
 本節定位目前暫作專案主線的 `native-d3d11-stable-0.0`；前述歷史 source links 不因本節而改寫。裙料 flush 的現行實作與 regression：
 
-- [Render-column panel separation 與 rest-radial fallback](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L2368-L2445)
-- [Hem control-angle PAVA projection](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L2446-L2717)
-- [Stage-specific render-flush diagnostics](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L2718-L2784)
-- [Eight-step strong skirt-drag regression、finite mesh 與 cyclic hem ordering](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/math_test.c#L3664-L3820)
+- [Hem-facing row descriptor precompute、worker range update 與子階段計時](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L1814-L2048)
+- [Render-column panel separation 與 rest-radial fallback](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L2458-L2535)
+- [Hem control-angle PAVA projection](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L2536-L2665)
+- [Stage-specific render-flush diagnostics](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L2808-L2896)
+- [Eight-step strong skirt-drag regression、outer／hem-facing finite data、row UV 與 cyclic hem ordering](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/math_test.c#L3664-L3853)
 
-PAVA minimum gap 約束的是 hem control-angle sequence；render rows 仍會與 waist angles 做高度插值。Regression 檢查最終 mesh 的 cyclic ordering 與 seam gap 為正，不宣稱每一列均保有 control-angle minimum gap。新增測試目前尚未執行。
+Hem-facing row descriptors 由原始 hem-turn helper 依序建立，worker 只讀 stack-owned rows；`silk_jobs_parallel_for` 是 synchronous join，故 rows 在所有 callback 結束前保持有效。每列的 interpolation source、fraction、inset／drop 與 UV 值只建立一次；每頂點的 geometry／normal 修正公式不變。PAVA minimum gap 約束的是 hem control-angle sequence；render rows 仍會與 waist angles 做高度插值，不能宣稱每列均保有 control-angle minimum gap。新增的 regression assertions 尚待本輪 Windows Debug build 執行。
