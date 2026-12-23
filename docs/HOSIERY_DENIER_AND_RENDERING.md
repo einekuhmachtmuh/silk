@@ -638,7 +638,7 @@ https://jcgt.org/published/0003/02/03/
 
 ## Native alpha／solver-stretch separation（2026-12-23）
 
-針對 `tests/test_tightsReflex_release2.png` 的局部矩形露膚／細縫，本輪將 native `shaders/hosiery.hlsl::hosiery_ps_main` 的 main-surface alpha 與 solver stretch 解耦。舊式 `R(e)=1/(1+2.65e)`、`thinSheet` 及 stretched-knit alpha contribution 會讓局部 solver patch 的 stretch field 直接改變透明度；在 `baseDensity=0.966)、正視角且忽略其他 detail term 時，e=0.5／1.0 的 legacy sheet coverage 約降至 0.766／0.604，具有形成 patch-shaped transparency 的能力。這是源碼公式推導，不是截圖像素量測，也不能單獨證明該截圖必由此造成。
+針對 `tests/test_tightsReflex_release2.png` 的局部矩形露膚／細縫，本輪將 native `shaders/hosiery.hlsl::hosiery_ps_main` 的 main-surface alpha 與 solver stretch 解耦。舊式 `R(e)=1/(1+2.65e)`、`thinSheet` 及 stretched-knit alpha contribution 會讓局部 solver patch 的 stretch field 直接改變透明度；在 `baseDensity=0.966`、正視角且忽略其他 detail term 時，e=0.5／1.0 的 legacy sheet coverage 約降至 0.766／0.604，具有形成 patch-shaped transparency 的能力。這是源碼公式推導，不是截圖像素量測，也不能單獨證明該截圖必由此造成。
 
 目前 native alpha 只依 view-angle density 與靜態 knit／slub／loop detail terms，最後 clamp 至 0…0.98；不使用 solver stretch 的 retention exponent、不套用 thin-sheet transform，也不把 stretched-knit signal 加入 alpha。Stretch 仍保留於 wale tangent relaxation 與 diffuse stretch-color cue；獨立 `hosiery_shadow.hlsl` 仍以 stretch 建立 intact-yarn shadow coverage，兩種 coverage 不得混為一談。這是針對局部矩形透明度的 native policy override，不宣稱是實物孔隙率模型或物理校準。
 
