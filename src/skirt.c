@@ -1271,9 +1271,12 @@ static int silk_skirt_build_mesh_normals(SilkGeometryMesh *mesh)
 		const double nx = normal_sums[offset];
 		const double ny = normal_sums[offset + 1u];
 		const double nz = normal_sums[offset + 2u];
-		const double magnitude = hypot(hypot(nx, ny), nz);
+		/* Skirt topology is bounded; finite float positions keep these squares in double range. */
+		const double magnitude_squared = nx * nx + ny * ny + nz * nz;
+		const double magnitude = sqrt(magnitude_squared);
 
-		if (!isfinite(magnitude) || magnitude > (double)FLT_MAX)
+		if (!isfinite(magnitude_squared) || !isfinite(magnitude) ||
+			magnitude > (double)FLT_MAX)
 		{
 			free(normal_sums);
 			return 0;
