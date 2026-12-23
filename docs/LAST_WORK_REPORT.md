@@ -6,7 +6,7 @@
 
 ## Source changes
 
-- **HLSL：**hosiery 的兩個 anisotropic GGX light lobes 共用 view-side `NoV` 與 Smith `lambda`，避免每 pixel 重複計算。兩組 light-side terms 與原始 shading equations 保留；C/HLSL ABI、derivative placement、resource bindings 及 render states 不變。
+- **HLSL：**hosiery 的兩個 anisotropic GGX light lobes 共用 view-side `NoV` 與 Smith `lambda`。另外將 view/key/edge directions 及 frame-uniform softbox direction 移至 CPU 每 frame 正規化，利用既有 cbuffer 的 `phase.yzw` 傳入；HLSL 移除這些 per-pixel normalize/sin。cbuffer layout、VS/PS signatures、resource bindings、derivative placement 及 render states 不變。
 - **Skirt CPU：**為 `SilkSkirtSimulation` 增加持久 normal scratch；動態 outer／hem normals 改用固定四個 disjoint triangle partitions 累積，並以固定順序 reduction。此設計避免 shared-vertex write race，且 partition boundaries 不受 worker count 影響。
 - **Stocking CPU：**`SilkStockingMesh` 持有 derived normals／stretch staging scratch，跨 frame 重用，保留原本 staged output、finite validation 及 atomic commit，避免每次 derived update 配置／釋放四個陣列。
 - 更新 `WORK_PROMPT.txt`、`IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、`D3D_11_1_OPT_GUIDE`、`WORK_STATUS.md`、`WORK_LOG.md`，明確把目前實機結果定為 acceptance baseline。
