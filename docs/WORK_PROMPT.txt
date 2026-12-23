@@ -2,16 +2,16 @@ SILK native D3D11 專案工作提示（最低限度規格）
 ====================================================
 
 目標
-以 silk.html 提供的預設場景、身體／服裝幾何起點、互動方式與視覺參考為基礎，建立更接近真實世界褲襪的互動式模擬；最終目標是可信的 hosiery mechanical response、body contact、garment geometry 與 optical appearance，而不是逐式重製 silk.html 的內部 solver 或 shader。平台目標仍為可獨立執行的 Windows 純 C Direct3D 11.1（Feature Level 11_1）3D app。
+`native-d3d11-stable-0.0` 目前由使用者實機確認的畫面、互動與執行效果即為最終產品基準；後續工作以保留該結果為前提，積極優化 CPU 與 HLSL，不再以 `silk.html` 的畫面、solver trajectory 或 shader formula 作為驗收標準。除非使用者另行要求，不改變既有可見效果、服裝形狀、透明度、光照、互動或物理反應。 `silk.html` 僅保留為歷史來源／程式 provenance，不作 A/B target。平台仍為可獨立執行的 Windows 純 C Direct3D 11.1（Feature Level 11_1）3D app。
 
-專案目標與模型優先序
-1. 使用者明確固定的 scope、畫面／服裝需求、相機與 pointer 操作契約，以及本提示的平台／建置限制。
-2. docs/HOSIERY_PHYSICS_ROADMAP.md 所定義的物理目標、材料輸入、模型選型與驗收；docs/HOSIERY_DENIER_AND_RENDERING.md 所列的紡織／光學研究、測量方法與校準限制。
-3. 可追溯的實物材料資料與受控測量；缺少資料時明確標示 unknown／uncalibrated，不得虛構物理常數。
-4. silk.html 與 docs/SILK_REF.md 作為場景／幾何／互動起點、可見設計參考及 legacy A/B baseline。其 spring constants、solver update order、scalar stretch、collision approximation、denier-to-alpha heuristic 與手工 reflection 不是物理規範，不限制新模型。
-5. docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md 定義新的架構、資料 owner、執行順序及驗收；foundation branch 的 native 程式碼只能作歷史設計參考，不得假定存在於本 branch 或直接搬入。
+**視覺與行為 freeze：**目前 stable branch 的實機結果是 golden baseline。性能修改須以固定場景、相機、姿勢、光照、解析度與操作序列比較；可接受內部資料布局、排程與數值精度的變更，但不得造成可見差異或互動回歸。未經同條件實機比較，不得宣稱畫面等價或性能提升。
 
-模型可在不破壞固定 scope／互動契約的前提下，偏離 HTML 的內部數學、資料布局、fixed-step trajectory 與 shader formula。若有明確 source-compatibility requirement，需指出是保留哪一項使用者可見行為；不得把整個 HTML solver 的逐步數值一致性當成預設要求。
+專案目標與證據優先序
+1. 使用者明確指定的 stable branch 實機結果與視覺／互動 freeze，以及本提示的平台、建置與執行限制。
+2. `tests/debug.log`、`tests/compile.log` 的最新人工實測紀錄；只按實際記載的測試範圍解讀。
+3. stable branch 當前 C／HLSL source、regression tests、資源 owner 與現有執行路徑；修改前須完整追蹤依賴與生命週期。
+4. `IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、`SILK_REF.md` 等文件用於理解架構、歷史來源及既有契約；其中 HTML 對照只屬歷史資料，不構成目標畫面或驗收條件。
+5. `silk.html`、研究文件與 foundation branch 僅在理解歷史實作、公式 provenance 或 API 背景時參考；不得以其行為推翻目前實機基準，也不得把未校準的物理假設引入現有結果。
 
 固定範圍
 - 黑色 hosiery，120D；預設彈性維持 silk.html 的 65；短裙維持 HTML 預設款式。
@@ -39,7 +39,7 @@ SILK native D3D11 專案工作提示（最低限度規格）
 效能與等價性
 - 所有新增或修改的程式碼均以侵略性優化為目標，且控制流程、資料流與 ownership 必須邏輯連貫、清晰、可追蹤；消除不必要的重複實作、重複計算、重複狀態、無效資料搬移／配置及多餘間接層。相同語意、輸入依賴與生命週期的邏輯優先共用實作；不得為形式上的 DRY 合併具有不同 ownership、同步／依賴順序或效能特性的路徑。若為 specialization 等技術理由保留重複，須說明依據並驗證其效益。每項變更須依其性質驗證：物理模型以量綱、材料曲線、contact／stability／convergence 與受控測量驗證；互動契約以 deterministic input regression 驗證；rendering 以固定光照／相機／背景與實物參考比較；性能優化才以 CPU／GPU timing、memory、synchronization 與 end-to-end comparison 驗證。不得要求所有物理變更逐 fixed-step 重現 HTML 數值。
 - **HLSL 優化前置閘門：**凡規劃、評估、選擇或實作任何 HLSL／D3D11 shader 優化之前，必須先完整閱讀 `docs/D3D_11_1_OPT_GUIDE`。該文件只作快速記憶與風險索引，不視為規範性依據；凡涉及 API／Shader Model／Feature Level 限制、功能支援、同步語意或效能結論，均須回查對應版本的 Microsoft 官方文件，必要時以可核實的研究或硬體資料補充，明確標示適用條件及證據層級，並修正過時、錯誤或過度概括的條目。不得把特定 GPU 架構慣例當成 D3D11 通用規則，也不得把可能的效能風險寫成必然結果。完成 HLSL 相關工作時，須同步維護此指南。
-- 現有 `silk_stocking_step_cpu_reference` 與 `hosiery.hlsl` 的 HTML-derived spring／coverage／reflection 路徑均視為 legacy baseline。新物理模型須另立 target-model CPU reference，不得因舊 function 名稱含 reference 就把舊模型當成物理真值。
+- 現有 `silk_stocking_step_cpu_reference`、`silk_skirt_simulation_step_internal` 與 HLSL shader 是目前實機結果的 authoritative implementation；本工作只優化執行成本，不重新定義其物理或材質語意。函式名稱、歷史來源或文件中的 target-model 討論均不得被解讀為可以任意改變目前輸出。
 - HTML ordinary／rise 150-step capture 僅是指定拖拉／release trajectory 的 legacy repeatability／compatibility test，不是 material calibration、physical validation 或修改 solver／shader 的前置 gate。不得要求使用者上傳數百 MB 的 capture pairs 才能開始模型設計；優先使用使用者本機 streaming comparison 與 compact diagnostics。
 - 120D 只能直接提供 yarn linear density；shell model 還須取得 yarn length per fabric area 才能建立 areal mass。elastic=65 只保留為專案既有設定，未證明對應前不得當成彈性纖維比例或 constitutive coefficient。
 - 不以 FPS、使用 compute shader 或多執行緒本身作為等價證明。
