@@ -2,64 +2,51 @@
 
 ## 結論
 
-已依指定的 `WORK_PROMPT.txt`，核對 `IMPLEMENT_PLAN.md` §§8.2–8.5、`IMPLEMENT_DETAIL.md` §5.5，並使用 `SILK_REF.md` §14.17 定位 native skirt source。延續最新 profiler 指向的 render-column collision hot path，完成一項低風險的 derived-coordinate reuse：row-maximum broadphase 現同時把 exact hull sampler 所需的 clamped row 與 vertical interpolation fraction 傳給 narrow phase，避免候選點重算同一組 y mapping。
+已依 \`docs/WORK_PROMPT.txt\` 重新核對分支、最新工作報告／狀態、人工 \`tests/compile.log\` 與 \`tests/debug.log\`，並依 \`IMPLEMENT_PLAN.md\` §8.2／§8.5、\`IMPLEMENT_DETAIL.md\` §5.6 及 \`SILK_REF.md\` §14.17，完成一項 profile-guided CPU optimization：平行化 outer skirt 與 hem-facing mesh 的 bounds reductions，並加入 serial-reference regression。
 
-- Source commit：[`8536ac5734963a361207e1ed493da3962e0379c2`](https://github.com/einekuhmachtmuh/silk/commit/8536ac5734963a361207e1ed493da3962e0379c2)
-- Source：[src/skirt.c private sampler、public wrapper](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L558-L687)、[render collision helper](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L2444-L2524)、[shared broadphase／simulation-node collision](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L3149-L3270)
-- 規格與索引：[IMPLEMENT_DETAIL.md §5.5](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/IMPLEMENT_DETAIL.md#L718-L742)、[SILK_REF.md §14.17](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/SILK_REF.md#L1536-L1570)
-- 決策／影響紀錄：[WORK_LOG.md §39](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/WORK_LOG.md#plan-39)
-- Current status：[WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/WORK_STATUS.md)
+- Source：[commit \`cf4f0c256a4810290c6d4e1c1eb91c2646fb5705\`](https://github.com/einekuhmachtmuh/silk/commit/cf4f0c256a4810290c6d4e1c1eb91c2646fb5705)，[src/skirt.c bounds implementation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L1572-L1770)
+- Regression：[commit \`19e017f05af012edc8db0b50270a0cdcd1d0f4aa\`](https://github.com/einekuhmachtmuh/silk/commit/19e017f05af012edc8db0b50270a0cdcd1d0f4aa)，[serial reference and direct-drag fixture](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/math_test.c#L3664-L3960)
+- 文件同步：[IMPLEMENT_DETAIL.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/IMPLEMENT_DETAIL.md)、[SILK_REF.md §14.17](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/SILK_REF.md#L1536-L1575)、[WORK_LOG.md §40](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/WORK_LOG.md#plan-40)、[WORK_STATUS.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/WORK_STATUS.md)。
 
-**本輪 source 已由 GitHub read-back，並完成函式呼叫點、數值路徑、所有權及下游 flush 順序的靜態檢查；本 source commit 後的 Windows/UCRT build、regression、Release package／PE audit、D3D11 runtime、實機畫面與新效能量測尚未執行。** 因此不能標示本 source 的 compile／regression／visual PASS，也不宣稱已有可量測的效能提升。
+**本次 source 與 test 已 GitHub read-back，並完成呼叫點、範圍索引、數值路徑、partial-slot ownership、synchronous join、失敗路徑與下游影響的靜態遞迴檢查。沒有目標 Windows/UCRT64 compiler、D3DCompiler 或 D3D11 runtime；因此本切片的 post-change Debug／Release build、regression、runtime visual acceptance 及效能收益仍是 pending。不能把修改前的人工測試紀錄當成本切片 PASS。**
 
-## 工作基線與目前工作狀態
+## 工作基線
 
-- 起始 branch HEAD：`cbb7e46b73b2baff8a78b7d769c081a7ccfd3ecc`。從上一個 source commit `11ffd6e46176cf155b2cf5b050afcafdefa13ecf` 到此 HEAD 的七個 commits 只更新 docs 與人工 tests logs，沒有 source 變更。因此下列 logs 是本輪新 source 修改前、但已涵蓋上一輪 conditional-sqrt source 的最新 baseline。
-- 最新人工 [tests/compile.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/compile.log) blob：`2433e0be57df9f5ef76a6bf7450ba4a797b097f2`。記錄 Debug math/profile/geometry/skirt suite 3,388,956 assertions、113 fixed-step serial／parallel stocking-to-skirt trajectory match、jobs 與 wool tests、Win32 input integration 17/17；Debug／Release app build、19 個 SM5.0 shader entrypoints、package／PE audit 成功。Win32 `WM_ACTIVATEAPP(FALSE)` 使用 message injection，不等同實體 Alt+Tab 測試。Release 依專案政策不執行獨立 regression executables。
-- 最新人工 [tests/debug.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/debug.log) blob：`f689b8aca356a3bc5c51cb27719a5dba542a790b`。記錄 D3D11 Feature Level 11_1、1,308 frames、29 CPU metrics、11 GPU metrics、4 dropped GPU query samples、0 GPU query errors 與正常 shutdown。
-- 本輪目標 scope 的最新 baseline：`skirt.panel_separation.columns` n=1,305、平均 2.6815 ms；parent `skirt.render_flush.panel_separation` 平均 2.7710 ms。Parent 包含 child，不可相加。Columns scope 包含 synchronous jobs dispatch／join 與 render-column transform；當前 log 沒有 collision sampler 的獨立子計時，不能把整個 scope 時間歸因於 y mapping。
-- 其它相關 Debug CPU scopes：render-flush parent 9.6584 ms、mapping 0.8135 ms、outer normals 1.3668 ms、outer bounds 0.7877 ms、hem-facing parent 3.8519 ms。巢狀 parent／child 不可相加；這些不是 Release 或完整 frame time。
-- 使用者在本次工作要求中回報最新 Debug／Release 實機畫面正常。這是本 source 修改前的視覺基線；本回合沒有取得或重驗本 source 修改後的畫面。
+本次工作開始時 branch HEAD 為 \`409f1704920bdacec1f5cf70e74f6e4b5e751ee4\`，最後一個 source baseline 為 \`8536ac5734963a361207e1ed493da3962e0379c2\`。兩者之間六個 commits 只更新文件與人工測試 logs，未改 source；因此下列最新 logs 是本切片修改前、對應 source \`8536ac5\` 的有效基線：
 
-## Source 修改
+- [tests/compile.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/compile.log)，blob \`ddb76ea56c1a19ccac80d3cbd214b8e81d6e9c8d\`：Debug math／profile／geometry／skirt suite 3,388,956 assertions；stocking-to-skirt native serial／parallel trajectory 113 fixed steps matched；jobs、deterministic wool tests PASS；Win32 input replay 17/17；Debug／Release app builds、19 個 SM5.0 shader entrypoints、package／PE audit PASS。Win32 \`WM_ACTIVATEAPP(FALSE)\` 是注入訊息，並非實體 Alt+Tab 測試；Release 依專案政策不執行 standalone regression executables。
+- [tests/debug.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/debug.log)，blob \`2bef558a654b66cb478117b1bc2a50f4f6cd0b48\`：D3D11 Feature Level 11_1、665 frames、29 CPU metrics、11 GPU metrics、4 dropped GPU query samples、0 GPU query errors，正常 shutdown。
+- 主要 bounds scopes：\`skirt.render_flush.bounds\` n=664、平均 0.7582 ms；\`skirt.hem_facing.bounds\` n=665、平均 0.9178 ms。這是兩個不同 skirt meshes 的 Debug CPU scopes，不是完整 frame time，也不是本次修改後的量測。
+- 使用者回報最新 Debug／Release 實機畫面正常；該視覺觀察是本次 source 修改前的 baseline。
 
-### 1. Shared vertical coordinate
+## Source 與測試
 
-`silk_skirt_collision_hull_broadphase_radius` 現回傳原本的 broadphase radius bound，以及可選的 `sample_row`、`vertical_fraction`。其 clamp 使用和原 public sampler 相同的條件順序；完成 clamp 後只執行一次 `floor`，再計算 `vertical - row`。
+\`silk_skirt_build_mesh_bounds\` 現採兩階段 reductions：
 
-新增 private `silk_skirt_sample_collision_hull_at_vertical`，接收已驗證的 row／fraction，保留原本 exact angular／height sampling body。Render-vertex collision 與 simulation-node collision 在 global row-maximum broadphase 通過後，直接重用這組 scalar values。Public `silk_skirt_sample_collision_hull` signature 與 header 不變；其一般呼叫者仍依原公式計算 row／fraction，再呼叫相同 private sampling body。
+1. 每個 \`silk_jobs_parallel_for\` range 只寫自己的 \`SilkSkirtBoundsPartial\`，累積 finite-checked AABB minima／maxima；同步 join 後由 caller 合併。
+2. 沿用 \`0.5 * (minimum + maximum)\` 的 double midpoint，存成原本 float \`bounds_center\`；第二次 parallel pass 以這個 stored float center 計算 squared distance，每個 range 各自保留 maximum；同步 join 後由 caller 合併、\`sqrt\`，再沿用 \`FLT_MAX\` check、float conversion 與 \`nextafterf(..., INFINITY)\` outward rounding。
 
-### 2. 未改變的碰撞契約
+Grain size 為 1,024，stack partial array 以最大 hem-facing mesh 25,965 vertices 為上限。現有 \`silk_jobs_parallel_for\` 會將每個 parallel range 保持在 minimum grain 以上，range 起點除以 grain size 可選出獨立 partial slot；無 worker pool、工作量不足或 queue fallback 時，callback 由 caller thread 執行。兩次 parallel dispatch 都在返回前完成 synchronous join，第二階段只在第一階段建立 float center 後開始。
 
-`atan2`、angular floor、四個 support corner、`fmaxf`、double bilinear interpolation、contact-expanded support、effective padding、radial projection scale、`1.0e-6` degeneracy threshold、conditional-sqrt 的 32·DBL_EPSILON boundary guard 與 finite-output checks 均保留。這不是近似 support、不是改用 nominal angle，也沒有跳過 exact collision-hull sampling。
+\`tests/math_test.c\` 新增獨立 serial bounds reference，使用既有順序重算 AABB、float center、maximum squared distance、sqrt 與 outward rounding，並在 \`silk_test_skirt_direct_drag\` 的八步 near-limit flush fixture 中，分別精確核對 outer mesh 與 hem-facing mesh 的 \`bounds_center\`／\`bounds_radius\`。原有 finite position／normal、zero-or-unit normal、bounding-sphere containment、UV row consistency 與 cyclic hem ordering checks 保留。
 
 ## 遞迴影響檢查
 
-- **API／ABI：** 不修改 `src/skirt.h` public function signatures、struct layout 或其他 headers。
-- **數值：** row、vertical fraction 的公式、clamp conditions、floor 與 subtraction 沿用 sampler 所使用的計算；exact angular mapping 與 interpolation 次序不變。
-- **Ownership／concurrency：** row／fraction 是 call-local scalars；沒有新增 heap allocation、persistent cache、shared mutable data、atomic、worker state 或 synchronization。既有 disjoint column writes 與 synchronous join 不變。
-- **Simulation／render lifecycle：** 不修改 PBD／fixed-step、contact deposit／clear、dirty ownership、mapping、panel separation 次序、normal／seam／bounds／hem-facing／edge-shadow derivation、GPU buffer upload 與 renderer immediate-context ownership。
-- **Reference／build：** 不修改 authoritative `silk.html`、HLSL／CSO、shader entrypoints、Makefile、build scripts、package policy 或 tests source。這是 CPU data reuse，沒有觸發 HLSL optimization guide gate。
-- **測試涵蓋：** 現有 public sampler tests、serial／parallel trajectory regression 與 `silk_test_skirt_direct_drag` 八步 near-limit flush fixture 未修改；但必須在新 source revision 後重跑，不能沿用舊 log 標示 PASS。
+- \`silk_skirt_build_mesh_bounds\` 的呼叫點僅涵蓋 hem-facing mesh initial build、hem-facing update 及 outer render-mesh flush；目前固定 topology 均不超過 25,965 vertices。
+- Partial array 是 stack-owned；callback 在同步 join 完成前不會離開呼叫生命週期。每個 range 只寫獨立 partial，不需 atomic、mutex 或 shared reduction。兩個階段之間的 join 是必要資料相依屏障。
+- AABB min／max 的 \`fmin\`／\`fmax\`、double midpoint、轉存 float center、以 float center 計算 radius 的語意、finite checks、\`FLT_MAX\` guard、sqrt 與 outward rounding 均保留。此切片沒有宣稱 bitwise identity 以外的畫面或效能結果；新的 serial reference 將驗證儲存結果一致性。
+- 僅更新 derived \`bounds_center\`／\`bounds_radius\`。沒有修改 positions／normals／indices／UV、collision hull、stocking／skirt solver、PBD ordering、fixed-step、contact、dirty lifecycle、render flush stage order、GPU upload、renderer ownership、HLSL／CSO／ABI、camera／input 或 authoritative \`silk.html\`。
+- 未新增 Debug timer labels；\`IMPLEMENT_PLAN.md\` §8.2／§8.5 已充分規範 profile-first 與 disjoint CPU reductions，故未修改該計畫文件。人工 \`tests/compile.log\`／\`tests/debug.log\` 未覆寫。
 
-## 文件同步
+## 文件同步與驗證界線
 
-已更新：
-- `docs/IMPLEMENT_DETAIL.md` §5.5：記錄 broadphase row／fraction reuse、private sampler 與保留的 exact support contract。
-- `docs/SILK_REF.md` §14.17：刷新目前 source line anchors，加入 private/public sampler、broadphase 與 simulation-node collision 索引。
-- `docs/WORK_LOG.md` §39：記錄 source commit、baseline profile、影響檢查與新驗收 gate。
-- `docs/WORK_STATUS.md`：本輪 current-state 摘要與驗證界線。
-- `docs/LAST_WORK_REPORT.md`：本份完整報告，覆寫上一輪報告。
+已在 \`IMPLEMENT_DETAIL.md\` §5.6 記錄兩階段 bounds reduction 與 regression；更新 \`SILK_REF.md\` §14.17 的 source line anchors；新增 \`WORK_LOG.md\` §40；並覆寫本報告、更新 \`WORK_STATUS.md\` current checkpoint。以上僅說明已完成的 GitHub source／document read-back 與靜態檢查。
 
-沒有修改 `docs/IMPLEMENT_PLAN.md`：§8.2 已明列 immutable／derived data reuse 為 CPU optimization 優先方向，既有 §§8.2–8.5 足以規範本切片，無須重複政策文字。沒有覆寫人工 `tests/compile.log` 或 `tests/debug.log`，避免將修改前紀錄錯記成修改後驗收。
+待目標 Windows/UCRT64 環境執行：
 
-## 未完成驗證與下一 gate
+1. \`scripts/build.sh debug\`：確認完整 math／jobs／wool／Win32 regression，尤其兩個 serial bounds reference assertions 及原有八步 near-limit drag fixture。
+2. \`scripts/build.sh release\`：重新確認 app／CSO build、19 個 SM5.0 entrypoints、package 與 PE audit。
+3. D3D11 Feature Level 11_1 Debug／Release runtime：確認 outer／hem-facing geometry、bounds、正常畫面與 shutdown。
+4. 在相同 scene／camera／drag／release-settling workload 重取 \`skirt.render_flush.bounds\` 與 \`skirt.hem_facing.bounds\` distributions，對照上方 baseline；GPU／FPS 結論不得由這兩個 CPU scopes 推論。
 
-目前所見 logs 都早於 source commit `8536ac5`；本回合沒有目標 Windows/UCRT64 build 環境及 D3D11 runtime 可執行以下工作：
-
-1. 在目標環境執行 `scripts/build.sh debug`，確認 math／jobs／wool／Win32 regressions 與八步 near-limit drag fixture。
-2. 執行 `scripts/build.sh release`，重新確認 19 個 SM5.0 shader entries、package 與 PE imports。
-3. 使用相同 scene／camera／drag／release-settling workload 重取 `skirt.panel_separation.columns` Debug QPC distribution；需與同條件 baseline 比較，不能只看單次平均。
-4. 在 Debug／Release 目標實機檢查外裙／hem-facing geometry、normals、bounds、cyclic hem order 與正常 shutdown。
-
-完成以上 gates 以前，本 source 的 build／regression／visual／performance status 仍是 **pending**。使用者提供的修改前畫面及上述 pre-change logs 不會被描述成新 source 已驗收。
+完成上述驗收前，source compile、regression、visual 與 performance status 一律保持 **pending**；不宣稱已實測 speedup。
