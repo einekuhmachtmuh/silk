@@ -2,39 +2,42 @@
 
 更新日期：2026-12-23
 工作分支：native-d3d11-stable-0.0
-本輪工作：依 hem-facing 子階段 CPU metrics，優化 skirt indexed area-weighted normal 的 per-vertex magnitude 計算，並擴充 near-limit drag regression。
-最新人工 build log blob：fae5f52cd63e2c9b2ef8a516df2ab032a72c33de（row descriptor source 修改後、本輪 normal source／test 修改前）
-最新人工 Debug runtime log blob：aed7f9d18b97e327fd468b9b5d26c69087bc0f9b（row descriptor source 修改後、本輪 normal source／test 修改前）
-本輪 source commit：203b66fc658bff6d5693ac1f5e47f95cac757f9d；test commit：bffbfc7b88c27ffe6199ddd37261e4a4587eee31。
-本輪文件 commits：IMPLEMENT_DETAIL d68de3c864d3d3b5509ac8467e7dd5d0ab031961；SILK_REF 2baf7311a7db0e3356ef2ff6922780e59da95178；WORK_LOG 15bf3f7f54c5f5baf72d4b8e12bafd36c7dfd4bc。
+本輪工作：依 hem-facing 子階段 CPU metrics，優化 skirt indexed normal magnitude 與 bounding-sphere radius reduction，並擴充 near-limit drag regression。
+最新人工 build log blob：fae5f52cd63e2c9b2ef8a516df2ab032a72c33de（row descriptor source 修改後、本輪 normal／bounds source／test 修改前）
+最新人工 Debug runtime log blob：aed7f9d18b97e327fd468b9b5d26c69087bc0f9b（row descriptor source 修改後、本輪 normal／bounds source／test 修改前）
+本輪 source commits：203b66fc658bff6d5693ac1f5e47f95cac757f9d、47d1cce0ee1f12407bd1180512b3fbe0d4e75156；test commits：bffbfc7b88c27ffe6199ddd37261e4a4587eee31、8db65072713e19ead190c8addf27e159e07efe23。
+本輪文件 commits：IMPLEMENT_DETAIL b1bc50658d0663299182aaa56a60d3d1d82b504c；SILK_REF f74558c0a6b72db0801c1116efffa29c7e08ad10；WORK_LOG 665a2a2ae08d9cbec3fb3cd193ea65cebcea09e4。
 使用者提供的 Debug／Release 實機畫面正常屬於本輪修改前基線；本輪 source／test 修改後尚未重新執行目標 Windows build、regression 或實機驗收。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整變更及未完成驗證見 LAST_WORK_REPORT.md。
 
-## 本輪實作 checkpoint（2026-12-23：skirt area-weighted normal magnitude）
+## 本輪實作 checkpoint（2026-12-23：skirt normal／bounds magnitude）
 
 ### 選擇依據與既有基線
 
 - 最新可用人工 Debug log 記錄 FL 11_1、749 frames、25 CPU metrics、11 GPU metrics、GPU query errors 0、dropped samples 4。
-- Hem-facing 子階段平均值：row_setup 0.0019 ms、vertices 1.6219 ms、normals 2.0556 ms、seam 0.0028 ms、bounds 1.3807 ms；parent hem_facing 5.0660 ms。Children 平均值中 normals 最大，因此選它作下一個 CPU hot-path candidate。Parent 與 children 巢狀，不可相加。
-- 最新可用人工 compile log 記錄 Debug／Release build、19 個 SM5.0 entrypoints、math 3,367,606 assertions、native serial／parallel trajectory 113 steps matched、Win32 input 17/17、package／PE audit PASS。該 log 是本輪 normal 修改前的結果，不能代表本輪 source 已編譯或 regression 已通過。
+- Hem-facing 子階段平均值：row_setup 0.0019 ms、vertices 1.6219 ms、normals 2.0556 ms、seam 0.0028 ms、bounds 1.3807 ms；parent hem_facing 5.0660 ms。children 平均值中 normals 最大、bounds 次之，因此依序選作兩個 CPU hot-path candidates。Parent 與 children 巢狀，不可相加。
+- 最新可用人工 compile log 記錄 Debug／Release build、19 個 SM5.0 entrypoints、math 3,367,606 assertions、native serial／parallel trajectory 113 steps matched、Win32 input 17/17、package／PE audit PASS。該 log 是本輪 source／test 修改前的結果，不能代表本輪 build 或 regression 已通過。
 
 ### Source 與 regression 變更
 
-- `src/skirt.c`：`silk_skirt_build_mesh_normals` 保留 indexed triangle traversal、double-precision face cross products、原 index 順序的 area-weighted accumulation、原 `1.0e-20` normalize threshold、zero-normal fallback、輸出與 finite checks；只把巢狀 `hypot(hypot(nx, ny), nz)` 改成 squared magnitude 加一次 `sqrt`，並檢查 squared magnitude finite。
-- 該 helper 的所有呼叫點都是 skirt 自有 fixed-grid meshes：rest outer、hem-facing、runtime outer、runtime hem-facing。最大 topology 是 hem-facing 152,064 indices／50,688 triangles；positions 以 finite float 儲存，normal accumulation 使用 double。此固定輸入範圍下平方長度遠低於 double overflow；若日後擴用到任意 imported mesh，必須重新評估。
-- `tests/math_test.c::silk_test_skirt_direct_drag`：沿用八步 near-limit drag／flush，逐一檢查 outer 與 hem-facing normals 是 exact zero vector，或長度與 1 的差不超過 1.0e-5；既有 finite geometry／UV、row UV-v 及 cyclic hem-order checks 保留。
-- 沒有改動 face accumulation order、triangle indices／winding、periodic seam、mesh bounds、PBD／stocking solver、contact/fixed-step、renderer／GPU uploads、HLSL／CSO／ABI、build scripts 或 `silk.html`。
+- `src/skirt.c::silk_skirt_build_mesh_normals`：保留 indexed triangle traversal、double-precision face cross products、原 index 順序的 area-weighted accumulation、原 `1.0e-20` normalize threshold、zero-normal fallback、輸出與 finite checks；只把 per-vertex nested `hypot` 改為 squared magnitude 加一次 `sqrt`。
+- `src/skirt.c::silk_skirt_build_mesh_bounds`：保留 AABB min/max、center midpoint、finite／FLT_MAX checks 與 float radius outward rounding；第二遍改成最大 squared distance reduction，最後只做一次 `sqrt`。
+- Normal／bounds helpers 的呼叫者都是 skirt 自有 fixed-grid meshes。Normal builder 最大 topology 為 hem-facing 152,064 indices／50,688 triangles；座標為 finite float，accumulation 使用 double，此固定範圍下平方值遠低於 double overflow。
+- `tests/math_test.c::silk_test_skirt_direct_drag`：在八步 near-limit drag／flush 後，逐一確認 outer／hem-facing normals 為 exact zero vector 或 unit length（tolerance 1.0e-5），並確認所有 vertices 均落於對應 bounding sphere（test tolerance 1.0e-6）。原有 finite geometry／UV、row UV-v 及 cyclic hem-order checks 保留。
+- Source commits：normal `203b66fc658bff6d5693ac1f5e47f95cac757f9d`、bounds `47d1cce0ee1f12407bd1180512b3fbe0d4e75156`。Test commits：normal `bffbfc7b88c27ffe6199ddd37261e4a4587eee31`、bounds `8db65072713e19ead190c8addf27e159e07efe23`。
 
 ### 遞迴影響與驗證界線
 
-- 已回讀 normal builder 所有 call sites 與 render-flush stage order；normal builder 只作用於 skirt fixed-grid meshes。flush 次序仍是 mapping → panel separation → outer normals → normal seam → bounds → hem-facing → edge profile；dirty clear 與 fail-fast error path 未改。
-- 改動只替換 normal-sum length calculation；double rounding 末位可能不同，因此 regression 驗證 zero-or-unit-length invariant，不宣稱 bitwise equality 或逐分量與舊值完全一致。
-- GitHub read-back 已確認 source／test／docs commits；未取得本輪修改後的 Windows/UCRT build、完整 Debug regression、Release shader build 或 D3D11 runtime。Branch 沒有可用的 GitHub Actions workflow run。
-- 使用者回報的正常 Debug／Release 畫面與人工 logs 都早於本輪 source／test 修改；不得轉作本輪驗收證據。尚無新 timing，不能宣稱已取得毫秒數或 FPS 改善。
+- 已回讀 normal／bounds helpers 的全部 call sites；未套用至 stocking／skin 或 arbitrary imported meshes。
+- Normal face-cross formula、triangle/index accumulation order、zero fallback／threshold、AABB center 定義與 nextafterf outward rounding 保留。Nested hypot 與 squared sum／sqrt 的 double rounding 可能不同，因此不宣稱 bitwise identity。
+- Flush 次序仍是 mapping → panel separation → outer normals → normal seam → outer bounds → hem-facing normals／seam／bounds → edge profile；dirty clear 與 fail-fast error path 未改。
+- 沒有改動 mesh topology／index、solver／contact／fixed-step、renderer／GPU uploads、HLSL／CSO／ABI、camera／input、build scripts 或 silk.html。沒有重新量測 Debug／GPU timing。
+- GitHub read-back 已確認 source／test／docs commits；未取得本輪修改後的 Windows/UCRT build、完整 Debug regression、Release shader build 或 D3D11 runtime。Branch 沒有可用 GitHub Actions workflow run。
+- 使用者回報的正常 Debug／Release 畫面與人工 logs 都早於本輪 source／test 修改；不得轉作本輪驗收證據。沒有本輪新 timing，不能宣稱有毫秒數或 FPS 改善。
 
 ### 下一 gate
 
-在目標 Windows／UCRT 主機依序執行 `scripts/build.sh debug`、`scripts/build.sh release`；確認新 normal assertions 與既有完整 regression，檢查 Release build、FL 11_1 runtime 畫面，再以相同 camera／scene／drag 操作重收 `skirt.hem_facing.normals` timing。只有量測能確認是否有實際效益；之後依新的 CPU stage distribution 再選優化對象。
+在目標 Windows／UCRT 主機執行 `scripts/build.sh debug`（完整 `make test`）及 `scripts/build.sh release`；確認 normal invariants、bounds containment 與全部既有 regression，再作 FL 11_1 runtime／畫面驗收。以相同 camera／scene／drag 操作重收 `skirt.hem_facing.normals` 與 `bounds` metrics，才可判斷實際效能收益並選擇下一個 hot path。
 
 ## 前一輪 source checkpoint（2026-12-23：hem-facing row descriptor reuse）
 
