@@ -3661,6 +3661,77 @@ cleanup:
 }
 
 
+static int silk_test_skirt_bounds_match_serial_reference(
+	const SilkGeometryMesh *mesh)
+{
+	double minimum[3] = {DBL_MAX, DBL_MAX, DBL_MAX};
+	double maximum[3] = {-DBL_MAX, -DBL_MAX, -DBL_MAX};
+	double center[3];
+	double radius_squared = 0.0;
+	double radius;
+	float expected_radius;
+	size_t vertex_index;
+
+	if (mesh == NULL || mesh->positions == NULL || mesh->vertex_count == 0u)
+		return 0;
+	for (vertex_index = 0u; vertex_index < mesh->vertex_count; ++vertex_index)
+	{
+		const SilkVec3 point = mesh->positions[vertex_index];
+		const double coordinates[3] = {
+			(double)point.x, (double)point.y, (double)point.z
+		};
+		size_t axis;
+
+		for (axis = 0u; axis < 3u; ++axis)
+		{
+			if (!isfinite(coordinates[axis]))
+				return 0;
+			minimum[axis] = fmin(minimum[axis], coordinates[axis]);
+			maximum[axis] = fmax(maximum[axis], coordinates[axis]);
+		}
+	}
+	for (vertex_index = 0u; vertex_index < 3u; ++vertex_index)
+	{
+		center[vertex_index] =
+			0.5 * (minimum[vertex_index] + maximum[vertex_index]);
+		if (!isfinite(center[vertex_index]) ||
+			fabs(center[vertex_index]) > (double)FLT_MAX)
+			return 0;
+	}
+	{
+		const SilkVec3 expected_center = {
+			(float)center[0], (float)center[1], (float)center[2]
+		};
+		if (mesh->bounds_center.x != expected_center.x ||
+			mesh->bounds_center.y != expected_center.y ||
+			mesh->bounds_center.z != expected_center.z)
+			return 0;
+		center[0] = (double)expected_center.x;
+		center[1] = (double)expected_center.y;
+		center[2] = (double)expected_center.z;
+	}
+
+	for (vertex_index = 0u; vertex_index < mesh->vertex_count; ++vertex_index)
+	{
+		const SilkVec3 point = mesh->positions[vertex_index];
+		const double dx = (double)point.x - center[0];
+		const double dy = (double)point.y - center[1];
+		const double dz = (double)point.z - center[2];
+		const double distance_squared = dx * dx + dy * dy + dz * dz;
+
+		if (!isfinite(distance_squared))
+			return 0;
+		radius_squared = fmax(radius_squared, distance_squared);
+	}
+	radius = sqrt(radius_squared);
+	if (!isfinite(radius) || radius > (double)FLT_MAX)
+		return 0;
+	expected_radius = (float)radius;
+	if ((double)expected_radius < radius)
+		expected_radius = nextafterf(expected_radius, INFINITY);
+	return mesh->bounds_radius == expected_radius;
+}
+
 static int silk_test_skirt_direct_drag(
 	SilkSkirtSimulation *simulation,
 	const SilkSkirtCollisionHull *hull)
@@ -3753,6 +3824,8 @@ static int silk_test_skirt_direct_drag(
 			silk_math_is_finite_float(center.y) &&
 			silk_math_is_finite_float(center.z) &&
 			isfinite(radius) && radius > 0.0);
+		SILK_TEST_CHECK(silk_test_skirt_bounds_match_serial_reference(
+			&simulation->render_mesh));
 	}
 	for (pin_index = 0u;
 		pin_index < simulation->render_mesh.vertex_count;
@@ -3791,6 +3864,7 @@ static int silk_test_skirt_direct_drag(
 			silk_math_is_finite_float(bounds_center.y) &&
 			silk_math_is_finite_float(bounds_center.z) &&
 			isfinite(bounds_radius) && bounds_radius > 0.0);
+		SILK_TEST_CHECK(silk_test_skirt_bounds_match_serial_reference(hem_mesh));
 		for (row = 0u; row < (size_t)SILK_SKIRT_HEM_TURN_COUNT; ++row)
 		{
 			const size_t first_vertex = row * stride;
