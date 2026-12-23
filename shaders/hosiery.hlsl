@@ -238,7 +238,8 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 	float3 normal = normalize(input.normal);
 	float3 litNormal;
 	float3 view = silkSightLine();
-	float facing = abs(dot(normal, view));
+	float facingDot;
+	float facing;
 	float4 detail;
 	float knit;
 	float loops;
@@ -276,7 +277,9 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 	float softboxDot;
 	float edgeDot;
 
-	litNormal = dot(normal, view) < 0.0f ? -normal : normal;
+	facingDot = dot(normal, view);
+	facing = abs(facingDot);
+	litNormal = facingDot < 0.0f ? -normal : normal;
 	detail = silkKnitDetail(input.uv);
 	if (input.riseChart.z > 0.0f)
 		detail = lerp(detail, silkKnitDetail(input.riseChart.xy), input.riseChart.z);
