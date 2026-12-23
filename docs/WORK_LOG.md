@@ -3046,3 +3046,14 @@ Source files and relevant call sites were read back from the branch after commit
 - GitHub commit、branch HEAD、all five source/test blobs and diff were read back. Static review covered staged helper callsites, buffer ownership, numerical operation order, failure cleanup, cross-chart transaction and regression assertions.
 - Pre-change compile baseline tests/compile.log blob 7a8db47654a66b6e0edb28a3efa9f53471bb95ab: 3,388,958 assertions, 113-step trajectory match, jobs/wool PASS, Win32 17/17, Debug/Release build, 19 SM5.0 entries and package/PE audit. Pre-change runtime log tests/debug.log blob c934512aec4a3b1f29d78ff0452343b28d7f4af1: FL 11_1, 1,291 frames, 29 CPU metrics, 11 GPU metrics, 4 dropped samples, 0 query errors, normal shutdown. Neither log covers the new source/test.
 - Next gate: run Debug and Release scripts in MSYS2 UCRT64; run fresh Debug runtime and same stocking workload; compare the four new child scopes and visual/functional behavior. No speedup claim before measurements.
+
+
+## 2026-12-23 — DeepSeek hosiery rendering recommendations integrated
+
+- Read the full DeepSeek markdown recommendation and the project's rendering/physics specifications, D3D11.1 optimization guide, active hosiery/skin shaders, renderer source and current manual logs.
+- Rewrote docs/DEEPPSEEK_ADV.md from scratch. The document distinguishes current source facts, DeepSeek hypotheses, uncalibrated placeholders, and unavailable target-image evidence.
+- Main decision: retain current anisotropic GGX as the reflection baseline; separate surface reflection, fiber/yarn aggregate scattering, knit coverage, pore transmission, fiber transmission, intact-yarn shadow and footprint aggregation. Do not paste DeepSeek's sample HLSL or constants directly.
+- Corrected outdated premise: the branch already has transparent hosiery rendering (per-leg far-to-near, two-sided back/front passes, alpha blend, depth-write disabled) and intact-yarn shadow reception. No OIT rewrite is justified absent a demonstrated sorting defect.
+- Rejected direct adoption of DeepSeek placeholder values and flagged strain semantics, porosity lock discontinuity, fiber cross-section assumption, Fresnel path handling and alpha/transmission double-compositing risks.
+- The user-specified PNG could not be fetched in this environment. The report labels the visual description as DeepSeek's textual account, not independent image inspection. No HLSL, renderer, material constants or ABI were changed.
+- Verification: GitHub read-back of rewritten file, section anchors and relative links passed. No shader build, runtime, screenshot comparison or physical calibration was performed for this documentation-only task.
