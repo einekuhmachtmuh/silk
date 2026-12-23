@@ -12,7 +12,7 @@
 ### 本輪 source 優化
 - `shaders/hosiery.hlsl`：兩組 anisotropic GGX light lobes 共用 per-pixel `NoV` 與 view-side Smith `lambda`；只計算一次並傳入兩個 lobe。`src/renderer.c` 將 view/key/edge directions 與 display-clock softbox vector 在 CPU 正規化後寫入既有 cbuffer；HLSL 移除對這些 frame-uniform vectors 的 per-pixel normalize/sin。`phase.yzw` 重用原有 float4 cbuffer 的未用欄位，沒有改 cbuffer size/offset、VS/PS signature、input layout、SRV/sampler slots、blend/depth/cull states、derivative stage 或 alpha/color equations。CPU/GPU 浮點正規化可能有末位差異，仍須 image comparison。
 - `src/skirt.c`／`src/skirt.h`：加入 owner-lifetime normal scratch；dynamic outer／hem mesh face-normal accumulation 分成固定四個 triangle partitions，各 partition 寫入獨立 accumulator，完成後按固定順序 reduction。Partition boundaries 不依 worker count，避免 serial／parallel job count 改變 summation grouping；rest-geometry initialization 保留原 serial builder。
-- `src/stocking.c`／`src/geometry.h`／`src/geometry.c`：derived normals／stretch 的 staged arrays 改為由各 `SilkStockingMesh` 持有並跨 frame 重用；保留 atomic commit、finite validation 與原有 mesh outputs，移除每次 derived update 的四次 malloc/free。內層 geometry normal builder 仍保留其 temporary normals allocation。
+- `src/stocking.c`／`src/geometry.h`／`src/geometry.c`：每個 `SilkStockingMesh` 持有 derived-normal output、triangle-normal accumulation 與 stretch 三種 scratch arrays；兩個 chart 合計六個 arrays，首次需要時配置，後續 frame 重用。`silk_geometry_rebuild_stocking_derived_data` 使用 caller-owned accumulation scratch，取消內層 temporary-normal malloc/free；保留 output staging、finite validation、rise-stitch normal merge 與 atomic commit。
 - 文件更新：`WORK_PROMPT.txt`、`IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md`、`D3D_11_1_OPT_GUIDE`、`WORK_STATUS.md`、`LAST_WORK_REPORT.md`、`WORK_LOG.md`。未修改人工 logs。
 
 ### 驗證界線
