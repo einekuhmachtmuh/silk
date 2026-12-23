@@ -2799,13 +2799,13 @@ Source files and relevant call sites were read back from the branch after commit
 - Per-vertex source position／normal interpolation、radial fallback、turn smoothstep、normal／tangent length、inset/drop offset 與 UV output expression 保持相同運算順序。沒有改動 parallel grain、partition、mesh topology、output index 或 dirty flush order。Row descriptors 是 stack-owned；`src/jobs.c` 的 `silk_jobs_parallel_for` 在返回前等待 batch pending 歸零，故 worker join 完成前其 lifetime 有效。
 - 保留原 `skirt.render_flush.hem_facing` parent timer，新增 Debug-only 子計時：`skirt.hem_facing.row_setup`、`vertices`、`normals`、`seam`、`bounds`。現有 CPU metric capacity 32，修改前 20 labels 加 5 後仍在容量內；Release 使用既有 no-op macros。
 - `tests/math_test.c`：既有 `silk_test_skirt_direct_drag` 在八個 near-limit fixed steps 後 flush，新增檢查全部 25,965 個 hem-facing positions／normals／UV finite，及每 row 所有 columns 的 UV-v 相等。
-- Source commits：`243c4342b59b7ceed2179e09861ed665f8f48fbe`、`3986da05e6f5ea9e26f028baacb278de2307fbc6`（final local declaration cleanup）；test commit：`6d13ff13dc166e2c9a3a1af179904db6a1f37de1`。
-- 文件 commits：`32ebb4836b2bfc31c6adcadab1067a4fb4d13d31`（IMPLEMENT_DETAIL）、`1e43d706d7f49e39a31d5a92180083c92108b657`（SILK_REF）。WORK_STATUS 與 LAST_WORK_REPORT 於本輪尾端同步。
+- Source commits：`243c4342b59b7ceed2179e09861ed665f8f48fbe`、`3986da05e6f5ea9e26f028baacb278de2307fbc6`（final local declaration cleanup）、`9da2f19a9894fa41133d274870ea4262a96d0ed5`（在 floor／整數轉換前驗證 row position）；test commit：`6d13ff13dc166e2c9a3a1af179904db6a1f37de1`。
+- 文件 commits：`32ebb4836b2bfc31c6adcadab1067a4fb4d13d31`（IMPLEMENT_DETAIL）、`1e43d706d7f49e39a31d5a92180083c92108b657`、`3007795c602247fd31fcfd7e257f2d26e69bc115`（SILK_REF source line index refresh）。WORK_STATUS 與 LAST_WORK_REPORT 於本輪尾端同步。
 
 ### 遞迴影響檢查
 
 - `silk.html` 的 `hemTurn` 仍是 legacy row descriptor 定義依據；其 10 個初始 turn、從 grid row 3 起的 interpolated turns 及最後的 v=1 turn，與 native `silk_skirt_get_hem_turn` 的來源值一致。本輪沒有修改 HTML。
-- Descriptor lower row／fraction 沿用原本 double row-position、floor、last-row clamp 的計算；每個 output vertex 仍取相同相鄰 outer row／column 的 positions 與 normals。改變的是 row constants 的計算次數及 lifetime，不改物理 state、render mesh layout 或 GPU ABI。
+- Descriptor lower row／fraction 沿用原本 double row-position、floor、last-row clamp 的計算；row position 在 floor／size_t conversion 前先驗證 finite 且非負，並在 clamp 後確認 lower row 有效。每個 output vertex 仍取相同相鄰 outer row／column 的 positions 與 normals。改變的是 row constants 的計算次數及 lifetime，不改物理 state、render mesh layout 或 GPU ABI。
 - `silk_jobs_parallel_for` 以 caller + worker ranges 執行，並在完成 pending batch 後才返回；row array 只讀且 vertex output indices 不重疊。沒有加入 mutex、atomic、heap allocation、跨 frame cache 或新的 synchronization path。
 - `silk_skirt_flush_render_mesh` 的 mapping → panel separation → outer normals → normal seam → bounds → hem-facing → edge profile 順序未改；失敗仍 fail-fast 並保留 dirty。Renderer upload／draw、shader、shadow、resource binding、camera／input、fixed-step solver、contact producer／consumer 均未改。
 - `SILK_REF.md` §14.17 的 native source line links 已依實際新行號更新；`IMPLEMENT_DETAIL.md` §5.6 增補 row reuse、worker lifetime、Debug metric 和 regression contract。沒有修改 IMPLEMENT_PLAN、HLSL、CSO、ABI、build scripts、人工 logs。
