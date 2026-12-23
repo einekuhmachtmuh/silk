@@ -2575,6 +2575,7 @@ typedef struct SilkStockingDerivedChartContext
 {
 	const SilkStockingMesh *meshes;
 	SilkVec3 **normal_buffers;
+	SilkVec3 **accumulation_buffers;
 	SilkVec3 *bounds_centers;
 	float *bounds_radii;
 } SilkStockingDerivedChartContext;
@@ -2589,7 +2590,8 @@ static int silk_stocking_rebuild_chart_range(
 	size_t chart_index;
 
 	if (context == NULL || context->meshes == NULL ||
-		context->normal_buffers == NULL || context->bounds_centers == NULL ||
+		context->normal_buffers == NULL || context->accumulation_buffers == NULL ||
+		context->bounds_centers == NULL ||
 		context->bounds_radii == NULL || end > 2u || begin > end)
 		return 0;
 
@@ -2598,6 +2600,7 @@ static int silk_stocking_rebuild_chart_range(
 		const SilkStockingMesh *mesh = &context->meshes[chart_index];
 		if (!silk_geometry_rebuild_stocking_derived_data(
 				mesh, mesh->positions, context->normal_buffers[chart_index],
+				context->accumulation_buffers[chart_index],
 				&context->bounds_centers[chart_index],
 				&context->bounds_radii[chart_index]))
 			return 0;
@@ -2617,6 +2620,7 @@ int silk_stocking_update_derived_data(
 	const int has_rise_patch =
 		rise_patch != NULL && rise_patch->initialized == 1;
 	SilkVec3 *normal_buffers[2] = {NULL, NULL};
+	SilkVec3 *accumulation_buffers[2] = {NULL, NULL};
 	float *stretch_buffers[2] = {NULL, NULL};
 	SilkVec3 bounds_centers[2];
 	float bounds_radii[2];
@@ -2664,14 +2668,19 @@ int silk_stocking_update_derived_data(
 		if (mesh->derived_normal_scratch == NULL)
 			mesh->derived_normal_scratch = (SilkVec3 *)malloc(
 				mesh->vertex_count * sizeof(*mesh->derived_normal_scratch));
+		if (mesh->derived_accumulation_scratch == NULL)
+			mesh->derived_accumulation_scratch = (SilkVec3 *)malloc(
+				mesh->vertex_count * sizeof(*mesh->derived_accumulation_scratch));
 		if (mesh->derived_stretch_scratch == NULL)
 			mesh->derived_stretch_scratch = (float *)malloc(
 				mesh->vertex_count * sizeof(*mesh->derived_stretch_scratch));
 		if (mesh->derived_normal_scratch == NULL ||
+			mesh->derived_accumulation_scratch == NULL ||
 			mesh->derived_stretch_scratch == NULL)
 			goto cleanup;
 
 		normal_buffers[chart_index] = mesh->derived_normal_scratch;
+		accumulation_buffers[chart_index] = mesh->derived_accumulation_scratch;
 		stretch_buffers[chart_index] = mesh->derived_stretch_scratch;
 		memcpy(
 			stretch_buffers[chart_index],
@@ -2683,6 +2692,7 @@ int silk_stocking_update_derived_data(
 		SilkStockingDerivedChartContext context;
 		context.meshes = meshes;
 		context.normal_buffers = normal_buffers;
+		context.accumulation_buffers = accumulation_buffers;
 		context.bounds_centers = bounds_centers;
 		context.bounds_radii = bounds_radii;
 		if (!silk_jobs_parallel_for(
