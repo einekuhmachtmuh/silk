@@ -2792,3 +2792,5 @@ Source files and relevant call sites were read back from the branch after commit
 - Compute softbox and edge light dot products once, reuse the raw values for `NoL`, diffuse weighting and anisotropic `lambda`, and pass them into the GGX helper. The light-side lambda clamps the same raw dot to the same (1.0e-5) lower bound as before.
 - The original `max(dot,0)` and `saturate(dot)` consumers retain their distinct clamping behavior; no BRDF terms or derivative operations were removed.
 - This is source-level ALU reuse only; SM5 bytecode and GPU timestamp comparison remain outstanding.
+
+- Follow-up: compute the raw normal/view `facingDot` once and reuse it for `facing`, front/back normal orientation, and `NoV`; this preserves the original sign test and absolute-dot result.
