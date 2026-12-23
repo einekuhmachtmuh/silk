@@ -2801,3 +2801,9 @@ Source files and relevant call sites were read back from the branch after commit
 - `silk_geometry_update_rise_stitch_normals` clears and reuses those arrays instead of allocating/freeing two temporary arrays on every derived-data update. It still computes all joined normals before the final copy into chart output buffers, so failure cannot partially publish normals.
 - Together with per-chart output/accumulation/stretch scratch, the stocking derived-data transaction has no heap allocation after first-use initialization.
 - No build, regression, SM5 compile or target-device image/timing test has been run after this change.
+
+
+### Skirt fixed-step no-op elimination
+- In `silk_skirt_simulation_step_internal`, zero-mobility nodes now exit before loading current/previous/rest positions or calculating per-node memory/wind terms.
+- Zero constraint-factor edges now exit before endpoint position loads and edge-length `sqrt`. The previous code already skipped their correction and did not validate the computed length when the factor was zero; the new ordering therefore preserves valid-state output while avoiding no-op work.
+- This does not reorder active constraints or change the PBD iteration schedule. Existing fixed-node and serial/parallel trajectory regressions should cover the affected state paths, but they have not been run after this change.
