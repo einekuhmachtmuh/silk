@@ -2,33 +2,24 @@
 
 ## 結論
 
-已在 `native-d3d11-stable-0.0` 修正裙面強力拖拉後 render flush 的角度排序脆弱點，加入 radial fallback、分階段 Debug diagnostics 與 stress regression。這是 source-level 修正；尚未執行 build／regression 或實機驗收，不能宣稱已確認消除崩潰。
+已依使用者回饋，回退前一輪未解決兩側局部矩形露膚／細縫、且使褲襪外觀惡化的 stretch-dependent hosiery alpha 修正。回退已提交至 `native-d3d11-stable-0.0`；只撤銷該輪 18 個 commits 的 9 個檔案變更，保留更早的 skirt 工作與其他分支歷史。
 
-## 實際修改
+## 實際回退
 
-1. **Hem angular ordering**
-   - 以 bounded Pool-Adjacent-Violators (PAVA) 取代六輪局部分離後的逐點 monotonic clamp。
-   - 對 hem control-angle sequence 保留 0.0007 rad minimum gap 與固定 cyclic endpoints。
-   - 後續 render rows 仍與 waist angles 做高度插值，因此不把控制序列 gap 誤稱為每列頂點 gap。
-
-2. **Render geometry fallback／diagnostics**
-   - radial magnitude 退化時使用 immutable rest render geometry 的 radial magnitude；rest geometry 無效仍 fail-fast。
-   - 將 mapping、panel separation、normals、normal seam、bounds、hem-facing 與 edge-shadow profile 的失敗階段分別記錄。
-   - 不忽略其他 mesh validation failure，也未改變 main fatal-error policy。
-
-3. **Regression**
-   - `silk_test_skirt_direct_drag` 增加 8 個連續強力 fixed steps，之後強制 render flush。
-   - 檢查所有 render positions／normals finite，以及 hem cyclic angular steps／seam gap 為正。
+- `shaders/hosiery.hlsl` 恢復為本次工作開始前的 blob `8c513db800dc80a35d8c2bc22ebd09f62e2f9d23`，包括原本的 `thinSheet` stretch-retention alpha conversion 與 stretched-knit alpha contribution。
+- 設計／參考文件 `D3D_11_1_OPT_GUIDE`、`HOSIERY_DENIER_AND_RENDERING.md`、`IMPLEMENT_DETAIL.md`、`IMPLEMENT_PLAN.md)、`SILK_REF.md` 恢復至基準 commit `09871f51eb54af3201119d18cb168ff9eaa103b7`。
+- 撤銷前一輪寫入的 hosiery 診斷及修正報告；三份工作紀錄文件僅保留本次回退摘要。
+- Rollback commit：`1d256484d595676de9c0adb52db9fdd0380b8114`。
 
 ## 影響檢查
 
-- Source commits：`b486d5d3a5591615a50432dbea6c4a75eec9ac42`（`src/skirt.c`）、`d342d8ff2b191419dad234b8e141efdbbaedd97f`（`tests/math_test.c`）。
-- 未更動 public flush API、dirty gating、render mapping ownership、jobs scheduling、main flush order、renderer upload、Win32 pointer／camera state、stocking solver、renderer ABI、HLSL／CSO 或 build scripts。
-- 文件已同步：`IMPLEMENT_DETAIL.md`、`SILK_REF.md`、`WORK_LOG.md`、`WORK_STATUS.md`，並完整覆寫本報告。
+- 前一輪完整變更範圍是連續 18 個 commits，僅改動上述 shader 與 8 份文件；本次未 reset branch。
+- 未修改 `src/skirt.c`、`tests/math_test.c`、geometry、pose、solver、renderer、camera、pointer、ABI、CSO／build scripts。
+- `tests/compile.log` 與 `tests/debug.log` 保留原 blob，沒有被回寫或用來聲稱回退通過測試。
+- 前一輪之前的 skirt render-flush recovery commits 保持不變。
 
 ## 驗證限制
 
-- 已讀回 source 與 regression，完成 source-level call-site／ownership review。
-- 沒有執行 Debug／Release build、math regression、Win32 replay、D3D11 runtime 或實機拖拉驗收。
-- 依使用者要求，沒有讀取 `tests/compile.log` 與 `tests/debug.log`；兩檔未修改，本報告不對其內容或時效作判斷。
-- 原始崩潰缺少 flush 內部 stage 記錄，因此 PAVA 是已修正的合理 failure candidate，不可宣稱已證明為唯一根因。
+- GitHub read-back 已確認 shader 與五份設計／參考文件恢復至基準 blob；兩份人工 logs 的 SHA 不變。
+- 本輪沒有執行 Windows/UCRT build、SM5 compilation、regression、D3D11 runtime 或 GPU screenshot。
+- 因此只能確認 source/document rollback 已完成；尚不能保證褲襪畫面已完全回到原狀。應以回退後版本在同一場景、相機、光照及操作條件下比較確認。

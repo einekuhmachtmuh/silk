@@ -2720,3 +2720,29 @@ Source files and relevant call sites were read back from the branch after commit
 - 已讀回 stable source 與 test function，核對修改位置、call path 與 regression 內容；沒有執行 Debug／Release build、math regression、Win32 replay 或 D3D11 runtime。
 - 依使用者要求完全未讀取 `tests/compile.log` 與 `tests/debug.log`；本輪不對兩份檔案內容、時效或測試結果作任何推論。
 - 因未執行測試，無法宣稱已重現或消除實機崩潰。下一步需在目標 Windows/UCRT Debug build 自動執行完整 regression，再由使用者實機操作強力裙面拖拉，確認 diagnostics 是否指出仍存在的其他 flush stage failure。
+
+
+## 2026-12-23：回退未解決 hosiery gap 且使外觀惡化的 alpha 修正
+
+### 使用者回饋與決策
+
+- 使用者回報前一輪 stretch-dependent hosiery alpha 解耦沒有解決兩側局部矩形露膚／細縫，反而破壞褲襪外觀，要求退回該輪全部修正。
+- 接受此回饋，撤銷該輪 source 與設計文件變更；不再保留前一輪將 solver stretch／main-surface alpha 耦合視為有效候選修正的結論。
+
+### 回退範圍與方法
+
+- 前一輪的完整 commit 範圍為 18 個連續 commits：起始 source commit `f868e416963e984ff4cd23c488f6ac0413808552`，終止文件 commit `a88ddff86bc15c442d6df76c354f8ce20cc3f44f`；其前一個基準為 `09871f51eb54af3201119d18cb168ff9eaa103b7`。
+- 以基準 commit 的 Git blob 恢復該輪碰觸的 9 個路徑：`shaders/hosiery.hlsl`、`docs/D3D_11_1_OPT_GUIDE`、`docs/HOSIERY_DENIER_AND_RENDERING.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/IMPLEMENT_PLAN.md`、`docs/LAST_WORK_REPORT.md`、`docs/SILK_REF.md`、`docs/WORK_LOG.md`、`docs/WORK_STATUS.md`。其後僅在三份工作紀錄文件加入本次 rollback 的必要紀錄。
+- 以單一 rollback commit `1d256484d595676de9c0adb52db9fdd0380b8114` 更新 `native-d3d11-stable-0.0`；沒有 force-reset branch，沒有改動該基準之前的提交。
+
+### 遞迴影響檢查
+
+- HLSL main-surface alpha 恢復舊公式；沒有留下前一輪移除的 `thinSheet` 與 stretched-knit alpha contribution 刪除狀態。
+- 其餘五份設計／參考文件的 current blob SHA 與基準 commit 完全一致。工作狀態、工作紀錄及本輪報告只描述回退本身，不保留已撤銷修正的有效性主張。
+- 前一輪之前的 skirt source／regression commits 不在回退範圍；本次沒有修改 `src/skirt.c`、`tests/math_test.c` 或其工作內容。
+- `tests/compile.log` blob `719fb9f278359bffe9006a879761d7eaa61cffe0` 與 `tests/debug.log` blob `293005da7893718b6d3e8a5f89fb5bc36c4f1bcd` 均保持不變，未假造新測試紀錄。
+
+### 驗證界線
+
+- 已比較 Git history、確認回退前後檔案範圍，並從 branch head read-back 檢查恢復的 shader、文件與人工 logs。
+- 沒有執行 Windows/UCRT build、SM5 compile、math regression、D3D11 runtime 或 GPU image comparison。因此只標示回退已提交及 source/document restoration 已確認；褲襪視覺是否完全回復仍需實機比較。

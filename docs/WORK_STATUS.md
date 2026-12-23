@@ -2,11 +2,31 @@
 
 更新日期：2026-12-23
 工作分支：native-d3d11-stable-0.0
-本輪工作：修正強力裙面拖拉下的 render-flush hem angular ordering recovery，增加 radial fallback、分階段 diagnostics 與 stress regression
-最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0（本輪未讀取）
-最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd（本輪未讀取）
-本輪程式碼：修改 src/skirt.c 與 tests/math_test.c；更新 IMPLEMENT_DETAIL.md、SILK_REF.md、WORK_LOG.md、WORK_STATUS.md、LAST_WORK_REPORT.md。未修改 Win32 input、camera、renderer ABI、HLSL／CSO、build scripts 或人工 logs。
-文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
+本輪工作：回退未解決褲襪局部露膚、且使褲襪外觀惡化的 stretch-dependent hosiery alpha 修正
+最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0（未修改）
+最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd（未修改）
+本輪程式碼：將 shaders/hosiery.hlsl 恢復至本輪修改前版本；相關設計文件恢復至基準版本。WORK_STATUS.md、WORK_LOG.md、LAST_WORK_REPORT.md 僅新增本次回退紀錄。未修改 skirt source／tests、geometry、solver、renderer、camera、pointer、ABI、build scripts 或人工 logs。
+文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪回退結論見 LAST_WORK_REPORT.md。
+
+## 本輪回退 checkpoint（2026-12-23：hosiery alpha correction rollback）
+
+### 回退內容
+
+- 將 `shaders/hosiery.hlsl` 恢復為基準 blob `8c513db800dc80a35d8c2bc22ebd09f62e2f9d23`；原本的 `thinSheet` stretch-retention alpha conversion 與 stretched-knit alpha contribution 均已恢復。
+- 本次前一輪修改涉及的 `docs/D3D_11_1_OPT_GUIDE`、`docs/HOSIERY_DENIER_AND_RENDERING.md`、`docs/IMPLEMENT_DETAIL.md`、`docs/IMPLEMENT_PLAN.md`、`docs/SILK_REF.md` 已精確恢復至基準 commit `09871f51eb54af3201119d18cb168ff9eaa103b7`。
+- 前一輪對 `LAST_WORK_REPORT.md`、`WORK_LOG.md`、`WORK_STATUS.md` 所寫的候選根因、修正主張及驗收指示已移除；這三份文件現在只保留本次回退的 current-state／歷史紀錄。
+- Rollback commit：`1d256484d595676de9c0adb52db9fdd0380b8114`。回退前的 18 個連續 commits（自 `f868e416963e984ff4cd23c488f6ac0413808552` 起至 `a88ddff86bc15c442d6df76c354f8ce20cc3f44f`）只影響上述 9 個檔案；未 reset 分支，也未撤銷其前的 skirt 工作。
+
+### 驗證界線
+
+- GitHub read-back 確認 shader 內原始 stretch-dependent alpha 公式已恢復；其餘五份設計／參考文件的 blob 與基準 commit 完全相同。
+- `tests/compile.log` 與 `tests/debug.log` blob SHA 與回退前一致，沒有修改或重寫人工測試紀錄。
+- 本輪未執行 Windows/UCRT Debug／Release build、SM5 shader compilation、regression、D3D11 runtime 或 GPU screenshot。故只確認 source/document rollback，不宣稱實機畫面已恢復。
+- 前一輪裙面修改（`b486d5d3a5591615a50432dbea6c4a75eec9ac42`、`d342d8ff2b191419dad234b8e141efdbbaedd97f`）在本次回退基準之前，沒有被撤銷。
+
+### 下一步
+
+先以回退後版本確認褲襪外觀是否回到原先狀態；未取得同場景、同相機與同光照的實機比較前，不再把 stretch-alpha 解耦當成有效修正，也不以此推定矩形縫隙的根因。
 
 ## 本輪實作 checkpoint（2026-12-23：stable branch skirt render-flush recovery）
 
