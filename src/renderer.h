@@ -36,29 +36,43 @@ typedef struct SilkRendererDebugMesh
 #ifdef SILK_DEBUG
 #define SILK_RENDERER_GPU_QUERY_RING_SIZE 8u
 
+typedef enum SilkRendererGpuScope
+{
+	SILK_RENDERER_GPU_SCOPE_SCENE_DRAW = 0,
+	SILK_RENDERER_GPU_SCOPE_YARN_SHADOW,
+	SILK_RENDERER_GPU_SCOPE_YARN_SHADOW_LEFT,
+	SILK_RENDERER_GPU_SCOPE_YARN_SHADOW_RIGHT,
+	SILK_RENDERER_GPU_SCOPE_BASE_GEOMETRY,
+	SILK_RENDERER_GPU_SCOPE_PELVIC_SKIN,
+	SILK_RENDERER_GPU_SCOPE_BRIEFS,
+	SILK_RENDERER_GPU_SCOPE_SKIRT,
+	SILK_RENDERER_GPU_SCOPE_ABDOMEN_SKIN,
+	SILK_RENDERER_GPU_SCOPE_HOSIERY_LEFT,
+	SILK_RENDERER_GPU_SCOPE_HOSIERY_RIGHT,
+	SILK_RENDERER_GPU_SCOPE_COUNT
+} SilkRendererGpuScope;
+
+typedef struct SilkRendererGpuTimestampScope
+{
+	ID3D11Query *begin_query;
+	ID3D11Query *end_query;
+	UINT64 begin_ticks;
+	UINT64 end_ticks;
+	int begin_issued;
+	int end_issued;
+	int begin_ready;
+	int end_ready;
+} SilkRendererGpuTimestampScope;
+
 typedef struct SilkRendererGpuQuerySlot
 {
 	ID3D11Query *disjoint_query;
-	ID3D11Query *shadow_begin_query;
-	ID3D11Query *shadow_end_query;
-	ID3D11Query *scene_begin_query;
-	ID3D11Query *scene_end_query;
+	SilkRendererGpuTimestampScope scopes[SILK_RENDERER_GPU_SCOPE_COUNT];
 	UINT64 frame_index;
 	UINT64 timestamp_frequency;
-	UINT64 shadow_begin_ticks;
-	UINT64 shadow_end_ticks;
-	UINT64 scene_begin_ticks;
-	UINT64 scene_end_ticks;
 	int active;
 	int discarded;
 	int disjoint_ready;
-	int shadow_valid;
-	int shadow_begin_ready;
-	int shadow_end_ready;
-	int scene_begin_issued;
-	int scene_end_issued;
-	int scene_begin_ready;
-	int scene_end_ready;
 } SilkRendererGpuQuerySlot;
 
 typedef struct SilkRendererGpuProfiler
