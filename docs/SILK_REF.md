@@ -1531,3 +1531,15 @@ animate(ms) 的實際順序：
 
 這些連結指向本 branch 的目前 source；`native-d3d11-foundation` 僅是經 scope／HTML 語意過濾後的參考來源，不代表本 branch 的實作。
 
+
+
+## 14.17 Stable branch skirt render-flush recovery source index
+
+本節定位目前暫作專案主線的 `native-d3d11-stable-0.0`；前述歷史 source links 不因本節而改寫。裙料 flush 的現行實作與 regression：
+
+- [Render-column panel separation 與 rest-radial fallback](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L2368-L2445)
+- [Hem control-angle PAVA projection](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L2446-L2717)
+- [Stage-specific render-flush diagnostics](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L2718-L2784)
+- [Eight-step strong skirt-drag regression、finite mesh 與 cyclic hem ordering](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/math_test.c#L3664-L3820)
+
+PAVA minimum gap 約束的是 hem control-angle sequence；render rows 仍會與 waist angles 做高度插值。Regression 檢查最終 mesh 的 cyclic ordering 與 seam gap 為正，不宣稱每一列均保有 control-angle minimum gap。新增測試目前尚未執行。
