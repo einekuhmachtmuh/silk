@@ -739,6 +739,12 @@ Renderer slot 8／9 改為 DYNAMIC outer／hem-facing vertex buffers，於 flush
 
 `silk_test_skirt_direct_drag` 在 near-limit 8-step flush 後，另檢查全部 hem-facing positions／normals／UV 均 finite，並逐 row 確認 577 個 UV 高度值一致。這是 source regression coverage；執行結果須等本輪 Debug regression。此變更只減少重複 row scalar preparation，未有修改 skirt solver、contact、dirty ownership、mesh topology、GPU upload、draw order、HLSL、CSO 或 `silk.html`。效能收益尚未實測，須用新 Debug log 的 hem-facing child metrics 與同條件實機畫面確認。
 
+
+**2026-12-23 area-weighted normal magnitude hot path：**`silk_skirt_build_mesh_normals` 保留 indexed triangle traversal、double-precision face cross products、依原 index 順序累加至三個 vertices，以及每個 vertex 的輸出／finite validation；只將每個 vertex 的 magnitude 計算由巢狀 `hypot(hypot(nx, ny), nz)` 改為 `sqrt(nx*nx + ny*ny + nz*nz)`。此 helper 的呼叫者只建立本模組固定裙料 grid meshes；最大 topology 為 hem-facing 的 152,064 indices（50,688 triangles），position components 是 finite float，face sums 使用 double，平方長度在此有界輸入範圍內不會接近 double overflow。原本 magnitude > 1.0e-20 才 normalize、否則輸出 zero normal、以及最後 finite checks 均保持不變。double rounding 最末位可能不同，因此不宣稱與舊版 bitwise identical。
+
+既有 `silk_test_skirt_direct_drag` 的八步 near-limit flush fixture 現逐一檢查 outer 與 hem-facing 每個 normal：必須為 zero vector，或長度與 1 的差不超過 1.0e-5；原有 finite positions／normals／UV、同列 UV-v 與 cyclic hem-order checks 保留。Debug metric `skirt.hem_facing.normals` 未改名，供同一場景前後量測比較。此修改不改 triangle indices／winding、normal accumulation order、periodic seam closure、mesh bounds、solver、dirty flush stage order、GPU upload 或 HLSL；測試結果仍須以修改後的目標 Windows Debug build 為準。
+
+
 ### 5.7 `silk_skirt_build_collision_hull`
 
 HTML dressHull 使用 Y=144 height intervals、A=128 azimuth intervals、y 範圍 [2.39,4.39]，以 (Y+1)×(A+1) arrays 保存 base radii 與 transient contact；最後一個 azimuth column 是 periodic duplicate。每個 y slice 由兩腿 skin/stocking polar sections、brief liner triangle sections、support envelope、central bridge 與 height padding 組成。這不是把兩腿各自 radial collider 直接拼接；它另外封閉大腿之間的 central hollow，避免裙褶滑進兩腿間。
