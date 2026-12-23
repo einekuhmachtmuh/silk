@@ -6,7 +6,7 @@
 最新人工 build log blob：fae5f52cd63e2c9b2ef8a516df2ab032a72c33de（row descriptor source 修改後、本輪 normal／bounds source／test 修改前）
 最新人工 Debug runtime log blob：aed7f9d18b97e327fd468b9b5d26c69087bc0f9b（row descriptor source 修改後、本輪 normal／bounds source／test 修改前）
 本輪 source commits：203b66fc658bff6d5693ac1f5e47f95cac757f9d、47d1cce0ee1f12407bd1180512b3fbe0d4e75156；test commits：bffbfc7b88c27ffe6199ddd37261e4a4587eee31、8db65072713e19ead190c8addf27e159e07efe23。
-本輪文件 commits：IMPLEMENT_DETAIL b1bc50658d0663299182aaa56a60d3d1d82b504c；SILK_REF f74558c0a6b72db0801c1116efffa29c7e08ad10；WORK_LOG 665a2a2ae08d9cbec3fb3cd193ea65cebcea09e4。
+本輪文件 commits：IMPLEMENT_DETAIL b1bc50658d0663299182aaa56a60d3d1d82b504c；SILK_REF f74558c0a6b72db0801c1116efffa29c7e08ad10；WORK_LOG 8e6e8e1e5e28cac389a3462c88263a6a820b3b43。
 使用者提供的 Debug／Release 實機畫面正常屬於本輪修改前基線；本輪 source／test 修改後尚未重新執行目標 Windows build、regression 或實機驗收。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整變更及未完成驗證見 LAST_WORK_REPORT.md。
 
