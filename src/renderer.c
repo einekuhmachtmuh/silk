@@ -2155,27 +2155,43 @@ cleanup:
 }
 
 #ifdef SILK_DEBUG
+static const char *const silk_renderer_gpu_scope_labels[SILK_RENDERER_GPU_SCOPE_COUNT] =
+{
+	"renderer.scene_draw_gpu",
+	"renderer.yarn_shadow_gpu",
+	"renderer.yarn_shadow_left_gpu",
+	"renderer.yarn_shadow_right_gpu",
+	"renderer.base_geometry_gpu",
+	"renderer.pelvic_skin_gpu",
+	"renderer.briefs_gpu",
+	"renderer.skirt_gpu",
+	"renderer.abdomen_skin_gpu",
+	"renderer.hosiery_left_gpu",
+	"renderer.hosiery_right_gpu"
+};
+
 static void silk_renderer_gpu_query_slot_reset(SilkRendererGpuQuerySlot *slot)
 {
+	UINT scope_index;
+
 	if (slot == NULL)
 		return;
 
 	slot->frame_index = 0u;
 	slot->timestamp_frequency = 0u;
-	slot->shadow_begin_ticks = 0u;
-	slot->shadow_end_ticks = 0u;
-	slot->scene_begin_ticks = 0u;
-	slot->scene_end_ticks = 0u;
 	slot->active = 0;
 	slot->discarded = 0;
 	slot->disjoint_ready = 0;
-	slot->shadow_valid = 0;
-	slot->shadow_begin_ready = 0;
-	slot->shadow_end_ready = 0;
-	slot->scene_begin_issued = 0;
-	slot->scene_end_issued = 0;
-	slot->scene_begin_ready = 0;
-	slot->scene_end_ready = 0;
+	for (scope_index = 0u; scope_index < (UINT)SILK_RENDERER_GPU_SCOPE_COUNT; ++scope_index)
+	{
+		SilkRendererGpuTimestampScope *scope = &slot->scopes[scope_index];
+		scope->begin_ticks = 0u;
+		scope->end_ticks = 0u;
+		scope->begin_issued = 0;
+		scope->end_issued = 0;
+		scope->begin_ready = 0;
+		scope->end_ready = 0;
+	}
 }
 
 static void silk_renderer_gpu_profiler_destroy(SilkRenderer *renderer)
@@ -2189,16 +2205,18 @@ static void silk_renderer_gpu_profiler_destroy(SilkRenderer *renderer)
 	for (slot_index = 0u; slot_index < SILK_RENDERER_GPU_QUERY_RING_SIZE; ++slot_index)
 	{
 		SilkRendererGpuQuerySlot *slot = &renderer->gpu_profiler.slots[slot_index];
+		UINT scope_index;
+
 		if (slot->active)
 			++pending_count;
-		if (slot->scene_end_query != NULL)
-			ID3D11Query_Release(slot->scene_end_query);
-		if (slot->scene_begin_query != NULL)
-			ID3D11Query_Release(slot->scene_begin_query);
-		if (slot->shadow_end_query != NULL)
-			ID3D11Query_Release(slot->shadow_end_query);
-		if (slot->shadow_begin_query != NULL)
-			ID3D11Query_Release(slot->shadow_begin_query);
+		for (scope_index = 0u; scope_index < (UINT)SILK_RENDERER_GPU_SCOPE_COUNT; ++scope_index)
+		{
+			SilkRendererGpuTimestampScope *scope = &slot->scopes[scope_index];
+			if (scope->end_query != NULL)
+				ID3D11Query_Release(scope->end_query);
+			if (scope->begin_query != NULL)
+				ID3D11Query_Release(scope->begin_query);
+		}
 		if (slot->disjoint_query != NULL)
 			ID3D11Query_Release(slot->disjoint_query);
 		ZeroMemory(slot, sizeof(*slot));
@@ -2241,25 +2259,45 @@ static void silk_renderer_gpu_profiler_initialize(SilkRenderer *renderer)
 	for (slot_index = 0u; slot_index < SILK_RENDERER_GPU_QUERY_RING_SIZE; ++slot_index)
 	{
 		SilkRendererGpuQuerySlot *slot = &renderer->gpu_profiler.slots[slot_index];
+		UINT scope_index;
+
 		if (!silk_renderer_gpu_create_query(renderer, &slot->disjoint_query,
-				D3D11_QUERY_TIMESTAMP_DISJOINT, "CreateQuery(TIMESTAMP_DISJOINT)") ||
-			!silk_renderer_gpu_create_query(renderer, &slot->shadow_begin_query,
-				D3D11_QUERY_TIMESTAMP, "CreateQuery(yarn-shadow begin timestamp)") ||
-			!silk_renderer_gpu_create_query(renderer, &slot->shadow_end_query,
-				D3D11_QUERY_TIMESTAMP, "CreateQuery(yarn-shadow end timestamp)") ||
-			!silk_renderer_gpu_create_query(renderer, &slot->scene_begin_query,
-				D3D11_QUERY_TIMESTAMP, "CreateQuery(scene begin timestamp)") ||
-			!silk_renderer_gpu_create_query(renderer, &slot->scene_end_query,
-				D3D11_QUERY_TIMESTAMP, "CreateQuery(scene end timestamp)"))
+				D3D11_QUERY_TIMESTAMP_DISJOINT, "CreateQuery(TIMESTAMP_DISJOINT)"))
 		{
 			silk_debug_log("GPU timestamp profiler disabled; renderer initialization will continue without GPU timing.\n");
 			silk_renderer_gpu_profiler_destroy(renderer);
 			return;
 		}
+		for (scope_index = 0u; scope_index < (UINT)SILK_RENDERER_GPU_SCOPE_COUNT; ++scope_index)
+		{
+			SilkRendererGpuTimestampScope *scope = &slot->scopes[scope_index];
+			char operation[192];
+
+			snprintf(operation, sizeof(operation), "CreateQuery(%s begin timestamp)",
+					 silk_renderer_gpu_scope_labels[scope_index]);
+			if (!silk_renderer_gpu_create_query(renderer, &scope->begin_query,
+					D3D11_QUERY_TIMESTAMP, operation))
+			{
+				silk_debug_log("GPU timestamp profiler disabled; renderer initialization will continue without GPU timing.\n");
+				silk_renderer_gpu_profiler_destroy(renderer);
+				return;
+			}
+			snprintf(operation, sizeof(operation), "CreateQuery(%s end timestamp)",
+					 silk_renderer_gpu_scope_labels[scope_index]);
+			if (!silk_renderer_gpu_create_query(renderer, &scope->end_query,
+					D3D11_QUERY_TIMESTAMP, operation))
+			{
+				silk_debug_log("GPU timestamp profiler disabled; renderer initialization will continue without GPU timing.\n");
+				silk_renderer_gpu_profiler_destroy(renderer);
+				return;
+			}
+		}
 	}
 	renderer->gpu_profiler.enabled = 1;
-	silk_debug_log("GPU timestamp profiler initialized: %u query slots, polling begins 3 frames later.\n",
-				   (unsigned int)SILK_RENDERER_GPU_QUERY_RING_SIZE);
+	silk_debug_log(
+		"GPU timestamp profiler initialized: %u frame slots, %u GPU scopes, polling begins 3 frames later (D3D11 core queries; no debug layer).\n",
+		(unsigned int)SILK_RENDERER_GPU_QUERY_RING_SIZE,
+		(unsigned int)SILK_RENDERER_GPU_SCOPE_COUNT);
 }
 
 static int silk_renderer_gpu_read_timestamp(
@@ -2313,10 +2351,9 @@ static void silk_renderer_gpu_profiler_poll_oldest(SilkRenderer *renderer)
 	SilkRendererGpuQuerySlot *slot;
 	D3D11_QUERY_DATA_TIMESTAMP_DISJOINT disjoint_data;
 	HRESULT hresult;
-	int shadow_begin_result = 1;
-	int shadow_end_result = 1;
-	int scene_begin_result;
-	int scene_end_result;
+	int pending = 0;
+	int invalid = 0;
+	UINT scope_index;
 
 	if (!profiler->enabled || profiler->pending_count == 0u)
 		return;
@@ -2358,54 +2395,57 @@ static void silk_renderer_gpu_profiler_poll_oldest(SilkRenderer *renderer)
 		return;
 	}
 
-	if (slot->shadow_valid)
+	for (scope_index = 0u; scope_index < (UINT)SILK_RENDERER_GPU_SCOPE_COUNT; ++scope_index)
 	{
-		shadow_begin_result = silk_renderer_gpu_read_timestamp(
-			renderer, slot->shadow_begin_query, &slot->shadow_begin_ticks,
-			&slot->shadow_begin_ready, "GetData(yarn-shadow begin timestamp)");
-		if (shadow_begin_result < 0)
-			return;
-		shadow_end_result = silk_renderer_gpu_read_timestamp(
-			renderer, slot->shadow_end_query, &slot->shadow_end_ticks,
-			&slot->shadow_end_ready, "GetData(yarn-shadow end timestamp)");
-		if (shadow_end_result < 0)
-			return;
-	}
-	scene_begin_result = silk_renderer_gpu_read_timestamp(
-		renderer, slot->scene_begin_query, &slot->scene_begin_ticks,
-		&slot->scene_begin_ready, "GetData(scene begin timestamp)");
-	if (scene_begin_result < 0)
-		return;
-	scene_end_result = silk_renderer_gpu_read_timestamp(
-		renderer, slot->scene_end_query, &slot->scene_end_ticks,
-		&slot->scene_end_ready, "GetData(scene end timestamp)");
-	if (scene_end_result < 0)
-		return;
-	if (shadow_begin_result == 0 || shadow_end_result == 0 ||
-		scene_begin_result == 0 || scene_end_result == 0)
-		return;
+		SilkRendererGpuTimestampScope *scope = &slot->scopes[scope_index];
+		int begin_result;
+		int end_result;
 
-	if (slot->scene_end_ticks <= slot->scene_begin_ticks ||
-		(slot->shadow_valid && slot->shadow_end_ticks <= slot->shadow_begin_ticks))
+		if (!scope->begin_issued && !scope->end_issued)
+			continue;
+		if (!scope->begin_issued || !scope->end_issued)
+		{
+			invalid = 1;
+			break;
+		}
+		begin_result = silk_renderer_gpu_read_timestamp(
+			renderer, scope->begin_query, &scope->begin_ticks,
+			&scope->begin_ready, "GetData(per-pass begin timestamp)");
+		if (begin_result < 0)
+			return;
+		end_result = silk_renderer_gpu_read_timestamp(
+			renderer, scope->end_query, &scope->end_ticks,
+			&scope->end_ready, "GetData(per-pass end timestamp)");
+		if (end_result < 0)
+			return;
+		if (begin_result == 0 || end_result == 0)
+			pending = 1;
+		else if (scope->end_ticks <= scope->begin_ticks)
+			invalid = 1;
+		if (invalid)
+			break;
+	}
+	if (invalid)
 	{
 		silk_debug_gpu_note_error();
 		silk_renderer_gpu_profiler_retire_slot(renderer, slot, 1);
 		return;
 	}
+	if (pending)
+		return;
+
 	{
 		const double frequency = (double)slot->timestamp_frequency;
-		const double scene_ms =
-			(double)(slot->scene_end_ticks - slot->scene_begin_ticks) * 1000.0 / frequency;
-		if (isfinite(scene_ms) && scene_ms >= 0.0)
-			silk_debug_gpu_record("renderer.scene_draw_gpu", scene_ms);
-		else
-			silk_debug_gpu_note_error();
-		if (slot->shadow_valid)
+		for (scope_index = 0u; scope_index < (UINT)SILK_RENDERER_GPU_SCOPE_COUNT; ++scope_index)
 		{
-			const double shadow_ms =
-				(double)(slot->shadow_end_ticks - slot->shadow_begin_ticks) * 1000.0 / frequency;
-			if (isfinite(shadow_ms) && shadow_ms >= 0.0)
-				silk_debug_gpu_record("renderer.yarn_shadow_gpu", shadow_ms);
+			const SilkRendererGpuTimestampScope *scope = &slot->scopes[scope_index];
+			double elapsed_ms;
+
+			if (!scope->begin_issued || !scope->end_issued)
+				continue;
+			elapsed_ms = (double)(scope->end_ticks - scope->begin_ticks) * 1000.0 / frequency;
+			if (isfinite(elapsed_ms) && elapsed_ms >= 0.0)
+				silk_debug_gpu_record(silk_renderer_gpu_scope_labels[scope_index], elapsed_ms);
 			else
 				silk_debug_gpu_note_error();
 		}
@@ -2444,43 +2484,76 @@ static SilkRendererGpuQuerySlot *silk_renderer_gpu_profiler_begin_frame(SilkRend
 	return slot;
 }
 
+static void silk_renderer_gpu_profiler_mark_scope_begin(
+	SilkRenderer *renderer,
+	SilkRendererGpuQuerySlot *slot,
+	SilkRendererGpuScope scope_id)
+{
+	SilkRendererGpuTimestampScope *scope;
+
+	if (renderer == NULL || slot == NULL || !slot->active || slot->discarded ||
+		(UINT)scope_id >= (UINT)SILK_RENDERER_GPU_SCOPE_COUNT)
+		return;
+	scope = &slot->scopes[(UINT)scope_id];
+	if (scope->begin_issued || scope->end_issued)
+	{
+		slot->discarded = 1;
+		silk_debug_gpu_note_error();
+		return;
+	}
+	ID3D11DeviceContext1_End(
+		renderer->context, (ID3D11Asynchronous *)scope->begin_query);
+	scope->begin_issued = 1;
+}
+
+static void silk_renderer_gpu_profiler_mark_scope_end(
+	SilkRenderer *renderer,
+	SilkRendererGpuQuerySlot *slot,
+	SilkRendererGpuScope scope_id)
+{
+	SilkRendererGpuTimestampScope *scope;
+
+	if (renderer == NULL || slot == NULL || !slot->active || slot->discarded ||
+		(UINT)scope_id >= (UINT)SILK_RENDERER_GPU_SCOPE_COUNT)
+		return;
+	scope = &slot->scopes[(UINT)scope_id];
+	if (!scope->begin_issued || scope->end_issued)
+	{
+		slot->discarded = 1;
+		silk_debug_gpu_note_error();
+		return;
+	}
+	ID3D11DeviceContext1_End(
+		renderer->context, (ID3D11Asynchronous *)scope->end_query);
+	scope->end_issued = 1;
+}
+
 static void silk_renderer_gpu_profiler_mark_shadow_begin(
 	SilkRenderer *renderer,
 	SilkRendererGpuQuerySlot *slot)
 {
-	if (renderer == NULL || slot == NULL || !slot->active || slot->discarded)
-		return;
-	ID3D11DeviceContext1_End(renderer->context, (ID3D11Asynchronous *)slot->shadow_begin_query);
+	silk_renderer_gpu_profiler_mark_scope_begin(renderer, slot, SILK_RENDERER_GPU_SCOPE_YARN_SHADOW);
 }
 
 static void silk_renderer_gpu_profiler_mark_shadow_end(
 	SilkRenderer *renderer,
 	SilkRendererGpuQuerySlot *slot)
 {
-	if (renderer == NULL || slot == NULL || !slot->active || slot->discarded)
-		return;
-	ID3D11DeviceContext1_End(renderer->context, (ID3D11Asynchronous *)slot->shadow_end_query);
-	slot->shadow_valid = 1;
+	silk_renderer_gpu_profiler_mark_scope_end(renderer, slot, SILK_RENDERER_GPU_SCOPE_YARN_SHADOW);
 }
 
 static void silk_renderer_gpu_profiler_mark_scene_begin(
 	SilkRenderer *renderer,
 	SilkRendererGpuQuerySlot *slot)
 {
-	if (renderer == NULL || slot == NULL || !slot->active || slot->discarded)
-		return;
-	ID3D11DeviceContext1_End(renderer->context, (ID3D11Asynchronous *)slot->scene_begin_query);
-	slot->scene_begin_issued = 1;
+	silk_renderer_gpu_profiler_mark_scope_begin(renderer, slot, SILK_RENDERER_GPU_SCOPE_SCENE_DRAW);
 }
 
 static void silk_renderer_gpu_profiler_mark_scene_end(
 	SilkRenderer *renderer,
 	SilkRendererGpuQuerySlot *slot)
 {
-	if (renderer == NULL || slot == NULL || !slot->active || slot->discarded)
-		return;
-	ID3D11DeviceContext1_End(renderer->context, (ID3D11Asynchronous *)slot->scene_end_query);
-	slot->scene_end_issued = 1;
+	silk_renderer_gpu_profiler_mark_scope_end(renderer, slot, SILK_RENDERER_GPU_SCOPE_SCENE_DRAW);
 }
 
 static void silk_renderer_gpu_profiler_end_frame(
@@ -2488,17 +2561,26 @@ static void silk_renderer_gpu_profiler_end_frame(
 	SilkRendererGpuQuerySlot *slot,
 	int completed)
 {
+	SilkRendererGpuTimestampScope *scene_scope;
+
 	if (renderer == NULL || slot == NULL || !slot->active)
 		return;
-	if (!completed || !slot->scene_begin_issued || !slot->scene_end_issued)
+	scene_scope = &slot->scopes[SILK_RENDERER_GPU_SCOPE_SCENE_DRAW];
+	if (!completed || !scene_scope->begin_issued || !scene_scope->end_issued)
 		slot->discarded = 1;
 	ID3D11DeviceContext1_End(renderer->context, (ID3D11Asynchronous *)slot->disjoint_query);
 }
+
 #define SILK_RENDERER_GPU_FRAME_ABORT() silk_renderer_gpu_profiler_end_frame(renderer, gpu_slot, 0)
+#define SILK_RENDERER_GPU_SCOPE_BEGIN(renderer, slot, scope) \
+	silk_renderer_gpu_profiler_mark_scope_begin((renderer), (slot), (scope))
+#define SILK_RENDERER_GPU_SCOPE_END(renderer, slot, scope) \
+	silk_renderer_gpu_profiler_mark_scope_end((renderer), (slot), (scope))
 #else
 #define SILK_RENDERER_GPU_FRAME_ABORT() ((void)0)
+#define SILK_RENDERER_GPU_SCOPE_BEGIN(renderer, slot, scope) ((void)0)
+#define SILK_RENDERER_GPU_SCOPE_END(renderer, slot, scope) ((void)0)
 #endif
-
 static int silk_renderer_update_yarn_shadow(SilkRenderer *renderer, void *gpu_query_slot)
 {
 	const FLOAT clear_coverage[4] = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -2600,10 +2682,9 @@ static int silk_renderer_update_yarn_shadow(SilkRenderer *renderer, void *gpu_qu
 		ID3D11Buffer *constant_buffers[1] = {renderer->hosiery_shadow_constants};
 		ID3D11DeviceContext1_VSSetConstantBuffers(renderer->context, 0u, 1u, constant_buffers);
 	}
-#ifdef SILK_DEBUG
-	silk_renderer_gpu_profiler_mark_shadow_begin(
-		renderer, (SilkRendererGpuQuerySlot *)gpu_query_slot);
-#else
+	SILK_RENDERER_GPU_SCOPE_BEGIN(
+		renderer, (SilkRendererGpuQuerySlot *)gpu_query_slot, SILK_RENDERER_GPU_SCOPE_YARN_SHADOW);
+#ifndef SILK_DEBUG
 	(void)gpu_query_slot;
 #endif
 	for (side_index = 0u; side_index < SILK_RENDERER_HOSIERY_SHADOW_LEG_COUNT; ++side_index)
@@ -2620,6 +2701,9 @@ static int silk_renderer_update_yarn_shadow(SilkRenderer *renderer, void *gpu_qu
 			silk_debug_report_failure("Hosiery yarn-shadow target or caster mesh is incomplete", E_FAIL, ERROR_SUCCESS);
 			goto cleanup;
 		}
+		SILK_RENDERER_GPU_SCOPE_BEGIN(
+			renderer, (SilkRendererGpuQuerySlot *)gpu_query_slot,
+			side_index == 0u ? SILK_RENDERER_GPU_SCOPE_YARN_SHADOW_LEFT : SILK_RENDERER_GPU_SCOPE_YARN_SHADOW_RIGHT);
 		ID3D11DeviceContext1_OMSetRenderTargets(renderer->context, 1u, render_targets,
 			renderer->yarn_shadow_depth_dsv[side_index]);
 		ID3D11DeviceContext1_ClearRenderTargetView(renderer->context, render_targets[0], clear_coverage);
@@ -2630,11 +2714,12 @@ static int silk_renderer_update_yarn_shadow(SilkRenderer *renderer, void *gpu_qu
 		ID3D11DeviceContext1_IASetVertexBuffers(renderer->context, 0u, 2u, vertex_buffers, strides, offsets);
 		ID3D11DeviceContext1_IASetIndexBuffer(renderer->context, mesh->index_buffer, DXGI_FORMAT_R32_UINT, 0u);
 		ID3D11DeviceContext1_DrawIndexed(renderer->context, mesh->index_count, 0u, 0);
+		SILK_RENDERER_GPU_SCOPE_END(
+			renderer, (SilkRendererGpuQuerySlot *)gpu_query_slot,
+			side_index == 0u ? SILK_RENDERER_GPU_SCOPE_YARN_SHADOW_LEFT : SILK_RENDERER_GPU_SCOPE_YARN_SHADOW_RIGHT);
 	}
-#ifdef SILK_DEBUG
-	silk_renderer_gpu_profiler_mark_shadow_end(
-		renderer, (SilkRendererGpuQuerySlot *)gpu_query_slot);
-#endif
+	SILK_RENDERER_GPU_SCOPE_END(
+		renderer, (SilkRendererGpuQuerySlot *)gpu_query_slot, SILK_RENDERER_GPU_SCOPE_YARN_SHADOW);
 	success = 1;
 cleanup:
 	ID3D11DeviceContext1_OMSetRenderTargets(renderer->context, 1u,
@@ -3974,6 +4059,7 @@ int silk_renderer_draw_frame(
 		D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0u);
 
 	/* Keep the white diagnostic background and draw all non-hosiery depth owners first. */
+	SILK_RENDERER_GPU_SCOPE_BEGIN(renderer, gpu_slot, SILK_RENDERER_GPU_SCOPE_BASE_GEOMETRY);
 	for (mesh_index = 0u; mesh_index < SILK_RENDERER_DEBUG_MESH_COUNT; ++mesh_index)
 	{
 		const SilkRendererDebugMesh *mesh = &renderer->debug_meshes[mesh_index];
@@ -4035,7 +4121,9 @@ int silk_renderer_draw_frame(
 			renderer->context, mesh->index_buffer, DXGI_FORMAT_R32_UINT, 0u);
 		ID3D11DeviceContext1_DrawIndexed(renderer->context, mesh->index_count, 0u, 0);
 	}
+	SILK_RENDERER_GPU_SCOPE_END(renderer, gpu_slot, SILK_RENDERER_GPU_SCOPE_BASE_GEOMETRY);
 
+	SILK_RENDERER_GPU_SCOPE_BEGIN(renderer, gpu_slot, SILK_RENDERER_GPU_SCOPE_PELVIC_SKIN);
 	if (!silk_renderer_draw_torso_skin_mesh(
 			renderer, camera, &renderer->debug_meshes[0],
 			renderer->pelvic_skin_pixel_shader, constants.mvp, body_rotation) ||
@@ -4046,20 +4134,26 @@ int silk_renderer_draw_frame(
 		SILK_RENDERER_GPU_FRAME_ABORT();
 		return 0;
 	}
+	SILK_RENDERER_GPU_SCOPE_END(renderer, gpu_slot, SILK_RENDERER_GPU_SCOPE_PELVIC_SKIN);
 
+	SILK_RENDERER_GPU_SCOPE_BEGIN(renderer, gpu_slot, SILK_RENDERER_GPU_SCOPE_BRIEFS);
 	if (!silk_renderer_draw_briefs_materials(renderer, &briefs_constants))
 	{
 		SILK_RENDERER_GPU_FRAME_ABORT();
 		return 0;
 	}
+	SILK_RENDERER_GPU_SCOPE_END(renderer, gpu_slot, SILK_RENDERER_GPU_SCOPE_BRIEFS);
 
+	SILK_RENDERER_GPU_SCOPE_BEGIN(renderer, gpu_slot, SILK_RENDERER_GPU_SCOPE_SKIRT);
 	if (!silk_renderer_draw_skirt_materials(renderer, &skirt_constants))
 	{
 		SILK_RENDERER_GPU_FRAME_ABORT();
 		return 0;
 	}
+	SILK_RENDERER_GPU_SCOPE_END(renderer, gpu_slot, SILK_RENDERER_GPU_SCOPE_SKIRT);
 
 	/* The abdomen follows the waistband material, matching silk.html object order. */
+	SILK_RENDERER_GPU_SCOPE_BEGIN(renderer, gpu_slot, SILK_RENDERER_GPU_SCOPE_ABDOMEN_SKIN);
 	if (!silk_renderer_draw_torso_skin_mesh(
 			renderer, camera, &renderer->debug_meshes[1],
 			renderer->abdomen_skin_pixel_shader, constants.mvp, body_rotation))
@@ -4067,6 +4161,7 @@ int silk_renderer_draw_frame(
 		SILK_RENDERER_GPU_FRAME_ABORT();
 		return 0;
 	}
+	SILK_RENDERER_GPU_SCOPE_END(renderer, gpu_slot, SILK_RENDERER_GPU_SCOPE_ABDOMEN_SKIN);
 
 	{
 		D3D11_MAPPED_SUBRESOURCE mapped;
@@ -4130,6 +4225,10 @@ int silk_renderer_draw_frame(
 		SILK_RENDERER_GPU_FRAME_ABORT();
 				return 0;
 			}
+			SILK_RENDERER_GPU_SCOPE_BEGIN(
+				renderer, gpu_slot,
+				ordered_legs[leg_order] == left_far ?
+					SILK_RENDERER_GPU_SCOPE_HOSIERY_LEFT : SILK_RENDERER_GPU_SCOPE_HOSIERY_RIGHT);
 			vertex_buffers[0] = mesh->vertex_buffer;
 			vertex_buffers[1] = mesh->hosiery_vertex_buffer;
 			ID3D11DeviceContext1_IASetVertexBuffers(
@@ -4141,6 +4240,10 @@ int silk_renderer_draw_frame(
 			ID3D11DeviceContext1_DrawIndexed(renderer->context, mesh->index_count, 0u, 0);
 			ID3D11DeviceContext1_RSSetState(renderer->context, renderer->hosiery_frontface_rasterizer_state);
 			ID3D11DeviceContext1_DrawIndexed(renderer->context, mesh->index_count, 0u, 0);
+			SILK_RENDERER_GPU_SCOPE_END(
+				renderer, gpu_slot,
+				ordered_legs[leg_order] == left_far ?
+					SILK_RENDERER_GPU_SCOPE_HOSIERY_LEFT : SILK_RENDERER_GPU_SCOPE_HOSIERY_RIGHT);
 		}
 		{
 			ID3D11ShaderResourceView *null_resources[1] = {NULL};
