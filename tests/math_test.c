@@ -3746,14 +3746,27 @@ static int silk_test_skirt_direct_drag(
 		SILK_TEST_CHECK(silk_skirt_step_cpu_reference_with_drag(
 			simulation, hull, NULL, &drag, 0.0, 0.0f));
 	SILK_TEST_CHECK(silk_skirt_flush_render_mesh(simulation, hull));
+	{
+		const SilkVec3 center = simulation->render_mesh.bounds_center;
+		const double radius = (double)simulation->render_mesh.bounds_radius;
+		SILK_TEST_CHECK(silk_math_is_finite_float(center.x) &&
+			silk_math_is_finite_float(center.y) &&
+			silk_math_is_finite_float(center.z) &&
+			isfinite(radius) && radius > 0.0);
+	}
 	for (pin_index = 0u;
 		pin_index < simulation->render_mesh.vertex_count;
 		++pin_index)
 	{
 		const SilkVec3 point = simulation->render_mesh.positions[pin_index];
 		const SilkVec3 normal = simulation->render_mesh.normals[pin_index];
+		const SilkVec3 center = simulation->render_mesh.bounds_center;
 		const double normal_length = hypot(
 			hypot((double)normal.x, (double)normal.y), (double)normal.z);
+		const double bounds_distance = hypot(
+			hypot((double)point.x - (double)center.x,
+				(double)point.y - (double)center.y),
+			(double)point.z - (double)center.z);
 		SILK_TEST_CHECK(silk_math_is_finite_float(point.x) &&
 			silk_math_is_finite_float(point.y) &&
 			silk_math_is_finite_float(point.z));
@@ -3761,15 +3774,23 @@ static int silk_test_skirt_direct_drag(
 			silk_math_is_finite_float(normal.y) &&
 			silk_math_is_finite_float(normal.z) &&
 			(normal_length == 0.0 || fabs(normal_length - 1.0) <= 1.0e-5));
+		SILK_TEST_CHECK(isfinite(bounds_distance) &&
+			bounds_distance <= (double)simulation->render_mesh.bounds_radius + 1.0e-6);
 	}
 	{
 		const SilkGeometryMesh *hem_mesh = &simulation->hem_facing_mesh;
 		const size_t stride = (size_t)SILK_SKIRT_RENDER_STRIDE;
+		const SilkVec3 bounds_center = hem_mesh->bounds_center;
+		const double bounds_radius = (double)hem_mesh->bounds_radius;
 		size_t row;
 
 		SILK_TEST_CHECK(hem_mesh->positions != NULL &&
 			hem_mesh->normals != NULL && hem_mesh->uvs != NULL &&
-			hem_mesh->vertex_count == (size_t)SILK_SKIRT_HEM_VERTEX_COUNT);
+			hem_mesh->vertex_count == (size_t)SILK_SKIRT_HEM_VERTEX_COUNT &&
+			silk_math_is_finite_float(bounds_center.x) &&
+			silk_math_is_finite_float(bounds_center.y) &&
+			silk_math_is_finite_float(bounds_center.z) &&
+			isfinite(bounds_radius) && bounds_radius > 0.0);
 		for (row = 0u; row < (size_t)SILK_SKIRT_HEM_TURN_COUNT; ++row)
 		{
 			const size_t first_vertex = row * stride;
@@ -3784,6 +3805,10 @@ static int silk_test_skirt_direct_drag(
 				const SilkVec3 normal = hem_mesh->normals[vertex];
 				const double normal_length = hypot(
 					hypot((double)normal.x, (double)normal.y), (double)normal.z);
+				const double bounds_distance = hypot(
+					hypot((double)point.x - (double)bounds_center.x,
+					(double)point.y - (double)bounds_center.y),
+				(double)point.z - (double)bounds_center.z);
 
 				SILK_TEST_CHECK(silk_math_is_finite_float(point.x) &&
 					silk_math_is_finite_float(point.y) &&
@@ -3792,6 +3817,8 @@ static int silk_test_skirt_direct_drag(
 					silk_math_is_finite_float(normal.y) &&
 					silk_math_is_finite_float(normal.z) &&
 					(normal_length == 0.0 || fabs(normal_length - 1.0) <= 1.0e-5) &&
+					isfinite(bounds_distance) &&
+					bounds_distance <= bounds_radius + 1.0e-6 &&
 					silk_math_is_finite_float(hem_mesh->uvs[vertex * 2u]) &&
 					silk_math_is_finite_float(hem_mesh->uvs[vertex * 2u + 1u]));
 				SILK_TEST_CHECK(hem_mesh->uvs[vertex * 2u + 1u] == row_v);
