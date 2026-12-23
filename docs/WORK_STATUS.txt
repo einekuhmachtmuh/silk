@@ -34,7 +34,7 @@ D3D11 移植來源：native-d3d11-stable-0.0
 目前驗證界線
 - 透過 GitHub read-back 核對文件內容、branch 與 blob SHA。
 - 尚未在本次工作環境執行 MinGW UCRT64 build、D3D12 runtime、RTX 4060 FL12_2／SM6.5、visual regression、GPU profiling 或效能 benchmark。
-- 目標分支目前未見 tests/compile.log 或 tests/debug.log；不可假設 D3D12 有最新人工測試紀錄。後續需確認是否存在於 branch tree，缺失時記錄。
+- tests/debug.log 存在（blob e6603fb9328442ece5c218839853f60a472b1827）：記錄 NVIDIA GeForce RTX 4060 Laptop GPU、FL12_2、SM6_5、1440×895、O3 instrumented optimized mode、4×600 samples 加 228 partial samples、process_exit_code=0。其 timing scope 是現有 clear／Present bootstrap 的 renderer_draw／frame_loop（含 fence wait 與 Present），不是完整 scene frame 或 D3D11-equivalent workload；不得據此宣稱完整畫面效能。tests/compile.log 不存在。
 - 文件工作完成不代表任何 renderer／scene／shader／simulation 功能已移植。
 
 建議下一步
