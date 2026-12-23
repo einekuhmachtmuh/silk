@@ -1,323 +1,342 @@
-# DeepSeek 渲染建議審查與目標圖整合
+# DeepSeek 渲染建議與實物目標整合結論
 
-> 文件狀態：**專案端技術審查草案；DeepSeek 原文與指定目標圖尚未取得，不能視為已完成的逐點綜合。**
->
-> 本文件先根據目前 stable branch 的實際 source、專案規格、最新可讀取 logs 與可核實的紡織／圖學研究，建立渲染判斷基線。沒有取得的外部內容不以推測補寫。
+文件日期：2026-12-23  
+適用分支：`native-d3d11-stable-0.0`  
+文件定位：渲染模型設計審查與後續驗收規格；不是已實作的 shader 規格，也不是已完成的材質校準報告。
 
-## 0. 外部素材可讀取性與本文件界線
+## 0. 證據範圍與重要限制
 
-使用者指定的兩個外部素材：
+本文件整合三種不同層級的材料，避免把轉述、source fact 與實測結論混在一起：
 
-- DeepSeek 對話分享：[https://chat.deepseek.com/share/h3mw73gpm3oc3qkxyx](https://chat.deepseek.com/share/h3mw73gpm3oc3qkxyx)
-- 作為目標的實物照片：[https://pbs.twimg.com/media/FZKcu4DaMAg3ag6?format=png&name=4096x4096](https://pbs.twimg.com/media/FZKcu4DaMAg3ag6?format=png&name=4096x4096)
+1. **DeepSeek 建議原文：**已完整讀取 [deepseek_markdown_20261223_28c703.md](deepseek_markdown_20261223_28c703.md)，其主要內容涵蓋 anisotropic GGX、LTC sheen、應變相關孔隙率、孔隙／纖維體透射、Fresnel、多尺度 footprint 與透明管線。
+2. **專案規格與現況：**核對 WORK_PROMPT、IMPLEMENT_PLAN §8–9.1、IMPLEMENT_DETAIL §7.10、HOSIERY_PHYSICS_ROADMAP、HOSIERY_DENIER_AND_RENDERING、D3D_11_1_OPT_GUIDE、目前 hosiery／skin HLSL、renderer 與最新人工 logs。
+3. **指定實物照片：**使用者指定 [原始 PNG](https://pbs.twimg.com/media/FZKcu4DaMAg3ag6?format=png&name=4096x4096)。本次工具無法取得該 URL 的圖像位元資料，直接讀取與下載均失敗。因此本文件**沒有把照片描述成已由我獨立目視檢查**。下文涉及照片外觀時，會明確標示為「DeepSeek 對目標圖的文字描述」，不能當成已核實的照片測量或像素觀察。
 
-本次執行環境無法讀取 DeepSeek 分享頁及其分享內容，也無法取得指定 PNG 的圖像資料。因而：
+DeepSeek 對目標圖的文字描述是：高光寬而柔、沒有明顯單一條帶；膝窩與腳踝較厚實、偏冷且有絨感；大腿拉伸區域較均勻半透明，暖色底層僅微弱透出；透光與局部拉伸有關。這些可作為待驗證的視覺假說，不能在缺少原圖時當作已確認的圖像事實。
 
-1. 無法核實 DeepSeek 對話的完整內容、原文、作者／標題或上下文。
-2. 無法確認圖片中的實際材質、光源形狀、相機投影、色彩管理、背景、腿部姿勢或局部細節。
-3. 本文件不會杜撰 DeepSeek 的建議，不會把其他搜尋到的褲襪照片冒充指定照片，也不對指定照片作像素或視覺判讀。
+**結論邊界：**本文件可以審查 DeepSeek 提出的模型結構、數學假設與其和現有專案的相容性；但無法完成「照片像素級觀察—材質參數反推—實物匹配」這條證據鏈。取得原圖上傳檔後，才可補上獨立視覺分析。
 
-因此，以下的「採納／修正／暫緩」只針對**目前專案中可查證的渲染設計與一般技術選項**，不是對 DeepSeek 未讀取內容的評分。要完成真正的逐點整合，仍需要 DeepSeek 對話文字／匯出檔，以及該目標圖的實際上傳檔。
+## 1. 專案固定條件與目前渲染基線
 
-## 1. 本次核對的專案狀態與驗證範圍
+### 1.1 不可更動的 scope
 
-### 1.1 Source 與 branch
+- 目標為黑色 120D hosiery，保留專案設定 elastic=65 與既有短裙款式。
+- 120D 是紗線線密度標稱，不是 opacity、厚度、纖維直徑或孔隙率。
+- 必須保留完整 hosiery coverage、必要 garment/skin contact shading、intact-yarn shadow；移除 tear／hole／fray-only 功能不能連帶刪除這些完整衣料效果。
+- 暫時的純白 clear color 是 static-geometry diagnostic background，移除時機由使用者決定。不能因目標照片背景不同就自行改掉；正式透明材質比較必須另行固定並記錄背景與透射場景。
+- HLSL／D3D11 優化必須先依 IMPLEMENT_PLAN §8.4 完整通過 D3D_11_1_OPT_GUIDE 與 Microsoft 官方文件核對閘門。本文件是材質模型審查，不構成已批准的 shader micro-optimization。
 
-- Branch：`native-d3d11-stable-0.0`
-- 本次讀取的 branch HEAD：`0476780d9b561452684e79e8fd6668b01a6ca090`
-- 最近一次相關 source／test commit：[`ac398bfe7cfae4475d32bc4042436884a66c2cd5`](https://github.com/einekuhmachtmuh/silk/commit/ac398bfe7cfae4475d32bc4042436884a66c2cd5)
-- 從該 source commit 到目前 HEAD 的比較顯示，後續變更集中在文件與最新 Debug log，沒有再修改 shader／renderer source。
+### 1.2 目前 active hosiery shader 並非 DeepSeek 所假設的單一高光路徑
 
-專案工作優先序仍以 WORK_PROMPT 為準：固定 scope 與互動契約優先；材料資料、物理與光學研究其次；silk.html 是 legacy baseline，不是物理材質真值；IMPLEMENT_PLAN／IMPLEMENT_DETAIL 才是新架構與驗收方向。
+目前 `shaders/hosiery.hlsl` 已有：
 
-### 1.2 最新人工 compile log
+- 黑色 dye 與 legacy density／view-facing response；
+- stretch retention、knit／rib／rise response；
+- knit、filament、slub、wale 四個 detail lanes；
+- rest-wale tangent frame 與由 surface derivatives 推得的 wale direction；
+- anisotropic GGX microfacet reflection，含 Smith-style masking-shadowing 與 Schlick Fresnel；
+- softbox 與 edge 兩個 directional-light approximation lobes；
+- `silkKnitDetail` 以 pixel-shader `fwidth` 對四個 detail lanes 做 footprint filtering。
 
-目前 branch 的 [tests/compile.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/compile.log) 記錄：
+因此 DeepSeek「現行反射是單一方向性各向異性反射」的描述不夠精確：目前已經有兩個不同方向光近似的 GGX lobe，但兩者仍不是積分過的 area-light transport，也不是實測的紗線 BRDF。真正尚缺的是經校準的 fiber/yarn scattering、knit pore transmission、纖維體吸收／透射，以及一致的多尺度聚合，而不是單純再增加一個 specular lobe。
 
-- math／profile／geometry／skirt tests：3,388,958 assertions，PASS。
-- stocking-to-skirt serial／parallel trajectory：113 fixed steps matched。
-- jobs、wool tests：PASS。
-- Win32 input integration：17/17 checks passed。
-- Debug／Release app build，以及 19 個 SM5.0 runtime shader entrypoints 的編譯紀錄。
-- PE audit：正式 app 沒有 MSYS2／MinGW runtime DLL imports，也沒有 D3DCompiler runtime dependency；build-time shader checker 沒有被打包。
+目前 shader 中：
+- `F0=(0.04,0.04,0.04)`；
+- `roughnessW=0.34`、`roughnessT=0.48`；
+- `baseDensity=0.966`。
 
-**覆蓋邊界：**這份 compile.log 的 blob SHA 為 `7a8db47654a66b6e0edb28a3efa9f53471bb95ab`；它與 source commit ac398bfe 的 parent branch 上的 compile.log 完全相同。故它確實記錄了上述測試與建置通過，但不能據此宣稱 ac398bfe 新增的 staged-helper regression 已在該次 math test 中重跑，也不能把該次 Release build 說成 ac398bfe 之後的 Release 驗收。此處是 log 與 source 時序的界線，不是否定 log 所載測試結果。
+三者均不得當作 120D 實物量測值。尤其 `baseDensity=0.966` 是 HTML-derived legacy visual heuristic，不能重新命名為 96.6% physical coverage 或 porosity。
 
-### 1.3 最新人工 Debug runtime log
+### 1.3 現有透明與 shadow pipeline 已經存在
 
-目前 branch 的 [tests/debug.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/debug.log) 已在 ac398bfe source commit 之後更新，與 source parent 的舊 debug.log blob 不同。它記錄：
+目前 native renderer 已不是「可能尚未建立透明 pass」的狀態。IMPLEMENT_PLAN §9、IMPLEMENT_DETAIL §7.10 與 source 顯示：
 
-- D3D11 Feature Level 11_1，UNORM back buffer 搭配 UNORM_SRGB render-target view。
-- 1,083 frames、33 CPU metrics、11 GPU metrics。
-- 4 個 dropped GPU query samples、0 GPU query errors，正常 shutdown。
-- 多次左右腿 stocking pull、rise patch、獨立 outer-skirt drag，以及 release settling。
-- 新增的 derived-data child scopes 各有 480 個 samples。
+- pass order：leg skin → yoke／pelvic-saddle skin → briefs → skirt outer → hem-facing → waistband → outer pile overlay → abdomen skin → hosiery legs；
+- hosiery legs 按 yaw predicate 遠腿先、近腿後；
+- 每腿先 Cull Front、再 Cull Back，使用 alpha blending、LESS_EQUAL depth test、depth write disabled；
+- 這是 per-leg ordering 加每腿 two-sided passes，不是 per-triangle sorting，也不是 OIT；
+- skin shader 有獨立 yarn depth／coverage input 與加權 3×3 PCF；左右腿各自維護 yarn-shadow resources。
 
-| Debug CPU scope | 樣本數 | 平均時間 |
-|---|---:|---:|
-| stocking.derived_data.chart_rebuild | 480 | 3.5981 ms |
-| stocking.derived_data.strain | 480 | 0.9444 ms |
-| stocking.derived_data.stitch_normals | 480 | 0.2397 ms |
-| stocking.derived_data.validate_commit | 480 | 0.3452 ms |
-| stocking.derived_data（parent） | 480 | 5.3594 ms |
+DeepSeek §5.2 將透明 pass 描述為「若尚未建立」的條件式前提，對目前 branch 已過時。未發現實際透明排序錯誤前，不應為了套用新模型而先重寫整套 compositing，也不可移除 intact-yarn shadow。
 
-chart_rebuild 約占 parent 平均時間的 67%。Child scopes 是 parent scope 內部的巢狀計時，**不可把 parent 與 children 相加**。四個 child 的目的，是拆開 derived-data 的 CPU 工作成本，而不是建立另一個 FPS 指標。
+### 1.4 最新人工 Debug profile 的可用資訊
 
-GPU log 另記錄 scene_draw 約 26.8388 ms、base_geometry 約 13.0611 ms、skirt 約 2.0438 ms、左右 hosiery 約 3.2322／2.2689 ms。這些也是不同層級的 GPU timestamp scopes；不能把它們相加當成 frame time，也不能僅憑它們推斷材質外觀的問題位置。
+目前 branch 的 `tests/debug.log` 記錄 D3D11 Feature Level 11_1、UNORM back buffer 與 UNORM_SRGB render-target view、1,083 frames、33 CPU metrics、11 GPU metrics、4 dropped GPU query samples、0 query errors，並正常 shutdown。四個 stocking derived-data child scopes 各有 480 samples：
 
-### 1.4 文件同步狀態
+| CPU scope | 平均時間 |
+|---|---:|
+| `stocking.derived_data.chart_rebuild` | 3.5981 ms |
+| `stocking.derived_data.strain` | 0.9444 ms |
+| `stocking.derived_data.stitch_normals` | 0.2397 ms |
+| `stocking.derived_data.validate_commit` | 0.3452 ms |
+| `stocking.derived_data` parent | 5.3594 ms |
 
-目前 WORK_STATUS／LAST_WORK_REPORT 的部分頂端摘要仍保留上一輪的待驗收文字；本文件以 branch 上最新 logs 與實際 source 為準，並保留上述 compile.log 的 source-coverage 限制。這次只新增本文件，不改寫其他狀態文件。
+Child scopes 巢狀於 parent，不可相加。GPU `renderer.scene_draw_gpu` 平均 26.8388 ms、`renderer.base_geometry_gpu` 13.0611 ms、左右 hosiery GPU scopes 分別 3.2322／2.2689 ms。這些 scopes 的量測範圍不同，不能相加成 frame time，也不能由 GPU 時間直接推導材質外觀問題。
 
-## 2. 現行 render pipeline：已經存在的能力
+目前 `tests/compile.log` 記錄 3,388,958 assertions、jobs／wool tests PASS、Win32 input integration 17/17、Debug／Release build、19 個 SM5.0 shader entrypoints 及 package／PE audit。引用時只將 PASS 歸於 log 實際記錄的命令與檢查，不擴大成未列出的視覺校準結果。
 
-以下是目前 branch source 的實際狀態，而不是未來建議。
+## 2. 對 DeepSeek 模型提案的逐項審查
 
-### 2.1 Render pass 與 color space
+### 2.1 保留 anisotropic GGX，避免用更多高光瓣掩蓋問題
 
-目前主要 pass 順序為：
+**判斷：採納其方向，修正其落地方式。**
 
-1. leg skin；
-2. yoke／pelvic-saddle skin；
-3. briefs；
-4. skirt outer；
-5. hem-facing；
-6. waistband；
-7. outer pile overlay；
-8. abdomen skin；
-9. hosiery legs（依 yaw predicate 排 far-to-near）。
+DeepSeek 建議混合 anisotropic GGX 與較寬的 isotropic GGX，並將 roughness 起始值提高至約 T=0.55、W=0.45。這是可測試的視覺候選，不是物理推導值。
 
-這個順序服務於各 mesh 的遮蔽、腰帶覆蓋與透明 hosiery compositing。不能把 torso mesh 合併成一個 pass，也不能任意把 abdomen 提前到 waistband 前。
+目前已有 anisotropic GGX 與兩個 directional lobes。下一步不應直接把 roughness 常數改成 0.55／0.45，也不應直接再疊 isotropic lobe。應先確認現有高光是否因下列因素形成條帶：
+- tangent frame 與實際 wale/course orientation 不一致；
+- directional light approximation 不能代表實物照片的 area-light source；
+- roughness、light size、light direction、exposure 互相補償，造成錯誤擬合；
+- knit／wale 高频訊號在當前 pixel footprint 下 alias；
+- surface normal、skin shading 或透明重疊共同造成明暗帶。
 
-Hosiery 使用 SRC_ALPHA／INV_SRC_ALPHA、LESS_EQUAL depth test、depth-write disabled；每條腿依序執行 Cull Front 與 Cull Back 兩次 draw，腿部再按目前 yaw predicate 遠腿先、近腿後。這不是 per-triangle sorting，也不是 OIT。沒有確認重疊透明錯誤前，不應把整個透明架構改成 OIT。
+建議建立固定條件的 parameter sweep，將現有 GGX 當 baseline，比較 roughness axes、anisotropy ratio、lobe energy 與光源 angular size。所有參數先標記 uncalibrated；只有在固定光照／曝光／背景／相機下與目標圖及實物量測比較後，才能選值。
 
-Back buffer 是 UNORM，render-target view 為 R8G8B8A8_UNORM_SRGB，由該 view 負責線性輸出到 sRGB。新增 shader 或 post-process 時不可再重複手動 gamma encode。
+### 2.2 LTC sheen：只作候選補充，不應先行加入
 
-目前仍使用白色 diagnostic background。WORK_PROMPT 明確將其列為暫時診斷設定，移除時機由使用者決定；本次不能因為實物照片的背景不同，就自行改動 clear color。
+**判斷：修正後保留研究價值，暫不採納為首要反射模型。**
 
-Source：
-- [renderer.c — render-frame and pass ordering](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/renderer.c#L3832-L4232)
-- [renderer.c — sRGB render-target view](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/renderer.c#L2919-L2960)
-- [IMPLEMENT_PLAN.md §9](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/IMPLEMENT_PLAN.md#L175-L195)
+DeepSeek 自己指出 LTC sheen 的原始適用對象偏向纖維法線朝向的覆蓋層，而 hosiery yarn／knit 結構並不等同該幾何。這項限制很重要。不能因為目標圖有柔和絨光，就把 cloth/velvet sheen 直接視為 hosiery 的主 BRDF。
 
-### 2.2 Hosiery surface shader
+可保留的研究方向是：以 yarn／fiber 層級的多重散射或預計算近似，補足現有微表面反射沒有表達的纖維集合體散射。LTC 只是候選數值表示方法之一；需先確認其輸入方向、法線分布、能量歸一化與實際紗線結構相符。
 
-目前 shaders/hosiery.hlsl 已有：
+DeepSeek 的 `w_sheen=(1-stretchedKnit)*retained*c_cover`、`c_cover=0.15–0.25` 與 sheen roughness 0.5–0.7 都是未校準擬合參數。沒有實物 fiber/yarn reflectance data 時，不可寫成材料常數。也不應為了 LTC 先建立 32×32 lookup texture；先用離線 reference 或簡化數值測試比較其視覺增益與成本，再決定是否需要 LUT。
 
-- 固定黑色 dye 與 view-angle coverage response。
-- stretch retention 與 stretched-knit response。
-- knit、filament、slub、wale 四個 detail lanes。
-- rest-wale tangent frame 與由 surface derivatives 推得的 wale direction。
-- grazing／edge contributions。
-- 以 anisotropic GGX helper 計算的 softbox 與 edge specular lobes。
+### 2.3 應變相關孔隙率：概念合理，現有公式不能直接視為物理模型
 
-這裡有一個重要的版本差異：較舊的研究／工作紀錄曾討論手工 Gaussian strip reflection；**目前 active shader 已改用 provisional anisotropic GGX**。因此，任何建議若仍以「現行 shader 完全使用 Gaussian strip reflection」為前提，都必須先修正版本認知，不能直接照此重做。
+**判斷：採納「透射需依 knit geometry／strain 改變」的分層概念；拒絕直接照搬參數與公式作為已校準模型。**
 
-現行 GGX 起始參數仍未以 120D 實物樣本校準：F0=0.04，wale/course roughness 分別為 0.34／0.48。它們是 provisional values，不是已測得的 nylon／spandex 光學常數。兩個 specular lobes 也是 directional-light approximations，不是已測量的 area-light integral。
+DeepSeek 提出孔隙率先隨伸長增加、接近鎖定應變後回落的非單調曲線。這可以作為某一 knit geometry 的候選形狀，但不是所有平針／褲襪在所有載荷路徑下都成立的通用定律。孔隙變化需由 loop geometry、course/wale spacing、yarn diameter、fabric thickness、邊界條件及 biaxial strain 決定。
 
-此外，baseDensity=0.966 是從 silk.html 120D legacy term 保留的視覺經驗值。它不是物理 opacity、孔隙率、透射率或覆蓋率測量值；不能把這個數字換個名稱就當作物理參數。
+其候選式的 `P0`、`dPMax`、`epsC`、`epsLock` 均無本專案 120D 樣本量測支持。式中硬切換的 `step(epsLock-eps)` 還可能在鎖定點造成不連續；若未來採用，需由幾何模型或連續且可微的 transition 表達鎖定行為，並驗證數值穩定性。
 
-Source：
-- [hosiery.hlsl — knit detail、anisotropic GGX 與 pixel shader](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/shaders/hosiery.hlsl#L130-L355)
-- [IMPLEMENT_DETAIL.md §7.10.1–§7.10.4](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/IMPLEMENT_DETAIL.md#L1102-L1246)
+更重要的是，shader 現有 `input.stretch`／`pull`／`retained`／`stretchedKnit` 是 legacy solver 的幾何與經驗狀態，不等同受控材料試驗的 strain tensor。若暫時以它們驅動視覺模型，必須標記為 uncalibrated engineering proxy；不可把 `pull` 直接當成物理應變，亦不可宣稱符合 IMPLEMENT_PLAN §9.1 的材料輸入閘門。
 
-### 2.3 Knit detail 與 minification
+### 2.4 孔隙透射與纖維體透射：必須分開，但要重寫傳輸與能量定義
 
-hosiery shader 已在 pixel shader 以 fwidth 求 pixel footprint，並對 knit、filament、slub、wale 四個 detail channels 做 footprint filtering。這是現有抗 aliasing 的重要機制，不是尚未實作的建議。它依賴 pixel-shader derivatives，不能直接搬到 vertex shader 或 compute shader。
+**判斷：採納分層；拒絕直接使用 DeepSeek 的示範數值與簡化合成式。**
 
-因此，單純增加 knit frequency、提高 stripe contrast 或疊上另一組高頻 normal detail，不一定會增加真實感；也可能在遠距離形成 moiré、閃爍或不穩定的暗亮條紋。需要在實際顯示距離與固定輸出解析度下判斷。
+至少分開以下路徑：
 
-Microsoft 文件：
-- [HLSL fwidth](https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-fwidth)
+1. **Pore/gap transmission：**光線經由針織間隙穿過，主要受孔隙幾何、孔隙方向、視角投影、前後層遮蔽與背景 radiance 影響。
+2. **Fiber/yarn transmission：**光線穿過染色纖維／紗線本體，受材料吸收、散射、路徑長度、纖維截面、covering level 與染料影響。
+3. **Surface reflection：**纖維／紗線表面的 Fresnel reflection 與微表面散射。
+4. **Intact-yarn shadow/contact：**紗線對皮膚、相鄰腿與自身的遮蔽，維持現有獨立 shadow／coverage pipeline。
 
-### 2.4 Intact-yarn shadow 與 skin
+Beer–Lambert 可作纖維體吸收的基本形式，但 `d_yarn=d0/(1+eps)` 不是可直接採用的通用截面收縮律。若假設紗線體積近似守恆、軸向應變為 epsilon，圓截面半徑／直徑的變化還取決於橫向變形與 Poisson response；而 knit fabric strain 也不等於 yarn axial strain。必須先明確定義所用 strain、路徑長度及截面模型。
 
-目前 skin shader 有獨立 yarn depth texture 與 yarn coverage texture，並以加權 3×3 PCF 查詢 hosiery 在皮膚上的遮蔽。Renderer 為左右腿分別維護 1024×1024 coverage/depth targets，依 stocking geometry version 與 body-local light direction 判斷是否需要重建。
+同樣地，`T_gap=P*(NoV^2)*gapColor` 只是極簡方向性權重，不足以代表真實 aperture projection、折射或多層 knit occlusion。它可以當作 shader prototype 的可比較候選，但不能標示為孔隙透射定律。
 
-這是完整 hosiery appearance 的一部分，不是 tear／hole／fray damage-only branch。移除破損功能不代表可以移除 intact-yarn shadow、coverage 或其 dirty dependencies。
+### 2.5 Fresnel：物理上應存在，但不能將單一係數套到所有透射路徑
 
-Source：
-- [renderer.c — yarn shadow update and resource ownership](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/renderer.c#L2571-L2731)
-- [skin.hlsl — yarn depth／coverage PCF](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/shaders/skin.hlsl#L141-L181)
+**判斷：採納 Fresnel interface response；修正套用位置。**
 
-### 2.5 Skin 與 skirt material
+DeepSeek 以 `n_eff≈1.54` 推出 `F0≈0.045`。這是以簡化、各向同性、非吸收介質界面作出的起始估計；真實聚醯胺纖維可能有 birefringence，染料、finish、纖維方向與混紡也會影響有效光學行為。故 0.045 不能當成 120D 黑色 hosiery 的實測 F0。
 
-Skin shader 已使用 photo、dermis、grain 三種獨立 texture input，並含 surface normal perturbation、roughness、skin lighting 與 yarn-shadow receiver。Skirt shader 已有 wool/flannel response、pile UV 與獨立 pile overlay；目前不應因尚未取得 hosiery target image，就同時重設 skin 或 skirt material。
+此外，gap path 與 fiber path 不應不加區分地乘上同一個 `1-F_view`：孔隙路徑可能沒有相同的纖維界面，纖維路徑則可能穿越多個界面並有吸收／散射。應按實際 layer/interface 定義反射與透射，避免 Fresnel 重複計算或能量憑空增加。
 
-Source：
-- [skin.hlsl](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/shaders/skin.hlsl)
-- [skirt.hlsl](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/shaders/skirt.hlsl)
-- [IMPLEMENT_DETAIL.md §7.10.6–§7.10.8](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/IMPLEMENT_DETAIL.md#L1279-L1360)
+### 2.6 最終合成與 alpha blending：必須先定義 radiometric contract
 
-## 3. 專案端的技術結論
+**判斷：DeepSeek 的 `C_final` 不可直接作為目前 pixel shader 輸出。**
 
-### 3.1 不應把整體 hosiery appearance 壓成單一 alpha 旋鈕
+`(L_spec+L_sheen)*coverage+T_out` 只是示意式，沒有完整交代：
+- 每項是 BRDF、radiance、irradiance 還是已乘 cosine 的 outgoing contribution；
+- coverage 是幾何面積分率、可見纖維比例還是 shader alpha；
+- gap/fiber transmission 的背景 radiance 從何處取得；
+- 前後兩層 hosiery、skin 與背景的遮蔽／合成順序；
+- 目前 SRC_ALPHA／INV_SRC_ALPHA blend state 如何使用輸出 RGB 與 alpha。
 
-至少要區分以下不同可見因素：
+若把透射色先加進 RGB，之後又讓整個 RGB 乘上 alpha，可能將 transmission 再次衰減；反之，若 transmission 已包含背景 radiance，又由後方 skin/background 再做一次 alpha blend，也可能重複合成。下一版模型必須先定義清楚的 compositing equation 與 premultiplied／straight-alpha contract，再映射至現有 D3D11 blend state。不能只把示範程式碼貼入 `hosiery_ps_main`。
 
-1. **Base/dye response：**黑色纖維與紗線本體的色彩、吸收與散射。
-2. **Yarn／fiber reflection：**沿紗線或纖維方向的反射與微表面遮蔽。
-3. **Knit structure：**wales、courses、loops、纖維與紗線排列形成的多尺度訊號。
-4. **Coverage／pore transmission：**紗線覆蓋與針織孔隙所造成的透射；這不等同表面反射，也不等同 shader alpha。
-5. **Contact／shadow：**腿部曲率、皮膚、相鄰腿部與 hosiery yarn shadow 對亮度分布的影響。
-6. **Lighting／view：**入射角、觀察角、光源大小／方向、曝光、相機與背景。
+## 3. DeepSeek HLSL 範例的具體修正清單
 
-如果只提高 alpha，可能同時改變視覺透射、表面覆蓋感與重疊區亮度，卻無法正確修正纖維反射或 yarn shadow。反過來，只增加 specular，也無法補出針織孔隙與皮膚透射造成的整體明暗差。
+DeepSeek 的 HLSL 區塊適合作為概念草稿，不是可直接編譯或可直接採用的 implementation。主要問題：
 
-### 3.2 Denier 不能直接推導 opacity 或孔隙率
+1. `D_GGX_Aniso`、`V_SmithGGX_Aniso`、`D_LTC`、`C_sheen`、`R_table`、LUT 資料布局與取樣座標只有假設，沒有和本 branch helper、constant buffer、SRV slot 或 shader ABI 對接。
+2. `P0=0.08`、`dPMax=0.18`、`epsC=0.25`、`epsLock=0.60`、`d0=12`、`kappaFiber=0.02`、gap/fiber colors 全是 placeholder。未定義單位、量測來源及校準範圍，不能進入正式 material constants。
+3. `d0` 與 `kappaFiber` 必須使用互相一致的長度單位；Beer–Lambert exponent 必須 dimensionless。若吸收具波長差異，應以 RGB/spectral absorption data 表達，而不是單一未定義 scalar。
+4. `strain` 需先定義是 yarn axial strain、fabric principal strain、area strain，還是 legacy vertex stretch proxy；不同量不能互換。
+5. `stepLock` 會在鎖定點產生硬切換；需要連續性、導數行為與材料／幾何依據。
+6. `NoV^2` 不可在未驗證孔隙方向與投影模型前視為通用孔隙透射角度函數。
+7. `F0=0.045` 與現有 `F0=0.04` 只差 0.005；在光源、曝光、base response 未固定前，調這個值不會解決主要不確定性。
+8. `roughnessT/W` 的 0.55／0.45 只能作 sweep sample，不能直接替換 0.48／0.34。
+9. Sheen weight 與 coverage 的相乘方式需通過 energy／layering review，避免將同一覆蓋率重複乘入反射、alpha 與 transmission。
+10. HLSL 仍須遵守 SM5.0、pixel-shader derivatives 限制、constant-buffer packing、resource binding、D3D11 blend/depth state 與現有 C/HLSL ABI。不可將 `fwidth` 搬到 VS／CS。
 
-120D 是 yarn linear density 的產品標稱資訊；它本身不能唯一決定 filament count／DPF、covering level、yarn construction、stitch length、course/wale density、紗線長度面密度、孔隙率、纖維直徑或光學透射。Elastic=65 也只是目前固定的專案設定，不能未經定義就當作彈性纖維比例或 constitutive coefficient。
+## 4. 綜合後建議的材質架構
 
-因此，0.966 應留在 legacy baseline 區，不應直接擬合成「120D 的物理 opacity」。若未來要建立物理 coverage/transmission，至少要先取得紗線結構、單位面積紗長、knit geometry 與實物透射／反射資料。
+建議採用分層 hosiery appearance model，而非把整體材質改成單一 sheen 或單一 alpha：
 
-### 3.3 保留現有 anisotropic GGX 作為候選 baseline，而不是再疊一套高光
+| Layer | 責任 | 主要輸入 | 校準／驗收 |
+|---|---|---|---|
+| A. Fiber/yarn surface reflection | Fresnel、微表面與 yarn-oriented reflection | IOR／F0、roughness axes、yarn orientation、light geometry | directional reflectance／BRDF fitting |
+| B. Fiber aggregate scattering | 紗線／纖維集合體的柔和散射與 sheen-like response | fiber/yarn structure、covering、fiber scattering | measured yarn/fabric reflectance |
+| C. Knit geometry & coverage | wale/course、loop geometry、有效覆蓋與孔隙 | stitch length、course/wale density、yarn cross-section、stretch tensor | microscopy／image segmentation／geometry |
+| D. Pore transmission | 光線經針織孔隙穿透 | pore distribution、orientation、view/light direction、front/back layer | controlled transmission／BTDF |
+| E. Fiber/yarn transmission | 光線穿過染色纖維／紗線本體 | absorption、path length、dye、cross-section | spectral／RGB transmission |
+| F. Contact & intact-yarn shadow | 皮膚、相鄰腿與紗線遮蔽 | existing yarn depth／coverage、skin receiver | shadow map／contact visual checks |
+| G. Footprint aggregation | 近、中、遠距的顏色／coverage／normal／reflection 一致性 | pixel footprint、loop/yarn frequency、view distance | fixed-resolution multi-distance comparison |
 
-目前 active hosiery shader 已有 anisotropic GGX、Smith-style masking-shadowing term、Schlick Fresnel 與 wale/course roughness。較合理的下一步不是再疊一個 Gaussian strip 或額外 rim lobe，而是先取得實際目標照片與可控制的實物量測條件，再判斷：
+其中 A、F 有現成 baseline；C 有部分 procedural knit signals 與 derivative filtering，但不是 measured knit geometry；B、D、E 尚未建立可校準模型。這個分工可避免重複新增功能，也避免把現有的 `baseDensity` 或 `stretchedKnit` 重新包裝成物理量。
 
-- 高光方向是否與 wale／course orientation 相符；
-- lobe 寬度與 anisotropy 是否能對應真實紗線結構；
-- F0、roughness、光源強度與曝光是否互相補償而造成錯誤擬合；
-- 兩個 directional approximations 是否足以描述目標光源，還是需要明確的 area-light approximation。
+## 5. 材料輸入與校準閘門
 
-在沒有受控量測前，F0=0.04 與 roughness 0.34／0.48 仍只能視為可比較的起始參數。研究中的 BRDF 或 yarn model 也不能直接提供本專案 120D 樣本的參數值。
+### 5.1 120D 能提供什麼
 
-### 3.4 保留多尺度訊號，但驗收時必須跨視距
+120D 只能直接提供 yarn linear density。SI 換算為線質量密度：
 
-目前已有 footprint filtering，下一階段應先量化指定解析度、相機距離與腿部畫面尺寸下，knit／wale／slub 的可見頻率。近距離要避免細節被抹掉；中遠距離則要避免條紋 aliasing 或週期性閃爍。不能只在單一 zoom level 調到看似清楚便宣稱完成。
+- 120 denier = 133.333 dtex；
+- yarn linear density lambda = 1.333333×10⁻⁵ kg/m。
 
-可考慮將更高層級的 yarn appearance 以解析式聚合或查表形式加入，而不是為了照片中的微細結構直接建立數百萬條實體 fiber geometry。是否需要額外層級，必須以 target image 的實際細節尺度、GPU 成本與可見收益判斷。
+若使用 shell／patch solver，仍需單位面積紗長才能取得 areal mass density。120D 不能單獨推出 yarn diameter、filament count、DPF、fabric thickness、porosity、coverage、opacity 或 transmission。
 
-### 3.5 把 shadow、skin 與 transparency 分別驗收
+Elastic=65 仍是專案既有設定；沒有定義／產品規格佐證前，不得當作 elastane percentage 或 constitutive coefficient。
 
-Hosiery 覆蓋在皮膚上時，最終畫面不只由 hosiery pixel shader 決定。Skin receiver 的 yarn shadow、左右腿的透明重疊順序、腿部輪廓、皮膚底色及背景都可能改變觀察到的明度與對比。
+### 5.2 必須補齊的產品／樣本 metadata
 
-目前已知的 renderer 是 per-leg far-to-near、每腿 backface/frontface two-pass alpha rendering；它不是 OIT。若目標圖指出有重疊排序 artifact，應先確認錯誤發生在整腿排序、每腿 two-sided pass、depth state 還是 skin shadow，而不是直接替換整套 compositing 架構。
+至少需要：
+- 總紗線線密度與 ground/core yarn、cover yarn 的分項；
+- filament count／DPF、纖維截面與 yarn construction；
+- covering level、covering direction（若適用）；
+- stitch length、course/wale density、loop geometry；
+- yarn length per fabric area、fabric thickness、areal mass；
+- 受控單軸／雙軸伸長、腿模曲率與載荷狀態；
+- 黑色染料／finish 資訊（可取得時）；
+- 同一樣本在放鬆及受控伸長狀態下的反射、透射與顯微影像。
 
-### 3.6 先匹配拍攝／照明條件，再調材質
+沒有資料的欄位保留 unknown，不得以 DeepSeek 範例 placeholder 填補。
 
-一張實物照片同時包含材質、姿勢、照明、背景、相機投影、曝光、白平衡與後製。若不知道這些條件，單靠照片上的亮度差不能唯一反推出 F0、roughness 或 transmission。
+### 5.3 量測與照片比較
 
-取得目標圖後，至少應記錄：
+目標照片可用於整體視覺匹配，但不能單獨反推出 IOR、F0、roughness、porosity 或 spectral transmission。正式比較至少要固定：
+- 相機投影、焦距／視角、曝光、白平衡與 tone mapping；
+- 光源方向、尺寸、強度、色溫及環境填充；
+- 背景與皮膚底色；
+- 腿部姿勢、曲率、hosiery stretch／orientation；
+- 輸出解析度、viewport、render scale 與視距。
 
-- 原始檔解析度、裁切範圍、色彩 profile，以及是否經過社群平台壓縮；
-- 腿部姿勢、交疊關係、絲襪伸長狀態與可見區域；
-- 相機方向、透視／焦距或可推定的投影；
-- 主光源／補光／背景的方向、大小、色溫與強度線索；
-- 曝光、白平衡、tone mapping 與輸出 color space。
+若要校準反射，需 directional reflectance／BRDF 類資料；若要校準透射，需獨立 transmission／BTDF 測量。Laplanche 等人的壓力襪穿著式色度指標與 Ishizawa 等人的 sheerness 指標可協助設計外觀比較 protocol，但不能直接當作 shader alpha 或光譜透射率。
 
-在這些條件沒有對齊前，shader 參數只是在補償未知的拍攝差異，不應稱為物理校準。
+## 6. 多尺度訊號與即時渲染策略
 
-## 4. 暫定採納矩陣
+DeepSeek 提出 footprint 增大時同步聚合 color、alpha、reflection、normal 與 pore pattern，方向正確；但目前已對 knit、filament、slub、wale 使用 pixel-shader `fwidth`。後續應先量化現有 filtering 的實際效果，不要重複加入第二套同義 filtering。
 
-下表是根據現行專案 source 的建議處置，不代表已讀取 DeepSeek 的相應意見。
+建議：
+1. 先檢查四個 lane 的 frequency、amplitude 與 footprint transition，確認近距細節、中距紋理、遠距平均值是否連續。
+2. coverage、透射、normal relief 與 reflection lobe 必須以一致的 footprint／filtering 邏輯聚合，不能只 filter albedo 而讓 alpha 或 normal 保留 aliasing。
+3. 只有當固定解析度／距離比較證明現有 procedural lanes 不足，才研究 loop-level prefilter、analytic aggregation 或 LUT。
+4. 不因照片有微細紋理就建立大量實體 fiber geometry；先評估分層解析模型或預計算表的品質／成本。
+5. 不把 knitted sweater 的深 loop、parallax 或輪廓位移直接套到薄型 hosiery；可借用多尺度 aggregation 方法，幾何幅度必須由實物資料校準。
 
-| 技術方向 | 暫定處置 | 原因 |
+`fwidth`／`ddx`／`ddy` 僅能在 pixel shader 使用。若未來改為 compute shader 或 vertex stage，不可直接複製現有 footprint code，必須重新定義可用的 projection／LOD 資料流。
+
+## 7. 建議的實作與驗收順序
+
+### Phase 0 — 取得可用目標資料
+
+- 取得使用者指定 PNG 的實際檔案，而非只依賴 URL 或 DeepSeek 的文字描述。
+- 記錄照片是否經社群平台縮放／壓縮，並標示未知的曝光、白平衡、光源與相機資訊。
+- 若有實物，建立樣本 metadata 與受控 stretch／reflectance／transmission protocol。
+
+### Phase 1 — 凍結現有 A/B baseline
+
+- 保留現有 shader、透明 pass、skin、yarn shadow 與 white diagnostic background。
+- 固定相機、光源、曝光、背景、腿部姿勢、輸出尺寸與 zoom。
+- 建立近／中／遠三種 view 的可重複 render captures。
+- 分別保存 hosiery color、alpha／coverage、normal／detail、skin shadow 的診斷輸出；不以單一 final beauty image 判斷所有問題。
+
+### Phase 2 — 先分離 coverage 與 transmission
+
+- 將 legacy density heuristic 與任何新 porosity model 明確區隔。
+- 建立以 knit geometry／受控 strain 為輸入的 pore coverage candidate。
+- 分別測試 gap transmission 與 fiber/yarn transmission，先不加入 sheen。
+- 檢查透射是否與現有 alpha blending 重複計算，並定義 radiometric/compositing contract。
+
+### Phase 3 — 校準 surface reflection 與 yarn scattering
+
+- 以目前 anisotropic GGX 作 baseline。
+- 在固定光源下 sweep roughness axes、anisotropy 與 lobe energy；不要直接採用 0.55／0.45。
+- 以實物方向反射資料判斷是否需要 area-light approximation、fiber scattering 或 LTC-like sheen。
+- 確保新增 scattering 不重複計入現有兩個 directional GGX lobes。
+
+### Phase 4 — 多尺度 knit aggregation
+
+- 對照四個現有 detail lanes 的 footprint filtering。
+- 以固定解析度與視距比較 aliasing、moire、閃爍及細節消失。
+- 必要時才加入 loop-level aggregation／LUT，並量測 GPU cost。
+
+### Phase 5 — 整合 skin、shadow 與 transparent legs
+
+- 保留現有 far-to-near leg ordering、每腿 back/front two-pass 與 depth-write-disabled contract。
+- 保留 intact-yarn shadow 與 skin receiver。
+- 對左右腿重疊、膝窩、腳踝與 skirt/body occlusion 做專項驗收。
+- 若發現 sorting artifact，先定位到 leg ordering、two-sided pass、depth state 或 skin shadow；未有證據前不改成 OIT。
+
+### Phase 6 — 校準與性能驗收
+
+- 物理／外觀模型以受控實物資料驗收，不以舊 HTML 數值一致性代替。
+- Shader compile 由既有 `scripts/build.sh debug/release` 路徑執行，維持 `D3DCompile`／SM5.0 規格。
+- 性能比較需同一 GPU、driver、resolution、scene、camera、material、frame workload；同時量測 GPU pass、CPU submission、memory、texture traffic 與 end-to-end frame cost。
+- 只有當影像品質達標且成本可接受，才採納候選模型。單一 shader scope 變快或 FPS 上升不能代替視覺／物理驗收。
+
+## 8. 研究依據與適用範圍
+
+以下研究資料已列於專案研究文件，這裡只引用與本次設計直接相關者。它們支持模型結構與量測方法，不提供本專案 120D 黑色 hosiery 的可直接套用常數。
+
+### 8.1 紡織纖維與紗線外觀
+
+- Aliaga, C. et al. (2017), “An Appearance Model for Textile Fibers,” *Computer Graphics Forum*, 36(4), 35–45. DOI: [10.1111/cgf.13222](https://doi.org/10.1111/cgf.13222)。纖維層級散射與實測紗線外觀的建模參考。
+- Zhu, J. et al. (2023), “A Practical and Hierarchical Yarn-based Shading Model for Cloth,” *Computer Graphics Forum*, 42(4), e14894. DOI: [10.1111/cgf.14894](https://doi.org/10.1111/cgf.14894)。fiber／ply／yarn／fabric 分層與 dual-scattering 的即時聚合參考。
+- Irawan, P. & Marschner, S. (2012), “Specular Reflection from Woven Cloth,” *ACM Transactions on Graphics*, 31(1). DOI: [10.1145/2077341.2077352](https://doi.org/10.1145/2077341.2077352)。梭織纖維反射研究，只作 yarn orientation／fiber reflection 方法參考，不等同針織褲襪模型。
+- Heitz, E. (2014), “Understanding the Masking-Shadowing Function in Microfacet-Based BRDFs,” *Journal of Computer Graphics Techniques*, 3(2), 48–107. [JCGT paper](https://jcgt.org/published/0003/02/03/)。支援 microfacet masking-shadowing 理論理解，不提供 hosiery-specific roughness。
+
+### 8.2 針織結構與褲襪測量
+
+- Tomovska, E., Hes, L. & Zafirova, K. (2023), “Water vapour permeability of nylon pantyhose,” *Hemijska Industrija*, 77(3), 203–210. DOI: [10.2298/HEMIND230103019T](https://doi.org/10.2298/HEMIND230103019T)。樣本涉及不同 nylon yarn 與伸長狀態；其線密度範圍不能直接外插為 120D 的孔隙率。
+- Imrith, M. K., Unmar, R. & Rosunee, S. (2016), “Determination of Knitted Fabric Porosity Using Digital Imaging Techniques,” *Advances in Materials Science and Engineering*, 2016, 6470351. DOI: [10.1155/2016/6470351](https://doi.org/10.1155/2016/6470351)。支持以影像分析孔隙，並指出 knit geometry／loop density 的影響。
+- Morooka, H. et al. (1999), “Reflective Properties of Pantyhose Cloth as Analyzed by an Image Analysis System,” *Textile Research Journal*, 69(1), 68–74. DOI: [10.1177/004051759906900111](https://doi.org/10.1177/004051759906900111)。直接褲襪反射研究。
+- Matsumoto, Y. et al. (1999), “Light Transmittivity of an Extended Circular Plain Knitted Fabric,” *Textile Research Journal*, 69(9), 641–647. DOI: [10.1177/004051759906900904](https://doi.org/10.1177/004051759906900904)。針織物伸長與透射關係的研究參考。
+- Ishizawa, H. et al. (2004), “Control of Sheerness in Pantyhose Fabric,” *Journal of Textile Engineering*, 50(1), 12–16. DOI: [10.4188/jte.50.12](https://doi.org/10.4188/jte.50.12)。直接研究 covering level 與 pantyhose sheerness。
+- Laplanche, M.-A. et al. (2014), “New method to measure compression stockings transparency,” *Journal of Industrial Textiles*, 43(4), 577–592. DOI: [10.1177/1528083712471695](https://doi.org/10.1177/1528083712471695)。可參考穿著式色度比較 protocol；其指標不是 spectral transmission，也不是本專案 120D 的 alpha。
+
+### 8.3 研究證據的限制
+
+上述論文在專案研究文件中有作者、題名、出版資訊與 DOI／出版者頁面的核對紀錄。它們研究的材料、織法、壓力襪類型與量測條件各不相同；同行評審不代表其參數可外推到本專案產品。會議論文、期刊論文與技術文件的證據類型亦不可混稱。API／HLSL 行為以 Microsoft 官方文件為準，研究論文不取代 API 規格。
+
+## 9. 最終採納矩陣
+
+| DeepSeek 提案 | 結論 | 理由／前置條件 |
 |---|---|---|
-| 直接以 120D 設定物理 opacity／孔隙率 | 不採納 | Denier 不足以唯一決定紗線結構、面密度或透射。 |
-| 在目前 anisotropic GGX 上再加一組未量測的 Gaussian／rim highlight | 暫緩 | 現行 shader 已有兩個 provisional specular lobes；再疊加會增加參數耦合。 |
-| 以實物 yarn/fiber 研究建立分層反射 | 有條件保留 | 研究支持分層與多尺度建模，但應先確認資料需求、目標距離與即時成本。 |
-| 增加 knit／wale 紋理頻率與對比 | 暫緩 | 現有 shader 已有四個 footprint-filtered detail lanes；應先檢查 aliasing 與目標像素尺度。 |
-| 刪除 yarn shadow，只用一般 rim light 補輪廓 | 不採納 | 會失去已存在的 intact-yarn skin occlusion。 |
-| 直接改用 OIT 或 per-triangle transparency sorting | 暫緩 | 現行 pipeline 已固定 per-leg order 與 two-sided passes；尚無指定照片或 pixel evidence 證明此架構是問題根源。 |
-| 立刻改白色 diagnostic background | 不採納 | WORK_PROMPT 將清除色的移除時機保留給使用者決定。 |
-| 建立固定條件的 A/B render captures | 優先採納 | 可將 lighting、camera、pose、background 與 material 變因分離。 |
-| 以實物資料校準 F0／roughness／transmission | 優先採納 | 目前相關參數仍未校準；必須有可追溯的樣本與測量條件。 |
+| 分離 reflection、pore transmission、fiber transmission | **採納** | 這是最重要的架構方向；先定義輸入、能量與 compositing contract |
+| 保留 anisotropic GGX 並測試更寬 lobe | **採納但不直接改常數** | 現有已具備 GGX；roughness 0.55／0.45 僅作 sweep 候選 |
+| 加入 isotropic GGX 混合 | **暫緩** | 先確認現有兩個 directional lobes 與 area-light mismatch，不要重複增加反射瓣 |
+| LTC sheen | **暫緩作補充研究** | 幾何適用性、energy normalization、LUT 成本與樣本校準尚未證明 |
+| strain-dependent porosity | **採納概念、重建模型** | 必須使用定義清楚的 fabric/yarn strain 與 knit geometry；DeepSeek placeholder 不可用 |
+| Beer–Lambert fiber transmission | **採納物理形式作候選** | 必須取得吸收、路徑長度、截面與染色資料；不可直接用假設直徑公式 |
+| Fresnel transmission correction | **採納但重新分層** | 不同 gap/fiber path 不可共用一個無差別透射乘數 |
+| footprint-consistent filtering | **採納驗收方向** | 現有四個 lanes 已有 fwidth filtering，先測不足之處 |
+| 重做透明 pass／改 OIT | **不採納為預設方案** | 現有 pass 已存在；只在證實排序問題後針對性處理 |
+| 直接貼入 DeepSeek HLSL 範例 | **拒絕** | placeholders、輸入語意、ABI、blend contract 與物理量測均未完成 |
 
-## 5. 建議的下一輪渲染驗收流程
+## 10. 下一步與完成條件
 
-### Phase 0：補齊目標資料
+本文件確立的下一步不是立即修改 `shaders/hosiery.hlsl`，而是：
 
-取得 DeepSeek 分享的完整建議文字或可讀取的匯出檔；取得目標 PNG 原始檔。記錄 DeepSeek 每項建議的原文、上下文與其使用的假設，再逐點映射到本文件第 2 節的現行 source，避免把已完成的功能列為待辦。
+1. 取得指定 PNG 的可讀檔案，補做獨立的視覺特徵記錄；若能取得實物，建立對應材料 metadata。
+2. 固定相機／光源／曝光／背景與姿勢，建立現有 shader 的近、中、遠距 baseline。
+3. 把 reflection、coverage、gap transmission、fiber transmission、skin shadow 分開建立可觀察輸出與驗收指標。
+4. 先以現有 GGX 做 controlled parameter sweep，再決定是否需要額外 fiber scattering／LTC。
+5. 只有在材料輸入與 radiometric contract 清楚後，才編寫新 shader；進入任何 shader optimization 前重新遵守 D3D_11_1_OPT_GUIDE 閘門。
 
-對照片先做資料盤點，不先調 shader。若圖片只有平台轉碼版本，需記錄其可能的壓縮、縮放與色彩 profile 限制。
+**完成標準：**能指出每個可見效果由哪一層產生、每個參數的來源與單位、哪些參數仍 uncalibrated、使用何種受控影像／量測驗收，以及其 GPU／CPU 成本。未達成前，只能稱為 visually guided prototype，不能稱為已校準的真實 120D hosiery optical model。
 
-### Phase 1：建立固定 A/B baseline
+## 11. 專案內部規格與 source 索引
 
-固定 viewport resolution、camera、body pose、hosiery stretch state、背景、render-target color space、燈光與曝光。保留目前白色 diagnostic background 作為既有 native baseline；如果要與目標照片的背景不同，先採用裁切／區域比較或獨立測試條件，不要直接改正式 clear path。
-
-至少留存：
-- Current full material render。
-- Base/albedo-only diagnostic。
-- Coverage/alpha diagnostic。
-- Knit/detail diagnostic。
-- Specular-only diagnostic。
-- Yarn-shadow-only diagnostic。
-
-這些是建議的診斷輸出，不表示目前程式已經有上述所有 debug modes；新增 HLSL diagnostic 前仍須先遵守 D3D_11_1_OPT_GUIDE 與 shader acceptance policy。
-
-### Phase 2：先分離 coverage/transmission 與 surface reflection
-
-以可追溯實物樣本測量反射與透射，或至少取得廠商 yarn construction、covering level、filament count／DPF、stitch length、course/wale density 與紗長面密度。沒有量測時，將相關參數明確標示 uncalibrated，不用照片單一 RGB 值倒推出物理常數。
-
-### Phase 3：校準 BRDF 與 yarn orientation
-
-保持相同 geometry、coverage 與 shadow，逐一調整 anisotropy、roughness、F0 與 light model；每次只改一類參數。使用多個 light/view angles 比較 lobe 方向、寬度與強度，避免用提高 base color 或 alpha 去掩蓋錯誤反射。
-
-### Phase 4：檢查多尺度 knit detail
-
-在近、中、遠三種可見尺寸檢查四個 detail lanes 的 aliasing、moire、contrast loss 與 pattern stability。只有在固定解析度下證明現有 fwidth filtering 不足時，才引入新的 filtering／aggregation path。
-
-### Phase 5：整合 shadow／skin／transparent legs
-
-先固定 material parameters，再驗收每腿 yarn shadow、皮膚明度、左右腿重疊與裙料遮蔽。若畫面問題只在特定 pose／camera 出現，先定位是 shadow receiver、per-leg sort 還是 depth state，而不是同時改動所有 passes。
-
-每個階段都要保留 baseline、單變因 A/B 結果、所用參數、測試姿勢與 GPU timing。材質外觀驗收與 shader micro-optimization 必須分開；性能改善不能取代視覺驗收，視覺相似也不能證明物理參數正確。
-
-## 6. 研究依據與引用範圍
-
-以下引用均列出可核實的出版頁或 DOI。本文不直接摘錄英文原文，因此沒有未附翻譯的英文長引文。論文僅用來支持一般建模方向，不把論文案例中的參數直接移植成專案 120D 的材質常數。
-
-### 6.1 Fiber scattering
-
-**Carlos Aliaga, Carlos Castillo, Diego Gutierrez, Miguel A. Otaduy, Jorge Lopez-Moreno, and Adrian Jarabo (2017).** An Appearance Model for Textile Fibers. Computer Graphics Forum, 36(4), 35–45. DOI: [10.1111/cgf.13222](https://doi.org/10.1111/cgf.13222). 出版頁：[Wiley Online Library](https://onlinelibrary.wiley.com/doi/10.1111/cgf.13222)。
-
-此研究將單根纖維的形狀、光學與幾何性質納入散射模型，並以紗線量測作為依據。它支持「纖維結構會影響布料的多尺度外觀」這個方向，但不是特定黑色 120D 褲襪的 F0、roughness 或透射參數表。
-
-### 6.2 Hierarchical yarn shading
-
-**Junqiu Zhu, Zahra Montazeri, Julien Aubry, Ling-Qi Yan, and Andrea Weidlich (2023).** A Practical and Hierarchical Yarn-based Shading Model for Cloth. Computer Graphics Forum, 42(4), e14894. DOI: [10.1111/cgf.14894](https://doi.org/10.1111/cgf.14894). 出版頁：[Wiley Online Library](https://onlinelibrary.wiley.com/doi/full/10.1111/cgf.14894)。
-
-此研究以纖維、ply、yarn、布料的階層結構聚合 shading，目的之一是避免實際建立大量細部纖維幾何的成本。它支持評估解析式或階層式 yarn representation，但研究對象與專案的即時 hosiery pass 不完全相同，不能直接照搬 shader 或假設其參數可用。
-
-### 6.3 Direct pantyhose reflection measurements
-
-**Hideo Morooka, Kiyohito Wakashima, Yoichi Matsumoto, and Harumi Morooka (1999).** Reflective Properties of Pantyhose Cloth as Analyzed by an Image Analysis System. Textile Research Journal, 69(1), 68–74. DOI: [10.1177/004051759906900111](https://doi.org/10.1177/004051759906900111). 出版頁：[SAGE Journals](https://journals.sagepub.com/doi/10.1177/004051759906900111)。
-
-此研究以可調整入射／觀察角度的光學影像系統，分析不同紗線結構的褲襪織物反射。它直接支持「褲襪反射必須在不同入射角及觀察角下量測」，而不是只依一張未校準照片設定單一高光係數。
-
-### 6.4 Covering level 與 sheerness
-
-**Hiroaki Ishizawa, Lina Wakako, Hiroyuki Kanai, Kazuo Shinohara, Toyonori Nishimatsu, Hirofusa Shirai, Yo-ichi Matsumoto, and Hideo Morooka (2004).** Control of Sheerness in Pantyhose Fabric. Journal of Textile Engineering, 50(1), 12–16. DOI: [10.4188/jte.50.12](https://doi.org/10.4188/jte.50.12). 出版頁：[J-STAGE](https://www.jstage.jst.go.jp/article/jte/50/1/50_1_12/_article/-char/en)。
-
-此研究指出單包覆紗的 covering level 會影響褲襪外觀與 sheerness，並討論穿著／未穿著腿部之間的 lightness difference。它支持將 covering level 視為需要記錄的紗線資料，但無法代替本專案 120D 樣本的實際規格與測量。
-
-### 6.5 Microfacet masking-shadowing
-
-**Eric Heitz (2014).** Understanding the Masking-Shadowing Function in Microfacet-Based BRDFs. Journal of Computer Graphics Techniques, 3(2), 48–107. [JCGT article](http://jcgt.org/published/0003/02/03/)。
-
-此文討論 microfacet BRDF 中 masking-shadowing 的幾何意義與正規化條件，可作為檢查現行 anisotropic GGX geometry term 的理論參考。它不提供褲襪紗線的光學參數。
-
-### 6.6 Peer-review policy verification
-
-- Computer Graphics Forum：[Wiley author information](https://onlinelibrary.wiley.com/page/journal/14678659/homepage/ForAuthors.html) 說明投稿稿件由 referees 評閱並遵循期刊 peer-review 程序。
-- Textile Research Journal：[SAGE submission guidelines](https://journals.sagepub.com/author-instructions/trj) 說明合格稿件由具資格的人員審查，並列出其 double-anonymized review policy。
-- Journal of Computer Graphics Techniques：[JCGT about](https://jcgt.org/about.html) 明確說明該刊採 peer review。
-- Ishizawa 等人的 JTE 論文亦可由 [University of Toyama research record](https://u-toyama.elsevierpure.com/en/publications/control-of-sheerness-in-pantyhose-fabric/) 核對其 peer-reviewed article 記錄。
-
-### 6.7 專案內部依據
-
-- [WORK_PROMPT.txt](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/WORK_PROMPT.txt)：scope、材料資料優先序、white diagnostic background、HLSL gate 與 log trust policy。
-- [IMPLEMENT_PLAN.md §9、§9.1、§12](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/IMPLEMENT_PLAN.md)：render pass、hosiery 輸入閘門與材料／optics acceptance 順序。
-- [IMPLEMENT_DETAIL.md §7.10](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/IMPLEMENT_DETAIL.md)：目前 HLSL、資產、renderer ABI 與 material pipeline。
-- [HOSIERY_DENIER_AND_RENDERING.md](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/HOSIERY_DENIER_AND_RENDERING.md)：denier 限制、褲襪量測、分層紡織外觀與校準階段。
-- [D3D_11_1_OPT_GUIDE](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/D3D_11_1_OPT_GUIDE)：Feature Level／Shader Model、pixel derivatives 與 HLSL optimization gate。
-- [Latest compile log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/compile.log)；[latest Debug runtime log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/debug.log)。
-
-## 7. 完成 DeepSeek／目標圖綜合所需資料
-
-取得下列兩項後，才能把本文件從專案端草案升級為真正的逐點綜合：
-
-1. DeepSeek 分享的完整文字、PDF 或可讀取匯出檔；保留每項建議的上下文與模型提出的前提。
-2. 使用者指定目標圖的原始 PNG 上傳檔；若只有社群平台轉碼版本，需一併標示來源與可能的縮放／壓縮。
-
-屆時應對每一項 DeepSeek 建議記錄：原始主張、其假設、與 stable branch 現況是否重複、與實物研究是否相容、對應的驗收方法、採納／修正／拒絕理由。對目標圖則先列可觀察特徵與不確定因素，再決定需要調整的 material layer。完成之前，不應把任何未讀取的 DeepSeek 建議或未取得的照片特徵寫成既定結論。
+- [WORK_PROMPT.txt](WORK_PROMPT.txt)：固定 scope、材料優先序、白色診斷背景、HLSL gate 與測試政策。
+- [IMPLEMENT_PLAN.md §8–9.1](IMPLEMENT_PLAN.md)：優化採納順序、HLSL 前置閘門、render pass 與 hosiery input gate。
+- [IMPLEMENT_DETAIL.md §7.10](IMPLEMENT_DETAIL.md)：目前 shader、材質參數、C/HLSL ABI 與 render integration。
+- [HOSIERY_PHYSICS_ROADMAP.md](HOSIERY_PHYSICS_ROADMAP.md)：物理模型與驗收目標。
+- [HOSIERY_DENIER_AND_RENDERING.md](HOSIERY_DENIER_AND_RENDERING.md)：120D、褲襪量測、紡織外觀研究與校準限制。
+- [SILK_REF.md](SILK_REF.md)：`silk.html` legacy source audit；不是新物理材質規範。
+- [D3D_11_1_OPT_GUIDE](D3D_11_1_OPT_GUIDE)：D3D11.1／SM5.0 API、HLSL 與效能風險索引。
+- [tests/compile.log](../tests/compile.log)、[tests/debug.log](../tests/debug.log)：目前人工 build／runtime 紀錄；數值解讀依各 scope 的實際涵蓋範圍。
