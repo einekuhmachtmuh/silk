@@ -3366,6 +3366,9 @@ static int silk_skirt_simulation_step_internal(
 
 	for (node = 0u; node < simulation->node_count; ++node)
 	{
+		if (simulation->mobility[node] == 0.0f)
+			continue;
+
 		const SilkVec3 current = simulation->positions[node];
 		const SilkVec3 previous = simulation->previous_positions[node];
 		const SilkVec3 rest_point = rest[node];
@@ -3387,9 +3390,6 @@ static int silk_skirt_simulation_step_internal(
 		double acceleration_y;
 		double acceleration_z;
 		SilkVec3 next;
-
-		if (simulation->mobility[node] == 0.0f)
-			continue;
 
 		if (speed > 0.005)
 		{
@@ -3520,14 +3520,23 @@ static int silk_skirt_simulation_step_internal(
 				const size_t b = (size_t)simulation->edge_nodes[edge_offset + 1u];
 				const double constraint_factor =
 					simulation->edge_constraint_factors[edge];
-				const SilkVec3 pa = simulation->positions[a];
-				const SilkVec3 pb = simulation->positions[b];
-				const double dx = (double)pb.x - (double)pa.x;
-				const double dy = (double)pb.y - (double)pa.y;
-				const double dz = (double)pb.z - (double)pa.z;
-				const double length = sqrt(dx * dx + dy * dy + dz * dz);
+				SilkVec3 pa;
+				SilkVec3 pb;
+				double dx;
+				double dy;
+				double dz;
+				double length;
 
-				if (constraint_factor == 0.0 || length < 1.0e-6)
+				if (constraint_factor == 0.0)
+					continue;
+				pa = simulation->positions[a];
+				pb = simulation->positions[b];
+				dx = (double)pb.x - (double)pa.x;
+				dy = (double)pb.y - (double)pa.y;
+				dz = (double)pb.z - (double)pa.z;
+				length = sqrt(dx * dx + dy * dy + dz * dz);
+
+				if (length < 1.0e-6)
 					continue;
 				if (!isfinite(length))
 					return 0;
