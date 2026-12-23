@@ -2785,3 +2785,10 @@ Source files and relevant call sites were read back from the branch after commit
 - `silk_geometry_rebuild_stocking_derived_data` now receives that buffer explicitly, clears and uses it as the temporary area-weighted normal accumulator, and copies to the output staging buffer only after finalization and bounds computation succeed. On failure, the accumulation scratch may change, but output normals/bounds and authoritative mesh state remain unchanged.
 - This removes the remaining per-chart temporary-normal allocation from the stocking derived-data path. After first-use allocation, that path performs no heap allocation per update.
 - Updated `geometry.h`, the function contract in `IMPLEMENT_DETAIL.md`, and current status/report documents. No test/build/image verification was run after this follow-up.
+
+
+### GGX dot-product reuse follow-up
+- Reused the pixel shader's existing `facing` dot as `NoV`; no second normal/view dot is needed.
+- Compute softbox and edge light dot products once, reuse the raw values for `NoL`, diffuse weighting and anisotropic `lambda`, and pass them into the GGX helper. The light-side lambda clamps the same raw dot to the same (1.0e-5) lower bound as before.
+- The original `max(dot,0)` and `saturate(dot)` consumers retain their distinct clamping behavior; no BRDF terms or derivative operations were removed.
+- This is source-level ALU reuse only; SM5 bytecode and GPU timestamp comparison remain outstanding.
