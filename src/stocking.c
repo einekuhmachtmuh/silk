@@ -2655,22 +2655,24 @@ int silk_stocking_update_derived_data(
 
 	for (chart_index = 0u; chart_index < 2u; ++chart_index)
 	{
-		const SilkStockingMesh *mesh = &meshes[chart_index];
+		SilkStockingMesh *mesh = &meshes[chart_index];
 
 		if (mesh->vertex_count > SIZE_MAX / sizeof(*normal_buffers[chart_index]) ||
 			mesh->vertex_count > SIZE_MAX / sizeof(*stretch_buffers[chart_index]))
-		{
 			goto cleanup;
-		}
-		normal_buffers[chart_index] = (SilkVec3 *)malloc(
-			mesh->vertex_count * sizeof(*normal_buffers[chart_index]));
-		stretch_buffers[chart_index] = (float *)malloc(
-			mesh->vertex_count * sizeof(*stretch_buffers[chart_index]));
-		if (normal_buffers[chart_index] == NULL ||
-			stretch_buffers[chart_index] == NULL)
-		{
+
+		if (mesh->derived_normal_scratch == NULL)
+			mesh->derived_normal_scratch = (SilkVec3 *)malloc(
+				mesh->vertex_count * sizeof(*mesh->derived_normal_scratch));
+		if (mesh->derived_stretch_scratch == NULL)
+			mesh->derived_stretch_scratch = (float *)malloc(
+				mesh->vertex_count * sizeof(*mesh->derived_stretch_scratch));
+		if (mesh->derived_normal_scratch == NULL ||
+			mesh->derived_stretch_scratch == NULL)
 			goto cleanup;
-		}
+
+		normal_buffers[chart_index] = mesh->derived_normal_scratch;
+		stretch_buffers[chart_index] = mesh->derived_stretch_scratch;
 		memcpy(
 			stretch_buffers[chart_index],
 			mesh->stretch,
@@ -2749,9 +2751,6 @@ int silk_stocking_update_derived_data(
 	result = 1;
 
 cleanup:
-	free(normal_buffers[0]);
-	free(normal_buffers[1]);
-	free(stretch_buffers[0]);
-	free(stretch_buffers[1]);
+	/* Scratch storage belongs to the two SilkStockingMesh owners. */
 	return result;
 }
