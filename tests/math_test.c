@@ -3752,12 +3752,15 @@ static int silk_test_skirt_direct_drag(
 	{
 		const SilkVec3 point = simulation->render_mesh.positions[pin_index];
 		const SilkVec3 normal = simulation->render_mesh.normals[pin_index];
+		const double normal_length = hypot(
+			hypot((double)normal.x, (double)normal.y), (double)normal.z);
 		SILK_TEST_CHECK(silk_math_is_finite_float(point.x) &&
 			silk_math_is_finite_float(point.y) &&
 			silk_math_is_finite_float(point.z));
 		SILK_TEST_CHECK(silk_math_is_finite_float(normal.x) &&
 			silk_math_is_finite_float(normal.y) &&
-			silk_math_is_finite_float(normal.z));
+			silk_math_is_finite_float(normal.z) &&
+			(normal_length == 0.0 || fabs(normal_length - 1.0) <= 1.0e-5));
 	}
 	{
 		const SilkGeometryMesh *hem_mesh = &simulation->hem_facing_mesh;
@@ -3779,6 +3782,8 @@ static int silk_test_skirt_direct_drag(
 				const size_t vertex = first_vertex + column;
 				const SilkVec3 point = hem_mesh->positions[vertex];
 				const SilkVec3 normal = hem_mesh->normals[vertex];
+				const double normal_length = hypot(
+					hypot((double)normal.x, (double)normal.y), (double)normal.z);
 
 				SILK_TEST_CHECK(silk_math_is_finite_float(point.x) &&
 					silk_math_is_finite_float(point.y) &&
@@ -3786,6 +3791,7 @@ static int silk_test_skirt_direct_drag(
 					silk_math_is_finite_float(normal.x) &&
 					silk_math_is_finite_float(normal.y) &&
 					silk_math_is_finite_float(normal.z) &&
+					(normal_length == 0.0 || fabs(normal_length - 1.0) <= 1.0e-5) &&
 					silk_math_is_finite_float(hem_mesh->uvs[vertex * 2u]) &&
 					silk_math_is_finite_float(hem_mesh->uvs[vertex * 2u + 1u]));
 				SILK_TEST_CHECK(hem_mesh->uvs[vertex * 2u + 1u] == row_v);
