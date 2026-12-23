@@ -2771,3 +2771,10 @@ Source files and relevant call sites were read back from the branch after commit
 - 尚未執行目標 Windows/UCRT Debug／Release build、`make test`、SM5.0 D3DCompile、DXBC inspection、D3D11.1 runtime、GPU timestamp 或 image comparison。
 - 因此只確認預定 source transformations 與文件同步，不能宣稱已編譯、測試通過、視覺等價或性能提升。下一步須由目標機執行完整 build/test，並以固定實機條件重新測量。
 
+
+
+### Additional HLSL/CPU constant precomputation
+- `src/renderer.c` now normalizes hosiery view/key/edge vectors once per frame after body-local transformation; skirt constants continue receiving their original unnormalized vectors and are unchanged.
+- The animated softbox direction is computed and normalized once on CPU, then uploaded in the previously unused `phase.yzw` components. `phase.x` and the 128-byte cbuffer layout remain unchanged.
+- `shaders/hosiery.hlsl` now consumes the normalized cbuffer directions directly and uses `phase.yzw` for the softbox; this removes repeated per-pixel normalize operations and softbox sine. The mathematical directions are unchanged, but CPU/GPU floating-point rounding can differ in the final bits; target image comparison is mandatory.
+- No target-machine build, SM5 compile, GPU timing or screenshot comparison has been run after this change.
