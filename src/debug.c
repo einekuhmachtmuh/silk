@@ -10,7 +10,7 @@
 
 #ifdef SILK_DEBUG
 
-#define SILK_DEBUG_CPU_METRIC_CAPACITY 32u
+#define SILK_DEBUG_CPU_METRIC_CAPACITY 40u
 #define SILK_DEBUG_GPU_METRIC_CAPACITY 24u
 
 typedef struct SilkDebugGpuMetric

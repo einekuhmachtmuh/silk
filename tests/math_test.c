@@ -7574,7 +7574,13 @@ static int silk_test_stocking_derived_data_failure_is_atomic(
 	const SilkStockingDrag *drag)
 {
 	SilkVec3 *saved_normals[2] = {NULL, NULL};
+	SilkVec3 *reference_normals[2] = {NULL, NULL};
+	SilkVec3 *staged_normals[2] = {NULL, NULL};
 	float *saved_stretch[2] = {NULL, NULL};
+	SilkVec3 reference_bounds_center[2];
+	SilkVec3 staged_bounds_center[2];
+	float reference_bounds_radius[2];
+	float staged_bounds_radius[2];
 	SilkVec3 saved_bounds_center[2];
 	float saved_bounds_radius[2];
 	float saved_position_x = 0.0f;
@@ -7592,11 +7598,38 @@ static int silk_test_stocking_derived_data_failure_is_atomic(
 		const SilkStockingMesh *mesh = &scene->stockings[chart_index];
 		saved_normals[chart_index] = (SilkVec3 *)malloc(
 			mesh->vertex_count * sizeof(*saved_normals[chart_index]));
+		reference_normals[chart_index] = (SilkVec3 *)malloc(
+			mesh->vertex_count * sizeof(*reference_normals[chart_index]));
+		staged_normals[chart_index] = (SilkVec3 *)malloc(
+			mesh->vertex_count * sizeof(*staged_normals[chart_index]));
 		saved_stretch[chart_index] = (float *)malloc(
 			mesh->vertex_count * sizeof(*saved_stretch[chart_index]));
 		SILK_FIXTURE_CHECK(
 			saved_normals[chart_index] != NULL &&
+			reference_normals[chart_index] != NULL &&
+			staged_normals[chart_index] != NULL &&
 			saved_stretch[chart_index] != NULL);
+		SILK_FIXTURE_CHECK(silk_geometry_rebuild_stocking_derived_data(
+			mesh, mesh->positions, reference_normals[chart_index],
+			&reference_bounds_center[chart_index],
+			&reference_bounds_radius[chart_index]));
+		SILK_FIXTURE_CHECK(silk_geometry_rebuild_stocking_derived_data_staged(
+			mesh, mesh->positions, staged_normals[chart_index],
+			&staged_bounds_center[chart_index],
+			&staged_bounds_radius[chart_index]));
+		SILK_FIXTURE_CHECK(memcmp(
+			reference_normals[chart_index],
+			staged_normals[chart_index],
+			mesh->vertex_count * sizeof(*reference_normals[chart_index])) == 0);
+		SILK_FIXTURE_CHECK(
+			reference_bounds_center[chart_index].x == staged_bounds_center[chart_index].x &&
+			reference_bounds_center[chart_index].y == staged_bounds_center[chart_index].y &&
+			reference_bounds_center[chart_index].z == staged_bounds_center[chart_index].z &&
+			reference_bounds_radius[chart_index] == staged_bounds_radius[chart_index]);
+		free(reference_normals[chart_index]);
+		reference_normals[chart_index] = NULL;
+		free(staged_normals[chart_index]);
+		staged_normals[chart_index] = NULL;
 		memcpy(
 			saved_normals[chart_index],
 			mesh->normals,
@@ -7642,6 +7675,10 @@ cleanup:
 		scene->stockings[1].positions[0].x = saved_position_x;
 	free(saved_normals[0]);
 	free(saved_normals[1]);
+	free(reference_normals[0]);
+	free(reference_normals[1]);
+	free(staged_normals[0]);
+	free(staged_normals[1]);
 	free(saved_stretch[0]);
 	free(saved_stretch[1]);
 #undef SILK_FIXTURE_CHECK

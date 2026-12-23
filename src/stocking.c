@@ -2,6 +2,7 @@
 #include "skirt.h"
 #include "silk_math.h"
 #include "jobs.h"
+#include "debug.h"
 
 #include <float.h>
 #include <math.h>
@@ -2596,7 +2597,7 @@ static int silk_stocking_rebuild_chart_range(
 	for (chart_index = begin; chart_index < end; ++chart_index)
 	{
 		const SilkStockingMesh *mesh = &context->meshes[chart_index];
-		if (!silk_geometry_rebuild_stocking_derived_data(
+		if (!silk_geometry_rebuild_stocking_derived_data_staged(
 				mesh, mesh->positions, context->normal_buffers[chart_index],
 				&context->bounds_centers[chart_index],
 				&context->bounds_radii[chart_index]))
@@ -2678,44 +2679,63 @@ int silk_stocking_update_derived_data(
 	}
 
 	{
+		int rebuild_succeeded;
 		SilkStockingDerivedChartContext context;
 		context.meshes = meshes;
 		context.normal_buffers = normal_buffers;
 		context.bounds_centers = bounds_centers;
 		context.bounds_radii = bounds_radii;
-		if (!silk_jobs_parallel_for(
-				2u, 1u, silk_stocking_rebuild_chart_range, &context))
+		SILK_DEBUG_CPU_BEGIN(stock_derived_chart_rebuild_timer);
+		rebuild_succeeded = silk_jobs_parallel_for(
+			2u, 1u, silk_stocking_rebuild_chart_range, &context);
+		SILK_DEBUG_CPU_END(
+			stock_derived_chart_rebuild_timer,
+			"stocking.derived_data.chart_rebuild");
+		if (!rebuild_succeeded)
 			goto cleanup;
 	}
 
-	if (has_leg_patch)
 	{
-		const size_t chart_index = leg_patch->side < 0 ? 0u : 1u;
-		if (!silk_stocking_update_leg_strain(
-			leg_patch, &meshes[chart_index],
-			stretch_buffers[chart_index]))
+		int strain_succeeded;
+		SILK_DEBUG_CPU_BEGIN(stock_derived_strain_timer);
+		if (has_leg_patch)
 		{
-			goto cleanup;
+			const size_t chart_index = leg_patch->side < 0 ? 0u : 1u;
+			strain_succeeded = silk_stocking_update_leg_strain(
+				leg_patch, &meshes[chart_index],
+				stretch_buffers[chart_index]);
 		}
-	}
-	else if (!silk_stocking_update_rise_strain(
-			rise_patch, meshes, stretch_buffers))
-	{
-		goto cleanup;
+		else
+		{
+			strain_succeeded = silk_stocking_update_rise_strain(
+				rise_patch, meshes, stretch_buffers);
+		}
+		SILK_DEBUG_CPU_END(
+			stock_derived_strain_timer,
+			"stocking.derived_data.strain");
+		if (!strain_succeeded)
+			goto cleanup;
 	}
 
-	if (!silk_geometry_update_rise_stitch_normals(
+	{
+		int stitch_normals_succeeded;
+		SILK_DEBUG_CPU_BEGIN(stock_derived_stitch_normals_timer);
+		stitch_normals_succeeded = silk_geometry_update_rise_stitch_normals(
 			rise_graph,
 			&meshes[0],
 			meshes[0].positions,
 			normal_buffers[0],
 			&meshes[1],
 			meshes[1].positions,
-			normal_buffers[1]))
-	{
-		goto cleanup;
+			normal_buffers[1]);
+		SILK_DEBUG_CPU_END(
+			stock_derived_stitch_normals_timer,
+			"stocking.derived_data.stitch_normals");
+		if (!stitch_normals_succeeded)
+			goto cleanup;
 	}
 
+	SILK_DEBUG_CPU_BEGIN(stock_derived_validate_commit_timer);
 	for (chart_index = 0u; chart_index < 2u; ++chart_index)
 	{
 		const SilkStockingMesh *mesh = &meshes[chart_index];
@@ -2745,6 +2765,9 @@ int silk_stocking_update_derived_data(
 		mesh->bounds_center = bounds_centers[chart_index];
 		mesh->bounds_radius = bounds_radii[chart_index];
 	}
+	SILK_DEBUG_CPU_END(
+		stock_derived_validate_commit_timer,
+		"stocking.derived_data.validate_commit");
 
 	result = 1;
 

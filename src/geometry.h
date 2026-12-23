@@ -486,6 +486,19 @@ int silk_geometry_rebuild_stocking_derived_data(
 	float *bounds_radius);
 
 /*
+ * Rebuild stocking derived data directly into a caller-owned normal scratch
+ * buffer. The buffer must not alias mesh->normals or positions; its contents
+ * are unspecified on failure. Bounds outputs remain unchanged on failure.
+ * This is for a higher-level transaction that discards scratch on failure.
+ */
+int silk_geometry_rebuild_stocking_derived_data_staged(
+	const SilkStockingMesh *mesh,
+	const SilkVec3 *positions,
+	SilkVec3 *normals,
+	SilkVec3 *bounds_center,
+	float *bounds_radius);
+
+/*
  * Build source-quantized cross-chart rise identities and CSR topology.
  * chart_index 0 is the side=-1 mesh; chart_index 1 is side=+1.
  * Missing rise_ids entries use SILK_GEOMETRY_INVALID_RISE_ID. Node ranges

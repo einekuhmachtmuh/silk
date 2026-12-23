@@ -6687,15 +6687,17 @@ failure:
 	return 0;
 }
 
-int silk_geometry_rebuild_stocking_derived_data(
+static int silk_geometry_rebuild_stocking_derived_data_internal(
 	const SilkStockingMesh *mesh,
 	const SilkVec3 *positions,
 	SilkVec3 *normals,
 	SilkVec3 *bounds_center,
-	float *bounds_radius)
+	float *bounds_radius,
+	int use_output_scratch)
 {
 	SilkGeometryMesh normal_view = {0};
 	SilkVec3 *temporary_normals = NULL;
+	SilkVec3 *working_normals;
 	SilkVec3 temporary_bounds_center;
 	float temporary_bounds_radius;
 	size_t index_offset;
@@ -6703,6 +6705,8 @@ int silk_geometry_rebuild_stocking_derived_data(
 	if (mesh == NULL || positions == NULL || normals == NULL ||
 		bounds_center == NULL || bounds_radius == NULL ||
 		positions == normals ||
+		(use_output_scratch != 0 && use_output_scratch != 1) ||
+		(use_output_scratch && normals == mesh->normals) ||
 		(mesh->side != -1 && mesh->side != 1) ||
 		!silk_geometry_valid_point(mesh->rest_bounds_center) ||
 		!isfinite((double)mesh->rest_bounds_radius) || mesh->rest_bounds_radius < 0.0f ||
@@ -6714,11 +6718,20 @@ int silk_geometry_rebuild_stocking_derived_data(
 		return 0;
 	}
 
-	temporary_normals = (SilkVec3 *)calloc(
-		mesh->vertex_count, sizeof(*temporary_normals));
-	if (temporary_normals == NULL)
+	if (use_output_scratch)
 	{
-		return 0;
+		working_normals = normals;
+		memset(working_normals, 0, mesh->vertex_count * sizeof(*working_normals));
+	}
+	else
+	{
+		temporary_normals = (SilkVec3 *)calloc(
+			mesh->vertex_count, sizeof(*temporary_normals));
+		if (temporary_normals == NULL)
+		{
+			return 0;
+		}
+		working_normals = temporary_normals;
 	}
 
 	for (index_offset = 0u; index_offset < mesh->index_count; index_offset += 3u)
@@ -6760,18 +6773,18 @@ int silk_geometry_rebuild_stocking_derived_data(
 		normal_z = edge_ab_x * edge_ac_y - edge_ab_y * edge_ac_x;
 
 		if (!silk_geometry_accumulate_mesh_normal(
-				&temporary_normals[index_a], normal_x, normal_y, normal_z) ||
+				&working_normals[index_a], normal_x, normal_y, normal_z) ||
 			!silk_geometry_accumulate_mesh_normal(
-				&temporary_normals[index_b], normal_x, normal_y, normal_z) ||
+				&working_normals[index_b], normal_x, normal_y, normal_z) ||
 			!silk_geometry_accumulate_mesh_normal(
-				&temporary_normals[index_c], normal_x, normal_y, normal_z))
+				&working_normals[index_c], normal_x, normal_y, normal_z))
 		{
 			goto failure;
 		}
 	}
 
 	normal_view.positions = (SilkVec3 *)positions;
-	normal_view.normals = temporary_normals;
+	normal_view.normals = working_normals;
 	normal_view.indices = mesh->indices;
 	normal_view.vertex_count = mesh->vertex_count;
 	normal_view.index_count = mesh->index_count;
@@ -6784,10 +6797,13 @@ int silk_geometry_rebuild_stocking_derived_data(
 
 	temporary_bounds_center = normal_view.bounds_center;
 	temporary_bounds_radius = normal_view.bounds_radius;
-	memcpy(
-		normals,
-		temporary_normals,
-		mesh->vertex_count * sizeof(*normals));
+	if (!use_output_scratch)
+	{
+		memcpy(
+			normals,
+			working_normals,
+			mesh->vertex_count * sizeof(*normals));
+	}
 	*bounds_center = temporary_bounds_center;
 	*bounds_radius = temporary_bounds_radius;
 	free(temporary_normals);
@@ -6796,6 +6812,28 @@ int silk_geometry_rebuild_stocking_derived_data(
 failure:
 	free(temporary_normals);
 	return 0;
+}
+
+int silk_geometry_rebuild_stocking_derived_data(
+	const SilkStockingMesh *mesh,
+	const SilkVec3 *positions,
+	SilkVec3 *normals,
+	SilkVec3 *bounds_center,
+	float *bounds_radius)
+{
+	return silk_geometry_rebuild_stocking_derived_data_internal(
+		mesh, positions, normals, bounds_center, bounds_radius, 0);
+}
+
+int silk_geometry_rebuild_stocking_derived_data_staged(
+	const SilkStockingMesh *mesh,
+	const SilkVec3 *positions,
+	SilkVec3 *normals,
+	SilkVec3 *bounds_center,
+	float *bounds_radius)
+{
+	return silk_geometry_rebuild_stocking_derived_data_internal(
+		mesh, positions, normals, bounds_center, bounds_radius, 1);
 }
 
 typedef struct SilkRisePositionEntry
