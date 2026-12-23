@@ -2402,15 +2402,30 @@ static int silk_skirt_separate_panels_column_range(
 			const double hem_angle = context->hem_angles[column];
 			const double angle = hem_angle +
 				(context->waist_angles[column] - hem_angle) * weight;
-			const double radial = hypot(
+			double radial = hypot(
 				(double)point->x,
 				(double)point->z - context->hull->center_z);
-			const double x = sin(angle) * radial;
-			const double z = context->hull->center_z + cos(angle) * radial;
+			double x;
+			double z;
 
 			if (!isfinite(y) || !isfinite(weight) || !isfinite(angle) ||
-				!isfinite(radial) || radial <= 0.0 ||
-				!isfinite(x) || !isfinite(z) ||
+				!isfinite(radial))
+				return 0;
+			if (radial <= 1.0e-6)
+			{
+				const SilkVec3 rest_point =
+					context->simulation->rest_geometry->render_mesh.positions[vertex_index];
+				const double rest_radial = hypot(
+					(double)rest_point.x,
+					(double)rest_point.z - context->hull->center_z);
+				if (!silk_skirt_is_finite_vec3(rest_point) ||
+					!isfinite(rest_radial) || rest_radial <= 1.0e-6)
+					return 0;
+				radial = rest_radial;
+			}
+			x = sin(angle) * radial;
+			z = context->hull->center_z + cos(angle) * radial;
+			if (!isfinite(x) || !isfinite(z) ||
 				fabs(x) > (double)FLT_MAX || fabs(y) > (double)FLT_MAX ||
 				fabs(z) > (double)FLT_MAX)
 				return 0;
@@ -2477,15 +2492,73 @@ static int silk_skirt_separate_panels(
 			}
 		}
 	{
-		const double end = hem_angles[0] + SILK_SKIRT_HULL_TAU;
+		/*
+		 * Convert the cyclic hem angles into a monotone sequence with a small
+		 * minimum gap. The previous one-pass clamp could reject a valid drag
+		 * after a local fold inverted several adjacent hem samples: once an
+		 * early sample was pushed forward, a later sample could have lower >
+		 * upper. Pool-adjacent-violators projects the whole sequence instead
+		 * of turning a recoverable local inversion into a fatal mesh failure.
+		 */
+		const double start = hem_angles[0];
+		const double end = start + SILK_SKIRT_HULL_TAU;
+		/*
+		 * This minimum gap constrains the hem-angle control sequence only.
+		 * The later per-vertex height-dependent twist blends each sample with
+		 * its own waist angle, so final render-row gaps need not remain 0.0007.
+		 * The render mesh regression checks cyclic order, not this control gap.
+		 */
+		const double minimum_gap = 0.0007;
+		const double maximum_value = end - (double)columns * minimum_gap;
+		double block_sum[SILK_SKIRT_RENDER_STRIDE];
+		size_t block_count[SILK_SKIRT_RENDER_STRIDE];
+		size_t block_first[SILK_SKIRT_RENDER_STRIDE];
+		size_t block_total = 0u;
+
+		if (!isfinite(start) || !isfinite(end) ||
+			!isfinite(maximum_value) || maximum_value <= start)
+			return 0;
+
 		for (column = 1u; column < columns; ++column)
 		{
-			const double lower = hem_angles[column - 1u] + 0.0007;
-			const double upper = end - (double)(columns - column) * 0.0007;
-			hem_angles[column] = fmax(lower, fmin(upper, hem_angles[column]));
-			if (!isfinite(hem_angles[column]) || lower > upper)
+			double value = hem_angles[column] - (double)column * minimum_gap;
+
+			if (!isfinite(value))
 				return 0;
+			value = fmax(start, fmin(maximum_value, value));
+			block_sum[block_total] = value;
+			block_count[block_total] = 1u;
+			block_first[block_total] = column;
+			++block_total;
+
+			while (block_total > 1u)
+			{
+				const size_t previous = block_total - 2u;
+				const size_t current = block_total - 1u;
+				const double previous_mean =
+					block_sum[previous] / (double)block_count[previous];
+				const double current_mean =
+					block_sum[current] / (double)block_count[current];
+
+				if (previous_mean <= current_mean)
+					break;
+				block_sum[previous] += block_sum[current];
+				block_count[previous] += block_count[current];
+				block_total = current;
+			}
 		}
+
+		for (column = 0u; column < block_total; ++column)
+		{
+			const double mean = block_sum[column] / (double)block_count[column];
+			size_t sample;
+			for (sample = 0u; sample < block_count[column]; ++sample)
+			{
+				const size_t index = block_first[column] + sample;
+				hem_angles[index] = mean + (double)index * minimum_gap;
+			}
+		}
+		hem_angles[0] = start;
 		hem_angles[columns] = end;
 	}
 	{
@@ -2653,7 +2726,10 @@ int silk_skirt_flush_render_mesh(
 		simulation->rest_geometry->render_node_ids == NULL ||
 		simulation->rest_geometry->render_node_weights == NULL ||
 		simulation->rest_geometry->render_clearance == NULL)
+	{
+		SILK_DEBUG_LOG("skirt render flush failed: simulation/hull/mapping precondition.\n");
 		return 0;
+	}
 	if (simulation->dirty == 0)
 		return 1;
 	geometry = simulation->rest_geometry;
@@ -2663,19 +2739,45 @@ int silk_skirt_flush_render_mesh(
 		context.geometry = geometry;
 		if (!silk_jobs_parallel_for(
 				vertex_count, 256u, silk_skirt_flush_render_range, &context))
+		{
+			SILK_DEBUG_LOG("skirt render flush failed: render-to-simulation mapping range.\n");
 			return 0;
+		}
 	}
-	if (!silk_skirt_separate_panels(simulation, hull) ||
-		!silk_skirt_build_mesh_normals(&simulation->render_mesh) ||
-		!silk_skirt_close_mesh_normal_seam(
+	if (!silk_skirt_separate_panels(simulation, hull))
+	{
+		SILK_DEBUG_LOG("skirt render flush failed: panel separation / angular ordering.\n");
+		return 0;
+	}
+	if (!silk_skirt_build_mesh_normals(&simulation->render_mesh))
+	{
+		SILK_DEBUG_LOG("skirt render flush failed: outer mesh normals.\n");
+		return 0;
+	}
+	if (!silk_skirt_close_mesh_normal_seam(
 			&simulation->render_mesh,
 			(size_t)SILK_SKIRT_RENDER_COLUMNS,
-			(size_t)SILK_SKIRT_RENDER_ROWS) ||
-		!silk_skirt_build_mesh_bounds(&simulation->render_mesh) ||
-		!silk_skirt_update_hem_facing_mesh(
-			&simulation->render_mesh, hull->center_z, &simulation->hem_facing_mesh) ||
-		!silk_skirt_update_edge_shadow(&simulation->render_mesh, simulation->edge_shadow_rgba))
+			(size_t)SILK_SKIRT_RENDER_ROWS))
+	{
+		SILK_DEBUG_LOG("skirt render flush failed: outer mesh normal seam.\n");
 		return 0;
+	}
+	if (!silk_skirt_build_mesh_bounds(&simulation->render_mesh))
+	{
+		SILK_DEBUG_LOG("skirt render flush failed: outer mesh bounds.\n");
+		return 0;
+	}
+	if (!silk_skirt_update_hem_facing_mesh(
+			&simulation->render_mesh, hull->center_z, &simulation->hem_facing_mesh))
+	{
+		SILK_DEBUG_LOG("skirt render flush failed: hem-facing mesh regeneration.\n");
+		return 0;
+	}
+	if (!silk_skirt_update_edge_shadow(&simulation->render_mesh, simulation->edge_shadow_rgba))
+	{
+		SILK_DEBUG_LOG("skirt render flush failed: hem edge-shadow profile.\n");
+		return 0;
+	}
 	simulation->dirty = 0;
 	return 1;
 }
