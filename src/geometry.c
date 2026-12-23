@@ -3754,6 +3754,7 @@ static int silk_geometry_stocking_mesh_is_empty(const SilkStockingMesh *mesh)
 		mesh->uvs == NULL &&
 		mesh->stretch == NULL &&
 		mesh->derived_normal_scratch == NULL &&
+		mesh->derived_accumulation_scratch == NULL &&
 		mesh->derived_stretch_scratch == NULL &&
 		mesh->indices == NULL &&
 		mesh->vertex_count == 0u &&
@@ -3784,6 +3785,7 @@ void silk_geometry_destroy_stocking_mesh(SilkStockingMesh *mesh)
 	free(mesh->uvs);
 	free(mesh->stretch);
 	free(mesh->derived_normal_scratch);
+	free(mesh->derived_accumulation_scratch);
 	free(mesh->derived_stretch_scratch);
 	free(mesh->indices);
 	memset(mesh, 0, sizeof(*mesh));
@@ -6695,6 +6697,7 @@ int silk_geometry_rebuild_stocking_derived_data(
 	const SilkStockingMesh *mesh,
 	const SilkVec3 *positions,
 	SilkVec3 *normals,
+	SilkVec3 *normal_scratch,
 	SilkVec3 *bounds_center,
 	float *bounds_radius)
 {
@@ -6718,12 +6721,13 @@ int silk_geometry_rebuild_stocking_derived_data(
 		return 0;
 	}
 
-	temporary_normals = (SilkVec3 *)calloc(
-		mesh->vertex_count, sizeof(*temporary_normals));
-	if (temporary_normals == NULL)
-	{
+	if (normal_scratch == NULL || normal_scratch == normals ||
+		normal_scratch == positions)
 		return 0;
-	}
+	temporary_normals = normal_scratch;
+	memset(
+		temporary_normals, 0,
+		mesh->vertex_count * sizeof(*temporary_normals));
 
 	for (index_offset = 0u; index_offset < mesh->index_count; index_offset += 3u)
 	{
@@ -6794,11 +6798,9 @@ int silk_geometry_rebuild_stocking_derived_data(
 		mesh->vertex_count * sizeof(*normals));
 	*bounds_center = temporary_bounds_center;
 	*bounds_radius = temporary_bounds_radius;
-	free(temporary_normals);
 	return 1;
 
 failure:
-	free(temporary_normals);
 	return 0;
 }
 
