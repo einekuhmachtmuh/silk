@@ -424,11 +424,15 @@ typedef struct SilkRiseStitchGraph
 	size_t adjacent_count;
 	SilkRiseStitchFace *faces;
 	size_t face_count;
+	/* Reused staging storage for joined rise-normal rebuilds. */
+	double *normal_sum_scratch;
+	SilkVec3 *joined_normal_scratch;
+	size_t normal_scratch_node_capacity;
 } SilkRiseStitchGraph;
 
 /*
  * The destination must be zero-initialized (or previously destroyed).
- * Failure leaves it unchanged; successful output owns all four arrays.
+ * Failure leaves it unchanged; successful output owns its topology and normal scratch arrays.
  */
 /*
  * Build the source cropped torso skin: a 168x22 lower yoke and a 168x100
