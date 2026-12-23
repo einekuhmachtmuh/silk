@@ -1030,7 +1030,7 @@ Skin PS 保留 skin layer inputs、micro-normal/roughness、body light、cavity/
 120D 的來源 coverage 是視覺 heuristic，不是物理校準結果。HOSIERY_DENIER_AND_RENDERING §6 描述 foundation branch 的舊 native shader 問題，不是本 branch 的 C/HLSL audit；其 §7 建議的新材料模型全部是候選研究方向。該研究文件 §6.10 新增 Laplanche et al. (2014) 五款黑色 class II compression stockings 的穿著式反射色度測量：這可支援未來黑色樣本的外觀比較 protocol，但 T_v 是黑／白背條的相對 CIE L* 比值，不是光譜透射率，也不是本專案 120D 的 shader alpha／coverage。§6.11 的 Lozo et al. (2022) 提供醫療壓力襪 ground／inlaid yarn 與伸長力學的研究數據，但未報告可用的黑色光學參數；該文的 120 dtex 等於 108 denier，不是本專案 120D（133.333 dtex）。兩篇研究只能協助定義後續向供應商索取或實測的結構／力學欄位，不能用作目前 shader constants。先實作 HTML shader baseline，再依該文件 Phase 0 建立同光源／相機／尺度的比較；只有取得目標產品的材料資料與受控光學量測後，才評估 §7 的 layered BSDF、pore/transmittance separation 或 multi-scale aggregation。
 
 
-#### 7.10.1 Stocking coverage、stretch retention 與 yarn relief 數學
+#### 7.10.1 Legacy HTML stocking coverage、stretch retention 與 yarn relief 數學
 
 以下是 silk.html 黑色 hosiery shader 的視覺方程，不是物理透射模型。令 d=120、N 為當前 surface normal、V 為 view direction、e 為 source stretch extension：
 
