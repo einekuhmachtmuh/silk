@@ -2,10 +2,10 @@
 
 更新日期：2026-12-23
 工作分支：native-d3d11-stable-0.0
-本輪工作：擴充 Debug-only D3D11 GPU timestamp profiler，將主場景及 yarn-shadow GPU work 拆成 11 個可歸因 scopes
+本輪工作：擴充 Debug-only D3D11 GPU timestamp profiler（11 scopes），並拆分 skirt render flush 的 7 個 CPU 子階段
 最新人工 build log blob：41d9ef23d30bb22a485f77345482559416e5beaf（本輪未修改；測試結果只適用該 log 記錄的舊 source revision）
 最新人工 Debug runtime log blob：526cc06eb783d44ecd0ffdca8c39deb4ee452440（本輪未修改；只作修改前效能基線）
-本輪 source commits：ecf5a079a6e1a149938de00eda5a6f515d6ab209、e107649b66110e17205b255273bba8b0c7eebf86、63faacc5781e6451ec6c60b1b0a6f34a2a765cac、14534c55cb13046f477f7e889db995f08dc7d2e7；GPU timing 實作文件 commit：cb63bfad716c8574f64ae4c92c5fdbb478ba2b06。
+本輪 source commits：ecf5a079a6e1a149938de00eda5a6f515d6ab209、e107649b66110e17205b255273bba8b0c7eebf86、63faacc5781e6451ec6c60b1b0a6f34a2a765cac、14534c55cb13046f477f7e889db995f08dc7d2e7、5540fa7848cbce31e22bacd6884b81dedf9383fd；GPU／CPU timing 文件 commits：cb63bfad716c8574f64ae4c92c5fdbb478ba2b06、9c7e5625b7e9f8c9163a3ac4ad11cf2459873e6b。
 基線說明：使用者回報本輪開始前最新 Debug／Release 實機畫面均正常；這是使用者提供的修改前狀態，不代表本輪修改後已重新實機驗收。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整變更及未完成驗證見 LAST_WORK_REPORT.md。
 
@@ -17,6 +17,8 @@
 - `src/renderer.c` commit `e107649b66110e17205b255273bba8b0c7eebf86`：重構 profiler query slots、初始化／非阻塞回收／統計及 scope markers；commit `63faacc5781e6451ec6c60b1b0a6f34a2a765cac` 移除不再使用的 shadow wrappers，避免 unused-static-function 警告。
 - `src/debug.c` commit `14534c55cb13046f477f7e889db995f08dc7d2e7`：GPU metric capacity 由 8 增為 24，容納新 scopes 並保留餘裕。
 - `docs/IMPLEMENT_DETAIL.md` commit `cb63bfad716c8574f64ae4c92c5fdbb478ba2b06`：更新 GPU profiler 的 scope、timestamp／disjoint、Release macro 與 COM lifecycle 契約。
+- `src/skirt.c` commit `5540fa7848cbce31e22bacd6884b81dedf9383fd`：在既有 render flush stage 邊界加入 7 個 Debug-only QPC timers；不改變 algorithm、stage order、worker partition 或 dirty semantics。
+- `docs/IMPLEMENT_DETAIL.md` commit `9c7e5625b7e9f8c9163a3ac4ad11cf2459873e6b`：記錄 skirt flush CPU metrics labels 與 Release compile-out 契約。
 
 ### GPU scope 與設計
 
@@ -30,6 +32,7 @@
 
 - 已回讀 renderer header/source/debug source，核對 11 labels、balanced scope markers、query slot reset／poll／retire、部分初始化失敗釋放、shutdown 先 `ClearState` 再 release query COM objects。
 - Draw order、shader、constant-buffer／vertex ABI、blend／depth／rasterizer state、Present placement、shadow dirty/cache gating、CPU solver、camera／pointer 與 build scripts 均未修改。
+- Skirt flush 子計時只包住既有函式呼叫；每個階段仍只執行一次並維持原錯誤回傳路徑。CPU timers 由 `SILK_DEBUG_CPU_BEGIN/END` macros 限定於 Debug，Release 展開為 no-op。
 - 避免留下已不使用的 static shadow wrappers；保留仍由 scene parent markers 使用的 functions。
 - Manual logs 未修改；其 SHA 為 compile `41d9ef23d30bb22a485f77345482559416e5beaf`、debug `526cc06eb783d44ecd0ffdca8c39deb4ee452440`。它們是修改前基線，不得視為本輪 source 驗證。
 
