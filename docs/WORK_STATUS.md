@@ -507,3 +507,14 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - V8 Function syntax parsing：capture harness 與 comparator inline script PASS。Synthetic tests：ordinary／rise V2、V1 backward compatibility、150-frame／9-checkpoint layout、dynamic patch 8 floats/node、derived output 7 floats/node／copy、empty patch、missing checkpoint／corrupt initial／missing metadata rejection、compatibility check 均 PASS。期間發現並修正 comparator geometryKeys scope bug，修正後全套重跑通過。以上不代表目標 Chrome／WebGL／File System Access integration。
 - 本輪未執行 ordinary／rise 150-step capture，未產生新 oracle JSON，未量得新 gzip 檔案大小；未執行 Windows/UCRT64 Debug／Release build、native regression、D3D11 runtime 或 real-GPU tests。人工 logs 未更動，其既有 PASS 只適用原記錄的 source revision。
 - Stage 5 未完成。除至少兩次 ordinary／rise V2 repeatability capture、合理 per-field tolerances、native decoder／comparator 與 regression 外，尚須決定 §8.1 每步 render-vertex oracle 的覆蓋方式。Stage 5 前仍不改 authoritative stocking／skirt solver 或 HLSL。
+
+
+## 最新追加狀態（2026-12-23：release2 褲襪矩形露膚候選根因修正）
+
+- 目標截圖：母分支 native-d3d11-dev/tests/test_tightsReflex_release2.png（blob 5ed230dd20b0e42805b909e34821281554197ced）。本專案實際修改限定於 native-d3d11-stable-0.0；未修改母分支。
+- Source diagnosis：舊 shaders/hosiery.hlsl::hosiery_ps_main 將局部 solver stretch 經 R(e)=1/(1+2.65e)、thinSheet 及 stretched-knit alpha contribution 轉成可見 surface alpha。因 stretch 由活動 patch 局部更新，這能產生與 patch 邊界一致的矩形透明／露膚區。正視角、baseDensity=.966 且忽略其他 detail term 時，e=.5／1.0 的舊 sheet coverage 約為 .766／.604。這是源碼公式推導與候選根因，不是 screenshot pixel alpha 證據；release 檔名也不能證明截圖處於 release-settling。
+- Source fix：commit f868e416963e984ff4cd23c488f6ac0413808552（shaders/hosiery.hlsl）。移除 thinSheet 及 0.094*stretchedKnit*(1-retained)*sqrt(retained) alpha term；main alpha 現由 view-angle density 與靜態 knit／slub／loop detail terms 決定。retained 仍只用於 diffuse stretch-color cue，pull 仍參與 rest-wale tangent relaxation；獨立 hosiery_shadow.hlsl stretch-to-intact-yarn-shadow-coverage 未改。
+- 未修改 geometry／rise bridge／body pose／solver／renderer transparency states／camera／pointer／C-HLSL ABI／input layout／CB／resource slots／shader entrypoints／build scripts。沒有以任意 mesh offset 或 alpha 常數掩蓋 geometry/depth 問題。
+- 同步文件：IMPLEMENT_PLAN.md、IMPLEMENT_DETAIL.md、SILK_REF.md、HOSIERY_DENIER_AND_RENDERING.md、D3D_11_1_OPT_GUIDE。人工 tests/compile.log／tests/debug.log 未修改。
+- Verification boundary：GitHub source read-back 確認 main PS 不再有 thinSheet 或 stretch-derived alpha term，alpha return 仍 clamp 0…0.98；這只屬 source inspection。沒有目標 Windows/UCRT64 Debug／Release build、D3DCompile SM5.0、math regression、D3D11.1 runtime 或 GPU screenshot comparison。不能宣稱問題已在實機解決。
+- Next acceptance：目標機重建 Release，重現相同 view／zoom／lighting／pose／release interaction，輸出 tests/test_tightsReflex_release3.png。若同位置仍露膚，需另做 hosiery-only／skin-only／depth+coverage diagnostics，重新區分 mesh topology、depth occlusion、shadow coverage 與 rasterization。
