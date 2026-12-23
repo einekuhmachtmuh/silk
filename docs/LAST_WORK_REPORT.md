@@ -2,69 +2,69 @@
 
 ## 結論
 
-已在 `native-d3d11-stable-0.0` 完成一項以 profiling 證據選出的 skirt CPU hot-path 優化：將 hem-facing mesh 每列共用的 row metadata 從 per-vertex 重算改為每列預先計算一次，並新增該階段的 Debug-only 子計時與 near-limit drag regression coverage。
+已在 `native-d3d11-stable-0.0` 完成一項由最新可用 CPU stage metrics 選出的 skirt normal hot-path source optimization，並更新 regression 與相關文件。
 
-這是已提交的 source-level optimization，**尚未取得本輪修改後的 Windows build、regression、D3D11 runtime 或新 timing 結果**；因此不宣稱已改善實測毫秒數或 FPS。使用者回報本輪開始前最新 Debug／Release 實機畫面正常；這不等於本輪修改後已重新驗收。
+- Source commit：[203b66f](https://github.com/einekuhmachtmuh/silk/commit/203b66fc658bff6d5693ac1f5e47f95cac757f9d)
+- Regression commit：[bffbfc7](https://github.com/einekuhmachtmuh/silk/commit/bffbfc7b88c27ffe6199ddd37261e4a4587eee31)
+- 文件 commits：IMPLEMENT_DETAIL [d68de3c](https://github.com/einekuhmachtmuh/silk/commit/d68de3c864d3d3b5509ac8467e7dd5d0ab031961)、SILK_REF [2baf731](https://github.com/einekuhmachtmuh/silk/commit/2baf7311a7db0e3356ef2ff6922780e59da95178)、WORK_LOG [15bf3f7](https://github.com/einekuhmachtmuh/silk/commit/15bf3f7f54c5f5baf72d4b8e12bafd36c7dfd4bc)、WORK_STATUS [08f5c56](https://github.com/einekuhmachtmuh/silk/commit/08f5c563f38271b6112d72d8e17256d5498607e0)。
 
-起始 HEAD：`154f8f64289b2686e86e1531c8c5c97185ade0ec`。
+**本輪沒有執行目標 Windows/UCRT Debug／Release build、regression 或 D3D11 runtime，亦沒有本輪 timing。** 因此不能宣稱新 source 已編譯通過、normal regression PASS、畫面修改後仍正常或實測效能提升。使用者回報的最新 Debug／Release 畫面正常，是本輪修改前的基線。
 
-## 工作狀態與修改前證據
+## 選擇依據
 
-- 最新修改前人工 `tests/compile.log` blob：`0879f5f9a5fb8ce6b7f7ee5f90b572f3a74e07ba`。記錄 Debug／Release builds、19 個 Shader Model 5.0 entrypoints、math suite 3,315,630 assertions、jobs／wool tests、Win32 input integration 17/17，以及 package／PE import audit PASS。
-- 最新修改前人工 `tests/debug.log` blob：`7d95e520222d10c9317a98b10db5ae3ae7b1eb68`。記錄 779 frames、11 GPU metrics、20 CPU metrics、GPU query errors 0、dropped samples 4。
-- CPU `skirt.render_flush` 平均 10.8179 ms，其中 `mapping` 0.7994 ms、`panel_separation` 2.5328 ms、outer `normals` 1.6189 ms、`normal_seam` 0.0021 ms、`bounds` 1.0058 ms、`hem_facing` 4.7957 ms、`edge_shadow` 0.0588 ms。Hem-facing 是這次選擇的明確 CPU hot stage；其內部在修改前沒有更細的 attribution。
-- GPU `scene_draw_gpu` 平均 34.6140 ms，不包含 Present；`base_geometry_gpu` 18.0246 ms、`skirt_gpu` 3.9000 ms、`hosiery_left_gpu` 3.6116 ms、`hosiery_right_gpu` 4.6710 ms。Scene parent 與各 child scopes 巢狀，不可相加或稱為完整 frame time。
-- 兩份 log 均為本輪 source 修改前的最新人工紀錄；它們保留原 blob，沒有被重寫，不能把其中 PASS 轉移到本輪新 source。
+本輪開始時讀取的最新人工 `tests/debug.log`：
 
-## Source 與 regression 變更
+- Blob：`aed7f9d18b97e327fd468b9b5d26c69087bc0f9b)。
+- D3D11 Feature Level 11_1；749 frames；25 CPU metrics；11 GPU metrics；GPU query errors 0；dropped samples 4。
+- Hem-facing child averages：row_setup 0.0019 ms、vertices 1.6219 ms、normals 2.0556 ms、seam 0.0028 ms、bounds 1.3807 ms。Parent hem_facing 5.0660 ms；parent 與 children 為巢狀計時，不可相加。
+- 在該組 child scopes 中，`skirt.hem_facing.normals` 平均值最高，因此選擇優化它，而不是猜測 HLSL 或 solver 是瓶頸。
+
+最新人工 `tests/compile.log`：
+
+- Blob：`fae5f52cd63e2c9b2ef8a516df2ab032a72c33de)。
+- Debug／Release build、19 個 SM5.0 entrypoints、math suite 3,367,606 assertions、native serial／parallel 113-step trajectory matched、Win32 input 17/17、package／PE audit 均記錄 PASS。
+- 此 log 覆蓋 hem-facing row descriptor source，但早於本輪 normal arithmetic／test source，不可作為本輪修改的驗證證據。
+
+## 修改內容
 
 ### `src/skirt.c`
 
-- 新增 `SilkSkirtHemFacingRow` 與 `silk_skirt_build_hem_facing_rows`。每次 dirty hem-facing rebuild 時，依原有 `silk_skirt_get_hem_turn` 建立 45 組 row descriptors，保存 `v`、`inset`、`drop`、outer render lower-row index 與 interpolation fraction。
-- Hem-facing mesh 有 45 rows × 577 columns，共 25,965 vertices。舊路徑每個 vertex 都重算所屬 row 的 `get_hem_turn`、row position、`floor` 與 fraction；新路徑只建立 45 組 row descriptors，所有 vertex workers 唯讀共用所屬 row。
-- Row position 在 `floor`／`size_t` conversion 前檢查 finite 與 non-negative；clamp 後再次確認 lower row 有效。資料來自原 helper，per-vertex position／normal interpolation、radial handling、normal-facing turn、inset/drop offset、UV values 與 output index 均保持原運算順序。
-- Row descriptors 是 stack-owned；`silk_jobs_parallel_for` 在返回前等待 batch pending 歸零，確保 caller 與 worker ranges 全部完成後 stack data 才離開 scope。Workers 只讀 row descriptors，各自寫入不重疊的 output vertex；沒有新增 heap allocation、跨-frame cache、mutex 或 atomic。
-- 保留原有 `skirt.render_flush.hem_facing` parent timer，新增五個 Debug-only children：`skirt.hem_facing.row_setup`、`vertices`、`normals`、`seam`、`bounds`。現有 CPU metric capacity 32，修改前 log 有 20 個 labels，新增 5 個仍在容量內。Release 沿用 no-op timer macros。
+`silk_skirt_build_mesh_normals` 對每個 vertex 原本用巢狀 `hypot(hypot(nx, ny), nz)` 求 area-weighted normal sum 的長度；現在改用 `sqrt(nx*nx + ny*ny + nz*nz)`，另檢查 squared magnitude 是否 finite。
+
+其餘保持不變：indexed triangle traversal、double face cross products、依原順序將 face cross 累加至三個 vertices、`1.0e-20` normalization threshold、zero-normal fallback、每個輸出分量除以 magnitude、finite checks、allocation failure cleanup 均未改。此為不同浮點運算路徑，末位 rounding 可能不同，不宣稱 bitwise identity。
+
+該 static helper 的全部 call sites 都由 skirt 模組建立固定 grid meshes：rest outer、hem-facing、runtime outer、runtime hem-facing。最大 mesh 為 hem-facing 的 152,064 indices（50,688 triangles）；position components 為 finite float，face sums 使用 double。此固定範圍下 squared sums 遠低於 double overflow；若未來擴用至任意 imported mesh，必須重新評估界限。
 
 ### `tests/math_test.c`
 
-擴充既有 `silk_test_skirt_direct_drag`：完成 near-limit target 與八個 fixed steps、flush 後，除原有 outer mesh finite／cyclic angular-order checks 外，另逐一檢查 hem-facing mesh 的 positions／normals／UV finite，並確認每一 row 的 577 個 UV-v 值完全相同。這是已加入的 regression coverage，未執行前不標示 PASS。
+擴充既有 `silk_test_skirt_direct_drag` 八步 near-limit drag／flush fixture。現在逐一檢查 outer 與 hem-facing 的每個 normal 必須是 exact zero vector，或其長度與 1 的差不超過 1.0e-5。原有 finite position／normal／UV、hem row UV-v consistency 與 cyclic angular-order checks 保留。
 
-### 文件更新
+此 regression 只驗證 zero-or-unit-length invariant，不是與舊版逐分量 bitwise comparison；新增 assertions 尚未執行。
 
-- `docs/IMPLEMENT_DETAIL.md` §5.6：記錄 row descriptor reuse、synchronous join lifetime、五個 Debug metrics 及 regression。
-- `docs/SILK_REF.md` §14.17：更新 stable source line index，新增 hem-facing precompute 與 worker update 定位。
-- `docs/WORK_STATUS.md`：更新 current-state、修改前 log SHA、效能數據、驗證界線及下一 gate。
-- `docs/WORK_LOG.md`：加入日期化 source／test／影響檢查紀錄。
-- `docs/IMPLEMENT_PLAN.md`、`silk.html`、`WORK_PROMPT.txt` 未修改；既有優化順序已涵蓋 immutable／derived row-data reuse，不需重複改寫計畫。
+### 文件
+
+- `docs/IMPLEMENT_DETAIL.md` §5.6 記錄演算法、固定 topology 的數值界限、rounding 限制及 regression。
+- `docs/SILK_REF.md` §14.17 更新 stable source／test line index；§9.5 原有 HTML area-weighted normal semantics 保留。
+- `docs/WORK_LOG.md` 追加本輪 profiling、call-site、遞迴影響及驗證界線。
+- `docs/WORK_STATUS.md` 更新 current-state 與最新可用 log SHAs，舊 row descriptor checkpoint 保留為歷史紀錄。
+- `IMPLEMENT_PLAN.md` 不需更改：既有 CPU profiling、immutable／derived data reuse 與回歸驗收原則已涵蓋本項。
 
 ## 遞迴影響檢查
 
-- 對照 `silk.html` 的 `hemTurn` 與 `updateHemFacing`：10 個初始 turn、grid rows 3–36 及最後 v=1 turn，與 native `silk_skirt_get_hem_turn` 的資料路徑一致。HTML 僅作 legacy geometry／behavior reference，本輪沒有修改 HTML source。
-- 對照 `src/skirt.c`：row metadata 的來源 helper 未改；每個 output vertex 仍讀取相同 outer mesh 的相鄰 rows／column、使用相同 interpolation fraction 並寫回相同 index。改變的是共用 row metadata 的計算次數，不改 geometry formula。
-- 對照 `src/jobs.c`：parallel_for 會等待 `batch.pending == 0` 後才返回；stack descriptor lifetime 覆蓋完整 callback execution。Parallel partition、grain=64、worker count 與 write ownership 未改。
-- `silk_skirt_flush_render_mesh` stage order、dirty flag clearing、fail-fast error path、outer／hem dynamic VB upload、waistband static mesh、index buffers及 renderer state 均未改。
-- 沒有修改 stocking／skirt solver、PBD constraints、contact field、fixed-step transaction、collision hull、pose／picker／drag、GPU resources、HLSL、CSO、ABI、build scripts 或人工 logs。
-- 分支 compare（起始 HEAD 至目前 source/docs 狀態）確認檔案影響範圍只包含預期的 `src/skirt.c`、`tests/math_test.c` 及工作／實作文件；沒有 renderer／shader 或 build system 變更。
+- Normal builder 只有 skirt fixed-grid mesh 建構與 flush 呼叫，未影響 stocking／skin normals。
+- 沒有改動 mesh indices／winding、face accumulation order、periodic normal seam、bounds、hem row descriptor、panel separation、PBD／stocking solver、contact field、fixed-step transaction、dirty ownership、GPU vertex buffers、renderer draw state、HLSL、CSO、C/HLSL ABI、camera／pointer 或 build scripts。
+- `silk_skirt_flush_render_mesh` 次序及錯誤路徑保持：mapping → panel separation → outer normals → normal seam → bounds → hem-facing update → edge profile；dirty 只在全部 derivations 成功後清除。
+- 修改前的使用者實機畫面正常，是有用的既有狀態資訊，但不能證明新 source 修改後的畫面仍正常。
+- GitHub branch 沒有 push-triggered workflow run 可代替目標環境驗證；本輪只完成 GitHub source read-back 與靜態 call-site／stage-order 檢查。
 
-## 已完成的靜態檢查
+## 尚未完成與下一 gate
 
-- GitHub read-back 確認 source／test／docs 的最終 blob。
-- 靜態核對確認 `silk_skirt_get_hem_turn` 僅由 row builder 呼叫；per-vertex worker 不再呼叫該 helper 或執行 `floor`，並讀取全部五個 cached fields。
-- 核對五個 child metric labels 各出現一次；確認新增 regression 讀取 hem-facing mesh 並對每個 vertex 驗證 finite position／normal／UV 及同列 UV-v equality。
-- 核對 `silk_jobs_parallel_for` 的 pending wait／join 路徑；沒有發現 stack descriptor 會早於 worker completion 失效的路徑。
-- 核對 `SILK_REF.md` §14.17 的行號與目前 `src/skirt.c` 對應函式位置。
+尚未完成：
 
-## 未執行與限制
+1. 目標 Windows/UCRT `scripts/build.sh debug`（含完整 `make test)；
+2. 目標 Windows/UCRT `scripts/build.sh release` 與 SM5／package／PE audit；
+3. 新 normal regression 執行結果；
+4. 修改後 Debug／Release D3D11 Feature Level 11_1 runtime／畫面驗收；
+5. 相同場景與 camera 操作下新的 `skirt.hem_facing.normals` CPU timing。
 
-目前工作環境為 Linux x86_64，只有 native Linux GCC；沒有 MinGW-w64 UCRT compiler、Wine、D3DCompiler 或 D3D11 runtime。因此本輪未執行：
-
-- `scripts/build.sh debug`（包含完整 regression suite）
-- `scripts/build.sh release`、SM5 shader compilation、package／PE audit
-- Windows FL 11_1 D3D11 runtime、Debug／Release 畫面檢查與新的 CPU／GPU timing capture
-
-因此目前能確認的是 GitHub source／test／docs 已提交與靜態結構檢查；**不能確認本輪 C source 已通過編譯、擴充 regression 已 PASS、畫面在本輪修改後仍正常，或 row reuse 已取得實測效能收益。**
-
-## 下一個工作閘門
-
-在目標 Windows／UCRT 主機依序執行 `scripts/build.sh debug`、`scripts/build.sh release`。確認 hem-facing regression 通過、Release 不包含 Debug QPC timer calls，且 Debug／Release 實機畫面維持正常；接著用同一場景操作更新 `tests/debug.log`，比較 parent `skirt.render_flush.hem_facing` 與五個 `skirt.hem_facing.*` child metrics。依 vertices、normals、seam、bounds 的新分布決定下一個 CPU optimization；在沒有新 GPU evidence 前，不從本輪數據推論需要改 HLSL 或 GPU solver。
+下一步應先完成上述 Debug／Release 與 runtime gate，再按相同操作重收 timing。只有新 metrics 才能判斷此 arithmetic substitution 是否帶來實際效能改善；不能以 source 操作數的減少替代實測。
