@@ -2,12 +2,40 @@
 
 更新日期：2026-12-23
 工作分支：native-d3d11-stable-0.0
-本輪工作：擴充 Debug-only D3D11 GPU timestamp profiler（11 scopes），並拆分 skirt render flush 的 7 個 CPU 子階段
-最新人工 build log blob：41d9ef23d30bb22a485f77345482559416e5beaf（本輪未修改；測試結果只適用該 log 記錄的舊 source revision）
-最新人工 Debug runtime log blob：526cc06eb783d44ecd0ffdca8c39deb4ee452440（本輪未修改；只作修改前效能基線）
-本輪 source commits：ecf5a079a6e1a149938de00eda5a6f515d6ab209、e107649b66110e17205b255273bba8b0c7eebf86、63faacc5781e6451ec6c60b1b0a6f34a2a765cac、14534c55cb13046f477f7e889db995f08dc7d2e7、5540fa7848cbce31e22bacd6884b81dedf9383fd、d029a761fdd7b72e6e4beeee454e7c3a6297f69e；GPU／CPU timing 文件 commits：cb63bfad716c8574f64ae4c92c5fdbb478ba2b06、9c7e5625b7e9f8c9163a3ac4ad11cf2459873e6b。
-基線說明：使用者回報本輪開始前最新 Debug／Release 實機畫面均正常；這是使用者提供的修改前狀態，不代表本輪修改後已重新實機驗收。
+本輪工作：以 row descriptor reuse 降低裙料 hem-facing rebuild 的重複計算，並細分 Debug-only 子階段計時。
+最新人工 build log blob：0879f5f9a5fb8ce6b7f7ee5f90b572f3a74e07ba（本輪 source 修改前的最新人工結果）
+最新人工 Debug runtime log blob：7d95e520222d10c9317a98b10db5ae3ae7b1eb68（本輪 source 修改前的最新人工結果）
+本輪 source／test commits：3986da05e6f5ea9e26f028baacb278de2307fbc6、6d13ff13dc166e2c9a3a1af179904db6a1f37de1；相關索引／規格更新 commits：1e43d706d7f49e39a31d5a92180083c92108b657、32ebb4836b2bfc31c6adcadab1067a4fb4d13d31。
+使用者提供的基線畫面狀態：最新 Debug／Release 實機畫面正常；本輪 source 修改後尚未重跑目標 Windows Debug／Release 或實機畫面驗收。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整變更及未完成驗證見 LAST_WORK_REPORT.md。
+
+## 本輪實作 checkpoint（2026-12-23：hem-facing row descriptor reuse）
+
+### 修改內容
+
+- `src/skirt.c`：每次 hem-facing rebuild 先依原有 `silk_skirt_get_hem_turn` 建立 45 組 row descriptors，保存 `v`、`inset`、`drop`、lower-row index 與 interpolation fraction；25,965 個 hem-facing vertices 改為唯讀共用所屬 row descriptor，不再各自重算相同 row helper／floor／fraction。
+- 每 vertex 的位置／法線插值、radial correction、turn 與 inset/drop offset 公式、UV、輸出 index、parallel range partition 均保持原順序。Row descriptors 由 stack owner 持有；`silk_jobs_parallel_for` 完成 caller／worker ranges 並 join 後才返回，沒有新增 heap state 或跨 frame lifetime。
+- `src/skirt.c`：保留原 `skirt.render_flush.hem_facing` parent timer，新增 Debug-only `skirt.hem_facing.row_setup`、`vertices`、`normals`、`seam`、`bounds` 五個子階段 metrics。CPU metric capacity 為 32；修改前 log 有 20 個 labels，增加後仍在容量內。Release timers 仍由 no-op macros compile out。
+- `tests/math_test.c`：擴充既有 8-step near-limit direct-skirt drag regression，檢查 hem-facing 全部 positions／normals／UV 有限，且每 row 所有 column 的 UV-v 完全相同。
+- `docs/IMPLEMENT_DETAIL.md` 記錄資料重用、synchronous join lifetime、計時 labels 與測試契約；`docs/SILK_REF.md` 更新 stable source line index。
+
+### 修改前量測基線
+
+- 最新 Debug log 記錄 779 frames、11 GPU scopes、20 CPU metrics，GPU query errors 0、dropped samples 4。
+- `skirt.render_flush` 平均 10.8179 ms；其中 `hem_facing` 4.7957 ms、`panel_separation` 2.5328 ms、`normals` 1.6189 ms、`bounds` 1.0058 ms。這些是本次 source 修改前的量測；新的 hem-facing 子階段 metrics 尚待實機採樣。
+- GPU `scene_draw_gpu` 平均 34.6140 ms，不包含 Present；其 parent 與 base geometry／skin／briefs／skirt／hosiery child intervals 巢狀，不可相加。單項 GPU averages 不能當完整 frame time。
+- 最新 `tests/compile.log` 記錄 Debug／Release builds、19 個 SM5.0 entrypoints、math suite 3,315,630 assertions、jobs／wool regression、Win32 input 17/17 及 package／PE audit PASS。這份 log 是修改前結果，不覆蓋本輪新增 C／test source。
+
+### 遞迴影響與驗證界線
+
+- 回讀 source 核對 row descriptors 使用原 helper 與原 double interpolation 計算；所有 output vertices 只讀 descriptor，worker write ranges 仍互不重疊。回讀 `jobs.c` 確認 parallel_for 在返回前等待 batch.pending 歸零，因此 stack rows 不會早於 worker completion 失效。
+- 沒有改動 authoritative skirt PBD／stocking solver、contact field、fixed-step transaction、mesh topology／index、rest geometry owner、GPU upload、renderer state、HLSL／CSO／ABI、`silk.html` 或 build scripts。沒有更改人工 `tests/compile.log`／`tests/debug.log`。
+- 已將 hem-facing regression 擴充至 dynamic hem mesh，但本輪未執行 Debug regression。工作環境是 Linux x86_64；只有 native Linux GCC，沒有 MinGW-w64 UCRT compiler、Wine、D3DCompiler 或 D3D11 runtime，故無法在此執行專案 Debug／Release build、SM5 compilation 或 FL 11_1 實機測試。
+- 尚未證實任何實際毫秒數改善；row reuse 是減少 25,965 次 per-vertex row preparation 至 45 次 per-row preparation 的 source-level 優化，效益須以新 Debug child metrics 驗證。
+
+### 下一 gate
+
+在目標 Windows／UCRT 主機執行 `scripts/build.sh debug` 與 `scripts/build.sh release`；確認新增 hem-facing mesh regression 通過、Release 無 CPU timing calls，並以同一場景操作產生新 `tests/debug.log`。依 `skirt.hem_facing.vertices`、`normals`、`seam`、`bounds` 的新分布決定下一個優化對象。
 
 ## 本輪實作 checkpoint（2026-12-23：Debug-only detailed GPU timestamp profiler）
 
