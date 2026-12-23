@@ -24,5 +24,5 @@ Read-back 確認 HOSIERY PS 不再使用 stretch-derived alpha retention／thin-
 ## 驗證限制與下一步
 
 - 已完成 GitHub source read-back 與文件同步；沒有執行 Windows/UCRT64 Debug／Release build、D3DCompile SM5.0、math regression、D3D11.1 runtime 或 GPU pixel comparison。現有人工 logs 不涵蓋本輪修改。
-- 需在目標機重建 Release，於與 release2 相同 camera／zoom／lighting／pose／release interaction 下重拍 `tests/test_tightsReflex_release3.png`。
+- 需在目標機重建 Release，於與 release2 相同 scene／camera／zoom／lighting／pose／input sequence 下擷取 `tests/test_tights_reflex_01.png`（重現原問題狀態），並於同一互動釋放後完全 park／settle 時擷取 `tests/test_tights_reflex_02.png`。
 - 若相同位置仍露膚，下一輪先提供 hosiery-only、skin-only、depth／coverage diagnostics，再區分 mesh topology、depth occlusion、shadow coverage 與 rasterization；不以任意 mesh offset 或 alpha 補丁掩蓋。
