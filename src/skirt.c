@@ -2436,7 +2436,8 @@ static int silk_skirt_collide_render_vertex(
 			silk_math_is_finite_float(point->y) &&
 			silk_math_is_finite_float(point->z);
 
-	radial = hypot(x, relative_z);
+	/* radius_squared was validated above and is reused from broadphase. */
+	radial = sqrt(radius_squared);
 	if (!isfinite(radial) ||
 		!silk_skirt_sample_collision_hull(
 			hull, point->x, point->y, point->z, 0, &support_radius))
@@ -2500,14 +2501,15 @@ static int silk_skirt_separate_panels_column_range(
 			const double hem_angle = context->hem_angles[column];
 			const double angle = hem_angle +
 				(context->waist_angles[column] - hem_angle) * weight;
-			double radial = hypot(
-				(double)point->x,
-				(double)point->z - context->hull->center_z);
+			const double radial_x = (double)point->x;
+			const double radial_z = (double)point->z - context->hull->center_z;
+			const double radial_squared = radial_x * radial_x + radial_z * radial_z;
+			double radial = sqrt(radial_squared);
 			double x;
 			double z;
 
 			if (!isfinite(y) || !isfinite(weight) || !isfinite(angle) ||
-				!isfinite(radial))
+				!isfinite(radial_squared) || !isfinite(radial))
 				return 0;
 			if (radial <= 1.0e-6)
 			{
@@ -2552,6 +2554,7 @@ static int silk_skirt_separate_panels(
 	double waist_angles[SILK_SKIRT_RENDER_STRIDE];
 	size_t column;
 	size_t pass;
+	SILK_DEBUG_CPU_BEGIN(skirt_panel_angle_setup_timer);
 	for (column = 0u; column <= columns; ++column)
 	{
 		const size_t waist_index = rows * stride + column;
@@ -2572,6 +2575,8 @@ static int silk_skirt_separate_panels(
 		if (!isfinite(hem_angles[column]))
 			return 0;
 	}
+	SILK_DEBUG_CPU_END(skirt_panel_angle_setup_timer, "skirt.panel_separation.angle_setup");
+	SILK_DEBUG_CPU_BEGIN(skirt_panel_pairwise_timer);
 	for (pass = 0u; pass < 6u; ++pass)
 		for (column = 0u; column < columns; ++column)
 		{
@@ -2589,6 +2594,8 @@ static int silk_skirt_separate_panels(
 				hem_angles[next] += overlap * 0.5;
 			}
 		}
+	SILK_DEBUG_CPU_END(skirt_panel_pairwise_timer, "skirt.panel_separation.pairwise");
+	SILK_DEBUG_CPU_BEGIN(skirt_panel_pava_timer);
 	{
 		/*
 		 * Convert the cyclic hem angles into a monotone sequence with a small
@@ -2659,15 +2666,20 @@ static int silk_skirt_separate_panels(
 		hem_angles[0] = start;
 		hem_angles[columns] = end;
 	}
+	SILK_DEBUG_CPU_END(skirt_panel_pava_timer, "skirt.panel_separation.pava");
 	{
 		SilkSkirtSeparatePanelsContext context;
+		int succeeded;
 		context.simulation = simulation;
 		context.hull = hull;
 		context.hem_angles = hem_angles;
 		context.waist_angles = waist_angles;
-		return silk_jobs_parallel_for(
+		SILK_DEBUG_CPU_BEGIN(skirt_panel_columns_timer);
+		succeeded = silk_jobs_parallel_for(
 			columns + 1u, 16u,
 			silk_skirt_separate_panels_column_range, &context);
+		SILK_DEBUG_CPU_END(skirt_panel_columns_timer, "skirt.panel_separation.columns");
+		return succeeded;
 	}
 }
 
