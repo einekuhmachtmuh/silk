@@ -2746,3 +2746,38 @@ Source files and relevant call sites were read back from the branch after commit
 
 - 已比較 Git history、確認回退前後檔案範圍，並從 branch head read-back 檢查恢復的 shader、文件與人工 logs。
 - 沒有執行 Windows/UCRT build、SM5 compile、math regression、D3D11 runtime 或 GPU image comparison。因此只標示回退已提交及 source/document restoration 已確認；褲襪視覺是否完全回復仍需實機比較。
+
+
+## 2026-12-23：Debug-only GPU pass attribution 與 skirt render-flush CPU breakdown
+
+### 起始狀態與目標
+
+- 工作分支：`native-d3d11-stable-0.0`；本輪開始 HEAD 為 `c38b1cbd46c3a564ed43e75800d7b4398179e9bf`。
+- 依 `WORK_PROMPT.txt` 讀取次序核對 prompt、last report、work status、兩份人工 logs、implementation plan/detail、SILK_REF、naming/format 文件與完整 `D3D_11_1_OPT_GUIDE`。並使用 SILK_REF source locations 實際核對 `silk.html` 的 render、yarn-shadow 與 animation 提交順序；HTML 不需修改。
+- 修改前 `tests/debug.log` blob `526cc06eb783d44ecd0ffdca8c39deb4ee452440` 記錄舊 profiler 542 frames，`renderer.scene_draw_gpu` average 24.5476 ms、`renderer.yarn_shadow_gpu` average 0.7579 ms、GPU query errors 0、dropped 4；scene scope excludes Present。
+- 同一份舊 runtime log 的 CPU metrics 顯示 `skirt.render_flush` average 10.8108 ms；此 aggregate 把 mapping、panel separation、normal build、bounds、hem-facing 與 edge-shadow work 混在一起。現有 mapping 已用 jobs parallel_for，故沒有在沒有階段數據下改寫共享-vertex normal accumulation。
+- 修改前 `tests/compile.log` blob `41d9ef23d30bb22a485f77345482559416e5beaf` 記錄舊 revision 的 Debug／Release builds、19 SM5.0 shader entrypoints、math 3,315,630 assertions、jobs／wool tests、Win32 input 17/17 與 PE/package audits。以上只作 baseline，不代表本輪 source。
+
+### Source changes
+
+- `src/renderer.h` commit `ecf5a079a6e1a149938de00eda5a6f515d6ab209`：在 `SILK_DEBUG` 加入 11 個 GPU scopes 與 per-scope timestamp pair state；8-slot ring 保持不變。
+- `src/renderer.c` commit `e107649b66110e17205b255273bba8b0c7eebf86`：將 profiler 改成 per-slot scope array；每個有效 frame 使用一個 `TIMESTAMP_DISJOINT` bracket，至少延後 3 frames，再以 `D3D11_ASYNC_GETDATA_DONOTFLUSH` 非阻塞 poll oldest slot。Commit `63faacc5781e6451ec6c60b1b0a6f34a2a765cac` 移除不再使用的 static shadow wrappers；commit `d029a761fdd7b72e6e4beeee454e7c3a6297f69e` 明確 include `<stdio.h>` 以提供 `snprintf` 宣告。
+- 11 GPU labels：`renderer.scene_draw_gpu`、`renderer.yarn_shadow_gpu`、`renderer.yarn_shadow_left_gpu`、`renderer.yarn_shadow_right_gpu`、`renderer.base_geometry_gpu`、`renderer.pelvic_skin_gpu`、`renderer.briefs_gpu`、`renderer.skirt_gpu`、`renderer.abdomen_skin_gpu`、`renderer.hosiery_left_gpu`、`renderer.hosiery_right_gpu`。每個 ring slot 為 1 disjoint + 22 timestamp query objects；全 ring 共 184。
+- `renderer.scene_draw_gpu` remains parent of scene sub-scopes；`renderer.yarn_shadow_gpu` remains parent of the per-leg scopes。Parent／child intervals overlap，不能加總；scene excludes `Present`。Shadow cache hit returns before scope begins，沒有 zero-duration cache-hit sample。所有 markers 不改 Draw／shader／state ordering。
+- `src/debug.c` commit `14534c55cb13046f477f7e889db995f08dc7d2e7`：GPU metric capacity 8 → 24（CPU capacity 32 不變）。
+- `src/skirt.c` commit `5540fa7848cbce31e22bacd6884b81dedf9383fd`：在原有 `skirt.render_flush` timer 之下新增 QPC metrics：`skirt.render_flush.mapping`、`panel_separation`、`normals`、`normal_seam`、`bounds`、`hem_facing`、`edge_shadow`。每個計時只包住既有階段呼叫，保留同一呼叫次數、stage ordering、error path 與 dirty clear point；不改 algorithm／worker partition。
+- GPU profiler state、helper methods 與 query COM owners 僅在 `SILK_DEBUG` 編譯；Release GPU scope macros 是 `((void)0)`。Skirt QPC instrumentation 亦只透過既有 `SILK_DEBUG_CPU_BEGIN/END` compile-time macros 啟用。沒有 `D3D11_CREATE_DEVICE_DEBUG`、SDKLayers、`ID3D11InfoQueue` 或 D3DCompiler runtime dependency。
+
+### 遞迴影響檢查
+
+- Read-back 檢查 11 labels、scope begin/end pairing、query slot reset／poll／retire、frame disjoint validity、partial query-init failure cleanup、query error／drop 路徑、shutdown 的 COM lifetime 與 renderer destroy ordering（先 `ClearState`，再 release query owners）。
+- 移除不再使用的 shadow begin/end wrapper，避免 unused-static-function warnings；明確 include `<stdio.h>`，避免依賴 transitive include。
+- GPU query commands 只插在既有 pass 邊界，draw calls、resource bindings、shaders、constant buffers、blend/depth/rasterizer state、Present、shadow dirty/version cache、CPU solver、camera/pointer、ABI、CSO 與 build scripts 均未修改。
+- Skirt 子計時不改變 stage semantics；各時鐘標籤低於既有 96-byte metric label buffer，上限 32 CPU metric slots 對舊 13 與新增 7 個 labels 足夠。
+- 相關實作文件 `IMPLEMENT_DETAIL.md` commit `cb63bfad716c8574f64ae4c92c5fdbb478ba2b06`、`9c7e5625b7e9f8c9163a3ac4ad11cf2459873e6b`；current status commit `4bb6877c2acba91ac26aedecf5717b3d736c9d77`、`3e53ab4df0745a70463ca5cfe43f771bd152f87d`、`985a904643b7679b67849e3e94e95efca3a3890e`；last report commit `d12d0f792b9283ccba29e3f041824145080d9383`。
+
+### 驗證界線與下一步
+
+- GitHub connector read-back 已核對修改後 source 與 docs；兩份人工 logs 未修改。使用者回報的 Debug／Release 畫面正常只代表修改前 baseline。
+- 本輪沒有執行目標 Windows/UCRT Debug／Release build、`make test`、SM5 compilation、D3D11 FL 11_1 runtime、real-GPU screenshot 或 image comparison。因此沒有本輪 PASS 或 performance gain 的證據。
+- 這一輪完成的是 profiling attribution；新的 per-pass GPU 與 skirt flush CPU metrics 尚待實機採樣。下一步在 target Windows/UCRT 執行 `scripts/build.sh debug`、`scripts/build.sh release`，確認 Release instrumentation compile-out，再用同一場景／相機／光照收集新 log。依新 stage distribution 選擇下一個真正 bottleneck；HLSL optimization 仍須先依 §8.4 與 D3D_11_1_OPT_GUIDE 的官方文件閘門核對，CPU parallelism 仍須先證明 disjoint write ownership 與 barrier。
