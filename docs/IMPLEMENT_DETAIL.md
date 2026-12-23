@@ -732,6 +732,13 @@ silk_skirt_flush_render_mesh 已實作於 src/skirt.c，並由 SilkSkirtSimulati
 
 Renderer slot 8／9 改為 DYNAMIC outer／hem-facing vertex buffers，於 flush 後以 D3D11_MAP_WRITE_DISCARD 同步一次；slot 10 waistband 保持 immutable，因來源流程明確將 waist seam 還原至 rest positions。11 組 index buffers 全部 immutable。這是 CPU diagnostic geometry 的動態更新路徑，不等同於正式 skirt material、transparency 或 yarn-shadow pass。
 
+
+**2026-12-23 hem-facing row descriptor reuse：**`silk_skirt_update_hem_facing_mesh` 在 dispatch 前建立本次 flush 專用的 `SILK_SKIRT_HEM_TURN_COUNT` 組 row descriptors，每組保存 `v`、`inset`、`drop`、outer render lower-row index 與 interpolation fraction。舊路徑對 25,965 個 hem-facing vertices 各自重算 hem-turn helper、row position、floor 與 fraction；新路徑只計算 45 組 row 資料，再由每個 vertex 讀取所屬 row。Descriptor 使用同一 `silk_skirt_get_hem_turn`、相同 double 運算順序及相同 lower-row clamp；vertex position／normal interpolation、radial correction、turn、inset/drop offset 與 UV 寫入公式均不變。Stack-owned descriptor 在 `silk_jobs_parallel_for` synchronous join 完成前保持有效，worker 只讀 rows，各 vertex 仍寫入互不重疊的 output index；沒有增加 heap allocation、持久 state、跨 frame cache 或 ABI 欄位。
+
+同時將 hem-facing 子階段拆成 Debug-only CPU metrics：`skirt.hem_facing.row_setup`、`vertices`、`normals`、`seam`、`bounds`。原有 `skirt.render_flush.hem_facing` parent timer 保留；parent 與 children 不可相加。Release 透過既有 `SILK_DEBUG_CPU_BEGIN/END` no-op macros 不產生 timer／QPC calls。最新修改前 log 有 20 個 CPU metric labels，`src/debug.c` 容量為 32；增加 5 個 labels 後仍在容量內，無需改動 metric storage。
+
+`silk_test_skirt_direct_drag` 在 near-limit 8-step flush 後，另檢查全部 hem-facing positions／normals／UV 均 finite，並逐 row 確認 577 個 UV 高度值一致。這是 source regression coverage；執行結果須等本輪 Debug regression。此變更只減少重複 row scalar preparation，未有修改 skirt solver、contact、dirty ownership、mesh topology、GPU upload、draw order、HLSL、CSO 或 `silk.html`。效能收益尚未實測，須用新 Debug log 的 hem-facing child metrics 與同條件實機畫面確認。
+
 ### 5.7 `silk_skirt_build_collision_hull`
 
 HTML dressHull 使用 Y=144 height intervals、A=128 azimuth intervals、y 範圍 [2.39,4.39]，以 (Y+1)×(A+1) arrays 保存 base radii 與 transient contact；最後一個 azimuth column 是 periodic duplicate。每個 y slice 由兩腿 skin/stocking polar sections、brief liner triangle sections、support envelope、central bridge 與 height padding 組成。這不是把兩腿各自 radial collider 直接拼接；它另外封閉大腿之間的 central hollow，避免裙褶滑進兩腿間。
