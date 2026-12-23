@@ -1,0 +1,45 @@
+SILK D3D12 工作狀態快取
+更新日期：2026-12-23（Asia/Taipei）
+Repository：einekuhmachtmuh/silk
+工作分支：native-d3d12-rtx4060-dev
+本次開始時 HEAD：91964f91fd50480910a63564f9a09cc79a37b28c
+D3D11 移植來源：native-d3d11-stable-0.0
+本次工作：建立快速工作提示與狀態快取，調整專案移植目標。
+
+目前方向
+- 主要工程工作改為將 native-d3d11-stable-0.0 的純 C／D3D11.1 實作移植至本分支 D3D12／RTX 4060，並侵略性優化。
+- silk.html 是畫面、場景、互動與數學行為的 canonical reference；D3D11 stable 是主要實作／測試遷移基線。差異須先比較再裁決，不得直接照搬已知偏差。
+- 不再以「從 HTML 從零重建」作為主要工程路線；D3D12 API、DXIL、resource state 與 GPU lifetime 仍須按 D3D12 正確重建。
+
+本次已完成的 repository audit
+- 完整讀取目標分支原 docs/LAST_WORK_REPORT.md（最後報告日期 2026-12-18），並檢查目標分支文件、Makefile、scripts/build.sh、C source、silk.html 及 D3D11 source／工作提示／狀態。
+- 目標分支現有 docs：D3D_12_RTX4060_OPT_GUIDE、GITHUB_MARKDOWN_LATEX_RULES.txt、IMPLEMENT_DETAIL.md、IMPLEMENT_PLAN.md、LAST_WORK_REPORT.md、NAMING_CONVENTIONS.md、SILK_REF.md、TEMP_WORK_STATUS.md、TEMP_WORK_STATUS.txt。
+- D3D11 stable 的 WORK_PROMPT.txt（7,089 chars）與 WORK_STATUS.md（長歷史快取）已讀取並抽取其規格架構；新文件改為 D3D12 branch 專用，不照搬 D3D11-only 指令。
+
+關鍵現況（不得誤報為已完成移植）
+- D3D12 branch 的 Makefile 目前僅編譯 src/main.c、src/renderer.c、src/debug.c、src/geometry.c；scripts/build.sh 是唯一 build entry。
+- renderer 現況是 D3D12 device／queue／swapchain／RTV／allocator／command list／fence 基礎及 backbuffer clear→Present；尚無完整 scene draw、graphics／compute PSO、root signature、DXIL shader、texture upload、GPU simulation 或 D3D11 等價的互動／衣料功能。
+- D3D11 stable 已有 Win32、camera、scene、jobs、stocking、skirt、wool、resources、renderer 模組、HLSL 與 regression tests。此分支目前結構遠小於移植來源，應以模組／資料流／測試逐項移植。
+- D3D11 stable 的 compile/debug logs 屬該分支測試證據，不是 D3D12 branch 驗收證據。
+- 目標 silk.html 曾完整讀取（43,937 lines；1,935,711 chars；canonical blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec）。應在後續具體模組工作中回讀對應實際程式區段，不以摘要替代。
+- D3D12 guide 已存在，定位為 Feature Level／Shader Model／capability、queue／fence、resource state、heap／descriptor、DXC／HLSL、render 與 profiling 的快速風險索引，不是完整規格；相關工作前必須讀取並回查官方 API 文件。
+
+本次文件寫入／清理
+- 新增 docs/WORK_PROMPT.txt：長期規格、文件讀取順序、文件用途、scope、平台、移植與驗證規則。
+- 新增 docs/WORK_STATUS.txt：本檔；取代 TEMP_WORK_STATUS.txt 的快取職責。
+- 完全重寫 docs/LAST_WORK_REPORT.md，僅記錄本次工作。
+- docs/TEMP_WORK_STATUS.txt 已移除（資訊遷入本檔）；空白 docs/TEMP_WORK_STATUS.md 已移除。
+- 未修改 C／HLSL／build／Makefile／IMPLEMENT_PLAN／IMPLEMENT_DETAIL／D3D12 guide；本次只建立工作規格與快取文件並清理舊狀態檔。
+
+目前驗證界線
+- 透過 GitHub read-back 核對文件內容、branch 與 blob SHA。
+- 尚未在本次工作環境執行 MinGW UCRT64 build、D3D12 runtime、RTX 4060 FL12_2／SM6.5、visual regression、GPU profiling 或效能 benchmark。
+- 目標分支目前未見 tests/compile.log 或 tests/debug.log；不可假設 D3D12 有最新人工測試紀錄。後續需確認是否存在於 branch tree，缺失時記錄。
+- 文件工作完成不代表任何 renderer／scene／shader／simulation 功能已移植。
+
+建議下一步
+1. 重新讀本檔與 LAST_WORK_REPORT.md，核對目前 HEAD 與工作樹。
+2. 依 WORK_PROMPT 順序讀 IMPLEMENT_PLAN／IMPLEMENT_DETAIL／SILK_REF、命名及 LaTeX 規範；讀 D3D12 guide。
+3. 盤點 native-d3d11-stable-0.0 各模組與其呼叫依賴、測試、build／shader pipeline，映射至 D3D12 target。
+4. 更新 IMPLEMENT_PLAN.md／IMPLEMENT_DETAIL.md，將主要路線由 HTML-driven from-scratch 改成 D3D11 stable → D3D12 migration，並保留 silk.html 行為驗證及 D3D12-specific redesign。
+5. 先定義可測試的 vertical slice 與 CPU reference／GPU resource ownership，再分階段移植；每一小工作單位更新本狀態。
