@@ -6,10 +6,10 @@
 
 - Source commit：[`11ffd6e46176cf155b2cf5b050afcafdefa13ecf`](https://github.com/einekuhmachtmuh/silk/commit/11ffd6e46176cf155b2cf5b050afcafdefa13ecf)
 - Source：[`src/skirt.c`](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L2412-L2494)
-- 詳細契約：[`IMPLEMENT_DETAIL.md` §5.5](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/IMPLEMENT_DETAIL.md#L718-L723)
+- 詳細契約：[`IMPLEMENT_DETAIL.md` §5.5](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/IMPLEMENT_DETAIL.md#L718-L724)
 - Source 索引：[`SILK_REF.md` §14.17](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/SILK_REF.md#L1536-L1558)
 - Current status：[`WORK_STATUS.md`](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/WORK_STATUS.md)
-- 遞迴影響紀錄：[`WORK_LOG.md` §38](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/WORK_LOG.md#L2915)
+- 遞迴影響紀錄：[`WORK_LOG.md` §38](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/docs/WORK_LOG.md#plan-38)
 
 **本 source 已完成 GitHub read-back 與靜態影響檢查；本切片後的目標 Windows/UCRT build、regression、Release package audit、D3D11 runtime、畫面與效能驗證尚未執行。** 不標示 PASS，也不宣稱量測到效能改善。
 
