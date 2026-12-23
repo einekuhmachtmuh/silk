@@ -684,6 +684,16 @@ Native reference status：`silk_skirt_step_cpu_reference` 現以 serial link tra
 
 **2026-12-19 CPU hot-path candidate：**每條 link 的 `stiffness/(mobility[a]+mobility[b])` 在 initialization 時計算一次，runtime 三輪讀取 immutable double factor，避免每條 link 每輪重複載入兩端 mobility、相加及除法。link endpoints、rest length、stiffness source value、even-forward／odd-reverse traversal、serial in-place positions update、per-round node collision 均不變。移動除法會改變少量 floating-point rounding，故必須由既有 calm-pose／wind／stocking contact regressions 與新係數 invariant test 檢查，並以目標平台逐步數值比較確認可接受差異；未執行前不可標示 PASS。
 
+### 5.3.1 Post-substep render flush 與 hem angular-order recovery
+
+`silk_skirt_flush_render_mesh` 只在 simulation dirty 時執行；先由四個 simulation-node displacement 更新 render positions，再依序執行 panel separation、outer normals、periodic normal seam、bounds、hem-facing mesh 與 edge-shadow profile。每個階段失敗都保留 fail-fast，且在 Debug 記錄獨立 stage，避免把所有 flush failure 混成無法定位的 fatal error。只有全部階段成功才清除 dirty flag。
+
+Panel separation 保留既有六輪相鄰 hem overlap relaxation。其後將 cyclic hem control angles 展開為單調序列，設定 minimum gap 0.0007 rad；先令每個 interior value 減去其 index 對應的 gap，再將值限制於固定首尾角度所允許的區間，使用 Pool-Adjacent-Violators (PAVA) 合併相鄰違反單調性的 blocks，最後還原 index gap。這是對整組控制角度的 isotonic projection，不再逐點 clamp 後因後續 bounds 互相矛盾而拒絕整個 flush。此 gap 約束只適用於 hem control sequence；各 render row 後續仍會依高度將 hem angle 與 waist angle 混合，因此不得宣稱每一列最終頂點都具有相同的 0.0007 rad 間隔。
+
+Panel column 的 radial magnitude 若退化至 1.0e-6 或以下，改取對應 immutable rest render vertex 相對 hull center 的 radial magnitude；rest point 非 finite 或 rest radius 仍退化時照常失敗。此 fallback 只修復可由 rest geometry 提供方向尺度的退化情況，不掩蓋無效座標、collision failure、normal／bounds／hem-facing／edge-profile 錯誤。
+
+`silk_test_skirt_direct_drag` 在既有 synthetic hit／pin／release fixture 中增加近極限拖曳：固定 target 後連續執行 8 個 fixed steps，強制 render flush，檢查全部 outer positions／normals finite，並逐欄檢查 hem 的 cyclic angular steps 與 seam gap 為正。這是 source regression coverage；未執行的測試不得標示 PASS。此 fixture 檢查最終 mesh 的正向 cyclic ordering，不把控制角度 minimum gap 誤稱為每一 render row 的 gap。
+
 ### 5.4 Stocking contact deposit
 
 Fixed-step contact producer／consumer contract：`silk_stocking_step_cpu_reference` 接收 caller-owned `SilkSkirtCollisionHull *`，在 collision／U-seam／rise-copy 修正後，對 y>2.54 的 ordinary patch nodes 或 rise canonical representatives 執行 contact deposit。ordinary patch 使用 `silk_stocking_deposit_leg_patch_contact`，rise patch 使用 `silk_stocking_deposit_rise_patch_contact`；兩者再呼叫 `silk_skirt_deposit_collision_contact`。Caller 必須在該 fixed substep 開始時先 clear；solver 不清除、不擁有 hull，並在 release park 前完成 deposit。Main loop 已接入 clear → stocking step/deposit → `silk_skirt_step_cpu_reference` 的同一步順序。Skirt CPU simulation 與 post-substep stocking derived-data 已接線；dirty-only render flush 與 outer／hem dynamic VB upload 亦已 source-integrated 並有目標 runtime smoke。
