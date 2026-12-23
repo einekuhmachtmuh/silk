@@ -723,6 +723,9 @@ collide 是固定 y slice radial projection，不是球體 collision。令 r 為
 
 本切片位於 render-column collision helper 的 private hot path；沒有新增 allocation、persistent cache、ABI／header 欄位、timer label 或 worker range。Broadphase、contact row maxima、exact support interpolation、padding、degeneracy threshold、finite output validation、flush stage order 與 dirty ownership 均保留。既有 `silk_test_skirt_direct_drag` 八步 near-limit flush fixture 覆蓋最終 outer／hem-facing geometry、normal、bounds、UV 與 cyclic hem order；它尚未在本 source revision 後重新執行，不能標示本切片 PASS。
 
+
+**2026-12-23 collision vertical-coordinate reuse：** `silk_skirt_collision_hull_broadphase_radius` 除了回傳 per-row maximum radius bound，現在也回傳與 exact sampler 共用的 clamped `row` 及 `vertical_fraction = vertical - row`。`silk_skirt_collide_render_vertex` 與 `silk_skirt_simulation_collide_node` 將這組值傳給 private `silk_skirt_sample_collision_hull_at_vertical`，讓 narrow phase 不再重算相同的 y normalization、clamp 與 `floor`。`silk_skirt_sample_collision_hull` 的公開 signature 不變；一般呼叫者仍由 wrapper 計算相同 row／fraction，再委派給相同的 angular／bilinear sampling body。Broadphase 與 public sampler 採相同的 branch-based vertical clamp；exact `atan2`、angular cell、四個 support corner、`fmaxf`、水平／垂直 interpolation、contact field、padding、radial projection 與 finite checks 均保留。這是已算出座標的重用，不增加 cache、allocation、ABI 欄位或 worker state，也不引入近似 collision support；效能收益仍須以新 Debug profile 驗證。
+
 ### 5.6 `silk_skirt_flush_render_mesh`
 
 只在 dirty 時執行；先對每個 render vertex 以四個 simulation nodes/weights 加總 sim displacement 到 renderRest，再執行 separatePanels：waist seam restore、六輪 circumferential hem angle separation、每 column 從 waist 向 hem 逐列限制 y ceiling（每列至少低 0.003）、以 smooth(2.96,seamY,y) 轉換 hem angle 至 waist angle，保留當前 radial radius，再做 render clearance collision。隨後更新 position dirty、vertex normals、periodic normal seam、bounding sphere、hem facing 與 192-bin edge shadow。不能每 node 重複 flush，也不能讓 shader 使用新 position 配舊 normal／bounds。
