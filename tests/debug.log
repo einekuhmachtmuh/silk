@@ -1,158 +1,161 @@
-[31353170.755 ms][thread=10012] ----- debug session started -----
-[31353171.131 ms][thread=10012] Win32 input integration test session started.
-[31353227.060 ms][thread=10012] Win32 input integration PASS: isolated window starts without a pointer owner or capture
-[31353230.262 ms][thread=10012] left pointer press captured but hit-test skipped: renderer viewport is not current.
-[31353230.815 ms][thread=10012] Win32 input integration PASS: left press acquires the real HWND capture and a press-scoped owner
-[31353231.109 ms][thread=10012] Win32 input integration PASS: right pan cannot begin while the left gesture owns the pointer
-[31353231.956 ms][thread=10012] Win32 input integration PASS: left release clears only its owner and releases the HWND capture
-[31353232.712 ms][thread=10012] Win32 input integration PASS: right press begins camera pan and acquires capture
-[31353233.295 ms][thread=10012] Win32 input integration PASS: captured mouse movement outside the client area continues camera pan
-[31353238.342 ms][thread=10012] Win32 input integration PASS: an unrelated left-button release cannot terminate right-button pan
-[31353239.513 ms][thread=10012] Win32 input integration PASS: right release ends pan and releases capture
-[31353239.841 ms][thread=10012] Win32 input integration PASS: wheel screen coordinates are converted to client coordinates before zoom
-[31353240.278 ms][thread=10012] Win32 input integration PASS: wheel input outside the client area is ignored
-[31353241.058 ms][thread=10012] Win32 input integration PASS: capture-loss fixture establishes an active pan
-[31353242.235 ms][thread=10012] Win32 input integration PASS: real ReleaseCapture delivers WM_CAPTURECHANGED and clears the active owner
-[31353247.611 ms][thread=10012] Win32 input integration PASS: real SetFocus to a child control delivers WM_KILLFOCUS and cancels the gesture
-[31353252.085 ms][thread=10012] Win32 input integration PASS: WM_CANCELMODE clears the active pointer owner
-[31353253.216 ms][thread=10012] Win32 input integration PASS: WM_ACTIVATEAPP(FALSE) message path clears the active pointer owner
-[31353256.336 ms][thread=10012] Win32 input integration PASS: real SetWindowPos-generated WM_SIZE cancels an active gesture
-[31353258.268 ms][thread=10012] Win32 input integration PASS: idle WM_SIZE preserves capture when no Silk gesture owns the pointer
-[31353270.651 ms][thread=10012] window destroyed; posting WM_QUIT.
-[31353293.036 ms][thread=10012] Win32 input integration: 17/17 checks passed. This automated replay covers message/capture/focus/resize routing; WM_ACTIVATEAPP(FALSE) is message-injected, not a physical Alt+Tab test.
-[31353319.628 ms][thread=10012] Win32 input integration tests passed.
-[31353323.503 ms][thread=10012] ----- debug session ended -----
-[     0.000 ms][thread=10436] debug output: inherited stderr redirect detected; skipping console attach to preserve it.
-[31421085.136 ms][thread=10436] debug output: preserving the inherited stderr redirection; fallback tests/debug.log is not opened.
-[31421085.380 ms][thread=10436] CPU job pool initialized: 3 background workers plus caller thread.
-[31422675.822 ms][thread=10436] CPU scene geometry and bilateral body-pose baselines initialized; leg skin, hosiery and skirt vertex streams are ready for dynamic updates.
-[31422712.449 ms][thread=10436] D3D11 threading caps: DriverConcurrentCreates=1 DriverCommandLists=0; immediate context remains renderer-thread owned.
-[31422712.520 ms][thread=10436] D3D device ready: Feature Level 11_1, R8G8B8A8_UNORM RT=0x33fef3f3, R8G8B8A8_UNORM_SRGB RT/blend=0x11fef3f0.
-[31422718.050 ms][thread=10436] GPU timestamp profiler initialized: 8 frame slots, 11 GPU scopes, polling begins 3 frames later (D3D11 core queries; no debug layer).
-[31422722.577 ms][thread=10436] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\solid_vs.cso
-[31422722.769 ms][thread=10436] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\solid_ps.cso
-[31422725.783 ms][thread=10436] Loaded build-time solid diagnostic VS/PS CSOs and created static opaque geometry pipeline. This is not the final HTML material renderer.
-[31422749.830 ms][thread=10436] Loaded skin map skin dermis (768x768, generated mip chain) from the executable-adjacent textures directory.
-[31422752.309 ms][thread=10436] Loaded skin map skin grain (192x192, generated mip chain) from the executable-adjacent textures directory.
-[31422754.716 ms][thread=10436] Loaded skin map skin photo (256x512, generated mip chain) from the executable-adjacent textures directory.
-[31422755.553 ms][thread=10436] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\skin_vs.cso
-[31422755.708 ms][thread=10436] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\skin_ps.cso
-[31422756.761 ms][thread=10436] Created source-derived skin pipeline with independent photo, dermis and grain maps.\n[31422756.845 ms][thread=10436] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\torso_skin_vs.cso
-[31422757.054 ms][thread=10436] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\pelvic_skin_ps.cso
-[31422757.227 ms][thread=10436] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\abdomen_skin_ps.cso
-[31422757.646 ms][thread=10436] Created source-derived pelvic yoke/saddle and abdomen skin pipelines with UV/height attributes.
-[31422757.705 ms][thread=10436] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\hosiery_vs.cso
-[31422757.894 ms][thread=10436] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\hosiery_ps.cso
-[31422758.709 ms][thread=10436] Created dedicated black 120D hosiery alpha pipeline with stretch-aware knit shading and per-leg two-sided passes.\n[31422983.454 ms][thread=10436] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\skirt_vs.cso
-[31422983.793 ms][thread=10436] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\skirt_pile_vs.cso
-[31422983.957 ms][thread=10436] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\skirt_ps.cso
-[31422984.082 ms][thread=10436] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\skirt_hem_ps.cso
-[31422984.187 ms][thread=10436] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\skirt_waistband_ps.cso
-[31422984.295 ms][thread=10436] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\skirt_pile_ps.cso
-[31422984.764 ms][thread=10436] Created default skirt wool material: 512x512 deterministic RGBA8 tile, generated mip chain, outer/hem/waistband opaque passes and a separate alpha-blended pile overlay.
-[31422985.049 ms][thread=10436] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\briefs_vs.cso
-[31422985.239 ms][thread=10436] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\briefs_ps.cso
-[31422985.627 ms][thread=10436] Created source-derived opaque modal-briefs knit material with live skirt-edge hem illumination.\n[31423009.295 ms][thread=10436] Uploaded 11 CPU meshes with separate torso UV/height streams; dynamic leg/hosiery/skirt vertex streams retain their existing ownership.
-[31423009.368 ms][thread=10436] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\hosiery_shadow_vs.cso
-[31423009.528 ms][thread=10436] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\hosiery_shadow_ps.cso
-[31423010.551 ms][thread=10436] Created independent 1024x1024 yarn coverage/depth targets for both hosiery legs.
-[31423953.231 ms][thread=10436] stocking leg patch selected: side=1 nodes=2889 neighbors=11310; left-button owner locked until release.
-[31424207.964 ms][thread=10436] stocking drag released: raw_delta=2.186162 tension=2.381441 target=(0.9046384,-0.1517081,0.4176051); CPU patch retained for release settling.
-[31424792.813 ms][thread=10436] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[31424793.747 ms][thread=10436] stocking leg patch selected: side=-1 nodes=2835 neighbors=11098; left-button owner locked until release.
-[31424990.611 ms][thread=10436] stocking drag released: raw_delta=2.233732 tension=2.433259 target=(-0.9161736,0.06130295,0.415509); CPU patch retained for release settling.
-[31425403.961 ms][thread=10436] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[31425404.907 ms][thread=10436] stocking leg patch selected: side=-1 nodes=3271 neighbors=12818; left-button owner locked until release.
-[31425668.938 ms][thread=10436] stocking drag released: raw_delta=2.451941 tension=2.67096 target=(-0.9174826,-0.02709012,0.4162592); CPU patch retained for release settling.
-[31426071.043 ms][thread=10436] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[31426072.119 ms][thread=10436] stocking leg patch selected: side=1 nodes=3475 neighbors=13626; left-button owner locked until release.
-[31426201.696 ms][thread=10436] stocking drag released: raw_delta=1.779499 tension=1.938452 target=(0.9151115,-0.06833536,0.4167509); CPU patch retained for release settling.
-[31426542.510 ms][thread=10436] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[31426543.696 ms][thread=10436] stocking leg patch selected: side=1 nodes=4069 neighbors=15972; left-button owner locked until release.
-[31426739.174 ms][thread=10436] stocking drag released: raw_delta=1.393328 tension=1.517786 target=(0.9102286,-0.1150436,0.4171678); CPU patch retained for release settling.
-[31427199.478 ms][thread=10436] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[31427200.703 ms][thread=10436] stocking leg patch selected: side=-1 nodes=4338 neighbors=17034; left-button owner locked until release.
-[31427398.829 ms][thread=10436] stocking drag released: raw_delta=2.503635 tension=2.727271 target=(-0.9178095,0.02017975,0.4159308); CPU patch retained for release settling.
-[31427870.756 ms][thread=10436] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[31427872.010 ms][thread=10436] stocking leg patch selected: side=-1 nodes=4338 neighbors=17034; left-button owner locked until release.
-[31428078.144 ms][thread=10436] stocking drag released: raw_delta=1.566511 tension=1.706439 target=(-0.9151483,-0.06830227,0.4166754); CPU patch retained for release settling.
-[31428483.145 ms][thread=10436] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[31428484.354 ms][thread=10436] stocking leg patch selected: side=1 nodes=4339 neighbors=17040; left-button owner locked until release.
-[31428609.224 ms][thread=10436] stocking drag released: raw_delta=0.9003566 tension=0.9807806 target=(0.8971753,0.07950451,0.4152752); CPU patch retained for release settling.
-[31429015.053 ms][thread=10436] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[31429016.139 ms][thread=10436] stocking leg patch selected: side=1 nodes=3026 neighbors=11852; left-button owner locked until release.
-[31429152.163 ms][thread=10436] stocking drag released: raw_delta=1.131014 tension=1.232041 target=(0.9178327,0.02174731,0.4158006); CPU patch retained for release settling.
-[31429480.968 ms][thread=10436] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[31429481.854 ms][thread=10436] stocking leg patch selected: side=-1 nodes=3025 neighbors=11848; left-button owner locked until release.
-[31429614.524 ms][thread=10436] stocking drag released: raw_delta=1.741205 tension=1.896738 target=(-0.9164917,-0.04817523,0.4165359); CPU patch retained for release settling.
-[31429995.483 ms][thread=10436] outer skirt drag selected: triangle=12722 pins=13; independent skirt owner locked until release.
-[31430461.238 ms][thread=10436] outer skirt drag selected: triangle=17213 pins=16; independent skirt owner locked until release.
-[31430773.018 ms][thread=10436] stocking release settling completed; CPU patch returned to its rest state.
-[31430844.203 ms][thread=10436] outer skirt drag selected: triangle=27462 pins=29; independent skirt owner locked until release.
-[31431503.264 ms][thread=10436] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
-[31433871.394 ms][thread=10436] outer skirt drag selected: triangle=8465 pins=23; independent skirt owner locked until release.
-[31434537.527 ms][thread=10436] stocking leg patch selected: side=1 nodes=2949 neighbors=11548; left-button owner locked until release.
-[31434750.311 ms][thread=10436] stocking drag released: raw_delta=1.304193 tension=1.420689 target=(0.1556181,-0.3232396,-0.9418488); CPU patch retained for release settling.
-[31435397.066 ms][thread=10436] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[31435398.267 ms][thread=10436] stocking leg patch selected: side=1 nodes=3656 neighbors=14342; left-button owner locked until release.
-[31435656.742 ms][thread=10436] stocking drag released: raw_delta=1.65803 tension=1.806133 target=(0.1689967,-0.1646374,-0.9798544); CPU patch retained for release settling.
-[31436238.848 ms][thread=10436] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
-[31436239.777 ms][thread=10436] stocking leg patch selected: side=1 nodes=2837 neighbors=11106; left-button owner locked until release.
-[31437848.612 ms][thread=10436] stocking drag released: raw_delta=1.632407 tension=1.778221 target=(0.1509623,-0.4123106,-0.9071881); CPU patch retained for release settling.
-[31438983.616 ms][thread=10436] stocking release settling completed; CPU patch returned to its rest state.
-[31440453.378 ms][thread=10436] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
-[31445668.845 ms][thread=10436] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
-[31536696.138 ms][thread=10436] window close requested; leaving HWND alive until renderer cleanup.
-[31536696.323 ms][thread=10436] main loop observed shutdown request.
-[31536696.369 ms][thread=10436] shutdown: renderer cleanup begin.
-[31536848.016 ms][thread=10436] shutdown: renderer cleanup complete.
-[31536849.344 ms][thread=10436] shutdown: CPU scene cleanup begin.
-[31536852.549 ms][thread=10436] shutdown: CPU scene cleanup complete.
-[31536861.963 ms][thread=10436] window destroyed; posting WM_QUIT.
-[31536889.815 ms][thread=10436] shutdown: writing diagnostic summary.
-[31536889.955 ms][thread=10436] shutdown summary: frames=2694, cpu_metrics=33, gpu_metrics=11, gpu_dropped=4, gpu_query_errors=0
-[31536890.023 ms][thread=10436] [PERF][CPU] skirt.hem_facing.row_setup n=2617 avg=0.0027 ms min=0.0017 ms max=0.1084 ms total=7.1292 ms
-[31536890.139 ms][thread=10436] [PERF][CPU] skirt.hem_facing.vertices n=2617 avg=1.6929 ms min=1.0548 ms max=16.2921 ms total=4430.2541 ms
-[31536890.307 ms][thread=10436] [PERF][CPU] skirt.hem_facing.normals n=2617 avg=2.0561 ms min=1.3954 ms max=15.9865 ms total=5380.8306 ms
-[31536890.358 ms][thread=10436] [PERF][CPU] skirt.hem_facing.seam n=2617 avg=0.0040 ms min=0.0019 ms max=0.0883 ms total=10.5325 ms
-[31536890.384 ms][thread=10436] [PERF][CPU] skirt.hem_facing.bounds n=2617 avg=1.1377 ms min=0.5293 ms max=18.1953 ms total=2977.2665 ms
-[31536890.409 ms][thread=10436] [PERF][CPU] skirt.fixed.collision_projection n=29079 avg=0.3942 ms min=0.1846 ms max=20.1902 ms total=11463.3079 ms
-[31536890.427 ms][thread=10436] [PERF][CPU] app.message_pump n=2695 avg=0.2640 ms min=0.0021 ms max=54.3859 ms total=711.5897 ms
-[31536890.451 ms][thread=10436] [PERF][CPU] simulation.fixed_step_batch n=2694 avg=19.1912 ms min=0.0000 ms max=102.1197 ms total=51700.9650 ms
-[31536890.469 ms][thread=10436] [PERF][CPU] skirt.render_flush.mapping n=2616 avg=1.1083 ms min=0.6695 ms max=14.4122 ms total=2899.2266 ms
-[31536890.544 ms][thread=10436] [PERF][CPU] skirt.panel_separation.angle_setup n=2616 avg=0.0686 ms min=0.0382 ms max=1.1720 ms total=179.3348 ms
-[31536890.588 ms][thread=10436] [PERF][CPU] skirt.panel_separation.pairwise n=2616 avg=0.0246 ms min=0.0144 ms max=0.6430 ms total=64.2807 ms
-[31536890.615 ms][thread=10436] [PERF][CPU] skirt.panel_separation.pava n=2616 avg=0.0165 ms min=0.0082 ms max=0.2272 ms total=43.1636 ms
-[31536890.635 ms][thread=10436] [PERF][CPU] skirt.panel_separation.columns n=2616 avg=3.4182 ms min=1.9171 ms max=56.3931 ms total=8942.0160 ms
-[31536890.652 ms][thread=10436] [PERF][CPU] skirt.render_flush.panel_separation n=2616 avg=3.5313 ms min=1.9887 ms max=56.4848 ms total=9237.9557 ms
-[31536890.680 ms][thread=10436] [PERF][CPU] skirt.render_flush.normals n=2616 avg=1.7087 ms min=1.1506 ms max=9.4978 ms total=4469.9643 ms
-[31536890.712 ms][thread=10436] [PERF][CPU] skirt.render_flush.normal_seam n=2616 avg=0.0034 ms min=0.0016 ms max=0.1453 ms total=8.9002 ms
-[31536890.731 ms][thread=10436] [PERF][CPU] skirt.render_flush.bounds n=2616 avg=0.9762 ms min=0.4232 ms max=16.0128 ms total=2553.8116 ms
-[31536890.755 ms][thread=10436] [PERF][CPU] skirt.render_flush.hem_facing n=2616 avg=4.8971 ms min=3.0900 ms max=34.7023 ms total=12810.8784 ms
-[31536890.772 ms][thread=10436] [PERF][CPU] skirt.render_flush.edge_shadow n=2616 avg=0.0959 ms min=0.0532 ms max=1.3229 ms total=250.8824 ms
-[31536890.788 ms][thread=10436] [PERF][CPU] skirt.render_flush n=2616 avg=12.3278 ms min=7.7104 ms max=95.4196 ms total=32249.6410 ms
-[31536890.805 ms][thread=10436] [PERF][CPU] skirt.render_upload n=2616 avg=1.0621 ms min=0.6814 ms max=10.4263 ms total=2778.4314 ms
-[31536890.829 ms][thread=10436] [PERF][CPU] renderer.yarn_shadow_update n=2694 avg=0.0130 ms min=0.0005 ms max=1.1704 ms total=35.1064 ms
-[31536890.855 ms][thread=10436] [PERF][CPU] renderer.diagnostic_pass n=2694 avg=8.0521 ms min=0.2363 ms max=50.1841 ms total=21692.4127 ms
-[31536890.894 ms][thread=10436] [PERF][CPU] skirt.contact_clear n=9790 avg=0.0085 ms min=0.0026 ms max=0.3007 ms total=82.9882 ms
-[31536890.927 ms][thread=10436] [PERF][CPU] body.swing.fixed_step n=9790 avg=0.0010 ms min=0.0000 ms max=0.0996 ms total=9.9579 ms
-[31536890.953 ms][thread=10436] [PERF][CPU] skirt.fixed_step n=9790 avg=5.0918 ms min=0.0000 ms max=61.6650 ms total=49849.0677 ms
-[31536890.976 ms][thread=10436] [PERF][CPU] stocking.fixed_step n=858 avg=2.0197 ms min=1.3752 ms max=4.2255 ms total=1732.8653 ms
-[31536891.000 ms][thread=10436] [PERF][CPU] stocking.derived_data.chart_rebuild n=173 avg=3.2468 ms min=2.6905 ms max=6.2123 ms total=561.6961 ms
-[31536891.022 ms][thread=10436] [PERF][CPU] stocking.derived_data.strain n=173 avg=0.7100 ms min=0.5345 ms max=2.1404 ms total=122.8232 ms
-[31536891.077 ms][thread=10436] [PERF][CPU] stocking.derived_data.stitch_normals n=173 avg=0.2222 ms min=0.1868 ms max=0.4412 ms total=38.4346 ms
-[31536891.111 ms][thread=10436] [PERF][CPU] stocking.derived_data.validate_commit n=173 avg=0.3258 ms min=0.2874 ms max=0.7736 ms total=56.3612 ms
-[31536891.159 ms][thread=10436] [PERF][CPU] stocking.derived_data n=173 avg=4.6929 ms min=3.8724 ms max=9.8980 ms total=811.8795 ms
-[31536891.193 ms][thread=10436] [PERF][CPU] stocking.render_upload n=188 avg=1.5103 ms min=1.3457 ms max=2.3203 ms total=283.9414 ms
-[31536891.218 ms][thread=10436] [PERF][GPU] renderer.scene_draw_gpu n=2690 avg=34.6054 ms min=16.1016 ms max=57.6648 ms total=93088.5244 ms
-[31536891.342 ms][thread=10436] [PERF][GPU] renderer.yarn_shadow_gpu n=189 avg=0.7827 ms min=0.7500 ms max=1.2370 ms total=147.9375 ms
-[31536891.458 ms][thread=10436] [PERF][GPU] renderer.yarn_shadow_left_gpu n=189 avg=0.3968 ms min=0.3742 ms max=0.6364 ms total=74.9922 ms
-[31536891.503 ms][thread=10436] [PERF][GPU] renderer.yarn_shadow_right_gpu n=189 avg=0.3844 ms min=0.3710 ms max=0.5991 ms total=72.6588 ms
-[31536891.601 ms][thread=10436] [PERF][GPU] renderer.base_geometry_gpu n=2690 avg=20.7773 ms min=10.3473 ms max=36.4099 ms total=55891.0609 ms
-[31536891.803 ms][thread=10436] [PERF][GPU] renderer.pelvic_skin_gpu n=2690 avg=0.1100 ms min=0.0266 ms max=6.2199 ms total=295.8774 ms
-[31536891.972 ms][thread=10436] [PERF][GPU] renderer.briefs_gpu n=2690 avg=0.3794 ms min=0.2320 ms max=0.7062 ms total=1020.6861 ms
-[31536892.006 ms][thread=10436] [PERF][GPU] renderer.skirt_gpu n=2690 avg=1.7566 ms min=0.4702 ms max=4.0585 ms total=4725.3844 ms
-[31536892.046 ms][thread=10436] [PERF][GPU] renderer.abdomen_skin_gpu n=2690 avg=0.2062 ms min=0.0934 ms max=1.2572 ms total=554.6530 ms
-[31536892.084 ms][thread=10436] [PERF][GPU] renderer.hosiery_left_gpu n=2690 avg=2.0531 ms min=0.4888 ms max=8.1919 ms total=5522.8966 ms
-[31536892.180 ms][thread=10436] [PERF][GPU] renderer.hosiery_right_gpu n=2690 avg=3.0503 ms min=1.6111 ms max=10.9914 ms total=8205.4383 ms
-[31536892.435 ms][thread=10436] ----- debug session ended -----
+[45431699.887 ms][thread=13056] ----- debug session started -----
+[45431700.922 ms][thread=13056] Win32 input integration test session started.
+[45431777.300 ms][thread=13056] Win32 input integration PASS: isolated window starts without a pointer owner or capture
+[45431779.268 ms][thread=13056] left pointer press captured but hit-test skipped: renderer viewport is not current.
+[45431779.571 ms][thread=13056] Win32 input integration PASS: left press acquires the real HWND capture and a press-scoped owner
+[45431779.959 ms][thread=13056] Win32 input integration PASS: right pan cannot begin while the left gesture owns the pointer
+[45431780.486 ms][thread=13056] Win32 input integration PASS: left release clears only its owner and releases the HWND capture
+[45431780.851 ms][thread=13056] Win32 input integration PASS: right press begins camera pan and acquires capture
+[45431781.105 ms][thread=13056] Win32 input integration PASS: captured mouse movement outside the client area continues camera pan
+[45431781.333 ms][thread=13056] Win32 input integration PASS: an unrelated left-button release cannot terminate right-button pan
+[45431781.884 ms][thread=13056] Win32 input integration PASS: right release ends pan and releases capture
+[45431782.088 ms][thread=13056] Win32 input integration PASS: wheel screen coordinates are converted to client coordinates before zoom
+[45431782.308 ms][thread=13056] Win32 input integration PASS: wheel input outside the client area is ignored
+[45431782.658 ms][thread=13056] Win32 input integration PASS: capture-loss fixture establishes an active pan
+[45431783.248 ms][thread=13056] Win32 input integration PASS: real ReleaseCapture delivers WM_CAPTURECHANGED and clears the active owner
+[45431788.057 ms][thread=13056] Win32 input integration PASS: real SetFocus to a child control delivers WM_KILLFOCUS and cancels the gesture
+[45431792.484 ms][thread=13056] Win32 input integration PASS: WM_CANCELMODE clears the active pointer owner
+[45431793.219 ms][thread=13056] Win32 input integration PASS: WM_ACTIVATEAPP(FALSE) message path clears the active pointer owner
+[45431795.669 ms][thread=13056] Win32 input integration PASS: real SetWindowPos-generated WM_SIZE cancels an active gesture
+[45431797.766 ms][thread=13056] Win32 input integration PASS: idle WM_SIZE preserves capture when no Silk gesture owns the pointer
+[45431805.328 ms][thread=13056] window destroyed; posting WM_QUIT.
+[45431815.583 ms][thread=13056] Win32 input integration: 17/17 checks passed. This automated replay covers message/capture/focus/resize routing; WM_ACTIVATEAPP(FALSE) is message-injected, not a physical Alt+Tab test.
+[45431816.816 ms][thread=13056] Win32 input integration tests passed.
+[45431817.009 ms][thread=13056] ----- debug session ended -----
+[     0.000 ms][thread=10392] debug output: inherited stderr redirect detected; skipping console attach to preserve it.
+[45483636.480 ms][thread=10392] debug output: preserving the inherited stderr redirection; fallback tests/debug.log is not opened.
+[45483636.769 ms][thread=10392] CPU job pool initialized: 3 background workers plus caller thread.
+[45485638.209 ms][thread=10392] CPU scene geometry and bilateral body-pose baselines initialized; leg skin, hosiery and skirt vertex streams are ready for dynamic updates.
+[45485672.971 ms][thread=10392] D3D11 threading caps: DriverConcurrentCreates=1 DriverCommandLists=0; immediate context remains renderer-thread owned.
+[45485673.038 ms][thread=10392] D3D device ready: Feature Level 11_1, R8G8B8A8_UNORM RT=0x33fef3f3, R8G8B8A8_UNORM_SRGB RT/blend=0x11fef3f0.
+[45485678.799 ms][thread=10392] GPU timestamp profiler initialized: 8 frame slots, 11 GPU scopes, polling begins 3 frames later (D3D11 core queries; no debug layer).
+[45485682.923 ms][thread=10392] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\solid_vs.cso
+[45485683.096 ms][thread=10392] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\solid_ps.cso
+[45485686.179 ms][thread=10392] Loaded build-time solid diagnostic VS/PS CSOs and created static opaque geometry pipeline. This is not the final HTML material renderer.
+[45485708.730 ms][thread=10392] Loaded skin map skin dermis (768x768, generated mip chain) from the executable-adjacent textures directory.
+[45485711.421 ms][thread=10392] Loaded skin map skin grain (192x192, generated mip chain) from the executable-adjacent textures directory.
+[45485713.749 ms][thread=10392] Loaded skin map skin photo (256x512, generated mip chain) from the executable-adjacent textures directory.
+[45485714.421 ms][thread=10392] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\skin_vs.cso
+[45485714.568 ms][thread=10392] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\skin_ps.cso
+[45485715.571 ms][thread=10392] Created source-derived skin pipeline with independent photo, dermis and grain maps.\n[45485715.653 ms][thread=10392] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\torso_skin_vs.cso
+[45485715.831 ms][thread=10392] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\pelvic_skin_ps.cso
+[45485715.994 ms][thread=10392] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\abdomen_skin_ps.cso
+[45485716.418 ms][thread=10392] Created source-derived pelvic yoke/saddle and abdomen skin pipelines with UV/height attributes.
+[45485716.479 ms][thread=10392] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\hosiery_vs.cso
+[45485716.707 ms][thread=10392] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\hosiery_ps.cso
+[45485717.593 ms][thread=10392] Created dedicated black 120D hosiery alpha pipeline with stretch-aware knit shading and per-leg two-sided passes.\n[45485958.476 ms][thread=10392] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\skirt_vs.cso
+[45485958.734 ms][thread=10392] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\skirt_pile_vs.cso
+[45485958.876 ms][thread=10392] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\skirt_ps.cso
+[45485959.205 ms][thread=10392] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\skirt_hem_ps.cso
+[45485959.404 ms][thread=10392] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\skirt_waistband_ps.cso
+[45485959.566 ms][thread=10392] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\skirt_pile_ps.cso
+[45485960.278 ms][thread=10392] Created default skirt wool material: 512x512 deterministic RGBA8 tile, generated mip chain, outer/hem/waistband opaque passes and a separate alpha-blended pile overlay.
+[45485960.503 ms][thread=10392] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\briefs_vs.cso
+[45485960.691 ms][thread=10392] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\briefs_ps.cso
+[45485961.045 ms][thread=10392] Created source-derived opaque modal-briefs knit material with live skirt-edge hem illumination.\n[45485986.547 ms][thread=10392] Uploaded 11 CPU meshes with separate torso UV/height streams; dynamic leg/hosiery/skirt vertex streams retain their existing ownership.
+[45485986.629 ms][thread=10392] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\hosiery_shadow_vs.cso
+[45485986.809 ms][thread=10392] shader CSO resolved executable-adjacent path: E:\coding\D3D\silk_stable\dist\shader\hosiery_shadow_ps.cso
+[45485987.879 ms][thread=10392] Created independent 1024x1024 yarn coverage/depth targets for both hosiery legs.
+[45487262.761 ms][thread=10392] stocking leg patch selected: side=1 nodes=2856 neighbors=11180; left-button owner locked until release.
+[45487953.668 ms][thread=10392] stocking drag released: raw_delta=0.9094811 tension=0.9907202 target=(0.8522487,-0.3132505,0.4192351); CPU patch retained for release settling.
+[45489071.190 ms][thread=10392] stocking release settling completed; CPU patch returned to its rest state.
+[45489277.211 ms][thread=10392] stocking leg patch selected: side=1 nodes=3094 neighbors=12120; left-button owner locked until release.
+[45490170.360 ms][thread=10392] stocking drag released: raw_delta=0.4650867 tension=0.5066304 target=(0.4607549,-0.06031818,0.2817608); CPU patch retained for release settling.
+[45490872.953 ms][thread=10392] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
+[45490873.899 ms][thread=10392] stocking leg patch selected: side=1 nodes=3177 neighbors=12448; left-button owner locked until release.
+[45491902.588 ms][thread=10392] stocking drag released: raw_delta=0.3131641 tension=0.3411374 target=(0.3123566,-0.02029057,0.1947435); CPU patch retained for release settling.
+[45493006.809 ms][thread=10392] stocking release settling completed; CPU patch returned to its rest state.
+[45495411.738 ms][thread=10392] stocking leg patch selected: side=1 nodes=3074 neighbors=12042; left-button owner locked until release.
+[45496165.490 ms][thread=10392] stocking drag released: raw_delta=1.224803 tension=1.334208 target=(0.8996764,-0.1778497,0.4180093); CPU patch retained for release settling.
+[45497195.630 ms][thread=10392] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
+[45497196.592 ms][thread=10392] stocking leg patch selected: side=1 nodes=3183 neighbors=12472; left-button owner locked until release.
+[45497586.772 ms][thread=10392] stocking drag released: raw_delta=0.8677624 tension=0.9452749 target=(0.8560154,-0.1377266,0.4175364); CPU patch retained for release settling.
+[45498721.353 ms][thread=10392] stocking release settling completed; CPU patch returned to its rest state.
+[45500044.670 ms][thread=10392] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
+[45501012.060 ms][thread=10392] stocking leg patch selected: side=1 nodes=3061 neighbors=11990; left-button owner locked until release.
+[45502428.474 ms][thread=10392] stocking drag released: raw_delta=0.6810369 tension=0.7418703 target=(0.4168863,-0.6678813,-0.08556937); CPU patch retained for release settling.
+[45502763.379 ms][thread=10392] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
+[45502764.343 ms][thread=10392] stocking leg patch selected: side=1 nodes=3199 neighbors=12536; left-button owner locked until release.
+[45503654.954 ms][thread=10392] stocking drag released: raw_delta=0.8892975 tension=0.9687337 target=(0.3983467,-0.2745867,-0.8542998); CPU patch retained for release settling.
+[45504620.600 ms][thread=10392] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
+[45504621.568 ms][thread=10392] stocking leg patch selected: side=1 nodes=3176 neighbors=12444; left-button owner locked until release.
+[45506631.141 ms][thread=10392] stocking drag released: raw_delta=0.587808 tension=0.6403136 target=(0.3359805,-0.05307218,-0.5941844); CPU patch retained for release settling.
+[45507742.774 ms][thread=10392] stocking release settling completed; CPU patch returned to its rest state.
+[45516662.759 ms][thread=10392] stocking leg patch selected: side=1 nodes=3238 neighbors=12688; left-button owner locked until release.
+[45520560.921 ms][thread=10392] stocking drag released: raw_delta=0.6069993 tension=0.6612192 target=(0.350798,-0.188398,-0.5838934); CPU patch retained for release settling.
+[45521513.104 ms][thread=10392] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
+[45521514.092 ms][thread=10392] stocking leg patch selected: side=1 nodes=3418 neighbors=13402; left-button owner locked until release.
+[45525552.802 ms][thread=10392] stocking drag released: raw_delta=0.2365375 tension=0.2576661 target=(0.1448351,-0.02243503,-0.2392029); CPU patch retained for release settling.
+[45526295.098 ms][thread=10392] released stocking patch parked for immediate re-grab; rebuilding from the captured hit.
+[45526296.231 ms][thread=10392] stocking leg patch selected: side=-1 nodes=3456 neighbors=13552; left-button owner locked until release.
+[45527338.828 ms][thread=10392] stocking drag released: raw_delta=0.1840576 tension=0.2004985 target=(0.1164248,-0.02021411,-0.1858327); CPU patch retained for release settling.
+[45528455.942 ms][thread=10392] stocking release settling completed; CPU patch returned to its rest state.
+[45582843.821 ms][thread=10392] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
+[45586876.035 ms][thread=10392] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
+[45590776.991 ms][thread=10392] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
+[45597142.489 ms][thread=10392] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
+[45599625.248 ms][thread=10392] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
+[45600845.329 ms][thread=10392] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
+[45602911.468 ms][thread=10392] stocking leg patch selected: side=1 nodes=4340 neighbors=17044; left-button owner locked until release.
+[45603455.561 ms][thread=10392] stocking drag released: raw_delta=1.430745 tension=1.558546 target=(-0.1688135,0.7124898,0.6925606); CPU patch retained for release settling.
+[45604409.828 ms][thread=10392] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
+[45604659.972 ms][thread=10392] stocking release settling completed; CPU patch returned to its rest state.
+[45607061.338 ms][thread=10392] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
+[45608562.123 ms][thread=10392] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
+[45610859.622 ms][thread=10392] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
+[45613293.215 ms][thread=10392] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
+[45615826.181 ms][thread=10392] left pointer classified outside hosiery/skirt region=1 surface=0; camera orbit owner locked until button-up.
+[45665199.437 ms][thread=10392] window close requested; leaving HWND alive until renderer cleanup.
+[45665199.584 ms][thread=10392] main loop observed shutdown request.
+[45665199.628 ms][thread=10392] shutdown: renderer cleanup begin.
+[45665251.276 ms][thread=10392] shutdown: renderer cleanup complete.
+[45665252.421 ms][thread=10392] shutdown: CPU scene cleanup begin.
+[45665255.963 ms][thread=10392] shutdown: CPU scene cleanup complete.
+[45665263.431 ms][thread=10392] window destroyed; posting WM_QUIT.
+[45665296.897 ms][thread=10392] shutdown: writing diagnostic summary.
+[45665297.030 ms][thread=10392] shutdown summary: frames=3761, cpu_metrics=33, gpu_metrics=11, gpu_dropped=4, gpu_query_errors=0
+[45665307.359 ms][thread=10392] [PERF][CPU] skirt.hem_facing.row_setup n=3675 avg=0.0027 ms min=0.0017 ms max=0.0161 ms total=9.8907 ms
+[45665310.891 ms][thread=10392] [PERF][CPU] skirt.hem_facing.vertices n=3675 avg=1.6232 ms min=1.0535 ms max=18.5972 ms total=5965.4019 ms
+[45665311.080 ms][thread=10392] [PERF][CPU] skirt.hem_facing.normals n=3675 avg=2.0317 ms min=1.3928 ms max=38.8761 ms total=7466.3348 ms
+[45665311.178 ms][thread=10392] [PERF][CPU] skirt.hem_facing.seam n=3675 avg=0.0041 ms min=0.0019 ms max=0.1122 ms total=15.1172 ms
+[45665311.230 ms][thread=10392] [PERF][CPU] skirt.hem_facing.bounds n=3675 avg=1.0968 ms min=0.5514 ms max=21.8566 ms total=4030.8935 ms
+[45665311.274 ms][thread=10392] [PERF][CPU] skirt.fixed.collision_projection n=43341 avg=0.3942 ms min=0.1826 ms max=122.6303 ms total=17085.9684 ms
+[45665311.423 ms][thread=10392] [PERF][CPU] app.message_pump n=3762 avg=0.7294 ms min=0.0016 ms max=1449.9411 ms total=2744.0165 ms
+[45665311.457 ms][thread=10392] [PERF][CPU] simulation.fixed_step_batch n=3761 avg=21.0451 ms min=0.0000 ms max=271.2433 ms total=79150.5388 ms
+[45665311.504 ms][thread=10392] [PERF][CPU] skirt.render_flush.mapping n=3674 avg=1.0852 ms min=0.6735 ms max=23.6457 ms total=3986.8798 ms
+[45665311.729 ms][thread=10392] [PERF][CPU] skirt.panel_separation.angle_setup n=3674 avg=0.0701 ms min=0.0383 ms max=1.8634 ms total=257.6940 ms
+[45665311.804 ms][thread=10392] [PERF][CPU] skirt.panel_separation.pairwise n=3674 avg=0.0244 ms min=0.0144 ms max=0.3684 ms total=89.6980 ms
+[45665311.854 ms][thread=10392] [PERF][CPU] skirt.panel_separation.pava n=3674 avg=0.0169 ms min=0.0081 ms max=0.3902 ms total=61.9150 ms
+[45665311.888 ms][thread=10392] [PERF][CPU] skirt.panel_separation.columns n=3674 avg=3.2261 ms min=1.8375 ms max=55.3219 ms total=11852.6215 ms
+[45665311.930 ms][thread=10392] [PERF][CPU] skirt.render_flush.panel_separation n=3674 avg=3.3410 ms min=1.9210 ms max=55.8683 ms total=12274.8966 ms
+[45665312.252 ms][thread=10392] [PERF][CPU] skirt.render_flush.normals n=3674 avg=1.7002 ms min=1.1471 ms max=21.7716 ms total=6246.4410 ms
+[45665312.308 ms][thread=10392] [PERF][CPU] skirt.render_flush.normal_seam n=3674 avg=0.0037 ms min=0.0017 ms max=0.6390 ms total=13.6634 ms
+[45665312.365 ms][thread=10392] [PERF][CPU] skirt.render_flush.bounds n=3674 avg=0.9613 ms min=0.4466 ms max=31.8990 ms total=3531.6601 ms
+[45665312.428 ms][thread=10392] [PERF][CPU] skirt.render_flush.hem_facing n=3674 avg=4.7626 ms min=3.0561 ms max=47.5600 ms total=17497.8917 ms
+[45665312.474 ms][thread=10392] [PERF][CPU] skirt.render_flush.edge_shadow n=3674 avg=0.0997 ms min=0.0527 ms max=2.7181 ms total=366.1637 ms
+[45665312.507 ms][thread=10392] [PERF][CPU] skirt.render_flush n=3674 avg=11.9605 ms min=7.5680 ms max=86.5873 ms total=43942.9436 ms
+[45665312.535 ms][thread=10392] [PERF][CPU] skirt.render_upload n=3674 avg=1.0650 ms min=0.6816 ms max=7.1076 ms total=3912.9230 ms
+[45665312.585 ms][thread=10392] [PERF][CPU] renderer.yarn_shadow_update n=3761 avg=0.0209 ms min=0.0003 ms max=2.1232 ms total=78.5327 ms
+[45665312.630 ms][thread=10392] [PERF][CPU] renderer.diagnostic_pass n=3761 avg=9.9885 ms min=0.1744 ms max=66.6317 ms total=37566.7914 ms
+[45665312.685 ms][thread=10392] [PERF][CPU] skirt.contact_clear n=14639 avg=0.0081 ms min=0.0026 ms max=0.1794 ms total=117.9821 ms
+[45665312.715 ms][thread=10392] [PERF][CPU] body.swing.fixed_step n=14639 avg=0.0009 ms min=0.0000 ms max=0.0431 ms total=12.9205 ms
+[45665312.753 ms][thread=10392] [PERF][CPU] skirt.fixed_step n=14639 avg=5.1122 ms min=0.0000 ms max=159.6932 ms total=74838.0449 ms
+[45665312.792 ms][thread=10392] [PERF][CPU] stocking.fixed_step n=2255 avg=1.8365 ms min=1.4113 ms max=4.4815 ms total=4141.2875 ms
+[45665312.839 ms][thread=10392] [PERF][CPU] stocking.derived_data.chart_rebuild n=454 avg=3.2311 ms min=2.6021 ms max=5.8408 ms total=1466.9380 ms
+[45665312.889 ms][thread=10392] [PERF][CPU] stocking.derived_data.strain n=454 avg=0.6972 ms min=0.5448 ms max=1.8843 ms total=316.5407 ms
+[45665312.945 ms][thread=10392] [PERF][CPU] stocking.derived_data.stitch_normals n=454 avg=0.2213 ms min=0.1829 ms max=0.8680 ms total=100.4688 ms
+[45665313.393 ms][thread=10392] [PERF][CPU] stocking.derived_data.validate_commit n=454 avg=0.3257 ms min=0.2892 ms max=0.7128 ms total=147.8548 ms
+[45665325.231 ms][thread=10392] [PERF][CPU] stocking.derived_data n=454 avg=4.6629 ms min=3.8732 ms max=8.7726 ms total=2116.9481 ms
+[45665325.392 ms][thread=10392] [PERF][CPU] stocking.render_upload n=490 avg=1.5152 ms min=1.3483 ms max=3.3900 ms total=742.4294 ms
+[45665325.963 ms][thread=10392] [PERF][GPU] renderer.scene_draw_gpu n=3757 avg=39.7310 ms min=11.1818 ms max=73.6043 ms total=149269.2048 ms
+[45665326.213 ms][thread=10392] [PERF][GPU] renderer.yarn_shadow_gpu n=491 avg=0.7168 ms min=0.5076 ms max=2.0276 ms total=351.9517 ms
+[45665326.345 ms][thread=10392] [PERF][GPU] renderer.yarn_shadow_left_gpu n=491 avg=0.3589 ms min=0.2457 ms max=1.4598 ms total=176.2350 ms
+[45665326.400 ms][thread=10392] [PERF][GPU] renderer.yarn_shadow_right_gpu n=491 avg=0.3563 ms min=0.2540 ms max=1.6386 ms total=174.9638 ms
+[45665326.624 ms][thread=10392] [PERF][GPU] renderer.base_geometry_gpu n=3757 avg=23.6570 ms min=6.1890 ms max=49.3587 ms total=88879.4350 ms
+[45665326.685 ms][thread=10392] [PERF][GPU] renderer.pelvic_skin_gpu n=3757 avg=0.1169 ms min=0.0268 ms max=5.4826 ms total=439.3620 ms
+[45665326.723 ms][thread=10392] [PERF][GPU] renderer.briefs_gpu n=3757 avg=0.3929 ms min=0.2321 ms max=1.0789 ms total=1475.9615 ms
+[45665326.756 ms][thread=10392] [PERF][GPU] renderer.skirt_gpu n=3757 avg=1.1669 ms min=0.4191 ms max=6.3192 ms total=4384.0310 ms
+[45665326.797 ms][thread=10392] [PERF][GPU] renderer.abdomen_skin_gpu n=3757 avg=0.1710 ms min=0.0935 ms max=2.0426 ms total=642.3033 ms
+[45665326.902 ms][thread=10392] [PERF][GPU] renderer.hosiery_left_gpu n=3757 avg=2.1696 ms min=0.3620 ms max=6.2954 ms total=8151.0818 ms
+[45665326.934 ms][thread=10392] [PERF][GPU] renderer.hosiery_right_gpu n=3757 avg=4.3085 ms min=1.7062 ms max=10.5114 ms total=16187.1050 ms
+[45665333.102 ms][thread=10392] ----- debug session ended -----

@@ -14,7 +14,7 @@ build/shader_checker.exe "shaders/solid.hlsl" solid_ps_main ps_5_0 "build/shader
 build/shader_checker.exe "shaders/hosiery.hlsl" hosiery_vs_main vs_5_0 "build/shader/hosiery_vs.cso"
 [shader_checker] compiled hosiery_vs_main (vs_5_0) -> E:\coding\D3D\silk_stable\build\shader\hosiery_vs.cso; flags=0x00008800; bytes=2808
 build/shader_checker.exe "shaders/hosiery.hlsl" hosiery_ps_main ps_5_0 "build/shader/hosiery_ps.cso"
-[shader_checker] compiled hosiery_ps_main (ps_5_0) -> E:\coding\D3D\silk_stable\build\shader\hosiery_ps.cso; flags=0x00008800; bytes=20152
+[shader_checker] compiled hosiery_ps_main (ps_5_0) -> E:\coding\D3D\silk_stable\build\shader\hosiery_ps.cso; flags=0x00008800; bytes=20180
 build/shader_checker.exe "shaders/hosiery_shadow.hlsl" hosiery_shadow_vs_main vs_5_0 "build/shader/hosiery_shadow_vs.cso"
 [shader_checker] compiled hosiery_shadow_vs_main (vs_5_0) -> E:\coding\D3D\silk_stable\build\shader\hosiery_shadow_vs.cso; flags=0x00008800; bytes=932
 build/shader_checker.exe "shaders/hosiery_shadow.hlsl" hosiery_shadow_ps_main ps_5_0 "build/shader/hosiery_shadow_ps.cso"
@@ -54,30 +54,30 @@ jobs tests passed: 1 ranges in parallel, serial fallback and failure barrier ver
 ./build/wool_test.exe
 wool_test: deterministic 512x512 RGBA8 tile, 26165 raised-fibre pixels, green-channel range [72,229]
 ./build/win32_input_test.exe
-[31353170.755 ms][thread=10012] ----- debug session started -----
-[31353171.131 ms][thread=10012] Win32 input integration test session started.
-[31353227.060 ms][thread=10012] Win32 input integration PASS: isolated window starts without a pointer owner or capture
-[31353230.262 ms][thread=10012] left pointer press captured but hit-test skipped: renderer viewport is not current.
-[31353230.815 ms][thread=10012] Win32 input integration PASS: left press acquires the real HWND capture and a press-scoped owner
-[31353231.109 ms][thread=10012] Win32 input integration PASS: right pan cannot begin while the left gesture owns the pointer
-[31353231.956 ms][thread=10012] Win32 input integration PASS: left release clears only its owner and releases the HWND capture
-[31353232.712 ms][thread=10012] Win32 input integration PASS: right press begins camera pan and acquires capture
-[31353233.295 ms][thread=10012] Win32 input integration PASS: captured mouse movement outside the client area continues camera pan
-[31353238.342 ms][thread=10012] Win32 input integration PASS: an unrelated left-button release cannot terminate right-button pan
-[31353239.513 ms][thread=10012] Win32 input integration PASS: right release ends pan and releases capture
-[31353239.841 ms][thread=10012] Win32 input integration PASS: wheel screen coordinates are converted to client coordinates before zoom
-[31353240.278 ms][thread=10012] Win32 input integration PASS: wheel input outside the client area is ignored
-[31353241.058 ms][thread=10012] Win32 input integration PASS: capture-loss fixture establishes an active pan
-[31353242.235 ms][thread=10012] Win32 input integration PASS: real ReleaseCapture delivers WM_CAPTURECHANGED and clears the active owner
-[31353247.611 ms][thread=10012] Win32 input integration PASS: real SetFocus to a child control delivers WM_KILLFOCUS and cancels the gesture
-[31353252.085 ms][thread=10012] Win32 input integration PASS: WM_CANCELMODE clears the active pointer owner
-[31353253.216 ms][thread=10012] Win32 input integration PASS: WM_ACTIVATEAPP(FALSE) message path clears the active pointer owner
-[31353256.336 ms][thread=10012] Win32 input integration PASS: real SetWindowPos-generated WM_SIZE cancels an active gesture
-[31353258.268 ms][thread=10012] Win32 input integration PASS: idle WM_SIZE preserves capture when no Silk gesture owns the pointer
-[31353270.651 ms][thread=10012] window destroyed; posting WM_QUIT.
-[31353293.036 ms][thread=10012] Win32 input integration: 17/17 checks passed. This automated replay covers message/capture/focus/resize routing; WM_ACTIVATEAPP(FALSE) is message-injected, not a physical Alt+Tab test.
-[31353319.628 ms][thread=10012] Win32 input integration tests passed.
-[31353323.503 ms][thread=10012] ----- debug session ended -----
+[45431699.887 ms][thread=13056] ----- debug session started -----
+[45431700.922 ms][thread=13056] Win32 input integration test session started.
+[45431777.300 ms][thread=13056] Win32 input integration PASS: isolated window starts without a pointer owner or capture
+[45431779.268 ms][thread=13056] left pointer press captured but hit-test skipped: renderer viewport is not current.
+[45431779.571 ms][thread=13056] Win32 input integration PASS: left press acquires the real HWND capture and a press-scoped owner
+[45431779.959 ms][thread=13056] Win32 input integration PASS: right pan cannot begin while the left gesture owns the pointer
+[45431780.486 ms][thread=13056] Win32 input integration PASS: left release clears only its owner and releases the HWND capture
+[45431780.851 ms][thread=13056] Win32 input integration PASS: right press begins camera pan and acquires capture
+[45431781.105 ms][thread=13056] Win32 input integration PASS: captured mouse movement outside the client area continues camera pan
+[45431781.333 ms][thread=13056] Win32 input integration PASS: an unrelated left-button release cannot terminate right-button pan
+[45431781.884 ms][thread=13056] Win32 input integration PASS: right release ends pan and releases capture
+[45431782.088 ms][thread=13056] Win32 input integration PASS: wheel screen coordinates are converted to client coordinates before zoom
+[45431782.308 ms][thread=13056] Win32 input integration PASS: wheel input outside the client area is ignored
+[45431782.658 ms][thread=13056] Win32 input integration PASS: capture-loss fixture establishes an active pan
+[45431783.248 ms][thread=13056] Win32 input integration PASS: real ReleaseCapture delivers WM_CAPTURECHANGED and clears the active owner
+[45431788.057 ms][thread=13056] Win32 input integration PASS: real SetFocus to a child control delivers WM_KILLFOCUS and cancels the gesture
+[45431792.484 ms][thread=13056] Win32 input integration PASS: WM_CANCELMODE clears the active pointer owner
+[45431793.219 ms][thread=13056] Win32 input integration PASS: WM_ACTIVATEAPP(FALSE) message path clears the active pointer owner
+[45431795.669 ms][thread=13056] Win32 input integration PASS: real SetWindowPos-generated WM_SIZE cancels an active gesture
+[45431797.766 ms][thread=13056] Win32 input integration PASS: idle WM_SIZE preserves capture when no Silk gesture owns the pointer
+[45431805.328 ms][thread=13056] window destroyed; posting WM_QUIT.
+[45431815.583 ms][thread=13056] Win32 input integration: 17/17 checks passed. This automated replay covers message/capture/focus/resize routing; WM_ACTIVATEAPP(FALSE) is message-injected, not a physical Alt+Tab test.
+[45431816.816 ms][thread=13056] Win32 input integration tests passed.
+[45431817.009 ms][thread=13056] ----- debug session ended -----
 Win32 input integration tests passed.
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/debug.d -c src/debug.c -o build/debug.o
 gcc -Isrc -D_WIN32_WINNT=0x0602 -DWINVER=0x0602 -DUNICODE -D_UNICODE -DCOBJMACROS -DSILK_DEBUG=1 -std=c11 -O3 -Wall -Wextra -Werror -Wstrict-prototypes -ffunction-sections -fdata-sections -g3 -MMD -MP -MF build/main.d -c src/main.c -o build/main.o
@@ -168,7 +168,7 @@ build/shader_checker.exe "shaders/solid.hlsl" solid_ps_main ps_5_0 "build/shader
 build/shader_checker.exe "shaders/hosiery.hlsl" hosiery_vs_main vs_5_0 "build/shader/hosiery_vs.cso"
 [shader_checker] compiled hosiery_vs_main (vs_5_0) -> E:\coding\D3D\silk_stable\build\shader\hosiery_vs.cso; flags=0x00008800; bytes=2808
 build/shader_checker.exe "shaders/hosiery.hlsl" hosiery_ps_main ps_5_0 "build/shader/hosiery_ps.cso"
-[shader_checker] compiled hosiery_ps_main (ps_5_0) -> E:\coding\D3D\silk_stable\build\shader\hosiery_ps.cso; flags=0x00008800; bytes=20152
+[shader_checker] compiled hosiery_ps_main (ps_5_0) -> E:\coding\D3D\silk_stable\build\shader\hosiery_ps.cso; flags=0x00008800; bytes=20180
 build/shader_checker.exe "shaders/hosiery_shadow.hlsl" hosiery_shadow_vs_main vs_5_0 "build/shader/hosiery_shadow_vs.cso"
 [shader_checker] compiled hosiery_shadow_vs_main (vs_5_0) -> E:\coding\D3D\silk_stable\build\shader\hosiery_shadow_vs.cso; flags=0x00008800; bytes=932
 build/shader_checker.exe "shaders/hosiery_shadow.hlsl" hosiery_shadow_ps_main ps_5_0 "build/shader/hosiery_shadow_ps.cso"
