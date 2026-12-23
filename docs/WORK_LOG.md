@@ -2692,3 +2692,31 @@ Shader 將三個 hand-authored Gaussian strips 換為 provisional anisotropic GG
 ### Verification boundary
 
 Source files and relevant call sites were read back from the branch after commits. No target Windows/UCRT compiler, Windows SDK/D3DCompiler, D3D11 runtime, dxc or glslangValidator is available in the current Linux x86_64 environment. No Debug/Release build, make test, SM5 compile, CSO generation, Win32 message replay, FL 11_1 runtime or GPU image comparison was run. The added C regressions are committed but unexecuted, therefore not PASS. Existing compile/debug logs are unchanged and only describe their historical revisions.
+
+
+## 2026-12-23：stable branch skirt drag render-flush recovery
+
+### 起始狀態與來源判斷
+
+- 本輪工作分支固定為 `native-d3d11-stable-0.0`，起始 HEAD 為 `c26bebab055feaf9e381d150916eb2c37372a3b1`。依使用者提供的最新 dev-branch 修正摘要作為問題線索；沒有讀取 `tests/compile.log` 或 `tests/debug.log`，也沒有用其內容判斷本輪問題。
+- Stable 原始 `src/skirt.c::silk_skirt_separate_panels` 在六輪相鄰角度分離後，使用逐點 monotonic clamp；若較早欄位被推進，後續欄位可能出現 `lower > upper`，使本可投影恢復的局部倒置直接回傳失敗。這與使用者指出的 failure candidate 一致，但舊 log 沒有 flush 內部 stage，故仍不能斷言它是先前實機崩潰的唯一根因。
+- Stable 原 column path 對 radial collapse 直接 fail；immutable rest render geometry 可提供對應 vertex 的合理 radial fallback，因此增加有界 fallback，但保留 rest geometry 無效時的 fail-fast。
+
+### Source 與 regression
+
+- `src/skirt.c` commit `b486d5d3a5591615a50432dbea6c4a75eec9ac42`：保留原六輪 overlap relaxation，將後續逐點 clamp 改為 bounded PAVA isotonic projection；minimum gap 為 0.0007 rad，首尾 control angle 固定。PAVA 只處理 hem control-angle sequence；render-row height blend 不保證每列同樣的 gap。
+- 同一 source commit：render column radial magnitude 小於等於 1.0e-6 時，使用 immutable rest render vertex 的 radial magnitude；rest point 非 finite 或 rest radius 仍退化則失敗。render flush 各階段改為獨立 Debug diagnostics：precondition、mapping、panel separation、outer normals、normal seam、bounds、hem-facing、edge-shadow profile。
+- `tests/math_test.c` commit `d342d8ff2b191419dad234b8e141efdbbaedd97f`：擴充既有 `silk_test_skirt_direct_drag`，在強力固定 target 下執行連續 8 個 fixed steps，再強制 flush；檢查所有 render positions／normals finite，並檢查 hem cyclic angular steps 與 seam gap 為正。此為 source-level regression coverage，尚未執行，不能標示 PASS。
+
+### 遞迴影響檢查
+
+- `silk_skirt_flush_render_mesh` 的 public API、dirty gating、render-to-simulation mapping、mesh generation order、renderer upload caller 與 main fatal-error policy 未變；只將失敗診斷細分，沒有忽略失敗或把錯誤轉為成功。
+- PAVA 使用固定大小 stack arrays，沒有新增 heap owner、lifetime、cross-thread shared state 或 jobs dispatch；column fallback 只讀 immutable rest mesh，原本各 column 的 disjoint write ownership 不變。
+- Regression 透過既有 direct-skirt drag fixture 執行，不修改 Win32 pointer owner、camera gesture、stocking drag、waistband／hem-facing hit classification、renderer ABI、HLSL、CSO 或 build scripts。
+- 文件同步：`IMPLEMENT_DETAIL.md` 增補 flush／PAVA／fallback 契約；`SILK_REF.md` 增補 stable branch source locator；`WORK_STATUS.md` 與 `LAST_WORK_REPORT.md` 更新本輪狀態與驗證界線。沒有修改人工 logs。
+
+### 驗證界線
+
+- 已讀回 stable source 與 test function，核對修改位置、call path 與 regression 內容；沒有執行 Debug／Release build、math regression、Win32 replay 或 D3D11 runtime。
+- 依使用者要求完全未讀取 `tests/compile.log` 與 `tests/debug.log`；本輪不對兩份檔案內容、時效或測試結果作任何推論。
+- 因未執行測試，無法宣稱已重現或消除實機崩潰。下一步需在目標 Windows/UCRT Debug build 自動執行完整 regression，再由使用者實機操作強力裙面拖拉，確認 diagnostics 是否指出仍存在的其他 flush stage failure。
