@@ -3869,47 +3869,53 @@ int silk_renderer_draw_frame(
 	memcpy(hosiery_constants.mvp, constants.mvp, sizeof(hosiery_constants.mvp));
 	{
 		SilkVec3 local_direction;
+		SilkVec3 normalized_direction;
 		if (!silk_math_body_transform_vector_to_local(
 				body_transform,
 				(SilkVec3){-camera->forward.x, -camera->forward.y, -camera->forward.z},
-				&local_direction))
+				&local_direction) ||
+			!silk_math_normalize_vec3(local_direction, &normalized_direction))
 		{
 			SILK_RENDERER_GPU_FRAME_ABORT();
 			return 0;
 		}
-		hosiery_constants.view_direction[0] = local_direction.x;
-		hosiery_constants.view_direction[1] = local_direction.y;
-		hosiery_constants.view_direction[2] = local_direction.z;
+		hosiery_constants.view_direction[0] = normalized_direction.x;
+		hosiery_constants.view_direction[1] = normalized_direction.y;
+		hosiery_constants.view_direction[2] = normalized_direction.z;
 		skirt_constants.view_direction[0] = local_direction.x;
 		skirt_constants.view_direction[1] = local_direction.y;
 		skirt_constants.view_direction[2] = local_direction.z;
 	}
 	{
 		SilkVec3 local_direction;
+		SilkVec3 normalized_direction;
 		if (!silk_math_body_transform_vector_to_local(
-				body_transform, (SilkVec3){-0.72f, 0.64f, 0.91f}, &local_direction))
+				body_transform, (SilkVec3){-0.72f, 0.64f, 0.91f}, &local_direction) ||
+			!silk_math_normalize_vec3(local_direction, &normalized_direction))
 		{
 			SILK_RENDERER_GPU_FRAME_ABORT();
 			return 0;
 		}
-		hosiery_constants.key_light_direction[0] = local_direction.x;
-		hosiery_constants.key_light_direction[1] = local_direction.y;
-		hosiery_constants.key_light_direction[2] = local_direction.z;
+		hosiery_constants.key_light_direction[0] = normalized_direction.x;
+		hosiery_constants.key_light_direction[1] = normalized_direction.y;
+		hosiery_constants.key_light_direction[2] = normalized_direction.z;
 		skirt_constants.key_light_direction[0] = local_direction.x;
 		skirt_constants.key_light_direction[1] = local_direction.y;
 		skirt_constants.key_light_direction[2] = local_direction.z;
 	}
 	{
 		SilkVec3 local_direction;
+		SilkVec3 normalized_direction;
 		if (!silk_math_body_transform_vector_to_local(
-				body_transform, (SilkVec3){0.81f, 0.34f, -0.91f}, &local_direction))
+				body_transform, (SilkVec3){0.81f, 0.34f, -0.91f}, &local_direction) ||
+			!silk_math_normalize_vec3(local_direction, &normalized_direction))
 		{
 			SILK_RENDERER_GPU_FRAME_ABORT();
 			return 0;
 		}
-		hosiery_constants.edge_light_direction[0] = local_direction.x;
-		hosiery_constants.edge_light_direction[1] = local_direction.y;
-		hosiery_constants.edge_light_direction[2] = local_direction.z;
+		hosiery_constants.edge_light_direction[0] = normalized_direction.x;
+		hosiery_constants.edge_light_direction[1] = normalized_direction.y;
+		hosiery_constants.edge_light_direction[2] = normalized_direction.z;
 	}
 	{
 		SilkVec3 local_direction;
@@ -3954,6 +3960,21 @@ int silk_renderer_draw_frame(
 	hosiery_constants.phase[0] = (float)fmod(
 		elapsed_display_seconds,
 		6.2831853071795864769 / 0.68) * 0.68f;
+	{
+		const double softbox_sine = sin((double)hosiery_constants.phase[0]);
+		SilkVec3 softbox_direction = {
+			(float)(-0.57 + 0.29 * softbox_sine), 0.44f, 0.96f
+		};
+		SilkVec3 normalized_softbox;
+		if (!silk_math_normalize_vec3(softbox_direction, &normalized_softbox))
+		{
+			SILK_RENDERER_GPU_FRAME_ABORT();
+			return 0;
+		}
+		hosiery_constants.phase[1] = normalized_softbox.x;
+		hosiery_constants.phase[2] = normalized_softbox.y;
+		hosiery_constants.phase[3] = normalized_softbox.z;
+	}
 
 #ifdef SILK_DEBUG
 	silk_renderer_gpu_profiler_mark_scene_begin(renderer, gpu_slot);
