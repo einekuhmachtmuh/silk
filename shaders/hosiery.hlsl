@@ -151,17 +151,17 @@ float4 silkKnitDetail(float2 uv)
 
 float3 silkKeyLight()
 {
-	return normalize(keyLightDirection.xyz);
+	return keyLightDirection.xyz;
 }
 
 float3 silkEdgeLight()
 {
-	return normalize(edgeLightDirection.xyz);
+	return edgeLightDirection.xyz;
 }
 
 float3 silkSightLine()
 {
-	return normalize(viewDirection.xyz);
+	return viewDirection.xyz;
 }
 
 /*
@@ -312,7 +312,8 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 	}
 	T = normalize(cross(W, litNormal));
 
-	softbox = normalize(float3(-0.57f + 0.29f * sin(phase.x), 0.44f, 0.96f));
+	/* phase.yzw is the CPU-normalized, frame-uniform softbox direction. */
+	softbox = phase.yzw;
 	rimBox = normalize(float3(0.92f, 0.24f, -0.58f));
 	softboxNoL = saturate(dot(litNormal, softbox));
 	edgeNoL = saturate(dot(litNormal, rimBox));
