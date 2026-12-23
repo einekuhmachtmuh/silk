@@ -152,6 +152,11 @@ Direct3D 11.1 FL11_1／HLSL Shader Model 5.0 快速記憶表
 
 Hosiery pass 使用 SRC_ALPHA／INV_SRC_ALPHA、LESS_EQUAL、depth-write disabled；每腿先 Cull Front 再 Cull Back，遠腿排序由 HTML yaw predicate 決定。192×1 edge map 是動態 skirt-derived contact input，不是 1024×1024 yarn-shadow depth target。HLSL 的 base=0.966 只代表 HTML 120D legacy empirical response，不是物理 opacity／porosity。這些是 source design facts；沒有 UCRT64／HLSL compiler／D3D11 runtime 的 build 或硬體驗證結果，不能宣稱 shader 可編譯、input layout 可建立或透明結果正確。
 
+2026-12-23 native hosiery coverage policy：
+- `shaders/hosiery.hlsl::hosiery_ps_main` 的 main-surface alpha 由 view-angle density 與靜態 knit-detail terms 決定；solver `stretch` 不再直接改寫 alpha。移除的是 `R(e)` 對 density 的 retention exponent、thin-sheet alpha transform 與 stretched-knit alpha contribution。
+- `stretch` 仍參與 rest-wale tangent relaxation 與 diffuse stretch-color cue；`shaders/hosiery_shadow.hlsl` 仍獨立使用 stretch 建立 intact-yarn shadow coverage。不可將 visible hosiery alpha 與 skin-side shadow coverage 混為同一個訊號。
+- 這是 shader semantic correction，不是 HLSL／D3D11 optimization；未改 VS／PS entrypoint、SM5.0 profile、C/HLSL ABI、input layout、constant buffer、resource slots、blend/depth/cull states 或 derivative stage。無新的效能主張；目標 D3DCompile／GPU capture 仍待執行。
+
 [2026-12-20 body-group transform constant-buffer ABI]
 -----------------------------------------------------
 body transform source integration expands two existing HLSL constant buffers; this is an ABI/layout change, not a new D3D11 feature or shader optimization.
