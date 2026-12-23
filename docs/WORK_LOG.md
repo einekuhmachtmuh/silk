@@ -2945,3 +2945,39 @@ Source files and relevant call sites were read back from the branch after commit
 - 沒有覆寫 `tests/compile.log`／`tests/debug.log`，因本環境沒有目標 Windows/UCRT64／D3D11 執行環境可產生新 log；沿用 pre-change log 會構成錯誤驗收。
 - 本 source commit 已由 GitHub read-back，並完成上述 static impact review；但沒有執行本切片後的 Debug build／math regression／Win32 replay、Release build／package audit、D3D11 Feature Level 11_1 runtime、畫面驗收或新的 timing。故本切片的 compile／regression／visual／performance status 均為 **pending**。使用者提供的 Debug／Release 正常畫面只能記作修改前基線。
 - 下一驗收 gate：目標 UCRT64 執行 `scripts/build.sh debug`（包括其 regression targets）及 `scripts/build.sh release`；再於 D3D11 FL 11_1 用相同 skirt drag／release-settling 操作檢查 geometry／normal／bounds／hem order 與 shutdown，並比較 `skirt.panel_separation.columns` 的同條件 before／after distribution。沒有新數據前不宣稱效能收益。
+
+
+<a id="plan-39"></a>
+## 39. 2026-12-23 collision hull vertical-coordinate reuse
+
+### 起始狀態與 profiling 依據
+
+- 起始 branch HEAD：`cbb7e46b73b2baff8a78b7d769c081a7ccfd3ecc`。從前一個 source commit `11ffd6e46176cf155b2cf5b050afcafdefa13ecf` 到此 HEAD 的七個 commits 只更新文件與人工 tests logs，沒有 source 檔案變更；因此最新 logs 對應的 source snapshot 為 `11ffd6e`。
+- 最新起始 `tests/compile.log` blob：`2433e0be57df9f5ef76a6bf7450ba4a797b097f2`。記錄 Debug math/profile/geometry/skirt suite 3,388,956 assertions、113 fixed-step serial／parallel trajectory match、jobs／wool regression、Win32 input 17/17；Debug／Release app build、19 個 SM5.0 shader entries、package 與 PE audit 成功。Win32 的 `WM_ACTIVATEAPP(FALSE)` 是 message-injected，不視為實體 Alt+Tab 操作。Release build 依工作政策不執行獨立 regression executables。
+- 最新起始 `tests/debug.log` blob：`f689b8aca356a3bc5c51cb27719a5dba542a790b`。D3D11 Feature Level 11_1、1,308 frames、29 CPU metrics、11 GPU metrics、4 dropped GPU query samples、0 GPU query errors，正常 shutdown。
+- Debug CPU profile：`skirt.panel_separation.columns` n=1,305、平均 2.6815 ms；其 parent `skirt.render_flush.panel_separation` 平均 2.7710 ms，包含 child，不能相加。Columns scope 包含 synchronous jobs dispatch／join 與 render-column transform；目前沒有獨立 collision-sampler substage metric，故不能推定其中 y mapping 的實際時間比例。
+- 其它參考 scope：`skirt.render_flush` parent 平均 9.6584 ms；mapping 0.8135 ms、outer normals 1.3668 ms、outer bounds 0.7877 ms、hem-facing parent 3.8519 ms；parent／children 是巢狀計時，不可相加。GPU 的 `renderer.scene_draw_gpu` 是 D3D timestamp scope，不等於完整 frame time。
+- 使用者在工作要求中回報最新 Debug／Release 實機畫面正常；起始 logs 亦記錄正常 D3D11 shutdown。這些是本 source 修改前的 baseline，不作本切片後 visual PASS。
+
+### Source change
+
+- Source commit：[`8536ac5734963a361207e1ed493da3962e0379c2`](https://github.com/einekuhmachtmuh/silk/commit/8536ac5734963a361207e1ed493da3962e0379c2)，只修改 `src/skirt.c`。
+- `silk_skirt_collision_hull_broadphase_radius` 現除回傳 per-row maximum radius bound，亦回傳同一個 clamped `sample_row` 與 `vertical_fraction = vertical - sample_row`。其 vertical clamp comparisons 與 public sampler 相同；row upper-bound lookup 及 row maximum 數值不變。
+- 新增 private `silk_skirt_sample_collision_hull_at_vertical`，保留原 angular mapping、`atan2`、angular `floor`、四個 support values、`fmaxf`、double horizontal／vertical interpolation、output conversion 與 finite checks，只接收已算出的 row／fraction。
+- Public `silk_skirt_sample_collision_hull` signature 與 header 不變。一般 caller 仍計算原本 vertical mapping，然後委派給 private sampler。Render vertex 與 simulation node broadphase candidate 則直接重用 broadphase 已計算的 row／fraction，避免候選路徑再做一次 y normalization、clamp、`floor`。
+- 這是 scalar derived-coordinate reuse；不引入 approximate support、不跳過 exact angular interpolation，不改 effective padding、contact field、radial target、degeneracy threshold 或 projection order。它預期減少 narrow-phase candidate 上的重複計算，但收益尚未由修改後 profile 證實。
+
+### 遞迴影響檢查
+
+- **數值與 collision：** broadphase 與 sampler 使用相同 vertical formula、branch clamp、row floor 與 fraction subtraction；exact angular coordinate與四角 bilinear support arithmetic 保留。Public sampler 的輸出路徑仍以自身 y 計算 row／fraction；runtime collision 路徑只重用 broadphase 的同一 pair。
+- **Failure／validation：** private helper 保留 hull initialization、array pointers、sample count、row／fraction range、finite xyz、finite interpolation values 與 finite output checks。Broadphase 現額外驗證 row index 在有效 rows 範圍，避免 row+1 超出合法 hull row range。
+- **Ownership／concurrency：** 新增的 row／fraction 是每次函式呼叫 stack-local scalar；不新增 heap、persistent cache、shared mutable state、atomic、worker callback 或 synchronization。原 column disjoint writes 與 synchronous join 不變。
+- **API／downstream：** `src/skirt.h`、public struct layout／ABI、rest geometry、dirty lifecycle、mapping／panel separation／normal／seam／bounds／hem-facing／edge-shadow flush order、GPU upload 與 renderer ownership不變。Solver PBD order、fixed-step、contact deposition／clear、stocking、camera／input 亦不變。
+- **Reference／build：** authoritative `silk.html`、HLSL／CSO、shader entrypoints、Makefile／scripts 與 packaging policy 未修改。這是 CPU-side coordinate reuse，不觸發 HLSL optimization guide gate。既有 public sampler tests 與 `silk_test_skirt_direct_drag` fixture 均未改動。
+
+### 文件同步與驗證界線
+
+- 已更新 `IMPLEMENT_DETAIL.md` §5.5、`SILK_REF.md` §14.17，並新增本節；沒有修改 `IMPLEMENT_PLAN.md`，因其 §8.2 已將 immutable／derived data reuse 列為優化優先方向。
+- Source 與文件皆由 GitHub fetch read-back；以 commit diff 檢查只有預期 sampler、broadphase、兩個 collision call sites 變更。兩個 broadphase call sites 均已更新；一般 public sampler callers 保持原 API。
+- 起始 compile／runtime logs 是本 source commit 前的有效 baseline，不覆蓋本輪修改。此回合沒有在目標 Windows/UCRT64 執行 `scripts/build.sh debug`、math/jobs/wool/Win32 regression、`scripts/build.sh release`、19 個 SM5.0 shader rebuild、package／PE audit 或 D3D11 FL 11_1 runtime；因此本 source 的 compile／regression／visual status **pending**，且沒有 post-change performance measurement。
+- 下一 gate：在目標 Windows/UCRT64 執行 Debug 與 Release build；Debug 跑完整 regression，特別確認 hull sampling、113-step serial／parallel trajectory 與八步 near-limit direct-skirt drag fixture。以相同 scene／camera／drag／release-settling workload 重取 `skirt.panel_separation.columns`，比較同範圍的 Debug QPC distribution，再以 Debug／Release 實機畫面確認 geometry、normal、bounds、hem order 與正常 shutdown。沒有新數據前不宣稱 measurable speedup。
