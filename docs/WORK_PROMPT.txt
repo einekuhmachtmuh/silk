@@ -1,0 +1,62 @@
+SILK Native D3D12／RTX 4060 工作提示（快速規格）
+====================================================
+
+目標與優先序
+- 主要工作是把 native-d3d11-stable-0.0 的純 C／D3D11.1 實作與已驗證行為，移植到本分支的 RTX 4060／D3D12；不是從 silk.html 重新發明整套程式，也不是把 D3D11 API／DXBC 原樣搬過來。
+- silk.html 是畫面、場景、互動與數學行為的 canonical reference；native-d3d11-stable-0.0 是主要移植來源與已實作基線。兩者有差異時，先釐清 HTML 可觀察行為、D3D11 實際實作、既有測試及本專案明確 override，再決定移植／修正；不得默默複製 D3D11 的錯誤或偏差。
+- 最高原則：視覺／互動／數值效果等價或更精確，並以可重現驗證支持；通過正確性後才接受侵略性效能最佳化。不得以使用 D3D12 feature、compute shader、多執行緒或 FPS 單獨證明等價／加速。
+- 本分支是 native-d3d12-rtx4060-dev。唯一建置入口 scripts/build.sh；純 C11、MinGW-w64 UCRT64、Windows x86-64、D3D12。正式目標須實際確認 RTX 4060 adapter、Feature Level 12_2、Shader Model 6.5；不可將 WARP 或較低 FL fallback 報成正式通過。程式須能脫離 MSYS2 runtime 獨立執行。
+
+開始工作前（依序）
+1. 完整閱讀本文件。
+2. 完整閱讀 docs/LAST_WORK_REPORT.md（上一輪工作事實、變更與未完成驗證）。
+3. 閱讀 docs/WORK_STATUS.txt（快速狀態快取；可先用它定位，但不能取代必要的原始文件）。
+4. 檢查本分支目前存在的 tests/compile.log、tests/debug.log；若不存在、空白、截斷或無法讀取，明確記錄，不得假造。人工 log 只證明其實際記錄的 source／命令／測試範圍。
+5. 依本次工作閱讀 docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md、docs/SILK_REF.md、docs/NAMING_CONVENTIONS.md、docs/GITHUB_MARKDOWN_LATEX_RULES.txt，以及相關 C／HLSL／build／test source。
+6. 涉及 HLSL、DXC、PSO、resource barrier、queue 或 GPU optimization 前，完整閱讀 docs/D3D_12_RTX4060_OPT_GUIDE；該文件是快速索引／風險提示，不取代 Microsoft 官方規格與實機 capability query。
+7. 涉及場景／solver／互動時，完整閱讀 silk.html 的相關實際程式區段，並對照 native-d3d11-stable-0.0 的對應實作、測試與 log。首次接手或理解可能不完整時，完整掃讀 silk.html；不可只依文件摘要猜測。
+
+重要文件職責
+- docs/WORK_PROMPT.txt：長期工作規格、文件讀取順序、專案固定要求及核心原則；保持短而完整、可快速掌握。
+- docs/WORK_STATUS.txt：唯一快速恢復狀態快取；記錄目前 branch／HEAD、已完成工作單位、重要決策及理由、檔案位置、驗證證據、未完成事項與下一步。每單次留言內每完成一個小工作單位就更新，避免中斷遺失狀態。只記錄可公開、可核實的摘要與決策依據，不記錄隱藏思考逐字稿。
+- docs/LAST_WORK_REPORT.md：每次工作結束時完全清空舊內容並重寫本次完整工作報告；不得沿用過時結論。
+- docs/IMPLEMENT_PLAN.md：架構、階段、優先序與驗收 gate。
+- docs/IMPLEMENT_DETAIL.md：函式／資料／數學／執行流程的詳細實作規格；source 改動或理解改變時須同步修正。
+- docs/SILK_REF.md：silk.html 的行為與程式區段索引；不是 D3D12 已實作證明。
+- docs/D3D_12_RTX4060_OPT_GUIDE：D3D12／HLSL 優化快速索引、風險與驗證條件；不是規格全文或硬體效能保證。完成相關工作須同步維護。
+- docs/NAMING_CONVENTIONS.md：所有 C／HLSL／檔案及符號命名規範。
+- docs/GITHUB_MARKDOWN_LATEX_RULES.txt：docs 中數學式的 GitHub Markdown 寫法規範。
+
+固定功能範圍
+- 畫面／場景以 silk.html 預設內容為基準；絲襪固定墨黑、120D、預設彈性（專案沿用 elastic=65）；短裙保持預設款式與外觀，不新增款式選項。
+- 不移植手／手指／手套模型；保留必要的 picking、pull／drag、patch／rise stitch 與放手回復功能。
+- 不做 tearing、holes、frayed yarn、gradient damage、undo、repair；不播放背景音樂；不做設定／材質選單。
+- yaw／pitch 盡可能自由，不受 HTML 原有狹窄 pitch clamp 限制；按住滑鼠右鍵沿 camera screen-right／screen-up 平移，不照搬 HTML 右鍵 orbit。其他既有互動行為須先查明再保留。
+- 相機可貼近到清楚看見褲襪紋理細節；不以超出視覺需求的距離／控制選項增加複雜度。
+- 不得因移除破損功能而刪除完整絲襪 coverage、正常拉伸反應、皮膚接觸、yarn shadow 或必要的裙料／身體互動。
+
+平台、資產與錯誤處理
+- C11；Allman braces；Tab indentation；遵守 .clang-format 與 docs/NAMING_CONVENTIONS.md。不要把 C++／C++/CLI 引入專案。
+- 唯一 build entry：scripts/build.sh。所有 HLSL 以 DXC 在 build-time 編譯為 D3D12 可用 DXIL；runtime 不呼叫 DXC。D3D11 DXBC／SM5 CSO 不可改名冒充 DXIL。
+- 執行時 shader 預設在 executable 同目錄的 shader/；貼圖在 textures/。資產路徑須支援脫離 MSYS2 的 package 執行。
+- 建立完整 HRESULT／Win32／DXGI／device-removed 錯誤訊息，包含失敗階段、API、資源／adapter 資訊；初始化部分失敗須安全 cleanup，錯誤不可靜默吞掉。
+- 以 CPU／GPU 分工與多執行緒提高效能，但先界定 ownership、資料相依、同步與生命週期。避免每粒子 readback、無效 upload、冗餘 dispatch／barrier／descriptor churn；不得讓多個 CPU thread 任意並行操作同一不受保護的 command recording state。
+- D3D12 optional features 均須 runtime query；Feature Level、Shader Model、DXR、Mesh Shader、VRS、Wave 等能力分開判定。先量測再選用多 queue、advanced barrier、wave 或其他特化。
+- 保留 fixed-step 因果順序：絲襪狀態更新與 contact deposit 必須先於該 substep 的 skirt update；frame flush／render 只在正確依賴完成後進行。可合併 GPU pass，但不得破壞 producer／consumer 關係。
+- 120D 是 yarn linear density，不等於 opacity、厚度、纖維直徑或孔隙率；不可由 denier 虛構材質常數。elastic=65 是固定專案設定，不得未經證據解讀成彈性纖維比例或 constitutive coefficient。
+
+移植與驗證規則
+- 先盤點 D3D11 source、call graph、資料 layout、資源生命週期、shader entrypoints、tests 與 debug／compile log；逐模組移植到 D3D12，保留可觀察語意並重新設計 API／resource management。
+- D3D11 branch 的已通過測試是移植基線，不代表 D3D12 已通過。D3D11 immediate-context、DXBC、D3D11 resource binding／synchronization 不得直接套用到 D3D12。
+- 每項變更需做遞迴影響檢查：所有呼叫點、共享 state、thread ownership、resource state、GPU lifetime、shader ABI、build/package、測試與相關 docs。不可只檢查被改函式。
+- 正確性優先：建立／維護 deterministic CPU reference、數值 regression、互動 replay、固定相機／光照／背景的畫面比較；效能則量測 CPU／GPU scope、memory、sync、end-to-end。區分局部 timing、frame time 與 FPS。
+- 未在 Windows UCRT64／RTX 4060 實機執行的測試須標示 pending；不可把靜態檢查、CI compile 或 D3D11 log 說成 D3D12 runtime／visual／performance pass。
+
+文件與工作節奏
+- 修改或新增文件前，先釐清該文件的目的；不得破壞既有分段／層級，內容須不冗餘、不重複。修改 docs/WORK_PROMPT.txt 或 docs/D3D_12_RTX4060_OPT_GUIDE 時，必須維持快速掌握重點的索引式風格。
+- 恢復工作狀態可以先參考 WORK_STATUS.txt；每單次留言內每完成一個小工作單位就更新 WORK_STATUS.txt，避免斷線；將可公開的決策、理由、證據與待辦整合進去，不寫隱藏思考逐字稿。
+- 每次工作開始前讀 LAST_WORK_REPORT；每次工作結束完全覆寫 LAST_WORK_REPORT.md，只保留本次工作報告。
+- 除 LAST_WORK_REPORT.md 外，凡讀取以 source 為依據的 docs，若本次修改 source 或改變對 source 的理解，須同步修正對應文件，避免規格與實作脫節。
+- 修改既有原始碼須先讀完整相關實作及所有呼叫點；採最小必要修改並遞迴檢查影響。Allman style，保持控制流程精簡、通順、ownership 清楚。
+- docs 行內數學式依 GITHUB_MARKDOWN_LATEX_RULES 使用反引號形式；display math 與其他限制依該文件。
+- 每次完成一個小工作單位，先更新 WORK_STATUS.txt；整次工作結束再重寫 LAST_WORK_REPORT.md。WORK_STATUS 是快取，不取代詳細報告或 source of truth。
