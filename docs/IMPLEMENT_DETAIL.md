@@ -1,7 +1,10 @@
 # Native D3D11 逐函式實作規格
 
+**Current acceptance override（2026-12-23）：**使用者已指定目前 stable branch 的實機效果為最終結果；所有性能修改均以該畫面與互動作 golden baseline。本文舊段落若要求以 `silk.html` 作為畫面、solver、shader 或 acceptance target，均由此規則覆蓋；HTML 僅保留歷史 provenance。除非使用者另行要求，不得藉由優化改變可見結果、互動、材質或物理反應。
+
+
 文件職責：定義逐函式／資源／資料 owner／錯誤處理／同步與驗收契約；不作逐次 source-change 日誌。  
-目標 branch：`native-d3d11-dev`；起始來源為 `main`。  
+目標 branch：`native-d3d11-stable-0.0`；本輪優化分支：`perf/device-result-optimization-2026-12-23`。  
 本文件定義函式責任、輸入輸出、資料擁有權、錯誤路徑及驗收條件。實作前仍須重讀 `SILK_REF.md` 對應段落與 `silk.html` 原始碼。當前完成狀態見 `WORK_STATUS.md`；逐次 source-change 與歷史驗證紀錄見 `WORK_LOG.md`。
 
 ## 0. 共通契約
