@@ -821,3 +821,13 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 ### 下一個 gate
 
 固定相機／光源／曝光／背景／姿勢，建立近、中、遠距 baseline，另保存上部 band、膝部透出與交疊區局部對照。取得產品結構或實物量測前，不把 band 斷言成特定 panel，也不把局部透視反推出 porosity／BTDF。任何 HLSL 修改或優化仍須遵守 WORK_PROMPT 與 IMPLEMENT_PLAN §8.4。
+
+
+## 本輪工作（2026-12-23：hosiery shader 視覺響應第一階段）
+
+- 直接讀取 `ref/FZKcu4DaMAg3ag6_M.png`（2143×2325 RGBA8／sRGB；blob `59becd12219ee701c7e3c5fbe5c44be24b554676`），並檢視近景 `tests/test_general_debug1.png`（blob `cd4a30142c4fc15362d5f50a1e6eddd4849c472c`）與遠景 `tests/test_general_debug2.png`（blob `d48aeea400dfb99bbf5db56d06d86b8695236489`）。目標是深藍黑、低光澤、低對比細紋；近景實機紋理過於規律／突出，遠景布面相對偏灰。
+- 在 `shaders/hosiery.hlsl` 將未校準 dye 由 (0.092,0.091,0.098) 調整為 (0.028,0.033,0.050)；新增 coverage gain 0.60、color gain 0.48，縮放現有 detail lanes 及 stretched-knit 的 alpha／color 貢獻。四個 lane 的公式、頻率、`fwidth` footprint filtering、GGX、F0／roughness、0.966 legacy density、透明 pass、yarn shadow 及 C/HLSL ABI 均保持不變。
+- 這是 qualitative visual-fit candidate，不從照片推定 panel construction、porosity、transmission、IOR、F0、roughness 或 dye spectrum；`docs/DEEPPSEEK_ADV.md` 僅作既有設計內容參考，本輪未將它當作逐條 DeepSeek 建議的比較目標，也未修改該文件。
+- 遞迴檢查範圍：pixel-shader entrypoint／detail lanes／coverage-alpha 輸出、C/HLSL constant-buffer 與 vertex ABI、renderer blend/depth/cull、far/near leg order、yarn-shadow／skin receiver、runtime resource ownership；本次 source diff 僅在 hosiery PS 常數與 lane response 項。未修改 C source、silk.html、textures、CSO、tests、shader entrypoints 或 runtime resource lifecycle。
+- 本輪僅完成 source-level replacement／差異檢查與 GitHub read-back；未在本環境執行 UCRT64 Debug／Release build、SM5.0 D3DCompile、Windows D3D11.1 runtime、GPU timing 或新的實機截圖。現有 `tests/compile.log`（3,388,966 assertions、19 shader entries）與 `tests/debug.log`（FL 11_1 runtime）為本次修改前的最新人工紀錄，不代表新 shader 已通過驗收；兩份 log 均未修改。
+- 下一個 gate：目標 Windows/UCRT64 重新執行 `scripts/build.sh debug` 與 `scripts/build.sh release`，再以與 debug1／debug2 相同相機、姿勢、viewport 取得近／遠距新圖，判斷色調與紋理是否改善。

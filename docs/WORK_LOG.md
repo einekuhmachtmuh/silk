@@ -3071,3 +3071,30 @@ Source files and relevant call sites were read back from the branch after commit
 ### Next gate
 
 Capture fixed-camera/light/exposure/background/pose baselines at near/mid/far distances and keep local crops for the upper band, knee patch and leg overlap. Do not assign a physical panel construction or infer numerical porosity/transmission until product metadata or controlled samples support it.
+
+
+## 2026-12-23 — Hosiery shader visual-response pass
+
+### Image comparison and scope
+
+- Inspected the repository reference PNG ref/FZKcu4DaMAg3ag6_M.png (2143×2325 RGBA8/sRGB) and both supplied runtime captures: tests/test_general_debug1.png (near texture) and tests/test_general_debug2.png (far gloss).
+- Qualitative comparison: the reference is dark cool blue-black with restrained, fine surface detail. The near runtime capture exposes the procedural knit pattern too strongly and regularly; the far capture reads comparatively neutral gray. Camera, exposure, illumination and pose are not controlled to be identical, so this is not pixel matching or physical measurement.
+- Treated docs/DEEPPSEEK_ADV.md as existing model/design context only. This task did not rank or compare individual DeepSeek recommendations and did not rewrite that document.
+
+### Source change
+
+- shaders/hosiery.hlsl: changed the uncalibrated black dye response from (0.092, 0.091, 0.098) to cool blue-black (0.028, 0.033, 0.050).
+- Added silkDetailCoverageGain = 0.60 and silkDetailColorGain = 0.48; applied them to the existing knit/filament/slub/wale contribution to coverage and color, plus the corresponding stretched-knit terms.
+- Kept lane generation, UV frequencies, fwidth footprint filtering and thresholds unchanged. Also unchanged: baseDensity=0.966, view-angle and stretch retention, anisotropic GGX/Smith/Schlick model, F0, roughness axes, light directions/phase, hem/seat response, alpha output contract, transparent blending/depth/cull/leg ordering, yarn-shadow passes/resources, skin receiver, C/HLSL ABI and runtime resource ownership.
+- The dye and gains are uncalibrated visual-fit coefficients, not measured dye spectrum, porosity, opacity, transmission or BRDF parameters. No construction-zone/panel or knee-transmission mechanism was inferred from the photo.
+
+### Recursive impact review
+
+Reviewed the active HLSL entrypoint and lanes, pixel-shader derivative use, C/HLSL constant-buffer and vertex input contracts, hosiery renderer state and draw ordering, shadow caster/receiver resources, and the legacy silk.html shader section. Changes are confined to local pixel-shader response constants and existing output terms. No C source, silk.html, textures, CSO, tests, renderer state, resource lifecycle or user-input code was changed.
+
+### Verification boundary
+
+- Source edits and branch read-back were completed. No UCRT64 Debug/Release build, D3DCompile SM5.0 run, Windows D3D11.1 runtime, GPU timing or post-change screenshot was possible in this environment.
+- The current manual tests/compile.log (3,388,966 assertions; 19 shader entries) and tests/debug.log (FL 11_1 runtime) predate this source commit. They were not modified and do not validate the new HLSL.
+- Next acceptance requires fresh Debug/Release builds and near/far captures under the same camera/pose/viewport conditions as the supplied runtime images.
+

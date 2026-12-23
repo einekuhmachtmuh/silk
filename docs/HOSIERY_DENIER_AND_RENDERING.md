@@ -634,3 +634,16 @@ https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-fw
 https://jcgt.org/published/0003/02/03/
 
 下一個 optical acceptance gate 仍是固定光源、曝光、背景、相機與樣本 stretch／orientation，取得可追溯實物 hosiery sample，量測 directional reflectance／transmission，再 fit F0、roughness axes、coverage 與 pore terms。此候選尚未通過 HLSL SM5 compile、D3D11.1 runtime、GPU pixel comparison、sampling/aliasing review 或 material calibration。
+
+
+## Native shader visual-fit checkpoint（2026-12-23）
+
+本次直接比較 `ref/FZKcu4DaMAg3ag6_M.png`（2143×2325、RGBA8、sRGB）與 `tests/test_general_debug1.png`（近距離）及 `tests/test_general_debug2.png`（遠距離）。目標圖呈深藍黑、低光澤、細節低對比；近景實機圖的規律 knit 細節對比偏強，遠景實機圖的布面則較灰、偏中性。這是不同拍攝／渲染條件下的定性比較，不是 pixel-match 或受控光學量測。
+
+`shaders/hosiery.hlsl` 本次只調整現有模型的視覺響應：
+- 基底黑色染料係數由 legacy `(0.092,0.091,0.098)` 改為冷藍黑 `(0.028,0.033,0.050)`；這是未校準的 shader 外觀係數，不代表染料光譜或實物反射率。
+- 新增 `silkDetailCoverageGain=0.60` 與 `silkDetailColorGain=0.48`，分別縮放現有 knit／filament／slub／wale 紋理對 coverage 與顏色的貢獻，也縮放 stretched-knit 的對應項；保留原始頻率、`fwidth`、footprint thresholds 及各 lane 的生成方式。
+
+未改動 `baseDensity=0.966`、view-angle／stretch retention、F0、roughness axes、GGX／Smith／Schlick 反射結構、光源方向與 phase、hem／seat response、alpha output、透明 blend／depth／leg ordering、yarn-shadow resources／skin receiver、C/HLSL ABI 或 runtime resource 數量。沒有新增 panel mask、knee transmission 或其他由照片無法證實的材料機制。
+
+這些改動只屬 visually guided、uncalibrated appearance tuning。比較圖沒有統一曝光、相機響應、光源幾何與腿部姿勢，故不能宣稱已匹配實物或完成 120D 光學校準。新的 Debug／Release shader compile、D3D11.1 runtime 與固定條件近／遠距 capture 尚待目標 Windows/UCRT64 環境驗收。

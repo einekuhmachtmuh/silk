@@ -1,52 +1,64 @@
-# 本輪工作報告（2026-12-23：uploaded hosiery target image analysis）
+# 本輪工作報告（2026-12-23：hosiery shader 視覺響應第一階段）
 
 ## 結論
 
-已依照使用者上傳的目標照片，更新並再次完整整理 docs/DEEPPSEEK_ADV.md。本次不是 shader implementation，而是將照片可觀察的視覺特徵併入 DeepSeek 建議與專案既有規格的設計判斷。
+已把使用者指定的參考 PNG 與兩張實機截圖作直接比較，並對既有 shaders/hosiery.hlsl 做局部視覺響應調整。這是第一階段、未校準的外觀擬合，不是新物理材質模型，也不是已通過實機驗收的改善結論。
 
-- Branch：native-d3d11-stable-0.0
-- 文件 blob：556712f402d11202df4f1e539acdd519ba48e870
-- 文件長度：387 lines
-- 完整內容：[DEEPPSEEK_ADV.md](DEEPPSEEK_ADV.md)
+Branch：native-d3d11-stable-0.0
 
-## 圖片來源與可檢視版本
+## 比較依據
 
-使用者指定原圖網址：
+- 目標圖：ref/FZKcu4DaMAg3ag6_M.png，2143×2325 RGBA8、sRGB；blob 59becd12219ee701c7e3c5fbe5c44be24b554676。
+- 近距實機圖：tests/test_general_debug1.png；blob cd4a30142c4fc15362d5f50a1e6eddd4849c472c。
+- 遠距實機圖：tests/test_general_debug2.png；blob d48aeea400dfb99bbf5db56d06d86b8695236489。
 
-https://pbs.twimg.com/media/FZKcu4DaMAg3ag6?format=png&name=4096x4096
+目標圖呈深藍黑／冷炭灰、柔和低光澤與低對比細節。近距實機圖的規律 knit 紋理過於明顯；遠距實機圖的整體絲襪則較灰、較中性。由於來源照片與實機截圖未固定相機響應、曝光、光源幾何、姿勢與背景 radiance，這些判斷只用來確定調整方向，不作 pixel-level calibration。
 
-使用者在對話中直接上傳圖片。本輪實際可檢視附件副本為 1887×2048、RGB、WebP、sRGB ICC，沒有可用的相機／曝光 EXIF。故本報告與文件所記錄的是這個附件副本的定性觀察；不宣稱已取得原 URL 所指原始 4096 尺寸 PNG 的位元資料，也未進行 pixel-level material inversion。
+## 實際修改
 
-## 直接觀察
+僅修改 shaders/hosiery.hlsl：
 
-1. 整體色調為深藍黑／冷炭灰，不是各處均勻的中性純黑。
-2. 表面低光澤，亮度以寬幅柔和漸層變化，沒有清楚的窄長、高強度鏡面高光。
-3. 可見細密、規律、低對比的 knit／縱向紋理；此解析度下沒有清楚可辨的大型針織孔或粗大 loop，也沒有明顯 fuzzy fibre pile。
-4. 臀部／大腿上部有較透區域，旁邊可見邊界清楚的弧形深色寬帶與其他局部分界。其成因可能包含 panel、reinforcement、double layer、seam、fold 或 shadow，單張照片不能確定。
-5. 凸起膝部有局部較亮、偏膚色／紫灰的透出感；小腿與足部大部分維持深色與較高覆蓋感。
-6. 雙腿交疊，交界及彎曲處可見接觸陰影、摺皺與多層覆蓋。
+1. 將現有未校準黑色 dye response 從 (0.092,0.091,0.098) 改為較冷的藍黑 (0.028,0.033,0.050)。
+2. 新增 silkDetailCoverageGain=0.60 與 silkDetailColorGain=0.48，縮放現有 knit／filament／slub／wale 紋理對 coverage／顏色的輸出貢獻，以及 stretched-knit 的相應項，以降低近距紋理對比。
 
-## 綜合後的設計修正
+保留原始 lane 生成、UV frequency、fwidth 與 footprint thresholds；不將紋理改為 mip texture，也沒有新增 resource 或 shader entrypoint。
 
-- 不再沿用 DeepSeek 對膝部「厚實不透」及明顯「絨感」的簡化描述：目標照片中的膝部反而有局部透出，且無足夠 fuzzy pile 證據。
-- 除 fiber/yarn reflection、fiber aggregate scattering、knit geometry、pore/fiber transmission、intact-yarn shadow、footprint aggregation 外，將 garment construction／zone identity 與 layer count／overlap 獨立處理。
-- 上部深色帶不得直接當作 strain-only porosity；先把 panel／reinforcement／雙層／摺疊等保留為待驗證假說。
-- 膝部局部透出可作為視覺驗收目標，但不能據此推算實際 porosity 或 BTDF。
-- 交疊腿的變暗需分別檢查 far/near ordering、skin shadow、接觸與多層有效透射；目前沒有證據要求改成 OIT。
-- 不因照片或 DeepSeek 的「絨感」描述而加入強 velvet/LTC sheen；保留現有 anisotropic GGX 作 baseline。
+## 未修改項目與原因
 
-## 無法從照片推定的量
+- baseDensity=0.966、view-angle coverage 與 stretch retention：仍是 legacy visual heuristic；照片不足以推出物理 opacity／porosity。
+- F0、wale/course roughness、GGX／Smith／Schlick、方向光近似：截圖沒有受控 BRDF／光源資料，故不以視覺印象擬合物理參數。
+- alpha output、SRC_ALPHA／INV_SRC_ALPHA blend、LESS_EQUAL、depth-write disabled、far/near leg ordering、兩面 pass、intact-yarn shadow 與 skin receiver：目前 renderer 已有完整管線，沒有證據要求重寫。
+- 上部深色帶、膝部局部透出：照片無法判定 panel／reinforcement／double layer，也無法量化孔隙或透射，因此未新增 zone mask、panel model 或 knee transmission。
+- 未修改 docs/DEEPPSEEK_ADV.md；該文件的現有內容只作為既有模型設計背景，這一輪不是逐條比較 DeepSeek 建議。
 
-單張、非受控照片不能確定目標產品的 denier、DPF、yarn diameter、實際 knit construction、porosity、IOR、F0、roughness、光譜 transmission、BTDF、染料吸收係數或實際 panel 製程。文件已明確把這些保留為 unknown／需實物規格或受控量測，不用視覺印象填入參數。
+## 遞迴影響檢查
 
-## 文件與影響範圍
+已檢查 active hosiery PS entrypoint、四個 detail lanes、PS derivatives、alpha／coverage 輸出、C/HLSL constant-buffer 與 vertex input ABI、renderer 的 blend／depth／cull state、遠近腿繪製順序、yarn-shadow caster／skin receiver，以及 silk.html 的 legacy hosiery shader 段落。
 
-- 完全重寫更新 docs/DEEPPSEEK_ADV.md，新增證據範圍、照片直接觀察表、觀察／假說界線，並更新模型 layer table、材料 metadata gate、A/B baseline、局部區域驗收與最終採納矩陣。
-- 同步 append docs/WORK_STATUS.md、docs/WORK_LOG.md，並完全覆寫本報告。
-- 沒有修改 HLSL、C renderer、material constants、shader ABI、render pass、IMPLEMENT_PLAN、IMPLEMENT_DETAIL、D3D_11_1_OPT_GUIDE、source code 或人工 tests/compile.log／tests/debug.log。
-- 本輪未執行 shader build、D3D11 runtime、GPU profile、pixel matching 或實物材料量測；沒有宣稱 rendering acceptance 或物理校準完成。
-- 本次狀態 addendum 取代前一份工作紀錄中「PNG 無法讀取」的 current-state 判斷；舊句保留為當時歷史紀錄，不再代表目前狀態。
+本次 HLSL 修改只新增三個 shader-local static constants，並調整既有 coverage／color 輸出項。沒有更動 C source、cbuffer fields、vertex layout、shader resource slots、samplers、textures、CSO packaging、renderer state、pass order、資源生命週期或 pointer/camera／simulation code。
 
-## 下一個驗收 gate
+同步更新：
+- docs/IMPLEMENT_DETAIL.md：記錄現行 dye／detail gains 與不變的 rendering contract。
+- docs/HOSIERY_DENIER_AND_RENDERING.md：新增本次圖像對照、未校準視覺調整及驗收限制。
+- docs/D3D_11_1_OPT_GUIDE：補充此類 PS response gain 不應與物理參數或效能優化混淆。
+- docs/WORK_STATUS.md、docs/WORK_LOG.md、本報告：記錄 source slice 與驗收界線。
 
-固定相機、光源、曝光、背景、腿部姿勢與輸出尺寸，建立近／中／遠距 baseline，另保留上部帶狀區、膝部局部透出與交疊區的 crops。取得可追溯產品結構或受控樣本前，不把深色帶斷言成特定 panel，也不從照片反推出數值 porosity／transmission。任何 HLSL 修改或優化仍須遵守 WORK_PROMPT 與 IMPLEMENT_PLAN §8.4。
+## 驗證狀態
+
+完成 GitHub source update、字串 replacement guard、source-level scope 檢查與更新後 read-back。尚未完成：
+
+- UCRT64 scripts/build.sh debug／release；
+- SM5.0／D3DCompile shader compilation；
+- Windows D3D11.1 FL 11_1 runtime；
+- post-change near/far screenshot comparison、GPU profiling 或 physical sample calibration。
+
+目前 tests/compile.log 記載的 3,388,966 assertions 與 19 個 shader entries，以及 tests/debug.log 的 FL 11_1 runtime，都是這次 HLSL 修改前的人工測試結果；沒有修改兩份 log，也沒有把它們當成本次修改的 PASS。
+
+## 下一個實機驗收
+
+在目標 Windows/UCRT64 重新執行 Debug／Release build。若 build 成功，沿用與原圖相同的 viewport、相機、腿部姿勢及距離，輸出：
+
+- tests/test_general_debug3.png：近距離大腿／絲襪紋理，與原 debug1 相同視角。
+- tests/test_general_debug4.png：遠距離雙腿整體光澤與色調，與原 debug2 相同視角。
+
+新圖回來前，只能稱這次改動為 visually guided source candidate，不能宣稱實機畫面已改善或驗收完成。

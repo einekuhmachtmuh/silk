@@ -1252,7 +1252,7 @@ silk.html 明確設定 renderer output color space 為 sRGB。Native 選擇：sw
 
 - Makefile 現已加入 hosiery_vs_main／hosiery_ps_main 的 shader_checker build rules，目標 profiles 為 vs_5_0／ps_5_0；本輪沒有執行 checker。D3DCompiler 仍只供 build-time checker 使用，不加入應用程式 link。
 - VS／PS ABI 分成兩個 vertex slots：slot 0 是既有 position／normal（24 bytes）；slot 1 是新增 UV／restWale／restPosition／stretch（36 bytes）。C 以 sizeof／offsetof static assertions 固定欄位 offsets；每次 stocking upload 同步兩個 dynamic VBs。
-- 固定 path 為 black dye RGB=(0.092,0.091,0.098)、denier=120、legacy base=0.246+0.0060×120=0.966、patterned=0、ivory=0、intact=1。保留 view-angle coverage、stretch retention、knit／loop／slub／wale screen filtering、rise chart、rest-wale tangent frame、softbox／silk／rim elongated reflection、hemLight 與 seatContact。0.966 是 legacy visual heuristic，並非 physical opacity／porosity。Integrity mask、tear／hole／fray、pattern-only open-weave branches 不移植。
+- 固定 path 為冷藍黑 visual-fit dye RGB=(0.028,0.033,0.050)、denier=120、legacy base=0.246+0.0060×120=0.966、patterned=0、ivory=0、intact=1。Dye 值是未校準外觀係數；HTML legacy dye=(0.092,0.091,0.098) 保留於 source audit，不作物理真值。silkDetailCoverageGain=0.60 與 silkDetailColorGain=0.48 縮放現有 procedural lane 對 alpha／顏色的局部貢獻及 stretched-knit 項；不改頻率、fwidth／footprint filtering 或 lane 生成。其餘保留 view-angle coverage、stretch retention、rise chart、rest-wale tangent frame、anisotropic GGX／Smith／Schlick reflection、hemLight 與 seatContact。0.966 是 legacy visual heuristic，並非 physical opacity／porosity。Integrity mask、tear／hole／fray、pattern-only open-weave branches 不移植。
 - HLSL 使用 fwidth／ddx／ddy 的衍生量只在 PS 執行；VS 僅傳遞 attributes 並產生 rise chart。Shader model 固定 SM5.0。
 - HOSIERY `phase[0]` 已接上 display clock：native 以獨立累積、未受 physics 55 ms clamp 影響的 display clock，按 `0.68 rad/s` 換算 HTML 的 `(ms * 0.00068) % TAU`，驅動 HLSL softbox 方向；此路徑已納入目前 Debug／Release build 與 Debug runtime material-pipeline smoke。HTML 的 `reduced` 分支會停用 phase；native 尚未接入等價的 reduced-motion preference，因此目前在 app 前景執行時持續動畫。
 
@@ -1818,3 +1818,12 @@ V1（schemaVersion=1）與 V2（schemaVersion=2）仍以舊 single-JSON path 解
 
 日期化 source slices、設計取捨、遞迴影響檢查與當時驗證界線已集中移至 [WORK_LOG.md](WORK_LOG.md)。本文件 §§0–12 僅保留可持續引用的函式、資料 owner、演算法、資源生命週期、錯誤與 acceptance 契約；目前完成狀態以 [WORK_STATUS.md](WORK_STATUS.md) 為準。
 
+
+
+#### 7.10.9 Stable-branch hosiery visual-fit tuning（2026-12-23）
+
+以 `ref/FZKcu4DaMAg3ag6_M.png`、`tests/test_general_debug1.png` 與 `tests/test_general_debug2.png` 作定性對照後，`shaders/hosiery.hlsl` 的未校準基底 dye 改為 (0.028,0.033,0.050)，並以 coverage gain 0.60／color gain 0.48 降低現有程序化紋理 lane 及 stretched-knit 響應。此為視覺調整，不是物理材質校準。
+
+調整只在 pixel shader 的既有輸出係數上生效；沒有新增 constant-buffer 欄位、resource、texture、sampler、shader entrypoint 或 C-side state。`silkKnitDetail` 的四個 lane、頻率與 `fwidth` footprint resolve 保持原樣；HLSL derivatives 仍只在 PS 使用。F0、roughness、legacy 0.966 density、alpha/blend contract、far/near ordering、兩面 pass、yarn shadow 及 skin receiver 均未修改。
+
+本 commit 僅完成 source／文件更新與靜態差異檢查。最新人工 `tests/compile.log`、`tests/debug.log` 是修改前紀錄；目標 UCRT64 Debug／Release build、19 個 shader entries、FL 11_1 runtime、近／遠距新截圖與視覺 acceptance 均待本次 source 更新後重新執行。

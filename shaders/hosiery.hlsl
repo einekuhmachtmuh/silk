@@ -53,6 +53,15 @@ SilkHosieryVertexOutput hosiery_vs_main(SilkHosieryVertexInput input)
 
 static const float silkTau = 6.2831853f;
 
+/*
+ * Uncalibrated visual-fit controls from the supplied reference/runtime images.
+ * These scale the existing detail response only; frequencies and PS footprints
+ * remain unchanged. The cool-black tint is not measured spectral dye data.
+ */
+static const float3 silkHosieryBlackDye = float3(0.028f, 0.033f, 0.050f);
+static const float silkDetailCoverageGain = 0.60f;
+static const float silkDetailColorGain = 0.48f;
+
 float silkBand(float value)
 {
 	float width = fwidth(value);
@@ -260,7 +269,7 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 	float3 softboxSpecular;
 	float3 edgeSpecular;
 	float grazing;
-	float3 dye = float3(0.092f, 0.091f, 0.098f);
+	float3 dye = silkHosieryBlackDye;
 	float3 color;
 	float rib;
 	float stretchedKnit;
@@ -278,7 +287,7 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 	wale = detail.w;
 
 	density = 1.0f - pow(1.0f - baseDensity, 1.0f / max(0.20f, pow(facing, 0.71f)));
-	density += 0.039f * knit + 0.083f * slub + 0.115f * loops;
+	density += silkDetailCoverageGain * (0.039f * knit + 0.083f * slub + 0.115f * loops);
 
 	dpdx = ddx(input.localPosition);
 	dpdy = ddy(input.localPosition);
@@ -321,8 +330,9 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 	color += float3(0.105f, 0.10f, 0.115f) * grazing;
 	color += float3(0.053f, 0.086f, 0.106f) *
 		pow(max(dot(litNormal, silkEdgeLight()), 0.0f), 3.6f);
-	color += 0.059f * loops + knit * 0.045f + slub * 0.063f +
-		min(pull, 1.0f) * float3(0.050f, 0.056f, 0.055f) * wale;
+	color += silkDetailColorGain * (
+		0.059f * loops + knit * 0.045f + slub * 0.063f +
+		min(pull, 1.0f) * float3(0.050f, 0.056f, 0.055f) * wale);
 	color += float3(0.023f, 0.023f, 0.026f) * pow(saturate(1.0f - facing), 3.6f);
 	color += float3(0.032f, 0.049f, 0.050f) * min(pull, 1.4f);
 
@@ -340,8 +350,8 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 		0.55f * smoothstep(0.65f, 1.8f, pull));
 	thinSheet = 1.0f - pow(1.0f - clamp(density, 0.001f, 0.992f), retained);
 	density = thinSheet;
-	density += 0.094f * stretchedKnit * (1.0f - retained) * sqrt(retained);
-	color += 0.090f * stretchedKnit * (1.0f - retained);
+	density += silkDetailCoverageGain * 0.094f * stretchedKnit * (1.0f - retained) * sqrt(retained);
+	color += silkDetailColorGain * 0.090f * stretchedKnit * (1.0f - retained);
 
 	/*
 	 * These are directional-light approximations, not measured area-light
