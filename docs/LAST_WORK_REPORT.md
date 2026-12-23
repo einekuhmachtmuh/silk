@@ -35,7 +35,7 @@ Repository／branch：einekuhmachtmuh/silk／native-d3d12-rtx4060-dev
 ## 5. 驗證與限制
 - 透過 GitHub repository contents／file read-back 核對目標 branch、檔案內容與修改結果。
 - 本次未執行 UCRT64 compile、package audit、D3D12 runtime、RTX 4060 Feature Level 12_2／Shader Model 6.5、畫面比對或效能量測；不得宣稱通過。
-- 目前檢查的目標 docs tree 未包含 tests/compile.log 或 tests/debug.log；本次沒有測試 log 可作為 D3D12 新 source 驗收依據。
+- tests/debug.log 存在（blob e6603fb9328442ece5c218839853f60a472b1827），記錄 NVIDIA GeForce RTX 4060 Laptop GPU、FL12_2、SM6_5、1440×895、O3 instrumented optimized mode、4×600 samples 加 228 partial samples、process_exit_code=0。其 timing scope 是現有 clear／Present bootstrap 的 renderer_draw／frame_loop（含 fence wait 與 Present），不是完整 scene frame 或 D3D11-equivalent workload；不得據此宣稱完整畫面效能。tests/compile.log 不存在。
 - 文件變更不會改變既有程式執行行為；尚未開始實際 D3D11 module migration。
 
 ## 6. 下一步
