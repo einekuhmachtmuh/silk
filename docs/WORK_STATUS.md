@@ -1,13 +1,33 @@
 # Native D3D11 專案工作狀態
 
-更新日期：2026-12-22
-工作分支：native-d3d11-dev
-本輪工作：新增獨立外裙面拖拉輸入／PBD pin path，將褲襪反射候選改為各向異性 GGX，修正 GGX π normalization，並同步設計／驗收文件
-最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0
-最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd
-本輪程式碼：修改 src/skirt.h/.c、src/pointer_state.h、src/app.h、src/main.c、src/win32_app.c、tests/math_test.c 與 shaders/hosiery.hlsl；未修改 CSO、constant-buffer ABI、HTML harness 或 build scripts。規格文件與 source index 已同步更新；既有 V3 ordinary／rise repeatability 數值與歷史 log 均保持原樣。
+更新日期：2026-12-23
+工作分支：native-d3d11-stable-0.0
+本輪工作：修正強力裙面拖拉下的 render-flush hem angular ordering recovery，增加 radial fallback、分階段 diagnostics 與 stress regression
+最新人工 build log blob：719fb9f278359bffe9006a879761d7eaa61cffe0（本輪未讀取）
+最新人工 Debug runtime log blob：293005da7893718b6d3e8a5f89fb5bc36c4f1bcd（本輪未讀取）
+本輪程式碼：修改 src/skirt.c 與 tests/math_test.c；更新 IMPLEMENT_DETAIL.md、SILK_REF.md、WORK_LOG.md、WORK_STATUS.md、LAST_WORK_REPORT.md。未修改 Win32 input、camera、renderer ABI、HLSL／CSO、build scripts 或人工 logs。
 文件職責：本文件是唯一 current-state 摘要；日期化技術決策與遞迴影響檢查見 WORK_LOG.md；本輪完整結論見 LAST_WORK_REPORT.md。
 
+## 本輪實作 checkpoint（2026-12-23：stable branch skirt render-flush recovery）
+
+### 已提交 source changes
+
+- `src/skirt.c`：保留六輪 hem overlap relaxation，將會因局部倒置而產生互相矛盾 bounds 的逐點 clamp 改為 bounded Pool-Adjacent-Violators (PAVA) isotonic projection；hem control-angle minimum gap 為 0.0007 rad。
+- `src/skirt.c`：render column radial magnitude 退化時，使用對應 immutable rest render vertex 的 radial magnitude；rest geometry 仍無效時保留 fail-fast。
+- `src/skirt.c`：render flush 的 precondition、mapping、panel separation、normals、normal seam、bounds、hem-facing 與 edge-shadow profile 各階段分別輸出 Debug diagnostics。
+- `tests/math_test.c`：擴充 `silk_test_skirt_direct_drag`，以強力 target 連續執行 8 個 fixed steps 後強制 flush，檢查所有 render positions／normals finite，以及 hem cyclic angular steps／seam gap 為正。
+- Source commits：`b486d5d3a5591615a50432dbea6c4a75eec9ac42`、`d342d8ff2b191419dad234b8e141efdbbaedd97f`。
+
+### 判斷與驗證界線
+
+- Stable 原始碼確實包含舊的六輪分離加逐點 clamp；這是與使用者提供的 failure candidate 相符的 source-level 脆弱點。尚無原始 flush stage evidence，故不能宣稱它已被證明是舊崩潰的唯一根因。
+- PAVA 的 0.0007 rad gap 約束 hem control-angle sequence；後續 render rows 會與 waist angles 做高度插值。Regression 檢查最終 mesh cyclic ordering，不宣稱每一列都有相同 minimum gap。
+- 已回讀 source／test 並核對變更範圍；沒有執行 build、math test、Win32 replay 或 D3D11 runtime。新增 regression 不能標示 PASS。
+- 依使用者要求，完全沒有讀取 `tests/compile.log` 或 `tests/debug.log`；本輪不引用、不判斷其內容或時效。兩份檔案均未修改。
+
+### 下一個 gate
+
+在目標 Windows/UCRT 環境執行 `scripts/build.sh debug`（依專案規格自動執行完整 regression），確認新 stress fixture 通過；再實機重複強力裙面拖拉與 release settling，依新 stage diagnostics 判斷是否仍有其他 flush failure。
 
 ## 本輪實作 checkpoint（2026-12-22）
 
