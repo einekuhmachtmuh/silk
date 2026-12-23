@@ -1811,30 +1811,35 @@ static int silk_skirt_get_hem_turn(
 	return isfinite(*v) && isfinite(*inset) && isfinite(*drop);
 }
 
+typedef struct SilkSkirtHemFacingRow
+{
+	double v;
+	double inset;
+	double drop;
+	double fraction;
+	size_t lower_row;
+} SilkSkirtHemFacingRow;
+
 typedef struct SilkSkirtHemFacingContext
 {
 	const SilkGeometryMesh *render_mesh;
+	const SilkSkirtHemFacingRow *rows;
+	size_t row_count;
 	double center_z;
 	SilkGeometryMesh *mesh;
 } SilkSkirtHemFacingContext;
 
-static int silk_skirt_update_hem_facing_range(
-	void *opaque,
-	size_t begin,
-	size_t end)
+static int silk_skirt_build_hem_facing_rows(
+	SilkSkirtHemFacingRow *rows,
+	size_t row_count)
 {
-	SilkSkirtHemFacingContext *context = (SilkSkirtHemFacingContext *)opaque;
-	const size_t stride = (size_t)SILK_SKIRT_RENDER_STRIDE;
-	size_t vertex_index;
+	size_t turn_index;
 
-	if (context == NULL || context->render_mesh == NULL || context->mesh == NULL ||
-		end > (size_t)SILK_SKIRT_HEM_VERTEX_COUNT || begin > end)
+	if (rows == NULL || row_count != (size_t)SILK_SKIRT_HEM_TURN_COUNT)
 		return 0;
 
-	for (vertex_index = begin; vertex_index < end; ++vertex_index)
+	for (turn_index = 0u; turn_index < row_count; ++turn_index)
 	{
-		const size_t turn_index = vertex_index / stride;
-		const size_t column = vertex_index % stride;
 		double v;
 		double inset;
 		double drop;
@@ -1854,71 +1859,132 @@ static int silk_skirt_update_hem_facing_range(
 		else
 			fraction = row_position - (double)lower_row;
 
-		{
-			const size_t source_a = lower_row * stride + column;
-			const size_t source_b = source_a + stride;
-			const SilkVec3 a = context->render_mesh->positions[source_a];
-			const SilkVec3 b = context->render_mesh->positions[source_b];
-			const SilkVec3 normal_a = context->render_mesh->normals[source_a];
-			const SilkVec3 normal_b = context->render_mesh->normals[source_b];
-			const double dx = (double)b.x - (double)a.x;
-			const double dy = (double)b.y - (double)a.y;
-			const double dz = (double)b.z - (double)a.z;
-			const double x = (double)a.x + fraction * dx;
-			const double y = (double)a.y + fraction * dy;
-			const double z = (double)a.z + fraction * dz;
-			double nx = (double)normal_a.x +
-				fraction * ((double)normal_b.x - (double)normal_a.x);
-			double ny = (double)normal_a.y +
-				fraction * ((double)normal_b.y - (double)normal_a.y);
-			double nz = (double)normal_a.z +
-				fraction * ((double)normal_b.z - (double)normal_a.z);
-			const double relative_z = z - context->center_z;
-			double radial = hypot(x, relative_z);
-			double radial_x;
-			double radial_z;
-			double turn;
-			double normal_length;
-			double tangent_length;
-			double depth;
-			double down;
-			SilkVec3 point;
+		if (!isfinite(row_position) || !isfinite(fraction))
+			return 0;
+		rows[turn_index].v = v;
+		rows[turn_index].inset = inset;
+		rows[turn_index].drop = drop;
+		rows[turn_index].fraction = fraction;
+		rows[turn_index].lower_row = lower_row;
+	}
+	return 1;
+}
 
-			if (!isfinite(x) || !isfinite(y) || !isfinite(z) ||
-				!isfinite(dx) || !isfinite(dy) || !isfinite(dz) ||
-				!isfinite(nx) || !isfinite(ny) || !isfinite(nz) ||
-				!isfinite(radial))
-				return 0;
-			if (radial <= 0.0)
-				radial = 1.0;
-			radial_x = x / radial;
-			radial_z = relative_z / radial;
-			turn = 0.72 * (1.0 - silk_skirt_hull_smoothstep(
-				0.08, 0.68, nx * radial_x + nz * radial_z));
-			nx += (radial_x - nx) * turn;
-			ny *= 1.0 - turn;
-			nz += (radial_z - nz) * turn;
-			normal_length = hypot(hypot(nx, ny), nz);
-			tangent_length = hypot(hypot(dx, dy), dz);
-			if (!isfinite(normal_length) || !isfinite(tangent_length))
-				return 0;
-			if (normal_length <= 0.0)
-				normal_length = 1.0;
-			if (tangent_length <= 0.0)
-				tangent_length = 1.0;
-			depth = inset / normal_length;
-			down = drop / tangent_length;
-			point.x = (float)(x - depth * nx - down * dx);
-			point.y = (float)(y - depth * ny - down * dy);
-			point.z = (float)(z - depth * nz - down * dz);
-			if (!isfinite(turn) || !isfinite(depth) || !isfinite(down) ||
-				!silk_math_is_finite_float(point.x) ||
-				!silk_math_is_finite_float(point.y) ||
-				!silk_math_is_finite_float(point.z))
-				return 0;
-			context->mesh->positions[vertex_index] = point;
-			context->mesh->uvs[vertex_index * 2u + 1u] = (float)v;
+static int silk_skirt_update_hem_facing_range(
+	void *opaque,
+	size_t begin,
+	size_t end)
+{
+	SilkSkirtHemFacingContext *context = (SilkSkirtHemFacingContext *)opaque;
+	const size_t stride = (size_t)SILK_SKIRT_RENDER_STRIDE;
+	size_t vertex_index;
+
+	if (context == NULL || context->render_mesh == NULL ||
+		context->rows == NULL || context->mesh == NULL ||
+		context->row_count != (size_t)SILK_SKIRT_HEM_TURN_COUNT ||
+		end > (size_t)SILK_SKIRT_HEM_VERTEX_COUNT || begin > end)
+		return 0;
+
+	for (vertex_index = begin; vertex_index < end; ++vertex_index)
+	{
+		const size_t turn_index = vertex_index / stride;
+		const size_t column = vertex_index % stride;
+		const SilkSkirtHemFacingRow *hem_row;
+		const size_t source_a = 0u;
+		size_t source_b;
+		const SilkVec3 a;
+		const SilkVec3 b;
+		const SilkVec3 normal_a;
+		const SilkVec3 normal_b;
+		double dx;
+		double dy;
+		double dz;
+		double x;
+		double y;
+		double z;
+		double nx;
+		double ny;
+		double nz;
+		double relative_z;
+		double radial;
+		double radial_x;
+		double radial_z;
+		double turn;
+		double normal_length;
+		double tangent_length;
+		double depth;
+		double down;
+		SilkVec3 point;
+
+		if (turn_index >= context->row_count)
+			return 0;
+		hem_row = &context->rows[turn_index];
+		{
+			const size_t indexed_source_a = hem_row->lower_row * stride + column;
+			const size_t indexed_source_b = indexed_source_a + stride;
+			((size_t *)&source_a)[0] = indexed_source_a;
+			source_b = indexed_source_b;
 		}
+		(void)source_a;
+		{
+			const SilkVec3 source_position_a = context->render_mesh->positions[source_b - stride];
+			const SilkVec3 source_position_b = context->render_mesh->positions[source_b];
+			const SilkVec3 source_normal_a = context->render_mesh->normals[source_b - stride];
+			const SilkVec3 source_normal_b = context->render_mesh->normals[source_b];
+			((SilkVec3 *)&a)[0] = source_position_a;
+			((SilkVec3 *)&b)[0] = source_position_b;
+			((SilkVec3 *)&normal_a)[0] = source_normal_a;
+			((SilkVec3 *)&normal_b)[0] = source_normal_b;
+		}
+		dx = (double)b.x - (double)a.x;
+		dy = (double)b.y - (double)a.y;
+		dz = (double)b.z - (double)a.z;
+		x = (double)a.x + hem_row->fraction * dx;
+		y = (double)a.y + hem_row->fraction * dy;
+		z = (double)a.z + hem_row->fraction * dz;
+		nx = (double)normal_a.x +
+			hem_row->fraction * ((double)normal_b.x - (double)normal_a.x);
+		ny = (double)normal_a.y +
+			hem_row->fraction * ((double)normal_b.y - (double)normal_a.y);
+		nz = (double)normal_a.z +
+			hem_row->fraction * ((double)normal_b.z - (double)normal_a.z);
+		relative_z = z - context->center_z;
+		radial = hypot(x, relative_z);
+
+		if (!isfinite(x) || !isfinite(y) || !isfinite(z) ||
+			!isfinite(dx) || !isfinite(dy) || !isfinite(dz) ||
+			!isfinite(nx) || !isfinite(ny) || !isfinite(nz) ||
+			!isfinite(radial))
+			return 0;
+		if (radial <= 0.0)
+			radial = 1.0;
+		radial_x = x / radial;
+		radial_z = relative_z / radial;
+		turn = 0.72 * (1.0 - silk_skirt_hull_smoothstep(
+			0.08, 0.68, nx * radial_x + nz * radial_z));
+		nx += (radial_x - nx) * turn;
+		ny *= 1.0 - turn;
+		nz += (radial_z - nz) * turn;
+		normal_length = hypot(hypot(nx, ny), nz);
+		tangent_length = hypot(hypot(dx, dy), dz);
+		if (!isfinite(normal_length) || !isfinite(tangent_length))
+			return 0;
+		if (normal_length <= 0.0)
+			normal_length = 1.0;
+		if (tangent_length <= 0.0)
+			tangent_length = 1.0;
+		depth = hem_row->inset / normal_length;
+		down = hem_row->drop / tangent_length;
+		point.x = (float)(x - depth * nx - down * dx);
+		point.y = (float)(y - depth * ny - down * dy);
+		point.z = (float)(z - depth * nz - down * dz);
+		if (!isfinite(turn) || !isfinite(depth) || !isfinite(down) ||
+			!silk_math_is_finite_float(point.x) ||
+			!silk_math_is_finite_float(point.y) ||
+			!silk_math_is_finite_float(point.z))
+			return 0;
+		context->mesh->positions[vertex_index] = point;
+		context->mesh->uvs[vertex_index * 2u + 1u] = (float)hem_row->v;
 	}
 	return 1;
 }
@@ -1929,6 +1995,10 @@ static int silk_skirt_update_hem_facing_mesh(
 	SilkGeometryMesh *mesh)
 {
 	SilkSkirtHemFacingContext context;
+	SilkSkirtHemFacingRow hem_facing_rows[SILK_SKIRT_HEM_TURN_COUNT];
+	const size_t stride = (size_t)SILK_SKIRT_RENDER_STRIDE;
+	size_t row_count;
+	int stage_succeeded;
 
 	if (render_mesh == NULL || render_mesh->positions == NULL ||
 		render_mesh->normals == NULL ||
@@ -1937,23 +2007,54 @@ static int silk_skirt_update_hem_facing_mesh(
 		mesh == NULL || mesh->positions == NULL || mesh->normals == NULL ||
 		mesh->uvs == NULL || mesh->indices == NULL ||
 		mesh->vertex_count != (size_t)SILK_SKIRT_HEM_VERTEX_COUNT ||
-		mesh->index_count != (size_t)SILK_SKIRT_HEM_INDEX_COUNT)
+		mesh->index_count != (size_t)SILK_SKIRT_HEM_INDEX_COUNT ||
+		stride == 0u || mesh->vertex_count % stride != 0u)
+		return 0;
+
+	row_count = mesh->vertex_count / stride;
+	if (row_count != (size_t)SILK_SKIRT_HEM_TURN_COUNT)
+		return 0;
+
+	SILK_DEBUG_CPU_BEGIN(hem_facing_rows_timer);
+	stage_succeeded = silk_skirt_build_hem_facing_rows(
+		hem_facing_rows, row_count);
+	SILK_DEBUG_CPU_END(hem_facing_rows_timer, "skirt.hem_facing.row_setup");
+	if (!stage_succeeded)
 		return 0;
 
 	context.render_mesh = render_mesh;
+	context.rows = hem_facing_rows;
+	context.row_count = row_count;
 	context.center_z = center_z;
 	context.mesh = mesh;
-	if (!silk_jobs_parallel_for(
-			mesh->vertex_count, 64u,
-			silk_skirt_update_hem_facing_range, &context))
+	SILK_DEBUG_CPU_BEGIN(hem_facing_vertices_timer);
+	stage_succeeded = silk_jobs_parallel_for(
+		mesh->vertex_count, 64u,
+		silk_skirt_update_hem_facing_range, &context);
+	SILK_DEBUG_CPU_END(hem_facing_vertices_timer, "skirt.hem_facing.vertices");
+	if (!stage_succeeded)
 		return 0;
 
-	if (!silk_skirt_build_mesh_normals(mesh) ||
-		!silk_skirt_close_mesh_normal_seam(
-			mesh, (size_t)SILK_SKIRT_RENDER_COLUMNS,
-			(size_t)SILK_SKIRT_HEM_ROWS) ||
-		!silk_skirt_build_mesh_bounds(mesh))
+	SILK_DEBUG_CPU_BEGIN(hem_facing_normals_timer);
+	stage_succeeded = silk_skirt_build_mesh_normals(mesh);
+	SILK_DEBUG_CPU_END(hem_facing_normals_timer, "skirt.hem_facing.normals");
+	if (!stage_succeeded)
 		return 0;
+
+	SILK_DEBUG_CPU_BEGIN(hem_facing_seam_timer);
+	stage_succeeded = silk_skirt_close_mesh_normal_seam(
+		mesh, (size_t)SILK_SKIRT_RENDER_COLUMNS,
+		(size_t)SILK_SKIRT_HEM_ROWS);
+	SILK_DEBUG_CPU_END(hem_facing_seam_timer, "skirt.hem_facing.seam");
+	if (!stage_succeeded)
+		return 0;
+
+	SILK_DEBUG_CPU_BEGIN(hem_facing_bounds_timer);
+	stage_succeeded = silk_skirt_build_mesh_bounds(mesh);
+	SILK_DEBUG_CPU_END(hem_facing_bounds_timer, "skirt.hem_facing.bounds");
+	if (!stage_succeeded)
+		return 0;
+
 	return 1;
 }
 static int silk_skirt_build_hem_facing_mesh(
