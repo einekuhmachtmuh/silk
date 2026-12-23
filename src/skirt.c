@@ -555,23 +555,22 @@ failure:
 	return 0;
 }
 
-int silk_skirt_sample_collision_hull(
+static int silk_skirt_sample_collision_hull_at_vertical(
 	const SilkSkirtCollisionHull *hull,
 	float x,
 	float y,
 	float z,
 	int pattern_support,
+	size_t row,
+	double vertical_fraction,
 	float *radius)
 {
-	double vertical;
 	double azimuth;
 	double angular;
 	double u;
-	double v;
 	double lower;
 	double upper;
 	double sampled;
-	size_t row;
 	size_t column;
 	size_t lower_offset;
 	size_t upper_offset;
@@ -585,6 +584,9 @@ int silk_skirt_sample_collision_hull(
 		hull->radii == NULL || hull->hanging == NULL || hull->contact == NULL ||
 		hull->base_row_max_radius == NULL || hull->row_max_radius == NULL ||
 		hull->sample_count != (size_t)SILK_SKIRT_HULL_SAMPLE_COUNT ||
+		row >= (size_t)SILK_SKIRT_HULL_ROWS ||
+		!isfinite(vertical_fraction) || vertical_fraction < 0.0 ||
+		vertical_fraction >= 1.0 ||
 		radius == NULL ||
 		!silk_math_is_finite_float(x) ||
 		!silk_math_is_finite_float(y) ||
@@ -593,29 +595,16 @@ int silk_skirt_sample_collision_hull(
 		return 0;
 	}
 
-	vertical = ((double)y - (double)SILK_SKIRT_HULL_MIN_Y) /
-		((double)SILK_SKIRT_HULL_MAX_Y - (double)SILK_SKIRT_HULL_MIN_Y) *
-		(double)SILK_SKIRT_HULL_ROWS;
-	if (vertical < 0.0)
-		vertical = 0.0;
-	else if (vertical > (double)SILK_SKIRT_HULL_ROWS - 0.00001)
-		vertical = (double)SILK_SKIRT_HULL_ROWS - 0.00001;
-
 	azimuth = atan2((double)x, (double)z - (double)hull->center_z) /
 		SILK_SKIRT_HULL_TAU;
 	angular = (azimuth - floor(azimuth)) * (double)SILK_SKIRT_HULL_COLUMNS;
-	if (!isfinite(vertical) || !isfinite(angular))
+	if (!isfinite(angular))
 		return 0;
 
-	row = (size_t)floor(vertical);
 	column = (size_t)floor(angular);
-	if (row >= (size_t)SILK_SKIRT_HULL_ROWS ||
-		column >= (size_t)SILK_SKIRT_HULL_COLUMNS)
-	{
+	if (column >= (size_t)SILK_SKIRT_HULL_COLUMNS)
 		return 0;
-	}
 
-	v = vertical - (double)row;
 	u = angular - (double)column;
 	lower_offset = row * (size_t)SILK_SKIRT_HULL_STRIDE + column;
 	upper_offset = lower_offset + (size_t)SILK_SKIRT_HULL_STRIDE;
@@ -645,13 +634,56 @@ int silk_skirt_sample_collision_hull(
 
 	lower = (double)value00 + ((double)value10 - (double)value00) * u;
 	upper = (double)value01 + ((double)value11 - (double)value01) * u;
-	sampled = lower + (upper - lower) * v;
+	sampled = lower + (upper - lower) * vertical_fraction;
 	if (!isfinite(sampled) || sampled < -(double)FLT_MAX || sampled > (double)FLT_MAX)
 		return 0;
 
 	output = (float)sampled;
 	*radius = output;
 	return 1;
+}
+
+int silk_skirt_sample_collision_hull(
+	const SilkSkirtCollisionHull *hull,
+	float x,
+	float y,
+	float z,
+	int pattern_support,
+	float *radius)
+{
+	double vertical;
+	double vertical_fraction;
+	size_t row;
+
+	if (hull == NULL || hull->initialized != 1 ||
+		hull->radii == NULL || hull->hanging == NULL || hull->contact == NULL ||
+		hull->base_row_max_radius == NULL || hull->row_max_radius == NULL ||
+		hull->sample_count != (size_t)SILK_SKIRT_HULL_SAMPLE_COUNT ||
+		radius == NULL ||
+		!silk_math_is_finite_float(x) ||
+		!silk_math_is_finite_float(y) ||
+		!silk_math_is_finite_float(z))
+	{
+		return 0;
+	}
+
+	vertical = ((double)y - (double)SILK_SKIRT_HULL_MIN_Y) /
+		((double)SILK_SKIRT_HULL_MAX_Y - (double)SILK_SKIRT_HULL_MIN_Y) *
+		(double)SILK_SKIRT_HULL_ROWS;
+	if (vertical < 0.0)
+		vertical = 0.0;
+	else if (vertical > (double)SILK_SKIRT_HULL_ROWS - 0.00001)
+		vertical = (double)SILK_SKIRT_HULL_ROWS - 0.00001;
+	if (!isfinite(vertical))
+		return 0;
+
+	row = (size_t)floor(vertical);
+	if (row >= (size_t)SILK_SKIRT_HULL_ROWS)
+		return 0;
+	vertical_fraction = vertical - (double)row;
+
+	return silk_skirt_sample_collision_hull_at_vertical(
+		hull, x, y, z, pattern_support, row, vertical_fraction, radius);
 }
 
 int silk_skirt_deposit_collision_contact(
@@ -2413,7 +2445,9 @@ static int silk_skirt_collision_hull_broadphase_radius(
 	const SilkSkirtCollisionHull *hull,
 	double y,
 	double effective_padding,
-	double *radius_bound);
+	double *radius_bound,
+	size_t *sample_row,
+	double *vertical_fraction);
 
 static int silk_skirt_collide_render_vertex(
 	const SilkSkirtCollisionHull *hull,
@@ -2428,30 +2462,34 @@ static int silk_skirt_collide_render_vertex(
 		silk_skirt_hull_waist_fit(y);
 	const double radius_squared = x * x + relative_z * relative_z;
 	double broadphase_radius;
+	double vertical_fraction;
 	double radial;
 	double target_radius;
 	double target_radius_squared;
 	double target_radius_slack;
+	size_t sample_row;
 	float support_radius;
 
 	if (!isfinite(y) || !isfinite(padding) || !isfinite(radius_squared) ||
 		!silk_skirt_collision_hull_broadphase_radius(
-			hull, y, padding, &broadphase_radius) ||
+			hull, y, padding, &broadphase_radius, &sample_row, &vertical_fraction) ||
 		!isfinite(broadphase_radius * broadphase_radius))
 		return 0;
 
 	/*
-	 * Bilinear angular/height sampling cannot exceed the maximum support in
-	 * either adjacent height row. Definite misses skip atan2 and interpolation;
-	 * candidates still use the unchanged exact sampler and radial projection.
+	 * The broadphase already maps y to the two adjacent hull rows. Reuse that
+	 * exact row/fraction pair in the narrow-phase sampler instead of repeating
+	 * the same vertical normalization and floor operation for every candidate.
+	 * Definite misses still skip atan2 and bilinear interpolation entirely.
 	 */
 	if (radius_squared >= broadphase_radius * broadphase_radius)
 		return silk_math_is_finite_float(point->x) &&
 			silk_math_is_finite_float(point->y) &&
 			silk_math_is_finite_float(point->z);
 
-	if (!silk_skirt_sample_collision_hull(
-			hull, point->x, point->y, point->z, 0, &support_radius))
+	if (!silk_skirt_sample_collision_hull_at_vertical(
+			hull, point->x, point->y, point->z, 0,
+			sample_row, vertical_fraction, &support_radius))
 		return 0;
 	target_radius = (double)support_radius + padding;
 	target_radius_squared = target_radius * target_radius;
@@ -3112,7 +3150,9 @@ static int silk_skirt_collision_hull_broadphase_radius(
 	const SilkSkirtCollisionHull *hull,
 	double y,
 	double effective_padding,
-	double *radius_bound)
+	double *radius_bound,
+	size_t *sample_row,
+	double *vertical_fraction)
 {
 	double vertical;
 	size_t row;
@@ -3130,13 +3170,16 @@ static int silk_skirt_collision_hull_broadphase_radius(
 	vertical = (y - (double)SILK_SKIRT_HULL_MIN_Y) /
 		((double)SILK_SKIRT_HULL_MAX_Y - (double)SILK_SKIRT_HULL_MIN_Y) *
 		(double)SILK_SKIRT_HULL_ROWS;
-	vertical = fmin(
-		(double)SILK_SKIRT_HULL_ROWS - 0.00001,
-		fmax(0.0, vertical));
+	if (vertical < 0.0)
+		vertical = 0.0;
+	else if (vertical > (double)SILK_SKIRT_HULL_ROWS - 0.00001)
+		vertical = (double)SILK_SKIRT_HULL_ROWS - 0.00001;
 	if (!isfinite(vertical))
 		return 0;
 
 	row = (size_t)floor(vertical);
+	if (row >= (size_t)SILK_SKIRT_HULL_ROWS)
+		return 0;
 	maximum_support = fmax(
 		(double)hull->row_max_radius[row],
 		(double)hull->row_max_radius[row + 1u]);
@@ -3148,6 +3191,10 @@ static int silk_skirt_collision_hull_broadphase_radius(
 	}
 
 	*radius_bound = bound;
+	if (sample_row != NULL)
+		*sample_row = row;
+	if (vertical_fraction != NULL)
+		*vertical_fraction = vertical - (double)row;
 	return 1;
 }
 
@@ -3168,31 +3215,34 @@ static int silk_skirt_simulation_collide_node(
 	const double effective_padding =
 		padding + ((double)SILK_SKIRT_SEAM_THICKNESS - padding) * fitted;
 	double broadphase_radius;
+	double vertical_fraction;
 	double radius;
 	float hull_radius;
 	double target_radius;
 	double scale;
+	size_t sample_row;
 
 	if (!isfinite(radius_squared) || !isfinite(effective_padding) ||
 		!silk_skirt_collision_hull_broadphase_radius(
-			hull, y, effective_padding, &broadphase_radius))
+			hull, y, effective_padding,
+			&broadphase_radius, &sample_row, &vertical_fraction))
 	{
 		return 0;
 	}
 
 	/*
 	 * A bilinear radius sample cannot exceed the largest support value in
-	 * either interpolated height row. A squared-radius rejection avoids sqrt
-	 * and atan2 for definite misses; candidates retain the exact source
-	 * angular/height interpolation below.
+	 * either interpolated height row. Reuse the broadphase row/fraction for
+	 * the exact sample so the candidate path does not repeat y normalization.
 	 */
 	if (radius_squared >= broadphase_radius * broadphase_radius)
 		return 1;
 
 	radius = sqrt(radius_squared);
 	if (!isfinite(radius) ||
-		!silk_skirt_sample_collision_hull(
-			hull, position->x, position->y, position->z, 0, &hull_radius))
+		!silk_skirt_sample_collision_hull_at_vertical(
+			hull, position->x, position->y, position->z, 0,
+			sample_row, vertical_fraction, &hull_radius))
 		return 0;
 
 	target_radius = (double)hull_radius + effective_padding;
