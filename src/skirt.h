@@ -217,6 +217,9 @@ typedef struct SilkSkirtSimulation
 	float *edge_rest_lengths;
 	float *edge_stiffness;
 	double *edge_constraint_factors;
+	/* Reused partitioned face-normal accumulators for dynamic render flushes. */
+	double *normal_scratch;
+	size_t normal_scratch_vertex_capacity;
 	/* Dynamic render derivatives owned separately from immutable rest geometry. */
 	SilkGeometryMesh render_mesh;
 	SilkGeometryMesh hem_facing_mesh;
