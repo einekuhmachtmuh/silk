@@ -1914,11 +1914,14 @@ static int silk_skirt_update_hem_facing_range(
 		double ny;
 		double nz;
 		double relative_z;
+		double radial_squared;
 		double radial;
 		double radial_x;
 		double radial_z;
 		double turn;
+		double normal_length_squared;
 		double normal_length;
+		double tangent_length_squared;
 		double tangent_length;
 		double depth;
 		double down;
@@ -1946,12 +1949,17 @@ static int silk_skirt_update_hem_facing_range(
 		nz = (double)normal_a.z +
 			hem_row->fraction * ((double)normal_b.z - (double)normal_a.z);
 		relative_z = z - context->center_z;
-		radial = hypot(x, relative_z);
+		/*
+		 * These vectors come from the fixed skirt render grid and finite float
+		 * attributes. Their squared magnitudes remain within double range.
+		 */
+		radial_squared = x * x + relative_z * relative_z;
+		radial = sqrt(radial_squared);
 
 		if (!isfinite(x) || !isfinite(y) || !isfinite(z) ||
 			!isfinite(dx) || !isfinite(dy) || !isfinite(dz) ||
 			!isfinite(nx) || !isfinite(ny) || !isfinite(nz) ||
-			!isfinite(radial))
+			!isfinite(radial_squared) || !isfinite(radial))
 			return 0;
 		if (radial <= 0.0)
 			radial = 1.0;
@@ -1962,9 +1970,13 @@ static int silk_skirt_update_hem_facing_range(
 		nx += (radial_x - nx) * turn;
 		ny *= 1.0 - turn;
 		nz += (radial_z - nz) * turn;
-		normal_length = hypot(hypot(nx, ny), nz);
-		tangent_length = hypot(hypot(dx, dy), dz);
-		if (!isfinite(normal_length) || !isfinite(tangent_length))
+		normal_length_squared = nx * nx + ny * ny + nz * nz;
+		tangent_length_squared = dx * dx + dy * dy + dz * dz;
+		normal_length = sqrt(normal_length_squared);
+		tangent_length = sqrt(tangent_length_squared);
+		if (!isfinite(normal_length_squared) ||
+			!isfinite(tangent_length_squared) ||
+			!isfinite(normal_length) || !isfinite(tangent_length))
 			return 0;
 		if (normal_length <= 0.0)
 			normal_length = 1.0;
