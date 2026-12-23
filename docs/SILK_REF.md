@@ -1124,7 +1124,7 @@ dressHull 是 skirt／stocking interaction 的 radial contact field：
 
 knitDetail 以 UV 導數控制 minification 下是否仍解析 loops；來源的 knit UV frequency 為 (242,660)；另加入 wale band、slub noise、filament path。restWale 提供休息狀態 yarn direction；riseWeave 在 rise 接縫混合到共同 chart。shader 先以 UV derivative 估 tangent，再投影 rest wale，建立 W、T 及 N，再計算沿 yarn 的 softbox/silk/rim reflection。這不是一般 isotropic Blinn-Phong specular 的同義替代。
 
-Stretch 會同時影響 coverage retention、rib emphasis、反光及局部 yarn highlight；不得只改顏色或 alpha 而忽略 stretch 的視覺用途。120D 的高密度使 coverage 大幅改變，因此 120D 是專案要求的刻意材質差異，必須按 120D 重新核對 opacity／透膚與 lighting，而不能拿 20D 的截圖當成等價基準。
+在 silk.html legacy path 中，Stretch 會影響 coverage retention、rib emphasis、反光及局部 yarn highlight；native stable branch 已依 §14.6.1 的 override 將 solver stretch 從 main-surface alpha 移除，但仍保留 tangent relaxation／diffuse color cue 與獨立 yarn-shadow coverage。120D 的高密度使 legacy coverage heuristic 大幅改變，因此 120D 是專案要求的刻意材質差異，必須按 120D 重新核對 opacity／透膚與 lighting，而不能拿 20D 的截圖當成等價基準。
 
 Softbox phase animation is driven by the HTML display clock at `(ms * .00068) % TAU`; native wiring is recorded in `src/renderer.c`. [HTML source anchor](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/silk.html#L43884).
 
