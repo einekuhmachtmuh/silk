@@ -2746,3 +2746,28 @@ Source files and relevant call sites were read back from the branch after commit
 
 - 已比較 Git history、確認回退前後檔案範圍，並從 branch head read-back 檢查恢復的 shader、文件與人工 logs。
 - 沒有執行 Windows/UCRT build、SM5 compile、math regression、D3D11 runtime 或 GPU image comparison。因此只標示回退已提交及 source/document restoration 已確認；褲襪視覺是否完全回復仍需實機比較。
+
+
+## 2026-12-23：stable device-result performance optimization
+
+### Acceptance decision
+- 使用者明確指定目前 `native-d3d11-stable-0.0` 實機畫面與互動為最終產品結果；不再以 `silk.html` 作為視覺、solver 或 shader acceptance baseline。後續優化須維持現有畫面與互動。
+- 起始人工 Debug timing：`renderer.scene_draw_gpu` n=172 avg=27.8526 ms、`skirt.render_flush` n=176 avg=11.5832 ms、`stocking.derived_data` n=72 avg=5.2790 ms、`skirt.fixed_step` n=657 avg=3.9171 ms、`stocking.fixed_step` n=354 avg=2.2962 ms、`renderer.diagnostic_pass` n=176 avg=4.1827 ms、`simulation.fixed_step_batch` n=176 avg=19.2729 ms。不同 scopes 不可相加，GPU 與 CPU 不可混算。
+
+### Source changes
+- `shaders/hosiery.hlsl`：兩個 anisotropic GGX light lobes 共用 view-side `NoV` 與 `silkAnisotropicLambda(view,...)`；light-side lambda、half-vector、NDF、Fresnel 與原有 color/alpha terms 不變。
+- `src/skirt.c`／`src/skirt.h`：新增持久 normal scratch；動態 skirt outer／hem normals 使用固定四分區 triangle accumulation，分區各自寫入 disjoint scratch，barrier 後固定順序 reduction。分區切割不依 worker count，避免 serial／parallel 執行模式改變加總 grouping。初始化 rest mesh 保留原 serial path。
+- `src/stocking.c`／`src/geometry.h`／`src/geometry.c`：每個 stocking mesh 持有 derived normals／stretch scratch，跨 frame reuse；保留原 staged outputs、finite checks、rise stitch normal merge 與 atomic commit，取消每次更新的四次 malloc/free。Inner geometry helper 的 temporary-normal allocation 尚未移除。
+- 同步更新工作提示、優化計畫、逐函式規格、HLSL/D3D11 指南、狀態及本輪報告。沒有更改人工 logs。
+
+### Recursive impact review
+- HLSL 不改 constant buffer layout、VS/PS entrypoints／signatures、vertex layout、resource slots、blend/depth/cull states、derivative stage 或 visible shading equations。
+- Skirt simulation owner 在 initialize 時配置 normal scratch、destroy 時釋放；simulation empty/valid predicates 同步檢查 pointer/capacity。Dynamic outer 與 hem meshes 順序重用同一 scratch，兩次 parallel_for 都在 return 前等待所有 jobs；後續 seam closure、bounds、hem-facing 與 edge-shadow 僅在 normals 完成後執行。
+- Parallel normal accumulation 不會由多個 workers 寫入同一 vertex accumulator；四個 triangle partitions 固定且 serial／parallel 都按 partition 0→3 reduction。此變更仍可能有與原單序累加不同的 floating-point rounding，須以 regression 與同條件 GPU image comparison 確認。
+- Stocking scratch 附屬於各 `SilkStockingMesh`，destroy path 已釋放；每次 derived update 先 copy current stretch、重建完整 normal scratch，再經既有 validation 後 atomic commit。失敗時 scratch 可被覆寫，但 authoritative mesh outputs 不變。
+- `tests/compile.log`、`tests/debug.log` 未修改；沒有修改 `native-d3d11-stable-0.0`。
+
+### Verification boundary
+- 尚未執行目標 Windows/UCRT Debug／Release build、`make test`、SM5.0 D3DCompile、DXBC inspection、D3D11.1 runtime、GPU timestamp 或 image comparison。
+- 因此只確認預定 source transformations 與文件同步，不能宣稱已編譯、測試通過、視覺等價或性能提升。下一步須由目標機執行完整 build/test，並以固定實機條件重新測量。
+
