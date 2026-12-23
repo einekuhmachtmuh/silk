@@ -1023,7 +1023,7 @@ Shader CSO loader 改用 `GetModuleFileNameW` 取得 executable path，動態擴
 
 Shader pipeline 至少按責任分開：solid/body/skin VS+PS、stocking VS+PS、skirt VS+PS、skirt pile VS+PS、hem／waistband 專用 PS；yarn shadow caster 使用獨立 VS+PS 或明確可重用的 stocking shadow variant。D3D11.1 shader target 應以 VS/PS/CS Shader Model 5.0 profile 編譯；每個 entrypoint 必須明確 input signature、constant-buffer packing、SRV/sampler slot 與 raster/blend/depth state。
 
-Stocking VS 負責讀取 current particle/position、normal/stitch、rest wale、rise chart 與 stretch/elongation，輸出 world/local position、UV、normal 及材質 varying。Stocking PS 保留 black dye、facing compensation、fiber retention、knit/loop/slub/wale footprint attenuation、wale/course tangent frame 及 strip reflection；damage-only fray 分支可移除，但 intact coverage 不可移除。Yarn caster 使用獨立 `hosiery_shadow.hlsl` VS/PS，不複製 solid shader 或 foundation GPU particle architecture；VS 讀取 current POSITION 與 stretch attribute，PS 寫入 intact coverage 與 depth。
+Stocking VS 負責讀取 current particle/position、normal/stitch、rest wale、rise chart 與 stretch/elongation，輸出 world/local position、UV、normal 及材質 varying。Stocking PS 保留 black dye、facing compensation、knit/loop/slub/wale footprint attenuation、wale/course tangent frame 及 strip reflection；main-surface alpha 不直接使用 solver stretch／fiber-retention transform。Stretch 僅保留於 wale tangent relaxation 與 diffuse stretch-color cue；獨立 yarn-shadow caster 仍使用 stretch 建立 intact-yarn shadow coverage。damage-only fray 分支可移除，但 intact shadow coverage 不可移除。Yarn caster 使用獨立 `hosiery_shadow.hlsl` VS/PS，不複製 solid shader 或 foundation GPU particle architecture；VS 讀取 current POSITION 與 stretch attribute，PS 寫入 intact coverage 與 depth。
 
 Skin PS 保留 skin layer inputs、micro-normal/roughness、body light、cavity/contact 及 §7.9 yarn shadow；skirt PS 保留 flannel、ribbon/selvage/groove、pile grazing；pile pass 以來源 0.0048 model-unit normal offset 與 wool channels 控制 fibre silhouette。不能將 skin, stocking, skirt 三種 shading 合併成單一 generic Blinn-Phong shader 後宣稱等價。
 
@@ -1046,6 +1046,8 @@ $$rib=band(189u+0.13\cos(82\tau v)),\quad K=mix(0.53\,knit+0.47\,rib,rib,0.55\,s
 
 $$\rho=\rho_{sheet}+0.094K(1-R(e))\sqrt{R(e)},\quad alpha=\min(0.98,\max(0,\rho))$$
 
+**Native stable branch override（2026-12-23）：**`shaders/hosiery.hlsl::hosiery_ps_main` 的 alpha 現由 view-angle `density` 加上既有靜態 knit／slub／loop detail terms 計算並 clamp 至 0…0.98；不再以 `R(e)` 轉換 density、不再使用 `thinSheet`，也不再把 `stretchedKnit` 加入 alpha。因此 solver stretch 不會直接把局部 patch 邊界轉成主材質透明區。`retained` 仍只用於 diffuse color cue，`pull` 仍用於 wale tangent relaxation。`shaders/hosiery_shadow.hlsl` 的 stretch-to-intact-yarn-shadow-coverage 是獨立 caster path，沒有在本輪修改。
+
 這個 base=0.966 是 HTML 將 denier 直接代入的 empirical term；不能解讀為 96.6% 真實纖維覆蓋率或實測孔隙率。120D 的物理意義是 yarn linear density；沒有總絲數／DPF、纖維密度與截面、紗線結構、course/wale、stitch length、穿著伸長與 finish 資料，就不能從 120D 推導 opacity、fiber diameter 或 transmission。foundation branch 的 HOSIERY_DENIER_AND_RENDERING.md 頂端 50D temporary runtime override 僅是該 branch 歷史比較設定；不得覆蓋本 branch 120D。
 
 Yarn relief 以 open coverage 的 screen derivatives 建立 slope：令 P 為 surface point、C 為 yarn coverage：
@@ -1058,7 +1060,7 @@ $$N_f=\widehat{N-slope}$$
 
 其中 P_x/P_y、C_x/C_y 分別是 screen-space derivatives；A、B 只是導數投影中間量，不是材質方向參數。這個細節是 filtered coverage 的 sub-millimetre relief approximation；在遠距 minification 時必須保留 derivative filtering，不能用固定 vertex normal bump 直接代替。
 
-本專案可移除 damage mask、holes、tear opening 與 fray contribution，但必須保留 intact coverage、stretch retention、knit/rib response、wale/course tangent frame、skin contact 與 §7.9 yarn shadow。HOSIERY_DENIER_AND_RENDERING.md §7 的多尺度紗線／孔隙／BSDF 只屬待校準研究方向；未取得實物 COA、顯微影像及受控透射／反射量測前，不得寫入假精確 DPF、IOR、roughness、孔隙率或纖維直徑。
+本專案可移除 damage mask、holes、tear opening 與 fray contribution，但必須保留完整 main-surface coverage、knit/rib response、wale/course tangent frame、skin contact 與 §7.9 intact-yarn shadow。Native main-surface alpha 不使用 solver stretch retention；stretch 僅影響 wale tangent relaxation／diffuse stretch-color cue，而獨立 yarn-shadow caster 的 stretch-to-coverage 仍只屬 shadow path，不得混同為可見絲襪 alpha。HOSIERY_DENIER_AND_RENDERING.md §7 的多尺度紗線／孔隙／BSDF 只屬待校準研究方向；未取得實物 COA、顯微影像及受控透射／反射量測前，不得寫入假精確 DPF、IOR、roughness、孔隙率或纖維直徑。
 
 
 
@@ -1183,7 +1185,7 @@ silk.html 明確設定 renderer output color space 為 sRGB。Native 選擇：sw
 
 - Makefile 現已加入 hosiery_vs_main／hosiery_ps_main 的 shader_checker build rules，目標 profiles 為 vs_5_0／ps_5_0；本輪沒有執行 checker。D3DCompiler 仍只供 build-time checker 使用，不加入應用程式 link。
 - VS／PS ABI 分成兩個 vertex slots：slot 0 是既有 position／normal（24 bytes）；slot 1 是新增 UV／restWale／restPosition／stretch（36 bytes）。C 以 sizeof／offsetof static assertions 固定欄位 offsets；每次 stocking upload 同步兩個 dynamic VBs。
-- 固定 path 為 black dye RGB=(0.092,0.091,0.098)、denier=120、legacy base=0.246+0.0060×120=0.966、patterned=0、ivory=0、intact=1。保留 view-angle coverage、stretch retention、knit／loop／slub／wale screen filtering、rise chart、rest-wale tangent frame、softbox／silk／rim elongated reflection、hemLight 與 seatContact。0.966 是 legacy visual heuristic，並非 physical opacity／porosity。Integrity mask、tear／hole／fray、pattern-only open-weave branches 不移植。
+- 固定 path 為 black dye RGB=(0.092,0.091,0.098)、denier=120、legacy base=0.246+0.0060×120=0.966、patterned=0、ivory=0、intact=1。Main-surface alpha 保留 view-angle coverage 與既有靜態 knit／loop／slub detail，但不套用 solver stretch retention／thin-sheet transform，也不把 stretched-knit contribution 加入 alpha；`retained` 只保留作 diffuse stretch-color cue，`pull` 仍參與 rest-wale tangent relaxation。獨立 `hosiery_shadow.hlsl` 仍以 stretch 建立 intact-yarn shadow coverage。另保留 rise chart、rest-wale tangent frame、softbox／silk／rim elongated reflection、hemLight 與 seatContact。0.966 是 legacy visual heuristic，並非 physical opacity／porosity。Integrity mask、tear／hole／fray、pattern-only open-weave branches 不移植。
 - HLSL 使用 fwidth／ddx／ddy 的衍生量只在 PS 執行；VS 僅傳遞 attributes 並產生 rise chart。Shader model 固定 SM5.0。
 - HOSIERY `phase[0]` 已接上 display clock：native 以獨立累積、未受 physics 55 ms clamp 影響的 display clock，按 `0.68 rad/s` 換算 HTML 的 `(ms * 0.00068) % TAU`，驅動 HLSL softbox 方向；此路徑已納入目前 Debug／Release build 與 Debug runtime material-pipeline smoke。HTML 的 `reduced` 分支會停用 phase；native 尚未接入等價的 reduced-motion preference，因此目前在 app 前景執行時持續動畫。
 
