@@ -1850,6 +1850,8 @@ static int silk_skirt_build_hem_facing_rows(
 		if (!silk_skirt_get_hem_turn(turn_index, &v, &inset, &drop))
 			return 0;
 		row_position = v * (double)SILK_SKIRT_RENDER_ROWS;
+		if (!isfinite(row_position) || row_position < 0.0)
+			return 0;
 		lower_row = (size_t)floor(row_position);
 		if (lower_row >= (size_t)SILK_SKIRT_RENDER_ROWS)
 		{
@@ -1859,7 +1861,8 @@ static int silk_skirt_build_hem_facing_rows(
 		else
 			fraction = row_position - (double)lower_row;
 
-		if (!isfinite(row_position) || !isfinite(fraction))
+		if (!isfinite(fraction) ||
+			lower_row >= (size_t)SILK_SKIRT_RENDER_ROWS)
 			return 0;
 		rows[turn_index].v = v;
 		rows[turn_index].inset = inset;
