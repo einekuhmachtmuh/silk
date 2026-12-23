@@ -1,7 +1,12 @@
 # Native D3D11 移植計畫（概括與索引）
 
+## 0. Current device-result acceptance override（2026-12-23）
+
+使用者已指定 `native-d3d11-stable-0.0` 目前實機畫面、互動與執行效果為最終產品結果。此規則優先於本文所有歷史性的 HTML comparison、legacy A/B、target-model 或待驗收敘述；`silk.html` 只作歷史 provenance，不再是 acceptance target。後續工作限於以目前效果為 golden baseline 的 CPU／HLSL／memory／scheduling optimization；不得改變可見材質、幾何、姿勢反應、互動或 render state。任何數值重排／parallel reduction 必須經 serial-parallel regression，任何可能改變浮點結果的改動另須固定條件 GPU image comparison。未經目標機重新 build、regression 與同條件測量，不得宣稱性能提升或視覺等價。
+
+
 文件職責：定義目標、固定範圍、架構、實作順序與驗收閘門；不保存逐次 source-change 日誌或最新測試數字。  
-目標 branch：`native-d3d11-dev`（由 `main` 建立）。  
+目標 branch：目前優化工作位於 `perf/device-result-optimization-2026-12-23-rebased`，基準為 `native-d3d11-stable-0.0`。  
 物理目標與模型規範：`docs/HOSIERY_PHYSICS_ROADMAP.md`；紡織／光學證據：`docs/HOSIERY_DENIER_AND_RENDERING.md`。`silk.html` 與 `docs/SILK_REF.md` 是場景及 legacy 行為參考，不是物理模型權威。進度見 `docs/WORK_STATUS.md`，變更歷史見 `docs/WORK_LOG.md`，函式／資料契約見 `docs/IMPLEMENT_DETAIL.md`。
 
 ## 1. 目的與驗收定義
