@@ -806,3 +806,18 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 ### 下一個 gate
 
 取得指定 PNG 原始檔後，補做獨立的視覺特徵與拍攝條件不確定性記錄；之後固定相機／光源／曝光／背景／姿勢建立 A/B baseline。只有材料輸入與 compositing contract 明確後，才進入 HLSL 修改；任何 shader optimization 仍須遵守 IMPLEMENT_PLAN §8.4。
+
+
+## 本輪文件工作 checkpoint（2026-12-23：uploaded hosiery target image analysis）
+
+- 使用者直接上傳目標照片後，已檢視目前可讀附件副本（1887×2048、RGB、WebP、sRGB ICC；無可用相機／曝光 EXIF）。照片原始來源 URL 為 https://pbs.twimg.com/media/FZKcu4DaMAg3ag6?format=png&name=4096x4096；本輪觀察基於對話附件中的可讀副本，不宣稱取得原 URL 的原始 4096 尺寸 PNG 位元資料。
+- 直接觀察：褲襪呈深藍黑／冷炭灰；表面低光澤、寬幅柔和亮度變化，沒有明確窄長高強度高光；可見細密、低對比 knit texture，沒有清楚毛羽或可解析的大型開孔；臀部／大腿上部存在較透區域及邊界清楚的弧形深色寬帶；凸起膝部有局部偏膚色／紫灰的透出感；小腿與足部大部分仍深色、高覆蓋；交疊腿有接觸陰影與多層覆蓋。
+- 機制界線：上部 band 可能來自 panel／reinforcement／雙層／摺疊或陰影，不能從單張照片判定；膝部 patch 可能同時受 strain、curvature、coverage 與 illumination 影響；交疊變暗不能全解釋為單層 albedo。照片不提供 porosity、BTDF、IOR、F0、roughness、DPF、yarn diameter 或染料吸收的定量值。
+- 完全覆寫更新 docs/DEEPPSEEK_ADV.md，blob 556712f402d11202df4f1e539acdd519ba48e870，387 lines。新增照片證據邊界、直接視覺觀察表、觀察／假說分層，修正 DeepSeek 對膝部不透與絨感的描述；將 garment construction／zone identity、strain、knit geometry、layer count 分開，拒絕以單一 strain scalar 解釋所有帶狀差異。更新材質 layer table、metadata gate、A/B baseline 與交疊姿勢驗收。
+- 本輪沒有修改 HLSL、renderer、material constants、shader ABI、render pass、IMPLEMENT_PLAN、IMPLEMENT_DETAIL、D3D_11_1_OPT_GUIDE、source 或人工 logs；沒有執行 shader build、D3D11 runtime、GPU profile 或實物量測。照片只作 qualitative visual target，不作物理參數反推。
+- 此 addendum **取代前一份 DeepSeek integration checkpoint 中「目標圖片尚不可讀」的 current-state 判斷**；舊紀錄保留作當時歷史，不再代表本輪狀態。
+- GitHub read-back 確認新文件 blob、主體段落、layer table、acceptance matrix 與相對內部文件連結。
+
+### 下一個 gate
+
+固定相機／光源／曝光／背景／姿勢，建立近、中、遠距 baseline，另保存上部 band、膝部透出與交疊區局部對照。取得產品結構或實物量測前，不把 band 斷言成特定 panel，也不把局部透視反推出 porosity／BTDF。任何 HLSL 修改或優化仍須遵守 WORK_PROMPT 與 IMPLEMENT_PLAN §8.4。
