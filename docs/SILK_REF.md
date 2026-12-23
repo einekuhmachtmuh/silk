@@ -1533,13 +1533,13 @@ animate(ms) 的實際順序：
 
 
 
-## 14.17 Stable branch skirt render-flush、normal／bounds／panel-separation hot paths 與 regression 索引
+## 14.17 Stable branch skirt render-flush、normal／bounds／hem-facing／panel-separation hot paths 與 regression 索引
 
 本節定位目前暫作專案主線的 `native-d3d11-stable-0.0`；前述歷史 source links 不因本節而改寫。裙料 flush、area-weighted normal、bounding sphere、panel separation 與 regression 的現行實作：
 
 - [Area-weighted indexed face-normal accumulation 與 squared-length normalization](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L1199-L1304)
 - [AABB build、squared-distance radius reduction 與 outward-rounded bounding sphere](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L1539-L1602)
-- [Hem-facing row descriptor precompute、worker range update 與子階段計時](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L1819-L2056)
+- [Hem-facing row descriptor precompute、per-vertex squared-magnitude／sqrt path、worker range update 與子階段計時](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L1819-L2056)
 - [Collision broadphase squared-radius reuse 與 exact radial projection](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L2406-L2465)
 - [Render-column panel transform、squared radial magnitude 與 rest-radial fallback](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L2467-L2544)
 - [Angle setup、六輪 pairwise relaxation、PAVA 與 synchronous column ranges](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L2546-L2685)
@@ -1549,5 +1549,7 @@ animate(ms) 的實際順序：
 Hem-facing row descriptors 由原始 hem-turn helper 依序建立，worker 只讀 stack-owned rows；`silk_jobs_parallel_for` 是 synchronous join，故 rows 在所有 callback 結束前保持有效。每列的 interpolation source、fraction、inset／drop 與 UV 值只建立一次；每頂點的 geometry／normal 修正公式不變。PAVA minimum gap 約束的是 hem control-angle sequence；render rows 仍會與 waist angles 做高度插值，不能宣稱每列均保有 control-angle minimum gap。
 
 Normal builder 仍依 index order 累加 area-weighted face cross products；只將 per-vertex magnitude 改為 squared length plus `sqrt`，保留 zero-normal threshold、fallback 與 finite checks。Bounds builder 保留 AABB center、finite checks 與 outward-rounded float radius，僅改以 maximum squared distance 加一次 `sqrt` 求半徑。Panel transform 對 fixed finite-float skirt positions 以 squared radial magnitude 加 `sqrt` 取代逐點 `hypot`；collision candidate 重用 broadphase 已驗證的 squared radius。這些 `sqrt`／`hypot` 路徑可能有末位 rounding 差異，不是 bitwise-equivalence claim。
+
+Hem-facing per-vertex builder 對 radial、normal、tangent 各使用 double squared magnitude 加 `sqrt`，取代固定 25,965-vertex mesh 上每頂點五次 `hypot`；固定 finite-float inputs 與 finite hull center 使平方值留在 double range。原零長度 fallback、finite checks、inset／drop 公式、worker disjoint writes 與同步 join 保留；`hypot`／`sqrt` 的末位 rounding 可能不同，不宣稱 bitwise identity。來源：[hem-facing range](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c#L1881-L1999)。
 
 Panel separation 的 Debug-only child timers 分別量測 `angle_setup`、`pairwise`、`pava`、`columns`；原 `skirt.render_flush.panel_separation` parent scope 保留，parent／children 為巢狀計時，不可相加。最新 pre-change Windows logs、目前 source commit 與尚待新 build／runtime 的驗證界線均以 `WORK_STATUS.md`／`LAST_WORK_REPORT.md` 為準。
