@@ -1561,3 +1561,31 @@ Panel separation 的 Debug-only child timers 分別量測 `angle_setup`、`pairw
 `silk_skirt_collide_render_vertex` 對 broadphase 候選仍執行 exact collision-hull angular sampling；只在 squared distance 落入 exact target radius 或 32·DBL_EPSILON 相對邊界帶時才求 `sqrt`。這不跳過 `atan2`／bilinear sampling；projection 仍用原始 sqrt-based strict comparison。
 
 2026-12-23 新增的 vertical-coordinate reuse：row-maximum broadphase 現同時回傳 exact sampler 使用的 clamped row 與 `vertical - row` fraction；render-vertex 與 simulation-node collision candidate 直接交給 private sampler，免除第二次 y normalization／clamp／floor。Public `silk_skirt_sample_collision_hull` signature 不變，其他 caller 仍由 wrapper 自行計算同一 pair。Exact angular interpolation、四個 support values、contact、padding 與 radial projection 不變；此為重用已計算資料，尚無本切片後 timing。
+
+
+## 14.18 Stocking derived-data staged normal scratch reuse 與 profiling 索引
+
+本節索引 native-d3d11-stable-0.0 的 2026-12-23 source commit
+[ac398bfe7cfae4475d32bc4042436884a66c2cd5](https://github.com/einekuhmachtmuh/silk/commit/ac398bfe7cfae4475d32bc4042436884a66c2cd5)。
+
+### HTML 語意來源
+
+- silk.html:43325-43368：setLegPose 更新 leg rest/current positions、collider centers，接著分別重建 cloth／skin normals、close U seam、compute bounding sphere。Native stocking staged helper 不改這一 pose update contract。
+- silk.html:43452-43482：updateMeshStrain 的 ordinary tangent-frame area／axial extension 與 rise neighbor-edge extension。Native strain implementation 的數值來源與 §14.7.6 相同；本次只改 derived normal scratch ownership，不改 strain 公式。
+
+### Native C source
+
+- src/geometry.c:6690-6813：silk_geometry_rebuild_stocking_derived_data_internal。Triangle iteration、double cross-product arithmetic、area-weighted accumulation、U seam／saddle normal policy、bounds 計算均維持既有順序；use_output_scratch=0 使用 private temporary buffer，成功後才複製至 public output；use_output_scratch=1 直接寫入 transaction 私有 scratch。
+- src/geometry.c:6817-6834：既有 public wrapper 與新增 silk_geometry_rebuild_stocking_derived_data_staged。Public wrapper 保留 failure-atomic output contract；staged helper 僅供上層 transaction 使用，失敗時 scratch 內容未定義，bounds output 不變。
+- src/geometry.h:481-507：兩種 entrypoint 的 declaration／staged ownership contract。
+- src/stocking.c:2583-2599：兩個 chart 的 synchronous job callback，使用各自獨立的 transaction-owned normal buffer，呼叫 staged helper。
+- src/stocking.c:2609-2792：silk_stocking_update_derived_data 的 allocation、chart rebuild、strain、rise stitch normals、finite validation 與 atomic commit。Scratch 只在所有階段成功後才發布。
+- src/stocking.c:2690-2774：四個 Debug scopes：stocking.derived_data.chart_rebuild、.strain、.stitch_normals、.validate_commit。它們巢狀於 main-loop stocking.derived_data parent scope。
+- src/debug.c:10：CPU metric slots 32 → 40，容納新增 scopes。
+- tests/math_test.c:7571-7689：兩個 chart 的 public／staged normals bitwise equality、bounds equality，以及原有 failure atomic regression。
+
+### 影響邊界
+
+本次未修改 authoritative silk.html、HLSL／CSO、solver formulas／fixed-step order、rest geometry、mesh topology、GPU ownership 或 renderer upload。只移除每個 chart 內層多餘的 temporary normal allocation 與完整 normal-array copy；transaction 原有外層 scratch allocation、zero initialization、finite checks 和兩 chart atomic commit 保留。Staged helper 失敗時的 scratch 必須丟棄，不得直接當作 authoritative mesh data。
+
+本切片的 Debug／Release build、math/jobs/wool/Win32 regression、D3D11 runtime、視覺驗收與 post-change timing 均待目標 Windows/UCRT64 執行；修改前人工 log 只作為 baseline，不能視為本切片驗收。

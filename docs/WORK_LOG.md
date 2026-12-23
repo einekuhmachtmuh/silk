@@ -3014,3 +3014,35 @@ Source files and relevant call sites were read back from the branch after commit
 - 上述 compile／debug logs 與使用者回報畫面都對應 source commit `8536ac5`，是本切片的 pre-change baseline，**不驗證** `cf4f0c2`／`19e017f`。本環境沒有目標 Windows/UCRT64 compiler、D3DCompiler 或 D3D11 runtime；未執行本切片後的 Debug regression、Release build／PE audit、FL 11_1 runtime、畫面驗收或新的 timing。不得把 baseline PASS 改寫成 post-change PASS。
 - 下一 gate：目標 Windows/UCRT64 執行 `scripts/build.sh debug`，確認 full regression，尤其新增兩個 serial-bounds comparisons 及原八步 near-limit fixture；再執行 `scripts/build.sh release` 確認所有 19 個 SM5.0 entries、package／PE audit。最後在相同 skirt drag／release-settling workload 比較 `skirt.render_flush.bounds` 與 `skirt.hem_facing.bounds` distributions，並確認 Debug／Release 畫面、geometry、bounds 與 shutdown。沒有 post-change measurements 前不宣稱 speedup。
 
+
+
+<a id="plan-41"></a>
+## 41. 2026-12-23 stocking derived-data staged normal scratch reuse
+
+### 起始狀態與 profiling 依據
+
+- 起始 branch HEAD：c6eb91bb481fcac975bf0ded421acbeeeb07aa82。最新修改前人工 Debug profile 記錄 stocking.derived_data parent scope n=577、avg 5.4824 ms。這是 transaction aggregate scope，並非 chart rebuild 或任何單一 child 的耗時。
+- Static call-chain inspection：silk_stocking_update_derived_data 先為兩 charts 建立 normal_buffers，silk_stocking_rebuild_chart_range 將它們傳入 silk_geometry_rebuild_stocking_derived_data；該 helper 卻另外配置同樣 vertex_count 的 temporary normals，完成後再 memcpy 至呼叫端 buffer。此處可直接移除每 chart 一次 extra heap allocation 與 full normal-array copy。
+- 使用者提供的最新 Debug／Release 畫面在本次 source 修改之前；只作為前版視覺基線，不作為本 commit acceptance。
+
+### Source／test change
+
+- Source commit：[ac398bfe7cfae4475d32bc4042436884a66c2cd5](https://github.com/einekuhmachtmuh/silk/commit/ac398bfe7cfae4475d32bc4042436884a66c2cd5)，更新 src/geometry.c、src/geometry.h、src/stocking.c、src/debug.c、tests/math_test.c。
+- Geometry helper 現有 public entrypoint 與新增 staged entrypoint 共用 internal arithmetic。Public mode 保留 private calloc、只在 success 後輸出 normals；staged mode 使用 caller-owned scratch，以 memset 初始化後直接累積，避免 inner calloc 與完整 normal-array copy。Staged helper bounds outputs 仍在計算成功後才寫入。
+- Production transaction 僅 chart rebuild callback 改呼叫 staged entrypoint。兩 chart scratch 不共享；外層 transaction 仍待兩側 rebuild、strain、joined rise normals 與 finite validation 全部完成後，才一起 commit。
+- Added Debug scopes：stocking.derived_data.chart_rebuild、stocking.derived_data.strain、stocking.derived_data.stitch_normals、stocking.derived_data.validate_commit。Parent stocking.derived_data retained；容量 32 → 40。
+- Regression 對兩 chart 逐位元比較 public／staged normals，exact compare bounds，並保留原 failure atomic test。No test result is claimed for this commit.
+
+### 遞迴影響檢查
+
+- No existing public function signature or struct layout changed; one staged helper symbol was added. Production staged caller uses only transaction-owned scratch. Public helper retains unchanged-on-failure semantics.
+- Retained triangle traversal order, index reads, double edge/cross arithmetic, area-weighted accumulation order, chart U seam / saddle normal policy, bounds algorithm, strain computation, rise stitch normal update, finite checks, and final atomic commit.
+- Staged failure can leave partial caller scratch, which contract explicitly declares unspecified; top-level transaction discards it and never publishes partial mesh outputs. Public helper still computes into private temp, so its failure contract remains unchanged.
+- No changes to authoritative silk.html, IMPLEMENT_PLAN.md, shaders/CSOs, renderer/GPU ownership, solver/fixed-step/contact/collision/input/camera, topology or manual logs.
+- Debug child scopes are nested and must not be added to their parent aggregate. Baseline log was recorded before this commit. The target Windows/UCRT64 compiler, D3DCompiler and D3D11 runtime are not available in this execution environment; all post-change build/test/runtime/timing checks remain pending.
+
+### 驗證界線與下一 gate
+
+- GitHub commit、branch HEAD、all five source/test blobs and diff were read back. Static review covered staged helper callsites, buffer ownership, numerical operation order, failure cleanup, cross-chart transaction and regression assertions.
+- Pre-change compile baseline tests/compile.log blob 7a8db47654a66b6e0edb28a3efa9f53471bb95ab: 3,388,958 assertions, 113-step trajectory match, jobs/wool PASS, Win32 17/17, Debug/Release build, 19 SM5.0 entries and package/PE audit. Pre-change runtime log tests/debug.log blob c934512aec4a3b1f29d78ff0452343b28d7f4af1: FL 11_1, 1,291 frames, 29 CPU metrics, 11 GPU metrics, 4 dropped samples, 0 query errors, normal shutdown. Neither log covers the new source/test.
+- Next gate: run Debug and Release scripts in MSYS2 UCRT64; run fresh Debug runtime and same stocking workload; compare the four new child scopes and visual/functional behavior. No speedup claim before measurements.

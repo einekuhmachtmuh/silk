@@ -2,15 +2,18 @@
 
 更新日期：2026-12-23
 工作分支：native-d3d11-stable-0.0
-目前 source commit：[cf4f0c256a4810290c6d4e1c1eb91c2646fb5705](https://github.com/einekuhmachtmuh/silk/commit/cf4f0c256a4810290c6d4e1c1eb91c2646fb5705)（parallel skirt bounds reductions）
-本輪 regression test commit：[19e017f05af012edc8db0b50270a0cdcd1d0f4aa](https://github.com/einekuhmachtmuh/silk/commit/19e017f05af012edc8db0b50270a0cdcd1d0f4aa)（serial bounds reference）
-本狀態更新前 branch HEAD：cb0fe52166f2a14bc65489a6abc168616d54aa89；其後本文件為最後一項文件更新。
-最新人工 compile log：[tests/compile.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/compile.log)，blob ddb76ea56c1a19ccac80d3cbd214b8e81d6e9c8d：3,388,956 assertions、113-step serial／parallel trajectory match、jobs／wool regression、Win32 input replay 17/17、Debug／Release build、19 個 SM5.0 entrypoints、package／PE audit PASS；這是 source 8536ac5 的本輪修改前 baseline，不涵蓋目前的 parallel-bounds source／test。
-最新人工 Debug runtime log：[tests/debug.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/debug.log)，blob 2bef558a654b66cb478117b1bc2a50f4f6cd0b48：D3D11 FL 11_1、665 frames、29 CPU metrics、11 GPU metrics、4 dropped query samples、0 GPU query errors、正常 shutdown；同樣是本輪 source 修改前 baseline。
-本次選擇依據：skirt.render_flush.bounds n=664、平均 0.7582 ms；skirt.hem_facing.bounds n=665、平均 0.9178 ms。兩者是不同 skirt mesh 的 Debug CPU bounds scopes，不是完整 frame time，也不是新 source 的 post-change measurement。
-使用者回報最新 Debug／Release 實機畫面正常；此為本輪 source 修改前的視覺 baseline。
-本輪 source、regression test 與文件已完成 GitHub read-back、呼叫點盤點及靜態遞迴影響檢查；Windows/UCRT64 post-change Debug regression、Release build／PE audit、D3D11 runtime、實機畫面與效能重測尚未執行，狀態均為 **pending**。
-文件職責：本文件是唯一 current-state 摘要；日期化技術決策與影響檢查見 WORK_LOG.md；本輪完整變更及未完成驗證見 LAST_WORK_REPORT.md。
+目前 source／regression commit：[ac398bfe7cfae4475d32bc4042436884a66c2cd5](https://github.com/einekuhmachtmuh/silk/commit/ac398bfe7cfae4475d32bc4042436884a66c2cd5)（stocking derived-data staged normal scratch reuse／profiling）。
+本狀態更新前 branch HEAD：ac398bfe7cfae4475d32bc4042436884a66c2cd5；本次文件更新會另建立 docs commit。
+
+最新人工 compile log：[tests/compile.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/compile.log)，blob 7a8db47654a66b6e0edb28a3efa9f53471bb95ab：Debug math／profile／geometry／skirt tests 3,388,958 assertions；stocking-to-skirt serial／parallel trajectory 113 fixed steps matched；jobs／wool regression PASS；Win32 input replay 17/17；Debug／Release app build、19 個 SM5.0 entrypoints、package／PE audit PASS。該 log 在本次 source commit 前產生，不包含本次 staged helper 與新增 regression assertions。
+
+最新人工 Debug runtime log：[tests/debug.log](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/debug.log)，blob c934512aec4a3b1f29d78ff0452343b28d7f4af1：D3D11 Feature Level 11_1、1,291 frames、29 CPU metrics、11 GPU metrics、4 dropped GPU query samples、0 query errors、正常 shutdown。修改前 stocking.derived_data parent scope n=577、平均 5.4824 ms；該值是本次 source 修改前的 profiling baseline，不是本次結果。新 child scopes 與 parent scope 重疊，不可相加；GPU／FPS 亦不得由此 CPU scope 推論。
+
+使用者回報最新 Debug／Release 實機畫面正常；該視覺觀察早於本次 source commit，因此只作為先前版本的視覺 baseline。
+
+本次 source／test diff 已由 GitHub commit read-back，並檢查 helper 呼叫點、數值運算順序、scratch ownership、失敗路徑、兩 chart atomic commit 與 regression source。**本次 source commit 尚未執行 post-change Windows/UCRT64 Debug tests、Release build／PE audit、D3D11 runtime、實機畫面或新 timing；以上均為 pending。** 不得把修改前 logs／畫面當成本次驗收。
+
+文件職責：本文件為 current-state 摘要；日期化影響檢查見 WORK_LOG.md；本輪完整變更與驗證界線見 LAST_WORK_REPORT.md。
 
 ## 本輪實作 checkpoint（2026-12-23：parallel skirt bounds reductions）
 
@@ -754,3 +757,38 @@ Stage 5 correctness baseline 仍未 freeze。下一個 gate 是在固定 browser
 - V8 Function syntax parsing：capture harness 與 comparator inline script PASS。Synthetic tests：ordinary／rise V2、V1 backward compatibility、150-frame／9-checkpoint layout、dynamic patch 8 floats/node、derived output 7 floats/node／copy、empty patch、missing checkpoint／corrupt initial／missing metadata rejection、compatibility check 均 PASS。期間發現並修正 comparator geometryKeys scope bug，修正後全套重跑通過。以上不代表目標 Chrome／WebGL／File System Access integration。
 - 本輪未執行 ordinary／rise 150-step capture，未產生新 oracle JSON，未量得新 gzip 檔案大小；未執行 Windows/UCRT64 Debug／Release build、native regression、D3D11 runtime 或 real-GPU tests。人工 logs 未更動，其既有 PASS 只適用原記錄的 source revision。
 - Stage 5 未完成。除至少兩次 ordinary／rise V2 repeatability capture、合理 per-field tolerances、native decoder／comparator 與 regression 外，尚須決定 §8.1 每步 render-vertex oracle 的覆蓋方式。Stage 5 前仍不改 authoritative stocking／skirt solver 或 HLSL。
+
+
+## 本輪實作 checkpoint（2026-12-23：stocking derived-data staged normal scratch reuse）
+
+### 選擇依據與起始 baseline
+
+- 開始時 branch HEAD：c6eb91bb481fcac975bf0ded421acbeeeb07aa82。使用最新人工 tests/debug.log 的 profile 作為選擇依據：stocking.derived_data parent scope n=577、avg 5.4824 ms；這是操作整體成本，不應當作任何單一子步驟的時間。
+- 程式碼追蹤 silk_stocking_update_derived_data → silk_stocking_rebuild_chart_range → silk_geometry_rebuild_stocking_derived_data，發現呼叫端已配置每個 chart 的 normal_buffers，但 geometry helper 又 calloc 一份完整 normal array，再 memcpy 回呼叫端 scratch。這是重複的 temporary allocation 與完整 array copy。
+- 修改前 compile log blob 7a8db47654a66b6e0edb28a3efa9f53471bb95ab：3,388,958 assertions、113 fixed-step trajectory matched、jobs／wool PASS、Win32 input 17/17、Debug／Release build、19 SM5.0 entrypoints、package／PE audit PASS。
+- 修改前 Debug log blob c934512aec4a3b1f29d78ff0452343b28d7f4af1：FL 11_1、1,291 frames、29 CPU metrics、11 GPU metrics、4 dropped GPU samples、0 query errors、normal shutdown。
+
+### Source／regression 修改
+
+- Source 與 test commit：[ac398bfe7cfae4475d32bc4042436884a66c2cd5](https://github.com/einekuhmachtmuh/silk/commit/ac398bfe7cfae4475d32bc4042436884a66c2cd5)。
+- src/geometry.c 將原 geometry builder 抽出 shared internal implementation，新增 silk_geometry_rebuild_stocking_derived_data_staged。Public helper 保留原本 private temporary + success copy 行為；staged helper 直接把 triangle normals 累積到 caller-owned normal scratch，不再為同一 chart 另外 calloc 一份完整 normals，也不再做完整 normals memcpy。
+- Staged helper 仍清零 caller scratch；沒有省略必要的 normal zero initialization。其失敗時 scratch 可被部分覆寫，但 bounds outputs 不變；正式呼叫端是上層 transaction 的 scratch，失敗時整組 scratch 被丟棄。
+- src/stocking.c 僅將 transaction chart callback 改成 staged helper；現有兩 chart scratch allocation、strain／rise-stitch 計算、finite check 與 final atomic commit 不變。沒有修改 solver／fixed-step／materials／mesh geometry／GPU owner。
+- 加入四個 Debug CPU child scopes：stocking.derived_data.chart_rebuild、stocking.derived_data.strain、stocking.derived_data.stitch_normals、stocking.derived_data.validate_commit；parent stocking.derived_data scope 保留。Debug CPU metric capacity 32 → 40。
+- tests/math_test.c 在既有 silk_test_stocking_derived_data_failure_is_atomic 中，對兩 chart 比較 public 與 staged normals 的完整 byte array，並 exact compare bounds center／radius；原有 NaN injection 與兩 chart outputs unchanged checks 保留。
+
+### 遞迴影響與驗證界線
+
+- 已盤點新增 helper 的所有呼叫位置：production 僅 chart rebuild callback 呼叫 staged entrypoint；tests 額外直接呼叫，對照 public helper。既有 public helper signature 與 failure contract 保持不變；新增一個 helper symbol，未更動既有 struct layout。
+- Triangle/index iteration、double edge/cross-product 計算、每頂點加總次序、U seam／saddle-boundary normal policy、bounds center/radius 算法均未改；只改 normal accumulation destination。兩 chart 仍各自寫獨立 scratch ranges；synchronous silk_jobs_parallel_for join 後才執行 strain／rise normals／finite validation／commit。
+- Failure path：staged helper 的 scratch 內容可能部分改變，但 top-level transaction 不發布 normals、stretch、bounds，並於 cleanup 釋放 scratch。Public helper仍使用 temporary array，因此自身 output failure atomicity 未變。Regression 保留並延伸原 atomic test。
+- silk.html、IMPLEMENT_PLAN.md、HLSL／CSO、shader entrypoints、renderer／GPU ownership、input／camera、solver order、collision／contact、fixed-step 與人工 logs 均未修改。IMPLEMENT_PLAN.md §8.2 已涵蓋 profile-first 與 derived-data reuse，因此不另改計畫。
+- 四個 child timer 均巢狀於 parent scope；child averages 不可與 parent 相加。CPU metric table slots 增至 40，修改前共有 29 CPU metric labels，為新增四個 labels 保留容量。
+- GitHub source／test commit 已 read-back；但本環境沒有目標 MSYS2 UCRT64／D3D11 runtime。Post-change Debug regression、Release build／PE audit、D3D11 FL 11_1 runtime、視覺驗收與 post-change timing 全部 pending。使用者先前回報的正常畫面不涵蓋此 commit，修改前 compile／debug logs 也不驗證此 commit。
+
+### 下一個驗收 gate
+
+1. 目標 Windows/UCRT64 執行 scripts/build.sh debug，重跑完整 math/profile/geometry/skirt、jobs、wool、Win32 input tests，確認新增兩 chart staged/public exact-output comparisons 與既有 atomicity fixtures。
+2. 執行 scripts/build.sh release，確認 app build、19 個 SM5.0 entrypoints、package／PE audit。
+3. Debug／Release 啟動 D3D11 FL 11_1，重做 stocking pull／release-settling，確認 skirt interaction、normal seams、bounds、畫面與正常 shutdown。
+4. 以相同場景與操作 workload 取新 stocking.derived_data.chart_rebuild、.strain、.stitch_normals、.validate_commit distribution，與修改前 parent baseline 對照；不得將巢狀 scopes 相加，也不在取得資料前宣稱 speedup。
