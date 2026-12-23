@@ -1554,7 +1554,7 @@ Normal builder 仍依 index order 累加 area-weighted face cross products；只
 
 Hem-facing per-vertex builder 對 radial、normal、tangent 各使用 double squared magnitude 加 `sqrt`，取代固定 25,965-vertex mesh 上每頂點五次 `hypot`；固定 finite-float inputs 與 finite hull center 使平方值留在 double range。原零長度 fallback、finite checks、inset／drop 公式、worker disjoint writes 與同步 join 保留；`hypot`／`sqrt` 的末位 rounding 可能不同，不宣稱 bitwise identity。
 
-Bounds builder 現以兩次 \`silk_jobs_parallel_for\` 執行 stack-partial reductions：先合併 finite AABB，再以已存入 mesh 的 float center 合併 maximum squared distance。Range 只寫自己的 partial slot，兩階段均 synchronous join；沒有 shared concurrent writes 或 persistent scratch。Near-limit direct-drag regression 以獨立 serial reference 對 outer 與 hem-facing 的 center／radius 逐值核對。此切片沒有 post-change Windows timing，不能據此宣稱加速。
+Bounds builder 現以兩次 `silk_jobs_parallel_for` 執行 stack-partial reductions：先合併 finite AABB，再以已存入 mesh 的 float center 合併 maximum squared distance。Range 只寫自己的 partial slot，兩階段均 synchronous join；沒有 shared concurrent writes 或 persistent scratch。Near-limit direct-drag regression 以獨立 serial reference 對 outer 與 hem-facing 的 center／radius 逐值核對。此切片沒有 post-change Windows timing，不能據此宣稱加速。
 
 Panel separation 的 Debug-only child timers 分別量測 `angle_setup`、`pairwise`、`pava`、`columns`；原 `skirt.render_flush.panel_separation` parent scope 保留，parent／children 為巢狀計時，不可相加。最新 pre-change Windows logs、目前 source commit 與尚待新 build／runtime 的驗證界線均以 `WORK_STATUS.md`／`LAST_WORK_REPORT.md` 為準。
 
