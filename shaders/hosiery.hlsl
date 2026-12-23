@@ -151,17 +151,17 @@ float4 silkKnitDetail(float2 uv)
 
 float3 silkKeyLight()
 {
-	return normalize(keyLightDirection.xyz);
+	return keyLightDirection.xyz;
 }
 
 float3 silkEdgeLight()
 {
-	return normalize(edgeLightDirection.xyz);
+	return edgeLightDirection.xyz;
 }
 
 float3 silkSightLine()
 {
-	return normalize(viewDirection.xyz);
+	return viewDirection.xyz;
 }
 
 /*
@@ -190,14 +190,15 @@ float3 silkAnisotropicGGX(
 	float3 view,
 	float3 normal,
 	float3 wale,
-	float3 course)
+	float3 course,
+	float NoV,
+	float viewLambda)
 {
 	const float roughnessW = 0.34f;
 	const float roughnessT = 0.48f;
 	const float alphaW = roughnessW * roughnessW;
 	const float alphaT = roughnessT * roughnessT;
 	const float3 F0 = float3(0.04f, 0.04f, 0.04f);
-	float NoV = max(dot(normal, view), 1.0e-5f);
 	float NoL = max(dot(normal, light), 0.0f);
 	float3 halfVector;
 	float NoH;
@@ -223,7 +224,7 @@ float3 silkAnisotropicGGX(
 			distributionDenominator * distributionDenominator, 1.0e-8f));
 	geometry = 1.0f / (
 		1.0f +
-		silkAnisotropicLambda(view, normal, wale, course, alphaW, alphaT) +
+		viewLambda +
 		silkAnisotropicLambda(light, normal, wale, course, alphaW, alphaT));
 	fresnel = F0 + (1.0f - F0) * pow(1.0f - VoH, 5.0f);
 	return fresnel * (distribution * geometry / max(4.0f * NoV * NoL, 1.0e-6f));
@@ -267,6 +268,8 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 	float thinSheet;
 	float softboxNoL;
 	float edgeNoL;
+	float viewNoV;
+	float viewLambda;
 
 	litNormal = dot(normal, view) < 0.0f ? -normal : normal;
 	detail = silkKnitDetail(input.uv);
@@ -309,12 +312,18 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 	}
 	T = normalize(cross(W, litNormal));
 
-	softbox = normalize(float3(-0.57f + 0.29f * sin(phase.x), 0.44f, 0.96f));
+	/* phase.yzw is the CPU-normalized, frame-uniform softbox direction. */
+	softbox = phase.yzw;
 	rimBox = normalize(float3(0.92f, 0.24f, -0.58f));
 	softboxNoL = saturate(dot(litNormal, softbox));
 	edgeNoL = saturate(dot(litNormal, rimBox));
-	softboxSpecular = silkAnisotropicGGX(softbox, view, litNormal, W, T);
-	edgeSpecular = silkAnisotropicGGX(rimBox, view, litNormal, W, T);
+	viewNoV = max(dot(litNormal, view), 1.0e-5f);
+	viewLambda = silkAnisotropicLambda(
+		view, litNormal, W, T, 0.34f * 0.34f, 0.48f * 0.48f);
+	softboxSpecular = silkAnisotropicGGX(
+		softbox, view, litNormal, W, T, viewNoV, viewLambda);
+	edgeSpecular = silkAnisotropicGGX(
+		rimBox, view, litNormal, W, T, viewNoV, viewLambda);
 	grazing = pow(saturate(1.0f - facing), 2.3f);
 
 	color = dye * (0.75f + 0.25f * max(dot(litNormal, silkKeyLight()), 0.0f));
