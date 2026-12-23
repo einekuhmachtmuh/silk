@@ -1575,14 +1575,14 @@ Panel separation 的 Debug-only child timers 分別量測 `angle_setup`、`pairw
 
 ### Native C source
 
-- src/geometry.c:6690-6813：silk_geometry_rebuild_stocking_derived_data_internal。Triangle iteration、double cross-product arithmetic、area-weighted accumulation、U seam／saddle normal policy、bounds 計算均維持既有順序；use_output_scratch=0 使用 private temporary buffer，成功後才複製至 public output；use_output_scratch=1 直接寫入 transaction 私有 scratch。
-- src/geometry.c:6817-6834：既有 public wrapper 與新增 silk_geometry_rebuild_stocking_derived_data_staged。Public wrapper 保留 failure-atomic output contract；staged helper 僅供上層 transaction 使用，失敗時 scratch 內容未定義，bounds output 不變。
-- src/geometry.h:481-507：兩種 entrypoint 的 declaration／staged ownership contract。
-- src/stocking.c:2583-2599：兩個 chart 的 synchronous job callback，使用各自獨立的 transaction-owned normal buffer，呼叫 staged helper。
-- src/stocking.c:2609-2792：silk_stocking_update_derived_data 的 allocation、chart rebuild、strain、rise stitch normals、finite validation 與 atomic commit。Scratch 只在所有階段成功後才發布。
-- src/stocking.c:2690-2774：四個 Debug scopes：stocking.derived_data.chart_rebuild、.strain、.stitch_normals、.validate_commit。它們巢狀於 main-loop stocking.derived_data parent scope。
-- src/debug.c:10：CPU metric slots 32 → 40，容納新增 scopes。
-- tests/math_test.c:7571-7689：兩個 chart 的 public／staged normals bitwise equality、bounds equality，以及原有 failure atomic regression。
+- src/geometry.c:6689-6815：silk_geometry_rebuild_stocking_derived_data_internal。Triangle iteration、double cross-product arithmetic、area-weighted accumulation、U seam／saddle normal policy、bounds 計算均維持既有順序；use_output_scratch=0 使用 private temporary buffer，成功後才複製至 public output；use_output_scratch=1 直接寫入 transaction 私有 scratch。
+- src/geometry.c:6816-6837：既有 public wrapper 與新增 silk_geometry_rebuild_stocking_derived_data_staged。Public wrapper 保留 failure-atomic output contract；staged helper 僅供上層 transaction 使用，失敗時 scratch 內容未定義，bounds output 不變。
+- src/geometry.h:481-508：兩種 entrypoint 的 declaration／staged ownership contract。
+- src/stocking.c:2582-2607：兩個 chart 的 synchronous job callback，使用各自獨立的 transaction-owned normal buffer，呼叫 staged helper。
+- src/stocking.c:2608-2780：silk_stocking_update_derived_data 的 allocation、chart rebuild、strain、rise stitch normals、finite validation 與 atomic commit。Scratch 只在所有階段成功後才發布。
+- src/stocking.c:2693-2776：四個 Debug scopes：stocking.derived_data.chart_rebuild、.strain、.stitch_normals、.validate_commit。它們巢狀於 main-loop stocking.derived_data parent scope。
+- src/debug.c:13：CPU metric slots 32 → 40，容納新增 scopes。
+- tests/math_test.c:7569-7686：兩個 chart 的 public／staged normals bitwise equality、bounds equality，以及原有 failure atomic regression。
 
 ### 影響邊界
 
