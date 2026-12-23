@@ -324,7 +324,7 @@ float4 hosiery_ps_main(SilkHosieryVertexOutput input) : SV_TARGET
 	edgeDot = dot(litNormal, rimBox);
 	softboxNoL = saturate(softboxDot);
 	edgeNoL = saturate(edgeDot);
-	viewNoV = max(dot(litNormal, view), 1.0e-5f);
+	viewNoV = max(facing, 1.0e-5f);
 	viewLambda = silkAnisotropicLambda(
 		view, litNormal, W, T, 0.34f * 0.34f, 0.48f * 0.48f, viewNoV);
 	softboxSpecular = silkAnisotropicGGX(
