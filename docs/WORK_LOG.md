@@ -2720,3 +2720,29 @@ Source files and relevant call sites were read back from the branch after commit
 - 已讀回 stable source 與 test function，核對修改位置、call path 與 regression 內容；沒有執行 Debug／Release build、math regression、Win32 replay 或 D3D11 runtime。
 - 依使用者要求完全未讀取 `tests/compile.log` 與 `tests/debug.log`；本輪不對兩份檔案內容、時效或測試結果作任何推論。
 - 因未執行測試，無法宣稱已重現或消除實機崩潰。下一步需在目標 Windows/UCRT Debug build 自動執行完整 regression，再由使用者實機操作強力裙面拖拉，確認 diagnostics 是否指出仍存在的其他 flush stage failure。
+
+
+## 2026-12-23：release2 褲襪矩形露膚候選根因修正（stable branch）
+
+### Evidence and diagnosis
+
+- 讀取母分支 native-d3d11-dev/tests/test_tightsReflex_release2.png，並對照本專案 native-d3d11-stable-0.0 的 shaders/hosiery.hlsl、shaders/hosiery_shadow.hlsl、src/geometry.c、src/body_pose.c、src/renderer.c、silk.html 的 tightsGeometry／riseStitches／setLegPose，以及 WORK_STATUS 中前次 release2 診斷。
+- 舊 hosiery_ps_main 以 R(e)=1/(1+2.65*clamp(stretch,0,5)) 轉換局部 solver stretch，再用 thinSheet=1-(1-density)^R(e) 改變可見絲襪 alpha，另把 stretched-knit contribution 加入 density。由於 stretch 只在活動 patch 的 nodes/copies 寫入，alpha field 可能攜帶 patch 的矩形邊界。以 baseDensity=.966、facing=1、忽略 micro-detail terms 計算，e=.5／1.0 的舊 sheet coverage 約為 .766／.604；這是公式推導，不是 screenshot 像素量測。
+- Geometry／rise bridge／pose／透明 pass source review 沒有足夠證據支持在本輪改 topology 或 depth states。該圖的 release 字樣不能區分 Release build 與 release-settling，因此 stretch-alpha 是 conditional source-supported hypothesis，不宣稱已證明唯一根因。
+
+### Source change
+
+- Commit f868e416963e984ff4cd23c488f6ac0413808552：shaders/hosiery.hlsl。移除 thinSheet alpha transform 及 0.094*stretchedKnit*(1-retained)*sqrt(retained) alpha contribution；main-surface alpha 現由 view-angle density 加既有靜態 knit／slub／loop detail terms 決定，再 clamp 至 0…0.98。
+- 保留 retained 對 diffuse stretch-color cue 的影響；保留 pull 對 rest-wale tangent relaxation、stretchedKnit color cue 的影響。獨立 hosiery_shadow.hlsl 仍以 stretch 產生 intact-yarn shadow coverage，沒有混改 skin-side shadow semantics。
+- 沒有修改 geometry／rise bridge／body pose／stocking solver／renderer blend-depth-cull states／camera／pointer／C-HLSL ABI／input layout／constant buffer／resource slots／entrypoints／CSO／build scripts。
+
+### Recursive impact review and documentation
+
+- Read-back 確認 HOSIERY PS 的 density 不再使用 retained／thinSheet／stretch-derived alpha term；retained 仍有 diffuse color 使用點。VS／PS signatures、C vertex layout、CB、SRV／sampler slots、blend/depth/cull states 均未修改。ddx／ddy 仍留在 pixel shader；本輪是 shader semantic correction，不是 optimization，沒有效能主張。
+- 同步 IMPLEMENT_PLAN.md、IMPLEMENT_DETAIL.md（§§7.10.1／7.10.5）、SILK_REF.md（§14.6.1／HLSL index）、HOSIERY_DENIER_AND_RENDERING.md、D3D_11_1_OPT_GUIDE、WORK_STATUS.md。LAST_WORK_REPORT.md 更新為本輪報告。未改 silk.html 或母分支 native-d3d11-dev。
+- tests/compile.log 與 tests/debug.log 僅作讀取；未覆寫人工 logs，也沒有用舊 PASS 冒充本輪驗證。
+
+### Verification boundary
+
+- GitHub read-back source inspection 完成；未執行 Windows/UCRT64 Debug／Release build、D3DCompile SM5.0、math regression、D3D11.1 runtime、GPU pixel comparison 或實機 screenshot。此環境無法替使用者 GPU 完成該 acceptance；因此只標記 source-integrated，不能標記 visually fixed／verified。
+- 目標機重建 Release 後，需在與 release2 相同 camera／zoom／lighting／pose／interaction 下重拍 tests/test_tightsReflex_release3.png。若局部露膚仍存在，下一輪先分別輸出 hosiery-only、skin-only、depth／coverage diagnostics，再決定是否需修正 mesh topology、depth occlusion 或 shadow path；不得直接增加任意 offset。
