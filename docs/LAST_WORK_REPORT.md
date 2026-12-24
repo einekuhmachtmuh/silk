@@ -85,14 +85,13 @@ Backend features:
 以 host C compiler 編譯 backend：
 `cc -std=c11 -Wall -Wextra -Wpedantic -Werror -pthread`
 
-臨時 harness 通過：
-- 未初始化 pool 的 serial fallback。
-- 每個 index exactly once／無 range overlap or omission。
-- 1000 次 parallel batches。
-- callback failure propagation 與 completion barrier。
-- shutdown 後 serial fallback。
+以目前 repository 的 tests/jobs_test.c 測試邏輯（取自 branch）編譯執行，通過：
+- 未初始化 pool 與 shutdown 後的 serial fallback。
+- 每個 index exactly once、remainder partition 與 callback failure completion barrier。
+- GCC 與 Clang 17 均以 -Wall -Wextra -Wpedantic -Werror 編譯通過。
+- 額外 8 concurrent callers × 100 batches 在 AddressSanitizer + UndefinedBehaviorSanitizer 下通過，無錯誤報告。
 
-這不是 Android NDK/Bionic build、Android device test、正式 tests/jobs_test.c integration、TSAN/ASAN 或性能 benchmark。
+這不是 Android NDK/Bionic build、Android device test、正式 tests/jobs_test.c target integration、TSAN 或性能 benchmark。
 
 ## 修改文件
 
@@ -100,6 +99,8 @@ Backend features:
 - docs/android/IMPLEMENT_PLAN.md：補入 Game/Render/Worker policy、threading evidence，更新 Phase 2/3 status。
 - docs/android/IMPLEMENT_DETAIL.md：更新 jobs backend implementation contract。
 - docs/android/WORK_STATUS.md：更新 build/device evidence、Phase 2 partial status 與 jobs backend。
+- docs/android/BUILD_ENVIRONMENT.md：更新 source list、Bionic pthread linkage 與目前驗證界線。
+- README.md：更新 smoke/device evidence、jobs backend 尚待 NDK build/core integration 的限制。
 - docs/LAST_WORK_REPORT.md：本報告。
 
 ## 未修改／未執行
