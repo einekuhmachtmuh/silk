@@ -123,3 +123,23 @@ Windows branch 原有 docs/WORK_STATUS.md、docs/IMPLEMENT_PLAN.md、docs/IMPLEM
 ## 8. 下一個允許的工作
 
 開始任何 Android source implementation 前，先依 IMPLEMENT_PLAN.md Phase 0 完成 platform dependency audit 與 GameActivity/NativeActivity decision record；再建立可重現的最小 NDK arm64-v8a Vulkan hello-surface build，證明 manifest、entry、native library、Vulkan loader、Android surface 與 swapchain 的 lifecycle 可正常運作。完成這個平台 smoke test 前，不移植全部 scene／simulation，也不以任何 GPU optimization 假說取代端到端 profiling。
+
+
+## 3. 2026-12-24 Vulkan／GLSL 規畫深化
+
+| 工作項目 | 狀態 | 說明 |
+|---|---|---|
+| 重新核對起始 branch WORK_PROMPT | 完成 | 讀取 native-d3d11-stable-0.0/docs/WORK_PROMPT.txt |
+| 重新讀取本 branch Plan／Detail／logs | 完成 | Plan／Detail 全文與 Windows baseline logs；logs 不代表 Android 測試 |
+| Android 12 Vulkan 1.1 CDD 強度核對 | 完成 | SHOULD，不是每台裝置無條件 MUST；保留 runtime capability gate |
+| GameActivity／NativeActivity 決策核對 | 完成 | GameActivity 為新 C/C++ intensive app 官方建議；wrapper 仍不可視為零 |
+| Vulkan 1.1 synchronization／render-pass 規畫 | 完成 | 補入 stage/access、layout、semaphore/fence、frame slot lifetime 與版本界線 |
+| GLSL／SPIR-V toolchain 與 ABI 規畫 | 完成 | 補入 target-env、SPIR-V validation/reflection、descriptor/push constant/layout contract |
+| Mobile GPU 優化規畫 | 完成 | 補入 tile-based 候選、DRAM traffic、load/store、透明 overdraw、thermal sustained performance |
+| docs/WORK_PROMPT.txt | 完成 | 由 D3D11 Windows 提示改為 Android Vulkan branch 提示 |
+| docs/VULKAN_GL_OPT_GUIDE | 完成 | 新增 Vulkan／GLSL 快速索引 |
+| docs/D3D_11_1_OPT_GUIDE | 完成 | 已刪除，避免 Android branch 沿用 D3D11 shader guide |
+| Android NDK build／SPIR-V validation／APK | 未執行 | 本輪只修改規畫文件與指引 |
+| Vulkan GPU／Android 12 實機測試 | 未執行 | 未取得指定 Android 裝置與 GPU/driver |
+
+本輪沒有修改 src/、shaders/、textures/、tests/、Gradle/CMake build files 或 Android runtime implementation。既有 tests/compile.log、tests/debug.log 僅為 Windows D3D11 人工 baseline。
