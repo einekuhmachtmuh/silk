@@ -50,7 +50,7 @@ Debug logger 會在權限允許時 truncate 舊檔，持續寫入 lifecycle even
 - SILK scene 的 Vulkan pipeline、vertex/index buffers、textures、shaders 或實際幾何繪製。
 - GLSL 編譯、SPIR-V validation/reflection 或 shader ABI 驗證。
 - 持續 frame loop、frame pacing、GPU profiling 或完整 device-loss recovery。
-- POSIX pthread jobs backend、portable core 整合或 Android native test targets。
+- portable core／scene integration、Game/Render thread split、Android native test targets。Android pthread jobs backend source 已建立，但尚未重新 NDK build 或接入 core startup。
 - Android 實機視覺、效能、功耗與 thermal 驗收。
 
 Android.mk 現在將 Vulkan smoke source 納入 Debug 與 Release，並連結 public Vulkan loader（-lvulkan）。Vulkan smoke source 已存在，但本輪尚未重新執行 NDK build 或 Android device test；不能把 source integration 誤報為 surface/swapchain PASS。
@@ -437,7 +437,7 @@ docs/
     WORK_STATUS.md
 ~~~
 
-src/renderer/vulkan/、shaders/vulkan/ 與 tests/android/ 目前只有 .gitkeep，是目錄預留，不是已完成模組。Android native entry、portable core、renderer 與 tests 的責任界線以後續文件為準。
+src/renderer/vulkan/ 已包含獨立的 Android Vulkan surface/swapchain smoke source；shaders/vulkan/ 與 tests/android/ 仍只有 .gitkeep。Vulkan smoke source 不等於正式 renderer；Android pthread jobs backend 已建立但尚未完成 target build/core integration。
 
 ---
 
@@ -454,9 +454,9 @@ src/renderer/vulkan/、shaders/vulkan/ 與 tests/android/ 目前只有 .gitkeep�
 | 真實 NDK／AAPT2／zipalign／apksigner | 對應 host 上的 native build 與 APK package gates | 實機 NativeActivity lifecycle、Vulkan、視覺或效能 |
 | Android 實機測試 | 指定 device／OS／GPU／driver 的實際行為 | 未測裝置或其他 GPU 的相同結果 |
 
-目前 `tests/compile.log` 記錄 Windows host、NDK revision 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0 與 JDK 17.0.12；它含先前版本 `android_entry.c`、`android_debug_log.c` 的 `[arm64-v8a] Compile` 訊息、shared-library install，以及 AAPT2、ZIP alignment、apksigner、APK entry／ELF package checks 成功輸出。這些證據不涵蓋本輪 logger／Vulkan smoke source 修改，必須重新 build。最近讀取的 `tests/debug.log` 是 0 bytes，尚無本輪實機 runtime evidence。其他歷史 Windows D3D11 assertions、GPU timings、FPS 或 shader compile 結果仍不得複製成 Android PASS.
+目前 `tests/compile.log` 記錄 Windows host、NDK revision 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0 與 JDK 17.0.12；包含 `android_entry.c`、`android_debug_log.c`、`android_vulkan_smoke.c` 的 `[arm64-v8a] Compile`、shared-library link/install，以及 AAPT2、ZIP alignment、apksigner v3、APK entry／ELF package checks 成功輸出。`tests/debug.log` 記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2 的 Vulkan 1.1 surface/swapchain clear-present 與 resize recreation 成功；沒有 SESSION_END marker，不能推論 crash。兩份 logs 都早於本輪新增 android_jobs.c，不能證明該 backend 已經 NDK build。其他歷史 Windows D3D11 assertions、GPU timings、FPS 或 shader compile 結果仍不得複製成 Android PASS.
 
-目前 SILK_BUILD_TESTS=1 會由 Android.mk 明確拒絕，因為 portable Android test targets 尚未建立。Debug APK 也不等於 Android regression suite 已通過。
+目前 SILK_BUILD_TESTS=1 仍由 Android.mk 明確拒絕，因為 portable Android test targets 尚未建立。Host POSIX pthread test 通過不等於 Android regression suite 或 Bionic runtime 已通過。
 
 ---
 
@@ -490,7 +490,7 @@ src/renderer/vulkan/、shaders/vulkan/ 與 tests/android/ 目前只有 .gitkeep�
 
 ### APK 已產生，但沒有 SILK 畫面或互動
 
-這是目前 scaffold 的預期限制：native entry 只處理 lifecycle logging，尚未建立 renderer、scene 或 input system。產生 APK 不代表已有可操作的 SILK app。
+目前 native entry 已整合 Vulkan one-shot clear/present 與 resize smoke；實機 happy path 已在 tests/debug.log 記錄。但尚未建立 SILK renderer、scene 或 input system，因此畫面仍是正常黑畫面。新增 Android pthread jobs backend 尚未 NDK build 或由 app 啟動。產生 APK 不代表已有可操作的 SILK app。
 
 ---
 
