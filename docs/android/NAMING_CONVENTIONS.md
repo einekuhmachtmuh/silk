@@ -35,7 +35,7 @@ silk_<module>_<verb>_<object>
 | 不建議 | 建議 | 原因 |
 |---|---|---|
 | `silk_load_skin_textures` | `silk_resources_load_skin_textures` | 補足資源模組 |
-| `silk_create_window` | `silk_win32_create_window` | 指明 Win32 模組 |
+| `silk_create_surface` | `silk_android_surface_create` | 指明 Android platform adapter 模組 |
 | `silk_prepare_arch_offsets` | `silk_geometry_prepare_arch_offsets` | 指明幾何模組 |
 | `skirt_add` | `silk_skirt_add_node` | 補專案前綴及受詞 |
 | `PatchWeight` | `patch_weight` | GLSL 函式也採 snake_case |
@@ -67,8 +67,8 @@ silk_<module>_<verb>_<object>
 
 | 檔案／責任 | 函式前綴 |
 |---|---|
-| `main.c` 的 Win32 程式進入點 | 保留 `WinMain` |
-| `win32_app.c` | `silk_win32_` |
+| Android Activity／GameActivity 外部入口 | 保留 framework／JNI contract 指定的 entry signature |
+| `android_app.c`／platform adapter | `silk_android_` |
 | `scene.c` | `silk_scene_` |
 | `geometry.c` | `silk_geometry_` |
 | `renderer.c`、`renderer_draw.c`、`renderer_pick.c` | `silk_renderer_` |
@@ -78,7 +78,7 @@ silk_<module>_<verb>_<object>
 | `skirt.c` | `silk_skirt_` |
 | `wool.c` | `silk_wool_` |
 | `tools/shadercheck.c` | `silk_shadercheck_` |
-| `tests/shader_checker.c` | `silk_shader_checker_`（build-time D3DCompile tool） |
+| GLSL validation／reflection helper | `silk_shader_validation_` |
 | 測試輔助函式 | `silk_test_<area>_<action>` |
 
 模組以前述程式碼責任為準，不單以呼叫者所在檔案決定。例如幾何建構函式即使由 `scene.c` 呼叫，仍屬於 `geometry` 模組。
@@ -102,7 +102,7 @@ SilkPickHit
 - `struct`、`enum`、`union` 的 typedef 名稱遵守同一規則。
 - 函式指標型別也使用 `SilkPascalCase`，名稱應表達用途，例如 `SilkJobCallback`；不使用 nginx 的 `_pt` 後綴。
 - 不新增 `_t`、`_s`、`_pt` 型別字尾。這是本專案選擇的風格，不代表其他專案的後綴慣例錯誤。
-- Windows／Direct3D 型別（例如 `HWND`、`HRESULT`、`ID3D11Buffer`）保留原名。
+- Android／Vulkan 外部型別（例如 `ANativeWindow`、`AInputEvent`、`VkBuffer`、`VkImage`）保留原名。
 
 ### 2.2 Enum
 
@@ -155,13 +155,9 @@ typedef enum SilkPickSurface
 數學推導及短迴圈可保留標準符號（`i`、`j`、`k`、`u`、`v`、`x`、`y`、`z`）。除此之外，避免 `a`、`b`、`p`、`q`、`tmp`、`data` 等在較長作用域內無法辨識用途的名稱。常見領域縮寫僅在上下文明確時保留，例如 `uv`、`gpu`、`cpu`、`srv`、`uav`。
 
 
-#### Windows SDK 與其他平台相容性識別字
+#### Android NDK／POSIX header 相容性識別字
 
-專案自行定義的識別字不得使用可能由作業系統 SDK、編譯器或其相依標頭宣告為 macro／相容性名稱的裸 token。尤其不得把 `near`、`far` 用作 C 的變數、參數、結構成員、函式、enum 成員或巨集名稱。
-
-Windows 歷史相容性標頭可能將 `near`／`far` 定義為空 macro；當 `<windows.h>` 或間接包含的 Windows header 出現在同一 translation unit 時，preprocessor 會先替換識別字，可能把合法宣告變成語法錯誤。這不是要求把所有自然語言註解中的 near／far 改寫，也不是 C 語言本身把這兩個詞列為現代標準保留字；限制對象是專案自行定義的識別字。
-
-請使用帶有明確領域語意的名稱，例如 `near_plane_distance`、`far_plane_distance`、`column_reference_angle` 或 `camera_far_clip_distance`。不得以在個別檔案中 `#undef near`／`#undef far` 或依賴 include 順序作為修補方式。平台 API 強制要求的外部識別字維持原樣。
+專案自行定義的識別字不得與 C standard library、POSIX、Android NDK、Vulkan header 或編譯器提供的 macro／typedef／function identifiers 衝突。遇到名稱衝突時，優先為專案識別字增加語意或模組前綴；不得以依賴 include 順序或任意 `#undef` 公開 header macro 作為修補方式。平台 API 強制要求的外部識別字維持原樣。
 
 ### 2.4 檔案範圍狀態
 
@@ -192,7 +188,7 @@ GLSL 專案自有識別字應與 C 命名規範一致；只有 GLSL／Vulkan／S
 
 使用 \`SilkPascalCase\`，並與對應的 C 資料型別採相同名稱：
 
-\`\`\`glsl
+\`\`glsl
 struct SilkParticle
 {
 	vec4 position;
@@ -223,7 +219,7 @@ shader stage interface block／struct 亦使用 \`SilkPascalCase\`，例如 \`Si
 
 專案自有入口函式採 \`<shader>_<stage>_main\`；stage suffix 使用完整、可辨識的小寫名稱，例如 \`hosiery_vertex_main\`、\`hosiery_fragment_main\`、\`stocking_compute_main\`。若 build pipeline 使用不同 entry-point convention，必須在 shader manifest 與 compiler command 固定，不得靠檔名推斷。
 
-GLSL for Vulkan 的 entry point 通常以 \`main\` 為語言入口；如採 \`main\`，shader manifest 必須另列 shader module／stage／source path，避免多個 stage 的入口混淆。不可把 D3DCompile／HLSL entry-point 命名規則套用到 glslc。
+GLSL for Vulkan 的 entry point 通常以 \`main\` 為語言入口；如採 \`main\`，shader manifest 必須另列 shader module／stage／source path，避免多個 stage 的入口混淆。不可把 glslc／GLSL entry-point 命名規則套用到 glslc。
 
 ### 3.4 不可改名的外部識別字
 
