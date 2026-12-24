@@ -121,7 +121,7 @@ Activity Java/Kotlin file 只需要：
 
 ### 2.3 Link dependencies
 
-**只依賴 app 可連結的 NDK public API／library；不得直接依賴 platform-private shared library。** CMake 使用 NDK sysroot 對應 API 31 的 stub library 和 headers，不寫入 /system/lib64、/vendor/lib64 等絕對路徑，也不手動複製系統 .so 到 APK。
+**只依賴 app 可連結的 NDK public API／library；不得直接依賴 platform-private shared library。** CMake 使用 NDK sysroot 對應 API 31 的 stub library 和 headers。這些 stub 是 link-time symbol/interface contract，不是要複製進 APK 的 runtime implementation；連結後以 ELF DT_NEEDED 記錄依賴，由裝置上的 Android dynamic linker 從 app 可見 namespace 載入對應 system library。這才是 app 對 public system .so 的正常直接呼叫方式：透過 NDK header／stub 建立標準 ELF dynamic link，而不是硬編 library address、ELF offset 或 system path。不寫入 /system/lib64、/vendor/lib64 等絕對路徑，也不手動複製系統 .so 到 APK。
 
 | Project API／symbols | API provider | Link／package rule |
 |---|---|---|
