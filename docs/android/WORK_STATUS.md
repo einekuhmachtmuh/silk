@@ -611,7 +611,7 @@ Vulkan 1.1 capability、surface/swapchain creation、one-shot clear/present 與 
 ### Ownership and functional boundary
 
 - CPU picker result 只在 ACTION_DOWN 擷取一次並保留；沒有用 pointer MOVE 重新 hit-test，故初始 surface 不會在同一段 gesture 中途被偷換。
-- Background camera orbit／two-finger pan/roll/zoom 保留既有 portable state machine。若 stream 開始於 stocking／outer skirt，現階段只保留 owner 與 captured hit 並 consume；尚未建立 stocking patch、skirt drag pins、drag plane target update、fixed-step app frame 或 release/settle。
+- Background camera orbit／two-finger pan/roll/zoom 保留既有 portable state machine。Stocking ordinary/rise hit 會建立對應 patch，outer-skirt hit 會建立 weighted pins；MOVE 依 captured pointer 更新 drag target，不重新 pick。UP/CANCEL 釋放 target 並保留 hosiery patch 進入 release settling；固定 1/90 s CoreApp frame driver 維持 stocking contact/deposit 在 skirt solver 前的順序。
 - Body／briefs／waistband／hem-facing 與 invalid pick 不會讓 camera 穿透。Touch 開始時 window 不存在或 viewport 無效也 fail-closed。
 - ACTION_CANCEL、focus/pause/resume/stop、window init/resize/config/term/destroy 沿用 NativeActivity cancellation hook，現在也清除 captured hit。
 
@@ -619,15 +619,15 @@ Vulkan 1.1 capability、surface/swapchain creation、one-shot clear/present 與 
 
 - 本輪修改了 core owner classifier、portable gesture state、Android input state/adapter、NativeActivity entry、兩個 host fixtures 與 environment checker。
 - 尚未執行 GCC／Clang host runners、ASan／UBSan、Android NDK Debug/Release build、APK install 或 device touch test。這次工作環境無法解析 github.com，無 repository checkout；因此所有新增 source/tests 都仍待實際 compiler 驗證。
-- `tests/compile.log` 仍只證明前一版 Debug source graph build/package；不含本輪 Android input signature/source changes。
-- `tests/debug.log` 仍是 2026-12-24 舊實機記錄，無 INPUT_DOWN owner events；不得當成新 routing 實機證據。本輪未修改兩份 logs。
+- 保存的 `tests/compile.log` source list 包含 `android_input.c`、`core_app.c`、`stocking.c`、`skirt.c` 與 `renderer_pick.c`，並有 arm64-v8a Debug package／ELF audit 輸出；該 log 未包含後續加入的 `renderer_scene.c`。
+- `tests/debug.log` 有 CAMERA、STOCKING_DRAG、SKIRT_DRAG、BLOCKED owner 及 DRAG_END events；它能支持已記錄的 owner-event smoke，但不是本輪 inventory runtime test，也沒有 SESSION_END。
 
 ### Next gate
 
-1. 在 POSIX host 執行 core/touch/jobs runners（GCC、Clang、ASan／UBSan）。
-2. 在原 pinned NDK／SDK 環境重建 Debug／Release，確認 Android NDK headers、Debug input log 與 Release no-op macros。
-3. 實機驗證背景／絲襪／外裙／腰頭／內 hem-facing／skin／briefs 命中及所有 lifecycle cancellation。
-4. 接續實作 stocking ordinary/rise patch 與 skirt drag target／fixed-step frame ownership，再導入 body pose／contact ordering；未完成前不能宣稱實際 garment dragging 已恢復。
+1. 在完整 checkout 執行 POSIX core/touch/jobs runners（GCC、Clang、ASan／UBSan），建立可重複 host regression 證據。
+2. 使用 pinned NDK／SDK 重建 Debug／Release，確認目前 source graph 與 APK／ELF package checks。
+3. 實機重驗背景／絲襪／外裙／blocker owner、pointer cancellation、body pose／solver 與 pause/resume；新 debug.log 必須由裝置產生。
+4. 後續 Vulkan work 先完成 shader toolchain 與 ABI contract，再引入可見 geometry draw；input／solver integration 不代表已有 render output.
 
 
 ## 21. 2026-12-24 Stocking/skirt drag backend 與 CPU fixed-step frame integration
@@ -652,16 +652,16 @@ Implementation commit: ea610bb04847168fa7ccfd16d2b990bf1989bfda — https://gith
 
 ### Verification and evidence
 
-- 本輪只透過 GitHub repository API 建立 source/document blobs；本執行環境沒有可用 repository checkout/NDK/SDK/adb，沒有執行 GCC／Clang、scripts/test_android_core.sh、ASan／UBSan、API 31 Debug/Release NDK build、APK package/install 或實機 touch/drag test。
-- 新增 host regression fixtures 是待執行測試程式，不是 PASS evidence。Source/API signature、NDK header compatibility、runtime pointer capture、solver stability 與 device lifecycle 仍待編譯和實機驗證。
-- tests/compile.log 與 tests/debug.log 沒有修改。既有 log 的 Debug build/package、Xiaomi scene initialization、Vulkan smoke/resize 與先前 owner classification 僅是前一 source snapshot 的 evidence，不得當成這次 commit 的 compile/runtime proof。
+- 當前執行環境沒有 repository checkout／NDK／SDK／adb，故沒有在本環境執行 GCC／Clang host tests、ASan／UBSan、Debug/Release NDK build、APK install 或實機 drag test。新增 fixtures 仍未執行，不能標示 PASS。
+- 保存的 `tests/compile.log` 包含 `body_pose.c`、`android_input.c`、`core_app.c`、`stocking.c`、`skirt.c` 等 source 與 arm64-v8a Debug package/ELF evidence；它沒有後續加入的 `renderer_scene.c`。`tests/debug.log` 有 scene startup、Vulkan smoke/resize、owner/drag events，但無 SESSION_END 或 scene draw evidence。
+- 兩份 user evidence logs 均未由本輪修改；既有 log 只能證明其實際記錄的 snapshot/事件，不能代替新增 renderer inventory 的 compile/runtime proof.
 
 ### Next gate
 
-1. POSIX host 執行 bash scripts/test_android_core.sh，分別以 GCC、Clang 及 SILK_TEST_SANITIZERS=1 驗證；並重跑 jobs/touch runners。
-2. 使用原 pinned MSYS2 UCRT64 + NDK 30.0.16248370 + SDK Platform 31/Build-Tools 37.0.0 執行 Debug build；再完成 Release build 和 ELF/APK audit。
-3. 安裝新 Debug APK，實機檢查背景 camera、stocking ordinary/rise drag、outer-skirt drag、blocked surfaces、pointer-up/cancel、pause/resume/window resize 與 release settling；收集新的 device debug.log。
-4. 後續再接 body pose／dynamic Vulkan scene renderer；在有 draw pass 前不能用黑畫面驗收衣料形變。
+1. 在完整 checkout 執行 core/jobs/touch host suites（GCC、Clang、ASan／UBSan），確認 solver 與 input regressions。
+2. 重建 pinned NDK Debug／Release，確認 `body_pose.c` 及目前 renderer source graph 均成功編譯，完成 APK／ELF audit。
+3. 在實機重驗 drag target、ordinary/rise patch、skirt pins、release settling、body pose/reflex/swing 與 lifecycle；由裝置產生新的 debug.log。
+4. Renderer 仍須先完成 ABI/shader gates、GPU upload、draw pass 與 profiling；不可把 CPU frame update 當成畫面已恢復.
 
 ## 22. 2026-12-24 Bilateral body pose／reflex／swing integration
 
@@ -684,8 +684,8 @@ Implementation commit: e523015cc6ac2625e853a55c7845c34edd6d63ae — https://gith
 ### Verification and evidence
 
 - Source commit 已推送至 `native-armv8-dev`。本次執行環境有系統 GCC／Clang，但沒有 repository checkout；對 github.com 的本機 Git 連線因 DNS resolution failure 無法取得 checkout。因此沒有執行 host test runner、GCC／Clang compile 或 sanitizer tests。NDK／SDK／Build-Tools／adb 不存在於本次執行環境，也沒有在此重新 build／install／launch。
-- `tests/compile.log` 的 arm64-v8a Debug build、APK alignment、v3 signature 與 package audits，對應的是前一 source graph；其 `LOCAL_SRC_FILES` 清單未包含 `body_pose.c`，所以不能作為本次 pose integration 的 compile proof。
-- `tests/debug.log` 有實機 scene startup、Vulkan clear/present/resize、stocking/skirt owner event、drag end 及 `SESSION_END status=normal`。這能支持前一 snapshot 的 owner/lifecycle smoke，不證明本次 body pose 已在手機執行，也不證明畫面可見衣料形變。
+- `tests/compile.log` 的 arm64-v8a Debug compile source list 明確包含 `body_pose.c`、`android_input.c`、`core_app.c` 及既有 CPU simulation modules，並有 shared-library link/install、APK alignment、v3 signature、ELF/package audit 成功輸出。這是保存 snapshot 的 build evidence；不含後續新增的 `renderer_scene.c`，也沒有 Release build evidence。
+- `tests/debug.log` 有實機 scene startup、Vulkan clear/present/resize、stocking/skirt owner event 與 drag end；最後事件是 `APP_CMD_STOP`，沒有 `SESSION_END status=normal`。它不包含 body-pose-specific runtime assertion 或可視 garment draw，不能聲稱 body pose 的實機視覺驗收。
 - `tests/compile.log`、`tests/debug.log` 均未修改；本次 host fixtures 尚未執行，不能標示 PASS。
 
 ### Next gate
