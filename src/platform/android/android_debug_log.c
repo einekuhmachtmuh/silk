@@ -922,6 +922,8 @@ int silk_android_debug_log_begin_session(ANativeActivity *activity)
 		return silk_android_debug_log_start(activity);
 	}
 
+	silk_android_debug_log_session_ready = 0;
+	silk_android_debug_log_fd = -1;
 	if (!silk_android_debug_get_env(activity, &env, &attached))
 	{
 		return 0;
@@ -943,8 +945,6 @@ int silk_android_debug_log_begin_session(ANativeActivity *activity)
 	}
 
 	fd = fileno(silk_android_debug_log_file);
-	silk_android_debug_log_session_ready = 0;
-	silk_android_debug_log_fd = -1;
 	if (fflush(silk_android_debug_log_file) != 0 ||
 		ftruncate(fd, 0) != 0 ||
 		fseek(silk_android_debug_log_file, 0, SEEK_SET) != 0)
