@@ -94,7 +94,7 @@ void android_main(struct android_app *app)
 	app_dummy();
 #if SILK_DEBUG
 	silk_android_debug_log_request_storage_permission(app->activity);
-	silk_android_debug_log_start(app->activity);
+	silk_android_debug_log_begin_session(app->activity);
 #endif
 	app->onAppCmd = silk_android_handle_command;
 	__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "Android native build scaffold started.");
