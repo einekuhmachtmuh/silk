@@ -6,7 +6,7 @@
 **目前 Activity：** Android framework NativeActivity + NDK android_native_app_glue  
 **Graphics API：** Vulkan 1.1 minimum
 
-> **目前狀態：NativeActivity／Debug diagnostics 與 Vulkan surface/swapchain smoke source 已整合；尚待重新建置及實機驗證。**  
+> **目前狀態：Vulkan surface/swapchain smoke 的 Debug build 與實機 happy path 已驗證；Android pthread jobs backend source 已加入，但尚待 NDK rebuild 與 core integration。**  
 > 目前 Vulkan smoke 僅建立 instance、Android surface、device/queue、swapchain，並以 render pass 清除及 present 一個畫面；不是 SILK scene renderer。SILK geometry、simulation、touch interaction、asset loader、GLSL/SPIR-V pipeline 與視覺／效能驗收仍未完成。
 
 本 README 只描述 native-armv8-dev 分支目前採用的 Android 建置方式。原有 Windows／Direct3D 11 開發流程不是這個分支的建置流程。
