@@ -187,7 +187,7 @@ export SILK_NDK_REVISION="<exact Pkg.Revision>"
 export SILK_BUILD_TOOLS_VERSION="<exact Build-Tools directory name>"
 ~~~
 
-MSYS2 路徑請使用 Bash 可識別的路徑格式，例如 /c/...。scripts 會透過 cygpath 轉換 Windows batch tool 所需的路徑，並使用 PowerShell 呼叫 ndk-build.cmd 與 apksigner.bat。
+Repository path 與 Bash 內部路徑一律使用 Linux/POSIX 格式，以正斜線 `/` 分隔；即使在 Windows/MSYS2 也不可在 script 中寫入或混用 `\\`。MSYS2 範例使用 `/c/...`。外部 Windows path 先用 `cygpath -u` 正規化，只有呼叫 `.cmd`／`.bat` 或 PowerShell 的邊界才由 wrapper 使用 `cygpath -m` 轉換；NDK output path 也遵守相同規則。
 
 若 UCRT64 環境缺少 git、zip 或 unzip，請使用 MSYS2 package manager 安裝相應工具；其餘必要的 shell utilities、cygpath 與 PowerShell 也必須能從目前環境找到。
 
@@ -307,7 +307,7 @@ Debug 與 Release 都使用同一個手動 packaging pipeline；差異主要在 
 
 1. 使用 NDK ndk-build，透過 android/jni/Android.mk 和 Application.mk 產生 libsilk_android.so。
 2. 從來源 Manifest 產生 build variant Manifest；不直接改寫 tracked android/AndroidManifest.xml。
-3. 使用 AAPT2 compile android/res/values/strings.xml，再以 AAPT2 link Manifest、resource table 與 SDK Platform 31 的 android.jar，產生 unsigned base APK。
+3. 使用 `aapt2 compile --dir android/res` 從 resource root 編譯資源，並將所有產生的 `.flat` 檔案作為一般 input-file arguments 傳給 AAPT2 link；再加入 Manifest 與 SDK Platform 31 的 `android.jar`，產生 unsigned base APK。
 4. 把 libsilk_android.so 以未壓縮方式加入 lib/arm64-v8a/；把 android/assets/ 內的普通檔案遞迴加入 APK assets/，保留相對路徑並使用 ZIP compression。
 5. 使用 zipalign -P 16 對齊未壓縮 native library；此步驟在 APK signing 前執行。
 6. Debug 使用本機 debug keystore；Release 使用明確提供的 release keystore，由 apksigner 簽署。
@@ -450,7 +450,7 @@ src/renderer/vulkan/、shaders/vulkan/ 與 tests/android/ 目前只有 .gitkeep�
 
 截至目前分支的工作紀錄，尚無可引用的真實 NDK build、APK install/launch 或 Android device 測試證據。先前的 mock orchestration 只能作為 script-level evidence。
 
-tests/compile.log 與 tests/debug.log 是原 Windows／MinGW／Direct3D 11 workflow 的歷史紀錄，不是 Android NDK、Vulkan、APK 或 Android 實機測試結果。不要把其中的 assertions、GPU timings、FPS 或 shader compile 結果複製成 Android PASS。
+目前 `tests/compile.log` 記錄的是 Windows host 上的 Android build attempt：環境檢查列出 NDK revision 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0 與 JDK 17.0.12；ndk-build 階段回報安裝 `libsilk_android.so`，其後 AAPT2 compile 以 `bad resource path` 失敗。因此不能宣稱完整 APK 已成功產生；該 log 也沒有呈現可確認的 fresh compiler invocation。最近讀取的 `tests/debug.log` 是 0 bytes，沒有 debug/runtime evidence。其他歷史 Windows D3D11 assertions、GPU timings、FPS 或 shader compile 結果仍不得複製成 Android PASS。
 
 目前 SILK_BUILD_TESTS=1 會由 Android.mk 明確拒絕，因為 portable Android test targets 尚未建立。Debug APK 也不等於 Android regression suite 已通過。
 
