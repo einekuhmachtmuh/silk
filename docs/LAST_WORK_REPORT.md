@@ -8,7 +8,7 @@
 
 ## 修改檔案
 
-- `scripts/check_android_env.sh`（新增）：檢查 MSYS2 UCRT64、`NDK_ROOT`、NDK host tools、Android SDK Platform 31、Build-Tools、指定版本的 SDK CMake/Ninja package、JDK（java + javac）；repo 有 GLSL source 時才要求 `glslc` 與 `spirv-val\)。提供 `--environment-only` 與 `--build`。
+- `scripts/check_android_env.sh`（新增）：檢查 MSYS2 UCRT64、`NDK_ROOT`、NDK host tools、Android SDK Platform 31、Build-Tools、指定版本的 SDK CMake/Ninja package、JDK（java + javac）；repo 有 GLSL source 時才要求 `glslc` 與 `spirv-val`；提供 `--environment-only` 與 `--build`。
 - `scripts/build.sh`（修改）：保留三種模式。Debug 透過 Gradle Wrapper 建置 Debug APK、執行 unit/native verification tasks；Release 建置 Release APK 並執行 package audit；clean 執行 Gradle clean（若 Wrapper 存在）並清除 build/dist/Android intermediate outputs。
 - `docs/android/BUILD_ENVIRONMENT.md`（新增）：記錄環境變數、工具檢查、Gradle property/task contract、Debug macro policy 與目前阻礙。
 - `docs/android/IMPLEMENT_PLAN.md`（更新）：新增 MSYS2 build orchestration 規畫。
