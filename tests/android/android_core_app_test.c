@@ -13,6 +13,36 @@ static int silk_test_check(int condition, const char *label)
 	return 0;
 }
 
+static int silk_test_pick_equal(
+	const SilkRendererPick *left,
+	const SilkRendererPick *right)
+{
+	size_t index;
+
+	if (left->disposition != right->disposition ||
+		left->surface != right->surface ||
+		left->triangle_index != right->triangle_index ||
+		left->ray_distance != right->ray_distance ||
+		left->position.x != right->position.x ||
+		left->position.y != right->position.y ||
+		left->position.z != right->position.z ||
+		left->normal.x != right->normal.x ||
+		left->normal.y != right->normal.y ||
+		left->normal.z != right->normal.z ||
+		left->uv[0] != right->uv[0] ||
+		left->uv[1] != right->uv[1])
+		return 0;
+
+	for (index = 0u; index < 3u; ++index)
+	{
+		if (left->vertex_indices[index] != right->vertex_indices[index] ||
+			left->barycentric[index] != right->barycentric[index])
+			return 0;
+	}
+
+	return 1;
+}
+
 int main(void)
 {
 	SilkCoreApp app;
@@ -59,7 +89,7 @@ int main(void)
 			"CPU picking rejects a zero-width viewport"))
 		goto cleanup;
 	if (!silk_test_check(
-			memcmp(&pick, &original_pick, sizeof(pick)) == 0,
+			silk_test_pick_equal(&pick, &original_pick),
 			"failed CPU picking leaves caller output unchanged"))
 		goto cleanup;
 
