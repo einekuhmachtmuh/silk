@@ -31,13 +31,13 @@ JDK major version 不在腳本內硬編碼。它必須與 repo 所鎖定的 Grad
 
 `scripts/check_android_env.sh` 會檢查：
 
-1. Host 是 MSYS2 UCRT64，並具備 `cygpath`、`find`、`grep`、`sed` 等基本工具。
+1. Host 是 MSYS2 UCRT64，並具備 `cygpath`、`find`、`grep`、`sed`、`head`、`wc`、`tr` 等基本工具。
 2. `NDK_ROOT/source.properties`、NDK revision，以及 Windows host 的 NDK Clang、LLVM archiver、strip、readelf。
 3. Android SDK Platform 31、至少一個 Build-Tools package（`aapt2.exe`）。
 4. Android SDK 內指定版本的 CMake package，且該 package 同時包含 `ninja.exe`。
 5. JDK runtime 與 compiler（`java`、`javac`）。
 6. 若 repo 已有 Vulkan GLSL source，則額外要求 `glslc` 與 `spirv-val`；目前只有 legacy HLSL，不會因 GLSL tools 尚未安裝而誤報失敗。
-7. `--build` 模式額外檢查 Gradle Wrapper、app module、CMakeLists、`externalNativeBuild`、NDK_ROOT 傳遞，以及 Debug native-test／Release package-audit Gradle tasks。
+7. `--build` 模式額外檢查 Gradle Wrapper、app module、CMakeLists、`externalNativeBuild`、NDK_ROOT／CMake version／ABI／API 31／Debug macro／test flag 傳遞，以及 Debug native-test／Release package-audit Gradle tasks。
 
 腳本只檢查，不會自行下載或安裝 SDK、NDK、JDK、CMake、Ninja、Gradle plugin 或 Vulkan SDK；避免未經確認變更使用者開發環境。
 
