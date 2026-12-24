@@ -448,8 +448,6 @@ src/renderer/vulkan/、shaders/vulkan/ 與 tests/android/ 目前只有 .gitkeep�
 | 真實 NDK／AAPT2／zipalign／apksigner | 對應 host 上的 native build 與 APK package gates | 實機 NativeActivity lifecycle、Vulkan、視覺或效能 |
 | Android 實機測試 | 指定 device／OS／GPU／driver 的實際行為 | 未測裝置或其他 GPU 的相同結果 |
 
-目前 `tests/compile.log` 有 Windows host 的 NDK make/install 階段輸出，回報 `libsilk_android.so`；但 log 沒有完整 compiler invocation，不能單憑該訊息確認 fresh C compilation。後續 AAPT2 compile 以 `bad resource path` 失敗，完整 APK 未完成；也沒有 APK install/launch 或 Android device 測試證據。先前的 mock orchestration 只能作為 script-level evidence。
-
 目前 `tests/compile.log` 記錄的是 Windows host 上的 Android build attempt：環境檢查列出 NDK revision 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0 與 JDK 17.0.12；ndk-build 階段回報安裝 `libsilk_android.so`，其後 AAPT2 compile 以 `bad resource path` 失敗。因此不能宣稱完整 APK 已成功產生；該 log 也沒有呈現可確認的 fresh compiler invocation。最近讀取的 `tests/debug.log` 是 0 bytes，沒有 debug/runtime evidence。其他歷史 Windows D3D11 assertions、GPU timings、FPS 或 shader compile 結果仍不得複製成 Android PASS。
 
 目前 SILK_BUILD_TESTS=1 會由 Android.mk 明確拒絕，因為 portable Android test targets 尚未建立。Debug APK 也不等於 Android regression suite 已通過。
@@ -513,3 +511,4 @@ src/renderer/vulkan/、shaders/vulkan/ 與 tests/android/ 目前只有 .gitkeep�
 - Android Developers — [AAPT2（Android 資源封裝工具）](https://developer.android.com/tools/aapt2)
 - Android Developers — [zipalign（APK ZIP alignment 工具）](https://developer.android.com/tools/zipalign)
 - Android Developers — [apksigner（APK 簽署與驗證工具）](https://developer.android.com/tools/apksigner)
+- Cygwin Project — [cygpath（Unix 與 Windows 路徑格式轉換工具）](https://cygwin.com/cygwin/cygwin-ug-net/cygpath.html)
