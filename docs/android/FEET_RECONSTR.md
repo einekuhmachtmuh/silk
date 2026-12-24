@@ -67,8 +67,8 @@
 
 可追溯位置：
 
-- [src/profile.c：leg profile landmarks 與 values](../src/profile.c#L10-L43)
-- [src/geometry.h：共用 torso／leg grid constants](../src/geometry.h#L175-L195)
+- [src/profile.c：leg profile landmarks 與 values](../../src/profile.c#L10-L43)
+- [src/geometry.h：共用 torso／leg grid constants](../../src/geometry.h#L175-L195)
 - [silk.html：profile、leg surface、legPoint、legSectionPoint 與 tights geometry source](../../silk.html#L39104-L39886)
 - [SILK_REF.md：身體、絲襪與 rise seam 索引](legacy/SILK_REF.md#L92-L112)
 
@@ -84,7 +84,7 @@
 2. **Physical topology 和 UV chart copies 是不同概念。**rise 已展示同一個 physical stitch 可以在多個 UV chart 有 copies；足部與腿部交界也要保留這種區分。
 3. **rest wale 是方向場，不只是 UV。**原始 source 由相鄰 V rows 計算 restWale，rise 再建立 riseWeave。foot chart 必須有自己的 surface-tangent mapping，並在 ankle seam 連續接上既有方向場。
 
-來源：[silk.html tightsGeometry／createLeg／riseStitches／joinKnitNormals](../silk.html#L39540-L39886)，[SILK_REF.md §3 身體、絲襪與 rise seam](legacy/SILK_REF.md#L92-L112)。
+來源：[silk.html tightsGeometry／createLeg／riseStitches／joinKnitNormals](../../silk.html#L39540-L39886)，[SILK_REF.md §3 身體、絲襪與 rise seam](legacy/SILK_REF.md#L92-L112)。
 
 ### 2.3 現有 renderer 和 hosiery scope
 
@@ -288,7 +288,7 @@ Foot skin 的 ankle rim 應與既有 leg mesh bottom ring 一一對應；hosiery
 2. Normal continuity：接合處 normals 依相鄰 faces／tangent frame 正確重建，不產生硬折線。
 3. Physical topology continuity：兩側 boundary vertices 在 collision／solver／stitch graph 中具有明確的 shared identity 或 copy mapping。
 
-UV seam 可以保留不同 chart coordinates；它不應因此變成物理斷裂。legacy source 中的 riseStitches／joined normal construction 可作為資料設計參考；Android target 必須在 portable core／Vulkan renderer 中重新驗證。[SILK_REF.md §3](SILK_REF.md#L92-L112)
+UV seam 可以保留不同 chart coordinates；它不應因此變成物理斷裂。legacy source 中的 riseStitches／joined normal construction 可作為資料設計參考；Android target 必須在 portable core／Vulkan renderer 中重新驗證。[SILK_REF.md §3](legacy/SILK_REF.md#L92-L112)
 
 ### 6.3 Foot chart 與 course／wale mapping
 
