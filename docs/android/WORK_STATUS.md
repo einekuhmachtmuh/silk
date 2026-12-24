@@ -343,3 +343,25 @@ Crash、force-stop、斷電或 OS kill 不保證執行 logger；權限未授予�
 - 新 process 只有在權限確認、檔案成功開啟後才會 truncate 舊檔。若未能成功開啟，舊檔可能保留；必須查看 logcat，不能將舊檔當成新紀錄。
 - `tests/compile.log`、`tests/debug.log` 均未修改；本輪 source 尚未重新編譯，也未執行 Debug/Release APK build、安裝或實機 lifecycle/crash 測試。
 - Logger 之後的下一階段仍是 Phase 2 Vulkan Android surface/swapchain smoke；目前不宣稱 Vulkan renderer 已實作。
+
+
+## 13. 2026-12-24 Vulkan 1.1 Android surface/swapchain smoke implementation
+
+| 工作項目 | 狀態 | 證據／限制 |
+|---|---|---|
+| Vulkan smoke source/header | 已新增 | `src/renderer/vulkan/android_vulkan_smoke.c/.h`；建立 instance、Android surface、physical device、graphics/present queue、swapchain、image views、clear render pass/framebuffers、command buffer、semaphore/fence |
+| NativeActivity lifecycle integration | source 已修改 | INIT_WINDOW 建立並執行 one-shot clear/present；TERM_WINDOW／DESTROY／event-loop exit teardown；WINDOW_RESIZED／CONFIG_CHANGED recreate |
+| Queue-family handling | source 已實作、待驗證 | 支援同一 graphics/present queue family；不同 family 使用 concurrent swapchain sharing，避免未實作 queue ownership transfer |
+| Swapchain status handling | source 已實作、待驗證 | acquire/present 的 OUT_OF_DATE／SUBOPTIMAL／SURFACE_LOST 最多完整重建一次；device lost 不走 swapchain retry |
+| Vulkan 1.1 gate | source 已實作、待驗證 | query loader version、physical-device API version、surface extensions、VK_KHR_swapchain、surface capabilities/formats/present modes、color-attachment usage；不啟用 optional 1.2/1.3 feature |
+| Android.mk | 已修改 | Debug/Release 都編譯 Vulkan smoke source 並 link `-lvulkan`；Debug-only logger 仍由 SILK_DEBUG gate |
+| scripts/check_android_env.sh | 已修改 | build checker 現在檢查 smoke source/header、Android.mk source inclusion 與 Vulkan loader link |
+| NDK Debug/Release build | 未執行 | 本輪沒有重新執行使用者 MSYS2 UCRT64 + pinned NDK/SDK build；舊 `tests/compile.log` 不涵蓋本輪 source |
+| Android device Vulkan test | 未執行 | 沒有安裝本輪 APK 或實機 surface/swapchain evidence；`tests/debug.log` 仍 0 bytes 且未修改 |
+
+### 實作限制
+
+- 目前只在每次 window create/resize/configuration change 執行一次 clear/present；沒有持續 render loop、frame pacing、depth attachment、shader/pipeline、scene geometry、texture 或 SILK content。
+- `vkQueueWaitIdle` 僅用於 one-shot smoke present 完成後的低頻同步與 teardown；不得直接複製到未來 steady-state frame loop。
+- Vulkan source 目前只完成靜態整合與 code inspection，尚未經 NDK compiler、validation layer、Android loader/driver 或實機測試。不得標記 Phase 2 PASS。
+- 新增 source 只在 Android.mk 加入；portable core、Windows D3D11 target、HLSL、assets 與 simulation source 未修改。

@@ -98,7 +98,7 @@ Android 12 CDD §7.1.4.2 對具 screen/video output 的裝置列出 Vulkan 1.1 �
 - Native entry 使用 NDK `android_native_app_glue`，由 `android_main(struct android_app *)` 接收 lifecycle/window command；glue source 由 NDK 的 ndk-build module import 靜態編入主 shared library。
 - NativeActivity 是 Android framework Activity；`android_native_app_glue` 是 NDK 提供的 native helper，不等於沒有 manifest、Activity 或 framework package。
 - 初始 skeleton 設 `android:hasCode="false"`，不包含 Java/Kotlin component，因此不需要 javac、d8 或 DEX packaging。
-- 此 smoke harness 目前只驗證 native entry 與 lifecycle logging；不代表 touch mapping、Vulkan surface/swapchain 或最終 input design 已完成。
+- Native entry 已接入 Vulkan 1.1 surface/swapchain one-shot clear/present smoke source；仍待 NDK build 與實機驗證。它不代表 touch mapping、持續 frame loop、SILK renderer 或最終 input design 已完成。
 - NativeActivity／GameActivity 的官方文件比較已記錄於 `docs/android/ACTIVITY_DECISION.md`；仍須完成 NativeActivity lifecycle/input 的實機驗證。不得把目前暫行選擇描述成性能或 latency 優勢。
 
 APK 仍必須包含 manifest、必要 resources、ARM64 native library 與 assets。手動封裝不代表 APK 可省略 Android package metadata；若後續需要 GameActivity/AAR、Java framework bridge、AAB、複雜 resource processing 或 Play release tooling，才重新評估是否引入 Gradle/AGP，而不是預先把它們當作 NDK build dependency。
@@ -334,7 +334,7 @@ Shader pipeline 固定 glslc（NDK Vulkan shader compiler）或明確鎖定的 g
 |---|---|---|
 | 0. Source／platform audit | source dependency graph、portable header、NativeActivity lifecycle/input contract、Android API/ABI matrix、API → public .so → IPC/syscall traceability ledger、asset inventory | 所有 Windows/D3D/COM/WIC/thread/clock dependency 有 owner 和替代方案；每個 external symbol 有 library/provider；沒有未識別 Win32 type leakage 或 private system-library dependency |
 | 1. NDK／APK skeleton | ndk-build + Android.mk/Application.mk、API31 arm64-v8a、NativeActivity smoke entry、SDK CLI package、logcat、ELF/APK dependency audit、Debug runtime diagnostics | Linux/MSYS2 clean build、APK signature/alignment/manifest/native library audit；Debug logger 啟動時 O_TRUNC 覆蓋 log，持續記錄 lifecycle、畫面離開與可捕捉 fatal signals；實機驗證仍須收集 `/storage/emulated/0/debug.log` 並由使用者手動取代 `tests/debug.log`；APK contains no Win32/D3D binary；DT_NEEDED closure 僅含核准 public NDK 或明確隨 APK 打包的 runtime |
-| 2. Vulkan surface smoke | Vulkan instance/device selection、Android surface、swapchain、clear/present、resize/loss/recreate | 實機多次 pause/resume、surface recreate、orientation/config、swapchain out-of-date/suboptimal/error path 通過 |
+| 2. Vulkan surface smoke | Vulkan instance/device/graphics+present queue selection、Android surface、swapchain、one-shot clear/present、resize/config recreation、bounded OUT_OF_DATE/SUBOPTIMAL/SURFACE_LOST retry | 先通過 Debug/Release NDK build 與 ELF dependency audit；再以實機驗證 Vulkan 1.1 capability、clear/present、pause/resume、surface recreate、orientation/config、swapchain error path；目前 source 已接入但 build/device gate 未通過 |
 | 3. Portable core port | math/profile/geometry/scene/body/stocking/skirt/camera/picking、pthread jobs、neutral diagnostics | C test suite on target or host; geometry/numeric/serial-parallel regressions; no OS-specific headers in core |
 | 4. Scene／asset integration | AAssetManager、AImageDecoder、CPU pixel buffers、Vulkan textures/buffers、body/garment scene | 所有必需 asset inventory loaded; scene topology/UV/seams/bounds/material mapping valid; no placeholder |
 | 5. Input／simulation integration | touch/mouse/stylus gesture owner、fixed-step, drag/release, skirt and hosiery contact | deterministic interaction/lifecycle tests; no capture leaks, duplicate owner, simulation divergence |

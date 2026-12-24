@@ -121,7 +121,7 @@ Android.mk source list 由 source dependency/owner audit 逐步擴充；不複�
 
 目前 bootstrap Manifest 宣告 `android.app.NativeActivity`，meta-data `android.app.lib_name=silk_android`。NDK `android_native_app_glue` 提供 `ANativeActivity_onCreate` glue，將 native event loop 交給 `android_main(struct android_app *)`。`android_main` 設置 `onAppCmd` handler，消費 `ALooper_pollOnce` events；callback 僅更新狀態／記錄診斷，不得長時間阻塞。
 
-`src/platform/android/android_entry.c` 目前僅處理 INIT_WINDOW、TERM_WINDOW、GAINED/LOST_FOCUS、PAUSE、RESUME，並記錄 logcat。它是可獨立 ndk-build 的 platform smoke entry，不代表完整 lifecycle state machine、touch input、ANativeWindow Vulkan surface 或 app core 已完成。正式接入 renderer 前，還要補 destroy/focus/surface epoch、input cancellation、pause/resume clock reset 與 device-loss ownership。
+`src/platform/android/android_entry.c` 目前處理 INIT_WINDOW、TERM_WINDOW、WINDOW_RESIZED、CONFIG_CHANGED、GAINED/LOST_FOCUS、PAUSE、RESUME、STOP、DESTROY。INIT_WINDOW 會呼叫 `silk_android_vulkan_smoke_create()`；TERM_WINDOW／DESTROY／event-loop exit 會 destroy；resize/config 會完整 teardown/recreate。此 smoke backend 目前是 one-shot clear/present，尚非正式持續 renderer，也不代表完整 lifecycle state machine、touch input、input cancellation、surface epoch 或 app core 已完成。
 
 NativeActivity 不需要專案自有 Java/Kotlin Activity source；Manifest 設 `android:hasCode="false"`，所以這個 skeleton 不需要 javac/d8/DEX。此 Activity 選擇依目前 scope 暫行採用；不啟動 GameActivity migration。官方文件比較、優缺點與未來重新評估條件見 `docs/android/ACTIVITY_DECISION.md`。
 
@@ -809,7 +809,7 @@ Android.mk 應只對 Debug target 加入 `-DSILK_DEBUG=1`；Release 加入 `-DSI
 
 ## 11. Debug-only Android system diagnostics
 
-- `SILK_DEBUG=1` builds include `android_debug_log.c`; `SILK_DEBUG=0` builds omit that translation unit and compile out its call sites. The generated Debug manifest alone declares `MANAGE_EXTERNAL_STORAGE`; Release neither declares this permission nor links the diagnostics-only Vulkan dependency.
+- `SILK_DEBUG=1` builds include `android_debug_log.c`; `SILK_DEBUG=0` builds omit that translation unit and compile out its call sites. The generated Debug manifest alone declares `MANAGE_EXTERNAL_STORAGE`; both Debug and Release link `-lvulkan` because the Android surface/swapchain smoke source is part of the common target.
 - At startup, the Debug path checks `Environment.isExternalStorageManager()`. If access is absent, the NativeActivity opens the app-specific `ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION` Settings page with the current package URI. The user must explicitly enable “Allow access to manage all files”; this is special app access, not a normal runtime permission dialog.
 - When all-files access is available, logger startup opens `/storage/emulated/0/debug.log` with `O_TRUNC` (one truncation per process logger session), writes Android build identity/version, kernel, CPU count/page size and selected `/proc/cpuinfo` fields, then flushes/fsyncs. It keeps the descriptor open and records lifecycle events during the process lifetime.
 - The GPU probe uses the Vulkan loader to create a temporary Vulkan 1.0 instance and query physical-device names/types/vendor/device/API/driver versions, selected limits/features, memory heaps, queue families and `VK_KHR_swapchain`. It does not create an Android surface/swapchain, submit GPU work, or establish the project's Vulkan 1.1 renderer capability gate.
@@ -819,3 +819,13 @@ Android.mk 應只對 Debug target 加入 `-DSILK_DEBUG=1`；Release 加入 `-DSI
 - **Primary runtime evidence handoff:** after each device run, the user manually copies `/storage/emulated/0/debug.log` from the device and replaces repository `tests/debug.log` without editing it. Subsequent implementation/debug sessions must read and analyze that repository file first; `tests/compile.log` remains build/package evidence and is not a substitute.
 - The assistant must never create, synthesize, clear or overwrite `tests/debug.log` on the user's behalf. Missing, empty, stale, truncated or malformed content is recorded as such and cannot be treated as a successful device test. A new run is only evidenced after the user supplies the newly collected file.
 - Each new process truncates the previous device log only after permission is confirmed and the logger successfully opens the path. If startup cannot obtain permission/open the file, the old file remains unchanged; check logcat and never treat that stale file as the current run.
+
+
+## 19. Android Vulkan surface/swapchain smoke source
+
+- `src/renderer/vulkan/android_vulkan_smoke.c` is a renderer-owned, isolated platform smoke path; it does not read or modify SilkCoreApp/simulation state and does not include legacy D3D11 renderer code.
+- Requires Vulkan loader/physical-device API >= 1.1, `VK_KHR_surface`, `VK_KHR_android_surface`, `VK_KHR_swapchain`, a graphics queue and a present-capable queue. Graphics and present families may differ; swapchain images use concurrent sharing in that case. No optional Vulkan 1.2/1.3 features are enabled.
+- Creates an Android surface from an acquired `ANativeWindow`, queries surface capabilities/formats/present modes, requires color-attachment usage and FIFO present, clamps variable extent, creates swapchain image views, one clear-only render pass/framebuffers, one command buffer, acquire/render semaphores and a signaled fence.
+- Submits exactly one clear/present operation per INIT_WINDOW or resize/configuration rebuild. It uses queue idle only in this one-shot smoke path to ensure the presentation wait has consumed the binary semaphore before teardown/reuse; this is not a steady-state frame loop design.
+- OUT_OF_DATE/SUBOPTIMAL/SURFACE_LOST during acquire/present triggers at most one complete surface/device/swapchain rebuild. A second failure is reported and returned; device loss is not retried as a swapchain-only error. TERM_WINDOW/DESTROY tears down in reverse dependency order and releases the acquired ANativeWindow reference.
+- This source has not yet been compiled by the current NDK build or run on an Android device. It is not evidence of target GPU compatibility, visual output, sustained rendering, full device-loss recovery, or final Vulkan renderer correctness.

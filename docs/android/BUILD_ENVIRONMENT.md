@@ -54,7 +54,7 @@ JDK：
 
 Native build files：
 - `android/jni/Application.mk`：`APP_ABI=arm64-v8a`、`APP_PLATFORM=android-31`、`APP_STL=none`。
-- `android/jni/Android.mk`：single `silk_android` shared library、explicit source list、NDK `android_native_app_glue`。
+- `android/jni/Android.mk`：single `silk_android` shared library、explicit Android entry/Vulkan smoke source list、Debug-only diagnostics source、NDK `android_native_app_glue` 與 `-lvulkan` loader link。
 - `android/AndroidManifest.xml`：NativeActivity、native library name、minSdk baseline。
 - `android/package.properties`：applicationId、ABI、min/target SDK 與 package version；checker 會比對 Manifest／Application.mk。
 - `android/assets/shaders/`、`android/assets/textures/`、`android/assets/data/`：APK runtime asset root；目前只有目錄 placeholders，尚無 Vulkan SPIR-V 或 Android-ready texture/data payload。
@@ -121,7 +121,7 @@ Logger 不再等到 shutdown 才第一次寫檔；可捕捉的 `SIGABRT`／`SIGB
 
 ## 6. Current scaffold limitation
 
-目前 `src/platform/android/android_entry.c` 是最小 NativeActivity lifecycle logging smoke entry；Android.mk 尚未納入 portable simulation core、pthread jobs backend、asset decoder 或 Vulkan renderer。即使產生 APK，也只代表 native entry skeleton 可編譯／封裝，不能宣稱 silk 場景、互動、Vulkan surface/swapchain 或性能已移植。
+目前 `src/platform/android/android_entry.c` 已接入獨立的 `src/renderer/vulkan/android_vulkan_smoke.c`。此 smoke path 只建立 Vulkan 1.1 Android surface/swapchain 並 clear/present 一個 frame；它不是完整 renderer。尚未納入 portable simulation core、pthread jobs backend、asset decoder、SILK shaders/materials 或持續 frame loop。本輪 source 尚未重新 build，故不能宣稱新增 Vulkan surface/swapchain 已編譯或通過實機驗證。
 
 官方參考：
 - Android NDK, **The ndk-build script** — https://developer.android.com/ndk/guides/ndk-build

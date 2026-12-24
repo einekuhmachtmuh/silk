@@ -4,10 +4,10 @@
 **平台目標：** Android 12 / API 31 / arm64-v8a / AArch64  
 **Native 語言：** C11  
 **目前 Activity：** Android framework NativeActivity + NDK android_native_app_glue  
-**預定 Graphics API：** Vulkan 1.1 minimum（尚未實作）
+**Graphics API：** Vulkan 1.1 minimum
 
-> **目前狀態：移植前置與 NativeActivity build/package scaffold。**  
-> 這個分支目前能建置的目標只有最小 native lifecycle logging entry；尚未完成 SILK scene、simulation、touch interaction、asset loader 或 Vulkan renderer。請勿把「成功產生 APK」解讀成完整 Android 移植已完成。
+> **目前狀態：NativeActivity／Debug diagnostics 與 Vulkan surface/swapchain smoke source 已整合；尚待重新建置及實機驗證。**  
+> 目前 Vulkan smoke 僅建立 instance、Android surface、device/queue、swapchain，並以 render pass 清除及 present 一個畫面；不是 SILK scene renderer。SILK geometry、simulation、touch interaction、asset loader、GLSL/SPIR-V pipeline 與視覺／效能驗收仍未完成。
 
 本 README 只描述 native-armv8-dev 分支目前採用的 Android 建置方式。原有 Windows／Direct3D 11 開發流程不是這個分支的建置流程。
 
@@ -32,28 +32,28 @@
 
 ## 2. 目前實際完成的功能
 
-目前 Android native target 由 android/jni/Android.mk 明確列出單一 source：
+目前 Android native target 由 android/jni/Android.mk 明確列出：
 
 - src/platform/android/android_entry.c
+- src/renderer/vulkan/android_vulkan_smoke.c
+- Debug only：src/platform/android/android_debug_log.c
 
-此 entry 使用 NDK android_native_app_glue，註冊 NativeActivity command callback，並透過 ALooper_pollOnce 處理 native app glue event source。現階段會記錄下列 lifecycle/window 訊息：
+Native entry 使用 NDK android_native_app_glue 與 ALooper_pollOnce。Vulkan smoke 在有效 NativeActivity window 出現時，建立 Vulkan 1.1 instance、Android surface、支援 VK_KHR_swapchain 的 physical device、graphics/present queue、swapchain、image views、render pass、framebuffers 與同步物件；提交一次 clear command 並 present。Resize/configuration change 會完整重建 smoke renderer；acquire/present 遇到 OUT_OF_DATE／SUBOPTIMAL／SURFACE_LOST 時最多進行一次完整重建。這是單次 clear/present 平台驗證，不是持續 render loop 或 SILK 畫面。
 
-- window initialized / terminated
-- gained / lost focus
-- pause / resume
-- native scaffold started / stopped
+Debug logger 會在權限允許時 truncate 舊檔並持續寫入 lifecycle／fatal-signal diagnostics。
 
 目前**尚未**實作：
 
 - SILK scene、body／garment geometry 或物理 simulation。
 - touch input、pointer ownership、hosiery/skirt drag、camera gesture。
 - Android AAssetManager runtime loader、texture decoder 或資產生命週期管理。
-- Vulkan instance/device、surface、swapchain、render pass、pipeline 或任何實際繪圖。
+- SILK scene 的 Vulkan pipeline、vertex/index buffers、textures、shaders 或實際幾何繪製。
 - GLSL 編譯、SPIR-V validation/reflection 或 shader ABI 驗證。
+- 持續 frame loop、frame pacing、GPU profiling 或完整 device-loss recovery。
 - POSIX pthread jobs backend、portable core 整合或 Android native test targets。
 - Android 實機視覺、效能、功耗與 thermal 驗收。
 
-目前 Android.mk 只連結 android 與 log，尚未連結 Vulkan。Vulkan 目錄及 Android tests 目錄目前只是預留骨架，不代表其功能存在。
+Android.mk 現在將 Vulkan smoke source 納入 Debug 與 Release，並連結 public Vulkan loader（-lvulkan）。Vulkan smoke source 已存在，但本輪尚未重新執行 NDK build 或 Android device test；不能把 source integration 誤報為 surface/swapchain PASS。
 
 即使後續成功封裝 APK，也只能證明當次 native entry 與 package pipeline 通過相應建置閘門；不能據此宣稱 SILK 場景、互動或 Vulkan renderer 已移植。
 
@@ -454,7 +454,7 @@ src/renderer/vulkan/、shaders/vulkan/ 與 tests/android/ 目前只有 .gitkeep�
 | 真實 NDK／AAPT2／zipalign／apksigner | 對應 host 上的 native build 與 APK package gates | 實機 NativeActivity lifecycle、Vulkan、視覺或效能 |
 | Android 實機測試 | 指定 device／OS／GPU／driver 的實際行為 | 未測裝置或其他 GPU 的相同結果 |
 
-目前 `tests/compile.log` 記錄 Windows host、NDK revision 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0 與 JDK 17.0.12；本次 log 含 `android_entry.c`、`android_debug_log.c` 的 `[arm64-v8a] Compile` 訊息、shared-library install，以及 AAPT2、ZIP alignment、apksigner、APK entry／ELF package checks 成功輸出。這是 logger 修改前一版 source 的 build/package evidence，不代表本輪新 source 已重新編譯。最近讀取的 `tests/debug.log` 是 0 bytes，尚無實機 runtime evidence。其他歷史 Windows D3D11 assertions、GPU timings、FPS 或 shader compile 結果仍不得複製成 Android PASS.
+目前 `tests/compile.log` 記錄 Windows host、NDK revision 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0 與 JDK 17.0.12；它含先前版本 `android_entry.c`、`android_debug_log.c` 的 `[arm64-v8a] Compile` 訊息、shared-library install，以及 AAPT2、ZIP alignment、apksigner、APK entry／ELF package checks 成功輸出。這些證據不涵蓋本輪 logger／Vulkan smoke source 修改，必須重新 build。最近讀取的 `tests/debug.log` 是 0 bytes，尚無本輪實機 runtime evidence。其他歷史 Windows D3D11 assertions、GPU timings、FPS 或 shader compile 結果仍不得複製成 Android PASS.
 
 目前 SILK_BUILD_TESTS=1 會由 Android.mk 明確拒絕，因為 portable Android test targets 尚未建立。Debug APK 也不等於 Android regression suite 已通過。
 
