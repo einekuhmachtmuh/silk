@@ -98,7 +98,7 @@ Android 12 CDD §7.1.4.2 對具 screen/video output 的裝置列出 Vulkan 1.1 �
 - Native entry 使用 NDK `android_native_app_glue`，由 `android_main(struct android_app *)` 接收 lifecycle/window command；glue source 由 NDK 的 ndk-build module import 靜態編入主 shared library。
 - NativeActivity 是 Android framework Activity；`android_native_app_glue` 是 NDK 提供的 native helper，不等於沒有 manifest、Activity 或 framework package。
 - 初始 skeleton 設 `android:hasCode="false"`，不包含 Java/Kotlin component，因此不需要 javac、d8 或 DEX packaging。
-- Native entry 已接入 Vulkan 1.1 surface/swapchain one-shot clear/present smoke source；仍待 NDK build 與實機驗證。它不代表 touch mapping、持續 frame loop、SILK renderer 或最終 input design 已完成。
+- Native entry 已接入 Vulkan 1.1 surface/swapchain one-shot clear/present smoke source；Debug NDK build 與 Mali-G57 MC2 實機 clear/present／resize happy path 已由 tests logs 證實。resume-after-pause、orientation/config、error recovery、touch mapping、持續 frame loop 與 SILK renderer 仍未完成。
 - NativeActivity／GameActivity 的官方文件比較已記錄於 `docs/android/ACTIVITY_DECISION.md`；仍須完成 NativeActivity lifecycle/input 的實機驗證。不得把目前暫行選擇描述成性能或 latency 優勢。
 
 APK 仍必須包含 manifest、必要 resources、ARM64 native library 與 assets。手動封裝不代表 APK 可省略 Android package metadata；若後續需要 GameActivity/AAR、Java framework bridge、AAB、複雜 resource processing 或 Play release tooling，才重新評估是否引入 Gradle/AGP，而不是預先把它們當作 NDK build dependency。
