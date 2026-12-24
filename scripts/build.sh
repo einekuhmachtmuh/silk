@@ -69,7 +69,7 @@ run_windows_batch() {
 		fi
 		command+=" $(powershell_quote "$converted")"
 	done
-	command+="; exit \\$LASTEXITCODE"
+	command+="; exit \$LASTEXITCODE"
 	powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$command"
 }
 
