@@ -343,7 +343,7 @@ Shader pipeline 固定 glslc（NDK Vulkan shader compiler）或明確鎖定的 g
 - 用單一 ndk-build shared-library module 建置主要 libsilk_android.so；Android.mk 明確列出已通過 dependency audit 的 source，並以 import-module 引入 NDK android_native_app_glue。
 - scripts 直接調用 ndk-build／ndk-build.cmd，為 Debug／Release 分離 NDK_OUT 與 NDK_LIBS_OUT，避免 build flag 變更沿用錯誤 object files。
 - aapt2 compile/link 產生 manifest/resource base APK；scripts 將 libsilk_android.so 與 assets 加入 APK，再用 zipalign `-P 16` 對齊未壓縮 native library、apksigner 簽署與驗證。此路徑不需要 Gradle、AGP、CMake、Ninja。
-- 不把整個 repository 的 Windows source 加入 Android.mk；目前 Android.mk 明確列入 Android entry、pthread jobs backend、Vulkan surface smoke 與 profile／geometry／scene／skirt／picker／core_app 等 portable CPU scene source。tests/compile.log 已包含這批 core source 的 Debug NDK compile/package evidence；tests/debug.log 已包含 CPU scene initialization 與 Vulkan smoke runtime evidence。
+- 不把整個 repository 的 Windows source 加入 Android.mk；目前 Android.mk 明確列入 Android entry、pthread jobs backend、Vulkan surface smoke 與 profile／geometry／scene／stocking／skirt／picker／core_app 等 portable CPU scene source。tests/compile.log 已包含這批 core source 的 Debug NDK compile/package evidence；tests/debug.log 已包含 CPU scene initialization 與 Vulkan smoke runtime evidence。
 - Build-time glslc 產生 Vulkan-targeted SPIR-V；shader compiler 及 validation tools 不隨 APK 打包。
 - Runtime 從 assets 讀取 *.spv 與 textures；resource manifest 對 shader stage、entry point、descriptor bindings、vertex attributes、push/UBO layout、texture formats、version/hash 做一致性檢查。
 - 不執行 runtime GLSL compile；不攜帶 DXBC .cso、HLSL compiler、D3DCompiler 或 Windows .exe。

@@ -1,6 +1,7 @@
 #include "core_app.h"
 #include "jobs.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -100,6 +101,261 @@ static int silk_test_input_owner_classification(void)
 	return 1;
 }
 
+
+static int silk_test_make_stocking_pick(
+	const SilkStockingMesh *mesh,
+	SilkRendererPick *pick)
+{
+	size_t triangle;
+
+	if (mesh == NULL || pick == NULL ||
+		mesh->positions == NULL || mesh->uvs == NULL ||
+		mesh->indices == NULL || mesh->vertex_count == 0u ||
+		mesh->index_count < 3u || mesh->index_count % 3u != 0u)
+		return 0;
+
+	for (triangle = 0u; triangle < mesh->index_count / 3u; ++triangle)
+	{
+		SilkRendererPick candidate = {0};
+		double position[3] = {0.0, 0.0, 0.0};
+		double uv[2] = {0.0, 0.0};
+		size_t corner;
+		int valid = 1;
+
+		candidate.disposition = SILK_RENDERER_PICK_DISPOSITION_STOCKING;
+		candidate.surface = mesh->side < 0
+			? SILK_RENDERER_PICK_SURFACE_STOCKING_LEFT
+			: SILK_RENDERER_PICK_SURFACE_STOCKING_RIGHT;
+		candidate.triangle_index = triangle;
+		candidate.ray_distance = 1.0f;
+		candidate.normal = (SilkVec3){0.0f, 0.0f, 1.0f};
+
+		for (corner = 0u; corner < 3u; ++corner)
+		{
+			const size_t offset = triangle * 3u + corner;
+			const uint32_t vertex = mesh->indices[offset];
+			SilkVec3 point;
+
+			if ((size_t)vertex >= mesh->vertex_count)
+			{
+				valid = 0;
+				break;
+			}
+
+			point = mesh->positions[vertex];
+			if (!isfinite(point.x) || !isfinite(point.y) || !isfinite(point.z) ||
+				!isfinite(mesh->uvs[(size_t)vertex * 2u]) ||
+				!isfinite(mesh->uvs[(size_t)vertex * 2u + 1u]))
+			{
+				valid = 0;
+				break;
+			}
+
+			candidate.vertex_indices[corner] = vertex;
+			candidate.barycentric[corner] = 1.0f / 3.0f;
+			position[0] += (double)point.x / 3.0;
+			position[1] += (double)point.y / 3.0;
+			position[2] += (double)point.z / 3.0;
+			uv[0] += (double)mesh->uvs[(size_t)vertex * 2u] / 3.0;
+			uv[1] += (double)mesh->uvs[(size_t)vertex * 2u + 1u] / 3.0;
+		}
+
+		if (!valid)
+			continue;
+
+		candidate.position = (SilkVec3){
+			(float)position[0], (float)position[1], (float)position[2]};
+		candidate.uv[0] = (float)uv[0];
+		candidate.uv[1] = (float)uv[1];
+		if (candidate.position.y < 0.5f ||
+			candidate.position.y > SILK_STOCKING_RISE_THRESHOLD_Y ||
+			candidate.uv[0] < 0.0f || candidate.uv[0] > 1.0f ||
+			candidate.uv[1] < 0.0f || candidate.uv[1] > 1.0f)
+			continue;
+
+		*pick = candidate;
+		return 1;
+	}
+
+	return 0;
+}
+
+static int silk_test_make_skirt_pick(
+	const SilkGeometryMesh *mesh,
+	SilkRendererPick *pick)
+{
+	size_t triangle;
+
+	if (mesh == NULL || pick == NULL ||
+		mesh->positions == NULL || mesh->indices == NULL ||
+		mesh->vertex_count == 0u ||
+		mesh->index_count < 3u || mesh->index_count % 3u != 0u)
+		return 0;
+
+	for (triangle = 0u; triangle < mesh->index_count / 3u; ++triangle)
+	{
+		SilkRendererPick candidate = {0};
+		double position[3] = {0.0, 0.0, 0.0};
+		size_t corner;
+		int valid = 1;
+
+		candidate.disposition = SILK_RENDERER_PICK_DISPOSITION_BLOCKED;
+		candidate.surface = SILK_RENDERER_PICK_SURFACE_SKIRT;
+		candidate.triangle_index = triangle;
+		candidate.ray_distance = 1.0f;
+		candidate.normal = (SilkVec3){0.0f, 0.0f, 1.0f};
+
+		for (corner = 0u; corner < 3u; ++corner)
+		{
+			const size_t offset = triangle * 3u + corner;
+			const uint32_t vertex = mesh->indices[offset];
+			const SilkVec3 point =
+				(size_t)vertex < mesh->vertex_count
+					? mesh->positions[vertex]
+					: (SilkVec3){0.0f, 0.0f, 0.0f};
+
+			if ((size_t)vertex >= mesh->vertex_count ||
+				!isfinite(point.x) || !isfinite(point.y) || !isfinite(point.z))
+			{
+				valid = 0;
+				break;
+			}
+
+			candidate.vertex_indices[corner] = vertex;
+			candidate.barycentric[corner] = 1.0f / 3.0f;
+			position[0] += (double)point.x / 3.0;
+			position[1] += (double)point.y / 3.0;
+			position[2] += (double)point.z / 3.0;
+		}
+
+		if (!valid)
+			continue;
+
+		candidate.position = (SilkVec3){
+			(float)position[0], (float)position[1], (float)position[2]};
+		*pick = candidate;
+		return 1;
+	}
+
+	return 0;
+}
+
+static int silk_test_core_drag_and_fixed_step(SilkCoreApp *app)
+{
+	SilkRendererPick drag_pick = {0};
+	const double half_step = SILK_CORE_FIXED_STEP_SECONDS * 0.5;
+
+	if (!silk_test_check(
+			silk_test_make_stocking_pick(&app->scene.stockings[0], &drag_pick),
+			"construct a valid ordinary left-stocking triangle hit"))
+		return 0;
+	if (!silk_test_check(
+			silk_core_app_classify_pick_owner(&drag_pick) ==
+				SILK_CORE_INPUT_OWNER_STOCKING_DRAG,
+			"ordinary stocking hit selects stocking drag backend"))
+		return 0;
+	if (!silk_test_check(
+			silk_core_app_begin_drag(
+				app, SILK_CORE_INPUT_OWNER_STOCKING_DRAG, &drag_pick),
+			"build ordinary stocking patch and begin drag"))
+		return 0;
+	if (!silk_test_check(
+			app->stocking_leg_patch.initialized == 1 &&
+			app->stocking_rise_patch.initialized == 0 &&
+			app->stocking_drag.initialized == 1 &&
+			app->stocking_drag.held == 1,
+			"ordinary stocking drag owns exactly one initialized patch"))
+		return 0;
+	if (!silk_test_check(
+			silk_core_app_validate(app),
+			"validate active stocking drag ownership"))
+		return 0;
+	if (!silk_test_check(
+			silk_core_app_update_drag_target(
+				app, SILK_CORE_INPUT_OWNER_STOCKING_DRAG,
+				640.0f, 360.0f, 1280.0f, 720.0f),
+			"update captured stocking target without re-picking"))
+		return 0;
+	if (!silk_test_check(
+			silk_core_app_advance_frame(app, half_step) &&
+			app->last_frame_substep_count == 0u,
+			"fixed-step accumulator retains a half step"))
+		return 0;
+	if (!silk_test_check(
+			silk_core_app_advance_frame(app, half_step) &&
+			app->last_frame_substep_count == 1u,
+			"two display deltas produce exactly one 1/90 s step"))
+		return 0;
+	if (!silk_test_check(
+			silk_core_app_update_derived_data(app),
+			"refresh stocking derived data after fixed substeps"))
+		return 0;
+	if (!silk_test_check(
+			silk_core_app_end_drag(app) &&
+			app->stocking_drag.initialized == 1 &&
+			app->stocking_drag.held == 0 &&
+			app->active_drag_owner == SILK_CORE_INPUT_OWNER_NONE,
+			"release stocking target while retaining patch for settling"))
+		return 0;
+
+	if (!silk_test_check(
+			silk_test_make_skirt_pick(
+				&app->scene.skirt_simulation.render_mesh, &drag_pick),
+			"construct a valid outer-skirt render triangle hit"))
+		return 0;
+	if (!silk_test_check(
+			silk_core_app_begin_drag(
+				app, SILK_CORE_INPUT_OWNER_SKIRT_DRAG, &drag_pick),
+			"park released stocking patch and begin outer-skirt pin drag"))
+		return 0;
+	if (!silk_test_check(
+			app->stocking_leg_patch.initialized == 0 &&
+			app->stocking_rise_patch.initialized == 0 &&
+			app->stocking_drag.initialized == 0 &&
+			app->skirt_drag.initialized == 1 &&
+			app->skirt_drag.held == 1,
+			"skirt drag replaces and parks the prior stocking patch"))
+		return 0;
+	if (!silk_test_check(
+			silk_core_app_validate(app),
+			"validate active skirt pin ownership"))
+		return 0;
+	if (!silk_test_check(
+			silk_core_app_update_drag_target(
+				app, SILK_CORE_INPUT_OWNER_SKIRT_DRAG,
+				640.0f, 360.0f, 1280.0f, 720.0f),
+			"update captured skirt pin target"))
+		return 0;
+	if (!silk_test_check(
+			silk_core_app_advance_frame(
+				app, SILK_CORE_FIXED_STEP_SECONDS) &&
+			app->last_frame_substep_count == 1u,
+			"advance skirt constraints through one fixed step"))
+		return 0;
+	if (!silk_test_check(
+			silk_core_app_update_derived_data(app),
+			"flush dynamic skirt render geometry after solver step"))
+		return 0;
+	if (!silk_test_check(
+			silk_core_app_end_drag(app) &&
+			app->skirt_drag.initialized == 0 &&
+			app->active_drag_owner == SILK_CORE_INPUT_OWNER_NONE,
+			"release and destroy active skirt pins"))
+		return 0;
+	if (!silk_test_check(
+			silk_core_app_advance_frame(
+				app, SILK_CORE_FIXED_STEP_SECONDS) &&
+			silk_core_app_update_derived_data(app),
+			"continue skirt settling after pin release"))
+		return 0;
+	if (!silk_test_check(
+			silk_core_app_validate(app),
+			"validate core after both drag backends"))
+		return 0;
+
+	return 1;
+}
+
 int main(void)
 {
 	if (!silk_test_input_owner_classification())
@@ -155,6 +411,9 @@ int main(void)
 	if (!silk_test_check(
 			!silk_core_app_initialize(&app),
 			"second initialization is rejected for a live core"))
+		goto cleanup;
+
+	if (!silk_test_core_drag_and_fixed_step(&app))
 		goto cleanup;
 
 	silk_core_app_destroy(&app);

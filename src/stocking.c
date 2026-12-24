@@ -2,7 +2,11 @@
 #include "skirt.h"
 #include "silk_math.h"
 #include "jobs.h"
+#if defined(__ANDROID__) || defined(SILK_ANDROID_CORE_HOST_TEST)
+#include "platform/android/android_debug_scope.h"
+#else
 #include "debug.h"
+#endif
 
 #include <float.h>
 #include <math.h>
@@ -13,7 +17,6 @@
 #define SILK_STOCKING_TAU (2.0 * SILK_STOCKING_PI)
 #define SILK_STOCKING_SADDLE_ANGLE (0.75 * SILK_STOCKING_PI)
 #define SILK_STOCKING_SADDLE_ANGLE_EPSILON 0.00001
-#define SILK_STOCKING_RISE_THRESHOLD_Y 2.72
 #define SILK_STOCKING_INVALID_NODE UINT32_MAX
 #define SILK_STOCKING_PICK_TOLERANCE 0.0001
 

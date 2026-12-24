@@ -28,7 +28,7 @@
 | Android ndk-build target | Debug build/package evidence 已包含目前 CPU core source graph | tests/compile.log 明確記錄 core_app/profile/geometry/scene/skirt/picker/android_debug_scope 等 arm64-v8a compile、shared-library link/install、APK alignment/signature/package checks；Release build 未驗證 |
 | Android C source port | CPU scene/core/picker 已編譯並在實機初始化；本輪新增 input owner source 未驗證 | CoreApp nearest-hit picker 及 pick-to-owner classifier 已接入 Android input source；需重新 NDK build。Bionic numerical parity 與完整 solver runtime integration 未驗證 |
 | Vulkan renderer | surface/swapchain smoke happy path 部分通過 | Vulkan 1.1 surface/swapchain、one-shot clear/present 與 resize recreation 已在 Mali-G57 MC2 實機記錄；仍無 shader、pipeline、scene upload、material pass 或持續 frame loop |
-| Android APK | Debug build/package evidence 已記錄 | 現行 log 記錄 arm64 Debug .so compile/install、APK alignment、v3 signature 與 package checks；沒有 Release build evidence |
+| Android APK | 既有 Debug build/package evidence（非本輪 source） | tests/compile.log 記錄 arm64 Debug .so compile/install、APK alignment、v3 signature 與 package checks；不涵蓋本輪新增 source，沒有 Release 或本輪 Debug rebuild evidence |
 | Android 實機測試 | CPU scene startup + Vulkan smoke 部分通過；互動未測 | Xiaomi 22041219NY／Android 12／Mali-G57 MC2 已成功初始化 CPU scene、clear/present 與 resize；沒有 touch picking／drag acceptance。SESSION_END 缺失，結束原因未定 |
 | Camera gesture input | CPU pick-based owner routing 已接線；本輪未 build/test | ACTION_DOWN 單次 nearest-hit pick、background camera owner、stocking/outer-skirt captured owner、blocked/invalid fail-closed、surface ownership 至 UP/CANCEL 已接入 source；drag target／solver backend、GCC／Clang host test、NDK/device input acceptance 尚未驗證 |
 | 視覺／物理驗收 | 未執行 | Windows logs 不能代替 Android device evidence |

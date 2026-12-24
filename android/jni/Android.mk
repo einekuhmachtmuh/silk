@@ -11,6 +11,7 @@ LOCAL_SRC_FILES := ../../src/platform/android/android_entry.c \
 	../../src/profile.c \
 	../../src/geometry.c \
 	../../src/scene.c \
+	../../src/stocking.c \
 	../../src/skirt.c \
 	../../src/renderer_pick.c \
 	../../src/platform/android/android_jobs.c \

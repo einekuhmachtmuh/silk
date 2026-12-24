@@ -239,7 +239,7 @@ silk_android_surface_destroy：
 - ACTION_DOWN 先建立單指 state，再以 surface pixel viewport 呼叫 `silk_core_app_pick` 一次，並用 `silk_core_app_classify_pick_owner` 分流。有效 hit 原樣保存在 `captured_pick`，直到 final UP/CANCEL；pick 失敗或 viewport 無效設定 INVALID owner，採 fail-closed，不可改用 camera。
 - Owner mapping：BACKGROUND → CAMERA；STOCKING → STOCKING_DRAG；只有 `SILK_RENDERER_PICK_SURFACE_SKIRT` → SKIRT_DRAG；waistband／hem-facing（雖被分類為 skirt region）、torso／skin／saddle／briefs → BLOCKED；不一致 hit → INVALID。
 - CAMERA owner 才把後續 event 交給 camera gesture state machine。STOCKING／SKIRT／BLOCKED／INVALID 進入 `SURFACE_OWNED_UNTIL_UP`，consume 所有 MOVE／第二指／pointer-up，直到 final UP/CANCEL；不再次 pick，也不向 camera 洩漏。
-- 目前 STOCKING_DRAG／SKIRT_DRAG 只完成 owner reservation 與初始 hit capture，尚未建立 patch、drag plane target update、solver step 或 release/settle；在 backend 完成之前 consume 是刻意的安全行為，不是已完成 drag。
+- STOCKING_DRAG／SKIRT_DRAG 在 ACTION_DOWN 成功建立 CoreApp backend 後才取得 active drag owner：stocking 依 hit 的 body-local Y 分流 ordinary leg patch 或 rise stitch patch；外裙建立獨立 weighted pins。建立失敗時降為 INVALID 並 consume，不得改成 camera。MOVE 依原 pointer ID 更新既有 drag plane target，不重新 pick；原 drag pointer 抬起時釋放物理 drag，但 owner 仍保持至 final UP/CANCEL。
 - ACTION_CANCEL、focus loss、pause/resume/stop、window create/resize/config/term 都重設 gesture owner 與 captured hit。窗口不存在或尺寸改變時取消當前 gesture。
 - AInputEvent callback 與 native glue event loop 在同一 NativeActivity thread 處理 input／camera state；不得從 input callback 呼叫 Vulkan 或直接修改 geometry／solver state。
 
@@ -283,8 +283,9 @@ Core 不持有 platform object；platform 不直接修改 geometry node；render
 - `SilkSceneGeometry` 建立 profile、torso、雙側 leg skin／stocking、rise stitch graph、pelvic saddle、briefs、skirt collision hull、rest geometry、初始 skirt simulation 與 leg colliders。兩側 skin／stocking build 透過 synchronous `silk_jobs_parallel_for` 執行；Android platform owner 在進入 core initializer 前啟動 worker pool。
 - `silk_core_app_validate` 驗證 scene graph、simulation borrowed pointer、body transform 與 camera ray preconditions；它是 initialization／diagnostic gate，不應在每個 render frame 無條件重跑全場景掃描。
 - `silk_core_app_pick` 將 pixel viewport 輸入交給既有 `silk_renderer_pick_surface`；只有 scene owner 已初始化才允許呼叫。
-- `silk_core_app_classify_pick_owner` 將有效 hit 分成 CAMERA／STOCKING_DRAG／SKIRT_DRAG／BLOCKED；只有精確 outer-skirt surface 可進 SKIRT_DRAG，waistband／hem-facing 維持 blocked。此函式只決定 owner，不啟動 drag solver。
-- `silk_core_app_destroy` 釋放 CPU scene 並歸零 owner。Platform shutdown 順序是停止新 dispatch、join/stop jobs workers，再釋放 core scene；未來 Render Thread 加入後，必須先確保沒有 GPU upload／command recording 再釋放 scene buffers。
+- silk_core_app_classify_pick_owner 將有效 hit 分成 CAMERA／STOCKING_DRAG／SKIRT_DRAG／BLOCKED；只有精確 outer-skirt surface 可進 SKIRT_DRAG，waistband／hem-facing 維持 blocked。silk_core_app_begin_drag 對 captured hit 建立 ordinary/rise stocking patch 或 skirt weighted pins；只有成功後才發布 active owner。silk_core_app_update_drag_target 使用 camera-facing captured plane，不重新 pick；silk_core_app_end_drag 釋放 held target，stocking patch 留給 solver settling。
+- silk_core_app_advance_frame 將 display delta clamp 至 0.055 s，以 1/90 s accumulator 執行 fixed steps；每步先清除 transient skirt collision contact，再執行 active stocking patch solver/contact deposit，最後執行 skirt solver。若 stocking patch 已 release，仍將 held=0 的 pull state 傳給 skirt，使其維持 settling wake-up 而不施加持續拉力。silk_core_app_update_derived_data 在所有 substeps 後每個 display frame 最多更新一次 stocking derived data 與 dirty skirt render mesh。
+- silk_core_app_destroy 釋放 CPU scene 並歸零 owner。Platform shutdown 順序是停止新 dispatch、join/stop jobs workers，再釋放 core scene；未來 Render Thread 加入後，必須先確保沒有 GPU upload／command recording 再釋放 scene buffers。
 
 `skirt.c` 的 Windows Debug backend 仍保留；Android 使用 `platform/android/android_debug_scope.h/.c` 提供 logcat 與 `CLOCK_MONOTONIC` CPU scopes，不引入 Win32 `debug.h`。該 adapter 只在 Debug target 編譯；Release 將高頻 scope/log calls compile out。
 
@@ -313,6 +314,8 @@ The 1/90 s simulation frequency is a model decision inherited from existing base
 
 ### 5.3 Frame pacing
 
+- Android adapter 使用 AChoreographer_postFrameCallback64 排程 display callbacks，並使用 callback 的 monotonic nanosecond timestamp 計算 display delta；API level 由 minSdk 31 提供。
+- 目前 callback 只呼叫 CoreApp CPU simulation 與 post-step derived-data update；尚未提交 Vulkan scene draw／present，因此不可稱為完整 render loop，也不會改變目前 black-screen smoke output。
 - Use Android vsync/frame callback mechanism for display scheduling; use callback timestamp as monotonic time input.
 - Start with Vulkan FIFO present mode, which is the baseline guaranteed presentation mode in Vulkan environments; other present modes only after querying availability and frame-pacing comparison.
 - Never sleep a guessed fixed 16.67 ms when display refresh changes.
@@ -858,3 +861,36 @@ At the time of this document update, the existing CPU macro adapter is Debug-onl
 - Submits exactly one clear/present operation per INIT_WINDOW or resize/configuration rebuild. It uses queue idle only in this one-shot smoke path to ensure the presentation wait has consumed the binary semaphore before teardown/reuse; this is not a steady-state frame loop design.
 - OUT_OF_DATE/SUBOPTIMAL/SURFACE_LOST during acquire/present triggers at most one complete surface/device/swapchain rebuild. A second failure is reported and returned; device loss is not retried as a swapchain-only error. TERM_WINDOW/DESTROY tears down in reverse dependency order and releases the acquired ANativeWindow reference.
 - This source has not yet been compiled by the current NDK build or run on an Android device. It is not evidence of target GPU compatibility, visual output, sustained rendering, full device-loss recovery, or final Vulkan renderer correctness.
+
+
+## 20. Stocking/skirt drag backend 與 CPU frame loop integration
+
+### 20.1 CoreApp ownership
+
+- SilkCoreApp 新增 SilkStockingPatch、SilkStockingRisePatch、SilkStockingDrag、SilkSkirtDrag、active_drag_owner 與 90 Hz accumulator；所有 solver state 仍由單一 CoreApp thread 擁有。Android input state 只保存 captured pick、owner 與 pointer ID，不持有 patch/pin allocations。
+- Stocking hit 依 body-local position.y 與既有 2.72 分界建立 ordinary leg patch 或 rise stitch patch；skirt hit 僅允許 SILK_RENDERER_PICK_SURFACE_SKIRT，由現有 skirt API 建立 weighted pins。Starting a new garment drag follows legacy parkPatch() ordering：先 park 已 release 的 hosiery patch，再建立另一種 owner，避免兩個 drag solver state 疊加。
+- Stocking UP/CANCEL 釋放 target，但保留 patch 與 solver state 以完成 release settling；開始外裙 drag 時才 park 該 patch。外裙 UP/CANCEL 釋放 pins，之後 skirt solver 自行 settle。Waistband、hem-facing、body、skin、saddle、briefs 不會取得 drag backend。
+
+### 20.2 Android pointer/lifecycle integration
+
+- ACTION_DOWN 仍只做一次 nearest-hit pick；成功的 stocking/skirt owner 呼叫 silk_core_app_begin_drag，並保存該 pointer ID。MOVE 以 pointer ID 搜尋 event index，再呼叫 silk_core_app_update_drag_target；不可重新 pick。
+- 原 drag pointer 的 POINTER_UP 會先 end drag，但 surface owner 仍 consume 後續事件直至 final UP/CANCEL；第二指不得將 garment owner 轉成 camera owner。若 pointer 遺失、viewport invalid、tool type 不符合或 ACTION_CANCEL，釋放 drag 並清除／保持 owner 的規則由 adapter 明確處理。
+- Window init/resize/config/term、focus loss、pause/resume/stop/destroy 都取消 active drag；NativeActivity teardown 再停止 frame scheduling、釋放 Vulkan smoke、join jobs、destroy CoreApp。
+
+### 20.3 Fixed-step frame driver and diagnostics
+
+- AChoreographer_postFrameCallback64 以 display-vsync callback 驅動；CoreApp clamp display delta 至 0.055 s，固定以 1/90 s step。每個 substep 依序清 skirt transient contact、stocking solve/contact deposit、skirt solve；所有 substeps 完成後才 flush active hosiery derived data 與 dirty skirt render mesh。
+- Pause/stop/focus loss/window loss reset accumulator，不追趕背景時間。Choreographer callback 不會假定螢幕 refresh 固定為 60 Hz。
+- Debug build 使用有界 120-frame aggregation，低頻輸出 simulation/derived-data 平均與最大 CPU 時間及 substep 數；Release 以 SILK_DEBUG=0 compile out metrics。這不是 GPU profiling，也不包含 Vulkan pass timestamp，因目前沒有 scene submission。
+
+### 20.4 Source/build/test integration
+
+- stocking.c 先前直接 include Windows debug.h；現改為 Android／host-core-test macro 時 include android_debug_scope.h，Windows build 仍走原 debug.h。Rise threshold 移至 stocking.h 供 CoreApp 使用。
+- Android.mk 與 scripts/test_android_core.sh 加入 stocking.c；scripts/check_android_env.sh 檢查 source graph、input drag calls、Choreographer frame calls 與 host regression fixture。
+- tests/android/android_core_app_test.c 增加普通 hosiery patch、target update、半步 accumulator、release settling、外裙 pins、patch parking、skirt solver、derived mesh flush 與 post-release settling fixtures。Fixture 已寫入 source，但尚未執行，不能標示 PASS。
+
+### 20.5 Verification boundary
+
+- Current changes are source integration only. GCC/Clang host tests、ASan/UBSan、API 31 arm64-v8a Debug/Release NDK build、APK install/launch 與 Android touch/drag device tests 尚未執行。
+- tests/compile.log 與 tests/debug.log 保留先前 user-generated evidence，沒有被修改；它們不涵蓋本節 source snapshot。
+- Vulkan backend 仍只有既有 one-shot surface/swapchain clear/present smoke；本節 CPU frame callback 沒有 draw/present。正常黑畫面仍是目前預期，實際衣料變形尚不可視覺驗收。

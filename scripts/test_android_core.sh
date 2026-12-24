@@ -35,6 +35,7 @@ fi
 	"$repo_root/src/camera.c" \
 	"$repo_root/src/profile.c" \
 	"$repo_root/src/geometry.c" \
+	"$repo_root/src/stocking.c" \
 	"$repo_root/src/skirt.c" \
 	"$repo_root/src/scene.c" \
 	"$repo_root/src/renderer_pick.c" \

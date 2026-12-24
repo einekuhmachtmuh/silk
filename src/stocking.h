@@ -8,6 +8,8 @@
 #include "profile.h"
 #include "renderer_pick.h"
 
+#define SILK_STOCKING_RISE_THRESHOLD_Y 2.72
+
 /*
  * Pointer-owned drag input state. It captures a fixed camera-facing plane and
  * computes a bounded body-local target; it does not deform the mesh or run physics.
