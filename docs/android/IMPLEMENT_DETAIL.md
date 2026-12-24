@@ -762,3 +762,22 @@ The following official references were checked for planning; no long verbatim qu
 - 不宣稱 NEON / Vulkan / compute migration 已帶來任何 performance gain。
 - 不宣稱 existing D3D11 HLSL 可直接當作 Vulkan shader module。
 - 不宣稱 Android 畫面已達到 silk.html 或 Windows native output 的視覺一致性。
+
+
+## 18. MSYS2 build scripts and compile-time instrumentation
+
+### 18.1 Host scripts
+
+- \`scripts/check_android_env.sh\` 驗證 MSYS2 UCRT64、\`NDK_ROOT\`、Android SDK/API 31、SDK Build-Tools、指定 SDK CMake/Ninja package、JDK（java + javac）與 Gradle project prerequisites。
+- \`scripts/build.sh\` 僅接受 \`debug\`、\`release\`、\`clean\`；前兩者經 Gradle Wrapper 執行，後者不要求 Android SDK/NDK/JDK。
+- Gradle properties contract：\`silkNdkRoot\`、\`silkCmakeVersion\`、\`silkBuildMode\`、\`silkDebugInstrumentation\`、\`silkBuildTests\`。Gradle module 必須將 NDK root 與 CMake version 實際接入 AGP DSL，而非只接收未使用的 property。
+- \`:app:verifyDebugNative\` 必須執行 portable-core/native regression gate；\`:app:verifyReleasePackage\` 必須稽核 APK ABI、ELF dependencies、native exports、assets 與不應打包的 build tools。
+- CMake configure arguments 固定 \`ANDROID_ABI=arm64-v8a\` 與 \`ANDROID_PLATFORM=android-31\`；Gradle/AGP 負責呼叫 CMake/Ninja，不由 shell script 平行維護第二套 build graph。
+
+### 18.2 Debug／Release compile-time contract
+
+CMake native target 應將 \`SILK_DEBUG=1\` 僅加入 Debug instrumentation build，並以獨立 \`SILK_BUILD_TESTS=ON\` 控制 native test targets。Debug build 必須保留 CPU timing、GPU timestamp、frame/substep counters、diagnostic scopes 與必要 assertions；Release 必須在 preprocessing/compile stage 移除這些高頻 instrumentation，不可只在 runtime 將 profiler 關閉。
+
+\`SILK_DEBUG_*\` macros 的 Release expansion 必須是無副作用的 no-op，不能 evaluate arguments、宣告 timer/query state 或呼叫 clock/GPU query API。測試 targets 不得被 link 進正式 APK；Release 仍保留最低限度 fatal-error logging。
+
+現有 Windows \`src/debug.h\` 雖已使用 compile-time macros 包住 CPU profiling call sites，但它 include \`windows.h\` 並將 HRESULT/DWORD 放在 public declaration。Android port 必須先依 §13.2 抽離 platform-neutral error/diagnostic contract，再新增 Android logcat/monotonic-clock backend；本次 build scripts 不宣稱完成此 source refactor。
