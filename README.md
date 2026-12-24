@@ -35,6 +35,7 @@
 目前 Android native target 由 android/jni/Android.mk 明確列出：
 
 - src/platform/android/android_entry.c
+- src/platform/android/android_jobs.c（已加入 target source list；尚待 NDK compile）
 - src/renderer/vulkan/android_vulkan_smoke.c
 - Debug only：src/platform/android/android_debug_log.c
 
