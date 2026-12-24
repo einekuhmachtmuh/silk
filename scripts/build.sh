@@ -170,7 +170,23 @@ native_library="$output_root/ndk/libs/$android_abi/libsilk_android.so"
 
 # Keep manifest source immutable; only the generated package manifest changes by build mode.
 manifest="$package_root/AndroidManifest.xml"
-sed "s/android:debuggable=\"false\"/android:debuggable=\"$debuggable\"/" android/AndroidManifest.xml > "$manifest"
+if [[ "$mode" == debug ]]; then
+	sed \
+		-e "s/android:debuggable=\"false\"/android:debuggable=\"$debuggable\"/" \
+		-e '/<application/i\
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />' \
+		android/AndroidManifest.xml > "$manifest"
+	if ! grep -Fq 'android.permission.MANAGE_EXTERNAL_STORAGE' "$manifest"; then
+		echo "Debug manifest is missing MANAGE_EXTERNAL_STORAGE." >&2
+		exit 1
+	fi
+else
+	sed "s/android:debuggable=\"false\"/android:debuggable=\"$debuggable\"/" android/AndroidManifest.xml > "$manifest"
+	if grep -Fq 'android.permission.MANAGE_EXTERNAL_STORAGE' "$manifest"; then
+		echo "Release manifest must not request MANAGE_EXTERNAL_STORAGE." >&2
+		exit 1
+	fi
+fi
 if ! grep -q "android:debuggable=\"$debuggable\"" "$manifest"; then
 	echo "Failed to generate the $mode manifest debuggable attribute." >&2
 	exit 1
