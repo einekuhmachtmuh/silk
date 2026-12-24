@@ -1,31 +1,45 @@
-# 本輪工作報告（2026-12-24：Android Vulkan／GLSL 規畫深化）
+# 本輪工作報告（2026-12-24：MSYS2／NDK／Gradle build automation）
 
 ## 結論
 
-已重新閱讀 native-d3d11-stable-0.0/docs/WORK_PROMPT.txt、native-armv8-dev 的 Android Plan／Detail、工作狀態、既有報告及兩份 Windows baseline logs；重新核對 Android 12 CDD、GameActivity、Vulkan synchronization/render pass、mobile GPU best practices 與 Khronos GLSL for Vulkan 資料。
+已依 \`docs/WORK_PROMPT.txt\`、Android IMPLEMENT_PLAN／IMPLEMENT_DETAIL、既有工作報告與 Windows baseline logs，規劃並建立 MSYS2 UCRT64 下的 Android build environment checker 與 Gradle build driver。保留 \`debug\`、\`release\`、\`clean\` 三種介面。
 
-已更新：
-- docs/android/IMPLEMENT_PLAN.md：補入 mobile GPU optimization policy、tile-based memory traffic、thermal sustained performance、renderer resource lifetime 與 build/profiling gates。
-- docs/android/IMPLEMENT_DETAIL.md：補入 Vulkan 1.1 synchronization contracts、binary semaphore/fence lifecycle、non-coherent memory、image layout、SPIR-V/GLSL compilation、ABI/reflection、derivatives、subgroup 與 feature gates。
-- docs/WORK_PROMPT.txt：改寫為 Android 12 AArch64 Vulkan／GLSL branch 提示，移除 Windows D3D11 build／HLSL workflow 作為本 branch 規範，並明確區分舊 logs。
-- docs/VULKAN_GL_OPT_GUIDE：新增快速優化指引。
-- docs/D3D_11_1_OPT_GUIDE：刪除，避免與新 branch graphics target 混淆。
-- docs/android/WORK_STATUS.md：記錄本輪規畫工作與未執行驗證。
+本輪只完成 build automation scripts 與文件契約；**沒有完成 Android project scaffold，也沒有執行 Android build 或產生 APK**。
 
-## 查證後的決策修正
+## 修改檔案
 
-1. Android 12 CDD §7.1.4.2 對有 screen/video output 的裝置使用 SHOULD 支援 Vulkan 1.1；不是 unconditional MUST。因此 Vulkan 1.1 是本專案選定的最低 renderer baseline，啟動仍必須 query device API version、extensions、features、limits、queue、surface 與 formats。
-2. GameActivity 是 Android 官方建議的新 C/C++ intensive app 選項，但包含 Java-side component／native glue；「減少 wrapper」不能解讀為 APK 無 framework wrapper。
-3. Vulkan 1.1 baseline 不可未經 extension/core-version gate 使用 Synchronization2、timeline semaphore、dynamic rendering 等較新功能。baseline synchronization 使用 pipeline barriers、binary semaphores 與 fences。
-4. Mobile GPU optimization 不可假設所有 Android GPU 都是 tile-based；必須按 render graph 驗證 load/store、transient attachments、DRAM traffic、transparent overdraw、thermal state 與 sustained performance。
-5. GLSL 是 shader source language，SPIR-V 是 intermediate representation，Vulkan 是 host API；GLSL #version 不能單獨決定 Vulkan target environment。建置須明確 target Vulkan 1.1，並驗證 SPIR-V capabilities、descriptor/push-constant/vertex/storage ABI。
+- \`scripts/check_android_env.sh\`（新增）：檢查 MSYS2 UCRT64、\`NDK_ROOT\`、NDK host tools、Android SDK Platform 31、Build-Tools、指定版本的 SDK CMake/Ninja package、JDK（java + javac）；repo 有 GLSL source 時才要求 \`glslc\` 與 \`spirv-val\)。提供 \`--environment-only\` 與 \`--build\`。
+- \`scripts/build.sh\`（修改）：保留三種模式。Debug 透過 Gradle Wrapper 建置 Debug APK、執行 unit/native verification tasks；Release 建置 Release APK 並執行 package audit；clean 執行 Gradle clean（若 Wrapper 存在）並清除 build/dist/Android intermediate outputs。
+- \`docs/android/BUILD_ENVIRONMENT.md\`（新增）：記錄環境變數、工具檢查、Gradle property/task contract、Debug macro policy 與目前阻礙。
+- \`docs/android/IMPLEMENT_PLAN.md\`（更新）：新增 MSYS2 build orchestration 規畫。
+- \`docs/android/IMPLEMENT_DETAIL.md\`（更新）：新增 scripts、Gradle tasks、CMake flags 與 Debug／Release compile-time instrumentation contract。
+- \`docs/android/WORK_STATUS.md\`（更新）：記錄本輪狀態與未執行項目。
+- \`docs/LAST_WORK_REPORT.md\`（本文件）：完整覆寫本輪報告。
 
-## 既有測試紀錄的適用範圍
+## 工具鏈決策
 
-tests/compile.log 與 tests/debug.log 保留為 Windows D3D11 baseline。它們可描述舊 branch 的編譯、regression、D3D11 FL 11_1 runtime 與 profiler scopes；不能證明 Android NDK build、SPIR-V validity、Vulkan pipeline creation、APK packaging、Android lifecycle 或任何 Android GPU performance。
+1. NDK root 僅由 \`NDK_ROOT\` 指定；SDK root 由 \`ANDROID_SDK_ROOT\`（或 \`ANDROID_HOME\`）指定。
+2. Gradle Wrapper 是唯一 Gradle entry point；JDK major version 不硬編碼，需與未來鎖定的 Wrapper／AGP 相容。
+3. \`SILK_CMAKE_VERSION\` 指定 Android SDK 中實際安裝且 Gradle 將使用的精確 CMake package；同 package 必須有 Ninja。
+4. CMake 不能在本輪直接排除：WORK_PROMPT 已明定 CMake + Gradle externalNativeBuild。Gradle 會間接呼叫 Android SDK CMake/Ninja；不需再從 MSYS2 安裝另一套 CMake/Ninja，也不由 shell script 自行維護第二套 build graph。
+5. Debug 以 \`SILK_DEBUG\` compile-time macro 開啟 profiling／diagnostics，並以獨立 test-build flag 控制 native tests；Release 移除高頻 instrumentation/test targets，但保留 fatal diagnostics。
 
-## 遞迴影響與未執行項目
+## 已確認的阻礙與限制
 
-本輪只修改規畫文件／工作提示／快速指引，未修改 C source、HLSL、assets、Windows tests、Android build files 或 runtime code。未執行 Android NDK/CMake/Gradle build、glslc／spirv-val、APK/AAB audit、Vulkan validation layer、Android 12 實機、視覺比較或性能測試。故本輪沒有 source/build/runtime PASS 可報告。
+目前 branch 尚無 \`gradlew\`、\`gradle/wrapper\`、\`settings.gradle(.kts)\`、\`app/build.gradle(.kts)\`、Android manifest／Activity、CMakeLists 或 Android native entry。故 \`scripts/check_android_env.sh --build\` 會在缺少 project prerequisites 時停止；這是預期的 fail-fast 行為，不是 build failure 的測試結果。
 
-下一步應先指定實際 Android 12 arm64 device（GPU vendor/model/driver），鎖定 NDK／AGP／GameActivity／shader compiler 版本，建立最小 CMake/Gradle target 與 Vulkan capability probe，再進入 core compile closure 和 shader ABI manifest。
+現有 \`src/debug.h\` 雖有 \`SILK_DEBUG_*\` compile-time macros，但 include \`windows.h\` 並公開 HRESULT／DWORD；\`src/debug.c\` 也依賴 Win32 lock、QPC、OutputDebugString。這些程式碼不能直接納入 Android target，必須先按 IMPLEMENT_DETAIL §13.2 抽離 platform-neutral diagnostics，再建立 Android backend。這次沒有修改 source。
+
+## 驗證與未執行項目
+
+- 已透過 GitHub repository contents/tree 確認目前沒有 Gradle Wrapper、Android app module 或 CMakeLists。
+- 已檢查既有 Makefile：它是 MinGW／Win32／D3D11／HLSL build，不能作為 Android build driver。
+- 已檢查既有 debug macros：CPU profiling call sites 受 compile-time macros 控制；但 Windows backend 尚未跨平台化。
+- 未在使用者的 MSYS2 UCRT64 環境執行 \`check_android_env.sh\`；本輪無法讀取使用者本機的 \`NDK_ROOT\`、SDK、JDK 安裝。
+- 未執行 Gradle Wrapper、CMake configure、Ninja、NDK Clang、glslc、spirv-val、native tests、APK/AAB packaging、ELF/APK audit 或 Android device test。
+- 未修改 \`tests/compile.log\`、\`tests/debug.log\`；它們仍是 Windows D3D11 baseline，不能作為 Android 證據。
+- 因尚無 Android Gradle project，本輪沒有 build PASS／APK／runtime PASS 可報告。
+
+## 下一步必要工作
+
+建立最小 Android Gradle project、Wrapper 與 CMake shared-library target；將 \`silkNdkRoot\`、\`silkCmakeVersion\`、\`SILK_DEBUG\`、native test flags 實際接入 AGP/CMake；實作 \`:app:verifyDebugNative\` 與 \`:app:verifyReleasePackage\`。之後才可在使用者 MSYS2 環境執行 environment check、Gradle build、SPIR-V validation、APK/ELF audit，並逐步加入 Android source。
