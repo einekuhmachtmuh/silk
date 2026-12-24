@@ -205,8 +205,27 @@ CPU 最佳化優先序：
 1. **Profile before tune：**在 Android device 量測每個 fixed-step function、geometry flush、normal/seam、collision/contact、input、render prepare、asset decode、upload 與 thread scheduling。記錄 p50/p95/p99、frame deadline misses、frequency/thermal 狀態。
 2. **Data locality：**依實際 hot loop 評估 SoA/AoSoA、contiguous ranges、working-set、cache-friendly adjacency、scratch reuse、避免 heap churn、temporary allocation pooling。
 3. **AArch64 compiler vectorization：**先確認 Clang optimization report、alignment、alias contract、loop dependencies；再評估 NEON intrinsics。不得假設手寫 SIMD 一定快，也不得用未對齊／違反 aliasing 的方式交換 correctness。
-4. **Parallel ranges：**保留 disjoint writes 與 join barriers。Worker 數扣除 render/main owner，限制 oversubscription；不預設 affinity pinning，不假設所有 Android big.LITTLE topology 相同。
+4. **Parallel ranges：**Android 官方遊戲效能指引建議 Game Thread／Render Thread 分工，並視 workload 使用 worker threads；本專案保留多執行緒，但 worker 只處理 disjoint CPU ranges 並以 join barrier 發布結果。Bionic pthread 是目前 native jobs backend，不代表固定 worker 數就是最佳值。Worker 數扣除 Game／Render owner，限制 oversubscription；不預設 affinity pinning，不假設所有 Android big.LITTLE topology 相同。以 Perfetto／system trace、frame deadline 與 sustained thermal 結果調整。
 5. **Algorithmic reduction：**優先消除重複 derived data、只重建 dirty region、減少不必要的 collision candidates、reuse sparse contact/normal buffers；每一項需有相同輸入 regression 和端到端收益。
+
+
+### 7.6 Android multithreading policy
+
+Android Developers 的遊戲效能文件建議典型架構分離 Game Thread 與 Render Thread，並依工作負載使用 worker threads；thread scheduling 文件也建議平行化可獨立執行的工作。這支持保留本專案的多執行緒設計，但不是「執行緒越多越快」或「Vulkan 自動平行化」的證明。
+
+- NativeActivity glue/event loop、Game Thread、Vulkan Render Thread 與 CPU worker 是不同責任；不得把 lifecycle callback、simulation state owner 與 Vulkan queue owner 混為一談。
+- CPU worker 只執行 disjoint ranges；不得呼叫 JNI、Android framework callback、Vulkan queue、command buffer recording 或 present。
+- Android native jobs backend 使用 Bionic pthread；Bionic 提供 pthread functionality，不需要額外假設獨立 libpthread.so。
+- 現行 android_jobs.c worker 上限為 4；worker_count=0 時以 online CPU count 減去兩個 owner slots 作為初始值，再受上限限制。這是保守的初始 oversubscription guard，不是已量測的最佳配置；低於三個 online CPUs 或 CPU count 不可查時使用 caller-thread fallback。
+- 不設定 CPU affinity；不假設 online CPU count 等於同質高效能核心數。worker 數、priority 與 render/game overlap 需在實機以 Perfetto/system trace、p50/p95/p99 frame time、missed deadlines 及 sustained thermal profile 驗證。
+- Native worker 不呼叫 Java 時不需要 JNI attach；若未來 worker 要呼叫 Java，須另依 Android NDK JNI threading rules 審核 attach/detach 與 ClassLoader。
+
+官方依據：
+- Android Developers, **Configure system tracing**（Multithreading）：https://developer.android.com/games/optimize
+- Android Developers, **Analyze thread scheduling**：https://developer.android.com/agi/sys-trace/threads-scheduling
+- Android Developers, **Better performance through threading**：https://developer.android.com/topic/performance/threads
+- Android Developers, **Optimize thermal and CPU performance with ADPF**：https://developer.android.com/games/optimize/adpf
+- Android NDK, **JNI tips**（Threads）：https://developer.android.com/ndk/guides/jni-tips
 
 ### 7.2 Vulkan renderer：明確控制 GPU work
 
@@ -334,8 +353,8 @@ Shader pipeline 固定 glslc（NDK Vulkan shader compiler）或明確鎖定的 g
 |---|---|---|
 | 0. Source／platform audit | source dependency graph、portable header、NativeActivity lifecycle/input contract、Android API/ABI matrix、API → public .so → IPC/syscall traceability ledger、asset inventory | 所有 Windows/D3D/COM/WIC/thread/clock dependency 有 owner 和替代方案；每個 external symbol 有 library/provider；沒有未識別 Win32 type leakage 或 private system-library dependency |
 | 1. NDK／APK skeleton | ndk-build + Android.mk/Application.mk、API31 arm64-v8a、NativeActivity smoke entry、SDK CLI package、logcat、ELF/APK dependency audit、Debug runtime diagnostics | Linux/MSYS2 clean build、APK signature/alignment/manifest/native library audit；Debug logger 啟動時 O_TRUNC／ftruncate 覆蓋 log，持續 flush lifecycle 與畫面離開事件，並以 SESSION_BEGIN／SESSION_END 標示 session；保留 Android debuggerd handlers；實機驗證仍須收集 `/storage/emulated/0/debug.log` 並由使用者手動取代 `tests/debug.log`；APK contains no Win32/D3D binary；DT_NEEDED closure 僅含核准 public NDK 或明確隨 APK 打包的 runtime |
-| 2. Vulkan surface smoke | Vulkan instance/device/graphics+present queue selection、Android surface、swapchain、one-shot clear/present、resize/config recreation、bounded OUT_OF_DATE/SUBOPTIMAL/SURFACE_LOST retry | 先通過 Debug/Release NDK build 與 ELF dependency audit；再以實機驗證 Vulkan 1.1 capability、clear/present、pause/resume、surface recreate、orientation/config、swapchain error path；目前 source 已接入但 build/device gate 未通過 |
-| 3. Portable core port | math/profile/geometry/scene/body/stocking/skirt/camera/picking、pthread jobs、neutral diagnostics | C test suite on target or host; geometry/numeric/serial-parallel regressions; no OS-specific headers in core |
+| 2. Vulkan surface smoke | Vulkan instance/device/graphics+present queue selection、Android surface、swapchain、one-shot clear/present、resize/config recreation、bounded OUT_OF_DATE/SUBOPTIMAL/SURFACE_LOST retry | Debug NDK build、APK package/signature/alignment/ELF checks 已通過；實機已驗證 Vulkan 1.1 capability、surface/swapchain、one-shot clear/present 與 resize recreation。Pause/stop lifecycle events 已記錄；resume-after-pause、orientation/config-change、surface-lost/out-of-date error paths 仍待實測，故 Phase 2 僅 happy path 部分通過，未整體結案 |
+| 3. Portable core port | math/profile/geometry/scene/body/stocking/skirt/camera/picking、Android pthread jobs、neutral diagnostics | Android POSIX jobs backend source 已加入 target 並通過臨時 host pthread stress harness；尚未完成 NDK build、core source integration、Android test target、geometry/numeric/serial-parallel regression 或 neutral diagnostics；仍未結案 |
 | 4. Scene／asset integration | AAssetManager、AImageDecoder、CPU pixel buffers、Vulkan textures/buffers、body/garment scene | 所有必需 asset inventory loaded; scene topology/UV/seams/bounds/material mapping valid; no placeholder |
 | 5. Input／simulation integration | touch/mouse/stylus gesture owner、fixed-step, drag/release, skirt and hosiery contact | deterministic interaction/lifecycle tests; no capture leaks, duplicate owner, simulation divergence |
 | 6. Vulkan material renderer | skin/brief/skirt/hosiery pipelines、shadows、transparent order、sRGB/color management | fixed test scenes and image comparison; all required pipeline variants and blending/depth states validated on device |
