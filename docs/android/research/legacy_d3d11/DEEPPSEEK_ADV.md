@@ -10,7 +10,7 @@
 
 本文件分開記錄 DeepSeek 的文字建議、專案 source／規格事實，以及使用者提供照片中可直接觀察的現象。
 
-1. **DeepSeek 建議原文：**已完整讀取 [deepseek_markdown_20261223_28c703.md](deepseek_markdown_20261223_28c703.md)。主要提案包括 anisotropic GGX、LTC sheen、應變相關孔隙率、孔隙／纖維體透射、Fresnel、多尺度 footprint 與透明合成。
+1. **DeepSeek 建議原文：**已完整讀取 [DEEPSEEK_HLSL_PROPOSAL.md](DEEPSEEK_HLSL_PROPOSAL.md)。主要提案包括 anisotropic GGX、LTC sheen、應變相關孔隙率、孔隙／纖維體透射、Fresnel、多尺度 footprint 與透明合成。
 2. **專案規格與現況：**核對 WORK_PROMPT、IMPLEMENT_PLAN §8–9.1、IMPLEMENT_DETAIL §7.10、HOSIERY_PHYSICS_ROADMAP、HOSIERY_DENIER_AND_RENDERING、legacy D3D11 optimization guide (removed from active docs)、目前 hosiery／skin HLSL、renderer 與最新人工 logs。
 3. **目標照片：**使用者指定 [原始 PNG 來源網址](https://pbs.twimg.com/media/FZKcu4DaMAg3ag6?format=png&name=4096x4096)，並直接上傳了圖片。本輪可實際檢視的附件副本為 **1887×2048、RGB、WebP、附 sRGB ICC profile**，未包含可用的相機／曝光 EXIF 資料。因此以下是對目前可讀附件影像的定性觀察；不宣稱已取得 URL 所指原始 4096 尺寸 PNG 的完整位元資料，也不進行像素級材質反演。
 
@@ -378,14 +378,14 @@ DeepSeek 提出 footprint 增大時同步聚合 color、alpha、reflection、nor
 
 ## 11. 專案內部規格與 source 索引
 
-- [WORK_PROMPT.txt](WORK_PROMPT.txt)：固定 scope、材料優先序、白色診斷背景、HLSL gate 與測試政策。
-- [IMPLEMENT_PLAN.md §8–9.1](IMPLEMENT_PLAN.md)：優化採納順序、HLSL 前置閘門、render pass 與 hosiery input gate。
-- [IMPLEMENT_DETAIL.md §7.10](IMPLEMENT_DETAIL.md)：目前 shader、材質參數、C/HLSL ABI 與 render integration。
-- [HOSIERY_PHYSICS_ROADMAP.md](HOSIERY_PHYSICS_ROADMAP.md)：物理模型與驗收目標。
-- [HOSIERY_DENIER_AND_RENDERING.md](HOSIERY_DENIER_AND_RENDERING.md)：120D、褲襪量測、紡織外觀研究與校準限制。
-- [SILK_REF.md](SILK_REF.md)：`silk.html` legacy source audit；不是新物理材質規範。
-- [D3D_11_1_OPT_GUIDE](D3D_11_1_OPT_GUIDE)：D3D11.1／SM5.0 API、HLSL 與效能風險索引。
-- [tests/compile.log](../tests/compile.log)、[tests/debug.log](../tests/debug.log)：目前人工 build／runtime 紀錄；數值解讀依各 scope 的實際涵蓋範圍。
+- [WORK_PROMPT.txt](../../../WORK_PROMPT.txt)：固定 scope、材料優先序、白色診斷背景、HLSL gate 與測試政策。
+- [IMPLEMENT_PLAN.md §8–9.1](../../IMPLEMENT_PLAN.md)：優化採納順序、HLSL 前置閘門、render pass 與 hosiery input gate。
+- [IMPLEMENT_DETAIL.md §7.10](../../IMPLEMENT_DETAIL.md)：目前 shader、材質參數、C/HLSL ABI 與 render integration。
+- [HOSIERY_PHYSICS_ROADMAP.md](../../HOSIERY_PHYSICS_ROADMAP.md)：物理模型與驗收目標。
+- [HOSIERY_DENIER_AND_RENDERING.md](../../HOSIERY_DENIER_AND_RENDERING.md)：120D、褲襪量測、紡織外觀研究與校準限制。
+- [SILK_REF.md](../../legacy/SILK_REF.md)：`silk.html` legacy source audit；不是新物理材質規範。
+- [D3D_11_1_OPT_GUIDE] (legacy D3D11 guide removed; not applicable to Android)：D3D11.1／SM5.0 API、HLSL 與效能風險索引。
+- [tests/compile.log](../../../../tests/compile.log)、[tests/debug.log](../../../../tests/debug.log)：目前人工 build／runtime 紀錄；數值解讀依各 scope 的實際涵蓋範圍。
 
 ## 12. 第二輪實機影像比較與渲染方法修訂（2026-12-23）
 
