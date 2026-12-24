@@ -583,7 +583,7 @@ Vulkan 1.1 capability、surface/swapchain creation、one-shot clear/present 與 
 ### Current implementation boundary
 
 - CPU core scene build、validation、CPU picker API、Android Debug source compile 與上述裝置 startup 已有 evidence。
-- Picker 尚未接入 touch gesture owner；stocking.c／body_pose.c 尚未完整納入 Android runtime graph，hosiery ordinary/rise patch drag、skirt drag、fixed-step app frame integration 仍未完成。
+- 本節撰寫時 picker 尚未接入 touch gesture owner；後續 source integration 的現況見 §20。stocking.c／body_pose.c 尚未完整納入 Android runtime graph，hosiery ordinary/rise patch drag、skirt drag、fixed-step app frame integration 仍未完成。
 - Vulkan 仍是 one-shot clear/present smoke。沒有 CPU mesh upload、GLSL/SPIR-V pipeline、graphics pipeline、material pass、continuous frame loop 或 SILK scene rendering；正常黑畫面符合目前狀態。
 - Host core/jobs/touch tests 本輪未執行；Release NDK build 未驗證；沒有新一輪 gesture/visual/performance acceptance。
 
