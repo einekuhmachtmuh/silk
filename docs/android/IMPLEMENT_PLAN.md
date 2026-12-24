@@ -34,9 +34,9 @@
 來源優先序：
 
 1. 使用者固定的 scope、Android 12/AArch64 目標、盡量減少 APK wrapper、侵略式最佳化與視覺目標。
-2. docs/HOSIERY_PHYSICS_ROADMAP.md、docs/HOSIERY_DENIER_AND_RENDERING.md：材料物理與光學模型、量測與校準邊界。
+2. docs/android/HOSIERY_PHYSICS_ROADMAP.md、docs/android/HOSIERY_DENIER_AND_RENDERING.md：材料物理與光學模型、量測與校準邊界。
 3. 本 branch 起始 source 的實際行為與資料契約：src/、shaders/、textures/、tests/。
-4. silk.html 與 docs/SILK_REF.md：預設場景、幾何、legacy solver/shader、相機、picking、互動及時間順序的可追溯 reference；不是新物理模型的權威。
+4. silk.html 與 docs/android/legacy/SILK_REF.md：預設場景、幾何、legacy solver/shader、相機、picking、互動及時間順序的可追溯 reference；不是新物理模型的權威。
 5. Android NDK、Android 12 CDD、GameActivity、Bionic/linker、Binder、Android security、Vulkan、Khronos SPIR-V 與相關 Android 官方文件：作為 app-facing API／ABI／security boundary 依據。官方文件描述 API 能力，不替代本專案實際 ELF／APK audit 與實機測試。
 6. 本文件定義系統架構與順序；IMPLEMENT_DETAIL.md 定義函式、owner、錯誤處理、同步與驗收契約；WORK_STATUS.md 是本 branch 當前狀態摘要。
 
