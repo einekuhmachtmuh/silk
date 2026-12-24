@@ -164,3 +164,5 @@ Windows branch 原有 docs/WORK_STATUS.md、docs/IMPLEMENT_PLAN.md、docs/IMPLEM
 - 未修改 docs/WORK_PROMPT.txt；既有 Windows build evidence 保留原樣。
 - build.sh 的 Gradle task contract 要求未來 app module 提供 :app:verifyDebugNative 與 :app:verifyReleasePackage；Gradle project 建立時必須實作，不可只留下未使用 task 名稱。
 - CMake + Gradle externalNativeBuild 是 WORK_PROMPT 已定的路徑；SDK CMake package 所附 Ninja 由 Gradle 間接呼叫，不另要求 MSYS2 standalone CMake/Ninja。
+
+- Scripts static syntax check: `bash -n` for `check_android_env.sh` and `build.sh` passed in the available shell runtime; this is not an MSYS2 execution or Android build test.
