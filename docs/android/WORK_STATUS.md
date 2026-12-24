@@ -407,6 +407,7 @@ Vulkan 1.1 capability、surface/swapchain creation、one-shot clear/present 與 
 - Android Developers 的遊戲效能文件建議典型 Game Thread + Render Thread，並視工作負載使用 worker threads；thread scheduling 文件建議平行化可獨立執行的工作。
 - 因此本專案保留多執行緒；不因 Windows D3D11.1 歷史限制而將 Android 改為全面單執行緒。
 - 這些官方文件不代表執行緒越多越快，也沒有為本專案提供固定 worker 數、pthread pool 大小或 GPU command recording 效能數字。
+- Android 官方文件亦指出 Vulkan 可由多個 render threads 平行準備 graphics commands；這與本輪 CPU jobs pool 分離。若未來 profiling 證明 command recording 是 bottleneck，需另建 render-command worker/command-pool ownership，不把現有 CPU jobs callback 直接改成 Vulkan calls。
 - Android 官方文件沒有規定必須使用 pthread；本專案因 native C11 target 而選用 NDK/Bionic POSIX pthread 作為 jobs backend（pthread API 由 libc 提供，不需額外 libpthread）。不引入 JNI worker。Game Thread／Render Thread 的分離仍待 renderer integration 實作，現行 NativeActivity smoke loop 仍未建立獨立 Render Thread。
 
 官方來源：
