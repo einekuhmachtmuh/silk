@@ -107,6 +107,7 @@ APK runtime asset path 以 `AAssetManager` root-relative path 表示，例如 `s
 
 - Debug：`SILK_DEBUG=1`、`NDK_DEBUG=1`，產生 symbols 與 instrumentation build。
 - Release：`SILK_DEBUG=0`、`NDK_DEBUG=0`，compile-time 移除高頻 profiling/test instrumentation，保留必要 fatal diagnostics。
+- CPU/GPU renderer profiling 的硬性 gate：首次加入 frame preparation／draw pass 時，同一批加入 SILK_DEBUG compile-time-gated CPU scopes 與 GPU timestamps；Release 不建立 query pools 或 sample state。GPU query 依實際 queue timestamp support／valid bits 與 timestamp period，fence 完成後讀取，不 busy-wait；CPU submit、GPU pass、queue wait、present 分開記錄。不得逐 frame 同步寫檔。
 - Host-only jobs regression：bash scripts/test_android_jobs.sh；直接編譯 android_jobs.c 與 android_jobs_test.c。
 - Host-only CPU core regression：`bash scripts/test_android_core.sh`；編譯 core_app、profile／geometry／scene、skirt、renderer_pick 與 Android POSIX pthread jobs backend，覆蓋 scene initialization/ownership、borrowed-pointer rebase、picker transaction 與 teardown。這是 POSIX host test，不是 Android/Bionic test。
 - Host-only touch regression：bash scripts/test_android_touch.sh；編譯 math.c、camera.c、touch_gesture.c 與 android_touch_gesture_test.c，覆蓋 yaw/pitch、Centroid pan、atan2 roll、ratio zoom、pointer reorder/third-pointer/no-promotion。這些 host runners 均可用 CC=clang 切換 compiler，或設定 SILK_TEST_SANITIZERS=1 啟用 AddressSanitizer／UndefinedBehaviorSanitizer；不使用 NDK，也不驗證 Bionic。
@@ -125,10 +126,11 @@ Logger 不等到 shutdown 才第一次寫檔：啟動時寫入 `SESSION_BEGIN` �
 
 ## 6. Current scaffold limitation
 
-`tests/compile.log` 的既有 Host=windows build 使用 NDK 30.0.16248370、Android API 31、Build-Tools 37.0.0；記錄前一版 arm64-v8a 編譯 android_entry/input、math、camera、touch_gesture、jobs、Vulkan smoke 與 Debug logger，並完成 `.so` install、APK alignment 與 v3 signing。它不包含本輪新增的 core_app/profile/geometry/scene/skirt/renderer_pick/android_debug_scope，故不能作為本輪 rebuild evidence。
+tests/compile.log 現行內容記錄 Windows／MSYS2 host、NDK 30.0.16248370、Android SDK Platform 31、Build-Tools 37.0.0、JDK 17.0.12。它明確包含 android_entry.c、android_input.c、core_app.c、profile.c、geometry.c、scene.c、skirt.c、renderer_pick.c、android_jobs.c、android_vulkan_smoke.c、android_debug_scope.c 與 android_debug_log.c 的 arm64-v8a Debug compile，並記錄 shared-library link/install、AAPT2、ZIP alignment、APK package／ELF checks 與 apksigner v3 verification 成功。這份 log 證明該次 Debug source/build/package，不證明 Release build 或其後未重新建置的 source 改動。
 
-目前 `src/platform/android/android_entry.c` 在 event loop 前啟動一個 POSIX pthread worker，並以 `SilkCoreApp` 建立／驗證 CPU scene；Android.mk 納入 core_app、profile、geometry、scene、skirt 與 renderer_pick。這只是 source graph integration，本輪尚未重新執行 NDK Debug／Release build，也未在 Android/Bionic runtime 啟動驗證。新增 `scripts/test_android_core.sh` 是 POSIX host regression runner，本輪未執行且不能代替 Bionic test。Vulkan path 仍只建立 surface/swapchain 並 clear/present 一個 frame，沒有將 CPU scene 上傳 GPU 或繪製 SILK；正常黑畫面仍是預期。Asset decoder、SILK shaders/materials、持續 frame loop 與獨立 Render Thread 尚未整合。
+tests/debug.log 記錄 Xiaomi 22041219NY／Android 12／API 31／AArch64／Mali-G57 MC2：CPU core scene initialization 與 validation 成功，Vulkan 1.1 surface/swapchain one-shot clear/present 成功，resize recreation 成功；pause／stop lifecycle events 已記錄。兩個 monotonic event markers 的間隔約 3.408 s，是 scene initialization 的粗略 wall-clock 區間，不是獨立 CPU profiler sample，也不是 frame-time／GPU benchmark。Log 沒有 SESSION_END，不能僅據此推論 crash 或正常結束。
 
+現有 source graph 有 SilkCoreApp／CPU scene／picker，但 picker 尚未連接 touch gesture owner；stocking.c 與 body_pose.c 尚未納入 Android.mk，ordinary/rise hosiery drag、skirt drag 與完整 fixed-step app frame 尚未整合。scripts/test_android_core.sh、jobs、touch runners 尚無本輪執行 evidence；Release build 亦無 evidence。Vulkan 仍只建立 surface/swapchain 並 clear/present 一次，沒有 CPU scene GPU upload、GLSL/SPIR-V shader、graphics pipeline、material pass 或持續 frame loop；正常黑畫面仍是目前預期。
 官方參考：
 - Android NDK, **The ndk-build script** — https://developer.android.com/ndk/guides/ndk-build
 - Android NDK, **Android.mk** — https://developer.android.com/ndk/guides/android_mk

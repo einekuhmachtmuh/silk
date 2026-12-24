@@ -817,6 +817,21 @@ Android.mk 應只對 Debug target 加入 `-DSILK_DEBUG=1`；Release 加入 `-DSI
 Windows `src/debug.h` 仍為 Windows-specific，且本輪未修改其 backend。為使 `skirt.c` 可進入 Android source graph，該檔在 `__ANDROID__` 或 `SILK_ANDROID_CORE_HOST_TEST` 下改用 `android_debug_scope.h`；Android Debug target 由 `android_debug_scope.c` 提供 logcat／monotonic timing，Release macros 為 no-op 並省略該 translation unit。這只隔離 skirt instrumentation，其他 shared diagnostics API 仍待後續處理。
 
 
+
+
+### 18.4 CPU/GPU rendering performance instrumentation
+
+This is a hard implementation gate, not optional follow-up work. The first source change that adds CPU frame preparation, GPU upload/command recording, or a Vulkan draw pass must include the corresponding Debug-only measurement in the same change set.
+
+- CPU scopes: use SILK_DEBUG_CPU_BEGIN/END (or an equivalent platform-neutral scope API) around named scene/simulation, post-substep derived-data, upload preparation, command-recording and queue-submit stages. CPU duration for queue submission is not GPU execution time; fence wait, queue wait, present and frame pacing remain separate measurements.
+- GPU scopes: use Vulkan timestamp queries around actual command-buffer passes. Query availability and timestamp support on the queue that executes the commands; require timestampValidBits > 0, check timestampComputeAndGraphics and the stage support relevant to the queue, and convert ticks using that physical device's timestampPeriod. Mask/subtract timestamps using the queue family's valid-bit width so counter wrap is handled.
+- Query lifetime: allocate a bounded query ring per frame slot. Read a slot only after its submission fence signals; never busy-wait on query availability and never add vkQueueWaitIdle/vkDeviceWaitIdle to the steady-state frame path for profiling. Record unavailable, not zero, when the selected queue cannot provide the requested timestamp.
+- Sampling overhead: the current android_debug_scope.c CPU adapter emits one logcat line per completed scope and has no bounded aggregation. Do not extend this per-scope logging pattern to frame-frequency scopes: first add bounded sample retention/aggregation and low-frequency summaries (including dropped samples), and ensure measurement output does not synchronously fsync each frame. Report p50/p95/p99 and distinguish cold startup, warm operation and thermal steady state.
+- Release isolation: SILK_DEBUG=0 must preprocess away scope calls and omit GPU query-pool creation, timestamp commands, CPU sample storage and summary paths. Verify this at source/build level; a runtime-disabled profiler is not sufficient.
+- Evidence: record commit/build hash, Debug flags, device/GPU/driver, queue family, valid bits, timestamp period, frame slot, sample count/dropped count and unsupported reason. CPU/GPU pass durations do not equal end-to-end frame time; keep frame interval, deadlines, queue/present waits, upload bytes, synchronization and thermal status separately.
+
+At the time of this document update, the existing CPU macro adapter is Debug-only but logs each sample directly to logcat; there is no GPU timestamp profiler or complete render frame loop. These facts are not evidence of renderer profiling or a performance benchmark.
+
 ## 11. Debug-only Android system diagnostics
 
 - `SILK_DEBUG=1` builds include `android_debug_log.c`; `SILK_DEBUG=0` builds omit that translation unit and compile out its call sites. The generated Debug manifest alone declares `MANAGE_EXTERNAL_STORAGE`; both Debug and Release link `-lvulkan` because the Android surface/swapchain smoke source is part of the common target.

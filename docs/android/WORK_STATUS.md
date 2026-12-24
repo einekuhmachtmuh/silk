@@ -25,11 +25,11 @@
 | source 平台相依盤點 | 完成 | 依 include、型別、API 與模組責任分類 |
 | 建立本 branch | 完成 | 由 native-d3d11-stable-0.0 建立 |
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
-| Android ndk-build target | 前一版 Debug build/package evidence；本輪 core additions 未 build | `tests/compile.log` 記錄 arm64-v8a 編譯 android_entry/input、math、camera、touch_gesture、jobs、Vulkan smoke、Debug logger，並完成 `.so` install、APK alignment 與 v3 signing；不含本輪新增 core_app/profile/geometry/scene/skirt/picker/debug_scope |
-| Android C source port | CPU core／scene／picker source integration 完成；NDK rebuild 待驗證 | `SilkCoreApp` 已接入 profile、geometry、scene、skirt initial simulation 與 CPU picker；Android entry 啟動一個 jobs worker。新 source 的 NDK build、device startup cost、picker/touch owner integration 尚未驗證 |
-| Vulkan renderer | smoke path 實機 happy path 已驗證 | Vulkan 1.1 surface/swapchain、one-shot clear/present 與 resize recreation 成功；尚無 shader、pipeline、scene geometry 或持續 frame loop |
-| Android APK | 前一版 Debug APK package evidence | 舊 log 記錄 arm64 `.so` compile/install、APK alignment、v3 signature 與 package checks；不含本輪 core source，不能作為本輪 APK rebuild evidence；Release build 未驗證 |
-| Android 實機測試 | 既有 Vulkan smoke 部分通過；本輪觸控未測 | Xiaomi 22041219NY／Android 12／Mali-G57 MC2 已成功 surface/swapchain clear-present 與 resize；本輪沒有新 APK、input event 或 gesture 實機紀錄 |
+| Android ndk-build target | Debug build/package evidence 已包含目前 CPU core source graph | tests/compile.log 明確記錄 core_app/profile/geometry/scene/skirt/picker/android_debug_scope 等 arm64-v8a compile、shared-library link/install、APK alignment/signature/package checks；Release build 未驗證 |
+| Android C source port | CPU scene/core/picker 已編譯並在實機初始化；互動尚未接線 | SilkCoreApp、scene、skirt initial simulation 與 CPU picker 已納入 Android target；tests/debug.log 記錄 scene initialize/validate 成功。Picker 尚未接 gesture owner；stocking/body_pose runtime integration 與 numerical parity 未驗證 |
+| Vulkan renderer | surface/swapchain smoke happy path 部分通過 | Vulkan 1.1 surface/swapchain、one-shot clear/present 與 resize recreation 已在 Mali-G57 MC2 實機記錄；仍無 shader、pipeline、scene upload、material pass 或持續 frame loop |
+| Android APK | Debug build/package evidence 已記錄 | 現行 log 記錄 arm64 Debug .so compile/install、APK alignment、v3 signature 與 package checks；沒有 Release build evidence |
+| Android 實機測試 | CPU scene startup + Vulkan smoke 部分通過；互動未測 | Xiaomi 22041219NY／Android 12／Mali-G57 MC2 已成功初始化 CPU scene、clear/present 與 resize；沒有 touch picking／drag acceptance。SESSION_END 缺失，結束原因未定 |
 | Camera gesture input | Source 已接線；未驗證 | NativeActivity finger adapter、portable yaw/pitch、two-finger Pan/Roll/orthographic Zoom 已加入；CPU picker API 現已由 core 提供，但尚未接入 gesture ownership；host／NDK／device tests 未執行 |
 | 視覺／物理驗收 | 未執行 | Windows logs 不能代替 Android device evidence |
 
@@ -559,3 +559,37 @@ Vulkan 1.1 capability、surface/swapchain creation、one-shot clear/present 與 
 2. 在原 pinned NDK／SDK 環境執行 Debug 與 Release build，檢查 Bionic declarations、undefined symbols、DT_NEEDED、APK alignment/signature。
 3. 安裝新 Debug APK，檢查 core scene init logs、startup cost、worker shutdown 與 NativeActivity lifecycle；正常黑畫面仍是預期。
 4. 將 CPU picker 接入 gesture owner state machine，再驗證 hosiery ordinary/rise patch、skirt、blocked surfaces 與 background 的 input ownership。
+
+
+## 19. 2026-12-24 Debug core build／device evidence reconciliation and renderer profiling gate
+
+本節依目前 repository 中的 tests/compile.log 與 tests/debug.log 修正 §1、§16–§18 在較早時間點記錄的未驗證狀態。舊節保留歷史脈絡；現況以本節與兩份原始 logs 為準。本輪沒有修改或代寫任何 test log。
+
+### Build/package evidence（tests/compile.log）
+
+- Host：Windows／MSYS2；NDK revision 30.0.16248370；Android SDK Platform 31；Build-Tools 37.0.0；Java 17.0.12。
+- Log 明確列出 arm64-v8a Debug compilation：android_entry.c、android_input.c、math.c、camera.c、touch_gesture.c、core_app.c、profile.c、geometry.c、scene.c、skirt.c、renderer_pick.c、android_jobs.c、android_vulkan_smoke.c、android_debug_scope.c、android_debug_log.c。
+- Shared library link/install、AAPT2、ZIP alignment、APK package／ELF checks 與 apksigner v3 verification 均有成功輸出。
+- 此為該 log 所代表 source snapshot 的 Debug build/package evidence；沒有 Release build evidence，也不自動涵蓋本節之後新增的修改。
+
+### Device runtime evidence（tests/debug.log）
+
+- Timestamp UTC：2026-12-24T13:53:00Z。Device：Xiaomi 22041219NY；Android 12／API 31；AArch64；8 online CPUs；GPU Mali-G57 MC2；Vulkan loader API 1.1.0、physical-device API 1.1.177。
+- CPU core scene initialize started／completed-and-validated events 均存在。以兩個 monotonic event timestamp 相減，間隔約 3.408 s；這是涵蓋 scene initialize call 的粗略 wall-clock interval，不是 scope profiler measurement，也不是純 CPU execution time。
+- APP_CMD_INIT_WINDOW 後 Vulkan surface/swapchain smoke one-shot clear/present 成功；APP_CMD_WINDOW_RESIZED 後 recreation 成功。Pause、lost-focus、term-window、stop、destroy events 已記錄。
+- GPU capability snapshot 記錄 queue timestampValidBits=64 與 timestampPeriod=76.923080 ns；這只表示診斷快照所見 queue/device timing properties，不代表本專案已執行任何 GPU timestamp query 或取得 GPU performance result。
+- Log 沒有 SESSION_END。雖有 APP_CMD_DESTROY，仍不能只憑缺少 finish marker 判斷 app crash、force-stop 或正常結束。
+
+### Current implementation boundary
+
+- CPU core scene build、validation、CPU picker API、Android Debug source compile 與上述裝置 startup 已有 evidence。
+- Picker 尚未接入 touch gesture owner；stocking.c／body_pose.c 尚未完整納入 Android runtime graph，hosiery ordinary/rise patch drag、skirt drag、fixed-step app frame integration 仍未完成。
+- Vulkan 仍是 one-shot clear/present smoke。沒有 CPU mesh upload、GLSL/SPIR-V pipeline、graphics pipeline、material pass、continuous frame loop 或 SILK scene rendering；正常黑畫面符合目前狀態。
+- Host core/jobs/touch tests 本輪未執行；Release NDK build 未驗證；沒有新一輪 gesture/visual/performance acceptance。
+
+### CPU/GPU performance measurement rule
+
+- 已把同批量測要求加入 docs/WORK_PROMPT.txt、Plan、Detail、Vulkan optimization guide 與 Build Environment。
+- 任何首次實作 CPU frame preparation／render submission 或 Vulkan draw pass 的 source change，都必須同批加入 Debug compile-time CPU scope 與 GPU timestamp instrumentation。
+- GPU timestamp 需查實際 queue 的 valid bits／stage support，以 timestamp period 換算、處理 wrap，並在 frame fence 後讀 query ring；Release 必須 compile out query pool 與 profiler state。
+- 現有 android_debug_scope.c CPU API 是每次 scope 直接輸出 logcat，尚無 bounded aggregation；不得直接把這種逐筆 logging 擴大到 frame-frequency hot path。正式 renderer profiling 前要先有 bounded samples、低頻 percentile summary 與 instrumentation-overhead 控制。

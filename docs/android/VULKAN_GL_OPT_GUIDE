@@ -69,7 +69,9 @@ SILK Vulkan + GLSL 快速優化指引
 [效能量測與專案專用約束]
 ------------------------
 - CPU time、GPU timestamp、queue wait、present/frame pacing、simulation fixed-step、upload 與 thermal status 分開記錄；GPU pass time 不等於 frame time。
-- Query ring 延遲回收，不 busy-wait；記錄 query availability、dropped sample、device loss 與 frame slot。
+- 任何首次加入 CPU frame preparation／Vulkan draw pass 的 source change，都要在同一批加入 SILK_DEBUG compile-time-gated CPU scopes 與 GPU timestamp scopes；Release 必須 compile out profiler state、query pools 與 timestamp commands。
+- Query ring 延遲回收，只在對應 frame-slot fence 完成後讀取，不 busy-wait；檢查 queue timestampValidBits／timestamp stage support，以 timestampPeriod 換算並處理 wrap；記錄 query availability、dropped sample、device loss 與 frame slot。Unsupported 標示 unavailable，不是 0 ms。
+- Hot-frame scopes 不逐筆 synchronous log/fsync；使用 bounded samples 與低頻 percentile summaries，並把 instrumentation overhead 納入解讀。
 - 量測 cold run、warm run、長時間 thermal steady-state；至少記錄 p50/p95/p99 frame time、missed frame、CPU/GPU utilization（可取得）、memory footprint、render scale、device/driver/API。
 - HOSIERY 保留每腿 far/near sort、back/front passes、alpha blend、depth test/write contract、shadow/skin receiver、固定背景與 camera/light capture。任何變更都需 matched visual comparison。
 - CPU simulation 初期是 authoritative；不允許每粒子同步 GPU readback。GPU compute migration 必須有 target-model CPU reference、完整 data ownership、barrier plan、error bound 與 end-to-end benchmark。
