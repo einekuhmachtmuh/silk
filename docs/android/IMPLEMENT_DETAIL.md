@@ -64,14 +64,15 @@
 - `android/assets/{shaders,textures,data}/`：APK runtime asset root；scripts 將一般檔案保留相對路徑封裝至 APK `assets/`，略過 `.gitkeep`。
 - `android/ASSETS.md`：定義 source/runtime asset 分層與 AAssetManager path contract。
 - `android/jni/Android.mk`、`android/jni/Application.mk`：ndk-build shared-library target 與 arm64-v8a/API 31 設定。
-- `src/platform/android/android_entry.c`：暫時的 `android_main` / `android_native_app_glue` lifecycle smoke entry；目前只記錄 window/focus/pause/resume，不含 Vulkan renderer、touch mapping 或 scene。
+- `src/platform/android/android_entry.c`：`android_main`／`android_native_app_glue` entry；記錄 window/focus/pause/resume，並在有效 window 建立 one-shot Vulkan surface/swapchain clear/present smoke；不含 touch mapping、scene 或持續 renderer。
 - `scripts/build.sh`、`scripts/check_android_env.sh`：host checks、直接 NDK build 與 SDK command-line APK package flow。
 - `build/`、`dist/`：generated build/package artifacts，禁止 commit。
 
 後續預定 additions：
 
-- `src/platform/android/android_lifecycle.c`、`android_input.c`、`android_assets.c`、`android_debug.c`、`android_jobs.c`、`android_clock.c`。
-- `src/renderer/vulkan/`：已建立目錄骨架，目前只有 .gitkeep；後續放 Vulkan device/surface/swapchain/resources/pipeline/draw/profile modules。
+- `src/platform/android/android_jobs.c`：已建立 Bionic pthread worker pool，加入 Android.mk；尚未由 app startup 初始化，也未與 portable core 整合。
+- 後續仍需新增 `android_lifecycle.c`、`android_input.c`、`android_assets.c`、`android_clock.c` 與 neutral diagnostics backend。
+- `src/renderer/vulkan/`：已包含 `android_vulkan_smoke.c/.h`，負責 Vulkan 1.1 surface/swapchain one-shot clear/present；後續放正式 device/resource/pipeline/draw/profile modules。
 - `shaders/vulkan/`：已建立目錄骨架，目前只有 .gitkeep；放 GLSL source，編譯後 SPIR-V 輸出至 android/assets/shaders/。
 - `android/assets/textures/` 與 `android/assets/data/` 放經選定及版本化的 runtime payload。
 - `tests/android/`：已建立目錄骨架，目前只有 .gitkeep；後續放 lifecycle/input/Vulkan/asset/device fixtures。
