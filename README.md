@@ -419,13 +419,13 @@ src/
     android/
       android_entry.c
   renderer/
-    vulkan/       # reserved; currently only .gitkeep
+    vulkan/       # isolated Android surface/swapchain smoke; not a complete renderer
 
 shaders/
   vulkan/         # reserved GLSL source directory
 
 tests/
-  android/        # reserved Android test directory
+  android/        # POSIX host jobs regression harness; Android device tests pending
 
 docs/
   WORK_PROMPT.txt
@@ -438,7 +438,7 @@ docs/
     WORK_STATUS.md
 ~~~
 
-src/renderer/vulkan/ 已包含獨立的 Android Vulkan surface/swapchain smoke source；shaders/vulkan/ 與 tests/android/ 仍只有 .gitkeep。Vulkan smoke source 不等於正式 renderer；Android pthread jobs backend 已建立但尚未完成 target build/core integration。
+src/renderer/vulkan/ 已包含獨立的 Android Vulkan surface/swapchain smoke source；shaders/vulkan/ 仍只有 .gitkeep，尚無 GLSL/SPIR-V pipeline；tests/android/ 現含 android_jobs_test.c 的 POSIX host regression harness，但不代表 Android NDK/Bionic test target 已建立。Vulkan smoke source 不等於正式 renderer；Android pthread jobs backend 尚未完成 NDK target build/core integration。
 
 ---
 
@@ -457,7 +457,7 @@ src/renderer/vulkan/ 已包含獨立的 Android Vulkan surface/swapchain smoke s
 
 目前 `tests/compile.log` 記錄 Windows host、NDK revision 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0 與 JDK 17.0.12；包含 `android_entry.c`、`android_debug_log.c`、`android_vulkan_smoke.c` 的 `[arm64-v8a] Compile`、shared-library link/install，以及 AAPT2、ZIP alignment、apksigner v3、APK entry／ELF package checks 成功輸出。`tests/debug.log` 記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2 的 Vulkan 1.1 surface/swapchain clear-present 與 resize recreation 成功；沒有 SESSION_END marker，不能推論 crash。兩份 logs 都早於本輪新增 android_jobs.c，不能證明該 backend 已經 NDK build。其他歷史 Windows D3D11 assertions、GPU timings、FPS 或 shader compile 結果仍不得複製成 Android PASS.
 
-目前 SILK_BUILD_TESTS=1 仍由 Android.mk 明確拒絕，因為 portable Android test targets 尚未建立。Host POSIX pthread test 通過不等於 Android regression suite 或 Bionic runtime 已通過。
+目前 SILK_BUILD_TESTS=1 仍由 Android.mk 明確拒絕，因為 portable Android test targets 尚未建立。可執行 bash scripts/test_android_jobs.sh 以 GCC／Clang 和可選 ASan／UBSan 重複測試 jobs backend；這是 host POSIX test，不等於 Android regression suite 或 Bionic runtime 已通過。
 
 ---
 
