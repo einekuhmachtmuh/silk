@@ -411,34 +411,25 @@ For hosiery/skirt/pose streams:
 
 Vulkan 1.1 baseline rules:
 
-- Host write → device read：HOST_COHERENT memory 不需 flush，但仍須遵守 map/unmap 與 submission lifetime；non-coherent memory 依 nonCoherentAtomSize 對齊 flush range。
-- Transfer write → vertex/index/uniform/storage/shader read：使用 VkBufferMemoryBarrier／vkCmdPipelineBarrier，指定正確 source/destination stage 與 access masks；queue submit 本身不是 memory dependency。
-- Image upload：依實際 subresource layout 執行 TRANSFER_DST_OPTIMAL 到 shader-read layout transition，記錄 image layout owner。
-- Render pass attachment dependency 優先用 render-pass/subpass dependency 表達；render pass 外部或 compute/transfer 交接才使用對應 pipeline barrier。
-- Queue-to-queue dependency 使用 semaphore；CPU reuse/destroy resource 以 fence 或明確 completion tracking 證明 GPU 已完成。Semaphore 不等於 host fence。
-- Swapchain acquire semaphore 由 acquire signal，submit wait 在第一個使用 swapchain image 的 stage；render-finished semaphore signal 後交給 present wait。Binary semaphore 依 signal/wait lifecycle 重用。
-- 每個 frame slot 的 command buffer、descriptor sets、upload slice、query slot 與 fence 有同一可追蹤 lifetime；先 wait 該 slot fence，再 reset command pool／覆寫資料。
-- vkQueueWaitIdle／vkDeviceWaitIdle 僅用於初始化、低頻重建或 shutdown，不得置於 steady-state frame loop。
-- Vulkan 1.1 baseline 使用 vkCmdPipelineBarrier、binary semaphore、fence；Synchronization2、timeline semaphore 若未啟用並確認 extension/core version，不得呼叫。
-
-- Explicitly model resource transitions and producer/consumer stages/access masks.
-- Transfer write → vertex/index/shader read barriers for uploaded resources.
-- Render target write → shader read for shadow textures, and color/depth writes → later pass dependency.
-- Avoid broad ALL_COMMANDS barriers when narrower valid dependencies suffice; correctness comes first.
-- Use fences/semaphores for queue/external synchronization; barriers for device memory dependencies. Do not confuse the two.
-- Vulkan 1.1 semaphore/fence baseline first; optional timeline semaphore only after feature/extension query and measurable benefit.
-- No unnecessary vkDeviceWaitIdle, vkQueueWaitIdle, CPU busy polling or per-frame readback.
-- Query timestamp only when timestampValidBits > 0; convert with timestampPeriod, handle wrap and valid bits. Unsupported GPU timing is “unavailable”, never fabricated as 0 ms.
+- Host write → device read：HOST_COHERENT memory 不需 flush，但仍須遵守 map/unmap 與 submission lifetime；non-coherent memory 依 nonCoherentAtomSize 對齊 flush range。Device write → host read 則須等待完成並依 non-coherent 規則 invalidate。
+- Transfer write → vertex/index/uniform/storage/shader read：使用 VkBufferMemoryBarrier／vkCmdPipelineBarrier，指定實際 producer/consumer stage 與 access masks；queue submit 本身不是 memory dependency。
+- Image upload：依每個 subresource 的實際 layout 執行 transfer-destination 到 shader-read layout transition；image barrier 必須涵蓋正確 mip/layer range，layout 由單一明確 owner 追蹤。
+- Render pass attachment dependency 優先用 render-pass/subpass dependency 表達；render pass 外部或 compute/transfer 交接才使用對應 pipeline barrier。避免把 ALL_COMMANDS + MEMORY_READ/WRITE 當成未分析的萬用修補。
+- Queue-to-queue dependency 使用 semaphore；CPU reuse/destroy resource 以 fence 或明確 completion tracking 證明 GPU 已完成。Semaphore 不等於 host fence；pipeline barrier 不替代跨 queue semaphore。
+- Swapchain acquire semaphore 由 acquire signal，submit wait 在第一個使用 swapchain image 的 stage；render-finished semaphore signal 後交給 present wait。Binary semaphore 依 signal/wait lifecycle 重用，不可在前一 signal 尚未消耗時再次 signal。
+- 每個 frame slot 的 command buffer、descriptor sets、upload slice、query slot 與 fence 有同一可追蹤 lifetime；先 wait 該 slot fence，再 reset command pool／覆寫資料／回收 descriptor。
+- vkQueueWaitIdle／vkDeviceWaitIdle 僅用於初始化、低頻重建或 shutdown 等明確同步點，不得置於 steady-state frame loop。
+- Vulkan 1.1 baseline 使用 vkCmdPipelineBarrier、binary semaphore、fence；Synchronization2、timeline semaphore 若未確認 core version/extension 並 enable feature，不得呼叫。
+- Timestamp query 僅在 queue family timestampValidBits > 0 時使用；依 timestampPeriod 換算，處理 valid bits wrap。unsupported 必須標示 unavailable，不可偽造為 0 ms。
 
 ### 8.4 Memory budget
 
-記錄 VkPhysicalDeviceMemoryProperties、heap size 與 memory budget extension（若有）及實際 allocation；不要把 DEVICE_LOCAL 當成獨立 heap 或保證最快。Suballocation 須符合 memory requirements、alignment、minMemoryMapAlignment、nonCoherentAtomSize 與 dedicated allocation requirements。VMA 可作候選但不是 Vulkan API requirement；需固定版本並記錄 allocation policy。
-
-- Record VkPhysicalDeviceMemoryProperties types/heaps and available budget extension only if supported.
-- Asset decode staging, persistent CPU geometry, GPU static geometry, dynamic rings, shadow targets, depth/color attachments, descriptor allocations and pipeline cache have separate accounting.
-- Reuse allocations/arenas where useful; avoid a custom allocator until fragmentation/driver allocation overhead is evidenced.
-- Handle allocation failure with exact requested size/type/usage diagnostics; no infinite retry.
-- On Android low-memory event, drop reloadable caches/decoded copies and mark assets dirty for reload; preserve minimum working set.
+- 記錄 VkPhysicalDeviceMemoryProperties、heap size、memory type flags，以及 VK_EXT_memory_budget（若支援）的 budget/usage；不可把 DEVICE_LOCAL 當成獨立 heap 或保證最快。
+- Asset decode staging、persistent CPU geometry、GPU static geometry、dynamic rings、shadow targets、depth/color attachments、descriptor allocations 與 pipeline cache 分開記帳。
+- Suballocation 須符合 VkMemoryRequirements、alignment、minMemoryMapAlignment、nonCoherentAtomSize 與 dedicated allocation requirements。VMA 可作候選但不是 Vulkan API requirement；需固定版本並記錄 allocation policy。
+- 優先重用 allocations/arenas；除非 fragmentation 或 driver allocation overhead 有證據，不先自製複雜 allocator。
+- Allocation failure 診斷需列 requested size/type/usage 與可用 heap；不得無限重試。
+- Android low-memory event 可丟棄可重建 caches／decoded copies，並標記 assets 待重新載入；保留最低必要 working set。
 
 ## 9. Vulkan pipeline／shader contract
 
