@@ -2,6 +2,14 @@
 
 本文定義 native-armv8-dev 的跨 host 建置方式。native library 由 NDK `ndk-build` 直接編譯；scripts 再使用 Android SDK Build-Tools 封裝與簽署 APK。不使用 Gradle、AGP、CMake 或 Ninja 管理 native build graph。
 
+## Repository path convention
+
+- Repository-relative paths、Bash variables、script arguments 與文件指令一律使用 POSIX/Linux path convention，以 `/` 分隔；不可使用 `\\` 或混合分隔符。
+- Linux 與 MSYS2 UCRT64 的 shell 內部都保留 POSIX path。外部環境變數若提供 Windows path，先用 `cygpath -u` 正規化。
+- 只有呼叫 Windows 原生 `.cmd`／`.bat` 或 PowerShell 時，才在 wrapper 邊界用 `cygpath -m` 轉成 drive-qualified、forward-slash path；不得在一般 script logic 中手動拼接 Windows path。
+- NDK 的輸出目錄參數也經同一 wrapper 轉換，避免 Windows backslash prefix 與後續 `/arm64-v8a` suffix 形成混合分隔符。
+
+
 ## 1. Host 與版本 pinning
 
 支援：
@@ -20,7 +28,7 @@ export JAVA_HOME='/path/to/jdk' # optional when java/keytool are on PATH
 bash scripts/check_android_env.sh --environment-only
 ```
 
-MSYS2 UCRT64 範例使用 MSYS path，例如 `/c/Android/Sdk/ndk/<version>`；scripts 會以 `cygpath` 正規化，並把 Windows `.cmd/.bat` 入口交給 PowerShell。不得把 `NDK_ROOT` 設成 SDK 根目錄或 NDK parent directory。
+MSYS2 UCRT64 範例使用 POSIX/MSYS path，例如 `/c/Android/Sdk/ndk/<version>`。所有 Bash 內部路徑都維持 `/`；外部 Windows path 先以 `cygpath -u` 正規化，只有 `.cmd/.bat`／PowerShell 呼叫邊界才以 `cygpath -m` 轉換。不得把 `NDK_ROOT` 設成 SDK 根目錄或 NDK parent directory。
 
 `SILK_NDK_REVISION` 必須與 `NDK_ROOT/source.properties` 的 `Pkg.Revision` 完全相同；`SILK_BUILD_TOOLS_VERSION` 必須是 SDK 中存在的目錄名稱。兩者都不會由 script 自動選取「最新版」。首次實際成功 build 後，應將這兩個值記錄在 build report，未確認前不可填造版本。
 
@@ -84,8 +92,8 @@ Optional：
 
 ## 4. Manual APK packaging pipeline
 
-1. aapt2 compile `android/res/values/strings.xml`。
-2. aapt2 link manifest/resource table，建立 binary manifest 和 unsigned base APK。
+1. 從 repository root 執行 `aapt2 compile --dir android/res -o <compiled-resources>`，讓 AAPT2 由 resource root 枚舉資源檔；此方式會重編該目錄內所有資源，適合目前規模很小的 scaffold。
+2. 將輸出的所有 `.flat` 檔案作為一般 input-file arguments 傳給 `aapt2 link`（不是 overlay-only 的 `-R` 參數），與 manifest、SDK Platform 31 的 `android.jar` 一起建立 unsigned base APK。
 3. zip 將未壓縮的 `lib/arm64-v8a/libsilk_android.so` 加入 package；`android/assets/` 的一般檔案遞迴加入 APK `assets/`，保留相對路徑並使用 ZIP compression；空目錄與 `.gitkeep` 不入包。
 4. `zipalign -P 16` 將未壓縮 `.so` 對齊 16 KiB page boundary，且必須在簽署前執行；apksigner sign 簽署；再執行 `zipalign -c -P 16`、apksigner verify、unzip entry check 及 llvm-readelf。
 5. Release APK 使用明確提供的 signing key；沒有 key 時 build fail-fast，不輸出假裝可發布的 unsigned release APK。
@@ -100,7 +108,7 @@ APK runtime asset path 以 `AAssetManager` root-relative path 表示，例如 `s
 - Release：`SILK_DEBUG=0`、`NDK_DEBUG=0`，compile-time 移除高頻 profiling/test instrumentation，保留必要 fatal diagnostics。
 - `SILK_BUILD_TESTS=1` 目前由 Android.mk 拒絕；portable Android test target 尚未完成。Debug build 不是 native regression suite PASS。
 - `scripts/build.sh` 會檢查 NDK output、APK signature、ZIP alignment、native library entry 與 ELF dynamic section；這些只是 build/package gate，不代表 APK 已在 Android device 安裝、啟動或通過 Vulkan runtime test。
-- 現有 `tests/compile.log`、`tests/debug.log` 是 Windows D3D11 baseline，絕不可覆寫或當作 Android evidence。
+- `tests/compile.log`、`tests/debug.log` 是跨工作階段證據紀錄，必須按每次內容中的 host／command／toolchain／target 判讀，不能依檔名假定平台。最近讀取時，`compile.log` 記錄 Windows host 的 NDK build 階段及 AAPT2 `bad resource path` 失敗；`debug.log` 為空檔，因此沒有 runtime/debug evidence。舊 Windows D3D11 數據不可轉述為 Android PASS；不得覆寫或偽造 logs。
 
 ## 6. Current scaffold limitation
 
