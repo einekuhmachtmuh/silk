@@ -124,4 +124,3 @@ APK runtime asset path 以 `AAssetManager` root-relative path 表示，例如 `s
 - Android Developers, **zipalign** — https://developer.android.com/tools/zipalign
 - Android Developers, **apksigner** — https://developer.android.com/tools/apksigner
 - Cygwin User's Guide, **cygpath** — https://cygwin.com/cygwin/cygwin-ug-net/cygpath.html
-- Android Developers, **AAPT2** — https://developer.android.com/tools/aapt2
