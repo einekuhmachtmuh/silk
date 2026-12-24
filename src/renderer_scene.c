@@ -1,7 +1,6 @@
 #include "renderer_scene.h"
 
 #include <math.h>
-#include <string.h>
 
 static int silk_renderer_scene_is_finite_vec3(SilkVec3 value)
 {
@@ -14,12 +13,12 @@ static int silk_renderer_scene_mesh_is_valid(
 	const SilkRendererSceneMesh *mesh)
 {
 	if (mesh == NULL ||
-		mesh->role < SILK_RENDERER_SCENE_MESH_TORSO_YOKE ||
-		mesh->role > SILK_RENDERER_SCENE_MESH_HOSIERY_RIGHT ||
-		mesh->material < SILK_RENDERER_SCENE_MATERIAL_SKIN ||
-		mesh->material > SILK_RENDERER_SCENE_MATERIAL_HOSIERY ||
-		mesh->vertex_layout < SILK_RENDERER_SCENE_VERTEX_LAYOUT_POSITION_NORMAL_UV ||
-		mesh->vertex_layout > SILK_RENDERER_SCENE_VERTEX_LAYOUT_HOSIERY ||
+		(int)mesh->role < (int)SILK_RENDERER_SCENE_MESH_TORSO_YOKE ||
+		(int)mesh->role > (int)SILK_RENDERER_SCENE_MESH_HOSIERY_RIGHT ||
+		(int)mesh->material < (int)SILK_RENDERER_SCENE_MATERIAL_SKIN ||
+		(int)mesh->material > (int)SILK_RENDERER_SCENE_MATERIAL_HOSIERY ||
+		(int)mesh->vertex_layout < (int)SILK_RENDERER_SCENE_VERTEX_LAYOUT_POSITION_NORMAL_UV ||
+		(int)mesh->vertex_layout > (int)SILK_RENDERER_SCENE_VERTEX_LAYOUT_HOSIERY ||
 		mesh->positions == NULL || mesh->normals == NULL ||
 		mesh->uvs == NULL || mesh->indices == NULL ||
 		mesh->vertex_count < 3u || mesh->vertex_count > (size_t)UINT32_MAX ||
@@ -35,6 +34,7 @@ static int silk_renderer_scene_mesh_is_valid(
 	{
 	case SILK_RENDERER_SCENE_VERTEX_LAYOUT_POSITION_NORMAL_UV:
 		if (mesh->height_above_band != NULL ||
+			mesh->height_above_band_count != 0u ||
 			mesh->rest_positions != NULL ||
 			mesh->rest_normals != NULL ||
 			mesh->rest_wale != NULL ||
@@ -44,6 +44,7 @@ static int silk_renderer_scene_mesh_is_valid(
 
 	case SILK_RENDERER_SCENE_VERTEX_LAYOUT_ABDOMEN_HEIGHT:
 		if (mesh->height_above_band == NULL ||
+			mesh->height_above_band_count != mesh->vertex_count ||
 			mesh->rest_positions != NULL ||
 			mesh->rest_normals != NULL ||
 			mesh->rest_wale != NULL ||
@@ -53,6 +54,7 @@ static int silk_renderer_scene_mesh_is_valid(
 
 	case SILK_RENDERER_SCENE_VERTEX_LAYOUT_HOSIERY:
 		if (mesh->height_above_band != NULL ||
+			mesh->height_above_band_count != 0u ||
 			mesh->rest_positions == NULL ||
 			mesh->rest_normals == NULL ||
 			mesh->rest_wale == NULL ||
@@ -95,6 +97,7 @@ static int silk_renderer_scene_add_geometry_mesh(
 	mesh->normals = source->normals;
 	mesh->uvs = source->uvs;
 	mesh->height_above_band = height_above_band;
+	mesh->height_above_band_count = height_above_band != NULL ? source->vertex_count : 0u;
 	mesh->indices = source->indices;
 	mesh->vertex_count = source->vertex_count;
 	mesh->index_count = source->index_count;
