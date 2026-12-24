@@ -1,6 +1,7 @@
 #include <stddef.h>
 #include <android/log.h>
 #include <android_native_app_glue.h>
+#include "android_vulkan_smoke.h"
 
 #ifndef SILK_DEBUG
 #define SILK_DEBUG 0
@@ -18,8 +19,13 @@ static void silk_android_handle_command(struct android_app *app, int32_t command
 	{
 	case APP_CMD_INIT_WINDOW:
 		__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "NativeActivity window initialized.");
+		if (!silk_android_vulkan_smoke_create(app->window))
+		{
+			__android_log_write(ANDROID_LOG_ERROR, SILK_ANDROID_LOG_TAG, "Vulkan surface/swapchain smoke initialization failed.");
+		}
 		break;
 	case APP_CMD_TERM_WINDOW:
+		silk_android_vulkan_smoke_destroy();
 		__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "NativeActivity window terminated.");
 #if SILK_DEBUG
 		silk_android_debug_log_event("APP_CMD_TERM_WINDOW: native window unavailable.");
@@ -27,6 +33,20 @@ static void silk_android_handle_command(struct android_app *app, int32_t command
 		break;
 	case APP_CMD_GAINED_FOCUS:
 		__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "NativeActivity gained focus.");
+		break;
+	case APP_CMD_WINDOW_RESIZED:
+		silk_android_vulkan_smoke_destroy();
+		if (app->window != NULL && !silk_android_vulkan_smoke_create(app->window))
+		{
+			__android_log_write(ANDROID_LOG_ERROR, SILK_ANDROID_LOG_TAG, "Vulkan surface/swapchain recreation after resize failed.");
+		}
+		break;
+	case APP_CMD_CONFIG_CHANGED:
+		silk_android_vulkan_smoke_destroy();
+		if (app->window != NULL && !silk_android_vulkan_smoke_create(app->window))
+		{
+			__android_log_write(ANDROID_LOG_ERROR, SILK_ANDROID_LOG_TAG, "Vulkan surface/swapchain recreation after configuration change failed.");
+		}
 		break;
 	case APP_CMD_LOST_FOCUS:
 		__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "NativeActivity lost focus.");
@@ -53,6 +73,7 @@ static void silk_android_handle_command(struct android_app *app, int32_t command
 #endif
 		break;
 	case APP_CMD_DESTROY:
+		silk_android_vulkan_smoke_destroy();
 #if SILK_DEBUG
 		silk_android_debug_log_event("APP_CMD_DESTROY: NativeActivity destruction requested.");
 #endif
@@ -98,6 +119,7 @@ void android_main(struct android_app *app)
 		}
 	}
 
+	silk_android_vulkan_smoke_destroy();
 #if SILK_DEBUG
 	silk_android_debug_log_finish(exit_reason);
 #endif
