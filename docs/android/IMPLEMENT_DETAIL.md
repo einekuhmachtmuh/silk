@@ -1,0 +1,677 @@
+# Android 12 / AArch64 逐函式與資源實作規格
+
+文件職責：定義 native-armv8-dev 的 Android application entry、platform lifecycle/input、core integration、jobs、assets、Vulkan objects、resource ownership、synchronization、error handling 與 test contracts。此文件是實作前規格；簽名是預定 interface，不表示函式已存在。
+
+- 目標 branch：native-armv8-dev
+- 起始 source：native-d3d11-stable-0.0 @ cb28dc3794276cbf51f3bd3097770eae7a1afab1
+- 高層系統計畫：IMPLEMENT_PLAN.md
+- 當前狀態：WORK_STATUS.md
+- legacy scene／HTML semantics：../SILK_REF.md 與 ../../silk.html
+- 專案規則：../WORK_PROMPT.txt、../NAMING_CONVENTIONS.md
+
+## 0. 共通契約
+
+### 0.1 目標與 source authority
+
+1. 使用者指定的 Android 12/AArch64、視覺/互動效果、native C 優先、Vulkan 與侵略式優化目標，優先於 Windows platform implementation details。
+2. HOSIERY_PHYSICS_ROADMAP.md 與 HOSIERY_DENIER_AND_RENDERING.md 是材料／物理／光學目標的權威來源；沒有量測的參數仍標示 empirical/uncalibrated。
+3. silk.html 與 SILK_REF.md 用於場景、幾何、topology、互動、時間順序、legacy solver/shader 及 reference image 語意；不定義新 constitutive model 的物理真值。
+4. 起始 Windows native source 是實際可移植演算法與現有 owner 的證據；其 Win32/D3D11/WIC/COM code 不因搬到 Android branch 就變成 portable core。
+5. Android NDK / GameActivity / Vulkan / Khronos docs 定義 API contract；實際功能、效能、色彩與 driver 行為仍以目標裝置實測為準。
+
+### 0.2 ABI、型別與數值
+
+- C application target：C11、arm64-v8a、AArch64，minSdk=31。
+- arm64-v8a baseline 以 Android NDK ABI 文件列出的 Armv8.0 指令集為界；NEON/Advanced SIMD 可用，其他 optional ISA 必須 compiler/runtime feature gate。
+- Core numeric types 必須固定 width；GPU ABI types 使用明確 alignment/offset/stride；每個 C/GPU shared struct 需 _Static_assert 與 reflection-based ABI test。
+- Core world/model coordinate 與 Android physical pixels、dp、window inset、Vulkan framebuffer extent 是不同單位；轉換只能在 platform/input/render boundary 做一次。
+- Solver unit 目前承襲 existing model-space legacy values，除非 HOSIERY_PHYSICS_ROADMAP 定義 SI conversion；不能在 Android port 偷做縮放。
+- 所有外部 clock、input coordinate、asset dimensions、file length、Vulkan limits/format、mapped range、allocation size 均做 overflow/range/finite validation。
+- 不可假設 AArch64 的 long double、pointer width、structure packing 或 Windows MSVC ABI 與 desktop build 相同；GPU ABI 由顯式欄位與 offset 定義。
+- 所有新 C functions 用 silk_<module>_<verb>_<object>；types 用 SilkPascalCase；local/member 用 lower_snake_case；macros/enum constants 用 SILK_UPPER_SNAKE_CASE。Android/Vulkan external identifiers 維持官方 spelling。
+
+### 0.3 時間與 solver contract
+
+| 項目 | 初始 contract |
+|---|---|
+| Display clock | monotonic nanoseconds / vsync callback timestamp |
+| Fixed solver step | 1/90 s，除非 target-model decision 明確更新 |
+| Display dt clamp | 初始延續 existing 0.055 s；Android long pause/resume 必須先 reset clock |
+| Pose/reflex | 依原 frame semantics 位於 fixed-step accumulator 前 |
+| Fixed-step order | clear transient skirt contact → body swing/tension → stocking solve/collision correction → contact deposit → skirt step |
+| Post-substep | skirt/hosiery derived-data dirty update、body transform、camera/render input |
+| Background | 不 render、不補算無限背景時間、不保留 active touch owner |
+
+### 0.4 Ownership rule
+
+- 每份 authoritative simulation state 只有一個 owner；初始為 CPU app/core thread。
+- Core C modules 不建立 VkObjects 或持有 Android framework handles。
+- Vulkan objects 由 renderer owner 管理；其 destroy 必須在所有 in-flight submission 完成/被安全回收後執行。
+- ANativeWindow / GameActivity surface owner 由 platform/lifecycle adapter 持有；Vulkan surface/swapchain lifetime 受其約束。
+- Worker thread 只處理 CPU memory 的 disjoint ranges，不呼叫 Vulkan queue、command buffer recording、Android UI/activity APIs 或 present。
+- AAsset、AImageDecoder、CPU pixel buffers、VkBuffer/VkImage 與 GPU allocations 有明確且分離的 lifetime；decode 完成不代表 GPU upload 完成，asset close 不可早於尚未完成的同步讀取。
+
+## 1. Proposed source layout 與既有模組映射
+
+### 1.1 Android-only additions（規畫目標）
+
+預定目錄：
+
+- android/settings.gradle.kts、android/build.gradle.kts、android/gradle/libs.versions.toml、android/CMakeLists.txt
+- android/app/build.gradle.kts、android/app/src/main/AndroidManifest.xml
+- android/app/src/main/java/<package>/SilkGameActivity.kt
+- android/app/src/main/assets/shaders/*.spv、textures/*、manifest/*
+- src/platform/android/android_entry.c、android_lifecycle.c、android_input.c、android_assets.c、android_debug.c、android_jobs.c、android_clock.c
+- src/renderer/vulkan/vulkan_renderer.c、vulkan_device.c、vulkan_surface.c、vulkan_swapchain.c、vulkan_resources.c、vulkan_pipeline.c、vulkan_draw.c、vulkan_profile.c
+- shaders/vulkan/ 下的 vertex/fragment/compute GLSL sources 與 shared GLSL includes
+- tests/android/ 下的 lifecycle/input/vulkan/asset/device fixtures
+
+檔名先視為規畫名稱；實作前依 repository naming conventions 與確定的 GameActivity integration 核准。不要建立空 placeholder file 讓 build 看似完整。
+
+### 1.2 Existing module classification
+
+| 現有 source | 預定處理 |
+|---|---|
+| math.c、profile.c | 優先原樣重用；補 AArch64 numerical regression |
+| geometry.c、scene.c | 優先重用；替換 jobs backend linkage，不更動幾何數學 |
+| body_pose.c | 優先重用；時間來源由 app/core clock 注入 |
+| stocking.c、skirt.c | 演算法先保留；把 debug/job API 從 Windows header 解耦 |
+| camera.c、renderer_pick.c | 優先重用；viewport/gesture units 轉換在 Android adapter 前完成 |
+| wool.c | CPU procedural generation 可優先重用；texture upload 移交 Vulkan resources |
+| jobs.c | Windows CRITICAL_SECTION/HANDLE implementation 不編進 Android；新增 pthread backend，保留 range/barrier semantics |
+| debug.c | Windows SRWLOCK/QPC/OutputDebugString 不編進 Android；新增 logcat + monotonic backend，neutralize shared header |
+| main.c、win32_app.c | 不編進 Android target；新增 Android entry/lifecycle/input path |
+| app.h | 拆除 HWND/HINSTANCE/D3D renderer coupling；建立 core state contract |
+| renderer.h/.c | D3D11 object graph 不編進 Android；Vulkan backend 獨立建立 |
+| resources.c | WIC/COM/D3D11 texture factory 不編進 Android；asset decode 與 VkImage upload 分開 |
+| shaders/*.hlsl | 保留為 D3D11 baseline；Android 使用 Vulkan GLSL/SPIR-V source，不直接載入 DXBC |
+| tests/math_test.c | 先檢查 Windows-only test setup，抽離 portable core tests |
+| tests/jobs_test.c | 加入 pthread backend test 與 concurrency sanitizer/target stress |
+| tests/win32_input_test.c | 保留 Windows-only；Android 用 motion-event state-machine fixture 取代相同層級測試 |
+
+禁止將 renderer.h 中的 D3D COM pointer 轉成 void pointer，然後在同一個巨大 header 裡混合 Vulkan handles。兩套 backend 必須有明確而最小的 app-facing renderer interface。
+
+## 2. Android build／package entry
+
+### 2.1 Gradle 與 CMake target
+
+- Gradle app module 以 externalNativeBuild CMake 呼叫 NDK。
+- abiFilters 只包含 arm64-v8a；CMake target ABI 同樣只建此 ABI。
+- minSdk 初步 31；ANDROID_PLATFORM=android-31。
+- CMake 只建主要 silk_android shared target；測試 target 明確 opt-in，不進 release APK。
+- 只對 app 使用的 source list；排除 win32_app.c、Win32 main.c、D3D11 renderer/resources、Windows test executables 與 DXBC checker。
+- 將 GameActivity AAR/Prefab 依官方 integration 加入 build；native core/application 自己保持 C code。GameActivity bridge 可有必要的 C++ static code，但不得把 project logic 改寫成 C++。
+- compileSdk、AGP、Gradle wrapper、NDK revision、CMake version、shader compiler revision 均在可重現 build 時 pin；更新時需 build/test matrix，而非無條件追最新版。
+
+CMake source list 由 android/CMakeLists.txt 引用現有 portable core 與 src/platform/android/、src/renderer/vulkan/；不複製整份 core 到 android tree，以避免兩份 algorithm diverge。若 Android source directory 需要不同 macro/header，應以 platform target compile definitions 或 adapter 實現，不在 shared core 寫散落的 _WIN32/__ANDROID__ 分支。
+
+### 2.2 Native activity / entry function
+
+預定 native entry 由 GameActivity/native glue 提供 event loop，app native code 接收 android_app／等價 GameActivity native context。Entry 建立 platform state、callback table、core app 與 renderer owner；實際 entry symbol/name 以所選 GameActivity release sample 為準。
+
+Activity Java/Kotlin file 只需要：
+1. extends official GameActivity type；
+2. 以 Manifest 宣告 launcher/config/orientation/required features；
+3. 只有確實無 NDK native API 可替代的 framework actions 才保留 bridge；
+4. 不承載 scene、solver、Vulkan command、texture processing、pointer owner 或 frame scheduling。
+
+選擇 NativeActivity 替代時，必須重新核對 NDK native_activity.h callback thread blocking contract 與 android_native_app_glue thread model；不可沿用 GameActivity 假設。
+
+### 2.3 Link dependencies
+
+Android native shared library 只 link 所需的 NDK/system libraries，例如 Android native app/lifecycle APIs、log、android、vulkan、pthread/libc 依實際 linker contract；GameActivity static module 依官方 prefab package integration。禁止包含 D3D11/DXGI/WIC/COM/Win32 import libraries。
+
+Release package 不能包含：debug symbols、shader compiler、GLSL source（除非明確開發 build）、Vulkan validation layers、test fixtures、Windows .cso、EXE、MinGW DLL 或不使用 texture。Debug package 可帶診斷資訊，但不應把 validation-layer dependency 帶進 production.
+
+## 3. Android lifecycle／window
+
+### 3.1 silk_android_handle_command
+
+輸入：GameActivity/native glue command、platform state。輸出：更新 lifecycle state 與 deferred renderer actions；不在 callback 裡長時間等待 GPU。
+
+必須處理的類型至少包含：
+- window init / term / resize / redraw request；
+- activity resume / pause / stop；
+- gained/lost focus；
+- low memory；
+- configuration/orientation change；
+- destroy/final cleanup。
+
+規則：
+- INIT_WINDOW：取得並 retain ANativeWindow reference；確認 width/height/format；標記 surface create/recreate。
+- TERM_WINDOW：取消 active input gesture；停止提交新 frame；在 render owner thread 收回 swapchain/surface-dependent objects；釋放 app 自己 acquired 的 window reference。
+- RESIZE/CONFIG：更新 content extent/insets/density；標記 swapchain dirty；不要在 event callback 裡直接破壞正在使用的 framebuffer。
+- PAUSE/STOP/LOST_FOCUS：停止 continuous frame scheduling；清理 pointer owners；暫停 background time accumulation；保留仍可用的 device-level resources。
+- RESUME/GAINED_FOCUS：等待 valid window/surface；重新取得 display/clock timestamp；resume only when surface and renderer are ready。
+- LOW_MEMORY：釋放可重建 cache、decoded staging copies、非必要 CPU/GPU transient resources；不要釋放 authoritative simulation state，除非上層明確決定。
+- DESTROY：置 shutdown request、禁止新 jobs/frame、完成 render-thread cleanup、join workers、釋放 scene/core/platform objects。callback 不可 double destroy。
+
+### 3.2 silk_android_surface_create / silk_android_surface_destroy
+
+silk_android_surface_create：
+- 需要已有效的 ANativeWindow *。
+- 建立/取得 VkSurfaceKHR（Android surface extension）。
+- 查 surface capabilities/formats/present modes；選擇支援的 format/color space、present mode、extent、image count。
+- 驗證 graphics queue 可提交，且有 queue 能 present 至此 surface；如果 queue family 不同，才建立第二 queue 並處理 ownership transfer。
+- 回傳完整錯誤碼，不可只回傳 false。
+
+silk_android_surface_destroy：
+- 停止 acquire/present。
+- swapchain/framebuffers/image views/depth attachments 全部依依賴順序清理。
+- 確保已提交且引用舊 swapchain images 的 work 安全完成或由已完成 fences 保證不再被使用。
+- 最後 destroy VkSurfaceKHR，再 release ANativeWindow reference。
+- 不以 vkDeviceWaitIdle 作普通 resize path；只有必要 teardown/recovery 才可用，並記錄其 stall 成本。
+
+### 3.3 silk_android_recreate_swapchain
+
+輸入：current surface、target extent、renderer/device state。輸出：新的 swapchain bundle 或 error.
+
+必須涵蓋：
+- VK_ERROR_OUT_OF_DATE_KHR：停止以舊 swapchain submit/present，取得新 capabilities 並 recreate。
+- VK_SUBOPTIMAL_KHR：目前可繼續使用，但將 swapchain 標成 dirty，於安全 boundary recreate。
+- VK_ERROR_SURFACE_LOST_KHR：surface object 已失效；重走 Android surface creation。
+- 0 width/height 或 app minimized/inactive：不建立零尺寸 swapchain、不忙迴圈。
+- 新舊 swapchain overlap 時，確認所有 image/framebuffer owner；oldSwapchain 只在 Vulkan rules 允許時作 optimization。
+- Format/color-space 改變時，相關 render pass/pipeline compatibility、attachment format、sRGB conversion 都重新驗證。
+
+## 4. Android input／gesture
+
+### 4.1 silk_android_process_input_event
+
+轉換來源可為 GameActivity event buffer 或 NDK AInputEvent。抽象成平台中立 record，至少保存 stable pointer ID、x/y framebuffer-independent pixels、pressure/tool type、monotonic event timestamp。具體 struct 欄位、alignment、tool type enum 與事件 flags 必須按 Android API 和 project naming 再核定。不得把 Android pointer index 當 persistent pointer ID。
+
+需處理 action down/move/up/cancel、secondary pointer down/up、scroll/hover（mouse/stylus）、event history（如用於 drag interpolation）、content inset 與 framebuffer coordinate transform。每一事件要檢查 pointer count/index、finite coords、action mask 和 pointer ID validity。
+
+### 4.2 silk_android_gesture_begin / silk_android_gesture_update / silk_android_gesture_end
+
+Gesture owner enum 建議至少有：
+- SILK_GESTURE_NONE
+- SILK_GESTURE_HOSIERY_DRAG
+- SILK_GESTURE_SKIRT_DRAG
+- SILK_GESTURE_CAMERA_ORBIT
+- SILK_GESTURE_CAMERA_PAN_ZOOM
+- SILK_GESTURE_MOUSE_PAN
+- SILK_GESTURE_MOUSE_ZOOM
+
+Begin:
+1. 對單指/主 pointer 做一次 visible nearest-hit classification。
+2. HOSIERY region 建立 ordinary leg patch 或 rise patch owner。
+3. 可抓取 SKIRT region 建立獨立 skirt drag owner；waistband/hem-facing 等 consumed area 不得 fallback 成 camera orbit。
+4. 其他區域按 project interaction contract 建立 camera orbit owner。
+5. 按下時取得的 owner 一直維持到 release/cancel；move 不得重新 hit-test 然後偷換 owner。
+
+Two-finger:
+- 初始 centroid、distance、camera anchor 於第二指加入時捕捉。
+- Centroid translation 映射至 camera screen-right/screen-up plane pan。
+- Distance ratio 映射為 anchor-preserving zoom；camera eye/focus relationship 遵守既有 zoom contract。
+- 若現有 hosiery/skirt drag 正在執行，第二指策略必須明定；初始建議不偷換 owner：拒絕第二指作 camera 操作，或執行完整 cancel→begin new two-finger gesture。不可同時寫 drag target 和 camera pan。
+- 第二指移除後，剩下 pointer 不自動重新取得 drag/orbit owner；需下一次 DOWN。
+
+End/cancel:
+- UP 正常結束其 owner；cloth patch 可以進入 release settling。
+- ACTION_CANCEL、activity pause、focus loss、surface term、orientation/config change、pointer ID disappearance，都要清除對應 owner。
+- Cancel 不可以把已釋放的 patch memory 立即 free，若 solver settling 還在引用它。
+- 重複 end/cancel 是 idempotent；任何 input sequence 都不能留下 orphan owner。
+
+### 4.3 Camera mapping
+
+- camera.c 保持 quaternion basis、yaw/pitch、screen-right/up pan 與 anchor zoom 的 core math。
+- Android adapter 將 px / insets / density / framebuffer coordinate 轉成 renderer viewport coordinate；不可將 dp 或 screen coordinate 直接作為 NDC。
+- Touch delta sensitivity 先以視角/短邊正規化，再用實機操作校正；不可將 Windows mouse pixel delta 原封不動視為 touch behavior。
+- Orientation change 要更新 viewport/projection/pick ray，並依固定 interaction policy cancel or rebase gesture。
+- Mouse/stylus scroll 可映射原 wheel anchor zoom；若不支援硬體滑鼠，不影響 touch baseline。
+
+## 5. silk_android_frame 與 app/core split
+
+### 5.1 App state split
+
+不再以現有 app.h 混合 HINSTANCE、HWND、D3D renderer、scene、camera 與 pointer state。建立三個 owner：
+
+- SilkCoreApp：scene geometry、camera、simulation state、pointer/gesture owner、fixed-step accumulator、render-facing derived data。
+- SilkAndroidPlatform：GameActivity/native app context、ANativeWindow、AAssetManager、clock callback、input queue、Android lifecycle state。
+- SilkVulkanRenderer：Vulkan instance/device/surface/swapchain/resource/pipeline/queue/frame state。
+
+Core 不持有 platform object；platform 不直接修改 geometry node；renderer 不持有 authoritative solver state。
+
+### 5.2 silk_android_frame
+
+順序：
+
+1. Validate surface_ready && app_active && renderer_ready；otherwise return without rendering.
+2. Consume queued lifecycle/input events; cancel stale gestures before simulation update.
+3. Convert frame timestamp from monotonic nanoseconds to seconds; validate increasing timestamp.
+4. Clamp abnormal display dt; after resume/surface recreation reset previous timestamp and accumulator policy as defined, instead of simulating background gap.
+5. Apply input/camera and display-clock reflex/pose pre-step in source order.
+6. Accumulate display dt; execute zero or more 1/90 s solver substeps in order:
+   - clear transient skirt collision contact;
+   - body swing/tension;
+   - stocking solver/collision;
+   - stocking contact deposit;
+   - skirt step;
+   - subtract fixed step.
+7. If any simulation/render-relevant state is dirty, update only corresponding derived arrays/bounds/normal/seam/shadow version.
+8. Prepare dynamic CPU render streams; no Vulkan calls from simulation jobs.
+9. Call Vulkan renderer frame path; ensure acquire/present/swapchain statuses are handled.
+10. Update CPU metrics and next frame scheduling; never spin if no surface or paused.
+
+The 1/90 s simulation frequency is a model decision inherited from existing baseline, not a promise of fixed 90 FPS. Vsync 60/90/120 Hz can produce zero/multiple substeps per display frame.
+
+### 5.3 Frame pacing
+
+- Use Android vsync/frame callback mechanism for display scheduling; use callback timestamp as monotonic time input.
+- Start with Vulkan FIFO present mode, which is the baseline guaranteed presentation mode in Vulkan environments; other present modes only after querying availability and frame-pacing comparison.
+- Never sleep a guessed fixed 16.67 ms when display refresh changes.
+- No busy-loop; no render while paused/without surface.
+- Track app frame deadline misses and queue backpressure. Avoid unbounded frames in flight.
+- AGDK Frame Pacing/Swappy may be evaluated if native Choreographer + FIFO is insufficient; additional dependency must demonstrate improved p95/p99 frame pacing or power without breaking native C ownership/minimal package target.
+
+## 6. Android jobs backend
+
+### 6.1 silk_jobs_init / silk_jobs_parallel_for / silk_jobs_wait / silk_jobs_shutdown
+
+Android implementation uses pthread primitives (pthread_create, mutex, condition variable, join), not Windows HANDLE/CRITICAL_SECTION. Shared public API should preserve existing semantic:
+
+- parallel_for(N, grain, callback, context) covers each index exactly once using non-overlapping half-open ranges.
+- Caller participates or serial fallback runs when no worker pool exists.
+- Return waits for all dispatched ranges, even if one callback reports failure; stack context cannot be freed while workers still reference it.
+- Queue bound and worker count remain explicit; failures to allocate/create workers produce a documented caller-thread fallback.
+- Nested dispatch/wait/shutdown from workers is forbidden unless a future proven work-stealing design changes this rule.
+- Workers access CPU memory only. They do not call Vulkan, Android Activity APIs or render/present.
+- Shutdown is performed by app owner after no new jobs are submitted; joins all worker threads before scene/scratch data is released.
+
+Worker count:
+- Measure online processor count and actual workload scaling; always reserve render/event owner capacity.
+- Avoid assuming logical CPU count equals independent high-performance cores; big.LITTLE topology and thermal budget vary.
+- Start conservative, tune only from device profiles; do not pin threads by default.
+- If affinity/priority policy is considered, test scheduler effect, foreground/background and sustained thermal; maintain portable fallback.
+- No detached worker threads; thread names/log IDs may be set for diagnostics where platform supports.
+
+### 6.2 Determinism/barrier tests
+
+Retain existing jobs tests:
+- no initialized pool → serial fallback;
+- partition remainder and exact-once coverage;
+- callback failure still joins all other ranges;
+- no write-after-owner-release;
+- post-shutdown fallback;
+- serial vs parallel core trajectory identical within the existing defined tolerance.
+
+Add Android stress:
+- create/destroy repeatedly;
+- worker creation failure injection;
+- low-memory and shutdown while idle;
+- maximum queued ranges and caller participation;
+- thread sanitizer/ASAN where supported by build target;
+- no worker calls Vulkan or Android framework callback.
+
+## 7. Vulkan renderer object graph
+
+### 7.1 silk_vk_instance_create
+
+Responsibilities:
+- Query loader/instance API version and select application API version 1.1 or fail with explicit diagnostics.
+- Enumerate available instance extensions and enable only required extensions for Android surface and any selected diagnostics.
+- Create VkInstance with stable application/engine metadata; debug messenger only in Debug and only if extension/layer exists.
+- Do not assume validation layer ships on target device; developer test environment can install/use it.
+- Store instance owner in SilkVulkanRenderer; cleanup is idempotent.
+
+### 7.2 silk_vk_physical_device_select
+
+For each device, query:
+- apiVersion and driverVersion;
+- vendorID/deviceID/deviceName;
+- queue-family flags and surface present support;
+- required device extensions such as swapchain;
+- required core features and format properties;
+- max image dimensions, descriptor limits, uniform/storage buffer limits, timestamp period/valid bits and memory heaps/types;
+- required color/depth formats, image usage and sample support.
+
+Selection score can prefer discrete/integrated/mobile GPU characteristics only where applicable; do not hardcode vendor IDs or assume one device order. Unsupported required capability causes a clear failure; optional features are recorded and used only through explicit feature gates.
+
+### 7.3 silk_vk_device_create
+
+- Create queue(s) required by renderer.
+- Enable only queried/required features and device extensions.
+- Create command pools per thread/queue family only if parallel command recording is actually used.
+- Create pipeline cache (persisted only if cache format/driver identity is validated; corrupt cache is discardable).
+- Create descriptor pool/layout infrastructure with bounded/resettable allocation strategy.
+- Do not enable timeline semaphore, synchronization2, dynamic rendering, descriptor indexing, buffer device address, subgroup operations or vendor extensions unless the selected API/extension/feature is queried and justified. Vulkan 1.1 baseline must function without Vulkan 1.2/1.3-only core features.
+- Preserve VkResult and operation in errors.
+
+### 7.4 silk_vk_surface_create / silk_vk_swapchain_create
+
+Surface:
+- Require valid acquired ANativeWindow.
+- Use Android surface extension; verify queue can present.
+- Select VkSurfaceFormatKHR and VkColorSpaceKHR from enumerated options.
+- Prefer an explicitly validated sRGB attachment/output strategy; do not assume Android display color space equals Windows backbuffer behavior.
+
+Swapchain:
+- Query min/max image counts and extents; clamp to legal range.
+- Handle currentExtent vs variableExtent correctly.
+- Query supported composite alpha, transform, usage and present modes.
+- Use FIFO baseline; optional mode only if supported and measured.
+- Match depth attachment format/sample count and render compatibility.
+- Create swapchain image views and framebuffer/render targets only after swapchain images exist.
+- Each image index has in-flight tracking; do not reuse per-image resources before its prior fence/submission completes.
+- Recreate with safe old/new swapchain lifetime; no present against stale surface.
+
+### 7.5 silk_vk_frame_begin / silk_vk_frame_submit / silk_vk_frame_present
+
+Frame slot:
+- Wait only the selected frame-slot fence, not all device work.
+- Acquire next image; handle OUT_OF_DATE/SUBOPTIMAL/SURFACE_LOST before recording commands that depend on it.
+- Reset fence only immediately before a submission that will signal it; avoid leaving unsignaled fence after failed acquire.
+- Reset/reuse command buffer and transient descriptor/upload allocations only when prior slot is complete.
+- Record transfer/graphics commands and explicit dependencies.
+- Submit with acquire/present semaphores and frame fence; present on selected present queue.
+- Handle device lost distinctly from swapchain changes.
+- No vkQueueWaitIdle in normal frame loop.
+- Frame-in-flight count initial candidate 2, not immutable; measure latency, queue depth, memory and frame pacing before changing.
+
+### 7.6 silk_vk_renderer_destroy
+
+Cleanup in reverse dependency order:
+1. stop new submissions and frame callbacks;
+2. complete/cancel in-flight work through valid fences/queue-safe teardown;
+3. destroy framebuffers/render pass dependencies and image views;
+4. destroy swapchain and surface;
+5. destroy pipeline/layout/descriptor pools/samplers/shader modules;
+6. free buffers/images and VkDeviceMemory using the allocator owner;
+7. destroy command pools, query pools, semaphores/fences;
+8. destroy VkDevice, debug messenger, VkInstance;
+9. release ANativeWindow reference/platform renderer state.
+
+A failed partial initialization must use the same destroy path. All handles are zero/null after release. Device-lost cleanup must not submit new GPU work or wait on fences that cannot signal; use the Vulkan-defined lost-device teardown path.
+
+## 8. Vulkan resource memory／upload／synchronization
+
+### 8.1 Static geometry
+
+- Immutable vertex/index buffers are created once in device-local memory.
+- Static data uses staging upload during initialization; copy command and transfer-to-vertex/index-read barrier are explicit.
+- Avoid storing duplicate full scene geometry in CPU and GPU indefinitely unless CPU picking/collision needs the source. Decide data retention per owner and actual picking path.
+- Use exact stride/offset/format contracts; validate against C struct _Static_assert plus SPIR-V reflection manifest.
+- Index type selection based on actual vertex count; no truncation from 32-bit to 16-bit without bounds proof.
+
+### 8.2 Dynamic geometry
+
+For hosiery/skirt/pose streams:
+- Profile actual bytes/frame before selection.
+- Candidate A: host-visible mapped ring buffer, directly consumed if memory type/cache behavior performs well.
+- Candidate B: staging ring to device-local buffer, with transfer barriers and fences.
+- Avoid allocate/free per frame.
+- Each ring range has frame slot and completion fence/timeline owner; range is not overwritten before GPU is finished.
+- For non-coherent memory, flush mapped ranges aligned to nonCoherentAtomSize; invalidate only for CPU readback ranges and only after required completion.
+- Transfer queue ownership transfers required only when queue families differ.
+- Prefer separate static index topology plus dynamic vertex stream updates; update only changed regions when CPU data/driver behavior supports it.
+- No simulation worker writes mapped GPU memory. CPU data owner hands an immutable snapshot/range to renderer owner after join barrier.
+
+### 8.3 GPU/CPU synchronization
+
+- Explicitly model resource transitions and producer/consumer stages/access masks.
+- Transfer write → vertex/index/shader read barriers for uploaded resources.
+- Render target write → shader read for shadow textures, and color/depth writes → later pass dependency.
+- Avoid broad ALL_COMMANDS barriers when narrower valid dependencies suffice; correctness comes first.
+- Use fences/semaphores for queue/external synchronization; barriers for device memory dependencies. Do not confuse the two.
+- Vulkan 1.1 semaphore/fence baseline first; optional timeline semaphore only after feature/extension query and measurable benefit.
+- No unnecessary vkDeviceWaitIdle, vkQueueWaitIdle, CPU busy polling or per-frame readback.
+- Query timestamp only when timestampValidBits > 0; convert with timestampPeriod, handle wrap and valid bits. Unsupported GPU timing is “unavailable”, never fabricated as 0 ms.
+
+### 8.4 Memory budget
+
+- Record VkPhysicalDeviceMemoryProperties types/heaps and available budget extension only if supported.
+- Asset decode staging, persistent CPU geometry, GPU static geometry, dynamic rings, shadow targets, depth/color attachments, descriptor allocations and pipeline cache have separate accounting.
+- Reuse allocations/arenas where useful; avoid a custom allocator until fragmentation/driver allocation overhead is evidenced.
+- Handle allocation failure with exact requested size/type/usage diagnostics; no infinite retry.
+- On Android low-memory event, drop reloadable caches/decoded copies and mark assets dirty for reload; preserve minimum working set.
+
+## 9. Vulkan pipeline／shader contract
+
+### 9.1 Source language and SPIR-V
+
+Vulkan is the rendering/compute API, not the shader language. Android target uses Vulkan GLSL source with offline glslc compilation to SPIR-V. Current HLSL/DXBC are retained as D3D11 baseline and are not runtime assets for this backend.
+
+- Each vertex/fragment/compute entry has declared stage, name, target Vulkan environment and SPIR-V version.
+- Compile at build time; run SPIR-V validation and reflection.
+- No runtime GLSL compile or shaderc library dependency is needed if all SPIR-V is precompiled.
+- SPIR-V is a binary shader intermediate module, not GPU vendor native machine code; driver still performs hardware-specific compilation.
+- Shader compiler tools stay on build/CI host, not APK.
+- If HLSL cross-compilation to SPIR-V is later evaluated, use an explicit DXC/SPIR-V toolchain and shader-specific ABI tests; do not assume existing SM5.0 DXBC bytecode can be loaded by Vulkan.
+
+### 9.2 Pipeline ABI manifest
+
+Every shader pipeline manifest records:
+- pipeline/material ID and version;
+- vertex/fragment (optional compute) SPIR-V file hash;
+- stage/entry point;
+- input attributes: location, format, offset, stride;
+- descriptor set/binding/type/count and stage visibility;
+- UBO/SSBO field offsets, array strides, alignment, declared size;
+- push constant byte ranges/stages;
+- specialization constants;
+- color/depth formats, sample count, blend/depth/cull state compatibility;
+- required Vulkan API/extensions/features.
+
+Build gate: SPIR-V validation + reflection against generated C headers/manifest + runtime manifest version/hash validation. A pipeline must not be created with mismatched C/GPU structs.
+
+### 9.3 Pipeline cache and variants
+
+- Cache only stable variants keyed by GPU vendor/device/driver UUID, pipeline cache UUID and app shader version.
+- Cache corruption/incompatibility is non-fatal: discard and rebuild.
+- Do not build a combinatorial variant for every material parameter; use specialization constants only when it reduces runtime cost and keeps cache size reasonable.
+- Build baseline variants first; optimize variant count after pipeline-creation profile.
+
+### 9.4 Visual pipeline requirements
+
+Materials must preserve:
+- skin photo/dermis/grain input roles and their color-space semantics;
+- 120D black hosiery base, stretch-aware knit/yarn structure and independent per-leg shadow maps;
+- skirt wool/pile, hem and waistband material separation;
+- opaque geometry before hosiery transparency, far leg before near leg, per-leg back/front passes;
+- sRGB output / linear-light blend contracts;
+- depth test semantics and no depth write for transparent hosiery;
+- correct two-sided winding/cull behavior.
+
+No material is declared calibrated solely because GLSL reproduces the HLSL constants. Existing HLSL is only a legacy renderer baseline; optical calibration requires sample/measurement evidence.
+
+## 10. Textures／asset decode
+
+### 10.1 silk_android_asset_open
+
+- Uses AAssetManager handle from Activity/native context.
+- Opens only manifest-listed runtime assets.
+- Validates asset length, read length, checksum/version, and maximum decoded allocation.
+- Uses memory or streaming mode based on size; never assumes file descriptor availability for compressed APK asset.
+- AAsset owner closes only after bytes are copied/mapped and all consumers are done.
+- Shader SPIR-V is read as binary 32-bit-word aligned data; validate byte size multiple of 4 and SPIR-V header/magic/version before shader module creation.
+
+### 10.2 silk_android_image_decode
+
+- AImageDecoder is available for apps targeting Android 11/API30+; target baseline API31 satisfies API-level condition, but decoder behavior/formats/errors still require validation.
+- Decode to requested RGBA CPU format with explicit width/height/stride/overflow checks.
+- Preserve declared source color profile/gamma/alpha semantics; do not blindly reinterpret color textures as linear or normal maps as sRGB.
+- Handle premultiplied/unpremultiplied alpha explicitly.
+- Keep original texture bytes/metadata or reproducible hash for test artifacts.
+- AImageDecoder decode result remains CPU-side; Vulkan upload creates separate VkImage resources and staging buffer.
+
+If AImageDecoder lacks a required source format/metadata path, choose a narrowly scoped decoder library and include its size/security/update implications. Do not reintroduce WIC or a broad image framework.
+
+### 10.3 Procedural wool
+
+wool.c is CPU procedural generation candidate; preserve deterministic seed/512² RGBA8 tile contract initially. Validate exact bytes/hash across host and Android. Any NEON implementation must produce equivalent output under defined integer/rounding contract, or explicit tolerance if mathematically justified. Upload generated tile once unless its parameters/version changes.
+
+## 11. Camera/picking/geometry integration
+
+- Reuse pure camera.c quaternion/orientation/pan/zoom math.
+- Reuse renderer_pick.c only after public header does not include D3D renderer types. Rename only when needed to reflect it is CPU-side picking.
+- Picking ray originates from camera and viewport transform; screen px→NDC→world/body local transform must share the same renderer matrix contract.
+- Nearest hit is a visible geometry classification, not a ray query that ignores foreground blockers.
+- GPU ID picking is an optional candidate; CPU picker remains reference until profiling demonstrates hit-test cost is material on device. If GPU picking introduced, readback must be asynchronous and not stall frame.
+- Geometry rest/current/render attributes, normal/seam/bounds and solver state remain separate. Android resize or screen density must not modify model-space geometry.
+
+## 12. CPU simulation / NEON optimization
+
+### 12.1 First port: semantics before performance
+
+Keep initial CPU path and current frame/substep order. Add tests for:
+- body pose/reflex clock integration;
+- stocking ordinary/rise patch target, drag, collision, release settling;
+- skirt contact deposit and PBD step;
+- camera and picker;
+- render-derived geometry after solver substeps;
+- serial/parallel job outputs.
+
+Any behavior change required for touch interaction or thermal scheduling must be marked and separately tested.
+
+### 12.2 NEON/Clang optimization sequence
+
+1. Generate Android compiler optimization reports for identified hot translation units.
+2. Check vectorization blockers: data aliasing, branch divergence, stride, alignment, scalar dependency chains, reductions, function boundaries.
+3. Improve contiguous data layout/reuse before hand-written SIMD.
+4. Use arm_neon.h only for measured hotspots and maintain scalar reference.
+5. Verify exact/tolerance semantics, FMA/rounding sensitivity, denormal handling, integer overflow and finite checks.
+6. Runtime-dispatch optional microarchitecture-specific code only after feature detection; Armv8.0 baseline path must remain valid.
+7. Benchmark on selected device with thermally stabilized and repeatable states; compare end-to-end CPU solver time and whole frame, not isolated instruction count.
+
+### 12.3 Android sustained performance
+
+- Avoid fixed high-priority/affinity assumptions; CPU governor, big.LITTLE scheduler, thermal policies vary by device.
+- Reduce CPU/GPU work when app not visible; resume without background backlog.
+- Record frame time distribution, CPU cluster frequency if accessible, thermal status, battery state and device temperature proxies.
+- A short cool-run benchmark is not sustained performance acceptance.
+- Choose render quality/target FPS only after measuring the target SoC/GPU and thermal envelope.
+
+## 13. Diagnostics／error／failure atomicity
+
+### 13.1 silk_android_debug_log
+
+- Uses Android log API/logcat; stable tag per module.
+- Every failure includes operation, stage, VkResult/errno/pthread error/Android command as applicable, plus device/surface context.
+- Timestamp uses monotonic clock; no wall-clock dependency for frame intervals.
+- Debug logs are rate-limited for repeated non-fatal events; do not emit per-node logs in hot loops.
+- Release removes high-volume profiler and assert instrumentation but retains minimal fatal error diagnostics.
+
+### 13.2 silk_debug_report_failure neutral interface
+
+Existing debug header uses Windows types (HRESULT/DWORD) and implementation uses SRWLOCK/QPC/OutputDebugString. Refactor to platform-neutral code/enum:
+- operation string;
+- generic platform API family;
+- signed/native status code width;
+- optional secondary error code;
+- severity/fatal flag.
+
+Windows backend wraps HRESULT/Win32 codes; Android backend wraps VkResult/errno/pthread/NDK codes. Do not leak Windows typedefs into portable core. The old Windows backend must continue compiling in its own target after the split.
+
+### 13.3 Vulkan error categories
+
+Separate:
+- initialization/device selection failures;
+- surface/swapchain outdated/suboptimal/surface lost;
+- out-of-host/device memory;
+- unsupported format/feature/extension;
+- invalid shader/SPIR-V/pipeline layout;
+- synchronization/command submission failures;
+- device lost;
+- asset decode/read failure;
+- Activity/window/lifecycle cancellation.
+
+Device lost must not be treated as ordinary resize. Memory failure must not loop retry. Surface lost does not necessarily mean device lost.
+
+## 14. Testing／acceptance details
+
+### 14.1 Host portable-core suite
+
+Build same selected portable modules using host compiler and Android NDK toolchain where possible; compare:
+- math/profile/geometry outputs;
+- vertex/index/topology ranges;
+- rest/current transforms;
+- skirt/hosiery deterministic trajectories;
+- contact and patch release;
+- procedural wool hash;
+- serial/parallel regression.
+
+Do not require desktop floating point bit-identical if compiler target legitimately changes rounding/FMA; define exact vs tolerance comparisons per test. All tolerances require reason and bound.
+
+### 14.2 Android target suite
+
+- Install/launch/exit and repeated Activity recreation.
+- Lifecycle sequences: pause→resume, focus loss→gain, window resize, surface terminate/recreate, rotation/config, low memory, process death/restart.
+- Vulkan: API/extension/feature gate, queue present support, swapchain format/mode, frame fence reuse, image transitions, validation layers, device lost handling where test harness permits.
+- Input: all single/multi touch transitions, ACTION_CANCEL, pointer ID order/reuse, multi-pointer release ordering, touch edge/insets, mouse/stylus events if available.
+- Asset: missing/corrupted/truncated asset, decode dimensions overflow, bad SPIR-V, unsupported texture format, partial initialization cleanup.
+- Render: shadow/skin/brief/skirt/hosiery pass order, alpha/depth, back/front winding, sRGB, resize, texture minification.
+- Numeric: fixed-step schedule, solver stability, target CPU reference, contact penetration, seam, residual recovery, sensitivity/convergence.
+- Sustained run: thermal/power/frame time/memory over a duration recorded in test report.
+
+### 14.3 Visual comparison protocol
+
+Compare at same:
+- model pose and solver state;
+- camera transform/projection;
+- light transform/intensity;
+- render resolution and viewport aspect;
+- background/color space/output format;
+- texture hashes and material parameter version;
+- frame/substep index.
+
+Keep Windows D3D11 screenshot as historical A/B reference, not exact ground truth. Same scene but different GPU/display output can differ due precision, filtering and color management; quantify image differences and explain tolerances. For calibrated hosiery optics use actual reference sample images/measurements and fixed capture pipeline; do not infer truth from one screenshot.
+
+### 14.4 Performance report schema
+
+Every device benchmark must report:
+- commit/build hash, Debug/Release, NDK/AGP/CMake versions;
+- model/device code, SoC, GPU, driver version, Android build/API;
+- display resolution, refresh rate, output format/color mode;
+- scene/pose/input trajectory/material settings;
+- p50/p95/p99 frame interval and deadline misses;
+- CPU scopes/substeps/thread count and job distribution;
+- GPU pass timestamps or explicit unsupported reason;
+- upload/readback bytes, synchronization waits, memory/asset footprint;
+- thermal state/temp proxy, battery/power state and run duration.
+
+Do not claim an Android test PASS without the corresponding artifact/log or reproducible run. Never copy Windows log numbers into Android report.
+
+## 15. Not-yet-decided details
+
+- Exact GameActivity release/AAR/Prefab version and whether it is smaller/safer than NativeActivity for this app.
+- Activity orientation/config behavior and whether app supports all rotations or fixed landscape/portrait.
+- Actual Android test device(s), Vulkan 1.1 capability, GPU/driver, thermal policy.
+- Exact swapchain color format/color space and whether HDR is out of scope.
+- Whether existing renderer's two 1024×1024 hosiery shadow maps remain fixed or need per-device resolution tiers.
+- Texture compression target (ASTC/ETC2/RGBA) based on device support, quality and decode cost.
+- CPU worker count and optional affinity policy.
+- Dynamic upload ring strategy (mapped host-visible vs staging+device-local).
+- Whether GPU timestamp/counter extension available on target device.
+- Whether future GPU compute simulation offers end-to-end improvement.
+
+These are decisions for evidence-based implementation; this planning document does not fill them with guessed values.
+
+## 16. External references
+
+The following official references were checked for planning; no long verbatim quotations are used:
+
+1. Android NDK, **Concepts** — https://developer.android.com/ndk/guides/concepts
+2. Android Developers, **GameActivity** — https://developer.android.com/games/agdk/game-activity
+3. Android Developers, **Get started with GameActivity** — https://developer.android.com/games/agdk/game-activity/get-started
+4. Android NDK, **Android ABIs** — https://developer.android.com/ndk/guides/abis
+5. Android NDK, **CMake** — https://developer.android.com/ndk/guides/cmake
+6. Android NDK, **Get started with Vulkan** — https://developer.android.com/ndk/guides/graphics/getting-started
+7. Android Open Source Project, **Android 12 Compatibility Definition** — https://source.android.com/docs/compatibility/12/android-12-cdd
+8. Android NDK, **Vulkan shader compilers on Android** — https://developer.android.com/ndk/guides/graphics/shader-compilers
+9. Khronos Vulkan Documentation Project, **What is SPIR-V** — https://docs.vulkan.org/guide/latest/what_is_spirv.html
+10. Android NDK, **Image decoder** — https://developer.android.com/ndk/guides/image-decoder
+11. Android NDK, **Asset** — https://developer.android.com/ndk/reference/group/asset
+12. Android NDK, **Input** — https://developer.android.com/ndk/reference/group/input
+13. Android NDK, **Choreographer** — https://developer.android.com/ndk/reference/group/choreographer
+14. Android Game Development Kit, **Frame Pacing library** — https://developer.android.com/games/sdk/frame-pacing
+
+## 17. 本文件不宣稱的事項
+
+- 不宣稱 Android native project 已建立或可 build。
+- 不宣稱 Vulkan instance/device/surface/swapchain 已建立。
+- 不宣稱某一 Android 12 AArch64 device 必然支援 Vulkan 1.1 或任何 optional extension。
+- 不宣稱 GameActivity 已整合，或 APK wrapper 已最小化。
+- 不宣稱 NEON / Vulkan / compute migration 已帶來任何 performance gain。
+- 不宣稱 existing D3D11 HLSL 可直接當作 Vulkan shader module。
+- 不宣稱 Android 畫面已達到 silk.html 或 Windows native output 的視覺一致性。

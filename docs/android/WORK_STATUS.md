@@ -1,0 +1,125 @@
+# Android 12 / AArch64 移植工作狀態
+
+文件職責：記錄 native-armv8-dev 的 Android 移植前置規畫、決策、已完成工作、未完成項目與驗證證據。本文不代表 Android native implementation 已存在，也不記錄 Windows branch 的日常進度。
+
+- 目標 branch：native-armv8-dev
+- 規畫起點：native-d3d11-stable-0.0
+- 起始 commit：cb28dc3794276cbf51f3bd3097770eae7a1afab1
+- 起始 tree：32361aa8251e7d68b3bc4cc769d7b7a3b80a6978
+- 規畫日期：2026-12-24
+- 目標平台：Android 12 / API 31 / arm64-v8a / AArch64（Armv8-A baseline）
+- 預定 native graphics API：Vulkan 1.1 minimum；實際以 runtime capability query 為準
+- 核心文件：本目錄的 IMPLEMENT_PLAN.md、IMPLEMENT_DETAIL.md 與本文
+
+## 1. 狀態摘要
+
+本 branch 已由指定的 Windows stable branch 建立，並在本次只新增 Android 規畫文件。沒有修改既有 C source、HLSL、asset、Windows build script、Windows tests 或既有 project status/log。
+
+| 工作項目 | 狀態 | 說明 |
+|---|---|---|
+| 閱讀 docs/WORK_PROMPT.txt | 完成 | 依指定 branch 讀取 |
+| 閱讀既有工作狀態與最近報告 | 完成 | 讀取 WORK_STATUS.md、LAST_WORK_REPORT.md |
+| 閱讀既有人工 build/debug logs | 完成 | 讀取 tests/compile.log、tests/debug.log 全部行 |
+| 既有 Plan／Detail／SILK reference 盤點 | 完成 | 建立 Android 規格所需對照基線 |
+| silk.html 場景及執行語意盤點 | 完成 | 連同 SILK_REF.md 的函式級 source audit 使用 |
+| source 平台相依盤點 | 完成 | 依 include、型別、API 與模組責任分類 |
+| 建立本 branch | 完成 | 由 native-d3d11-stable-0.0 建立 |
+| Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
+| Android NDK／CMake build | 未執行 | 本次任務是前置規畫，未建立 Android project/build files |
+| Android C source port | 未開始 | 不屬於本次文件工作 |
+| Vulkan renderer | 未開始 | 不屬於本次文件工作 |
+| Android APK／AAB | 未建立 | 沒有聲稱已封裝或安裝 |
+| Android 實機測試／效能量測 | 未執行 | 尚未指定並取得實際 Android 12 AArch64 GPU 裝置 |
+| 視覺／物理驗收 | 未執行 | Windows logs 不能代替 Android device evidence |
+
+## 2. 起始 source baseline
+
+起點不是抽象的跨平台 C engine，而是具有 Windows 平台依賴的 D3D11.1 應用程式。不能將整個既有 src/ 直接交給 Android NDK 編譯。
+
+### 2.1 可優先保留的核心候選
+
+以下模組在本次 include／API 盤點中未見直接 Win32 或 D3D11 API 使用，可先視為 Android core 移植候選；實際納入時仍須以編譯器和 include closure 驗證：
+
+- math.c、profile.c、geometry.c、scene.c
+- body_pose.c、stocking.c、skirt.c
+- camera.c、renderer_pick.c
+- wool.c
+
+其中 stocking.c、skirt.c 使用 debug/job interfaces；它們的演算法可保留，不代表目前 debug/job implementation 可直接使用。
+
+### 2.2 必須替換或切開的平台模組
+
+| 現有模組 | 已確認的平台耦合 | Android 方向 |
+|---|---|---|
+| main.c | WinMain、QPC、Win32 message wait、D3D 初始化 | 新增 Android entry／frame loop，不移植 WinMain |
+| app.h | windows.h、HINSTANCE、HWND、D3D renderer type | 抽出平台中立 app/core state；平台 window 與 renderer 分離 |
+| win32_app.c | HWND、window procedure、mouse capture、Win32 message | 新增 Android lifecycle／touch input adapter |
+| renderer.h/.c | ID3D11*、DXGI、HRESULT、D3D11 resource/state/context | 新建 Vulkan renderer；不把 D3D11 header 塞進 Android build |
+| resources.c | WIC、COM、D3D11 texture creation、Windows executable path | 分離 CPU image decode／asset loading 與 GPU image upload |
+| debug.c | SRWLOCK、QPC、OutputDebugString、Win32 error types | Android logcat／monotonic clock／platform-neutral error interface |
+| jobs.c | Windows CRITICAL_SECTION、HANDLE、WaitForSingleObject | POSIX pthread backend，保留同步 join／range/barrier semantics |
+| renderer_pick.c | 本次盤點未見 Win32／D3D11 API | 保留為 CPU-side hit test；確認 public headers 不反向依賴 renderer |
+| pointer_state.h | 共用 pointer state 定義，需檢查是否包含 Windows 型別 | 改為平台中立 gesture／pointer identifiers |
+| Makefile、scripts/build.sh | MinGW／Windows build、DXBC staging 與 PE audit | 新增 Android CMake／Gradle build path，不取代 Windows path |
+
+**重要邊界：**目前 renderer_pick.c 是 CPU 幾何 picking，不等於 Android Vulkan renderer。Android touch hit testing 可以先重用 CPU picker；是否導入 GPU ID-buffer picking，必須經 profiling 證明有必要。
+
+## 3. 已固定的 Android 移植基線
+
+1. **ABI：**只產生 arm64-v8a。NDK ABI 文件列出的此 ABI 指令集基準是 Armv8.0；不能把特定 SoC 才有的 Armv8.2、Dot Product、FP16 或其他 optional extension 當成普遍可用。
+2. **API level：**移植測試基準為 Android 12 / API 31；初步 minSdkVersion 與 CMake ANDROID_PLATFORM 採 API 31。這不等於 compileSdk 或 targetSdk 必須固定為 31；後兩者須依 build/release policy 分別決定。
+3. **Language/runtime：**專案 application logic 以 C11 為主，使用 NDK Clang 與 Android Bionic；不導入 STL、Unity、Unreal、WebView 或 Java-side simulation。
+4. **Activity strategy：**預設評估 GameActivity 的薄層整合，因官方將其列為新 C/C++ intensive applications 的建議方案。Java/Kotlin 只保留必要 Activity／manifest glue；simulation、scene、input state、asset processing 與 renderer 均留在 native code。NativeActivity 是零自訂 Activity code 的備選，但不能忽略其官方文件與 GameActivity 的維護差異。
+5. **Native packaging：**目標是一個主要 libsilk_android.so，C core 靜態編入其中；APK/AAB 仍須有 manifest、Activity framework component、native library、SPIR-V shaders 與必要 assets。APK 不可能只剩 C source 或完全沒有 Android framework packaging。
+6. **Rendering：**Vulkan 是 graphics/compute API，不是 shader language。預定使用 GLSL（Vulkan GLSL）於 build time 編譯為 SPIR-V；runtime 載入 SPIR-V module。
+7. **Vulkan baseline：**規畫以 Vulkan 1.1 作最低 renderer target；啟動時仍須查詢 instance/device API version、extensions、features、queue families、surface formats、present modes、limits 與必要 format support。Android 12 CDD 對 Vulkan 1.1 使用 SHOULD，而不是所有裝置均無條件 MUST；不可只看 Android 版本或 ABI 就宣稱支援。
+8. **Simulation ownership：**第一階段保留 CPU authoritative simulation。Vulkan 首先負責 render、shadow、GPU resource lifecycle。Compute solver 是後續可量測的整體遷移候選，不允許局部 GPU solve 再逐粒子 readback。
+9. **Clock：**保留來源 fixed-step 1/90 s 與每 display frame 的 pre-step／post-step 語意；顯示 refresh 不硬編為 60 Hz。以 Android monotonic/vsync timestamp 驅動 display frame，背景期間暫停渲染並 reset/resume clock accumulator。
+10. **Input：**單指保留原左鍵操作語意；雙指引入明確的 pan/pinch 手勢映射。每個 gesture 有固定 owner，ACTION_CANCEL、focus loss、pause、surface teardown 都會取消 active interaction。
+11. **No false equivalence：**Windows D3D11 screenshot、GPU timestamp、FPS 或 compile pass 不可作 Android Vulkan 的測試結果；Android device 的視覺、效能、power/thermal 必須獨立驗收。
+
+## 4. Windows baseline evidence 的使用界線
+
+本次讀取的原 branch tests/compile.log 與 tests/debug.log 是 Windows／MinGW／D3D11 執行紀錄，只作為 source baseline 與既有測試設計參考。
+
+- compile.log 記錄過 math/profile/geometry/skirt 等測試共 3,388,966 assertions、113 fixed-step serial/parallel stocking-to-skirt trajectory comparison、jobs/wool tests、Win32 input 17/17、Debug/Release build 與 19 個 SM5.0 shader entry compile。
+- debug.log 記錄過 D3D11 Feature Level 11_1、3,761 frames、CPU/GPU diagnostic scopes、GPU query 與正常 shutdown。其 CPU/GPU scope 不是 Android frame time，也不是跨平台 FPS。
+- 最新文件記錄中的 hosiery visual tuning 尚有待目標環境 build／視覺驗證的項目；不能把舊 compile.log 當成最新 HLSL 已驗證的證據。
+- 上述所有數字都不得移植成 Android PASS status；新的 Android test logs 必須由 Android target build／實機重新產生。
+
+## 5. 本 branch 的範圍界線
+
+本 branch 現階段只制定 Android 12／AArch64 移植方向。不得把以下項目寫成已完成：
+
+- Android NDK compilation、CMake project、Gradle configuration、APK/AAB packaging。
+- Android input/lifecycle integration、Vulkan surface/swapchain、GPU pipeline。
+- Android assets decode、logcat diagnostics、pthread jobs backend。
+- AArch64 SIMD intrinsics、NEON optimization 或 CPU/GPU benchmark。
+- Vulkan compute simulation、GPU-side picking、GPU-driven rendering。
+- Android device visual equivalence、thermal sustainability、memory budget、battery/power test。
+
+## 6. 待實作前仍需確定的外部條件
+
+| 項目 | 目前處理方式 |
+|---|---|
+| 實際測試裝置型號／SoC／GPU／driver | 尚未提供；必須在實機測試前記錄 |
+| 最低 Vulkan device feature／extension set | 以 Vulkan 1.1 core + 真正需要的 extensions 定義；不得先堆 optional features |
+| NDK／AGP／Gradle 版本 | 在首次可重現 build 時固定並記錄，不虛構版本 |
+| GameActivity 版本與 package size | 對官方 AAR / static library 進行 build-size 與 lifecycle/input evaluation |
+| 發行通路與 targetSdk | 尚未指定；與 minSdk/API 31 分開處理 |
+| 畫面色彩／螢幕 profile | 實機量測時記錄 display mode、color space、brightness，不能以截圖 RGB 當物理顏色量測 |
+| 目標 frame rate | 先記錄裝置 refresh rate，之後由 CPU/GPU budget、熱降頻和可接受 frame pacing 決定 |
+
+## 7. 新增檔案
+
+本次新增：
+
+- docs/android/WORK_STATUS.md：本文件。
+- docs/android/IMPLEMENT_PLAN.md：Android 系統目標、架構、階段與驗收閘門。
+- docs/android/IMPLEMENT_DETAIL.md：Android entry、lifecycle、input、jobs、assets、Vulkan resources/pipeline、synchronization 與逐模組實作契約。
+
+Windows branch 原有 docs/WORK_STATUS.md、docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md、WORK_LOG.md、LAST_WORK_REPORT.md、tests/compile.log 與 tests/debug.log 均不在本次修改範圍。
+
+## 8. 下一個允許的工作
+
+開始任何 Android source implementation 前，先依 IMPLEMENT_PLAN.md Phase 0 完成 platform dependency audit 與 GameActivity/NativeActivity decision record；再建立可重現的最小 NDK arm64-v8a Vulkan hello-surface build，證明 manifest、entry、native library、Vulkan loader、Android surface 與 swapchain 的 lifecycle 可正常運作。完成這個平台 smoke test 前，不移植全部 scene／simulation，也不以任何 GPU optimization 假說取代端到端 profiling。

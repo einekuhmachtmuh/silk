@@ -1,0 +1,342 @@
+# Android 12 / AArch64 移植計畫
+
+文件職責：定義 native-armv8-dev 的 Android 平台目標、系統架構、移植範圍、侵略式最佳化策略、實作先後與驗收閘門。本文是規畫，不代表所列模組已實作或通過測試。
+
+- 目標 branch：native-armv8-dev
+- 起始 branch：native-d3d11-stable-0.0
+- 起始 commit：cb28dc3794276cbf51f3bd3097770eae7a1afab1
+- 平台：Android 12 / API 31 / arm64-v8a / AArch64
+- Graphics API：Vulkan 1.1 minimum；所有 device capability 均需 runtime query
+- Shader：Vulkan GLSL → SPIR-V（build-time compilation）
+- 主要語言：C11；Android platform adapter 以 NDK native API 實作
+- 詳細資料契約：docs/android/IMPLEMENT_DETAIL.md
+- 當前實際狀態：docs/android/WORK_STATUS.md
+
+## 1. 目的與驗收定義
+
+把目前以純 C 模擬核心、Windows/D3D11 renderer 與 silk.html 場景參考構成的專案，移植至 Android 12 AArch64 裝置。預期成果不是包一層 WebView 或把 Windows executable 包進 APK，而是以 NDK 建置原生 ARM64 shared library，使用 Android native lifecycle/input/assets API，並以 Vulkan 重建 GPU backend。
+
+「以本專案的效果為目標」必須拆成不同驗收軌道，不可互相冒充：
+
+1. **Scene／geometry：**保留指定的 body、legs、pelvic saddle、briefs、120D black hosiery、預設 skirt、wool/pile、hem/waist support 及各自必要的幾何、UV、normal、seam、collision proxy。以 silk.html、現有 native source 與固定的 camera/light/pose 作 scene reference。
+2. **Interaction：**保留 nearest-visible-surface picking、絲襪普通 patch／rise patch drag、外裙局部 drag、camera orbit/pan/zoom 的語意。Android touch 的手勢映射可不同於滑鼠，但狀態 owner、遮擋、取消、拖拉與回復的可觀測結果必須明確。
+3. **Mechanical correctness：**保留並逐步提升 target model 的數值正確性、contact、seam continuity、release recovery 與穩定性。HTML solver trajectory 只屬 legacy behavior reference，不能當成真實材料真值。
+4. **Optical／appearance：**在固定照明、background、camera、pose、伸長、screen resolution、color space 與 texture set 下，比較 skin／hosiery／wool 的 coverage、transmission、reflection、yarn relief、shadow、transparency sorting 與 minification。120D 不可直接推導真實 opacity/porosity。
+5. **Numerical consistency：**fixed-step、有限值、geometry invariant、collision containment、serial/parallel 結果、CPU solver reference 與 GPU-derived rendering data 必須可重現。
+6. **Android lifecycle：**pause/resume、window/surface create/destroy/resize、focus loss、orientation/config changes、low memory、process recreation 與 Vulkan device/surface loss 不得使資源重用、input owner 或時間累積失去一致性。
+7. **Performance／power：**在指定 Android 12 device、SoC、GPU、driver、refresh rate、畫質、輸入 trajectory 和 thermal condition 下量測 end-to-end CPU/GPU frame time、simulation substeps、upload/sync、memory 與長時間表現。不能以單個 shader/kernel 更快、平均 FPS 或「改用 Vulkan」直接宣稱成功。
+8. **Packaging：**APK/AAB 只包含 manifest/必要 Activity glue、單一主要 ARM64 native library、必要 SPIR-V 與 texture/data assets；不得攜帶 Windows EXE、DXBC、D3D runtime、MinGW runtime 或不使用的資產。
+
+完成定義是 Android 實機上具備指定互動、畫面與持續效能，且所有平台／數值／視覺測試通過；成功編譯或出現一個畫面不等於移植完成。
+
+## 2. 權威來源與衝突處理
+
+來源優先序：
+
+1. 使用者固定的 scope、Android 12/AArch64 目標、盡量減少 APK wrapper、侵略式最佳化與視覺目標。
+2. docs/HOSIERY_PHYSICS_ROADMAP.md、docs/HOSIERY_DENIER_AND_RENDERING.md：材料物理與光學模型、量測與校準邊界。
+3. 本 branch 起始 source 的實際行為與資料契約：src/、shaders/、textures/、tests/。
+4. silk.html 與 docs/SILK_REF.md：預設場景、幾何、legacy solver/shader、相機、picking、互動及時間順序的可追溯 reference；不是新物理模型的權威。
+5. Android NDK、Android 12 CDD、GameActivity、Vulkan、Khronos SPIR-V 與相關 Android 官方文件：作為平台 API／限制依據。官方文件描述 API 能力，不替代本專案實機測試。
+6. 本文件定義系統架構與順序；IMPLEMENT_DETAIL.md 定義函式、owner、錯誤處理、同步與驗收契約；WORK_STATUS.md 是本 branch 當前狀態摘要。
+
+每個偏離 Windows/native baseline 的修改，都必須標示為「Android 平台差異」、「Vulkan backend 差異」、「效能最佳化」、「視覺模型改進」或「物理模型改進」，說明可觀測效果、資料 owner、回歸測試與風險。不得把 API 不同誤稱為功能差異，也不得以功能相同宣稱數值相同。
+
+### 2.1 Vulkan version 的事實界線
+
+Android 12 CDD §7.1.4.2 對具 screen/video output 的裝置列出 Vulkan 1.1 的 SHOULD 支援要求，而不是沒有條件的 MUST。Android 版本與 arm64-v8a ABI 本身不能證明個別裝置的 Vulkan version、extensions、features 或 limits。
+
+因此：
+
+- Vulkan 1.1 是本專案擬定的最低 renderer API baseline。
+- App 啟動時必須列舉 loader、physical devices、device API version、extensions、features、queue families、surface formats/present modes 與必要 formats。
+- Manifest feature declaration 可用於安裝條件篩選，但 runtime query 仍是最後的能力判斷。
+- 不支援最低需求時，必須輸出可定位診斷並停止 renderer initialization；不能偷偷切換到 Vulkan 1.0，也不能假稱 Vulkan feature 可用。
+- 若日後希望支援 Vulkan 1.0 或 OpenGL ES fallback，須另立明確的 renderer capability tier、shader build target、視覺差異和驗收矩陣；本規畫不預設雙 backend。
+
+## 3. 固定 scope 與相容性界線
+
+### 3.1 必須保留的內容
+
+- 預設人體與腿部、skin、pelvic saddle、briefs、stockings、rise bridge、預設短裙、skirt hull、hem／waist support。
+- 單色黑色 120D HOSIERY、固定 elastic 65、預設 skirt style；不得由 120D 單獨推算真實透光率、孔隙率、纖維直徑或 knit density。
+- HOSIERY ordinary leg patch 與 rise patch 的 picking、drag、stretch、contact、release settling／recovery。
+- 外裙可抓取區的獨立 drag state；waistband／hem-facing 不可抓取；skirt drag 不得與 hosiery patch owner 或 solver state 共用。
+- 左鍵以外的 Android touch 操作要明確定義；保留 camera yaw/pitch、camera-plane pan、anchor zoom 的數學行為。
+- 透明絲襪 per-leg far/near 排序與 each-leg back/front two-sided passes、alpha blending、depth test、disable depth write、skin/yarn shadow、sRGB/color-space 正確處理。
+- 每 frame 的 display pre-step、固定時間 simulation、post-substep derived-data update 與 render 的順序。
+- 原有不用於目標的 wardrobe/tearing/hole/fray/menu/music 等排除項不因 Android 移植被帶回。
+
+### 3.2 明確不做
+
+- WebView 內嵌 silk.html 作為正式 renderer。
+- 將 HTML/JavaScript/Three.js runtime 一同打包，然後只包一層 native shell。
+- Unity、Unreal 或第三方完整 engine 替代本專案 C core。
+- 以 Java/Kotlin 重寫 geometry、solver、render command、材質或 texture pipeline。
+- 使用只有單一廠商／單一 SoC 才有的 GPU feature，卻沒有 runtime detection 和 fallback/拒絕策略。
+- 無證據地增加 thread 數、使用 GPU compute、提高 render resolution、過度 precompute 或固定 affinity。
+- 把 partial GPU simulation + per-frame/per-particle readback 當作 GPU migration。
+- 以沒有實機 evidence 的 benchmark 或模擬器結果宣稱完成性能、光學或熱穩定驗收。
+
+## 4. Android platform baseline
+
+### 4.1 ABI、API 與 toolchain
+
+- Android app minSdkVersion=31；Android 12 是最低執行平台。
+- CMake NDK target 使用 ANDROID_ABI=arm64-v8a、ANDROID_PLATFORM=android-31。
+- ABI 文件標示 arm64-v8a 為 AArch64、Armv8.0 instruction-set baseline。預設只依賴這個 baseline；NEON/Advanced SIMD 可作基線優化候選，但其他 optional ISA 需 runtime feature detection 和分派。
+- 使用 NDK Clang、Bionic、C11。不得使用 Windows MinGW、MSVC、Win32 CRT 或 D3D import library。
+- CMake + Android Gradle Plugin externalNativeBuild 是預定 build path。NDK、AGP、Gradle、CMake 精確版本在第一個成功可重現 build 時固定並記錄；不可任意宣稱使用某個「最新版」。
+- compileSdk、minSdk、targetSdk 是不同設定；本次只先固定測試最低平台/API 31，target/compile 設定依實際 release policy 確定。
+- 不設全域 -mcpu=native；不能讓編譯器把非 Armv8.0 feature 當成所有目標裝置必備。對特定 SoC 的 microarchitecture tuning 用獨立測量和 runtime dispatch。
+
+### 4.2 Activity／APK wrapper 決策
+
+預設方案為 **GameActivity + 極薄 Java/Kotlin Activity glue + native C application core**：
+
+- 官方 Android GameActivity 文件將其定位為新 games 與 C/C++ intensive applications 的建議 NativeActivity successor，提供 lifecycle、input 與 native event glue。
+- GameActivity 的 AAR 含 Java component，並提供 native C/C++ library/source；預定將必要 static library 與 app native source 編成主要 libsilk_android.so。
+- Java/Kotlin 只負責 manifest Activity inheritance、Android framework 必要設定與真正無 NDK native API 可替代的 framework hooks。不得出現 scene、simulation、renderer 或 material logic。
+- android_native_app_glue／GameActivity native loop 與 app 的 native event thread 是 Android platform adapter，不是應用邏輯。
+- 若整合評估顯示 GameActivity 的依賴／package overhead 對本專案沒有合理收益，才用 NativeActivity + NDK glue 作替代；該決策需記錄 Activity lifecycle、input、thread model、維護狀態及 APK size 的實測比較，不可只因「零 Java」就忽略官方對新 C/C++ intensive apps 的建議。
+
+APK 仍是 Android framework package，至少包含 manifest、Activity glue/必要 dex、lib/arm64-v8a/libsilk_android.so、assets/shaders/*.spv 與必要 textures/data。減少 wrapper 的可驗收目標是保持 wrapper 極薄、避免業務邏輯跨 JNI，不是把 APK 當成只有 native library 的檔案。
+
+### 4.3 Android lifecycle 與 window
+
+- Android window 是 ANativeWindow；surface 透過 Android Vulkan surface extension 建立 VkSurfaceKHR。
+- Window created/resized/terminated 都是明確 state transition。Surface teardown 時銷毀 swapchain 與其 dependent objects；不可繼續 present 到已失效的 window。
+- Pause/background/stop 時取消所有 input owners、停止持續 render、停止累積隱藏時間；resume 時重新取樣 clock，依 window/surface 狀態重建必要資源。
+- Vulkan device 可在 window teardown 後保留；surface/swapchain 資源不可無效重用。Device loss 要完整 recreate device-level resources。
+- 不得在 callback/command handler 內阻塞地等待大量 GPU work；每個 callback 僅更新 state 或排入可安全執行的工作。
+
+## 5. 系統架構
+
+架構切分 platform adapter、app orchestration、portable core、Vulkan backend、asset/debug/build 五個責任域。依資料 owner 與相依方向切分，不以過多 wrapper 增加成本。
+
+| 責任 | 預定 Android 模組 | 主要工作 |
+|---|---|---|
+| Activity/native entry | android/app、src/platform/android/android_entry.c | GameActivity bridge、native entry、event loop |
+| Lifecycle/window | src/platform/android/android_lifecycle.c | ANativeWindow、surface create/destroy、pause/resume、resize、low memory |
+| Touch/input | src/platform/android/android_input.c | AInputEvent/GameActivity motion events、pointer ID、gesture owner、touch/mouse |
+| App/core state | src/app_core.c、src/app_core.h（名稱待實作前核定） | scene、camera、simulation clock、input-to-core mapping |
+| Portable math/geometry | 現有 math.c、profile.c、geometry.c、scene.c | 幾何建置、profile、場景 owner |
+| Physics/simulation | 現有 body_pose.c、stocking.c、skirt.c | CPU authoritative simulation、contact、fixed-step |
+| Camera/picking | 現有 camera.c、renderer_pick.c | quaternion camera、nearest-visible hit |
+| Job system | src/platform/android/android_jobs.c + neutral job header | pthread worker pool、synchronous fork-join |
+| Renderer | src/renderer/vulkan/vulkan_renderer.c、vulkan_resources.c | VkInstance/device/surface/swapchain、pipelines、buffers、textures、passes |
+| Shader build | shaders/vulkan/*、glslc | GLSL source、SPIR-V build、reflection/ABI validation |
+| Asset loading | src/platform/android/android_assets.c | AAssetManager、AImageDecoder、CPU pixel buffers |
+| Diagnostics | src/platform/android/android_debug.c + neutral debug API | logcat、monotonic timer、CPU/GPU metrics、fatal cleanup |
+| Build/package | android/CMakeLists.txt、Gradle files | NDK compile、ABI filter、APK/AAB assets packaging |
+| Tests | host core tests + Android device tests | numerical regression、lifecycle/input、Vulkan runtime、performance |
+
+此為預定目錄與責任，不代表本 branch 已建立以上檔案。source path 在實作時依實際 CMake ownership closure 微調。
+
+### 5.1 Portable core 與 platform adapter
+
+- src/ 應只保留 platform-neutral C interfaces 和演算法；不得從 core headers 直接 include windows.h、d3d11_1.h、dxgi1_2.h、WIC/COM headers 或 Android headers。
+- Win32 app/renderer 和 Android app/renderer 各自提供 backend；同一 core 由不同 target source list 編譯。
+- Core 不持有 HWND、ANativeWindow、COM object、VkDevice 或 platform mutex/thread object。
+- Core 藉由狹窄 interface 接收 clock、job dispatch、asset bytes、log/error 與 render upload requests；GPU renderer 不回寫 simulation authoritative state。
+- 需要拆的第一組 coupling 是 app.h 混合 Win32 window 與 D3D renderer state；第二組是 debug/jobs/resource interfaces 的 OS-specific types；第三組是 renderer header 直接暴露 D3D types。
+- 不為「跨平台」抽象每個 Vulkan call；只在兩個 backend 真正共用的 app/core contract 上抽象，避免雙層 driver wrapper。
+
+## 6. Frame、simulation 與資料流
+
+保留 source legacy frame semantics，除非物理模型規格明確批准時間語意變更。顯示 refresh 與 fixed simulation step 必須分離：
+
+1. **Frame callback / display pre-step。**使用單調 clock 或 vsync callback timestamp 計算 display dt；檢查時間有效性，clamp 長時間 stall。處理 input queue 與 camera target；依既有順序執行 display-clock reflex/body pose。
+2. **Fixed-step accumulator。**每次以 1/90 s 執行零次或多次 fixed step；一個 substep 依序執行 transient skirt contact clear → body swing/tension update → stocking solver/collision correction → contact deposit → skirt solver。不同 solver state 的 owner 不得因 Android render thread 改變。
+3. **Post-substep。**所有 fixed steps 完成後才執行 dirty skirt render mapping/hem/panel separation/normal/bounds、active hosiery derived data、pose/world transform、camera matrices 與 shadow invalidation。每個 display frame 不可重複 flush 多次同一個 dirty render mesh。
+4. **Vulkan submission。**只由 Vulkan renderer owner thread/queue submit command buffers。將 CPU-ready geometry 透過 upload ring 或 staging 更新 GPU resources，明確同步 transfer → graphics/shader reads；draw opaque materials、shadow consumers、transparent hosiery passes，最後 present。
+5. **No surface / paused state。**不 render、不累積背景時間、不排隊無限 frame。resume 後 reset clock baseline 並維護 solver state；不可將背景時間一次灌進固定步進。
+
+Android 不硬編 refresh rate。60/90/120Hz 只作可能裝置狀態；由實際 display timing 與 frame pacing 驅動 render，simulation 仍固定 90Hz。當 display rate 和 simulation rate 不整除時，必須保持 accumulator semantics，不得丟失或重複 solver step。
+
+## 7. CPU／GPU 分工與侵略性最佳化政策
+
+### 7.1 CPU core：先保留 authoritative simulation
+
+第一階段把 geometry、stocking、skirt、body pose、contact、picking proxy 留在 CPU，先完成正確的 Android C port。這不等於放棄 GPU compute；它是避免同時更換 OS、render API、shader language、solver ownership 和數值演算法，使每個回歸都無法定位。
+
+CPU 最佳化優先序：
+
+1. **Profile before tune：**在 Android device 量測每個 fixed-step function、geometry flush、normal/seam、collision/contact、input、render prepare、asset decode、upload 與 thread scheduling。記錄 p50/p95/p99、frame deadline misses、frequency/thermal 狀態。
+2. **Data locality：**依實際 hot loop 評估 SoA/AoSoA、contiguous ranges、working-set、cache-friendly adjacency、scratch reuse、避免 heap churn、temporary allocation pooling。
+3. **AArch64 compiler vectorization：**先確認 Clang optimization report、alignment、alias contract、loop dependencies；再評估 NEON intrinsics。不得假設手寫 SIMD 一定快，也不得用未對齊／違反 aliasing 的方式交換 correctness。
+4. **Parallel ranges：**保留 disjoint writes 與 join barriers。Worker 數扣除 render/main owner，限制 oversubscription；不預設 affinity pinning，不假設所有 Android big.LITTLE topology 相同。
+5. **Algorithmic reduction：**優先消除重複 derived data、只重建 dirty region、減少不必要的 collision candidates、reuse sparse contact/normal buffers；每一項需有相同輸入 regression 和端到端收益。
+
+### 7.2 Vulkan renderer：明確控制 GPU work
+
+Vulkan 的優勢在於明確資源與 command submission control，並不表示 app 能越過 GPU driver 直接操縱硬體。Driver 仍負責將 Vulkan command、shader module 與 resource state 轉成裝置執行。所有「硬體層級」最佳化都要表述為可量測的 explicit-API/resource/shader scheduling，而不是直接呼叫 GPU ISA 的保證。
+
+第一輪 renderer baseline：
+
+- Vulkan 1.1 core；必要 extensions 僅包含 Android surface、swapchain 與經明確需求證明的項目。
+- One graphics/present queue 起步；若 transfer/compute queue 確有獨立且可量測收益，再增加 queue ownership transfer。
+- 靜態 geometry 使用 device-local vertex/index buffers；動態 stocking/skirt/pose stream 採 host-visible mapped upload ring 或 staging-to-device-local，按帶寬與同步成本實測選擇。
+- 明確 descriptor set/layout、pipeline layout、vertex input、blend/depth/raster state、sampler、format、barrier 與 ownership。
+- 先採固定 frames-in-flight 數量（初始候選 2）；所有 per-frame command buffer、fence、semaphore、descriptor/update arena、mapped range 的重用需等其 fence 完成。
+- 只上傳 dirty buffers/textures。避免全量 scene buffer 重傳及每 frame descriptor/pipeline 重建。
+- 以傳統 Vulkan 1.1 render pass/framebuffer 路徑作相容 baseline；dynamic rendering、descriptor indexing、buffer device address、subgroup 或 vendor extensions 只在 query 與實測後使用。
+- vkQueueWaitIdle／vkDeviceWaitIdle 僅用於明確 teardown 或極少數恢復流程，不得作 frame loop synchronization。
+
+Vulkan pipeline 和 shader 先以 deterministic correctness 為主。之後再逐步評估 command buffer batching、state/pipeline sorting、instancing、render-target bandwidth、overdraw、early depth、shadow map resolution/filtering、texture format/ASTC、dynamic buffer strategy、descriptor update 和 transient attachment reuse。每次只改一組可量測變因。
+
+### 7.3 Transparent HOSIERY 和 GPU cost
+
+必須保留 per-leg far-to-near rendering 與 each-leg back/front two-sided passes，depth testing enabled、depth write disabled、alpha blend 與與皮膚一致的 shader coordinate/color contract。不可直接將所有絲襪 triangles 併成不排序的單 draw 或改用任意 approximation。
+
+候選最佳化包含：
+
+- 預先建立 per-leg static index topology、per-material pipeline 與 descriptor layouts。
+- 由 CPU pose/camera 算出 leg ordering，避免 GPU/CPU 每 frame round-trip。
+- 將可重用的 skin/yarn shadows 更新依 geometry/light dirty version，而非每 frame unconditional redraw。
+- 針對透明 pass 的 overdraw、fragment workload、texture bandwidth、sampling/filtering、precision 與 render target size 使用 GPU capture / timestamp / counters；支援時才採用 vendor tool。
+- 若考慮 OIT、per-pixel linked list、weighted blended OIT 或其他透明方案，先在固定姿勢／重疊情境對照原本 far/near order 的顏色誤差、memory footprint、bandwidth 與裝置支援；不能預先當成等價替代。
+
+### 7.4 GPU compute simulation migration gate
+
+只有以下條件同時成立時，才開始 GPU authoritative simulation prototype：
+
+1. Android profiling 證明 CPU solver 是 end-to-end bottleneck，而不是 driver submission、fragment overdraw、upload 或 thermal throttle。
+2. 選定的 constitutive model、state layout、precision tolerance、contact law 與 numerical tests 已固定。
+3. Stocking nodes、rise seam、contact reduction、skirt PBD/constraints、derived normals/strain、picking proxy 與 rendering data 有完整 GPU ownership 設計。
+4. 每個 substep 都能在 GPU 上完成必要的依賴工作；沒有 per-node/per-particle同步 readback 回 CPU。
+5. 只在 interaction/event boundary 讀回最少必要摘要；readback 不位於 hot frame path。
+6. 有 target-model CPU reference，以同樣 parameters/input 對照 residual、penetration、energy/stability、strain、release recovery 和 geometry errors。
+7. GPU memory、dispatch cost、barriers、queue submissions、thermal impact 與 end-to-end frame budget 有完整數據。
+
+未通過上述 gate，不得把單一 compute kernel benchmark 當成整套模擬 GPU 化的理由。
+
+## 8. Rendering／resource lifecycle
+
+Renderer 將 Device-level resources 與 Surface/swapchain-dependent resources 分開：
+
+- **Device-level：**VkInstance、VkPhysicalDevice selection result、VkDevice、queue、command pool、pipeline cache、shader modules/pipelines、descriptor layouts、static buffers/textures、samplers、device allocator state。
+- **Surface-level：**VkSurfaceKHR、surface capabilities/formats、swapchain、swapchain images/views、depth target、framebuffers/render targets、viewport/scissor、per-image synchronization state。
+- **Per-frame：**command buffer、acquire/present semaphores、fence、dynamic upload ranges、frame descriptor arena、timestamp query slot、transient data。
+
+ANativeWindow 或 GameActivity surface 更換時，surface/swapchain objects 必須依 ownership 順序重建；device-level immutable resources盡量保留。若 VK_ERROR_DEVICE_LOST，device-level 和所有依賴它的資源都視為失效，不能沿用舊 handle。
+
+Texture source 透過 AAssetManager 取得 bytes；Android NDK AImageDecoder 可作 API 30+ native decode candidate，轉為明確的 RGBA8/RGBA16F 等 CPU staging representation；Vulkan texture upload 另行建立 image/memory/view/sampler。不可把 Windows WIC decoder 或 D3D11 texture creation 帶到 Android target。
+
+## 9. Camera/input 與 touch mapping
+
+原有 camera core 不應依賴 Win32 mouse messages。Android adapter 將 event 轉成平台中立 pointer/gesture records：
+
+- 單指按下：以當前 camera/viewport 做一次 nearest visible hit classification。
+- 單指移動：已取得 hosiery patch owner 則只更新 drag target；取得 skirt owner 則只更新 skirt drag target；背景 owner 則 orbit camera。
+- 第二指加入：若尚未進入不可取消的布料 drag，轉入雙指 gesture，使用兩指 centroid 平移 camera focus、distance ratio 做 anchor-preserving zoom；若已有有效 cloth drag owner，明確決定是否拒絕第二指或先 cancel/reclassify，不能讓 owner 被隱式覆寫。
+- 雙指收回剩單指：原雙指手勢結束後，不能把殘留 pointer 自動升格為新的 drag owner；須重新 begin gesture。
+- ACTION_CANCEL、pointer ID lost、focus loss、activity pause、window termination、orientation/config change 都清除 active owner；released patch 的 simulation settling 可以繼續。
+- 支援 mouse/stylus 時，將其 button/scroll events 映射到同一 gesture contract；不得讓兩種輸入路徑持有兩份 camera owner。
+- Hit test 一律在可見 surface/遮擋規則下進行。Touch density、content insets、window size 與 Vulkan framebuffer size 需明確轉換，避免使用 dp 當 framebuffer pixel。
+
+## 10. Debug、profiling 與 diagnostics
+
+Debug instrumentation 以 compile-time switch 限定；Release 不建立 CPU/GPU profiler query、validation-only memory 或 per-frame verbose logs。
+
+最低診斷能力：
+
+- Android logcat 的 module/event/monotonic timestamp/thread id/error code。
+- Clock/frame/substep counters；fixed-step backlog、dropped frame、surface recreation、input cancellation。
+- CPU scope：scene build、stocking solver、skirt solver、contact、derived data、upload staging、command recording。
+- GPU scope：shadow passes、opaque passes、hosiery passes、post/resolve（若有）、timestamp valid bits/time period；不支援 timestamp 時明確標示 unavailable。
+- Vulkan errors：result code、operation、device/driver identifiers、queue/surface state、device lost reason（可取得範圍內）。
+- Memory: native heap、asset decode/staging、GPU allocations/committed/available budgets（若 extension 支援）；不可將 unsupported extension 的零值當成真實零使用量。
+- Benchmark：p50/p95/p99 frame interval、GPU/CPU cost、upload bytes、synchronization waits、thermal state、refresh mode、resolution、quality settings、build hash、firmware/driver。
+
+Perfetto/AGI/vendor GPU tools 是 diagnostics 工具，不是 app runtime dependency；device 是否支援某一 counters/profile extension 必須查詢。Android emulator/CI 只能先作 build/lifecycle smoke；最後 graphics/performance acceptance 必須在目標 physical GPU。
+
+## 11. Build、assets 與 packaging
+
+- 用單一 CMake shared-library target 建置主要 libsilk_android.so；core source 與 Android platform/Vulkan backends 用明確 source list。
+- Gradle/AGP 只處理 manifest、Activity、ABI/package、assets、native library integration。CMake 不複製整個 repository 內的 Windows source。
+- Build-time glslc 產生 Vulkan-targeted SPIR-V；shader compiler 及 validation tools 不隨 APK 打包。
+- Runtime 從 assets 讀取 *.spv 與 textures；resource manifest 對 shader stage、entry point、descriptor bindings、vertex attributes、push/UBO layout、texture formats、version/hash 做一致性檢查。
+- 不執行 runtime GLSL compile；不攜帶 DXBC .cso、HLSL compiler、D3DCompiler 或 Windows .exe。
+- Texture inventory 應從本專案 source/renderer 實際使用清單產生；不把整個 silk.html 及不使用的 Data URI 全部打包。
+- 以 llvm-readelf／llvm-nm／APK analyzer 檢查 ABI、ELF dependencies、symbol exports、package size 與 assets；不能只看 CMake 成功就宣稱 APK 輕量。
+- AAB/APK release variant 必須確認 native library 只包含 arm64-v8a，除非以後另行批准 ABI matrix。
+
+## 12. Implementation phases 與完成閘門
+
+本計畫按風險分層：先把 platform skeleton 跑通，再建立 Vulkan renderer，然後接回 core scene，最後優化。不得同時搬動整個 solver 與 GPU ownership。
+
+| 階段 | 交付 | 完成閘門 |
+|---|---|---|
+| 0. Source／platform audit | source dependency graph、portable header、GameActivity/NativeActivity decision、Android API/ABI matrix、asset inventory | 所有 Windows/D3D/COM/WIC/thread/clock dependency 有 owner 和替代方案；沒有未識別 Win32 type leakage |
+| 1. NDK／APK skeleton | CMake + Gradle、API31 arm64-v8a、Activity、single native library、logcat、asset open | clean build/install/launch/close；APK contains no Win32/D3D binary; exported entry/lifecycle verified |
+| 2. Vulkan surface smoke | Vulkan instance/device selection、Android surface、swapchain、clear/present、resize/loss/recreate | 實機多次 pause/resume、surface recreate、orientation/config、swapchain out-of-date/suboptimal/error path 通過 |
+| 3. Portable core port | math/profile/geometry/scene/body/stocking/skirt/camera/picking、pthread jobs、neutral diagnostics | C test suite on target or host; geometry/numeric/serial-parallel regressions; no OS-specific headers in core |
+| 4. Scene／asset integration | AAssetManager、AImageDecoder、CPU pixel buffers、Vulkan textures/buffers、body/garment scene | 所有必需 asset inventory loaded; scene topology/UV/seams/bounds/material mapping valid; no placeholder |
+| 5. Input／simulation integration | touch/mouse/stylus gesture owner、fixed-step, drag/release, skirt and hosiery contact | deterministic interaction/lifecycle tests; no capture leaks, duplicate owner, simulation divergence |
+| 6. Vulkan material renderer | skin/brief/skirt/hosiery pipelines、shadows、transparent order、sRGB/color management | fixed test scenes and image comparison; all required pipeline variants and blending/depth states validated on device |
+| 7. Numerical／visual acceptance | mechanical/contact/optical/geometry regression、target-model calibration | separate mechanical/optical/legacy/interaction acceptance; uncalibrated constants explicitly marked |
+| 8. CPU/GPU profiling | Android traces, memory/thermal benchmark, hot-path attribution | reproducible p50/p95/p99; demonstrated bottleneck; change has end-to-end benefit and no quality regression |
+| 9. Aggressive optimization | NEON, cache/data layout, threading, Vulkan upload/descriptor/pass/shader and optional compute candidates | each candidate compared with baseline and CPU reference; hardware/driver feature gated; regression/thermal/performance evidence |
+| 10. Release hardening | clean release APK/AAB, lifecycle/device loss/resource failure, long-run thermal/memory | clean device install, no debug dependency, stable sustained performance, package audit, repeatable results |
+
+Phase 2 must not wait on the full simulation port. Phase 3 may proceed in parallel with renderer skeleton only after interface contracts are fixed. Phase 6 depends on scene and asset data; Phase 9 cannot precede profiling. Each phase records commit, build toolchain, device model, API, GPU driver, source/build hashes and exact test commands.
+
+## 13. Acceptance matrix
+
+- **Build/ABI:** API 31+ install, arm64-v8a ELF, correct NDK libc/runtime dependencies, no accidental Win32/D3D/MinGW objects, deterministic shader build.
+- **Lifecycle:** create/term window, pause/resume, focus, resize, orientation/config, low memory, process recreation, surface lost, swapchain out-of-date/suboptimal, device lost.
+- **CPU core:** math/profile/geometry/scene/stocking/skirt/body/camera/picking tests; finite values; valid topology/indices; contact and seam regression; serial/parallel parity.
+- **Input:** single finger ordinary hosiery, rise patch, skirt, blocker, blank camera orbit; two-finger pan/zoom; pointer cancellation; pointer ID changes; mouse/stylus/scroll; orientation/insets.
+- **Rendering:** shader SPIR-V validation, descriptor/pipeline ABI, texture format/color space, depth/blend/cull, transparent two-leg ordering, shadow pass, resize and format changes.
+- **Appearance:** fixed pose/camera/light/background and output surface; compare rendered image plus sampled color/coverage/reflection/shadow metrics; maintain independent optical measurement evidence.
+- **Numerical:** fixed-step schedule, solver stability, target CPU reference, contact penetration, seam, residual recovery, sensitivity/convergence; do not rely only on visual plausibility.
+- **Performance/power:** end-to-end frame times p50/p95/p99, missed deadlines, CPU/GPU, upload bytes, synchronization, native/GPU memory, thermal drift, sustained performance, battery/power proxies if available.
+- **Packaging:** APK/AAB size, only selected ABI, required assets only, no source shaders/compiler, no validation layers, no unused libraries.
+
+No test passes unless the target environment actually executes it. Emulator/CI and desktop Vulkan are useful for separate layers, not a substitute for the target Android 12 AArch64 physical GPU.
+
+## 14. Source／document index
+
+### Repository source baseline
+
+- silk.html：[current stable branch source](https://github.com/einekuhmachtmuh/silk/blob/native-armv8-dev/silk.html)
+- [Profile/body/leg/tights geometry](https://github.com/einekuhmachtmuh/silk/blob/native-armv8-dev/silk.html#L39104-L39886)
+- [Briefs/skirt rest geometry/hull](https://github.com/einekuhmachtmuh/silk/blob/native-armv8-dev/silk.html#L39887-L40920)
+- [Skirt drape solver](https://github.com/einekuhmachtmuh/silk/blob/native-armv8-dev/silk.html#L40922-L41348)
+- [Camera/picking/drag input](https://github.com/einekuhmachtmuh/silk/blob/native-armv8-dev/silk.html#L41749-L42783)
+- [Collision/stocking physics](https://github.com/einekuhmachtmuh/silk/blob/native-armv8-dev/silk.html#L43033-L43324)
+- [Pose/strain/animation order](https://github.com/einekuhmachtmuh/silk/blob/native-armv8-dev/silk.html#L43325-L43895)
+- src/：起始 C implementation；以本 branch source 為準，不假設所有目標模組可直接重用。
+
+### Existing project documents
+
+- ../WORK_PROMPT.txt：專案工作規則。
+- ../SILK_REF.md：HTML source audit、runtime semantics、geometry/physics/render mapping。
+- ../IMPLEMENT_PLAN.md、../IMPLEMENT_DETAIL.md：Windows D3D11 branch baseline，僅供對照。
+- ../HOSIERY_PHYSICS_ROADMAP.md、../HOSIERY_DENIER_AND_RENDERING.md：材料／物理／光學的 authority。
+- ../NAMING_CONVENTIONS.md：C naming rules。
+- 本資料夾 IMPLEMENT_DETAIL.md：Android 函式、resource owner、同步與 test 契約。
+
+### 官方平台／API references
+
+1. Android NDK, **Concepts** — native libraries、ABI、NativeActivity 與 native app glue。<https://developer.android.com/ndk/guides/concepts>
+2. Android Developers, **GameActivity** — lifecycle/input/native glue，官方對新 C/C++ intensive apps 的建議。<https://developer.android.com/games/agdk/game-activity>
+3. Android Developers, **Get started with GameActivity** — AAR、C/C++ static library、Prefab/CMake integration。<https://developer.android.com/games/agdk/game-activity/get-started>
+4. Android NDK, **Android ABIs** — arm64-v8a / AArch64 / Armv8.0 baseline。<https://developer.android.com/ndk/guides/abis>
+5. Android NDK, **CMake** — ANDROID_ABI 與 ANDROID_PLATFORM。<https://developer.android.com/ndk/guides/cmake>
+6. Android NDK, **Get started with Vulkan** — Android Vulkan prerequisites/setup。<https://developer.android.com/ndk/guides/graphics/getting-started>
+7. Android Open Source Project, **Android 12 Compatibility Definition** §7.1.4.2 — Vulkan 1.1 device requirements and recommendation strength。<https://source.android.com/docs/compatibility/12/android-12-cdd>
+8. Android NDK, **Vulkan shader compilers on Android** — glslc and SPIR-V build pipeline。<https://developer.android.com/ndk/guides/graphics/shader-compilers>
+9. Khronos Vulkan Documentation Project, **What is SPIR-V** — shader intermediate representation/compiler options。<https://docs.vulkan.org/guide/latest/what_is_spirv.html>
+10. Android NDK, **Image decoder** — NDK AImageDecoder native image decoding。<https://developer.android.com/ndk/guides/image-decoder>
+11. Android NDK, **Asset** — AAssetManager and asset lifetime APIs。<https://developer.android.com/ndk/reference/group/asset>
+12. Android NDK, **Input** — motion event and multi-pointer action definitions。<https://developer.android.com/ndk/reference/group/input>
+13. Android NDK, **Choreographer** — frame callback timestamps in monotonic time base。<https://developer.android.com/ndk/reference/group/choreographer>
+14. Android Game Development Kit, **Frame Pacing library** — Android frame pacing considerations。<https://developer.android.com/games/sdk/frame-pacing>
+
+## 15. Plan／Detail 的責任分配
+
+本文件只回答「Android 要建什麼、為何如此分層、實作順序、優化進入條件與各階段驗收」。逐函式參數、Android callback、resource ownership、Vulkan object lifecycle、buffer synchronization、error handling 與 regression fixtures 只寫在 docs/android/IMPLEMENT_DETAIL.md。當前完成狀態與實際測試證據只寫在 docs/android/WORK_STATUS.md。
+
+Plan 中列出的 candidate/phase 不代表已批准實作、不代表 source integration，也不代表 test PASS。
