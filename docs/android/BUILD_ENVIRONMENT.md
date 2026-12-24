@@ -54,7 +54,7 @@ JDK：
 
 Native build files：
 - `android/jni/Application.mk`：`APP_ABI=arm64-v8a`、`APP_PLATFORM=android-31`、`APP_STL=none`。
-- `android/jni/Android.mk`：single `silk_android` shared library、explicit Android entry/Vulkan smoke source list、Debug-only diagnostics source、NDK `android_native_app_glue` 與 `-lvulkan` loader link。
+- `android/jni/Android.mk`：single `silk_android` shared library、explicit Android entry／pthread jobs／Vulkan smoke source list、Debug-only diagnostics source、NDK `android_native_app_glue` 與 `-lvulkan` loader link；`src/` 會加入 include path。Android Bionic pthread 由 `libc.so` 提供，不額外 link `-lpthread`。
 - `android/AndroidManifest.xml`：NativeActivity、native library name、minSdk baseline。
 - `android/package.properties`：applicationId、ABI、min/target SDK 與 package version；checker 會比對 Manifest／Application.mk。
 - `android/assets/shaders/`、`android/assets/textures/`、`android/assets/data/`：APK runtime asset root；目前只有目錄 placeholders，尚無 Vulkan SPIR-V 或 Android-ready texture/data payload。
@@ -121,7 +121,7 @@ Logger 不等到 shutdown 才第一次寫檔：啟動時寫入 `SESSION_BEGIN` �
 
 ## 6. Current scaffold limitation
 
-目前 `src/platform/android/android_entry.c` 已接入獨立的 `src/renderer/vulkan/android_vulkan_smoke.c`。此 smoke path 只建立 Vulkan 1.1 Android surface/swapchain 並 clear/present 一個 frame；它不是完整 renderer。尚未納入 portable simulation core、pthread jobs backend、asset decoder、SILK shaders/materials 或持續 frame loop。本輪 source 尚未重新 build，故不能宣稱新增 Vulkan surface/swapchain 已編譯或通過實機驗證。
+目前 `src/platform/android/android_entry.c` 已接入獨立的 `src/renderer/vulkan/android_vulkan_smoke.c`。此 smoke path 只建立 Vulkan 1.1 Android surface/swapchain 並 clear/present 一個 frame；它不是完整 renderer。Debug build 與實機 clear/present／resize happy path 已由現有 tests logs 證實。`src/platform/android/android_jobs.c` 已加入 Android.mk，但該新增 backend 尚未經 NDK build；目前也尚未由 android_entry 啟動 worker pool。Portable simulation core、asset decoder、SILK shaders/materials、持續 frame loop 與 Game/Render thread split 尚未整合。
 
 官方參考：
 - Android NDK, **The ndk-build script** — https://developer.android.com/ndk/guides/ndk-build
