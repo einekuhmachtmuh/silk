@@ -663,6 +663,7 @@ static void silk_android_debug_write_gpu_info(FILE *file)
 
 static FILE *silk_android_debug_log_file;
 static volatile sig_atomic_t silk_android_debug_log_fd = -1;
+static int silk_android_debug_log_session_ready;
 static const int silk_android_debug_fatal_signals[] = {
 	SIGABRT,
 	SIGBUS,
@@ -847,7 +848,8 @@ int silk_android_debug_log_start(ANativeActivity *activity)
 
 	if (silk_android_debug_log_file != NULL)
 	{
-		return 1;
+		return silk_android_debug_log_session_ready ?
+			1 : silk_android_debug_log_begin_session(activity);
 	}
 
 	if (!silk_android_debug_get_env(activity, &env, &attached))
@@ -899,6 +901,7 @@ int silk_android_debug_log_start(ANativeActivity *activity)
 
 	silk_android_debug_log_file = file;
 	silk_android_debug_log_fd = fd;
+	silk_android_debug_log_session_ready = 1;
 	silk_android_debug_install_fatal_signal_handlers();
 	silk_android_debug_write_system_info(env, file, activity);
 	silk_android_debug_log_sync();
@@ -907,11 +910,70 @@ int silk_android_debug_log_start(ANativeActivity *activity)
 	return 1;
 }
 
+int silk_android_debug_log_begin_session(ANativeActivity *activity)
+{
+	JNIEnv *env;
+	int attached;
+	int access;
+	int fd;
+
+	if (silk_android_debug_log_file == NULL)
+	{
+		return silk_android_debug_log_start(activity);
+	}
+
+	if (!silk_android_debug_get_env(activity, &env, &attached))
+	{
+		return 0;
+	}
+
+	access = silk_android_debug_has_storage_access(env);
+	if (access != 1)
+	{
+		silk_android_debug_log_session_ready = 0;
+		silk_android_debug_log_fd = -1;
+		__android_log_print(
+			ANDROID_LOG_ERROR,
+			SILK_ANDROID_LOG_TAG,
+			"Cannot reset %s logger session: all-files access status=%d.",
+			SILK_ANDROID_DEBUG_LOG_PATH,
+			access);
+		silk_android_debug_release_env(activity, attached);
+		return 0;
+	}
+
+	fd = fileno(silk_android_debug_log_file);
+	silk_android_debug_log_session_ready = 0;
+	silk_android_debug_log_fd = -1;
+	if (fflush(silk_android_debug_log_file) != 0 ||
+		ftruncate(fd, 0) != 0 ||
+		fseek(silk_android_debug_log_file, 0, SEEK_SET) != 0)
+	{
+		__android_log_print(
+			ANDROID_LOG_ERROR,
+			SILK_ANDROID_LOG_TAG,
+			"Cannot fully reset %s for a new NativeActivity session: errno=%d (%s).",
+			SILK_ANDROID_DEBUG_LOG_PATH,
+			errno,
+			strerror(errno));
+		silk_android_debug_release_env(activity, attached);
+		return 0;
+	}
+
+	silk_android_debug_log_fd = fd;
+	silk_android_debug_log_session_ready = 1;
+	silk_android_debug_write_system_info(env, silk_android_debug_log_file, activity);
+	silk_android_debug_log_sync();
+	__android_log_print(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "Truncated %s for a new NativeActivity session.", SILK_ANDROID_DEBUG_LOG_PATH);
+	silk_android_debug_release_env(activity, attached);
+	return 1;
+}
+
 void silk_android_debug_log_event(const char *message)
 {
 	struct timespec timestamp;
 
-	if (silk_android_debug_log_file == NULL || message == NULL)
+	if (silk_android_debug_log_file == NULL || !silk_android_debug_log_session_ready || message == NULL)
 	{
 		return;
 	}
