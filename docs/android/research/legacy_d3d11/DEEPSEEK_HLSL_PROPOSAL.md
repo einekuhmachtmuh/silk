@@ -1,4 +1,4 @@
-> **Android branch archival notice（2026-12-24）：**這是舊 D3D11/HLSL 研究提案原稿，現僅作歷史研究輸入保存在 `docs/android/research/legacy_d3d11/`。其中 HLSL code、D3D11 binding／blend contract 與舊 branch source paths 不可直接用於 Android。材料物理假說仍須回到 `HOSIERY_DENIER_AND_RENDERING.md` 的證據界線及實物量測；未經重新推導與 Vulkan／GLSL／SPIR-V ABI 驗證，不得把本提案轉成 Android implementation。
+> **Android branch archival notice（2026-12-24）：**這是舊 D3D11/HLSL 研究提案原稿，現僅作歷史研究輸入保存在 `docs/android/research/legacy_d3d11/`。其中 HLSL code、D3D11 binding／blend contract 與舊 branch source paths 不可直接用於 Android。材料物理假說仍須回到 `../../HOSIERY_DENIER_AND_RENDERING.md` 的證據界線及實物量測；未經重新推導與 Vulkan／GLSL／SPIR-V ABI 驗證，不得把本提案轉成 Android implementation。
 
 # 褲襪擬真渲染物理模型與 HLSL 實作整合建議
 
@@ -28,7 +28,7 @@ Zeltner、Burley 與 Chiang 的 LTC sheen 模型主要針對法線朝向纖維�
 已核對下列檔案：
 
 - `https://raw.githubusercontent.com/einekuhmachtmuh/silk/native-d3d11-stable-0.0/shaders/hosiery.hlsl`
-- `https://raw.githubusercontent.com/einekuhmachtmuh/silk/native-d3d11-stable-0.0/docs/HOSIERY_DENIER_AND_RENDERING.md`
+- `https://raw.githubusercontent.com/einekuhmachtmuh/silk/native-d3d11-stable-0.0/docs/../../HOSIERY_DENIER_AND_RENDERING.md`
 - `https://raw.githubusercontent.com/einekuhmachtmuh/silk/native-d3d11-stable-0.0/docs/IMPLEMENT_PLAN.md`
 - `https://raw.githubusercontent.com/einekuhmachtmuh/silk/native-d3d11-stable-0.0/docs/IMPLEMENT_DETAIL.md`
 
@@ -288,7 +288,7 @@ float3 C_final = (L_spec + L_sheen) * coverage + T_out;
 
 ## 7. 誠實聲明與已知限制
 
-1. 先前已透過 raw GitHub 讀取 `hosiery.hlsl`、`HOSIERY_DENIER_AND_RENDERING.md`、`IMPLEMENT_PLAN.md` 與 `IMPLEMENT_DETAIL.md` 的關鍵段落與部分全文，但未逐行通讀全部文件行數；若未讀章節存在與本文件公式直接衝突的函式契約或參數定義，實作前須再核對。
+1. 先前已透過 raw GitHub 讀取 `hosiery.hlsl`、`../../HOSIERY_DENIER_AND_RENDERING.md`、`IMPLEMENT_PLAN.md` 與 `IMPLEMENT_DETAIL.md` 的關鍵段落與部分全文，但未逐行通讀全部文件行數；若未讀章節存在與本文件公式直接衝突的函式契約或參數定義，實作前須再核對。
 2. 孔隙率公式、透射拆分與 sheen 權重屬於受文獻趨勢與物理框架啟發的工程近似，不是對特定褲襪逐字復現的封閉量測模型。
 3. 尼龍折射率與雙折射範圍僅作為方向性佐證，未逐篇核實所有來源的同行評審狀態與全文可存取性；精確數值須以實物樣本或供應商規格為準。
 4. 第三張參考圖的曝光、白平衡、相機響應與環境光源未知，無法進行像素級顏色匹配；本文件提供的是著色模型結構與參數接口，不是最終調參結果。
