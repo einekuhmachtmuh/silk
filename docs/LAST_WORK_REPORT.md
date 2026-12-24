@@ -98,3 +98,8 @@ bash scripts/build.sh debug
 ```
 
 確認 AAPT2 能完成 resource compile/link，再驗證 zipalign、apksigner、APK contents 與 ELF dynamic section。若仍出錯，依新的第一個錯誤更新 logs／修正，不可先進入更高層 Android renderer 移植並將 package pipeline 標成通過。
+
+## 已核對的工具文件
+
+- Android Developers, **AAPT2**：https://developer.android.com/tools/aapt2。文件確認 `compile --dir` 用來掃描 resource directory，編譯產物需在 link 階段作為輸入；`--dir` 會重新編譯目錄中的所有資源。
+- Cygwin Project, **cygpath**：https://cygwin.com/cygwin/cygwin-ug-net/cygpath.html。文件確認 `-m` 輸出 Windows-style path 並使用 forward slashes，`-a` 要求 absolute path；因此 wrapper 使用 `cygpath -am`，在 Windows process boundary 提供絕對路徑但不引入反斜線。
