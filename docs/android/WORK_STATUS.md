@@ -143,3 +143,24 @@ Windows branch 原有 docs/WORK_STATUS.md、docs/IMPLEMENT_PLAN.md、docs/IMPLEM
 | Vulkan GPU／Android 12 實機測試 | 未執行 | 未取得指定 Android 裝置與 GPU/driver |
 
 本輪沒有修改 src/、shaders/、textures/、tests/、Gradle/CMake build files 或 Android runtime implementation。既有 tests/compile.log、tests/debug.log 僅為 Windows D3D11 人工 baseline。
+
+
+## 4. 2026-12-24 MSYS2／NDK／Gradle build automation planning
+
+| 工作項目 | 狀態 | 說明 |
+|---|---|---|
+| 依 WORK_PROMPT／Plan／Detail／既有報告與 logs 檢查 | 完成 | 確認 Android target、CMake + Gradle externalNativeBuild、Debug instrumentation contract；舊 logs 僅為 Windows baseline |
+| scripts/check_android_env.sh | 已新增 | 檢查 MSYS2 UCRT64、NDK_ROOT、Android SDK/API 31、Build-Tools、CMake/Ninja、JDK；有 GLSL source 時才要求 glslc／spirv-val |
+| scripts/build.sh | 已修改 | 保留 debug/release/clean；debug/release 改由 Gradle Wrapper orchestration，clean 不要求 toolchain |
+| docs/android/BUILD_ENVIRONMENT.md | 已新增 | 環境變數、工具版本、CMake/Ninja 原因、Gradle task/property contract 與 Debug macro 規則 |
+| IMPLEMENT_PLAN／IMPLEMENT_DETAIL | 已更新 | 加入 scripts、Gradle verification task 與 compile-time instrumentation contract |
+| Android Gradle project／Wrapper／CMakeLists | 尚不存在 | checker 的 --build 模式會明確停止；尚不能產生 APK |
+| Android source／diagnostics backend | 未開始 | src/debug.h 仍依賴 windows.h、HRESULT、DWORD；Android neutral diagnostics 尚待實作 |
+| MSYS2 environment check／Gradle build／APK | 未執行 | 本次執行環境無法代表使用者 MSYS2 UCRT64／NDK／JDK 安裝狀態；未宣稱 PASS |
+
+### 本輪邊界
+
+- 未修改 src/、Makefile、shaders/、tests/compile.log 或 tests/debug.log。
+- 未修改 docs/WORK_PROMPT.txt；既有 Windows build evidence 保留原樣。
+- build.sh 的 Gradle task contract 要求未來 app module 提供 :app:verifyDebugNative 與 :app:verifyReleasePackage；Gradle project 建立時必須實作，不可只留下未使用 task 名稱。
+- CMake + Gradle externalNativeBuild 是 WORK_PROMPT 已定的路徑；SDK CMake package 所附 Ninja 由 Gradle 間接呼叫，不另要求 MSYS2 standalone CMake/Ninja。
