@@ -25,11 +25,11 @@
 | source 平台相依盤點 | 完成 | 依 include、型別、API 與模組責任分類 |
 | 建立本 branch | 完成 | 由 native-d3d11-stable-0.0 建立 |
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
-| Android ndk-build target | scaffold 已建立 | Android.mk/Application.mk 與 NativeActivity entry 已新增；實際 NDK compiler 尚未執行 |
+| Android ndk-build target | Debug build 已通過（截至 smoke source） | tests/compile.log 記錄 android_entry.c、android_debug_log.c、android_vulkan_smoke.c 編譯與 shared-library link；本輪新增 android_jobs.c 尚未納入該份 build evidence，須重新 build |
 | Android C source port | 未開始 | 不屬於本次文件工作 |
-| Vulkan renderer | 未開始 | 不屬於本次文件工作 |
-| Android APK／AAB | 未經真實建置 | 沒有可驗證的 NDK build、APK package 或 device installation evidence |
-| Android 實機測試／效能量測 | 未執行 | 尚未指定並取得實際 Android 12 AArch64 GPU 裝置 |
+| Vulkan renderer | smoke path 實機 happy path 已驗證 | Vulkan 1.1 surface/swapchain、one-shot clear/present 與 resize recreation 成功；尚無 shader、pipeline、scene geometry 或持續 frame loop |
+| Android APK | Debug APK build/package 已驗證 | Debug NDK compile/link、APK alignment、v3 signature 與 package/ELF checks 成功；未據此宣稱 Release build 通過 |
+| Android 實機測試 | Vulkan smoke 部分通過 | Xiaomi 22041219NY／Android 12／Mali-G57 MC2 已成功 surface/swapchain clear-present 與 resize；尚未完成 resume、orientation/config、error-path、visual/performance/thermal acceptance |
 | 視覺／物理驗收 | 未執行 | Windows logs 不能代替 Android device evidence |
 
 ## 2. 起始 source baseline
@@ -371,3 +371,69 @@ Crash、force-stop、斷電或 OS kill 不保證執行 logger；權限未授予�
 
 - 本輪 code review 發現自行安裝 SIGABRT／SIGSEGV 等 handler 會覆蓋 Android debuggerd 已安裝的 handler，可能影響系統 tombstone/crash dump。已移除自訂 signal handler。
 - 現行方式是啟動時寫 `SESSION_BEGIN`、逐事件 flush/fsync、正常／event-loop-error 離開時寫 `SESSION_END`。異常終止前已 flush 的資料保留；缺少結束標記本身不是 crash 的充分證據，須配合 logcat/tombstone 與是否仍在背景判讀。
+
+
+## 14. 2026-12-24 Debug APK／Vulkan smoke 實機證據更新
+
+本節以 repository 現行 tests logs 為準，修正 §1、§9–§13 中在新 logs 交付前所記錄的歷史狀態；舊段落保留作工作歷程，不再代表目前狀態。
+
+### Build／package evidence（tests/compile.log）
+
+- Host：Windows／MSYS2 shell。
+- NDK revision：30.0.16248370；SDK Platform：31；Build-Tools：37.0.0；Java：17.0.12。
+- NDK 明確記錄編譯 android_entry.c、android_debug_log.c、android_vulkan_smoke.c，並成功 link／install arm64-v8a libsilk_android.so。
+- AAPT2、ZIP alignment、APK package／ELF checks 成功；apksigner verification 顯示 v3.0 signature=true、signer count=1。
+- 此份 log 是 Debug build evidence；不代表 Release build 已通過。
+- 這份 log 產生於本節新增 android_jobs.c 之前，沒有該 backend 的編譯紀錄，不能拿來證明最新 commit 已完成 NDK build。
+
+### Device runtime evidence（tests/debug.log）
+
+- Session timestamp：2026-12-24T10:41:03Z。
+- Device：Xiaomi 22041219NY；Android 12／API 31；AArch64；8 online CPUs。
+- Vulkan loader 1.1.0；physical device API 1.1.177；GPU Mali-G57 MC2；VK_KHR_swapchain=yes。
+- APP_CMD_INIT_WINDOW 後，Vulkan surface/swapchain 建立成功，one-shot clear/present 完成。
+- APP_CMD_WINDOW_RESIZED 後，surface/swapchain recreation 成功。
+- 後續記錄 APP_CMD_PAUSE、APP_CMD_LOST_FOCUS、APP_CMD_TERM_WINDOW、APP_CMD_STOP。
+- 檔案沒有 SESSION_END／APP_CMD_DESTROY。這只代表該 log 未包含 orderly finish marker；不能單靠缺少 marker 推論 crash，亦可能是測試複製時 app 仍在背景。Pause/stop lifecycle 有 evidence，但 resume-after-pause 尚未驗證。
+
+### Phase 2 status
+
+Vulkan 1.1 capability、surface/swapchain creation、one-shot clear/present 與 resize recreation 的實機 happy path 已通過。Pause/stop event 已記錄。仍待 resume-after-pause、orientation/configuration change、surface lost／out-of-date／suboptimal error paths、完整 destroy/recreate，以及 validation-layer/device-loss paths。故 Phase 2 尚未整體結案；目前也沒有 SILK scene rendering。
+
+## 15. 2026-12-24 Android multithreading decision 與 POSIX jobs backend
+
+### 官方建議與專案決策
+
+- Android Developers 的遊戲效能文件建議典型 Game Thread + Render Thread，並視工作負載使用 worker threads；thread scheduling 文件建議平行化可獨立執行的工作。
+- 因此本專案保留多執行緒；不因 Windows D3D11.1 歷史限制而將 Android 改為全面單執行緒。
+- 這些官方文件不代表執行緒越多越快，也沒有為本專案提供固定 worker 數、pthread pool 大小或 GPU command recording 效能數字。
+- Android native CPU jobs 選用 Bionic pthread backend；不引入 JNI worker。Game Thread／Render Thread 的分離仍待 renderer integration 實作，現行 NativeActivity smoke loop 仍未建立獨立 Render Thread。
+
+官方來源：
+- Android Developers, Configure system tracing：https://developer.android.com/games/optimize
+- Android Developers, Analyze thread scheduling：https://developer.android.com/agi/sys-trace/threads-scheduling
+- Android Developers, Better performance through threading：https://developer.android.com/topic/performance/threads
+- Android Developers, Optimize thermal and CPU performance with ADPF：https://developer.android.com/games/optimize/adpf
+- Android NDK, JNI tips：https://developer.android.com/ndk/guides/jni-tips
+
+### Source changes
+
+- 新增 src/platform/android/android_jobs.c，實作 pthread worker pool、bounded queue、caller participation、synchronous batch completion、failure propagation、wait 與 join-based shutdown。
+- Android.mk 加入 android_jobs.c，並加入 src include directory。
+- jobs.h public API 未修改；Windows src/jobs.c 未修改。
+- Android worker 上限初始為 4；worker_count=0 時以 online CPU count 減去兩個 owner slots 作為初始 worker count，再受上限限制。這是暫行 oversubscription guard，非效能最佳值。worker creation 部分失敗時保留成功 workers；零 workers 時使用 caller-thread fallback。
+- Worker 僅處理 CPU ranges，不呼叫 JNI、Android framework、Vulkan 或 present。
+- 目前 Android entry 尚未呼叫 silk_jobs_init；backend 已加入 target source list，但尚未與 portable core source integration。
+
+### Host verification
+
+- 使用 host C compiler 以 C11、-Wall、-Wextra、-Wpedantic、-Werror、pthread 編譯 android_jobs.c。
+- 臨時 host harness 通過 serial fallback、exact-once range coverage、1000 次 parallel batch、callback failure barrier、shutdown 後 serial fallback。
+- 此為 host POSIX pthread test，不是 Android NDK build、Bionic runtime test、Android target test 或效能 benchmark。
+
+### Not yet verified
+
+- 新增 android_jobs.c 尚未由 Android NDK compiler 編譯；必須重新執行 Debug／Release build。
+- 尚未執行現有 tests/jobs_test.c 對此 backend 的正式整合測試、thread creation failure injection、concurrent caller stress、TSAN/ASAN 或 Android device stress。
+- 尚未啟動 worker pool、建立 Game/Render thread split，亦未做 Perfetto、CPU frequency、thermal 或 sustained performance measurement。
+- tests/compile.log、tests/debug.log 均由使用者提供的既有測試產生；本工作未修改或重建兩份 logs。
