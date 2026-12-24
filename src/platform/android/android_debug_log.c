@@ -83,13 +83,13 @@ static int silk_android_debug_has_storage_access(JNIEnv *env)
 	jboolean granted;
 
 	environment_class = (*env)->FindClass(env, "android/os/Environment");
-	if (environment_class == NULL || silk_android_debug_clear_exception(env, "Environment class lookup"))
+	if (silk_android_debug_clear_exception(env, "Environment class lookup") || environment_class == NULL)
 	{
 		return -1;
 	}
 
 	method = (*env)->GetStaticMethodID(env, environment_class, "isExternalStorageManager", "()Z");
-	if (method == NULL || silk_android_debug_clear_exception(env, "isExternalStorageManager lookup"))
+	if (silk_android_debug_clear_exception(env, "isExternalStorageManager lookup") || method == NULL)
 	{
 		(*env)->DeleteLocalRef(env, environment_class);
 		return -1;
@@ -131,27 +131,26 @@ static int silk_android_debug_open_storage_settings(JNIEnv *env, jobject activit
 	}
 
 	activity_class = (*env)->GetObjectClass(env, activity_object);
-	if (activity_class == NULL || silk_android_debug_clear_exception(env, "NativeActivity class lookup"))
+	if (silk_android_debug_clear_exception(env, "NativeActivity class lookup") || activity_class == NULL)
 	{
 		goto cleanup;
 	}
 
 	get_package_method = (*env)->GetMethodID(env, activity_class, "getPackageName", "()Ljava/lang/String;");
 	start_activity_method = (*env)->GetMethodID(env, activity_class, "startActivity", "(Landroid/content/Intent;)V");
-	if (get_package_method == NULL || start_activity_method == NULL ||
-		silk_android_debug_clear_exception(env, "NativeActivity method lookup"))
+	if (silk_android_debug_clear_exception(env, "NativeActivity method lookup") || get_package_method == NULL || start_activity_method == NULL)
 	{
 		goto cleanup;
 	}
 
 	package_name = (jstring)(*env)->CallObjectMethod(env, activity_object, get_package_method);
-	if (package_name == NULL || silk_android_debug_clear_exception(env, "NativeActivity.getPackageName"))
+	if (silk_android_debug_clear_exception(env, "NativeActivity.getPackageName") || package_name == NULL)
 	{
 		goto cleanup;
 	}
 
 	package_utf = (*env)->GetStringUTFChars(env, package_name, NULL);
-	if (package_utf == NULL || silk_android_debug_clear_exception(env, "GetStringUTFChars(package name)"))
+	if (silk_android_debug_clear_exception(env, "GetStringUTFChars(package name)") || package_utf == NULL)
 	{
 		goto cleanup;
 	}
@@ -165,31 +164,31 @@ static int silk_android_debug_open_storage_settings(JNIEnv *env, jobject activit
 	}
 
 	uri_class = (*env)->FindClass(env, "android/net/Uri");
-	if (uri_class == NULL || silk_android_debug_clear_exception(env, "Uri class lookup"))
+	if (silk_android_debug_clear_exception(env, "Uri class lookup") || uri_class == NULL)
 	{
 		goto cleanup;
 	}
 
 	parse_method = (*env)->GetStaticMethodID(env, uri_class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
-	if (parse_method == NULL || silk_android_debug_clear_exception(env, "Uri.parse lookup"))
+	if (silk_android_debug_clear_exception(env, "Uri.parse lookup") || parse_method == NULL)
 	{
 		goto cleanup;
 	}
 
 	uri_text = (*env)->NewStringUTF(env, package_uri);
-	if (uri_text == NULL || silk_android_debug_clear_exception(env, "NewStringUTF(package URI)"))
+	if (silk_android_debug_clear_exception(env, "NewStringUTF(package URI)") || uri_text == NULL)
 	{
 		goto cleanup;
 	}
 
 	uri = (*env)->CallStaticObjectMethod(env, uri_class, parse_method, uri_text);
-	if (uri == NULL || silk_android_debug_clear_exception(env, "Uri.parse call"))
+	if (silk_android_debug_clear_exception(env, "Uri.parse call") || uri == NULL)
 	{
 		goto cleanup;
 	}
 
 	intent_class = (*env)->FindClass(env, "android/content/Intent");
-	if (intent_class == NULL || silk_android_debug_clear_exception(env, "Intent class lookup"))
+	if (silk_android_debug_clear_exception(env, "Intent class lookup") || intent_class == NULL)
 	{
 		goto cleanup;
 	}
@@ -199,19 +198,19 @@ static int silk_android_debug_open_storage_settings(JNIEnv *env, jobject activit
 		intent_class,
 		"<init>",
 		"(Ljava/lang/String;Landroid/net/Uri;)V");
-	if (intent_constructor == NULL || silk_android_debug_clear_exception(env, "Intent constructor lookup"))
+	if (silk_android_debug_clear_exception(env, "Intent constructor lookup") || intent_constructor == NULL)
 	{
 		goto cleanup;
 	}
 
 	action = (*env)->NewStringUTF(env, "android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION");
-	if (action == NULL || silk_android_debug_clear_exception(env, "NewStringUTF(settings action)"))
+	if (silk_android_debug_clear_exception(env, "NewStringUTF(settings action)") || action == NULL)
 	{
 		goto cleanup;
 	}
 
 	intent = (*env)->NewObject(env, intent_class, intent_constructor, action, uri);
-	if (intent == NULL || silk_android_debug_clear_exception(env, "Intent construction"))
+	if (silk_android_debug_clear_exception(env, "Intent construction") || intent == NULL)
 	{
 		goto cleanup;
 	}
@@ -293,21 +292,21 @@ static void silk_android_debug_write_build_string(
 	const char *utf;
 
 	field = (*env)->GetStaticFieldID(env, build_class, field_name, "Ljava/lang/String;");
-	if (field == NULL || silk_android_debug_clear_exception(env, field_name))
+	if (silk_android_debug_clear_exception(env, field_name) || field == NULL)
 	{
 		fprintf(file, "Build.%s=unavailable\n", field_name);
 		return;
 	}
 
 	value = (jstring)(*env)->GetStaticObjectField(env, build_class, field);
-	if (value == NULL || silk_android_debug_clear_exception(env, field_name))
+	if (silk_android_debug_clear_exception(env, field_name) || value == NULL)
 	{
 		fprintf(file, "Build.%s=unavailable\n", field_name);
 		return;
 	}
 
 	utf = (*env)->GetStringUTFChars(env, value, NULL);
-	if (utf != NULL && !silk_android_debug_clear_exception(env, "GetStringUTFChars(Build field)"))
+	if (!silk_android_debug_clear_exception(env, "GetStringUTFChars(Build field)") && utf != NULL)
 	{
 		fprintf(file, "Build.%s=%s\n", field_name, utf);
 		(*env)->ReleaseStringUTFChars(env, value, utf);
@@ -328,7 +327,7 @@ static void silk_android_debug_write_android_info(JNIEnv *env, FILE *file)
 	jint sdk;
 
 	build_class = (*env)->FindClass(env, "android/os/Build");
-	if (build_class == NULL || silk_android_debug_clear_exception(env, "android.os.Build lookup"))
+	if (silk_android_debug_clear_exception(env, "android.os.Build lookup") || build_class == NULL)
 	{
 		fprintf(file, "Android build properties=unavailable\n");
 		return;
@@ -343,7 +342,7 @@ static void silk_android_debug_write_android_info(JNIEnv *env, FILE *file)
 	(*env)->DeleteLocalRef(env, build_class);
 
 	version_class = (*env)->FindClass(env, "android/os/Build$VERSION");
-	if (version_class == NULL || silk_android_debug_clear_exception(env, "android.os.Build.VERSION lookup"))
+	if (silk_android_debug_clear_exception(env, "android.os.Build.VERSION lookup") || version_class == NULL)
 	{
 		fprintf(file, "Android version properties=unavailable\n");
 		return;
@@ -352,7 +351,7 @@ static void silk_android_debug_write_android_info(JNIEnv *env, FILE *file)
 	silk_android_debug_write_build_string(env, file, version_class, "RELEASE");
 	silk_android_debug_write_build_string(env, file, version_class, "SECURITY_PATCH");
 	sdk_field = (*env)->GetStaticFieldID(env, version_class, "SDK_INT", "I");
-	if (sdk_field != NULL && !silk_android_debug_clear_exception(env, "Build.VERSION.SDK_INT lookup"))
+	if (!silk_android_debug_clear_exception(env, "Build.VERSION.SDK_INT lookup") && sdk_field != NULL)
 	{
 		sdk = (*env)->GetStaticIntField(env, version_class, sdk_field);
 		if (!silk_android_debug_clear_exception(env, "Build.VERSION.SDK_INT read"))
