@@ -25,10 +25,10 @@
 | source 平台相依盤點 | 完成 | 依 include、型別、API 與模組責任分類 |
 | 建立本 branch | 完成 | 由 native-d3d11-stable-0.0 建立 |
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
-| Android ndk-build target | 既有 Debug package evidence；本輪新 source 未 build | tests/compile.log 記錄既有 `.so` install、APK alignment/signature/package checks；沒有足以證明本輪 input/camera source 已編譯的紀錄 |
+| Android ndk-build target | 前一版 Debug build/package evidence；本輪 core additions 未 build | `tests/compile.log` 記錄 arm64-v8a 編譯 android_entry/input、math、camera、touch_gesture、jobs、Vulkan smoke、Debug logger，並完成 `.so` install、APK alignment 與 v3 signing；不含本輪新增 core_app/profile/geometry/scene/skirt/picker/debug_scope |
 | Android C source port | CPU core／scene／picker source integration 完成；NDK rebuild 待驗證 | `SilkCoreApp` 已接入 profile、geometry、scene、skirt initial simulation 與 CPU picker；Android entry 啟動一個 jobs worker。新 source 的 NDK build、device startup cost、picker/touch owner integration 尚未驗證 |
 | Vulkan renderer | smoke path 實機 happy path 已驗證 | Vulkan 1.1 surface/swapchain、one-shot clear/present 與 resize recreation 成功；尚無 shader、pipeline、scene geometry 或持續 frame loop |
-| Android APK | 既有 Debug APK package evidence | 現有 log 記錄 `.so` install、APK alignment、v3 signature 與 package checks；該 log 早於本輪 source，不能作為本輪 APK rebuild evidence；Release build 未驗證 |
+| Android APK | 前一版 Debug APK package evidence | 舊 log 記錄 arm64 `.so` compile/install、APK alignment、v3 signature 與 package checks；不含本輪 core source，不能作為本輪 APK rebuild evidence；Release build 未驗證 |
 | Android 實機測試 | 既有 Vulkan smoke 部分通過；本輪觸控未測 | Xiaomi 22041219NY／Android 12／Mali-G57 MC2 已成功 surface/swapchain clear-present 與 resize；本輪沒有新 APK、input event 或 gesture 實機紀錄 |
 | Camera gesture input | Source 已接線；未驗證 | NativeActivity finger adapter、portable yaw/pitch、two-finger Pan/Roll/orthographic Zoom 已加入；CPU picker API 現已由 core 提供，但尚未接入 gesture ownership；host／NDK／device tests 未執行 |
 | 視覺／物理驗收 | 未執行 | Windows logs 不能代替 Android device evidence |

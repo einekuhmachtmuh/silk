@@ -118,7 +118,7 @@
 - `SILK_BUILD_TESTS=1` 暫時明確 fail；`scripts/test_android_core.sh`、`scripts/test_android_jobs.sh` 與 `scripts/test_android_touch.sh` 是 POSIX host runners，不是 Android/Bionic target tests；仍未建立 Android/Bionic test target 與完整 regression matrix，因此不得開放。
 - NDK revision 由 `SILK_NDK_REVISION` 對照 `source.properties` pin；Build-Tools 由 `SILK_BUILD_TOOLS_VERSION` pin。Android platform/min/target SDK skeleton baseline 是 31。
 - 不設定 `-mcpu=native`，不改寫 NDK default AArch64 baseline；不把 optional ISA 當成所有 arm64-v8a devices 的必要指令。
-- 需要的 public system libraries 依實際 symbol usage 加入 `LOCAL_LDLIBS`；現有 smoke source 只依賴 `libandroid.so` 與 `liblog.so`。Vulkan 未實作前不預先 link `libvulkan.so`。
+- 需要的 public system libraries 依實際 symbol usage 加入 `LOCAL_LDLIBS`；NativeActivity／debug logging 使用 `libandroid.so` 與 `liblog.so`，現有 Vulkan surface/swapchain smoke 亦需要 `libvulkan.so`。不要在實際 source 使用前引入其他無用 library。
 
 Android.mk source list 由 source dependency/owner audit 逐步擴充；不複製 core source，也不把整個 `src/` 遞迴加入 Android target。
 
@@ -126,7 +126,7 @@ Android.mk source list 由 source dependency/owner audit 逐步擴充；不複�
 
 目前 bootstrap Manifest 宣告 `android.app.NativeActivity`，meta-data `android.app.lib_name=silk_android`。NDK `android_native_app_glue` 提供 `ANativeActivity_onCreate` glue，將 native event loop 交給 `android_main(struct android_app *)`。`android_main` 設置 `onAppCmd` handler，消費 `ALooper_pollOnce` events；啟動時由 platform owner 建立一個 POSIX worker，再初始化 `SilkCoreApp` CPU scene。Input adapter 將 gesture camera 更新至 core-owned camera；callback 不直接呼叫 Vulkan。
 
-`src/platform/android/android_entry.c` 目前處理 INIT_WINDOW、TERM_WINDOW、WINDOW_RESIZED、CONFIG_CHANGED、GAINED/LOST_FOCUS、PAUSE、RESUME、STOP、DESTROY。INIT_WINDOW 會呼叫 `silk_android_vulkan_smoke_create()`；TERM_WINDOW／DESTROY／event-loop exit 會 destroy；resize/config 會完整 teardown/recreate。此 smoke backend 目前是 one-shot clear/present，尚非正式持續 renderer，也不代表完整 lifecycle state machine、touch input、input cancellation、surface epoch 或 app core 已完成。
+`src/platform/android/android_entry.c` 目前處理 INIT_WINDOW、TERM_WINDOW、WINDOW_RESIZED、CONFIG_CHANGED、GAINED/LOST_FOCUS、PAUSE、RESUME、STOP、DESTROY。INIT_WINDOW 會呼叫 `silk_android_vulkan_smoke_create()`；TERM_WINDOW／DESTROY／event-loop exit 會 destroy；resize/config 會完整 teardown/recreate。此 smoke backend 目前是 one-shot clear/present，尚非正式持續 renderer，也不代表完整 lifecycle state machine、touch input／owner routing、input cancellation、surface epoch 或 frame orchestration 已完成；SilkCoreApp CPU scene owner 目前只是 source-level integration。
 
 NativeActivity 不需要專案自有 Java/Kotlin Activity source；Manifest 設 `android:hasCode="false"`，所以這個 skeleton 不需要 javac/d8/DEX。此 Activity 選擇依目前 scope 暫行採用；不啟動 GameActivity migration。官方文件比較、優缺點與未來重新評估條件見 `docs/android/ACTIVITY_DECISION.md`。
 

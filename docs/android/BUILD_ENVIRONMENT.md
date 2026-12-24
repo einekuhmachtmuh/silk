@@ -109,7 +109,7 @@ APK runtime asset path 以 `AAssetManager` root-relative path 表示，例如 `s
 - Release：`SILK_DEBUG=0`、`NDK_DEBUG=0`，compile-time 移除高頻 profiling/test instrumentation，保留必要 fatal diagnostics。
 - Host-only jobs regression：bash scripts/test_android_jobs.sh；直接編譯 android_jobs.c 與 android_jobs_test.c。
 - Host-only CPU core regression：`bash scripts/test_android_core.sh`；編譯 core_app、profile／geometry／scene、skirt、renderer_pick 與 Android POSIX pthread jobs backend，覆蓋 scene initialization/ownership、borrowed-pointer rebase、picker transaction 與 teardown。這是 POSIX host test，不是 Android/Bionic test。
-- Host-only touch regression：bash scripts/test_android_touch.sh；編譯 math.c、camera.c、touch_gesture.c 與 android_touch_gesture_test.c，覆蓋 yaw/pitch、Centroid pan、atan2 roll、ratio zoom、pointer reorder/third-pointer/no-promotion。兩 runner 均可用 CC=clang 切換 compiler，或設定 SILK_TEST_SANITIZERS=1 啟用 AddressSanitizer／UndefinedBehaviorSanitizer；不使用 NDK，也不驗證 Bionic。
+- Host-only touch regression：bash scripts/test_android_touch.sh；編譯 math.c、camera.c、touch_gesture.c 與 android_touch_gesture_test.c，覆蓋 yaw/pitch、Centroid pan、atan2 roll、ratio zoom、pointer reorder/third-pointer/no-promotion。這些 host runners 均可用 CC=clang 切換 compiler，或設定 SILK_TEST_SANITIZERS=1 啟用 AddressSanitizer／UndefinedBehaviorSanitizer；不使用 NDK，也不驗證 Bionic。
 - SILK_BUILD_TESTS=1 仍由 Android.mk 拒絕；尚無 Android/Bionic device test target。Host regression runner 不代表 Android regression suite PASS，Debug build 也不是 native regression suite PASS。
 - `scripts/build.sh` 會檢查 NDK output、APK signature、ZIP alignment、native library entry 與 ELF dynamic section；這些只是 build/package gate，不代表 APK 已在 Android device 安裝、啟動或通過 Vulkan runtime test。
 - `tests/compile.log` 保存 build／package command output；`tests/debug.log` 是 Android 實機 runtime diagnostics 的主要證據檔。兩者均須按內容中的 host／command／toolchain／target 判讀，不可依檔名假定平台。
@@ -124,6 +124,8 @@ APK runtime asset path 以 `AAssetManager` root-relative path 表示，例如 `s
 Logger 不等到 shutdown 才第一次寫檔：啟動時寫入 `SESSION_BEGIN` 與系統快照，每個 lifecycle event 都 flush/fsync；`APP_CMD_PAUSE`／`APP_CMD_STOP` 會在離開畫面時留下可立即複製的紀錄。正常銷毀或 event-loop error 會寫入 `SESSION_END`。Crash／force-stop／LMK 等若未執行 finish，最後已 flush 的資料仍在但沒有結束標記；這不會指出確切原因，需查 Android tombstone／logcat。為保留 Android debuggerd，本 logger 不安裝會覆蓋系統 fatal-signal handlers 的自訂 handler。若 `tests/debug.log` 缺失、0 bytes、仍是舊檔或內容不完整，必須如實記錄，不能視為 PASS。助手不得代替使用者覆寫或生成這份實機紀錄。
 
 ## 6. Current scaffold limitation
+
+`tests/compile.log` 的既有 Host=windows build 使用 NDK 30.0.16248370、Android API 31、Build-Tools 37.0.0；記錄前一版 arm64-v8a 編譯 android_entry/input、math、camera、touch_gesture、jobs、Vulkan smoke 與 Debug logger，並完成 `.so` install、APK alignment 與 v3 signing。它不包含本輪新增的 core_app/profile/geometry/scene/skirt/renderer_pick/android_debug_scope，故不能作為本輪 rebuild evidence。
 
 目前 `src/platform/android/android_entry.c` 在 event loop 前啟動一個 POSIX pthread worker，並以 `SilkCoreApp` 建立／驗證 CPU scene；Android.mk 納入 core_app、profile、geometry、scene、skirt 與 renderer_pick。這只是 source graph integration，本輪尚未重新執行 NDK Debug／Release build，也未在 Android/Bionic runtime 啟動驗證。新增 `scripts/test_android_core.sh` 是 POSIX host regression runner，本輪未執行且不能代替 Bionic test。Vulkan path 仍只建立 surface/swapchain 並 clear/present 一個 frame，沒有將 CPU scene 上傳 GPU 或繪製 SILK；正常黑畫面仍是預期。Asset decoder、SILK shaders/materials、持續 frame loop 與獨立 Render Thread 尚未整合。
 

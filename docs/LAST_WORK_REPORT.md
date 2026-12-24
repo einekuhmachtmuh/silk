@@ -31,7 +31,7 @@ Vulkan 目前仍是 surface/swapchain one-shot clear/present smoke；本輪沒�
 - Android NDK Debug／Release build、ELF dependency audit、APK packaging/signing。
 - 新 APK 安裝、CPU scene startup timing、Android lifecycle/input/device test。
 
-Source commit 與文件提交透過授權 GitHub repository API 建立；這不等於編譯器或裝置執行驗證。使用者回報先前 Debug APK 可正常安裝、啟動並呈現黑畫面；該回報及既有 logs 都不證明本輪新增 core source 已編譯或執行。本輪未修改 `tests/compile.log` 或 `tests/debug.log`。
+Source commits 與文件提交透過授權 GitHub repository API 建立；這不等於編譯器或裝置執行驗證。使用者回報先前 Debug APK 可正常安裝、啟動並呈現黑畫面；該回報及既有 logs 都不證明本輪新增 core source 已編譯或執行。`tests/compile.log` 記錄前一版 arm64-v8a build 編譯 android_entry/input、math、camera、touch_gesture、jobs、Vulkan smoke 與 Debug logger，並通過 `.so` install、APK alignment 與 v3 signing；不含本輪新增 core/geometry/picker/debug-scope sources。`tests/debug.log` 仍是既有 Vulkan surface/swapchain clear/present 與 resize happy path 紀錄。本輪未修改這兩份 log。
 
 ## 目前功能界線
 
@@ -63,9 +63,10 @@ Source commit 與文件提交透過授權 GitHub repository API 建立；這不�
 - `README.md`
 - `docs/LAST_WORK_REPORT.md`
 
-## Source commit
+## Source commits
 
-`71b76f4b1c28064b8c2a6c29208a22d1ddef895c`
+- Core integration: [71b76f4b1c28064b8c2a6c29208a22d1ddef895c](https://github.com/einekuhmachtmuh/silk/commit/71b76f4b1c28064b8c2a6c29208a22d1ddef895c)
+- Host test assertion refinement: [dca62b898325039b18c6f1cac60721f5df0b91f2](https://github.com/einekuhmachtmuh/silk/commit/dca62b898325039b18c6f1cac60721f5df0b91f2)
 
 ## Next gate
 

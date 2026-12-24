@@ -34,11 +34,11 @@
 
 目前 Android native target 由 android/jni/Android.mk 明確列出：
 
-- src/platform/android/android_entry.c（NativeActivity input callback 已註冊）
-- src/platform/android/android_input.c（finger AInputEvent adapter；尚待 NDK compile）
-- src/platform/android/android_jobs.c（NativeActivity owner 啟動一個 worker；NDK rebuild 待驗證）
+- src/platform/android/android_entry.c（本輪改為建立 `SilkCoreApp`；該修改待 NDK rebuild）
+- src/platform/android/android_input.c（finger AInputEvent adapter；前一版已出現在 compile.log）
+- src/platform/android/android_jobs.c（NativeActivity owner 啟動一個 worker；前一版已編譯，本輪 entry integration 待重建）
 - src/core_app.c、src/profile.c、src/geometry.c、src/scene.c、src/skirt.c、src/renderer_pick.c（CPU scene／picker source integration；NDK rebuild 待驗證）
-- src/math.c、src/camera.c、src/touch_gesture.c（camera gesture core；NDK rebuild 待驗證）
+- src/math.c、src/camera.c、src/touch_gesture.c（前一版已記錄於 compile.log；本輪未修改這些 translation units）
 - src/renderer/vulkan/android_vulkan_smoke.c（仍為 clear/present smoke）
 - Debug only：src/platform/android/android_debug_log.c、android_debug_scope.c
 
@@ -51,13 +51,12 @@ Debug logger 會在權限允許時 truncate 舊檔，持續寫入 lifecycle even
 - Vulkan scene rendering、GPU geometry upload、material/shader pipeline 與可見 body／garment rendering。CPU authoritative scene geometry 與初始 skirt simulation source 已接入 core，但本輪 NDK/runtime 尚未驗證。
 - pointer-to-object gesture ownership、hosiery/skirt drag；CPU picker API 已存在，但尚未接入 NativeActivity gesture state machine。
 - Android AAssetManager runtime loader、texture decoder 或資產生命週期管理。
-- SILK scene 的 Vulkan pipeline、vertex/index buffers、textures、shaders 或實際幾何繪製。
 - GLSL 編譯、SPIR-V validation/reflection 或 shader ABI 驗證。
-- 持續 frame loop、frame pacing、GPU profiling 或完整 device-loss recovery。
-- 持續 frame loop、Game/Render thread split、GPU resource owner 與 Android/Bionic native test targets。CPU core／scene／picker 已接入 source graph，但尚未由本輪 NDK build 或實機驗證。
+- 持續 frame loop、frame pacing、Game/Render thread split、GPU resource owner、GPU profiling 或完整 device-loss recovery。
+- Android/Bionic native test targets。CPU core／scene／picker 已接入 source graph，但尚未由本輪 NDK build 或實機驗證。
 - Android 實機視覺、效能、功耗與 thermal 驗收。
 
-Android.mk 目前將 Android entry/input adapter、math/camera/touch gesture、CPU core／scene／picker、pthread jobs 與 Vulkan smoke source 納入 Debug／Release target；Android Debug scope adapter 僅 Debug 編入，並連結 -lvulkan、-lm。現有 tests/compile.log 記錄既有 Debug .so install 與 APK alignment/signature/package checks，早於本輪新增的 input/camera source，不能證明新 source 已由 NDK 編譯；tests/debug.log 記錄既有實機 Vulkan surface/swapchain one-shot clear/present 與 resize recreation 成功，也不包含本輪觸控測試。
+Android.mk 目前將 Android entry/input adapter、math/camera/touch gesture、CPU core／scene／picker、pthread jobs 與 Vulkan smoke source 納入 Debug／Release target；Android Debug scope adapter 僅 Debug 編入，並連結 -lvulkan、-lm。現有 `tests/compile.log`（Host=windows、NDK 30.0.16248370、API 31、Build-Tools 37.0.0）記錄前一版 arm64-v8a 編譯 android_entry、android_input、math、camera、touch_gesture、android_jobs、Vulkan smoke 與 Debug logger，並完成 `.so` install、APK alignment 與 v3 signature；它不包含本輪新增的 core_app/profile/geometry/scene/skirt/renderer_pick/android_debug_scope。`tests/debug.log` 記錄既有實機 Vulkan surface/swapchain one-shot clear/present 與 resize recreation 成功，但不包含本輪 core scene 或 touch ownership 驗證。
 
 即使後續成功封裝 APK，也只能證明當次 native entry 與 package pipeline 通過相應建置閘門；不能據此宣稱 SILK 場景、互動或 Vulkan renderer 已移植。
 
