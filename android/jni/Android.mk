@@ -17,7 +17,8 @@ LOCAL_SRC_FILES := ../../src/platform/android/android_entry.c \
 	../../src/renderer_pick.c \
 	../../src/renderer_scene.c \
 	../../src/platform/android/android_jobs.c \
-	../../src/renderer/vulkan/android_vulkan_smoke.c
+	../../src/renderer/vulkan/android_vulkan_smoke.c \
+	../../src/renderer/vulkan/scene_abi.c
 LOCAL_C_INCLUDES := $(LOCAL_PATH)/../../src \
 	$(LOCAL_PATH)/../../src/platform/android \
 	$(LOCAL_PATH)/../../src/renderer/vulkan

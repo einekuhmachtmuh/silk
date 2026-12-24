@@ -25,10 +25,14 @@ case "$host_os" in
 		[[ "${MSYSTEM:-}" == "UCRT64" ]] || fail "Use the MSYS2 UCRT64 environment (MSYSTEM=UCRT64)."
 		command -v cygpath >/dev/null 2>&1 || fail "cygpath is required in MSYS2."
 		command -v powershell.exe >/dev/null 2>&1 || fail "Windows PowerShell is required to invoke NDK/APK batch scripts."
+		shader_host=windows-x86_64
+		executable_suffix=.exe
 		;;
 	Linux*)
 		[[ "$(uname -m)" == "x86_64" ]] || fail "Linux host must be x86_64; found $(uname -m)."
 		host_kind=linux
+		shader_host=linux-x86_64
+		executable_suffix=
 		;;
 	*) fail "Unsupported build host: $host_os (supported: Linux x86_64 and MSYS2 UCRT64)." ;;
 esac
@@ -135,6 +139,18 @@ if [[ "$mode" == "--environment-only" ]]; then
 	exit 0
 fi
 
+command -v python3 >/dev/null 2>&1 || fail "Python 3 is required for SPIR-V ABI reflection."
+shader_tool_dir="$ndk_root/shader-tools/$shader_host"
+for shader_tool in glslc spirv-val; do
+	shader_tool_path="$shader_tool_dir/$shader_tool$executable_suffix"
+	if [[ "$host_kind" == windows ]]; then
+		[[ -f "$shader_tool_path" ]] || fail "NDK shader tool is missing: $shader_tool_path"
+	else
+		[[ -x "$shader_tool_path" ]] || fail "NDK shader tool is missing or not executable: $shader_tool_path"
+	fi
+done
+info "NDK shader tools=$shader_tool_dir"
+
 package_config="android/package.properties"
 [[ -f "$package_config" ]] || fail "Android package configuration is missing: $package_config"
 read_package_property() {
@@ -182,6 +198,9 @@ android_version_name="$(read_package_property versionName)"
 [[ -f src/renderer_pick.c && -f src/renderer_pick.h ]] || fail "Portable CPU surface-picker source/header is missing."
 [[ -f src/renderer_scene.c && -f src/renderer_scene.h ]] || fail "Portable renderer scene geometry source/header is missing."
 [[ -f scripts/test_android_core.sh && -f tests/android/android_core_app_test.c ]] || fail "Portable Android core host test runner/fixture is missing."
+[[ -f scripts/build_vulkan_shaders.sh && -f scripts/check_vulkan_shader_abi.py ]] || fail "Vulkan GLSL/SPIR-V build and ABI reflection scripts are missing."
+[[ -f shaders/vulkan/scene.vert && -f shaders/vulkan/scene.frag ]] || fail "Initial Vulkan scene GLSL sources are missing."
+[[ -f src/renderer/vulkan/scene_abi.c && -f src/renderer/vulkan/scene_abi.h ]] || fail "Vulkan scene C ABI contract is missing."
 [[ -f src/renderer/vulkan/android_vulkan_smoke.c ]] || fail "Android Vulkan surface/swapchain smoke source is missing."
 [[ -f src/renderer/vulkan/android_vulkan_smoke.h ]] || fail "Android Vulkan surface/swapchain smoke header is missing."
 grep -q 'android_vulkan_smoke.c' android/jni/Android.mk || fail "Android.mk must compile the Vulkan surface/swapchain smoke source."
@@ -233,3 +252,8 @@ grep -q 'android:theme="@android:style/Theme.Material.NoActionBar"' android/Andr
 
 info "NDK project prerequisites found. Build orchestration can proceed."
 info "This check does not establish that the selected NDK/SDK tools successfully compile or package the application."
+
+grep -q 'scene_abi.c' android/jni/Android.mk || fail "Android.mk must compile the Vulkan scene ABI assertions."
+grep -q 'build_vulkan_shaders.sh' scripts/build.sh || fail "APK build must invoke the pinned Vulkan GLSL/SPIR-V toolchain."
+grep -q 'scene.vert.spv' scripts/build.sh || fail "APK packaging must stage generated vertex SPIR-V."
+grep -q 'scene.frag.spv' scripts/build.sh || fail "APK packaging must stage generated fragment SPIR-V."

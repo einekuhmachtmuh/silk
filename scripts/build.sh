@@ -164,6 +164,9 @@ printf 'mode=%s\nhost=%s\napplication_id=%s\nndk_revision=%s\nbuild_tools=%s\nab
 	"$mode" "$host_kind" "$android_application_id" "$SILK_NDK_REVISION" "$SILK_BUILD_TOOLS_VERSION" \
 	"$android_abi" "$android_min_sdk" "$android_target_sdk" "$version_code" "$version_name" "$silk_debug" > "$package_root/build-config.txt"
 
+shader_output="$output_root/shaders"
+bash scripts/build_vulkan_shaders.sh "$shader_output"
+
 run_ndk_build "$output_root/ndk" "$ndk_debug" "$silk_debug"
 native_library="$output_root/ndk/libs/$android_abi/libsilk_android.so"
 [[ -f "$native_library" ]] || { echo "ndk-build did not produce: $native_library" >&2; exit 1; }
@@ -227,6 +230,22 @@ while IFS= read -r -d '' asset_source; do
 	cp "$asset_source" "$asset_destination"
 	asset_entries+=("assets/$asset_relative")
 done < <(find android/assets -type f ! -name '.gitkeep' -print0)
+
+for shader_name in scene.vert.spv scene.frag.spv; do
+	shader_source="$shader_output/$shader_name"
+	shader_destination="$staging/assets/shaders/$shader_name"
+	[[ -f "$shader_source" ]] || {
+		echo "Compiled Vulkan shader is missing: $shader_source" >&2
+		exit 1
+	}
+	[[ ! -e "$shader_destination" ]] || {
+		echo "Generated shader conflicts with an existing runtime asset: assets/shaders/$shader_name" >&2
+		exit 1
+	}
+	mkdir -p "$(dirname "$shader_destination")"
+	cp "$shader_source" "$shader_destination"
+	asset_entries+=("assets/shaders/$shader_name")
+done
 
 (
 	cd "$staging"
