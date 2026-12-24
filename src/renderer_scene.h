@@ -61,6 +61,7 @@ typedef struct SilkRendererSceneMesh
 	const SilkVec3 *normals;
 	const float *uvs;
 	const float *height_above_band;
+	size_t height_above_band_count;
 	const SilkVec3 *rest_positions;
 	const SilkVec3 *rest_normals;
 	const SilkVec3 *rest_wale;
