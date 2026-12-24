@@ -30,7 +30,7 @@
 `tests/compile.log` 記錄：
 
 - Windows host。
-- NDK revision `30.0.16248370)。
+- NDK revision `30.0.16248370`。
 - Android SDK Platform 31、Build-Tools `37.0.0`、Java `17.0.12`。
 - environment checker 回報必要的 NDK project prerequisites 已找到。
 - ndk-build make 區段進出正常，並回報安裝 `libsilk_android.so`；但 log 沒有完整 compiler command，不能單憑這段聲稱該次執行重新編譯了 C source。
@@ -42,7 +42,7 @@
 ## 修改檔案
 
 - `scripts/build.sh`
-  - Windows batch／PowerShell wrapper 的 Windows path conversion 改為 `cygpath -m)，產生 drive-qualified forward-slash paths；Bash 內部仍使用 POSIX paths。
+  - Windows batch／PowerShell wrapper 的 Windows path conversion 改為 `cygpath -m`，產生 drive-qualified forward-slash paths；Bash 內部仍使用 POSIX paths。
   - NDK `NDK_OUT`／`NDK_LIBS_OUT`、`-C`、keystore 與 apksigner output path 都經過同一轉換邊界，避免混合 slash style。
   - AAPT2 intermediate directory 每次重建前先清除，避免 stale `.flat` files。
   - 以 `aapt2 compile --dir "$repo_root/android/res"` 從 resource root 枚舉資源。
@@ -60,7 +60,7 @@
   - 同步 path convention、AAPT2 packaging pipeline 與目前 build log 的實際狀態。
 - `docs/android/WORK_STATUS.md`
   - 新增本輪讀取證據、script fixes、驗證界線與下一步驗收工作。
-- `docs/LAST_WORK_REPORT.md)
+- `docs/LAST_WORK_REPORT.md`
   - 本文件完整覆寫為本輪工作報告。
 
 ## AAPT2 文件依據
