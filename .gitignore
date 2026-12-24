@@ -1,0 +1,10 @@
+/build/
+/dist/
+/android/obj/
+/android/libs/
+/android/build/
+*.apk
+*.aab
+*.keystore
+*.jks
+*.p12

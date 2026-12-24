@@ -1,47 +1,56 @@
-# 本輪工作報告（2026-12-24：MSYS2／NDK／Gradle build automation）
+# 本輪工作報告（2026-12-24：改採 ndk-build 與手動 APK packaging）
 
 ## 結論
 
-已依 `docs/WORK_PROMPT.txt`、Android IMPLEMENT_PLAN／IMPLEMENT_DETAIL、既有工作報告與 Windows baseline logs，規劃並建立 MSYS2 UCRT64 下的 Android build environment checker 與 Gradle build driver。保留 `debug`、`release`、`clean` 三種介面。
+已依使用者新指示，正式撤銷原本 `docs/WORK_PROMPT.txt` 的 CMake + Gradle `externalNativeBuild` 決策，改採：
 
-本輪只完成 build automation scripts 與文件契約；**沒有完成 Android project scaffold，也沒有執行 Android build 或產生 APK**。
+1. `scripts/build.sh` 直接調用 NDK `ndk-build`（Linux）或 `ndk-build.cmd`（MSYS2 UCRT64）。
+2. `android/jni/Android.mk` 與 `Application.mk` 定義 native target、ABI 與 API level。
+3. 使用 Android SDK Build-Tools 的 `aapt2`、`zipalign`、`apksigner` 手動建立與簽署 APK；不使用 Gradle、AGP、CMake、Ninja 管理 native build graph。
+4. 初始 APK scaffold 使用 NativeActivity + NDK `android_native_app_glue`，因此不需要 Java source 或 DEX。
 
-## 修改檔案
+**目前建立的是 build／package smoke scaffold，不是已完成的 Android application port。** Native target 只編譯 lifecycle logging entry；portable simulation core、touch input、asset loader、Vulkan renderer、SPIR-V pipeline 均未納入。
 
-- `scripts/check_android_env.sh`（新增）：檢查 MSYS2 UCRT64、`NDK_ROOT`、NDK host tools、Android SDK Platform 31、Build-Tools、指定版本的 SDK CMake/Ninja package、JDK（java + javac）；並檢查 Gradle/CMake 的 NDK、CMake version、arm64-v8a、API 31、Debug macro 與 test flag contract；repo 有 GLSL source 時才要求 `glslc` 與 `spirv-val`；提供 `--environment-only` 與 `--build`。
-- `scripts/build.sh`（修改）：保留三種模式。Debug 透過 Gradle Wrapper 建置 Debug APK、執行 unit/native verification tasks；Release 建置 Release APK 並執行 package audit；clean 執行 Gradle clean（若 Wrapper 存在）並清除 build/dist/Android intermediate outputs。
-- `docs/android/BUILD_ENVIRONMENT.md`（新增）：記錄環境變數、工具檢查、Gradle property/task contract、Debug macro policy 與目前阻礙。
-- `docs/android/IMPLEMENT_PLAN.md`（更新）：新增 MSYS2 build orchestration 規畫。
-- `docs/android/IMPLEMENT_DETAIL.md`（更新）：新增 scripts、Gradle tasks、CMake flags 與 Debug／Release compile-time instrumentation contract。
-- `docs/android/WORK_STATUS.md`（更新）：記錄本輪狀態與未執行項目。
-- `docs/LAST_WORK_REPORT.md`（本文件）：完整覆寫本輪報告。
+## 修改與新增檔案
 
-## 工具鏈決策
+- `docs/WORK_PROMPT.txt`：將 native build architecture 改為 ndk-build + scripts + manual SDK package；記錄 NativeActivity 暫行 smoke harness、GameActivity 最終評估仍未決。
+- `docs/android/IMPLEMENT_PLAN.md`：更新 toolchain、Activity/APK、source layout、phase 1、build scripts 與 acceptance gates。
+- `docs/android/IMPLEMENT_DETAIL.md`：改寫 Android build entry、Android.mk/Application.mk、NativeActivity entry、cross-host scripts、APK package stages 與 Debug/Release flags。
+- `docs/android/BUILD_ENVIRONMENT.md`：重寫 Linux/MSYS2 requirements、revision pinning、signing variables、manual package pipeline 與限制。
+- `docs/android/WORK_STATUS.md`：保留先前工作紀錄，追加本輪架構轉換、檔案與驗證界線。
+- `scripts/check_android_env.sh`：檢查 Linux x86_64/MSYS2 UCRT64、NDK revision/host tools、SDK Platform 31、Build-Tools、JDK/keytool、zip/unzip 與 makefile/manifest contract。
+- `scripts/build.sh`：直接調用 ndk-build，分離 Debug/Release NDK outputs；透過 aapt2、zip、zipalign、apksigner 封裝與驗證 APK；Release 要求明確 keystore inputs。
+- `android/jni/Android.mk`、`android/jni/Application.mk`：新增 single shared-library module，限制 arm64-v8a/API 31，使用 NDK native app glue。
+- `android/AndroidManifest.xml`、`android/res/values/strings.xml`：新增 NativeActivity no-Dex package skeleton。
+- `src/platform/android/android_entry.c`：新增最小 `android_main` lifecycle logging smoke entry。
+- `.gitignore`：排除 build/dist、NDK outputs、APK 與 local keystores。
 
-1. NDK root 僅由 `NDK_ROOT` 指定；SDK root 由 `ANDROID_SDK_ROOT`（或 `ANDROID_HOME`）指定。
-2. Gradle Wrapper 是唯一 Gradle entry point；JDK major version 不硬編碼，需與未來鎖定的 Wrapper／AGP 相容。
-3. `SILK_CMAKE_VERSION` 指定 Android SDK 中實際安裝且 Gradle 將使用的精確 CMake package；同 package 必須有 Ninja。
-4. CMake/Ninja 不是 Android NDK/Gradle 的普遍硬性需求：AGP externalNativeBuild 也支援 ndk-build，官方文件指出只用 ndk-build 不需 CMake。但 WORK_PROMPT 明定 CMake + Gradle externalNativeBuild；本輪依此保留 CMake 路徑，並檢查 SDK CMake package 及其 Ninja generator。若要改成 ndk-build，需先正式修改 WORK_PROMPT／Plan／Detail，再同步改 scripts；不應只在 build.sh 偷換 backend。
-5. Debug 以 `SILK_DEBUG` compile-time macro 開啟 profiling／diagnostics，並以獨立 test-build flag 控制 native tests；Release 移除高頻 instrumentation/test targets，但保留 fatal diagnostics。
+## 建置決策
 
-## 已確認的阻礙與限制
-
-目前 branch 尚無 `gradlew`、`gradle/wrapper`、`settings.gradle(.kts)`、`app/build.gradle(.kts)`、Android manifest／Activity、CMakeLists 或 Android native entry。故 `scripts/check_android_env.sh --build` 會在缺少 project prerequisites 時停止；這是預期的 fail-fast 行為，不是 build failure 的測試結果。
-
-現有 `src/debug.h` 雖有 `SILK_DEBUG_*` compile-time macros，但 include `windows.h` 並公開 HRESULT／DWORD；`src/debug.c` 也依賴 Win32 lock、QPC、OutputDebugString。這些程式碼不能直接納入 Android target，必須先按 IMPLEMENT_DETAIL §13.2 抽離 platform-neutral diagnostics，再建立 Android backend。這次沒有修改 source。
+- 原 WORK_PROMPT 的 CMake 指示已被本輪新需求取代；沒有保留兩套互相矛盾的 native build graph。
+- NDK revision 用 `SILK_NDK_REVISION` 對照 `source.properties`；SDK Build-Tools 使用精確 `SILK_BUILD_TOOLS_VERSION`。版本由實際安裝環境提供，沒有猜測或 pin 未驗證版本。
+- Manifest 的暫定 applicationId 為 `com.github.einekuhmachtmuh.silk`；正式發行前仍需確認唯一性與歸屬。
+- NativeActivity 目前是避免 GameActivity AAR／Java/Dex dependency 的 smoke choice；沒有實測足以證明它是正式 app 最佳方案。GameActivity 仍保留為後續候選。
+- Debug 使用 `NDK_DEBUG=1`、`SILK_DEBUG=1`；Release 使用 `NDK_DEBUG=0`、`SILK_DEBUG=0`。目前 `SILK_BUILD_TESTS=1` 明確拒絕，避免把未移植的 Windows tests 假裝成 Android native tests。
 
 ## 驗證與未執行項目
 
-- 已透過 GitHub repository contents/tree 確認目前沒有 Gradle Wrapper、Android app module 或 CMakeLists。
-- 對 `scripts/check_android_env.sh` 與 `scripts/build.sh` 執行 `bash -n`，兩者語法檢查 PASS；這不等於在 MSYS2 UCRT64 執行，也不代表 Android build PASS。
-- 已檢查既有 Makefile：它是 MinGW／Win32／D3D11／HLSL build，不能作為 Android build driver。
-- 已檢查既有 debug macros：CPU profiling call sites 受 compile-time macros 控制；但 Windows backend 尚未跨平台化。
-- 已核對 Android 官方文件：AGP externalNativeBuild 可選 CMake 或 ndk-build；CMake route 的 Gradle build command 使用 Ninja generator。來源列於 `docs/android/BUILD_ENVIRONMENT.md`。
-- 未在使用者的 MSYS2 UCRT64 環境執行 `check_android_env.sh`；本輪無法讀取使用者本機的 `NDK_ROOT`、SDK、JDK 安裝。
-- 未執行 Gradle Wrapper、CMake configure、Ninja、NDK Clang、glslc、spirv-val、native tests、APK/AAB packaging、ELF/APK audit 或 Android device test。
-- 未修改 `tests/compile.log`、`tests/debug.log`；它們仍是 Windows D3D11 baseline，不能作為 Android 證據。
-- 因尚無 Android Gradle project，本輪沒有 build PASS／APK／runtime PASS 可報告。
+- 本工作執行環境為 Linux x86_64，但沒有可用的 Android NDK/SDK Platform 31/Build-Tools。故沒有真正執行 ndk-build、AAPT2、zipalign、apksigner、APK installation 或 Android device launch。
+- `bash -n` 已通過 `scripts/build.sh` 與 `scripts/check_android_env.sh`。
+- `clang -std=c11 -Wall -Wextra -Wpedantic -Werror -fsyntax-only` 對 entry source 使用臨時 Android API declarations 通過；這不是 Android NDK sysroot/ABI build。
+- Mock SDK/NDK harness 執行 `check_android_env.sh --environment-only`、Debug、Release 與 clean orchestration 均通過；mock ndk-build、aapt2、zipalign、apksigner 只驗證命令編排，不驗證真實 compiler、APK signing 或 APK parser。
+- 沒有執行 MSYS2 UCRT64／Windows `ndk-build.cmd` 路徑；PowerShell quoting 與 Windows executable invocation 仍需使用者 host 實測。
+- 沒有建立完整 portable core test targets、Android lifecycle/input automated tests、Vulkan renderer/surface/swapchain、GLSL/SPIR-V assets 或 APK/runtime visual/performance acceptance。
+- 沒有修改 `tests/compile.log`、`tests/debug.log`；兩者仍是 Windows D3D11 historical baseline。
+- 沒有修改既有 Windows `Makefile`、`src/debug.c`、`src/debug.h`、HLSL 或 legacy renderer source。
 
-## 下一步必要工作
+## 官方技術依據
 
-建立最小 Android Gradle project、Wrapper 與 CMake shared-library target；將 `silkNdkRoot`、`silkCmakeVersion`、`SILK_DEBUG`、native test flags 實際接入 AGP/CMake；實作 `:app:verifyDebugNative` 與 `:app:verifyReleasePackage`。之後才可在使用者 MSYS2 環境執行 environment check、Gradle build、SPIR-V validation、APK/ELF audit，並逐步加入 Android source。
+- Android NDK, **The ndk-build script**：https://developer.android.com/ndk/guides/ndk-build
+- Android NDK, **Android.mk**：https://developer.android.com/ndk/guides/android_mk
+- Android NDK, **Application.mk**：https://developer.android.com/ndk/guides/application_mk
+- Android NDK, **Concepts**：https://developer.android.com/ndk/guides/concepts
+- Android Developers, **AAPT2**：https://developer.android.com/tools/aapt2
+- Android Developers, **Command-line tools**：https://developer.android.com/tools
+- Android Developers, **zipalign**：https://developer.android.com/tools/zipalign
+- Android Developers, **apksigner**：https://developer.android.com/tools/apksigner

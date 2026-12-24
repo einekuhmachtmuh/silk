@@ -25,7 +25,7 @@
 | source 平台相依盤點 | 完成 | 依 include、型別、API 與模組責任分類 |
 | 建立本 branch | 完成 | 由 native-d3d11-stable-0.0 建立 |
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
-| Android NDK／CMake build | 未執行 | 本次任務是前置規畫，未建立 Android project/build files |
+| Android ndk-build target | scaffold 已建立 | Android.mk/Application.mk 與 NativeActivity entry 已新增；實際 NDK compiler 尚未執行 |
 | Android C source port | 未開始 | 不屬於本次文件工作 |
 | Vulkan renderer | 未開始 | 不屬於本次文件工作 |
 | Android APK／AAB | 未建立 | 沒有聲稱已封裝或安裝 |
@@ -60,14 +60,14 @@
 | jobs.c | Windows CRITICAL_SECTION、HANDLE、WaitForSingleObject | POSIX pthread backend，保留同步 join／range/barrier semantics |
 | renderer_pick.c | 本次盤點未見 Win32／D3D11 API | 保留為 CPU-side hit test；確認 public headers 不反向依賴 renderer |
 | pointer_state.h | 本次確認 enums／inline state helpers 本身沒有 Win32 型別 | 保留為 core input-state 起點；另由 Android adapter 管理 pointer ID 與 multi-touch gesture |
-| Makefile、scripts/build.sh | MinGW／Windows build、DXBC staging 與 PE audit | 新增 Android CMake／Gradle build path，不取代 Windows path |
+| Makefile、scripts/build.sh | Makefile 保持 Windows path | scripts/build.sh 改為直接調用 NDK ndk-build 並手動封裝 APK；Windows Makefile 不變 |
 
 **重要邊界：**目前 renderer_pick.c 是 CPU 幾何 picking，不等於 Android Vulkan renderer。Android touch hit testing 可以先重用 CPU picker；是否導入 GPU ID-buffer picking，必須經 profiling 證明有必要。
 
 ## 3. 已固定的 Android 移植基線
 
 1. **ABI：**只產生 arm64-v8a。NDK ABI 文件列出的此 ABI 指令集基準是 Armv8.0；不能把特定 SoC 才有的 Armv8.2、Dot Product、FP16 或其他 optional extension 當成普遍可用。
-2. **API level：**移植測試基準為 Android 12 / API 31；初步 minSdkVersion 與 CMake ANDROID_PLATFORM 採 API 31。這不等於 compileSdk 或 targetSdk 必須固定為 31；後兩者須依 build/release policy 分別決定。
+2. **API level：**移植測試基準為 Android 12 / API 31；目前 skeleton 的 minSdk／targetSdk 與 ndk-build APP_PLATFORM 均採 API 31。發行前如需提高 targetSdk，須更新 manifest/package flags 並重新驗證。
 3. **Language/runtime：**專案 application logic 以 C11 為主，使用 NDK Clang 與 Android Bionic；不導入 STL、Unity、Unreal、WebView 或 Java-side simulation。
 4. **Activity strategy：**預設評估 GameActivity 的薄層整合，因官方將其列為新 C/C++ intensive applications 的建議方案。Java/Kotlin 只保留必要 Activity／manifest glue；simulation、scene、input state、asset processing 與 renderer 均留在 native code。NativeActivity 是零自訂 Activity code 的備選，但不能忽略其官方文件與 GameActivity 的維護差異。
 5. **Native packaging：**目標是一個主要 libsilk_android.so，C core 靜態編入其中；APK/AAB 仍須有 manifest、Activity framework component、native library、SPIR-V shaders 與必要 assets。APK 不可能只剩 C source 或完全沒有 Android framework packaging。
@@ -145,7 +145,7 @@ Windows branch 原有 docs/WORK_STATUS.md、docs/IMPLEMENT_PLAN.md、docs/IMPLEM
 本輪沒有修改 src/、shaders/、textures/、tests/、Gradle/CMake build files 或 Android runtime implementation。既有 tests/compile.log、tests/debug.log 僅為 Windows D3D11 人工 baseline。
 
 
-## 4. 2026-12-24 MSYS2／NDK／Gradle build automation planning
+## 4. 2026-12-24 MSYS2／NDK／Gradle build automation planning（歷史方案，已由 §5 取代）
 
 | 工作項目 | 狀態 | 說明 |
 |---|---|---|
@@ -168,3 +168,33 @@ Windows branch 原有 docs/WORK_STATUS.md、docs/IMPLEMENT_PLAN.md、docs/IMPLEM
 - Scripts static syntax check: `bash -n` for `check_android_env.sh` and `build.sh` passed in the available shell runtime; this is not an MSYS2 execution or Android build test.
 
 - CMake/Ninja rationale refined against Android official documentation: AGP supports both CMake and ndk-build; ndk-build can avoid CMake/Ninja, but current WORK_PROMPT explicitly selects CMake + externalNativeBuild, so this round preserves that path. Switching requires an explicit architecture/document update.
+
+
+## 5. 2026-12-24 ndk-build 與手動 APK packaging
+
+本節取代第 4 節當中先前「Gradle／CMake」方案的現行效力；第 4 節保留作為此前工作紀錄。
+
+| 工作項目 | 狀態 | 證據／限制 |
+|---|---|---|
+| 重新確認 WORK_PROMPT、Plan、Detail、舊 status/report/logs | 完成 | 原 WORK_PROMPT 明訂 CMake + Gradle externalNativeBuild；本輪依使用者新指示正式改寫核心 build policy |
+| NDK build backend | scaffold 完成 | 新增 Android.mk/Application.mk；目前僅編譯 Android lifecycle smoke entry，不包含 portable core |
+| NativeActivity bootstrap | source scaffold 完成 | 新增 Manifest、AAPT2 string resource、android_main lifecycle entry；只處理 lifecycle log，不是完整 app |
+| Build orchestration | 已修改 | build.sh 直接調用 Linux ndk-build 或 MSYS2 PowerShell → ndk-build.cmd；Debug/Release 分離 NDK outputs |
+| APK packaging | script scaffold 完成 | aapt2 compile/link → zip native library → zipalign → apksigner → ZIP/ELF checks；Release 必須提供 key |
+| Environment checker | 已修改 | 支援 Linux x86_64 與 MSYS2 UCRT64；檢查 NDK revision、SDK Platform 31、Build-Tools、JDK/keytool、zip/unzip |
+| Gradle/CMake/Ninja | 不再需要 | 本輪 native build 與 NativeActivity no-Dex package path 移除這些依賴；未建立 Gradle files |
+| Android portable core/tests/Vulkan renderer | 未開始 | Android.mk 只列 smoke entry；`SILK_BUILD_TESTS=1` 明確拒絕 |
+| Linux NDK build／MSYS2 build／APK install | 未執行 | 此執行環境沒有可用 Android NDK/SDK；mock orchestration test 不等於真實 NDK/APK |
+| Android device/runtime | 未執行 | 無裝置安裝、NativeActivity lifecycle 真機驗證、Vulkan surface/swapchain 或視覺/效能測試 |
+
+### 本輪架構與風險
+
+- ndk-build 的官方模型使用 Android.mk/Application.mk；NDK 自帶 GNU Make build driver。Linux 與 MSYS2 Windows 分別使用 ndk-build shell entry 與 ndk-build.cmd，避免 CMake/Ninja/Gradle 管理 native graph。
+- NativeActivity + NDK android_native_app_glue 是為 no-Java/no-Dex 最小 package skeleton 選擇的 bootstrap。它不構成 NativeActivity 優於 GameActivity 的效能、input 或 maintenance 實測；正式 Activity selection 尚待完整 input/lifecycle prototype。
+- 手動 AAPT2/APK assembly 僅適用目前 no-Dex NativeActivity skeleton；未來若採 GameActivity/AAR、Java/Kotlin 或 AAB，需明確增加 DEX/build-bundle tooling。不可把此 script 誤稱為通用 Java Android app builder。
+- Release keystore/password 不存入 repository；debug keystore 置於 ignored build directory。Package id `com.github.einekuhmachtmuh.silk` 是暫定值，正式發行前需確認 applicationId ownership/unique policy。
+- 本輪仍未修改 `src/debug.*`、Windows Makefile、HLSL、`tests/compile.log` 或 `tests/debug.log`；舊 logs 保持 Windows D3D11 baseline。
+
+### 驗證界線
+
+本輪應區分 shell/mock 驗證與真正 Android build。僅當實際 host 有可匹配的 NDK、SDK Platform 31、Build-Tools、JDK 與 signing inputs 時，才可宣稱 NDK/APK gate PASS。Linux bash syntax、mock NDK driver、mock aapt2/apksigner 或文件一致性檢查都不能替代真實 compiler、Android APK verifier 或裝置 launch test。

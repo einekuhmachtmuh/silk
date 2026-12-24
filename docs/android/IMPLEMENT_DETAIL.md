@@ -56,18 +56,23 @@
 
 ### 1.1 Android-only additions（規畫目標）
 
-預定目錄：
+目前已建立的最小 build scaffold：
 
-- android/settings.gradle.kts、android/build.gradle.kts、android/gradle/libs.versions.toml、android/CMakeLists.txt
-- android/app/build.gradle.kts、android/app/src/main/AndroidManifest.xml
-- android/app/src/main/java/<package>/SilkGameActivity.kt
-- android/app/src/main/assets/shaders/*.spv、textures/*、manifest/*
-- src/platform/android/android_entry.c、android_lifecycle.c、android_input.c、android_assets.c、android_debug.c、android_jobs.c、android_clock.c
-- src/renderer/vulkan/vulkan_renderer.c、vulkan_device.c、vulkan_surface.c、vulkan_swapchain.c、vulkan_resources.c、vulkan_pipeline.c、vulkan_draw.c、vulkan_profile.c
-- shaders/vulkan/ 下的 vertex/fragment/compute GLSL sources 與 shared GLSL includes
-- tests/android/ 下的 lifecycle/input/vulkan/asset/device fixtures
+- `android/AndroidManifest.xml`：NativeActivity manifest，debuggable 由 build script 產生 variant。
+- `android/res/values/strings.xml`：最小 package resource。
+- `android/jni/Android.mk`、`android/jni/Application.mk`：ndk-build shared-library target 與 arm64-v8a/API 31 設定。
+- `src/platform/android/android_entry.c`：暫時的 `android_main` / `android_native_app_glue` lifecycle smoke entry；目前只記錄 window/focus/pause/resume，不含 Vulkan renderer、touch mapping 或 scene。
+- `scripts/build.sh`、`scripts/check_android_env.sh`：host checks、直接 NDK build 與 SDK command-line APK package flow。
+- `build/`、`dist/`：generated build/package artifacts，禁止 commit。
 
-檔名先視為規畫名稱；實作前依 repository naming conventions 與確定的 GameActivity integration 核准。不要建立空 placeholder file 讓 build 看似完整。
+後續預定 additions：
+
+- `src/platform/android/android_lifecycle.c`、`android_input.c`、`android_assets.c`、`android_debug.c`、`android_jobs.c`、`android_clock.c`。
+- `src/renderer/vulkan/` 下的 Vulkan device/surface/swapchain/resources/pipeline/draw/profile modules。
+- `shaders/vulkan/` 下的 GLSL sources 與 build-time SPIR-V outputs。
+- `tests/android/` 下的 lifecycle/input/Vulkan/asset/device fixtures。
+
+本 branch 不預建 Gradle Wrapper、AGP project、CMakeLists 或 Ninja dependency。本輪若只使用 NativeActivity smoke skeleton，不需要 Java/Dex tooling。若後續引入 GameActivity/AAR、Java/Kotlin 或 AAB packaging，再建立最小必要 Gradle files；native compiler/build graph 仍由 ndk-build 控制。
 
 ### 1.2 Existing module classification
 
@@ -94,34 +99,31 @@
 
 ## 2. Android build／package entry
 
-### 2.1 Gradle 與 CMake target
+### 2.1 ndk-build native target
 
-- Gradle app module 以 externalNativeBuild CMake 呼叫 NDK。
-- abiFilters 只包含 arm64-v8a；CMake target ABI 同樣只建此 ABI。
-- minSdk 初步 31；ANDROID_PLATFORM=android-31。
-- CMake 只建主要 silk_android shared target；測試 target 明確 opt-in，不進 release APK。
-- 只對 app 使用的 source list；排除 win32_app.c、Win32 main.c、D3D11 renderer/resources、Windows test executables 與 DXBC checker。
-- 將 GameActivity AAR/Prefab 依官方 integration 加入 build；native core/application 自己保持 C code。GameActivity bridge 可有必要的 C++ static code，但不得把 project logic 改寫成 C++。
-- compileSdk、AGP、Gradle wrapper、NDK revision、CMake version、shader compiler revision 均在可重現 build 時 pin；更新時需 build/test matrix，而非無條件追最新版。
+- NDK native build 由 `scripts/build.sh` 直接呼叫 `ndk-build`（Linux）或 `ndk-build.cmd`（MSYS2 UCRT64）；不經 Gradle `externalNativeBuild`。
+- `android/jni/Application.mk` 固定 `APP_ABI := arm64-v8a`、`APP_PLATFORM := android-31`、`APP_STL := none`。目前 project 是 C11，不連結 libc++ runtime。
+- `android/jni/Android.mk` 只建 `silk_android` shared library，使用 explicit source list；目前只納入 platform smoke entry，排除 Windows main、Win32 app、D3D11 renderer/resources 與 Windows test executables。
+- `android_native_app_glue` 由 NDK `import-module` 引入並靜態編入主 shared library；不得把 NDK helper 當成 app 自己重寫的 framework runtime。
+- Debug 傳入 `NDK_DEBUG=1 SILK_DEBUG=1 SILK_BUILD_TESTS=0`；Release 傳入 `NDK_DEBUG=0 SILK_DEBUG=0 SILK_BUILD_TESTS=0`。Debug/Release 使用獨立 `NDK_OUT` 與 `NDK_LIBS_OUT`，避免因 flags 變更而誤用舊 object files。
+- `SILK_BUILD_TESTS=1` 暫時明確 fail；等 portable core tests 移除 Win32 setup 並建立 Android/host test harness 後才開放。
+- NDK revision 由 `SILK_NDK_REVISION` 對照 `source.properties` pin；Build-Tools 由 `SILK_BUILD_TOOLS_VERSION` pin。Android platform/min/target SDK skeleton baseline 是 31。
+- 不設定 `-mcpu=native`，不改寫 NDK default AArch64 baseline；不把 optional ISA 當成所有 arm64-v8a devices 的必要指令。
+- 需要的 public system libraries 依實際 symbol usage 加入 `LOCAL_LDLIBS`；現有 smoke source 只依賴 `libandroid.so` 與 `liblog.so`。Vulkan 未實作前不預先 link `libvulkan.so`。
 
-CMake source list 由 android/CMakeLists.txt 引用現有 portable core 與 src/platform/android/、src/renderer/vulkan/；不複製整份 core 到 android tree，以避免兩份 algorithm diverge。若 Android source directory 需要不同 macro/header，應以 platform target compile definitions 或 adapter 實現，不在 shared core 寫散落的 _WIN32/__ANDROID__ 分支。
+Android.mk source list 由 source dependency/owner audit 逐步擴充；不複製 core source，也不把整個 `src/` 遞迴加入 Android target。
 
-### 2.2 Native activity / entry function
+### 2.2 NativeActivity bootstrap / entry function
 
-預定 native entry 由 GameActivity/native glue 提供 event loop，app native code 接收 android_app／等價 GameActivity native context。Entry 建立 platform state、callback table、core app 與 renderer owner；實際 entry symbol/name 以所選 GameActivity release sample 為準。
+目前 bootstrap Manifest 宣告 `android.app.NativeActivity`，meta-data `android.app.lib_name=silk_android`。NDK `android_native_app_glue` 提供 `ANativeActivity_onCreate` glue，將 native event loop 交給 `android_main(struct android_app *)`。`android_main` 設置 `onAppCmd` handler，消費 `ALooper_pollOnce` events；callback 僅更新狀態／記錄診斷，不得長時間阻塞。
 
-Activity Java/Kotlin file 只需要：
-1. extends official GameActivity type；
-2. 以 Manifest 宣告 launcher/config/orientation/required features；
-3. 只有確實無 NDK native API 可替代的 framework actions 才保留 bridge；
-4. 不承載 scene、solver、Vulkan command、texture processing、pointer owner 或 frame scheduling。
+`src/platform/android/android_entry.c` 目前僅處理 INIT_WINDOW、TERM_WINDOW、GAINED/LOST_FOCUS、PAUSE、RESUME，並記錄 logcat。它是可獨立 ndk-build 的 platform smoke entry，不代表完整 lifecycle state machine、touch input、ANativeWindow Vulkan surface 或 app core 已完成。正式接入 renderer 前，還要補 destroy/focus/surface epoch、input cancellation、pause/resume clock reset 與 device-loss ownership。
 
-選擇 NativeActivity 替代時，必須重新核對 NDK native_activity.h callback thread blocking contract 與 android_native_app_glue thread model；不可沿用 GameActivity 假設。
-
+NativeActivity 不需要專案自有 Java/Kotlin Activity source；Manifest 設 `android:hasCode="false"`，所以這個 skeleton 不需要 javac/d8/DEX。這是本次選擇它的 build simplification，不是已證明它在最終 app 的 lifecycle/input/maintenance 上優於 GameActivity。GameActivity 仍是正式 app 候選，需在實際 AAR／static glue／package-size／input lifecycle test 後另作決定。
 
 ### 2.3 Link dependencies
 
-**只依賴 app 可連結的 NDK public API／library；不得直接依賴 platform-private shared library。** CMake 使用 NDK sysroot 對應 API 31 的 stub library 和 headers。這些 stub 是 link-time symbol/interface contract，不是要複製進 APK 的 runtime implementation；連結後以 ELF DT_NEEDED 記錄依賴，由裝置上的 Android dynamic linker 從 app 可見 namespace 載入對應 system library。這才是 app 對 public system .so 的正常直接呼叫方式：透過 NDK header／stub 建立標準 ELF dynamic link，而不是硬編 library address、ELF offset 或 system path。不寫入 /system/lib64、/vendor/lib64 等絕對路徑，也不手動複製系統 .so 到 APK。
+**只依賴 app 可連結的 NDK public API／library；不得直接依賴 platform-private shared library。** ndk-build 使用 NDK sysroot 對應 API 31 的 stub library 和 headers。這些 stub 是 link-time symbol/interface contract，不是要複製進 APK 的 runtime implementation；連結後以 ELF DT_NEEDED 記錄依賴，由裝置上的 Android dynamic linker 從 app 可見 namespace 載入對應 system library。這才是 app 對 public system .so 的正常直接呼叫方式：透過 NDK header／stub 建立標準 ELF dynamic link，而不是硬編 library address、ELF offset 或 system path。不寫入 /system/lib64、/vendor/lib64 等絕對路徑，也不手動複製系統 .so 到 APK。
 
 | Project API／symbols | API provider | Link／package rule |
 |---|---|---|
@@ -136,7 +138,7 @@ Activity Java/Kotlin file 只需要：
 | 取得經授權的 stable AIDL NDK interface（目前未要求） | 條件式 libbinder_ndk.so | 只有 app 可用的特定 interface 確實需要時才連結；此 library 的穩定性不會擴張 service permission 或公開 service surface。 |
 | EGL／GLES、camera、media、sync 等未納入目前方案的功能 | 各自對應 public NDK library | 不因 Android API「可能用得到」而預先連結；未進 scope 不新增 dependency。 |
 
-GameActivity AAR 包含 Java component 與連接 Java/native 的 bridge code；依官方 integration，native static component 由 CMake/Prefab link 進主要 app target，不等於系統提供一個可任意直連的 libgameactivity.so。Project core 保持 C11；若 bridge 或其他依賴引入 C++ object，必須檢查最終 runtime 是否需要 libc++_shared.so。若需要，該 runtime 必須作為 APK packaged dependency 納入 ABI／版本／license／size audit；不得仍宣稱 APK 只有一個 .so。選擇 static C++ runtime 也必須檢查重複 runtime、binary size、exceptions/RTTI 與 ABI 邊界，不得僅為少一個檔案而決定。
+GameActivity AAR 包含 Java component 與連接 Java/native 的 bridge code；官方常見的 Gradle/AGP Prefab integration 會把 native component link 進 app target，但這不是目前 ndk-build/NativeActivity package path 的依賴，也不代表系統提供一個可任意直連的 libgameactivity.so。未來若改用 GameActivity，必須先決定以明確的 AAR/Prefab extraction-and-link steps 擴充 ndk-build scripts，或額外引入 Gradle/AGP；不得在未實作前假定兩種方式可直接互換。Project core 保持 C11；若 bridge 或其他依賴引入 C++ object，必須檢查最終 runtime 是否需要 libc++_shared.so。若需要，該 runtime 必須作為 APK packaged dependency 納入 ABI／版本／license／size audit；不得仍宣稱 APK 只有一個 .so。選擇 static C++ runtime 也必須檢查重複 runtime、binary size、exceptions/RTTI 與 ABI 邊界，不得僅為少一個檔案而決定。
 
 **Vulkan 的「直接呼叫」特例：**Android Vulkan loader 位於 public libvulkan.so。可在 instance/device 建立後使用 vkGetInstanceProcAddr／vkGetDeviceProcAddr 取得所需 function pointers，建立明確且版本／extension-aware 的 dispatch table；依 Android Vulkan loader 文件，經 proc-address 得到的指標可避免部分 exported trampoline／dispatch 成本。這只是在 Vulkan loader 所管理的正式路徑內減少呼叫層，不是繞過 loader、HAL 或 driver，也不是直接 link vendor driver。Extension function 必須先確認 extension 已枚舉並 enable，取得非 NULL function pointer 後才能呼叫。禁止手動 dlopen vendor Vulkan driver。
 
@@ -144,7 +146,7 @@ Release package 不能包含：debug symbols、shader compiler、GLSL source（�
 
 ### 2.4 ELF dependency closure 與 linker namespace
 
-每個正式 native target 都要建立可重現的 library/symbol ledger，不能只看 CMake target_link_libraries 或 linker 成功：
+每個正式 native target 都要建立可重現的 library/symbol ledger，不能只看 Android.mk 的 LOCAL_LDLIBS 或 linker 成功：
 
 1. llvm-readelf -h -d -Ws --dyn-syms libsilk_android.so：驗證 ELF64、AArch64、SONAME、DT_NEEDED、RPATH/RUNPATH、undefined dynamic symbols 與 exported symbols。
 2. llvm-nm -D --undefined-only：列出未定義 external symbols；逐一歸屬於 app 自有 object、明確隨 APK 打包的 third-party runtime，或 API 31 可用的 NDK public system library。
@@ -688,7 +690,7 @@ Keep Windows D3D11 screenshot as historical A/B reference, not exact ground trut
 ### 14.4 Performance report schema
 
 Every device benchmark must report:
-- commit/build hash, Debug/Release, NDK/AGP/CMake versions;
+- commit/build hash, Debug/Release, NDK revision, SDK Build-Tools version;
 - model/device code, SoC, GPU, driver version, Android build/API;
 - display resolution, refresh rate, output format/color mode;
 - scene/pose/input trajectory/material settings;
@@ -712,7 +714,7 @@ Do not claim an Android test PASS without the corresponding artifact/log or repr
 - Dynamic upload ring strategy (mapped host-visible vs staging+device-local).
 - Whether GPU timestamp/counter extension available on target device.
 - Whether future GPU compute simulation offers end-to-end improvement.
-- Final API 31 ELF dependency closure after the first NDK/Gradle build, including whether newer Native Window functions require libnativewindow.so, the exact AImageDecoder symbol set from libjnigraphics.so, and any third-party shared runtime.
+- Final API 31 ELF dependency closure after the first actual ndk-build/APK build, including whether newer Native Window functions require libnativewindow.so, the exact AImageDecoder symbol set from libjnigraphics.so, and any third-party shared runtime.
 - Whether any later feature actually requires app-authorized stable AIDL through libbinder_ndk.so; none is required by the current project scope.
 
 These are decisions for evidence-based implementation; this planning document does not fill them with guessed values.
@@ -725,7 +727,7 @@ The following official references were checked for planning; no long verbatim qu
 2. Android Developers, **GameActivity** — https://developer.android.com/games/agdk/game-activity
 3. Android Developers, **Get started with GameActivity** — https://developer.android.com/games/agdk/game-activity/get-started
 4. Android NDK, **Android ABIs** — https://developer.android.com/ndk/guides/abis
-5. Android NDK, **CMake** — https://developer.android.com/ndk/guides/cmake
+5. Android NDK, **The ndk-build script** — https://developer.android.com/ndk/guides/ndk-build
 6. Android NDK, **Get started with Vulkan** — https://developer.android.com/ndk/guides/graphics/getting-started
 7. Android Open Source Project, **Android 12 Compatibility Definition** — https://source.android.com/docs/compatibility/12/android-12-cdd
 8. Android NDK, **Vulkan shader compilers on Android** — https://developer.android.com/ndk/guides/graphics/shader-compilers
@@ -752,6 +754,11 @@ The following official references were checked for planning; no long verbatim qu
 28. Android Open Source Project, **libjnigraphics.map.txt** — AImageDecoder exported symbols and API-introduction annotations — https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/native/graphics/jni/libjnigraphics.map.txt
 29. Android NDK, **Using newer APIs** — symbol availability and dynamic/weak references — https://developer.android.com/ndk/guides/using-newer-apis
 30. Android Open Source Project, **BufferQueue and Gralloc** — producer/consumer model, Binder handle passing and graphics-buffer ownership — https://source.android.com/docs/core/graphics/arch-bq-gralloc
+31. Android NDK, **Android.mk** — https://developer.android.com/ndk/guides/android_mk
+32. Android NDK, **Application.mk** — https://developer.android.com/ndk/guides/application_mk
+33. Android Developers, **AAPT2** — https://developer.android.com/tools/aapt2
+34. Android Developers, **zipalign** — https://developer.android.com/tools/zipalign
+35. Android Developers, **apksigner** — https://developer.android.com/tools/apksigner
 
 ## 17. 本文件不宣稱的事項
 
@@ -764,20 +771,33 @@ The following official references were checked for planning; no long verbatim qu
 - 不宣稱 Android 畫面已達到 silk.html 或 Windows native output 的視覺一致性。
 
 
-## 18. MSYS2 build scripts and compile-time instrumentation
+## 18. Cross-host ndk-build scripts and compile-time instrumentation
 
-### 18.1 Host scripts
+### 18.1 Host scripts and NDK build
 
-- `scripts/check_android_env.sh` 驗證 MSYS2 UCRT64、`NDK_ROOT`、Android SDK/API 31、SDK Build-Tools、指定 SDK CMake/Ninja package、JDK（java + javac）與 Gradle project prerequisites。
-- `scripts/build.sh` 僅接受 `debug`、`release`、`clean`；前兩者經 Gradle Wrapper 執行，後者不要求 Android SDK/NDK/JDK。
-- Gradle properties contract：`silkNdkRoot`、`silkCmakeVersion`、`silkBuildMode`、`silkDebugInstrumentation`、`silkBuildTests`。Gradle module 必須將 NDK root 與 CMake version 實際接入 AGP DSL，而非只接收未使用的 property。
-- `:app:verifyDebugNative` 必須執行 portable-core/native regression gate；`:app:verifyReleasePackage` 必須稽核 APK ABI、ELF dependencies、native exports、assets 與不應打包的 build tools。
-- CMake configure arguments 固定 `ANDROID_ABI=arm64-v8a` 與 `ANDROID_PLATFORM=android-31`；Gradle/AGP 負責呼叫 CMake/Ninja，不由 shell script 平行維護第二套 build graph。
+- `scripts/check_android_env.sh` 支援 Linux x86_64 與 MSYS2 UCRT64；檢查 `NDK_ROOT`、`SILK_NDK_REVISION`、Android SDK Platform 31、精確 `SILK_BUILD_TOOLS_VERSION`、aapt2/zipalign/apksigner、JDK keytool 與 zip/unzip。
+- Linux 直接執行 `$NDK_ROOT/ndk-build`；MSYS2 透過 PowerShell 執行 Windows NDK `ndk-build.cmd`。不要求 CMake、Ninja、Gradle 或 AGP。
+- `Android.mk` 定義 `libsilk_android.so`；`Application.mk` 固定 arm64-v8a、android-31 與 `APP_STL := none`。
+- `scripts/build.sh` 僅接受 `debug`、`release`、`clean`。Debug/Release 使用獨立 NDK object/library roots，之後透過 aapt2、zip、zipalign、apksigner 手動產生與檢查 APK。
+- NativeActivity manifest + NDK android_native_app_glue 讓初始 skeleton 不需 Java source 或 DEX；未來採用 GameActivity/AAR、Java bridge 或 AAB 時，再建立必要的 Gradle/AGP packaging project，但 native compiler 仍由 ndk-build 控制。
+- Release 必須提供 `SILK_RELEASE_KEYSTORE`、`SILK_RELEASE_KEY_ALIAS`、`SILK_RELEASE_STORE_PASSWORD`、`SILK_RELEASE_KEY_PASSWORD`；密碼只以 environment variables 傳給 apksigner，不寫進 repository。
+- Debug key 只為本機開發自動產生於 ignored build directory，固定測試密碼不可用於正式發行。
+- 目前 `SILK_BUILD_TESTS=1` 會明確中止；Android portable test targets 尚未建立，不能把 debug package 或 Windows log 當成 regression PASS。
 
-### 18.2 Debug／Release compile-time contract
+### 18.2 APK package stages
 
-CMake native target 應將 `SILK_DEBUG=1` 僅加入 Debug instrumentation build，並以獨立 `SILK_BUILD_TESTS=ON` 控制 native test targets。Debug build 必須保留 CPU timing、GPU timestamp、frame/substep counters、diagnostic scopes 與必要 assertions；Release 必須在 preprocessing/compile stage 移除這些高頻 instrumentation，不可只在 runtime 將 profiler 關閉。
+1. aapt2 compile/link 產生 resources 與 binary manifest 的 unsigned base APK。
+2. zip 將 `lib/arm64-v8a/libsilk_android.so` 與後續 assets 加入 package；native library 不壓縮。
+3. zipalign 在簽署前執行，並以 `zipalign -c` 驗證。
+4. apksigner 對 Debug／Release APK 簽署，再用 `apksigner verify` 驗證。
+5. unzip 檢查 native entry path；llvm-readelf 保存主 ELF dynamic section。device install/launch 和 Android runtime 測試仍須獨立執行。
 
-`SILK_DEBUG_*` macros 的 Release expansion 必須是無副作用的 no-op，不能 evaluate arguments、宣告 timer/query state 或呼叫 clock/GPU query API。測試 targets 不得被 link 進正式 APK；Release 仍保留最低限度 fatal-error logging。
+此手動 pipeline 以 NativeActivity/no-Dex skeleton 為前提；若新增 Java/Kotlin source，單靠 aapt2 不會產生 DEX，必須明確加入 d8/desugar dependency 或採用 Gradle packaging。不得將目前 APK pipeline 誤稱為通用 Java Android app builder。
 
-現有 Windows `src/debug.h` 雖已使用 compile-time macros 包住 CPU profiling call sites，但它 include `windows.h` 並將 HRESULT/DWORD 放在 public declaration。Android port 必須先依 §13.2 抽離 platform-neutral error/diagnostic contract，再新增 Android logcat/monotonic-clock backend；本次 build scripts 不宣稱完成此 source refactor。
+### 18.3 Debug／Release compile-time contract
+
+Android.mk 應只對 Debug target 加入 `-DSILK_DEBUG=1`；Release 加入 `-DSILK_DEBUG=0 -DNDEBUG`。Debug build 必須保留 CPU timing、GPU timestamp、frame/substep counters、diagnostic scopes 與必要 assertions；Release 必須在 preprocessing/compile stage 移除高頻 instrumentation，不可只在 runtime 將 profiler 關閉。
+
+目前 `SILK_BUILD_TESTS` 僅以 build-time guard 拒絕未實作的 Android test build；待 test targets 真正完成後才允許 opt-in。測試程式碼與測量程式碼不是同一件事：tests 由 `SILK_BUILD_TESTS` 控制；production instrumentation 由 `SILK_DEBUG` 控制。
+
+現有 Windows `src/debug.h` 仍 include `windows.h` 並將 HRESULT/DWORD 放在 public declaration；Android port 必須先依 §13.2 抽離 platform-neutral error/diagnostic contract，再新增 Android logcat/monotonic-clock backend。本次只新增獨立 Android entry smoke source，不宣稱完成 shared diagnostics source refactor。

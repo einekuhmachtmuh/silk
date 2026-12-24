@@ -5,56 +5,222 @@ script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 repo_root="$(cd -- "$script_dir/.." && pwd)"
 cd "$repo_root"
 
-if [[ "$#" -ne 1 ]]; then
-	echo "Usage: bash scripts/build.sh {debug|release|clean}" >&2
-	exit 2
-fi
-
+usage() { echo "Usage: bash scripts/build.sh {debug|release|clean}" >&2; }
+if [[ "$#" -ne 1 ]]; then usage; exit 2; fi
 mode="$1"
 case "$mode" in
-	clean)
-		rm -rf build dist app/build app/.cxx
-		if [[ -f gradlew && -f gradle/wrapper/gradle-wrapper.jar ]]; then
-			bash ./gradlew --no-daemon clean
-		fi
-		exit 0
-		;;
-	debug|release) ;;
-	*)
-		echo "Usage: bash scripts/build.sh {debug|release|clean}" >&2
-		exit 2
-		;;
+	debug|release|clean) ;;
+	*) usage; exit 2 ;;
 esac
+
+if [[ "$mode" == clean ]]; then
+	rm -rf build dist android/obj android/libs
+	exit 0
+fi
 
 bash scripts/check_android_env.sh --build
 
-ndk_root="$(cygpath -u "$NDK_ROOT")"
-ndk_root_windows="$(cygpath -w "$ndk_root")"
-
-gradle_args=(
-	--no-daemon
-	--stacktrace
-	"-PsilkNdkRoot=$ndk_root_windows"
-	"-PsilkCmakeVersion=$SILK_CMAKE_VERSION"
-	"-PsilkBuildMode=$mode"
-)
-
-if [[ "$mode" == "debug" ]]; then
-	gradle_args+=(
-		"-PsilkDebugInstrumentation=true"
-		"-PsilkBuildTests=true"
-		:app:assembleDebug
-		:app:testDebugUnitTest
-		:app:verifyDebugNative
-	)
-else
-	gradle_args+=(
-		"-PsilkDebugInstrumentation=false"
-		"-PsilkBuildTests=false"
-		:app:assembleRelease
-		:app:verifyReleasePackage
-	)
+host_os="$(uname -s)"
+case "$host_os" in
+	MSYS*|MINGW*|CYGWIN*) host_kind=windows ;;
+	Linux*) host_kind=linux ;;
+	*) echo "Unsupported build host: $host_os" >&2; exit 2 ;;
+esac
+if [[ -n "${JAVA_HOME:-}" ]]; then
+	if [[ "$host_kind" == windows ]]; then
+		PATH="$(cygpath -u "$JAVA_HOME")/bin:$PATH"
+	else
+		PATH="$JAVA_HOME/bin:$PATH"
+	fi
+	export PATH
 fi
 
-# Gradle owns CMake configuration, Ninja invocation, NDK Clang and APK packaging.
-bash ./gradlew "${gradle_args[@]}"
+normalize_path() {
+	if [[ "$host_kind" == windows ]]; then cygpath -u "$1"; else printf '%s\n' "$1"; fi
+}
+
+powershell_quote() {
+	local value="$1"
+	value="${value//\'/\'\'}"
+	printf "'%s'" "$value"
+}
+
+run_windows_batch() {
+	local batch_file="$1"
+	shift
+	local command
+	local arg
+	local converted
+	local previous_was_path=0
+	command="& $(powershell_quote "$(cygpath -aw "$batch_file")")"
+	for arg in "$@"; do
+		converted="$arg"
+		if [[ "$previous_was_path" -eq 1 ]]; then
+			converted="$(cygpath -aw "$arg")"
+			previous_was_path=0
+		elif [[ "$arg" == --ks || "$arg" == --out || "$arg" == -C ]]; then
+			previous_was_path=1
+		elif [[ "$arg" == NDK_OUT=* || "$arg" == NDK_LIBS_OUT=* ]]; then
+			local key="${arg%%=*}"
+			local value="${arg#*=}"
+			converted="$key=$(cygpath -aw "$value")"
+		elif [[ "$arg" == /* && -e "$arg" ]]; then
+			converted="$(cygpath -aw "$arg")"
+		fi
+		command+=" $(powershell_quote "$converted")"
+	done
+	command+="; exit \\$LASTEXITCODE"
+	powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$command"
+}
+
+run_ndk_build() {
+	local output_root="$1"
+	local ndk_debug="$2"
+	local silk_debug="$3"
+	local ndk_root
+	local project_dir="$repo_root/android"
+	local object_dir="$output_root/obj"
+	local library_dir="$output_root/libs"
+	local jobs="${SILK_BUILD_JOBS:-4}"
+	mkdir -p "$object_dir" "$library_dir"
+	ndk_root="$(normalize_path "$NDK_ROOT")"
+	if [[ "$host_kind" == windows ]]; then
+		run_windows_batch "$ndk_root/ndk-build.cmd" \
+			-C "$project_dir" \
+			"NDK_OUT=$object_dir" \
+			"NDK_LIBS_OUT=$library_dir" \
+			"NDK_DEBUG=$ndk_debug" \
+			"SILK_DEBUG=$silk_debug" \
+			SILK_BUILD_TESTS=0 \
+			"-j$jobs"
+	else
+		"$ndk_root/ndk-build" -C "$project_dir" \
+			"NDK_OUT=$object_dir" \
+			"NDK_LIBS_OUT=$library_dir" \
+			"NDK_DEBUG=$ndk_debug" \
+			"SILK_DEBUG=$silk_debug" \
+			SILK_BUILD_TESTS=0 \
+			"-j$jobs"
+	fi
+}
+
+run_apksigner() {
+	local tool="$1"
+	shift
+	if [[ "$host_kind" == windows ]]; then
+		run_windows_batch "$tool" "$@"
+	else
+		"$tool" "$@"
+	fi
+}
+
+sdk_root="$(normalize_path "${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}")"
+build_tools="$sdk_root/build-tools/$SILK_BUILD_TOOLS_VERSION"
+if [[ "$host_kind" == windows ]]; then
+	aapt2="$build_tools/aapt2.exe"
+	zipalign="$build_tools/zipalign.exe"
+	apksigner="$build_tools/apksigner.bat"
+	if [[ -n "${JAVA_HOME:-}" ]]; then keytool="$(normalize_path "$JAVA_HOME")/bin/keytool.exe"; else keytool="$(command -v keytool)"; fi
+	readelf="$(normalize_path "$NDK_ROOT")/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-readelf.exe"
+else
+	aapt2="$build_tools/aapt2"
+	zipalign="$build_tools/zipalign"
+	apksigner="$build_tools/apksigner"
+	if [[ -n "${JAVA_HOME:-}" ]]; then keytool="$JAVA_HOME/bin/keytool"; else keytool="$(command -v keytool)"; fi
+	readelf="$(normalize_path "$NDK_ROOT")/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+fi
+android_jar="$sdk_root/platforms/android-31/android.jar"
+
+if [[ "$mode" == release ]]; then
+	: "${SILK_RELEASE_KEYSTORE:?Set SILK_RELEASE_KEYSTORE for a signed Release APK.}"
+	: "${SILK_RELEASE_KEY_ALIAS:?Set SILK_RELEASE_KEY_ALIAS for a signed Release APK.}"
+	: "${SILK_RELEASE_STORE_PASSWORD:?Set SILK_RELEASE_STORE_PASSWORD for a signed Release APK.}"
+	: "${SILK_RELEASE_KEY_PASSWORD:?Set SILK_RELEASE_KEY_PASSWORD for a signed Release APK.}"
+	release_keystore="$(normalize_path "$SILK_RELEASE_KEYSTORE")"
+	[[ -f "$release_keystore" ]] || { echo "Release keystore does not exist: $SILK_RELEASE_KEYSTORE" >&2; exit 2; }
+fi
+
+if [[ "$mode" == debug ]]; then ndk_debug=1; silk_debug=1; debuggable=true; else ndk_debug=0; silk_debug=0; debuggable=false; fi
+output_root="$repo_root/build/android/$mode"
+package_root="$repo_root/build/package/$mode"
+mkdir -p "$package_root" "$repo_root/dist"
+printf 'mode=%s\nhost=%s\nndk_revision=%s\nbuild_tools=%s\nabi=arm64-v8a\nmin_sdk=31\ntarget_sdk=31\nSILK_DEBUG=%s\nSILK_BUILD_TESTS=0\n' \
+	"$mode" "$host_kind" "$SILK_NDK_REVISION" "$SILK_BUILD_TOOLS_VERSION" "$silk_debug" > "$package_root/build-config.txt"
+
+run_ndk_build "$output_root/ndk" "$ndk_debug" "$silk_debug"
+native_library="$output_root/ndk/libs/arm64-v8a/libsilk_android.so"
+[[ -f "$native_library" ]] || { echo "ndk-build did not produce: $native_library" >&2; exit 1; }
+
+# Keep manifest source immutable; only the generated package manifest changes by build mode.
+manifest="$package_root/AndroidManifest.xml"
+sed "s/android:debuggable=\"false\"/android:debuggable=\"$debuggable\"/" android/AndroidManifest.xml > "$manifest"
+if ! grep -q "android:debuggable=\"$debuggable\"" "$manifest"; then
+	echo "Failed to generate the $mode manifest debuggable attribute." >&2
+	exit 1
+fi
+
+unsigned_apk="$package_root/silk-$mode-unsigned.apk"
+aligned_apk="$package_root/silk-$mode-aligned.apk"
+base_apk="$package_root/base.apk"
+compiled_resources="$package_root/compiled-resources"
+mkdir -p "$compiled_resources"
+"$aapt2" compile -o "$compiled_resources" android/res/values/strings.xml
+mapfile -t compiled_tables < <(find "$compiled_resources" -maxdepth 1 -type f -name '*.arsc.flat' -print)
+[[ "${#compiled_tables[@]}" -eq 1 ]] || { echo "Expected exactly one AAPT2 compiled resource table, found ${#compiled_tables[@]}" >&2; exit 1; }
+resource_table="${compiled_tables[0]}"
+"$aapt2" link \
+	-R "$resource_table" \
+	--manifest "$manifest" \
+	-I "$android_jar" \
+	--min-sdk-version 31 \
+	--target-sdk-version 31 \
+	--version-code "${SILK_VERSION_CODE:-1}" \
+	--version-name "${SILK_VERSION_NAME:-0.1.0-dev}" \
+	-o "$base_apk"
+
+staging="$package_root/staging"
+rm -rf "$staging"
+mkdir -p "$staging/lib/arm64-v8a"
+cp "$native_library" "$staging/lib/arm64-v8a/libsilk_android.so"
+(
+	cd "$staging"
+	zip -q -0 "$base_apk" lib/arm64-v8a/libsilk_android.so
+)
+cp "$base_apk" "$unsigned_apk"
+"$zipalign" -f -p 4 "$unsigned_apk" "$aligned_apk"
+
+if [[ "$mode" == debug ]]; then
+	debug_keystore="$repo_root/build/android/debug.keystore"
+	mkdir -p "$(dirname "$debug_keystore")"
+	if [[ ! -f "$debug_keystore" ]]; then
+		"$keytool" -genkeypair -noprompt \
+			-keystore "$debug_keystore" \
+			-storetype PKCS12 \
+			-storepass android \
+			-keypass android \
+			-alias androiddebugkey \
+			-dname "CN=Android Debug,O=Android,C=US" \
+			-keyalg RSA -keysize 2048 -validity 10000
+	fi
+	final_apk="$repo_root/dist/silk-debug.apk"
+	run_apksigner "$apksigner" sign \
+		--ks "$debug_keystore" --ks-key-alias androiddebugkey \
+		--ks-pass pass:android --key-pass pass:android \
+		--out "$final_apk" "$aligned_apk"
+else
+	final_apk="$repo_root/dist/silk-release.apk"
+	run_apksigner "$apksigner" sign \
+		--ks "$release_keystore" --ks-key-alias "$SILK_RELEASE_KEY_ALIAS" \
+		--ks-pass env:SILK_RELEASE_STORE_PASSWORD \
+		--key-pass env:SILK_RELEASE_KEY_PASSWORD \
+		--out "$final_apk" "$aligned_apk"
+fi
+
+"$zipalign" -c -v -p 4 "$final_apk"
+run_apksigner "$apksigner" verify --verbose --print-certs "$final_apk"
+unzip -Z1 "$final_apk" | grep -Fx 'lib/arm64-v8a/libsilk_android.so' >/dev/null
+"$readelf" -d "$native_library" > "$package_root/native-dynamic-section.txt"
+
+echo "[android-build] $mode APK: $final_apk"
+echo "[android-build] ABI: arm64-v8a; minSdk/targetSdk: 31; SILK_DEBUG=$silk_debug"
+echo "[android-build] APK signature, ZIP alignment, native library presence and ELF dynamic section checks passed."

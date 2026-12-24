@@ -1,0 +1,23 @@
+LOCAL_PATH := $(call my-dir)
+
+include $(CLEAR_VARS)
+LOCAL_MODULE := silk_android
+LOCAL_SRC_FILES := ../../src/platform/android/android_entry.c
+LOCAL_C_INCLUDES := $(LOCAL_PATH)/../../src/platform/android
+LOCAL_CFLAGS := -std=c11 -Wall -Wextra -Wpedantic -DSILK_BUILD_TESTS=0
+LOCAL_LDLIBS := -landroid -llog
+
+ifeq ($(SILK_DEBUG),1)
+	LOCAL_CFLAGS += -DSILK_DEBUG=1
+else
+	LOCAL_CFLAGS += -DSILK_DEBUG=0 -DNDEBUG
+endif
+
+ifeq ($(SILK_BUILD_TESTS),1)
+	$(error SILK_BUILD_TESTS=1 is not supported yet: portable Android test targets have not been implemented)
+endif
+
+LOCAL_STATIC_LIBRARIES := android_native_app_glue
+include $(BUILD_SHARED_LIBRARY)
+
+$(call import-module,android/native_app_glue)

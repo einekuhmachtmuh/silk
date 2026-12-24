@@ -17,9 +17,9 @@ SILK Android 12 / AArch64 移植工作提示（native-armv8-dev）
 - 不做 tearing、holes、gradient damage、undo、repair；不得因此刪除完整 hosiery coverage 或必要 garment/skin contact shading。
 
 平台、native boundary 與 APK
-- NDK C11、Bionic、arm64-v8a；初始 minSdk 31。compileSdk、targetSdk、NDK、AGP、Gradle、GameActivity 版本須在建立 build system 時明確鎖定，不得臆造已決定版本。
+- NDK C11、Bionic、arm64-v8a；初始 minSdk 31，第一個 native-only package skeleton 以 compileSdk／targetSdk 31 為基準。NDK revision 與 SDK Build-Tools version 由 SILK_NDK_REVISION／SILK_BUILD_TOOLS_VERSION 明確 pin；不可臆造使用者已安裝的版本。
 - AArch64 baseline 依 Android NDK ABI 規範；不得使用 -mcpu=native 或假設 Armv8.2、FP16、dot-product、SVE 等 optional ISA。NEON 可作 baseline candidate，仍須以目標 compiler/device 驗證。
-- 使用 CMake + Gradle externalNativeBuild；主要 native library 優先單一 libsilk_android.so。GameActivity 是新 C/C++ intensive app 的優先候選；只保留必要 Java/Kotlin Activity/manifest/Jetpack glue，不放 app logic。NativeActivity 只有在 wrapper、lifecycle、input、維護成本實測較有利時才改選。
+- 使用 NDK ndk-build；由 scripts 直接呼叫 NDK 的 ndk-build／ndk-build.cmd，以 android/jni/Android.mk 與 Application.mk 定義 native target；不使用 CMake、Ninja、Gradle 或 AGP 管理 native build graph。初始 smoke APK 以 NativeActivity + NDK android_native_app_glue 與 SDK Build-Tools（aapt2、zipalign、apksigner）手動封裝，避免 Java/Dex/AAR/Gradle dependency。此 NativeActivity 是精簡 smoke harness 的暫行選擇，不代表最終 Activity 已定案；GameActivity 仍是正式 app 候選，須在 lifecycle/input/package-size 實測後作決策。主要 native library 優先單一 libsilk_android.so。
 - 最少 wrapper 不等於零 wrapper：APK 仍需 manifest、Activity/framework glue、native library、assets/shaders 與必要 AndroidX/runtime packaging。
 - 不移植 WinMain、HWND、Win32 message loop、QPC、WIC、COM、D3D11/DXGI、HRESULT。platform adapter 管 Android lifecycle/window/input/asset/clock；core 不 include Android、Vulkan 或 Win32 headers。
 - Vulkan 1.1 是本專案選定的最低 renderer baseline，不是 Android 12 每台裝置的保證。啟動時 query loader/device API version、extensions、features、limits、queue family、surface support、formats、present modes、required formats；不符合時明確診斷並停止，不暗中降級。
