@@ -5,7 +5,7 @@ script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 repo_root="$(cd -- "$script_dir/.." && pwd)"
 cd "$repo_root"
 
-mode="\${1:---build}"
+mode="${1:---build}"
 case "$mode" in
 	--environment-only|--build) ;;
 	*)
@@ -18,14 +18,14 @@ fail() { echo "ERROR: $*" >&2; exit 2; }
 warn() { echo "WARNING: $*" >&2; }
 info() { echo "[android-env] $*"; }
 
-[[ "\${MSYSTEM:-}" == "UCRT64" ]] || fail "Run from the MSYS2 UCRT64 terminal (MSYSTEM=UCRT64)."
+[[ "${MSYSTEM:-}" == "UCRT64" ]] || fail "Run from the MSYS2 UCRT64 terminal (MSYSTEM=UCRT64)."
 for tool in cygpath find grep sed head wc tr; do
 	command -v "$tool" >/dev/null 2>&1 || fail "Required MSYS2 utility is missing: $tool"
 done
 
 to_unix_path() { cygpath -u "$1"; }
 
-[[ -n "\${NDK_ROOT:-}" ]] || fail "NDK_ROOT must point to the Android NDK root directory."
+[[ -n "${NDK_ROOT:-}" ]] || fail "NDK_ROOT must point to the Android NDK root directory."
 ndk_root="$(to_unix_path "$NDK_ROOT")"
 [[ -f "$ndk_root/source.properties" ]] || fail "NDK_ROOT is not an NDK root (source.properties missing): $NDK_ROOT"
 
@@ -38,7 +38,7 @@ ndk_revision="$(sed -n 's/^Pkg.Revision[[:space:]]*=[[:space:]]*//p' "$ndk_root/
 info "NDK_ROOT=$ndk_root"
 info "NDK revision=$ndk_revision"
 
-sdk_value="\${ANDROID_SDK_ROOT:-\${ANDROID_HOME:-}}"
+sdk_value="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
 [[ -n "$sdk_value" ]] || fail "Set ANDROID_SDK_ROOT (or ANDROID_HOME) to the Android SDK root."
 sdk_root="$(to_unix_path "$sdk_value")"
 [[ -d "$sdk_root/platforms" ]] || fail "Android SDK root is invalid: $sdk_value"
@@ -59,19 +59,19 @@ for cmake_exe in "$sdk_root"/cmake/*/bin/cmake.exe; do
 	[[ -f "$cmake_dir/ninja.exe" ]] || continue
 	cmake_version="$(basename "$(dirname "$(dirname "$cmake_exe")")")"
 	cmake_versions+=("$cmake_version")
-	if [[ -n "\${SILK_CMAKE_VERSION:-}" && "$cmake_version" == "$SILK_CMAKE_VERSION" ]]; then
+	if [[ -n "${SILK_CMAKE_VERSION:-}" && "$cmake_version" == "$SILK_CMAKE_VERSION" ]]; then
 		cmake_found=1
 	fi
 done
-if [[ -n "\${SILK_CMAKE_VERSION:-}" ]]; then
+if [[ -n "${SILK_CMAKE_VERSION:-}" ]]; then
 	[[ "$cmake_found" -eq 1 ]] || fail "Android SDK CMake $SILK_CMAKE_VERSION with its bundled ninja.exe is not installed."
 	info "CMake/Ninja=$SILK_CMAKE_VERSION (Android SDK package)"
 else
-	[[ "\${#cmake_versions[@]}" -gt 0 ]] || fail "No Android SDK CMake package with bundled ninja.exe was found."
-	warn "SILK_CMAKE_VERSION is unset; available SDK CMake packages: \${cmake_versions[*]}. Set it to the exact version pinned by Gradle."
+	[[ "${#cmake_versions[@]}" -gt 0 ]] || fail "No Android SDK CMake package with bundled ninja.exe was found."
+	warn "SILK_CMAKE_VERSION is unset; available SDK CMake packages: ${cmake_versions[*]}. Set it to the exact version pinned by Gradle."
 fi
 
-if [[ -n "\${JAVA_HOME:-}" ]]; then
+if [[ -n "${JAVA_HOME:-}" ]]; then
 	java_home="$(to_unix_path "$JAVA_HOME")"
 	java_exe="$java_home/bin/java.exe"
 	javac_exe="$java_home/bin/javac.exe"
@@ -96,7 +96,7 @@ if [[ "$glsl_source_count" -gt 0 ]]; then
 	fi
 	[[ -n "$glslc_path" ]] || fail "GLSL sources exist but glslc is unavailable."
 	spirv_val_path="$(command -v spirv-val 2>/dev/null || true)"
-	if [[ -z "$spirv_val_path" && -n "\${VULKAN_SDK:-}" ]]; then
+	if [[ -z "$spirv_val_path" && -n "${VULKAN_SDK:-}" ]]; then
 		vulkan_sdk="$(to_unix_path "$VULKAN_SDK")"
 		[[ -f "$vulkan_sdk/Bin/spirv-val.exe" ]] && spirv_val_path="$vulkan_sdk/Bin/spirv-val.exe"
 	fi
@@ -127,7 +127,7 @@ grep -q "externalNativeBuild" $gradle_files || fail "Gradle configuration does n
 grep -Eq "silkNdkRoot|NDK_ROOT|ndkPath" $gradle_files || fail "Gradle configuration does not consume NDK_ROOT."
 grep -q "verifyDebugNative" $gradle_files || fail "Gradle project must define :app:verifyDebugNative."
 grep -q "verifyReleasePackage" $gradle_files || fail "Gradle project must define :app:verifyReleasePackage."
-[[ -n "\${SILK_CMAKE_VERSION:-}" ]] || fail "Set SILK_CMAKE_VERSION to the exact CMake version pinned by Gradle."
+[[ -n "${SILK_CMAKE_VERSION:-}" ]] || fail "Set SILK_CMAKE_VERSION to the exact CMake version pinned by Gradle."
 
 info "Project prerequisites found. Gradle Wrapper will verify JDK/Gradle/AGP compatibility."
 info "Environment and project checks passed; this checker has not run a build."
