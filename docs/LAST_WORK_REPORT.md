@@ -133,6 +133,7 @@ Android 12 / targetSdk 31 的 scoped-storage 政策下，對 shared-storage 根�
 - 55fdeb4aad4cb668e452288de2e46673c52e5f7e — Debug-only NDK source and Vulkan link dependency
 - c78d136070d048fabea16fef1086a1d2bbb995ae — Debug-only manifest permission
 - c8b23b1d812a437db4fbbc0a16893d55bbcee0c7 — JNI null-result/exception handling correction
+- de697b82bd7b46b7cf829863f91452e6d3ff2d46 — Sequential JNI method lookup error handling
 - 9b5fbfea0a69f229488597d6a4b875d9d7bd64ce — implementation detail documentation
 - 7f9e016eb4ec34e30ff5ff98b48bbd2f22d0c928 — Android work status
 
