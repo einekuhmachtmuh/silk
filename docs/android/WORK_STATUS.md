@@ -723,10 +723,10 @@ Implementation commit: e523015cc6ac2625e853a55c7845c34edd6d63ae — https://gith
 
 - 新增 `shaders/vulkan/scene.vert`、`scene.frag`：最小 directional-lit vertex/fragment ABI probe，使用 location 0/1 position／normal、set 0 binding 0 std140 frame UBO、fragment push constants。
 - 新增 `src/renderer/vulkan/scene_abi.h/.c`：C11 static assertions 固定 interleaved vertex 24 bytes、frame UBO 160 bytes 與 material push constants 32 bytes；明確標示 row-major camera MVP 必須轉置後再寫入 column-major UBO。
-- 新增 `scripts/build_vulkan_shaders.sh`：依 pinned NDK revision 與 host 選擇 shader-tools；以 Vulkan 1.1 target compile，要求 SPIR-V 1.3；執行 `spirv-val`。
+- 新增 `scripts/build_vulkan_shaders.sh`：依 pinned NDK revision 與 host 選擇 shader-tools；以 Vulkan 1.1 target compile，要求 SPIR-V 1.3；執行 `spirv-val`，保留完整工具版本輸出供 manifest 正規化。
 - 新增 `scripts/check_vulkan_shader_abi.py`：解析 SPIR-V binary instruction/decorations，核對 entry points、stage IO locations、descriptor binding、uniform block offsets/matrix layout 與 push-constant offsets，輸出 toolchain/source/binary hash manifest。
 - `scripts/build.sh` 將生成 SPIR-V 放在 build directory，stage 至 APK `assets/shaders/`；拒絕與現有 curated runtime assets 衝突。
-- `scripts/check_android_env.sh` 加入 NDK glslc／spirv-val、Python、shader source/script、ABI source graph checks；`android/jni/Android.mk` 編譯 `scene_abi.c`。
+- `scripts/check_android_env.sh` 加入 NDK glslc／spirv-val、Python 3、shader source/script、ABI source graph checks；`android/jni/Android.mk` 編譯 `scene_abi.c`。
 - 更新 `android/ASSETS.md`、`docs/android/BUILD_ENVIRONMENT.md`、`IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md` 與本文件；更正前一節過時的 logs 描述。
 
 ### ABI contract

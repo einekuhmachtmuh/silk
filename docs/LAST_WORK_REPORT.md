@@ -10,10 +10,10 @@
 
 - 新增 `shaders/vulkan/scene.vert`、`shaders/vulkan/scene.frag`：最小 directional-lit ABI probe，定義 position／normal vertex inputs、frame uniform、material push constants。
 - 新增 `src/renderer/vulkan/scene_abi.h/.c`：以 C11 `_Static_assert` 固定 vertex、frame UBO 與 push-constant host layouts；明確規定 column-major UBO 與 row-major camera MVP 轉換邊界。
-- 新增 `scripts/build_vulkan_shaders.sh`：依 host 與 pinned NDK revision 呼叫 NDK shader-tools 的 `glslc`／`spirv-val`，target Vulkan 1.1／SPIR-V 1.3。
+- 新增 `scripts/build_vulkan_shaders.sh`：依 host 與 pinned NDK revision 呼叫 NDK shader-tools 的 `glslc`／`spirv-val`，target Vulkan 1.1／SPIR-V 1.3；工具版本輸出完整保留於 build manifest。
 - 新增 `scripts/check_vulkan_shader_abi.py`：從 SPIR-V binary decorations 檢查 entry point、vertex/fragment locations、descriptor set/binding、Block member offsets、matrix layout 與 push-constant layout；產生含工具版本及 SHA-256 的 build manifest。
 - 修改 `scripts/build.sh`：將 generated SPIR-V 留在 build directory，再加入 APK `assets/shaders/`；若與既有 runtime asset 同名則 fail-fast。
-- 修改 `scripts/check_android_env.sh`：檢查 glslc／spirv-val、Python、GLSL source、ABI files 與 build integration。
+- 修改 `scripts/check_android_env.sh`：檢查 glslc／spirv-val、Python 3、GLSL source、ABI files 與 build integration。
 - 修改 `android/jni/Android.mk`：將 `scene_abi.c` 納入 Android native target。
 
 ## ABI v1

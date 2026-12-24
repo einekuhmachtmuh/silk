@@ -48,6 +48,8 @@ JDK：
 - `java` 與 `keytool`。NativeActivity bootstrap 沒有 Java source，因此不需要 javac 或 d8；apksigner 的 Windows batch wrapper 仍須可找到 Java runtime。
 - 若設定 `JAVA_HOME`，應指向完整 JDK root。
 
+Build-time shader ABI reflection also requires `python3` on PATH. This is a host-only tool; Python is not packaged into the APK.
+
 目前建置已要求 pinned NDK 內的 `shader-tools/<host>/glslc` 與 `spirv-val`，並要求 Python 3 執行 SPIR-V ABI reflection。工具路徑依 Linux x86_64 或 MSYS2 UCRT64 host 選取；NDK revision 必須與 `SILK_NDK_REVISION` 完全相同。
 
 ## 3. Build layout and commands
@@ -97,7 +99,7 @@ Optional：
 2. 將輸出的所有 `.flat` 檔案作為一般 input-file arguments 傳給 `aapt2 link`（不是 overlay-only 的 `-R` 參數），與 manifest、SDK Platform 31 的 `android.jar` 一起建立 unsigned base APK。
 3. zip 將未壓縮的 `lib/arm64-v8a/libsilk_android.so` 加入 package；`android/assets/` 的一般檔案遞迴加入 APK `assets/`，保留相對路徑並使用 ZIP compression；空目錄與 `.gitkeep` 不入包。
 4. `zipalign -P 16` 將未壓縮 `.so` 對齊 16 KiB page boundary，且必須在簽署前執行；apksigner sign 簽署；再執行 `zipalign -c -P 16`、apksigner verify、unzip entry check 及 llvm-readelf。
-5. `scripts/build_vulkan_shaders.sh` 以 pinned NDK 的 `glslc --target-env=vulkan1.1` 產生 SPIR-V 1.3，執行 `spirv-val --target-env vulkan1.1`，再由 Python reflection checker 驗證 stage、vertex locations、descriptor set/binding、std140 member offsets、column-major matrix stride 與 push-constant offsets。輸出及 tool/source/binary hash manifest 留在 `build/android/{debug,release}/shaders/`。
+5. `scripts/build_vulkan_shaders.sh` 以 pinned NDK 的 `glslc --target-env=vulkan1.1` 產生 SPIR-V 1.3，執行 `spirv-val --target-env vulkan1.1`，再由 host `python3` reflection checker 驗證 stage、vertex locations、descriptor set/binding、std140 member offsets、column-major matrix stride 與 push-constant offsets。輸出及 tool/source/binary hash manifest 留在 `build/android/{debug,release}/shaders/`。
 6. Release APK 使用明確提供的 signing key；沒有 key 時 build fail-fast，不輸出假裝可發布的 unsigned release APK。
 
 APK runtime asset path 以 `AAssetManager` root-relative path 表示，例如 `shaders/<name>.spv`、`textures/<name>`、`data/<name>`。scripts 只負責封裝已存在 payload，不負責編譯 GLSL、驗證 SPIR-V 或轉換 texture。
