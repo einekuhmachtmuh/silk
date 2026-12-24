@@ -92,14 +92,14 @@ Android 12 CDD §7.1.4.2 對具 screen/video output 的裝置列出 Vulkan 1.1 �
 
 ### 4.2 Activity／APK wrapper 決策
 
-正式 app 的 Activity 候選仍優先評估 **GameActivity + 極薄 Java/Kotlin glue + native C application core**，因 Android 官方將 GameActivity 定位為新 C/C++ intensive applications 的建議 NativeActivity successor。但本輪先採用 NativeActivity 作為最小可重現 smoke harness，以便不引入 AAR、Java source、DEX、Gradle 或 AGP，並先證明 NDK／APK 的直接建置管線。
+目前採用 **NativeActivity + NDK android_native_app_glue**，不啟動 GameActivity migration。理由與官方文件的完整比較見 `docs/android/ACTIVITY_DECISION.md`：現有 app scope 沒有 Android overlay UI、Jetpack 或 text input 需求，NativeActivity 可沿用 framework Activity 與 NDK native glue，維持 no-Java/no-Dex 手動 packaging。此為目前 scope 下的暫行工程決策，不宣稱 NativeActivity 普遍優於 GameActivity；只有新增明確 UI/text-input 需求，或實測發現 input/lifecycle 問題時才重新評估。
 
 - Manifest 宣告 Android framework 的 `android.app.NativeActivity`，透過 `android.app.lib_name=silk_android` 載入單一 `libsilk_android.so`。
 - Native entry 使用 NDK `android_native_app_glue`，由 `android_main(struct android_app *)` 接收 lifecycle/window command；glue source 由 NDK 的 ndk-build module import 靜態編入主 shared library。
 - NativeActivity 是 Android framework Activity；`android_native_app_glue` 是 NDK 提供的 native helper，不等於沒有 manifest、Activity 或 framework package。
 - 初始 skeleton 設 `android:hasCode="false"`，不包含 Java/Kotlin component，因此不需要 javac、d8 或 DEX packaging。
 - 此 smoke harness 目前只驗證 native entry 與 lifecycle logging；不代表 touch mapping、Vulkan surface/swapchain 或最終 input design 已完成。
-- 在接入完整 input/lifecycle 與正式 renderer 前，仍須比較 GameActivity 與 NativeActivity 的 lifecycle/input semantics、maintenance 狀態、AAR/DEX/native dependency、APK size 與真機行為；沒有比較證據前不得宣稱 NativeActivity 是最終最佳選擇。
+- NativeActivity／GameActivity 的官方文件比較已記錄於 `docs/android/ACTIVITY_DECISION.md`；仍須完成 NativeActivity lifecycle/input 的實機驗證。不得把目前暫行選擇描述成性能或 latency 優勢。
 
 APK 仍必須包含 manifest、必要 resources、ARM64 native library 與 assets。手動封裝不代表 APK 可省略 Android package metadata；若後續需要 GameActivity/AAR、Java framework bridge、AAB、複雜 resource processing 或 Play release tooling，才重新評估是否引入 Gradle/AGP，而不是預先把它們當作 NDK build dependency。
 
@@ -118,13 +118,13 @@ APK 仍必須包含 manifest、必要 resources、ARM64 native library 與 asset
 
 **啟動與連結鏈：**
 
-APK／Manifest → Package Manager 安裝、解析 ABI 與權限 → Activity 由 Android framework 啟動 → ART 載入 GameActivity Java/AAR component → GameActivity JNI/native glue → libsilk_android.so → Android dynamic linker（AArch64：linker64）依 ELF DT_NEEDED 與 app linker namespace 解析 NDK public libraries。GameActivity 的 JNI bridge／native glue 是 AAR 提供的程式碼，不是 Android framework private library；其必要靜態物件併入 app native target，不應因此把 project logic 改成 Java/C++。
+APK／Manifest → Package Manager 安裝、解析 ABI 與權限 → Android framework 啟動 `android.app.NativeActivity` → framework NativeActivity bridge → NDK `android_native_app_glue` → `libsilk_android.so` → Android dynamic linker（AArch64：linker64）依 ELF DT_NEEDED 與 app linker namespace 解析 NDK public libraries。NativeActivity 的 framework bridge 不需由 app 再打包一份；native glue 則由 NDK 靜態編入 app library。
 
 | 專案功能／呼叫 | App-facing API | 預定可連結的 library／component | 後續邊界與限制 |
 |---|---|---|---|
 | C runtime、allocation、file descriptor、clock、thread／sync | C11/POSIX、clock_gettime、pthread_*、mmap 等 | Bionic libc.so；數學函式由 libm.so 提供 | Bionic 再進入 Linux kernel syscall；Android 沒有獨立的 libpthread.so／librt.so 需求，pthread 功能由 libc 提供。 |
 | 可選動態載入 | dlopen、dlsym、dlclose | libdl.so | 僅載入 app linker namespace 可見且具有 app-compatible ABI 的 library；不能用絕對路徑繞過 namespace。Vulkan entry points 優先用 Vulkan 自己的 proc-address API。 |
-| Native Activity／event loop／input／asset／基本 window／Choreographer | GameActivity native API、ALooper、AInputEvent／其 GameActivity event bridge、AAssetManager、ANativeWindow、AChoreographer | GameActivity AAR 的 Java component + native static glue；NDK native application APIs 主要由 libandroid.so 提供 | framework 管理 Activity/window/input；ANativeWindow 作為圖形 buffer producer interface，BufferQueue 以 Binder IPC 在 process 間傳遞 buffer handle（不是經 Binder 複製像素內容），由 SurfaceFlinger 消費並交給 Hardware Composer／display HAL 合成。GameActivity 不代表零 Java，也不表示 app 可直接呼叫 framework implementation library。 |
+| Native Activity／event loop／input／asset／基本 window／Choreographer | framework NativeActivity、NDK `android_native_app_glue`、ALooper、AInputEvent、AAssetManager、ANativeWindow、AChoreographer | framework NativeActivity + NDK native glue；NDK native application APIs 主要由 libandroid.so 提供 | framework 管理 Activity/window/input；ANativeWindow 作為圖形 buffer producer interface，BufferQueue 以 Binder IPC 在 process 間傳遞 buffer handle（不是經 Binder 複製像素內容），由 SurfaceFlinger 消費並交給 Hardware Composer／display HAL 合成。
 | 較新的 Native Window API（若實際選用） | 對應 NDK android/native_window.h 函式 | libnativewindow.so | 只連結實際使用且 API level 允許的符號；基本 native application API 不應因此一律額外依賴此 library。 |
 | 圖片解碼 | AImageDecoder_*（API 30 起；本目標 API 31） | libjnigraphics.so | 由 AAsset／fd／buffer 解碼到 app 提供的 CPU memory；之後由 app 自己轉為 Vulkan image。AImageDecoder 不應誤歸到 libandroid.so。 |
 | Logcat diagnostics | __android_log_write／__android_log_print | liblog.so | 僅用於 log API；不以開啟系統 log device 節點替代。 |
@@ -134,7 +134,7 @@ APK／Manifest → Package Manager 安裝、解析 ABI 與權限 → Activity �
 
 **圖形與 kernel 的實際路徑：**
 
-- Window：GameActivity／framework 提供 Surface，native side 取得 ANativeWindow；Vulkan 以 Android surface extension 對接。BufferQueue 以 Binder 傳遞 buffer 給 SurfaceFlinger，最終由 SurfaceFlinger／Hardware Composer／display HAL 完成顯示。
+- Window：NativeActivity／framework window 提供 ANativeWindow；Vulkan 以 Android surface extension 對接。BufferQueue 以 Binder 傳遞 buffer 給 SurfaceFlinger，最終由 SurfaceFlinger／Hardware Composer／display HAL 完成顯示。
 - GPU：app → Vulkan API → Android libvulkan.so loader → loader 選擇的 vendor Vulkan HAL／driver .so → kernel GPU driver。vendor driver 是裝置映像的一部分，不是 app ABI；不得硬編路徑、複製 driver 或繞過 loader。
 - Java framework：app public SDK → ART／framework → Binder proxy／kernel Binder driver → system service process → 視服務而定的 HAL／vendor library／kernel driver。這條路徑不是「app 的每個 Java API 都對應到一個可由 native app 直接 link 的 .so」。
 - Native syscall：app-facing Bionic／NDK library → Linux syscall ABI → kernel。raw syscall 不會取得更高權限，也不會繞過 app UID、SELinux、seccomp、filesystem namespace 或 device-node policy。
@@ -156,9 +156,9 @@ APK／Manifest → Package Manager 安裝、解析 ABI 與權限 → Activity �
 
 | 責任 | 預定 Android 模組 | 主要工作 |
 |---|---|---|
-| Activity/native entry | android/app、src/platform/android/android_entry.c | GameActivity bridge、native entry、event loop |
+| Activity/native entry | framework NativeActivity、src/platform/android/android_entry.c | NDK native_app_glue、native entry、event loop |
 | Lifecycle/window | src/platform/android/android_lifecycle.c | ANativeWindow、surface create/destroy、pause/resume、resize、low memory |
-| Touch/input | src/platform/android/android_input.c | AInputEvent/GameActivity motion events、pointer ID、gesture owner、touch/mouse |
+| Touch/input | src/platform/android/android_input.c | NDK AInputEvent、pointer ID、gesture owner、touch/mouse |
 | App/core state | src/app_core.c、src/app_core.h（名稱待實作前核定） | scene、camera、simulation clock、input-to-core mapping |
 | Portable math/geometry | 現有 math.c、profile.c、geometry.c、scene.c | 幾何建置、profile、場景 owner |
 | Physics/simulation | 現有 body_pose.c、stocking.c、skirt.c | CPU authoritative simulation、contact、fixed-step |
@@ -275,7 +275,7 @@ Renderer 將 Device-level resources 與 Surface/swapchain-dependent resources �
 - **Surface-level：**VkSurfaceKHR、surface capabilities/formats、swapchain、swapchain images/views、depth target、framebuffers/render targets、viewport/scissor、per-image synchronization state。
 - **Per-frame：**command buffer、acquire/present semaphores、fence、dynamic upload ranges、frame descriptor arena、timestamp query slot、transient data。
 
-ANativeWindow 或 GameActivity surface 更換時，surface/swapchain objects 必須依 ownership 順序重建；device-level immutable resources盡量保留。若 VK_ERROR_DEVICE_LOST，device-level 和所有依賴它的資源都視為失效，不能沿用舊 handle。
+NativeActivity window／ANativeWindow 更換時，surface/swapchain objects 必須依 ownership 順序重建；device-level immutable resources 盡量保留。若 VK_ERROR_DEVICE_LOST，device-level 和所有依賴它的資源都視為失效，不能沿用舊 handle。
 
 Texture source 透過 AAssetManager 取得 bytes；Android NDK AImageDecoder 可作 API 30+ native decode candidate，轉為明確的 RGBA8/RGBA16F 等 CPU staging representation；Vulkan texture upload 另行建立 image/memory/view/sampler。不可把 Windows WIC decoder 或 D3D11 texture creation 帶到 Android target。
 
@@ -332,7 +332,7 @@ Shader pipeline 固定 glslc（NDK Vulkan shader compiler）或明確鎖定的 g
 
 | 階段 | 交付 | 完成閘門 |
 |---|---|---|
-| 0. Source／platform audit | source dependency graph、portable header、GameActivity/NativeActivity decision、Android API/ABI matrix、API → public .so → IPC/syscall traceability ledger、asset inventory | 所有 Windows/D3D/COM/WIC/thread/clock dependency 有 owner 和替代方案；每個 external symbol 有 library/provider；沒有未識別 Win32 type leakage 或 private system-library dependency |
+| 0. Source／platform audit | source dependency graph、portable header、NativeActivity lifecycle/input contract、Android API/ABI matrix、API → public .so → IPC/syscall traceability ledger、asset inventory | 所有 Windows/D3D/COM/WIC/thread/clock dependency 有 owner 和替代方案；每個 external symbol 有 library/provider；沒有未識別 Win32 type leakage 或 private system-library dependency |
 | 1. NDK／APK skeleton | ndk-build + Android.mk/Application.mk、API31 arm64-v8a、NativeActivity smoke entry、SDK CLI package、logcat、ELF/APK dependency audit | Linux/MSYS2 clean build、APK signature/alignment/manifest/native library audit；取得裝置後再 install/launch/close；APK contains no Win32/D3D binary；DT_NEEDED closure 僅含核准 public NDK 或明確隨 APK 打包的 runtime |
 | 2. Vulkan surface smoke | Vulkan instance/device selection、Android surface、swapchain、clear/present、resize/loss/recreate | 實機多次 pause/resume、surface recreate、orientation/config、swapchain out-of-date/suboptimal/error path 通過 |
 | 3. Portable core port | math/profile/geometry/scene/body/stocking/skirt/camera/picking、pthread jobs、neutral diagnostics | C test suite on target or host; geometry/numeric/serial-parallel regressions; no OS-specific headers in core |
@@ -386,7 +386,7 @@ No test passes unless the target environment actually executes it. Emulator/CI a
 ### 官方平台／API references
 
 1. Android NDK, **Concepts** — native libraries、ABI、NativeActivity 與 native app glue。<https://developer.android.com/ndk/guides/concepts>
-2. Android Developers, **GameActivity** — lifecycle/input/native glue，官方對新 C/C++ intensive apps 的建議。<https://developer.android.com/games/agdk/game-activity>
+2. Android Developers, **GameActivity** — lifecycle/input/native glue 與官方建議；本專案適配評估見 `docs/android/ACTIVITY_DECISION.md`。<https://developer.android.com/games/agdk/game-activity>
 3. Android Developers, **Get started with GameActivity** — AAR、C/C++ static library 與官方 integration；其 Gradle/AGP/Prefab 範例並非目前採用的 build path。<https://developer.android.com/games/agdk/game-activity/get-started>
 4. Android NDK, **Android ABIs** — arm64-v8a / AArch64 / Armv8.0 baseline。<https://developer.android.com/ndk/guides/abis>
 5. Android NDK, **The ndk-build script** — Android.mk/Application.mk 與 command-line native build。<https://developer.android.com/ndk/guides/ndk-build>

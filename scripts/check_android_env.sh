@@ -144,8 +144,10 @@ grep -q 'SILK_DEBUG' android/jni/Android.mk || fail "Android.mk must consume SIL
 grep -q 'SILK_BUILD_TESTS' android/jni/Android.mk || fail "Android.mk must explicitly gate native tests."
 grep -q '^APP_ABI := arm64-v8a' android/jni/Application.mk || fail "Application.mk must restrict output to arm64-v8a."
 grep -q '^APP_PLATFORM := android-31' android/jni/Application.mk || fail "Application.mk must target android-31."
-grep -q 'android.app.NativeActivity' android/AndroidManifest.xml || fail "Manifest must declare NativeActivity."
+grep -q 'android:name="android.app.NativeActivity"' android/AndroidManifest.xml || fail "Manifest must declare the framework NativeActivity class."
+grep -q 'android:hasCode="false"' android/AndroidManifest.xml || fail "NativeActivity no-Dex package must set android:hasCode=false."
 grep -q 'android.app.lib_name' android/AndroidManifest.xml || fail "Manifest must name the silk_android native library."
+grep -q 'android:theme="@android:style/Theme.Material.NoActionBar"' android/AndroidManifest.xml || fail "Manifest must use a framework theme; project AppTheme resource is not defined."
 
 info "NDK project prerequisites found. Build orchestration can proceed."
 info "This check does not establish that the selected NDK/SDK tools successfully compile or package the application."

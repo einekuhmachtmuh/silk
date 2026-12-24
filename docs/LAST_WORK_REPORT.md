@@ -62,3 +62,19 @@
 - Android Developers, **Command-line tools**：https://developer.android.com/tools
 - Android Developers, **zipalign**（16 KiB `.so` page alignment）：https://developer.android.com/tools/zipalign
 - Android Developers, **apksigner**：https://developer.android.com/tools/apksigner
+
+## 2026-12-24 Activity decision correction
+
+- 依使用者要求撤回「GameActivity 優先／預設遷移」方向；新增 `docs/android/ACTIVITY_DECISION.md`，比較 NativeActivity、GameActivity 與一般 AppCompatActivity + JNI 的官方文件、跨語言/build/package 成本、input/window/lifecycle、maintenance 與專案適配。
+- 暫時保留 NativeActivity + NDK `android_native_app_glue`；GameActivity 只在明確 UI/Jetpack/text-input 需求或可重現 input/lifecycle 問題時重新評估。沒有宣稱 NativeActivity 在效能或 latency 上較優。
+- 發現並修正原 manifest 與 no-Dex pipeline 不一致：原本 activity 指向 repository 中不存在的 `SilkGameActivity` class，且 `android:hasCode=true`；另引用未建立的 `@style/AppTheme`。現在改為 `android.app.NativeActivity`、`android:hasCode=false`、framework `Theme.Material.NoActionBar`，並由 checker 驗證 Activity／hasCode／theme 契約。NDK entry、Android.mk native_app_glue、manual AAPT2 packaging 因而重新對齊。
+- 修改 `docs/WORK_PROMPT.txt`、IMPLEMENT_PLAN、IMPLEMENT_DETAIL、WORK_STATUS，讓現行 policy、boot chain、input source、build path 與 future migration trigger 一致；舊 Activity 偏好敘述以本節更正。
+- 驗證界線：檢查 repository tree 確認沒有 Java/Kotlin source；manifest XML parse 與 Activity／hasCode／native library metadata 靜態檢查通過；checker 的 no-Dex manifest assertions 已加入。尚未有 Android SDK/NDK/device，未執行真實 AAPT2 link、NDK build、APK install/launch 或 NativeActivity lifecycle 測試。不能宣稱 runtime PASS。
+
+官方依據：
+- Android Developers, GameActivity: https://developer.android.com/games/agdk/game-activity
+- Android Developers, Get started with GameActivity: https://developer.android.com/games/agdk/game-activity/get-started
+- Android Developers, Migrate from NativeActivity: https://developer.android.com/games/agdk/game-activity/migrate-native-activity
+- Android NDK, Concepts: https://developer.android.com/ndk/guides/concepts
+- Android NDK Samples, native-activity README: https://github.com/android/ndk-samples/blob/main/native-activity/README.md
+- Android Developers, R.style (Theme_Material_NoActionBar): https://developer.android.com/reference/android/R.style

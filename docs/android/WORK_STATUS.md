@@ -69,7 +69,7 @@
 1. **ABI：**只產生 arm64-v8a。NDK ABI 文件列出的此 ABI 指令集基準是 Armv8.0；不能把特定 SoC 才有的 Armv8.2、Dot Product、FP16 或其他 optional extension 當成普遍可用。
 2. **API level：**移植測試基準為 Android 12 / API 31；目前 skeleton 的 minSdk／targetSdk 與 ndk-build APP_PLATFORM 均採 API 31。發行前如需提高 targetSdk，須更新 manifest/package flags 並重新驗證。
 3. **Language/runtime：**專案 application logic 以 C11 為主，使用 NDK Clang 與 Android Bionic；不導入 STL、Unity、Unreal、WebView 或 Java-side simulation。
-4. **Activity strategy：**預設評估 GameActivity 的薄層整合，因官方將其列為新 C/C++ intensive applications 的建議方案。Java/Kotlin 只保留必要 Activity／manifest glue；simulation、scene、input state、asset processing 與 renderer 均留在 native code。NativeActivity 是零自訂 Activity code 的備選，但不能忽略其官方文件與 GameActivity 的維護差異。
+4. **Activity strategy：**目前保留 NativeActivity + NDK android_native_app_glue，不啟動 GameActivity migration。理由是現有 scope 沒有 Android overlay UI、Jetpack 或 text input 需求，NativeActivity 可維持 no-Java/no-Dex packaging。GameActivity 官方優勢與 NDK sample 的架構警告均已整理於 `docs/android/ACTIVITY_DECISION.md`；這是暫行工程選擇，不宣稱 NativeActivity 普遍較優。
 5. **Native packaging：**目標是一個主要 libsilk_android.so，C core 靜態編入其中；APK/AAB 仍須有 manifest、Activity framework component、native library、SPIR-V shaders 與必要 assets。APK 不可能只剩 C source 或完全沒有 Android framework packaging。
 6. **Rendering：**Vulkan 是 graphics/compute API，不是 shader language。預定使用 GLSL（Vulkan GLSL）於 build time 編譯為 SPIR-V；runtime 載入 SPIR-V module。
 7. **Vulkan baseline：**規畫以 Vulkan 1.1 作最低 renderer target；啟動時仍須查詢 instance/device API version、extensions、features、queue families、surface formats、present modes、limits 與必要 format support。Android 12 CDD 對 Vulkan 1.1 使用 SHOULD，而不是所有裝置均無條件 MUST；不可只看 Android 版本或 ABI 就宣稱支援。
@@ -105,7 +105,7 @@
 | 實際測試裝置型號／SoC／GPU／driver | 尚未提供；必須在實機測試前記錄 |
 | 最低 Vulkan device feature／extension set | 以 Vulkan 1.1 core + 真正需要的 extensions 定義；不得先堆 optional features |
 | NDK／AGP／Gradle 版本 | 在首次可重現 build 時固定並記錄，不虛構版本 |
-| GameActivity 版本與 package size | 對官方 AAR / static library 進行 build-size 與 lifecycle/input evaluation |
+| GameActivity 重新評估 | 只有新增 Jetpack/UI/text input 需求，或 NativeActivity 有可重現 input/lifecycle 缺陷時才啟動；不屬目前工作項目 |
 | 發行通路與 targetSdk | 尚未指定；與 minSdk/API 31 分開處理 |
 | 畫面色彩／螢幕 profile | 實機量測時記錄 display mode、color space、brightness，不能以截圖 RGB 當物理顏色量測 |
 | 目標 frame rate | 先記錄裝置 refresh rate，之後由 CPU/GPU budget、熱降頻和可接受 frame pacing 決定 |
@@ -122,7 +122,7 @@ Windows branch 原有 docs/WORK_STATUS.md、docs/IMPLEMENT_PLAN.md、docs/IMPLEM
 
 ## 8. 下一個允許的工作
 
-開始任何 Android source implementation 前，先依 IMPLEMENT_PLAN.md Phase 0 完成 platform dependency audit 與 GameActivity/NativeActivity decision record；再建立可重現的最小 NDK arm64-v8a Vulkan hello-surface build，證明 manifest、entry、native library、Vulkan loader、Android surface 與 swapchain 的 lifecycle 可正常運作。完成這個平台 smoke test 前，不移植全部 scene／simulation，也不以任何 GPU optimization 假說取代端到端 profiling。
+Activity 架構依 `docs/android/ACTIVITY_DECISION.md` 暫採 NativeActivity；先修正並驗證 no-Java manifest／native entry／ndk-build packaging contract，再建立可重現的最小 NDK arm64-v8a Vulkan hello-surface build，證明 manifest、entry、native library、Vulkan loader、Android surface 與 swapchain 的 lifecycle 可正常運作。完成這個平台 smoke test 前，不移植全部 scene／simulation，也不以任何 GPU optimization 假說取代端到端 profiling。
 
 
 ## 3. 2026-12-24 Vulkan／GLSL 規畫深化
@@ -132,7 +132,7 @@ Windows branch 原有 docs/WORK_STATUS.md、docs/IMPLEMENT_PLAN.md、docs/IMPLEM
 | 重新核對起始 branch WORK_PROMPT | 完成 | 讀取 native-d3d11-stable-0.0/docs/WORK_PROMPT.txt |
 | 重新讀取本 branch Plan／Detail／logs | 完成 | Plan／Detail 全文與 Windows baseline logs；logs 不代表 Android 測試 |
 | Android 12 Vulkan 1.1 CDD 強度核對 | 完成 | SHOULD，不是每台裝置無條件 MUST；保留 runtime capability gate |
-| GameActivity／NativeActivity 決策核對 | 完成 | GameActivity 為新 C/C++ intensive app 官方建議；wrapper 仍不可視為零 |
+| NativeActivity／GameActivity 官方文件比較 | 完成 | AGDK 建議 GameActivity；NDK sample 對 polling-loop architecture 有保留；依目前 scope 暫採 NativeActivity，未啟動 migration |
 | Vulkan 1.1 synchronization／render-pass 規畫 | 完成 | 補入 stage/access、layout、semaphore/fence、frame slot lifetime 與版本界線 |
 | GLSL／SPIR-V toolchain 與 ABI 規畫 | 完成 | 補入 target-env、SPIR-V validation/reflection、descriptor/push constant/layout contract |
 | Mobile GPU 優化規畫 | 完成 | 補入 tile-based 候選、DRAM traffic、load/store、透明 overdraw、thermal sustained performance |
@@ -178,7 +178,7 @@ Windows branch 原有 docs/WORK_STATUS.md、docs/IMPLEMENT_PLAN.md、docs/IMPLEM
 |---|---|---|
 | 重新確認 WORK_PROMPT、Plan、Detail、舊 status/report/logs | 完成 | 原 WORK_PROMPT 明訂 CMake + Gradle externalNativeBuild；本輪依使用者新指示正式改寫核心 build policy |
 | NDK build backend | scaffold 完成 | 新增 Android.mk/Application.mk；目前僅編譯 Android lifecycle smoke entry，不包含 portable core |
-| NativeActivity bootstrap | source scaffold 完成 | 新增 Manifest、AAPT2 string resource、android_main lifecycle entry；只處理 lifecycle log，不是完整 app |
+| NativeActivity bootstrap | source scaffold 完成 | Manifest 宣告 framework NativeActivity、hasCode=false；NDK android_native_app_glue 的 android_main 只處理 lifecycle log，不是完整 app |
 | Build orchestration | 已修改 | build.sh 直接調用 Linux ndk-build 或 MSYS2 PowerShell → ndk-build.cmd；Debug/Release 分離 NDK outputs |
 | APK packaging | script scaffold 完成 | aapt2 compile/link → zip native library → `zipalign -P 16` → apksigner → ZIP/ELF checks；Release 必須提供 key |
 | Environment checker | 已修改 | 支援 Linux x86_64 與 MSYS2 UCRT64；檢查 NDK revision、SDK Platform 31、Build-Tools、JDK/keytool、zip/unzip |
@@ -190,7 +190,7 @@ Windows branch 原有 docs/WORK_STATUS.md、docs/IMPLEMENT_PLAN.md、docs/IMPLEM
 ### 本輪架構與風險
 
 - ndk-build 的官方模型使用 Android.mk/Application.mk；NDK 自帶 GNU Make build driver。Linux 與 MSYS2 Windows 分別使用 ndk-build shell entry 與 ndk-build.cmd，避免 CMake/Ninja/Gradle 管理 native graph。
-- NativeActivity + NDK android_native_app_glue 是為 no-Java/no-Dex 最小 package skeleton 選擇的 bootstrap。它不構成 NativeActivity 優於 GameActivity 的效能、input 或 maintenance 實測；正式 Activity selection 尚待完整 input/lifecycle prototype。
+- NativeActivity + NDK android_native_app_glue 是目前 no-Java/no-Dex skeleton 的選擇。此決策不宣稱 NativeActivity 有較佳效能或 input latency；完整 input/lifecycle 仍須實機驗證。GameActivity 的功能優勢、maintenance trade-off 與重新評估條件見 `docs/android/ACTIVITY_DECISION.md`。
 - 手動 AAPT2/APK assembly 僅適用目前 no-Dex NativeActivity skeleton；未來若採 GameActivity/AAR、Java/Kotlin 或 AAB，需明確增加 DEX/build-bundle tooling。不可把此 script 誤稱為通用 Java Android app builder。
 - Release keystore/password 不存入 repository；debug keystore 置於 ignored build directory。Package id `com.github.einekuhmachtmuh.silk` 是暫定值，正式發行前需確認 applicationId ownership/unique policy。
 - 本輪仍未修改 `src/debug.*`、Windows Makefile、HLSL、`tests/compile.log` 或 `tests/debug.log`；舊 logs 保持 Windows D3D11 baseline。
