@@ -65,7 +65,12 @@ for cmake_exe in "$sdk_root"/cmake/*/bin/cmake.exe; do
 done
 if [[ -n "${SILK_CMAKE_VERSION:-}" ]]; then
 	[[ "$cmake_found" -eq 1 ]] || fail "Android SDK CMake $SILK_CMAKE_VERSION with its bundled ninja.exe is not installed."
-	info "CMake/Ninja=$SILK_CMAKE_VERSION (Android SDK package)"
+	cmake_exe="$sdk_root/cmake/$SILK_CMAKE_VERSION/bin/cmake.exe"
+	ninja_exe="$sdk_root/cmake/$SILK_CMAKE_VERSION/bin/ninja.exe"
+	info "CMake version:"
+	"$cmake_exe" --version | sed -n '1p'
+	info "Ninja version:"
+	"$ninja_exe" --version
 else
 	[[ "${#cmake_versions[@]}" -gt 0 ]] || fail "No Android SDK CMake package with bundled ninja.exe was found."
 	warn "SILK_CMAKE_VERSION is unset; available SDK CMake packages: ${cmake_versions[*]}. Set it to the exact version pinned by Gradle."
