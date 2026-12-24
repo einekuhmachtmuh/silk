@@ -134,11 +134,6 @@ fi
 info "Java runtime=$java_exe"
 info "Keytool=$keytool_exe"
 
-if [[ "$mode" == "--environment-only" ]]; then
-	info "Environment checks passed. No native compile or APK package was built."
-	exit 0
-fi
-
 command -v python3 >/dev/null 2>&1 || fail "Python 3 is required for SPIR-V ABI reflection."
 shader_tool_dir="$ndk_root/shader-tools/$shader_host"
 for shader_tool in glslc spirv-val; do
@@ -150,6 +145,11 @@ for shader_tool in glslc spirv-val; do
 	fi
 done
 info "NDK shader tools=$shader_tool_dir"
+
+if [[ "$mode" == "--environment-only" ]]; then
+	info "Environment checks passed. No native compile or APK package was built."
+	exit 0
+fi
 
 package_config="android/package.properties"
 [[ -f "$package_config" ]] || fail "Android package configuration is missing: $package_config"

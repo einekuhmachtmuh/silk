@@ -25,7 +25,7 @@ export ANDROID_SDK_ROOT='/path/to/android-sdk'
 export SILK_BUILD_TOOLS_VERSION='<exact installed Build-Tools version>'
 export JAVA_HOME='/path/to/jdk' # optional when java/keytool are on PATH
 
-bash scripts/check_android_env.sh --environment-only
+bash scripts/check_android_env.sh --environment-only # also checks host glslc/spirv-val and python3
 ```
 
 MSYS2 UCRT64 範例使用 POSIX/MSYS path，例如 `/c/Android/Sdk/ndk/<version>`。所有 Bash 內部路徑都維持 `/`；外部 Windows path 先以 `cygpath -u` 正規化，只有 `.cmd/.bat`／PowerShell 呼叫邊界才以 `cygpath -m` 轉換。不得把 `NDK_ROOT` 設成 SDK 根目錄或 NDK parent directory。
