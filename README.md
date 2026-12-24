@@ -8,15 +8,23 @@ https://play.liyue.io/filament/
 ## 建置
 請下載 MSYS2，並開啟 UCRT64 終端機後執行以下安裝指令:
 
-    pacman -S --needed mingw-w64-ucrt-x86_64-toolchain
+    pacman -S --needed mingw-w64-ucrt-x86_64-toolchain git
 
 如果不想自己選GCC套件可以直接
 
-    pacman -S mingw-w64-ucrt-x86_64-gcc
+    pacman -S mingw-w64-ucrt-x86_64-gcc git
 
-GCC安裝完成後就可以用scripts/build.sh自動編譯，如果只要主程式不要除錯請執行:
+GCC安裝完成後就可以clone本branch
 
-    scripts/build.sh release
+    git clone -b native-d3d11-stable-0.0 https://github.com/einekuhmachtmuh/silk/ [你想clone的目標路徑]
+
+然後切到你clone的地方
+
+    cd [你clone的目標路徑]
+
+然後用scripts資料夾下的build.sh自動編譯即可，如果只要主程式不要除錯請執行:
+
+    ./scripts/build.sh release
 
 要效能測量或除錯把release改成debug。然後以下列方式執行
 
