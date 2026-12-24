@@ -219,7 +219,7 @@ shader stage interface block／struct 亦使用 `SilkPascalCase`，例如 `SilkV
 
 專案自有入口函式採 `<shader>_<stage>_main`；stage suffix 使用完整、可辨識的小寫名稱，例如 `hosiery_vertex_main`、`hosiery_fragment_main`、`stocking_compute_main`。若 build pipeline 使用不同 entry-point convention，必須在 shader manifest 與 compiler command 固定，不得靠檔名推斷。
 
-GLSL for Vulkan 的 entry point 通常以 `main` 為語言入口；如採 `main`，shader manifest 必須另列 shader module／stage／source path，避免多個 stage 的入口混淆。不可把 HLSL compiler 的 entry-point 慣例套用到 GLSL for Vulkan／glslc。
+GLSL for Vulkan 的 entry point 通常以 `main` 為語言入口；如採 `main`，shader manifest 必須另列 shader module／stage／source path，避免多個 stage 的入口混淆。不可把其他 shader language/compiler 的 entry-point 慣例套用到 GLSL for Vulkan／glslc。
 
 ### 3.4 不可改名的外部識別字
 
