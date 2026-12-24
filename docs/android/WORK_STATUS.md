@@ -427,13 +427,14 @@ Vulkan 1.1 capability、surface/swapchain creation、one-shot clear/present 與 
 
 ### Host verification
 
-- 使用 host C compiler 以 C11、-Wall、-Wextra、-Wpedantic、-Werror、pthread 編譯 android_jobs.c。
-- 臨時 host harness 通過 serial fallback、exact-once range coverage、1000 次 parallel batch、callback failure barrier、shutdown 後 serial fallback。
+- 使用 GCC 與 Clang 17，以 C11、-Wall、-Wextra、-Wpedantic、-Werror、pthread 編譯 android_jobs.c；兩者均通過。
+- 以目前 repository 的 tests/jobs_test.c 測試邏輯（取自當前 branch）編譯執行，通過 uninitialized/post-shutdown serial fallback、exact-once range coverage、remainder partition、callback failure barrier。
+- 額外以 AddressSanitizer + UndefinedBehaviorSanitizer 執行 8 concurrent callers × 100 batches stress test，所有 index 覆蓋次數正確。
 - 此為 host POSIX pthread test，不是 Android NDK build、Bionic runtime test、Android target test 或效能 benchmark。
 
 ### Not yet verified
 
 - 新增 android_jobs.c 尚未由 Android NDK compiler 編譯；必須重新執行 Debug／Release build。
-- 尚未執行現有 tests/jobs_test.c 對此 backend 的正式整合測試、thread creation failure injection、concurrent caller stress、TSAN/ASAN 或 Android device stress。
+- 尚未將 tests/jobs_test.c 納入正式 Android/host test target；thread creation failure injection、TSAN 與 Android device stress 尚未執行。Host concurrent stress 已在 ASAN/UBSAN 下通過。
 - 尚未啟動 worker pool、建立 Game/Render thread split，亦未做 Perfetto、CPU frequency、thermal 或 sustained performance measurement。
 - tests/compile.log、tests/debug.log 均由使用者提供的既有測試產生；本工作未修改或重建兩份 logs。
