@@ -429,7 +429,7 @@ Vulkan 1.1 capability、surface/swapchain creation、one-shot clear/present 與 
 
 - 使用 GCC 與 Clang 17，以 C11、-Wall、-Wextra、-Wpedantic、-Werror、pthread 編譯 android_jobs.c；兩者均通過。
 - 以目前 repository 的 tests/jobs_test.c 測試邏輯（取自當前 branch）編譯執行，通過 uninitialized/post-shutdown serial fallback、exact-once range coverage、remainder partition、callback failure barrier。
-- 額外以 AddressSanitizer + UndefinedBehaviorSanitizer 執行 8 concurrent callers × 100 batches stress test，所有 index 覆蓋次數正確。
+- 額外以 AddressSanitizer + UndefinedBehaviorSanitizer 執行 8 concurrent callers × 100 batches stress test，以及 500 次 automatic worker sizing／init／dispatch／shutdown cycles；所有 index 覆蓋次數正確，無 sanitizer error。
 - 此為 host POSIX pthread test，不是 Android NDK build、Bionic runtime test、Android target test 或效能 benchmark。
 
 ### Not yet verified
