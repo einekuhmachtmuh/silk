@@ -59,7 +59,7 @@
 | debug.c | SRWLOCK、QPC、OutputDebugString、Win32 error types | Android logcat／monotonic clock／platform-neutral error interface |
 | jobs.c | Windows CRITICAL_SECTION、HANDLE、WaitForSingleObject | POSIX pthread backend，保留同步 join／range/barrier semantics |
 | renderer_pick.c | 本次盤點未見 Win32／D3D11 API | 保留為 CPU-side hit test；確認 public headers 不反向依賴 renderer |
-| pointer_state.h | 共用 pointer state 定義，需檢查是否包含 Windows 型別 | 改為平台中立 gesture／pointer identifiers |
+| pointer_state.h | 本次確認 enums／inline state helpers 本身沒有 Win32 型別 | 保留為 core input-state 起點；另由 Android adapter 管理 pointer ID 與 multi-touch gesture |
 | Makefile、scripts/build.sh | MinGW／Windows build、DXBC staging 與 PE audit | 新增 Android CMake／Gradle build path，不取代 Windows path |
 
 **重要邊界：**目前 renderer_pick.c 是 CPU 幾何 picking，不等於 Android Vulkan renderer。Android touch hit testing 可以先重用 CPU picker；是否導入 GPU ID-buffer picking，必須經 profiling 證明有必要。
