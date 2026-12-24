@@ -56,7 +56,7 @@
 
 ### 1.1 Android-only additions（規畫目標）
 
-目前已建立的最小 build scaffold：
+目前已建立的 Android native scaffold：
 
 - `android/AndroidManifest.xml`：NativeActivity manifest，debuggable 由 build script 產生 variant。
 - `android/res/values/strings.xml`：最小 package resource。
@@ -65,12 +65,13 @@
 - `android/ASSETS.md`：定義 source/runtime asset 分層與 AAssetManager path contract。
 - `android/jni/Android.mk`、`android/jni/Application.mk`：ndk-build shared-library target 與 arm64-v8a/API 31 設定。
 - `src/platform/android/android_entry.c`：`android_main`／`android_native_app_glue` entry；記錄 window/focus/pause/resume，並在有效 window 建立 one-shot Vulkan surface/swapchain clear/present smoke；不含 touch mapping、scene 或持續 renderer。
+- `src/platform/android/android_jobs.c`：已建立 Bionic pthread worker pool，加入 Android.mk；尚未由 app startup 初始化，也未與 portable core 整合。
 - `scripts/build.sh`、`scripts/check_android_env.sh`：host checks、直接 NDK build 與 SDK command-line APK package flow。
 - `build/`、`dist/`：generated build/package artifacts，禁止 commit。
 
-後續預定 additions：
+後續仍待新增／擴充：
 
-- `src/platform/android/android_jobs.c`：已建立 Bionic pthread worker pool，加入 Android.mk；尚未由 app startup 初始化，也未與 portable core 整合。
+
 - 後續仍需新增 `android_lifecycle.c`、`android_input.c`、`android_assets.c`、`android_clock.c` 與 neutral diagnostics backend。
 - `src/renderer/vulkan/`：已包含 `android_vulkan_smoke.c/.h`，負責 Vulkan 1.1 surface/swapchain one-shot clear/present；後續放正式 device/resource/pipeline/draw/profile modules。
 - `shaders/vulkan/`：已建立目錄骨架，目前只有 .gitkeep；放 GLSL source，編譯後 SPIR-V 輸出至 android/assets/shaders/。
@@ -809,7 +810,7 @@ Android.mk 應只對 Debug target 加入 `-DSILK_DEBUG=1`；Release 加入 `-DSI
 
 目前 `SILK_BUILD_TESTS` 僅以 build-time guard 拒絕未實作的 Android test build；待 test targets 真正完成後才允許 opt-in。測試程式碼與測量程式碼不是同一件事：tests 由 `SILK_BUILD_TESTS` 控制；production instrumentation 由 `SILK_DEBUG` 控制。
 
-現有 Windows `src/debug.h` 仍 include `windows.h` 並將 HRESULT/DWORD 放在 public declaration；Android port 必須先依 §13.2 抽離 platform-neutral error/diagnostic contract，再新增 Android logcat/monotonic-clock backend。本次只新增獨立 Android entry smoke source，不宣稱完成 shared diagnostics source refactor。
+現有 Windows `src/debug.h` 仍 include `windows.h` 並將 HRESULT/DWORD 放在 public declaration；Android portable core integration 前仍須依 §13.2 抽離 platform-neutral error/diagnostic contract。Android Debug lifecycle logger 已存在，但不等於 shared core diagnostics 已完成。本輪新增 Android pthread jobs backend，並未修改 Windows diagnostics backend。
 
 
 ## 11. Debug-only Android system diagnostics
