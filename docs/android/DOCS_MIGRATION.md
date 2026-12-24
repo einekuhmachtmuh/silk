@@ -13,7 +13,7 @@
 - `NAMING_CONVENTIONS.md`：C／GLSL 命名與 C/GLSL/SPIR-V ABI 規則。
 - `VULKAN_GL_OPT_GUIDE`：Android branch Vulkan／GLSL 快速優化索引。
 - `legacy/SILK_REF.md`：保留舊 Windows/D3D11 source snapshot，僅供 legacy semantics／source audit；不是 Android implementation。
-- `research/legacy_d3d11/`：保留舊 DeepSeek HLSL 審查與原始提案作歷史研究資料，不作 Android shader 規格。
+- 舊 `DEEPPSEEK_ADV.md`／DeepSeek HLSL proposal：不再作獨立文件保留；可用的材料／光學研究線索已整合至 `HOSIERY_DENIER_AND_RENDERING.md`，HLSL-specific implementation advice 不移植。
 
 ## 留在 docs/ 根目錄
 
