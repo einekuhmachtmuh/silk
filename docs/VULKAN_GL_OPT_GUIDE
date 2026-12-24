@@ -81,14 +81,14 @@ SILK Vulkan + GLSL 快速優化指引
 Vulkan / Khronos：
 1. Vulkan Specification（Khronos Vulkan Working Group；官方規範，latest version）：https://registry.khronos.org/vulkan/specs/latest/html/vkspec.html
 2. Vulkan 1.1 historical registry paths are no longer published as version-specific archives; use the current Specification's core-version annotations and a matching Vulkan SDK/spec snapshot when checking 1.1 compatibility. Registry publication model：https://github.com/KhronosGroup/Vulkan-Registry
-3. Vulkan Guide（Khronos Vulkan Documentation Project）：https://docs.vulkan.org/guide/latest/
-4. Vulkan synchronization：https://docs.vulkan.org/spec/latest/chapters/synchronization.html
-5. Vulkan render pass：https://docs.vulkan.org/spec/latest/chapters/renderpass.html
-6. Tile Based Rendering Best Practices：https://docs.vulkan.org/guide/latest/tile_based_rendering_best_practices.html
-7. Mobile performance optimization：https://docs.vulkan.org/tutorial/latest/Building_a_Simple_Engine/Mobile_Development/03_performance_optimizations.html
+3. Vulkan Guide（Khronos Vulkan Documentation Project；頁面未標示個人作者）：https://docs.vulkan.org/guide/latest/
+4. Synchronization and Cache Control（Vulkan Specification chapter；Khronos Vulkan Working Group）：https://docs.vulkan.org/spec/latest/chapters/synchronization.html
+5. Render Pass Objects（Vulkan Specification chapter；Khronos Vulkan Working Group）：https://docs.vulkan.org/spec/latest/chapters/renderpass.html
+6. Tile Based Rendering (TBR) Best Practices（Khronos Vulkan Documentation Project；頁面未標示個人作者）：https://docs.vulkan.org/guide/latest/tile_based_rendering_best_practices.html
+7. Optimizing for Mobile GPUs（Khronos Vulkan Documentation Project；頁面未標示個人作者）：https://docs.vulkan.org/tutorial/latest/Advanced_Vulkan_Compute/12_Mobile_and_Embedded_Compute/03_mobile_optimization.html
 8. The OpenGL Shading Language, Version 4.60.8（Graeme Leese, Editor; John Kessenich, Author; Dave Baldwin and Randi Rost, Version 1.1 Authors；Khronos Group）：https://registry.khronos.org/OpenGL/specs/gl/GLSLangSpec.4.60.html
 9. Khronos GLSL specification/extensions repository（Khronos Group）：https://github.com/KhronosGroup/GLSL
-10. GL_KHR_vulkan_glsl（Khronos Group extension specification）：https://github.com/KhronosGroup/GLSL/blob/main/extensions/khr/GL_KHR_vulkan_glsl.txt
+10. GL_KHR_vulkan_glsl（Contact: John Kessenich, Google; Contributors: Jeff Bolz, Kerch Holt, Kenneth Benzie, Neil Henning, Neil Hickey, Daniel Koch, Timothy Lottes, David Neto；Khronos Group）：https://github.com/KhronosGroup/GLSL/blob/main/extensions/khr/GL_KHR_vulkan_glsl.txt
 11. SPIR-V Specification（Khronos SPIR Working Group）：https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html
 12. SPIRV-Tools（Khronos Group）：https://github.com/KhronosGroup/SPIRV-Tools
 
