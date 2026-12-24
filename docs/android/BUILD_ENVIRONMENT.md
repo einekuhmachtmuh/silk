@@ -109,7 +109,7 @@ APK runtime asset path 以 `AAssetManager` root-relative path 表示，例如 `s
 - Release：`SILK_DEBUG=0`、`NDK_DEBUG=0`，compile-time 移除高頻 profiling/test instrumentation，保留必要 fatal diagnostics。
 - CPU/GPU renderer profiling 的硬性 gate：首次加入 frame preparation／draw pass 時，同一批加入 SILK_DEBUG compile-time-gated CPU scopes 與 GPU timestamps；Release 不建立 query pools 或 sample state。GPU query 依實際 queue timestamp support／valid bits 與 timestamp period，fence 完成後讀取，不 busy-wait；CPU submit、GPU pass、queue wait、present 分開記錄。不得逐 frame 同步寫檔。
 - Host-only jobs regression：bash scripts/test_android_jobs.sh；直接編譯 android_jobs.c 與 android_jobs_test.c。
-- Host-only CPU core regression：`bash scripts/test_android_core.sh`；編譯 core_app、profile／geometry／scene、skirt、renderer_pick 與 Android POSIX pthread jobs backend，覆蓋 scene initialization/ownership、borrowed-pointer rebase、picker transaction 與 teardown。這是 POSIX host test，不是 Android/Bionic test。
+- Host-only CPU core regression：`bash scripts/test_android_core.sh`；編譯 body_pose、core_app、profile／geometry／scene、stocking／skirt、renderer_pick／renderer_scene 與 Android POSIX pthread jobs backend，覆蓋 scene initialization/ownership、borrowed-pointer rebase、picker transaction、renderer 11-mesh inventory／stream ownership／fail-atomic behavior 與 teardown。這是 POSIX host test，不是 Android/Bionic test；新增 fixture 在執行前仍只是待測，不代表 PASS。
 - Host-only touch regression：bash scripts/test_android_touch.sh；編譯 math.c、camera.c、touch_gesture.c 與 android_touch_gesture_test.c，覆蓋 yaw/pitch、Centroid pan、atan2 roll、ratio zoom、pointer reorder/third-pointer/no-promotion。這些 host runners 均可用 CC=clang 切換 compiler，或設定 SILK_TEST_SANITIZERS=1 啟用 AddressSanitizer／UndefinedBehaviorSanitizer；不使用 NDK，也不驗證 Bionic。
 - SILK_BUILD_TESTS=1 仍由 Android.mk 拒絕；尚無 Android/Bionic device test target。Host regression runner 不代表 Android regression suite PASS，Debug build 也不是 native regression suite PASS。
 - `scripts/build.sh` 會檢查 NDK output、APK signature、ZIP alignment、native library entry 與 ELF dynamic section；這些只是 build/package gate，不代表 APK 已在 Android device 安裝、啟動或通過 Vulkan runtime test。
@@ -126,11 +126,15 @@ Logger 不等到 shutdown 才第一次寫檔：啟動時寫入 `SESSION_BEGIN` �
 
 ## 6. Current scaffold limitation
 
-`tests/compile.log` 目前證明先前的 arm64-v8a Debug source graph compile、shared-library link/install、AAPT2、ZIP alignment、APK package/ELF checks 與 apksigner v3 verification；其中的 android_input.c 尚是 camera-only input adapter，沒有本輪新增的 core picker owner routing。這份舊 log 不證明本輪 source changes 已重新編譯。
+`tests/compile.log`（102 lines）記錄 Windows/MSYS2 host、NDK 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0；arm64-v8a Debug source compile list 已包含 `body_pose.c`、`android_input.c`、`core_app.c`、profile／geometry／scene、stocking／skirt、renderer_pick、Android jobs 與 Vulkan smoke。Shared-library link/install、APK alignment、apksigner v3 verification、package 與 ELF dynamic-section checks 均有成功輸出。這份 log 不包含本輪新增的 `renderer_scene.c`，所以不能作為本輪 inventory module 的 build proof；Release build 亦未由這份 log 證明。
 
-`tests/debug.log` 記錄 Xiaomi 22041219NY／Android 12／API 31／AArch64／Mali-G57 MC2 的 CPU scene initialization/validation、Vulkan 1.1 surface/swapchain one-shot clear/present 與 resize recreation。它沒有本輪 INPUT_DOWN owner events；沒有新的 device test evidence。
+`tests/debug.log`（139 lines，UTC 2026-12-24T15:34:15Z）記錄 Xiaomi 22041219NY／Android 12／API 31／AArch64／Mali-G57 MC2、Vulkan 1.1.177、CPU scene initialization/validation、surface/swapchain smoke 與 resize recreation，以及 CAMERA、STOCKING_DRAG、SKIRT_DRAG、BLOCKED owner events 和 drag end。最後一筆是 `APP_CMD_STOP`，沒有 `SESSION_END`，所以不能將這個 session 描述為正常結束。Log 也沒有 scene geometry draw 或可視衣料變形證據。
 
-目前 Android source 已將 CPU nearest-hit picker 接到 ACTION_DOWN：只 pick 一次並保存 captured hit；background 才取得 camera owner，stocking／outer skirt 預留各自 drag owner，waistband／hem-facing／body／briefs 被阻擋，invalid pick fail-closed。Non-camera owner 持有到 UP/CANCEL，MOVE 不重新 hit-test。但 stocking/skirt patch／drag target／fixed-step solver 尚未接入；Vulkan 仍只有 one-shot clear/present，無 CPU scene GPU upload、GLSL/SPIR-V、graphics pipeline、material pass 或持續 frame loop，正常黑畫面仍是目前預期。Host owner/gesture fixtures 與本輪 source 均待編譯測試。
+目前 Android input source 已將 CPU nearest-hit picker 接到 ACTION_DOWN：只 pick 一次並保存 captured hit；background 才取得 camera owner，stocking／outer skirt 分別可取得 drag owner，waistband／hem-facing／body／briefs 為 blocked，invalid pick fail-closed。Non-camera owner 持有到 UP/CANCEL，MOVE 不重新 hit-test。CoreApp 已接入 body pose/reflex/swing、stocking/skirt solver 與 CPU derived data。
+
+本輪新增 `renderer_scene.c/.h`，將 torso、bilateral leg skin、pelvic saddle、briefs、skirt outer／hem-facing／waistband、bilateral hosiery 整理成 11 個 non-owning CPU mesh views；Android.mk、host core runner、environment checker 與 core regression fixture 已接線。這只是 source-level geometry inventory，尚未重建或執行。
+
+Vulkan backend 仍只有 surface/swapchain one-shot clear/present smoke：沒有 AAssetManager scene asset loading、GLSL/SPIR-V payload、C/GLSL ABI manifest、CPU-to-GPU geometry upload、graphics pipeline、material pass、scene draw 或持續 render loop。因此目前黑畫面仍是預期的 renderer 限制。不得把 CPU simulation frame callback 或 renderer inventory 說成 Vulkan rendering。
 
 官方參考：
 - Android NDK, **The ndk-build script** — https://developer.android.com/ndk/guides/ndk-build
