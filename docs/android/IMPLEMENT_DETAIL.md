@@ -7,7 +7,7 @@
 - 高層系統計畫：IMPLEMENT_PLAN.md
 - 當前狀態：WORK_STATUS.md
 - legacy scene／HTML semantics：../SILK_REF.md 與 ../../silk.html
-- Vulkan／GLSL optimization index：../VULKAN_GL_OPT_GUIDE
+- Vulkan／GLSL optimization index：VULKAN_GL_OPT_GUIDE
 - 專案規則：../WORK_PROMPT.txt、../NAMING_CONVENTIONS.md
 
 ## 0. 共通契約
