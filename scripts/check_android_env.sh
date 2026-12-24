@@ -202,6 +202,7 @@ grep -q 'silk_core_app_begin_drag' tests/android/android_core_app_test.c || fail
 grep -q 'stocking.c' scripts/test_android_core.sh || fail "Portable CPU host tests must compile the stocking drag backend."
 grep -q 'body_pose.c' scripts/test_android_core.sh || fail "Portable CPU host tests must compile the body-pose backend."
 grep -q 'renderer_scene.c' scripts/test_android_core.sh || fail "Portable CPU host tests must compile the renderer scene geometry module."
+grep -q 'silk_renderer_scene_build_geometry' tests/android/android_core_app_test.c || fail "Portable CPU host tests must exercise renderer scene geometry inventory creation."
 grep -q 'skirt.c' android/jni/Android.mk || fail "Android.mk must compile the skirt CPU simulation source."
 grep -q 'renderer_pick.c' android/jni/Android.mk || fail "Android.mk must compile the CPU picker source."
 grep -q 'renderer_scene.c' android/jni/Android.mk || fail "Android.mk must compile the CPU renderer scene geometry source."
