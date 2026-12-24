@@ -279,12 +279,12 @@ Core 不持有 platform object；platform 不直接修改 geometry node；render
 
 `SilkCoreApp` 是 portable CPU owner，不是 platform app 或 renderer wrapper。呼叫端須先將目的物件 zero-initialize。
 
-- `silk_core_app_initialize` 先在 local temporary aggregate 初始化 camera 與 `silk_scene_build_geometry`；失敗時只銷毀 temporary，不發布半成品。成功移動 aggregate 後，必須把 `skirt_simulation.rest_geometry` 重新指向目的物件內的 `skirt_rest_geometry`；否則 borrowed pointer 會指向已離開 scope 的 stack temporary。
+- `silk_core_app_initialize` 先在 local temporary aggregate 初始化 camera 與 `silk_scene_build_geometry`，再以該 scene 初始化 `SilkBodyPose`；任一步驟失敗都銷毀已取得的 pose／scene owners，不發布半成品。成功移動 aggregate 後，必須把 `skirt_simulation.rest_geometry` 重新指向目的物件內的 `skirt_rest_geometry`；`SilkBodyPose` 僅保存自己配置的 bind/staging arrays，不借用 temporary scene 的位址。
 - `SilkSceneGeometry` 建立 profile、torso、雙側 leg skin／stocking、rise stitch graph、pelvic saddle、briefs、skirt collision hull、rest geometry、初始 skirt simulation 與 leg colliders。兩側 skin／stocking build 透過 synchronous `silk_jobs_parallel_for` 執行；Android platform owner 在進入 core initializer 前啟動 worker pool。
-- `silk_core_app_validate` 驗證 scene graph、simulation borrowed pointer、body transform 與 camera ray preconditions；它是 initialization／diagnostic gate，不應在每個 render frame 無條件重跑全場景掃描。
+- `silk_core_app_validate` 驗證 scene graph、simulation borrowed pointer、`SilkBodyPose` owner、reflex balance、body swing／animation clock、body transform 與 camera ray preconditions；它是 initialization／diagnostic gate，不應在每個 render frame 無條件重跑全場景掃描。
 - `silk_core_app_pick` 將 pixel viewport 輸入交給既有 `silk_renderer_pick_surface`；只有 scene owner 已初始化才允許呼叫。
 - silk_core_app_classify_pick_owner 將有效 hit 分成 CAMERA／STOCKING_DRAG／SKIRT_DRAG／BLOCKED；只有精確 outer-skirt surface 可進 SKIRT_DRAG，waistband／hem-facing 維持 blocked。silk_core_app_begin_drag 對 captured hit 建立 ordinary/rise stocking patch 或 skirt weighted pins；只有成功後才發布 active owner。silk_core_app_update_drag_target 使用 camera-facing captured plane，不重新 pick；silk_core_app_end_drag 釋放 held target，stocking patch 留給 solver settling。
-- silk_core_app_advance_frame 將 display delta clamp 至 0.055 s，以 1/90 s accumulator 執行 fixed steps；每步先清除 transient skirt collision contact，再執行 active stocking patch solver/contact deposit，最後執行 skirt solver。若 stocking patch 已 release，仍將 held=0 的 pull state 傳給 skirt，使其維持 settling wake-up 而不施加持續拉力。silk_core_app_update_derived_data 在所有 substeps 後每個 display frame 最多更新一次 stocking derived data 與 dirty skirt render mesh。
+- silk_core_app_advance_frame 將 display delta clamp 至 0.055 s，累加可見期間的 animation clock，先執行 display-clock `silk_body_pose_advance_reflex`，再以 `silk_body_pose_apply` 更新雙側 leg skin／hosiery rest-current data、normals、bounds、rise anchors 與 radial colliders；active ordinary/rise patch 的 displacement 由 pose transaction 保留並 rebase。其後以 1/90 s accumulator 執行 fixed steps；每步依序 clear transient skirt contact → `silk_body_swing_step` → stocking solver/collision/contact deposit → skirt solver。所有 substeps 完成後計算 `silk_body_pose_evaluate_body_transform`，更新 body transform；`silk_core_app_update_derived_data` 再於每個 display frame 最多刷新一次 active hosiery derived data 與 dirty skirt render mesh。
 - silk_core_app_destroy 釋放 CPU scene 並歸零 owner。Platform shutdown 順序是停止新 dispatch、join/stop jobs workers，再釋放 core scene；未來 Render Thread 加入後，必須先確保沒有 GPU upload／command recording 再釋放 scene buffers。
 
 `skirt.c` 的 Windows Debug backend 仍保留；Android 使用 `platform/android/android_debug_scope.h/.c` 提供 logcat 與 `CLOCK_MONOTONIC` CPU scopes，不引入 Win32 `debug.h`。該 adapter 只在 Debug target 編譯；Release 將高頻 scope/log calls compile out。
@@ -879,18 +879,41 @@ At the time of this document update, the existing CPU macro adapter is Debug-onl
 
 ### 20.3 Fixed-step frame driver and diagnostics
 
-- AChoreographer_postFrameCallback64 以 display-vsync callback 驅動；CoreApp clamp display delta 至 0.055 s，固定以 1/90 s step。每個 substep 依序清 skirt transient contact、stocking solve/contact deposit、skirt solve；所有 substeps 完成後才 flush active hosiery derived data 與 dirty skirt render mesh。
+- AChoreographer_postFrameCallback64 以 display-vsync callback 驅動；CoreApp clamp display delta 至 0.055 s。每個 display frame 先執行 reflex／bilateral pose transaction；1/90 s fixed substep 依序清 skirt transient contact、更新 body swing/tension、stocking solve/contact deposit、skirt solve。所有 substeps 完成後更新 body transform，再 flush active hosiery derived data 與 dirty skirt render mesh。
 - Pause/stop/focus loss/window loss reset accumulator，不追趕背景時間。Choreographer callback 不會假定螢幕 refresh 固定為 60 Hz。
 - Debug build 使用有界 120-frame aggregation，低頻輸出 simulation/derived-data 平均與最大 CPU 時間及 substep 數；Release 以 SILK_DEBUG=0 compile out metrics。這不是 GPU profiling，也不包含 Vulkan pass timestamp，因目前沒有 scene submission。
 
 ### 20.4 Source/build/test integration
 
 - stocking.c 先前直接 include Windows debug.h；現改為 Android／host-core-test macro 時 include android_debug_scope.h，Windows build 仍走原 debug.h。Rise threshold 移至 stocking.h 供 CoreApp 使用。
-- Android.mk 與 scripts/test_android_core.sh 加入 stocking.c；scripts/check_android_env.sh 檢查 source graph、input drag calls、Choreographer frame calls 與 host regression fixture。
-- tests/android/android_core_app_test.c 增加普通 hosiery patch、target update、半步 accumulator、release settling、外裙 pins、patch parking、skirt solver、derived mesh flush 與 post-release settling fixtures。Fixture 已寫入 source，但尚未執行，不能標示 PASS。
+- Android.mk 與 scripts/test_android_core.sh 加入 stocking.c、body_pose.c；scripts/check_android_env.sh 檢查 pose source graph、CoreApp reflex/apply/swing/transform calls、input drag calls、Choreographer frame calls 與 host regression fixture。
+- tests/android/android_core_app_test.c 增加 body swing held/release response、display-clock reflex、bilateral pose/collider application，以及普通 hosiery patch、target update、半步 accumulator、release settling、外裙 pins、patch parking、skirt solver、derived mesh flush 與 post-release settling fixtures。Fixtures 已寫入 source，但尚未執行，不能標示 PASS。
 
 ### 20.5 Verification boundary
 
 - Current changes are source integration only. GCC/Clang host tests、ASan/UBSan、API 31 arm64-v8a Debug/Release NDK build、APK install/launch 與 Android touch/drag device tests 尚未執行。
 - tests/compile.log 與 tests/debug.log 保留先前 user-generated evidence，沒有被修改；它們不涵蓋本節 source snapshot。
 - Vulkan backend 仍只有既有 one-shot surface/swapchain clear/present smoke；本節 CPU frame callback 沒有 draw/present。正常黑畫面仍是目前預期，實際衣料變形尚不可視覺驗收。
+
+
+## 21. Bilateral body pose／reflex 與 CoreApp frame integration
+
+### 21.1 Ownership and lifetime
+
+- `SilkCoreApp` owns one `SilkBodyPose` and one `SilkBodySwing`. The pose owner is initialized from the completed `SilkSceneGeometry`; its bind/staging buffers are independently allocated. On teardown, destroy `SilkBodyPose` before destroying the scene whose geometry it updates.
+- Initialization remains transactional: camera, scene and pose are built in a zeroed temporary aggregate. If pose allocation fails, release pose state and scene; after moving the aggregate, rebase only the scene's borrowed `skirt_simulation.rest_geometry` pointer. The pose state does not borrow the temporary aggregate address.
+- `silk_core_app_validate` checks pose ownership/reflex readback and finite body-swing/animation-clock state. Do not call the full-scene validator on every display frame because it scans scene geometry.
+
+### 21.2 Display-frame and fixed-step order
+
+- The clamped display delta advances the visible animation clock and `silk_body_pose_advance_reflex`; stocking hold/tension and active patch side supply the legacy reflex input. A released stocking patch still participates in pose rebase while its reflex relaxes.
+- `silk_body_pose_apply` runs before solver substeps. It transactionally updates both leg charts, skin/hosiery normals and bounds, rest wale, rise graph anchors/normals and radial collider rows; when an ordinary/rise patch is active it preserves current displacement and rebases its cached rest frame.
+- Each 1/90 s substep updates `SilkBodySwing` from the held stocking target/tension before the stocking solver, contact deposit and skirt solver. A skirt drag does not become the stocking/body-swing owner.
+- After all substeps, `silk_body_pose_evaluate_body_transform` publishes the swing/reflex/elapsed-time transform for subsequent picking and rendering. This matches the legacy source ordering: display-clock reflex before fixed physics, body transform after the accumulated fixed steps.
+- These functions preserve the existing legacy animation heuristic; they do not constitute a calibrated body mechanics or hosiery constitutive model. `HOSIERY_PHYSICS_ROADMAP.md` remains the authority for future physical-model replacement.
+
+### 21.3 Build and verification boundary
+
+- `src/body_pose.c` is now included in Android.mk and the portable CoreApp host runner. The environment checker asserts both source inclusion and CoreApp integration calls.
+- The new host fixtures cover fixed-step swing response/release decay and reflex-driven bilateral geometry/collider application. They have not been executed in this environment.
+- The checked-in `tests/compile.log` and `tests/debug.log` predate this pose integration: the compile source list does not contain `body_pose.c`, and the device log demonstrates the earlier drag-owner/lifecycle path, not body-pose behavior. No Vulkan scene draw pass is added here; black-screen behavior remains expected.
