@@ -54,4 +54,4 @@ README 將 Vulkan 1.1 描述為計畫中的 renderer minimum，不宣稱目前�
 
 ## Git
 
-README／status／report update commit: <COMMIT_SHA>
+README／status／report update commit: f08dbb1459c6781b6250e596ac8d1fb93ca435b3
