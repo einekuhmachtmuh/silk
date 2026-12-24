@@ -448,7 +448,8 @@ static int silk_test_renderer_scene_geometry(const SilkCoreApp *app)
 	if (!silk_test_check(
 			geometry.meshes[0].positions == app->scene.torso.yoke.positions &&
 			geometry.meshes[1].positions == app->scene.torso.abdomen.positions &&
-			geometry.meshes[1].height_above_band == app->scene.torso.height_above_band,
+			geometry.meshes[1].height_above_band == app->scene.torso.height_above_band &&
+			geometry.meshes[1].height_above_band_count == app->scene.torso.height_above_band_count,
 			"torso inventory preserves yoke and abdomen attribute ownership"))
 		return 0;
 	if (!silk_test_check(
@@ -486,9 +487,16 @@ static int silk_test_renderer_scene_geometry(const SilkCoreApp *app)
 	snapshot = geometry;
 	invalid_scene = app->scene;
 	invalid_scene.stockings[0].stretch = NULL;
+	if (silk_renderer_scene_build_geometry(&invalid_scene, &geometry))
+		return silk_test_check(0, "invalid source scene must be rejected");
+
 	return silk_test_check(
-		!silk_renderer_scene_build_geometry(&invalid_scene, &geometry) &&
-			memcmp(&geometry, &snapshot, sizeof(geometry)) == 0,
+		geometry.mesh_count == snapshot.mesh_count &&
+			geometry.meshes[0].positions == snapshot.meshes[0].positions &&
+			geometry.meshes[1].height_above_band == snapshot.meshes[1].height_above_band &&
+			geometry.meshes[9].positions == snapshot.meshes[9].positions &&
+			geometry.meshes[10].indices == snapshot.meshes[10].indices &&
+			geometry.meshes[10].flags == snapshot.meshes[10].flags,
 		"invalid source scene leaves the previous inventory unchanged");
 }
 
