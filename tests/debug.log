@@ -1,0 +1,62 @@
+Silk Android debug log
+Timestamp UTC=2026-12-24T10:41:03Z
+Log path=/storage/emulated/0/debug.log
+Build mode=Debug
+NativeActivity sdkVersion=31
+Build.MANUFACTURER=Xiaomi
+Build.MODEL=22041219NY
+Build.DEVICE=thunder
+Build.PRODUCT=thunder_global
+Build.BOARD=thunder
+Build.HARDWARE=mt6833
+Build.RELEASE=12
+Build.SECURITY_PATCH=2023-05-01
+Android.SDK_INT=31
+
+[Kernel]
+sysname=Linux release=4.14.186-perf-g005e7768ec03 version=#1 SMP PREEMPT Wed Jun 14 09:32:28 CST 2023 machine=aarch64
+onlineCPUs=8 configuredCPUs=8 pageSizeBytes=4096 pointerBits=64
+compileArchitecture=AArch64
+CPU architecture: 8
+CPU architecture: 8
+CPU architecture: 8
+CPU architecture: 8
+CPU architecture: 8
+CPU architecture: 8
+CPU architecture: 8
+CPU architecture: 8
+
+[Vulkan]
+Probe=physical-device diagnostics only; no surface, swapchain or rendering.
+Loader API version=1.1.0
+Physical device count=1
+
+GPU[0] name=Mali-G57 MC2
+  type=integrated vendorID=0x13b5 deviceID=0x90930010
+  API=1.1.177 driverVersion=0x08001000
+  maxImageDimension2D=16384 maxStorageBufferRange=268435456
+  timestampPeriodNs=76.923080 timestampComputeAndGraphics=1
+  samplerAnisotropy=1 shaderInt64=0 shaderFloat64=0
+  memoryHeapBytes=3708563456 deviceLocalHeapBytes=3708563456
+  VK_KHR_swapchain=yes
+  queue[0] count=2 flags=0x00000007 timestampValidBits=64
+
+[EVENT] monotonic=5011.228185836 SESSION_BEGIN: NativeActivity native session started.
+
+[EVENT] monotonic=5011.232708836 APP_CMD_RESUME: Silk screen entered foreground.
+
+[EVENT] monotonic=5011.271161220 APP_CMD_INIT_WINDOW: creating Vulkan surface/swapchain.
+
+[EVENT] monotonic=5011.355802067 Vulkan surface/swapchain smoke initialized; one-shot clear/present completed.
+
+[EVENT] monotonic=5011.356731990 APP_CMD_WINDOW_RESIZED: rebuilding Vulkan surface/swapchain.
+
+[EVENT] monotonic=5011.466481759 Vulkan surface/swapchain recreation after resize succeeded.
+
+[EVENT] monotonic=5018.221887067 APP_CMD_PAUSE: Silk screen leaving foreground.
+
+[EVENT] monotonic=5018.238240298 APP_CMD_LOST_FOCUS.
+
+[EVENT] monotonic=5019.126907067 APP_CMD_TERM_WINDOW: native window unavailable.
+
+[EVENT] monotonic=5019.133150682 APP_CMD_STOP: NativeActivity no longer visible.
