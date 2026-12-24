@@ -8,7 +8,9 @@ LOCAL_CFLAGS := -std=c11 -Wall -Wextra -Wpedantic -DSILK_BUILD_TESTS=0
 LOCAL_LDLIBS := -landroid -llog
 
 ifeq ($(SILK_DEBUG),1)
+	LOCAL_SRC_FILES += ../../src/platform/android/android_debug_log.c
 	LOCAL_CFLAGS += -DSILK_DEBUG=1
+	LOCAL_LDLIBS += -lvulkan
 else
 	LOCAL_CFLAGS += -DSILK_DEBUG=0 -DNDEBUG
 endif
