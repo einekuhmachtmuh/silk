@@ -21,18 +21,41 @@ static void silk_android_handle_command(struct android_app *app, int32_t command
 		break;
 	case APP_CMD_TERM_WINDOW:
 		__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "NativeActivity window terminated.");
+#if SILK_DEBUG
+		silk_android_debug_log_event("APP_CMD_TERM_WINDOW: native window unavailable.");
+#endif
 		break;
 	case APP_CMD_GAINED_FOCUS:
 		__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "NativeActivity gained focus.");
 		break;
 	case APP_CMD_LOST_FOCUS:
 		__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "NativeActivity lost focus.");
+#if SILK_DEBUG
+		silk_android_debug_log_event("APP_CMD_LOST_FOCUS.");
+#endif
 		break;
 	case APP_CMD_PAUSE:
 		__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "NativeActivity paused.");
+#if SILK_DEBUG
+		silk_android_debug_log_event("APP_CMD_PAUSE: Silk screen leaving foreground.");
+#endif
 		break;
 	case APP_CMD_RESUME:
 		__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "NativeActivity resumed.");
+#if SILK_DEBUG
+		silk_android_debug_log_start(app->activity);
+		silk_android_debug_log_event("APP_CMD_RESUME: Silk screen entered foreground.");
+#endif
+		break;
+	case APP_CMD_STOP:
+#if SILK_DEBUG
+		silk_android_debug_log_event("APP_CMD_STOP: NativeActivity no longer visible.");
+#endif
+		break;
+	case APP_CMD_DESTROY:
+#if SILK_DEBUG
+		silk_android_debug_log_event("APP_CMD_DESTROY: NativeActivity destruction requested.");
+#endif
 		break;
 	default:
 		break;
@@ -44,11 +67,13 @@ static void silk_android_handle_command(struct android_app *app, int32_t command
 void android_main(struct android_app *app)
 {
 	int events;
+	const char *exit_reason = "activity-destroyed";
 	struct android_poll_source *source = NULL;
 
 	app_dummy();
 #if SILK_DEBUG
 	silk_android_debug_log_request_storage_permission(app->activity);
+	silk_android_debug_log_start(app->activity);
 #endif
 	app->onAppCmd = silk_android_handle_command;
 	__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "Android native build scaffold started.");
@@ -65,12 +90,16 @@ void android_main(struct android_app *app)
 		else if (result == ALOOPER_POLL_ERROR)
 		{
 			__android_log_write(ANDROID_LOG_ERROR, SILK_ANDROID_LOG_TAG, "ALooper_pollOnce returned ALOOPER_POLL_ERROR.");
+#if SILK_DEBUG
+			silk_android_debug_log_event("ABNORMAL_EXIT: ALOOPER_POLL_ERROR.");
+#endif
+			exit_reason = "event-loop-error";
 			break;
 		}
 	}
 
 #if SILK_DEBUG
-	silk_android_debug_log_write_on_exit(app->activity);
+	silk_android_debug_log_finish(exit_reason);
 #endif
 	__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "Android native build scaffold stopped.");
 }

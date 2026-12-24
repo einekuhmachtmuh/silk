@@ -13,7 +13,9 @@
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <signal.h>
 #include <string.h>
+#include <sys/types.h>
 #include <sys/utsname.h>
 #include <time.h>
 #include <unistd.h>
@@ -659,66 +661,125 @@ static void silk_android_debug_write_gpu_info(FILE *file)
 	vkDestroyInstance(instance, NULL);
 }
 
-void silk_android_debug_log_write_on_exit(ANativeActivity *activity)
+static FILE *silk_android_debug_log_file;
+static volatile sig_atomic_t silk_android_debug_log_fd = -1;
+static const int silk_android_debug_fatal_signals[] = {
+	SIGABRT,
+	SIGBUS,
+	SIGFPE,
+	SIGILL,
+	SIGSEGV
+};
+static struct sigaction silk_android_debug_previous_signal_actions[
+	sizeof(silk_android_debug_fatal_signals) / sizeof(silk_android_debug_fatal_signals[0])];
+static size_t silk_android_debug_installed_signal_count;
+
+static void silk_android_debug_log_sync(void)
 {
-	JNIEnv *env;
-	int attached;
-	int access;
-	int fd;
-	FILE *file;
+	if (silk_android_debug_log_file == NULL)
+	{
+		return;
+	}
+
+	if (fflush(silk_android_debug_log_file) != 0)
+	{
+		__android_log_print(ANDROID_LOG_ERROR, SILK_ANDROID_LOG_TAG, "debug.log fflush failed: errno=%d.", errno);
+		return;
+	}
+
+	if (fsync(fileno(silk_android_debug_log_file)) != 0)
+	{
+		__android_log_print(ANDROID_LOG_ERROR, SILK_ANDROID_LOG_TAG, "debug.log fsync failed: errno=%d.", errno);
+	}
+}
+
+static void silk_android_debug_log_signal_safe_write(int fd, const char *text, size_t length)
+{
+	while (length > 0)
+	{
+		ssize_t written = write(fd, text, length);
+		if (written <= 0)
+		{
+			return;
+		}
+
+		text += written;
+		length -= (size_t)written;
+	}
+}
+
+static void silk_android_debug_log_fatal_signal_handler(int signal_number)
+{
+	static const char prefix[] = "\n[FATAL] Caught synchronous fatal signal ";
+	static const char suffix[] = "; process termination follows.\n";
+	char digits[16];
+	size_t digit_count = 0;
+	unsigned int value = (unsigned int)signal_number;
+	int fd = (int)silk_android_debug_log_fd;
+
+	if (fd >= 0)
+	{
+		do
+		{
+			digits[digit_count++] = (char)('0' + (value % 10U));
+			value /= 10U;
+		}
+		while (value != 0U && digit_count < sizeof(digits));
+
+		silk_android_debug_log_signal_safe_write(fd, prefix, sizeof(prefix) - 1U);
+		while (digit_count > 0)
+		{
+			char digit = digits[--digit_count];
+			silk_android_debug_log_signal_safe_write(fd, &digit, 1U);
+		}
+		silk_android_debug_log_signal_safe_write(fd, suffix, sizeof(suffix) - 1U);
+		(void)fsync(fd);
+	}
+
+	(void)kill(getpid(), signal_number);
+}
+
+static void silk_android_debug_log_install_fatal_signal_handlers(void)
+{
+	struct sigaction action;
+	size_t index;
+
+	memset(&action, 0, sizeof(action));
+	action.sa_handler = silk_android_debug_log_fatal_signal_handler;
+	action.sa_flags = SA_RESETHAND;
+	sigemptyset(&action.sa_mask);
+	silk_android_debug_installed_signal_count = 0;
+
+	for (index = 0;
+		index < sizeof(silk_android_debug_fatal_signals) / sizeof(silk_android_debug_fatal_signals[0]);
+		++index)
+	{
+		if (sigaction(
+			silk_android_debug_fatal_signals[index],
+			&action,
+			&silk_android_debug_previous_signal_actions[index]) != 0)
+		{
+			__android_log_print(
+				ANDROID_LOG_ERROR,
+				SILK_ANDROID_LOG_TAG,
+				"Could not install fatal signal handler for signal %d: errno=%d.",
+				silk_android_debug_fatal_signals[index],
+				errno);
+			break;
+		}
+
+		++silk_android_debug_installed_signal_count;
+	}
+}
+
+static void silk_android_debug_write_system_info(JNIEnv *env, FILE *file, ANativeActivity *activity)
+{
 	struct timespec timestamp;
 	struct tm utc_time;
 	struct utsname kernel;
 	long online_cpus;
 	long configured_cpus;
 	long page_size;
-
-	if (!silk_android_debug_get_env(activity, &env, &attached))
-	{
-		return;
-	}
-
-	access = silk_android_debug_has_storage_access(env);
-	if (access != 1)
-	{
-		__android_log_print(
-			ANDROID_LOG_ERROR,
-			SILK_ANDROID_LOG_TAG,
-			"Cannot write %s: all-files access status=%d.",
-			SILK_ANDROID_DEBUG_LOG_PATH,
-			access);
-		silk_android_debug_release_env(activity, attached);
-		return;
-	}
-
-	fd = open(SILK_ANDROID_DEBUG_LOG_PATH, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-	if (fd < 0)
-	{
-		__android_log_print(
-			ANDROID_LOG_ERROR,
-			SILK_ANDROID_LOG_TAG,
-			"Cannot open %s: errno=%d (%s).",
-			SILK_ANDROID_DEBUG_LOG_PATH,
-			errno,
-			strerror(errno));
-		silk_android_debug_release_env(activity, attached);
-		return;
-	}
-
-	file = fdopen(fd, "w");
-	if (file == NULL)
-	{
-		int saved_errno = errno;
-		close(fd);
-		__android_log_print(
-			ANDROID_LOG_ERROR,
-			SILK_ANDROID_LOG_TAG,
-			"fdopen failed: errno=%d (%s).",
-			saved_errno,
-			strerror(saved_errno));
-		silk_android_debug_release_env(activity, attached);
-		return;
-	}
 
 	if (clock_gettime(CLOCK_REALTIME, &timestamp) == 0 &&
 		gmtime_r(&timestamp.tv_sec, &utc_time) != NULL)
@@ -774,24 +835,112 @@ void silk_android_debug_log_write_on_exit(ANativeActivity *activity)
 #endif
 	silk_android_debug_write_cpu_info(file);
 	silk_android_debug_write_gpu_info(file);
-	fprintf(file, "\nEnd of debug log\n");
+}
 
-	if (fflush(file) != 0)
+int silk_android_debug_log_start(ANativeActivity *activity)
+{
+	JNIEnv *env;
+	int attached;
+	int access;
+	int fd;
+	FILE *file;
+
+	if (silk_android_debug_log_file != NULL)
 	{
-		__android_log_print(ANDROID_LOG_ERROR, SILK_ANDROID_LOG_TAG, "fflush failed: errno=%d.", errno);
+		return 1;
 	}
-	if (fsync(fileno(file)) != 0)
+
+	if (!silk_android_debug_get_env(activity, &env, &attached))
 	{
-		__android_log_print(ANDROID_LOG_ERROR, SILK_ANDROID_LOG_TAG, "fsync failed: errno=%d.", errno);
+		return 0;
 	}
-	if (fclose(file) != 0)
+
+	access = silk_android_debug_has_storage_access(env);
+	if (access != 1)
 	{
-		__android_log_print(ANDROID_LOG_ERROR, SILK_ANDROID_LOG_TAG, "fclose failed: errno=%d.", errno);
+		__android_log_print(
+			ANDROID_LOG_ERROR,
+			SILK_ANDROID_LOG_TAG,
+			"Cannot start %s logger: all-files access status=%d.",
+			SILK_ANDROID_DEBUG_LOG_PATH,
+			access);
+		silk_android_debug_release_env(activity, attached);
+		return 0;
+	}
+
+	fd = open(SILK_ANDROID_DEBUG_LOG_PATH, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+	if (fd < 0)
+	{
+		__android_log_print(
+			ANDROID_LOG_ERROR,
+			SILK_ANDROID_LOG_TAG,
+			"Cannot truncate/open %s: errno=%d (%s).",
+			SILK_ANDROID_DEBUG_LOG_PATH,
+			errno,
+			strerror(errno));
+		silk_android_debug_release_env(activity, attached);
+		return 0;
+	}
+
+	file = fdopen(fd, "w");
+	if (file == NULL)
+	{
+		int saved_errno = errno;
+		close(fd);
+		__android_log_print(
+			ANDROID_LOG_ERROR,
+			SILK_ANDROID_LOG_TAG,
+			"fdopen failed: errno=%d (%s).",
+			saved_errno,
+			strerror(saved_errno));
+		silk_android_debug_release_env(activity, attached);
+		return 0;
+	}
+
+	silk_android_debug_log_file = file;
+	silk_android_debug_log_fd = fd;
+	silk_android_debug_install_fatal_signal_handlers();
+	silk_android_debug_write_system_info(env, file, activity);
+	silk_android_debug_log_sync();
+	__android_log_print(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "Started and truncated %s.", SILK_ANDROID_DEBUG_LOG_PATH);
+	silk_android_debug_release_env(activity, attached);
+	return 1;
+}
+
+void silk_android_debug_log_event(const char *message)
+{
+	struct timespec timestamp;
+
+	if (silk_android_debug_log_file == NULL || message == NULL)
+	{
+		return;
+	}
+
+	if (clock_gettime(CLOCK_MONOTONIC, &timestamp) == 0)
+	{
+		fprintf(
+			silk_android_debug_log_file,
+			"\n[EVENT] monotonic=%" PRIu64 ".%09ld %s\n",
+			(uint64_t)timestamp.tv_sec,
+			timestamp.tv_nsec,
+			message);
 	}
 	else
 	{
-		__android_log_print(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "Wrote system diagnostics to %s.", SILK_ANDROID_DEBUG_LOG_PATH);
+		fprintf(silk_android_debug_log_file, "\n[EVENT] monotonic=unavailable %s\n", message);
 	}
 
-	silk_android_debug_release_env(activity, attached);
+	silk_android_debug_log_sync();
+}
+
+void silk_android_debug_log_finish(const char *reason)
+{
+	if (reason == NULL)
+	{
+		reason = "unspecified";
+	}
+
+	silk_android_debug_log_event(reason);
+	silk_android_debug_log_event("NativeActivity native event loop ended.");
+	__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "NativeActivity native event loop ended; debug log remains available.");
 }
