@@ -78,3 +78,5 @@
 - Android NDK, Concepts: https://developer.android.com/ndk/guides/concepts
 - Android NDK Samples, native-activity README: https://github.com/android/ndk-samples/blob/main/native-activity/README.md
 - Android Developers, R.style (Theme_Material_NoActionBar): https://developer.android.com/reference/android/R.style
+
+Activity decision rollback commit: https://github.com/einekuhmachtmuh/silk/commit/6092ce80375ca38f72a8c3ce510998fd184c68fa
