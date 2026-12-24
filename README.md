@@ -9,7 +9,11 @@ https://play.liyue.io/filament/
 
     pacman -S --needed mingw-w64-ucrt-x86_64-toolchain
 
-如果不想自己選GCC套件可以直接--needed挑調，把然後就可以用scripts/build.sh自動編譯，如果只要主程式請執行:
+如果不想自己選GCC套件可以直接
+
+pacman -S mingw-w64-ucrt-x86_64-gcc
+
+GCC安裝完成後就可以用scripts/build.sh自動編譯，如果只要主程式不要除錯請執行:
 
     bash scripts/build.sh release
 
