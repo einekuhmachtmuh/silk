@@ -90,14 +90,14 @@ Vulkan / Khronos：
 9. Khronos GLSL specification/extensions repository（Khronos Group）：https://github.com/KhronosGroup/GLSL
 10. GL_KHR_vulkan_glsl（Khronos Group extension specification）：https://github.com/KhronosGroup/GLSL/blob/main/extensions/khr/GL_KHR_vulkan_glsl.txt
 11. SPIR-V Specification（Khronos SPIR Working Group）：https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html
-11. SPIRV-Tools：https://github.com/KhronosGroup/SPIRV-Tools
+12. SPIRV-Tools（Khronos Group）：https://github.com/KhronosGroup/SPIRV-Tools
 
 Android：
-12. Android 12 Compatibility Definition §7.1.4.2：https://source.android.com/docs/compatibility/12/android-12-cdd
-13. Android NDK Vulkan setup：https://developer.android.com/ndk/guides/graphics/getting-started
-14. Vulkan shader compilers on Android：https://developer.android.com/ndk/guides/graphics/shader-compilers
-15. GameActivity：https://developer.android.com/games/agdk/game-activity
-16. Android NDK ABI：https://developer.android.com/ndk/guides/abis
+13. Android 12 Compatibility Definition §7.1.4.2：https://source.android.com/docs/compatibility/12/android-12-cdd
+14. Android NDK Vulkan setup：https://developer.android.com/ndk/guides/graphics/getting-started
+15. Vulkan shader compilers on Android：https://developer.android.com/ndk/guides/graphics/shader-compilers
+16. GameActivity：https://developer.android.com/games/agdk/game-activity
+17. Android NDK ABI：https://developer.android.com/ndk/guides/abis
 
 引用界線
 --------
