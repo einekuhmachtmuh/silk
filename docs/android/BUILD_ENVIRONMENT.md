@@ -88,7 +88,7 @@ Debug-only measurement/test code 必須有 compile-time boundary：
 
 截至本文件建立時，branch 尚無：
 
-- `gradlew`、`gradle/wrapper/`、`settings.gradle(.kts))；
+- `gradlew`、`gradle/wrapper/`、`settings.gradle(.kts)`；
 - `app/build.gradle(.kts)`、Android manifest／Activity；
 - Android CMakeLists／native Android entry；
 - Vulkan GLSL source 與 SPIR-V validation pipeline。
