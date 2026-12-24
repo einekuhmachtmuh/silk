@@ -60,7 +60,7 @@ tests/debug.log 記錄：
 - Android NDK JNI tips：https://developer.android.com/ndk/guides/jni-tips
 - Android NDK Native APIs：https://developer.android.com/ndk/guides/stable_apis
 
-結論：保留多執行緒。官方遊戲效能文件建議典型 Game Thread／Render Thread 分工，並視 workload 使用 worker threads；可獨立 CPU 工作可平行化。這不是固定 thread count 或性能保證。官方文件沒有規定必須用 pthread；本專案因 native C11 target 選擇 NDK/Bionic POSIX pthread（pthread 由 libc 提供）。不把 Java Thread/JNI 引入 native worker。Game/Render thread split 尚未實作。
+結論：保留多執行緒。官方遊戲效能文件建議典型 Game Thread／Render Thread 分工，並視 workload 使用 worker threads；可獨立 CPU 工作可平行化。這不是固定 thread count 或性能保證。官方文件沒有規定必須用 pthread；本專案因 native C11 target 選擇 NDK/Bionic POSIX pthread（pthread 由 libc 提供）。Android 官方文件亦指出 Vulkan 可用多個 render threads 平行準備 graphics commands，但這與 CPU jobs pool 是不同工作域；若未來 profiling 證明 command recording 是 bottleneck，才另建 render-command workers/command-pool ownership。不把 Java Thread/JNI 引入 native worker。Game/Render thread split 尚未實作。
 
 ## Source implementation
 
