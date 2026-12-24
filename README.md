@@ -230,6 +230,12 @@ Debug build 會設定：
 
 這組 keystore/password 只用於本機 Debug package，不可用於正式發行。
 
+#### 實機偵錯紀錄（主要取得方式）
+
+Debug APK 在 NativeActivity native event loop **正常結束**時，會嘗試覆寫裝置上的 `/storage/emulated/0/debug.log`。首次使用時須依 APK 開啟的 app-specific Settings 頁面，手動授予 Debug app 的「Allow access to manage all files」特殊存取權；未授權或寫檔失敗時，原因只會記錄在 logcat。
+
+每次實機測試後，請正常關閉 APK，再由裝置手動將 `/storage/emulated/0/debug.log` 複製到 repository，**取代 `tests/debug.log`**。此檔案是本專案主要的 Android 實機偵錯資料來源；後續工作會先讀取它，再依內容分析與決定下一步。請保留原始內容，不要手動改寫或拼接。Crash、force-stop、斷電或 OS 直接終止 process 不保證執行 shutdown logger；遇到這些情況時，不能假定本次 log 已更新。`tests/compile.log` 仍專門保存 build 輸出，兩者不可互相替代。
+
 ### Release APK
 
 ~~~bash
@@ -448,7 +454,7 @@ src/renderer/vulkan/、shaders/vulkan/ 與 tests/android/ 目前只有 .gitkeep�
 | 真實 NDK／AAPT2／zipalign／apksigner | 對應 host 上的 native build 與 APK package gates | 實機 NativeActivity lifecycle、Vulkan、視覺或效能 |
 | Android 實機測試 | 指定 device／OS／GPU／driver 的實際行為 | 未測裝置或其他 GPU 的相同結果 |
 
-目前 `tests/compile.log` 記錄的是 Windows host 上的 Android build attempt：環境檢查列出 NDK revision 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0 與 JDK 17.0.12；ndk-build 階段回報安裝 `libsilk_android.so`，其後 AAPT2 compile 以 `bad resource path` 失敗。因此不能宣稱完整 APK 已成功產生；該 log 也沒有呈現可確認的 fresh compiler invocation。最近讀取的 `tests/debug.log` 是 0 bytes，沒有 debug/runtime evidence。其他歷史 Windows D3D11 assertions、GPU timings、FPS 或 shader compile 結果仍不得複製成 Android PASS。
+目前 `tests/compile.log` 記錄 Windows host、NDK revision 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0 與 JDK 17.0.12；輸出包含 `libsilk_android.so` install 訊息，以及 AAPT2、ZIP alignment、apksigner、APK entry／ELF package checks 成功訊息。該 log 沒有完整 Clang compile invocation，故不能單憑它確認上一輪新增 diagnostics C source 已 fresh compile。最近讀取的 `tests/debug.log` 是 0 bytes，尚無本輪新增 logger 的實機輸出。其他歷史 Windows D3D11 assertions、GPU timings、FPS 或 shader compile 結果仍不得複製成 Android PASS.
 
 目前 SILK_BUILD_TESTS=1 會由 Android.mk 明確拒絕，因為 portable Android test targets 尚未建立。Debug APK 也不等於 Android regression suite 已通過。
 
