@@ -232,9 +232,9 @@ Debug build 會設定：
 
 #### 實機偵錯紀錄（主要取得方式）
 
-Debug APK 在 NativeActivity native event loop **正常結束**時，會嘗試覆寫裝置上的 `/storage/emulated/0/debug.log`。首次使用時須依 APK 開啟的 app-specific Settings 頁面，手動授予 Debug app 的「Allow access to manage all files」特殊存取權；未授權或寫檔失敗時，原因只會記錄在 logcat。
+Debug APK 在首次取得「Allow access to manage all files」特殊存取權後，會於 logger 啟動時以 `O_TRUNC` 開啟 `/storage/emulated/0/debug.log`，完整覆蓋上一輪檔案，再寫入本次裝置／系統快照。執行期間持續記錄 lifecycle events，並在每次事件後 flush/fsync。離開 Silk 畫面（`APP_CMD_PAUSE`／`APP_CMD_STOP`）、Activity destroy、event-loop error，以及可捕捉的 fatal signals（`SIGABRT`、`SIGBUS`、`SIGFPE`、`SIGILL`、`SIGSEGV`）會留下事件或退出原因。若未授予權限或開檔失敗，錯誤會記錄在 logcat。
 
-每次實機測試後，請正常關閉 APK，再由裝置手動將 `/storage/emulated/0/debug.log` 複製到 repository，**取代 `tests/debug.log`**。此檔案是本專案主要的 Android 實機偵錯資料來源；後續工作會先讀取它，再依內容分析與決定下一步。請保留原始內容，不要手動改寫或拼接。Crash、force-stop、斷電或 OS 直接終止 process 不保證執行 shutdown logger；遇到這些情況時，不能假定本次 log 已更新。`tests/compile.log` 仍專門保存 build 輸出，兩者不可互相替代。
+每次實機測試後，請從裝置手動將 `/storage/emulated/0/debug.log` 複製到 repository，**取代 `tests/debug.log`**，並保留原始內容。Logger 在同一個 process 中只於首次成功啟動時 truncate，不會因 pause/resume 再清空；新 process 成功啟動 logger 時才會開始新一輪完整紀錄。`SIGKILL`、LMK/process reclamation、force-stop、斷電、寫檔權限／儲存失敗，或 logger 啟動前發生的 crash，仍可能無法留下本次紀錄；不能保證捕捉所有異常終止。`tests/compile.log` 仍專門保存 build 輸出，兩者不可互相替代。
 
 ### Release APK
 
@@ -454,7 +454,7 @@ src/renderer/vulkan/、shaders/vulkan/ 與 tests/android/ 目前只有 .gitkeep�
 | 真實 NDK／AAPT2／zipalign／apksigner | 對應 host 上的 native build 與 APK package gates | 實機 NativeActivity lifecycle、Vulkan、視覺或效能 |
 | Android 實機測試 | 指定 device／OS／GPU／driver 的實際行為 | 未測裝置或其他 GPU 的相同結果 |
 
-目前 `tests/compile.log` 記錄 Windows host、NDK revision 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0 與 JDK 17.0.12；輸出包含 `libsilk_android.so` install 訊息，以及 AAPT2、ZIP alignment、apksigner、APK entry／ELF package checks 成功訊息。該 log 沒有完整 Clang compile invocation，故不能單憑它確認上一輪新增 diagnostics C source 已 fresh compile。最近讀取的 `tests/debug.log` 是 0 bytes，尚無本輪新增 logger 的實機輸出。其他歷史 Windows D3D11 assertions、GPU timings、FPS 或 shader compile 結果仍不得複製成 Android PASS.
+目前 `tests/compile.log` 記錄 Windows host、NDK revision 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0 與 JDK 17.0.12；本次 log 含 `android_entry.c`、`android_debug_log.c` 的 `[arm64-v8a] Compile` 訊息、shared-library install，以及 AAPT2、ZIP alignment、apksigner、APK entry／ELF package checks 成功輸出。這是 logger 修改前一版 source 的 build/package evidence，不代表本輪新 source 已重新編譯。最近讀取的 `tests/debug.log` 是 0 bytes，尚無實機 runtime evidence。其他歷史 Windows D3D11 assertions、GPU timings、FPS 或 shader compile 結果仍不得複製成 Android PASS.
 
 目前 SILK_BUILD_TESTS=1 會由 Android.mk 明確拒絕，因為 portable Android test targets 尚未建立。Debug APK 也不等於 Android regression suite 已通過。
 

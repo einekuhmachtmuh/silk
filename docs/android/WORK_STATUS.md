@@ -319,3 +319,27 @@ Crash、force-stop、斷電或 OS kill 不保證執行 logger；權限未授予�
 - `tests/debug.log` 為 0 bytes；沒有本輪 logger 的實機輸出。
 - 使用者明確表示尚未執行上一輪要求的工作，因此本輪只更新文件流程，沒有 Android build、安裝、授權或真機測試。
 - 沒有修改 `tests/compile.log`、`tests/debug.log`、source、build scripts 或 manifest。
+
+
+## 12. 2026-12-24 持續式 Android Debug logger 與退出事件
+
+| 工作項目 | 狀態 | 證據／限制 |
+|---|---|---|
+| Logger session start | source 已修改 | 成功取得 all-files access 後，以 `O_TRUNC` 開啟 `/storage/emulated/0/debug.log`，每個 process logger session 只 truncate 一次 |
+| System snapshot | source 已修改 | logger 啟動時寫入 Android Build、kernel、CPU 與 Vulkan physical-device diagnostics，並 flush/fsync |
+| 離開 Silk 畫面 | source 已修改 | `APP_CMD_PAUSE`／`APP_CMD_STOP` 事件即時寫入並 flush/fsync |
+| Activity／event-loop exit | source 已修改 | 記錄 `APP_CMD_DESTROY`、`ALOOPER_POLL_ERROR` 與 event-loop exit reason |
+| Fatal signal | source 已修改、待 compiler/device 驗證 | Debug handler 記錄 SIGABRT、SIGBUS、SIGFPE、SIGILL、SIGSEGV；之後重新送出 signal，保留 fatal termination |
+| Full overwrite | source 已修改、待實機驗證 | `O_TRUNC` 會清除上一輪檔案的舊尾端；權限不足或 open 失敗時不會假稱完成覆蓋 |
+| Release isolation | source/build policy 保持 | logger API 與 call sites 仍受 `SILK_DEBUG` 控制；Release 不編入 logger translation unit |
+| `tests/compile.log` | 已讀取、未修改 | 最新既有 log 有兩個 C source 的 `[arm64-v8a] Compile`、shared-library install、AAPT2／zipalign／apksigner／APK package checks；證據只涵蓋本次 logger source 修改之前的版本 |
+| `tests/debug.log` | 空白（0 bytes）、未修改 | 沒有本輪真機 runtime evidence；依規定不得代寫或覆蓋 |
+
+### 實作邊界
+
+- Logger 不再等到 native event loop 結束才第一次輸出；系統快照於啟動時寫入，lifecycle event 發生時即時持久化。
+- `APP_CMD_PAUSE` 對應離開前景，不等同 process 終止；使用者按 Home、切換 App 或返回 launcher 時，只要 Activity 收到 pause，便會記錄事件。
+- Fatal signal handler 僅覆蓋可捕捉的同步 fatal signals。`SIGKILL`、LMK、force-stop、斷電、permission/storage failure，以及 logger 啟動前 crash 不保證留下紀錄。
+- 新 process 只有在權限確認、檔案成功開啟後才會 truncate 舊檔。若未能成功開啟，舊檔可能保留；必須查看 logcat，不能將舊檔當成新紀錄。
+- `tests/compile.log`、`tests/debug.log` 均未修改；本輪 source 尚未重新編譯，也未執行 Debug/Release APK build、安裝或實機 lifecycle/crash 測試。
+- Logger 之後的下一階段仍是 Phase 2 Vulkan Android surface/swapchain smoke；目前不宣稱 Vulkan renderer 已實作。

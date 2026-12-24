@@ -113,11 +113,11 @@ APK runtime asset path 以 `AAssetManager` root-relative path 表示，例如 `s
 ### Android debug.log handoff
 
 1. 安裝本次 Debug APK，首次啟動時依 app-specific Settings 頁面手動授予 `MANAGE_EXTERNAL_STORAGE`。
-2. 完成測試後，讓 NativeActivity native event loop 正常結束；logger 會嘗試覆寫裝置 `/storage/emulated/0/debug.log`。
+2. Logger 成功啟動時立即以 `O_TRUNC` 完整覆蓋裝置 `/storage/emulated/0/debug.log`，寫入系統快照；其後持續記錄 lifecycle events。離開 Silk 畫面時，`APP_CMD_PAUSE`／`APP_CMD_STOP` 會即時 flush/fsync；Activity destroy 與 event-loop error 也會記錄。
 3. 使用者手動將裝置上的檔案複製到 repository，取代 `tests/debug.log`；保留原始內容，不做人工補寫、合併或修飾。
 4. 後續每次工作依 `WORK_PROMPT.txt` 先讀取完整 `tests/debug.log`，以其內容作為主要 Android runtime evidence，並將 build evidence 與之分開判讀。
 
-此 logger 只在 orderly shutdown 時執行；crash、force-stop、斷電或 OS kill 不保證輸出。權限未授予或寫檔失敗時須查看 logcat。若 `tests/debug.log` 缺失、0 bytes、仍是舊檔或內容不完整，必須如實記錄，不能視為 PASS。助手不得代替使用者覆寫或生成這份實機紀錄。
+Logger 不再等到 shutdown 才第一次寫檔；可捕捉的 `SIGABRT`／`SIGBUS`／`SIGFPE`／`SIGILL`／`SIGSEGV` 會由 signal handler 使用 async-signal-safe `write`／`fsync` 記錄 fatal signal，再保留 signal 的預設終止行為。`SIGKILL`、LMK/process reclamation、force-stop、斷電、權限／儲存失敗，或 logger 成功啟動前發生的 crash 仍無法保證輸出。若 `tests/debug.log` 缺失、0 bytes、仍是舊檔或內容不完整，必須如實記錄，不能視為 PASS。助手不得代替使用者覆寫或生成這份實機紀錄。
 
 ## 6. Current scaffold limitation
 
