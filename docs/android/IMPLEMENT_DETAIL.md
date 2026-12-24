@@ -913,9 +913,9 @@ At the time of this document update, the existing CPU macro adapter is Debug-onl
 
 ### 20.5 Verification boundary
 
-- Current changes are source integration only. GCC/Clang host tests、ASan/UBSan、API 31 arm64-v8a Debug/Release NDK build、APK install/launch 與 Android touch/drag device tests 尚未執行。
-- tests/compile.log 與 tests/debug.log 保留先前 user-generated evidence，沒有被修改；它們不涵蓋本節 source snapshot。
-- Vulkan backend 仍只有既有 one-shot surface/swapchain clear/present smoke；本節 CPU frame callback 沒有 draw/present。正常黑畫面仍是目前預期，實際衣料變形尚不可視覺驗收。
+- 本節 source 已接入 Android.mk、CoreApp host runner 與 NativeActivity adapter；保存的 `tests/compile.log` 已包含 `android_input.c`、`core_app.c`、`stocking.c`、`skirt.c` 等相關 source，`tests/debug.log` 亦有 CAMERA／STOCKING_DRAG／SKIRT_DRAG／BLOCKED owner events 與 DRAG_END。這些是已保存 snapshot 的 build/device smoke evidence，不等於本環境重新執行了 host regression、ASan／UBSan 或全套 drag correctness tests。
+- 本節之後新增的 body-pose source 已出現在同一份 compile source list；最新 renderer inventory source 尚未出現在該 log。兩份 log 都未由本輪人工修改。
+- Vulkan backend 仍只有既有 one-shot surface/swapchain clear/present smoke；CPU frame callback 沒有 draw/present。正常黑畫面仍是目前預期，實際衣料變形尚不可視覺驗收。
 
 
 ## 21. Bilateral body pose／reflex 與 CoreApp frame integration
@@ -938,4 +938,4 @@ At the time of this document update, the existing CPU macro adapter is Debug-onl
 
 - `src/body_pose.c` is now included in Android.mk and the portable CoreApp host runner. The environment checker asserts both source inclusion and CoreApp integration calls.
 - The new host fixtures cover fixed-step swing response/release decay and reflex-driven bilateral geometry/collider application. They have not been executed in this environment.
-- The checked-in `tests/compile.log` and `tests/debug.log` predate this pose integration: the compile source list does not contain `body_pose.c`, and the device log demonstrates the earlier drag-owner/lifecycle path, not body-pose behavior. No Vulkan scene draw pass is added here; black-screen behavior remains expected.
+- The checked-in `tests/compile.log` source list does contain `body_pose.c` and the relevant CoreApp/input modules; it is Debug compile/package evidence for that saved source snapshot, but it does not include the later `renderer_scene.c` inventory module. `tests/debug.log` demonstrates CPU scene startup, Vulkan smoke/resize and input-owner events; it contains no dedicated body-pose/reflex/swing assertion or visible geometry output, and ends at `APP_CMD_STOP` without `SESSION_END`. Do not infer pose visual correctness or normal session completion from it. No Vulkan scene draw pass is added here; black-screen behavior remains expected.
