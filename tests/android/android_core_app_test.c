@@ -1,4 +1,5 @@
 #include "core_app.h"
+#include "renderer_scene.h"
 #include "jobs.h"
 
 #include <math.h>
@@ -417,6 +418,80 @@ static int silk_test_core_drag_and_fixed_step(SilkCoreApp *app)
 	return 1;
 }
 
+static int silk_test_renderer_scene_geometry(const SilkCoreApp *app)
+{
+	SilkRendererSceneGeometry geometry = {0};
+	SilkRendererSceneGeometry snapshot;
+	SilkSceneGeometry invalid_scene;
+	const uint32_t dynamic_surface_flags =
+		SILK_RENDERER_SCENE_MESH_FLAG_DYNAMIC_POSITIONS |
+		SILK_RENDERER_SCENE_MESH_FLAG_DYNAMIC_NORMALS |
+		SILK_RENDERER_SCENE_MESH_FLAG_DYNAMIC_BOUNDS;
+	const uint32_t hosiery_flags =
+		dynamic_surface_flags |
+		SILK_RENDERER_SCENE_MESH_FLAG_DYNAMIC_AUXILIARY |
+		SILK_RENDERER_SCENE_MESH_FLAG_TRANSPARENT |
+		SILK_RENDERER_SCENE_MESH_FLAG_DOUBLE_SIDED |
+		SILK_RENDERER_SCENE_MESH_FLAG_DEPTH_WRITE_DISABLED;
+
+	if (app == NULL ||
+		!silk_test_check(
+			silk_renderer_scene_build_geometry(&app->scene, &geometry),
+			"build CPU renderer geometry inventory"))
+		return 0;
+
+	if (!silk_test_check(
+			geometry.mesh_count == SILK_RENDERER_SCENE_MESH_COUNT &&
+			silk_renderer_scene_validate_geometry(&geometry),
+			"inventory contains all 11 structurally valid scene meshes"))
+		return 0;
+	if (!silk_test_check(
+			geometry.meshes[0].positions == app->scene.torso.yoke.positions &&
+			geometry.meshes[1].positions == app->scene.torso.abdomen.positions &&
+			geometry.meshes[1].height_above_band == app->scene.torso.height_above_band,
+			"torso inventory preserves yoke and abdomen attribute ownership"))
+		return 0;
+	if (!silk_test_check(
+			geometry.meshes[2].positions == app->scene.leg_skin[0].positions &&
+			geometry.meshes[3].positions == app->scene.leg_skin[1].positions &&
+			geometry.meshes[2].side == -1 && geometry.meshes[3].side == 1 &&
+			geometry.meshes[2].flags == dynamic_surface_flags &&
+			geometry.meshes[3].flags == dynamic_surface_flags,
+			"bilateral leg-skin streams preserve side and dynamic flags"))
+		return 0;
+	if (!silk_test_check(
+			geometry.meshes[4].positions == app->scene.pelvic_saddle.positions &&
+			geometry.meshes[5].positions == app->scene.briefs.positions &&
+			geometry.meshes[6].positions == app->scene.skirt_simulation.render_mesh.positions &&
+			geometry.meshes[7].positions == app->scene.skirt_simulation.hem_facing_mesh.positions &&
+			geometry.meshes[8].positions == app->scene.skirt_rest_geometry.waistband_mesh.positions &&
+			geometry.meshes[6].flags == dynamic_surface_flags &&
+			geometry.meshes[7].flags == dynamic_surface_flags &&
+			geometry.meshes[8].flags == 0u,
+			"pelvic, briefs and skirt views map to their current CPU owners"))
+		return 0;
+	if (!silk_test_check(
+			geometry.meshes[9].positions == app->scene.stockings[0].positions &&
+			geometry.meshes[10].positions == app->scene.stockings[1].positions &&
+			geometry.meshes[9].rest_positions == app->scene.stockings[0].rest_positions &&
+			geometry.meshes[9].rest_normals == app->scene.stockings[0].rest_normals &&
+			geometry.meshes[9].rest_wale == app->scene.stockings[0].rest_wale &&
+			geometry.meshes[9].stretch == app->scene.stockings[0].stretch &&
+			geometry.meshes[9].side == -1 && geometry.meshes[10].side == 1 &&
+			geometry.meshes[9].flags == hosiery_flags &&
+			geometry.meshes[10].flags == hosiery_flags,
+			"hosiery inventory preserves rest/current streams and transparent state"))
+		return 0;
+
+	snapshot = geometry;
+	invalid_scene = app->scene;
+	invalid_scene.stockings[0].stretch = NULL;
+	return silk_test_check(
+		!silk_renderer_scene_build_geometry(&invalid_scene, &geometry) &&
+			memcmp(&geometry, &snapshot, sizeof(geometry)) == 0,
+		"invalid source scene leaves the previous inventory unchanged");
+}
+
 int main(void)
 {
 	if (!silk_test_input_owner_classification())
@@ -481,6 +556,8 @@ int main(void)
 		goto cleanup;
 
 	if (!silk_test_core_drag_and_fixed_step(&app))
+		goto cleanup;
+	if (!silk_test_renderer_scene_geometry(&app))
 		goto cleanup;
 
 	silk_core_app_destroy(&app);
