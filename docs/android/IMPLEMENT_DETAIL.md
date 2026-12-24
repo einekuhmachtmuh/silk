@@ -71,10 +71,10 @@
 後續預定 additions：
 
 - `src/platform/android/android_lifecycle.c`、`android_input.c`、`android_assets.c`、`android_debug.c`、`android_jobs.c`、`android_clock.c`。
-- `src/renderer/vulkan/` 下的 Vulkan device/surface/swapchain/resources/pipeline/draw/profile modules。
-- `shaders/vulkan/` 下的 GLSL source；build-time SPIR-V outputs 進入 `android/assets/shaders/`，不把 GLSL source 當 runtime binary。
+- `src/renderer/vulkan/`：已建立目錄骨架，目前只有 .gitkeep；後續放 Vulkan device/surface/swapchain/resources/pipeline/draw/profile modules。
+- `shaders/vulkan/`：已建立目錄骨架，目前只有 .gitkeep；放 GLSL source，編譯後 SPIR-V 輸出至 android/assets/shaders/。
 - `android/assets/textures/` 與 `android/assets/data/` 放經選定及版本化的 runtime payload。
-- `tests/android/` 下的 lifecycle/input/Vulkan/asset/device fixtures。
+- `tests/android/`：已建立目錄骨架，目前只有 .gitkeep；後續放 lifecycle/input/Vulkan/asset/device fixtures。
 
 本 branch 不預建 Gradle Wrapper、AGP project、CMakeLists 或 Ninja dependency。目前 NativeActivity/no-Dex skeleton 不需要 Java/Dex tooling。若未來因明確 UI/text-input 需求改用 GameActivity 或自訂 Java/Kotlin Activity，必須先實作 AAR／Java／DEX 與 dependency packaging；是否採 Gradle/AGP 另按實際依賴決定，native compiler/build graph 仍可由 ndk-build 控制。
 

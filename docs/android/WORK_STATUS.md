@@ -206,11 +206,13 @@ Activity 架構依 `docs/android/ACTIVITY_DECISION.md` 暫採 NativeActivity；�
 |---|---|---|
 | `android/package.properties` | 已建立 | 集中記錄暫定 applicationId、arm64-v8a、min/target SDK 31 與 package version；checker 與 Manifest／Application.mk 交叉比對 |
 | Android runtime asset tree | 已建立 | `android/assets/shaders/`、`textures/`、`data/` 目前只有 .gitkeep，不代表已有 SPIR-V 或 texture/data payload |
+| Vulkan／Android test source directories | 已建立空目錄 | `shaders/vulkan/`、`src/renderer/vulkan/`、`tests/android/` 目前只有 .gitkeep；不代表 GLSL、Vulkan renderer 或 Android tests 已實作 |
 | `android/ASSETS.md` | 已建立 | 區分 GLSL source、SPIR-V runtime asset、texture/data payload 與 AAssetManager 相對路徑 |
 | `scripts/build.sh` | 已更新 | 讀取 package properties；將 assets 一般檔案遞迴 staging／封裝，保留相對路徑，排除 .gitkeep；逐項檢查預期 APK archive entries |
 | `scripts/check_android_env.sh` | 已更新 | 驗證 package properties 格式、SDK／ABI policy、Manifest／Application.mk 一致性與 runtime asset directories |
 | WORK_PROMPT／BUILD_ENVIRONMENT／IMPLEMENT_PLAN／IMPLEMENT_DETAIL | 已更新 | 同步 package config、asset layout 與 packaging ownership |
 | 真實 NDK／AAPT2／APK 驗證 | 未執行 | 本工作環境未提供已確認的 NDK、SDK Platform 31、Build-Tools 與 signing inputs |
 | NativeActivity／AAssetManager runtime | 未執行 | 無 Android device；尚無 runtime asset loader，也沒有 Vulkan renderer/SPIR-V binaries |
+| 靜態腳本／mock fixture 驗證 | 已執行 | 兩支 script 的 bash -n 通過；mock checker 正向／ABI mismatch 測試通過；mock APK staging 驗證 nested/space-path assets 封裝、.gitkeep 排除；mock tools 不代表真實 build |
 
-本輪沒有修改 simulation、Windows renderer、HLSL、原始 texture 素材、`tests/compile.log` 或 `tests/debug.log`。Runtime asset packaging 只建立檔案路徑契約，不代表 shader compilation、texture decoding、AAssetManager loading 或 APK install/launch 已完成。
+本輪沒有修改 simulation、Windows renderer、HLSL、原始 texture 素材、`tests/compile.log` 或 `tests/debug.log`。Runtime asset packaging 只建立檔案路徑契約，不代表 shader compilation、texture decoding、AAssetManager loading 或 APK install/launch 已完成。bash -n、checker fixture 與 mock APK orchestration 不構成真實 NDK compiler、AAPT2、zipalign、apksigner 或裝置驗收。

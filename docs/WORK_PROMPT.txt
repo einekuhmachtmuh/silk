@@ -28,6 +28,7 @@ SILK Android 12 / AArch64 移植工作提示（native-armv8-dev）
 
 Graphics API 與 shader
 - Host graphics API 是 Vulkan；shader source language 使用 GLSL for Vulkan；build-time 編譯成 SPIR-V。Vulkan 不是 shader language，SPIR-V 不是 GPU 最終 machine code；不得保留 DXBC/HLSL runtime pipeline。
+- 專用目錄骨架為 shaders/vulkan/（GLSL source）、src/renderer/vulkan/（Vulkan backend）、tests/android/（Android tests）；目前只有 .gitkeep，不得把目錄存在誤報為 renderer、shader 或 tests 已實作。
 - 初始 target 為 Vulkan 1.1 environment；GLSL/SPIR-V version、compiler、entry point、stage、capabilities/extensions、descriptor set/binding、push constants、vertex/storage ABI 均需明確記錄。不得未經 capability gate 使用 Vulkan 1.2/1.3 features、Synchronization2、dynamic rendering、timeline semaphore 或 compute derivatives extension。
 - C/GLSL ABI 以 explicit layout、sizeof/offsetof/_Static_assert、SPIR-V reflection 驗證；不可猜測 vec3/std140/std430 packing。
 - Fragment derivatives 僅在規範允許的 fragment execution context 使用；precision qualifier 不保證 FP16。subgroup size、operations、features 必須 query；不可假設 warp width。
