@@ -117,7 +117,7 @@ APK runtime asset path 以 `AAssetManager` root-relative path 表示，例如 `s
 3. 使用者手動將裝置上的檔案複製到 repository，取代 `tests/debug.log`；保留原始內容，不做人工補寫、合併或修飾。
 4. 後續每次工作依 `WORK_PROMPT.txt` 先讀取完整 `tests/debug.log`，以其內容作為主要 Android runtime evidence，並將 build evidence 與之分開判讀。
 
-Logger 不再等到 shutdown 才第一次寫檔；可捕捉的 `SIGABRT`／`SIGBUS`／`SIGFPE`／`SIGILL`／`SIGSEGV` 會由 signal handler 使用 async-signal-safe `write`／`fsync` 記錄 fatal signal，再保留 signal 的預設終止行為。`SIGKILL`、LMK/process reclamation、force-stop、斷電、權限／儲存失敗，或 logger 成功啟動前發生的 crash 仍無法保證輸出。若 `tests/debug.log` 缺失、0 bytes、仍是舊檔或內容不完整，必須如實記錄，不能視為 PASS。助手不得代替使用者覆寫或生成這份實機紀錄。
+Logger 不等到 shutdown 才第一次寫檔：啟動時寫入 `SESSION_BEGIN` 與系統快照，每個 lifecycle event 都 flush/fsync；`APP_CMD_PAUSE`／`APP_CMD_STOP` 會在離開畫面時留下可立即複製的紀錄。正常銷毀或 event-loop error 會寫入 `SESSION_END`。Crash／force-stop／LMK 等若未執行 finish，最後已 flush 的資料仍在但沒有結束標記；這不會指出確切原因，需查 Android tombstone／logcat。為保留 Android debuggerd，本 logger 不安裝會覆蓋系統 fatal-signal handlers 的自訂 handler。若 `tests/debug.log` 缺失、0 bytes、仍是舊檔或內容不完整，必須如實記錄，不能視為 PASS。助手不得代替使用者覆寫或生成這份實機紀錄。
 
 ## 6. Current scaffold limitation
 

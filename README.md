@@ -40,7 +40,7 @@
 
 Native entry 使用 NDK android_native_app_glue 與 ALooper_pollOnce。Vulkan smoke 在有效 NativeActivity window 出現時，建立 Vulkan 1.1 instance、Android surface、支援 VK_KHR_swapchain 的 physical device、graphics/present queue、swapchain、image views、render pass、framebuffers 與同步物件；提交一次 clear command 並 present。Resize/configuration change 會完整重建 smoke renderer；acquire/present 遇到 OUT_OF_DATE／SUBOPTIMAL／SURFACE_LOST 時最多進行一次完整重建。這是單次 clear/present 平台驗證，不是持續 render loop 或 SILK 畫面。
 
-Debug logger 會在權限允許時 truncate 舊檔並持續寫入 lifecycle／fatal-signal diagnostics。
+Debug logger 會在權限允許時 truncate 舊檔，持續寫入 lifecycle events，並以 SESSION_BEGIN／SESSION_END 標記 native session；不覆蓋 Android debuggerd 的 fatal-signal handlers。
 
 目前**尚未**實作：
 
@@ -232,7 +232,7 @@ Debug build 會設定：
 
 #### 實機偵錯紀錄（主要取得方式）
 
-Debug APK 在首次取得「Allow access to manage all files」特殊存取權後，會於 logger 啟動時以 `O_TRUNC` 開啟 `/storage/emulated/0/debug.log`，完整覆蓋上一輪檔案，再寫入本次裝置／系統快照。執行期間持續記錄 lifecycle events，並在每次事件後 flush/fsync。離開 Silk 畫面（`APP_CMD_PAUSE`／`APP_CMD_STOP`）、Activity destroy、event-loop error，以及可捕捉的 fatal signals（`SIGABRT`、`SIGBUS`、`SIGFPE`、`SIGILL`、`SIGSEGV`）會留下事件或退出原因。若未授予權限或開檔失敗，錯誤會記錄在 logcat。
+Debug APK 在首次取得「Allow access to manage all files」特殊存取權後，會於 logger 啟動時以 `O_TRUNC` 開啟 `/storage/emulated/0/debug.log`，完整覆蓋上一輪檔案，再寫入本次裝置／系統快照。執行期間持續記錄 lifecycle events，並在每次事件後 flush/fsync。離開 Silk 畫面（`APP_CMD_PAUSE`／`APP_CMD_STOP`）、Activity destroy、event-loop error 都會留下事件；正常／event-loop-error 結束會寫入 `SESSION_END`。若 process 在寫入 `SESSION_END` 前 crash 或被終止，已持久化的 log 仍保留，但不會有結束標記；應以 Android tombstone／logcat 查明原因。Logger 不自行覆蓋 Android debuggerd 的 fatal-signal handlers，以免破壞系統 crash reporting。若未授予權限或開檔失敗，錯誤會記錄在 logcat。
 
 每次實機測試後，請從裝置手動將 `/storage/emulated/0/debug.log` 複製到 repository，**取代 `tests/debug.log`**，並保留原始內容。每個新的 NativeActivity native session 都會在權限確認後完整 truncate（既有 logger descriptor 使用 `ftruncate`，首次啟動使用 `O_TRUNC`）；同一個 Activity 的 pause/resume 不會清空 log。若新 session 無法確認權限或 truncate，logger 會停止寫入舊 session，並將原因記錄在 logcat。`SIGKILL`、LMK/process reclamation、force-stop、斷電、寫檔權限／儲存失敗，或 logger 啟動前發生的 crash，仍可能無法留下本次紀錄；不能保證捕捉所有異常終止。`tests/compile.log` 仍專門保存 build 輸出，兩者不可互相替代。
 

@@ -329,7 +329,7 @@ Crash、force-stop、斷電或 OS kill 不保證執行 logger；權限未授予�
 | System snapshot | source 已修改 | logger 啟動時寫入 Android Build、kernel、CPU 與 Vulkan physical-device diagnostics，並 flush/fsync |
 | 離開 Silk 畫面 | source 已修改 | `APP_CMD_PAUSE`／`APP_CMD_STOP` 事件即時寫入並 flush/fsync |
 | Activity／event-loop exit | source 已修改 | 記錄 `APP_CMD_DESTROY`、`ALOOPER_POLL_ERROR` 與 event-loop exit reason |
-| Fatal signal | source 已修改、待 compiler/device 驗證 | Debug handler 記錄 SIGABRT、SIGBUS、SIGFPE、SIGILL、SIGSEGV；之後重新送出 signal，保留 fatal termination |
+| Abnormal exit indication | source 已修改、待 compiler/device 驗證 | `SESSION_BEGIN`／`SESSION_END` 標記 session；未寫入 `SESSION_END` 表示沒有 orderly finish marker，須搭配 tombstone/logcat 判讀，不能單靠缺少 marker 判斷原因 |
 | Full overwrite | source 已修改、待實機驗證 | `O_TRUNC` 會清除上一輪檔案的舊尾端；權限不足或 open 失敗時不會假稱完成覆蓋 |
 | Release isolation | source/build policy 保持 | logger API 與 call sites 仍受 `SILK_DEBUG` 控制；Release 不編入 logger translation unit |
 | `tests/compile.log` | 已讀取、未修改 | 最新既有 log 有兩個 C source 的 `[arm64-v8a] Compile`、shared-library install、AAPT2／zipalign／apksigner／APK package checks；證據只涵蓋本次 logger source 修改之前的版本 |
@@ -339,8 +339,8 @@ Crash、force-stop、斷電或 OS kill 不保證執行 logger；權限未授予�
 
 - Logger 不再等到 native event loop 結束才第一次輸出；系統快照於啟動時寫入，lifecycle event 發生時即時持久化。
 - `APP_CMD_PAUSE` 對應離開前景，不等同 process 終止；使用者按 Home、切換 App 或返回 launcher 時，只要 Activity 收到 pause，便會記錄事件。
-- Fatal signal handler 僅覆蓋可捕捉的同步 fatal signals。`SIGKILL`、LMK、force-stop、斷電、permission/storage failure，以及 logger 啟動前 crash 不保證留下紀錄。
-- 每個新的 NativeActivity native session 都會在權限確認後 truncate 舊檔；若同一 process 重建 Activity，使用既有 descriptor 的 `ftruncate`。若權限檢查或 truncate 失敗，logger 會停用該 session 的一般／fatal-signal 寫入，舊檔不可當成新紀錄。
+- 不安裝自訂 fatal-signal handler，以免覆蓋 Android debuggerd。Logger 透過啟動快照與逐事件 flush 保留異常終止前的資料；Android crash signal／stack trace 由系統 tombstone/logcat 提供。
+- 每個新的 NativeActivity native session 都會在權限確認後 truncate 舊檔；若同一 process 重建 Activity，使用既有 descriptor 的 `ftruncate`。若權限檢查或 truncate 失敗，logger 會停用該 session 的寫入，舊檔不可當成新紀錄。
 - `tests/compile.log`、`tests/debug.log` 均未修改；本輪 source 尚未重新編譯，也未執行 Debug/Release APK build、安裝或實機 lifecycle/crash 測試。
 - Phase 2 Vulkan Android surface/swapchain smoke source 已接入；下一個 gate 是重新執行 Debug/Release NDK build 與 Android 實機驗證，尚未宣稱 Phase 2 PASS 或 SILK renderer 已完成。
 
@@ -365,3 +365,9 @@ Crash、force-stop、斷電或 OS kill 不保證執行 logger；權限未授予�
 - `vkQueueWaitIdle` 僅用於 one-shot smoke present 完成後的低頻同步與 teardown；不得直接複製到未來 steady-state frame loop。
 - Vulkan source 目前只完成靜態整合與 code inspection，尚未經 NDK compiler、validation layer、Android loader/driver 或實機測試。不得標記 Phase 2 PASS。
 - 新增 source 只在 Android.mk 加入；portable core、Windows D3D11 target、HLSL、assets 與 simulation source 未修改。
+
+
+### Android debuggerd compatibility correction
+
+- 本輪 code review 發現自行安裝 SIGABRT／SIGSEGV 等 handler 會覆蓋 Android debuggerd 已安裝的 handler，可能影響系統 tombstone/crash dump。已移除自訂 signal handler。
+- 現行方式是啟動時寫 `SESSION_BEGIN`、逐事件 flush/fsync、正常／event-loop-error 離開時寫 `SESSION_END`。異常終止前已 flush 的資料保留；缺少結束標記本身不是 crash 的充分證據，須配合 logcat/tombstone 與是否仍在背景判讀。
