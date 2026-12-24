@@ -211,7 +211,20 @@ Vulkan pipeline 和 shader 先以 deterministic correctness 為主。之後再�
 
 未通過上述 gate，不得把單一 compute kernel benchmark 當成整套模擬 GPU 化的理由。
 
-## 8. Rendering／resource lifecycle
+
+### 7.5 Mobile GPU 優化：以資料流與持續效能為中心
+
+Vulkan 的低階控制能力不等於自動更快。Android GPU 可能採 tile-based deferred rendering，也可能採其他架構；不得由 Android、Arm 或 Vulkan 版本推斷特定 GPU 結構。優化順序如下：
+
+1. **先量測 end-to-end frame**：分開記錄 CPU simulation、derived data、command recording、queue submit、GPU pass、present/frame pacing、等待與 thermal state。GPU timestamp 只涵蓋實際 query scope；不可把多個互相重疊的 scope 相加，也不可把單一 pass 時間稱為 frame time。
+2. **降低 external-memory traffic**：審核 attachment 的 loadOp/storeOp、transient attachment、depth/stencil 是否真的需要跨 render pass 保存、texture format/mip/sampling、dynamic geometry upload 與不必要的 full-resolution intermediate。DONT_CARE 只能用於後續不讀取的內容。
+3. **控制透明成本**：現有 hosiery 的 per-leg far/near ordering、back/front passes、blend 與 depth contract 是視覺基線。透明排序不能只因減少 draw call 而合併；先量測 overdraw、fragment cost、排序與畫面差異。若需 OIT，另立視覺／記憶體成本比較。
+4. **CPU submit 與 draw organization**：先消除重複 state／descriptor 更新、無效 draw、過量 command buffer submit；再測試 batching／instancing。避免將不同透明排序、不同 pipeline state 或不同 resource lifetime 的 pass 強行合併。
+5. **精度與格式**：GLSL mediump/lowp、16-bit arithmetic/storage、FP16 vertex/texture format 均是候選，不保證硬體採用較低精度或加速。每項變更須有 capability gate、numeric error bound、visual regression 與跨 GPU 實測。C11 solver 權威數值路徑不得為 shader precision hint 降精度。
+6. **Thermal／power**：記錄冷機與熱穩態 frame-time 分布、thermal status、CPU/GPU frequency（若可取得）與長時間表現。短時間 peak FPS 不能代表可持續效能；必要時評估 resolution scaling 或 quality tier，但不得默默改變固定 simulation step。
+7. **Vendor-specific path**：只有在 device/driver identity、extension/feature 與實機 profiler 證明收益後才允許；通用 Vulkan path 必須保持正確。不得以固定 subgroup size、tile size、cache line、bank count 或 occupancy 假設寫入通用演算法。
+
+\n## 8. Rendering／resource lifecycle\n\nAndroid renderer 的 resource lifetime 以 surface epoch 與 device lifetime 分開管理。Activity pause 不等於 Vulkan device destroyed；surface destroyed 不等於所有 device resource 必須重建。Swapchain 與其 image views/framebuffers 隨 surface extent、format 或 present mode 變更重建；device-local geometry、shader modules、pipeline cache 等只在 device lost 或相依 capability 改變時重建。任何持有舊 swapchain image、view、framebuffer 或 acquire semaphore 的 frame slot，在 GPU use 完成前不得回收。
 
 Renderer 將 Device-level resources 與 Surface/swapchain-dependent resources 分開：
 
@@ -235,7 +248,7 @@ Texture source 透過 AAssetManager 取得 bytes；Android NDK AImageDecoder 可
 - 支援 mouse/stylus 時，將其 button/scroll events 映射到同一 gesture contract；不得讓兩種輸入路徑持有兩份 camera owner。
 - Hit test 一律在可見 surface/遮擋規則下進行。Touch density、content insets、window size 與 Vulkan framebuffer size 需明確轉換，避免使用 dp 當 framebuffer pixel。
 
-## 10. Debug、profiling 與 diagnostics
+## 10. Debug、profiling 與 diagnostics\n\nVulkan validation layers 是開發期可選診斷，不是正式 APK runtime dependency。Debug build 可啟用 Khronos validation／synchronization validation（若環境提供），release path 不可因 layer 缺失而失敗。每次報告記錄 loader/driver/API version、GPU vendor/device ID、queue family、surface format/color space、swapchain mode、enabled extensions/features、shader compiler/version 與 build flags。
 
 Debug instrumentation 以 compile-time switch 限定；Release 不建立 CPU/GPU profiler query、validation-only memory 或 per-frame verbose logs。
 
@@ -251,7 +264,7 @@ Debug instrumentation 以 compile-time switch 限定；Release 不建立 CPU/GPU
 
 Perfetto/AGI/vendor GPU tools 是 diagnostics 工具，不是 app runtime dependency；device 是否支援某一 counters/profile extension 必須查詢。Android emulator/CI 只能先作 build/lifecycle smoke；最後 graphics/performance acceptance 必須在目標 physical GPU。
 
-## 11. Build、assets 與 packaging
+## 11. Build、assets 與 packaging\n\nShader pipeline 固定 glslc（NDK Vulkan shader compiler）或明確鎖定的 glslangValidator 版本及 target environment；產物為 Vulkan-compatible SPIR-V，不是 GLSL source、DXBC 或 GPU machine code。每個 shader 記錄 source hash、entry point、stage、SPIR-V target version、required capabilities/extensions、descriptor/push-constant ABI 與 compiler flags。APK 不攜帶 shader compiler。
 
 - 用單一 CMake shared-library target 建置主要 libsilk_android.so；core source 與 Android platform/Vulkan backends 用明確 source list。
 - Gradle/AGP 只處理 manifest、Activity、ABI/package、assets、native library integration。CMake 不複製整個 repository 內的 Windows source。
@@ -262,7 +275,7 @@ Perfetto/AGI/vendor GPU tools 是 diagnostics 工具，不是 app runtime depend
 - 以 llvm-readelf／llvm-nm／APK analyzer 檢查 ABI、ELF dependencies、symbol exports、package size 與 assets；不能只看 CMake 成功就宣稱 APK 輕量。
 - AAB/APK release variant 必須確認 native library 只包含 arm64-v8a，除非以後另行批准 ABI matrix。
 
-## 12. Implementation phases 與完成閘門
+## 12. Implementation phases 與完成閘門\n\n新增硬性 gate：renderer phase 前完成 GLSL/SPIR-V toolchain reproducibility；pipeline phase 前完成 C/GLSL descriptor、push constant、vertex input 與 storage layout ABI manifest；GPU optimization phase 前完成 baseline frame capture、GPU timestamp scope、CPU trace 與 thermal protocol。每個 gate 都須由自動測試或可重現實機紀錄驗證。
 
 本計畫按風險分層：先把 platform skeleton 跑通，再建立 Vulkan renderer，然後接回 core scene，最後優化。不得同時搬動整個 solver 與 GPU ownership。
 
