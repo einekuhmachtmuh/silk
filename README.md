@@ -3,6 +3,7 @@
 Native Windows C11 of
 https://play.liyue.io/filament/ 
 (i.e. silk.html)
+目標是Directx Feature Level 11_1(以Intel HD graphic 4400做開發)
 
 ## 建置
 請下載 MSYS2，並開啟 UCRT64 終端機後執行以下安裝指令:
