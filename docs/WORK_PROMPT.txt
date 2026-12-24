@@ -50,7 +50,7 @@ Vulkan renderer／mobile GPU
 - 記錄 cold/warm/thermal steady-state；peak FPS 不能代表 sustained performance。不得為 performance 偷改 simulation step 或降低視覺品質而不記錄。
 
 程式、文件與測試紀律
-- Repository path、Bash script path、文件中的路徑與指令範例一律採 Linux/POSIX 慣例：使用正斜線 `/`，不得使用 Windows 反斜線 `\\` 作為路徑分隔符，也不得混用兩種分隔符。無論 host 為 Linux 或 MSYS2，script 內部都維持 POSIX 路徑；只有呼叫 Windows 原生 `.cmd`／`.bat` 或 PowerShell 的邊界才可透過 `cygpath` 轉換，並集中在 wrapper 中處理，禁止手動拼接 Windows 路徑。
+- Repository path、Bash script path、文件中的路徑與指令範例一律採 Linux/POSIX 慣例：使用正斜線 `/`，不得使用 Windows backslash 作為路徑分隔符，也不得混用兩種分隔符。無論 host 為 Linux 或 MSYS2，script 內部都維持 POSIX 路徑；只有呼叫 Windows 原生 `.cmd`／`.bat` 或 PowerShell 的邊界才可透過 `cygpath` 轉換，並集中在 wrapper 中處理，禁止手動拼接 Windows 路徑。
 - 除非使用者明確要求或提示本輪可略過，否則開始任何實作、建置、除錯或文件修改前，都必須完整讀取 `tests/compile.log` 與 `tests/debug.log`。即使檔案為空、缺失或截斷，也要記錄實際狀態，不得推測其內容。
 - C 採 Allman style；tabs-only；命名遵守 docs/NAMING_CONVENTIONS.md。Android platform adapter、portable core、Vulkan renderer 三層責任清楚，避免為形式 DRY 合併不同 owner/lifetime/synchronization path。
 - 文件只做最小必要且不重複的修改；本文件與 VULKAN_GL_OPT_GUIDE 維持精簡索引式風格。數學式遵守 docs/GITHUB_MARKDOWN_LATEX_RULES.txt。
