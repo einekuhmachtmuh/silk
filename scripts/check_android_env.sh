@@ -19,7 +19,7 @@ warn() { echo "WARNING: $*" >&2; }
 info() { echo "[android-env] $*"; }
 
 [[ "\${MSYSTEM:-}" == "UCRT64" ]] || fail "Run from the MSYS2 UCRT64 terminal (MSYSTEM=UCRT64)."
-for tool in cygpath find grep sed; do
+for tool in cygpath find grep sed head wc tr; do
 	command -v "$tool" >/dev/null 2>&1 || fail "Required MSYS2 utility is missing: $tool"
 done
 
