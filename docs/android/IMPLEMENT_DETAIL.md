@@ -321,7 +321,7 @@ The 1/90 s simulation frequency is a model decision inherited from existing base
 
 **Threading decision:**保留多執行緒。Android Developers 的遊戲效能指引建議 Game Thread 與 Render Thread 分工，並視 workload 使用 worker threads；這是架構建議，不是執行緒數量或性能提升的保證。NativeActivity glue/event loop、Game Thread、Vulkan Render Thread 與 CPU workers 必須各自有明確 owner。現行 NativeActivity smoke entry 尚未建立獨立 Render Thread，也尚未呼叫 silk_jobs_init。
 
-Android backend 使用 Bionic pthread primitives（pthread_create、mutex、condition variable、join），不使用 Windows HANDLE／CRITICAL_SECTION。src/platform/android/android_jobs.c 已建立並加入 Android.mk；src/jobs.h 的 public API 保持不變。
+Android 官方遊戲 threading 文件建議 Game Thread／Render Thread 與 worker 分工，但不指定 native app 必須使用 pthread。因本專案採 native C11，backend 選用 NDK/Bionic 的 POSIX pthread primitives（pthread_create、mutex、condition variable、join），不使用 Windows HANDLE／CRITICAL_SECTION。NDK stable APIs 文件指出 pthread 功能由 libc 提供，不需額外 link libpthread。src/platform/android/android_jobs.c 已建立並加入 Android.mk；src/jobs.h 的 public API 保持不變。
 
 - parallel_for(N, grain, callback, context) 覆蓋每個 index exactly once，使用不重疊 half-open ranges。
 - Caller 參與其中一個 range；pool 未初始化、worker count 為零、queue enqueue 失敗或 batch synchronization primitive 初始化失敗時，使用 caller-thread fallback。
@@ -339,6 +339,7 @@ Android 官方依據：
 - Android Developers, **Better performance through threading**：https://developer.android.com/topic/performance/threads
 - Android Developers, **Optimize thermal and CPU performance with ADPF**：https://developer.android.com/games/optimize/adpf
 - Android NDK, **JNI tips**（native-created thread attachment）：https://developer.android.com/ndk/guides/jni-tips
+- Android NDK, **Native APIs**（pthread is part of libc）：https://developer.android.com/ndk/guides/stable_apis
 
 ### 6.2 Determinism/barrier tests
 
