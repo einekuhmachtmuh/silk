@@ -1,4 +1,4 @@
-> **Android branch legacy reference notice（2026-12-24）：**本文件是由舊 `native-d3d11-dev` source snapshot 建立的歷史 audit，內容中的 Win32／D3D11／HLSL／UCRT implementation、效能數字、branch links 與 Windows test results 均不是 `native-armv8-dev` 的 Android implementation 或驗收證據。僅可用來追溯 `silk.html` observable semantics、legacy geometry／solver／render intent 與移植時需要重新核實的 source mapping。Android target 的權威架構、API、Vulkan／GLSL ABI 與驗收以同目錄 `IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md` 為準；不要直接搬用舊 platform implementation。
+> **Android branch legacy reference notice（2026-12-24）：**本文件是由舊 `native-d3d11-dev` source snapshot 建立的歷史 audit，內容中的 Win32／D3D11／HLSL／UCRT implementation、效能數字、branch links 與 Windows test results 均不是 `native-armv8-dev` 的 Android implementation 或驗收證據。僅可用來追溯 `silk.html` observable semantics、legacy geometry／solver／render intent 與移植時需要重新核實的 source mapping。Android target 的權威架構、API、Vulkan／GLSL ABI 與驗收以父目錄 `../IMPLEMENT_PLAN.md`、`../IMPLEMENT_DETAIL.md` 為準；不要直接搬用舊 platform implementation。
 
 # SILK 參考：silk.html 的執行語意、數學模型與 native 實作映射
 
@@ -1519,7 +1519,7 @@ animate(ms) 的實際順序：
 
 ## 14.16 Native implementation source index
 
-本節是 source locator，不記錄逐輪進度。日期化 source slices、設計決策及當時驗證界線集中於 [WORK_LOG.md](../../WORK_LOG.md)；當前 build／runtime 狀態以 [WORK_STATUS.md](../WORK_STATUS.md) 為準。
+本節是 source locator，不記錄逐輪進度。日期化 source slices、設計決策及當時驗證界線集中於 [WORK_LOG.md](../../WORK_LOG.md)；當前 build／runtime 狀態以 [WORK_STATUS.md](../../WORK_STATUS.md) 為準。
 
 | Area | Current dev-branch source owners | Contract / evidence |
 |---|---|---|
