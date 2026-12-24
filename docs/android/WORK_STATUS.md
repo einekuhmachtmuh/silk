@@ -706,20 +706,45 @@ Implementation commit: e523015cc6ac2625e853a55c7845c34edd6d63ae — https://gith
 - Builder 採 temporary + commit；輸入無效時不覆蓋既有 output。Inventory 不擁有、不複製、不釋放來源 arrays；dirty skirt flush 可能重新建立 hem-facing mesh，因此未來每次 draw preparation 必須在 derived-data flush 後重新取得 views。
 - `android/jni/Android.mk` 與 `scripts/test_android_core.sh` 已加入 `renderer_scene.c`；`scripts/check_android_env.sh` 加入 source／build／test graph assertions；`tests/android/android_core_app_test.c` 加入 mesh mapping、stream ownership、side／flags 與 fail-atomic assertions。
 
-### 驗證與證據界線
+### 已保存的 build/device evidence（更正）
 
-- 本輪 source 與文件已透過 GitHub repository API 寫入指定 branch；但目前執行環境沒有 repository checkout。雖有 host GCC／Clang，不能在沒有工作樹時執行 host runner；環境亦沒有 `ndk-build`、Android SDK／Build-Tools 或 `adb`，故本輪沒有 host test、NDK build、APK install 或實機測試結果。
-- 最新保存的 `tests/compile.log`（102 lines）包含 `body_pose.c`、Android input adapter、arm64-v8a shared-library build、APK alignment、apksigner v3 與 ELF/package checks；它沒有本輪新加入的 `renderer_scene.c`，不構成本輪 module 的 build proof。
-- `tests/debug.log`（139 lines，UTC 2026-12-24T15:34:15Z）記錄 Xiaomi 22041219NY／Android 12／API 31／Mali-G57 MC2、Vulkan 1.1、CPU scene initialization、surface/swapchain smoke resize 及 CAMERA／STOCKING_DRAG／SKIRT_DRAG／BLOCKED owner events。檔案最後是 `APP_CMD_STOP`，沒有 `SESSION_END`；不能宣稱正常結束，也沒有 scene geometry draw 或可視衣料變形證據。
-- 本輪未修改 `tests/compile.log`、`tests/debug.log`，亦未修改 `android_vulkan_smoke.c`／`android_entry.c`。沒有新增 shader／SPIR-V、GPU buffers、Vulkan graphics pipeline、draw command 或 render loop；黑畫面仍由 clear-only Vulkan smoke 解釋。
+- `tests/compile.log` 目前為 105 lines，記錄 Windows/MSYS2 host、NDK 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0。arm64-v8a Debug compile list **包含 `renderer_scene.c`**；後續有 shared-library link/install、APK ZIP alignment、apksigner v3 signature verification、package 與 ELF dynamic-section checks。此 log 不證明 Release build。
+- `tests/debug.log` 目前為 135 lines，時間為 UTC 2026-12-24T15:54:17Z，裝置為 Xiaomi 22041219NY／Android 12 API 31／AArch64／Mali-G57 MC2，GPU driver 對應 Vulkan 1.1.177。Log 記錄 CPU scene initialization/validation、NativeActivity resume、Vulkan surface/swapchain smoke 與 resize recreation、CAMERA／STOCKING_DRAG／SKIRT_DRAG owner events，以及 pause／focus loss／window termination；最後有 `APP_CMD_DESTROY` 與 `SESSION_END status=normal reason=activity-destroyed`。
+- 上述 log 確認 renderer inventory source 已納入所保存的 Debug compile/package snapshot，且一個裝置 session 正常結束。它們沒有 scene geometry draw、Vulkan material pipeline 或可視衣料變形證據。
+- 本節未修改 `tests/compile.log`、`tests/debug.log`，亦未修改 `silk.html`、legacy reference、HLSL 或 Windows D3D11 source。
 
-### Source references
+### Renderer boundary
 
-- [renderer_scene.h](../../src/renderer_scene.h)
-- [renderer_scene.c](../../src/renderer_scene.c)
-- [Android.mk](../../android/jni/Android.mk)
-- [core host test runner](../../scripts/test_android_core.sh)
-- [environment source-graph checks](../../scripts/check_android_env.sh)
-- [core app regression fixture](../../tests/android/android_core_app_test.c)
-- [Vulkan/GLSL optimization guide](VULKAN_GL_OPT_GUIDE)
-- [implementation specification §7.7](IMPLEMENT_DETAIL.md#77-silk_renderer_scene_build_geometry)
+沒有 shader／SPIR-V、GPU buffers、Vulkan graphics pipeline、draw command 或持續 render loop。CPU fixed-step callback 仍不呼叫 Vulkan draw/present；黑畫面仍由 clear-only smoke 解釋。
+
+## 24. Vulkan GLSL toolchain 與 scene ABI v1（2026-12-25）
+
+### Source changes
+
+- 新增 `shaders/vulkan/scene.vert`、`scene.frag`：最小 directional-lit vertex/fragment ABI probe，使用 location 0/1 position／normal、set 0 binding 0 std140 frame UBO、fragment push constants。
+- 新增 `src/renderer/vulkan/scene_abi.h/.c`：C11 static assertions 固定 interleaved vertex 24 bytes、frame UBO 160 bytes 與 material push constants 32 bytes；明確標示 row-major camera MVP 必須轉置後再寫入 column-major UBO。
+- 新增 `scripts/build_vulkan_shaders.sh`：依 pinned NDK revision 與 host 選擇 shader-tools；以 Vulkan 1.1 target compile，要求 SPIR-V 1.3；執行 `spirv-val`。
+- 新增 `scripts/check_vulkan_shader_abi.py`：解析 SPIR-V binary instruction/decorations，核對 entry points、stage IO locations、descriptor binding、uniform block offsets/matrix layout 與 push-constant offsets，輸出 toolchain/source/binary hash manifest。
+- `scripts/build.sh` 將生成 SPIR-V 放在 build directory，stage 至 APK `assets/shaders/`；拒絕與現有 curated runtime assets 衝突。
+- `scripts/check_android_env.sh` 加入 NDK glslc／spirv-val、Python、shader source/script、ABI source graph checks；`android/jni/Android.mk` 編譯 `scene_abi.c`。
+- 更新 `android/ASSETS.md`、`docs/android/BUILD_ENVIRONMENT.md`、`IMPLEMENT_PLAN.md`、`IMPLEMENT_DETAIL.md` 與本文件；更正前一節過時的 logs 描述。
+
+### ABI contract
+
+- Vertex: stride 24, location 0 position vec3 offset 0, location 1 normal vec3 offset 12。
+- Frame UBO: set 0/binding 0, std140, size 160, mat4 offsets 0/64 and vec4 offsets 128/144; matrices column-major, matrix stride 16。
+- Fragment push constants: std430, two vec4 offsets 0/16, total size 32。
+- CPU geometry streams remain authoritative SoA arrays; future preparation must pack into explicit vertex ABI rather than casting borrowed scene pointers.
+
+### Verification boundary
+
+- Source／build scripts／documentation changes已寫入指定 branch；未執行 Python parser、glslc、spirv-val、NDK Debug／Release build、APK packaging 或 Android device run。
+- 本工作執行環境沒有 repository checkout、Android NDK／SDK／Build-Tools 或 adb，不能在此重現使用者的本機 build/device workflow。上一版 `tests/compile.log` 不含本輪新增 `scene_abi.c`；兩份 test logs 均未修改，也不能當成本輪 shader/ABI 驗證結果。
+- Shader pair 尚未由 app 載入；未建立 VkShaderModule、descriptor、pipeline、GPU buffer、draw/present 或 runtime asset loader。黑畫面仍是預期結果；本輪亦沒有實機畫面／效能驗收。
+
+### Next gate
+
+1. 在 pinned MSYS2 UCRT64／NDK 環境執行 `bash scripts/build.sh debug`，確認 shader-tools host path、GLSL compile、SPIR-V validation/reflection、C ABI compile、APK entry 與 package checks。
+2. 以同一工具鏈執行 Release build，確認 Debug profiler／diagnostics 不被引入。
+3. 將新 Debug APK 安裝至實機並取得全新 `debug.log`，確認既有 NativeActivity／Vulkan smoke 未受影響；此步仍不期待 scene 顯示。
+4. 下一階段才建立 AAssetManager／SPIR-V loader、Vulkan device-level shader/descriptor/pipeline resource owner、明確 static/dynamic GPU buffer upload 與 synchronization；首次 frame preparation/draw 必須同批加入 bounded CPU scopes 與 GPU timestamp ring。

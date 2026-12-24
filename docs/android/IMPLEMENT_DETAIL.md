@@ -939,3 +939,33 @@ At the time of this document update, the existing CPU macro adapter is Debug-onl
 - `src/body_pose.c` is now included in Android.mk and the portable CoreApp host runner. The environment checker asserts both source inclusion and CoreApp integration calls.
 - The new host fixtures cover fixed-step swing response/release decay and reflex-driven bilateral geometry/collider application. They have not been executed in this environment.
 - The checked-in `tests/compile.log` source list does contain `body_pose.c` and the relevant CoreApp/input modules; it is Debug compile/package evidence for that saved source snapshot, but it does not include the later `renderer_scene.c` inventory module. `tests/debug.log` demonstrates CPU scene startup, Vulkan smoke/resize and input-owner events; it contains no dedicated body-pose/reflex/swing assertion or visible geometry output, and ends at `APP_CMD_STOP` without `SESSION_END`. Do not infer pose visual correctness or normal session completion from it. No Vulkan scene draw pass is added here; black-screen behavior remains expected.
+
+
+## 22. Vulkan GLSL build 與第一版 scene ABI
+
+### 22.1 Toolchain contract
+
+- `scripts/build_vulkan_shaders.sh` uses the pinned NDK's `shader-tools/<host>/glslc` and `spirv-val`; host selection is Linux x86_64 or MSYS2 UCRT64. The installed NDK revision must exactly match `SILK_NDK_REVISION`.
+- Compile `shaders/vulkan/scene.vert` and `scene.frag` with `--target-env=vulkan1.1`. The generated module is expected to be SPIR-V 1.3; the ABI checker rejects a different version. Each module is then validated by `spirv-val --target-env vulkan1.1`.
+- Python reflection checks actual binary instructions/decorations, not only GLSL source text: entry-point execution models/name, stage locations and scalar/vector types, descriptor set/binding, Block structures, member offsets, ColMajor/MatrixStride, and push-constant offsets.
+- The build-only `scene-abi-manifest.txt` records NDK/compiler/validator versions and SHA-256 hashes for source and SPIR-V. No compiler, validator, Python runtime or source GLSL is copied into the APK.
+- `scripts/build.sh` places generated modules under `build/android/{debug,release}/shaders/`, then stages only `scene.vert.spv` and `scene.frag.spv` as APK assets. Existing curated assets with the same paths are rejected instead of overwritten.
+
+### 22.2 C / GLSL ABI version 1
+
+| Object | Host layout | GLSL/SPIR-V contract |
+|---|---|---|
+| `SilkVkSceneVertex` | 24 bytes; position[3] offset 0; normal[3] offset 12 | binding 0 stride 24; locations 0/1 are R32G32B32_SFLOAT at offsets 0/12 |
+| `SilkVkFrameUniform` | 160 bytes; members at 0/64/128/144 | set 0 binding 0; std140; mat4, mat4, vec4, vec4; matrices column-major with MatrixStride 16 |
+| `SilkVkMaterialPushConstants` | 32 bytes; vec4 members at 0/16 | fragment push-constant block; std430; two vec4 members |
+
+- C layouts are enforced by C11 `_Static_assert` in `scene_abi.h` and compiled into the Android native target through `scene_abi.c`.
+- Existing CPU scene data is SoA/non-interleaved. A future preparation stage must explicitly pack positions/normals into `SilkVkSceneVertex`; it must not cast or reinterpret borrowed CPU arrays as this struct.
+- `silk_camera_build_orthographic_mvp` emits the legacy row-major matrix convention. The GLSL uniform uses column-major matrices, so upload code must transpose the matrix explicitly and test known points before draw integration.
+- The frame UBO's base/ring offset must satisfy queried `minUniformBufferOffsetAlignment`; the C struct's natural alignment does not establish Vulkan descriptor-offset alignment. Push-constant range must be checked against `maxPushConstantsSize` before pipeline creation.
+
+### 22.3 Renderer boundary
+
+The shader pair is a minimal directional-lit ABI probe with linear RGBA material input and one opacity multiplier. It is not the final HOSIERY optical/material shader, does not sample textures, and does not implement per-leg far/near ordering, back/front passes, shadowing, skin receiver behavior, alpha blend state or color management. The build packages the validated modules but current Android code does not load them or create shader modules, descriptor sets, pipeline layouts, graphics pipelines, vertex buffers or draw commands. The expected display therefore remains the existing one-shot clear-only Vulkan smoke.
+
+The first future command-recording/draw change must add bounded Debug CPU scopes and a fence-protected GPU timestamp query ring in the same implementation chunk, as required by §18.4. This ABI/toolchain step does not add frame preparation or rendering hot-path instrumentation.

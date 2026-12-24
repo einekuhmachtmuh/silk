@@ -250,10 +250,10 @@ grep -q 'android:hasCode="false"' android/AndroidManifest.xml || fail "NativeAct
 grep -q 'android.app.lib_name' android/AndroidManifest.xml || fail "Manifest must name the silk_android native library."
 grep -q 'android:theme="@android:style/Theme.Material.NoActionBar"' android/AndroidManifest.xml || fail "Manifest must use a framework theme; project AppTheme resource is not defined."
 
-info "NDK project prerequisites found. Build orchestration can proceed."
-info "This check does not establish that the selected NDK/SDK tools successfully compile or package the application."
-
 grep -q 'scene_abi.c' android/jni/Android.mk || fail "Android.mk must compile the Vulkan scene ABI assertions."
 grep -q 'build_vulkan_shaders.sh' scripts/build.sh || fail "APK build must invoke the pinned Vulkan GLSL/SPIR-V toolchain."
 grep -q 'scene.vert.spv' scripts/build.sh || fail "APK packaging must stage generated vertex SPIR-V."
 grep -q 'scene.frag.spv' scripts/build.sh || fail "APK packaging must stage generated fragment SPIR-V."
+info "NDK project prerequisites found. Build orchestration can proceed."
+info "This check does not establish that the selected NDK/SDK tools successfully compile or package the application."
+

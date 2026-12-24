@@ -48,14 +48,14 @@ JDK：
 - `java` 與 `keytool`。NativeActivity bootstrap 沒有 Java source，因此不需要 javac 或 d8；apksigner 的 Windows batch wrapper 仍須可找到 Java runtime。
 - 若設定 `JAVA_HOME`，應指向完整 JDK root。
 
-只有在 repository 加入 Vulkan GLSL source 後，才要求 `glslc`；SPIR-V validation pipeline 建立後才要求 `spirv-val`。目前 repo 仍只有 legacy HLSL，不能把它交給 Vulkan shader compiler。
+目前建置已要求 pinned NDK 內的 `shader-tools/<host>/glslc` 與 `spirv-val`，並要求 Python 3 執行 SPIR-V ABI reflection。工具路徑依 Linux x86_64 或 MSYS2 UCRT64 host 選取；NDK revision 必須與 `SILK_NDK_REVISION` 完全相同。
 
 ## 3. Build layout and commands
 
 Native build files：
 - `android/jni/Application.mk`：`APP_ABI=arm64-v8a`、`APP_PLATFORM=android-31`、`APP_STL=none`。
-- `android/jni/Android.mk`：single `silk_android` shared library、explicit Android entry／pthread jobs／Vulkan smoke source list、Debug-only diagnostics source、NDK `android_native_app_glue` 與 `-lvulkan` loader link；`src/` 會加入 include path。Android Bionic pthread 由 `libc.so` 提供，不額外 link `-lpthread`。
-- `scripts/check_android_env.sh` 同時檢查 Android jobs source 存在且已列入 Android.mk；此靜態檢查不代替 NDK compiler build。
+- `android/jni/Android.mk`：single `silk_android` shared library、explicit Android entry／pthread jobs／CPU scene／Vulkan smoke／scene ABI source list、Debug-only diagnostics source、NDK `android_native_app_glue` 與 `-lvulkan` loader link；`src/` 會加入 include path。Android Bionic pthread 由 `libc.so` 提供，不額外 link `-lpthread`。
+- `scripts/check_android_env.sh` 檢查 Android jobs／scene ABI source graph、GLSL sources、shader scripts，以及 pinned NDK 的 `glslc`／`spirv-val`；此靜態檢查不代替實際 shader compile 或 NDK compiler build。
 - `android/AndroidManifest.xml`：NativeActivity、native library name、minSdk baseline。
 - `android/package.properties`：applicationId、ABI、min/target SDK 與 package version；checker 會比對 Manifest／Application.mk。
 - `android/assets/shaders/`、`android/assets/textures/`、`android/assets/data/`：APK runtime asset root；目前只有目錄 placeholders，尚無 Vulkan SPIR-V 或 Android-ready texture/data payload。
@@ -97,7 +97,8 @@ Optional：
 2. 將輸出的所有 `.flat` 檔案作為一般 input-file arguments 傳給 `aapt2 link`（不是 overlay-only 的 `-R` 參數），與 manifest、SDK Platform 31 的 `android.jar` 一起建立 unsigned base APK。
 3. zip 將未壓縮的 `lib/arm64-v8a/libsilk_android.so` 加入 package；`android/assets/` 的一般檔案遞迴加入 APK `assets/`，保留相對路徑並使用 ZIP compression；空目錄與 `.gitkeep` 不入包。
 4. `zipalign -P 16` 將未壓縮 `.so` 對齊 16 KiB page boundary，且必須在簽署前執行；apksigner sign 簽署；再執行 `zipalign -c -P 16`、apksigner verify、unzip entry check 及 llvm-readelf。
-5. Release APK 使用明確提供的 signing key；沒有 key 時 build fail-fast，不輸出假裝可發布的 unsigned release APK。
+5. `scripts/build_vulkan_shaders.sh` 以 pinned NDK 的 `glslc --target-env=vulkan1.1` 產生 SPIR-V 1.3，執行 `spirv-val --target-env vulkan1.1`，再由 Python reflection checker 驗證 stage、vertex locations、descriptor set/binding、std140 member offsets、column-major matrix stride 與 push-constant offsets。輸出及 tool/source/binary hash manifest 留在 `build/android/{debug,release}/shaders/`。
+6. Release APK 使用明確提供的 signing key；沒有 key 時 build fail-fast，不輸出假裝可發布的 unsigned release APK。
 
 APK runtime asset path 以 `AAssetManager` root-relative path 表示，例如 `shaders/<name>.spv`、`textures/<name>`、`data/<name>`。scripts 只負責封裝已存在 payload，不負責編譯 GLSL、驗證 SPIR-V 或轉換 texture。
 
@@ -112,7 +113,7 @@ APK runtime asset path 以 `AAssetManager` root-relative path 表示，例如 `s
 - Host-only CPU core regression：`bash scripts/test_android_core.sh`；編譯 body_pose、core_app、profile／geometry／scene、stocking／skirt、renderer_pick／renderer_scene 與 Android POSIX pthread jobs backend，覆蓋 scene initialization/ownership、borrowed-pointer rebase、picker transaction、renderer 11-mesh inventory／stream ownership／fail-atomic behavior 與 teardown。這是 POSIX host test，不是 Android/Bionic test；新增 fixture 在執行前仍只是待測，不代表 PASS。
 - Host-only touch regression：bash scripts/test_android_touch.sh；編譯 math.c、camera.c、touch_gesture.c 與 android_touch_gesture_test.c，覆蓋 yaw/pitch、Centroid pan、atan2 roll、ratio zoom、pointer reorder/third-pointer/no-promotion。這些 host runners 均可用 CC=clang 切換 compiler，或設定 SILK_TEST_SANITIZERS=1 啟用 AddressSanitizer／UndefinedBehaviorSanitizer；不使用 NDK，也不驗證 Bionic。
 - SILK_BUILD_TESTS=1 仍由 Android.mk 拒絕；尚無 Android/Bionic device test target。Host regression runner 不代表 Android regression suite PASS，Debug build 也不是 native regression suite PASS。
-- `scripts/build.sh` 會檢查 NDK output、APK signature、ZIP alignment、native library entry 與 ELF dynamic section；這些只是 build/package gate，不代表 APK 已在 Android device 安裝、啟動或通過 Vulkan runtime test。
+- `scripts/build.sh` 會檢查 NDK output、shader compile／SPIR-V validation／ABI reflection、APK signature、ZIP alignment、native library 與 generated SPIR-V entries、ELF dynamic section；這些只是 build/package gate，不代表 APK 已在 Android device 安裝、啟動或通過 Vulkan runtime test。
 - `tests/compile.log` 保存 build／package command output；`tests/debug.log` 是 Android 實機 runtime diagnostics 的主要證據檔。兩者均須按內容中的 host／command／toolchain／target 判讀，不可依檔名假定平台。
 
 ### Android debug.log handoff
@@ -126,15 +127,13 @@ Logger 不等到 shutdown 才第一次寫檔：啟動時寫入 `SESSION_BEGIN` �
 
 ## 6. Current scaffold limitation
 
-`tests/compile.log`（102 lines）記錄 Windows/MSYS2 host、NDK 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0；arm64-v8a Debug source compile list 已包含 `body_pose.c`、`android_input.c`、`core_app.c`、profile／geometry／scene、stocking／skirt、renderer_pick、Android jobs 與 Vulkan smoke。Shared-library link/install、APK alignment、apksigner v3 verification、package 與 ELF dynamic-section checks 均有成功輸出。這份 log 不包含本輪新增的 `renderer_scene.c`，所以不能作為本輪 inventory module 的 build proof；Release build 亦未由這份 log 證明。
+`tests/compile.log`（105 lines）記錄 Windows/MSYS2 host、NDK 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0；arm64-v8a Debug compile list **包含 `renderer_scene.c`**，並有 shared-library link/install、APK ZIP alignment、apksigner v3 verification、package 與 ELF dynamic-section checks。此 log 不包含本輪新增的 `scene_abi.c`，亦沒有 GLSL/SPIR-V compile evidence；Release build 未由此 log 證明。
 
-`tests/debug.log`（139 lines，UTC 2026-12-24T15:34:15Z）記錄 Xiaomi 22041219NY／Android 12／API 31／AArch64／Mali-G57 MC2、Vulkan 1.1.177、CPU scene initialization/validation、surface/swapchain smoke 與 resize recreation，以及 CAMERA、STOCKING_DRAG、SKIRT_DRAG、BLOCKED owner events 和 drag end。最後一筆是 `APP_CMD_STOP`，沒有 `SESSION_END`，所以不能將這個 session 描述為正常結束。Log 也沒有 scene geometry draw 或可視衣料變形證據。
+`tests/debug.log`（135 lines，UTC 2026-12-24T15:54:17Z）記錄 Xiaomi 22041219NY／Android 12／API 31／AArch64／Mali-G57 MC2、Vulkan 1.1.177、CPU scene initialization/validation、surface/swapchain smoke 與 resize recreation，以及 CAMERA、STOCKING_DRAG、SKIRT_DRAG owner events。最後包含 `APP_CMD_DESTROY` 與 `SESSION_END status=normal reason=activity-destroyed`。這證明保存紀錄中的 NativeActivity session 正常結束，不代表有 scene geometry draw 或可視衣料變形。
 
-目前 Android input source 已將 CPU nearest-hit picker 接到 ACTION_DOWN：只 pick 一次並保存 captured hit；background 才取得 camera owner，stocking／outer skirt 分別可取得 drag owner，waistband／hem-facing／body／briefs 為 blocked，invalid pick fail-closed。Non-camera owner 持有到 UP/CANCEL，MOVE 不重新 hit-test。CoreApp 已接入 body pose/reflex/swing、stocking/skirt solver 與 CPU derived data。
+目前 CPU renderer inventory 已包含 11 個 non-owning mesh views。新增的 Vulkan scene shader pair 與 C ABI contract 只建立第一個 build/reflection gate：shader 尚未載入、沒有 VkShaderModule／descriptor／pipeline／GPU geometry buffer／draw command，也沒有 AAssetManager loader 或持續 render loop。因此黑畫面仍是預期行為。
 
-本輪新增 `renderer_scene.c/.h`，將 torso、bilateral leg skin、pelvic saddle、briefs、skirt outer／hem-facing／waistband、bilateral hosiery 整理成 11 個 non-owning CPU mesh views；Android.mk、host core runner、environment checker 與 core regression fixture 已接線。這只是 source-level geometry inventory，尚未重建或執行。
-
-Vulkan backend 仍只有 surface/swapchain one-shot clear/present smoke：沒有 AAssetManager scene asset loading、GLSL/SPIR-V payload、C/GLSL ABI manifest、CPU-to-GPU geometry upload、graphics pipeline、material pass、scene draw 或持續 render loop。因此目前黑畫面仍是預期的 renderer 限制。不得把 CPU simulation frame callback 或 renderer inventory 說成 Vulkan rendering。
+本次新增的 toolchain／ABI source 尚未由本工作環境實際執行。此環境沒有 repository checkout、Android NDK／SDK／Build-Tools 或 adb；`tests/compile.log` 與 `tests/debug.log` 均早於本次新增 source，不能代替本輪 build 或裝置驗證。
 
 官方參考：
 - Android NDK, **The ndk-build script** — https://developer.android.com/ndk/guides/ndk-build
