@@ -810,7 +810,6 @@ int silk_android_debug_log_start(ANativeActivity *activity)
 
 	silk_android_debug_log_file = file;
 	silk_android_debug_log_session_ready = 1;
-	silk_android_debug_install_fatal_signal_handlers();
 	silk_android_debug_write_system_info(env, file, activity);
 	silk_android_debug_log_sync();
 	silk_android_debug_log_event("SESSION_BEGIN: NativeActivity native session started.");
@@ -841,7 +840,6 @@ int silk_android_debug_log_begin_session(ANativeActivity *activity)
 	if (access != 1)
 	{
 		silk_android_debug_log_session_ready = 0;
-		silk_android_debug_log_fd = -1;
 		__android_log_print(
 			ANDROID_LOG_ERROR,
 			SILK_ANDROID_LOG_TAG,
@@ -868,7 +866,6 @@ int silk_android_debug_log_begin_session(ANativeActivity *activity)
 		return 0;
 	}
 
-	silk_android_debug_log_fd = fd;
 	silk_android_debug_log_session_ready = 1;
 	silk_android_debug_write_system_info(env, silk_android_debug_log_file, activity);
 	silk_android_debug_log_sync();
