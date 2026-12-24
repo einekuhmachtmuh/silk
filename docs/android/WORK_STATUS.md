@@ -325,7 +325,7 @@ Crash、force-stop、斷電或 OS kill 不保證執行 logger；權限未授予�
 
 | 工作項目 | 狀態 | 證據／限制 |
 |---|---|---|
-| Logger session start | source 已修改 | 成功取得 all-files access 後，以 `O_TRUNC` 開啟 `/storage/emulated/0/debug.log`，每個 process logger session 只 truncate 一次 |
+| Logger session start | source 已修改 | 成功取得 all-files access 後，以 `O_TRUNC` 開啟 `/storage/emulated/0/debug.log`，每個 NativeActivity native session 都完整 truncate 一次；pause/resume 不會 truncate |
 | System snapshot | source 已修改 | logger 啟動時寫入 Android Build、kernel、CPU 與 Vulkan physical-device diagnostics，並 flush/fsync |
 | 離開 Silk 畫面 | source 已修改 | `APP_CMD_PAUSE`／`APP_CMD_STOP` 事件即時寫入並 flush/fsync |
 | Activity／event-loop exit | source 已修改 | 記錄 `APP_CMD_DESTROY`、`ALOOPER_POLL_ERROR` 與 event-loop exit reason |
@@ -340,9 +340,9 @@ Crash、force-stop、斷電或 OS kill 不保證執行 logger；權限未授予�
 - Logger 不再等到 native event loop 結束才第一次輸出；系統快照於啟動時寫入，lifecycle event 發生時即時持久化。
 - `APP_CMD_PAUSE` 對應離開前景，不等同 process 終止；使用者按 Home、切換 App 或返回 launcher 時，只要 Activity 收到 pause，便會記錄事件。
 - Fatal signal handler 僅覆蓋可捕捉的同步 fatal signals。`SIGKILL`、LMK、force-stop、斷電、permission/storage failure，以及 logger 啟動前 crash 不保證留下紀錄。
-- 新 process 只有在權限確認、檔案成功開啟後才會 truncate 舊檔。若未能成功開啟，舊檔可能保留；必須查看 logcat，不能將舊檔當成新紀錄。
+- 每個新的 NativeActivity native session 都會在權限確認後 truncate 舊檔；若同一 process 重建 Activity，使用既有 descriptor 的 `ftruncate`。若權限檢查或 truncate 失敗，logger 會停用該 session 的一般／fatal-signal 寫入，舊檔不可當成新紀錄。
 - `tests/compile.log`、`tests/debug.log` 均未修改；本輪 source 尚未重新編譯，也未執行 Debug/Release APK build、安裝或實機 lifecycle/crash 測試。
-- Logger 之後的下一階段仍是 Phase 2 Vulkan Android surface/swapchain smoke；目前不宣稱 Vulkan renderer 已實作。
+- Phase 2 Vulkan Android surface/swapchain smoke source 已接入；下一個 gate 是重新執行 Debug/Release NDK build 與 Android 實機驗證，尚未宣稱 Phase 2 PASS 或 SILK renderer 已完成。
 
 
 ## 13. 2026-12-24 Vulkan 1.1 Android surface/swapchain smoke implementation
