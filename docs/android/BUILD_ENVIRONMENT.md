@@ -33,7 +33,7 @@ NDK：
 
 Android SDK：
 - `platforms/android-31/android.jar`。
-- 指定 Build-Tools directory，含 `aapt2`、`zipalign`、`apksigner`。
+- 指定支援 `zipalign -P 16` 的 Build-Tools directory，含 `aapt2`、`zipalign`、`apksigner`。
 - Host `zip` 與 `unzip`。
 
 JDK：
@@ -84,7 +84,7 @@ Optional：
 1. aapt2 compile `android/res/values/strings.xml`。
 2. aapt2 link manifest/resource table，建立 binary manifest 和 unsigned base APK。
 3. zip 將未壓縮的 `lib/arm64-v8a/libsilk_android.so` 與後續 assets 加入 package。
-4. zipalign 在簽署前對齊；apksigner sign 簽署；再執行 zipalign check、apksigner verify、unzip entry check 及 llvm-readelf。
+4. `zipalign -P 16` 將未壓縮 `.so` 對齊 16 KiB page boundary，且必須在簽署前執行；apksigner sign 簽署；再執行 `zipalign -c -P 16`、apksigner verify、unzip entry check 及 llvm-readelf。
 5. Release APK 使用明確提供的 signing key；沒有 key 時 build fail-fast，不輸出假裝可發布的 unsigned release APK。
 
 目前 manifest 使用 Android framework NativeActivity，`android:hasCode=false`，不含 Java/Kotlin component，因此 AAPT2 output 無需 DEX。若將來改用 GameActivity、增加 Java/Kotlin bridge，或要產生 AAB，必須把 DEX/Gradle/Bundletool 等新增流程明確納入，不能沿用此 no-Dex pipeline 假裝支援。

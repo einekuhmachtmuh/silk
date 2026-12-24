@@ -180,7 +180,7 @@ Windows branch 原有 docs/WORK_STATUS.md、docs/IMPLEMENT_PLAN.md、docs/IMPLEM
 | NDK build backend | scaffold 完成 | 新增 Android.mk/Application.mk；目前僅編譯 Android lifecycle smoke entry，不包含 portable core |
 | NativeActivity bootstrap | source scaffold 完成 | 新增 Manifest、AAPT2 string resource、android_main lifecycle entry；只處理 lifecycle log，不是完整 app |
 | Build orchestration | 已修改 | build.sh 直接調用 Linux ndk-build 或 MSYS2 PowerShell → ndk-build.cmd；Debug/Release 分離 NDK outputs |
-| APK packaging | script scaffold 完成 | aapt2 compile/link → zip native library → zipalign → apksigner → ZIP/ELF checks；Release 必須提供 key |
+| APK packaging | script scaffold 完成 | aapt2 compile/link → zip native library → `zipalign -P 16` → apksigner → ZIP/ELF checks；Release 必須提供 key |
 | Environment checker | 已修改 | 支援 Linux x86_64 與 MSYS2 UCRT64；檢查 NDK revision、SDK Platform 31、Build-Tools、JDK/keytool、zip/unzip |
 | Gradle/CMake/Ninja | 不再需要 | 本輪 native build 與 NativeActivity no-Dex package path 移除這些依賴；未建立 Gradle files |
 | Android portable core/tests/Vulkan renderer | 未開始 | Android.mk 只列 smoke entry；`SILK_BUILD_TESTS=1` 明確拒絕 |
@@ -197,4 +197,4 @@ Windows branch 原有 docs/WORK_STATUS.md、docs/IMPLEMENT_PLAN.md、docs/IMPLEM
 
 ### 驗證界線
 
-本輪應區分 shell/mock 驗證與真正 Android build。僅當實際 host 有可匹配的 NDK、SDK Platform 31、Build-Tools、JDK 與 signing inputs 時，才可宣稱 NDK/APK gate PASS。Linux bash syntax、mock NDK driver、mock aapt2/apksigner 或文件一致性檢查都不能替代真實 compiler、Android APK verifier 或裝置 launch test。
+本輪應區分 shell/mock 驗證與真正 Android build。僅當實際 host 有可匹配的 NDK、SDK Platform 31、Build-Tools、JDK 與 signing inputs 時，才可宣稱 NDK/APK gate PASS。Linux bash syntax、C stub syntax、GNU Make stub parse、mock NDK driver、mock aapt2/apksigner 或文件一致性檢查都不能替代真實 compiler、Android APK verifier、16 KiB page alignment 或裝置 launch test。

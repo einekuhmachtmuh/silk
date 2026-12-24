@@ -788,7 +788,7 @@ The following official references were checked for planning; no long verbatim qu
 
 1. aapt2 compile/link 產生 resources 與 binary manifest 的 unsigned base APK。
 2. zip 將 `lib/arm64-v8a/libsilk_android.so` 與後續 assets 加入 package；native library 不壓縮。
-3. zipalign 在簽署前執行，並以 `zipalign -c` 驗證。
+3. zipalign 使用 `-P 16` 將未壓縮 `.so` 對齊 16 KiB page boundary，且必須在簽署前執行；之後以 `zipalign -c -P 16` 驗證。
 4. apksigner 對 Debug／Release APK 簽署，再用 `apksigner verify` 驗證。
 5. unzip 檢查 native entry path；llvm-readelf 保存主 ELF dynamic section。device install/launch 和 Android runtime 測試仍須獨立執行。
 

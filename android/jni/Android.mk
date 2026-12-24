@@ -14,7 +14,7 @@ else
 endif
 
 ifeq ($(SILK_BUILD_TESTS),1)
-	$(error SILK_BUILD_TESTS=1 is not supported yet: portable Android test targets have not been implemented)
+$(error SILK_BUILD_TESTS=1 is not supported yet: portable Android test targets have not been implemented)
 endif
 
 LOCAL_STATIC_LIBRARIES := android_native_app_glue

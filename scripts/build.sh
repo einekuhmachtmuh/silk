@@ -187,7 +187,7 @@ cp "$native_library" "$staging/lib/arm64-v8a/libsilk_android.so"
 	zip -q -0 "$base_apk" lib/arm64-v8a/libsilk_android.so
 )
 cp "$base_apk" "$unsigned_apk"
-"$zipalign" -f -p 4 "$unsigned_apk" "$aligned_apk"
+"$zipalign" -P 16 -f -v 4 "$unsigned_apk" "$aligned_apk"
 
 if [[ "$mode" == debug ]]; then
 	debug_keystore="$repo_root/build/android/debug.keystore"
@@ -216,7 +216,7 @@ else
 		--out "$final_apk" "$aligned_apk"
 fi
 
-"$zipalign" -c -v -p 4 "$final_apk"
+"$zipalign" -c -P 16 -v 4 "$final_apk"
 run_apksigner "$apksigner" verify --verbose --print-certs "$final_apk"
 unzip -Z1 "$final_apk" | grep -Fx 'lib/arm64-v8a/libsilk_android.so' >/dev/null
 "$readelf" -d "$native_library" > "$package_root/native-dynamic-section.txt"

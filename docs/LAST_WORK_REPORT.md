@@ -6,7 +6,7 @@
 
 1. `scripts/build.sh` 直接調用 NDK `ndk-build`（Linux）或 `ndk-build.cmd`（MSYS2 UCRT64）。
 2. `android/jni/Android.mk` 與 `Application.mk` 定義 native target、ABI 與 API level。
-3. 使用 Android SDK Build-Tools 的 `aapt2`、`zipalign`、`apksigner` 手動建立與簽署 APK；不使用 Gradle、AGP、CMake、Ninja 管理 native build graph。
+3. 使用 Android SDK Build-Tools 的 `aapt2`、`zipalign -P 16`、`apksigner` 手動建立與簽署 APK，對未壓縮 `.so` 做 16 KiB page alignment；不使用 Gradle、AGP、CMake、Ninja 管理 native build graph。
 4. 初始 APK scaffold 使用 NativeActivity + NDK `android_native_app_glue`，因此不需要 Java source 或 DEX。
 
 **目前建立的是 build／package smoke scaffold，不是已完成的 Android application port。** Native target 只編譯 lifecycle logging entry；portable simulation core、touch input、asset loader、Vulkan renderer、SPIR-V pipeline 均未納入。
@@ -38,11 +38,18 @@
 - 本工作執行環境為 Linux x86_64，但沒有可用的 Android NDK/SDK Platform 31/Build-Tools。故沒有真正執行 ndk-build、AAPT2、zipalign、apksigner、APK installation 或 Android device launch。
 - `bash -n` 已通過 `scripts/build.sh` 與 `scripts/check_android_env.sh`。
 - `clang -std=c11 -Wall -Wextra -Wpedantic -Werror -fsyntax-only` 對 entry source 使用臨時 Android API declarations 通過；這不是 Android NDK sysroot/ABI build。
-- Mock SDK/NDK harness 執行 `check_android_env.sh --environment-only`、Debug、Release 與 clean orchestration 均通過；mock ndk-build、aapt2、zipalign、apksigner 只驗證命令編排，不驗證真實 compiler、APK signing 或 APK parser。
+- GNU Make stub harness 通過 Android.mk 的正常 module parse，且證實 `SILK_BUILD_TESTS=1` 會以預期診斷 fail-fast；此測試沒有執行 NDK 自帶 Makefile/import module。
+- Mock SDK/NDK harness 執行 `check_android_env.sh --environment-only`、Debug、Release 與 clean orchestration 均通過；mock ndk-build、aapt2、zipalign、apksigner 只驗證命令編排，不驗證真實 compiler、APK signing 或 APK parser。Mock aligner 只模擬工具介面，沒有證明真實 16 KiB alignment。
+- 實際 script 使用 `zipalign -P 16`，並在簽署前處理、簽署後再次檢查；真實 Build-Tools 是否支援該旗標及 APK 是否符合 16 KiB page alignment，仍須在 Android SDK 環境驗證。
 - 沒有執行 MSYS2 UCRT64／Windows `ndk-build.cmd` 路徑；PowerShell quoting 與 Windows executable invocation 仍需使用者 host 實測。
 - 沒有建立完整 portable core test targets、Android lifecycle/input automated tests、Vulkan renderer/surface/swapchain、GLSL/SPIR-V assets 或 APK/runtime visual/performance acceptance。
 - 沒有修改 `tests/compile.log`、`tests/debug.log`；兩者仍是 Windows D3D11 historical baseline。
 - 沒有修改既有 Windows `Makefile`、`src/debug.c`、`src/debug.h`、HLSL 或 legacy renderer source。
+
+## Git commits
+
+- Initial ndk-build／APK scaffold and policy switch: https://github.com/einekuhmachtmuh/silk/commit/0e1a0feadb325a7b4d370e959497e03be1a43985
+- Windows batch exit-code propagation fix: https://github.com/einekuhmachtmuh/silk/commit/803ab3bdf18f019d9d4439a5152a2b010633306f
 
 ## 官方技術依據
 
@@ -52,5 +59,5 @@
 - Android NDK, **Concepts**：https://developer.android.com/ndk/guides/concepts
 - Android Developers, **AAPT2**：https://developer.android.com/tools/aapt2
 - Android Developers, **Command-line tools**：https://developer.android.com/tools
-- Android Developers, **zipalign**：https://developer.android.com/tools/zipalign
+- Android Developers, **zipalign**（16 KiB `.so` page alignment）：https://developer.android.com/tools/zipalign
 - Android Developers, **apksigner**：https://developer.android.com/tools/apksigner
