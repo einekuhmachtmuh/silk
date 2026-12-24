@@ -64,19 +64,22 @@
 - `android/assets/{shaders,textures,data}/`：APK runtime asset root；scripts 將一般檔案保留相對路徑封裝至 APK `assets/`，略過 `.gitkeep`。
 - `android/ASSETS.md`：定義 source/runtime asset 分層與 AAssetManager path contract。
 - `android/jni/Android.mk`、`android/jni/Application.mk`：ndk-build shared-library target 與 arm64-v8a/API 31 設定。
-- `src/platform/android/android_entry.c`：`android_main`／`android_native_app_glue` entry；記錄 window/focus/pause/resume，並在有效 window 建立 one-shot Vulkan surface/swapchain clear/present smoke；不含 touch mapping、scene 或持續 renderer。
-- `src/platform/android/android_jobs.c`：已建立 Bionic pthread worker pool，加入 Android.mk；尚未由 app startup 初始化，也未與 portable core 整合。
+- src/platform/android/android_entry.c：android_main／android_native_app_glue entry；註冊 onInputEvent，並在 focus/pause/window/resize/config lifecycle 中 cancel 手勢；Vulkan 仍為 one-shot smoke。
+- src/platform/android/android_input.c/.h：NativeActivity AInputEvent finger-event adapter；以 ANativeWindow pixel dimensions 呼叫 portable gesture core。
+- src/touch_gesture.c/.h：平台中立 pointer-ID gesture state machine；單指 yaw/pitch，雙指 Centroid pan、angle roll、distance-ratio zoom，處理第三指／pointer loss／cancel。
+- src/camera.c/.h：新增 camera roll、roll-at-centroid 與 ratio-based anchor zoom API；保留原 yaw/pitch、pan、wheel zoom API。
+- src/platform/android/android_jobs.c：已建立 Bionic pthread worker pool，加入 Android.mk；尚未由 app startup 初始化，也未與 portable core 整合。
 - `scripts/build.sh`、`scripts/check_android_env.sh`：host checks、直接 NDK build 與 SDK command-line APK package flow。
 - `build/`、`dist/`：generated build/package artifacts，禁止 commit。
 
 後續仍待新增／擴充：
 
 
-- 後續仍需新增 `android_lifecycle.c`、`android_input.c`、`android_assets.c`、`android_clock.c` 與 neutral diagnostics backend。
+- 後續仍需新增／擴充 `android_assets.c`、`android_clock.c` 與 neutral diagnostics backend；input adapter 已建立，但 picker/drag owner integration 尚待實作。
 - `src/renderer/vulkan/`：已包含 `android_vulkan_smoke.c/.h`，負責 Vulkan 1.1 surface/swapchain one-shot clear/present；後續放正式 device/resource/pipeline/draw/profile modules。
 - `shaders/vulkan/`：已建立目錄骨架，目前只有 .gitkeep；放 GLSL source，編譯後 SPIR-V 輸出至 android/assets/shaders/。
 - `android/assets/textures/` 與 `android/assets/data/` 放經選定及版本化的 runtime payload。
-- `tests/android/`：含 `android_jobs_test.c`，由 `scripts/test_android_jobs.sh` 在 POSIX host 編譯及執行；目前只驗證 jobs backend，不是 Android NDK/Bionic test target。後續仍需加入 core/lifecycle/input/Vulkan/asset/device regression fixtures。
+- `tests/android/`：含 `android_jobs_test.c` 與 `android_touch_gesture_test.c`；分別由 `scripts/test_android_jobs.sh`、`scripts/test_android_touch.sh` 在 POSIX host 編譯及執行。兩者皆非 Android NDK/Bionic test target；本輪 touch runner 尚待實際執行。後續仍需加入 picker/drag/lifecycle/Vulkan/asset/device regression fixtures。
 
 本 branch 不預建 Gradle Wrapper、AGP project、CMakeLists 或 Ninja dependency。目前 NativeActivity/no-Dex skeleton 不需要 Java/Dex tooling。若未來因明確 UI/text-input 需求改用 GameActivity 或自訂 Java/Kotlin Activity，必須先實作 AAR／Java／DEX 與 dependency packaging；是否採 Gradle/AGP 另按實際依賴決定，native compiler/build graph 仍可由 ndk-build 控制。
 
@@ -226,50 +229,36 @@ silk_android_surface_destroy：
 
 ## 4. Android input／gesture
 
-### 4.1 silk_android_process_input_event
+### 4.1 silk_android_input_handle_event
 
-目前來源為 NativeActivity／NDK AInputEvent。抽象成平台中立 record，至少保存 stable pointer ID、x/y framebuffer-independent pixels、pressure/tool type、monotonic event timestamp。若未來改用 GameActivity，才替換 event-buffer adapter；core record 不變。具體 struct 欄位、alignment、tool type enum 與事件 flags 必須按 Android API 和 project naming 再核定。不得把 Android pointer index 當 persistent pointer ID。
+- android_entry.c 註冊 NativeActivity onInputEvent callback；android_input.c 只依賴 NDK AInputEvent／ANativeWindow，不得把 Android headers 帶入 touch_gesture.c 或 camera core。
+- Adapter 只接受 pointer-class 的 finger motion events；key、mouse、stylus、hover、scroll 暫不消費。依 AMotionEvent_getAction() & AMOTION_EVENT_ACTION_MASK 對應 DOWN／POINTER_DOWN／MOVE／POINTER_UP／UP／CANCEL。
+- AMotionEvent_getPointerId() 是 gesture 中保存的 identity；pointer index 只用於讀取當前 event array，MOVE 時必須依 ID 搜尋，不能假設 pointer order 穩定。
+- Adapter 最多複製兩筆 SilkTouchPointer；pointer count 大於二時交由 state machine 進入 ignore-until-up，不得寫入固定長度陣列之外。
+- x/y 以 MotionEvent surface pixels 對照 ANativeWindow_getWidth/Height；目前無 inset／letterbox transform。窗口不存在或尺寸改變時取消當前 gesture。
+- AInputEvent callback 與 native glue event loop 在同一 NativeActivity thread 處理 camera state；不得從 input callback 呼叫 Vulkan 或直接修改 geometry／solver state。
 
-需處理 action down/move/up/cancel、secondary pointer down/up、scroll/hover（mouse/stylus）、event history（如用於 drag interpolation）、content inset 與 framebuffer coordinate transform。每一事件要檢查 pointer count/index、finite coords、action mask 和 pointer ID validity。
+### 4.2 silk_touch_gesture_handle
 
-### 4.2 silk_android_gesture_begin / silk_android_gesture_update / silk_android_gesture_end
+核心資料型別是 SilkTouchPointer（stable ID + x/y pixels）、SilkTouchGestureState（mode、兩個 IDs 與前一幀座標）。狀態為 IDLE、SINGLE_POINTER、TWO_POINTER、IGNORE_UNTIL_UP。
 
-Gesture owner enum 建議至少有：
-- SILK_GESTURE_NONE
-- SILK_GESTURE_HOSIERY_DRAG
-- SILK_GESTURE_SKIRT_DRAG
-- SILK_GESTURE_CAMERA_ORBIT
-- SILK_GESTURE_CAMERA_PAN_ZOOM
-- SILK_GESTURE_MOUSE_PAN
-- SILK_GESTURE_MOUSE_ZOOM
-
-Begin:
-1. 對單指/主 pointer 做一次 visible nearest-hit classification。
-2. HOSIERY region 建立 ordinary leg patch 或 rise patch owner。
-3. 可抓取 SKIRT region 建立獨立 skirt drag owner；waistband/hem-facing 等 consumed area 不得 fallback 成 camera orbit。
-4. 其他區域按 project interaction contract 建立 camera orbit owner。
-5. 按下時取得的 owner 一直維持到 release/cancel；move 不得重新 hit-test 然後偷換 owner。
-
-Two-finger:
-- 初始 centroid、distance、camera anchor 於第二指加入時捕捉。
-- Centroid translation 映射至 camera screen-right/screen-up plane pan。
-- Distance ratio 映射為 anchor-preserving zoom；camera eye/focus relationship 遵守既有 zoom contract。
-- 若現有 hosiery/skirt drag 正在執行，第二指策略必須明定；初始建議不偷換 owner：拒絕第二指作 camera 操作，或執行完整 cancel→begin new two-finger gesture。不可同時寫 drag target 和 camera pan。
-- 第二指移除後，剩下 pointer 不自動重新取得 drag/orbit owner；需下一次 DOWN。
-
-End/cancel:
-- UP 正常結束其 owner；cloth patch 可以進入 release settling。
-- ACTION_CANCEL、activity pause、focus loss、surface term、orientation/config change、pointer ID disappearance，都要清除對應 owner。
-- Cancel 不可以把已釋放的 patch memory 立即 free，若 solver settling 還在引用它。
-- 重複 end/cancel 是 idempotent；任何 input sequence 都不能留下 orphan owner。
+- DOWN 僅接受一個 pointer，保存 ID／座標。
+- SINGLE_POINTER MOVE 依同一 ID 算 delta，呼叫 silk_camera_rotate_by_pointer_delta。
+- POINTER_DOWN 只有在現有模式為 SINGLE_POINTER 且 pointer count 恰為二時才建立雙指 gesture；pointer ID 重複、count 不符或第三指加入則進入 IGNORE_UNTIL_UP。
+- TWO_POINTER MOVE 依保存 ID 重排當前兩筆 pointer；計算上一幀／本幀 Centroid、距離與 atan2(y_1-y_0, x_1-x_0) 角度。角度差以 remainder(delta, 2π) wrap，避免跨 ±π 時出現整圈跳動。
+- 雙指變換以 local SilkCamera candidate 計算，全部成功才提交：先以**前一幀 Centroid**執行 ratio anchor Zoom，再以同一 pivot 執行 Roll，最後以 Centroid delta 執行 screen-right/up Pan。這樣三種變換可同時發生，錨點由前一幀 Centroid 連續移到本幀 Centroid。
+- POINTER_UP 進入 IGNORE_UNTIL_UP；不得將剩餘 pointer promotion 為單指。UP／CANCEL 重設 state；失去保存 ID 或移動時 pointer count 不為二，也取消到所有手指抬起。
+- 核心不保留動態 memory、不持有 NativeWindow、不呼叫 Android API。輸入座標無效或 camera transform 失敗時不提交半套相機狀態。
 
 ### 4.3 Camera mapping
 
-- camera.c 保持 quaternion basis、yaw/pitch、screen-right/up pan 與 anchor zoom 的 core math。
-- Android adapter 將 px / insets / density / framebuffer coordinate 轉成 renderer viewport coordinate；不可將 dp 或 screen coordinate 直接作為 NDC。
-- Touch delta sensitivity 先以視角/短邊正規化，再用實機操作校正；不可將 Windows mouse pixel delta 原封不動視為 touch behavior。
-- Orientation change 要更新 viewport/projection/pick ray，並依固定 interaction policy cancel or rebase gesture。
-- Mouse/stylus scroll 可映射原 wheel anchor zoom；若不支援硬體滑鼠，不影響 touch baseline。
+- 單指 yaw/pitch 由 silk_camera_rotate_by_pointer_delta 處理；沿用既有 viewport-width mapping，觸控 sensitivity 仍需實機校正。
+- 雙指 Pan 以 Centroid delta pixels 呼叫 silk_camera_pan，方向及尺度遵守 camera screen-right/up plane。
+- Pinch 使用 current_distance / previous_distance 作比例，呼叫 silk_camera_zoom_by_factor_at；既有 zoom factor clamp 為 [1, 8]，並在前一 Centroid 保持 orthographic world anchor。
+- Roll 使用兩指向量的 atan2 角度差，呼叫 silk_camera_roll_at；正角定義為 Android screen Y-down 座標中的順時針，並以 Centroid 作 pivot。
+- Zoom 與 Roll 都不改變 camera.distance。現有相機為 orthographic projection；此處的 Pinch 是 orthographic Zoom，尚不是改變 eye/focus distance 的 perspective Dolly。
+- ACTION_CANCEL、focus loss、pause/resume/stop、window create/resize/config/term 都呼叫 silk_android_input_cancel。Camera gesture cancel 不會釋放或銷毀 scene/solver 擁有的物件。
+- 目前沒有 scene renderer 或 Android picker，因此單指一律更新 camera；完成 picker 後，才能將 HOSIERY／SKIRT／BLOCKED／BACKGROUND 按固定 owner contract 分流。雙指加入時若已有 cloth drag，需先執行對應 release/settle 再讓 camera 取得 owner。
 
 ## 5. silk_android_frame 與 app/core split
 
@@ -663,7 +652,7 @@ Device lost must not be treated as ordinary resize. Memory failure must not loop
 
 ### 14.1 Host portable-core suite
 
-Build same selected portable modules using host compiler and Android NDK toolchain where possible; compare:
+Build same selected portable modules using host compiler and Android NDK toolchain where possible; include bash scripts/test_android_touch.sh (optionally CC=clang or SILK_TEST_SANITIZERS=1) for camera/gesture state transitions. Compare:
 - math/profile/geometry outputs;
 - vertex/index/topology ranges;
 - rest/current transforms;
@@ -679,7 +668,7 @@ Do not require desktop floating point bit-identical if compiler target legitimat
 - Install/launch/exit and repeated Activity recreation.
 - Lifecycle sequences: pause→resume, focus loss→gain, window resize, surface terminate/recreate, rotation/config, low memory, process death/restart.
 - Vulkan: API/extension/feature gate, queue present support, swapchain format/mode, frame fence reuse, image transitions, validation layers, device lost handling where test harness permits.
-- Input: all single/multi touch transitions, ACTION_CANCEL, pointer ID order/reuse, multi-pointer release ordering, touch edge/insets, mouse/stylus events if available.
+- Input: all single/multi touch transitions, ACTION_CANCEL, pointer ID order/reuse, third pointer, no pointer promotion, simultaneous Pan/Roll/Zoom, surface/lifecycle cancellation, touch edge/insets, mouse/stylus events if available. The current host fixture does not replace Android NDK/device dispatch tests.
 - Asset: missing/corrupted/truncated asset, decode dimensions overflow, bad SPIR-V, unsupported texture format, partial initialization cleanup.
 - Render: shadow/skin/brief/skirt/hosiery pass order, alpha/depth, back/front winding, sRGB, resize, texture minification.
 - Numeric: fixed-step schedule, solver stability, target CPU reference, contact penetration, seam, residual recovery, sensitivity/convergence.
@@ -793,7 +782,8 @@ The following official references were checked for planning; no long verbatim qu
 - NativeActivity manifest + NDK android_native_app_glue 讓目前 skeleton 不需 Java source 或 DEX；只有在未來明確決定採用 GameActivity/AAR 或自訂 Java bridge 時，才增加必要的 Java/DEX/AAR packaging。是否需要 Gradle/AGP 依 dependency graph 決定，native compiler 仍由 ndk-build 控制。
 - Release 必須提供 `SILK_RELEASE_KEYSTORE`、`SILK_RELEASE_KEY_ALIAS`、`SILK_RELEASE_STORE_PASSWORD`、`SILK_RELEASE_KEY_PASSWORD`；密碼只以 environment variables 傳給 apksigner，不寫進 repository。
 - Debug key 只為本機開發自動產生於 ignored build directory，固定測試密碼不可用於正式發行。
-- `bash scripts/test_android_jobs.sh` 是獨立的 host POSIX regression runner，覆蓋 Android jobs backend 的 range、failure barrier、concurrent caller 與 pool lifecycle；可用 `CC=clang` 切換 compiler，`SILK_TEST_SANITIZERS=1` 開啟 ASan／UBSan。此 runner 不使用 NDK，不能證明 Bionic 或 Android target behavior。
+- bash scripts/test_android_jobs.sh 是獨立的 host POSIX regression runner，覆蓋 Android jobs backend 的 range、failure barrier、concurrent caller 與 pool lifecycle。
+- bash scripts/test_android_touch.sh 是獨立的 host C11 runner，編譯 math.c、camera.c、touch_gesture.c 與 touch fixture，覆蓋單指 orbit、雙指 Pan/Roll/Zoom、pointer identity 與 cancellation；兩個 runner 均可用 CC=clang 切換 compiler，SILK_TEST_SANITIZERS=1 開啟 ASan／UBSan，不使用 NDK，不能證明 Bionic 或 Android target behavior。
 - `SILK_BUILD_TESTS=1` 仍會明確中止；Android portable test targets 尚未建立，不能把 host jobs test、debug package 或 Windows log當成 Android regression PASS。
 
 ### 18.2 APK package stages

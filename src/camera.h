@@ -30,6 +30,7 @@ typedef struct SilkCamera
 
 int silk_camera_initialize(SilkCamera *camera);
 int silk_camera_rotate(SilkCamera *camera, float delta_yaw_radians, float delta_pitch_radians);
+int silk_camera_roll(SilkCamera *camera, float delta_roll_radians);
 int silk_camera_rotate_by_pointer_delta(
 	SilkCamera *camera,
 	float delta_x_pixels,
@@ -43,6 +44,20 @@ int silk_camera_zoom_at(
 	float viewport_width_pixels,
 	float viewport_height_pixels);
 int silk_camera_pan(SilkCamera *camera, float delta_x_pixels, float delta_y_pixels, float viewport_height_pixels);
+int silk_camera_zoom_by_factor_at(
+	SilkCamera *camera,
+	float scale_factor,
+	float pointer_x_pixels,
+	float pointer_y_pixels,
+	float viewport_width_pixels,
+	float viewport_height_pixels);
+int silk_camera_roll_at(
+	SilkCamera *camera,
+	float delta_roll_radians,
+	float pointer_x_pixels,
+	float pointer_y_pixels,
+	float viewport_width_pixels,
+	float viewport_height_pixels);
 int silk_camera_build_orthographic_mvp(
 	const SilkCamera *camera,
 	float aspect_ratio,

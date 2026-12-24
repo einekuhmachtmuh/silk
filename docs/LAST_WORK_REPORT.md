@@ -1,99 +1,65 @@
-# 本輪工作報告（2026-12-24：Android POSIX jobs regression harness）
+# 本輪工作報告（2026-12-24：Android camera multi-touch gesture integration）
 
 ## 結論
 
-本輪新增可重複的 host POSIX regression harness，讓 Android pthread jobs backend 不再只依賴一次性的臨時測試：
+本輪已將使用者指定的觸控視角控制加入 native-armv8-dev：
 
-- 新增 `tests/android/android_jobs_test.c`。
-- 新增 `scripts/test_android_jobs.sh`。
-- GCC 14.2.0、Clang 17 與 GCC AddressSanitizer／UndefinedBehaviorSanitizer 測試均通過。
-- 更新工作提示、Plan、Detail、Build Environment、README 與 WORK_STATUS，使目錄與測試狀態不再沿用過時的「tests/android 只有 .gitkeep」描述。
+- 單指滑動更新 camera yaw/pitch。
+- 雙指同向拖曳更新 camera screen-plane Pan。
+- 雙指連線向量的 atan2 角度差更新 camera Roll。
+- 雙指距離比更新 anchor-preserving orthographic Zoom。
+- 雙指 Pan／Roll／Zoom 可在同一 MOVE 中同時生效；Camera candidate 完整成功後才提交。
+- NativeActivity 已註冊 onInputEvent；focus、pause/resume、window、resize/config 等 lifecycle 事件會取消 gesture。
+- 新增 host regression test source/runner；**本輪尚未執行該 runner，也沒有新 NDK build 或實機觸控測試**。
 
-**本輪沒有完成 Android NDK build，也沒有執行 Android device test。** 當前執行環境沒有 Android NDK、SDK、Build-Tools 或 adb；因此不得把 host POSIX PASS 轉述成 Bionic／arm64-v8a／APK PASS。
+## 工作提示與既有 evidence
 
-## 開始前讀取與證據基線
+開始前已閱讀 docs/WORK_PROMPT.txt、docs/LAST_WORK_REPORT.md、docs/android/WORK_STATUS.md、tests/compile.log、tests/debug.log，以及 Plan／Detail／SILK_REF、命名規範、Android.mk、Application.mk、entry、camera、math、現有 test script 與 silk.html 觸控片段。
 
-依 `docs/WORK_PROMPT.txt` 完成讀取：
-- `docs/WORK_PROMPT.txt`
-- `docs/LAST_WORK_REPORT.md`
-- `docs/android/WORK_STATUS.md`
-- `tests/compile.log`
-- `tests/debug.log`
-- `docs/android/IMPLEMENT_PLAN.md`
-- `docs/android/IMPLEMENT_DETAIL.md`
-- `docs/android/ACTIVITY_DECISION.md`
-- `docs/android/BUILD_ENVIRONMENT.md`
-- `docs/android/NAMING_CONVENTIONS.md`
-- `docs/android/VULKAN_GL_OPT_GUIDE`
-- `README.md`
+- tests/compile.log 顯示既有 Debug .so install、ZIP alignment、APK v3 signature 與 package checks；沒有本輪新 source compile evidence，不能證明本輪 APK 已重建。
+- tests/debug.log 的 probe 區段聲明只做 physical-device diagnostics；後續 events 另記錄 Vulkan surface/swapchain smoke one-shot clear/present 成功及 resize recreation 成功，並有 pause/focus-loss/term-window/stop events。該 log 不含本輪新增 input source 的測試。
+- 使用者回報先前 APK 已安裝並正常以黑畫面啟動；這不是本輪觸控功能驗收。
+- 既有 silk.html 雙指實作已用 Centroid 與 distance ratio 做 anchor-preserving zoom，但沒有 Roll；本輪 Roll 依使用者指定新增。
 
-### 既有 build log
-
-`tests/compile.log` 共 60 行，記錄 Windows host、NDK revision `30.0.16248370`、SDK Platform 31、Build-Tools 37.0.0、JDK 17.0.12。實際編譯的 native source 是 `android_entry.c`、`android_debug_log.c`、`android_vulkan_smoke.c`，並完成 `libsilk_android.so` link/install、APK ZIP alignment、apksigner v3 verification 與 ELF/package checks。該 log 早於 `android_jobs.c` 加入，不能證明最新 target source build 成功。
-
-### 既有 device log
-
-`tests/debug.log` 共 63 行，記錄 2026-12-24T10:41:03Z 的 Xiaomi 22041219NY、Android 12/API 31、AArch64、Mali-G57 MC2、Vulkan device API 1.1.177。紀錄顯示 surface/swapchain 建立、one-shot clear/present 與 resize recreation 成功，並記錄 pause/focus loss/term window/stop。沒有 `SESSION_END`；僅能說未留下正常結束 marker，不能單獨推論 crash。這是既有 smoke evidence，不是本輪新增 test 的實機驗證。
-
-## 新增測試範圍
-
-`android_jobs_test.c` 使用現有 `jobs.h` public API，測試：
-- pool 尚未初始化及 shutdown 後的 caller-thread fallback；
-- 0 item、grain 邊界、最小 grain 為 0、remainder partition 與 exact-once range coverage；
-- callback failure propagation 與所有 ranges 完成後才返回的 barrier；
-- 16 個 concurrent callers，各執行 24 batches；
-- `silk_jobs_wait`、重複 init/shutdown 與 32 次 pool lifecycle cycles；
-- automatic worker sizing 上限與 zero-worker fallback。
-
-`test_android_jobs.sh` 以 C11、`-Wall -Wextra -Wpedantic -Werror`、POSIX pthread 編譯 branch 的 Android backend 與測試程式；可由 `CC` 選擇 host compiler，並可透過 `SILK_TEST_SANITIZERS=1` 啟用 ASan／UBSan。
-
-## 實際執行結果
-
-| 指令 | Host compiler | 結果 |
-|---|---|---|
-| `bash scripts/test_android_jobs.sh` | GCC 14.2.0 | PASS |
-| `CC=clang bash scripts/test_android_jobs.sh` | Clang 17 | PASS |
-| `SILK_TEST_SANITIZERS=1 bash scripts/test_android_jobs.sh` | GCC 14.2.0 + ASan／UBSan | PASS；無 sanitizer diagnostics |
-
-本輪測試使用的 `android_jobs.c` blob SHA 為 `fcb03a556e6a2e42e7ca7ba6a357ecd7f7de48ce`，`jobs.h` 為 `cf571883b0a8bc1f8c807ee177a98ca58fb5444a`，與 branch 當前兩個檔案完全相同。
-
-## 修改檔案
+## Source implementation
 
 新增：
-- `tests/android/android_jobs_test.c`
-- `scripts/test_android_jobs.sh`
+- src/touch_gesture.h/.c：C11 gesture state machine、stable pointer ID、Centroid／distance／atan2 delta、third-pointer suppression、pointer loss 與 no-promotion。
+- src/platform/android/android_input.h/.c：NativeActivity finger AInputEvent adapter，使用 surface pixel viewport。
+- tests/android/android_touch_gesture_test.c：單指 orbit、雙指 pan、pinch、roll、pointer reorder、combined transform、third pointer、pointer-up cancellation test cases。
+- scripts/test_android_touch.sh：GCC/Clang／可選 ASan+UBSan host runner。
 
 修改：
-- `docs/WORK_PROMPT.txt`：正確描述 smoke source 與 host-only jobs test。
-- `README.md`：更新目錄樹與 host／Android test 的驗證界線。
-- `docs/android/IMPLEMENT_PLAN.md`：更新 Phase 3 host test 狀態。
-- `docs/android/IMPLEMENT_DETAIL.md`：補入 host regression runner contract，保留 Android test target guard。
-- `docs/android/BUILD_ENVIRONMENT.md`：記錄 host test command 與限制。
-- `docs/android/WORK_STATUS.md`：更新目前狀態並追加本輪紀錄。
-- `docs/LAST_WORK_REPORT.md`：完整覆寫為本輪報告。
+- src/camera.c/.h：新增 silk_camera_roll、silk_camera_roll_at、silk_camera_zoom_by_factor_at。既有 wheel zoom API 保留。
+- src/platform/android/android_entry.c：註冊 onInputEvent，initialize camera/gesture state，並於 NativeActivity lifecycle cancellation。
+- android/jni/Android.mk：加入 Android input adapter、math/camera/touch core，link -lm。
+- scripts/check_android_env.sh：檢查 input/camera/touch source 與 Android.mk source/libm inclusion。
+- 更新 WORK_PROMPT、Plan、Detail、BUILD_ENVIRONMENT、WORK_STATUS、README 與本報告。
 
-未修改：
-- `src/platform/android/android_jobs.c`、`src/jobs.h`、Windows `src/jobs.c`。
-- `android/jni/Android.mk`、`Application.mk`、build/package scripts。
-- `tests/compile.log`、`tests/debug.log`。
+未修改 Windows source、D3D11/HLSL、solver、assets/shaders、tests/compile.log 或 tests/debug.log。
 
-## 未執行與限制
+## Gesture semantics
 
-- Android NDK Debug／Release build、Bionic pthread runtime。
-- 新 APK package/install/launch、Android device stress 或新的 `debug.log`。
-- Android portable core tests、thread-creation failure injection、TSAN。
-- Game Thread／Render Thread split、Vulkan full renderer、shader/SPIR-V、scene/asset integration。
-- Perfetto、GPU/CPU benchmark、thermal sustained performance。
+- Pointer IDs 在 DOWN／POINTER_DOWN 保存；MOVE 依 ID 搜尋，不假設 pointer array order 穩定。
+- 雙指 Zoom 與 Roll 都以 previous-frame Centroid 作 pivot，最後套用 centroid translation；此組合讓 pivot 隨兩指中心移動，不會單純以本幀中心重取錨點而跳動。
+- Zoom factor 保持在 [1, 8]，不改變 camera.distance。既有 camera 是 orthographic；本輪 pinch 是 orthographic Zoom，並非 perspective Dolly。
+- POINTER_UP 後 ignore 到 final UP；第三指或 ID loss 取消手勢；ACTION_CANCEL/lifecycle 也清除 gesture。
+- 目前沒有 Android scene picker/renderer，因此單指直接更新 camera state；尚未恢復 hosiery/skirt/background hit ownership，也不會在 black-screen smoke APK 看到相機變化。這是已知整合界線，不宣稱完整互動。
 
-本輪 container 沒有 `ndk-build`、`aapt2`、`adb` 或 Android SDK/NDK 環境，且無法解析 github.com 進行 git clone；repository 狀態與檔案修改透過已授權 GitHub API 完成。
+## Verification status
 
-## 下一步
+本輪實際沒有執行：
+- bash scripts/test_android_touch.sh、Clang variant、ASan/UBSan variant。
+- Android NDK Debug／Release build、APK package/install。
+- Android Bionic runtime、實機 single/multi-touch／lifecycle test。
 
-在原本的 MSYS2 UCRT64 pinned toolchain 環境執行：
+執行環境可確認 host GCC／Clang 存在，但沒有本機 repository checkout、NDK build driver、Android SDK/Build-Tools 或 adb；source changes 透過已授權 GitHub repository connection 建立。不要把新增 test source/runner 寫成 PASS。
 
-```bash
-bash scripts/build.sh debug
-bash scripts/build.sh release
-```
+## Next gate
 
-先確認最新 `android_jobs.c` 可由 NDK/Bionic 編譯與 link，且 Debug／Release APK package checks 通過；之後再開始 portable core source integration。實機測試仍須由使用者安裝新 APK，並手動以裝置產生的新 log 取代 `tests/debug.log`。
+1. 在有 repository checkout 的 POSIX host 執行 bash scripts/test_android_touch.sh、CC=clang bash scripts/test_android_touch.sh、SILK_TEST_SANITIZERS=1 bash scripts/test_android_touch.sh。
+2. 在使用者原 pinned MSYS2 UCRT64 + NDK／SDK 環境重新執行 Debug／Release build，確認 Android NDK declarations、Bionic libm linkage、ELF dependency 與 APK package。
+3. 安裝新 Debug APK，先確認 Android event dispatch 不破壞 NativeActivity lifecycle；但在 scene renderer/picker 整合前，仍只能驗證 camera state plumbing，不能做可見畫面或 garment drag acceptance。
+4. Scene picker 接入後，落實第二指加入時 cloth owner 的 release/settle，再用實機測試 ordinary/rise patch、skirt、blocked surface 與 background。
+
+Git commit：本報告與本輪 source 將在同一工作批次提交；commit SHA 以後續 GitHub commit 結果補記。

@@ -86,6 +86,17 @@ static SilkVec3 silk_camera_rotate_vector(SilkQuaternion q, SilkVec3 v)
 	};
 }
 
+static int silk_camera_axis_angle_z(float angle, SilkQuaternion *result)
+{
+	double half;
+
+	if (result == NULL || !silk_math_is_finite_float(angle))
+		return 0;
+	half = (double)angle * 0.5;
+	*result = (SilkQuaternion){0.0f, 0.0f, (float)sin(half), (float)cos(half)};
+	return silk_math_is_finite_float(result->z) && silk_math_is_finite_float(result->w);
+}
+
 static double silk_camera_orthographic_height(const SilkCamera *camera)
 {
 	return (double)camera->overview_height / (double)camera->zoom_factor;
@@ -162,6 +173,30 @@ int silk_camera_rotate(SilkCamera *camera, float delta_yaw_radians, float delta_
 	if (!silk_camera_quaternion_normalize(intermediate, &intermediate))
 		return 0;
 	orientation = silk_camera_quaternion_multiply(intermediate, pitch);
+	if (!silk_camera_quaternion_normalize(orientation, &candidate.orientation) ||
+		!silk_camera_update_basis(&candidate))
+		return 0;
+
+	*camera = candidate;
+	return 1;
+}
+
+int silk_camera_roll(SilkCamera *camera, float delta_roll_radians)
+{
+	SilkCamera candidate;
+	SilkQuaternion roll;
+	SilkQuaternion orientation;
+
+	if (camera == NULL ||
+		!silk_math_is_finite_float(delta_roll_radians))
+		return 0;
+	if (delta_roll_radians == 0.0f)
+		return 1;
+
+	candidate = *camera;
+	if (!silk_camera_axis_angle_z(delta_roll_radians, &roll))
+		return 0;
+	orientation = silk_camera_quaternion_multiply(candidate.orientation, roll);
 	if (!silk_camera_quaternion_normalize(orientation, &candidate.orientation) ||
 		!silk_camera_update_basis(&candidate))
 		return 0;
@@ -335,6 +370,180 @@ int silk_camera_pan(
 
 	candidate = *camera;
 	candidate.focus = (SilkVec3){(float)x, (float)y, (float)z};
+	*camera = candidate;
+	return 1;
+}
+
+int silk_camera_zoom_by_factor_at(
+	SilkCamera *camera,
+	float scale_factor,
+	float pointer_x_pixels,
+	float pointer_y_pixels,
+	float viewport_width_pixels,
+	float viewport_height_pixels)
+{
+	SilkCamera candidate;
+	double next_zoom_factor;
+	double previous_height;
+	double next_height;
+	double normalized_x;
+	double normalized_y;
+	double anchor_x;
+	double anchor_y;
+	double anchor_z;
+	double focus_x;
+	double focus_y;
+	double focus_z;
+
+	if (camera == NULL ||
+		!silk_math_is_finite_float(scale_factor) ||
+		!silk_math_is_finite_float(pointer_x_pixels) ||
+		!silk_math_is_finite_float(pointer_y_pixels) ||
+		!silk_math_is_finite_float(viewport_width_pixels) ||
+		!silk_math_is_finite_float(viewport_height_pixels) ||
+		scale_factor <= 0.0f ||
+		viewport_width_pixels <= 0.0f ||
+		viewport_height_pixels <= 0.0f)
+		return 0;
+	if (scale_factor == 1.0f)
+		return 1;
+
+	candidate = *camera;
+	if (!silk_math_is_finite_float(candidate.overview_height) ||
+		!silk_math_is_finite_float(candidate.zoom_factor) ||
+		candidate.overview_height <= 0.0f ||
+		candidate.zoom_factor < SILK_CAMERA_MIN_ZOOM_FACTOR ||
+		candidate.zoom_factor > SILK_CAMERA_MAX_ZOOM_FACTOR ||
+		!silk_math_is_finite_float(candidate.focus.x) ||
+		!silk_math_is_finite_float(candidate.focus.y) ||
+		!silk_math_is_finite_float(candidate.focus.z) ||
+		!silk_camera_update_basis(&candidate))
+		return 0;
+
+	next_zoom_factor = (double)candidate.zoom_factor * (double)scale_factor;
+	if (!isfinite(next_zoom_factor))
+		return 0;
+	if (next_zoom_factor < SILK_CAMERA_MIN_ZOOM_FACTOR)
+		next_zoom_factor = SILK_CAMERA_MIN_ZOOM_FACTOR;
+	else if (next_zoom_factor > SILK_CAMERA_MAX_ZOOM_FACTOR)
+		next_zoom_factor = SILK_CAMERA_MAX_ZOOM_FACTOR;
+
+	previous_height = silk_camera_orthographic_height(&candidate);
+	next_height = (double)candidate.overview_height / next_zoom_factor;
+	normalized_x =
+		((double)pointer_x_pixels - (double)viewport_width_pixels * 0.5) /
+		(double)viewport_height_pixels;
+	normalized_y =
+		((double)viewport_height_pixels * 0.5 - (double)pointer_y_pixels) /
+		(double)viewport_height_pixels;
+
+	anchor_x = (double)candidate.focus.x +
+		(double)candidate.right.x * normalized_x * previous_height +
+		(double)candidate.up.x * normalized_y * previous_height;
+	anchor_y = (double)candidate.focus.y +
+		(double)candidate.right.y * normalized_x * previous_height +
+		(double)candidate.up.y * normalized_y * previous_height;
+	anchor_z = (double)candidate.focus.z +
+		(double)candidate.right.z * normalized_x * previous_height +
+		(double)candidate.up.z * normalized_y * previous_height;
+
+	focus_x = anchor_x -
+		(double)candidate.right.x * normalized_x * next_height -
+		(double)candidate.up.x * normalized_y * next_height;
+	focus_y = anchor_y -
+		(double)candidate.right.y * normalized_x * next_height -
+		(double)candidate.up.y * normalized_y * next_height;
+	focus_z = anchor_z -
+		(double)candidate.right.z * normalized_x * next_height -
+		(double)candidate.up.z * normalized_y * next_height;
+
+	if (!isfinite(focus_x) || !isfinite(focus_y) || !isfinite(focus_z) ||
+		fabs(focus_x) > FLT_MAX || fabs(focus_y) > FLT_MAX || fabs(focus_z) > FLT_MAX)
+		return 0;
+
+	candidate.focus = (SilkVec3){(float)focus_x, (float)focus_y, (float)focus_z};
+	candidate.zoom_factor = (float)next_zoom_factor;
+	*camera = candidate;
+	return 1;
+}
+
+int silk_camera_roll_at(
+	SilkCamera *camera,
+	float delta_roll_radians,
+	float pointer_x_pixels,
+	float pointer_y_pixels,
+	float viewport_width_pixels,
+	float viewport_height_pixels)
+{
+	SilkCamera candidate;
+	double height;
+	double normalized_x;
+	double normalized_y;
+	double anchor_x;
+	double anchor_y;
+	double anchor_z;
+	double focus_x;
+	double focus_y;
+	double focus_z;
+
+	if (camera == NULL ||
+		!silk_math_is_finite_float(delta_roll_radians) ||
+		!silk_math_is_finite_float(pointer_x_pixels) ||
+		!silk_math_is_finite_float(pointer_y_pixels) ||
+		!silk_math_is_finite_float(viewport_width_pixels) ||
+		!silk_math_is_finite_float(viewport_height_pixels) ||
+		viewport_width_pixels <= 0.0f ||
+		viewport_height_pixels <= 0.0f)
+		return 0;
+	if (delta_roll_radians == 0.0f)
+		return 1;
+
+	candidate = *camera;
+	if (!silk_math_is_finite_float(candidate.overview_height) ||
+		!silk_math_is_finite_float(candidate.zoom_factor) ||
+		candidate.overview_height <= 0.0f ||
+		candidate.zoom_factor < SILK_CAMERA_MIN_ZOOM_FACTOR ||
+		candidate.zoom_factor > SILK_CAMERA_MAX_ZOOM_FACTOR ||
+		!silk_math_is_finite_float(candidate.focus.x) ||
+		!silk_math_is_finite_float(candidate.focus.y) ||
+		!silk_math_is_finite_float(candidate.focus.z) ||
+		!silk_camera_update_basis(&candidate))
+		return 0;
+
+	height = silk_camera_orthographic_height(&candidate);
+	normalized_x =
+		((double)pointer_x_pixels - (double)viewport_width_pixels * 0.5) /
+		(double)viewport_height_pixels;
+	normalized_y =
+		((double)viewport_height_pixels * 0.5 - (double)pointer_y_pixels) /
+		(double)viewport_height_pixels;
+	anchor_x = (double)candidate.focus.x +
+		(double)candidate.right.x * normalized_x * height +
+		(double)candidate.up.x * normalized_y * height;
+	anchor_y = (double)candidate.focus.y +
+		(double)candidate.right.y * normalized_x * height +
+		(double)candidate.up.y * normalized_y * height;
+	anchor_z = (double)candidate.focus.z +
+		(double)candidate.right.z * normalized_x * height +
+		(double)candidate.up.z * normalized_y * height;
+
+	if (!silk_camera_roll(&candidate, delta_roll_radians))
+		return 0;
+
+	focus_x = anchor_x -
+		(double)candidate.right.x * normalized_x * height -
+		(double)candidate.up.x * normalized_y * height;
+	focus_y = anchor_y -
+		(double)candidate.right.y * normalized_x * height -
+		(double)candidate.up.y * normalized_y * height;
+	focus_z = anchor_z -
+		(double)candidate.right.z * normalized_x * height -
+		(double)candidate.up.z * normalized_y * height;
+	if (!isfinite(focus_x) || !isfinite(focus_y) || !isfinite(focus_z) ||
+		fabs(focus_x) > FLT_MAX || fabs(focus_y) > FLT_MAX || fabs(focus_z) > FLT_MAX)
+		return 0;
+
+	candidate.focus = (SilkVec3){(float)focus_x, (float)focus_y, (float)focus_z};
 	*camera = candidate;
 	return 1;
 }

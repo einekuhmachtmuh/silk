@@ -302,15 +302,17 @@ Texture source 透過 AAssetManager 取得 bytes；Android NDK AImageDecoder 可
 
 ## 9. Camera/input 與 touch mapping
 
-原有 camera core 不應依賴 Win32 mouse messages。Android adapter 將 event 轉成平台中立 pointer/gesture records：
+原有 camera core 不依賴 Win32 mouse messages。NativeActivity adapter 將 finger AInputEvent 轉成平台中立 SilkTouchPointer records；目前基礎實作已接入 android_input.c 與 touch_gesture.c，不引入 Java/Kotlin GestureDetector。
 
-- 單指按下：以當前 camera/viewport 做一次 nearest visible hit classification。
-- 單指移動：已取得 hosiery patch owner 則只更新 drag target；取得 skirt owner 則只更新 skirt drag target；背景 owner 則 orbit camera。
-- 第二指加入：若尚未進入不可取消的布料 drag，轉入雙指 gesture，使用兩指 centroid 平移 camera focus、distance ratio 做 anchor-preserving zoom；若已有有效 cloth drag owner，明確決定是否拒絕第二指或先 cancel/reclassify，不能讓 owner 被隱式覆寫。
-- 雙指收回剩單指：原雙指手勢結束後，不能把殘留 pointer 自動升格為新的 drag owner；須重新 begin gesture。
-- ACTION_CANCEL、pointer ID lost、focus loss、activity pause、window termination、orientation/config change 都清除 active owner；released patch 的 simulation settling 可以繼續。
-- 支援 mouse/stylus 時，將其 button/scroll events 映射到同一 gesture contract；不得讓兩種輸入路徑持有兩份 camera owner。
-- Hit test 一律在可見 surface/遮擋規則下進行。Touch density、content insets、window size 與 Vulkan framebuffer size 需明確轉換，避免使用 dp 當 framebuffer pixel。
+- ACTION_DOWN：保存穩定 pointer ID 與 surface pixel 座標；目前 scaffold 尚無 Android scene picker，因此單指移動暫時直接控制 camera yaw/pitch。接入 picker 後，須先分類 visible nearest hit：hosiery ordinary/rise patch、skirt、blocked surface 或 background。
+- 單指 ACTION_MOVE：背景 camera owner 呼叫 silk_camera_rotate_by_pointer_delta；未來 hosiery/skirt owner 只更新各自 drag target，不可在 move 時重新 hit-test 或偷換 owner。
+- ACTION_POINTER_DOWN 且剛好兩指：保存兩個 pointer ID 與位置；停止單指 orbit，進入雙指 camera gesture。若未來已有 cloth drag owner，須先依 HTML 的 release/settle 語意明確結束 drag，再轉入 camera gesture；不得同時更新 drag target 和 camera。
+- 雙指 ACTION_MOVE 同時處理三個獨立分量：Centroid 位移映射 camera screen-right/up Pan；兩指距離比映射 anchor-preserving orthographic Zoom；兩指連線的 atan2 角度差（以 remainder wrap 到最短角）映射 camera Roll。Roll 與 Zoom 都以該幀前一個 Centroid 作 pivot，再套用 Centroid 位移，避免平移時錨點跳動。
+- 本專案現有投影是 orthographic：Pinch 改變 zoom_factor（限制 [1, 8]）及 anchor focus，不改變 camera.distance。因此使用者介面上的 Zoom/Dolly 手勢目前實作為 orthographic Zoom，不宣稱已實作 perspective dolly。
+- ACTION_POINTER_UP 後進入 ignore-until-final-up；剩餘手指不得自動升格為單指 gesture。第三指加入、pointer ID 遺失或 pointer 數量不符會取消當前 gesture，直到所有手指抬起或收到 cancel。
+- ACTION_CANCEL、focus loss、activity pause/resume/stop、window create/resize/config/termination 都取消 active gesture；取消 camera gesture 不代表銷毀仍由 simulation 持有的 cloth state。
+- 目前 adapter 僅接收 touchscreen finger；mouse/stylus/scroll 仍待獨立映射，不以未實作功能宣稱通過。
+- MotionEvent 的 x/y 與 ANativeWindow_getWidth/Height 以 surface pixel 比對；viewport 改變時取消既有 gesture。未來加入 content insets 或 renderer viewport 時，須明確加入座標轉換，禁止將 dp 當 framebuffer pixel。
 
 ## 10. Debug、profiling 與 diagnostics
 
@@ -356,9 +358,9 @@ Shader pipeline 固定 glslc（NDK Vulkan shader compiler）或明確鎖定的 g
 | 0. Source／platform audit | source dependency graph、portable header、NativeActivity lifecycle/input contract、Android API/ABI matrix、API → public .so → IPC/syscall traceability ledger、asset inventory | 所有 Windows/D3D/COM/WIC/thread/clock dependency 有 owner 和替代方案；每個 external symbol 有 library/provider；沒有未識別 Win32 type leakage 或 private system-library dependency |
 | 1. NDK／APK skeleton | ndk-build + Android.mk/Application.mk、API31 arm64-v8a、NativeActivity smoke entry、SDK CLI package、logcat、ELF/APK dependency audit、Debug runtime diagnostics | Linux/MSYS2 clean build、APK signature/alignment/manifest/native library audit；Debug logger 啟動時 O_TRUNC／ftruncate 覆蓋 log，持續 flush lifecycle 與畫面離開事件，並以 SESSION_BEGIN／SESSION_END 標示 session；保留 Android debuggerd handlers；實機驗證仍須收集 `/storage/emulated/0/debug.log` 並由使用者手動取代 `tests/debug.log`；APK contains no Win32/D3D binary；DT_NEEDED closure 僅含核准 public NDK 或明確隨 APK 打包的 runtime |
 | 2. Vulkan surface smoke | Vulkan instance/device/graphics+present queue selection、Android surface、swapchain、one-shot clear/present、resize/config recreation、bounded OUT_OF_DATE/SUBOPTIMAL/SURFACE_LOST retry | Debug NDK build、APK package/signature/alignment/ELF checks 已通過；實機已驗證 Vulkan 1.1 capability、surface/swapchain、one-shot clear/present 與 resize recreation。Pause/stop lifecycle events 已記錄；resume-after-pause、orientation/config-change、surface-lost/out-of-date error paths 仍待實測，故 Phase 2 僅 happy path 部分通過，未整體結案 |
-| 3. Portable core port | math/profile/geometry/scene/body/stocking/skirt/camera/picking、Android pthread jobs、neutral diagnostics | Android POSIX jobs backend 與可重複 host regression harness 已加入；GCC／Clang 及 ASan／UBSan host 測試通過。仍未完成 NDK build、Bionic runtime、core source integration、Android test target、geometry/numeric/serial-parallel regression 或 neutral diagnostics；仍未結案 |
+| 3. Portable core port | math/profile/geometry/scene/body/stocking/skirt/camera/picking、Android pthread jobs、neutral diagnostics | Android POSIX jobs backend 已有 host regression harness；Camera Roll／anchor zoom-by-ratio 與平台中立 two-pointer gesture core 已新增 source／host test runner，尚未執行本輪 host test 或 NDK build。Geometry/scene/picking、Bionic runtime、neutral diagnostics 與 core source integration 仍未完成；未結案 |
 | 4. Scene／asset integration | AAssetManager、AImageDecoder、CPU pixel buffers、Vulkan textures/buffers、body/garment scene | 所有必需 asset inventory loaded; scene topology/UV/seams/bounds/material mapping valid; no placeholder |
-| 5. Input／simulation integration | touch/mouse/stylus gesture owner、fixed-step, drag/release, skirt and hosiery contact | deterministic interaction/lifecycle tests; no capture leaks, duplicate owner, simulation divergence |
+| 5. Input／simulation integration | touch/mouse/stylus gesture owner、fixed-step, drag/release, skirt and hosiery contact | NativeActivity finger adapter 與 camera gesture core 已接線；尚缺 scene picker、hosiery/skirt drag owner、Android NDK/device test 與完整 lifecycle regression。Mouse/stylus 未接入 |
 | 6. Vulkan material renderer | skin/brief/skirt/hosiery pipelines、shadows、transparent order、sRGB/color management | fixed test scenes and image comparison; all required pipeline variants and blending/depth states validated on device |
 | 7. Numerical／visual acceptance | mechanical/contact/optical/geometry regression、target-model calibration | separate mechanical/optical/legacy/interaction acceptance; uncalibrated constants explicitly marked |
 | 8. CPU/GPU profiling | Android traces, memory/thermal benchmark, hot-path attribution | reproducible p50/p95/p99; demonstrated bottleneck; change has end-to-end benefit and no quality regression |
@@ -372,7 +374,7 @@ Phase 2 must not wait on the full simulation port. Phase 3 may proceed in parall
 - **Build/ABI:** API 31+ install, arm64-v8a ELF, correct NDK libc/runtime dependencies, no accidental Win32/D3D/MinGW objects, deterministic shader build.
 - **Lifecycle:** create/term window, pause/resume, focus, resize, orientation/config, low memory, process recreation, surface lost, swapchain out-of-date/suboptimal, device lost.
 - **CPU core:** math/profile/geometry/scene/stocking/skirt/body/camera/picking tests; finite values; valid topology/indices; contact and seam regression; serial/parallel parity.
-- **Input:** single finger ordinary hosiery, rise patch, skirt, blocker, blank camera orbit; two-finger pan/zoom; pointer cancellation; pointer ID changes; mouse/stylus/scroll; orientation/insets.
+- **Input:** single-finger yaw/pitch（picker integration 後分流 ordinary/rise patch、skirt、blocker、background）；two-finger Centroid pan、atan2 roll、pinch zoom；pointer cancellation／ID reorder／third pointer／no promotion；mouse/stylus/scroll 與 orientation/insets。
 - **Rendering:** shader SPIR-V validation, descriptor/pipeline ABI, texture format/color space, depth/blend/cull, transparent two-leg ordering, shadow pass, resize and format changes.
 - **Appearance:** fixed pose/camera/light/background and output surface; compare rendered image plus sampled color/coverage/reflection/shadow metrics; maintain independent optical measurement evidence.
 - **Numerical:** fixed-step schedule, solver stability, target CPU reference, contact penetration, seam, residual recovery, sensitivity/convergence; do not rely only on visual plausibility.

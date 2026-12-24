@@ -471,3 +471,57 @@ Vulkan 1.1 capability、surface/swapchain creation、one-shot clear/present 與 
 ### Next gate
 
 在使用者原本的 pinned MSYS2 UCRT64 + NDK／SDK 環境，重新執行 `bash scripts/build.sh debug` 與 `bash scripts/build.sh release`，確認 Bionic pthread compile/link、ELF dependency 與 APK packaging。通過後才接入 portable core，並由使用者以新 APK 實機測試、手動更新 `tests/debug.log`。
+
+## 17. 2026-12-24 Android finger camera gesture integration
+
+### Source changes
+
+- 新增 src/touch_gesture.c/.h：平台中立 C11 state machine，明確保存 pointer ID；單指 yaw/pitch；雙指以 Centroid delta、distance ratio、atan2 angle delta 同時更新 Pan／orthographic Zoom／Roll；pointer reorder、第三指、pointer loss、no-promotion、UP/CANCEL 都有明確狀態。
+- 新增 src/platform/android/android_input.c/.h：NativeActivity finger-only AInputEvent adapter；從 ANativeWindow 取得 pixel viewport，拒絕 mouse/stylus；不將 Android headers 帶進 core。
+- android_entry.c 註冊 onInputEvent，並在 focus/pause/resume/stop/window init/resize/config/term/destroy 清除 active gesture。Input callback 不呼叫 Vulkan。
+- camera.c/.h 新增 quaternion Roll、Centroid-pivot Roll，以及 exact distance-ratio anchor Zoom API；既有 yaw/pitch、Pan、wheel Zoom API 保持可用。
+- Android.mk 將 android input adapter、math/camera/touch gesture core 納入 target，增加 -lm。
+- 新增 tests/android/android_touch_gesture_test.c 與 scripts/test_android_touch.sh，提供可重複 host runner；check_android_env.sh 增加新 source／Android.mk／libm 靜態檢查。
+- 更新 Plan／Detail／WORK_PROMPT／README／BUILD_ENVIRONMENT，說明手勢、pointer/lifecycle contract 與 orthographic Zoom／Dolly 的區別。
+- 未修改 tests/compile.log、tests/debug.log；未修改 Windows renderer、HLSL、physics／simulation solver、assets 或 shader pipeline。
+
+### 實作語意與邊界
+
+- 雙指每個 MOVE 先以**前一幀 Centroid**作 Zoom／Roll pivot，再依 Centroid delta Pan；Camera candidate 全部變換成功後才提交，避免單幀半套更新。
+- 現有 camera 是 orthographic projection。Pinch 改變 zoom factor（[1, 8]）且保留 anchor，不改變 camera distance；尚未做 perspective Dolly。
+- 目前 Android target 尚無 scene picker／renderer；單指暫時一律更新 camera state，無法在 black-screen smoke APK 看見變化。hosiery/skirt drag owner 尚未接入。第二指切換的 future cloth-release policy 已在 Plan／Detail 固定為明確 release/settle 後才交給 camera。
+- 原始 silk.html 使用雙指 Centroid + anchor zoom，沒有 Roll；Roll 是依使用者本輪指定新增的功能。
+
+### Verification and evidence
+
+- 本輪尚未執行 touch host test runner、Android NDK Debug／Release build、APK 安裝或 Android device touch test。新 runner 是可執行測試 source，不是 PASS evidence。
+- 執行環境有 host GCC／Clang，但沒有本機 repository checkout；NDK build driver、Android SDK／Build-Tools 與 adb 不存在。GitHub source changes 以 connector 建立 blob/tree/commit。
+- 當前 tests/compile.log 記錄既有 Debug .so install、APK ZIP alignment 與 v3 signing/package checks；它早於本輪 touch source，不能證明新增 C files 編譯成功。
+- 當前 tests/debug.log 的 Vulkan probe 區段只作 physical-device diagnostics；後續 event 明確記錄 surface/swapchain smoke、one-shot clear/present 與 resize recreation 成功。這是既有 smoke evidence，不含本輪 input source 或手勢事件。
+- 使用者先前回報 Debug APK 可在實機安裝並以正常黑畫面啟動；這不等於本輪程式碼已 NDK build 或觸控功能通過。
+- 下個 gate：在原 pinned MSYS2 UCRT64 + NDK／SDK 環境執行 Debug／Release build；先執行 bash scripts/test_android_touch.sh（GCC、Clang、ASan／UBSan），再安裝 APK 檢查 input dispatch／lifecycle；有 scene renderer 後才可驗證畫面互動。
+
+### Files modified
+
+新增：
+- src/touch_gesture.h
+- src/touch_gesture.c
+- src/platform/android/android_input.h
+- src/platform/android/android_input.c
+- tests/android/android_touch_gesture_test.c
+- scripts/test_android_touch.sh
+
+修改：
+- src/camera.c
+- src/camera.h
+- src/platform/android/android_entry.c
+- android/jni/Android.mk
+- scripts/check_android_env.sh
+- docs/WORK_PROMPT.txt
+- docs/android/IMPLEMENT_PLAN.md
+- docs/android/IMPLEMENT_DETAIL.md
+- docs/android/BUILD_ENVIRONMENT.md
+- docs/android/WORK_STATUS.md
+- README.md
+- docs/LAST_WORK_REPORT.md
+

@@ -107,8 +107,9 @@ APK runtime asset path 以 `AAssetManager` root-relative path 表示，例如 `s
 
 - Debug：`SILK_DEBUG=1`、`NDK_DEBUG=1`，產生 symbols 與 instrumentation build。
 - Release：`SILK_DEBUG=0`、`NDK_DEBUG=0`，compile-time 移除高頻 profiling/test instrumentation，保留必要 fatal diagnostics。
-- Host-only jobs regression：`bash scripts/test_android_jobs.sh`；可用 `CC=clang` 切換 compiler，或設定 `SILK_TEST_SANITIZERS=1` 啟用 AddressSanitizer／UndefinedBehaviorSanitizer。此 runner 直接編譯 branch 的 `android_jobs.c` 與 `tests/android/android_jobs_test.c`，不使用 NDK，也不驗證 Bionic。
-- `SILK_BUILD_TESTS=1` 仍由 Android.mk 拒絕；portable core／Android test targets 尚未完成。Host jobs regression 通過不代表 Android regression suite PASS，Debug build 也不是 native regression suite PASS。
+- Host-only jobs regression：bash scripts/test_android_jobs.sh；直接編譯 android_jobs.c 與 android_jobs_test.c。
+- Host-only touch regression：bash scripts/test_android_touch.sh；編譯 math.c、camera.c、touch_gesture.c 與 android_touch_gesture_test.c，覆蓋 yaw/pitch、Centroid pan、atan2 roll、ratio zoom、pointer reorder/third-pointer/no-promotion。兩 runner 均可用 CC=clang 切換 compiler，或設定 SILK_TEST_SANITIZERS=1 啟用 AddressSanitizer／UndefinedBehaviorSanitizer；不使用 NDK，也不驗證 Bionic。
+- SILK_BUILD_TESTS=1 仍由 Android.mk 拒絕；尚無 Android/Bionic device test target。Host regression runner 不代表 Android regression suite PASS，Debug build 也不是 native regression suite PASS。
 - `scripts/build.sh` 會檢查 NDK output、APK signature、ZIP alignment、native library entry 與 ELF dynamic section；這些只是 build/package gate，不代表 APK 已在 Android device 安裝、啟動或通過 Vulkan runtime test。
 - `tests/compile.log` 保存 build／package command output；`tests/debug.log` 是 Android 實機 runtime diagnostics 的主要證據檔。兩者均須按內容中的 host／command／toolchain／target 判讀，不可依檔名假定平台。
 
