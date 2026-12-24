@@ -231,3 +231,39 @@ Activity 架構依 `docs/android/ACTIVITY_DECISION.md` 暫採 NativeActivity；�
 | 原始 Windows build logs | 未修改 | compile.log/debug.log 仍是 Windows D3D11 historical baseline |
 
 README 只更新文件，不修改 source、Android build scripts、Manifest、package properties、Windows Makefile、HLSL、textures 或歷史 tests logs。其命令、變數、輸出路徑及 feature status 已按目前分支檔案核對。
+
+
+## 8. 2026-12-24 build log review：AAPT2 resource path 與 host path normalization
+
+### 本輪讀取證據
+
+- `tests/compile.log`：
+  - host 為 Windows；NDK revision 記錄為 `30.0.16248370`。
+  - Android SDK Platform 為 31；Build-Tools 為 `37.0.0`；Java runtime 為 `17.0.12`。
+  - environment checker 回報 NDK project prerequisites found。
+  - `ndk-build` 的 make 區段正常結束，並輸出 `[arm64-v8a] Install : libsilk_android.so` 訊息；log 未包含可獨立確認 fresh Clang compilation 的完整 compiler command。
+  - 其後 AAPT2 對 `android/res/values/strings.xml` 回報 `bad resource path`，所以本次完整 APK pipeline 未通過。
+  - NDK output path 顯示 Windows backslash prefix 與 `/arm64-v8a` suffix 混用。
+- `tests/debug.log`：檔案為空（0 bytes），沒有 debug／runtime execution evidence。
+
+### 已修改
+
+| 檔案 | 修改 |
+|---|---|
+| `scripts/build.sh` | Windows batch／PowerShell wrapper 的路徑轉換改用 `cygpath -m`，維持 drive-qualified forward-slash path，避免 NDK output path 混合分隔符。 |
+| `scripts/build.sh` | 清除舊的 AAPT2 intermediate directory，避免已刪除資源留下 stale `.flat`。 |
+| `scripts/build.sh` | AAPT2 改用 `compile --dir <repo>/android/res` 從 resource root 枚舉資源；收集全部 `.flat` 檔案，作為普通 link input-file arguments，而非單一 overlay `-R`。 |
+| `docs/WORK_PROMPT.txt` | 新增 Linux/POSIX 路徑與正斜線規則；新增除非使用者明確要求／提示略過，否則工作前必讀兩份 build/debug logs 的規定；更新 log 證據判讀方式。 |
+| `docs/android/BUILD_ENVIRONMENT.md` | 記錄 shell path 與 Windows process boundary 的轉換規則，以及新的 AAPT2 compile/link 流程。 |
+| `README.md` | 同步更新路徑規則、AAPT2 pipeline 與目前 log 的實際狀態。 |
+
+### 驗證界線
+
+- 已根據目前 log 定位建置停點；沒有修改 `tests/compile.log` 或 `tests/debug.log`。
+- 本輪尚未在使用者的 MSYS2 UCRT64／NDK／SDK／Build-Tools 環境重新執行 Debug／Release build。
+- 因此 AAPT2 path failure 的修正仍待同一 Windows host 重新建置驗證；不得宣稱 APK build、signing、ZIP alignment 或 device launch 已 PASS。
+- 本輪沒有修改 C simulation、Android lifecycle source、Vulkan renderer、shader 或 tests；在 package pipeline 重新通過前，不把更高層 Android runtime implementation 標成可建置。
+
+### 下一個驗收步驟
+
+在原 Windows MSYS2 UCRT64 環境重新執行 `bash scripts/build.sh debug`，確認 NDK output path 無混合分隔符、AAPT2 能產生預期 `.flat`，並完成 link、zipalign、apksigner、APK entry 與 ELF checks。若仍失敗，保留完整 stderr／stdout 並依新的第一個錯誤繼續追查。
