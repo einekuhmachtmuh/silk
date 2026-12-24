@@ -8,7 +8,7 @@
 
 ## 修改檔案
 
-- `scripts/check_android_env.sh`（新增）：檢查 MSYS2 UCRT64、`NDK_ROOT`、NDK host tools、Android SDK Platform 31、Build-Tools、指定版本的 SDK CMake/Ninja package、JDK（java + javac）；repo 有 GLSL source 時才要求 `glslc` 與 `spirv-val`；提供 `--environment-only` 與 `--build`。
+- `scripts/check_android_env.sh`（新增）：檢查 MSYS2 UCRT64、`NDK_ROOT`、NDK host tools、Android SDK Platform 31、Build-Tools、指定版本的 SDK CMake/Ninja package、JDK（java + javac）；並檢查 Gradle/CMake 的 NDK、CMake version、arm64-v8a、API 31、Debug macro 與 test flag contract；repo 有 GLSL source 時才要求 `glslc` 與 `spirv-val`；提供 `--environment-only` 與 `--build`。
 - `scripts/build.sh`（修改）：保留三種模式。Debug 透過 Gradle Wrapper 建置 Debug APK、執行 unit/native verification tasks；Release 建置 Release APK 並執行 package audit；clean 執行 Gradle clean（若 Wrapper 存在）並清除 build/dist/Android intermediate outputs。
 - `docs/android/BUILD_ENVIRONMENT.md`（新增）：記錄環境變數、工具檢查、Gradle property/task contract、Debug macro policy 與目前阻礙。
 - `docs/android/IMPLEMENT_PLAN.md`（更新）：新增 MSYS2 build orchestration 規畫。
@@ -33,6 +33,7 @@
 ## 驗證與未執行項目
 
 - 已透過 GitHub repository contents/tree 確認目前沒有 Gradle Wrapper、Android app module 或 CMakeLists。
+- 對 `scripts/check_android_env.sh` 與 `scripts/build.sh` 執行 `bash -n`，兩者語法檢查 PASS；這不等於在 MSYS2 UCRT64 執行，也不代表 Android build PASS。
 - 已檢查既有 Makefile：它是 MinGW／Win32／D3D11／HLSL build，不能作為 Android build driver。
 - 已檢查既有 debug macros：CPU profiling call sites 受 compile-time macros 控制；但 Windows backend 尚未跨平台化。
 - 未在使用者的 MSYS2 UCRT64 環境執行 `check_android_env.sh`；本輪無法讀取使用者本機的 `NDK_ROOT`、SDK、JDK 安裝。
