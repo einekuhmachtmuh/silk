@@ -53,7 +53,7 @@ Debug logger 會在權限允許時 truncate 舊檔，持續寫入 lifecycle even
 - portable core／scene integration、Game/Render thread split、Android native test targets。Android pthread jobs backend source 已建立，但尚未重新 NDK build 或接入 core startup。
 - Android 實機視覺、效能、功耗與 thermal 驗收。
 
-Android.mk 現在將 Vulkan smoke source 納入 Debug 與 Release，並連結 public Vulkan loader（-lvulkan）。Vulkan smoke source 已存在，但本輪尚未重新執行 NDK build 或 Android device test；不能把 source integration 誤報為 surface/swapchain PASS。
+Android.mk 將 Android entry、Vulkan smoke 與 pthread jobs backend source 納入 Debug／Release target，並連結 public Vulkan loader（-lvulkan）。現有 tests/compile.log 證實 entry、logger、Vulkan smoke 三個 C source 的 Debug NDK build/package 成功；tests/debug.log 證實實機 surface/swapchain clear-present 與 resize recreation 成功。新增 android_jobs.c 是在這些 logs 產生後才加入，尚未重新 NDK build，亦尚未由 app 啟動。
 
 即使後續成功封裝 APK，也只能證明當次 native entry 與 package pipeline 通過相應建置閘門；不能據此宣稱 SILK 場景、互動或 Vulkan renderer 已移植。
 
