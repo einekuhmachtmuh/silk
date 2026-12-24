@@ -409,10 +409,11 @@ No test passes unless the target environment actually executes it. Emulator/CI a
 25. Android Open Source Project, **Security-Enhanced Linux in Android** — SELinux mandatory access control。<https://source.android.com/docs/security/features/selinux>
 26. Android Open Source Project, **Implement Vulkan** — Android Vulkan loader、proc-address dispatch 與 vendor driver discovery。<https://source.android.com/docs/core/graphics/implement-vulkan>
 27. Android Open Source Project, **Vulkan architecture** — Vulkan runtime、vendor driver 與 kernel graphics driver roles。<https://source.android.com/docs/core/graphics/arch-vulkan>
-28. Android NDK, **Image decoder** — native AImageDecoder API and API-level availability。<https://developer.android.com/ndk/guides/image-decoder>
+28. Android NDK, **Image Decoder API reference** — AImageDecoder declarations, API-level availability and decoding contract。<https://developer.android.com/ndk/reference/group/image-decoder>
 29. Android NDK, **Using newer APIs** — strong/weak symbol references and runtime API guards。<https://developer.android.com/ndk/guides/using-newer-apis>
 30. Android Open Source Project, **libjnigraphics.map.txt** — AImageDecoder symbols exported by the libjnigraphics NDK library; introduction API levels are annotated in the symbol map。<https://android.googlesource.com/platform/frameworks/base/%2B/refs/heads/main/native/graphics/jni/libjnigraphics.map.txt>
 31. Android Open Source Project, **BufferQueue and Gralloc** — BufferQueue producer/consumer, Binder handle passing and gralloc buffer ownership。<https://source.android.com/docs/core/graphics/arch-bq-gralloc>
+
 ## 15. Plan／Detail 的責任分配
 
 本文件只回答「Android 要建什麼、為何如此分層、實作順序、優化進入條件與各階段驗收」。逐函式參數、Android callback、resource ownership、Vulkan object lifecycle、buffer synchronization、error handling 與 regression fixtures 只寫在 docs/android/IMPLEMENT_DETAIL.md。當前完成狀態與實際測試證據只寫在 docs/android/WORK_STATUS.md。
