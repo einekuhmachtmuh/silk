@@ -501,7 +501,7 @@ Vulkan 1.1 capability、surface/swapchain creation、one-shot clear/present 與 
 - 當前 tests/debug.log 的 Vulkan probe 區段只作 physical-device diagnostics；後續 event 明確記錄 surface/swapchain smoke、one-shot clear/present 與 resize recreation 成功。這是既有 smoke evidence，不含本輪 input source 或手勢事件。
 - 使用者先前回報 Debug APK 可在實機安裝並以正常黑畫面啟動；這不等於本輪程式碼已 NDK build 或觸控功能通過。
 - 下個 gate：在原 pinned MSYS2 UCRT64 + NDK／SDK 環境執行 Debug／Release build；先執行 bash scripts/test_android_touch.sh（GCC、Clang、ASan／UBSan），再安裝 APK 檢查 input dispatch／lifecycle；有 scene renderer 後才可驗證畫面互動。
-- Git commit：`87d9cc676f5786604123db1d1bf501d17164c5d2`（initial integration）；本輪 test fixture 修正與文件同步將另有後續 commit。
+- Git commits：`87d9cc676f5786604123db1d1bf501d17164c5d2`（source integration）、`5c1cf8bdb733491bae54f63c02f8c221bb25c4d7`（test fixture anchor assertions／字串修正）。
 
 ### Files modified
 
