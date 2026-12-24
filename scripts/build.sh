@@ -68,20 +68,20 @@ run_windows_batch() {
 	local arg
 	local converted
 	local previous_was_path=0
-	command="& $(powershell_quote "$(cygpath -aw "$batch_file")")"
+	command="& $(powershell_quote "$(cygpath -am "$batch_file")")"
 	for arg in "$@"; do
 		converted="$arg"
 		if [[ "$previous_was_path" -eq 1 ]]; then
-			converted="$(cygpath -aw "$arg")"
+			converted="$(cygpath -am "$arg")"
 			previous_was_path=0
 		elif [[ "$arg" == --ks || "$arg" == --out || "$arg" == -C ]]; then
 			previous_was_path=1
 		elif [[ "$arg" == NDK_OUT=* || "$arg" == NDK_LIBS_OUT=* ]]; then
 			local key="${arg%%=*}"
 			local value="${arg#*=}"
-			converted="$key=$(cygpath -aw "$value")"
+			converted="$key=$(cygpath -am "$value")"
 		elif [[ "$arg" == /* && -e "$arg" ]]; then
-			converted="$(cygpath -aw "$arg")"
+			converted="$(cygpath -am "$arg")"
 		fi
 		command+=" $(powershell_quote "$converted")"
 	done
@@ -181,12 +181,13 @@ aligned_apk="$package_root/silk-$mode-aligned.apk"
 base_apk="$package_root/base.apk"
 compiled_resources="$package_root/compiled-resources"
 mkdir -p "$compiled_resources"
-"$aapt2" compile -o "$compiled_resources" android/res/values/strings.xml
-mapfile -t compiled_tables < <(find "$compiled_resources" -maxdepth 1 -type f -name '*.arsc.flat' -print)
-[[ "${#compiled_tables[@]}" -eq 1 ]] || { echo "Expected exactly one AAPT2 compiled resource table, found ${#compiled_tables[@]}" >&2; exit 1; }
-resource_table="${compiled_tables[0]}"
+"$aapt2" compile --dir "$repo_root/android/res" -o "$compiled_resources"
+mapfile -d '' -t compiled_resource_files < <(
+	find "$compiled_resources" -maxdepth 1 -type f -name '*.flat' -print0 | sort -z
+)
+[[ "${#compiled_resource_files[@]}" -gt 0 ]] || { echo "AAPT2 did not produce any compiled resource files." >&2; exit 1; }
 "$aapt2" link \
-	-R "$resource_table" \
+	"${compiled_resource_files[@]}" \
 	--manifest "$manifest" \
 	-I "$android_jar" \
 	--min-sdk-version "$android_min_sdk" \
