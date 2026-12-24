@@ -3,8 +3,10 @@ LOCAL_PATH := $(call my-dir)
 include $(CLEAR_VARS)
 LOCAL_MODULE := silk_android
 LOCAL_SRC_FILES := ../../src/platform/android/android_entry.c \
+	../../src/platform/android/android_jobs.c \
 	../../src/renderer/vulkan/android_vulkan_smoke.c
-LOCAL_C_INCLUDES := $(LOCAL_PATH)/../../src/platform/android \
+LOCAL_C_INCLUDES := $(LOCAL_PATH)/../../src \
+	$(LOCAL_PATH)/../../src/platform/android \
 	$(LOCAL_PATH)/../../src/renderer/vulkan
 LOCAL_CFLAGS := -std=c11 -Wall -Wextra -Wpedantic -DSILK_BUILD_TESTS=0
 LOCAL_LDLIBS := -landroid -llog -lvulkan
