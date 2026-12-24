@@ -1,5 +1,5 @@
 Silk Android debug log
-Timestamp UTC=2026-12-24T12:00:07Z
+Timestamp UTC=2026-12-24T12:17:01Z
 Log path=/storage/emulated/0/debug.log
 Build mode=Debug
 NativeActivity sdkVersion=31
@@ -41,38 +41,22 @@ GPU[0] name=Mali-G57 MC2
   VK_KHR_swapchain=yes
   queue[0] count=2 flags=0x00000007 timestampValidBits=64
 
-[EVENT] monotonic=7679.478899687 SESSION_BEGIN: NativeActivity native session started.
+[EVENT] monotonic=8051.607017325 SESSION_BEGIN: NativeActivity native session started.
 
-[EVENT] monotonic=7679.510215687 APP_CMD_RESUME: Silk screen entered foreground.
+[EVENT] monotonic=8051.610695709 APP_CMD_RESUME: Silk screen entered foreground.
 
-[EVENT] monotonic=7679.546800303 APP_CMD_PAUSE: Silk screen leaving foreground.
+[EVENT] monotonic=8051.648113556 APP_CMD_INIT_WINDOW: creating Vulkan surface/swapchain.
 
-[EVENT] monotonic=7679.650253918 APP_CMD_INIT_WINDOW: creating Vulkan surface/swapchain.
+[EVENT] monotonic=8051.728709556 Vulkan surface/swapchain smoke initialized; one-shot clear/present completed.
 
-[EVENT] monotonic=7679.748293918 Vulkan surface/swapchain smoke initialized; one-shot clear/present completed.
+[EVENT] monotonic=8051.729471402 APP_CMD_WINDOW_RESIZED: rebuilding Vulkan surface/swapchain.
 
-[EVENT] monotonic=7679.751012918 APP_CMD_WINDOW_RESIZED: rebuilding Vulkan surface/swapchain.
+[EVENT] monotonic=8051.839308632 Vulkan surface/swapchain recreation after resize succeeded.
 
-[EVENT] monotonic=7679.830713533 Vulkan surface/swapchain recreation after resize succeeded.
+[EVENT] monotonic=8061.755278556 APP_CMD_PAUSE: Silk screen leaving foreground.
 
-[EVENT] monotonic=7680.278969303 APP_CMD_TERM_WINDOW: native window unavailable.
+[EVENT] monotonic=8061.775075095 APP_CMD_LOST_FOCUS.
 
-[EVENT] monotonic=7680.360761841 APP_CMD_STOP: NativeActivity no longer visible.
+[EVENT] monotonic=8062.713276633 APP_CMD_TERM_WINDOW: native window unavailable.
 
-[EVENT] monotonic=7687.561833534 APP_CMD_RESUME: Silk screen entered foreground.
-
-[EVENT] monotonic=7687.572776380 APP_CMD_INIT_WINDOW: creating Vulkan surface/swapchain.
-
-[EVENT] monotonic=7687.635128303 Vulkan surface/swapchain smoke initialized; one-shot clear/present completed.
-
-[EVENT] monotonic=7687.639731457 APP_CMD_WINDOW_RESIZED: rebuilding Vulkan surface/swapchain.
-
-[EVENT] monotonic=7687.729767457 Vulkan surface/swapchain recreation after resize succeeded.
-
-[EVENT] monotonic=7695.029807073 APP_CMD_PAUSE: Silk screen leaving foreground.
-
-[EVENT] monotonic=7695.049351688 APP_CMD_LOST_FOCUS.
-
-[EVENT] monotonic=7696.021729304 APP_CMD_TERM_WINDOW: native window unavailable.
-
-[EVENT] monotonic=7696.030051073 APP_CMD_STOP: NativeActivity no longer visible.
+[EVENT] monotonic=8062.725605249 APP_CMD_STOP: NativeActivity no longer visible.
