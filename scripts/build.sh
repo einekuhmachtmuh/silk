@@ -13,10 +13,10 @@ fi
 mode="$1"
 case "$mode" in
 	clean)
+		rm -rf build dist app/build app/.cxx
 		if [[ -f gradlew && -f gradle/wrapper/gradle-wrapper.jar ]]; then
 			bash ./gradlew --no-daemon clean
 		fi
-		rm -rf build dist app/build app/.cxx
 		exit 0
 		;;
 	debug|release) ;;
