@@ -384,7 +384,7 @@ DeepSeek 提出 footprint 增大時同步聚合 color、alpha、reflection、nor
 - [HOSIERY_PHYSICS_ROADMAP.md](../../HOSIERY_PHYSICS_ROADMAP.md)：物理模型與驗收目標。
 - [HOSIERY_DENIER_AND_RENDERING.md](../../HOSIERY_DENIER_AND_RENDERING.md)：120D、褲襪量測、紡織外觀研究與校準限制。
 - [SILK_REF.md](../../legacy/SILK_REF.md)：`silk.html` legacy source audit；不是新物理材質規範。
-- [D3D_11_1_OPT_GUIDE] (legacy D3D11 guide removed; not applicable to Android)：D3D11.1／SM5.0 API、HLSL 與效能風險索引。
+- 舊 `D3D_11_1_OPT_GUIDE`（已從 active docs 移除）：D3D11.1／SM5.0 API、HLSL 與效能風險索引；僅作歷史文件名稱記錄。
 - [tests/compile.log](../../../../tests/compile.log)、[tests/debug.log](../../../../tests/debug.log)：目前人工 build／runtime 紀錄；數值解讀依各 scope 的實際涵蓋範圍。
 
 ## 12. 第二輪實機影像比較與渲染方法修訂（2026-12-23）
