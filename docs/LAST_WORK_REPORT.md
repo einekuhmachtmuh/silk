@@ -1,109 +1,141 @@
-# 本輪工作報告（2026-12-24：AAPT2 建置失敗追查與 POSIX path 修正）
+# 本輪工作報告（2026-12-24：Debug-only Android system diagnostics）
 
 ## 結論
 
-已依照 `docs/WORK_PROMPT.txt`、README、最近工作報告、Android 工作狀態、Plan／Detail 與兩份 logs 檢查目前 build scaffold。從 `tests/compile.log` 確認 Windows host 的 NDK make/install 階段有回報 `libsilk_android.so`，但 AAPT2 compile 階段因 `bad resource path` 停止；`tests/debug.log` 為 0 bytes，沒有 runtime 證據。
+已在 native-armv8-dev 實作 Debug-only Android 系統診斷檔。Debug APK 正常結束 NativeActivity native event loop 時，程式會重新檢查使用者授予的 all-files access，並嘗試覆寫：
 
-已修改 Windows path wrapper、AAPT2 resource compile/link pipeline，並將 POSIX path 與工作前讀取 logs 的規定寫入工作提示及相關 build 文件。**尚未在使用者的 Windows/MSYS2 UCRT64 環境重跑 build，因此修正尚未取得真實 AAPT2／APK 驗證。**
+/storage/emulated/0/debug.log
 
-## 讀取的主要檔案
+記錄 Android 裝置與系統版本、kernel、CPU topology／可讀取的 CPU fields，以及由 Vulkan loader 查得的 GPU physical-device、driver、memory heap、queue-family 與 swapchain-extension 資訊。
 
-- `docs/WORK_PROMPT.txt`
-- `README.md`
-- `docs/LAST_WORK_REPORT.md`
-- `docs/android/WORK_STATUS.md`
-- `docs/android/IMPLEMENT_PLAN.md`
-- `docs/android/IMPLEMENT_DETAIL.md`
-- `docs/android/BUILD_ENVIRONMENT.md`
-- `tests/compile.log`
-- `tests/debug.log`
-- `scripts/build.sh`
-- `scripts/check_android_env.sh`
-- `android/res/values/strings.xml`
-- `android/AndroidManifest.xml`
-- `android/package.properties`
-- `android/jni/Android.mk`
-- `android/jni/Application.mk`
+Android 12 / targetSdk 31 的 scoped-storage 政策下，對 shared-storage 根目錄直接寫入需要 MANAGE_EXTERNAL_STORAGE 特殊存取權；一般 WRITE_EXTERNAL_STORAGE 不是此路徑的替代方案。此權限只加進 build.sh 產生的 Debug manifest，使用者須在 app-specific Settings 畫面手動授權。Release manifest 不含該權限，Release native target 也不編入診斷模組或其 Vulkan link dependency。
 
-## Log evidence
+**尚未完成本輪新增 C source 的 Android NDK 編譯、Debug／Release APK 重建、真機授權與實際寫檔驗證。**目前執行環境沒有 Android NDK、SDK Build-Tools、adb 或 Vulkan headers。GitHub source commits 不是 build 或 device PASS。
 
-`tests/compile.log` 記錄：
+## 開始前讀取與證據
 
-- Windows host。
-- NDK revision `30.0.16248370`。
-- Android SDK Platform 31、Build-Tools `37.0.0`、Java `17.0.12`。
-- environment checker 回報必要的 NDK project prerequisites 已找到。
-- ndk-build make 區段進出正常，並回報安裝 `libsilk_android.so`；但 log 沒有完整 compiler command，不能單憑這段聲稱該次執行重新編譯了 C source。
-- AAPT2 compile 回報 `android/res/values/strings.xml: error: bad resource path.`，因此完整 APK build 未通過。
-- NDK output path 的 Windows prefix 與 ABI suffix 使用不同 slash style。
+依 docs/WORK_PROMPT.txt 規定讀取：
 
-`tests/debug.log` 為空檔（0 bytes），沒有 debug／runtime 記錄。本輪沒有修改這兩份 logs。
+- docs/WORK_PROMPT.txt（指定 native-armv8-dev branch）
+- docs/LAST_WORK_REPORT.md（前一輪完整報告）
+- docs/android/WORK_STATUS.md
+- tests/compile.log
+- tests/debug.log
+- docs/android/IMPLEMENT_PLAN.md
+- docs/android/IMPLEMENT_DETAIL.md
+- docs/android/ACTIVITY_DECISION.md
+- android/AndroidManifest.xml、android/package.properties、android/jni/Android.mk、android/jni/Application.mk
+- scripts/build.sh
+- src/platform/android/android_entry.c
+- docs/android/legacy/SILK_REF.md 的 reference notice
+
+### 原有 build/runtime evidence
+
+- tests/compile.log：Windows host；NDK revision 30.0.16248370、Android SDK Platform 31、Build-Tools 37.0.0、Java 17.0.12。記錄顯示 NDK make/install 回報 libsilk_android.so，且 AAPT2／APK ZIP alignment／apksigner／ELF package checks 成功。但該 log 未包含本輪 source 的完整 Clang compile command，不能據此聲稱本輪新增 C source 已成功編譯。
+- tests/debug.log：0 bytes，工作開始時為空；沒有可供分析的既有 Android device diagnostic output。
+- 使用者回報上一版 Debug APK 已在實際手機安裝並啟動，呈現正常黑畫面。這是使用者提供的既有實機結果；本執行環境沒有連接該手機，未能獨立重測。
+- 本輪沒有改寫 tests/compile.log 或 tests/debug.log。
 
 ## 修改檔案
 
-- `scripts/build.sh`
-  - Windows batch／PowerShell wrapper 的 Windows path conversion 改為 `cygpath -m`，產生 drive-qualified forward-slash paths；Bash 內部仍使用 POSIX paths。
-  - NDK `NDK_OUT`／`NDK_LIBS_OUT`、`-C`、keystore 與 apksigner output path 都經過同一轉換邊界，避免混合 slash style。
-  - AAPT2 intermediate directory 每次重建前先清除，避免 stale `.flat` files。
-  - 以 `aapt2 compile --dir "$repo_root/android/res"` 從 resource root 枚舉資源。
-  - 收集全部 `.flat` 輸出並作為普通 input-file arguments 傳給 `aapt2 link`；不再只取第一個 `.arsc.flat`，也不再把一般 compiled resources 當成 overlay `-R`。
-- `docs/WORK_PROMPT.txt`
-  - 新增 Linux/POSIX path convention：一律用 `/`，不得混入 Windows backslash。
-  - MSYS2 Bash 內部維持 POSIX path；只在 Windows native executable／PowerShell 邊界使用 `cygpath`。
-  - 除非使用者明確要求或提示略過，工作前必須讀取 `tests/compile.log` 與 `tests/debug.log`。
-  - 更新 logs 的證據分類方式，不再依檔名假定其一定是 Windows D3D11 historical records。
-- `docs/android/BUILD_ENVIRONMENT.md`
-  - 記錄 POSIX path 與 Windows process boundary 的處理規則。
-  - 記錄 AAPT2 resource-root compile、收集所有 `.flat` 並傳入 link 的流程。
-  - 更新目前 logs 的證據狀態。
-- `README.md`
-  - 同步 path convention、AAPT2 packaging pipeline 與目前 build log 的實際狀態。
-- `docs/android/WORK_STATUS.md`
-  - 新增本輪讀取證據、script fixes、驗證界線與下一步驗收工作。
-- `docs/LAST_WORK_REPORT.md`
-  - 本文件完整覆寫為本輪工作報告。
+1. src/platform/android/android_debug_log.h（新增）
+   - 只在 SILK_DEBUG=1 時宣告 Debug diagnostics API。
 
-## AAPT2 文件依據
+2. src/platform/android/android_debug_log.c（新增）
+   - 編譯時檢查 SILK_DEBUG；非 Debug compilation 直接拒絕。
+   - Native glue thread 透過 NativeActivity 的 JavaVM 執行 JNI；需要時 attach，完成後只 detach 本函式自行 attach 的 thread。
+   - 以 Environment.isExternalStorageManager() 檢查 all-files access。
+   - 未授權時開啟 ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION，並使用目前 package URI 指向 app-specific Settings 頁面。
+   - 在 orderly native event-loop exit 時重新檢查權限，覆寫 /storage/emulated/0/debug.log。
+   - 輸出 Android Build 欄位、Android release/security patch/API level、kernel、online/configured CPU count、page size、AArch64 compilation target 與 /proc/cpuinfo 中可讀取的 CPU 欄位。
+   - 透過 Vulkan loader 建立暫時 Vulkan 1.0 instance，查詢 physical-device name/type/vendor/device/API/driver versions、selected limits/features、memory heaps、queue families 與 VK_KHR_swapchain。
+   - Vulkan probe 不建立 Android surface/swapchain、不提交 GPU work；不代表專案 Vulkan 1.1 renderer 已實作或通過。
+   - 寫檔使用 fflush、fsync、fclose；JNI、Vulkan、permission、open/write failures 透過 logcat 記錄。
 
-參照 Android Developers 官方文件 **AAPT2**：
-https://developer.android.com/tools/aapt2
+3. src/platform/android/android_entry.c
+   - SILK_DEBUG 守衛 startup permission check 與 shutdown log call。
+   - Release build 編譯時不會帶入這兩個 call sites。
 
-文件說明 `compile --dir` 可指定要掃描的 resource directory；link 階段則將 compile 產生的中間檔案作為輸入。此處改為由 resource root 枚舉，並將所有 `.flat` 檔案傳入 link，避免只傳遞單一 values table。
+4. android/jni/Android.mk
+   - 僅 SILK_DEBUG=1 時加入 android_debug_log.c 與 -lvulkan。
+   - Release 只保留原有 NativeActivity smoke entry、libandroid 與 liblog dependency。
 
-## 驗證與限制
+5. scripts/build.sh
+   - 只在 debug mode 產生的 AndroidManifest.xml 注入 MANAGE_EXTERNAL_STORAGE。
+   - Release manifest 仍由原始 manifest 產生，且明確檢查不可含該 permission。
+   - 原始 android/AndroidManifest.xml 未修改。
 
-- 已透過 GitHub repository API 將修改寫入 `native-armv8-dev` branch。
-- 尚未重新執行真實 MSYS2 UCRT64 + NDK + AAPT2 + Build-Tools build；本執行環境無法存取使用者電腦上的 Android SDK／NDK。
-- 因此尚無證據證明新的 AAPT2 compile/link、zipalign、apksigner、APK entry validation 或 ELF inspection 已通過。
-- 沒有修改 Android native entry、portable simulation core、Vulkan renderer、GLSL、Android tests 或 Windows D3D11 implementation；目前 Android app 仍是 NativeActivity lifecycle logging scaffold。
-- 沒有執行 Android device installation、launch、Vulkan surface/swapchain、視覺或效能測試。
+6. docs/android/IMPLEMENT_DETAIL.md
+   - 新增 Debug-only diagnostics、special permission、JNI thread handling、CPU/GPU probe 與 orderly shutdown 限制。
+
+7. docs/android/WORK_STATUS.md
+   - 追加本輪實作狀態、既有 evidence、未完成測試與下一個驗收閘門。
+
+8. docs/LAST_WORK_REPORT.md
+   - 完整覆寫為本輪報告。
+
+## 權限與 shutdown 邊界
+
+- MANAGE_EXTERNAL_STORAGE 是 Android 的特殊廣泛檔案存取權，不是一般 runtime permission popup。程式只負責開啟 app-specific Settings 頁面，使用者仍需手動允許。
+- 不使用 WRITE_EXTERNAL_STORAGE 或 requestLegacyExternalStorage 冒充 shared-storage root access。
+- 此權限只用於 sideloaded Debug package。Android 官方對 Google Play 上架的 all-files access 有用途限制；正式 Release 不應直接帶入此權限，若未來改變發行策略須另行評估。
+- 只有 orderly NativeActivity native event-loop exit 能觸發此輸出。Crash、force-stop、突然斷電或 OS 直接終止 process，不保證會執行 android_main 尾端的 logger。
+- 權限未授予或寫檔失敗時，不會改寫至其他路徑；具體原因記錄於 logcat。
+
+## 已執行驗證與未執行項目
+
+已執行：
+- GitHub branch/source baseline inspection。
+- 完整讀取本輪規定的 prompt、工作狀態、前一輪報告與兩份 logs。
+- 檢查 Debug／Release build flags、NDK source list、NativeActivity entry 與生成 manifest 的路徑。
+- 本機 sed fixture：確認 Debug manifest 插入 MANAGE_EXTERNAL_STORAGE 並保留 debuggable=true；Release manifest 不含 permission 並保留 debuggable=false。
+- 回讀新增 C source、JNI exception handling、Android.mk、build.sh 與文件修改。
+
+未執行：
+- 完整 scripts/build.sh bash -n 或原 Windows/MSYS2 UCRT64 host 上的 shell execution。
+- Android NDK Clang compilation、Debug/Release APK packaging。
+- AAPT2 對 Debug/Release manifest 的實際 link/merged-manifest 驗證。
+- ELF DT_NEEDED 比較，確認 Release 沒有 libvulkan dependency。
+- Android Settings 的真機授權、正常退出後的 debug.log 建立與內容檢查。
+- 真機 Vulkan loader／GPU probe。
+- Vulkan surface/swapchain smoke、renderer、simulation port。
+
+目前可用 host clang，但沒有 Android NDK、adb、Vulkan headers；因此不能用 host compiler 冒充 API 31 / arm64-v8a build。tests/compile.log 與 tests/debug.log 均未偽造或覆寫。
+
+## 官方文件與來源網址
+
+1. Android Developers, Manage all files on a storage device  
+   https://developer.android.com/training/data-storage/manage-all-files
+
+2. Android Developers, Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION  
+   https://developer.android.com/reference/android/provider/Settings#ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION
+
+3. Android Developers, Environment.isExternalStorageManager()  
+   https://developer.android.com/reference/android/os/Environment#isExternalStorageManager()
+
+4. Android Developers, JNI tips  
+   https://developer.android.com/ndk/guides/jni-tips
+
+5. Android NDK, ANativeActivity  
+   https://developer.android.com/ndk/reference/struct/a-native-activity
+
+6. Khronos Vulkan Registry, vkEnumeratePhysicalDevices  
+   https://registry.khronos.org/vulkan/specs/1.3-extensions/man/html/vkEnumeratePhysicalDevices.html
+
+7. Khronos Vulkan Registry, vkGetPhysicalDeviceProperties  
+   https://registry.khronos.org/vulkan/specs/1.3-extensions/man/html/vkGetPhysicalDeviceProperties.html
 
 ## Git commits
 
-以下 commits 分別更新本輪 scripts 與文件：
-
-- `43e0b4032b06db8776663056b3f9ca488c56416b` — Windows path wrapper 與 AAPT2 compile/link 流程。
-- `17527d137d285f852576ce6b555298e66096df0f` — WORK_PROMPT path/log 規則。
-- `466d896801ceb176b7c0147d49d7b5be84bb3b7b` — BUILD_ENVIRONMENT 文件。
-- `43d973004432ca4f4afda5a31292614eb8d4d181` — README。
-- `fa889539670c24ff4e3fe1780d54148479c6ab43` — 清除 stale AAPT2 intermediates。
-- `794c437b1ab0a7529cc49aac7dfca3c6fd3cd80e` — Android WORK_STATUS。
-- `8d84f336e027050067519d140de6db7e1aee5596`、`c98774cd8a1aa4ba53b1bf8c5fccf3f40ef064a8` — 報告格式與 WORK_PROMPT path rule 文字修正。
-- `aef37cbf10e03bdb3a8b715e778360a7f648d83b`、`c287e224c0e1a54ddf364f80d91eb2d7efc26ac3` — BUILD_ENVIRONMENT path rule 與官方工具文件更新。
-- `691c8c1709dd53fdcdf7ce891c0a7588e0c76a80` — README evidence/path 修正。
-- `d04132e77458b3921ba493203b418c60e33ff5c3` — 報告工具文件依據補充。
+- 5d67593e8aca3b7cdde47faa123c21f32b03f1b4 — Debug diagnostics interface header
+- 4dbc269242e26faf7c84bd344896176b9ec7b584 — CPU/GPU diagnostics implementation
+- a53b91e8bca9209952b8a624944e21786d79bfbe — NativeActivity Debug call sites
+- 55fdeb4aad4cb668e452288de2e46673c52e5f7e — Debug-only NDK source and Vulkan link dependency
+- c78d136070d048fabea16fef1086a1d2bbb995ae — Debug-only manifest permission
+- c8b23b1d812a437db4fbbc0a16893d55bbcee0c7 — JNI null-result/exception handling correction
+- 9b5fbfea0a69f229488597d6a4b875d9d7bd64ce — implementation detail documentation
+- 7f9e016eb4ec34e30ff5ff98b48bbd2f22d0c928 — Android work status
 
 ## 下一步
 
-在原 Windows MSYS2 UCRT64 環境重新執行：
-
-```bash
-bash scripts/build.sh debug
-```
-
-確認 AAPT2 能完成 resource compile/link，再驗證 zipalign、apksigner、APK contents 與 ELF dynamic section。若仍出錯，依新的第一個錯誤更新 logs／修正，不可先進入更高層 Android renderer 移植並將 package pipeline 標成通過。
-
-## 已核對的工具文件
-
-- Android Developers, **AAPT2**：https://developer.android.com/tools/aapt2。文件確認 `compile --dir` 用來掃描 resource directory，編譯產物需在 link 階段作為輸入；`--dir` 會重新編譯目錄中的所有資源。
-- Cygwin Project, **cygpath**：https://cygwin.com/cygwin/cygwin-ug-net/cygpath.html。文件確認 `-m` 輸出 Windows-style path 並使用 forward slashes，`-a` 要求 absolute path；因此 wrapper 使用 `cygpath -am`，在 Windows process boundary 提供絕對路徑但不引入反斜線。
+在使用者原有 MSYS2 UCRT64 + pinned NDK/SDK 環境執行 Debug 與 Release build，先確認新 diagnostics source 編譯及 package pipeline 通過。安裝新的 Debug APK 後，手動授予 all-files access，正常關閉 app，確認 /storage/emulated/0/debug.log 內容。完成這個 gate 後，依 Android branch 原定順序實作最小 Vulkan Android surface/swapchain smoke path，再開始 portable CPU core 移植；目前尚未把黑畫面 scaffold 誤報為 Vulkan renderer。
