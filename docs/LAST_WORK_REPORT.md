@@ -69,6 +69,7 @@ tests/debug.log 記錄：
 
 修改：
 - android/jni/Android.mk
+- scripts/check_android_env.sh
 
 Backend features:
 - pthread worker threads、mutex/condition variables、bounded queue（128 jobs）。
@@ -79,6 +80,7 @@ Backend features:
 - Android worker 上限暫設 4；worker_count=0 以 online CPU count - 2 作為初始值並受上限限制。此為保守 oversubscription guard，非實機最佳化結論。
 - Workers 不呼叫 JNI、Android Activity API、Vulkan queue 或 presentation。
 - src/jobs.h unchanged；Windows src/jobs.c unchanged。
+- Android.mk 已把 android_jobs.c 加入 source list，並加入 src include directory；scripts/check_android_env.sh 也檢查該檔案存在且已列入 Android.mk。
 - android_entry.c 尚未呼叫 silk_jobs_init；worker pool 尚未啟動。
 
 ## Host test
@@ -102,6 +104,7 @@ Backend features:
 - docs/android/WORK_STATUS.md：更新 build/device evidence、Phase 2 partial status 與 jobs backend。
 - docs/android/BUILD_ENVIRONMENT.md：更新 source list、Bionic pthread linkage 與目前驗證界線。
 - README.md：更新 smoke/device evidence、jobs backend 尚待 NDK build/core integration 的限制。
+- scripts/check_android_env.sh：加入 Android jobs backend source presence/source-list checks。
 - docs/LAST_WORK_REPORT.md：本報告。
 
 ## 未修改／未執行
