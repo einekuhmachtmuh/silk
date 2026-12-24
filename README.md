@@ -17,7 +17,11 @@ GCC安裝完成後就可以用scripts/build.sh自動編譯，如果只要主程�
 
     scripts/build.sh release
 
-要效能測量或除錯把release改成debug即可。clean則是會直接清空dist跟build兩個編譯結果所在的資料夾。
+要效能測量或除錯把release改成debug。然後以下列方式執行
+
+    [silk_native.exe的路徑] >> [你想放debug log的檔案路徑] 2>&1
+
+clean則是會直接清空dist跟build兩個編譯結果所在的資料夾。
 編譯好的主程式會放在dist資料夾下: (目的檔則在build下)
 
     dist/
