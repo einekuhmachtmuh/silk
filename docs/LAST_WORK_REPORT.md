@@ -26,7 +26,7 @@
 ## 驗證
 
 - 已對從目前分支讀取的兩支 committed script 執行 bash -n：scripts/build.sh 與 scripts/check_android_env.sh 均通過。
-- 以 isolated mock NDK/SDK/JDK fixture 執行 environment checker：合法 package config 通過；將 Application.mk ABI 改為 x86_64 後，checker 依預期拒絕。
+- 以 isolated mock NDK/SDK/JDK fixture 執行 environment checker：合法 package config 通過；將 Application.mk ABI 改為 x86_64 後，checker 依預期拒絕；移除必需的 tests/android 目錄也會被拒絕。
 - 以測試 asset tree 驗證封裝：3 個 asset file（含 nested directory／空格檔名）可保留相對路徑，.gitkeep 不入 APK。
 - 以 mock ndk-build、aapt2、zipalign、apksigner、keytool、llvm-readelf 執行完整 build.sh Debug orchestration；輸出的 mock APK 具有 native library 和 2 個 runtime assets，archive entry checks 通過。此測試只驗證命令編排與 ZIP staging，不是實際 APK。
 - 沒有已確認的真實 Android NDK／SDK Platform 31／Build-Tools；未執行真實 NDK compilation、AAPT2、16 KiB zip alignment、APK signature verification、ELF ABI/dependency audit 或 APK installation。
@@ -37,3 +37,4 @@
 
 - Package metadata／runtime asset scripts: https://github.com/einekuhmachtmuh/silk/commit/82d4ac8918b2ad2b28621d29e60e688d87844c2a
 - Documentation synchronization: https://github.com/einekuhmachtmuh/silk/commit/6e1a51792944a3b6b15373af131979e94693a7d0
+- Vulkan/test source directory reservations and checker gate: https://github.com/einekuhmachtmuh/silk/commit/11da63aceffae8cd91d21f0f49580adbc4bc4498
