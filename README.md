@@ -187,7 +187,7 @@ export SILK_NDK_REVISION="<exact Pkg.Revision>"
 export SILK_BUILD_TOOLS_VERSION="<exact Build-Tools directory name>"
 ~~~
 
-Repository path 與 Bash 內部路徑一律使用 Linux/POSIX 格式，以正斜線 `/` 分隔；即使在 Windows/MSYS2 也不可在 script 中寫入或混用 `\\`。MSYS2 範例使用 `/c/...`。外部 Windows path 先用 `cygpath -u` 正規化，只有呼叫 `.cmd`／`.bat` 或 PowerShell 的邊界才由 wrapper 使用 `cygpath -m` 轉換；NDK output path 也遵守相同規則。
+Repository path 與 Bash 內部路徑一律使用 Linux/POSIX 格式，以正斜線 `/` 分隔；即使在 Windows/MSYS2 也不可在 script 中混入 Windows backslash。MSYS2 範例使用 `/c/...`。外部 Windows path 先用 `cygpath -u` 正規化，只有呼叫 `.cmd`／`.bat` 或 PowerShell 的邊界才由 wrapper 使用 `cygpath -m` 轉換；NDK output path 也遵守相同規則。
 
 若 UCRT64 環境缺少 git、zip 或 unzip，請使用 MSYS2 package manager 安裝相應工具；其餘必要的 shell utilities、cygpath 與 PowerShell 也必須能從目前環境找到。
 
@@ -448,7 +448,7 @@ src/renderer/vulkan/、shaders/vulkan/ 與 tests/android/ 目前只有 .gitkeep�
 | 真實 NDK／AAPT2／zipalign／apksigner | 對應 host 上的 native build 與 APK package gates | 實機 NativeActivity lifecycle、Vulkan、視覺或效能 |
 | Android 實機測試 | 指定 device／OS／GPU／driver 的實際行為 | 未測裝置或其他 GPU 的相同結果 |
 
-截至目前分支的工作紀錄，尚無可引用的真實 NDK build、APK install/launch 或 Android device 測試證據。先前的 mock orchestration 只能作為 script-level evidence。
+目前 `tests/compile.log` 有 Windows host 的 NDK make/install 階段輸出，回報 `libsilk_android.so`；但 log 沒有完整 compiler invocation，不能單憑該訊息確認 fresh C compilation。後續 AAPT2 compile 以 `bad resource path` 失敗，完整 APK 未完成；也沒有 APK install/launch 或 Android device 測試證據。先前的 mock orchestration 只能作為 script-level evidence。
 
 目前 `tests/compile.log` 記錄的是 Windows host 上的 Android build attempt：環境檢查列出 NDK revision 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0 與 JDK 17.0.12；ndk-build 階段回報安裝 `libsilk_android.so`，其後 AAPT2 compile 以 `bad resource path` 失敗。因此不能宣稱完整 APK 已成功產生；該 log 也沒有呈現可確認的 fresh compiler invocation。最近讀取的 `tests/debug.log` 是 0 bytes，沒有 debug/runtime evidence。其他歷史 Windows D3D11 assertions、GPU timings、FPS 或 shader compile 結果仍不得複製成 Android PASS。
 
