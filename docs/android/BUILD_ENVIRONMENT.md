@@ -108,7 +108,16 @@ APK runtime asset path 以 `AAssetManager` root-relative path 表示，例如 `s
 - Release：`SILK_DEBUG=0`、`NDK_DEBUG=0`，compile-time 移除高頻 profiling/test instrumentation，保留必要 fatal diagnostics。
 - `SILK_BUILD_TESTS=1` 目前由 Android.mk 拒絕；portable Android test target 尚未完成。Debug build 不是 native regression suite PASS。
 - `scripts/build.sh` 會檢查 NDK output、APK signature、ZIP alignment、native library entry 與 ELF dynamic section；這些只是 build/package gate，不代表 APK 已在 Android device 安裝、啟動或通過 Vulkan runtime test。
-- `tests/compile.log`、`tests/debug.log` 是跨工作階段證據紀錄，必須按每次內容中的 host／command／toolchain／target 判讀，不能依檔名假定平台。最近讀取時，`compile.log` 記錄 Windows host 的 NDK build 階段及 AAPT2 `bad resource path` 失敗；`debug.log` 為空檔，因此沒有 runtime/debug evidence。舊 Windows D3D11 數據不可轉述為 Android PASS；不得覆寫或偽造 logs。
+- `tests/compile.log` 保存 build／package command output；`tests/debug.log` 是 Android 實機 runtime diagnostics 的主要證據檔。兩者均須按內容中的 host／command／toolchain／target 判讀，不可依檔名假定平台。
+
+### Android debug.log handoff
+
+1. 安裝本次 Debug APK，首次啟動時依 app-specific Settings 頁面手動授予 `MANAGE_EXTERNAL_STORAGE`。
+2. 完成測試後，讓 NativeActivity native event loop 正常結束；logger 會嘗試覆寫裝置 `/storage/emulated/0/debug.log`。
+3. 使用者手動將裝置上的檔案複製到 repository，取代 `tests/debug.log`；保留原始內容，不做人工補寫、合併或修飾。
+4. 後續每次工作依 `WORK_PROMPT.txt` 先讀取完整 `tests/debug.log`，以其內容作為主要 Android runtime evidence，並將 build evidence 與之分開判讀。
+
+此 logger 只在 orderly shutdown 時執行；crash、force-stop、斷電或 OS kill 不保證輸出。權限未授予或寫檔失敗時須查看 logcat。若 `tests/debug.log` 缺失、0 bytes、仍是舊檔或內容不完整，必須如實記錄，不能視為 PASS。助手不得代替使用者覆寫或生成這份實機紀錄。
 
 ## 6. Current scaffold limitation
 
