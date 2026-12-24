@@ -1,5 +1,5 @@
 Silk Android debug log
-Timestamp UTC=2026-12-24T13:53:00Z
+Timestamp UTC=2026-12-24T14:27:15Z
 Log path=/storage/emulated/0/debug.log
 Build mode=Debug
 NativeActivity sdkVersion=31
@@ -41,28 +41,78 @@ GPU[0] name=Mali-G57 MC2
   VK_KHR_swapchain=yes
   queue[0] count=2 flags=0x00000007 timestampValidBits=64
 
-[EVENT] monotonic=9471.802787256 SESSION_BEGIN: NativeActivity native session started.
+[EVENT] monotonic=11526.721297532 SESSION_BEGIN: NativeActivity native session started.
 
-[EVENT] monotonic=9471.804313025 CPU core scene initialization started.
+[EVENT] monotonic=11526.722057763 CPU core scene initialization started.
 
-[EVENT] monotonic=9475.212671871 CPU core scene initialization completed and validated.
+[EVENT] monotonic=11529.967102378 CPU core scene initialization completed and validated.
 
-[EVENT] monotonic=9475.217724717 APP_CMD_RESUME: Silk screen entered foreground.
+[EVENT] monotonic=11529.971752609 APP_CMD_RESUME: Silk screen entered foreground.
 
-[EVENT] monotonic=9475.260461640 APP_CMD_INIT_WINDOW: creating Vulkan surface/swapchain.
+[EVENT] monotonic=11530.008454686 APP_CMD_INIT_WINDOW: creating Vulkan surface/swapchain.
 
-[EVENT] monotonic=9475.333805333 Vulkan surface/swapchain smoke initialized; one-shot clear/present completed.
+[EVENT] monotonic=11530.083732609 Vulkan surface/swapchain smoke initialized; one-shot clear/present completed.
 
-[EVENT] monotonic=9475.335800179 APP_CMD_WINDOW_RESIZED: rebuilding Vulkan surface/swapchain.
+[EVENT] monotonic=11530.086403378 APP_CMD_WINDOW_RESIZED: rebuilding Vulkan surface/swapchain.
 
-[EVENT] monotonic=9475.412959179 Vulkan surface/swapchain recreation after resize succeeded.
+[EVENT] monotonic=11530.164329763 Vulkan surface/swapchain recreation after resize succeeded.
 
-[EVENT] monotonic=9496.935104411 APP_CMD_PAUSE: Silk screen leaving foreground.
+[EVENT] monotonic=11530.193880301 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=673.00 y=1051.61
 
-[EVENT] monotonic=9496.954910949 APP_CMD_LOST_FOCUS.
+[EVENT] monotonic=11531.773153763 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=694.00 y=993.00
 
-[EVENT] monotonic=9497.843674334 APP_CMD_TERM_WINDOW: native window unavailable.
+[EVENT] monotonic=11534.797287686 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=391.00 y=1043.00
 
-[EVENT] monotonic=9497.851385719 APP_CMD_STOP: NativeActivity no longer visible.
+[EVENT] monotonic=11537.129682148 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=477.00 y=343.00
 
-[EVENT] monotonic=9503.321522257 APP_CMD_DESTROY: NativeActivity destruction requested.
+[EVENT] monotonic=11537.740455609 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=100.00 y=1757.00
+
+[EVENT] monotonic=11538.252926456 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=960.00 y=394.00
+
+[EVENT] monotonic=11538.701598686 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=498.00 y=420.00
+
+[EVENT] monotonic=11539.961166456 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=544.00 y=1288.00
+
+[EVENT] monotonic=11540.104949225 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=471.00 y=855.00
+
+[EVENT] monotonic=11542.594016917 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=243.00 y=487.00
+
+[EVENT] monotonic=11543.069067302 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=254.00 y=1271.00
+
+[EVENT] monotonic=11543.408243918 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=516.00 y=486.00
+
+[EVENT] monotonic=11543.810559994 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=489.00 y=1172.00
+
+[EVENT] monotonic=11544.084612225 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=228.00 y=1938.00
+
+[EVENT] monotonic=11544.430484225 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=305.00 y=2068.00
+
+[EVENT] monotonic=11544.707206764 INPUT_DOWN owner=BLOCKED surface=11 pointer=0 x=737.00 y=1596.00
+
+[EVENT] monotonic=11545.696672225 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=434.00 y=396.00
+
+[EVENT] monotonic=11546.222525225 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=375.00 y=449.00
+
+[EVENT] monotonic=11546.604359995 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=649.00 y=669.00
+
+[EVENT] monotonic=11546.932332918 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=274.00 y=1331.00
+
+[EVENT] monotonic=11547.284836918 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=598.00 y=1528.00
+
+[EVENT] monotonic=11547.513566072 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=339.00 y=1827.00
+
+[EVENT] monotonic=11547.766519687 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=910.00 y=1844.00
+
+[EVENT] monotonic=11548.135396841 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=434.00 y=1714.00
+
+[EVENT] monotonic=11549.211587918 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=1 x=884.00 y=1118.00
+
+[EVENT] monotonic=11550.082897764 APP_CMD_PAUSE: Silk screen leaving foreground.
+
+[EVENT] monotonic=11550.102758764 APP_CMD_LOST_FOCUS.
+
+[EVENT] monotonic=11550.998851610 APP_CMD_TERM_WINDOW: native window unavailable.
+
+[EVENT] monotonic=11551.005482456 APP_CMD_STOP: NativeActivity no longer visible.
+
+[EVENT] monotonic=11558.223641534 APP_CMD_DESTROY: NativeActivity destruction requested.
