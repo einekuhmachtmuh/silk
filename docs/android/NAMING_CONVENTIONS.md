@@ -186,47 +186,47 @@ GLSL 專案自有識別字應與 C 命名規範一致；只有 GLSL／Vulkan／S
 
 ### 3.1 型別
 
-使用 \`SilkPascalCase\`，並與對應的 C 資料型別採相同名稱：
+使用 `SilkPascalCase`，並與對應的 C 資料型別採相同名稱：
 
-\`\`glsl
+``glsl
 struct SilkParticle
 {
 	vec4 position;
 	vec4 velocity;
 	vec4 rest;
 };
-\`\`\`
+```
 
-shader stage interface block／struct 亦使用 \`SilkPascalCase\`，例如 \`SilkVertexShaderInput\`、\`SilkFragmentShaderOutput\`。
+shader stage interface block／struct 亦使用 `SilkPascalCase`，例如 `SilkVertexShaderInput`、`SilkFragmentShaderOutput`。
 
 ### 3.2 函式、變數及資源
 
-全部使用 \`lower_snake_case\`；不使用 lowerCamelCase、PascalCase 或泛用的 \`g\` 前綴。Descriptor、buffer、image、sampler 的專案端變數名稱應描述用途；set／binding 數值由 ABI manifest 固定，不編碼在識別字內。
+全部使用 `lower_snake_case`；不使用 lowerCamelCase、PascalCase 或泛用的 `g` 前綴。Descriptor、buffer、image、sampler 的專案端變數名稱應描述用途；set／binding 數值由 ABI manifest 固定，不編碼在識別字內。
 
 | 現有名稱 | 規範名稱 |
 |---|---|
-| \`PatchWeight\` | \`patch_weight\` |
-| \`StitchNodeNormal\` | \`stitch_node_normal\` |
-| \`ResolveStitchNormal\` | \`resolve_stitch_normal\` |
-| \`adjacentOffset\` | \`adjacent_offset\` |
-| \`loadWeight\` | \`load_weight\` |
-| \`worldPosition\` | \`world_position\` |
-| \`gParticles\` | \`source_particles\` |
-| \`gStitchNodes\` | \`stitch_nodes\` |
-| \`gParticleCount\` | \`particle_count\` |
+| `PatchWeight` | `patch_weight` |
+| `StitchNodeNormal` | `stitch_node_normal` |
+| `ResolveStitchNormal` | `resolve_stitch_normal` |
+| `adjacentOffset` | `adjacent_offset` |
+| `loadWeight` | `load_weight` |
+| `worldPosition` | `world_position` |
+| `gParticles` | `source_particles` |
+| `gStitchNodes` | `stitch_nodes` |
+| `gParticleCount` | `particle_count` |
 
 ### 3.3 Shader entry point
 
-專案自有入口函式採 \`<shader>_<stage>_main\`；stage suffix 使用完整、可辨識的小寫名稱，例如 \`hosiery_vertex_main\`、\`hosiery_fragment_main\`、\`stocking_compute_main\`。若 build pipeline 使用不同 entry-point convention，必須在 shader manifest 與 compiler command 固定，不得靠檔名推斷。
+專案自有入口函式採 `<shader>_<stage>_main`；stage suffix 使用完整、可辨識的小寫名稱，例如 `hosiery_vertex_main`、`hosiery_fragment_main`、`stocking_compute_main`。若 build pipeline 使用不同 entry-point convention，必須在 shader manifest 與 compiler command 固定，不得靠檔名推斷。
 
-GLSL for Vulkan 的 entry point 通常以 \`main\` 為語言入口；如採 \`main\`，shader manifest 必須另列 shader module／stage／source path，避免多個 stage 的入口混淆。不可把 glslc／GLSL entry-point 命名規則套用到 glslc。
+GLSL for Vulkan 的 entry point 通常以 `main` 為語言入口；如採 `main`，shader manifest 必須另列 shader module／stage／source path，避免多個 stage 的入口混淆。不可把 HLSL compiler 的 entry-point 慣例套用到 GLSL for Vulkan／glslc。
 
 ### 3.4 不可改名的外部識別字
 
 以下名稱由 GLSL／Vulkan／SPIR-V 規格定義，必須保持原樣：
 
-- GLSL built-in variables／functions：\`gl_Position\`、\`gl_VertexIndex\`、\`gl_InstanceIndex\`、\`gl_FragCoord\`、\`gl_FrontFacing\`、\`dFdx\`、\`dFdy\`、\`fwidth\`。
-- Layout qualifiers 與 interface qualifiers：\`set\`、\`binding\`、\`location\`、\`push_constant\`、\`std140\`、\`std430\`、\`offset\`。
+- GLSL built-in variables／functions：`gl_Position`、`gl_VertexIndex`、`gl_InstanceIndex`、`gl_FragCoord`、`gl_FrontFacing`、`dFdx`、`dFdy`、`fwidth`。
+- Layout qualifiers 與 interface qualifiers：`set`、`binding`、`location`、`push_constant`、`std140`、`std430`、`offset`。
 - Vulkan／SPIR-V decorations、capabilities、execution models 與 storage classes。
 - C／NDK／Vulkan public API 的外部函式、型別、旗標與結構成員。
 
@@ -238,34 +238,34 @@ GLSL for Vulkan 的 entry point 通常以 \`main\` 為語言入口；如採 \`ma
 
 例如 C：
 
-\`\`\`c
+```c
 typedef struct SilkParticle
 {
 	float position[4];
 	float velocity[4];
 	float rest[4];
 } SilkParticle;
-\`\`\`
+```
 
 GLSL：
 
-\`\`\`glsl
+```glsl
 struct SilkParticle
 {
 	vec4 position;
 	vec4 velocity;
 	vec4 rest;
 };
-\`\`\`
+```
 
 跨語言對照規則：
 
-1. C \`SilkParticle\` 對應 GLSL \`SilkParticle\`；其他共享型別亦採相同專案型別名稱。
-2. 同一欄位保持相同 snake_case，例如 \`adjacent_offset\`、\`adjacent_count\`、\`load_weight\`、\`rest_wale\`、\`rise_weave\`。
+1. C `SilkParticle` 對應 GLSL `SilkParticle`；其他共享型別亦採相同專案型別名稱。
+2. 同一欄位保持相同 snake_case，例如 `adjacent_offset`、`adjacent_count`、`load_weight`、`rest_wale`、`rise_weave`。
 3. Descriptor set／binding、push constants、vertex input／output locations、storage buffer layout 均由單一 ABI manifest 管理；C header、GLSL declarations 與 SPIR-V reflection 必須一致。
-4. 命名相同不等於 ABI 相同。C／GLSL 的型別寬度、欄位順序、offset、array／matrix stride、alignment、padding 與 std140／std430 packing 必須由 reflection、\`sizeof\`／\`offsetof\`、\`_Static_assert\` 及 shader validation 核驗。
+4. 命名相同不等於 ABI 相同。C／GLSL 的型別寬度、欄位順序、offset、array／matrix stride、alignment、padding 與 std140／std430 packing 必須由 reflection、`sizeof`／`offsetof`、`_Static_assert` 及 shader validation 核驗。
 5. 不得為了命名整齊而移除 padding 欄位、重排欄位、改變型別，或改動 location／set／binding。
-6. GLSL \`vec3\` 的 ABI alignment 不可只按 12-byte C array 推定；依實際 block layout 與 SPIR-V decorations 計算。
+6. GLSL `vec3` 的 ABI alignment 不可只按 12-byte C array 推定；依實際 block layout 與 SPIR-V decorations 計算。
 
 若一份資料沒有跨語言對應，仍按各自語言的一般規則命名，不必為了表面對稱而製造不存在的欄位。
 
