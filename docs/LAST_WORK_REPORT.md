@@ -23,7 +23,7 @@
 - `docs/android/IMPLEMENT_DETAIL.md`
 - `docs/android/ACTIVITY_DECISION.md`
 - `docs/android/BUILD_ENVIRONMENT.md`
-- `docs/android/NAMING_CONVENTIONS.md)
+- `docs/android/NAMING_CONVENTIONS.md`
 - `docs/android/VULKAN_GL_OPT_GUIDE`
 - `README.md`
 
@@ -60,27 +60,27 @@
 ## 修改檔案
 
 新增：
-- `tests/android/android_jobs_test.c)
-- `scripts/test_android_jobs.sh)
+- `tests/android/android_jobs_test.c`
+- `scripts/test_android_jobs.sh`
 
 修改：
-- `docs/WORK_PROMPT.txt)：正確描述 smoke source 與 host-only jobs test。
-- `README.md)：更新目錄樹與 host／Android test 的驗證界線。
-- `docs/android/IMPLEMENT_PLAN.md)：更新 Phase 3 host test 狀態。
-- `docs/android/IMPLEMENT_DETAIL.md)：補入 host regression runner contract，保留 Android test target guard。
-- `docs/android/BUILD_ENVIRONMENT.md)：記錄 host test command 與限制。
-- `docs/android/WORK_STATUS.md)：更新目前狀態並追加本輪紀錄。
-- `docs/LAST_WORK_REPORT.md)：完整覆寫為本輪報告。
+- `docs/WORK_PROMPT.txt`：正確描述 smoke source 與 host-only jobs test。
+- `README.md`：更新目錄樹與 host／Android test 的驗證界線。
+- `docs/android/IMPLEMENT_PLAN.md`：更新 Phase 3 host test 狀態。
+- `docs/android/IMPLEMENT_DETAIL.md`：補入 host regression runner contract，保留 Android test target guard。
+- `docs/android/BUILD_ENVIRONMENT.md`：記錄 host test command 與限制。
+- `docs/android/WORK_STATUS.md`：更新目前狀態並追加本輪紀錄。
+- `docs/LAST_WORK_REPORT.md`：完整覆寫為本輪報告。
 
 未修改：
-- `src/platform/android/android_jobs.c)、`src/jobs.h)、Windows `src/jobs.c)。
-- `android/jni/Android.mk)、`Application.mk)、build/package scripts。
-- `tests/compile.log)、`tests/debug.log)。
+- `src/platform/android/android_jobs.c`、`src/jobs.h`、Windows `src/jobs.c`。
+- `android/jni/Android.mk`、`Application.mk`、build/package scripts。
+- `tests/compile.log`、`tests/debug.log`。
 
 ## 未執行與限制
 
 - Android NDK Debug／Release build、Bionic pthread runtime。
-- 新 APK package/install/launch、Android device stress 或新的 `debug.log)。
+- 新 APK package/install/launch、Android device stress 或新的 `debug.log`。
 - Android portable core tests、thread-creation failure injection、TSAN。
 - Game Thread／Render Thread split、Vulkan full renderer、shader/SPIR-V、scene/asset integration。
 - Perfetto、GPU/CPU benchmark、thermal sustained performance。
