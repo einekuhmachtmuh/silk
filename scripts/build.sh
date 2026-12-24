@@ -5,55 +5,56 @@ script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 repo_root="$(cd -- "$script_dir/.." && pwd)"
 cd "$repo_root"
 
-if [ "$#" -ne 1 ]; then
-    echo "Usage: bash scripts/build.sh {debug|release|clean}" >&2
-    exit 2
+if [[ "$#" -ne 1 ]]; then
+	echo "Usage: bash scripts/build.sh {debug|release|clean}" >&2
+	exit 2
 fi
 
 mode="$1"
-
 case "$mode" in
-    clean)
-        rm -rf build dist
-        exit 0
-        ;;
-    debug|release)
-        ;;
-    *)
-        echo "Usage: bash scripts/build.sh {debug|release|clean}" >&2
-        exit 2
-        ;;
+	clean)
+		if [[ -f gradlew && -f gradle/wrapper/gradle-wrapper.jar ]]; then
+			bash ./gradlew --no-daemon clean
+		fi
+		rm -rf build dist app/build app/.cxx
+		exit 0
+		;;
+	debug|release) ;;
+	*)
+		echo "Usage: bash scripts/build.sh {debug|release|clean}" >&2
+		exit 2
+		;;
 esac
 
-if [ "$(printenv MSYSTEM 2>/dev/null || true)" != "UCRT64" ]; then
-    echo "Run scripts/build.sh from the MSYS2 UCRT64 terminal (MSYSTEM=UCRT64)." >&2
-    exit 2
-fi
+bash scripts/check_android_env.sh --build
 
-for tool in gcc make objdump; do
-    if ! command -v "$tool" >/dev/null 2>&1; then
-        echo "Required UCRT64 build tool is missing: $tool" >&2
-        exit 2
-    fi
-done
+ndk_root="$(cygpath -u "$NDK_ROOT")"
+ndk_root_windows="$(cygpath -w "$ndk_root")"
 
-target="$(gcc -dumpmachine)"
-if [ "$target" != "x86_64-w64-mingw32" ]; then
-    echo "Expected x86_64 MinGW-w64 UCRT64 GCC; got: $target" >&2
-    exit 2
-fi
+gradle_args=(
+	--no-daemon
+	--stacktrace
+	"-PsilkNdkRoot=$ndk_root_windows"
+	"-PsilkCmakeVersion=$SILK_CMAKE_VERSION"
+	"-PsilkBuildMode=$mode"
+)
 
-mkdir -p tests
-make clean
-
-if [ "$mode" = "debug" ]; then
-    # Keep the full persistent regression suite enabled after a PASS; a previous
-    # successful run is evidence, not a reason to retire coverage.
-    # Debug app keeps symbols and instrumentation while using production-level C optimization.
-    # Regression executables stay at -O2 and run automatically through the test target.
-    make DEBUG=1 OPT_LEVEL=-O3 TEST_OPT_LEVEL=-O2 test package verify
+if [[ "$mode" == "debug" ]]; then
+	gradle_args+=(
+		"-PsilkDebugInstrumentation=true"
+		"-PsilkBuildTests=true"
+		:app:assembleDebug
+		:app:testDebugUnitTest
+		:app:verifyDebugNative
+	)
 else
-    # Release builds the app, mandatory runtime CSOs, package and PE audit only.
-    # Do not build or run the standalone math/jobs/wool regression executables here.
-    make OPT_LEVEL=-O3 TEST_OPT_LEVEL=-O3 package verify
+	gradle_args+=(
+		"-PsilkDebugInstrumentation=false"
+		"-PsilkBuildTests=false"
+		:app:assembleRelease
+		:app:verifyReleasePackage
+	)
 fi
+
+# Gradle owns CMake configuration, Ninja invocation, NDK Clang and APK packaging.
+bash ./gradlew "\${gradle_args[@]}"
