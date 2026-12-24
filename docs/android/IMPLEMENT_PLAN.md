@@ -123,7 +123,7 @@ APK／Manifest → Package Manager 安裝、解析 ABI 與權限 → Activity �
 |---|---|---|---|
 | C runtime、allocation、file descriptor、clock、thread／sync | C11/POSIX、clock_gettime、pthread_*、mmap 等 | Bionic libc.so；數學函式由 libm.so 提供 | Bionic 再進入 Linux kernel syscall；Android 沒有獨立的 libpthread.so／librt.so 需求，pthread 功能由 libc 提供。 |
 | 可選動態載入 | dlopen、dlsym、dlclose | libdl.so | 僅載入 app linker namespace 可見且具有 app-compatible ABI 的 library；不能用絕對路徑繞過 namespace。Vulkan entry points 優先用 Vulkan 自己的 proc-address API。 |
-| Native Activity／event loop／input／asset／基本 window／Choreographer | GameActivity native API、ALooper、AInputEvent／其 GameActivity event bridge、AAssetManager、ANativeWindow、AChoreographer | GameActivity AAR 的 Java component + native static glue；NDK native application APIs 主要由 libandroid.so 提供 | framework 管理 Activity/window/input；window buffer 交由 BufferQueue／SurfaceFlinger 消費。GameActivity 不代表零 Java，也不表示 app 可直接呼叫 framework implementation library。 |
+| Native Activity／event loop／input／asset／基本 window／Choreographer | GameActivity native API、ALooper、AInputEvent／其 GameActivity event bridge、AAssetManager、ANativeWindow、AChoreographer | GameActivity AAR 的 Java component + native static glue；NDK native application APIs 主要由 libandroid.so 提供 | framework 管理 Activity/window/input；ANativeWindow 作為圖形 buffer producer interface，BufferQueue 以 Binder IPC 在 process 間傳遞 buffer handle（不是經 Binder 複製像素內容），由 SurfaceFlinger 消費並交給 Hardware Composer／display HAL 合成。GameActivity 不代表零 Java，也不表示 app 可直接呼叫 framework implementation library。 |
 | 較新的 Native Window API（若實際選用） | 對應 NDK android/native_window.h 函式 | libnativewindow.so | 只連結實際使用且 API level 允許的符號；基本 native application API 不應因此一律額外依賴此 library。 |
 | 圖片解碼 | AImageDecoder_*（API 30 起；本目標 API 31） | libjnigraphics.so | 由 AAsset／fd／buffer 解碼到 app 提供的 CPU memory；之後由 app 自己轉為 Vulkan image。AImageDecoder 不應誤歸到 libandroid.so。 |
 | Logcat diagnostics | __android_log_write／__android_log_print | liblog.so | 僅用於 log API；不以開啟系統 log device 節點替代。 |
@@ -390,6 +390,16 @@ No test passes unless the target environment actually executes it. Emulator/CI a
 6. Android NDK, **Get started with Vulkan** — Android Vulkan prerequisites/setup。<https://developer.android.com/ndk/guides/graphics/getting-started>
 7. Android Open Source Project, **Android 12 Compatibility Definition** §7.1.4.2 — Vulkan 1.1 device requirements and recommendation strength。<https://source.android.com/docs/compatibility/12/android-12-cdd>
 8. Android NDK, **Vulkan shader compilers on Android** — glslc and SPIR-V build pipeline。<https://developer.android.com/ndk/guides/graphics/shader-compilers>
+9. Khronos Vulkan Documentation Project, **What is SPIR-V** — shader intermediate representation/compiler options。<https://docs.vulkan.org/guide/latest/what_is_spirv.html>
+10. Android NDK, **Image decoder** — NDK AImageDecoder native image decoding。<https://developer.android.com/ndk/guides/image-decoder>
+11. Android NDK, **Asset** — AAssetManager and asset lifetime APIs。<https://developer.android.com/ndk/reference/group/asset>
+12. Android NDK, **Input** — motion event and multi-pointer action definitions。<https://developer.android.com/ndk/reference/group/input>
+13. Android NDK, **Choreographer** — frame callback timestamps in monotonic time base。<https://developer.android.com/ndk/reference/group/choreographer>
+14. Android Game Development Kit, **Frame Pacing library** — Android frame pacing considerations。<https://developer.android.com/games/sdk/frame-pacing>
+15. Khronos Vulkan Working Group, **Vulkan Specification** — Vulkan API normative specification。<https://docs.vulkan.org/spec/latest/chapters/introduction.html>
+16. Khronos Group, **The OpenGL Shading Language, Version 4.60.8** — GLSL language specification。<https://registry.khronos.org/OpenGL/specs/gl/GLSLangSpec.4.60.html>
+17. Khronos Group, **GL_KHR_vulkan_glsl** — GLSL-to-SPIR-V Vulkan language mapping。<https://github.com/KhronosGroup/GLSL/blob/main/extensions/khr/GL_KHR_vulkan_glsl.txt>
+18. Khronos SPIR Working Group, **SPIR-V Specification** — SPIR-V intermediate representation。<https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html>
 19. Android NDK, **Native APIs** — public native API categories and provider libraries（libandroid、libnativewindow、libbinder_ndk）。<https://developer.android.com/ndk/guides/stable_apis>
 20. Android Open Source Project, **Linker namespace** — dynamic linker namespace isolation and exported libraries。<https://source.android.com/docs/core/architecture/vndk/linker-namespace>
 21. Android Open Source Project, **Android architecture overview** — ART、framework、native libraries、HAL 與 kernel layering。<https://source.android.com/docs/core/architecture>
@@ -401,17 +411,8 @@ No test passes unless the target environment actually executes it. Emulator/CI a
 27. Android Open Source Project, **Vulkan architecture** — Vulkan runtime、vendor driver 與 kernel graphics driver roles。<https://source.android.com/docs/core/graphics/arch-vulkan>
 28. Android NDK, **Image decoder** — native AImageDecoder API and API-level availability。<https://developer.android.com/ndk/guides/image-decoder>
 29. Android NDK, **Using newer APIs** — strong/weak symbol references and runtime API guards。<https://developer.android.com/ndk/guides/using-newer-apis>
-9. Khronos Vulkan Documentation Project, **What is SPIR-V** — shader intermediate representation/compiler options。<https://docs.vulkan.org/guide/latest/what_is_spirv.html>
-10. Android NDK, **Image decoder** — NDK AImageDecoder native image decoding。<https://developer.android.com/ndk/guides/image-decoder>
-11. Android NDK, **Asset** — AAssetManager and asset lifetime APIs。<https://developer.android.com/ndk/reference/group/asset>
-12. Android NDK, **Input** — motion event and multi-pointer action definitions。<https://developer.android.com/ndk/reference/group/input>
-13. Android NDK, **Choreographer** — frame callback timestamps in monotonic time base。<https://developer.android.com/ndk/reference/group/choreographer>
-14. Android Game Development Kit, **Frame Pacing library** — Android frame pacing considerations。<https://developer.android.com/games/sdk/frame-pacing>
-15. Khronos Vulkan Working Group, **Vulkan Specification** — Vulkan API normative specification。<https://docs.vulkan.org/spec/latest/chapters/introduction.html>
-16. Khronos Group, **The OpenGL Shading Language, Version 4.60.8** — GLSL language specification。<https://registry.khronos.org/OpenGL/specs/gl/GLSLangSpec.4.60.html>
-17. Khronos Group, **GL_KHR_vulkan_glsl** — GLSL-to-SPIR-V Vulkan language mapping。<https://github.com/KhronosGroup/GLSL/blob/main/extensions/khr/GL_KHR_vulkan_glsl.txt>
-18. Khronos SPIR Working Group, **SPIR-V Specification** — SPIR-V intermediate representation。<https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html>
-
+30. Android Open Source Project, **libjnigraphics.map.txt** — AImageDecoder symbols exported by the libjnigraphics NDK library; introduction API levels are annotated in the symbol map。<https://android.googlesource.com/platform/frameworks/base/%2B/refs/heads/main/native/graphics/jni/libjnigraphics.map.txt>
+31. Android Open Source Project, **BufferQueue and Gralloc** — BufferQueue producer/consumer, Binder handle passing and gralloc buffer ownership。<https://source.android.com/docs/core/graphics/arch-bq-gralloc>
 ## 15. Plan／Detail 的責任分配
 
 本文件只回答「Android 要建什麼、為何如此分層、實作順序、優化進入條件與各階段驗收」。逐函式參數、Android callback、resource ownership、Vulkan object lifecycle、buffer synchronization、error handling 與 regression fixtures 只寫在 docs/android/IMPLEMENT_DETAIL.md。當前完成狀態與實際測試證據只寫在 docs/android/WORK_STATUS.md。
