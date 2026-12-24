@@ -26,7 +26,7 @@
 | 建立本 branch | 完成 | 由 native-d3d11-stable-0.0 建立 |
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
 | Android ndk-build target | Debug build 已通過（截至 smoke source） | tests/compile.log 記錄 android_entry.c、android_debug_log.c、android_vulkan_smoke.c 編譯與 shared-library link；本輪新增 android_jobs.c 尚未納入該份 build evidence，須重新 build |
-| Android C source port | 未開始 | 不屬於本次文件工作 |
+| Android C source port | 部分開始（jobs backend） | `android_jobs.c` 已加入 target；portable core source integration 尚未開始，NDK build 待驗證 |
 | Vulkan renderer | smoke path 實機 happy path 已驗證 | Vulkan 1.1 surface/swapchain、one-shot clear/present 與 resize recreation 成功；尚無 shader、pipeline、scene geometry 或持續 frame loop |
 | Android APK | Debug APK build/package 已驗證 | Debug NDK compile/link、APK alignment、v3 signature 與 package/ELF checks 成功；未據此宣稱 Release build 通過 |
 | Android 實機測試 | Vulkan smoke 部分通過 | Xiaomi 22041219NY／Android 12／Mali-G57 MC2 已成功 surface/swapchain clear-present 與 resize；尚未完成 resume、orientation/config、error-path、visual/performance/thermal acceptance |
@@ -206,7 +206,7 @@ Activity 架構依 `docs/android/ACTIVITY_DECISION.md` 暫採 NativeActivity；�
 |---|---|---|
 | `android/package.properties` | 已建立 | 集中記錄暫定 applicationId、arm64-v8a、min/target SDK 31 與 package version；checker 與 Manifest／Application.mk 交叉比對 |
 | Android runtime asset tree | 已建立 | `android/assets/shaders/`、`textures/`、`data/` 目前只有 .gitkeep，不代表已有 SPIR-V 或 texture/data payload |
-| Vulkan／Android test source directories | 已建立空目錄 | `shaders/vulkan/`、`src/renderer/vulkan/`、`tests/android/` 目前只有 .gitkeep；不代表 GLSL、Vulkan renderer 或 Android tests 已實作 |
+| Vulkan／Android test source directories | 已建立並部分實作 | 當時 `shaders/vulkan/` 僅有 .gitkeep；`src/renderer/vulkan/` 後續新增 isolated smoke source；`tests/android/` 後續新增 host-only jobs regression。現況不代表 GLSL pipeline、完整 Vulkan renderer 或 Android/Bionic tests 已實作 |
 | `android/ASSETS.md` | 已建立 | 區分 GLSL source、SPIR-V runtime asset、texture/data payload 與 AAssetManager 相對路徑 |
 | `scripts/build.sh` | 已更新 | 讀取 package properties；將 assets 一般檔案遞迴 staging／封裝，保留相對路徑，排除 .gitkeep；逐項檢查預期 APK archive entries |
 | `scripts/check_android_env.sh` | 已更新 | 驗證 package properties 格式、SDK／ABI policy、Manifest／Application.mk 一致性與 runtime asset directories |
@@ -441,3 +441,33 @@ Vulkan 1.1 capability、surface/swapchain creation、one-shot clear/present 與 
 - 尚未將 tests/jobs_test.c 納入正式 Android/host test target；thread creation failure injection、TSAN 與 Android device stress 尚未執行。Host concurrent stress 已在 ASAN/UBSAN 下通過。
 - 尚未啟動 worker pool、建立 Game/Render thread split，亦未做 Perfetto、CPU frequency、thermal 或 sustained performance measurement。
 - tests/compile.log、tests/debug.log 均由使用者提供的既有測試產生；本工作未修改或重建兩份 logs。
+
+
+## 16. 2026-12-24 Android jobs 可重複 host regression harness
+
+### Source changes
+
+- 新增 `tests/android/android_jobs_test.c`，以 `src/jobs.h` 的既有 public API 測試 Android POSIX jobs backend。
+- 新增 `scripts/test_android_jobs.sh`，在 POSIX host 直接編譯 repository 中的 `src/platform/android/android_jobs.c` 和測試檔；不依賴 NDK／SDK，不改變 Android.mk 的 `SILK_BUILD_TESTS=1` guard。
+- 未修改 `android_jobs.c`、`jobs.h`、Windows `src/jobs.c`、Android.mk／Application.mk 或兩份人工 logs。
+- 同步修正文檔中 `tests/android/` 仍只有 `.gitkeep` 的過時敘述；明確區分 Vulkan smoke、host jobs test 與完整 Android renderer/test target。
+
+### Host verification
+
+- `bash scripts/test_android_jobs.sh`：GCC 14.2.0，通過。
+- `CC=clang bash scripts/test_android_jobs.sh`：Clang 17，通過。
+- `SILK_TEST_SANITIZERS=1 bash scripts/test_android_jobs.sh`：GCC 14.2.0，AddressSanitizer + UndefinedBehaviorSanitizer，通過，沒有 sanitizer diagnostics。
+- 覆蓋 9 組 partition／grain 邊界（含 0 item、single range、remainder、minimum_grain=0）、exact-once index coverage、callback failure completion barrier、16 個 concurrent callers × 24 batches、wait／idempotent shutdown、32 次 init／dispatch／shutdown cycle 及 automatic worker sizing。
+- 測試時確認 `android_jobs.c` 的 blob SHA 為 `fcb03a556e6a2e42e7ca7ba6a357ecd7f7de48ce`，`jobs.h` 為 `cf571883b0a8bc1f8c807ee177a98ca58fb5444a`；host test 使用的 backend/header 與 branch 當前檔案相同。
+
+### Not yet verified
+
+- 本輪環境沒有 Android NDK、Android SDK、Build-Tools 或 adb；無法執行 API 31 arm64-v8a 的 NDK Debug／Release build，也無法執行 Bionic 或手機測試。
+- `tests/compile.log` 仍早於 `android_jobs.c` 加入；不可當成新 backend 的 NDK build evidence。
+- `tests/debug.log` 仍是既有 2026-12-24 Vulkan smoke 記錄；本輪未安裝 APK、未啟動 app，也未取得新的實機 log。
+- 尚未建立 portable core Android test target、thread-creation failure injection、TSAN、Android device stress、Game/Render thread split 或性能／thermal measurement。
+- 未修改或重建 `tests/compile.log`、`tests/debug.log`。
+
+### Next gate
+
+在使用者原本的 pinned MSYS2 UCRT64 + NDK／SDK 環境，重新執行 `bash scripts/build.sh debug` 與 `bash scripts/build.sh release`，確認 Bionic pthread compile/link、ELF dependency 與 APK packaging。通過後才接入 portable core，並由使用者以新 APK 實機測試、手動更新 `tests/debug.log`。

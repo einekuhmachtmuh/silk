@@ -76,7 +76,7 @@
 - `src/renderer/vulkan/`：已包含 `android_vulkan_smoke.c/.h`，負責 Vulkan 1.1 surface/swapchain one-shot clear/present；後續放正式 device/resource/pipeline/draw/profile modules。
 - `shaders/vulkan/`：已建立目錄骨架，目前只有 .gitkeep；放 GLSL source，編譯後 SPIR-V 輸出至 android/assets/shaders/。
 - `android/assets/textures/` 與 `android/assets/data/` 放經選定及版本化的 runtime payload。
-- `tests/android/`：已建立目錄骨架，目前只有 .gitkeep；後續放 lifecycle/input/Vulkan/asset/device fixtures。
+- `tests/android/`：含 `android_jobs_test.c`，由 `scripts/test_android_jobs.sh` 在 POSIX host 編譯及執行；目前只驗證 jobs backend，不是 Android NDK/Bionic test target。後續仍需加入 core/lifecycle/input/Vulkan/asset/device regression fixtures。
 
 本 branch 不預建 Gradle Wrapper、AGP project、CMakeLists 或 Ninja dependency。目前 NativeActivity/no-Dex skeleton 不需要 Java/Dex tooling。若未來因明確 UI/text-input 需求改用 GameActivity 或自訂 Java/Kotlin Activity，必須先實作 AAR／Java／DEX 與 dependency packaging；是否採 Gradle/AGP 另按實際依賴決定，native compiler/build graph 仍可由 ndk-build 控制。
 
@@ -112,7 +112,7 @@
 - `android/jni/Android.mk` 只建 `silk_android` shared library，使用 explicit source list；目前納入 Android entry、Android pthread jobs backend 與 Vulkan surface smoke，排除 Windows main、Win32 app、D3D11 renderer/resources 與 Windows test executables。
 - `android_native_app_glue` 由 NDK `import-module` 引入並靜態編入主 shared library；不得把 NDK helper 當成 app 自己重寫的 framework runtime。
 - Debug 傳入 `NDK_DEBUG=1 SILK_DEBUG=1 SILK_BUILD_TESTS=0`；Release 傳入 `NDK_DEBUG=0 SILK_DEBUG=0 SILK_BUILD_TESTS=0`。Debug/Release 使用獨立 `NDK_OUT` 與 `NDK_LIBS_OUT`，避免因 flags 變更而誤用舊 object files。
-- `SILK_BUILD_TESTS=1` 暫時明確 fail；等 portable core tests 移除 Win32 setup 並建立 Android/host test harness 後才開放。
+- `SILK_BUILD_TESTS=1` 暫時明確 fail；目前 host harness 只覆蓋 Android jobs backend，尚未建立 portable core tests、Android/Bionic test target 與完整 regression matrix，因此不得開放。
 - NDK revision 由 `SILK_NDK_REVISION` 對照 `source.properties` pin；Build-Tools 由 `SILK_BUILD_TOOLS_VERSION` pin。Android platform/min/target SDK skeleton baseline 是 31。
 - 不設定 `-mcpu=native`，不改寫 NDK default AArch64 baseline；不把 optional ISA 當成所有 arm64-v8a devices 的必要指令。
 - 需要的 public system libraries 依實際 symbol usage 加入 `LOCAL_LDLIBS`；現有 smoke source 只依賴 `libandroid.so` 與 `liblog.so`。Vulkan 未實作前不預先 link `libvulkan.so`。
@@ -793,7 +793,8 @@ The following official references were checked for planning; no long verbatim qu
 - NativeActivity manifest + NDK android_native_app_glue 讓目前 skeleton 不需 Java source 或 DEX；只有在未來明確決定採用 GameActivity/AAR 或自訂 Java bridge 時，才增加必要的 Java/DEX/AAR packaging。是否需要 Gradle/AGP 依 dependency graph 決定，native compiler 仍由 ndk-build 控制。
 - Release 必須提供 `SILK_RELEASE_KEYSTORE`、`SILK_RELEASE_KEY_ALIAS`、`SILK_RELEASE_STORE_PASSWORD`、`SILK_RELEASE_KEY_PASSWORD`；密碼只以 environment variables 傳給 apksigner，不寫進 repository。
 - Debug key 只為本機開發自動產生於 ignored build directory，固定測試密碼不可用於正式發行。
-- 目前 `SILK_BUILD_TESTS=1` 會明確中止；Android portable test targets 尚未建立，不能把 debug package 或 Windows log 當成 regression PASS。
+- `bash scripts/test_android_jobs.sh` 是獨立的 host POSIX regression runner，覆蓋 Android jobs backend 的 range、failure barrier、concurrent caller 與 pool lifecycle；可用 `CC=clang` 切換 compiler，`SILK_TEST_SANITIZERS=1` 開啟 ASan／UBSan。此 runner 不使用 NDK，不能證明 Bionic 或 Android target behavior。
+- `SILK_BUILD_TESTS=1` 仍會明確中止；Android portable test targets 尚未建立，不能把 host jobs test、debug package 或 Windows log當成 Android regression PASS。
 
 ### 18.2 APK package stages
 
@@ -809,7 +810,7 @@ The following official references were checked for planning; no long verbatim qu
 
 Android.mk 應只對 Debug target 加入 `-DSILK_DEBUG=1`；Release 加入 `-DSILK_DEBUG=0 -DNDEBUG`。Debug build 必須保留 CPU timing、GPU timestamp、frame/substep counters、diagnostic scopes 與必要 assertions；Release 必須在 preprocessing/compile stage 移除高頻 instrumentation，不可只在 runtime 將 profiler 關閉。
 
-目前 `SILK_BUILD_TESTS` 僅以 build-time guard 拒絕未實作的 Android test build；待 test targets 真正完成後才允許 opt-in。測試程式碼與測量程式碼不是同一件事：tests 由 `SILK_BUILD_TESTS` 控制；production instrumentation 由 `SILK_DEBUG` 控制。
+目前 `SILK_BUILD_TESTS` 僅以 build-time guard 拒絕未實作的 Android test build；獨立 host jobs harness 不會設定或解除此 guard。待 portable core 與 Android/Bionic test targets 真正完成後才允許 opt-in。測試程式碼與測量程式碼不是同一件事：tests 由 `SILK_BUILD_TESTS` 控制；production instrumentation 由 `SILK_DEBUG` 控制。
 
 現有 Windows `src/debug.h` 仍 include `windows.h` 並將 HRESULT/DWORD 放在 public declaration；Android portable core integration 前仍須依 §13.2 抽離 platform-neutral error/diagnostic contract。Android Debug lifecycle logger 已存在，但不等於 shared core diagnostics 已完成。本輪新增 Android pthread jobs backend，並未修改 Windows diagnostics backend。
 
