@@ -48,7 +48,7 @@
   - 以 `aapt2 compile --dir "$repo_root/android/res"` 從 resource root 枚舉資源。
   - 收集全部 `.flat` 輸出並作為普通 input-file arguments 傳給 `aapt2 link`；不再只取第一個 `.arsc.flat`，也不再把一般 compiled resources 當成 overlay `-R`。
 - `docs/WORK_PROMPT.txt`
-  - 新增 Linux/POSIX path convention：一律用 `/`，不得使用或混用 Windows `\\`。
+  - 新增 Linux/POSIX path convention：一律用 `/`，不得混入 Windows backslash。
   - MSYS2 Bash 內部維持 POSIX path；只在 Windows native executable／PowerShell 邊界使用 `cygpath`。
   - 除非使用者明確要求或提示略過，工作前必須讀取 `tests/compile.log` 與 `tests/debug.log`。
   - 更新 logs 的證據分類方式，不再依檔名假定其一定是 Windows D3D11 historical records。
@@ -88,6 +88,10 @@ https://developer.android.com/tools/aapt2
 - `43d973004432ca4f4afda5a31292614eb8d4d181` — README。
 - `fa889539670c24ff4e3fe1780d54148479c6ab43` — 清除 stale AAPT2 intermediates。
 - `794c437b1ab0a7529cc49aac7dfca3c6fd3cd80e` — Android WORK_STATUS。
+- `8d84f336e027050067519d140de6db7e1aee5596`、`c98774cd8a1aa4ba53b1bf8c5fccf3f40ef064a8` — 報告格式與 WORK_PROMPT path rule 文字修正。
+- `aef37cbf10e03bdb3a8b715e778360a7f648d83b`、`c287e224c0e1a54ddf364f80d91eb2d7efc26ac3` — BUILD_ENVIRONMENT path rule 與官方工具文件更新。
+- `691c8c1709dd53fdcdf7ce891c0a7588e0c76a80` — README evidence/path 修正。
+- `d04132e77458b3921ba493203b418c60e33ff5c3` — 報告工具文件依據補充。
 
 ## 下一步
 
