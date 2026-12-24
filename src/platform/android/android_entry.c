@@ -2,6 +2,14 @@
 #include <android/log.h>
 #include <android_native_app_glue.h>
 
+#ifndef SILK_DEBUG
+#define SILK_DEBUG 0
+#endif
+
+#if SILK_DEBUG
+#include "android_debug_log.h"
+#endif
+
 #define SILK_ANDROID_LOG_TAG "SilkNative"
 
 static void silk_android_handle_command(struct android_app *app, int32_t command)
@@ -39,6 +47,9 @@ void android_main(struct android_app *app)
 	struct android_poll_source *source = NULL;
 
 	app_dummy();
+#if SILK_DEBUG
+	silk_android_debug_log_request_storage_permission(app->activity);
+#endif
 	app->onAppCmd = silk_android_handle_command;
 	__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "Android native build scaffold started.");
 
@@ -58,5 +69,8 @@ void android_main(struct android_app *app)
 		}
 	}
 
+#if SILK_DEBUG
+	silk_android_debug_log_write_on_exit(app->activity);
+#endif
 	__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "Android native build scaffold stopped.");
 }
