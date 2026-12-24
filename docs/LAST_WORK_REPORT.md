@@ -62,4 +62,4 @@
 3. 安裝新 Debug APK，先確認 Android event dispatch 不破壞 NativeActivity lifecycle；但在 scene renderer/picker 整合前，仍只能驗證 camera state plumbing，不能做可見畫面或 garment drag acceptance。
 4. Scene picker 接入後，落實第二指加入時 cloth owner 的 release/settle，再用實機測試 ordinary/rise patch、skirt、blocked surface 與 background。
 
-Git commit：本報告與本輪 source 將在同一工作批次提交；commit SHA 以後續 GitHub commit 結果補記。
+Initial implementation commit：87d9cc676f5786604123db1d1bf501d17164c5d2。其後修正 test fixture 並同步工作紀錄。

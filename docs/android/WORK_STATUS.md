@@ -1,6 +1,6 @@
 # Android 12 / AArch64 移植工作狀態
 
-文件職責：記錄 native-armv8-dev 的 Android 移植前置規畫、決策、已完成工作、未完成項目與驗證證據。本文不代表 Android native implementation 已存在，也不記錄 Windows branch 的日常進度。
+文件職責：記錄 native-armv8-dev 的 Android 移植規畫、部分 native scaffold、已完成工作、未完成項目與驗證證據。現有程式仍不是完整 renderer，也不記錄 Windows branch 的日常進度。
 
 - 目標 branch：native-armv8-dev
 - 規畫起點：native-d3d11-stable-0.0
@@ -25,11 +25,12 @@
 | source 平台相依盤點 | 完成 | 依 include、型別、API 與模組責任分類 |
 | 建立本 branch | 完成 | 由 native-d3d11-stable-0.0 建立 |
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
-| Android ndk-build target | Debug build 已通過（截至 smoke source） | tests/compile.log 記錄 android_entry.c、android_debug_log.c、android_vulkan_smoke.c 編譯與 shared-library link；本輪新增 android_jobs.c 尚未納入該份 build evidence，須重新 build |
-| Android C source port | 部分開始（jobs backend） | `android_jobs.c` 已加入 target；portable core source integration 尚未開始，NDK build 待驗證 |
+| Android ndk-build target | 既有 Debug package evidence；本輪新 source 未 build | tests/compile.log 記錄既有 `.so` install、APK alignment/signature/package checks；沒有足以證明本輪 input/camera source 已編譯的紀錄 |
+| Android C source port | 部分開始（jobs + camera/touch core） | jobs backend、camera Roll/ratio Zoom、portable touch state machine 與 Android input adapter 已加入 source list；新 source 的 NDK build 尚未驗證，scene/picker/solver integration 未完成 |
 | Vulkan renderer | smoke path 實機 happy path 已驗證 | Vulkan 1.1 surface/swapchain、one-shot clear/present 與 resize recreation 成功；尚無 shader、pipeline、scene geometry 或持續 frame loop |
-| Android APK | Debug APK build/package 已驗證 | Debug NDK compile/link、APK alignment、v3 signature 與 package/ELF checks 成功；未據此宣稱 Release build 通過 |
-| Android 實機測試 | Vulkan smoke 部分通過 | Xiaomi 22041219NY／Android 12／Mali-G57 MC2 已成功 surface/swapchain clear-present 與 resize；尚未完成 resume、orientation/config、error-path、visual/performance/thermal acceptance |
+| Android APK | 既有 Debug APK package evidence | 現有 log 記錄 `.so` install、APK alignment、v3 signature 與 package checks；該 log 早於本輪 source，不能作為本輪 APK rebuild evidence；Release build 未驗證 |
+| Android 實機測試 | 既有 Vulkan smoke 部分通過；本輪觸控未測 | Xiaomi 22041219NY／Android 12／Mali-G57 MC2 已成功 surface/swapchain clear-present 與 resize；本輪沒有新 APK、input event 或 gesture 實機紀錄 |
+| Camera gesture input | Source 已接線；未驗證 | NativeActivity finger adapter、portable yaw/pitch、two-finger Pan/Roll/orthographic Zoom 已加入；尚無 scene picker/renderer，且 host／NDK／device tests 未執行 |
 | 視覺／物理驗收 | 未執行 | Windows logs 不能代替 Android device evidence |
 
 ## 2. 起始 source baseline
@@ -500,6 +501,7 @@ Vulkan 1.1 capability、surface/swapchain creation、one-shot clear/present 與 
 - 當前 tests/debug.log 的 Vulkan probe 區段只作 physical-device diagnostics；後續 event 明確記錄 surface/swapchain smoke、one-shot clear/present 與 resize recreation 成功。這是既有 smoke evidence，不含本輪 input source 或手勢事件。
 - 使用者先前回報 Debug APK 可在實機安裝並以正常黑畫面啟動；這不等於本輪程式碼已 NDK build 或觸控功能通過。
 - 下個 gate：在原 pinned MSYS2 UCRT64 + NDK／SDK 環境執行 Debug／Release build；先執行 bash scripts/test_android_touch.sh（GCC、Clang、ASan／UBSan），再安裝 APK 檢查 input dispatch／lifecycle；有 scene renderer 後才可驗證畫面互動。
+- Git commit：`87d9cc676f5786604123db1d1bf501d17164c5d2`（initial integration）；本輪 test fixture 修正與文件同步將另有後續 commit。
 
 ### Files modified
 
