@@ -135,6 +135,33 @@ if [[ "$mode" == "--environment-only" ]]; then
 	exit 0
 fi
 
+package_config="android/package.properties"
+[[ -f "$package_config" ]] || fail "Android package configuration is missing: $package_config"
+read_package_property() {
+	local key="$1"
+	local count
+	count="$(grep -c "^$key=" "$package_config" || true)"
+	[[ "$count" -eq 1 ]] || fail "$package_config must define $key exactly once."
+	sed -n "s/^$key=//p" "$package_config"
+}
+android_application_id="$(read_package_property applicationId)"
+android_abi="$(read_package_property abi)"
+android_min_sdk="$(read_package_property minSdkVersion)"
+android_target_sdk="$(read_package_property targetSdkVersion)"
+android_version_code="$(read_package_property versionCode)"
+android_version_name="$(read_package_property versionName)"
+[[ "$android_application_id" =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]] || fail "Invalid Android applicationId in $package_config."
+[[ "$android_abi" == "arm64-v8a" ]] || fail "Only arm64-v8a is supported by this branch; found $android_abi."
+[[ "$android_min_sdk" =~ ^[0-9]+$ && "$android_target_sdk" =~ ^[0-9]+$ ]] || fail "minSdkVersion/targetSdkVersion must be integers."
+(( android_min_sdk >= 31 && android_target_sdk >= android_min_sdk )) || fail "Android SDK levels must satisfy minSdkVersion >= 31 and targetSdkVersion >= minSdkVersion."
+[[ "$android_version_code" =~ ^[1-9][0-9]*$ ]] || fail "versionCode must be a positive integer."
+[[ -n "$android_version_name" ]] || fail "versionName must not be empty."
+
+[[ -d android/assets/shaders ]] || fail "android/assets/shaders is missing."
+[[ -d android/assets/textures ]] || fail "android/assets/textures is missing."
+[[ -d android/assets/data ]] || fail "android/assets/data is missing."
+[[ -f android/ASSETS.md ]] || fail "android/ASSETS.md is missing."
+
 [[ -f android/jni/Android.mk ]] || fail "android/jni/Android.mk is missing."
 [[ -f android/jni/Application.mk ]] || fail "android/jni/Application.mk is missing."
 [[ -f android/AndroidManifest.xml ]] || fail "android/AndroidManifest.xml is missing."
@@ -142,8 +169,10 @@ fi
 grep -q 'LOCAL_MODULE := silk_android' android/jni/Android.mk || fail "Android.mk must define the silk_android shared library."
 grep -q 'SILK_DEBUG' android/jni/Android.mk || fail "Android.mk must consume SILK_DEBUG."
 grep -q 'SILK_BUILD_TESTS' android/jni/Android.mk || fail "Android.mk must explicitly gate native tests."
-grep -q '^APP_ABI := arm64-v8a' android/jni/Application.mk || fail "Application.mk must restrict output to arm64-v8a."
-grep -q '^APP_PLATFORM := android-31' android/jni/Application.mk || fail "Application.mk must target android-31."
+grep -Fx "APP_ABI := $android_abi" android/jni/Application.mk >/dev/null || fail "Application.mk ABI does not match $package_config."
+grep -Fx "APP_PLATFORM := android-$android_min_sdk" android/jni/Application.mk >/dev/null || fail "Application.mk API level does not match $package_config."
+grep -F "package=\"$android_application_id\"" android/AndroidManifest.xml >/dev/null || fail "Manifest package does not match $package_config."
+grep -F "android:minSdkVersion=\"$android_min_sdk\"" android/AndroidManifest.xml >/dev/null || fail "Manifest minSdkVersion does not match $package_config."
 grep -q 'android:name="android.app.NativeActivity"' android/AndroidManifest.xml || fail "Manifest must declare the framework NativeActivity class."
 grep -q 'android:hasCode="false"' android/AndroidManifest.xml || fail "NativeActivity no-Dex package must set android:hasCode=false."
 grep -q 'android.app.lib_name' android/AndroidManifest.xml || fail "Manifest must name the silk_android native library."

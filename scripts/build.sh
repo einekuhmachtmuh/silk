@@ -20,6 +20,22 @@ fi
 
 bash scripts/check_android_env.sh --build
 
+package_config="android/package.properties"
+package_property() {
+	local key="$1"
+	sed -n "s/^$key=//p" "$package_config"
+}
+android_application_id="$(package_property applicationId)"
+android_abi="$(package_property abi)"
+android_min_sdk="$(package_property minSdkVersion)"
+android_target_sdk="$(package_property targetSdkVersion)"
+config_version_code="$(package_property versionCode)"
+config_version_name="$(package_property versionName)"
+version_code="${SILK_VERSION_CODE:-$config_version_code}"
+version_name="${SILK_VERSION_NAME:-$config_version_name}"
+[[ "$version_code" =~ ^[1-9][0-9]*$ ]] || { echo "SILK_VERSION_CODE must be a positive integer." >&2; exit 2; }
+[[ -n "$version_name" ]] || { echo "SILK_VERSION_NAME must not be empty." >&2; exit 2; }
+
 host_os="$(uname -s)"
 case "$host_os" in
 	MSYS*|MINGW*|CYGWIN*) host_kind=windows ;;
@@ -144,11 +160,12 @@ if [[ "$mode" == debug ]]; then ndk_debug=1; silk_debug=1; debuggable=true; else
 output_root="$repo_root/build/android/$mode"
 package_root="$repo_root/build/package/$mode"
 mkdir -p "$package_root" "$repo_root/dist"
-printf 'mode=%s\nhost=%s\nndk_revision=%s\nbuild_tools=%s\nabi=arm64-v8a\nmin_sdk=31\ntarget_sdk=31\nSILK_DEBUG=%s\nSILK_BUILD_TESTS=0\n' \
-	"$mode" "$host_kind" "$SILK_NDK_REVISION" "$SILK_BUILD_TOOLS_VERSION" "$silk_debug" > "$package_root/build-config.txt"
+printf 'mode=%s\nhost=%s\napplication_id=%s\nndk_revision=%s\nbuild_tools=%s\nabi=%s\nmin_sdk=%s\ntarget_sdk=%s\nversion_code=%s\nversion_name=%s\nSILK_DEBUG=%s\nSILK_BUILD_TESTS=0\n' \
+	"$mode" "$host_kind" "$android_application_id" "$SILK_NDK_REVISION" "$SILK_BUILD_TOOLS_VERSION" \
+	"$android_abi" "$android_min_sdk" "$android_target_sdk" "$version_code" "$version_name" "$silk_debug" > "$package_root/build-config.txt"
 
 run_ndk_build "$output_root/ndk" "$ndk_debug" "$silk_debug"
-native_library="$output_root/ndk/libs/arm64-v8a/libsilk_android.so"
+native_library="$output_root/ndk/libs/$android_abi/libsilk_android.so"
 [[ -f "$native_library" ]] || { echo "ndk-build did not produce: $native_library" >&2; exit 1; }
 
 # Keep manifest source immutable; only the generated package manifest changes by build mode.
@@ -172,19 +189,33 @@ resource_table="${compiled_tables[0]}"
 	-R "$resource_table" \
 	--manifest "$manifest" \
 	-I "$android_jar" \
-	--min-sdk-version 31 \
-	--target-sdk-version 31 \
-	--version-code "${SILK_VERSION_CODE:-1}" \
-	--version-name "${SILK_VERSION_NAME:-0.1.0-dev}" \
+	--min-sdk-version "$android_min_sdk" \
+	--target-sdk-version "$android_target_sdk" \
+	--version-code "$version_code" \
+	--version-name "$version_name" \
 	-o "$base_apk"
 
 staging="$package_root/staging"
 rm -rf "$staging"
-mkdir -p "$staging/lib/arm64-v8a"
-cp "$native_library" "$staging/lib/arm64-v8a/libsilk_android.so"
+mkdir -p "$staging/lib/$android_abi" "$staging/assets"
+cp "$native_library" "$staging/lib/$android_abi/libsilk_android.so"
+
+asset_entries=()
+while IFS= read -r -d '' asset_source; do
+	asset_relative="${asset_source#android/assets/}"
+	[[ "$asset_relative" != "$asset_source" ]] || { echo "Asset escaped android/assets: $asset_source" >&2; exit 1; }
+	asset_destination="$staging/assets/$asset_relative"
+	mkdir -p "$(dirname "$asset_destination")"
+	cp "$asset_source" "$asset_destination"
+	asset_entries+=("assets/$asset_relative")
+done < <(find android/assets -type f ! -name '.gitkeep' -print0)
+
 (
 	cd "$staging"
-	zip -q -0 "$base_apk" lib/arm64-v8a/libsilk_android.so
+	zip -q -0 "$base_apk" "lib/$android_abi/libsilk_android.so"
+	if [[ "${#asset_entries[@]}" -gt 0 ]]; then
+		zip -q -r "$base_apk" assets
+	fi
 )
 cp "$base_apk" "$unsigned_apk"
 "$zipalign" -P 16 -f -v 4 "$unsigned_apk" "$aligned_apk"
@@ -218,9 +249,16 @@ fi
 
 "$zipalign" -c -P 16 -v 4 "$final_apk"
 run_apksigner "$apksigner" verify --verbose --print-certs "$final_apk"
-unzip -Z1 "$final_apk" | grep -Fx 'lib/arm64-v8a/libsilk_android.so' >/dev/null
+unzip -Z1 "$final_apk" | grep -Fx "lib/$android_abi/libsilk_android.so" >/dev/null
+for asset_entry in "${asset_entries[@]}"; do
+	unzip -Z1 "$final_apk" | grep -Fx -- "$asset_entry" >/dev/null || {
+		echo "Packaged APK is missing asset: $asset_entry" >&2
+		exit 1
+	}
+done
 "$readelf" -d "$native_library" > "$package_root/native-dynamic-section.txt"
 
 echo "[android-build] $mode APK: $final_apk"
-echo "[android-build] ABI: arm64-v8a; minSdk/targetSdk: 31; SILK_DEBUG=$silk_debug"
-echo "[android-build] APK signature, ZIP alignment, native library presence and ELF dynamic section checks passed."
+echo "[android-build] applicationId=$android_application_id; ABI=$android_abi; minSdk/targetSdk=$android_min_sdk/$android_target_sdk"
+echo "[android-build] Packaged runtime assets: ${#asset_entries[@]}"
+echo "[android-build] APK signature, ZIP alignment, native library/assets presence and ELF dynamic section checks passed."
