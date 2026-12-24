@@ -50,6 +50,7 @@
 
 - Initial ndk-build／APK scaffold and policy switch: https://github.com/einekuhmachtmuh/silk/commit/0e1a0feadb325a7b4d370e959497e03be1a43985
 - Windows batch exit-code propagation fix: https://github.com/einekuhmachtmuh/silk/commit/803ab3bdf18f019d9d4439a5152a2b010633306f
+- 16 KiB native-library APK alignment and build/documentation update: https://github.com/einekuhmachtmuh/silk/commit/a438a07ce5ec8c19906f02b6e9c2d7a5344c8fe3
 
 ## 官方技術依據
 
