@@ -107,7 +107,7 @@
 
 - NDK native build 由 `scripts/build.sh` 直接呼叫 `ndk-build`（Linux）或 `ndk-build.cmd`（MSYS2 UCRT64）；不經 Gradle `externalNativeBuild`。
 - `android/jni/Application.mk` 固定 `APP_ABI := arm64-v8a`、`APP_PLATFORM := android-31`、`APP_STL := none`。目前 project 是 C11，不連結 libc++ runtime。
-- `android/jni/Android.mk` 只建 `silk_android` shared library，使用 explicit source list；目前只納入 platform smoke entry，排除 Windows main、Win32 app、D3D11 renderer/resources 與 Windows test executables。
+- `android/jni/Android.mk` 只建 `silk_android` shared library，使用 explicit source list；目前納入 Android entry、Android pthread jobs backend 與 Vulkan surface smoke，排除 Windows main、Win32 app、D3D11 renderer/resources 與 Windows test executables。
 - `android_native_app_glue` 由 NDK `import-module` 引入並靜態編入主 shared library；不得把 NDK helper 當成 app 自己重寫的 framework runtime。
 - Debug 傳入 `NDK_DEBUG=1 SILK_DEBUG=1 SILK_BUILD_TESTS=0`；Release 傳入 `NDK_DEBUG=0 SILK_DEBUG=0 SILK_BUILD_TESTS=0`。Debug/Release 使用獨立 `NDK_OUT` 與 `NDK_LIBS_OUT`，避免因 flags 變更而誤用舊 object files。
 - `SILK_BUILD_TESTS=1` 暫時明確 fail；等 portable core tests 移除 Win32 setup 並建立 Android/host test harness 後才開放。
