@@ -110,7 +110,7 @@ CPU function 名稱含有 `reference` 只表示既有程式路徑可重複執行
 
 若尚無真實樣本，資料欄位明確標記 `unknown`／`uncalibrated`；可用 provisional parameters 進行架構與穩定性原型，但須給出來源、假設範圍與 sensitivity analysis，不能把 provisional 值寫成實物參數。
 
-詳細 denier、紡織研究、產品測量與 optical input 請維護於 `docs/HOSIERY_DENIER_AND_RENDERING.md`，避免在兩份文件重複定義。
+詳細 denier、紡織研究、產品測量與 optical input 請維護於 `docs/android/HOSIERY_DENIER_AND_RENDERING.md`，避免在兩份文件重複定義。
 
 ## 6. Drag、contact 與 observable response
 
