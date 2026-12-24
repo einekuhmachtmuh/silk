@@ -233,7 +233,7 @@ Activity 架構依 `docs/android/ACTIVITY_DECISION.md` 暫採 NativeActivity；�
 README 只更新文件，不修改 source、Android build scripts、Manifest、package properties、Windows Makefile、HLSL、textures 或歷史 tests logs。其命令、變數、輸出路徑及 feature status 已按目前分支檔案核對。
 
 
-## 8. 2026-12-24 build log review：AAPT2 resource path 與 host path normalization
+## 9. 2026-12-24 build log review：AAPT2 resource path 與 host path normalization
 
 ### 本輪讀取證據
 
