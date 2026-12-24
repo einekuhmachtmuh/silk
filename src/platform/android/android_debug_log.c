@@ -137,8 +137,13 @@ static int silk_android_debug_open_storage_settings(JNIEnv *env, jobject activit
 	}
 
 	get_package_method = (*env)->GetMethodID(env, activity_class, "getPackageName", "()Ljava/lang/String;");
+	if (silk_android_debug_clear_exception(env, "NativeActivity.getPackageName lookup") || get_package_method == NULL)
+	{
+		goto cleanup;
+	}
+
 	start_activity_method = (*env)->GetMethodID(env, activity_class, "startActivity", "(Landroid/content/Intent;)V");
-	if (silk_android_debug_clear_exception(env, "NativeActivity method lookup") || get_package_method == NULL || start_activity_method == NULL)
+	if (silk_android_debug_clear_exception(env, "NativeActivity.startActivity lookup") || start_activity_method == NULL)
 	{
 		goto cleanup;
 	}
