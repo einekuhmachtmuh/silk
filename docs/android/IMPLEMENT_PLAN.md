@@ -37,7 +37,7 @@
 2. docs/HOSIERY_PHYSICS_ROADMAP.md、docs/HOSIERY_DENIER_AND_RENDERING.md：材料物理與光學模型、量測與校準邊界。
 3. 本 branch 起始 source 的實際行為與資料契約：src/、shaders/、textures/、tests/。
 4. silk.html 與 docs/SILK_REF.md：預設場景、幾何、legacy solver/shader、相機、picking、互動及時間順序的可追溯 reference；不是新物理模型的權威。
-5. Android NDK、Android 12 CDD、GameActivity、Vulkan、Khronos SPIR-V 與相關 Android 官方文件：作為平台 API／限制依據。官方文件描述 API 能力，不替代本專案實機測試。
+5. Android NDK、Android 12 CDD、GameActivity、Bionic/linker、Binder、Android security、Vulkan、Khronos SPIR-V 與相關 Android 官方文件：作為 app-facing API／ABI／security boundary 依據。官方文件描述 API 能力，不替代本專案實際 ELF／APK audit 與實機測試。
 6. 本文件定義系統架構與順序；IMPLEMENT_DETAIL.md 定義函式、owner、錯誤處理、同步與驗收契約；WORK_STATUS.md 是本 branch 當前狀態摘要。
 
 每個偏離 Windows/native baseline 的修改，都必須標示為「Android 平台差異」、「Vulkan backend 差異」、「效能最佳化」、「視覺模型改進」或「物理模型改進」，說明可觀測效果、資料 owner、回歸測試與風險。不得把 API 不同誤稱為功能差異，也不得以功能相同宣稱數值相同。
@@ -109,6 +109,45 @@ APK 仍是 Android framework package，至少包含 manifest、Activity glue/必
 - Pause/background/stop 時取消所有 input owners、停止持續 render、停止累積隱藏時間；resume 時重新取樣 clock，依 window/surface 狀態重建必要資源。
 - Vulkan device 可在 window teardown 後保留；surface/swapchain 資源不可無效重用。Device loss 要完整 recreate device-level resources。
 - 不得在 callback/command handler 內阻塞地等待大量 GPU work；每個 callback 僅更新 state 或排入可安全執行的工作。
+
+
+### 4.4 APK → public system library → IPC／kernel 的介面追蹤
+
+本節盤點的是 **本專案預定使用的 APK 系統介面及其間接邊界**，不是列舉 Android 全部 SDK／system service。Android 沒有一個可涵蓋所有 APK 行為的「核心 system .so」；每個 API 的 implementation path 依介面而異，且 OEM／device image 可替換 HAL 與 driver。
+
+**啟動與連結鏈：**
+
+APK／Manifest → Package Manager 安裝、解析 ABI 與權限 → Activity 由 Android framework 啟動 → ART 載入 GameActivity Java/AAR component → GameActivity JNI/native glue → libsilk_android.so → Android dynamic linker（AArch64：linker64）依 ELF DT_NEEDED 與 app linker namespace 解析 NDK public libraries。GameActivity 的 JNI bridge／native glue 是 AAR 提供的程式碼，不是 Android framework private library；其必要靜態物件併入 app native target，不應因此把 project logic 改成 Java/C++。
+
+| 專案功能／呼叫 | App-facing API | 預定可連結的 library／component | 後續邊界與限制 |
+|---|---|---|---|
+| C runtime、allocation、file descriptor、clock、thread／sync | C11/POSIX、clock_gettime、pthread_*、mmap 等 | Bionic libc.so；數學函式由 libm.so 提供 | Bionic 再進入 Linux kernel syscall；Android 沒有獨立的 libpthread.so／librt.so 需求，pthread 功能由 libc 提供。 |
+| 可選動態載入 | dlopen、dlsym、dlclose | libdl.so | 僅載入 app linker namespace 可見且具有 app-compatible ABI 的 library；不能用絕對路徑繞過 namespace。Vulkan entry points 優先用 Vulkan 自己的 proc-address API。 |
+| Native Activity／event loop／input／asset／基本 window／Choreographer | GameActivity native API、ALooper、AInputEvent／其 GameActivity event bridge、AAssetManager、ANativeWindow、AChoreographer | GameActivity AAR 的 Java component + native static glue；NDK native application APIs 主要由 libandroid.so 提供 | framework 管理 Activity/window/input；window buffer 交由 BufferQueue／SurfaceFlinger 消費。GameActivity 不代表零 Java，也不表示 app 可直接呼叫 framework implementation library。 |
+| 較新的 Native Window API（若實際選用） | 對應 NDK android/native_window.h 函式 | libnativewindow.so | 只連結實際使用且 API level 允許的符號；基本 native application API 不應因此一律額外依賴此 library。 |
+| 圖片解碼 | AImageDecoder_*（API 30 起；本目標 API 31） | libjnigraphics.so | 由 AAsset／fd／buffer 解碼到 app 提供的 CPU memory；之後由 app 自己轉為 Vulkan image。AImageDecoder 不應誤歸到 libandroid.so。 |
+| Logcat diagnostics | __android_log_write／__android_log_print | liblog.so | 僅用於 log API；不以開啟系統 log device 節點替代。 |
+| Vulkan renderer | Vulkan 1.1 API、VK_KHR_android_surface、swapchain | Android NDK stub 對應的 public libvulkan.so；執行時由 Android Vulkan loader 提供 | loader 經 Vulkan HAL 載入 vendor driver，再由 driver 與 kernel GPU driver 溝通。app 不直接 link／dlopen /vendor/lib64/hw/vulkan.*.so。可用 vkGetInstanceProcAddr／vkGetDeviceProcAddr 建立 dispatch table。 |
+| Java framework 功能（只有 NDK 無等價 API 時） | Android public SDK API + 最小 JNI bridge | ART／framework 由平台管理；不是 app 可直接 link 的 libart.so／libandroid_runtime.so | framework service 通常經 Binder IPC 到另一個 process；能否呼叫由 public API、permission、app identity 與 service policy 決定，不是找到 Binder driver 就能任意呼叫。 |
+| 特定 Binder interface（目前沒有 project requirement） | 經核准、可供 app 使用的 stable AIDL NDK interface | 條件式 libbinder_ndk.so | libbinder_ndk 的 API surface 穩定不代表每一個 service-manager／system-service API 都開放 app；本 project 不為了「直接摸 system」而增加 Binder dependency。 |
+
+**圖形與 kernel 的實際路徑：**
+
+- Window：GameActivity／framework 提供 Surface，native side 取得 ANativeWindow；Vulkan 以 Android surface extension 對接。BufferQueue 以 Binder 傳遞 buffer 給 SurfaceFlinger，最終由 SurfaceFlinger／Hardware Composer／display HAL 完成顯示。
+- GPU：app → Vulkan API → Android libvulkan.so loader → loader 選擇的 vendor Vulkan HAL／driver .so → kernel GPU driver。vendor driver 是裝置映像的一部分，不是 app ABI；不得硬編路徑、複製 driver 或繞過 loader。
+- Java framework：app public SDK → ART／framework → Binder proxy／kernel Binder driver → system service process → 視服務而定的 HAL／vendor library／kernel driver。這條路徑不是「app 的每個 Java API 都對應到一個可由 native app 直接 link 的 .so」。
+- Native syscall：app-facing Bionic／NDK library → Linux syscall ABI → kernel。raw syscall 不會取得更高權限，也不會繞過 app UID、SELinux、seccomp、filesystem namespace 或 device-node policy。
+
+**直接呼叫策略：**
+
+1. CMake 只連結 NDK sysroot 中、對應 API 31 的 public stub libraries；透過 NDK headers／symbol annotations 決定 API level。不要硬編 /system/lib64、/vendor/lib64 或裝置路徑。
+2. 以 ELF DT_NEEDED、undefined dynamic symbols、APK lib/arm64-v8a/ 及 transitive dependencies 建立可重現 link-closure ledger。每個 undefined external symbol 必須能歸屬於 app 自有 object、隨 APK 打包的第三方 runtime，或 Android public NDK library。
+3. 對 API 31 baseline，預期需要評估的 public soname 是 libc.so、libm.so、libdl.so（僅使用 dl API 時）、libandroid.so、libnativewindow.so（僅使用其額外 API 時）、libjnigraphics.so、liblog.so、libvulkan.so。最終清單以 source symbol usage 與 NDK link audit 為準，不得為了湊齊清單而連結未使用 library。
+4. libbinder_ndk.so 只在確有 app-authorized stable AIDL contract 時加入。沒有對應需求時不連結；不得連結 platform-private libbinder.so。
+5. 不把 libart.so、libandroid_runtime.so、libgui.so、libutils.so、libcutils.so、libhardware.so、private HAL libraries 或 vendor driver 當成 app dependency。若某項功能沒有 public NDK API，先找 public Java SDK；仍不可用才重新評估需求，不以 private symbol 代替。
+6. 不以 inline assembly/raw syscall 取代 libc／NDK 呼叫來追求效能。除非另有可量測且經安全／ABI 審核的極特殊需求，syscall 不屬一般 app optimization interface。
+
+此 mapping 是設計基線；完成最小 APK skeleton 後，必須用實際 .so、AAR、APK、NDK revision 與 readelf 結果逐符號更新，不得只依文件推定 dependency closure 已驗證。
 
 ## 5. 系統架構
 
@@ -290,8 +329,8 @@ Shader pipeline 固定 glslc（NDK Vulkan shader compiler）或明確鎖定的 g
 
 | 階段 | 交付 | 完成閘門 |
 |---|---|---|
-| 0. Source／platform audit | source dependency graph、portable header、GameActivity/NativeActivity decision、Android API/ABI matrix、asset inventory | 所有 Windows/D3D/COM/WIC/thread/clock dependency 有 owner 和替代方案；沒有未識別 Win32 type leakage |
-| 1. NDK／APK skeleton | CMake + Gradle、API31 arm64-v8a、Activity、single native library、logcat、asset open | clean build/install/launch/close；APK contains no Win32/D3D binary; exported entry/lifecycle verified |
+| 0. Source／platform audit | source dependency graph、portable header、GameActivity/NativeActivity decision、Android API/ABI matrix、API → public .so → IPC/syscall traceability ledger、asset inventory | 所有 Windows/D3D/COM/WIC/thread/clock dependency 有 owner 和替代方案；每個 external symbol 有 library/provider；沒有未識別 Win32 type leakage 或 private system-library dependency |
+| 1. NDK／APK skeleton | CMake + Gradle、API31 arm64-v8a、Activity、native library、logcat、asset open、ELF/APK dependency audit | clean build/install/launch/close；APK contains no Win32/D3D binary；DT_NEEDED／undefined-symbol closure 僅含核准 public NDK 或明確隨 APK 打包的 runtime；exported entry/lifecycle verified |
 | 2. Vulkan surface smoke | Vulkan instance/device selection、Android surface、swapchain、clear/present、resize/loss/recreate | 實機多次 pause/resume、surface recreate、orientation/config、swapchain out-of-date/suboptimal/error path 通過 |
 | 3. Portable core port | math/profile/geometry/scene/body/stocking/skirt/camera/picking、pthread jobs、neutral diagnostics | C test suite on target or host; geometry/numeric/serial-parallel regressions; no OS-specific headers in core |
 | 4. Scene／asset integration | AAssetManager、AImageDecoder、CPU pixel buffers、Vulkan textures/buffers、body/garment scene | 所有必需 asset inventory loaded; scene topology/UV/seams/bounds/material mapping valid; no placeholder |
@@ -351,6 +390,17 @@ No test passes unless the target environment actually executes it. Emulator/CI a
 6. Android NDK, **Get started with Vulkan** — Android Vulkan prerequisites/setup。<https://developer.android.com/ndk/guides/graphics/getting-started>
 7. Android Open Source Project, **Android 12 Compatibility Definition** §7.1.4.2 — Vulkan 1.1 device requirements and recommendation strength。<https://source.android.com/docs/compatibility/12/android-12-cdd>
 8. Android NDK, **Vulkan shader compilers on Android** — glslc and SPIR-V build pipeline。<https://developer.android.com/ndk/guides/graphics/shader-compilers>
+19. Android NDK, **Native APIs** — public native API categories and provider libraries（libandroid、libnativewindow、libbinder_ndk）。<https://developer.android.com/ndk/guides/stable_apis>
+20. Android Open Source Project, **Linker namespace** — dynamic linker namespace isolation and exported libraries。<https://source.android.com/docs/core/architecture/vndk/linker-namespace>
+21. Android Open Source Project, **Android architecture overview** — ART、framework、native libraries、HAL 與 kernel layering。<https://source.android.com/docs/core/architecture>
+22. Android Open Source Project, **Binder overview** — Binder client/server IPC boundary。<https://source.android.com/docs/core/architecture/ipc/binder-overview>
+23. Android Open Source Project, **AIDL backends** — NDK libbinder_ndk vs unstable CPP libbinder and app-access limitations。<https://source.android.com/docs/core/architecture/aidl/aidl-backends>
+24. Android Open Source Project, **Application Sandbox** — app UID isolation and seccomp-bpf syscall restrictions。<https://source.android.com/docs/security/app-sandbox>
+25. Android Open Source Project, **Security-Enhanced Linux in Android** — SELinux mandatory access control。<https://source.android.com/docs/security/features/selinux>
+26. Android Open Source Project, **Implement Vulkan** — Android Vulkan loader、proc-address dispatch 與 vendor driver discovery。<https://source.android.com/docs/core/graphics/implement-vulkan>
+27. Android Open Source Project, **Vulkan architecture** — Vulkan runtime、vendor driver 與 kernel graphics driver roles。<https://source.android.com/docs/core/graphics/arch-vulkan>
+28. Android NDK, **Image decoder** — native AImageDecoder API and API-level availability。<https://developer.android.com/ndk/guides/image-decoder>
+29. Android NDK, **Using newer APIs** — strong/weak symbol references and runtime API guards。<https://developer.android.com/ndk/guides/using-newer-apis>
 9. Khronos Vulkan Documentation Project, **What is SPIR-V** — shader intermediate representation/compiler options。<https://docs.vulkan.org/guide/latest/what_is_spirv.html>
 10. Android NDK, **Image decoder** — NDK AImageDecoder native image decoding。<https://developer.android.com/ndk/guides/image-decoder>
 11. Android NDK, **Asset** — AAssetManager and asset lifetime APIs。<https://developer.android.com/ndk/reference/group/asset>
