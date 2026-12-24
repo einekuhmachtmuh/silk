@@ -60,6 +60,9 @@
 
 - `android/AndroidManifest.xml`：NativeActivity manifest，debuggable 由 build script 產生 variant。
 - `android/res/values/strings.xml`：最小 package resource。
+- `android/package.properties`：applicationId、ABI、min/target SDK 與 package version；由 environment checker 比對 Manifest／Application.mk。
+- `android/assets/{shaders,textures,data}/`：APK runtime asset root；scripts 將一般檔案保留相對路徑封裝至 APK `assets/`，略過 `.gitkeep`。
+- `android/ASSETS.md`：定義 source/runtime asset 分層與 AAssetManager path contract。
 - `android/jni/Android.mk`、`android/jni/Application.mk`：ndk-build shared-library target 與 arm64-v8a/API 31 設定。
 - `src/platform/android/android_entry.c`：暫時的 `android_main` / `android_native_app_glue` lifecycle smoke entry；目前只記錄 window/focus/pause/resume，不含 Vulkan renderer、touch mapping 或 scene。
 - `scripts/build.sh`、`scripts/check_android_env.sh`：host checks、直接 NDK build 與 SDK command-line APK package flow。
@@ -69,7 +72,8 @@
 
 - `src/platform/android/android_lifecycle.c`、`android_input.c`、`android_assets.c`、`android_debug.c`、`android_jobs.c`、`android_clock.c`。
 - `src/renderer/vulkan/` 下的 Vulkan device/surface/swapchain/resources/pipeline/draw/profile modules。
-- `shaders/vulkan/` 下的 GLSL sources 與 build-time SPIR-V outputs。
+- `shaders/vulkan/` 下的 GLSL source；build-time SPIR-V outputs 進入 `android/assets/shaders/`，不把 GLSL source 當 runtime binary。
+- `android/assets/textures/` 與 `android/assets/data/` 放經選定及版本化的 runtime payload。
 - `tests/android/` 下的 lifecycle/input/Vulkan/asset/device fixtures。
 
 本 branch 不預建 Gradle Wrapper、AGP project、CMakeLists 或 Ninja dependency。目前 NativeActivity/no-Dex skeleton 不需要 Java/Dex tooling。若未來因明確 UI/text-input 需求改用 GameActivity 或自訂 Java/Kotlin Activity，必須先實作 AAR／Java／DEX 與 dependency packaging；是否採 Gradle/AGP 另按實際依賴決定，native compiler/build graph 仍可由 ndk-build 控制。
@@ -787,7 +791,7 @@ The following official references were checked for planning; no long verbatim qu
 ### 18.2 APK package stages
 
 1. aapt2 compile/link 產生 resources 與 binary manifest 的 unsigned base APK。
-2. zip 將 `lib/arm64-v8a/libsilk_android.so` 與後續 assets 加入 package；native library 不壓縮。
+2. zip 將未壓縮的 `lib/arm64-v8a/libsilk_android.so` 與 `android/assets/` 內的 runtime payload 加入 package；assets 保留相對路徑，`.gitkeep` 不入包。
 3. zipalign 使用 `-P 16` 將未壓縮 `.so` 對齊 16 KiB page boundary，且必須在簽署前執行；之後以 `zipalign -c -P 16` 驗證。
 4. apksigner 對 Debug／Release APK 簽署，再用 `apksigner verify` 驗證。
 5. unzip 檢查 native entry path；llvm-readelf 保存主 ELF dynamic section。device install/launch 和 Android runtime 測試仍須獨立執行。

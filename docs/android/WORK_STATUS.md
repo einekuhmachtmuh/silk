@@ -13,7 +13,7 @@
 
 ## 1. 狀態摘要
 
-本 branch 已由指定的 Windows stable branch 建立，並在本次只新增 Android 規畫文件。沒有修改既有 C source、HLSL、asset、Windows build script、Windows tests 或既有 project status/log。
+本 branch 由指定的 Windows stable branch 建立。下方初始狀態表保留規畫起點的紀錄；其後的 build scaffold、package structure 與文件更新按日期追加。Windows source、HLSL、既有 textures 與歷史 logs 不因 Android 前置建置工作而改寫。
 
 | 工作項目 | 狀態 | 說明 |
 |---|---|---|
@@ -28,7 +28,7 @@
 | Android ndk-build target | scaffold 已建立 | Android.mk/Application.mk 與 NativeActivity entry 已新增；實際 NDK compiler 尚未執行 |
 | Android C source port | 未開始 | 不屬於本次文件工作 |
 | Vulkan renderer | 未開始 | 不屬於本次文件工作 |
-| Android APK／AAB | 未建立 | 沒有聲稱已封裝或安裝 |
+| Android APK／AAB | 未經真實建置 | 沒有可驗證的 NDK build、APK package 或 device installation evidence |
 | Android 實機測試／效能量測 | 未執行 | 尚未指定並取得實際 Android 12 AArch64 GPU 裝置 |
 | 視覺／物理驗收 | 未執行 | Windows logs 不能代替 Android device evidence |
 
@@ -198,3 +198,19 @@ Activity 架構依 `docs/android/ACTIVITY_DECISION.md` 暫採 NativeActivity；�
 ### 驗證界線
 
 本輪應區分 shell/mock 驗證與真正 Android build。僅當實際 host 有可匹配的 NDK、SDK Platform 31、Build-Tools、JDK 與 signing inputs 時，才可宣稱 NDK/APK gate PASS。Linux bash syntax、C stub syntax、GNU Make stub parse、mock NDK driver、mock aapt2/apksigner 或文件一致性檢查都不能替代真實 compiler、Android APK verifier、16 KiB page alignment 或裝置 launch test。
+
+
+## 6. 2026-12-24 package metadata 與 runtime asset staging
+
+| 工作項目 | 狀態 | 證據／限制 |
+|---|---|---|
+| `android/package.properties` | 已建立 | 集中記錄暫定 applicationId、arm64-v8a、min/target SDK 31 與 package version；checker 與 Manifest／Application.mk 交叉比對 |
+| Android runtime asset tree | 已建立 | `android/assets/shaders/`、`textures/`、`data/` 目前只有 .gitkeep，不代表已有 SPIR-V 或 texture/data payload |
+| `android/ASSETS.md` | 已建立 | 區分 GLSL source、SPIR-V runtime asset、texture/data payload 與 AAssetManager 相對路徑 |
+| `scripts/build.sh` | 已更新 | 讀取 package properties；將 assets 一般檔案遞迴 staging／封裝，保留相對路徑，排除 .gitkeep；逐項檢查預期 APK archive entries |
+| `scripts/check_android_env.sh` | 已更新 | 驗證 package properties 格式、SDK／ABI policy、Manifest／Application.mk 一致性與 runtime asset directories |
+| WORK_PROMPT／BUILD_ENVIRONMENT／IMPLEMENT_PLAN／IMPLEMENT_DETAIL | 已更新 | 同步 package config、asset layout 與 packaging ownership |
+| 真實 NDK／AAPT2／APK 驗證 | 未執行 | 本工作環境未提供已確認的 NDK、SDK Platform 31、Build-Tools 與 signing inputs |
+| NativeActivity／AAssetManager runtime | 未執行 | 無 Android device；尚無 runtime asset loader，也沒有 Vulkan renderer/SPIR-V binaries |
+
+本輪沒有修改 simulation、Windows renderer、HLSL、原始 texture 素材、`tests/compile.log` 或 `tests/debug.log`。Runtime asset packaging 只建立檔案路徑契約，不代表 shader compilation、texture decoding、AAssetManager loading 或 APK install/launch 已完成。

@@ -47,7 +47,10 @@ JDK：
 Native build files：
 - `android/jni/Application.mk`：`APP_ABI=arm64-v8a`、`APP_PLATFORM=android-31`、`APP_STL=none`。
 - `android/jni/Android.mk`：single `silk_android` shared library、explicit source list、NDK `android_native_app_glue`。
-- `android/AndroidManifest.xml`：NativeActivity、native library name、API 31 baseline。
+- `android/AndroidManifest.xml`：NativeActivity、native library name、minSdk baseline。
+- `android/package.properties`：applicationId、ABI、min/target SDK 與 package version；checker 會比對 Manifest／Application.mk。
+- `android/assets/shaders/`、`android/assets/textures/`、`android/assets/data/`：APK runtime asset root；目前只有目錄 placeholders，尚無 Vulkan SPIR-V 或 Android-ready texture/data payload。
+- `android/ASSETS.md`：asset source／runtime layout 與 package path contract。
 - `android/res/values/strings.xml`：minimal AAPT2 resource input。
 
 執行：
@@ -71,8 +74,8 @@ Release signing variables：
 
 Optional：
 - `SILK_BUILD_JOBS`：ndk-build parallel jobs，預設 4。
-- `SILK_VERSION_CODE`：APK version code，預設 1。
-- `SILK_VERSION_NAME`：APK version name，預設 0.1.0-dev。
+- `SILK_VERSION_CODE`：覆寫 package.properties 的 APK version code（預設 1）。
+- `SILK_VERSION_NAME`：覆寫 package.properties 的 APK version name（預設 0.1.0-dev）。
 
 輸出：
 - Native: `build/android/debug/ndk/libs/arm64-v8a/libsilk_android.so`、`build/android/release/ndk/libs/arm64-v8a/libsilk_android.so`。
@@ -83,9 +86,11 @@ Optional：
 
 1. aapt2 compile `android/res/values/strings.xml`。
 2. aapt2 link manifest/resource table，建立 binary manifest 和 unsigned base APK。
-3. zip 將未壓縮的 `lib/arm64-v8a/libsilk_android.so` 與後續 assets 加入 package。
+3. zip 將未壓縮的 `lib/arm64-v8a/libsilk_android.so` 加入 package；`android/assets/` 的一般檔案遞迴加入 APK `assets/`，保留相對路徑並使用 ZIP compression；空目錄與 `.gitkeep` 不入包。
 4. `zipalign -P 16` 將未壓縮 `.so` 對齊 16 KiB page boundary，且必須在簽署前執行；apksigner sign 簽署；再執行 `zipalign -c -P 16`、apksigner verify、unzip entry check 及 llvm-readelf。
 5. Release APK 使用明確提供的 signing key；沒有 key 時 build fail-fast，不輸出假裝可發布的 unsigned release APK。
+
+APK runtime asset path 以 `AAssetManager` root-relative path 表示，例如 `shaders/<name>.spv`、`textures/<name>`、`data/<name>`。scripts 只負責封裝已存在 payload，不負責編譯 GLSL、驗證 SPIR-V 或轉換 texture。
 
 目前 manifest 使用 Android framework NativeActivity，`android:hasCode=false`，不含 Java/Kotlin component，因此 AAPT2 output 無需 DEX。若將來改用 GameActivity、增加 Java/Kotlin bridge，或要產生 AAB，必須把 DEX/Gradle/Bundletool 等新增流程明確納入，不能沿用此 no-Dex pipeline 假裝支援。
 

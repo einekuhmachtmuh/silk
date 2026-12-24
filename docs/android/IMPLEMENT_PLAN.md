@@ -25,7 +25,7 @@
 5. **Numerical consistency：**fixed-step、有限值、geometry invariant、collision containment、serial/parallel 結果、CPU solver reference 與 GPU-derived rendering data 必須可重現。
 6. **Android lifecycle：**pause/resume、window/surface create/destroy/resize、focus loss、orientation/config changes、low memory、process recreation 與 Vulkan device/surface loss 不得使資源重用、input owner 或時間累積失去一致性。
 7. **Performance／power：**在指定 Android 12 device、SoC、GPU、driver、refresh rate、畫質、輸入 trajectory 和 thermal condition 下量測 end-to-end CPU/GPU frame time、simulation substeps、upload/sync、memory 與長時間表現。不能以單個 shader/kernel 更快、平均 FPS 或「改用 Vulkan」直接宣稱成功。
-8. **Packaging：**APK/AAB 只包含 manifest/必要 Activity glue、單一主要 ARM64 native library、必要 SPIR-V 與 texture/data assets；不得攜帶 Windows EXE、DXBC、D3D runtime、MinGW runtime 或不使用的資產。
+8. **Packaging：**目前手動封裝 APK 只包含 manifest／必要 Activity glue、單一主要 ARM64 native library，以及必要 SPIR-V 與 texture/data assets；runtime payload 以 `android/assets/{shaders,textures,data}/` 為來源並映射到 APK `assets/`。不得攜帶 Windows EXE、DXBC、D3D runtime、MinGW runtime 或不使用的資產。applicationId、ABI、min/target SDK 與 version 由 `android/package.properties` 管理，並由 build checker 與 Manifest／Application.mk 交叉驗證。
 
 完成定義是 Android 實機上具備指定互動、畫面與持續效能，且所有平台／數值／視覺測試通過；成功編譯或出現一個畫面不等於移植完成。
 
