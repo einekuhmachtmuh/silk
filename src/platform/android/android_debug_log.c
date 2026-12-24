@@ -13,7 +13,6 @@
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <signal.h>
 #include <string.h>
 #include <sys/types.h>
 #include <sys/utsname.h>
@@ -662,18 +661,7 @@ static void silk_android_debug_write_gpu_info(FILE *file)
 }
 
 static FILE *silk_android_debug_log_file;
-static volatile sig_atomic_t silk_android_debug_log_fd = -1;
 static int silk_android_debug_log_session_ready;
-static const int silk_android_debug_fatal_signals[] = {
-	SIGABRT,
-	SIGBUS,
-	SIGFPE,
-	SIGILL,
-	SIGSEGV
-};
-static struct sigaction silk_android_debug_previous_signal_actions[
-	sizeof(silk_android_debug_fatal_signals) / sizeof(silk_android_debug_fatal_signals[0])];
-static size_t silk_android_debug_installed_signal_count;
 
 static void silk_android_debug_log_sync(void)
 {
@@ -691,85 +679,6 @@ static void silk_android_debug_log_sync(void)
 	if (fsync(fileno(silk_android_debug_log_file)) != 0)
 	{
 		__android_log_print(ANDROID_LOG_ERROR, SILK_ANDROID_LOG_TAG, "debug.log fsync failed: errno=%d.", errno);
-	}
-}
-
-static void silk_android_debug_log_signal_safe_write(int fd, const char *text, size_t length)
-{
-	while (length > 0)
-	{
-		ssize_t written = write(fd, text, length);
-		if (written <= 0)
-		{
-			return;
-		}
-
-		text += written;
-		length -= (size_t)written;
-	}
-}
-
-static void silk_android_debug_log_fatal_signal_handler(int signal_number)
-{
-	static const char prefix[] = "\n[FATAL] Caught synchronous fatal signal ";
-	static const char suffix[] = "; process termination follows.\n";
-	char digits[16];
-	size_t digit_count = 0;
-	unsigned int value = (unsigned int)signal_number;
-	int fd = (int)silk_android_debug_log_fd;
-
-	if (fd >= 0)
-	{
-		do
-		{
-			digits[digit_count++] = (char)('0' + (value % 10U));
-			value /= 10U;
-		}
-		while (value != 0U && digit_count < sizeof(digits));
-
-		silk_android_debug_log_signal_safe_write(fd, prefix, sizeof(prefix) - 1U);
-		while (digit_count > 0)
-		{
-			char digit = digits[--digit_count];
-			silk_android_debug_log_signal_safe_write(fd, &digit, 1U);
-		}
-		silk_android_debug_log_signal_safe_write(fd, suffix, sizeof(suffix) - 1U);
-		(void)fsync(fd);
-	}
-
-	(void)kill(getpid(), signal_number);
-}
-
-static void silk_android_debug_log_install_fatal_signal_handlers(void)
-{
-	struct sigaction action;
-	size_t index;
-
-	memset(&action, 0, sizeof(action));
-	action.sa_handler = silk_android_debug_log_fatal_signal_handler;
-	action.sa_flags = SA_RESETHAND;
-	sigemptyset(&action.sa_mask);
-	silk_android_debug_installed_signal_count = 0;
-
-	for (index = 0;
-		index < sizeof(silk_android_debug_fatal_signals) / sizeof(silk_android_debug_fatal_signals[0]);
-		++index)
-	{
-		if (sigaction(
-			silk_android_debug_fatal_signals[index],
-			&action,
-			&silk_android_debug_previous_signal_actions[index]) != 0)
-		{
-			__android_log_print(
-				ANDROID_LOG_ERROR,
-				SILK_ANDROID_LOG_TAG,
-				"Could not install fatal signal handler for signal %d: errno=%d.",
-				silk_android_debug_fatal_signals[index],
-				errno);
-			break;
-		}
-
-		++silk_android_debug_installed_signal_count;
 	}
 }
 
@@ -900,11 +809,11 @@ int silk_android_debug_log_start(ANativeActivity *activity)
 	}
 
 	silk_android_debug_log_file = file;
-	silk_android_debug_log_fd = fd;
 	silk_android_debug_log_session_ready = 1;
 	silk_android_debug_install_fatal_signal_handlers();
 	silk_android_debug_write_system_info(env, file, activity);
 	silk_android_debug_log_sync();
+	silk_android_debug_log_event("SESSION_BEGIN: NativeActivity native session started.");
 	__android_log_print(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "Started and truncated %s.", SILK_ANDROID_DEBUG_LOG_PATH);
 	silk_android_debug_release_env(activity, attached);
 	return 1;
@@ -923,7 +832,6 @@ int silk_android_debug_log_begin_session(ANativeActivity *activity)
 	}
 
 	silk_android_debug_log_session_ready = 0;
-	silk_android_debug_log_fd = -1;
 	if (!silk_android_debug_get_env(activity, &env, &attached))
 	{
 		return 0;
@@ -964,6 +872,7 @@ int silk_android_debug_log_begin_session(ANativeActivity *activity)
 	silk_android_debug_log_session_ready = 1;
 	silk_android_debug_write_system_info(env, silk_android_debug_log_file, activity);
 	silk_android_debug_log_sync();
+	silk_android_debug_log_event("SESSION_BEGIN: NativeActivity native session started.");
 	__android_log_print(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "Truncated %s for a new NativeActivity session.", SILK_ANDROID_DEBUG_LOG_PATH);
 	silk_android_debug_release_env(activity, attached);
 	return 1;
@@ -997,12 +906,33 @@ void silk_android_debug_log_event(const char *message)
 
 void silk_android_debug_log_finish(const char *reason)
 {
+	char message[256];
+	const char *status;
+
 	if (reason == NULL)
 	{
 		reason = "unspecified";
 	}
 
-	silk_android_debug_log_event(reason);
-	silk_android_debug_log_event("NativeActivity native event loop ended.");
-	__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "NativeActivity native event loop ended; debug log remains available.");
+	if (strcmp(reason, "event-loop-error") == 0)
+	{
+		status = "abnormal";
+	}
+	else if (strcmp(reason, "activity-destroyed") == 0)
+	{
+		status = "normal";
+	}
+	else
+	{
+		status = "unknown";
+	}
+
+	snprintf(message, sizeof(message), "SESSION_END status=%s reason=%s", status, reason);
+	silk_android_debug_log_event(message);
+	__android_log_print(
+		ANDROID_LOG_INFO,
+		SILK_ANDROID_LOG_TAG,
+		"NativeActivity native event loop ended: status=%s reason=%s.",
+		status,
+		reason);
 }
