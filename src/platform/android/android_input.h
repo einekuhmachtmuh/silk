@@ -4,14 +4,23 @@
 #include <android/input.h>
 #include <android/native_window.h>
 
-#include "camera.h"
+#include "core_app.h"
 #include "touch_gesture.h"
 
-void silk_android_input_cancel(SilkTouchGestureState *gesture_state);
+typedef struct SilkAndroidInputState
+{
+	SilkTouchGestureState gesture;
+	SilkRendererPick captured_pick;
+	SilkCoreInputOwner owner;
+	int has_captured_pick;
+} SilkAndroidInputState;
+
+void silk_android_input_init(SilkAndroidInputState *input_state);
+void silk_android_input_cancel(SilkAndroidInputState *input_state);
 
 int32_t silk_android_input_handle_event(
-	SilkTouchGestureState *gesture_state,
-	SilkCamera *camera,
+	SilkAndroidInputState *input_state,
+	SilkCoreApp *core_app,
 	AInputEvent *event,
 	ANativeWindow *window);
 

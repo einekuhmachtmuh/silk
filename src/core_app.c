@@ -83,6 +83,28 @@ int silk_core_app_pick(
 		result);
 }
 
+SilkCoreInputOwner silk_core_app_classify_pick_owner(const SilkRendererPick *pick)
+{
+	switch (silk_renderer_pick_classify_region(pick))
+	{
+		case SILK_RENDERER_PICK_REGION_BACKGROUND:
+			return SILK_CORE_INPUT_OWNER_CAMERA;
+		case SILK_RENDERER_PICK_REGION_STOCKING:
+			return SILK_CORE_INPUT_OWNER_STOCKING_DRAG;
+		case SILK_RENDERER_PICK_REGION_SKIRT:
+			/* Only the visible outer skirt is directly draggable. */
+			return pick != NULL &&
+				pick->surface == SILK_RENDERER_PICK_SURFACE_SKIRT
+				? SILK_CORE_INPUT_OWNER_SKIRT_DRAG
+				: SILK_CORE_INPUT_OWNER_BLOCKED;
+		case SILK_RENDERER_PICK_REGION_OTHER:
+			return SILK_CORE_INPUT_OWNER_BLOCKED;
+		case SILK_RENDERER_PICK_REGION_INVALID:
+		default:
+			return SILK_CORE_INPUT_OWNER_INVALID;
+	}
+}
+
 void silk_core_app_destroy(SilkCoreApp *app)
 {
 	if (app == NULL)

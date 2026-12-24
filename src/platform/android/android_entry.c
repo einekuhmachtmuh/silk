@@ -18,7 +18,7 @@
 #define SILK_ANDROID_LOG_TAG "SilkNative"
 
 static SilkCoreApp silk_android_core;
-static SilkTouchGestureState silk_android_touch_state;
+static SilkAndroidInputState silk_android_input_state;
 static int silk_android_jobs_ready;
 
 static int32_t silk_android_handle_input(
@@ -28,8 +28,8 @@ static int32_t silk_android_handle_input(
 	if (app == NULL || silk_android_core.initialized != 1)
 		return 0;
 	return silk_android_input_handle_event(
-		&silk_android_touch_state,
-		&silk_android_core.camera,
+		&silk_android_input_state,
+		&silk_android_core,
 		event,
 		app->window);
 }
@@ -39,7 +39,7 @@ static void silk_android_handle_command(struct android_app *app, int32_t command
 	switch (command)
 	{
 	case APP_CMD_INIT_WINDOW:
-		silk_android_input_cancel(&silk_android_touch_state);
+		silk_android_input_cancel(&silk_android_input_state);
 		__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "NativeActivity window initialized.");
 #if SILK_DEBUG
 		silk_android_debug_log_event("APP_CMD_INIT_WINDOW: creating Vulkan surface/swapchain.");
@@ -59,7 +59,7 @@ static void silk_android_handle_command(struct android_app *app, int32_t command
 		}
 		break;
 	case APP_CMD_TERM_WINDOW:
-		silk_android_input_cancel(&silk_android_touch_state);
+		silk_android_input_cancel(&silk_android_input_state);
 		silk_android_vulkan_smoke_destroy();
 		__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "NativeActivity window terminated.");
 #if SILK_DEBUG
@@ -70,7 +70,7 @@ static void silk_android_handle_command(struct android_app *app, int32_t command
 		__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "NativeActivity gained focus.");
 		break;
 	case APP_CMD_WINDOW_RESIZED:
-		silk_android_input_cancel(&silk_android_touch_state);
+		silk_android_input_cancel(&silk_android_input_state);
 #if SILK_DEBUG
 		silk_android_debug_log_event("APP_CMD_WINDOW_RESIZED: rebuilding Vulkan surface/swapchain.");
 #endif
@@ -90,7 +90,7 @@ static void silk_android_handle_command(struct android_app *app, int32_t command
 		}
 		break;
 	case APP_CMD_CONFIG_CHANGED:
-		silk_android_input_cancel(&silk_android_touch_state);
+		silk_android_input_cancel(&silk_android_input_state);
 #if SILK_DEBUG
 		silk_android_debug_log_event("APP_CMD_CONFIG_CHANGED: rebuilding Vulkan surface/swapchain.");
 #endif
@@ -110,21 +110,21 @@ static void silk_android_handle_command(struct android_app *app, int32_t command
 		}
 		break;
 	case APP_CMD_LOST_FOCUS:
-		silk_android_input_cancel(&silk_android_touch_state);
+		silk_android_input_cancel(&silk_android_input_state);
 		__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "NativeActivity lost focus.");
 #if SILK_DEBUG
 		silk_android_debug_log_event("APP_CMD_LOST_FOCUS.");
 #endif
 		break;
 	case APP_CMD_PAUSE:
-		silk_android_input_cancel(&silk_android_touch_state);
+		silk_android_input_cancel(&silk_android_input_state);
 		__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "NativeActivity paused.");
 #if SILK_DEBUG
 		silk_android_debug_log_event("APP_CMD_PAUSE: Silk screen leaving foreground.");
 #endif
 		break;
 	case APP_CMD_RESUME:
-		silk_android_input_cancel(&silk_android_touch_state);
+		silk_android_input_cancel(&silk_android_input_state);
 		__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "NativeActivity resumed.");
 #if SILK_DEBUG
 		silk_android_debug_log_start(app->activity);
@@ -132,13 +132,13 @@ static void silk_android_handle_command(struct android_app *app, int32_t command
 #endif
 		break;
 	case APP_CMD_STOP:
-		silk_android_input_cancel(&silk_android_touch_state);
+		silk_android_input_cancel(&silk_android_input_state);
 #if SILK_DEBUG
 		silk_android_debug_log_event("APP_CMD_STOP: NativeActivity no longer visible.");
 #endif
 		break;
 	case APP_CMD_DESTROY:
-		silk_android_input_cancel(&silk_android_touch_state);
+		silk_android_input_cancel(&silk_android_input_state);
 		silk_android_vulkan_smoke_destroy();
 #if SILK_DEBUG
 		silk_android_debug_log_event("APP_CMD_DESTROY: NativeActivity destruction requested.");
@@ -164,7 +164,7 @@ void android_main(struct android_app *app)
 #endif
 	app->onAppCmd = silk_android_handle_command;
 	app->onInputEvent = silk_android_handle_input;
-	silk_touch_gesture_init(&silk_android_touch_state);
+	silk_android_input_init(&silk_android_input_state);
 	silk_android_jobs_ready = silk_jobs_init(1u);
 	if (!silk_android_jobs_ready)
 	{

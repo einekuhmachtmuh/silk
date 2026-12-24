@@ -10,6 +10,16 @@
  * call. It owns CPU scene geometry, camera state and the current body transform.
  * Android handles, jobs pools, Vulkan objects and window resources stay outside.
  */
+typedef enum SilkCoreInputOwner
+{
+	SILK_CORE_INPUT_OWNER_NONE = 0,
+	SILK_CORE_INPUT_OWNER_INVALID,
+	SILK_CORE_INPUT_OWNER_CAMERA,
+	SILK_CORE_INPUT_OWNER_STOCKING_DRAG,
+	SILK_CORE_INPUT_OWNER_SKIRT_DRAG,
+	SILK_CORE_INPUT_OWNER_BLOCKED
+} SilkCoreInputOwner;
+
 typedef struct SilkCoreApp
 {
 	SilkSceneGeometry scene;
@@ -32,6 +42,9 @@ int silk_core_app_pick(
 	float viewport_width_pixels,
 	float viewport_height_pixels,
 	SilkRendererPick *result);
+
+/* Classify a successful nearest-hit result into its single input owner. */
+SilkCoreInputOwner silk_core_app_classify_pick_owner(const SilkRendererPick *pick);
 
 /* Destroy owned CPU geometry and return the object to its zero state. */
 void silk_core_app_destroy(SilkCoreApp *app);

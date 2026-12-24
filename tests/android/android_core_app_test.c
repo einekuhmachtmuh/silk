@@ -43,8 +43,67 @@ static int silk_test_pick_equal(
 	return 1;
 }
 
+static int silk_test_input_owner_classification(void)
+{
+	SilkRendererPick pick = {0};
+
+	if (!silk_test_check(
+			silk_core_app_classify_pick_owner(NULL) == SILK_CORE_INPUT_OWNER_INVALID,
+			"null pick fails closed"))
+		return 0;
+
+	pick.disposition = SILK_RENDERER_PICK_DISPOSITION_NONE;
+	pick.surface = SILK_RENDERER_PICK_SURFACE_NONE;
+	if (!silk_test_check(
+			silk_core_app_classify_pick_owner(&pick) == SILK_CORE_INPUT_OWNER_CAMERA,
+			"background belongs to camera"))
+		return 0;
+
+	pick.disposition = SILK_RENDERER_PICK_DISPOSITION_STOCKING;
+	pick.surface = SILK_RENDERER_PICK_SURFACE_STOCKING_LEFT;
+	if (!silk_test_check(
+			silk_core_app_classify_pick_owner(&pick) == SILK_CORE_INPUT_OWNER_STOCKING_DRAG,
+			"stocking hit reserves hosiery owner"))
+		return 0;
+
+	pick.disposition = SILK_RENDERER_PICK_DISPOSITION_BLOCKED;
+	pick.surface = SILK_RENDERER_PICK_SURFACE_SKIRT;
+	if (!silk_test_check(
+			silk_core_app_classify_pick_owner(&pick) == SILK_CORE_INPUT_OWNER_SKIRT_DRAG,
+			"outer skirt reserves skirt owner"))
+		return 0;
+
+	pick.surface = SILK_RENDERER_PICK_SURFACE_WAISTBAND;
+	if (!silk_test_check(
+			silk_core_app_classify_pick_owner(&pick) == SILK_CORE_INPUT_OWNER_BLOCKED,
+			"waistband blocks camera takeover"))
+		return 0;
+
+	pick.surface = SILK_RENDERER_PICK_SURFACE_HEM_FACING;
+	if (!silk_test_check(
+			silk_core_app_classify_pick_owner(&pick) == SILK_CORE_INPUT_OWNER_BLOCKED,
+			"hem-facing blocks camera takeover"))
+		return 0;
+
+	pick.surface = SILK_RENDERER_PICK_SURFACE_BRIEFS;
+	if (!silk_test_check(
+			silk_core_app_classify_pick_owner(&pick) == SILK_CORE_INPUT_OWNER_BLOCKED,
+			"body/briefs block camera takeover"))
+		return 0;
+
+	pick.disposition = SILK_RENDERER_PICK_DISPOSITION_NONE;
+	if (!silk_test_check(
+			silk_core_app_classify_pick_owner(&pick) == SILK_CORE_INPUT_OWNER_INVALID,
+			"inconsistent disposition/surface pair fails closed"))
+		return 0;
+
+	return 1;
+}
+
 int main(void)
 {
+	if (!silk_test_input_owner_classification())
+		return 1;
 	SilkCoreApp app;
 	SilkRendererPick pick;
 	SilkRendererPick original_pick;

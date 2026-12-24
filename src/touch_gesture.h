@@ -21,7 +21,8 @@ typedef enum SilkTouchGestureMode
 	SILK_TOUCH_GESTURE_MODE_IDLE = 0,
 	SILK_TOUCH_GESTURE_MODE_SINGLE_POINTER,
 	SILK_TOUCH_GESTURE_MODE_TWO_POINTER,
-	SILK_TOUCH_GESTURE_MODE_IGNORE_UNTIL_UP
+	SILK_TOUCH_GESTURE_MODE_IGNORE_UNTIL_UP,
+	SILK_TOUCH_GESTURE_MODE_SURFACE_OWNED_UNTIL_UP
 } SilkTouchGestureMode;
 
 typedef struct SilkTouchPointer
@@ -41,6 +42,9 @@ typedef struct SilkTouchGestureState
 
 void silk_touch_gesture_init(SilkTouchGestureState *state);
 void silk_touch_gesture_cancel(SilkTouchGestureState *state);
+
+/* Transfer a started pointer stream away from camera until final UP/CANCEL. */
+int silk_touch_gesture_capture_until_up(SilkTouchGestureState *state);
 
 /* Returns non-zero when this gesture state owns the touch stream. */
 int silk_touch_gesture_handle(

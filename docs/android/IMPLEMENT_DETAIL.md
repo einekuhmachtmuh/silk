@@ -231,23 +231,28 @@ silk_android_surface_destroy：
 
 ### 4.1 silk_android_input_handle_event
 
-- android_entry.c 註冊 NativeActivity onInputEvent callback；android_input.c 只依賴 NDK AInputEvent／ANativeWindow，不得把 Android headers 帶入 touch_gesture.c 或 camera core。
+- `android_entry.c` 註冊 NativeActivity onInputEvent callback；`android_input.c` 只依賴 NDK AInputEvent／ANativeWindow 與 portable core API，不得把 Android headers 帶入 touch_gesture.c 或 camera core。
+- `SilkAndroidInputState` 持有 portable gesture state、單段 stream 的 `SilkCoreInputOwner`、初始 `SilkRendererPick` 與 captured-pick flag；不持有 mesh／solver memory，也不擁有 CoreApp 或 NativeWindow。
 - Adapter 只接受 pointer-class 的 finger motion events；key、mouse、stylus、hover、scroll 暫不消費。依 AMotionEvent_getAction() & AMOTION_EVENT_ACTION_MASK 對應 DOWN／POINTER_DOWN／MOVE／POINTER_UP／UP／CANCEL。
 - AMotionEvent_getPointerId() 是 gesture 中保存的 identity；pointer index 只用於讀取當前 event array，MOVE 時必須依 ID 搜尋，不能假設 pointer order 穩定。
-- Adapter 最多複製兩筆 SilkTouchPointer；pointer count 大於二時交由 state machine 進入 ignore-until-up，不得寫入固定長度陣列之外。
-- x/y 以 MotionEvent surface pixels 對照 ANativeWindow_getWidth/Height；目前無 inset／letterbox transform。窗口不存在或尺寸改變時取消當前 gesture。
-- AInputEvent callback 與 native glue event loop 在同一 NativeActivity thread 處理 camera state；不得從 input callback 呼叫 Vulkan 或直接修改 geometry／solver state。
+- Adapter 最多複製兩筆 SilkTouchPointer；pointer count 大於二時交由 state machine 處理，不得寫入固定長度陣列之外。
+- ACTION_DOWN 先建立單指 state，再以 surface pixel viewport 呼叫 `silk_core_app_pick` 一次，並用 `silk_core_app_classify_pick_owner` 分流。有效 hit 原樣保存在 `captured_pick`，直到 final UP/CANCEL；pick 失敗或 viewport 無效設定 INVALID owner，採 fail-closed，不可改用 camera。
+- Owner mapping：BACKGROUND → CAMERA；STOCKING → STOCKING_DRAG；只有 `SILK_RENDERER_PICK_SURFACE_SKIRT` → SKIRT_DRAG；waistband／hem-facing（雖被分類為 skirt region）、torso／skin／saddle／briefs → BLOCKED；不一致 hit → INVALID。
+- CAMERA owner 才把後續 event 交給 camera gesture state machine。STOCKING／SKIRT／BLOCKED／INVALID 進入 `SURFACE_OWNED_UNTIL_UP`，consume 所有 MOVE／第二指／pointer-up，直到 final UP/CANCEL；不再次 pick，也不向 camera 洩漏。
+- 目前 STOCKING_DRAG／SKIRT_DRAG 只完成 owner reservation 與初始 hit capture，尚未建立 patch、drag plane target update、solver step 或 release/settle；在 backend 完成之前 consume 是刻意的安全行為，不是已完成 drag。
+- ACTION_CANCEL、focus loss、pause/resume/stop、window create/resize/config/term 都重設 gesture owner 與 captured hit。窗口不存在或尺寸改變時取消當前 gesture。
+- AInputEvent callback 與 native glue event loop 在同一 NativeActivity thread 處理 input／camera state；不得從 input callback 呼叫 Vulkan 或直接修改 geometry／solver state。
 
 ### 4.2 silk_touch_gesture_handle
 
-核心資料型別是 SilkTouchPointer（stable ID + x/y pixels）、SilkTouchGestureState（mode、兩個 IDs 與前一幀座標）。狀態為 IDLE、SINGLE_POINTER、TWO_POINTER、IGNORE_UNTIL_UP。
+核心資料型別是 SilkTouchPointer（stable ID + x/y pixels）、SilkTouchGestureState（mode、兩個 IDs 與前一幀座標）。狀態為 IDLE、SINGLE_POINTER、TWO_POINTER、IGNORE_UNTIL_UP、SURFACE_OWNED_UNTIL_UP。
 
-- DOWN 僅接受一個 pointer，保存 ID／座標。
+- DOWN 僅接受一個 pointer，保存 ID／座標；初始 hit 若不是 BACKGROUND，platform adapter 以 `silk_touch_gesture_capture_until_up` 將目前 stream 轉移至 SURFACE_OWNED_UNTIL_UP。
 - SINGLE_POINTER MOVE 依同一 ID 算 delta，呼叫 silk_camera_rotate_by_pointer_delta。
-- POINTER_DOWN 只有在現有模式為 SINGLE_POINTER 且 pointer count 恰為二時才建立雙指 gesture；pointer ID 重複、count 不符或第三指加入則進入 IGNORE_UNTIL_UP。
+- POINTER_DOWN 只有 CAMERA owner 且現有模式為 SINGLE_POINTER、pointer count 恰為二時才建立雙指 gesture；pointer ID 重複、count 不符或第三指加入則進入 IGNORE_UNTIL_UP。
 - TWO_POINTER MOVE 依保存 ID 重排當前兩筆 pointer；計算上一幀／本幀 Centroid、距離與 atan2(y_1-y_0, x_1-x_0) 角度。角度差以 remainder(delta, 2π) wrap，避免跨 ±π 時出現整圈跳動。
-- 雙指變換以 local SilkCamera candidate 計算，全部成功才提交：先以**前一幀 Centroid**執行 ratio anchor Zoom，再以同一 pivot 執行 Roll，最後以 Centroid delta 執行 screen-right/up Pan。這樣三種變換可同時發生，錨點由前一幀 Centroid 連續移到本幀 Centroid。
-- POINTER_UP 進入 IGNORE_UNTIL_UP；不得將剩餘 pointer promotion 為單指。UP／CANCEL 重設 state；失去保存 ID 或移動時 pointer count 不為二，也取消到所有手指抬起。
+- 雙指變換以 local SilkCamera candidate 計算，全部成功才提交：先以前一幀 Centroid 執行 ratio anchor Zoom，再以同一 pivot 執行 Roll，最後以 Centroid delta 執行 screen-right/up Pan。
+- POINTER_UP 使 CAMERA gesture 進入 IGNORE_UNTIL_UP；不得將剩餘 pointer promotion 為單指。SURFACE_OWNED_UNTIL_UP 不轉移 owner；只在 final UP／CANCEL 重設。
 - 核心不保留動態 memory、不持有 NativeWindow、不呼叫 Android API。輸入座標無效或 camera transform 失敗時不提交半套相機狀態。
 
 ### 4.3 Camera mapping
@@ -257,8 +262,6 @@ silk_android_surface_destroy：
 - Pinch 使用 current_distance / previous_distance 作比例，呼叫 silk_camera_zoom_by_factor_at；既有 zoom factor clamp 為 [1, 8]，並在前一 Centroid 保持 orthographic world anchor。
 - Roll 使用兩指向量的 atan2 角度差，呼叫 silk_camera_roll_at；正角定義為 Android screen Y-down 座標中的順時針，並以 Centroid 作 pivot。
 - Zoom 與 Roll 都不改變 camera.distance。現有相機為 orthographic projection；此處的 Pinch 是 orthographic Zoom，尚不是改變 eye/focus distance 的 perspective Dolly。
-- ACTION_CANCEL、focus loss、pause/resume/stop、window create/resize/config/term 都呼叫 silk_android_input_cancel。Camera gesture cancel 不會釋放或銷毀 scene/solver 擁有的物件。
-- 目前沒有 scene renderer 或 Android picker，因此單指一律更新 camera；完成 picker 後，才能將 HOSIERY／SKIRT／BLOCKED／BACKGROUND 按固定 owner contract 分流。雙指加入時若已有 cloth drag，需先執行對應 release/settle 再讓 camera 取得 owner。
 
 ## 5. silk_android_frame 與 app/core split
 
@@ -279,7 +282,8 @@ Core 不持有 platform object；platform 不直接修改 geometry node；render
 - `silk_core_app_initialize` 先在 local temporary aggregate 初始化 camera 與 `silk_scene_build_geometry`；失敗時只銷毀 temporary，不發布半成品。成功移動 aggregate 後，必須把 `skirt_simulation.rest_geometry` 重新指向目的物件內的 `skirt_rest_geometry`；否則 borrowed pointer 會指向已離開 scope 的 stack temporary。
 - `SilkSceneGeometry` 建立 profile、torso、雙側 leg skin／stocking、rise stitch graph、pelvic saddle、briefs、skirt collision hull、rest geometry、初始 skirt simulation 與 leg colliders。兩側 skin／stocking build 透過 synchronous `silk_jobs_parallel_for` 執行；Android platform owner 在進入 core initializer 前啟動 worker pool。
 - `silk_core_app_validate` 驗證 scene graph、simulation borrowed pointer、body transform 與 camera ray preconditions；它是 initialization／diagnostic gate，不應在每個 render frame 無條件重跑全場景掃描。
-- `silk_core_app_pick` 將 pixel viewport 輸入交給既有 `silk_renderer_pick_surface`；只有 scene owner 已初始化才允許呼叫。它尚未接進 Android gesture ownership，因此不能宣稱 hosiery/skirt drag 已恢復。
+- `silk_core_app_pick` 將 pixel viewport 輸入交給既有 `silk_renderer_pick_surface`；只有 scene owner 已初始化才允許呼叫。
+- `silk_core_app_classify_pick_owner` 將有效 hit 分成 CAMERA／STOCKING_DRAG／SKIRT_DRAG／BLOCKED；只有精確 outer-skirt surface 可進 SKIRT_DRAG，waistband／hem-facing 維持 blocked。此函式只決定 owner，不啟動 drag solver。
 - `silk_core_app_destroy` 釋放 CPU scene 並歸零 owner。Platform shutdown 順序是停止新 dispatch、join/stop jobs workers，再釋放 core scene；未來 Render Thread 加入後，必須先確保沒有 GPU upload／command recording 再釋放 scene buffers。
 
 `skirt.c` 的 Windows Debug backend 仍保留；Android 使用 `platform/android/android_debug_scope.h/.c` 提供 logcat 與 `CLOCK_MONOTONIC` CPU scopes，不引入 Win32 `debug.h`。該 adapter 只在 Debug target 編譯；Release 將高頻 scope/log calls compile out。
@@ -664,7 +668,7 @@ Device lost must not be treated as ordinary resize. Memory failure must not loop
 
 ### 14.1 Host portable-core suite
 
-Build same selected portable modules using host compiler and Android NDK toolchain where possible. Include `bash scripts/test_android_core.sh` for scene owner/validation/picking/borrowed-pointer lifetime, `bash scripts/test_android_touch.sh` for camera/gesture state transitions, and `bash scripts/test_android_jobs.sh` for POSIX jobs/barrier behavior (optionally use `CC=clang` or `SILK_TEST_SANITIZERS=1`). These host runners do not establish Android/Bionic or device correctness. Compare:
+Build same selected portable modules using host compiler and Android NDK toolchain where possible. Include `bash scripts/test_android_core.sh` for scene owner/validation/picking/borrowed-pointer lifetime and pick-to-input-owner classification, `bash scripts/test_android_touch.sh` for camera/gesture state transitions plus surface-owned-until-UP behavior, and `bash scripts/test_android_jobs.sh` for POSIX jobs/barrier behavior (optionally use `CC=clang` or `SILK_TEST_SANITIZERS=1`). These host runners do not establish Android/Bionic or device correctness. Compare:
 - math/profile/geometry outputs;
 - vertex/index/topology ranges;
 - rest/current transforms;

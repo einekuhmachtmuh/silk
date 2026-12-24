@@ -26,11 +26,11 @@
 | 建立本 branch | 完成 | 由 native-d3d11-stable-0.0 建立 |
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
 | Android ndk-build target | Debug build/package evidence 已包含目前 CPU core source graph | tests/compile.log 明確記錄 core_app/profile/geometry/scene/skirt/picker/android_debug_scope 等 arm64-v8a compile、shared-library link/install、APK alignment/signature/package checks；Release build 未驗證 |
-| Android C source port | CPU scene/core/picker 已編譯並在實機初始化；互動尚未接線 | SilkCoreApp、scene、skirt initial simulation 與 CPU picker 已納入 Android target；tests/debug.log 記錄 scene initialize/validate 成功。Picker 尚未接 gesture owner；stocking/body_pose runtime integration 與 numerical parity 未驗證 |
+| Android C source port | CPU scene/core/picker 已編譯並在實機初始化；本輪新增 input owner source 未驗證 | CoreApp nearest-hit picker 及 pick-to-owner classifier 已接入 Android input source；需重新 NDK build。Bionic numerical parity 與完整 solver runtime integration 未驗證 |
 | Vulkan renderer | surface/swapchain smoke happy path 部分通過 | Vulkan 1.1 surface/swapchain、one-shot clear/present 與 resize recreation 已在 Mali-G57 MC2 實機記錄；仍無 shader、pipeline、scene upload、material pass 或持續 frame loop |
 | Android APK | Debug build/package evidence 已記錄 | 現行 log 記錄 arm64 Debug .so compile/install、APK alignment、v3 signature 與 package checks；沒有 Release build evidence |
 | Android 實機測試 | CPU scene startup + Vulkan smoke 部分通過；互動未測 | Xiaomi 22041219NY／Android 12／Mali-G57 MC2 已成功初始化 CPU scene、clear/present 與 resize；沒有 touch picking／drag acceptance。SESSION_END 缺失，結束原因未定 |
-| Camera gesture input | Source 已接線；未驗證 | NativeActivity finger adapter、portable yaw/pitch、two-finger Pan/Roll/orthographic Zoom 已加入；CPU picker API 現已由 core 提供，但尚未接入 gesture ownership；host／NDK／device tests 未執行 |
+| Camera gesture input | CPU pick-based owner routing 已接線；本輪未 build/test | ACTION_DOWN 單次 nearest-hit pick、background camera owner、stocking/outer-skirt captured owner、blocked/invalid fail-closed、surface ownership 至 UP/CANCEL 已接入 source；drag target／solver backend、GCC／Clang host test、NDK/device input acceptance 尚未驗證 |
 | 視覺／物理驗收 | 未執行 | Windows logs 不能代替 Android device evidence |
 
 ## 2. 起始 source baseline
@@ -593,3 +593,35 @@ Vulkan 1.1 capability、surface/swapchain creation、one-shot clear/present 與 
 - 任何首次實作 CPU frame preparation／render submission 或 Vulkan draw pass 的 source change，都必須同批加入 Debug compile-time CPU scope 與 GPU timestamp instrumentation。
 - GPU timestamp 需查實際 queue 的 valid bits／stage support，以 timestamp period 換算、處理 wrap，並在 frame fence 後讀 query ring；Release 必須 compile out query pool 與 profiler state。
 - 現有 android_debug_scope.c CPU API 是每次 scope 直接輸出 logcat，尚無 bounded aggregation；不得直接把這種逐筆 logging 擴大到 frame-frequency hot path。正式 renderer profiling 前要先有 bounded samples、低頻 percentile summary 與 instrumentation-overhead 控制。
+
+
+## 20. 2026-12-24 CPU nearest-hit touch owner integration
+
+### Source changes
+
+- `SilkCoreInputOwner` 與 `silk_core_app_classify_pick_owner()` 將 nearest-hit pick 分為 CAMERA、STOCKING_DRAG、SKIRT_DRAG、BLOCKED、INVALID。只有外裙 surface 可取得 SKIRT_DRAG；waistband／hem-facing、torso、skin、saddle、briefs 仍是 blocker。
+- `SilkAndroidInputState` 保存 gesture、owner 與 ACTION_DOWN 的初始 `SilkRendererPick`。NativeActivity adapter 只在 DOWN 呼叫 `silk_core_app_pick`；後續 MOVE／pointer changes 不重 pick。
+- CAMERA owner 才更新 camera。STOCKING／SKIRT／BLOCKED／INVALID 轉為 `SURFACE_OWNED_UNTIL_UP`，第二指不會搶走 surface owner，所有事件 consume 至 final UP/CANCEL。
+- 加入 Debug-only `input.pick_surface` CPU timer scope，並在每個 ACTION_DOWN 將 owner、surface、pointer ID 與座標寫入 debug.log；這是低頻 gesture-start diagnostic，不是 frame profiler。
+- 加入 core owner classification fixtures、surface gesture capture fixtures，並擴充 `scripts/check_android_env.sh` 的 source contract checks。
+
+### Ownership and functional boundary
+
+- CPU picker result 只在 ACTION_DOWN 擷取一次並保留；沒有用 pointer MOVE 重新 hit-test，故初始 surface 不會在同一段 gesture 中途被偷換。
+- Background camera orbit／two-finger pan/roll/zoom 保留既有 portable state machine。若 stream 開始於 stocking／outer skirt，現階段只保留 owner 與 captured hit 並 consume；尚未建立 stocking patch、skirt drag pins、drag plane target update、fixed-step app frame 或 release/settle。
+- Body／briefs／waistband／hem-facing 與 invalid pick 不會讓 camera 穿透。Touch 開始時 window 不存在或 viewport 無效也 fail-closed。
+- ACTION_CANCEL、focus/pause/resume/stop、window init/resize/config/term/destroy 沿用 NativeActivity cancellation hook，現在也清除 captured hit。
+
+### Verification and evidence
+
+- 本輪修改了 core owner classifier、portable gesture state、Android input state/adapter、NativeActivity entry、兩個 host fixtures 與 environment checker。
+- 尚未執行 GCC／Clang host runners、ASan／UBSan、Android NDK Debug/Release build、APK install 或 device touch test。這次工作環境無法解析 github.com，無 repository checkout；因此所有新增 source/tests 都仍待實際 compiler 驗證。
+- `tests/compile.log` 仍只證明前一版 Debug source graph build/package；不含本輪 Android input signature/source changes。
+- `tests/debug.log` 仍是 2026-12-24 舊實機記錄，無 INPUT_DOWN owner events；不得當成新 routing 實機證據。本輪未修改兩份 logs。
+
+### Next gate
+
+1. 在 POSIX host 執行 core/touch/jobs runners（GCC、Clang、ASan／UBSan）。
+2. 在原 pinned NDK／SDK 環境重建 Debug／Release，確認 Android NDK headers、Debug input log 與 Release no-op macros。
+3. 實機驗證背景／絲襪／外裙／腰頭／內 hem-facing／skin／briefs 命中及所有 lifecycle cancellation。
+4. 接續實作 stocking ordinary/rise patch 與 skirt drag target／fixed-step frame ownership，再導入 body pose／contact ordering；未完成前不能宣稱實際 garment dragging 已恢復。

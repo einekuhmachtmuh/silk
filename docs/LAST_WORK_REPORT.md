@@ -1,61 +1,36 @@
-# 本輪工作報告（2026-12-24：Android evidence reconciliation 與 renderer profiling gate）
+# 本輪工作報告（2026-12-24：CPU nearest-hit touch owner integration）
 
 ## 結論
 
-本輪先核對 branch native-armv8-dev 的工作提示、最新 source、兩份實機／建置 logs 與 Android renderer 文件。確認舊 LAST_WORK_REPORT.md、WORK_STATUS.md、BUILD_ENVIRONMENT.md 的「core source 尚未 build／實機執行」描述已被後續提交的 logs 取代。
+已將 Android touch 的初始 owner 判定接到現有 CPU nearest-surface picker。現在每段 pointer stream 在 ACTION_DOWN 只 hit-test 一次，保留初始 pick，並鎖定 CAMERA／STOCKING_DRAG／SKIRT_DRAG／BLOCKED／INVALID owner。Camera 只接收從 background 開始的 pointer stream；其他 surface 不會在 MOVE 或第二指加入時突然轉成 camera gesture。
 
-現有證據可確認 CPU scene/core source 已完成一次 Debug NDK build/package，並在 Xiaomi 22041219NY／Android 12／Mali-G57 MC2 上完成 CPU scene initialize/validate、Vulkan surface/swapchain one-shot clear/present 與 resize recreation。這不代表 Release、touch picking/drag、SILK scene rendering 或持續 frame loop 已完成。
+本輪實作的是 interaction ownership，不是已完成 hosiery/skirt dragging。STOCKING／SKIRT owner 目前保存 hit 並 consume 到 UP/CANCEL，尚未建立 patch、drag target、solver step 或 release/settle。
 
-本輪沒有開始正式 CPU/GPU scene renderer。原因是 GLSL→SPIR-V reproducible toolchain、pipeline ABI manifest、GPU resource upload/draw path 與 visual regression gate 均尚未建立；提前加入 draw code 會跨越尚未封閉的依賴。已先把「render implementation 與 CPU/GPU profiling 同批完成」寫成硬性規則，供下一個 renderer source change 執行。
+## 實作內容
 
-## 本輪讀取與核對
+- `src/core_app.h/.c`：新增 `SilkCoreInputOwner` 與 `silk_core_app_classify_pick_owner()`。區分 background camera、stocking、outer skirt、blocked surfaces 與 invalid hit。只有 `SILK_RENDERER_PICK_SURFACE_SKIRT` 可成為 skirt drag owner；waistband／hem-facing 保持 blocked。
+- `src/touch_gesture.h/.c`：新增 `SURFACE_OWNED_UNTIL_UP` 與 `silk_touch_gesture_capture_until_up()`。這個 mode consume MOVE／POINTER_DOWN／POINTER_UP，只有 final UP/CANCEL 才釋放，不會讓第二指接管 camera。
+- `src/platform/android/android_input.h/.c`：新增 `SilkAndroidInputState`，保存 gesture、owner、captured pick。ACTION_DOWN 呼叫 core picker 一次；只對 CAMERA owner 執行 camera gesture。加上 Debug-only `input.pick_surface` CPU timer scope，並在 debug.log 記錄低頻 ACTION_DOWN owner/surface/pointer/座標。
+- `src/platform/android/android_entry.c`：NativeActivity 改持有完整 Android input state，callback 傳入 `SilkCoreApp`；既有 focus/pause/resume/stop/window/lifecycle cleanup 改為同時清除 captured pick。
+- `tests/android/android_core_app_test.c`：新增分類 fixture，覆蓋 null／background／stocking／outer skirt／waistband／hem-facing／briefs／不一致 hit。
+- `tests/android/android_touch_gesture_test.c`：新增 surface owner fixture，覆蓋第二指、MOVE、pointer-up、禁止 promotion、final UP/CANCEL 與 camera state 不變。
+- `scripts/check_android_env.sh`：檢查 Android input 真的呼叫 picker/classifier，並具有 surface-owned-until-up state。
 
-- 完整讀取 docs/WORK_PROMPT.txt、docs/LAST_WORK_REPORT.md、docs/android/WORK_STATUS.md、tests/compile.log、tests/debug.log。
-- 依工作範圍讀取 docs/android/IMPLEMENT_PLAN.md、IMPLEMENT_DETAIL.md、VULKAN_GL_OPT_GUIDE、BUILD_ENVIRONMENT.md、ACTIVITY_DECISION.md、docs/android/legacy/SILK_REF.md 的初始化、frame scheduling、picker/input、CPU/GPU 分工部分，以及 Android entry/core/scene/picker/gesture/debug-scope 目前 source。
-- 比較 branch logs、HEAD commits 與文檔狀態；未把較早的歷史工作表格視作最新 runtime evidence。
+## 驗證界線
 
-## 已核實 evidence
+- 本輪沒有修改 Android.mk、shaders、assets、simulation solver 或兩份人工 logs。
+- 本輪沒有成功執行 host test runner、GCC／Clang、ASan／UBSan、NDK Debug／Release build、APK package/install 或實機測試。嘗試 clone repository 時，執行環境 DNS 無法解析 github.com；因此所有新增 source/tests 都仍待實際 compiler 驗證。
+- 既有 `tests/compile.log` 只證明先前 Debug APK source graph build/package；不含本輪 android_input signature/owner changes。
+- 既有 `tests/debug.log` 仍是先前 CPU scene initialization 與 Vulkan clear/present smoke 記錄；沒有本輪 INPUT_DOWN owner events。沒有修改或補寫這兩份檔案。
+- 不宣稱本輪新增程式已編譯、已上機、touch route 已實機通過，或 hosiery/skirt drag 已完成。
 
-### Debug build/package
+## 下一步
 
-tests/compile.log 記錄 Windows／MSYS2 host、NDK 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0、JDK 17.0.12。Log 明確包含目前 Android source graph 中的 core_app、profile、geometry、scene、skirt、renderer_pick、android_debug_scope，以及 entry/input/jobs/Vulkan smoke/debug logger 的 arm64-v8a compilation；shared library link/install、AAPT2、ZIP alignment、APK package/ELF checks 與 apksigner v3 verification 成功。
+1. 執行 `bash scripts/test_android_core.sh`、`bash scripts/test_android_touch.sh`、`bash scripts/test_android_jobs.sh`，並以 GCC、Clang、ASan／UBSan 重跑。
+2. 在使用者 pinned MSYS2 UCRT64 + NDK／SDK 重建 Debug／Release；確認 Android header/API、Debug input log 與 Release compile-out。
+3. 實機驗證背景／絲襪／外裙／腰頭／內 hem-facing／skin／briefs 命中及所有 lifecycle cancellation。
+4. 接續完成 stocking ordinary/rise patch、skirt drag pin/target、fixed-step solver frame 與 release/settle ownership；之後才進入可見 renderer。
 
-這是 Debug build/package evidence。沒有 Release build evidence，亦不代表本輪新增文件要求已由新 APK 驗證。
+## 本輪未修改
 
-### Android device runtime
-
-tests/debug.log 記錄 Xiaomi 22041219NY、Android 12/API 31、AArch64、8 online CPUs、Mali-G57 MC2。CPU scene initialization 與 validation 成功；Vulkan surface/swapchain one-shot clear/present 及 resize recreation 成功。Pause、lost-focus、term-window、stop、destroy events 有記錄。
-
-Scene init started/completed 兩個 monotonic event timestamp 相差約 3.408 秒。這是 log event markers 之間的 wall-clock 區間，不是 CPU profiler scope result，也不是 frame/GPU benchmark。GPU snapshot 的 timestamp period/valid bits 是 capability data，不是已測得的 GPU elapsed time。
-
-SESSION_END 缺失；不能從缺少 marker 單獨推論 crash 或正常結束。
-
-## 文件修改
-
-- docs/WORK_PROMPT.txt：加入 CPU/GPU renderer profiling 必須與首次相關 source implementation 同批提交的規則。
-- docs/android/IMPLEMENT_PLAN.md：明確規定 Debug compile-time scopes、GPU timestamp feature checks、fence-based query readback 與 Release compile-out；修正 core source graph／Phase 3 狀態。
-- docs/android/IMPLEMENT_DETAIL.md：新增 §18.4 profiler implementation contract，記錄目前 CPU scope 每筆輸出 logcat、尚無 bounded aggregation 與 GPU timestamp profiler。
-- docs/android/VULKAN_GL_OPT_GUIDE：補充 hot-frame sampling、query ring、timestamp validity 與 Release isolation 原則。
-- docs/android/BUILD_ENVIRONMENT.md：同步 Debug profiling gate 與當前 build/runtime evidence，修正舊 scaffold limitation。
-- docs/android/WORK_STATUS.md：修正狀態摘要並新增 §19，保留舊節作歷史紀錄。
-- docs/LAST_WORK_REPORT.md：完整更新成本輪工作報告。
-
-## 未執行項目與限制
-
-- 本輪沒有修改 C source、Android.mk、shaders、assets 或兩份 test logs。
-- 沒有執行 host core/jobs/touch runners、GCC/Clang variants、ASan/UBSan。
-- 沒有重新執行 Android Debug／Release NDK build、APK signing/install 或新一輪實機測試。
-- 本工作環境無可用的 repo checkout；GitHub clone 解析失敗，且沒有使用者指定的 NDK/SDK/adb host setup。文件修改只能做 GitHub tree/commit 更新，不能聲稱編譯或 runtime PASS。
-- 現有 android_debug_scope.c 的 CPU scope 每筆直接寫 logcat，沒有 bounded aggregation；不適合直接擴大成高頻 frame profiler。GPU timestamp query／GPU profiling macros 尚不存在。
-- 沒有修改 tests/compile.log 或 tests/debug.log；保留使用者交付的原始證據。
-
-## 下一個實作 gate
-
-1. 先接通 CPU picker 與 gesture owner，完成 ordinary/rise stocking patch、skirt、blocked surface、background 的分流與 owner lifetime；將 stocking.c／必要 body-pose source 的依賴閉包、build/test graph 一併確認。
-2. 完成可重現 GLSL→SPIR-V compiler/validation/reflection pipeline 與 C/GLSL ABI manifest。
-3. 開始第一個正式 Vulkan scene draw path 時，同批建置 bounded Debug CPU profiler 與 per-frame GPU timestamp query ring；Release compile out，並在實機以 GPU timestamps／CPU scopes 建立可比較 baseline。
-4. 依工作提示在使用者原有 pinned MSYS2 UCRT64 + NDK/SDK 環境重建 Debug/Release、執行 host tests、安裝 Debug APK，收集新的原始 tests/debug.log。不得以本輪舊 logs 代替新 source 的驗證。
-
-## 本輪沒有變更的實機／build logs
-
-tests/compile.log、tests/debug.log 均未修改。
+`tests/compile.log`、`tests/debug.log` 均保留原狀。

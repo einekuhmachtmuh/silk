@@ -126,11 +126,12 @@ Logger 不等到 shutdown 才第一次寫檔：啟動時寫入 `SESSION_BEGIN` �
 
 ## 6. Current scaffold limitation
 
-tests/compile.log 現行內容記錄 Windows／MSYS2 host、NDK 30.0.16248370、Android SDK Platform 31、Build-Tools 37.0.0、JDK 17.0.12。它明確包含 android_entry.c、android_input.c、core_app.c、profile.c、geometry.c、scene.c、skirt.c、renderer_pick.c、android_jobs.c、android_vulkan_smoke.c、android_debug_scope.c 與 android_debug_log.c 的 arm64-v8a Debug compile，並記錄 shared-library link/install、AAPT2、ZIP alignment、APK package／ELF checks 與 apksigner v3 verification 成功。這份 log 證明該次 Debug source/build/package，不證明 Release build 或其後未重新建置的 source 改動。
+`tests/compile.log` 目前證明先前的 arm64-v8a Debug source graph compile、shared-library link/install、AAPT2、ZIP alignment、APK package/ELF checks 與 apksigner v3 verification；其中的 android_input.c 尚是 camera-only input adapter，沒有本輪新增的 core picker owner routing。這份舊 log 不證明本輪 source changes 已重新編譯。
 
-tests/debug.log 記錄 Xiaomi 22041219NY／Android 12／API 31／AArch64／Mali-G57 MC2：CPU core scene initialization 與 validation 成功，Vulkan 1.1 surface/swapchain one-shot clear/present 成功，resize recreation 成功；pause／stop lifecycle events 已記錄。兩個 monotonic event markers 的間隔約 3.408 s，是 scene initialization 的粗略 wall-clock 區間，不是獨立 CPU profiler sample，也不是 frame-time／GPU benchmark。Log 沒有 SESSION_END，不能僅據此推論 crash 或正常結束。
+`tests/debug.log` 記錄 Xiaomi 22041219NY／Android 12／API 31／AArch64／Mali-G57 MC2 的 CPU scene initialization/validation、Vulkan 1.1 surface/swapchain one-shot clear/present 與 resize recreation。它沒有本輪 INPUT_DOWN owner events；沒有新的 device test evidence。
 
-現有 source graph 有 SilkCoreApp／CPU scene／picker，但 picker 尚未連接 touch gesture owner；stocking.c 與 body_pose.c 尚未納入 Android.mk，ordinary/rise hosiery drag、skirt drag 與完整 fixed-step app frame 尚未整合。scripts/test_android_core.sh、jobs、touch runners 尚無本輪執行 evidence；Release build 亦無 evidence。Vulkan 仍只建立 surface/swapchain 並 clear/present 一次，沒有 CPU scene GPU upload、GLSL/SPIR-V shader、graphics pipeline、material pass 或持續 frame loop；正常黑畫面仍是目前預期。
+目前 Android source 已將 CPU nearest-hit picker 接到 ACTION_DOWN：只 pick 一次並保存 captured hit；background 才取得 camera owner，stocking／outer skirt 預留各自 drag owner，waistband／hem-facing／body／briefs 被阻擋，invalid pick fail-closed。Non-camera owner 持有到 UP/CANCEL，MOVE 不重新 hit-test。但 stocking/skirt patch／drag target／fixed-step solver 尚未接入；Vulkan 仍只有 one-shot clear/present，無 CPU scene GPU upload、GLSL/SPIR-V、graphics pipeline、material pass 或持續 frame loop，正常黑畫面仍是目前預期。Host owner/gesture fixtures 與本輪 source 均待編譯測試。
+
 官方參考：
 - Android NDK, **The ndk-build script** — https://developer.android.com/ndk/guides/ndk-build
 - Android NDK, **Android.mk** — https://developer.android.com/ndk/guides/android_mk

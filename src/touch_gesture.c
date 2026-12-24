@@ -68,6 +68,14 @@ void silk_touch_gesture_cancel(SilkTouchGestureState *state)
 	silk_touch_gesture_init(state);
 }
 
+int silk_touch_gesture_capture_until_up(SilkTouchGestureState *state)
+{
+	if (state == NULL || state->mode != SILK_TOUCH_GESTURE_MODE_SINGLE_POINTER)
+		return 0;
+	state->mode = SILK_TOUCH_GESTURE_MODE_SURFACE_OWNED_UNTIL_UP;
+	return 1;
+}
+
 static int silk_touch_gesture_begin_single(
 	SilkTouchGestureState *state,
 	const SilkTouchPointer *pointer)
@@ -306,6 +314,8 @@ int silk_touch_gesture_handle(
 			return 1;
 
 		case SILK_TOUCH_GESTURE_ACTION_POINTER_DOWN:
+			if (state->mode == SILK_TOUCH_GESTURE_MODE_SURFACE_OWNED_UNTIL_UP)
+				return 1;
 			if (state->mode == SILK_TOUCH_GESTURE_MODE_SINGLE_POINTER)
 			{
 				if (!silk_touch_gesture_begin_pair(state, pointers, pointer_count))
@@ -316,6 +326,8 @@ int silk_touch_gesture_handle(
 			return 1;
 
 		case SILK_TOUCH_GESTURE_ACTION_MOVE:
+			if (state->mode == SILK_TOUCH_GESTURE_MODE_SURFACE_OWNED_UNTIL_UP)
+				return 1;
 			if (!silk_math_is_finite_float(viewport_width_pixels) ||
 				!silk_math_is_finite_float(viewport_height_pixels) ||
 				viewport_width_pixels <= 0.0f || viewport_height_pixels <= 0.0f)
@@ -341,6 +353,8 @@ int silk_touch_gesture_handle(
 			return state->mode == SILK_TOUCH_GESTURE_MODE_IGNORE_UNTIL_UP;
 
 		case SILK_TOUCH_GESTURE_ACTION_POINTER_UP:
+			if (state->mode == SILK_TOUCH_GESTURE_MODE_SURFACE_OWNED_UNTIL_UP)
+				return 1;
 			if (state->mode == SILK_TOUCH_GESTURE_MODE_TWO_POINTER ||
 				state->mode == SILK_TOUCH_GESTURE_MODE_SINGLE_POINTER)
 			{

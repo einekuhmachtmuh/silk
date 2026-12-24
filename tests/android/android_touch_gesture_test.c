@@ -296,6 +296,75 @@ static int silk_test_touch_no_pointer_promotion(void)
 		&state, &camera, SILK_TOUCH_GESTURE_ACTION_CANCEL, NULL, 0u);
 }
 
+static int silk_test_touch_camera_equal(const SilkCamera *left, const SilkCamera *right)
+{
+	return fabsf(left->focus.x - right->focus.x) < 1.0e-6f &&
+		fabsf(left->focus.y - right->focus.y) < 1.0e-6f &&
+		fabsf(left->focus.z - right->focus.z) < 1.0e-6f &&
+		fabsf(left->orientation.x - right->orientation.x) < 1.0e-6f &&
+		fabsf(left->orientation.y - right->orientation.y) < 1.0e-6f &&
+		fabsf(left->orientation.z - right->orientation.z) < 1.0e-6f &&
+		fabsf(left->orientation.w - right->orientation.w) < 1.0e-6f &&
+		fabsf(left->zoom_factor - right->zoom_factor) < 1.0e-6f &&
+		fabsf(left->distance - right->distance) < 1.0e-6f;
+}
+
+static int silk_test_touch_surface_owner_blocks_camera(void)
+{
+	SilkCamera camera;
+	SilkCamera initial;
+	SilkTouchGestureState state;
+	const SilkTouchPointer first[] = {{31, 120.0f, 100.0f}};
+	const SilkTouchPointer second[] = {
+		{31, 120.0f, 100.0f}, {47, 220.0f, 100.0f}
+	};
+	const SilkTouchPointer moved[] = {
+		{47, 270.0f, 165.0f}, {31, 150.0f, 80.0f}
+	};
+	const SilkTouchPointer remaining[] = {{31, 150.0f, 80.0f}};
+
+	if (!silk_camera_initialize(&camera))
+		return silk_test_touch_check(0, "camera initialization");
+	initial = camera;
+	silk_touch_gesture_init(&state);
+
+	if (!silk_test_touch_dispatch(
+			&state, &camera, SILK_TOUCH_GESTURE_ACTION_DOWN, first, 1u) ||
+		!silk_touch_gesture_capture_until_up(&state) ||
+		state.mode != SILK_TOUCH_GESTURE_MODE_SURFACE_OWNED_UNTIL_UP)
+		return silk_test_touch_check(0, "surface captures a started pointer stream");
+
+	if (!silk_test_touch_dispatch(
+			&state, &camera, SILK_TOUCH_GESTURE_ACTION_POINTER_DOWN, second, 2u) ||
+		!silk_test_touch_dispatch(
+			&state, &camera, SILK_TOUCH_GESTURE_ACTION_MOVE, moved, 2u) ||
+		!silk_test_touch_dispatch(
+			&state, &camera, SILK_TOUCH_GESTURE_ACTION_POINTER_UP, second, 2u) ||
+		!silk_test_touch_dispatch(
+			&state, &camera, SILK_TOUCH_GESTURE_ACTION_MOVE, remaining, 1u) ||
+		!silk_test_touch_dispatch(
+			&state, &camera, SILK_TOUCH_GESTURE_ACTION_UP, NULL, 0u))
+		return silk_test_touch_check(0, "surface owner consumes all pointer transitions");
+
+	if (!silk_test_touch_check(
+			state.mode == SILK_TOUCH_GESTURE_MODE_IDLE &&
+			silk_test_touch_camera_equal(&camera, &initial),
+			"surface-owned movement and pointer promotion never change camera"))
+		return 0;
+
+	if (!silk_test_touch_dispatch(
+			&state, &camera, SILK_TOUCH_GESTURE_ACTION_DOWN, first, 1u) ||
+		!silk_touch_gesture_capture_until_up(&state) ||
+		!silk_test_touch_dispatch(
+			&state, &camera, SILK_TOUCH_GESTURE_ACTION_CANCEL, NULL, 0u) ||
+		state.mode != SILK_TOUCH_GESTURE_MODE_IDLE)
+		return silk_test_touch_check(0, "surface owner releases on ACTION_CANCEL");
+
+	return silk_test_touch_check(
+		!silk_touch_gesture_capture_until_up(&state),
+		"surface capture requires an active single-pointer stream");
+}
+
 int main(void)
 {
 	if (!silk_test_touch_single_finger_orbit() ||
@@ -303,9 +372,10 @@ int main(void)
 		!silk_test_touch_pinch_zoom_anchor() ||
 		!silk_test_touch_roll_anchor() ||
 		!silk_test_touch_combined_transform_and_pointer_order() ||
-		!silk_test_touch_no_pointer_promotion())
+		!silk_test_touch_no_pointer_promotion() ||
+		!silk_test_touch_surface_owner_blocks_camera())
 		return 1;
 
-	printf("Android touch gesture tests passed: single-pointer orbit, two-pointer pan/roll/zoom, anchor preservation, pointer identity and cancellation\n");
+	printf("Android touch gesture tests passed: single-pointer orbit, two-pointer pan/roll/zoom, surface ownership, anchor preservation, pointer identity and cancellation\n");
 	return 0;
 }
