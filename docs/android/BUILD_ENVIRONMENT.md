@@ -107,7 +107,8 @@ APK runtime asset path 以 `AAssetManager` root-relative path 表示，例如 `s
 
 - Debug：`SILK_DEBUG=1`、`NDK_DEBUG=1`，產生 symbols 與 instrumentation build。
 - Release：`SILK_DEBUG=0`、`NDK_DEBUG=0`，compile-time 移除高頻 profiling/test instrumentation，保留必要 fatal diagnostics。
-- `SILK_BUILD_TESTS=1` 目前由 Android.mk 拒絕；portable Android test target 尚未完成。Debug build 不是 native regression suite PASS。
+- Host-only jobs regression：`bash scripts/test_android_jobs.sh`；可用 `CC=clang` 切換 compiler，或設定 `SILK_TEST_SANITIZERS=1` 啟用 AddressSanitizer／UndefinedBehaviorSanitizer。此 runner 直接編譯 branch 的 `android_jobs.c` 與 `tests/android/android_jobs_test.c`，不使用 NDK，也不驗證 Bionic。
+- `SILK_BUILD_TESTS=1` 仍由 Android.mk 拒絕；portable core／Android test targets 尚未完成。Host jobs regression 通過不代表 Android regression suite PASS，Debug build 也不是 native regression suite PASS。
 - `scripts/build.sh` 會檢查 NDK output、APK signature、ZIP alignment、native library entry 與 ELF dynamic section；這些只是 build/package gate，不代表 APK 已在 Android device 安裝、啟動或通過 Vulkan runtime test。
 - `tests/compile.log` 保存 build／package command output；`tests/debug.log` 是 Android 實機 runtime diagnostics 的主要證據檔。兩者均須按內容中的 host／command／toolchain／target 判讀，不可依檔名假定平台。
 
@@ -122,7 +123,7 @@ Logger 不等到 shutdown 才第一次寫檔：啟動時寫入 `SESSION_BEGIN` �
 
 ## 6. Current scaffold limitation
 
-目前 `src/platform/android/android_entry.c` 已接入獨立的 `src/renderer/vulkan/android_vulkan_smoke.c`。此 smoke path 只建立 Vulkan 1.1 Android surface/swapchain 並 clear/present 一個 frame；它不是完整 renderer。Debug build 與實機 clear/present／resize happy path 已由現有 tests logs 證實。`src/platform/android/android_jobs.c` 已加入 Android.mk，但該新增 backend 尚未經 NDK build；目前也尚未由 android_entry 啟動 worker pool。Portable simulation core、asset decoder、SILK shaders/materials、持續 frame loop 與 Game/Render thread split 尚未整合。
+目前 `src/platform/android/android_entry.c` 已接入獨立的 `src/renderer/vulkan/android_vulkan_smoke.c`。此 smoke path 只建立 Vulkan 1.1 Android surface/swapchain 並 clear/present 一個 frame；它不是完整 renderer。Debug build 與實機 clear/present／resize happy path 已由現有 tests logs 證實。`src/platform/android/android_jobs.c` 已加入 Android.mk，且有可重複的 host POSIX regression runner；該 backend 尚未經 NDK build，也未由 android_entry 啟動 worker pool。Portable simulation core、asset decoder、SILK shaders/materials、持續 frame loop 與 Game/Render thread split 尚未整合。
 
 官方參考：
 - Android NDK, **The ndk-build script** — https://developer.android.com/ndk/guides/ndk-build
