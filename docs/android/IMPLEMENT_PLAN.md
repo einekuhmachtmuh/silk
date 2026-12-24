@@ -338,6 +338,7 @@ No test passes unless the target environment actually executes it. Emulator/CI a
 - ../IMPLEMENT_PLAN.md、../IMPLEMENT_DETAIL.md：Windows D3D11 branch baseline，僅供對照。
 - ../HOSIERY_PHYSICS_ROADMAP.md、../HOSIERY_DENIER_AND_RENDERING.md：材料／物理／光學的 authority。
 - ../NAMING_CONVENTIONS.md：C naming rules。
+- ../VULKAN_GL_OPT_GUIDE：Vulkan／GLSL optimization risk index；API semantics 仍以官方規範為準。
 - 本資料夾 IMPLEMENT_DETAIL.md：Android 函式、resource owner、同步與 test 契約。
 
 ### 官方平台／API references
