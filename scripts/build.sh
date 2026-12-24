@@ -57,4 +57,4 @@ else
 fi
 
 # Gradle owns CMake configuration, Ninja invocation, NDK Clang and APK packaging.
-bash ./gradlew "\${gradle_args[@]}"
+bash ./gradlew "${gradle_args[@]}"
