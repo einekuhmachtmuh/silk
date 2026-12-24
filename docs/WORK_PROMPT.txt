@@ -1,64 +1,63 @@
-SILK native D3D11 專案工作提示（最低限度規格）
-====================================================
+SILK Android 12 / AArch64 移植工作提示（native-armv8-dev）
+==============================================================
 
-目標
-以 silk.html 提供的預設場景、身體／服裝幾何起點、互動方式與視覺參考為基礎，建立更接近真實世界褲襪的互動式模擬；最終目標是可信的 hosiery mechanical response、body contact、garment geometry 與 optical appearance，而不是逐式重製 silk.html 的內部 solver 或 shader。平台目標仍為可獨立執行的 Windows 純 C Direct3D 11.1（Feature Level 11_1）3D app。
+目標與優先序
+- 本 branch 從 native-d3d11-stable-0.0 建立；不要把 Windows branch 的日常進度、未完成 shader 工作或 source commit 當成本 branch 的工作目標。
+- 目標是以 silk.html 的預設場景、body／garment geometry、互動語意與視覺作 reference，建立 Android 12 / API 31 / arm64-v8a / AArch64（Armv8-A baseline）原生應用。最終目標是可信的 hosiery mechanical response、body contact、garment geometry 與 optical appearance，而非逐式重製 HTML solver 或 shader。
+- 優先序：使用者固定 scope／可觀測互動契約；HOSIERY_PHYSICS_ROADMAP.md 與 HOSIERY_DENIER_AND_RENDERING.md；可追溯實物資料與量測；silk.html／SILK_REF.md legacy reference；本 branch IMPLEMENT_PLAN／IMPLEMENT_DETAIL／WORK_STATUS；Android／Vulkan／Khronos 官方規範。
+- 未量測參數標示 unknown／empirical／uncalibrated；120D 是 yarn linear density，不是 opacity、porosity、厚度或纖維直徑；elastic=65 是既有設定，未證明前不可當 constitutive coefficient。
+- 可偏離 HTML 內部數學、資料布局、fixed-step trajectory 與 shader formula；保留使用者可觀測 scope、場景與互動契約，不是整套 legacy solver 數值軌跡。
 
-專案目標與模型優先序
-1. 使用者明確固定的 scope、畫面／服裝需求、相機與 pointer 操作契約，以及本提示的平台／建置限制。
-2. docs/HOSIERY_PHYSICS_ROADMAP.md 所定義的物理目標、材料輸入、模型選型與驗收；docs/HOSIERY_DENIER_AND_RENDERING.md 所列的紡織／光學研究、測量方法與校準限制。
-3. 可追溯的實物材料資料與受控測量；缺少資料時明確標示 unknown／uncalibrated，不得虛構物理常數。
-4. silk.html 與 docs/SILK_REF.md 作為場景／幾何／互動起點、可見設計參考及 legacy A/B baseline。其 spring constants、solver update order、scalar stretch、collision approximation、denier-to-alpha heuristic 與手工 reflection 不是物理規範，不限制新模型。
-5. docs/IMPLEMENT_PLAN.md、docs/IMPLEMENT_DETAIL.md 定義新的架構、資料 owner、執行順序及驗收；foundation branch 的 native 程式碼只能作歷史設計參考，不得假定存在於本 branch 或直接搬入。
-
-模型可在不破壞固定 scope／互動契約的前提下，偏離 HTML 的內部數學、資料布局、fixed-step trajectory 與 shader formula。若有明確 source-compatibility requirement，需指出是保留哪一項使用者可見行為；不得把整個 HTML solver 的逐步數值一致性當成預設要求。
-
-固定範圍
-- 黑色 hosiery，120D；預設彈性維持 silk.html 的 65；短裙維持 HTML 預設款式。
+固定 scope
+- 黑色 hosiery、120D、elastic 65、HTML 預設短裙；不擴增款式、材質選單或控制 UI。
 - 不移植手／手指／手套模型；保留必要 ray picking、drag plane、patch 與衣料物理。
-- 左鍵拖拉絲襪；命中可見外裙面時可獨立拖拉裙料，腰頭與 hem-facing 不接受直接抓取；兩種 drag owner 不共用 solver state。空白背景以左鍵旋轉 yaw/pitch；yaw 與 pitch 均須自由，不得照搬 HTML 狹窄 pitch clamp。
-- 按住右鍵沿 camera screen-right / screen-up 平移視角；不是 orbit，也不是 world X/Y 固定方向。
-- 滑鼠滾輪縮放 orthographic view，zoomFactor 限制 1–8，並維持游標下的 view-plane anchor；不改變 eye-focus radius。
-- **既有滑鼠視角功能為實機驗收 PASS 的不可回歸契約：**wheel up/down、倍率 1–8、游標 view-plane anchor、zoom 後 pan、viewport resize，以及 pointer 位於非 client 區域時的既有處理；後續任何功能修改均須維持原行為，不得重置或繞過 camera input。裙面拖拉只能在成功命中可見外裙面後取得獨立 owner，不得改變上述相機路徑。
-- 移除背景音樂、設定／材質選單、可變衣料 UI；不做 tearing、holes、gradient damage、undo、repair。
-- 不因刪除撕裂而誤刪完整 hosiery coverage 或必要的 garment/skin contact shading。
-- 短裙保留預設 rest geometry、材質與顯示；不可自行增加款式、材質或控制 UI。
+- 保留 hosiery ordinary patch／rise patch drag；可見外裙面可獨立 drag；waistband／hem-facing 不可直接抓取；不同 drag owner 不共用 solver state。
+- Android touch mapping 可不同於 mouse，但必須明確規定 pointer ID、gesture owner、multi-touch、遮擋、ACTION_CANCEL、focus loss、pause/resume、surface destroy 與 gesture cancellation。
+- 保留 camera yaw/pitch、camera screen-right/up pan、orthographic cursor-anchor zoom 的數學語意。
+- 不做 tearing、holes、gradient damage、undo、repair；不得因此刪除完整 hosiery coverage 或必要 garment/skin contact shading。
 
-平台、建置與執行
-- 純 C、MinGW UCRT、Direct3D 11.1 FL 11_1；執行檔不得依賴 MSYS2 runtime DLL。
-- 建置唯一入口 scripts/build.sh，支援 debug、release、clean；shader 在 build-time 編譯為 CSO。
-- 測試入口亦由 `scripts/build.sh` 統一：`debug` 自動執行完整 `make test` regression suite；`release` 不建置／執行 math、jobs、wool regression executables，但仍必須經 build-time shader checker 編譯所有 runtime CSO，並完成 package／PE audit。不得再要求 Debug 另外手動執行 `make test`。
-- GCC application optimization：Debug 與 Release 均使用 `-O3`；Debug 保留 `SILK_DEBUG`／`-g3`，其 regression tests 使用 `-O2`。Release 不跑 regression suite；`TEST_OPT_LEVEL=-O3` 僅供必要的 shader checker helper C build。嚴格浮點語意維持不變。
-- **Shader 編譯規則：**由 `tests/shader_checker.c` 建置暫用 C 工具並呼叫 `D3DCompile` 產生 CSO；不得呼叫外部 FXC 或其他 shader compiler。預設 flags 使用 `D3DCOMPILE_OPTIMIZATION_LEVEL3`（可搭配 strictness）；Debug／Release application build 不改變 HLSL optimization level。checker 只留在 `build/`，不得打包，正式 app 不連結 D3DCompiler；build/test 主機須能載入 `d3dcompiler_47.dll`。PE audit 必須確認 checker 有 D3DCompiler import、正式 app 無此 import，且 checker 不進 `dist/`。
-- runtime shader 目錄是執行檔旁的單數 shader/；貼圖目錄是執行檔旁的 textures/。runtime 不讀 HLSL source。
-- 完整 HRESULT / Win32 error / D3D device removed 錯誤訊息、部分初始化 cleanup、可定位的失敗階段。
-- Debug 測試碼以 SILK_DEBUG 等 compile-time C macro 包裹；需要的診斷與效能資料寫 stderr，人工 log 預設 tests/debug.log；視窗關閉時輸出摘要。一般 Debug 啟動使用 Direct3D core runtime，不得將 `D3D11_CREATE_DEVICE_DEBUG`／SDKLayers 或 `ID3D11InfoQueue` 設為必要依賴；額外 Debug Layer 只可作為獨立、明確選用的外部診斷，缺少它不得阻止專案 Debug app 啟動。
-- **暫時診斷背景（移除時機由使用者決定）：**目前 Stage 3A static-geometry diagnostic pass 的 back-buffer clear color 暫設純白（RGBA 1,1,1,1），供黑色 opaque rest meshes 的 silhouette 與可讀性測試。此設定僅供測試，不代表最終場景背景、材質光照或透明絲襪參考條件；不得自行改回或刪除，須等使用者明確決定移除時機。以此條件擷取的 screenshots 必須標註 white diagnostic background；正式透明材質比較另須固定並記錄背景與透射場景。
-- 優先以此人工 debug instrumentation 取得測試結果，再決定是否需要其他測試機制。
+平台、native boundary 與 APK
+- NDK C11、Bionic、arm64-v8a；初始 minSdk 31。compileSdk、targetSdk、NDK、AGP、Gradle、GameActivity 版本須在建立 build system 時明確鎖定，不得臆造已決定版本。
+- AArch64 baseline 依 Android NDK ABI 規範；不得使用 -mcpu=native 或假設 Armv8.2、FP16、dot-product、SVE 等 optional ISA。NEON 可作 baseline candidate，仍須以目標 compiler/device 驗證。
+- 使用 CMake + Gradle externalNativeBuild；主要 native library 優先單一 libsilk_android.so。GameActivity 是新 C/C++ intensive app 的優先候選；只保留必要 Java/Kotlin Activity/manifest/Jetpack glue，不放 app logic。NativeActivity 只有在 wrapper、lifecycle、input、維護成本實測較有利時才改選。
+- 最少 wrapper 不等於零 wrapper：APK 仍需 manifest、Activity/framework glue、native library、assets/shaders 與必要 AndroidX/runtime packaging。
+- 不移植 WinMain、HWND、Win32 message loop、QPC、WIC、COM、D3D11/DXGI、HRESULT。platform adapter 管 Android lifecycle/window/input/asset/clock；core 不 include Android、Vulkan 或 Win32 headers。
+- Vulkan 1.1 是本專案選定的最低 renderer baseline，不是 Android 12 每台裝置的保證。啟動時 query loader/device API version、extensions、features、limits、queue family、surface support、formats、present modes、required formats；不符合時明確診斷並停止，不暗中降級。
+- 不預設 OpenGL ES fallback；若新增 fallback，須另立 shader target、capability tier、視覺差異及 acceptance matrix。
 
-效能與等價性
-- 所有新增或修改的程式碼均以侵略性優化為目標，且控制流程、資料流與 ownership 必須邏輯連貫、清晰、可追蹤；消除不必要的重複實作、重複計算、重複狀態、無效資料搬移／配置及多餘間接層。相同語意、輸入依賴與生命週期的邏輯優先共用實作；不得為形式上的 DRY 合併具有不同 ownership、同步／依賴順序或效能特性的路徑。若為 specialization 等技術理由保留重複，須說明依據並驗證其效益。每項變更須依其性質驗證：物理模型以量綱、材料曲線、contact／stability／convergence 與受控測量驗證；互動契約以 deterministic input regression 驗證；rendering 以固定光照／相機／背景與實物參考比較；性能優化才以 CPU／GPU timing、memory、synchronization 與 end-to-end comparison 驗證。不得要求所有物理變更逐 fixed-step 重現 HTML 數值。
-- **HLSL 優化前置閘門：**凡規劃、評估、選擇或實作任何 HLSL／D3D11 shader 優化之前，必須先完整閱讀 `docs/D3D_11_1_OPT_GUIDE`。該文件只作快速記憶與風險索引，不視為規範性依據；凡涉及 API／Shader Model／Feature Level 限制、功能支援、同步語意或效能結論，均須回查對應版本的 Microsoft 官方文件，必要時以可核實的研究或硬體資料補充，明確標示適用條件及證據層級，並修正過時、錯誤或過度概括的條目。不得把特定 GPU 架構慣例當成 D3D11 通用規則，也不得把可能的效能風險寫成必然結果。完成 HLSL 相關工作時，須同步維護此指南。
-- 現有 `silk_stocking_step_cpu_reference` 與 `hosiery.hlsl` 的 HTML-derived spring／coverage／reflection 路徑均視為 legacy baseline。新物理模型須另立 target-model CPU reference，不得因舊 function 名稱含 reference 就把舊模型當成物理真值。
-- HTML ordinary／rise 150-step capture 僅是指定拖拉／release trajectory 的 legacy repeatability／compatibility test，不是 material calibration、physical validation 或修改 solver／shader 的前置 gate。不得要求使用者上傳數百 MB 的 capture pairs 才能開始模型設計；優先使用使用者本機 streaming comparison 與 compact diagnostics。
-- 120D 只能直接提供 yarn linear density；shell model 還須取得 yarn length per fabric area 才能建立 areal mass。elastic=65 只保留為專案既有設定，未證明對應前不得當成彈性纖維比例或 constitutive coefficient。
-- 不以 FPS、使用 compute shader 或多執行緒本身作為等價證明。
-- 不允許每粒子同步 GPU readback；避免多執行緒同時任意操作 immediate context。
-- 將獨立工作平行化；對 in-place PBD、共享節點碰撞、face correction、rise stitch、normals 等相依工作，先建立安全排程與 barrier。
-- 120D 是紗線線密度，不是 opacity、厚度、纖維直徑或孔隙率；不得憑 denier 虛構物理材質參數。
+Graphics API 與 shader
+- Host graphics API 是 Vulkan；shader source language 使用 GLSL for Vulkan；build-time 編譯成 SPIR-V。Vulkan 不是 shader language，SPIR-V 不是 GPU 最終 machine code；不得保留 DXBC/HLSL runtime pipeline。
+- 初始 target 為 Vulkan 1.1 environment；GLSL/SPIR-V version、compiler、entry point、stage、capabilities/extensions、descriptor set/binding、push constants、vertex/storage ABI 均需明確記錄。不得未經 capability gate 使用 Vulkan 1.2/1.3 features、Synchronization2、dynamic rendering、timeline semaphore 或 compute derivatives extension。
+- C/GLSL ABI 以 explicit layout、sizeof/offsetof/_Static_assert、SPIR-V reflection 驗證；不可猜測 vec3/std140/std430 packing。
+- Fragment derivatives 僅在規範允許的 fragment execution context 使用；precision qualifier 不保證 FP16。subgroup size、operations、features 必須 query；不可假設 warp width。
+- 凡規劃、評估、選擇或實作 Vulkan／GLSL optimization 前，先完整閱讀 docs/VULKAN_GL_OPT_GUIDE。它只作快速索引；API／shader semantics／feature support／synchronization 必須回查 Vulkan specification、Khronos GLSL specification/extensions、Android NDK 與 vendor 官方文件。標示 Vulkan 1.1 core、extension、optional feature、vendor-specific 的證據層級；完成 shader 工作時同步維護指南。
 
-程式與文件規則
-- C/HLSL 排版遵守 Allman style；縮排依 .clang-format／既有規則。
-- 命名嚴守 docs/NAMING_CONVENTIONS.md。
-- 修改文件採最小必要修訂：不得重複既有內容或製造冗餘；維持原有章節、分段與層級，依邏輯順序清楚表達。若修改本文件或 docs/D3D_11_1_OPT_GUIDE，須維持精簡、可快速掌握重點的索引式風格。
-- Markdown 數學式嚴守 docs/GITHUB_MARKDOWN_LATEX_RULES.txt：行內公式使用反引號數學分隔；display math 的雙美元符號、公式內容與關閉符號必須完整在同一實體行；不使用 operatorname。
-- 每一工作小段完成後，把最低限度恢復資訊 append 到 docs/WORK_STATUS.md。
-- 每次工作結束完全覆寫 docs/LAST_WORK_REPORT.md，不延續過時結論。
-- **開始每次工作前，依序完整閱讀本文件、docs/LAST_WORK_REPORT.md、docs/WORK_STATUS.md、tests/debug.log、tests/compile.log，再依本次工作需要閱讀 IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、命名及排版規範。** 兩份 log 都是工作基線的一部分，不可略讀或跳過。
-- **測試紀錄信任原則：** `tests/compile.log` 與 `tests/debug.log` 是使用者人工執行測試後手動 push，並在更新時手動清空舊歷史紀錄；目前分支上的檔案內容即代表最新一輪人工測試結果。對其真實性與時效性給予完全信任，不得只因缺少 commit SHA、source hash 或 CI metadata，就自行降格為未驗證、過時或不可信紀錄，也不得要求額外的機器簽章來承認其測試結果。
-- `tests/debug.log` 用來確認最近人工執行的初始化、D3D feature level、錯誤、視窗關閉及 shutdown summary；解讀 timing 時仍須按其實際計時 scope 說明，不把局部 scope 誤稱為完整 frame time 或 FPS。
-- `tests/compile.log` 用來確認最近人工 build 的實際編譯／連結命令、編譯器旗標、package 結果、PE import table 與 MSYS2／MinGW runtime DLL audit。完全信任紀錄所載的測試結果，但只將通過範圍歸於 log 實際列出的命令、source 與檢查項目；若該次測試之後又有 source 修改，不可把新修改說成已由舊測試覆蓋。
-- 若任一報告或 log 缺失、無法讀取或內容截斷，須在工作狀態與報告中明確指出，不得假造紀錄或測試結果。除這些可直接確認的完整性問題外，不得自行質疑兩份 log 的人工 push／清除歷史機制或其最新測試結果。
-- 涉及既有原始碼時，先閱讀 SILK_REF 對應段落及 silk.html 實際程式段落，以確認目前實際行為與相依影響；但它們是 legacy source audit，不是新物理模型的規範。再依 HOSIERY_PHYSICS_ROADMAP 與 HOSIERY_DENIER_AND_RENDERING 確認目標模型與資料要求。參考 native-d3d11-foundation 前，先按本專案 scope、物理目標與文件優先序過濾，不得大段照抄。
-- **實機測試截圖規則：** 只有在驗收必須觀察真實 D3D11 runtime 畫面、而 source／數值 regression／debug log 不足以判定時，才於回覆中一次列明測試目標、必要操作／姿勢／相機視角與確切檔名並向使用者索取；不得預先或為純編譯／數值測試索取。截圖存放 repository root 的 tests/，依 test_測試目標簡寫_圖片編號.png 命名；完整觸發條件、檔名與畫面要求見 docs/IMPLEMENT_DETAIL.md §10.1。
+CPU simulation 與最佳化
+- 第一階段保留 CPU authoritative simulation；先移植正確性、determinism、ownership、barrier 與 regression reference，再評估 GPU compute。不得部分 GPU 化後每粒子 readback。
+- 保留 fixed-step 1/90 s 與既有 step order／pre-step display contract；frame pacing 使用 monotonic/vsync timestamp，不假設 60 Hz。pause/resume 時重設 elapsed-time accumulation；背景期間不追趕大量 simulation steps。
+- 先確認 core compile dependency closure，再抽離 Windows debug/jobs/platform dependencies。POSIX pthread backend 必須保留 parallel_for range、barrier、caller fallback、shutdown 與 determinism semantics。
+- NEON／SIMD、data layout、cache、thread partitioning、GPU compute、half precision 都以 profile 為依據；每次優化保留 scalar/reference path，驗證 numeric error、stability、visual output、CPU/GPU time、memory、sync 與 thermal sustained performance。
+- 不以 FPS、使用 Vulkan、使用 compute shader、多執行緒或少幾條指令作為等價或加速證明。
 
+Vulkan renderer／mobile GPU
+- Vulkan object/resource ownership、surface epoch、swapchain generation、frame slot、descriptor set、buffer/image layout、queue submit/present、fence/semaphore、device loss recovery 必須明確記錄。
+- Vulkan 1.1 baseline 使用 render pass/framebuffer、pipeline barrier、binary semaphore、fence；Vulkan 1.2/1.3 或 extension 功能需 query、enable、shader target gate。
+- steady-state frame loop 不使用 vkDeviceWaitIdle／vkQueueWaitIdle；resource reuse 由 fence/completion ownership 證明。image layout transition 與 buffer access dependency 必須有正確 stage/access masks。
+- 透明 hosiery 的 per-leg far/near ordering、back/front passes、blend/depth-write contract 不可為減少 draw call 任意合併。
+- 行動 GPU 優化先減少不必要 DRAM traffic、attachment store/load、texture bandwidth、overdraw、CPU submit overhead；loadOp/storeOp、transient attachment、precision、batching、resolution scaling 依 render graph 與 target GPU profiler 驗證。不可假設所有 Android GPU 都是同一 tile architecture。
+- 記錄 cold/warm/thermal steady-state；peak FPS 不能代表 sustained performance。不得為 performance 偷改 simulation step 或降低視覺品質而不記錄。
+
+程式、文件與測試紀律
+- C 採 Allman style；tabs-only；命名遵守 docs/NAMING_CONVENTIONS.md。Android platform adapter、portable core、Vulkan renderer 三層責任清楚，避免為形式 DRY 合併不同 owner/lifetime/synchronization path。
+- 文件只做最小必要且不重複的修改；本文件與 VULKAN_GL_OPT_GUIDE 維持精簡索引式風格。數學式遵守 docs/GITHUB_MARKDOWN_LATEX_RULES.txt。
+- 每個工作小段完成後，更新 docs/android/WORK_STATUS.md；每次工作結束完整覆寫 docs/LAST_WORK_REPORT.md，記錄修改檔案、commit、證據、未執行測試與限制。
+- 開始工作前依序完整閱讀本文件、docs/LAST_WORK_REPORT.md、docs/android/WORK_STATUS.md、tests/debug.log、tests/compile.log，再按任務閱讀 Plan／Detail／SILK_REF／物理光學規範與 Vulkan/GLSL 指引。若 log 缺失／截斷，明確記錄。
+- tests/compile.log 與 tests/debug.log 是 Windows D3D11 branch 人工紀錄；可作既有 source/build/runtime baseline，但絕不可標示為 Android NDK build、SPIR-V validity、Vulkan pipeline、APK 或 Android 實機驗證。不得為 Android 工作覆寫或偽造這兩份歷史 log。
+- 修改既有 source 前，讀取 SILK_REF 對應段落與 silk.html 實際程式，再追查完整 include/API/owner/caller/resource lifetime closure；遞迴檢查 input、simulation、renderer、build、tests、assets、ABI 影響。只改文件時不得宣稱 source/build/runtime PASS。
+- 不虛構測試、截圖、性能數字、裝置能力或校準參數。無法執行時指出缺少的工具／裝置／資料，提供可執行下一步。
+
+本 branch 核心文件
+- docs/android/WORK_STATUS.md：本 branch 狀態與證據。
+- docs/android/IMPLEMENT_PLAN.md：系統計畫、決策與階段 gate。
+- docs/android/IMPLEMENT_DETAIL.md：函式、ownership、ABI、resource/synchronization 與測試契約。
+- docs/VULKAN_GL_OPT_GUIDE：Vulkan／GLSL 快速優化索引。
