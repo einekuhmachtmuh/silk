@@ -25,12 +25,12 @@
 | source 平台相依盤點 | 完成 | 依 include、型別、API 與模組責任分類 |
 | 建立本 branch | 完成 | 由 native-d3d11-stable-0.0 建立 |
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
-| Android ndk-build target | 前一 source snapshot 的 Debug build/package PASS；本次 body-pose snapshot 尚待重建 | tests/compile.log 記錄 arm64-v8a Debug compile/link、APK alignment、v3 signature 與 ELF/package audits；source list 未包含新接入的 body_pose.c，因此不涵蓋本次 commit；Release 未驗證 |
-| Android C source port | CPU scene/picker/drag 已有前一 snapshot 的 build/device 證據；body pose/reflex/swing 已接線、未驗證 | CoreApp 現整合 display-clock reflex、bilateral pose/collider transaction、1/90 s body swing 與既有 stocking/skirt solvers；本次 source 尚未編譯或實機執行 |
-| Vulkan renderer | surface/swapchain smoke happy path 部分通過 | Vulkan 1.1 surface/swapchain、one-shot clear/present 與 resize recreation 已在 Mali-G57 MC2 實機記錄；仍無 shader、pipeline、scene upload、material pass 或持續 frame loop |
-| Android APK | 前一 source snapshot 的 Debug build/package evidence | tests/compile.log 確認 arm64-v8a .so、APK alignment、v3 signature 與 package checks；不含 body_pose.c，不能當成本次 source commit 的 build proof；Release 未驗證 |
-| Android 實機測試 | 前一 source snapshot 有真機 startup、Vulkan smoke/resize、drag-owner 與正常 lifecycle 結束證據；body pose 未驗證 | tests/debug.log 記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2、STOCKING_DRAG／SKIRT_DRAG、DRAG_END 與 SESSION_END status=normal；不含 body_pose.c，亦未呈現可視 garment deformation |
-| Camera/garment touch input | 前一 source snapshot 已有 build/device owner-event evidence；本次 pose source pending | ACTION_DOWN nearest-hit owner、stocking/skirt drag end 與 blocked surface 有 device log；新 pose/body transform 對 picker 及 solver 的影響仍待 build、host regression 和實機驗證 |
+| Android ndk-build target | 已保存的 Debug build/package log 包含 body-pose 與目前 Android input source；本輪 renderer_scene 尚待重建 | tests/compile.log 記錄 arm64-v8a Debug compile/link、APK alignment、v3 signature 與 ELF/package audits，且 source list 包含 body_pose.c 與 Android input adapter；未包含本輪 renderer_scene.c；Release 未驗證 |
+| Android C source port | CPU scene/picker/drag、body pose/reflex/swing 已接線；renderer scene inventory 僅 source-level | CoreApp 整合 display-clock reflex、bilateral pose/collider transaction、1/90 s body swing 與 stocking/skirt solvers；新增 renderer_scene.c/.h 與 host regression wiring，尚未編譯或執行 |
+| Vulkan renderer | surface/swapchain smoke happy path 部分通過；CPU geometry inventory 已建立，未接入 Vulkan | Vulkan 1.1 surface/swapchain one-shot clear/present 與 resize recreation 有 Mali-G57 MC2 log；仍無 Vulkan scene upload、shader、graphics pipeline、material pass 或持續 render frame loop |
+| Android APK | 已保存的 Debug build/package evidence；本輪 inventory source 尚未重建 | tests/compile.log 確認 arm64-v8a .so、APK alignment、v3 signature 與 package checks，並包含 body_pose.c；不包含 renderer_scene.c，不能當成本輪新增 module 的 build proof；Release 未驗證 |
+| Android 實機測試 | 有真機 startup、Vulkan smoke/resize 與 input-owner event evidence；本輪 inventory 未實機驗證 | tests/debug.log 記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2、CPU scene initialization、STOCKING_DRAG／SKIRT_DRAG／BLOCKED owner 與 DRAG_END；最後事件為 APP_CMD_STOP，沒有 SESSION_END，不能宣稱正常結束；沒有可視 geometry draw evidence |
+| Camera/garment touch input | source integration 與已保存裝置事件均存在；最新 renderer inventory 尚待重測 | debug.log 可見 CAMERA、STOCKING_DRAG、SKIRT_DRAG、BLOCKED 及 DRAG_END；該 log 不能證明本輪 renderer_scene source，也沒有可視 mesh deformation 測試 |
 | CPU frame loop | Source 已接入 reflex／bilateral pose／body swing；新 snapshot 未驗證 | Choreographer timestamp → 0.055 s clamp → display-clock reflex/apply → 1/90 s body swing → stocking/contact → skirt → body transform/derived data；這仍是 CPU simulation frame loop，不是 Vulkan render loop |
 | 視覺／物理驗收 | 未執行 | Vulkan 尚無 scene draw/pipeline；衣料拖曳無可見 render output，Windows logs 不能代替 Android device evidence |
 
@@ -690,7 +690,36 @@ Implementation commit: e523015cc6ac2625e853a55c7845c34edd6d63ae — https://gith
 
 ### Next gate
 
-1. 在實際 checkout 執行 `bash scripts/test_android_core.sh`（GCC、Clang、ASan／UBSan），並重跑 jobs/touch suites。
-2. 使用 pinned NDK 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0 重建 Debug／Release；確認 `body_pose.c` 出現在 arm64-v8a compile source list 並完成 APK／ELF audit。
-3. 安裝新 APK，實機驗證 active ordinary/rise patch 在 pose 更新時 displacement continuity、兩側 collider/picking 一致性、release reflex/swing decay，以及 pause/resume/frame reset。
-4. 再進入 Vulkan scene renderer：目前 black screen 仍由缺少 scene draw/pipeline 解釋，body pose source integration 本身不會產生可視畫面。
+1. 在實際 checkout 執行 `bash scripts/test_android_core.sh`（GCC、Clang、ASan／UBSan），並重跑 jobs/touch suites；確認新增 inventory regression assertions 通過。
+2. 使用 pinned NDK 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0 重建 Debug／Release；確認 `body_pose.c` 與 `renderer_scene.c` 均出現在 arm64-v8a compile source list，完成 APK／ELF audit。
+3. 安裝新 APK，實機重驗 lifecycle、input-owner、body pose／solver；本輪尚未接入 renderer draw，因此畫面仍應維持現有 clear-only 行為。
+4. 後續先完成 reproducible GLSL/SPIR-V toolchain 與 C/GLSL/SPIR-V ABI manifest，再做 static/dynamic buffer upload、frame-slot synchronization、可見 geometry pass 及同批 CPU/GPU profiling。
+
+
+## 23. CPU renderer scene geometry inventory（2026-12-24）
+
+### Source integration
+
+- 新增 `src/renderer_scene.h/.c`：固定 11 個 mesh roles 的 non-owning `SilkRendererSceneGeometry`。涵蓋 torso yoke／abdomen、bilateral leg skin、pelvic saddle、briefs、skirt outer／hem-facing／waistband 與 bilateral hosiery。
+- 每個 view 保留 position／normal／UV／index streams、counts、bounds、side、material key、vertex-layout key；abdomen 額外保留 `height_above_band`，hosiery 保留 rest positions／normals、rest wale、stretch。
+- Leg skin、skirt outer／hem-facing、hosiery 標示 dynamic streams／bounds；hosiery 標示 transparent、double-sided、depth-write-disabled。Inventory order 不是 draw order，也未實作 far/near 或 back/front passes。
+- Builder 採 temporary + commit；輸入無效時不覆蓋既有 output。Inventory 不擁有、不複製、不釋放來源 arrays；dirty skirt flush 可能重新建立 hem-facing mesh，因此未來每次 draw preparation 必須在 derived-data flush 後重新取得 views。
+- `android/jni/Android.mk` 與 `scripts/test_android_core.sh` 已加入 `renderer_scene.c`；`scripts/check_android_env.sh` 加入 source／build／test graph assertions；`tests/android/android_core_app_test.c` 加入 mesh mapping、stream ownership、side／flags 與 fail-atomic assertions。
+
+### 驗證與證據界線
+
+- 本輪 source 與文件已透過 GitHub repository API 寫入指定 branch；但目前執行環境沒有 repository checkout。雖有 host GCC／Clang，不能在沒有工作樹時執行 host runner；環境亦沒有 `ndk-build`、Android SDK／Build-Tools 或 `adb`，故本輪沒有 host test、NDK build、APK install 或實機測試結果。
+- 最新保存的 `tests/compile.log`（102 lines）包含 `body_pose.c`、Android input adapter、arm64-v8a shared-library build、APK alignment、apksigner v3 與 ELF/package checks；它沒有本輪新加入的 `renderer_scene.c`，不構成本輪 module 的 build proof。
+- `tests/debug.log`（139 lines，UTC 2026-12-24T15:34:15Z）記錄 Xiaomi 22041219NY／Android 12／API 31／Mali-G57 MC2、Vulkan 1.1、CPU scene initialization、surface/swapchain smoke resize 及 CAMERA／STOCKING_DRAG／SKIRT_DRAG／BLOCKED owner events。檔案最後是 `APP_CMD_STOP`，沒有 `SESSION_END`；不能宣稱正常結束，也沒有 scene geometry draw 或可視衣料變形證據。
+- 本輪未修改 `tests/compile.log`、`tests/debug.log`，亦未修改 `android_vulkan_smoke.c`／`android_entry.c`。沒有新增 shader／SPIR-V、GPU buffers、Vulkan graphics pipeline、draw command 或 render loop；黑畫面仍由 clear-only Vulkan smoke 解釋。
+
+### Source references
+
+- [renderer_scene.h](../../src/renderer_scene.h)
+- [renderer_scene.c](../../src/renderer_scene.c)
+- [Android.mk](../../android/jni/Android.mk)
+- [core host test runner](../../scripts/test_android_core.sh)
+- [environment source-graph checks](../../scripts/check_android_env.sh)
+- [core app regression fixture](../../tests/android/android_core_app_test.c)
+- [Vulkan/GLSL optimization guide](VULKAN_GL_OPT_GUIDE)
+- [implementation specification §7.7](IMPLEMENT_DETAIL.md#77-silk_renderer_scene_build_geometry)
