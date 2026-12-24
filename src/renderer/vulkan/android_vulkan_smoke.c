@@ -499,7 +499,7 @@ static void silk_android_vulkan_record_surface_result(VkResult result)
 	{
 		silk_android_vulkan_smoke.device_lost = 1;
 	}
-	if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_ERROR_SURFACE_LOST_KHR)
+	if (result == VK_SUBOPTIMAL_KHR || result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_ERROR_SURFACE_LOST_KHR)
 	{
 		silk_android_vulkan_smoke.swapchain_status = result;
 		silk_android_vulkan_smoke.swapchain_dirty = 1;
@@ -1288,9 +1288,9 @@ static int silk_android_vulkan_smoke_create_internal(ANativeWindow *window, int 
 		return 1;
 	}
 
-	if (!present_ok)
+	if (!present_ok || silk_android_vulkan_smoke.swapchain_dirty)
 	{
-		__android_log_write(ANDROID_LOG_ERROR, SILK_ANDROID_VULKAN_LOG_TAG, "Vulkan surface/swapchain was created, but the one-shot clear/present test did not complete.");
+		__android_log_write(ANDROID_LOG_ERROR, SILK_ANDROID_VULKAN_LOG_TAG, "Vulkan surface/swapchain smoke failed or remained suboptimal after the bounded retry.");
 		silk_android_vulkan_smoke_destroy();
 		return 0;
 	}

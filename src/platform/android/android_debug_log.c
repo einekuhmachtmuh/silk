@@ -670,6 +670,10 @@ static const int silk_android_debug_fatal_signals[] = {
 	SIGILL,
 	SIGSEGV
 };
+static struct sigaction silk_android_debug_previous_signal_actions[
+	sizeof(silk_android_debug_fatal_signals) / sizeof(silk_android_debug_fatal_signals[0])];
+static size_t silk_android_debug_installed_signal_count;
+
 static void silk_android_debug_log_sync(void)
 {
 	if (silk_android_debug_log_file == NULL)
@@ -744,12 +748,16 @@ static void silk_android_debug_log_install_fatal_signal_handlers(void)
 	action.sa_handler = silk_android_debug_log_fatal_signal_handler;
 	action.sa_flags = SA_RESETHAND;
 	sigemptyset(&action.sa_mask);
+	silk_android_debug_installed_signal_count = 0;
 
 	for (index = 0;
 		index < sizeof(silk_android_debug_fatal_signals) / sizeof(silk_android_debug_fatal_signals[0]);
 		++index)
 	{
-		if (sigaction(silk_android_debug_fatal_signals[index], &action, NULL) != 0)
+		if (sigaction(
+			silk_android_debug_fatal_signals[index],
+			&action,
+			&silk_android_debug_previous_signal_actions[index]) != 0)
 		{
 			__android_log_print(
 				ANDROID_LOG_ERROR,
@@ -760,6 +768,7 @@ static void silk_android_debug_log_install_fatal_signal_handlers(void)
 			break;
 		}
 
+		++silk_android_debug_installed_signal_count;
 	}
 }
 
@@ -894,59 +903,6 @@ int silk_android_debug_log_start(ANativeActivity *activity)
 	silk_android_debug_write_system_info(env, file, activity);
 	silk_android_debug_log_sync();
 	__android_log_print(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "Started and truncated %s.", SILK_ANDROID_DEBUG_LOG_PATH);
-	silk_android_debug_release_env(activity, attached);
-	return 1;
-}
-
-int silk_android_debug_log_begin_session(ANativeActivity *activity)
-{
-	JNIEnv *env;
-	int attached;
-	int access;
-	int fd;
-
-	if (silk_android_debug_log_file == NULL)
-	{
-		return silk_android_debug_log_start(activity);
-	}
-
-	if (!silk_android_debug_get_env(activity, &env, &attached))
-	{
-		return 0;
-	}
-
-	access = silk_android_debug_has_storage_access(env);
-	if (access != 1)
-	{
-		__android_log_print(
-			ANDROID_LOG_ERROR,
-			SILK_ANDROID_LOG_TAG,
-			"Cannot reset %s logger session: all-files access status=%d.",
-			SILK_ANDROID_DEBUG_LOG_PATH,
-			access);
-		silk_android_debug_release_env(activity, attached);
-		return 0;
-	}
-
-	fd = fileno(silk_android_debug_log_file);
-	if (fflush(silk_android_debug_log_file) != 0 ||
-		ftruncate(fd, 0) != 0 ||
-		fseek(silk_android_debug_log_file, 0, SEEK_SET) != 0)
-	{
-		__android_log_print(
-			ANDROID_LOG_ERROR,
-			SILK_ANDROID_LOG_TAG,
-			"Cannot fully reset %s for a new NativeActivity session: errno=%d (%s).",
-			SILK_ANDROID_DEBUG_LOG_PATH,
-			errno,
-			strerror(errno));
-		silk_android_debug_release_env(activity, attached);
-		return 0;
-	}
-
-	silk_android_debug_write_system_info(env, silk_android_debug_log_file, activity);
-	silk_android_debug_log_sync();
-	__android_log_print(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "Truncated %s for a new NativeActivity session.", SILK_ANDROID_DEBUG_LOG_PATH);
 	silk_android_debug_release_env(activity, attached);
 	return 1;
 }
