@@ -234,7 +234,7 @@ Debug build 會設定：
 
 Debug APK 在首次取得「Allow access to manage all files」特殊存取權後，會於 logger 啟動時以 `O_TRUNC` 開啟 `/storage/emulated/0/debug.log`，完整覆蓋上一輪檔案，再寫入本次裝置／系統快照。執行期間持續記錄 lifecycle events，並在每次事件後 flush/fsync。離開 Silk 畫面（`APP_CMD_PAUSE`／`APP_CMD_STOP`）、Activity destroy、event-loop error，以及可捕捉的 fatal signals（`SIGABRT`、`SIGBUS`、`SIGFPE`、`SIGILL`、`SIGSEGV`）會留下事件或退出原因。若未授予權限或開檔失敗，錯誤會記錄在 logcat。
 
-每次實機測試後，請從裝置手動將 `/storage/emulated/0/debug.log` 複製到 repository，**取代 `tests/debug.log`**，並保留原始內容。Logger 在同一個 process 中只於首次成功啟動時 truncate，不會因 pause/resume 再清空；新 process 成功啟動 logger 時才會開始新一輪完整紀錄。`SIGKILL`、LMK/process reclamation、force-stop、斷電、寫檔權限／儲存失敗，或 logger 啟動前發生的 crash，仍可能無法留下本次紀錄；不能保證捕捉所有異常終止。`tests/compile.log` 仍專門保存 build 輸出，兩者不可互相替代。
+每次實機測試後，請從裝置手動將 `/storage/emulated/0/debug.log` 複製到 repository，**取代 `tests/debug.log`**，並保留原始內容。每個新的 NativeActivity native session 都會在權限確認後完整 truncate（既有 logger descriptor 使用 `ftruncate`，首次啟動使用 `O_TRUNC`）；同一個 Activity 的 pause/resume 不會清空 log。若新 session 無法確認權限或 truncate，logger 會停止寫入舊 session，並將原因記錄在 logcat。`SIGKILL`、LMK/process reclamation、force-stop、斷電、寫檔權限／儲存失敗，或 logger 啟動前發生的 crash，仍可能無法留下本次紀錄；不能保證捕捉所有異常終止。`tests/compile.log` 仍專門保存 build 輸出，兩者不可互相替代。
 
 ### Release APK
 
