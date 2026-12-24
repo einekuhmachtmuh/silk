@@ -356,6 +356,10 @@ No test passes unless the target environment actually executes it. Emulator/CI a
 12. Android NDK, **Input** — motion event and multi-pointer action definitions。<https://developer.android.com/ndk/reference/group/input>
 13. Android NDK, **Choreographer** — frame callback timestamps in monotonic time base。<https://developer.android.com/ndk/reference/group/choreographer>
 14. Android Game Development Kit, **Frame Pacing library** — Android frame pacing considerations。<https://developer.android.com/games/sdk/frame-pacing>
+15. Khronos Vulkan Working Group, **Vulkan Specification** — Vulkan API normative specification。<https://docs.vulkan.org/spec/latest/chapters/introduction.html>
+16. Khronos Group, **The OpenGL Shading Language, Version 4.60.8** — GLSL language specification。<https://registry.khronos.org/OpenGL/specs/gl/GLSLangSpec.4.60.html>
+17. Khronos Group, **GL_KHR_vulkan_glsl** — GLSL-to-SPIR-V Vulkan language mapping。<https://github.com/KhronosGroup/GLSL/blob/main/extensions/khr/GL_KHR_vulkan_glsl.txt>
+18. Khronos SPIR Working Group, **SPIR-V Specification** — SPIR-V intermediate representation。<https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html>
 
 ## 15. Plan／Detail 的責任分配
 
