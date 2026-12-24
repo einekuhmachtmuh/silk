@@ -21,7 +21,7 @@
 1. NDK root 僅由 `NDK_ROOT` 指定；SDK root 由 `ANDROID_SDK_ROOT`（或 `ANDROID_HOME`）指定。
 2. Gradle Wrapper 是唯一 Gradle entry point；JDK major version 不硬編碼，需與未來鎖定的 Wrapper／AGP 相容。
 3. `SILK_CMAKE_VERSION` 指定 Android SDK 中實際安裝且 Gradle 將使用的精確 CMake package；同 package 必須有 Ninja。
-4. CMake 不能在本輪直接排除：WORK_PROMPT 已明定 CMake + Gradle externalNativeBuild。Gradle 會間接呼叫 Android SDK CMake/Ninja；不需再從 MSYS2 安裝另一套 CMake/Ninja，也不由 shell script 自行維護第二套 build graph。
+4. CMake/Ninja 不是 Android NDK/Gradle 的普遍硬性需求：AGP externalNativeBuild 也支援 ndk-build，官方文件指出只用 ndk-build 不需 CMake。但 WORK_PROMPT 明定 CMake + Gradle externalNativeBuild；本輪依此保留 CMake 路徑，並檢查 SDK CMake package 及其 Ninja generator。若要改成 ndk-build，需先正式修改 WORK_PROMPT／Plan／Detail，再同步改 scripts；不應只在 build.sh 偷換 backend。
 5. Debug 以 `SILK_DEBUG` compile-time macro 開啟 profiling／diagnostics，並以獨立 test-build flag 控制 native tests；Release 移除高頻 instrumentation/test targets，但保留 fatal diagnostics。
 
 ## 已確認的阻礙與限制
@@ -36,6 +36,7 @@
 - 對 `scripts/check_android_env.sh` 與 `scripts/build.sh` 執行 `bash -n`，兩者語法檢查 PASS；這不等於在 MSYS2 UCRT64 執行，也不代表 Android build PASS。
 - 已檢查既有 Makefile：它是 MinGW／Win32／D3D11／HLSL build，不能作為 Android build driver。
 - 已檢查既有 debug macros：CPU profiling call sites 受 compile-time macros 控制；但 Windows backend 尚未跨平台化。
+- 已核對 Android 官方文件：AGP externalNativeBuild 可選 CMake 或 ndk-build；CMake route 的 Gradle build command 使用 Ninja generator。來源列於 `docs/android/BUILD_ENVIRONMENT.md`。
 - 未在使用者的 MSYS2 UCRT64 環境執行 `check_android_env.sh`；本輪無法讀取使用者本機的 `NDK_ROOT`、SDK、JDK 安裝。
 - 未執行 Gradle Wrapper、CMake configure、Ninja、NDK Clang、glslc、spirv-val、native tests、APK/AAB packaging、ELF/APK audit 或 Android device test。
 - 未修改 `tests/compile.log`、`tests/debug.log`；它們仍是 Windows D3D11 baseline，不能作為 Android 證據。
