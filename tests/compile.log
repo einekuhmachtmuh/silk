@@ -8,20 +8,29 @@
 [android-env] NDK project prerequisites found. Build orchestration can proceed.
 [android-env] This check does not establish that the selected NDK/SDK tools successfully compile or package the application.
 make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= android_entry.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= android_debug_log.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] SharedLibrary  : libsilk_android.so
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
 [arm64-v8a] Install        : libsilk_android.so => E:/android/silk/build/android/debug/ndk/libs/arm64-v8a/libsilk_android.so
 make: Leaving directory 'E:/android/silk/android'
 Verifying alignment of E:/android/silk/build/package/debug/silk-debug-aligned.apk (4)...
       49 AndroidManifest.xml (OK - compressed)
-     964 resources.arsc (OK)
+    1032 resources.arsc (OK)
    16384 lib/arm64-v8a/libsilk_android.so (OK)
 Verification successful
 Verifying alignment of E:/android/silk/dist/silk-debug.apk (4)...
       49 AndroidManifest.xml (OK - compressed)
-     968 resources.arsc (OK)
+    1036 resources.arsc (OK)
    16384 lib/arm64-v8a/libsilk_android.so (OK)
-   35330 META-INF/ANDROIDD.SF (OK - compressed)
-   35693 META-INF/ANDROIDD.RSA (OK - compressed)
-   36815 META-INF/MANIFEST.MF (OK - compressed)
+   50938 META-INF/ANDROIDD.SF (OK - compressed)
+   51303 META-INF/ANDROIDD.RSA (OK - compressed)
+   52423 META-INF/MANIFEST.MF (OK - compressed)
 Verification successful
 Verifies
 Verified using v1 scheme (JAR signing): false
