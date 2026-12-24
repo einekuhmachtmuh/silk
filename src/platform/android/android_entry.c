@@ -19,9 +19,21 @@ static void silk_android_handle_command(struct android_app *app, int32_t command
 	{
 	case APP_CMD_INIT_WINDOW:
 		__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "NativeActivity window initialized.");
+#if SILK_DEBUG
+		silk_android_debug_log_event("APP_CMD_INIT_WINDOW: creating Vulkan surface/swapchain.");
+#endif
 		if (!silk_android_vulkan_smoke_create(app->window))
 		{
 			__android_log_write(ANDROID_LOG_ERROR, SILK_ANDROID_LOG_TAG, "Vulkan surface/swapchain smoke initialization failed.");
+#if SILK_DEBUG
+			silk_android_debug_log_event("Vulkan surface/swapchain smoke initialization failed.");
+#endif
+		}
+		else
+		{
+#if SILK_DEBUG
+			silk_android_debug_log_event("Vulkan surface/swapchain smoke initialized; one-shot clear/present completed.");
+#endif
 		}
 		break;
 	case APP_CMD_TERM_WINDOW:
@@ -35,17 +47,41 @@ static void silk_android_handle_command(struct android_app *app, int32_t command
 		__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "NativeActivity gained focus.");
 		break;
 	case APP_CMD_WINDOW_RESIZED:
+#if SILK_DEBUG
+		silk_android_debug_log_event("APP_CMD_WINDOW_RESIZED: rebuilding Vulkan surface/swapchain.");
+#endif
 		silk_android_vulkan_smoke_destroy();
 		if (app->window != NULL && !silk_android_vulkan_smoke_create(app->window))
 		{
 			__android_log_write(ANDROID_LOG_ERROR, SILK_ANDROID_LOG_TAG, "Vulkan surface/swapchain recreation after resize failed.");
+#if SILK_DEBUG
+			silk_android_debug_log_event("Vulkan surface/swapchain recreation after resize failed.");
+#endif
+		}
+		else if (app->window != NULL)
+		{
+#if SILK_DEBUG
+			silk_android_debug_log_event("Vulkan surface/swapchain recreation after resize succeeded.");
+#endif
 		}
 		break;
 	case APP_CMD_CONFIG_CHANGED:
+#if SILK_DEBUG
+		silk_android_debug_log_event("APP_CMD_CONFIG_CHANGED: rebuilding Vulkan surface/swapchain.");
+#endif
 		silk_android_vulkan_smoke_destroy();
 		if (app->window != NULL && !silk_android_vulkan_smoke_create(app->window))
 		{
 			__android_log_write(ANDROID_LOG_ERROR, SILK_ANDROID_LOG_TAG, "Vulkan surface/swapchain recreation after configuration change failed.");
+#if SILK_DEBUG
+			silk_android_debug_log_event("Vulkan surface/swapchain recreation after configuration change failed.");
+#endif
+		}
+		else if (app->window != NULL)
+		{
+#if SILK_DEBUG
+			silk_android_debug_log_event("Vulkan surface/swapchain recreation after configuration change succeeded.");
+#endif
 		}
 		break;
 	case APP_CMD_LOST_FOCUS:
