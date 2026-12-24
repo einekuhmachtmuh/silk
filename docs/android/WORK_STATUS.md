@@ -293,3 +293,29 @@ README 只更新文件，不修改 source、Android build scripts、Manifest、p
 - Vulkan probe 僅作裝置資訊收集，不代表 Vulkan 1.1 surface/swapchain renderer 已實作或通過。
 - `tests/compile.log`、`tests/debug.log` 均未修改。前者保留上一版 package-build evidence；後者仍為空白，等待真機產生資料。
 - 下一個 implementation gate：在原 MSYS2 UCRT64 + pinned NDK/SDK 環境建置 Debug 與 Release APK；確認 manifest/ELF 差異；安裝 Debug APK、授權 all-files access、正常退出並檢查 log。其後依本文件既定順序實作最小 Vulkan Android surface/swapchain smoke path，再移植 CPU core。
+
+## 11. 2026-12-24 `debug.log` 作為主要 Android 實機偵錯資料來源
+
+| 工作項目 | 狀態 | 說明 |
+|---|---|---|
+| Debug APK 的裝置輸出路徑 | source 已實作、待真機驗證 | 正常結束 NativeActivity native event loop 時嘗試覆寫 `/storage/emulated/0/debug.log` |
+| `tests/debug.log` handoff | 已定義文件流程 | 每次實機測試後，由使用者手動複製裝置檔案並取代 repository `tests/debug.log`；後續工作以該檔作為主要 Android runtime evidence |
+| `tests/debug.log` 目前內容 | 空白（0 bytes） | 本輪開始時讀取仍為空；使用者尚未執行上一輪要求的 Debug APK 安裝／授權／正常關閉驗證 |
+| assistant 對實機 log 的操作 | 禁止代寫 | 不生成、不補寫、不清空、不覆寫 `tests/debug.log`；缺失、空白、舊檔或截斷均明確標示 |
+| `tests/compile.log` 職責 | build/package evidence | 保留 build command/toolchain/package output；不取代實機 runtime log |
+
+### 操作契約
+
+1. 使用者安裝 Debug APK；首次使用時在 app-specific Settings 頁面手動授予 `MANAGE_EXTERNAL_STORAGE`。
+2. 完成測試後正常關閉 APK，使 native event loop 有機會執行 logger。
+3. 使用者手動將裝置 `/storage/emulated/0/debug.log` 複製到 repository，取代 `tests/debug.log`，保留原始內容。
+4. 後續工作依 `docs/WORK_PROMPT.txt` 先讀取完整 `tests/debug.log`，分析裝置、OS、CPU、GPU／driver 與錯誤資料，再決定下一步。
+
+Crash、force-stop、斷電或 OS kill 不保證執行 logger；權限未授予或寫檔失敗時須另查 logcat。檔案未更新時不能假定它是最新一次執行的紀錄。
+
+### 本輪證據與限制
+
+- `tests/compile.log` 現有內容記錄 Windows host、NDK revision 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0、JDK 17.0.12；包含 `libsilk_android.so` install 訊息及 AAPT2、ZIP alignment、apksigner、APK／ELF package checks 成功訊息。由於沒有完整 Clang compile invocation，不能獨立確認上一輪新增 diagnostics C source 的 fresh compilation。
+- `tests/debug.log` 為 0 bytes；沒有本輪 logger 的實機輸出。
+- 使用者明確表示尚未執行上一輪要求的工作，因此本輪只更新文件流程，沒有 Android build、安裝、授權或真機測試。
+- 沒有修改 `tests/compile.log`、`tests/debug.log`、source、build scripts 或 manifest。
