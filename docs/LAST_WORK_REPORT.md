@@ -89,7 +89,7 @@ Backend features:
 - 未初始化 pool 與 shutdown 後的 serial fallback。
 - 每個 index exactly once、remainder partition 與 callback failure completion barrier。
 - GCC 與 Clang 17 均以 -Wall -Wextra -Wpedantic -Werror 編譯通過。
-- 額外 8 concurrent callers × 100 batches 在 AddressSanitizer + UndefinedBehaviorSanitizer 下通過，無錯誤報告。
+- 額外 8 concurrent callers × 100 batches，以及 500 次 automatic worker sizing／init／dispatch／shutdown cycles，在 AddressSanitizer + UndefinedBehaviorSanitizer 下通過，無錯誤報告。
 
 這不是 Android NDK/Bionic build、Android device test、正式 tests/jobs_test.c target integration、TSAN 或性能 benchmark。
 
