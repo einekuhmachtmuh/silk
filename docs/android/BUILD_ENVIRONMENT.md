@@ -4,7 +4,7 @@
 
 ## Repository path convention
 
-- Repository-relative paths、Bash variables、script arguments 與文件指令一律使用 POSIX/Linux path convention，以 `/` 分隔；不可使用 `\\` 或混合分隔符。
+- Repository-relative paths、Bash variables、script arguments 與文件指令一律使用 POSIX/Linux path convention，以 `/` 分隔；不可使用 Windows backslash 或混合分隔符。
 - Linux 與 MSYS2 UCRT64 的 shell 內部都保留 POSIX path。外部環境變數若提供 Windows path，先用 `cygpath -u` 正規化。
 - 只有呼叫 Windows 原生 `.cmd`／`.bat` 或 PowerShell 時，才在 wrapper 邊界用 `cygpath -m` 轉成 drive-qualified、forward-slash path；不得在一般 script logic 中手動拼接 Windows path。
 - NDK 的輸出目錄參數也經同一 wrapper 轉換，避免 Windows backslash prefix 與後續 `/arm64-v8a` suffix 形成混合分隔符。
