@@ -180,6 +180,7 @@ unsigned_apk="$package_root/silk-$mode-unsigned.apk"
 aligned_apk="$package_root/silk-$mode-aligned.apk"
 base_apk="$package_root/base.apk"
 compiled_resources="$package_root/compiled-resources"
+rm -rf "$compiled_resources"
 mkdir -p "$compiled_resources"
 "$aapt2" compile --dir "$repo_root/android/res" -o "$compiled_resources"
 mapfile -d '' -t compiled_resource_files < <(
