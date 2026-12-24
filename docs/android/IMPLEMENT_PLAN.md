@@ -419,3 +419,16 @@ No test passes unless the target environment actually executes it. Emulator/CI a
 本文件只回答「Android 要建什麼、為何如此分層、實作順序、優化進入條件與各階段驗收」。逐函式參數、Android callback、resource ownership、Vulkan object lifecycle、buffer synchronization、error handling 與 regression fixtures 只寫在 docs/android/IMPLEMENT_DETAIL.md。當前完成狀態與實際測試證據只寫在 docs/android/WORK_STATUS.md。
 
 Plan 中列出的 candidate/phase 不代表已批准實作、不代表 source integration，也不代表 test PASS。
+
+
+## 13. MSYS2 host build orchestration
+
+在 Windows host 上以 MSYS2 UCRT64 作為 script shell；\`NDK_ROOT\` 指向 NDK root，\`ANDROID_SDK_ROOT\` 指向 SDK root。環境檢查與 build mode 定義見 [BUILD_ENVIRONMENT.md](BUILD_ENVIRONMENT.md)。
+
+- \`scripts/check_android_env.sh --environment-only\`：檢查 MSYS2、NDK host tools、API 31 SDK platform、Build-Tools、SDK CMake/Ninja、JDK 與（有 GLSL source 時）shader compiler/validator。
+- \`scripts/check_android_env.sh --build\`：再檢查 Gradle Wrapper、Android app module、CMakeLists、externalNativeBuild 與 verification task contract。
+- \`scripts/build.sh debug|release|clean\`：由 Gradle Wrapper 控制 native configure/build、NDK Clang、CMake/Ninja 與 APK packaging；不直接呼叫 Makefile 的 Windows target。
+- Debug 必須打開 \`SILK_DEBUG\` instrumentation 並執行 native regression gate；Release 關閉 profiler/test targets，仍保留 fatal diagnostics；clean 不要求 Android toolchain。
+- Gradle Wrapper／AGP／NDK／CMake 版本在第一個可重現 Android build 前固定，禁止腳本猜測版本。
+
+目前 repository 尚未建立 Gradle project、CMakeLists 或 Android native target；因此這些腳本只建立可檢查、可阻擋錯誤環境的 automation contract，不能視為 APK build 已可執行。CMake + Gradle externalNativeBuild 是本文件既定路徑；Ninja 由 Android SDK CMake package 提供並由 Gradle 間接呼叫，不需另裝 MSYS2 Ninja。
