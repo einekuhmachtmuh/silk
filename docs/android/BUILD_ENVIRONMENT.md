@@ -55,6 +55,7 @@ JDK：
 Native build files：
 - `android/jni/Application.mk`：`APP_ABI=arm64-v8a`、`APP_PLATFORM=android-31`、`APP_STL=none`。
 - `android/jni/Android.mk`：single `silk_android` shared library、explicit Android entry／pthread jobs／Vulkan smoke source list、Debug-only diagnostics source、NDK `android_native_app_glue` 與 `-lvulkan` loader link；`src/` 會加入 include path。Android Bionic pthread 由 `libc.so` 提供，不額外 link `-lpthread`。
+- `scripts/check_android_env.sh` 同時檢查 Android jobs source 存在且已列入 Android.mk；此靜態檢查不代替 NDK compiler build。
 - `android/AndroidManifest.xml`：NativeActivity、native library name、minSdk baseline。
 - `android/package.properties`：applicationId、ABI、min/target SDK 與 package version；checker 會比對 Manifest／Application.mk。
 - `android/assets/shaders/`、`android/assets/textures/`、`android/assets/data/`：APK runtime asset root；目前只有目錄 placeholders，尚無 Vulkan SPIR-V 或 Android-ready texture/data payload。
