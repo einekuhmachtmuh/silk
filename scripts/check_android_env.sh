@@ -37,6 +37,8 @@ ndk_revision="$(sed -n 's/^Pkg.Revision[[:space:]]*=[[:space:]]*//p' "$ndk_root/
 [[ -n "$ndk_revision" ]] || fail "Cannot read Pkg.Revision from NDK source.properties."
 info "NDK_ROOT=$ndk_root"
 info "NDK revision=$ndk_revision"
+info "NDK Clang version:"
+"$ndk_host_bin/clang.exe" --version | sed -n '1p'
 
 sdk_value="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
 [[ -n "$sdk_value" ]] || fail "Set ANDROID_SDK_ROOT (or ANDROID_HOME) to the Android SDK root."
