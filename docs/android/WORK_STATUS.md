@@ -267,3 +267,29 @@ README 只更新文件，不修改 source、Android build scripts、Manifest、p
 ### 下一個驗收步驟
 
 在原 Windows MSYS2 UCRT64 環境重新執行 `bash scripts/build.sh debug`，確認 NDK output path 無混合分隔符、AAPT2 能產生預期 `.flat`，並完成 link、zipalign、apksigner、APK entry 與 ELF checks。若仍失敗，保留完整 stderr／stdout 並依新的第一個錯誤繼續追查。
+
+
+## 10. 2026-12-24 Debug-only Android system diagnostics
+
+| 工作項目 | 狀態 | 證據／限制 |
+|---|---|---|
+| Previous APK package baseline | 已確認 | `tests/compile.log` 記錄 AAPT2、ZIP alignment、apksigner 與 ELF/package checks 成功；NDK make/install 訊息沒有完整 Clang compile command |
+| Previous device launch | 使用者回報成功 | 使用者表示上一版 APK 已在實際手機安裝並啟動，顯示正常黑畫面；本輪未能獨立連接該手機重測 |
+| `tests/debug.log` | 空白 | 0 bytes；尚無本輪新增程式產生的裝置診斷資料 |
+| Debug storage access | source/build 已實作 | Debug manifest 產物才加入 `MANAGE_EXTERNAL_STORAGE`；未授權時開啟 app-specific Settings；Release manifest 不帶此 permission |
+| Debug log writer | source 已實作 | orderly `android_main` event-loop exit rechecks permission and overwrites `/storage/emulated/0/debug.log` |
+| CPU/system data | source 已實作 | Android Build identity/version、kernel、CPU counts/page size 與 selected `/proc/cpuinfo` fields |
+| GPU data | source 已實作 | Vulkan loader/physical-device identity, API/driver versions, selected limits/features, memory heaps, queue families and swapchain extension |
+| Release isolation | source/build rule 已實作 | `SILK_DEBUG` gates call sites and source inclusion; diagnostics-only `-lvulkan` dependency is inside Debug block |
+| Manifest generation fixture | 已執行 | 本機 sed fixture 確認 Debug manifest 注入 permission、Release manifest 不含 permission，debuggable 值正確；不是 AAPT2/APK build |
+| Android NDK compile／Debug APK／Release APK | 未執行 | 本執行環境沒有 Android NDK、SDK Build-Tools 或 adb；既有 compile.log 不能驗證本輪新增 source |
+| Settings permission grant／檔案輸出 | 未執行 | 需要安裝新 Debug APK、在真機授權並正常退出 app |
+| Shutdown coverage | 有限制 | 只涵蓋 orderly NativeActivity native event-loop exit；crash/force-stop/OS kill 不保證呼叫 logger |
+
+### Implementation boundary
+
+- 不加入 `WRITE_EXTERNAL_STORAGE` 或 `requestLegacyExternalStorage`；它們不能取代本目標 Android 12 shared-storage root path 所需的廣泛存取權。
+- `MANAGE_EXTERNAL_STORAGE` 是特殊且廣泛的檔案存取權；本實作只把它放進 sideloaded Debug package。不得將 Debug manifest 權限直接帶入 production/Play Release。
+- Vulkan probe 僅作裝置資訊收集，不代表 Vulkan 1.1 surface/swapchain renderer 已實作或通過。
+- `tests/compile.log`、`tests/debug.log` 均未修改。前者保留上一版 package-build evidence；後者仍為空白，等待真機產生資料。
+- 下一個 implementation gate：在原 MSYS2 UCRT64 + pinned NDK/SDK 環境建置 Debug 與 Release APK；確認 manifest/ELF 差異；安裝 Debug APK、授權 all-files access、正常退出並檢查 log。其後依本文件既定順序實作最小 Vulkan Android surface/swapchain smoke path，再移植 CPU core。
