@@ -1,0 +1,89 @@
+#include "core_app.h"
+#include "jobs.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static int silk_test_check(int condition, const char *label)
+{
+	if (condition)
+		return 1;
+
+	fprintf(stderr, "FAIL: %s\n", label);
+	return 0;
+}
+
+int main(void)
+{
+	SilkCoreApp app;
+	SilkRendererPick pick;
+	SilkRendererPick original_pick;
+	int jobs_ready = 0;
+	int succeeded = 0;
+
+	memset(&app, 0, sizeof(app));
+	memset(&pick, 0xA5, sizeof(pick));
+
+	if (!silk_test_check(silk_jobs_init(1u), "initialize one-worker POSIX jobs pool"))
+		goto cleanup;
+	jobs_ready = 1;
+
+	if (!silk_test_check(silk_core_app_initialize(&app), "initialize CPU scene core"))
+		goto cleanup;
+	if (!silk_test_check(silk_core_app_validate(&app), "validate CPU scene core"))
+		goto cleanup;
+
+	if (!silk_test_check(
+			app.scene.torso.initialized == 1 &&
+			app.scene.leg_skin[0].vertex_count > 0u &&
+			app.scene.leg_skin[1].vertex_count > 0u &&
+			app.scene.stockings[0].vertex_count > 0u &&
+			app.scene.stockings[1].vertex_count > 0u &&
+			app.scene.briefs.vertex_count > 0u &&
+			app.scene.skirt_simulation.initialized == 1,
+			"all initial body/hosiery/briefs/skirt CPU geometry exists"))
+		goto cleanup;
+
+	if (!silk_test_check(
+			silk_core_app_pick(&app, 640.0f, 360.0f, 1280.0f, 720.0f, &pick),
+			"CPU picking accepts a valid viewport"))
+		goto cleanup;
+	if (!silk_test_check(
+			silk_renderer_pick_classify_region(&pick) != SILK_RENDERER_PICK_REGION_INVALID,
+			"CPU picker returns a consistent surface classification"))
+		goto cleanup;
+
+	original_pick = pick;
+	if (!silk_test_check(
+			!silk_core_app_pick(&app, 640.0f, 360.0f, 0.0f, 720.0f, &pick),
+			"CPU picking rejects a zero-width viewport"))
+		goto cleanup;
+	if (!silk_test_check(
+			memcmp(&pick, &original_pick, sizeof(pick)) == 0,
+			"failed CPU picking leaves caller output unchanged"))
+		goto cleanup;
+
+	if (!silk_test_check(
+			!silk_core_app_initialize(&app),
+			"second initialization is rejected for a live core"))
+		goto cleanup;
+
+	silk_core_app_destroy(&app);
+	if (!silk_test_check(
+			app.initialized == 0 && app.scene.initialized == 0,
+			"destroy returns the core to its zero state"))
+		goto cleanup;
+
+	succeeded = 1;
+
+cleanup:
+	silk_core_app_destroy(&app);
+	if (jobs_ready)
+		silk_jobs_shutdown();
+
+	if (!succeeded)
+		return 1;
+
+	puts("PASS: Android portable CPU core host tests.");
+	return 0;
+}

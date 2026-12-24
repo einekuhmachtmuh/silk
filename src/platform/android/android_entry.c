@@ -4,6 +4,8 @@
 #include <android_native_app_glue.h>
 #include "android_vulkan_smoke.h"
 #include "android_input.h"
+#include "core_app.h"
+#include "jobs.h"
 
 #ifndef SILK_DEBUG
 #define SILK_DEBUG 0
@@ -15,19 +17,19 @@
 
 #define SILK_ANDROID_LOG_TAG "SilkNative"
 
-static SilkCamera silk_android_camera;
+static SilkCoreApp silk_android_core;
 static SilkTouchGestureState silk_android_touch_state;
-static int silk_android_camera_ready;
+static int silk_android_jobs_ready;
 
 static int32_t silk_android_handle_input(
 	struct android_app *app,
 	AInputEvent *event)
 {
-	if (app == NULL || !silk_android_camera_ready)
+	if (app == NULL || silk_android_core.initialized != 1)
 		return 0;
 	return silk_android_input_handle_event(
 		&silk_android_touch_state,
-		&silk_android_camera,
+		&silk_android_core.camera,
 		event,
 		app->window);
 }
@@ -163,15 +165,55 @@ void android_main(struct android_app *app)
 	app->onAppCmd = silk_android_handle_command;
 	app->onInputEvent = silk_android_handle_input;
 	silk_touch_gesture_init(&silk_android_touch_state);
-	silk_android_camera_ready = silk_camera_initialize(&silk_android_camera);
-	if (!silk_android_camera_ready)
+	silk_android_jobs_ready = silk_jobs_init(1u);
+	if (!silk_android_jobs_ready)
+	{
+		__android_log_write(
+			ANDROID_LOG_WARN,
+			SILK_ANDROID_LOG_TAG,
+			"POSIX jobs pool initialization failed; CPU scene will use serial fallback.");
+	}
+	else
+	{
+		__android_log_print(
+			ANDROID_LOG_INFO,
+			SILK_ANDROID_LOG_TAG,
+			"POSIX jobs pool ready: %u worker(s).",
+			silk_jobs_worker_count());
+	}
+
+#if SILK_DEBUG
+	silk_android_debug_log_event("CPU core scene initialization started.");
+#endif
+	if (!silk_core_app_initialize(&silk_android_core))
 	{
 		__android_log_write(
 			ANDROID_LOG_ERROR,
 			SILK_ANDROID_LOG_TAG,
-			"Camera initialization failed; touch input will be ignored.");
+			"CPU core scene initialization failed; touch input will be ignored.");
+#if SILK_DEBUG
+		silk_android_debug_log_event("CPU core scene initialization failed.");
+#endif
 	}
-	__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "Android native build scaffold started.");
+	else
+	{
+		const SilkSceneGeometry *scene = &silk_android_core.scene;
+		__android_log_print(
+			ANDROID_LOG_INFO,
+			SILK_ANDROID_LOG_TAG,
+			"CPU scene ready: torso=%zu/%zu vertices, leg-skin=%zu/%zu, stockings=%zu/%zu, skirt-nodes=%zu.",
+			scene->torso.yoke.vertex_count,
+			scene->torso.abdomen.vertex_count,
+			scene->leg_skin[0].vertex_count,
+			scene->leg_skin[1].vertex_count,
+			scene->stockings[0].vertex_count,
+			scene->stockings[1].vertex_count,
+			scene->skirt_simulation.node_count);
+#if SILK_DEBUG
+		silk_android_debug_log_event("CPU core scene initialization completed and validated.");
+#endif
+	}
+	__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "Android native core started.");
 
 	while (!app->destroyRequested)
 	{
@@ -194,8 +236,14 @@ void android_main(struct android_app *app)
 	}
 
 	silk_android_vulkan_smoke_destroy();
+	if (silk_android_jobs_ready)
+	{
+		silk_jobs_shutdown();
+		silk_android_jobs_ready = 0;
+	}
+	silk_core_app_destroy(&silk_android_core);
 #if SILK_DEBUG
 	silk_android_debug_log_finish(exit_reason);
 #endif
-	__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "Android native build scaffold stopped.");
+	__android_log_write(ANDROID_LOG_INFO, SILK_ANDROID_LOG_TAG, "Android native core stopped.");
 }

@@ -7,6 +7,12 @@ LOCAL_SRC_FILES := ../../src/platform/android/android_entry.c \
 	../../src/math.c \
 	../../src/camera.c \
 	../../src/touch_gesture.c \
+	../../src/core_app.c \
+	../../src/profile.c \
+	../../src/geometry.c \
+	../../src/scene.c \
+	../../src/skirt.c \
+	../../src/renderer_pick.c \
 	../../src/platform/android/android_jobs.c \
 	../../src/renderer/vulkan/android_vulkan_smoke.c
 LOCAL_C_INCLUDES := $(LOCAL_PATH)/../../src \
@@ -16,7 +22,8 @@ LOCAL_CFLAGS := -std=c11 -Wall -Wextra -Wpedantic -DSILK_BUILD_TESTS=0
 LOCAL_LDLIBS := -landroid -llog -lvulkan -lm
 
 ifeq ($(SILK_DEBUG),1)
-	LOCAL_SRC_FILES += ../../src/platform/android/android_debug_log.c
+	LOCAL_SRC_FILES += ../../src/platform/android/android_debug_log.c \
+		../../src/platform/android/android_debug_scope.c
 	LOCAL_CFLAGS += -DSILK_DEBUG=1
 else
 	LOCAL_CFLAGS += -DSILK_DEBUG=0 -DNDEBUG

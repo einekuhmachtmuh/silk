@@ -1,6 +1,10 @@
 #include "skirt.h"
 #include "jobs.h"
+#if defined(__ANDROID__) || defined(SILK_ANDROID_CORE_HOST_TEST)
+#include "platform/android/android_debug_scope.h"
+#else
 #include "debug.h"
+#endif
 
 #include <float.h>
 #include <math.h>
