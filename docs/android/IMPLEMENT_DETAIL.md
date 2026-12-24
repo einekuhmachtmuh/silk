@@ -700,6 +700,10 @@ The following official references were checked for planning; no long verbatim qu
 12. Android NDK, **Input** — https://developer.android.com/ndk/reference/group/input
 13. Android NDK, **Choreographer** — https://developer.android.com/ndk/reference/group/choreographer
 14. Android Game Development Kit, **Frame Pacing library** — https://developer.android.com/games/sdk/frame-pacing
+15. Khronos Vulkan Working Group, **Vulkan Specification** — https://docs.vulkan.org/spec/latest/chapters/introduction.html
+16. Khronos Group, **The OpenGL Shading Language, Version 4.60.8** — Graeme Leese (Editor), John Kessenich (Author), Dave Baldwin and Randi Rost (Version 1.1 Authors) — https://registry.khronos.org/OpenGL/specs/gl/GLSLangSpec.4.60.html
+17. Khronos Group, **GL_KHR_vulkan_glsl** — https://github.com/KhronosGroup/GLSL/blob/main/extensions/khr/GL_KHR_vulkan_glsl.txt
+18. Khronos SPIR Working Group, **SPIR-V Specification** — https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html
 
 ## 17. 本文件不宣稱的事項
 
