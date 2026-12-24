@@ -104,26 +104,26 @@ Android 12 / targetSdk 31 的 scoped-storage 政策下，對 shared-storage 根�
 
 ## 官方文件與來源網址
 
-1. Android Developers, Manage all files on a storage device  
+1. Android Developers, “Manage all files on a storage device | App data and files”  
    https://developer.android.com/training/data-storage/manage-all-files
 
-2. Android Developers, Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION  
+2. Android Developers, “Settings | API reference” — ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION  
    https://developer.android.com/reference/android/provider/Settings#ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION
 
-3. Android Developers, Environment.isExternalStorageManager()  
+3. Android Developers, “Environment | API reference” — isExternalStorageManager()  
    https://developer.android.com/reference/android/os/Environment#isExternalStorageManager()
 
-4. Android Developers, JNI tips  
+4. Android Developers, “JNI tips | Android NDK”  
    https://developer.android.com/ndk/guides/jni-tips
 
-5. Android NDK, ANativeActivity  
+5. Android Developers, “ANativeActivity Struct Reference | Android NDK”  
    https://developer.android.com/ndk/reference/struct/a-native-activity
 
-6. Khronos Vulkan Registry, vkEnumeratePhysicalDevices  
-   https://registry.khronos.org/vulkan/specs/1.3-extensions/man/html/vkEnumeratePhysicalDevices.html
+6. Khronos Group, “Vulkan 1.4.372 - A Specification (with all registered extensions)”, §5.1 Physical Devices  
+   https://registry.khronos.org/vulkan/specs/latest/html/vkspec.html
 
-7. Khronos Vulkan Registry, vkGetPhysicalDeviceProperties  
-   https://registry.khronos.org/vulkan/specs/1.3-extensions/man/html/vkGetPhysicalDeviceProperties.html
+7. Google Play Console Help, “Use of All files access (MANAGE_EXTERNAL_STORAGE) permission”  
+   https://support.google.com/googleplay/android-developer/answer/10467955?hl=en
 
 ## Git commits
 
