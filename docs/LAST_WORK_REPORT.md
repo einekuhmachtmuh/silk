@@ -1,5 +1,7 @@
 # 本輪工作報告（2026-12-24：stocking/skirt drag backend 與 CPU fixed-step frame integration）
 
+實作 commit：[ea610bb04847168fa7ccfd16d2b990bf1989bfda](https://github.com/einekuhmachtmuh/silk/commit/ea610bb04847168fa7ccfd16d2b990bf1989bfda)。
+
 ## 結論
 
 已把 Android touch owner routing 往下接入現有 C solver API：stocking hit 可建立 ordinary leg patch 或 rise patch；外裙 hit 可建立獨立 weighted pins；MOVE 更新 captured drag plane target；release 保留 hosiery settling 或釋放 skirt pins。NativeActivity 也新增以 Choreographer timestamp 驅動的 1/90 s CPU fixed-step frame loop。

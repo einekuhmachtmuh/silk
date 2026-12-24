@@ -25,13 +25,14 @@
 | source 平台相依盤點 | 完成 | 依 include、型別、API 與模組責任分類 |
 | 建立本 branch | 完成 | 由 native-d3d11-stable-0.0 建立 |
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
-| Android ndk-build target | Debug build/package evidence 已包含目前 CPU core source graph | tests/compile.log 明確記錄 core_app/profile/geometry/scene/skirt/picker/android_debug_scope 等 arm64-v8a compile、shared-library link/install、APK alignment/signature/package checks；Release build 未驗證 |
-| Android C source port | CPU scene/core/picker 已編譯並在實機初始化；本輪新增 input owner source 未驗證 | CoreApp nearest-hit picker 及 pick-to-owner classifier 已接入 Android input source；需重新 NDK build。Bionic numerical parity 與完整 solver runtime integration 未驗證 |
+| Android ndk-build target | 既有 Debug evidence 僅涵蓋較早 source graph；本輪新增 source 未 build | tests/compile.log 記錄既有 arm64-v8a Debug compile/link/APK checks，但不含本輪新增 stocking.c/CoreApp drag/frame changes；Release 與本輪 Debug rebuild 均待執行 |
+| Android C source port | CPU scene/picker 有先前 build/device evidence；stocking/skirt drag 與 frame integration 已接線、未驗證 | CoreApp 現接入 ordinary/rise stocking patch、outer-skirt pins、drag target/release、1/90 s solver order 與 derived-data update；本輪 source 尚未編譯或實機執行 |
 | Vulkan renderer | surface/swapchain smoke happy path 部分通過 | Vulkan 1.1 surface/swapchain、one-shot clear/present 與 resize recreation 已在 Mali-G57 MC2 實機記錄；仍無 shader、pipeline、scene upload、material pass 或持續 frame loop |
 | Android APK | 既有 Debug build/package evidence（非本輪 source） | tests/compile.log 記錄 arm64 Debug .so compile/install、APK alignment、v3 signature 與 package checks；不涵蓋本輪新增 source，沒有 Release 或本輪 Debug rebuild evidence |
-| Android 實機測試 | CPU scene startup + Vulkan smoke 部分通過；互動未測 | Xiaomi 22041219NY／Android 12／Mali-G57 MC2 已成功初始化 CPU scene、clear/present 與 resize；沒有 touch picking／drag acceptance。SESSION_END 缺失，結束原因未定 |
-| Camera gesture input | CPU pick-based owner routing 已接線；本輪未 build/test | ACTION_DOWN 單次 nearest-hit pick、background camera owner、stocking/outer-skirt captured owner、blocked/invalid fail-closed、surface ownership 至 UP/CANCEL 已接入 source；drag target／solver backend、GCC／Clang host test、NDK/device input acceptance 尚未驗證 |
-| 視覺／物理驗收 | 未執行 | Windows logs 不能代替 Android device evidence |
+| Android 實機測試 | 既有 CPU scene/Vulkan smoke 與 owner log 有證據；本輪 drag 無實機驗證 | Xiaomi 22041219NY／Android 12／Mali-G57 MC2 的舊 log 記錄 scene init、clear/present、resize 與 owner classification；不包含本輪 drag backend/frame callback。SESSION_END 缺失，結束原因未定 |
+| Camera/garment touch input | Picker owner routing + drag source integration 已接線；未 build/test | ACTION_DOWN 單次 pick；background camera；stocking/skirt begin/update/end drag；blocked/invalid fail-closed；surface owner 至 final UP/CANCEL。GCC／Clang host tests、NDK rebuild 與實機 drag acceptance 尚未驗證 |
+| CPU frame loop | Source 已接入、未驗證 | Choreographer timestamp → 0.055 s clamp → 1/90 s fixed steps → stocking/contact → skirt → derived data；pause/focus/window lifecycle reset clock。此為 CPU simulation loop，不是 Vulkan render loop |
+| 視覺／物理驗收 | 未執行 | Vulkan 尚無 scene draw/pipeline；衣料拖曳無可見 render output，Windows logs 不能代替 Android device evidence |
 
 ## 2. 起始 source baseline
 
@@ -625,3 +626,37 @@ Vulkan 1.1 capability、surface/swapchain creation、one-shot clear/present 與 
 2. 在原 pinned NDK／SDK 環境重建 Debug／Release，確認 Android NDK headers、Debug input log 與 Release no-op macros。
 3. 實機驗證背景／絲襪／外裙／腰頭／內 hem-facing／skin／briefs 命中及所有 lifecycle cancellation。
 4. 接續實作 stocking ordinary/rise patch 與 skirt drag target／fixed-step frame ownership，再導入 body pose／contact ordering；未完成前不能宣稱實際 garment dragging 已恢復。
+
+
+## 21. 2026-12-24 Stocking/skirt drag backend 與 CPU fixed-step frame integration
+
+Implementation commit: ea610bb04847168fa7ccfd16d2b990bf1989bfda — https://github.com/einekuhmachtmuh/silk/commit/ea610bb04847168fa7ccfd16d2b990bf1989bfda
+
+### Source changes
+
+- src/core_app.h/.c：CoreApp 增加 ordinary/rise stocking patch、stocking drag、skirt pins、active owner 與 fixed-step accumulator。實作 captured-hit begin/update/end、release settling、跨 garment drag 前 park patch、固定 1/90 s substeps、stocking-contact-before-skirt solver order，以及每 display frame 一次 derived-data/dirty mesh update。Initialization 維持 temporary aggregate + borrowed rest-geometry pointer rebase。
+- src/platform/android/android_input.h/.c：DOWN 成功建立對應 solver backend 才取得 drag owner；保存原 pointer ID；MOVE 依 ID 更新 target、不重 pick；原 pointer up 釋放 target，但 owner 保留到 final UP/CANCEL；CANCEL/lifecycle 清理 drag。
+- src/platform/android/android_entry.c：新增 AChoreographer callback frame scheduling；以 monotonic frame timestamp 計算 display delta；pause/stop/focus/window transitions 停止或重啟排程並 reset accumulator。每 frame 推進 CPU solver/derived data；尚無 Vulkan draw/present。
+- src/stocking.c/.h：Android/host-core-test 使用 Android Debug scope header，Windows 保留原 debug.h；公開 rise threshold 供 CoreApp ordinary/rise 分流。
+- android/jni/Android.mk、scripts/test_android_core.sh、scripts/check_android_env.sh：納入 stocking.c 並增加 source/build contract checks。
+- tests/android/android_core_app_test.c：加入普通 hosiery patch、drag target、fixed-step 半步累積、release settling、skirt pins、patch parking、solver/mesh flush 與 post-release settling fixtures。
+- docs/android/IMPLEMENT_PLAN.md、IMPLEMENT_DETAIL.md、本文同步更新階段狀態、owner/lifecycle/frame contract 與驗證界線。
+
+### Functional boundary
+
+- Stocking ordinary/rise patch 依既有 SILK_STOCKING_RISE_THRESHOLD_Y 選擇；外裙只接受可見 outer-skirt surface。Waistband、hem-facing、body、skin、saddle 與 briefs 仍為 blocker。
+- Stocking release 後 patch 保留以繼續 solver settling；新的外裙 drag 開始前 park 舊 patch。Skirt release 會釋放 weighted pins，之後 solver 自然回復。
+- Choreographer callback 目前只執行 CPU simulation 和 derived-data flush，不提交 Vulkan scene rendering；畫面仍可保持原本正常黑畫面。未建立 shader/pipeline、GPU mesh upload 或 material passes。
+
+### Verification and evidence
+
+- 本輪只透過 GitHub repository API 建立 source/document blobs；本執行環境沒有可用 repository checkout/NDK/SDK/adb，沒有執行 GCC／Clang、scripts/test_android_core.sh、ASan／UBSan、API 31 Debug/Release NDK build、APK package/install 或實機 touch/drag test。
+- 新增 host regression fixtures 是待執行測試程式，不是 PASS evidence。Source/API signature、NDK header compatibility、runtime pointer capture、solver stability 與 device lifecycle 仍待編譯和實機驗證。
+- tests/compile.log 與 tests/debug.log 沒有修改。既有 log 的 Debug build/package、Xiaomi scene initialization、Vulkan smoke/resize 與先前 owner classification 僅是前一 source snapshot 的 evidence，不得當成這次 commit 的 compile/runtime proof。
+
+### Next gate
+
+1. POSIX host 執行 bash scripts/test_android_core.sh，分別以 GCC、Clang 及 SILK_TEST_SANITIZERS=1 驗證；並重跑 jobs/touch runners。
+2. 使用原 pinned MSYS2 UCRT64 + NDK 30.0.16248370 + SDK Platform 31/Build-Tools 37.0.0 執行 Debug build；再完成 Release build 和 ELF/APK audit。
+3. 安裝新 Debug APK，實機檢查背景 camera、stocking ordinary/rise drag、outer-skirt drag、blocked surfaces、pointer-up/cancel、pause/resume/window resize 與 release settling；收集新的 device debug.log。
+4. 後續再接 body pose／dynamic Vulkan scene renderer；在有 draw pass 前不能用黑畫面驗收衣料形變。
