@@ -503,6 +503,7 @@ static int silk_android_vulkan_create_swapchain(void)
 	uint32_t present_mode_count = 0;
 	uint32_t image_count;
 	uint32_t index;
+	uint32_t queue_family_indices[2];
 	VkCompositeAlphaFlagBitsKHR composite_alpha;
 	VkSwapchainCreateInfoKHR swapchain_info;
 	VkResult result;
@@ -662,10 +663,8 @@ static int silk_android_vulkan_create_swapchain(void)
 	if (silk_android_vulkan_smoke.queue_family_index !=
 		silk_android_vulkan_smoke.present_queue_family_index)
 	{
-		uint32_t queue_family_indices[2] = {
-			silk_android_vulkan_smoke.queue_family_index,
-			silk_android_vulkan_smoke.present_queue_family_index
-		};
+		queue_family_indices[0] = silk_android_vulkan_smoke.queue_family_index;
+		queue_family_indices[1] = silk_android_vulkan_smoke.present_queue_family_index;
 		swapchain_info.imageSharingMode = VK_SHARING_MODE_CONCURRENT;
 		swapchain_info.queueFamilyIndexCount = 2;
 		swapchain_info.pQueueFamilyIndices = queue_family_indices;
@@ -1232,6 +1231,7 @@ static int silk_android_vulkan_smoke_create_internal(ANativeWindow *window, int 
 
 	present_ok = silk_android_vulkan_present_clear();
 	if ((!present_ok || silk_android_vulkan_smoke.swapchain_dirty) &&
+		!silk_android_vulkan_smoke.device_lost &&
 		allow_retry &&
 		(silk_android_vulkan_smoke.swapchain_status == VK_SUBOPTIMAL_KHR ||
 		 silk_android_vulkan_smoke.swapchain_status == VK_ERROR_OUT_OF_DATE_KHR ||

@@ -670,6 +670,10 @@ static const int silk_android_debug_fatal_signals[] = {
 	SIGILL,
 	SIGSEGV
 };
+static struct sigaction silk_android_debug_previous_signal_actions[
+	sizeof(silk_android_debug_fatal_signals) / sizeof(silk_android_debug_fatal_signals[0])];
+static size_t silk_android_debug_installed_signal_count;
+
 static void silk_android_debug_log_sync(void)
 {
 	if (silk_android_debug_log_file == NULL)
@@ -744,11 +748,16 @@ static void silk_android_debug_log_install_fatal_signal_handlers(void)
 	action.sa_handler = silk_android_debug_log_fatal_signal_handler;
 	action.sa_flags = SA_RESETHAND;
 	sigemptyset(&action.sa_mask);
+	silk_android_debug_installed_signal_count = 0;
+
 	for (index = 0;
 		index < sizeof(silk_android_debug_fatal_signals) / sizeof(silk_android_debug_fatal_signals[0]);
 		++index)
 	{
-		if (sigaction(silk_android_debug_fatal_signals[index], &action, NULL) != 0)
+		if (sigaction(
+			silk_android_debug_fatal_signals[index],
+			&action,
+			&silk_android_debug_previous_signal_actions[index]) != 0)
 		{
 			__android_log_print(
 				ANDROID_LOG_ERROR,
@@ -759,6 +768,7 @@ static void silk_android_debug_log_install_fatal_signal_handlers(void)
 			break;
 		}
 
+		++silk_android_debug_installed_signal_count;
 	}
 }
 
