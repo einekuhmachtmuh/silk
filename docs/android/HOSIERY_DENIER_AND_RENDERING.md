@@ -565,7 +565,7 @@ $$D_{anisoGGX}(H)=\frac{1}{\pi\alpha_W\alpha_T\left[\left(\frac{H\cdot W}{\alpha
 
 18. Morooka, H., Wakashima, K., Matsumoto, Y., & Morooka, H. (1999). *Reflective Properties of Pantyhose Cloth as Analyzed by an Image Analysis System*（以影像分析系統分析褲襪布料的反射性質）. Textile Research Journal, 69(1), 68–74. DOI: 10.1177/004051759906900111.（直接褲襪反射實驗；已核讀七頁全文。）  
    https://doi.org/10.1177/004051759906900111  
-   https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-dev/ref/morooka1999.pdf
+   https://github.com/einekuhmachtmuh/silk/blob/native-armv8-dev/ref/morooka1999.pdf
 19. Sirikasemlert, A., & Tao, X. (1999). *Effects of Fabric Parameters on Specular Reflection of Single-Jersey Knitted Fabrics.* Textile Research Journal, 69(9), 663–675. DOI: 10.1177/004051759906900907.（單面針織布反射研究，作為纖維／紗線光學方法參考，不直接等同褲襪。）  
    https://doi.org/10.1177/004051759906900907
 
