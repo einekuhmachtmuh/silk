@@ -805,3 +805,14 @@ Android.mk 應只對 Debug target 加入 `-DSILK_DEBUG=1`；Release 加入 `-DSI
 目前 `SILK_BUILD_TESTS` 僅以 build-time guard 拒絕未實作的 Android test build；待 test targets 真正完成後才允許 opt-in。測試程式碼與測量程式碼不是同一件事：tests 由 `SILK_BUILD_TESTS` 控制；production instrumentation 由 `SILK_DEBUG` 控制。
 
 現有 Windows `src/debug.h` 仍 include `windows.h` 並將 HRESULT/DWORD 放在 public declaration；Android port 必須先依 §13.2 抽離 platform-neutral error/diagnostic contract，再新增 Android logcat/monotonic-clock backend。本次只新增獨立 Android entry smoke source，不宣稱完成 shared diagnostics source refactor。
+
+
+## 11. Debug-only Android system diagnostics
+
+- `SILK_DEBUG=1` builds include `android_debug_log.c`; `SILK_DEBUG=0` builds omit that translation unit and compile out its call sites. The generated Debug manifest alone declares `MANAGE_EXTERNAL_STORAGE`; Release neither declares this permission nor links the diagnostics-only Vulkan dependency.
+- At startup, the Debug path checks `Environment.isExternalStorageManager()`. If access is absent, the NativeActivity opens the app-specific `ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION` Settings page with the current package URI. The user must explicitly enable “Allow access to manage all files”; this is special app access, not a normal runtime permission dialog.
+- On orderly native event-loop exit, the logger rechecks permission and overwrites `/storage/emulated/0/debug.log`. It records Android build identity/version, kernel, CPU count/page size and selected `/proc/cpuinfo` fields.
+- The GPU probe uses the Vulkan loader to create a temporary Vulkan 1.0 instance and query physical-device names/types/vendor/device/API/driver versions, selected limits/features, memory heaps, queue families and `VK_KHR_swapchain`. It does not create an Android surface/swapchain, submit GPU work, or establish the project's Vulkan 1.1 renderer capability gate.
+- JNI calls run on the native glue thread only after attaching it to the Activity's `JavaVM`; the implementation clears pending JNI exceptions and detaches only when it attached the thread itself.
+- If the user denies access, Settings cannot be opened, the path is unavailable, or JNI/Vulkan probing fails, errors are reported through logcat; the logger does not silently write to another path.
+- Android may terminate a process without delivering an orderly NativeActivity destroy path. This is therefore an orderly-shutdown diagnostic, not a guarantee for force-stop, crash, power loss or OS process reclamation.
