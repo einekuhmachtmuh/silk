@@ -8,16 +8,52 @@
 [android-env] NDK project prerequisites found. Build orchestration can proceed.
 [android-env] This check does not establish that the selected NDK/SDK tools successfully compile or package the application.
 make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= android_entry.c
-make: Leaving directory 'E:/android/silk/android'
-make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= core_app.c
+[arm64-v8a] Compile        : silk_android <= math.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
 [arm64-v8a] Compile        : silk_android <= android_input.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= android_entry.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= camera.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
 [arm64-v8a] Compile        : silk_android <= touch_gesture.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= core_app.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= profile.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= scene.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= stocking.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= renderer_pick.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= android_jobs.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= skirt.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= geometry.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= android_debug_scope.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= android_vulkan_smoke.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= android_debug_log.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
 [arm64-v8a] SharedLibrary  : libsilk_android.so
@@ -34,9 +70,9 @@ Verifying alignment of E:/android/silk/dist/silk-debug.apk (4)...
       49 AndroidManifest.xml (OK - compressed)
     1036 resources.arsc (OK)
    16384 lib/arm64-v8a/libsilk_android.so (OK)
-  326386 META-INF/ANDROIDD.SF (OK - compressed)
-  326750 META-INF/ANDROIDD.RSA (OK - compressed)
-  327873 META-INF/MANIFEST.MF (OK - compressed)
+  381602 META-INF/ANDROIDD.SF (OK - compressed)
+  381964 META-INF/ANDROIDD.RSA (OK - compressed)
+  383084 META-INF/MANIFEST.MF (OK - compressed)
 Verification successful
 Verifies
 Verified using v1 scheme (JAR signing): false
