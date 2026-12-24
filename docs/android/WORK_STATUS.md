@@ -26,11 +26,11 @@
 | 建立本 branch | 完成 | 由 native-d3d11-stable-0.0 建立 |
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
 | Android ndk-build target | 既有 Debug package evidence；本輪新 source 未 build | tests/compile.log 記錄既有 `.so` install、APK alignment/signature/package checks；沒有足以證明本輪 input/camera source 已編譯的紀錄 |
-| Android C source port | 部分開始（jobs + camera/touch core） | jobs backend、camera Roll/ratio Zoom、portable touch state machine 與 Android input adapter 已加入 source list；新 source 的 NDK build 尚未驗證，scene/picker/solver integration 未完成 |
+| Android C source port | CPU core／scene／picker source integration 完成；NDK rebuild 待驗證 | `SilkCoreApp` 已接入 profile、geometry、scene、skirt initial simulation 與 CPU picker；Android entry 啟動一個 jobs worker。新 source 的 NDK build、device startup cost、picker/touch owner integration 尚未驗證 |
 | Vulkan renderer | smoke path 實機 happy path 已驗證 | Vulkan 1.1 surface/swapchain、one-shot clear/present 與 resize recreation 成功；尚無 shader、pipeline、scene geometry 或持續 frame loop |
 | Android APK | 既有 Debug APK package evidence | 現有 log 記錄 `.so` install、APK alignment、v3 signature 與 package checks；該 log 早於本輪 source，不能作為本輪 APK rebuild evidence；Release build 未驗證 |
 | Android 實機測試 | 既有 Vulkan smoke 部分通過；本輪觸控未測 | Xiaomi 22041219NY／Android 12／Mali-G57 MC2 已成功 surface/swapchain clear-present 與 resize；本輪沒有新 APK、input event 或 gesture 實機紀錄 |
-| Camera gesture input | Source 已接線；未驗證 | NativeActivity finger adapter、portable yaw/pitch、two-finger Pan/Roll/orthographic Zoom 已加入；尚無 scene picker/renderer，且 host／NDK／device tests 未執行 |
+| Camera gesture input | Source 已接線；未驗證 | NativeActivity finger adapter、portable yaw/pitch、two-finger Pan/Roll/orthographic Zoom 已加入；CPU picker API 現已由 core 提供，但尚未接入 gesture ownership；host／NDK／device tests 未執行 |
 | 視覺／物理驗收 | 未執行 | Windows logs 不能代替 Android device evidence |
 
 ## 2. 起始 source baseline
@@ -527,3 +527,35 @@ Vulkan 1.1 capability、surface/swapchain creation、one-shot clear/present 與 
 - README.md
 - docs/LAST_WORK_REPORT.md
 
+
+
+## 18. 2026-12-24 Portable CPU scene core integration
+
+### Source changes
+
+- 新增 `src/core_app.h/.c`：`SilkCoreApp` 擁有 `SilkSceneGeometry`、`SilkCamera` 與 body transform；提供 transactional initialize、validate、CPU pick 與 destroy。
+- Initialize 先在 local temporary aggregate 建立 camera/scene；成功後移動到最終 owner，重新設定 `skirt_simulation.rest_geometry` borrowed pointer，避免其繼續指向 stack temporary。
+- `android_entry.c` 由 NativeActivity platform owner 啟動一個 POSIX worker，再建立 CPU scene；input adapter 使用 core-owned camera。event loop exit 時先停止／join workers，再釋放 core scene。
+- `Android.mk` 明確加入 profile、geometry、scene、skirt、renderer_pick 與 core app source；沒有遞迴納入整個 `src/`。
+- 新增 Android Debug-only logcat／`CLOCK_MONOTONIC` instrumentation adapter，讓 `skirt.c` 在 Android 不引入 Win32 `debug.h`；Windows Debug backend 未修改，Release 不編入 Android scope source。
+- 新增 `scripts/test_android_core.sh` 與 `tests/android/android_core_app_test.c`，檢查 core init/validate、必要 CPU mesh presence、CPU picker、invalid viewport transactionality、重複 initialize rejection、teardown 與 POSIX jobs lifecycle。
+
+### Scope and runtime boundary
+
+- CPU scene／picker 已接入 source graph，但本輪未通過 NDK compile/link；新增 host runner 也未執行。不得宣稱本輪 source build 或 regression test PASS。
+- Vulkan renderer 仍只做 one-shot clear/present；尚未建立正式 vertex/index GPU upload、graphics pipelines、materials/shaders 或持續 frame loop。畫面保持正常黑畫面仍符合目前功能。
+- `silk_core_app_pick` 只是可呼叫的 CPU API；尚未接入 gesture owner，hosiery/skirt drag 未完成。
+- 本輪未修改 `tests/compile.log` 或 `tests/debug.log`。既有 logs 只提供先前 Vulkan smoke evidence，不能證明本輪 core source 已編譯或執行。
+
+### Verification and evidence
+
+- Source commit 已建立；host shell runners、Android NDK Debug／Release build、ELF audit、APK package/install 與 Android device test 均未在本輪執行。無本機 repository checkout／NDK/SDK/adb 環境，且 GitHub clone 網域在執行環境無法解析；source 透過授權 GitHub repository API 更新。
+- 使用者回報先前 Debug APK 可在實機安裝、啟動並呈現正常黑畫面；這是舊 APK 的使用者回報，不是本輪 source 的 runtime evidence。
+- `tests/compile.log` 仍是既有 build/package 紀錄；`tests/debug.log` 仍是既有 Vulkan surface/swapchain clear/present 與 resize happy path 紀錄。兩檔均未改寫。
+
+### Next gate
+
+1. 在 POSIX host 執行 `bash scripts/test_android_core.sh`，再以 `CC=clang`、`SILK_TEST_SANITIZERS=1` 重複；另重跑 jobs/touch suites。
+2. 在原 pinned NDK／SDK 環境執行 Debug 與 Release build，檢查 Bionic declarations、undefined symbols、DT_NEEDED、APK alignment/signature。
+3. 安裝新 Debug APK，檢查 core scene init logs、startup cost、worker shutdown 與 NativeActivity lifecycle；正常黑畫面仍是預期。
+4. 將 CPU picker 接入 gesture owner state machine，再驗證 hosiery ordinary/rise patch、skirt、blocked surfaces 與 background 的 input ownership。

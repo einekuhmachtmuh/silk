@@ -28,7 +28,7 @@ SILK Android 12 / AArch64 移植工作提示（native-armv8-dev）
 
 Graphics API 與 shader
 - Host graphics API 是 Vulkan；shader source language 使用 GLSL for Vulkan；build-time 編譯成 SPIR-V。Vulkan 不是 shader language，SPIR-V 不是 GPU 最終 machine code；不得保留 DXBC/HLSL runtime pipeline。
-- 專用目錄為 shaders/vulkan/（GLSL source）、src/renderer/vulkan/（Vulkan backend）與 tests/android/（Android tests）。目前 shaders/vulkan/ 尚無 GLSL/SPIR-V pipeline；src/renderer/vulkan/ 僅有獨立 surface/swapchain smoke，不是完整 renderer；tests/android/ 含 android_jobs_test.c 的 POSIX host regression harness，但尚無 Android NDK/Bionic test target。不得把 smoke source 或 host test 誤報為完整 renderer、shader pipeline 或 Android tests 已實作。
+- 專用目錄為 shaders/vulkan/（GLSL source）、src/renderer/vulkan/（Vulkan backend）與 tests/android/（Android tests）。目前 shaders/vulkan/ 尚無 GLSL/SPIR-V pipeline；src/renderer/vulkan/ 僅有獨立 surface/swapchain smoke，不是完整 renderer；tests/android/ 含 android_jobs_test.c、android_touch_gesture_test.c、android_core_app_test.c 的 POSIX host regression fixtures，對應 scripts/test_android_jobs.sh、scripts/test_android_touch.sh、scripts/test_android_core.sh；目前仍無 Android NDK/Bionic test target。不得把 smoke source 或 host test 誤報為完整 renderer、shader pipeline 或 Android tests 已實作。
 - 初始 target 為 Vulkan 1.1 environment；GLSL/SPIR-V version、compiler、entry point、stage、capabilities/extensions、descriptor set/binding、push constants、vertex/storage ABI 均需明確記錄。不得未經 capability gate 使用 Vulkan 1.2/1.3 features、Synchronization2、dynamic rendering、timeline semaphore 或 compute derivatives extension。
 - C/GLSL ABI 以 explicit layout、sizeof/offsetof/_Static_assert、SPIR-V reflection 驗證；不可猜測 vec3/std140/std430 packing。
 - Fragment derivatives 僅在規範允許的 fragment execution context 使用；precision qualifier 不保證 FP16。subgroup size、operations、features 必須 query；不可假設 warp width。
@@ -52,6 +52,7 @@ Vulkan renderer／mobile GPU
 程式、文件與測試紀律
 - Repository path、Bash script path、文件中的路徑與指令範例一律採 Linux/POSIX 慣例：使用正斜線 `/`，不得使用 Windows backslash 作為路徑分隔符，也不得混用兩種分隔符。無論 host 為 Linux 或 MSYS2，script 內部都維持 POSIX 路徑；只有呼叫 Windows 原生 `.cmd`／`.bat` 或 PowerShell 的邊界才可透過 `cygpath` 轉換，並集中在 wrapper 中處理，禁止手動拼接 Windows 路徑。
 - 除非使用者明確要求或提示本輪可略過，否則開始任何實作、建置、除錯或文件修改前，都必須完整讀取 `tests/compile.log` 與 `tests/debug.log`。即使檔案為空、缺失或截斷，也要記錄實際狀態，不得推測其內容。
+- Host regression runners：`scripts/test_android_jobs.sh`、`scripts/test_android_touch.sh`、`scripts/test_android_core.sh`；可分別以 GCC／Clang 與 ASan／UBSan 執行。結果一律標示 POSIX host-only，不得冒稱 Android/Bionic 或實機 PASS。
 - C 採 Allman style；tabs-only；命名遵守 docs/NAMING_CONVENTIONS.md。Android platform adapter、portable core、Vulkan renderer 三層責任清楚，避免為形式 DRY 合併不同 owner/lifetime/synchronization path。
 - 文件只做最小必要且不重複的修改；本文件與 VULKAN_GL_OPT_GUIDE 維持精簡索引式風格。數學式遵守 docs/GITHUB_MARKDOWN_LATEX_RULES.txt。
 - 每個工作小段完成後，更新 docs/android/WORK_STATUS.md；每次工作結束完整覆寫 docs/LAST_WORK_REPORT.md，記錄修改檔案、commit、證據、未執行測試與限制。

@@ -159,7 +159,7 @@ APK／Manifest → Package Manager 安裝、解析 ABI 與權限 → Android fra
 | Activity/native entry | framework NativeActivity、src/platform/android/android_entry.c | NDK native_app_glue、native entry、event loop |
 | Lifecycle/window | src/platform/android/android_lifecycle.c | ANativeWindow、surface create/destroy、pause/resume、resize、low memory |
 | Touch/input | src/platform/android/android_input.c | NDK AInputEvent、pointer ID、gesture owner、touch/mouse |
-| App/core state | src/app_core.c、src/app_core.h（名稱待實作前核定） | scene、camera、simulation clock、input-to-core mapping |
+| App/core state | src/core_app.c、src/core_app.h | CPU scene、camera、body transform、surface picking；不持有 Android/Vulkan handles |
 | Portable math/geometry | 現有 math.c、profile.c、geometry.c、scene.c | 幾何建置、profile、場景 owner |
 | Physics/simulation | 現有 body_pose.c、stocking.c、skirt.c | CPU authoritative simulation、contact、fixed-step |
 | Camera/picking | 現有 camera.c、renderer_pick.c | quaternion camera、nearest-visible hit |
@@ -174,6 +174,9 @@ APK／Manifest → Package Manager 安裝、解析 ABI 與權限 → Android fra
 此為預定目錄與責任，不代表所有 platform/runtime 模組已建立。ndk-build 的 source list 由 Android.mk 明確維護；只編譯已完成 dependency audit 的 source，不可因為檔案存在就把 Windows core 全部加入 Android target。
 
 ### 5.1 Portable core 與 platform adapter
+
+目前已建立 `SilkCoreApp`（`src/core_app.h/.c`）作為最小 authoritative CPU owner：transactional build 現有 `SilkSceneGeometry`、初始化 camera、保存 body transform，並提供既有 CPU surface-picker 的入口。Android entry 由 platform owner 啟動一個 pthread worker，再同步建立 core scene；Core 不持有 NativeActivity、ANativeWindow、Vulkan handles 或 pthread objects。這是 source-level integration；Vulkan smoke 仍只 clear/present，CPU geometry 尚未 upload 或繪製。
+
 
 - src/ 應只保留 platform-neutral C interfaces 和演算法；不得從 core headers 直接 include windows.h、d3d11_1.h、dxgi1_2.h、WIC/COM headers 或 Android headers。
 - Win32 app/renderer 和 Android app/renderer 各自提供 backend；同一 core 由不同 target source list 編譯。
@@ -358,9 +361,9 @@ Shader pipeline 固定 glslc（NDK Vulkan shader compiler）或明確鎖定的 g
 | 0. Source／platform audit | source dependency graph、portable header、NativeActivity lifecycle/input contract、Android API/ABI matrix、API → public .so → IPC/syscall traceability ledger、asset inventory | 所有 Windows/D3D/COM/WIC/thread/clock dependency 有 owner 和替代方案；每個 external symbol 有 library/provider；沒有未識別 Win32 type leakage 或 private system-library dependency |
 | 1. NDK／APK skeleton | ndk-build + Android.mk/Application.mk、API31 arm64-v8a、NativeActivity smoke entry、SDK CLI package、logcat、ELF/APK dependency audit、Debug runtime diagnostics | Linux/MSYS2 clean build、APK signature/alignment/manifest/native library audit；Debug logger 啟動時 O_TRUNC／ftruncate 覆蓋 log，持續 flush lifecycle 與畫面離開事件，並以 SESSION_BEGIN／SESSION_END 標示 session；保留 Android debuggerd handlers；實機驗證仍須收集 `/storage/emulated/0/debug.log` 並由使用者手動取代 `tests/debug.log`；APK contains no Win32/D3D binary；DT_NEEDED closure 僅含核准 public NDK 或明確隨 APK 打包的 runtime |
 | 2. Vulkan surface smoke | Vulkan instance/device/graphics+present queue selection、Android surface、swapchain、one-shot clear/present、resize/config recreation、bounded OUT_OF_DATE/SUBOPTIMAL/SURFACE_LOST retry | Debug NDK build、APK package/signature/alignment/ELF checks 已通過；實機已驗證 Vulkan 1.1 capability、surface/swapchain、one-shot clear/present 與 resize recreation。Pause/stop lifecycle events 已記錄；resume-after-pause、orientation/config-change、surface-lost/out-of-date error paths 仍待實測，故 Phase 2 僅 happy path 部分通過，未整體結案 |
-| 3. Portable core port | math/profile/geometry/scene/body/stocking/skirt/camera/picking、Android pthread jobs、neutral diagnostics | Android POSIX jobs backend 已有 host regression harness；Camera Roll／anchor zoom-by-ratio 與平台中立 two-pointer gesture core 已新增 source／host test runner，尚未執行本輪 host test 或 NDK build。Geometry/scene/picking、Bionic runtime、neutral diagnostics 與 core source integration 仍未完成；未結案 |
+| 3. Portable core port | math/profile/geometry/scene/body/stocking/skirt/camera/picking、Android pthread jobs、neutral diagnostics | `SilkCoreApp`、profile/geometry/scene/skirt/picker 與 Android Debug scope adapter 已接入 Android source graph；新增 core host runner。Source integration commit 已建立，但本輪尚未執行 host runner 或 NDK build，Bionic runtime／numerical parity／完整 solver integration 未驗證；未結案 |
 | 4. Scene／asset integration | AAssetManager、AImageDecoder、CPU pixel buffers、Vulkan textures/buffers、body/garment scene | 所有必需 asset inventory loaded; scene topology/UV/seams/bounds/material mapping valid; no placeholder |
-| 5. Input／simulation integration | touch/mouse/stylus gesture owner、fixed-step, drag/release, skirt and hosiery contact | NativeActivity finger adapter 與 camera gesture core 已接線；尚缺 scene picker、hosiery/skirt drag owner、Android NDK/device test 與完整 lifecycle regression。Mouse/stylus 未接入 |
+| 5. Input／simulation integration | touch/mouse/stylus gesture owner、fixed-step, drag/release, skirt and hosiery contact | Core 已提供 CPU picker API，但尚未接入 gesture owner state machine；hosiery/skirt drag、固定步進執行路徑、Android NDK/device test 與完整 lifecycle regression 均未完成。Mouse/stylus 未接入 |
 | 6. Vulkan material renderer | skin/brief/skirt/hosiery pipelines、shadows、transparent order、sRGB/color management | fixed test scenes and image comparison; all required pipeline variants and blending/depth states validated on device |
 | 7. Numerical／visual acceptance | mechanical/contact/optical/geometry regression、target-model calibration | separate mechanical/optical/legacy/interaction acceptance; uncalibrated constants explicitly marked |
 | 8. CPU/GPU profiling | Android traces, memory/thermal benchmark, hot-path attribution | reproducible p50/p95/p99; demonstrated bottleneck; change has end-to-end benefit and no quality regression |

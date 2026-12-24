@@ -112,10 +112,10 @@
 
 - NDK native build 由 `scripts/build.sh` 直接呼叫 `ndk-build`（Linux）或 `ndk-build.cmd`（MSYS2 UCRT64）；不經 Gradle `externalNativeBuild`。
 - `android/jni/Application.mk` 固定 `APP_ABI := arm64-v8a`、`APP_PLATFORM := android-31`、`APP_STL := none`。目前 project 是 C11，不連結 libc++ runtime。
-- `android/jni/Android.mk` 只建 `silk_android` shared library，使用 explicit source list；目前納入 Android entry、Android pthread jobs backend 與 Vulkan surface smoke，排除 Windows main、Win32 app、D3D11 renderer/resources 與 Windows test executables。
+- `android/jni/Android.mk` 只建 `silk_android` shared library，使用 explicit source list；目前納入 Android entry/input、math/camera/touch、`core_app.c`、profile/geometry/scene/skirt/renderer_pick、Android pthread jobs 與 Vulkan surface smoke，排除 Windows main、Win32 app、D3D11 renderer/resources 與 Windows test executables。新增 source graph 尚待本輪 NDK compile/link 驗證。
 - `android_native_app_glue` 由 NDK `import-module` 引入並靜態編入主 shared library；不得把 NDK helper 當成 app 自己重寫的 framework runtime。
 - Debug 傳入 `NDK_DEBUG=1 SILK_DEBUG=1 SILK_BUILD_TESTS=0`；Release 傳入 `NDK_DEBUG=0 SILK_DEBUG=0 SILK_BUILD_TESTS=0`。Debug/Release 使用獨立 `NDK_OUT` 與 `NDK_LIBS_OUT`，避免因 flags 變更而誤用舊 object files。
-- `SILK_BUILD_TESTS=1` 暫時明確 fail；目前 host harness 只覆蓋 Android jobs backend，尚未建立 portable core tests、Android/Bionic test target 與完整 regression matrix，因此不得開放。
+- `SILK_BUILD_TESTS=1` 暫時明確 fail；`scripts/test_android_core.sh`、`scripts/test_android_jobs.sh` 與 `scripts/test_android_touch.sh` 是 POSIX host runners，不是 Android/Bionic target tests；仍未建立 Android/Bionic test target 與完整 regression matrix，因此不得開放。
 - NDK revision 由 `SILK_NDK_REVISION` 對照 `source.properties` pin；Build-Tools 由 `SILK_BUILD_TOOLS_VERSION` pin。Android platform/min/target SDK skeleton baseline 是 31。
 - 不設定 `-mcpu=native`，不改寫 NDK default AArch64 baseline；不把 optional ISA 當成所有 arm64-v8a devices 的必要指令。
 - 需要的 public system libraries 依實際 symbol usage 加入 `LOCAL_LDLIBS`；現有 smoke source 只依賴 `libandroid.so` 與 `liblog.so`。Vulkan 未實作前不預先 link `libvulkan.so`。
@@ -124,7 +124,7 @@ Android.mk source list 由 source dependency/owner audit 逐步擴充；不複�
 
 ### 2.2 NativeActivity bootstrap / entry function
 
-目前 bootstrap Manifest 宣告 `android.app.NativeActivity`，meta-data `android.app.lib_name=silk_android`。NDK `android_native_app_glue` 提供 `ANativeActivity_onCreate` glue，將 native event loop 交給 `android_main(struct android_app *)`。`android_main` 設置 `onAppCmd` handler，消費 `ALooper_pollOnce` events；callback 僅更新狀態／記錄診斷，不得長時間阻塞。
+目前 bootstrap Manifest 宣告 `android.app.NativeActivity`，meta-data `android.app.lib_name=silk_android`。NDK `android_native_app_glue` 提供 `ANativeActivity_onCreate` glue，將 native event loop 交給 `android_main(struct android_app *)`。`android_main` 設置 `onAppCmd` handler，消費 `ALooper_pollOnce` events；啟動時由 platform owner 建立一個 POSIX worker，再初始化 `SilkCoreApp` CPU scene。Input adapter 將 gesture camera 更新至 core-owned camera；callback 不直接呼叫 Vulkan。
 
 `src/platform/android/android_entry.c` 目前處理 INIT_WINDOW、TERM_WINDOW、WINDOW_RESIZED、CONFIG_CHANGED、GAINED/LOST_FOCUS、PAUSE、RESUME、STOP、DESTROY。INIT_WINDOW 會呼叫 `silk_android_vulkan_smoke_create()`；TERM_WINDOW／DESTROY／event-loop exit 會 destroy；resize/config 會完整 teardown/recreate。此 smoke backend 目前是 one-shot clear/present，尚非正式持續 renderer，也不代表完整 lifecycle state machine、touch input、input cancellation、surface epoch 或 app core 已完成。
 
@@ -272,6 +272,18 @@ silk_android_surface_destroy：
 
 Core 不持有 platform object；platform 不直接修改 geometry node；renderer 不持有 authoritative solver state。
 
+### 5.1.1 silk_core_app_initialize / validate / pick / destroy
+
+`SilkCoreApp` 是 portable CPU owner，不是 platform app 或 renderer wrapper。呼叫端須先將目的物件 zero-initialize。
+
+- `silk_core_app_initialize` 先在 local temporary aggregate 初始化 camera 與 `silk_scene_build_geometry`；失敗時只銷毀 temporary，不發布半成品。成功移動 aggregate 後，必須把 `skirt_simulation.rest_geometry` 重新指向目的物件內的 `skirt_rest_geometry`；否則 borrowed pointer 會指向已離開 scope 的 stack temporary。
+- `SilkSceneGeometry` 建立 profile、torso、雙側 leg skin／stocking、rise stitch graph、pelvic saddle、briefs、skirt collision hull、rest geometry、初始 skirt simulation 與 leg colliders。兩側 skin／stocking build 透過 synchronous `silk_jobs_parallel_for` 執行；Android platform owner 在進入 core initializer 前啟動 worker pool。
+- `silk_core_app_validate` 驗證 scene graph、simulation borrowed pointer、body transform 與 camera ray preconditions；它是 initialization／diagnostic gate，不應在每個 render frame 無條件重跑全場景掃描。
+- `silk_core_app_pick` 將 pixel viewport 輸入交給既有 `silk_renderer_pick_surface`；只有 scene owner 已初始化才允許呼叫。它尚未接進 Android gesture ownership，因此不能宣稱 hosiery/skirt drag 已恢復。
+- `silk_core_app_destroy` 釋放 CPU scene 並歸零 owner。Platform shutdown 順序是停止新 dispatch、join/stop jobs workers，再釋放 core scene；未來 Render Thread 加入後，必須先確保沒有 GPU upload／command recording 再釋放 scene buffers。
+
+`skirt.c` 的 Windows Debug backend 仍保留；Android 使用 `platform/android/android_debug_scope.h/.c` 提供 logcat 與 `CLOCK_MONOTONIC` CPU scopes，不引入 Win32 `debug.h`。該 adapter 只在 Debug target 編譯；Release 將高頻 scope/log calls compile out。
+
 ### 5.2 silk_android_frame
 
 順序：
@@ -308,7 +320,7 @@ The 1/90 s simulation frequency is a model decision inherited from existing base
 
 ### 6.1 silk_jobs_init / silk_jobs_parallel_for / silk_jobs_wait / silk_jobs_shutdown
 
-**Threading decision:**保留多執行緒。Android Developers 的遊戲效能指引建議 Game Thread 與 Render Thread 分工，並視 workload 使用 worker threads；這是架構建議，不是執行緒數量或性能提升的保證。NativeActivity glue/event loop、Game Thread、Vulkan Render Thread 與 CPU workers 必須各自有明確 owner。現行 NativeActivity smoke entry 尚未建立獨立 Render Thread，也尚未呼叫 silk_jobs_init。
+**Threading decision:**保留多執行緒。Android Developers 的遊戲效能指引建議 Game Thread 與 Render Thread 分工，並視 workload 使用 worker threads；這是架構建議，不是執行緒數量或性能提升的保證。NativeActivity glue/event loop、Game Thread、Vulkan Render Thread 與 CPU workers 必須各自有明確 owner。現行 NativeActivity smoke entry 尚未建立獨立 Render Thread；platform owner 現在以一個 worker 啟動 `silk_jobs_init(1u)`，供 CPU scene build 同步 fork-join。此數量僅為初始 bring-up 設定，並非經實機 profiling 選出的最佳值。
 
 Android 官方遊戲 threading 文件建議 Game Thread／Render Thread 與 worker 分工，但不指定 native app 必須使用 pthread。因本專案採 native C11，backend 選用 NDK/Bionic 的 POSIX pthread primitives（pthread_create、mutex、condition variable、join），不使用 Windows HANDLE／CRITICAL_SECTION。NDK stable APIs 文件指出 pthread 功能由 libc 提供，不需額外 link libpthread。src/platform/android/android_jobs.c 已建立並加入 Android.mk；src/jobs.h 的 public API 保持不變。
 
@@ -652,7 +664,7 @@ Device lost must not be treated as ordinary resize. Memory failure must not loop
 
 ### 14.1 Host portable-core suite
 
-Build same selected portable modules using host compiler and Android NDK toolchain where possible; include bash scripts/test_android_touch.sh (optionally CC=clang or SILK_TEST_SANITIZERS=1) for camera/gesture state transitions. Compare:
+Build same selected portable modules using host compiler and Android NDK toolchain where possible. Include `bash scripts/test_android_core.sh` for scene owner/validation/picking/borrowed-pointer lifetime, `bash scripts/test_android_touch.sh` for camera/gesture state transitions, and `bash scripts/test_android_jobs.sh` for POSIX jobs/barrier behavior (optionally use `CC=clang` or `SILK_TEST_SANITIZERS=1`). These host runners do not establish Android/Bionic or device correctness. Compare:
 - math/profile/geometry outputs;
 - vertex/index/topology ranges;
 - rest/current transforms;
@@ -802,7 +814,7 @@ Android.mk 應只對 Debug target 加入 `-DSILK_DEBUG=1`；Release 加入 `-DSI
 
 目前 `SILK_BUILD_TESTS` 僅以 build-time guard 拒絕未實作的 Android test build；獨立 host jobs harness 不會設定或解除此 guard。待 portable core 與 Android/Bionic test targets 真正完成後才允許 opt-in。測試程式碼與測量程式碼不是同一件事：tests 由 `SILK_BUILD_TESTS` 控制；production instrumentation 由 `SILK_DEBUG` 控制。
 
-現有 Windows `src/debug.h` 仍 include `windows.h` 並將 HRESULT/DWORD 放在 public declaration；Android portable core integration 前仍須依 §13.2 抽離 platform-neutral error/diagnostic contract。Android Debug lifecycle logger 已存在，但不等於 shared core diagnostics 已完成。本輪新增 Android pthread jobs backend，並未修改 Windows diagnostics backend。
+Windows `src/debug.h` 仍為 Windows-specific，且本輪未修改其 backend。為使 `skirt.c` 可進入 Android source graph，該檔在 `__ANDROID__` 或 `SILK_ANDROID_CORE_HOST_TEST` 下改用 `android_debug_scope.h`；Android Debug target 由 `android_debug_scope.c` 提供 logcat／monotonic timing，Release macros 為 no-op 並省略該 translation unit。這只隔離 skirt instrumentation，其他 shared diagnostics API 仍待後續處理。
 
 
 ## 11. Debug-only Android system diagnostics

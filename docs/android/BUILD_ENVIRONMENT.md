@@ -108,6 +108,7 @@ APK runtime asset path 以 `AAssetManager` root-relative path 表示，例如 `s
 - Debug：`SILK_DEBUG=1`、`NDK_DEBUG=1`，產生 symbols 與 instrumentation build。
 - Release：`SILK_DEBUG=0`、`NDK_DEBUG=0`，compile-time 移除高頻 profiling/test instrumentation，保留必要 fatal diagnostics。
 - Host-only jobs regression：bash scripts/test_android_jobs.sh；直接編譯 android_jobs.c 與 android_jobs_test.c。
+- Host-only CPU core regression：`bash scripts/test_android_core.sh`；編譯 core_app、profile／geometry／scene、skirt、renderer_pick 與 Android POSIX pthread jobs backend，覆蓋 scene initialization/ownership、borrowed-pointer rebase、picker transaction 與 teardown。這是 POSIX host test，不是 Android/Bionic test。
 - Host-only touch regression：bash scripts/test_android_touch.sh；編譯 math.c、camera.c、touch_gesture.c 與 android_touch_gesture_test.c，覆蓋 yaw/pitch、Centroid pan、atan2 roll、ratio zoom、pointer reorder/third-pointer/no-promotion。兩 runner 均可用 CC=clang 切換 compiler，或設定 SILK_TEST_SANITIZERS=1 啟用 AddressSanitizer／UndefinedBehaviorSanitizer；不使用 NDK，也不驗證 Bionic。
 - SILK_BUILD_TESTS=1 仍由 Android.mk 拒絕；尚無 Android/Bionic device test target。Host regression runner 不代表 Android regression suite PASS，Debug build 也不是 native regression suite PASS。
 - `scripts/build.sh` 會檢查 NDK output、APK signature、ZIP alignment、native library entry 與 ELF dynamic section；這些只是 build/package gate，不代表 APK 已在 Android device 安裝、啟動或通過 Vulkan runtime test。
@@ -124,7 +125,7 @@ Logger 不等到 shutdown 才第一次寫檔：啟動時寫入 `SESSION_BEGIN` �
 
 ## 6. Current scaffold limitation
 
-目前 `src/platform/android/android_entry.c` 已接入獨立的 `src/renderer/vulkan/android_vulkan_smoke.c`。此 smoke path 只建立 Vulkan 1.1 Android surface/swapchain 並 clear/present 一個 frame；它不是完整 renderer。Debug build 與實機 clear/present／resize happy path 已由現有 tests logs 證實。`src/platform/android/android_jobs.c` 已加入 Android.mk，且有可重複的 host POSIX regression runner；該 backend 尚未經 NDK build，也未由 android_entry 啟動 worker pool。Portable simulation core、asset decoder、SILK shaders/materials、持續 frame loop 與 Game/Render thread split 尚未整合。
+目前 `src/platform/android/android_entry.c` 在 event loop 前啟動一個 POSIX pthread worker，並以 `SilkCoreApp` 建立／驗證 CPU scene；Android.mk 納入 core_app、profile、geometry、scene、skirt 與 renderer_pick。這只是 source graph integration，本輪尚未重新執行 NDK Debug／Release build，也未在 Android/Bionic runtime 啟動驗證。新增 `scripts/test_android_core.sh` 是 POSIX host regression runner，本輪未執行且不能代替 Bionic test。Vulkan path 仍只建立 surface/swapchain 並 clear/present 一個 frame，沒有將 CPU scene 上傳 GPU 或繪製 SILK；正常黑畫面仍是預期。Asset decoder、SILK shaders/materials、持續 frame loop 與獨立 Render Thread 尚未整合。
 
 官方參考：
 - Android NDK, **The ndk-build script** — https://developer.android.com/ndk/guides/ndk-build

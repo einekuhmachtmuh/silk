@@ -6,8 +6,8 @@
 **目前 Activity：** Android framework NativeActivity + NDK android_native_app_glue  
 **Graphics API：** Vulkan 1.1 minimum
 
-> **目前狀態：Vulkan surface/swapchain smoke 的 Debug build 與實機 happy path 已驗證；Android pthread jobs backend source 已加入，但尚待 NDK rebuild 與 core integration。**  
-> 目前 Vulkan smoke 僅建立 instance、Android surface、device/queue、swapchain，並以 render pass 清除及 present 一個畫面；不是 SILK scene renderer。SILK geometry、simulation、touch interaction、asset loader、GLSL/SPIR-V pipeline 與視覺／效能驗收仍未完成。
+> **目前狀態：CPU `SilkCoreApp`／scene／picker 已接入 Android source graph；本輪 NDK rebuild 與實機驗證尚未執行。**  
+> Vulkan smoke 仍只建立 instance、Android surface、device/queue、swapchain，並 clear/present 一個畫面；CPU scene 尚未上傳 GPU 或繪製，因此正常黑畫面仍是預期結果。正式 Vulkan pipeline、materials、touch-to-garment ownership、asset loader 與視覺／效能驗收仍未完成。
 
 本 README 只描述 native-armv8-dev 分支目前採用的 Android 建置方式。原有 Windows／Direct3D 11 開發流程不是這個分支的建置流程。
 
@@ -36,10 +36,11 @@
 
 - src/platform/android/android_entry.c（NativeActivity input callback 已註冊）
 - src/platform/android/android_input.c（finger AInputEvent adapter；尚待 NDK compile）
-- src/platform/android/android_jobs.c（已加入 target source list；尚待 NDK compile）
-- src/math.c、src/camera.c、src/touch_gesture.c（camera gesture core；尚待 NDK compile）
-- src/renderer/vulkan/android_vulkan_smoke.c
-- Debug only：src/platform/android/android_debug_log.c
+- src/platform/android/android_jobs.c（NativeActivity owner 啟動一個 worker；NDK rebuild 待驗證）
+- src/core_app.c、src/profile.c、src/geometry.c、src/scene.c、src/skirt.c、src/renderer_pick.c（CPU scene／picker source integration；NDK rebuild 待驗證）
+- src/math.c、src/camera.c、src/touch_gesture.c（camera gesture core；NDK rebuild 待驗證）
+- src/renderer/vulkan/android_vulkan_smoke.c（仍為 clear/present smoke）
+- Debug only：src/platform/android/android_debug_log.c、android_debug_scope.c
 
 Native entry 使用 NDK android_native_app_glue 與 ALooper_pollOnce。Vulkan smoke 在有效 NativeActivity window 出現時，建立 Vulkan 1.1 instance、Android surface、支援 VK_KHR_swapchain 的 physical device、graphics/present queue、swapchain、image views、render pass、framebuffers 與同步物件；提交一次 clear command 並 present。Resize/configuration change 會完整重建 smoke renderer；acquire/present 遇到 OUT_OF_DATE／SUBOPTIMAL／SURFACE_LOST 時最多進行一次完整重建。這是單次 clear/present 平台驗證，不是持續 render loop 或 SILK 畫面。
 
@@ -47,16 +48,16 @@ Debug logger 會在權限允許時 truncate 舊檔，持續寫入 lifecycle even
 
 目前**尚未**實作：
 
-- SILK scene、body／garment geometry 或物理 simulation。
-- scene picker、pointer-to-object ownership、hosiery/skirt drag；目前只完成 NativeActivity finger adapter 與 camera gesture state updates，尚未由 scene renderer 顯示。
+- Vulkan scene rendering、GPU geometry upload、material/shader pipeline 與可見 body／garment rendering。CPU authoritative scene geometry 與初始 skirt simulation source 已接入 core，但本輪 NDK/runtime 尚未驗證。
+- pointer-to-object gesture ownership、hosiery/skirt drag；CPU picker API 已存在，但尚未接入 NativeActivity gesture state machine。
 - Android AAssetManager runtime loader、texture decoder 或資產生命週期管理。
 - SILK scene 的 Vulkan pipeline、vertex/index buffers、textures、shaders 或實際幾何繪製。
 - GLSL 編譯、SPIR-V validation/reflection 或 shader ABI 驗證。
 - 持續 frame loop、frame pacing、GPU profiling 或完整 device-loss recovery。
-- portable core／scene integration、Game/Render thread split、Android native test targets。Android pthread jobs backend source 已建立，但尚未重新 NDK build 或接入 core startup。
+- 持續 frame loop、Game/Render thread split、GPU resource owner 與 Android/Bionic native test targets。CPU core／scene／picker 已接入 source graph，但尚未由本輪 NDK build 或實機驗證。
 - Android 實機視覺、效能、功耗與 thermal 驗收。
 
-Android.mk 目前將 Android entry/input adapter、math/camera/touch gesture core、pthread jobs 與 Vulkan smoke source 納入 Debug／Release target，並連結 -lvulkan、-lm。現有 tests/compile.log 記錄既有 Debug .so install 與 APK alignment/signature/package checks，早於本輪新增的 input/camera source，不能證明新 source 已由 NDK 編譯；tests/debug.log 記錄既有實機 Vulkan surface/swapchain one-shot clear/present 與 resize recreation 成功，也不包含本輪觸控測試。
+Android.mk 目前將 Android entry/input adapter、math/camera/touch gesture、CPU core／scene／picker、pthread jobs 與 Vulkan smoke source 納入 Debug／Release target；Android Debug scope adapter 僅 Debug 編入，並連結 -lvulkan、-lm。現有 tests/compile.log 記錄既有 Debug .so install 與 APK alignment/signature/package checks，早於本輪新增的 input/camera source，不能證明新 source 已由 NDK 編譯；tests/debug.log 記錄既有實機 Vulkan surface/swapchain one-shot clear/present 與 resize recreation 成功，也不包含本輪觸控測試。
 
 即使後續成功封裝 APK，也只能證明當次 native entry 與 package pipeline 通過相應建置閘門；不能據此宣稱 SILK 場景、互動或 Vulkan renderer 已移植。
 
@@ -493,7 +494,7 @@ src/renderer/vulkan/ 仍只有獨立的 Android Vulkan surface/swapchain smoke s
 
 ### APK 已產生，但沒有 SILK 畫面或互動
 
-目前 native entry 已整合 Vulkan one-shot clear/present 與 resize smoke；實機 happy path 已在 tests/debug.log 記錄。但尚未建立 SILK renderer、scene 或 input system，因此畫面仍是正常黑畫面。新增 Android pthread jobs backend 尚未 NDK build 或由 app 啟動。產生 APK 不代表已有可操作的 SILK app。
+目前 native entry 的 source 已整合 CPU `SilkCoreApp`、scene geometry 與 CPU picker；但 Vulkan path 仍是 one-shot clear/present smoke，尚未上傳或繪製 CPU meshes，因此正常黑畫面仍是預期結果。新增 source 的 NDK rebuild、實機 scene startup cost 與 touch owner integration 尚待驗證。可先執行 `bash scripts/test_android_core.sh`（POSIX host only），但它不能取代 Android/Bionic build 或 device test。
 
 ---
 
