@@ -493,6 +493,19 @@ static VkCompositeAlphaFlagBitsKHR silk_android_vulkan_choose_composite_alpha(
 	return 0;
 }
 
+static void silk_android_vulkan_record_surface_result(VkResult result)
+{
+	if (result == VK_ERROR_DEVICE_LOST)
+	{
+		silk_android_vulkan_smoke.device_lost = 1;
+	}
+	if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_ERROR_SURFACE_LOST_KHR)
+	{
+		silk_android_vulkan_smoke.swapchain_status = result;
+		silk_android_vulkan_smoke.swapchain_dirty = 1;
+	}
+}
+
 static int silk_android_vulkan_create_swapchain(void)
 {
 	VkSurfaceCapabilitiesKHR capabilities;
@@ -514,6 +527,7 @@ static int silk_android_vulkan_create_swapchain(void)
 		&capabilities);
 	if (result != VK_SUCCESS)
 	{
+		silk_android_vulkan_record_surface_result(result);
 		silk_android_vulkan_log_result("vkGetPhysicalDeviceSurfaceCapabilitiesKHR", result);
 		return 0;
 	}
@@ -531,6 +545,7 @@ static int silk_android_vulkan_create_swapchain(void)
 		NULL);
 	if (result != VK_SUCCESS || format_count == 0)
 	{
+		silk_android_vulkan_record_surface_result(result);
 		silk_android_vulkan_log_result("vkGetPhysicalDeviceSurfaceFormatsKHR(count)", result);
 		return 0;
 	}
@@ -548,6 +563,7 @@ static int silk_android_vulkan_create_swapchain(void)
 		formats);
 	if (result != VK_SUCCESS || !silk_android_vulkan_choose_surface_format(formats, format_count, &selected_format))
 	{
+		silk_android_vulkan_record_surface_result(result);
 		silk_android_vulkan_log_result("vkGetPhysicalDeviceSurfaceFormatsKHR(data)", result);
 		free(formats);
 		return 0;
@@ -561,6 +577,7 @@ static int silk_android_vulkan_create_swapchain(void)
 		NULL);
 	if (result != VK_SUCCESS || present_mode_count == 0)
 	{
+		silk_android_vulkan_record_surface_result(result);
 		silk_android_vulkan_log_result("vkGetPhysicalDeviceSurfacePresentModesKHR(count)", result);
 		return 0;
 	}
@@ -578,6 +595,7 @@ static int silk_android_vulkan_create_swapchain(void)
 		present_modes);
 	if (result != VK_SUCCESS)
 	{
+		silk_android_vulkan_record_surface_result(result);
 		silk_android_vulkan_log_result("vkGetPhysicalDeviceSurfacePresentModesKHR(data)", result);
 		free(present_modes);
 		return 0;
@@ -686,6 +704,7 @@ static int silk_android_vulkan_create_swapchain(void)
 		&silk_android_vulkan_smoke.swapchain);
 	if (result != VK_SUCCESS)
 	{
+		silk_android_vulkan_record_surface_result(result);
 		silk_android_vulkan_log_result("vkCreateSwapchainKHR", result);
 		return 0;
 	}
@@ -943,6 +962,7 @@ static int silk_android_vulkan_present_clear(void)
 		UINT64_MAX);
 	if (result != VK_SUCCESS)
 	{
+		silk_android_vulkan_record_surface_result(result);
 		silk_android_vulkan_log_result("vkWaitForFences", result);
 		return 0;
 	}
@@ -1204,6 +1224,33 @@ void silk_android_vulkan_smoke_destroy(void)
 	memset(&silk_android_vulkan_smoke, 0, sizeof(silk_android_vulkan_smoke));
 }
 
+static int silk_android_vulkan_smoke_create_internal(ANativeWindow *window, int allow_retry);
+
+static int silk_android_vulkan_smoke_retry(ANativeWindow *window, int allow_retry)
+{
+	int retry_result;
+
+	if (!allow_retry ||
+		silk_android_vulkan_smoke.device_lost ||
+		(silk_android_vulkan_smoke.swapchain_status != VK_SUBOPTIMAL_KHR &&
+		 silk_android_vulkan_smoke.swapchain_status != VK_ERROR_OUT_OF_DATE_KHR &&
+		 silk_android_vulkan_smoke.swapchain_status != VK_ERROR_SURFACE_LOST_KHR))
+	{
+		return 0;
+	}
+
+	__android_log_print(
+		ANDROID_LOG_WARN,
+		SILK_ANDROID_VULKAN_LOG_TAG,
+		"Recreating complete Android surface/swapchain after %s.",
+		silk_android_vulkan_result_name(silk_android_vulkan_smoke.swapchain_status));
+	ANativeWindow_acquire(window);
+	silk_android_vulkan_smoke_destroy();
+	retry_result = silk_android_vulkan_smoke_create_internal(window, 0);
+	ANativeWindow_release(window);
+	return retry_result;
+}
+
 static int silk_android_vulkan_smoke_create_internal(ANativeWindow *window, int allow_retry)
 {
 	int present_ok;
@@ -1221,40 +1268,34 @@ static int silk_android_vulkan_smoke_create_internal(ANativeWindow *window, int 
 	if (!silk_android_vulkan_create_instance() ||
 		!silk_android_vulkan_create_surface() ||
 		!silk_android_vulkan_select_physical_device() ||
-		!silk_android_vulkan_create_device() ||
-		!silk_android_vulkan_create_swapchain() ||
+		!silk_android_vulkan_create_device())
+	{
+		silk_android_vulkan_smoke_destroy();
+		return 0;
+	}
+
+	if (!silk_android_vulkan_create_swapchain() ||
 		!silk_android_vulkan_create_frame_commands())
 	{
+		if (silk_android_vulkan_smoke_retry(window, allow_retry))
+		{
+			return 1;
+		}
 		silk_android_vulkan_smoke_destroy();
 		return 0;
 	}
 
 	present_ok = silk_android_vulkan_present_clear();
 	if ((!present_ok || silk_android_vulkan_smoke.swapchain_dirty) &&
-		!silk_android_vulkan_smoke.device_lost &&
-		allow_retry &&
-		(silk_android_vulkan_smoke.swapchain_status == VK_SUBOPTIMAL_KHR ||
-		 silk_android_vulkan_smoke.swapchain_status == VK_ERROR_OUT_OF_DATE_KHR ||
-		 silk_android_vulkan_smoke.swapchain_status == VK_ERROR_SURFACE_LOST_KHR))
+		silk_android_vulkan_smoke_retry(window, allow_retry))
 	{
-		ANativeWindow *retry_window = silk_android_vulkan_smoke.window;
-		int retry_result;
-
-		__android_log_print(
-			ANDROID_LOG_WARN,
-			SILK_ANDROID_VULKAN_LOG_TAG,
-			"Recreating complete Android surface/swapchain after %s.",
-			silk_android_vulkan_result_name(silk_android_vulkan_smoke.swapchain_status));
-		ANativeWindow_acquire(retry_window);
-		silk_android_vulkan_smoke_destroy();
-		retry_result = silk_android_vulkan_smoke_create_internal(retry_window, 0);
-		ANativeWindow_release(retry_window);
-		return retry_result;
+		return 1;
 	}
 
 	if (!present_ok)
 	{
 		__android_log_write(ANDROID_LOG_ERROR, SILK_ANDROID_VULKAN_LOG_TAG, "Vulkan surface/swapchain was created, but the one-shot clear/present test did not complete.");
+		silk_android_vulkan_smoke_destroy();
 		return 0;
 	}
 
