@@ -447,6 +447,28 @@ Cleanup in reverse dependency order:
 
 A failed partial initialization must use the same destroy path. All handles are zero/null after release. Device-lost cleanup must not submit new GPU work or wait on fences that cannot signal; use the Vulkan-defined lost-device teardown path.
 
+### 7.7 silk_renderer_scene_build_geometry
+
+`silk_renderer_scene_build_geometry()` 定義 authoritative `SilkSceneGeometry` 到 renderer preparation 的 CPU-side boundary。它建立固定容量、non-owning 的 geometry inventory；不是 Vulkan renderer，也不配置 GPU resources。
+
+Inventory 固定包含 11 個 semantic mesh roles：
+
+1. torso yoke、abdomen；
+2. left/right leg skin；
+3. pelvic saddle、briefs；
+4. skirt outer、hem-facing、waistband；
+5. left/right hosiery。
+
+每個 view 保存 role、material key、vertex-layout key、position／normal／UV／index pointers、vertex/index counts、bounds 與 side。Abdomen 額外保存 `height_above_band`；hosiery 額外保存 rest positions、rest normals、rest wale 與 stretch。這些 vertex-layout enum 目前只是 CPU-side contract，不等於 C/GLSL/SPIR-V ABI manifest；Vulkan vertex formats、offsets／strides、descriptor bindings、push constants 與 SPIR-V reflection 仍是獨立 hard gate。
+
+Dynamic flags 標示既有 CPU owner 會更新的 streams/bounds：bilateral leg skin、skirt outer／hem-facing、hosiery。Waistband 仍指向 immutable rest geometry。只有 hosiery 標示 transparent、double-sided 與 depth-write-disabled。這些 flags 表達 render-state requirement，不會執行每腿 far/near 排序或 back/front passes；inventory 的固定順序也不是 draw order。
+
+**所有 pointers 都是 borrowed。** Inventory 不擁有、不複製、不釋放任何 source arrays。每次可能替換 source mesh allocation 的操作後都必須重建 view；特別是 dirty skirt flush 會重新產生 hem-facing mesh。Frame preparation 應在 CPU derived-data flush 完成後取得新 inventory，不能跨越可能改變 allocation 的操作保留舊 view。CPU scene 繼續是所有 geometry memory 的唯一 owner。
+
+Builder 先建立 temporary inventory，只有 11 個 roles、layouts、sides、counts、bounds 與 flags 全部通過 structural validation 才提交給 caller；輸入失效時 caller 原有 output 保持不變。此 validator 不逐頂點掃描 finite values，也不逐 index 驗證範圍；這些拓撲與數值條件仍由 authoritative geometry builders／scene validator 負責，不能把 view validation 當成完整 scene validation。
+
+本模組目前尚未接入 Android display callback，也不產生 per-frame CPU work、Vulkan buffer upload、command recording、draw/present call、shader asset 或 material implementation。真正接上 frame preparation／draw pass 時，必須同批加入 §10 規定的 Debug-only CPU scopes 與 GPU timestamp ring。Future renderer 亦須接收 CoreApp 的 body transform，並保留既有 row-vector camera MVP convention。
+
 ## 8. Vulkan resource memory／upload／synchronization
 
 ### 8.1 Static geometry
