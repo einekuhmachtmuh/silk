@@ -317,22 +317,26 @@ The 1/90 s simulation frequency is a model decision inherited from existing base
 
 ### 6.1 silk_jobs_init / silk_jobs_parallel_for / silk_jobs_wait / silk_jobs_shutdown
 
-Android implementation uses pthread primitives (pthread_create, mutex, condition variable, join), not Windows HANDLE/CRITICAL_SECTION. Shared public API should preserve existing semantic:
+**Threading decision:**保留多執行緒。Android Developers 的遊戲效能指引建議 Game Thread 與 Render Thread 分工，並視 workload 使用 worker threads；這是架構建議，不是執行緒數量或性能提升的保證。NativeActivity glue/event loop、Game Thread、Vulkan Render Thread 與 CPU workers 必須各自有明確 owner。現行 NativeActivity smoke entry 尚未建立獨立 Render Thread，也尚未呼叫 silk_jobs_init。
 
-- parallel_for(N, grain, callback, context) covers each index exactly once using non-overlapping half-open ranges.
-- Caller participates or serial fallback runs when no worker pool exists.
-- Return waits for all dispatched ranges, even if one callback reports failure; stack context cannot be freed while workers still reference it.
-- Queue bound and worker count remain explicit; failures to allocate/create workers produce a documented caller-thread fallback.
-- Nested dispatch/wait/shutdown from workers is forbidden unless a future proven work-stealing design changes this rule.
-- Workers access CPU memory only. They do not call Vulkan, Android Activity APIs or render/present.
-- Shutdown is performed by app owner after no new jobs are submitted; joins all worker threads before scene/scratch data is released.
+Android backend 使用 Bionic pthread primitives（pthread_create、mutex、condition variable、join），不使用 Windows HANDLE／CRITICAL_SECTION。src/platform/android/android_jobs.c 已建立並加入 Android.mk；src/jobs.h 的 public API 保持不變。
 
-Worker count:
-- Measure online processor count and actual workload scaling; always reserve render/event owner capacity.
-- Avoid assuming logical CPU count equals independent high-performance cores; big.LITTLE topology and thermal budget vary.
-- Start conservative, tune only from device profiles; do not pin threads by default.
-- If affinity/priority policy is considered, test scheduler effect, foreground/background and sustained thermal; maintain portable fallback.
-- No detached worker threads; thread names/log IDs may be set for diagnostics where platform supports.
+- parallel_for(N, grain, callback, context) 覆蓋每個 index exactly once，使用不重疊 half-open ranges。
+- Caller 參與其中一個 range；pool 未初始化、worker count 為零、queue enqueue 失敗或 batch synchronization primitive 初始化失敗時，使用 caller-thread fallback。
+- Return 必須等所有已提交 ranges 完成，即使 callback 回報 failure；stack context 在所有 worker references 結束前不得釋放。
+- Queue capacity 固定 128；Android worker 上限初始設為 4。worker_count=0 以 online CPU count 減去兩個 owner slots 作為初始值，再受上限限制；CPU count 不可用或不足時採 serial fallback。這只是保守初始 policy，非經實機 profiling 得出的最佳配置。
+- Worker creation 部分失敗時保留已成功建立的 workers；零 worker 時仍提供 serial fallback。Worker 不 detached。
+- Nested dispatch/wait/shutdown from workers 禁止，除非未來有經證明的 work-stealing 設計。
+- Workers 只存取 CPU memory 的 disjoint ranges；不呼叫 JNI、Android Activity APIs、Vulkan queue、command buffer recording 或 present。
+- App owner 必須先停止新 dispatch，再呼叫 shutdown；shutdown join 全部 workers 後才可釋放 scene/scratch owners。
+- 不預設 CPU affinity 或 priority；worker 數量及 Game/Render/Worker overlap 需由 Perfetto/system trace、frame deadline 與 sustained thermal profile 決定。
+
+Android 官方依據：
+- Android Developers, **Configure system tracing**（Multithreading）：https://developer.android.com/games/optimize
+- Android Developers, **Analyze thread scheduling**：https://developer.android.com/agi/sys-trace/threads-scheduling
+- Android Developers, **Better performance through threading**：https://developer.android.com/topic/performance/threads
+- Android Developers, **Optimize thermal and CPU performance with ADPF**：https://developer.android.com/games/optimize/adpf
+- Android NDK, **JNI tips**（native-created thread attachment）：https://developer.android.com/ndk/guides/jni-tips
 
 ### 6.2 Determinism/barrier tests
 
