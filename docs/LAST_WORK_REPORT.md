@@ -1,120 +1,99 @@
-# 本輪工作報告（2026-12-24：Vulkan smoke 證據更新與 Android jobs backend）
+# 本輪工作報告（2026-12-24：Android POSIX jobs regression harness）
 
 ## 結論
 
-本輪完成：
+本輪新增可重複的 host POSIX regression harness，讓 Android pthread jobs backend 不再只依賴一次性的臨時測試：
 
-1. 依最新 tests/compile.log 與 tests/debug.log 更新平台驗收狀態：Debug APK build/package 通過；Mali-G57 MC2 實機 Vulkan 1.1 surface/swapchain、one-shot clear/present、resize recreation 成功。
-2. 查核 Android Developers 官方多執行緒建議，決定保留 Game/Render/worker threading 架構；不將 D3D11.1 的歷史限制直接套用至 Vulkan/Android。
-3. 新增 Android Bionic pthread jobs backend，維持 src/jobs.h public API，並加入 Android.mk。
-4. 更新 WORK_PROMPT、IMPLEMENT_PLAN、IMPLEMENT_DETAIL、WORK_STATUS。
+- 新增 `tests/android/android_jobs_test.c`。
+- 新增 `scripts/test_android_jobs.sh`。
+- GCC 14.2.0、Clang 17 與 GCC AddressSanitizer／UndefinedBehaviorSanitizer 測試均通過。
+- 更新工作提示、Plan、Detail、Build Environment、README 與 WORK_STATUS，使目錄與測試狀態不再沿用過時的「tests/android 只有 .gitkeep」描述。
 
-**限制：本輪新增 android_jobs.c 尚未經 Android NDK build；既有 tests/compile.log 產生於該檔案加入前。新 backend 只通過 host POSIX pthread harness，尚未在 Android device 執行。沒有開始完整 SILK core／scene／shader renderer integration。**
+**本輪沒有完成 Android NDK build，也沒有執行 Android device test。** 當前執行環境沒有 Android NDK、SDK、Build-Tools 或 adb；因此不得把 host POSIX PASS 轉述成 Bionic／arm64-v8a／APK PASS。
 
-## 開始前讀取
+## 開始前讀取與證據基線
 
-依 docs/WORK_PROMPT.txt 讀取：
-- docs/WORK_PROMPT.txt
-- docs/LAST_WORK_REPORT.md
-- docs/android/WORK_STATUS.md
-- tests/compile.log
-- tests/debug.log
-- docs/android/IMPLEMENT_PLAN.md
-- docs/android/IMPLEMENT_DETAIL.md
-- docs/android/ACTIVITY_DECISION.md
-- docs/android/NAMING_CONVENTIONS.md
-- docs/android/VULKAN_GL_OPT_GUIDE
-- README.md
-- docs/android/BUILD_ENVIRONMENT.md
+依 `docs/WORK_PROMPT.txt` 完成讀取：
+- `docs/WORK_PROMPT.txt`
+- `docs/LAST_WORK_REPORT.md`
+- `docs/android/WORK_STATUS.md`
+- `tests/compile.log`
+- `tests/debug.log`
+- `docs/android/IMPLEMENT_PLAN.md`
+- `docs/android/IMPLEMENT_DETAIL.md`
+- `docs/android/ACTIVITY_DECISION.md`
+- `docs/android/BUILD_ENVIRONMENT.md`
+- `docs/android/NAMING_CONVENTIONS.md)
+- `docs/android/VULKAN_GL_OPT_GUIDE`
+- `README.md`
 
-並檢查 Android.mk、Application.mk、Manifest、android_entry.c、android_debug_log.c/.h、android_vulkan_smoke.c/.h、jobs.h、Windows jobs.c、stocking/skirt/geometry/scene dependency use 與 tests/jobs_test.c。
+### 既有 build log
 
-## 現有 build evidence
+`tests/compile.log` 共 60 行，記錄 Windows host、NDK revision `30.0.16248370`、SDK Platform 31、Build-Tools 37.0.0、JDK 17.0.12。實際編譯的 native source 是 `android_entry.c`、`android_debug_log.c`、`android_vulkan_smoke.c`，並完成 `libsilk_android.so` link/install、APK ZIP alignment、apksigner v3 verification 與 ELF/package checks。該 log 早於 `android_jobs.c` 加入，不能證明最新 target source build 成功。
 
-tests/compile.log 記錄：
-- Windows host；NDK revision 30.0.16248370；Android SDK Platform 31；Build-Tools 37.0.0；Java 17.0.12。
-- NDK 編譯 android_entry.c、android_debug_log.c、android_vulkan_smoke.c，並成功 link/install arm64-v8a libsilk_android.so。
-- AAPT2、APK ZIP alignment、package／ELF checks 成功。
-- apksigner verification 顯示 v3.0 signature verified，one signer。
-- 此為 Debug build evidence；不宣稱 Release build 已通過。
-- 該 log 早於本輪 android_jobs.c 的新增，不能證明最新 branch source 已重新 build。
+### 既有 device log
 
-## 現有 device evidence
+`tests/debug.log` 共 63 行，記錄 2026-12-24T10:41:03Z 的 Xiaomi 22041219NY、Android 12/API 31、AArch64、Mali-G57 MC2、Vulkan device API 1.1.177。紀錄顯示 surface/swapchain 建立、one-shot clear/present 與 resize recreation 成功，並記錄 pause/focus loss/term window/stop。沒有 `SESSION_END`；僅能說未留下正常結束 marker，不能單獨推論 crash。這是既有 smoke evidence，不是本輪新增 test 的實機驗證。
 
-tests/debug.log 記錄：
-- 2026-12-24T10:41:03Z；Xiaomi 22041219NY；Android 12／API 31；AArch64；8 online CPUs。
-- Vulkan loader 1.1.0；GPU Mali-G57 MC2；device API 1.1.177；VK_KHR_swapchain=yes。
-- APP_CMD_INIT_WINDOW 後 surface/swapchain 建立成功，one-shot clear/present 完成。
-- APP_CMD_WINDOW_RESIZED 後 surface/swapchain recreation 成功。
-- 記錄 APP_CMD_PAUSE、APP_CMD_LOST_FOCUS、APP_CMD_TERM_WINDOW、APP_CMD_STOP。
-- 沒有 APP_CMD_DESTROY／SESSION_END；缺少結束 marker 不能單獨判斷 crash，也可能是複製 log 時 app 仍在背景。
-- 以上證明 Vulkan smoke happy path，不代表 SILK scene、shader、pipeline、持續 frame loop 或視覺/效能驗收。
+## 新增測試範圍
 
-## Android multithreading policy
+`android_jobs_test.c` 使用現有 `jobs.h` public API，測試：
+- pool 尚未初始化及 shutdown 後的 caller-thread fallback；
+- 0 item、grain 邊界、最小 grain 為 0、remainder partition 與 exact-once range coverage；
+- callback failure propagation 與所有 ranges 完成後才返回的 barrier；
+- 16 個 concurrent callers，各執行 24 batches；
+- `silk_jobs_wait`、重複 init/shutdown 與 32 次 pool lifecycle cycles；
+- automatic worker sizing 上限與 zero-worker fallback。
 
-查核 Android Developers 官方文件：
-- Configure system tracing：https://developer.android.com/games/optimize
-- Analyze thread scheduling：https://developer.android.com/agi/sys-trace/threads-scheduling
-- Better performance through threading：https://developer.android.com/topic/performance/threads
-- Optimize thermal and CPU performance with ADPF：https://developer.android.com/games/optimize/adpf
-- Android NDK JNI tips：https://developer.android.com/ndk/guides/jni-tips
-- Android NDK Native APIs：https://developer.android.com/ndk/guides/stable_apis
+`test_android_jobs.sh` 以 C11、`-Wall -Wextra -Wpedantic -Werror`、POSIX pthread 編譯 branch 的 Android backend 與測試程式；可由 `CC` 選擇 host compiler，並可透過 `SILK_TEST_SANITIZERS=1` 啟用 ASan／UBSan。
 
-結論：保留多執行緒。官方遊戲效能文件建議典型 Game Thread／Render Thread 分工，並視 workload 使用 worker threads；可獨立 CPU 工作可平行化。這不是固定 thread count 或性能保證。官方文件沒有規定必須用 pthread；本專案因 native C11 target 選擇 NDK/Bionic POSIX pthread（pthread 由 libc 提供）。Android 官方文件亦指出 Vulkan 可用多個 render threads 平行準備 graphics commands，但這與 CPU jobs pool 是不同工作域；若未來 profiling 證明 command recording 是 bottleneck，才另建 render-command workers/command-pool ownership。不把 Java Thread/JNI 引入 native worker。Game/Render thread split 尚未實作。
+## 實際執行結果
 
-## Source implementation
+| 指令 | Host compiler | 結果 |
+|---|---|---|
+| `bash scripts/test_android_jobs.sh` | GCC 14.2.0 | PASS |
+| `CC=clang bash scripts/test_android_jobs.sh` | Clang 17 | PASS |
+| `SILK_TEST_SANITIZERS=1 bash scripts/test_android_jobs.sh` | GCC 14.2.0 + ASan／UBSan | PASS；無 sanitizer diagnostics |
+
+本輪測試使用的 `android_jobs.c` blob SHA 為 `fcb03a556e6a2e42e7ca7ba6a357ecd7f7de48ce`，`jobs.h` 為 `cf571883b0a8bc1f8c807ee177a98ca58fb5444a`，與 branch 當前兩個檔案完全相同。
+
+## 修改檔案
 
 新增：
-- src/platform/android/android_jobs.c
+- `tests/android/android_jobs_test.c)
+- `scripts/test_android_jobs.sh)
 
 修改：
-- android/jni/Android.mk
-- scripts/check_android_env.sh
+- `docs/WORK_PROMPT.txt)：正確描述 smoke source 與 host-only jobs test。
+- `README.md)：更新目錄樹與 host／Android test 的驗證界線。
+- `docs/android/IMPLEMENT_PLAN.md)：更新 Phase 3 host test 狀態。
+- `docs/android/IMPLEMENT_DETAIL.md)：補入 host regression runner contract，保留 Android test target guard。
+- `docs/android/BUILD_ENVIRONMENT.md)：記錄 host test command 與限制。
+- `docs/android/WORK_STATUS.md)：更新目前狀態並追加本輪紀錄。
+- `docs/LAST_WORK_REPORT.md)：完整覆寫為本輪報告。
 
-Backend features:
-- pthread worker threads、mutex/condition variables、bounded queue（128 jobs）。
-- parallel_for disjoint half-open ranges、caller participation、synchronous batch barrier。
-- callback failure propagation；所有 ranges 完成後才 return。
-- worker creation partial failure fallback、zero-worker caller fallback。
-- wait 與 join-based shutdown；不使用 detached threads。
-- Android worker 上限暫設 4；worker_count=0 以 online CPU count - 2 作為初始值並受上限限制。此為保守 oversubscription guard，非實機最佳化結論。
-- Workers 不呼叫 JNI、Android Activity API、Vulkan queue 或 presentation。
-- src/jobs.h unchanged；Windows src/jobs.c unchanged。
-- Android.mk 已把 android_jobs.c 加入 source list，並加入 src include directory；scripts/check_android_env.sh 也檢查該檔案存在且已列入 Android.mk。
-- android_entry.c 尚未呼叫 silk_jobs_init；worker pool 尚未啟動。
+未修改：
+- `src/platform/android/android_jobs.c)、`src/jobs.h)、Windows `src/jobs.c)。
+- `android/jni/Android.mk)、`Application.mk)、build/package scripts。
+- `tests/compile.log)、`tests/debug.log)。
 
-## Host test
+## 未執行與限制
 
-以 host C compiler 編譯 backend：
-`cc -std=c11 -Wall -Wextra -Wpedantic -Werror -pthread`
+- Android NDK Debug／Release build、Bionic pthread runtime。
+- 新 APK package/install/launch、Android device stress 或新的 `debug.log)。
+- Android portable core tests、thread-creation failure injection、TSAN。
+- Game Thread／Render Thread split、Vulkan full renderer、shader/SPIR-V、scene/asset integration。
+- Perfetto、GPU/CPU benchmark、thermal sustained performance。
 
-以目前 repository 的 tests/jobs_test.c 測試邏輯（取自 branch）編譯執行，通過：
-- 未初始化 pool 與 shutdown 後的 serial fallback。
-- 每個 index exactly once、remainder partition 與 callback failure completion barrier。
-- GCC 與 Clang 17 均以 -Wall -Wextra -Wpedantic -Werror 編譯通過。
-- 額外 8 concurrent callers × 100 batches，以及 500 次 automatic worker sizing／init／dispatch／shutdown cycles，在 AddressSanitizer + UndefinedBehaviorSanitizer 下通過，無錯誤報告。
-
-這不是 Android NDK/Bionic build、Android device test、正式 tests/jobs_test.c target integration、TSAN 或性能 benchmark。
-
-## 修改文件
-
-- docs/WORK_PROMPT.txt：補入 Android 官方 threading recommendation 與本專案決策。
-- docs/android/IMPLEMENT_PLAN.md：補入 Game/Render/Worker policy、threading evidence，更新 Phase 2/3 status。
-- docs/android/IMPLEMENT_DETAIL.md：更新 jobs backend implementation contract。
-- docs/android/WORK_STATUS.md：更新 build/device evidence、Phase 2 partial status 與 jobs backend。
-- docs/android/BUILD_ENVIRONMENT.md：更新 source list、Bionic pthread linkage 與目前驗證界線。
-- README.md：更新 smoke/device evidence、jobs backend 尚待 NDK build/core integration 的限制。
-- scripts/check_android_env.sh：加入 Android jobs backend source presence/source-list checks。
-- docs/LAST_WORK_REPORT.md：本報告。
-
-## 未修改／未執行
-
-- 未修改 tests/compile.log 或 tests/debug.log；未虛構任何實機紀錄。
-- 未執行 Android NDK Debug/Release build after adding android_jobs.c。
-- 未執行 Android device jobs stress、Game/Render thread split、Perfetto trace、CPU/GPU benchmark、thermal sustained test。
-- 未整合 portable core、scene geometry、touch input、GLSL/SPIR-V、Vulkan render pipeline 或 Silk materials。
-- 未執行 shader compilation、Vulkan validation layers、surface lost/out-of-date recovery、resume-after-pause、orientation/configuration test。
+本輪 container 沒有 `ndk-build`、`aapt2`、`adb` 或 Android SDK/NDK 環境，且無法解析 github.com 進行 git clone；repository 狀態與檔案修改透過已授權 GitHub API 完成。
 
 ## 下一步
 
-先在原 MSYS2 UCRT64 + pinned NDK/SDK 環境重新執行 Debug 與 Release build，確認 android_jobs.c 的 Bionic pthread compile/link 與 APK/ELF dependency。通過後，建立 Android portable-core test target，抽離 debug.h 的 Windows-only types，再按完整 dependency closure 接入 math/profile/geometry/scene/stocking/skirt/body_pose/camera/picking。不要在 core regression 未通過前啟動正式 scene renderer；Game/Render thread split 需在 renderer ownership contract 固定後實作。
+在原本的 MSYS2 UCRT64 pinned toolchain 環境執行：
+
+```bash
+bash scripts/build.sh debug
+bash scripts/build.sh release
+```
+
+先確認最新 `android_jobs.c` 可由 NDK/Bionic 編譯與 link，且 Debug／Release APK package checks 通過；之後再開始 portable core source integration。實機測試仍須由使用者安裝新 APK，並手動以裝置產生的新 log 取代 `tests/debug.log`。
