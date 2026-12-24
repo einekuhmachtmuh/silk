@@ -86,9 +86,10 @@ Vulkan / Khronos：
 5. Vulkan render pass：https://docs.vulkan.org/spec/latest/chapters/renderpass.html
 6. Tile Based Rendering Best Practices：https://docs.vulkan.org/guide/latest/tile_based_rendering_best_practices.html
 7. Mobile performance optimization：https://docs.vulkan.org/tutorial/latest/Building_a_Simple_Engine/Mobile_Development/03_performance_optimizations.html
-8. Khronos GLSL specification/extensions repository：https://github.com/KhronosGroup/GLSL
-9. GL_KHR_vulkan_glsl：https://github.com/KhronosGroup/GLSL/blob/main/extensions/khr/GL_KHR_vulkan_glsl.txt
-10. SPIR-V specification：https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html
+8. The OpenGL Shading Language, Version 4.60.8（Graeme Leese, Editor; John Kessenich, Author; Dave Baldwin and Randi Rost, Version 1.1 Authors；Khronos Group）：https://registry.khronos.org/OpenGL/specs/gl/GLSLangSpec.4.60.html
+9. Khronos GLSL specification/extensions repository（Khronos Group）：https://github.com/KhronosGroup/GLSL
+10. GL_KHR_vulkan_glsl（Khronos Group extension specification）：https://github.com/KhronosGroup/GLSL/blob/main/extensions/khr/GL_KHR_vulkan_glsl.txt
+11. SPIR-V Specification（Khronos SPIR Working Group）：https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html
 11. SPIRV-Tools：https://github.com/KhronosGroup/SPIRV-Tools
 
 Android：
