@@ -162,6 +162,7 @@ Android public library 的穩定性以 NDK API contract 為準；system image �
 - Android app process 受 package UID／filesystem permission、SELinux app domain 與 seccomp-bpf syscall filter 約束。直接執行 AArch64 svc 或呼叫 generic syscall() 不會取得更高權限、不會繞過 filter／SELinux，也不會讓 app 得以任意開啟 /dev、Binder、GPU 或 vendor device node。
 - 不直接操作 undocumented ioctl、Binder driver protocol、Gralloc／SurfaceFlinger private structs 或 GPU device node。需要系統功能時，使用該功能的 public SDK/NDK API，由 framework／HAL／driver 負責權限檢查與硬體協作。
 - 若某個 public NDK API 內部使用 Binder 或其他 IPC，app 只依賴其 public contract；不將 implementation 中的 libbinder.so、libgui.so 等轉成自身 link dependency。
+- Window／Vulkan presentation 的間接路徑是 ANativeWindow producer → BufferQueue → SurfaceFlinger → Hardware Composer／display HAL。BufferQueue 會透過 Binder IPC 傳遞 graphics-buffer handle；像素內容不是由 Binder 複製，buffer allocation／sharing 由 Gralloc／native buffer handle 與 synchronization contract 管理。App 不直接呼叫 BufferQueue、Gralloc、SurfaceFlinger private interface。
 - 本專案目前只需要 window/input/assets/logging/Vulkan/thread/time/file APIs；不預設直接 Binder service、camera、media、sensor、networking 或其他 system service integration。未來新增時須建立新的 API/provider/permission/runtime test entry。
 
 ## 3. Android lifecycle／window
@@ -748,8 +749,9 @@ The following official references were checked for planning; no long verbatim qu
 25. Android Open Source Project, **Security-Enhanced Linux in Android** — SELinux enforcement — https://source.android.com/docs/security/features/selinux
 26. Android Open Source Project, **Implement Vulkan** — Android loader, proc-address dispatch and vendor driver loading — https://source.android.com/docs/core/graphics/implement-vulkan
 27. Android Open Source Project, **Vulkan architecture** — runtime/driver/kernel boundary — https://source.android.com/docs/core/graphics/arch-vulkan
-28. Android NDK, **Image decoder** — AImageDecoder API and availability — https://developer.android.com/ndk/guides/image-decoder
+28. Android Open Source Project, **libjnigraphics.map.txt** — AImageDecoder exported symbols and API-introduction annotations — https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/native/graphics/jni/libjnigraphics.map.txt
 29. Android NDK, **Using newer APIs** — symbol availability and dynamic/weak references — https://developer.android.com/ndk/guides/using-newer-apis
+30. Android Open Source Project, **BufferQueue and Gralloc** — producer/consumer model, Binder handle passing and graphics-buffer ownership — https://source.android.com/docs/core/graphics/arch-bq-gralloc
 
 ## 17. 本文件不宣稱的事項
 
