@@ -216,3 +216,18 @@ Activity 架構依 `docs/android/ACTIVITY_DECISION.md` 暫採 NativeActivity；�
 | 靜態腳本／mock fixture 驗證 | 已執行 | 兩支 script 的 bash -n 通過；mock checker 正向／ABI mismatch 測試通過；mock APK staging 驗證 nested/space-path assets 封裝、.gitkeep 排除；mock tools 不代表真實 build |
 
 本輪沒有修改 simulation、Windows renderer、HLSL、原始 texture 素材、`tests/compile.log` 或 `tests/debug.log`。Runtime asset packaging 只建立檔案路徑契約，不代表 shader compilation、texture decoding、AAssetManager loading 或 APK install/launch 已完成。bash -n、checker fixture 與 mock APK orchestration 不構成真實 NDK compiler、AAPT2、zipalign、apksigner 或裝置驗收。
+
+
+## 7. 2026-12-24 README：Android 建置流程說明重寫
+
+| 工作項目 | 狀態 | 說明 |
+|---|---|---|
+| README 舊內容盤點 | 完成 | 確認原文件仍描述 Windows／D3D11、GCC、舊 branch、EXE 與滑鼠操作，與本 branch 不一致 |
+| README Android build guide | 已更新 | 改寫為 Android 12/API 31/arm64-v8a、NativeActivity、ndk-build、手動 APK packaging |
+| Environment/setup 指引 | 已更新 | 記錄 Linux x86_64／MSYS2 UCRT64、NDK/SDK/JDK、版本 pinning 與環境檢查 |
+| Debug／Release／clean 指令 | 已更新 | 依 build.sh 實際參數、signing variables 與 output paths 撰寫 |
+| Package／assets／目錄說明 | 已更新 | 對照 package.properties、Manifest、Application.mk、Android.mk、asset path contract |
+| 功能與驗收界線 | 已更新 | 明確說明目前只有 lifecycle logging scaffold；無 Vulkan renderer、scene、input、asset loader 或實機驗收 |
+| 原始 Windows build logs | 未修改 | compile.log/debug.log 仍是 Windows D3D11 historical baseline |
+
+README 只更新文件，不修改 source、Android build scripts、Manifest、package properties、Windows Makefile、HLSL、textures 或歷史 tests logs。其命令、變數、輸出路徑及 feature status 已按目前分支檔案核對。
