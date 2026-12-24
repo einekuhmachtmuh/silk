@@ -79,9 +79,9 @@ SILK Vulkan + GLSL 快速優化指引
 [官方來源索引]
 ----------------
 Vulkan / Khronos：
-1. Vulkan Specification：https://registry.khronos.org/vulkan/specs/latest/html/vkspec.html
-2. Vulkan 1.1 Specification archive：https://registry.khronos.org/vulkan/specs/1.1-extensions/html/vkspec.html
-3. Vulkan Guide：https://docs.vulkan.org/guide/latest/
+1. Vulkan Specification（Khronos Vulkan Working Group；官方規範，latest version）：https://registry.khronos.org/vulkan/specs/latest/html/vkspec.html
+2. Vulkan 1.1 historical registry paths are no longer published as version-specific archives; use the current Specification's core-version annotations and a matching Vulkan SDK/spec snapshot when checking 1.1 compatibility. Registry publication model：https://github.com/KhronosGroup/Vulkan-Registry
+3. Vulkan Guide（Khronos Vulkan Documentation Project）：https://docs.vulkan.org/guide/latest/
 4. Vulkan synchronization：https://docs.vulkan.org/spec/latest/chapters/synchronization.html
 5. Vulkan render pass：https://docs.vulkan.org/spec/latest/chapters/renderpass.html
 6. Tile Based Rendering Best Practices：https://docs.vulkan.org/guide/latest/tile_based_rendering_best_practices.html
