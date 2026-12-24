@@ -421,6 +421,7 @@ Vulkan 1.1 capability、surface/swapchain creation、one-shot clear/present 與 
 
 - 新增 src/platform/android/android_jobs.c，實作 pthread worker pool、bounded queue、caller participation、synchronous batch completion、failure propagation、wait 與 join-based shutdown。
 - Android.mk 加入 android_jobs.c，並加入 src include directory。
+- scripts/check_android_env.sh 現在檢查 android_jobs.c 檔案存在且已列入 Android.mk，避免 source list 漏接。
 - jobs.h public API 未修改；Windows src/jobs.c 未修改。
 - Android worker 上限初始為 4；worker_count=0 時以 online CPU count 減去兩個 owner slots 作為初始 worker count，再受上限限制。這是暫行 oversubscription guard，非效能最佳值。worker creation 部分失敗時保留成功 workers；零 workers 時使用 caller-thread fallback。
 - Worker 僅處理 CPU ranges，不呼叫 JNI、Android framework、Vulkan 或 present。
