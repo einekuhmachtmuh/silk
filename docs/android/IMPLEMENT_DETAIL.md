@@ -407,7 +407,19 @@ For hosiery/skirt/pose streams:
 - Prefer separate static index topology plus dynamic vertex stream updates; update only changed regions when CPU data/driver behavior supports it.
 - No simulation worker writes mapped GPU memory. CPU data owner hands an immutable snapshot/range to renderer owner after join barrier.
 
-### 8.3 GPU/CPU synchronization\n\nVulkan 1.1 baseline rules:\n\n- Host write → device read：HOST_COHERENT memory 不需 flush，但仍須遵守 map/unmap 與 submission lifetime；non-coherent memory 依 nonCoherentAtomSize 對齊 flush range。\n- Transfer write → vertex/index/uniform/storage/shader read：使用 VkBufferMemoryBarrier／vkCmdPipelineBarrier，指定正確 source/destination stage 與 access masks；queue submit 本身不是 memory dependency。\n- Image upload：依實際 subresource layout 執行 TRANSFER_DST_OPTIMAL 到 shader-read layout transition，記錄 image layout owner。\n- Render pass attachment dependency 優先用 render-pass/subpass dependency 表達；render pass 外部或 compute/transfer 交接才使用對應 pipeline barrier。\n- Queue-to-queue dependency 使用 semaphore；CPU reuse/destroy resource 以 fence 或明確 completion tracking 證明 GPU 已完成。Semaphore 不等於 host fence。\n- Swapchain acquire semaphore 由 acquire signal，submit wait 在第一個使用 swapchain image 的 stage；render-finished semaphore signal 後交給 present wait。Binary semaphore 依 signal/wait lifecycle 重用。\n- 每個 frame slot 的 command buffer、descriptor sets、upload slice、query slot 與 fence 有同一可追蹤 lifetime；先 wait 該 slot fence，再 reset command pool／覆寫資料。\n- vkQueueWaitIdle／vkDeviceWaitIdle 僅用於初始化、低頻重建或 shutdown，不得置於 steady-state frame loop。\n- Vulkan 1.1 baseline 使用 vkCmdPipelineBarrier、binary semaphore、fence；Synchronization2、timeline semaphore 若未啟用並確認 extension/core version，不得呼叫。
+### 8.3 GPU/CPU synchronization
+
+Vulkan 1.1 baseline rules:
+
+- Host write → device read：HOST_COHERENT memory 不需 flush，但仍須遵守 map/unmap 與 submission lifetime；non-coherent memory 依 nonCoherentAtomSize 對齊 flush range。
+- Transfer write → vertex/index/uniform/storage/shader read：使用 VkBufferMemoryBarrier／vkCmdPipelineBarrier，指定正確 source/destination stage 與 access masks；queue submit 本身不是 memory dependency。
+- Image upload：依實際 subresource layout 執行 TRANSFER_DST_OPTIMAL 到 shader-read layout transition，記錄 image layout owner。
+- Render pass attachment dependency 優先用 render-pass/subpass dependency 表達；render pass 外部或 compute/transfer 交接才使用對應 pipeline barrier。
+- Queue-to-queue dependency 使用 semaphore；CPU reuse/destroy resource 以 fence 或明確 completion tracking 證明 GPU 已完成。Semaphore 不等於 host fence。
+- Swapchain acquire semaphore 由 acquire signal，submit wait 在第一個使用 swapchain image 的 stage；render-finished semaphore signal 後交給 present wait。Binary semaphore 依 signal/wait lifecycle 重用。
+- 每個 frame slot 的 command buffer、descriptor sets、upload slice、query slot 與 fence 有同一可追蹤 lifetime；先 wait 該 slot fence，再 reset command pool／覆寫資料。
+- vkQueueWaitIdle／vkDeviceWaitIdle 僅用於初始化、低頻重建或 shutdown，不得置於 steady-state frame loop。
+- Vulkan 1.1 baseline 使用 vkCmdPipelineBarrier、binary semaphore、fence；Synchronization2、timeline semaphore 若未啟用並確認 extension/core version，不得呼叫。
 
 - Explicitly model resource transitions and producer/consumer stages/access masks.
 - Transfer write → vertex/index/shader read barriers for uploaded resources.
@@ -418,7 +430,9 @@ For hosiery/skirt/pose streams:
 - No unnecessary vkDeviceWaitIdle, vkQueueWaitIdle, CPU busy polling or per-frame readback.
 - Query timestamp only when timestampValidBits > 0; convert with timestampPeriod, handle wrap and valid bits. Unsupported GPU timing is “unavailable”, never fabricated as 0 ms.
 
-### 8.4 Memory budget\n\n記錄 VkPhysicalDeviceMemoryProperties、heap size 與 memory budget extension（若有）及實際 allocation；不要把 DEVICE_LOCAL 當成獨立 heap 或保證最快。Suballocation 須符合 memory requirements、alignment、minMemoryMapAlignment、nonCoherentAtomSize 與 dedicated allocation requirements。VMA 可作候選但不是 Vulkan API requirement；需固定版本並記錄 allocation policy。
+### 8.4 Memory budget
+
+記錄 VkPhysicalDeviceMemoryProperties、heap size 與 memory budget extension（若有）及實際 allocation；不要把 DEVICE_LOCAL 當成獨立 heap 或保證最快。Suballocation 須符合 memory requirements、alignment、minMemoryMapAlignment、nonCoherentAtomSize 與 dedicated allocation requirements。VMA 可作候選但不是 Vulkan API requirement；需固定版本並記錄 allocation policy。
 
 - Record VkPhysicalDeviceMemoryProperties types/heaps and available budget extension only if supported.
 - Asset decode staging, persistent CPU geometry, GPU static geometry, dynamic rings, shadow targets, depth/color attachments, descriptor allocations and pipeline cache have separate accounting.
@@ -491,7 +505,8 @@ No material is declared calibrated solely because GLSL reproduces the HLSL const
 - Subgroup operation 的 lane count、operation 與 stage 必須 query；不可假設 warp/wave 固定寬度。Vulkan 1.1 subgroup 支援仍需檢查 VkPhysicalDeviceSubgroupProperties 的 supportedOperations 與 supportedStages。
 - Alpha blending、depth compare/write、front-face winding、cull mode、viewport Y convention、sRGB attachment 與 color-space conversion 全部屬 pipeline/render target contract。shader port 編譯成功不等於畫面等價。
 
-\n## 10. Textures／asset decode
+
+## 10. Textures／asset decode
 
 ### 10.1 silk_android_asset_open
 
@@ -558,7 +573,9 @@ Any behavior change required for touch interaction or thermal scheduling must be
 - A short cool-run benchmark is not sustained performance acceptance.
 - Choose render quality/target FPS only after measuring the target SoC/GPU and thermal envelope.
 
-## 13. Diagnostics／error／failure atomicity\n\nVulkan result handling 不得只用 VK_CHECK 後 abort：每個建立階段回傳可定位 error category、VkResult、object label/name、device/queue context 與 cleanup outcome。VK_ERROR_OUT_OF_DATE_KHR／VK_SUBOPTIMAL_KHR 屬 swapchain 狀態處理，不可一概當 device loss；VK_ERROR_DEVICE_LOST 需進入 device-loss recovery/recreate policy，不能重用舊 device-owned objects。Validation layer 僅開發 build 選用，不能成為正式 app 啟動條件。
+## 13. Diagnostics／error／failure atomicity
+
+Vulkan result handling 不得只用 VK_CHECK 後 abort：每個建立階段回傳可定位 error category、VkResult、object label/name、device/queue context 與 cleanup outcome。VK_ERROR_OUT_OF_DATE_KHR／VK_SUBOPTIMAL_KHR 屬 swapchain 狀態處理，不可一概當 device loss；VK_ERROR_DEVICE_LOST 需進入 device-loss recovery/recreate policy，不能重用舊 device-owned objects。Validation layer 僅開發 build 選用，不能成為正式 app 啟動條件。
 
 ### 13.1 silk_android_debug_log
 
@@ -594,7 +611,9 @@ Separate:
 
 Device lost must not be treated as ordinary resize. Memory failure must not loop retry. Surface lost does not necessarily mean device lost.
 
-## 14. Testing／acceptance details\n\n新增 shader/toolchain tests：每個 GLSL stage 由固定 compiler 產生 SPIR-V；執行 spirv-val --target-env vulkan1.1；反射 descriptor、push constants、vertex attributes、storage layout；比對 manifest 與 C _Static_assert；negative fixtures 驗證缺少 extension/capability、錯誤 binding、錯誤 offset 會在 build gate 失敗。Host tests 不取代 Android GPU driver shader module/pipeline creation。
+## 14. Testing／acceptance details
+
+新增 shader/toolchain tests：每個 GLSL stage 由固定 compiler 產生 SPIR-V；執行 spirv-val --target-env vulkan1.1；反射 descriptor、push constants、vertex attributes、storage layout；比對 manifest 與 C _Static_assert；negative fixtures 驗證缺少 extension/capability、錯誤 binding、錯誤 offset 會在 build gate 失敗。Host tests 不取代 Android GPU driver shader module/pipeline creation。
 
 ### 14.1 Host portable-core suite
 
