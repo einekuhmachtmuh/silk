@@ -118,11 +118,51 @@ Activity Java/Kotlin file 只需要：
 
 選擇 NativeActivity 替代時，必須重新核對 NDK native_activity.h callback thread blocking contract 與 android_native_app_glue thread model；不可沿用 GameActivity 假設。
 
+
 ### 2.3 Link dependencies
 
-Android native shared library 只 link 所需的 NDK/system libraries，例如 Android native app/lifecycle APIs、log、android、vulkan、pthread/libc 依實際 linker contract；GameActivity static module 依官方 prefab package integration。禁止包含 D3D11/DXGI/WIC/COM/Win32 import libraries。
+**只依賴 app 可連結的 NDK public API／library；不得直接依賴 platform-private shared library。** CMake 使用 NDK sysroot 對應 API 31 的 stub library 和 headers，不寫入 /system/lib64、/vendor/lib64 等絕對路徑，也不手動複製系統 .so 到 APK。
+
+| Project API／symbols | API provider | Link／package rule |
+|---|---|---|
+| C11、malloc/free、POSIX file descriptor／mmap、clock_gettime、pthread_create／mutex／condition／join | Bionic libc.so | NDK toolchain 自動連結 C runtime；Android 沒有獨立 libpthread.so 或 librt.so，pthread 功能由 libc 提供，不可把 -lpthread 當作必需 library。 |
+| sqrt／sin／cos 等 math symbols | libm.so | NDK toolchain 通常自動連結；只有 link command 確有需要時才顯式列入。 |
+| dlopen／dlsym／dlclose | libdl.so | 只有程式碼實際使用 dynamic loader API 時連結。不得以它載入 private framework／HAL／vendor driver library。 |
+| __android_log_* | liblog.so | Android debug/error logging；不直接操作 log device node。 |
+| ALooper、AInputEvent、AAssetManager、ANativeActivity、基本 ANativeWindow、AChoreographer、native configuration 等 | libandroid.so | 由 NDK native application API 提供；GameActivity 的 Java component/native glue 另按 AAR/Prefab integration 引入。 |
+| NDK 較新的 Native Window symbols（若選用） | libnativewindow.so | 只對實際使用的 function link。不得因為使用基本 ANativeWindow 就不加區分地引入整個 library。 |
+| AImageDecoder_*／AImageDecoderHeaderInfo_* | libjnigraphics.so | API 30 起；本專案 API 31 baseline 可用。該 API 直接輸出到 caller-owned CPU buffer；解碼器本身不 thread-safe，每個 decoder 不跨 worker 共享。 |
+| Vulkan core／Android WSI symbols | libvulkan.so loader | API 24 起提供；本專案 API 31 baseline 對 library existence 的最低條件成立，但 GPU／feature support 仍須 runtime query。Vulkan API calls 以 loader proc-address table 管理。 |
+| 取得經授權的 stable AIDL NDK interface（目前未要求） | 條件式 libbinder_ndk.so | 只有 app 可用的特定 interface 確實需要時才連結；此 library 的穩定性不會擴張 service permission 或公開 service surface。 |
+| EGL／GLES、camera、media、sync 等未納入目前方案的功能 | 各自對應 public NDK library | 不因 Android API「可能用得到」而預先連結；未進 scope 不新增 dependency。 |
+
+GameActivity AAR 包含 Java component 與連接 Java/native 的 bridge code；依官方 integration，native static component 由 CMake/Prefab link 進主要 app target，不等於系統提供一個可任意直連的 libgameactivity.so。Project core 保持 C11；若 bridge 或其他依賴引入 C++ object，必須檢查最終 runtime 是否需要 libc++_shared.so。若需要，該 runtime 必須作為 APK packaged dependency 納入 ABI／版本／license／size audit；不得仍宣稱 APK 只有一個 .so。選擇 static C++ runtime 也必須檢查重複 runtime、binary size、exceptions/RTTI 與 ABI 邊界，不得僅為少一個檔案而決定。
+
+**Vulkan 的「直接呼叫」特例：**Android Vulkan loader 位於 public libvulkan.so。可在 instance/device 建立後使用 vkGetInstanceProcAddr／vkGetDeviceProcAddr 取得所需 function pointers，建立明確且版本／extension-aware 的 dispatch table；依 Android Vulkan loader 文件，經 proc-address 得到的指標可避免部分 exported trampoline／dispatch 成本。這只是在 Vulkan loader 所管理的正式路徑內減少呼叫層，不是繞過 loader、HAL 或 driver，也不是直接 link vendor driver。Extension function 必須先確認 extension 已枚舉並 enable，取得非 NULL function pointer 後才能呼叫。禁止手動 dlopen vendor Vulkan driver。
 
 Release package 不能包含：debug symbols、shader compiler、GLSL source（除非明確開發 build）、Vulkan validation layers、test fixtures、Windows .cso、EXE、MinGW DLL 或不使用 texture。Debug package 可帶診斷資訊，但不應把 validation-layer dependency 帶進 production.
+
+### 2.4 ELF dependency closure 與 linker namespace
+
+每個正式 native target 都要建立可重現的 library/symbol ledger，不能只看 CMake target_link_libraries 或 linker 成功：
+
+1. llvm-readelf -h -d -Ws --dyn-syms libsilk_android.so：驗證 ELF64、AArch64、SONAME、DT_NEEDED、RPATH/RUNPATH、undefined dynamic symbols 與 exported symbols。
+2. llvm-nm -D --undefined-only：列出未定義 external symbols；逐一歸屬於 app 自有 object、明確隨 APK 打包的 third-party runtime，或 API 31 可用的 NDK public system library。
+3. 解析所有 packaged .so 的 transitive DT_NEEDED，不能只檢查主 libsilk_android.so。至少包括 GameActivity 相關 native object 可能引入的 C++ runtime。
+4. apkanalyzer／unzip -l 檢查實際 APK 的 lib/arm64-v8a/、DEX、assets、重複／未使用 .so 與 package size；AAB 的 split APK 也要檢查最終交付 ABI。
+5. 將所有 DT_NEEDED 分類成 NDK public system library 或 APK-packaged dependency；任何 libart.so、libandroid_runtime.so、libbinder.so、libgui.so、libutils.so、libcutils.so、libhardware.so、private HAL／vendor GPU driver dependency 都是 FAIL，除非 Android 官方 NDK 對 app 明確公開且該 API 被本專案採用（不得只憑裝置上存在該檔案通過）。
+6. 實際 app process 的 linker namespace 可能允許 system implementation library 作為 dependency，也可能拒絕 private library；dlopen 不會解除 namespace 限制。不得以 LD_LIBRARY_PATH、絕對路徑、copy system .so 或符號猜測規避限制。
+7. 保留工具版本、完整命令、stdout/stderr、APK hash、主 ELF hash、NDK revision、compileSdk/minSdk、每個 dependency 的 provider／API level／用途。遇到 unresolved symbol、namespace denial 或 UnsatisfiedLinkError，先修正 API/provider，不得以忽略錯誤繼續打包。
+
+Android public library 的穩定性以 NDK API contract 為準；system image 中的實際 path、檔案存在與符號表只能用於診斷，不會自動把 private library 變成公開 ABI。
+
+### 2.5 Native API 到 kernel 的權限邊界
+
+- 一般 runtime 路徑採 NDK API → Bionic libc／public library → kernel syscall。例如 pthread synchronization 最終可能使用 futex，clock 透過 kernel timekeeping，file descriptor operation 透過 VFS；這些內部實作不構成本專案可直接依賴的 stable syscall ABI。
+- Android app process 受 package UID／filesystem permission、SELinux app domain 與 seccomp-bpf syscall filter 約束。直接執行 AArch64 svc 或呼叫 generic syscall() 不會取得更高權限、不會繞過 filter／SELinux，也不會讓 app 得以任意開啟 /dev、Binder、GPU 或 vendor device node。
+- 不直接操作 undocumented ioctl、Binder driver protocol、Gralloc／SurfaceFlinger private structs 或 GPU device node。需要系統功能時，使用該功能的 public SDK/NDK API，由 framework／HAL／driver 負責權限檢查與硬體協作。
+- 若某個 public NDK API 內部使用 Binder 或其他 IPC，app 只依賴其 public contract；不將 implementation 中的 libbinder.so、libgui.so 等轉成自身 link dependency。
+- 本專案目前只需要 window/input/assets/logging/Vulkan/thread/time/file APIs；不預設直接 Binder service、camera、media、sensor、networking 或其他 system service integration。未來新增時須建立新的 API/provider/permission/runtime test entry。
 
 ## 3. Android lifecycle／window
 
@@ -661,7 +701,7 @@ Do not claim an Android test PASS without the corresponding artifact/log or repr
 
 ## 15. Not-yet-decided details
 
-- Exact GameActivity release/AAR/Prefab version and whether it is smaller/safer than NativeActivity for this app.
+- Exact GameActivity release/AAR/Prefab version and whether it is smaller/safer than NativeActivity for this app; audit its static native glue and any final libc++_shared.so dependency.
 - Activity orientation/config behavior and whether app supports all rotations or fixed landscape/portrait.
 - Actual Android test device(s), Vulkan 1.1 capability, GPU/driver, thermal policy.
 - Exact swapchain color format/color space and whether HDR is out of scope.
@@ -671,6 +711,8 @@ Do not claim an Android test PASS without the corresponding artifact/log or repr
 - Dynamic upload ring strategy (mapped host-visible vs staging+device-local).
 - Whether GPU timestamp/counter extension available on target device.
 - Whether future GPU compute simulation offers end-to-end improvement.
+- Final API 31 ELF dependency closure after the first NDK/Gradle build, including whether newer Native Window functions require libnativewindow.so, the exact AImageDecoder symbol set from libjnigraphics.so, and any third-party shared runtime.
+- Whether any later feature actually requires app-authorized stable AIDL through libbinder_ndk.so; none is required by the current project scope.
 
 These are decisions for evidence-based implementation; this planning document does not fill them with guessed values.
 
@@ -696,6 +738,18 @@ The following official references were checked for planning; no long verbatim qu
 16. Khronos Group, **The OpenGL Shading Language, Version 4.60.8** — Graeme Leese (Editor), John Kessenich (Author), Dave Baldwin and Randi Rost (Version 1.1 Authors) — https://registry.khronos.org/OpenGL/specs/gl/GLSLangSpec.4.60.html
 17. Khronos Group, **GL_KHR_vulkan_glsl** — https://github.com/KhronosGroup/GLSL/blob/main/extensions/khr/GL_KHR_vulkan_glsl.txt
 18. Khronos SPIR Working Group, **SPIR-V Specification** — https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html
+
+19. Android NDK, **Native APIs** — public native API categories and provider libraries — https://developer.android.com/ndk/guides/stable_apis
+20. Android Open Source Project, **Linker namespace** — app/system linker isolation — https://source.android.com/docs/core/architecture/vndk/linker-namespace
+21. Android Open Source Project, **Android architecture overview** — ART/framework/native libraries/HAL/kernel — https://source.android.com/docs/core/architecture
+22. Android Open Source Project, **Binder overview** — IPC model and process boundaries — https://source.android.com/docs/core/architecture/ipc/binder-overview
+23. Android Open Source Project, **AIDL backends** — stable NDK backend vs unstable CPP backend and app restrictions — https://source.android.com/docs/core/architecture/aidl/aidl-backends
+24. Android Open Source Project, **Application Sandbox** — app UID isolation and seccomp-bpf — https://source.android.com/docs/security/app-sandbox
+25. Android Open Source Project, **Security-Enhanced Linux in Android** — SELinux enforcement — https://source.android.com/docs/security/features/selinux
+26. Android Open Source Project, **Implement Vulkan** — Android loader, proc-address dispatch and vendor driver loading — https://source.android.com/docs/core/graphics/implement-vulkan
+27. Android Open Source Project, **Vulkan architecture** — runtime/driver/kernel boundary — https://source.android.com/docs/core/graphics/arch-vulkan
+28. Android NDK, **Image decoder** — AImageDecoder API and availability — https://developer.android.com/ndk/guides/image-decoder
+29. Android NDK, **Using newer APIs** — symbol availability and dynamic/weak references — https://developer.android.com/ndk/guides/using-newer-apis
 
 ## 17. 本文件不宣稱的事項
 
