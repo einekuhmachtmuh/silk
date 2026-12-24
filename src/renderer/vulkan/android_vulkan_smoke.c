@@ -36,6 +36,8 @@ typedef struct SilkAndroidVulkanSmoke
 	VkSemaphore render_finished;
 	VkFence frame_fence;
 	int device_lost;
+	int swapchain_dirty;
+	VkResult swapchain_status;
 } SilkAndroidVulkanSmoke;
 
 static SilkAndroidVulkanSmoke silk_android_vulkan_smoke;
@@ -955,8 +957,15 @@ static int silk_android_vulkan_present_clear(void)
 		&image_index);
 	if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_ERROR_SURFACE_LOST_KHR)
 	{
+		silk_android_vulkan_smoke.swapchain_status = result;
+		silk_android_vulkan_smoke.swapchain_dirty = 1;
 		silk_android_vulkan_log_result("vkAcquireNextImageKHR", result);
 		return 0;
+	}
+	if (result == VK_SUBOPTIMAL_KHR)
+	{
+		silk_android_vulkan_smoke.swapchain_status = result;
+		silk_android_vulkan_smoke.swapchain_dirty = 1;
 	}
 	if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR)
 	{
@@ -1056,6 +1065,13 @@ static int silk_android_vulkan_present_clear(void)
 	present_info.pImageIndices = &image_index;
 
 	present_result = vkQueuePresentKHR(silk_android_vulkan_smoke.present_queue, &present_info);
+	if (present_result == VK_SUBOPTIMAL_KHR ||
+		present_result == VK_ERROR_OUT_OF_DATE_KHR ||
+		present_result == VK_ERROR_SURFACE_LOST_KHR)
+	{
+		silk_android_vulkan_smoke.swapchain_status = present_result;
+		silk_android_vulkan_smoke.swapchain_dirty = 1;
+	}
 	if (present_result != VK_SUCCESS &&
 		present_result != VK_SUBOPTIMAL_KHR &&
 		present_result != VK_ERROR_OUT_OF_DATE_KHR &&
@@ -1189,8 +1205,10 @@ void silk_android_vulkan_smoke_destroy(void)
 	memset(&silk_android_vulkan_smoke, 0, sizeof(silk_android_vulkan_smoke));
 }
 
-int silk_android_vulkan_smoke_create(ANativeWindow *window)
+static int silk_android_vulkan_smoke_create_internal(ANativeWindow *window, int allow_retry)
 {
+	int present_ok;
+
 	if (window == NULL)
 	{
 		__android_log_write(ANDROID_LOG_ERROR, SILK_ANDROID_VULKAN_LOG_TAG, "Cannot create Vulkan surface without an ANativeWindow.");
@@ -1212,11 +1230,38 @@ int silk_android_vulkan_smoke_create(ANativeWindow *window)
 		return 0;
 	}
 
-	if (!silk_android_vulkan_present_clear())
+	present_ok = silk_android_vulkan_present_clear();
+	if ((!present_ok || silk_android_vulkan_smoke.swapchain_dirty) &&
+		allow_retry &&
+		(silk_android_vulkan_smoke.swapchain_status == VK_SUBOPTIMAL_KHR ||
+		 silk_android_vulkan_smoke.swapchain_status == VK_ERROR_OUT_OF_DATE_KHR ||
+		 silk_android_vulkan_smoke.swapchain_status == VK_ERROR_SURFACE_LOST_KHR))
+	{
+		ANativeWindow *retry_window = silk_android_vulkan_smoke.window;
+		int retry_result;
+
+		__android_log_print(
+			ANDROID_LOG_WARN,
+			SILK_ANDROID_VULKAN_LOG_TAG,
+			"Recreating complete Android surface/swapchain after %s.",
+			silk_android_vulkan_result_name(silk_android_vulkan_smoke.swapchain_status));
+		ANativeWindow_acquire(retry_window);
+		silk_android_vulkan_smoke_destroy();
+		retry_result = silk_android_vulkan_smoke_create_internal(retry_window, 0);
+		ANativeWindow_release(retry_window);
+		return retry_result;
+	}
+
+	if (!present_ok)
 	{
 		__android_log_write(ANDROID_LOG_ERROR, SILK_ANDROID_VULKAN_LOG_TAG, "Vulkan surface/swapchain was created, but the one-shot clear/present test did not complete.");
 		return 0;
 	}
 
 	return 1;
+}
+
+int silk_android_vulkan_smoke_create(ANativeWindow *window)
+{
+	return silk_android_vulkan_smoke_create_internal(window, 1);
 }
