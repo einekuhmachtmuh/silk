@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 
+#include "body_pose.h"
 #include "renderer_pick.h"
 #include "stocking.h"
 
@@ -32,6 +33,9 @@ typedef struct SilkCoreApp
 	SilkSceneGeometry scene;
 	SilkCamera camera;
 	SilkBodyTransform body_transform;
+	SilkBodyPose body_pose;
+	SilkBodySwing body_swing;
+	double animation_time_seconds;
 	SilkStockingPatch stocking_leg_patch;
 	SilkStockingRisePatch stocking_rise_patch;
 	SilkStockingDrag stocking_drag;

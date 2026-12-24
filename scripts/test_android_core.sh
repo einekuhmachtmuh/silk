@@ -30,6 +30,7 @@ if [[ "${SILK_TEST_SANITIZERS:-0}" == "1" ]]; then
 fi
 
 "$compiler" "${compiler_flags[@]}" \
+	"$repo_root/src/body_pose.c" \
 	"$repo_root/src/core_app.c" \
 	"$repo_root/src/math.c" \
 	"$repo_root/src/camera.c" \

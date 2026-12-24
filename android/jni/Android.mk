@@ -7,6 +7,7 @@ LOCAL_SRC_FILES := ../../src/platform/android/android_entry.c \
 	../../src/math.c \
 	../../src/camera.c \
 	../../src/touch_gesture.c \
+	../../src/body_pose.c \
 	../../src/core_app.c \
 	../../src/profile.c \
 	../../src/geometry.c \

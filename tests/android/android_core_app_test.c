@@ -102,6 +102,65 @@ static int silk_test_input_owner_classification(void)
 }
 
 
+static int silk_test_body_swing_response(void)
+{
+	SilkBodySwing swing = {0};
+
+	if (!silk_test_check(
+			silk_body_swing_step(
+				&swing,
+				SILK_CORE_FIXED_STEP_SECONDS,
+				1,
+				(SilkVec3){0.20f, 0.10f, 0.0f},
+				0.5f),
+			"advance held body swing on one fixed substep"))
+		return 0;
+	if (!silk_test_check(
+			swing.offset_x > 0.0 && swing.offset_y > 0.0 &&
+			swing.velocity_x > 0.0 && swing.velocity_y > 0.0 &&
+			swing.tension == 0.5,
+		"held stocking target drives finite body swing and tension"))
+		return 0;
+	if (!silk_test_check(
+			silk_body_swing_step(
+				&swing,
+				SILK_CORE_FIXED_STEP_SECONDS,
+				0,
+				(SilkVec3){0.0f, 0.0f, 0.0f},
+				0.0f) &&
+			swing.tension < 0.5,
+		"released body swing decays its stored pull tension"))
+		return 0;
+
+	return 1;
+}
+
+
+static int silk_test_body_pose_reflex(SilkCoreApp *app)
+{
+	double reflex_balance = 0.0;
+	int geometry_changed = 0;
+
+	if (!silk_test_check(
+			silk_body_pose_advance_reflex(
+				&app->body_pose, 0.055, 1, 0.5f, -1) &&
+			silk_body_pose_advance_reflex(
+				&app->body_pose, 0.055, 1, 0.5f, -1) &&
+			silk_body_pose_get_reflex_balance(&app->body_pose, &reflex_balance) &&
+			fabs(reflex_balance) > 0.0,
+		"display-clock reflex develops a signed bilateral response"))
+		return 0;
+	if (!silk_test_check(
+			silk_body_pose_apply(
+				&app->body_pose, &app->scene, NULL, NULL, &geometry_changed) &&
+			geometry_changed == 1,
+		"body pose atomically updates both leg charts and colliders"))
+		return 0;
+
+	return 1;
+}
+
+
 static int silk_test_make_stocking_pick(
 	const SilkStockingMesh *mesh,
 	SilkRendererPick *pick)
@@ -278,7 +337,9 @@ static int silk_test_core_drag_and_fixed_step(SilkCoreApp *app)
 		return 0;
 	if (!silk_test_check(
 			silk_core_app_advance_frame(app, half_step) &&
-			app->last_frame_substep_count == 0u,
+			app->last_frame_substep_count == 0u &&
+			isfinite(app->animation_time_seconds) &&
+			isfinite((double)app->body_transform.rotation_z_radians),
 			"fixed-step accumulator retains a half step"))
 		return 0;
 	if (!silk_test_check(
@@ -379,6 +440,7 @@ int main(void)
 		goto cleanup;
 
 	if (!silk_test_check(
+			app.body_pose.initialized == 1 && app.body_pose.state != NULL &&
 			app.scene.torso.initialized == 1 &&
 			app.scene.leg_skin[0].vertex_count > 0u &&
 			app.scene.leg_skin[1].vertex_count > 0u &&
@@ -387,6 +449,11 @@ int main(void)
 			app.scene.briefs.vertex_count > 0u &&
 			app.scene.skirt_simulation.initialized == 1,
 			"all initial body/hosiery/briefs/skirt CPU geometry exists"))
+		goto cleanup;
+
+	if (!silk_test_body_swing_response())
+		goto cleanup;
+	if (!silk_test_body_pose_reflex(&app))
 		goto cleanup;
 
 	if (!silk_test_check(
