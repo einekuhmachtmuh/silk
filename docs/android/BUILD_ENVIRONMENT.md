@@ -43,11 +43,18 @@ JDK major version 不在腳本內硬編碼。它必須與 repo 所鎖定的 Grad
 
 ## 3. CMake and Ninja decision
 
-本 branch 的 `docs/WORK_PROMPT.txt` 與 IMPLEMENT_PLAN 已指定 **CMake + Gradle externalNativeBuild**。因此不能在不修改既有架構決策的情況下，直接移除 CMake。
+本 branch 的 `docs/WORK_PROMPT.txt` 與 IMPLEMENT_PLAN 已指定 **CMake + Gradle externalNativeBuild**。因此本次腳本依既定決策檢查 CMake。
 
-Android Gradle Plugin 透過 externalNativeBuild 呼叫 CMake；Android SDK 的 CMake package 同時提供 Ninja generator。這兩者是本 branch 選定的 native build path 的工具依賴。腳本不會另外從 MSYS2 安裝一套 CMake/Ninja，也不會手動呼叫兩套 build system；由 Gradle Wrapper 統一控制 CMake configure/build、NDK Clang、Ninja 與 APK packaging。應用程式不需要直接依賴 Ninja 的 CLI 或自行維護 Ninja build commands。
+這不是 Android NDK 或 Gradle 的普遍硬性要求：Android Gradle Plugin 的 `externalNativeBuild` 官方支援 CMake 與 `ndkBuild` 兩種 backend；Android 官方也明確指出，只使用 `ndk-build` 時不需要安裝 CMake。若改採 `ndk-build`，可使用 NDK 內的 `ndk-build.cmd`／`Android.mk`，避開 CMake 與 Ninja，但必須先同步修改 WORK_PROMPT、Plan、Detail、CMakeLists 檢查及 Gradle wiring，不能只在 build.sh 偷換 backend。
 
-若未來要完全排除 CMake，必須先正式修改 WORK_PROMPT／Plan／Detail，評估 ndk-build 是否能滿足 source graph、Gradle integration、debug test targets 與 shader build gates；本次不自行偏離既定決策。
+目前既定的 CMake 路徑由 Gradle Wrapper 管理 CMake configure/build 與 NDK Clang；AGP 的 CMake build command 使用 Ninja generator，Android SDK CMake package 內含相應 Ninja executable。故本 branch 現階段需安裝指定 SDK CMake package 與其 Ninja；不需要另外從 MSYS2 安裝另一套 CMake/Ninja，也不由 shell script 自行維護第二套 build graph。
+
+官方依據：
+- Android Developers, **Link Gradle to your native library** — https://developer.android.com/studio/projects/gradle-external-native-builds.html
+- Android NDK, **CMake** — https://developer.android.com/ndk/guides/cmake.html
+- Android Developers, **Install and configure the NDK and CMake** — https://developer.android.com/studio/projects/install-ndk
+
+若要完全排除 CMake/Ninja，下一步應先批准改採 `ndk-build`，再一起更新上述架構文件與 scripts；本次不自行偏離 WORK_PROMPT。
 
 ## 4. Gradle project contract
 
