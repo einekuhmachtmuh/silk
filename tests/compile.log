@@ -8,6 +8,40 @@
 [android-env] NDK project prerequisites found. Build orchestration can proceed.
 [android-env] This check does not establish that the selected NDK/SDK tools successfully compile or package the application.
 make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Install        : libsilk_android.so => E:\android\silk\build\android\debug\ndk\libs/arm64-v8a/libsilk_android.so
+[arm64-v8a] Install        : libsilk_android.so => E:/android/silk/build/android/debug/ndk/libs/arm64-v8a/libsilk_android.so
 make: Leaving directory 'E:/android/silk/android'
-android/res/values/strings.xml: error: bad resource path.
+Verifying alignment of E:/android/silk/build/package/debug/silk-debug-aligned.apk (4)...
+      49 AndroidManifest.xml (OK - compressed)
+     964 resources.arsc (OK)
+   16384 lib/arm64-v8a/libsilk_android.so (OK)
+Verification successful
+Verifying alignment of E:/android/silk/dist/silk-debug.apk (4)...
+      49 AndroidManifest.xml (OK - compressed)
+     968 resources.arsc (OK)
+   16384 lib/arm64-v8a/libsilk_android.so (OK)
+   35330 META-INF/ANDROIDD.SF (OK - compressed)
+   35693 META-INF/ANDROIDD.RSA (OK - compressed)
+   36815 META-INF/MANIFEST.MF (OK - compressed)
+Verification successful
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): false
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+V3.0 Signer: certificate DN: CN=Android Debug, O=Android, C=US
+V3.0 Signer: certificate SHA-256 digest: 8eb88ecbc9de67abd95ef4970d99f0c370cfaf499eb3fb485b8324cf91c94d34
+V3.0 Signer: certificate SHA-1 digest: 022747884b5a02822676d1c71cf3abb09ac9d2d8
+V3.0 Signer: certificate MD5 digest: eaf9b65b46d4ab41f6dabb9e9a2aaa9c
+V3.0 Signer: key algorithm: RSA
+V3.0 Signer: key size (bits): 2048
+V3.0 Signer: public key SHA-256 digest: 1db11c3be00ccf72e47621d1f02d741808d192b495e00617b40bb098fece87f4
+V3.0 Signer: public key SHA-1 digest: d496dd6c239bc33fcf192ed1e619997d2a614342
+V3.0 Signer: public key MD5 digest: 8b4d8ac6af54e5f1003541306e0dccfc
+[android-build] debug APK: /e/android/silk/dist/silk-debug.apk
+[android-build] applicationId=com.github.einekuhmachtmuh.silk; ABI=arm64-v8a; minSdk/targetSdk=31/31
+[android-build] Packaged runtime assets: 0
+[android-build] APK signature, ZIP alignment, native library/assets presence and ELF dynamic section checks passed.
