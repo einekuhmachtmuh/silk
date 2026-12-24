@@ -18,7 +18,7 @@
 ## 留在 docs/ 根目錄
 
 - `GITHUB_MARKDOWN_LATEX_RULES.txt`：通用 Markdown／數學排版規則，與平台無關，不需複製或改寫。
-- `WORK_PROMPT.txt`、`WORK_STATUS.md`、`WORK_LOG.md`、`LAST_WORK_REPORT.md`：核心工作提示、歷史狀態與工作紀錄；依使用者要求本輪不修改、不搬移。
+- `WORK_PROMPT.txt`、`WORK_STATUS.md`、`WORK_LOG.md`、`LAST_WORK_REPORT.md`，以及 `android/WORK_STATUS.md`：核心工作提示、歷史狀態與工作紀錄；依使用者要求本輪不修改、不搬移。
 - 其他根目錄文件若未列入遷移，不代表其內容已被證明適用 Android；本索引記錄本輪已審查範圍與處置。
 
 ## 路徑相容性
