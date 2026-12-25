@@ -1091,39 +1091,7 @@ performed only after its fence wait. Construction uses a temporary owner and
 failure cleanup; teardown destroys the pool/buffers/mappings before the
 descriptor-set layout and device.
 
-### 22.11 Current renderer boundary before the material passes
-
-The Android renderer now has a continuous frame entry point,
-`silk_android_vulkan_smoke_render_frame()`, called from the NativeActivity
-Choreographer callback after `silk_core_app_advance_frame()` and
-`silk_core_app_update_derived_data()` have succeeded.
-
-- The swapchain has one depth image/memory/view per swapchain image. The depth
-  format is selected from D32_SFLOAT, D24_UNORM_S8_UINT and D16_UNORM by
-  querying optimal-tiling depth-attachment support. Render pass and
-  framebuffers bind color plus depth; the opaque bootstrap pipeline enables
-  depth test/write with LESS_OR_EQUAL.
-- The frame records host-write-to-vertex/index/uniform buffer barriers,
-  dynamic viewport/scissor, pipeline and per-slot descriptor binding,
-  vertex/index buffer binding, push constants and `vkCmdDrawIndexed()` for
-  each non-transparent mesh range.
-- The current ABI-v1 shader is still a bootstrap shader. All opaque meshes use
-  one flat push-constant color/material value. Meshes carrying the transparent
-  flag (currently hosiery) are intentionally skipped; drawing them through
-  this opaque pass would produce incorrect alpha/transmission and depth-write
-  behavior. No claim is made that the project's 120D hosiery appearance has
-  been rendered.
-- A stale/suboptimal acquire or present causes the frame loop to stop, rebuild
-  the complete surface/swapchain renderer and resume only after successful
-  creation. NativeActivity does not schedule frames until the Vulkan renderer
-  is marked ready. Window termination destroys the renderer and clears that
-  readiness state.
-
-This is the first real scene draw path, not final visual acceptance. Material
-textures, the hosiery alpha/transmission/yarn shader, correct material-specific
-passes, and image-based visual comparison remain outstanding. The earlier
-one-shot black-clear and geometry-upload logs predate this frame path; they are
-not evidence that these indexed draws compile or run.
+### 22.11 Current renderer boundary: ordered transparent HOSIERY bootstrap
 
 ### 22.12 NDK failure isolation and complete compiler-output retention
 

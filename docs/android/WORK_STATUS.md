@@ -13,7 +13,7 @@
 
 ## 1. 狀態摘要
 
-本 branch 由指定的 Windows stable branch 建立。下方初始狀態表保留規畫起點的紀錄；其後的 build scaffold、package structure 與文件更新按日期追加。Windows source、HLSL、既有 textures 與歷史 logs 不因 Android 前置建置工作而改寫。
+本 branch 由指定的 Windows stable branch 建立。下方狀態表按 2026-12-25 的 source、user-reported device tests 與可讀取的 build/debug artifacts 更新。Windows source、HLSL、既有 textures 與歷史 logs 不因 Android 移植工作而改寫；本輪未改寫 tests/compile.log、tests/debug.log 或 tests/test_draw_debug1.jpg。
 
 | 工作項目 | 狀態 | 說明 |
 |---|---|---|
@@ -25,15 +25,15 @@
 | source 平台相依盤點 | 完成 | 依 include、型別、API 與模組責任分類 |
 | 建立本 branch | 完成 | 由 native-d3d11-stable-0.0 建立 |
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
-| Android ndk-build target | Prior Debug native build/package completed for an earlier ABI-v1 smoke/resource snapshot | `tests/compile.log` (82 lines; blob `b2873bd09cdac53d8ccff781495b6d89ed5d4a7f`) records NDK 30.0.16248370, SDK 31, arm64-v8a native link, SPIR-V 1.3 ABI validation, APK ZIP alignment and v3 signature. It predates this task's depth attachments, per-frame draw and NativeActivity render integration. Current branch source has not been rebuilt |
-| Android C source port | CPU scene/picker/drag/body-pose and 11-mesh inventory are integrated; the owned ABI-v1 geometry packer and host fixtures have been added | The packer copies position/normal to 24-byte vertices and preserves local-index ranges. New host fixtures are source-only until the host runner is executed |
+| Android ndk-build target | User-provided Debug build/package PASS for the prior opaque-renderer snapshot; later transparent-HOSIERY commits are not in that build | `tests/compile.log` (114 lines; blob `6843c122f3268e90081bcd48019b3f6221693219`) records NDK 30.0.16248370, SDK 31, arm64-v8a link, SPIR-V 1.3 validation, APK alignment and v3 signature. The log predates the transparent-pass commits made in this turn; it is not build evidence for the current HEAD |
+| Android C source port | CPU scene/picker/drag/body-pose, 11-mesh inventory, legacy-compatible HOSIERY camera-order helper and host ordering fixtures are integrated | The packer still uploads ABI-v1 position/normal only. HOSIERY sorting reproduces the legacy yaw score and validates left/right role mapping; host fixtures have not been run in this execution |
 | POSIX host regression runners | MSYS2 host scripts now require CLANG64 and default to `/clang64/bin/clang.exe`; sanitizer mode verifies matching compiler-rt artifacts | Linux retains `CC`/`cc`; MSYS2 rejects UCRT64 and non-CLANG64 Clang targets. Host runners have not been rerun after this migration |
-| Vulkan renderer | First depth-tested opaque bootstrap draw is source-integrated: two frame slots, per-slot geometry/UBO, descriptors, host-write barriers, depth attachments, indexed draws, swapchain recreation and Debug profiling | Transparent HOSIERY meshes are skipped; ABI-v1 shader has no final material textures, alpha/transmission or yarn response. No environment checker, NDK build, validation-layer run or device test has been executed for this source snapshot |
-| Android APK | The previous source snapshot has saved Debug APK package/signature success; the user reported installing and launching that APK with a black screen | `tests/compile.log` records the old APK's ARM64 link, alignment and v3 signature. It predates the current renderer and was not rebuilt, packaged or installed during this task. No current APK artifact is available from this execution |
-| Android 實機測試 | Earlier Xiaomi Android 12 session records surface/swapchain smoke, resize and input events, but no scene draw | `tests/debug.log` (167 lines; blob `10c562792a5a0c6d35468597ef32928fdd8fc251`) is timestamped `2026-12-25T08:39:12Z`, records model `22041219NY`, Mali-G57 MC2 and Vulkan 1.1.177. Its probe header says physical-device diagnostics only; later runtime events separately record surface/swapchain and geometry-upload smoke. It ends with `APP_CMD_DESTROY`, without `SESSION_END`; it predates the current draw path |
-| Camera/garment touch input | source integration；既有裝置 session 有部分輸入事件 | `debug.log` 有 CAMERA、STOCKING_DRAG 及 DRAG_END；這不是本輪 loader 的驗證，也不提供可見 mesh deformation 證據 |
+| Vulkan renderer | Opaque indexed rendering plus an ordered two-sided transparent HOSIERY bootstrap pass are source-integrated; per-pass Debug CPU/GPU profiling is added | HOSIERY uses per-leg far-to-near ordering, back-face then front-face draws, alpha blending, depth-test on/depth-write off. Preview opacity is an explicitly uncalibrated 0.50 constant. Current HEAD has not been built or device-validated; no final yarn/UV/stretch/transmission shader or calibrated material exists |
+| Android APK | User reports that the saved Debug APK was installed and launched successfully on the phone | The 114-line build log records native link, SPIR-V validation, APK alignment and v3 signing. Neither the log nor the screenshot identifies an exact source SHA for that APK; it predates this turn's new transparent renderer, so it cannot establish current-HEAD build/install success |
+| Android 實機測試 | User reports successful Debug APK install/launch, visible skirt/leg geometry, normal skirt dragging and camera yaw/pitch/roll/zoom | `tests/debug.log` (187 lines; blob `665a389ed5b360367e198b0a2b1a37e3db0ce564`) records Xiaomi 22041219NY / Android 12 API 31 / Mali-G57 MC2 / Vulkan 1.1.177, surface/swapchain initialization, skirt/stocking drag events and `SESSION_END status=normal`. `tests/test_draw_debug1.jpg` (blob `a596853f7334f818081880be130bb2ce53b4d56d`) shows visible grey garment/leg geometry. Camera yaw/pitch/roll/zoom success is the user's manual report, not inferred from logcat. All these artifacts predate the transparent-pass changes in current HEAD |
+| Camera/garment touch input | Prior APK interaction acceptance reported by user; current source retains the touch/owner implementation unchanged | User reports normal skirt dragging and single-/multi-touch yaw, pitch, roll and zoom. The device log records garment drag events. This is not a test of current HEAD because the latest renderer source was committed after the APK test |
 | CPU frame loop | CPU simulation and derived-data updates now precede the Vulkan frame call in NativeActivity | Choreographer callback advances the authoritative CPU frame, updates derived data, then invokes the renderer only when the surface/swapchain is ready. Stale/suboptimal acquire/present triggers full renderer recreation; this source path has not been built or device-tested |
-| 視覺／物理驗收 | 未執行 | Source now records indexed draws for non-transparent meshes through a depth-tested bootstrap pass, but no current-device output has been observed. Transparent hosiery and final material-specific passes are not implemented; no visual or physical acceptance is claimed |
+| 視覺／物理驗收 | Partial renderer source integration; final optical/visual acceptance remains open | Current HEAD records transparent two-sided HOSIERY draws, but no build/device screenshot exists for these new draws. UV, wale/stretch response, yarn/fiber detail, shadow integration, calibrated transmission/coverage and image-based comparison remain outstanding; no 120D physical-material claim is made |
 
 
 
@@ -1329,3 +1329,37 @@ Source commits:
 Documentation commits:
 - `4e79fff4aebf3ec6d273305ec7424ff949264ede` — implementation detail.
 - `f7afa58d697ccfa392013a7cb4199265a184d420` — implementation plan.
+
+## 41. Ordered transparent HOSIERY renderer bootstrap (2026-12-25)
+
+### Source changes
+
+- Added `silk_renderer_scene_hosiery_order()` as a pure CPU helper. It derives horizontal yaw from the authoritative camera forward vector and preserves the legacy rule `0.78 * sin(yaw) + 0.10 * cos(yaw) > 0`; its outputs are the left/right mesh roles in far-to-near order. Host fixtures cover default yaw, quarter yaw, half-turn swap and roll invariance.
+- Generalized the Vulkan graphics-pipeline factory without changing the opaque pipeline state. The opaque bootstrap remains no-cull, blend-disabled, depth-test enabled and depth-write enabled. HOSIERY owns a pair of pipelines: back-face pass culls front faces; front-face pass culls back faces. Both enable source-alpha blending, depth test and LESS_OR_EQUAL, while disabling depth writes.
+- The frame command buffer records all opaque meshes first. It then validates each HOSIERY role, material, side mapping and required mesh flags before issuing per-leg back-face then front-face indexed draws in far-to-near order. The shader uses the existing push-constant spare component to flip normals for back-facing fragments; the C/GLSL push-constant ABI and vertex layout are unchanged.
+- The current material values are bootstrap-only: legacy dark RGB and `SILK_ANDROID_VULKAN_HOSIERY_PREVIEW_OPACITY=0.50`. This alpha is not derived from 120D, coverage, porosity, fiber diameter, fabric thickness or measured transmission.
+- Debug profiling now separates opaque and HOSIERY GPU timestamp scopes and tracks HOSIERY CPU command-recording time. Samples remain bounded to 120 observations and report p50/p95/p99. All timing fields, query pools and commands remain under `SILK_DEBUG`.
+- `scripts/check_android_env.sh` gained source assertions for the sort expression, host regression, material/side validation, two face pipelines, source-over blend, no transparent depth writes, shader back-face correction and per-pass timing.
+
+### Recursive impact review
+
+- The authoritative scene, simulation, skirt/stocking solvers, CPU picker, NativeActivity touch ownership, camera update and fixed-step ordering were not changed.
+- The geometry packer and GPU buffer ABI remain the existing position/normal-only ABI-v1. No new translation unit or Android.mk entry was added.
+- The original opaque pipeline keeps depth writes enabled. The transparent pipeline pair is separately owned, created after the render pass and destroyed before the pipeline layout, shader modules and render pass. Partial pair creation destroys the first pipeline if the second fails.
+- The per-frame path does not add queue/device idle waits. Per-slot timestamp query pools are reset and collected only after the corresponding frame-slot fence has completed.
+- `vkCmdWriteTimestamp` is recorded inside the render-pass instance; Vulkan reference documentation identifies its render-pass scope as Both: https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdWriteTimestamp.html.
+
+### Verification boundary
+
+- Existing `tests/compile.log`, `tests/debug.log` and `tests/test_draw_debug1.jpg` were read and left unchanged. They document the user's prior Debug build/device run, not the transparent-pass source now at HEAD.
+- The user reports that the prior APK installed/launched and that skirt dragging plus yaw/pitch/roll/zoom worked. The screenshot shows visible garment/leg geometry. The log contains drag events and a normal session-end marker.
+- This execution did not have NDK/SDK, MSYS2 CLANG64, adb or a connected phone. The new host regression, full checker, Debug/Release NDK build, APK signing/package, installation, validation layers and real-device screenshot were not run. Current HEAD is therefore source-integrated, not build-PASS or device-PASS.
+- Final 120D hosiery rendering remains incomplete: the current ABI has no UV/wale/stretch vertex streams, texture sampling, yarn/fiber response, calibrated alpha/transmission, skin/yarn shadow pass, color-space validation or reference-image metrics.
+
+### Commits
+
+- `37cc03aec0f7879bcf13799f608933b148887ecc` — camera-relative HOSIERY ordering and host regression.
+- `3201d69024a16fef29b555bf909ddde875c605f1` — transparent double-sided pipeline variants.
+- `da5e53745b1f3955d7fcb0074569a2b28f059ba4` — ordered transparent draw integration.
+- `11334b4db928529bb037527c7557331f29bd7a1b` — per-pass GPU and CPU profiling.
+- `f99356736aa2a9a7f7ce83d93c2393efa3c6cbea` and `2d482a7c98d1ecd0243a733aa91a850eba8ab3d8` — query-scope correction and mesh identity/side checks.
