@@ -1890,8 +1890,8 @@ int silk_android_vulkan_smoke_render_frame(const SilkCoreApp *core_app)
 		prepare_end_ns >= prepare_start_ns &&
 		timings != NULL)
 	{
-		timings->scene_prepare_ns = prepare_end_ns - prepare_start_ns;
-		timings->valid_mask |= SILK_ANDROID_VULKAN_TIMING_SCENE_PREPARE;
+		timings->upload_prepare_ns = prepare_end_ns - prepare_start_ns;
+		timings->valid_mask |= SILK_ANDROID_VULKAN_TIMING_UPLOAD_PREPARE;
 	}
 #endif
 
