@@ -1395,3 +1395,77 @@ Documentation commits:
 
 - `95810a1530ee7aca7fcbe0db22ef6fc5605236d5` — fix HOSIERY source assertion grep mode.
 
+
+
+## 43. 2026-12-25 HOSIERY back-face pipeline preflight assertion false negative
+
+### Root cause
+
+- The reported diagnostic came from the first back-face assertion in
+  `scripts/check_android_env.sh`. It still searched for the exact text
+  `VK_CULL_MODE_FRONT_BIT, VK_TRUE, VK_FALSE`.
+- The actual factory signature is ordered as
+  `cull_mode, front_face, blend_enabled, depth_write_enabled`. Commit
+  `44dca459039bde4082c0d2322624a37133ef03c6` added the
+  `VkFrontFace front_face` parameter and passed
+  `VK_FRONT_FACE_CLOCKWISE` between the cull and blend arguments, but the
+  original back-face assertion was not updated. Fixed-string grep therefore
+  rejected the valid four-argument sequence.
+- The Vulkan state mapping is correct in
+  `src/renderer/vulkan/scene_graphics_pipeline.c`:
+  `color_blend_attachment.blendEnable = blend_enabled` and
+  `depth_stencil_info.depthWriteEnable = depth_write_enabled`. Both HOSIERY
+  factory calls pass `VK_TRUE` for blending and `VK_FALSE` for depth writes.
+  This was a stale checker predicate, not evidence of an incorrect pipeline.
+- `scripts/build.sh:42` only invokes the environment checker and propagates
+  its nonzero status; it is not the cause.
+
+### Change
+
+- Updated the back-face assertion to match the current full argument sequence,
+  including `VK_FRONT_FACE_CLOCKWISE`; removed the now-duplicate stale/new
+  back-face assertion.
+- Added a static assertion that the factory applies `blend_enabled` to
+  `color_blend_attachment.blendEnable`. The existing depth-write mapping
+  assertion remains.
+- Left Vulkan renderer code, pipeline behavior, shader sources/ABI, Android
+  build graph, simulation, input, assets and package metadata unchanged.
+
+Source commit:
+- `db251a604a7bc3d4394f16048d3ec8143bcb7108` — fix stale HOSIERY back-face
+  pipeline assertion.
+
+### Recursive impact review
+
+- Rechecked both pipeline factory calls and the generic state assignments:
+  the back-face pass culls front faces; the front-face pass culls back faces;
+  both use clockwise front-face classification for the negative-height
+  viewport, enable source-alpha blending, depth-test, and disable depth writes.
+- Rechecked the renderer call/lifetime path: the pipeline pair is created
+  against the current render pass after its layout and shader modules exist;
+  partial creation destroys the first handle if the second creation fails.
+  Teardown destroys the HOSIERY pair before the shared pipeline layout, shader
+  modules and render pass. No ownership or synchronization path was changed.
+- `scripts/build.sh:42`, `src/renderer/vulkan/scene_graphics_pipeline.c/.h`,
+  `src/renderer/vulkan/android_vulkan_smoke.c`, `android/jni/Android.mk`,
+  shaders, CPU simulation, scene geometry, touch/input, assets and package
+  metadata were not modified.
+- Read `tests/compile.log` (114 lines) and `tests/debug.log` (187 lines);
+  both remain unchanged and are historical evidence for earlier source
+  snapshots, not verification of this checker correction.
+
+### Verification boundary
+
+- Reproduced the old fixed-string assertion returning status 1 against the
+  current factory-call signature.
+- Verified that the corrected back-face and existing front-face assertions
+  match the current source, and that the blend/depth-write parameter mappings
+  are present.
+- Ran `bash -n` on the modified assertion block successfully and read back the
+  committed checker from GitHub.
+- The complete `scripts/check_android_env.sh --build`, full-script
+  `bash -n`, NDK Debug/Release build, APK packaging/install, Vulkan validation
+  layer and physical-device test were not run here. This execution has no local
+  repository checkout or pinned MSYS2 CLANG64 / Android NDK / SDK environment.
+  Do not mark the complete preflight, current build or device rendering as
+  PASS based on the focused assertion test.
