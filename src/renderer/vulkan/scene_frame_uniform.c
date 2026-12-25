@@ -1,0 +1,79 @@
+#include "scene_frame_uniform.h"
+
+#include <math.h>
+#include <stddef.h>
+
+int silk_vk_scene_frame_uniform_build(
+	const SilkCamera *camera,
+	float aspect_ratio,
+	const float light_direction[3],
+	float ambient_intensity,
+	float diffuse_intensity,
+	SilkVkFrameUniform *uniform_out)
+{
+	SilkVkFrameUniform pending = {0};
+	float row_major_view_projection[16];
+	double light_length_squared;
+	size_t index;
+
+	if (camera == NULL ||
+		light_direction == NULL ||
+		uniform_out == NULL ||
+		!isfinite((double)aspect_ratio) ||
+		aspect_ratio <= 0.0f ||
+		!isfinite((double)light_direction[0]) ||
+		!isfinite((double)light_direction[1]) ||
+		!isfinite((double)light_direction[2]) ||
+		!isfinite((double)ambient_intensity) ||
+		!isfinite((double)diffuse_intensity) ||
+		ambient_intensity < 0.0f ||
+		diffuse_intensity < 0.0f)
+	{
+		return 0;
+	}
+
+	light_length_squared =
+		(double)light_direction[0] * (double)light_direction[0] +
+		(double)light_direction[1] * (double)light_direction[1] +
+		(double)light_direction[2] * (double)light_direction[2];
+	if (!isfinite(light_length_squared) || light_length_squared <= 1.0e-24)
+	{
+		return 0;
+	}
+
+	if (!silk_camera_build_orthographic_mvp(
+			camera,
+			aspect_ratio,
+			SILK_CAMERA_RENDER_NEAR_PLANE,
+			SILK_CAMERA_RENDER_FAR_PLANE,
+			row_major_view_projection))
+	{
+		return 0;
+	}
+
+	/*
+	 * The camera's row-major bytes are the GLSL column-major bytes for M^T.
+	 * Preserve their order: GLSL interprets element [column * 4 + row] as
+	 * matrix(row, column), yielding the column-vector equivalent of the
+	 * camera's row-vector transform.
+	 */
+	for (index = 0u; index < 16u; ++index)
+	{
+		pending.view_projection[index] = row_major_view_projection[index];
+	}
+
+	pending.body_model[0] = 1.0f;
+	pending.body_model[5] = 1.0f;
+	pending.body_model[10] = 1.0f;
+	pending.body_model[15] = 1.0f;
+
+	pending.light_direction[0] = light_direction[0];
+	pending.light_direction[1] = light_direction[1];
+	pending.light_direction[2] = light_direction[2];
+	pending.light_direction[3] = 0.0f;
+	pending.lighting[0] = ambient_intensity;
+	pending.lighting[1] = diffuse_intensity;
+
+	*uniform_out = pending;
+	return 1;
+}
