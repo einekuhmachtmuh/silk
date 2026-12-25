@@ -22,7 +22,9 @@ host_os="$(uname -s)"
 case "$host_os" in
 	MSYS*|MINGW*|CYGWIN*)
 		host_kind=windows
-		[[ "${MSYSTEM:-}" == "UCRT64" ]] || fail "Use the MSYS2 UCRT64 environment (MSYSTEM=UCRT64)."
+		[[ "${MSYSTEM:-}" == "CLANG64" ]] || fail "Use the MSYS2 CLANG64 environment (MSYSTEM=CLANG64)."
+		[[ -x /clang64/bin/clang.exe ]] || fail "MSYS2 CLANG64 clang.exe is missing: /clang64/bin/clang.exe"
+		[[ -x /clang64/bin/clang++.exe ]] || fail "MSYS2 CLANG64 clang++.exe is missing: /clang64/bin/clang++.exe"
 		command -v cygpath >/dev/null 2>&1 || fail "cygpath is required in MSYS2."
 		command -v powershell.exe >/dev/null 2>&1 || fail "Windows PowerShell is required to invoke NDK/APK batch scripts."
 		shader_host=windows-x86_64
@@ -34,7 +36,7 @@ case "$host_os" in
 		shader_host=linux-x86_64
 		executable_suffix=
 		;;
-	*) fail "Unsupported build host: $host_os (supported: Linux x86_64 and MSYS2 UCRT64)." ;;
+	*) fail "Unsupported build host: $host_os (supported: Linux x86_64 and MSYS2 CLANG64)." ;;
 esac
 
 for tool in find grep sed sort head zip unzip; do
