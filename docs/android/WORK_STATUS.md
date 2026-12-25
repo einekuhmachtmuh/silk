@@ -1518,6 +1518,7 @@ Source commit:
 - NDK r30 header deprecated attribute 的原文：`Calls to app_dummy are no longer necessary.`
   - 核實翻譯：不再需要呼叫 `app_dummy()`。
   - Official header: https://android.googlesource.com/toolchain/prebuilts/ndk/r30/+/refs/heads/androidx-lifecycle-release/sources/android/native_app_glue/android_native_app_glue.h
+- Clang Compiler User's Manual 的 **Controlling Diagnostics via Pragmas** 說明 diagnostic pragma 可限制 warning policy 到局部區段，push/pop 會保存並還原先前 diagnostic state。URL: https://clang.llvm.org/docs/UsersManual.html#controlling-diagnostics-via-pragmas
 - NDK r30 module 的原始 build flag：`LOCAL_EXPORT_LDFLAGS := -u ANativeActivity_onCreate`
   - 意義：向 consuming target 匯出 linker 的 `-u` 選項，要求保留 `ANativeActivity_onCreate` symbol。
   - Official module Android.mk: https://android.googlesource.com/toolchain/prebuilts/ndk/r30/+/refs/heads/androidx-lifecycle-release/sources/android/native_app_glue/Android.mk
@@ -1527,7 +1528,7 @@ Source commit:
 - `src/platform/android/android_entry.c`
   - 移除 `android_main()` 中唯一的 `app_dummy();` 呼叫。
   - NDK header include 前後使用 Clang diagnostic push/pop，只在該 include scope 忽略 `-Wstrict-prototypes`，處理 NDK r30 header 自身的舊式 prototype。沒有全域關閉 warning，也沒有忽略 deprecated warning。
-  - Commit `d8c8d935843837a878a566a4fe1988be5673cc78`.
+  - Commits `d8c8d935843837a878a566a4fe1988be5673cc78`、`39faef1e0abbe73327961c47f7dc31c94ed585fc`（補充 pragma scope 註解）。
 - `scripts/check_android_env.sh`
   - 確認 NDK `android_native_app_glue/Android.mk` 存在且匯出 `-u ANativeActivity_onCreate`。
   - 確認 app target 繼續 link/import `android_native_app_glue`、header-local pragma 存在，且 `android_entry.c` 不再呼叫 `app_dummy()`。
