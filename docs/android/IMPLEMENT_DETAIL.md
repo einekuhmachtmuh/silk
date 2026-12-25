@@ -1093,6 +1093,62 @@ descriptor-set layout and device.
 
 ### 22.11 Current renderer boundary: ordered transparent HOSIERY bootstrap
 
+The NativeActivity Choreographer callback calls
+`silk_android_vulkan_smoke_render_frame()` only after
+`silk_core_app_advance_frame()` and
+`silk_core_app_update_derived_data()` succeed.
+
+- The swapchain owns one depth image/memory/view per swapchain image. The
+  render pass and framebuffers bind color plus depth. The opaque bootstrap
+  pipeline keeps depth test/write enabled with LESS_OR_EQUAL.
+- ABI-v1 geometry keeps the existing position/normal vertex format, per-slot
+  geometry buffers and per-slot frame UBO/descriptor set. Host-write barriers
+  publish vertex/index/uniform writes before draw.
+- `silk_renderer_scene_hosiery_order()` consumes `SilkCamera.yaw_radians`,
+  an explicit world-up yaw accumulator updated by `silk_camera_rotate()`.
+  Pitch and roll do not modify it. This avoids reconstructing yaw from the
+  camera forward vector, whose horizontal projection becomes singular at a
+  pitch pole. The helper preserves the legacy
+  `0.78 * sin(yaw) + 0.10 * cos(yaw) > 0` decision and the left/right
+  near/far mapping. Host fixtures cover default yaw, quarter-turn, half-turn,
+  roll invariance and near-vertical pitch.
+- The opaque mesh loop skips transparent-flagged ranges. After opaque draws,
+  each HOSIERY range is checked for role, material, side mapping and the
+  `TRANSPARENT | DOUBLE_SIDED | DEPTH_WRITE_DISABLED` flags. The renderer
+  records legs far-to-near, then draws each leg's back faces before front faces.
+- The transparent pair consists of a back-face pipeline (front faces culled)
+  and a front-face pipeline (back faces culled). Both enable source-alpha
+  blending and depth testing with LESS_OR_EQUAL, while disabling depth writes.
+  The fragment shader flips the interpolated normal on back-facing fragments
+  when push-constant `parameters.y` enables the two-sided HOSIERY variant.
+- Preview RGB retains the legacy dark HOSIERY value and
+  `SILK_ANDROID_VULKAN_HOSIERY_PREVIEW_OPACITY` remains an explicitly
+  uncalibrated 0.50. It is not inferred from 120D, denier, coverage, porosity,
+  fiber diameter, fabric thickness or measured transmission.
+- The ABI-v1 vertex format still carries position/normal only. No UV/wale/
+  stretch streams, knit/yarn textures, fiber response, measured transmission,
+  HOSIERY-specific skin/yarn shadow pass or validated color-space path exists.
+- Debug profiling owns four timestamp queries per frame slot (opaque begin/end,
+  HOSIERY begin/end), collected only after the associated frame-slot fence.
+  Bounded per-scope samples report p50/p95/p99; HOSIERY CPU command-record
+  time is separately exposed through a SILK_DEBUG-only field.
+- `vkCmdWriteTimestamp` is recorded inside the render-pass instance; the
+  Vulkan Reference Page documents render-pass scope as Both:
+  https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdWriteTimestamp.html.
+- Pipeline handles are renderer-owned. Partial two-pipeline creation rolls
+  back the first handle; teardown destroys both transparent pipelines before
+  the shared layout, shader modules and render pass. No steady-state
+  queue/device idle wait was introduced.
+
+This is a source-integrated transparent draw bootstrap, not final visual
+acceptance. The saved build/debug logs and screenshot refer to the prior
+APK/source state and predate the transparent pass and pitch-pole fix. The user
+reports that the prior APK installed/launched, skirt dragging worked, and
+camera yaw/pitch/roll/zoom worked. This execution did not run host regressions,
+the full checker, Debug/Release NDK builds, APK packaging/install, Vulkan
+validation layers or a new device render. Current HEAD is not marked
+build-PASS or device-PASS.
+
 ### 22.12 NDK failure isolation and complete compiler-output retention
 
 The previous Debug failure excerpt identified the Bash call site invoking

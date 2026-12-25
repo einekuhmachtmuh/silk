@@ -19,9 +19,9 @@ Branch: `native-armv8-dev`
 ## Source changes
 
 1. **Legacy-compatible HOSIERY ordering**
-   - Added `silk_renderer_scene_hosiery_order()`, deriving horizontal yaw from the camera forward vector.
+   - Added `silk_renderer_scene_hosiery_order()`, reading explicit world-up yaw accumulated in `SilkCamera`; ordering remains defined at near-vertical pitch where the forward-vector horizontal projection is singular.
    - Preserved the legacy expression `0.78 * sin(yaw) + 0.10 * cos(yaw) > 0` and its right-near/left-near mapping.
-   - Added host fixtures for default yaw, quarter yaw, half-turn side swap and roll invariance.
+   - Added host fixtures for default yaw, quarter yaw, half-turn side swap, roll invariance and near-vertical pitch.
 
 2. **Separate transparent pipeline pair**
    - Generalized the existing graphics-pipeline factory while retaining the opaque bootstrap's no-cull, blend-disabled, depth-test/write-enabled state.
@@ -49,8 +49,8 @@ Branch: `native-armv8-dev`
 
 ## Recursive impact review
 
-- No change was made to the authoritative stocking/skirt/body solvers, fixed-step equations, picker, NativeActivity touch routing, pointer capture, or camera control implementation.
-- The camera-order helper reads the existing camera forward vector and has no mutable state or ownership.
+- No change was made to the authoritative stocking/skirt/body solvers, fixed-step equations, picker, NativeActivity touch routing or pointer capture. Existing quaternion camera controls retain their user-visible interaction behavior.
+- `SilkCamera` now stores `yaw_radians`: initialization sets zero and yaw input updates it with wrapped accumulation; pitch, roll, pan and zoom do not alter the tracked world-up heading. This keeps HOSIERY ordering defined at pitch poles.
 - Geometry inventory, packed mesh ranges, GPU buffer layout, descriptor-set layout, frame UBO, shader vertex inputs and push-constant size remain ABI-v1; no new translation unit or Android.mk source entry was required.
 - Opaque rendering retains depth writes. Transparent HOSIERY is separately ordered and uses depth-test/no-depth-write source-over blend state.
 - Transparent pipeline handles are destroyed before their dependent pipeline layout, shader modules and render pass. Partial pipeline creation has explicit rollback.
@@ -82,3 +82,4 @@ Branch: `native-armv8-dev`
 - `11334b4db928529bb037527c7557331f29bd7a1b` — per-pass GPU and CPU profiling.
 - `f99356736aa2a9a7f7ce83d93c2393efa3c6cbea` — separate query scopes and checker assertions.
 - `2d482a7c98d1ecd0243a733aa91a850eba8ab3d8` — HOSIERY mesh identity and side-mapping validation.
+- `eda6c52a7a8878db94bde7d98c1750fb5044a5ce` — track camera world-up yaw independently of pitch and add a pitch-pole ordering regression.
