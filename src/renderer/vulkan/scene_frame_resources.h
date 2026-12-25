@@ -5,6 +5,7 @@
 #include "scene_frame_slots.h"
 #include "scene_pipeline_layout.h"
 
+#include <stdint.h>
 #include <vulkan/vulkan.h>
 
 typedef struct SilkVkSceneFrameResourceSlot
