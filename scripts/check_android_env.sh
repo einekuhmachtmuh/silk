@@ -217,7 +217,7 @@ CHECK_PHASE="repository source, assets and build-graph consistency checks"
 [[ -f android/AndroidManifest.xml ]] || fail "android/AndroidManifest.xml is missing."
 [[ -f src/platform/android/android_entry.c ]] || fail "Android native entry source is missing."
 grep -Fq '#pragma clang diagnostic ignored "-Wstrict-prototypes"' src/platform/android/android_entry.c || fail "The NDK native_app_glue include must locally suppress its legacy strict-prototype declaration warning."
-if grep -Eq 'app_dummy[[:space:]]*\\(' src/platform/android/android_entry.c; then fail "NativeActivity must not call the deprecated app_dummy function."; fi
+if grep -Eq 'app_dummy[[:space:]]*[(]' src/platform/android/android_entry.c; then fail "NativeActivity must not call the deprecated app_dummy function."; fi
 grep -Fq 'LOCAL_STATIC_LIBRARIES := android_native_app_glue' android/jni/Android.mk || fail "Android.mk must retain the NDK native_app_glue static library."
 grep -Fq '$(call import-module,android/native_app_glue)' android/jni/Android.mk || fail "Android.mk must import the NDK native_app_glue module."
 [[ -f src/platform/android/android_input.c ]] || fail "Android native input adapter source is missing."
