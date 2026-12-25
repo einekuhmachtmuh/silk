@@ -529,3 +529,32 @@ correct host-write visibility, and actual frame preparation/draw. The first
 per-frame use must introduce bounded Debug CPU scopes and a fence-protected GPU
 timestamp ring in the same change, with all profiling paths compiled out of
 Release. ABI preparation alone does not close the renderer or profiling gates.
+
+
+
+## 21. Per-frame uniform-buffer and descriptor resource ownership
+
+The Vulkan renderer now has a separate per-frame resource owner,
+`scene_frame_resources.c/.h`. It allocates one 160-byte std140 uniform buffer
+and one set-0/binding-0 descriptor set per existing frame slot. Each buffer is
+persistently mapped from offset 0; compatible memory must be host-visible,
+with coherent memory preferred. Non-coherent updates flush the full mapped
+allocation. The descriptor pool, buffer allocations and descriptor sets are
+owned by the same two-slot object and are destroyed before the descriptor-set
+layout/device they depend on.
+
+This is resource allocation only. The current one-shot clear/present does not
+write a frame uniform, bind a descriptor set or issue a draw. The expected
+black screen is unchanged; no rendering-success claim follows from creating
+these descriptors. The next integration must use only a fence-completed slot
+for UBO and dynamic geometry updates, then record the actual render work. It
+must preserve the CPU body's separate group transform, the mesh index/range
+contract, transparent HOSIERY far/near and back/front ordering, and establish
+the needed depth/attachment/material pipeline state rather than reusing the
+opaque ABI-probe pipeline as a final renderer.
+
+That first per-frame update/command-recording/draw change remains subject to
+IMPLEMENT_DETAIL §18.4: bounded Debug CPU aggregation and a frame-slot-owned
+GPU timestamp query ring, read only after the corresponding fence, with every
+profiling state/object/command compiled out of Release. This resource owner
+does not satisfy that gate by itself.
