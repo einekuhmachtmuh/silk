@@ -18,7 +18,7 @@
 
 #if SILK_DEBUG
 #define SILK_ANDROID_VULKAN_TIMING_FENCE_WAIT 0x00000001u
-#define SILK_ANDROID_VULKAN_TIMING_SCENE_PREPARE 0x00000002u
+#define SILK_ANDROID_VULKAN_TIMING_UPLOAD_PREPARE 0x00000002u
 #define SILK_ANDROID_VULKAN_TIMING_COMMAND_RECORD 0x00000004u
 #define SILK_ANDROID_VULKAN_TIMING_QUEUE_SUBMIT 0x00000008u
 #define SILK_ANDROID_VULKAN_TIMING_PRESENT 0x00000010u
@@ -27,7 +27,7 @@
 typedef struct SilkAndroidVulkanFrameTimings
 {
 	uint64_t fence_wait_ns;
-	uint64_t scene_prepare_ns;
+	uint64_t upload_prepare_ns;
 	uint64_t command_record_ns;
 	uint64_t queue_submit_ns;
 	uint64_t present_ns;
@@ -35,6 +35,7 @@ typedef struct SilkAndroidVulkanFrameTimings
 	uint32_t valid_mask;
 } SilkAndroidVulkanFrameTimings;
 #endif
+
 int silk_android_vulkan_smoke_create(
 	ANativeWindow *window,
 	AAssetManager *asset_manager,
