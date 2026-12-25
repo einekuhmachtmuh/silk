@@ -7,6 +7,7 @@
 #include "scene_geometry_pack.h"
 #include "scene_gpu_geometry.h"
 #include "scene_frame_slots.h"
+#include "scene_frame_resources.h"
 
 #include <android/log.h>
 #include <vulkan/vulkan.h>
@@ -41,6 +42,7 @@ typedef struct SilkAndroidVulkanSmoke
 	VkRenderPass render_pass;
 	VkFramebuffer *framebuffers;
 	SilkVkFrameSlots frame_slots;
+	SilkVkSceneFrameResources scene_frame_resources;
 	int device_lost;
 	int swapchain_dirty;
 	VkResult swapchain_status;
@@ -1137,6 +1139,8 @@ void silk_android_vulkan_smoke_destroy(void)
 		silk_vk_scene_graphics_pipeline_destroy(
 			silk_android_vulkan_smoke.device,
 			&silk_android_vulkan_smoke.scene_graphics_pipeline);
+		silk_vk_scene_frame_resources_destroy(
+			&silk_android_vulkan_smoke.scene_frame_resources);
 		silk_vk_scene_pipeline_layout_destroy(
 			silk_android_vulkan_smoke.device,
 			&silk_android_vulkan_smoke.scene_pipeline_layout);
@@ -1336,6 +1340,20 @@ static int silk_android_vulkan_smoke_create_internal(
 
 	if (!silk_android_vulkan_create_frame_slots())
 	{
+		silk_android_vulkan_smoke_destroy();
+		return 0;
+	}
+
+	if (!silk_vk_scene_frame_resources_create(
+		silk_android_vulkan_smoke.physical_device,
+		silk_android_vulkan_smoke.device,
+		&silk_android_vulkan_smoke.scene_pipeline_layout,
+		&silk_android_vulkan_smoke.scene_frame_resources))
+	{
+		__android_log_write(
+			ANDROID_LOG_ERROR,
+			SILK_ANDROID_VULKAN_LOG_TAG,
+			"Per-frame UBO/descriptor resource creation failed.");
 		silk_android_vulkan_smoke_destroy();
 		return 0;
 	}
