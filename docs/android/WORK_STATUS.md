@@ -1320,7 +1320,11 @@ Source commits:
   `c88c4e06801235a6f8a29c30ccf089f6198daa7c` — Debug-only timing API and
   Release call-site guards.
 - `a83c7e33fe54da7bfd710ef3401679547ffe472d` — renderer/profiling environment
-  checker assertions.
+  checker assertions; `5aa226b340fa0f8a43ee5e3ec6955b6997bfc658` — repair the
+  Debug-guard assertions after readback.
+- The newly added checker assertion block was separately parsed with `bash -n`
+  and passed. The complete environment checker and actual prerequisite checks
+  were not run.
 
 Documentation commits:
 - `4e79fff4aebf3ec6d273305ec7424ff949264ede` — implementation detail.
