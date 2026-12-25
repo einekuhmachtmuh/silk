@@ -1301,17 +1301,17 @@ historical evidence for earlier source revisions only.
 
 ### 22.15 Current Vulkan scene vertex ABI-v2
 
-`src/renderer/vulkan/scene_abi.h` defines
-`SILK_VK_SCENE_ABI_VERSION=2`, with
+`src/renderer/vulkan/scene_abi.h` retains
 `sizeof(SilkVkSceneVertex)=48` and static offsets 0/12/24/32 for
-position/normal/UV/auxiliary. Frame UBO (160 bytes) and material push
-constants (32 bytes) remain unchanged.
+position/normal/UV/auxiliary. The full scene ABI is now version 3 because the
+frame UBO has gained camera world position. The std140 UBO is 176 bytes with
+member offsets 0/64/128/144/160; material push constants remain 32 bytes.
 
 | Pipeline location | C field | Format | Offset | Meaning |
 |---|---|---|---:|---|
-| 0 | position[3] | R32G32B32_SFLOAT | 0 | world-space position |
-| 1 | normal[3] | R32G32B32_SFLOAT | 12 | vertex normal |
-| 2 | uv[2] | R32G32_SFLOAT | 24 | scene UV |
+| 0 | position[3] | R32G32B32_SFLOAT | 0 | object-local position |
+| 1 | normal[3] | R32G32B32_SFLOAT | 12 | object-local normal |
+| 2 | uv[2] | R32G32_SFLOAT | 24 | scene UV; bound but not yet consumed by GLSL |
 | 3 | auxiliary[4] | R32G32B32A32_SFLOAT | 32 | layout-specific extra stream |
 
 Auxiliary interpretation follows the existing `vertex_layout`: ABDOMEN_HEIGHT
@@ -1319,25 +1319,67 @@ maps `height_above_band` to x; HOSIERY maps `rest_wale` to xyz and
 `stretch` to w; all other layouts carry zero. The packer rejects non-finite
 UV/height/rest-wale/stretch during construction and packed validation.
 
-The Vulkan pipeline queries four attribute slots, the 48-byte stride,
-offset limits and vertex-buffer support for the three float formats. The GPU
-geometry owner uses `sizeof(SilkVkSceneVertex)` for allocation/update byte
-counts, so the ABI stride propagates to both frame slots and dynamic updates.
-Mesh-local index ranges and index type do not change.
+The vertex shader now consumes locations 0, 1 and 3. It emits world position,
+world normal and the body-model-transformed rest-wale direction. Location 2
+remains a bound vertex attribute but is deliberately not part of active SPIR-V
+inputs until the knit-footprint stage consumes UVs. The fragment shader receives
+the interpolated world position/normal/wale direction. The pipeline still binds
+all four ABI-v2 vertex attributes.
 
-**Shader boundary:** current vertex SPIR-V declares only position and normal
-at locations 0/1. Pipeline attributes 2/3 are bound data channels not yet
-consumed by GLSL. Manifest schema v2 separately records active shader inputs
-and pipeline vertex attributes; it must not imply that UV or auxiliary fields
-appear in shader reflection.
+The frame UBO adds `camera_position[4]` at byte 160. The CPU builder computes
+the world-space camera point as `focus - forward * distance`, validates the
+inputs and finite float range, and writes homogeneous w=1. The GLSL frame block
+matches the 176-byte C std140 layout. The SPIR-V checker verifies five frame
+members and offsets 0/64/128/144/160, active vertex inputs 0/1/3, and vertex to
+fragment varying locations 0/1/2. Manifest schema and scene ABI version are 3.
 
-**Resource/performance impact:** vertex payload grows from 24 to 48 bytes for
-every mesh vertex, including layouts whose auxiliary values are zero. This
-doubles vertex storage/upload bytes; no speedup is claimed. Measure target
-device memory and upload timings before considering split streams or further
-packing optimizations.
+Material push constants keep their 32-byte layout:
+`parameters.x` is the opacity multiplier, `parameters.y` is the two-sided
+normal flag, and `parameters.zw` are provisional wale/course roughness inputs
+for HOSIERY. Opaque material retains its original Lambert path.
 
-This data-plumbing stage does not introduce a material parameter and does not
-infer opacity, pore size, yarn diameter, transmission, IOR, roughness or
-fiber response from 120D.
+**Resource/performance impact:** vertex payload remains 48 bytes; the added
+camera point costs 16 bytes per frame-slot UBO. No new descriptor, texture,
+image, render pass, pipeline count or GPU resource owner is introduced. No
+performance improvement is claimed.
 
+### 22.16 Provisional Vulkan HOSIERY anisotropic dielectric shader
+
+The Vulkan fragment shader now uses the ABI-v3 world position, normal and
+rest-wale direction for a provisional anisotropic GGX dielectric reflection:
+
+- The view vector is computed from the per-frame world-space camera position.
+- The interpolated rest-wale vector is projected onto the fragment tangent
+  plane. A deterministic fallback axis handles a degenerate projection.
+- The course axis is the normalized cross product of the normal and wale axis.
+- The NDF uses anisotropic GGX; the geometry term uses the height-correlated
+  Smith form; Fresnel uses Schlick with `F0=(0.04,0.04,0.04)`.
+- Wale/course roughness defaults are 0.34/0.48, passed through the existing
+  material push constants. Both values and F0 are explicitly uncalibrated
+  starting points, not measurements of the project's black 120D hosiery.
+- Opaque meshes retain their previous Lambert shader path. HOSIERY still uses
+  the same straight-alpha preview opacity, far-to-near leg order, back/front
+  pipelines, two-sided normal correction and depth-write-disabled state.
+
+This slice does not yet consume UV, stretch.w, loop/course periodic signals,
+fiber/yarn microstructure, pore coverage, spectral absorption, transmission,
+skin/yarn shadows or calibrated material measurements. The preview opacity is
+not pore fraction or physical transmission. The new shader therefore improves
+the reflection model structure but is not final material rendering.
+
+**Recursive impact review:** the only C-side UBO producer is
+`silk_vk_scene_frame_uniform_build`; its host fixture now checks the camera
+position. Per-frame UBO allocation/range/update uses `sizeof(SilkVkFrameUniform)`,
+so it follows the 176-byte size without hard-coded range changes. Descriptor
+set count, per-frame ownership, fence lifetime, shader module loading and
+pipeline count remain unchanged. The ABI reflection script and Android source
+checker were updated together. The vertex layout and GPU geometry allocation
+remain unchanged. The shader still outputs the same straight-alpha contract;
+no blend/depth/cull state changed.
+
+The new C/GLSL ABI-v3 and shader source have been committed but have not yet
+been compiled by the pinned NDK `glslc`, checked by `spirv-val`, exercised by
+the ABI reflection script, run through host regressions, packaged or tested on
+the physical device in this environment. The successful Debug build and
+device interaction evidence recorded in `WORK_STATUS.md` predate this ABI-v3
+shader change and cannot validate it.
