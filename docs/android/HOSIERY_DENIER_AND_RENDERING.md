@@ -661,7 +661,7 @@ https://jcgt.org/published/0003/02/03/
 
 `native-armv8-dev` 的 Vulkan GLSL 已開始使用 hosiery-specific shading：
 vertex stage 傳遞 world position、world normal 與由 `rest_wale` 轉換的
-wale direction；fragment stage 以 camera world position 建立 view vector，
+wale direction；fragment stage 以 normalized `-camera.forward` 建立 constant orthographic view vector，
 並採用 provisional anisotropic GGX dielectric reflection、height-correlated
 Smith geometry term 與 Schlick Fresnel。
 
