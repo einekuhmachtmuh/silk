@@ -1240,3 +1240,10 @@ In UCRT64, the scripts should select `/clang64/bin/clang.exe` automatically when
   layer, host regression or full environment checker was executed. The
   correction is source-reviewed and will need a real Debug NDK rebuild to
   establish that the reported diagnostic is gone.
+
+- 補充的 host-only C syntax reproduction：使用 Clang 17 與 Vulkan 規範所列的
+  `VkDescriptorSetAllocateInfo` 欄位及 `vkAllocateDescriptorSets` 函式簽章，
+  修正後的 `pSetLayouts`＋第三參數輸出陣列模式通過 `-std=c11 -Wall -Wextra
+  -Wpedantic -Werror -fsyntax-only`；負向測試則如預期拒絕不存在的
+  `pDescriptorSets` member。這是對 API 用法的最小語法驗證，不是實際 NDK header、
+  完整 Android source、Bionic 或 APK build 驗證。
