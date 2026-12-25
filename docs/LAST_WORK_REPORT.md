@@ -83,3 +83,5 @@ Branch: `native-armv8-dev`
 - `f99356736aa2a9a7f7ce83d93c2393efa3c6cbea` — separate query scopes and checker assertions.
 - `2d482a7c98d1ecd0243a733aa91a850eba8ab3d8` — HOSIERY mesh identity and side-mapping validation.
 - `eda6c52a7a8878db94bde7d98c1750fb5044a5ce` — track camera world-up yaw independently of pitch and add a pitch-pole ordering regression.
+- `21bcfdb8bc1cc8bf1b3ffa26a80b286f83a08b10` — restore and update renderer implementation details and plan documentation.
+- `44dca459039bde4082c0d2322624a37133ef03c6` — set transparent pipeline front-face classification for the negative-height Vulkan viewport.

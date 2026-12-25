@@ -1334,7 +1334,7 @@ Documentation commits:
 
 ### Source changes
 
-- Added `silk_renderer_scene_hosiery_order()` as a pure CPU helper. It consumes the explicit world-up yaw accumulator in SilkCamera (updated by yaw input and independent of pitch/roll) and preserves the legacy rule `0.78 * sin(yaw) + 0.10 * cos(yaw) > 0`; its outputs are the left/right mesh roles in far-to-near order. Host fixtures cover default yaw, quarter yaw, half-turn swap and roll invariance.
+- Added `silk_renderer_scene_hosiery_order()` as a pure CPU helper. It consumes the explicit world-up yaw accumulator in SilkCamera (updated by yaw input and independent of pitch/roll) and preserves the legacy rule `0.78 * sin(yaw) + 0.10 * cos(yaw) > 0`; its outputs are the left/right mesh roles in far-to-near order. Host fixtures cover default yaw, quarter yaw, half-turn swap, roll invariance and near-vertical pitch.
 - Generalized the Vulkan graphics-pipeline factory without changing the opaque pipeline state. The opaque bootstrap remains no-cull, blend-disabled, depth-test enabled and depth-write enabled. HOSIERY owns a pair of pipelines: back-face pass culls front faces; front-face pass culls back faces. Both enable source-alpha blending, depth test and LESS_OR_EQUAL, while disabling depth writes.
 - The frame command buffer records all opaque meshes first. It then validates each HOSIERY role, material, side mapping and required mesh flags before issuing per-leg back-face then front-face indexed draws in far-to-near order. The shader uses the existing push-constant spare component to flip normals for back-facing fragments; the C/GLSL push-constant ABI and vertex layout are unchanged.
 - The current material values are bootstrap-only: legacy dark RGB and `SILK_ANDROID_VULKAN_HOSIERY_PREVIEW_OPACITY=0.50`. This alpha is not derived from 120D, coverage, porosity, fiber diameter, fabric thickness or measured transmission.
@@ -1345,7 +1345,7 @@ Documentation commits:
 
 - The authoritative scene, simulation, skirt/stocking solvers, CPU picker, NativeActivity touch ownership and fixed-step ordering were not changed. Quaternion camera control remains behaviorally unchanged; SilkCamera now additionally tracks world-up yaw so sorting remains defined at a pitch pole.
 - The geometry packer and GPU buffer ABI remain the existing position/normal-only ABI-v1. No new translation unit or Android.mk entry was added.
-- The original opaque pipeline keeps depth writes enabled. The renderer uses a negative-height Vulkan viewport, so transparent HOSIERY variants set `frontFace=VK_FRONT_FACE_CLOCKWISE` to preserve the mesh's original front/back classification after the Y flip; opaque rendering has culling disabled. The transparent pipeline pair is separately owned, created after the render pass and destroyed before the pipeline layout, shader modules and render pass. Partial pair creation destroys the first pipeline if the second fails.
+- The original opaque pipeline keeps depth writes enabled. The projection matrix keeps positive Y scale while the renderer uses a negative-height Vulkan viewport; transparent HOSIERY variants therefore set `frontFace=VK_FRONT_FACE_CLOCKWISE` to preserve the generated mesh winding after the framebuffer Y flip. Opaque rendering has culling disabled. The transparent pipeline pair is separately owned, created after the render pass and destroyed before the pipeline layout, shader modules and render pass. Partial pair creation destroys the first pipeline if the second fails.
 - The per-frame path does not add queue/device idle waits. Per-slot timestamp query pools are reset and collected only after the corresponding frame-slot fence has completed.
 - `vkCmdWriteTimestamp` is recorded inside the render-pass instance; Vulkan reference documentation identifies its render-pass scope as Both: https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdWriteTimestamp.html.
 
@@ -1363,3 +1363,6 @@ Documentation commits:
 - `da5e53745b1f3955d7fcb0074569a2b28f059ba4` — ordered transparent draw integration.
 - `11334b4db928529bb037527c7557331f29bd7a1b` — per-pass GPU and CPU profiling.
 - `f99356736aa2a9a7f7ce83d93c2393efa3c6cbea` and `2d482a7c98d1ecd0243a733aa91a850eba8ab3d8` — query-scope correction and mesh identity/side checks.
+- `eda6c52a7a8878db94bde7d98c1750fb5044a5ce` — explicitly track camera world-up yaw and test pitch-pole sorting.
+- `21bcfdb8bc1cc8bf1b3ffa26a80b286f83a08b10` — restore and update the renderer detail and work-plan documentation.
+- `44dca459039bde4082c0d2322624a37133ef03c6` — match transparent front-face classification to the negative-height Vulkan viewport.
