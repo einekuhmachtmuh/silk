@@ -4,115 +4,95 @@ Date: 2026-12-25
 
 ## 工作目標
 
-調查使用者回報的 Windows/MSYS2 CLANG64 Debug NDK build 在
-\`geometry.c\` compile 附近以 status 2 結束。讀取工作提示、前次報告、工作狀態
-與完整 build/device logs；核實 geometry source 與既有成功建置快照，修正可確認
-的 build-system 風險與診斷缺口，更新相應文件。
+調查並修正使用者提供的 Android NDK AArch64 編譯錯誤：
+src/renderer/vulkan/scene_frame_resources.c 中對 VkDescriptorSetAllocateInfo
+不存在成員 pDescriptorSets 的存取。檢查 descriptor layout、pool、set
+allocation、UBO binding、owner cleanup、Vulkan smoke caller、build checker
+及相關文件。
 
-## 錯誤證據判讀
+## 根因判定
 
-- 使用者貼出的輸出包含 NDK Clang command、\`make: Leaving directory\`、
-  以及 \`scripts/build.sh\` 透過 PowerShell 執行 ndk-build 的 status 2。
-  該 excerpt 沒有 Clang \`error:\`／\`fatal error:\`、\`make: ***\`、
-  process signal 或其他直接失敗診斷。因此目前只能確認 ndk-build 子程序失敗，
-  不能只憑最後顯示的 \`geometry.c\` Compile 標籤認定它就是失敗 translation unit。
-- 已讀取目前完整 \`tests/compile.log\`：226 lines，blob SHA
-  \`e0045212995d88599fa833238365ec8cf65a37d1\`。既有 log 的 line 168–170
-  顯示 \`geometry.c\` 的 NDK Clang compile command 後接續進入
-  \`SharedLibrary : libsilk_android.so\`，再完成 native link、APK alignment
-  與 v3 signing。舊 log 的 source list 不包含新加入的
-  \`scene_frame_resources.c\`，故不能視為目前 branch 全部 source 的 build PASS。
-- GitHub contents API 比對 \`src/geometry.c\` 在舊 build snapshot commit
-  \`13f2256ce0759540495baf5bccbf00b9ca3d2a6e\` 與目前 branch 的 blob SHA；
-  兩者完全相同，都是
-  \`2c22ce44fc2dedfec59f5eae73e5ebceedc3d15c\`（7,612 lines）。因此本輪不任意
-  修改 geometry implementation。
-- command line 中 \`-O0\` 位於 \`-O3\` 之前；依 option order，最後的
-  \`-O3\` 生效。這是既有 \`Application.mk:APP_CONLYFLAGS\` policy，不是足以
-  解釋 status 2 的證據。C11／warning flags 則由 APP_CFLAGS 與 LOCAL_CFLAGS
-  重複提供，已去重。
-- NDK build 原先預設 \`-j4\`。多個 translation units 可同時編譯，最後可見的
-  Compile 標籤不保證就是第一個失敗的 unit；在較大的 \`-O3 -g\` build 中，
-  parallel compiler memory pressure 也是待排除的可能性，但本輪沒有證據能確定
-  前次失敗就是 OOM。
+- Clang 明確指出 line 260：
+  `allocation_info.pDescriptorSets = descriptor_sets;`，並回報
+  `VkDescriptorSetAllocateInfo` 沒有此 member。這是確定的 C
+  結構成員錯誤，不是先前 `geometry.c` incident 的延伸，也不是
+  parallel build、memory pressure、API 31 或 arm64 ABI 問題。
+- Vulkan `VkDescriptorSetAllocateInfo` 的欄位包括
+  `descriptorPool`、`descriptorSetCount` 和
+  `pSetLayouts`；不包括 `pDescriptorSets`。
+- `vkAllocateDescriptorSets` 的第三個參數才是
+  `VkDescriptorSet *pDescriptorSets`，用來接收配置完成的 handle。
+  原始程式其實已在呼叫中正確傳入 `descriptor_sets`；前一行
+  額外的 struct-member assignment 是多餘且非法的。
+- 官方規範：
+  - https://docs.vulkan.org/refpages/latest/refpages/source/VkDescriptorSetAllocateInfo.html
+  - https://docs.vulkan.org/refpages/latest/refpages/source/vkAllocateDescriptorSets.html
 
 ## 修改內容
 
-1. \`scripts/build.sh\`
-   - 將 \`SILK_BUILD_JOBS\` 預設從 4 改為 1，並要求正整數；仍可由環境變數覆寫
-     以開啟平行 build。
-   - 將實際 job count 寫入 \`build/package/<mode>/build-config.txt\`。
-   - Linux \`ndk-build\` 與 Windows PowerShell/\`ndk-build.cmd\` 都將合併後的
-     stdout/stderr 用 \`tee\` 同步輸出並保存至
-     \`build/android/<mode>/ndk/ndk-build.log\`。
-   - 使用 \`PIPESTATUS\` 保存 NDK 子程序原始 exit status；若 NDK 成功但 tee
-     失敗，則回報 tee status。失敗診斷會列出完整 log path。
+1. `src/renderer/vulkan/scene_frame_resources.c`
+   - 移除不存在的 `allocation_info.pDescriptorSets` assignment。
+   - 保留 `allocation_info.pSetLayouts = layouts`，
+     以及 `vkAllocateDescriptorSets(device, &allocation_info, descriptor_sets)`。
+   - 在呼叫點註明 descriptor handles 由第三參數回傳。
 
-2. \`android/jni/Android.mk\`
-   - \`LOCAL_CFLAGS\` 移除已由 \`Application.mk:APP_CFLAGS\` 全域提供的
-     \`-std=c11 -Wall -Wextra -Wpedantic\`；保留 module-specific
-     \`-DSILK_BUILD_TESTS=0\` 及既有 Debug/Release macros。
-   - 沒有修改 \`Application.mk\` 的 \`APP_CONLYFLAGS += -O3\`，也沒有變動
-     Debug／Release optimization policy。
+2. `scripts/check_android_env.sh`
+   - 加入 source consistency assertions：必須設定 `pSetLayouts`、
+     必須以函式第三參數傳入 `descriptor_sets`，並拒絕非法
+     `allocation_info.pDescriptorSets` assignment。
+   - assertion 使用固定字串比對，避免 shell／grep regex escaping 產生假檢查。
 
-3. \`scripts/check_android_env.sh\`
-   - 新增檢查：serial default、job count 記錄、NDK output logging、
-     PIPESTATUS exit-status preservation。
-   - 確認 C11／warning flags 定義於 APP_CFLAGS，並禁止 Android.mk 重複宣告。
-
-4. 文件
-   - \`docs/android/IMPLEMENT_DETAIL.md\` 新增 §22.12。
-   - \`docs/android/IMPLEMENT_PLAN.md\` 新增 §22。
-   - \`docs/android/WORK_STATUS.md\` 新增 §38。
-   - 本文件完整替換，保留錯誤證據、實作範圍與未執行測試。
+3. 文件
+   - `docs/android/IMPLEMENT_DETAIL.md` 新增 §22.13，說明
+     Vulkan structure/function parameter 邊界及完整 resource-owner review。
+   - `docs/android/IMPLEMENT_PLAN.md` 新增 §23。
+   - `docs/android/WORK_STATUS.md` 新增 §39。
+   - 本報告完整覆寫，記錄錯誤證據、修改、限制及 commit。
 
 ## Recursive impact review
 
-- \`src/geometry.c\`、所有 geometry declarations/callers、profile/scene/stocking/
-  skirt source、CPU simulation、worker/job scheduling、mesh ABI 與 renderer scene
-  topology 均未修改。
-- Android.mk 的全域 C flags 去重保留 C11 與 warning set；module-specific
-  Debug/Release macros、NDK target ABI/API、linker flags、Vulkan source list、
-  shader build/packaging graph 均未改變。
-- Build wrapper 僅改變 NDK invocation concurrency default、output capture 與
-  build metadata。NDK command exit status 維持原值；成功時 tee 不更改 build
-  result，失敗時完整 NDK stdout/stderr 留在 build directory。
-- \`tests/compile.log\` 和 \`tests/debug.log\` 均未修改。沒有更動 Vulkan ABI、
-  SPIR-V/GLSL、CPU simulation、touch/input、NativeActivity lifecycle 或
-  Windows/D3D11 source。
+- `layouts` 是每個 frame slot 對應的同一個有效 descriptor-set layout；
+  count 與 `descriptorSetCount` 相同。Pool 的 `maxSets`  與 UBO descriptor capacity 都等於 slot count。
+- Descriptor allocation 成功後，輸出 array 每個 handle 立即複製到對應 slot，
+  然後寫入 binding 0 的 uniform-buffer descriptor；allocation 失敗時不讀取
+  輸出 handles，temporary owner 的 failure path 會銷毀 pool 並回收部分建立的
+  buffer、memory 及 mapping。
+- Smoke caller 在 pipeline layout／frame slots 已建立後建立 frame resources；
+  teardown 在 descriptor-set layout 與 device 之前銷毀 frame resources。其餘
+  header、frame-slot owner、pipeline-layout owner、caller、Android.mk、shader
+  ABI、CPU simulation、geometry、touch/input、NativeActivity lifecycle 與 asset
+  graph 均不需修改。
+- 本修正只處理 descriptor set allocation；不代表 descriptor 已 bind 到
+  command buffer，也不代表 UBO update、draw、render pass 或 HOSIERY renderer 已完成。
+  原 one-shot clear/present 與預期黑畫面不變。
+- `docs/android/legacy/SILK_REF.md` 和 `silk.html`  是 legacy 行為參考；這次是 Vulkan C API 結構欄位使用錯誤，legacy HTML 中沒有
+  Vulkan／descriptor-set API 對應實作，因此沒有改動 HTML 或物理／幾何行為。
 
 ## 驗證與限制
 
-- 已重新讀取 \`docs/WORK_PROMPT.txt\`、\`docs/LAST_WORK_REPORT.md\`、
-  \`docs/android/WORK_STATUS.md\`、Plan／Detail，以及完整既有
-  \`tests/compile.log\`／\`tests/debug.log\`。
-- 已完成 GitHub source-level readback 與 blob SHA 比對；修改檔案及文件均已寫入
-  \`native-armv8-dev\`。
-- 在可用 Linux Bash 上，針對 log-capture pipeline 的等價最小 harness 執行
-  \`bash -n\`；模擬 compiler exit status 23，確認 stderr 進入 tee log 並且
-  function 原樣返回 23；另確認成功狀態維持 0。這是 pipeline mechanism
-  harness，不是對完整 \`scripts/build.sh\` 或 MSYS2 PowerShell wrapper 的語法/
-  runtime 驗證。
+- GitHub readback 確認修正後 source blob：
+  `81e6e81a140a389a30faab38393e802526894247`；
+  不再包含非法 assignment，且保留正確的 allocation call。
+- GitHub readback 確認 checker blob：
+  `445087701d6692f531ec9e8479bf7f84fdc7f950`；新增三項
+  descriptor allocation source assertions。這是內容檢查，不代表已執行整個 checker。
+- 既有 `tests/compile.log` 為 226 lines，blob
+  `e0045212995d88599fa833238365ec8cf65a37d1`；其 source snapshot
+  不包含 `scene_frame_resources.c`，不可用來證明本修正或目前 source
+  已成功編譯。既有 `tests/debug.log` 為 147 lines，blob
+  `e374c153c775d16b2a712af6d05095b37666482e`，也早於此修正。
+  兩份 evidence log 均未修改。
 - 本執行環境沒有 MSYS2 CLANG64、PowerShell、Android SDK/NDK 或 adb；
-  Linux host Clang 不能替代 NDK AArch64/Bionic compile。GitHub checkout 亦無法
-  透過本機 Git 網路取得（DNS 無法解析 github.com）。因此未執行完整
-  \`bash -n scripts/build.sh\`、\`check_android_env.sh\`、host regression、
-  Debug/Release NDK build、APK package/signature/install 或實機測試。
-- 本輪修正了可確認的 build concurrency／diagnostic capture 問題，但由於原始
-  excerpt 缺少第一個 compiler diagnostic，不能宣稱真正失敗 source 已定位，
-  也不能宣稱 NDK compilation failure 已完全解決。下一次 MSYS2 CLANG64
-  \`bash scripts/build.sh debug\` 預設 serial 執行；若仍失敗，須先檢查
-  \`build/android/debug/ndk/ndk-build.log\` 的第一個 \`error:\`／
-  \`fatal error:\`／\`make: ***\`，再針對該 translation unit 修正。
-- 可確認沒有把舊 \`tests/compile.log\` 的成功記錄冒充新 source 的 build result；
-  也沒有修改或偽造兩份 evidence logs。
+  因此未執行完整 `scripts/check_android_env.sh`、Bash syntax check、
+  host regression、NDK Debug/Release compilation、APK packaging/install、Vulkan
+  validation layer 或實機測試。不能宣稱 NDK build 已 PASS。
+- 必須在使用者的 MSYS2 CLANG64 環境重新執行
+  `bash scripts/build.sh debug`。該 build 若仍失敗，應以
+  `build/android/debug/ndk/ndk-build.log` 第一個 compiler diagnostic
+  判讀後續問題；本次已知的 `pDescriptorSets` 結構成員錯誤已在
+  source 中移除。
 
 ## 本輪 commits
 
-- [Serial NDK build and complete log capture](https://github.com/einekuhmachtmuh/silk/commit/c3ca010e022401f1f5d1b41c60a17916ac35667f)
-- [Fix shell variable expansion in build wrapper](https://github.com/einekuhmachtmuh/silk/commit/6fc8e3015d5b8848f461ec4f3c80ecb3ce3058d2)
-- [Remove duplicate Android.mk C compiler flags](https://github.com/einekuhmachtmuh/silk/commit/6bbcd60760f3b8a9d957a115bafef24b3e19207e)
-- [Validate NDK logging/jobs and C flag source](https://github.com/einekuhmachtmuh/silk/commit/870c1b58929692b4fbaa012fb6af073d1556945f)
-- [IMPLEMENT_DETAIL §22.12](https://github.com/einekuhmachtmuh/silk/commit/759cd435979f989339f175461d0b5f3ae476e162)
-- [IMPLEMENT_PLAN §22](https://github.com/einekuhmachtmuh/silk/commit/79a835d8945f3bff5bb2ee68ba225cfffc99d8b8)
-- [WORK_STATUS §38](https://github.com/einekuhmachtmuh/silk/commit/1dd22b7dd518e6679f77ac85f554a424015f072b)
+- [Fix Vulkan descriptor set allocation parameter usage](https://github.com/einekuhmachtmuh/silk/commit/8e7e4100f6a14b79b1162f1e7966b1299604bc3a)
+- [Use literal source assertions for Vulkan descriptor allocation](https://github.com/einekuhmachtmuh/silk/commit/112e1d23e5d08b8c81f48e3f8586a290260b308f)
