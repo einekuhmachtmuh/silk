@@ -118,18 +118,27 @@ run_ndk_build() {
 	local project_dir="$repo_root/android"
 	local object_dir="$output_root/obj"
 	local library_dir="$output_root/libs"
-	local jobs="${SILK_BUILD_JOBS:-4}"
-	local ndk_verbose="${SILK_NDK_VERBOSE:-0}"
+	local jobs="$ndk_jobs"
+	local ndk_verbose="\${SILK_NDK_VERBOSE:-0}"
+	local ndk_log="$output_root/ndk-build.log"
+	local status=0
 	local -a verbose_args=()
+	local -a pipeline_status=()
 	case "$ndk_verbose" in
 		0) ;;
 		1) verbose_args+=(V=1) ;;
-		*) echo "SILK_NDK_VERBOSE must be 0 or 1." >&2; exit 2 ;;
+		*) echo "SILK_NDK_VERBOSE must be 0 or 1." >&2; return 2 ;;
 	esac
+	if [[ ! "$jobs" =~ ^[1-9][0-9]*$ ]]; then
+		echo "SILK_BUILD_JOBS must be a positive integer; got: $jobs" >&2
+		return 2
+	fi
 	mkdir -p "$object_dir" "$library_dir"
 	ndk_root="$(normalize_path "$NDK_ROOT")"
+	echo "[android-build] NDK build jobs=$jobs"
+	echo "[android-build] NDK build log=$ndk_log"
 	if [[ "$host_kind" == windows ]]; then
-		run_windows_batch "$ndk_root/ndk-build.cmd" \
+		if run_windows_batch "$ndk_root/ndk-build.cmd" \
 			-C "$project_dir" \
 			"NDK_OUT=$object_dir" \
 			"NDK_LIBS_OUT=$library_dir" \
@@ -137,16 +146,36 @@ run_ndk_build() {
 			"SILK_DEBUG=$silk_debug" \
 			SILK_BUILD_TESTS=0 \
 			"-j$jobs" \
-			"${verbose_args[@]}"
+			"\${verbose_args[@]}" 2>&1 | tee "$ndk_log"; then
+			status=0
+		else
+			pipeline_status=("\${PIPESTATUS[@]}")
+			status="\${pipeline_status[0]:-1}"
+			if [[ "$status" -eq 0 ]]; then
+				status="\${pipeline_status[1]:-1}"
+			fi
+		fi
 	else
-		"$ndk_root/ndk-build" -C "$project_dir" \
+		if "$ndk_root/ndk-build" -C "$project_dir" \
 			"NDK_OUT=$object_dir" \
 			"NDK_LIBS_OUT=$library_dir" \
 			"NDK_DEBUG=$ndk_debug" \
 			"SILK_DEBUG=$silk_debug" \
 			SILK_BUILD_TESTS=0 \
 			"-j$jobs" \
-			"${verbose_args[@]}"
+			"\${verbose_args[@]}" 2>&1 | tee "$ndk_log"; then
+			status=0
+		else
+			pipeline_status=("\${PIPESTATUS[@]}")
+			status="\${pipeline_status[0]:-1}"
+			if [[ "$status" -eq 0 ]]; then
+				status="\${pipeline_status[1]:-1}"
+			fi
+		fi
+	fi
+	if [[ "$status" -ne 0 ]]; then
+		echo "[android-build] NDK build failed (status=$status); complete output: $ndk_log" >&2
+		return "$status"
 	fi
 }
 
@@ -192,13 +221,20 @@ case "$ndk_verbose" in
 	0|1) ;;
 	*) echo "SILK_NDK_VERBOSE must be 0 or 1." >&2; exit 2 ;;
 esac
+ndk_jobs="${SILK_BUILD_JOBS:-1}"
+[[ "$ndk_jobs" =~ ^[1-9][0-9]*$ ]] || {
+	echo "SILK_BUILD_JOBS must be a positive integer; got: $ndk_jobs" >&2
+	exit 2
+}
 output_root="$repo_root/build/android/$mode"
 package_root="$repo_root/build/package/$mode"
 mkdir -p "$package_root" "$repo_root/dist"
-printf 'mode=%s\nhost=%s\napplication_id=%s\nndk_revision=%s\nbuild_tools=%s\nabi=%s\nmin_sdk=%s\ntarget_sdk=%s\nversion_code=%s\nversion_name=%s\nSILK_DEBUG=%s\nNDK_C_OPTIMIZATION=-O3\nNDK_C_OPTIMIZATION_SOURCE=Application.mk:APP_CONLYFLAGS\nSILK_NDK_VERBOSE=%s\nSILK_BUILD_TESTS=0\n' \
+printf 'mode=%s\nhost=%s\napplication_id=%s\nndk_revision=%s\nbuild_tools=%s\nabi=%s\nmin_sdk=%s\ntarget_sdk=%s\nversion_code=%s\nversion_name=%s\nSILK_DEBUG=%s\nNDK_C_OPTIMIZATION=-O3\nNDK_C_OPTIMIZATION_SOURCE=Application.mk:APP_CONLYFLAGS\nSILK_NDK_VERBOSE=%s\nNDK_BUILD_JOBS=%s\nSILK_BUILD_TESTS=0\n' \
 	"$mode" "$host_kind" "$android_application_id" "$SILK_NDK_REVISION" "$SILK_BUILD_TOOLS_VERSION" \
-	"$android_abi" "$android_min_sdk" "$android_target_sdk" "$version_code" "$version_name" "$silk_debug" "$ndk_verbose" > "$package_root/build-config.txt"
+	"$android_abi" "$android_min_sdk" "$android_target_sdk" "$version_code" "$version_name" "$silk_debug" "$ndk_verbose" "$ndk_jobs" > "$package_root/build-config.txt"
 echo "[android-build] Native C optimization: -O3 via Application.mk APP_CONLYFLAGS (Debug/Release)"
+echo "[android-build] NDK parallel jobs: $ndk_jobs (serial default)"
+echo "[android-build] Full NDK stdout/stderr: $output_root/ndk/ndk-build.log"
 if [[ "$ndk_verbose" == 1 ]]; then
 	echo "[android-build] NDK verbose mode enabled; compiler command lines will be printed."
 fi
