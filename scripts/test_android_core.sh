@@ -41,6 +41,7 @@ fi
 	"$repo_root/src/scene.c" \
 	"$repo_root/src/renderer_pick.c" \
 	"$repo_root/src/renderer_scene.c" \
+	"$repo_root/src/renderer/vulkan/scene_geometry_pack.c" \
 	"$repo_root/src/platform/android/android_jobs.c" \
 	"$repo_root/tests/android/android_core_app_test.c" \
 	-lm \

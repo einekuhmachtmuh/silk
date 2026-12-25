@@ -1,9 +1,11 @@
 #include "core_app.h"
 #include "renderer_scene.h"
+#include "renderer/vulkan/scene_geometry_pack.h"
 #include "jobs.h"
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int silk_test_check(int condition, const char *label)
@@ -418,6 +420,115 @@ static int silk_test_core_drag_and_fixed_step(SilkCoreApp *app)
 	return 1;
 }
 
+
+static int silk_test_vk_scene_geometry_pack(
+	const SilkRendererSceneGeometry *geometry)
+{
+	SilkVkSceneGeometry packed = {0};
+	SilkVkSceneGeometry failed_pack = {0};
+	SilkRendererSceneGeometry invalid_geometry;
+	uint32_t *invalid_indices = NULL;
+	SilkVec3 *invalid_positions = NULL;
+	size_t invalid_index_bytes;
+	size_t invalid_position_bytes;
+	int succeeded = 0;
+
+	if (!silk_test_check(
+			silk_vk_scene_pack_geometry(geometry, &packed),
+			"pack CPU mesh inventory into owned Vulkan scene ABI vertices"))
+		goto cleanup;
+	if (!silk_test_check(
+			silk_vk_scene_validate_geometry(&packed) &&
+			packed.mesh_count == SILK_RENDERER_SCENE_MESH_COUNT &&
+			packed.vertex_count > 0u && packed.index_count > 0u,
+			"packed scene validates all mesh ranges and local index streams"))
+		goto cleanup;
+	if (!silk_test_check(
+			packed.mesh_ranges[0].first_index == 0u &&
+			packed.mesh_ranges[0].vertex_offset == 0 &&
+			packed.mesh_ranges[0].vertex_count == geometry->meshes[0].vertex_count &&
+			packed.mesh_ranges[0].index_count == geometry->meshes[0].index_count &&
+			packed.vertices[0].position[0] == geometry->meshes[0].positions[0].x &&
+			packed.vertices[0].position[1] == geometry->meshes[0].positions[0].y &&
+			packed.vertices[0].position[2] == geometry->meshes[0].positions[0].z &&
+			packed.vertices[0].normal[0] == geometry->meshes[0].normals[0].x &&
+			packed.vertices[0].normal[1] == geometry->meshes[0].normals[0].y &&
+			packed.vertices[0].normal[2] == geometry->meshes[0].normals[0].z &&
+			packed.indices[0] == geometry->meshes[0].indices[0],
+			"first mesh preserves the 24-byte position/normal ABI and local indices"))
+		goto cleanup;
+	if (!silk_test_check(
+			(const void *)packed.vertices !=
+				(const void *)geometry->meshes[0].positions &&
+			packed.mesh_ranges[1].vertex_offset ==
+				(int32_t)packed.mesh_ranges[0].vertex_count &&
+			packed.mesh_ranges[1].first_index ==
+				packed.mesh_ranges[0].index_count,
+			"packed vertices are separately owned and mesh ranges are contiguous"))
+		goto cleanup;
+
+	invalid_geometry = *geometry;
+	if (geometry->meshes[0].index_count > SIZE_MAX / sizeof(*invalid_indices))
+		goto cleanup;
+	invalid_index_bytes =
+		geometry->meshes[0].index_count * sizeof(*invalid_indices);
+	invalid_indices = (uint32_t *)malloc(invalid_index_bytes);
+	if (invalid_indices == NULL)
+		goto cleanup;
+	memcpy(
+		invalid_indices,
+		geometry->meshes[0].indices,
+		invalid_index_bytes);
+	invalid_indices[0] = (uint32_t)geometry->meshes[0].vertex_count;
+	invalid_geometry.meshes[0].indices = invalid_indices;
+	if (!silk_test_check(
+			!silk_vk_scene_pack_geometry(&invalid_geometry, &failed_pack) &&
+			failed_pack.vertices == NULL && failed_pack.indices == NULL &&
+			failed_pack.vertex_count == 0u && failed_pack.index_count == 0u,
+			"out-of-range local index is rejected without publishing partial output"))
+		goto cleanup;
+	free(invalid_indices);
+	invalid_indices = NULL;
+
+	invalid_geometry = *geometry;
+	if (geometry->meshes[0].vertex_count > SIZE_MAX / sizeof(*invalid_positions))
+		goto cleanup;
+	invalid_position_bytes =
+		geometry->meshes[0].vertex_count * sizeof(*invalid_positions);
+	invalid_positions = (SilkVec3 *)malloc(invalid_position_bytes);
+	if (invalid_positions == NULL)
+		goto cleanup;
+	memcpy(
+		invalid_positions,
+		geometry->meshes[0].positions,
+		invalid_position_bytes);
+	invalid_positions[0].x = NAN;
+	invalid_geometry.meshes[0].positions = invalid_positions;
+	if (!silk_test_check(
+			!silk_vk_scene_pack_geometry(&invalid_geometry, &failed_pack) &&
+			failed_pack.vertices == NULL && failed_pack.indices == NULL &&
+			failed_pack.vertex_count == 0u && failed_pack.index_count == 0u,
+			"non-finite consumed vertex data is rejected failure-atomically"))
+		goto cleanup;
+
+	succeeded = 1;
+
+cleanup:
+	free(invalid_indices);
+	free(invalid_positions);
+	silk_vk_scene_destroy_geometry(&packed);
+	if (succeeded &&
+		!silk_test_check(
+			packed.vertices == NULL && packed.indices == NULL &&
+			packed.vertex_count == 0u && packed.index_count == 0u &&
+			packed.mesh_count == 0u,
+			"packed scene destroy releases ownership and resets the object"))
+	{
+		return 0;
+	}
+	return succeeded;
+}
+
 static int silk_test_renderer_scene_geometry(const SilkCoreApp *app)
 {
 	SilkRendererSceneGeometry geometry = {0};
@@ -490,14 +601,17 @@ static int silk_test_renderer_scene_geometry(const SilkCoreApp *app)
 	if (silk_renderer_scene_build_geometry(&invalid_scene, &geometry))
 		return silk_test_check(0, "invalid source scene must be rejected");
 
-	return silk_test_check(
-		geometry.mesh_count == snapshot.mesh_count &&
-			geometry.meshes[0].positions == snapshot.meshes[0].positions &&
-			geometry.meshes[1].height_above_band == snapshot.meshes[1].height_above_band &&
-			geometry.meshes[9].positions == snapshot.meshes[9].positions &&
-			geometry.meshes[10].indices == snapshot.meshes[10].indices &&
-			geometry.meshes[10].flags == snapshot.meshes[10].flags,
-		"invalid source scene leaves the previous inventory unchanged");
+	if (!silk_test_check(
+			geometry.mesh_count == snapshot.mesh_count &&
+				geometry.meshes[0].positions == snapshot.meshes[0].positions &&
+				geometry.meshes[1].height_above_band == snapshot.meshes[1].height_above_band &&
+				geometry.meshes[9].positions == snapshot.meshes[9].positions &&
+				geometry.meshes[10].indices == snapshot.meshes[10].indices &&
+				geometry.meshes[10].flags == snapshot.meshes[10].flags,
+			"invalid source scene leaves the previous inventory unchanged"))
+		return 0;
+
+	return silk_test_vk_scene_geometry_pack(&geometry);
 }
 
 int main(void)
