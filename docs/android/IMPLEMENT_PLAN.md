@@ -311,10 +311,10 @@ Texture source 透過 AAssetManager 取得 bytes；Android NDK AImageDecoder 可
 
 - ACTION_DOWN：先建立穩定 pointer ID／surface-pixel state，再呼叫 `silk_core_app_pick` 一次；透過 `silk_core_app_classify_pick_owner` 分流。BACKGROUND → CAMERA；STOCKING → STOCKING_DRAG；只有外 skirt surface → SKIRT_DRAG；waistband、hem-facing、torso、skin、saddle、briefs → BLOCKED；pick failure／不一致 hit → INVALID。
 - Android input state 保存初始 `SilkRendererPick`、owner 與 gesture pointer IDs。MOVE 不重新 hit-test、不改寫 captured hit；相機只在 CAMERA owner 更新。Surface／BLOCKED／INVALID stream 進入 `SURFACE_OWNED_UNTIL_UP`，所有 pointer transition 都被消費至 final UP/CANCEL。
-- 第二指只對 CAMERA owner 啟用雙指 gesture；STOCKING／SKIRT surface owner 不可被第二指搶走或轉成 camera gesture。待 drag backend 完成後，若 active cloth drag 遇到第二指，必須先依 HTML release/settle 語意結束 drag，再明確轉交 camera；不得同時更新 drag target 和 camera。
+- 第二指一般只對 CAMERA owner 啟用雙指 gesture；若 active STOCKING／SKIRT drag 遇到第二指，先以原 captured pointer ID 驗證 pair，依 HTML release/settle 語意結束 drag，再將同一 pointer stream 明確轉交 camera；不得重新 pick，也不得同時更新 drag target 和 camera。BLOCKED／INVALID 不可轉交。
 - 單指 CAMERA MOVE 呼叫 `silk_camera_rotate_by_pointer_delta`；未來 hosiery/skirt owner 只更新各自 drag target，不可在 move 時重新 hit-test 或偷換 owner。
 - 雙指 CAMERA MOVE 同時處理三個獨立分量：Centroid 位移映射 camera screen-right/up Pan；兩指距離比映射 anchor-preserving orthographic Zoom；兩指連線的 atan2 角度差（以 remainder wrap 到最短角）映射 camera Roll。Roll 與 Zoom 都以該幀前一個 Centroid 作 pivot，再套用 Centroid 位移，避免平移時錨點跳動。
-- 本專案現有投影是 orthographic：Pinch 改變 zoom_factor（限制 [1, 8]）及 anchor focus，不改變 camera.distance。因此使用者介面上的 Zoom/Dolly 手勢目前實作為 orthographic Zoom，不宣稱已實作 perspective dolly。
+- 本專案現有投影是 orthographic：Pinch 改變 zoom_factor 及 anchor focus，不改變 camera.distance；不設任意最低／最高倍率，只有正有限 float、focus 與目前 viewport 下的 orthographic MVP 可表示性限制，無法表示時以 failure-atomic 方式拒絕。因此使用者介面上的 Zoom/Dolly 手勢目前實作為 orthographic Zoom，不宣稱已實作 perspective dolly。
 - ACTION_POINTER_UP 後 CAMERA gesture 進入 ignore-until-final-up；剩餘手指不得自動升格為單指 gesture。第三指加入、pointer ID 遺失或 pointer 數量不符會取消 camera gesture，直到所有手指抬起或收到 cancel。Surface owner 則保持其 owner 至 final UP/CANCEL。
 - ACTION_CANCEL、focus loss、activity pause/resume/stop、window create/resize/config/termination 都取消 active gesture 與 captured hit。
 - 目前 adapter 僅接收 touchscreen finger；mouse/stylus/scroll 仍待獨立映射，不以未實作功能宣稱通過。

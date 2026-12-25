@@ -239,7 +239,7 @@ silk_android_surface_destroy：
 - Adapter 最多複製兩筆 SilkTouchPointer；pointer count 大於二時交由 state machine 處理，不得寫入固定長度陣列之外。
 - ACTION_DOWN 先建立單指 state，再以 surface pixel viewport 呼叫 `silk_core_app_pick` 一次，並用 `silk_core_app_classify_pick_owner` 分流。有效 hit 原樣保存在 `captured_pick`，直到 final UP/CANCEL；pick 失敗或 viewport 無效設定 INVALID owner，採 fail-closed，不可改用 camera。
 - Owner mapping：BACKGROUND → CAMERA；STOCKING → STOCKING_DRAG；只有 `SILK_RENDERER_PICK_SURFACE_SKIRT` → SKIRT_DRAG；waistband／hem-facing（雖被分類為 skirt region）、torso／skin／saddle／briefs → BLOCKED；不一致 hit → INVALID。
-- CAMERA owner 才把後續 event 交給 camera gesture state machine。STOCKING／SKIRT／BLOCKED／INVALID 進入 `SURFACE_OWNED_UNTIL_UP`，consume 所有 MOVE／第二指／pointer-up，直到 final UP/CANCEL；不再次 pick，也不向 camera 洩漏。
+- CAMERA owner 把後續 event 交給 camera gesture state machine。STOCKING／SKIRT／BLOCKED／INVALID 初始進入 `SURFACE_OWNED_UNTIL_UP` 並 consume MOVE、不再次 pick。例外僅限仍有 active drag pointer 的 STOCKING／SKIRT owner 在恰好第二指加入時：先以原 captured ID 驗證 pair，再建立 camera pair state；只有 `silk_core_app_end_drag` 成功才清除 captured pick／drag pointer 並改為 CAMERA owner。失敗時復原 gesture state。BLOCKED／INVALID／第三指／失效 pointer 不得轉交。
 - STOCKING_DRAG／SKIRT_DRAG 在 ACTION_DOWN 成功建立 CoreApp backend 後才取得 active drag owner：stocking 依 hit 的 body-local Y 分流 ordinary leg patch 或 rise stitch patch；外裙建立獨立 weighted pins。建立失敗時降為 INVALID 並 consume，不得改成 camera。MOVE 依原 pointer ID 更新既有 drag plane target，不重新 pick；原 drag pointer 抬起時釋放物理 drag，但 owner 仍保持至 final UP/CANCEL。
 - ACTION_CANCEL、focus loss、pause/resume/stop、window create/resize/config/term 都重設 gesture owner 與 captured hit。窗口不存在或尺寸改變時取消當前 gesture。
 - AInputEvent callback 與 native glue event loop 在同一 NativeActivity thread 處理 input／camera state；不得從 input callback 呼叫 Vulkan 或直接修改 geometry／solver state。
@@ -250,17 +250,17 @@ silk_android_surface_destroy：
 
 - DOWN 僅接受一個 pointer，保存 ID／座標；初始 hit 若不是 BACKGROUND，platform adapter 以 `silk_touch_gesture_capture_until_up` 將目前 stream 轉移至 SURFACE_OWNED_UNTIL_UP。
 - SINGLE_POINTER MOVE 依同一 ID 算 delta，呼叫 silk_camera_rotate_by_pointer_delta。
-- POINTER_DOWN 只有 CAMERA owner 且現有模式為 SINGLE_POINTER、pointer count 恰為二時才建立雙指 gesture；pointer ID 重複、count 不符或第三指加入則進入 IGNORE_UNTIL_UP。
+- POINTER_DOWN：一般路徑只有 CAMERA owner 且現有模式為 SINGLE_POINTER、pointer count 恰為二時才建立雙指 gesture；active STOCKING／SKIRT drag 的例外交接由 Android adapter 在原 captured ID 仍存在時呼叫 `silk_touch_gesture_take_over_surface_with_camera_pair`。該 helper failure-atomic，使用當前兩筆 pointer positions 建立 pair；adapter 接著結束 garment drag，成功後才將 owner 設為 CAMERA。pointer ID 重複、count 不符或第三指加入則進入 IGNORE_UNTIL_UP。
 - TWO_POINTER MOVE 依保存 ID 重排當前兩筆 pointer；計算上一幀／本幀 Centroid、距離與 atan2(y_1-y_0, x_1-x_0) 角度。角度差以 remainder(delta, 2π) wrap，避免跨 ±π 時出現整圈跳動。
 - 雙指變換以 local SilkCamera candidate 計算，全部成功才提交：先以前一幀 Centroid 執行 ratio anchor Zoom，再以同一 pivot 執行 Roll，最後以 Centroid delta 執行 screen-right/up Pan。
-- POINTER_UP 使 CAMERA gesture 進入 IGNORE_UNTIL_UP；不得將剩餘 pointer promotion 為單指。SURFACE_OWNED_UNTIL_UP 不轉移 owner；只在 final UP／CANCEL 重設。
+- POINTER_UP 使 CAMERA gesture 進入 IGNORE_UNTIL_UP；不得將剩餘 pointer promotion 為單指。SURFACE_OWNED_UNTIL_UP 不會自行轉移 owner；只有上述明確的 active garment-drag takeover 可以轉交，其他 surface owner 只在 final UP／CANCEL 重設。
 - 核心不保留動態 memory、不持有 NativeWindow、不呼叫 Android API。輸入座標無效或 camera transform 失敗時不提交半套相機狀態。
 
 ### 4.3 Camera mapping
 
 - 單指 yaw/pitch 由 silk_camera_rotate_by_pointer_delta 處理；沿用既有 viewport-width mapping，觸控 sensitivity 仍需實機校正。
 - 雙指 Pan 以 Centroid delta pixels 呼叫 silk_camera_pan，方向及尺度遵守 camera screen-right/up plane。
-- Pinch 使用 current_distance / previous_distance 作比例，呼叫 silk_camera_zoom_by_factor_at；既有 zoom factor clamp 為 [1, 8]，並在前一 Centroid 保持 orthographic world anchor。
+- Pinch 使用 current_distance / previous_distance 作比例，呼叫 `silk_camera_zoom_by_factor_at`，並在前一 Centroid 保持 orthographic world anchor。zoom_factor 不設任意倍率上下限；候選值先以 double 計算，再驗證可表示為正有限 float，且以目前 viewport aspect 能產生有限、非退化 orthographic MVP，才提交相機狀態。焦點／投影不可表示時 failure-atomic 拒絕。Wheel 單次 delta 的 ±500 guard 只限制單一事件幅度，不限制累積 zoom。
 - Roll 使用兩指向量的 atan2 角度差，呼叫 silk_camera_roll_at；正角定義為 Android screen Y-down 座標中的順時針，並以 Centroid 作 pivot。
 - Zoom 與 Roll 都不改變 camera.distance。現有相機為 orthographic projection；此處的 Pinch 是 orthographic Zoom，尚不是改變 eye/focus distance 的 perspective Dolly。
 
@@ -898,7 +898,7 @@ At the time of this document update, the existing CPU macro adapter is Debug-onl
 ### 20.2 Android pointer/lifecycle integration
 
 - ACTION_DOWN 仍只做一次 nearest-hit pick；成功的 stocking/skirt owner 呼叫 silk_core_app_begin_drag，並保存該 pointer ID。MOVE 以 pointer ID 搜尋 event index，再呼叫 silk_core_app_update_drag_target；不可重新 pick。
-- 原 drag pointer 的 POINTER_UP 會先 end drag，但 surface owner 仍 consume 後續事件直至 final UP/CANCEL；第二指不得將 garment owner 轉成 camera owner。若 pointer 遺失、viewport invalid、tool type 不符合或 ACTION_CANCEL，釋放 drag 並清除／保持 owner 的規則由 adapter 明確處理。
+- 原 drag pointer 的 POINTER_UP 會先 end drag，但 surface owner 仍 consume 後續事件直至 final UP/CANCEL；若第二指先加入，則依 §4.1 明確交接到 camera。handoff 成功後 camera pair 的 POINTER_UP 進入 IGNORE_UNTIL_UP，不提升剩餘手指。若 pointer 遺失、viewport invalid、tool type 不符合、end-drag failure 或 ACTION_CANCEL，依 adapter 的 failure/cancellation 路徑處理。
 - Window init/resize/config/term、focus loss、pause/resume/stop/destroy 都取消 active drag；NativeActivity teardown 再停止 frame scheduling、釋放 Vulkan smoke、join jobs、destroy CoreApp。
 
 ### 20.3 Fixed-step frame driver and diagnostics

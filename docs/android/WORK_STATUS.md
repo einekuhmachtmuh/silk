@@ -13,7 +13,7 @@
 
 ## 1. 狀態摘要
 
-本 branch 由指定的 Windows stable branch 建立。下方狀態表按 2026-12-25 的 source、user-reported device tests 與可讀取的 build/debug artifacts 更新。Windows source、HLSL、既有 textures 與歷史 logs 不因 Android 移植工作而改寫；本輪未改寫 tests/compile.log、tests/debug.log 或 tests/test_draw_debug1.jpg。
+本 branch 由指定的 Windows stable branch 建立。下方狀態表依 2026-12-25 已讀取的 source、使用者回報、tests/compile.log、tests/debug.log 與 tests/test_draw_debug2.jpg 更新。Windows source、HLSL、既有 textures 與歷史 logs 不因 Android 移植工作而改寫；本輪未改寫兩份 test logs 或實機圖片。
 
 | 工作項目 | 狀態 | 說明 |
 |---|---|---|
@@ -25,16 +25,17 @@
 | source 平台相依盤點 | 完成 | 依 include、型別、API 與模組責任分類 |
 | 建立本 branch | 完成 | 由 native-d3d11-stable-0.0 建立 |
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
-| Android ndk-build target | Pre-fix transparent-renderer Debug compile/link and APK package recorded; corrected HEAD still unbuilt | `tests/compile.log` (139 lines; blob `f0d9ee783c58cb8622a3e006f19c1ec123443d89`) includes the transparent pipeline/frame sources, arm64-v8a link, SPIR-V 1.3 validation, APK alignment and v3 signature. It also records the `VkPhysicalDevice *` / `VkPhysicalDevice` incompatible-pointer warning at `android_vulkan_smoke.c:2600`; the build did not use the new `-Werror` guard and is not evidence for the corrected source. The current branch HEAD has not been rebuilt |
-| NativeActivity glue warnings | Source cleanup committed; NDK build not rerun | Removed the deprecated `app_dummy()` call; locally suppresses only the old-style declaration warning emitted from the pinned NDK r30 glue header. `check_android_env.sh` verifies the NDK module's `-u ANativeActivity_onCreate` linker export, static-library import and absence of app-side call. No complete NDK build evidence exists for this revision |
+| Android ndk-build target | Saved pre-handoff Debug compile/link/package succeeded; current gesture/zoom commits have not been rebuilt | `tests/compile.log` (156 lines; blob `ff04b593a3173db34436d47d059aaa227d490d53`) records NDK r30 `30.0.16248370`, API 31 / arm64-v8a compile/link, SPIR-V 1.3 validation, APK ZIP alignment and v3 signature verification. No warning/error/failure text was found in this saved log. It predates the source commits listed in §46, so it is not evidence that the current changes build. |
+| NativeActivity glue warnings | NDK r30 build baseline completed without warning/error text; present input/camera patch still needs a rebuild | Removed the deprecated `app_dummy()` call and scoped `-Wstrict-prototypes` suppression to the upstream NDK header include. The saved 156-line log contains no warning/error/failure text and records a successful native link/package, but predates §46 input/camera changes. |
 | Android C source port | CPU scene/picker/drag/body-pose, 11-mesh inventory, explicit camera world-up yaw state, legacy-compatible HOSIERY camera-order helper and host ordering fixtures are integrated | The packer still uploads ABI-v1 position/normal only. HOSIERY sorting consumes tracked yaw (stable at pitch poles), reproduces the legacy yaw score and validates left/right role mapping; host fixtures have not been run in this execution |
 | POSIX host regression runners | MSYS2 host scripts now require CLANG64 and default to `/clang64/bin/clang.exe`; sanitizer mode verifies matching compiler-rt artifacts | Linux retains `CC`/`cc`; MSYS2 rejects UCRT64 and non-CLANG64 Clang targets. Host runners have not been rerun after this migration |
-| Vulkan renderer | Opaque indexed rendering plus an ordered two-sided transparent HOSIERY bootstrap pass are source-integrated; this task fixed its pre-draw physical-device handle argument | HOSIERY uses per-leg far-to-near ordering, back-face then front-face draws, alpha blending, depth-test on/depth-write off. Preview opacity is an explicitly uncalibrated 0.50 constant. The pre-fix compile log contains the argument-type warning; the corrected HEAD has not been built or device-validated. No final yarn/UV/stretch/transmission shader or calibrated material exists |
-| Android APK | The pre-fix Debug APK was packaged; corrected source has no APK yet | The 139-line `tests/compile.log` records native link, SPIR-V validation, APK alignment and v3 signing for the source snapshot containing transparent pipeline code. It records the incompatible `VkPhysicalDevice` argument warning. No build evidence exists for the corrected HEAD yet |
-| Android 實機測試 | Latest supplied run stops during surface initialization; corrected HEAD remains untested | `tests/debug.log` (55 lines; blob `e4dc8aa5e42f0294516bad15fa3c85f11ed7d25b`) records Xiaomi 22041219NY / Android 12 API 31 / Mali-G57 MC2 / Vulkan 1.1.177. Its final event is `window initialized`; no pipeline-creation/draw event or `SESSION_END` is present. Earlier user-reported visible geometry and interaction tests remain historical and do not validate this transparent renderer or the corrected source. No tombstone/stack is included |
-| Camera/garment touch input | Earlier interaction acceptance is historical; latest run provides no interaction evidence | Prior user-reported skirt drag and camera yaw/pitch/roll/zoom remain historical results. The current 55-line debug log ends at surface initialization and contains no touch/gesture events; this latest run does not test the corrected renderer |
-| CPU frame loop | CPU simulation and derived-data updates now precede the Vulkan frame call in NativeActivity | Choreographer callback advances the authoritative CPU frame, updates derived data, then invokes the renderer only when the surface/swapchain is ready. Stale/suboptimal acquire/present triggers full renderer recreation; this source path has not been built or device-tested |
-| 視覺／物理驗收 | Partial renderer source integration; final optical/visual acceptance remains open | Current HEAD records transparent two-sided HOSIERY draws, but no build/device screenshot exists for these new draws. UV, wale/stretch response, yarn/fiber detail, shadow integration, calibrated transmission/coverage and image-based comparison remain outstanding; no 120D physical-material claim is made |
+| Vulkan renderer | Saved Debug build/device logs show successful renderer initialization; final hosiery visual/material validation remains open | The saved compile log includes Vulkan renderer sources, shader validation and package checks; the saved Mali-G57 device log records surface/swapchain plus depth-tested scene-renderer initialization. No final yarn/UV/stretch/transmission calibration or image-based material acceptance is claimed. |
+| Android APK | Saved Debug APK was aligned, signed and verified; current patch does not yet have a rebuilt APK | The 156-line log records APK ZIP alignment, v3 signature verification, arm64-v8a native library/assets presence and ELF dynamic-section checks. This is the pre-§46 source snapshot. |
+| Android 實機測試 | Saved device log records renderer initialization and input-owner/drag events; current patch awaits a new run | `tests/debug.log` (171 lines; blob `7d666ae25883e40cb36f4fcd70d289a2d8f0ee6b`) records Xiaomi 22041219NY / Android 12 API 31 / Mali-G57 MC2 / Vulkan 1.1.177, surface/swapchain and depth-tested renderer initialization, CAMERA／STOCKING_DRAG／SKIRT_DRAG／BLOCKED events and drag releases. No pinch/handoff event is present; final event is NativeActivity destruction request, without `SESSION_END` or a fatal stack. |
+| Camera/garment touch input | User confirms camera rotation, stocking drag and skirt drag function; second-finger takeover still needs device verification | The saved device log independently records CAMERA／STOCKING_DRAG／SKIRT_DRAG owner events and DRAG_END. It does not contain multi-touch takeover or pinch-range diagnostics; those are new source changes in §46. |
+| Zoom／gesture handoff | Source implementation and regression fixtures committed; build/host/device verification pending | Removed fixed [1,8] zoom policy bounds; added handoff diagnostics, pointer-ID/state-machine tests, sub-1 and above-8 pinch tests and numeric representability guards. No test result is claimed for this commit. |
+| CPU frame loop | CPU simulation and derived-data updates now precede the Vulkan frame call in NativeActivity | Choreographer callback advances the authoritative CPU frame, updates derived data, then invokes the renderer only when the surface/swapchain is ready. Stale/suboptimal acquire/present triggers full renderer recreation; the saved device log confirms renderer initialization but not full scene submission or material rendering |
+| 視覺／物理驗收 | Partial renderer source integration; final optical/visual acceptance remains open | Transparent two-sided HOSIERY draws are source-integrated, but the supplied screenshot is a close-up rather than final material validation. UV, wale/stretch response, yarn/fiber detail, shadow integration, calibrated transmission/coverage and image-based comparison remain outstanding; no 120D physical-material claim is made |
 
 
 
@@ -1511,6 +1512,8 @@ Source commit:
 
 ## 45. 2026-12-25 移除 NativeActivity deprecated app_dummy 用法與 NDK header warning
 
+> 歷史記錄註記：本節撰寫時引用的 139-line compile log／55-line debug log 已由後續使用者提供的 snapshot 取代；目前檔案分別為 156／171 lines。此節保留當時的證據與結論，不再代表最新 log 狀態。
+
 ### Root cause and official NDK contract
 
 - `tests/compile.log` 為 139 lines，NDK revision `30.0.16248370`。`android_entry.c` 的 `app_dummy();` 呼叫產生 `-Wdeprecated-declarations`；同一個 NDK header 中 `void app_dummy();` 的舊式非 prototype declaration 另產生 `-Wstrict-prototypes`。第二個 warning 來自 NDK header，不是 project 自有 function declaration。
@@ -1554,3 +1557,46 @@ Source commit:
 - 完整 `bash -n scripts/check_android_env.sh`、`scripts/check_android_env.sh --build`、NDK Debug/Release build、APK packaging/link-symbol audit、實機 install/launch 均未執行。此環境沒有 repository checkout、NDK/SDK、MSYS2 CLANG64 或 adb；因此不能聲稱 warnings 已由本專案完整 NDK build 驗證為零。
 - 下一次在 pinned NDK r30 host 執行 environment checker 及 Debug/Release rebuild；檢查 `android_entry.c` 不再出現這兩項 warnings，並確認 final shared library 仍匯出 `ANativeActivity_onCreate`。不要覆寫舊 `tests/compile.log`，須由真實新 build 產生新 log。
 
+
+
+## 46. 2026-12-25 修正 garment drag 的第二指 camera handoff 與移除 zoom factor 政策界限
+
+### Root cause
+
+- NativeActivity 在 ACTION_DOWN 以 CPU nearest-surface picker 決定 owner，之後固定 pointer stream owner；STOCKING／SKIRT drag 會把 gesture state 設成 `SURFACE_OWNED_UNTIL_UP`。原 `silk_touch_gesture_handle(POINTER_DOWN)` 對該 mode 直接 consume，因此使用者在裙子／絲襪上拉扯時加入第二指，camera pinch 永遠不會啟動。
+- Legacy `silk.html` 的 capture-phase `pointerdown` 在第二個 touch contact 加入時，先 release active garment drag，再建立兩指 camera gesture。這證實應採用明確的 gesture handoff，而不是 MOVE 時重新 picking。
+- Camera core 在 zoom、pan、roll-anchor 及 orthographic MVP 中以 `SILK_CAMERA_MIN_ZOOM_FACTOR=1`、`SILK_CAMERA_MAX_ZOOM_FACTOR=8` 驗證倍率，因此預設倍率 1 無法再 zoom-out，且累積縮放被固定範圍限制。
+
+### Changes
+
+- `src/touch_gesture.h/.c`：新增 `silk_touch_gesture_take_over_surface_with_camera_pair`。只接受 SURFACE_OWNED stream、恰好兩個有效 pointer、原 captured pointer ID 仍存在且符合 DOWN 保存的 ID；使用當前 event 座標建立 TWO_POINTER state，錯誤輸入 failure-atomic。
+- `src/platform/android/android_input.c`：只有 active STOCKING_DRAG／SKIRT_DRAG 的 ACTION_POINTER_DOWN 且 pointer_count 恰為 2 才嘗試 handoff。先驗證 pair，再呼叫 `silk_core_app_end_drag`；成功後才清除 captured pick／drag pointer 並切換 CAMERA owner。Handoff event 不重新 pick、不重複 dispatch、不同時更新 garment target 與 camera。BLOCKED／INVALID 不會進入此路徑；end-drag failure 會還原 gesture state。Debug 新增 `CAMERA_GESTURE_TAKEOVER` 與對應 DRAG_END reason。
+- `src/camera.h/.c`：移除 [1,8] policy constants。zoom 計算在 double 中進行，僅接受正有限 float 倍率；候選倍率需保持 orthographic projection scales 與目前 viewport 下的完整 MVP 可表示，並且焦點保持有限。不能表示的候選狀態以 failure-atomic 方式拒絕，不設定任意的最小／最大倍率。Wheel 每事件 delta 的 ±500 guard 保留，因它限制單一 event 的指數增量，不是累積 zoom factor 上限。
+- `tests/android/android_touch_gesture_test.c`：加入低於 1 及高於 8 的 pinch、anchor preservation、garment owner handoff、pointer ID reorder、錯誤 captured ID rejection、POINTER_UP no-promotion，以及 projection underflow／overflow 的 atomic rejection fixtures。
+- `scripts/check_android_env.sh`：加入 handoff API／adapter／test／Debug diagnostic 的靜態 contract assertions，並禁止重新引入舊 zoom policy constants。
+- `docs/WORK_PROMPT.txt`、`docs/android/IMPLEMENT_DETAIL.md`、`docs/android/IMPLEMENT_PLAN.md`：同步 owner handoff 條件、遮擋 fail-closed、pointer lifecycle 與無任意 zoom factor bounds 的數值規格。
+- 原始 `tests/compile.log`、`tests/debug.log`、`tests/test_draw_debug2.jpg` 均未修改。
+
+### Commits
+
+- [fbc0af41c09cfec279622e3eb6b590a0ed56a837](https://github.com/einekuhmachtmuh/silk/commit/fbc0af41c09cfec279622e3eb6b590a0ed56a837)：handoff、camera zoom range removal、portable tests 與 static checker。
+- [db34c3c2998d3754d1b89c872d650ffae0c061ec](https://github.com/einekuhmachtmuh/silk/commit/db34c3c2998d3754d1b89c872d650ffae0c061ec)：保留舊倍率計算 anchor，並在完成焦點計算後才發布新 zoom factor。
+- [a862f107757c8ca84accbde1d6ff461e2504f26b](https://github.com/einekuhmachtmuh/silk/commit/a862f107757c8ca84accbde1d6ff461e2504f26b)：增加完整 orthographic MVP 可表示性驗證，並調整極端值 regression fixtures。
+
+### Recursive impact review
+
+- **Input owner:** 每段 pointer stream 仍只有 ACTION_DOWN 一次 CPU pick；ACTION_MOVE 不 re-pick。新增交接僅作用於已成功建立 backend 且仍有 active drag pointer 的 STOCKING／SKIRT owner；背景 CAMERA 仍走原雙指路徑。BLOCKED／INVALID、viewport invalid、pointer ID 不一致、第三指及 non-finger event 不會取得 camera owner。
+- **Pointer ordering/lifecycle:** takeover 依 pointer ID 而非 event index 驗證，pair 初始化後 MOVE 仍以 ID 重排。Camera pair 的 POINTER_UP 進入 IGNORE_UNTIL_UP，不將剩餘 pointer promotion 為單指；ACTION_CANCEL、focus loss、pause/resume/stop、window teardown 沿用原 cancellation path。
+- **Solver lifecycle:** takeover 成功前不清除 active drag；`silk_core_app_end_drag` 成功才清除 adapter drag pointer。Stocking patch 保留既有 release-settling semantics，skirt drag 正常釋放 weighted pins。切換完成後不再更新 garment drag target。
+- **Camera math:** 保留 orthographic projection、cursor/centroid anchor preservation、screen-right/up pan、yaw/pitch/roll、camera.distance 不變。舊 [1,8] policy bounds 移除；wheel delta ±500 為 event-size guard。超出 positive finite float、projection scale、完整 MVP 或焦點可表示範圍時拒絕該次 candidate，不發布部分 camera state。
+- **Renderer/scene:** 未改 scene geometry、surface pick precedence、occlusion classification、drag plane、solver internals、Vulkan resources、shader ABI、draw ordering 或 Android.mk source graph。MVP now rejects orthographic scale underflow/overflow before producing a degenerate transform.
+- **Documentation/tests:** 更新工作合約、plan/detail/status；兩份保存 log 與實機圖保持原樣。新增 regression fixtures 目前只是 source，沒有標為 PASS。
+
+### Verification boundary
+
+- 已從 GitHub 讀取指定分支的 `WORK_PROMPT.txt`、工作狀態、implementation plan/detail、legacy `SILK_REF.md`、`silk.html` 對應 pointerdown／zoom 段落、修改前後 source、touch tests、environment checker 與兩份 logs。
+- `tests/compile.log` 為 156 lines，記錄 NDK r30／API 31／arm64-v8a Debug compile/link、SPIR-V 1.3 validation、APK alignment、v3 signing 及 ELF/payload checks；本次檢視未發現 warning/error/failure 字串。它是本輪 source commits 之前的 snapshot，不能證明目前 code 已建置。
+- `tests/debug.log` 為 171 lines，記錄 Mali-G57 MC2 上 renderer initialization 及 CAMERA／STOCKING_DRAG／SKIRT_DRAG／BLOCKED owner events；沒有 pinch zoom、second-pointer takeover 或新 diagnostic 的記錄。使用者另行回報 camera rotation、stocking drag、skirt drag 原操作正常；`tests/test_draw_debug2.jpg` 顯示近距離裁切，支持需要預設 zoom-out 能力。
+- 此環境沒有 branch checkout，container 對 GitHub 的 DNS lookup 失敗，因此未執行 `scripts/test_android_touch.sh`、`scripts/test_android_core.sh`、`scripts/check_android_env.sh`、ASan／UBSan、NDK Debug/Release build、APK install／launch 或本輪實機互動測試。Branch tree 目前也沒有 `.github/workflows/` workflow 可供自動 CI 驗證。
+- 所有新增 regression fixtures 都尚未執行，不標示 PASS；build/debug logs 是本輪 source change 前的 baseline，沒有被偽裝成新驗證結果。
+- 後續需在使用者的 pinned NDK r30 host 重新執行 host touch/core runners 與 environment checker、重建 exact branch HEAD 的 Debug APK，再在裝置測試：背景雙指、裙子 drag 中加入第二指、絲襪 ordinary/rise drag 中加入第二指、遮擋區不可 camera takeover、pointer-up 不 promotion、zoom_factor <1 與 >8、極端倍率 rejection 及 anchor continuity。新 Debug log 應能觀察 `CAMERA_GESTURE_TAKEOVER`。
