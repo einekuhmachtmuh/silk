@@ -202,6 +202,17 @@ grep -q -- '-D_POSIX_C_SOURCE=200809L' scripts/test_android_jobs.sh || fail "Job
 [[ -f src/renderer_pick.c && -f src/renderer_pick.h ]] || fail "Portable CPU surface-picker source/header is missing."
 [[ -f src/renderer_scene.c && -f src/renderer_scene.h ]] || fail "Portable renderer scene geometry source/header is missing."
 [[ -f scripts/test_android_core.sh && -f tests/android/android_core_app_test.c ]] || fail "Portable Android core host test runner/fixture is missing."
+[[ -f scripts/test_android_jobs.sh && -f tests/android/android_jobs_test.c ]] || fail "Android jobs host test runner/fixture is missing."
+[[ -f scripts/test_android_touch.sh && -f tests/android/android_touch_gesture_test.c ]] || fail "Android touch host test runner/fixture is missing."
+[[ -f scripts/test_host_common.sh ]] || fail "Shared host-test compiler/sanitizer setup is missing."
+for host_test in scripts/test_android_core.sh scripts/test_android_jobs.sh scripts/test_android_touch.sh; do
+	grep -Fq 'source "$script_dir/test_host_common.sh"' "$host_test" || fail "$host_test must source the shared host-test compiler setup."
+	grep -q 'SILK_TEST_SANITIZER_FLAGS' "$host_test" || fail "$host_test must use the shared sanitizer flag configuration."
+done
+grep -q 'SILK_SANITIZER_CC' scripts/test_host_common.sh || fail "Host sanitizer setup must support an explicit Clang compiler override."
+grep -q 'libclang_rt.asan_dynamic-x86_64.dll' scripts/test_host_common.sh || fail "MSYS2 host sanitizer setup must verify the CLANG64 ASan runtime DLL."
+grep -q 'libclang_rt.ubsan_standalone-x86_64.a' scripts/test_host_common.sh || fail "MSYS2 host sanitizer setup must verify the CLANG64 UBSan runtime."
+grep -q 'fno-sanitize-recover=all' scripts/test_host_common.sh || fail "UBSan findings must fail host sanitizer tests."
 [[ -f scripts/build_vulkan_shaders.sh && -f scripts/check_vulkan_shader_abi.py ]] || fail "Vulkan GLSL/SPIR-V build and ABI reflection scripts are missing."
 [[ -f shaders/vulkan/scene.vert && -f shaders/vulkan/scene.frag ]] || fail "Initial Vulkan scene GLSL sources are missing."
 [[ -f src/renderer/vulkan/scene_abi.c && -f src/renderer/vulkan/scene_abi.h ]] || fail "Vulkan scene C ABI contract is missing."
