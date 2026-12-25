@@ -69,8 +69,8 @@ ownership or transparent draw contract.
 - **Vertex ABI:** the 48-byte vertex stride, position/normal/UV/auxiliary
   offsets, mesh topology, index ranges and dynamic geometry upload sizes remain
   unchanged. UV is still bound but not consumed by the current shader.
-- **Material path:** `parameters.x` opacity and `parameters.y` two-sided normal
-  handling remain unchanged; `parameters.zw` now carry provisional
+- **Material path:** `parameters.x` opacity and `parameters.y` selects the HOSIERY/two-sided branch and back-face normal
+  correction; `parameters.zw` now carry provisional
   wale/course roughness. Opaque materials retain their previous Lambert path.
 - **Transparency/pipeline:** no changes to straight-alpha blending, far-to-near
   leg ordering, back/front passes, cull mode, depth test/write state, render
