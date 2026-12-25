@@ -1,48 +1,117 @@
-# Last Work Report — remaining zoom-policy reference in Win32 source
+# Last Work Report — Vulkan ABI-v3 HOSIERY dielectric shader slice
 
 Date: 2026-12-25
 Branch: `native-armv8-dev`
 
-## Cause
+## User-reported baseline and inspected evidence
 
-The reported failure is an environment preflight rejection, not a C syntax error from the Android NDK compiler. `scripts/build.sh:42` invokes `scripts/check_android_env.sh --build`; its repository consistency phase scans every C/H file below `src/` for the deleted zoom-policy identifiers.
+The user reports that the Debug build succeeded and that on-device camera rotation,
+stocking drag and skirt drag work. The user also reports that the removed zoom
+limits work as intended.
 
-The previous change removed the last Android picker reference in `src/renderer_pick.c`, but a full tracked-source audit found two remaining references in `src/win32_app.c`, inside `silk_win32_run_input_integration_tests()`:
+- Read `docs/WORK_PROMPT.txt` first, then the Android work status, implementation
+  plan/detail, hosiery physics/rendering roadmap, hosiery denier/rendering report,
+  Vulkan/GL optimization guide, legacy reference and prior report.
+- Inspected `tests/test_draw_debug3.jpg` directly. It is a portrait Android
+  screen capture with the rendered scene visible at a small scale; it is useful
+  runtime visual evidence but is not a controlled material comparison or a
+  quantitative zoom-range test.
+- Read the current 156-line `tests/compile.log`, blob
+  `15701cdc8053886634f9762094ee061263c73657`. It records successful NDK r30
+  Debug compile/link, SPIR-V validation and APK packaging/signature checks for
+  the pre-ABI-v3 source.
+- Read the current 171-line `tests/debug.log`, blob
+  `c038c07a778078fadc17efa74966d912d2993e99`. It records CAMERA,
+  STOCKING_DRAG, SKIRT_DRAG, BLOCKED, drag-to-camera gesture takeover, and
+  pause/resume surface/swapchain recreation events. These observations predate
+  the ABI-v3 shader change.
+- Image blob: `tests/test_draw_debug3.jpg`,
+  `456fe1e8ddb1f2a8337bc6d50be4b2cd87dc5ae8`.
 
-```c
-app.camera.zoom_factor > SILK_CAMERA_MIN_ZOOM_FACTOR &&
-app.camera.zoom_factor <= SILK_CAMERA_MAX_ZOOM_FACTOR
-```
+## Implementation
 
-Android.mk does not compile `win32_app.c`, so this file is not an Android NDK translation unit. Nevertheless, the checker deliberately scans shared source for removed API identifiers, and its failure was correct. Removing the checker or restoring the old macros would conceal the stale dependency and reintroduce the obsolete policy.
+The next project slice was selected from the existing hosiery rendering roadmap:
+replace the current Lambert-only HOSIERY reflection path with a direction-aware,
+anisotropic dielectric model, without disturbing the already-tested input
+ownership or transparent draw contract.
 
-## Changes
-
-- `src/win32_app.c`: include `silk_math.h`; replace the obsolete [1,8] assertion with a Debug integration assertion that the zoom factor remains finite and positive and increases after a positive wheel event. The existing mouse-wheel message routing and the out-of-client no-change test remain intact.
-- `scripts/check_android_env.sh`: retain the source-wide C/H prohibition, now report exact matching file/line entries, and distinguish grep's no-match status (1) from an actual scan error.
-- `docs/android/WORK_STATUS.md`: update current zoom/picking state and add §49.
-- `docs/LAST_WORK_REPORT.md`: replace this report with the present diagnosis, changes, impact review and verification boundary.
+- `shaders/vulkan/scene.vert`: consume ABI-v2 auxiliary rest-wale data and emit
+  world position, world normal and world-wale direction.
+- `shaders/vulkan/scene.frag`: retain Lambert shading for opaque materials;
+  add HOSIERY anisotropic GGX NDF, height-correlated Smith geometry term and
+  Schlick Fresnel. The fragment shader constructs a wale/course tangent frame
+  from the interpolated rest-wale direction.
+- `SilkVkFrameUniform`: add camera world position at byte offset 160 and
+  increase the std140 block from 160 to 176 bytes. The CPU builder computes
+  `focus - forward * distance`, validates finite inputs/range and leaves output
+  unchanged on failure.
+- Scene ABI version is now 3. The vertex struct remains 48 bytes; the material
+  push-constant block remains 32 bytes. HOSIERY roughness inputs are passed in
+  the existing `parameters.zw` lanes (wale/course).
+- The ABI reflection script now validates five UBO members, offsets
+  0/64/128/144/160, active vertex inputs 0/1/3, vertex-fragment varying
+  locations 0/1/2, and the 176-byte frame block.
+- The Android environment checker now checks the ABI-v3 layout and shader
+  inputs; the host core fixture checks the calculated camera world position.
+- Updated `IMPLEMENT_DETAIL.md`, `IMPLEMENT_PLAN.md`,
+  `HOSIERY_DENIER_AND_RENDERING.md` and `WORK_STATUS.md`.
 
 ## Recursive impact review
 
-- **Shared camera policy:** `camera.c` continues to validate a positive finite float; candidate zooms remain subject to focus and orthographic-MVP representability checks. The per-event wheel delta guard remains separate from any accumulated zoom-factor bound. No min/max zoom range was reintroduced.
-- **Win32 integration test:** the new check uses the value before the wheel event as a baseline. `silk_camera_zoom_at()` multiplies by `exp(wheel_delta * 0.0019)`, so a positive wheel delta should increase the factor. The finite/positive check directly matches the shared camera contract.
-- **Android target:** Android.mk's source list remains unchanged and does not include `win32_app.c`. No Android entry, input owner, picker, renderer, Vulkan resource, shader ABI, asset or APK packaging path changed.
-- **Regression/checker:** the existing Android core pointer-ray regression continues to cover zoom factors 0.5 and 10 and failure-atomic rejection of zero. The checker still scans all C/H source, including adapters not built by Android; it now produces actionable diagnostics rather than weakening the rule.
-- **Legacy semantics:** `silk.html` still clamps its original UI zoom to [1,8]. The native branch's `WORK_PROMPT.txt` explicitly removes cumulative zoom bounds; the legacy HTML clamp is not a reason to keep the old constraint in native source.
-
-## Evidence read
-
-- `docs/WORK_PROMPT.txt`, previous `docs/LAST_WORK_REPORT.md`, and `docs/android/WORK_STATUS.md`.
-- Full `tests/compile.log` (156 lines) and `tests/debug.log` (171 lines).
-- All 67 tracked `src/**/*.c` and `src/**/*.h` files; before the fix, only `src/win32_app.c` retained the two removed identifiers.
-- `src/camera.c`, `src/camera.h`, `src/silk_math.h`, `src/math.c`, `src/app.h`, `src/win32_app.c`, `android/jni/Android.mk`, `scripts/test_android_core.sh`, and the checker/build scripts.
-- `docs/android/legacy/SILK_REF.md` orthographic camera/ray sections and the actual `silk.html` `placeZoom`, `zoomAt` and wheel handler.
-
-The saved compile log is a previous successful NDK r30 / API 31 / arm64-v8a Debug build and APK validation snapshot. It predates the current change and does not contain this preflight failure. The saved device log is also a previous session and cannot validate this source change. Neither log was modified.
+- **Frame UBO ownership:** the per-slot UBO resource builder/update path sizes
+  buffers and descriptor ranges using `sizeof(SilkVkFrameUniform)`; no
+  independent 160-byte allocation constant was found in the reviewed path.
+  The new member is aligned as a std140 vec4 at byte 160.
+- **Camera coordinates:** `SilkCamera.forward` points from camera toward focus;
+  camera position is therefore `focus - forward * distance`. The camera and
+  body transform share world coordinates. The body model remains rotation +
+  translation, so transforming the rest-wale vector with its mat3 is valid.
+- **Vertex ABI:** the 48-byte vertex stride, position/normal/UV/auxiliary
+  offsets, mesh topology, index ranges and dynamic geometry upload sizes remain
+  unchanged. UV is still bound but not consumed by the current shader.
+- **Material path:** `parameters.x` opacity and `parameters.y` two-sided normal
+  handling remain unchanged; `parameters.zw` now carry provisional
+  wale/course roughness. Opaque materials retain their previous Lambert path.
+- **Transparency/pipeline:** no changes to straight-alpha blending, far-to-near
+  leg ordering, back/front passes, cull mode, depth test/write state, render
+  pass, descriptor count, pipeline count or frame-slot/fence ownership.
+- **Physical claims:** F0=(0.04,0.04,0.04) and roughness=(0.34,0.48) are
+  provisional, uncalibrated appearance values. They are not measured black
+  120D hosiery properties. Preview opacity remains a render multiplier, not
+  measured pore fraction or transmission.
+- **Not implemented in this slice:** UV knit periodicity, footprint-dependent
+  mean/variance aggregation, stretch-driven material response, fiber/yarn
+  multiple scattering, pore transmission, spectral absorption, skin/yarn
+  shadows, calibrated lighting/material capture and texture upload.
 
 ## Verification boundary
 
-GitHub source was modified and subsequently read back for verification. The active runtime has no local repository checkout, pinned Android NDK/SDK, MSYS2 CLANG64 or adb. Consequently, `bash -n`, `scripts/check_android_env.sh --build`, POSIX host regression runners, NDK Debug/Release builds, APK packaging and device tests were not run. No test or build PASS is claimed.
+The source edits and documentation updates were committed through GitHub and
+read-back checked. The pinned NDK/SDK, MSYS2 CLANG64, local repository checkout
+and adb are not available in this execution environment. Therefore the
+following were **not run** after ABI-v3 changes:
 
-After this commit, run `bash -n scripts/check_android_env.sh`, `bash scripts/check_android_env.sh --build`, and then the Debug build on the pinned MSYS2 CLANG64 / NDK r30 host. Replace `tests/compile.log` only with the real output from that build.
+- `bash -n scripts/check_android_env.sh`
+- `scripts/check_android_env.sh --build`
+- `scripts/test_android_core.sh`
+- NDK `glslc`, `spirv-val` and `check_vulkan_shader_abi.py`
+- Debug/Release NDK build, APK package/signature audit
+- Vulkan validation layers or new physical-device shader capture
+
+The earlier successful compile/package log and device log do not validate
+ABI-v3. No build, SPIR-V, host-test or new shader runtime PASS is claimed.
+
+## Next required verification
+
+On the pinned MSYS2 CLANG64 + NDK r30 host:
+
+1. Run the source checker and host core tests.
+2. Build both Debug and Release shaders, run SPIR-V 1.3 validation and ABI
+   reflection, then build/package both APK variants.
+3. Install the new Debug APK on the Android 12 device and capture fixed
+   camera/light/pose HOSIERY images at near, medium and far distances.
+4. Compare against the previous build without changing light, camera,
+   exposure, pose or stretch. Evaluate the anisotropic lobe and back/front
+   transparency separately before implementing UV knit-footprint aggregation.
+
+No source change is considered runtime-accepted until those steps actually run.
