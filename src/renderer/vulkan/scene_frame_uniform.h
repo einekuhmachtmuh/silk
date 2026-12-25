@@ -6,7 +6,7 @@
 #include "silk_types.h"
 
 /*
- * Build the std140 frame block consumed by scene.vert/scene.frag.
+ * Build the 176-byte std140 frame block consumed by scene.vert/scene.frag.
  *
  * The camera API returns a row-major matrix for row-vector multiplication.
  * GLSL consumes column-major matrices with column vectors; the same 16
