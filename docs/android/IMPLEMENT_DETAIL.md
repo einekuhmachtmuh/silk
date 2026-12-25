@@ -1382,3 +1382,69 @@ the ABI reflection script, run through host regressions, packaged or tested on
 the physical device in this environment. The successful Debug build and
 device interaction evidence recorded in `WORK_STATUS.md` predate this ABI-v3
 shader change and cannot validate it.
+
+
+### 22.17 UV-based periodic HOSIERY footprint moments
+
+The existing vertex ABI already carries a two-component UV at byte offset 24 and
+the graphics pipeline already binds it at location 2. This slice activates that
+input without changing `SilkVkSceneVertex`, its 48-byte stride, the 176-byte
+frame UBO, the 32-byte material push constants, or C scene ABI version 3.
+
+The vertex shader forwards the original stocking chart UV at varying location 3.
+The fragment shader evaluates two independent periodic lanes only for the
+HOSIERY material:
+
+- Course/loop phase: `v * 660 + 0.24 * cos(2π * u * 242)`.
+- Wale/rib phase: `u * 189 + 0.13 * cos(2π * v * 82)`.
+
+Here `u` is the circumferential chart coordinate and `v` is the axial chart
+coordinate. The axial direction is consistent with the existing rest-wale
+construction from adjacent rows. The frequencies are provisional visual
+priors taken from the audited legacy chart, not a physical inference from
+120D, filament diameter, gauge, course density or measured yarn construction.
+
+For each lane, the shader evaluates `fwidth(phase)` in fragment stage and
+attenuates its first and second cosine harmonics with the existing documented
+Gaussian footprint coefficient family (3.2 for the fundamental; 12.8 for the
+second harmonic). It derives a low-order mean and non-negative variance proxy.
+This is a compact analytic approximation for periodic signals; it is not an
+exact integral of the legacy band/loop waveform or a measurement of actual
+knit geometry.
+
+The weighted mean makes a deliberately small base-colour adjustment. Each
+lane's variance broadens its corresponding provisional roughness axis before
+the existing anisotropic GGX distribution is evaluated. The NDF, Smith
+geometry term, Schlick Fresnel, provisional F0, view vector, and back-face
+normal correction remain structurally unchanged. The opacity output remains
+the existing preview multiplier and is not reinterpreted as pore fraction or
+physical transmission.
+
+The derivative calls are inside the HOSIERY selector branch. That selector is
+read from a per-draw push constant, so it is dynamically uniform for the
+fragment invocations of that draw; the derivative operations remain in the
+fragment shader. The shader-interface reflection checker now expects vertex
+inputs 0/1/2/3, vertex outputs 1/2/3, and fragment inputs 1/2/3. Manifest
+schema version is 4 to describe this interface revision; C scene ABI remains
+version 3.
+
+**Recursive impact review:** the C vertex struct and packer already copy UV;
+the Vulkan vertex-input description already binds location 2 as
+`R32G32_SFLOAT`; geometry generation, mesh topology, GPU vertex/index buffers,
+descriptor sets, frame UBO, pipeline layout, material push constants,
+transparent blending, depth-write-disabled HOSIERY pipelines, leg ordering,
+per-frame fences, Debug CPU/GPU profiling, NativeActivity scheduling and
+surface recreation are not changed. Opaque Lambert shading does not consume
+the UV varying. No new descriptor, texture, image, render pass, draw call,
+CPU frame-preparation work or resource owner is introduced.
+
+The coefficients for UV phase, mean weighting, colour gain and roughness gain
+are provisional visual controls. This is a first footprint-filtering step;
+it does not implement yarn/fiber multi-scattering, pore coverage/transmission,
+spectral absorption, yarn shadows, stretch-dependent optical response or
+sample-calibrated material properties.
+
+No NDK shader compilation, SPIR-V validation/reflection, host regression,
+environment checker, APK build/package, validation-layer run or real-device
+render was run in this execution environment. Those checks remain required for
+this source snapshot.

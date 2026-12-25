@@ -1809,3 +1809,98 @@ Commit: 本報告、工作狀態、source 與 checker 一併納入本次 branch 
 - 下一個實際驗證步驟是在 pinned MSYS2 CLANG64／NDK r30 執行 source checker、host core tests、Debug/Release shader compile + SPIR-V validation + ABI reflection，重新 package 並在 Android 12 裝置比較固定 light/camera/pose 的 HOSIERY near/mid/far captures。
 
 Source commit sequence：`70629a0`（vertex shader）、`009a168`（fragment shader）、`dfc3bc3`／`d10b674`（scene ABI）、`e079159`（frame UBO builder）、`c6bf9ce`（material inputs）、`a67946e`（SPIR-V ABI checker）、`70e41bb`（host test）、`ecb1195`（environment checker）；文件與本節文件 commits 隨後加入。
+
+
+## 51. 2026-12-25 current rollback baseline and UV knit-footprint implementation
+
+### Accepted starting state
+
+- This work resumes from the actual `native-armv8-dev` branch head
+  `45078f613d3222c3d65774e7761b32fc904cf346` (`test log`). This is the
+  selected post-rollback baseline; no later state is assumed.
+- The latest accepted real-device image is
+  `tests/test_shader_debug1.jpg` (blob
+  `b40b8da9f16f87e415664deb17085b19fcd63bb9`). It visibly contains
+  directional HOSIERY highlights. The user's acceptance that hosiery
+  reflection rendering succeeds is retained. The close-up is not evidence of
+  calibrated BRDF/BTDF, all camera angles, every distance, or every device.
+- At that baseline, `tests/compile.log` is 99 lines (blob
+  `3c337dcf46cd16588850c954378114e828b2df66`). It records Vulkan GLSL
+  compilation, SPIR-V 1.3 validation/reflection, ARM64 NDK Debug compilation
+  and linking, APK packaging, zip alignment and v3 signature verification.
+  It does not validate the source changes in this section.
+- At that baseline, `tests/debug.log` is 285 lines (blob
+  `3acbee7e914cbcc15cbab2f786f5af57556adf3a`). It records Xiaomi
+  22041219NY / Android 12 API 31 / Mali-G57 MC2 / Vulkan 1.1.177,
+  renderer initialization, surface recreation, lifecycle and input-owner
+  events, and a normal session end. It predates this source change.
+- Both evidence files and the accepted image are read-only in this work slice.
+  No log or image was rewritten.
+
+### Implementation
+
+- Activated the existing UV attribute (location 2, byte offset 24) in
+  `scene.vert`, forwarding it as location 3 to `scene.frag`. No C vertex
+  layout change was required: the 48-byte ABI-v2 vertex stream and C scene
+  ABI version 3 already carried and bound UV.
+- Added two HOSIERY-only periodic lanes based on the existing chart:
+  course/loop phase `v*660 + 0.24*cos(2π*u*242)`, and wale/rib phase
+  `u*189 + 0.13*cos(2π*v*82)`. Here u is circumferential and v is axial.
+  Frequencies are legacy visual priors, explicitly uncalibrated and not
+  inferred from 120D.
+- Each lane uses fragment `fwidth` and separate fundamental/second-harmonic
+  attenuation to estimate a mean and non-negative variance proxy. A small
+  weighted mean modulates base colour; each lane's variance broadens its own
+  provisional roughness axis. The variance model is a low-order analytic
+  approximation, not exact integration of the legacy bands.
+- Preserved the existing anisotropic GGX/Smith/Schlick reflection structure,
+  provisional F0, opaque Lambert path, preview alpha output, source-over
+  blend, depth contract, leg far/near ordering, two face passes and current
+  Debug CPU/GPU profiling.
+- Updated `scripts/check_vulkan_shader_abi.py` to reflect active UV input
+  and varying locations. Its manifest schema is now 4; the C scene ABI
+  remains 3. Updated `scripts/check_android_env.sh` to require the UV
+  forwarding and periodic moment path.
+- Updated `IMPLEMENT_PLAN.md`, `IMPLEMENT_DETAIL.md`, this status file,
+  `HOSIERY_DENIER_AND_RENDERING.md` and the fully rewritten
+  `docs/LAST_WORK_REPORT.md`.
+
+### Recursive impact review
+
+- Geometry producer: the stocking chart already writes normalized u/v
+  coordinates; adjacent rows define rest-wale orientation. No geometry
+  generation, UV seam, stretch simulation or topology change.
+- CPU/GPU data: the packer already copies UV into `SilkVkSceneVertex`;
+  location 2 was already described as `R32G32_SFLOAT` by the pipeline.
+  No C ABI, upload buffer, memory allocation or vertex stride change.
+- Shader/pipeline: only the active stage interface and HOSIERY fragment
+  response change. Opaque Lambert does not consume UV. UBO, descriptor,
+  push constants, pipeline count, blend/depth/cull state, render-pass
+  attachments and transparent draw ordering remain unchanged.
+- Runtime: no frame-slot, fence, semaphore, swapchain, lifecycle,
+  simulation order, derived-data, input owner, picking or skirt interaction
+  changes. No new draw pass, texture, descriptor, image or APK asset.
+- Research/claim boundary: UV frequencies and response gains are provisional
+  appearance controls. No physical yarn construction, knit gauge, 120D
+  opacity, pore fraction or transmission is inferred. The single accepted
+  image establishes visible reflection only in that capture.
+
+### Verification boundary
+
+- This execution used GitHub repository file access and Git object APIs.
+  No local checkout, pinned NDK `glslc`, `spirv-val`, MSYS2 CLANG64,
+  Android SDK/Build-Tools, PowerShell or adb was available.
+- Text-level source assertions were evaluated while preparing the edits.
+  The modified environment checker and reflection checker themselves were
+  not executed; Bash syntax, GLSL compilation, SPIR-V validation/reflection,
+  host regression, full environment checks, Debug/Release APK builds,
+  validation layers and physical-device capture were not run.
+- The baseline `compile.log`, `debug.log` and
+  `test_shader_debug1.jpg` remain unchanged and are not presented as
+  evidence for the new shader source. Do not mark this commit build-PASS or
+  device-PASS until the pinned build and a new Android capture succeed.
+- Next verification: run the full CLANG64 host regression and
+  `bash scripts/check_android_env.sh --build`, then the pinned NDK Debug
+  and Release builds. Install the resulting Debug APK and capture matched
+  near/mid/far HOSIERY views with fixed camera, lighting, pose, exposure,
+  background and stretch.

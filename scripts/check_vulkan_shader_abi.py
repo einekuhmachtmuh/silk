@@ -180,14 +180,14 @@ def main():
     vert.uniform()
     frag.uniform()
     frag.push()
-    vert.locations(SC_INPUT, {0: 3, 1: 3, 3: 4})
-    vert.locations(SC_OUTPUT, {1: 3, 2: 3})
-    frag.locations(SC_INPUT, {1: 3, 2: 3})
+    vert.locations(SC_INPUT, {0: 3, 1: 3, 2: 2, 3: 4})
+    vert.locations(SC_OUTPUT, {1: 3, 2: 3, 3: 2})
+    frag.locations(SC_INPUT, {1: 3, 2: 3, 3: 2})
     frag.locations(SC_OUTPUT, {0: 4})
 
     root = pathlib.Path(__file__).resolve().parent.parent
     lines = [
-        "schema_version=3",
+        "schema_version=4",
         "target_environment=vulkan1.1",
         "spirv_version=1.3",
         f"ndk_revision={clean(args.ndk_revision)}",
@@ -199,7 +199,9 @@ def main():
         f"fragment_spirv_sha256={digest(args.fragment)}",
         "scene_abi_version=3",
         "vertex_stride=48",
-        "shader_vertex_inputs=location0:vec3;location1:vec3;location3:vec4",
+        "shader_vertex_inputs=location0:vec3;location1:vec3;location2:vec2;location3:vec4",
+        "shader_vertex_outputs=location1:vec3;location2:vec3;location3:vec2",
+        "shader_fragment_inputs=location1:vec3;location2:vec3;location3:vec2",
         "pipeline_vertex_attribute_0=R32G32B32_SFLOAT;offset=0;semantic=position",
         "pipeline_vertex_attribute_1=R32G32B32_SFLOAT;offset=12;semantic=normal",
         "pipeline_vertex_attribute_2=R32G32_SFLOAT;offset=24;semantic=uv",

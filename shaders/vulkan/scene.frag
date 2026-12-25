@@ -1,6 +1,7 @@
 #version 450
 
 const float SILK_PI = 3.14159265358979323846;
+const float SILK_KNIT_TAU = 6.28318530717958647692;
 const vec3 SILK_DIELECTRIC_F0 = vec3(0.04);
 
 layout(set = 0, binding = 0, std140, column_major) uniform FrameUniform
@@ -20,7 +21,18 @@ layout(push_constant, std430) uniform MaterialPushConstants
 
 layout(location = 1) in vec3 in_world_normal;
 layout(location = 2) in vec3 in_world_wale;
+layout(location = 3) in vec2 in_uv;
 layout(location = 0) out vec4 out_color;
+
+vec2 silk_filtered_periodic_moments(float phase, float footprint)
+{
+	float fundamental_attenuation = exp(-3.2 * footprint * footprint);
+	float second_harmonic_attenuation = exp(-12.8 * footprint * footprint);
+	float mean = cos(SILK_KNIT_TAU * phase) * fundamental_attenuation;
+	float second_moment = 0.5 + 0.5 *
+		cos(2.0 * SILK_KNIT_TAU * phase) * second_harmonic_attenuation;
+	return vec2(mean, max(second_moment - mean * mean, 0.0));
+}
 
 float silk_anisotropic_lambda(
 	vec3 direction,
@@ -45,7 +57,10 @@ vec3 silk_hosiery_dielectric_lighting(
 	vec3 wale,
 	vec3 view_direction,
 	vec3 light_direction,
-	vec3 base_color)
+	vec3 base_color,
+	float knit_mean,
+	float course_variance,
+	float wale_variance)
 {
 	vec3 tangent_wale = wale - normal * dot(wale, normal);
 	float tangent_length_squared = dot(tangent_wale, tangent_wale);
@@ -62,20 +77,23 @@ vec3 silk_hosiery_dielectric_lighting(
 	}
 
 	vec3 tangent_course = normalize(cross(normal, tangent_wale));
+	vec3 effective_base_color = base_color * (1.0 + 0.025 * knit_mean);
 	vec3 half_vector_sum = light_direction + view_direction;
 	float half_length_squared = dot(half_vector_sum, half_vector_sum);
 	float normal_dot_light = max(dot(normal, light_direction), 0.0);
 	float normal_dot_view = max(dot(normal, view_direction), 1.0e-5);
 	if (normal_dot_light <= 0.0 || half_length_squared <= 1.0e-12)
-		return base_color * max(frame_data.lighting.x, 0.0);
+		return effective_base_color * max(frame_data.lighting.x, 0.0);
 
 	vec3 half_vector = half_vector_sum * inversesqrt(half_length_squared);
 	float normal_dot_half = max(dot(normal, half_vector), 0.0);
 	float view_dot_half = max(dot(view_direction, half_vector), 0.0);
 
 	/* Provisional appearance inputs; not measured hosiery parameters. */
-	float roughness_wale = clamp(material_data.parameters.z, 0.045, 1.0);
-	float roughness_course = clamp(material_data.parameters.w, 0.045, 1.0);
+	float roughness_wale = clamp(
+		material_data.parameters.z + 0.08 * wale_variance, 0.045, 1.0);
+	float roughness_course = clamp(
+		material_data.parameters.w + 0.08 * course_variance, 0.045, 1.0);
 	float alpha_wale = roughness_wale * roughness_wale;
 	float alpha_course = roughness_course * roughness_course;
 	float wale_half = dot(tangent_wale, half_vector);
@@ -100,10 +118,10 @@ vec3 silk_hosiery_dielectric_lighting(
 		(1.0 - SILK_DIELECTRIC_F0) * fresnel_weight;
 	vec3 specular = distribution * geometry * fresnel /
 		max(4.0 * normal_dot_light * normal_dot_view, 1.0e-5);
-	vec3 diffuse = base_color * (vec3(1.0) - fresnel) / SILK_PI;
+	vec3 diffuse = effective_base_color * (vec3(1.0) - fresnel) / SILK_PI;
 	float ambient_intensity = max(frame_data.lighting.x, 0.0);
 	float diffuse_intensity = max(frame_data.lighting.y, 0.0);
-	return base_color * ambient_intensity +
+	return effective_base_color * ambient_intensity +
 		(diffuse + specular) * (normal_dot_light * diffuse_intensity);
 }
 
@@ -118,13 +136,31 @@ void main()
 	vec3 lit_color;
 	if (hosiery_material)
 	{
+		/* UV cycles are provisional visual priors from the legacy knit chart. */
+		float course_phase = in_uv.y * 660.0 +
+			0.24 * cos(SILK_KNIT_TAU * in_uv.x * 242.0);
+		float wale_phase = in_uv.x * 189.0 +
+			0.13 * cos(SILK_KNIT_TAU * in_uv.y * 82.0);
+
+		/* parameters.y is a per-draw push constant, so this branch is uniform. */
+		float course_footprint = fwidth(course_phase);
+		float wale_footprint = fwidth(wale_phase);
+		vec2 course_moments = silk_filtered_periodic_moments(
+			course_phase, course_footprint);
+		vec2 wale_moments = silk_filtered_periodic_moments(
+			wale_phase, wale_footprint);
+		float knit_mean = 0.55 * course_moments.x + 0.45 * wale_moments.x;
+
 		vec3 view_direction = normalize(-frame_data.camera_forward.xyz);
 		lit_color = silk_hosiery_dielectric_lighting(
 			normal,
 			in_world_wale,
 			view_direction,
 			light_direction,
-			material_data.base_color.rgb);
+			material_data.base_color.rgb,
+			knit_mean,
+			course_moments.y,
+			wale_moments.y);
 	}
 	else
 	{

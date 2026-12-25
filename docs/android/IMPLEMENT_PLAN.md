@@ -703,3 +703,14 @@ host tests, Debug/Release build and physical-device image comparison before
 being accepted. Detailed layout and ownership contracts are in
 `docs/android/IMPLEMENT_DETAIL.md` §22.15–22.16; actual evidence is in
 `docs/android/WORK_STATUS.md`.
+
+
+## 27. 2026-12-25 UV-based HOSIERY knit-footprint aggregation
+
+- Activate the existing 48-byte scene vertex ABI's UV attribute at location 2; the vertex stage forwards it at varying location 3. The C vertex layout, vertex-pipeline attribute descriptions, frame UBO and material push-constant layout are unchanged. Scene ABI remains v3; the SPIR-V stage-interface manifest schema becomes v4.
+- The HOSIERY fragment branch derives two provisional periodic phases from the existing leg UV chart: course/loop uses the legacy chart frequencies 242/660; wale/rib uses 189/82. These values are visual starting priors copied from the legacy chart audit, not values inferred from 120D or measured yarn construction.
+- Fragment-space `fwidth` attenuates the fundamental and second harmonic independently. The resulting per-lane mean and variance proxies feed a subtle base-color modulation and separate wale/course roughness broadening. The variance is an analytic low-order footprint estimate, not exact integration of the original discontinuous legacy bands.
+- The existing anisotropic GGX/Smith/Schlick reflection structure and provisional F0 remain; alpha/straight-alpha blend, preview opacity, far/near leg order, back/front passes, depth state and frame profiling are unchanged. No pore fraction, physical transmission, fiber scattering, yarn shadow or stretch-driven optical response is claimed.
+- Updated SPIR-V interface reflection and the Android source checker to require the active UV path and the new footprint moment calculations.
+- Recursive impact review found no C ABI, geometry generation, GPU upload, descriptor, pipeline-layout, render-pass, synchronization, frame-slot, CPU simulation, touch/picking, asset-package or Windows/D3D11 change.
+- Validation boundary: source and documentation updated only. The pinned NDK `glslc`, `spirv-val`, SPIR-V reflection, host tests, environment checker, Debug/Release APK builds and real-device captures must be run against this commit; the existing logs/image describe the pre-change baseline.

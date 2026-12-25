@@ -680,3 +680,41 @@ periodic knit lane 的 footprint-dependent mean/variance aggregation；不可
 此為 source-level implementation checkpoint。ABI-v3 的 glslc／SPIR-V
 validation、C ABI reflection、Debug／Release NDK build、Vulkan runtime
 及實機視覺比較仍待執行；ABI-v2 前的成功 build log 不適用於此版本。
+
+
+## Android Vulkan shader checkpoint: UV periodic knit footprint filtering (2026-12-25)
+
+The latest accepted Android real-device image is
+`tests/test_shader_debug1.jpg`. It is the current visual baseline and shows
+visible directional hosiery reflection; this is accepted as evidence that
+reflection rendering succeeds in the captured setup. A single close-up does
+not establish physical calibration, angle independence, near/mid/far stability
+or device-wide correctness.
+
+The next source slice activates the existing UV vertex attribute and forwards
+the stocking UV chart to the fragment stage. It separates a course/loop phase
+and a wale/rib phase, then applies fragment-footprint attenuation to the first
+and second harmonics. Per-lane mean and variance proxies are used for slight
+base-colour modulation and independent roughness broadening. The calculation
+is analytical and inexpensive, but does not exactly integrate the legacy
+non-sinusoidal band functions.
+
+The 242/660 and 189/82 periodic frequencies are provisional visual priors
+audited from the legacy `silk.html` shader. They are not derived from 120D,
+and do not identify the physical yarn construction, course/wale density or
+stitch length of the target garment. The moment weights and response gains
+also remain uncalibrated.
+
+The anisotropic GGX/Smith/Schlick reflection structure, provisional F0,
+transparent opacity output, blend state, far/near leg order and back/front
+passes remain in place. The alpha value remains a preview multiplier, not a
+measurement of pore fraction or transmission. No stretch-driven optical
+response, fiber/yarn multiple scattering, pore transmission, spectral
+absorption or yarn/skin shadow is added by this slice.
+
+The next acceptance capture must compare this commit under the same controlled
+camera, lighting, pose, exposure, background and stretch setup at near, middle
+and far distances. NDK GLSL compilation, SPIR-V 1.3 validation/reflection,
+host regression, full environment checks, Debug/Release builds and Android
+device comparison are still required; the accepted screenshot and saved logs
+predate this source change.
