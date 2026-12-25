@@ -254,6 +254,7 @@ grep -q 'scene_pipeline_layout_create' src/renderer/vulkan/android_vulkan_smoke.
 grep -q 'scene_pipeline_layout_destroy' src/renderer/vulkan/android_vulkan_smoke.c || fail "Vulkan smoke must destroy scene layouts before the device."
 grep -q 'scene_graphics_pipeline_create' src/renderer/vulkan/android_vulkan_smoke.c || fail "Vulkan smoke must create the scene graphics pipeline after its render pass."
 grep -q 'scene_graphics_pipeline_destroy' src/renderer/vulkan/android_vulkan_smoke.c || fail "Vulkan smoke must destroy the scene graphics pipeline before its dependencies."
+grep -q 'silk_vk_scene_gpu_geometry_update' src/renderer/vulkan/scene_gpu_geometry.c || fail "Vulkan GPU geometry owner must expose topology-checked dynamic snapshot updates."
 grep -q 'silk_vk_scene_gpu_geometry_create' src/renderer/vulkan/android_vulkan_smoke.c || fail "Vulkan smoke must upload the packed scene snapshot."
 grep -q 'silk_vk_scene_gpu_geometry_destroy' src/renderer/vulkan/android_vulkan_smoke.c || fail "Vulkan smoke must destroy scene GPU buffers before the device."
 grep -q 'silk_renderer_scene_build_geometry' src/platform/android/android_entry.c || fail "NativeActivity must build the current CPU scene inventory before Vulkan upload."
