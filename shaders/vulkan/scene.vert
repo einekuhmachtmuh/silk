@@ -13,7 +13,6 @@ layout(set = 0, binding = 0, std140, column_major) uniform FrameUniform
 	vec4 camera_forward;
 } frame_data;
 
-layout(location = 0) out vec3 out_world_position;
 layout(location = 1) out vec3 out_world_normal;
 layout(location = 2) out vec3 out_world_wale;
 
@@ -21,7 +20,6 @@ void main()
 {
 	vec4 world_position = frame_data.body_model * vec4(in_position, 1.0);
 	gl_Position = frame_data.view_projection * world_position;
-	out_world_position = world_position.xyz;
 	out_world_normal = normalize(mat3(frame_data.body_model) * in_normal);
 	out_world_wale = mat3(frame_data.body_model) * in_auxiliary.xyz;
 }
