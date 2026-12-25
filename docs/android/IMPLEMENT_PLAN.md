@@ -504,3 +504,26 @@ The current 11-mesh CPU inventory and ABI-v1 packer now feed a one-time Vulkan b
 This is deliberately an initialization smoke, not the final dynamic-geometry path. It does not issue a queue submission, create descriptors, bind the buffer, draw meshes or update the snapshot after CPU simulation changes. The current black clear remains expected. Before the first draw integration, the renderer must introduce fence-owned dynamic geometry updates, descriptor/UBO resources with queried alignment, correct host/transfer-to-vertex/index visibility, and the complete render-pass/material ordering. That first frame-preparation/draw change must include bounded Debug CPU scopes and a fence-protected GPU timestamp query ring in the same change.
 
 The GPU owner also retains the complete per-mesh draw-range table, including role/material/layout, first-index, signed vertex offset, counts, side, bounds and render flags; it does not retain CPU scene pointers. The smoke owner destroys the geometry buffer before destroying the Vulkan device and after its existing device-idle teardown gate. Surface/device recreation rebuilds the CPU snapshot and GPU buffer from the current authoritative scene inventory. This bootstrap path has not yet been built or executed on a device; no runtime success is claimed.
+
+## 20. CPU frame-uniform ABI preparation
+
+The new pure-C `scene_frame_uniform.c/.h` module builds the existing 160-byte
+std140 `SilkVkFrameUniform` from the authoritative `SilkCamera` state, an
+aspect ratio, a caller-selected directional light and validated ambient /
+diffuse intensities. It initializes `body_model` to identity because current
+CPU scene geometry already contains the body-pose transform.
+
+This helper is an ABI preparation layer only. It is included in Android.mk and
+the portable CPU regression source list; the environment checker verifies
+both integrations. The regression checks row-vector/column-vector transform
+equivalence and failure-atomic validation. It does not create a VkBuffer,
+descriptor pool/set, or command buffer, and it is not yet called by the frame
+loop. No change to the expected black clear or current Android runtime behavior
+is intended.
+
+The next renderer integration still requires fence-owned per-frame geometry,
+UBO storage satisfying queried alignment, descriptor allocation/update,
+correct host-write visibility, and actual frame preparation/draw. The first
+per-frame use must introduce bounded Debug CPU scopes and a fence-protected GPU
+timestamp ring in the same change, with all profiling paths compiled out of
+Release. ABI preparation alone does not close the renderer or profiling gates.
