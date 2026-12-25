@@ -1043,3 +1043,13 @@ In UCRT64, the scripts should select `/clang64/bin/clang.exe` automatically when
 - The one-shot smoke still calls `vkQueueWaitIdle` after presentation. This is not approved for a future steady-state render loop. The first actual frame-preparation/draw implementation must satisfy IMPLEMENT_DETAIL §18.4 in the same change: bounded Debug CPU scopes and a fence-protected GPU timestamp-query ring, fully compiled out of Release.
 
 - Implementation commit: `4e5c3bb0b68d96006561996d168afd19ea59f0e2` (parent: `fbd561e9702b3b2673110b4ee3f4b66d5f4585c9`).
+
+
+## 35. Debug build 提前終止診斷（2026-12-25）
+
+- 使用者指出 `tests/compile.log` 的 Debug build 在進入編譯前異常終止；本輪重新讀取該檔，現有內容止於 Android environment summary（Host、NDK、SDK Platform／Build-Tools、Java／keytool、NDK shader tools），沒有 shader compiler、`ndk-build`、C compiler、linker 或 APK packaging 輸出。
+- 因此目前只能定位到「環境摘要之後、NDK compilation 之前」這個區間；log 沒有錯誤行或 exit status，不能據此判定是特定 source guard、Bash 語句、工具呼叫或 NDK compiler 造成。舊 `tests/debug.log` 未用作現況證據，也未修改兩份歷史 log。
+- `scripts/build.sh` 現在使用繼承式 ERR trap，記錄 build phase、exit status、script／line、失敗 command 與 call stack；並在 preflight、shader／SPIR-V、NDK compile/link、manifest/package、alignment、signing、final verification 階段輸出階段標記。
+- `scripts/check_android_env.sh` 加入同類錯誤診斷及 host、NDK、SDK、Java、shader tools、package metadata、source consistency 階段標記。明確 validation failure 會包含 phase；未預期的 shell command failure 由 ERR trap 補充定位資訊。父層 build script 亦會報告子 script 的失敗狀態。
+- `docs/WORK_PROMPT.txt` 新增 build diagnostics 規則：不得吞掉 stdout／stderr 或 exit status；錯誤報告不得洩漏 signing secrets；compile.log 只能保存實際執行輸出。
+- 本輪執行環境沒有 repository checkout、MSYS2 CLANG64、Android SDK／NDK 或 PowerShell，無法在原 Windows host 重現該次失敗，也未能執行 `bash -n`、environment checker、shader compile、NDK build 或 APK packaging。上述變更尚未被實際 Bash execution 驗證；不能宣稱已修復原始 build failure。需在原 MSYS2 CLANG64 環境重新執行並提交新 `tests/compile.log`，才能用新增診斷確定根因。
