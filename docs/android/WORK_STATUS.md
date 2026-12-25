@@ -1788,7 +1788,7 @@ Commit: 本報告、工作狀態、source 與 checker 一併納入本次 branch 
 - `shaders/vulkan/scene.frag`：新增 HOSIERY 專用 anisotropic GGX NDF、height-correlated Smith masking-shadowing 與 Schlick Fresnel；以 normalized `-camera.forward` 作 constant orthographic view direction，以 rest-wale tangent 建立 wale/course frame。Opaque material 保留原 Lambert 路徑。
 - `scene_abi.h`／`scene_frame_uniform.c/.h`：整體 scene ABI 升至 v3；vertex ABI 保持 48 bytes，frame UBO 由 160 bytes 擴為 176 bytes，新增 offset 160 的 camera_forward vec4。CPU builder 直接傳遞 normalized `camera.forward`，shader 使用其負向作 orthographic view direction，並保留 failure-atomic output。
 - `android_vulkan_smoke.c`：把 provisional wale/course roughness 0.34/0.48 明確送入原有 push constants；preview opacity 0.50 與雙面 flag 不變。
-- `check_vulkan_shader_abi.py`：manifest schema 3，檢查五個 UBO members、offsets、active vertex inputs 0/1/3、vertex-fragment varyings 0/1/2 及 176-byte frame block。
+- `check_vulkan_shader_abi.py`：manifest schema 3，檢查五個 UBO members、offsets、active vertex inputs 0/1/3、vertex-fragment varyings 1/2 及 176-byte frame block。
 - `check_android_env.sh`：加入 ABI-v3 size/offset、camera-forward direction、anisotropic shader 與 rest-wale consumption 的 source checks。
 - `android_core_app_test.c`：新增 normalized camera-forward direction regression，以及 non-unit vector failure-atomic rejection assertion。
 
