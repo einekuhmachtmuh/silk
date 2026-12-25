@@ -32,6 +32,7 @@ static int silk_vk_scene_gpu_geometry_is_empty(
 		geometry->buffer_size == 0u &&
 		geometry->vertex_count == 0u &&
 		geometry->index_count == 0u &&
+		geometry->mesh_count == 0u &&
 		geometry->memory_type_index == 0u &&
 		geometry->memory_properties == 0u;
 }
@@ -151,6 +152,8 @@ int silk_vk_scene_gpu_geometry_create(
 	pending.buffer_size = vertex_bytes + index_bytes;
 	pending.vertex_count = source->vertex_count;
 	pending.index_count = source->index_count;
+	pending.mesh_count = source->mesh_count;
+	memcpy(pending.mesh_ranges, source->mesh_ranges, sizeof(pending.mesh_ranges));
 
 	memset(&buffer_info, 0, sizeof(buffer_info));
 	buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
@@ -241,7 +244,8 @@ int silk_vk_scene_gpu_geometry_create(
 	__android_log_print(
 		ANDROID_LOG_INFO,
 		SILK_VK_SCENE_GPU_GEOMETRY_LOG_TAG,
-		"Uploaded bootstrap scene snapshot: vertices=%u indices=%u bytes=%llu memoryType=%u properties=0x%x.",
+		"Uploaded bootstrap scene snapshot: meshes=%u vertices=%u indices=%u bytes=%llu memoryType=%u properties=0x%x.",
+		pending.mesh_count,
 		pending.vertex_count,
 		pending.index_count,
 		(unsigned long long)pending.buffer_size,
