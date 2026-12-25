@@ -3,6 +3,7 @@
 
 #include "camera.h"
 #include "scene_abi.h"
+#include "silk_types.h"
 
 /*
  * Build the std140 frame block consumed by scene.vert/scene.frag.
@@ -13,8 +14,8 @@
  * interpreted as GLSL column-major storage. Do not transpose the elements a
  * second time.
  *
- * body_model is identity because the current CPU scene streams already carry
- * the body/pose transforms. This helper does not apply another model transform.
+ * body_model applies the separate body-group Z rotation and world-X translation;
+ * the CPU scene mesh streams remain in that group's local coordinate space.
  * The light direction must be a finite, non-zero direction vector. The shader
  * normalizes it; ambient and diffuse intensities must be finite and nonnegative.
  *
@@ -22,6 +23,7 @@
  */
 int silk_vk_scene_frame_uniform_build(
 	const SilkCamera *camera,
+	const SilkBodyTransform *body_transform,
 	float aspect_ratio,
 	const float light_direction[3],
 	float ambient_intensity,
