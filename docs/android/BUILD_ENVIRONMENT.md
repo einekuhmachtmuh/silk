@@ -48,7 +48,9 @@ JDK：
 - `java` 與 `keytool`。NativeActivity bootstrap 沒有 Java source，因此不需要 javac 或 d8；apksigner 的 Windows batch wrapper 仍須可找到 Java runtime。
 - 若設定 `JAVA_HOME`，應指向完整 JDK root。
 
-MSYS2 host regression tests and Android build scripts require the CLANG64 shell; the default host C compiler is `/clang64/bin/clang.exe` (an explicit `CC` override must still be CLANG64 Clang). UCRT64 is not a supported host environment. Android application code continues to use the pinned Android NDK Clang targeting AArch64/Bionic; CLANG64 is only the Windows host toolchain.\n\nBuild-time shader ABI reflection also requires `python3` on PATH. This is a host-only tool; Python is not packaged into the APK.
+MSYS2 host regression tests and Android build scripts require the CLANG64 shell; the default host C compiler is `/clang64/bin/clang.exe` (an explicit `CC` override must still be CLANG64 Clang). UCRT64 is not a supported host environment. Android application code continues to use the pinned Android NDK Clang targeting AArch64/Bionic; CLANG64 is only the Windows host toolchain.
+
+Build-time shader ABI reflection also requires `python3` on PATH. This is a host-only tool; Python is not packaged into the APK.
 
 目前建置已要求 pinned NDK 內的 `shader-tools/<host>/glslc` 與 `spirv-val`，並要求 Python 3 執行 SPIR-V ABI reflection。工具路徑依 Linux x86_64 或 MSYS2 CLANG64 host 選取；NDK revision 必須與 `SILK_NDK_REVISION` 完全相同。
 
@@ -138,13 +140,13 @@ Logger 不等到 shutdown 才第一次寫檔：啟動時寫入 `SESSION_BEGIN` �
 
 ## 6. Current scaffold and evidence boundary
 
-The current saved `tests/compile.log` (132 lines) records Windows/MSYS2 CLANG64, NDK 30.0.16248370, SDK Platform 31 and Build-Tools 37.0.0. It includes `scene_shader_modules.c`, but does not include the later `scene_pipeline_layout.c` or `scene_graphics_pipeline.c`; it therefore cannot prove the current Vulkan layout/pipeline sources compile. The log does not contain `V=1` compiler invocations, so it cannot independently show the effective final `-O` option. It records Vulkan GLSL/SPIR-V build/reflection, APK packaging, ZIP alignment, apksigner v3 verification and package/ELF checks. It does not prove a Release build.
+The saved `tests/compile.log` records a Windows-host NDK r30 Debug build for `arm64-v8a). Its compile/link source list includes `scene_pipeline_layout.c`, `scene_graphics_pipeline.c`, `scene_geometry_pack.c` and `scene_gpu_geometry.c`; it also records SPIR-V build/ABI validation, shared-library linking, APK packaging, ZIP alignment, APK Signature Scheme v3 verification and ELF dynamic-section checks. The log does not contain verbose per-translation-unit commands, so it cannot independently prove the final effective optimization flag for every C compilation. It does not prove a Release build.
 
-The current saved `tests/debug.log` is 2026-12-25T01:43:32Z (UTC), for Xiaomi 22041219NY / Android 12 / API 31 / AArch64 / Mali-G57 MC2 / Vulkan 1.1.177. It records successful CPU scene initialization, NativeActivity window initialization, Vulkan surface/swapchain smoke recreation, resize recreation, camera/stocking/skirt input events and `SESSION_END status=normal reason=activity-destroyed`. This snapshot predates `scene_pipeline_layout.c` and `scene_graphics_pipeline.c`; it contains no successful graphics-pipeline creation or scene draw evidence.
+The saved `tests/debug.log` timestamp is `2026-12-25T04:43:54Z`, for Xiaomi 22041219NY / Android 12 / API 31 / AArch64 / Mali-G57 MC2 / Vulkan 1.1.177. It records two scene-geometry upload smoke-success events, input-owner events and `SESSION_END status=normal`. Its opening Vulkan probe description says no surface/swapchain, which conflicts with later surface/swapchain event records; preserve this inconsistency rather than treating the header as authoritative. The log does not record descriptor allocation, vertex/index binding, draw commands or scene rendering.
 
-The runtime loader and descriptor/pipeline-layout modules now have source integration; this work adds the first `vkCreateGraphicsPipelines` call after swapchain render-pass creation. No saved build or device log verifies these latest modules. No descriptor sets, vertex/index GPU buffers, draw command or continuous scene-render loop exist; the CPU Choreographer callback still updates simulation only, while Vulkan performs the one-shot clear/present smoke. A black screen is therefore still expected.
+The user confirms that the Debug APK installed and launched on the physical device and displayed the expected clear-only black screen. This is consistent with the current renderer source: the pipeline and geometry buffer exist, but no descriptor set is allocated, no scene buffer is bound and no draw command is recorded.
 
-This execution environment has no checked-out repository, Android NDK, SDK/Build-Tools or adb. No new shell checker, NDK Debug/Release build, APK package, install/launch or device test was executed here. Existing `tests/compile.log` and `tests/debug.log` were read but not modified; do not treat them as evidence for the layout or graphics-pipeline additions.
+The new topology-checked `silk_vk_scene_gpu_geometry_update()` API was added after these saved logs. It is not verified by them. This execution environment has no local MSYS2 CLANG64 shell, Android NDK/SDK/Build-Tools or adb; no new host test, checker, Debug/Release build, APK package or device test was executed here.
 
 官方參考：
 - Android NDK, **The ndk-build script** — https://developer.android.com/ndk/guides/ndk-build
