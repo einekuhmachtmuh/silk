@@ -1141,3 +1141,53 @@ uniform buffer and one descriptor set for each `SilkVkFrameSlot`.
 No NDK build, host regression, Vulkan validation-layer run, APK packaging, or
 physical-device run has been performed for this new resource owner. Static
 repository source checks are not a substitute for those validations.
+
+
+
+### 22.12 NDK failure isolation and complete compiler-output retention
+
+The previous Debug failure excerpt identified the Bash call site invoking
+PowerShell/ndk-build and showed the last visible translation unit as
+\`geometry.c\`, but it contained no Clang diagnostic or \`make: ***\` target
+failure. The source evidence does not justify attributing the failure to
+\`geometry.c\`: its current blob is identical to the source at the earlier
+successful build snapshot, and that snapshot's \`tests/compile.log\` proceeds
+from the \`geometry.c\` compile command to \`SharedLibrary\`.
+
+- \`scripts/build.sh\` now defaults \`SILK_BUILD_JOBS\` to 1. An explicit positive
+  integer still enables parallel builds. The selected value is validated
+  before shader/NDK work and recorded as \`NDK_BUILD_JOBS\` in
+  \`build/package/<mode>/build-config.txt\`. Serial default reduces simultaneous
+  compiler memory pressure and makes the first failing translation unit
+  unambiguous; it is a diagnostic/resource-safety policy, not proof that the
+  previous failure was an out-of-memory condition.
+- Both Linux \`ndk-build\` and the Windows PowerShell/\`ndk-build.cmd\` path now
+  pipe combined stdout/stderr through \`tee\` into
+  \`build/android/<mode>/ndk/ndk-build.log\`. The same output remains visible
+  in the terminal. The wrapper captures \`PIPESTATUS\` before running another
+  command and returns the NDK process's original exit status; a failed \`tee\`
+  is also reported when the NDK command itself succeeded.
+- \`Android.mk\` no longer repeats \`-std=c11 -Wall -Wextra -Wpedantic\` already
+  supplied globally by \`Application.mk:APP_CFLAGS\`. The module-local flags
+  retain \`SILK_BUILD_TESTS=0\` and the Debug/Release definitions. This removes
+  duplicate command-line options without changing the selected language
+  standard, warning set, or optimization policy.
+- The NDK Debug command contains NDK's \`-O0\` followed later by
+  \`APP_CONLYFLAGS: -O3\`; the later optimization option is the effective one.
+  This ordering predates the reported failure and is intentional under the
+  current build policy. It has not been changed as a speculative fix.
+- \`scripts/check_android_env.sh\` now checks the serial default, build-config
+  recording, retained NDK log, exit-status preservation, and single source of
+  global C11/warning flags.
+- The saved \`tests/compile.log\` was read in full and remains unchanged. Its
+  earlier successful \`geometry.c\` compile does not prove that the new
+  \`scene_frame_resources.c\` or the present working tree builds. The user's
+  pasted excerpt omits the diagnostic needed to determine whether the observed
+  failure was a geometry source error, a concurrently failing translation
+  unit, or compiler resource exhaustion. The new serial/logging path is
+  intended to preserve that decisive evidence on the next real build.
+
+No NDK build, Bash execution, APK package, or device run was possible in this
+environment. Therefore the build-system changes are source-reviewed but not
+runtime-validated, and the actual compilation failure is not claimed resolved
+until a full NDK rerun succeeds.
