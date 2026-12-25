@@ -375,7 +375,7 @@ Shader pipeline 固定 glslc（NDK Vulkan shader compiler）或明確鎖定的 g
 
 Phase 2 must not wait on the full simulation port. Phase 3 may proceed in parallel with renderer skeleton only after interface contracts are fixed. Phase 6 depends on scene and asset data; Phase 9 cannot precede profiling. Each phase records commit, build toolchain, device model, API, GPU driver, source/build hashes and exact test commands.
 
-CPU geometry inventory 仍是 scene owner 到 renderer 的資料契約。GLSL/SPIR-V build stage 與 C/GLSL ABI contract 已建立；scene ABI-v3 保留 48-byte vertex stream並將 frame UBO 擴充至 176 bytes。HOSIERY shader 已使用 rest-wale tangent 與 normalized `-camera.forward` 建立 constant orthographic view direction及 provisional anisotropic GGX dielectric reflection；UV、stretch.w、knit footprint、texture decode/upload、yarn/skin shadow、optical calibration、固定測試姿勢 screenshot comparison，以及 ABI-v3 的 Debug/Release build gates 仍待完成。既有 tests/compile.log 與 tests/debug.log 證據屬 ABI-v3 之前版本，不能代替新 shader 的驗收。
+CPU geometry inventory 仍是 scene owner 到 renderer 的資料契約。GLSL/SPIR-V build stage 與 C/GLSL ABI contract 已建立；scene ABI-v3 保留 48-byte vertex stream並將 frame UBO 擴充至 176 bytes。HOSIERY shader 已使用 rest-wale tangent 與 normalized `-camera.forward` 建立 constant orthographic view direction，並採用 provisional anisotropic GGX dielectric reflection；UV、stretch.w、knit footprint、texture decode/upload、yarn/skin shadow、optical calibration、固定測試姿勢 screenshot comparison，以及 ABI-v3 的 Debug/Release build gates 仍待完成。既有 tests/compile.log 與 tests/debug.log 證據屬 ABI-v3 之前版本，不能代替新 shader 的驗收。
 
 ## 13. Acceptance matrix
 
