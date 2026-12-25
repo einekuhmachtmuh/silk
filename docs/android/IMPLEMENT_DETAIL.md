@@ -1061,17 +1061,20 @@ runtime headers or owning GPU resources.
   the mathematical transpose and preserves the same point transform when
   multiplied by a column vector. The helper intentionally preserves element
   order; callers must not transpose it again.
-- `body_model` is initialized to identity because the current CPU scene
-  geometry already reflects the evaluated body/pose transform. Applying a
-  second body transform would double-transform the scene. This assumption
-  must be revisited if geometry ownership later changes to body-local streams.
+- `body_model` is built from the current `SilkBodyTransform`: a Z-axis
+  rotation followed by world-X translation. The renderer scene inventory
+  borrows the CPU mesh streams without baking in this separate body-group
+  transform; the CPU picker independently applies its inverse to world-space
+  rays. The GLSL column-major matrix is therefore the forward transform
+  (world = R_z(local) + (translation_x, 0, 0)), keeping rendering and picking
+  in the same coordinate spaces.
 - The helper writes a directional light with (w=0), ambient intensity in
   `lighting.x`, diffuse intensity in `lighting.y`, and zeros the remaining
   components. The fragment shader normalizes the direction.
 - `tests/android/android_core_app_test.c` compares the CPU row-vector result
   with the GLSL column-vector result for a non-symmetric sample, checks the
-  identity/body/light fields, and verifies failure atomicity for invalid
-  light/aspect inputs. `Android.mk`, `scripts/test_android_core.sh`, and
+  source body-group matrix/light fields, and verifies failure atomicity for invalid
+  light/aspect/body-transform inputs. `Android.mk`, `scripts/test_android_core.sh`, and
   `scripts/check_android_env.sh` include/check the source and regression.
 - This module is not yet called by the Android frame loop. It does not create a
   uniform buffer, descriptor pool/set, map GPU memory, submit commands, record
