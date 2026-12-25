@@ -15,7 +15,7 @@ Added src/renderer/vulkan/scene_gpu_geometry.c/.h.
 
 - Creates one combined VkBuffer with VERTEX_BUFFER and INDEX_BUFFER usage. Vertex data begins at offset zero; the 32-bit index stream begins immediately after the packed 24-byte vertex array.
 - Queries VkBuffer memory requirements and physical-device memory properties. It requires a compatible HOST_VISIBLE memory type and prefers HOST_COHERENT, then DEVICE_LOCAL; it does not assume either optional property is universally available.
-- Maps the allocation once, copies the packed vertex/index streams, flushes the whole mapped allocation for non-coherent memory, then unmaps before publishing the resource owner.
+- Maps the allocation once, copies the packed vertex/index streams, copies the full per-mesh draw-range table into the GPU resource owner, flushes the whole mapped allocation for non-coherent memory, then unmaps before publishing the resource owner.
 - Uses a temporary resource owner and releases partially created resources on failure. Teardown destroys the buffer before freeing its VkDeviceMemory and occurs before vkDestroyDevice, after the smoke owner's existing device-idle teardown gate.
 - android_entry.c now builds a fresh non-owning 11-mesh inventory from SilkCoreApp.scene on each surface recreation. android_vulkan_smoke.c packs and uploads it synchronously, then frees the temporary CPU pack. No borrowed scene pointer is retained.
 - Added Android.mk integration and environment-checker assertions for source presence, host-visible memory selection, non-coherent flush handling, inventory wiring, and GPU-resource create/destroy wiring.
