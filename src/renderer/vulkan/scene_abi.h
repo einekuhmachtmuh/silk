@@ -14,7 +14,8 @@ typedef struct SilkVkSceneVertex
 } SilkVkSceneVertex;
 
 /* std140 set 0/binding 0. mat4 arrays are column-major.
- * camera.c currently emits a row-major MVP; transpose before upload.
+ * The frame-uniform builder preserves camera row-major bytes; GLSL reads those
+ * bytes as the equivalent transposed column-major matrix. Do not transpose again.
  * Descriptor base offsets must separately meet minUniformBufferOffsetAlignment. */
 typedef struct SilkVkFrameUniform
 {
