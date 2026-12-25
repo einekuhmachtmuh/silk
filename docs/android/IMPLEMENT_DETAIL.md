@@ -1089,3 +1089,55 @@ runtime headers or owning GPU resources.
   fence-protected GPU timestamp ring required by §18.4; Release must compile
   all profiling state and commands out.
 
+
+
+
+### 22.11 Per-frame UBO and descriptor resource owner
+
+`src/renderer/vulkan/scene_frame_resources.c/.h` adds a Vulkan resource owner
+for the existing two-slot synchronization model. It allocates one independent
+uniform buffer and one descriptor set for each `SilkVkFrameSlot`.
+
+- Each buffer has `VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT` and a range equal to
+  `sizeof(SilkVkFrameUniform)` (160 bytes). Memory selection requires
+  `HOST_VISIBLE`, prefers `HOST_COHERENT`, and then prefers `DEVICE_LOCAL`
+  among otherwise compatible choices. The complete allocation is mapped once
+  and remains mapped until teardown.
+- One descriptor pool owns exactly two uniform-buffer descriptors and two
+  descriptor sets. Each set uses the existing frame descriptor-set layout,
+  binding 0, buffer offset 0, and range 160 bytes. Each slot therefore updates
+  only its own UBO; no dynamic descriptor offset or shared per-frame UBO ring
+  is introduced. Offset 0 satisfies the device's uniform-buffer offset
+  alignment requirement; the descriptor range is already checked against
+  `maxUniformBufferRange` by the pipeline-layout owner.
+- `silk_vk_scene_frame_resources_update()` rejects non-finite values in all
+  four declared arrays before copying. If the selected memory is not coherent,
+  it flushes offset 0 through `VK_WHOLE_SIZE`; the allocation was mapped from
+  offset 0 through its full requirement size. The caller must wait for the
+  corresponding frame-slot fence before writing and must not submit commands
+  using that slot until the copy/flush succeeds. The API does not wait, reset
+  fences, submit, or silently synchronize other slots.
+- The descriptor-set getter returns a borrowed handle owned by the resource
+  object. The descriptor pool is destroyed before the descriptor-set layout;
+  mapped allocations are unmapped, buffers destroyed, and memory freed before
+  the Vulkan device is destroyed. Construction uses a temporary owner and
+  tears down all partially created slot buffers/mappings if any allocation or
+  descriptor operation fails.
+- `android_vulkan_smoke.c` creates the resource owner after frame-slot and
+  pipeline-layout setup, before the existing one-shot clear/present. Teardown
+  reaches the existing device-idle gate, then destroys the frame resources
+  before destroying the pipeline layout. `Android.mk` compiles the new source,
+  and `scripts/check_android_env.sh` checks the resource API, UBO/mapping/
+  flush/descriptor calls, build inclusion, and creation/destruction order.
+- The new owner is not yet asked to build or upload a frame uniform. The
+  descriptor sets are not bound to a command buffer, the geometry buffer is
+  not bound, and no indexed draw is recorded. The existing black clear remains
+  intentional. This resource-allocation step does not claim completion of
+  per-frame CPU/GPU profiling; the first frame update/draw integration remains
+  gated by §18.4 and must add bounded Debug CPU scopes plus a fence-protected
+  GPU timestamp-query ring in the same change, with all profiler state and
+  commands compiled out of Release.
+
+No NDK build, host regression, Vulkan validation-layer run, APK packaging, or
+physical-device run has been performed for this new resource owner. Static
+repository source checks are not a substitute for those validations.
