@@ -1,14 +1,13 @@
 # SILK 參考：silk.html 的執行語意、數學模型與 native 實作映射
 
-查核日期：2026-12-17  
-基準 branch：native-d3d11-foundation  
-本次工作開始時 HEAD：be6ba1567feb81bd877597bbe03eef7b765f5f39  
-本次 native 原始碼對照 baseline：be6ba1567feb81bd877597bbe03eef7b765f5f39  
-silk.html blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
+查核日期：2026-12-25  
+Canonical HTML branch：native-d3d11-stable-0.0  
+Native migration source commit：${sourceHead}  
+Canonical silk.html blob：${htmlBlob}
 
 ## 1. 證據範圍與判斷原則
 
-本文件以指定 branch 的 silk.html 作為行為基準，並以同一 branch 的 C／HLSL 原始碼核對 native 實作映射。原始頁面自製程式碼位於 Three.js r174 bundle 之後；bundle 是第三方引擎，不把其內部實作誤稱為 silk 的演算法。
+本文件以固定 blob 的 silk.html 作為行為基準；native source index 曾使用 native-d3d11-foundation。自 2026-12-25 起，active migration source／tests 改為 native-d3d11-stable-0.0。舊 foundation source index 只作歷史比較，不是 current module map；目前 source path、函式與 test evidence 以 docs/MIGRATION_MAP.md 為準。原始頁面自製程式碼位於 Three.js r174 bundle 之後；bundle 是第三方引擎，不把其內部實作誤稱為 silk 的演算法。
 
 原始頁面自製程式的責任分為：
 
@@ -656,26 +655,28 @@ native 可以將 particle／patch update、裙布 PBD、normal reduction 或 pic
 
 ### 12.1 原始 silk.html
 
-- [silk.html（完整原始頁面）](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html)
-- [Procedural textile texture generator，lines 38,342–38,600](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L38342-L38600)
-- [Renderer、shared shader、profile／body／leg／stocking geometry，lines 38,601–39,886](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L38601-L39886)
-- [Briefs、skirt geometry、dressHull 與 drape solver，lines 39,887–41,348](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39887-L41348)
-- [Tear relief 與 yarn shadow，lines 41,349–41,536](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L41349-L41536)
-- [Camera、ray picking、grab、physics、interaction 與 animate，lines 41,537–43,888](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L41537-L43888)
+- [silk.html（完整原始頁面）](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html)
+- [Procedural textile texture generator，lines 38,342–38,600](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L38342-L38600)
+- [Renderer、shared shader、profile／body／leg／stocking geometry，lines 38,601–39,886](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L38601-L39886)
+- [Briefs、skirt geometry、dressHull 與 drape solver，lines 39,887–41,348](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L39887-L41348)
+- [Tear relief 與 yarn shadow，lines 41,349–41,536](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L41349-L41536)
+- [Camera、ray picking、grab、physics、interaction 與 animate，lines 41,537–43,888](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L41537-L43888)
 
-### 12.2 Native source
+### 12.2 Active native-d3d11-stable-0.0 source
 
-- [Geometry／profile／mesh construction](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/geometry.c)
-- [Stitch representative graph](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/stitch.c)
-- [Skirt simulation、collision、render mapping](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/skirt.c)
-- [GPU cloth integration (`cloth_cs_main`), wavefront face correction (`cloth_faces_cs_main`) and patch-bounded projection／final velocity clamp (`cloth_projection_cs_main`)](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/cloth_cs.hlsl)
-- [Stocking vertex／pixel shader](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/stocking.hlsl)
-- [Skirt shader](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/shaders/skirt.hlsl)
-- [D3D11 compute dispatch 與 render pass](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer_draw.c)
-- [Renderer camera 與 edge-shadow resource](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/renderer.c)
-- [Worker pool](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/jobs.c)
-- [Scene build dependency order](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/scene.c)
-- [Brushed-wool texture generator](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/src/wool.c)
+- [Geometry／rise graph／scene geometry](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/geometry.c)
+- [Scene construction／validation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/scene.c)
+- [Stocking／rise patch／CPU solver／contact／strain](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/stocking.c)
+- [Skirt collision／CPU simulation／render mapping](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/skirt.c)
+- [Body pose／reflex](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/body_pose.c)
+- [Camera／Picking](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/camera.c) · [renderer_pick.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/renderer_pick.c)
+- [Win32 input／pointer state](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/win32_app.c) · [pointer_state.h](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/pointer_state.h)
+- [D3D11 renderer／per-leg yarn shadow](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/renderer.c)
+- [WIC resources／procedural wool](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/resources.c) · [wool.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/wool.c)
+- [CPU jobs／fixed-step loop](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/jobs.c) · [main.c](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/src/main.c)
+- [Stable HLSL directory](https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-stable-0.0/shaders) · [Makefile／test rules](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/Makefile)
+
+Active stable contains six render HLSL files with VS／PS entries and SM5 DXBC .cso outputs. It has no cloth_cs.hlsl, renderer_draw.c or cloth compute entry points. Old foundation module links are historical only; see docs/MIGRATION_MAP.md for the current source map.
 
 ### 12.3 專案文件與規則
 
@@ -1361,15 +1362,15 @@ animate(ms) 的實際順序：
 
 所有來源均為目前 silk.html blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec。行號是 branch file 的原始碼位置：
 
-- [Procedural textiles / brushed wool](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L38342-L38600)
-- [Renderer、skin、stocking shader、shadow function](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L38601-L39103)
-- [Profile、pelvis、leg surface、saddle、tights geometry](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39104-L39886)
-- [Rise stitches、briefs、skirt rest geometry、dressHull](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39887-L40920)
-- [Skirt drape simulation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L40922-L41348)
-- [Camera、ray picking、patch creation、pointer drag](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L41749-L42783)
-- [Collision、stocking physics、radial collider setup](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L43033-L43324)
-- [Pose、reflex、contact skin、strain](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L43325-L43530)
-- [Main animation/fixed-step order](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L43820-L43895)
+- [Procedural textiles / brushed wool](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L38342-L38600)
+- [Renderer、skin、stocking shader、shadow function](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L38601-L39103)
+- [Profile、pelvis、leg surface、saddle、tights geometry](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L39104-L39886)
+- [Rise stitches、briefs、skirt rest geometry、dressHull](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L39887-L40920)
+- [Skirt drape simulation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L40922-L41348)
+- [Camera、ray picking、patch creation、pointer drag](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L41749-L42783)
+- [Collision、stocking physics、radial collider setup](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L43033-L43324)
+- [Pose、reflex、contact skin、strain](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L43325-L43530)
+- [Main animation/fixed-step order](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L43820-L43895)
 
 ## 15. 本次補充的覆核範圍與限制
 
@@ -1380,9 +1381,9 @@ animate(ms) 的實際順序：
 
 ## 15. 本分支的索引使用界線
 
-本文件的主要用途是依函式名稱、HTML 行號與流程關係快速定位 `silk.html`；請先以 canonical HTML blob 為行為依據，再對照 IMPLEMENT_PLAN／IMPLEMENT_DETAIL 中分開標示的 reference facts 與 D3D12 requirements。文件後段出現的 `silk_geometry_*`、`silk_stitch_*`、`silk_skirt_*`、`silk_renderer_*` 等名稱，是 `native-d3d11-foundation` 參考實作的對照名稱，不能推論這些 D3D11 source 已在本分支或可直接複製。當前 target source 的實作狀態以 IMPLEMENT_DETAIL.md §20 與 LAST_WORK_REPORT.md 為準。
+本文件的主要用途是依 HTML 行號快速定位行為與數學定義。文件後段出現的 silk_stitch_*、renderer_draw.c、cloth_cs.hlsl 等名稱屬於 native-d3d11-foundation 歷史 source，不能當成 active stable 檔案或 API。current migration source map、scene/fixed-step order 與 test mapping 請使用 docs/MIGRATION_MAP.md；D3D12 target 的當前狀態以 docs/WORK_STATUS.txt、IMPLEMENT_DETAIL.md 與 LAST_WORK_REPORT.md 為準。
 
-本專案優先依 HTML 的數學輸出、幾何、畫面與互動效果建立 D3D12 實作；使用 C11／HLSL 重新建構資料布局、resource ownership 與 GPU passes。D3D11 reference 只用於縮短差異分析，不構成語意正確性或效能等價性的證明。
+本專案以 HTML 可觀察行為為最終依據，以 stable D3D11 source／tests 縮短實作與回歸工作；D3D12 必須重新設計資料布局、resource ownership、PSO、resource states 與 GPU synchronization。D3D11 source 或 test pass 不構成 D3D12 正確性或效能等價性的證明。
 
 ## 15.1 Target D3D12 profile implementation index
 

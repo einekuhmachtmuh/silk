@@ -1,11 +1,11 @@
 # Native D3D12／RTX 4060 函式級實作細節
 
-基準日期：2026-12-17  
-Canonical HTML：native-d3d11-foundation/silk.html  
-HTML blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec  
-Native reference：native-d3d11-foundation 的 C／HLSL source
+基準日期：2026-12-25  
+Canonical HTML：native-d3d11-stable-0.0/silk.html  
+HTML blob：${htmlBlob}  
+主要 Native migration reference：native-d3d11-stable-0.0（commit ${sourceHead}）
 
-本文件描述可由 source 重建的數學與資料流，並將 HTML 行為、D3D11 reference 現況、D3D12 目標實作分開。D3D12 部分是實作規格，不代表已實作或已通過測試。
+本文件描述 HTML 數學／資料流與 D3D12 實作規格。舊 §14、§20.5 中標為 native-d3d11-foundation 的 source audit 是歷史資料，不是目前 migration map。active stable 沒有 src/stitch.c、src/renderer_draw.c 或 shaders/cloth_cs.hlsl；rise graph 位於 geometry.c、patch／CPU solver 位於 stocking.c，且沒有 cloth compute shader。當前 source mapping、呼叫順序、shader entries 與 test baseline 以 docs/MIGRATION_MAP.md 為準。D3D12 部分是規格，不代表已實作或已通過測試。
 
 ## 1. 座標、狀態與符號
 
@@ -118,7 +118,7 @@ legSectionPoint(u,y,side,gap) 是反解固定 y 截面的曲面取樣，從初�
 
 `cutHeight(theta)` 已由 target API `silk_geometry_calculate_cut_height()` 實作：先以 `atan2(sin(theta),cos(theta))` 將弧度角正規化至 [-π,π]，再轉 degree domain，對 36-row periodic Hermite `legOpening` 曲線取樣，並將首尾 tangent 明確設為零。一般非週期 curve sampler 保持原本 endpoint tangent 規則。`saddleFloor`、`courseOffset`、`courseHeight`、`courseAtHeight` 尚未移植：courseOffset 在 saddle angle 附近平滑補償不同腿根高度；courseHeight 將 offset 以 saddleStartRow 附近的 smooth window 混入；courseAtHeight 最多 5 次 fixed-point iteration 反解 course。
 
-riseHeight 將 torso 上段 course height 混合至 tights top。tightsForm 在 torso height 以下 sample saddleRail，以上 sample pelvicSurface。tightsSupport 先以 theta±0.002 估 across tangent，再以 y±0.001 估 up tangent：
+riseHeight 將 torso 上段 course height 混合至 tights top。tightsForm 在 torso height 以下 sample saddleRail，以上 sample pelvicSurface。tightsSupport 先以 theta±0.002 估 across tangent，再以 y±0.001 估 up tangent。stable silk_geometry_sample_tights_support() 使用相同兩種步長；舊 foundation branch 的差異不可套用於 stable：
 
 $$a=p(\theta+0.002,y)-p(\theta-0.002,y)$$
 $$u=p(\theta,y+0.001)-p(\theta,y-0.001)$$
@@ -147,7 +147,7 @@ fittedPleat(u,v)：
 
 ## 4. Rise stitches 與 topology
 
-riseStitches／Native silk_stitch_build_topology 建立跨 chart 共享節點：
+riseStitches／stable silk_geometry_build_rise_stitch_graph()（位於 geometry.c）建立跨 chart 共享節點；rise patch BFS 位於 stocking.c：
 
 1. 遍歷兩腿 indexed triangles；忽略指定的低 y 區域。
 2. 將 rest position 各分量乘 1e5 並 round，作為同一 rest-space point 的 hash key。
@@ -318,22 +318,22 @@ $$b_d=0.000075+0.00016(1-\max(N\cdot L,0))$$
 $$s=\frac{\min(6,\max(0.8,0.80+320\,gap))}{1024}$$
 Dirty state 由 cloth geometry version、coverage texture version、fabric／denier、light direction 驅動。no-tear target 讓 intact coverage 照常輸出，frayed green component 固定 0。
 
-## 8. Native function map 與 D3D12 target responsibility
+## 8. Active stable function map 與 D3D12 target responsibility
 
-| Module／function group | foundation C/HLSL reference responsibility | D3D12 target |
+| Module | Active stable responsibility | D3D12 target responsibility |
 |---|---|---|
-| geometry.c：sample_curve/profile、pelvic_surface、thigh_surface、leg_point、leg_section_point | rest body／leg geometry、有限次 section inversion | 保留公式；immutable lookup／GPU vertex evaluation 需 numerical fixture |
-| geometry.c：tights_form/support/geometry、saddle、rise bands | tights surface、brief-support separation、UV rise bridge | 保留 chart topology／winding／normal |
-| geometry.c：build_skirt_hull、build_briefs、build_skirt | liners、briefs、radial hull、render mesh | CPU worker 建 static data；GPU upload once |
-| stitch.c：build_topology、begin_patch、end_patch | representative、CSR adjacency、incident faces、BFS patch | 保留 node identity、boundary traversal、copies |
-| skirt.c：sample_collision_hull、deposit_contact、simulate_fixed_step | contact field、Verlet、ordered PBD、pin、collision、wind | GPU kernels；atomic/reduction deposit；依賴順序明確 |
-| skirt.c：create_render_map、flush_mesh、separate_panels | 4-node bilinear map、panel angle separation、normal／hem | GPU-owned render output；dirty gating |
-| renderer_draw.c：dispatch_cloth_pass | 64-thread source→destination particle integration | D3D12 dispatch + UAV barrier + ping-pong |
-| renderer_draw.c：dispatch_cloth_correction | 3 face wavefront / projection passes | 全 dispatch ordering，不能只用 group barrier |
-| renderer_pick.c：pick_surface | triangle hit、nearest blocker、barycentric | GPU ID/depth asynchronous readback 或 live CPU BVH |
-| renderer.c：camera、resources、shader、states | D3D11 device／buffers／PSO／swapchain／edge texture | D3D12 device／queues／fences／descriptor／PSO／resource state |
-| win32_app.c／main.c | message loop、mouse capture、executable sibling paths、QPC | 保留 UX；camera state 與 render/pick transform 單一來源 |
-| jobs.c／scene.c | max 8 workers；body／stockings parallel build | initialization-only CPU parallelism，避免共享資料 race |
+| profile.c／math.c | pure scalar functions and shared numeric helpers | 保留 domain／precision／error semantics；先做 function oracle |
+| geometry.c | body／leg／tights／briefs geometry、colliders、mesh topology、rise representative graph | 保留 chart identity、winding、CSR／copy topology、normal and collider outputs |
+| scene.c | dependency-ordered aggregate construction／validation／cleanup | 保留 temporary aggregate、failure path、ownership transfer and pointer rebasing |
+| stocking.c | regular／rise patch、drag、CPU fixed-step solver、collision、contact deposit、strain | 初始保留 CPU reference；GPU kernels 需逐 step parity 後才可取代 |
+| skirt.c | collision hull/contact、rest geometry、Verlet／ordered PBD、drag/pin、render map | 初始 CPU reference；GPU output 需保留 link order、contact version and dirty update |
+| body_pose.c | load/reflex pose and geometry/collider updates | 與 stocking state 固定步驟同步；避免重複 owner |
+| renderer_pick.c／camera.c | CPU triangle picking and camera projection/control | 保持 live geometry/version and common camera transforms；GPU pick 僅為候選替代 |
+| renderer.c | D3D11 buffers／render states／materials／per-leg yarn shadow | 重建 D3D12 resources／descriptors／root signatures／PSOs／barriers／fence lifetimes |
+| resources.c／wool.c | WIC texture loading and deterministic procedural wool | 重建 D3D12 texture upload；保留 generated pixel determinism |
+| win32_app.c／pointer_state.h | Win32 messages／capture ownership／cancel and camera gesture | 保留互動流程，套用專案 RMB camera-basis pan override |
+| jobs.c | synchronous range pool with caller-thread participation／serial fallback | 保留完成與 failure barrier；只對 disjoint output 平行化 |
+| shaders/*.hlsl | six render shader sources; VS／PS only, SM5 DXBC outputs | DXC build-time DXIL、reflection、ABI validation；compute is new work, not source port |
 
 ## 9. D3D12 memory layout／dispatch
 
@@ -589,13 +589,13 @@ D3D12 的 Graphics／Compute PSO descriptor 使用 D3D12_SHADER_BYTECODE，其�
 
 ### 17.2 Build-time DXIL 產物流程
 
-target branch 現已具備 `scripts/build.sh`、`Makefile`、`src/main.c`、`src/renderer.c` 與 `src/renderer.h` 的第一版 C11 UCRT64／Win32／D3D12 啟動骨架；目前尚無 `shaders/`、HLSL source 或 DXIL 產物。接下來要在本分支建立 DXC build rules、DXIL validation／reflection 與 ABI manifest。native-d3d11-foundation 參考分支的 `tools/shadercheck.c` 使用 D3DCompileFromFile，targets 為 vs_5_0、ps_5_0、cs_5_0，輸出 `.cso`；它是 D3D11 Shader Model 5.0／DXBC，不是 D3D12 DXIL。不可把舊 `.cso` 改名為 `.dxil`、交給 D3D12 或複製 D3D11 shader compiler 作為 target pipeline。
+target branch 目前只有 D3D12 bootstrap，尚無 shaders/、HLSL source 或 DXIL 產物。active native-d3d11-stable-0.0 source 含六個 render HLSL files；stable Makefile 透過 D3DCompile-based shader checker 編譯 VS／PS Shader Model 5.0 `.cso`，輸出是 DXBC。stable 沒有 cloth compute shader 或 CS entry。D3D12 target 必須對現有 VS／PS source 使用 build-time DXC 重編譯為 DXIL，新增 compute workload 時才加入 CS rules。不可把舊 `.cso` 改名為 `.dxil`，也不可把 foundation 歷史 CS entry 誤認為 stable 已有 source。
 
 預定 build 流程：
 
 1. 保留 shaders/*.hlsl 為 source of truth；每一個 entry point／profile 組合都要有明確 build rule。
 2. 使用 build-time DXC，以明確 -E entry、-T vs_6_5／ps_6_5／cs_6_5 及 Release optimization flags 編譯。除非經驗證的 target requirement 改變，不因 SDK 支援更新 profile 就自動提高最低 profile。
-3. 將結果寫入 build staging 的 shader/，例如 stocking_vs_main.dxil、cloth_cs_main.dxil、skirt_ps_main.dxil；package 時複製至執行檔旁 shader/。textures/ 仍依既定 sibling-folder 規格封裝。
+3. 將結果寫入 build staging 的 shader/，檔名依 stable 實際 VS／PS entry 與 target naming manifest 決定；package 時複製至執行檔旁 shader/。只有新增並驗證 D3D12 compute source 後才產生 CS DXIL。textures/ 仍依既定 sibling-folder 規格封裝。
 4. 每個 DXIL 產物須通過 DXIL validation；build-time reflection／manifest 檢查 entry point、profile、thread-group size、resource binding、input／output signature、constant-buffer layout 及 StructuredBuffer stride。C/HLSL ABI 錯誤必須在 build 或 tests 階段攔截。
 5. Manifest 記錄 shader source hash、DXC version、compile flags、entry／profile、shader model、ABI/layout version 與 DXIL hash。相同檔名但不同內容不得混入舊 package。
 6. Release executable 只讀取已編譯 DXIL；正常 runtime 不依賴 DXC compiler、HLSL source 或 MSYS2 runtime DLL。除非另有明確需求，shader 保持 executable sibling shader/ 外部檔案，不改成 embedded resource，以符合專案既定路徑 contract。
@@ -782,9 +782,9 @@ Run #837（ID `50000667186`，source commit `c8c6ede74420ea4cfdd2f78b2562961788c
 CI 沒有啟動 executable、沒有產生 `tests/debug.log`，也沒有 D3D12 scene／shader／GPU visual regression。
 
 
-### 20.5 D3D11 foundation reference audit（source comparison, not port approval）
+### 20.5 Historical D3D11 foundation reference audit（not active stable source）
 
-The following findings were checked against `native-d3d11-foundation`; they are implementation evidence for planning, not approval to copy D3D11 code unchanged.
+The following findings were checked against `native-d3d11-foundation`, not `native-d3d11-stable-0.0`. They are historical branch evidence only. Several conclusions are contradicted by active stable source; use §21 and docs/MIGRATION_MAP.md for current migration facts.
 
 | Area | D3D11 source evidence | Difference from `silk.html` / D3D12 decision |
 |---|---|---|
@@ -881,7 +881,7 @@ bash scripts/build.sh test
 
 原始碼定位：
 
-- [Canonical profile and interpolation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39093-L39135)
+- [Canonical profile and interpolation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L39093-L39135)
 - [Target C sampler](https://github.com/einekuhmachtmuh/silk/tree/native-d3d12-rtx4060-dev/src)
 - [Target profile tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/tests/geometry_curve_test.c)
 - [UCRT64 workflow run #795](https://github.com/einekuhmachtmuh/silk/actions/runs/49737240174)
@@ -936,7 +936,7 @@ bash scripts/build.sh test
 
 Run #796（Windows UCRT64）輸出 `Geometry curve tests passed: 57 checks.`，並通過 Release GUI 與 Debug Console package build／verify。
 
-- [Canonical HTML leg helpers](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39220-L39303)
+- [Canonical HTML leg helpers](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L39220-L39303)
 - [Target geometry source](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.c)
 - [Target geometry API](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.h)
 - [Function-oracle tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/tests/geometry_curve_test.c)
@@ -972,7 +972,7 @@ Geometry curve tests passed: 84 checks.
 
 同一 job 完成 build script syntax、Release GUI package build／verify／upload，以及 instrumented Debug Console package build／verify／upload。PE subsystem GUI／CUI checks 通過，未發現 MinGW／MSYS2 runtime DLL imports。Artifacts：Release ID `16973025739`（38,571 bytes，archive SHA-256 `76861eb0ef25c085b9964269f3a96f1df01ddbe1b2a0f6ad97cba1c136a7319e`）；Debug ID `16971948336`（157,098 bytes，archive SHA-256 `eac9441f72de9279748bb0d91738bafe17c68cba1a9c7abe9cbe69a7efd0ff71`）。MSYS2 setup 仍有 terminate-other-programs 與 `.profile.pacnew` warnings，但 job 全部成功。CI 沒有啟動 executable、沒有 GPU／scene test，也不等於 MSYS2 外 portability 的實機驗證。
 
-- [Canonical HTML thighSurface](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39273-L39351)
+- [Canonical HTML thighSurface](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L39273-L39351)
 - [Target geometry source](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.c)
 - [Target geometry API](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.h)
 - [Function-oracle tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/tests/geometry_curve_test.c)
@@ -1018,7 +1018,7 @@ Geometry curve tests passed: 112 checks.
 
 CI 沒有啟動 application；不代表 `tests/debug.log` 是這次 CI 執行產生，也不提供 renderer scene、GPU pass 或視覺 regression 驗收。
 
-- [Canonical torsoSections／pelvicSurface／halfPelvis](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39150-L39218)
+- [Canonical torsoSections／pelvicSurface／halfPelvis](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L39150-L39218)
 - [Target geometry implementation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.c)
 - [Target geometry API](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.h)
 - [Function-oracle tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/tests/geometry_curve_test.c)
@@ -1063,7 +1063,7 @@ Geometry curve tests passed: 135 checks.
 
 CI 沒有啟動 application、沒有產生 `tests/debug.log`，亦不提供 D3D12 scene／shader／GPU visual regression 驗收。此工作單元沒有在 RTX 4060 實機或本地 Windows UCRT64 環境人工 launch／compile。
 
-- [Canonical HTML halfPelvis](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39207-L39218)
+- [Canonical HTML halfPelvis](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L39207-L39218)
 - [Target geometry implementation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.c)
 - [Target geometry API](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.h)
 - [Function-oracle tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/tests/geometry_curve_test.c)
@@ -1110,7 +1110,7 @@ Release GUI 與 instrumented Debug Console build／verify／upload 均成功；P
 
 CI 沒有啟動 executable、沒有 GPU／scene test，亦沒有產生 `tests/debug.log`。本切片沒有在使用者 RTX 4060 主機人工執行；測試只驗證 fixture-based CPU geometry 與 UCRT64 build/package。
 
-- [Canonical HTML thighSurface](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39273-L39351)
+- [Canonical HTML thighSurface](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L39273-L39351)
 - [Target geometry implementation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.c)
 - [Target geometry API](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.h)
 - [Function-oracle tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/tests/geometry_curve_test.c)
@@ -1166,9 +1166,25 @@ Release GUI 與 instrumented Debug Console 均完成 build／verify／upload；G
 
 沒有在使用者 RTX 4060 主機人工啟動 application；本 slice 驗證的是 CPU function oracles、Windows UCRT64 build／package 與 PE portability checks，不是 D3D12 scene rendering／GPU performance。
 
-- [Canonical HTML legOpening／cutHeight](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html#L39352-L39370)
+- [Canonical HTML legOpening／cutHeight](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L39352-L39370)
 - [Target geometry implementation](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.c)
 - [Target geometry API](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/src/geometry.h)
 - [Function-oracle tests](https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/tests/geometry_curve_test.c)
 
 下一個 source slice 應先處理 `saddleFloor`、`courseOffset`、`courseHeight`、`courseAtHeight`；後續才是 `legAzimuth`、`archOffsets`、`legPoint()`／`legSectionPoint()`。`cutHeight()` 完成不代表 leg geometry 或 mesh 已完成。
+
+
+## 21. Active native-d3d11-stable-0.0 source audit
+
+Audited source commit: cb28dc3794276cbf51f3bd3097770eae7a1afab1  
+Source tree: 32361aa8251e7d68b3bc4cc769d7b7a3b80a6978  
+Complete mapping and test migration matrix: [docs/MIGRATION_MAP.md](MIGRATION_MAP.md).
+
+- Rise graph construction is in geometry.c; patch BFS／stocking CPU solver is in stocking.c. No stable stitch.c exists.
+- Stocking and skirt expose CPU reference step paths. No stable renderer_draw.c, cloth_cs.hlsl or cloth compute entries exist.
+- Fixed-step sequence in stable main.c: clear transient contact → body swing → stocking update／collision／moved-node contact deposit → skirt step consuming that same-step contact.
+- tights support finite differences use angular ±0.002 and vertical ±0.001.
+- body_pose.c contains reflex/load response; camera.c uses right/up basis-relative pan; renderer_pick.c provides CPU triangle Picking; renderer.c creates separate 1024×1024 yarn shadow targets per leg.
+- Stable has six render HLSL files (solid, skin, hosiery, hosiery_shadow, briefs, skirt), VS／PS only, compiled to SM5 DXBC .cso. A D3D12 CS would be new design.
+
+Stable tests/compile.log records 3,388,966 math／profile／geometry／skirt assertions, 113 fixed-step serial／parallel trajectory matches, jobs／wool tests, 17/17 Win32 input checks, and SM5 VS／PS shader compilation. Stable tests/debug.log records D3D11 FL11_1 startup, scene／materials／textures, per-leg yarn-shadow targets and interaction sessions. These are D3D11-only evidence; they do not validate D3D12 code, DXIL, PSOs, barriers, target shader ABI, RTX 4060 rendering or D3D12 performance. Target tests/compile.log was absent and target tests/debug.log only covers clear／Present bootstrap at this audit point.

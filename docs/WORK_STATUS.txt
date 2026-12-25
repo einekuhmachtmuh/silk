@@ -1,45 +1,41 @@
 SILK D3D12 工作狀態快取
-更新日期：2026-12-23（Asia/Taipei）
+更新日期：2026-12-25（Asia/Taipei）
 Repository：einekuhmachtmuh/silk
 工作分支：native-d3d12-rtx4060-dev
-本次開始時 HEAD：91964f91fd50480910a63564f9a09cc79a37b28c
+本次開始時 HEAD：6b2ccba4017abe2bb13832fee8a3a3b5e74ca92c
 D3D11 移植來源：native-d3d11-stable-0.0
-本次工作：建立快速工作提示與狀態快取，調整專案移植目標。
+Source audit commit：cb28dc3794276cbf51f3bd3097770eae7a1afab1
 
 目前方向
-- 主要工程工作改為將 native-d3d11-stable-0.0 的純 C／D3D11.1 實作移植至本分支 D3D12／RTX 4060，並侵略性優化。
-- silk.html 是畫面、場景、互動與數學行為的 canonical reference；D3D11 stable 是主要實作／測試遷移基線。差異須先比較再裁決，不得直接照搬已知偏差。
-- 不再以「從 HTML 從零重建」作為主要工程路線；D3D12 API、DXIL、resource state 與 GPU lifetime 仍須按 D3D12 正確重建。
+- 將 native-d3d11-stable-0.0 的純 C／D3D11.1 實作、測試及已驗證行為移植至 D3D12 target；silk.html 是行為基準，專案 overrides 依 WORK_PROMPT。
+- 不使用 native-d3d11-foundation 的舊檔案／compute shader／solver facts 代表 active stable；該 branch 僅保留為歷史參考。
+- D3D12 correctness 先於 GPU 化及 aggressive optimization；CPU reference 是第一階段 authoritative simulation state。
 
-本次已完成的 repository audit
-- 完整讀取目標分支原 docs/LAST_WORK_REPORT.md（最後報告日期 2026-12-18），並檢查目標分支文件、Makefile、scripts/build.sh、C source、silk.html 及 D3D11 source／工作提示／狀態。
-- 目標分支現有 docs：D3D_12_RTX4060_OPT_GUIDE、GITHUB_MARKDOWN_LATEX_RULES.txt、IMPLEMENT_DETAIL.md、IMPLEMENT_PLAN.md、LAST_WORK_REPORT.md、NAMING_CONVENTIONS.md、SILK_REF.md、TEMP_WORK_STATUS.md、TEMP_WORK_STATUS.txt。
-- D3D11 stable 的 WORK_PROMPT.txt（7,089 chars）與 WORK_STATUS.md（長歷史快取）已讀取並抽取其規格架構；新文件改為 D3D12 branch 專用，不照搬 D3D11-only 指令。
+已核對
+- 指定文件 WORK_PROMPT、LAST_WORK_REPORT、WORK_STATUS、IMPLEMENT_PLAN、IMPLEMENT_DETAIL、SILK_REF、NAMING_CONVENTIONS、GITHUB_MARKDOWN_LATEX_RULES、D3D_12_RTX4060_OPT_GUIDE。
+- Target Makefile／scripts/build.sh／main.c／renderer.c／geometry.c 與現有 tests。
+- Stable branch HEAD/tree、Makefile、build.sh、scene／fixed-step source、geometry／stocking／skirt／renderer／input／camera／pose／resource／jobs／wool modules、六個 HLSL files、compile.log／debug.log。
+- Stable rise graph 在 geometry.c；patch BFS／stocking solver 在 stocking.c；skirt CPU solver 在 skirt.c；不存在 stable stitch.c、renderer_draw.c 或 cloth_cs.hlsl。
+- Stable fixed-step order：clear transient contact → body swing → stocking CPU step（含 collision／moved-node contact deposit）→ skirt CPU step。
+- Stable tights-support finite differences：angular ±0.002、vertical ±0.001；body pose/reflex、camera basis pan、CPU picking、per-leg 1024×1024 yarn shadow 已存在。
+- Stable compile.log：3,388,966 assertions、113 fixed-step serial/parallel matches、jobs/wool、17/17 Win32 input checks、SM5 VS/PS. All are D3D11-only evidence.
+- Target only builds debug.c/main.c/renderer.c/geometry.c; clear/Present bootstrap only. Target debug.log records RTX 4060 Laptop/FL12_2/SM6_5 but no complete scene; target compile.log absent.
 
-關鍵現況（不得誤報為已完成移植）
-- D3D12 branch 的 Makefile 目前僅編譯 src/main.c、src/renderer.c、src/debug.c、src/geometry.c；scripts/build.sh 是唯一 build entry。
-- renderer 現況是 D3D12 device／queue／swapchain／RTV／allocator／command list／fence 基礎及 backbuffer clear→Present；尚無完整 scene draw、graphics／compute PSO、root signature、DXIL shader、texture upload、GPU simulation 或 D3D11 等價的互動／衣料功能。
-- D3D11 stable 已有 Win32、camera、scene、jobs、stocking、skirt、wool、resources、renderer 模組、HLSL 與 regression tests。此分支目前結構遠小於移植來源，應以模組／資料流／測試逐項移植。
-- D3D11 stable 的 compile/debug logs 屬該分支測試證據，不是 D3D12 branch 驗收證據。
-- 目標 silk.html 曾完整讀取（43,937 lines；1,935,711 chars；canonical blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec）。應在後續具體模組工作中回讀對應實際程式區段，不以摘要替代。
-- D3D12 guide 已存在，定位為 Feature Level／Shader Model／capability、queue／fence、resource state、heap／descriptor、DXC／HLSL、render 與 profiling 的快速風險索引，不是完整規格；相關工作前必須讀取並回查官方 API 文件。
+本次文件變更
+- 新增 docs/MIGRATION_MAP.md：active stable source map、scene/fixed-step dependency、shader/test mapping、per-slice workflow。
+- 更新 docs/IMPLEMENT_PLAN.md：從 foundation-from-scratch 改為 stable→D3D12 staged migration；修正 authoritative owner、fixed-step order、shader inventory、phase gates。
+- 更新 docs/IMPLEMENT_DETAIL.md：active source map 修正；保留舊 foundation audit 但標示歷史；新增 §21 stable source facts。
+- 更新 docs/SILK_REF.md：canonical HTML branch、active stable source index、historical-vs-current boundary。
+- 重寫 docs/LAST_WORK_REPORT.md。
+- 未修改 C/HLSL、Makefile、build scripts、WORK_PROMPT、naming、LaTeX rules 或 optimization guide。
 
-本次文件寫入／清理
-- 新增 docs/WORK_PROMPT.txt：長期規格、文件讀取順序、文件用途、scope、平台、移植與驗證規則。
-- 新增 docs/WORK_STATUS.txt：本檔；取代 TEMP_WORK_STATUS.txt 的快取職責。
-- 完全重寫 docs/LAST_WORK_REPORT.md，僅記錄本次工作。
-- docs/TEMP_WORK_STATUS.txt 已移除（資訊遷入本檔）；空白 docs/TEMP_WORK_STATUS.md 已移除。
-- 未修改 C／HLSL／build／Makefile／IMPLEMENT_PLAN／IMPLEMENT_DETAIL／D3D12 guide；本次只建立工作規格與快取文件並清理舊狀態檔。
+下一個 implementation order
+1. Finish geometry scalar chain: saddleFloor/courseOffset/courseHeight/courseAtHeight → legAzimuth/archOffsets → legPoint/legSectionPoint → tights support/mesh.
+2. Port scene build/topology using stable dependency order and transactional cleanup.
+3. Port CPU stocking/skirt/body-pose/camera/Picking/input reference and tests.
+4. Build D3D12 graphics/resource/shader path; then integrated runtime/visual gate.
+5. Only after CPU per-step parity, evaluate optional GPU simulation and performance candidates.
 
-目前驗證界線
-- 透過 GitHub read-back 核對文件內容、branch 與 blob SHA。
-- 尚未在本次工作環境執行 MinGW UCRT64 build、D3D12 runtime、RTX 4060 FL12_2／SM6.5、visual regression、GPU profiling 或效能 benchmark。
-- tests/debug.log 存在（blob e6603fb9328442ece5c218839853f60a472b1827）：記錄 NVIDIA GeForce RTX 4060 Laptop GPU、FL12_2、SM6_5、1440×895、O3 instrumented optimized mode、4×600 samples 加 228 partial samples、process_exit_code=0。其 timing scope 是現有 clear／Present bootstrap 的 renderer_draw／frame_loop（含 fence wait 與 Present），不是完整 scene frame 或 D3D11-equivalent workload；不得據此宣稱完整畫面效能。tests/compile.log 不存在。
-- 文件工作完成不代表任何 renderer／scene／shader／simulation 功能已移植。
-
-建議下一步
-1. 重新讀本檔與 LAST_WORK_REPORT.md，核對目前 HEAD 與工作樹。
-2. 依 WORK_PROMPT 順序讀 IMPLEMENT_PLAN／IMPLEMENT_DETAIL／SILK_REF、命名及 LaTeX 規範；讀 D3D12 guide。
-3. 盤點 native-d3d11-stable-0.0 各模組與其呼叫依賴、測試、build／shader pipeline，映射至 D3D12 target。
-4. 更新 IMPLEMENT_PLAN.md／IMPLEMENT_DETAIL.md，將主要路線由 HTML-driven from-scratch 改成 D3D11 stable → D3D12 migration，並保留 silk.html 行為驗證及 D3D12-specific redesign。
-5. 先定義可測試的 vertical slice 與 CPU reference／GPU resource ownership，再分階段移植；每一小工作單位更新本狀態。
+驗證界線
+- 本次 source audit／文件改動經 GitHub repository API 進行；未於本工作環境執行 Windows UCRT64 build/test、D3D12 runtime、GPU visual comparison 或 performance benchmark。
+- D3D11 stable logs 不能作為 target pass；target debug log 只證明目前 bootstrap log scope。

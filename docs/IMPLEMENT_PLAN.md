@@ -1,9 +1,9 @@
-# Native D3D12／RTX 4060 侵略性優化實作計畫
+# Native D3D12／RTX 4060 移植與效能計畫
 
-基準日期：2026-12-17  
+基準日期：2026-12-25  
 目標分支：native-d3d12-rtx4060-dev  
-唯一視覺／行為基準：native-d3d11-foundation 的 silk.html  
-基準 HTML blob：3d303ec2fd11c47990f9ad715b72a2d09ec246ec
+主要實作／測試來源：native-d3d11-stable-0.0（commit cb28dc3794276cbf51f3bd3097770eae7a1afab1）  
+Canonical HTML：native-d3d11-stable-0.0／silk.html（blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec）
 
 ## 1. 優化目標與判定原則
 
@@ -35,7 +35,7 @@
 
 ### 3.1 HTML 覆蓋已完成
 
-目標分支 silk.html 已直接複製 native-d3d11-foundation 的完整 Git blob。Source／target blob SHA 相同：
+目標分支 silk.html 與 native-d3d11-stable-0.0 使用相同完整 Git blob；該 blob 亦曾由舊 foundation 分支沿用。Source／target blob SHA：
 
 3d303ec2fd11c47990f9ad715b72a2d09ec246ec
 
@@ -52,67 +52,59 @@
 | 41,537–43,888 | camera、Picking、pull、physics、collider、reflex、strain、animate | 核心互動與時間資料流。 |
 | 43,889–43,937 | Cloudflare challenge／beacon | 與本專案 3D 行為無關，不移植。 |
 
-### 3.2 Native D3D12 source 已開始從零建立
+### 3.2 D3D12 target 現況
 
-目標 branch 起始時只有 docs／silk.html，沒有 Native source tree。依本次實作要求，native-d3d11-foundation 僅作為行為／資料流比較來源；不把它的 C renderer、D3D11 shader、Makefile 或 build output 複製進本分支。
+本分支目前只有啟動骨架及少量幾何數學 API；尚未開始移植 stable branch 的 scene／solver／完整 renderer。
 
-本次新增：
-- `src/main.c`：Win32 window、message/render loop；Debug 組態使用 Console `main` entry，Release 保留 GUI `WinMain`。
-- `src/debug.h`、`src/debug.c`：`SILK_DEBUG` 控制的 QPC 計時與 console metrics；Release 巨集展開為 no-op。
-- `src/renderer.h`、`src/renderer.c`：D3D12 device／queue／swapchain／RTV／fence 的第一版啟動骨架。
-- `src/geometry.h`、`src/geometry.c`：20-row profile、12-row thighArch、14-row torsoSections、leg cross-section primitives、pre-pelvis／full `thighSurface`、standalone `pelvicSurface`、`halfPelvis` 與 periodic `legOpening`／`cutHeight` C APIs。這些仍是 scalar point evaluators，尚未組成 mesh。
-- `tests/geometry_curve_test.c`：232 項 function-oracle／invalid-input checks；各 slice 的來源範圍、domain、fixture 類型與 CI 證據集中記錄於 `IMPLEMENT_DETAIL.md` §§20.8–20.15。
-- `scripts/build.sh`、`Makefile`、`.clang-format`：UCRT64 Release／Debug build、portable package、PE subsystem／runtime DLL import checks、`test` 入口與 Allman／Tab 格式設定。
+- Makefile 目前只編譯 src/main.c、src/debug.c、src/renderer.c、src/geometry.c。
+- renderer 建立 NVIDIA hardware adapter、D3D12 device、Direct queue、swapchain、RTV、command objects、fence，執行 clear／Present；尚無 scene draw、PSO、DXIL、texture upload 或 GPU simulation。
+- geometry 有 profile／pelvis／thigh／leg cross-section／periodic cutHeight scalar evaluators；tests/geometry_curve_test.c 有 232 項 HTML function-oracle／invalid-input checks。尚未組成完整 mesh／scene。
+- scripts/build.sh 是唯一 build entry。CI 的 Release／Debug build/package pass 不等於 D3D12 scene runtime／visual／performance 驗收。
+- tests/debug.log 記錄 RTX 4060 Laptop、FL 12_2、SM 6.5；其 scope 是 clear／Present bootstrap host QPC，可能包含 fence wait／Present，不是 GPU timestamp 或完整場景效能。tests/compile.log 不存在。
 
-目前 renderer 只選取非 software 的 NVIDIA adapter，要求 `D3D12CreateDevice` 成功建立 Feature Level 12_2 device，再明確查核 Feature Level 12_2 與 Shader Model 6.5；建立 Direct queue、雙 buffer flip-discard swapchain、RTV、fence，並清除／Present 畫面。它尚未建立 scene geometry、root signature、PSO、HLSL／DXIL、texture、camera、Picking 或物理系統。package 會建立 executable sibling 的 `shader/`、`textures/` 空目錄；本次尚未複製任何 texture，因為目前沒有材質取樣路徑需要它們。
+### 3.3 Active stable source 基線
 
-參考分支的 D3D11 source、SM5／DXBC `.cso` 與其測試結果均不能視為本分支的實作或驗收。後續 C／HLSL 必須依 HTML 的函式語意重新實作；只有經確認被 HTML 預設畫面實際使用的必要 texture 才可選擇性複製。
+目前移植基線是 native-d3d11-stable-0.0，不是較早的 native-d3d11-foundation；兩個 branch 的檔案、shader 與 solver 結構不可混用。完整 source map、scene dependency、fixed-step order 和 tests migration 在 docs/MIGRATION_MAP.md。
 
-### 3.3 已查明的主要 HTML ↔ Native 落差
+已核實的 stable facts：
 
-| HTML 行為 | foundation Native 實況 | D3D12 必要修正 |
-|---|---|---|
-| 每個 fixed substep：clear hull → 更新 stocking nodes → 每個有效 node deposit → skirt step | silk_skirt_update 先執行；該函式只沿 stocking origin→target 取 5 個 segment samples；之後 renderer draw 才 dispatch GPU stocking | 同一 queue：stocking update → per-particle contact deposit → skirt update；不 readback 全粒子。 |
-| updateMeshStrain 使用 tangent-frame area ratio、axial ratio、load weight | stocking.hlsl 以 max(stretch_u,stretch_v) 作 elongation | 重現 HTML descriptor，並以相同 geometry／patch state 比對每個節點與 pixel shader coverage。 |
-| risePatch 在 p.y >= tightsTop-.012 時停止該節點的 BFS traversal | silk_stitch_begin_patch 不給該 node weight，但仍遍歷其 adjacency | 上界 node 不可繼續擴張 BFS；比較 visited set、weights、copies。 |
-| tightsSupport 用 theta±.002、height±.001 估 tangent | silk_geometry_sample_tights_support 兩方向都用 .002 | 分離有限差分步長；對照 position、normal、offset surface。 |
-| hitCloth 以目前 render geometry 做 nearest hit，再取 triangle／UV／barycentric | renderer_pick 線性 CPU scan；絲襪 triangles 使用 particle.rest，不是 GPU live state，且以最大 barycentric corner 當 drag particle | 以 live GPU surface 作 hit；保留 full barycentric anchor／UV；使用非阻塞 GPU pick 或同版本 live-geometry CPU BVH。 |
-| 每腿獨立 1024² yarn depth／coverage shadow；完整絲襪無 tear 仍投影至 skin | D3D11 renderer 只有 192×1 skirt edge-shadow texture，沒有 per-leg intact yarn depth／coverage pass | 新增 intact yarn shadow；只移除 damage／fray branch，不可刪除完整 yarn shadow。 |
-| poseTravel／setLegPose／tickReflex 依正常拉力改變腿部 pose、skin、collider | foundation Native 沒有完整 load-driven reflex pose 對應 | 加回 normal load response；只刪除 tear pulse。 |
-| orthographic sightLine 使用相機方向；softbox phase 隨時間改變 | Native hosiery shader 使用 normalize(cameraPosition-worldPosition)，softbox 固定 | 改成符合 orthographic view 的平行視線；保留 time-dependent softbox phase。 |
-| 單一 1/90 accumulator 串起 stocking physics 與 skirt drape | Native skirt 與 cloth 使用分開 accumulator，分別在 WinMain 與 renderer draw 更新 | 統一 fixed-step scheduler，讓跨系統資料順序可證明。 |
+- Rise stitch representative／CSR graph 建構位於 geometry.c；rise patch BFS／solver 位於 stocking.c。沒有 stable stitch.c。
+- Stocking 與 skirt simulation 都有 CPU reference path：silk_stocking_step_cpu_reference()、silk_skirt_step_cpu_reference_with_drag()。stable 六個 HLSL 檔僅有 render VS／PS entries；沒有 cloth_cs.hlsl、renderer_draw.c 或 cloth compute entries。
+- stable main.c 每個 fixed substep 的順序是 clear transient contact → body swing → stocking update／collision／moved-node contact deposit → skirt solver。不可照抄舊 foundation reversed-order findings。
+- stable silk_geometry_sample_tights_support() 的有限差分是 angular ±0.002、vertical ±0.001。
+- stable 已有 body_pose/reflex、camera basis pan、CPU ray picking，以及 per-leg 1024×1024 yarn shadow targets。
+- stable tests/compile.log 記錄 3,388,966 assertions、113 fixed-step serial／parallel trajectory matches、jobs／wool tests、17/17 Win32 input checks 與 SM5 VS／PS compile。這些只屬 D3D11 source baseline，必須在 D3D12 target 重跑。
 
-以上均是 correctness work，不是可有可無的微調。詳細方程與函式責任放在 docs/IMPLEMENT_DETAIL.md。
+HTML ↔ stable 差異仍須逐項裁決；stable source 用於縮短重建與回歸測試，不可視為 D3D12 implementation 或正確性的直接證明。
 
 ## 4. D3D12 execution architecture
 
-### 4.1 Authoritative state
+### 4.1 Authoritative state 與移植原則
 
-每一類可變 state 只能有一個 authoritative owner：
-
-- GPU：stocking particle position／velocity、patch integration、rise representatives、strain descriptor、collision projection、contact deposit、skirt solver、dynamic skirt vertices／normals、yarn depth／coverage。
-- CPU：Win32 input、camera control、immutable geometry／topology initialization、resource lifetime metadata、diagnostics、CPU reference tests。
-- 不允許 CPU 每 frame 修改 GPU-owned particles；不允許為了 log／Picking 每 frame readback 整份 particle buffer。
-
-CPU 產生的 dynamic mesh 若需 GPU draw，須比較 UPLOAD direct draw 與 DEFAULT＋copy 的端到端成本；不可僅憑 heap 名稱推論效能。
+- 第一階段以 stable CPU implementation 作 semantic reference；D3D12 simulation 先保留 CPU authoritative state，直到 GPU path 通過相同 deterministic fixtures 與 per-step parity。
+- 每個 mutable state domain 只能有一個 authoritative owner。CPU→GPU 遷移須明確記錄切換點、版本、producer／consumer、resource state、barrier、fence 與 cleanup。
+- Immutable geometry／topology 先在 CPU 建構與驗證，再 upload 至 DEFAULT resources。GPU simulation 是後續可選性能移植，不是第一個 scene slice 的前置條件。
+- 不得每 frame readback 整份 particle／skirt state；Picking／debug／numerical checks 優先使用 CPU mirror、局部 readback 或非同步 staging，並量測成本。
+- CPU 產生的 dynamic mesh 可先以 upload resource 建立正確性基線，再比較 UPLOAD direct draw 與 DEFAULT＋copy 的端到端成本。
 
 ### 4.2 Fixed substep graph
 
-第一版使用單一 Direct queue，使同一 queue 中的 command order 先提供正確性基線。每個 1/90 s substep 必須依序：
+依 stable src/main.c 保留 1/90 s fixed step。每個 substep 順序如下：
 
-1. 清空該 substep 的 hull_contact。
-2. 更新 stocking regular patch／rise patch 的 source/destination particle state。
-3. 完成 owner／peer collision、face correction、stitch copy sync、strain／normal 所需 pass。
-4. 對當步實際移動並符合 HTML 條件的 stocking nodes deposit 到 hull_contact。
-5. skirt solver 讀取同一步 hull_contact，更新 Verlet、constraints、pin、collision。
-6. 更新 skirt render mapping、panel separation、normal、hem／waistband。
-7. 進入下一 substep 或 graphics pass。
+1. 清除 transient skirt contact，不清除 base／hanging／liner support。
+2. 更新 body swing／reflex。
+3. 執行 active regular／rise stocking patch CPU reference，包含 particle update、collision correction、face correction、copy synchronization、strain／derived data。
+4. 由 stocking step 對符合條件且實際移動的 nodes deposit contact。
+5. skirt CPU solver 讀取同一步 contact，更新 wind、Verlet、ordered PBD、pin、collision。
+6. 更新 skirt render mapping、panel separation、normal、hem／waistband，然後 rendering。
 
-多個 fixed substeps 必須重複整個 graph；不可以先跑完所有 stocking substeps，最後只讓 skirt 讀取一份 contact。GPU queue／barrier 是實現資料順序的機制，不是改變演算法順序的藉口。
+多個 accumulated substeps 必須重複完整 graph。不可先跑完所有 stocking substeps，最後只讓 skirt 消費一次 contact。第一版 D3D12 用單一 Direct queue 與明確 resource barriers；CPU reference path 在 GPU parity gate 前保留。
 
 ### 4.3 合法平行化與 PBD
 
 Stocking particle integration 以每個 particle 一個 owner thread、讀 source／寫 destination ping-pong；不同輸出粒子互不覆寫，可全域平行。
+
+本節的 dependency-DAG levelization 是未來 GPU 化候選策略；stable semantic reference 仍是 CPU in-place ordered PBD，未通過 per-step parity 前不可取代它。
 
 Skirt PBD 為 in-place sequential projection。令 link e_i 的端點集合 V_i={a_i,b_i}。若 i<j 且 V_i∩V_j 非空，則 e_i 必須先於 e_j：
 
@@ -121,7 +113,7 @@ $$e_i\rightarrow e_j\iff i<j\land V_i\cap V_j\ne\varnothing$$
 
 ### 4.4 CPU worker pool
 
-恢復 foundation silk_jobs worker pool；優先用於 profile／arch lookup、獨立 body／stocking rest mesh、texture decode、wool generation、靜態 upload staging preparation。不可直接平行寫共享 stitch node、hull max bins、normal、contact cell；需先分割輸出再 deterministic reduction／atomic。D3D12 command recording 起初使用單一 recording thread；只有 QPC 顯示其為瓶頸，才拆分獨立 render pass command lists。
+移植 stable src/jobs.c 的 bounded worker-pool 語意；先用於彼此獨立的 geometry／chart initialization、texture decode、wool generation 與 upload staging preparation。worker 數量、grain、serial fallback 與 join 行為以 stable tests 為基線，再在 target CPU 實測調整。不可直接平行寫共享 stitch node、hull max bins、normal、contact cell；需先分割輸出再 deterministic reduction／atomic。D3D12 command recording 起初使用單一 recording thread；只有 QPC 顯示其為瓶頸，才拆分獨立 render pass command lists。
 
 ## 5. RTX 4060 capability 與 shader pipeline
 
@@ -139,13 +131,17 @@ $$e_i\rightarrow e_j\iff i<j\land V_i\cap V_j\ne\varnothing$$
 | Async Compute | 只有有可重疊且無資料相依的任務，並經 PIX 證明減少 total frame time 才新增 queue。 |
 | Enhanced Barriers | 依 driver/runtime query；先以 legacy barriers 建立正確性，另行驗證支援路徑，不能假設 Windows 或 SDK 必然提供。 |
 
-foundation .cso 是 D3D11／DXBC，不能當作 D3D12 DXIL。恢復後需將 DXC 置於 build-time，正式 shader profile 為 vs_6_5／ps_6_5／cs_6_5；執行 DXIL validation、reflection、C/HLSL ABI checks，runtime 只載入 executable sibling shader/ 的 DXIL。
+stable .cso 是 D3D11／DXBC，不能當作 D3D12 DXIL。以 build-time DXC 重編譯 active stable render HLSL，正式 VS／PS profile 為 vs_6_5／ps_6_5；只有新增並驗證 D3D12 compute source 後才加入 cs_6_5。執行 DXIL validation、reflection、C/HLSL ABI checks，runtime 只載入 executable sibling shader/ 的 DXIL。
 
-必須保留的 entry points：
-- solid_vs_main、solid_ps_main
-- stocking_vs_main、stocking_ps_main
-- cloth_cs_main、cloth_faces_cs_main、cloth_projection_cs_main
-- skirt_vs_main、skirt_ps_main、skirt_pile_vs_main、skirt_pile_ps_main、skirt_hem_ps_main、skirt_waistband_ps_main
+stable 的實際 render entries：
+- solid.hlsl：solid_vs_main、solid_ps_main
+- hosiery.hlsl：hosiery_vs_main、hosiery_ps_main
+- hosiery_shadow.hlsl：hosiery_shadow_vs_main、hosiery_shadow_ps_main
+- skin.hlsl：skin_vs_main、skin_ps_main、torso_skin_vs_main、pelvic_skin_ps_main、abdomen_skin_ps_main
+- skirt.hlsl：skirt_vs_main、skirt_pile_vs_main、skirt_ps_main、skirt_hem_ps_main、skirt_waistband_ps_main、skirt_pile_ps_main
+- briefs.hlsl：briefs_vs_main、briefs_ps_main
+
+stable 沒有 cloth_cs_main、cloth_faces_cs_main、cloth_projection_cs_main；未來 solver CS 是新的 D3D12 design，不是既有 shader port。
 ### 5.1 預編譯 DXIL 與 target-native machine code 的界線
 
 D3D12 Graphics／Compute PSO 接受 D3D12_SHADER_BYTECODE（pointer＋byte length）；Microsoft 文件說明 FXC／DXC 編譯 blob 可整個原樣載入。因此本專案可在 build-time 使用 DXC 預先產生 DXIL，package 至執行檔旁 shader/，由主程式直接讀取 blob 並傳入 PSO descriptor，runtime 不呼叫 DXC。
@@ -154,7 +150,7 @@ DXIL **不是** NVIDIA SASS，也不是 RTX 4060 最終 machine instruction stre
 
 目標產物與資料流：
 
-1. shaders/*.hlsl → build-time DXC，以明確 entry point 與 vs_6_5／ps_6_5／cs_6_5 profile 編譯。
+1. stable 既有 VS／PS HLSL → build-time DXC，以明確 entry point 與 vs_6_5／ps_6_5 profile 編譯；compute profile 僅在新增 D3D12 compute shader 時加入。
 2. DXIL validation＋reflection＋C/HLSL ABI／thread-group／resource binding 檢查；產生包含 source hash、DXC version、flags、entry/profile、ABI version、DXIL hash 的 manifest。
 3. package 產出 exe、shader/*.dxil、textures/*；不要求執行時有 HLSL source、DXC、MSYS2。
 4. 主程式由 executable path 定位 sibling shader/，驗證 hash／size／manifest，再以 D3D12_SHADER_BYTECODE 填入 Graphics／Compute PSO descriptor。
@@ -237,77 +233,55 @@ Pixel shader 必須使用 fwidth／screen derivatives 管理 knit minification�
 
 ## 8. Implementation phases and gates
 
-### Phase 0 — Construct the native D3D12 baseline from scratch
+### Phase 0 — D3D12 bootstrap／build baseline（已建立；完整場景尚未開始）
 
-不恢復或複製 D3D11 foundation source。從零建立 C11／MinGW-w64 UCRT64 build 與 portable package，先實作 Win32 window、NVIDIA hardware-adapter selection、Feature Level 12_2／Shader Model 6.5 查核、Direct command queue、雙 buffer flip-discard swapchain、RTV、frame fence、resize 與 clear／Present。D3D12 Debug Layer 預設關閉；只有明確設定 `SILK_D3D12_DEBUG=1` 才嘗試啟用。接著才增加 DRED、DXC／DXIL、root signature、PSO 與真正的 scene rendering。不得把建立空的 sibling folder 說成資產載入已完成。
+保留 target UCRT64 build/package、Win32 window、NVIDIA adapter selection、FL 12_2／SM 6.5 query、Direct queue、swapchain、RTV、fence、resize、clear／Present。
 
-**CI Gate（Release／Debug 雙組態，已通過）：** Windows UCRT64 workflow 先執行 CPU function-oracle tests，再分別建置／驗證／上傳 Release GUI 與 instrumented Debug Console package。從 Run #794 的 baseline build 到 Run #837 的最新 source commit，雙組態 build/package gates 均有成功紀錄；Run #839 的 232-check 原始 log、artifact IDs 與 hashes 集中於 `IMPLEMENT_DETAIL.md` §§20.4、20.15。CI 不啟動 application，也不提供 RTX 4060 GPU scene 驗收。
+**Gate：** Release／Debug build、PE imports／package layout CI pass；實機記錄 adapter／driver／FL／SM。現有 tests/debug.log 僅證明 clear／Present bootstrap；tests/compile.log 不存在。
 
-**Manual Runtime Gate（adapter／API 啟動有使用者 log；portable-launch provenance 尚未獨立核實）：** 最新使用者提交的 `tests/debug.log` 位於 commit `c4039dd376c9cd67a928260fb344d52762b3be5e`，記錄 RTX 4060 Laptop GPU、FL12_2、SM6_5、1440×895、exit code 0；4 個完整 600-sample windows 加 1 個 228-sample partial window，共 2,628 samples。window means 為 6.104、6.120、6.088、6.068、5.923 ms，按已四捨五入 means 加權約 6.080078 ms；p50 range 5.878–6.060 ms、p95 6.620–7.160 ms、p99 6.932–11.701 ms、max 11.685–18.503 ms，`renderer_init_wall_ms=307.461`。這些是 clear／Present 的 host QPC wall-time，可能包含 fence／driver／Present blocking，並非 GPU execution time；不得將不同 log runs 混合或據此宣稱場景效能改善。該 log 未提供 executable path、build provenance 或 launch shell，故 portable Release 離開 MSYS2 後啟動仍待核實；詳見 `IMPLEMENT_DETAIL.md` §20.9。
+### Phase 1 — Geometry scalar dependency chain
 
-### Phase 1 — HTML ↔ Native function oracle
+已完成 profile、leg cross-section、pelvic／half-pelvis、thighSurface、periodic cutHeight，以及 232 function-oracle／invalid-input checks。下一步 saddleFloor、courseOffset、courseHeight、courseAtHeight → legAzimuth／archOffsets → legPoint／legSectionPoint → tights support／brief separation／rise surface。
 
-為 profile、leg／tights、rise、pull、strain、collider、skirt field、PBD、Picking、camera、shader input 建立 fixed fixtures。修正第三節落差；每項測試保留 canonical HTML blob／line range 註記。
+**Gate：** 每個 slice 都要有 HTML line/blob、stable source function、domain／invalid cases、fixed expected outputs、max／RMS error 和 target UCRT64 test result。
 
-**第一個 slice（profile interpolation）已完成：** 20-row profile table；Run #795 通過 23 checks。
+### Phase 2 — Scene geometry／topology／CPU data model
 
-**第二個 slice（leg cross-section primitives）已完成：** 12-row thighArch 與 legCenter／halfDepth／stanceHeight／adductorWidth；新增 34 checks，Run #796 累計 57。
+依 stable scene dependency order：profile／arch offsets／course map → torso → left/right leg skin 與 stocking charts → rise graph／normal copies → pelvic saddle → briefs → skirt collision hull → skirt rest geometry／simulation state → leg colliders → scene validation。保留 transactional temporary aggregate、failure cleanup、ownership transfer、borrowed pointer rebase。Rise graph 位於 geometry.c，patch BFS 位於 stocking.c；不要以舊 foundation 檔案名臆造 stable module mapping。
 
-**第三個 slice（thighSurface base）已完成：** base API domain [0,2.48]；新增 20 座標 fixtures＋7 invalid-input checks，Run #797 累計 84。
+**Gate：** scene aggregate validation、topology／indices／chart copies／colliders／bounds／normals fixtures、allocation failure 與 partial cleanup tests。
 
-**第四個 slice（pelvicSurface）已完成：** 14-row torso sections 與非對稱 pelvis scalar fields；新增 22 座標 fixtures＋6 invalid-input checks，Run #832 累計 112。
+### Phase 3 — CPU reference simulation／interaction
 
-**第五個 slice（halfPelvis）已完成：** angular branch、seam allowance 與 sagittal closure；新增 16 座標 fixtures＋7 invalid-input checks，Run #833 累計 135。
+先移植 stable stocking.c、skirt.c、body_pose.c、camera.c、renderer_pick.c、pointer_state.h、win32_app.c、jobs.c 行為與資料所有權。D3D12 GPU simulation 不屬本階段完成條件。
 
-**第六個 slice（完整 thighSurface）已完成：** upper halfPelvis blend、medial saddle、adductor merge、upper volume、apron／underturn 與 groin recess；新增 22 座標 fixtures＋9 invalid-input checks，Run #837 累計 166。
+**Gate：** 113 fixed-step trajectory comparisons、patch/rise weights、contact field、skirt state、body pose、Picking barycentric data、Win32 pointer capture／release replay 全部在 target 通過。
 
-**第七個 slice（週期 legOpening／cutHeight）已完成：** 36 個 landmark knots、17 個 inter-knot oracle cases、5 個週期等價角、4 個 seam-neighborhood cases、4 個 invalid-input／null-output checks；新增 66 checks，Run #839 累計 232。
+### Phase 4 — D3D12 rendering／resources／shader pipeline
 
-每個 slice 的詳細公式、API domain、fixture 及 CI evidence 集中在 `IMPLEMENT_DETAIL.md` §§20.8–20.15；本計畫保留階段狀態與 gate，避免重複展開技術細節。
+移植 stable renderer behavior、resources.c、wool.c 與六個 HLSL source，重建 descriptor、root signature、PSO、upload/readback、resource state、fence lifetime、blend/depth/raster state、per-leg yarn shadow。DXBC .cso 必須使用 DXC 編譯為 DXIL；WIC texture upload 需遵守 GetCopyableFootprints row pitch。
 
-下一個 source slice：先實作 `saddleFloor`、`courseOffset`、`courseHeight`、`courseAtHeight`；再處理 `legAzimuth`／`archOffsets`，最後依 HTML 順序建立 `legPoint()`／`legSectionPoint()`。
+**Gate：** 固定 pose／camera／resolution／lighting screenshot／ROI diff；檢查 120D coverage、skin maps、wool／pile、transparent two-sided draw order、brief depth、per-leg yarn shadow、hem／waistband。
 
-**Gate：** 每項功能都有來源位置、公式／資料流、邊界條件、輸出比較；未通過不可進 D3D12 port.
+### Phase 5 — Optional D3D12 GPU compute
 
-### Phase 2 — Complete D3D12 device validation and diagnostics
+先把 stable CPU reference 暴露成 deterministic per-step fixtures，再逐一設計 stocking integration、collision／face correction、stitch copy／normal、strain、contact deposit、skirt solver／render mesh candidates。stable 沒有 cloth compute shader；新 GPU kernels 必須視為新設計。定義 owner、source/destination version、producer／consumer、resource state、UAV barrier、thread ownership、reduction order、fixed-step boundary 與 fallback。不得把 ordered PBD 改成 Jacobi 而宣稱等價。
 
-在 Phase 0 啟動骨架上補齊 adapter／driver identification、D3D12 options 與 wave capability query、DRED breadcrumbs／page fault、device-removal recovery diagnostics、timestamp query heap、descriptor/root-signature layout、minimal graphics PSO 與 GPU validation。Render target／depth target formats 需與後續 shader pipeline 共用一致規格。
+**Gate：** 每 fixed step 比較 positions、velocities、patch weights、colliders、face correction、strain、contact、skirt state、normals；保留可切回 CPU reference 的路徑。無 parity 或無端到端效益就不採用。
 
-**Gate：** RTX 4060 實機 driver 回報 FL12_2／SM6.5；DRED／resize／device-removal diagnostics 能指出 API、階段、HRESULT、adapter／driver、resource 與 fence。未回報 12_2 即正式 target failure。
+### Phase 6 — Integrated runtime／input／visual acceptance
 
-### Phase 3 — Graphics pipeline
+整合 camera、Picking、Win32 capture、resize、drag plane、release settling、body reflex、fixed-step scheduler 與 render／simulation synchronization；處理 device lost、partial initialization、resize race、fence reuse、asset path、portable package。
 
-移植 solid、skin、stocking、skirt、pile、hem、waistband shaders；建立 PSO、sampler、blend、depth-stencil、rasterizer、two-sided passes、leg order、edge texture、intact yarn shadow。不在此階段引入 simulation 變數。
+**Gate：** scripted input replay 與 manual interaction 通過；front／side／rear／close-up／near-pole／high-yaw paths 無 NaN、basis flip 或錯誤 hit；D3D12 screenshots 及數值 fixtures 通過。
 
-**Gate：** 固定 pose、camera、resolution 下畫面 diff 通過，特別檢查 120D texture、grazing highlights、transparent overlap、skin shadow、skirt pleats／hem／waist。
+### Phase 7 — Profiling／aggressive optimization
 
-### Phase 4 — GPU stocking simulation
+先完成完整 scene runtime gate，再在 RTX 4060 實機以相同 build／scene／camera／input 建 before baseline。CPU QPC wall-time、D3D12 timestamp GPU scopes、PIX、VRAM、upload/readback、descriptor churn、barriers、draw／dispatch counts 分開記錄；Present／fence wait 不可誤稱 GPU execution time。warm-up 後輸出 p50／p95／p99 並保存原始 logs／PIX captures。
 
-移植 ping-pong、regular patch／rise patch、own／peer collision、ordered face correction wavefront、stitch copies、normal、strain。修正 rise BFS 上界條件。
+只有 bottleneck 經 profiling 證明且 visual／numerical regression pass，才測 async compute、multiple queues、parallel command lists、wave ops、groupshared、mesh shaders、VRS、ASD。每次只改一個主要因素，比較 end-to-end frame latency，不以單一 kernel speedup 或理論 occupancy 代替結果。
 
-**Gate：** 每個 1/90 s step 對比 position、velocity、collision projection、patch weights、rise copies、face samples、strain、normal。
-
-### Phase 5 — GPU same-substep contact 與 skirt
-
-將 moved nodes 真正 deposit 到 hull bins，平行化採 deterministic atomic max 或分段 reduction，維持 contact=max(old,new)。同一 queue 接 skirt solver。先保留 ordered PBD，再評估 dependency DAG；GPU compute 若不改善總 frame time，保留 CPU reference。
-
-**Gate：** 每 step 比較 contact field、skirt state、PBD link residual、pin/collision、panel angles、render position/normal；不可只比較最後靜止畫面。
-
-### Phase 6 — Picking／camera／pose／input
-
-實作 live geometry picking、nearest blocker、hem mapping、barycentric anchor、drag plane；加回 pose/reflex；yaw／pitch 大範圍自由且 pole-safe；RMB camera-basis pan；camera／zoom／near-far／picking 使用相同 projection state。
-
-**Gate：** hit point 與 visible geometry 一致；drag patch 正確；RMB pan 按 camera basis；大 yaw／pitch 不出 NaN／basis flip。
-
-### Phase 7 — Aggressive performance pass
-
-所有實機效能測試一律先執行 `bash scripts/build.sh debug`，再從 Windows CMD 啟動 `dist/silk_native.exe` 並保存完整 stdout／stderr；不得以 CI runner、compile time、Release GUI process 或肉眼 FPS 代替。主程式 timing points 使用 `src/debug.h` 的 `SILK_DEBUG_TIMER_BEGIN`、`SILK_DEBUG_TIMER_ELAPSED_MS`、`SILK_DEBUG_RECORD_FRAME` 等 C macros；只有 `build.sh debug` 所設定的 `SILK_DEBUG` 啟用計時。Debug 與 Release 均保留 `-O3`。目前 QPC 輸出 renderer initialization、frame-loop 與 renderer-call host wall-time；120 frames warm-up 後每 600 samples 輸出 min／p50／p95／p99／mean／max。renderer call 可能包含 fence wait、driver overhead 與 Present blocking，不是 GPU execution time。
-
-待 Phase 2 建立 D3D12 timestamp query heap 後，才用 PIX／GPU timestamps 拆分 stocking integration、rise、face correction、contact deposit、skirt PBD、panel／normal／hem、yarn shadow、opaque、transparent。GPU query resolve／readback 不得每 frame 強制 CPU-GPU synchronization。QPC 記錄 CPU input、geometry init、job scheduling、command record、submit／wait；另量測 VRAM、upload/readback、descriptor churn、barriers、draw／dispatch counts、p50／p95／p99 frame time。
-
-只有當 profiling 顯示 bottleneck 且 visual/numerical regression pass 時，才新增 compute/copy queue、parallel command lists、wave ops、mesh shaders、VRS。Shared-memory variants 另須通過 bank-layout／occupancy／barrier profiling；缺少 bank counter 時要記錄 unavailable，不得當作零 conflict。ASD 只能在 RTX 4060 driver／compiler ABI／deployment registration 確認後列入 package optimization。不得為使用硬體功能而引入功能無關的工作。
-
-**Gate：** 每項優化都有 before／after 數據與 visual/numerical regression；只改善單一 pass 卻增加總 GPU time 不算成功。
+**Gate：** 固定 workload、相同 driver／clock policy、完整 before／after 數據與數值／畫面回歸；總體性能下降即拒收。
 
 ## 9. 驗收矩陣
 
@@ -361,21 +335,20 @@ Run #794（ID `49735205864`）證明 Windows UCRT64 下 Release／Debug 兩組�
 
 ### Repository
 
-9. **Canonical silk.html** — native-d3d11-foundation，blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec  
-   https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/silk.html
-10. **D3D11 foundation IMPLEMENT_DETAIL.md**  
-    https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/IMPLEMENT_DETAIL.md
-11. **D3D11 foundation SILK_REF.md**  
-    https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_REF.md
-12. **D3D11 foundation SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md**  
-    https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/docs/SILK_HTML_EXECUTION_AND_RENDERING_ANALYSIS.md
-13. **D3D11 foundation scripts/build.sh**  
-    https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/scripts/build.sh
-14. **D3D11 foundation Makefile**  
-    https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-foundation/Makefile
-15. **D3D11 foundation source and shaders**  
-    https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-foundation/src
-    https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-foundation/shaders
+9. **Canonical silk.html** — native-d3d11-stable-0.0，blob 3d303ec2fd11c47990f9ad715b72a2d09ec246ec  
+   https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html
+10. **Active stable source tree**  
+   https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-stable-0.0/src
+11. **Active stable shaders／tests／build**  
+   https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-stable-0.0/shaders  
+   https://github.com/einekuhmachtmuh/silk/tree/native-d3d11-stable-0.0/tests  
+   https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/Makefile  
+   https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/scripts/build.sh
+12. **Stable compile／debug evidence**  
+   https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/compile.log  
+   https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/tests/debug.log
+13. **D3D12 target WORK_PROMPT**  
+   https://github.com/einekuhmachtmuh/silk/blob/native-d3d12-rtx4060-dev/docs/WORK_PROMPT.txt
 
 ### Additional D3D12 shader delivery and shared-memory references
 
