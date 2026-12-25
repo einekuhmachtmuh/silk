@@ -263,6 +263,134 @@ failure:
 	return 0;
 }
 
+static int silk_vk_scene_gpu_geometry_has_same_topology(
+	const SilkVkSceneGpuGeometry *destination,
+	const SilkVkSceneGeometry *source)
+{
+	size_t index;
+
+	if (destination == NULL || source == NULL ||
+		destination->buffer == VK_NULL_HANDLE ||
+		destination->memory == VK_NULL_HANDLE ||
+		destination->vertex_count != source->vertex_count ||
+		destination->index_count != source->index_count ||
+		destination->mesh_count != source->mesh_count)
+	{
+		return 0;
+	}
+
+	for (index = 0u; index < source->mesh_count; ++index)
+	{
+		const SilkVkSceneMeshRange *left = &destination->mesh_ranges[index];
+		const SilkVkSceneMeshRange *right = &source->mesh_ranges[index];
+
+		if (left->role != right->role ||
+			left->material != right->material ||
+			left->vertex_layout != right->vertex_layout ||
+			left->first_index != right->first_index ||
+			left->index_count != right->index_count ||
+			left->vertex_offset != right->vertex_offset ||
+			left->vertex_count != right->vertex_count ||
+			left->side != right->side ||
+			left->flags != right->flags)
+		{
+			return 0;
+		}
+	}
+
+	return 1;
+}
+
+int silk_vk_scene_gpu_geometry_update(
+	VkDevice device,
+	const SilkVkSceneGeometry *source,
+	SilkVkSceneGpuGeometry *geometry)
+{
+	VkMappedMemoryRange flush_range;
+	void *mapped_memory = NULL;
+	VkResult vk_result;
+	VkDeviceSize vertex_bytes;
+	VkDeviceSize index_bytes;
+
+	if (device == VK_NULL_HANDLE ||
+		source == NULL ||
+		geometry == NULL ||
+		!silk_vk_scene_validate_geometry(source) ||
+		!silk_vk_scene_gpu_geometry_has_same_topology(geometry, source))
+	{
+		__android_log_write(
+			ANDROID_LOG_ERROR,
+			SILK_VK_SCENE_GPU_GEOMETRY_LOG_TAG,
+			"Dynamic scene upload rejected: invalid source or topology differs from the allocated GPU buffer.");
+		return 0;
+	}
+
+	vertex_bytes = (VkDeviceSize)source->vertex_count * sizeof(*source->vertices);
+	index_bytes = (VkDeviceSize)source->index_count * sizeof(*source->indices);
+	if (vertex_bytes == 0u ||
+		index_bytes == 0u ||
+		vertex_bytes > geometry->buffer_size ||
+		index_bytes != geometry->buffer_size - vertex_bytes ||
+		geometry->index_offset != vertex_bytes)
+	{
+		__android_log_write(
+			ANDROID_LOG_ERROR,
+			SILK_VK_SCENE_GPU_GEOMETRY_LOG_TAG,
+			"Dynamic scene upload byte layout does not match the allocated GPU buffer.");
+		return 0;
+	}
+
+	vk_result = vkMapMemory(
+		device,
+		geometry->memory,
+		0u,
+		VK_WHOLE_SIZE,
+		0u,
+		&mapped_memory);
+	if (vk_result != VK_SUCCESS)
+	{
+		silk_vk_scene_gpu_geometry_log_result("vkMapMemory(dynamic scene upload)", vk_result);
+		return 0;
+	}
+
+	memcpy(mapped_memory, source->vertices, (size_t)vertex_bytes);
+	memcpy(
+		(uint8_t *)mapped_memory + (size_t)geometry->index_offset,
+		source->indices,
+		(size_t)index_bytes);
+
+	if ((geometry->memory_properties & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) == 0u)
+	{
+		memset(&flush_range, 0, sizeof(flush_range));
+		flush_range.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
+		flush_range.memory = geometry->memory;
+		flush_range.offset = 0u;
+		flush_range.size = VK_WHOLE_SIZE;
+		vk_result = vkFlushMappedMemoryRanges(device, 1u, &flush_range);
+		vkUnmapMemory(device, geometry->memory);
+		if (vk_result != VK_SUCCESS)
+		{
+			silk_vk_scene_gpu_geometry_log_result("vkFlushMappedMemoryRanges(dynamic scene upload)", vk_result);
+			return 0;
+		}
+	}
+	else
+	{
+		vkUnmapMemory(device, geometry->memory);
+	}
+
+	memcpy(geometry->mesh_ranges, source->mesh_ranges, sizeof(geometry->mesh_ranges));
+	__android_log_print(
+		ANDROID_LOG_DEBUG,
+		SILK_VK_SCENE_GPU_GEOMETRY_LOG_TAG,
+		"Updated dynamic scene snapshot: meshes=%u vertices=%u indices=%u bytes=%llu.",
+		geometry->mesh_count,
+		geometry->vertex_count,
+		geometry->index_count,
+		(unsigned long long)geometry->buffer_size);
+	return 1;
+}
+
 void silk_vk_scene_gpu_geometry_destroy(
 	VkDevice device,
 	SilkVkSceneGpuGeometry *geometry)
