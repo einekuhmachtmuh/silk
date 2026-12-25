@@ -15,6 +15,9 @@ silk_test_configure_compiler()
 	local asan_import_library=
 	local ubsan_runtime_library=
 
+	host_os="$(uname -s)"
+	clang64_prefix="${SILK_CLANG64_PREFIX:-/clang64}"
+
 	case "${SILK_TEST_SANITIZERS:-0}" in
 		0) ;;
 		1) ;;
@@ -35,19 +38,26 @@ silk_test_configure_compiler()
 		fi
 
 		if [[ -z "$requested_compiler" ]]; then
-			if command -v clang >/dev/null 2>&1; then
-				requested_compiler=clang
-			elif [[ -x /clang64/bin/clang.exe ]]; then
-				requested_compiler=/clang64/bin/clang.exe
-			elif [[ -x /clang64/bin/clang ]]; then
-				requested_compiler=/clang64/bin/clang
-			else
-				echo "Clang is required for SILK_TEST_SANITIZERS=1." >&2
-				echo "Install the MSYS2 CLANG64 package with: pacman -S mingw-w64-clang-x86_64-clang" >&2
-				echo "The Clang package depends on its matching compiler-rt runtime package." >&2
-				echo "Set SILK_SANITIZER_CC to an explicit Clang executable path to override discovery." >&2
-				return 2
-			fi
+			case "$host_os" in
+				MSYS*|MINGW*|CYGWIN*)
+					if [[ -x "$clang64_prefix/bin/clang.exe" ]]; then
+						requested_compiler="$clang64_prefix/bin/clang.exe"
+					elif [[ -x "$clang64_prefix/bin/clang" ]]; then
+						requested_compiler="$clang64_prefix/bin/clang"
+					fi
+					;;
+			esac
+		fi
+
+		if [[ -z "$requested_compiler" ]] && command -v clang >/dev/null 2>&1; then
+			requested_compiler=clang
+		fi
+		if [[ -z "$requested_compiler" ]]; then
+			echo "Clang is required for SILK_TEST_SANITIZERS=1." >&2
+			echo "Install the MSYS2 CLANG64 package with: pacman -S mingw-w64-clang-x86_64-clang" >&2
+			echo "The Clang package depends on its matching compiler-rt runtime package." >&2
+			echo "Set SILK_SANITIZER_CC to an explicit Clang executable path to override discovery." >&2
+			return 2
 		fi
 	else
 		requested_compiler="${CC:-cc}"
@@ -79,10 +89,8 @@ silk_test_configure_compiler()
 			return 2
 		fi
 
-		host_os="$(uname -s)"
 		case "$host_os" in
 			MSYS*|MINGW*|CYGWIN*)
-				clang64_prefix="${SILK_CLANG64_PREFIX:-/clang64}"
 				export PATH="$clang64_prefix/bin:$PATH"
 
 				target_triple="$("$resolved_compiler" -dumpmachine 2>/dev/null || true)"
