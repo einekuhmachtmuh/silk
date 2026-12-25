@@ -382,14 +382,6 @@ int silk_vk_scene_gpu_geometry_update(
 	}
 
 	memcpy(geometry->mesh_ranges, source->mesh_ranges, sizeof(geometry->mesh_ranges));
-	__android_log_print(
-		ANDROID_LOG_DEBUG,
-		SILK_VK_SCENE_GPU_GEOMETRY_LOG_TAG,
-		"Updated dynamic scene snapshot: meshes=%u vertices=%u indices=%u bytes=%llu.",
-		geometry->mesh_count,
-		geometry->vertex_count,
-		geometry->index_count,
-		(unsigned long long)geometry->buffer_size);
 	return 1;
 }
 
