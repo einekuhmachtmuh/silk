@@ -1906,3 +1906,26 @@ Source commit sequence：`70629a0`（vertex shader）、`009a168`（fragment sha
   background and stretch.
 
 - Source implementation commit: `8840a01f54a37483b6388b6b33a1e348b5f30edc` — UV periodic HOSIERY knit-footprint aggregation; report link is recorded in `docs/LAST_WORK_REPORT.md`.
+
+
+## 52. 2026-12-25 NDK native_app_glue warning-scope correction
+
+- Read WORK_PROMPT, prior LAST_WORK_REPORT, WORK_STATUS, complete
+  tests/compile.log (282 lines) and tests/debug.log (285 lines). Both saved
+  logs remain unchanged.
+- compile.log records NDK r30.0.16248370, Windows/MSYS2 host, arm64-v8a,
+  API 31 Debug. It has 26 NDK glue warnings: 2 strict-prototypes,
+  2 unused-parameter, 22 format-pedantic. The glue archive and application
+  shared library are built; APK alignment, v3 signing and final verification
+  succeed. No compiler error or make failure is recorded.
+- Application.mk: remove global APP_CFLAGS. Android.mk: scope
+  -std=c11 -Wall -Wextra -Wpedantic to silk_android LOCAL_CFLAGS. Keep
+  APP_CONLYFLAGS += -O3 and glue linkage/retention unchanged.
+- check_android_env.sh: reject global APP_CFLAGS and require the local flags.
+- Updated Plan §28, Detail §22.18, this status and the full work report.
+- Recursive review found no change to C source, NDK source, entry point,
+  static glue linkage, linker flags, ABI, runtime lifecycle, Vulkan,
+  assets or APK packaging.
+- GitHub source-level checks only. Bash, NDK Debug/Release and device
+  verification were not run. Fresh compile.log must be produced by the
+  pinned build; do not claim warnings eliminated until verified.

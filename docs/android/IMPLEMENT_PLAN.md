@@ -714,3 +714,12 @@ being accepted. Detailed layout and ownership contracts are in
 - Updated SPIR-V interface reflection and the Android source checker to require the active UV path and the new footprint moment calculations.
 - Recursive impact review found no C ABI, geometry generation, GPU upload, descriptor, pipeline-layout, render-pass, synchronization, frame-slot, CPU simulation, touch/picking, asset-package or Windows/D3D11 change.
 - Validation boundary: source and documentation updated only. The pinned NDK `glslc`, `spirv-val`, SPIR-V reflection, host tests, environment checker, Debug/Release APK builds and real-device captures must be run against this commit; the existing logs/image describe the pre-change baseline.
+
+
+## 28. 2026-12-25 isolate project warnings from NDK native_app_glue
+
+- tests/compile.log contains 26 Clang warnings, not compilation errors: two legacy no-prototype declarations, two unused source parameters, and 22 pointer-to-%p format-pedantic diagnostics in the NDK-owned glue source/header.
+- The glue compile command inherited -Wall -Wextra -Wpedantic from global Application.mk:APP_CFLAGS. The same log records successful glue archive creation, libsilk_android.so link/install, APK ZIP alignment, v3 signing and final verification. No error:, make: *** or failed build status occurs.
+- Remove global APP_CFLAGS. Put -std=c11 -Wall -Wextra -Wpedantic on silk_android's LOCAL_CFLAGS; keep APP_CONLYFLAGS += -O3 global. Project warnings remain enabled without imposing them on imported NDK glue.
+- Environment checker rejects global APP_CFLAGS and requires the C11/warning flags on the app module's LOCAL_CFLAGS.
+- No NDK source, app entry source, glue symbol retention, static linkage, linker flag or APK packaging logic is changed. Actual NDK rerun remains required to verify the warning-free result.

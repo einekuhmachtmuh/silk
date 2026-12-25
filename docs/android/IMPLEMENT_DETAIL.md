@@ -1448,3 +1448,44 @@ No NDK shader compilation, SPIR-V validation/reflection, host regression,
 environment checker, APK build/package, validation-layer run or real-device
 render was run in this execution environment. Those checks remain required for
 this source snapshot.
+
+
+### 22.18 Isolate project warning flags from NDK native_app_glue
+
+The complete tests/compile.log has 282 lines and records NDK r30,
+Windows/MSYS2 host, arm64-v8a, Android API 31 Debug. The native glue compile
+command contains -Wall -Wextra -Wpedantic because those options were set in
+global Application.mk:APP_CFLAGS.
+
+The 26 diagnostics are warnings:
+- 2 -Wstrict-prototypes: android_native_app_glue.h:342 and
+  android_native_app_glue.c:164;
+- 2 -Wunused-parameter: unused source parameters at source lines 181 and 194;
+- 22 -Wformat-pedantic: NDK glue passes ANativeActivity *, ANativeWindow *,
+  and AInputQueue * directly to %p in log messages.
+
+The same log then reports 26 warnings generated, creates
+libandroid_native_app_glue.a, links and installs libsilk_android.so, packages
+the Debug APK, verifies ZIP alignment and verifies v3 signing. No compiler
+error:, make target failure or failed ndk-build exit is recorded. The
+warnings are real, but the user's characterization as compile errors is not
+supported by the saved evidence.
+
+Correction: remove global APP_CFLAGS and move -std=c11 -Wall -Wextra
+-Wpedantic to silk_android's LOCAL_CFLAGS. Keep APP_CONLYFLAGS += -O3 global.
+This retains the same language standard and warning policy for project C
+sources while leaving imported NDK glue on NDK defaults. No NDK-owned source
+is edited. The diagnostic pragma around the NDK header in android_entry.c
+remains required for the app module's own strict-prototype warning policy.
+
+Recursive impact: only compile-option scope changes. App source list,
+module C standard/warnings, -Werror=incompatible-pointer-types, -O3,
+Debug/Release defines, glue import/static linkage, -u ANativeActivity_onCreate,
+link libraries, ABI, runtime, Vulkan, assets and APK packaging remain intact.
+tests/compile.log and tests/debug.log remain untouched.
+
+Verification boundary: source/configuration and checker text reviewed only.
+No local MSYS2 CLANG64, pinned NDK or Android SDK is available here. Bash
+syntax, environment checker, NDK Debug/Release and fresh compile log remain
+unrun. Warning elimination is expected from the flag-scope correction but
+not yet observed.

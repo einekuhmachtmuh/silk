@@ -337,13 +337,13 @@ present_clear_call_line="$(grep -n 'present_ok = silk_android_vulkan_present_cle
 (( frame_slots_line < frame_resources_create_line && frame_resources_create_line < present_clear_call_line )) || fail "Per-frame UBO resources must be created after frame slots and before the initial present."
 
 application_mk_active_lines="$(sed 's/[[:space:]]*#.*$//' android/jni/Application.mk)"
-grep -Eq '^APP_CFLAGS[[:space:]]*[:?+]?=[[:space:]].*-std=c11.*-Wall.*-Wextra.*-Wpedantic' <<< "$application_mk_active_lines" || fail "Application.mk must define the project C11/warning flags once through APP_CFLAGS."
+if grep -Eq '^APP_CFLAGS[[:space:]]*[:?+]?=' <<< "$application_mk_active_lines"; then fail "Do not place project warning flags in global APP_CFLAGS; it also affects imported NDK modules."; fi
 
 grep -Eq '^APP_CONLYFLAGS[[:space:]]*\+=[[:space:]]*-O3([[:space:]]|$)' <<< "$application_mk_active_lines" || fail "Application.mk must set APP_CONLYFLAGS += -O3 for native C compilation."
 if grep -Eq '^APP_OPTIM[[:space:]]*[:?+]?=' <<< "$application_mk_active_lines"; then fail "Application.mk must leave APP_OPTIM unset; Debug/Release mode is selected by NDK_DEBUG and the manifest."; fi
 android_mk_active_lines="$(sed 's/[[:space:]]*#.*$//' android/jni/Android.mk)"
 grep -Fq -- '-Werror=incompatible-pointer-types' <<< "$android_mk_active_lines" || fail "Android.mk must reject incompatible pointer types in Vulkan handle arguments."
-if grep -Eq '(^|[[:space:]])(-std=c11|-Wall|-Wextra|-Wpedantic)([[:space:]]|$)' <<< "$android_mk_active_lines"; then fail "Android.mk must not duplicate the global Application.mk C11/warning flags."; fi
+grep -Eq '^LOCAL_CFLAGS[[:space:]]*[:?+]?=.*-std=c11.*-Wall.*-Wextra.*-Wpedantic' <<< "$android_mk_active_lines" || fail "The silk_android module must own its C11 and warning flags through LOCAL_CFLAGS."
 
 if grep -Eq '(^|[[:space:]])-O(fast|[0-3]|s|z)([[:space:]]|$)' <<< "$android_mk_active_lines"; then fail "Android.mk must not set optimization levels; use Application.mk APP_CONLYFLAGS."; fi
 grep -q 'NDK_C_OPTIMIZATION=-O3' scripts/build.sh || fail "build.sh must record the expected native C optimization level."
