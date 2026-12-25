@@ -56,7 +56,7 @@ Build-time shader ABI reflection also requires `python3` on PATH. This is a host
 
 Native build files：
 - `android/jni/Application.mk`：`APP_ABI=arm64-v8a`、`APP_PLATFORM=android-31`、`APP_STL=none`。
-- `android/jni/Android.mk`：single `silk_android` shared library、explicit Android entry／pthread jobs／CPU scene／Vulkan smoke／scene ABI source list、Debug-only diagnostics source、NDK `android_native_app_glue` 與 `-lvulkan` loader link；`src/` 會加入 include path。Android Bionic pthread 由 `libc.so` 提供，不額外 link `-lpthread`。
+- `android/jni/Android.mk`：single `silk_android` shared library、explicit Android entry／pthread jobs／CPU scene／Vulkan smoke／scene ABI／shader-module／pipeline-layout／graphics-pipeline source list、Debug-only diagnostics source、NDK `android_native_app_glue` 與 `-lvulkan` loader link；`src/` 會加入 include path。Android Bionic pthread 由 `libc.so` 提供，不額外 link `-lpthread`。
 - `scripts/check_android_env.sh` 檢查 Android jobs／scene ABI source graph、GLSL sources、shader scripts，以及 pinned NDK 的 `glslc`／`spirv-val`；此靜態檢查不代替實際 shader compile 或 NDK compiler build。
 - `android/AndroidManifest.xml`：NativeActivity、native library name、minSdk baseline。
 - `android/package.properties`：applicationId、ABI、min/target SDK 與 package version；checker 會比對 Manifest／Application.mk。
@@ -75,6 +75,12 @@ bash scripts/build.sh clean
 
 Debug 設 `NDK_DEBUG=1`、`SILK_DEBUG=1`、`SILK_BUILD_TESTS=0`，產生 debuggable APK。Release 設 `NDK_DEBUG=0`、`SILK_DEBUG=0`，且必須提供 release signing variables。兩種模式使用不同 `build/android/{debug,release}/ndk/{obj,libs}`，避免 build flag 變更沿用舊 object files。
 
+### Native C optimization contract
+
+- `scripts/build.sh debug|release` 都記錄 `NDK_C_OPTIMIZATION=-O3`；`android/jni/Android.mk` 在 Debug／Release 條件式 flags 之後，對 `silk_android` module 追加 `LOCAL_CFLAGS += -O3`。
+- NDK 的 mode defaults 本身不是 O3：官方 `ndk-build` 文件說明 `NDK_DEBUG=1` 對應 `-O0`、`NDK_DEBUG=0` 對應 `-O2`。本專案的最後 module-specific flag 為 `-O3`；Android NDK `Application.mk` 文件亦說明 module-specific flags 會晚於 project-wide flags 出現在 compiler command。Debug 的 `SILK_DEBUG=1`、debug symbols 與 debuggable APK 設定仍保留，只有 C optimization level 使用 O3。
+- `SILK_NDK_VERBOSE=1` 會將 `V=1` 傳給 ndk-build，顯示實際 compiler command lines。下一次 Debug／Release build 應檢查每個 C compile command 的最後一個 `-O` option 是 `-O3`；目前保存的 `tests/compile.log` 沒有 verbose compiler command，因此只能確認 repository build configuration，不能宣稱已由該 log 實證實際 invocation。
+
 Release signing variables：
 - `SILK_RELEASE_KEYSTORE`
 - `SILK_RELEASE_KEY_ALIAS`
@@ -87,6 +93,7 @@ Optional：
 - `SILK_BUILD_JOBS`：ndk-build parallel jobs，預設 4。
 - `SILK_VERSION_CODE`：覆寫 package.properties 的 APK version code（預設 1）。
 - `SILK_VERSION_NAME`：覆寫 package.properties 的 APK version name（預設 0.1.0-dev）。
+- `SILK_NDK_VERBOSE=1`：以 ndk-build `V=1` 顯示實際 compiler/linker command lines；預設為 0。
 
 輸出：
 - Native: `build/android/debug/ndk/libs/arm64-v8a/libsilk_android.so`、`build/android/release/ndk/libs/arm64-v8a/libsilk_android.so`。
@@ -129,13 +136,13 @@ Logger 不等到 shutdown 才第一次寫檔：啟動時寫入 `SESSION_BEGIN` �
 
 ## 6. Current scaffold and evidence boundary
 
-The current saved `tests/compile.log` (105 lines) records Windows/MSYS2 UCRT64, NDK 30.0.16248370, SDK Platform 31 and Build-Tools 37.0.0. It includes the arm64-v8a Debug source list with `body_pose.c`, `renderer_scene.c` and `scene_abi.c`; the build output records Vulkan 1.1 GLSL compilation to SPIR-V 1.3, `spirv-val`/ABI reflection success, APK packaging of `assets/shaders/scene.vert.spv` and `scene.frag.spv`, ZIP alignment, apksigner v3 verification, and package/ELF checks. It does **not** contain the later `scene_shader_modules.c` source and therefore cannot prove this runtime loader compiles. It does not prove a Release build.
+The current saved `tests/compile.log` (132 lines) records Windows/MSYS2 UCRT64, NDK 30.0.16248370, SDK Platform 31 and Build-Tools 37.0.0. It includes `scene_shader_modules.c`, but does not include the later `scene_pipeline_layout.c` or `scene_graphics_pipeline.c`; it therefore cannot prove the current Vulkan layout/pipeline sources compile. The log does not contain `V=1` compiler invocations, so it cannot independently show the effective final `-O` option. It records Vulkan GLSL/SPIR-V build/reflection, APK packaging, ZIP alignment, apksigner v3 verification and package/ELF checks. It does not prove a Release build.
 
-The current saved `tests/debug.log` is 2026-12-25T01:27:14Z (UTC), for Xiaomi 22041219NY / Android 12 / API 31 / AArch64 / Mali-G57 MC2 / Vulkan 1.1.177. It records successful CPU scene initialization, NativeActivity window initialization, Vulkan surface/swapchain smoke recreation, resize recreation, camera/stocking input events and `SESSION_END status=normal reason=activity-destroyed`. The opening Vulkan diagnostic block explicitly describes itself as physical-device diagnostics only; later NativeActivity events separately record the surface/swapchain smoke success. The log contains no shader-module creation or visible scene draw evidence.
+The current saved `tests/debug.log` is 2026-12-25T01:43:32Z (UTC), for Xiaomi 22041219NY / Android 12 / API 31 / AArch64 / Mali-G57 MC2 / Vulkan 1.1.177. It records successful CPU scene initialization, NativeActivity window initialization, Vulkan surface/swapchain smoke recreation, resize recreation, camera/stocking/skirt input events and `SESSION_END status=normal reason=activity-destroyed`. This snapshot predates `scene_pipeline_layout.c` and `scene_graphics_pipeline.c`; it contains no successful graphics-pipeline creation or scene draw evidence.
 
-The runtime loader added after those logs reads the two packaged SPIR-V files through `AAssetManager` and calls `vkCreateShaderModule`; no saved build or device log yet verifies that source. Even after it is built, creating shader-module objects alone does not create descriptor sets, pipeline layouts, graphics pipelines, geometry buffers or draw commands. The CPU Choreographer callback still updates simulation only, while the Vulkan path remains the one-shot clear/present smoke; a black screen is therefore still expected.
+The runtime loader and descriptor/pipeline-layout modules now have source integration; this work adds the first `vkCreateGraphicsPipelines` call after swapchain render-pass creation. No saved build or device log verifies these latest modules. No descriptor sets, vertex/index GPU buffers, draw command or continuous scene-render loop exist; the CPU Choreographer callback still updates simulation only, while Vulkan performs the one-shot clear/present smoke. A black screen is therefore still expected.
 
-This execution environment has no checked-out repository, Android NDK, SDK/Build-Tools or adb. No new build, static checker, APK package, install/launch or device test was executed here. Existing `tests/compile.log` and `tests/debug.log` were read but not modified; do not treat them as evidence for the newly added loader.
+This execution environment has no checked-out repository, Android NDK, SDK/Build-Tools or adb. No new shell checker, NDK Debug/Release build, APK package, install/launch or device test was executed here. Existing `tests/compile.log` and `tests/debug.log` were read but not modified; do not treat them as evidence for the layout or graphics-pipeline additions.
 
 官方參考：
 - Android NDK, **The ndk-build script** — https://developer.android.com/ndk/guides/ndk-build

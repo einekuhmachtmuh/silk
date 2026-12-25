@@ -437,9 +437,9 @@ Frame slot:
 Cleanup in reverse dependency order:
 1. stop new submissions and frame callbacks;
 2. complete/cancel in-flight work through valid fences/queue-safe teardown;
-3. destroy framebuffers/render pass dependencies and image views;
-4. destroy swapchain and surface;
-5. destroy pipeline/layout/descriptor pools/samplers/shader modules;
+3. destroy framebuffers and graphics/compute pipelines that reference their render passes/layouts;
+4. destroy render passes, image views, swapchain and surface-level objects;
+5. destroy descriptor sets/pools, pipeline layouts, samplers and shader modules after their pipelines are gone;
 6. free buffers/images and VkDeviceMemory using the allocator owner;
 7. destroy command pools, query pools, semaphores/fences;
 8. destroy VkDevice, debug messenger, VkInstance;
@@ -708,7 +708,7 @@ Do not require desktop floating point bit-identical if compiler target legitimat
 
 - Install/launch/exit and repeated Activity recreation.
 - Lifecycle sequences: pause→resume, focus loss→gain, window resize, surface terminate/recreate, rotation/config, low memory, process death/restart.
-- Vulkan: API/extension/feature gate, queue present support, swapchain format/mode, frame fence reuse, image transitions, validation layers, device lost handling where test harness permits.
+- Vulkan: API/extension/feature gate, queue present support, swapchain format/mode, shader-module loading, graphics-pipeline stage/interface and render-pass compatibility, frame fence reuse, image transitions, validation layers, device lost handling where test harness permits.
 - Input: all single/multi touch transitions, ACTION_CANCEL, pointer ID order/reuse, third pointer, no pointer promotion, simultaneous Pan/Roll/Zoom, surface/lifecycle cancellation, touch edge/insets, mouse/stylus events if available. The current host fixture does not replace Android NDK/device dispatch tests.
 - Asset: missing/corrupted/truncated asset, decode dimensions overflow, bad SPIR-V, unsupported texture format, partial initialization cleanup.
 - Render: shadow/skin/brief/skirt/hosiery pass order, alpha/depth, back/front winding, sRGB, resize, texture minification.
@@ -966,7 +966,7 @@ At the time of this document update, the existing CPU macro adapter is Debug-onl
 
 ### 22.3 Renderer boundary
 
-The shader pair is a minimal directional-lit ABI probe with linear RGBA material input and one opacity multiplier. It is not the final HOSIERY optical/material shader, does not sample textures, and does not implement per-leg far/near ordering, back/front passes, shadowing, skin receiver behavior, alpha blend state or color management. Runtime shader-module creation does not add descriptor sets, pipeline layouts, graphics pipelines, vertex/index buffers or draw commands. The expected display therefore remains the existing one-shot clear-only Vulkan smoke.
+The shader pair is a minimal directional-lit ABI probe with linear RGBA material input and one opacity multiplier. It is not the final HOSIERY optical/material shader, does not sample textures, and does not implement per-leg far/near ordering, back/front passes, shadowing, skin receiver behavior, transparent alpha blending or calibrated color management. Runtime source now creates a frame descriptor-set layout, pipeline layout and one opaque ABI-probe graphics pipeline; it still has no allocated descriptor set, vertex/index GPU buffer, draw command or continuous scene render loop. The expected display therefore remains the existing one-shot clear-only Vulkan smoke.
 
 ### 22.4 Runtime SPIR-V module loading
 
@@ -974,6 +974,16 @@ The shader pair is a minimal directional-lit ABI probe with linear RGBA material
 - The loader bounds each asset to 16 MiB, requires a byte count divisible by four, checks the SPIR-V magic, exact version 1.3, nonzero ID bound and zero schema word, then passes the aligned word buffer to `vkCreateShaderModule`. Full instruction and interface validation remains the build-time responsibility of `spirv-val` and `check_vulkan_shader_abi.py`; the runtime header check is not a substitute.
 - The temporary vertex module is destroyed if fragment-module creation fails. On success the pair is transferred to the current Vulkan device owner in `android_vulkan_smoke.c` and destroyed before `vkDestroyDevice`; CPU asset buffers are freed immediately after the Vulkan calls. The `AAssetManager` itself remains owned by `ANativeActivity` and is not retained.
 - Surface recreation passes the same activity asset manager through the bounded retry path. The current smoke rebuilds its device as well as surface resources, so the shader modules are reloaded for the replacement device.
-- A successful `vkCreateShaderModule` only establishes that the module object was created. Shader compilation/linkage and stage-interface compatibility are not established until a graphics pipeline is created; no pipeline or scene draw exists yet.
+- A successful `vkCreateShaderModule` establishes only that the module object was created. The current graphics-pipeline creation call is the first runtime step that asks the selected driver to link the vertex/fragment stages against the declared vertex ABI, descriptor/push-constant pipeline layout and swapchain render pass. A successful `vkCreateGraphicsPipelines` still does not prove descriptor-set allocation, buffer upload, command binding, draw execution or visual correctness.
 
-This loader-only step does not add frame preparation or command-recording hot-path work. The first future command-recording/draw change must add bounded Debug CPU scopes and a fence-protected GPU timestamp query ring in the same implementation chunk, as required by §18.4.
+This initialization-time pipeline step does not add frame preparation or command-recording hot-path work. The first future frame-preparation/draw change must add bounded Debug CPU scopes and a fence-protected GPU timestamp query ring in the same implementation chunk, as required by §18.4.
+
+
+### 22.5 Initial ABI-probe graphics pipeline
+
+- `src/renderer/vulkan/scene_graphics_pipeline.c/.h` creates one `VkPipeline` from the runtime vertex/fragment modules, the v1 `VkPipelineLayout`, and the swapchain's single-color-attachment render pass.
+- Before creation it queries physical-device limits for one vertex binding, two attributes, the 24-byte binding stride and normal attribute offset; it also queries `VK_FORMAT_R32G32B32_SFLOAT` and requires `VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT`.
+- Vertex binding 0 uses `sizeof(SilkVkSceneVertex)`; locations 0/1 use `R32G32B32_SFLOAT` at the C `offsetof` values for position/normal. The input assembler is triangle-list; rasterization is fill/no-cull; samples=1; depth test/write and blending are disabled because the current smoke render pass has no depth attachment and this is not the transparent material pipeline. Viewport and scissor are dynamic.
+- The smoke owner creates this pipeline only after `silk_android_vulkan_create_swapchain()` has created the render pass. Teardown destroys it before the pipeline layout, shader modules and render pass. The bounded recreation path rebuilds it with the replacement device/render pass.
+- Pipeline creation is initialization-time only. The current command buffer still records only `vkCmdBeginRenderPass` / `vkCmdEndRenderPass`; it does not bind this pipeline or issue `vkCmdDraw*`. No descriptor set or GPU geometry buffer exists yet, and the screen remains the dark clear color.
+- Build/device verification remains pending: the saved compile log predates both layout and graphics-pipeline source, and the saved device log predates this pipeline. A successful runtime `vkCreateGraphicsPipelines` log will be required before claiming the ABI probe passed on the target GPU.

@@ -25,11 +25,11 @@
 | source 平台相依盤點 | 完成 | 依 include、型別、API 與模組責任分類 |
 | 建立本 branch | 完成 | 由 native-d3d11-stable-0.0 建立 |
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
-| Android ndk-build target | 已保存的 Debug build/package log 包含 CPU renderer inventory、shader ABI；本輪 SPIR-V runtime loader 尚待重建 | `tests/compile.log` 記錄 arm64-v8a Debug compile/link、`renderer_scene.c`／`scene_abi.c`、GLSL/SPIR-V build/reflection、APK assets、alignment、v3 signature 與 ELF/package audits；不包含本輪 `scene_shader_modules.c`；Release 未驗證 |
-| Android C source port | CPU scene/picker/drag、body pose/reflex/swing 與 renderer inventory 已接線；runtime loader source 已新增，尚待編譯 | CoreApp 整合 display-clock reflex、bilateral pose/collider transaction、1/90 s body swing 與 stocking/skirt solvers；renderer_scene.c/.h 建立 11 mesh views，host regression wiring 存在；本輪新增 Android-specific loader 尚未 build/test |
-| Vulkan renderer | runtime SPIR-V asset loading 與兩個 VkShaderModule 已接入；仍是 clear-only smoke | `AAssetManager` 載入 vertex/fragment SPIR-V，建立模組並在 device teardown 前釋放；Mali-G57 MC2 的既有 log 證明上一版 surface/swapchain/clear smoke happy path，不證明本次 loader。仍無 descriptor/pipeline、GPU geometry upload、scene draw 或持續 render loop |
-| Android APK | 前一版 Debug build/package evidence 已包含 shader ABI、SPIR-V assets；本輪 loader source 尚未重建 | `tests/compile.log` 確認 arm64-v8a Debug compile/link、scene_abi.c、GLSL/SPIR-V ABI gate、APK 中兩個 shader assets、alignment、v3 signature 與 package checks；不包含本次 `scene_shader_modules.c`，Release 未驗證 |
-| Android 實機測試 | 既有 Xiaomi Android 12 session 正常結束；本輪 loader 未實機驗證 | `tests/debug.log`（2026-12-25T01:27:14Z）記錄 Mali-G57 MC2／Vulkan 1.1.177、CPU scene init、surface/swapchain 建立與 resize smoke 成功、camera/stocking input events 及 `SESSION_END status=normal`；沒有 shader-module 或 scene-draw evidence |
+| Android ndk-build target | Source graph 已加入 SPIR-V loader、descriptor/pipeline layout 與 graphics pipeline；現有 log 尚未覆蓋最新兩個 pipeline source | `tests/compile.log` 為舊 Debug build，含 `scene_shader_modules.c`，但不含 `scene_pipeline_layout.c`／`scene_graphics_pipeline.c`；沒有 V=1 compiler command lines。Repository 設定 Debug／Release module flags 均追加 `-O3`；Release build 尚無 evidence |
+| Android C source port | CPU scene/picker/drag、body pose/reflex/swing 與 renderer inventory 已接線；本輪只增加 Vulkan pipeline 初始化，不更動 CPU core | CoreApp／11-mesh inventory 與原有 host test wiring 不變；本輪 graphics-pipeline source 尚未由 NDK compiler 驗證 |
+| Vulkan renderer | 已有 shader modules、descriptor-set/pipeline layouts 與 ABI-probe graphics-pipeline source；仍是 clear-only smoke | Graphics pipeline 在 render pass 建立後創建並在相依物件之前銷毀；沒有 descriptor set、GPU geometry upload、pipeline bind、draw command 或持續 render loop。黑畫面仍是預期結果 |
+| Android APK | 已保存 APK 是更早 source snapshot；本輪新 pipeline source 未封裝 | `tests/compile.log` 不包含 layout／graphics-pipeline modules；不能證明本輪 APK build、sign、alignment 或 ELF audit |
+| Android 實機測試 | 已保存 Xiaomi Android 12 session 正常結束；本輪 pipeline 尚未實機驗證 | `tests/debug.log`（2026-12-25T01:43:32Z）記錄 Mali-G57 MC2／Vulkan 1.1.177、CPU scene init、surface/swapchain／resize smoke、camera/stocking/skirt events 及正常 `SESSION_END`；不含本輪 pipeline 建立事件 |
 | Camera/garment touch input | source integration；既有裝置 session 有部分輸入事件 | `debug.log` 有 CAMERA、STOCKING_DRAG 及 DRAG_END；這不是本輪 loader 的驗證，也不提供可見 mesh deformation 證據 |
 | CPU frame loop | Source 已接入 reflex／bilateral pose／body swing；新 snapshot 未驗證 | Choreographer timestamp → 0.055 s clamp → display-clock reflex/apply → 1/90 s body swing → stocking/contact → skirt → body transform/derived data；這仍是 CPU simulation frame loop，不是 Vulkan render loop |
 | 視覺／物理驗收 | 未執行 | Vulkan 尚無 descriptor/pipeline 或 scene draw；衣料拖曳無可視輸出，Windows logs 不能代替 Android device evidence |
@@ -781,3 +781,35 @@ Implementation commit: e6899a8c9e9e251dee40d8e0a1a7a2df6152fd79 — https://gith
 1. 在 pinned NDK／SDK 環境執行 `bash scripts/check_android_env.sh --build` 與 `bash scripts/build.sh debug`，確認新增 source 無 warning/error，且 APK 仍包含兩個 SPIR-V entries。
 2. 重新安裝 Debug APK，確認 logcat 有 vertex/fragment `VkShaderModule` 建立訊息，且 surface resize、pause/resume、shutdown cleanup 正常。
 3. 再建立 descriptor/pipeline layouts；之後才 pack/upload static scene vertex/index data。第一個 frame-preparation/draw commit 必須同批加入 Debug CPU scopes 與 GPU timestamp ring。
+
+
+## 26. Vulkan scene ABI graphics pipeline initialization（2026-12-25）
+
+Implementation source commit: [61ce40eb59f69555abbf50af78190392cc01a248](https://github.com/einekuhmachtmuh/silk/commit/61ce40eb59f69555abbf50af78190392cc01a248)
+
+### Source changes
+
+- 新增 `src/renderer/vulkan/scene_graphics_pipeline.c/.h`，依既有兩個 shader modules、v1 pipeline layout 與 swapchain render pass 建立一個 `VkPipeline`。
+- Vertex ABI 與 `scene_abi.h` 一致：binding 0 stride 24 bytes；location 0/1 均為 `VK_FORMAT_R32G32B32_SFLOAT`，offset 由 `offsetof(SilkVkSceneVertex, position/normal)` 取得。建立前 query device vertex-input limits 與該 format 的 vertex-buffer feature。
+- Fixed-function state 僅作 ABI probe：triangle list、fill/no cull、single sample、無 depth attachment 的 depth test/write disabled、blend disabled、dynamic viewport/scissor。不是透明 HOSIERY 或最終材質 pipeline。
+- `android_vulkan_smoke.c` 在 swapchain render pass 建立後創建 pipeline；teardown 在 pipeline layout、shader modules 與 render pass 前銷毀。bounded full-device recreation 會重新建置。
+- 更新 Android.mk source graph、environment checker、BUILD_ENVIRONMENT、IMPLEMENT_PLAN、IMPLEMENT_DETAIL 與本文件。Debug／Release 的 `-O3` 設定原本已存在，本輪只把 NDK defaults／module flag precedence／verbose verification 方法寫清楚；未重複改動 optimization flags。
+
+### Optimization level assessment
+
+- NDK 官方 `ndk-build` 文件明載：`NDK_DEBUG=1` 編譯預設為 `-O0`；`NDK_DEBUG=0` 編譯預設為 `-O2`。這是 NDK mode defaults，不是本 repository 設定的 module optimization level。
+- Android NDK `Application.mk` 文件指出 module-specific flags 會比 project-wide flags 晚出現在 compiler command。本專案於 Android.mk 的 mode-specific block 後追加 `LOCAL_CFLAGS += -O3`，且 `build.sh` 對 Debug／Release 都記錄 `NDK_C_OPTIMIZATION=-O3`；repo configuration 因而明確指定兩種模式使用 O3。
+- 既有 `tests/compile.log` 沒有 `V=1` 的完整 Clang command line；因此無法從該 log 實證歷史 build 的最終 compiler invocation。下一次可用 `SILK_NDK_VERBOSE=1 bash scripts/build.sh debug` 與 Release command 核對每個 C compile command 最後的 `-O` option。未修改或補寫舊 log。
+
+### Verification boundary
+
+- 已檢查 source integration、render-pass/pipeline creation order、teardown order、vertex ABI、device format/limit query、Android.mk 與 static environment checker wiring。
+- 本執行環境沒有 repository checkout、NDK／SDK／Build-Tools、shell runner 或 adb；未執行 checker、NDK Debug／Release build、APK packaging、install/launch 或 Android runtime pipeline test。
+- `tests/compile.log`（132 lines）包含 runtime shader loader，但不包含 `scene_pipeline_layout.c` 或本節 graphics-pipeline source；`tests/debug.log`（2026-12-25T01:43:32Z）只驗證其實際記錄的舊版 surface/swapchain/resize/session events。兩者均不證明本輪 pipeline 建立成功，也未修改兩份 logs。
+- Pipeline source 建立只會使 device 在初始化期建立 graphics-pipeline object；command buffer 仍只 clear/present，沒有 pipeline bind、descriptor set、vertex/index GPU buffers、draw call 或可見 scene。黑畫面仍是預期輸出。
+
+### Next gate
+
+1. 在 pinned MSYS2 UCRT64／NDK 30.0.16248370／SDK Platform 31 環境執行 `bash scripts/check_android_env.sh --build`，再以 `SILK_NDK_VERBOSE=1 bash scripts/build.sh debug` 和 Release build 核對 Clang command line 最後的 optimization option。
+2. 安裝新 Debug APK，確認 runtime log 出現 scene ABI graphics-pipeline creation success，並重驗 surface resize、pause/resume 與正常 teardown；使用者須手動以裝置 log 取代 `tests/debug.log`。
+3. 下一個 source slice 才進行 CPU SoA → `SilkVkSceneVertex` packing、static index/vertex staging upload、descriptor pool/set 與 UBO allocation/alignment；開始 frame preparation/draw 時必須同批加入 bounded Debug CPU scopes 與 fence-protected GPU timestamp query ring。
