@@ -30,7 +30,7 @@ LOCAL_SRC_FILES := ../../src/platform/android/android_entry.c \
 LOCAL_C_INCLUDES := $(LOCAL_PATH)/../../src \
 	$(LOCAL_PATH)/../../src/platform/android \
 	$(LOCAL_PATH)/../../src/renderer/vulkan
-LOCAL_CFLAGS := -std=c11 -Wall -Wextra -Wpedantic -DSILK_BUILD_TESTS=0
+LOCAL_CFLAGS := -DSILK_BUILD_TESTS=0
 LOCAL_LDLIBS := -landroid -llog -lvulkan -lm
 
 ifeq ($(SILK_DEBUG),1)
