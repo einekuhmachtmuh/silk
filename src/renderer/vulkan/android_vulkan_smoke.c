@@ -1,6 +1,8 @@
+#define _POSIX_C_SOURCE 200809L
 #define VK_USE_PLATFORM_ANDROID_KHR
 
 #include "android_vulkan_smoke.h"
+#include "scene_frame_uniform.h"
 #include "scene_pipeline_layout.h"
 #include "scene_graphics_pipeline.h"
 #include "scene_shader_modules.h"
@@ -12,11 +14,18 @@
 #include <android/log.h>
 #include <vulkan/vulkan.h>
 
+#include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+
+#ifndef SILK_DEBUG
+#define SILK_DEBUG 0
+#endif
 
 #define SILK_ANDROID_VULKAN_LOG_TAG "SilkVulkanSmoke"
+#define SILK_ANDROID_VULKAN_DEBUG_SAMPLE_COUNT 120u
 
 typedef struct SilkAndroidVulkanSmoke
 {
@@ -26,7 +35,7 @@ typedef struct SilkAndroidVulkanSmoke
 	VkPhysicalDevice physical_device;
 	VkDevice device;
 	SilkVkSceneShaderModules scene_shader_modules;
-	SilkVkSceneGpuGeometry scene_gpu_geometry;
+	SilkVkSceneGpuGeometry scene_gpu_geometry[SILK_VK_FRAME_SLOT_COUNT];
 	SilkVkScenePipelineLayout scene_pipeline_layout;
 	VkPipeline scene_graphics_pipeline;
 	VkQueue queue;
@@ -39,10 +48,24 @@ typedef struct SilkAndroidVulkanSmoke
 	uint32_t image_count;
 	VkImage *images;
 	VkImageView *image_views;
+	VkImage *depth_images;
+	VkDeviceMemory *depth_memories;
+	VkImageView *depth_image_views;
+	VkFormat depth_format;
 	VkRenderPass render_pass;
 	VkFramebuffer *framebuffers;
 	SilkVkFrameSlots frame_slots;
 	SilkVkSceneFrameResources scene_frame_resources;
+#if SILK_DEBUG
+	VkQueryPool timestamp_query_pools[SILK_VK_FRAME_SLOT_COUNT];
+	uint64_t timestamp_samples[SILK_ANDROID_VULKAN_DEBUG_SAMPLE_COUNT];
+	uint32_t timestamp_sample_count;
+	uint32_t timestamp_dropped_count;
+	uint32_t timestamp_valid_bits;
+	double timestamp_period_ns;
+	int timestamp_queries_enabled;
+	int timestamp_query_pending[SILK_VK_FRAME_SLOT_COUNT];
+#endif
 	int device_lost;
 	int swapchain_dirty;
 	VkResult swapchain_status;
@@ -514,6 +537,222 @@ static void silk_android_vulkan_record_surface_result(VkResult result)
 	}
 }
 
+
+static int silk_android_vulkan_find_memory_type(
+	uint32_t memory_type_bits,
+	VkMemoryPropertyFlags preferred_flags,
+	uint32_t *memory_type_index)
+{
+	VkPhysicalDeviceMemoryProperties properties;
+	uint32_t index;
+	uint32_t selected_index = UINT32_MAX;
+	unsigned int selected_score = 0u;
+
+	if (silk_android_vulkan_smoke.physical_device == VK_NULL_HANDLE ||
+		memory_type_index == NULL)
+	{
+		return 0;
+	}
+
+	vkGetPhysicalDeviceMemoryProperties(
+		silk_android_vulkan_smoke.physical_device,
+		&properties);
+	for (index = 0u; index < properties.memoryTypeCount; ++index)
+	{
+		const VkMemoryPropertyFlags flags = properties.memoryTypes[index].propertyFlags;
+		unsigned int score = 0u;
+
+		if ((memory_type_bits & (1u << index)) == 0u)
+			continue;
+
+		if ((flags & preferred_flags) == preferred_flags)
+			score += 2u;
+		if ((flags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) != 0u)
+			score += 1u;
+
+		if (selected_index == UINT32_MAX || score > selected_score)
+		{
+			selected_index = index;
+			selected_score = score;
+		}
+	}
+
+	if (selected_index == UINT32_MAX)
+		return 0;
+
+	*memory_type_index = selected_index;
+	return 1;
+}
+
+static int silk_android_vulkan_create_depth_resources(void)
+{
+	static const VkFormat candidates[] = {
+		VK_FORMAT_D32_SFLOAT,
+		VK_FORMAT_D24_UNORM_S8_UINT,
+		VK_FORMAT_D16_UNORM
+	};
+	uint32_t candidate_index;
+	uint32_t index;
+	int format_selected = 0;
+
+	for (candidate_index = 0u;
+		candidate_index < (uint32_t)(sizeof(candidates) / sizeof(candidates[0]));
+		++candidate_index)
+	{
+		VkFormatProperties properties;
+		vkGetPhysicalDeviceFormatProperties(
+			silk_android_vulkan_smoke.physical_device,
+			candidates[candidate_index],
+			&properties);
+		if ((properties.optimalTilingFeatures &
+			VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0u)
+		{
+			silk_android_vulkan_smoke.depth_format = candidates[candidate_index];
+			format_selected = 1;
+			break;
+		}
+	}
+
+	if (!format_selected)
+	{
+		__android_log_write(
+			ANDROID_LOG_ERROR,
+			SILK_ANDROID_VULKAN_LOG_TAG,
+			"No optimal-tiling depth attachment format is supported.");
+		return 0;
+	}
+
+	silk_android_vulkan_smoke.depth_images = (VkImage *)calloc(
+		silk_android_vulkan_smoke.image_count,
+		sizeof(*silk_android_vulkan_smoke.depth_images));
+	silk_android_vulkan_smoke.depth_memories = (VkDeviceMemory *)calloc(
+		silk_android_vulkan_smoke.image_count,
+		sizeof(*silk_android_vulkan_smoke.depth_memories));
+	silk_android_vulkan_smoke.depth_image_views = (VkImageView *)calloc(
+		silk_android_vulkan_smoke.image_count,
+		sizeof(*silk_android_vulkan_smoke.depth_image_views));
+	if (silk_android_vulkan_smoke.depth_images == NULL ||
+		silk_android_vulkan_smoke.depth_memories == NULL ||
+		silk_android_vulkan_smoke.depth_image_views == NULL)
+	{
+		__android_log_write(
+			ANDROID_LOG_ERROR,
+			SILK_ANDROID_VULKAN_LOG_TAG,
+			"Depth attachment resource arrays could not be allocated.");
+		return 0;
+	}
+
+	for (index = 0u; index < silk_android_vulkan_smoke.image_count; ++index)
+	{
+		VkImageCreateInfo image_info;
+		VkMemoryRequirements requirements;
+		VkMemoryAllocateInfo allocation_info;
+		VkImageViewCreateInfo view_info;
+		uint32_t memory_type_index;
+		VkResult result;
+
+		memset(&image_info, 0, sizeof(image_info));
+		image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+		image_info.imageType = VK_IMAGE_TYPE_2D;
+		image_info.format = silk_android_vulkan_smoke.depth_format;
+		image_info.extent.width = silk_android_vulkan_smoke.extent.width;
+		image_info.extent.height = silk_android_vulkan_smoke.extent.height;
+		image_info.extent.depth = 1u;
+		image_info.mipLevels = 1u;
+		image_info.arrayLayers = 1u;
+		image_info.samples = VK_SAMPLE_COUNT_1_BIT;
+		image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+		image_info.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+		image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+		image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+
+		result = vkCreateImage(
+			silk_android_vulkan_smoke.device,
+			&image_info,
+			NULL,
+			&silk_android_vulkan_smoke.depth_images[index]);
+		if (result != VK_SUCCESS)
+		{
+			silk_android_vulkan_log_result("vkCreateImage(depth)", result);
+			return 0;
+		}
+
+		vkGetImageMemoryRequirements(
+			silk_android_vulkan_smoke.device,
+			silk_android_vulkan_smoke.depth_images[index],
+			&requirements);
+		if (requirements.size == 0u ||
+			!silk_android_vulkan_find_memory_type(
+				requirements.memoryTypeBits,
+				VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+				&memory_type_index))
+		{
+			__android_log_write(
+				ANDROID_LOG_ERROR,
+				SILK_ANDROID_VULKAN_LOG_TAG,
+				"No compatible memory type is available for a depth image.");
+			return 0;
+		}
+
+		memset(&allocation_info, 0, sizeof(allocation_info));
+		allocation_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+		allocation_info.allocationSize = requirements.size;
+		allocation_info.memoryTypeIndex = memory_type_index;
+		result = vkAllocateMemory(
+			silk_android_vulkan_smoke.device,
+			&allocation_info,
+			NULL,
+			&silk_android_vulkan_smoke.depth_memories[index]);
+		if (result != VK_SUCCESS)
+		{
+			silk_android_vulkan_log_result("vkAllocateMemory(depth)", result);
+			return 0;
+		}
+
+		result = vkBindImageMemory(
+			silk_android_vulkan_smoke.device,
+			silk_android_vulkan_smoke.depth_images[index],
+			silk_android_vulkan_smoke.depth_memories[index],
+			0u);
+		if (result != VK_SUCCESS)
+		{
+			silk_android_vulkan_log_result("vkBindImageMemory(depth)", result);
+			return 0;
+		}
+
+		memset(&view_info, 0, sizeof(view_info));
+		view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+		view_info.image = silk_android_vulkan_smoke.depth_images[index];
+		view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+		view_info.format = silk_android_vulkan_smoke.depth_format;
+		view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+		view_info.subresourceRange.baseMipLevel = 0u;
+		view_info.subresourceRange.levelCount = 1u;
+		view_info.subresourceRange.baseArrayLayer = 0u;
+		view_info.subresourceRange.layerCount = 1u;
+		result = vkCreateImageView(
+			silk_android_vulkan_smoke.device,
+			&view_info,
+			NULL,
+			&silk_android_vulkan_smoke.depth_image_views[index]);
+		if (result != VK_SUCCESS)
+		{
+			silk_android_vulkan_log_result("vkCreateImageView(depth)", result);
+			return 0;
+		}
+	}
+
+	__android_log_print(
+		ANDROID_LOG_INFO,
+		SILK_ANDROID_VULKAN_LOG_TAG,
+		"Created per-swapchain-image depth attachments: format=%d images=%u extent=%ux%u.",
+		silk_android_vulkan_smoke.depth_format,
+		silk_android_vulkan_smoke.image_count,
+		silk_android_vulkan_smoke.extent.width,
+		silk_android_vulkan_smoke.extent.height);
+	return 1;
+}
+
 static int silk_android_vulkan_create_swapchain(void)
 {
 	VkSurfaceCapabilitiesKHR capabilities;
@@ -788,48 +1027,82 @@ static int silk_android_vulkan_create_swapchain(void)
 		}
 	}
 
+	if (!silk_android_vulkan_create_depth_resources())
+		return 0;
+
 	{
-		VkAttachmentDescription attachment;
+		VkAttachmentDescription attachments[2];
 		VkAttachmentReference color_reference;
+		VkAttachmentReference depth_reference;
 		VkSubpassDescription subpass;
-		VkSubpassDependency dependency;
+		VkSubpassDependency dependencies[2];
 		VkRenderPassCreateInfo render_pass_info;
 
-		memset(&attachment, 0, sizeof(attachment));
-		attachment.format = silk_android_vulkan_smoke.format;
-		attachment.samples = VK_SAMPLE_COUNT_1_BIT;
-		attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-		attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-		attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-		attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-		attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-		attachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+		memset(attachments, 0, sizeof(attachments));
+		attachments[0].format = silk_android_vulkan_smoke.format;
+		attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
+		attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+		attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+		attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+		attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+		attachments[0].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		attachments[0].finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+
+		attachments[1].format = silk_android_vulkan_smoke.depth_format;
+		attachments[1].samples = VK_SAMPLE_COUNT_1_BIT;
+		attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+		attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+		attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+		attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+		attachments[1].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+		attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 
 		memset(&color_reference, 0, sizeof(color_reference));
-		color_reference.attachment = 0;
+		color_reference.attachment = 0u;
 		color_reference.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		memset(&depth_reference, 0, sizeof(depth_reference));
+		depth_reference.attachment = 1u;
+		depth_reference.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 
 		memset(&subpass, 0, sizeof(subpass));
 		subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-		subpass.colorAttachmentCount = 1;
+		subpass.colorAttachmentCount = 1u;
 		subpass.pColorAttachments = &color_reference;
+		subpass.pDepthStencilAttachment = &depth_reference;
 
-		memset(&dependency, 0, sizeof(dependency));
-		dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
-		dependency.dstSubpass = 0;
-		dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-		dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-		dependency.srcAccessMask = 0;
-		dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+		memset(dependencies, 0, sizeof(dependencies));
+		dependencies[0].srcSubpass = VK_SUBPASS_EXTERNAL;
+		dependencies[0].dstSubpass = 0u;
+		dependencies[0].srcStageMask =
+			VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+			VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+		dependencies[0].dstStageMask =
+			VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+			VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+		dependencies[0].srcAccessMask = 0u;
+		dependencies[0].dstAccessMask =
+			VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+			VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+
+		dependencies[1].srcSubpass = 0u;
+		dependencies[1].dstSubpass = VK_SUBPASS_EXTERNAL;
+		dependencies[1].srcStageMask =
+			VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+			VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+		dependencies[1].dstStageMask = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
+		dependencies[1].srcAccessMask =
+			VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+			VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+		dependencies[1].dstAccessMask = 0u;
 
 		memset(&render_pass_info, 0, sizeof(render_pass_info));
 		render_pass_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-		render_pass_info.attachmentCount = 1;
-		render_pass_info.pAttachments = &attachment;
-		render_pass_info.subpassCount = 1;
+		render_pass_info.attachmentCount = 2u;
+		render_pass_info.pAttachments = attachments;
+		render_pass_info.subpassCount = 1u;
 		render_pass_info.pSubpasses = &subpass;
-		render_pass_info.dependencyCount = 1;
-		render_pass_info.pDependencies = &dependency;
+		render_pass_info.dependencyCount = 2u;
+		render_pass_info.pDependencies = dependencies;
 
 		result = vkCreateRenderPass(
 			silk_android_vulkan_smoke.device,
@@ -846,12 +1119,15 @@ static int silk_android_vulkan_create_swapchain(void)
 	for (index = 0; index < silk_android_vulkan_smoke.image_count; ++index)
 	{
 		VkFramebufferCreateInfo framebuffer_info;
+		VkImageView attachments[2];
 
+		attachments[0] = silk_android_vulkan_smoke.image_views[index];
+		attachments[1] = silk_android_vulkan_smoke.depth_image_views[index];
 		memset(&framebuffer_info, 0, sizeof(framebuffer_info));
 		framebuffer_info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
 		framebuffer_info.renderPass = silk_android_vulkan_smoke.render_pass;
-		framebuffer_info.attachmentCount = 1;
-		framebuffer_info.pAttachments = &silk_android_vulkan_smoke.image_views[index];
+		framebuffer_info.attachmentCount = 2u;
+		framebuffer_info.pAttachments = attachments;
 		framebuffer_info.width = silk_android_vulkan_smoke.extent.width;
 		framebuffer_info.height = silk_android_vulkan_smoke.extent.height;
 		framebuffer_info.layers = 1;
@@ -1133,9 +1409,12 @@ void silk_android_vulkan_smoke_destroy(void)
 			}
 		}
 
-		silk_vk_scene_gpu_geometry_destroy(
-			silk_android_vulkan_smoke.device,
-			&silk_android_vulkan_smoke.scene_gpu_geometry);
+		for (index = 0u; index < SILK_VK_FRAME_SLOT_COUNT; ++index)
+		{
+			silk_vk_scene_gpu_geometry_destroy(
+				silk_android_vulkan_smoke.device,
+				&silk_android_vulkan_smoke.scene_gpu_geometry[index]);
+		}
 		silk_vk_scene_graphics_pipeline_destroy(
 			silk_android_vulkan_smoke.device,
 			&silk_android_vulkan_smoke.scene_graphics_pipeline);
@@ -1182,6 +1461,38 @@ void silk_android_vulkan_smoke_destroy(void)
 			}
 		}
 
+		if (silk_android_vulkan_smoke.depth_image_views != NULL)
+		{
+			for (index = 0u; index < silk_android_vulkan_smoke.image_count; ++index)
+			{
+				if (silk_android_vulkan_smoke.depth_image_views[index] != VK_NULL_HANDLE)
+				{
+					vkDestroyImageView(
+						silk_android_vulkan_smoke.device,
+						silk_android_vulkan_smoke.depth_image_views[index],
+						NULL);
+				}
+			}
+		}
+
+		if (silk_android_vulkan_smoke.depth_images != NULL)
+		{
+			for (index = 0u; index < silk_android_vulkan_smoke.image_count; ++index)
+			{
+				if (silk_android_vulkan_smoke.depth_images[index] != VK_NULL_HANDLE)
+					vkDestroyImage(silk_android_vulkan_smoke.device, silk_android_vulkan_smoke.depth_images[index], NULL);
+			}
+		}
+
+		if (silk_android_vulkan_smoke.depth_memories != NULL)
+		{
+			for (index = 0u; index < silk_android_vulkan_smoke.image_count; ++index)
+			{
+				if (silk_android_vulkan_smoke.depth_memories[index] != VK_NULL_HANDLE)
+					vkFreeMemory(silk_android_vulkan_smoke.device, silk_android_vulkan_smoke.depth_memories[index], NULL);
+			}
+		}
+
 		if (silk_android_vulkan_smoke.swapchain != VK_NULL_HANDLE)
 		{
 			vkDestroySwapchainKHR(silk_android_vulkan_smoke.device, silk_android_vulkan_smoke.swapchain, NULL);
@@ -1192,6 +1503,9 @@ void silk_android_vulkan_smoke_destroy(void)
 	}
 
 	free(silk_android_vulkan_smoke.framebuffers);
+	free(silk_android_vulkan_smoke.depth_image_views);
+	free(silk_android_vulkan_smoke.depth_memories);
+	free(silk_android_vulkan_smoke.depth_images);
 	free(silk_android_vulkan_smoke.image_views);
 	free(silk_android_vulkan_smoke.images);
 
