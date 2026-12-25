@@ -987,3 +987,18 @@ This initialization-time pipeline step does not add frame preparation or command
 - The smoke owner creates this pipeline only after `silk_android_vulkan_create_swapchain()` has created the render pass. Teardown destroys it before the pipeline layout, shader modules and render pass. The bounded recreation path rebuilds it with the replacement device/render pass.
 - Pipeline creation is initialization-time only. The current command buffer still records only `vkCmdBeginRenderPass` / `vkCmdEndRenderPass`; it does not bind this pipeline or issue `vkCmdDraw*`. No descriptor set or GPU geometry buffer exists yet, and the screen remains the dark clear color.
 - Build/device verification remains pending: the saved compile log predates both layout and graphics-pipeline source, and the saved device log predates this pipeline. A successful runtime `vkCreateGraphicsPipelines` log will be required before claiming the ABI probe passed on the target GPU.
+
+
+### 22.6 CPU scene geometry packing
+
+src/renderer/vulkan/scene_geometry_pack.c/.h is the CPU-only bridge from the non-owning SilkRendererSceneGeometry inventory to the current shader ABI. It does not include Vulkan headers and does not own or mutate the source scene.
+
+- silk_vk_scene_pack_geometry() requires a validated 11-mesh inventory and a zero-initialized empty destination. It checks aggregate vertex counts against signed vertexOffset range, aggregate index counts against 32-bit draw limits, and allocation byte arithmetic before allocating one vertex array and one index array.
+- Every current position and normal component is copied explicitly into SilkVkSceneVertex; the code never casts a SilkVec3 stream to the interleaved ABI. UV, abdomen height, hosiery rest/wale/stretch streams remain in the authoritative CPU scene and are deliberately not represented by ABI v1.
+- Per-mesh index values remain local to that mesh's vertex block. first_index selects its concatenated index range and vertex_offset selects its vertex base, matching Vulkan indexed-draw semantics. This preserves the source index values and winding while allowing one packed buffer pair.
+- Each range preserves mesh role, material/layout key, counts, side, bounds and dynamic/transparent flags. The packer checks all consumed position/normal components for finiteness and every index against its own mesh vertex count. silk_vk_scene_validate_geometry() repeats the packed layout, contiguous-range, finite-data and local-index checks before publication.
+- Construction uses a temporary owner. Allocation, source-data, index or final-validation failure frees temporary arrays and leaves the caller's empty destination unchanged. On success, the caller owns both arrays and must call silk_vk_scene_destroy_geometry(); destroy frees and zeroes the object.
+- This is a point-in-time CPU snapshot, not a persistent alias. Rebuild the source inventory after any allocation-replacing operation and pack after CoreApp derived-data flush. Repack dynamic streams after the relevant simulation/pose update; never let a renderer consume a partially updated or stale snapshot.
+- The portable core host fixture covers ABI component mapping, contiguous range metadata, separate ownership, invalid local indices, non-finite consumed vertex data, failure atomicity and destruction. This module is included in Android.mk and the host runner; passing tests or NDK compilation must be recorded only after actually running them.
+
+No Vulkan buffer, allocation, descriptor set, upload, barrier, command submission, draw call or frame-loop integration is added in this section. Those remain separate resource/synchronization work and are not implied by a successful CPU packing test.

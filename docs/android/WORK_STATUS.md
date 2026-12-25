@@ -25,14 +25,14 @@
 | source 平台相依盤點 | 完成 | 依 include、型別、API 與模組責任分類 |
 | 建立本 branch | 完成 | 由 native-d3d11-stable-0.0 建立 |
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
-| Android ndk-build target | Source graph 已加入 SPIR-V loader、descriptor/pipeline layout 與 graphics pipeline；C optimization 設定改由 Application.mk 的 `APP_CONLYFLAGS` 管理 | `tests/compile.log` 為舊 Debug build，含 `scene_shader_modules.c`，但不含 `scene_pipeline_layout.c`／`scene_graphics_pipeline.c`；沒有 V=1 compiler command lines。Repository 設定 Debug／Release C compilation 均透過 `APP_CONLYFLAGS += -O3`；本輪未執行 NDK build，Release build 尚無 evidence |
-| Android C source port | CPU scene/picker/drag、body pose/reflex/swing 與 renderer inventory 已接線；本輪只增加 Vulkan pipeline 初始化，不更動 CPU core | CoreApp／11-mesh inventory 與原有 host test wiring 不變；本輪 graphics-pipeline source 尚未由 NDK compiler 驗證 |
-| Vulkan renderer | 已有 shader modules、descriptor-set/pipeline layouts 與 ABI-probe graphics-pipeline source；仍是 clear-only smoke | Graphics pipeline 在 render pass 建立後創建並在相依物件之前銷毀；沒有 descriptor set、GPU geometry upload、pipeline bind、draw command 或持續 render loop。黑畫面仍是預期結果 |
-| Android APK | 已保存 APK 是更早 source snapshot；本輪新 pipeline source 未封裝 | `tests/compile.log` 不包含 layout／graphics-pipeline modules；不能證明本輪 APK build、sign、alignment 或 ELF audit |
-| Android 實機測試 | 已保存 Xiaomi Android 12 session 正常結束；本輪 pipeline 尚未實機驗證 | `tests/debug.log`（2026-12-25T01:43:32Z）記錄 Mali-G57 MC2／Vulkan 1.1.177、CPU scene init、surface/swapchain／resize smoke、camera/stocking/skirt events 及正常 `SESSION_END`；不含本輪 pipeline 建立事件 |
+| Android ndk-build target | Debug native target and APK packaging completed for the pre-packer source snapshot; the new packer source is now in Android.mk | tests/compile.log records NDK 30.0.16248370, SDK Platform 31, arm64-v8a native library, SPIR-V 1.3 shader assets, APK ZIP alignment, v3 signature and ELF checks. It has no V=1 compiler commands; the newly added packer has not been built. Release remains unverified |
+| Android C source port | CPU scene/picker/drag/body-pose and 11-mesh inventory are integrated; the owned ABI-v1 geometry packer and host fixtures have been added | The packer copies position/normal to 24-byte vertices and preserves local-index ranges. New host fixtures are source-only until the host runner is executed |
+| Vulkan renderer | Shader modules, descriptor/pipeline layouts and ABI-probe graphics pipeline are present; renderer remains clear-only | The new packer is CPU-only. No Vulkan vertex/index buffers, GPU upload, descriptor allocation, command binding, draw call or continuous render loop is implemented |
+| Android APK | Debug APK packaging is successful for the source snapshot before CPU geometry packing | tests/compile.log confirms v3 signature, ZIP alignment, arm64-v8a native library, SPIR-V assets and ELF dynamic section checks; the newly added packer is not in that APK |
+| Android 實機測試 | Saved Xiaomi Android 12 session has normal Activity lifecycle end and successful surface/swapchain smoke recreation | tests/debug.log at 2026-12-25T03:13:21Z records Mali-G57 MC2 / Vulkan 1.1.177, resize recreation, camera/stocking/skirt input-owner events and SESSION_END status=normal. It has no scene draw or visible-deformation evidence and predates the new packer |
 | Camera/garment touch input | source integration；既有裝置 session 有部分輸入事件 | `debug.log` 有 CAMERA、STOCKING_DRAG 及 DRAG_END；這不是本輪 loader 的驗證，也不提供可見 mesh deformation 證據 |
 | CPU frame loop | Source 已接入 reflex／bilateral pose／body swing；新 snapshot 未驗證 | Choreographer timestamp → 0.055 s clamp → display-clock reflex/apply → 1/90 s body swing → stocking/contact → skirt → body transform/derived data；這仍是 CPU simulation frame loop，不是 Vulkan render loop |
-| 視覺／物理驗收 | 未執行 | Vulkan 尚無 descriptor/pipeline 或 scene draw；衣料拖曳無可視輸出，Windows logs 不能代替 Android device evidence |
+| 視覺／物理驗收 | 未執行 | Vulkan 尚無 descriptor set、GPU geometry upload、scene draw 或 visual output; clear-only black screen is expected at this stage |
 
 
 
@@ -860,3 +860,38 @@ The `ev-compile-c-source` template composes flags in this order: `GLOBAL_CFLAGS`
 ### Next verification
 
 Run `bash scripts/check_android_env.sh --build`, then Debug and Release builds with `SILK_NDK_VERBOSE=1`; inspect the final `-O` option on each C compiler command and confirm it is `-O3`. Install the resulting Debug APK and generate a fresh device log after runtime verification.
+
+## 28. CPU scene geometry packing into Vulkan ABI v1（2026-12-25）
+
+### Source changes
+
+- 新增 src/renderer/vulkan/scene_geometry_pack.c/.h，把 11-mesh non-owning CPU inventory 明確複製成 SilkVkSceneVertex 的 position/normal interleaved ABI；沒有將 SoA pointer cast 成 vertex struct。
+- 將各 mesh 的 index stream 串接至單一 CPU-owned index array，但保留 local indices；每個 range 記錄 first_index 與 signed vertex_offset，並保留 mesh role/material/layout/side/bounds/flags。Vulkan indexed draw 可用對應的 firstIndex/vertexOffset 語意消費這些 ranges。
+- 建立前檢查 source inventory、signed/unsigned draw limits、allocation-size overflow；packing 時驗證所有 consumed position/normal 元件均 finite、每個 local index 均在其 mesh vertex range 內。以 temporary owner 建構，驗證完成才發布；失敗釋放暫存並保持 destination 不變。
+- android/jni/Android.mk 與 scripts/test_android_core.sh 納入新 source；scripts/check_android_env.sh 檢查 source graph/test wiring；portable host fixture 加入 ABI mapping、mesh range、index bound、non-finite data、failure atomicity 與 destroy checks。
+- Implementation source commit: c91056d990d407e2ce7928e3f66842e84a674950. 更新 Plan、Detail 與本狀態文件。沒有修改 silk.html、legacy reference、Windows D3D11 source 或兩份 user evidence logs。
+
+### Scope and ownership
+
+- Packer 只讀取當前 inventory，產生獨立擁有的 CPU snapshot；它不建立 Vulkan buffer/device memory，不配置 descriptor，不提交 command buffer，也沒有連接 Android frame callback。
+- UV、abdomen height、hosiery rest/wale/stretch 等非 ABI-v1 attributes 仍保留在 authoritative CPU scene，沒有被刪除或丟棄；未來材質/透明 pipeline 必須依明確 ABI extension 再映射。
+- 必須在 CoreApp derived-data flush 後建立 inventory/packed snapshot。對 skirt hem-facing allocation replacement 等操作不可沿用舊 inventory；對 dynamic streams，每次 relevant CPU update 後必須重新 pack 才能供後續 upload。
+
+### Existing Debug build / device evidence
+
+- tests/compile.log 記錄 Windows host、NDK 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0、JDK 17.0.12 與 arm64-v8a；build script 記錄 C optimization 設定為 -O3 via Application.mk APP_CONLYFLAGS。
+- 同一 log 記錄 SPIR-V 1.3 ABI validation、libsilk_android.so、scene.vert.spv/scene.frag.spv、APK ZIP alignment、APK Signature Scheme v3 與 ELF dynamic section checks 成功。
+- tests/debug.log timestamp 為 2026-12-25T03:13:21Z；記錄 Xiaomi 22041219NY / Android 12 / AArch64 / Mali-G57 MC2、Vulkan 1.1.177、surface/swapchain 建立與 resize recreation、camera/stocking/skirt input-owner events，以及 SESSION_END status=normal。使用者回報該 APK 已安裝並在實機正常啟動，畫面為預期 clear-only 黑畫面。
+- 這兩份 log 均早於本次 packing source commit；不代表新 packer 已被編譯或在手機上執行。compile.log 沒有 V=1 Clang command lines，因此可以確認建置設定和 package success，但不能從該 log 直接核實每個 C translation unit 最後實際生效的 -O flag。Release build 也沒有 evidence。
+
+### Verification boundary
+
+- 本次透過 GitHub source API 完成 source change、Android.mk/test/checker wiring 與文件更新；目前執行環境沒有本地 checkout、Android NDK/SDK、MSYS2 shell 或 adb。
+- 新增 host tests、environment checker 與 NDK source graph尚未實際執行；沒有把本次 source commit 標示為 compile/test PASS。tests/compile.log 與 tests/debug.log 沒有修改。
+- O3 設定仍為 Application.mk: APP_CONLYFLAGS += -O3；要核實實際 compiler 命令，下一次 build 必須保留 V=1 output 並逐一檢查每個 C compile invocation 的最終有效 optimization flag。
+
+### Next gate
+
+1. 執行 bash scripts/test_android_core.sh，再以 SILK_TEST_SANITIZERS=1 bash scripts/test_android_core.sh 執行 ASan/UBSan fixtures。
+2. 使用 pinned NDK/SDK 執行 bash scripts/check_android_env.sh --build 及 SILK_NDK_VERBOSE=1 bash scripts/build.sh debug；確認新 source 進入 arm64-v8a target，並檢查各 C compiler command 的最終 optimization level 為 -O3。
+3. 新 APK 安裝至實機後，保存新的 device log。下一階段再設計 static staging upload 與 frame-slot-fenced dynamic ranges，處理 transfer-to-vertex/index barriers、UBO alignment、descriptor lifetime 與 bounded Debug CPU/GPU profiling；不得把 CPU packing 測試等同於 GPU draw 或可視驗收。

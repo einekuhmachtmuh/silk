@@ -485,3 +485,14 @@ The runtime source now builds the initial opaque ABI-probe graphics pipeline aft
 The smoke owner destroys this pipeline before its pipeline layout, shader modules and render pass. It is recreated after every full device/swapchain smoke rebuild. This step intentionally does not create descriptor sets, allocate/upload vertex or index buffers, bind the pipeline, record a draw, or change the one-shot clear/present output. The ABI probe also does not establish final transparent HOSIERY blend/depth/cull/material state.
 
 The existing `tests/compile.log` contains neither `scene_pipeline_layout.c` nor `scene_graphics_pipeline.c`, and `tests/debug.log` predates this implementation; neither is evidence for pipeline creation. Run the NDK static checker and Debug/Release builds, then capture a new device log with the graphics-pipeline creation message before proceeding to explicit GPU geometry packing/upload. The first frame-preparation/draw implementation remains gated on same-change bounded Debug CPU scopes and a fence-protected GPU timestamp query ring.
+
+
+## 18. CPU scene geometry packing before GPU upload
+
+The 11-mesh CPU inventory is now converted by a separate, portable C packing module into the current Vulkan scene ABI v1. The packer copies position and normal components into explicit 24-byte interleaved vertices and concatenates the per-mesh index streams without rebasing their local indices. Each mesh range records firstIndex, signed vertexOffset, counts, semantic role/material/layout, side, bounds and dynamic/render-state flags; this maps directly to the indexed-draw range contract without changing the authoritative CPU mesh topology.
+
+The pack operation validates the source inventory, checks aggregate Vulkan draw-range limits and allocation-size arithmetic, rejects non-finite position/normal components and out-of-range local indices, and publishes both owned arrays only after the complete snapshot validates. It is a CPU-only preparation primitive: it creates no VkBuffer, allocates no Vulkan memory, records no command buffer and is not called by the Android frame loop.
+
+The snapshot must be produced after silk_core_app_update_derived_data(), because the skirt hem-facing mesh and other derived streams can change. A snapshot does not borrow source pointers, but it is still a point-in-time copy; dynamic mesh content must be repacked after each relevant CPU update before any future upload. Do not retain inventory views across operations that may replace their source allocation.
+
+The next renderer slice remains separate: decide static device-local staging versus fence-owned dynamic upload ranges, create descriptor resources, and establish transfer-to-vertex/index-read dependencies. Any first frame-preparation or draw integration must add bounded Debug CPU scopes and a fence-protected GPU timestamp ring in the same change. The ABI-probe pipeline and one-shot clear/present smoke remain non-drawing at this stage.
