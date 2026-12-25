@@ -28,6 +28,7 @@ typedef struct SilkVkFrameUniform
 	float body_model[16];
 	float light_direction[4];
 	float lighting[4];
+	/* Normalized world-space direction from camera toward focus; w=0. */
 	float camera_forward[4];
 } SilkVkFrameUniform;
 
