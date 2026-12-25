@@ -247,7 +247,7 @@ Vulkan 的優勢在於明確資源與 command submission control，並不表示 
 - 以傳統 Vulkan 1.1 render pass/framebuffer 路徑作相容 baseline；dynamic rendering、descriptor indexing、buffer device address、subgroup 或 vendor extensions 只在 query 與實測後使用。
 - vkQueueWaitIdle／vkDeviceWaitIdle 僅用於明確 teardown 或極少數恢復流程，不得作 frame loop synchronization。
 
-截至 2026-12-25，source 已接入透明 HOSIERY bootstrap：CPU 讀取 SilkCamera 明確維護的 world-up yaw（不由 pitch pole 附近可能奇異的 forward 投影反推），依 legacy camera-yaw rule 將兩腿 far-to-near 排序；每腿 back-face pass 後接 front-face pass；因 Vulkan viewport 使用 negative height，transparent pipelines 設為 `VK_FRONT_FACE_CLOCKWISE`，opaque pipeline 的 no-cull state 不變；兩者均 alpha blend、depth-test on、depth-write off。Debug CPU command-record 與 GPU timestamp scopes 已獨立。ABI-v2 現在將 UV 與 HOSIERY rest-wale/stretch 資料送入 vertex buffer/pipeline input，但現有 GLSL shader 仍只消費 position/normal；這是 data plumbing，不是最終 material。preview alpha 0.50 未校準；yarn texture、transmission model、shadow integration、sRGB/color management 或 optical reference-image acceptance 仍不存在。
+截至 2026-12-25，source 已接入透明 HOSIERY bootstrap：CPU 讀取 SilkCamera 明確維護的 world-up yaw（不由 pitch pole 附近可能奇異的 forward 投影反推），依 legacy camera-yaw rule 將兩腿 far-to-near 排序；每腿 back-face pass 後接 front-face pass；因 Vulkan viewport 使用 negative height，transparent pipelines 設為 `VK_FRONT_FACE_CLOCKWISE`，opaque pipeline 的 no-cull state 不變；兩者均 alpha blend、depth-test on、depth-write off。Debug CPU command-record 與 GPU timestamp scopes 已獨立。ABI-v2 vertex stream 將 UV 與 HOSIERY rest-wale/stretch 傳入 pipeline；ABI-v3 frame UBO 加入 camera world position，GLSL 已使用 rest-wale tangent 建立 provisional anisotropic GGX dielectric reflection。UV、stretch.w、knit footprint、yarn texture、transmission model、shadow integration、sRGB/color management 與 optical reference-image acceptance 仍不存在。F0/roughness 與 preview alpha 均未校準。
 
 Vulkan pipeline 和 shader 先以 deterministic correctness 為主。之後再逐步評估 command buffer batching、state/pipeline sorting、instancing、render-target bandwidth、overdraw、early depth、shadow map resolution/filtering、texture format/ASTC、dynamic buffer strategy、descriptor update 和 transient attachment reuse。每次只改一組可量測變因。
 
@@ -448,6 +448,34 @@ No test passes unless the target environment actually executes it. Emulator/CI a
 30. Android Open Source Project, **libjnigraphics.map.txt** — AImageDecoder symbols exported by the libjnigraphics NDK library; introduction API levels are annotated in the symbol map。<https://android.googlesource.com/platform/frameworks/base/%2B/refs/heads/main/native/graphics/jni/libjnigraphics.map.txt>
 31. Android Open Source Project, **BufferQueue and Gralloc** — BufferQueue producer/consumer, Binder handle passing and gralloc buffer ownership。<https://source.android.com/docs/core/graphics/arch-bq-gralloc>
 
+## 26. 2026-12-25 Vulkan scene ABI-v3 and provisional HOSIERY reflection
+
+The 48-byte ABI-v2 vertex stream is unchanged. The overall scene ABI is v3
+because the std140 frame UBO now contains camera world position at byte 160 and
+has a total size of 176 bytes. The CPU builder computes the point as
+`focus - forward * distance`; the GLSL vertex/fragment blocks use the same
+five-member layout. Material push constants remain 32 bytes.
+
+The vertex shader consumes position, normal and layout auxiliary locations
+0/1/3; UV location 2 remains bound but is not yet consumed. The vertex stage
+passes world position, world normal and rest-wale direction. The HOSIERY
+fragment branch uses camera position, a wale/course tangent frame, anisotropic
+GGX distribution, height-correlated Smith geometry and Schlick Fresnel.
+Opaque materials retain Lambert shading.
+
+The current F0 and wale/course roughness inputs are provisional uncalibrated
+appearance values. This stage does not implement knit-footprint filtering,
+stretch-driven material response, yarn/fiber microstructure, pore transmission,
+spectral absorption, shadow integration or calibrated 120D optical properties.
+The alpha value remains a preview multiplier.
+
+The successful saved Debug build/device logs predate ABI-v3. The new source must
+pass the pinned NDK GLSL compiler, SPIR-V 1.3 validator, reflection checker,
+host tests, Debug/Release build and physical-device image comparison before
+being accepted. Detailed layout and ownership contracts are in
+`docs/android/IMPLEMENT_DETAIL.md` §22.15–22.16; actual evidence is in
+`docs/android/WORK_STATUS.md`.
+
 ## 15. Plan／Detail 的責任分配
 
 本文件只回答「Android 要建什麼、為何如此分層、實作順序、優化進入條件與各階段驗收」。逐函式參數、Android callback、resource ownership、Vulkan object lifecycle、buffer synchronization、error handling 與 regression fixtures 只寫在 docs/android/IMPLEMENT_DETAIL.md。當前完成狀態與實際測試證據只寫在 docs/android/WORK_STATUS.md。
@@ -475,14 +503,14 @@ ndk-build 的 Make-based model 與 Android.mk/Application.mk 是 NDK 原生支�
 
 本輪以 pinned NDK 的 `shader-tools/<host>/glslc` 與 `spirv-val` 作為離線 build tools，不加入 Vulkan runtime shader compiler。Build 對 `scene.vert`／`scene.frag` 指定 `--target-env=vulkan1.1`，要求輸出 SPIR-V 1.3，再執行 validator 與 Python SPIR-V reflection。工具版本、NDK revision、source／binary SHA-256 與 ABI 摘要寫入 build-only manifest；generated modules 只由 build script 複製至 APK `assets/shaders/`，不提交到 source tree。
 
-第一版 ABI 固定 interleaved vertex stride 24（position vec3 offset 0、normal vec3 offset 12）、set 0/binding 0 std140 frame block size 160（mat4 offsets 0/64、vec4 offsets 128/144，matrices column-major、stride 16），以及 fragment push-constant size 32（兩個 vec4 offsets 0/16）。C11 `_Static_assert` 與 SPIR-V decorations 交叉核對。Camera source 產生的 row-major MVP 在未來寫入 frame uniform 前必須轉成 column-major；upload base/ring offset alignment 仍依實際 Vulkan device limit 查詢。此節記錄 ABI-v1 歷史；目前 vertex ABI-v2 見 §25，frame UBO/push constants 保持不變。
+第一版 ABI 固定 interleaved vertex stride 24（position vec3 offset 0、normal vec3 offset 12）、set 0/binding 0 std140 frame block size 160（mat4 offsets 0/64、vec4 offsets 128/144，matrices column-major、stride 16），以及 fragment push-constant size 32（兩個 vec4 offsets 0/16）。C11 `_Static_assert` 與 SPIR-V decorations 交叉核對。Camera source 產生的 row-major MVP 在未來寫入 frame uniform 前必須轉成 column-major；upload base/ring offset alignment 仍依實際 Vulkan device limit 查詢。此節記錄 ABI-v1 歷史；目前 vertex ABI-v2 見 §25，frame UBO 已由 ABI-v3 擴充至 176 bytes，詳見 §26；material push constants 仍為 32 bytes。
 
 本輪 shader 僅為明確 ABI probe；不使用 textures、沒有 HOSIERY-specific yarn/coverage/transmission/reflection model，也不建立 Vulkan object 或 draw pass。此工作不改動 CPU simulation、mesh owners、picker、input、Vulkan smoke lifecycle 或 legacy D3D11 source。
 
 
 ## 17. 2026-12-25 scene ABI graphics pipeline creation
 
-The initial runtime pipeline milestone used shader locations 0/1 and the 24-byte ABI-v1 `SilkVkSceneVertex`. Current pipeline inputs are ABI-v2 locations 0–3 (48-byte stride) as specified in §25; the active GLSL shader still reflects only locations 0/1. The triangle-list input assembler, single-sample rasterization, one color attachment and dynamic viewport/scissor state remain unchanged.
+The initial runtime pipeline milestone used shader locations 0/1 and the 24-byte ABI-v1 `SilkVkSceneVertex`. Current pipeline inputs are ABI-v2 locations 0–3 (48-byte stride) as specified in §25; ABI-v3 GLSL consumes locations 0/1/3 while location 2 UV remains bound but inactive. The triangle-list input assembler, single-sample rasterization, one color attachment and dynamic viewport/scissor state remain unchanged.
 
 The smoke owner destroys this pipeline before its pipeline layout, shader modules and render pass. It is recreated after every full device/swapchain smoke rebuild. This step intentionally does not create descriptor sets, allocate/upload vertex or index buffers, bind the pipeline, record a draw, or change the one-shot clear/present output. The ABI probe also does not establish final transparent HOSIERY blend/depth/cull/material state.
 
