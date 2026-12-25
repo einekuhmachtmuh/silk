@@ -1073,9 +1073,14 @@ runtime headers or owning GPU resources.
   components. The fragment shader normalizes the direction.
 - `tests/android/android_core_app_test.c` compares the CPU row-vector result
   with the GLSL column-vector result for a non-symmetric sample, checks the
-  source body-group matrix/light fields, and verifies failure atomicity for invalid
-  light/aspect/body-transform inputs. `Android.mk`, `scripts/test_android_core.sh`, and
-  `scripts/check_android_env.sh` include/check the source and regression.
+  source body-group matrix/light fields, and verifies failure atomicity for
+  invalid light/aspect/body-transform inputs. `Android.mk`,
+  `scripts/test_android_core.sh`, and `scripts/check_android_env.sh`
+  include/check the source and regression. An isolated host Clang harness using
+  minimal camera/ABI stubs compiled this translation unit with
+  `-std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined` and passed its
+  matrix/validation checks. This is not a run of the repository host regression
+  runner or the Android NDK build.
 - This module is not yet called by the Android frame loop. It does not create a
   uniform buffer, descriptor pool/set, map GPU memory, submit commands, record
   timestamps, bind the graphics pipeline, or draw. The black clear remains
