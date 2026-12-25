@@ -448,33 +448,6 @@ No test passes unless the target environment actually executes it. Emulator/CI a
 30. Android Open Source Project, **libjnigraphics.map.txt** — AImageDecoder symbols exported by the libjnigraphics NDK library; introduction API levels are annotated in the symbol map。<https://android.googlesource.com/platform/frameworks/base/%2B/refs/heads/main/native/graphics/jni/libjnigraphics.map.txt>
 31. Android Open Source Project, **BufferQueue and Gralloc** — BufferQueue producer/consumer, Binder handle passing and gralloc buffer ownership。<https://source.android.com/docs/core/graphics/arch-bq-gralloc>
 
-## 26. 2026-12-25 Vulkan scene ABI-v3 and provisional HOSIERY reflection
-
-The 48-byte ABI-v2 vertex stream is unchanged. The overall scene ABI is v3
-because the std140 frame UBO now contains camera world position at byte 160 and
-has a total size of 176 bytes. The CPU builder computes the point as
-`focus - forward * distance`; the GLSL vertex/fragment blocks use the same
-five-member layout. Material push constants remain 32 bytes.
-
-The vertex shader consumes position, normal and layout auxiliary locations
-0/1/3; UV location 2 remains bound but is not yet consumed. The vertex stage
-passes world position, world normal and rest-wale direction. The HOSIERY
-fragment branch uses camera position, a wale/course tangent frame, anisotropic
-GGX distribution, height-correlated Smith geometry and Schlick Fresnel.
-Opaque materials retain Lambert shading.
-
-The current F0 and wale/course roughness inputs are provisional uncalibrated
-appearance values. This stage does not implement knit-footprint filtering,
-stretch-driven material response, yarn/fiber microstructure, pore transmission,
-spectral absorption, shadow integration or calibrated 120D optical properties.
-The alpha value remains a preview multiplier.
-
-The successful saved Debug build/device logs predate ABI-v3. The new source must
-pass the pinned NDK GLSL compiler, SPIR-V 1.3 validator, reflection checker,
-host tests, Debug/Release build and physical-device image comparison before
-being accepted. Detailed layout and ownership contracts are in
-`docs/android/IMPLEMENT_DETAIL.md` §22.15–22.16; actual evidence is in
-`docs/android/WORK_STATUS.md`.
 
 ## 15. Plan／Detail 的責任分配
 
@@ -703,3 +676,30 @@ scene; HOSIERY visual acceptance remains a separate later milestone.
   core host runner links `scene_abi.c`; the complete tests/checker/build still
   must be run for the current branch.
 
+## 26. 2026-12-25 Vulkan scene ABI-v3 and provisional HOSIERY reflection
+
+The 48-byte ABI-v2 vertex stream is unchanged. The overall scene ABI is v3
+because the std140 frame UBO now contains camera world position at byte 160 and
+has a total size of 176 bytes. The CPU builder computes the point as
+`focus - forward * distance`; the GLSL vertex/fragment blocks use the same
+five-member layout. Material push constants remain 32 bytes.
+
+The vertex shader consumes position, normal and layout auxiliary locations
+0/1/3; UV location 2 remains bound but is not yet consumed. The vertex stage
+passes world position, world normal and rest-wale direction. The HOSIERY
+fragment branch uses camera position, a wale/course tangent frame, anisotropic
+GGX distribution, height-correlated Smith geometry and Schlick Fresnel.
+Opaque materials retain Lambert shading.
+
+The current F0 and wale/course roughness inputs are provisional uncalibrated
+appearance values. This stage does not implement knit-footprint filtering,
+stretch-driven material response, yarn/fiber microstructure, pore transmission,
+spectral absorption, shadow integration or calibrated 120D optical properties.
+The alpha value remains a preview multiplier.
+
+The successful saved Debug build/device logs predate ABI-v3. The new source must
+pass the pinned NDK GLSL compiler, SPIR-V 1.3 validator, reflection checker,
+host tests, Debug/Release build and physical-device image comparison before
+being accepted. Detailed layout and ownership contracts are in
+`docs/android/IMPLEMENT_DETAIL.md` §22.15–22.16; actual evidence is in
+`docs/android/WORK_STATUS.md`.
