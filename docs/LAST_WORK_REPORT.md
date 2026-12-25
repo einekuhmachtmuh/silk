@@ -1,58 +1,52 @@
-# 本輪工作報告（2026-12-25：Vulkan GLSL toolchain 與 scene ABI v1）
+# 本輪工作報告（2026-12-25：Android SPIR-V runtime loader）
 
-分支：`native-armv8-dev`。
+分支：`native-armv8-dev`
+
+Implementation commit：e6899a8c9e9e251dee40d8e0a1a7a2df6152fd79  
+https://github.com/einekuhmachtmuh/silk/commit/e6899a8c9e9e251dee40d8e0a1a7a2df6152fd79
 
 ## 結論
 
-建立第一版 reproducible Vulkan GLSL→SPIR-V build stage，以及 C／GLSL／SPIR-V scene ABI v1。這是後續 Vulkan scene renderer 前的一個 hard gate；**尚未建立 Vulkan scene rendering**。現有 APK 的黑畫面仍是目前 clear-only surface/swapchain smoke 的預期結果。
+已把初始 scene shader ABI probe 的兩個 SPIR-V assets 接入 Android runtime：NativeActivity 將 `AAssetManager` 傳給 Vulkan smoke owner，loader 讀取 vertex／fragment modules 並呼叫 `vkCreateShaderModule`，模組由目前 `VkDevice` owner 管理，且於 device teardown 前銷毀。
+
+**這不是 scene renderer，也不會恢復可視畫面。** 沒有 descriptor、pipeline、GPU geometry buffers、draw commands 或 per-frame render loop；目前畫面仍預期為 clear-only black screen。
 
 ## Source changes
 
-- 新增 `shaders/vulkan/scene.vert`、`shaders/vulkan/scene.frag`：最小 directional-lit ABI probe，定義 position／normal vertex inputs、frame uniform、material push constants。
-- 新增 `src/renderer/vulkan/scene_abi.h/.c`：以 C11 `_Static_assert` 固定 vertex、frame UBO 與 push-constant host layouts；明確規定 column-major UBO 與 row-major camera MVP 轉換邊界。
-- 新增 `scripts/build_vulkan_shaders.sh`：依 host 與 pinned NDK revision 呼叫 NDK shader-tools 的 `glslc`／`spirv-val`，target Vulkan 1.1／SPIR-V 1.3；工具版本輸出完整保留於 build manifest。
-- 新增 `scripts/check_vulkan_shader_abi.py`：從 SPIR-V binary decorations 檢查 entry point、vertex/fragment locations、descriptor set/binding、Block member offsets、matrix layout 與 push-constant layout；產生含工具版本及 SHA-256 的 build manifest。
-- 修改 `scripts/build.sh`：將 generated SPIR-V 留在 build directory，再加入 APK `assets/shaders/`；若與既有 runtime asset 同名則 fail-fast。
-- 修改 `scripts/check_android_env.sh`：檢查 glslc／spirv-val、Python 3、GLSL source、ABI files 與 build integration。
-- 修改 `android/jni/Android.mk`：將 `scene_abi.c` 納入 Android native target。
+- 新增 `src/renderer/vulkan/scene_shader_modules.h/.c`：使用 `AAssetManager_open` 讀取 `shaders/scene.vert.spv` 與 `shaders/scene.frag.spv`；檢查 asset size 上限、4-byte word boundary、SPIR-V magic、版本 1.3、ID bound 與 schema word，再呼叫 `vkCreateShaderModule`。
+- Module pair 以 temporary state 建立；fragment module 建立失敗時銷毀已建立的 vertex module。CPU bytes 在建立 Vulkan object 後釋放。
+- 修改 `android_vulkan_smoke.h/.c`：將 modules 納入 device owner；device 建立後載入；teardown 在 `vkDestroyDevice` 前銷毀；bounded surface/swapchain retry 傳遞同一個 asset manager 並為新 device 重新載入。
+- 修改 `android_entry.c`：將 NativeActivity 的 `activity->assetManager` 傳入 smoke API，並檢查 activity/asset manager 可用性。
+- 修改 `android/jni/Android.mk`：加入新 loader source。
+- 修改 `scripts/check_android_env.sh`：檢查 loader files、Android.mk source registration、AAssetManager loading、VkShaderModule creation 及 NativeActivity call site。
 
-## ABI v1
+## 影響範圍與資源生命週期
 
-| Layout | Contract |
-|---|---|
-| Vertex | stride 24; location 0 position vec3 offset 0; location 1 normal vec3 offset 12 |
-| Frame UBO | set 0/binding 0, std140, size 160; mat4 offsets 0/64, vec4 offsets 128/144; column-major, MatrixStride 16 |
-| Material push constants | fragment stage, std430, size 32; vec4 offsets 0/16 |
+- 新增 source 只依賴 Android NDK Asset API、Android log 與 Vulkan API；沒有更動 portable CPU simulation、input ownership、scene geometry ownership 或 shader ABI layout。
+- Asset manager 不被長期保留；load 是同步操作，manager 生命週期仍由 NativeActivity 控制。
+- SPIR-V 資產在 APK 中既有的 `assets/shaders/` path 不變，未修改 build shader compiler/package scripts。
+- Module handles 是 device children，device owner 在 device teardown 前釋放；partial create failure 不會留下單一 module。
+- Surface recreation 目前會重建完整 device，因此 modules 隨 device 重建；沒有新增長生命週期 cache。
 
-Existing CPU scene geometry remains separate-array/SoA storage. Future renderer preparation must explicitly pack the streams; it must not cast borrowed source arrays as the interleaved vertex struct. Camera MVP returned by the current camera API is row-major and must be transposed before writing the column-major uniform.
+## 文件更新
 
-## Documentation
-
-- `android/ASSETS.md`：generated SPIR-V build/runtime path 與 source/runtime separation。
-- `docs/android/BUILD_ENVIRONMENT.md`：NDK shader-tools prerequisites、compile/validate/reflection/package contract，並更新現有 build/device evidence。
-- `docs/android/IMPLEMENT_PLAN.md`：更新 Phase 3/4 evidence，記錄 shader toolchain／ABI gate。
-- `docs/android/IMPLEMENT_DETAIL.md`：新增 §22，記錄 compiler、SPIR-V reflection、ABI v1 與 renderer boundary。
-- `docs/android/WORK_STATUS.md`：新增 §24，記錄本輪 scope、evidence 與 next gate；並更正 §23 的 log snapshot 敘述。
+- `android/ASSETS.md`：記錄 runtime asset path 與 loader 狀態。
+- `docs/android/IMPLEMENT_DETAIL.md`：新增 §22.4，記錄檔案檢查、module ownership、retry 與 pipeline validation 邊界。
+- `docs/android/IMPLEMENT_PLAN.md`：更新 Phase 4 的完成範圍與剩餘工作。
+- `docs/android/BUILD_ENVIRONMENT.md`：更新目前 logs 的實際內容，區分 shader ABI build evidence 與本輪 loader 尚未驗證的事實。
+- `docs/android/WORK_STATUS.md`：更新摘要與 §25 工作紀錄。
 - `docs/LAST_WORK_REPORT.md`：本文件完整覆寫。
 
-## Existing evidence reconciliation
+## Evidence and verification
 
-- Current `tests/compile.log` contains 105 lines and **does include `renderer_scene.c`** in its arm64-v8a Debug compile list. It records NDK 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0、shared-library link/install、APK alignment、v3 signature verification 與 package/ELF checks. It does not include this round's new `scene_abi.c` or the shader build stage; it does not prove Release build.
-- Current `tests/debug.log` contains 135 lines, UTC 2026-12-24T15:54:17Z, Xiaomi 22041219NY／Android 12 API 31／Mali-G57 MC2／Vulkan 1.1.177. It records CPU scene initialization, surface/swapchain smoke and resize, input-owner events, and a normal `SESSION_END status=normal reason=activity-destroyed`. It contains no scene draw/material output.
-- Both test logs were read but **not modified**. They are prior snapshot evidence, not this round's verification.
-
-## Verification state and limitations
-
-- Source implementation was committed on `native-armv8-dev` (implementation commit: `094daa639b9af75d0f8b7ab7cdb1bac827500c60`). Documentation and report are updated in the subsequent branch commit.
-- This execution environment has no local repository checkout, Android NDK, Android SDK/Build-Tools or adb. Therefore **no** local shell syntax/regression tests, Python ABI-parser run, glslc compile, spirv-val invocation, NDK Debug/Release build, APK packaging, install/launch or physical-device test was executed in this round.
-- The new C source and scripts have not been compiled/executed here. Static source review is not a substitute for the requested real toolchain run.
-- The shader pair is not loaded by the app. No VkShaderModule, descriptor, pipeline, GPU vertex/index buffer, draw command, continuous frame loop, texture loader or hosiery optical model was added. The display is still expected to remain black.
+- 已讀取 `docs/WORK_PROMPT.txt`、Android Plan/Detail、Vulkan optimization guide、legacy `SILK_REF.md)、實際 `silk.html` 相關 app source、現有 loader caller/owner/source graph，以及完整 `tests/compile.log` 和 `tests/debug.log`。
+- 保存的 `tests/compile.log` 記錄 NDK 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0；arm64-v8a Debug compile list 包含 `renderer_scene.c` 與 `scene_abi.c`，GLSL→SPIR-V 1.3／ABI reflection、兩個 APK SPIR-V assets、APK alignment、v3 signature 與 package/ELF checks 均有紀錄。它不包含本輪新增的 `scene_shader_modules.c`。
+- 保存的 `tests/debug.log` 時間為 2026-12-25T01:27:14Z，記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2／Vulkan 1.1.177、CPU scene startup、surface/swapchain smoke 與 resize recreation 成功、部分 input events，以及正常 `SESSION_END`。它沒有 shader-module creation 或 scene draw evidence。
+- 本工作執行環境沒有 repository checkout、Android NDK／SDK／Build-Tools 或 adb。因此沒有執行本輪 shell checker、GCC/Clang、NDK Debug／Release build、APK packaging、install/launch 或 physical-device test。靜態 source review 不能替代編譯或實機驗證。
+- `tests/compile.log` 與 `tests/debug.log` 均未修改；不得用其既有結果宣稱本輪 loader 已通過。
 
 ## Next gate
 
-1. On the pinned MSYS2 UCRT64 + NDK/SDK machine, run `bash scripts/build.sh debug`; verify GLSL compilation, SPIR-V validation/reflection, `scene_abi.c` compilation and APK shader entries.
-2. Run Release build with the configured signing key and verify no Debug profiler dependencies are introduced.
-3. Install the new Debug APK on the physical device and collect a fresh device-generated `debug.log`; this gate confirms platform regression only, not scene rendering.
-4. Implement runtime SPIR-V loading and Vulkan resource ownership, then static/dynamic geometry upload and synchronized draw passes. The first frame-preparation/draw change must include bounded Debug CPU instrumentation and fence-protected GPU timestamp queries in the same change set.
-
-Implementation commit: `094daa639b9af75d0f8b7ab7cdb1bac827500c60`.
+1. 在 pinned MSYS2 UCRT64／NDK 環境執行 `bash scripts/check_android_env.sh --build` 與 `bash scripts/build.sh debug`，確認新增 C source 可編譯並維持 APK SPIR-V entries。
+2. 實機安裝 Debug APK，確認 vertex／fragment 的 `vkCreateShaderModule` log、resize recreate、pause/resume 與正常 teardown。
+3. 接著建立 descriptor／pipeline layouts；再 pack/upload scene vertex/index buffers。第一個 frame preparation/draw change 必須同批加入 bounded Debug CPU scopes 與 fence-protected GPU timestamp ring。

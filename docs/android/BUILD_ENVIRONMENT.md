@@ -127,15 +127,15 @@ APK runtime asset path 以 `AAssetManager` root-relative path 表示，例如 `s
 
 Logger 不等到 shutdown 才第一次寫檔：啟動時寫入 `SESSION_BEGIN` 與系統快照，每個 lifecycle event 都 flush/fsync；`APP_CMD_PAUSE`／`APP_CMD_STOP` 會在離開畫面時留下可立即複製的紀錄。正常銷毀或 event-loop error 會寫入 `SESSION_END`。Crash／force-stop／LMK 等若未執行 finish，最後已 flush 的資料仍在但沒有結束標記；這不會指出確切原因，需查 Android tombstone／logcat。為保留 Android debuggerd，本 logger 不安裝會覆蓋系統 fatal-signal handlers 的自訂 handler。若 `tests/debug.log` 缺失、0 bytes、仍是舊檔或內容不完整，必須如實記錄，不能視為 PASS。助手不得代替使用者覆寫或生成這份實機紀錄。
 
-## 6. Current scaffold limitation
+## 6. Current scaffold and evidence boundary
 
-`tests/compile.log`（105 lines）記錄 Windows/MSYS2 host、NDK 30.0.16248370、SDK Platform 31、Build-Tools 37.0.0；arm64-v8a Debug compile list **包含 `renderer_scene.c`**，並有 shared-library link/install、APK ZIP alignment、apksigner v3 verification、package 與 ELF dynamic-section checks。此 log 不包含本輪新增的 `scene_abi.c`，亦沒有 GLSL/SPIR-V compile evidence；Release build 未由此 log 證明。
+The current saved `tests/compile.log` (105 lines) records Windows/MSYS2 UCRT64, NDK 30.0.16248370, SDK Platform 31 and Build-Tools 37.0.0. It includes the arm64-v8a Debug source list with `body_pose.c`, `renderer_scene.c` and `scene_abi.c`; the build output records Vulkan 1.1 GLSL compilation to SPIR-V 1.3, `spirv-val`/ABI reflection success, APK packaging of `assets/shaders/scene.vert.spv` and `scene.frag.spv`, ZIP alignment, apksigner v3 verification, and package/ELF checks. It does **not** contain the later `scene_shader_modules.c` source and therefore cannot prove this runtime loader compiles. It does not prove a Release build.
 
-`tests/debug.log`（135 lines，UTC 2026-12-24T15:54:17Z）記錄 Xiaomi 22041219NY／Android 12／API 31／AArch64／Mali-G57 MC2、Vulkan 1.1.177、CPU scene initialization/validation、surface/swapchain smoke 與 resize recreation，以及 CAMERA、STOCKING_DRAG、SKIRT_DRAG owner events。最後包含 `APP_CMD_DESTROY` 與 `SESSION_END status=normal reason=activity-destroyed`。這證明保存紀錄中的 NativeActivity session 正常結束，不代表有 scene geometry draw 或可視衣料變形。
+The current saved `tests/debug.log` is 2026-12-25T01:27:14Z (UTC), for Xiaomi 22041219NY / Android 12 / API 31 / AArch64 / Mali-G57 MC2 / Vulkan 1.1.177. It records successful CPU scene initialization, NativeActivity window initialization, Vulkan surface/swapchain smoke recreation, resize recreation, camera/stocking input events and `SESSION_END status=normal reason=activity-destroyed`. The opening Vulkan diagnostic block explicitly describes itself as physical-device diagnostics only; later NativeActivity events separately record the surface/swapchain smoke success. The log contains no shader-module creation or visible scene draw evidence.
 
-目前 CPU renderer inventory 已包含 11 個 non-owning mesh views。新增的 Vulkan scene shader pair 與 C ABI contract 只建立第一個 build/reflection gate：shader 尚未載入、沒有 VkShaderModule／descriptor／pipeline／GPU geometry buffer／draw command，也沒有 AAssetManager loader 或持續 render loop。因此黑畫面仍是預期行為。
+The runtime loader added after those logs reads the two packaged SPIR-V files through `AAssetManager` and calls `vkCreateShaderModule`; no saved build or device log yet verifies that source. Even after it is built, creating shader-module objects alone does not create descriptor sets, pipeline layouts, graphics pipelines, geometry buffers or draw commands. The CPU Choreographer callback still updates simulation only, while the Vulkan path remains the one-shot clear/present smoke; a black screen is therefore still expected.
 
-本次新增的 toolchain／ABI source 尚未由本工作環境實際執行。此環境沒有 repository checkout、Android NDK／SDK／Build-Tools 或 adb；`tests/compile.log` 與 `tests/debug.log` 均早於本次新增 source，不能代替本輪 build 或裝置驗證。
+This execution environment has no checked-out repository, Android NDK, SDK/Build-Tools or adb. No new build, static checker, APK package, install/launch or device test was executed here. Existing `tests/compile.log` and `tests/debug.log` were read but not modified; do not treat them as evidence for the newly added loader.
 
 官方參考：
 - Android NDK, **The ndk-build script** — https://developer.android.com/ndk/guides/ndk-build

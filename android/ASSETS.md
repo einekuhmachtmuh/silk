@@ -6,7 +6,7 @@ This directory is the source tree for files that must be available through Andro
 
 | Path | Contents | Status |
 |---|---|---|
-| `android/assets/shaders/` | Curated runtime SPIR-V modules not generated from repository shader sources | Directory reserved; initial scene SPIR-V is staged from `build/android/{debug,release}/shaders/` |
+| `android/assets/shaders/` | Vulkan runtime SPIR-V modules | Initial `scene.vert.spv` and `scene.frag.spv` are staged from `build/android/{debug,release}/shaders/` and loaded at Vulkan device startup |
 | `android/assets/textures/` | Android runtime texture payloads selected for the Vulkan renderer | Directory reserved; no Android texture payload is present yet |
 | `android/assets/data/` | Versioned static scene/material/configuration payloads read at runtime | Directory reserved; no runtime data payload is present yet |
 
@@ -14,12 +14,12 @@ This directory is the source tree for files that must be available through Andro
 
 - Authoring GLSL belongs under repository-level `shaders/vulkan/`; compiled SPIR-V belongs in the APK under `assets/shaders/`.
 - `scripts/build_vulkan_shaders.sh` invokes `glslc` and `spirv-val` from the pinned NDK's `shader-tools/<host>/` directory. It targets Vulkan 1.1, validates SPIR-V, then runs the ABI reflection checker.
-- The initial `scene.vert` / `scene.frag` pair is a minimal directional-lit ABI probe. It is not the final skin, skirt or hosiery material implementation and is not loaded by the application yet.
+- The initial `scene.vert` / `scene.frag` pair is a minimal directional-lit ABI probe. At device startup, `scene_shader_modules.c` opens `shaders/scene.vert.spv` and `shaders/scene.frag.spv` through `AAssetManager`, checks their SPIR-V 1.3 headers, and creates device-owned `VkShaderModule` objects. It is not the final skin, skirt or hosiery material implementation.
 - Generated `.spv` files and the scene ABI manifest remain under `build/android/{debug,release}/shaders/`; they are not committed to this source directory.
 - The C layout contract is in `src/renderer/vulkan/scene_abi.h`; SPIR-V reflection checks actual binary decorations against those layouts.
 - Legacy HLSL and D3D11 DXBC are not Android runtime assets.
 - Runtime asset paths are relative to the APK asset root. For example, `shaders/scene.vert.spv` maps to APK entry `assets/shaders/scene.vert.spv`.
-- Texture conversion, image decoding, Vulkan image upload, shader-module loading and graphics-pipeline creation remain separate implementation stages.
+- Texture conversion, image decoding and Vulkan image upload remain separate implementation stages. Descriptor layouts/sets, pipeline layouts, graphics-pipeline creation, vertex/index buffers and draw submission are not implemented.
 - Only regular files are staged from `android/assets/`. Symlinks and placeholder `.gitkeep` files are not copied.
 
-The shader pair and packaged modules do not imply that a Vulkan renderer, asset loader, material system or visible scene draw pass has already been implemented.
+The shader pair and packaged modules do not imply that a complete Vulkan renderer, general-purpose asset loader, material system or visible scene draw pass has been implemented. The current code creates two `VkShaderModule` objects but still uses the one-shot clear/present smoke.

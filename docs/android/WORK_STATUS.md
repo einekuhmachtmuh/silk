@@ -25,14 +25,14 @@
 | source 平台相依盤點 | 完成 | 依 include、型別、API 與模組責任分類 |
 | 建立本 branch | 完成 | 由 native-d3d11-stable-0.0 建立 |
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
-| Android ndk-build target | 已保存的 Debug build/package log 包含 body-pose 與目前 Android input source；本輪 renderer_scene 尚待重建 | tests/compile.log 記錄 arm64-v8a Debug compile/link、APK alignment、v3 signature 與 ELF/package audits，且 source list 包含 body_pose.c 與 Android input adapter；未包含本輪 renderer_scene.c；Release 未驗證 |
-| Android C source port | CPU scene/picker/drag、body pose/reflex/swing 已接線；renderer scene inventory 僅 source-level | CoreApp 整合 display-clock reflex、bilateral pose/collider transaction、1/90 s body swing 與 stocking/skirt solvers；新增 renderer_scene.c/.h 與 host regression wiring，尚未編譯或執行 |
-| Vulkan renderer | surface/swapchain smoke happy path 部分通過；CPU geometry inventory 已建立，未接入 Vulkan | Vulkan 1.1 surface/swapchain one-shot clear/present 與 resize recreation 有 Mali-G57 MC2 log；仍無 Vulkan scene upload、shader、graphics pipeline、material pass 或持續 render frame loop |
-| Android APK | 已保存的 Debug build/package evidence；本輪 inventory source 尚未重建 | tests/compile.log 確認 arm64-v8a .so、APK alignment、v3 signature 與 package checks，並包含 body_pose.c；不包含 renderer_scene.c，不能當成本輪新增 module 的 build proof；Release 未驗證 |
-| Android 實機測試 | 有真機 startup、Vulkan smoke/resize 與 input-owner event evidence；本輪 inventory 未實機驗證 | tests/debug.log 記錄 Xiaomi 22041219NY／Android 12／Mali-G57 MC2、CPU scene initialization、STOCKING_DRAG／SKIRT_DRAG／BLOCKED owner 與 DRAG_END；最後事件為 APP_CMD_STOP，沒有 SESSION_END，不能宣稱正常結束；沒有可視 geometry draw evidence |
-| Camera/garment touch input | source integration 與已保存裝置事件均存在；最新 renderer inventory 尚待重測 | debug.log 可見 CAMERA、STOCKING_DRAG、SKIRT_DRAG、BLOCKED 及 DRAG_END；該 log 不能證明本輪 renderer_scene source，也沒有可視 mesh deformation 測試 |
+| Android ndk-build target | 已保存的 Debug build/package log 包含 CPU renderer inventory、shader ABI；本輪 SPIR-V runtime loader 尚待重建 | `tests/compile.log` 記錄 arm64-v8a Debug compile/link、`renderer_scene.c`／`scene_abi.c`、GLSL/SPIR-V build/reflection、APK assets、alignment、v3 signature 與 ELF/package audits；不包含本輪 `scene_shader_modules.c`；Release 未驗證 |
+| Android C source port | CPU scene/picker/drag、body pose/reflex/swing 與 renderer inventory 已接線；runtime loader source 已新增，尚待編譯 | CoreApp 整合 display-clock reflex、bilateral pose/collider transaction、1/90 s body swing 與 stocking/skirt solvers；renderer_scene.c/.h 建立 11 mesh views，host regression wiring 存在；本輪新增 Android-specific loader 尚未 build/test |
+| Vulkan renderer | runtime SPIR-V asset loading 與兩個 VkShaderModule 已接入；仍是 clear-only smoke | `AAssetManager` 載入 vertex/fragment SPIR-V，建立模組並在 device teardown 前釋放；Mali-G57 MC2 的既有 log 證明上一版 surface/swapchain/clear smoke happy path，不證明本次 loader。仍無 descriptor/pipeline、GPU geometry upload、scene draw 或持續 render loop |
+| Android APK | 前一版 Debug build/package evidence 已包含 shader ABI、SPIR-V assets；本輪 loader source 尚未重建 | `tests/compile.log` 確認 arm64-v8a Debug compile/link、scene_abi.c、GLSL/SPIR-V ABI gate、APK 中兩個 shader assets、alignment、v3 signature 與 package checks；不包含本次 `scene_shader_modules.c`，Release 未驗證 |
+| Android 實機測試 | 既有 Xiaomi Android 12 session 正常結束；本輪 loader 未實機驗證 | `tests/debug.log`（2026-12-25T01:27:14Z）記錄 Mali-G57 MC2／Vulkan 1.1.177、CPU scene init、surface/swapchain 建立與 resize smoke 成功、camera/stocking input events 及 `SESSION_END status=normal`；沒有 shader-module 或 scene-draw evidence |
+| Camera/garment touch input | source integration；既有裝置 session 有部分輸入事件 | `debug.log` 有 CAMERA、STOCKING_DRAG 及 DRAG_END；這不是本輪 loader 的驗證，也不提供可見 mesh deformation 證據 |
 | CPU frame loop | Source 已接入 reflex／bilateral pose／body swing；新 snapshot 未驗證 | Choreographer timestamp → 0.055 s clamp → display-clock reflex/apply → 1/90 s body swing → stocking/contact → skirt → body transform/derived data；這仍是 CPU simulation frame loop，不是 Vulkan render loop |
-| 視覺／物理驗收 | 未執行 | Vulkan 尚無 scene draw/pipeline；衣料拖曳無可見 render output，Windows logs 不能代替 Android device evidence |
+| 視覺／物理驗收 | 未執行 | Vulkan 尚無 descriptor/pipeline 或 scene draw；衣料拖曳無可視輸出，Windows logs 不能代替 Android device evidence |
 
 
 
@@ -738,9 +738,10 @@ Implementation commit: e523015cc6ac2625e853a55c7845c34edd6d63ae — https://gith
 
 ### Verification boundary
 
-- Source／build scripts／documentation changes已寫入指定 branch；未執行 Python parser、glslc、spirv-val、NDK Debug／Release build、APK packaging 或 Android device run。
-- 本工作執行環境沒有 repository checkout、Android NDK／SDK／Build-Tools 或 adb，不能在此重現使用者的本機 build/device workflow。上一版 `tests/compile.log` 不含本輪新增 `scene_abi.c`；兩份 test logs 均未修改，也不能當成本輪 shader/ABI 驗證結果。
-- Shader pair 尚未由 app 載入；未建立 VkShaderModule、descriptor、pipeline、GPU buffer、draw/present 或 runtime asset loader。黑畫面仍是預期結果；本輪亦沒有實機畫面／效能驗收。
+- `tests/compile.log` 目前包含 NDK 30.0.16248370／SDK Platform 31／Build-Tools 37.0.0 的 arm64-v8a Debug compile/link、`scene_abi.c`、Vulkan 1.1 GLSL→SPIR-V 1.3 build/reflection、APK 中兩個 shader assets、ZIP alignment、v3 signature 與 package/ELF checks；這份 log 仍早於本節後續的 runtime loader source。
+- `tests/debug.log` 為 2026-12-25T01:27:14Z 的 Xiaomi 22041219NY／Android 12／Mali-G57 MC2 session，記錄 Vulkan 1.1.177、CPU scene initialization、surface/swapchain 與 resize smoke 成功、CAMERA／STOCKING_DRAG input events，以及正常 `SESSION_END`。沒有 shader-module 或 scene-draw evidence。
+- 上述 logs 僅證明其實際記錄的舊 snapshot 與事件；未執行本輪新增 loader 的 host/NDK build、APK packaging 或實機測試。這個工作環境沒有 repository checkout、Android NDK／SDK／Build-Tools 或 adb；兩份 user evidence logs 未修改。
+- 當時 shader pair 尚未載入；本節第 25 節記錄其後新增的 runtime loader，仍沒有 descriptor/pipeline、GPU buffer、draw/present 或可見 scene。黑畫面仍是預期結果。
 
 ### Next gate
 
@@ -748,3 +749,42 @@ Implementation commit: e523015cc6ac2625e853a55c7845c34edd6d63ae — https://gith
 2. 以同一工具鏈執行 Release build，確認 Debug profiler／diagnostics 不被引入。
 3. 將新 Debug APK 安裝至實機並取得全新 `debug.log`，確認既有 NativeActivity／Vulkan smoke 未受影響；此步仍不期待 scene 顯示。
 4. 下一階段才建立 AAssetManager／SPIR-V loader、Vulkan device-level shader/descriptor/pipeline resource owner、明確 static/dynamic GPU buffer upload 與 synchronization；首次 frame preparation/draw 必須同批加入 bounded CPU scopes 與 GPU timestamp ring。
+### Next gate
+
+1. 在 pinned MSYS2 UCRT64／NDK 環境執行 `bash scripts/check_android_env.sh --build` 與 `bash scripts/build.sh debug`，確認新增 `scene_shader_modules.c`、AAssetManager/Vulkan headers 與 APK asset lookup 整合可編譯並成功封裝。
+2. 以同一工具鏈執行 Release build，確認 loader 不引入 Debug-only dependencies。
+3. 將新 Debug APK 安裝至實機，核對兩個 `vkCreateShaderModule` 成功事件、surface resize recreation、pause/resume 與正常結束；由裝置產生新的 `debug.log`。
+4. 下一階段建立 descriptor/pipeline layouts、經 ABI pack 的 GPU geometry buffers 及明確 frame/resource synchronization；首次 frame preparation/draw 必須同批加入 bounded CPU scopes 與 fence-protected GPU timestamp ring。
+
+ 
+## 25. Android AAssetManager SPIR-V runtime loader（2026-12-25）
+
+Implementation commit: e6899a8c9e9e251dee40d8e0a1a7a2df6152fd79 — https://github.com/einekuhmachtmuh/silk/commit/e6899a8c9e9e251dee40d8e0a1a7a2df6152fd79
+
+### Source changes
+
+- 新增 `src/renderer/vulkan/scene_shader_modules.h/.c`，將 APK `assets/shaders/scene.vert.spv`、`scene.frag.spv` 讀取與 `VkShaderModule` 建立獨立封裝。
+- Loader 使用 `AAssetManager_open`／`AAsset_getLength64`／`AAsset_read`；拒絕空檔、非 4-byte alignment、超過 16 MiB、錯誤 SPIR-V magic/version、零 ID bound 或非零 schema word。此 runtime header guard 不替代 build-time `spirv-val` 與 binary ABI reflection。
+- Vertex module 先建立；fragment module 建立失敗會立即銷毀暫存 vertex module，避免部分成功洩漏。成功後將兩個 device-owned handles 交給 `SilkAndroidVulkanSmoke`，並在 `vkDestroyDevice` 前銷毀；CPU bytes 在 `vkCreateShaderModule` 後釋放。
+- `android_vulkan_smoke_create()` 新增 `AAssetManager` 參數；NativeActivity 從 `app->activity->assetManager` 傳入，bounded swapchain retry 同樣傳遞 manager。Device rebuild 時重新讀取 SPIR-V 並建立新 modules。
+- `android/jni/Android.mk` 納入新 C source；`scripts/check_android_env.sh` 加入 loader source、Android.mk、AAssetManager 與 `vkCreateShaderModule` integration checks。
+- 更新 `android/ASSETS.md`、`IMPLEMENT_DETAIL.md`、`IMPLEMENT_PLAN.md`、`BUILD_ENVIRONMENT.md` 與本文件；未修改 `tests/compile.log`、`tests/debug.log`、`silk.html`、legacy reference、HLSL 或 Windows D3D11 source。
+
+### Scope boundary
+
+- 這一步只建立兩個 `VkShaderModule`。沒有 `VkDescriptorSetLayout`／descriptor sets、`VkPipelineLayout`、graphics pipeline、vertex/index GPU buffers、draw commands、per-frame renderer 或 visible scene。
+- `vkCreateShaderModule` 成功不等於 shader 已完成 pipeline compilation/link validation；pipeline creation 與 shader interface validation 仍待實作。
+- 既有 one-shot clear/present smoke 保持不變；frame callback 仍只更新 CPU simulation，黑畫面仍為預期狀態。
+
+### Verification
+
+- 已對 source call graph 作靜態串接：NativeActivity asset manager → smoke API → retry path → asset loader → `vkCreateShaderModule`；device teardown → module destroy → device destroy。
+- 已檢查 partial creation failure cleanup、asset length/read bounds、SPIR-V word alignment/header checks，以及 `Android.mk`／static environment checker integration。
+- 本工作執行環境沒有 repository checkout、Android NDK／SDK／Build-Tools 或 adb，故未執行 shell/static checker、GCC/Clang、NDK Debug／Release build、APK packaging、install/launch 或實機測試。既有 `tests/compile.log` 與 `tests/debug.log` 是上一版程式碼的證據，不能當作本輪 loader 通過的證明；兩份 logs 未修改。
+- `tests/compile.log` 與 `tests/debug.log` 的既有內容可分別證明上一版 shader ABI/SPIR-V APK packaging，以及 Xiaomi Android 12 的 surface/swapchain/resize smoke 正常完成；不能推導本輪兩個 `VkShaderModule` 已在實機成功建立。
+
+### Next gate
+
+1. 在 pinned NDK／SDK 環境執行 `bash scripts/check_android_env.sh --build` 與 `bash scripts/build.sh debug`，確認新增 source 無 warning/error，且 APK 仍包含兩個 SPIR-V entries。
+2. 重新安裝 Debug APK，確認 logcat 有 vertex/fragment `VkShaderModule` 建立訊息，且 surface resize、pause/resume、shutdown cleanup 正常。
+3. 再建立 descriptor/pipeline layouts；之後才 pack/upload static scene vertex/index data。第一個 frame-preparation/draw commit 必須同批加入 Debug CPU scopes 與 GPU timestamp ring。

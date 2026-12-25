@@ -966,6 +966,14 @@ At the time of this document update, the existing CPU macro adapter is Debug-onl
 
 ### 22.3 Renderer boundary
 
-The shader pair is a minimal directional-lit ABI probe with linear RGBA material input and one opacity multiplier. It is not the final HOSIERY optical/material shader, does not sample textures, and does not implement per-leg far/near ordering, back/front passes, shadowing, skin receiver behavior, alpha blend state or color management. The build packages the validated modules but current Android code does not load them or create shader modules, descriptor sets, pipeline layouts, graphics pipelines, vertex buffers or draw commands. The expected display therefore remains the existing one-shot clear-only Vulkan smoke.
+The shader pair is a minimal directional-lit ABI probe with linear RGBA material input and one opacity multiplier. It is not the final HOSIERY optical/material shader, does not sample textures, and does not implement per-leg far/near ordering, back/front passes, shadowing, skin receiver behavior, alpha blend state or color management. Runtime shader-module creation does not add descriptor sets, pipeline layouts, graphics pipelines, vertex/index buffers or draw commands. The expected display therefore remains the existing one-shot clear-only Vulkan smoke.
 
-The first future command-recording/draw change must add bounded Debug CPU scopes and a fence-protected GPU timestamp query ring in the same implementation chunk, as required by §18.4. This ABI/toolchain step does not add frame preparation or rendering hot-path instrumentation.
+### 22.4 Runtime SPIR-V module loading
+
+- `src/renderer/vulkan/scene_shader_modules.c/.h` reads the two packaged assets with `AAssetManager_open`: `shaders/scene.vert.spv` and `shaders/scene.frag.spv`.
+- The loader bounds each asset to 16 MiB, requires a byte count divisible by four, checks the SPIR-V magic, exact version 1.3, nonzero ID bound and zero schema word, then passes the aligned word buffer to `vkCreateShaderModule`. Full instruction and interface validation remains the build-time responsibility of `spirv-val` and `check_vulkan_shader_abi.py`; the runtime header check is not a substitute.
+- The temporary vertex module is destroyed if fragment-module creation fails. On success the pair is transferred to the current Vulkan device owner in `android_vulkan_smoke.c` and destroyed before `vkDestroyDevice`; CPU asset buffers are freed immediately after the Vulkan calls. The `AAssetManager` itself remains owned by `ANativeActivity` and is not retained.
+- Surface recreation passes the same activity asset manager through the bounded retry path. The current smoke rebuilds its device as well as surface resources, so the shader modules are reloaded for the replacement device.
+- A successful `vkCreateShaderModule` only establishes that the module object was created. Shader compilation/linkage and stage-interface compatibility are not established until a graphics pipeline is created; no pipeline or scene draw exists yet.
+
+This loader-only step does not add frame preparation or command-recording hot-path work. The first future command-recording/draw change must add bounded Debug CPU scopes and a fence-protected GPU timestamp query ring in the same implementation chunk, as required by §18.4.
