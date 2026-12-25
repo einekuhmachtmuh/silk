@@ -247,7 +247,7 @@ Vulkan 的優勢在於明確資源與 command submission control，並不表示 
 - 以傳統 Vulkan 1.1 render pass/framebuffer 路徑作相容 baseline；dynamic rendering、descriptor indexing、buffer device address、subgroup 或 vendor extensions 只在 query 與實測後使用。
 - vkQueueWaitIdle／vkDeviceWaitIdle 僅用於明確 teardown 或極少數恢復流程，不得作 frame loop synchronization。
 
-截至 2026-12-25，source 已接入透明 HOSIERY bootstrap：CPU 讀取 SilkCamera 明確維護的 world-up yaw（不由 pitch pole 附近可能奇異的 forward 投影反推），依 legacy camera-yaw rule 將兩腿 far-to-near 排序；每腿 back-face pass 後接 front-face pass；因 Vulkan viewport 使用 negative height，transparent pipelines 設為 `VK_FRONT_FACE_CLOCKWISE`，opaque pipeline 的 no-cull state 不變；兩者均 alpha blend、depth-test on、depth-write off。Debug CPU command-record 與 GPU timestamp scopes 已獨立。ABI-v2 vertex stream 將 UV 與 HOSIERY rest-wale/stretch 傳入 pipeline；ABI-v3 frame UBO 加入 camera world position，GLSL 已使用 rest-wale tangent 建立 provisional anisotropic GGX dielectric reflection。UV、stretch.w、knit footprint、yarn texture、transmission model、shadow integration、sRGB/color management 與 optical reference-image acceptance 仍不存在。F0/roughness 與 preview alpha 均未校準。
+截至 2026-12-25，source 已接入透明 HOSIERY bootstrap：CPU 讀取 SilkCamera 明確維護的 world-up yaw（不由 pitch pole 附近可能奇異的 forward 投影反推），依 legacy camera-yaw rule 將兩腿 far-to-near 排序；每腿 back-face pass 後接 front-face pass；因 Vulkan viewport 使用 negative height，transparent pipelines 設為 `VK_FRONT_FACE_CLOCKWISE`，opaque pipeline 的 no-cull state 不變；兩者均 alpha blend、depth-test on、depth-write off。Debug CPU command-record 與 GPU timestamp scopes 已獨立。ABI-v2 vertex stream 將 UV 與 HOSIERY rest-wale/stretch 傳入 pipeline；ABI-v3 frame UBO 加入 orthographic camera-forward direction，GLSL 已使用 rest-wale tangent 建立 provisional anisotropic GGX dielectric reflection。UV、stretch.w、knit footprint、yarn texture、transmission model、shadow integration、sRGB/color management 與 optical reference-image acceptance 仍不存在。F0/roughness 與 preview alpha 均未校準。
 
 Vulkan pipeline 和 shader 先以 deterministic correctness 為主。之後再逐步評估 command buffer batching、state/pipeline sorting、instancing、render-target bandwidth、overdraw、early depth、shadow map resolution/filtering、texture format/ASTC、dynamic buffer strategy、descriptor update 和 transient attachment reuse。每次只改一組可量測變因。
 
@@ -679,15 +679,15 @@ scene; HOSIERY visual acceptance remains a separate later milestone.
 ## 26. 2026-12-25 Vulkan scene ABI-v3 and provisional HOSIERY reflection
 
 The 48-byte ABI-v2 vertex stream is unchanged. The overall scene ABI is v3
-because the std140 frame UBO now contains camera world position at byte 160 and
-has a total size of 176 bytes. The CPU builder computes the point as
-`focus - forward * distance`; the GLSL vertex/fragment blocks use the same
-five-member layout. Material push constants remain 32 bytes.
+because the std140 frame UBO now contains normalized camera-forward direction at byte 160 and
+has a total size of 176 bytes. The CPU builder copies the normalized camera forward direction; the GLSL
+fragment shader negates it for the constant orthographic view vector. The
+vertex/fragment blocks use the same five-member layout. Material push constants remain 32 bytes.
 
 The vertex shader consumes position, normal and layout auxiliary locations
 0/1/3; UV location 2 remains bound but is not yet consumed. The vertex stage
 passes world position, world normal and rest-wale direction. The HOSIERY
-fragment branch uses camera position, a wale/course tangent frame, anisotropic
+fragment branch uses the orthographic camera-forward direction, a wale/course tangent frame, anisotropic
 GGX distribution, height-correlated Smith geometry and Schlick Fresnel.
 Opaque materials retain Lambert shading.
 
