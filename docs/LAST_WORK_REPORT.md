@@ -4,106 +4,88 @@ Date: 2026-12-25
 
 ## Task
 
-1. Migrate all active MSYS2 host environment settings in `scripts/` from UCRT64 assumptions to MSYS2 CLANG64.
-2. Update the related core and operational documentation.
-3. Continue Vulkan scene-renderer implementation without overstating unverified build/device results.
+Continue the Android 12 / AArch64 implementation after the saved Debug APK and physical-device clear/swapchain smoke succeeded. Read the branch-specific work prompt first, implement the next safe Vulkan renderer milestone, and update the implementation/status documents without overstating validation.
 
-## Repository evidence read
+## Repository baseline and evidence read
 
-- Read `docs/WORK_PROMPT.txt`, `docs/LAST_WORK_REPORT.md`, `docs/android/WORK_STATUS.md`, `tests/compile.log`, and `tests/debug.log` before editing.
-- Current branch at start: `native-armv8-dev`.
-- `tests/compile.log` records a Windows-host NDK r30 Debug build for `arm64-v8a`, including `scene_gpu_geometry.c`, native shared-library link, APK ZIP alignment and APK Signature Scheme v3 verification. It is build/package evidence, not Release evidence.
-- `tests/debug.log` timestamp is `2026-12-25T04:43:54Z`; it records Xiaomi 22041219NY / Android 12 / API 31 / AArch64 / Mali-G57 MC2 / Vulkan 1.1.177, two scene-geometry upload smoke success events, input-owner events and `SESSION_END status=normal`. Its opening Vulkan probe description says no surface/swapchain, which conflicts with later event records; the inconsistency is retained and not silently resolved.
-- The user confirms that the Debug APK installed and launched on the physical phone and displayed the expected black/clear-only screen. This is consistent with the current source: no scene draw command is recorded.
+- Target branch: `native-armv8-dev`.
+- Starting HEAD: `fbd561e9702b3b2673110b4ee3f4b66d5f4585c9`.
+- Read `docs/WORK_PROMPT.txt`, `docs/LAST_WORK_REPORT.md`, `docs/android/WORK_STATUS.md`, `docs/android/IMPLEMENT_PLAN.md`, `docs/android/IMPLEMENT_DETAIL.md`, `docs/android/VULKAN_GL_OPT_GUIDE`, the Android legacy `SILK_REF.md`, `silk.html`, `tests/compile.log` and `tests/debug.log`.
+- Inspected the existing Vulkan smoke owner, swapchain/render-pass setup, graphics pipeline/layout, shader loader, ABI-v1 packer and GPU geometry owner, NDK source list, environment checker and NativeActivity call path. Reviewed the legacy HTML frame order to keep CPU simulation and GPU submission boundaries separate.
 
-## MSYS2 CLANG64 migration
+### Existing build/device evidence (predates this commit)
 
-Updated:
-- `scripts/check_android_env.sh`: accepts MSYS2 only when `MSYSTEM=CLANG64`; checks `/clang64/bin/clang.exe` and `clang++.exe`; host support message now names CLANG64.
-- `scripts/build_vulkan_shaders.sh`: direct invocation also rejects non-CLANG64 MSYS2 shells.
-- `scripts/test_host_common.sh`: prepends the CLANG64 bin directory, defaults ordinary MSYS2 host tests to `/clang64/bin/clang.exe`, verifies the selected compiler is Clang targeting `x86_64-w64-windows-gnu`, and retains compiler-rt runtime checks for ASan/UBSan.
-- The three host test runners continue to use the shared helper; their test source lists and test semantics are unchanged.
-- `scripts/build.sh` still uses the NDK Windows host tools through PowerShell at the existing wrapper boundary. The Android target remains NDK Clang for `aarch64-none-linux-android31`; it is not replaced with the CLANG64 host compiler.
+- `tests/compile.log` records a Windows-host NDK r30 Debug build for `arm64-v8a`: NDK 30.0.16248370, Android SDK Platform 31, SPIR-V 1.3 ABI validation, native `libsilk_android.so` link, APK ZIP alignment, ELF/package checks and APK Signature Scheme v3 verification. The saved package includes the existing `scene_gpu_geometry.c` bootstrap upload, but it does **not** include this commit's `scene_frame_slots.c/.h` or the later dynamic geometry update API. The log also records the then-current CLANG64 host core/jobs tests, including ASan/UBSan runs, as PASS. It is not Release evidence.
+- `tests/debug.log` timestamp: `2026-12-25T06:05:51Z`. It records Xiaomi 22041219NY / Android 12 / API 31 / AArch64 / Mali-G57 MC2 / Vulkan 1.1.177, two scene-geometry upload smoke successes, surface/swapchain creation, resize/input-owner events and `SESSION_END status=normal`. The initial physical-device probe states that the probe itself does not create a surface or swapchain; later NativeActivity events separately record their creation, so these are different stages rather than contradictory outcomes. The log contains no scene draw evidence.
+- The user reports that the saved Debug APK was installed and launched on the phone and showed the expected black/clear-only screen. This is the user's device result; it is consistent with the recorded smoke path, which does not draw the scene.
+- Both logs were left unchanged.
 
-Active scripts were searched for UCRT64/UCRT-specific references after the edits. The only remaining occurrence was a checker error string describing the Windows host guard; it was changed to CLANG64. No active script retains UCRT64 configuration.
+## Implementation in this commit
 
-## Documentation
+Implementation commit: [4e5c3bb0b68d96006561996d168afd19ea59f0e2](https://github.com/einekuhmachtmuh/silk/commit/4e5c3bb0b68d96006561996d168afd19ea59f0e2)  
+Parent: `fbd561e9702b3b2673110b4ee3f4b66d5f4585c9`
 
-Updated:
-- `docs/WORK_PROMPT.txt`
-- `docs/android/BUILD_ENVIRONMENT.md`
-- `docs/android/IMPLEMENT_PLAN.md`
-- `docs/android/IMPLEMENT_DETAIL.md`
-- `docs/android/WORK_STATUS.md`
+### New frame-slot synchronization owner
 
-The documents distinguish MSYS2 CLANG64 host tools from the Android NDK target compiler. Earlier dated UCRT64 entries in WORK_STATUS remain as historical records and are superseded by section 32.
+Added:
 
-## Vulkan implementation: dynamic geometry upload
+- `src/renderer/vulkan/scene_frame_slots.h`
+- `src/renderer/vulkan/scene_frame_slots.c`
 
-Added `silk_vk_scene_gpu_geometry_update()` to:
-- `src/renderer/vulkan/scene_gpu_geometry.h`
-- `src/renderer/vulkan/scene_gpu_geometry.c`
+The owner allocates two frame slots. Each slot owns a command pool and primary command buffer, an image-acquired binary semaphore, and an initially signaled fence. Swapchain-image synchronization is maintained separately: every swapchain image owns its own render-finished semaphore and a non-owning association to the fence of the submission that last used it.
 
-The new operation:
-- Validates the packed source geometry.
-- Requires matching aggregate counts and per-mesh topology/layout keys against the allocated owner.
-- Requires an existing host-visible allocation with a sufficient allocation size.
-- Maps the existing allocation, copies both vertex and index streams, and flushes the whole mapped allocation for non-coherent memory.
-- Publishes refreshed mesh range/bounds metadata only after the write/flush succeeds.
+Construction and per-image configuration publish their state only after successful completion; failure paths destroy resources already created. The destination is required to be zero-initialized. Destruction releases the per-image semaphores, frame fences/acquire semaphores/command pools and host arrays.
 
-Synchronization is explicit: the caller must ensure every submission reading the buffer has completed (normally via the frame-slot fence) before updating; future device reads must be submitted after the host write/flush. The helper does not insert queue-idle waits or submit commands.
+### Smoke-path integration
 
-This API is not yet connected to NativeActivity or a render loop. It does not implement a frame-slot ring, descriptor-set allocation, UBO upload, buffer binding, draw calls, dynamic frame scheduling or GPU timestamp profiling. The next frame-preparation/draw implementation must add the required bounded Debug CPU scopes and fence-protected GPU timestamp query ring in the same change.
+Updated `src/renderer/vulkan/android_vulkan_smoke.c`:
 
-## Recursive impact review
+1. Wait for the current frame-slot fence.
+2. Acquire a swapchain image using that slot's acquire semaphore.
+3. Wait for the acquired image's previous in-flight fence, if present.
+4. Reset the completed slot's command pool and record the existing clear render pass.
+5. Reset the slot fence immediately before queue submission.
+6. Submit while waiting on the slot's acquire semaphore and signaling the acquired image's render-finished semaphore.
+7. Associate the image with the submitted slot fence only after successful submission.
+8. Present while waiting on that image's render-finished semaphore.
 
-- Android.mk already includes `scene_gpu_geometry.c`; no build graph change was needed.
-- The update reuses the existing allocation and owner; it does not create or destroy Vulkan objects, alter CPU scene ownership, or retain pointers to the temporary packed geometry.
-- Mesh topology changes are rejected rather than silently overrunning the existing buffer or changing draw-range assumptions.
-- Both vertex and index streams are copied; no unverified assumption that topology indices remain unchanged is embedded in the update API.
-- Non-coherent flush uses offset zero and `VK_WHOLE_SIZE`, matching the existing allocation/map strategy.
-- Caller-side synchronization remains a hard precondition; this function is unsafe if invoked while a submitted command may still read the buffer.
-- No Windows/D3D11 source, shaders, CPU solver ordering, picking, input ownership, Android manifest, NDK flags, APK packaging or debug-log implementation was changed.
+The smoke owner now destroys frame-slot resources after the existing device-idle teardown gate and before destroying the device. Existing full surface/swapchain recreation rebuilds the entire owner, so the per-image fence associations do not outlive the fences they reference.
 
-## Verification and limitations
+This is still a **one-shot clear/present smoke test**. The existing `vkQueueWaitIdle` remains confined to that one-shot path; it is not a steady-state frame-loop design.
 
-- Static source review completed for the added API and its caller contract.
-- The environment checker was extended to require the new update function.
-- Active script paths were searched for UCRT64/UCRT configuration; none remain.
-- No local checkout, MSYS2 CLANG64 shell/compiler-rt, Android NDK/SDK/Build-Tools, PowerShell or adb is available in this execution environment. Therefore `bash -n`, host tests, ASan/UBSan, `check_android_env.sh`, Debug/Release build, APK packaging, installation and physical-device testing were not executed after these changes.
-- Existing `tests/compile.log` and `tests/debug.log` were read but not modified. They verify the earlier source snapshot only; they do not verify the new dynamic update API or the CLANG64 migration.
-- No new compile/test/device PASS is claimed.
+### Build checks and documents
 
-## Next verification and implementation gate
+- Added `scene_frame_slots.c` to `android/jni/Android.mk`.
+- Extended `scripts/check_android_env.sh` to require the new source/header and check the two-slot count, signaled fence creation, per-image presentation semaphores, image/fence tracking and acquired-image wait/reset path.
+- Updated `docs/android/IMPLEMENT_DETAIL.md` §22.8–§22.9 and `docs/android/WORK_STATUS.md` with the resource contract, saved-log timestamp and explicit validation boundary.
+- `docs/LAST_WORK_REPORT.md` is fully replaced by this report.
 
-Run in the user's MSYS2 CLANG64 shell:
+## Impact review
 
-```bash
-bash scripts/check_android_env.sh --build
-bash scripts/test_android_core.sh
-bash scripts/test_android_jobs.sh
-bash scripts/test_android_touch.sh
-SILK_TEST_SANITIZERS=1 bash scripts/test_android_core.sh
-SILK_TEST_SANITIZERS=1 bash scripts/test_android_jobs.sh
-SILK_TEST_SANITIZERS=1 bash scripts/test_android_touch.sh
-SILK_NDK_VERBOSE=1 bash scripts/build.sh debug
-SILK_NDK_VERBOSE=1 bash scripts/build.sh release
-```
+The changes are limited to the Vulkan smoke resource owner, its new synchronization module, the Android NDK source list, the Android environment checker and Android implementation/status documentation.
 
-Before wiring dynamic uploads into frames, implement a frame-slot resource owner and fence lifecycle. Then add descriptor allocation, aligned frame UBO update, vertex/index binding and indexed draw commands; the same implementation chunk must add bounded Debug CPU scopes and a fence-protected GPU timestamp query ring. Preserve the 11-mesh ordering/material metadata and do not present the ABI-probe shader as final HOSIERY optical rendering.
+No changes were made to CPU scene construction, the 1/90-second simulation order, physics/geometry algorithms, input ownership, scene ABI-v1 layouts, shader source/assets, descriptor/pipeline layouts, NativeActivity lifecycle/input code, package metadata, Windows/D3D11 code or historical logs. Dynamic geometry upload remains disconnected from the renderer. There is still no descriptor-set allocation, frame UBO upload, scene-buffer binding, indexed scene draw, project material pass or persistent Vulkan frame loop.
 
-## Commit trail
+## Source-level review
 
-Source/API commits:
-- `db8522e14a5133cbd5dbf5f6554b13f49b6c4f7c` — declare the fenced dynamic geometry update API.
-- `bfd9eb7b2c2e1939e8a66043b2a0354f3415dccf` — implement topology-checked dynamic GPU geometry upload.
-- `05651597ea6421b4a782e0a69de28de3587dce86` — validate mapped-memory properties.
-- `f535278a395479d04a9c89813d921a08c5979a08` — add environment-checker coverage.
+Reviewed the committed GitHub diff and fetched the resulting source blobs. Static source checks confirmed:
 
-MSYS2 host migration commits:
-- `b75b5152faf710beb17a3e5a677c0ad23e592392` — require CLANG64 in the Android environment checker.
-- `19a36136cc72d8c44b0515cd2c5d17262003cf96` — require CLANG64 for direct shader builds.
-- `f40269d80a2da0b430b9df671c85b6f3f295bda3` — use CLANG64 Clang for MSYS2 host regression tests.
-- `4f927a58fbcf593fe7123b72f98ab1a85a5135be` — remove the final UCRT wording from active scripts.
+- Public frame-slot declarations match the externally defined implementation functions.
+- The smoke owner no longer retains the old singleton command-pool/buffer, acquire/present semaphore and fence fields.
+- The acquisition, per-image fence wait, command-pool reset, command recording, fence reset, submit, image/fence association and present operations occur in the required order.
+- Present-wait semaphores are selected by acquired swapchain-image index, not frame-slot index.
+- Partial frame-slot construction and per-image semaphore configuration clean up objects already created.
+- Frame-slot teardown is ordered after the device-idle teardown call (or the existing device-lost path) and before device destruction.
+- The source-level delimiters are balanced; the NDK source list and static checker include the new module.
 
-Documentation commits include `e14cd907`, `856d96a1`, `cfafdbc0`, `18b22b4f`, `2ea52407`, `1db94479`, `cb66c4bd`, `eb843237`, `c80b045e`, `fbe8f634`, and `c3eeb02e`. The branch history is the authoritative complete per-file change record.
+These are static inspections only, not compiler or Vulkan runtime tests.
+
+## Verification not performed for this commit
+
+No NDK compile, APK packaging, host regression execution, `scripts/check_android_env.sh --build`, Vulkan validation-layer run, installation or physical-device run was performed after this source change.
+
+The available execution environment has no `ANDROID_SDK_ROOT`, `ANDROID_HOME`, `NDK_ROOT`, `ndk-build`, `adb` or installed Vulkan headers. A local clone attempt also failed because the execution environment could not resolve `github.com`. Therefore the saved compile/device logs cannot validate this commit, and the current source has not been rebuilt into the APK the user tested. No PASS is claimed for this commit.
+
+## Remaining renderer work
+
+The next renderer milestone is to connect the frame owner to a real frame-preparation/submission path: allocate/update the frame descriptor/UBO resources with device alignment requirements, bind the ABI-v1 geometry buffer, and issue indexed draws from the validated per-mesh ranges. Before introducing that frame-preparation/draw path, IMPLEMENT_DETAIL §18.4 must be implemented in the same change: bounded Debug CPU scope aggregation and a fence-protected GPU timestamp-query ring, with all profiling/query code compiled out of Release. The one-shot `vkQueueWaitIdle` must not migrate into the steady-state loop.
