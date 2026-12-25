@@ -449,19 +449,10 @@ grep -q 'SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT 120u' src/platform/android/androi
 grep -q 'p95=%.4f' src/platform/android/android_entry.c || fail "CPU profiling must report percentile summaries rather than only means/maxima."
 grep -q 'p95_ms=%.4f' src/renderer/vulkan/android_vulkan_smoke.c || fail "GPU profiling must report percentile summaries rather than per-frame logs."
 
-grep -q '^#if SILK_DEBUG
-info "This check does not establish that the selected NDK/SDK tools successfully compile or package the application."
-
- src/renderer/vulkan/android_vulkan_smoke.h || fail "The frame timing API must be Debug-only."
-grep -q '^typedef struct SilkAndroidVulkanFrameTimings' src/renderer/vulkan/android_vulkan_smoke.h || fail "Debug frame timing data structure is missing."
-grep -q '^#if SILK_DEBUG
-info "This check does not establish that the selected NDK/SDK tools successfully compile or package the application."
-
- src/renderer/vulkan/android_vulkan_smoke.c || fail "Vulkan timestamp state/commands must be compile-time gated by SILK_DEBUG."
-grep -q '^#if SILK_DEBUG
-info "This check does not establish that the selected NDK/SDK tools successfully compile or package the application."
-
- src/platform/android/android_entry.c || fail "Android CPU profiler state/commands must be compile-time gated by SILK_DEBUG."
+timing_header_section="$(sed -n '/^#if SILK_DEBUG$/,/^#endif$/p' src/renderer/vulkan/android_vulkan_smoke.h)"
+grep -q 'typedef struct SilkAndroidVulkanFrameTimings' <<< "$timing_header_section" || fail "The frame timing type must be inside the SILK_DEBUG header guard."
+grep -q '^#if SILK_DEBUG$' src/renderer/vulkan/android_vulkan_smoke.c || fail "Vulkan timestamp state/commands must be compile-time gated by SILK_DEBUG."
+grep -q '^#if SILK_DEBUG$' src/platform/android/android_entry.c || fail "Android CPU profiler state/commands must be compile-time gated by SILK_DEBUG."
 
 info "NDK project prerequisites found. Build orchestration can proceed."
 info "This check does not establish that the selected NDK/SDK tools successfully compile or package the application."
