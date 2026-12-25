@@ -46,8 +46,8 @@ allocation、UBO binding、owner cleanup、Vulkan smoke caller、build checker
    - `docs/android/IMPLEMENT_DETAIL.md` 新增 §22.13，說明
      Vulkan structure/function parameter 邊界及完整 resource-owner review。
    - `docs/android/IMPLEMENT_PLAN.md` 新增 §23。
-   - `docs/android/WORK_STATUS.md` 新增 §39。
-   - 本報告完整覆寫，記錄錯誤證據、修改、限制及 commit。
+   - `docs/android/WORK_STATUS.md` 新增 §39，記錄本輪 evidence。
+   - 本報告完整覆寫，記錄錯誤證據、修改、驗證與限制。
 
 ## Recursive impact review
 
@@ -71,11 +71,16 @@ allocation、UBO binding、owner cleanup、Vulkan smoke caller、build checker
 ## 驗證與限制
 
 - GitHub readback 確認修正後 source blob：
-  `81e6e81a140a389a30faab38393e802526894247`；
+  `a1e91d1c23d7d48dc1b7c4971be1158d595eb6f8`；
   不再包含非法 assignment，且保留正確的 allocation call。
 - GitHub readback 確認 checker blob：
   `445087701d6692f531ec9e8479bf7f84fdc7f950`；新增三項
   descriptor allocation source assertions。這是內容檢查，不代表已執行整個 checker。
+- Host-only C syntax reproduction 使用 Clang 17、Vulkan 規範中的結構欄位及
+  函式簽章；正確的 `pSetLayouts`／第三參數輸出陣列形式通過
+  `-std=c11 -Wall -Wextra -Wpedantic -Werror -fsyntax-only`；
+  負向測試如預期拒絕 `pDescriptorSets` member。這是最小 API
+  語法重現，不是實際 NDK header 或完整 Android source build。
 - 既有 `tests/compile.log` 為 226 lines，blob
   `e0045212995d88599fa833238365ec8cf65a37d1`；其 source snapshot
   不包含 `scene_frame_resources.c`，不可用來證明本修正或目前 source
@@ -87,12 +92,12 @@ allocation、UBO binding、owner cleanup、Vulkan smoke caller、build checker
   host regression、NDK Debug/Release compilation、APK packaging/install、Vulkan
   validation layer 或實機測試。不能宣稱 NDK build 已 PASS。
 - 必須在使用者的 MSYS2 CLANG64 環境重新執行
-  `bash scripts/build.sh debug`。該 build 若仍失敗，應以
+  `bash scripts/build.sh debug`。若仍失敗，應以
   `build/android/debug/ndk/ndk-build.log` 第一個 compiler diagnostic
-  判讀後續問題；本次已知的 `pDescriptorSets` 結構成員錯誤已在
-  source 中移除。
+  判讀後續問題；本次已知的 `pDescriptorSets` 結構成員錯誤已移除。
 
 ## 本輪 commits
 
 - [Fix Vulkan descriptor set allocation parameter usage](https://github.com/einekuhmachtmuh/silk/commit/8e7e4100f6a14b79b1162f1e7966b1299604bc3a)
 - [Use literal source assertions for Vulkan descriptor allocation](https://github.com/einekuhmachtmuh/silk/commit/112e1d23e5d08b8c81f48e3f8586a290260b308f)
+- [Record descriptor allocation syntax verification](https://github.com/einekuhmachtmuh/silk/commit/25d7cda464c4ddf0dffc353f15343a544bc98122)
