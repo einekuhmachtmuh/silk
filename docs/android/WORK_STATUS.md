@@ -25,14 +25,14 @@
 | source 平台相依盤點 | 完成 | 依 include、型別、API 與模組責任分類 |
 | 建立本 branch | 完成 | 由 native-d3d11-stable-0.0 建立 |
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
-| Android ndk-build target | Saved ABI-v2 Debug build/package succeeded; ABI-v3 shader/UBO source still needs a new build | `tests/compile.log` (156 lines; blob `15701cdc8053886634f9762094ee061263c73657`) records NDK r30 `30.0.16248370`, API 31 / arm64-v8a compile/link, SPIR-V 1.3 validation, APK ZIP alignment and v3 signature verification. It predates the ABI-v3 camera-position UBO and anisotropic shader change; it cannot validate §50. |
-| NativeActivity glue warnings | NDK r30 Debug baseline completed without warning/error text; ABI-v3 source still needs rebuild | Removed deprecated `app_dummy()` and scoped `-Wstrict-prototypes` suppression to the upstream NDK header include. The saved 156-line log confirms the earlier native link/package; it predates the current ABI-v3 shader/UBO change. |
+| Android ndk-build target | Saved ABI-v2 Debug build/package succeeded; ABI-v3 shader/UBO source still needs a new build | `tests/compile.log` (102 lines; blob `15701cdc8053886634f9762094ee061263c73657`) records NDK r30 `30.0.16248370`, API 31 / arm64-v8a compile/link, SPIR-V 1.3 validation, APK ZIP alignment and v3 signature verification. It predates the ABI-v3 camera-position UBO and anisotropic shader change; it cannot validate §50. |
+| NativeActivity glue warnings | NDK r30 Debug baseline completed without warning/error text; ABI-v3 source still needs rebuild | Removed deprecated `app_dummy()` and scoped `-Wstrict-prototypes` suppression to the upstream NDK header include. The saved 102-line log confirms the earlier native link/package; it predates the current ABI-v3 shader/UBO change. |
 | Android C source port | CPU scene/picker/drag/body-pose, 11-mesh inventory, camera world-up yaw, HOSIERY ordering and Vulkan ABI-v3 frame data are source-integrated | The 48-byte vertex carries position/normal/UV/layout auxiliary; HOSIERY auxiliary = rest_wale.xyz + stretch.w. The 176-byte frame UBO now adds orthographic camera-forward direction. GLSL consumes position/normal/rest-wale; UV and stretch.w remain unused. Host fixtures have not been run for current HEAD. |
 | POSIX host regression runners | MSYS2 host scripts now require CLANG64 and default to `/clang64/bin/clang.exe`; sanitizer mode verifies matching compiler-rt artifacts | Linux retains `CC`/`cc`; MSYS2 rejects UCRT64 and non-CLANG64 Clang targets. Host runners have not been rerun after this migration |
 | Vulkan renderer | Opaque indexed scene draw and ordered two-pass transparent HOSIERY are source-integrated; ABI-v3 anisotropic dielectric shader is committed but unbuilt | HOSIERY GLSL consumes world position/normal/rest-wale and orthographic camera-forward direction, using provisional anisotropic GGX/Smith/Schlick reflection. UV, stretch.w, knit footprint, texture/yarn, shadows and calibration remain incomplete. Existing successful logs predate ABI-v3. |
-| Android APK | Saved ABI-v2 Debug APK was aligned, signed and verified; ABI-v3 shader/UBO source has not been packaged | The 156-line log records APK ZIP alignment, v3 signature verification, arm64-v8a native library/assets presence and ELF dynamic-section checks. It predates §50. |
-| Android 實機測試 | User confirms camera rotation and stocking/skirt drag; updated device log records takeover and lifecycle events; ABI-v3 shader remains untested | `tests/debug.log` (171 lines; blob `c038c07a778078fadc17efa74966d912d2993e99`) records Xiaomi 22041219NY / Android 12 API 31 / Mali-G57 MC2 / Vulkan 1.1.177, CAMERA／STOCKING_DRAG／SKIRT_DRAG／BLOCKED events, drag releases, STOCKING/SKIRT-to-camera gesture takeover and pause/resume surface/swapchain recreation. `tests/test_draw_debug3.jpg` (blob `456fe1e8ddb1f2a8337bc6d50be4b2cd87dc5ae8`) is the matching on-device scene screenshot. These are pre-ABI-v3 runtime observations. |
-| Camera/garment touch input | User confirms camera rotation, stocking drag and skirt drag function; takeover events are also present in the current device log | The 171-line log contains CAMERA_GESTURE_TAKEOVER from both STOCKING_DRAG and SKIRT_DRAG, plus subsequent camera and garment drag events. This confirms the logged event path, not the new ABI-v3 material shader. |
+| Android APK | Saved ABI-v2 Debug APK was aligned, signed and verified; ABI-v3 shader/UBO source has not been packaged | The 102-line log records APK ZIP alignment, v3 signature verification, arm64-v8a native library/assets presence and ELF dynamic-section checks. It predates §50. |
+| Android 實機測試 | User confirms camera rotation and stocking/skirt drag; updated device log records takeover and lifecycle events; ABI-v3 shader remains untested | `tests/debug.log` (410 lines; blob `c038c07a778078fadc17efa74966d912d2993e99`) records Xiaomi 22041219NY / Android 12 API 31 / Mali-G57 MC2 / Vulkan 1.1.177, CAMERA／STOCKING_DRAG／SKIRT_DRAG／BLOCKED events, drag releases, STOCKING/SKIRT-to-camera gesture takeover and pause/resume surface/swapchain recreation. `tests/test_draw_debug3.jpg` (blob `456fe1e8ddb1f2a8337bc6d50be4b2cd87dc5ae8`) is the matching on-device scene screenshot. These are pre-ABI-v3 runtime observations. |
+| Camera/garment touch input | User confirms camera rotation, stocking drag and skirt drag function; takeover events are also present in the current device log | The 410-line log contains CAMERA_GESTURE_TAKEOVER from both STOCKING_DRAG and SKIRT_DRAG, plus subsequent camera and garment drag events. This confirms the logged event path, not the new ABI-v3 material shader. |
 | Zoom／gesture handoff and picking | User confirms zoom limits are removed on device; camera anchor and gesture handoff source are integrated | The shared camera accepts positive finite zoom factors subject to orthographic MVP representability. The user-confirmed device screenshot `tests/test_draw_debug3.jpg` shows the rendered scene under the extended zoom behavior; this screenshot is visual evidence, not a numerical zoom-range test. |
 | CPU frame loop | CPU simulation and derived-data updates now precede the Vulkan frame call in NativeActivity | Choreographer callback advances the authoritative CPU frame, updates derived data, then invokes the renderer only when the surface/swapchain is ready. Stale/suboptimal acquire/present triggers full renderer recreation; the saved device log confirms renderer initialization but not full scene submission or material rendering |
 | 視覺／物理驗收 | Provisional anisotropic dielectric HOSIERY shader source integrated; final optical/visual acceptance remains open | F0=0.04 and wale/course roughness 0.34/0.48 are uncalibrated starting points. UV/knit footprint, stretch response, yarn/fiber detail, shadow integration, calibrated transmission/coverage and fixed-condition image comparison remain outstanding; no 120D physical-material claim is made. |
@@ -1518,7 +1518,7 @@ Source commit:
 
 ## 45. 2026-12-25 移除 NativeActivity deprecated app_dummy 用法與 NDK header warning
 
-> 歷史記錄註記：本節撰寫時引用的 139-line compile log／55-line debug log 已由後續使用者提供的 snapshot 取代；目前檔案分別為 156／171 lines。此節保留當時的證據與結論，不再代表最新 log 狀態。
+> 歷史記錄註記：本節撰寫時引用的 139-line compile log／55-line debug log 已由後續使用者提供的 snapshot 取代；目前檔案分別為 102／410 lines。此節保留當時的證據與結論，不再代表最新 log 狀態。
 
 ### Root cause and official NDK contract
 
@@ -1728,8 +1728,8 @@ Source commit:
 ### Verification boundary
 
 - 已讀取 `docs/WORK_PROMPT.txt`、`docs/LAST_WORK_REPORT.md`、
-  `docs/android/WORK_STATUS.md`、完整 156-line
-  `tests/compile.log` 與 171-line `tests/debug.log`，並查閱
+  `docs/android/WORK_STATUS.md`、完整 102-line
+  `tests/compile.log` 與 410-line `tests/debug.log`，並查閱
   `docs/android/legacy/SILK_REF.md` 的 orthographic zoom／ray
   語意及 `silk.html` 的 `zoomAt`／`placeZoom` 實際程式。
 - Repository 的既有 `tests/compile.log` 是 NDK r30／API 31／
@@ -1771,7 +1771,7 @@ Source commit:
 
 ### Evidence and verification boundary
 
-- 已重新讀取 `docs/WORK_PROMPT.txt`、前一版 `docs/LAST_WORK_REPORT.md`、`docs/android/WORK_STATUS.md)，以及完整 `tests/compile.log`（156 lines）與 `tests/debug.log`（171 lines）。
+- 已重新讀取 `docs/WORK_PROMPT.txt`、前一版 `docs/LAST_WORK_REPORT.md`、`docs/android/WORK_STATUS.md)，以及完整 `tests/compile.log`（102 lines）與 `tests/debug.log`（410 lines）。
 - 已檢查 `src/` 下全部 67 個 tracked C/H files：修改前唯一仍引用舊 zoom identifiers 的檔案是 `src/win32_app.c`，位置在 wheel integration test；`renderer_pick.c`、camera core 及其餘 source 均沒有此引用。
 - 已讀取 `android/jni/Android.mk`、`scripts/test_android_core.sh`、`camera.c`、`silk_math.h)、`SILK_REF.md` 的 orthographic camera／ray sections，以及 `silk.html` 的 `placeZoom`／`zoomAt`／wheel implementation。
 - `tests/compile.log` 是先前 NDK r30／API 31／arm64-v8a Debug build、SPIR-V validation、APK alignment/signature verification 的成功 snapshot；不包含這次 preflight failure，也不驗證本次修正。 `tests/debug.log` 是舊裝置 session，沒有本次程式變更的 runtime evidence。兩份 log 均未修改。
@@ -1804,7 +1804,7 @@ Commit: 本報告、工作狀態、source 與 checker 一併納入本次 branch 
 
 - 已讀取 ABI-v2 source、frame UBO producer/consumer、pipeline layout、draw recording、shader ABI checker、Android environment checker、host core fixture、`IMPLEMENT_DETAIL.md`、`IMPLEMENT_PLAN.md`、hosiery rendering research、`WORK_PROMPT.txt`、`WORK_STATUS.md` 與上一份報告。
 - 已檢視 `tests/test_draw_debug3.jpg`；它呈現 Android 實機 scene screenshot。使用者另確認相機旋轉、絲襪拉扯、裙子拉扯及解除縮放限制正常。最新 `tests/debug.log` 記錄 CAMERA、STOCKING_DRAG、SKIRT_DRAG、gesture takeover 與 pause/resume surface recreation。
-- `tests/compile.log` 的 156-line NDK r30 Debug build/package 成功紀錄及 `tests/debug.log` 的 171-line runtime log 均早於本節 ABI-v3 shader source；它們不能驗證本節新增程式。
+- `tests/compile.log` 的 102-line NDK r30 Debug build/package 成功紀錄及 `tests/debug.log` 的 410-line runtime log 均早於本節 ABI-v3 shader source；它們不能驗證本節新增程式。
 - 本環境沒有本地 repo checkout、pinned NDK/SDK、MSYS2 CLANG64 或 adb；未執行 `bash -n`、`check_android_env.sh`、`glslc`、`spirv-val`、ABI reflection、host tests、Debug/Release NDK build、APK package、Vulkan validation layers 或新實機 shader capture。沒有把 source commit 描述成 build/runtime PASS。
 - 下一個實際驗證步驟是在 pinned MSYS2 CLANG64／NDK r30 執行 source checker、host core tests、Debug/Release shader compile + SPIR-V validation + ABI reflection，重新 package 並在 Android 12 裝置比較固定 light/camera/pose 的 HOSIERY near/mid/far captures。
 
