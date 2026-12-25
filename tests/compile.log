@@ -1,32 +1,47 @@
 [android-env] Host=windows
 [android-env] NDK revision=30.0.16248370
-[android-env] NDK clang: /e/android/ndk//toolchains/llvm/prebuilt/windows-x86_64/bin/clang
+[android-env] NDK clang: /e/android/ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/clang
 [android-env] Android SDK Platform=31
 [android-env] Android Build-Tools=37.0.0
-[android-env] Java runtime=/e/android/jdk-17.0.12//bin/java.exe
-[android-env] Keytool=/e/android/jdk-17.0.12//bin/keytool.exe
+[android-env] Java runtime=/e/android/jdk-17.0.12/bin/java.exe
+[android-env] Keytool=/e/android/jdk-17.0.12/bin/keytool.exe
+[android-env] NDK shader tools=/e/android/ndk/shader-tools/windows-x86_64
 [android-env] NDK project prerequisites found. Build orchestration can proceed.
 [android-env] This check does not establish that the selected NDK/SDK tools successfully compile or package the application.
+[vulkan-abi] SPIR-V 1.3 ABI verified; manifest=E:/android/silk/build/android/debug/shaders/scene-abi-manifest.txt
+[vulkan-shaders] target=vulkan1.1; SPIR-V=1.3; NDK=30.0.16248370
 make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= android_input.c
+[arm64-v8a] Compile        : silk_android <= camera.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
 [arm64-v8a] Compile        : silk_android <= math.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= android_entry.c
-make: Leaving directory 'E:/android/silk/android'
-make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= camera.c
-make: Leaving directory 'E:/android/silk/android'
-make: Entering directory 'E:/android/silk/android'
 [arm64-v8a] Compile        : silk_android <= touch_gesture.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= core_app.c
+[arm64-v8a] Compile        : silk_android <= android_input.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
 [arm64-v8a] Compile        : silk_android <= body_pose.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= android_entry.c
+In file included from jni/../../src/platform/android/android_entry.c:10:
+E:/android/ndk/build/../sources/android/native_app_glue/android_native_app_glue.h:342:10: warning: a function declaration without a prototype is deprecated in all versions of C [-Wstrict-prototypes]
+  342 | app_dummy();
+      |          ^
+      |           void
+jni/../../src/platform/android/android_entry.c:456:2: warning: 'app_dummy' is deprecated: Calls to app_dummy are no longer necessary. See https://github.com/android-ndk/ndk/issues/381. [-Wdeprecated-declarations]
+  456 |         app_dummy();
+      |         ^
+E:/android/ndk/build/../sources/android/native_app_glue/android_native_app_glue.h:340:5: note: 'app_dummy' has been explicitly marked deprecated here
+  340 |     deprecated("Calls to app_dummy are no longer necessary. See "
+      |     ^
+2 warnings generated.
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= core_app.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
 [arm64-v8a] Compile        : silk_android <= profile.c
@@ -41,16 +56,19 @@ make: Entering directory 'E:/android/silk/android'
 [arm64-v8a] Compile        : silk_android <= renderer_pick.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= renderer_scene.c
-make: Leaving directory 'E:/android/silk/android'
-make: Entering directory 'E:/android/silk/android'
 [arm64-v8a] Compile        : silk_android <= skirt.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= android_jobs.c
+[arm64-v8a] Compile        : silk_android <= geometry.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= geometry.c
+[arm64-v8a] Compile        : silk_android <= renderer_scene.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= scene_abi.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= android_jobs.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
 [arm64-v8a] Compile        : silk_android <= android_debug_scope.c
@@ -71,14 +89,20 @@ Verifying alignment of E:/android/silk/build/package/debug/silk-debug-aligned.ap
       49 AndroidManifest.xml (OK - compressed)
     1032 resources.arsc (OK)
    16384 lib/arm64-v8a/libsilk_android.so (OK)
+  403105 assets/ (OK - directory)
+  403178 assets/shaders/ (OK - directory)
+  403265 assets/shaders/scene.frag.spv (OK - compressed)
+  404298 assets/shaders/scene.vert.spv (OK - compressed)
 Verification successful
 Verifying alignment of E:/android/silk/dist/silk-debug.apk (4)...
       49 AndroidManifest.xml (OK - compressed)
     1036 resources.arsc (OK)
    16384 lib/arm64-v8a/libsilk_android.so (OK)
-  402994 META-INF/ANDROIDD.SF (OK - compressed)
-  403359 META-INF/ANDROIDD.RSA (OK - compressed)
-  404479 META-INF/MANIFEST.MF (OK - compressed)
+  403127 assets/shaders/scene.frag.spv (OK - compressed)
+  404160 assets/shaders/scene.vert.spv (OK - compressed)
+  404992 META-INF/ANDROIDD.SF (OK - compressed)
+  405460 META-INF/ANDROIDD.RSA (OK - compressed)
+  406579 META-INF/MANIFEST.MF (OK - compressed)
 Verification successful
 Verifies
 Verified using v1 scheme (JAR signing): false
@@ -100,5 +124,5 @@ V3.0 Signer: public key SHA-1 digest: d496dd6c239bc33fcf192ed1e619997d2a614342
 V3.0 Signer: public key MD5 digest: 8b4d8ac6af54e5f1003541306e0dccfc
 [android-build] debug APK: /e/android/silk/dist/silk-debug.apk
 [android-build] applicationId=com.github.einekuhmachtmuh.silk; ABI=arm64-v8a; minSdk/targetSdk=31/31
-[android-build] Packaged runtime assets: 0
+[android-build] Packaged runtime assets: 2
 [android-build] APK signature, ZIP alignment, native library/assets presence and ELF dynamic section checks passed.
