@@ -408,6 +408,8 @@ grep -q 'android.app.lib_name' android/AndroidManifest.xml || fail "Manifest mus
 grep -q 'android:theme="@android:style/Theme.Material.NoActionBar"' android/AndroidManifest.xml || fail "Manifest must use a framework theme; project AppTheme resource is not defined."
 
 grep -q 'scene_abi.c' android/jni/Android.mk || fail "Android.mk must compile the Vulkan scene ABI assertions."
+grep -q 'renderer/vulkan/scene_abi.c' scripts/test_android_core.sh || fail "Core host runner must link the Vulkan scene ABI version query."
+grep -q 'silk_vk_scene_abi_contract_version() == SILK_VK_SCENE_ABI_VERSION' tests/android/android_core_app_test.c || fail "Core host test must verify the runtime ABI version query."
 grep -q 'SILK_VK_SCENE_ABI_VERSION 2u' src/renderer/vulkan/scene_abi.h || fail "Vulkan scene vertex ABI must be version 2."
 grep -q 'sizeof(SilkVkSceneVertex) == 48u' src/renderer/vulkan/scene_abi.h || fail "Vulkan scene ABI-v2 stride must be 48 bytes."
 grep -q 'offsetof(SilkVkSceneVertex, uv) == 24u' src/renderer/vulkan/scene_abi.h || fail "Vulkan scene ABI-v2 UV offset must be 24 bytes."

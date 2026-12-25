@@ -1,5 +1,6 @@
 #include "core_app.h"
 #include "renderer_scene.h"
+#include "renderer/vulkan/scene_abi.h"
 #include "renderer/vulkan/scene_geometry_pack.h"
 #include "renderer/vulkan/scene_frame_uniform.h"
 #include "jobs.h"
@@ -939,7 +940,10 @@ static int silk_test_renderer_scene_geometry(const SilkCoreApp *app)
 
 int main(void)
 {
-	if (!silk_test_input_owner_classification() ||
+	if (!silk_test_check(
+			silk_vk_scene_abi_contract_version() == SILK_VK_SCENE_ABI_VERSION,
+			"runtime ABI contract version matches the declared C vertex layout") ||
+		!silk_test_input_owner_classification() ||
 		!silk_test_renderer_hosiery_order())
 		return 1;
 	SilkCoreApp app;

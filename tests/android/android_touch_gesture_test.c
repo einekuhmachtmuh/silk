@@ -334,6 +334,7 @@ static int silk_test_touch_zoom_float_boundaries(void)
 
 	if (!silk_camera_initialize(&camera))
 		return silk_test_touch_check(0, "camera initialization");
+	camera.overview_height = 4.0f;
 	before = camera;
 	if (silk_camera_zoom_by_factor_at(
 			&camera, FLT_TRUE_MIN, 200.0f, 150.0f,
@@ -341,6 +342,8 @@ static int silk_test_touch_zoom_float_boundaries(void)
 		!silk_test_touch_camera_equal(&camera, &before))
 		return silk_test_touch_check(0, "projection underflow is rejected without partial camera update");
 
+	camera.overview_height = 1.0f;
+	before = camera;
 	if (silk_camera_zoom_by_factor_at(
 			&camera, FLT_MAX, 200.0f, 150.0f,
 			SILK_TEST_TOUCH_VIEWPORT_WIDTH, SILK_TEST_TOUCH_VIEWPORT_HEIGHT) ||

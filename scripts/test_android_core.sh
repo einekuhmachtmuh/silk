@@ -36,6 +36,7 @@ compiler_flags+=( "${SILK_TEST_SANITIZER_FLAGS[@]}" )
 	"$repo_root/src/scene.c" \
 	"$repo_root/src/renderer_pick.c" \
 	"$repo_root/src/renderer_scene.c" \
+	"$repo_root/src/renderer/vulkan/scene_abi.c" \
 	"$repo_root/src/renderer/vulkan/scene_geometry_pack.c" \
 	"$repo_root/src/renderer/vulkan/scene_frame_uniform.c" \
 	"$repo_root/src/platform/android/android_jobs.c" \
