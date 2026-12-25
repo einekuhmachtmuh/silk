@@ -26,6 +26,7 @@
 
 #define SILK_ANDROID_VULKAN_LOG_TAG "SilkVulkanSmoke"
 #define SILK_ANDROID_VULKAN_DEBUG_SAMPLE_COUNT 120u
+#define SILK_ANDROID_VULKAN_HOSIERY_PREVIEW_OPACITY 0.50f
 
 typedef struct SilkAndroidVulkanSmoke
 {
@@ -38,6 +39,7 @@ typedef struct SilkAndroidVulkanSmoke
 	SilkVkSceneGpuGeometry scene_gpu_geometry[SILK_VK_FRAME_SLOT_COUNT];
 	SilkVkScenePipelineLayout scene_pipeline_layout;
 	VkPipeline scene_graphics_pipeline;
+	SilkVkSceneHosieryPipelines hosiery_pipelines;
 	VkQueue queue;
 	uint32_t queue_family_index;
 	uint32_t present_queue_family_index;
@@ -1664,9 +1666,17 @@ int silk_android_vulkan_smoke_render_frame(const SilkCoreApp *core_app)
 	SilkVkSceneGeometry packed_geometry = {0};
 	SilkRendererSceneGeometry scene_inventory = {0};
 	SilkVkFrameUniform frame_uniform = {0};
-	SilkVkMaterialPushConstants material = {
+	SilkVkMaterialPushConstants opaque_material = {
 		{ 0.64f, 0.62f, 0.58f, 1.0f },
 		{ 1.0f, 0.0f, 0.0f, 0.0f }
+	};
+	SilkVkMaterialPushConstants hosiery_material = {
+		{ 0.092f, 0.091f, 0.098f, 1.0f },
+		{ SILK_ANDROID_VULKAN_HOSIERY_PREVIEW_OPACITY, 1.0f, 0.0f, 0.0f }
+	};
+	SilkRendererSceneMeshRole hosiery_order[2] = {
+		SILK_RENDERER_SCENE_MESH_HOSIERY_LEFT,
+		SILK_RENDERER_SCENE_MESH_HOSIERY_RIGHT
 	};
 	const float light_direction[3] = { -0.73f, 0.52f, 0.87f };
 	VkSemaphore render_finished;
@@ -1675,6 +1685,7 @@ int silk_android_vulkan_smoke_render_frame(const SilkCoreApp *core_app)
 	uint32_t image_index = 0u;
 	uint32_t slot_index;
 	uint32_t mesh_index;
+	uint32_t hosiery_index;
 	uint32_t draw_count = 0u;
 	VkCommandBufferBeginInfo begin_info;
 	VkRenderPassBeginInfo render_pass_info;
@@ -1841,6 +1852,8 @@ int silk_android_vulkan_smoke_render_frame(const SilkCoreApp *core_app)
 #endif
 
 	if (!silk_renderer_scene_build_geometry(&core_app->scene, &scene_inventory) ||
+		!silk_renderer_scene_hosiery_order(
+			&core_app->camera, &hosiery_order[0], &hosiery_order[1]) ||
 		!silk_vk_scene_pack_geometry(&scene_inventory, &packed_geometry))
 	{
 		__android_log_write(
@@ -2045,8 +2058,8 @@ int silk_android_vulkan_smoke_render_frame(const SilkCoreApp *core_app)
 			silk_android_vulkan_smoke.scene_pipeline_layout.pipeline_layout,
 			VK_SHADER_STAGE_FRAGMENT_BIT,
 			0u,
-			(uint32_t)sizeof(material),
-			&material);
+			(uint32_t)sizeof(opaque_material),
+			&opaque_material);
 		vkCmdDrawIndexed(
 			frame_slot->command_buffer,
 			mesh->index_count,
@@ -2055,6 +2068,59 @@ int silk_android_vulkan_smoke_render_frame(const SilkCoreApp *core_app)
 			mesh->vertex_offset,
 			0u);
 		++draw_count;
+	}
+
+	for (hosiery_index = 0u; hosiery_index < 2u; ++hosiery_index)
+	{
+		const SilkRendererSceneMeshRole role = hosiery_order[hosiery_index];
+		const SilkVkSceneMeshRange *mesh =
+			&gpu_geometry->mesh_ranges[(uint32_t)role];
+		const uint32_t required_flags =
+			SILK_RENDERER_SCENE_MESH_FLAG_TRANSPARENT |
+			SILK_RENDERER_SCENE_MESH_FLAG_DOUBLE_SIDED |
+			SILK_RENDERER_SCENE_MESH_FLAG_DEPTH_WRITE_DISABLED;
+
+		if (mesh->role != role || mesh->index_count == 0u ||
+			(mesh->flags & required_flags) != required_flags)
+		{
+			__android_log_write(
+				ANDROID_LOG_ERROR,
+				SILK_ANDROID_VULKAN_LOG_TAG,
+				"Hosiery mesh range violates the transparent two-sided render contract.");
+			vkCmdEndRenderPass(frame_slot->command_buffer);
+			return SILK_ANDROID_VULKAN_FRAME_FATAL;
+		}
+
+		vkCmdPushConstants(
+			frame_slot->command_buffer,
+			silk_android_vulkan_smoke.scene_pipeline_layout.pipeline_layout,
+			VK_SHADER_STAGE_FRAGMENT_BIT,
+			0u,
+			(uint32_t)sizeof(hosiery_material),
+			&hosiery_material);
+		vkCmdBindPipeline(
+			frame_slot->command_buffer,
+			VK_PIPELINE_BIND_POINT_GRAPHICS,
+			silk_android_vulkan_smoke.hosiery_pipelines.back_faces);
+		vkCmdDrawIndexed(
+			frame_slot->command_buffer,
+			mesh->index_count,
+			1u,
+			mesh->first_index,
+			mesh->vertex_offset,
+			0u);
+		vkCmdBindPipeline(
+			frame_slot->command_buffer,
+			VK_PIPELINE_BIND_POINT_GRAPHICS,
+			silk_android_vulkan_smoke.hosiery_pipelines.front_faces);
+		vkCmdDrawIndexed(
+			frame_slot->command_buffer,
+			mesh->index_count,
+			1u,
+			mesh->first_index,
+			mesh->vertex_offset,
+			0u);
+		draw_count += 2u;
 	}
 	vkCmdEndRenderPass(frame_slot->command_buffer);
 
@@ -2090,7 +2156,7 @@ int silk_android_vulkan_smoke_render_frame(const SilkCoreApp *core_app)
 		__android_log_write(
 			ANDROID_LOG_ERROR,
 			SILK_ANDROID_VULKAN_LOG_TAG,
-			"Opaque scene draw list is empty; no indexed draws were recorded.");
+			"Scene draw list is empty; no indexed draws were recorded.");
 		return SILK_ANDROID_VULKAN_FRAME_FATAL;
 	}
 
@@ -2222,6 +2288,9 @@ void silk_android_vulkan_smoke_destroy(void)
 				silk_android_vulkan_smoke.device,
 				&silk_android_vulkan_smoke.scene_gpu_geometry[index]);
 		}
+		silk_vk_scene_hosiery_pipelines_destroy(
+			silk_android_vulkan_smoke.device,
+			&silk_android_vulkan_smoke.hosiery_pipelines);
 		silk_vk_scene_graphics_pipeline_destroy(
 			silk_android_vulkan_smoke.device,
 			&silk_android_vulkan_smoke.scene_graphics_pipeline);
@@ -2459,12 +2528,19 @@ static int silk_android_vulkan_smoke_create_internal(
 	}
 
 	if (!silk_vk_scene_graphics_pipeline_create(
-		silk_android_vulkan_smoke.physical_device,
-		silk_android_vulkan_smoke.device,
-		silk_android_vulkan_smoke.render_pass,
-		&silk_android_vulkan_smoke.scene_shader_modules,
-		&silk_android_vulkan_smoke.scene_pipeline_layout,
-		&silk_android_vulkan_smoke.scene_graphics_pipeline))
+			silk_android_vulkan_smoke.physical_device,
+			silk_android_vulkan_smoke.device,
+			silk_android_vulkan_smoke.render_pass,
+			&silk_android_vulkan_smoke.scene_shader_modules,
+			&silk_android_vulkan_smoke.scene_pipeline_layout,
+			&silk_android_vulkan_smoke.scene_graphics_pipeline) ||
+		!silk_vk_scene_hosiery_pipelines_create(
+			&silk_android_vulkan_smoke.physical_device,
+			silk_android_vulkan_smoke.device,
+			silk_android_vulkan_smoke.render_pass,
+			&silk_android_vulkan_smoke.scene_shader_modules,
+			&silk_android_vulkan_smoke.scene_pipeline_layout,
+			&silk_android_vulkan_smoke.hosiery_pipelines))
 	{
 		silk_android_vulkan_smoke_destroy();
 		return 0;

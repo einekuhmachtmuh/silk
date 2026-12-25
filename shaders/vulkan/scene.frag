@@ -20,6 +20,8 @@ layout(location = 0) out vec4 out_color;
 void main()
 {
 	vec3 normal = normalize(in_world_normal);
+	if (material_data.parameters.y > 0.5 && !gl_FrontFacing)
+		normal = -normal;
 	vec3 light_direction = normalize(-frame_data.light_direction.xyz);
 	float diffuse = max(dot(normal, light_direction), 0.0);
 	float ambient_intensity = max(frame_data.lighting.x, 0.0);
