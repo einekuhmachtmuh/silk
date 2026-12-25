@@ -428,9 +428,13 @@ grep -q 'mesh->side != expected_side' <<< "$renderer_frame_source" || fail "HOSI
 grep -q 'SILK_ANDROID_VULKAN_HOSIERY_PREVIEW_OPACITY 0.50f' src/renderer/vulkan/android_vulkan_smoke.c || fail "The uncalibrated preview opacity must remain explicit."
 grep -q 'silk_vk_scene_hosiery_pipelines_create' src/renderer/vulkan/android_vulkan_smoke.c || fail "The transparent HOSIERY pipeline pair must be created."
 grep -q 'silk_vk_scene_hosiery_pipelines_destroy' src/renderer/vulkan/android_vulkan_smoke.c || fail "The transparent HOSIERY pipeline pair must be destroyed."
+grep -q 'yaw_radians' src/camera.h || fail "Camera state must retain world-up yaw independently of pitch and roll."
+grep -q 'remainder(' src/camera.c || fail "Camera yaw accumulation must wrap large rotations."
+grep -q 'camera->yaw_radians' src/renderer_scene.c || fail "HOSIERY sorting must read the tracked world-up camera yaw."
 grep -q 'right_near_score = 0.78 \* sin(yaw) \+ 0.10 \* cos(yaw)' src/renderer_scene.c || fail "CPU HOSIERY sorting must preserve the legacy yaw expression."
 grep -q 'silk_renderer_scene_hosiery_order' tests/android/android_core_app_test.c || fail "Host regressions must exercise camera-relative HOSIERY ordering."
 grep -q 'camera roll does not change horizontal hosiery sorting' tests/android/android_core_app_test.c || fail "Host regression must cover roll-invariant leg sorting."
+grep -q 'near-vertical pitch preserves tracked world-up HOSIERY ordering' tests/android/android_core_app_test.c || fail "Host regression must cover stable ordering near a pitch pole."
 grep -q 'gl_FrontFacing' shaders/vulkan/scene.frag || fail "Transparent two-sided shading must correct back-face normals."
 if grep -Eq 'vkQueueWaitIdle|vkDeviceWaitIdle' <<< "$renderer_frame_source"; then fail "The steady-state Vulkan frame function must not use queue/device idle waits."; fi
 

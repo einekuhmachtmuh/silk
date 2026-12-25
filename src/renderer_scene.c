@@ -7,29 +7,19 @@ int silk_renderer_scene_hosiery_order(
 	SilkRendererSceneMeshRole *far_role,
 	SilkRendererSceneMeshRole *near_role)
 {
-	double camera_x;
-	double camera_z;
 	double yaw;
 	double right_near_score;
 
 	if (camera == NULL || far_role == NULL || near_role == NULL ||
 		far_role == near_role ||
-		!isfinite((double)camera->forward.x) ||
-		!isfinite((double)camera->forward.z))
+		!isfinite((double)camera->yaw_radians))
 	{
 		return 0;
 	}
 
-	/* Roll and pitch do not change the horizontal camera-heading projection. */
-	camera_x = -(double)camera->forward.x;
-	camera_z = -(double)camera->forward.z;
-	if (hypot(camera_x, camera_z) <= 1.0e-12)
-	{
-		return 0;
-	}
-
+	/* Explicit world-up yaw remains defined even at a pitch pole. */
+	yaw = (double)camera->yaw_radians;
 	/* Preserve silk.html's original rightIsNear yaw heuristic exactly. */
-	yaw = atan2(camera_x, camera_z);
 	right_near_score = 0.78 * sin(yaw) + 0.10 * cos(yaw);
 	if (right_near_score > 0.0)
 	{

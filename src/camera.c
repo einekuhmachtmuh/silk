@@ -5,6 +5,8 @@
 #include <math.h>
 #include <stddef.h>
 
+#define SILK_CAMERA_TWO_PI 6.283185307179586476925286766559
+
 static int silk_camera_quaternion_normalize(SilkQuaternion value, SilkQuaternion *result)
 {
 	double length_squared;
@@ -136,6 +138,7 @@ int silk_camera_initialize(SilkCamera *camera)
 		return 0;
 
 	initial.orientation = (SilkQuaternion){0.0f, 0.0f, 0.0f, 1.0f};
+	initial.yaw_radians = 0.0f;
 	initial.focus = (SilkVec3){0.0f, 2.36f, 0.0f};
 	initial.right = (SilkVec3){1.0f, 0.0f, 0.0f};
 	initial.up = (SilkVec3){0.0f, 1.0f, 0.0f};
@@ -159,11 +162,17 @@ int silk_camera_rotate(SilkCamera *camera, float delta_yaw_radians, float delta_
 	SilkQuaternion orientation;
 
 	if (camera == NULL ||
+		!silk_math_is_finite_float(camera->yaw_radians) ||
 		!silk_math_is_finite_float(delta_yaw_radians) ||
 		!silk_math_is_finite_float(delta_pitch_radians))
 		return 0;
 
 	candidate = *camera;
+	candidate.yaw_radians = (float)remainder(
+		(double)candidate.yaw_radians + (double)delta_yaw_radians,
+		SILK_CAMERA_TWO_PI);
+	if (!silk_math_is_finite_float(candidate.yaw_radians))
+		return 0;
 	if (!silk_camera_axis_angle_y(delta_yaw_radians, &yaw) ||
 		!silk_camera_axis_angle_x(-delta_pitch_radians, &pitch))
 		return 0;

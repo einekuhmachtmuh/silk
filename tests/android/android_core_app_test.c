@@ -755,6 +755,13 @@ static int silk_test_renderer_hosiery_order(void)
 			near_role == SILK_RENDERER_SCENE_MESH_HOSIERY_LEFT,
 			"camera roll does not change horizontal hosiery sorting"))
 		return 0;
+	if (!silk_test_check(
+			silk_camera_rotate(&camera, 0.0f, -1.56079632679f) &&
+			silk_renderer_scene_hosiery_order(&camera, &far_role, &near_role) &&
+			far_role == SILK_RENDERER_SCENE_MESH_HOSIERY_RIGHT &&
+			near_role == SILK_RENDERER_SCENE_MESH_HOSIERY_LEFT,
+			"near-vertical pitch preserves tracked world-up HOSIERY ordering"))
+		return 0;
 
 	return 1;
 }

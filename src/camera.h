@@ -19,6 +19,7 @@ typedef struct SilkQuaternion
 typedef struct SilkCamera
 {
 	SilkQuaternion orientation;
+	float yaw_radians; /* accumulated world-up yaw; independent of pitch/roll */
 	SilkVec3 focus;
 	SilkVec3 right;
 	SilkVec3 up;
