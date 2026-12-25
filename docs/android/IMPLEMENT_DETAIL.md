@@ -962,7 +962,7 @@ At the time of this document update, the existing CPU macro adapter is Debug-onl
 
 - C layouts are enforced by C11 `_Static_assert` in `scene_abi.h` and compiled into the Android native target through `scene_abi.c`.
 - Existing CPU scene data is SoA/non-interleaved. A future preparation stage must explicitly pack positions/normals into `SilkVkSceneVertex`; it must not cast or reinterpret borrowed CPU arrays as this struct.
-- `silk_camera_build_orthographic_mvp` emits the legacy row-major matrix convention. The GLSL uniform uses column-major matrices, so upload code must transpose the matrix explicitly and test known points before draw integration.
+- `silk_camera_build_orthographic_mvp` emits a row-major matrix for row-vector multiplication. `silk_vk_scene_frame_uniform_build` copies the 16 elements without reordering: when those bytes are interpreted as GLSL column-major storage, GLSL reads the mathematical transpose required for column-vector multiplication. Do not perform a second element-wise transpose. The portable regression compares both transforms on a non-symmetric sample point.
 - The frame UBO's base/ring offset must satisfy queried `minUniformBufferOffsetAlignment`; the C struct's natural alignment does not establish Vulkan descriptor-offset alignment. Push-constant range must be checked against `maxPushConstantsSize` before pipeline creation.
 
 ### 22.3 Renderer boundary
@@ -1042,3 +1042,44 @@ The bootstrap upload does not change the expected clear-only output. Debug/Relea
 - The association array stores non-owning fence handles. It must be cleared/recreated together with the swapchain image set, and must never outlive the frame-slot fences it references. Surface/swapchain recreation currently destroys and rebuilds the entire Vulkan smoke owner, satisfying that lifetime boundary.
 - `docs/android/VULKAN_GL_OPT_GUIDE` records the project-wide rule to use per-swapchain-image present semaphores and fence-governed slot reuse. Khronos' Vulkan Guide explains the semaphore-reuse hazard and the image-indexed solution: https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html. The Vulkan WSI specification also defines acquisition semaphore signaling and image acquisition synchronization: https://docs.vulkan.org/spec/latest/chapters/VK_KHR_surface/wsi.html.
 - Static source/environment-checker review is not runtime validation. No NDK build, validation-layer run, frame loop, or device test has been performed for this owner. The first later frame-preparation/draw change remains subject to §18.4's bounded Debug CPU scopes and fence-protected GPU timestamp query ring.
+
+
+### 22.10 CPU frame-uniform construction and matrix convention
+
+### 22.10 CPU frame-uniform construction and matrix convention
+
+`src/renderer/vulkan/scene_frame_uniform.c/.h` adds the pure-C
+`silk_vk_scene_frame_uniform_build()` helper. It builds the 160-byte
+`SilkVkFrameUniform` declared by `scene_abi.h` without including Vulkan
+runtime headers or owning GPU resources.
+
+- Input validation rejects null pointers, non-finite/non-positive aspect
+  ratios, non-finite or zero-length light directions, and negative/non-finite
+  ambient or diffuse intensities. The output is assigned only after the
+  complete temporary block has been built; a failure leaves the caller's
+  object unchanged.
+- The camera builder returns row-major bytes for row-vector multiplication.
+  GLSL interprets the same bytes as column-major, which makes the GLSL matrix
+  the mathematical transpose and preserves the same point transform when
+  multiplied by a column vector. The helper intentionally preserves element
+  order; callers must not transpose it again.
+- `body_model` is initialized to identity because the current CPU scene
+  geometry already reflects the evaluated body/pose transform. Applying a
+  second body transform would double-transform the scene. This assumption
+  must be revisited if geometry ownership later changes to body-local streams.
+- The helper writes a directional light with (w=0), ambient intensity in
+  `lighting.x`, diffuse intensity in `lighting.y`, and zeros the remaining
+  components. The fragment shader normalizes the direction.
+- `tests/android/android_core_app_test.c` compares the CPU row-vector result
+  with the GLSL column-vector result for a non-symmetric sample, checks the
+  identity/body/light fields, and verifies failure atomicity for invalid
+  light/aspect inputs. `Android.mk`, `scripts/test_android_core.sh`, and
+  `scripts/check_android_env.sh` include/check the source and regression.
+- This module is not yet called by the Android frame loop. It does not create a
+  uniform buffer, descriptor pool/set, map GPU memory, submit commands, record
+  timestamps, bind the graphics pipeline, or draw. The black clear remains
+  expected. When the builder is first called per frame as part of renderer
+  integration, the same change must include the bounded Debug CPU scopes and
+  fence-protected GPU timestamp ring required by §18.4; Release must compile
+  all profiling state and commands out.
+
