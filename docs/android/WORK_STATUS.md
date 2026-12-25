@@ -26,6 +26,7 @@
 | 建立本 branch | 完成 | 由 native-d3d11-stable-0.0 建立 |
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
 | Android ndk-build target | Pre-fix transparent-renderer Debug compile/link and APK package recorded; corrected HEAD still unbuilt | `tests/compile.log` (139 lines; blob `f0d9ee783c58cb8622a3e006f19c1ec123443d89`) includes the transparent pipeline/frame sources, arm64-v8a link, SPIR-V 1.3 validation, APK alignment and v3 signature. It also records the `VkPhysicalDevice *` / `VkPhysicalDevice` incompatible-pointer warning at `android_vulkan_smoke.c:2600`; the build did not use the new `-Werror` guard and is not evidence for the corrected source. The current branch HEAD has not been rebuilt |
+| NativeActivity glue warnings | Source cleanup committed; NDK build not rerun | Removed the deprecated `app_dummy()` call; locally suppresses only the old-style declaration warning emitted from the pinned NDK r30 glue header. `check_android_env.sh` verifies the NDK module's `-u ANativeActivity_onCreate` linker export, static-library import and absence of app-side call. No complete NDK build evidence exists for this revision |
 | Android C source port | CPU scene/picker/drag/body-pose, 11-mesh inventory, explicit camera world-up yaw state, legacy-compatible HOSIERY camera-order helper and host ordering fixtures are integrated | The packer still uploads ABI-v1 position/normal only. HOSIERY sorting consumes tracked yaw (stable at pitch poles), reproduces the legacy yaw score and validates left/right role mapping; host fixtures have not been run in this execution |
 | POSIX host regression runners | MSYS2 host scripts now require CLANG64 and default to `/clang64/bin/clang.exe`; sanitizer mode verifies matching compiler-rt artifacts | Linux retains `CC`/`cc`; MSYS2 rejects UCRT64 and non-CLANG64 Clang targets. Host runners have not been rerun after this migration |
 | Vulkan renderer | Opaque indexed rendering plus an ordered two-sided transparent HOSIERY bootstrap pass are source-integrated; this task fixed its pre-draw physical-device handle argument | HOSIERY uses per-leg far-to-near ordering, back-face then front-face draws, alpha blending, depth-test on/depth-write off. Preview opacity is an explicitly uncalibrated 0.50 constant. The pre-fix compile log contains the argument-type warning; the corrected HEAD has not been built or device-validated. No final yarn/UV/stretch/transmission shader or calibrated material exists |
@@ -1506,3 +1507,49 @@ Source commit:
 - 已以本機 Clang 最小 C typedef fixture 驗證：正確傳入 `VkPhysicalDevice` 可通過；傳入 `&VkPhysicalDevice` 在 `-Werror=incompatible-pointer-types` 下會成為 compile error。這是 compiler-flag／型別規則測試，不是本專案 NDK build。
 - 此執行環境沒有 local repository checkout、pinned Android NDK／SDK、MSYS2 CLANG64、PowerShell 或 adb；完整 `bash -n`、`scripts/check_android_env.sh --build`、NDK Debug／Release build、APK package/signature audit、install/launch、Vulkan validation layers 與實機測試均未執行。不得將修正後 source 標示為 build-PASS 或 device-PASS。
 - 現存 `tests/compile.log` 是修正前 build，仍保留其 warning；`tests/debug.log` 是本輪問題發生時提供的裝置紀錄，結尾沒有 SESSION_END。必須以修正後的 exact branch HEAD 重新建置、安裝並收集新的 device log；若仍退出，需同時取得 Android tombstone／logcat fatal-signal stack，才能繼續定位。
+
+
+## 45. 2026-12-25 移除 NativeActivity deprecated app_dummy 用法與 NDK header warning
+
+### Root cause and official NDK contract
+
+- `tests/compile.log` 為 139 lines，NDK revision `30.0.16248370`。`android_entry.c` 的 `app_dummy();` 呼叫產生 `-Wdeprecated-declarations`；同一個 NDK header 中 `void app_dummy();` 的舊式非 prototype declaration 另產生 `-Wstrict-prototypes`。第二個 warning 來自 NDK header，不是 project 自有 function declaration。
+- Pinned NDK r30 的 `sources/android/native_app_glue/Android.mk` 已匯出 `LOCAL_EXPORT_LDFLAGS := -u ANativeActivity_onCreate`，藉 linker undefined-symbol option 保留 NativeActivity glue entry。現有 app `Android.mk` 已用 `LOCAL_STATIC_LIBRARIES := android_native_app_glue` 並 import 此 module，因此不需要再呼叫 `app_dummy()` 來 anchor static library。
+- NDK r30 header deprecated attribute 的原文：`Calls to app_dummy are no longer necessary.`
+  - 核實翻譯：不再需要呼叫 `app_dummy()`。
+  - Official header: https://android.googlesource.com/toolchain/prebuilts/ndk/r30/+/refs/heads/androidx-lifecycle-release/sources/android/native_app_glue/android_native_app_glue.h
+- NDK r30 module 的原始 build flag：`LOCAL_EXPORT_LDFLAGS := -u ANativeActivity_onCreate`
+  - 意義：向 consuming target 匯出 linker 的 `-u` 選項，要求保留 `ANativeActivity_onCreate` symbol。
+  - Official module Android.mk: https://android.googlesource.com/toolchain/prebuilts/ndk/r30/+/refs/heads/androidx-lifecycle-release/sources/android/native_app_glue/Android.mk
+
+### Changes
+
+- `src/platform/android/android_entry.c`
+  - 移除 `android_main()` 中唯一的 `app_dummy();` 呼叫。
+  - NDK header include 前後使用 Clang diagnostic push/pop，只在該 include scope 忽略 `-Wstrict-prototypes`，處理 NDK r30 header 自身的舊式 prototype。沒有全域關閉 warning，也沒有忽略 deprecated warning。
+  - Commit `d8c8d935843837a878a566a4fe1988be5673cc78`.
+- `scripts/check_android_env.sh`
+  - 確認 NDK `android_native_app_glue/Android.mk` 存在且匯出 `-u ANativeActivity_onCreate`。
+  - 確認 app target 繼續 link/import `android_native_app_glue`、header-local pragma 存在，且 `android_entry.c` 不再呼叫 `app_dummy()`。
+  - Commits `8c6ad09bfd220358f87411e1fce53372a69c484a`、`fdea9aae049dfefddb0a889f96c46e8e1444b7b7`.
+- `docs/android/IMPLEMENT_DETAIL.md`: 補充 NDK linker retention 及 warning scope 規則。Commit `17e67db0227ae7efb78cacc600e6412fa4465845`.
+- `docs/android/IMPLEMENT_PLAN.md`: 補充 NativeActivity entry 的 NDK r30 linker retention contract。Commit `e3efda98d3afac705916fbdea8d27b9907d7fafe`.
+- `android/jni/Android.mk`、`android/jni/Application.mk` 不需修改：既有 static glue import 與 NDK toolchain 設定已正確；此次加入 checker 防止未來意外移除。
+
+### Recursive impact review
+
+- 確認 `android_main(struct android_app *)`、NativeActivity callback fields、poll loop、command/input handlers 與所有 lifecycle owner 不依賴 `app_dummy()` 的執行副作用；它只是舊 linker anchor。
+- 確認 app target 保持 `LOCAL_STATIC_LIBRARIES := android_native_app_glue` 及 `$(call import-module,android/native_app_glue)`；NDK r30 module 自身的 exported linker flag 保留 `ANativeActivity_onCreate`，沒有改用 `LOCAL_WHOLE_STATIC_LIBRARIES`、複製 glue source 或修改 NDK 安裝內容。
+- 確認 `-Wstrict-prototypes` 只在 `android_native_app_glue.h` include 範圍局部忽略；專案自有 C files 的 `-Wall -Wextra -Wpedantic` 與 warning policy 不變。沒有加入 `-Wno-deprecated-declarations` 或全域 `-Wno-strict-prototypes`。
+- 檢查 NativeActivity manifest/library name、Android.mk source graph、Application.mk C11/ABI/optimization flags；沒有修改 app entry symbol、ELF export configuration、runtime dependencies、lifecycle/input、Vulkan renderer、CPU simulation 或資產。
+- `tests/compile.log`、`tests/debug.log` 均保持原樣；沒有用舊 log 冒充修正後 NDK/device evidence。
+
+### Verification and limitations
+
+- 已讀取完整 `tests/compile.log`（139 lines）與 `tests/debug.log`（55 lines），以及既有工作報告、工作狀態、WORK_PROMPT、Android implementation plan/detail。
+- 已核實官方 NDK r30 header 的 deprecated attribute，及同版 `android_native_app_glue/Android.mk` 的 exported linker flag；來源網址如上。
+- 已以本機 Clang 最小 C fixture 測試：局部 pragma 可抑制 NDK header 的 `-Wstrict-prototypes`；若保留 deprecated call，`-Werror=deprecated-declarations` 仍會使 compilation 失敗。這不是本專案 NDK compilation。
+- 已從 GitHub 讀回修改後的 entry source、environment checker 及文件；source 不再包含 app-side `app_dummy()` 呼叫，linker anchor 與 static-module assertions 已加入 checker。
+- 完整 `bash -n scripts/check_android_env.sh`、`scripts/check_android_env.sh --build`、NDK Debug/Release build、APK packaging/link-symbol audit、實機 install/launch 均未執行。此環境沒有 repository checkout、NDK/SDK、MSYS2 CLANG64 或 adb；因此不能聲稱 warnings 已由本專案完整 NDK build 驗證為零。
+- 下一次在 pinned NDK r30 host 執行 environment checker 及 Debug/Release rebuild；檢查 `android_entry.c` 不再出現這兩項 warnings，並確認 final shared library 仍匯出 `ANativeActivity_onCreate`。不要覆寫舊 `tests/compile.log`，須由真實新 build 產生新 log。
+
