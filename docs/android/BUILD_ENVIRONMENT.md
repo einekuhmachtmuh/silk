@@ -55,7 +55,7 @@ Build-time shader ABI reflection also requires `python3` on PATH. This is a host
 ## 3. Build layout and commands
 
 Native build files：
-- `android/jni/Application.mk`：`APP_ABI=arm64-v8a`、`APP_PLATFORM=android-31`、`APP_STL=none`。
+- `android/jni/Application.mk`：`APP_ABI=arm64-v8a`、`APP_PLATFORM=android-31`、`APP_STL=none`，以及 C-only project flag `APP_CONLYFLAGS += -O3`。
 - `android/jni/Android.mk`：single `silk_android` shared library、explicit Android entry／pthread jobs／CPU scene／Vulkan smoke／scene ABI／shader-module／pipeline-layout／graphics-pipeline source list、Debug-only diagnostics source、NDK `android_native_app_glue` 與 `-lvulkan` loader link；`src/` 會加入 include path。Android Bionic pthread 由 `libc.so` 提供，不額外 link `-lpthread`。
 - `scripts/check_android_env.sh` 檢查 Android jobs／scene ABI source graph、GLSL sources、shader scripts，以及 pinned NDK 的 `glslc`／`spirv-val`；此靜態檢查不代替實際 shader compile 或 NDK compiler build。
 - `android/AndroidManifest.xml`：NativeActivity、native library name、minSdk baseline。
@@ -77,9 +77,11 @@ Debug 設 `NDK_DEBUG=1`、`SILK_DEBUG=1`、`SILK_BUILD_TESTS=0`，產生 debugga
 
 ### Native C optimization contract
 
-- `scripts/build.sh debug|release` 都記錄 `NDK_C_OPTIMIZATION=-O3`；`android/jni/Android.mk` 在 Debug／Release 條件式 flags 之後，對 `silk_android` module 追加 `LOCAL_CFLAGS += -O3`。
-- NDK 的 mode defaults 本身不是 O3：官方 `ndk-build` 文件說明 `NDK_DEBUG=1` 對應 `-O0`、`NDK_DEBUG=0` 對應 `-O2`。本專案的最後 module-specific flag 為 `-O3`；Android NDK `Application.mk` 文件亦說明 module-specific flags 會晚於 project-wide flags 出現在 compiler command。Debug 的 `SILK_DEBUG=1`、debug symbols 與 debuggable APK 設定仍保留，只有 C optimization level 使用 O3。
-- `SILK_NDK_VERBOSE=1` 會將 `V=1` 傳給 ndk-build，顯示實際 compiler command lines。下一次 Debug／Release build 應檢查每個 C compile command 的最後一個 `-O` option 是 `-O3`；目前保存的 `tests/compile.log` 沒有 verbose compiler command，因此只能確認 repository build configuration，不能宣稱已由該 log 實證實際 invocation。
+- Debug／Release 均以 `APP_CONLYFLAGS += -O3` 設定 C translation units 的 optimization level；此 project-wide flag 放在 `android/jni/Application.mk`，不放在 `Android.mk`。`scripts/build.sh` 的 `build-config.txt` 記錄 `NDK_C_OPTIMIZATION=-O3` 及其設定來源。
+- NDK 的 mode defaults 本身不是 O3：官方 `ndk-build` 文件說明 `NDK_DEBUG=1` 對應 `-O0`、`NDK_DEBUG=0` 對應 `-O2`。官方 `Android.mk` 文件建議不要在該檔修改 optimization/debugging level；`APP_OPTIM` 只接受 `debug` 或 `release`，不能指定數值等級。
+- NDK r30 的 `build/core/definitions.mk` 將 C compile flags 排成 `TARGET_CFLAGS` → `NDK_APP_CFLAGS` → `NDK_APP_CONLYFLAGS` → `LOCAL_CFLAGS` → `LOCAL_CONLYFLAGS`。本專案目前未在後兩個 module-specific flag 中設定另一個 optimization level，因此 `APP_CONLYFLAGS += -O3` 覆蓋 mode default；Debug 的 `NDK_DEBUG=1`、`SILK_DEBUG=1`、debug symbols 與 debuggable APK 設定仍獨立保留。這不代表 Debug binary 仍是未最佳化的 `-O0`。
+- `scripts/check_android_env.sh` 驗證 O3 只在 `Application.mk` 設定，並先移除 `Android.mk` 的註解再檢查是否有 module-level optimization override，避免註解文字誤觸發。NDK r30 source-order 判讀以本專案 pin 的 NDK revision `30.0.16248370` 為基準。
+- `SILK_NDK_VERBOSE=1` 會將 `V=1` 傳給 ndk-build。下一次 Debug／Release build 應檢查每個 C compile command：其最後一個 `-O` option 預期為 `-O3`。保存的 `tests/compile.log` 沒有 verbose compiler commands，不能用它反推先前 APK 的實際 optimization level。
 
 Release signing variables：
 - `SILK_RELEASE_KEYSTORE`

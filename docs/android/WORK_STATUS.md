@@ -25,7 +25,7 @@
 | source 平台相依盤點 | 完成 | 依 include、型別、API 與模組責任分類 |
 | 建立本 branch | 完成 | 由 native-d3d11-stable-0.0 建立 |
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
-| Android ndk-build target | Source graph 已加入 SPIR-V loader、descriptor/pipeline layout 與 graphics pipeline；現有 log 尚未覆蓋最新兩個 pipeline source | `tests/compile.log` 為舊 Debug build，含 `scene_shader_modules.c`，但不含 `scene_pipeline_layout.c`／`scene_graphics_pipeline.c`；沒有 V=1 compiler command lines。Repository 設定 Debug／Release module flags 均追加 `-O3`；Release build 尚無 evidence |
+| Android ndk-build target | Source graph 已加入 SPIR-V loader、descriptor/pipeline layout 與 graphics pipeline；C optimization 設定改由 Application.mk 的 `APP_CONLYFLAGS` 管理 | `tests/compile.log` 為舊 Debug build，含 `scene_shader_modules.c`，但不含 `scene_pipeline_layout.c`／`scene_graphics_pipeline.c`；沒有 V=1 compiler command lines。Repository 設定 Debug／Release C compilation 均透過 `APP_CONLYFLAGS += -O3`；本輪未執行 NDK build，Release build 尚無 evidence |
 | Android C source port | CPU scene/picker/drag、body pose/reflex/swing 與 renderer inventory 已接線；本輪只增加 Vulkan pipeline 初始化，不更動 CPU core | CoreApp／11-mesh inventory 與原有 host test wiring 不變；本輪 graphics-pipeline source 尚未由 NDK compiler 驗證 |
 | Vulkan renderer | 已有 shader modules、descriptor-set/pipeline layouts 與 ABI-probe graphics-pipeline source；仍是 clear-only smoke | Graphics pipeline 在 render pass 建立後創建並在相依物件之前銷毀；沒有 descriptor set、GPU geometry upload、pipeline bind、draw command 或持續 render loop。黑畫面仍是預期結果 |
 | Android APK | 已保存 APK 是更早 source snapshot；本輪新 pipeline source 未封裝 | `tests/compile.log` 不包含 layout／graphics-pipeline modules；不能證明本輪 APK build、sign、alignment 或 ELF audit |
@@ -793,13 +793,13 @@ Implementation source commit: [61ce40eb59f69555abbf50af78190392cc01a248](https:/
 - Vertex ABI 與 `scene_abi.h` 一致：binding 0 stride 24 bytes；location 0/1 均為 `VK_FORMAT_R32G32B32_SFLOAT`，offset 由 `offsetof(SilkVkSceneVertex, position/normal)` 取得。建立前 query device vertex-input limits 與該 format 的 vertex-buffer feature。
 - Fixed-function state 僅作 ABI probe：triangle list、fill/no cull、single sample、無 depth attachment 的 depth test/write disabled、blend disabled、dynamic viewport/scissor。不是透明 HOSIERY 或最終材質 pipeline。
 - `android_vulkan_smoke.c` 在 swapchain render pass 建立後創建 pipeline；teardown 在 pipeline layout、shader modules 與 render pass 前銷毀。bounded full-device recreation 會重新建置。
-- 更新 Android.mk source graph、environment checker、BUILD_ENVIRONMENT、IMPLEMENT_PLAN、IMPLEMENT_DETAIL 與本文件。Debug／Release 的 `-O3` 設定原本已存在，本輪只把 NDK defaults／module flag precedence／verbose verification 方法寫清楚；未重複改動 optimization flags。
+- 更新 Android.mk source graph、environment checker、BUILD_ENVIRONMENT、IMPLEMENT_PLAN、IMPLEMENT_DETAIL 與本文件。當時 O3 仍在 Android.mk 的 `LOCAL_CFLAGS`；後續 §27 已將其移至 Application.mk `APP_CONLYFLAGS`，本節僅保留該歷史版本紀錄。
 
 ### Optimization level assessment
 
-- NDK 官方 `ndk-build` 文件明載：`NDK_DEBUG=1` 編譯預設為 `-O0`；`NDK_DEBUG=0` 編譯預設為 `-O2`。這是 NDK mode defaults，不是本 repository 設定的 module optimization level。
-- Android NDK `Application.mk` 文件指出 module-specific flags 會比 project-wide flags 晚出現在 compiler command。本專案於 Android.mk 的 mode-specific block 後追加 `LOCAL_CFLAGS += -O3`，且 `build.sh` 對 Debug／Release 都記錄 `NDK_C_OPTIMIZATION=-O3`；repo configuration 因而明確指定兩種模式使用 O3。
-- 既有 `tests/compile.log` 沒有 `V=1` 的完整 Clang command line；因此無法從該 log 實證歷史 build 的最終 compiler invocation。下一次可用 `SILK_NDK_VERBOSE=1 bash scripts/build.sh debug` 與 Release command 核對每個 C compile command 最後的 `-O` option。未修改或補寫舊 log。
+- NDK 官方 `ndk-build` 文件明載：`NDK_DEBUG=1` 編譯 mode default 為 `-O0`；`NDK_DEBUG=0` 的 mode default 為 `-O2`。這些是未加入 project-level optimization override 時的預設值。
+- 本節當時採用 Android.mk 的 `LOCAL_CFLAGS += -O3`；本輪依官方 Android.mk 建議，改為 Application.mk 的 `APP_CONLYFLAGS += -O3`。NDK r30 `definitions.mk` 的 C compile flag order 證實 `NDK_APP_CONLYFLAGS` 在 `TARGET_CFLAGS` 之後、`LOCAL_CFLAGS`／`LOCAL_CONLYFLAGS` 之前；本專案沒有在後兩者追加 optimization level，因此 O3 保留為最終 C optimization selection。
+- 既有 `tests/compile.log` 沒有 `V=1` 的完整 Clang command line；因此不能從該 log 實證歷史 build 的最終 compiler invocation。下一次以 `SILK_NDK_VERBOSE=1` 執行 Debug／Release builds，核對每個 C compile command 最後的 `-O` option。未修改或補寫舊 log。
 
 ### Verification boundary
 
@@ -813,3 +813,50 @@ Implementation source commit: [61ce40eb59f69555abbf50af78190392cc01a248](https:/
 1. 在 pinned MSYS2 UCRT64／NDK 30.0.16248370／SDK Platform 31 環境執行 `bash scripts/check_android_env.sh --build`，再以 `SILK_NDK_VERBOSE=1 bash scripts/build.sh debug` 和 Release build 核對 Clang command line 最後的 optimization option。
 2. 安裝新 Debug APK，確認 runtime log 出現 scene ABI graphics-pipeline creation success，並重驗 surface resize、pause/resume 與正常 teardown；使用者須手動以裝置 log 取代 `tests/debug.log`。
 3. 下一個 source slice 才進行 CPU SoA → `SilkVkSceneVertex` packing、static index/vertex staging upload、descriptor pool/set 與 UBO allocation/alignment；開始 frame preparation/draw 時必須同批加入 bounded Debug CPU scopes 與 fence-protected GPU timestamp query ring。
+
+## 27. NDK C optimization policy relocation（2026-12-25）
+
+### Decision and source changes
+
+- 保留 Debug／Release 的 C `-O3`，但從 `android/jni/Android.mk` 移除 `LOCAL_CFLAGS += -O3`；改在 `android/jni/Application.mk` 設定 `APP_CONLYFLAGS += -O3`。
+- `APP_CONLYFLAGS` 是 NDK 的 project-wide C-only flag，不影響 C++ compilation。NDK r30 的 `definitions.mk` 明確把 `TARGET_CFLAGS` 放在 `NDK_APP_CFLAGS`／`NDK_APP_CONLYFLAGS` 之前；之後才加入 `LOCAL_CFLAGS`／`LOCAL_CONLYFLAGS`。本專案沒有在 module-specific flags 再指定 optimization level，所以 C compile 的 mode default 由 APP_CONLYFLAGS 的 O3 覆蓋。
+- 保留 `NDK_DEBUG=1`／`0` 與 Manifest debuggable state：Debug／Release selection、symbols 與 debuggability 不靠 `-O0`／`-O2` 文字硬編碼；`APP_OPTIM` 不設定，避免把兩種 mode 合併。
+- `scripts/build.sh` 的 build config 現在記錄 `NDK_C_OPTIMIZATION=-O3` 及 `NDK_C_OPTIMIZATION_SOURCE=Application.mk:APP_CONLYFLAGS`；verbose mode 仍可輸出實際 compiler commands。
+- `scripts/check_android_env.sh` 改為要求 Application.mk 明確設定 C-only O3，並移除 Android.mk 註解後才掃描是否殘留 module-level optimization flags；不再以整份檔案的註解字串誤判。
+- 未修改 `tests/compile.log`、`tests/debug.log`；兩份既有證據均早於本輪設定搬移，不能當成新 flag ordering 的實際 compiler／device proof。
+
+### Official documentation and exact source text
+
+Android Developers, **Android.mk** — https://developer.android.com/ndk/guides/android_mk.html
+
+> “Try not to change the optimization/debugging level in your `Android.mk` file. The build system can handle this setting automatically for you, using the relevant information in the `Application.mk` file. Doing it this way allows the build system to generate useful data files used during debugging.”
+
+翻譯：盡量不要在 `Android.mk` 檔案中變更最佳化／除錯等級。Build system 可以依據 `Application.mk` 中的相關資訊自動處理這項設定；這樣做能讓 build system 產生除錯時有用的資料檔案。
+
+Android Developers, **Application.mk** — https://developer.android.com/ndk/guides/application_mk
+
+> “Flags to be passed for all C compiles in the project. These flags will not be used for C++ code.”
+
+翻譯：這些旗標會傳給專案中所有 C compilation，但不會用於 C++ 程式碼。
+
+The same official page defines `APP_OPTIM` as either `release` or `debug`; it is not a numeric optimization-level setting. The **The ndk-build script** page documents the unmodified NDK mode defaults: `NDK_DEBUG=1` compiles with `-O0`, while `NDK_DEBUG=0` compiles with `-O2`.
+
+Android Developers, **The ndk-build script** — https://developer.android.com/ndk/guides/ndk-build
+
+> “Note: `NDK_DEBUG=0` is the equivalent of `APP_OPTIM=release`, and compiles with `-O2`. `NDK_DEBUG=1` is the equivalent of `APP_OPTIM=debug` in `Application.mk`, and compiles with `-O0`.”
+
+翻譯：`NDK_DEBUG=0` 等同於 `APP_OPTIM=release`，並以 `-O2` 編譯。`NDK_DEBUG=1` 等同於 `Application.mk` 的 `APP_OPTIM=debug`，並以 `-O0` 編譯。
+
+NDK r30 source, **build/core/definitions.mk** — https://android.googlesource.com/toolchain/prebuilts/ndk/r30/+/refs/heads/androidx-lifecycle-release/build/core/definitions.mk
+
+The `ev-compile-c-source` template composes flags in this order: `GLOBAL_CFLAGS`, `TARGET_CFLAGS`, per-source target flags, include flags, `NDK_APP_CFLAGS`, `NDK_APP_CONLYFLAGS`, `LOCAL_CFLAGS`, then `LOCAL_CONLYFLAGS`. This source-level order is the basis for moving O3 to the C-only Application.mk setting while ensuring Android.mk adds no later optimization override.
+
+### Verification boundary
+
+- Static content inspection confirms the intended Application.mk flag, removes the module-level O3 setting, and updates the checker and build metadata.
+- A local shell/NDK run is unavailable in this execution environment: no repository checkout, Android NDK, SDK/Build-Tools or adb is mounted. The checker, Debug/Release builds, APK packaging, installation and device test were not executed.
+- The previous `tests/compile.log` is a 132-line Debug build/package log without `V=1` compiler invocations; the previous `tests/debug.log` is the 2026-12-25T01:43:32Z Xiaomi Android 12 / Mali-G57 MC2 session. Neither validates this source change. Both logs remain untouched.
+
+### Next verification
+
+Run `bash scripts/check_android_env.sh --build`, then Debug and Release builds with `SILK_NDK_VERBOSE=1`; inspect the final `-O` option on each C compiler command and confirm it is `-O3`. Install the resulting Debug APK and generate a fresh device log after runtime verification.
