@@ -1372,11 +1372,11 @@ animate(ms) 的實際順序：
 - [Pose、reflex、contact skin、strain](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L43325-L43530)
 - [Main animation/fixed-step order](https://github.com/einekuhmachtmuh/silk/blob/native-d3d11-stable-0.0/silk.html#L43820-L43895)
 
-## 15. 本次補充的覆核範圍與限制
+## 15. Historical foundation-branch review snapshot（not active stable baseline）
 
-本次完整重讀 `silk.html`（43,937 lines），並聚焦 `createLeg()` 的 `transparent=true`／`DoubleSide`／`forceSinglePass=false` 材質設定、`positionCamera()` 的左右腿 renderOrder，以及 Three.js r174 `renderObject()` 的 back/front pass 語意；再對照 native rasterizer state creation、stocking draw path、shader two-sided normal、COM cleanup 和既有 per-leg index ranges。未將第三方 Three.js bundle 的實作誤稱為本專案演算法；HTML/CSS UI、base64 assets、音訊及 tear/repair 專屬路徑不屬於本次移植範圍。
+**Historical limitation:** 以下紀錄來自當時對 native-d3d11-foundation 的 source／workflow review，不是 native-d3d11-stable-0.0 或目前 D3D12 target 的狀態。它曾聚焦 `createLeg()` 的 `transparent=true`／`DoubleSide`／`forceSinglePass=false`、`positionCamera()` renderOrder，以及 Three.js r174 back/front pass 語意，並對照當時 native rasterizer／draw／cleanup。這些 HTML 行為仍可供語義研究；但 cloth compute source、renderer_draw.c、13 shader WARP workflow 等 native 實作資訊，不得套用到 active stable migration map。
 
-本次修改 `shaders/cloth_cs.hlsl`、`src/renderer.h`、`src/renderer_draw.c` 與 `tools/shadercheck.c`，並同步更新 `IMPLEMENT_DETAIL.md`、`NAMING_CONVENTIONS.md` 及本文件。`silk.html` 與 `scripts/build.sh` 未修改；`D3DCOMPILE_OPTIMIZATION_LEVEL3` 已原先套用全部 shader entrypoints。Windows UCRT64 workflow [49709531135](https://github.com/einekuhmachtmuh/silk/actions/runs/49709531135) 已成功編譯 13 個 shader、執行 WARP regression、C tests、incremental shader compilation 與 portable package。仍未執行目標 GPU frame capture、相同軌跡 screenshot comparison、GPU profiling 或 FPS benchmark，因此沒有宣稱實際 FPS 已提升。
+該次 foundation 工作曾修改 `shaders/cloth_cs.hlsl`、`src/renderer.h`、`src/renderer_draw.c` 與 `tools/shadercheck.c`，並更新 `IMPLEMENT_DETAIL.md`、`NAMING_CONVENTIONS.md` 及本文件；當時記錄的 workflow [49709531135](https://github.com/einekuhmachtmuh/silk/actions/runs/49709531135) 成功編譯 13 個 shader、執行 WARP regression、C tests、incremental shader compilation 與 portable package。這些是歷史 foundation branch 證據，並非 stable 或 D3D12 target 驗收。當時亦未完成目標 GPU frame capture、相同軌跡 screenshot comparison、GPU profiling 或 FPS benchmark。
 
 
 ## 15. 本分支的索引使用界線
@@ -1387,7 +1387,7 @@ animate(ms) 的實際順序：
 
 ## 15.1 Target D3D12 profile implementation index
 
-Canonical source remains the `native-d3d11-foundation` `silk.html` blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec`.
+Canonical source is the `native-d3d11-stable-0.0` `silk.html` blob `3d303ec2fd11c47990f9ad715b72a2d09ec246ec` (byte-identical to the target branch copy).
 
 | Semantic unit | HTML index | Target D3D12 branch |
 |---|---|---|

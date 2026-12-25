@@ -411,9 +411,9 @@ Position、normal、coverage、depth、state index 使用不同 tolerance。離�
 這仍是 D3D12 啟動骨架，不是完整 3D renderer。Phase 1 已完成 profile／leg cross-section、pelvicSurface、halfPelvis、完整 `thighSurface()` 與週期式 `cutHeight()` 的函式級 C API，累計 232 個 oracle／invalid-input checks，且已通過 Windows UCRT64 CI；這些 scalar point APIs 尚未組成 body／leg mesh topology。仍無 root signature／graphics PSO／HLSL／DXIL／texture upload／scene draw call／camera／Picking／simulation／worker pool／DRED／PIX。Release／Debug build 與 package 由 CI 驗證，但 CI 不啟動 application；使用者提供的 RTX 4060 log 僅覆蓋 clear／Present bootstrap，並非 scene／GPU pass／效能驗收。
 
 
-## 13. HTML app function → Native function contract index
+## 13. Historical HTML app function → foundation Native comparison index
 
-本節以 HTML 自製 app function 名稱為基準。Three.js r174 內部方法不是本專案自行重寫的函式；只在相關章節描述它們的 API 語意。表中的差異是靜態 source 對照結果，尚未包含視覺／數值回歸測試。
+**Historical limitation:** 本節的 Native reference function／模組差異來自較早的 native-d3d11-foundation source snapshot，並非 active native-d3d11-stable-0.0 的 current source map。特別是 stitch.c、cloth_cs.hlsl、renderer_draw.c、foundation strain／contact 與 yarn-shadow 缺項描述，均不可用來分配目前 migration task。HTML 函式仍可作為行為定位索引；active stable 的實際實作、呼叫順序與測試以 docs/MIGRATION_MAP.md 為準。Three.js r174 內部方法不是本專案自行重寫的函式；只在相關章節描述其 API 語意。表中的差異是歷史 source snapshot 的靜態對照，尚未包含視覺／數值回歸測試。
 
 ### 13.1 Profile 與 body／leg geometry
 
