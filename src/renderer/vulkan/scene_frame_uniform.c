@@ -5,6 +5,7 @@
 
 int silk_vk_scene_frame_uniform_build(
 	const SilkCamera *camera,
+	const SilkBodyTransform *body_transform,
 	float aspect_ratio,
 	const float light_direction[3],
 	float ambient_intensity,
@@ -13,14 +14,20 @@ int silk_vk_scene_frame_uniform_build(
 {
 	SilkVkFrameUniform pending = {0};
 	float row_major_view_projection[16];
+	double body_rotation;
+	double body_cosine;
+	double body_sine;
 	double light_length_squared;
 	size_t index;
 
 	if (camera == NULL ||
+		body_transform == NULL ||
 		light_direction == NULL ||
 		uniform_out == NULL ||
 		!isfinite((double)aspect_ratio) ||
 		aspect_ratio <= 0.0f ||
+		!isfinite((double)body_transform->rotation_z_radians) ||
+		!isfinite((double)body_transform->translation_x) ||
 		!isfinite((double)light_direction[0]) ||
 		!isfinite((double)light_direction[1]) ||
 		!isfinite((double)light_direction[2]) ||
@@ -37,6 +44,14 @@ int silk_vk_scene_frame_uniform_build(
 		(double)light_direction[1] * (double)light_direction[1] +
 		(double)light_direction[2] * (double)light_direction[2];
 	if (!isfinite(light_length_squared) || light_length_squared <= 1.0e-24)
+	{
+		return 0;
+	}
+
+	body_rotation = (double)body_transform->rotation_z_radians;
+	body_cosine = cos(body_rotation);
+	body_sine = sin(body_rotation);
+	if (!isfinite(body_cosine) || !isfinite(body_sine))
 	{
 		return 0;
 	}
@@ -62,9 +77,13 @@ int silk_vk_scene_frame_uniform_build(
 		pending.view_projection[index] = row_major_view_projection[index];
 	}
 
-	pending.body_model[0] = 1.0f;
-	pending.body_model[5] = 1.0f;
+	/* Column-major Rz(rotation_z_radians) with world-X translation. */
+	pending.body_model[0] = (float)body_cosine;
+	pending.body_model[1] = (float)body_sine;
+	pending.body_model[4] = (float)-body_sine;
+	pending.body_model[5] = (float)body_cosine;
 	pending.body_model[10] = 1.0f;
+	pending.body_model[12] = body_transform->translation_x;
 	pending.body_model[15] = 1.0f;
 
 	pending.light_direction[0] = light_direction[0];
