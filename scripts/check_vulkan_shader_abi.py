@@ -187,7 +187,7 @@ def main():
 
     root = pathlib.Path(__file__).resolve().parent.parent
     lines = [
-        "schema_version=1",
+        "schema_version=2",
         "target_environment=vulkan1.1",
         "spirv_version=1.3",
         f"ndk_revision={clean(args.ndk_revision)}",
@@ -199,11 +199,12 @@ def main():
         f"fragment_spirv_sha256={digest(args.fragment)}",
         "scene_abi_version=2",
         "vertex_stride=48",
-        "vertex_location_0=R32G32B32_SFLOAT;offset=0;semantic=position",
-        "vertex_location_1=R32G32B32_SFLOAT;offset=12;semantic=normal",
-        "vertex_location_2=R32G32_SFLOAT;offset=24;semantic=uv",
-        "vertex_location_3=R32G32B32A32_SFLOAT;offset=32;semantic=layout-auxiliary",
-        "auxiliary_layout=abdomen-height.x;hosiery.rest-wale.xyz,stretch.w;otherwise-zero",
+        "shader_vertex_inputs=location0:vec3;location1:vec3",
+        "pipeline_vertex_attribute_0=R32G32B32_SFLOAT;offset=0;semantic=position",
+        "pipeline_vertex_attribute_1=R32G32B32_SFLOAT;offset=12;semantic=normal",
+        "pipeline_vertex_attribute_2=R32G32_SFLOAT;offset=24;semantic=uv",
+        "pipeline_vertex_attribute_3=R32G32B32A32_SFLOAT;offset=32;semantic=layout-auxiliary",
+        "pipeline_auxiliary_layout=abdomen-height.x;hosiery.rest-wale.xyz,stretch.w;otherwise-zero",
         "frame_uniform=set:0;binding:0;std140;size:160;offsets:0,64,128,144",
         "frame_matrices=column_major;matrix_stride=16",
         "material_push=fragment;std430;size:32;offsets:0,16",
