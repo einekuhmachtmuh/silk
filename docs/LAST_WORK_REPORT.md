@@ -52,14 +52,14 @@ Continue the Android 12 / arm64-v8a Vulkan implementation after re-reading the b
 
 ## Commits
 
-- [Frame-uniform header](https://github.com/einekuhmachtmuh/silk/commit/edeced9e20b8cfbf32a2c2782ac48d332c2e1586)
-- [Frame-uniform implementation](https://github.com/einekuhmachtmuh/silk/commit/4f04118e6b97505d837eba3d85f4eaa575bd0a60)
+- [Frame-uniform header and body-transform API](https://github.com/einekuhmachtmuh/silk/commit/871e56f06bf5f12b8b2168b05960de0ada67521c)
+- [Frame-uniform implementation with source model matrix](https://github.com/einekuhmachtmuh/silk/commit/7546fa9c0733132d7d286aef7fd9d000f9d50d84)
 - [Android.mk integration](https://github.com/einekuhmachtmuh/silk/commit/0ea825737d759fbde4979917f45664a4e095c752)
 - [Portable host-test runner integration](https://github.com/einekuhmachtmuh/silk/commit/040e9acc0682b05596763bff7a05edbd069d562e)
 - [Frame-uniform regression tests](https://github.com/einekuhmachtmuh/silk/commit/d44a8be9be51ce44ac4dc44d42dff588685672a7)
 - [Body-transform frame-uniform regression](https://github.com/einekuhmachtmuh/silk/commit/9e9b723fb29731d912b6eaca31fcce68c6f56066)
 - [Explicit body-transform point comparison](https://github.com/einekuhmachtmuh/silk/commit/550239613c3657f8961b31e4482601c32966d743)
-- [Environment-checker integration](https://github.com/einekuhmachtmuh/silk/commit/b0e283642a0f2d3b8b822509455296c1a7944579)
+- [Environment-checker body-transform validation](https://github.com/einekuhmachtmuh/silk/commit/cb1cf169a63c6fba458ffe44485a3e9e0d77deaf)
 - [Detail documentation](https://github.com/einekuhmachtmuh/silk/commit/fd95eb80e1576d2aa6fb51229c96285887f2201e)
 - [Plan documentation](https://github.com/einekuhmachtmuh/silk/commit/e05276014d87dd33cf9e741c081156abdabf0eae)
 - [Work status documentation](https://github.com/einekuhmachtmuh/silk/commit/9982d5a0b050b65a4ddda24bbbe98d0938d1a1d1)
