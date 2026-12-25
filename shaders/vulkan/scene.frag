@@ -9,7 +9,7 @@ layout(set = 0, binding = 0, std140, column_major) uniform FrameUniform
 	mat4 body_model;
 	vec4 light_direction;
 	vec4 lighting;
-	vec4 camera_position;
+	vec4 camera_forward;
 } frame_data;
 
 layout(push_constant, std430) uniform MaterialPushConstants
@@ -119,7 +119,7 @@ void main()
 	vec3 lit_color;
 	if (hosiery_material)
 	{
-		vec3 view_direction = normalize(frame_data.camera_position.xyz - in_world_position);
+		vec3 view_direction = normalize(-frame_data.camera_forward.xyz);
 		lit_color = silk_hosiery_dielectric_lighting(
 			normal,
 			in_world_wale,
