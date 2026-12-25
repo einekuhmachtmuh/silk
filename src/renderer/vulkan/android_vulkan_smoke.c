@@ -1078,7 +1078,8 @@ static int silk_android_vulkan_create_swapchain(void)
 			VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
 		dependencies[0].dstStageMask =
 			VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-			VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+			VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+			VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
 		dependencies[0].srcAccessMask = 0u;
 		dependencies[0].dstAccessMask =
 			VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
@@ -1088,6 +1089,7 @@ static int silk_android_vulkan_create_swapchain(void)
 		dependencies[1].dstSubpass = VK_SUBPASS_EXTERNAL;
 		dependencies[1].srcStageMask =
 			VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+			VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
 			VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
 		dependencies[1].dstStageMask = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
 		dependencies[1].srcAccessMask =
@@ -1435,7 +1437,7 @@ static int silk_android_vulkan_present_clear(void)
 	uint32_t image_index = 0u;
 	VkCommandBufferBeginInfo begin_info;
 	VkRenderPassBeginInfo render_pass_info;
-	VkClearValue clear_value;
+	VkClearValue clear_values[2];
 	VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
 	VkSubmitInfo submit_info;
 	VkPresentInfoKHR present_info;
@@ -1521,19 +1523,20 @@ static int silk_android_vulkan_present_clear(void)
 		return 0;
 	}
 
-	memset(&clear_value, 0, sizeof(clear_value));
-	clear_value.color.float32[0] = 0.012f;
-	clear_value.color.float32[1] = 0.016f;
-	clear_value.color.float32[2] = 0.024f;
-	clear_value.color.float32[3] = 1.0f;
+	memset(clear_values, 0, sizeof(clear_values));
+	clear_values[0].color.float32[0] = 0.012f;
+	clear_values[0].color.float32[1] = 0.016f;
+	clear_values[0].color.float32[2] = 0.024f;
+	clear_values[0].color.float32[3] = 1.0f;
+	clear_values[1].depthStencil.depth = 1.0f;
 
 	memset(&render_pass_info, 0, sizeof(render_pass_info));
 	render_pass_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
 	render_pass_info.renderPass = silk_android_vulkan_smoke.render_pass;
 	render_pass_info.framebuffer = silk_android_vulkan_smoke.framebuffers[image_index];
 	render_pass_info.renderArea.extent = silk_android_vulkan_smoke.extent;
-	render_pass_info.clearValueCount = 1u;
-	render_pass_info.pClearValues = &clear_value;
+	render_pass_info.clearValueCount = 2u;
+	render_pass_info.pClearValues = clear_values;
 
 	vkCmdBeginRenderPass(
 		frame_slot->command_buffer,
