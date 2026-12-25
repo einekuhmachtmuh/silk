@@ -1689,6 +1689,7 @@ int silk_android_vulkan_smoke_render_frame(
 #if SILK_DEBUG
 	uint64_t fence_start_ns = 0u;
 	uint64_t fence_end_ns = 0u;
+	uint64_t fence_wait_total_ns = 0u;
 	uint64_t acquire_start_ns = 0u;
 	uint64_t acquire_end_ns = 0u;
 	uint64_t prepare_start_ns = 0u;
@@ -1700,6 +1701,7 @@ int silk_android_vulkan_smoke_render_frame(
 	uint64_t present_start_ns = 0u;
 	uint64_t present_end_ns = 0u;
 	int fence_timer_valid;
+	int fence_timing_valid = 1;
 	int acquire_timer_valid;
 	int prepare_timer_valid;
 	int command_timer_valid;
@@ -1745,11 +1747,13 @@ int silk_android_vulkan_smoke_render_frame(
 		silk_android_vulkan_collect_timestamp(slot_index);
 	if (fence_timer_valid &&
 		silk_android_vulkan_debug_now_ns(&fence_end_ns) &&
-		fence_end_ns >= fence_start_ns &&
-		timings != NULL)
+		fence_end_ns >= fence_start_ns)
 	{
-		timings->fence_wait_ns = fence_end_ns - fence_start_ns;
-		timings->valid_mask |= SILK_ANDROID_VULKAN_TIMING_FENCE_WAIT;
+		fence_wait_total_ns += fence_end_ns - fence_start_ns;
+	}
+	else
+	{
+		fence_timing_valid = 0;
 	}
 	acquire_timer_valid = silk_android_vulkan_debug_now_ns(&acquire_start_ns);
 #endif
@@ -1800,6 +1804,9 @@ int silk_android_vulkan_smoke_render_frame(
 		return SILK_ANDROID_VULKAN_FRAME_FATAL;
 	}
 
+#if SILK_DEBUG
+	fence_timer_valid = silk_android_vulkan_debug_now_ns(&fence_start_ns);
+#endif
 	result = silk_vk_frame_slots_wait_image(&silk_android_vulkan_smoke.frame_slots, image_index);
 	if (result != VK_SUCCESS)
 	{
@@ -1811,10 +1818,17 @@ int silk_android_vulkan_smoke_render_frame(
 #if SILK_DEBUG
 	if (fence_timer_valid &&
 		silk_android_vulkan_debug_now_ns(&fence_end_ns) &&
-		fence_end_ns >= fence_start_ns &&
-		timings != NULL)
+		fence_end_ns >= fence_start_ns)
 	{
-		timings->fence_wait_ns = fence_end_ns - fence_start_ns;
+		fence_wait_total_ns += fence_end_ns - fence_start_ns;
+	}
+	else
+	{
+		fence_timing_valid = 0;
+	}
+	if (fence_timing_valid && timings != NULL)
+	{
+		timings->fence_wait_ns = fence_wait_total_ns;
 		timings->valid_mask |= SILK_ANDROID_VULKAN_TIMING_FENCE_WAIT;
 	}
 	prepare_timer_valid = silk_android_vulkan_debug_now_ns(&prepare_start_ns);
@@ -1875,6 +1889,9 @@ int silk_android_vulkan_smoke_render_frame(
 	}
 #endif
 
+#if SILK_DEBUG
+	command_timer_valid = silk_android_vulkan_debug_now_ns(&command_start_ns);
+#endif
 	result = vkResetCommandPool(
 		silk_android_vulkan_smoke.device,
 		frame_slot->command_pool,
@@ -1884,10 +1901,6 @@ int silk_android_vulkan_smoke_render_frame(
 		silk_android_vulkan_log_result("vkResetCommandPool(frame slot)", result);
 		return SILK_ANDROID_VULKAN_FRAME_FATAL;
 	}
-
-#if SILK_DEBUG
-	command_timer_valid = silk_android_vulkan_debug_now_ns(&command_start_ns);
-#endif
 	memset(&begin_info, 0, sizeof(begin_info));
 	begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 	begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
