@@ -4,87 +4,96 @@ Date: 2026-12-25
 
 ## Task
 
-Investigate and fix the user-reported `scripts/test_android_core.sh` compile error in `src/platform/android/android_jobs.c`:
+Fix the user-reported MSYS2 UCRT64 sanitizer link failure:
 
 ```text
-error: implicit declaration of function 'sysconf'
-error: '_SC_NPROCESSORS_ONLN' undeclared
+ld.exe: cannot find -lasan
+ld.exe: cannot find -lubsan
+collect2.exe: error: ld returned 1 exit status
 ```
 
 Target branch: `native-armv8-dev`.
 
-## Findings
+## Investigation
 
-- The current `scripts/test_android_core.sh` compiles with `-std=c11` and already supplies `-D_POSIX_C_SOURCE=200809L`. Adding that macro again would not resolve the reported failure.
-- The failing host is the project's supported MSYS2 UCRT64 environment. The Windows/UCRT toolchain used by that environment does not expose the POSIX `sysconf(_SC_NPROCESSORS_ONLN)` API declared by the Android/Bionic and Linux POSIX headers. The Android platform source had incorrectly assumed that every host compiling its POSIX pthread fixture also provides this CPU-count API.
-- The saved branch `tests/compile.log` was read in full (142 lines). It is a prior Windows-host ndk-build session for Android arm64-v8a and records successful NDK compilation of `android_jobs.c`; it is not the new host regression invocation shown by the user.
-- The saved branch `tests/debug.log` was read in full (155 lines). It contains the earlier Xiaomi Android 12/Vulkan smoke session and no evidence relevant to this host compile error.
-- The legacy audit `docs/android/legacy/SILK_REF.md` §8.3 describes the original HTML simulation as JavaScript-main-thread work and the native worker pool as a native-side mechanism for independent CPU work. The fix does not alter that simulation contract, range semantics, or numerical algorithms.
+- The error is from the POSIX host test build, not the Android NDK build. The selected UCRT64 GCC toolchain cannot locate the ASan/UBSan libraries requested by its sanitizer driver.
+- This does not establish that every GCC distribution categorically lacks sanitizer support; it establishes that the current UCRT64 compiler/linker installation shown by the user lacks the required runtime libraries.
+- MSYS2's Environments documentation distinguishes UCRT64 (`/ucrt64`, GCC) from CLANG64 (`/clang64`, LLVM/Clang); both use UCRT, but have separate toolchains and prefixes. It documents ASan support for its LLVM/Clang environments.
+- The user-selected `mingw-w64-clang-x86_64-clang` package belongs to CLANG64 and depends on a matching `mingw-w64-clang-x86_64-compiler-rt` package. The live package index checked on 2026-12-25 showed version 23.1.8-1 for both. The compiler-rt file list includes `libclang_rt.asan_dynamic-x86_64.dll`, `libclang_rt.asan_dynamic-x86_64.dll.a`, and `libclang_rt.ubsan_standalone-x86_64.a`.
+- Since UCRT64's normal PATH does not include `/clang64/bin`, selecting a CLANG64 compiler alone is insufficient: Windows also needs to find the ASan runtime DLL and the Clang64 toolchain DLL dependencies when launching the test executable.
+- The current GitHub copy of `tests/compile.log` remains 142 lines and describes the previous Android NDK arm64-v8a build; it does not contain the user-pasted `-lasan`/`-lubsan` failure. `tests/debug.log` remains the previous 155-line Xiaomi Android 12 device session. Both were read completely and left untouched.
 
 ## Implementation
 
-### `src/platform/android/android_jobs.c`
+### Shared compiler/sanitizer setup
 
-- Guarded `#include <unistd.h>` with `#if !defined(_WIN32)`.
-- Guarded the automatic `sysconf(_SC_NPROCESSORS_ONLN)` worker sizing with the same compile-time condition.
-- Android/Bionic and Linux continue to compute the automatic worker count as online CPUs minus the two app/Game and Render owner slots, clamped by the existing worker maximum.
-- MSYS2 UCRT64 does not compile or include the POSIX CPU-count query. With `worker_count == 0u`, it retains zero background workers and uses the existing caller-thread serial fallback.
-- An explicit worker count remains unchanged; this preserves the host fixture's explicit pthread concurrency cases. No Win32 API was introduced into the Android backend.
+Added `scripts/test_host_common.sh`.
 
-### `scripts/check_android_env.sh`
+- Normal mode (`SILK_TEST_SANITIZERS=0`) continues to use `CC`, defaulting to `cc`.
+- Sanitizer mode (`SILK_TEST_SANITIZERS=1`) selects `SILK_SANITIZER_CC` when explicitly set. Otherwise, on MSYS2 it prefers `/clang64/bin/clang.exe` (or `/clang64/bin/clang`), and then checks PATH for Clang.
+- On MSYS2/MinGW, the helper requires the x86_64 MinGW Clang target, verifies the compiler-resolved ASan import library and UBSan standalone archive, checks the CLANG64 ASan DLL, and prepends `${SILK_CLANG64_PREFIX:-/clang64}/bin` to PATH.
+- Sanitizer flags are `-g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer`. This makes UBSan findings fail the test instead of merely printing a recoverable diagnostic.
+- Runtime selection is delegated to the Clang driver. The script does not manually add GCC-style `-lasan` or `-lubsan`.
 
-Added static assertions that:
-- the Android jobs source guards the POSIX API for Windows host compilation;
-- the POSIX online-CPU query remains present for Android/Linux;
-- both host runners retain `-D_POSIX_C_SOURCE=200809L` for POSIX declarations.
+### Test runners and checker
+
+Updated all three host runners to source the shared setup and append its sanitizer flag array:
+
+- `scripts/test_android_core.sh`
+- `scripts/test_android_jobs.sh`
+- `scripts/test_android_touch.sh`
+
+Updated `scripts/check_android_env.sh` to require the helper and all three runners, verify shared-helper wiring, and assert presence of Clang ASan/UBSan runtime checks.
 
 ### Documentation
 
-- `docs/android/IMPLEMENT_PLAN.md`: clarified platform-dependent automatic worker sizing and UCRT64 serial fallback.
-- `docs/android/IMPLEMENT_DETAIL.md`: corrected the jobs integration description; Android entry initializes one explicit worker before core scene construction, and `scene.c` uses synchronous `silk_jobs_parallel_for`.
-- `docs/android/WORK_STATUS.md`: added section 30 with root cause, impact review, and verification boundaries.
-- Replaced this report with the current task record.
+Updated:
 
-## Recursive impact review
-
-- `src/platform/android/android_entry.c` calls `silk_jobs_init(1u)` before core scene initialization. That explicit Android configuration is unaffected.
-- `src/scene.c` uses the existing synchronous `silk_jobs_parallel_for` API; its join/barrier and disjoint-range contract is unchanged.
-- `src/jobs.h`, the Windows implementation `src/jobs.c`, the Android.mk source list, scene build order, renderer, Vulkan resources, assets, ABI, and physics code are unchanged.
-- `tests/android/android_jobs_test.c` explicitly initializes one and two workers for concurrency coverage and later checks automatic `silk_jobs_init(0u)`. The existing automatic-sizing assertions already accept either an available pool or caller-thread fallback; the fixture was not changed.
-- Both host runners already define the POSIX feature-test macro. The compile-time platform guard, rather than a changed runner flag, is the required fix.
-
-## Changed files
-
-- `src/platform/android/android_jobs.c`
-- `scripts/check_android_env.sh`
+- `docs/WORK_PROMPT.txt`
 - `docs/android/IMPLEMENT_PLAN.md`
 - `docs/android/IMPLEMENT_DETAIL.md`
 - `docs/android/WORK_STATUS.md`
 - `docs/LAST_WORK_REPORT.md`
 
-No changes to `tests/compile.log` or `tests/debug.log`.
+The documentation now distinguishes host Clang/ASan/UBSan evidence from Android NDK/Bionic validation, and records the package dependency and runtime DLL path.
 
-## Verification
+## Recursive impact review
 
-Static checks performed through repository source inspection:
-- Confirmed the host runner supplies `_POSIX_C_SOURCE=200809L`.
-- Confirmed the UCRT-specific branch excludes both `unistd.h` and `sysconf`.
-- Confirmed Android/Linux retain the `sysconf` sizing expression.
-- Confirmed the Android entry passes an explicit worker count and that the scene calls the synchronous jobs API.
-- Confirmed the checker asserts both the platform guard and feature-test flags.
+- The source lists and functional fixtures in all three host runners are unchanged. The normal non-sanitized compiler path still honours `CC`.
+- Sanitizer mode intentionally requires Clang rather than silently falling back to GCC. `SILK_SANITIZER_CC` is the explicit compiler override; `SILK_CLANG64_PREFIX` may override the CLANG64 installation prefix.
+- The core/jobs runners retain `-D_POSIX_C_SOURCE=200809L`; the earlier `_WIN32` guard around `unistd.h` and `sysconf` is unchanged. The touch runner retains its existing source list and does not gain a pthread dependency.
+- No C source, test fixture, Android.mk, Application.mk, NDK compiler flags, Bionic runtime, simulation order, scene ABI, Vulkan object, shader, asset, APK packaging or device-debug path changed.
+- These are POSIX host regression tests only. Clang/ASan/UBSan host success would not establish an Android/Bionic sanitizer build or device correctness.
 
-**Not executed:** MSYS2 UCRT64 host test runners, ASan/UBSan, Android environment checker, Android NDK Debug/Release builds, APK packaging, installation, or physical-device tests. This runtime does not contain a local checkout, MSYS2 UCRT64 compiler/shell, Android NDK/SDK, or adb. No compilation or test PASS is claimed.
+## Changed files
+
+- Added `scripts/test_host_common.sh`.
+- Updated `scripts/test_android_core.sh`, `scripts/test_android_jobs.sh`, and `scripts/test_android_touch.sh`.
+- Updated `scripts/check_android_env.sh`.
+- Updated `docs/WORK_PROMPT.txt`, `docs/android/IMPLEMENT_PLAN.md`, `docs/android/IMPLEMENT_DETAIL.md`, `docs/android/WORK_STATUS.md`, and this report.
+- Did not modify `tests/android/*.c`, `tests/compile.log`, or `tests/debug.log`.
+
+## Verification and limitations
+
+- Static repository review confirmed all three runners source the shared helper and use the common sanitizer flags; their test source lists remain unchanged. The environment-checker assertions and relevant documentation were reviewed.
+- This execution environment has no local repository checkout, MSYS2 shell, CLANG64 compiler/linker, `compiler-rt`, Windows executable loader, or Android NDK/SDK/adb. Therefore `bash -n`, all three host runners, ASan/UBSan runs, `scripts/check_android_env.sh`, Android Debug/Release builds, APK packaging, and device tests were not executed.
+- No compile/test/device PASS is claimed. The user's linker failure is captured from the supplied terminal output, not from a modified repository log.
+
+## MSYS2/Clang references checked
+
+1. MSYS2, **Environments**: https://www.msys2.org/docs/environments/
+2. MSYS2 Packages, **mingw-w64-clang-x86_64-clang**: https://packages.msys2.org/packages/mingw-w64-clang-x86_64-clang?repo=clang64
+3. MSYS2 Packages, **mingw-w64-clang-x86_64-compiler-rt**: https://packages.msys2.org/packages/mingw-w64-clang-x86_64-compiler-rt?repo=clang64
+4. LLVM/Clang, **AddressSanitizer**: https://clang.llvm.org/docs/AddressSanitizer.html
+5. LLVM/Clang, **UndefinedBehaviorSanitizer**: https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html
 
 ## Next verification
 
 ```bash
-./scripts/test_android_core.sh
-./scripts/test_android_jobs.sh
 SILK_TEST_SANITIZERS=1 ./scripts/test_android_core.sh
 SILK_TEST_SANITIZERS=1 ./scripts/test_android_jobs.sh
+SILK_TEST_SANITIZERS=1 ./scripts/test_android_touch.sh
 bash scripts/check_android_env.sh --build
-SILK_NDK_VERBOSE=1 bash scripts/build.sh debug
-SILK_NDK_VERBOSE=1 bash scripts/build.sh release
 ```
 
-The host run should demonstrate that UCRT64 no longer reports undeclared `sysconf`, while explicit pthread worker tests continue to run in parallel. The Android NDK build must separately confirm that the Bionic branch remains compilable.
+In UCRT64, the scripts should select `/clang64/bin/clang.exe` automatically when the CLANG64 package is installed. To select it explicitly, set `SILK_SANITIZER_CC=/clang64/bin/clang.exe`. Confirm the tests link through Clang's compiler-rt and can load `libclang_rt.asan_dynamic-x86_64.dll` at runtime.
