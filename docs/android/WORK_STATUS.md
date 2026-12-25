@@ -1000,7 +1000,8 @@ Confirm that UCRT64 host tests compile without the prior `sysconf` diagnostic, t
 ### Verification boundary
 
 - Repository-level static review confirmed that all three runners source the shared helper, append the shared sanitizer flags, and preserve their existing source/test lists. The environment checker assertions and document updates were reviewed.
-- This execution environment has no local repository checkout, MSYS2 shell, CLANG64 compiler, linker, compiler-rt runtime or Windows executable loader. Therefore no `bash -n`, host test, ASan/UBSan execution, environment checker, Android NDK build, or device test was run. This change is not marked compile/test PASS.
+- `bash -n` passed for temporary copies of `scripts/test_host_common.sh` and all three updated host runners using the available Linux Bash. This checks shell syntax only; it does not validate MSYS2 path handling or Windows linking/loading.
+- This execution environment has no local repository checkout, MSYS2 shell, CLANG64 compiler, linker, compiler-rt runtime or Windows executable loader. Therefore no host regression test, ASan/UBSan execution, environment checker, Android NDK build, or device test was run. This change is not marked compile/test PASS.
 - The package metadata was checked against the live MSYS2 package index on 2026-12-25; the package pages can change as MSYS2 rolls forward.
 
 ### Next verification
