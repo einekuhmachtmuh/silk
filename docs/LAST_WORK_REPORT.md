@@ -66,7 +66,7 @@ Branch: `native-armv8-dev`
 
 5. `docs/android/WORK_STATUS.md`
    - 加入 NativeActivity glue warning cleanup status 與 §45 根因、來源、修改、impact review、驗證限制。
-   - Commits `c5600d75a219ec31f47d32729c09b1630acf2cd5`、`ed122d0d465a7d013ff3b37a181e20a9ba2a9faf`.
+   - Commits `c5600d75a219ec31f47d32729c09b1630acf2cd5`、`ed122d0d465a7d013ff3b37a181e20a9ba2a9faf`、`645aac10230b08d1fb0db818582c83da3a80f00a`、`db83dbb68210f283b2335bb837955f1781c93f8a`。
 
 6. `docs/LAST_WORK_REPORT.md`
    - 依工作原則完整替換為本輪報告。
@@ -90,7 +90,7 @@ Executed:
 - Local Clang fixture：包住 NDK header include 的 diagnostic pragma 可消除 `-Wstrict-prototypes`；若保留 deprecated call，`-Werror=deprecated-declarations` 仍會使 compilation 失敗。這只驗證 Clang diagnostic scope，不是 Android NDK target build。
 - Local Bash snippet：驗證新增的 deprecated-call grep pattern 與 NDK linker-flag assertion 的 shell syntax/behavior。
 - 從 GitHub 讀回修改後的 entry source、checker、Android.mk、Application.mk 與相關文件；確認 app-side deprecated call 已移除，static glue import 未改動。
-- Branch HEAD 在本報告 commit 前為 `ed122d0d465a7d013ff3b37a181e20a9ba2a9faf`。
+- Branch HEAD 在本報告 commit 前為 `db83dbb68210f283b2335bb837955f1781c93f8a`。
 
 Not executed:
 
