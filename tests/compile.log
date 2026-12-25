@@ -11,19 +11,13 @@
 [vulkan-abi] SPIR-V 1.3 ABI verified; manifest=E:/android/silk/build/android/debug/shaders/scene-abi-manifest.txt
 [vulkan-shaders] target=vulkan1.1; SPIR-V=1.3; NDK=30.0.16248370
 make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= camera.c
-make: Leaving directory 'E:/android/silk/android'
-make: Entering directory 'E:/android/silk/android'
 [arm64-v8a] Compile        : silk_android <= math.c
-make: Leaving directory 'E:/android/silk/android'
-make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= touch_gesture.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
 [arm64-v8a] Compile        : silk_android <= android_input.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= body_pose.c
+[arm64-v8a] Compile        : silk_android <= camera.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
 [arm64-v8a] Compile        : silk_android <= android_entry.c
@@ -32,8 +26,8 @@ E:/android/ndk/build/../sources/android/native_app_glue/android_native_app_glue.
   342 | app_dummy();
       |          ^
       |           void
-jni/../../src/platform/android/android_entry.c:456:2: warning: 'app_dummy' is deprecated: Calls to app_dummy are no longer necessary. See https://github.com/android-ndk/ndk/issues/381. [-Wdeprecated-declarations]
-  456 |         app_dummy();
+jni/../../src/platform/android/android_entry.c:458:2: warning: 'app_dummy' is deprecated: Calls to app_dummy are no longer necessary. See https://github.com/android-ndk/ndk/issues/381. [-Wdeprecated-declarations]
+  458 |         app_dummy();
       |         ^
 E:/android/ndk/build/../sources/android/native_app_glue/android_native_app_glue.h:340:5: note: 'app_dummy' has been explicitly marked deprecated here
   340 |     deprecated("Calls to app_dummy are no longer necessary. See "
@@ -41,40 +35,49 @@ E:/android/ndk/build/../sources/android/native_app_glue/android_native_app_glue.
 2 warnings generated.
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= core_app.c
+[arm64-v8a] Compile        : silk_android <= touch_gesture.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
 [arm64-v8a] Compile        : silk_android <= profile.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= scene.c
+[arm64-v8a] Compile        : silk_android <= body_pose.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= stocking.c
+[arm64-v8a] Compile        : silk_android <= core_app.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= scene.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
 [arm64-v8a] Compile        : silk_android <= renderer_pick.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= skirt.c
-make: Leaving directory 'E:/android/silk/android'
-make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= geometry.c
+[arm64-v8a] Compile        : silk_android <= stocking.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
 [arm64-v8a] Compile        : silk_android <= renderer_scene.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= scene_abi.c
-make: Leaving directory 'E:/android/silk/android'
-make: Entering directory 'E:/android/silk/android'
 [arm64-v8a] Compile        : silk_android <= android_jobs.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= android_debug_scope.c
+[arm64-v8a] Compile        : silk_android <= skirt.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= scene_abi.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= scene_shader_modules.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= geometry.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
 [arm64-v8a] Compile        : silk_android <= android_vulkan_smoke.c
+make: Leaving directory 'E:/android/silk/android'
+make: Entering directory 'E:/android/silk/android'
+[arm64-v8a] Compile        : silk_android <= android_debug_scope.c
 make: Leaving directory 'E:/android/silk/android'
 make: Entering directory 'E:/android/silk/android'
 [arm64-v8a] Compile        : silk_android <= android_debug_log.c
@@ -89,20 +92,20 @@ Verifying alignment of E:/android/silk/build/package/debug/silk-debug-aligned.ap
       49 AndroidManifest.xml (OK - compressed)
     1032 resources.arsc (OK)
    16384 lib/arm64-v8a/libsilk_android.so (OK)
-  403105 assets/ (OK - directory)
-  403178 assets/shaders/ (OK - directory)
-  403265 assets/shaders/scene.frag.spv (OK - compressed)
-  404298 assets/shaders/scene.vert.spv (OK - compressed)
+  406481 assets/ (OK - directory)
+  406554 assets/shaders/ (OK - directory)
+  406641 assets/shaders/scene.frag.spv (OK - compressed)
+  407674 assets/shaders/scene.vert.spv (OK - compressed)
 Verification successful
 Verifying alignment of E:/android/silk/dist/silk-debug.apk (4)...
       49 AndroidManifest.xml (OK - compressed)
     1036 resources.arsc (OK)
    16384 lib/arm64-v8a/libsilk_android.so (OK)
-  403127 assets/shaders/scene.frag.spv (OK - compressed)
-  404160 assets/shaders/scene.vert.spv (OK - compressed)
-  404992 META-INF/ANDROIDD.SF (OK - compressed)
-  405460 META-INF/ANDROIDD.RSA (OK - compressed)
-  406579 META-INF/MANIFEST.MF (OK - compressed)
+  406503 assets/shaders/scene.frag.spv (OK - compressed)
+  407536 assets/shaders/scene.vert.spv (OK - compressed)
+  408368 META-INF/ANDROIDD.SF (OK - compressed)
+  408837 META-INF/ANDROIDD.RSA (OK - compressed)
+  409958 META-INF/MANIFEST.MF (OK - compressed)
 Verification successful
 Verifies
 Verified using v1 scheme (JAR signing): false
