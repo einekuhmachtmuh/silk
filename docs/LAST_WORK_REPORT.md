@@ -16,11 +16,11 @@ limits work as intended.
   screen capture with the rendered scene visible at a small scale; it is useful
   runtime visual evidence but is not a controlled material comparison or a
   quantitative zoom-range test.
-- Read the current 156-line `tests/compile.log`, blob
+- Read the current 102-line `tests/compile.log`, blob
   `15701cdc8053886634f9762094ee061263c73657`. It records successful NDK r30
   Debug compile/link, SPIR-V validation and APK packaging/signature checks for
   the pre-ABI-v3 source.
-- Read the current 171-line `tests/debug.log`, blob
+- Read the current 410-line `tests/debug.log`, blob
   `c038c07a778078fadc17efa74966d912d2993e99`. It records CAMERA,
   STOCKING_DRAG, SKIRT_DRAG, BLOCKED, drag-to-camera gesture takeover, and
   pause/resume surface/swapchain recreation events. These observations predate
