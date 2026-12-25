@@ -9,6 +9,8 @@
 
 #include <android/choreographer.h>
 #include <android/log.h>
+
+/* NDK r30's glue header retains a legacy non-prototype stub declaration. */
 #if defined(__clang__)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wstrict-prototypes"
