@@ -263,16 +263,13 @@ void silk_vk_scene_gpu_geometry_destroy(
 	VkDevice device,
 	SilkVkSceneGpuGeometry *geometry)
 {
-	if (geometry == NULL)
+	if (geometry == NULL || device == VK_NULL_HANDLE)
 		return;
 
-	if (device != VK_NULL_HANDLE)
-	{
-		if (geometry->buffer != VK_NULL_HANDLE)
-			vkDestroyBuffer(device, geometry->buffer, NULL);
-		if (geometry->memory != VK_NULL_HANDLE)
-			vkFreeMemory(device, geometry->memory, NULL);
-	}
+	if (geometry->buffer != VK_NULL_HANDLE)
+		vkDestroyBuffer(device, geometry->buffer, NULL);
+	if (geometry->memory != VK_NULL_HANDLE)
+		vkFreeMemory(device, geometry->memory, NULL);
 
 	*geometry = (SilkVkSceneGpuGeometry){0};
 }
