@@ -1006,143 +1006,124 @@ No Vulkan buffer, allocation, descriptor set, upload, barrier, command submissio
 
 ## 22.7 Vulkan bootstrap GPU geometry buffer
 
-src/renderer/vulkan/scene_gpu_geometry.c/.h owns a single combined vertex/index buffer for the current ABI-v1 snapshot. It is a device-lifetime initialization resource, not a frame-slot allocator.
+`src/renderer/vulkan/scene_gpu_geometry.c/.h` owns the combined ABI-v1
+vertex/index buffer and per-mesh range table. The swapchain-independent
+geometry owner is now instantiated once per `SilkVkFrameSlot`, not shared
+between in-flight frames.
 
-- silk_vk_scene_gpu_geometry_create() accepts only a validated, packed SilkVkSceneGeometry and a zero-initialized destination. It checks byte-size arithmetic, creates one exclusive-sharing buffer with VERTEX_BUFFER | INDEX_BUFFER usage, queries the buffer memory requirements and selects only a compatible HOST_VISIBLE memory type. Selection prefers HOST_COHERENT, then DEVICE_LOCAL; neither is assumed mandatory.
-- The packed vertex stream begins at byte offset zero. The index stream begins at vertex_count * sizeof(SilkVkSceneVertex); ABI-v1 vertex size and the 32-bit index type make this offset suitably aligned for the current index binding contract. The owner also copies the complete per-mesh range table (role/material/layout, first_index, signed vertex_offset, counts, side, bounds and flags), so later draw preparation does not depend on the temporary CPU pack.
-- The whole allocation is mapped once, vertex/index bytes are copied, and the mapping is released before publication. Non-coherent memory is flushed over the whole mapped allocation; coherent memory skips the flush. No pointer to CPU scene or packed storage is retained.
-- Construction uses a temporary owner. Every failure path unmaps if necessary, destroys the buffer before freeing its memory, and leaves the caller's empty output unchanged. The successful owner is destroyed before vkDestroyDevice; the smoke teardown first reaches its existing device-idle gate unless the device is lost.
-- android_entry.c builds a fresh non-owning 11-mesh inventory from the current SilkCoreApp.scene for each surface recreation. The smoke owner packs it, uploads it after device creation, and frees the CPU snapshot immediately after the upload. The inventory is valid only for this synchronous call; no borrowed CPU pointers escape.
-- The upload uses host-visible memory directly. It does not create a transfer command, queue submission, buffer barrier, descriptor, pipeline binding or draw. No frame loop reads this buffer yet; CPU simulation can change the scene after this initialization snapshot, so it must not be treated as current dynamic geometry.
-- The environment checker verifies the new source/header, Android.mk inclusion, host-visible memory selection, non-coherent flush path, smoke creation/destruction wiring and the scene-inventory call site. This is static contract checking only.
-- This initialization-only upload is not CPU frame preparation or a Vulkan draw pass; it therefore does not claim the required per-frame CPU/GPU profiling milestone is complete. The first actual frame-preparation/draw implementation must add the bounded Debug CPU scopes and fence-protected GPU timestamp query ring in the same change.
+- Each slot buffer is created from a validated packed CPU snapshot. The owner
+  checks size arithmetic, uses a compatible HOST_VISIBLE memory type, prefers
+  HOST_COHERENT, maps the allocation once, and flushes the whole allocation
+  after writes when memory is non-coherent.
+- Vertex bytes begin at offset zero. The index byte offset is
+  `vertex_count * sizeof(SilkVkSceneVertex)`; the 24-byte ABI vertex stride
+  and 32-bit index type satisfy the current alignment contract. Mesh ranges
+  retain local first-index and signed vertex-offset values.
+- `silk_vk_scene_gpu_geometry_update()` checks the incoming snapshot against
+  the existing vertex/index counts and per-mesh topology/layout keys before
+  updating the slot-owned buffer. A topology change is rejected rather than
+  overrunning or silently reallocating an in-flight buffer.
+- The current frame path rebuilds the 11-mesh CPU inventory, packs it, updates
+  the selected slot after its fence has completed, then destroys the temporary
+  CPU pack. No CPU pointer survives the synchronous update.
+- Per-frame success is not logged to logcat. Debug profiling aggregates the
+  surrounding upload-preparation duration; Release has no per-frame log output.
 
-### 22.8 Topology-checked dynamic geometry upload API
+### 22.8 Frame-slot and swapchain-image synchronization
 
-- `silk_vk_scene_gpu_geometry_update()` now updates the existing combined host-visible vertex/index allocation from a newly packed CPU snapshot. It validates the source geometry and rejects changed aggregate counts or per-mesh topology/layout keys before mapping the allocation.
-- The caller must first wait for every submission that can read this buffer (normally the owning frame-slot fence), then call the update; subsequent queue submission must occur after the host write and any required non-coherent flush. The function does not wait on a queue, reset a fence, submit commands or create a second resource owner.
-- Vertex and index bytes are both copied, so the upload does not silently assume indices are immutable when the source snapshot changes. Updated mesh bounds/ranges are published only after mapping/copy/flush succeeds.
-- This API is not yet called by NativeActivity or a render loop. The current one-shot smoke still uploads only during initialization and still does not bind the buffer or draw.
-- A two-slot synchronization owner is now source-integrated in `scene_frame_slots.c/.h`: each slot owns its command pool/buffer, acquire semaphore and initially signaled fence; swapchain-image state owns a separate render-finished semaphore per image plus an image-to-in-flight-fence association. The smoke path waits the current slot fence before acquire, waits the acquired image's previous fence before resetting that slot's command pool, resets the slot fence only after recording succeeds and immediately before submit, then associates the image with that fence after a successful submit.
-- The dynamic upload API remains disconnected. Before any call to `silk_vk_scene_gpu_geometry_update()`, a future frame-preparation stage must establish that every submission using the combined geometry buffer has completed. The current synchronization owner supplies the primitive fence/image association but no renderer frame loop calls it.
-- The owner and smoke-path changes postdate the saved Debug build and device logs. They have not been compiled, run, or device-tested. The existing smoke remains a one-shot clear/present path; its `vkQueueWaitIdle` is explicitly retained only for this smoke test and must not be copied into a steady-state frame loop.
-- No new CPU frame preparation, upload stage, draw pass or frame-frequency instrumentation is introduced in this chunk. The first actual frame-preparation/draw implementation must add bounded Debug CPU scopes and the fence-protected GPU timestamp query ring required by §18.4 in that same implementation chunk.
+`src/renderer/vulkan/scene_frame_slots.c/.h` continues to own exactly two
+frame slots. Each slot owns a command pool/buffer, image-acquired semaphore
+and initially signaled fence. Each swapchain image owns its render-finished
+semaphore and a non-owning association to the fence of its last submission.
 
-The bootstrap upload does not change the expected clear-only output. Debug/Release NDK builds, APK packaging and physical-device upload evidence remain pending for this source snapshot.
+The steady-state order is:
 
-### 22.9 Frame-slot and swapchain-image synchronization owner
+1. Wait for the current slot fence; collect that slot's completed timestamp
+   query results in Debug, if supported.
+2. Acquire a swapchain image using that slot's acquire semaphore.
+3. Wait for the acquired image's prior in-flight fence, if any.
+4. Update only the current slot's geometry buffer and UBO.
+5. Reset the completed slot command pool, record barriers/render pass/draws,
+   then reset the slot fence immediately before queue submission.
+6. Submit while waiting on the acquire semaphore and signal the acquired
+   image's render-finished semaphore; associate the image with the slot fence.
+7. Present while waiting on the image's semaphore, then advance the slot.
 
-`src/renderer/vulkan/scene_frame_slots.c/.h` provides the first explicit Vulkan frame-resource owner. It is deliberately a synchronization/resource-lifecycle foundation, not yet a continuous renderer.
+The steady-state frame function does not call `vkQueueWaitIdle` or
+`vkDeviceWaitIdle`. The initial one-shot clear/present used during renderer
+creation may retain its setup-time queue wait; teardown uses the device-idle
+gate before destroying resources, except when the device is lost. Swapchain
+recreation destroys the complete owner so image-indexed semaphore/fence
+associations cannot outlive their swapchain or frame-slot fences.
 
-- Exactly two frame slots are allocated. Each slot owns one command pool (and its primary command buffer), one binary image-acquired semaphore, and one fence created in the signaled state. A slot's command pool is reset only after waiting for that slot's fence; pool reset also resets its primary command buffer.
-- Swapchain-dependent synchronization is indexed by the acquired swapchain image, not by the frame slot: one render-finished semaphore and one `images_in_flight` fence association are created per swapchain image. This separates the lifetime of a presentation wait semaphore from the CPU/GPU frame-slot rotation.
-- Submission order is: wait current slot fence → acquire image with that slot's acquire semaphore → wait the acquired image's previous in-flight fence, if any → reset the current command pool → record → reset the current slot fence → submit while waiting on acquire and signaling that image's render-finished semaphore → associate that image with the submitted slot fence → present while waiting on the image's semaphore. The current slot advances only after the one-shot presentation path completes.
-- The frame owner is destroyed only after the existing device-idle teardown gate (unless the device is lost); destruction releases per-image semaphores, per-slot fences/acquire semaphores/command pools, and the host-side arrays. Initial slot construction publishes the owner only after all slots are created. Per-image configuration publishes its arrays/count only after every image semaphore succeeds; on failure it destroys any semaphores already created and leaves the core owner unchanged. The smoke caller destroys that core owner if image configuration fails.
-- The current caller is still `silk_android_vulkan_present_clear()`, which submits only the existing clear render pass once. The owner does not create a persistent frame loop, allocate descriptor sets/UBOs, bind scene buffers, update dynamic geometry, issue draw commands, or schedule timestamp queries. The smoke path still uses a low-frequency `vkQueueWaitIdle`; a later frame loop must replace this one-shot flow with normal fence/semaphore pacing and must not use queue/device idle as per-frame synchronization.
-- The association array stores non-owning fence handles. It must be cleared/recreated together with the swapchain image set, and must never outlive the frame-slot fences it references. Surface/swapchain recreation currently destroys and rebuilds the entire Vulkan smoke owner, satisfying that lifetime boundary.
-- `docs/android/VULKAN_GL_OPT_GUIDE` records the project-wide rule to use per-swapchain-image present semaphores and fence-governed slot reuse. Khronos' Vulkan Guide explains the semaphore-reuse hazard and the image-indexed solution: https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html. The Vulkan WSI specification also defines acquisition semaphore signaling and image acquisition synchronization: https://docs.vulkan.org/spec/latest/chapters/VK_KHR_surface/wsi.html.
-- Static source/environment-checker review is not runtime validation. No NDK build, validation-layer run, frame loop, or device test has been performed for this owner. The first later frame-preparation/draw change remains subject to §18.4's bounded Debug CPU scopes and fence-protected GPU timestamp query ring.
+### 22.9 CPU frame-uniform construction and matrix convention
 
+`src/renderer/vulkan/scene_frame_uniform.c/.h` supplies the pure-C
+`silk_vk_scene_frame_uniform_build()` function. It builds the 160-byte
+`SilkVkFrameUniform` without Vulkan runtime headers or GPU ownership.
 
-### 22.10 CPU frame-uniform construction and matrix convention
-
-`src/renderer/vulkan/scene_frame_uniform.c/.h` adds the pure-C
-`silk_vk_scene_frame_uniform_build()` helper. It builds the 160-byte
-`SilkVkFrameUniform` declared by `scene_abi.h` without including Vulkan
-runtime headers or owning GPU resources.
-
-- Input validation rejects null pointers, non-finite/non-positive aspect
-  ratios, non-finite or zero-length light directions, and negative/non-finite
-  ambient or diffuse intensities. The output is assigned only after the
-  complete temporary block has been built; a failure leaves the caller's
-  object unchanged.
 - The camera builder returns row-major bytes for row-vector multiplication.
-  GLSL interprets the same bytes as column-major, which makes the GLSL matrix
-  the mathematical transpose and preserves the same point transform when
-  multiplied by a column vector. The helper intentionally preserves element
-  order; callers must not transpose it again.
-- `body_model` is built from the current `SilkBodyTransform`: a Z-axis
-  rotation followed by world-X translation. The renderer scene inventory
-  borrows the CPU mesh streams without baking in this separate body-group
-  transform; the CPU picker independently applies its inverse to world-space
-  rays. The GLSL column-major matrix is therefore the forward transform
-  (world = R_z(local) + (translation_x, 0, 0)), keeping rendering and picking
-  in the same coordinate spaces.
-- The helper writes a directional light with (w=0), ambient intensity in
-  `lighting.x`, diffuse intensity in `lighting.y`, and zeros the remaining
-  components. The fragment shader normalizes the direction.
-- `tests/android/android_core_app_test.c` compares the CPU row-vector result
-  with the GLSL column-vector result for a non-symmetric sample, checks the
-  source body-group matrix/light fields, and verifies failure atomicity for
-  invalid light/aspect/body-transform inputs. `Android.mk`,
-  `scripts/test_android_core.sh`, and `scripts/check_android_env.sh`
-  include/check the source and regression. An isolated host Clang harness using
-  minimal camera/ABI stubs compiled this translation unit with
-  `-std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined` and passed its
-  matrix/validation checks. This is not a run of the repository host regression
-  runner or the Android NDK build.
-- This module is not yet called by the Android frame loop. It does not create a
-  uniform buffer, descriptor pool/set, map GPU memory, submit commands, record
-  timestamps, bind the graphics pipeline, or draw. The black clear remains
-  expected. When the builder is first called per frame as part of renderer
-  integration, the same change must include the bounded Debug CPU scopes and
-  fence-protected GPU timestamp ring required by §18.4; Release must compile
-  all profiling state and commands out.
+  GLSL interprets the same bytes as column-major, yielding the mathematical
+  transpose and the same point transform with a column vector. The builder
+  intentionally does not transpose the bytes a second time.
+- `body_model` encodes the current `SilkBodyTransform`: Z rotation followed
+  by world-X translation. The CPU mesh inventory remains in its local body
+  coordinate system; the shader applies this separate model transform.
+- The builder validates pointers, aspect ratio, light vector, intensities and
+  body transform before publishing its temporary result. Existing host
+  fixtures compare CPU and GLSL matrix semantics and verify failure atomicity.
+- During each frame, the renderer builds the uniform from the current camera
+  and body transform, then updates only the current slot's mapped UBO after
+  waiting for that slot fence. Non-coherent memory is flushed by the resource
+  owner. A buffer memory barrier publishes host writes before vertex-shader
+  and fragment-shader uniform reads.
 
+### 22.10 Per-frame UBO and descriptor resource owner
 
+`src/renderer/vulkan/scene_frame_resources.c/.h` allocates one independent
+uniform buffer and descriptor set per frame slot. The two-set pool uses the
+existing set-0 layout and binding 0; each descriptor covers exactly
+`sizeof(SilkVkFrameUniform)` (160 bytes).
 
+The frame function obtains the descriptor set for the selected slot and binds
+it through the current pipeline layout before drawing. The slot UBO update is
+performed only after its fence wait. Construction uses a temporary owner and
+failure cleanup; teardown destroys the pool/buffers/mappings before the
+descriptor-set layout and device.
 
-### 22.11 Per-frame UBO and descriptor resource owner
+### 22.11 Current renderer boundary before the material passes
 
-`src/renderer/vulkan/scene_frame_resources.c/.h` adds a Vulkan resource owner
-for the existing two-slot synchronization model. It allocates one independent
-uniform buffer and one descriptor set for each `SilkVkFrameSlot`.
+The Android renderer now has a continuous frame entry point,
+`silk_android_vulkan_smoke_render_frame()`, called from the NativeActivity
+Choreographer callback after `silk_core_app_advance_frame()` and
+`silk_core_app_update_derived_data()` have succeeded.
 
-- Each buffer has `VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT` and a range equal to
-  `sizeof(SilkVkFrameUniform)` (160 bytes). Memory selection requires
-  `HOST_VISIBLE`, prefers `HOST_COHERENT`, and then prefers `DEVICE_LOCAL`
-  among otherwise compatible choices. The complete allocation is mapped once
-  and remains mapped until teardown.
-- One descriptor pool owns exactly two uniform-buffer descriptors and two
-  descriptor sets. Each set uses the existing frame descriptor-set layout,
-  binding 0, buffer offset 0, and range 160 bytes. Each slot therefore updates
-  only its own UBO; no dynamic descriptor offset or shared per-frame UBO ring
-  is introduced. Offset 0 satisfies the device's uniform-buffer offset
-  alignment requirement; the descriptor range is already checked against
-  `maxUniformBufferRange` by the pipeline-layout owner.
-- `silk_vk_scene_frame_resources_update()` rejects non-finite values in all
-  four declared arrays before copying. If the selected memory is not coherent,
-  it flushes offset 0 through `VK_WHOLE_SIZE`; the allocation was mapped from
-  offset 0 through its full requirement size. The caller must wait for the
-  corresponding frame-slot fence before writing and must not submit commands
-  using that slot until the copy/flush succeeds. The API does not wait, reset
-  fences, submit, or silently synchronize other slots.
-- The descriptor-set getter returns a borrowed handle owned by the resource
-  object. The descriptor pool is destroyed before the descriptor-set layout;
-  mapped allocations are unmapped, buffers destroyed, and memory freed before
-  the Vulkan device is destroyed. Construction uses a temporary owner and
-  tears down all partially created slot buffers/mappings if any allocation or
-  descriptor operation fails.
-- `android_vulkan_smoke.c` creates the resource owner after frame-slot and
-  pipeline-layout setup, before the existing one-shot clear/present. Teardown
-  reaches the existing device-idle gate, then destroys the frame resources
-  before destroying the pipeline layout. `Android.mk` compiles the new source,
-  and `scripts/check_android_env.sh` checks the resource API, UBO/mapping/
-  flush/descriptor calls, build inclusion, and creation/destruction order.
-- The new owner is not yet asked to build or upload a frame uniform. The
-  descriptor sets are not bound to a command buffer, the geometry buffer is
-  not bound, and no indexed draw is recorded. The existing black clear remains
-  intentional. This resource-allocation step does not claim completion of
-  per-frame CPU/GPU profiling; the first frame update/draw integration remains
-  gated by §18.4 and must add bounded Debug CPU scopes plus a fence-protected
-  GPU timestamp-query ring in the same change, with all profiler state and
-  commands compiled out of Release.
+- The swapchain has one depth image/memory/view per swapchain image. The depth
+  format is selected from D32_SFLOAT, D24_UNORM_S8_UINT and D16_UNORM by
+  querying optimal-tiling depth-attachment support. Render pass and
+  framebuffers bind color plus depth; the opaque bootstrap pipeline enables
+  depth test/write with LESS_OR_EQUAL.
+- The frame records host-write-to-vertex/index/uniform buffer barriers,
+  dynamic viewport/scissor, pipeline and per-slot descriptor binding,
+  vertex/index buffer binding, push constants and `vkCmdDrawIndexed()` for
+  each non-transparent mesh range.
+- The current ABI-v1 shader is still a bootstrap shader. All opaque meshes use
+  one flat push-constant color/material value. Meshes carrying the transparent
+  flag (currently hosiery) are intentionally skipped; drawing them through
+  this opaque pass would produce incorrect alpha/transmission and depth-write
+  behavior. No claim is made that the project's 120D hosiery appearance has
+  been rendered.
+- A stale/suboptimal acquire or present causes the frame loop to stop, rebuild
+  the complete surface/swapchain renderer and resume only after successful
+  creation. NativeActivity does not schedule frames until the Vulkan renderer
+  is marked ready. Window termination destroys the renderer and clears that
+  readiness state.
 
-No NDK build, host regression, Vulkan validation-layer run, APK packaging, or
-physical-device run has been performed for this new resource owner. Static
-repository source checks are not a substitute for those validations.
-
-
+This is the first real scene draw path, not final visual acceptance. Material
+textures, the hosiery alpha/transmission/yarn shader, correct material-specific
+passes, and image-based visual comparison remain outstanding. The earlier
+one-shot black-clear and geometry-upload logs predate this frame path; they are
+not evidence that these indexed draws compile or run.
 
 ### 22.12 NDK failure isolation and complete compiler-output retention
 
@@ -1240,3 +1221,42 @@ Normative API references (Vulkan 1.0 core, retained by the project's Vulkan
   <https://docs.vulkan.org/refpages/latest/refpages/source/VkDescriptorSetAllocateInfo.html>
 - `vkAllocateDescriptorSets` C signature and output-parameter description:
   <https://docs.vulkan.org/refpages/latest/refpages/source/vkAllocateDescriptorSets.html>
+
+
+
+### 22.14 First depth-tested opaque scene draw and Debug profiling
+
+The current bootstrap renderer connects the CPU scene to a Vulkan draw
+submission. Its frame-slot ownership, depth resources, UBO descriptors,
+dynamic geometry update, command recording and presentation are described in
+§§22.7–22.11 above. The implementation is deliberately limited to opaque
+ABI-v1 meshes; transparent hosiery remains excluded until the correct
+material pipeline exists.
+
+Debug profiling is part of this same frame integration:
+
+- CPU uses bounded 120-frame sample arrays for fixed-step simulation, derived
+  data, upload preparation, command recording, queue submission, fence waits,
+  acquire and present. Each metric has an independent valid-sample count and
+  periodic p50/p95/p99 aggregation; queue wait, acquire and present are not
+  merged into a single duration.
+- GPU uses two timestamp queries per frame slot. Creation checks the selected
+  graphics queue's `timestampValidBits`, `timestampComputeAndGraphics` and
+  `timestampPeriod`; elapsed ticks are masked for counter wraparound.
+  Results are read only after the owning slot fence signals. Unavailable
+  timestamp support is reported as unavailable, not as a zero-duration pass.
+- The frame timing type, API parameter, CPU profiler state, query pools and
+  timestamp commands are guarded by `SILK_DEBUG`. Release calls the same
+  renderer without a timing object and compiles the profiling state/commands
+  out.
+- `scripts/check_android_env.sh` now checks depth attachment and pipeline
+  state, per-frame UBO/geometry binding and indexed drawing, transparent-mesh
+  exclusion, NativeActivity simulation-before-render order, timestamp
+  capability gating, bounded percentile aggregation and absence of queue/device
+  idle waits in the steady-state frame function.
+
+No Bash checker, host regression, NDK Debug/Release build, APK packaging,
+Vulkan validation-layer run or physical-device test has been executed for this
+source snapshot in the current environment. Source inspection is not a
+substitute for these validations. The previously saved build/debug logs are
+historical evidence for earlier source revisions only.
