@@ -2,7 +2,9 @@
 
 #include <pthread.h>
 #include <string.h>
+#if !defined(_WIN32)
 #include <unistd.h>
+#endif
 
 #define SILK_JOBS_QUEUE_CAPACITY 128u
 #define SILK_JOBS_MAX_WORKERS 4u
@@ -129,7 +131,6 @@ static int silk_jobs_enqueue(const SilkJob *job)
 
 int silk_jobs_init(unsigned worker_count)
 {
-	long online_cpus;
 	unsigned worker_index;
 
 	if (silk_jobs_is_ready)
@@ -137,12 +138,20 @@ int silk_jobs_init(unsigned worker_count)
 		return 1;
 	}
 
+#if !defined(_WIN32)
 	if (worker_count == 0u)
 	{
-		online_cpus = sysconf(_SC_NPROCESSORS_ONLN);
+		const long online_cpus = sysconf(_SC_NPROCESSORS_ONLN);
 		/* Keep one CPU slot for the app/game owner and one for rendering. */
 		worker_count = online_cpus > 2 ? (unsigned)(online_cpus - 2) : 0u;
 	}
+#else
+	/*
+	 * MSYS2 UCRT64 host tests do not provide POSIX sysconf. Keep automatic
+	 * sizing at zero so parallel_for uses its existing caller-thread fallback.
+	 * Explicit worker counts still exercise the pthread implementation.
+	 */
+#endif
 	if (worker_count > SILK_JOBS_MAX_WORKERS)
 	{
 		worker_count = SILK_JOBS_MAX_WORKERS;
