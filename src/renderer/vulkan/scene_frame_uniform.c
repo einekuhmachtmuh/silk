@@ -1,6 +1,5 @@
 #include "scene_frame_uniform.h"
 
-#include <float.h>
 #include <math.h>
 #include <stddef.h>
 
@@ -19,9 +18,7 @@ int silk_vk_scene_frame_uniform_build(
 	double body_cosine;
 	double body_sine;
 	double light_length_squared;
-	double camera_position_x;
-	double camera_position_y;
-	double camera_position_z;
+	double camera_forward_length_squared;
 	size_t index;
 
 	if (camera == NULL ||
@@ -67,17 +64,12 @@ int silk_vk_scene_frame_uniform_build(
 		return 0;
 	}
 
-	camera_position_x = (double)camera->focus.x -
-		(double)camera->forward.x * (double)camera->distance;
-	camera_position_y = (double)camera->focus.y -
-		(double)camera->forward.y * (double)camera->distance;
-	camera_position_z = (double)camera->focus.z -
-		(double)camera->forward.z * (double)camera->distance;
-	if (!isfinite(camera_position_x) || !isfinite(camera_position_y) ||
-		!isfinite(camera_position_z) ||
-		fabs(camera_position_x) > FLT_MAX ||
-		fabs(camera_position_y) > FLT_MAX ||
-		fabs(camera_position_z) > FLT_MAX)
+	camera_forward_length_squared =
+		(double)camera->forward.x * (double)camera->forward.x +
+		(double)camera->forward.y * (double)camera->forward.y +
+		(double)camera->forward.z * (double)camera->forward.z;
+	if (!isfinite(camera_forward_length_squared) ||
+		fabs(camera_forward_length_squared - 1.0) > 1.0e-3)
 	{
 		return 0;
 	}
@@ -118,10 +110,10 @@ int silk_vk_scene_frame_uniform_build(
 	pending.light_direction[3] = 0.0f;
 	pending.lighting[0] = ambient_intensity;
 	pending.lighting[1] = diffuse_intensity;
-	pending.camera_position[0] = (float)camera_position_x;
-	pending.camera_position[1] = (float)camera_position_y;
-	pending.camera_position[2] = (float)camera_position_z;
-	pending.camera_position[3] = 1.0f;
+	pending.camera_forward[0] = camera->forward.x;
+	pending.camera_forward[1] = camera->forward.y;
+	pending.camera_forward[2] = camera->forward.z;
+	pending.camera_forward[3] = 0.0f;
 
 	*uniform_out = pending;
 	return 1;
