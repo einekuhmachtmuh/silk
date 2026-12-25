@@ -445,11 +445,12 @@ grep -q 'render_pass_info.attachmentCount = 2u' src/renderer/vulkan/android_vulk
 grep -q 'framebuffer_info.attachmentCount = 2u' src/renderer/vulkan/android_vulkan_smoke.c || fail "Each swapchain framebuffer must bind color and depth image views."
 grep -q 'depth_stencil_info.depthTestEnable = VK_TRUE' src/renderer/vulkan/scene_graphics_pipeline.c || fail "Opaque bootstrap pipeline must enable depth testing."
 grep -q 'depth_stencil_info.depthWriteEnable = depth_write_enabled' src/renderer/vulkan/scene_graphics_pipeline.c || fail "Graphics pipeline must use its explicit depth-write state."
+grep -Fq 'color_blend_attachment.blendEnable = blend_enabled;' src/renderer/vulkan/scene_graphics_pipeline.c || fail "Graphics pipeline must apply its explicit blend-enable state."
 grep -Fq 'VK_CULL_MODE_NONE,' src/renderer/vulkan/scene_graphics_pipeline.c || fail "Opaque bootstrap pipeline must retain its no-cull state."
 grep -Fq 'VK_FALSE,' src/renderer/vulkan/scene_graphics_pipeline.c || fail "Opaque bootstrap pipeline must disable blending."
-grep -Fq 'VK_CULL_MODE_FRONT_BIT, VK_TRUE, VK_FALSE' src/renderer/vulkan/scene_graphics_pipeline.c || fail "HOSIERY back-face pipeline must blend and disable depth writes."
-grep -Fq 'VK_CULL_MODE_BACK_BIT, VK_FRONT_FACE_CLOCKWISE, VK_TRUE, VK_FALSE' src/renderer/vulkan/scene_graphics_pipeline.c || fail "HOSIERY front-face pipeline must account for the negative-height viewport, blend and disable depth writes."
-grep -Fq 'VK_CULL_MODE_FRONT_BIT, VK_FRONT_FACE_CLOCKWISE, VK_TRUE, VK_FALSE' src/renderer/vulkan/scene_graphics_pipeline.c || fail "HOSIERY back-face pipeline must account for the negative-height viewport, blend and disable depth writes."
+# create_variant arguments: cull mode, front-face winding, blend enable, depth-write enable.
+grep -Fq 'VK_CULL_MODE_FRONT_BIT, VK_FRONT_FACE_CLOCKWISE, VK_TRUE, VK_FALSE' src/renderer/vulkan/scene_graphics_pipeline.c || fail "HOSIERY back-face pipeline must use clockwise winding, enable blending and disable depth writes."
+grep -Fq 'VK_CULL_MODE_BACK_BIT, VK_FRONT_FACE_CLOCKWISE, VK_TRUE, VK_FALSE' src/renderer/vulkan/scene_graphics_pipeline.c || fail "HOSIERY front-face pipeline must use clockwise winding, enable blending and disable depth writes."
 grep -q 'VK_BLEND_FACTOR_SRC_ALPHA' src/renderer/vulkan/scene_graphics_pipeline.c || fail "Transparent pipeline must use straight-alpha source blending."
 grep -q 'VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA' src/renderer/vulkan/scene_graphics_pipeline.c || fail "Transparent pipeline must use source-over destination blending."
 
