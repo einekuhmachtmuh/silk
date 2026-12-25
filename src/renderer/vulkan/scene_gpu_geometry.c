@@ -2,7 +2,6 @@
 
 #include <android/log.h>
 
-#include <limits.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -220,6 +219,7 @@ int silk_vk_scene_gpu_geometry_create(
 
 	if ((pending.memory_properties & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) == 0u)
 	{
+		/* Offset zero is atom-aligned; VK_WHOLE_SIZE extends the flush to allocation end. */
 		memset(&flush_range, 0, sizeof(flush_range));
 		flush_range.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
 		flush_range.memory = pending.memory;
