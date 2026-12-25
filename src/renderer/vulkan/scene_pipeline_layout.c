@@ -60,7 +60,7 @@ int silk_vk_scene_pipeline_layout_create(
 		__android_log_print(
 			ANDROID_LOG_ERROR,
 			SILK_VK_SCENE_LAYOUT_LOG_TAG,
-			"Device limits cannot represent scene ABI v1: maxBoundDescriptorSets=%u maxPerStageUBO=%u maxSetUBO=%u maxUniformBufferRange=%u maxPushConstantsSize=%u.",
+			"Device limits cannot represent scene ABI v3: maxBoundDescriptorSets=%u maxPerStageUBO=%u maxSetUBO=%u maxUniformBufferRange=%u maxPushConstantsSize=%u.",
 			properties.limits.maxBoundDescriptorSets,
 			properties.limits.maxPerStageDescriptorUniformBuffers,
 			properties.limits.maxDescriptorSetUniformBuffers,
