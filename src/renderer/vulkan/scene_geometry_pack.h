@@ -32,8 +32,8 @@ typedef struct SilkVkSceneGeometry
 } SilkVkSceneGeometry;
 
 /*
- * Pack the validated non-owning CPU mesh inventory into owned ABI-v1
- * position/normal vertices and concatenated mesh-local index ranges.
+ * Pack the validated non-owning CPU mesh inventory into owned ABI-v2
+ * position/normal/UV/auxiliary vertices and concatenated mesh-local index ranges.
  * The destination must be zero-initialized and empty. Failure leaves it
  * unchanged; success transfers ownership of both allocated arrays to it.
  */
@@ -41,7 +41,7 @@ int silk_vk_scene_pack_geometry(
 	const SilkRendererSceneGeometry *source,
 	SilkVkSceneGeometry *result);
 
-/* Validate packed counts, ranges, finite vertex data and local indices. */
+/* Validate packed counts, ranges, finite position/normal/UV/auxiliary data and local indices. */
 int silk_vk_scene_validate_geometry(
 	const SilkVkSceneGeometry *geometry);
 

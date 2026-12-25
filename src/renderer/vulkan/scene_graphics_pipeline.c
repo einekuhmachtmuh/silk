@@ -36,10 +36,16 @@ static int silk_vk_scene_graphics_pipeline_create_variant(
 	VkPipeline *pipeline_out)
 {
 	VkPhysicalDeviceProperties device_properties;
-	VkFormatProperties vertex_format_properties;
+	VkFormatProperties vertex_format_properties[3];
+	static const VkFormat vertex_formats[3] = {
+		VK_FORMAT_R32G32B32_SFLOAT,
+		VK_FORMAT_R32G32_SFLOAT,
+		VK_FORMAT_R32G32B32A32_SFLOAT
+	};
+	size_t format_index;
 	VkPipelineShaderStageCreateInfo shader_stages[2];
 	VkVertexInputBindingDescription vertex_binding;
-	VkVertexInputAttributeDescription vertex_attributes[2];
+	VkVertexInputAttributeDescription vertex_attributes[4];
 	VkPipelineVertexInputStateCreateInfo vertex_input_info;
 	VkPipelineInputAssemblyStateCreateInfo input_assembly_info;
 	VkPipelineViewportStateCreateInfo viewport_info;
@@ -75,14 +81,14 @@ static int silk_vk_scene_graphics_pipeline_create_variant(
 
 	vkGetPhysicalDeviceProperties(physical_device, &device_properties);
 	if (device_properties.limits.maxVertexInputBindings < 1u ||
-		device_properties.limits.maxVertexInputAttributes < 2u ||
+		device_properties.limits.maxVertexInputAttributes < 4u ||
 		device_properties.limits.maxVertexInputBindingStride < (uint32_t)sizeof(SilkVkSceneVertex) ||
-		device_properties.limits.maxVertexInputAttributeOffset < (uint32_t)offsetof(SilkVkSceneVertex, normal))
+		device_properties.limits.maxVertexInputAttributeOffset < (uint32_t)offsetof(SilkVkSceneVertex, auxiliary))
 	{
 		__android_log_print(
 			ANDROID_LOG_ERROR,
 			SILK_VK_SCENE_PIPELINE_LOG_TAG,
-			"Device vertex-input limits cannot represent scene ABI v1: bindings=%u attributes=%u stride=%u attributeOffset=%u.",
+			"Device vertex-input limits cannot represent scene ABI v2: bindings=%u attributes=%u stride=%u attributeOffset=%u.",
 			device_properties.limits.maxVertexInputBindings,
 			device_properties.limits.maxVertexInputAttributes,
 			device_properties.limits.maxVertexInputBindingStride,
@@ -90,17 +96,22 @@ static int silk_vk_scene_graphics_pipeline_create_variant(
 		return 0;
 	}
 
-	vkGetPhysicalDeviceFormatProperties(
-		physical_device,
-		VK_FORMAT_R32G32B32_SFLOAT,
-		&vertex_format_properties);
-	if ((vertex_format_properties.bufferFeatures & VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT) == 0)
+	for (format_index = 0u; format_index < 3u; ++format_index)
 	{
-		__android_log_write(
-			ANDROID_LOG_ERROR,
-			SILK_VK_SCENE_PIPELINE_LOG_TAG,
-			"VK_FORMAT_R32G32B32_SFLOAT is not supported as a vertex-buffer attribute on this device.");
-		return 0;
+		vkGetPhysicalDeviceFormatProperties(
+			physical_device,
+			vertex_formats[format_index],
+			&vertex_format_properties[format_index]);
+		if ((vertex_format_properties[format_index].bufferFeatures &
+				VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT) == 0)
+		{
+			__android_log_print(
+				ANDROID_LOG_ERROR,
+				SILK_VK_SCENE_PIPELINE_LOG_TAG,
+				"Scene ABI v2 vertex format %d is not supported for vertex-buffer attributes.",
+				(int)vertex_formats[format_index]);
+			return 0;
+		}
 	}
 
 	memset(shader_stages, 0, sizeof(shader_stages));
@@ -127,12 +138,20 @@ static int silk_vk_scene_graphics_pipeline_create_variant(
 	vertex_attributes[1].binding = 0u;
 	vertex_attributes[1].format = VK_FORMAT_R32G32B32_SFLOAT;
 	vertex_attributes[1].offset = (uint32_t)offsetof(SilkVkSceneVertex, normal);
+	vertex_attributes[2].location = 2u;
+	vertex_attributes[2].binding = 0u;
+	vertex_attributes[2].format = VK_FORMAT_R32G32_SFLOAT;
+	vertex_attributes[2].offset = (uint32_t)offsetof(SilkVkSceneVertex, uv);
+	vertex_attributes[3].location = 3u;
+	vertex_attributes[3].binding = 0u;
+	vertex_attributes[3].format = VK_FORMAT_R32G32B32A32_SFLOAT;
+	vertex_attributes[3].offset = (uint32_t)offsetof(SilkVkSceneVertex, auxiliary);
 
 	memset(&vertex_input_info, 0, sizeof(vertex_input_info));
 	vertex_input_info.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
 	vertex_input_info.vertexBindingDescriptionCount = 1u;
 	vertex_input_info.pVertexBindingDescriptions = &vertex_binding;
-	vertex_input_info.vertexAttributeDescriptionCount = 2u;
+	vertex_input_info.vertexAttributeDescriptionCount = 4u;
 	vertex_input_info.pVertexAttributeDescriptions = vertex_attributes;
 
 	memset(&input_assembly_info, 0, sizeof(input_assembly_info));

@@ -86,6 +86,16 @@ int silk_vk_scene_validate_geometry(
 					return 0;
 				}
 			}
+			for (component = 0u; component < 2u; ++component)
+			{
+				if (!isfinite((double)vertex->uv[component]))
+					return 0;
+			}
+			for (component = 0u; component < 4u; ++component)
+			{
+				if (!isfinite((double)vertex->auxiliary[component]))
+					return 0;
+			}
 		}
 
 		for (index_index = 0u;
@@ -187,11 +197,14 @@ int silk_vk_scene_pack_geometry(
 		{
 			const SilkVec3 position = source_mesh->positions[vertex_index];
 			const SilkVec3 normal = source_mesh->normals[vertex_index];
+			const float uv_u = source_mesh->uvs[vertex_index * 2u];
+			const float uv_v = source_mesh->uvs[vertex_index * 2u + 1u];
 			SilkVkSceneVertex *destination_vertex =
 				&pending.vertices[total_vertex_count + vertex_index];
 
 			if (!silk_vk_scene_is_finite_vec3(position) ||
-				!silk_vk_scene_is_finite_vec3(normal))
+				!silk_vk_scene_is_finite_vec3(normal) ||
+				!isfinite((double)uv_u) || !isfinite((double)uv_v))
 			{
 				goto failure;
 			}
@@ -202,6 +215,28 @@ int silk_vk_scene_pack_geometry(
 			destination_vertex->normal[0] = normal.x;
 			destination_vertex->normal[1] = normal.y;
 			destination_vertex->normal[2] = normal.z;
+			destination_vertex->uv[0] = uv_u;
+			destination_vertex->uv[1] = uv_v;
+			memset(destination_vertex->auxiliary, 0, sizeof(destination_vertex->auxiliary));
+
+			if (source_mesh->vertex_layout == SILK_RENDERER_SCENE_VERTEX_LAYOUT_ABDOMEN_HEIGHT)
+			{
+				const float height = source_mesh->height_above_band[vertex_index];
+				if (!isfinite((double)height))
+					goto failure;
+				destination_vertex->auxiliary[0] = height;
+			}
+			else if (source_mesh->vertex_layout == SILK_RENDERER_SCENE_VERTEX_LAYOUT_HOSIERY)
+			{
+				const SilkVec3 rest_wale = source_mesh->rest_wale[vertex_index];
+				const float stretch = source_mesh->stretch[vertex_index];
+				if (!silk_vk_scene_is_finite_vec3(rest_wale) || !isfinite((double)stretch))
+					goto failure;
+				destination_vertex->auxiliary[0] = rest_wale.x;
+				destination_vertex->auxiliary[1] = rest_wale.y;
+				destination_vertex->auxiliary[2] = rest_wale.z;
+				destination_vertex->auxiliary[3] = stretch;
+			}
 		}
 
 		for (index_index = 0u;

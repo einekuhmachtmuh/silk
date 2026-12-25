@@ -3,14 +3,19 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define SILK_VK_SCENE_ABI_VERSION 1u
+#define SILK_VK_SCENE_ABI_VERSION 2u
 
-/* Vertex binding 0: location 0 position vec3 @0, location 1 normal vec3 @12, stride 24.
- * CPU scene streams are SoA; a future upload stage must explicitly pack them. */
+/* Vertex binding 0, stride 48:
+ * location 0 position vec3 @0; location 1 normal vec3 @12;
+ * location 2 UV vec2 @24; location 3 layout-specific auxiliary vec4 @32.
+ * auxiliary.x carries abdomen height_above_band; for HOSIERY xyz carries
+ * rest_wale and w carries stretch; all other layouts use zero auxiliary data. */
 typedef struct SilkVkSceneVertex
 {
 	float position[3];
 	float normal[3];
+	float uv[2];
+	float auxiliary[4];
 } SilkVkSceneVertex;
 
 /* std140 set 0/binding 0. mat4 arrays are column-major.
@@ -35,7 +40,9 @@ typedef struct SilkVkMaterialPushConstants
 _Static_assert(sizeof(float) == 4u, "Vulkan scene ABI requires 32-bit float.");
 _Static_assert(offsetof(SilkVkSceneVertex, position) == 0u, "Vertex position offset mismatch.");
 _Static_assert(offsetof(SilkVkSceneVertex, normal) == 12u, "Vertex normal offset mismatch.");
-_Static_assert(sizeof(SilkVkSceneVertex) == 24u, "Vertex stride mismatch.");
+_Static_assert(offsetof(SilkVkSceneVertex, uv) == 24u, "Vertex UV offset mismatch.");
+_Static_assert(offsetof(SilkVkSceneVertex, auxiliary) == 32u, "Vertex auxiliary offset mismatch.");
+_Static_assert(sizeof(SilkVkSceneVertex) == 48u, "Vertex stride mismatch.");
 _Static_assert(offsetof(SilkVkFrameUniform, view_projection) == 0u, "view_projection offset mismatch.");
 _Static_assert(offsetof(SilkVkFrameUniform, body_model) == 64u, "body_model offset mismatch.");
 _Static_assert(offsetof(SilkVkFrameUniform, light_direction) == 128u, "light_direction offset mismatch.");
