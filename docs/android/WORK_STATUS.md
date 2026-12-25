@@ -1469,3 +1469,40 @@ Source commit:
   repository checkout or pinned MSYS2 CLANG64 / Android NDK / SDK environment.
   Do not mark the complete preflight, current build or device rendering as
   PASS based on the focused assertion test.
+
+
+## 44. 2026-12-25 修正 HOSIERY pipeline 的 VkPhysicalDevice handle 傳遞錯誤
+
+### Root cause
+
+- 本輪開始時 branch HEAD 為 `5f014cd80f48240f981e5be6f0e5e63b2ff4fb4c`。
+- `tests/compile.log` 為 139 lines，SHA `f0d9ee783c58cb8622a3e006f19c1ec123443d89`。NDK arm64-v8a Debug compile/link 與 APK packaging 完成，但 Clang 在 `android_vulkan_smoke.c:2600` 報告 `-Wincompatible-pointer-types`：呼叫端傳入 `VkPhysicalDevice *`，函式參數要求 `VkPhysicalDevice`。因此該次 build/package completion 不能視為 renderer initialization 正確。
+- `silk_vk_scene_hosiery_pipelines_create` 在 header 與 implementation 都以 `VkPhysicalDevice physical_device` 接收 dispatchable handle 值。其 factory 內接著呼叫 `vkGetPhysicalDeviceProperties(physical_device, ...)`。但 smoke owner 在建立 opaque pipeline 後，建立透明 HOSIERY pipeline 時傳入 `&silk_android_vulkan_smoke.physical_device`。這把 handle 的位址（pointer-to-handle）誤當成 handle；錯誤發生於第一個 HOSIERY pipeline creation，早於 frame-slot setup、command recording 與任何 indexed draw。
+- 引入錯誤的 source change 是 `da5e53745b1f3955d7fcb0074569a2b28f059ba4`（Render HOSIERY through ordered transparent face passes）。
+- `tests/debug.log` 為 55 lines，SHA `e4dc8aa5e42f0294516bad15fa3c85f11ed7d25b`，裝置為 Xiaomi 22041219NY / Android 12 API 31 / Mali-G57 MC2 / Vulkan 1.1.177。記錄最後停在 `window initialized`，沒有 pipeline-creation／frame／draw 診斷，也沒有 `SESSION_END`。這與初始化階段 failure 相符，但沒有 tombstone／signal stack，不能單靠此 log 證明實際 fatal instruction 或唯一故障原因。
+
+### Changes
+
+- `src/renderer/vulkan/android_vulkan_smoke.c`: 將 HOSIERY pipeline call 改為傳入 `silk_android_vulkan_smoke.physical_device`，與函式宣告、definition、opaque pipeline call 及其餘 device-level calls 一致。
+  - Commit `b3d98153c29570d6422037721945226f11269178` — Fix Vulkan physical-device handle passed to HOSIERY pipeline.
+- `android/jni/Android.mk`: 加入 `-Werror=incompatible-pointer-types`，使 Android native target 不會把這類 pointer-depth mismatch 留作可繼續 link 的 warning。
+  - Commit `4a907661ff857be50767d584e6ec04cc1e1e3ea7` — Fail Android builds on incompatible pointer types.
+- `scripts/check_android_env.sh`: 加入明確 assertion，確保 Android.mk 保留上述 compiler guard。
+  - Commit `a29e96f77ad1078cb38bd2e922e20aeb0ebf7982` — Check Android pointer-type warning policy.
+
+### Recursive impact review
+
+- 重新核對 `VkPhysicalDevice` 的選取／儲存、device creation、surface capability queries、GPU geometry、pipeline layout、opaque graphics pipeline、HOSIERY pipeline、per-frame resources 與相關 call sites；修正後所有已檢查呼叫均以 handle value 傳遞，未發現第二個相同 pointer-to-handle 誤用。
+- 核對 pipeline factory 的參數檢查與第一個 physical-device query，確認修正消除傳入錯誤型別的來源；不是調整 Vulkan API signature，也沒有把 handle 改成 pointer parameter。
+- 核對 teardown：GPU geometry、HOSIERY／opaque pipelines、frame resources、query pools、pipeline layout、shader modules、frame slots、framebuffers、render pass、swapchain、device、surface 與 instance 的 cleanup path。此次未改變任何 object owner、creation/destruction order、in-flight synchronization 或 partial-failure cleanup。
+- 未改變 render-pass／pipeline state、opaque/HOSIERY draw order、per-leg far-to-near selection、back-face/front-face passes、blend/depth state、shader/SPIR-V ABI、geometry packing/upload、CPU simulation、input/lifecycle、assets 或 package metadata；只新增 Android C compiler pointer-type error policy。
+- 依 `docs/android/legacy/SILK_REF.md` §4.4 與 `silk.html` 的 camera-relative stocking render-order expression 核對，這次沒有改動 legacy-observable transparency ordering／material intent。未將舊 D3D11 implementation 當成 Android Vulkan evidence。
+
+### Verification and limitations
+
+- 已讀取本文件規定的 `WORK_PROMPT.txt`、`LAST_WORK_REPORT.md`、`WORK_STATUS.md`、`tests/compile.log` 與 `tests/debug.log`；兩份 test logs 均保持原樣，沒有人工追加或覆寫。
+- 已讀取相關 legacy reference、`silk.html` 對應段落、Vulkan guide、implementation plan/detail、pipeline header/implementation、smoke initialization/teardown 與 Android.mk/checker。
+- 已從 GitHub 讀回修正後 source、Android.mk 與 checker，確認呼叫端傳值且兩個 compile-time guard 存在。
+- 已以本機 Clang 最小 C typedef fixture 驗證：正確傳入 `VkPhysicalDevice` 可通過；傳入 `&VkPhysicalDevice` 在 `-Werror=incompatible-pointer-types` 下會成為 compile error。這是 compiler-flag／型別規則測試，不是本專案 NDK build。
+- 此執行環境沒有 local repository checkout、pinned Android NDK／SDK、MSYS2 CLANG64、PowerShell 或 adb；完整 `bash -n`、`scripts/check_android_env.sh --build`、NDK Debug／Release build、APK package/signature audit、install/launch、Vulkan validation layers 與實機測試均未執行。不得將修正後 source 標示為 build-PASS 或 device-PASS。
+- 現存 `tests/compile.log` 是修正前 build，仍保留其 warning；`tests/debug.log` 是本輪問題發生時提供的裝置紀錄，結尾沒有 SESSION_END。必須以修正後的 exact branch HEAD 重新建置、安裝並收集新的 device log；若仍退出，需同時取得 Android tombstone／logcat fatal-signal stack，才能繼續定位。
