@@ -693,7 +693,7 @@ Device lost must not be treated as ordinary resize. Memory failure must not loop
 
 ### 14.1 Host portable-core suite
 
-Build same selected portable modules using host compiler and Android NDK toolchain where possible. Include `bash scripts/test_android_core.sh` for scene owner/validation/picking/borrowed-pointer lifetime and pick-to-input-owner classification, `bash scripts/test_android_touch.sh` for camera/gesture state transitions plus surface-owned-until-UP behavior, and `bash scripts/test_android_jobs.sh` for POSIX jobs/barrier behavior (optionally use `CC=clang` or `SILK_TEST_SANITIZERS=1`). These host runners do not establish Android/Bionic or device correctness. Compare:
+Build the selected portable modules using the host compiler and Android NDK toolchain where possible. Include `bash scripts/test_android_core.sh` for scene owner/validation/picking/borrowed-pointer lifetime and pick-to-input-owner classification, `bash scripts/test_android_touch.sh` for camera/gesture state transitions plus surface-owned-until-UP behavior, and `bash scripts/test_android_jobs.sh` for POSIX jobs/barrier behavior. Normal host runs use `CC` (default `cc`); `SILK_TEST_SANITIZERS=1` selects Clang and ASan+UBSan, with optional `SILK_SANITIZER_CC` override. Under MSYS2 UCRT64 the scripts use the CLANG64 `/clang64/bin/clang.exe` package when installed, verify the package's ASan import library/runtime DLL and UBSan archive, add `/clang64/bin` to runtime `PATH`, and use non-recovering UBSan checks. Install with `pacman -S mingw-w64-clang-x86_64-clang`; that package depends on the matching `mingw-w64-clang-x86_64-compiler-rt`. These host runners do not establish Android/Bionic or device correctness. Compare:
 - math/profile/geometry outputs;
 - vertex/index/topology ranges;
 - rest/current transforms;
@@ -824,7 +824,7 @@ The following official references were checked for planning; no long verbatim qu
 - Release 必須提供 `SILK_RELEASE_KEYSTORE`、`SILK_RELEASE_KEY_ALIAS`、`SILK_RELEASE_STORE_PASSWORD`、`SILK_RELEASE_KEY_PASSWORD`；密碼只以 environment variables 傳給 apksigner，不寫進 repository。
 - Debug key 只為本機開發自動產生於 ignored build directory，固定測試密碼不可用於正式發行。
 - bash scripts/test_android_jobs.sh 是獨立的 host POSIX regression runner，覆蓋 Android jobs backend 的 range、failure barrier、concurrent caller 與 pool lifecycle。
-- bash scripts/test_android_touch.sh 是獨立的 host C11 runner，編譯 math.c、camera.c、touch_gesture.c 與 touch fixture，覆蓋單指 orbit、雙指 Pan/Roll/Zoom、pointer identity 與 cancellation；兩個 runner 均可用 CC=clang 切換 compiler，SILK_TEST_SANITIZERS=1 開啟 ASan／UBSan，不使用 NDK，不能證明 Bionic 或 Android target behavior。
+- bash scripts/test_android_touch.sh 是獨立的 host C11 runner，編譯 math.c、camera.c、touch_gesture.c 與 touch fixture，覆蓋單指 orbit、雙指 Pan/Roll/Zoom、pointer identity 與 cancellation；core／jobs／touch 三個 runners 共用 `scripts/test_host_common.sh`。一般測試以 `CC` 選 compiler；`SILK_TEST_SANITIZERS=1` 以 Clang + compiler-rt 建置並執行 ASan／UBSan，`SILK_SANITIZER_CC` 可指定 Clang。MSYS2 使用 CLANG64 compiler-rt package 的 ASan import library、dynamic DLL 與 UBSan standalone archive；腳本會先檢查這些 runtime，並把 CLANG64 `bin` 加入執行期 PATH。這些是 POSIX host tests，不使用 NDK，不能證明 Bionic 或 Android target behavior。
 - `SILK_BUILD_TESTS=1` 仍會明確中止；Android portable test targets 尚未建立，不能把 host jobs test、debug package 或 Windows log當成 Android regression PASS。
 
 ### 18.2 APK package stages
