@@ -91,3 +91,19 @@ SILK_NDK_VERBOSE=1 bash scripts/build.sh release
 ```
 
 Before wiring dynamic uploads into frames, implement a frame-slot resource owner and fence lifecycle. Then add descriptor allocation, aligned frame UBO update, vertex/index binding and indexed draw commands; the same implementation chunk must add bounded Debug CPU scopes and a fence-protected GPU timestamp query ring. Preserve the 11-mesh ordering/material metadata and do not present the ABI-probe shader as final HOSIERY optical rendering.
+
+## Commit trail
+
+Source/API commits:
+- `db8522e14a5133cbd5dbf5f6554b13f49b6c4f7c` — declare the fenced dynamic geometry update API.
+- `bfd9eb7b2c2e1939e8a66043b2a0354f3415dccf` — implement topology-checked dynamic GPU geometry upload.
+- `05651597ea6421b4a782e0a69de28de3587dce86` — validate mapped-memory properties.
+- `f535278a395479d04a9c89813d921a08c5979a08` — add environment-checker coverage.
+
+MSYS2 host migration commits:
+- `b75b5152faf710beb17a3e5a677c0ad23e592392` — require CLANG64 in the Android environment checker.
+- `19a36136cc72d8c44b0515cd2c5d17262003cf96` — require CLANG64 for direct shader builds.
+- `f40269d80a2da0b430b9df671c85b6f3f295bda3` — use CLANG64 Clang for MSYS2 host regression tests.
+- `4f927a58fbcf593fe7123b72f98ab1a85a5135be` — remove the final UCRT wording from active scripts.
+
+Documentation commits include `e14cd907`, `856d96a1`, `cfafdbc0`, `18b22b4f`, `2ea52407`, `1db94479`, `cb66c4bd`, `eb843237`, `c80b045e`, `fbe8f634`, and `c3eeb02e`. The branch history is the authoritative complete per-file change record.
