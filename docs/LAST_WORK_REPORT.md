@@ -4,97 +4,74 @@ Date: 2026-12-25
 
 ## Work target
 
-Investigate and correct the pre-build failure:
-
-`HOSIERY back-face pipeline must blend and disable depth writes.`
+Investigate and correct the Android Debug runtime exit before the first scene draw.
 
 Branch: `native-armv8-dev`
 
-## Findings
+Starting HEAD: `5f014cd80f48240f981e5be6f0e5e63b2ff4fb4c`
 
-- `scripts/build.sh:42` invokes `bash scripts/check_android_env.sh --build`; its nonzero status is correctly propagated.
-- The failing predicate was the back-face assertion in
-  `scripts/check_android_env.sh`. It searched for the fixed string
-  `VK_CULL_MODE_FRONT_BIT, VK_TRUE, VK_FALSE`.
-- `silk_vk_scene_graphics_pipeline_create_variant()` now receives arguments
-  in this order: cull mode, front-face winding, blend enable, depth-write
-  enable. Commit
-  [44dca459039bde4082c0d2322624a37133ef03c6](https://github.com/einekuhmachtmuh/silk/commit/44dca459039bde4082c0d2322624a37133ef03c6)
-  inserted `VK_FRONT_FACE_CLOCKWISE` between the cull mode and the two Boolean
-  state arguments. It updated the front-face and clockwise-winding assertions,
-  but left the original back-face assertion stale.
-- The actual source is correct: both transparent HOSIERY calls pass
-  `VK_TRUE` for blending and `VK_FALSE` for depth writes. The factory maps
-  `blend_enabled` to `color_blend_attachment.blendEnable` and
-  `depth_write_enabled` to `depth_stencil_info.depthWriteEnable`.
-- Therefore this is a checker false negative caused by an outdated exact
-  source predicate, not a Vulkan pipeline-state defect.
+## Evidence read
 
-## Change
+- `docs/WORK_PROMPT.txt`, `docs/LAST_WORK_REPORT.md`, `docs/android/WORK_STATUS.md`, `tests/compile.log` and `tests/debug.log` were read before source changes.
+- Also inspected the Android implementation plan/detail, Vulkan optimization guide, legacy SILK source audit, matching `silk.html` camera-order code, Vulkan pipeline header/implementation, smoke initialization and teardown, Android.mk, and environment checker.
+- `tests/compile.log`: 139 lines, blob `f0d9ee783c58cb8622a3e006f19c1ec123443d89`. It records NDK arm64-v8a Debug compilation/link and APK packaging, but includes a Clang warning at `android_vulkan_smoke.c:2600`: a `VkPhysicalDevice *` is passed where `VkPhysicalDevice` is required. It also contains the existing native-app-glue strict-prototype and `app_dummy` deprecation warnings.
+- `tests/debug.log`: 55 lines, blob `e4dc8aa5e42f0294516bad15fa3c85f11ed7d25b`, timestamp `2026-12-25T10:09:18Z`; Xiaomi 22041219NY / Android 12 API 31 / Mali-G57 MC2 / Vulkan 1.1.177. The last event is `Recreating Vulkan surface/swapchain: window initialized.`; there is no pipeline-creation/frame/draw evidence and no `SESSION_END`. This bounds the observed session but does not provide a tombstone, signal number or native stack.
+- Neither test log was modified.
 
-File changed:
+## Root cause
 
-- `scripts/check_android_env.sh`
-  - Replaced the stale back-face predicate with the current full argument
-    sequence:
-    `VK_CULL_MODE_FRONT_BIT, VK_FRONT_FACE_CLOCKWISE, VK_TRUE, VK_FALSE`.
-  - Removed the duplicate back-face assertion that previously checked the
-    same updated sequence separately.
-  - Added an assertion that `blend_enabled` is assigned to
-    `color_blend_attachment.blendEnable`; retained the explicit depth-write
-    mapping assertion.
+- `silk_vk_scene_hosiery_pipelines_create()` is declared and defined with a by-value `VkPhysicalDevice physical_device` parameter. Its pipeline factory passes this handle to `vkGetPhysicalDeviceProperties()` and `vkGetPhysicalDeviceFormatProperties()`.
+- The smoke initialization first creates the opaque pipeline correctly, then creates the transparent HOSIERY pipeline. The latter call passed `&silk_android_vulkan_smoke.physical_device`, i.e. a pointer to the handle rather than the dispatchable handle value.
+- This invalid argument is consumed during HOSIERY pipeline initialization, before frame-slot setup and before the frame command buffer records any indexed draw. The factory's null check cannot detect the extra pointer level because the address itself is non-null.
+- The erroneous argument was introduced in commit `da5e53745b1f3955d7fcb0074569a2b28f059ba4` (Render HOSIERY through ordered transparent face passes).
+- The source/compiler diagnostic is a high-confidence explanation for the pre-draw failure and matches the available event boundary. The supplied device log does not contain a fatal-signal stack, so the exact faulting instruction and exclusivity of this root cause remain unverified until the corrected APK is run on-device.
 
-Source commit:
+## Changes
 
-- [db251a604a7bc3d4394f16048d3ec8143bcb7108](https://github.com/einekuhmachtmuh/silk/commit/db251a604a7bc3d4394f16048d3ec8143bcb7108) — Fix stale HOSIERY back-face pipeline assertion.
+1. `src/renderer/vulkan/android_vulkan_smoke.c`
+   - Pass `silk_android_vulkan_smoke.physical_device` by value to `silk_vk_scene_hosiery_pipelines_create()`.
+   - Commit `b3d98153c29570d6422037721945226f11269178` — Fix Vulkan physical-device handle passed to HOSIERY pipeline.
 
-No Vulkan renderer source, header, Android.mk, shader, ABI, draw order,
-simulation, input, asset or packaging code was changed.
+2. `android/jni/Android.mk`
+   - Add `-Werror=incompatible-pointer-types` to the Android native target so future pointer-depth mismatches fail compilation instead of being left as warnings.
+   - Commit `4a907661ff857be50767d584e6ec04cc1e1e3ea7` — Fail Android builds on incompatible pointer types.
+
+3. `scripts/check_android_env.sh`
+   - Assert that the Android.mk pointer-type error policy remains present.
+   - Commit `a29e96f77ad1078cb38bd2e922e20aeb0ebf7982` — Check Android pointer-type warning policy.
+
+4. `docs/android/WORK_STATUS.md`
+   - Append §44 documenting the root cause, changes, recursive impact review, evidence and unexecuted tests.
+   - Commit `63899b81587690eba2185d26496816091e140cf0`.
 
 ## Recursive impact review
 
-- Verified the back-face pass culls front faces and the front-face pass culls
-  back faces. Both use `VK_FRONT_FACE_CLOCKWISE` for the negative-height
-  viewport, enable source-alpha blending, retain depth testing and disable
-  depth writes.
-- Verified the pipeline factory assignments and both call sites.
-- Rechecked lifecycle ownership in `android_vulkan_smoke.c`: the pipeline
-  pair is created after the render pass and shared dependencies exist;
-  failure of the second pipeline destroys the first; teardown destroys both
-  HOSIERY pipelines before the shared pipeline layout, shader modules and
-  render pass.
-- The opaque bootstrap pipeline and steady-state command/resource ownership
-  are unchanged. `scripts/build.sh:42` remains unchanged.
-- Appended §43 to `docs/android/WORK_STATUS.md`. Replaced this report in full.
+- Rechecked the `VkPhysicalDevice` selection/storage path, logical-device creation, physical-device/surface capability queries, geometry upload, pipeline layout, opaque pipeline, HOSIERY pipeline, frame-resource creation and related call sites. The remaining inspected device-handle calls pass the handle value; no second pointer-to-handle misuse was found.
+- Rechecked the generic pipeline factory's handle validation and the first physical-device queries. The fix corrects the caller's argument; it does not change the API signature or Vulkan object ownership.
+- Rechecked pipeline creation and partial-failure cleanup, then teardown order. GPU geometry, HOSIERY/opaque pipelines, frame resources/query pools, pipeline layout, shader modules/frame slots, framebuffers, render pass, swapchain/device, surface and instance remain under their existing owners and cleanup path. No in-flight synchronization or destruction order was changed.
+- No changes were made to render-pass/pipeline state, opaque/HOSIERY draw ordering, per-leg far-to-near sorting, back/front-face passes, blend/depth state, shader/SPIR-V ABI, geometry packing/upload, CPU simulation, input/lifecycle, assets or package metadata, other than the compiler guard.
+- Checked the legacy HOSIERY transparency intent against `docs/android/legacy/SILK_REF.md` §4.4 and the actual `silk.html` camera-relative render-order expression. No observable transparency/order behavior was changed.
+- The Android implementation plan/detail were reviewed; this correction is a call-site type error and compile-time guard, not an architecture or renderer-contract change. The current verification evidence and remaining gate are recorded in WORK_STATUS §44.
 
-## Verification and limitations
+## Verification
 
-Executed:
+Executed/read-back:
 
-1. Reproduced the old fixed-string assertion returning status 1 against the
-   current factory-call signature.
-2. Verified the corrected back-face assertion and existing front-face
-   assertion match the source argument sequences.
-3. Verified the blend-enable and depth-write parameter assignments are
-   present.
-4. Ran `bash -n` on the modified assertion block successfully.
-5. Read back the committed checker and confirmed the branch ref advanced to
-   the source-fix commit before the documentation commits.
+- Read back the updated GitHub source and confirmed the HOSIERY call now passes the handle value.
+- Read back Android.mk and the environment checker and confirmed both compiler-guard layers are present.
+- Ran a local Clang C typedef fixture: the by-value handle call compiles, while taking the address of that handle fails under `-Werror=incompatible-pointer-types`. This validates the compiler diagnostic behavior only; it is not a build of the repository or Android target.
+- Confirmed the existing compile/debug logs remain unchanged.
 
 Not executed:
 
-- The complete `bash -n scripts/check_android_env.sh`.
-- The complete `bash scripts/check_android_env.sh --build` preflight.
-- Android NDK Debug/Release compilation, APK packaging/signing, device
-  installation/launch, Vulkan validation layers or a current-source device
-  render.
+- Full `bash -n` for `scripts/check_android_env.sh`.
+- `bash scripts/check_android_env.sh --build`.
+- Android NDK Debug/Release compilation, APK packaging/signature/alignment audit, device installation/launch, Vulkan validation layers, or physical-device rendering after the fix.
 
-This execution has no local repository checkout or pinned MSYS2 CLANG64,
-Android NDK and SDK environment. The focused assertion tests establish that
-the previous false negative is corrected at source level; they do not prove
-that the complete preflight or Android build passes.
+This execution has no local repository checkout, pinned Android NDK/SDK, MSYS2 CLANG64, PowerShell or adb. Therefore the exact branch revision has not been rebuilt or run on the target device. Do not mark current HEAD build-PASS or device-PASS. The old `tests/compile.log` necessarily retains the pre-fix warning and the old `tests/debug.log` remains an incomplete pre-fix session; neither is evidence for the corrected revision.
 
-`tests/compile.log` (114 lines) and `tests/debug.log` (187 lines) were read
-in full and left unchanged. They are historical evidence for earlier source
-snapshots and do not validate the current checker change or current transparent
-HOSIERY rendering.
+## Required next verification
+
+1. On the configured build host, run `bash scripts/check_android_env.sh --build`, then a fresh Debug build (and Release build) of this exact branch HEAD. Confirm the source compiles with the new pointer-type error policy and APK audit completes.
+2. Install that exact Debug APK on the Xiaomi Android 12 device and reproduce launch. Check logcat and the newly generated device `/storage/emulated/0/debug.log` for both HOSIERY pipeline creation records and subsequent frames.
+3. If the app still exits, collect the matching Android tombstone/logcat fatal-signal stack alongside the new device log. Do not replace or edit device logs with synthesized content.
