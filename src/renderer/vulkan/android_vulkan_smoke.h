@@ -6,7 +6,8 @@
 
 int silk_android_vulkan_smoke_create(
 	ANativeWindow *window,
-	AAssetManager *asset_manager);
+	AAssetManager *asset_manager,
+	const SilkRendererSceneGeometry *scene_geometry);
 void silk_android_vulkan_smoke_destroy(void);
 
 #endif
