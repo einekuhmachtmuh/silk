@@ -896,7 +896,7 @@ Run `bash scripts/check_android_env.sh --build`, then Debug and Release builds w
 2. 使用 pinned NDK/SDK 執行 bash scripts/check_android_env.sh --build 及 SILK_NDK_VERBOSE=1 bash scripts/build.sh debug；確認新 source 進入 arm64-v8a target，並檢查各 C compiler command 的最終 optimization level 為 -O3。
 3. 新 APK 安裝至實機後，保存新的 device log。下一階段再設計 static staging upload 與 frame-slot-fenced dynamic ranges，處理 transfer-to-vertex/index barriers、UBO alignment、descriptor lifetime 與 bounded Debug CPU/GPU profiling；不得把 CPU packing 測試等同於 GPU draw 或可視驗收。
 
-## 28. 2026-12-25 Vulkan bootstrap scene GPU buffer upload
+## 29. 2026-12-25 Vulkan bootstrap scene GPU buffer upload
 
 ### Implementation
 
