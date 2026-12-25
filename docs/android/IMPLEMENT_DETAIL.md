@@ -1330,7 +1330,7 @@ four ABI-v2 vertex attributes.
 The frame UBO adds `camera_forward[4]` at byte 160. The CPU builder validates and copies the normalized world-space camera-forward direction; the fragment shader uses its negation as the constant orthographic view direction. The CPU builder writes homogeneous w=0. The GLSL frame block
 matches the 176-byte C std140 layout. The SPIR-V checker verifies five frame
 members and offsets 0/64/128/144/160, active vertex inputs 0/1/3, and vertex to
-fragment varying locations 0/1/2. Manifest schema and scene ABI version are 3.
+fragment varying locations 1/2. Manifest schema and scene ABI version are 3.
 
 Material push constants keep their 32-byte layout:
 `parameters.x` is the opacity multiplier, `parameters.y` selects the HOSIERY/two-sided shading branch and back-face
