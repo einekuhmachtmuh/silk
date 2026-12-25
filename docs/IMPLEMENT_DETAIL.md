@@ -478,9 +478,9 @@ Position、normal、coverage、depth、state index 使用不同 tolerance。離�
 | yarnShadows | D3D11 no equivalent per-leg target | per-leg intact yarn depth/coverage, PCF, dirty gating | new D3D12 pass; retain it with damage disabled |
 | animate | Win32 main loop + silk_skirt_update + renderer_draw split | display clock, fixed-step accumulator, substep dependency, render | consolidate into a single scheduler; same-substep ordering is mandatory |
 
-## 14. Foundation Native C/HLSL function responsibilities
+## 14. Historical foundation-branch C/HLSL function responsibilities（not active stable source）
 
-本節列出 `native-d3d11-foundation` reference branch 中確實存在的函式責任，僅供 HTML ↔ Native 差異核對；不代表這些 C／HLSL source 已存在於 D3D12 target branch，也不表示應直接複製。D3D12 target 的 source 必須依 HTML 行為重新設計／實作。
+**Historical limitation:** 本節只記錄 native-d3d11-foundation 當時的 C／HLSL 模組與函式，不是 active native-d3d11-stable-0.0 source map。此節中的 stitch.c、renderer_draw.c、cloth_cs.hlsl 及 compute solver descriptions 均不得作為目前 migration task。Active stable 的責任分配、呼叫者、fixed-step order 與 test mapping 以 docs/MIGRATION_MAP.md 為準；保留本節僅供追溯舊 branch 的設計與歷史差異。
 
 ### 14.1 geometry.c
 
