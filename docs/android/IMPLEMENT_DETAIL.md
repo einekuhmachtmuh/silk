@@ -1319,12 +1319,13 @@ maps `height_above_band` to x; HOSIERY maps `rest_wale` to xyz and
 `stretch` to w; all other layouts carry zero. The packer rejects non-finite
 UV/height/rest-wale/stretch during construction and packed validation.
 
-The vertex shader now consumes locations 0, 1 and 3. It emits world position,
-world normal and the body-model-transformed rest-wale direction. Location 2
-remains a bound vertex attribute but is deliberately not part of active SPIR-V
-inputs until the knit-footprint stage consumes UVs. The fragment shader receives
-the interpolated world position/normal/wale direction. The pipeline still binds
-all four ABI-v2 vertex attributes.
+The vertex shader consumes locations 0, 1 and 3. It emits world normal and the
+body-model-transformed rest-wale direction. Location 2 remains a bound vertex
+attribute but is deliberately not part of active SPIR-V inputs until the
+knit-footprint stage consumes UVs. The fragment shader receives only the
+interpolated world normal/wale direction; no world-position varying is needed
+because the camera projection is orthographic. The pipeline still binds all
+four ABI-v2 vertex attributes.
 
 The frame UBO adds `camera_forward[4]` at byte 160. The CPU builder validates and copies the normalized world-space camera-forward direction; the fragment shader uses its negation as the constant orthographic view direction. The CPU builder writes homogeneous w=0. The GLSL frame block
 matches the 176-byte C std140 layout. The SPIR-V checker verifies five frame
@@ -1343,8 +1344,8 @@ performance improvement is claimed.
 
 ### 22.16 Provisional Vulkan HOSIERY anisotropic dielectric shader
 
-The Vulkan fragment shader now uses the ABI-v3 world position, normal and
-rest-wale direction for a provisional anisotropic GGX dielectric reflection:
+The Vulkan fragment shader now uses the ABI-v3 world normal and rest-wale
+direction for a provisional anisotropic GGX dielectric reflection:
 
 - The view vector is the negated normalized camera.forward direction. This is constant across the image, as required by the orthographic projection.
 - The interpolated rest-wale vector is projected onto the fragment tangent
