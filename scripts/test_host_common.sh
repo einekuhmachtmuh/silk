@@ -15,9 +15,20 @@ silk_test_configure_compiler()
 	local asan_import_library=
 	local asan_thunk_library=
 	local ubsan_runtime_library=
+	local is_msys2=0
 
 	host_os="$(uname -s)"
 	clang64_prefix="${SILK_CLANG64_PREFIX:-/clang64}"
+	case "$host_os" in
+		MSYS*|MINGW*|CYGWIN*)
+			is_msys2=1
+			[[ "${MSYSTEM:-}" == "CLANG64" ]] || {
+				echo "MSYS2 host tests require the CLANG64 shell (MSYSTEM=CLANG64)." >&2
+				return 2
+			}
+			export PATH="$clang64_prefix/bin:$PATH"
+			;;
+	esac
 
 	case "${SILK_TEST_SANITIZERS:-0}" in
 		0) ;;
@@ -61,7 +72,11 @@ silk_test_configure_compiler()
 			return 2
 		fi
 	else
-		requested_compiler="${CC:-cc}"
+		if [[ "$is_msys2" -eq 1 ]]; then
+			requested_compiler="${CC:-$clang64_prefix/bin/clang.exe}"
+		else
+			requested_compiler="${CC:-cc}"
+		fi
 	fi
 
 	if [[ "$requested_compiler" == */* ]]; then
@@ -79,6 +94,17 @@ silk_test_configure_compiler()
 	fi
 
 	SILK_TEST_SANITIZER_FLAGS=()
+	if [[ "$is_msys2" -eq 1 ]]; then
+		compiler_version="$("$resolved_compiler" --version 2>&1)" || {
+			echo "Unable to query CLANG64 compiler version: $resolved_compiler" >&2
+			return 2
+		}
+		target_triple="$("$resolved_compiler" -dumpmachine 2>/dev/null || true)"
+		if ! grep -qi clang <<< "$compiler_version" || [[ "$target_triple" != "x86_64-w64-windows-gnu" ]]; then
+			echo "MSYS2 host tests require the x86_64 CLANG64 Clang compiler; selected=$resolved_compiler target=${target_triple:-unavailable}." >&2
+			return 2
+		fi
+	fi
 	if [[ "${SILK_TEST_SANITIZERS:-0}" == "1" ]]; then
 		compiler_version="$("$resolved_compiler" --version 2>&1)" || {
 			echo "Unable to query Clang version: $resolved_compiler" >&2
