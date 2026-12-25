@@ -41,8 +41,16 @@ Starting HEAD: `5f014cd80f48240f981e5be6f0e5e63b2ff4fb4c`
    - Commit `a29e96f77ad1078cb38bd2e922e20aeb0ebf7982` — Check Android pointer-type warning policy.
 
 4. `docs/android/WORK_STATUS.md`
-   - Append §44 documenting the root cause, changes, recursive impact review, evidence and unexecuted tests.
-   - Commit `63899b81587690eba2185d26496816091e140cf0`.
+   - Append §44 documenting the root cause, changes, recursive impact review, evidence and unexecuted tests; correct the summary rows to describe the 139-line pre-fix compile log and 55-line incomplete device log.
+   - Commits `63899b81587690eba2185d26496816091e140cf0` and `a5be09d3781ff206d1e37682d91629eb456059cb`.
+
+5. `docs/android/IMPLEMENT_PLAN.md`
+   - Correct the Phase 4/5/6 verification summaries and §17 record to distinguish pre-fix build/package evidence from incomplete device runtime evidence and the unbuilt correction.
+   - Commit `1502b45a7508a4432dbc09c1b2c58c5840aa2cd3`.
+
+6. `docs/android/IMPLEMENT_DETAIL.md`
+   - Update §22.11 verification boundary with the actual compile warning, device-log stopping point, fix and remaining validation gate.
+   - Commit `a16d83dc55b78ee6a43039111c01b891b4115f9d`.
 
 ## Recursive impact review
 
@@ -51,7 +59,7 @@ Starting HEAD: `5f014cd80f48240f981e5be6f0e5e63b2ff4fb4c`
 - Rechecked pipeline creation and partial-failure cleanup, then teardown order. GPU geometry, HOSIERY/opaque pipelines, frame resources/query pools, pipeline layout, shader modules/frame slots, framebuffers, render pass, swapchain/device, surface and instance remain under their existing owners and cleanup path. No in-flight synchronization or destruction order was changed.
 - No changes were made to render-pass/pipeline state, opaque/HOSIERY draw ordering, per-leg far-to-near sorting, back/front-face passes, blend/depth state, shader/SPIR-V ABI, geometry packing/upload, CPU simulation, input/lifecycle, assets or package metadata, other than the compiler guard.
 - Checked the legacy HOSIERY transparency intent against `docs/android/legacy/SILK_REF.md` §4.4 and the actual `silk.html` camera-relative render-order expression. No observable transparency/order behavior was changed.
-- The Android implementation plan/detail were reviewed; this correction is a call-site type error and compile-time guard, not an architecture or renderer-contract change. The current verification evidence and remaining gate are recorded in WORK_STATUS §44.
+- The Android implementation plan/detail were reviewed and their current verification summaries were corrected to match the supplied logs. The source correction remains a call-site type fix and compile-time guard, not an architecture or renderer-contract change; the current evidence and remaining gate are recorded in WORK_STATUS §44.
 
 ## Verification
 
