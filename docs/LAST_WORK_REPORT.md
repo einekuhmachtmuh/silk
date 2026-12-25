@@ -51,7 +51,7 @@ ownership or transparent draw contract.
   0/64/128/144/160, active vertex inputs 0/1/3, vertex-fragment varying
   locations 0/1/2, and the 176-byte frame block.
 - The Android environment checker now checks the ABI-v3 layout and shader
-  inputs; the host core fixture checks the calculated camera world position.
+  inputs; the host core fixture checks the calculated orthographic camera-forward direction.
 - Updated `IMPLEMENT_DETAIL.md`, `IMPLEMENT_PLAN.md`,
   `HOSIERY_DENIER_AND_RENDERING.md` and `WORK_STATUS.md`.
 
@@ -62,7 +62,8 @@ ownership or transparent draw contract.
   independent 160-byte allocation constant was found in the reviewed path.
   The new member is aligned as a std140 vec4 at byte 160.
 - **Camera coordinates:** `SilkCamera.forward` points from camera toward focus;
-  camera-forward direction is therefore `focus - forward * distance`. The camera and
+  the orthographic view direction from each surface point toward the camera is
+  `-camera.forward`, constant across fragments. The camera and
   body transform share world coordinates. The body model remains rotation +
   translation, so transforming the rest-wale vector with its mat3 is valid.
 - **Vertex ABI:** the 48-byte vertex stride, position/normal/UV/auxiliary
