@@ -46,6 +46,13 @@ void silk_touch_gesture_cancel(SilkTouchGestureState *state);
 /* Transfer a started pointer stream away from camera until final UP/CANCEL. */
 int silk_touch_gesture_capture_until_up(SilkTouchGestureState *state);
 
+/* Reassign a captured surface stream to a two-pointer camera gesture after its drag is ended. */
+int silk_touch_gesture_take_over_surface_with_camera_pair(
+	SilkTouchGestureState *state,
+	const SilkTouchPointer *pointers,
+	size_t pointer_count,
+	int32_t captured_pointer_id);
+
 /* Returns non-zero when this gesture state owns the touch stream. */
 int silk_touch_gesture_handle(
 	SilkTouchGestureState *state,

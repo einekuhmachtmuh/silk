@@ -140,6 +140,27 @@ static void silk_android_input_log_drag_end(
 	if (written > 0 && (size_t)written < sizeof(message))
 		silk_android_debug_log_event(message);
 }
+
+static void silk_android_input_log_camera_takeover(
+	SilkCoreInputOwner previous_owner,
+	const SilkTouchPointer *pointers)
+{
+	char message[160];
+	int written;
+
+	if (pointers == NULL)
+		return;
+
+	written = snprintf(
+		message,
+		sizeof(message),
+		"CAMERA_GESTURE_TAKEOVER from=%s pointer0=%d pointer1=%d",
+		silk_android_input_owner_name(previous_owner),
+		(int)pointers[0].pointer_id,
+		(int)pointers[1].pointer_id);
+	if (written > 0 && (size_t)written < sizeof(message))
+		silk_android_debug_log_event(message);
+}
 #endif
 
 static int silk_android_input_find_event_pointer(
@@ -341,6 +362,42 @@ int32_t silk_android_input_handle_event(
 		pointers[index].pointer_id = AMotionEvent_getPointerId(event, index);
 		pointers[index].x = AMotionEvent_getX(event, index);
 		pointers[index].y = AMotionEvent_getY(event, index);
+	}
+
+	if (gesture_action == SILK_TOUCH_GESTURE_ACTION_POINTER_DOWN &&
+		pointer_count == 2u &&
+		silk_android_input_owner_has_drag(input_state->owner) &&
+		input_state->has_drag_pointer)
+	{
+		const SilkCoreInputOwner previous_owner = input_state->owner;
+		const SilkTouchGestureState previous_gesture = input_state->gesture;
+
+		if (!silk_touch_gesture_take_over_surface_with_camera_pair(
+				&input_state->gesture,
+				pointers,
+				pointer_count,
+				input_state->drag_pointer_id))
+			return 1;
+
+		if (!silk_core_app_end_drag(core_app))
+		{
+			input_state->gesture = previous_gesture;
+#if SILK_DEBUG
+			silk_android_input_log_drag_failure("two-finger-camera-takeover", previous_owner);
+#endif
+			return 1;
+		}
+
+#if SILK_DEBUG
+		silk_android_input_log_drag_end("two-finger-camera-takeover", previous_owner);
+		silk_android_input_log_camera_takeover(previous_owner, pointers);
+#endif
+		memset(&input_state->captured_pick, 0, sizeof(input_state->captured_pick));
+		input_state->has_captured_pick = 0;
+		input_state->drag_pointer_id = -1;
+		input_state->has_drag_pointer = 0;
+		input_state->owner = SILK_CORE_INPUT_OWNER_CAMERA;
+		return 1;
 	}
 
 	if (gesture_action == SILK_TOUCH_GESTURE_ACTION_DOWN)

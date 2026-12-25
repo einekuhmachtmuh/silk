@@ -125,6 +125,32 @@ static int silk_touch_gesture_begin_pair(
 	return 1;
 }
 
+int silk_touch_gesture_take_over_surface_with_camera_pair(
+	SilkTouchGestureState *state,
+	const SilkTouchPointer *pointers,
+	size_t pointer_count,
+	int32_t captured_pointer_id)
+{
+	SilkTouchGestureState candidate;
+	SilkTouchPointer captured_pointer;
+
+	if (state == NULL || pointers == NULL ||
+		state->mode != SILK_TOUCH_GESTURE_MODE_SURFACE_OWNED_UNTIL_UP ||
+		state->pointer_ids[0] != captured_pointer_id || pointer_count != 2u ||
+		!silk_touch_gesture_find_pointer(
+			pointers, pointer_count, captured_pointer_id, &captured_pointer) ||
+		!silk_touch_gesture_validate_pointer(&captured_pointer))
+		return 0;
+
+	candidate = *state;
+	if (!silk_touch_gesture_begin_pair(&candidate, pointers, pointer_count) ||
+		candidate.mode != SILK_TOUCH_GESTURE_MODE_TWO_POINTER)
+		return 0;
+
+	*state = candidate;
+	return 1;
+}
+
 static int silk_touch_gesture_move_single(
 	SilkTouchGestureState *state,
 	SilkCamera *camera,

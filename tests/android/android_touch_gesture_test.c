@@ -1,6 +1,7 @@
 #include "camera.h"
 #include "touch_gesture.h"
 
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 
@@ -151,8 +152,12 @@ static int silk_test_touch_pinch_zoom_anchor(void)
 		{2, 180.0f, 100.0f}
 	};
 	const SilkTouchPointer pinch[] = {
-		{1, 60.0f, 100.0f},
-		{2, 200.0f, 100.0f}
+		{1, 105.0f, 100.0f},
+		{2, 155.0f, 100.0f}
+	};
+	const SilkTouchPointer wide_pinch[] = {
+		{1, -370.0f, 100.0f},
+		{2, 630.0f, 100.0f}
 	};
 
 	if (!silk_camera_initialize(&camera))
@@ -167,12 +172,25 @@ static int silk_test_touch_pinch_zoom_anchor(void)
 			&state, &camera, SILK_TOUCH_GESTURE_ACTION_MOVE, pinch, 2u))
 		return silk_test_touch_check(0, "pinch event dispatch");
 	anchor_after = silk_test_touch_world_anchor(&camera, 130.0f, 100.0f);
+	if (!silk_test_touch_check(
+				fabsf(camera.zoom_factor - 0.5f) < 1.0e-4f,
+				"pinch zoom must continue below the former minimum factor") ||
+		!silk_test_touch_anchor_preserved(
+			anchor_before, anchor_after,
+			"pinch zoom-out must preserve the world anchor under the centroid"))
+		return 0;
+
+	anchor_before = silk_test_touch_world_anchor(&camera, 130.0f, 100.0f);
+	if (!silk_test_touch_dispatch(
+			&state, &camera, SILK_TOUCH_GESTURE_ACTION_MOVE, wide_pinch, 2u))
+		return silk_test_touch_check(0, "unbounded pinch-in event dispatch");
+	anchor_after = silk_test_touch_world_anchor(&camera, 130.0f, 100.0f);
 	return silk_test_touch_check(
-			fabsf(camera.zoom_factor - 1.4f) < 1.0e-4f,
-			"pinch distance ratio must scale orthographic zoom exactly") &&
+			fabsf(camera.zoom_factor - 10.0f) < 1.0e-3f,
+			"pinch zoom must continue above the former maximum factor") &&
 		silk_test_touch_anchor_preserved(
 			anchor_before, anchor_after,
-			"pinch zoom must preserve the world anchor under the centroid");
+			"pinch zoom-in must preserve the world anchor under the centroid");
 }
 
 static int silk_test_touch_roll_anchor(void)
@@ -309,6 +327,116 @@ static int silk_test_touch_camera_equal(const SilkCamera *left, const SilkCamera
 		fabsf(left->distance - right->distance) < 1.0e-6f;
 }
 
+static int silk_test_touch_zoom_float_boundaries(void)
+{
+	SilkCamera camera;
+	SilkCamera before;
+
+	if (!silk_camera_initialize(&camera) ||
+		!silk_camera_zoom_by_factor_at(
+			&camera, FLT_TRUE_MIN, 200.0f, 150.0f,
+			SILK_TEST_TOUCH_VIEWPORT_WIDTH, SILK_TEST_TOUCH_VIEWPORT_HEIGHT) ||
+		camera.zoom_factor != FLT_TRUE_MIN)
+		return silk_test_touch_check(0, "smallest positive float zoom factor is representable");
+
+	before = camera;
+	if (silk_camera_zoom_by_factor_at(
+			&camera, 0.5f, 200.0f, 150.0f,
+			SILK_TEST_TOUCH_VIEWPORT_WIDTH, SILK_TEST_TOUCH_VIEWPORT_HEIGHT) ||
+		!silk_test_touch_camera_equal(&camera, &before))
+		return silk_test_touch_check(0, "zoom underflow is rejected without partial camera update");
+
+	if (!silk_camera_initialize(&camera) ||
+		!silk_camera_zoom_by_factor_at(
+			&camera, FLT_MAX, 200.0f, 150.0f,
+			SILK_TEST_TOUCH_VIEWPORT_WIDTH, SILK_TEST_TOUCH_VIEWPORT_HEIGHT) ||
+		camera.zoom_factor != FLT_MAX)
+		return silk_test_touch_check(0, "largest finite float zoom factor can be stored");
+
+	before = camera;
+	if (silk_camera_zoom_by_factor_at(
+			&camera, 2.0f, 200.0f, 150.0f,
+			SILK_TEST_TOUCH_VIEWPORT_WIDTH, SILK_TEST_TOUCH_VIEWPORT_HEIGHT) ||
+		!silk_test_touch_camera_equal(&camera, &before))
+		return silk_test_touch_check(0, "zoom overflow is rejected without partial camera update");
+
+	return 1;
+}
+
+static int silk_test_touch_surface_drag_camera_handoff(void)
+{
+	SilkCamera camera;
+	SilkCamera initial;
+	SilkTouchGestureState state;
+	SilkTouchGestureState unchanged;
+	SilkVec3 anchor_before;
+	SilkVec3 anchor_after;
+	const SilkTouchPointer first[] = {{31, 100.0f, 100.0f}};
+	const SilkTouchPointer second[] = {
+		{47, 200.0f, 100.0f}, {31, 100.0f, 100.0f}
+	};
+	const SilkTouchPointer moved_reordered[] = {
+		{31, 75.0f, 100.0f}, {47, 225.0f, 100.0f}
+	};
+
+	if (!silk_camera_initialize(&camera))
+		return silk_test_touch_check(0, "camera initialization");
+	initial = camera;
+	silk_touch_gesture_init(&state);
+	if (!silk_test_touch_dispatch(
+			&state, &camera, SILK_TOUCH_GESTURE_ACTION_DOWN, first, 1u) ||
+		!silk_touch_gesture_capture_until_up(&state))
+		return silk_test_touch_check(0, "surface drag initially captures the first pointer");
+
+	unchanged = state;
+	if (!silk_test_touch_check(
+			!silk_touch_gesture_take_over_surface_with_camera_pair(
+				&state, second, 2u, 99) &&
+			state.mode == unchanged.mode &&
+			state.pointer_ids[0] == unchanged.pointer_ids[0] &&
+			state.previous_x[0] == unchanged.previous_x[0],
+			"handoff rejects a pair that does not contain the captured drag pointer atomically"))
+		return 0;
+
+	if (!silk_test_touch_check(
+			silk_touch_gesture_take_over_surface_with_camera_pair(
+				&state, second, 2u, 31) &&
+			state.mode == SILK_TOUCH_GESTURE_MODE_TWO_POINTER &&
+			state.pointer_ids[0] == 47 && state.pointer_ids[1] == 31,
+			"explicit surface handoff captures both current pointer IDs without reordering assumptions"))
+		return 0;
+
+	anchor_before = silk_test_touch_world_anchor(&camera, 150.0f, 100.0f);
+	if (!silk_test_touch_dispatch(
+			&state, &camera, SILK_TOUCH_GESTURE_ACTION_MOVE,
+			moved_reordered, 2u))
+		return silk_test_touch_check(0, "handed-off camera pinch event dispatch");
+	anchor_after = silk_test_touch_world_anchor(&camera, 150.0f, 100.0f);
+	if (!silk_test_touch_check(
+			fabsf(camera.zoom_factor - 1.5f) < 1.0e-4f &&
+			!silk_test_touch_camera_equal(&camera, &initial),
+			"the handed-off pair now transforms the camera") ||
+		!silk_test_touch_anchor_preserved(
+			anchor_before, anchor_after,
+			"the first camera pinch after handoff preserves its centroid anchor"))
+		return 0;
+
+	if (!silk_test_touch_dispatch(
+			&state, &camera, SILK_TOUCH_GESTURE_ACTION_POINTER_UP, second, 2u) ||
+		state.mode != SILK_TOUCH_GESTURE_MODE_IGNORE_UNTIL_UP ||
+		!silk_test_touch_dispatch(
+			&state, &camera, SILK_TOUCH_GESTURE_ACTION_MOVE, first, 1u) ||
+		!silk_test_touch_check(
+			fabsf(camera.zoom_factor - 1.5f) < 1.0e-4f,
+			"camera handoff does not promote the remaining pointer after POINTER_UP") ||
+		!silk_test_touch_dispatch(
+			&state, &camera, SILK_TOUCH_GESTURE_ACTION_UP, NULL, 0u) ||
+		state.mode != SILK_TOUCH_GESTURE_MODE_IDLE)
+		return silk_test_touch_check(0, "handed-off camera gesture releases only on final UP");
+
+	return 1;
+}
+
 static int silk_test_touch_surface_owner_blocks_camera(void)
 {
 	SilkCamera camera;
@@ -373,9 +501,11 @@ int main(void)
 		!silk_test_touch_roll_anchor() ||
 		!silk_test_touch_combined_transform_and_pointer_order() ||
 		!silk_test_touch_no_pointer_promotion() ||
+		!silk_test_touch_zoom_float_boundaries() ||
+		!silk_test_touch_surface_drag_camera_handoff() ||
 		!silk_test_touch_surface_owner_blocks_camera())
 		return 1;
 
-	printf("Android touch gesture tests passed: single-pointer orbit, two-pointer pan/roll/zoom, surface ownership, anchor preservation, pointer identity and cancellation\n");
+	printf("Android touch gesture tests passed: single-pointer orbit, two-pointer pan/roll/unbounded zoom, drag-to-camera handoff, surface ownership, anchor preservation, pointer identity and cancellation\n");
 	return 0;
 }
