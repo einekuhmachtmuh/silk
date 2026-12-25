@@ -1531,7 +1531,7 @@ Source commit:
 - `scripts/check_android_env.sh`
   - 確認 NDK `android_native_app_glue/Android.mk` 存在且匯出 `-u ANativeActivity_onCreate`。
   - 確認 app target 繼續 link/import `android_native_app_glue`、header-local pragma 存在，且 `android_entry.c` 不再呼叫 `app_dummy()`。
-  - Commits `8c6ad09bfd220358f87411e1fce53372a69c484a`、`fdea9aae049dfefddb0a889f96c46e8e1444b7b7`.
+  - Commits `8c6ad09bfd220358f87411e1fce53372a69c484a`、`fdea9aae049dfefddb0a889f96c46e8e1444b7b7`、`fc704f5bbfa72e5e876318fc3378619d864872f2`。
 - `docs/android/IMPLEMENT_DETAIL.md`: 補充 NDK linker retention 及 warning scope 規則。Commit `17e67db0227ae7efb78cacc600e6412fa4465845`.
 - `docs/android/IMPLEMENT_PLAN.md`: 補充 NativeActivity entry 的 NDK r30 linker retention contract。Commit `e3efda98d3afac705916fbdea8d27b9907d7fafe`.
 - `android/jni/Android.mk`、`android/jni/Application.mk` 不需修改：既有 static glue import 與 NDK toolchain 設定已正確；此次加入 checker 防止未來意外移除。
