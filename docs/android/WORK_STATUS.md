@@ -27,7 +27,7 @@
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
 | Android ndk-build target | Saved Debug native build/package evidence covers the CPU geometry packer and ABI-probe pipeline; the new GPU geometry upload source is now in Android.mk but has not been built | tests/compile.log includes renderer_scene.c, scene_geometry_pack.c, scene_pipeline_layout.c and scene_graphics_pipeline.c. It does not include scene_gpu_geometry.c. NDK 30.0.16248370, SDK Platform 31, arm64-v8a package, SPIR-V 1.3 ABI, ZIP alignment, v3 signature and ELF checks are recorded. No V=1 compiler commands; effective per-file C flags are not independently proven. Release remains unverified |
 | Android C source port | CPU scene/picker/drag/body-pose and 11-mesh inventory are integrated; the owned ABI-v1 geometry packer and host fixtures have been added | The packer copies position/normal to 24-byte vertices and preserves local-index ranges. New host fixtures are source-only until the host runner is executed |
-| POSIX host regression runners | Android jobs host compilation now excludes the unavailable UCRT64 `sysconf` API while retaining POSIX CPU detection on Android/Linux | Explicit pthread worker-count tests are unchanged; automatic sizing on UCRT64 uses the existing serial fallback. This correction is source-reviewed but not yet built or run |
+| POSIX host regression runners | Shared host compiler setup now selects Clang/CLANG64 compiler-rt for `SILK_TEST_SANITIZERS=1`; normal runs retain `CC` | The UCRT64 `sysconf` guard remains. The sanitizer setup verifies the ASan import library/DLL and UBSan runtime, and places CLANG64 `bin` on runtime `PATH`; all three runners use the helper. No host runner has yet been executed after this change |
 | Vulkan renderer | CPU ABI-v1 packer and initialization-time host-visible GPU vertex/index buffer upload are source-integrated; renderer remains clear-only | The GPU owner retains the per-mesh draw ranges and handles non-coherent flush. The new upload source has not been built or device-tested. No descriptor set/UBO, buffer binding, draw command, dynamic per-frame geometry update or continuous render loop is implemented |
 | Android APK | Saved Debug APK packaging succeeded for the source snapshot that includes CPU packing and the ABI-probe pipeline, but predates the GPU geometry upload module | tests/compile.log records the packed source and shader assets; it does not include scene_gpu_geometry.c. The current source snapshot has not been packaged. The user's reported black-screen launch applies to the preceding APK, not this new upload change |
 | Android 實機測試 | Saved Xiaomi Android 12 session records surface/swapchain recreation, input-owner events and normal Activity end; new GPU upload remains untested | tests/debug.log timestamp is 2026-12-25T03:33:34Z. It records Mali-G57 MC2 / Vulkan 1.1.177, resize recreation and SESSION_END status=normal, but no scene upload or draw. Its opening probe description conflicts with later surface/swapchain events; see section 28 |
@@ -970,3 +970,46 @@ SILK_NDK_VERBOSE=1 bash scripts/build.sh release
 ```
 
 Confirm that UCRT64 host tests compile without the prior `sysconf` diagnostic, that explicit pthread tests still exercise parallel execution, and that Android NDK builds retain the Bionic CPU-query branch.
+## 31. MSYS2 CLANG64 ASan/UBSan host-test toolchain（2026-12-25）
+
+### Root cause and package contract
+
+- The user-supplied linker output is from the host sanitizer build, not the Android NDK build: the selected UCRT64 GCC linker cannot find its expected `-lasan` and `-lubsan` libraries in the installed host toolchain.
+- MSYS2 documents UCRT64 as the GCC environment at `/ucrt64`, while CLANG64 is the LLVM/Clang environment at `/clang64`; both use UCRT, but the toolchains and prefixes are separate. MSYS2 documents ASan support under its LLVM/Clang environments.
+- The requested package `mingw-w64-clang-x86_64-clang` belongs to the CLANG64 repository and declares a matching `mingw-w64-clang-x86_64-compiler-rt` dependency. The package file index currently lists the x86_64 Windows ASan import library and `libclang_rt.asan_dynamic-x86_64.dll`, plus `libclang_rt.ubsan_standalone-x86_64.a`. These package files are the actual runtime artifacts needed by the MinGW Clang driver; do not manually append GCC-style `-lasan`/`-lubsan`.
+- The UCRT64 shell's normal PATH starts with `/ucrt64/bin`, not `/clang64/bin`. The shared runner therefore explicitly finds `/clang64/bin/clang.exe` when running under MSYS2, prepends the CLANG64 binary directory to PATH for ASan DLL and toolchain DLL loading, and verifies both compile/link runtimes before invoking the tests.
+
+### Source and script changes
+
+- Added `scripts/test_host_common.sh` to centralize compiler selection, sanitizer flags, runtime validation and Clang64 runtime PATH setup.
+- Updated `scripts/test_android_core.sh`, `scripts/test_android_jobs.sh`, and `scripts/test_android_touch.sh` to use the common setup. Non-sanitized runs continue to use `CC` (default `cc`). With `SILK_TEST_SANITIZERS=1`, the runners require Clang and select `SILK_SANITIZER_CC` when set; otherwise they prefer the installed MSYS2 CLANG64 Clang binary, then a Clang found on PATH.
+- On MSYS2/MinGW hosts, the helper requires target triple `x86_64-w64-windows-gnu`, checks the compiler-resolved ASan import library and UBSan standalone archive, checks the CLANG64 ASan DLL, and exports the CLANG64 `bin` path for program execution.
+- Sanitized compilation now uses `-g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer`. The non-recovering UBSan mode ensures a reported undefined-behavior finding fails the test process rather than only printing a diagnostic.
+- Updated `scripts/check_android_env.sh` to require the common helper and all three runners, and to verify that each runner uses the shared sanitizer flags and the expected compiler-rt artifacts.
+- Updated `docs/WORK_PROMPT.txt`, `docs/android/IMPLEMENT_PLAN.md`, and `docs/android/IMPLEMENT_DETAIL.md` to specify the CLANG64 sanitizer path and distinguish host sanitizer evidence from Android/Bionic validation.
+
+### Recursive impact review
+
+- Non-sanitized compiler selection and test source lists are unchanged; each runner still uses `CC` (or `cc`) when `SILK_TEST_SANITIZERS=0`.
+- Sanitized mode deliberately does not fall back to GCC. It uses Clang's driver so compiler-rt selection and MinGW ASan dynamic runtime linking follow the selected Clang toolchain.
+- On Windows, `/clang64/bin` is added to runtime PATH so both the ASan DLL and the Clang64 toolchain's dependent DLLs can be located when the test executable starts.
+- The core/jobs runners retain `-D_POSIX_C_SOURCE=200809L`; the earlier `_WIN32` guard around `unistd.h` and `sysconf` remains unchanged. The touch test retains its existing source/test list and does not acquire a pthread dependency.
+- No Android.mk/Application.mk, NDK compiler flags, Bionic runtime, Android source, C API, simulation order, scene ABI, Vulkan resource, shader, APK or device-debug contract changed. The sanitizer tests remain POSIX host-only.
+- `tests/android/*.c`, `tests/compile.log` and `tests/debug.log` were not modified. The current GitHub branch copy of `tests/compile.log` is still the previous 142-line Android NDK build log; the newly reported `cannot find -lasan/-lubsan` output was supplied in chat and is not present in that saved branch copy. The 155-line device log is unchanged and does not evidence sanitizer execution.
+
+### Verification boundary
+
+- Repository-level static review confirmed that all three runners source the shared helper, append the shared sanitizer flags, and preserve their existing source/test lists. The environment checker assertions and document updates were reviewed.
+- This execution environment has no local repository checkout, MSYS2 shell, CLANG64 compiler, linker, compiler-rt runtime or Windows executable loader. Therefore no `bash -n`, host test, ASan/UBSan execution, environment checker, Android NDK build, or device test was run. This change is not marked compile/test PASS.
+- The package metadata was checked against the live MSYS2 package index on 2026-12-25; the package pages can change as MSYS2 rolls forward.
+
+### Next verification
+
+```bash
+SILK_TEST_SANITIZERS=1 ./scripts/test_android_core.sh
+SILK_TEST_SANITIZERS=1 ./scripts/test_android_jobs.sh
+SILK_TEST_SANITIZERS=1 ./scripts/test_android_touch.sh
+bash scripts/check_android_env.sh --build
+```
+
+In UCRT64, the scripts should select `/clang64/bin/clang.exe` automatically when the CLANG64 package is installed. To select it explicitly, set `SILK_SANITIZER_CC=/clang64/bin/clang.exe`. Verify that each test executable can load `libclang_rt.asan_dynamic-x86_64.dll`; no GCC `-lasan` or `-lubsan` link attempt should occur.
