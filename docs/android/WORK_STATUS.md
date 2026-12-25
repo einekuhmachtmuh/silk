@@ -1134,3 +1134,71 @@ In UCRT64, the scripts should select `/clang64/bin/clang.exe` automatically when
   pass 與 indexed draw，並先完成 IMPLEMENT_DETAIL §18.4 要求的 bounded Debug
   CPU scopes 與 per-slot GPU timestamp-query ring；Release 必須完全編譯移除
   profiling state/commands。不得以目前 opaque ABI probe 當成 HOSIERY 最終 shader。
+
+
+
+## 38. 2026-12-25 NDK geometry.c build-failure investigation and diagnostics
+
+- 使用者提供的失敗片段顯示 NDK `geometry.c` Compile target、
+  NDK Clang invocation、`make: Leaving directory`，以及
+  `scripts/build.sh` ERR trap 在 PowerShell/ndk-build 呼叫處
+  收到 status 2；片段沒有 Clang `error:`／`fatal error:`、`make: ***` 目標、
+  compiler signal 或失敗 translation unit 診斷。故僅能確定 ndk-build 子程序
+  非零退出，不能僅依最後顯示的 `geometry.c` 就斷言它是根因。
+- 重新讀取完整 `tests/compile.log`：226 lines，
+  blob SHA `e0045212995d88599fa833238365ec8cf65a37d1`。
+  在 line 168–170，`geometry.c` 的同一類 NDK Clang compile
+  command 後接續進入 `[arm64-v8a] SharedLibrary : libsilk_android.so`，
+  再完成 shared-library link、APK alignment、v3 signing。此 log 不是本輪新
+  build，也不是新 `scene_frame_resources.c` 的 build evidence。
+- 以 GitHub contents API 比較 `src/geometry.c` 在
+  `13f2256ce0759540495baf5bccbf00b9ca3d2a6e`（既有成功
+  build log 所屬的 branch snapshot）與目前 branch 的 blob SHA：兩者完全相同，
+  均為 `2c22ce44fc2dedfec59f5eae73e5ebceedc3d15c`，
+  7,612 lines。本輪沒有修改 `geometry.c`，因目前沒有
+  可重現 source diagnostic 支持任意修改該檔。
+- 使用者所貼 compiler command 中的 `-O0` 在前、
+  `-O3` 在後；按 compiler option order，後者才是該
+  translation unit 最後生效的 optimization level。`-O3`
+  是既有 `Application.mk:APP_CONLYFLAGS` policy，未據此
+  推論為編譯失敗原因。`-std=c11 -Wall -Wextra -Wpedantic`
+  則同時由 APP_CFLAGS 和 LOCAL_CFLAGS 重複傳入；已移除 Android.mk 的重複部分。
+- `scripts/build.sh` 現改為 `SILK_BUILD_JOBS`
+  預設 1，接受正整數 override，並將值寫入
+  `build/package/<mode>/build-config.txt`。Serial default
+  用來限制 Debug `-O3 -g` 下同時執行的 compiler 數量，
+  亦使第一個失敗 translation unit 更容易識別；這是資源／診斷保守設定，
+  不代表已證明先前是 OOM。
+- Linux `ndk-build` 與 Windows PowerShell／
+  `ndk-build.cmd` 現在都把 stdout/stderr 合併交由 `tee` 同步顯示並保存至
+  `build/android/<mode>/ndk/ndk-build.log`。失敗時讀取
+  `PIPESTATUS` 第一項保留 NDK 原始 exit status；若 NDK
+  成功但 tee 失敗，則回報 tee 的 status。此 log 是 build output artifact，
+  不自動改寫 repository 的 `tests/compile.log`。
+- `android/jni/Android.mk` 將 `LOCAL_CFLAGS`
+  縮為 module-specific `-DSILK_BUILD_TESTS=0`；C11 和
+  warning flags 維持由 `Application.mk:APP_CFLAGS` 單一
+  來源提供。Debug／Release macro、NDK optimization policy、ABI、API 與
+  linker flags 不變。
+- `scripts/check_android_env.sh` 新增靜態檢查：serial default、
+  job count recording、NDK log capture、exit-status preservation、Application.mk
+  C11/warning flags 存在以及 Android.mk 不重複定義它們。
+- Recursive impact review：`geometry.c`、headers、CPU geometry
+  API、profile/scene/stocking/skirt、CPU jobs/threading、renderer ABI、Vulkan
+  object lifetime、shader source/SPIR-V contract、Android asset/package metadata、
+  Debug/Release macro semantics、Windows/D3D11 source 均未改動。Build graph 的
+  module-specific flags 去重與 logging/job policy 已由 checker 覆蓋；既有
+  `tests/compile.log`、`tests/debug.log`
+  保持原樣。
+- 本執行環境沒有 MSYS2 CLANG64、PowerShell、Android SDK/NDK 或 adb；GitHub
+  repository source 可讀，但本機 `git ls-remote` 亦因
+  DNS 無法解析 `github.com` 而失敗。因此沒有執行
+  `bash -n`、environment checker、host regression、NDK
+  Debug/Release build、APK packaging 或實機安裝。本輪只完成 source-level 修正
+  與 review；不能宣稱原始 compile failure 已經在實際 NDK 上消失。
+- 下一次在 MSYS2 CLANG64 執行 `bash scripts/build.sh debug`；
+  預設即為 `SILK_BUILD_JOBS=1`。若仍失敗，先檢視
+  `build/android/debug/ndk/ndk-build.log` 中第一個
+  `error:`／`fatal error:` 及其
+  translation unit；再依該 diagnostic 修正實際 source。可在確認 host 記憶體
+  足夠後以 `SILK_BUILD_JOBS=4` 重新啟用平行編譯。
