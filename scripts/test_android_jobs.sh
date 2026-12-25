@@ -3,12 +3,9 @@ set -euo pipefail
 
 script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 repo_root="$(cd -- "$script_dir/.." && pwd)"
-compiler="${CC:-cc}"
-
-command -v "$compiler" >/dev/null 2>&1 || {
-	echo "C compiler not found: $compiler" >&2
-	exit 2
-}
+source "$script_dir/test_host_common.sh"
+silk_test_configure_compiler
+compiler="$SILK_TEST_COMPILER"
 
 build_dir="$(mktemp -d "${TMPDIR:-/tmp}/silk-android-jobs.XXXXXX")"
 trap 'rm -rf "$build_dir"' EXIT
@@ -23,9 +20,7 @@ compiler_flags=(
 	-pthread
 	-I"$repo_root/src"
 )
-if [[ "${SILK_TEST_SANITIZERS:-0}" == "1" ]]; then
-	compiler_flags+=( -fsanitize=address,undefined -fno-omit-frame-pointer )
-fi
+compiler_flags+=( "${SILK_TEST_SANITIZER_FLAGS[@]}" )
 
 "$compiler" "${compiler_flags[@]}" \
 	"$repo_root/src/platform/android/android_jobs.c" \
