@@ -181,8 +181,8 @@ def main():
     frag.uniform()
     frag.push()
     vert.locations(SC_INPUT, {0: 3, 1: 3, 3: 4})
-    vert.locations(SC_OUTPUT, {0: 3, 1: 3, 2: 3})
-    frag.locations(SC_INPUT, {0: 3, 1: 3, 2: 3})
+    vert.locations(SC_OUTPUT, {1: 3, 2: 3})
+    frag.locations(SC_INPUT, {1: 3, 2: 3})
     frag.locations(SC_OUTPUT, {0: 4})
 
     root = pathlib.Path(__file__).resolve().parent.parent
