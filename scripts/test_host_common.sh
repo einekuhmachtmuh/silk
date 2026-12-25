@@ -13,6 +13,7 @@ silk_test_configure_compiler()
 	local clang64_prefix=
 	local target_triple=
 	local asan_import_library=
+	local asan_thunk_library=
 	local ubsan_runtime_library=
 
 	host_os="$(uname -s)"
@@ -102,9 +103,15 @@ silk_test_configure_compiler()
 				fi
 
 				asan_import_library="$("$resolved_compiler" -print-file-name=libclang_rt.asan_dynamic-x86_64.dll.a 2>/dev/null)"
+				asan_thunk_library="$("$resolved_compiler" -print-file-name=libclang_rt.asan_dynamic_runtime_thunk-x86_64.a 2>/dev/null)"
 				ubsan_runtime_library="$("$resolved_compiler" -print-file-name=libclang_rt.ubsan_standalone-x86_64.a 2>/dev/null)"
 				if [[ ! -f "$asan_import_library" ]]; then
 					echo "Clang AddressSanitizer import library is missing: $asan_import_library" >&2
+					echo "Install/update mingw-w64-clang-x86_64-compiler-rt in the CLANG64 repository." >&2
+					return 2
+				fi
+				if [[ ! -f "$asan_thunk_library" ]]; then
+					echo "Clang AddressSanitizer runtime thunk is missing: $asan_thunk_library" >&2
 					echo "Install/update mingw-w64-clang-x86_64-compiler-rt in the CLANG64 repository." >&2
 					return 2
 				fi
