@@ -247,7 +247,7 @@ Vulkan 的優勢在於明確資源與 command submission control，並不表示 
 - 以傳統 Vulkan 1.1 render pass/framebuffer 路徑作相容 baseline；dynamic rendering、descriptor indexing、buffer device address、subgroup 或 vendor extensions 只在 query 與實測後使用。
 - vkQueueWaitIdle／vkDeviceWaitIdle 僅用於明確 teardown 或極少數恢復流程，不得作 frame loop synchronization。
 
-截至 2026-12-25，source 已接入透明 HOSIERY bootstrap：CPU 讀取 SilkCamera 明確維護的 world-up yaw（不由 pitch pole 附近可能奇異的 forward 投影反推），依 legacy camera-yaw rule 將兩腿 far-to-near 排序；每腿 back-face pass 後接 front-face pass；因 Vulkan viewport 使用 negative height，transparent pipelines 設為 `VK_FRONT_FACE_CLOCKWISE`，opaque pipeline 的 no-cull state 不變；兩者均 alpha blend、depth-test on、depth-write off。Debug CPU command-record 與 GPU timestamp scopes 已獨立。這是 rendering plumbing，不是最終 material：preview alpha 0.50 未校準；ABI-v1 仍無 UV/wale/stretch streams、yarn texture、transmission model、shadow integration 或 optical reference-image acceptance。
+截至 2026-12-25，source 已接入透明 HOSIERY bootstrap：CPU 讀取 SilkCamera 明確維護的 world-up yaw（不由 pitch pole 附近可能奇異的 forward 投影反推），依 legacy camera-yaw rule 將兩腿 far-to-near 排序；每腿 back-face pass 後接 front-face pass；因 Vulkan viewport 使用 negative height，transparent pipelines 設為 `VK_FRONT_FACE_CLOCKWISE`，opaque pipeline 的 no-cull state 不變；兩者均 alpha blend、depth-test on、depth-write off。Debug CPU command-record 與 GPU timestamp scopes 已獨立。ABI-v2 現在將 UV 與 HOSIERY rest-wale/stretch 資料送入 vertex buffer/pipeline input，但現有 GLSL shader 仍只消費 position/normal；這是 data plumbing，不是最終 material。preview alpha 0.50 未校準；yarn texture、transmission model、shadow integration、sRGB/color management 或 optical reference-image acceptance 仍不存在。
 
 Vulkan pipeline 和 shader 先以 deterministic correctness 為主。之後再逐步評估 command buffer batching、state/pipeline sorting、instancing、render-target bandwidth、overdraw、early depth、shadow map resolution/filtering、texture format/ASTC、dynamic buffer strategy、descriptor update 和 transient attachment reuse。每次只改一組可量測變因。
 
@@ -365,9 +365,9 @@ Shader pipeline 固定 glslc（NDK Vulkan shader compiler）或明確鎖定的 g
 | 1. NDK／APK skeleton | ndk-build + Android.mk/Application.mk、API31 arm64-v8a、NativeActivity smoke entry、SDK CLI package、logcat、ELF/APK dependency audit、Debug runtime diagnostics | Linux/MSYS2 clean build、APK signature/alignment/manifest/native library audit；Debug logger 啟動時 O_TRUNC／ftruncate 覆蓋 log，持續 flush lifecycle 與畫面離開事件，並以 SESSION_BEGIN／SESSION_END 標示 session；保留 Android debuggerd handlers；實機驗證仍須收集 `/storage/emulated/0/debug.log` 並由使用者手動取代 `tests/debug.log`；APK contains no Win32/D3D binary；DT_NEEDED closure 僅含核准 public NDK 或明確隨 APK 打包的 runtime |
 | 2. Vulkan surface smoke | Vulkan instance/device/graphics+present queue selection、Android surface、swapchain、one-shot clear/present、resize/config recreation、bounded OUT_OF_DATE/SUBOPTIMAL/SURFACE_LOST retry | Debug NDK build、APK package/signature/alignment/ELF checks 已通過；實機已驗證 Vulkan 1.1 capability、surface/swapchain、one-shot clear/present 與 resize recreation。Pause/stop lifecycle events 已記錄；resume-after-pause、orientation/config-change、surface-lost/out-of-date error paths 仍待實測，故 Phase 2 僅 happy path 部分通過，未整體結案 |
 | 3. Portable core port | math/profile/geometry/scene/body/stocking/skirt/camera/picking、Android pthread jobs、neutral diagnostics | SilkCoreApp、profile/geometry/scene/skirt/picker、bilateral body pose/reflex/swing、renderer scene inventory 與 Android input-owner routing 已進入 source；保存的 Debug build log 包含 body_pose.c、renderer_scene.c 與 input adapter。Host core/jobs/touch runners、Release build、Bionic numerical parity 與 branch regression fixture 仍待重新執行；sanitizer host runs 由 Clang/CLANG64 compiler-rt 提供，不代表 Android NDK/Bionic sanitizer build；未結案 |
-| 4. Scene／asset integration | AAssetManager、AImageDecoder、CPU pixel buffers、Vulkan textures/buffers、body/garment scene | 11-mesh non-owning CPU inventory、ABI-v1 geometry upload、per-slot UBO/descriptors、depth attachments 與 opaque indexed draws 已進入 source；另已接入 ordered transparent HOSIERY bootstrap pass。AAssetManager 目前供 SPIR-V shader loader 使用；AImageDecoder/texture decode/upload、材質貼圖、最終 skin/hosiery shader 與畫面驗收仍未完成。保存的 compile log 已包含 transparent pipeline source，但記錄其 physical-device handle pointer-type warning；debug log 停在 surface initialization，沒有 pipeline/draw evidence。修正後 HEAD 尚未重建或實機驗證；Phase 4 未結案 |
+| 4. Scene／asset integration | AAssetManager、AImageDecoder、CPU pixel buffers、Vulkan textures/buffers、body/garment scene | 11-mesh non-owning CPU inventory、ABI-v2 position/normal/UV/auxiliary packing/upload、per-slot UBO/descriptors、depth attachments、opaque indexed draws 與 ordered transparent HOSIERY bootstrap pass 已進入 source。AAssetManager 目前供 SPIR-V shader loader 使用；AImageDecoder/texture decode/upload、材質貼圖、使用 UV/wale/stretch 的最終 skin/hosiery shader 與畫面驗收仍未完成。156-line compile log 是 ABI-v2 前的 build/package snapshot；debug log 亦早於 ABI-v2，沒有 ABI-v2 upload/draw evidence。Phase 4 未結案。
 | 5. Input／simulation integration | touch owner、stocking ordinary/rise patch、outer-skirt pins、fixed-step 與 release/settle | DOWN 單次 pick、captured-owner MOVE、UP/CANCEL/lifecycle release 與 1/90 s Choreographer fixed-step source 保持不變。使用者回報上一版 Debug APK 的 skirt drag 與 camera yaw/pitch/roll/zoom 實機操作正常；debug.log 亦記錄裙子/絲襪 drag 事件。這些 interaction tests 是早期 APK 的歷史驗收，不能代表後續 transparent renderer。最新 debug log 沒有 touch events；host fixture、修正後 HEAD 的 NDK rebuild 與重新實機測試仍待執行。Mouse/stylus 未接入 |
-| 6. Vulkan material renderer | skin/brief/skirt/hosiery pipelines、shadows、transparent order、sRGB/color management | 已建立 opaque + HOSIERY back/front transparent pipeline variants 與 per-leg far-to-near draw source；Debug per-pass CPU/GPU profiling source 亦已接入。保存的 pre-fix compile log 包含此 transparent pipeline source 並完成 APK package，但同時記錄錯誤的 `VkPhysicalDevice *` argument warning；debug log 沒有 pipeline/draw evidence。Pointer fix 與 compiler guard 尚未經 NDK rebuild/device run。另缺少 UV/wale/stretch shader、texture/yarn response、skin/yarn shadows、sRGB/color management 與 fixed-scene image comparison；未結案 |
+| 6. Vulkan material renderer | skin/brief/skirt/hosiery pipelines、shadows、transparent order、sRGB/color management | 已建立 opaque + HOSIERY back/front transparent pipeline variants 與 per-leg far-to-near draw source，Debug per-pass CPU/GPU profiling source 亦已接入。ABI-v2 傳遞 UV、abdomen-height、HOSIERY rest-wale/stretch，但 shader 尚未消費這些 attributes。仍缺少 UV/wale/stretch shader logic、texture/yarn response、skin/yarn shadows、sRGB/color management 與 fixed-scene image comparison。156-line build log 早於 ABI-v2，不能驗證目前 source；未結案。
 | 7. Numerical／visual acceptance | mechanical/contact/optical/geometry regression、target-model calibration | separate mechanical/optical/legacy/interaction acceptance; uncalibrated constants explicitly marked |
 | 8. CPU/GPU profiling | Android traces, memory/thermal benchmark, hot-path attribution | reproducible p50/p95/p99; demonstrated bottleneck; change has end-to-end benefit and no quality regression |
 | 9. Aggressive optimization | NEON, cache/data layout, threading, Vulkan upload/descriptor/pass/shader and optional compute candidates | each candidate compared with baseline and CPU reference; hardware/driver feature gated; regression/thermal/performance evidence |
@@ -375,14 +375,14 @@ Shader pipeline 固定 glslc（NDK Vulkan shader compiler）或明確鎖定的 g
 
 Phase 2 must not wait on the full simulation port. Phase 3 may proceed in parallel with renderer skeleton only after interface contracts are fixed. Phase 6 depends on scene and asset data; Phase 9 cannot precede profiling. Each phase records commit, build toolchain, device model, API, GPU driver, source/build hashes and exact test commands.
 
-CPU geometry inventory 仍只是 scene owner 到 renderer 的資料契約。GLSL/SPIR-V build stage 與 C/GLSL ABI contract 已建立；目前 ABI-v1 shader pair 仍是最小 directional-lit bootstrap，不是 hosiery／skin／skirt 最終 material。Current HEAD 已有 GPU geometry upload、frame descriptors/UBO、opaque indexed draw、ordered transparent HOSIERY draws 與 present loop；新透明 pass 尚未在本輪建置或實機驗證。仍待 texture decode/upload、UV/wale/stretch material ABI、yarn/skin shading、shadow pass、optical calibration、固定測試姿勢的 screenshot comparison，以及 Debug/Release build gates。
+CPU geometry inventory 仍是 scene owner 到 renderer 的資料契約。GLSL/SPIR-V build stage 與 C/GLSL ABI contract 已建立；目前 ABI-v2 shader pair 仍是最小 directional-lit bootstrap，不是 hosiery／skin／skirt 最終 material。CPU/GPU vertex input 現已帶 UV、abdomen-height、HOSIERY rest-wale/stretch；現有 shader 仍只消費 position/normal。Current source 有 GPU geometry upload、frame descriptors/UBO、opaque indexed draw、ordered transparent HOSIERY draws 與 present loop；ABI-v2 尚未經本輪 build/device 驗證。仍待 UV/wale/stretch shader logic、texture decode/upload、yarn/skin shading、shadow pass、optical calibration、固定測試姿勢 screenshot comparison，以及 Debug/Release build gates。
 
 ## 13. Acceptance matrix
 
 - **Build/ABI:** API 31+ install, arm64-v8a ELF, correct NDK libc/runtime dependencies, no accidental Win32/D3D/MinGW objects, deterministic shader build.
 - **Lifecycle:** create/term window, pause/resume, focus, resize, orientation/config, low memory, process recreation, surface lost, swapchain out-of-date/suboptimal, device lost.
 - **CPU core:** math/profile/geometry/scene/stocking/skirt/body/camera/picking tests; finite values; valid topology/indices; contact and seam regression; serial/parallel parity.
-- **Input:** ACTION_DOWN 單次 nearest-hit pick，分流 camera、stocking ordinary/rise、outer-skirt、blocked、invalid owner；MOVE 依 captured pointer ID 更新既有 drag target、不重新 pick；UP/CANCEL 與 lifecycle 中斷釋放／settle。Camera owner 支援 single-finger yaw/pitch 與 two-finger Centroid pan、atan2 roll、pinch zoom；garment owner 不可被第二指搶成 camera。pointer ID reorder／third pointer／no promotion；mouse/stylus/scroll 與 orientation/insets 仍待驗收。
+- **Input:** ACTION_DOWN 單次 nearest-hit pick，分流 camera、stocking ordinary/rise、outer-skirt、blocked、invalid owner；MOVE 依 captured pointer ID 更新既有 drag target、不重新 pick；UP/CANCEL 與 lifecycle 中斷釋放／settle。Camera owner 支援 single-finger yaw/pitch 與 two-finger Centroid pan、atan2 roll、pinch zoom。仍有 active backend 的 STOCKING／SKIRT drag 收到恰好第二指時可先 end drag，再依原 captured pointer ID 明確 handoff 到 camera；BLOCKED／INVALID 不得轉交、不重新 pick，pointer ID reorder／third pointer／POINTER_UP no-promotion 必須維持；mouse/stylus/scroll 與 orientation/insets 仍待驗收。
 - **Rendering:** shader SPIR-V validation, descriptor/pipeline ABI, texture format/color space, depth/blend/cull, transparent two-leg ordering, shadow pass, resize and format changes.
 - **Appearance:** fixed pose/camera/light/background and output surface; compare rendered image plus sampled color/coverage/reflection/shadow metrics; maintain independent optical measurement evidence.
 - **Numerical:** fixed-step schedule, solver stability, target CPU reference, contact penetration, seam, residual recovery, sensitivity/convergence; do not rely only on visual plausibility.
@@ -475,14 +475,14 @@ ndk-build 的 Make-based model 與 Android.mk/Application.mk 是 NDK 原生支�
 
 本輪以 pinned NDK 的 `shader-tools/<host>/glslc` 與 `spirv-val` 作為離線 build tools，不加入 Vulkan runtime shader compiler。Build 對 `scene.vert`／`scene.frag` 指定 `--target-env=vulkan1.1`，要求輸出 SPIR-V 1.3，再執行 validator 與 Python SPIR-V reflection。工具版本、NDK revision、source／binary SHA-256 與 ABI 摘要寫入 build-only manifest；generated modules 只由 build script 複製至 APK `assets/shaders/`，不提交到 source tree。
 
-第一版 ABI 固定 interleaved vertex stride 24（position vec3 offset 0、normal vec3 offset 12）、set 0/binding 0 std140 frame block size 160（mat4 offsets 0/64、vec4 offsets 128/144，matrices column-major、stride 16），以及 fragment push-constant size 32（兩個 vec4 offsets 0/16）。C11 `_Static_assert` 與 SPIR-V decorations 交叉核對。Camera source 產生的 row-major MVP 在未來寫入 frame uniform 前必須轉成 column-major；upload base/ring offset alignment 仍依實際 Vulkan device limit 查詢。
+第一版 ABI 固定 interleaved vertex stride 24（position vec3 offset 0、normal vec3 offset 12）、set 0/binding 0 std140 frame block size 160（mat4 offsets 0/64、vec4 offsets 128/144，matrices column-major、stride 16），以及 fragment push-constant size 32（兩個 vec4 offsets 0/16）。C11 `_Static_assert` 與 SPIR-V decorations 交叉核對。Camera source 產生的 row-major MVP 在未來寫入 frame uniform 前必須轉成 column-major；upload base/ring offset alignment 仍依實際 Vulkan device limit 查詢。此節記錄 ABI-v1 歷史；目前 vertex ABI-v2 見 §25，frame UBO/push constants 保持不變。
 
 本輪 shader 僅為明確 ABI probe；不使用 textures、沒有 HOSIERY-specific yarn/coverage/transmission/reflection model，也不建立 Vulkan object 或 draw pass。此工作不改動 CPU simulation、mesh owners、picker、input、Vulkan smoke lifecycle 或 legacy D3D11 source。
 
 
 ## 17. 2026-12-25 scene ABI graphics pipeline creation
 
-The runtime source now builds the initial opaque ABI-probe graphics pipeline after the swapchain render pass exists. It consumes the already-owned vertex/fragment shader modules and pipeline layout, binds vertex locations 0/1 to the 24-byte `SilkVkSceneVertex` ABI, uses a triangle-list input assembler, single-sample rasterization, one color attachment, and dynamic viewport/scissor state. It checks the queried vertex-input limits and `VK_FORMAT_R32G32B32_SFLOAT` vertex-buffer format support before pipeline creation.
+The initial runtime pipeline milestone used shader locations 0/1 and the 24-byte ABI-v1 `SilkVkSceneVertex`. Current pipeline inputs are ABI-v2 locations 0–3 (48-byte stride) as specified in §25; the active GLSL shader still reflects only locations 0/1. The triangle-list input assembler, single-sample rasterization, one color attachment and dynamic viewport/scissor state remain unchanged.
 
 The smoke owner destroys this pipeline before its pipeline layout, shader modules and render pass. It is recreated after every full device/swapchain smoke rebuild. This step intentionally does not create descriptor sets, allocate/upload vertex or index buffers, bind the pipeline, record a draw, or change the one-shot clear/present output. The ABI probe also does not establish final transparent HOSIERY blend/depth/cull/material state.
 
@@ -491,7 +491,7 @@ The saved `tests/compile.log` includes the current transparent-pipeline and fram
 
 ## 18. CPU scene geometry packing before GPU upload
 
-The 11-mesh CPU inventory is now converted by a separate, portable C packing module into the current Vulkan scene ABI v1. The packer copies position and normal components into explicit 24-byte interleaved vertices and concatenates the per-mesh index streams without rebasing their local indices. Each mesh range records firstIndex, signed vertexOffset, counts, semantic role/material/layout, side, bounds and dynamic/render-state flags; this maps directly to the indexed-draw range contract without changing the authoritative CPU mesh topology.
+The first packing milestone converted the 11-mesh inventory into ABI-v1 position/normal 24-byte interleaved vertices and concatenated the per-mesh index streams without rebasing local indices. This historical layout is superseded by ABI-v2 in §25, which also carries UV and layout-specific auxiliary data. Each mesh range records firstIndex, signed vertexOffset, counts, semantic role/material/layout, side, bounds and dynamic/render-state flags; this maps directly to the indexed-draw range contract without changing the authoritative CPU mesh topology.
 
 The pack operation validates the source inventory, checks aggregate Vulkan draw-range limits and allocation-size arithmetic, rejects non-finite position/normal components and out-of-range local indices, and publishes both owned arrays only after the complete snapshot validates. It is a CPU-only preparation primitive: it creates no VkBuffer, allocates no Vulkan memory, records no command buffer and is not called by the Android frame loop.
 
@@ -501,7 +501,7 @@ The next renderer slice remains separate: decide static device-local staging ver
 
 ## 19. 2026-12-25 Vulkan bootstrap scene-buffer upload
 
-The current 11-mesh CPU inventory and ABI-v1 packer now feed a one-time Vulkan buffer upload during surface/device initialization. The upload module creates one combined vertex/index VkBuffer, keeps mesh-local index values and the packed index offset, selects a compatible HOST_VISIBLE memory type (preferring coherent and device-local properties), maps and copies the packed snapshot, and flushes the mapped allocation when the selected type is non-coherent.
+The initial ABI-v1 packer fed a one-time Vulkan buffer upload during surface/device initialization. Current ABI-v2 vertex stride is 48 bytes; the existing GPU buffer owner derives upload byte counts from sizeof(SilkVkSceneVertex), so allocation/copy arithmetic follows the new layout. The upload module creates one combined vertex/index VkBuffer, keeps mesh-local index values and the packed index offset, selects a compatible HOST_VISIBLE memory type (preferring coherent and device-local properties), maps and copies the packed snapshot, and flushes the mapped allocation when the selected type is non-coherent.
 
 This is deliberately an initialization smoke, not the final dynamic-geometry path. It does not issue a queue submission, create descriptors, bind the buffer, draw meshes or update the snapshot after CPU simulation changes. The current black clear remains expected. Before the first draw integration, the renderer must introduce fence-owned dynamic geometry updates, descriptor/UBO resources with queried alignment, correct host/transfer-to-vertex/index visibility, and the complete render-pass/material ordering. That first frame-preparation/draw change must include bounded Debug CPU scopes and a fence-protected GPU timestamp query ring in the same change.
 
@@ -610,11 +610,11 @@ pipeline, per-slot descriptor binding, buffer barriers and indexed mesh draws.
 Swapchain acquire/present errors trigger a bounded full surface/swapchain
 recreation path.
 
-The first pass intentionally skips transparent mesh ranges, including
-HOSIERY. The ABI-v1 shader still has no alpha/transmission/yarn response or
-material texture path; the current opaque meshes share one bootstrap material.
-This stage is therefore a first renderer integration, not visual or material
-acceptance of the final project.
+The first pass at this milestone intentionally skipped transparent mesh ranges,
+including HOSIERY. Subsequent §22.11/§25 work added ordered transparent
+bootstrap draws and advanced the vertex data path to ABI-v2. The active shader
+still has no UV/wale/stretch use, yarn/alpha/transmission response or material
+texture path; the material remains bootstrap-only, not final project acceptance.
 
 The same implementation adds bounded Debug CPU percentile aggregation and
 frame-slot-owned GPU timestamp queries. Query creation is capability-gated;
@@ -635,3 +635,42 @@ The saved tests/compile.log and tests/debug.log only document an earlier
 renderer snapshot. The next validation must rebuild Debug, install that exact
 APK on the Android 12 device, capture a fresh log and verify a visible opaque
 scene; HOSIERY visual acceptance remains a separate later milestone.
+
+## 25. 2026-12-25 Vulkan scene vertex ABI-v2 data path
+
+### Source contract
+
+- `SILK_VK_SCENE_ABI_VERSION=2`; `SilkVkSceneVertex` is 48 bytes:
+  location 0 position vec3 @0; location 1 normal vec3 @12; location 2 UV vec2
+  @24; location 3 layout auxiliary vec4 @32.
+- Auxiliary mapping follows the existing mesh layout: ABDOMEN_HEIGHT uses
+  x for `height_above_band`; HOSIERY uses xyz for `rest_wale` and w for
+  `stretch`; all other layouts are zeroed.
+- The packer copies each stream into an owned interleaved snapshot. Construction
+  and packed validation reject non-finite position/normal/UV/auxiliary values.
+- The Vulkan pipeline declares four attributes and queries vertex-input count,
+  stride/offset limits and R32G32B32, R32G32 and R32G32B32A32 float vertex
+  format support. The GPU buffer owner derives byte counts from
+  `sizeof(SilkVkSceneVertex)`; allocations and dynamic updates inherit the
+  48-byte stride without hard-coded v1 byte counts.
+- The active GLSL shader still reflects only input locations 0/1. ABI manifest
+  schema v2 separately records reflected shader inputs and pipeline attributes
+  0–3; locations 2/3 are data channels not yet consumed by GLSL.
+- Frame UBO (160 bytes), material push constants (32 bytes), descriptor
+  layout, shader source, push-constant semantics, mesh topology/index winding,
+  draw ordering, depth/blend/cull state and renderer resource ownership are
+  unchanged.
+
+### Impact and validation
+
+- Vertex storage increases from 24 to 48 bytes per mesh vertex. This doubles
+  packed vertex payload and upload traffic for the same inventory; no
+  performance benefit is claimed. Measure memory and upload duration on target
+  Mali hardware before considering split streams or further packing.
+- Current GLSL does not sample UV or consume rest-wale/stretch, and this change
+  does not establish any visual material response. No denier-derived opacity,
+  pore size, yarn diameter, transmission, IOR or roughness is inferred.
+- Host fixtures cover UV/height/wale/stretch mapping and failure-atomic
+  rejection of non-finite UV/height/stretch; the complete tests/checker/build
+  still must be run for the current branch.
+

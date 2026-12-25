@@ -953,7 +953,7 @@ At the time of this document update, the existing CPU macro adapter is Debug-onl
 - The build-only `scene-abi-manifest.txt` records NDK/compiler/validator versions and SHA-256 hashes for source and SPIR-V. No compiler, validator, Python runtime or source GLSL is copied into the APK.
 - `scripts/build.sh` places generated modules under `build/android/{debug,release}/shaders/`, then stages only `scene.vert.spv` and `scene.frag.spv` as APK assets. Existing curated assets with the same paths are rejected instead of overwritten.
 
-### 22.2 C / GLSL ABI version 1
+### 22.2 C / GLSL ABI version 1 (historical baseline; vertex stream superseded by §22.15)
 
 | Object | Host layout | GLSL/SPIR-V contract |
 |---|---|---|
@@ -966,7 +966,7 @@ At the time of this document update, the existing CPU macro adapter is Debug-onl
 - `silk_camera_build_orthographic_mvp` emits a row-major matrix for row-vector multiplication. `silk_vk_scene_frame_uniform_build` copies the 16 elements without reordering: when those bytes are interpreted as GLSL column-major storage, GLSL reads the mathematical transpose required for column-vector multiplication. Do not perform a second element-wise transpose. The portable regression compares both transforms on a non-symmetric sample point.
 - The frame UBO's base/ring offset must satisfy queried `minUniformBufferOffsetAlignment`; the C struct's natural alignment does not establish Vulkan descriptor-offset alignment. Push-constant range must be checked against `maxPushConstantsSize` before pipeline creation.
 
-### 22.3 Renderer boundary
+### 22.3 Renderer boundary (historical ABI-probe snapshot; later draw integration supersedes this state)
 
 The shader pair is a minimal directional-lit ABI probe with linear RGBA material input and one opacity multiplier. It is not the final HOSIERY optical/material shader, does not sample textures, and does not implement per-leg far/near ordering, back/front passes, shadowing, skin receiver behavior, transparent alpha blending or calibrated color management. Runtime source creates a frame descriptor-set layout, pipeline layout and one opaque ABI-probe graphics pipeline, and now owns an initialization-only host-visible combined vertex/index buffer snapshot. It still has no allocated descriptor set, buffer binding, dynamic per-frame geometry update, draw command or continuous scene render loop. The expected display therefore remains the existing one-shot clear-only Vulkan smoke.
 
@@ -981,7 +981,7 @@ The shader pair is a minimal directional-lit ABI probe with linear RGBA material
 This initialization-time pipeline step does not add frame preparation or command-recording hot-path work. The first future frame-preparation/draw change must add bounded Debug CPU scopes and a fence-protected GPU timestamp query ring in the same implementation chunk, as required by §18.4.
 
 
-### 22.5 Initial ABI-probe graphics pipeline
+### 22.5 Initial ABI-v1 ABI-probe graphics pipeline (historical; current pipeline is described in §§22.11 and 22.15)
 
 - `src/renderer/vulkan/scene_graphics_pipeline.c/.h` creates one `VkPipeline` from the runtime vertex/fragment modules, the v1 `VkPipelineLayout`, and the swapchain's single-color-attachment render pass.
 - Before creation it queries physical-device limits for one vertex binding, two attributes, the 24-byte binding stride and normal attribute offset; it also queries `VK_FORMAT_R32G32B32_SFLOAT` and requires `VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT`.
@@ -993,21 +993,21 @@ This initialization-time pipeline step does not add frame preparation or command
 
 ### 22.6 CPU scene geometry packing
 
-src/renderer/vulkan/scene_geometry_pack.c/.h is the CPU-only bridge from the non-owning SilkRendererSceneGeometry inventory to the current shader ABI. It does not include Vulkan headers and does not own or mutate the source scene.
+src/renderer/vulkan/scene_geometry_pack.c/.h is the CPU-only bridge from the non-owning SilkRendererSceneGeometry inventory to the current Vulkan vertex ABI-v2. It does not include Vulkan headers and does not own or mutate the source scene.
 
 - silk_vk_scene_pack_geometry() requires a validated 11-mesh inventory and a zero-initialized empty destination. It checks aggregate vertex counts against signed vertexOffset range, aggregate index counts against 32-bit draw limits, and allocation byte arithmetic before allocating one vertex array and one index array.
-- Every current position and normal component is copied explicitly into SilkVkSceneVertex; the code never casts a SilkVec3 stream to the interleaved ABI. UV, abdomen height, hosiery rest/wale/stretch streams remain in the authoritative CPU scene and are deliberately not represented by ABI v1.
+- Position and normal are copied explicitly, followed by UV. The 48-byte ABI-v2 auxiliary vec4 is zero-initialized for every vertex, then ABDOMEN_HEIGHT writes height_above_band to x and HOSIERY writes rest_wale to xyz plus stretch to w. No CPU stream is pointer-cast to the interleaved ABI.
 - Per-mesh index values remain local to that mesh's vertex block. first_index selects its concatenated index range and vertex_offset selects its vertex base, matching Vulkan indexed-draw semantics. This preserves the source index values and winding while allowing one packed buffer pair.
 - Each range preserves mesh role, material/layout key, counts, side, bounds and dynamic/transparent flags. The packer checks all consumed position/normal components for finiteness and every index against its own mesh vertex count. silk_vk_scene_validate_geometry() repeats the packed layout, contiguous-range, finite-data and local-index checks before publication.
 - Construction uses a temporary owner. Allocation, source-data, index or final-validation failure frees temporary arrays and leaves the caller's empty destination unchanged. On success, the caller owns both arrays and must call silk_vk_scene_destroy_geometry(); destroy frees and zeroes the object.
 - This is a point-in-time CPU snapshot, not a persistent alias. Rebuild the source inventory after any allocation-replacing operation and pack after CoreApp derived-data flush. Repack dynamic streams after the relevant simulation/pose update; never let a renderer consume a partially updated or stale snapshot.
-- The portable core host fixture covers ABI component mapping, contiguous range metadata, separate ownership, invalid local indices, non-finite consumed vertex data, failure atomicity and destruction. This module is included in Android.mk and the host runner; passing tests or NDK compilation must be recorded only after actually running them.
+- The portable core host fixture covers ABI-v2 component mapping (including UV and layout auxiliary fields), contiguous range metadata, separate ownership, invalid local indices, non-finite consumed data, failure atomicity and destruction. This module is included in Android.mk and the host runner; passing tests or NDK compilation must be recorded only after actually running them.
 
 No Vulkan buffer, allocation, descriptor set, upload, barrier, command submission, draw call or frame-loop integration is added in this section. Those remain separate resource/synchronization work and are not implied by a successful CPU packing test.
 
 ## 22.7 Vulkan bootstrap GPU geometry buffer
 
-`src/renderer/vulkan/scene_gpu_geometry.c/.h` owns the combined ABI-v1
+`src/renderer/vulkan/scene_gpu_geometry.c/.h` owns the combined ABI-v2
 vertex/index buffer and per-mesh range table. The swapchain-independent
 geometry owner is now instantiated once per `SilkVkFrameSlot`, not shared
 between in-flight frames.
@@ -1017,7 +1017,7 @@ between in-flight frames.
   HOST_COHERENT, maps the allocation once, and flushes the whole allocation
   after writes when memory is non-coherent.
 - Vertex bytes begin at offset zero. The index byte offset is
-  `vertex_count * sizeof(SilkVkSceneVertex)`; the 24-byte ABI vertex stride
+  `vertex_count * sizeof(SilkVkSceneVertex)`; the 48-byte ABI-v2 vertex stride
   and 32-bit index type satisfy the current alignment contract. Mesh ranges
   retain local first-index and signed vertex-offset values.
 - `silk_vk_scene_gpu_geometry_update()` checks the incoming snapshot against
@@ -1102,9 +1102,11 @@ The NativeActivity Choreographer callback calls
 - The swapchain owns one depth image/memory/view per swapchain image. The
   render pass and framebuffers bind color plus depth. The opaque bootstrap
   pipeline keeps depth test/write enabled with LESS_OR_EQUAL.
-- ABI-v1 geometry keeps the existing position/normal vertex format, per-slot
-  geometry buffers and per-slot frame UBO/descriptor set. Host-write barriers
-  publish vertex/index/uniform writes before draw.
+- ABI-v2 geometry keeps position/normal plus UV and layout auxiliary data in
+  per-slot geometry buffers, with per-slot frame UBO/descriptor sets. The
+  current vertex shader still consumes only position/normal locations 0/1;
+  UV/auxiliary locations 2/3 are bound but not yet used in shader calculations.
+  Host-write barriers publish vertex/index/uniform writes before draw.
 - `silk_renderer_scene_hosiery_order()` consumes `SilkCamera.yaw_radians`,
   an explicit world-up yaw accumulator updated by `silk_camera_rotate()`.
   Pitch and roll do not modify it. This avoids reconstructing yaw from the
@@ -1129,9 +1131,10 @@ The NativeActivity Choreographer callback calls
   `SILK_ANDROID_VULKAN_HOSIERY_PREVIEW_OPACITY` remains an explicitly
   uncalibrated 0.50. It is not inferred from 120D, denier, coverage, porosity,
   fiber diameter, fabric thickness or measured transmission.
-- The ABI-v1 vertex format still carries position/normal only. No UV/wale/
-  stretch streams, knit/yarn textures, fiber response, measured transmission,
-  HOSIERY-specific skin/yarn shadow pass or validated color-space path exists.
+- ABI-v2 carries UV and HOSIERY rest-wale/stretch as data, but the active shader
+  still does not consume them. Knit/yarn textures, fiber response, measured
+  transmission, HOSIERY-specific skin/yarn shadow pass and validated
+  color-space path remain absent.
 - Debug profiling owns four timestamp queries per frame slot (opaque begin/end,
   HOSIERY begin/end), collected only after the associated frame-slot fence.
   Bounded per-scope samples report p50/p95/p99; HOSIERY CPU command-record
@@ -1262,9 +1265,11 @@ Normative API references (Vulkan 1.0 core, retained by the project's Vulkan
 The current bootstrap renderer connects the CPU scene to a Vulkan draw
 submission. Its frame-slot ownership, depth resources, UBO descriptors,
 dynamic geometry update, command recording and presentation are described in
-§§22.7–22.11 above. The implementation is deliberately limited to opaque
-ABI-v1 meshes; transparent hosiery remains excluded until the correct
-material pipeline exists.
+§§22.7–22.11 above. The first opaque-draw milestone used ABI-v1 and skipped transparent HOSIERY.
+That historical state was superseded by §22.11's ordered transparent HOSIERY
+bootstrap and §22.15's ABI-v2 data path. Current draw integration includes
+opaque ABI-v2 meshes plus the existing two-pass HOSIERY bootstrap; it remains
+materially provisional and not final optical acceptance.
 
 Debug profiling is part of this same frame integration:
 
@@ -1293,3 +1298,46 @@ Vulkan validation-layer run or physical-device test has been executed for this
 source snapshot in the current environment. Source inspection is not a
 substitute for these validations. The previously saved build/debug logs are
 historical evidence for earlier source revisions only.
+
+### 22.15 Current Vulkan scene vertex ABI-v2
+
+`src/renderer/vulkan/scene_abi.h` defines
+`SILK_VK_SCENE_ABI_VERSION=2`, with
+`sizeof(SilkVkSceneVertex)=48` and static offsets 0/12/24/32 for
+position/normal/UV/auxiliary. Frame UBO (160 bytes) and material push
+constants (32 bytes) remain unchanged.
+
+| Pipeline location | C field | Format | Offset | Meaning |
+|---|---|---|---:|---|
+| 0 | position[3] | R32G32B32_SFLOAT | 0 | world-space position |
+| 1 | normal[3] | R32G32B32_SFLOAT | 12 | vertex normal |
+| 2 | uv[2] | R32G32_SFLOAT | 24 | scene UV |
+| 3 | auxiliary[4] | R32G32B32A32_SFLOAT | 32 | layout-specific extra stream |
+
+Auxiliary interpretation follows the existing `vertex_layout`: ABDOMEN_HEIGHT
+maps `height_above_band` to x; HOSIERY maps `rest_wale` to xyz and
+`stretch` to w; all other layouts carry zero. The packer rejects non-finite
+UV/height/rest-wale/stretch during construction and packed validation.
+
+The Vulkan pipeline queries four attribute slots, the 48-byte stride,
+offset limits and vertex-buffer support for the three float formats. The GPU
+geometry owner uses `sizeof(SilkVkSceneVertex)` for allocation/update byte
+counts, so the ABI stride propagates to both frame slots and dynamic updates.
+Mesh-local index ranges and index type do not change.
+
+**Shader boundary:** current vertex SPIR-V declares only position and normal
+at locations 0/1. Pipeline attributes 2/3 are bound data channels not yet
+consumed by GLSL. Manifest schema v2 separately records active shader inputs
+and pipeline vertex attributes; it must not imply that UV or auxiliary fields
+appear in shader reflection.
+
+**Resource/performance impact:** vertex payload grows from 24 to 48 bytes for
+every mesh vertex, including layouts whose auxiliary values are zero. This
+doubles vertex storage/upload bytes; no speedup is claimed. Measure target
+device memory and upload timings before considering split streams or further
+packing optimizations.
+
+This data-plumbing stage does not introduce a material parameter and does not
+infer opacity, pore size, yarn diameter, transmission, IOR, roughness or
+fiber response from 120D.
+
