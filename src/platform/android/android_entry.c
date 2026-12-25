@@ -294,10 +294,7 @@ static void silk_android_frame_callback(int64_t frame_time_nanos, void *data)
 	if (!silk_android_frame_loop_can_run() || app == NULL)
 		return;
 
-#if SILK_DEBUG
-	simulation_timer_valid = silk_android_debug_now_ns(&simulation_start_ns);
-#endif
-	if (frame_time_nanos > 0 &&
+if (frame_time_nanos > 0 &&
 		silk_android_last_frame_time_nanos > 0 &&
 		frame_time_nanos >= silk_android_last_frame_time_nanos)
 	{
@@ -306,6 +303,9 @@ static void silk_android_frame_callback(int64_t frame_time_nanos, void *data)
 			1000000000.0;
 	}
 	silk_android_last_frame_time_nanos = frame_time_nanos;
+#if SILK_DEBUG
+	simulation_timer_valid = silk_android_debug_now_ns(&simulation_start_ns);
+#endif
 
 	succeeded = silk_core_app_advance_frame(
 		&silk_android_core,
@@ -318,7 +318,8 @@ static void silk_android_frame_callback(int64_t frame_time_nanos, void *data)
 		simulation_elapsed_ns = simulation_end_ns - simulation_start_ns;
 		simulation_elapsed_valid = 1;
 	}
-	derived_timer_valid = silk_android_debug_now_ns(&derived_start_ns);
+	derived_timer_valid = succeeded &&
+		silk_android_debug_now_ns(&derived_start_ns);
 #endif
 	if (succeeded)
 		succeeded = silk_core_app_update_derived_data(&silk_android_core);
