@@ -28,7 +28,7 @@ typedef struct SilkVkFrameUniform
 	float body_model[16];
 	float light_direction[4];
 	float lighting[4];
-	float camera_position[4];
+	float camera_forward[4];
 } SilkVkFrameUniform;
 
 /* std430 fragment push constants: linear RGBA; parameters = opacity, two-sided flag, wale roughness, course roughness. */
@@ -48,7 +48,7 @@ _Static_assert(offsetof(SilkVkFrameUniform, view_projection) == 0u, "view_projec
 _Static_assert(offsetof(SilkVkFrameUniform, body_model) == 64u, "body_model offset mismatch.");
 _Static_assert(offsetof(SilkVkFrameUniform, light_direction) == 128u, "light_direction offset mismatch.");
 _Static_assert(offsetof(SilkVkFrameUniform, lighting) == 144u, "lighting offset mismatch.");
-_Static_assert(offsetof(SilkVkFrameUniform, camera_position) == 160u, "camera_position offset mismatch.");
+_Static_assert(offsetof(SilkVkFrameUniform, camera_position) == 160u, "camera_forward offset mismatch.");
 _Static_assert(sizeof(SilkVkFrameUniform) == 176u, "Frame uniform size mismatch.");
 _Static_assert(offsetof(SilkVkMaterialPushConstants, base_color) == 0u, "base_color offset mismatch.");
 _Static_assert(offsetof(SilkVkMaterialPushConstants, parameters) == 16u, "parameters offset mismatch.");
