@@ -819,10 +819,10 @@ Implementation source commit: [61ce40eb59f69555abbf50af78190392cc01a248](https:/
 ### Decision and source changes
 
 - 保留 Debug／Release 的 C `-O3`，但從 `android/jni/Android.mk` 移除 `LOCAL_CFLAGS += -O3`；改在 `android/jni/Application.mk` 設定 `APP_CONLYFLAGS += -O3`。
-- `APP_CONLYFLAGS` 是 NDK 的 project-wide C-only flag，不影響 C++ compilation。NDK r30 的 `definitions.mk` 明確把 `TARGET_CFLAGS` 放在 `NDK_APP_CFLAGS`／`NDK_APP_CONLYFLAGS` 之前；之後才加入 `LOCAL_CFLAGS`／`LOCAL_CONLYFLAGS`。本專案沒有在 module-specific flags 再指定 optimization level，所以 C compile 的 mode default 由 APP_CONLYFLAGS 的 O3 覆蓋。
+- `APP_CONLYFLAGS` 是 NDK 的 project-wide C-only flag，不影響 C++ compilation。NDK r30 的 `setup-app.mk` 會把 `NDK_APP_VARS` 中的 `APP_*` 設定映射為 `NDK_APP_*`；`definitions.mk` 將 `APP_CONLYFLAGS` 列入該清單，並把 `NDK_APP_CONLYFLAGS` 放在 `TARGET_CFLAGS` 之後、`LOCAL_CFLAGS`／`LOCAL_CONLYFLAGS` 之前。本專案沒有後置的 module optimization override，所以 C compile 的 mode default 由 APP_CONLYFLAGS 的 O3 覆蓋。
 - 保留 `NDK_DEBUG=1`／`0` 與 Manifest debuggable state：Debug／Release selection、symbols 與 debuggability 不靠 `-O0`／`-O2` 文字硬編碼；`APP_OPTIM` 不設定，避免把兩種 mode 合併。
 - `scripts/build.sh` 的 build config 現在記錄 `NDK_C_OPTIMIZATION=-O3` 及 `NDK_C_OPTIMIZATION_SOURCE=Application.mk:APP_CONLYFLAGS`；verbose mode 仍可輸出實際 compiler commands。
-- `scripts/check_android_env.sh` 改為要求 Application.mk 明確設定 C-only O3，並移除 Android.mk 註解後才掃描是否殘留 module-level optimization flags；不再以整份檔案的註解字串誤判。
+- `scripts/check_android_env.sh` 改為要求 Application.mk 明確設定 C-only O3、禁止硬編 `APP_OPTIM`，並移除 Android.mk 註解後才掃描是否殘留 module-level optimization flags；不再以整份檔案的註解字串誤判。
 - 未修改 `tests/compile.log`、`tests/debug.log`；兩份既有證據均早於本輪設定搬移，不能當成新 flag ordering 的實際 compiler／device proof。
 
 ### Official documentation and exact source text

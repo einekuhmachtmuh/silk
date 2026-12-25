@@ -79,7 +79,7 @@ Debug 設 `NDK_DEBUG=1`、`SILK_DEBUG=1`、`SILK_BUILD_TESTS=0`，產生 debugga
 
 - Debug／Release 均以 `APP_CONLYFLAGS += -O3` 設定 C translation units 的 optimization level；此 project-wide flag 放在 `android/jni/Application.mk`，不放在 `Android.mk`。`scripts/build.sh` 的 `build-config.txt` 記錄 `NDK_C_OPTIMIZATION=-O3` 及其設定來源。
 - NDK 的 mode defaults 本身不是 O3：官方 `ndk-build` 文件說明 `NDK_DEBUG=1` 對應 `-O0`、`NDK_DEBUG=0` 對應 `-O2`。官方 `Android.mk` 文件建議不要在該檔修改 optimization/debugging level；`APP_OPTIM` 只接受 `debug` 或 `release`，不能指定數值等級。
-- NDK r30 的 `build/core/definitions.mk` 將 C compile flags 排成 `TARGET_CFLAGS` → `NDK_APP_CFLAGS` → `NDK_APP_CONLYFLAGS` → `LOCAL_CFLAGS` → `LOCAL_CONLYFLAGS`。本專案目前未在後兩個 module-specific flag 中設定另一個 optimization level，因此 `APP_CONLYFLAGS += -O3` 覆蓋 mode default；Debug 的 `NDK_DEBUG=1`、`SILK_DEBUG=1`、debug symbols 與 debuggable APK 設定仍獨立保留。這不代表 Debug binary 仍是未最佳化的 `-O0`。
+- NDK r30 的 `build/core/setup-app.mk` 會把 `NDK_APP_VARS` 中的 `APP_*` 設定映射為 `NDK_APP_*`；`definitions.mk` 將 `APP_CONLYFLAGS` 列入該清單。其 C compile flags 順序是 `TARGET_CFLAGS` → `NDK_APP_CFLAGS` → `NDK_APP_CONLYFLAGS` → `LOCAL_CFLAGS` → `LOCAL_CONLYFLAGS`。本專案目前未在後兩個 module-specific flag 中設定另一個 optimization level，因此 `APP_CONLYFLAGS += -O3` 覆蓋 mode default；Debug 的 `NDK_DEBUG=1`、`SILK_DEBUG=1`、debug symbols 與 debuggable APK 設定仍獨立保留。這不代表 Debug binary 仍是未最佳化的 `-O0`。
 - `scripts/check_android_env.sh` 驗證 O3 只在 `Application.mk` 設定，並先移除 `Android.mk` 的註解再檢查是否有 module-level optimization override，避免註解文字誤觸發。NDK r30 source-order 判讀以本專案 pin 的 NDK revision `30.0.16248370` 為基準。
 - `SILK_NDK_VERBOSE=1` 會將 `V=1` 傳給 ndk-build。下一次 Debug／Release build 應檢查每個 C compile command：其最後一個 `-O` option 預期為 `-O3`。保存的 `tests/compile.log` 沒有 verbose compiler commands，不能用它反推先前 APK 的實際 optimization level。
 

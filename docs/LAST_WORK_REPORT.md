@@ -48,14 +48,16 @@ Translation: `NDK_DEBUG=0` 等同於 `APP_OPTIM=release`，並以 `-O2` 編譯�
 
 NDK r30 implementation source, **build/core/definitions.mk** — https://android.googlesource.com/toolchain/prebuilts/ndk/r30/+/refs/heads/androidx-lifecycle-release/build/core/definitions.mk
 
-The `ev-compile-c-source` template places `TARGET_CFLAGS` before `NDK_APP_CFLAGS` and `NDK_APP_CONLYFLAGS`, and places `LOCAL_CFLAGS` / `LOCAL_CONLYFLAGS` after them. The branch pins NDK revision `30.0.16248370`. Since this project does not add a later module-specific optimization flag, `APP_CONLYFLAGS += -O3` overrides the NDK's mode default while leaving `NDK_DEBUG` / debuggable mode selection intact. `APP_OPTIM` accepts `debug` or `release`, not a numeric level.
+NDK r30 implementation source, **build/core/setup-app.mk** — https://android.googlesource.com/toolchain/prebuilts/ndk/r30/%2B/refs/heads/androidx-lifecycle-release/build/core/setup-app.mk
+
+`setup-app.mk` restores every variable listed in `NDK_APP_VARS` from `Application.mk` as its `NDK_APP_*` counterpart. NDK r30 `definitions.mk` lists `APP_CONLYFLAGS` as an optional application variable; the `ev-compile-c-source` template then places `NDK_APP_CONLYFLAGS` after `TARGET_CFLAGS` and before `LOCAL_CFLAGS` / `LOCAL_CONLYFLAGS`. The branch pins NDK revision `30.0.16248370`. Since this project does not add a later module-specific optimization flag, `APP_CONLYFLAGS += -O3` overrides the NDK's mode default while leaving `NDK_DEBUG` / debuggable mode selection intact. `APP_OPTIM` accepts `debug` or `release`, not a numeric level.
 
 ## Files changed
 
 - `android/jni/Application.mk`: added `APP_CONLYFLAGS += -O3`.
 - `android/jni/Android.mk`: removed module-specific `LOCAL_CFLAGS += -O3`; retained non-optimization mode-specific defines.
 - `scripts/build.sh`: records the O3 source as `Application.mk:APP_CONLYFLAGS` and reports the project-wide C-only setting.
-- `scripts/check_android_env.sh`: requires the Application.mk C-only O3 assignment; removes comments before checking that Android.mk contains no module-level optimization flags; verifies build-config provenance.
+- `scripts/check_android_env.sh`: requires the Application.mk C-only O3 assignment; requires `APP_OPTIM` to remain unset; removes comments before checking that Android.mk contains no module-level optimization flags; verifies build-config provenance.
 - `docs/android/BUILD_ENVIRONMENT.md`: documents the mode defaults, official recommendation, NDK r30 compiler flag order and verbose verification procedure.
 - `docs/android/IMPLEMENT_DETAIL.md`: records the C-only project-level optimization policy in the build architecture.
 - `docs/android/WORK_STATUS.md`: updates the current summary and records this correction in a new work section.

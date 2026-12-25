@@ -111,7 +111,7 @@
 ### 2.1 ndk-build native target
 
 - NDK native build 由 `scripts/build.sh` 直接呼叫 `ndk-build`（Linux）或 `ndk-build.cmd`（MSYS2 UCRT64）；不經 Gradle `externalNativeBuild`。
-- `android/jni/Application.mk` 固定 `APP_ABI := arm64-v8a`、`APP_PLATFORM := android-31`、`APP_STL := none`；以 `APP_CONLYFLAGS += -O3` 對所有 C translation units 設定 project-wide optimization level。此設定依 NDK r30 的 C flag 組合順序覆蓋 Debug／Release mode default；不修改 `APP_OPTIM`，Debug／Release 選擇仍由 `NDK_DEBUG` 與 manifest 決定。目前 project 是 C11，不連結 libc++ runtime。
+- `android/jni/Application.mk` 固定 `APP_ABI := arm64-v8a`、`APP_PLATFORM := android-31`、`APP_STL := none`；以 `APP_CONLYFLAGS += -O3` 對所有 C translation units 設定 project-wide optimization level。NDK r30 的 `setup-app.mk` 將 `APP_CONLYFLAGS` 映射為 `NDK_APP_CONLYFLAGS`，`definitions.mk` 再把它放在 target defaults 之後、module-specific flags 之前；本專案沒有後置的 module optimization override。不設定 `APP_OPTIM`，Debug／Release 選擇仍由 `NDK_DEBUG` 與 manifest 決定。目前 project 是 C11，不連結 libc++ runtime。
 - `android/jni/Android.mk` 只建 `silk_android` shared library，使用 explicit source list；目前納入 Android entry/input、math/camera/touch、`core_app.c`、profile/geometry/scene/skirt/renderer_pick、Android pthread jobs 與 Vulkan surface smoke，排除 Windows main、Win32 app、D3D11 renderer/resources 與 Windows test executables。新增 source graph 尚待本輪 NDK compile/link 驗證。
 - `android_native_app_glue` 由 NDK `import-module` 引入並靜態編入主 shared library；不得把 NDK helper 當成 app 自己重寫的 framework runtime。
 - Debug 傳入 `NDK_DEBUG=1 SILK_DEBUG=1 SILK_BUILD_TESTS=0`；Release 傳入 `NDK_DEBUG=0 SILK_DEBUG=0 SILK_BUILD_TESTS=0`。Debug/Release 使用獨立 `NDK_OUT` 與 `NDK_LIBS_OUT`，避免因 flags 變更而誤用舊 object files。

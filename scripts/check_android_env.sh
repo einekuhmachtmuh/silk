@@ -239,6 +239,7 @@ render_pass_destroy_line="$(grep -n 'vkDestroyRenderPass(' src/renderer/vulkan/a
 (( pipeline_destroy_line < layout_destroy_line && pipeline_destroy_line < shader_destroy_line && pipeline_destroy_line < render_pass_destroy_line )) || fail "Graphics pipeline must be destroyed before its layout, shader modules and render pass."
 application_mk_active_lines="$(sed 's/[[:space:]]*#.*$//' android/jni/Application.mk)"
 grep -Eq '^APP_CONLYFLAGS[[:space:]]*\+=[[:space:]]*-O3([[:space:]]|$)' <<< "$application_mk_active_lines" || fail "Application.mk must set APP_CONLYFLAGS += -O3 for native C compilation."
+if grep -Eq '^APP_OPTIM[[:space:]]*[:?+]?=' <<< "$application_mk_active_lines"; then fail "Application.mk must leave APP_OPTIM unset; Debug/Release mode is selected by NDK_DEBUG and the manifest."; fi
 android_mk_active_lines="$(sed 's/[[:space:]]*#.*$//' android/jni/Android.mk)"
 if grep -Eq '(^|[[:space:]])-O(fast|[0-3]|s|z)([[:space:]]|$)' <<< "$android_mk_active_lines"; then fail "Android.mk must not set optimization levels; use Application.mk APP_CONLYFLAGS."; fi
 grep -q 'NDK_C_OPTIMIZATION=-O3' scripts/build.sh || fail "build.sh must record the expected native C optimization level."
