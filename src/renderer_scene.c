@@ -2,6 +2,49 @@
 
 #include <math.h>
 
+int silk_renderer_scene_hosiery_order(
+	const SilkCamera *camera,
+	SilkRendererSceneMeshRole *far_role,
+	SilkRendererSceneMeshRole *near_role)
+{
+	double camera_x;
+	double camera_z;
+	double yaw;
+	double right_near_score;
+
+	if (camera == NULL || far_role == NULL || near_role == NULL ||
+		far_role == near_role ||
+		!isfinite((double)camera->forward.x) ||
+		!isfinite((double)camera->forward.z))
+	{
+		return 0;
+	}
+
+	/* Roll and pitch do not change the horizontal camera-heading projection. */
+	camera_x = -(double)camera->forward.x;
+	camera_z = -(double)camera->forward.z;
+	if (hypot(camera_x, camera_z) <= 1.0e-12)
+	{
+		return 0;
+	}
+
+	/* Preserve silk.html's original rightIsNear yaw heuristic exactly. */
+	yaw = atan2(camera_x, camera_z);
+	right_near_score = 0.78 * sin(yaw) + 0.10 * cos(yaw);
+	if (right_near_score > 0.0)
+	{
+		*far_role = SILK_RENDERER_SCENE_MESH_HOSIERY_LEFT;
+		*near_role = SILK_RENDERER_SCENE_MESH_HOSIERY_RIGHT;
+	}
+	else
+	{
+		*far_role = SILK_RENDERER_SCENE_MESH_HOSIERY_RIGHT;
+		*near_role = SILK_RENDERER_SCENE_MESH_HOSIERY_LEFT;
+	}
+
+	return 1;
+}
+
 static int silk_renderer_scene_is_finite_vec3(SilkVec3 value)
 {
 	return isfinite((double)value.x) != 0 &&

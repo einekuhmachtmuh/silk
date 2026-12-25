@@ -718,6 +718,47 @@ cleanup:
 	return succeeded;
 }
 
+static int silk_test_renderer_hosiery_order(void)
+{
+	SilkCamera camera;
+	SilkRendererSceneMeshRole far_role = SILK_RENDERER_SCENE_MESH_HOSIERY_RIGHT;
+	SilkRendererSceneMeshRole near_role = SILK_RENDERER_SCENE_MESH_HOSIERY_LEFT;
+
+	if (!silk_test_check(
+			silk_camera_initialize(&camera),
+			"initialize camera for hosiery ordering regression"))
+		return 0;
+	if (!silk_test_check(
+			silk_renderer_scene_hosiery_order(&camera, &far_role, &near_role) &&
+			far_role == SILK_RENDERER_SCENE_MESH_HOSIERY_LEFT &&
+			near_role == SILK_RENDERER_SCENE_MESH_HOSIERY_RIGHT,
+			"default camera keeps left hosiery far and right hosiery near"))
+		return 0;
+	if (!silk_test_check(
+			silk_camera_rotate(&camera, 1.57079632679f, 0.0f) &&
+			silk_renderer_scene_hosiery_order(&camera, &far_role, &near_role) &&
+			far_role == SILK_RENDERER_SCENE_MESH_HOSIERY_LEFT &&
+			near_role == SILK_RENDERER_SCENE_MESH_HOSIERY_RIGHT,
+			"quarter yaw preserves the original right-near ordering"))
+		return 0;
+	if (!silk_test_check(
+			silk_camera_rotate(&camera, 1.57079632679f, 0.0f) &&
+			silk_renderer_scene_hosiery_order(&camera, &far_role, &near_role) &&
+			far_role == SILK_RENDERER_SCENE_MESH_HOSIERY_RIGHT &&
+			near_role == SILK_RENDERER_SCENE_MESH_HOSIERY_LEFT,
+			"half turn swaps hosiery far and near roles"))
+		return 0;
+	if (!silk_test_check(
+			silk_camera_roll(&camera, 0.41f) &&
+			silk_renderer_scene_hosiery_order(&camera, &far_role, &near_role) &&
+			far_role == SILK_RENDERER_SCENE_MESH_HOSIERY_RIGHT &&
+			near_role == SILK_RENDERER_SCENE_MESH_HOSIERY_LEFT,
+			"camera roll does not change horizontal hosiery sorting"))
+		return 0;
+
+	return 1;
+}
+
 static int silk_test_renderer_scene_geometry(const SilkCoreApp *app)
 {
 	SilkRendererSceneGeometry geometry = {0};
@@ -805,7 +846,8 @@ static int silk_test_renderer_scene_geometry(const SilkCoreApp *app)
 
 int main(void)
 {
-	if (!silk_test_input_owner_classification())
+	if (!silk_test_input_owner_classification() ||
+		!silk_test_renderer_hosiery_order())
 		return 1;
 	SilkCoreApp app;
 	SilkRendererPick pick;

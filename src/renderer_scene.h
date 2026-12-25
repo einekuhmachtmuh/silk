@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "camera.h"
 #include "scene.h"
 
 #define SILK_RENDERER_SCENE_MESH_COUNT 11u
@@ -93,6 +94,12 @@ typedef struct SilkRendererSceneGeometry
 int silk_renderer_scene_build_geometry(
 	const SilkSceneGeometry *scene,
 	SilkRendererSceneGeometry *result);
+
+/* Return legacy HOSIERY roles in camera-relative far-to-near order. */
+int silk_renderer_scene_hosiery_order(
+	const SilkCamera *camera,
+	SilkRendererSceneMeshRole *far_role,
+	SilkRendererSceneMeshRole *near_role);
 
 /* Validate view roles, stream layouts, counts, bounds, flags and side mapping. */
 int silk_renderer_scene_validate_geometry(
