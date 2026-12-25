@@ -49,7 +49,7 @@ ownership or transparent draw contract.
   the existing `parameters.zw` lanes (wale/course).
 - The ABI reflection script now validates five UBO members, offsets
   0/64/128/144/160, active vertex inputs 0/1/3, vertex-fragment varying
-  locations 0/1/2, and the 176-byte frame block.
+  locations 1/2, and the 176-byte frame block.
 - The Android environment checker now checks the ABI-v3 layout and shader
   inputs; the host core fixture checks the normalized orthographic camera-forward vector and failure-atomic rejection of a non-unit vector.
 - Updated `IMPLEMENT_DETAIL.md`, `IMPLEMENT_PLAN.md`,
