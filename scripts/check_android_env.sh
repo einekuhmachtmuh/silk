@@ -406,6 +406,64 @@ grep -q 'body_transform->rotation_z_radians' src/renderer/vulkan/scene_frame_uni
 grep -q 'body_transform->translation_x' src/renderer/vulkan/scene_frame_uniform.c || fail "Frame uniform builder must encode the source body-group world-X translation."
 grep -q 'source CPU group transform' tests/android/android_core_app_test.c || fail "Frame uniform regression must compare the model matrix with the source group transform."
 if grep -Eq '#include[[:space:]]*<vulkan/vulkan.h>' src/renderer/vulkan/scene_frame_uniform.h src/renderer/vulkan/scene_frame_uniform.c; then fail "CPU frame uniform packing must remain independent of Vulkan runtime headers."; fi
+
+
+renderer_frame_source="$(sed -n '/^int silk_android_vulkan_smoke_render_frame(/,/^void silk_android_vulkan_smoke_destroy(void)$/p' src/renderer/vulkan/android_vulkan_smoke.c)"
+[[ -n "$renderer_frame_source" ]] || fail "Vulkan per-frame render function is missing."
+grep -q 'silk_vk_scene_gpu_geometry_update' <<< "$renderer_frame_source" || fail "Each Vulkan frame must update its fence-owned dynamic geometry snapshot."
+grep -q 'silk_vk_scene_frame_resources_update' <<< "$renderer_frame_source" || fail "Each Vulkan frame must update its fence-owned UBO."
+grep -q 'vkCmdPipelineBarrier' <<< "$renderer_frame_source" || fail "Vulkan frame recording must publish host buffer writes to vertex/index/uniform reads."
+grep -q 'vkCmdBindDescriptorSets' <<< "$renderer_frame_source" || fail "Vulkan frame recording must bind the frame-slot descriptor set."
+grep -q 'vkCmdBindVertexBuffers' <<< "$renderer_frame_source" || fail "Vulkan frame recording must bind the scene vertex buffer."
+grep -q 'vkCmdBindIndexBuffer' <<< "$renderer_frame_source" || fail "Vulkan frame recording must bind the scene index buffer."
+grep -q 'vkCmdDrawIndexed' <<< "$renderer_frame_source" || fail "Vulkan frame recording must issue indexed scene draws."
+grep -q 'SILK_RENDERER_SCENE_MESH_FLAG_TRANSPARENT' <<< "$renderer_frame_source" || fail "The opaque bootstrap pass must not silently draw transparent hosiery as opaque."
+if grep -Eq 'vkQueueWaitIdle|vkDeviceWaitIdle' <<< "$renderer_frame_source"; then fail "The steady-state Vulkan frame function must not use queue/device idle waits."; fi
+
+grep -q 'silk_android_vulkan_create_depth_resources' src/renderer/vulkan/android_vulkan_smoke.c || fail "Vulkan swapchain creation must allocate depth attachments."
+grep -q 'VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT' src/renderer/vulkan/android_vulkan_smoke.c || fail "Depth images must use depth-stencil attachment usage."
+grep -q 'render_pass_info.attachmentCount = 2u' src/renderer/vulkan/android_vulkan_smoke.c || fail "The scene render pass must declare color and depth attachments."
+grep -q 'framebuffer_info.attachmentCount = 2u' src/renderer/vulkan/android_vulkan_smoke.c || fail "Each swapchain framebuffer must bind color and depth image views."
+grep -q 'depth_stencil_info.depthTestEnable = VK_TRUE' src/renderer/vulkan/scene_graphics_pipeline.c || fail "Opaque bootstrap pipeline must enable depth testing."
+grep -q 'depth_stencil_info.depthWriteEnable = VK_TRUE' src/renderer/vulkan/scene_graphics_pipeline.c || fail "Opaque bootstrap pipeline must write depth."
+
+depth_create_line="$(grep -n 'if (!silk_android_vulkan_create_depth_resources())' src/renderer/vulkan/android_vulkan_smoke.c | cut -d: -f1 || true)"
+render_pass_create_line="$(grep -n 'result = vkCreateRenderPass(' src/renderer/vulkan/android_vulkan_smoke.c | head -n 1 | cut -d: -f1 || true)"
+[[ -n "$depth_create_line" && -n "$render_pass_create_line" ]] || fail "Could not locate depth-resource/render-pass creation order."
+(( depth_create_line < render_pass_create_line )) || fail "Depth resources must exist before render-pass/framebuffer creation."
+
+grep -q 'silk_android_vulkan_smoke_render_frame' src/platform/android/android_entry.c || fail "NativeActivity must drive the Vulkan renderer from its frame callback."
+grep -q 'silk_android_vulkan_ready' src/platform/android/android_entry.c || fail "NativeActivity must gate display-frame scheduling on a ready Vulkan renderer."
+derived_update_line="$(grep -n 'succeeded = silk_core_app_update_derived_data' src/platform/android/android_entry.c | head -n 1 | cut -d: -f1 || true)"
+render_call_line="$(grep -n 'render_result = silk_android_vulkan_smoke_render_frame' src/platform/android/android_entry.c | head -n 1 | cut -d: -f1 || true)"
+[[ -n "$derived_update_line" && -n "$render_call_line" ]] || fail "Could not locate CPU derived-data/render ordering."
+(( derived_update_line < render_call_line )) || fail "CPU derived data must be updated before building and drawing the renderer snapshot."
+
+grep -q 'vkCmdResetQueryPool' <<< "$renderer_frame_source" || fail "Debug Vulkan frame recording must reset its slot-owned timestamp query pair."
+grep -q 'vkCmdWriteTimestamp' <<< "$renderer_frame_source" || fail "Debug Vulkan frame recording must bracket the opaque pass with timestamps."
+grep -q 'vkGetQueryPoolResults' src/renderer/vulkan/android_vulkan_smoke.c || fail "Debug Vulkan profiler must collect completed slot query results."
+grep -q 'timestampValidBits' src/renderer/vulkan/android_vulkan_smoke.c || fail "GPU timestamps must mask wraparound using queue timestampValidBits."
+grep -q 'timestampComputeAndGraphics' src/renderer/vulkan/android_vulkan_smoke.c || fail "GPU timestamp queries must check timestampComputeAndGraphics support."
+grep -q 'SILK_ANDROID_VULKAN_DEBUG_SAMPLE_COUNT 120u' src/renderer/vulkan/android_vulkan_smoke.c || fail "GPU timing samples must use a bounded 120-sample ring."
+grep -q 'SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT 120u' src/platform/android/android_entry.c || fail "CPU timing samples must use bounded 120-frame aggregation."
+grep -q 'p95=%.4f' src/platform/android/android_entry.c || fail "CPU profiling must report percentile summaries rather than only means/maxima."
+grep -q 'p95_ms=%.4f' src/renderer/vulkan/android_vulkan_smoke.c || fail "GPU profiling must report percentile summaries rather than per-frame logs."
+
+grep -q '^#if SILK_DEBUG
+info "This check does not establish that the selected NDK/SDK tools successfully compile or package the application."
+
+ src/renderer/vulkan/android_vulkan_smoke.h || fail "The frame timing API must be Debug-only."
+grep -q '^typedef struct SilkAndroidVulkanFrameTimings' src/renderer/vulkan/android_vulkan_smoke.h || fail "Debug frame timing data structure is missing."
+grep -q '^#if SILK_DEBUG
+info "This check does not establish that the selected NDK/SDK tools successfully compile or package the application."
+
+ src/renderer/vulkan/android_vulkan_smoke.c || fail "Vulkan timestamp state/commands must be compile-time gated by SILK_DEBUG."
+grep -q '^#if SILK_DEBUG
+info "This check does not establish that the selected NDK/SDK tools successfully compile or package the application."
+
+ src/platform/android/android_entry.c || fail "Android CPU profiler state/commands must be compile-time gated by SILK_DEBUG."
+if grep -Eq 'vkQueueWaitIdle|vkDeviceWaitIdle' <<< "$renderer_frame_source"; then fail "Queue/device idle waits must remain outside the steady-state frame loop."; fi
+
 info "NDK project prerequisites found. Build orchestration can proceed."
 info "This check does not establish that the selected NDK/SDK tools successfully compile or package the application."
 
