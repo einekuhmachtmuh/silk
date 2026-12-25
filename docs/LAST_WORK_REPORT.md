@@ -73,7 +73,7 @@ middle and far distances.
 
 ## Source links
 
-- [Current branch commit](https://github.com/einekuhmachtmuh/silk/commit/8840a01f54a37483b6388b6b33a1e348b5f30edc)
+- [Implementation source commit](https://github.com/einekuhmachtmuh/silk/commit/8840a01f54a37483b6388b6b33a1e348b5f30edc)
 - [Vertex shader](https://github.com/einekuhmachtmuh/silk/blob/native-armv8-dev/shaders/vulkan/scene.vert)
 - [Fragment shader](https://github.com/einekuhmachtmuh/silk/blob/native-armv8-dev/shaders/vulkan/scene.frag)
 - [SPIR-V ABI reflection checker](https://github.com/einekuhmachtmuh/silk/blob/native-armv8-dev/scripts/check_vulkan_shader_abi.py)
