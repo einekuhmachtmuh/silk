@@ -90,7 +90,6 @@ Executed:
 - Local Clang fixture：包住 NDK header include 的 diagnostic pragma 可消除 `-Wstrict-prototypes`；若保留 deprecated call，`-Werror=deprecated-declarations` 仍會使 compilation 失敗。這只驗證 Clang diagnostic scope，不是 Android NDK target build。
 - Local Bash snippet：驗證新增的 deprecated-call grep pattern 與 NDK linker-flag assertion 的 shell syntax/behavior。
 - 從 GitHub 讀回修改後的 entry source、checker、Android.mk、Application.mk 與相關文件；確認 app-side deprecated call 已移除，static glue import 未改動。
-- Branch HEAD 在本報告 commit 前為 `db83dbb68210f283b2335bb837955f1781c93f8a`。
 
 Not executed:
 
