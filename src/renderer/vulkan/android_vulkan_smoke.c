@@ -1147,6 +1147,256 @@ static int silk_android_vulkan_create_swapchain(void)
 	return 1;
 }
 
+
+#if SILK_DEBUG
+static int silk_android_vulkan_debug_now_ns(uint64_t *ticks)
+{
+	struct timespec value;
+	uint64_t seconds;
+
+	if (ticks == NULL ||
+		clock_gettime(CLOCK_MONOTONIC, &value) != 0 ||
+		value.tv_sec < 0 ||
+		value.tv_nsec < 0)
+	{
+		return 0;
+	}
+
+	seconds = (uint64_t)value.tv_sec;
+	if (seconds > (UINT64_MAX - (uint64_t)value.tv_nsec) / 1000000000ULL)
+		return 0;
+
+	*ticks = seconds * 1000000000ULL + (uint64_t)value.tv_nsec;
+	return 1;
+}
+
+static int silk_android_vulkan_compare_u64(const void *left, const void *right)
+{
+	const uint64_t a = *(const uint64_t *)left;
+	const uint64_t b = *(const uint64_t *)right;
+	return a < b ? -1 : a > b ? 1 : 0;
+}
+
+static double silk_android_vulkan_percentile_ms(
+	const uint64_t *samples,
+	uint32_t count,
+	uint32_t percentile)
+{
+	uint64_t sorted[SILK_ANDROID_VULKAN_DEBUG_SAMPLE_COUNT];
+	uint32_t index;
+
+	if (samples == NULL || count == 0u ||
+		count > SILK_ANDROID_VULKAN_DEBUG_SAMPLE_COUNT)
+	{
+		return -1.0;
+	}
+
+	memcpy(sorted, samples, (size_t)count * sizeof(*samples));
+	qsort(sorted, count, sizeof(*sorted), silk_android_vulkan_compare_u64);
+	index = (uint32_t)(((uint64_t)(count - 1u) * percentile) / 100u);
+	return (double)sorted[index] / 1000000.0;
+}
+
+static void silk_android_vulkan_create_timestamp_profiler(void)
+{
+	VkPhysicalDeviceProperties properties;
+	VkQueueFamilyProperties *queues = NULL;
+	uint32_t queue_count = 0u;
+	VkResult result;
+	uint32_t index;
+	const char *unsupported_reason = NULL;
+
+	vkGetPhysicalDeviceProperties(
+		silk_android_vulkan_smoke.physical_device,
+		&properties);
+	vkGetPhysicalDeviceQueueFamilyProperties(
+		silk_android_vulkan_smoke.physical_device,
+		&queue_count,
+		NULL);
+	if (queue_count == 0u)
+	{
+		unsupported_reason = "no-queue-families";
+		goto unsupported;
+	}
+
+	queues = (VkQueueFamilyProperties *)calloc(queue_count, sizeof(*queues));
+	if (queues == NULL)
+	{
+		unsupported_reason = "queue-family-allocation-failed";
+		goto unsupported;
+	}
+	vkGetPhysicalDeviceQueueFamilyProperties(
+		silk_android_vulkan_smoke.physical_device,
+		&queue_count,
+		queues);
+
+	if (silk_android_vulkan_smoke.queue_family_index >= queue_count ||
+		(queues[silk_android_vulkan_smoke.queue_family_index].queueFlags &
+			VK_QUEUE_GRAPHICS_BIT) == 0u)
+	{
+		unsupported_reason = "selected-queue-is-not-graphics";
+		goto unsupported;
+	}
+	if (queues[silk_android_vulkan_smoke.queue_family_index].timestampValidBits == 0u)
+	{
+		unsupported_reason = "timestampValidBits-is-zero";
+		goto unsupported;
+	}
+	if (properties.limits.timestampComputeAndGraphics == VK_FALSE)
+	{
+		unsupported_reason = "timestampComputeAndGraphics-is-false";
+		goto unsupported;
+	}
+	if (!isfinite((double)properties.limits.timestampPeriod) ||
+		properties.limits.timestampPeriod <= 0.0f)
+	{
+		unsupported_reason = "timestampPeriod-is-invalid";
+		goto unsupported;
+	}
+
+	silk_android_vulkan_smoke.timestamp_valid_bits =
+		queues[silk_android_vulkan_smoke.queue_family_index].timestampValidBits;
+	silk_android_vulkan_smoke.timestamp_period_ns =
+		(double)properties.limits.timestampPeriod;
+
+	for (index = 0u; index < SILK_VK_FRAME_SLOT_COUNT; ++index)
+	{
+		VkQueryPoolCreateInfo query_info;
+
+		memset(&query_info, 0, sizeof(query_info));
+		query_info.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+		query_info.queryType = VK_QUERY_TYPE_TIMESTAMP;
+		query_info.queryCount = 2u;
+		result = vkCreateQueryPool(
+			silk_android_vulkan_smoke.device,
+			&query_info,
+			NULL,
+			&silk_android_vulkan_smoke.timestamp_query_pools[index]);
+		if (result != VK_SUCCESS)
+		{
+			silk_android_vulkan_log_result("vkCreateQueryPool(timestamp)", result);
+			unsupported_reason = "query-pool-creation-failed";
+			goto unsupported;
+		}
+	}
+
+	silk_android_vulkan_smoke.timestamp_queries_enabled = 1;
+	__android_log_print(
+		ANDROID_LOG_INFO,
+		SILK_ANDROID_VULKAN_LOG_TAG,
+		"GPU timestamp profiler enabled: queueFamily=%u validBits=%u periodNs=%.6f queriesPerSlot=2.",
+		silk_android_vulkan_smoke.queue_family_index,
+		silk_android_vulkan_smoke.timestamp_valid_bits,
+		silk_android_vulkan_smoke.timestamp_period_ns);
+	free(queues);
+	return;
+
+unsupported:
+	if (silk_android_vulkan_smoke.device != VK_NULL_HANDLE)
+	{
+		for (index = 0u; index < SILK_VK_FRAME_SLOT_COUNT; ++index)
+		{
+			if (silk_android_vulkan_smoke.timestamp_query_pools[index] != VK_NULL_HANDLE)
+			{
+				vkDestroyQueryPool(
+					silk_android_vulkan_smoke.device,
+					silk_android_vulkan_smoke.timestamp_query_pools[index],
+					NULL);
+				silk_android_vulkan_smoke.timestamp_query_pools[index] = VK_NULL_HANDLE;
+			}
+		}
+	}
+	free(queues);
+	__android_log_print(
+		ANDROID_LOG_WARN,
+		SILK_ANDROID_VULKAN_LOG_TAG,
+		"GPU timestamp profiler unavailable: %s; pass duration will not be reported as zero.",
+		unsupported_reason != NULL ? unsupported_reason : "unknown");
+}
+
+static void silk_android_vulkan_collect_timestamp(uint32_t slot_index)
+{
+	uint64_t values[4] = {0u, 0u, 0u, 0u};
+	VkResult result;
+	uint64_t mask;
+	uint64_t delta;
+	double elapsed_ns;
+
+	if (!silk_android_vulkan_smoke.timestamp_queries_enabled ||
+		slot_index >= SILK_VK_FRAME_SLOT_COUNT ||
+		!silk_android_vulkan_smoke.timestamp_query_pending[slot_index])
+	{
+		return;
+	}
+
+	result = vkGetQueryPoolResults(
+		silk_android_vulkan_smoke.device,
+		silk_android_vulkan_smoke.timestamp_query_pools[slot_index],
+		0u,
+		2u,
+		sizeof(values),
+		values,
+		2u * sizeof(uint64_t),
+		VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT);
+	silk_android_vulkan_smoke.timestamp_query_pending[slot_index] = 0;
+	if (result != VK_SUCCESS || values[1] == 0u || values[3] == 0u)
+	{
+		++silk_android_vulkan_smoke.timestamp_dropped_count;
+		return;
+	}
+
+	mask = silk_android_vulkan_smoke.timestamp_valid_bits >= 64u ?
+		UINT64_MAX :
+		((UINT64_C(1) << silk_android_vulkan_smoke.timestamp_valid_bits) - UINT64_C(1));
+	delta = (values[2] - values[0]) & mask;
+	elapsed_ns = (double)delta * silk_android_vulkan_smoke.timestamp_period_ns;
+	if (!isfinite(elapsed_ns) || elapsed_ns < 0.0 ||
+		elapsed_ns > (double)UINT64_MAX)
+	{
+		++silk_android_vulkan_smoke.timestamp_dropped_count;
+		return;
+	}
+
+	if (silk_android_vulkan_smoke.timestamp_sample_count <
+		SILK_ANDROID_VULKAN_DEBUG_SAMPLE_COUNT)
+	{
+		silk_android_vulkan_smoke.timestamp_samples[
+			silk_android_vulkan_smoke.timestamp_sample_count++] = (uint64_t)(elapsed_ns + 0.5);
+	}
+
+	if (silk_android_vulkan_smoke.timestamp_sample_count >=
+		SILK_ANDROID_VULKAN_DEBUG_SAMPLE_COUNT)
+	{
+		const double p50 = silk_android_vulkan_percentile_ms(
+			silk_android_vulkan_smoke.timestamp_samples,
+			silk_android_vulkan_smoke.timestamp_sample_count,
+			50u);
+		const double p95 = silk_android_vulkan_percentile_ms(
+			silk_android_vulkan_smoke.timestamp_samples,
+			silk_android_vulkan_smoke.timestamp_sample_count,
+			95u);
+		const double p99 = silk_android_vulkan_percentile_ms(
+			silk_android_vulkan_smoke.timestamp_samples,
+			silk_android_vulkan_smoke.timestamp_sample_count,
+			99u);
+
+		__android_log_print(
+			ANDROID_LOG_DEBUG,
+			SILK_ANDROID_VULKAN_LOG_TAG,
+			"[PERF][GPU] pass=opaque-bootstrap samples=%u dropped=%u validBits=%u periodNs=%.6f p50_ms=%.4f p95_ms=%.4f p99_ms=%.4f",
+			silk_android_vulkan_smoke.timestamp_sample_count,
+			silk_android_vulkan_smoke.timestamp_dropped_count,
+			silk_android_vulkan_smoke.timestamp_valid_bits,
+			silk_android_vulkan_smoke.timestamp_period_ns,
+			p50,
+			p95,
+			p99);
+		silk_android_vulkan_smoke.timestamp_sample_count = 0u;
+		silk_android_vulkan_smoke.timestamp_dropped_count = 0u;
+	}
+}
+#endif
+
 static int silk_android_vulkan_create_frame_slots(void)
 {
 	VkResult result;
@@ -1171,6 +1421,9 @@ static int silk_android_vulkan_create_frame_slots(void)
 		return 0;
 	}
 
+#if SILK_DEBUG
+	silk_android_vulkan_create_timestamp_profiler();
+#endif
 	return 1;
 }
 
@@ -1420,6 +1673,13 @@ void silk_android_vulkan_smoke_destroy(void)
 			&silk_android_vulkan_smoke.scene_graphics_pipeline);
 		silk_vk_scene_frame_resources_destroy(
 			&silk_android_vulkan_smoke.scene_frame_resources);
+#if SILK_DEBUG
+		for (index = 0u; index < SILK_VK_FRAME_SLOT_COUNT; ++index)
+		{
+			if (silk_android_vulkan_smoke.timestamp_query_pools[index] != VK_NULL_HANDLE)
+				vkDestroyQueryPool(silk_android_vulkan_smoke.device, silk_android_vulkan_smoke.timestamp_query_pools[index], NULL);
+		}
+#endif
 		silk_vk_scene_pipeline_layout_destroy(
 			silk_android_vulkan_smoke.device,
 			&silk_android_vulkan_smoke.scene_pipeline_layout);
@@ -1569,6 +1829,7 @@ static int silk_android_vulkan_smoke_create_internal(
 	int allow_retry)
 {
 	SilkVkSceneGeometry packed_geometry = {0};
+	uint32_t slot_index;
 	int present_ok;
 
 	if (window == NULL || asset_manager == NULL || scene_geometry == NULL)
@@ -1600,15 +1861,18 @@ static int silk_android_vulkan_smoke_create_internal(
 		return 0;
 	}
 
-	if (!silk_vk_scene_gpu_geometry_create(
-		silk_android_vulkan_smoke.physical_device,
-		silk_android_vulkan_smoke.device,
-		&packed_geometry,
-		&silk_android_vulkan_smoke.scene_gpu_geometry))
+	for (slot_index = 0u; slot_index < SILK_VK_FRAME_SLOT_COUNT; ++slot_index)
 	{
-		silk_vk_scene_destroy_geometry(&packed_geometry);
-		silk_android_vulkan_smoke_destroy();
-		return 0;
+		if (!silk_vk_scene_gpu_geometry_create(
+			silk_android_vulkan_smoke.physical_device,
+			silk_android_vulkan_smoke.device,
+			&packed_geometry,
+			&silk_android_vulkan_smoke.scene_gpu_geometry[slot_index]))
+		{
+			silk_vk_scene_destroy_geometry(&packed_geometry);
+			silk_android_vulkan_smoke_destroy();
+			return 0;
+		}
 	}
 	silk_vk_scene_destroy_geometry(&packed_geometry);
 
