@@ -274,8 +274,8 @@ static void silk_android_frame_callback(int64_t frame_time_nanos, void *data)
 	double display_delta_seconds = 0.0;
 	int succeeded;
 	int render_result;
-	SilkAndroidVulkanFrameTimings render_timings = {0};
 #if SILK_DEBUG
+	SilkAndroidVulkanFrameTimings render_timings = {0};
 	uint64_t simulation_start_ns = 0u;
 	uint64_t simulation_end_ns = 0u;
 	uint64_t derived_start_ns = 0u;
@@ -294,7 +294,7 @@ static void silk_android_frame_callback(int64_t frame_time_nanos, void *data)
 	if (!silk_android_frame_loop_can_run() || app == NULL)
 		return;
 
-if (frame_time_nanos > 0 &&
+	if (frame_time_nanos > 0 &&
 		silk_android_last_frame_time_nanos > 0 &&
 		frame_time_nanos >= silk_android_last_frame_time_nanos)
 	{
@@ -354,9 +354,13 @@ if (frame_time_nanos > 0 &&
 		return;
 	}
 
+#if SILK_DEBUG
 	render_result = silk_android_vulkan_smoke_render_frame(
 		&silk_android_core,
 		&render_timings);
+#else
+	render_result = silk_android_vulkan_smoke_render_frame(&silk_android_core);
+#endif
 #if SILK_DEBUG
 	silk_android_debug_record_frame(
 		simulation_elapsed_ns,
