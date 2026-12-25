@@ -33,7 +33,7 @@
 | Android APK | Saved Debug APK was aligned, signed and verified; current §46/§47 source does not yet have a rebuilt APK | The 156-line log records APK ZIP alignment, v3 signature verification, arm64-v8a native library/assets presence and ELF dynamic-section checks. It predates current gesture, zoom and ABI-v2 source changes. |
 | Android 實機測試 | Saved device log records renderer initialization and input-owner/drag events; current §46/§47 changes await a new run | `tests/debug.log` (171 lines; blob `7d666ae25883e40cb36f4fcd70d289a2d8f0ee6b`) records Xiaomi 22041219NY / Android 12 API 31 / Mali-G57 MC2 / Vulkan 1.1.177, surface/swapchain and depth-tested renderer initialization, CAMERA／STOCKING_DRAG／SKIRT_DRAG／BLOCKED events and drag releases. No pinch/handoff or ABI-v2 diagnostic is present; final event is NativeActivity destruction request, without `SESSION_END` or fatal stack. |
 | Camera/garment touch input | User confirms camera rotation, stocking drag and skirt drag function; second-finger takeover still needs device verification | The saved device log independently records CAMERA／STOCKING_DRAG／SKIRT_DRAG owner events and DRAG_END. It does not contain multi-touch takeover or pinch-range diagnostics; those are new source changes in §46. |
-| Zoom／gesture handoff | Source implementation and regression fixtures committed; build/host/device verification pending | Removed fixed [1,8] zoom policy bounds; added handoff diagnostics, pointer-ID/state-machine tests, sub-1 and above-8 pinch tests and numeric representability guards. No test result is claimed for this commit. |
+| Zoom／gesture handoff and picking | Source fix committed; host/NDK/device verification pending | renderer_pick.c previously referenced the deleted SILK_CAMERA_MIN/MAX_ZOOM_FACTOR identifiers, causing the reported undeclared-identifier errors. It now validates positive finite zoom and uses the same overview_height / zoom_factor as the camera projection. A core regression covers 0.5 and 10 plus failure-atomic rejection of zero; environment checker scans all src C/H files for stale identifiers. |
 | CPU frame loop | CPU simulation and derived-data updates now precede the Vulkan frame call in NativeActivity | Choreographer callback advances the authoritative CPU frame, updates derived data, then invokes the renderer only when the surface/swapchain is ready. Stale/suboptimal acquire/present triggers full renderer recreation; the saved device log confirms renderer initialization but not full scene submission or material rendering |
 | 視覺／物理驗收 | Partial renderer source integration; final optical/visual acceptance remains open | Transparent two-sided HOSIERY draws are source-integrated, but the supplied screenshot is a close-up rather than final material validation. UV, wale/stretch response, yarn/fiber detail, shadow integration, calibrated transmission/coverage and image-based comparison remain outstanding; no 120D physical-material claim is made |
 
@@ -1695,3 +1695,52 @@ Source commit:
   projection underflow and overflow cases deterministically hit the relevant
   representability boundaries.
 
+## 48. 2026-12-25 修正 renderer_pick.c 的舊 zoom 常數引用
+
+### Root cause
+
+- 前一輪移除 `SILK_CAMERA_MIN_ZOOM_FACTOR` 與
+  `SILK_CAMERA_MAX_ZOOM_FACTOR`，改以正有限倍率及 orthographic MVP
+  representability 管理 zoom。
+- `src/renderer_pick.c` 的
+  `silk_renderer_build_pointer_ray` 仍引用兩個已刪除的 macro，
+  因此該獨立 translation unit 在 NDK compile 時出現
+  `use of undeclared identifier`。這是 source consistency 漏改，
+  不是 NDK／Clang 不支援該語法，也不是應重新定義舊 macro。
+- 該 ray builder 已先檢查 `zoom_factor` finite；修正為再檢查
+  `zoom_factor > 0`，與 camera core 的數值契約一致。Ray 的
+  orthographic height 仍為 `overview_height / zoom_factor`。
+
+### Changes
+
+- `src/renderer_pick.c`：以 `camera->zoom_factor <= 0.0f` 取代
+  已刪除的 min/max macro 檢查；前面的 `isfinite` guard 保留。
+- `tests/android/android_core_app_test.c`：新增
+  `silk_test_pointer_ray_zoom_range`，檢查 zoom factor 0.5 與 10
+  都可建立 pointer ray，且 ray origin 的橫向位移符合目前
+  orthographic view height；zero factor 被拒絕且不修改輸出 ray。
+- `scripts/check_android_env.sh`：將舊 macro consistency check
+  擴大至整個 `src/` 下所有 C/H 檔，並檢查 pointer-ray regression
+  已納入 core host test。
+- 本輪未修改 camera zoom API、zoom range、gesture owner、scene、
+  renderer ABI、shader、Android.mk、APK packaging 或原始 logs。
+
+### Verification boundary
+
+- 已讀取 `docs/WORK_PROMPT.txt`、`docs/LAST_WORK_REPORT.md`、
+  `docs/android/WORK_STATUS.md`、完整 156-line
+  `tests/compile.log` 與 171-line `tests/debug.log`，並查閱
+  `docs/android/legacy/SILK_REF.md` 的 orthographic zoom／ray
+  語意及 `silk.html` 的 `zoomAt`／`placeZoom` 實際程式。
+- Repository 的既有 `tests/compile.log` 是 NDK r30／API 31／
+  arm64-v8a Debug build/package 成功的先前 snapshot，包含
+  `renderer_pick.c` compile line，但沒有本次回報的錯誤；使用者
+  貼出的錯誤尚未寫入 repository log。該舊 log 不驗證本次修正。
+- 新增 regression 與全 source checker assertion 尚未執行。
+  目前執行環境沒有 repository checkout、NDK／SDK、MSYS2 CLANG64
+  或 adb，故未執行 POSIX host core runner、environment checker、
+  NDK Debug/Release build、APK packaging 或實機測試；不標示 PASS。
+- 下次在 pinned host 執行 `scripts/test_android_core.sh`、
+  `scripts/check_android_env.sh`，再重跑 NDK Debug build。若 build
+  成功，需以新的實際輸出取代 `tests/compile.log`，不可沿用舊
+  successful snapshot。

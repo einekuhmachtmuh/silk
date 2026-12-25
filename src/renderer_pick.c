@@ -53,8 +53,7 @@ int silk_renderer_build_pointer_ray(
 		!isfinite(camera->zoom_factor) ||
 		camera->distance <= 0.0f ||
 		camera->overview_height <= 0.0f ||
-		camera->zoom_factor < SILK_CAMERA_MIN_ZOOM_FACTOR ||
-		camera->zoom_factor > SILK_CAMERA_MAX_ZOOM_FACTOR)
+		camera->zoom_factor <= 0.0f)
 		return 0;
 
 	right_length_squared = silk_renderer_pick_dot3(

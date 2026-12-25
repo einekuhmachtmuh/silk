@@ -1,4 +1,5 @@
 #include "core_app.h"
+#include "renderer_pick.h"
 #include "renderer_scene.h"
 #include "renderer/vulkan/scene_abi.h"
 #include "renderer/vulkan/scene_geometry_pack.h"
@@ -44,6 +45,94 @@ static int silk_test_pick_equal(
 		if (left->vertex_indices[index] != right->vertex_indices[index] ||
 			left->barycentric[index] != right->barycentric[index])
 			return 0;
+	}
+
+	return 1;
+}
+
+static int silk_test_pointer_ray_zoom_range(void)
+{
+	SilkCamera camera;
+	SilkRendererRay center_ray;
+	SilkRendererRay offset_ray;
+	SilkRendererRay unchanged_ray;
+	double horizontal_offset;
+	double expected_offset;
+	const float pointer_x = 960.0f;
+	const float center_x = 640.0f;
+	const float center_y = 360.0f;
+	const float viewport_width = 1280.0f;
+	const float viewport_height = 720.0f;
+
+	if (!silk_camera_initialize(&camera))
+		return silk_test_check(0, "initialize camera for pointer-ray zoom regression");
+
+	if (!silk_camera_zoom_by_factor_at(
+			&camera, 0.5f, center_x, center_y,
+			viewport_width, viewport_height) ||
+		!silk_renderer_build_pointer_ray(
+			&camera, center_x, center_y,
+			viewport_width, viewport_height, &center_ray) ||
+		!silk_renderer_build_pointer_ray(
+			&camera, pointer_x, center_y,
+			viewport_width, viewport_height, &offset_ray))
+	{
+		return silk_test_check(0, "pointer ray accepts a positive zoom factor below one");
+	}
+
+	horizontal_offset =
+		(offset_ray.origin[0] - center_ray.origin[0]) * camera.right.x +
+		(offset_ray.origin[1] - center_ray.origin[1]) * camera.right.y +
+		(offset_ray.origin[2] - center_ray.origin[2]) * camera.right.z;
+	expected_offset =
+		((double)camera.overview_height / (double)camera.zoom_factor) *
+		((double)pointer_x - (double)center_x) / (double)viewport_height;
+	if (!silk_test_check(
+			fabs(horizontal_offset - expected_offset) < 1.0e-6,
+			"pointer ray uses orthographic view height below the former minimum"))
+	{
+		return 0;
+	}
+
+	if (!silk_camera_zoom_by_factor_at(
+			&camera, 20.0f, center_x, center_y,
+			viewport_width, viewport_height) ||
+		camera.zoom_factor != 10.0f ||
+		!silk_renderer_build_pointer_ray(
+			&camera, center_x, center_y,
+			viewport_width, viewport_height, &center_ray) ||
+		!silk_renderer_build_pointer_ray(
+			&camera, pointer_x, center_y,
+			viewport_width, viewport_height, &offset_ray))
+	{
+		return silk_test_check(0, "pointer ray accepts a zoom factor above eight");
+	}
+
+	horizontal_offset =
+		(offset_ray.origin[0] - center_ray.origin[0]) * camera.right.x +
+		(offset_ray.origin[1] - center_ray.origin[1]) * camera.right.y +
+		(offset_ray.origin[2] - center_ray.origin[2]) * camera.right.z;
+	expected_offset =
+		((double)camera.overview_height / (double)camera.zoom_factor) *
+		((double)pointer_x - (double)center_x) / (double)viewport_height;
+	if (!silk_test_check(
+			fabs(horizontal_offset - expected_offset) < 1.0e-7,
+			"pointer ray uses orthographic view height above the former maximum"))
+	{
+		return 0;
+	}
+
+	memset(&offset_ray, 0x5A, sizeof(offset_ray));
+	unchanged_ray = offset_ray;
+	camera.zoom_factor = 0.0f;
+	if (!silk_test_check(
+			!silk_renderer_build_pointer_ray(
+				&camera, pointer_x, center_y,
+				viewport_width, viewport_height, &offset_ray) &&
+			memcmp(&offset_ray, &unchanged_ray, sizeof(offset_ray)) == 0,
+			"pointer ray rejects a non-positive zoom factor failure-atomically"))
+	{
+		return 0;
 	}
 
 	return 1;
@@ -943,6 +1032,7 @@ int main(void)
 	if (!silk_test_check(
 			silk_vk_scene_abi_contract_version() == SILK_VK_SCENE_ABI_VERSION,
 			"runtime ABI contract version matches the declared C vertex layout") ||
+		!silk_test_pointer_ray_zoom_range() ||
 		!silk_test_input_owner_classification() ||
 		!silk_test_renderer_hosiery_order())
 		return 1;
