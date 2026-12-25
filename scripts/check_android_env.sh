@@ -1,11 +1,30 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+
+CHECK_PHASE="script startup"
+silk_check_report_error() {
+	local status="$1"
+	local line="$2"
+	local command_text="$3"
+	trap - ERR
+	printf '[android-env] ERROR phase=%s status=%s file=%s line=%s\n' \
+		"${CHECK_PHASE:-unknown}" "$status" "${BASH_SOURCE[1]:-${BASH_SOURCE[0]:-unknown}}" "$line" >&2
+	printf '[android-env] ERROR command=%s\n' "$command_text" >&2
+	local frame
+	for ((frame = 1; frame < ${#FUNCNAME[@]}; frame++)); do
+		printf '[android-env] ERROR stack[%s]=%s at %s:%s\n' \
+			"$frame" "${FUNCNAME[$frame]}" "${BASH_SOURCE[$frame]:-unknown}" "${BASH_LINENO[$((frame - 1))]:-0}" >&2
+	done
+	exit "$status"
+}
+trap 'silk_check_report_error "$?" "$LINENO" "$BASH_COMMAND"' ERR
 
 script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 repo_root="$(cd -- "$script_dir/.." && pwd)"
 cd "$repo_root"
 
 mode="${1:---build}"
+CHECK_PHASE="mode=$mode validation"
 case "$mode" in
 	--environment-only|--build) ;;
 	*)
@@ -14,10 +33,11 @@ case "$mode" in
 		;;
 esac
 
-fail() { echo "ERROR: $*" >&2; exit 2; }
+fail() { echo "[android-env] ERROR phase=$CHECK_PHASE: $*" >&2; exit 2; }
 warn() { echo "WARNING: $*" >&2; }
 info() { echo "[android-env] $*"; }
 
+CHECK_PHASE="host and host-tool validation"
 host_os="$(uname -s)"
 case "$host_os" in
 	MSYS*|MINGW*|CYGWIN*)
@@ -51,6 +71,7 @@ normalize_path() {
 	fi
 }
 
+CHECK_PHASE="NDK root, revision and compiler validation"
 [[ -n "${NDK_ROOT:-}" ]] || fail "NDK_ROOT must point to the Android NDK root directory."
 ndk_root="$(normalize_path "$NDK_ROOT")"
 [[ -f "$ndk_root/source.properties" ]] || fail "NDK_ROOT is not an NDK root (source.properties missing): $NDK_ROOT"
@@ -86,6 +107,7 @@ info "Host=$host_kind"
 info "NDK revision=$ndk_revision"
 info "NDK clang: $ndk_host_bin/clang"
 
+CHECK_PHASE="Android SDK and Build-Tools validation"
 sdk_value="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
 [[ -n "$sdk_value" ]] || fail "Set ANDROID_SDK_ROOT (ANDROID_HOME is accepted as fallback)."
 sdk_root="$(normalize_path "$sdk_value")"
@@ -113,6 +135,7 @@ done
 info "Android SDK Platform=31"
 info "Android Build-Tools=$SILK_BUILD_TOOLS_VERSION"
 
+CHECK_PHASE="Java runtime and keytool validation"
 if [[ -n "${JAVA_HOME:-}" ]]; then
 	java_home="$(normalize_path "$JAVA_HOME")"
 	if [[ "$host_kind" == windows ]]; then
@@ -136,6 +159,7 @@ fi
 info "Java runtime=$java_exe"
 info "Keytool=$keytool_exe"
 
+CHECK_PHASE="shader compiler and SPIR-V validator validation"
 command -v python3 >/dev/null 2>&1 || fail "Python 3 is required for SPIR-V ABI reflection."
 shader_tool_dir="$ndk_root/shader-tools/$shader_host"
 for shader_tool in glslc spirv-val; do
@@ -153,6 +177,7 @@ if [[ "$mode" == "--environment-only" ]]; then
 	exit 0
 fi
 
+CHECK_PHASE="Android package metadata validation"
 package_config="android/package.properties"
 [[ -f "$package_config" ]] || fail "Android package configuration is missing: $package_config"
 read_package_property() {
@@ -175,6 +200,7 @@ android_version_name="$(read_package_property versionName)"
 [[ "$android_version_code" =~ ^[1-9][0-9]*$ ]] || fail "versionCode must be a positive integer."
 [[ -n "$android_version_name" ]] || fail "versionName must not be empty."
 
+CHECK_PHASE="repository source, assets and build-graph consistency checks"
 [[ -d android/assets/shaders ]] || fail "android/assets/shaders is missing."
 [[ -d android/assets/textures ]] || fail "android/assets/textures is missing."
 [[ -d android/assets/data ]] || fail "android/assets/data is missing."
