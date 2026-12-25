@@ -112,14 +112,14 @@ class Module:
             raise AbiError(f"{self.path}: expected one set 0/binding 0 uniform")
         sid = self.pointee(matches[0], SC_UNIFORM)
         members = self.type(sid, "struct")[1]
-        if DEC_BLOCK not in self.dec.get(sid, {}) or len(members) != 4:
+        if DEC_BLOCK not in self.dec.get(sid, {}) or len(members) != 5:
             raise AbiError(f"{self.path}: malformed frame uniform Block")
-        for index, offset in enumerate((0, 64, 128, 144)):
+        for index, offset in enumerate((0, 64, 128, 144, 160)):
             if self.member(sid, index, DEC_OFFSET) != (offset,):
                 raise AbiError(f"{self.path}: frame member {index} offset mismatch")
         if not self.mat4(members[0]) or not self.mat4(members[1]):
             raise AbiError(f"{self.path}: frame mat4 layout mismatch")
-        if not self.vec(members[2], 4) or not self.vec(members[3], 4):
+        if any(not self.vec(members[index], 4) for index in (2, 3, 4)):
             raise AbiError(f"{self.path}: frame vec4 layout mismatch")
         for index in (0, 1):
             layout = self.member_dec.get((sid, index), {})
@@ -180,14 +180,14 @@ def main():
     vert.uniform()
     frag.uniform()
     frag.push()
-    vert.locations(SC_INPUT, {0: 3, 1: 3})
-    vert.locations(SC_OUTPUT, {0: 3})
-    frag.locations(SC_INPUT, {0: 3})
+    vert.locations(SC_INPUT, {0: 3, 1: 3, 3: 4})
+    vert.locations(SC_OUTPUT, {0: 3, 1: 3, 2: 3})
+    frag.locations(SC_INPUT, {0: 3, 1: 3, 2: 3})
     frag.locations(SC_OUTPUT, {0: 4})
 
     root = pathlib.Path(__file__).resolve().parent.parent
     lines = [
-        "schema_version=2",
+        "schema_version=3",
         "target_environment=vulkan1.1",
         "spirv_version=1.3",
         f"ndk_revision={clean(args.ndk_revision)}",
@@ -197,9 +197,9 @@ def main():
         f"fragment_source_sha256={digest(root / 'shaders/vulkan/scene.frag')}",
         f"vertex_spirv_sha256={digest(args.vertex)}",
         f"fragment_spirv_sha256={digest(args.fragment)}",
-        "scene_abi_version=2",
+        "scene_abi_version=3",
         "vertex_stride=48",
-        "shader_vertex_inputs=location0:vec3;location1:vec3",
+        "shader_vertex_inputs=location0:vec3;location1:vec3;location3:vec4",
         "pipeline_vertex_attribute_0=R32G32B32_SFLOAT;offset=0;semantic=position",
         "pipeline_vertex_attribute_1=R32G32B32_SFLOAT;offset=12;semantic=normal",
         "pipeline_vertex_attribute_2=R32G32_SFLOAT;offset=24;semantic=uv",
@@ -208,6 +208,7 @@ def main():
         "frame_uniform=set:0;binding:0;std140;size:160;offsets:0,64,128,144",
         "frame_matrices=column_major;matrix_stride=16",
         "material_push=fragment;std430;size:32;offsets:0,16",
+        "hosiery_material_parameters=opacity;two-sided-normal-flip;roughness-wale;roughness-course",
     ]
     manifest = pathlib.Path(args.manifest)
     manifest.parent.mkdir(parents=True, exist_ok=True)
