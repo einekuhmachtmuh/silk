@@ -1144,13 +1144,18 @@ The NativeActivity Choreographer callback calls
   queue/device idle wait was introduced.
 
 This is a source-integrated transparent draw bootstrap, not final visual
-acceptance. The saved build/debug logs and screenshot refer to the prior
-APK/source state and predate the transparent pass and pitch-pole fix. The user
-reports that the prior APK installed/launched, skirt dragging worked, and
-camera yaw/pitch/roll/zoom worked. This execution did not run host regressions,
-the full checker, Debug/Release NDK builds, APK packaging/install, Vulkan
-validation layers or a new device render. Current HEAD is not marked
-build-PASS or device-PASS.
+acceptance. The saved pre-fix `tests/compile.log` includes the transparent
+pipeline/frame source and APK packaging, but records that the HOSIERY pipeline
+call passed `VkPhysicalDevice *` where `VkPhysicalDevice` was required. The
+saved 55-line `tests/debug.log` ends after the surface is initialized; it has
+no pipeline-creation, frame, draw or `SESSION_END` record. The call-site fix
+and `-Werror=incompatible-pointer-types` guard are recorded in
+`docs/android/WORK_STATUS.md` §44. This corrected source has not yet been
+rebuilt or run on the device. Earlier user-reported skirt dragging and camera
+controls remain historical tests, not evidence for the corrected renderer.
+No host regressions, complete checker, Debug/Release rebuild, APK
+repackaging/install, validation-layer run or new device render was executed
+in this environment; current HEAD is not build-PASS or device-PASS.
 
 ### 22.12 NDK failure isolation and complete compiler-output retention
 
