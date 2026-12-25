@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define SILK_VK_SCENE_ABI_VERSION 2u
+#define SILK_VK_SCENE_ABI_VERSION 3u
 
 /* Vertex binding 0, stride 48:
  * location 0 position vec3 @0; location 1 normal vec3 @12;
