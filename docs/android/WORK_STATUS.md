@@ -976,16 +976,16 @@ Confirm that UCRT64 host tests compile without the prior `sysconf` diagnostic, t
 
 - The user-supplied linker output is from the host sanitizer build, not the Android NDK build: the selected UCRT64 GCC linker cannot find its expected `-lasan` and `-lubsan` libraries in the installed host toolchain.
 - MSYS2 documents UCRT64 as the GCC environment at `/ucrt64`, while CLANG64 is the LLVM/Clang environment at `/clang64`; both use UCRT, but the toolchains and prefixes are separate. MSYS2 documents ASan support under its LLVM/Clang environments.
-- The requested package `mingw-w64-clang-x86_64-clang` belongs to the CLANG64 repository and declares a matching `mingw-w64-clang-x86_64-compiler-rt` dependency. The package file index currently lists the x86_64 Windows ASan import library and `libclang_rt.asan_dynamic-x86_64.dll`, plus `libclang_rt.ubsan_standalone-x86_64.a`. These package files are the actual runtime artifacts needed by the MinGW Clang driver; do not manually append GCC-style `-lasan`/`-lubsan`.
+- The requested package `mingw-w64-clang-x86_64-clang` belongs to the CLANG64 repository and declares a matching `mingw-w64-clang-x86_64-compiler-rt` dependency. The package file index currently lists the x86_64 Windows ASan import library, `libclang_rt.asan_dynamic-x86_64.dll`, the MinGW driver’s `libclang_rt.asan_dynamic_runtime_thunk-x86_64.a`, and `libclang_rt.ubsan_standalone-x86_64.a`. The helper verifies all four files through the selected Clang driver/prefix; do not manually append GCC-style `-lasan`/`-lubsan`.
 - The UCRT64 shell's normal PATH starts with `/ucrt64/bin`, not `/clang64/bin`. The shared runner therefore explicitly finds `/clang64/bin/clang.exe` when running under MSYS2, prepends the CLANG64 binary directory to PATH for ASan DLL and toolchain DLL loading, and verifies both compile/link runtimes before invoking the tests.
 
 ### Source and script changes
 
 - Added `scripts/test_host_common.sh` to centralize compiler selection, sanitizer flags, runtime validation and Clang64 runtime PATH setup.
 - Updated `scripts/test_android_core.sh`, `scripts/test_android_jobs.sh`, and `scripts/test_android_touch.sh` to use the common setup. Non-sanitized runs continue to use `CC` (default `cc`). With `SILK_TEST_SANITIZERS=1`, the runners require Clang and select `SILK_SANITIZER_CC` when set; otherwise they prefer the installed MSYS2 CLANG64 Clang binary, then a Clang found on PATH.
-- On MSYS2/MinGW hosts, the helper requires target triple `x86_64-w64-windows-gnu`, checks the compiler-resolved ASan import library and UBSan standalone archive, checks the CLANG64 ASan DLL, and exports the CLANG64 `bin` path for program execution.
+- On MSYS2/MinGW hosts, the helper requires target triple `x86_64-w64-windows-gnu`, checks the compiler-resolved ASan import library, ASan runtime-thunk archive and UBSan standalone archive, checks the CLANG64 ASan DLL, and exports the CLANG64 `bin` path for program execution.
 - Sanitized compilation now uses `-g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer`. The non-recovering UBSan mode ensures a reported undefined-behavior finding fails the test process rather than only printing a diagnostic.
-- Updated `scripts/check_android_env.sh` to require the common helper and all three runners, and to verify that each runner uses the shared sanitizer flags and the expected compiler-rt artifacts.
+- Updated `scripts/check_android_env.sh` to require the common helper and all three runners, and to verify that each runner uses the shared sanitizer flags and the expected compiler-rt artifacts, including the MinGW ASan runtime thunk.
 - Updated `docs/WORK_PROMPT.txt`, `docs/android/IMPLEMENT_PLAN.md`, and `docs/android/IMPLEMENT_DETAIL.md` to specify the CLANG64 sanitizer path and distinguish host sanitizer evidence from Android/Bionic validation.
 
 ### Recursive impact review
