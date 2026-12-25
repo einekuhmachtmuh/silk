@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 #include <android/choreographer.h>
@@ -215,6 +216,9 @@ static int silk_android_frame_loop_can_run(void)
 }
 
 static void silk_android_frame_callback(int64_t frame_time_nanos, void *data);
+static int silk_android_recreate_vulkan_smoke(
+	struct android_app *app,
+	const char *reason);
 
 static void silk_android_post_frame_callback(void)
 {
