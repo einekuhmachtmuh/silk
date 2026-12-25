@@ -333,6 +333,7 @@ grep -Eq '^APP_CFLAGS[[:space:]]*[:?+]?=[[:space:]].*-std=c11.*-Wall.*-Wextra.*-
 grep -Eq '^APP_CONLYFLAGS[[:space:]]*\+=[[:space:]]*-O3([[:space:]]|$)' <<< "$application_mk_active_lines" || fail "Application.mk must set APP_CONLYFLAGS += -O3 for native C compilation."
 if grep -Eq '^APP_OPTIM[[:space:]]*[:?+]?=' <<< "$application_mk_active_lines"; then fail "Application.mk must leave APP_OPTIM unset; Debug/Release mode is selected by NDK_DEBUG and the manifest."; fi
 android_mk_active_lines="$(sed 's/[[:space:]]*#.*$//' android/jni/Android.mk)"
+grep -Fq -- '-Werror=incompatible-pointer-types' <<< "$android_mk_active_lines" || fail "Android.mk must reject incompatible pointer types in Vulkan handle arguments."
 if grep -Eq '(^|[[:space:]])(-std=c11|-Wall|-Wextra|-Wpedantic)([[:space:]]|$)' <<< "$android_mk_active_lines"; then fail "Android.mk must not duplicate the global Application.mk C11/warning flags."; fi
 
 if grep -Eq '(^|[[:space:]])-O(fast|[0-3]|s|z)([[:space:]]|$)' <<< "$android_mk_active_lines"; then fail "Android.mk must not set optimization levels; use Application.mk APP_CONLYFLAGS."; fi
