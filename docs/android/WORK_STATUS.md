@@ -895,3 +895,33 @@ Run `bash scripts/check_android_env.sh --build`, then Debug and Release builds w
 1. 執行 bash scripts/test_android_core.sh，再以 SILK_TEST_SANITIZERS=1 bash scripts/test_android_core.sh 執行 ASan/UBSan fixtures。
 2. 使用 pinned NDK/SDK 執行 bash scripts/check_android_env.sh --build 及 SILK_NDK_VERBOSE=1 bash scripts/build.sh debug；確認新 source 進入 arm64-v8a target，並檢查各 C compiler command 的最終 optimization level 為 -O3。
 3. 新 APK 安裝至實機後，保存新的 device log。下一階段再設計 static staging upload 與 frame-slot-fenced dynamic ranges，處理 transfer-to-vertex/index barriers、UBO alignment、descriptor lifetime 與 bounded Debug CPU/GPU profiling；不得把 CPU packing 測試等同於 GPU draw 或可視驗收。
+
+## 28. 2026-12-25 Vulkan bootstrap scene GPU buffer upload
+
+### Implementation
+
+- Added src/renderer/vulkan/scene_gpu_geometry.c/.h: a device-lifetime combined vertex/index buffer owner for the ABI-v1 packed snapshot. It queries buffer memory requirements and memory properties, requires a compatible HOST_VISIBLE type, prefers HOST_COHERENT and DEVICE_LOCAL, maps/copies the packed streams, and flushes the full mapped allocation when memory is non-coherent.
+- Wired the resource into android_vulkan_smoke.c. The smoke now receives the current non-owning 11-mesh inventory, packs it, uploads the snapshot after Vulkan device creation, frees the temporary CPU pack, and destroys the GPU buffer before device destruction.
+- android_entry.c rebuilds the renderer inventory from the authoritative SilkCoreApp.scene on each surface recreation. The inventory and its borrowed pointers are consumed synchronously; they are not retained.
+- Added Android.mk source inclusion and environment-checker assertions for the module, memory selection/flush contract and creation/destruction wiring.
+- This is an initialization upload smoke only. There is no transfer queue submission, buffer barrier, descriptor set, UBO, pipeline binding, draw call or frame-loop geometry update. CPU simulation continues changing authoritative geometry, so the uploaded snapshot is not a live render representation. The screen remains clear-only/black by design.
+
+### Existing saved evidence: correction to previous report
+
+- tests/compile.log is 142 lines and includes renderer_scene.c, scene_pipeline_layout.c, scene_graphics_pipeline.c and scene_geometry_pack.c in its NDK compile list. It therefore does NOT predate the CPU packer or the initial pipeline/layout sources, contrary to the previous docs/LAST_WORK_REPORT.md wording. It does not include the new scene_gpu_geometry.c, so it cannot verify this upload module.
+- The compile log records Windows host, NDK 30.0.16248370, Android SDK Platform 31, Build-Tools 37.0.0, JDK 17.0.12, arm64-v8a, SPIR-V 1.3 ABI validation, native library packaging, ZIP alignment, v3 APK signature and ELF dynamic-section checks. It states -O3 via Application.mk:APP_CONLYFLAGS, but contains no verbose per-translation-unit Clang command lines. It is not proof of the final effective optimization flag for each C compilation.
+- tests/debug.log timestamp is 2026-12-25T03:33:34Z, not 03:13:21Z as the previous report stated. Its header says the Vulkan probe was physical-device diagnostics only and had no surface/swapchain, but subsequent events explicitly record surface/swapchain creation and resize recreation. This internal header/event contradiction is preserved as-is; the log is not edited and the header is not treated as authoritative over its later event records.
+- The same debug log records Xiaomi 22041219NY / Android 12 / AArch64 / Mali-G57 MC2 / Vulkan 1.1.177, input-owner events, and SESSION_END status=normal. It contains no scene GPU upload or draw evidence. The user's report that the preceding APK launches to the expected clear-only black screen is consistent with the source's no-draw path, but is not evidence for this new upload source.
+- These corrections supersede stale statements in earlier status/report sections where they conflict with the actual saved log contents. The original logs remain unchanged.
+
+### Verification boundary
+
+- Source and documentation changes were made through GitHub's repository API. This environment has no local checkout, Android NDK/SDK, MSYS2 shell or adb; the host runners, sanitizers, environment checker, Debug/Release builds, APK installation and physical-device upload test were not run.
+- The new source is not marked build/test/device PASS. Static call-site and ownership wiring were inspected. tests/compile.log and tests/debug.log were not modified.
+
+### Next gate
+
+1. Run bash scripts/check_android_env.sh --build, bash scripts/test_android_core.sh, and SILK_TEST_SANITIZERS=1 bash scripts/test_android_core.sh in the pinned host environment.
+2. Run SILK_NDK_VERBOSE=1 bash scripts/build.sh debug; verify the new scene_gpu_geometry.c translation unit and inspect effective C flags. Then run a Release build separately.
+3. Install the new Debug APK and verify a fresh device log contains the SilkVkSceneGpuGeometry upload record, followed by normal surface resize/teardown. Keep the black-screen result as expected until descriptors, per-frame dynamic geometry, draw commands and material passes are implemented.
+4. The next rendering slice must solve dynamic geometry ownership/fence reuse, descriptor pool/set and UBO alignment, actual per-frame rendering, and same-change bounded Debug CPU scopes plus GPU timestamp query-ring profiling. It must preserve the transparent HOSIERY per-leg far/near and back/front pass contract.
