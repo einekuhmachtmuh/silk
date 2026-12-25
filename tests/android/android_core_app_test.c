@@ -1,6 +1,7 @@
 #include "core_app.h"
 #include "renderer_scene.h"
 #include "renderer/vulkan/scene_geometry_pack.h"
+#include "renderer/vulkan/scene_frame_uniform.h"
 #include "jobs.h"
 
 #include <math.h>
@@ -421,6 +422,129 @@ static int silk_test_core_drag_and_fixed_step(SilkCoreApp *app)
 }
 
 
+static int silk_test_vk_scene_frame_uniform(const SilkCoreApp *app)
+{
+	SilkVkFrameUniform uniform = {0};
+	SilkVkFrameUniform unchanged;
+	float row_major_view_projection[16];
+	const float light_direction[3] = {0.25f, -0.75f, 0.50f};
+	const float zero_light_direction[3] = {0.0f, 0.0f, 0.0f};
+	const double sample_position[4] = {0.37, -0.81, 1.23, 1.0};
+	size_t component;
+	size_t row;
+	int succeeded = 0;
+
+	if (app == NULL ||
+		!silk_test_check(
+			silk_camera_build_orthographic_mvp(
+				&app->camera,
+				16.0f / 9.0f,
+				SILK_CAMERA_RENDER_NEAR_PLANE,
+				SILK_CAMERA_RENDER_FAR_PLANE,
+				row_major_view_projection),
+			"build row-vector camera MVP for frame uniform comparison"))
+	{
+		return 0;
+	}
+
+	if (!silk_test_check(
+			silk_vk_scene_frame_uniform_build(
+				&app->camera,
+				16.0f / 9.0f,
+				light_direction,
+				0.22f,
+				0.78f,
+				&uniform),
+			"build validated Vulkan std140 frame uniform"))
+	{
+		return 0;
+	}
+
+	for (component = 0u; component < 16u; ++component)
+	{
+		if (uniform.view_projection[component] != row_major_view_projection[component])
+			return silk_test_check(0, "row-major camera bytes map to GLSL column-major transpose");
+	}
+
+	for (component = 0u; component < 4u; ++component)
+	{
+		double row_vector_result = 0.0;
+		double glsl_column_vector_result = 0.0;
+
+		for (row = 0u; row < 4u; ++row)
+		{
+			row_vector_result +=
+				sample_position[row] *
+				(double)row_major_view_projection[row * 4u + component];
+			glsl_column_vector_result +=
+				(double)uniform.view_projection[row * 4u + component] *
+				sample_position[row];
+		}
+
+		if (!silk_test_check(
+				fabs(row_vector_result - glsl_column_vector_result) < 1.0e-6,
+				"GLSL column-vector transform matches the CPU row-vector camera transform"))
+		{
+			return 0;
+		}
+	}
+
+	if (!silk_test_check(
+			uniform.body_model[0] == 1.0f &&
+			uniform.body_model[5] == 1.0f &&
+			uniform.body_model[10] == 1.0f &&
+			uniform.body_model[15] == 1.0f &&
+			uniform.body_model[1] == 0.0f &&
+			uniform.body_model[4] == 0.0f &&
+			uniform.body_model[12] == 0.0f &&
+			uniform.light_direction[0] == light_direction[0] &&
+			uniform.light_direction[1] == light_direction[1] &&
+			uniform.light_direction[2] == light_direction[2] &&
+			uniform.light_direction[3] == 0.0f &&
+			uniform.lighting[0] == 0.22f &&
+			uniform.lighting[1] == 0.78f &&
+			uniform.lighting[2] == 0.0f &&
+			uniform.lighting[3] == 0.0f,
+			"frame uniform fills identity body matrix, direction and std140 lighting fields"))
+	{
+		return 0;
+	}
+
+	memset(&unchanged, 0xA5, sizeof(unchanged));
+	uniform = unchanged;
+	if (!silk_test_check(
+			!silk_vk_scene_frame_uniform_build(
+				&app->camera,
+				16.0f / 9.0f,
+				zero_light_direction,
+				0.22f,
+				0.78f,
+				&uniform) &&
+			memcmp(&uniform, &unchanged, sizeof(uniform)) == 0,
+			"zero light direction is rejected without modifying frame uniform output"))
+	{
+		return 0;
+	}
+
+	uniform = unchanged;
+	if (!silk_test_check(
+			!silk_vk_scene_frame_uniform_build(
+				&app->camera,
+				0.0f,
+				light_direction,
+				0.22f,
+				0.78f,
+				&uniform) &&
+			memcmp(&uniform, &unchanged, sizeof(uniform)) == 0,
+			"invalid viewport aspect is rejected failure-atomically"))
+	{
+		return 0;
+	}
+
+	succeeded = 1;
+	return succeeded;
+}
+
 static int silk_test_vk_scene_geometry_pack(
 	const SilkRendererSceneGeometry *geometry)
 {
@@ -651,6 +775,8 @@ int main(void)
 	if (!silk_test_body_swing_response())
 		goto cleanup;
 	if (!silk_test_body_pose_reflex(&app))
+		goto cleanup;
+	if (!silk_test_vk_scene_frame_uniform(&app))
 		goto cleanup;
 
 	if (!silk_test_check(
