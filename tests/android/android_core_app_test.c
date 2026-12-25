@@ -511,24 +511,33 @@ static int silk_test_vk_scene_frame_uniform(const SilkCoreApp *app)
 		}
 	}
 
-	for (component = 0u; component < 3u; ++component)
 	{
-		double expected_component = 0.0;
-		double glsl_component = 0.0;
+		const double expected_world_position[3] = {
+			body_cosine * sample_position[0] -
+				body_sine * sample_position[1] +
+				(double)body_transform.translation_x,
+			body_sine * sample_position[0] +
+				body_cosine * sample_position[1],
+			sample_position[2]
+		};
 
-		for (row = 0u; row < 4u; ++row)
+		for (component = 0u; component < 3u; ++component)
 		{
-			expected_component += sample_position[row] *
-				(double)expected_body_model[row * 4u + component];
-			glsl_component += sample_position[row] *
-				(double)uniform.body_model[row * 4u + component];
-		}
+			double glsl_world_component = 0.0;
 
-		if (!silk_test_check(
-				fabs(expected_component - glsl_component) < 1.0e-6,
-				"GLSL body model transforms local vertices with the source group transform"))
-		{
-			return 0;
+			for (row = 0u; row < 4u; ++row)
+			{
+				glsl_world_component += sample_position[row] *
+					(double)uniform.body_model[row * 4u + component];
+			}
+
+			if (!silk_test_check(
+					fabs(expected_world_position[component] -
+						glsl_world_component) < 1.0e-6,
+					"GLSL body model matches the source CPU group transform"))
+			{
+				return 0;
+			}
 		}
 	}
 
