@@ -1002,3 +1002,18 @@ src/renderer/vulkan/scene_geometry_pack.c/.h is the CPU-only bridge from the non
 - The portable core host fixture covers ABI component mapping, contiguous range metadata, separate ownership, invalid local indices, non-finite consumed vertex data, failure atomicity and destruction. This module is included in Android.mk and the host runner; passing tests or NDK compilation must be recorded only after actually running them.
 
 No Vulkan buffer, allocation, descriptor set, upload, barrier, command submission, draw call or frame-loop integration is added in this section. Those remain separate resource/synchronization work and are not implied by a successful CPU packing test.
+
+## 22.7 Vulkan bootstrap GPU geometry buffer
+
+src/renderer/vulkan/scene_gpu_geometry.c/.h owns a single combined vertex/index buffer for the current ABI-v1 snapshot. It is a device-lifetime initialization resource, not a frame-slot allocator.
+
+- silk_vk_scene_gpu_geometry_create() accepts only a validated, packed SilkVkSceneGeometry and a zero-initialized destination. It checks byte-size arithmetic, creates one exclusive-sharing buffer with VERTEX_BUFFER | INDEX_BUFFER usage, queries the buffer memory requirements and selects only a compatible HOST_VISIBLE memory type. Selection prefers HOST_COHERENT, then DEVICE_LOCAL; neither is assumed mandatory.
+- The packed vertex stream begins at byte offset zero. The index stream begins at vertex_count * sizeof(SilkVkSceneVertex); ABI-v1 vertex size and the 32-bit index type make this offset suitably aligned for the current index binding contract. Counts and offsets are retained in the owner for the later draw integration.
+- The whole allocation is mapped once, vertex/index bytes are copied, and the mapping is released before publication. Non-coherent memory is flushed over the whole mapped allocation; coherent memory skips the flush. No pointer to CPU scene or packed storage is retained.
+- Construction uses a temporary owner. Every failure path unmaps if necessary, destroys the buffer before freeing its memory, and leaves the caller's empty output unchanged. The successful owner is destroyed before vkDestroyDevice; the smoke teardown first reaches its existing device-idle gate unless the device is lost.
+- android_entry.c builds a fresh non-owning 11-mesh inventory from the current SilkCoreApp.scene for each surface recreation. The smoke owner packs it, uploads it after device creation, and frees the CPU snapshot immediately after the upload. The inventory is valid only for this synchronous call; no borrowed CPU pointers escape.
+- The upload uses host-visible memory directly. It does not create a transfer command, queue submission, buffer barrier, descriptor, pipeline binding or draw. No frame loop reads this buffer yet; CPU simulation can change the scene after this initialization snapshot, so it must not be treated as current dynamic geometry.
+- The environment checker verifies the new source/header, Android.mk inclusion, host-visible memory selection, non-coherent flush path, smoke creation/destruction wiring and the scene-inventory call site. This is static contract checking only.
+- This initialization-only upload is not CPU frame preparation or a Vulkan draw pass; it therefore does not claim the required per-frame CPU/GPU profiling milestone is complete. The first actual frame-preparation/draw implementation must add the bounded Debug CPU scopes and fence-protected GPU timestamp query ring in the same change.
+
+The bootstrap upload does not change the expected clear-only output. Debug/Release NDK builds, APK packaging and physical-device upload evidence remain pending for this source snapshot.
