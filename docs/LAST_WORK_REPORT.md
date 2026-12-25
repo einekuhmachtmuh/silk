@@ -76,3 +76,60 @@ Branch: native-armv8-dev
 - 本執行環境沒有 repository checkout；container 對 github.com DNS 解析失敗，也沒有 pinned Android NDK／SDK、MSYS2 CLANG64 或 adb。因此本輪未能執行 scripts/test_android_touch.sh、scripts/test_android_core.sh、scripts/check_android_env.sh、ASan／UBSan、NDK Debug/Release build、APK packaging/install 或實機測試。
 - 新增 regression fixtures 尚未執行，不能標示 PASS。156-line compile.log 與 171-line debug.log 是本輪修改前的 baseline，不能作為目前 source 的 build/device PASS 證據。
 - 下一輪須先在 pinned NDK r30 host 執行 touch/core host runners 與 environment checker，重建 exact branch HEAD 的 Debug APK，安裝至 Android 12 裝置，驗證：背景 pinch、裙子 drag 中加入第二指、絲襪 ordinary/rise drag 中加入第二指、遮擋區不轉交 camera、POINTER_UP 不 promotion、zoom factor 小於 1 與大於 8、anchor continuity 及極端倍率 rejection。新 debug log 應出現 CAMERA_GESTURE_TAKEOVER。
+
+## Continued implementation — Vulkan scene vertex ABI-v2 (2026-12-25)
+
+### Rationale and scope
+
+The project roadmap and `docs/android/VULKAN_GL_OPT_GUIDE` were read before
+choosing the next renderer task. The CPU scene already contained UV,
+abdomen-height, HOSIERY rest-wale and stretch streams, but ABI-v1 packing
+uploaded only position/normal. The chosen task carries these existing
+simulation/geometry fields into the GPU vertex stream without fabricating
+denier-derived opacity, fiber diameter, transmission, IOR, roughness or other
+unmeasured material constants.
+
+### Changes
+
+- ABI-v2 `SilkVkSceneVertex` is 48 bytes: position vec3 @0, normal vec3 @12,
+  UV vec2 @24, layout auxiliary vec4 @32.
+- ABDOMEN_HEIGHT stores `height_above_band` in auxiliary.x. HOSIERY stores
+  `rest_wale` in xyz and `stretch` in w. Other layouts get zero auxiliary.
+- CPU packer copies all channels and rejects non-finite UV, height, rest-wale
+  and stretch values during construction and packed validation.
+- Vulkan pipeline declares four attributes and queries attribute-count,
+  stride/offset and vertex-format support. The GPU buffer module uses
+  `sizeof(SilkVkSceneVertex)`, so allocations and per-slot uploads inherit
+  the 48-byte stride without a hard-coded v1 byte count.
+- Host core tests verify attribute mapping and failure-atomic malformed
+  stream rejection. Shader ABI manifest schema v2 distinguishes the two
+  active shader inputs (position/normal) from four pipeline vertex attributes.
+- No GLSL source, descriptor/UBO/push-constant layout, draw ordering,
+  synchronization or visible shading changed. Shaders still do not consume
+  UV/wale/stretch; this is data plumbing, not final material rendering.
+- Vertex payload/upload bytes per vertex double from 24 to 48. This cost needs
+  target Mali memory/upload profiling before any performance/optimization
+  claims.
+
+### Commits
+
+- `5375c205268f05259f6e1f2467a9f9186f92d335` — ABI-v2 layout, packer and
+  Vulkan pipeline vertex input.
+  https://github.com/einekuhmachtmuh/silk/commit/5375c205268f05259f6e1f2467a9f9186f92d335
+- `8aedd7376d7da4aeb071ba324b75037c64fee595` — host packing regressions,
+  finite-data rejection tests, shader manifest and environment assertions.
+  https://github.com/einekuhmachtmuh/silk/commit/8aedd7376d7da4aeb071ba324b75037c64fee595
+- `14bbc1177f555627bd3d6d3a0198c1ab42ea1572` — manifest schema v2 and
+  separate names for reflected shader inputs and pipeline vertex attributes.
+  https://github.com/einekuhmachtmuh/silk/commit/14bbc1177f555627bd3d6d3a0198c1ab42ea1572
+
+### Verification boundary
+
+Source and documentation were read back from GitHub. This environment has no
+local checkout, pinned NDK/SDK, MSYS2 CLANG64 or adb. No host regression,
+Python shader ABI check, Bash environment check, SPIR-V rebuild, NDK Debug/
+Release build, APK packaging, Vulkan validation-layer run or device rendering
+was executed. Existing compile/debug logs predate ABI-v2 and are not current
+verification. Branch has no GitHub Actions workflow under `.github/workflows/`.
+The current renderer is source-integrated but unverified on the target device.
+

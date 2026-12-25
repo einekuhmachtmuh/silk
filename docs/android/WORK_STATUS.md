@@ -27,9 +27,9 @@
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
 | Android ndk-build target | Saved pre-handoff Debug compile/link/package succeeded; current gesture/zoom commits have not been rebuilt | `tests/compile.log` (156 lines; blob `ff04b593a3173db34436d47d059aaa227d490d53`) records NDK r30 `30.0.16248370`, API 31 / arm64-v8a compile/link, SPIR-V 1.3 validation, APK ZIP alignment and v3 signature verification. No warning/error/failure text was found in this saved log. It predates the source commits listed in §46, so it is not evidence that the current changes build. |
 | NativeActivity glue warnings | NDK r30 build baseline completed without warning/error text; present input/camera patch still needs a rebuild | Removed the deprecated `app_dummy()` call and scoped `-Wstrict-prototypes` suppression to the upstream NDK header include. The saved 156-line log contains no warning/error/failure text and records a successful native link/package, but predates §46 input/camera changes. |
-| Android C source port | CPU scene/picker/drag/body-pose, 11-mesh inventory, explicit camera world-up yaw state, legacy-compatible HOSIERY camera-order helper and host ordering fixtures are integrated | The packer still uploads ABI-v1 position/normal only. HOSIERY sorting consumes tracked yaw (stable at pitch poles), reproduces the legacy yaw score and validates left/right role mapping; host fixtures have not been run in this execution |
+| Android C source port | CPU scene/picker/drag/body-pose, 11-mesh inventory, explicit camera world-up yaw, HOSIERY ordering and Vulkan ABI-v2 data packing are source-integrated | The 48-byte vertex carries position/normal/UV/layout auxiliary; HOSIERY auxiliary = rest_wale.xyz + stretch.w and abdomen auxiliary.x = height_above_band. Existing shader still consumes only position/normal. Host fixtures have not been run for current HEAD |
 | POSIX host regression runners | MSYS2 host scripts now require CLANG64 and default to `/clang64/bin/clang.exe`; sanitizer mode verifies matching compiler-rt artifacts | Linux retains `CC`/`cc`; MSYS2 rejects UCRT64 and non-CLANG64 Clang targets. Host runners have not been rerun after this migration |
-| Vulkan renderer | Saved Debug build/device logs show successful renderer initialization; final hosiery visual/material validation remains open | The saved compile log includes Vulkan renderer sources, shader validation and package checks; the saved Mali-G57 device log records surface/swapchain plus depth-tested scene-renderer initialization. No final yarn/UV/stretch/transmission calibration or image-based material acceptance is claimed. |
+| Vulkan renderer | Opaque indexed scene draw and ordered two-pass transparent HOSIERY bootstrap are source-integrated; ABI-v2 data path committed, current HEAD still unbuilt | Vertex buffer now carries UV and layout auxiliary (abdomen height; HOSIERY rest-wale/stretch); shader still consumes only position/normal. Existing logs predate ABI-v2 and cannot verify this change. No final yarn/UV/stretch/transmission calibration or image-based material acceptance is claimed. |
 | Android APK | Saved Debug APK was aligned, signed and verified; current patch does not yet have a rebuilt APK | The 156-line log records APK ZIP alignment, v3 signature verification, arm64-v8a native library/assets presence and ELF dynamic-section checks. This is the pre-§46 source snapshot. |
 | Android 實機測試 | Saved device log records renderer initialization and input-owner/drag events; current patch awaits a new run | `tests/debug.log` (171 lines; blob `7d666ae25883e40cb36f4fcd70d289a2d8f0ee6b`) records Xiaomi 22041219NY / Android 12 API 31 / Mali-G57 MC2 / Vulkan 1.1.177, surface/swapchain and depth-tested renderer initialization, CAMERA／STOCKING_DRAG／SKIRT_DRAG／BLOCKED events and drag releases. No pinch/handoff event is present; final event is NativeActivity destruction request, without `SESSION_END` or a fatal stack. |
 | Camera/garment touch input | User confirms camera rotation, stocking drag and skirt drag function; second-finger takeover still needs device verification | The saved device log independently records CAMERA／STOCKING_DRAG／SKIRT_DRAG owner events and DRAG_END. It does not contain multi-touch takeover or pinch-range diagnostics; those are new source changes in §46. |
@@ -1600,3 +1600,83 @@ Source commit:
 - 此環境沒有 branch checkout，container 對 GitHub 的 DNS lookup 失敗，因此未執行 `scripts/test_android_touch.sh`、`scripts/test_android_core.sh`、`scripts/check_android_env.sh`、ASan／UBSan、NDK Debug/Release build、APK install／launch 或本輪實機互動測試。Branch tree 目前也沒有 `.github/workflows/` workflow 可供自動 CI 驗證。
 - 所有新增 regression fixtures 都尚未執行，不標示 PASS；build/debug logs 是本輪 source change 前的 baseline，沒有被偽裝成新驗證結果。
 - 後續需在使用者的 pinned NDK r30 host 重新執行 host touch/core runners 與 environment checker、重建 exact branch HEAD 的 Debug APK，再在裝置測試：背景雙指、裙子 drag 中加入第二指、絲襪 ordinary/rise drag 中加入第二指、遮擋區不可 camera takeover、pointer-up 不 promotion、zoom_factor <1 與 >8、極端倍率 rejection 及 anchor continuity。新 Debug log 應能觀察 `CAMERA_GESTURE_TAKEOVER`。
+
+## 47. 2026-12-25 Vulkan scene vertex ABI-v2 data plumbing
+
+### Implementation
+
+- `src/renderer/vulkan/scene_abi.h` advances `SILK_VK_SCENE_ABI_VERSION`
+  to 2 and defines a 48-byte interleaved vertex: position vec3 @0,
+  normal vec3 @12, UV vec2 @24, layout auxiliary vec4 @32. Frame UBO and
+  material push-constant layouts remain 160 and 32 bytes.
+- `scene_geometry_pack.c` copies UV for all meshes, maps
+  ABDOMEN_HEIGHT `height_above_band` to auxiliary.x, maps HOSIERY
+  `rest_wale` to xyz and `stretch` to w, and zeroes other auxiliary data.
+  Construction and packed validation reject non-finite new fields.
+- `scene_graphics_pipeline.c` declares four attributes and queries vertex
+  input limits plus R32G32B32, R32G32 and R32G32B32A32 vertex-buffer format
+  support. `scene_gpu_geometry.c` derives allocation/copy sizes from
+  `sizeof(*vertices)`, so per-slot allocations and dynamic updates follow
+  the new stride without hard-coded byte changes.
+- `tests/android/android_core_app_test.c` adds mapping checks for UV,
+  abdomen-height, HOSIERY rest-wale/stretch and failure-atomic rejection of
+  non-finite UV/height/stretch.
+- `scripts/check_vulkan_shader_abi.py` emits manifest schema v2 and
+  distinguishes the current shader's reflected inputs (locations 0/1) from
+  the pipeline's four supplied vertex attributes (locations 0–3).
+  `scripts/check_android_env.sh` asserts the C layout, formats, pipeline
+  attributes, manifest distinction and malformed-data test.
+- No GLSL source, texture, push-constant, frame UBO, Vulkan synchronization,
+  render-pass, depth/blend/cull state or material parameter changed. The
+  current shader still consumes only position/normal; this is data plumbing,
+  not visible HOSIERY material/shading implementation.
+
+### Recursive impact review
+
+- **CPU scene ownership:** source mesh arrays remain authoritative and
+  non-owning in the inventory. The packer creates an owned snapshot and does
+  not retain CPU pointers. Existing topology/layout keys and mesh-local
+  index ranges are unchanged.
+- **Attribute semantics:** auxiliary meaning is selected by existing
+  vertex_layout. Abdomen and HOSIERY data are not conflated; zeroing occurs
+  before the layout-specific write. Finite checks cover all new fields in
+  construction and packed validation.
+- **GPU upload:** combined vertex/index buffer uses sizeof-based byte counts
+  for initial allocation, per-slot copies and dynamic updates. Index offsets
+  are recalculated from vertex_count × 48 bytes. Index data, index type,
+  per-mesh first-index/vertex-offset and draw order remain unchanged.
+- **Pipeline/shader interface:** locations 0/1 retain their original formats
+  and offsets; new formats/locations 2/3 are declared as pipeline inputs.
+  Current SPIR-V still reflects only locations 0/1; manifest schema v2 records
+  these separately so pipeline layout is not misreported as shader interface.
+  Device format support is queried before pipeline creation.
+- **Memory/performance:** vertex payload increases 2× from 24 to 48 bytes,
+  including non-HOSIERY vertices. No speedup is claimed. Measure memory
+  footprint, upload bytes/duration and target-device sustained rendering
+  before deciding whether a split stream is warranted.
+- **Visual/material:** shaders and draw state are unchanged; no screen
+  appearance change is intended. UV/wale/stretch are not consumed by shader,
+  and no 120D optical parameters are inferred or fabricated.
+- **Build/test graph:** no new translation unit or Android.mk entry was
+  added; shader manifest/checker and core host fixture changed. Saved logs
+  and real-device images remain untouched.
+
+### Verification boundary
+
+- Source:
+  [5375c205268f05259f6e1f2467a9f9186f92d335](https://github.com/einekuhmachtmuh/silk/commit/5375c205268f05259f6e1f2467a9f9186f92d335)
+  — ABI-v2 layout, packer and Vulkan pipeline attributes.
+- Regressions:
+  [8aedd7376d7da4aeb071ba324b75037c64fee595](https://github.com/einekuhmachtmuh/silk/commit/8aedd7376d7da4aeb071ba324b75037c64fee595)
+  — host packing tests, malformed-data rejection, shader manifest and
+  environment assertions.
+- Manifest clarification:
+  [14bbc1177f555627bd3d6d3a0198c1ab42ea1572](https://github.com/einekuhmachtmuh/silk/commit/14bbc1177f555627bd3d6d3a0198c1ab42ea1572)
+  — schema v2 separates active shader inputs from pipeline vertex attributes.
+- Existing `tests/compile.log` (156 lines) and `tests/debug.log`
+  (171 lines) predate ABI-v2; neither verifies current ABI-v2 build, upload or
+  rendering. This environment has no checkout/NDK/SDK/MSYS2 CLANG64/adb and
+  branch has no `.github/workflows/`; therefore host tests, checker, shader
+  build/reflection, NDK Debug/Release builds, APK packaging, validation layers
+  and Mali-device tests were not run. No PASS is claimed.
+
