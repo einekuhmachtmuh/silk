@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 
 #include <android/choreographer.h>
@@ -32,6 +33,8 @@ static SilkAndroidInputState silk_android_input_state;
 static int silk_android_jobs_ready;
 static int silk_android_core_ready;
 static int silk_android_window_ready;
+static int silk_android_vulkan_ready;
+static struct android_app *silk_android_app;
 static int silk_android_resumed;
 static int silk_android_focused;
 static int silk_android_frame_loop_enabled;
@@ -42,12 +45,24 @@ static AChoreographer *silk_android_choreographer;
 #if SILK_DEBUG
 typedef struct SilkAndroidFrameMetrics
 {
-	uint64_t simulation_total_ns;
-	uint64_t simulation_max_ns;
-	uint64_t derived_total_ns;
-	uint64_t derived_max_ns;
+	uint64_t simulation_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
+	uint64_t derived_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
+	uint64_t scene_prepare_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
+	uint64_t command_record_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
+	uint64_t queue_submit_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
+	uint64_t fence_wait_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
+	uint64_t acquire_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
+	uint64_t present_ns[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
 	uint64_t fixed_steps;
 	uint32_t frame_count;
+	uint32_t simulation_count;
+	uint32_t derived_count;
+	uint32_t scene_prepare_count;
+	uint32_t command_record_count;
+	uint32_t queue_submit_count;
+	uint32_t fence_wait_count;
+	uint32_t acquire_count;
+	uint32_t present_count;
 } SilkAndroidFrameMetrics;
 
 static SilkAndroidFrameMetrics silk_android_frame_metrics;
@@ -70,46 +85,120 @@ static int silk_android_debug_now_ns(uint64_t *result)
 	return 1;
 }
 
+static int silk_android_debug_compare_u64(const void *left, const void *right)
+{
+	const uint64_t a = *(const uint64_t *)left;
+	const uint64_t b = *(const uint64_t *)right;
+	return a < b ? -1 : a > b ? 1 : 0;
+}
+
+static double silk_android_debug_percentile_ms(
+	const uint64_t *samples,
+	uint32_t count,
+	uint32_t percentile)
+{
+	uint64_t sorted[SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT];
+	uint32_t index;
+
+	if (samples == NULL || count == 0u ||
+		count > SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT)
+	{
+		return -1.0;
+	}
+
+	memcpy(sorted, samples, (size_t)count * sizeof(*samples));
+	qsort(sorted, count, sizeof(*sorted), silk_android_debug_compare_u64);
+	index = (uint32_t)(((uint64_t)(count - 1u) * percentile) / 100u);
+	return (double)sorted[index] / 1000000.0;
+}
+
 static void silk_android_debug_record_frame(
 	uint64_t simulation_ns,
+	int simulation_valid,
 	uint64_t derived_ns,
-	size_t fixed_steps)
+	int derived_valid,
+	size_t fixed_steps,
+	const SilkAndroidVulkanFrameTimings *render_timings)
 {
 	SilkAndroidFrameMetrics *metrics = &silk_android_frame_metrics;
 
-	metrics->simulation_total_ns += simulation_ns;
-	metrics->derived_total_ns += derived_ns;
-	if (simulation_ns > metrics->simulation_max_ns)
-		metrics->simulation_max_ns = simulation_ns;
-	if (derived_ns > metrics->derived_max_ns)
-		metrics->derived_max_ns = derived_ns;
+	if (simulation_valid && metrics->simulation_count < SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT)
+		metrics->simulation_ns[metrics->simulation_count++] = simulation_ns;
+	if (derived_valid && metrics->derived_count < SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT)
+		metrics->derived_ns[metrics->derived_count++] = derived_ns;
+	if (render_timings != NULL)
+	{
+		if ((render_timings->valid_mask & SILK_ANDROID_VULKAN_TIMING_SCENE_PREPARE) != 0u &&
+			metrics->scene_prepare_count < SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT)
+			metrics->scene_prepare_ns[metrics->scene_prepare_count++] = render_timings->scene_prepare_ns;
+		if ((render_timings->valid_mask & SILK_ANDROID_VULKAN_TIMING_COMMAND_RECORD) != 0u &&
+			metrics->command_record_count < SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT)
+			metrics->command_record_ns[metrics->command_record_count++] = render_timings->command_record_ns;
+		if ((render_timings->valid_mask & SILK_ANDROID_VULKAN_TIMING_QUEUE_SUBMIT) != 0u &&
+			metrics->queue_submit_count < SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT)
+			metrics->queue_submit_ns[metrics->queue_submit_count++] = render_timings->queue_submit_ns;
+		if ((render_timings->valid_mask & SILK_ANDROID_VULKAN_TIMING_FENCE_WAIT) != 0u &&
+			metrics->fence_wait_count < SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT)
+			metrics->fence_wait_ns[metrics->fence_wait_count++] = render_timings->fence_wait_ns;
+		if ((render_timings->valid_mask & SILK_ANDROID_VULKAN_TIMING_ACQUIRE) != 0u &&
+			metrics->acquire_count < SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT)
+			metrics->acquire_ns[metrics->acquire_count++] = render_timings->acquire_ns;
+		if ((render_timings->valid_mask & SILK_ANDROID_VULKAN_TIMING_PRESENT) != 0u &&
+			metrics->present_count < SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT)
+			metrics->present_ns[metrics->present_count++] = render_timings->present_ns;
+	}
+
 	metrics->fixed_steps += (uint64_t)fixed_steps;
 	++metrics->frame_count;
-
 	if (metrics->frame_count >= SILK_ANDROID_DEBUG_FRAME_SAMPLE_COUNT)
 	{
-		const double simulation_average_ms =
-			(double)metrics->simulation_total_ns /
-			(double)metrics->frame_count / 1000000.0;
-		const double derived_average_ms =
-			(double)metrics->derived_total_ns /
-			(double)metrics->frame_count / 1000000.0;
-		const double simulation_max_ms =
-			(double)metrics->simulation_max_ns / 1000000.0;
-		const double derived_max_ms =
-			(double)metrics->derived_max_ns / 1000000.0;
-
 		__android_log_print(
 			ANDROID_LOG_DEBUG,
 			SILK_ANDROID_LOG_TAG,
-			"[PERF][CPU] samples=%u fixed_steps=%llu simulation_avg_ms=%.4f "
-			"simulation_max_ms=%.4f derived_avg_ms=%.4f derived_max_ms=%.4f",
+			"[PERF][CPU ms] frames=%u fixed_steps=%llu sim[n=%u p50=%.4f p95=%.4f p99=%.4f] "
+			"derived[n=%u p50=%.4f p95=%.4f p99=%.4f] scene[n=%u p50=%.4f p95=%.4f p99=%.4f] "
+			"record[n=%u p50=%.4f p95=%.4f p99=%.4f]",
 			metrics->frame_count,
 			(unsigned long long)metrics->fixed_steps,
-			simulation_average_ms,
-			simulation_max_ms,
-			derived_average_ms,
-			derived_max_ms);
+			metrics->simulation_count,
+			silk_android_debug_percentile_ms(metrics->simulation_ns, metrics->simulation_count, 50u),
+			silk_android_debug_percentile_ms(metrics->simulation_ns, metrics->simulation_count, 95u),
+			silk_android_debug_percentile_ms(metrics->simulation_ns, metrics->simulation_count, 99u),
+			metrics->derived_count,
+			silk_android_debug_percentile_ms(metrics->derived_ns, metrics->derived_count, 50u),
+			silk_android_debug_percentile_ms(metrics->derived_ns, metrics->derived_count, 95u),
+			silk_android_debug_percentile_ms(metrics->derived_ns, metrics->derived_count, 99u),
+			metrics->scene_prepare_count,
+			silk_android_debug_percentile_ms(metrics->scene_prepare_ns, metrics->scene_prepare_count, 50u),
+			silk_android_debug_percentile_ms(metrics->scene_prepare_ns, metrics->scene_prepare_count, 95u),
+			silk_android_debug_percentile_ms(metrics->scene_prepare_ns, metrics->scene_prepare_count, 99u),
+			metrics->command_record_count,
+			silk_android_debug_percentile_ms(metrics->command_record_ns, metrics->command_record_count, 50u),
+			silk_android_debug_percentile_ms(metrics->command_record_ns, metrics->command_record_count, 95u),
+			silk_android_debug_percentile_ms(metrics->command_record_ns, metrics->command_record_count, 99u));
+		__android_log_print(
+			ANDROID_LOG_DEBUG,
+			SILK_ANDROID_LOG_TAG,
+			"[PERF][Vulkan ms] fence[n=%u p50=%.4f p95=%.4f p99=%.4f] "
+			"acquire[n=%u p50=%.4f p95=%.4f p99=%.4f] "
+			"submit[n=%u p50=%.4f p95=%.4f p99=%.4f] "
+			"present[n=%u p50=%.4f p95=%.4f p99=%.4f]",
+			metrics->fence_wait_count,
+			silk_android_debug_percentile_ms(metrics->fence_wait_ns, metrics->fence_wait_count, 50u),
+			silk_android_debug_percentile_ms(metrics->fence_wait_ns, metrics->fence_wait_count, 95u),
+			silk_android_debug_percentile_ms(metrics->fence_wait_ns, metrics->fence_wait_count, 99u),
+			metrics->acquire_count,
+			silk_android_debug_percentile_ms(metrics->acquire_ns, metrics->acquire_count, 50u),
+			silk_android_debug_percentile_ms(metrics->acquire_ns, metrics->acquire_count, 95u),
+			silk_android_debug_percentile_ms(metrics->acquire_ns, metrics->acquire_count, 99u),
+			metrics->queue_submit_count,
+			silk_android_debug_percentile_ms(metrics->queue_submit_ns, metrics->queue_submit_count, 50u),
+			silk_android_debug_percentile_ms(metrics->queue_submit_ns, metrics->queue_submit_count, 95u),
+			silk_android_debug_percentile_ms(metrics->queue_submit_ns, metrics->queue_submit_count, 99u),
+			metrics->present_count,
+			silk_android_debug_percentile_ms(metrics->present_ns, metrics->present_count, 50u),
+			silk_android_debug_percentile_ms(metrics->present_ns, metrics->present_count, 95u),
+			silk_android_debug_percentile_ms(metrics->present_ns, metrics->present_count, 99u));
 		*metrics = (SilkAndroidFrameMetrics){0};
 	}
 }
@@ -120,6 +209,7 @@ static int silk_android_frame_loop_can_run(void)
 	return silk_android_frame_loop_enabled &&
 		silk_android_core_ready &&
 		silk_android_window_ready &&
+		silk_android_vulkan_ready &&
 		silk_android_resumed &&
 		silk_android_focused;
 }
@@ -148,7 +238,7 @@ static void silk_android_post_frame_callback(void)
 	AChoreographer_postFrameCallback64(
 		silk_android_choreographer,
 		silk_android_frame_callback,
-		NULL);
+		silk_android_app);
 }
 
 static void silk_android_stop_frame_loop(void)
@@ -163,6 +253,7 @@ static void silk_android_start_frame_loop(void)
 {
 	if (!silk_android_core_ready ||
 		!silk_android_window_ready ||
+		!silk_android_vulkan_ready ||
 		!silk_android_resumed ||
 		!silk_android_focused)
 		return;
@@ -175,8 +266,11 @@ static void silk_android_start_frame_loop(void)
 
 static void silk_android_frame_callback(int64_t frame_time_nanos, void *data)
 {
+	struct android_app *app = (struct android_app *)data;
 	double display_delta_seconds = 0.0;
 	int succeeded;
+	int render_result;
+	SilkAndroidVulkanFrameTimings render_timings = {0};
 #if SILK_DEBUG
 	uint64_t simulation_start_ns = 0u;
 	uint64_t simulation_end_ns = 0u;
@@ -184,16 +278,21 @@ static void silk_android_frame_callback(int64_t frame_time_nanos, void *data)
 	uint64_t derived_end_ns = 0u;
 	uint64_t simulation_elapsed_ns = 0u;
 	uint64_t derived_elapsed_ns = 0u;
+	int simulation_timer_valid;
+	int simulation_elapsed_valid = 0;
 	int derived_timer_valid;
-	const int simulation_timer_valid =
-		silk_android_debug_now_ns(&simulation_start_ns);
+	int derived_elapsed_valid = 0;
 #endif
 
-	(void)data;
+	if (app == NULL)
+		app = silk_android_app;
 	silk_android_frame_callback_pending = 0;
-	if (!silk_android_frame_loop_can_run())
+	if (!silk_android_frame_loop_can_run() || app == NULL)
 		return;
 
+#if SILK_DEBUG
+	simulation_timer_valid = silk_android_debug_now_ns(&simulation_start_ns);
+#endif
 	if (frame_time_nanos > 0 &&
 		silk_android_last_frame_time_nanos > 0 &&
 		frame_time_nanos >= silk_android_last_frame_time_nanos)
@@ -211,7 +310,10 @@ static void silk_android_frame_callback(int64_t frame_time_nanos, void *data)
 	if (simulation_timer_valid &&
 		silk_android_debug_now_ns(&simulation_end_ns) &&
 		simulation_end_ns >= simulation_start_ns)
+	{
 		simulation_elapsed_ns = simulation_end_ns - simulation_start_ns;
+		simulation_elapsed_valid = 1;
+	}
 	derived_timer_valid = silk_android_debug_now_ns(&derived_start_ns);
 #endif
 	if (succeeded)
@@ -220,12 +322,10 @@ static void silk_android_frame_callback(int64_t frame_time_nanos, void *data)
 	if (derived_timer_valid &&
 		silk_android_debug_now_ns(&derived_end_ns) &&
 		derived_end_ns >= derived_start_ns)
+	{
 		derived_elapsed_ns = derived_end_ns - derived_start_ns;
-	if (simulation_timer_valid)
-		silk_android_debug_record_frame(
-			simulation_elapsed_ns,
-			derived_elapsed_ns,
-			silk_android_core.last_frame_substep_count);
+		derived_elapsed_valid = 1;
+	}
 #endif
 
 	if (!succeeded)
@@ -237,16 +337,62 @@ static void silk_android_frame_callback(int64_t frame_time_nanos, void *data)
 #if SILK_DEBUG
 		silk_android_debug_log_event(
 			"CPU fixed-step simulation/derived-data update failed; scheduling stopped.");
+		silk_android_debug_record_frame(
+			simulation_elapsed_ns,
+			simulation_elapsed_valid,
+			derived_elapsed_ns,
+			derived_elapsed_valid,
+			silk_android_core.last_frame_substep_count,
+			&render_timings);
 #endif
 		silk_android_stop_frame_loop();
 		return;
 	}
 
-	/*
-	 * The Vulkan backend currently performs only its one-shot surface smoke.
-	 * CPU simulation continues on display frames, but there is no scene draw or
-	 * present call here until the vertex/shader/pipeline renderer is implemented.
-	 */
+	render_result = silk_android_vulkan_smoke_render_frame(
+		&silk_android_core,
+		&render_timings);
+#if SILK_DEBUG
+	silk_android_debug_record_frame(
+		simulation_elapsed_ns,
+		simulation_elapsed_valid,
+		derived_elapsed_ns,
+		derived_elapsed_valid,
+		silk_android_core.last_frame_substep_count,
+		&render_timings);
+#endif
+	if (render_result == SILK_ANDROID_VULKAN_FRAME_RECREATE)
+	{
+		silk_android_stop_frame_loop();
+		if (silk_android_recreate_vulkan_smoke(
+			app,
+			"per-frame acquire/present reported a stale or suboptimal swapchain"))
+		{
+			silk_android_start_frame_loop();
+		}
+		else
+		{
+			__android_log_write(
+				ANDROID_LOG_ERROR,
+				SILK_ANDROID_LOG_TAG,
+				"Vulkan swapchain recreation failed; display-frame scheduling stopped.");
+		}
+		return;
+	}
+	if (render_result != SILK_ANDROID_VULKAN_FRAME_PRESENTED)
+	{
+		__android_log_write(
+			ANDROID_LOG_ERROR,
+			SILK_ANDROID_LOG_TAG,
+			"Vulkan scene frame failed; display-frame scheduling stopped.");
+#if SILK_DEBUG
+		silk_android_debug_log_event(
+			"Vulkan scene frame failed; display-frame scheduling stopped.");
+#endif
+		silk_android_stop_frame_loop();
+		return;
+	}
+
 	silk_android_post_frame_callback();
 }
 
@@ -264,12 +410,13 @@ static int32_t silk_android_handle_input(
 		app->window);
 }
 
-static void silk_android_recreate_vulkan_smoke(
+static int silk_android_recreate_vulkan_smoke(
 	struct android_app *app,
 	const char *reason)
 {
+	silk_android_vulkan_ready = 0;
 	if (app == NULL)
-		return;
+		return 0;
 
 #if SILK_DEBUG
 	if (reason != NULL)
@@ -303,7 +450,7 @@ static void silk_android_recreate_vulkan_smoke(
 			__android_log_write(
 				ANDROID_LOG_ERROR,
 				SILK_ANDROID_LOG_TAG,
-				"Vulkan surface/swapchain or scene-geometry upload smoke failed.");
+				"Vulkan surface/swapchain, depth and scene-renderer initialization failed.");
 #if SILK_DEBUG
 			silk_android_debug_log_event(
 				"Vulkan surface/swapchain or scene-geometry upload smoke failed.");
@@ -311,12 +458,14 @@ static void silk_android_recreate_vulkan_smoke(
 		}
 		else
 		{
+			silk_android_vulkan_ready = 1;
 #if SILK_DEBUG
 			silk_android_debug_log_event(
-				"Vulkan surface/swapchain and scene-geometry upload smoke succeeded.");
+				"Vulkan surface/swapchain and depth-tested scene renderer initialized.");
 #endif
 		}
 	}
+	return silk_android_vulkan_ready;
 }
 
 static void silk_android_handle_command(struct android_app *app, int32_t command)
@@ -336,8 +485,8 @@ static void silk_android_handle_command(struct android_app *app, int32_t command
 		silk_android_debug_log_event(
 			"APP_CMD_INIT_WINDOW: creating Vulkan surface/swapchain.");
 #endif
-		silk_android_recreate_vulkan_smoke(app, "window initialized");
-		silk_android_start_frame_loop();
+		if (silk_android_recreate_vulkan_smoke(app, "window initialized"))
+			silk_android_start_frame_loop();
 		break;
 
 	case APP_CMD_TERM_WINDOW:
@@ -345,6 +494,7 @@ static void silk_android_handle_command(struct android_app *app, int32_t command
 			&silk_android_input_state, &silk_android_core);
 		silk_android_stop_frame_loop();
 		silk_android_window_ready = 0;
+		silk_android_vulkan_ready = 0;
 		silk_android_vulkan_smoke_destroy();
 		__android_log_write(
 			ANDROID_LOG_INFO,
@@ -373,8 +523,8 @@ static void silk_android_handle_command(struct android_app *app, int32_t command
 		silk_android_debug_log_event(
 			"APP_CMD_WINDOW_RESIZED: rebuilding Vulkan surface/swapchain.");
 #endif
-		silk_android_recreate_vulkan_smoke(app, "window resized");
-		silk_android_start_frame_loop();
+		if (silk_android_recreate_vulkan_smoke(app, "window resized"))
+			silk_android_start_frame_loop();
 		break;
 
 	case APP_CMD_CONFIG_CHANGED:
@@ -385,8 +535,8 @@ static void silk_android_handle_command(struct android_app *app, int32_t command
 		silk_android_debug_log_event(
 			"APP_CMD_CONFIG_CHANGED: rebuilding Vulkan surface/swapchain.");
 #endif
-		silk_android_recreate_vulkan_smoke(app, "configuration changed");
-		silk_android_start_frame_loop();
+		if (silk_android_recreate_vulkan_smoke(app, "configuration changed"))
+			silk_android_start_frame_loop();
 		break;
 
 	case APP_CMD_LOST_FOCUS:
@@ -451,6 +601,7 @@ static void silk_android_handle_command(struct android_app *app, int32_t command
 		silk_android_resumed = 0;
 		silk_android_focused = 0;
 		silk_android_window_ready = 0;
+		silk_android_vulkan_ready = 0;
 		silk_android_stop_frame_loop();
 		silk_android_vulkan_smoke_destroy();
 #if SILK_DEBUG
@@ -471,6 +622,8 @@ void android_main(struct android_app *app)
 	struct android_poll_source *source = NULL;
 
 	app_dummy();
+	silk_android_app = app;
+	silk_android_vulkan_ready = 0;
 #if SILK_DEBUG
 	silk_android_debug_log_request_storage_permission(app->activity);
 	silk_android_debug_log_begin_session(app->activity);
@@ -581,4 +734,6 @@ void android_main(struct android_app *app)
 		ANDROID_LOG_INFO,
 		SILK_ANDROID_LOG_TAG,
 		"Android native core stopped.");
+	silk_android_vulkan_ready = 0;
+	silk_android_app = NULL;
 }
