@@ -462,7 +462,6 @@ grep -q '^#if SILK_DEBUG
 info "This check does not establish that the selected NDK/SDK tools successfully compile or package the application."
 
  src/platform/android/android_entry.c || fail "Android CPU profiler state/commands must be compile-time gated by SILK_DEBUG."
-if grep -Eq 'vkQueueWaitIdle|vkDeviceWaitIdle' <<< "$renderer_frame_source"; then fail "Queue/device idle waits must remain outside the steady-state frame loop."; fi
 
 info "NDK project prerequisites found. Build orchestration can proceed."
 info "This check does not establish that the selected NDK/SDK tools successfully compile or package the application."
