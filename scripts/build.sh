@@ -119,7 +119,7 @@ run_ndk_build() {
 	local object_dir="$output_root/obj"
 	local library_dir="$output_root/libs"
 	local jobs="$ndk_jobs"
-	local ndk_verbose="\${SILK_NDK_VERBOSE:-0}"
+	local ndk_verbose="${SILK_NDK_VERBOSE:-0}"
 	local ndk_log="$output_root/ndk-build.log"
 	local status=0
 	local -a verbose_args=()
@@ -146,13 +146,13 @@ run_ndk_build() {
 			"SILK_DEBUG=$silk_debug" \
 			SILK_BUILD_TESTS=0 \
 			"-j$jobs" \
-			"\${verbose_args[@]}" 2>&1 | tee "$ndk_log"; then
+			"${verbose_args[@]}" 2>&1 | tee "$ndk_log"; then
 			status=0
 		else
-			pipeline_status=("\${PIPESTATUS[@]}")
-			status="\${pipeline_status[0]:-1}"
+			pipeline_status=("${PIPESTATUS[@]}")
+			status="${pipeline_status[0]:-1}"
 			if [[ "$status" -eq 0 ]]; then
-				status="\${pipeline_status[1]:-1}"
+				status="${pipeline_status[1]:-1}"
 			fi
 		fi
 	else
@@ -163,13 +163,13 @@ run_ndk_build() {
 			"SILK_DEBUG=$silk_debug" \
 			SILK_BUILD_TESTS=0 \
 			"-j$jobs" \
-			"\${verbose_args[@]}" 2>&1 | tee "$ndk_log"; then
+			"${verbose_args[@]}" 2>&1 | tee "$ndk_log"; then
 			status=0
 		else
-			pipeline_status=("\${PIPESTATUS[@]}")
-			status="\${pipeline_status[0]:-1}"
+			pipeline_status=("${PIPESTATUS[@]}")
+			status="${pipeline_status[0]:-1}"
 			if [[ "$status" -eq 0 ]]; then
-				status="\${pipeline_status[1]:-1}"
+				status="${pipeline_status[1]:-1}"
 			fi
 		fi
 	fi
