@@ -655,3 +655,29 @@ https://jcgt.org/published/0003/02/03/
 本輪新圖 tests/test_general_debug3.png／tests/test_general_debug4.png 顯示：上一輪 global gains 後近景仍有規律的高頻 knit pattern；遠景則已平滑化為深灰布面，膝部有局部亮區。這些圖使用白色 diagnostic background，且未提供與目標照片相同的相機、曝光、光源與姿勢，故只作 qualitative runtime evidence。
 
 下一階段不應繼續盲目降低全域 detail gain。應分開 loop/course periodic signal、wale directionality 與 slub variation，對 periodic lane 建立 footprint-dependent mean/variance aggregation，使細節在低於 pixel resolution 時收斂到穩定平均 coverage/color，而不是共同乘上 fade-to-zero scalar。Reflection 仍以 anisotropic GGX 作 baseline；在受控 lighting 前不改 F0／roughness，也不新增 LTC sheen。Coverage alpha 仍不得當成 pore fraction；膝部亮區亦不能單獨證明 transmission。
+
+
+## Android Vulkan shader checkpoint（2026-12-25）
+
+`native-armv8-dev` 的 Vulkan GLSL 已開始使用 hosiery-specific shading：
+vertex stage 傳遞 world position、world normal 與由 `rest_wale` 轉換的
+wale direction；fragment stage 以 camera world position 建立 view vector，
+並採用 provisional anisotropic GGX dielectric reflection、height-correlated
+Smith geometry term 與 Schlick Fresnel。
+
+目前 `F0=(0.04,0.04,0.04)`、wale/course roughness=(0.34,0.48) 只是
+未校準的 shader 起始值，並非由本專案黑色 120D 樣本的 IOR、方向反射率或
+BRDF measurement 擬合。它們不可被描述成實物材料常數。既有 0.50 preview
+opacity 仍是 rendering preview multiplier，不是 pore fraction、光譜
+transmission 或實測 coverage。
+
+本切片尚未消費 UV／stretch.w，也未實作 periodic loop/course footprint
+aggregation、fiber/yarn multi-scattering、pore transmission、spectral
+absorption、skin/yarn shadow 或實物 calibration。下一個 shader slice 應先
+建立固定光源／相機／pose／伸長的近中遠景 capture protocol，再獨立實作
+periodic knit lane 的 footprint-dependent mean/variance aggregation；不可
+同時任意調整 roughness、coverage 與 lighting。
+
+此為 source-level implementation checkpoint。ABI-v3 的 glslc／SPIR-V
+validation、C ABI reflection、Debug／Release NDK build、Vulkan runtime
+及實機視覺比較仍待執行；ABI-v2 前的成功 build log 不適用於此版本。
