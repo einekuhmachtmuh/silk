@@ -76,7 +76,8 @@ The documentation now distinguishes host Clang/ASan/UBSan evidence from Android 
 ## Verification and limitations
 
 - Static repository review confirmed all three runners source the shared helper and use the common sanitizer flags; their test source lists remain unchanged. The environment-checker assertions and relevant documentation were reviewed.
-- This execution environment has no local repository checkout, MSYS2 shell, CLANG64 compiler/linker, `compiler-rt`, Windows executable loader, or Android NDK/SDK/adb. Therefore `bash -n`, all three host runners, ASan/UBSan runs, `scripts/check_android_env.sh`, Android Debug/Release builds, APK packaging, and device tests were not executed.
+- `bash -n` passed for temporary copies of `scripts/test_host_common.sh` and all three updated host runners using the available Linux Bash. This is a syntax-only check and does not validate the MSYS2 compiler, Windows linker, or ASan DLL loading.
+- This execution environment has no local repository checkout, MSYS2 shell, CLANG64 compiler/linker, `compiler-rt`, Windows executable loader, or Android NDK/SDK/adb. Therefore all three host runners, ASan/UBSan runs, `scripts/check_android_env.sh`, Android Debug/Release builds, APK packaging, and device tests were not executed.
 - No compile/test/device PASS is claimed. The user's linker failure is captured from the supplied terminal output, not from a modified repository log.
 
 ## MSYS2/Clang references checked
