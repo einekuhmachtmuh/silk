@@ -20,11 +20,7 @@
 [android-build] NDK build jobs=1
 [android-build] NDK build log=/e/android/silk/build/android/debug/ndk/ndk-build.log
 make: Entering directory 'E:/android/silk/android'
-[arm64-v8a] Compile        : silk_android <= renderer_pick.c
-E:/android/ndk/build/../toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe -MMD -MP -MF E:/android/silk/build/android/debug/ndk/obj/local/arm64-v8a/objs-debug/silk_android/__/__/src/renderer_pick.o.d -target aarch64-none-linux-android31 -fdata-sections -ffunction-sections -fstack-protector-strong -funwind-tables -no-canonical-prefixes  --sysroot E:/android/ndk/build/../toolchains/llvm/prebuilt/windows-x86_64/sysroot -g -Wno-invalid-command-line-argument -Wno-unused-command-line-argument  -D_FORTIFY_SOURCE=2 -fpic -O0 -UNDEBUG -fno-limit-debug-info  -Ijni/../../src -Ijni/../../src/platform/android -Ijni/../../src/renderer/vulkan -IE:/android/ndk/build/../sources/android/native_app_glue -Ijni -std=c11 -Wall -Wextra -Wpedantic -O3 -DANDROID -DSILK_BUILD_TESTS=0 -Werror=incompatible-pointer-types -DSILK_DEBUG=1 -Wformat -Werror=format-security  -c  jni/../../src/renderer_pick.c -o E:/android/silk/build/android/debug/ndk/obj/local/arm64-v8a/objs-debug/silk_android/__/__/src/renderer_pick.o
-[arm64-v8a] Compile        : silk_android <= renderer_scene.c
-del /f/q E:\android\silk\build\android\debug\ndk\obj\local\arm64-v8a\objs-debug\silk_android\__\__\src\renderer_scene.o >NUL 2>NUL
-E:/android/ndk/build/../toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe -MMD -MP -MF E:/android/silk/build/android/debug/ndk/obj/local/arm64-v8a/objs-debug/silk_android/__/__/src/renderer_scene.o.d -target aarch64-none-linux-android31 -fdata-sections -ffunction-sections -fstack-protector-strong -funwind-tables -no-canonical-prefixes  --sysroot E:/android/ndk/build/../toolchains/llvm/prebuilt/windows-x86_64/sysroot -g -Wno-invalid-command-line-argument -Wno-unused-command-line-argument  -D_FORTIFY_SOURCE=2 -fpic -O0 -UNDEBUG -fno-limit-debug-info  -Ijni/../../src -Ijni/../../src/platform/android -Ijni/../../src/renderer/vulkan -IE:/android/ndk/build/../sources/android/native_app_glue -Ijni -std=c11 -Wall -Wextra -Wpedantic -O3 -DANDROID -DSILK_BUILD_TESTS=0 -Werror=incompatible-pointer-types -DSILK_DEBUG=1 -Wformat -Werror=format-security  -c  jni/../../src/renderer_scene.c -o E:/android/silk/build/android/debug/ndk/obj/local/arm64-v8a/objs-debug/silk_android/__/__/src/renderer_scene.o
+del /f/q E:\android\silk\build\android\debug\ndk\libs\arm64-v8a\libsilk_android.so >NUL 2>NUL
 [arm64-v8a] Compile        : silk_android <= android_vulkan_smoke.c
 del /f/q E:\android\silk\build\android\debug\ndk\obj\local\arm64-v8a\objs-debug\silk_android\__\__\src\renderer\vulkan\android_vulkan_smoke.o >NUL 2>NUL
 E:/android/ndk/build/../toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe -MMD -MP -MF E:/android/silk/build/android/debug/ndk/obj/local/arm64-v8a/objs-debug/silk_android/__/__/src/renderer/vulkan/android_vulkan_smoke.o.d -target aarch64-none-linux-android31 -fdata-sections -ffunction-sections -fstack-protector-strong -funwind-tables -no-canonical-prefixes  --sysroot E:/android/ndk/build/../toolchains/llvm/prebuilt/windows-x86_64/sysroot -g -Wno-invalid-command-line-argument -Wno-unused-command-line-argument  -D_FORTIFY_SOURCE=2 -fpic -O0 -UNDEBUG -fno-limit-debug-info  -Ijni/../../src -Ijni/../../src/platform/android -Ijni/../../src/renderer/vulkan -IE:/android/ndk/build/../sources/android/native_app_glue -Ijni -std=c11 -Wall -Wextra -Wpedantic -O3 -DANDROID -DSILK_BUILD_TESTS=0 -Werror=incompatible-pointer-types -DSILK_DEBUG=1 -Wformat -Werror=format-security  -c  jni/../../src/renderer/vulkan/android_vulkan_smoke.c -o E:/android/silk/build/android/debug/ndk/obj/local/arm64-v8a/objs-debug/silk_android/__/__/src/renderer/vulkan/android_vulkan_smoke.o
@@ -61,10 +57,10 @@ Verifying alignment of E:/android/silk/build/package/debug/silk-debug-aligned.ap
       49 AndroidManifest.xml (OK - compressed)
     1032 resources.arsc (OK)
    16384 lib/arm64-v8a/libsilk_android.so (OK)
-  360169 assets/ (OK - directory)
-  360242 assets/shaders/ (OK - directory)
-  360329 assets/shaders/scene.frag.spv (OK - compressed)
-  361513 assets/shaders/scene.vert.spv (OK - compressed)
+  360457 assets/ (OK - directory)
+  360530 assets/shaders/ (OK - directory)
+  360617 assets/shaders/scene.frag.spv (OK - compressed)
+  364380 assets/shaders/scene.vert.spv (OK - compressed)
 Verification successful
 [android-build] phase=APK signing
 [android-build] phase=APK signature, alignment, payload and ELF verification
@@ -72,11 +68,11 @@ Verifying alignment of E:/android/silk/dist/silk-debug.apk (4)...
       49 AndroidManifest.xml (OK - compressed)
     1036 resources.arsc (OK)
    16384 lib/arm64-v8a/libsilk_android.so (OK)
-  360191 assets/shaders/scene.frag.spv (OK - compressed)
-  361375 assets/shaders/scene.vert.spv (OK - compressed)
-  362207 META-INF/ANDROIDD.SF (OK - compressed)
-  362677 META-INF/ANDROIDD.RSA (OK - compressed)
-  363799 META-INF/MANIFEST.MF (OK - compressed)
+  360479 assets/shaders/scene.frag.spv (OK - compressed)
+  364242 assets/shaders/scene.vert.spv (OK - compressed)
+  365205 META-INF/ANDROIDD.SF (OK - compressed)
+  365675 META-INF/ANDROIDD.RSA (OK - compressed)
+  366796 META-INF/MANIFEST.MF (OK - compressed)
 Verification successful
 Verifies
 Verified using v1 scheme (JAR signing): false

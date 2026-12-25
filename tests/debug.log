@@ -1,5 +1,5 @@
 Silk Android debug log
-Timestamp UTC=2026-12-25T11:54:13Z
+Timestamp UTC=2026-12-25T13:12:01Z
 Log path=/storage/emulated/0/debug.log
 Build mode=Debug
 NativeActivity sdkVersion=31
@@ -41,370 +41,244 @@ GPU[0] name=Mali-G57 MC2
   VK_KHR_swapchain=yes
   queue[0] count=2 flags=0x00000007 timestampValidBits=64
 
-[EVENT] monotonic=13405.744615029 SESSION_BEGIN: NativeActivity native session started.
+[EVENT] monotonic=13985.622695679 SESSION_BEGIN: NativeActivity native session started.
 
-[EVENT] monotonic=13405.745334721 CPU core scene initialization started.
+[EVENT] monotonic=13985.623113217 CPU core scene initialization started.
 
-[EVENT] monotonic=13407.264833183 CPU core scene initialization completed and validated.
+[EVENT] monotonic=13988.726737141 CPU core scene initialization completed and validated.
 
-[EVENT] monotonic=13407.270588875 APP_CMD_RESUME: Silk screen entered foreground.
+[EVENT] monotonic=13988.737433448 APP_CMD_RESUME: Silk screen entered foreground.
 
-[EVENT] monotonic=13407.313948490 APP_CMD_INIT_WINDOW: creating Vulkan surface/swapchain.
+[EVENT] monotonic=13988.788782141 APP_CMD_PAUSE: Silk screen leaving foreground.
 
-[EVENT] monotonic=13407.314604798 Recreating Vulkan surface/swapchain: window initialized.
+[EVENT] monotonic=13988.790922987 APP_CMD_STOP: NativeActivity no longer visible.
 
-[EVENT] monotonic=13407.552629183 Vulkan surface/swapchain and depth-tested scene renderer initialized.
+[EVENT] monotonic=13993.540302448 APP_CMD_RESUME: Silk screen entered foreground.
 
-[EVENT] monotonic=13407.554188183 APP_CMD_WINDOW_RESIZED: rebuilding Vulkan surface/swapchain.
+[EVENT] monotonic=13993.557767064 APP_CMD_INIT_WINDOW: creating Vulkan surface/swapchain.
 
-[EVENT] monotonic=13407.555130029 Recreating Vulkan surface/swapchain: window resized.
+[EVENT] monotonic=13993.558397525 Recreating Vulkan surface/swapchain: window initialized.
 
-[EVENT] monotonic=13407.763668260 Vulkan surface/swapchain and depth-tested scene renderer initialized.
+[EVENT] monotonic=13993.905876833 Vulkan surface/swapchain and depth-tested scene renderer initialized.
 
-[EVENT] monotonic=13409.291826644 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=682.00 y=748.00
+[EVENT] monotonic=13993.906463987 APP_CMD_WINDOW_RESIZED: rebuilding Vulkan surface/swapchain.
 
-[EVENT] monotonic=13409.856082414 DRAG_END reason=final-up owner=SKIRT_DRAG
+[EVENT] monotonic=13993.906863064 Recreating Vulkan surface/swapchain: window resized.
 
-[EVENT] monotonic=13410.489549183 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=397.00 y=781.00
+[EVENT] monotonic=13994.162139679 Vulkan surface/swapchain and depth-tested scene renderer initialized.
 
-[EVENT] monotonic=13410.674019645 DRAG_END reason=final-up owner=SKIRT_DRAG
+[EVENT] monotonic=13995.580787064 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=800.00 y=1266.00
 
-[EVENT] monotonic=13411.084177183 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=330.00 y=1390.00
+[EVENT] monotonic=13996.022087295 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13411.866711568 DRAG_END reason=final-up owner=STOCKING_DRAG
+[EVENT] monotonic=13996.844504833 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=846.00 y=983.00
 
-[EVENT] monotonic=13412.278376875 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=408.00 y=1558.00
+[EVENT] monotonic=13996.846566756 DRAG_END reason=two-finger-camera-takeover owner=STOCKING_DRAG
 
-[EVENT] monotonic=13412.424658029 DRAG_END reason=final-up owner=STOCKING_DRAG
+[EVENT] monotonic=13996.847001833 CAMERA_GESTURE_TAKEOVER from=STOCKING_DRAG pointer0=0 pointer1=1
 
-[EVENT] monotonic=13413.102519952 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=855.00 y=979.00
+[EVENT] monotonic=13997.713753449 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=634.00 y=1388.00
 
-[EVENT] monotonic=13413.171234952 DRAG_END reason=two-finger-camera-takeover owner=STOCKING_DRAG
+[EVENT] monotonic=13998.220540218 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13413.173391337 CAMERA_GESTURE_TAKEOVER from=STOCKING_DRAG pointer0=0 pointer1=1
+[EVENT] monotonic=13998.774383372 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=685.00 y=1620.00
 
-[EVENT] monotonic=13416.496728568 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=281.00 y=1815.00
+[EVENT] monotonic=13998.979974449 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13418.556478722 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=541.00 y=1743.00
+[EVENT] monotonic=13999.420713141 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=684.00 y=1802.00
 
-[EVENT] monotonic=13418.558504799 DRAG_END reason=two-finger-camera-takeover owner=STOCKING_DRAG
+[EVENT] monotonic=13999.659231603 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13418.558901722 CAMERA_GESTURE_TAKEOVER from=STOCKING_DRAG pointer0=0 pointer1=1
+[EVENT] monotonic=14000.080477757 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=450.00 y=1825.00
 
-[EVENT] monotonic=13419.847000491 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=679.00 y=603.00
+[EVENT] monotonic=14000.369805449 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13422.322818338 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=581.00 y=1630.00
+[EVENT] monotonic=14000.876939680 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=424.00 y=1464.00
 
-[EVENT] monotonic=13423.040906722 DRAG_END reason=final-up owner=STOCKING_DRAG
+[EVENT] monotonic=14001.077311987 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13423.513719030 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=453.00 y=1924.00
+[EVENT] monotonic=14001.550457834 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=656.00 y=1325.00
 
-[EVENT] monotonic=13423.743858030 DRAG_END reason=final-up owner=STOCKING_DRAG
+[EVENT] monotonic=14001.690535680 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13424.225781415 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=522.00 y=1715.00
+[EVENT] monotonic=14002.029525218 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=548.00 y=1569.00
 
-[EVENT] monotonic=13424.429729415 DRAG_END reason=final-up owner=STOCKING_DRAG
+[EVENT] monotonic=14003.420769834 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=610.00 y=1348.00
 
-[EVENT] monotonic=13424.762674030 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=526.00 y=1621.00
+[EVENT] monotonic=14003.422878680 DRAG_END reason=two-finger-camera-takeover owner=STOCKING_DRAG
 
-[EVENT] monotonic=13425.027053722 DRAG_END reason=final-up owner=STOCKING_DRAG
+[EVENT] monotonic=14003.423329449 CAMERA_GESTURE_TAKEOVER from=STOCKING_DRAG pointer0=0 pointer1=1
 
-[EVENT] monotonic=13425.312496492 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=496.00 y=1599.00
+[EVENT] monotonic=14005.274538372 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=504.00 y=1572.00
 
-[EVENT] monotonic=13425.502513722 DRAG_END reason=final-up owner=STOCKING_DRAG
+[EVENT] monotonic=14005.705000603 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13425.911567261 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=468.00 y=1711.00
+[EVENT] monotonic=14006.126312834 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=487.00 y=1819.00
 
-[EVENT] monotonic=13426.048623953 DRAG_END reason=final-up owner=STOCKING_DRAG
+[EVENT] monotonic=14006.268107295 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13426.323197722 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=550.00 y=1361.00
+[EVENT] monotonic=14006.673971372 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=532.00 y=2042.00
 
-[EVENT] monotonic=13426.632604569 DRAG_END reason=final-up owner=SKIRT_DRAG
+[EVENT] monotonic=14006.813899372 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13426.972926953 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=628.00 y=1365.00
+[EVENT] monotonic=14007.152602142 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=574.00 y=2111.00
 
-[EVENT] monotonic=13427.095491645 DRAG_END reason=final-up owner=SKIRT_DRAG
+[EVENT] monotonic=14007.292929142 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13427.873311646 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=360.00 y=2131.00
+[EVENT] monotonic=14007.581003911 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=793.00 y=1262.00
 
-[EVENT] monotonic=13427.916996569 DRAG_END reason=two-finger-camera-takeover owner=STOCKING_DRAG
+[EVENT] monotonic=14008.579689834 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=699.00 y=1854.00
 
-[EVENT] monotonic=13427.917899876 CAMERA_GESTURE_TAKEOVER from=STOCKING_DRAG pointer0=0 pointer1=1
+[EVENT] monotonic=14008.786558680 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13429.325446030 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=675.00 y=1521.00
+[EVENT] monotonic=14009.717364219 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=563.00 y=822.00
 
-[EVENT] monotonic=13431.391392877 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=442.00 y=832.00
+[EVENT] monotonic=14011.307949757 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=668.00 y=1687.00
 
-[EVENT] monotonic=13431.393403953 DRAG_END reason=two-finger-camera-takeover owner=SKIRT_DRAG
+[EVENT] monotonic=14012.741010065 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=190.00 y=1534.00
 
-[EVENT] monotonic=13431.393797107 CAMERA_GESTURE_TAKEOVER from=SKIRT_DRAG pointer0=0 pointer1=1
+[EVENT] monotonic=14012.801857219 INPUT_DOWN owner=CAMERA surface=0 pointer=3 x=613.00 y=1767.00
 
-[EVENT] monotonic=13432.490676800 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=438.00 y=737.00
+[EVENT] monotonic=14013.843755911 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=513.00 y=1575.00
 
-[EVENT] monotonic=13433.670301107 DRAG_END reason=final-up owner=STOCKING_DRAG
+[EVENT] monotonic=14013.845973450 DRAG_END reason=two-finger-camera-takeover owner=STOCKING_DRAG
 
-[EVENT] monotonic=13434.273229723 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=366.00 y=583.00
+[EVENT] monotonic=14013.846527604 CAMERA_GESTURE_TAKEOVER from=STOCKING_DRAG pointer0=0 pointer1=1
 
-[EVENT] monotonic=13435.248051877 DRAG_END reason=final-up owner=STOCKING_DRAG
+[EVENT] monotonic=14015.961950065 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=553.00 y=1571.00
 
-[EVENT] monotonic=13435.880082954 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=477.00 y=667.00
+[EVENT] monotonic=14016.432204604 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13437.339130646 DRAG_END reason=final-up owner=STOCKING_DRAG
+[EVENT] monotonic=14016.837122450 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=502.00 y=1841.00
 
-[EVENT] monotonic=13437.827630031 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=658.00 y=1129.00
+[EVENT] monotonic=14017.043551988 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13438.263623877 DRAG_END reason=final-up owner=STOCKING_DRAG
+[EVENT] monotonic=14017.380029758 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=585.00 y=1495.00
 
-[EVENT] monotonic=13438.873867339 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=588.00 y=1352.00
+[EVENT] monotonic=14017.587862142 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13439.865862954 DRAG_END reason=final-up owner=STOCKING_DRAG
+[EVENT] monotonic=14017.928054450 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=627.00 y=1484.00
 
-[EVENT] monotonic=13441.269363954 INPUT_DOWN owner=BLOCKED surface=11 pointer=0 x=762.00 y=863.00
+[EVENT] monotonic=14018.218486065 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13442.808170339 INPUT_DOWN owner=BLOCKED surface=11 pointer=0 x=480.00 y=1814.00
+[EVENT] monotonic=14018.770239681 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=537.00 y=1498.00
 
-[EVENT] monotonic=13444.038004493 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=468.00 y=2022.00
+[EVENT] monotonic=14018.977869142 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13445.968737493 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=445.00 y=1169.00
+[EVENT] monotonic=14019.447645142 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=505.00 y=1435.00
 
-[EVENT] monotonic=13450.380056493 DRAG_END reason=final-up owner=STOCKING_DRAG
+[EVENT] monotonic=14021.076329527 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13451.179111032 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=498.00 y=1434.00
+[EVENT] monotonic=14021.546843604 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=694.00 y=1486.00
 
-[EVENT] monotonic=13451.684335955 DRAG_END reason=final-up owner=STOCKING_DRAG
+[EVENT] monotonic=14023.602758989 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13452.532228570 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=510.00 y=1460.00
+[EVENT] monotonic=14026.738202758 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=322.00 y=1285.00
 
-[EVENT] monotonic=13452.807039955 DRAG_END reason=final-up owner=STOCKING_DRAG
+[EVENT] monotonic=14028.110596604 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=462.00 y=775.00
 
-[EVENT] monotonic=13453.609467032 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=493.00 y=1514.00
+[EVENT] monotonic=14030.076951297 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=637.00 y=1644.00
 
-[EVENT] monotonic=13453.822522647 DRAG_END reason=final-up owner=STOCKING_DRAG
+[EVENT] monotonic=14031.817840297 DRAG_END reason=two-finger-camera-takeover owner=STOCKING_DRAG
 
-[EVENT] monotonic=13454.783048878 INPUT_DOWN owner=BLOCKED surface=11 pointer=0 x=633.00 y=1488.00
+[EVENT] monotonic=14031.819990682 CAMERA_GESTURE_TAKEOVER from=STOCKING_DRAG pointer0=0 pointer1=1
 
-[EVENT] monotonic=13455.571928186 INPUT_DOWN owner=BLOCKED surface=11 pointer=0 x=705.00 y=1392.00
+[EVENT] monotonic=14032.834131989 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=508.00 y=1464.00
 
-[EVENT] monotonic=13456.056506416 INPUT_DOWN owner=BLOCKED surface=11 pointer=0 x=558.00 y=1632.00
+[EVENT] monotonic=14039.579931605 APP_CMD_LOST_FOCUS.
 
-[EVENT] monotonic=13457.262015647 INPUT_DOWN owner=BLOCKED surface=11 pointer=0 x=615.00 y=1704.00
+[EVENT] monotonic=14039.974205836 APP_CMD_PAUSE: Silk screen leaving foreground.
 
-[EVENT] monotonic=13457.934316263 INPUT_DOWN owner=BLOCKED surface=11 pointer=0 x=562.00 y=1281.00
+[EVENT] monotonic=14040.084190067 APP_CMD_TERM_WINDOW: native window unavailable.
 
-[EVENT] monotonic=13458.557775340 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=509.00 y=1236.00
+[EVENT] monotonic=14040.087708836 APP_CMD_STOP: NativeActivity no longer visible.
 
-[EVENT] monotonic=13458.875134340 DRAG_END reason=final-up owner=STOCKING_DRAG
+[EVENT] monotonic=14043.668799990 APP_CMD_RESUME: Silk screen entered foreground.
 
-[EVENT] monotonic=13459.130480570 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=539.00 y=1285.00
+[EVENT] monotonic=14043.683693144 APP_CMD_INIT_WINDOW: creating Vulkan surface/swapchain.
 
-[EVENT] monotonic=13459.534057186 DRAG_END reason=final-up owner=STOCKING_DRAG
+[EVENT] monotonic=14043.686039682 Recreating Vulkan surface/swapchain: window initialized.
 
-[EVENT] monotonic=13460.035927340 INPUT_DOWN owner=BLOCKED surface=11 pointer=0 x=684.00 y=1419.00
+[EVENT] monotonic=14043.891330990 Vulkan surface/swapchain and depth-tested scene renderer initialized.
 
-[EVENT] monotonic=13461.256572878 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=156.00 y=2036.00
+[EVENT] monotonic=14043.892088298 APP_CMD_WINDOW_RESIZED: rebuilding Vulkan surface/swapchain.
 
-[EVENT] monotonic=13462.072762032 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=701.00 y=685.00
+[EVENT] monotonic=14043.893092605 Recreating Vulkan surface/swapchain: window resized.
 
-[EVENT] monotonic=13463.388039955 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=357.00 y=988.00
+[EVENT] monotonic=14044.042658144 Vulkan surface/swapchain and depth-tested scene renderer initialized.
 
-[EVENT] monotonic=13463.966661186 DRAG_END reason=final-up owner=SKIRT_DRAG
+[EVENT] monotonic=14048.650526375 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=692.00 y=1506.00
 
-[EVENT] monotonic=13464.369250032 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=258.00 y=935.00
+[EVENT] monotonic=14050.431901452 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13464.622641802 DRAG_END reason=final-up owner=SKIRT_DRAG
+[EVENT] monotonic=14050.974354067 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=888.00 y=1454.00
 
-[EVENT] monotonic=13464.933718032 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=458.00 y=846.00
+[EVENT] monotonic=14050.974870990 DRAG_END reason=two-finger-camera-takeover owner=STOCKING_DRAG
 
-[EVENT] monotonic=13465.132622340 DRAG_END reason=final-up owner=SKIRT_DRAG
+[EVENT] monotonic=14050.975239298 CAMERA_GESTURE_TAKEOVER from=STOCKING_DRAG pointer0=0 pointer1=1
 
-[EVENT] monotonic=13466.137656494 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=877.00 y=882.00
+[EVENT] monotonic=14052.538530760 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=749.00 y=1408.00
 
-[EVENT] monotonic=13467.033323032 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=694.00 y=1405.00
+[EVENT] monotonic=14053.977403606 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13468.434434417 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=469.00 y=1116.00
+[EVENT] monotonic=14054.722218144 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=659.00 y=1525.00
 
-[EVENT] monotonic=13468.773760263 DRAG_END reason=final-up owner=SKIRT_DRAG
+[EVENT] monotonic=14066.207787068 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13469.043655956 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=368.00 y=1062.00
+[EVENT] monotonic=14070.890028530 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=305.00 y=536.00
 
-[EVENT] monotonic=13469.274557725 DRAG_END reason=final-up owner=SKIRT_DRAG
+[EVENT] monotonic=14070.892524838 DRAG_END reason=two-finger-camera-takeover owner=SKIRT_DRAG
 
-[EVENT] monotonic=13469.552705186 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=619.00 y=1086.00
+[EVENT] monotonic=14070.892886684 CAMERA_GESTURE_TAKEOVER from=SKIRT_DRAG pointer0=0 pointer1=1
 
-[EVENT] monotonic=13469.736607263 DRAG_END reason=final-up owner=SKIRT_DRAG
+[EVENT] monotonic=14071.764297530 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=510.00 y=1538.00
 
-[EVENT] monotonic=13470.136894417 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=279.00 y=1060.00
+[EVENT] monotonic=14071.864392838 DRAG_END reason=two-finger-camera-takeover owner=STOCKING_DRAG
 
-[EVENT] monotonic=13470.281721417 DRAG_END reason=final-up owner=SKIRT_DRAG
+[EVENT] monotonic=14071.865163299 CAMERA_GESTURE_TAKEOVER from=STOCKING_DRAG pointer0=0 pointer1=1
 
-[EVENT] monotonic=13470.606898340 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=599.00 y=1078.00
+[EVENT] monotonic=14072.980338992 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=163.00 y=1195.00
 
-[EVENT] monotonic=13470.769104802 DRAG_END reason=final-up owner=SKIRT_DRAG
+[EVENT] monotonic=14074.634721838 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=877.00 y=1545.00
 
-[EVENT] monotonic=13471.229523956 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=376.00 y=1061.00
+[EVENT] monotonic=14076.645567377 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=973.00 y=262.00
 
-[EVENT] monotonic=13471.418738648 DRAG_END reason=final-up owner=SKIRT_DRAG
+[EVENT] monotonic=14077.838239992 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=782.00 y=1822.00
 
-[EVENT] monotonic=13471.777613110 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=664.00 y=1084.00
+[EVENT] monotonic=14081.023808915 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=473.00 y=1750.00
 
-[EVENT] monotonic=13471.962925417 DRAG_END reason=final-up owner=SKIRT_DRAG
+[EVENT] monotonic=14082.717677761 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=901.00 y=1194.00
 
-[EVENT] monotonic=13472.281711340 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=466.00 y=1031.00
+[EVENT] monotonic=14086.012581146 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=726.00 y=1062.00
 
-[EVENT] monotonic=13472.486697187 DRAG_END reason=final-up owner=SKIRT_DRAG
+[EVENT] monotonic=14087.927153839 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=502.00 y=1234.00
 
-[EVENT] monotonic=13472.967296494 INPUT_DOWN owner=BLOCKED surface=10 pointer=0 x=489.00 y=859.00
+[EVENT] monotonic=14088.313570377 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13474.158414110 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=498.00 y=1114.00
+[EVENT] monotonic=14088.670604839 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=508.00 y=1398.00
 
-[EVENT] monotonic=13474.304867033 DRAG_END reason=final-up owner=SKIRT_DRAG
+[EVENT] monotonic=14088.827736916 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13474.626734418 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=363.00 y=1047.00
+[EVENT] monotonic=14089.183873454 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=321.00 y=1258.00
 
-[EVENT] monotonic=13474.800242956 DRAG_END reason=final-up owner=SKIRT_DRAG
+[EVENT] monotonic=14089.338681531 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13475.731031879 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=559.00 y=1173.00
+[EVENT] monotonic=14089.733530685 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=518.00 y=1008.00
 
-[EVENT] monotonic=13476.870730418 DRAG_END reason=final-up owner=SKIRT_DRAG
+[EVENT] monotonic=14089.949084300 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13477.077366033 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=333.00 y=1193.00
+[EVENT] monotonic=14090.155845531 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=345.00 y=1092.00
 
-[EVENT] monotonic=13477.692471264 DRAG_END reason=final-up owner=STOCKING_DRAG
+[EVENT] monotonic=14090.361803377 DRAG_END reason=final-up owner=STOCKING_DRAG
 
-[EVENT] monotonic=13477.990727572 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=362.00 y=1162.00
+[EVENT] monotonic=14094.773943070 APP_CMD_PAUSE: Silk screen leaving foreground.
 
-[EVENT] monotonic=13478.588245110 DRAG_END reason=final-up owner=STOCKING_DRAG
+[EVENT] monotonic=14094.787372839 APP_CMD_LOST_FOCUS.
 
-[EVENT] monotonic=13478.926359879 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=386.00 y=1136.00
+[EVENT] monotonic=14095.831159378 APP_CMD_TERM_WINDOW: native window unavailable.
 
-[EVENT] monotonic=13479.418810956 DRAG_END reason=final-up owner=SKIRT_DRAG
+[EVENT] monotonic=14095.839369455 APP_CMD_STOP: NativeActivity no longer visible.
 
-[EVENT] monotonic=13479.429512572 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=797.00 y=383.00
+[EVENT] monotonic=14099.188256916 APP_CMD_DESTROY: NativeActivity destruction requested.
 
-[EVENT] monotonic=13479.887399956 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=474.00 y=1341.00
-
-[EVENT] monotonic=13480.275536264 DRAG_END reason=final-up owner=STOCKING_DRAG
-
-[EVENT] monotonic=13481.027647956 INPUT_DOWN owner=SKIRT_DRAG surface=9 pointer=0 x=471.00 y=1167.00
-
-[EVENT] monotonic=13481.532884495 DRAG_END reason=final-up owner=SKIRT_DRAG
-
-[EVENT] monotonic=13481.872494726 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=417.00 y=1397.00
-
-[EVENT] monotonic=13482.204940803 DRAG_END reason=final-up owner=STOCKING_DRAG
-
-[EVENT] monotonic=13482.746241803 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=633.00 y=1488.00
-
-[EVENT] monotonic=13482.965774110 DRAG_END reason=final-up owner=STOCKING_DRAG
-
-[EVENT] monotonic=13483.502771572 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=634.00 y=1757.00
-
-[EVENT] monotonic=13483.650622110 DRAG_END reason=final-up owner=STOCKING_DRAG
-
-[EVENT] monotonic=13484.131557418 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=640.00 y=1936.00
-
-[EVENT] monotonic=13484.278904187 DRAG_END reason=final-up owner=STOCKING_DRAG
-
-[EVENT] monotonic=13484.679203341 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=432.00 y=1768.00
-
-[EVENT] monotonic=13485.067530341 DRAG_END reason=final-up owner=STOCKING_DRAG
-
-[EVENT] monotonic=13485.555844264 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=412.00 y=1459.00
-
-[EVENT] monotonic=13485.908355957 DRAG_END reason=final-up owner=STOCKING_DRAG
-
-[EVENT] monotonic=13486.379834726 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=623.00 y=1403.00
-
-[EVENT] monotonic=13486.585155341 DRAG_END reason=final-up owner=STOCKING_DRAG
-
-[EVENT] monotonic=13487.254161188 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=599.00 y=1429.00
-
-[EVENT] monotonic=13489.229363880 DRAG_END reason=final-up owner=STOCKING_DRAG
-
-[EVENT] monotonic=13489.502283649 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=655.00 y=1597.00
-
-[EVENT] monotonic=13490.717913726 DRAG_END reason=final-up owner=STOCKING_DRAG
-
-[EVENT] monotonic=13491.189776803 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=518.00 y=1461.00
-
-[EVENT] monotonic=13492.629592188 DRAG_END reason=final-up owner=STOCKING_DRAG
-
-[EVENT] monotonic=13493.126354957 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=627.00 y=1484.00
-
-[EVENT] monotonic=13493.874111957 DRAG_END reason=final-up owner=STOCKING_DRAG
-
-[EVENT] monotonic=13494.161967034 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=434.00 y=1445.00
-
-[EVENT] monotonic=13495.278403957 DRAG_END reason=final-up owner=STOCKING_DRAG
-
-[EVENT] monotonic=13495.920827265 INPUT_DOWN owner=STOCKING_DRAG surface=8 pointer=0 x=409.00 y=1447.00
-
-[EVENT] monotonic=13497.176841111 DRAG_END reason=final-up owner=STOCKING_DRAG
-
-[EVENT] monotonic=13497.516228880 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=670.00 y=1402.00
-
-[EVENT] monotonic=13498.186227573 DRAG_END reason=final-up owner=STOCKING_DRAG
-
-[EVENT] monotonic=13498.659313188 INPUT_DOWN owner=STOCKING_DRAG surface=7 pointer=0 x=647.00 y=1454.00
-
-[EVENT] monotonic=13498.952626727 DRAG_END reason=final-up owner=STOCKING_DRAG
-
-[EVENT] monotonic=13507.329196266 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=349.00 y=1676.00
-
-[EVENT] monotonic=13509.614404881 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=401.00 y=1004.00
-
-[EVENT] monotonic=13515.757688574 APP_CMD_LOST_FOCUS.
-
-[EVENT] monotonic=13515.804893497 APP_CMD_PAUSE: Silk screen leaving foreground.
-
-[EVENT] monotonic=13515.899876497 APP_CMD_TERM_WINDOW: native window unavailable.
-
-[EVENT] monotonic=13515.903625805 APP_CMD_STOP: NativeActivity no longer visible.
-
-[EVENT] monotonic=13519.407551574 APP_CMD_RESUME: Silk screen entered foreground.
-
-[EVENT] monotonic=13519.425073420 APP_CMD_INIT_WINDOW: creating Vulkan surface/swapchain.
-
-[EVENT] monotonic=13519.426791651 Recreating Vulkan surface/swapchain: window initialized.
-
-[EVENT] monotonic=13519.576767651 Vulkan surface/swapchain and depth-tested scene renderer initialized.
-
-[EVENT] monotonic=13519.578751651 APP_CMD_WINDOW_RESIZED: rebuilding Vulkan surface/swapchain.
-
-[EVENT] monotonic=13519.581383574 Recreating Vulkan surface/swapchain: window resized.
-
-[EVENT] monotonic=13519.751757113 Vulkan surface/swapchain and depth-tested scene renderer initialized.
-
-[EVENT] monotonic=13522.410899651 APP_CMD_LOST_FOCUS.
-
-[EVENT] monotonic=13522.862454036 APP_CMD_PAUSE: Silk screen leaving foreground.
-
-[EVENT] monotonic=13523.023821420 APP_CMD_TERM_WINDOW: native window unavailable.
-
-[EVENT] monotonic=13523.028670420 APP_CMD_STOP: NativeActivity no longer visible.
-
-[EVENT] monotonic=13527.359160267 APP_CMD_RESUME: Silk screen entered foreground.
-
-[EVENT] monotonic=13527.370691575 APP_CMD_INIT_WINDOW: creating Vulkan surface/swapchain.
-
-[EVENT] monotonic=13527.372946036 Recreating Vulkan surface/swapchain: window initialized.
-
-[EVENT] monotonic=13527.509525498 Vulkan surface/swapchain and depth-tested scene renderer initialized.
-
-[EVENT] monotonic=13527.511580882 APP_CMD_WINDOW_RESIZED: rebuilding Vulkan surface/swapchain.
-
-[EVENT] monotonic=13527.511997805 Recreating Vulkan surface/swapchain: window resized.
-
-[EVENT] monotonic=13527.686192882 Vulkan surface/swapchain and depth-tested scene renderer initialized.
-
-[EVENT] monotonic=13536.001411652 INPUT_DOWN owner=CAMERA surface=0 pointer=0 x=802.00 y=1769.00
-
-[EVENT] monotonic=13537.674195960 APP_CMD_PAUSE: Silk screen leaving foreground.
-
-[EVENT] monotonic=13537.698953114 APP_CMD_LOST_FOCUS.
-
-[EVENT] monotonic=13538.618764191 APP_CMD_TERM_WINDOW: native window unavailable.
-
-[EVENT] monotonic=13538.625246729 APP_CMD_STOP: NativeActivity no longer visible.
-
-[EVENT] monotonic=13541.041383037 APP_CMD_DESTROY: NativeActivity destruction requested.
+[EVENT] monotonic=14099.189763609 SESSION_END status=normal reason=activity-destroyed
