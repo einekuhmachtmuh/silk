@@ -618,6 +618,9 @@ static int silk_test_vk_scene_geometry_pack(
 	SilkRendererSceneGeometry invalid_geometry;
 	uint32_t *invalid_indices = NULL;
 	SilkVec3 *invalid_positions = NULL;
+	float *invalid_uvs = NULL;
+	float *invalid_height = NULL;
+	float *invalid_stretch = NULL;
 	size_t invalid_index_bytes;
 	size_t invalid_position_bytes;
 	int succeeded = 0;
@@ -643,8 +646,24 @@ static int silk_test_vk_scene_geometry_pack(
 			packed.vertices[0].normal[0] == geometry->meshes[0].normals[0].x &&
 			packed.vertices[0].normal[1] == geometry->meshes[0].normals[0].y &&
 			packed.vertices[0].normal[2] == geometry->meshes[0].normals[0].z &&
+			packed.vertices[0].uv[0] == geometry->meshes[0].uvs[0] &&
+			packed.vertices[0].uv[1] == geometry->meshes[0].uvs[1] &&
+			packed.vertices[0].auxiliary[0] == 0.0f &&
+			packed.vertices[0].auxiliary[1] == 0.0f &&
+			packed.vertices[0].auxiliary[2] == 0.0f &&
+			packed.vertices[0].auxiliary[3] == 0.0f &&
+			packed.mesh_ranges[1].vertex_layout == SILK_RENDERER_SCENE_VERTEX_LAYOUT_ABDOMEN_HEIGHT &&
+			packed.vertices[packed.mesh_ranges[1].vertex_offset].uv[0] == geometry->meshes[1].uvs[0] &&
+			packed.vertices[packed.mesh_ranges[1].vertex_offset].auxiliary[0] == geometry->meshes[1].height_above_band[0] &&
+			packed.vertices[packed.mesh_ranges[1].vertex_offset].auxiliary[1] == 0.0f &&
+			packed.mesh_ranges[9].vertex_layout == SILK_RENDERER_SCENE_VERTEX_LAYOUT_HOSIERY &&
+			packed.vertices[packed.mesh_ranges[9].vertex_offset].uv[0] == geometry->meshes[9].uvs[0] &&
+			packed.vertices[packed.mesh_ranges[9].vertex_offset].auxiliary[0] == geometry->meshes[9].rest_wale[0].x &&
+			packed.vertices[packed.mesh_ranges[9].vertex_offset].auxiliary[1] == geometry->meshes[9].rest_wale[0].y &&
+			packed.vertices[packed.mesh_ranges[9].vertex_offset].auxiliary[2] == geometry->meshes[9].rest_wale[0].z &&
+			packed.vertices[packed.mesh_ranges[9].vertex_offset].auxiliary[3] == geometry->meshes[9].stretch[0] &&
 			packed.indices[0] == geometry->meshes[0].indices[0],
-			"first mesh preserves the 24-byte position/normal ABI and local indices"))
+			"ABI-v2 packs UV, abdomen height and hosiery rest-wale/stretch streams"))
 		goto cleanup;
 	if (!silk_test_check(
 			(const void *)packed.vertices !=
@@ -700,11 +719,78 @@ static int silk_test_vk_scene_geometry_pack(
 			"non-finite consumed vertex data is rejected failure-atomically"))
 		goto cleanup;
 
+	invalid_geometry = *geometry;
+	if (geometry->meshes[0].vertex_count > SIZE_MAX / (2u * sizeof(*invalid_uvs)))
+		goto cleanup;
+	invalid_uvs = (float *)malloc(
+		geometry->meshes[0].vertex_count * 2u * sizeof(*invalid_uvs));
+	if (invalid_uvs == NULL)
+		goto cleanup;
+	memcpy(
+		invalid_uvs,
+		geometry->meshes[0].uvs,
+		geometry->meshes[0].vertex_count * 2u * sizeof(*invalid_uvs));
+	invalid_uvs[0] = NAN;
+	invalid_geometry.meshes[0].uvs = invalid_uvs;
+	if (!silk_test_check(
+			!silk_vk_scene_pack_geometry(&invalid_geometry, &failed_pack) &&
+			failed_pack.vertices == NULL && failed_pack.indices == NULL &&
+			failed_pack.vertex_count == 0u && failed_pack.index_count == 0u,
+			"non-finite UV stream is rejected failure-atomically"))
+		goto cleanup;
+	free(invalid_uvs);
+	invalid_uvs = NULL;
+
+	invalid_geometry = *geometry;
+	if (geometry->meshes[1].height_above_band_count > SIZE_MAX / sizeof(*invalid_height))
+		goto cleanup;
+	invalid_height = (float *)malloc(
+		geometry->meshes[1].height_above_band_count * sizeof(*invalid_height));
+	if (invalid_height == NULL)
+		goto cleanup;
+	memcpy(
+		invalid_height,
+		geometry->meshes[1].height_above_band,
+		geometry->meshes[1].height_above_band_count * sizeof(*invalid_height));
+	invalid_height[0] = NAN;
+	invalid_geometry.meshes[1].height_above_band = invalid_height;
+	if (!silk_test_check(
+			!silk_vk_scene_pack_geometry(&invalid_geometry, &failed_pack) &&
+			failed_pack.vertices == NULL && failed_pack.indices == NULL &&
+			failed_pack.vertex_count == 0u && failed_pack.index_count == 0u,
+			"non-finite abdomen-height auxiliary data is rejected failure-atomically"))
+		goto cleanup;
+	free(invalid_height);
+	invalid_height = NULL;
+
+	invalid_geometry = *geometry;
+	if (geometry->meshes[9].vertex_count > SIZE_MAX / sizeof(*invalid_stretch))
+		goto cleanup;
+	invalid_stretch = (float *)malloc(
+		geometry->meshes[9].vertex_count * sizeof(*invalid_stretch));
+	if (invalid_stretch == NULL)
+		goto cleanup;
+	memcpy(
+		invalid_stretch,
+		geometry->meshes[9].stretch,
+		geometry->meshes[9].vertex_count * sizeof(*invalid_stretch));
+	invalid_stretch[0] = NAN;
+	invalid_geometry.meshes[9].stretch = invalid_stretch;
+	if (!silk_test_check(
+			!silk_vk_scene_pack_geometry(&invalid_geometry, &failed_pack) &&
+			failed_pack.vertices == NULL && failed_pack.indices == NULL &&
+			failed_pack.vertex_count == 0u && failed_pack.index_count == 0u,
+			"non-finite HOSIERY auxiliary stretch is rejected failure-atomically"))
+		goto cleanup;
+
 	succeeded = 1;
 
 cleanup:
 	free(invalid_indices);
 	free(invalid_positions);
+	free(invalid_uvs);
+	free(invalid_height);
+	free(invalid_stretch);
 	silk_vk_scene_destroy_geometry(&packed);
 	if (succeeded &&
 		!silk_test_check(
