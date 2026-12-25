@@ -1366,3 +1366,32 @@ Documentation commits:
 - `eda6c52a7a8878db94bde7d98c1750fb5044a5ce` — explicitly track camera world-up yaw and test pitch-pole sorting.
 - `21bcfdb8bc1cc8bf1b3ffa26a80b286f83a08b10` — restore and update the renderer detail and work-plan documentation.
 - `44dca459039bde4082c0d2322624a37133ef03c6` — match transparent front-face classification to the negative-height Vulkan viewport.
+## 42. 2026-12-25 Android environment checker: HOSIERY source assertion false negative
+
+### Root cause
+
+- `scripts/check_android_env.sh:435` previously used `grep -q` (basic regular expressions) for a literal C expression containing the addition operator.
+- The old pattern escaped the plus as `\\+`. GNU grep treats `\\+` in BRE mode as a one-or-more repetition operator, not a literal plus, so the assertion rejected the correct source line.
+- The multiplication escape was not the failing part: with the plus left literal the old BRE pattern matches. The complete expression is now checked as fixed text, avoiding regex interpretation of either operator.
+- The legacy comparison is unchanged: `silk.html:41761` uses `.78 * Math.sin(angle) + .10 * Math.cos(angle) > 0`. `docs/android/legacy/SILK_REF.md` §4.4 records the side=-1/side=+1 mapping; the current C helper uses the same coefficients and near/far role mapping. Existing host tests cover default yaw, quarter-turn, half-turn, roll invariance and near-vertical pitch.
+- The other escaped-plus occurrence at the `APP_CONLYFLAGS` assertion uses `grep -E`; it is an ERE literal plus and was separately reproduced successfully. No other matching BRE escaped-plus issue was found in this checker.
+- `scripts/build.sh:42` only invokes `bash scripts/check_android_env.sh --build`; its diagnostic correctly propagates the checker failure and is not the cause.
+
+### Change
+
+- Replaced the source assertion with `grep -Fq -- 'right_near_score = 0.78 * sin(yaw) + 0.10 * cos(yaw)'`.
+- Added a comment explaining why the check uses fixed-string mode.
+- No renderer, camera, simulation, shader, asset, Android.mk or package source was changed.
+
+### Verification boundary
+
+- Reproduced the old assertion's false negative and verified the fixed-string assertion against the exact C expression read from the current branch using GNU grep 3.11.
+- Verified the separate `APP_CONLYFLAGS += -O3` ERE assertion still matches.
+- Parsed the edited Bash assertion with `bash -n`. The complete checker and `scripts/build.sh` were not executed in this environment because the pinned NDK/SDK build environment and a local repository checkout are unavailable.
+- Read `tests/compile.log` (114 lines) and `tests/debug.log` (187 lines); left both untouched. They record the earlier Windows NDK/APK build and Xiaomi Android 12 session, not a run of this checker correction.
+- No current Debug/Release build, APK install or device PASS is claimed.
+
+### Source commit
+
+- `95810a1530ee7aca7fcbe0db22ef6fc5605236d5` — fix HOSIERY source assertion grep mode.
+
