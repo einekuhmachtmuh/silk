@@ -1333,8 +1333,8 @@ members and offsets 0/64/128/144/160, active vertex inputs 0/1/3, and vertex to
 fragment varying locations 0/1/2. Manifest schema and scene ABI version are 3.
 
 Material push constants keep their 32-byte layout:
-`parameters.x` is the opacity multiplier, `parameters.y` is the two-sided
-normal flag, and `parameters.zw` are provisional wale/course roughness inputs
+`parameters.x` is the opacity multiplier, `parameters.y` selects the HOSIERY/two-sided shading branch and back-face
+normal correction, and `parameters.zw` are provisional wale/course roughness inputs
 for HOSIERY. Opaque material retains its original Lambert path.
 
 **Resource/performance impact:** vertex payload remains 48 bytes; the added
