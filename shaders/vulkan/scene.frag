@@ -18,7 +18,6 @@ layout(push_constant, std430) uniform MaterialPushConstants
 	vec4 parameters;
 } material_data;
 
-layout(location = 0) in vec3 in_world_position;
 layout(location = 1) in vec3 in_world_normal;
 layout(location = 2) in vec3 in_world_wale;
 layout(location = 0) out vec4 out_color;
