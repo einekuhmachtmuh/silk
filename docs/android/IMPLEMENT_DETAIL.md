@@ -68,7 +68,7 @@
 - src/platform/android/android_input.c/.h：NativeActivity AInputEvent finger-event adapter；以 ANativeWindow pixel dimensions 呼叫 portable gesture core。
 - src/touch_gesture.c/.h：平台中立 pointer-ID gesture state machine；單指 yaw/pitch，雙指 Centroid pan、angle roll、distance-ratio zoom，處理第三指／pointer loss／cancel。
 - src/camera.c/.h：新增 camera roll、roll-at-centroid 與 ratio-based anchor zoom API；保留原 yaw/pitch、pan、wheel zoom API。
-- src/platform/android/android_jobs.c：已建立 Bionic pthread worker pool，加入 Android.mk；尚未由 app startup 初始化，也未與 portable core 整合。
+- src/platform/android/android_jobs.c：Bionic pthread worker pool 已加入 Android.mk；`android_entry.c` 在 core scene build 前以明確的 `worker_count=1` 初始化，`scene.c` 透過 synchronous `silk_jobs_parallel_for` 使用 disjoint CPU ranges。`sysconf(_SC_NPROCESSORS_ONLN)` 僅在非 Windows POSIX 編譯分支使用；MSYS2 UCRT64 host fixture 排除 `unistd.h`／`sysconf`，自動 sizing 保留零 worker 的 caller-thread fallback，明確 worker count 與 pthread concurrency tests 不變。
 - `scripts/build.sh`、`scripts/check_android_env.sh`：host checks、直接 NDK build 與 SDK command-line APK package flow。
 - `build/`、`dist/`：generated build/package artifacts，禁止 commit。
 
