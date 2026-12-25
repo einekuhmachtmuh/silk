@@ -211,6 +211,7 @@ for host_test in scripts/test_android_core.sh scripts/test_android_jobs.sh scrip
 done
 grep -q 'SILK_SANITIZER_CC' scripts/test_host_common.sh || fail "Host sanitizer setup must support an explicit Clang compiler override."
 grep -q 'libclang_rt.asan_dynamic-x86_64.dll' scripts/test_host_common.sh || fail "MSYS2 host sanitizer setup must verify the CLANG64 ASan runtime DLL."
+grep -q 'libclang_rt.asan_dynamic_runtime_thunk-x86_64.a' scripts/test_host_common.sh || fail "MSYS2 host sanitizer setup must verify the CLANG64 ASan runtime thunk."
 grep -q 'libclang_rt.ubsan_standalone-x86_64.a' scripts/test_host_common.sh || fail "MSYS2 host sanitizer setup must verify the CLANG64 UBSan runtime."
 grep -q 'fno-sanitize-recover=all' scripts/test_host_common.sh || fail "UBSan findings must fail host sanitizer tests."
 [[ -f scripts/build_vulkan_shaders.sh && -f scripts/check_vulkan_shader_abi.py ]] || fail "Vulkan GLSL/SPIR-V build and ABI reflection scripts are missing."
