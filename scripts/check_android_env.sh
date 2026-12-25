@@ -368,6 +368,10 @@ grep -q 'scene_frame_uniform.c' scripts/test_android_core.sh || fail "Portable h
 grep -q 'silk_vk_scene_frame_uniform_build' src/renderer/vulkan/scene_frame_uniform.c || fail "Vulkan scene frame uniform builder entry point is missing."
 grep -q 'silk_vk_scene_frame_uniform_build' tests/android/android_core_app_test.c || fail "Portable host regression must exercise the Vulkan scene frame uniform builder."
 grep -q 'GLSL column-vector transform matches the CPU row-vector camera transform' tests/android/android_core_app_test.c || fail "Frame uniform regression must compare row-vector and column-vector matrix semantics."
+grep -Fq 'const SilkBodyTransform *body_transform' src/renderer/vulkan/scene_frame_uniform.h || fail "Frame uniform builder must accept the authoritative body-group transform."
+grep -q 'body_transform->rotation_z_radians' src/renderer/vulkan/scene_frame_uniform.c || fail "Frame uniform builder must encode the source body-group Z rotation."
+grep -q 'body_transform->translation_x' src/renderer/vulkan/scene_frame_uniform.c || fail "Frame uniform builder must encode the source body-group world-X translation."
+grep -q 'source CPU group transform' tests/android/android_core_app_test.c || fail "Frame uniform regression must compare the model matrix with the source group transform."
 if grep -Eq '#include[[:space:]]*<vulkan/vulkan.h>' src/renderer/vulkan/scene_frame_uniform.h src/renderer/vulkan/scene_frame_uniform.c; then fail "CPU frame uniform packing must remain independent of Vulkan runtime headers."; fi
 info "NDK project prerequisites found. Build orchestration can proceed."
 info "This check does not establish that the selected NDK/SDK tools successfully compile or package the application."
