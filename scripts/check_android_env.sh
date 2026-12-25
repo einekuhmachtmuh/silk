@@ -325,13 +325,22 @@ present_clear_call_line="$(grep -n 'present_ok = silk_android_vulkan_present_cle
 (( frame_slots_line < frame_resources_create_line && frame_resources_create_line < present_clear_call_line )) || fail "Per-frame UBO resources must be created after frame slots and before the initial present."
 
 application_mk_active_lines="$(sed 's/[[:space:]]*#.*$//' android/jni/Application.mk)"
+grep -Eq '^APP_CFLAGS[[:space:]]*[:?+]?=[[:space:]].*-std=c11.*-Wall.*-Wextra.*-Wpedantic' <<< "$application_mk_active_lines" || fail "Application.mk must define the project C11/warning flags once through APP_CFLAGS."
+
 grep -Eq '^APP_CONLYFLAGS[[:space:]]*\+=[[:space:]]*-O3([[:space:]]|$)' <<< "$application_mk_active_lines" || fail "Application.mk must set APP_CONLYFLAGS += -O3 for native C compilation."
 if grep -Eq '^APP_OPTIM[[:space:]]*[:?+]?=' <<< "$application_mk_active_lines"; then fail "Application.mk must leave APP_OPTIM unset; Debug/Release mode is selected by NDK_DEBUG and the manifest."; fi
 android_mk_active_lines="$(sed 's/[[:space:]]*#.*$//' android/jni/Android.mk)"
+if grep -Eq '(^|[[:space:]])(-std=c11|-Wall|-Wextra|-Wpedantic)([[:space:]]|$)' <<< "$android_mk_active_lines"; then fail "Android.mk must not duplicate the global Application.mk C11/warning flags."; fi
+
 if grep -Eq '(^|[[:space:]])-O(fast|[0-3]|s|z)([[:space:]]|$)' <<< "$android_mk_active_lines"; then fail "Android.mk must not set optimization levels; use Application.mk APP_CONLYFLAGS."; fi
 grep -q 'NDK_C_OPTIMIZATION=-O3' scripts/build.sh || fail "build.sh must record the expected native C optimization level."
 grep -q 'NDK_C_OPTIMIZATION_SOURCE=Application.mk:APP_CONLYFLAGS' scripts/build.sh || fail "build.sh must identify the project-wide C optimization setting."
 grep -q 'SILK_NDK_VERBOSE' scripts/build.sh || fail "build.sh must expose the optional NDK verbose command mode."
+grep -q 'SILK_BUILD_JOBS:-1' scripts/build.sh || fail "NDK compilation must default to a serial, deterministic job count."
+grep -q 'NDK_BUILD_JOBS=%s' scripts/build.sh || fail "Build configuration must record the selected NDK parallel job count."
+grep -q 'tee "$ndk_log"' scripts/build.sh || fail "NDK stdout/stderr must be retained in the per-build log."
+grep -q 'PIPESTATUS' scripts/build.sh || fail "NDK log capture must preserve the original tool exit status through tee."
+
 grep -q 'assetManager' src/platform/android/android_entry.c || fail "NativeActivity must pass its AAssetManager to the Vulkan renderer."
 grep -q 'android_input.c' android/jni/Android.mk || fail "Android.mk must compile the Android native input adapter."
 grep -q 'math.c' android/jni/Android.mk || fail "Android.mk must compile the portable math source."
