@@ -45,9 +45,10 @@ Continue the Android 12 / arm64-v8a Vulkan implementation after re-reading the b
 ## Verification and limitations
 
 - GitHub source-level integration was checked after each write; the current work prompt, branch, and relevant file contents were retrieved through the connected GitHub repository interface.
-- The repository's existing logs are evidence for their captured source snapshots only. They are not evidence that the newly added frame-uniform source compiled or passed regression.
+- The repository's existing logs are evidence for their captured source snapshots only. They are not evidence that the newly added frame-uniform source was included in those APK builds.
+- An isolated host Clang harness compiled the new frame-uniform translation unit with -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined and executed its matrix/validation checks successfully. The harness used minimal stubs for camera/ABI types and a camera-matrix provider; it does not establish that the repository host regression runner or Android target compiled.
 - No local checkout was available. A clone attempt failed because this execution environment could not resolve github.com; no adb, Android SDK or Android NDK is installed here.
-- Therefore the new host regression, bash -n, environment checker, shader build, NDK Debug/Release build, APK package/signature, APK installation and physical-device launch were not executed after these code changes. No new compile/test PASS is claimed.
+- Therefore the repository host regression, bash -n, environment checker, shader build, NDK Debug/Release build, APK package/signature, APK installation and physical-device launch were not executed after these code changes. No full-project compile/test PASS is claimed; only the isolated helper harness passed.
 - The current device log confirms an app run on the named Xiaomi device at the logged snapshot, but its lack of SESSION_END and any draw events is retained as an explicit limitation.
 
 ## Commits
