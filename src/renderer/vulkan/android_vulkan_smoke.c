@@ -29,6 +29,9 @@
 #define SILK_ANDROID_VULKAN_TIMESTAMP_QUERY_COUNT 4u
 #define SILK_ANDROID_VULKAN_GPU_SCOPE_COUNT 2u
 #define SILK_ANDROID_VULKAN_HOSIERY_PREVIEW_OPACITY 0.50f
+/* Uncalibrated visual starting points; not measured 120D material constants. */
+#define SILK_ANDROID_VULKAN_HOSIERY_ROUGHNESS_WALE 0.34f
+#define SILK_ANDROID_VULKAN_HOSIERY_ROUGHNESS_COURSE 0.48f
 
 typedef struct SilkAndroidVulkanSmoke
 {
@@ -1693,7 +1696,9 @@ int silk_android_vulkan_smoke_render_frame(const SilkCoreApp *core_app)
 	};
 	SilkVkMaterialPushConstants hosiery_material = {
 		{ 0.092f, 0.091f, 0.098f, 1.0f },
-		{ SILK_ANDROID_VULKAN_HOSIERY_PREVIEW_OPACITY, 1.0f, 0.0f, 0.0f }
+		{ SILK_ANDROID_VULKAN_HOSIERY_PREVIEW_OPACITY, 1.0f,
+			SILK_ANDROID_VULKAN_HOSIERY_ROUGHNESS_WALE,
+			SILK_ANDROID_VULKAN_HOSIERY_ROUGHNESS_COURSE }
 	};
 	SilkRendererSceneMeshRole hosiery_order[2] = {
 		SILK_RENDERER_SCENE_MESH_HOSIERY_LEFT,
