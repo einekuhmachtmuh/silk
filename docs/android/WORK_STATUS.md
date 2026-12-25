@@ -27,6 +27,7 @@
 | Android 工作狀態／計畫／細節文件 | 完成 | 新增於 docs/android/ |
 | Android ndk-build target | Saved Debug native build/package evidence covers the CPU geometry packer and ABI-probe pipeline; the new GPU geometry upload source is now in Android.mk but has not been built | tests/compile.log includes renderer_scene.c, scene_geometry_pack.c, scene_pipeline_layout.c and scene_graphics_pipeline.c. It does not include scene_gpu_geometry.c. NDK 30.0.16248370, SDK Platform 31, arm64-v8a package, SPIR-V 1.3 ABI, ZIP alignment, v3 signature and ELF checks are recorded. No V=1 compiler commands; effective per-file C flags are not independently proven. Release remains unverified |
 | Android C source port | CPU scene/picker/drag/body-pose and 11-mesh inventory are integrated; the owned ABI-v1 geometry packer and host fixtures have been added | The packer copies position/normal to 24-byte vertices and preserves local-index ranges. New host fixtures are source-only until the host runner is executed |
+| POSIX host regression runners | Android jobs host compilation now excludes the unavailable UCRT64 `sysconf` API while retaining POSIX CPU detection on Android/Linux | Explicit pthread worker-count tests are unchanged; automatic sizing on UCRT64 uses the existing serial fallback. This correction is source-reviewed but not yet built or run |
 | Vulkan renderer | CPU ABI-v1 packer and initialization-time host-visible GPU vertex/index buffer upload are source-integrated; renderer remains clear-only | The GPU owner retains the per-mesh draw ranges and handles non-coherent flush. The new upload source has not been built or device-tested. No descriptor set/UBO, buffer binding, draw command, dynamic per-frame geometry update or continuous render loop is implemented |
 | Android APK | Saved Debug APK packaging succeeded for the source snapshot that includes CPU packing and the ABI-probe pipeline, but predates the GPU geometry upload module | tests/compile.log records the packed source and shader assets; it does not include scene_gpu_geometry.c. The current source snapshot has not been packaged. The user's reported black-screen launch applies to the preceding APK, not this new upload change |
 | Android 實機測試 | Saved Xiaomi Android 12 session records surface/swapchain recreation, input-owner events and normal Activity end; new GPU upload remains untested | tests/debug.log timestamp is 2026-12-25T03:33:34Z. It records Mali-G57 MC2 / Vulkan 1.1.177, resize recreation and SESSION_END status=normal, but no scene upload or draw. Its opening probe description conflicts with later surface/swapchain events; see section 28 |
@@ -926,3 +927,46 @@ Run `bash scripts/check_android_env.sh --build`, then Debug and Release builds w
 2. Run SILK_NDK_VERBOSE=1 bash scripts/build.sh debug; verify the new scene_gpu_geometry.c translation unit and inspect effective C flags. Then run a Release build separately.
 3. Install the new Debug APK and verify a fresh device log contains the SilkVkSceneGpuGeometry upload record, followed by normal surface resize/teardown. Keep the black-screen result as expected until descriptors, per-frame dynamic geometry, draw commands and material passes are implemented.
 4. The next rendering slice must solve dynamic geometry ownership/fence reuse, descriptor pool/set and UBO alignment, actual per-frame rendering, and same-change bounded Debug CPU scopes plus GPU timestamp query-ring profiling. It must preserve the transparent HOSIERY per-leg far/near and back/front pass contract.
+
+## 30. MSYS2 UCRT64 host-test build: Android jobs CPU-count query compatibility（2026-12-25）
+
+### Root cause
+
+- The user-reported failure is from compiling `src/platform/android/android_jobs.c` as a host regression fixture under MSYS2 UCRT64. The failing expression is `sysconf(_SC_NPROCESSORS_ONLN)`.
+- `scripts/test_android_core.sh` already passes `-D_POSIX_C_SOURCE=200809L`; therefore the failure is not fixed by adding the POSIX feature-test macro. The UCRT64 Windows CRT/toolchain does not declare the POSIX `sysconf` API used by the Android/Bionic implementation.
+- The saved branch `tests/compile.log` was read in full: its 142 lines describe a previous Android NDK arm64-v8a build/package, including successful compilation of `android_jobs.c`; it is not the failing host regression command. The saved `tests/debug.log` was also read in full and is unrelated to this compile-time host issue.
+- Legacy source audit §8.3 records that `silk.html` runs its simulation on the JavaScript main thread and has no Web Worker; the native worker pool is a native-side mechanism for independent CPU work. No legacy simulation order or numerical algorithm needs changing for this host-compile fix.
+
+### Source and build-system changes
+
+- `src/platform/android/android_jobs.c`: guard both the `unistd.h` include and online-CPU `sysconf` sizing code with `#if !defined(_WIN32)`. Android/Bionic and Linux retain the query and subtract the two app/Game and Render owner slots. Windows/UCRT host builds leave an implicit `worker_count=0` unchanged, selecting the existing caller-thread serial fallback; no Win32 API was added to the Android backend.
+- Explicit worker counts remain unchanged. The Android NativeActivity entry currently calls `silk_jobs_init(1u)` before core scene initialization, and `src/scene.c` uses the synchronous `silk_jobs_parallel_for` contract. Shutdown and join behavior were not changed.
+- `scripts/check_android_env.sh`: add static checks for the Windows guard, retained POSIX query, and `_POSIX_C_SOURCE=200809L` in both host runners.
+- `scripts/test_android_core.sh`, `scripts/test_android_jobs.sh`, `src/jobs.h`, `src/jobs.c`, Android.mk, Android app call sites, and test fixtures are unchanged. The existing jobs fixture already exercises explicit worker counts and automatic `silk_jobs_init(0u)`; its expectations permit the documented zero-worker serial fallback.
+
+### Recursive impact review
+
+- Include closure: UCRT64 no longer includes `unistd.h` or parses `sysconf); Android/Linux keep both. `pthread.h`, queue synchronization, callbacks, batch barriers, and ownership are unchanged.
+- Callers: Android entry supplies one explicit worker; portable scene construction uses synchronous range dispatch. No caller signature or range partition contract changed.
+- Tests/build: both host runners already set the POSIX feature-test macro. The jobs fixture's explicit worker cases still compile/run through the host pthread provider; its automatic-size case accepts either a detected pool or the serial fallback. The NDK Android.mk source graph and Bionic path are unchanged.
+- Windows/D3D11 `src/jobs.c` remains untouched and is not compiled into the Android target. No shader, Vulkan, asset, geometry ABI, physics, or APK packaging contract changed.
+
+### Verification boundary
+
+- Static source and call-site inspection completed; the source guard and checker assertions were reviewed after editing.
+- This environment has no local repository checkout, MSYS2 UCRT64 shell/compiler, Android NDK/SDK, or adb. Therefore `test_android_core.sh`, `test_android_jobs.sh`, ASan/UBSan, `check_android_env.sh`, Debug/Release NDK builds, APK packaging, and device tests were not executed. This change is not marked compile or test PASS.
+- The GitHub branch copies of `tests/compile.log` and `tests/debug.log` were not modified. The host compiler error is recorded here from the user's supplied output; the local tee file was not accessible for independent inspection.
+
+### Next verification
+
+```bash
+./scripts/test_android_core.sh
+./scripts/test_android_jobs.sh
+SILK_TEST_SANITIZERS=1 ./scripts/test_android_core.sh
+SILK_TEST_SANITIZERS=1 ./scripts/test_android_jobs.sh
+bash scripts/check_android_env.sh --build
+SILK_NDK_VERBOSE=1 bash scripts/build.sh debug
+SILK_NDK_VERBOSE=1 bash scripts/build.sh release
+```
+
+Confirm that UCRT64 host tests compile without the prior `sysconf` diagnostic, that explicit pthread tests still exercise parallel execution, and that Android NDK builds retain the Bionic CPU-query branch.
