@@ -61,7 +61,7 @@ Continue the Android 12 / arm64-v8a Vulkan implementation after re-reading the b
 - [Body-transform frame-uniform regression](https://github.com/einekuhmachtmuh/silk/commit/9e9b723fb29731d912b6eaca31fcce68c6f56066)
 - [Explicit body-transform point comparison](https://github.com/einekuhmachtmuh/silk/commit/550239613c3657f8961b31e4482601c32966d743)
 - [Environment-checker body-transform validation](https://github.com/einekuhmachtmuh/silk/commit/cb1cf169a63c6fba458ffe44485a3e9e0d77deaf)
-- [Detail documentation](https://github.com/einekuhmachtmuh/silk/commit/fd95eb80e1576d2aa6fb51229c96285887f2201e)
+- [Detail documentation and isolated-harness verification scope](https://github.com/einekuhmachtmuh/silk/commit/cfb14ef156a5ed44065b46db53a71b0de7ea3a20)
 - [Plan documentation](https://github.com/einekuhmachtmuh/silk/commit/e05276014d87dd33cf9e741c081156abdabf0eae)
-- [Work status documentation](https://github.com/einekuhmachtmuh/silk/commit/9982d5a0b050b65a4ddda24bbbe98d0938d1a1d1)
+- [Work status documentation and scoped host validation](https://github.com/einekuhmachtmuh/silk/commit/4fb158c79246ed220e6d34bce30d78dfc4a02465)
 
