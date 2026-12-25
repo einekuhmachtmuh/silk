@@ -309,8 +309,6 @@ int silk_vk_scene_frame_resources_update(
 {
 	const SilkVkSceneFrameResourceSlot *slot_const;
 	SilkVkSceneFrameResourceSlot *slot;
-	const float *values;
-	size_t value_count;
 	size_t index;
 
 	if (resources == NULL ||
@@ -331,12 +329,21 @@ int silk_vk_scene_frame_resources_update(
 		return 0;
 	}
 
-	values = (const float *)uniform;
-	value_count = sizeof(*uniform) / sizeof(*values);
-	for (index = 0u; index < value_count; ++index)
+	for (index = 0u; index < 16u; ++index)
 	{
-		if (!isfinite((double)values[index]))
+		if (!isfinite((double)uniform->view_projection[index]) ||
+			!isfinite((double)uniform->body_model[index]))
+		{
 			return 0;
+		}
+	}
+	for (index = 0u; index < 4u; ++index)
+	{
+		if (!isfinite((double)uniform->light_direction[index]) ||
+			!isfinite((double)uniform->lighting[index]))
+		{
+			return 0;
+		}
 	}
 
 	slot = &resources->slots[slot_index];
