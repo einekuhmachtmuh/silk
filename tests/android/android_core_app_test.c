@@ -673,7 +673,7 @@ static int silk_test_vk_scene_frame_uniform(const SilkCoreApp *app)
 
 	{
 		SilkCamera invalid_camera = app->camera;
-		invalid_camera.forward.x *= 2.0f;
+		invalid_camera.forward.z *= 2.0f;
 		uniform = unchanged;
 		if (!silk_test_check(
 				!silk_vk_scene_frame_uniform_build(
