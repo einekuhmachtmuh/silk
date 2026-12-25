@@ -31,6 +31,17 @@ int silk_vk_scene_gpu_geometry_create(
 	const SilkVkSceneGeometry *source,
 	SilkVkSceneGpuGeometry *result);
 
+/*
+ * Replace the complete vertex/index snapshot in-place. The caller must wait
+ * for every submission that references this buffer before updating it, and
+ * must submit subsequent device reads after the host write/flush completes.
+ * Mesh topology and aggregate counts must match the allocation.
+ */
+int silk_vk_scene_gpu_geometry_update(
+	VkDevice device,
+	const SilkVkSceneGeometry *source,
+	SilkVkSceneGpuGeometry *geometry);
+
 void silk_vk_scene_gpu_geometry_destroy(
 	VkDevice device,
 	SilkVkSceneGpuGeometry *geometry);
