@@ -4,76 +4,60 @@ Date: 2026-12-25
 
 ## Task
 
-Investigate why `scripts/build.sh debug` exits before compilation according to the current `tests/compile.log`; correct the cause, add detailed error reporting, and document the rule in the branch's core work prompt.
+Continue the Android 12 / arm64-v8a Vulkan implementation after re-reading the branch work prompt, current work status, Plan/Detail, and both existing build/device logs. Preserve the known Debug/APK/device evidence accurately, implement the next safe renderer ABI layer, and update the corresponding documents.
 
 ## Baseline and evidence
 
-- Read `docs/WORK_PROMPT.txt`, this report, `docs/android/WORK_STATUS.md`, `tests/compile.log` and `tests/debug.log` before changes.
-- The current `tests/compile.log` contains prior CLANG64 host test results and Android environment-check output. Its final lines list the Windows host, NDK r30, SDK Platform 31 / Build-Tools 37.0.0, Java / keytool and NDK shader-tools directory. It contains no shader compiler invocation, SPIR-V validation, `ndk-build`, C compiler/linker output, APK packaging output, explicit error or exit status.
-- The current `tests/debug.log` is old and was not used as current runtime evidence. Neither log was modified in this task.
-
-## Confirmed root cause
-
-The environment checker contained this stale source expectation:
-
-- It searched for `silk_android_vulkan_create_frame_commands()`.
-- The current `src/renderer/vulkan/android_vulkan_smoke.c` no longer defines/calls that function; the frame-slot refactor uses `silk_android_vulkan_create_frame_slots()`.
-- The checker obtained the line number using a `grep | tail | cut` command substitution. With `set -euo pipefail`, the missing grep match made the assignment return nonzero. Bash exited immediately, before the following explicit empty-value guard could print its intended error.
-- This exactly explains the observed stopping point: the environment summary had already been printed, but the source-consistency phase exited before shader compilation or NDK compilation, with no useful diagnostic.
-
-The stale expectation is now changed to `silk_android_vulkan_create_frame_slots()`. All seven grep-based line-number command substitutions now tolerate no-match status long enough for the explicit guard to report the missing source anchor. The checker variable and diagnostic wording now refer to frame-slot setup.
+- Read docs/WORK_PROMPT.txt on native-armv8-dev, plus docs/android/WORK_STATUS.md, IMPLEMENT_PLAN.md, IMPLEMENT_DETAIL.md, VULKAN_GL_OPT_GUIDE, the relevant legacy renderer reference sections, and the full current tests/compile.log / tests/debug.log contents.
+- The branch head before this work was 13f2256ce0759540495baf5bccbf00b9ca3d2a6e (test log, 2026-12-25T07:17:01Z).
+- The current saved compile log records host core/jobs regression and sanitizer passes, SPIR-V 1.3 ABI validation, 25 AArch64 NDK C translation units, native library link, APK zipalign verification and v3 signing. It does not cover the new frame-uniform helper committed below.
+- The current saved device log records Xiaomi model 22041219NY / Android 12 API 31 / AArch64 / Mali-G57 MC2 / Vulkan 1.1.177, successful NativeActivity resume/window lifecycle, surface/swapchain creation, scene-geometry upload smoke and swapchain recreation. It contains no draw command or visible scene-render evidence, and ends at APP_CMD_DESTROY without SESSION_END.
 
 ## Changes
 
-1. `scripts/check_android_env.sh`
-   - Corrected the stale frame-command expectation to the current frame-slot function.
-   - Made grep line-number lookups non-fatal at the assignment boundary; the following explicit guard now owns the failure and prints a useful error.
-   - Added phase-aware ERR diagnostics for unexpected shell failures: phase, exit status, source file/line, failing command and Bash call stack.
-   - Added phase labels for host/toolchain, NDK, SDK/Build-Tools, Java/keytool, shader tools, package metadata and source/build-graph checks.
+1. Added src/renderer/vulkan/scene_frame_uniform.h/.c.
+   - Added a Vulkan-header-independent CPU helper for constructing the existing 160-byte SilkVkFrameUniform.
+   - Validates camera/aspect/light/intensity inputs and publishes output only on success.
+   - Documents that camera row-major row-vector bytes, interpreted as GLSL column-major bytes, represent the required mathematical transpose for column-vector multiplication. It intentionally does not reorder the 16 floats.
+   - Uses identity body_model because current CPU scene geometry already includes the evaluated body/pose transform.
 
-2. `scripts/build.sh`
-   - Added inherited ERR-trap diagnostics with phase, exit status, source file/line, failing command and call stack.
-   - Added phase markers for environment/source preflight, shader/SPIR-V build, NDK compile/link, native output check, manifest/resource packaging, ZIP alignment, signing and final APK verification.
-   - Preserves failing tool status and inherited stdout/stderr; it does not silently convert failures to success.
+2. Added portable regression coverage.
+   - tests/android/android_core_app_test.c compares CPU row-vector and GLSL column-vector transforms using a non-symmetric sample, checks std140 fields, and checks failure atomicity.
+   - scripts/test_android_core.sh compiles the new CPU-only module.
+   - android/jni/Android.mk includes the helper in the Android native target.
 
-3. `docs/WORK_PROMPT.txt`
-   - Added the core requirement for detailed, phase-aware build diagnostics, preservation of real tool output and exit status, secret-safe reporting, and truthful compile-log evidence.
+3. Updated static source/build-graph validation.
+   - scripts/check_android_env.sh checks the new header/source, Android.mk and host-test source-list integration, the matrix-equivalence regression and the absence of Vulkan runtime headers in the CPU-only module.
 
-4. `docs/android/WORK_STATUS.md`
-   - Added §35 with the confirmed root cause, correction and validation boundary.
+4. Updated project documents.
+   - docs/android/IMPLEMENT_DETAIL.md §22.2 and §22.10 document the matrix byte interpretation, API contract, test coverage, identity-model assumption and current non-integration boundary.
+   - docs/android/IMPLEMENT_PLAN.md §20 records the frame-uniform ABI preparation step and the remaining render/profile gates.
+   - docs/android/WORK_STATUS.md §36 records the implementation, impact review, pre-existing logs and validation limitations.
+   - Replaced this last-work report.
 
 ## Impact review
 
-Only the Android build scripts and work prompt/status/report documentation changed. No C source, Android.mk/Application.mk, shader, package metadata, APK, device logger or historical log was modified. The fix updates a stale static source check and its failure path; it does not change compiler flags, NDK revision, SDK selection, ABI, shader target or APK contents.
-
-The error handlers do not enable global xtrace. The signing commands pass secrets via environment-variable references; diagnostic output must continue to avoid printing expanded secret values.
+- No GLSL source, SPIR-V ABI, SilkVkFrameUniform layout, descriptor/pipeline layout, geometry packer/buffer owner, frame-slot synchronization owner, Android lifecycle, fixed-step simulation, input owner, package metadata, or legacy Windows/D3D11 source was changed.
+- The new helper is not called by the frame loop yet. It creates no Vulkan object, buffer, descriptor, command buffer, timestamp query or draw; the one-shot clear/present behavior and expected black screen remain unchanged.
+- The body-model identity is only valid while the current CPU scene meshes already contain the body/pose transform. If mesh ownership changes to body-local geometry, this assumption must be revisited before integration.
+- The first per-frame use must add bounded Debug CPU scopes and a fence-protected GPU timestamp-query ring in the same change, with all profiler resources and commands compiled out of Release. The helper alone does not close the renderer phase.
 
 ## Verification and limitations
 
-Source-level checks performed through the repository API confirm:
-
-- The old frame-command name is absent from the current smoke source.
-- The replacement frame-slot function and its call site exist.
-- The smoke call order is swapchain creation, graphics-pipeline creation, then frame-slot creation, matching the checker ordering requirement.
-- The seven grep line-number assignments now tolerate missing matches so their explicit guard can run.
-- The core prompt, work status and report contain the corresponding requirements and findings.
-
-Not performed:
-
-- `bash -n` on either changed script.
-- Running `scripts/check_android_env.sh --build` or `--environment-only`.
-- GLSL compilation, SPIR-V validation/reflection, NDK compilation/linking, APK packaging, alignment/signature verification.
-- Host regression tests, installation or physical-device tests.
-
-The current execution environment has no repository checkout, MSYS2 CLANG64, Android SDK/NDK or Windows PowerShell. Thus the static root cause is identified and corrected in source, but the correction has not been Bash- or runtime-verified, and no new APK build PASS is claimed. The next required verification is to run `bash scripts/build.sh debug` in the project's MSYS2 CLANG64 environment and commit the resulting genuine `tests/compile.log`.
+- GitHub source-level integration was checked after each write; the current work prompt, branch, and relevant file contents were retrieved through the connected GitHub repository interface.
+- The repository's existing logs are evidence for their captured source snapshots only. They are not evidence that the newly added frame-uniform source compiled or passed regression.
+- No local checkout was available. A clone attempt failed because this execution environment could not resolve github.com; no adb, Android SDK or Android NDK is installed here.
+- Therefore the new host regression, bash -n, environment checker, shader build, NDK Debug/Release build, APK package/signature, APK installation and physical-device launch were not executed after these code changes. No new compile/test PASS is claimed.
+- The current device log confirms an app run on the named Xiaomi device at the logged snapshot, but its lack of SESSION_END and any draw events is retained as an explicit limitation.
 
 ## Commits
 
-- Build script diagnostics: [9bc28077cd8cbf01f43be91768d170f19337f1f2](https://github.com/einekuhmachtmuh/silk/commit/9bc28077cd8cbf01f43be91768d170f19337f1f2)
-- Environment checker diagnostics: [41f8e36e5f67d714a18ecae77f157aa8650215d8](https://github.com/einekuhmachtmuh/silk/commit/41f8e36e5f67d714a18ecae77f157aa8650215d8)
-- Stale frame-slot preflight correction: [b8a596d208cf0bde44f25c888eee5ed03a3ba8c2](https://github.com/einekuhmachtmuh/silk/commit/b8a596d208cf0bde44f25c888eee5ed03a3ba8c2)
-- Frame-slot checker naming cleanup: [cf4c6b69567e656d19821108333e72502ed35049](https://github.com/einekuhmachtmuh/silk/commit/cf4c6b69567e656d19821108333e72502ed35049)
-- Core work prompt rule: [9108e154055aa2040a8983b854b1df18376a54bc](https://github.com/einekuhmachtmuh/silk/commit/9108e154055aa2040a8983b854b1df18376a54bc)
-- Work status update: [f658f1c13bf1e67b0da21a510bb3b5fc5e629355](https://github.com/einekuhmachtmuh/silk/commit/f658f1c13bf1e67b0da21a510bb3b5fc5e629355)
+- [Frame-uniform header](https://github.com/einekuhmachtmuh/silk/commit/edeced9e20b8cfbf32a2c2782ac48d332c2e1586)
+- [Frame-uniform implementation](https://github.com/einekuhmachtmuh/silk/commit/4f04118e6b97505d837eba3d85f4eaa575bd0a60)
+- [Android.mk integration](https://github.com/einekuhmachtmuh/silk/commit/0ea825737d759fbde4979917f45664a4e095c752)
+- [Portable host-test runner integration](https://github.com/einekuhmachtmuh/silk/commit/040e9acc0682b05596763bff7a05edbd069d562e)
+- [Frame-uniform regression tests](https://github.com/einekuhmachtmuh/silk/commit/d44a8be9be51ce44ac4dc44d42dff588685672a7)
+- [Environment-checker integration](https://github.com/einekuhmachtmuh/silk/commit/b0e283642a0f2d3b8b822509455296c1a7944579)
+- [Detail documentation](https://github.com/einekuhmachtmuh/silk/commit/f19985501bd7a9d11c28ee93c486aa15da55689d)
+- [Plan documentation](https://github.com/einekuhmachtmuh/silk/commit/b8d80312332168382fac9d48655a4e7225ad5e07)
 
-This report replaces the previous `docs/LAST_WORK_REPORT.md` in full.
