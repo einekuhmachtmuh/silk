@@ -1046,8 +1046,6 @@ The bootstrap upload does not change the expected clear-only output. Debug/Relea
 
 ### 22.10 CPU frame-uniform construction and matrix convention
 
-### 22.10 CPU frame-uniform construction and matrix convention
-
 `src/renderer/vulkan/scene_frame_uniform.c/.h` adds the pure-C
 `silk_vk_scene_frame_uniform_build()` helper. It builds the 160-byte
 `SilkVkFrameUniform` declared by `scene_abi.h` without including Vulkan
