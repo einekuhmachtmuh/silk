@@ -1651,9 +1651,13 @@ static int silk_android_vulkan_present_clear(void)
 }
 
 
+#if SILK_DEBUG
 int silk_android_vulkan_smoke_render_frame(
 	const SilkCoreApp *core_app,
 	SilkAndroidVulkanFrameTimings *timings)
+#else
+int silk_android_vulkan_smoke_render_frame(const SilkCoreApp *core_app)
+#endif
 {
 	SilkVkFrameSlot *frame_slot;
 	SilkVkSceneGpuGeometry *gpu_geometry;
@@ -1709,8 +1713,10 @@ int silk_android_vulkan_smoke_render_frame(
 	int present_timer_valid;
 #endif
 
+#if SILK_DEBUG
 	if (timings != NULL)
 		memset(timings, 0, sizeof(*timings));
+#endif
 	if (core_app == NULL ||
 		core_app->initialized != 1 ||
 		silk_android_vulkan_smoke.device == VK_NULL_HANDLE ||
