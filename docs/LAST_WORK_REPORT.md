@@ -76,7 +76,7 @@ The documentation now distinguishes host Clang/ASan/UBSan evidence from Android 
 ## Verification and limitations
 
 - Static repository review confirmed all three runners source the shared helper and use the common sanitizer flags; their test source lists remain unchanged. The environment-checker assertions and relevant documentation were reviewed.
-- `bash -n` passed for temporary copies of `scripts/test_host_common.sh` and all three updated host runners using the available Linux Bash. This is a syntax-only check and does not validate the MSYS2 compiler, Windows linker, or ASan DLL loading.
+- `bash -n` passed for a temporary copy of the latest `scripts/test_host_common.sh` and all three updated host runners using Linux Bash. The latest helper was also sourced on Linux with `SILK_TEST_SANITIZERS=1`; it selected the installed Clang and emitted the expected ASan/UBSan flags. This is not a MinGW cross-link or Windows runtime test and does not validate MSYS2 compiler-rt availability or ASan DLL loading.
 - This execution environment has no local repository checkout, MSYS2 shell, CLANG64 compiler/linker, `compiler-rt`, Windows executable loader, or Android NDK/SDK/adb. Therefore all three host runners, ASan/UBSan runs, `scripts/check_android_env.sh`, Android Debug/Release builds, APK packaging, and device tests were not executed.
 - No compile/test/device PASS is claimed. The user's linker failure is captured from the supplied terminal output, not from a modified repository log.
 
