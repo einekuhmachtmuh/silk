@@ -426,13 +426,16 @@ static int silk_test_vk_scene_frame_uniform(const SilkCoreApp *app)
 {
 	SilkVkFrameUniform uniform = {0};
 	SilkVkFrameUniform unchanged;
+	const SilkBodyTransform body_transform = {0.031f, -0.08f};
 	float row_major_view_projection[16];
+	float expected_body_model[16] = {0.0f};
 	const float light_direction[3] = {0.25f, -0.75f, 0.50f};
 	const float zero_light_direction[3] = {0.0f, 0.0f, 0.0f};
 	const double sample_position[4] = {0.37, -0.81, 1.23, 1.0};
+	const double body_cosine = cos((double)body_transform.rotation_z_radians);
+	const double body_sine = sin((double)body_transform.rotation_z_radians);
 	size_t component;
 	size_t row;
-	int succeeded = 0;
 
 	if (app == NULL ||
 		!silk_test_check(
@@ -450,6 +453,7 @@ static int silk_test_vk_scene_frame_uniform(const SilkCoreApp *app)
 	if (!silk_test_check(
 			silk_vk_scene_frame_uniform_build(
 				&app->camera,
+				&body_transform,
 				16.0f / 9.0f,
 				light_direction,
 				0.22f,
@@ -489,14 +493,46 @@ static int silk_test_vk_scene_frame_uniform(const SilkCoreApp *app)
 		}
 	}
 
+	expected_body_model[0] = (float)body_cosine;
+	expected_body_model[1] = (float)body_sine;
+	expected_body_model[4] = (float)-body_sine;
+	expected_body_model[5] = (float)body_cosine;
+	expected_body_model[10] = 1.0f;
+	expected_body_model[12] = body_transform.translation_x;
+	expected_body_model[15] = 1.0f;
+	for (component = 0u; component < 16u; ++component)
+	{
+		if (!silk_test_check(
+				fabs((double)uniform.body_model[component] -
+					(double)expected_body_model[component]) < 1.0e-6,
+				"body_model matches the source Z-rotation/world-X group transform"))
+		{
+			return 0;
+		}
+	}
+
+	for (component = 0u; component < 3u; ++component)
+	{
+		double expected_component = 0.0;
+		double glsl_component = 0.0;
+
+		for (row = 0u; row < 4u; ++row)
+		{
+			expected_component += sample_position[row] *
+				(double)expected_body_model[row * 4u + component];
+			glsl_component += sample_position[row] *
+				(double)uniform.body_model[row * 4u + component];
+		}
+
+		if (!silk_test_check(
+				fabs(expected_component - glsl_component) < 1.0e-6,
+				"GLSL body model transforms local vertices with the source group transform"))
+		{
+			return 0;
+		}
+	}
+
 	if (!silk_test_check(
-			uniform.body_model[0] == 1.0f &&
-			uniform.body_model[5] == 1.0f &&
-			uniform.body_model[10] == 1.0f &&
-			uniform.body_model[15] == 1.0f &&
-			uniform.body_model[1] == 0.0f &&
-			uniform.body_model[4] == 0.0f &&
-			uniform.body_model[12] == 0.0f &&
 			uniform.light_direction[0] == light_direction[0] &&
 			uniform.light_direction[1] == light_direction[1] &&
 			uniform.light_direction[2] == light_direction[2] &&
@@ -505,7 +541,7 @@ static int silk_test_vk_scene_frame_uniform(const SilkCoreApp *app)
 			uniform.lighting[1] == 0.78f &&
 			uniform.lighting[2] == 0.0f &&
 			uniform.lighting[3] == 0.0f,
-			"frame uniform fills identity body matrix, direction and std140 lighting fields"))
+			"frame uniform fills direction and std140 lighting fields"))
 	{
 		return 0;
 	}
@@ -515,6 +551,7 @@ static int silk_test_vk_scene_frame_uniform(const SilkCoreApp *app)
 	if (!silk_test_check(
 			!silk_vk_scene_frame_uniform_build(
 				&app->camera,
+				&body_transform,
 				16.0f / 9.0f,
 				zero_light_direction,
 				0.22f,
@@ -530,6 +567,7 @@ static int silk_test_vk_scene_frame_uniform(const SilkCoreApp *app)
 	if (!silk_test_check(
 			!silk_vk_scene_frame_uniform_build(
 				&app->camera,
+				&body_transform,
 				0.0f,
 				light_direction,
 				0.22f,
@@ -541,8 +579,26 @@ static int silk_test_vk_scene_frame_uniform(const SilkCoreApp *app)
 		return 0;
 	}
 
-	succeeded = 1;
-	return succeeded;
+	{
+		SilkBodyTransform invalid_body_transform = body_transform;
+		invalid_body_transform.rotation_z_radians = NAN;
+		if (!silk_test_check(
+				!silk_vk_scene_frame_uniform_build(
+					&app->camera,
+					&invalid_body_transform,
+					16.0f / 9.0f,
+					light_direction,
+					0.22f,
+					0.78f,
+					&uniform) &&
+				memcmp(&uniform, &unchanged, sizeof(uniform)) == 0,
+				"non-finite body transform is rejected failure-atomically"))
+		{
+			return 0;
+		}
+	}
+
+	return 1;
 }
 
 static int silk_test_vk_scene_geometry_pack(
