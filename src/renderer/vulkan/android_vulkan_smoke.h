@@ -4,6 +4,8 @@
 #include <android/asset_manager.h>
 #include <android/native_window.h>
 
+#include "renderer_scene.h"
+
 int silk_android_vulkan_smoke_create(
 	ANativeWindow *window,
 	AAssetManager *asset_manager,
